@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { X, Calendar, MapPin, Users, DollarSign, Clock } from 'lucide-react'
+import { X, Calendar, MapPin, Users, DollarSign, Clock, TrendingUp } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 
 const gameSchema = z.object({
@@ -15,8 +15,27 @@ const gameSchema = z.object({
   time: z.string().min(1, 'Time is required'),
   maxPlayers: z.number().min(2).max(10),
   buyIn: z.number().min(1),
+  smallBlind: z.number().min(0.01).optional(),
+  bigBlind: z.number().min(0.01).optional(),
   gameType: z.string().min(1, 'Game type is required'),
   description: z.string().optional(),
+}).refine((data) => {
+  // If big blind is provided, small blind must also be provided
+  if (data.bigBlind && !data.smallBlind) {
+    return false
+  }
+  // If small blind is provided, big blind must also be provided
+  if (data.smallBlind && !data.bigBlind) {
+    return false
+  }
+  // Big blind must be >= small blind
+  if (data.smallBlind && data.bigBlind && data.bigBlind < data.smallBlind) {
+    return false
+  }
+  return true
+}, {
+  message: 'Big blind must be greater than or equal to small blind',
+  path: ['bigBlind']
 })
 
 type GameFormData = z.infer<typeof gameSchema>
@@ -39,6 +58,8 @@ export default function CreateGameModal({ onClose, onGameCreated }: CreateGameMo
     defaultValues: {
       maxPlayers: 8,
       buyIn: 25,
+      smallBlind: 0.50,
+      bigBlind: 1.00,
       gameType: 'Texas Hold\'em',
     },
   })
@@ -61,6 +82,8 @@ export default function CreateGameModal({ onClose, onGameCreated }: CreateGameMo
         time: data.time,
         max_players: data.maxPlayers,
         buy_in: data.buyIn,
+        small_blind: data.smallBlind || null,
+        big_blind: data.bigBlind || null,
         game_type: data.gameType,
         description: data.description || null,
         university: user.university,
@@ -197,10 +220,47 @@ export default function CreateGameModal({ onClose, onGameCreated }: CreateGameMo
                   {...register('buyIn', { valueAsNumber: true })}
                   type="number"
                   min="1"
+                  step="0.01"
                   className="poker-input w-full"
                 />
                 {errors.buyIn && (
                   <p className="text-poker-red text-xs mt-1">{errors.buyIn.message}</p>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-poker-text-primary mb-2 font-semibold">
+                  <TrendingUp className="w-4 h-4 inline mr-2" />
+                  Small Blind ($)
+                </label>
+                <input
+                  {...register('smallBlind', { valueAsNumber: true })}
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  className="poker-input w-full"
+                />
+                {errors.smallBlind && (
+                  <p className="text-poker-red text-xs mt-1">{errors.smallBlind.message}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-poker-text-primary mb-2 font-semibold">
+                  <TrendingUp className="w-4 h-4 inline mr-2" />
+                  Big Blind ($)
+                </label>
+                <input
+                  {...register('bigBlind', { valueAsNumber: true })}
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  className="poker-input w-full"
+                />
+                {errors.bigBlind && (
+                  <p className="text-poker-red text-xs mt-1">{errors.bigBlind.message}</p>
                 )}
               </div>
             </div>

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { Clock, Users, MapPin, Calendar, Play } from 'lucide-react'
+import { Clock, Users, MapPin, Calendar, Play, TrendingUp } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { Card, CardContent } from '@/components/ui/card'
 import JoinGameModal from './JoinGameModal'
@@ -23,6 +23,8 @@ function convertGame(game: GameType): Game {
     players: game.players_count,
     maxPlayers: game.max_players,
     buyIn: Number(game.buy_in),
+    smallBlind: game.small_blind ? Number(game.small_blind) : undefined,
+    bigBlind: game.big_blind ? Number(game.big_blind) : undefined,
     gameType: game.game_type,
     university: game.university,
     description: game.description || undefined,
@@ -38,6 +40,8 @@ interface Game {
   players: number
   maxPlayers: number
   buyIn: number
+  smallBlind?: number
+  bigBlind?: number
   gameType: string
   university: string
   description?: string
@@ -253,6 +257,15 @@ export default function GamesList({ showMyGames = false, showHosting = false, ho
                     <span className="text-sm">{game.gameType}</span>
                   </div>
                 </div>
+
+                {(game.smallBlind || game.bigBlind) && (
+                  <div className="flex items-center gap-2 text-poker-text-secondary mb-4">
+                    <TrendingUp className="w-4 h-4" />
+                    <span className="text-sm">
+                      Blinds: ${game.smallBlind?.toFixed(2) || 'N/A'} / ${game.bigBlind?.toFixed(2) || 'N/A'}
+                    </span>
+                  </div>
+                )}
 
                 <div className="flex gap-3">
                   {showHosting ? (

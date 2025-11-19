@@ -19,10 +19,10 @@ DELETE FROM public.games;
 -- 4. Delete all user profiles
 DELETE FROM public.users;
 
--- 5. (Optional) Delete all auth users
+-- 5. Delete all auth users
 -- WARNING: This will delete all authentication users too
--- Uncomment the line below if you want to delete auth users as well
--- DELETE FROM auth.users;
+-- This is necessary to allow fresh signups with the same emails
+DELETE FROM auth.users;
 
 -- Verify tables are empty
 SELECT 

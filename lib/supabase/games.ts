@@ -9,6 +9,8 @@ export interface Game {
   time: string
   max_players: number
   buy_in: number
+  small_blind: number | null
+  big_blind: number | null
   game_type: string
   description: string | null
   university: string
@@ -100,6 +102,8 @@ export async function createGame(gameData: {
   time: string
   max_players: number
   buy_in: number
+  small_blind?: number | null
+  big_blind?: number | null
   game_type: string
   description?: string | null
   university: string

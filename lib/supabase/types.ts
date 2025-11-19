@@ -36,6 +36,8 @@ export interface Database {
           time: string
           max_players: number
           buy_in: number
+          small_blind: number | null
+          big_blind: number | null
           game_type: string
           description: string | null
           university: string
@@ -52,6 +54,8 @@ export interface Database {
           time: string
           max_players: number
           buy_in: number
+          small_blind?: number | null
+          big_blind?: number | null
           game_type: string
           description?: string | null
           university: string
@@ -68,6 +72,8 @@ export interface Database {
           time?: string
           max_players?: number
           buy_in?: number
+          small_blind?: number | null
+          big_blind?: number | null
           game_type?: string
           description?: string | null
           university?: string

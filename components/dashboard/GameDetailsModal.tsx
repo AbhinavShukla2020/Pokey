@@ -1,7 +1,7 @@
 'use client'
 
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, Calendar, MapPin, Users, DollarSign, Clock, User, Trophy, Info } from 'lucide-react'
+import { X, Calendar, MapPin, Users, DollarSign, Clock, User, Trophy, Info, TrendingUp } from 'lucide-react'
 import { format } from 'date-fns'
 
 interface Game {
@@ -13,6 +13,8 @@ interface Game {
   players: number
   maxPlayers: number
   buyIn: number
+  smallBlind?: number
+  bigBlind?: number
   gameType: string
   university: string
   description?: string
@@ -121,24 +123,43 @@ export default function GameDetailsModal({ game, onClose, onJoin }: GameDetailsM
               </div>
             </div>
 
-            {/* Buy-in */}
-            <div className="p-6 rounded-lg bg-poker-dark-blue/50 border border-poker-primary/20">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-lg bg-primary-gradient flex items-center justify-center">
-                    <DollarSign className="w-6 h-6 text-white" />
+            {/* Buy-in and Blinds */}
+            <div className="space-y-4">
+              <div className="p-6 rounded-lg bg-poker-dark-blue/50 border border-poker-primary/20">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-lg bg-primary-gradient flex items-center justify-center">
+                      <DollarSign className="w-6 h-6 text-white" />
+                    </div>
+                    <div>
+                      <div className="text-sm text-poker-text-muted mb-1">Buy-in Amount</div>
+                      <div className="text-3xl font-bold poker-text-gradient">${game.buyIn}</div>
+                    </div>
                   </div>
-                  <div>
-                    <div className="text-sm text-poker-text-muted mb-1">Buy-in Amount</div>
-                    <div className="text-3xl font-bold poker-text-gradient">${game.buyIn}</div>
+                  {isFull && (
+                    <div className="px-4 py-2 rounded-lg bg-poker-red/10 border border-poker-red/30 text-poker-red text-sm font-semibold">
+                      Full
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {(game.smallBlind || game.bigBlind) && (
+                <div className="p-6 rounded-lg bg-poker-dark-blue/50 border border-poker-primary/20">
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-lg bg-primary-gradient/20 flex items-center justify-center">
+                      <TrendingUp className="w-6 h-6 text-poker-primary" />
+                    </div>
+                    <div>
+                      <div className="text-sm text-poker-text-muted mb-1">Blinds</div>
+                      <div className="text-2xl font-bold text-poker-text-primary">
+                        ${game.smallBlind?.toFixed(2) || 'N/A'} / ${game.bigBlind?.toFixed(2) || 'N/A'}
+                      </div>
+                      <div className="text-xs text-poker-text-secondary mt-1">Small Blind / Big Blind</div>
+                    </div>
                   </div>
                 </div>
-                {isFull && (
-                  <div className="px-4 py-2 rounded-lg bg-poker-red/10 border border-poker-red/30 text-poker-red text-sm font-semibold">
-                    Full
-                  </div>
-                )}
-              </div>
+              )}
             </div>
 
             {/* Description */}
