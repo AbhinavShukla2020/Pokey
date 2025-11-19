@@ -10,8 +10,10 @@
   body {
     @apply bg-poker-darker text-poker-text-primary antialiased;
     background: 
-      radial-gradient(ellipse at top left, rgba(16, 185, 129, 0.08) 0%, transparent 50%),
-      radial-gradient(ellipse at bottom right, rgba(20, 184, 166, 0.12) 0%, transparent 50%),
+      radial-gradient(ellipse at top left, rgba(16, 185, 129, 0.12) 0%, transparent 50%),
+      radial-gradient(ellipse at top right, rgba(168, 85, 247, 0.08) 0%, transparent 50%),
+      radial-gradient(ellipse at bottom right, rgba(20, 184, 166, 0.15) 0%, transparent 50%),
+      radial-gradient(ellipse at bottom left, rgba(59, 130, 246, 0.08) 0%, transparent 50%),
       linear-gradient(180deg, #000000 0%, #0a0a0a 30%, #0f0f0f 60%, #0a0a0a 100%);
     min-height: 100vh;
   }
@@ -59,6 +61,34 @@
   
   .poker-text-gradient-gold {
     @apply bg-gold-gradient bg-clip-text text-transparent;
+  }
+  
+  .poker-text-gradient-purple {
+    @apply bg-purple-gradient bg-clip-text text-transparent;
+  }
+  
+  .poker-text-gradient-rainbow {
+    @apply bg-rainbow-gradient bg-clip-text text-transparent;
+  }
+  
+  .poker-chip {
+    @apply rounded-full border-2;
+    background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.3), transparent 70%);
+  }
+  
+  .poker-card-hover {
+    @apply transition-all duration-300;
+    @apply hover:scale-[1.02] hover:shadow-poker-glow-strong;
+  }
+  
+  .animated-gradient {
+    background-size: 200% 200%;
+    animation: gradient-shift 3s ease infinite;
+  }
+  
+  @keyframes gradient-shift {
+    0%, 100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
   }
 }
 

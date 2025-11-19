@@ -2,10 +2,13 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { motion } from 'framer-motion'
 import { useAuth } from '@/contexts/AuthContext'
 import DashboardLayout from '@/components/dashboard/DashboardLayout'
 import GamesList from '@/components/dashboard/GamesList'
 import CreateGameModal from '@/components/dashboard/CreateGameModal'
+import { Card, CardContent } from '@/components/ui/card'
+import { TrendingUp, Clock, Users, Zap, Calendar, Award } from 'lucide-react'
 
 type TabType = 'available' | 'my-games' | 'hosting'
 
@@ -74,38 +77,134 @@ export default function DashboardPage() {
   return (
     <DashboardLayout>
       <div className="space-y-8">
-        {/* Header */}
-        <div className="flex justify-between items-center">
+        {/* Enhanced Header */}
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
           <div>
-            <h1 className="text-4xl font-bold poker-text-gradient mb-2">
+            <h1 className="text-4xl font-bold poker-text-gradient-rainbow mb-2">
               Welcome back, {user.name}
             </h1>
-            <p className="text-poker-text-muted capitalize">
-              {user.university.replace('-', ' ')} • Ready to play?
+            <p className="text-poker-text-muted capitalize flex items-center gap-2">
+              <span>{user.university.replace('-', ' ')}</span>
+              <span>•</span>
+              <span className="flex items-center gap-1">
+                <div className="w-2 h-2 bg-poker-green rounded-full animate-pulse"></div>
+                Ready to play?
+              </span>
             </p>
           </div>
-          <button
-            onClick={() => setShowCreateModal(true)}
-            className="poker-button"
-          >
-            Host Game
-          </button>
+          <div className="flex gap-3">
+            <button
+              onClick={() => router.push('/dashboard/games')}
+              className="poker-button-secondary"
+            >
+              Browse Games
+            </button>
+            <button
+              onClick={() => setShowCreateModal(true)}
+              className="poker-button shadow-primary-glow"
+            >
+              <Zap className="w-4 h-4 mr-2 inline" />
+              Host Game
+            </button>
+          </div>
         </div>
 
-        {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="poker-card p-6 hover:border-poker-primary/40 transition-all">
-            <div className="text-poker-text-muted text-sm mb-2">Active Games</div>
-            <div className="text-3xl font-bold poker-text-gradient">12</div>
-          </div>
-          <div className="poker-card p-6 hover:border-poker-primary/40 transition-all">
-            <div className="text-poker-text-muted text-sm mb-2">Players Online</div>
-            <div className="text-3xl font-bold poker-text-gradient">47</div>
-          </div>
-          <div className="poker-card p-6 hover:border-poker-primary/40 transition-all">
-            <div className="text-poker-text-muted text-sm mb-2">Your Games</div>
-            <div className="text-3xl font-bold poker-text-gradient">3</div>
-          </div>
+        {/* Quick Actions */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+          {[
+            { icon: Calendar, label: 'Upcoming Games', count: 3, color: 'text-poker-primary', bg: 'bg-poker-primary/10' },
+            { icon: Users, label: 'Your Network', count: 24, color: 'text-poker-purple', bg: 'bg-poker-purple/10' },
+            { icon: Award, label: 'Achievements', count: 5, color: 'text-poker-gold', bg: 'bg-poker-gold/10' },
+          ].map((action, index) => (
+            <motion.div
+              key={action.label}
+              initial={{ opacity: 0, x: -20 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: index * 0.1 }}
+            >
+              <Card className="poker-card p-4 poker-card-hover cursor-pointer">
+                <CardContent className="p-0 flex items-center gap-4">
+                  <div className={`w-12 h-12 rounded-lg ${action.bg} flex items-center justify-center`}>
+                    <action.icon className={`w-6 h-6 ${action.color}`} />
+                  </div>
+                  <div className="flex-1">
+                    <div className="text-sm text-poker-text-muted">{action.label}</div>
+                    <div className="text-2xl font-bold poker-text-gradient">{action.count}</div>
+                  </div>
+                </CardContent>
+              </Card>
+            </motion.div>
+          ))}
+        </div>
+
+        {/* Enhanced Stats Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          {[
+            { 
+              label: 'Active Games', 
+              value: '12', 
+              change: '+3', 
+              icon: '🎮',
+              gradient: 'primary-gradient',
+              glow: 'primary-glow'
+            },
+            { 
+              label: 'Players Online', 
+              value: '47', 
+              change: '+12', 
+              icon: '👥',
+              gradient: 'purple-gradient',
+              glow: 'purple-glow'
+            },
+            { 
+              label: 'Your Games', 
+              value: '3', 
+              change: '+1', 
+              icon: '🏆',
+              gradient: 'gold-gradient',
+              glow: 'gold-glow'
+            },
+            { 
+              label: 'Total Profit', 
+              value: '$1,250', 
+              change: '+$320', 
+              icon: '💰',
+              gradient: 'blue-gradient',
+              glow: 'blue-glow'
+            },
+          ].map((stat, index) => (
+            <motion.div
+              key={stat.label}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: index * 0.1 }}
+              className="poker-card p-6 hover:border-poker-primary/40 transition-all poker-card-hover relative overflow-hidden"
+            >
+              <div className="absolute top-0 right-0 w-20 h-20 opacity-10">
+                <div className={`w-full h-full rounded-full blur-2xl ${
+                  stat.gradient === 'primary-gradient' ? 'bg-primary-gradient' :
+                  stat.gradient === 'purple-gradient' ? 'bg-purple-gradient' :
+                  stat.gradient === 'gold-gradient' ? 'bg-gold-gradient' :
+                  'bg-blue-gradient'
+                }`}></div>
+              </div>
+              <div className="relative z-10">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="text-3xl">{stat.icon}</div>
+                  <div className={`text-xs px-2 py-1 rounded-full bg-poker-green/20 text-poker-green border border-poker-green/30`}>
+                    {stat.change}
+                  </div>
+                </div>
+                <div className="text-poker-text-muted text-sm mb-2">{stat.label}</div>
+                <div className={`text-3xl font-bold ${
+                  stat.gradient === 'primary-gradient' ? 'poker-text-gradient' :
+                  stat.gradient === 'purple-gradient' ? 'poker-text-gradient-purple' :
+                  stat.gradient === 'gold-gradient' ? 'poker-text-gradient-gold' :
+                  'poker-text-gradient'
+                }`}>{stat.value}</div>
+              </div>
+            </motion.div>
+          ))}
         </div>
 
         {/* Tabs */}

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { Clock, Users, MapPin, Calendar, Play, TrendingUp } from 'lucide-react'
+import { Clock, Users, MapPin, Calendar, Play, TrendingUp, Search, Filter, DollarSign } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { Card, CardContent } from '@/components/ui/card'
 import JoinGameModal from './JoinGameModal'
@@ -63,6 +63,8 @@ export default function GamesList({ showMyGames = false, showHosting = false, ho
   const [gameForDetails, setGameForDetails] = useState<Game | null>(null)
   const [gameToManage, setGameToManage] = useState<Game | null>(null)
   const [myGameIds, setMyGameIds] = useState<string[]>([])
+  const [searchQuery, setSearchQuery] = useState('')
+  const [sortBy, setSortBy] = useState<'date' | 'buyIn' | 'players'>('date')
 
   // Fetch games from database
   useEffect(() => {
@@ -182,21 +184,68 @@ export default function GamesList({ showMyGames = false, showHosting = false, ho
     }
   }
 
+  const filteredGames = displayedGames.filter(game => {
+    if (searchQuery) {
+      const query = searchQuery.toLowerCase()
+      return (
+        game.title.toLowerCase().includes(query) ||
+        game.location.toLowerCase().includes(query) ||
+        game.host.toLowerCase().includes(query) ||
+        game.gameType.toLowerCase().includes(query)
+      )
+    }
+    return true
+  })
+
+  const sortedGames = [...filteredGames].sort((a, b) => {
+    switch (sortBy) {
+      case 'date':
+        return a.date.getTime() - b.date.getTime()
+      case 'buyIn':
+        return b.buyIn - a.buyIn
+      case 'players':
+        return b.players - a.players
+      default:
+        return 0
+    }
+  })
+
   return (
     <div>
-      <div className="flex justify-between items-center mb-6">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
         <h2 className="text-2xl font-bold poker-text-gradient">
           {showHosting ? 'Games You\'re Hosting' : showMyGames ? 'My Games' : 'Available Games'}
         </h2>
         {!showMyGames && !showHosting && (
-          <select 
-            className="poker-input text-sm"
-            value={selectedFilter}
-            onChange={(e) => setSelectedFilter(e.target.value)}
-          >
-            <option value="all">All Universities</option>
-            <option value="yours">Your University</option>
-          </select>
+          <div className="flex gap-3 w-full md:w-auto">
+            <div className="flex-1 md:flex-initial relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-poker-text-muted" />
+              <input
+                type="text"
+                placeholder="Search games..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-10 pr-4 py-2 poker-input text-sm w-full md:w-64"
+              />
+            </div>
+            <select 
+              className="poker-input text-sm"
+              value={selectedFilter}
+              onChange={(e) => setSelectedFilter(e.target.value)}
+            >
+              <option value="all">All Universities</option>
+              <option value="yours">Your University</option>
+            </select>
+            <select 
+              className="poker-input text-sm"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as 'date' | 'buyIn' | 'players')}
+            >
+              <option value="date">Sort by Date</option>
+              <option value="buyIn">Sort by Buy-in</option>
+              <option value="players">Sort by Players</option>
+            </select>
+          </div>
         )}
       </div>
 
@@ -215,7 +264,7 @@ export default function GamesList({ showMyGames = false, showHosting = false, ho
                 : 'No games available.'}
           </div>
         ) : (
-          displayedGames.map((game, index) => {
+          sortedGames.map((game, index) => {
             const isJoined = myGameIds.includes(game.id)
             return (
           <motion.div
@@ -224,7 +273,7 @@ export default function GamesList({ showMyGames = false, showHosting = false, ho
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: index * 0.1 }}
           >
-            <Card className="poker-card hover:border-poker-primary/50 transition-all cursor-pointer group">
+            <Card className="poker-card hover:border-poker-primary/50 transition-all cursor-pointer group poker-card-hover">
               <CardContent className="p-6">
                 <div className="flex justify-between items-start mb-4">
                   <div>
