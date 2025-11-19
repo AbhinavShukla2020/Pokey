@@ -73,19 +73,19 @@ export default function LoginForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+    <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
       {!isLogin && (
         <div className="relative">
-            <User className="absolute left-3 top-1/2 transform -translate-y-1/2 text-poker-text-muted w-5 h-5" />
+          <User className="absolute left-3 top-1/2 transform -translate-y-1/2 text-poker-text-muted w-5 h-5 z-10 pointer-events-none" />
           <input
             {...register('name')}
             type="text"
             placeholder="Full Name"
-            className="poker-input w-full pl-10"
+            className="poker-input w-full pl-11 pr-4"
             required={!isLogin}
           />
           {errors.name && (
-            <p className="text-poker-red text-xs mt-1">
+            <p className="text-poker-red text-xs mt-1.5 ml-1">
               {errors.name.message || 'Name must be at least 2 characters'}
             </p>
           )}
@@ -93,37 +93,37 @@ export default function LoginForm() {
       )}
 
       <div className="relative">
-        <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 text-poker-text-muted w-5 h-5" />
+        <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 text-poker-text-muted w-5 h-5 z-10 pointer-events-none" />
         <input
           {...register('email')}
           type="email"
           placeholder="Email"
-          className="poker-input w-full pl-10"
+          className="poker-input w-full pl-11 pr-4"
         />
         {errors.email && (
-          <p className="text-poker-red text-xs mt-1">{errors.email.message}</p>
+          <p className="text-poker-red text-xs mt-1.5 ml-1">{errors.email.message}</p>
         )}
       </div>
 
       <div className="relative">
-        <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-poker-text-muted w-5 h-5" />
+        <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-poker-text-muted w-5 h-5 z-10 pointer-events-none" />
         <input
           {...register('password')}
           type="password"
           placeholder="Password"
-          className="poker-input w-full pl-10"
+          className="poker-input w-full pl-11 pr-4"
         />
         {errors.password && (
-          <p className="text-poker-red text-xs mt-1">{errors.password.message}</p>
+          <p className="text-poker-red text-xs mt-1.5 ml-1">{errors.password.message}</p>
         )}
       </div>
 
       {!isLogin && (
         <div className="relative">
-          <GraduationCap className="absolute left-3 top-1/2 transform -translate-y-1/2 text-poker-text-muted w-5 h-5" />
+          <GraduationCap className="absolute left-3 top-1/2 transform -translate-y-1/2 text-poker-text-muted w-5 h-5 z-10 pointer-events-none" />
           <select
             {...register('university')}
-            className="poker-input w-full pl-10 appearance-none cursor-pointer"
+            className="poker-input w-full pl-11 pr-4 appearance-none cursor-pointer"
             required={!isLogin}
           >
             <option value="">Select University</option>
@@ -134,7 +134,7 @@ export default function LoginForm() {
             <option value="other">Other</option>
           </select>
           {errors.university && (
-            <p className="text-poker-red text-xs mt-1">
+            <p className="text-poker-red text-xs mt-1.5 ml-1">
               {errors.university.message || 'Please select your university'}
             </p>
           )}

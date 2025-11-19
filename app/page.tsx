@@ -396,20 +396,22 @@ export default function Home() {
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.9, opacity: 0 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md"
+            className="w-full max-w-md relative z-50"
           >
-            <Card className="poker-card p-8">
+            <Card className="poker-card p-8 relative">
               <CardContent className="p-0">
                 <div className="flex justify-between items-center mb-6">
                   <h3 className="text-2xl font-bold poker-text-gradient">Get Started</h3>
                   <button
                     onClick={() => setShowLogin(false)}
-                    className="text-poker-text-muted hover:text-poker-text-primary transition-colors"
+                    className="text-poker-text-muted hover:text-poker-text-primary transition-colors p-1"
                   >
                     <X className="w-6 h-6" />
                   </button>
                 </div>
-                <LoginForm />
+                <div className="relative">
+                  <LoginForm />
+                </div>
               </CardContent>
             </Card>
           </motion.div>

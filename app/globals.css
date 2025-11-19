@@ -47,9 +47,10 @@
   .poker-input {
     @apply bg-poker-dark-blue/50 border border-poker-primary/20;
     @apply text-poker-text-primary placeholder-poker-text-muted;
-    @apply px-4 py-3 rounded-lg;
+    @apply py-3 rounded-lg;
     @apply focus:outline-none focus:border-poker-primary focus:shadow-poker-glow;
     @apply transition-all duration-300;
+    @apply relative;
   }
   
   .poker-text-gradient {
