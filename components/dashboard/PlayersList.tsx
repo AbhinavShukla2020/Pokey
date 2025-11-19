@@ -1,10 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { motion } from 'framer-motion'
-import { User, Trophy, TrendingUp, MessageCircle } from 'lucide-react'
+import { User, Trophy, TrendingUp, MessageCircle, Search, Filter, Award, Users, Target, ArrowUpDown } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import MessageModal from './MessageModal'
+import { universities, getUniversityById } from '@/lib/universities'
 
 interface Player {
   id: string
@@ -22,11 +23,22 @@ const mockPlayers: Player[] = [
   { id: '3', name: 'Mike Davis', wins: 5, games: 12, winRate: 42, status: 'offline', university: 'stanford' },
   { id: '4', name: 'Emma Wilson', wins: 15, games: 18, winRate: 83, status: 'online', university: 'stanford' },
   { id: '5', name: 'James Brown', wins: 7, games: 14, winRate: 50, status: 'online', university: 'stanford' },
+  { id: '6', name: 'Rachel Kim', wins: 11, games: 16, winRate: 69, status: 'online', university: 'berkeley' },
+  { id: '7', name: 'David Park', wins: 9, games: 13, winRate: 69, status: 'offline', university: 'berkeley' },
+  { id: '8', name: 'Lisa Zhang', wins: 14, games: 19, winRate: 74, status: 'online', university: 'mit' },
+  { id: '9', name: 'Chris Martinez', wins: 6, games: 11, winRate: 55, status: 'online', university: 'harvard' },
+  { id: '10', name: 'Jordan Taylor', wins: 10, games: 17, winRate: 59, status: 'offline', university: 'mit' },
 ]
+
+type SortOption = 'wins' | 'winRate' | 'games' | 'name'
 
 export default function PlayersList() {
   const [players] = useState<Player[]>(mockPlayers)
   const [selectedPlayer, setSelectedPlayer] = useState<{ id: string; name: string } | null>(null)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [selectedUniversity, setSelectedUniversity] = useState<string>('all')
+  const [sortBy, setSortBy] = useState<SortOption>('wins')
+  const [sortAscending, setSortAscending] = useState(false)
 
   const handleMessage = (playerId: string, playerName: string) => {
     setSelectedPlayer({ id: playerId, name: playerName })
@@ -36,61 +48,313 @@ export default function PlayersList() {
     setSelectedPlayer(null)
   }
 
+  const handleSort = (option: SortOption) => {
+    if (sortBy === option) {
+      setSortAscending(!sortAscending)
+    } else {
+      setSortBy(option)
+      setSortAscending(false)
+    }
+  }
+
+  const filteredAndSortedPlayers = useMemo(() => {
+    let filtered = players.filter(player => {
+      const matchesSearch = player.name.toLowerCase().includes(searchQuery.toLowerCase())
+      const matchesUniversity = selectedUniversity === 'all' || player.university === selectedUniversity
+      return matchesSearch && matchesUniversity
+    })
+
+    filtered.sort((a, b) => {
+      let comparison = 0
+      switch (sortBy) {
+        case 'wins':
+          comparison = b.wins - a.wins
+          break
+        case 'winRate':
+          comparison = b.winRate - a.winRate
+          break
+        case 'games':
+          comparison = b.games - a.games
+          break
+        case 'name':
+          comparison = a.name.localeCompare(b.name)
+          break
+      }
+      return sortAscending ? -comparison : comparison
+    })
+
+    return filtered
+  }, [players, searchQuery, selectedUniversity, sortBy, sortAscending])
+
+  const stats = useMemo(() => {
+    const totalPlayers = filteredAndSortedPlayers.length
+    const onlinePlayers = filteredAndSortedPlayers.filter(p => p.status === 'online').length
+    const avgWinRate = filteredAndSortedPlayers.length > 0
+      ? Math.round(filteredAndSortedPlayers.reduce((sum, p) => sum + p.winRate, 0) / filteredAndSortedPlayers.length)
+      : 0
+    const totalGames = filteredAndSortedPlayers.reduce((sum, p) => sum + p.games, 0)
+    return { totalPlayers, onlinePlayers, avgWinRate, totalGames }
+  }, [filteredAndSortedPlayers])
+
+  const getRankIcon = (index: number) => {
+    if (index === 0) return '🥇'
+    if (index === 1) return '🥈'
+    if (index === 2) return '🥉'
+    return `#${index + 1}`
+  }
+
+  const getWinRateColor = (winRate: number) => {
+    if (winRate >= 70) return 'text-poker-green'
+    if (winRate >= 50) return 'text-poker-gold'
+    return 'text-poker-text-secondary'
+  }
+
   return (
-    <div>
-      <h2 className="text-2xl font-bold poker-text-gradient mb-6">Top Players</h2>
+    <div className="space-y-6">
+      {/* Stats Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.1 }}
+        >
+          <Card className="poker-card">
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-poker-text-muted text-xs mb-1">Total Players</div>
+                  <div className="text-2xl font-bold poker-text-gradient">{stats.totalPlayers}</div>
+                </div>
+                <Users className="w-8 h-8 text-poker-primary/50" />
+              </div>
+            </CardContent>
+          </Card>
+        </motion.div>
+
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.2 }}
+        >
+          <Card className="poker-card">
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-poker-text-muted text-xs mb-1">Online Now</div>
+                  <div className="text-2xl font-bold text-poker-green">{stats.onlinePlayers}</div>
+                </div>
+                <div className="w-8 h-8 bg-poker-green/20 rounded-full flex items-center justify-center">
+                  <div className="w-3 h-3 bg-poker-green rounded-full"></div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </motion.div>
+
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.3 }}
+        >
+          <Card className="poker-card">
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-poker-text-muted text-xs mb-1">Avg Win Rate</div>
+                  <div className="text-2xl font-bold poker-text-gradient-gold">{stats.avgWinRate}%</div>
+                </div>
+                <Target className="w-8 h-8 text-poker-gold/50" />
+              </div>
+            </CardContent>
+          </Card>
+        </motion.div>
+
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.4 }}
+        >
+          <Card className="poker-card">
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-poker-text-muted text-xs mb-1">Total Games</div>
+                  <div className="text-2xl font-bold poker-text-gradient">{stats.totalGames}</div>
+                </div>
+                <Trophy className="w-8 h-8 text-poker-primary/50" />
+              </div>
+            </CardContent>
+          </Card>
+        </motion.div>
+      </div>
+
+      {/* Search and Filters */}
+      <Card className="poker-card">
+        <CardContent className="p-4">
+          <div className="flex flex-col md:flex-row gap-4">
+            {/* Search */}
+            <div className="flex-1 relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-poker-text-muted" />
+              <input
+                type="text"
+                placeholder="Search players..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-10 pr-4 py-2 poker-input"
+              />
+            </div>
+
+            {/* University Filter */}
+            <div className="relative">
+              <Filter className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-poker-text-muted" />
+              <select
+                value={selectedUniversity}
+                onChange={(e) => setSelectedUniversity(e.target.value)}
+                className="pl-10 pr-8 py-2 poker-input appearance-none cursor-pointer"
+              >
+                <option value="all">All Universities</option>
+                {universities.map(uni => (
+                  <option key={uni.id} value={uni.id}>{uni.shortName}</option>
+                ))}
+              </select>
+            </div>
+
+            {/* Sort Options */}
+            <div className="flex gap-2">
+              <button
+                onClick={() => handleSort('wins')}
+                className={`px-4 py-2 rounded-lg border transition-all flex items-center gap-2 ${
+                  sortBy === 'wins'
+                    ? 'border-poker-primary bg-poker-primary/10 text-poker-primary'
+                    : 'border-poker-primary/20 text-poker-text-secondary hover:border-poker-primary/40'
+                }`}
+              >
+                <Trophy className="w-4 h-4" />
+                <span className="text-sm">Wins</span>
+                {sortBy === 'wins' && (
+                  <ArrowUpDown className={`w-3 h-3 transition-transform ${sortAscending ? 'rotate-180' : ''}`} />
+                )}
+              </button>
+              <button
+                onClick={() => handleSort('winRate')}
+                className={`px-4 py-2 rounded-lg border transition-all flex items-center gap-2 ${
+                  sortBy === 'winRate'
+                    ? 'border-poker-primary bg-poker-primary/10 text-poker-primary'
+                    : 'border-poker-primary/20 text-poker-text-secondary hover:border-poker-primary/40'
+                }`}
+              >
+                <TrendingUp className="w-4 h-4" />
+                <span className="text-sm">WR</span>
+                {sortBy === 'winRate' && (
+                  <ArrowUpDown className={`w-3 h-3 transition-transform ${sortAscending ? 'rotate-180' : ''}`} />
+                )}
+              </button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Players List */}
       <Card className="poker-card">
         <CardContent className="p-0">
-          <div className="space-y-2">
-            {players.map((player, index) => (
-              <motion.div
-                key={player.id}
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: index * 0.05 }}
-                className="p-4 border-b border-poker-primary/10 last:border-0 hover:bg-poker-primary/5 transition-colors cursor-pointer"
-              >
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-3">
-                    <div className="relative">
-                      <div className="w-10 h-10 rounded-full bg-primary-gradient/20 flex items-center justify-center">
-                        <User className="w-5 h-5 text-poker-primary" />
-                      </div>
-                      {player.status === 'online' && (
-                        <div className="absolute bottom-0 right-0 w-3 h-3 bg-poker-green rounded-full border-2 border-poker-dark-blue"></div>
-                      )}
-                    </div>
-                    <div>
-                      <div className="font-semibold text-poker-text-primary">{player.name}</div>
-                      <div className="text-xs text-poker-text-muted capitalize">
-                        {player.university.replace('-', ' ')}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="flex items-center gap-1 poker-text-gradient text-sm">
-                      <Trophy className="w-4 h-4" />
-                      <span>{player.wins}W</span>
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-4 text-xs text-poker-text-secondary">
-                  <div className="flex items-center gap-1">
-                    <TrendingUp className="w-3 h-3" />
-                    <span>{player.winRate}% WR</span>
-                  </div>
-                  <div>{player.games} games</div>
-                  <button 
-                    onClick={() => handleMessage(player.id, player.name)}
-                    className="ml-auto flex items-center gap-1 text-poker-text-muted hover:text-poker-primary transition-colors"
+          {filteredAndSortedPlayers.length === 0 ? (
+            <div className="p-12 text-center">
+              <Users className="w-12 h-12 text-poker-text-muted mx-auto mb-4" />
+              <div className="text-poker-text-muted">No players found</div>
+            </div>
+          ) : (
+            <div className="divide-y divide-poker-primary/10">
+              {filteredAndSortedPlayers.map((player, index) => {
+                const university = getUniversityById(player.university)
+                return (
+                  <motion.div
+                    key={player.id}
+                    initial={{ opacity: 0, x: -20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ delay: index * 0.03 }}
+                    className="p-6 hover:bg-poker-primary/5 transition-all group"
                   >
-                    <MessageCircle className="w-3 h-3" />
-                    <span>Message</span>
-                  </button>
-                </div>
-              </motion.div>
-            ))}
-          </div>
+                    <div className="flex items-center gap-4">
+                      {/* Rank */}
+                      <div className="flex-shrink-0 w-12 text-center">
+                        <div className="text-lg font-bold poker-text-gradient">
+                          {getRankIcon(index)}
+                        </div>
+                      </div>
+
+                      {/* Avatar */}
+                      <div className="relative flex-shrink-0">
+                        <div 
+                          className="w-14 h-14 rounded-full bg-primary-gradient/20 flex items-center justify-center border-2"
+                          style={{ borderColor: university?.color || 'rgba(16, 185, 129, 0.3)' }}
+                        >
+                          <User className="w-7 h-7 text-poker-primary" />
+                        </div>
+                        {player.status === 'online' && (
+                          <div className="absolute bottom-0 right-0 w-4 h-4 bg-poker-green rounded-full border-2 border-poker-dark-blue shadow-lg"></div>
+                        )}
+                      </div>
+
+                      {/* Player Info */}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-3 mb-2">
+                          <h3 className="font-semibold text-lg text-poker-text-primary truncate">
+                            {player.name}
+                          </h3>
+                          {index < 3 && (
+                            <Award className="w-4 h-4 text-poker-gold flex-shrink-0" />
+                          )}
+                        </div>
+                        <div className="flex items-center gap-4 flex-wrap">
+                          <div 
+                            className="text-xs px-2 py-1 rounded-full border"
+                            style={{ 
+                              color: university?.color || '#10b981',
+                              borderColor: `${university?.color || '#10b981'}40`,
+                              backgroundColor: `${university?.color || '#10b981'}10`
+                            }}
+                          >
+                            {university?.shortName || player.university}
+                          </div>
+                          <div className="flex items-center gap-1 text-sm text-poker-text-secondary">
+                            <TrendingUp className="w-4 h-4" />
+                            <span className={getWinRateColor(player.winRate)}>
+                              {player.winRate}% WR
+                            </span>
+                          </div>
+                          <div className="text-sm text-poker-text-secondary">
+                            {player.games} games
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Stats */}
+                      <div className="flex items-center gap-6 flex-shrink-0">
+                        <div className="text-right">
+                          <div className="flex items-center gap-2 poker-text-gradient text-lg font-bold">
+                            <Trophy className="w-5 h-5" />
+                            <span>{player.wins}W</span>
+                          </div>
+                          <div className="text-xs text-poker-text-muted mt-1">
+                            {player.games - player.wins}L
+                          </div>
+                        </div>
+
+                        {/* Message Button */}
+                        <button
+                          onClick={() => handleMessage(player.id, player.name)}
+                          className="px-4 py-2 rounded-lg border border-poker-primary/20 text-poker-text-secondary hover:border-poker-primary hover:text-poker-primary hover:bg-poker-primary/10 transition-all flex items-center gap-2 group-hover:border-poker-primary/40"
+                        >
+                          <MessageCircle className="w-4 h-4" />
+                          <span className="text-sm">Message</span>
+                        </button>
+                      </div>
+                    </div>
+                  </motion.div>
+                )
+              })}
+            </div>
+          )}
         </CardContent>
       </Card>
 

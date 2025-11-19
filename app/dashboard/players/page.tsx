@@ -29,7 +29,10 @@ export default function PlayersPage() {
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        <h1 className="text-4xl font-bold poker-text-gradient">Players</h1>
+        <div>
+          <h1 className="text-4xl font-bold poker-text-gradient mb-2">Players</h1>
+          <p className="text-poker-text-muted">Discover and connect with elite poker players</p>
+        </div>
         <PlayersList />
       </div>
     </DashboardLayout>
