@@ -85,7 +85,7 @@ export default function Home() {
       </nav>
 
       {/* Hero Section */}
-      <section className="min-h-screen flex flex-col items-center justify-center relative px-6 pt-24 pb-20 overflow-hidden">
+      <section className="min-h-screen flex flex-col items-center justify-center relative px-6 pt-32 pb-32 overflow-hidden">
         {/* Background gradient overlay */}
         <div className="absolute inset-0 pointer-events-none">
           <div 
@@ -107,12 +107,12 @@ export default function Home() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8 }}
           >
-            <h1 className="text-6xl md:text-7xl lg:text-8xl font-bold mb-8 text-poker-text-primary tracking-tight leading-tight">
+            <h1 className="text-6xl md:text-7xl lg:text-8xl font-bold mb-10 text-poker-text-primary tracking-tight leading-tight">
               Find games.
               <br />
               <span className="poker-text-gradient">Find players.</span>
             </h1>
-            <p className="text-xl md:text-2xl text-poker-text-secondary mb-12 max-w-3xl mx-auto leading-relaxed font-light">
+            <p className="text-xl md:text-2xl text-poker-text-secondary mb-16 max-w-3xl mx-auto leading-relaxed font-light">
               Connect with poker players at your university instantly. Browse active games, join tables, or host your own—all in one place.
             </p>
           </motion.div>
@@ -121,7 +121,7 @@ export default function Home() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8, delay: 0.2 }}
-            className="flex flex-col sm:flex-row gap-4 justify-center items-center mb-20"
+            className="flex flex-col sm:flex-row gap-4 justify-center items-center mb-24"
           >
             <button
               onClick={() => setShowLogin(true)}
@@ -140,19 +140,19 @@ export default function Home() {
       </section>
 
       {/* Feature Section 1 */}
-      <section id="features" className="py-24 md:py-32 px-6">
+      <section id="features" className="py-32 md:py-40 px-6">
         <div className="max-w-7xl mx-auto">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center mb-32">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-20 items-center mb-40">
             <motion.div
               initial={{ opacity: 0, x: -50 }}
               whileInView={{ opacity: 1, x: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.8 }}
             >
-              <h2 className="text-4xl md:text-5xl font-bold text-poker-text-primary mb-6 leading-tight">
+              <h2 className="text-4xl md:text-5xl font-bold text-poker-text-primary mb-8 leading-tight">
                 Connect players automatically
               </h2>
-              <p className="text-xl text-poker-text-secondary mb-8 leading-relaxed">
+              <p className="text-xl text-poker-text-secondary mb-10 leading-relaxed">
                 Find and connect with poker enthusiasts from your university instantly. Build your network and discover new opponents without the manual work.
               </p>
               <button
@@ -192,7 +192,7 @@ export default function Home() {
           </div>
 
           {/* Feature Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
             {[
               {
                 icon: Trophy,
@@ -217,12 +217,12 @@ export default function Home() {
                 viewport={{ once: true }}
                 transition={{ duration: 0.6, delay: index * 0.1 }}
               >
-                <Card className="poker-card p-8 h-full hover:border-poker-primary/40 transition-all">
+                <Card className="poker-card p-10 h-full hover:border-poker-primary/40 transition-all">
                   <CardContent className="p-0">
-                    <div className="w-12 h-12 rounded-xl bg-primary-gradient flex items-center justify-center mb-6">
+                    <div className="w-12 h-12 rounded-xl bg-primary-gradient flex items-center justify-center mb-8">
                       <feature.icon className="w-6 h-6 text-white" />
                     </div>
-                    <h3 className="text-2xl font-bold text-poker-text-primary mb-4">{feature.title}</h3>
+                    <h3 className="text-2xl font-bold text-poker-text-primary mb-5">{feature.title}</h3>
                     <p className="text-poker-text-secondary leading-relaxed">{feature.description}</p>
                   </CardContent>
                 </Card>
@@ -233,16 +233,16 @@ export default function Home() {
       </section>
 
       {/* How It Works Section */}
-      <section id="how-it-works" className="py-24 md:py-32 px-6 bg-poker-dark-blue/20">
+      <section id="how-it-works" className="py-32 md:py-40 px-6 bg-poker-dark-blue/20">
         <div className="max-w-7xl mx-auto">
           <motion.div
             initial={{ opacity: 0, y: 50 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.8 }}
-            className="text-center mb-20"
+            className="text-center mb-24"
           >
-            <h2 className="text-4xl md:text-5xl font-bold text-poker-text-primary mb-4">
+            <h2 className="text-4xl md:text-5xl font-bold text-poker-text-primary mb-6">
               How it works
             </h2>
             <p className="text-xl text-poker-text-secondary max-w-2xl mx-auto">
@@ -250,7 +250,7 @@ export default function Home() {
             </p>
           </motion.div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-12 max-w-5xl mx-auto">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-16 max-w-5xl mx-auto">
             {[
               { 
                 step: '1', 
@@ -276,8 +276,8 @@ export default function Home() {
                 transition={{ duration: 0.6, delay: index * 0.15 }}
                 className="text-center"
               >
-                <div className="text-6xl font-bold poker-text-gradient mb-6 opacity-20">{item.step}</div>
-                <h3 className="text-2xl font-bold text-poker-text-primary mb-4">{item.title}</h3>
+                <div className="text-6xl font-bold poker-text-gradient mb-8 opacity-20">{item.step}</div>
+                <h3 className="text-2xl font-bold text-poker-text-primary mb-5">{item.title}</h3>
                 <p className="text-poker-text-secondary leading-relaxed">{item.description}</p>
               </motion.div>
             ))}
@@ -286,21 +286,21 @@ export default function Home() {
       </section>
 
       {/* FAQ Section */}
-      <section id="faq" className="py-24 md:py-32 px-6">
+      <section id="faq" className="py-32 md:py-40 px-6">
         <div className="max-w-4xl mx-auto">
           <motion.div
             initial={{ opacity: 0, y: 50 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.8 }}
-            className="text-center mb-16"
+            className="text-center mb-20"
           >
-            <h2 className="text-4xl md:text-5xl font-bold text-poker-text-primary mb-4">
+            <h2 className="text-4xl md:text-5xl font-bold text-poker-text-primary mb-6">
               Frequently asked questions
             </h2>
           </motion.div>
 
-          <div className="space-y-4">
+          <div className="space-y-5">
             {faqs.map((faq, index) => (
               <motion.div
                 key={index}
@@ -313,7 +313,7 @@ export default function Home() {
                   <CardContent className="p-0">
                     <button
                       onClick={() => setOpenFaq(openFaq === index ? null : index)}
-                      className="w-full px-6 py-5 flex justify-between items-center text-left hover:bg-poker-dark-blue/30 transition-colors"
+                      className="w-full px-8 py-6 flex justify-between items-center text-left hover:bg-poker-dark-blue/30 transition-colors"
                     >
                       <span className="text-lg font-semibold text-poker-text-primary pr-8">{faq.question}</span>
                       <ChevronDown
@@ -327,9 +327,9 @@ export default function Home() {
                         initial={{ opacity: 0, height: 0 }}
                         animate={{ opacity: 1, height: 'auto' }}
                         exit={{ opacity: 0, height: 0 }}
-                        className="px-6 pb-5"
+                        className="px-8 pb-6"
                       >
-                        <p className="text-poker-text-secondary leading-relaxed pt-2">{faq.answer}</p>
+                        <p className="text-poker-text-secondary leading-relaxed pt-3">{faq.answer}</p>
                       </motion.div>
                     )}
                   </CardContent>
@@ -341,7 +341,7 @@ export default function Home() {
       </section>
 
       {/* CTA Section */}
-      <section className="py-24 md:py-32 px-6 bg-poker-dark-blue/30">
+      <section className="py-32 md:py-40 px-6 bg-poker-dark-blue/30">
         <div className="max-w-4xl mx-auto text-center">
           <motion.div
             initial={{ opacity: 0, y: 50 }}
@@ -349,10 +349,10 @@ export default function Home() {
             viewport={{ once: true }}
             transition={{ duration: 0.8 }}
           >
-            <h2 className="text-4xl md:text-5xl font-bold text-poker-text-primary mb-6">
+            <h2 className="text-4xl md:text-5xl font-bold text-poker-text-primary mb-8">
               Ready to play?
             </h2>
-            <p className="text-xl text-poker-text-secondary mb-10 max-w-2xl mx-auto">
+            <p className="text-xl text-poker-text-secondary mb-12 max-w-2xl mx-auto">
               Join the poker network at your university and start connecting with players today.
             </p>
             <button
@@ -366,9 +366,9 @@ export default function Home() {
       </section>
 
       {/* Footer */}
-      <footer className="py-12 px-6 border-t border-poker-primary/10">
+      <footer className="py-16 px-6 border-t border-poker-primary/10">
         <div className="max-w-7xl mx-auto">
-          <div className="flex flex-col md:flex-row justify-between items-center gap-6">
+          <div className="flex flex-col md:flex-row justify-between items-center gap-8">
             <div className="text-xl font-bold poker-text-gradient">Pokey</div>
             <div className="flex gap-8 text-sm">
               <a href="#features" className="text-poker-text-muted hover:text-poker-text-primary transition-colors">Features</a>
