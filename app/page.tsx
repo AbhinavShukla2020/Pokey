@@ -91,13 +91,13 @@ export default function Home() {
           <div 
             className="absolute top-0 left-0 w-1/2 h-1/2 blur-3xl opacity-30"
             style={{
-              background: 'radial-gradient(circle, rgba(14, 165, 233, 0.2) 0%, transparent 70%)'
+              background: 'radial-gradient(circle, rgba(16, 185, 129, 0.2) 0%, transparent 70%)'
             }}
           ></div>
           <div 
             className="absolute bottom-0 right-0 w-1/2 h-1/2 blur-3xl opacity-40"
             style={{
-              background: 'radial-gradient(circle, rgba(6, 182, 212, 0.25) 0%, transparent 70%)'
+              background: 'radial-gradient(circle, rgba(20, 184, 166, 0.25) 0%, transparent 70%)'
             }}
           ></div>
         </div>

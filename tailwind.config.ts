@@ -15,12 +15,12 @@ const config: Config = {
           darker: '#000000',
           'dark-blue': '#0f0f0f',
           'dark-purple': '#1a1a1a',
-          // Accent colors - blue/teal gradients (Skyline style)
-          primary: '#0ea5e9',
-          'primary-light': '#38bdf8',
-          'primary-dark': '#0284c7',
-          accent: '#06b6d4',
-          'accent-light': '#22d3ee',
+          // Accent colors - modern green gradients
+          primary: '#10b981',
+          'primary-light': '#34d399',
+          'primary-dark': '#059669',
+          accent: '#14b8a6',
+          'accent-light': '#5eead4',
           // Gold accents for poker theme
           gold: '#fbbf24',
           'gold-light': '#fcd34d',
@@ -40,16 +40,16 @@ const config: Config = {
       },
       backgroundImage: {
         'poker-gradient': 'linear-gradient(135deg, #000000 0%, #0a0a0a 50%, #1a1a1a 100%)',
-        'primary-gradient': 'linear-gradient(135deg, #0ea5e9 0%, #06b6d4 100%)',
+        'primary-gradient': 'linear-gradient(135deg, #10b981 0%, #14b8a6 100%)',
         'gold-gradient': 'linear-gradient(135deg, #fbbf24 0%, #fcd34d 100%)',
         'felt-texture': 'radial-gradient(circle at 20% 50%, #0d2818 0%, #0a0a0a 100%)',
         'breefly-gradient': 'linear-gradient(180deg, #000000 0%, #0a0a0a 100%)',
       },
       boxShadow: {
-        'poker-glow': '0 0 20px rgba(14, 165, 233, 0.3)',
-        'poker-glow-strong': '0 0 30px rgba(14, 165, 233, 0.5)',
+        'poker-glow': '0 0 20px rgba(16, 185, 129, 0.3)',
+        'poker-glow-strong': '0 0 30px rgba(16, 185, 129, 0.5)',
         'green-glow': '0 0 20px rgba(16, 185, 129, 0.4)',
-        'primary-glow': '0 0 40px rgba(14, 165, 233, 0.4)',
+        'primary-glow': '0 0 40px rgba(16, 185, 129, 0.4)',
       },
       animation: {
         'shimmer': 'shimmer 2s linear infinite',
