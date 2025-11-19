@@ -5,9 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useAuth } from '@/contexts/AuthContext'
 import DashboardLayout from '@/components/dashboard/DashboardLayout'
 import GamesList from '@/components/dashboard/GamesList'
-import PlayersList from '@/components/dashboard/PlayersList'
 import CreateGameModal from '@/components/dashboard/CreateGameModal'
-import { Card, CardContent } from '@/components/ui/card'
 
 type TabType = 'available' | 'my-games' | 'hosting'
 
@@ -147,40 +145,19 @@ export default function DashboardPage() {
         {/* Tab Content */}
         <div>
           {activeTab === 'available' && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-              <div className="lg:col-span-2">
-                <GamesList />
-              </div>
-              <div>
-                <PlayersList />
-              </div>
-            </div>
+            <GamesList />
           )}
 
           {activeTab === 'my-games' && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-              <div className="lg:col-span-2">
-                <GamesList showMyGames={true} />
-              </div>
-              <div>
-                <PlayersList />
-              </div>
-            </div>
+            <GamesList showMyGames={true} />
           )}
 
           {activeTab === 'hosting' && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-              <div className="lg:col-span-2">
-                <GamesList 
-                  showHosting={true} 
-                  hostedGames={hostedGames}
-                  onDeleteHostedGame={handleDeleteHostedGame}
-                />
-              </div>
-              <div>
-                <PlayersList />
-              </div>
-            </div>
+            <GamesList 
+              showHosting={true} 
+              hostedGames={hostedGames}
+              onDeleteHostedGame={handleDeleteHostedGame}
+            />
           )}
         </div>
       </div>
