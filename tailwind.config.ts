@@ -10,25 +10,25 @@ const config: Config = {
     extend: {
       colors: {
         poker: {
-          // Breefly-inspired dark theme
-          dark: '#0a0e27',
-          darker: '#050815',
-          'dark-blue': '#0f172a',
-          'dark-purple': '#1e1b4b',
-          // Accent colors - blue/purple gradients
-          primary: '#6366f1',
-          'primary-light': '#818cf8',
-          'primary-dark': '#4f46e5',
-          accent: '#8b5cf6',
-          'accent-light': '#a78bfa',
+          // Skyline-inspired dark theme
+          dark: '#0a0a0a',
+          darker: '#000000',
+          'dark-blue': '#0f0f0f',
+          'dark-purple': '#1a1a1a',
+          // Accent colors - blue/teal gradients (Skyline style)
+          primary: '#0ea5e9',
+          'primary-light': '#38bdf8',
+          'primary-dark': '#0284c7',
+          accent: '#06b6d4',
+          'accent-light': '#22d3ee',
           // Gold accents for poker theme
           gold: '#fbbf24',
           'gold-light': '#fcd34d',
           'gold-dark': '#f59e0b',
           // Text colors
-          'text-primary': '#f8fafc',
-          'text-secondary': '#cbd5e1',
-          'text-muted': '#94a3b8',
+          'text-primary': '#ffffff',
+          'text-secondary': '#d1d5db',
+          'text-muted': '#9ca3af',
           // Status colors
           green: '#10b981',
           'green-light': '#34d399',
@@ -39,17 +39,17 @@ const config: Config = {
         },
       },
       backgroundImage: {
-        'poker-gradient': 'linear-gradient(135deg, #0a0e27 0%, #1e1b4b 50%, #0a0e27 100%)',
-        'primary-gradient': 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
+        'poker-gradient': 'linear-gradient(135deg, #000000 0%, #0a0a0a 50%, #1a1a1a 100%)',
+        'primary-gradient': 'linear-gradient(135deg, #0ea5e9 0%, #06b6d4 100%)',
         'gold-gradient': 'linear-gradient(135deg, #fbbf24 0%, #fcd34d 100%)',
-        'felt-texture': 'radial-gradient(circle at 20% 50%, #0d2818 0%, #0a0e27 100%)',
-        'breefly-gradient': 'linear-gradient(180deg, #0a0e27 0%, #1e1b4b 100%)',
+        'felt-texture': 'radial-gradient(circle at 20% 50%, #0d2818 0%, #0a0a0a 100%)',
+        'breefly-gradient': 'linear-gradient(180deg, #000000 0%, #0a0a0a 100%)',
       },
       boxShadow: {
-        'poker-glow': '0 0 20px rgba(99, 102, 241, 0.3)',
-        'poker-glow-strong': '0 0 30px rgba(99, 102, 241, 0.5)',
+        'poker-glow': '0 0 20px rgba(14, 165, 233, 0.3)',
+        'poker-glow-strong': '0 0 30px rgba(14, 165, 233, 0.5)',
         'green-glow': '0 0 20px rgba(16, 185, 129, 0.4)',
-        'primary-glow': '0 0 40px rgba(99, 102, 241, 0.4)',
+        'primary-glow': '0 0 40px rgba(14, 165, 233, 0.4)',
       },
       animation: {
         'shimmer': 'shimmer 2s linear infinite',
