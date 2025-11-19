@@ -6,13 +6,14 @@ import { motion } from 'framer-motion'
 import { Card, CardContent } from '@/components/ui/card'
 import LoginForm from '@/components/auth/LoginForm'
 import { useAuth } from '@/contexts/AuthContext'
-import { Users, Trophy, GraduationCap, Zap, ArrowDown, Calendar, MapPin, Check, Menu, X } from 'lucide-react'
+import { Users, Trophy, GraduationCap, Zap, ArrowDown, Calendar, MapPin, Check, Menu, X, ChevronDown, MessageSquare, Gamepad2 } from 'lucide-react'
 
 export default function Home() {
   const { user, loading } = useAuth()
   const router = useRouter()
   const [showLogin, setShowLogin] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [openFaq, setOpenFaq] = useState<number | null>(null)
 
   useEffect(() => {
     if (!loading && user) {
@@ -28,25 +29,48 @@ export default function Home() {
     )
   }
 
+  const faqs = [
+    {
+      question: 'How does Pokey work?',
+      answer: 'Pokey connects poker players at universities. Sign up, select your university, and instantly access a network of players. Browse active games, join existing ones, or host your own. Track your games, connect with players, and build your poker reputation—all in one platform.'
+    },
+    {
+      question: 'Do I need to be a student to join?',
+      answer: 'Yes, Pokey is designed for university students. When you sign up, you\'ll select your university to connect with players from your campus and other participating universities.'
+    },
+    {
+      question: 'How do I host a game?',
+      answer: 'Once you\'re signed in, navigate to the Games section and click "Create Game". Set your buy-in amount, choose a location, set the date and time, and invite players. You can manage all aspects of your game from your dashboard.'
+    },
+    {
+      question: 'Is my information secure?',
+      answer: 'Yes. We follow strict data privacy standards and keep all your information encrypted and secure. You maintain full control over your profile and game data.'
+    },
+    {
+      question: 'Can I play with players from other universities?',
+      answer: 'Yes! As Pokey grows, we\'re expanding to include players from universities across the country. You can connect and play with players from any participating university.'
+    }
+  ]
+
   return (
     <div className="min-h-screen bg-poker-darker overflow-x-hidden">
       {/* Navigation */}
-      <nav className="fixed top-0 w-full z-50 bg-poker-darker/80 backdrop-blur-md border-b border-poker-primary/10">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
-          <div className="text-2xl font-bold poker-text-gradient">POKEY</div>
-          <div className="hidden md:flex gap-8 items-center">
-            <a href="#features" className="text-poker-text-secondary hover:text-poker-text-primary transition-colors">Features</a>
-            <a href="#how-it-works" className="text-poker-text-secondary hover:text-poker-text-primary transition-colors">How It Works</a>
-            <a href="#pricing" className="text-poker-text-secondary hover:text-poker-text-primary transition-colors">Pricing</a>
+      <nav className="fixed top-0 w-full z-50 bg-poker-darker/95 backdrop-blur-md border-b border-poker-primary/10">
+        <div className="max-w-7xl mx-auto px-6 py-5 flex justify-between items-center">
+          <div className="text-2xl font-bold poker-text-gradient">Pokey</div>
+          <div className="hidden md:flex gap-10 items-center">
+            <a href="#features" className="text-poker-text-secondary hover:text-poker-text-primary transition-colors text-sm font-medium">Features</a>
+            <a href="#how-it-works" className="text-poker-text-secondary hover:text-poker-text-primary transition-colors text-sm font-medium">How it works</a>
+            <a href="#faq" className="text-poker-text-secondary hover:text-poker-text-primary transition-colors text-sm font-medium">FAQ</a>
             <button
               onClick={() => setShowLogin(true)}
-              className="poker-button-secondary"
+              className="text-poker-text-secondary hover:text-poker-text-primary transition-colors text-sm font-medium"
             >
               Sign In
             </button>
             <button
               onClick={() => setShowLogin(true)}
-              className="poker-button"
+              className="poker-button text-sm px-6 py-2.5"
             >
               Get Started
             </button>
@@ -61,22 +85,21 @@ export default function Home() {
       </nav>
 
       {/* Hero Section */}
-      <section className="min-h-screen flex flex-col items-center justify-center relative px-6 pt-20">
-        <div className="max-w-6xl mx-auto text-center">
+      <section className="min-h-screen flex flex-col items-center justify-center relative px-6 pt-24 pb-20">
+        <div className="max-w-5xl mx-auto text-center">
           <motion.div
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8 }}
           >
-            <h1 className="text-6xl md:text-8xl font-bold mb-6 poker-text-gradient tracking-tight">
-              POKEY
+            <h1 className="text-6xl md:text-7xl lg:text-8xl font-bold mb-8 text-poker-text-primary tracking-tight leading-tight">
+              More games.
+              <br />
+              <span className="poker-text-gradient">Less hassle.</span>
             </h1>
-            <p className="text-2xl md:text-3xl text-poker-text-secondary mb-6 font-light">
-              Turn Poker Into Your Network
-            </p>
-            <p className="text-lg md:text-xl text-poker-text-muted mb-12 max-w-3xl mx-auto leading-relaxed">
-              Connect with players, host games, and build your poker legacy at your university. 
-              Cut the fluff and keep the essentials—where skill meets fortune.
+            <p className="text-xl md:text-2xl text-poker-text-secondary mb-12 max-w-3xl mx-auto leading-relaxed font-light">
+              Connect with players, host games, and build your poker network at your university. 
+              Skip the busywork and focus on what matters—the game.
             </p>
           </motion.div>
 
@@ -84,80 +107,93 @@ export default function Home() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8, delay: 0.2 }}
-            className="flex flex-col sm:flex-row gap-4 justify-center items-center mb-16"
+            className="flex flex-col sm:flex-row gap-4 justify-center items-center mb-20"
           >
             <button
               onClick={() => setShowLogin(true)}
-              className="poker-button text-lg"
+              className="poker-button text-base px-8 py-4"
             >
               Get Started
             </button>
             <button
               onClick={() => setShowLogin(true)}
-              className="poker-button-secondary text-lg"
+              className="poker-button-secondary text-base px-8 py-4"
             >
-              Sign In
+              Learn more
             </button>
-          </motion.div>
-
-          {/* Stats */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.4 }}
-            className="grid grid-cols-3 gap-8 max-w-2xl mx-auto"
-          >
-            {[
-              { number: '500+', label: 'Active Players' },
-              { number: '20+', label: 'Games Weekly' },
-              { number: '10+', label: 'Universities' },
-            ].map((stat) => (
-              <div key={stat.label} className="text-center">
-                <div className="text-3xl font-bold poker-text-gradient mb-1">{stat.number}</div>
-                <div className="text-sm text-poker-text-muted">{stat.label}</div>
-              </div>
-            ))}
           </motion.div>
         </div>
       </section>
 
-      {/* Features Section */}
-      <section id="features" className="py-32 px-6 bg-poker-dark-blue/30">
+      {/* Feature Section 1 */}
+      <section id="features" className="py-24 md:py-32 px-6">
         <div className="max-w-7xl mx-auto">
-          <motion.div
-            initial={{ opacity: 0, y: 50 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.8 }}
-            className="text-center mb-20"
-          >
-            <h2 className="text-4xl md:text-5xl font-bold poker-text-gradient mb-4">
-              Core Features
-            </h2>
-            <p className="text-xl text-poker-text-muted max-w-2xl mx-auto">
-              Everything you need to connect, compete, and create unforgettable poker experiences
-            </p>
-          </motion.div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center mb-32">
+            <motion.div
+              initial={{ opacity: 0, x: -50 }}
+              whileInView={{ opacity: 1, x: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.8 }}
+            >
+              <h2 className="text-4xl md:text-5xl font-bold text-poker-text-primary mb-6 leading-tight">
+                Connect players automatically
+              </h2>
+              <p className="text-xl text-poker-text-secondary mb-8 leading-relaxed">
+                Find and connect with poker enthusiasts from your university instantly. Build your network and discover new opponents without the manual work.
+              </p>
+              <button
+                onClick={() => setShowLogin(true)}
+                className="text-poker-primary hover:text-poker-primary-light transition-colors font-medium"
+              >
+                Get started →
+              </button>
+            </motion.div>
+            <motion.div
+              initial={{ opacity: 0, x: 50 }}
+              whileInView={{ opacity: 1, x: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.8 }}
+              className="relative"
+            >
+              <Card className="poker-card p-8">
+                <CardContent className="p-0 space-y-4">
+                  {[
+                    { icon: Users, text: 'Browse Players', status: 'Active' },
+                    { icon: Gamepad2, text: 'Join Game', status: 'New' },
+                    { icon: MessageSquare, text: 'Message Players', status: 'Updated' },
+                  ].map((item, i) => (
+                    <div key={i} className="flex items-center gap-4 p-4 rounded-lg bg-poker-dark-blue/30 hover:bg-poker-dark-blue/50 transition-colors">
+                      <div className="w-10 h-10 rounded-lg bg-primary-gradient flex items-center justify-center">
+                        <item.icon className="w-5 h-5 text-white" />
+                      </div>
+                      <div className="flex-1">
+                        <div className="text-poker-text-primary font-medium">{item.text}</div>
+                      </div>
+                      <span className="text-xs px-2 py-1 rounded bg-poker-primary/20 text-poker-primary">{item.status}</span>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            </motion.div>
+          </div>
 
+          {/* Feature Cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             {[
-              {
-                icon: Users,
-                title: 'Connect Players',
-                description: 'Find and connect with poker enthusiasts from your university. Build your network and discover new opponents.',
-                features: ['Player profiles', 'University filtering', 'Direct messaging'],
-              },
               {
                 icon: Trophy,
                 title: 'Host Games',
                 description: 'Create and manage your own poker games. Set buy-ins, choose locations, and build your reputation as a host.',
-                features: ['Custom game settings', 'Location management', 'Player tracking'],
+              },
+              {
+                icon: Users,
+                title: 'Player Network',
+                description: 'Find and connect with poker enthusiasts from your university. Build your network and discover new opponents.',
               },
               {
                 icon: GraduationCap,
                 title: 'Multi-University',
                 description: 'Expand beyond your campus. Connect with players from universities across the country as we grow.',
-                features: ['Cross-campus play', 'University rankings', 'Expanding network'],
               },
             ].map((feature, index) => (
               <motion.div
@@ -169,19 +205,11 @@ export default function Home() {
               >
                 <Card className="poker-card p-8 h-full hover:border-poker-primary/40 transition-all">
                   <CardContent className="p-0">
-                    <div className="w-14 h-14 rounded-xl bg-primary-gradient flex items-center justify-center mb-6">
-                      <feature.icon className="w-7 h-7 text-white" />
+                    <div className="w-12 h-12 rounded-xl bg-primary-gradient flex items-center justify-center mb-6">
+                      <feature.icon className="w-6 h-6 text-white" />
                     </div>
                     <h3 className="text-2xl font-bold text-poker-text-primary mb-4">{feature.title}</h3>
-                    <p className="text-poker-text-muted mb-6 leading-relaxed">{feature.description}</p>
-                    <ul className="space-y-2">
-                      {feature.features.map((item) => (
-                        <li key={item} className="flex items-center gap-2 text-poker-text-secondary text-sm">
-                          <Check className="w-4 h-4 text-poker-primary" />
-                          <span>{item}</span>
-                        </li>
-                      ))}
-                    </ul>
+                    <p className="text-poker-text-secondary leading-relaxed">{feature.description}</p>
                   </CardContent>
                 </Card>
               </motion.div>
@@ -191,7 +219,7 @@ export default function Home() {
       </section>
 
       {/* How It Works Section */}
-      <section id="how-it-works" className="py-32 px-6">
+      <section id="how-it-works" className="py-24 md:py-32 px-6 bg-poker-dark-blue/20">
         <div className="max-w-7xl mx-auto">
           <motion.div
             initial={{ opacity: 0, y: 50 }}
@@ -200,82 +228,143 @@ export default function Home() {
             transition={{ duration: 0.8 }}
             className="text-center mb-20"
           >
-            <h2 className="text-4xl md:text-5xl font-bold poker-text-gradient mb-4">
-              How It Works
+            <h2 className="text-4xl md:text-5xl font-bold text-poker-text-primary mb-4">
+              How it works
             </h2>
-            <p className="text-xl text-poker-text-muted max-w-2xl mx-auto">
-              Get started in minutes and transform your poker experience
+            <p className="text-xl text-poker-text-secondary max-w-2xl mx-auto">
+              3 simple steps to get started
             </p>
           </motion.div>
 
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-12 max-w-5xl mx-auto">
             {[
-              { step: '01', title: 'Sign Up', description: 'Create your account and select your university' },
-              { step: '02', title: 'Explore', description: 'Browse active games and connect with players' },
-              { step: '03', title: 'Join or Host', description: 'Join existing games or create your own' },
-              { step: '04', title: 'Play', description: 'Show your skills and build your reputation' },
+              { 
+                step: '1', 
+                title: 'Sign up', 
+                description: 'Create your account and select your university. We\'ll generate your profile and connect you with players instantly.' 
+              },
+              { 
+                step: '2', 
+                title: 'Join or host a game', 
+                description: 'Browse active games in your area or create your own. Set your preferences and let Pokey handle the rest.' 
+              },
+              { 
+                step: '3', 
+                title: 'Play and connect', 
+                description: 'Show your skills, build your reputation, and connect with players. Track your games and grow your network.' 
+              },
             ].map((item, index) => (
               <motion.div
                 key={item.step}
-                initial={{ opacity: 0, x: -50 }}
-                whileInView={{ opacity: 1, x: 0 }}
+                initial={{ opacity: 0, y: 50 }}
+                whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ duration: 0.6, delay: index * 0.15 }}
-                className="relative"
+                className="text-center"
               >
-                <div className="text-5xl font-bold poker-text-gradient mb-4 opacity-20">{item.step}</div>
-                <h3 className="text-xl font-bold text-poker-text-primary mb-3">{item.title}</h3>
-                <p className="text-poker-text-muted leading-relaxed">{item.description}</p>
-                {index < 3 && (
-                  <div className="hidden md:block absolute top-8 left-full w-full h-0.5 bg-poker-primary/20 transform translate-x-4">
-                    <div className="absolute right-0 top-1/2 transform -translate-y-1/2 w-2 h-2 rounded-full bg-poker-primary/40"></div>
-                  </div>
-                )}
+                <div className="text-6xl font-bold poker-text-gradient mb-6 opacity-20">{item.step}</div>
+                <h3 className="text-2xl font-bold text-poker-text-primary mb-4">{item.title}</h3>
+                <p className="text-poker-text-secondary leading-relaxed">{item.description}</p>
               </motion.div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* Login/Signup Section */}
-      <section className="py-32 px-6 bg-poker-dark-blue/30">
-        <div className="max-w-2xl w-full mx-auto">
+      {/* FAQ Section */}
+      <section id="faq" className="py-24 md:py-32 px-6">
+        <div className="max-w-4xl mx-auto">
           <motion.div
             initial={{ opacity: 0, y: 50 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.8 }}
-            className="text-center mb-12"
+            className="text-center mb-16"
           >
-            <h2 className="text-4xl md:text-5xl font-bold poker-text-gradient mb-4">
-              Ready to Play?
+            <h2 className="text-4xl md:text-5xl font-bold text-poker-text-primary mb-4">
+              Frequently asked questions
             </h2>
-            <p className="text-xl text-poker-text-muted">
-              Join the elite poker network at your university
-            </p>
           </motion.div>
 
+          <div className="space-y-4">
+            {faqs.map((faq, index) => (
+              <motion.div
+                key={index}
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.5, delay: index * 0.1 }}
+              >
+                <Card className="poker-card">
+                  <CardContent className="p-0">
+                    <button
+                      onClick={() => setOpenFaq(openFaq === index ? null : index)}
+                      className="w-full px-6 py-5 flex justify-between items-center text-left hover:bg-poker-dark-blue/30 transition-colors"
+                    >
+                      <span className="text-lg font-semibold text-poker-text-primary pr-8">{faq.question}</span>
+                      <ChevronDown
+                        className={`w-5 h-5 text-poker-text-secondary flex-shrink-0 transition-transform ${
+                          openFaq === index ? 'transform rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                    {openFaq === index && (
+                      <motion.div
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: 'auto' }}
+                        exit={{ opacity: 0, height: 0 }}
+                        className="px-6 pb-5"
+                      >
+                        <p className="text-poker-text-secondary leading-relaxed pt-2">{faq.answer}</p>
+                      </motion.div>
+                    )}
+                  </CardContent>
+                </Card>
+              </motion.div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* CTA Section */}
+      <section className="py-24 md:py-32 px-6 bg-poker-dark-blue/30">
+        <div className="max-w-4xl mx-auto text-center">
           <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            whileInView={{ opacity: 1, scale: 1 }}
+            initial={{ opacity: 0, y: 50 }}
+            whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
-            transition={{ duration: 0.6 }}
+            transition={{ duration: 0.8 }}
           >
-            <Card className="poker-card p-8 md:p-12">
-              <CardContent className="p-0">
-                <LoginForm />
-              </CardContent>
-            </Card>
+            <h2 className="text-4xl md:text-5xl font-bold text-poker-text-primary mb-6">
+              Ready to play?
+            </h2>
+            <p className="text-xl text-poker-text-secondary mb-10 max-w-2xl mx-auto">
+              Join the poker network at your university and start connecting with players today.
+            </p>
+            <button
+              onClick={() => setShowLogin(true)}
+              className="poker-button text-base px-8 py-4"
+            >
+              Get Started
+            </button>
           </motion.div>
         </div>
       </section>
 
       {/* Footer */}
       <footer className="py-12 px-6 border-t border-poker-primary/10">
-        <div className="max-w-7xl mx-auto text-center">
-          <p className="text-poker-text-muted text-sm">
-            © 2025 Pokey. Making poker more connected, one game at a time.
-          </p>
+        <div className="max-w-7xl mx-auto">
+          <div className="flex flex-col md:flex-row justify-between items-center gap-6">
+            <div className="text-xl font-bold poker-text-gradient">Pokey</div>
+            <div className="flex gap-8 text-sm">
+              <a href="#features" className="text-poker-text-muted hover:text-poker-text-primary transition-colors">Features</a>
+              <a href="#how-it-works" className="text-poker-text-muted hover:text-poker-text-primary transition-colors">How it works</a>
+              <a href="#faq" className="text-poker-text-muted hover:text-poker-text-primary transition-colors">FAQ</a>
+            </div>
+            <p className="text-poker-text-muted text-sm">
+              © 2025 Pokey. All rights reserved.
+            </p>
+          </div>
         </div>
       </footer>
 
