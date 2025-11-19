@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from 'react'
 import { motion } from 'framer-motion'
-import { User, Trophy, TrendingUp, MessageCircle, Search, Filter, Award, Users, Target, ArrowUpDown } from 'lucide-react'
+import { User, Trophy, TrendingUp, MessageCircle, Search, Filter, Award, Users, Target, ArrowUpDown, DollarSign, TrendingDown } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import MessageModal from './MessageModal'
 import { universities, getUniversityById } from '@/lib/universities'
@@ -10,34 +10,35 @@ import { universities, getUniversityById } from '@/lib/universities'
 interface Player {
   id: string
   name: string
-  wins: number
+  totalProfit: number // Total profit/loss in dollars
   games: number
-  winRate: number
+  roi: number // Return on Investment percentage
+  itm: number // In The Money percentage (for tournaments)
   status: 'online' | 'offline'
   university: string
 }
 
 const mockPlayers: Player[] = [
-  { id: '1', name: 'Alex Chen', wins: 12, games: 20, winRate: 60, status: 'online', university: 'stanford' },
-  { id: '2', name: 'Sarah Johnson', wins: 8, games: 15, winRate: 53, status: 'online', university: 'stanford' },
-  { id: '3', name: 'Mike Davis', wins: 5, games: 12, winRate: 42, status: 'offline', university: 'stanford' },
-  { id: '4', name: 'Emma Wilson', wins: 15, games: 18, winRate: 83, status: 'online', university: 'stanford' },
-  { id: '5', name: 'James Brown', wins: 7, games: 14, winRate: 50, status: 'online', university: 'stanford' },
-  { id: '6', name: 'Rachel Kim', wins: 11, games: 16, winRate: 69, status: 'online', university: 'berkeley' },
-  { id: '7', name: 'David Park', wins: 9, games: 13, winRate: 69, status: 'offline', university: 'berkeley' },
-  { id: '8', name: 'Lisa Zhang', wins: 14, games: 19, winRate: 74, status: 'online', university: 'mit' },
-  { id: '9', name: 'Chris Martinez', wins: 6, games: 11, winRate: 55, status: 'online', university: 'harvard' },
-  { id: '10', name: 'Jordan Taylor', wins: 10, games: 17, winRate: 59, status: 'offline', university: 'mit' },
+  { id: '1', name: 'Alex Chen', totalProfit: 1250, games: 20, roi: 25, itm: 60, status: 'online', university: 'stanford' },
+  { id: '2', name: 'Sarah Johnson', totalProfit: 795, games: 15, roi: 18, itm: 53, status: 'online', university: 'stanford' },
+  { id: '3', name: 'Mike Davis', totalProfit: -240, games: 12, roi: -8, itm: 42, status: 'offline', university: 'stanford' },
+  { id: '4', name: 'Emma Wilson', totalProfit: 2240, games: 18, roi: 42, itm: 83, status: 'online', university: 'stanford' },
+  { id: '5', name: 'James Brown', totalProfit: 350, games: 14, roi: 10, itm: 50, status: 'online', university: 'stanford' },
+  { id: '6', name: 'Rachel Kim', totalProfit: 1100, games: 16, roi: 22, itm: 69, status: 'online', university: 'berkeley' },
+  { id: '7', name: 'David Park', totalProfit: 585, games: 13, roi: 15, itm: 69, status: 'offline', university: 'berkeley' },
+  { id: '8', name: 'Lisa Zhang', totalProfit: 1900, games: 19, roi: 32, itm: 74, status: 'online', university: 'mit' },
+  { id: '9', name: 'Chris Martinez', totalProfit: 220, games: 11, roi: 6, itm: 55, status: 'online', university: 'harvard' },
+  { id: '10', name: 'Jordan Taylor', totalProfit: 850, games: 17, roi: 16, itm: 59, status: 'offline', university: 'mit' },
 ]
 
-type SortOption = 'wins' | 'winRate' | 'games' | 'name'
+type SortOption = 'profit' | 'roi' | 'games' | 'name'
 
 export default function PlayersList() {
   const [players] = useState<Player[]>(mockPlayers)
   const [selectedPlayer, setSelectedPlayer] = useState<{ id: string; name: string } | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedUniversity, setSelectedUniversity] = useState<string>('all')
-  const [sortBy, setSortBy] = useState<SortOption>('wins')
+  const [sortBy, setSortBy] = useState<SortOption>('profit')
   const [sortAscending, setSortAscending] = useState(false)
 
   const handleMessage = (playerId: string, playerName: string) => {
@@ -67,11 +68,11 @@ export default function PlayersList() {
     filtered.sort((a, b) => {
       let comparison = 0
       switch (sortBy) {
-        case 'wins':
-          comparison = b.wins - a.wins
+        case 'profit':
+          comparison = b.totalProfit - a.totalProfit
           break
-        case 'winRate':
-          comparison = b.winRate - a.winRate
+        case 'roi':
+          comparison = b.roi - a.roi
           break
         case 'games':
           comparison = b.games - a.games
@@ -89,11 +90,11 @@ export default function PlayersList() {
   const stats = useMemo(() => {
     const totalPlayers = filteredAndSortedPlayers.length
     const onlinePlayers = filteredAndSortedPlayers.filter(p => p.status === 'online').length
-    const avgWinRate = filteredAndSortedPlayers.length > 0
-      ? Math.round(filteredAndSortedPlayers.reduce((sum, p) => sum + p.winRate, 0) / filteredAndSortedPlayers.length)
+    const avgROI = filteredAndSortedPlayers.length > 0
+      ? Math.round(filteredAndSortedPlayers.reduce((sum, p) => sum + p.roi, 0) / filteredAndSortedPlayers.length)
       : 0
-    const totalGames = filteredAndSortedPlayers.reduce((sum, p) => sum + p.games, 0)
-    return { totalPlayers, onlinePlayers, avgWinRate, totalGames }
+    const totalProfit = filteredAndSortedPlayers.reduce((sum, p) => sum + p.totalProfit, 0)
+    return { totalPlayers, onlinePlayers, avgROI, totalProfit }
   }, [filteredAndSortedPlayers])
 
   const getRankIcon = (index: number) => {
@@ -103,10 +104,15 @@ export default function PlayersList() {
     return `#${index + 1}`
   }
 
-  const getWinRateColor = (winRate: number) => {
-    if (winRate >= 70) return 'text-poker-green'
-    if (winRate >= 50) return 'text-poker-gold'
-    return 'text-poker-text-secondary'
+  const getROIColor = (roi: number) => {
+    if (roi >= 20) return 'text-poker-green'
+    if (roi >= 0) return 'text-poker-gold'
+    return 'text-poker-red'
+  }
+
+  const formatProfit = (profit: number) => {
+    const sign = profit >= 0 ? '+' : ''
+    return `${sign}$${Math.abs(profit).toLocaleString()}`
   }
 
   return (
@@ -160,8 +166,10 @@ export default function PlayersList() {
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <div className="text-poker-text-muted text-xs mb-1">Avg Win Rate</div>
-                  <div className="text-2xl font-bold poker-text-gradient-gold">{stats.avgWinRate}%</div>
+                  <div className="text-poker-text-muted text-xs mb-1">Avg ROI</div>
+                  <div className={`text-2xl font-bold ${stats.avgROI >= 0 ? 'poker-text-gradient-gold' : 'text-poker-red'}`}>
+                    {stats.avgROI > 0 ? '+' : ''}{stats.avgROI}%
+                  </div>
                 </div>
                 <Target className="w-8 h-8 text-poker-gold/50" />
               </div>
@@ -178,10 +186,12 @@ export default function PlayersList() {
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <div className="text-poker-text-muted text-xs mb-1">Total Games</div>
-                  <div className="text-2xl font-bold poker-text-gradient">{stats.totalGames}</div>
+                  <div className="text-poker-text-muted text-xs mb-1">Total Profit</div>
+                  <div className={`text-2xl font-bold ${stats.totalProfit >= 0 ? 'poker-text-gradient' : 'text-poker-red'}`}>
+                    {formatProfit(stats.totalProfit)}
+                  </div>
                 </div>
-                <Trophy className="w-8 h-8 text-poker-primary/50" />
+                <DollarSign className="w-8 h-8 text-poker-primary/50" />
               </div>
             </CardContent>
           </Card>
@@ -222,30 +232,30 @@ export default function PlayersList() {
             {/* Sort Options */}
             <div className="flex gap-2">
               <button
-                onClick={() => handleSort('wins')}
+                onClick={() => handleSort('profit')}
                 className={`px-4 py-2 rounded-lg border transition-all flex items-center gap-2 ${
-                  sortBy === 'wins'
+                  sortBy === 'profit'
                     ? 'border-poker-primary bg-poker-primary/10 text-poker-primary'
                     : 'border-poker-primary/20 text-poker-text-secondary hover:border-poker-primary/40'
                 }`}
               >
-                <Trophy className="w-4 h-4" />
-                <span className="text-sm">Wins</span>
-                {sortBy === 'wins' && (
+                <DollarSign className="w-4 h-4" />
+                <span className="text-sm">Profit</span>
+                {sortBy === 'profit' && (
                   <ArrowUpDown className={`w-3 h-3 transition-transform ${sortAscending ? 'rotate-180' : ''}`} />
                 )}
               </button>
               <button
-                onClick={() => handleSort('winRate')}
+                onClick={() => handleSort('roi')}
                 className={`px-4 py-2 rounded-lg border transition-all flex items-center gap-2 ${
-                  sortBy === 'winRate'
+                  sortBy === 'roi'
                     ? 'border-poker-primary bg-poker-primary/10 text-poker-primary'
                     : 'border-poker-primary/20 text-poker-text-secondary hover:border-poker-primary/40'
                 }`}
               >
                 <TrendingUp className="w-4 h-4" />
-                <span className="text-sm">WR</span>
-                {sortBy === 'winRate' && (
+                <span className="text-sm">ROI</span>
+                {sortBy === 'roi' && (
                   <ArrowUpDown className={`w-3 h-3 transition-transform ${sortAscending ? 'rotate-180' : ''}`} />
                 )}
               </button>
@@ -316,11 +326,18 @@ export default function PlayersList() {
                           >
                             {university?.shortName || player.university}
                           </div>
-                          <div className="flex items-center gap-1 text-sm text-poker-text-secondary">
-                            <TrendingUp className="w-4 h-4" />
-                            <span className={getWinRateColor(player.winRate)}>
-                              {player.winRate}% WR
+                          <div className="flex items-center gap-1 text-sm">
+                            {player.roi >= 0 ? (
+                              <TrendingUp className="w-4 h-4 text-poker-green" />
+                            ) : (
+                              <TrendingDown className="w-4 h-4 text-poker-red" />
+                            )}
+                            <span className={getROIColor(player.roi)}>
+                              {player.roi > 0 ? '+' : ''}{player.roi}% ROI
                             </span>
+                          </div>
+                          <div className="text-sm text-poker-text-secondary">
+                            {player.itm}% ITM
                           </div>
                           <div className="text-sm text-poker-text-secondary">
                             {player.games} games
@@ -331,12 +348,16 @@ export default function PlayersList() {
                       {/* Stats */}
                       <div className="flex items-center gap-6 flex-shrink-0">
                         <div className="text-right">
-                          <div className="flex items-center gap-2 poker-text-gradient text-lg font-bold">
-                            <Trophy className="w-5 h-5" />
-                            <span>{player.wins}W</span>
+                          <div className={`flex items-center gap-2 text-lg font-bold ${player.totalProfit >= 0 ? 'poker-text-gradient' : 'text-poker-red'}`}>
+                            {player.totalProfit >= 0 ? (
+                              <DollarSign className="w-5 h-5" />
+                            ) : (
+                              <TrendingDown className="w-5 h-5" />
+                            )}
+                            <span>{formatProfit(player.totalProfit)}</span>
                           </div>
                           <div className="text-xs text-poker-text-muted mt-1">
-                            {player.games - player.wins}L
+                            {formatProfit(Math.round(player.totalProfit / player.games))}/game
                           </div>
                         </div>
 
