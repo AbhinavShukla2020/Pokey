@@ -9,7 +9,10 @@
   
   body {
     @apply bg-poker-darker text-poker-text-primary antialiased;
-    background: linear-gradient(180deg, #000000 0%, #0a0a0a 50%, #1a1a1a 100%);
+    background: 
+      radial-gradient(ellipse at top left, rgba(14, 165, 233, 0.08) 0%, transparent 50%),
+      radial-gradient(ellipse at bottom right, rgba(6, 182, 212, 0.12) 0%, transparent 50%),
+      linear-gradient(180deg, #000000 0%, #0a0a0a 30%, #0f0f0f 60%, #0a0a0a 100%);
     min-height: 100vh;
   }
 }

@@ -85,21 +85,35 @@ export default function Home() {
       </nav>
 
       {/* Hero Section */}
-      <section className="min-h-screen flex flex-col items-center justify-center relative px-6 pt-24 pb-20">
-        <div className="max-w-5xl mx-auto text-center">
+      <section className="min-h-screen flex flex-col items-center justify-center relative px-6 pt-24 pb-20 overflow-hidden">
+        {/* Background gradient overlay */}
+        <div className="absolute inset-0 pointer-events-none">
+          <div 
+            className="absolute top-0 left-0 w-1/2 h-1/2 blur-3xl opacity-30"
+            style={{
+              background: 'radial-gradient(circle, rgba(14, 165, 233, 0.2) 0%, transparent 70%)'
+            }}
+          ></div>
+          <div 
+            className="absolute bottom-0 right-0 w-1/2 h-1/2 blur-3xl opacity-40"
+            style={{
+              background: 'radial-gradient(circle, rgba(6, 182, 212, 0.25) 0%, transparent 70%)'
+            }}
+          ></div>
+        </div>
+        <div className="max-w-5xl mx-auto text-center relative z-10">
           <motion.div
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8 }}
           >
             <h1 className="text-6xl md:text-7xl lg:text-8xl font-bold mb-8 text-poker-text-primary tracking-tight leading-tight">
-              More games.
+              Find games.
               <br />
-              <span className="poker-text-gradient">Less hassle.</span>
+              <span className="poker-text-gradient">Find players.</span>
             </h1>
             <p className="text-xl md:text-2xl text-poker-text-secondary mb-12 max-w-3xl mx-auto leading-relaxed font-light">
-              Connect with players, host games, and build your poker network at your university. 
-              Skip the busywork and focus on what matters—the game.
+              Connect with poker players at your university instantly. Browse active games, join tables, or host your own—all in one place.
             </p>
           </motion.div>
 
