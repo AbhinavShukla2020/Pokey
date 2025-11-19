@@ -16,6 +16,7 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<void>
   signup: (email: string, password: string, name: string, university: string) => Promise<void>
   logout: () => Promise<void>
+  resendConfirmationEmail: (email: string) => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
@@ -171,7 +172,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         },
       })
 
-      if (authError) throw authError
+      if (authError) {
+        // Check if user already exists
+        if (authError.message?.includes('already registered') || 
+            authError.message?.includes('User already registered') ||
+            authError.code === 'signup_disabled' ||
+            authError.message?.toLowerCase().includes('already')) {
+          // Try to resend confirmation email if user exists but is unconfirmed
+          try {
+            const { error: resendError } = await supabase.auth.resend({
+              type: 'signup',
+              email: email,
+              options: {
+                emailRedirectTo: typeof window !== 'undefined' ? `${window.location.origin}/auth/callback?next=/dashboard` : undefined,
+              }
+            })
+            if (!resendError) {
+              throw new Error('An account with this email already exists. A new confirmation email has been sent. Please check your email.')
+            }
+          } catch (resendErr) {
+            // If resend fails, show the original error
+          }
+          throw new Error('An account with this email already exists. Please log in instead, or delete the old account from Supabase dashboard.')
+        }
+        throw authError
+      }
 
       if (!authData.user) {
         throw new Error('Failed to create user')
@@ -179,8 +204,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       // Check if user needs email confirmation
       if (authData.user && !authData.session) {
-        // User needs to confirm email - show message
-        alert('Please check your email to confirm your account. You will be redirected to the dashboard after confirmation.')
+        // User needs to confirm email - show message with resend option
+        const shouldResend = confirm('Please check your email to confirm your account. Did you not receive the email? Click OK to resend.')
+        if (shouldResend) {
+          try {
+            const { error: resendError } = await supabase.auth.resend({
+              type: 'signup',
+              email: email,
+              options: {
+                emailRedirectTo: typeof window !== 'undefined' ? `${window.location.origin}/auth/callback?next=/dashboard` : undefined,
+              }
+            })
+            if (resendError) {
+              alert('Error resending email: ' + resendError.message)
+            } else {
+              alert('Confirmation email has been resent. Please check your email (including spam folder).')
+            }
+          } catch (resendErr: any) {
+            alert('Error resending email: ' + (resendErr?.message || 'Unknown error'))
+          }
+        }
         return
       }
 
@@ -224,6 +267,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  const resendConfirmationEmail = async (email: string) => {
+    try {
+      const { getSupabase } = await import('@/lib/supabase/client')
+      const supabase = await getSupabase()
+      if (!supabase) throw new Error('Supabase not initialized')
+
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: email,
+        options: {
+          emailRedirectTo: typeof window !== 'undefined' ? `${window.location.origin}/auth/callback?next=/dashboard` : undefined,
+        }
+      })
+
+      if (error) throw error
+    } catch (error: any) {
+      console.error('Resend confirmation email error:', error)
+      throw new Error(error.message || 'Failed to resend confirmation email')
+    }
+  }
+
   const logout = async () => {
     try {
       const { getSupabase } = await import('@/lib/supabase/client')
@@ -246,7 +310,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, signup, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, signup, logout, resendConfirmationEmail }}>
       {children}
     </AuthContext.Provider>
   )

@@ -109,7 +109,7 @@ export default function Home() {
           >
             {[
               { number: '500+', label: 'Active Players' },
-              { number: '50+', label: 'Games Weekly' },
+              { number: '20+', label: 'Games Weekly' },
               { number: '10+', label: 'Universities' },
             ].map((stat) => (
               <div key={stat.label} className="text-center">

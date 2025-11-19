@@ -58,9 +58,10 @@ export default function LoginForm() {
           await signup(data.email, data.password, data.name, data.university)
         }
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Auth error:', error)
-      alert('An error occurred. Please try again.')
+      const errorMessage = error?.message || 'An error occurred. Please try again.'
+      alert(errorMessage)
     } finally {
       setIsLoading(false)
     }
