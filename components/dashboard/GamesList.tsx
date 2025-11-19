@@ -117,7 +117,10 @@ export default function GamesList({ showMyGames = false, showHosting = false, ho
   }, [user, showMyGames, showHosting, selectedFilter])
 
   // Combine database games with hosted games (for newly created games)
-  const allGames = [...games, ...hostedGames]
+  // Deduplicate by game ID to prevent showing the same game twice
+  const gameIds = new Set(games.map(g => g.id))
+  const uniqueHostedGames = hostedGames.filter(hg => !gameIds.has(hg.id))
+  const allGames = [...games, ...uniqueHostedGames]
 
   const displayedGames = showHosting
     ? allGames.filter(game => game.host === user?.name || hostedGames.some(hg => hg.id === game.id))

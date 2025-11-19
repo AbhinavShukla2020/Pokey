@@ -26,31 +26,12 @@ export default function DashboardPage() {
   }, [user, loading, router])
 
   const handleGameCreated = async () => {
-    // Reload games to show the newly created game
-    if (user) {
-      try {
-        const { getGames } = await import('@/lib/supabase/games')
-        const fetchedGames = await getGames({ hostId: user.id })
-        // Convert to the format expected by GamesList
-        const convertedGames = fetchedGames.map((game: any) => ({
-          id: game.id,
-          title: game.title,
-          host: game.host?.name || user.name,
-          location: game.location,
-          date: new Date(`${game.date}T${game.time}`),
-          players: game.players_count,
-          maxPlayers: game.max_players,
-          buyIn: Number(game.buy_in),
-          gameType: game.game_type,
-          university: game.university,
-          description: game.description,
-        }))
-        setHostedGames(convertedGames)
-        setActiveTab('hosting') // Switch to hosting tab after creating
-      } catch (error) {
-        console.error('Error loading created game:', error)
-      }
-    }
+    // Clear hostedGames since GamesList will fetch from database
+    // This prevents duplicates when the component re-fetches
+    setHostedGames([])
+    setActiveTab('hosting') // Switch to hosting tab after creating
+    // The GamesList component will automatically fetch the updated games
+    // when the tab changes or when showHosting becomes true
   }
 
   const handleDeleteHostedGame = async (gameId: string) => {
