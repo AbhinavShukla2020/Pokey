@@ -1,0 +1,60 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  
+  body {
+    @apply bg-poker-darker text-poker-text-primary antialiased;
+    background: linear-gradient(180deg, #050815 0%, #0a0e27 50%, #1e1b4b 100%);
+    min-height: 100vh;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+  
+  .poker-card {
+    @apply bg-poker-dark-blue/50 border border-poker-primary/20;
+    @apply shadow-poker-glow backdrop-blur-sm;
+    @apply rounded-xl;
+  }
+  
+  .poker-button {
+    @apply bg-primary-gradient text-white font-semibold;
+    @apply px-8 py-4 rounded-lg;
+    @apply shadow-primary-glow;
+    @apply transition-all duration-300;
+    @apply hover:shadow-poker-glow-strong hover:scale-105;
+    @apply active:scale-95;
+  }
+  
+  .poker-button-secondary {
+    @apply bg-poker-dark-blue border border-poker-primary/30 text-poker-text-primary;
+    @apply px-8 py-4 rounded-lg;
+    @apply transition-all duration-300;
+    @apply hover:bg-poker-primary/10 hover:border-poker-primary/50;
+  }
+  
+  .poker-input {
+    @apply bg-poker-dark-blue/50 border border-poker-primary/20;
+    @apply text-poker-text-primary placeholder-poker-text-muted;
+    @apply px-4 py-3 rounded-lg;
+    @apply focus:outline-none focus:border-poker-primary focus:shadow-poker-glow;
+    @apply transition-all duration-300;
+  }
+  
+  .poker-text-gradient {
+    @apply bg-primary-gradient bg-clip-text text-transparent;
+  }
+  
+  .poker-text-gradient-gold {
+    @apply bg-gold-gradient bg-clip-text text-transparent;
+  }
+}
+
