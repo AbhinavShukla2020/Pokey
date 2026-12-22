@@ -9,7 +9,7 @@
 // sentence says so. test/tutor/claims.mjs works everything out a second time and checks each sentence.
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, combo, listed, name, read } from "./cards.js";
-import { isAggro, kindOf, margin, price } from "./model.js";
+import { mainOf, noisy, isAggro, kindOf, margin, price } from "./model.js";
 import { RAKE, strength } from "./dealer.js";
 import { equity } from "./engine.js";
 import { told } from "./told.js";
@@ -159,13 +159,7 @@ const theBet = (b) => (b.a.allin ? "going all-in" : b.a.t === "b" ? `a bet of ${
 
 /* ---------- the reason ---------- */
 
-/** The kind of action the solver takes most, then its commonest size. */
-export function mainOf(d) {
-  const share = {};
-  d.acts.forEach((a, i) => (share[kindOf(a)] = (share[kindOf(a)] || 0) + d.freq[i]));
-  const k = Object.keys(share).reduce((a, b) => (share[b] > share[a] ? b : a));
-  return d.acts.reduce((m, a, i) => (kindOf(a) === k && (m < 0 || d.freq[i] > d.freq[m]) ? i : m), -1);
-}
+export { mainOf };
 
 const TIP = {
   value: "A bet for value wants a call. Before you bet, name worse hands that call: they should be more than half of what stays in.",
@@ -204,7 +198,7 @@ function first(d, x) {
   const b = m?.bets[x.top];
   if (!["value", "thin", "raise"].includes(x.code) || !b || m.river) return null;
   const mix = d.view.mix ? sum(d.view.mix.filter((_, i) => isAggro(d.acts[i]))) : 0;
-  if (d.toCall > 0) return [["raise early", RAISE_EARLY(b)]];
+  if (d.toCall > 0) return b.eq < 0.65 ? [["raise early", RAISE_EARLY]] : null; // how far ahead a hand is does not settle whether it raises: about half the time
   if (m.last) return [b.eq >= 0.65 ? ["value last", `Before the river, acting last, bet the hands that stay well ahead when called, with 65% equity or more. Yours has ${pct(b.eq)} then.`]
     : ["value slight", "Before the river, a hand that is only a little ahead when called checks about as often as it bets. Bet more freely the further ahead you are."]];
   return [mix >= 0.5 ? ["value range", `When most of your range bets, your good hands bet with it. Here ${pct(mix)} of it does.`]
@@ -242,7 +236,7 @@ function others(d, x) {
   if (x.code === "bluff" && b && best.t === "b") out.push(["name folds", `Before you bluff, name better hands that fold. Here they are ${pct(b.better)} of the folds.`]);
   return out;
 }
-const RAISE_EARLY = (b) => (b.eq >= 0.65 ? `Before the river, raise the hands that stay well ahead when called, with 65% equity or more. Yours has ${pct(b.eq)} then.` : "Before the river, a hand that is only a little ahead when called mostly just calls. This raise is one of the exceptions.");
+const RAISE_EARLY = "Before the river, a hand that is only a little ahead when called mostly just calls. This raise is one of the exceptions.";
 
 const nameSize = (b) => (b.a.allin ? "Going all-in here" : b.a.t === "b" ? `A bet of ${pct(b.size)} of the pot` : `A raise to ${bb(b.a.to)}`);
 const pays = (b) => `When you bluff, compare two numbers: how often they fold and how often they must. ${nameSize(b)} needs folds ${pct(b.need)} of the time if it never wins a call.`;
@@ -279,7 +273,7 @@ export function because(d, i) {
       return out("size", `The right idea at another size. ${cap(sized(x))} is worth ${two(d.ev[top] - d.ev[i])} bb more than ${sized(y)}.`, TIP.odd);
     }
   }
-  if (gap < -2 * tell) return out("noise", `The solver plays ${ing(best)} most often, yet ${ing(d.acts[alt])} comes out ${two(gap)} bb ahead in the same solution. So take this answer as uncertain.`, TIP.odd);
+  if (noisy(d, i)) return out("noise", `The solver plays ${ing(best)} most often, yet ${ing(d.acts[alt])} comes out ${two(gap)} bb ahead in the same solution. So take this answer as uncertain.`, TIP.odd);
   if (gap < tell + 0.005) { // values are stored to a hundredth of a big blind
     const tip = m.river ? "When two choices are worth the same, it does not matter which you took. Save your effort for spots where they differ." : TIP.same;
     const b = m.bets[top] || m.bets[alt];

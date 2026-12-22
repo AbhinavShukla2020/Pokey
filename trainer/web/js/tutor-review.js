@@ -6,7 +6,7 @@
 //   reviewImported({say, stop}) judges the imported hands first, then opens the same chat
 import { h, sum } from "./util.js";
 import * as store from "./store.js";
-import { GRADES, attempt, readAct } from "./model.js";
+import { GRADES, attempt, counts, readAct } from "./model.js";
 import { flatten } from "./leaks.js";
 import { review as patternOf } from "./coach-notes.js";
 import { topicOfDrill, topicOfSpot } from "./tutor-topics.js";
@@ -37,7 +37,7 @@ export function habit(list) {
 }
 /** Everything the chat needs. `drills`: ids that can be played. */
 export function lookBack(list, { drills = null } = {}) {
-  const ok = list.filter((a) => GRADES[a.g]);
+  const ok = list.filter((a) => GRADES[a.g] && counts(a.g));
   const worst = costliest(ok);
   const p = habit(ok);
   const known = ok.filter((a) => typeof a.l === "number");

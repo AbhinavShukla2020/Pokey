@@ -6,7 +6,7 @@
 // them, is the points it costs over 100 spots as they come up in play, beyond the player's usual rate of mistakes.
 import { sum } from "./util.js";
 import { className, classOf, prettyAll, read } from "./cards.js";
-import { GRADES, STREETS, readAct, readPreKey } from "./model.js";
+import { GRADES, STREETS, counts, readAct, readPreKey } from "./model.js";
 import { moods, patterns } from "./patterns.js";
 import { crowd, crowdFacts, isCrowd } from "./crowd.js";
 
@@ -23,11 +23,12 @@ const kindOf = (t) => (t === "f" ? "fold" : t === "x" ? "check" : t === "c" ? "c
 const pc = (x) => Math.round(x * 100) + "%";
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
-/** Every answer from all sessions in the order given, with a few derived fields. */
-export function flatten(sessions) {
+/** Every answer from all sessions in the order given, with a few derived fields. Those the app itself was not sure of stay out, unless `all`. */
+export function flatten(sessions, { all = false } = {}) {
   const out = [];
   for (const s of sessions || []) for (const a of s.hands || []) {
     if (!GRADES[a.g] || !Array.isArray(a.acts) || !a.acts[a.a] || !Array.isArray(a.f)) continue;
+    if (!all && !counts(a.g)) continue;
     const acts = a.acts.map(readAct);
     out.push({ ...a, s: a.s || 0, t: a.t || s.start || 0, d: a.d || s.drill || "other", x: acts, kind: kindOf(acts[a.a].t), score: GRADES[a.g].score, lost: 1 - GRADES[a.g].score / 100 });
   }
@@ -270,7 +271,7 @@ export function analyse(sessions) {
 /** Answers per calendar day and the run of days up to today. `dayOf` maps a time to YYYY-MM-DD. */
 export function activity(sessions, dayOf, now = Date.now()) {
   const days = {};
-  for (const h of flatten(sessions)) days[dayOf(h.t)] = (days[dayOf(h.t)] || 0) + 1;
+  for (const h of flatten(sessions, { all: true })) days[dayOf(h.t)] = (days[dayOf(h.t)] || 0) + 1;
   const back = (i) => {
     const d = new Date(now);
     d.setDate(d.getDate() - i);

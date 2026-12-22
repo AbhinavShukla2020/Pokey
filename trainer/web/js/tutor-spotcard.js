@@ -1,7 +1,7 @@
 // One decision as a card in a chat, drawn from a small plain record alone, so that a stored chat shows the same
 // hand years later without asking the solver again. Used by quizzes and by the look back at a run.
 import { h, bb, pct } from "./util.js";
-import { STREETS, actColor, actLabel, attempt, GRADES, grade, isAggro, readAct } from "./model.js";
+import { STREETS, actColor, actLabel, attempt, counts, doubtful, GRADES, grade, isAggro, markOf, readAct, toneOf } from "./model.js";
 import { prettyAll, read } from "./cards.js";
 import { cardRow, toldActs } from "./table.js";
 import { settings } from "./settings.js";
@@ -24,10 +24,11 @@ const top = (q) => q.indexOf(Math.max(...q));
  */
 export function pack(d) {
   const { a, g, l, t, ...rest } = attempt(d, top(d.freq));
-  return { ...rest, t, fr: d.freq.map(r4), ev: d.ev && d.ev.map(r4), call: d.toCall || 0, st: d.seats[d.hero.seat].stack, h: d.history.filter((x) => !/ folds$/.test(x)).slice(-14), x: d.view?.exploit ?? null, src: d.view?.source || (d.street ? "" : "chart") };
+  const un = d.acts.map((_, i) => i).filter((i) => doubtful(d, i));
+  return { ...rest, t, ...(un.length && { un }), fr: d.freq.map(r4), ev: d.ev && d.ev.map(r4), call: d.toCall || 0, st: d.seats[d.hero.seat].stack, h: d.history.filter((x) => !/ folds$/.test(x)).slice(-14), x: d.view?.exploit ?? null, src: d.view?.source || (d.street ? "" : "chart") };
 }
 /** Enough of a decision for grade() and labels. */
-export const thin = (q) => ({ freq: q.fr, ev: q.ev || null, pot: q.pot, street: q.s, acts: q.acts.map(readAct) });
+export const thin = (q) => ({ un: q.un, freq: q.fr, ev: q.ev || null, pot: q.pot, street: q.s, acts: q.acts.map(readAct) });
 /** A stored answer keeps the grade it was given; its rounded shares could tip a close one over. */
 export const gradeOf = (q, i) => (q.was && q.was.a === i && GRADES[q.was.g] ? { grade: q.was.g, loss: q.was.l, share: q.was.l === null ? null : q.was.l / q.pot, score: GRADES[q.was.g].score } : grade(thin(q), i));
 /** A stored answer (model.js attempt) as a card's record. What it never kept, such as the betting, stays unknown. */
@@ -59,6 +60,7 @@ export function exactWords(q) {
 /** "Mistake. Costs 0.42 bb, 4.1% of the pot" */
 export function costWords(q, i) {
   const g = gradeOf(q, i);
+  if (!counts(g)) return "The solver's own answer is in doubt here, so this does not count";
   if (g.loss === null) return `The solver does this ${q.fr[i] < 0.005 ? "almost never" : pct(q.fr[i]) + " of the time"}`;
   if (g.loss < 0.005) return "Nothing lost";
   if (g.score === 100) return g.share < 0.005 ? `Too close to matter: ${g.loss.toFixed(2)} bb` : `The solver plays this too, ${pct(q.fr[i])} of the time. It is worth ${g.loss.toFixed(2)} bb less`;
@@ -94,7 +96,7 @@ export function spotCard(q, { title, chosen = null, onPick, more, foot, kind = "
   const l = labels(q);
   const done = chosen !== null && chosen !== undefined && acts[chosen];
   const g = done && gradeOf(q, chosen);
-  const tone = !g ? "" : g.score === 100 ? "ok" : g.score >= 60 ? "warn" : "bad";
+  const tone = g ? toneOf(g) : "";
   const best = top(q.fr);
   return h("figure.tv.tm-card", { class: "is-" + kind },
     h("div.tv-head", h("div.tv-names", h("b.tv-title", title || q.n), h("span.tv-sub", title ? q.n : `${STREETS[q.s]}, you are in ${q.p}`))),
@@ -102,7 +104,7 @@ export function spotCard(q, { title, chosen = null, onPick, more, foot, kind = "
       h("dl.tm-figs", h("div", h("dt", "Pot"), h("dd", `${bb(q.pot)} bb`)), q.call > 0 ? h("div", h("dt", "To call"), h("dd", `${bb(q.call)} bb`)) : num(q.st) && h("div", h("dt", "Stack"), h("dd", `${bb(q.st)} bb`)))),
     story(q),
     done
-      ? [h("div.tm-verdict", { role: "status", class: tone }, icon(g.score === 100 ? "check" : g.score >= 60 ? "near" : "cross"), h("b", GRADES[g.grade].label), h("span", costWords(q, chosen))),
+      ? [h("div.tm-verdict", { role: "status", class: tone }, icon(markOf(g)), h("b", GRADES[g.grade].label), h("span", costWords(q, chosen))),
         toldActs(acts, q.fr, { ev: settings().showEv && q.ev, pot: q.s ? q.pot : undefined, chosen }),
         g.score < 100 && chosen !== best && h("p.tm-line", "Better: ", h("b", low(l[best])), ".")]
       : h("div.acts", { role: "group", "aria-label": "Your answer" }, acts.map((a, i) => h("button.act", { type: "button", style: { "--c": actColor(a, acts) }, onclick: () => onPick?.(i) }, l[i], a.t === "c" ? h("small", `${bb(q.call)} bb`) : a.t === "b" && !a.allin ? h("small", `${bb(a.to)} bb`) : null))),

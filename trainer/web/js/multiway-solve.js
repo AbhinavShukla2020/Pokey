@@ -62,8 +62,9 @@ async function shelf(mode, fn) {
     }
   });
 }
-// A pot that has been solved again since has another size, and what followed from it no longer fits.
-const keyOf = (pot, k, path, card) => `1|${pot.id}|${pot.data.byteLength}|${[pot.streets[k].tag, ...path].join(".")}~${name(card)}`;
+// A pot that has been solved again since has another size, and what followed from it no longer fits. The first number changes when
+// what is kept gets better (2: equities on rivers).
+const keyOf = (pot, k, path, card) => `2|${pot.id}|${pot.data.byteLength}|${[pot.streets[k].tag, ...path].join(".")}~${name(card)}`;
 async function keep(key, street, data) {
   await shelf("readwrite", (s) => void s.put({ key, street, data, at: Date.now() }));
   const all = await shelf("readonly", (s) => s.index("at").getAllKeys());
@@ -123,7 +124,9 @@ export function solveStreet(pot, k, path, card, { ms = 60000, signal, enough, on
       check();
       onProgress?.({ ...p, ms: performance.now() - t0 });
     } while (!p.settled && !enough?.aborted && performance.now() - t0 < ms);
-    const r = await l.w.call({ op: "multiStreet" });
+    // The engine deals fewer hands out for the equities of a river. With its own number they were up to 8 points off.
+    const river = pot.streets[k].cards.length === 4;
+    const r = await l.w.call({ op: "multiStreet", ...(river && { runs: 4000 }) });
     check();
     const [street, data] = [{ ...r.street, live: true, settled: r.settled, unit: r.unit }, bytes(r.data)];
     if (street.settled) await keep(token, street, data);

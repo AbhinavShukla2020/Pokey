@@ -1,0 +1,106 @@
+// Where the app is in doubt about its own answer, the words say so and the grade says nothing else. This holds the two against
+// each other for every action of many decisions, and follows an uncertain answer through everything that counts answers.
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+
+const dir = fileURLToPath(new URL("./claims/", import.meta.url));
+process.env.FLOPS = dir;
+const { cards: C, decision, drills, engine, load, model: M, stop } = await import("./app.mjs");
+const { dice, preSample, showPre, valued } = await import("./pre-claims.mjs");
+const { sample, show } = await import("./claims.mjs");
+const { why } = await load("why.js");
+const { weigh } = await load("preflop-why.js");
+const leaks = await load("leaks.js");
+const notes = await load("coach-notes.js");
+const bot = await load("playbot.js");
+const card = await load("tutor-spotcard.js");
+after(stop);
+
+const doubts = (d, i) => /take this answer as uncertain/i.test(why(d, i).lines.join(" "));
+const compare = (d, bad, say) => {
+  let n = 0;
+  for (const i of d.acts.keys()) {
+    const [text, g] = [doubts(d, i), M.grade(d, i)];
+    if (text !== (g.grade === "unsure")) bad.push(`${text ? "text" : "grade"} alone is unsure (${g.grade}, ${d.unsure}): ${why(d, i).lines[0]}\n${say(d)}`);
+    n += text;
+  }
+  return n;
+};
+
+test("before the flop, words and grade are in doubt together", async () => {
+  const bad = [];
+  let [n, unsure] = [0, 0];
+  const rnd = dice(4);
+  for await (const { d } of preSample({ tables: [2, 6, 8], lines: 1, hands: 2, seed: 12 })) {
+    // The grade comes first: it must not depend on the reasons having been worked out.
+    const early = d.acts.map((_, i) => M.grade(d, i).grade);
+    await drills.rangeEquity(d);
+    assert.deepEqual(d.acts.map((_, i) => M.grade(d, i).grade), early, showPre(d));
+    unsure += compare(d, bad, showPre) > 0;
+    const v = valued(d, rnd);
+    delete v.unsure;
+    await weigh(v);
+    await drills.rangeEquity(v);
+    unsure += compare(v, bad, showPre) > 0;
+    n++;
+  }
+  assert.deepEqual([...new Set(bad)], []);
+  assert.ok(n > 25 && unsure > 3, `${unsure} of ${n} in doubt`);
+});
+
+test("after the flop too", async () => {
+  const bad = [];
+  let [n, unsure] = [0, 0];
+  for await (const { d } of sample(dir, 3)) n++, (unsure += compare(d, bad, show) > 0);
+  assert.deepEqual(bad, []);
+  assert.ok(n > 100, `${n} decisions, ${unsure} in doubt`);
+});
+
+/** A hand out of order on its chart, as Play or an old answer can bring it up. */
+async function oddHand() {
+  for (const line of ["f r2.5 r8", "r2.5 r8", "r2.5 c", "f f r2.5 r8", "r2.5", "f f f r2.5 r11", "r2.5 r8 f f f f r20"]) {
+    const pf = await engine.preflop(line.split(" ")).catch(() => null);
+    if (!pf?.grid || !pf.known) continue;
+    const k = pf.grid.findIndex((q, x) => q && pf.seats[pf.seat].reach[x] > 0.1 && M.outOfOrder(pf, x) !== null);
+    if (k >= 0) return decision(`pf|${line}`, C.names([...C.COMBOS[C.classCombos(k)[0]]].reverse()));
+  }
+  return null;
+}
+
+test("an uncertain answer counts for nothing", async () => {
+  const d = await oddHand();
+  assert.ok(d, "a chart with a hand out of order");
+  for (const i of d.acts.keys()) assert.deepEqual([M.grade(d, i).grade, M.grade(d, i).loss], ["unsure", null]);
+  const a = M.attempt(d, d.freq.indexOf(Math.min(...d.freq)));
+  assert.equal(a.g, "unsure");
+  assert.equal(M.counts(a.g), false);
+  const s = [{ start: 1, drill: "vs-open", hands: Array.from({ length: 30 }, () => ({ ...a })) }];
+  assert.equal(leaks.flatten(s).length, 0);
+  assert.equal(leaks.flatten(s, { all: true }).length, 30);
+  assert.equal(leaks.analyse(s).leaks.length, 0);
+  assert.equal(leaks.activity(s, (t) => new Date(t).toISOString().slice(0, 10), a.t).today, 30, "it was played all the same");
+  const run = Array.from({ length: 6 }, () => ({ d, i: a.a, g: M.grade(d, a.a) }));
+  assert.deepEqual([notes.review(run).n, notes.review(run).pattern], [0, null]);
+  assert.deepEqual(bot.worthALook([{ g: { notes: [{ state: "graded", grade: "unsure", loss: null }] } }]), []);
+  // The tutor's cards carry the doubt with them.
+  const q = JSON.parse(JSON.stringify(card.pack(d)));
+  assert.equal(card.gradeOf(q, 0).grade, "unsure");
+  assert.match(card.costWords(q, 0), /does not count/);
+  assert.match(card.spotSay(q, 0), /Uncertain/);
+});
+
+test("an old answer keeps the grade it was given", async () => {
+  const d = await oddHand();
+  const old = { ...M.attempt(d, 0), g: "mistake", l: null };
+  assert.equal(card.gradeOf(card.unpack(old), 0).grade, "mistake");
+  assert.equal(leaks.flatten([{ start: 1, hands: [old] }]).length, 1);
+});
+
+test("practice does not deal what it would not grade", async () => {
+  const x = drills.drill("vs-3bet");
+  for (let n = 0; n < 25; n++) {
+    const d = await x.make({});
+    assert.notEqual(M.grade(d, 0).grade, "unsure", showPre(d));
+  }
+});

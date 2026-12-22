@@ -86,6 +86,11 @@ chart is out of order by more than `ROUGH` (`disorder` in `tutor-facts.js`) is n
   [per drill] [seed]` deals decisions from every drill and prints their reasons for reading. `chartFamily(d)` and
   `outOfOrder(view, class)` in `tutor-facts.js`: hands of the same kind on the chart, and the neighbour a hand contradicts (then it is
   called uncertain, not explained, and not dealt in practice).
+* Uncertain answers: `doubtful(d, i)` in `model.js` says when the app is not sure of its own answer; the words and `grade()` both follow
+  it, and `test/tutor/uncertain.test.mjs` holds them together. The grade is then `unsure`, with score 100 and no loss, so ask
+  `counts(grade)` before counting anything and `toneOf`/`markOf` for its colour and mark. `flatten()` leaves such answers out. Whoever
+  makes a preflop decision that will be graded calls `await weigh(d, opt)` (`preflop-why.js`) first: it finds the doubts that need
+  other seats' charts or equity. Stored answers keep the grade they were given.
 * `js/hand.js`: a hand the player brings, as plain data; `follow`, `problem`, `vary`, `assemble`. `js/hand-solve.js` works out each
   decision and always says which part of the solver answered and how exact it is. `go("tutor", {hand})` opens a chat about one.
 * Chats are drawn only through `bubble` and `liveView` in `js/tutor.js`, so anything added there shows everywhere.
@@ -148,6 +153,8 @@ eight players, `multiMore` solves on for some time and says how far it is, `mult
 players. It has no `view` and `eq` is null. `limits` gives, per action, the bb by which its value can be off; `grade` never calls a
 smaller loss wrong. `multi` answers what screens ask: `why(i)`, `hint()`, `facts()`, `exact()`, `panel()` (all ranges), `flips()`.
 Its key is `mw|<pot>|<place>`; `replay` and `similar` in drills.js take it like any other.
+Every sentence of `why` has a rule in `test/tutor/multi-claims.mjs`, which deals the equities out again and also solves turns and rivers
+(`node trainer/test/tutor/multi-claims.mjs [hands per pot] [seed] [streets to solve]`).
 
 | marker | shows |
 |---|---|

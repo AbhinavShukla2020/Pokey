@@ -2,7 +2,7 @@
 // No page elements here, so it can be tested on its own.
 import { bb, pct, signed, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classFrom, className, classOf, classSize, combo, listed, name, parse, prettyAll, read, texture } from "./cards.js";
-import { STREETS, SEATS, actLabel, actSay, grade, GRADES, isAggro, order, preflopMix, price, readPreKey } from "./model.js";
+import { ROUGH, disorder, outOfOrder, STREETS, SEATS, actLabel, actSay, counts, doubtful, grade, mainOf, GRADES, isAggro, order, preflopMix, price, readPreKey } from "./model.js";
 
 const r1 = (x) => Math.round(x * 10) / 10;
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -102,63 +102,7 @@ export function chartFamily(d) {
   return { cls, family: r === c ? "pocket pairs" : `${r > c ? "suited" : "offsuit"} ${RANKS[hi]}x hands`, high: hi, kind: r === c ? "pair" : r > c ? "suited" : "offsuit", fold: f >= 0, list };
 }
 
-/**
- * Does the chart contradict itself at class k? True when this hand mostly folds while one with a worse kicker (or the same
- * ranks offsuit) mostly plays, or the other way round, at least a quarter of the time apart. Aces are let off where the low
- * ones make straights. It is what self-play leaves behind in rare lines, and nothing to teach: such an answer is called
- * uncertain, never explained, and not dealt in practice. Returns the hand it contradicts, or null.
- */
-export function outOfOrder(pf, k, gap = 0.25) {
-  const f = pf.acts.findIndex((a) => a.t === "f");
-  if (f < 0 || !pf.grid[k]) return null;
-  const [r, c] = [Math.floor(k / 13), k % 13];
-  const [hi, lo] = [Math.max(r, c), Math.min(r, c)];
-  const ok = (j) => pf.grid[j] && (pf.seats[pf.seat].reach[j] || 0) >= 0.1;
-  const plays = (j) => 1 - pf.grid[j][f];
-  const me = plays(k);
-  const wrong = (j, worse) => ok(j) && (worse ? me < 0.5 && plays(j) >= 0.5 && plays(j) - me >= gap : me >= 0.5 && plays(j) < 0.5 && me - plays(j) >= gap);
-  if (r !== c && wrong(c * 13 + r, r > c)) return c * 13 + r;
-  for (let far = 1; far < 13; far++) for (const x of [lo - far, lo + far]) {
-    if (x < 0 || x >= (r === c ? 13 : hi)) continue;
-    if (r !== c && hi === 12 && (x <= 3 || lo <= 3)) continue; // an ace with a five or lower makes straights
-    const j = r === c ? x * 14 : r > c ? hi * 13 + x : x * 13 + hi;
-    if (wrong(j, x < lo)) return j;
-  }
-  return null;
-}
-
-/**
- * How far a whole chart is out of order, 0 to 1: how much more often the solver plays a hand of the same kind with a
- * worse kicker, on average over the range. Charts that were trained well are at 0.01 to 0.05. Lines that training seldom
- * reached, such as an open with four callers, have an answer for every hand and are at 0.15 and more: noise as a whole,
- * though few hands are flatly `outOfOrder`. Above ROUGH nobody is graded by them. Measured on the charts of December 2026.
- */
-export const ROUGH = 0.1;
-const rough = new WeakMap();
-export function disorder(pf) {
-  if (!rough.has(pf)) {
-    const reach = pf.seats[pf.seat].reach;
-    const f = pf.acts.findIndex((a) => a.t === "f");
-    const ok = (k) => pf.grid[k] && reach[k] >= 0.1;
-    let [all, gaps] = [0, 0];
-    if (f >= 0) pf.grid.forEach((q, k) => {
-      if (!ok(k)) return;
-      const w = reach[k] * classSize(k);
-      all += w;
-      const [r, c] = [Math.floor(k / 13), k % 13];
-      const [hi, lo] = [Math.max(r, c), Math.min(r, c)];
-      if (hi === 12 && lo < 12) return; // low aces make straights
-      let gap = 0;
-      for (let x = 0; x < lo; x++) {
-        const j = r === c ? x * 14 : r > c ? hi * 13 + x : x * 13 + hi;
-        if (ok(j)) gap = Math.max(gap, q[f] - pf.grid[j][f]);
-      }
-      gaps += w * gap;
-    });
-    rough.set(pf, all ? gaps / all : 0);
-  }
-  return rough.get(pf);
-}
+export { ROUGH, disorder, outOfOrder };
 
 /** Postflop reach as [combo, weight] pairs for the equity engine. */
 export const pairs = (reach) => listed(reach);
@@ -256,11 +200,12 @@ export function decisionFacts(d, chosen, extra = [], { simple } = {}) {
   const odd = cs && isPre(d.view) ? outOfOrder(d.view, classOf(...cs)) : null;
   if (odd !== null) out.push(`The chart contradicts itself here: ${className(classOf(...cs))} mostly ${d.freq[d.acts.findIndex((a) => a.t === "f")] > 0.5 ? "folds" : "plays"} and ${className(odd)}, ${betterThan(odd, classOf(...cs)) ? "a better" : "a worse"} hand, does the opposite. That is noise from training. Say that the answer for this hand is uncertain, judge by the equity and the price, and do not call the player's choice a mistake.`);
   if (d.proxy) out.push(`The solver never gets here with the player's hand, so it has no answer for it. The play and EVs above belong to the nearest hand that does get here, ${prettyAll(d.proxy)}. Say so. Advice for the player's own hand is judgement.`);
+  if (odd === null && doubtful(d, chosen ?? mainOf(d))) out.push("The solution contradicts itself here, so its answer for this hand is uncertain. Say so, judge by the equity and the price, and do not call the player's choice a mistake.");
   if (d.doubt) out.push(d.doubt);
   if (d.rough) out.push("An earlier action in this hand is one the solver almost never takes, so its numbers from there on are rough.");
   if (chosen !== undefined && chosen !== null && d.acts[chosen]) {
     const g = grade(d, chosen, { simple });
-    out.push(d.proxy || odd !== null ? `The player chose: ${opts[chosen]}. This is not graded.` : `The player chose: ${opts[chosen]}. Grade: ${GRADES[g.grade].label}${g.loss ? `, giving up ${g.loss.toFixed(2)} bb (${pct(g.loss / d.pot, 1)} of the pot)` : g.loss === 0 ? ", no EV lost" : ""}.${simple && isAggro(d.acts[chosen]) ? " The player answered without a size, so the size is not theirs and is not graded." : ""}`);
+    out.push(d.proxy || odd !== null || !counts(g) ? `The player chose: ${opts[chosen]}. This is not graded.` : `The player chose: ${opts[chosen]}. Grade: ${GRADES[g.grade].label}${g.loss ? `, giving up ${g.loss.toFixed(2)} bb (${pct(g.loss / d.pot, 1)} of the pot)` : g.loss === 0 ? ", no EV lost" : ""}.${simple && isAggro(d.acts[chosen]) ? " The player answered without a size, so the size is not theirs and is not graded." : ""}`);
   } else out.push("The player is looking at this spot and has not chosen an action.");
   out.push(exactness(d));
   return out.concat(extra);
