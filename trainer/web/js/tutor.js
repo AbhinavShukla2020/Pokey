@@ -358,7 +358,7 @@ function build() {
     else if (stick) {
       const said = [...log.querySelectorAll(":scope>.say")];
       const asked = said.findLastIndex((x) => x.classList.contains("you"));
-      const from = said[asked + 1] && (said[asked].offsetHeight < log.clientHeight / 3 ? said[asked] : said[asked + 1]);
+      const from = said[asked + 1] && (said[asked]?.offsetHeight < log.clientHeight / 3 ? said[asked] : said[asked + 1]);
       const top = from ? from.getBoundingClientRect().top - log.getBoundingClientRect().top + log.scrollTop - 14 : Infinity;
       log.scrollTop = Math.min(top, log.scrollHeight);
       const over = chat?.upTo?.isConnected ? log.getBoundingClientRect().top + 12 - chat.upTo.getBoundingClientRect().top : 0; // an answered quiz card stays in view

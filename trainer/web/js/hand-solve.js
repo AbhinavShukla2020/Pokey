@@ -372,8 +372,8 @@ export function handFacts(hand, solve, { focus = null, short = false } = {}) {
   solve.spots.forEach((x) => {
     const s = x.step;
     const r = s.board.length ? `, holding ${read(hand.cards, s.board).label} on ${prettyAll(s.board)} (${texture(s.board).join(", ")})` : "";
-    const price = s.toCall > 0 ? ` ${both(s.toCall)} to call, which needs ${pct(price(s).need)} equity on its own.` : "";
-    let line = `Decision at action ${x.at + 1}, ${STREETS[x.street].toLowerCase()}${r}: pot ${both(s.pot)}.${price} The player ${says(hand, s.act)}.`;
+    const cost = s.toCall > 0 ? ` ${both(s.toCall)} to call, which needs ${pct(price(s).need)} equity on its own.` : "";
+    let line = `Decision at action ${x.at + 1}, ${STREETS[x.street].toLowerCase()}${r}: pot ${both(s.pot)}.${cost} The player ${says(hand, s.act)}.`;
     if (x.state === "done") {
       line += ` ${unsure(x) ? "Estimated" : "Solver"} play for this exact hand: ${x.d.acts.map((a, i) => `${optionWord(hand, a)} ${pct(x.d.freq[i])}${x.d.ev ? ` (EV ${x.d.ev[i].toFixed(2)} bb)` : ""}`).join(", ")}.`;
       if (x.g && !unsure(x)) line += ` Grade: ${GRADES[x.g.grade].label}${x.g.loss ? `, ${x.g.loss.toFixed(2)} bb lost` : ""}.`;

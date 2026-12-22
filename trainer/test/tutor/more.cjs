@@ -97,7 +97,7 @@ const DATA = { "pokey:sessions:r1": run };
       assert.match(await p.locator(".tm-card .tv-title").nth(1).innerText(), /Question 2/);
     });
     await test(`review ${name}`, { size, dark, data: DATA, at: "#tutor" }, async (p) => {
-      await p.locator(".lesson-row", { hasText: "costliest decisions of your last run" }).click();
+      await p.locator(".tf-row", { hasText: "costliest decisions of your last run" }).click();
       await p.waitForFunction(() => document.querySelectorAll(".tm-card.is-moment").length === 3);
       await p.waitForFunction(() => window.fakeLog.some((x) => /Talk me through these/.test(JSON.stringify(x.turns))));
       await idle(p);
@@ -164,7 +164,7 @@ const DATA = { "pokey:sessions:r1": run };
     await p.waitForTimeout(800);
     await p.reload();
     await p.waitForSelector(".tm-steps li");
-    await p.locator(".lesson-row", { hasText: "Quiz: big blind defence" }).click();
+    await p.locator(".tf-talks button", { hasText: "Quiz: big blind defence" }).click();
     await p.waitForSelector(".tm-card .act");
     assert.equal(await p.locator(".tm-card .cards").first().getAttribute("aria-label"), hand);
     await p.locator(".tm-card .act").first().click();

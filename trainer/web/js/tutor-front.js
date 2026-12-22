@@ -15,8 +15,8 @@ export function front({ off }) {
     planPart({ off }),
     h("section.tm-quizzes", h("h3", "Quiz me"), h("p.soft", "Real spots to answer in the chat, graded by the solver. They get harder as you get them right."),
       h("div.wrap", h("button.chip-btn", { type: "button", onclick: () => startQuiz("mix") }, "What I miss most"), quizTopics().filter((t) => some.includes(t.id)).map((t) => h("button.chip-btn", { type: "button", onclick: () => startQuiz(t.id) }, cap(t.name))), pick)),
-    run && h("section", h("h3", "Look back"), h("ul.lessons", h("li", h("button.lesson-row", { type: "button", onclick: () => openReview(run.list, { title: run.title }) },
-      h("span.no", icon("review")), h("span", h("b", `The costliest decisions of your last run`), h("span.soft", run.words)))))),
+    run && h("section", h("h3", "Look back"), h("ul.tf-rows", h("li", h("button.tf-row", { type: "button", onclick: () => openReview(run.list, { title: run.title }) },
+      h("span.tf-mark", icon("review")), h("span", h("b", `The costliest decisions of your last run`), h("span.soft", run.words)))))),
   ];
 }
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
