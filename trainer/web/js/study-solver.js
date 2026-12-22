@@ -6,11 +6,12 @@ import { Tree, libraryIndex } from "./tree.js";
 import { sizeNote } from "./engine.js";
 import { BORROWED, borrowed } from "./study-preflop.js";
 import { card, tableTop } from "./table.js";
-import { combosIn, postSpec, resolve, seg, spread } from "./study-kit.js";
+import { combosIn, flopSizes, postSpec, resolve, seg, spread } from "./study-kit.js";
 import { before } from "./study-columns.js";
 import { compareWith } from "./study-lock.js";
 import { MATCHUPS, editRange, parseRange, presetLine, rangePreview, rangeText } from "./rangepicker.js";
 import { deckPicker, walk } from "./study-walk.js";
+import { handFinder } from "./study-saved.js";
 
 /** How the usual opponents stray from equilibrium: shifts in log-odds (see engine.leanAgainst). */
 export const FOES = {
@@ -30,13 +31,8 @@ const toRange = (r) => (typeof r === "string" ? parseRange(r).range : r?.length 
 /** Fields of a spot and the engine's names for them. Both players share each list. */
 const SIZES = [["flop", "flopBet"], ["flopRaise", "flopRaise"], ["turn", "turnBet"], ["turnRaise", "turnRaise"], ["river", "riverBet"], ["riverRaise", "riverRaise"]];
 const START = { flop: [0.33, 0.75], flopRaise: [0.75], turn: [0.5, 1], turnRaise: [0.75], river: [0.75], riverRaise: [0.75] };
-/** What the engine takes by itself on a flop, by how many pots are left behind: small enough to solve in a minute. */
-const flopSizes = (s) => {
-  const deep = Math.min(...s.stacks) / s.pot;
-  return deep > 6 ? { flop: [0.33, 0.75], flopRaise: [0.75], turn: [0.75], river: [0.75] } : deep > 2 ? { flop: [0.33, 0.75], flopRaise: [0.6], turn: [0.5], river: [0.75] } : { flop: [0.25, 0.5], flopRaise: [], turn: [0.5], river: [0.5] };
-};
 /** Sizes that suit the street, until the player has chosen their own. */
-const suit = (s) => !s.own && Object.assign(s, s.board.length === 3 ? { ...START, turnRaise: [], riverRaise: [], ...flopSizes(s) } : START);
+const suit = (s) => !s.own && Object.assign(s, s.board.length === 3 ? { ...START, turnRaise: [], riverRaise: [], ...flopSizes(s.pot, s.stacks) } : START);
 /** Solves of this session, newest first: {id, s, tree, t}. */
 let solves = [];
 const KEEP = 6;
@@ -222,7 +218,7 @@ export async function show(el, opt, ctx) {
     drawCash();
     fill(el, h("div.setup",
       h("section.set-board", h("h2", "Board"), felt, deck, tools),
-      h("section.set-rest", h("h2", "Who is playing"), from, ranges, cash,
+      h("section.set-rest", h("div.wk-say", h("h2", "Who is playing"), h("button.btn.quiet", { type: "button", onclick: () => handFinder((x) => ctx.open(x.mode, x)) }, "Open a hand you played")), from, ranges, cash,
         h("details.other", { open: innerWidth > 980 && innerHeight > 940 }, tree, h("div.stackv", sizeBox,
           h("p.soft.small", "In percent of the pot, the same for both players. All-in is added when the stacks are short enough. More sizes take longer to solve."),
           seg([[true, "Rake 5%, at most 4 bb"], [false, "No rake"]], s.rake, (v) => { s.rake = v; drawTree(); }, "Rake")))),

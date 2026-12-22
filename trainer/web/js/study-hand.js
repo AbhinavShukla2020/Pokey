@@ -1,0 +1,113 @@
+// A hand that was played, opened in Study at the decision that mattered most.
+import { h, fill, bb, day } from "./util.js";
+import { classOf, prettyAll } from "./cards.js";
+import { SEATS, STREETS } from "./model.js";
+import { cardRow } from "./table.js";
+import * as store from "./store.js";
+import { actions, fromHistory, says, titleOf } from "./hand.js";
+import { HandSolve, howSure, verdict } from "./hand-solve.js";
+import { ev2, sheet } from "./study-kit.js";
+
+/** Imported hands (Review my hands), newest first, at most `most` that the solver can follow. */
+export function importedHands(most = 30) {
+  const seen = new Set();
+  const all = store.all("meta").filter((d) => d.kind === "hands" && Array.isArray(d.hands)).flatMap((d) => d.hands).sort((a, b) => (b.when || 0) - (a.when || 0));
+  const out = [];
+  for (const x of all) {
+    if (out.length >= most) break;
+    if (seen.has(x.site + x.id)) continue;
+    seen.add(x.site + x.id);
+    const { hand } = fromHistory(x);
+    if (hand && hand.acts.length && actions(hand).some((a) => a.mine)) out.push({ hand, when: x.when, net: x.net });
+  }
+  return out;
+}
+
+/**
+ * Which decision to look at first: the one that cost the most. Where nothing was lost, the one with the biggest pot.
+ * Only answers exact enough to judge by count. Returns an item of spots, or null.
+ */
+export function keySpot(spots) {
+  const known = spots.filter((x) => x.state === "done" && x.from !== "sampled");
+  const lost = (x) => (x.g && x.g.score < 100 && x.g.loss > 0.005 ? x.g.loss : 0);
+  const worst = [...known].sort((a, b) => lost(b) - lost(a))[0];
+  if (worst && lost(worst) > 0) return worst;
+  const off = known.filter((x) => x.g && x.g.score < 100);
+  return [...(off.length ? off : known)].sort((a, b) => b.d.pot - a.d.pot)[0] || null;
+}
+
+/** What Study needs to open one solved decision, or null where it has no picture of it (three or more players). */
+export function studyOpts(x, hand) {
+  if (x.state !== "done") return null;
+  const { d } = x;
+  const k = classOf(...hand.cards);
+  if (!x.street) return d.line ? { mode: "preflop", line: [...d.line], players: hand.n, stack: hand.stacks[hand.hero], k } : null;
+  if (!d.tree || !d.steps) return null;
+  const t = d.tree;
+  const names = seatsOf(x);
+  const title = `${names[0]} vs ${names[1]}, your hand`;
+  const sizes = t.sizes || {};
+  const s = { board: t.board, names, title, pot: t.start.pot, stacks: t.start.stacks, ranges: t.start.reach, rake: true, own: true, flop: sizes.flopBet || [], flopRaise: sizes.flopRaise || [], turn: sizes.turnBet || [], turnRaise: sizes.turnRaise || [], river: sizes.riverBet || [], riverRaise: sizes.riverRaise || [] };
+  return { mode: "solver", spot: s, tree: t, solve: true, steps: [...d.steps], at: d.steps.length, k };
+}
+const seatsOf = (x) => x.d.seats.map((s, i) => ({ ...s, i })).filter((s) => !s.folded).sort((a, b) => a.i - b.i).map((s) => s.name);
+
+/** The dialog: choose or paste a hand, then its decisions with the one that matters most on top. open(opts) goes there. */
+export function openHand(open) {
+  const body = h("div.stackv");
+  let solve = null;
+  const dlg = sheet("Open a hand you played", body);
+  dlg.addEventListener("close", () => solve?.stop());
+  const go = (o) => (dlg.close(), open(o));
+
+  function choose() {
+    solve?.stop();
+    const mine = importedHands();
+    fill(body, h("p.soft", "Study opens it at the decision that cost you the most. If nothing went wrong, at the biggest pot."),
+      h("button.btn.main", { type: "button", onclick: paste }, "Paste or describe a hand"),
+      mine.length > 0 && [h("h3", "Hands you imported"), h("div.sp-list", mine.map(({ hand, when }) => h("button.hand-row", { type: "button", onclick: () => judge(hand) }, cardRow(hand.cards, { small: true }),
+        h("span", h("b", `${SEATS[hand.n][hand.hero]}${hand.board.length ? `, ${prettyAll(hand.board)}` : ", before the flop"}`), h("span.soft", [`${hand.n} players`, when && day(when)].filter(Boolean).join(", "))))))]);
+  }
+  async function paste() {
+    dlg.close();
+    const { openText } = await import("./hand-builder.js");
+    openText((hand) => openHandAt(hand, open));
+  }
+  function judge(hand) {
+    decisions(hand, body, go, (x) => (solve = x), choose);
+  }
+  choose();
+  return { judge };
+}
+/** Straight to the decisions of a hand that is known already. */
+export function openHandAt(hand, open) {
+  const body = h("div.stackv");
+  let solve = null;
+  const dlg = sheet("Open a hand you played", body);
+  dlg.addEventListener("close", () => solve?.stop());
+  decisions(hand, body, (o) => (dlg.close(), open(o)), (x) => (solve = x));
+}
+
+function decisions(hand, body, go, tell, back) {
+  const draw = () => {
+    const key = solve.over ? keySpot(solve.spots) : null;
+    const row = (x) => {
+      const to = studyOpts(x, hand);
+      const v = verdict(x);
+      const cost = v && (v.tone === "warn" || v.tone === "bad") && x.from !== "sampled" && x.g.loss > 0.005 ? `, ${ev2(x.g.loss)} bb` : "";
+      return h("div.dec", { class: x === key ? "key" : "" }, h("div", h("b", STREETS[x.street]), h("span", `You ${says(hand, x.step.act)}, pot ${bb(x.step.pot)} bb`),
+        h("small.soft", x.state === "wait" ? "Waiting for the solver" : howSure(x, hand))),
+      v && h("span.dec-says", { class: v.tone }, v.text + cost),
+      to ? h(x === key ? "button.btn.main" : "button.btn.small", { type: "button", onclick: () => go(to) }, "Open") : x.state === "done" && h("span.soft.small", x.players > 2 ? `${x.players} players` : "No chart"));
+    };
+    fill(body, h("div.dec-top", cardRow(hand.cards, { small: true }), h("div", h("b", titleOf(hand)), h("span.soft", hand.board.length ? prettyAll(hand.board) : "Before the flop"))),
+      !solve.over && h("p.soft.num", { role: "status" }, solve.busy || "Starting"),
+      solve.over && h("p", !key ? "None of these decisions has an exact answer." : key.g && key.g.score < 100 ? `The ${STREETS[key.street].toLowerCase()} decision mattered most${key.g.loss > 0.005 ? `: it cost ${ev2(key.g.loss)} bb` : ""}.` : "Nothing here was a mistake. The biggest pot is marked."),
+      h("div.decs", solve.spots.map(row)),
+      back && h("div.wrap", h("button.btn", { type: "button", onclick: back }, "Another hand")));
+  };
+  const solve = new HandSolve(hand, () => body.isConnected && draw());
+  tell(solve);
+  solve.run();
+  draw();
+}

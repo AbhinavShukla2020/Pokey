@@ -6,7 +6,11 @@ import { stopSolve } from "./engine.js";
 import { rangeGrid } from "./grid.js";
 import { card, cardRow } from "./table.js";
 import { classes, combosIn, count, drillLink, equities, ev2, families, members, mixLine, plain, progressPanel, seg, shade, share, strip, tiles, trail, tutorLink } from "./study-kit.js";
-import { cardShifts, cardsText, deckPicker, equityBar, equityCurve, isCard, reachAfter, readCombo, tableau, versus } from "./study-parts.js";
+import { cardsText, equityBar, equityCurve, isCard, reachAfter, readCombo, tableau, versus } from "./study-parts.js";
+import { runouts } from "./study-runouts.js";
+import { canSimplify, simplePanel, spotOf } from "./study-simple.js";
+import { whyPanel } from "./study-why.js";
+import { comboOf, postDealer, quizPanel } from "./study-quiz.js";
 import { chart, everyCombo, filterChips, filterPanel, filtered, handSays, hoverCard, noFilter, totals, viewSays, viewsFor } from "./study-view.js";
 import { toolbar, visited } from "./study-saved.js";
 import { SetTree, canSet, compareWith, editStrategy } from "./study-lock.js";
@@ -22,6 +26,7 @@ export { deckPicker } from "./study-parts.js";
  *   open(opts), drill(node) -> description of a drill for "Practise this", or null
  *   extra(node, steps, toLine) -> element shown under the overview, or null
  *   shown() is told whenever a point has been reached and drawn
+ *   quizId  the library's name for this flop, when answers in the quiz can be dealt again by Practice
  *   onBoard() what tapping the first board does; tools(toolbar) puts the buttons for the spot somewhere
  * Returns {stop(), swap(tree), redraw(), tree}.
  */
@@ -127,6 +132,7 @@ export function walk(el, o) {
     if (busy && busy !== spot) halt(); // asked for again, it just carries on
     busy = null;
     keys = () => {};
+    frame.classList.remove("asking", "quizzing");
     let panel;
     const onProgress = (p) => {
       if (id !== run) return;
@@ -252,17 +258,19 @@ export function walk(el, o) {
     const against = h("div");
     const chips = h("div");
     const tab = h("div.wk-tab");
-    const tabs = [["over", "Overview"], ["hands", "Hands"], ["kinds", "Breakdown"], ["eq", "Equity"], v.street < 3 && ["next", "Cards"]].filter(Boolean);
+    const tabs = [["over", "Overview"], ["hands", "Hands"], ["kinds", "Breakdown"], v.street < 3 && ["next", "Runouts"], ["eq", "Equity"], canSimplify(o.tree, v) && ["simple", "Simplify"], !v.unpriced && !o.tree.lean && ["quiz", "Quiz"]].filter(Boolean);
     if (pos.tab !== "filter" && !tabs.some(([t]) => t === pos.tab)) pos.tab = "over";
     const pickTab = seg(tabs, pos.tab, (t) => { pos.tab = t; drawTools(); drawTab(); }, "What to look at", "tabs");
     // Under the chart: the hand picked, or what the colours mean.
     const readout = h("p.soft.small.readout.num");
     const drawTab = () => {
       pickTab.set(pos.tab);
+      frame.classList.toggle("quizzing", pos.tab === "quiz");
+      if (pos.tab !== "quiz") frame.classList.remove("asking");
       const x = pos.k === null ? null : own.c.all[pos.k];
       fill(readout, pos.k === null ? viewSays(own.lens, own.c, names[p]) : [h("b", className(pos.k)), " ", !x ? `is not in ${names[p]}'s range` : [x.freq && v.acts.map((a, i) => [x.freq[i], a]).filter(([f]) => f >= 0.005).map(([f, a]) => `${actLabel(a, { pot: v.pot })} ${share(f)}`).join(", "), x.ev !== null && !v.unpriced && `EV ${ev2(x.ev)}`, x.eq !== null && `equity ${pct(x.eq)}`].filter(Boolean).join(", ")]);
       fill(chips, filterChips(pos.filter, v, refilter));
-      fill(tab, { over, hands: () => hands(v, st, own, eq, choose), kinds, eq: spreadOut, next: () => coming(v, v.reach, p, passive(v, st)), filter: () => filterPanel(pos.filter, { v, acting, span: own.c.span, change: refilter }) }[pos.tab]());
+      fill(tab, { over, hands: () => hands(v, st, own, eq, choose, drawTab), kinds, eq: spreadOut, next: () => cards(v, v.reach, p, passive(v, st)), simple: () => simplePanel({ tree: o.tree, v, st, names, open: (row) => o.open({ mode: "solver", solve: true, tree: row.tree, spot: spotOf(row, o.title, names) }) }), quiz, filter: () => filterPanel(pos.filter, { v, acting, span: own.c.span, change: refilter }) }[pos.tab]());
     };
 
     const follow = (i) => (pos.steps[st.length] === i ? goTo(st.length + 1) : toLine([...st, i]));
@@ -280,6 +288,15 @@ export function walk(el, o) {
         !o.tree.lock ? o.extra?.(v, st, toLine) : v.unpriced ? null : compareWith(o.tree.origin, o.tree, v, st, { title: "What changes", labels: ["GTO", "Now"], note: "GTO's EV is against perfect play, so part of the change is the other player's own mistakes." }),
         h("div.wrap.wk-links", tutorLink(() => topic(v, st, hand ? pos.k : undefined), hand ? `Ask about ${className(pos.k)}` : "Ask the tutor"), o.drill && drillLink(o.drill(v)), canSet(o.tree) && !o.tree.lock && h("button.btn.small", { type: "button", onclick: () => setPlay(v, st) }, "Set this strategy")), h("p.soft.small", source(v)));
     };
+
+    /** Questions about this decision. The chart is covered until each is answered. */
+    let asked = null;
+    const quiz = () => (asked = quizPanel({
+      deal: postDealer(v, names, o.title, o.quizId ? `${o.quizId}|${st.join(".")}` : ""), keep: !!o.quizId,
+      onAsk: () => (frame.classList.add("asking"), shown.forEach((s) => s.grid.mark(null))),
+      onTold: (d) => (frame.classList.remove("asking"), shown.forEach((s) => s.mine && s.grid.mark(CLASS[comboOf(d)]))),
+      why: (d) => { const c = comboOf(d); choose(CLASS[c]); pos.combo = c; drawTab(); },
+    }));
 
     const kinds = () => {
       const l = families({ reach: v.reach[p], board: v.board, node: acting ? v : null, eq: eq?.by[p] });
@@ -312,7 +329,7 @@ export function walk(el, o) {
       eq = e;
       shown.forEach((s) => (s.work(), s.grid.paint()));
       fill(against, versus(names, v, eq));
-      if (pos.tab !== "next" && pos.tab !== "filter") drawTab();
+      if (["over", "hands", "kinds", "eq"].includes(pos.tab)) drawTab();
     }, (e) => {
       failed = plain(e);
       fill(against, h("p.soft.small", failed));
@@ -321,6 +338,7 @@ export function walk(el, o) {
 
     keys = (e) => {
       const k = e.key.toLowerCase();
+      if (pos.tab === "quiz" && asked?.key(e)) return e.preventDefault();
       const lens = { s: "mix", e: "ev", q: "eq", r: "weight" }[k];
       if (e.key === "Backspace" && pos.at) goTo(pos.at - 1);
       else if (/^[1-9]$/.test(k) && v.acts[+k - 1]) toLine([...st, +k - 1]);
@@ -360,28 +378,11 @@ export function walk(el, o) {
     return next < 0 ? null : { steps: [...st, i, next], say: "both check" };
   }
 
-  /** How each card that can come moves the equity of player p, with both ranges as they are. */
-  function coming(v, reach, p, way, onPick) {
-    const street = STREETS[v.board.length - 1].toLowerCase();
-    const stored = way ? o.tree.deck(v.board).filter((c) => o.tree.has([...way.steps, name(c)])) : [];
-    const now = way && pos.steps.length > way.steps.length && way.steps.every((x, i) => x === pos.steps[i]) ? pos.steps[way.steps.length] : null;
-    const take = onPick || (way && ((c) => toLine([...way.steps, name(c)])));
-    const deck = deckPicker({ on: now ? parse(now) : [], off: v.board, stored, onPick: (c) => take?.(c) });
-    const best = h("div.stackv.best", h("p.soft", `Working out every ${street} card`));
-    cardShifts(reach, v.board, (c, e, avg) => {
-      if (!deck.isConnected && c !== undefined) return false;
-      const d = e - avg;
-      const x = p ? -d : d;
-      const text = Math.abs(x) < 0.005 ? "0" : `${x > 0 ? "+" : "\u2212"}${Math.abs(x * 100).toFixed(0)}`;
-      deck.note(c, text, d < 0 ? Math.min(1, -d / 0.12) : -Math.min(1, d / 0.12), `${pretty(c)}: ${names[p]} ${pct(p ? 1 - e : e)} equity, ${text} points${stored.includes(c) ? ", ready" : ""}`);
-      return true;
-    }).then((l) => {
-      if (!l) return;
-      const mine = l.list.map(([c, e]) => [c, (e - l.avg) * (p ? -1 : 1)]).sort((a, b) => b[1] - a[1]);
-      const few = (t, x) => h("div", h("p.small", t), h("span.cards", x.map(([c]) => card(c, { small: true }))));
-      fill(best, h("div.best-two", few(`Best for ${names[p]}`, mine.slice(0, 6)), few(`Worst for ${names[p]}`, mine.slice(-6).reverse())));
-    }, () => fill(best, h("p.soft", "Equity could not be worked out here.")));
-    return h("div.stackv", deck, h("p.soft.small", `Change in ${names[p]}'s equity in points, if the ${street} came with both ranges as they are now.${take && !onPick ? ` Tap a card to see it after ${way.say}.` : ""}${stored.length ? " Cards with a dot open at once, others are solved here." : ""}`), best);
+  /** The board of next cards: equity, and how the next street is played where it is solved. way: the steps to the card, or null. */
+  function cards(v, reach, p, way, take) {
+    const now = way && pos.steps.length > way.steps.length && way.steps.every((x, i) => x === pos.steps[i]) ? parse(pos.steps[way.steps.length])[0] : null;
+    const board = runouts({ tree: o.tree, board: v.board, reach, names, p, way, now, look: pos.runs, onLook: (x) => (pos.runs = x), take: take || (way && ((c) => toLine([...way.steps, name(c)]))) });
+    return board;
   }
 
   const source = (v) => v.source === "set" ? "" : (v.source === "library" ? `Solved in advance, to within ${pct(v.exploit, 2)} of the pot of perfect play.`
@@ -389,7 +390,7 @@ export function walk(el, o) {
     + (v.source === "live" && v.exploit > 0.02 ? " Time ran out, so this is rough: tighter ranges or fewer bet sizes give a better answer." : "") + " Only the bet sizes shown were considered.";
 
   /** Every suit combination of the hand picked, or of what the filter leaves, as small tiles. */
-  function hands(v, st, s, eq, choose) {
+  function hands(v, st, s, eq, choose, again) {
     const { q: p, mine: acting, c } = s;
     const k = pos.k;
     const alone = k !== null;
@@ -399,6 +400,7 @@ export function walk(el, o) {
     const list = pool.sort((x, y) => (alone ? 0 : c.reach[y] - c.reach[x])).slice(0, alone ? 12 : 48);
     const t = acting ? totals(v, reach, alone ? members(k) : everyCombo.filter((x) => c.reach[x] > 0)) : null;
     const has = sum(pool.map((x) => c.reach[x]));
+    const only = alone && pos.combo !== null && CLASS[pos.combo] === k && reach[pos.combo] > 0 ? pos.combo : null;
     const tile = (x) => {
       const dead = COMBOS[x].some((y) => v.board.includes(y));
       const w = reach[x];
@@ -406,7 +408,7 @@ export function walk(el, o) {
       const e = eq?.by[p].get(x);
       if (dead || !w) return h("div.combo.none", cardsText(x), h("small", dead ? "on the board" : "not in range"));
       const ev = f && sum(f.freq.map((y, i) => y * f.ev[i]));
-      return h(alone ? "div.combo" : "button.combo", { class: c.reach[x] ? "" : "dim", ...(!alone && { type: "button", onclick: () => choose(CLASS[x]) }), style: f ? { "--fill": mixDown(f.freq, v.acts) } : {} },
+      return h("button.combo", { class: c.reach[x] ? "" : "dim", type: "button", "aria-pressed": alone && acting ? String(only === x) : undefined, onclick: () => (alone ? acting && ((pos.combo = only === x ? null : x), again()) : choose(CLASS[x])), style: f ? { "--fill": mixDown(f.freq, v.acts) } : {} },
         h("span.cb-top", cardsText(x), h("small.num", w < 0.995 ? pct(w) : "")),
         f && v.acts.map((a, i) => f.freq[i] >= 0.005 && h("span.cb-act.num", h("span", actLabel(a, { pot: v.pot })), h("b", share(f.freq[i])), alone && !v.unpriced && h("small", ev2(f.ev[i])))),
         h("span.cb-foot.num", f && !v.unpriced && h("span", "EV ", h("b", ev2(ev))), e !== undefined && h("span", "Eq ", h("b", pct(e)))));
@@ -415,6 +417,7 @@ export function walk(el, o) {
       t && !v.unpriced && h("p.soft.num", `${count(has)}. On average EV ${ev2(t.ev)} bb.`),
       h("div.combo-tiles", list.map(tile)),
       pool.length > list.length && h("p.soft.small", `The ${list.length} most common of ${pool.length}.`),
+      acting && alone && t && !v.unpriced && whyPanel({ tree: o.tree, v, st, names, mine: (only !== null ? [only] : members(k)).filter((x) => reach[x] > 0 && v.at(x)).map((x) => [x, reach[x]]), label: only !== null ? prettyAll([...COMBOS[only]].reverse()) : className(k) }),
       acting && alone && h("div.wrap", tutorLink(() => topic(v, st, k), `Ask about ${className(k)}`)));
   }
   const mixDown = (freq, acts) => {
@@ -426,7 +429,6 @@ export function walk(el, o) {
     const v = p.prev;
     const after = v.after(p.i);
     const street = STREETS[v.street + 1];
-    const stored = o.tree.deck(v.board).filter((c) => o.tree.has([...st, name(c)]));
     const now = pos.steps[st.length];
     const take = (c) => (name(c) === now ? set({ at: st.length + 1, who: null }) : toLine([...st, name(c)]));
     keys = (e) => {
@@ -438,9 +440,9 @@ export function walk(el, o) {
     const who = pos.who ?? 1;
     fill(felt, tableau({ names, stacks: after.stacks, bets: after.bets, board: v.board, slot: true, pot: after.pot, toAct: null, view: who, onView: (x) => { pos.who = x; render(); } }));
     lay([h("div.wk-say", h("h2", `Pick the ${street.toLowerCase()} card`), h("button.btn.small", { type: "button", onclick: () => take(pick(o.tree.deck(v.board))) }, "Random card")),
-      h("div.lens.phone", seg([0, 1].map((x) => [x, names[x]]), who, (x) => { pos.who = x; render(); }, "Whose equity")), coming(v, reach, who, { steps: st }, take)],
+      h("div.lens.phone", seg([0, 1].map((x) => [x, names[x]]), who, (x) => { pos.who = x; render(); }, "Whose figures")), cards(v, reach, who, { steps: st, say: `${names[v.player]} ${v.acts[p.i].t === "x" ? "checks" : "calls"}` }, take)],
     [h("h3", `Both ranges going to the ${street.toLowerCase()}`), meeting(v, reach),
-      h("p.soft.small", stored.length ? "" : street === "Turn" ? "The turn is solved here, which takes up to 20 seconds." : "The river is solved here in a few seconds.")]);
+      h("p.soft.small", street === "Turn" ? "The turn is solved here, which takes up to 20 seconds." : "The river is solved here in a few seconds.")]);
   }
 
   const meeting = (v, reach) => {
@@ -545,7 +547,7 @@ export function walk(el, o) {
   return {
     stop() {
       run++;
-      if (busy) stopSolve();
+      stopSolve();
       removeEventListener("keydown", onKey);
     },
     swap(tree) {
