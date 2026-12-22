@@ -43,7 +43,7 @@
 .tv-deck button b{font-weight:700}.tv-deck button[disabled]{opacity:.25;cursor:default}.tv-deck .on{outline:3px solid var(--key);outline-offset:-1px;z-index:1}.tv-deck .unlit{opacity:.5}
 .tv-deck .lit{color:#fff;text-shadow:0 0 3px #000b}.tv-deck .u-h:not(.lit) span{color:light-dark(#b52421,#ff9a93)}.tv-deck .u-d:not(.lit) span{color:light-dark(#1f56a3,#9cc3fa)}.tv-deck .u-c:not(.lit) span{color:light-dark(#1f6535,#86dba4)}
 /* sums */
-.tv-cards{display:flex;align-items:center;gap:8px;min-height:37px}.tv-cards .btn{margin-inline-start:auto}.tv-on{color:var(--soft);font-size:13px}
+.tv-cards{display:flex;align-items:center;gap:8px;height:40px}.tv-cards .btn{margin-inline-start:auto}.tv-on{color:var(--soft);font-size:13px}
 .tv-sum{display:flex;gap:2px;height:40px}.tv-sum i{font-style:normal;display:grid;place-items:center;border-radius:6px;min-width:max-content;padding:0 7px;font-size:13px;font-weight:600;background:light-dark(#dbe3de,#2c3c34);overflow:hidden}.tv-sum span{white-space:nowrap}
 .tv-sum .in-bet{background:color-mix(in oklab,var(--bet1) 45%,var(--panel))}.tv-sum .in-call{background:color-mix(in oklab,var(--call) 45%,var(--panel))}
 .tv-eqn{display:grid;grid-template-columns:minmax(84px,auto) 48px 1fr;gap:8px;align-items:center;height:26px}.tv-eqn b{font-size:17px;text-align:end}.tv-eqn span:first-child{color:var(--soft)}.tv-eqn>.tv-none{grid-column:1/-1;font-size:13px;line-height:1.1}

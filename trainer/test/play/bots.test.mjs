@@ -199,7 +199,7 @@ test("bots beat a caller and a random player", async () => {
   const { match } = await import("./arena.mjs");
   // Longer matches with standard errors: arena.mjs.
   for (const [foe, players] of [["caller", 6], ["random", 2]]) {
-    const m = match(call, { foe, hands: 480, players, ms: 10, seed: 1 });
+    const m = match(call, { foe, hands: 960, players, ms: 10, seed: 1 });
     assert.ok(m.bb100 > 2 * m.error, `${foe}: ${m.bb100} +- ${m.error}`);
   }
 });
