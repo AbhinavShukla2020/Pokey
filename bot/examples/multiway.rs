@@ -7,6 +7,7 @@
 //!                             everyone plays the blueprint (BLUEPRINT=file)
 //!   multiway field N SECONDS  the same gain on turns and flops with three and four players, after
 //!                             1/16, 1/4 and all of 160,000 iterations; each attack gets SECONDS
+//!   multiway draws N SECONDS  how often draws fold to a flop bet, over N seeds
 //!   multiway speed            iterations per second in typical spots
 
 use pokey_bot::{abstraction::menu, blueprint::Blueprint, buckets::Buckets, cards::*, game::*, multi::Multi, rng::Rng, solver::*};
@@ -159,6 +160,32 @@ fn main() {
                     }
                     for (e, x) in efforts.iter().zip(sums) {
                         println!("== street {street}, {k} players, {n} spots, effort {e} ({:.1} s): gain {:.2}% of pot (worst player {:.2}%; {:.2}% on this street alone), {:.1}% unknown", x[3], x[0], x[4], x[1], x[2]);
+                    }
+                }
+            }
+        }
+        "draws" => {
+            // draws SEEDS SECONDS: how often draws fold to a bet on two-tone flops, by number of players
+            let hands = ["6h5h", "7h6h", "8h7h", "Jh8h", "QhTh", "Ah5h", "JhTd", "QsJd", "8s7s", "9s9d", "AcKd", "5c5s"];
+            for board in ["Ks9h4h", "Tc8h3h", "Ah7h2c"] {
+                let bd = parse_cards(board).unwrap();
+                for frac in [0.33, 0.67] {
+                    for k in 2..=4 {
+                        let s = table(k, 1, 300, 10000);
+                        let bet = Action::RaiseTo((s.pot() as f32 * frac) as i32);
+                        // The first player bets, everyone folds or calls in turn; the hand is held by the second.
+                        let ranges: Vec<Range> = (0..k).map(|p| parse_range([IP, OOP, IP, OOP][p]).unwrap()).collect();
+                        let mut rows = vec![vec![]; hands.len()];
+                        for seed in 0..n as u64 {
+                            let m = Multi::new(s, &bd, &ranges, Rake::MICRO, &[bet]).unwrap();
+                            m.solve(&bk, u32::MAX, secs, seed);
+                            let i = m.at(&[]).acts.iter().position(|a| *a == bet).unwrap();
+                            for (h, r) in hands.iter().zip(&mut rows) {
+                                let c = parse_cards(h).unwrap();
+                                r.push(m.strategy(&[i], combo(c[0], c[1])).map_or("  -".into(), |v| format!("{:3.0}", v[0] * 100.0)));
+                            }
+                        }
+                        println!("{board}, {k} players, bet {frac} of pot, fold %: {}", hands.iter().zip(&rows).map(|(h, r)| format!("{h} {}", r.join("/"))).collect::<Vec<_>>().join("  "));
                     }
                 }
             }

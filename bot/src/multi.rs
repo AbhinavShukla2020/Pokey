@@ -132,7 +132,7 @@ fn top(reg: &[AtomicU32], width: usize, na: usize, rows: usize) -> Vec<f32> {
 
 /// Deals per iteration. They share a runout; the opponents' hands are drawn afresh for each. Every
 /// extra deal costs little, because the betting is walked once for all of them.
-const DEALS: usize = 16;
+const DEALS: usize = 32;
 type Weights = [f32; DEALS];
 
 /// Sampled deals, seen by the player being trained.
@@ -144,9 +144,7 @@ struct Run {
     plus: bool,
     own_avg: bool,
     floor: f32,
-    explore: f32,
-    rr_root: f32,
-    rr_later: f32,
+    cut: f32,
     learn: bool,
     /// Per hand that does not clash with the runout: its row on each street from the root, and its weight.
     rows: Vec<Vec<u32>>,
@@ -293,7 +291,7 @@ impl Multi {
             hands,
             later: (0..64).map(|_| Default::default()).collect(),
             iter: AtomicU32::new(0),
-            deals: tune("deals", DEALS as f32) as usize,
+            deals: tune("deals", 16.0) as usize,
             hold: false,
             plain: false,
             met: Default::default(),
@@ -445,7 +443,7 @@ impl Multi {
             live.iter().for_each(|&q| st[q] = rank_of(st[q]) as u32);
         }
         let w = mine.iter().map(|x| x.1.w).collect();
-        Some(Run { p, t: if self.plain { 1.0 } else { t.powf(self.knob("a", 1.0)) }, g: t.powf(self.knob("g", 1.0)), plus: self.knob("plus", 0.0) > 0.0, own_avg: self.knob("own", 0.0) > 0.0, floor: self.knob("floor", 1.0), explore: self.knob("explore", 0.0), rr_root: self.knob("root", 0.0), rr_later: self.knob("later", 0.0), learn, rows, w, rank, foe, strength, class })
+        Some(Run { p, t: if self.plain { 1.0 } else { t.powf(self.knob("a", 1.0)) }, g: t.powf(self.knob("g", 1.0)), plus: self.knob("plus", 0.0) > 0.0, own_avg: self.knob("own", 0.0) > 0.0, floor: self.knob("floor", 1.0), cut: self.knob("cut", 0.3), learn, rows, w, rank, foe, strength, class })
     }
 
     /// Regret matching over `na` actions for one row.
@@ -475,43 +473,18 @@ impl Multi {
         Self::matched(&self.regret[n.at..], w, na, row, out);
     }
 
-    /// Picks one action for an opponent whose hand differs from deal to deal: as often as the deals
-    /// call for it on average, with each deal then weighted by how much it wanted that action.
-    fn choose(sig: &[[f32; 16]; DEALS], na: usize, wt: &Weights, real: Option<usize>, explore: f32, rng: &mut Rng) -> (usize, Weights) {
-        let mut q = [0.0; 16];
-        for (s, w) in sig.iter().zip(wt) {
-            (0..na).for_each(|a| q[a] += w * s[a]);
-        }
-        let sum: f32 = q.iter().sum();
-        if sum <= 0.0 {
-            // Locked play never takes the line that was forced here: nothing more to learn below.
-            return (real.unwrap_or(0), [0.0; DEALS]);
-        }
-        q.iter_mut().for_each(|x| *x /= sum);
-        if let Some(r) = real {
-            // Walk the line that was really played more often than it comes up.
-            q.iter_mut().for_each(|x| *x *= 0.4);
-            q[r] += 0.6;
-        }
-        if explore > 0.0 {
-            let open = q[..na].iter().filter(|x| **x > 0.0).count() as f32;
-            q[..na].iter_mut().filter(|x| **x > 0.0).for_each(|x| *x = *x * (1.0 - explore) + explore / open);
-        }
-        let a = rng.pick(&q[..na]);
-        (a, std::array::from_fn(|d| wt[d] * sig[d][a] / q[a]))
-    }
-
     /// Follows every action an opponent takes with a chance of at least `cut`, and rarer ones now and
     /// then with their weight raised to match. Costs more than following one, and is far less noisy.
     fn each(
-        sig: &[[f32; 16]; DEALS], na: usize, wt: &Weights, cut: f32, m: usize, rng: &mut Rng,
+        sig: &[[f32; 16]; DEALS], na: usize, wt: &Weights, cut: f32, real: Option<usize>, m: usize, rng: &mut Rng,
         go: &mut dyn FnMut(usize, &Weights, &mut Rng) -> Vec<f32>,
     ) -> Vec<f32> {
-        let total: f32 = wt.iter().sum();
+        let total = wt.iter().sum::<f32>().max(1e-30);
         let mut out = vec![0.0; m];
         for a in 0..na {
             let q = sig.iter().zip(wt).map(|(s, w)| s[a] * w).sum::<f32>() / total;
-            let keep = (q / cut).min(1.0);
+            // The line really played is always followed: its answers are what we are here for.
+            let keep = if real == Some(a) { 1.0 } else { (q / cut).min(1.0) };
             if q > 0.0 && (keep >= 1.0 || rng.f32() < keep) {
                 let v = go(a, &std::array::from_fn(|d| wt[d] * sig[d][a] / keep), rng);
                 out.iter_mut().zip(&v).for_each(|(o, v)| *o += v);
@@ -539,11 +512,7 @@ impl Multi {
                     sig[real] += TREMBLE;
                 }
             }
-            if real.is_none() && r.learn && r.rr_root > 0.0 {
-                return Self::each(&sig, na, wt, r.rr_root, r.w.len(), rng, &mut |a, wt, rng| next(a, wt, reach, rng));
-            }
-            let (a, wt) = Self::choose(&sig, na, wt, real, if r.learn { r.explore } else { 0.0 }, rng);
-            return next(a, &wt, reach, rng);
+            return Self::each(&sig, na, wt, r.cut, real, r.w.len(), rng, &mut |a, wt, rng| next(a, wt, reach, rng));
         }
         let w = self.hands[r.p].len();
         let mut sig = [0.0; 16];
@@ -636,11 +605,7 @@ impl Multi {
                     (0..na).for_each(|a| add(&block[(na + a) * K + row], r.g * wt[d] * sig[a]));
                 }
             }
-            if r.learn && r.rr_later > 0.0 {
-                return Self::each(&sig, na, wt, r.rr_later, r.w.len(), rng, &mut |a, wt, rng| self.leave(&after(a), r, wt, reach, rng));
-            }
-            let (a, wt) = Self::choose(&sig, na, wt, None, if r.learn { r.explore } else { 0.0 }, rng);
-            return self.leave(&after(a), r, &wt, reach, rng);
+            return Self::each(&sig, na, wt, r.cut, None, r.w.len(), rng, &mut |a, wt, rng| self.leave(&after(a), r, wt, reach, rng));
         }
         let mut table = [[0.0f32; 8]; K];
         table.iter_mut().enumerate().for_each(|(b, t)| Self::matched(&block, K, na, b, t));
@@ -818,7 +783,7 @@ impl Multi {
             avg: zeros(self.avg.len()).collect(),
             later: self.later.iter().map(|m| RwLock::new(m.read().unwrap().iter().map(|(k, (q, b))| (*k, (*q, settled(b)))).collect())).collect(),
             iter: AtomicU32::new(0),
-            deals: DEALS,
+            deals: 16,
             hold: false,
             plain: true,
             met: Default::default(),
