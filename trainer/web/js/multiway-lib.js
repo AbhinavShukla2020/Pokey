@@ -155,7 +155,8 @@ export class PotNode {
       for (let a = 0; a < na; a++) {
         freq.push(data.getUint8(at + a * n + i) / 200);
         const v = data.getInt16(at + na * n + 2 * (a * n + i), true);
-        ev.push(v === -32768 ? NaN : v * unit);
+        // A fold is worth nothing by definition; the stored figure carries the chance of its sample.
+        ev.push(this.acts[a].t === "f" ? 0 : v === -32768 ? NaN : v * unit);
         const e = data.getUint8(at + 3 * na * n + a * n + i);
         noise.push(e === 255 ? Infinity : e * unit);
       }

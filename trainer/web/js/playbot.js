@@ -3,7 +3,7 @@
 import { sum } from "./util.js";
 import { COMBOS, combo, classOf, names, parse, pretty } from "./cards.js";
 import { SEATS, STREETS, actSay, attempt, grade, preflopDecision } from "./model.js";
-import { alive, inBB, legal, pot, publicLog, token } from "./dealer.js";
+import { act, alive, deal, inBB, legal, pot, publicLog, token } from "./dealer.js";
 
 /** The kinds of opponent on offer. `mix` seats a different crowd each time. */
 export const KINDS = {
@@ -88,6 +88,17 @@ export function note(g, did) {
   const at = h.log.length;
   d.title = h.street === 0 ? `${SEATS[h.n][g.hero]} before the flop` : titleOf(h, g.hero, at);
   return { at, street: h.street, did, d, state: "wait", why: "" };
+}
+/** The player's decisions of a saved hand, noted again by playing it over. `counted` holds the places already counted. */
+export function renote(g, counted = []) {
+  const h = deal(g.h.start, { deck: [...g.h.holes.flat(), ...g.h.deck], rake: g.h.rake });
+  const out = [];
+  for (const e of g.h.log) {
+    const word = token(e);
+    if (e.p === g.hero) out.push({ ...note({ h, hero: g.hero }, word), again: true, counted: counted.includes(h.log.length) });
+    act(h, e.to !== undefined && (e.t === "b" || e.t === "r") ? { to: e.to } : e.t);
+  }
+  return out;
 }
 const none = (x, why) => Object.assign(x, { state: "none", why });
 const say = (t) => ({ t: t[0], to: t.length > 1 ? parseFloat(t.slice(1)) : undefined });
@@ -226,9 +237,13 @@ export function gradeFlop(g, x, w, m, NodeView) {
   const v = at.v;
   const h = v.at(combo(...x.d.hero.cards.map((c) => swap(c, m.map))));
   if (!h) return none(x, "The solver never gets to this flop with your hand.");
-  const hands = new Map([...v.hands].map(([c, y]) => [combo(swap(COMBOS[c][0], m.back), swap(COMBOS[c][1], m.back)), y]));
-  const view = new NodeView({ ...v, board: x.d.board, reach: v.reach.map((r) => turned(r, m)), hands });
-  const d = { ...x.d, kind: "postflop", drill: "play", key: `play-${m.entry.id}|${at.steps.join(".")}`, acts: v.acts, freq: h.freq, ev: h.ev, view };
+  // The stored pot may be a little smaller or larger than the real one: bets and values are told in the real money.
+  const real = (y) => Math.round(y * w.scale * 100) / 100;
+  const most = Math.min(...m.seats.map((p) => x.d.seats[p].stack + x.d.seats[p].bet));
+  const acts = v.acts.map((a) => (a.to === undefined ? a : { ...a, to: a.allin ? most : real(a.to) }));
+  const hands = new Map([...v.hands].map(([c, y]) => [combo(swap(COMBOS[c][0], m.back), swap(COMBOS[c][1], m.back)), { ...y, ev: y.ev.map(real) }]));
+  const view = new NodeView({ ...v, acts, pot: real(v.pot), stacks: v.stacks.map(real), bets: v.bets.map(real), board: x.d.board, reach: v.reach.map((r) => turned(r, m)), hands });
+  const d = { ...x.d, kind: "postflop", drill: "play", key: `play-${m.entry.id}|${at.steps.join(".")}`, acts, freq: h.freq, ev: h.ev.map(real), view };
   return graded(x, d, at.i);
 }
 
@@ -292,7 +307,7 @@ export async function gradeSpot(g, spot, notes, solve, NodeView) {
 export function markRest(notes, wasMulti) {
   for (const x of notes) {
     if (x.state !== "wait") continue;
-    none(x, wasMulti(x) ? "Three or more players were in, and no exact solution exists for that." : x.street === 1 ? "This flop is not in the solved library." : "Not solved.");
+    none(x, wasMulti(x) ? "Three or more players were in, and no exact solution exists for that." : x.again && x.street > 1 ? "The page was opened again before this street was solved." : x.street === 1 ? "This flop is not in the solved library." : "Not solved.");
   }
 }
 

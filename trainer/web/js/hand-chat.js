@@ -6,7 +6,7 @@ import * as store from "./store.js";
 import { SEATS } from "./model.js";
 import { actions, problem, readCards, seatOf, titleOf, vary } from "./hand.js";
 import { HandSolve, brief, handFacts, unsure, verdict } from "./hand-solve.js";
-import { handStrip } from "./hand-strip.js";
+import { handStrip, overview } from "./hand-strip.js";
 import { openBuilder } from "./hand-builder.js";
 import { Chat, remember } from "./tutor.js";
 import { toolsFor } from "./tutor-facts.js";
@@ -38,6 +38,7 @@ export class HandChat extends Chat {
   }
   redraw(v) {
     if (v === this.version) this.bar?.draw();
+    this.all?.draw();
     if (this.live && !this.live.text) this.tell();
   }
   /** One version after another, the one in view first. */
@@ -63,8 +64,13 @@ export class HandChat extends Chat {
     if (bad) v.at = bad.at;
     this.bar?.draw();
   }
+  /** What the solver makes of the whole hand, at the head of the talk. */
+  before() {
+    return (this.all ??= overview(this)).el;
+  }
   look(k) {
     this.view = k;
+    this.all?.draw();
     this.bar?.draw();
     this.work();
     this.tell();
@@ -94,6 +100,13 @@ export class HandChat extends Chat {
   blank() {
     return null;
   }
+  /** Go to an action of the version in view. */
+  step(at) {
+    this.moved = true;
+    this.version.at = at;
+    this.bar?.draw();
+    this.bar?.el.scrollIntoView({ block: "nearest" });
+  }
   replace(hand) {
     this.versions.forEach((v) => v.solve.stop());
     this.versions = [];
@@ -103,6 +116,7 @@ export class HandChat extends Chat {
     this.push(hand, "");
     this.title = titleOf(hand);
     this.bar?.draw();
+    this.all?.draw();
     this.work();
     this.save();
     this.tell();

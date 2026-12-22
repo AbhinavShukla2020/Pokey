@@ -2,14 +2,14 @@
 // told and how decisions are graded in playbot.js. This file is the table on the screen.
 import { h, fill, bb, signed, toast, uid, clamp } from "./util.js";
 import { read } from "./cards.js";
-import { SEATS, STREETS, GRADES, actLabel, actSay } from "./model.js";
-import { preflop, start } from "./engine.js";
+import { SEATS, STREETS, GRADES, actLabel, actSay, grade, price as priceOf } from "./model.js";
+import { preflop, sizeDoubt, start } from "./engine.js";
 import { libraryIndex, openFlop, NodeView } from "./tree.js";
 import { mixBars } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
 import { go as open, icon } from "./app.js";
 import * as store from "./store.js";
-import { act, alive, deal, finalStacks, fromToken, inBB, legal, publicLog } from "./dealer.js";
+import { act, alive, deal, finalStacks, fromToken, inBB, legal, pot, publicLog } from "./dealer.js";
 import * as bot from "./playbot.js";
 
 const BUYIN = 10000;
@@ -44,7 +44,7 @@ function newTable(cfg) {
 function save() {
   if (!T) return;
   // The hand in progress is kept as well. Solver answers are not: they are rebuilt when needed.
-  const g = T.g && { id: T.g.id, seed: T.g.seed, h: T.g.h, hero: T.g.hero, kinds: T.g.kinds, known: T.g.known, over: T.g.over };
+  const g = T.g && { id: T.g.id, seed: T.g.seed, h: T.g.h, hero: T.g.hero, kinds: T.g.kinds, known: T.g.known, over: T.g.over, counted: T.g.notes.filter((x) => x.counted).map((x) => x.at) };
   store.put("meta", "play", { v: 1, cfg: T.cfg, no: T.no, button: T.button, stats: T.stats, run: T.run, sid: T.sid, players: T.players, g: g ? JSON.stringify(g) : null });
 }
 function load() {
@@ -52,7 +52,11 @@ function load() {
   if (!d || d.v !== 1 || !d.players) return null;
   try {
     const g = d.g && JSON.parse(d.g);
-    return { cfg: d.cfg, no: d.no, button: d.button, stats: { ...freshStats(), ...d.stats }, run: Array.isArray(d.run) ? d.run : [], sid: d.sid, players: d.players, g: g && { ...g, notes: [], spots: [] } };
+    // The answers were not saved, so the decisions made before the page was closed are looked up again.
+    const notes = g ? bot.renote(g, g.counted) : [];
+    const old = g && { ...g, notes, again: notes.length > 0, spots: [] };
+    if (old?.over && !recent.length) recent = [{ no: d.no, g: old, net: inBB(old.h.result.net[old.hero]) }];
+    return { cfg: d.cfg, no: d.no, button: d.button, stats: { ...freshStats(), ...d.stats }, run: Array.isArray(d.run) ? d.run : [], sid: d.sid, players: d.players, g: old };
   } catch {
     return null;
   }
@@ -75,6 +79,7 @@ function record(change) {
 /** A decision has its answer, or never will: count it once. */
 function settled(x, g) {
   if (x.counted || x.state === "wait") return;
+  if (!T || (T.g !== g && !recent.some((r) => r.g === g))) return; // the player has left that table
   x.counted = true;
   const s = T.stats;
   if (x.state === "graded") {
@@ -90,6 +95,7 @@ function settled(x, g) {
     s.ungraded++;
     record((d) => d.play.ungraded++);
   }
+  if (T.g === g) save(); // so that it is not counted again after a reload
 }
 
 /* ---------- the screen ---------- */
@@ -249,7 +255,7 @@ function openRoom(root, leave) {
   const log = h("section.playnow");
   const sess = h("section");
   const side = h("aside.playside.split-side", { "aria-label": "Action and session" }, log, sess);
-  fill(root, h("div.playtable.split", h("div.playmain", bar, stage, say, dock), side));
+  fill(root, h("h1.sr-only", "Your table"), h("div.playtable.split", h("div.playmain", bar, stage, say, dock), side));
 
   /* ----- workers ----- */
   function deskCall(req) {
@@ -295,6 +301,13 @@ function openRoom(root, leave) {
     try {
       while (live()) {
         const { h: hand } = g;
+        if (g.again) {
+          await prepare(g);
+          if (!live()) return;
+          g.again = false;
+          g.notes.forEach((x) => judgeNow(g, x));
+          after(g);
+        }
         if (hand.done) return finish(g);
         await prepare(g);
         if (!live()) return;
@@ -390,7 +403,12 @@ function openRoom(root, leave) {
   function judgeNow(g, x) {
     const done = () => (settled(x, g), refresh());
     const n = x.d.seats.filter((s) => !s.folded).length;
-    if (x.street === 0) bot.gradePreflop(g, x, preflop).catch(() => Object.assign(x, { state: "none", why: "The charts could not be read." })).then(done);
+    if (x.street === 0) bot.gradePreflop(g, x, preflop).then(async () => {
+      const doubt = x.state === "graded" && (await sizeDoubt(x.line, { stacks: g.h.start.map(inBB) }).catch(() => null));
+      if (!doubt) return;
+      const fair = grade(Object.assign(x.d, { doubt: doubt.text, lean: doubt.lean }), x.i);
+      Object.assign(x, { grade: fair.grade, loss: fair.loss, why: `${x.why} ${doubt.text}`.trim() });
+    }).catch(() => Object.assign(x, { state: "none", why: "The charts could not be read." })).then(done);
     else if (n > 2) bot.markRest([x], () => true), done();
     else if (x.street === 1 && !g.lib) bot.markRest([x], () => false), done();
     else if (x.street > 1 && !g.spots.some((s) => s.street === x.street && x.at >= s.from)) bot.markRest([x], () => false), done();
@@ -602,7 +620,9 @@ function openRoom(root, leave) {
     const l = legal(hand);
     mine = true;
     const made = hand.street ? read(hand.holes[g.hero], hand.board).label : "";
-    const price = l.toCall ? `${bb(inBB(l.toCall))} bb to call${hand.street ? `, ${Math.round((l.toCall / (hand.total.reduce((a, b) => a + b, 0) + l.toCall)) * 100)}% equity needed` : ""}` : "";
+    const now = priceOf(bot.snapshot(hand, g.hero));
+    const part = now.win < inBB(pot(hand)) - 0.01 ? ` to win ${bb(now.win)}` : ""; // a bet above the player's stack counts only in part
+    const price = l.toCall ? `${bb(inBB(l.toCall))} bb to call${part}${hand.street ? `, ${Math.round(now.need * 100)}% equity needed` : ""}` : "";
     fill(say, made && h("b", `You have ${made}`), price ? h("span.soft", price) : !made && h("b", "Your turn"));
     const sizes = l.canRaise ? quick(hand, l) : [];
     const row = h("div.playsizes", { role: "group", "aria-label": "Bet sizes" });
@@ -768,7 +788,7 @@ function openRoom(root, leave) {
       const s = deal(hand.start, { deck, rake: hand.rake });
       hand.log.slice(0, k).forEach((e) => act(s, e.to !== undefined && (e.t === "b" || e.t === "r") ? { to: e.to } : e.t));
       const d = bot.snapshot(s, hero);
-      if (s.done) d.seats.forEach((q) => (q.bet = 0));
+      if (s.done) d.seats.forEach((q) => (q.bet = 0)), (d.pot -= inBB(s.result.back?.amount || 0));
       const show_ = s.done && s.result.showdown ? Object.fromEntries(alive(s).filter((p) => p !== hero).map((p) => [p, s.holes[p]])) : {};
       const x = notes.find((q) => q.at === k);
       const table = spread(pokerTable(d, { reveal: show_ }), d);

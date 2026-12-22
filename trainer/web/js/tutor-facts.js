@@ -2,7 +2,7 @@
 // No page elements here, so it can be tested on its own.
 import { bb, pct, signed, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classFrom, className, classOf, classSize, combo, name, parse, prettyAll, read, texture } from "./cards.js";
-import { STREETS, SEATS, actLabel, actSay, grade, GRADES, isAggro, order, preflopMix } from "./model.js";
+import { STREETS, SEATS, actLabel, actSay, grade, GRADES, isAggro, order, preflopMix, price } from "./model.js";
 
 const r1 = (x) => Math.round(x * 10) / 10;
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -132,6 +132,19 @@ export function play(view, test) {
 }
 const typeTable = (r) => Object.fromEntries([...r.by].sort((a, b) => b[1].w - a[1].w).slice(0, 10).map(([c, b]) => [c, { share: share(b.w / r.tot), plays: b.mix.map((x) => share(x / b.w)).join(" / ") }]));
 
+/** How far the numbers of a decision can be trusted, in one line: what is solved, how closely, and what is an estimate. */
+export function exactness(d) {
+  const v = d.view;
+  const many = d.seats.filter((s) => !s.folded).length > 2;
+  if (d.multi) return `How exact: a stored solution for all the players in the pot and a few bet sizes. ${d.multi.exact()} With three or more players no solution is proven best. The preflop ranges come from the app's own charts.`;
+  if (isNode(v)) {
+    const x = typeof v.exploit === "number" ? v.exploit : null;
+    return `How exact: ${v.source === "library" ? "a stored solution" : v.source === "live" ? "solved on this device" : "a solution"} for these two players and a few bet sizes${x === null ? "" : `, within ${pct(x, 1)} of the pot (${(x * d.pot).toFixed(2)} bb) of perfect play. EV gaps smaller than that are noise`}. Both ranges come from the preflop charts, so real opponents differ. Equities count only this board and no later betting.`;
+  }
+  if (isPre(v)) return `How exact: preflop frequencies come from self-play. They are noisy for single hands, so read 60% as "mostly".${d.ev ? " The preflop EVs are estimates from played-out hands." : ""}${many ? " More than two players are still in, and with three or more there is no proven best play after the flop: treat what happens later as judgement." : ""}`;
+  return many ? "How exact: three or more players are in and nothing here is solved. Any advice is an estimate: say so once." : "How exact: nothing here is solved. Any advice is an estimate: say so once.";
+}
+
 /**
  * The exact situation in short lines. `extra` holds lines that needed a lookup (see gather()).
  * This is everything the tutor is allowed to treat as known.
@@ -148,7 +161,7 @@ export function decisionFacts(d, chosen, extra = []) {
   if (d.board.length) out.push(`Board: ${prettyAll(d.board)} (${texture(d.board).join(", ")}).`);
   if (d.history?.length) out.push(`Action so far: ${d.history.join("; ")}.`);
   let pot = `The pot is ${bb(d.pot)} bb including all bets, and the player has ${bb(d.seats[d.hero.seat].stack)} bb behind.`;
-  if (d.toCall > 0) pot += ` It costs ${bb(d.toCall)} bb to call, so a call needs ${pct(d.toCall / (d.pot + d.toCall))} equity to break even before later streets are counted.`;
+  if (d.toCall > 0) pot += ` It costs ${bb(d.toCall)} bb to call, ${price(d).win < d.pot - 0.01 ? `and only ${bb(price(d).win)} bb of the pot can be won, because the bet is larger than the stack, ` : ""}so a call needs ${pct(price(d).need)} equity to break even before later streets are counted.`;
   if (d.street && left > 0.01) pot += ` Stack-to-pot ratio ${(left / d.pot).toFixed(1)}.`;
   out.push(pot);
   if (cs && d.board.length) {
@@ -159,11 +172,13 @@ export function decisionFacts(d, chosen, extra = []) {
   if (cs && d.freq?.length) out.push(`Solver play for this exact hand: ${opts.map((n, i) => `${n} ${share(d.freq[i])}${d.ev ? ` (EV ${signed(d.ev[i])} bb)` : ""}`).join(", ")}.${d.ev ? " EV is counted from this point on, with folding as 0." : " The preflop solver gives frequencies only, no EV."}`);
   if (cs && isPre(d.view) && d.view.seats[d.view.seat]?.reach?.[classOf(...cs)] < 0.02) out.push("The solver almost never gets here with this hand, so its frequencies here are a guess. Do not explain them as strategy.");
   if (d.proxy) out.push(`The solver never gets here with this hand. The numbers belong to the nearest hand that does, ${prettyAll(d.proxy)}: say so, and lean on them lightly.`);
+  if (d.doubt) out.push(d.doubt);
   if (d.rough) out.push("An earlier action in this hand is one the solver almost never takes, so its numbers from there on are rough.");
   if (chosen !== undefined && chosen !== null && d.acts[chosen]) {
     const g = grade(d, chosen);
     out.push(`The player chose: ${opts[chosen]}. Grade: ${GRADES[g.grade].label}${g.loss ? `, giving up ${g.loss.toFixed(2)} bb (${pct(g.loss / d.pot, 1)} of the pot)` : g.loss === 0 ? ", no EV lost" : ""}.`);
   } else out.push("The player is looking at this spot and has not chosen an action.");
+  out.push(exactness(d));
   return out.concat(extra);
 }
 
@@ -216,7 +231,7 @@ How to answer:
 - Answer the question in the first sentence, with the reason. Then the one or two numbers that decide it.
 - Under 120 words unless the player asks for more. Short paragraphs, or a short list when comparing. No headings.
 - Plain words. Explain a term like range advantage, blocker or SPR in a few words when you first use it.
-- End with one idea for the table: something the player can check or do in similar spots. Make it true as worded. If the facts list exceptions, fit them or say "usually". Leave it out when there is none worth having.
+- Teach one idea per answer, not three, and end with it for the table: something the player can check or do in similar spots. Make it true as worded. If the facts list exceptions, fit them or say "usually". Leave it out when there is none worth having.
 - Talk to the player as "you". Never use em dashes. No emoji.
 
 Being exact:
@@ -227,7 +242,7 @@ Being exact:
 - A reason of your own that the facts do not show needs "probably".
 - When the margin is close or the solver mixes, say so first and do not call either choice a mistake. When the player got it right, say why it works instead of looking for faults.
 - If tools are available, look things up before answering "what if" questions or questions about other hands and what the opponent holds. Two or three lookups are usually enough. If a lookup fails, say what you could not check.
-- Preflop frequencies come from self-play and are noisy for single hands. Postflop solutions use a few bet sizes. Mention it only when it changes the answer.
+- "How exact" in the facts says what is solved and what is an estimate. Mention it only when it changes the answer, but never present an estimate as solved.
 - Solvers contradict these rules, so never teach them: always defend at MDF, bet big for protection, c-bet because you raised, never lead into the raiser, always bluff missed flush draws.
 
 Without a solution (three or more players, or a hand told in words):

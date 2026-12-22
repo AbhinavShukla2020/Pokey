@@ -1,0 +1,52 @@
+// The ideas the tutor teaches, in one table: what players call them, the lesson and the drills that go with each.
+// Plan, quiz and memory all speak about these, so "turn barrels" means the same thing everywhere. Pure data.
+
+/** Most specific first: the first one whose words fit wins. `drills` are ids from drills.js, the best one first. */
+export const TOPICS = [
+  { id: "four-bet", name: "4-bet pots", lesson: "threebetpots", drills: ["vs-4bet", "4bet-pots"], words: /\b4-?\s?bet/ },
+  { id: "facing-threebet", name: "facing a 3-bet", lesson: "threebetpots", drills: ["vs-3bet"], words: /\b(facing|against|vs\.?|defend\w*|calling|versus)\s+(a |an |the )?(3-?\s?bets?|reraises?)(?!\s*pots?)|got (3-?\s?bet|reraised)/ },
+  { id: "threebet-pots", name: "3-bet pots", lesson: "threebetpots", drills: ["3bet-pots"], words: /\b3-?\s?bet(ted)?\s*pots?/ },
+  { id: "threebet", name: "3-betting", lesson: "threebet", drills: ["vs-open", "squeeze"], words: /\b3-?\s?bet|squeez|reraising|facing an? (open|raise)|cold.?call/ },
+  { id: "limpers", name: "limpers and limped pots", lesson: "limped", drills: ["limpers", "mw-limp"], words: /\blimp/ },
+  { id: "multiway", name: "multiway pots", lesson: "multi-bluff", drills: ["mw-bet", "mw-face", "mw-late", "mw-limp"], words: /multi-?\s?way|(three|four|several|many|more) (players|opponents)/ },
+  { id: "blind-battle", name: "blind against blind", lesson: "blinds", drills: ["blinds"], words: /blind (vs\.?|against|versus|on) blind|\b(sb|bb) (vs\.?|against|versus) (sb|bb)\b|\bbvb\b/ },
+  { id: "bb-defence", name: "big blind defence", lesson: "blinds", drills: ["bb-defend"], words: /big blind|\bbb\b|defend\w* (the |my )?blinds?/ },
+  { id: "checkraise", name: "check-raises", lesson: "checkraise", drills: ["vs-raise"], words: /check-?\s?rais/ },
+  { id: "turn-probe", name: "the turn after a checked flop", lesson: "turn", drills: ["turn-probe"], words: /\bprob(e|es|ing)\b|delayed|checked flop|flop (goes|went|was|is) check|checks? through/ },
+  { id: "turn-defence", name: "facing a turn bet", lesson: "facing", drills: ["turn-defence"], words: /\b(facing|against|vs\.?|call\w*|fold\w* to|defend\w*)\b.{0,16}\b(turn|barrels?|second bet)/ },
+  { id: "turn-barrel", name: "turn barrels", lesson: "turn", drills: ["turn-barrel"], words: /barrel|second bet|\bturns?\b(?! out)/ },
+  { id: "river-call", name: "river bluff-catching", lesson: "river", drills: ["river-call"], words: /bluff-?\s?catch|hero call|blockers?\b|\b(facing|call\w*|fold\w*|defend\w*)\b.{0,16}\briver/ },
+  { id: "river-bet", name: "river value and bluffs", lesson: "sizing", drills: ["river-bet"], words: /\brivers?\b|thin value|value bet/ },
+  { id: "sizing", name: "bet sizes", lesson: "sizing", drills: ["cbet-ip", "river-bet"], words: /\bsiz(e|es|ing)\b|how (big|much) (to|should i) bet/ },
+  { id: "facing-cbet", name: "facing a c-bet", lesson: "facing", drills: ["vs-cbet"], words: /\b(facing|against|vs\.?|call\w*|fold\w* to|defend\w*)\b.{0,16}\b(c-?\s?bets?|flop|continuation)/ },
+  { id: "cbet", name: "c-betting", lesson: "cbet", drills: ["cbet-ip", "cbet-oop"], words: /\bc-?\s?bet|continuation bet|\bflops?\b/ },
+  { id: "advantage", name: "range advantage", lesson: "advantage", drills: ["cbet-ip", "cbet-oop"], words: /(range|nut) advantage/ },
+  { id: "odds", name: "pot odds", lesson: "odds", drills: ["vs-cbet", "river-call"], words: /\bodds\b|\bmdf\b|\bprice\b|minimum defen/ },
+  { id: "equity", name: "equity and outs", lesson: "equity", drills: ["vs-cbet"], words: /\bequity\b|\bouts\b|\bdraws?\b/ },
+  { id: "short", name: "short stacks", lesson: null, drills: ["short"], words: /short.?stack|\bshov|\bjam|push.?fold|\b(20|40) ?bb\b/ },
+  { id: "opening", name: "opening the pot", lesson: "position", drills: ["open"], words: /\bopen(s|ing|ed)?\b|first in|\brfi\b|\bsteal|position/ },
+  { id: "ranges", name: "thinking in ranges", lesson: "ranges", drills: ["open", "bb-defend"], words: /\branges?\b|preflop|before the flop/ },
+];
+export const topic = (id) => TOPICS.find((t) => t.id === id) || null;
+/** The idea a sentence is about, or null. */
+export const topicOf = (text) => {
+  const t = String(text || "").toLowerCase()
+    .replace(/\b(20|40)\s?bb\b/g, " short stack ").replace(/\d\s?bb\b/g, " ") // amounts, not the big blind
+    .replace(/(\bsb |blind )?\b(vs\.?|against|versus) (the )?(bb|big blind)\b/g, (m, own) => (own ? m : " ")); // the opponent, not the player
+  return TOPICS.find((x) => x.words.test(t)) || null;
+};
+const HOME = { "vs-open": "threebet", squeeze: "threebet", "river-bet": "river-bet", "cbet-ip": "cbet", "cbet-oop": "cbet", "vs-cbet": "facing-cbet", "river-call": "river-call", open: "opening", "bb-defend": "bb-defence" };
+export const topicOfDrill = (id) => topic(HOME[id]) || TOPICS.find((t) => t.drills[0] === id) || TOPICS.find((t) => t.drills.includes(id)) || null;
+
+/** The idea behind a stored answer or a decision: from its drill, or else from the street and whether a bet is faced. */
+export function topicOfSpot(x) {
+  const known = topicOfDrill(x?.drill || x?.d);
+  if (known || !x) return known;
+  const street = x.street ?? x.s ?? 0;
+  const facing = x.toCall !== undefined ? x.toCall > 0.001 : (x.acts || []).some((a) => (a.t || a[0]) === "f");
+  if (!street) {
+    const ups = String(x.key || x.k || "").split("|")[1]?.split(" ").filter((t) => /^[ra]/.test(t)).length || 0;
+    return topic(["opening", x.hero?.seat === 1 || x.p === "BB" ? "bb-defence" : "threebet", "facing-threebet", "four-bet"][Math.min(ups, 3)]);
+  }
+  return topic([["cbet", "facing-cbet"], ["turn-barrel", "turn-defence"], ["river-bet", "river-call"]][Math.min(street, 3) - 1][+facing]);
+}

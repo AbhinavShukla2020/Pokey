@@ -1,16 +1,17 @@
 // Review my hands: pasted hand histories, replayed on the table and compared with the solver.
 // Parsing and judging are in hhparse.js. Only anonymous hands are kept: seats, cards and money.
+import { importedButton } from "./tutor-review.js";
 import { h, fill, bb, day, pct, signed, toast, uid } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { classOf, combo, name, parse, pretty, prettyAll } from "./cards.js";
-import { GRADES, SEATS, STREETS, actLabel, actSay, grade, isAggro } from "./model.js";
-import { preflop } from "./engine.js";
+import { GRADES, SEATS, STREETS, actLabel, actSay, grade, isAggro, price } from "./model.js";
+import { preflop, sizeDoubt } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { mixBars } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
-import { flopDistance, headsUp, judgePreflop, lineTo, nearest, readHands, shape, sizesOf, spotName, spread, states } from "./hhparse.js";
+import { flopDistance, headsUp, judgeFairly, lineTo, nearest, readHands, shape, sizesOf, spotName, spread, states, uncalled } from "./hhparse.js";
 import { drillFor } from "./learn.js";
 
 const PER_DOC = 40;
@@ -35,7 +36,7 @@ const verdicts = new Map();
 /** All preflop decisions of a hand with the solver's view: [{i, ...judgePreflop}]. */
 const judge = (hand) => {
   const k = keyOf(hand);
-  if (!verdicts.has(k)) verdicts.set(k, Promise.all(mine(hand).map(async (i) => ({ i, ...(await judgePreflop(hand, i, preflop)) }))));
+  if (!verdicts.has(k)) verdicts.set(k, Promise.all(mine(hand).map(async (i) => ({ i, ...(await judgeFairly(hand, i, preflop, sizeDoubt)) }))));
   return verdicts.get(k);
 };
 const TONE = { best: "ok", good: "ok", inaccuracy: "warn", mistake: "bad", blunder: "bad" };
@@ -136,7 +137,7 @@ export function show(root, { key, open, close, exit = close }) {
     } }, "Add hands");
     if (hands.length) paste.hidden = true, adding.setAttribute("aria-expanded", "false");
     fill(root, h("div.hh", back, h("div.head", h("div", h("h1", "Review my hands"), h("p.soft", "No-limit hold'em cash hands from PokerStars or GGPoker, 2 to 6 players.")), adding), hands.length > 0 && said, paste,
-      hands.length > 0 && [sum, filter, rows, more, wipe]));
+      hands.length > 0 && [sum, importedButton(hands), filter, rows, more, wipe]));
     if (hands.length) fill(sum, h("p.soft", "Comparing with the solver.")), draw();
   }
 
@@ -157,7 +158,7 @@ export function show(root, { key, open, close, exit = close }) {
       at = Math.max(0, Math.min(st.length - 1, k));
       const s = st[at];
       const end = at === st.length - 1;
-      fill(table, pokerTable(s, { reveal: end ? hand.shown : {} }));
+      fill(table, pokerTable(end ? uncalled(hand, s) : s, { reveal: end ? hand.shown : {} }));
       range.value = String(at);
       range.style.setProperty("--p", (at / (st.length - 1)) * 100 + "%");
       [...jumps.children].forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.s === s.street)));
@@ -221,8 +222,9 @@ function preBlock(hand, x, jump) {
     d.openLimp && h("p.soft", "Our solver can only raise or fold first in from this seat, so a limp counts as never. It has no value for limping, so the label does not say how much it costs."),
     d.view.seats[d.view.seat].reach[classOf(...hand.cards)] < 0.02 && h("p.soft", "The solver almost never gets here with this hand, so read this as a guess."),
     mixBars(d.acts, d.freq, { chosen: x.chosen, ev: settings().showEv ? d.ev : undefined }),
+    x.doubt && h("p.soft", x.doubt),
     x.size && h("p", `Your size was ${bb(x.size.yours)} bb, the closest one in the solver is ${bb(x.size.solver)} bb.`),
-    d.toCall > 0 && did.t !== "r" && h("p.soft", `Calling cost ${bb(d.toCall)} bb into ${bb(d.pot)}: ${pct(d.toCall / (d.pot + d.toCall))} equity needed with no more betting.`),
+    d.toCall > 0 && did.t !== "r" && h("p.soft", `Calling cost ${bb(d.toCall)} bb to win ${bb(price(d).win)}: ${pct(price(d).need)} equity needed with no more betting.`),
     h("div.wrap", see, drill, askTutor(d, x.chosen)));
 }
 
@@ -233,17 +235,28 @@ function post(hand, st) {
   const line = lineTo(hand);
   const flop = hand.board.slice(0, 3);
   const flopPart = h("div.stackv");
+  // Any flop can be solved in Study; the pot, stacks and both ranges come along.
+  const setUp = async () => {
+    const pf = await preflop(line, { stacks: hand.stacks });
+    const even = hand.stacks.every((x) => x === hand.stacks[0]);
+    const { pot, stacks } = hu.start(1);
+    const seats = [hu.oop, hu.ip];
+    go("study", { mode: "solver", board: flop.map(name).join(""), pot, stacks, ranges: seats.map((p) => pf.seats[p].reach), names: seats.map((p) => SEATS[hand.n][p]), title: "Your hand", rake: true, ...(even && { line, conf: { players: hand.n, stack: hand.stacks[0] } }) });
+  };
+  const live = () => hu.start(1) && Math.min(...hu.start(1).stacks) > 0.01 && [
+    h("p.soft", "The solver in Study can work out your exact flop. That takes a minute or more, and both ranges are taken from the preflop charts."),
+    h("div", h("button.btn", { type: "button", onclick: (e) => { const b = e.currentTarget; b.disabled = true; setUp().catch(() => ((b.disabled = false), toast("The ranges for this hand could not be read."))); } }, "Set it up in Study"))];
   libraryIndex().then((all) => {
     const same = all.filter((x) => shape(x.line) === shape(line, hand.n)).map((x) => [flopDistance(flop, parse(x.board)), x]).sort((a, b) => a[0] - b[0]);
     const best = same[0];
     const deep = Math.min(...(hu.start(1)?.stacks || [0]));
-    if (!best) return fill(flopPart, h("p", "Flops cannot be solved here, and the library has none for this preflop line yet."));
-    if (best[0] > 9) return fill(flopPart, h("p", `The library has this preflop line, but no flop like ${prettyAll(flop)}.`));
+    if (!best) return fill(flopPart, h("p", "The library has no solved flop for this preflop line yet."), live());
+    if (best[0] > 9) return fill(flopPart, h("p", `The library has this preflop line, but no flop like ${prettyAll(flop)}.`), live());
     const far = deep < best[1].stack * 0.7 || deep > best[1].stack * 1.4;
     fill(flopPart, h("p", best[0] === 0 ? "This flop is in the library, up to a change of suits." : `The closest solved flop is ${prettyAll(parse(best[1].board))}. Read it as a guide, not as the answer for your board.`),
       far && h("p.soft", `It was solved with ${bb(best[1].stack)} bb behind. You had ${bb(deep)}, so bet sizes and stack-offs will differ.`),
-      h("div", h("button.btn", { type: "button", onclick: () => go("study", { mode: "flops", id: best[1].id }) }, "Open it in Study")));
-  }).catch(() => fill(flopPart, h("p", "The solved flops could not be read.")));
+      h("div", h("button.btn", { type: "button", onclick: () => go("study", { mode: "flops", id: best[1].id }) }, "Open it in Study")), best[0] > 0 && live());
+  }).catch(() => fill(flopPart, h("p", "The solved flops could not be read."), live()));
 
   const later = h("div.stackv");
   const mineOn = (s) => hand.acts.some((a) => a.s === s && a.p === hand.hero);

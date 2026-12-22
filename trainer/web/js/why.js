@@ -1,6 +1,6 @@
 // The instant explanation under every answer, worked out on the device from solver data. No Claude, no page.
 //
-//   why(d, i)   {lines, tip}: at most four short reasons and one idea for other hands
+//   why(d, i)   {lines, lead, tip}: at most four short reasons, which of them says most, and one idea for other hands
 //   quiz(d)     one question to think about first: {q, options, right, after}, or null
 //   hint(d)     something to look at before answering; it never names an action
 import { bb, pct, sum } from "./util.js";
@@ -119,8 +119,10 @@ export function tip(d) {
 export function why(d, i) {
   if (d.multi) return d.multi.why(i);
   const base = explain(d, i);
-  const more = reasons(d).sort((a, b) => b[0] - a[0]).filter((x) => x[0] >= 2).slice(0, 2).map((x) => x[1]);
-  return { lines: [...base, ...more], tip: tip(d) };
+  const more = reasons(d).sort((a, b) => b[0] - a[0]).filter((x) => x[0] >= 2).slice(0, 2);
+  // The first line repeats what the action tiles show already, so it leads only when there is nothing else.
+  const lead = more[0]?.[0] >= 4 ? base.length : Math.min(1, base.length - 1);
+  return { lines: [...base, ...more.map((x) => x[1])], lead, tip: tip(d) };
 }
 
 /* ---------- a question first ---------- */
@@ -137,7 +139,7 @@ export function quiz(d) {
     // The right one is not always in the middle.
     const sets = [[14, 28], [-14, 14], [-28, -14]].filter((l) => x + l[0] > 4);
     const options = [x, ...sets[hash(d.key + x) % sets.length].map((y) => x + y)].sort((a, b) => a - b);
-    pool.push({ q: `It costs ${bb(d.toCall)} bb to win ${bb(d.pot)}. How often must a call win to break even?`, options: options.map((y) => y + "%"), right: options.indexOf(x), after: `${bb(d.toCall)} out of a final pot of ${bb(d.pot + d.toCall)} is ${x}%, before any later betting.` });
+    pool.push({ q: `It costs ${bb(d.toCall)} bb to win ${bb(price.win)}. How often must a call win to break even?`, options: options.map((y) => y + "%"), right: options.indexOf(x), after: `${bb(d.toCall)} out of a final pot of ${bb(price.win + d.toCall)} is ${x}%, before any later betting.` });
   }
   const s = strengths(d);
   if (s && o) {

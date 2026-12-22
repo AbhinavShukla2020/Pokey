@@ -5,7 +5,7 @@ import { SEATS, actLabel } from "./model.js";
 import { libraryIndex, openFlop } from "./tree.js";
 import { mixBars } from "./grid.js";
 import { cardRow } from "./table.js";
-import { equity, preflop } from "./engine.js";
+import { equity, preflop, sizeNote } from "./engine.js";
 import { before } from "./study-columns.js";
 import { drillLink, postSpec, readLine, seg, share, spread, stack, tutorLink } from "./study-kit.js";
 import { sheet } from "./study-saved.js";
@@ -191,9 +191,10 @@ async function flop(el, opt, ctx, x) {
       h("div.flops", all.map((y) => h("button.flop-btn", { type: "button", "aria-label": prettyAll(parse(y.board)), "aria-pressed": String(y.id === x.id), onclick: () => { dlg.close(); if (y.id !== x.id) ctx.open("flops", { id: y.id, lens: opt.lens }); } }, h("span.baize", cardRow(parse(y.board)))))),
       h("div.wrap", h("button.btn.main", { type: "button", onclick: () => (dlg.close(), custom()) }, "Another board"))));
   };
+  const doubt = await sizeNote(x.line).catch(() => "");
   const slot = h("div.tool-slot");
   ctx.head({ title, back: "All solved flops", onBack: () => ctx.open("flops", { match: x.match }), tools: [all.length > 1 && h("button.btn.small.desk", { type: "button", onclick: () => ctx.open("flops", { report: x.match }) }, "Compare flops"), slot] });
   if (!opt.steps) opt.steps = attacker(x) ? [0] : [];
-  const w = walk(el, { before: await before(x.line, conf, ctx.open), tree, names: seats(x), title: `${title}, 6-max, 100 bb`, pos: opt, opts: () => ({ mode: "flops", id: x.id }), open: (y) => ctx.open(y.mode, y), onBoard, tools: (b) => fill(slot, b), drill: (v) => postSpec(v, seats(x), x.pot_type) });
+  const w = walk(el, { before: await before(x.line, conf, ctx.open), tree, names: seats(x), title: `${title}, 6-max, 100 bb`, pos: opt, opts: () => ({ mode: "flops", id: x.id }), open: (y) => ctx.open(y.mode, y), onBoard, tools: (b) => fill(slot, b), drill: (v) => postSpec(v, seats(x), x.pot_type), facts: [doubt].filter(Boolean), extra: () => doubt && h("p.notice.odd-size", doubt) });
   return () => w.stop();
 }

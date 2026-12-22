@@ -41,13 +41,18 @@ Money is in big blinds. Preflop lines are arrays from the first player to act: `
 * `js/coach.js` (tutor): `coachPanel(ctx, {score, auto}) -> {el, stop()}` goes under every practice answer: reasons from solver data at
   once (`why.js`), Claude after two seconds, a talk in place. Call `stop()` when the spot is left. `sessionPanel(all)` after a run.
   When it speaks up is `settings().coach` (`"all"`, `"mistakes"`, `"ask"`); `settings().socratic` asks a question first.
-* `js/why.js`: `why(d, i) -> {lines, tip}`, `quiz(d)`, `hint(d)`. No Claude, no page.
+* `js/why.js`: `why(d, i) -> {lines, tip, lead}` (`lead`: index of the line that says most), `quiz(d)`, `hint(d)`. No Claude, no page.
 * `js/hand.js`: a hand the player brings, as plain data; `follow`, `problem`, `vary`, `assemble`. `js/hand-solve.js` works out each
   decision and always says which part of the solver answered and how exact it is. `go("tutor", {hand})` opens a chat about one.
 * Chats are drawn only through `bubble` and `liveView` in `js/tutor.js`, so anything added there shows everywhere.
 * `js/leaks.js` (tutor): `analyse(sessions) -> {hands, score, evLost, byDrill, leaks: [{id, title, detail, drill, weight, n}], trend}`.
   Pure functions, no DOM.
 * `go("practice", {spot})` deals a stored answer's spot unanswered, then others like it.
+* `go("practice", {mode})`: `"daily"` (today's session), `"ranges"` (questions about whole ranges), `"endless"`, `"review"`, `"hand"`.
+* `js/flop-pool.js` (practice): flops solved on this device for any seats and stacks, kept in IndexedDB `pokey-flops` (at most 48, dropped when the preflop
+  ranges change). Ids look like `f:f-f-f-r2.5-f-c:100:Kd8c5h` (actions before the flop, stack, board) and stand where a library id stands in an answer's `k`.
+* `js/daily.js` plans the daily session, `js/range-questions.js` makes and records the questions about ranges. Neither touches the page.
+* Practice settings: `simple` (answers without bet sizes), `playOn` (a flop decision continues to the turn and river).
 
 Import other people's modules lazily (`await import("./tutor.js")`) inside try/catch where they are optional, since they may land later than yours.
 
@@ -91,6 +96,7 @@ Claude with the next question, the rest redraws the same hands and results.
 **Classes**: `.tv-answer` the answer, `.tv-slot` one marker's place, `.tv.is-<kind>` a picture (`.tv-wait` its placeholder,
 `.tv-est` an estimate), `.tv-head .tv-title .tv-sub .tv-open` its top, `.tv-acts .tv-row` the action table, `.tv-kinds .tv-kind`
 hand types, `.tv-deck` next cards, `.tv.tv-link .tv-go` a link, `.tv-hands` example hands, `.tv-back` the bar that leads back.
+A picture's enlarge button (`.tv-more`) moves its figure into `.tv-large` and back.
 Placeholder heights live in `HOLES` in tutor-show.js: change one with the matching CSS height; `show.cjs` checks they agree.
 
 `node trainer/test/tutor/gallery.mjs 8135` serves `/gallery.html` (every marker, drawn, waiting, being written) and
@@ -99,6 +105,9 @@ Placeholder heights live in `HOLES` in tutor-show.js: change one with the matchi
 ## Stored documents (`store.put(kind, id, doc)`)
 
 * `sessions/<uid>`: `{start, drill, mode, hands: [attempt...]}` one per practice run, written as it goes. At most 100 hands each.
+  Optional in an attempt: `ac` (how exact its solution was, share of the pot), `cl` 1 (a close decision), `sm` 1 (answered without a size), `late` 1 (time ran out).
+  Optional in a session: `asks: [{t, y, k, p, n, a, r, ok, ms}]`, answers to questions about ranges; they are not hands and no average counts them.
+* `meta/daily`: `{kind, day, size, todo, done, right, why, repeats, work: {drill, text}, past: [{day, done, right, work}]}`.
 * `cards/<key+cards>`: spaced repetition of missed spots: `{attempt, box, due, seen}`.
 * `chats/<uid>`: `{title, facts, turns: [{role, text}], attempt?, hand?, variants?, solved?}`. `hand` as in `js/hand.js`; `solved` is a summary for reading, not for grading.
 * `meta/settings`, `meta/profile`, `meta/report-<uid>` (`{text, start, hands}`), `meta/lessons` (`{done: {id: time}}`), `meta/drill-<uid>` (`{kind:"drill", spec, created, by}`),
@@ -127,3 +136,25 @@ Ids may contain only letters, digits, `-` and `_`. Never rename kinds or fields:
 * `node trainer/dev.mjs 8123` serves `trainer/web` at http://localhost:8123 (no caching; start it if it is not running). Test in a real browser: `NODE_PATH=<folder with playwright>/node_modules node script.cjs` with `require("playwright")`, `chromium.launch()`. Put scripts and screenshots in your own folder under the session's scratch directory, look at screenshots at 390x844 and 1280x800, light and dark, and fix what looks wrong. No console errors.
 * The machine may be busy with solver jobs: one browser at a time, close it when done.
 * Do not commit, push, publish or start agents. Do not touch `bot/`.
+
+## The tutor's plan, quizzes, look back, comparison and memory
+
+`js/tutor-more.js` is the only file `tutor.js` and `tutor-show.js` call for these: `reply(text, chat)` (answers the app gives
+without Claude), `lines(chat)` (memory for the first message), `after(chat)`, `chips(chat, usual, off)`, `MORE_CARDS` (markers).
+`js/tutor-front.js` gives `front({off})`, the sections on the Tutor screen.
+
+* `js/tutor-topics.js`: ideas with their words, lesson and drills. `topicOf(text)`, `topicOfDrill(id)`, `topicOfSpot(attempt | decision)`.
+  A new drill or lesson should be added here, otherwise plan and quiz do not know it.
+* `js/tutor-quiz.js`: `[[quiz topic="turn-barrel"]]`. Questions come from `drills.js`, `grade()` decides, answers go into
+  `sessions/<uid>` with `mode: "quiz"` and `topic`; misses go into `cards`. Claude reacts only as `settings().coach` allows.
+* `js/tutor-spotcard.js`: a decision as a card drawn from a stored record alone (`pack`, `unpack`, `spotCard`, `spotSay`).
+* `js/tutor-plan.js` (pure) and `js/tutor-plan-view.js`: `meta/plan` = `{kind: "plan", plan}`. Steps are ticked from stored results.
+* `js/tutor-review.js`: `openReview(attempts, {title, what})`, `judgeImported(hands)`; the marker `[[moment n="1"]]` is the app's own.
+* `js/tutor-compare.js`: `[[spots]]`, two spots side by side. It names the largest measured gap, not a cause.
+* `js/tutor-memory.js` and `js/tutor-memory-view.js`: `meta/tutor-memory` = `{kind, list: [{id, kind, text, t, n, own}], gone, heard}`,
+  written by code rules, never by Claude; `settings().tutorMemory: false` stops both reading and writing.
+* `js/tutor-check.js`: `faults(text, {given, hole, board})`, checks on Claude's words that need no judgement.
+* `exactness(decision)` in `tutor-facts.js` adds one "How exact" line to the facts of every decision.
+
+Tests: `test/tutor/more.test.mjs`, `test/tutor/situations.test.mjs` (24 teaching situations; `situations.mjs --prompts DIR` and
+`--answers DIR` check real answers), `test/tutor/more.cjs` (browser).
