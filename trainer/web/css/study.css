@@ -101,7 +101,7 @@ button.st{cursor:pointer}button.st:hover{background:var(--tint)}
 .locked{display:grid;gap:8px}.locked p{margin:0}.versus2{border-top:1px solid var(--line);padding-top:12px}
 
 /* saved spots, shortcuts */
-.sheet.slim{width:min(560px,96vw)}.sp-save{display:flex;gap:8px;margin:12px 0}.sp-save input{flex:1;min-width:0}.sheet .stackv{margin-top:12px}.sp-list{display:grid;gap:4px}.sp-row{display:flex;gap:8px;align-items:center}
+.sheet.slim{width:min(560px,96vw)}.sp-save{display:flex;gap:8px;margin:12px 0}.sp-save input{flex:1;min-width:0}.sheet.slim .stackv{margin-top:12px}.sheet-cols .stackv{align-content:start}.sp-list{display:grid;gap:4px}.sp-row{display:flex;gap:8px;align-items:center}
 .sp-open{flex:1;min-width:0;display:grid;gap:1px;border:0;background:none;text-align:start;padding:8px 10px;margin-inline-start:-10px;border-radius:var(--r2);cursor:pointer;min-height:52px;color:inherit}.sp-open:hover{background:var(--panel)}.sp-open span{font-size:14px;overflow:hidden;text-overflow:ellipsis}
 .keys{display:grid;gap:8px;margin:14px 0 0}.keys div{display:grid;grid-template-columns:130px 1fr;gap:12px;align-items:center}.keys dt{display:flex;gap:4px}.keys dd{margin:0}kbd{font:600 14px/1 var(--body);border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:5px 8px;background:var(--raise)}
 .cc{font-weight:700;font-size:15px;white-space:nowrap}.cc .c-h{color:light-dark(#c5322f,#ff7d76)}.cc .c-d{color:light-dark(#2b66b8,#7fb0f5)}.cc .c-c{color:light-dark(#23703a,#6fcf8f)}
@@ -151,7 +151,7 @@ button.st{cursor:pointer}button.st:hover{background:var(--tint)}
 .study table{border-collapse:collapse;width:100%;font-size:15px}.study th,.study td{padding:6px 10px 6px 0;border-bottom:1px solid var(--line);text-align:end;font-variant-numeric:tabular-nums}
 .study th:first-child,.study td:first-child{text-align:start}.study th{font-size:14px;font-weight:600;color:var(--soft)}
 .sort{border:0;background:none;padding:6px 0;cursor:pointer;font-weight:600;min-height:44px}.sort[data-on]{color:var(--ink)}
-.report tbody tr{cursor:pointer}.report tbody tr:hover{background:var(--panel)}.report .stackbar{width:110px;margin-inline-start:auto}.report tfoot td{font-weight:600}
+.report tbody tr{cursor:pointer}.report tbody tr:hover{background:var(--panel)}.report .txbar{display:block;width:160px;margin-inline-start:auto}.report .stackbar{width:110px;margin-inline-start:auto}.report tfoot td{font-weight:600}
 .rowlink{border:0;background:none;padding:2px 0;cursor:pointer;min-height:44px;display:flex;align-items:center;gap:12px;text-align:start}
 
 /* setting up a spot */

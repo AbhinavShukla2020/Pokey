@@ -211,7 +211,7 @@ export async function show(el, opt, ctx) {
     fill(el, h("div.setup",
       h("section.set-board", h("h2", "Board"), felt, deck, tools),
       h("section.set-rest", h("h2", "Who is playing"), from, ranges, cash,
-        h("details.other", { open: innerWidth > 980 }, tree, h("div.stackv", sizeBox,
+        h("details.other", { open: innerWidth > 980 && innerHeight > 940 }, tree, h("div.stackv", sizeBox,
           h("p.soft.small", "In percent of the pot, the same for both players. All-in is added when the stacks are short enough. More sizes take longer to solve."),
           seg([[true, "Rake 5%, at most 4 bb"], [false, "No rake"]], s.rake, (v) => { s.rake = v; drawTree(); }, "Rake")))),
       h("div.solve-bar", warn, btn),

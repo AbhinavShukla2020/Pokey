@@ -153,8 +153,8 @@ function library(el, opt, ctx, ix) {
     const priced = l.every((r) => r.eq);
     const f = opt.sort === "board" ? null : value(opt.sort);
     if (f) groups.sort((a, b) => (opt.down === false ? 1 : -1) * (mean(a[2], f) - mean(b[2], f)));
-    const line = (name, m) => [h("td", name), h("td", String(m.length)), h("td.wideonly", share(mean(m, value("check")))), h("td", share(mean(m, value("freq")))), h("td.wideonly", meanSize(m) === null ? "" : pct(meanSize(m))), h("td", priced ? pct(mean(m, value("eq"))) : ""), h("td", mean(m, value("ev")).toFixed(2)), h("td.wideonly", priced ? pct(mean(m, value("eqr"))) : "")];
-    return h("div.report", h("table", h("thead", h("tr", h("th", { scope: "col" }, "Texture"), h("th", { scope: "col" }, "Flops"), h("th.wideonly", { scope: "col" }, "Checks"), h("th", { scope: "col" }, "Bets"), h("th.wideonly", { scope: "col" }, "Size"), h("th", { scope: "col" }, "Equity"), h("th", { scope: "col" }, "EV"), h("th.wideonly", { scope: "col" }, "Realised"))),
+    const line = (name, m) => [h("td", name), h("td", String(m.length)), h("td.wideonly", h("span.txbar", h("i", { style: { width: pct(mean(m, value("freq")), 1) } }))), h("td.wideonly", share(mean(m, value("check")))), h("td", share(mean(m, value("freq")))), h("td.wideonly", meanSize(m) === null ? "" : pct(meanSize(m))), h("td", priced ? pct(mean(m, value("eq"))) : ""), h("td", mean(m, value("ev")).toFixed(2)), h("td.wideonly", priced ? pct(mean(m, value("eqr"))) : "")];
+    return h("div.report", h("table", h("thead", h("tr", h("th", { scope: "col" }, "Texture"), h("th", { scope: "col" }, "Flops"), h("th.wideonly", ""), h("th.wideonly", { scope: "col" }, "Checks"), h("th", { scope: "col" }, "Bets"), h("th.wideonly", { scope: "col" }, "Size"), h("th", { scope: "col" }, "Equity"), h("th", { scope: "col" }, "EV"), h("th.wideonly", { scope: "col" }, "Realised"))),
       h("tbody", groups.map(([k, t, m]) => h("tr", { onclick: () => again({ tex: [k], view: "table" }) }, line(h("button.rowlink", { type: "button", onclick: (e) => { e.stopPropagation(); again({ tex: [k], view: "table" }); } }, t), m)))),
       h("tfoot", h("tr", line("All", l)))));
   }
@@ -164,7 +164,7 @@ function library(el, opt, ctx, ix) {
   const known = rows.filter((r) => r.b);
   const kinds = TESTS.map(([, t, f]) => [t, known.filter((r) => f(r.x.cards))]).filter(([, m]) => m.length && m.length < known.length);
   // What kind of flop is bet, as bars that can be compared at a glance.
-  const pattern = known.length > 3 && kinds.length > 1 && h("section.stackv", h("h3", `How often ${names[p]} bets, by texture`),
+  const pattern = opt.view !== "groups" && known.length > 3 && kinds.length > 1 && h("section.stackv", h("h3", `How often ${names[p]} bets, by texture`),
     h("div.textures", kinds.map(([t, m]) => h("div.tx", h("span", t, h("small.soft.num", ` ${m.length} flop${m.length === 1 ? "" : "s"}`)), h("span.txbar", h("i", { style: { width: pct(mean(m, value("freq")), 1) } })), h("b.num", share(mean(m, value("freq")))), h("small.soft.num", meanSize(m) === null ? "" : `size ${pct(meanSize(m))}`)))),
     h("p.soft.small", `Plain averages over the ${known.length} flops solved, not over every possible flop.`));
   const facts = () => ({ kind: "topic", title: `How ${names[p]} bets flops: ${title}`, facts: [`6-max no-limit hold'em, 100 bb. ${title}, pot ${bb(all[0].pot)}. ${names[p]} ${p ? "acts after a check" : "acts first"}.`, ...known.map((r) => `${prettyAll(r.x.cards)} (${texture(r.x.cards).join(", ")}): ${r.b.acts.map((a, i) => `${actLabel(a, { pot: r.x.pot })} ${pct(r.b.mix[i], 1)}`).join(", ")}; EV ${r.b.ev.toFixed(2)}.`)], opener: "What pattern should I learn from these flops?" });
