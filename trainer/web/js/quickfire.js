@@ -1,8 +1,9 @@
 // Quickfire: endless short exercises for spare minutes. The questions come from quickfire-games.js.
-import { h, fill, uid, clamp, pick, pct, sum } from "./util.js";
+import { h, fill, uid, clamp, pick, pct, sum, bb } from "./util.js";
 import { className } from "./cards.js";
 import { rangeGrid, cellClass } from "./grid.js";
-import { card, cardRow } from "./table.js";
+import { card, cardRow, chips, pokerTable, tableTop } from "./table.js";
+import { SEATS, order } from "./model.js";
 import { equity, preflop } from "./engine.js";
 import { libraryIndex, openFlop } from "./tree.js";
 import * as store from "./store.js";
@@ -52,6 +53,37 @@ let ready;
 /** Asked again next time after a no, since the phone may just have been offline. */
 const canBet = () => (ready ??= betsReady(env).then((ok) => (ok || (ready = null), ok)));
 
+/* ---------- drawings ---------- */
+
+// The app's own icon paths, kept here: importing app.js would start the whole app wherever this screen is loaded alone.
+const ICONS = { play: "M8 5.2v13.6l10.5-6.8z", check: "M5 12.5l4.5 4.5L19 7.5", cross: "M6.5 6.5l11 11M17.5 6.5l-11 11" };
+function icon(k) {
+  const s = h("span");
+  s.innerHTML = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[k]}"/></svg>`;
+  return s.firstChild;
+}
+
+const f = (x, y, w, c = "") => `<rect x="${x}" y="${y}" width="${w}" height="${w * 1.4}" rx="${w * 0.15}" class="qa-face ${c}"/>`;
+const pile = (x, y, n) => Array.from({ length: n }, (_, i) => `<ellipse cx="${x}" cy="${y - i * 4}" rx="8" ry="4" class="qa-chip"/>`).join("");
+const squares = (on) => Array.from({ length: 28 }, (_, i) => `<rect x="${27 + (i % 7) * 9.4}" y="${11 + Math.floor(i / 7) * 9.8}" width="8" height="8.4" rx="1.2" class="${on.includes(i) ? "qa-face" : "qa-dim"}"/>`).join("");
+const ART = {
+  equity: '<circle cx="60" cy="30" r="19" class="qa-dim"/><path d="M60 30V11A19 19 0 1 1 43.5 39.5z" class="qa-face"/>',
+  odds: `${pile(44, 42, 5)}${pile(66, 42, 3)}${pile(82, 42, 1)}`,
+  outs: [0, 1, 2, 3].map((i) => `<g transform="rotate(${-21 + i * 14} 60 74)">${f(51, 12, 18, i === 2 ? "lit" : i % 2 ? "b" : "")}</g>`).join(""),
+  board: [0, 1, 2, 3, 4].map((i) => f(22.5 + i * 15.4, 21, 13.4, i % 2 ? "b" : "")).join(""),
+  combos: [0, 1, 2, 3, 4, 5].map((i) => `<g class="${i > 2 ? "faint" : ""}">${f(26 + (i % 3) * 25, 9 + Math.floor(i / 3) * 23, 11)}${f(34 + (i % 3) * 25, 9 + Math.floor(i / 3) * 23, 11, "b")}</g>`).join(""),
+  ranges: `${f(36, 13, 22)}${f(62, 13, 22, "b")}`,
+  paint: squares([0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 14, 15, 16, 21]),
+  bets: `${f(24, 12, 17)}${f(36, 12, 17, "b")}${pile(80, 44, 6)}`,
+};
+/** Only the fixed drawings above go in as markup. */
+function art(id) {
+  const el = h("span.qf-art", { "aria-hidden": "true" });
+  el.innerHTML = `<svg viewBox="0 0 120 60">${ART[id] || ""}</svg>`;
+  return el;
+}
+const pips = (level) => h("span.qf-pips", { role: "img", "aria-label": `Level ${Math.round(level)} of 5` }, [1, 2, 3, 4, 5].map((i) => h("i", { class: i <= Math.round(level) ? "on" : "" })));
+
 const hover = () => matchMedia("(hover: hover)").matches;
 const keyHint = (k) => hover() && h("kbd", { "aria-hidden": "true" }, k);
 
@@ -76,11 +108,15 @@ export async function show(el, opts = {}) {
         const b = best[id]?.[mode === "sixty" ? "sixty" : "streak"];
         return b ? (mode === "sixty" ? `${b} points` : `${b} in a row`) : "";
       };
-      fill(mix, h("button.btn.main.qf-mix", { type: "button", onclick: () => play("mix") }, "Play a mix of games", record("mix") && h("small", `Best: ${record("mix")}`)));
-      fill(list, GAMES.filter((g) => (!g.flops || bets) && !(g.slow && mode === "sixty")).map((g) =>
-        h("button.qf-game", { type: "button", onclick: () => play(g.id) },
-          h("span", h("b", g.name), h("small", g.blurb)),
-          h("span.qf-rec.num", record(g.id) && h("b", record(g.id)), levels[g.id] ? h("small", `Level ${Math.round(levels[g.id])}`) : null))));
+      const mine = record("mix");
+      fill(mix, h("button.qf-mix", { type: "button", onclick: () => play("mix") }, h("span.qf-mixart", { "aria-hidden": "true" }, tableTop(), h("span.cards", card(48 + 3), card(40 + 1), card(28 + 2))),
+        h("b", "Play a mix of games"), h("span", mine ? `Best: ${mine}` : "A new kind of question every time."), h("span.qf-start", "Start", icon("play"))));
+      fill(list, GAMES.filter((g) => (!g.flops || bets) && !(g.slow && mode === "sixty")).map((g) => {
+        const b = best[g.id]?.[mode === "sixty" ? "sixty" : "streak"];
+        return h("button.qf-game", { type: "button", onclick: () => play(g.id) }, art(g.id),
+          h("b", g.name), h("small", g.blurb),
+          h("span.qf-rec.num", b ? [h("strong", b), h("small", mode === "sixty" ? "points, best" : "in a row, best")] : h("small", levels[g.id] ? "No best yet" : "Not played yet")), levels[g.id] ? pips(levels[g.id]) : null);
+      }));
     };
     const about = h("p.soft.qf-about");
     const say = () => (about.textContent = mode === "sixty"
@@ -97,7 +133,7 @@ export async function show(el, opts = {}) {
     let bets = false;
     say();
     rows(bets);
-    root.classList.remove("on");
+    root.className = "qf";
     fill(root, h("div.head", h("h1", "Quickfire"), seg), about, mix, list);
     bets = await canBet();
     if (bets && no === menuNo && !run) rows(bets);
@@ -118,18 +154,25 @@ export async function show(el, opts = {}) {
     const level = h("span.soft.num");
     const body = h("div.qf-body");
     const foot = h("div.qf-foot");
+    const dock = h("div.qf-dock");
+    const time = h("i");
     r.body = body;
     r.foot = foot;
-    root.classList.add("on");
+    r.dock = dock;
+    root.className = "qf on split";
     fill(root,
-      h("div.qf-top", h("button.btn.quiet.small", { type: "button", onclick: () => finish(r) }, "Stop", keyHint("Esc")), h("b.qf-name", game.name), h("span.grow"), count, level, sixty && clock),
-      body, foot);
+      h("div.qf-top", h("button.btn.quiet.small", { type: "button", onclick: () => finish(r) }, "Stop", keyHint("Esc")), h("b.qf-name", game.name), h("span.grow"), count, level, sixty && clock, sixty && h("span.qf-time", { "aria-hidden": "true" }, time)),
+      body, dock);
     r.paintTop = (q) => {
-      count.textContent = r.streak > 1 ? `${r.streak} in a row` : "";
-      level.textContent = q ? `Level ${q.level}` : "";
+      if (count.dataset.n !== String(r.streak)) {
+        count.dataset.n = r.streak;
+        fill(count, r.streak > 0 && h("span.qf-pile", { "aria-hidden": "true" }, Array.from({ length: Math.min(6, r.streak) }, (_, i) => h("i", { class: i === Math.min(6, r.streak) - 1 ? "new" : "", style: { "--k": i } }))), r.streak > 1 && h("span", `${r.streak} in a row`));
+      }
+      if (level.dataset.n !== String(q?.level)) (level.dataset.n = q?.level), fill(level, q && pips(q.level));
       const left = Math.max(0, SIXTY - r.spent);
       clock.textContent = Math.ceil(left / 1000);
       clock.classList.toggle("low", left < 10000);
+      time.style.width = pct(left / SIXTY, 1);
     };
     r.paintTop();
     scrollTo(0, 0);
@@ -153,7 +196,7 @@ export async function show(el, opts = {}) {
   async function ask(r) {
     r.state = "load";
     if (!r.next) prepare(r);
-    const wait = setTimeout(() => r === run && r.state === "load" && fill(r.body, h("div.load", h("p", "Working out a question."))), 250);
+    const wait = setTimeout(() => r === run && r.state === "load" && (fill(r.dock), fill(r.body, h("div.load", h("p", "Working out a question.")))), 250);
     let q;
     try {
       q = await r.next;
@@ -164,7 +207,7 @@ export async function show(el, opts = {}) {
       if (r.last) r.drop.add(r.last); // a mix goes on without a game that fails
       r.next = null;
       if (r.id === "mix" && r.drop.size < 4) return ask(r);
-      fill(r.foot);
+      fill(r.dock);
       return fill(r.body, h("div.load", h("h2", "No question right now"), h("p", String(e.message || e)),
         h("div.wrap", h("button.btn.main", { type: "button", onclick: () => ((r.drop = new Set()), ask(r)) }, "Try again"), h("button.btn", { type: "button", onclick: menu }, "All games"))));
     }
@@ -177,9 +220,10 @@ export async function show(el, opts = {}) {
     r.state = "ask";
     r.paintTop(q);
     r.view = VIEWS[q.kind](q, (given) => answer(r, given));
-    fill(r.body, h("div.qf-q", scene(q), h("div.qf-ask", h("h2", q.ask), q.note && h("p.soft", q.note))), r.view.el);
+    root.className = `qf on split k-${q.kind} g-${q.game}`;
+    fill(r.body, h("div.qf-q", q.kind === "paint" ? r.view.el : scene(q), h("div.qf-ask", h("h2", q.ask), q.note && h("p.soft", q.note))));
     fill(r.foot, r.view.foot);
-    r.foot.classList.remove("done");
+    fill(r.dock, q.kind !== "paint" && r.view.el, r.foot);
   }
 
   function answer(r, given) {
@@ -197,14 +241,14 @@ export async function show(el, opts = {}) {
     keep(r, q, s);
     r.paintTop(q);
     r.view.mark(given, s);
+    root.classList.add("told");
     const next = h("button.btn.main", { type: "button", onclick: () => go(r) }, "Next", keyHint("Enter"));
     fill(r.foot,
       h("div.qf-fb", { role: "status" },
-        h("h3", { class: s.ok ? "ok" : "bad" }, verdict(q, given, s)),
+        h("h3", { class: s.ok ? "ok" : "bad" }, h("span.qf-mark", icon(s.ok ? "check" : "cross")), verdict(q, given, s), r.sixty && s.ok && h("span.qf-plus", `+${q.level}`)), r.view.key2,
         q.outs && h("div.qf-outs", q.outs.map((c) => card(c, { small: true })), q.dirty.length > 0 && q.dirty.length <= 6 && [h("small.soft", "not clean"), q.dirty.map((c) => card(c, { small: true, dim: true }))]),
         h("p", q.why), q.tip && h("p.soft", q.tip)),
       next);
-    r.foot.classList.add("done");
     if (hover()) next.focus({ preventScroll: true });
     prepare(r);
   }
@@ -244,21 +288,25 @@ export async function show(el, opts = {}) {
     const guesses = a.filter((x) => x.pct);
     const games = [...new Set(a.map((x) => x.game))];
     const row = (t, v) => h("div", h("dt", t), h("dd.num", v));
-    root.classList.remove("on");
+    const fresh = counts && value > before && value > 0;
+    root.className = "qf over split";
     fill(root,
       h("div.qf-end",
-        h("h1", timeUp ? "Time" : "Run over"),
-        h("p.qf-big.num", r.sixty ? unit(r.points) : `${right} of ${a.length} right`),
-        h("p.soft", !counts ? "Stopped early, so this one does not count as a best." : value > before && value > 0 ? (before ? `New best. The old one was ${unit(before)}.` : `Your first best: ${unit(value)}.`) : before ? `Your best is ${unit(before)}.` : "Get one right to set a best."),
-        a.length > 0 && h("dl.qf-stats",
-          r.sixty && row("Right", `${right} of ${a.length}`),
-          row("Longest streak", r.top),
-          row("Time per answer", `${(sum(a.map((x) => x.ms)) / a.length / 1000).toFixed(1)} s`),
-          guesses.length > 0 && row("Equity guesses off by", `${(sum(guesses.map((x) => x.off)) / guesses.length).toFixed(1)} points`)),
-        games.length > 1 && h("dl.qf-stats", games.map((g) => {
-          const l = a.filter((x) => x.game === g);
-          return row(gameOf(g).name, `${l.filter((x) => x.ok).length} of ${l.length}`);
-        })),
+        h("div.qf-prize", tableTop(), h("div", h("h1", timeUp ? "Time" : "Run over"),
+          h("p.qf-big.num", r.sixty ? [h("b", r.points), h("span", r.points === 1 ? "point" : "points")] : [h("b", right), h("span", `of ${a.length} right`)]),
+          h("p", { class: fresh ? "qf-new" : "" }, !counts ? "Stopped early, so this one does not count as a best." : fresh ? (before ? `New best. The old one was ${unit(before)}.` : `Your first best: ${unit(value)}.`) : before ? `Your best is ${unit(before)}.` : "Get one right to set a best."))),
+        h("div.qf-sum",
+          a.length > 0 && h("div.qf-trail", { role: "img", "aria-label": `Your answers in order: ${a.slice(-60).map((x) => (x.ok ? "right" : "missed")).join(", ")}` }, a.slice(-60).map((x) => h("i", { class: x.ok ? "on" : "" }))),
+          a.length > 0 && h("dl.bignums.qf-stats",
+            r.sixty && row("Right", `${right} of ${a.length}`),
+            row("Longest streak", r.top),
+            row("Per answer", `${(sum(a.map((x) => x.ms)) / a.length / 1000).toFixed(1)} s`),
+            guesses.length > 0 && row("Points off, equity", (sum(guesses.map((x) => x.off)) / guesses.length).toFixed(1))),
+          games.length > 1 && h("div.qf-by", games.map((g) => {
+            const l = a.filter((x) => x.game === g);
+            const k = l.filter((x) => x.ok).length;
+            return h("div", h("span", gameOf(g).name), h("span.qf-share", h("i", { style: { width: pct(k / l.length) } })), h("b.num", `${k} of ${l.length}`));
+          }))),
         h("div.qf-go", h("button.btn.main", { type: "button", onclick: () => play(r.id) }, "Go again", keyHint("Enter")), h("button.btn", { type: "button", onclick: menu }, "All games"))));
     scrollTo(0, 0);
   }
@@ -312,12 +360,26 @@ export async function show(el, opts = {}) {
 /* ---------- what a question looks like ---------- */
 
 function scene(q) {
-  if (!q.board && !q.hands) return null;
-  return h("div.qf-scene",
-    q.board && h("div.qf-side", h("small.soft", ["Flop", "Turn", "River"][q.board.length - 3]), cardRow(q.board)),
-    (q.hands || q.range) && h("div.qf-hands",
-      (q.hands || []).map((x) => h("div.qf-side", h("small.soft", x.who), cardRow(x.cards))),
-      q.range && h("div.qf-side.qf-range", h("small.soft", q.range.who), q.range.text ? h("b", q.range.text) : mini(q.range.weights))));
+  if (q.game === "ranges") {
+    // Everyone before this seat has folded and the blinds are in.
+    const turn = order(6);
+    const at = turn.indexOf(q.seat);
+    return h("div.qf-felt.whole", pokerTable({ street: 0, board: [], pot: 1.5, hero: { seat: q.seat, cards: q.hands[0].cards }, seats: SEATS[6].map((name, i) => {
+      const bet = [0.5, 1][i] || 0;
+      return { name, bet, stack: 100 - bet, folded: turn.indexOf(i) < at, button: i === 5 };
+    }) }));
+  }
+  const side = (who, cards) => h("div.qf-side", h("span.qf-who", who), cards);
+  const [me, foe] = [q.hands?.find((x) => x.who === "You"), q.hands?.find((x) => x.who !== "You")];
+  const m = q.money;
+  return h("div.qf-felt", tableTop(), h("div.qf-lay",
+    foe && side(foe.who, cardRow(foe.cards)),
+    q.range && side(q.range.who, q.range.text ? h("b.qf-text", q.range.text) : mini(q.range.weights)),
+    m?.bet > 0 && h("div.qf-side", h("span.qf-who", m.mine ? "They raise to" : "They bet"), h("span.qf-money", chips(m.bet), h("b.num", bb(m.bet)))),
+    q.board && h("div.qf-side.qf-board", cardRow(q.board)),
+    m && h("div.qf-side.qf-pot", h("span.qf-who", "Pot"), h("b.num", bb(m.pot))),
+    m?.mine > 0 && h("div.qf-side", h("span.qf-who", "You bet"), h("span.qf-money", chips(m.mine), h("b.num", bb(m.mine)))),
+    me && side("You", cardRow(me.cards))));
 }
 /** A small chart of a range, aces top left. */
 function mini(weights) {
@@ -345,7 +407,7 @@ const VIEWS = {
   choice(q, done) {
     const acts = q.options.every((o) => o.key);
     const cards = q.options.some((o) => o.cards);
-    const el = h("div", { class: acts ? "acts" : `qf-opts${cards ? " cards-in" : ""}` }, q.options.map((o, i) =>
+    const el = h("div", { class: acts ? "acts" : `qf-opts${cards ? " cards-in" : ""}${q.options.length === 3 ? " three" : ""}` }, q.options.map((o, i) =>
       acts ? h("button.act", { type: "button", style: { "--c": { f: "var(--fold)", c: "var(--call)", o: "var(--bet2)" }[o.key] }, onclick: () => done(i) }, o.text, keyHint(o.key.toUpperCase()))
         : h("button.btn.qf-opt", { type: "button", onclick: () => done(i) }, keyHint(i + 1), o.cards ? cardRow(o.cards) : h("span", o.text), h("small.qf-after"))));
     return {
@@ -426,7 +488,9 @@ const VIEWS = {
   paint(q, done) {
     const on = new Set();
     const tone = (c, share) => `linear-gradient(color-mix(in oklab, ${c} ${share}%, var(--panel)), color-mix(in oklab, ${c} ${share}%, var(--panel)))`;
-    let cells = (k) => (on.has(k) ? { fill: tone("var(--brand)", 60), weight: 1, title: "in your range" } : { weight: 0 });
+    // Striped as well as red, so it can be told from a miss without colour.
+    const LOOSE = "repeating-linear-gradient(-45deg, color-mix(in oklab, var(--bad) 62%, var(--panel)) 0 4px, color-mix(in oklab, var(--bad) 34%, var(--panel)) 4px 8px)";
+    let cells = (k) => (on.has(k) ? { fill: tone("var(--brand)", 50), weight: 1, title: "in your range" } : { weight: 0 });
     const grid = rangeGrid({ cells: (k) => cells(k), label: "Paint your range" });
     grid.classList.add("qf-paint");
     const n = h("span.num.soft");
@@ -464,25 +528,25 @@ const VIEWS = {
       stop();
     });
     const clear = h("button.btn.small", { type: "button", onclick: () => (on.clear(), grid.paint(), count()) }, "Clear");
-    const row = h("div.wrap.qf-under", n, h("span.grow"), clear);
-    const el = h("div.qf-chart", grid, row);
+    const el = h("div.qf-chart", grid);
+    const key2 = h("div.qf-key");
     return {
-      el, foot: h("button.btn.main", { type: "button", onclick: () => done(new Set(on)) }, "Check"),
+      el, key2, foot: h("div.qf-under", n, clear, h("button.btn.main", { type: "button", onclick: () => done(new Set(on)) }, "Check")),
       mark(_, s) {
         live = false;
         const [miss, extra] = [new Set(s.miss), new Set(s.extra)];
         cells = (k) => {
           const f = `solver plays it ${pct(q.freq[k])}`;
-          if (miss.has(k)) return { fill: tone("var(--warn)", 75), weight: 1, title: `missed, ${f}` };
-          if (extra.has(k)) return { fill: tone("var(--bad)", 70), weight: 1, title: `should not be here, ${f}` };
-          return { fill: tone("var(--brand)", 60), weight: q.freq[k] < 0.02 ? 0 : q.freq[k], title: f };
+          if (miss.has(k)) return { fill: tone("var(--warn)", 52), weight: 1, title: `missed, ${f}` };
+          if (extra.has(k)) return { fill: LOOSE, weight: 1, title: `should not be here, ${f}` };
+          return { fill: tone("var(--brand)", 50), weight: q.freq[k] < 0.02 ? 0 : q.freq[k], title: f };
         };
         grid.paint();
         const names = (l) => l.slice(0, 5).map(className).join(", ") + (l.length > 5 ? ` and ${l.length - 5} more` : "");
-        fill(row, h("div.qf-key",
+        fill(key2,
           h("span", h("i", { style: { background: "var(--brand)" } }), "Solver plays"),
           h("span", h("i", { style: { background: "var(--warn)" } }), s.miss.length ? `Missed: ${names(s.miss)}` : "Missed: none"),
-          h("span", h("i", { style: { background: "var(--bad)" } }), s.extra.length ? `Too loose: ${names(s.extra)}` : "Too loose: none")));
+          h("span", h("i.loose"), s.extra.length ? `Too loose: ${names(s.extra)}` : "Too loose: none"));
       },
     };
   },

@@ -11,7 +11,7 @@ import { PRESETS, parseRange, rangeText, rangeCombos, needToCall, mdf, bluffWork
 export function seg(opts, value, onPick, label) {
   const el = h("div.seg", { role: "group", "aria-label": label });
   el.set = (v) => [...el.children].forEach((b, i) => b.setAttribute("aria-pressed", String(opts[i][0] === v)));
-  opts.forEach(([v, t]) => el.append(h("button", { type: "button", onclick: () => (el.set(v), onPick(v)) }, t)));
+  opts.forEach(([v, t]) => el.append(h("button", { type: "button", class: String(t).length > 7 ? "long" : "", onclick: () => (el.set(v), onPick(v)) }, t)));
   el.set(value);
   return el;
 }
@@ -42,6 +42,18 @@ export function versus(a, x, b, y) {
     h("div.vs-n", h("span", h("b", pct(x, 1)), " ", a), h("span", h("b", pct(y, 1)), " ", b)),
     h("div.vs-bar", { role: "img", "aria-label": `${a} ${pct(x, 1)}, ${b} ${pct(y, 1)}` }, h("i", { style: { width: pct(x, 2) } })));
 }
+
+/**
+ * One bar cut to scale. list: [[size, kind, text]], where kind is pk (pot), bt (bet), mine or rest.
+ * A part too narrow for its text goes without; the words beside the bar always say it too.
+ */
+export function parts(list) {
+  const tot = sum(list.map((x) => x[0])) || 1;
+  return h("div.pc-bar", { role: "img", "aria-label": list.map(([, , t]) => t).join(", ") },
+    list.filter((x) => x[0] > 0).map(([n, kind, text]) => h("i", { class: kind, style: { "flex-grow": n / tot } }, n / tot > 0.028 * String(text).length && h("span", text))));
+}
+/** A bar with what it says: a big figure, words, and the drawing to scale. */
+const drawn = (big, words, list) => h("div.pc-fig", h("div", h("b.num", big), h("span", words)), parts(list));
 
 const SUIT_NAME = { s: "spades", h: "hearts", d: "diamonds", c: "clubs" };
 /**
@@ -223,7 +235,7 @@ export function equityTool() {
   const bd = cardPicker({ n: 5, used: used(-1), label: "Board", onChange: (c) => ((board = c), refresh(), calc()) });
   everyone[2] = bd;
   calc();
-  return h("div.stackv.wide", h("div.eq-top", out, h("div", h("h3", "Board"), bd)), h("div.eq-sides", half(0), half(1)));
+  return h("div.eq", h("div.eq-felt", out, h("div.eq-board", h("h3", "Board"), bd)), half(0), half(1));
 }
 
 const SIZES = [33, 50, 75, 100, 150, 200];
@@ -231,7 +243,7 @@ const SIZES = [33, 50, 75, 100, 150, 200];
 export function oddsTool({ lesson = false, pot = 10, size = 75, rows } = {}) {
   let eq = 35;
   let share = size;
-  const out = h("div");
+  const out = h("div.pc-figs");
   const chips = h("div.wrap", { role: "group", "aria-label": "Bet size" });
   const bet = () => (pot * share) / 100;
   const s = slider({ label: "Bet", min: 10, max: 250, step: 1, value: share, say: (v) => `${v}% of the pot, ${bb((pot * v) / 100)} bb`, onInput: (v) => ((share = v), draw()) });
@@ -240,13 +252,14 @@ export function oddsTool({ lesson = false, pot = 10, size = 75, rows } = {}) {
   function draw() {
     const b = bet();
     fill(chips, SIZES.map((x) => h("button.chip-btn", { type: "button", "aria-pressed": String(share === x), onclick: () => ((share = x), s.set(x), draw()) }, `${x}%`)));
+    const [need, keep, works, bluffs] = [needToCall(pot, b), mdf(pot, b), bluffWorks(pot, b), bluffShare(pot, b)];
     const all = {
-      call: [pct(needToCall(pot, b), 1), "equity needed to call, if no more betting follows"],
-      mdf: [pct(mdf(pot, b), 1), "is the minimum defence: continue less often and a bluff with no equity profits"],
-      works: [pct(bluffWorks(pot, b), 1), "of the time a bluff with no equity has to work"],
-      river: [`${valuePerBluff(pot, b).toFixed(1)} to 1`, `value hands per bluff in a balanced river bet, so ${pct(bluffShare(pot, b))} bluffs`],
+      call: () => drawn(pct(need, 1), "equity needed to call: your share of the final pot, if no more betting follows", [[pot, "pk", `pot ${bb(pot)}`], [b, "bt", `bet ${bb(b)}`], [b, "mine", `call ${bb(b)}`]]),
+      mdf: () => drawn(pct(keep, 1), "is the minimum defence: continue less often and a bluff with no equity profits", [[keep, "mine", `continue ${pct(keep)}`], [1 - keep, "rest", `fold ${pct(1 - keep)}`]]),
+      works: () => drawn(pct(works, 1), "of the time a bluff with no equity has to work", [[b, "mine", `risk ${bb(b)}`], [pot, "pk", `win ${bb(pot)}`]]),
+      river: () => drawn(pct(bluffs, 1), `of a balanced river bet can be bluffs, ${valuePerBluff(pot, b).toFixed(1)} value hands for each`, [[1 - bluffs, "pk", `value ${pct(1 - bluffs)}`], [bluffs, "mine", `bluffs ${pct(bluffs)}`]]),
     };
-    fill(out, figures((rows || ["call", "mdf", "works", "river"]).map((k) => all[k])));
+    fill(out, (rows || ["call", "mdf", "works", "river"]).map((k) => all[k]()));
     const v = evCall(pot, b, eq / 100);
     fill(calling, "Calling ", h("b", { class: v >= 0 ? "ok" : "bad" }, `${v >= 0 ? "wins" : "loses"} ${bb(Math.abs(v))} bb`), " on average.");
   }
@@ -270,7 +283,8 @@ export function semiTool({ pot = 10, put = 9, more = 6, eq = 30, folds = 40, fix
   const draw = () => {
     const x = { pot: v.pot, put: v.put, more: v.more, eq: v.eq / 100, folds: v.folds / 100 };
     const ev = evSemi(x);
-    fill(need, figures([[pct(foldsNeeded(x)), "folds needed to break even with this much equity"], [pct(foldsNeeded({ ...x, eq: 0 })), "folds needed if the hand could never win when called"]]));
+    const even = foldsNeeded(x);
+    fill(need, h("div.pc-line", { role: "img", "aria-label": `They fold ${v.folds}%, break-even at ${pct(even)}` }, h("i", { style: { width: v.folds + "%" } }), h("b", { class: even > 0.7 ? "end" : "", style: { left: pct(even, 1) } }, h("span", `break-even ${pct(even)}`))), figures([[pct(foldsNeeded(x)), "folds needed to break even with this much equity"], [pct(foldsNeeded({ ...x, eq: 0 })), "folds needed if the hand could never win when called"]]));
     fill(out, "This play ", h("b", { class: ev >= 0 ? "ok" : "bad" }, `${ev >= 0 ? "wins" : "loses"} ${bb(Math.abs(ev))} bb`), " on average.");
   };
   const field = (k, label) => {
@@ -292,7 +306,7 @@ export function combosTool() {
   let w = NONE;
   let board = parse("Ks8d5h3cJs");
   let mine = parse("AsKd");
-  const out = h("div", { "aria-live": "polite" });
+  const out = h("div.stackv.wide", { "aria-live": "polite" });
   let run = 0;
   const group = (c) => (board.length >= 3 ? read(COMBOS[c], board).group : null);
   async function draw() {
@@ -311,8 +325,8 @@ export function combosTool() {
       const t = { win: 0, tie: 0, lose: 0 };
       r.combos.forEach(([c, e]) => (t[e > 0.99 ? "lose" : e < 0.01 ? "win" : "tie"] += by.get(c)));
       const good = (t.win + t.tie / 2) / (t.win + t.tie + t.lose);
-      top.push([bb(t.lose), "of them beat you"], [bb(t.win), `lose to you${t.tie ? `, and ${bb(t.tie)} tie` : ""}`], [pct(good), "is your equity against all of it"]);
-      face = h("p.soft", good > 0 && good < 0.5 ? `Against this whole range a call is fine up to a bet of ${pct(good / (1 - 2 * good))} of the pot. For a real answer, first remove the hands that would check.` : "Count only the hands that would really bet: take the others out of the range.");
+      const n1 = (x) => bb(Math.round(x));
+      face = [drawn(pct(good), `is your equity: ${n1(t.win)} combos lose to you${t.tie ? `, ${n1(t.tie)} tie` : ""} and ${n1(t.lose)} beat you`, [[t.win, "pk", `you win ${n1(t.win)}`], [t.tie, "rest", `tie ${n1(t.tie)}`], [t.lose, "mine", `they win ${n1(t.lose)}`]]), h("p.soft", good > 0 && good < 0.5 ? `Against this whole range a call is fine up to a bet of ${pct(good / (1 - 2 * good))} of the pot. For a real answer, first remove the hands that would check.` : "Count only the hands that would really bet: take the others out of the range.")];
     }
     const rows = [];
     if (board.length >= 3) for (let g = 8; g >= 0; g--) {
@@ -324,7 +338,7 @@ export function combosTool() {
       for (const [t, f] of kinds) rows.push([t, n(all.filter((x) => f(CLASS[x[0]]))), n(left.filter((x) => f(CLASS[x[0]])))]);
     }
     const max = Math.max(...rows.map((r) => r[1]));
-    fill(out, figures(top), face,
+    fill(out, face, figures(top),
       h("table.counts", h("thead", h("tr", h("th", board.length >= 3 ? "Made hand" : "Kind"), h("th", { "aria-hidden": "true" }), h("th", "Combos"), mine.length === 2 && h("th", "Blocked"))),
         h("tbody", rows.map(([t, a, b]) => h("tr", h("td", t), h("td.bar-cell", h("i", { style: { width: pct(b / max) } })), h("td", b.toFixed(1)), mine.length === 2 && h("td", a - b > 0.005 ? pct((a - b) / a) : "none"))))));
   }
