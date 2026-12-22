@@ -523,7 +523,7 @@ function openRoom(root, leave) {
     if (l.canRaise) {
       const limps = hand.log.filter((e) => e.t === "c").length;
       const first = hand.street === 0 ? (hand.raises ? hand.cur * 3 : (g.hero === 0 && hand.n > 2 ? 300 : 250) + 100 * limps) : hand.cur ? hand.cur * 3 : (potNow * 0.5);
-      set(snap(first));
+      set(Math.round(first / 10) * 10);
     }
     keys = { f: () => l.canFold && choose("f"), c: () => choose(passive), r: () => l.canRaise && choose(bet), size: (i) => sizes[i] && set(sizes[i][1]), nudge: (k) => l.canRaise && nudge(k) };
   }

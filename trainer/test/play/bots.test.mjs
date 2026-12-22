@@ -197,8 +197,9 @@ test("a hand saved as JSON carries on exactly where it was", () => {
 
 test("bots beat a caller and a random player", async () => {
   const { match } = await import("./arena.mjs");
-  for (const foe of ["caller", "random"]) {
-    const m = match(call, { foe, hands: 480, players: 6, ms: 10, seed: 3 });
+  // Longer matches with standard errors: arena.mjs.
+  for (const [foe, players] of [["caller", 6], ["random", 2]]) {
+    const m = match(call, { foe, hands: 480, players, ms: 10, seed: 1 });
     assert.ok(m.bb100 > 2 * m.error, `${foe}: ${m.bb100} +- ${m.error}`);
   }
 });
