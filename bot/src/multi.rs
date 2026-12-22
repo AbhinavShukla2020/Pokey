@@ -191,9 +191,10 @@ const SIZES: [Size; 5] = [
 /// Chance that any hand takes the action we saw, however wrong that is in equilibrium. Without it
 /// nothing would be learned about replying to an unexpected bet.
 const TREMBLE: f32 = 0.02;
-/// Iterations done however little time there is, up to four times the limit: a busy machine must not
-/// give a random answer. Clear decisions stop going wrong at about 300, with three players or eight.
+/// Iterations done however little time there is, up to about four times the limit: a busy
+/// machine must not give a random answer. Clear decisions stop going wrong at about 300, with three players or eight.
 const MIN_ITERS: u32 = 500;
+const GRACE: Duration = Duration::from_millis(200);
 const MAX_NODES: usize = 6000;
 
 fn options(s: &State, z: &Size, played: bool) -> Vec<Action> {
@@ -324,14 +325,16 @@ impl Multi {
     }
 
     fn train(&self, bk: &Buckets, who: &[usize], max_iters: u32, limit: Duration, seed: u64) {
-        let t0 = Instant::now();
+        // The clock starts with the work: with several solves at once this one may have to wait its turn.
+        let start = std::sync::OnceLock::new();
         // Averaging visits the whole tree, so big trees do it less often.
         let every = (self.avg.len() / 100_000).max(8) as u32;
         (0..rayon::current_num_threads()).into_par_iter().for_each(|j| {
             let mut rng = Rng::new(seed ^ (j as u64 + 1) << 32);
+            let t0 = *start.get_or_init(Instant::now);
             loop {
                 let t = self.iter.fetch_add(1, Relaxed);
-                if t >= max_iters || (t0.elapsed() >= limit && (t >= MIN_ITERS || t0.elapsed() >= limit * 4)) {
+                if t >= max_iters || (t0.elapsed() >= limit && (t >= MIN_ITERS || t0.elapsed() >= limit * 4 + GRACE)) {
                     self.iter.fetch_sub(1, Relaxed);
                     break;
                 }
@@ -656,11 +659,12 @@ impl Multi {
         let w = reach.len();
         let mut sig = [0.0; 16];
         let mut down = vec![0.0; na * w];
-        for i in (0..w).filter(|&i| reach[i] > 0.0) {
+        for i in 0..w {
             self.play(n, i, true, &mut sig);
             for a in 0..na {
-                down[a * w + i] = reach[i] * sig[a];
-                add(&self.avg[n.at + a * w + i], down[a * w + i]);
+                // Hands that never come this way still get an answer, in case one does.
+                down[a * w + i] = reach[i] * sig[a].max(1e-3);
+                add(&self.avg[n.at + a * w + i], reach[i] * sig[a]);
             }
         }
         (0..na).for_each(|a| go(a, &down[a * w..][..w]));
