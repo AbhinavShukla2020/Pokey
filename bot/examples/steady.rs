@@ -4,7 +4,10 @@
 //!   steady BLUEPRINT PLAYERS [DEALS]
 //!   steady BLUEPRINT PLAYERS line "f f f r2.5 f r11 r24 c"
 //!
-//! The second form shows what the players hold along one line of play.
+//!   steady BLUEPRINT PLAYERS crowds
+//!
+//! The last form gives, for pots with many players, how far on average a hand falls behind weaker
+//! ones of its kind, in percent. The second form shows what the players hold along one line of play.
 //!
 //! Compared are neighbours only: a pair and the next smaller pair, the same high card and suitedness
 //! with the next smaller kicker, and suited with offsuit. Small kickers with an ace are left out,
@@ -80,6 +83,53 @@ fn line(bp: &Blueprint, n: usize, text: &str) {
         let i = nearest(&s, &m, a);
         (0..169).for_each(|c| reach[p][c] *= q[c][i]);
         s.apply(a);
+    }
+}
+
+/// How far hands fall behind the weaker ones of their kind when it comes to entering the pot.
+fn disorder(bp: &Blueprint, s: &State) -> f32 {
+    let m = bp.menu(s);
+    let f: Vec<f32> = (0..169).map(|c| bp.strategy(s, &m, c).map_or(0.0, |p| 1.0 - p[0])).collect();
+    let (mut t, mut all) = (0.0, 0.0);
+    for hi in 0..13 {
+        for suited in [true, false] {
+            let mut top = 0.0f32;
+            // An ace makes straights with small cards, so its kickers have no clear order.
+            for lo in (0..hi).filter(|_| hi < 12) {
+                let c = class_of(hi, lo, suited);
+                let w = class_combos(c) as f32;
+                t += w * (top - f[c]).max(0.0);
+                all += w;
+                top = top.max(f[c]);
+            }
+        }
+    }
+    t / all * 100.0
+}
+
+fn crowds(bp: &Blueprint, n: usize) {
+    let mut lines = vec![("one caller".to_string(), 1, 1), ("no caller".to_string(), 1, 0)];
+    lines.extend((2..n - 2).map(|k| (format!("{k} callers"), 1, k)));
+    lines.extend((1..n - 1).map(|k| (format!("{k} limpers"), 0, k)));
+    for (name, raise, k) in lines {
+        // Whoever comes in sits as late as possible, then the player next to act, with the blinds
+        // folding, and the big blind.
+        let mut out = vec![];
+        for last in [n - 1, n] {
+            let mut v = vec![];
+            for skip in 0..n - 2 {
+                let mut s = State::new(&vec![100 * BB; n]);
+                let mut left = k + raise;
+                (0..skip).for_each(|_| s.apply(Action::Fold));
+                if raise == 1 { let m = bp.menu(&s); s.apply(m.act[(0..m.n).find(|&a| m.abs[a] == Abs::Small).unwrap()]); left -= 1; }
+                while left > 0 && s.to_act as usize >= 2 && s.street == 0 { s.apply(Action::Call); left -= 1; }
+                if left > 0 || s.to_act < 2 && last == n - 1 { continue; }
+                if last == n { while s.to_act != 1 && !s.done { s.apply(Action::Fold); } if s.to_call() == 0 { continue; } }
+                v.push(disorder(bp, &s));
+            }
+            if !v.is_empty() { out.push(format!("{:.1}", v.iter().sum::<f32>() / v.len() as f32)); }
+        }
+        println!("{name}: {}", out.join(" next to act, ") + if raise == 1 { " big blind" } else { "" });
     }
 }
 
@@ -169,6 +219,9 @@ fn main() {
     let n: usize = a[1].parse().unwrap();
     if a.get(2).is_some_and(|x| x == "line") {
         return line(&bp, n, &a[3]);
+    }
+    if a.get(2).is_some_and(|x| x == "crowds") {
+        return crowds(&bp, n);
     }
     let deals: usize = a.get(2).map_or(0, |x| x.parse().unwrap());
     let bk = Buckets::load_or_build(&Path::new(env!("CARGO_MANIFEST_DIR")).join("data/cache"));

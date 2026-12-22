@@ -98,7 +98,16 @@ impl Blueprint {
 
     /// The entry a decision belongs to. Use this, not [`key`], to look into `blocks`.
     pub fn key(&self, s: &State, m: &Menu) -> u64 {
-        key_by(s, m, self.rules)
+        let k = key_by(s, m, self.rules);
+        if s.street > 0 || s.raises < 2 || self.blocks.contains_key(&k) {
+            return k;
+        }
+        // Training knows 40 and 100 bb but nothing between, and at 40 the blinds 3-bet smaller. So
+        // a 3-bet of 5 times the open at 60 bb was never seen. The price matters most: take the
+        // answer at 100 bb, then the one to a different size. The key ends with one bit for the
+        // size of the raise and two for the depth, where 1 is 27 to 65 bb.
+        let deep = if k & 3 == 1 { k + 1 } else { k };
+        [deep, k ^ 4, deep ^ 4].into_iter().find(|k| self.blocks.contains_key(k)).unwrap_or(k)
     }
 
     /// The options this strategy was trained with.
@@ -211,6 +220,17 @@ mod tests {
         assert_ne!(m.n, menu(&after(1920)).n);
         bp.blocks.insert(bp.key(&after(1800), &m), Block { na: 4, p: vec![255; 169 * 4] });
         assert!(bp.strategy(&after(1920), &bp.menu(&after(1920)), 0).is_some());
+        // At 60 bb a 3-bet of 12.5 is answered as at 100 bb.
+        let at = |bb: i32| {
+            let mut s = State::new(&[bb * 100; 6]);
+            [Action::Fold, Action::Fold, Action::Fold, Action::RaiseTo(250), Action::Fold, Action::RaiseTo(1250)].iter().for_each(|&a| s.apply(a));
+            s
+        };
+        let mut bp = Blueprint::default();
+        let m = menu(&at(100));
+        bp.blocks.insert(bp.key(&at(100), &m), Block { na: m.n as u8, p: vec![255; 169 * m.n] });
+        assert!(bp.strategy(&at(60), &bp.menu(&at(60)), 0).is_some());
+        assert!(bp.strategy(&at(20), &bp.menu(&at(20)), 0).is_none());
         assert!(err(b"something else").contains("not a pokey-bot"));
         assert_ne!(key_by(&s, &m, 1), key_by(&s, &m, 2));
     }

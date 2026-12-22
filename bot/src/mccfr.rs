@@ -26,6 +26,8 @@ pub struct Config {
     pub rake: Rake,
     pub threads: usize,
     pub seed: u64,
+    /// Start from a finished strategy and train only pots with many players, see [`Walker::crowded`].
+    pub crowds: Option<Blueprint>,
 }
 
 pub(crate) struct Store {
@@ -121,6 +123,8 @@ struct Walker<'a> {
     trap: u16,
     /// A table where players limp and call far too often. See [`Walker::crowded`].
     loose: bool,
+    /// Every table is loose, and the rest of the strategy is finished.
+    crowds: bool,
 }
 
 /// Share of deals at tables of 2, 3, .. 8 players. Every seat of a smaller table is also a seat of
@@ -128,6 +132,9 @@ struct Walker<'a> {
 /// most deals end before the late seats and blinds, where the hard decisions are, have much to
 /// do; shorter tables start right there and cost less per deal. Heads-up shares nothing.
 const TABLES: [f32; 7] = [0.10, 0.06, 0.08, 0.10, 0.20, 0.10, 0.36];
+
+/// The same when only pots with many players are trained.
+const FULL: [f32; 7] = [0.0, 0.0, 0.10, 0.15, 0.25, 0.15, 0.35];
 
 /// Opponents play a uniformly random action this often. Rare lines (limps, odd sizes) therefore
 /// still get trained.
@@ -280,8 +287,12 @@ impl Walker<'_> {
             };
             // Learn from the odd action what to do after it, but let earlier decisions count on what
             // the opponent really plays. Otherwise waiting for their mistakes looks worth something.
+            // At a loose table the odd action is the point, and two walks each time would multiply.
             if let Some(a) = forced {
-                self.walk(&next(a), p);
+                let v = self.walk(&next(a), p);
+                if self.loose {
+                    return v;
+                }
             }
             let a = self.rng.pick(&sigma[..m.n]);
             self.walk(&next(a), p)
@@ -291,8 +302,8 @@ impl Walker<'_> {
     fn run(&mut self, bk: &Buckets, deals: usize) {
         let mut deck: Vec<u8> = (0..52).collect();
         for _ in 0..deals {
-            let n = self.rng.pick(&TABLES) + 2;
-            self.loose = n > 3 && self.rng.below(8) == 0;
+            let n = if self.crowds { self.rng.pick(&FULL) + 2 } else { self.rng.pick(&TABLES) + 2 };
+            self.loose = self.crowds || n > 3 && self.rng.below(8) == 0;
             let depth = match self.rng.below(20) {
                 0..=12 => 100,
                 13..=15 => 40,
@@ -324,6 +335,25 @@ impl Walker<'_> {
                 self.walk(&root, p);
                 self.deal.strength[p] = own.1;
             }
+        }
+    }
+}
+
+/// [`Walker::crowded`], read from a key of the latest rules.
+fn crowded_key(k: u64) -> bool {
+    let top = 63 - k.leading_zeros();
+    if k >> (top - 2) & 3 == 0 { (k >> 8 & 7) + (k >> 11 & 7) >= 2 } else { k >> 22 & 7 >= 2 }
+}
+
+/// Put a finished strategy into an empty store. What is not trained further comes out as it went
+/// in; the rest forgets its start after a few epochs.
+fn load(st: &Store, bp: &Blueprint) {
+    for (&k, b) in &bp.blocks {
+        let at = st.block(k, b.p.len());
+        let (regret, avg) = if crowded_key(k) { (0.1, 4e3) } else { (1e6, 1e8) };
+        for (i, &x) in b.p.iter().enumerate() {
+            st.regret[at + i].store((x as f32 * regret).to_bits(), Relaxed);
+            st.avg[at + i].store((x as f32 * avg).to_bits(), Relaxed);
         }
     }
 }
@@ -383,6 +413,12 @@ pub fn rfi(bp: &Blueprint, players: usize) -> Vec<f32> {
 pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
     let st = Store::new(400_000_000);
     let limps = limping();
+    if let Some(bp) = &cfg.crowds {
+        if bp.rules != RULES {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "the strategy to start from follows older rules"));
+        }
+        load(&st, bp);
+    }
     let t0 = Instant::now();
     let total = cfg.minutes * 60.0;
     // Discounted CFR in epochs: epoch e counts e^1.5 towards regrets and e^2 towards the average.
@@ -406,6 +442,7 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
                 trap: 0,
                 limps: &limps,
                 loose: false,
+                crowds: cfg.crowds.is_some(),
             };
             w.run(bk, per / (cfg.threads * 8));
         });
@@ -435,4 +472,38 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
         }
     }
     export(&st).save(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Which pots count as crowded can be read from the key, and a strategy survives being loaded.
+    #[test]
+    fn starts_from_a_file() {
+        let mut r = Rng::new(4);
+        let mut bp = Blueprint::default();
+        for _ in 0..100_000 {
+            let mut s = State::new(&vec![10000; 2 + r.below(7)]);
+            while !s.done {
+                let m = menu_sized(&s, r.below(4) == 0);
+                let k = key(&s, &m);
+                assert_eq!(crowded_key(k), Walker::crowded(&s), "{s:?}");
+                if m.n > 1 && bp.blocks.len() < 2000 {
+                    let nb = if s.street == 0 { K_PRE } else { K };
+                    bp.blocks.entry(k).or_insert_with(|| Block { na: m.n as u8, p: (0..nb * m.n).map(|i| if i % m.n == 0 { 55 } else if i % m.n == 1 { 200 } else { 0 }).collect() });
+                }
+                s.apply(m.act[r.below(m.n)]);
+            }
+        }
+        let st = Store::new(8_000_000);
+        load(&st, &bp);
+        for e in 1..=300 {
+            let d = e as f32 / (e as f32 + 1.0);
+            st.scale(d.powf(1.5), d * d);
+        }
+        let out = export(&st);
+        assert_eq!(out.blocks.len(), bp.blocks.len());
+        assert!(bp.blocks.iter().all(|(k, b)| out.blocks[k].p == b.p));
+    }
 }
