@@ -171,6 +171,7 @@ export async function gather(d) {
   const out = [];
   const within = (p) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("too slow")), 6000))]);
   const opp = opponent(d);
+  const told = () => out.some((l) => /whole range here/.test(l)); // drills.js says it too
   const parts = [
     async () => {
       const m = await import("./drills.js");
@@ -179,10 +180,10 @@ export async function gather(d) {
     async () => {
       if (isNode(d.view)) {
         const o = rangeMakeup(opp.reach, d.board);
-        out.push(`Across the player's whole range here the solver plays: ${mixText(d, play(d.view, () => true).mix)}.`);
+        if (!told()) out.push(`Across the player's whole range here the solver plays: ${mixText(d, play(d.view, () => true).mix)}.`);
         out.push(`${opp.name}'s range by hand type: ${o.list.map((x) => `${x.cat} ${share(x.share)}`).join(", ")}. ${share(o.draws)} of it has a draw.`);
       } else if (isPre(d.view)) {
-        out.push(`Across the player's whole range here the solver plays: ${mixText(d, preflopMix(d.view).mix)}.`);
+        if (!told()) out.push(`Across the player's whole range here the solver plays: ${mixText(d, preflopMix(d.view).mix)}.`);
         if (opp?.classes) out.push(`${opp.name}'s range here is ${classRange(opp.classes)}.`);
       }
     },
@@ -227,7 +228,8 @@ export function suggestions(ctx) {
   if (ctx.kind === "topic") return [ctx.opener, "Give me an example hand", "What mistakes do players at my stakes make here?", "Make me a drill for this", "Give me a rule of thumb I can remember"].filter(Boolean);
   const d = ctx.decision;
   if (!d) return ["Remind me of the main point of this hand", "Make me a drill for spots like this"];
-  const opts = d.acts.map((a) => actLabel(a, { pot: d.street ? d.pot : undefined }).toLowerCase());
+  // "calling", "raising to 11", "betting 33%"
+  const opts = d.acts.map((a) => (a.allin && isAggro(a) ? "going all-in" : actLabel(a, { pot: d.street ? d.pot : undefined }).toLowerCase().replace(/^bet\b/, "betting").replace(/^raise\b/, "raising").replace(/^(fold|check|call)\b/, "$1ing")));
   const top = d.freq?.length ? d.freq.indexOf(Math.max(...d.freq)) : -1;
   const c = ctx.chosen;
   const out = [];
@@ -401,7 +403,8 @@ export function toolsFor(ctx) {
         if (d.acts[i].t === "f") return { result: "Folding ends the hand for the player." };
         if (pre) {
           if (!Array.isArray(d.line)) throw new Error("The line of this hand is not known.");
-          return askPreflop([...d.line, lineAct(d.acts[i])], { players: d.seats.length });
+          // The key of a hand that did not start with 100 bb ends in its stack: "pf|f f f|40".
+          return askPreflop([...d.line, lineAct(d.acts[i])], { players: d.seats.length, stack: +String(d.key).split("|")[2] || undefined });
         }
         const next = v.next(i);
         if (next === "show") return { result: "The hand goes to showdown." };
