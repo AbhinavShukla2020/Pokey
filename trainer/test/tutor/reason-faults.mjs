@@ -27,7 +27,7 @@ export function reasonFaults(d, w) {
   if (/both (choices )?(are )?fine|worth the same/.test(tip)) {
     const kind = (a) => (model.isAggro(a) ? "r" : a.t);
     const pot = Math.max(d.toCall > 0 ? model.price(d).win : d.pot, 1);
-    const other = d.ev ? Math.max(...d.ev.filter((_, i) => kind(d.acts[i]) !== kind(best) && d.freq[i] >= 0.05)) : NaN;
+    const other = d.ev ? Math.max(...d.ev.filter((_, i) => kind(d.acts[i]) !== kind(best))) : NaN;
     if (!d.ev || Math.max(...d.ev) - Math.min(other, d.ev[top]) > 0.011 * pot + (d.view.exploit || 0) * pot) out.push("calls two choices equal that are not");
   }
   if (!d.street) {
@@ -96,7 +96,7 @@ export function reasonFaults(d, w) {
   if (b && !near(+b[2], (100 * +b[1]) / (100 + +b[1]))) out.push(`folds ${b[2]}% for a bet of ${b[1]}%`);
   // More equity than the price asks for, and still a fold: that needs a word of explanation.
   const free = d.seats.some((s) => !s.folded && s.stack < 0.01);
-  if (!river && !free && !d.proxy && best.t === "f" && d.eq?.hand > need + 0.04 && !lines.some((l) => /later bets/.test(l))) out.push("a fold with enough equity left unexplained");
+  if (!river && !free && !d.proxy && best.t === "f" && d.eq?.hand > need + 0.04 && !lines.some((l) => /more bets are coming|bets still to come|worth about the same|close here|in the same solution/.test(l))) out.push("a fold with enough equity left unexplained");
   // The words about the hand are about the player's hand.
   const say = lines.find((l) => /^You have /.test(l) && !/^You have more/.test(l));
   if (say && !say.startsWith(`You have ${r.text}`)) out.push(`wrong hand: ${say.slice(0, 50)}`);

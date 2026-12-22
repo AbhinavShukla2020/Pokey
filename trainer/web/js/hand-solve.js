@@ -297,8 +297,8 @@ export class HandSolve {
     const list = mix.filter(([t]) => !seen.has(t) && seen.add(t));
     const acts = list.map(([t]) => readTok(t, step));
     const d = { ...x.n.d, kind: "postflop", key: "hand|" + x.at, acts, freq: list.map((q) => q[1] / total), ev: null, view: null, estimate: true };
-    // Equity against everyone at once, from the same ranges. This solver plays later streets coarsely and seems to
-    // undervalue draws, so a fold with clearly more equity than the price needs is a doubt, not an answer.
+    // Equity against everyone at once, from the same ranges. This solver plays later streets coarsely,
+    // so a fold with clearly more equity than the price needs is a doubt, not an answer.
     const dead = [...hand.cards, ...step.board];
     const foes = step.seats.map((q, i) => ({ ...q, i })).filter((q) => !q.folded && q.i !== hand.hero);
     const lists = foes.map((q) => [...r[q.i]].map((w, c) => [c, w]).filter(([c, w]) => w > 0.002 && !COMBOS[c].some((y) => dead.includes(y))));
@@ -326,7 +326,7 @@ function exactness(x) {
   if (x.from === "library") return `From a stored flop, within ${pct(x.exploit, 1)} of the pot of perfect play for its bet sizes.`;
   if (x.from === "solver") return `Solved for two players, within ${pct(x.exploit ?? 0, 1)} of the pot of perfect play for its bet sizes. Both ranges are worked out from the earlier betting, so they are estimates.`;
   const why = x.players > 2 ? `An estimate: no exact solution exists with ${x.players} players.` : "An estimate: this flop cannot be solved exactly here yet.";
-  if (x.doubt) return `${why} It leans to folding, although your ${pct(x.equity)} equity is more than the ${pct(x.need)} the price needs. It seems to undervalue draws, so treat the spot as close.`;
+  if (x.doubt) return `${why} It leans to folding, although your ${pct(x.equity)} equity is more than the ${pct(x.need)} the price needs. That can be an error of the estimate, so treat the spot as close.`;
   return `${why} ${x.spread > 0.25 ? "Two runs disagreed, so treat the spot as open." : x.spread > 0.1 ? "Two runs roughly agreed." : "Two runs agreed."} Bet sizes are the least certain part.`;
 }
 export const unsure = (x) => x.from === "sampled";

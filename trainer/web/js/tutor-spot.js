@@ -1,6 +1,7 @@
 // Finding what a marker talks about: the spot, a range, a hand, an example. Every number the tutor's pictures show
 // comes from here, and here only from the solver, the charts, the stored trees or plain arithmetic.
 // No page elements. Whatever cannot be found is thrown as an Error whose words fit on screen.
+import { aimAt } from "./because.js";
 import { bb, draw, sum } from "./util.js";
 import { CLASS, COMBOS, classCombos, className, classOf, classSize, combo, name, parse, pretty, prettyAll, read, texture } from "./cards.js";
 import { SEATS, STREETS, actLabel, actSay, attempt, isAggro, preKey } from "./model.js";
@@ -314,7 +315,7 @@ export function handAt(s, text) {
     n += w;
     x.freq.forEach((f, i) => ((freq[i] += w * f), (ev[i] += w * x.ev[i])));
   }
-  return { label: g.label, cards: cs, made: cs ? read(cs, s.board).label : "", n, freq: n > 0.002 ? freq.map((x) => x / n) : null, ev: n > 0.002 ? ev.map((x) => x / n) : null, acts };
+  return { label: g.label, cards: cs, made: cs ? read(cs, s.board).label : "", n, freq: n > 1e-6 ? freq.map((x) => x / n) : null, ev: n > 1e-6 ? ev.map((x) => x / n) : null, acts };
 }
 
 /* ---------- kinds of hands ---------- */
@@ -333,8 +334,9 @@ export function kindShares(r, board) {
   const reach = r.reach || spread(r.w);
   const by = Object.fromEntries(kindsFor(board).map(([id, label]) => [id, { id, label, share: 0, hands: new Map() }]));
   let tot = 0;
+  const most = Math.max(...reach);
   reach.forEach((w, c) => {
-    if (!(w > 0.002) || COMBOS[c].some((x) => board.includes(x))) return;
+    if (!(w > most * 0.002) || COMBOS[c].some((x) => board.includes(x))) return;
     const b = by[bucketOf(c, board)];
     tot += w;
     b.share += w;
@@ -358,7 +360,7 @@ export function kindPlays(s) {
     s.pf.grid.forEach((q, k) => q && reach[k] > 0.002 && put(bucketOf(classCombos(k)[0], []), reach[k] * classSize(k), q));
   } else for (const [c, x] of s.view.hands) {
     const w = s.view.reach[s.view.player][c];
-    if (w > 0.002) put(bucketOf(c, s.board), w, x.freq);
+    if (w > 1e-6) put(bucketOf(c, s.board), w, x.freq);
   }
   if (!tot) no("This range is empty here.");
   return Object.values(by).map((b) => ({ ...b, share: b.n / tot, freq: b.n ? b.freq.map((x) => x / b.n) : null }));
@@ -456,6 +458,24 @@ export function findHands(s, kind, mine) {
   if (kind === "similar") return [row(a)];
   const rest = l.filter((x) => x.k !== a.k);
   return rest.length ? [row(a), row(pickBy(rest, (x) => x.w))] : [row(a)];
+}
+/** The same, but a hand is only called a bluff or a value bet when the solution says that is what its bet does. */
+export async function provenHands(s, kind, mine) {
+  if (!s.post || !["bluff", "value"].includes(kind)) return findHands(s, kind, mine);
+  const tree = await s.tree();
+  const [out, seen] = [[], new Set()];
+  let known = false;
+  for (let go = 0; go < 12 && out.length < 2; go++) for (const x of findHands(s, kind, mine)) {
+    const k = className(classOf(...x.cards));
+    if (seen.has(k) || out.length > 1) continue;
+    seen.add(k);
+    const aim = await aimAt(tree, s.view, s.steps, x.cards, x.i);
+    known ||= aim !== null;
+    if (aim === kind) out.push(x);
+  }
+  if (!out.length && known) no(kind === "bluff" ? "The solver has no clear bluff here." : "The solver bets no hand clearly for value here.");
+  if (!out.length) no("What these bets run into is not solved here, so it cannot be said what they are for.");
+  return out;
 }
 /** What practice needs to deal this very hand (see replay in drills.js); null when it could not. */
 export function dealable(s, cards, i, from = "") {

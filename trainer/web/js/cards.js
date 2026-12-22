@@ -41,6 +41,16 @@ export const classOf = (a, b) => {
   return suit(a) === suit(b) ? hi * 13 + lo : lo * 13 + hi;
 };
 export const CLASS = COMBOS.map(([a, b]) => classOf(a, b));
+/**
+ * A range as [[combo, weight]] for the equity engine, its commonest hand at 1. What counts as "never" is measured
+ * against that hand: late in a rare line every weight is tiny, and a fixed limit would leave nobody in.
+ */
+export function listed(reach, ok = () => true) {
+  const top = reach.reduce((a, b) => Math.max(a, b), 0);
+  const out = [];
+  if (top > 0) reach.forEach((w, c) => w > top * 0.002 && ok(c) && out.push([c, Math.max(1e-4, Math.round((w / top) * 1e4) / 1e4)]));
+  return out;
+}
 export const className = (k) => {
   const r = Math.floor(k / 13);
   const c = k % 13;

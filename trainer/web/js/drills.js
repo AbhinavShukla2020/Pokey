@@ -9,8 +9,9 @@
 // Actions keep their index in the solved tree, so a key means the same hand for as long as the flop is in the
 // library. `replay` turns both kinds back into a full decision.
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
-import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, name, parse, prettyAll, rank, read, suit } from "./cards.js";
-import { SEATS, STREETS, actLabel, actSay, isAggro, kindOf, preflopDecision, preflopMix, price } from "./model.js";
+import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
+import { SEATS, STREETS, actLabel, actSay, isAggro, kindOf, margin, preflopDecision, preflopMix, price } from "./model.js";
+import { mainOf as mainPlay, meet } from "./because.js";
 import { equity, preflop, sizeDoubt, sizeNote, stopSolve } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { MATCHUPS, anyBoard, canon, depthOf, entryFor, flopOf, kept, lineFor, lineKey, onHand, openBook, opened, recolour, solveFlop, useLibrary } from "./flop-pool.js";
@@ -1082,17 +1083,14 @@ export function tuned(pr, d) {
 /* ---------- facts in words ---------- */
 
 const isNode = (v) => !!v && typeof v.at === "function";
-const pairs = (r) => {
-  const out = [];
-  r.forEach((w, c) => w > 0.002 && out.push([c, Math.min(1, Math.round(w * 1e3) / 1e3)]));
-  return out;
-};
+const pairs = (r) => listed(r);
 /** Shares of a range: two pair or better, top pair or overpair, draws, weaker pairs, nothing. */
 export function makeup(reach, board) {
   const m = { strong: 0, top: 0, pair: 0, draw: 0, air: 0 };
   let tot = 0;
+  const most = Math.max(...reach);
   reach.forEach((w, c) => {
-    if (w < 0.002) return;
+    if (w < most * 0.002) return;
     const r = read(COMBOS[c], board);
     m[r.group >= 5 ? "strong" : r.group === 4 ? "top" : r.draws.some((x) => x.k !== "backdoor") ? "draw" : r.group >= 2 ? "pair" : "air"] += w;
     tot += w;
@@ -1110,9 +1108,14 @@ export function villainOf(d) {
 }
 /**
  * Equity of the hero's hand and whole range against the villain's range, kept on the decision as `eq`:
- * {hand, range} or null when there is nobody to measure against.
+ * {hand, range} or null when there is nobody to measure against. Also works out `meet` (because.js) after the flop.
  */
 export async function rangeEquity(d) {
+  const e = await eqOf(d);
+  await meet(d); // what why.js needs for its reasons, from the same solution
+  return e;
+}
+async function eqOf(d) {
   if (d.eq !== undefined) return d.eq;
   const o = villainOf(d);
   if (!o) return (d.eq = null);
@@ -1131,6 +1134,11 @@ export async function rangeEquity(d) {
 const and = (a) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]);
 const label = (d, a) => actLabel(a, { pot: d.street ? d.pot : undefined });
 const mainOf = (q) => q.indexOf(Math.max(...q));
+/** Is action m worth more than the best one of another kind, by more than the solution can be off? */
+const apart = (d, m, ev, other) => {
+  const rest = ev.filter((e, i) => KIND(d.acts[i]) === other && Number.isFinite(e));
+  return !rest.length || !Number.isFinite(ev[m]) || ev[m] - Math.max(...rest) > margin(d) * Math.max(1, d.toCall > 0 ? price(d).win : d.pot);
+};
 /** Hands next to this one on the chart that mostly do something else: [{hand, act, freq}] */
 export function neighbours(d, most = 4) {
   const k = classOf(...d.hero.cards);
@@ -1141,8 +1149,10 @@ export function neighbours(d, most = 4) {
   if (byClass) for (const [x, h] of d.view.hands) {
     const w = d.view.reach[d.view.player][x];
     if (w < 0.02) continue;
-    const e = byClass.get(CLASS[x]) || h.freq.map(() => 0);
-    h.freq.forEach((y, i) => (e[i] += w * y));
+    const e = byClass.get(CLASS[x]) || Object.assign(h.freq.map(() => 0), { w: 0, ev: h.freq.map(() => 0), made: new Set() });
+    h.freq.forEach((y, i) => ((e[i] += w * y), (e.ev[i] += w * (h.ev?.[i] ?? NaN))));
+    e.w += w;
+    e.made.add(read(COMBOS[x], d.board).text);
     byClass.set(CLASS[x], e);
   }
   for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) {
@@ -1157,7 +1167,10 @@ export function neighbours(d, most = 4) {
     const m = mainOf(q);
     // A weaker hand that plays while this one folds is noise in the charts, not a lesson.
     if (!byClass && mine === "fold" && r2 <= r && c2 <= c) continue;
-    if (KIND(d.acts[m]) !== mine && q[m] / t > 0.6) out.push({ hand: className(k2), act: d.acts[m], freq: q[m] / t, far: Math.abs(x) + Math.abs(y) });
+    if (KIND(d.acts[m]) === mine || q[m] / t <= 0.6) continue;
+    // After the flop another answer is only a lesson when it is worth something, more than the solution can tell.
+    if (byClass && !apart(d, m, q.ev.map((e) => e / q.w), mine)) continue;
+    out.push({ hand: className(k2), made: q.made?.size === 1 ? [...q.made][0] : "", act: d.acts[m], freq: q[m] / t, far: Math.abs(x) + Math.abs(y) });
   }
   return out.sort((a, b) => a.far - b.far || b.freq - a.freq).slice(0, most);
 }
@@ -1211,7 +1224,7 @@ export const holding = (r) => and([r.text, ...r.draws.filter((x) => x.k !== "bac
 
 /** What the solver does and one reason, only from numbers we have. Call rangeEquity(d) first for the equity. */
 export function explain(d, i) {
-  const top = mainOf(d.freq);
+  const top = d.street ? mainPlay(d) : mainOf(d.freq);
   const best = d.acts[top];
   const L = (a) => label(d, a).toLowerCase();
   const o = villainOf(d);
@@ -1223,7 +1236,7 @@ export function explain(d, i) {
     const other = d.ev.map((e, j) => [e, j]).filter(([, j]) => KIND(d.acts[j]) !== KIND(best)).sort((a, b) => b[0] - a[0])[0];
     const gap = other ? d.ev[top] - other[0] : null;
     const same = ING[d.acts[i].t] === ING[best.t];
-    const tiny = 0.005 * Math.max(1, d.pot);
+    const tiny = (d.street ? margin(d) : 0.005) * Math.max(1, d.street && d.toCall > 0 ? price(d).win : d.pot);
     const n = other?.[1];
     const calling = d.acts.findIndex((a) => a.t === "c");
     const say = (x) => {
@@ -1244,7 +1257,7 @@ export function explain(d, i) {
   if (made) {
     const have = `You have ${holding(made)}`;
     if (eq === null) out.push(have + ".");
-    else out.push(`${have}, with ${pct(eq)} equity against ${o.name}'s range${q ? `. A call needs ${pct(q.need)}` : d.eq.range ? `; your whole range has ${pct(d.eq.range)}` : ""}.`);
+    else out.push(`${have}, with ${pct(eq)} equity against ${o.name}'s range${q ? `. A call needs ${pct(q.need)}` : ""}.`);
   } else if (q && o?.raised && eq !== null) {
     const late = best.t === "f" ? eq > q.need + 0.01 && !d.seats.some((s) => !s.folded && s.name === o.name && s.stack < 0.01) : false;
     const extra = d.seats.filter((s, j) => !s.folded && j !== d.hero.seat && s.name !== o.name && d.view?.log?.some((l) => d.seats[l.seat] === s && l.a.t !== "f")).map((s) => s.name);
@@ -1256,7 +1269,7 @@ export function explain(d, i) {
 /** What would change the answer: another bet size when the solver has one, or else a nearby hand. */
 export async function flips(d) {
   if (d.multi) return d.multi.flips();
-  const mine = KIND(d.acts[mainOf(d.freq)]);
+  const mine = KIND(d.acts[d.street ? mainPlay(d) : mainOf(d.freq)]);
   const last = d.trail?.[d.trail.length - 1];
   const o = villainOf(d);
   if (last?.a && isAggro(last.a) && d.steps?.length && !d.proxy) {
@@ -1269,11 +1282,14 @@ export async function flips(d) {
         const h = n.at(combo(...d.hero.cards));
         if (!h || before.mix[i] < 0.01) continue;
         const m = mainOf(h.freq);
-        if (KIND(n.acts[m]) !== mine && h.freq[m] > 0.6) return `Against ${o.name} ${last.a.t === "b" ? "betting " + actLabel(before.acts[i], { pot: before.pot }).replace(/^Bet /, "").toLowerCase() : "raising to " + bb(before.acts[i].to)} instead, this hand mostly ${VERB[n.acts[m].t]}.`;
+        if (KIND(n.acts[m]) !== mine && h.freq[m] > 0.6 && apart({ ...d, acts: n.acts }, m, h.ev, mine)) return `Against ${o.name} ${last.a.t === "b" ? "betting " + actLabel(before.acts[i], { pot: before.pot }).replace(/^Bet /, "").toLowerCase() : "raising to " + bb(before.acts[i].to)} instead, this hand mostly ${VERB[n.acts[m].t]}.`;
       }
     } catch { /* the neighbours below still say something */ }
   }
   const near = neighbours(d, 2);
   if (!near.length) return null;
-  return near.length === 2 && near[0].act.t === near[1].act.t ? `${near[0].hand} and ${near[1].hand} would mostly be a ${KIND(near[0].act) === "raise" && near[0].act.t === "b" ? "bet" : KIND(near[0].act)} here.` : `${near[0].hand} would mostly be a ${near[0].act.t === "b" ? "bet" : KIND(near[0].act)} here.`;
+  const act = (x) => (x.act.t === "b" ? "bet" : KIND(x.act));
+  // What the other hand has here is most of the lesson, when it is one thing.
+  const has = (x) => (d.street && x.made ? `${x.hand} (${x.made})` : x.hand);
+  return near.length === 2 && near[0].act.t === near[1].act.t ? `${has(near[0])} and ${has(near[1])} would mostly be a ${act(near[0])} here.` : `${has(near[0])} would mostly be a ${act(near[0])} here.`;
 }
