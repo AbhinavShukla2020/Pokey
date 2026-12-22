@@ -142,6 +142,7 @@ export async function gradePreflop(g, x, preflop) {
     // Open-limping is not in the charts because the solver never does it.
     d.acts = [...d.acts, { t: "c", to: 1 }];
     d.freq = [...d.freq, 0];
+    d.ev = null; // its price is unknown, so frequency has to decide
     i = d.acts.length - 1;
   }
   if (i < 0) return none(x, "The charts have no raise close to the size you chose.");

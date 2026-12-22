@@ -566,7 +566,7 @@ function openRoom(root, leave) {
         cell(String(s.hands), "hands"), cell(`${signedBB(s.won)}`, "bb won", s.won > 0 ? "ok" : s.won < 0 ? "bad" : ""),
         cell(s.hands >= 30 ? signed(k.rate, 0) : "\u2013", "bb per 100 hands"), cell(s.evLost.toFixed(1), "bb given up in graded spots")),
       k && h("p.soft", h("small", s.hands < 30 ? "Far too few hands for the win rate to mean anything." : `Luck alone can move a sample this size by about ${Math.round(k.swing)} bb per 100 either way.`, " Decisions tell you more than results.")),
-      h("p.soft", h("small", `${plural(s.graded, "decision")} graded, ${plural(s.mistakes, "mistake")}. ${s.ungraded} not graded, for lack of an exact answer. Preflop answers have no EV, so they do not add to the bb given up.`)),
+      h("p.soft", h("small", `${plural(s.graded, "decision")} graded, ${plural(s.mistakes, "mistake")}. ${s.ungraded} not graded, for lack of an exact answer. Only answers that come with an EV add to the bb given up.`)),
       h("h3", "Hands"),
       recent.length ? h("div.playhands", recent.map((r) => {
         const own = r.g.h.holes[r.g.hero];
@@ -645,7 +645,7 @@ function openRoom(root, leave) {
         h("button.btn", { type: "button", onclick: () => ask({ kind: "topic", title: x.d.title, facts: spotFacts(x), opener: "How should I think about this decision?" }) }, "Ask the tutor"));
     }
     const d = x.d;
-    const note = d.street === 0 ? "How often the solver takes each action with this hand." : d.view.source === "library" ? "From the stored flop solution."
+    const note = d.street === 0 ? (d.ev ? "How often the solver takes each action with this hand, and what each is worth." : "How often the solver takes each action with this hand.") : d.view.source === "library" ? "From the stored flop solution."
       : `Solved for this hand, within ${(d.view.exploit * 100).toFixed(1)}% of the pot. It assumes both sides reached this street with solver-like ranges.`;
     return h("div.panel.stackv", h("div.wrap", gradeTag(x), h("span.soft", d.title)),
       mixBars(d.acts, d.freq, { ev: d.ev, pot: d.street ? d.pot : undefined, chosen: x.i }),
