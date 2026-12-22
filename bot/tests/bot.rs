@@ -233,3 +233,20 @@ fn senseless_raises_get_real_answers() {
         }
     }
 }
+
+/// The best possible hand never folds, however little time there is.
+#[test]
+fn never_folds_the_nuts() {
+    use Action::*;
+    let set = Settings { multi_time: Duration::from_millis(1), flop_time: Duration::from_millis(1), time: Duration::from_millis(1), ..Default::default() };
+    for seed in 0..40 {
+        let mut b = Bot::new(&BRAIN, set.clone(), seed);
+        b.new_hand(&[10000; 6], 5, cards("KhKd"));
+        [Fold, Fold, Fold, RaiseTo(250), Call, Call].iter().for_each(|&a| b.on_action(a));
+        b.on_board(&parse_cards("Ks7h2d").unwrap());
+        [RaiseTo(700), RaiseTo(9750)].iter().for_each(|&a| b.on_action(a));
+        let d = b.decide();
+        assert!(d.action != Fold && d.mix.iter().all(|x| x.0 != Fold), "{d:?}");
+        assert!((d.mix.iter().map(|x| x.1).sum::<f32>() - 1.0).abs() < 1e-3, "{d:?}");
+    }
+}
