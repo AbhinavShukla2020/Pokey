@@ -1,0 +1,207 @@
+// Quiz, plan, look back, memory and comparison: the parts that decide things, without a page.
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import { cards as C, decision, drills, engine, facts, load, model, stop, tutor } from "./app.mjs";
+after(stop);
+
+const T = await load("tutor-topics.js");
+const Q = await load("tutor-quiz.js");
+const S = await load("tutor-spotcard.js");
+const M = await load("tutor-memory.js");
+const P = await load("tutor-plan.js");
+const R = await load("tutor-review.js");
+const X = await load("tutor-compare.js");
+const K = await load("tutor-check.js");
+const more = await load("tutor-more.js");
+const { analyse, flatten } = await load("leaks.js");
+const { LESSONS } = await load("lessons.js");
+
+const NOW = 1.8e12;
+/** A stored answer: big blind against a button open, or a turn bet. */
+const ans = (o = {}) => ({ t: NOW, k: "pf|f f f r2.5 f", d: "bb-defend", s: 0, c: C.parse("Kh7c"), b: [], p: "BB", a: 0, acts: ["f", "c", "r11"], f: [10, 80, 10], e: null, g: "inaccuracy", l: null, pot: 4, n: "BB facing a BTN raise", ...o });
+const turn = (o = {}) => ans({ k: "btn-bb-Kd8c5h|0.1.1.Ts.0", d: "turn-barrel", s: 2, c: C.parse("Ac4c"), b: C.parse("Kd8c5hTs"), p: "BTN", a: 0, acts: ["x", "b5", "b10"], f: [5, 80, 15], e: [1, 1.8, 1.7], g: "mistake", l: 0.8, pot: 10, n: "BTN vs BB", ...o });
+
+test("topics: every drill and lesson named exists, words lead to the right idea", () => {
+  for (const t of T.TOPICS) {
+    assert.ok(!t.lesson || LESSONS.some((l) => l.id === t.lesson), t.lesson);
+    t.drills.forEach((d) => assert.ok(drills.drill(d), d));
+  }
+  for (const [say, id] of [["turn barrels", "turn-barrel"], ["Defending the big blind", "bb-defence"], ["c-betting", "cbet"], ["calling the river", "river-call"], ["3-bet pots", "threebet-pots"], ["facing a 3-bet", "facing-threebet"], ["multiway pots", "limpers"], ["playing 20 bb stacks", "short"]]) assert.equal(T.topicOf(say)?.id, id, say);
+  for (const t of T.TOPICS) assert.equal(T.topicOf(t.name)?.id, t.id, t.name);
+  assert.equal(T.topicOf("hello there"), null);
+});
+
+test("quiz: what counts as asking for one", () => {
+  const c = { turns: [], title: "Ask anything" };
+  assert.match(Q.quizAsk("Quiz me on turn barrels", c).text, /\[\[quiz topic="turn-barrel"\]\]/);
+  assert.match(Q.quizAsk("can you quiz me on c-bets please?", c).text, /topic="cbet"/);
+  assert.match(Q.quizAsk("quiz me", c).text, /topic="mix"/);
+  assert.match(Q.quizAsk("Test me on multiway pots", c).text, /nobody can grade.*\[\[quiz topic="limpers"/s);
+  assert.equal(Q.quizAsk("quiz me on quantum physics", c), null);
+  assert.equal(Q.quizAsk("Why does the solver quiz me with folds?", c), null);
+  assert.equal(Q.quizAsk("next question", c), null, "no quiz is running");
+});
+const asked = (list) => ({ title: "Quiz", ctx: { kind: "topic" }, turns: list.flatMap(({ q, a, level }) => [{ role: "user", text: "Next question" }, { role: "assistant", text: '[[quiz topic="turn-barrel"]]', shown: { 'quiz topic="turn-barrel"': { q, a, level } } }]) });
+const pack = (a) => ({ ...S.unpack(a), was: undefined });
+test("quiz: score, next question and end", () => {
+  const c = asked([{ q: pack(turn()), a: 1, level: 1 }, { q: pack(turn({ t: NOW + 1 })), a: 0, level: 1 }]);
+  assert.deepEqual(Q.rounds(c).map((x) => x.right), [true, false]);
+  assert.equal(Q.scoreWords(Q.rounds(c)), "1 of 2 right, 0.80 bb given up.");
+  assert.deepEqual(Q.quizChips(c), ["Next question", "End the quiz"]);
+  assert.match(Q.quizAsk("Next question", c).text, /turn-barrel/);
+  const end = Q.quizAsk("End the quiz", c);
+  assert.ok(end.over && /1 of 2 right/.test(end.text));
+  c.quizOver = true;
+  assert.equal(Q.quizChips(c), null);
+  assert.deepEqual(Q.quizChips(asked([{ q: pack(turn()) }])), ["End the quiz"]);
+});
+test("quiz: difficulty follows the answers", () => {
+  const r = (...l) => l.map(([right, level]) => ({ right, level }));
+  assert.equal(Q.nextLevel([]), 1);
+  assert.equal(Q.nextLevel([], Array(20).fill(95)), 3);
+  assert.equal(Q.nextLevel([], Array(20).fill(60)), 2);
+  assert.equal(Q.nextLevel(r([true, 1])), 1);
+  assert.equal(Q.nextLevel(r([true, 1], [true, 1])), 2);
+  assert.equal(Q.nextLevel(r([true, 1], [true, 1], [true, 2])), 2);
+  assert.equal(Q.nextLevel(r([true, 3], [true, 3])), 3);
+  assert.equal(Q.nextLevel(r([true, 2], [false, 2])), 1);
+});
+test("quiz: an open question gives nothing away, an answered one tells all", () => {
+  const q = pack(turn());
+  assert.doesNotMatch(S.spotSay(q), /80%|Solver|EV/);
+  assert.match(S.spotSay(q, 0), /chose check\. Solver: Check 5% \(EV 1\.00 bb\).*Blunder, 0\.80 bb lost/);
+  const a = S.answered(q, 1, NOW);
+  assert.equal(flatten([{ hands: [a] }])[0].score, 100);
+  assert.ok(!S.sound({ ...q, fr: [1] }) && !S.sound({ ...q, c: [99, 1] }) && !S.sound(null));
+});
+test("quiz: when the tutor speaks up by itself", () => {
+  assert.deepEqual([Q.speaks(100, "all"), Q.speaks(100, "mistakes"), Q.speaks(60, "mistakes"), Q.speaks(0, "ask")], [true, false, true, false]);
+});
+test("quiz: a packed decision keeps its answer and stands without the solver", async () => {
+  const d = await decision("pf|f f f r2.5 f", "Ad5d");
+  const q = JSON.parse(JSON.stringify(S.pack(d)));
+  assert.ok(S.sound(q));
+  d.acts.forEach((_, i) => assert.equal(S.gradeOf(q, i).grade, model.grade(d, i).grade));
+});
+test("a chat answers a quiz request itself, and Claude never sees the open answer", async () => {
+  const c = new tutor.Chat({ kind: "topic", title: "x", facts: [] });
+  await c.send("Quiz me on turn barrels");
+  assert.equal(c.turns.length, 2);
+  assert.equal(c.live, null);
+  c.noteShown(1, 'quiz topic="turn-barrel"', { q: pack(turn()), say: `Open. ${S.spotSay(pack(turn()))}` });
+  c.turns.push({ role: "user", text: "Give me a hint" });
+  c.facts = [];
+  assert.doesNotMatch(JSON.stringify(c.messages(null)), /Check 5%|Bet 50% 80%/);
+  clearTimeout(c.later);
+});
+
+const world = (hands, o = {}) => ({ sessions: [{ start: NOW, hands }], analysis: analyse([{ start: NOW, hands }]), lessons: {}, flops: [{ id: "btn-bb-Kd8c5h", who: "BTN vs BB", pot_type: "raised pot", board: "Kd8c5h" }], due: 0, now: NOW + 1000, ...o });
+const bad = Array.from({ length: 20 }, (_, i) => turn({ t: NOW - 1000 + i, g: i % 3 ? "mistake" : "best", l: i % 3 ? 0.8 : 0, a: i % 3 ? 0 : 1 }));
+test("plan: comes from the costliest habit, with three to five working steps", () => {
+  const p = P.makePlan(world(bad, { due: 6 }));
+  assert.equal(p.topic, "turn-barrel");
+  assert.ok(p.steps.length >= 3 && p.steps.length <= 5);
+  assert.deepEqual(p.steps.map((s) => s.kind), ["lesson", "drill", "study", "quiz", "review"]);
+  assert.ok(P.soundPlan(JSON.parse(JSON.stringify(p))));
+  assert.deepEqual(p.steps[2].go[1].steps, [0, 1, 1, "Ts", 0]);
+  for (const s of p.steps) {
+    if (s.kind === "lesson") assert.ok(LESSONS.some((l) => l.id === s.lesson));
+    if (s.kind === "drill") assert.ok(drills.drill(s.drill));
+  }
+});
+test("plan: a beginner gets the course, and every lesson finished still leaves three steps", () => {
+  const p = P.makePlan(world([]));
+  assert.equal(p.topic, "opening");
+  assert.match(p.why, /0 answers so far/);
+  assert.ok(P.makePlan(world([], { lessons: Object.fromEntries(LESSONS.map((l) => [l.id, 1])) })).steps.length >= 3);
+});
+test("plan: steps are ticked by what is stored", () => {
+  const p = P.makePlan(world(bad));
+  const at = NOW + 5000;
+  const sessions = [{ start: at, mode: "drill", hands: Array.from({ length: 20 }, (_, i) => turn({ t: at + i, a: 1, g: "best", l: 0 })) }, { start: at, mode: "quiz", topic: "turn-barrel", hands: [turn({ t: at + 30 }), turn({ t: at + 31 })] }];
+  const r = P.progress(p, { sessions, lessons: { turn: at } });
+  assert.deepEqual(r.steps.map((s) => [s.id, s.n, s.done]), [["lesson", 1, true], ["drill", 20, true], ["study", 0, false], ["quiz", 2, false]]);
+  assert.equal(r.now.n, 22);
+  assert.equal(P.progress({ ...p, ticked: { study: at } }, { sessions, lessons: {} }).steps[2].done, true);
+});
+test("plan: changes when results change, and says why", () => {
+  const w = world(bad);
+  const p = P.makePlan(w);
+  assert.equal(P.outdated(p, w), null);
+  assert.match(P.outdated(p, { ...w, now: NOW + 9 * 864e5 }), /week has passed/);
+  const fixed = [...bad, ...Array.from({ length: 160 }, (_, i) => turn({ t: NOW + 2000 + i, a: 1, g: "best", l: 0 }))];
+  assert.match(P.outdated(p, world(fixed)), /no longer stands out/);
+  const n = P.nextPlan(p, world(fixed), "why");
+  assert.equal(n.note, "why");
+  assert.equal(n.past[0].title, "Turn barrels");
+});
+
+test("look back: known costs first, preflop only fills up, one hand once", () => {
+  const l = flatten([{ hands: [ans({ t: 1, g: "mistake" }), turn({ t: 2, l: 0.3 }), turn({ t: 3, l: 1.2, c: C.parse("Qc4c") }), turn({ t: 4, l: 0.2 }), turn({ t: 5, g: "best", l: 0 }), ans({ t: 6, c: C.parse("Qh7c") })] }]);
+  assert.deepEqual(R.costliest(l).map((a) => a.t), [3, 2, 1]);
+  const r = R.lookBack(l);
+  assert.equal(r.right, 1);
+  const text = R.reviewText(r);
+  assert.equal([...text.matchAll(/\[\[moment/g)].length, 3);
+  assert.ok(drills.drill(r.drill));
+  assert.match(text, /only how often the solver does it is known/);
+  assert.match(R.reviewFacts(r).join(), /cost in bb is not known/);
+  assert.match(R.reviewText(R.lookBack(flatten([{ hands: [turn({ g: "best", l: 0, a: 1 })] }]))), /Nothing here cost you/);
+});
+
+test("memory: habits of asking, struggles, and the player's own hand on it", () => {
+  let m = { list: [], gone: {}, heard: {} };
+  m = M.heard(m, "too long, keep it short please", null, NOW);
+  assert.match(m.list[0].text, /short answers/);
+  m = M.heard(m, "go deeper", null, NOW + 1);
+  assert.deepEqual(m.list.map((x) => x.id), ["l-deep"], "the opposite wish replaces it");
+  m = M.heard(m, "give me an example", null, NOW);
+  assert.equal(m.list.length, 1, "once is no habit");
+  m = M.heard(m, "I still don't get it", "turn-barrel", NOW);
+  m = M.explained(m, "turn-barrel", NOW);
+  const say = M.memoryLines(m, "turn-barrel")[0];
+  assert.match(say, /explained before: Turn barrels/);
+  assert.match(say, /found hard: Turn barrels/);
+  assert.ok(M.memoryLines(m)[0].length < 900);
+  m = { ...m, list: m.list.map((x) => (x.id === "e-turn-barrel" ? { ...x, text: "Mine", own: true } : x)) };
+  assert.equal(M.explained(m, "turn-barrel", NOW + 5).list.find((x) => x.id === "e-turn-barrel").text, "Mine");
+  assert.equal(M.explained({ ...m, list: [], gone: { "e-turn-barrel": NOW } }, "turn-barrel", NOW + 5).list.length, 0, "deleted stays deleted");
+  assert.ok(!M.mastered(m, "turn-barrel").list.some((x) => x.id === "s-turn-barrel"));
+  assert.deepEqual(M.memoryLines({ list: [], gone: {}, heard: {} }), []);
+});
+
+test("compare: other lines, distance and the clearest difference", () => {
+  assert.deepEqual(X.otherLines(["f", "f", "f", "r2.5", "f"]).map((l) => l.join(" ")), ["r2.5 f f f f", "f r2.5 f f f", "f f r2.5 f f", "f f f f r2.5"]);
+  assert.equal(X.otherLines(["f", "f", "f"]).length, 4);
+  assert.deepEqual(X.otherLines(["c", "r5"]), []);
+  assert.equal(X.apart({ r: 1 }, { f: 1 }), 1);
+  const a = [{ id: "equity", x: 0.6, text: "60%", unit: 0.05 }, { id: "spr", x: 2, text: "4.0", unit: 1 }];
+  const b = [{ id: "equity", x: 0.48, text: "48%", unit: 0.05 }, { id: "spr", x: 2.1, text: "4.3", unit: 1 }];
+  assert.equal(X.clearest(a, b, ["BTN", "BTN"]).id, "equity");
+  assert.equal(X.clearest(a, a, ["", ""]).small, true);
+});
+test("compare: draws two real preflop spots and one flop with two hands", async () => {
+  const notes = {};
+  const env = { memo: () => notes, note: (x) => Object.assign(notes, x), alive: () => true, go() {} };
+  const d = await decision("pf|f f f r2.5 f", "KdJc");
+  const x = await X.compareCard({}, { decision: d }, env);
+  assert.match(x.say, /First: .*Second: /);
+  assert.ok(notes.other.line);
+  const f = await decision("btn-bb4-Kd8c5h|", "AhKh");
+  const y = await X.compareCard({ other_hand: "QsQd" }, { decision: f }, env);
+  assert.match(y.say, /First: .*Second: /);
+});
+
+test("the checks see invented figures, a misread hand and strange cards", () => {
+  assert.deepEqual(K.strayFigures("It bets 62% and folds 12%", ["bets 62.4%"]), ["12%"]);
+  assert.deepEqual(K.strayFigures("between 60 and 62%", ["62%"]), ["60%"]);
+  assert.deepEqual(K.misread("You have top pair.", C.parse("AhKh"), C.parse("Kd8c5h")), []);
+  assert.deepEqual(K.misread("You have two pair.", C.parse("AhKh"), C.parse("Kd8c5h")), ["two pair"]);
+  assert.deepEqual(K.misread("If you have a flush, bet.", C.parse("AhKh"), C.parse("Kd8c5h")), []);
+  assert.deepEqual(K.strayCards("Watch the Q\u2660", C.parse("AhKh")), ["Qs"]);
+});
+test("the exactness line fits every kind of spot", async () => {
+  assert.match(facts.exactness(await decision("btn-bb4-Kd8c5h|", "AhKh")), /stored solution.*within 0\.3% of the pot/);
+  assert.match(facts.exactness(await decision("pf|c c f f f", "QhJh")), /three or more/);
+  assert.match(facts.exactness({ seats: [{}, {}, {}], pot: 3 }), /nothing here is solved/);
+});

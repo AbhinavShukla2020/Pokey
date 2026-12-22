@@ -1,6 +1,7 @@
 // More: calculators, the player's own hands, settings, storage, and what the solver can and cannot do.
 import { h, fill, bb, pct, toast } from "./util.js";
 import { go, icon } from "./app.js";
+import { memoryPart } from "./tutor-memory-view.js";
 import * as store from "./store.js";
 import { settings, setSetting } from "./settings.js";
 import { pages } from "./pages.js";
@@ -57,7 +58,8 @@ const settingsPart = () => [
   ),
   group("The tutor",
     h("div.mo-row.mo-wide", name("Speaks up under answers", "The solver's reasons always show. Claude adds to them, from your allowance."), seg([["all", "Every hand"], ["mistakes", "Mistakes"], ["ask", "When asked"]], settings().coach, (v) => setSetting("coach", v), "When the tutor speaks up")),
-    toggle("socratic", "Question first", "It asks you one question before it explains")),
+    toggle("socratic", "Question first", "It asks you one question before it explains"),
+    memoryPart()),
 ];
 
 /* ---------- data ---------- */
