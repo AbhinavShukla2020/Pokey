@@ -50,7 +50,8 @@ fn compare(bk: &Buckets, sp: &Spot, secs: &[f32], solve: f64) {
     let pot = s.pot() as f64;
     let make = || Multi::new(s, &board, &ranges, rake, &[]).unwrap();
     let shape = make();
-    let mut x = Exact::new(s, &board, &ranges, rake, &|_, p| shape.at(p).acts.clone(), &later_menu);
+    let build = || Exact::new(s, &board, &ranges, rake, &|_, p| shape.at(p).acts.clone(), &later_menu);
+    let mut x = build();
     let t = Instant::now();
     println!("\n{} {} | pot {pot} stacks {:?} | {:?} combos | {} nodes on the street, {} in all", sp.name, sp.board, &s.stack[..s.n as usize], x.seats.iter().map(|&p| x.hands[p].w.len()).collect::<Vec<_>>(), shape.nodes.len(), x.nodes.len());
     let mut evs = vec![];
@@ -68,9 +69,17 @@ fn compare(bk: &Buckets, sp: &Spot, secs: &[f32], solve: f64) {
             println!("         turn alone: exact {} estimate {} | river alone: exact {} | unknown {}", pct(&of(&|g| g.street), pot), pct(&est.iter().map(|g| g.street).collect::<Vec<_>>(), pot), pct(&of(&|g| g.later), pot), est.iter().map(|g| format!("{:.1}%", g.unknown * 100.0)).collect::<Vec<_>>().join("/"));
         }
         evs = of(&|g| g.ev);
+        if board.len() == 4 && solve > 0.0 && sec == secs[secs.len() - 1] {
+            // At the table the river is solved again when it comes: keep the turn play, solve every river.
+            let mut y = build();
+            y.fixed = f.first();
+            y.solve(3000, Duration::from_secs_f64(solve / 3.0), pot * 0.002);
+            let g: Vec<f64> = y.gains(&Solved, false).iter().map(|g| g.total).collect();
+            println!("         same turn play, every river then solved exactly ({} its): {}", y.iter, pct(&g, pot));
+        }
     }
     if solve > 0.0 {
-        let left = x.solve(3000, Duration::from_secs_f64(solve), pot * 0.001);
+        let left = x.solve(3000, Duration::from_secs_f64(solve), pot * if board.len() == 4 { 0.002 } else { 0.001 });
         let v: Vec<f64> = x.seats.iter().map(|&p| x.ev(p, &Solved, [false; 2])).collect();
         println!("  exact solve: {} its, worst gain {:.2}% | values {} | fast values {}", x.iter, left / pot * 100.0, pct(&v, pot), pct(&evs, pot));
     }

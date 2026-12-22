@@ -396,7 +396,7 @@ impl Fast {
     pub fn new(x: &Exact, m: &Multi, bk: &Buckets) -> Fast {
         let mut f = Fast { first: HashMap::new(), later: HashMap::new(), rows: vec![] };
         // One river card of each kind, to look the strategies up with.
-        let mut kind = [None; 4];
+        let mut kind = [None; 52];
         if x.board.len() == 4 {
             for r in &x.runs {
                 let c = r.card.unwrap();
