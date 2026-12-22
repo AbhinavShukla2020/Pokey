@@ -34,7 +34,7 @@ export async function show(el, opt, ctx) {
 function list(el, ctx, ix) {
   const kinds = [...new Set(ix.map((x) => x.kind))].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
   fill(el, h("div.mw-list",
-    h("p.soft.mw-lead", "Pots with three or more players, solved beforehand. With this many players no solver can promise a perfect answer, so each flop says how much of the pot a single player was still found to gain by playing differently."),
+    h("p.soft.mw-lead", "Pots with three or more players, solved beforehand. With this many players no solver can promise a perfect answer, so each flop says how much of the pot a single player might still gain by playing differently."),
     kinds.map((k) => {
       const mine = ix.filter((x) => x.kind === k);
       return h("section", h("h2", NAMES[k] || cap(k) + "s"), [...new Set(mine.map((x) => x.match))].map((m) => {
