@@ -952,7 +952,7 @@ impl Multi {
             plain: true,
             met: Default::default(),
         };
-        let samples = 1 << 12;
+        let samples = 1 << 10;
         // Everyone's average play first, then the same deals after the attacker has trained.
         let before = best.value(bk, p, samples, seed ^ 5);
         let mine: Vec<usize> = (0..best.nodes.len()).filter(|&i| best.nodes[i].player == p).collect();
