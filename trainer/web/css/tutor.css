@@ -1,7 +1,7 @@
 /* tutor: a side panel on a computer, a sheet on a phone */
 .tutor{position:fixed;inset:0 0 0 auto;width:min(420px,100vw);z-index:30;background:var(--bg);border-inline-start:1px solid var(--line);display:flex;flex-direction:column;overscroll-behavior:contain}
 .tutor[hidden],.tscrim[hidden],.tutor [hidden]{display:none!important}
-.tscrim{position:fixed;inset:0;z-index:29;background:var(--veil)}
+.tscrim{touch-action:none;position:fixed;inset:0;z-index:29;background:var(--veil)}
 .thead{display:flex;align-items:center;gap:2px;padding:12px 8px 10px 16px;border-bottom:1px solid var(--line)}
 .thead h2{font-size:22px}.tsub{font-size:14px;margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ticon{width:44px;padding:0;flex:none}.ticon[aria-pressed=true]{background:var(--panel)}
@@ -23,15 +23,15 @@
 .terr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 10px;align-items:center;background:var(--panel);border-radius:var(--r);padding:8px 10px 8px 14px;min-height:60px}.terr .ico{color:var(--warn)}.terr p{margin:0;font-size:15px;line-height:1.35}
 .tjump-at{position:relative;height:0;z-index:2}.tjump{position:absolute;left:50%;bottom:10px;translate:-50% 0;border-radius:99px;box-shadow:0 4px 14px #0002}.tjump svg{width:18px;height:18px}
 .tchips{display:flex;flex-wrap:wrap;gap:6px;padding:4px 16px 10px}
-.tchips .chip-btn{white-space:normal;text-align:start;border-radius:18px;line-height:1.3;padding:6px 13px}.tchips .chip-btn:hover{border-color:var(--soft)}
-.tform{display:flex;gap:8px;align-items:flex-end;padding:10px 16px calc(12px + var(--safe));border-top:1px solid var(--line)}
+.tchips .chip-btn{white-space:normal;text-align:start;border-radius:18px;line-height:1.3;padding:6px 13px}@media(hover:hover){.tchips .chip-btn:hover{border-color:var(--soft)}}
+.tform{display:flex;gap:8px;align-items:flex-end;padding:10px 16px calc(12px + max(0px,var(--safe) - var(--kb,0px)));border-top:1px solid var(--line)}
 .tform textarea{resize:none;line-height:1.4;min-height:48px;padding-block:12px}.tsend{flex:none;width:48px;min-height:48px;padding:0}:is(.tsend,.co-send).is-stop svg{fill:currentColor}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
 .ho{background:var(--panel);border-radius:var(--r);padding:14px 8px 8px}.ho[hidden]{display:none}.ho-sum{margin:0 10px 8px;font:800 21px/1.15 var(--disp);text-wrap:balance}.ho ul{list-style:none;margin:0;padding:0}
-.ho button{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;min-height:46px;padding:5px 10px;border:0;border-radius:var(--r2);background:none;text-align:start;cursor:pointer}.ho button:hover{background:var(--tint)}.ho button>.soft:first-child{font-size:15px}.ho-mark{font-weight:700;text-align:end;font-size:15px;line-height:1.2}.ho-mark small{display:block;font-weight:500}
+.ho button{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;min-height:46px;padding:5px 10px;border:0;border-radius:var(--r2);background:none;text-align:start;cursor:pointer}@media(hover:hover){.ho button:hover{background:var(--tint)}}.ho button>.soft:first-child{font-size:15px}.ho-mark{font-weight:700;text-align:end;font-size:15px;line-height:1.2}.ho-mark small{display:block;font-weight:500}
 /* past chats, with the cards they were about */
 .tmark{display:grid;place-items:center;min-width:60px;color:var(--soft)}.tmark .cards{gap:3px}
-.tpast{list-style:none;margin:0 -8px;padding:0;display:grid;gap:2px}.tpast li{display:flex;align-items:center;gap:4px;border-radius:var(--r2)}.tpast li:hover{background:var(--panel)}
+.tpast{list-style:none;margin:0 -8px;padding:0;display:grid;gap:2px}.tpast li{display:flex;align-items:center;gap:4px;border-radius:var(--r2)}@media(hover:hover){.tpast li:hover{background:var(--panel)}}
 .tpick{flex:1;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:1px 12px;align-items:center;text-align:start;border:0;background:none;padding:10px 4px 10px 8px;cursor:pointer;min-height:64px;border-radius:var(--r2)}
 .tpick .tmark{grid-row:1/3}.tpick b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;align-self:end}.tpick>span.soft{grid-area:2/2/3/4;font-size:14px;line-height:1.3;align-self:start;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tpick small{grid-area:1/3;white-space:nowrap}
 .tpick>span.soft:empty{display:none}

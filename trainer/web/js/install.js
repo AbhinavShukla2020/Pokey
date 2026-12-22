@@ -35,6 +35,8 @@ function register() {
 
 if (!hosted()) {
   if (canWork()) register();
+  // From the home screen the browser agrees to keep what the app stores, instead of clearing it when room runs short.
+  if (installed()) navigator.storage?.persist?.().catch(() => {});
   addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
     offer = e;
@@ -73,7 +75,7 @@ export function installHint() {
         redraw();
       } }, "Install"))] : []),
       h("div.steps-two", ios ? iphone : android ? droid : [iphone, droid]),
-      ...(android ? [] : [h("p.soft", h("small", "On an iPhone the installed app keeps its own history. Sign in there to see the same hands."))]),
+      ...(android ? [] : [h("p.soft", h("small", "In Safari, a site you have not opened for a week can lose what it saved, your hands too. On the home screen, or signed in, they are kept. The installed app has its own history: sign in there to see the same hands."))]),
     );
   };
   hints.add(draw);

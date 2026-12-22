@@ -122,7 +122,11 @@ const within = (p, ms) => new Promise((res, rej) => {
 async function together(q, target, spentMs, maxMs, each) {
   const lost = (e) => Object.assign(e, { lost: true });
   const safe = (p, ms = 20000) => within(p, ms).catch((e) => { throw lost(e); });
-  crew ||= Array.from({ length: wanted() }, recruit);
+  try {
+    crew ||= Array.from({ length: wanted() }, recruit);
+  } catch (e) {
+    throw lost(e); // a page can also be forbidden to start them
+  }
   await safe(Promise.all(crew.map((h) => h.up)), 4000);
   await safe(Promise.all(crew.map((h) => h.ask({ id: 1, req: { ...q, op: "solve" } }))));
   const n = new Float32Array(share(CARDS))[0];
@@ -220,7 +224,7 @@ onmessage = async ({ data: m }) => {
           if (!e.lost) throw e;
           // Go on without helpers, from the start.
           alone = true;
-          crew.forEach((h) => h.end());
+          crew?.forEach((h) => h.end());
           crew = null;
           call({ ...q, op: "solve" });
         }

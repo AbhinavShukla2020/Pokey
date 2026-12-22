@@ -126,6 +126,16 @@ async function viaClaude(sample, turns, { onText, onTool, signal, tools, effort 
   return { text: r.text, truncated: !!r.truncated, model: r.modelApplied || null };
 }
 
+/** The server sends something every 15 seconds, also while Claude thinks. After this long without a word the connection is
+ *  gone, as happens when a phone had the app in the background, and nothing would ever say so. */
+const QUIET = 40;
+/** `p`, or a failure after `QUIET` seconds, counted in ticks: time the page spent frozen is no silence of the server's. */
+const heard = (p) => new Promise((res, rej) => {
+  let n = 0;
+  const t = setInterval(() => ++n >= QUIET && rej(new Error("silence")), 1000);
+  p.then(res, rej).finally(() => clearInterval(t));
+});
+
 /** Read server-sent events off a response: yields {event, data}. */
 async function* events(res) {
   const dec = new TextDecoder();
@@ -133,7 +143,7 @@ async function* events(res) {
   let buf = "";
   try {
     for (;;) {
-      const { value, done } = await reader.read();
+      const { value, done } = await heard(reader.read());
       buf += dec.decode(value, { stream: !done });
       if (done) buf += "\n\n";
       const parts = buf.split(/\r?\n\r?\n/);

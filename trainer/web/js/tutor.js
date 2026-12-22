@@ -516,6 +516,8 @@ function build() {
   }
   phone.addEventListener("change", shape);
   window.visualViewport?.addEventListener("resize", shape);
+  // An iPhone also pushes the page up under the keyboard, without changing any size.
+  window.visualViewport?.addEventListener("scroll", () => el.hidden || shape());
 
   function close() {
     if (el.hidden || docked) return;
