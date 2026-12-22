@@ -3,7 +3,7 @@
 // Parts of fixed height keep the place a picture was promised while it loads (see HOLES in tutor-show.js).
 import { h, fill, bb, pct, signed } from "./util.js";
 import { className, name, parse, prettyAll, pretty, RANKS, rank, suit, symbol, SUITS, classOf } from "./cards.js";
-import { STREETS, actColor, actLabel, isAggro } from "./model.js";
+import { STREETS, actColor, actLabel, isAggro, price } from "./model.js";
 import { mixFill, rangeGrid } from "./grid.js";
 import { card, cardRow } from "./table.js";
 import { classes, ev2, shade } from "./study-kit.js";
@@ -388,7 +388,7 @@ async function odds(a, ctx) {
   } else {
     if (!(d?.toCall > 0)) no("There is no bet to call here.");
     bet = d.toCall;
-    before = d.pot - d.toCall;
+    before = price(d).win - d.toCall; // without the part of a bet above the player's stack
     // Only a plain first bet has a simple minimum defence.
     first = d.street > 0 && d.seats[d.hero.seat].bet < 0.01;
   }

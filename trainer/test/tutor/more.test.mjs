@@ -259,3 +259,57 @@ Board [Kd 8c 5h 2s 9d]
   assert.equal(out.skipped, 2, "the sampled turn and the open river");
   assert.equal(out.list[1].x, 0.004);
 });
+
+test("a deleted chat stays deleted, whatever was still on its way", async () => {
+  const store = await load("store.js");
+  const c = new tutor.Chat({ kind: "topic", title: "Odds", facts: [] });
+  c.turns.push({ role: "user", text: "Hello" }, { role: "assistant", text: "[[table]]" });
+  c.save();
+  assert.ok(store.get("chats", c.id));
+  c.noteShown(1, "table", { ok: true }); // saves in a moment
+  store.remove("chats", c.id);
+  c.forget();
+  await new Promise((r) => setTimeout(r, 500));
+  c.save();
+  assert.equal(store.get("chats", c.id) ?? null, null);
+});
+test("the last practice run is one, not a sitting at the table", async () => {
+  const store = await load("store.js");
+  const hands = Array.from({ length: 6 }, (_, i) => turn({ t: NOW + i }));
+  store.put("sessions", "run", { start: NOW, mode: "drill", drill: "turn-barrel", hands });
+  store.put("sessions", "table", { start: NOW + 9e6, mode: "play", drill: "play", hands: hands.slice(0, 5) });
+  assert.match(R.lastRun().words, /^6 hands/);
+});
+test("a short-stacked hand from the player's own games is opened again as it was", async () => {
+  for (const stacks of [Array(6).fill(40), [100, 37.5, 100, 100, 100, 62]]) {
+    const line = ["f", "f", "f", "r2.5", "f"];
+    const pf = await engine.preflop(line, { stacks });
+    const d = model.preflopDecision(pf, line, C.parse("Kh7c"), { drill: "review", title: "BB vs BTN" });
+    const back = await drills.replay(JSON.parse(JSON.stringify(model.attempt(d, 1))));
+    assert.deepEqual(back.seats.map((s) => s.stack + s.bet), stacks, d.key);
+    assert.deepEqual([back.acts, back.freq], [d.acts, d.freq], d.key);
+    assert.match(drills.cardId(model.attempt(d, 1)), /^[A-Za-z0-9_-]{1,120}$/);
+  }
+});
+
+test("the tutor is told the grade the player saw, also for an answer without a size", async () => {
+  const acts = [{ t: "x" }, { t: "b", to: 2 }, { t: "b", to: 8 }];
+  const d = { ...(await decision("btn-bb4-Kd8c5h|", "AhQh", "BTN").catch(() => decision("pf|f f f", "AhQh"))), street: 1, board: C.parse("Kd8c5h"), acts, freq: [0.1, 0.85, 0.05], ev: [1, 3, 1.5], pot: 5.5, toCall: 0, view: null };
+  assert.equal(model.grade(d, 2, { simple: 1 }).grade, "best");
+  assert.notEqual(model.grade(d, 2).grade, "best");
+  const c = new tutor.Chat({ kind: "decision", decision: d, chosen: 2, sm: 1 });
+  assert.equal(c.attempt.g, "best");
+  const said = facts.decisionFacts(d, 2, [], { simple: 1 }).find((x) => /^The player chose/.test(x));
+  assert.match(said, new RegExp(`Grade: ${model.GRADES.best.label}`));
+  assert.match(said, /without a size/);
+  assert.doesNotMatch(facts.suggestions({ kind: "decision", decision: d, chosen: 2, sm: 1 })[0], /better than/);
+});
+
+test("the picture of the price leaves out what the player cannot win", async () => {
+  const { PICTURES } = await load("tutor-pictures.js");
+  // A bet of 80 into 20, with 30 behind: 30 to win 50.
+  const d = { kind: "postflop", key: "x|", street: 3, board: C.parse("Kd8c5h2s2d"), pot: 100, toCall: 30, seats: [{ name: "BB", stack: 30, bet: 0 }, { name: "BTN", stack: 20, bet: 80 }], hero: { seat: 0, cards: C.parse("Kh7h") }, history: [], acts: [{ t: "f" }, { t: "c", to: 30 }], freq: [0, 1] };
+  assert.equal(model.price(d).need, 0.375);
+  const { say } = await PICTURES.odds({}, { kind: "decision", decision: d }, {});
+  assert.match(say, /calling 30 to win 50 needs 37\.5% equity/);
+});

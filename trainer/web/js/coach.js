@@ -45,7 +45,7 @@ const answers = new Map();
 /** The cards keep their suits after the flop, where they matter. */
 export const spotKey = (ctx) => {
   const d = ctx.decision;
-  return `${d.key}|${d.street ? names([...d.board, ...[...d.hero.cards].sort((a, b) => b - a)]) : className(classOf(...d.hero.cards))}|${ctx.chosen}|${settings().stakes}${settings().money ? "|money" : ""}`;
+  return `${d.key}|${d.street ? names([...d.board, ...[...d.hero.cards].sort((a, b) => b - a)]) : className(classOf(...d.hero.cards))}|${ctx.chosen}${ctx.sm ? "|sm" : ""}|${settings().stakes}${settings().money ? "|money" : ""}`;
 };
 const stored = () => {
   const l = store.get("meta", DOC)?.list;

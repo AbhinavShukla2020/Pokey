@@ -507,7 +507,7 @@ function feedback(e, { onSimilar, onStar, brief } = {}) {
   const label = g.close ? "Good, it is close" : GRADES[g.grade].label; // never "close call": that is an action here
   const sizes = simple && best.all.length > 1 && isAggro(d.acts[top]) && share(best) > 0.1 ? `When it ${d.acts[top].t === "b" ? "bets" : "raises"}, the solver mostly ${d.acts[top].allin ? "goes all-in" : d.acts[top].t === "b" ? `bets ${actLabel(d.acts[top], { pot: d.pot }).slice(4)} of the pot` : `makes it ${unit().say(d.acts[top].to)}`}.` : null;
   hush();
-  const coach = (coaching = coachPanel({ kind: "decision", decision: d, chosen: i }, { score: g.score, auto: !brief }));
+  const coach = (coaching = coachPanel({ kind: "decision", decision: d, chosen: i, ...(simple && { sm: 1 }) }, { score: g.score, auto: !brief }));
   const tools = h("div.wrap.pr-tools");
   if (onSimilar) tools.append(btn(".small", "Similar spot", onSimilar));
   if (onStar) {
@@ -571,8 +571,14 @@ function today() {
   const past = [...(was?.past || []), ...(was?.done ? [{ day: was.day, done: was.done, right: was.right, work: was.work?.drill }] : [])].slice(-60);
   return { kind: "daily", day: day(), size: todo.length, todo, done: 0, right: 0, why, repeats: todo.filter((x) => x.t === "card").length, past };
 }
-function tickOff(item, right) {
-  const t = today();
+/** The plan a session was begun with. One that goes on past midnight still belongs to the day it began. */
+const planFor = (date) => {
+  const t = store.get("meta", "daily");
+  return t?.day === date && Array.isArray(t.todo) ? t : date === day() ? today() : null;
+};
+function tickOff(item, right, date) {
+  const t = planFor(date);
+  if (!t) return;
   const i = t.todo.findIndex((x) => JSON.stringify(x) === JSON.stringify(item));
   const todo = t.todo.filter((_, j) => j !== (i < 0 ? 0 : i));
   store.put("meta", "daily", { ...t, todo, done: t.done + 1, right: t.right + (right ? 1 : 0) });
@@ -581,12 +587,12 @@ function startDaily(el, exit) {
   const t = today();
   store.put("meta", "daily", t); // the same plan if the session is left and opened again
   if (!t.todo.length) return start(el, { mode: "endless", title: "Endless", exit });
-  start(el, { mode: "daily", title: "Today's session", exit, todo: t.todo });
+  start(el, { mode: "daily", title: "Today's session", exit, todo: t.todo, date: t.day });
 }
 /** Keep the one thing to work on with the day. A later part of the same day only replaces it with something of its own. */
-function closeDay(one, run) {
-  const t = today();
-  if (one || !t.work) store.put("meta", "daily", { ...t, work: one ? { drill: one.drill, text: one.text } : null, last: run.id });
+function closeDay(one, run, date) {
+  const t = planFor(date);
+  if (t && (one || !t.work)) store.put("meta", "daily", { ...t, work: one ? { drill: one.drill, text: one.text } : null, last: run.id });
 }
 const workOn = (one, exit, full) => (one || full) && h("div.panel.pr-work", h("h2", one ? `${one.wrong > 1 ? "Work on" : "One miss"}: ${lower(nameOf(one.drill))}` : "Nothing stands out"), h("p", one ? one.text : "Every answer was one the solver plays. The next session leans on harder spots."),
   one && drill(one.drill)?.available !== false && drill(one.drill) && btn("", "Drill it now", () => (exit(), go("practice", { drill: one.drill }))));
@@ -594,10 +600,10 @@ const workOn = (one, exit, full) => (one || full) && h("div.panel.pr-work", h("h
 /* ---------- the trainer ---------- */
 
 /**
- * mode: "drill" | "endless" | "review" | "hand" | "daily" | "ranges". Returns {stop()}. `todo`: the spots left today.
+ * mode: "drill" | "endless" | "review" | "hand" | "daily" | "ranges". Returns {stop()}. `todo`: the spots left in the session of `date`.
  * One screen: status line, table, feedback, and a dock with the buttons at the bottom.
  */
-function trainer(el, { mode, d: chosen, title, exit, todo }) {
+function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
   const run = new Run(mode === "hand" ? "full-hand" : mode === "drill" ? chosen.id : mode, mode);
   const length = mode === "daily" ? todo.length : mode === "review" || mode === "hand" ? 0 : settings().setLength || 0;
   const feed = { hand: () => null, endless: mixFeed, review: reviewFeed, ranges: rangeFeed, daily: () => dailyFeed(todo), drill: () => drillFeed(chosen) }[mode]();
@@ -740,7 +746,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo }) {
     if (settings().autoNext && e.right && !last) auto = setTimeout(onward, 1600);
   }
   /** Today's list gets shorter with every answer, so a session can be left and picked up again. */
-  const note = (d, right) => mode === "daily" && d.item && tickOff(d.item, right);
+  const note = (d, right) => mode === "daily" && d.item && tickOff(d.item, right, date);
   /** While the player thinks: the figures that matter, how it came to this, and how the day is going. */
   const wideHint = (d) => {
     const me = d.seats[d.hero.seat];
@@ -972,14 +978,15 @@ function trainer(el, { mode, d: chosen, title, exit, todo }) {
       return;
     }
     // Today's session may have been played in parts: its summary covers all of them.
-    const part = mode === "daily" ? flatten(store.all("sessions").filter((x) => x.mode === "daily" && day(x.start) === day())) : [];
-    const said = mode === "daily" ? store.all("sessions").filter((x) => x.mode === "daily" && day(x.start) === day()).flatMap((x) => x.asks || []) : [];
+    const parts = mode === "daily" ? store.all("sessions").filter((x) => x.mode === "daily" && day(x.start) === date) : [];
+    const part = flatten(parts);
+    const said = parts.flatMap((x) => x.asks || []);
     const one = part.length > 0 && oneThing(part, DRILLS);
     const rows = part.length ? part.map((a) => [a.d, a.score, a.l || 0]) : run.all.map((e) => [e.d.drill, e.g.score, e.g.loss || 0]);
     const mean = (l) => String(Math.round(sum(l.map((x) => x[1])) / l.length));
     rows.forEach((x) => by.set(x[0], [...(by.get(x[0]) || []), x]));
     const [q1, q2] = said.length ? [sum(said.map((x) => x.ok)), said.length] : [right2, asked];
-    if (mode === "daily") closeDay(one, run);
+    if (mode === "daily") closeDay(one, run, date);
     fill(stage, mode === "daily" && workOn(one, exit, length && count >= length), h("div.pr-sum",
       h("div", h("b.num", mean(rows)), h("span", "score out of 100")),
       h("div", h("b.num", String(rows.length)), h("span", rows.length === 1 ? "spot" : "spots")),
@@ -995,7 +1002,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo }) {
       wrong.length > 10 && h("p.soft", `The ten worst of ${wrong.length}. The others come back in Review mistakes.`),
       wrong.length ? list(wrong.slice(0, 10)) : h("p.soft", "Every answer was one the solver plays. Try a harder drill or the endless mix.")));
     if (mode === "daily") {
-      const more = store.get("meta", "daily")?.todo?.length;
+      const more = date === day() && store.get("meta", "daily")?.todo?.length;
       const on = btn(".main", more ? `Carry on, ${more} left` : "Play on in the endless mix", () => (gone = true, more ? startDaily(el, exit) : start(el, { mode: "endless", title: "Endless", exit })));
       fill(dock, on, btn("", "All drills", exit));
       if (!more) upNext(on, () => (gone = true));
@@ -1293,7 +1300,8 @@ async function review(el, a, exit) {
   try {
     const d = await replay(a);
     if (!el.isConnected) return;
-    const e = { d, i: Math.min(a.a, d.acts.length - 1), a, g: grade(d, Math.min(a.a, d.acts.length - 1)) };
+    const i = Math.min(a.a, d.acts.length - 1);
+    const e = { d, i, a, g: grade(d, i, { simple: a.sm }) };
     fill(el, h("div.pr.split.done", h("div.pr-bar", h("b.pr-name", "Hand from your history")), h("div.pr-stage", h("div.pr-spot", h("b", d.title), h("span.soft", story(d))), pokerTable(d)), h("div.pr-side.split-side", feedback(e)), h("div.pr-dock", told(e), btn(".main", "Back to practice", exit))));
   } catch (e) {
     fill(el, h("div.load", h("h2", "This hand cannot be opened"), h("p", e.message), btn("", "Back to practice", exit)));

@@ -100,6 +100,7 @@ function liveHand(onPlayed) {
   async function next() {
     coach?.stop();
     coach = null;
+    cur = null; // a key pressed while the next hand is dealt must not answer the last one again
     chosen = null;
     try {
       cur = await newSpot();
@@ -123,7 +124,7 @@ function liveHand(onPlayed) {
     draw();
     onPlayed();
   }
-  const more = () => go("practice", { drill: cur.spot.drill });
+  const more = (spot) => go("practice", { drill: spot.drill });
   function draw() {
     changed = performance.now();
     const { d, spot } = cur;
@@ -148,7 +149,7 @@ function liveHand(onPlayed) {
     if (g.loss >= 0.005) top.children[1].append(` Your choice costs about ${unit().money ? unit().say(g.loss) : `${g.loss.toFixed(2)} bb`}.`);
     top.classList.add("land");
     fill(el, top, table, h("div.hm-dock", toldActs(d.acts, d.freq, { own: unit(), ev: settings().showEv && d.ev, chosen }), h("button.btn.main", { type: "button", onclick: (e) => !quick(e) && next() }, "Next hand")), after);
-    fill(after, h("div.land", tutor, h("button.btn", { type: "button", onclick: more }, count > 2 ? "Keep going in practice" : "Practise this spot")));
+    fill(after, h("div.land", tutor, h("button.btn", { type: "button", onclick: () => more(spot) }, count > 2 ? "Keep going in practice" : "Practise this spot")));
   }
   const keys = (e) => {
     if (!cur || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("input,select,textarea,[role=dialog]")) return;

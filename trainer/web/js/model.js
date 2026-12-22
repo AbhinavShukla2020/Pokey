@@ -7,12 +7,17 @@ export const SEATS = { 2: ["BB", "BTN"], 3: ["SB", "BB", "BTN"], 4: ["SB", "BB",
   7: ["SB", "BB", "UTG", "LJ", "HJ", "CO", "BTN"], 8: ["SB", "BB", "UTG", "UTG1", "LJ", "HJ", "CO", "BTN"] };
 /** Seats in the order they act preflop. */
 export const order = (n) => (n === 2 ? [1, 0] : [...Array.from({ length: n - 2 }, (_, i) => i + 2), 0, 1]);
-/** The name of a spot before the flop: "pf|f f r2.5", with "|40" for other stacks than 100 bb and "|100|8" for other tables than six seats. */
-export const preKey = (line, stack = 100, n = 6) => "pf|" + line.join(" ") + (n !== 6 ? `|${stack}|${n}` : stack !== 100 ? "|" + stack : "");
-/** {line, stack, players} of such a name, or null for any other. */
+/**
+ * The name of a spot before the flop: "pf|f f r2.5", with "|40" for other stacks than 100 bb and "|100|8" for other tables
+ * than six seats. Stacks that differ, as in the player's own hands, are listed by seat at the end: "|100|6|100,37.5,...".
+ */
+export const preKey = (line, stack = 100, n = 6) => "pf|" + line.join(" ") + (Array.isArray(stack) ? (stack.some((x) => x !== stack[0]) ? `|100|${n}|${stack.join()}` : preKey([], stack[0], n).slice(3))
+  : n !== 6 ? `|${stack}|${n}` : stack !== 100 ? "|" + stack : "");
+/** {line, stack, players} of such a name, with `stacks` where they differ, or null for any other. */
 export function readPreKey(k) {
-  const [id, line = "", stack, n] = String(k || "").split("|");
-  return id === "pf" ? { line: line.split(" ").filter(Boolean), stack: +stack || 100, players: +n || 6 } : null;
+  const [id, line = "", stack, n, each] = String(k || "").split("|");
+  const stacks = each?.split(",").map(Number);
+  return id === "pf" ? { line: line.split(" ").filter(Boolean), stack: +stack || 100, players: +n || 6, ...(stacks?.length === +n && stacks.every((x) => x > 0) && { stacks }) } : null;
 }
 export const STREETS = ["Preflop", "Flop", "Turn", "River"];
 
@@ -60,7 +65,7 @@ export function preflopDecision(pf, line, cards, extra = {}) {
   const names = SEATS[n];
   const k = classOf(...cards);
   return {
-    kind: "preflop", key: preKey(line, 100, n), street: 0, board: [], line,
+    kind: "preflop", key: preKey(line, pf.seats.map((s) => Math.round((s.stack + s.bet) * 100) / 100), n), street: 0, board: [], line,
     pot: pf.pot, toCall: pf.toCall,
     seats: pf.seats.map((s, i) => ({ name: names[i], stack: s.stack, bet: s.bet, folded: s.folded, button: i === n - 1, hero: i === pf.seat })),
     hero: { seat: pf.seat, cards },

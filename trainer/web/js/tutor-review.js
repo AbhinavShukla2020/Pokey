@@ -70,7 +70,7 @@ export function reviewFacts(r, what = "run") {
 /* ---------- the last run ---------- */
 
 export function lastRun() {
-  const s = store.all("sessions").filter((x) => Array.isArray(x.hands) && x.hands.length >= 5 && x.mode !== "quiz").sort((a, b) => (b.start || 0) - (a.start || 0))[0];
+  const s = store.all("sessions").filter((x) => Array.isArray(x.hands) && x.hands.length >= 5 && !["quiz", "play"].includes(x.mode)).sort((a, b) => (b.start || 0) - (a.start || 0))[0];
   if (!s) return null;
   const list = flatten([s]);
   const n = costliest(list).length;

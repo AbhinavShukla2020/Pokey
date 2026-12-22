@@ -1,6 +1,7 @@
 // The solver, from the page's side. One worker answers quick questions, the other one solves.
 
-export function start(files) {
+/** `lost()` is told when the worker is gone for good: its script did not load, or the browser ended it. */
+export function start(files, lost) {
   const url = new URL("./worker.js", import.meta.url);
   const w = new Worker(url);
   const wait = new Map();
@@ -22,6 +23,8 @@ export function start(files) {
     up.rej(broken);
     wait.forEach((p) => p.rej(broken));
     wait.clear();
+    w.terminate?.();
+    lost?.();
   };
   const at = (f) => new URL("../data/" + f, import.meta.url).href;
   w.postMessage({ boot: true, wasm: at("engine.wasm"), preflop: files.preflop && at("preflop.bin") });
@@ -40,8 +43,9 @@ export function start(files) {
 
 let quick;
 let heavy;
-export const engine = () => (quick ??= start({ preflop: true }));
-const solver = () => (heavy ??= start({}));
+// A worker that is gone makes room, so that asking again starts another one.
+export const engine = () => (quick ??= start({ preflop: true }, () => (quick = null)));
+const solver = () => (heavy ??= start({}, () => ((heavy = null), (live.info = null))));
 
 /** What each preflop action is worth, for the common lines ("6|100|f f r2.5" -> [act][class], 0.01 bb). */
 let prices;

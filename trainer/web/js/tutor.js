@@ -3,7 +3,7 @@
 //   openTutor(ctx)          opens the panel. The same hand opens the same chat again.
 //   tutorButton(ctx, label) a button that does so
 //   explainInline(ctx)      a short explanation written in place, with a way to carry on in the chat
-//   ctx: {kind: "decision", decision, chosen} or {kind: "topic", title, facts: [string], opener, place}
+//   ctx: {kind: "decision", decision, chosen, sm: 1 when the answer had no size} or {kind: "topic", title, facts: [string], opener, place}
 //        place: the spot a topic is about, so pictures can show it: {line, stack, players} before the flop,
 //        {flop, steps} for a stored flop, and {tree, steps, names, title} for one solved here (that is not stored)
 //
@@ -130,7 +130,7 @@ export class Chat {
       const d = ctx.decision;
       const cs = holeCards(d);
       this.title ||= [cs && className(classOf(...cs)), d.title].filter(Boolean).join(", ") || "A hand";
-      if (!this.attempt && cs && d.acts[ctx.chosen]) this.attempt = attempt(d, ctx.chosen);
+      if (!this.attempt && cs && d.acts[ctx.chosen]) this.attempt = attempt(d, ctx.chosen, ctx.sm ? { sm: 1 } : {});
     }
   }
 
@@ -138,7 +138,7 @@ export class Chat {
   prepare() {
     return (this.ready ??= (async () => {
       const d = this.ctx.decision;
-      if (d && !this.facts) this.facts = decisionFacts(d, this.ctx.chosen, await limit(gather(d, this.ctx.chosen), 12000, []));
+      if (d && !this.facts) this.facts = decisionFacts(d, this.ctx.chosen, await limit(gather(d, this.ctx.chosen), 12000, []), { simple: this.ctx.sm });
       else if (!d && this.attempt) await limit(this.rebuild(), 8000, null);
       this.facts ||= [];
       this.tell();
@@ -148,7 +148,7 @@ export class Chat {
   /** Get the hand of a stored chat back from the solver. A turn or river may take longer than an answer can wait. */
   rebuild() {
     return (this.back ??= drillsReady().then((m) => m?.replay?.(this.attempt)).then((d) => {
-      if (d?.acts && !this.ctx.decision) this.ctx = { kind: "decision", decision: d, chosen: this.attempt.a };
+      if (d?.acts && !this.ctx.decision) this.ctx = { kind: "decision", decision: d, chosen: this.attempt.a, ...(this.attempt.sm && { sm: 1 }) };
     }).catch(() => {}));
   }
   /** What came of the markers in one answer: {marker: {say, ...}} */
@@ -172,7 +172,14 @@ export class Chat {
   tell() {
     this.watchers.forEach((f) => f());
   }
+  /** The player deleted it: what is still on its way must not bring it back. */
+  forget() {
+    this.gone = true;
+    clearTimeout(this.later);
+    this.stop();
+  }
   save() {
+    if (this.gone) return;
     // An explanation under a result is kept only once the player carries on from it.
     if (this.quiet || !this.turns.some((t) => t.role === "assistant")) return;
     store.put("chats", this.id, {
@@ -202,6 +209,7 @@ export class Chat {
   /** Ask a question. `note` adds an instruction the player does not see. */
   async send(text, { note, effort = "medium", lookups = true, lead } = {}) {
     if (this.live || !text.trim()) return;
+    this.gone = false; // asking on makes it a chat again
     this.turns.push({ role: "user", text: text.trim().slice(0, 4000), ...(lead && { lead: true }) }); // lead: asked by the app
     const own = !note && more.reply(this.turns.at(-1).text, this);
     if (own) {
@@ -444,9 +452,11 @@ function build() {
             setTimeout(() => { delete del.dataset.sure; del.textContent = "Delete"; }, 3000);
             return;
           }
+          recent.get(c.id)?.forget();
+          if (chat.id === c.id) chat.forget();
           store.remove("chats", c.id);
           recent.delete(c.id);
-          if (chat.id === c.id && !chat.live) use(new Chat({ kind: "topic", title: "Poker question", facts: [] })), show("list");
+          if (chat.id === c.id) use(new Chat({ kind: "topic", title: "Poker question", facts: [] })), show("list");
           else drawList();
         },
       }, "Delete");
