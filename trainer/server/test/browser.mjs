@@ -150,8 +150,10 @@ try {
   });
 
   await step("an update is used from the next launch, never in the middle", async () => {
+    const listed = async () => (await (await fetch(url + "precache.json")).json()).version;
+    const before = await listed();
     fs.appendFileSync(path.join(web, "js/pages.js"), "\nexport const NEW = 1;\n");
-    await a.page.waitForTimeout(2100);
+    while ((await listed()) === before) await a.page.waitForTimeout(100); // the server remembers its list for a moment
     const isNew = () => a.page.evaluate(async () => "NEW" in (await import("./js/pages.js")));
     await a.page.reload();
     await a.settled();

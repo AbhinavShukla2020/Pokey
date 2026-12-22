@@ -10,6 +10,10 @@ export const TOKEN = (a) => (a.t === "r" ? (a.allin ? "a" : "r" + a.to) : a.t);
 /** "12.4%" for small shares, "43%" otherwise, "<0.1%" rather than a false zero. */
 export const share = (x) => (x > 0 && x < 0.001 ? "<0.1%" : pct(x, x > 0 && x < 0.0995 ? 1 : 0));
 
+/** An EV with two decimals and no "-0.00". */
+export const ev2 = (x) => (Math.abs(x) < 0.005 ? "0.00" : x.toFixed(2));
+export const count = (n) => `${n < 20 ? bb(Math.round(n * 10) / 10) : n.toFixed(0)} combos`;
+
 /** A row of choices of which exactly one is on. opts: [[value, label]] */
 export function seg(opts, value, onPick, label) {
   const el = h("div.seg", { role: "group", "aria-label": label });
@@ -204,16 +208,25 @@ export function tutorLink(ctx, label = "Ask the tutor") {
   getTutor().then((m) => m?.openTutor && fill(el, h("button.btn.small", { type: "button", onclick: async () => m.openTutor(await ctx()) }, label)));
   return el;
 }
-/** "Practise this" when `match(drill)` finds one. */
-export function drillLink(match, label = "Practise this") {
+/** "Practise this" for a drill description (SPEC_HELP in drills.js); hidden when no such drill can be dealt. */
+export function drillLink(spec, label = "Practise this") {
   const el = h("span.link-slot");
-  getDrills().then(async (m) => {
-    const d = m?.DRILLS?.find(match);
-    if (!d) return;
+  if (spec) getDrills().then(async (m) => {
+    const v = m?.validateSpec?.(spec);
+    if (!v?.ok) return;
     const { go } = await import("./app.js");
-    fill(el, h("button.btn.small", { type: "button", title: d.name, onclick: () => go("practice", { drill: d.id }) }, label));
-  });
+    fill(el, h("button.btn.small", { type: "button", onclick: () => go("practice", { spec: v.spec || spec }) }, label));
+  }).catch(console.error);
   return el;
+}
+/** The drill for a decision after the flop. pot: "raised pot", "3-bet pot", "4-bet pot" or "limped pot". */
+export function postSpec(v, names, pot) {
+  const kind = { raised: "raised", "3-bet": "3bet", "4-bet": "4bet", limped: "limped" }[pot.toLowerCase().split(" ")[0]];
+  if (!kind || !names.every((n) => SEATS[6].includes(n))) return null;
+  const street = ["flop", "turn", "river"][v.street - 1];
+  const facing = v.toCall > 0 ? (v.bets[v.player] > 0 ? "raise" : "bet") : "check";
+  const [hero, villain] = [names[v.player], names[1 - v.player]];
+  return { name: `${hero} vs ${villain}, ${pot}, ${{ bet: `${street} against a bet`, raise: `${street} against a raise`, check: `${street}, no bet yet` }[facing]}`, street, hero: [hero], villain: [villain], pot: kind, facing };
 }
 
 export function progressPanel(title, note, onStop) {

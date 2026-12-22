@@ -185,7 +185,7 @@ export async function show(el, opt, ctx) {
           mix,
           total && h("p.soft.num", `${total.combos.toFixed(0)} combos in range, ${pct(total.combos / 1326, 1)} of all hands.`),
           other(pf, line),
-          h("div.wrap", tutorLink(() => topic(pf, line)), drillLink((d) => drillFor(d, line, state)))) : h("div.stackv",
+          h("div.wrap", tutorLink(() => topic(pf, line)), drillLink(drillFor(line, state)))) : h("div.stackv",
           h("h3", `${names[seat]}'s range so far`),
           h("p.soft.num", `${handsIn(reach).toFixed(0)} combos, ${pct(handsIn(reach) / 1326, 1)} of all hands.`),
           h("p.range-text", rangeText(reach) || "Nothing left.")),
@@ -217,7 +217,8 @@ export async function show(el, opt, ctx) {
     const q = seat === pf.seat ? pf.grid[k] : null;
     return [
       h("div.spot-head", h("h3.big", className(k)), h("p.soft.num", `${pct(w, w > 0 && w < 0.1 ? 1 : 0)} of it in range, ${bb(w * classSize(k))} of ${classSize(k)} combos`)),
-      q ? mixBars(pf.acts, q) : seat === pf.seat ? h("p.soft", "Not trained in this line.") : null,
+      q ? mixBars(pf.acts, q, { ev: pf.worth?.map((a) => a[k] / 100) }) : seat === pf.seat ? h("p.soft", "Not trained in this line.") : null,
+      q && pf.worth ? h("p.soft.small", "EV in bb from this decision on, estimated by playing the hand out many times.") : null,
       q && w < 0.02 ? h("p.soft.small", "This hand does not normally get here, so its strategy is a guess at best.") : null,
       q && h("div.wrap", tutorLink(() => topic(pf, line, k), `Ask about ${className(k)}`)),
     ];
@@ -303,9 +304,19 @@ function trained(pf) {
   return known > 0 && flat < known * 0.6;
 }
 
-/** A practice drill that starts from this very line, whichever way the drill spells it. */
-function drillFor(d, line, s) {
-  if (s.players !== 6 || s.stack !== 100) return false;
-  const l = d.line || d.preflop;
-  return d.street === 0 && Array.isArray(l) && sameLine(l, line) !== null;
+/** The practice drill for the kind of decision at the end of a line, or null. */
+function drillFor(line, s) {
+  const names = SEATS[s.players];
+  const { queue, last, raises } = readLine(line, s.players);
+  if (s.players !== 6 || queue[0] === undefined) return null;
+  const hero = queue[0];
+  const calls = line.filter((t) => t === "c").length;
+  const acted = line.length >= 6 || line.some((t, i) => t !== "f" && [2, 3, 4, 5, 0, 1][i] === hero);
+  const spot = raises === 0 ? (calls ? "vs_limp" : hero === 1 ? null : "rfi")
+    : raises === 1 ? (acted ? null : calls ? "squeeze" : "vs_open")
+    : acted && !calls ? { 2: "vs_3bet", 3: "vs_4bet" }[raises] : null;
+  if (!spot) return null;
+  const spec = { name: `${spotName(line, 6)}${s.stack === 100 ? "" : `, ${s.stack} bb`}`, street: "preflop", hero: [names[hero]], spots: [spot], stacks: [s.stack] };
+  if (last !== null && spot !== "squeeze") spec.villain = [names[last]];
+  return spec;
 }

@@ -1,5 +1,6 @@
 // Lists every solved flop for the app: node index.mjs  (writes web/data/flops/index.json)
 import fs from "node:fs";
+import { Tree } from "./web/js/tree.js";
 const dir = new URL("./web/data/flops/", import.meta.url).pathname;
 const TITLES = {
   "btn-bb": ["BTN vs BB", "raised pot"], "co-bb": ["CO vs BB", "raised pot"], "utg-bb": ["UTG vs BB", "raised pot"],
@@ -12,11 +13,16 @@ const out = [];
 for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".bin"))) {
   const b = fs.readFileSync(dir + f);
   const h = JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0)));
-  const brief = (n) => n && { acts: n.acts, mix: n.mix, ev: n.ev };
+  // Averages come from the same code the app shows them with.
+  const t = new Tree(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+  const brief = async (steps) => {
+    const n = await t.node(steps);
+    return { acts: n.acts, mix: n.mix.map((x) => Math.round(x * 1000) / 1000), ev: Math.round(n.ev * 1000) / 1000 };
+  };
   out.push({
     id: h.id, match: h.match, who: TITLES[h.match][0], pot_type: TITLES[h.match][1], line: h.line, seats: h.seats, board: h.board,
     pot: h.pot, stack: h.stack, exploit: Math.round(h.exploit * 1e4) / 1e4, ev: h.ev.map((x) => Math.round(x * 100) / 100), kb: Math.round(b.length / 1024),
-    root: brief(h.nodes.find((n) => n.s.length === 0)), reply: brief(h.nodes.find((n) => n.s.length === 1 && n.s[0] === 0)),
+    root: await brief([]), reply: await brief([0]),
   });
 }
 out.sort((a, b) => order.indexOf(a.match) - order.indexOf(b.match) || a.board.localeCompare(b.board));

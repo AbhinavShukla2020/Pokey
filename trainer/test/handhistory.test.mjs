@@ -1,4 +1,4 @@
-// node --test trainer/test/   Reads made-up hand histories and checks them against the real engine.
+// node --test trainer/test/handhistory.test.mjs   Reads made-up hand histories and checks them against the real engine.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -343,6 +343,87 @@ test("extra blinds are kept in the pot and keep the solver out", async () => {
   const h = one(SRP.replace("*** HOLE CARDS ***", "x3: posts small & big blinds $0.15\n*** HOLE CARDS ***").replace("x3: folds", "x3: checks"));
   assert.equal(states(h)[0].pot, 3);
   assert.match((await judgePreflop(h, h.acts.findIndex((a) => a.p === 1), preflop)).why, /extra blind/);
+});
+
+/** A made-up 6-max hand: seat 1 is the button, seats 2 and 3 the blinds, so 4 UTG, 5 HJ, 6 CO. */
+const made = (hero, hole, body, stacks = {}) => [
+  `PokerStars Hand #2500000000${hero}${body.length}:  Hold'em No Limit ($0.05/$0.10 USD) - 2026/11/05 20:00:00 ET`,
+  "Table 'Test' 6-max Seat #1 is the button",
+  ...[1, 2, 3, 4, 5, 6].map((i) => `Seat ${i}: player${i} ($${stacks[i] || 10} in chips)`),
+  "player2: posts small blind $0.05", "player3: posts big blind $0.10", "*** HOLE CARDS ***", `Dealt to player${hero} [${hole}]`,
+  ...body, "*** SUMMARY ***", "Total pot $1 | Rake $0",
+].join("\n");
+const mineAt = (h, k = 0) => h.acts.map((a, i) => (a.p === h.hero && a.s === 0 ? i : -1)).filter((i) => i >= 0)[k];
+/** Money never appears or vanishes: stacks and pot always add up to what was brought. */
+const adds = (h) => {
+  const all = h.stacks.reduce((a, b) => a + b, 0);
+  for (const s of states(h)) assert.ok(Math.abs(s.seats.reduce((t, v) => t + v.stack, 0) + s.pot - all) < 0.05);
+};
+
+test("over-limping, and the big blind's free look", async () => {
+  const h = one(made(1, "5s 5h", ["player4: calls $0.10", "player5: calls $0.10", "player6: folds", "player1: calls $0.10", "player2: calls $0.05", "player3: checks", "*** FLOP *** [Ks 9d 2c]", "player2: checks"]));
+  adds(h);
+  assert.deepEqual(lineTo(h), ["c", "c", "f", "c", "c", "x"]);
+  const j = await judgePreflop(h, mineAt(h), preflop);
+  assert.equal(j.decision.acts[j.chosen].t, "c");
+  assert.equal(j.decision.pot, 3.5);
+  assert.match(headsUp(h).why, /5 players/);
+  const b = one(made(3, "7s 2h", ["player4: folds", "player5: folds", "player6: folds", "player1: folds", "player2: calls $0.05", "player3: checks", "*** FLOP *** [Ks 9d 2c]", "player2: checks", "player3: checks"]));
+  const k = await judgePreflop(b, mineAt(b), preflop);
+  assert.equal(k.decision.toCall, 0);
+  assert.equal(k.decision.acts[k.chosen].t, "x");
+  assert.deepEqual(headsUp(b).start(1), { pot: 2, stacks: [99, 99] });
+});
+
+test("open, 3-bet, 4-bet: each of the player's decisions is judged on its own", async () => {
+  const h = one(made(1, "Ah 5h", ["player4: folds", "player5: folds", "player6: folds", "player1: raises $0.15 to $0.25", "player2: folds", "player3: raises $0.85 to $1.10", "player1: raises $1.30 to $2.40", "player3: calls $1.30",
+    "*** FLOP *** [Kd 8c 5s]", "player3: checks", "player1: bets $1.20", "player3: folds", "Uncalled bet ($1.20) returned to player1", "player1 collected $4.60 from pot"]));
+  adds(h);
+  assert.equal(h.net, 22);
+  const a = await judgePreflop(h, mineAt(h, 0), preflop);
+  const b = await judgePreflop(h, mineAt(h, 1), preflop);
+  assert.equal(a.decision.acts[a.chosen].t, "r");
+  assert.deepEqual(b.decision.line, ["f", "f", "f", "r2.5", "f", "r11"]);
+  assert.equal(b.decision.toCall, 8.5);
+  assert.equal(b.decision.acts[b.chosen].t, "r");
+  assert.ok(!b.decision.acts[b.chosen].allin);
+  assert.equal(spotName(h, mineAt(h, 1)), "BTN facing a 3-bet from BB");
+  assert.equal(shape(lineTo(h)), "fffrfrrc");
+  assert.deepEqual(headsUp(h).start(1), { pot: 48.5, stacks: [76, 76] });
+});
+
+test("a short all-in, isolated by a shove that comes back in part", async () => {
+  const h = one(made(3, "Ad Kd", ["player4: folds", "player5: folds", "player6: raises $0.15 to $0.25", "player1: folds", "player2: raises $0.55 to $0.80 and is all-in", "player3: raises $9.20 to $10 and is all-in", "player6: folds", "Uncalled bet ($9.20) returned to player3",
+    "*** FLOP *** [2c 7d 9h]", "*** TURN *** [2c 7d 9h] [Ts]", "*** RIVER *** [2c 7d 9h Ts] [3s]", "*** SHOW DOWN ***", "player2: shows [8h 8c] (a pair of Eights)", "player3: shows [Ad Kd] (high card Ace)", "player2 collected $1.85 from pot"], { 2: 0.8 }));
+  adds(h);
+  assert.equal(h.stacks[0], 8);
+  assert.equal(h.acts[4].allin, true);
+  assert.equal(h.net, -8);
+  assert.deepEqual(h.shown, { 0: parse("8h8c") });
+  const j = await judgePreflop(h, mineAt(h), preflop);
+  assert.ok(j.grade || j.why);
+  assert.equal(states(h).at(-1).board.length, 5);
+});
+
+test("an uncalled river bet counts as neither won nor lost", () => {
+  const h = one(made(3, "Kh 9h", ["player4: folds", "player5: folds", "player6: folds", "player1: raises $0.15 to $0.25", "player2: folds", "player3: calls $0.15", "*** FLOP *** [Kd 8c 5h]", "player3: checks", "player1: checks", "*** TURN *** [Kd 8c 5h] [2s]", "player3: checks", "player1: checks",
+    "*** RIVER *** [Kd 8c 5h 2s] [Jd]", "player3: bets $0.40", "player1: folds", "Uncalled bet ($0.40) returned to player3", "player3 collected $0.52 from pot"]));
+  adds(h);
+  assert.equal(h.net, 2.7);
+});
+
+test("nonsense inside a hand gives a reason, or a hand that adds up", () => {
+  const lines = THREEBET.split("\n");
+  const junk = ["", "Hero: raises $-3 to $abc", "*** TURN *** [", "Seat 9: ghost ($NaN in chips)", "Hero: bets $999999999", "ab12cd34: folds", "*** FLOP *** [Ah Ah Ah]"];
+  for (let i = 0; i < lines.length; i++) for (const j of junk) for (const cut of [0, 1]) {
+    const r = readHands([...lines.slice(0, i), j, ...lines.slice(i + cut)].join("\n"));
+    assert.ok(r.hands.length <= 1);
+    r.hands.forEach((h) => {
+      adds(h);
+      assert.doesNotMatch(JSON.stringify(h), /9f8e7d6c|ab12cd34|ghost/);
+    });
+    r.skipped.forEach((s) => assert.ok(s.why.length > 5));
+  }
 });
 
 test("ranges and board distance", async () => {

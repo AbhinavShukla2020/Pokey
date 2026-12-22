@@ -242,7 +242,7 @@ export function oddsTool({ lesson = false, pot = 10, size = 75, rows } = {}) {
     fill(chips, SIZES.map((x) => h("button.chip-btn", { type: "button", "aria-pressed": String(share === x), onclick: () => ((share = x), s.set(x), draw()) }, `${x}%`)));
     const all = {
       call: [pct(needToCall(pot, b), 1), "equity needed to call, if no more betting follows"],
-      mdf: [pct(mdf(pot, b), 1), "of your range has to continue, or any two cards can bet at a profit"],
+      mdf: [pct(mdf(pot, b), 1), "is the minimum defence: continue less often and a bluff with no equity profits"],
       works: [pct(bluffWorks(pot, b), 1), "of the time a bluff with no equity has to work"],
       river: [`${valuePerBluff(pot, b).toFixed(1)} to 1`, `value hands per bluff in a balanced river bet, so ${pct(bluffShare(pot, b))} bluffs`],
     };
@@ -326,7 +326,7 @@ export function combosTool() {
     const max = Math.max(...rows.map((r) => r[1]));
     fill(out, figures(top), face,
       h("table.counts", h("thead", h("tr", h("th", board.length >= 3 ? "Made hand" : "Kind"), h("th", { "aria-hidden": "true" }), h("th", "Combos"), mine.length === 2 && h("th", "Blocked"))),
-        h("tbody", rows.map(([t, a, b]) => h("tr", h("td", t), h("td.bar-cell", h("i", { style: { width: pct(b / max) } })), h("td", bb(b)), mine.length === 2 && h("td", a - b > 0.005 ? pct((a - b) / a) : "none"))))));
+        h("tbody", rows.map(([t, a, b]) => h("tr", h("td", t), h("td.bar-cell", h("i", { style: { width: pct(b / max) } })), h("td", b.toFixed(1)), mine.length === 2 && h("td", a - b > 0.005 ? pct((a - b) / a) : "none"))))));
   }
   const hp = cardPicker({ n: 2, cards: mine, used: () => board, label: "Your hand", onChange: (c) => ((mine = c), bp.refresh(), draw()) });
   const bp = cardPicker({ n: 5, cards: board, used: () => mine, label: "Board", onChange: (c) => ((board = c), hp.refresh(), draw()) });
