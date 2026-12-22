@@ -106,6 +106,12 @@ chart is out of order by more than `ROUGH` (`disorder` in `tutor-facts.js`) is n
   could tell right from wrong in it. `crowd(all)` (as `analyse().crowd`) has the scores by players and street, each street against the same decisions heads-up, and the weaknesses that
   come with the crowd; those also stand in `leaks` and `signs` with the topic `multiway`. After a change run `crowd-players.mjs` in `test/progress` next to `run.mjs`.
 * `js/lesson-checks.js`: when a proven lesson is asked again (three weeks, then 7 and 16 more; a week after a miss), one a day at the most. `next.checkToday()`, `go("learn", {lesson, check: true})`.
+* Shares of new spots: `needs()`/`owed()` in `drills.js` say what is set aside after the flop (what a finding or an early sign points to 30 and 15%, rivers 20%, three or more players 20%);
+  `dealer()` in `mix.js` uses them for Endless and `daily.js` has the same floors for today's session.
+* `gains()` in `tutor-plan.js`: weaknesses that were a focus (`plan.focuses`: id, title, since when) and have become clearly rarer. Anything stricter or looser has to be measured first:
+  `learns: ...` and the unchanged players in `run.mjs`, 42 days.
+* To measure new charts or flops: `FLOPS=<folder of id.bin and id.json> node trainer/test/progress/deal-pool.mjs POOL.jsonl 500`, then `POOL=POOL.jsonl SEED=<new> node trainer/test/progress/run.mjs 30 28 40`.
+  `paired.mjs` lets two versions judge the same answers, which is what tells a change from chance: twelve players do not.
 * `js/review-cards.js`: `nextCard` (when a missed idea comes back) and `inOrder` (which of those due comes first: what belongs to a weakness, then what cost most).
 * `go("practice", {spot})` deals a stored answer's spot unanswered, then others like it.
 * `go("practice", {mode})`: `"daily"` (today's session), `"ranges"` (questions about whole ranges), `"endless"`, `"review"`, `"hand"`.

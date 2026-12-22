@@ -282,7 +282,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(await see(".foe-row", "folds far too little"), at("another opponent"));
     await tap(".back");
     ok(await see(".solve-bar", "Solve the river"), at("back to the form, with the spot kept"));
-    ok((await p.locator('.set-done .sp-open:has-text("7♦")').count()) === 1, at("the solve is kept for the session"));
+    ok((await p.locator('.set-done .sp-open:has-text("7♦"):not(:has-text("your own spot"))').count()) === 1, at("the solve is kept for the session"));
     await p.evaluate(() => document.querySelectorAll(".setup .other").forEach((d) => (d.open = true)));
     await tap('[aria-label^="River bets"] .chip-btn:text-is("33%")');
     await tap(".solve-bar .btn.main");

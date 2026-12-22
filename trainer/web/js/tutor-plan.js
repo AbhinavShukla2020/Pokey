@@ -5,7 +5,7 @@
 //          ticked: {stepId: time}, note, past: [{title, made, done, of}], words}
 import { sum } from "./util.js";
 import { flatten } from "./leaks.js";
-import { compareSets } from "./patterns.js";
+import { compareSets, gainOf } from "./patterns.js";
 import { LESSONS, lesson } from "./lessons.js";
 import { topic, topicOfDrill, topicOfSpot } from "./tutor-topics.js";
 import { combo, classOf, className, prettyAll } from "./cards.js";
@@ -93,7 +93,7 @@ export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due 
   if (due >= 3) steps.push({ id: "review", kind: "review", text: `Replay ${Math.min(due, 10)} missed hands`, sub: `${many(due, "hand")} you got wrong ${due === 1 ? "is" : "are"} due again`, goal: Math.min(due, 10), go: ["practice", { mode: "review" }] });
   const recent = mine.slice(-40);
   return {
-    topic: t.id, leak: lead?.l.id || null, weight: lead?.l.weight || 0, ...(lead?.l.sure === "early" && { early: true }), ...(wished && { wish: true }), title: cap(t.name), why, made: now, answers: all.length,
+    topic: t.id, leak: lead?.l.id || null, ...(lead && { leakTitle: lead.l.title }), weight: lead?.l.weight || 0, ...(lead?.l.sure === "early" && { early: true }), ...(wished && { wish: true }), title: cap(t.name), why, made: now, answers: all.length,
     base: recent.length >= 5 ? { score: Math.round(sum(recent.map((h) => h.score)) / recent.length), n: recent.length } : null, steps, ticked: {}, note: "", past: [], words: null,
   };
 }
@@ -147,8 +147,25 @@ export function outdated(plan, x) {
 export const nextPlan = (old, x, note = "", asked = false) => {
   const p = old && progress(old, x);
   const plan = makePlan({ ...x, avoid: p && (asked || p.done === p.of) ? old.topic : null });
-  return { ...plan, note, past: old ? [{ title: old.title, made: old.made, done: p.done, of: p.of }, ...(old.past || [])].slice(0, 12) : [] };
+  // Proven weaknesses that were a focus, each from the first time on, for gains() below. At most ten, for four months.
+  const kept = focusesOf(old).filter((f) => plan.made - f.at < 120 * 864e5 && f.id !== null).slice(-9);
+  const lead = !plan.early && plan.leak && !kept.some((f) => f.id === plan.leak) ? [focusOf(plan)] : [];
+  return { ...plan, note, focuses: [...kept, ...lead], past: old ? [{ title: old.title, made: old.made, done: p.done, of: p.of }, ...(old.past || [])].slice(0, 12) : [] };
 };
+const focusOf = (p) => ({ id: p.leak, title: p.leakTitle || p.title, at: p.made });
+const focusesOf = (p) => (Array.isArray(p?.focuses) ? p.focuses.filter((f) => f && typeof f.id === "string" && typeof f.title === "string" && num(f.at)) : p?.leak && !p.early && num(p.made) ? [focusOf(p)] : []);
+/**
+ * Weaknesses that were a focus and have clearly become rarer since: [{id, title, now: {n, o}, before: {n, o}, still, text}], best proven first.
+ * The latest 60 chances to go wrong that way against those before it was a focus. GAIN keeps false praise well below one player in ten over six weeks
+ * (simulated players who change nothing, test/progress/run.mjs), at the price of missing many real gains where such spots are rare.
+ */
+const GAIN = 2.4;
+export function gains(plan, { sessions, analysis: a }) {
+  const all = flatten(sessions);
+  return focusesOf(plan).map((f) => ({ ...f, ...gainOf(f.id, all, f.at), still: [...(a?.leaks || []), ...(a?.signs || [])].some((l) => l.id === f.id) }))
+    .filter((g) => g.now && g.now.n >= 25 && g.before.n >= 25 && g.share >= 0.6 && g.z >= GAIN).sort((x, y) => y.z - x.z)
+    .map((g) => ({ ...g, text: `Before it was your focus this went wrong ${g.before.o} times in ${g.before.n} chances, lately ${g.now.o} in ${g.now.n}.${g.still ? " It still costs you, so keep at it." : ""}` }));
+}
 /**
  * Is the idea of a plan going better since it was made? {say: "up" | "down" | "same" | "few", now, before, n}. An idea becomes the
  * plan when it looks its worst, so some of the rise after that is chance: like spots are compared, over more than the worst days.

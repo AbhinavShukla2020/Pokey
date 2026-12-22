@@ -68,9 +68,10 @@ test("the costlier leak comes first", () => {
 });
 
 test("wrong sizes with the right idea", () => {
-  const r = analyse(run(many(30, (i) => ({ s: 1, b: parse("Kd8c5h"), acts: ["x", "b2", "b6"], f: [10, 85, 5], a: i % 2 ? 1 : 2, g: i % 2 ? "best" : "mistake", l: i % 2 ? 0 : 0.3 }))));
-  const l = r.leaks.find((x) => x.id === "sizing-big");
-  assert.match(l.detail, /big size for 15 of 30 bets that should be smaller/);
+  const some = (n) => analyse(run(many(n, (i) => ({ s: 1, b: parse("Kd8c5h"), acts: ["x", "b2", "b6"], f: [10, 85, 5], a: i % 2 ? 1 : 2, g: i % 2 ? "best" : "mistake", l: i % 2 ? 0 : 0.3 }))));
+  assert.equal(some(30).signs[0].id, "sizing-big", "with so few answers it stays an early sign");
+  const l = some(60).leaks.find((x) => x.id === "sizing-big");
+  assert.match(l.detail, /big size for 30 of 60 bets that should be smaller/);
 });
 
 test("being sure and wrong", () => {

@@ -257,6 +257,7 @@ export async function show(el) {
     const own = f && [...a.leaks, ...a.signs].find((l) => l.topic === f.id);
     const has = first.id === "session" && first.session.state === "waiting";
     return h("div.pg-leak", h("p.soft", "This week's focus"), h("h2", f?.title || "Not chosen yet"), ...(own ? [h("p", h("b", `${own.title}. `), own.detail), own.fix && h("p", h("b", "What to do: "), own.fix)] : [h("p", say)]),
+      up.better?.[0] && h("p", h("b", `Getting rarer: ${up.better[0].title[0].toLowerCase()}${up.better[0].title.slice(1)}. `), up.better[0].text),
       h("div.wrap", h("button.btn.main", { type: "button", onclick: first.open }, first.id === "session" ? (has ? "Start today's session" : "Carry on with today's session") : first.id === "plan" && !first.done ? `${first.label}: ${{ lesson: "the lesson", drill: "the drill", study: "a spot in Study", quiz: "five questions", review: "missed hands" }[first.step.kind]}` : first.title),
         f && h("button.btn", { type: "button", onclick: () => (playable(f.drill) ? go("practice", { drill: f.drill }) : go("practice")) }, "Practise only this"),
         h("button.btn.quiet", { type: "button", onclick: () => talk(f?.title || "My results", [`This week's focus, chosen by the app from the player's results: ${f?.title}. ${f?.why}`]) }, "Talk it through"),

@@ -31,7 +31,7 @@ export function follow(name, app, pool, seed, o = {}) {
     const d = a.K.direction(all);
     looks.push({ day, n, score: x.score, leaks: x.leaks.map((l, i) => ({ id: l.id, title: l.title, detail: l.detail, says: says[i], early: /early sign/i.test(l.detail) })), says, dir: d.say, diff: d.diff, topic: a.plan.topic, planLeak: a.plan.leak,
       base: a.plan.base, now: a.P.progress(a.plan, { sessions, lessons: {} }).now, waiting: state.waiting, compare: a.P.compared ? a.P.compared(a.plan, { sessions }) : undefined, moods: (x.moods || []).map((m) => m.id), signs: (x.signs || []).map((l) => (habit ? habit.says(l) : 0)), fixed: (x.fixed || []).map((l) => l.id), signTitles: (x.signs || []).map((l) => l.title),
-      worst: a.K.skillMap(all).worst[0]?.id || null, habits: a.K.habits(all).flatMap((h) => ["facing", "first"].filter((k) => h[k]?.off).map((k) => `${h.street}-${k}-${h[k].dir > 0 ? "more" : "less"}-${h[k].off}`)) });
+      gains: a.gains(sessions, x), worst: a.K.skillMap(all).worst[0]?.id || null, habits: a.K.habits(all).flatMap((h) => ["facing", "first"].filter((k) => h[k]?.off).map((k) => `${h.street}-${k}-${h[k].dir > 0 ? "more" : "less"}-${h[k].off}`)) });
   } });
   return { name, seed, looks, plans: a.plans, dealt: out.dealt.map((d) => [d.how, d.here, d.day, d.wrong]), left: out.cards.size, n: out.n };
 }
@@ -63,8 +63,9 @@ export function report(name, runs) {
   const share = (how) => mean(dealt.filter((d) => d[0] === how && d[2] >= 5).map((d) => +d[1]));
   const cmp = looks.filter((l) => l.base && l.now && l.now.n >= 20);
   const mood = (m) => mean(looks.filter((l) => l.n >= 400).map((l) => +l.moods.includes(m)));
+  const gained = mean(runs.map((r) => +r.looks.some((l) => l.gains?.length)));
   const praise = mean(runs.map((r) => +r.looks.some((l) => l.fixed.length)));
-  return { quick: mood("quick"), latenight: mood("late"), praise, everWrong: mean(runs.map((r) => +r.looks.some((l) => l.leaks.some((k) => !k.says)))), row, stays: habit ? mid(stays) : null, dir: { early: dirs((x) => x.day < 14), late: dirs((x) => x.day >= 14), everUp: ever("up"), everDown: ever("down") }, half,
+  return { gained, quick: mood("quick"), latenight: mood("late"), praise, everWrong: mean(runs.map((r) => +r.looks.some((l) => l.leaks.some((k) => !k.says)))), row, stays: habit ? mid(stays) : null, dir: { early: dirs((x) => x.day < 14), late: dirs((x) => x.day >= 14), everUp: ever("up"), everDown: ever("down") }, half,
     plan: habit ? mean(looks.filter((l) => l.n >= 200).map((l) => +habit.topics.includes(l.topic))) : null, changes: mean(runs.map((r) => r.plans.length)),
     better: mean(cmp.map((l) => +(l.compare !== undefined ? l.compare?.say === "up" : l.now.score > l.base.score + 3))), gain: mean(cmp.map((l) => l.now.score - l.base.score)),
     daily: share("daily"), endless: share("endless"), card: share("card"), waiting: mean(runs.map((r) => r.looks.at(-1).waiting)), left: mean(runs.map((r) => r.left)), score: mean(runs.map((r) => r.looks.at(-1).score)) };
@@ -74,7 +75,7 @@ function print(name, x, n) {
   for (const [k, v] of Object.entries(x.row)) console.log(`  ${k.padStart(4)} answers: ${v.found === null ? "" : `found ${pc(v.found)}, exactly ${pc(v.exact)}, first ${pc(v.first)}; `}other claims in ${pc(v.wrong)} of looks, ${v.extra.toFixed(1)} each${v.hint !== null || v.wrongHint ? `; with early signs found ${pc(v.hint)}, other signs in ${pc(v.wrongHint)}` : ""}`);
   if (x.stays !== null) console.log(`  on the list for good after ${x.stays} answers (median); plan on it ${pc(x.plan)} of the time from 200 answers`);
   console.log(`  getting better? first two weeks up ${pc(x.dir.early.up)} down ${pc(x.dir.early.down)}, later up ${pc(x.dir.late.up)} down ${pc(x.dir.late.down)}; ever up ${pc(x.dir.everUp)}, ever down ${pc(x.dir.everDown)}`);
-  console.log(`  any other claim on any day: ${pc(x.everWrong)}; says worse when quick ${pc(x.quick)}, late ${pc(x.latenight)} (from 400 answers); told a weakness is fixed ${pc(x.praise)}`);
+  console.log(`  any other claim on any day: ${pc(x.everWrong)}; says worse when quick ${pc(x.quick)}, late ${pc(x.latenight)} (from 400 answers); told that a focus has become rarer ${pc(x.gained)}`);
   console.log(`  plans ${x.changes.toFixed(1)}; plan says better ${pc(x.better)}, by ${x.gain.toFixed(1)} points`);
   console.log(`  where the habit shows: daily ${pc(x.daily)}, endless ${pc(x.endless)}, repeats ${pc(x.card)}; missed ideas waiting ${x.waiting.toFixed(0)} of ${x.left.toFixed(0)}`);
 }
