@@ -109,8 +109,8 @@ function pack(v, who) {
   }
   const top = Math.max(...[...cls.values()].map((k) => k.best[1]));
   return {
-    p: v.player, who: who[v.player], board: v.board, pot: r2(v.pot), toCall: r2(v.toCall), stacks: v.stacks.map(r2), bets: v.bets.map(r2), exploit: Math.round(v.exploit * 1e4) / 1e4, ev: r2(v.ev), // what the player to act wins from here on average, bb
-   
+    p: v.player, who: who[v.player], board: v.board, pot: r2(v.pot), toCall: r2(v.toCall), stacks: v.stacks.map(r2), bets: v.bets.map(r2), exploit: Math.round(v.exploit * 1e4) / 1e4,
+    ev: r2(v.ev), // what the player to act wins from here on average, bb
     acts: v.acts.map((a) => a.t + (a.to ?? "") + (a.allin ? "!" : "")), mix: v.mix.map((x) => Math.round(x * 1e3) / 1e3),
     groups: groups.map((g) => [Math.round((g.w / tot) * 1e3) / 1e3, ...g.f.map((f) => Math.round((f / (g.w || 1)) * 100))]),
     // The same for hands without a pair, by the draw they have or, on the river, had: {name: [share of the range, ...%]}

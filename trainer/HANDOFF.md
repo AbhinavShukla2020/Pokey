@@ -9,7 +9,7 @@ For whoever picks this up, on this machine or another. `CONTRACT.md` has the int
 
 `bot/data/cache/buckets-v1.bin` (202 MB) is not in git; the bot builds it on first use.
 `trainer/web/data/flops/*.bin` are built with `trainer/jobs.sh flops`, which also writes their list.
-`trainer/web/data/lesson-spots.json` (the solved examples and graded questions in Learn) is built with `node trainer/lesson-data.mjs PARTS_DIR`. Run it again with an empty folder after the preflop strategy or the engine changes; the lessons repeat no numbers from it.
+`trainer/web/data/lesson-spots.json` (the solved examples and graded questions in Learn) is built with `node trainer/lesson-data.mjs PARTS_DIR`. Run it again with an empty folder after the preflop strategy or the engine changes; the lessons repeat no numbers from it. Afterwards run `node --test trainer/test/learn/claims.test.mjs`: every sentence of the course has a kind in `test/learn/ledger.json`, and those about solutions, charts or sums are held against them. A failing check names the sentences to change; a changed or new sentence needs an entry in the ledger. `node trainer/test/learn/claims.mjs PARTS_DIR` prints every check with its figures.
 
 ## Parts
 
