@@ -3,7 +3,7 @@
 //   openTutor(ctx)          opens the panel. The same hand opens the same chat again.
 //   tutorButton(ctx, label) a button that does so
 //   explainInline(ctx)      a short explanation written in place, with a way to carry on in the chat
-//   ctx: {kind: "decision", decision, chosen} or {kind: "topic", title, facts: [string], opener, place}
+//   ctx: {kind: "decision", decision, chosen, sm: 1 when the answer had no size} or {kind: "topic", title, facts: [string], opener, place}
 //        place: the spot a topic is about, so pictures can show it: {line, stack, players} before the flop,
 //        {flop, steps} for a stored flop, and {tree, steps, names, title} for one solved here (that is not stored)
 //
@@ -130,7 +130,7 @@ export class Chat {
       const d = ctx.decision;
       const cs = holeCards(d);
       this.title ||= [cs && className(classOf(...cs)), d.title].filter(Boolean).join(", ") || "A hand";
-      if (!this.attempt && cs && d.acts[ctx.chosen]) this.attempt = attempt(d, ctx.chosen);
+      if (!this.attempt && cs && d.acts[ctx.chosen]) this.attempt = attempt(d, ctx.chosen, ctx.sm ? { sm: 1 } : {});
     }
   }
 
@@ -138,7 +138,7 @@ export class Chat {
   prepare() {
     return (this.ready ??= (async () => {
       const d = this.ctx.decision;
-      if (d && !this.facts) this.facts = decisionFacts(d, this.ctx.chosen, await limit(gather(d, this.ctx.chosen), 12000, []));
+      if (d && !this.facts) this.facts = decisionFacts(d, this.ctx.chosen, await limit(gather(d, this.ctx.chosen), 12000, []), { simple: this.ctx.sm });
       else if (!d && this.attempt) await limit(this.rebuild(), 8000, null);
       this.facts ||= [];
       this.tell();
@@ -148,7 +148,7 @@ export class Chat {
   /** Get the hand of a stored chat back from the solver. A turn or river may take longer than an answer can wait. */
   rebuild() {
     return (this.back ??= drillsReady().then((m) => m?.replay?.(this.attempt)).then((d) => {
-      if (d?.acts && !this.ctx.decision) this.ctx = { kind: "decision", decision: d, chosen: this.attempt.a };
+      if (d?.acts && !this.ctx.decision) this.ctx = { kind: "decision", decision: d, chosen: this.attempt.a, ...(this.attempt.sm && { sm: 1 }) };
     }).catch(() => {}));
   }
   /** What came of the markers in one answer: {marker: {say, ...}} */

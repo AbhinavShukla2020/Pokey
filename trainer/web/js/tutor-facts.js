@@ -229,7 +229,7 @@ export function exactness(d) {
  * The exact situation in short lines. `extra` holds lines that needed a lookup (see gather()).
  * This is everything the tutor is allowed to treat as known.
  */
-export function decisionFacts(d, chosen, extra = []) {
+export function decisionFacts(d, chosen, extra = [], { simple } = {}) {
   const cs = holeCards(d);
   const opts = optionNames(d);
   const others = d.seats.filter((s, i) => !s.folded && i !== d.hero.seat);
@@ -257,8 +257,8 @@ export function decisionFacts(d, chosen, extra = []) {
   if (d.doubt) out.push(d.doubt);
   if (d.rough) out.push("An earlier action in this hand is one the solver almost never takes, so its numbers from there on are rough.");
   if (chosen !== undefined && chosen !== null && d.acts[chosen]) {
-    const g = grade(d, chosen);
-    out.push(d.proxy || odd !== null ? `The player chose: ${opts[chosen]}. This is not graded.` : `The player chose: ${opts[chosen]}. Grade: ${GRADES[g.grade].label}${g.loss ? `, giving up ${g.loss.toFixed(2)} bb (${pct(g.loss / d.pot, 1)} of the pot)` : g.loss === 0 ? ", no EV lost" : ""}.`);
+    const g = grade(d, chosen, { simple });
+    out.push(d.proxy || odd !== null ? `The player chose: ${opts[chosen]}. This is not graded.` : `The player chose: ${opts[chosen]}. Grade: ${GRADES[g.grade].label}${g.loss ? `, giving up ${g.loss.toFixed(2)} bb (${pct(g.loss / d.pot, 1)} of the pot)` : g.loss === 0 ? ", no EV lost" : ""}.${simple && isAggro(d.acts[chosen]) ? " The player answered without a size, so the size is not theirs and is not graded." : ""}`);
   } else out.push("The player is looking at this spot and has not chosen an action.");
   out.push(exactness(d));
   return out.concat(extra);
@@ -349,7 +349,7 @@ export function suggestions(ctx) {
   const top = d.freq?.length ? d.freq.indexOf(Math.max(...d.freq)) : -1;
   const c = ctx.chosen;
   const out = [];
-  const g = c !== undefined && c !== null && d.acts[c] ? grade(d, c) : null;
+  const g = c !== undefined && c !== null && d.acts[c] ? grade(d, c, { simple: ctx.sm }) : null;
   if (g && g.score < 100) out.push(top === c ? "What makes this spot close?" : `Why is ${opts[top]} better than ${opts[c]}?`);
   else if (top >= 0 && holeCards(d)) out.push(d.freq[top] < 0.85 ? "Why does the solver mix here?" : `Why is ${opts[top]} right here?`);
   const opp = opponent(d);

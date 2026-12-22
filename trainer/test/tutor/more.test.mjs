@@ -291,3 +291,16 @@ test("a short-stacked hand from the player's own games is opened again as it was
     assert.match(drills.cardId(model.attempt(d, 1)), /^[A-Za-z0-9_-]{1,120}$/);
   }
 });
+
+test("the tutor is told the grade the player saw, also for an answer without a size", async () => {
+  const acts = [{ t: "x" }, { t: "b", to: 2 }, { t: "b", to: 8 }];
+  const d = { ...(await decision("btn-bb4-Kd8c5h|", "AhQh", "BTN").catch(() => decision("pf|f f f", "AhQh"))), street: 1, board: C.parse("Kd8c5h"), acts, freq: [0.1, 0.85, 0.05], ev: [1, 3, 1.5], pot: 5.5, toCall: 0, view: null };
+  assert.equal(model.grade(d, 2, { simple: 1 }).grade, "best");
+  assert.notEqual(model.grade(d, 2).grade, "best");
+  const c = new tutor.Chat({ kind: "decision", decision: d, chosen: 2, sm: 1 });
+  assert.equal(c.attempt.g, "best");
+  const said = facts.decisionFacts(d, 2, [], { simple: 1 }).find((x) => /^The player chose/.test(x));
+  assert.match(said, new RegExp(`Grade: ${model.GRADES.best.label}`));
+  assert.match(said, /without a size/);
+  assert.doesNotMatch(facts.suggestions({ kind: "decision", decision: d, chosen: 2, sm: 1 })[0], /better than/);
+});
