@@ -1110,9 +1110,9 @@ export function villainOf(d) {
  * Equity of the hero's hand and whole range against the villain's range, kept on the decision as `eq`:
  * {hand, range} or null when there is nobody to measure against. Also works out `meet` (because.js) after the flop.
  */
-export async function rangeEquity(d) {
+export async function rangeEquity(d, still) {
   const e = await eqOf(d);
-  await (d.street ? meet(d) : meetPre(d)); // what why.js needs for its reasons, from the same solution
+  await (d.street ? meet(d) : meetPre(d, still)); // what why.js needs for its reasons, from the same solution
   return e;
 }
 async function eqOf(d) {

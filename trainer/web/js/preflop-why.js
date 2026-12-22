@@ -20,13 +20,17 @@ const foldAt = (pf) => (pf.acts || []).findIndex((a) => a.t === "f");
 /** Values come from playing the hand out many times: gaps up to about this many big blinds are not told apart. */
 export const TELL = 0.06;
 const WORTH = 0.02;
+const LEFT = Symbol("left");
 
-export async function meetPre(d) {
+/** `still`: is anybody waiting for it? Whoever has moved on should not wait for the next spot because of this one. */
+export async function meetPre(d, still = () => true) {
   if (d.meet !== undefined) return d.meet;
   if (d.street || !d.view?.grid || !Array.isArray(d.line)) return (d.meet = null);
   try {
-    return (d.meet = await look(d));
-  } catch {
+    const m = await look(d, () => { if (!still()) throw LEFT; });
+    return (d.meet = m);
+  } catch (e) {
+    if (e === LEFT) return null;
     return (d.meet = null);
   }
 }
@@ -34,7 +38,8 @@ const optOf = (d) => {
   const { stack, stacks } = readPreKey(d.key) || {};
   return stacks ? { stacks } : preOpt(stack || 100, d.seats.length);
 };
-async function look(d) {
+async function look(d, check) {
+  check();
   const pf = d.view;
   const me = pf.seat;
   const n = d.seats.length;
@@ -53,9 +58,9 @@ async function look(d) {
   // A call that ends the betting: whoever is still in is all-in, or the caller is. Then equity and price decide it alone.
   m.closed = !!up && d.toCall > 0 && !m.behind.length && !m.inn.length && (d.seats[o.seat].stack < 0.01 || d.seats[me].stack - d.toCall < 0.01);
   // The price of a call when nobody has come in yet, as for the small blind: against whoever is left.
-  if (!o && m.behind.length === 1) m.equity = (await equity({ a: [[combo(...mine), 1]], b: Array.from(pf.seats[m.behind[0]].reach) })).equity;
+  if (!o && m.behind.length === 1) check(), m.equity = (await equity({ a: [[combo(...mine), 1]], b: Array.from(pf.seats[m.behind[0]].reach) })).equity;
   const i = d.acts.map((_, j) => j).filter((j) => isAggro(d.acts[j])).sort((a, b) => d.freq[b] - d.freq[a])[0];
-  if (i !== undefined) m.raise = await raiseInto(d, i, opt);
+  if (i !== undefined) m.raise = await raiseInto(d, i, opt, check);
   const f = foldAt(pf);
   m.plays = f < 0 ? null : 1 - preflopMix(pf).mix[f];
   // The same table's other charts, for rules about seats: said only when they really go that way.
@@ -77,7 +82,7 @@ async function playShare(line, opt) {
   return pf.over || !pf.known || f < 0 ? null : 1 - preflopMix(pf).mix[f];
 }
 /** Every seat's answer to the raise, one after another, as long as all fold: {i, risk, need, fold, fold0, eq}. */
-async function raiseInto(d, i, opt) {
+async function raiseInto(d, i, opt, check) {
   const mine = d.hero.cards;
   const me = d.hero.seat;
   let line = [...d.line, token(d.acts[i])];
@@ -112,6 +117,7 @@ async function raiseInto(d, i, opt) {
   }
   const risk = d.acts[i].to - d.seats[me].bet;
   const most = Math.max(0, ...on.values());
+  check();
   const eq = most > 1e-6 ? (await equity({ a: [[combo(...mine), 1]], b: [...on].map(([c, w]) => [c, w / most]).filter((x) => x[1] > 1e-4) })).equity : null;
   // With one caller and no more betting, in bb: what folds and equity are worth together.
   const full = eq === null ? null : fold * d.pot + (1 - fold) * (eq * (d.pot + risk + adds / went) - risk);

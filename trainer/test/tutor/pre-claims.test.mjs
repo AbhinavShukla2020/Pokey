@@ -100,6 +100,14 @@ test("the app and the check agree on what is out of order", async () => {
   }
 });
 
+test("the reasons are not worked out for somebody who has moved on, and still can be later", async () => {
+  const d = await decision("pf|f f r2.5 f", "AhTh");
+  await drills.rangeEquity(d, () => false);
+  assert.equal(d.meet, undefined);
+  await drills.rangeEquity(d);
+  assert.ok(d.meet?.raise);
+});
+
 test("heads-up the button acts last after the flop", async () => {
   const { reasons } = await load("tutor-why.js");
   const d = await decision("pf|r2.5|100|2", "KhTd");
