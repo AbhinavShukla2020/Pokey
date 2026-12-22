@@ -234,7 +234,7 @@ const HEAD_START: (f32, f32) = (0.3, 2.0);
 /// Iterations done however little time there is, up to about four times the limit: a busy
 /// machine must not give a random answer. Clear decisions stop going wrong at about 300, with three players or eight.
 const MIN_ITERS: u32 = 500;
-const GRACE: Duration = Duration::from_millis(200);
+const GRACE: Duration = Duration::from_secs(1);
 /// Most numbers kept for later streets (four bytes each, so one gigabyte). Beyond it, hands go on sharing buckets.
 const MAX_HELD: usize = 250_000_000;
 const MAX_NODES: usize = 8000;
