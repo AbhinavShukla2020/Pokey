@@ -35,7 +35,7 @@ const blocked = (c, card) => COMBOS[c][0] === card || COMBOS[c][1] === card;
  *   at(combo) -> {freq, ev} or null, mix: overall frequency per action, ev: average value
  *   source: "library" or "live", exploit: distance from equilibrium as a share of the pot
  */
-class NodeView {
+export class NodeView {
   constructor(o) {
     Object.assign(this, o);
     const p = this.player;
