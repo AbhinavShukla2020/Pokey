@@ -128,8 +128,6 @@ struct Runout {
     /// By the share of the other range beaten, so that a bucket means the same on every board.
     /// As hands are sorted, the hands of a bucket follow each other: end of each run, and its bucket.
     runs: [Vec<(u16, u8)>; 2],
-    /// Which kind of river this is, given the turn. See [`kind`].
-    kind: [u8; 2],
 }
 
 /// Kinds of river told apart by [`kind`].
@@ -152,11 +150,16 @@ struct River {
     card: Card,
     /// Suit swaps that turn this card into others that need no work of their own.
     eq: Vec<usize>,
+    /// See [`kind`].
+    kind: usize,
 }
 
 struct TurnCard {
     card: Card,
     eq: Vec<usize>,
+    /// Whether this solver works on the card; see [`LiveSolver::own`].
+    mine: bool,
+    /// Empty until needed.
     regret: Vec<f32>,
     rivers: Vec<River>,
     /// Regrets shared by all rivers of a kind (empty until one is dealt), and their visits.
@@ -380,7 +383,7 @@ impl Street {
 }
 
 impl Runout {
-    fn new(hands: &[Vec<Hand>; 2], same: &[Vec<u16>; 2], board: u64, buckets: usize, kind: [u8; 2]) -> Runout {
+    fn new(hands: &[Vec<Hand>; 2], same: &[Vec<u16>; 2], board: u64, buckets: usize) -> Runout {
         let board = Board::new(hands, same, board);
         let runs = [0, 1].map(|p: usize| {
             let mut sum = vec![0.0f32];
@@ -397,7 +400,7 @@ impl Runout {
             }
             out
         });
-        Runout { board, runs, kind }
+        Runout { board, runs }
     }
 }
 
@@ -755,11 +758,11 @@ impl LiveSolver {
             .into_iter()
             .map(|(c, eq)| {
                 let fix: Vec<_> = sym.iter().copied().filter(|s| swap(c, s.1) == c).collect();
-                let rivers: Vec<River> = reps(dead | bit(c), &fix).into_iter().map(|(card, eq)| River { card, eq }).collect();
+                let rivers: Vec<River> = reps(dead | bit(c), &fix).into_iter().map(|(card, eq)| River { card, eq, kind: kind(&[&spot.board[..], &[c]].concat(), card) as usize }).collect();
                 let mut deck: Vec<u8> = (0..rivers.len() as u8).collect();
                 let n = deck.len();
                 rng.partial_shuffle(&mut deck, n);
-                TurnCard { card: c, eq, regret: vec![0.0; used[1]], rivers, shared: vec![(vec![], 0); KINDS], deck, next: 0 }
+                TurnCard { card: c, eq, mine: true, regret: vec![], rivers, shared: vec![(vec![], 0); KINDS], deck, next: 0 }
             })
             .collect();
         let mut cfg = cfg;
@@ -833,22 +836,11 @@ impl LiveSolver {
         let t0 = Instant::now();
         for _ in 0..max {
             for p in 0..2 {
-                self.pass(p);
+                self.begin(p);
+                self.work(p);
+                self.end(p);
             }
-            for c in &mut self.cards {
-                for _ in 0..self.cfg.rivers.min(c.deck.len()) {
-                    let r = c.rivers[c.deck[c.next] as usize].card;
-                    let k = self.runouts[c.card.min(r) as usize * 52 + c.card.max(r) as usize].as_ref().map_or(0, |b| b.kind[(c.card > r) as usize]);
-                    c.shared[k as usize].1 += 1;
-                    c.next += 1;
-                    if c.next == c.deck.len() {
-                        c.next = 0;
-                        let n = c.deck.len();
-                        self.rng.partial_shuffle(&mut c.deck, n);
-                    }
-                }
-            }
-            self.iters += 1;
+            self.advance();
             if t0.elapsed() >= limit {
                 break;
             }
@@ -856,14 +848,96 @@ impl LiveSolver {
         self.gap()
     }
 
-    fn pass(&mut self, p: usize) {
+    // An iteration in steps, so that several solvers of the same spot, without shared memory, can each
+    // do some of the turn cards. For both players in turn, one of them calls `begin`, `reach`, `work`,
+    // `add` with the `values` of the others and `end`; the others call `follow`, `work` and `values`.
+    // Then all of them `advance`. The answer is that of one solver but for the order of additions.
+
+    /// Close an iteration: shuffle on to the next rivers.
+    pub fn advance(&mut self) {
+        for c in &mut self.cards {
+            for _ in 0..self.cfg.rivers.min(c.deck.len()) {
+                c.shared[c.rivers[c.deck[c.next] as usize].kind].1 += 1;
+                c.next += 1;
+                if c.next == c.deck.len() {
+                    c.next = 0;
+                    let n = c.deck.len();
+                    self.rng.partial_shuffle(&mut c.deck, n);
+                }
+            }
+        }
+        self.iters += 1;
+    }
+
+    /// How many turn cards there are, and which of them this solver works on (all at first).
+    pub fn turns(&self) -> usize {
+        self.cards.len()
+    }
+    pub fn own(&mut self, card: usize, mine: bool) {
+        self.cards[card].mine = mine;
+    }
+
+    /// Hand a turn card over to another solver: everything learned about it.
+    pub fn take(&mut self, card: usize) -> Vec<f32> {
+        let c = &mut self.cards[card];
+        c.mine = false;
+        let mut out = vec![];
+        for v in std::iter::once(&mut c.regret).chain(c.shared.iter_mut().map(|s| &mut s.0)) {
+            out.push(!v.is_empty() as u8 as f32);
+            out.append(v);
+            *v = vec![];
+        }
+        out
+    }
+    pub fn give(&mut self, card: usize, mut from: &[f32]) {
+        let c = &mut self.cards[card];
+        c.mine = true;
+        let river = self.river_size * self.cfg.buckets * W;
+        for (i, v) in std::iter::once(&mut c.regret).chain(c.shared.iter_mut().map(|s| &mut s.0)).enumerate() {
+            let n = if from[0] > 0.0 { [self.turn.size, river][(i > 0) as usize] } else { 0 };
+            *v = from[1..1 + n].to_vec();
+            from = &from[1 + n..];
+        }
+    }
+
+    /// Reach of `p`'s opponent at the end of every flop line.
+    pub fn reach(&self, p: usize) -> Vec<f32> {
+        let no = self.hands[1 - p].len();
+        self.flop.leaves.iter().flat_map(|&s| &self.tmp.fr[s * no..][..no]).copied().collect()
+    }
+    pub fn follow(&mut self, p: usize, reach: &[f32]) {
+        let (nh, no) = (self.hands[p].len(), self.hands[1 - p].len());
+        for (&s, r) in self.flop.leaves.iter().zip(reach.chunks_exact(no)) {
+            self.tmp.fr[s * no..][..no].copy_from_slice(r);
+            self.tmp.fv[s * nh..][..nh].fill(0.0);
+        }
+    }
+
+    /// Values for `p` at the end of every flop line, from the turn cards worked on.
+    pub fn values(&self, p: usize) -> Vec<f32> {
+        let nh = self.hands[p].len();
+        self.flop.leaves.iter().flat_map(|&s| &self.tmp.fv[s * nh..][..nh]).copied().collect()
+    }
+    pub fn add(&mut self, p: usize, values: &[f32]) {
+        let nh = self.hands[p].len();
+        for (&s, v) in self.flop.leaves.iter().zip(values.chunks_exact(nh)) {
+            self.tmp.fv[s * nh..][..nh].iter_mut().zip(v).for_each(|(x, v)| *x += v);
+        }
+    }
+
+    /// Weight of what came before in the averages.
+    fn gam(&self) -> f32 {
+        // Early play is poor, and the value of a line lasts longer than the play: forget it quickly.
+        let n = self.iters as f32;
+        (n / (n + 1.0)).powi(6)
+    }
+
+    /// Carry the reach of `p`'s opponent through the flop.
+    pub fn begin(&mut self, p: usize) {
         let mut t = std::mem::take(&mut self.tmp);
         let o = 1 - p;
         let (nh, no) = (self.hands[p].len(), self.hands[o].len());
-        let nb = self.cfg.buckets;
-        let n = self.iters as f32;
-        // Early play is poor, and the value of a line lasts longer than the play: forget it quickly.
-        let gam = (n / (n + 1.0)).powi(6);
+        let gam = self.gam();
         self.hands[o].iter().zip(&mut t.fr).for_each(|(h, r)| *r = h.w);
         self.flop.down(p, no, nh, &self.regret, &mut t.fs, &mut t.fr, Some(&self.real));
         for d in self.flop.decs.iter().filter(|d| d.player == o) {
@@ -878,9 +952,24 @@ impl LiveSolver {
         for &s in &self.flop.leaves {
             t.fv[s * nh..][..nh].fill(0.0);
         }
+        self.tmp = t;
+    }
+
+    /// Play out our turn cards.
+    pub fn work(&mut self, p: usize) {
+        let mut t = std::mem::take(&mut self.tmp);
+        let o = 1 - p;
+        let (nh, no) = (self.hands[p].len(), self.hands[o].len());
+        let nb = self.cfg.buckets;
         let k = self.cfg.rivers;
         for ti in 0..self.cards.len() {
             let c = &mut self.cards[ti];
+            if !c.mine {
+                continue;
+            }
+            if c.regret.is_empty() {
+                c.regret = vec![0.0; self.turn.size];
+            }
             let gone = |h: &Hand, c: u8| h.a == c || h.b == c;
             // Hand the reach over to this turn card.
             for (l, r) in self.route.iter().enumerate() {
@@ -909,11 +998,8 @@ impl LiveSolver {
                 let rv = &c.rivers[ri];
                 let (x, y) = (c.card.min(rv.card) as usize, c.card.max(rv.card) as usize);
                 let dead = mask(&self.spot.board) | bit(c.card) | bit(rv.card);
-                let b = self.runouts[x * 52 + y].get_or_insert_with(|| Box::new(Runout::new(&self.hands, &self.same, dead, nb, {
-                    let on = |c: usize| [&self.spot.board[..], &[c as u8]].concat();
-                    [kind(&on(x), y as u8), kind(&on(y), x as u8)]
-                })));
-                let sh = &mut c.shared[b.kind[(c.card > rv.card) as usize] as usize];
+                let b = self.runouts[x * 52 + y].get_or_insert_with(|| Box::new(Runout::new(&self.hands, &self.same, dead, nb)));
+                let sh = &mut c.shared[rv.kind];
                 if sh.0.is_empty() {
                     sh.0 = vec![0.0; self.river_size * nb * W];
                 }
@@ -983,6 +1069,14 @@ impl LiveSolver {
                 }
             }
         }
+        self.tmp = t;
+    }
+
+    /// Bring the values of the turn cards back to the root and learn from them.
+    pub fn end(&mut self, p: usize) {
+        let mut t = std::mem::take(&mut self.tmp);
+        let nh = self.hands[p].len();
+        let gam = self.gam();
         if p == 0 {
             self.weight = self.weight * gam + 1.0;
         }
@@ -1165,6 +1259,43 @@ mod tests {
             }).sum::<f32>() / x.hands.iter().map(|h| h.reach).sum::<f32>();
             assert!(loss < 6.0, "{board}: the play loses {loss} chips in a 2000 pot");
         }
+    }
+
+    /// Solvers that share out the turn cards, and pass some on half way, find what one alone finds.
+    #[test]
+    fn sharing_the_work_changes_nothing() {
+        let new = || {
+            let sp = spot("Td9d4h", "99+,AJs+,KQs,76s", "88+,ATs+,AQo,KQs,JTs", 2000, 5000);
+            LiveSolver::new(sp, &Sizes::default(), &[], Config { budget: 20_000_000, ..Default::default() }).unwrap()
+        };
+        let (mut one, mut team) = (new(), [new(), new(), new()]);
+        let n = one.turns();
+        (0..n).for_each(|c| (0..3).for_each(|k| team[k].own(c, c % 3 == k)));
+        one.solve(12, Duration::MAX);
+        for i in 0..12 {
+            if i == 5 {
+                for c in [0, 3, 4] {
+                    let x = team[c % 3].take(c);
+                    team[2].give(c, &x);
+                }
+            }
+            for p in 0..2 {
+                let [a, rest @ ..] = &mut team;
+                a.begin(p);
+                let r = a.reach(p);
+                a.work(p);
+                for b in rest {
+                    b.follow(p, &r);
+                    b.work(p);
+                    a.add(p, &b.values(p));
+                }
+                a.end(p);
+            }
+            team.iter_mut().for_each(|t| t.advance());
+        }
+        assert_eq!(one.iters, team[0].iters);
+        assert!((one.gap() - team[0].gap()).abs() < 2e-3, "{} {}", one.gap(), team[0].gap());
+        (0..2).for_each(|p| assert!((one.ev(p) - team[0].ev(p)).abs() < 3.0, "{} {}", one.ev(p), team[0].ev(p)));
     }
 
     /// Spots that begin facing a bet, and bets of an odd size that were really made.
