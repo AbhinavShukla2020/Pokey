@@ -61,6 +61,10 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok((await p.locator(".grid13 small:not(:empty)").count()) === 169, at("for every hand"));
     await p.selectOption(".view", "mix");
     // Three players: straight to the solved pots of this line, and a pot reads like one with two.
+    // A hand played four-handed with 60 bb: the seats and the depth stay what they were.
+    await open({ mode: "preflop", line: ["f", "r2.5", "r10"], players: 4, stack: 60, k: 168 });
+    ok(await see(".wk-play h3", "BB with AA"), at("four players keep their seats"));
+    ok(await p.evaluate(() => [...document.querySelectorAll(".study-bar [aria-checked=true], .study-bar [aria-pressed=true]")].some((e) => e.textContent === "60") || document.querySelector(".pf-both").value === "6 60"), at("and their stacks"));
     await open({ mode: "preflop", line: ["f", "f", "f", "r2.5", "c", "c"] });
     await tap(".wide .flop-btn >> nth=0");
     await p.waitForSelector(".mw-study .grid13");
@@ -222,6 +226,14 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await tap("dialog .dec .btn.main");
     ok(await p.waitForFunction(() => /BTN to act on the turn/.test(document.querySelector(".study .hush")?.textContent) && document.querySelector(".combo-tiles"), null, { timeout: 60000 }).then(() => true, () => false), at("the turn opens with the hand picked"));
 
+    // A preflop spot whose pot is changed is not that spot any more: neither its name nor its preflop actions stay.
+    await open({ mode: "solver", board: "Kd8c5h2s7d" });
+    await p.waitForSelector(".solve-bar .btn.main:not([disabled])");
+    ok((await p.locator(".set-rest > select").inputValue()) === "0", at("the custom solver starts from a preflop spot"));
+    await p.locator(".set-rest .fields input").first().fill("30");
+    ok((await p.locator(".set-rest > select").inputValue()) === "", at("which a changed pot lets go"));
+    await tap(".solve-bar .btn.main");
+    ok(await see(".study h1", "BB vs BTN, your own spot"), at("and the solve has a name of its own"));
     await open({ mode: "solver", board: "Kd8c5h2s7d" });
     await p.waitForSelector(".range-row");
     await tap(".range-row >> nth=0");

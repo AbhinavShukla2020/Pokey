@@ -20,6 +20,12 @@ export function docs(db, { maxDocBytes, maxUserBytes, maxUserDocs, syncPageBytes
       if (typeof id !== "string" || !ID.test(id)) throw new DocError(400, "That id is not allowed.", "bad_id");
       if (!doc || typeof doc !== "object" || Array.isArray(doc)) throw new DocError(400, "The document is missing.", "bad_doc");
       if (!Number.isSafeInteger(doc.at) || doc.at < 0 || doc.at > LATEST) throw new DocError(400, "The document has no valid time.", "bad_doc");
+      // A device from before January 2027 calls what the tutor should not remember `gone`. Others like it would take that for a
+      // deletion, so it gets its new name here too (mend in web/js/join.js).
+      if (kind === "meta" && id === "tutor-memory" && doc.gone && typeof doc.gone === "object") {
+        const { gone, ...rest } = doc;
+        doc = { ...rest, dropped: { ...gone, ...rest.dropped } };
+      }
       let body;
       try {
         body = JSON.stringify(doc.gone === true ? { gone: true, at: doc.at } : doc);

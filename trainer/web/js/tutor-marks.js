@@ -112,7 +112,8 @@ export const plainText = (t) => split(t).filter((x) => x.text !== undefined).map
 
 /** `has`: {spot: "post" | "pre" | null, street, facing, drills: [[id, name]], lessons: [id], flops: [text], past} */
 export function showHelp(has) {
-  const here = !!has.spot;
+  const many = has.spot === "many"; // a pot with three or more players: no picture is drawn from those
+  const here = !!has.spot && !many;
   const post = has.spot === "post";
   const flops = has.flops?.length > 0;
   return `Pictures and links:
@@ -122,7 +123,7 @@ The app looks everything up in the solver and draws it. You choose what to show;
 
 When: use one if the answer is about a whole range, about several hands or cards at once, or if the player should try something. A single frequency or a definition needs only words. One per answer is usual, two at most. The words around it must make sense without it, so never write "as you can see below" and nothing else, and never claim what a picture shows unless the facts or a lookup told you.
 
-Which spot: ${here ? "with nothing else, a marker is about the current decision. " : "this chat has no decision of its own, so name the spot with line or flop. "}${post ? `then="${has.facing ? "call; Th; check" : "check; bet 33%; call; Th"}" goes on from there: actions by both players and cards, in order. ` : ""}line="f f f r2.5 f" is any preflop spot, written as in preflop_lookup, six seats from UTG on (f fold, c call, r2.5 raise to 2.5, a all-in); stack=40 for other stacks.${flops ? ` flop="BTN vs BB, Kd8c5h" is the start of a stored flop, and then= goes on from it. Stored: ${has.flops.join("; ")}.` : ""} who= is me, them, or a seat like BTN.
+Which spot: ${many ? "no picture can be drawn of the current hand, because three or more players are in. Say what matters in words. A marker here has to name another spot with line or flop, and only when that helps. " : here ? "with nothing else, a marker is about the current decision. " : "this chat has no decision of its own, so name the spot with line or flop. "}${post ? `then="${has.facing ? "call; Th; check" : "check; bet 33%; call; Th"}" goes on from there: actions by both players and cards, in order. ` : ""}line="f f f r2.5 f" is any preflop spot, written as in preflop_lookup, six seats from UTG on (f fold, c call, r2.5 raise to 2.5, a all-in); stack=40 for other stacks.${flops ? ` flop="BTN vs BB, Kd8c5h" is the start of a stored flop, and then= goes on from it. Stored: ${has.flops.join("; ")}.` : ""} who= is me, them, or a seat like BTN.
 
 Pictures:
 [[range who=BTN line="f f f r2.5"]] the 13x13 chart of one player: actions if they are to act, otherwise the hands they still have. hand="A5s" marks one hand, hand="QQ+, AKs" a group${post ? ', hand="flush draws" a kind of hand' : ""}.

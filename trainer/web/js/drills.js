@@ -11,7 +11,7 @@
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { RAKE } from "./dealer.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
-import { SEATS, STREETS, actLabel, actSay, doubtful, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct } from "./model.js";
+import { GRADES, SEATS, STREETS, actLabel, actSay, doubtful, grade, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct } from "./model.js";
 import { mainOf as mainPlay, meet } from "./because.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
 import { equity, preflop, sizeDoubt, sizeNote, stopSolve } from "./engine.js";
@@ -580,7 +580,7 @@ const ALL = [
     (l) => l.n > 6 && (l.spot === "vs_limp" ? l.limpers > 1 : l.spot === "vs_iso" || l.spot === "squeeze"),
     { least: 7, live: true, stacks: [100], share: (l) => (l.spot === "vs_limp" ? [0, 0, 1, 1.2, 1.4, 1.6][l.limpers] : l.spot === "squeeze" ? [0, 0.5, 0.8, 1, 1][l.callers] : 0.6) }),
   // The larger opens the charts were trained on, a little over 4 bb: what live tables open to.
-  pre("big-opens", "Facing a big open", 0.5, "An open of about four big blinds, as at live tables. Call, 3-bet or fold.", (l) => l.n === 6 && l.spot === "vs_open", { live: true, stacks: [100] }),
+  pre("big-opens", "Facing a big open", 0.5, "An open of about four big blinds, as at live tables. Call, 3-bet or fold.", (l) => l.spot === "vs_open", { live: true, stacks: [100] }),
   { ...post("draws", "Playing draws", 0.5, "Flop", 1, "You have a flush or straight draw on the flop or turn. Bet, call, raise or fold.", { street: [1, 1, 2], facing: "any", pots: ["raised pot"] }), hands: (c, b) => read(c, b).group < 2 && read(c, b).draws.some((x) => x.k !== "backdoor") },
   pre("blinds", "Blind against blind", 0.9, "Both sides once it folds to the small blind: limps, raises and reraises.", (l) => l.spot === "bvb"),
   post("vs-raise", "Facing a check-raise", 0.7, "Flop", 1, "You bet and got raised.", { street: [1, 1, 2], facing: "raise", pots: ["raised pot", "3-bet pot", "limped pot"] }),
@@ -860,6 +860,10 @@ export async function replay(a, how = {}) {
  * A rebuilt decision with the stored answer's own action in it: `did` is its place. The stored index alone is not enough:
  * charts change, and a limp at the table is stored beside the actions the solver knows. An action the solver does not
  * have here is added with a frequency of 0, so that it is never taken for another one. For looking back, not for dealing.
+ *
+ * Before the flop the solver has one size for a raise, and new charts may bring another: a 3-bet from a blind went from 4 to
+ * 5 times the open. The answer was "raise" all the same, so it goes to the new size, and `d.note` says so. `d.then` is the
+ * grade it was given, where today's would be another.
  */
 export function withAnswer(d, a) {
   const word = Array.isArray(a?.acts) && a.acts[a.a];
@@ -870,8 +874,14 @@ export function withAnswer(d, a) {
   d.acts.forEach((y, i) => {
     if (y.t === x.t && off(y) < 0.12 && (did < 0 || off(y) < off(d.acts[did]))) did = i;
   });
-  if (did >= 0) return Object.assign(d, { did });
-  return Object.assign(d, { acts: [...d.acts, x], freq: [...d.freq, 0], ev: null, did: d.acts.length });
+  if (did < 0 && !d.street && x.t === "r" && !x.allin) {
+    did = d.acts.findIndex((y) => y.t === "r" && !y.allin && off(y) < 0.25);
+    if (did >= 0) d.note = `You raised to ${bb(x.to)} bb. The solver's size here is ${bb(d.acts[did].to)} bb now.`;
+  }
+  if (did >= 0) d.did = did;
+  else Object.assign(d, { acts: [...d.acts, x], freq: [...d.freq, 0], ev: null, did: d.acts.length });
+  if (GRADES[a.g] && grade(d, d.did, { simple: a.sm }).grade !== a.g) d.then = a.g;
+  return d;
 }
 /** Is a stored answer from a pot with a 3-bet from a blind, where the ranges are not trusted yet? */
 export function isWide(a) {
@@ -1092,7 +1102,31 @@ export function profile(sessions, found) {
     const much = (l.sure === "early" ? 0.5 : 1) * (i ? 0.7 : 1);
     for (const id of l.drills?.length ? l.drills : [l.drill]) if (id) boost[id] = Math.max(boost[id] || 0, much);
   });
-  return { hands: all.length, score, online: store.get("meta", "settings")?.game === "online", level: last.length < 15 ? began?.level || 1.6 : score < 72 ? 1 : score < 88 ? 2 : 3, drills: group((h) => h.d), pos: group((h) => h.p), street: group((h) => h.s), tend, boost, scores };
+  // Findings after the flop, clear ones first: what needs() below sets aside spots for.
+  const wanted = known.filter((l) => l.focus?.street !== 0).map((l) => l.drills?.length ? l.drills : [l.drill]).map((l) => l.filter(Boolean)).filter((l) => l.length).slice(0, 2);
+  return { hands: all.length, score, wanted, online: store.get("meta", "settings")?.game === "online", level: last.length < 15 ? began?.level || 1.6 : score < 72 ? 1 : score < 88 ? 2 : 3, drills: group((h) => h.d), pos: group((h) => h.p), street: group((h) => h.s), tend, boost, scores };
+}
+/**
+ * Shares that new spots after the flop should have at the least, most pressing first: [{ok(drill), share}]. What the
+ * results point to, proven or not, since more such spots are how a sign gets proven or cleared; then rivers, where the
+ * pots are biggest and habits take longest to show; then pots with three or more players, except for who plays online.
+ */
+export function needs(pr) {
+  return [
+    ...(pr.wanted || []).map((ids, i) => ({ ok: (d) => ids.includes(d.id), share: i ? 0.15 : 0.3 })),
+    { ok: (d) => d.street === 3, share: 0.2 },
+    ...(pr.online ? [] : [{ ok: (d) => !!d.multi, share: 0.2 }]),
+  ];
+}
+/** The drills to choose the next spot after the flop from: those of a need that is behind its share, or all. `past`: the drills of such spots so far. */
+export function owed(pr, past, from, random = Math.random) {
+  const l = past.slice(-20);
+  for (const { ok, share } of needs(pr)) {
+    const some = from.filter(ok);
+    const have = l.length ? l.filter(ok).length / l.length : 0;
+    if (some.length && random() < share + 1.5 * (share - have)) return some;
+  }
+  return from;
 }
 /** Pick the next drill: how often it comes up and how big the pot is, times how much the player gets wrong. */
 export function choose(pr, recent = [], from = DRILLS) {

@@ -82,7 +82,8 @@ It is in one file inside the app. iOS does not clear it by itself, and it is par
 On the More screen, **Phone settings** has:
 
 * **Save a copy**: a file for the Files app, iCloud Drive or AirDrop.
-* **Add a copy**: from such a file, or pasted. Whatever is newer on the phone stays.
+* **Add a copy**: from such a file, or pasted. It deletes nothing. Of a record that is on both sides the newer version stays;
+  lessons, best runs, review marks, notes, the tutor's memory and today's session are joined, by the rules in `web/js/join.js`.
 
 To bring over what you have played in the web version on claude.ai: open More there, choose Copy my data, and paste it in Phone
 settings (Apple's shared clipboard also carries it from a Mac to the phone). The app and claude.ai do not stay in step
@@ -112,7 +113,7 @@ A key on the phone goes before the server's.
 |---|---|
 | `Pokey/Core/Site.swift` | the page's files at `pokey://app`, with a content policy that allows no other address |
 | `Pokey/Core/bridge.js` | runs before the page: a `localStorage` that the app keeps, and `window.pokeyApp` |
-| `Pokey/Core/History.swift` | the history file (SQLite), copies out and in |
+| `Pokey/Core/History.swift` | the history file (SQLite), copies out and in; it runs `web/js/join.js` by itself, so that file must import nothing |
 | `Pokey/Core/Api.swift` | `api/` for the page: the key's tutor, or the player's server, or nothing |
 | `Pokey/Core/Tutor.swift` | Claude with the player's key; same rules and same events as `server/src/tutor.js`, so change both |
 | `Pokey/PageController.swift` | the screen: safe areas, keyboard, status bar, links, what happens when memory runs out |

@@ -11,7 +11,7 @@ globalThis.addEventListener ??= () => {};
 Object.assign(document, { addEventListener() {}, documentElement: document.body, querySelector: () => null });
 
 const extra = process.env.FLOPS;
-const more = extra ? fs.readdirSync(extra).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(fs.readFileSync(path.join(extra, f)))) : [];
+const more = extra ? fs.readdirSync(extra).filter((f) => f.endsWith(".json") && !f.endsWith(".hands.json")).map((f) => JSON.parse(fs.readFileSync(path.join(extra, f)))) : [];
 const plain = globalThis.fetch;
 globalThis.fetch = async (u) => {
   const f = path.basename(String(u));
@@ -51,6 +51,6 @@ export async function prompt(ctx, question, { inline = false } = {}) {
   // The part about pictures and links comes last in the page too (Chat.answer); without it this is not what Claude gets.
   chat.help = await show.helpFor(ctx, chat.place);
   const messages = chat.messages(drill, inline ? SHORT : undefined);
-  const tools = inline ? [] : [...facts.toolsFor(chat.ctx), show.checkTool(chat, chat.turns.length), drill].filter(Boolean).map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
+  const tools = inline ? [] : chat.toolList(drill).map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
   return { messages, tools, facts: chat.facts };
 }

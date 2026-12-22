@@ -197,6 +197,33 @@ test("only `gone: true` is a deletion: a document with a list under that name re
   await until(() => !b.store.get("meta", "tutor-memory"));
 });
 
+test("a tutor's memory from before the new name keeps what the player deleted, on every device", async () => {
+  const net = new Server();
+  const [a, b] = [await device(net), await device(net)];
+  const x = (id, t) => ({ id, kind: "explained", text: id, t });
+  a.store.put("meta", "tutor-memory", { list: [x("e-1", 1), x("e-2", 2)], dropped: {} });
+  await until(() => b.store.get("meta", "tutor-memory")?.list.length === 2);
+  // A device that has not updated deletes one of them.
+  b.store.put("meta", "tutor-memory", { list: [x("e-2", 2)], gone: { "e-1": 50 }, heard: {} });
+  await until(() => a.store.get("meta", "tutor-memory").list.length === 1 && net.doc("ann", "meta/tutor-memory").dropped);
+  for (const d of [a.store.get("meta", "tutor-memory"), net.doc("ann", "meta/tutor-memory")]) {
+    assert.deepEqual(d.dropped, { "e-1": 50 });
+    assert.equal("gone" in d, false, "older devices would delete it");
+  }
+});
+
+test("a memory that the account took for a deleted one goes up again from the device that still has it", async () => {
+  const net = new Server();
+  const a = await device(net);
+  a.store.put("meta", "tutor-memory", { list: [{ id: "o-1", kind: "own", text: "I play live", t: 1 }], dropped: {} });
+  await until(() => net.doc("ann", "meta/tutor-memory")?.list);
+  const { at } = a.store.get("meta", "tutor-memory");
+  const u = net.users.get("ann");
+  u.docs.set("meta/tutor-memory", { kind: "meta", id: "tutor-memory", doc: { gone: true, at }, seq: ++u.seq }); // what such a server kept
+  await until(() => net.doc("ann", "meta/tutor-memory").list?.length === 1);
+  assert.equal(a.store.get("meta", "tutor-memory").list.length, 1);
+});
+
 test("a join settles: joining its result with either side again changes nothing", async () => {
   const { JOIN } = await import("../../web/js/join.js");
   let seed = 7;

@@ -1,10 +1,12 @@
 // Documents that two devices may both change before they hear of each other. For most documents the later version stands;
-// for these, what each device added counts, whichever version is the later one. Pure functions, used by store.js.
+// for these, what each device added counts, whichever version is the later one. Pure functions, used by store.js, and by the
+// iPhone app's "Add a copy" (ios/Pokey/Core/History.swift), which reads this file by itself: so it imports nothing.
 //
 // JOIN["meta/<id>"](a, b): the newer version with what it lacks from the older one, or null when it lacks nothing. Joining the
 // result with either version again must give null, or two devices would pass the document back and forth for ever.
 
-import { later } from "./lesson-checks.js";
+/** Of two notes on one lesson the one that knows more: whichever was proved or checked last. */
+export const later = (a, b) => (!a ? b : !b ? a : Math.max(b.at || 0, b.seen || 0) > Math.max(a.at || 0, a.seen || 0) ? b : a);
 
 const obj = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
 const list = (x) => (Array.isArray(x) ? x : []);
@@ -79,6 +81,24 @@ function daily(a, b) {
     ...a, past, ticks, work: a.work || b.work || null, todo: more.reduce((l, k) => without(l, theirs[k].item), list(a.todo)),
     done: old(base) + Object.keys(ticks).length, right: right(base) + Object.values(ticks).filter((x) => x.right).length,
   };
+}
+
+/**
+ * A document as this version writes it. Until December 2026 the tutor's memory named what the player deleted `gone`, which a
+ * store reads as a deleted document. Devices that have not updated still write it, and would delete what carries that name.
+ */
+export function mend(k, doc) {
+  if (k !== "meta/tutor-memory" || !doc || typeof doc.gone !== "object" || !doc.gone) return doc;
+  const { gone, ...rest } = doc;
+  return { ...rest, dropped: most(doc.dropped, gone) };
+}
+
+/** What becomes of the version here (or none) when another one arrives: the joined document, or null when the later one stands. */
+export function join(k, mine, doc) {
+  if (!JOIN[k] || !mine || doc.gone === true) return null;
+  const newer = (doc.at || 0) > (mine.at || 0) ? doc : mine;
+  const out = JOIN[k](newer, newer === doc ? mine : doc);
+  return out && { ...out, at: Math.max(mine.at || 0, doc.at || 0) + 1 };
 }
 
 export const JOIN = {

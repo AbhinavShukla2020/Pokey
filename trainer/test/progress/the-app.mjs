@@ -13,6 +13,7 @@ export async function loadApp(where = process.env.WEB || new URL("../../web/js/"
   const base = new URL(String(where).startsWith("/") ? `file://${where}/` : where);
   const load = (f) => import(new URL(f, base));
   const [L, K, Y, D, P, T, R] = [await load("leaks.js"), await load("skills.js"), await load("daily.js"), await load("drills.js"), await load("tutor-plan.js"), await load("tutor-topics.js"), await load("review-cards.js").catch(() => null)];
+  const X = await load("mix.js").catch(() => null);
 
   /* missed ideas: review-cards.js, or before it was split off the same rules from practice.js */
   const STEPS = [1, 3, 7, 16, 35];
@@ -35,7 +36,26 @@ export async function loadApp(where = process.env.WEB || new URL("../../web/js/"
     const known = (x) => ({ analysis: L.analyse(x.sessions), sessions: x.sessions, lessons: x.lessons, now: x.now, due: due(x.cards, x.now).length, drills: new Set(x.drills.map((d) => d.id)) });
     const lessons = {};
     const plans = [];
+    const mix = X?.dealer?.();
+    const seen = [];
     return {
+      /** Endless as mix.js deals it, with every drill ready. Versions before its dealer() had the same share after the flop and nothing set aside. */
+      next(pr, recent, drills) {
+        const [pre, post] = [drills.filter((d) => !d.street), drills.filter((d) => d.street)];
+        if (!X) return D.choose(pr, recent, drills);
+        if (mix) {
+          const d = mix.wantsPost(pr) ? mix.after(pr, post) : mix.before(pr, pre);
+          mix.note(d);
+          return d;
+        }
+        const need = (l) => l.reduce((t, s) => t + (pr.street[s]?.need ?? 0.18), 0) / l.length;
+        const a = Math.min(0.75, Math.max(0.6, 0.6 + 0.4 * (need([1, 2, 3]) - need([0]))));
+        const have = seen.length ? seen.slice(-12).filter(Boolean).length / Math.min(12, seen.length) : 0;
+        const d = D.choose(pr, recent, Math.random() < a + 1.5 * (a - have) ? post : pre);
+        seen.push(d.street > 0);
+        return d;
+      },
+      gains: (sessions, analysis) => (P.gains && plan ? P.gains(plan, { sessions, analysis }).map((g) => g.id) : []),
       L, K, T, P, DRILLS: D.DRILLS, drill: D.drill, choose: D.choose, tuned: D.tuned, analyse: L.analyse, plans, due,
       get plan() { return plan; },
       profile(sessions, found) {

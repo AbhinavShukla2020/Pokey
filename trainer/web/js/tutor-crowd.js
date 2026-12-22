@@ -1,0 +1,79 @@
+// Pots with three or more players for the tutor: what else can be read from the stored solution, beyond the short facts
+// under a practice answer. No page elements. The decision carries the place in the pot as d.multi.node (multiway-lib.js).
+//
+//   crowdFacts(d, chosen)  lines for the first message
+//   crowdView(d)           that place in the shape the tools for two players read ({acts, hands, reach, player, board})
+//   replies(v, i)          what the others do after a bet, each one asked while everybody before has folded
+import { pct, sum } from "./util.js";
+import { combo, read } from "./cards.js";
+import { isAggro, price } from "./model.js";
+import { and, byKind, foldShare, kindNames, kindOf } from "./multiway-lib.js";
+import { optionNames } from "./tutor-facts.js";
+
+const views = new WeakMap();
+export function crowdView(d) {
+  const v = d?.multi?.node;
+  if (!v) return null;
+  if (!views.has(v)) views.set(v, { acts: v.acts, hands: v.hands, reach: v.reach, player: v.p, board: v.board, pot: v.pot, node: v });
+  return views.get(v);
+}
+const share = (x) => (x > 0 && x < 0.01 ? "<1%" : pct(x));
+const some = (l) => l.filter(([, x]) => x >= 0.05).sort((a, b) => b[1] - a[1]).map(([t, x]) => `${t} ${share(x)}`).join(", ");
+const kindWords = (street) => Object.fromEntries(kindNames(street).map(([k, t]) => [k, t.toLowerCase()]));
+
+/** {list: [{node, fold}], all}: `all` is how often everybody folds, or null when the store does not hold every answer. */
+export function replies(v, i) {
+  const list = [];
+  let path = [...v.path, i];
+  let all = 1;
+  const others = v.live.filter((q) => q !== v.p && v.stacks[q] > 0.005).length;
+  while (list.length < others) {
+    const n = v.from.node(v.k, path);
+    const f = n ? n.acts.findIndex((a) => a.t === "f") : -1;
+    if (f < 0 || n.p === v.p) break;
+    list.push({ node: n, fold: n.mix[f] });
+    all *= n.mix[f];
+    path = [...path, f];
+  }
+  // Somebody all-in cannot fold, so the pot is then never won at once.
+  const stuck = v.live.some((q) => q !== v.p && v.stacks[q] <= 0.005);
+  return { list, all: stuck ? 0 : list.length === others ? all : null };
+}
+/** What a player goes on with at a decision, by kind of hand: [[words, share]]. */
+export function goesOn(n) {
+  const w = {};
+  const f = n.acts.findIndex((a) => a.t === "f");
+  for (const [c, h] of n.hands) {
+    const x = n.reach[n.p][c] * (1 - (f < 0 ? 0 : h.freq[f]));
+    if (x > 0.001) w[kindOf(c, n.board)] = (w[kindOf(c, n.board)] || 0) + x;
+  }
+  const t = sum(Object.values(w)) || 1;
+  const say = kindWords(n.street);
+  return Object.entries(w).map(([k, x]) => [say[k] || "nothing yet", x / t]);
+}
+
+export function crowdFacts(d, chosen) {
+  const { node: v, hand: x } = d.multi;
+  const names = optionNames(d);
+  const of = (q) => v.from.names[q];
+  const n = v.live.length - 1;
+  const out = [];
+  if (x.eq !== null) out.push(`Dealt out against ${n > 1 ? `${n === 2 ? "both" : `all ${n}`} opponents at once` : "the one opponent left"}, this hand wins ${pct(x.eq)} of the time; an equal share would be ${pct(1 / (n + 1))}${d.toCall > 0 ? `, and the price of a call asks for ${pct(price(d).need)}` : ""}. That counts no later betting. The EVs do count it, so where the two disagree, go by the EV.`);
+  if (v.behind.length) out.push(`Still to act after the player: ${and(v.behind.map(of))}.${d.toCall > 0 ? " So a call can still be raised." : ""}`);
+  else if (d.toCall > 0) out.push("Nobody can act after the player's call on this street.");
+  const kind = kindOf(combo(...d.hero.cards), v.board);
+  const mine = byKind(v)[kind];
+  if (mine?.share >= 0.02) out.push(`Pattern: the player's hands of this kind (${kindWords(v.street)[kind] || "nothing yet"}${kind === "pair" && read(d.hero.cards, d.board).cat === "top pair" ? ", which here take in top pair with a weak kicker" : ""}) go ${names.map((t, i) => `${t} ${share(mine.mix[i])}`).join(", ")}.`);
+  const bets = d.acts.map((_, i) => i).filter((i) => isAggro(d.acts[i]) && (i === chosen || d.freq[i] >= 0.05)).sort((a, b) => d.freq[b] - d.freq[a]).slice(0, 2);
+  for (const i of bets) {
+    const r = replies(v, i);
+    if (!r.list.length) {
+      out.push(`${names[i]}: the answers to it are too rare to be stored, so do not say who calls.`);
+      continue;
+    }
+    const risk = d.acts[i].to - v.bets[v.p];
+    out.push(`${names[i]}: ${r.list.map(({ node: q, fold }, k) => `${k ? "then " : ""}${q.name} folds ${share(fold)} and goes on mostly with ${some(goesOn(q)) || "nothing"}`).join("; ")}.${r.all === null ? "" : ` All of them fold ${share(r.all)} of the time; a bluff that never wins when called needs ${pct(risk / (risk + v.pot))}.`}`);
+  }
+  if (d.toCall > 0) out.push(`The player's whole range folds ${share(foldShare(v))} here.`);
+  return out;
+}
