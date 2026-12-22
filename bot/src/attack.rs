@@ -255,7 +255,9 @@ pub fn attack(x: &Setup, train: Duration, test: Duration, seed: u64) -> Finding 
             while t0.elapsed() < train / rounds {
                 for _ in 0..64 {
                     w.deal(&mut d);
-                    w.train(&root, 1.0);
+                    let mut s = root;
+                    s.see(&d[..5]);
+                    w.train(&s, 1.0);
                 }
             }
         });
@@ -271,7 +273,11 @@ pub fn attack(x: &Setup, train: Duration, test: Duration, seed: u64) -> Finding 
             while t0.elapsed() < test {
                 for _ in 0..64 {
                     w.deal(&mut d);
-                    let [a, b] = w.compare(&root, 1.0);
+                    let [a, b] = {
+                        let mut s = root;
+                        s.see(&d[..5]);
+                        w.compare(&s, 1.0)
+                    };
                     let g = (a - b) as f64;
                     t = [t[0] + g, t[1] + g * g, t[2] + b as f64];
                     n += 1;

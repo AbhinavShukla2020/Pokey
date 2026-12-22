@@ -141,6 +141,7 @@ impl Table<'_> {
                 let bd = &deck[..5];
                 let rows = [3, 4, 5].map(|k| self.bk.row(&bd[..k]));
                 let mut s = *spot;
+                s.see(bd);
                 s.apply(m.act[way]);
                 while !s.done && s.is_live(me) {
                     let p = s.to_act as usize;

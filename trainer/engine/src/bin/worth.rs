@@ -163,6 +163,7 @@ fn value(sp: &Spot, bk: &Buckets, bp: &Blueprint, samples: usize) -> Value {
                 if m.abs[i] == Abs::Fold { continue; }
                 let mut t = *s;
                 t.apply(m.act[i]);
+                t.see(&bd);
                 got[j] = (play(t, bp, &bucket, &strength, me, Rake::MICRO, &mut rng) + s.total[me] as f32) as f64;
             }
             for j in 0..keep.len() {

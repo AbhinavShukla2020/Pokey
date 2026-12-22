@@ -55,7 +55,8 @@ fn in_position(s: &State, q: u8) -> bool {
 /// 2. Tables of two to eight.
 /// 3. The blinds 3-bet to 5 times an open when out of position, and 4 times is a line of its own,
 ///    told apart at 4.5. Heads-up shares no entry with bigger tables.
-pub const RULES: u8 = 3;
+/// 4. Two players in a 3-bet pot or bigger know the high card of the flop: see [`State::see`].
+pub const RULES: u8 = 4;
 
 /// The bot's own options, by the latest rules.
 pub fn menu(s: &State) -> Menu {
@@ -248,6 +249,12 @@ pub fn key_by(s: &State, m: &Menu, rules: u8) -> u64 {
         put(s.pf_raises.min(3) as u64, 2);
         put(if s.prev_agg == NONE { 0 } else { 1 + (s.prev_agg as usize != p) as u64 }, 2);
         put(if s.pf_agg == NONE { 0 } else { 1 + (s.pf_agg as usize != p) as u64 }, 2);
+        if rules >= 4 {
+            // Buckets know how good a hand is against any two cards, not that an ace-high flop hits a
+            // 3-bettor and spoils a pair of queens. Only for two players in a 3-bet pot or bigger:
+            // there ranges are strong enough for it to matter, and few enough lines to afford it.
+            put(if s.pf_raises >= 2 && s.live() == 2 { s.high as u64 } else { 0 }, 3);
+        }
         // Opener's range: UTG and UTG1, LJ and HJ, CO and BTN, small or big blind, heads-up button.
         let hu = s.n == 2 && rules >= 3;
         put(match label(s, s.pf_opener) { 15 if hu => 6, 9 => 7, 2 | 3 => 1, 4 | 5 => 2, 6 | 7 => 3, 0 | 1 => 4, 8 => 5, _ => 0 }, 3);
@@ -412,6 +419,25 @@ mod tests {
         let mut s = State::new(&[10000; 6]);
         s.apply(RaiseTo(250));
         assert_eq!((menu_sized(&s, false).act[2], menu_sized(&s, true).act[2]), (RaiseTo(750), RaiseTo(750)));
+    }
+
+    /// Two players in a 3-bet pot know the high card of the flop; in smaller pots it changes nothing.
+    #[test]
+    fn high_card_counts_in_3bet_pots() {
+        use Action::*;
+        let on = |acts: &[Action], board: &str, rules: u8| {
+            let mut s = State::new(&[10000; 6]);
+            s.see(&crate::cards::parse_cards(board).unwrap());
+            acts.iter().for_each(|&a| s.apply(a));
+            assert_eq!(s.street, 1);
+            key_by(&s, &menu(&s), rules)
+        };
+        let big = [Fold, Fold, Fold, RaiseTo(250), Fold, RaiseTo(1250), Call];
+        let small = [Fold, Fold, Fold, RaiseTo(250), Fold, Call];
+        assert_ne!(on(&big, "Ah7c2d", 4), on(&big, "Kh7c2d", 4));
+        assert_eq!(on(&big, "Ah7c2d", 4), on(&big, "Ac9c3d2s", 4));
+        assert_eq!(on(&big, "Ah7c2d", 3), on(&big, "Kh7c2d", 3));
+        assert_eq!(on(&small, "Ah7c2d", 4), on(&small, "Kh7c2d", 4));
     }
 
     /// Heads-up shares no entry with bigger tables, on any street. The big blind used to share its

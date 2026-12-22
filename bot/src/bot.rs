@@ -304,6 +304,7 @@ impl<'a> Bot<'a> {
     /// Deal the next board cards (three on the flop, then one at a time).
     pub fn on_board(&mut self, cards: &[Card]) {
         self.board.extend_from_slice(cards);
+        self.state.see(&self.board);
         let dead = mask(cards);
         for r in &mut self.ranges {
             for (w, &(a, b)) in r.iter_mut().zip(COMBOS.iter()) {

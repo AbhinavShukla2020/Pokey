@@ -271,13 +271,19 @@ impl Walker<'_> {
                 }
             }
             let limp = if trap { 0.0 } else { self.habit(s, self.deal.bucket[who][0] as usize) };
-            let a = if limp > 0.0 && self.rng.f32() < limp {
-                1 // call
+            let forced = if limp > 0.0 && self.rng.f32() < limp {
+                Some(1) // call
             } else if self.rng.f32() < TREMBLE[street] {
-                self.rng.below(m.n)
+                Some(self.rng.below(m.n))
             } else {
-                self.rng.pick(&sigma[..m.n])
+                None
             };
+            // Learn from the odd action what to do after it, but let earlier decisions count on what
+            // the opponent really plays. Otherwise waiting for their mistakes looks worth something.
+            if let Some(a) = forced {
+                self.walk(&next(a), p);
+            }
+            let a = self.rng.pick(&sigma[..m.n]);
             self.walk(&next(a), p)
         }
     }
@@ -307,7 +313,8 @@ impl Walker<'_> {
                 (self.deal.bucket[p], self.deal.strength[p]) = hand(p);
             }
             (1..HANDS).for_each(|h| self.deal.mine[h] = hand(n + h - 1));
-            let root = State::new(&[depth * BB; MAXP][..n]);
+            let mut root = State::new(&[depth * BB; MAXP][..n]);
+            root.see(bd);
             self.big = (0..n).filter(|_| self.rng.below(4) == 0).fold(0, |m, p| m | 1 << p);
             self.trap = (0..n).filter(|_| !self.loose && self.rng.below(2) == 0).fold(0, |m, p| m | 1 << p);
             for p in 0..n {
