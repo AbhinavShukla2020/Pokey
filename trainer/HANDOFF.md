@@ -94,3 +94,22 @@ and the multiway pots after it. The program says how long is left after every fl
   `blindThreeBet` in `flop-pool.js`), because the old strategy called those too often. Check the new one; if it calls
   sensibly, take the mark away.
 * The browser suites open a sample flop: start `dev.mjs` with `TEST_FLOP=1` for them.
+
+
+**The multiway pots** (`trainer/jobs.sh multi`), 128 flops in four steps, most useful first. Stop and go on as with the flops.
+Measured on one flop each of five spots with 2 threads on a busy Mac, the rest worked out from those; not yet built in full.
+
+| step | what | flops | core hours | MB |
+|---|---|---|---|---|
+| 1 | a raise and two callers, the button against both blinds, CO against three, and the same with one opponent | 74 | 7 | 6.4 |
+| 2 | limped 3 to 5 ways, and a raise over a limper | 32 | 6 | 5.2 |
+| 3 | 3-bet pots with a caller | 12 | 1 | 1.3 |
+| 4 | five, six and eight players | 10 | 3 | 1.7 |
+
+About 17 core hours and 14.5 MB. Only a few flops carry a turn and a river, since the app solves those itself.
+
+* The spots are checked first and those the strategy cannot reach are skipped and named: `multilib STRATEGY CACHE OUT --list`. The strategy
+  committed now does not know limped pots with six or eight players and the squeezes; the one being trained does.
+* What is stored about accuracy: `ref` is what `bot/exact` found on test spots after as many rounds; on a flop that is 5.4% of the pot
+  for changing the flop play alone, three players. `gain` was searched for in the pot itself, on rivers and three-player turns only.
+* Live turns and rivers, and the one limit for grading: `SETTLED` in `engine/src/crowd.rs`, with the measurements.
