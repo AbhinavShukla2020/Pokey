@@ -1,0 +1,332 @@
+// Why the solver plays a hand after the flop the way it does: one reason that can be read out of the solution, one rule
+// that goes with it, and at most one thing more. No page, no Claude.
+//
+//   meet(d)          -> what each action runs into (async, kept on the decision as d.meet; null when it cannot be known)
+//   because(d, i)    -> {code, lead, tip, extra} for the action i the player took, once meet(d) is there
+//   aimOf(b)         -> what a bet does for a hand: "folds", "value", "bluff", "deny", "wanted" or "none"
+//
+// A reason is only given when the numbers bear it out, and the same numbers are in the sentence. When none does, the
+// sentence says so. test/tutor/claims.mjs works everything out a second time and checks each sentence.
+import { bb, pct, sum } from "./util.js";
+import { COMBOS, combo, listed, name, read } from "./cards.js";
+import { isAggro, kindOf, margin, price } from "./model.js";
+import { RAKE, strength } from "./dealer.js";
+import { equity } from "./engine.js";
+
+const node = (d) => (d.view && typeof d.view.at === "function" && d.view.reach ? d.view : null);
+const W = (l) => sum(l.map((x) => x[1]));
+const foldAt = (n) => n.acts.findIndex((a) => a.t === "f");
+/** Least change in the other player's answers that is worth a word about blockers. */
+export const WORTH = 0.02;
+
+/* ---------- what happens ---------- */
+
+/** What a bet is worth when it is not folded to, where the solution gives no value: as if nobody bet again. */
+export const guess = (b) => b.eq * (b.pot + 2 * b.risk) - b.risk;
+
+/** What a bet is for. `b`: {fold, pot, risk, river, beats, eq, better, foldEq, called}, see meet(). */
+export function aimOf(b) {
+  if (b.fold > 0.97 || b.eq === null) return "folds";
+  if (b.beats > 0.5 && b.eq >= 0.5) return "value";
+  // Later betting included: is the pot won at once more than half of all that this bet wins?
+  const now = b.fold * b.pot > (1 - b.fold) * Math.max(0, b.called ?? guess(b));
+  if (now && b.better >= 0.25 && b.eq < 0.5) return "bluff";
+  if (now && !b.river && b.foldEq >= 0.2 && b.better < 0.5) return "deny"; // on the river nobody can catch up
+  if (b.called !== null && !b.river && b.called > b.pot * 1.02) return "wanted";
+  return "none";
+}
+
+/**
+ * {foe, equity, beats, need, kept, raked, later, wins0, ahead, behind, range, bets: [per action or null], check}
+ *   bets[i]: fold, fold0 (without the player's cards taken out), raise, need, pot, beats and eq against what stays in,
+ *            better: share of the folds that was ahead, foldEq: what the folds would have won, worseFold: share of the
+ *            hands the player beats that folds, called: worth in bb when it is not folded to, eqRaise, stay, folds
+ */
+export async function meet(d) {
+  if (d.meet !== undefined) return d.meet;
+  const v = node(d);
+  if (!v || !d.ev || !d.board?.length || d.proxy || d.multi) return (d.meet = null);
+  try {
+    return (d.meet = await look(d, v));
+  } catch {
+    return (d.meet = null);
+  }
+}
+async function look(d, v) {
+  const me = v.player;
+  const mine = d.hero.cards;
+  const clear = (c) => !COMBOS[c].some((x) => mine.includes(x));
+  const open = listed(v.reach[1 - me]);
+  const theirs = open.filter(([c]) => clear(c));
+  if (!theirs.length) return null;
+  const power = strength([...mine, ...d.board]);
+  // 1 for a hand that is behind ours now, half for a tie.
+  const lose = new Map(open.map(([c]) => [c, (1 + Math.sign(power - strength([...COMBOS[c], ...d.board]))) / 2]));
+  const r = await equity({ a: theirs, b: [[combo(...mine), 1]], board: d.board.map(name).join(""), combos: true });
+  const their = new Map(r.combos);
+  const per = (l, f) => (W(l) > 1e-9 ? sum(l.map(([c, w]) => w * f(c))) / W(l) : null);
+  const beats = (l) => per(l, (c) => lose.get(c));
+  const eqOf = (l) => per(l, (c) => 1 - (their.get(c) ?? 0.5));
+  const child = async (i) => (v.next(i) === "node" && d.tree?.has([...d.steps, i]) ? d.tree.node([...d.steps, i]) : null);
+  const out = { foe: d.seats.find((s, i) => !s.folded && i !== d.hero.seat)?.name || "The other player", equity: eqOf(theirs), beats: beats(theirs), river: d.street === 3, last: me === 1, bets: [], check: null };
+  for (const [i, a] of d.acts.entries()) {
+    out.bets[i] = null;
+    const n = await child(i);
+    if (!n) continue;
+    const part = (l, f) => l.map(([c, w]) => [c, w * f(n.at(c)?.freq || [])]).filter((x) => x[1] > 1e-6);
+    const up = (q) => sum(n.acts.map((x, j) => (isAggro(x) ? q[j] || 0 : 0)));
+    if (!isAggro(a)) {
+      const bet = part(theirs, up);
+      out.check = { bets: W(bet) / W(theirs), beats: beats(bet) };
+      continue;
+    }
+    const f = foldAt(n);
+    if (f < 0) continue;
+    const split = (l) => [part(l, (q) => q[f] || 0), part(l, (q) => (q.length ? 1 - q[f] : 0))];
+    const [folds, stay] = split(theirs);
+    const [f0, s0] = split(open);
+    const all = W(folds) + W(stay);
+    if (!all) continue;
+    const fold = W(folds) / all;
+    const risk = a.to - v.bets[me];
+    const raise = part(theirs, up);
+    const worse = theirs.filter(([c]) => lose.get(c) === 1);
+    const b = {
+      i, a, fold, fold0: W(f0) / (W(f0) + W(s0)), risk, need: risk / (risk + d.pot), pot: d.pot, river: out.river, size: risk / d.pot, beats: beats(stay), eq: eqOf(stay),
+      better: W(folds) ? 1 - beats(folds) : 0, foldEq: W(folds) ? 1 - eqOf(folds) : 0, raise: W(raise) / all, eqRaise: eqOf(raise),
+      worseFold: W(worse) ? W(part(worse, (q) => q[f] || 0)) / W(worse) : 0, called: fold < 0.99 ? (d.ev[i] - fold * d.pot) / (1 - fold) : null,
+      stay, folds,
+    };
+    out.bets[i] = { ...b, aim: aimOf(b) };
+  }
+  out.range = d.eq?.range ?? null;
+  const c = d.acts.findIndex((a) => a.t === "c");
+  if (d.toCall > 0 && c >= 0) {
+    const { win, need } = price(d);
+    const total = win + d.toCall;
+    out.need = need;
+    out.raked = d.toCall / (total - Math.min(RAKE.cap / 100, RAKE.pct * total)); // the house takes its share of the final pot
+    out.kept = (d.ev[c] + d.toCall) / total;
+    out.callEv = d.ev[c];
+    out.later = !out.river && Math.min(...d.seats.filter((s) => !s.folded).map((s) => (s === d.seats[d.hero.seat] ? s.stack - d.toCall : s.stack))) > 0.01;
+    out.wins0 = beats(open);
+    out.ahead = theirs.filter(([x]) => lose.get(x) < 0.5);
+    out.behind = theirs.filter(([x]) => lose.get(x) > 0.5);
+  }
+  out.worse = (l) => l.filter(([x]) => lose.get(x) > 0.5);
+  out.over = (l) => l.filter(([x]) => lose.get(x) < 0.5);
+  return out;
+}
+
+/* ---------- words ---------- */
+
+const MANY = {
+  "no pair": "hands without a pair", "ace high": "ace-high hands", "two overcards": "two overcards", underpair: "small pocket pairs", "low pair": "low pairs", "second pair": "second pairs", "top pair": "top pairs",
+  overpair: "overpairs", "two pair": "two pairs", trips: "trips", set: "sets", straight: "straights", flush: "flushes", "full house": "full houses", quads: "four of a kind", "straight flush": "straight flushes",
+  "board flush": "the flush on the board", "board trips": "the trips on the board", "flush draw": "flush draws", "straight draw": "straight draws", gutshot: "gutshots",
+};
+/** ", mostly second pairs and flush draws": the one or two kinds that make up more than half of a list, or nothing. */
+function mostly(list, board) {
+  const by = new Map();
+  for (const [c, w] of list) {
+    const r = read(COMBOS[c], board);
+    const k = (r.group < 2 && r.draws.find((x) => x.k !== "backdoor")?.k) || r.cat;
+    by.set(k, (by.get(k) || 0) + w);
+  }
+  const t = W(list);
+  const top = [...by].sort((a, b) => b[1] - a[1]);
+  const n = top[0]?.[1] > 0.55 * t ? 1 : (top[0]?.[1] || 0) + (top[1]?.[1] || 0) > 0.55 * t ? 2 : 0;
+  return n && top.slice(0, n).every(([k]) => MANY[k]) ? `, mostly ${top.slice(0, n).map(([k]) => MANY[k]).join(" and ")}` : "";
+}
+const what = (list, board, how) => {
+  const t = mostly(list, board).slice(2);
+  return t && `${how === "beat" ? "What you beat" : "What is ahead of you"} is ${t}.`;
+};
+const two = (x) => (Math.abs(x) < 0.005 ? "0" : Math.abs(x).toFixed(2));
+const ING = { fold: "folding", check: "checking", call: "calling", raise: "raising" };
+const ing = (a) => (a.t === "b" ? "betting" : ING[kindOf(a)]);
+const cap = (t) => t[0].toUpperCase() + t.slice(1);
+const sized = (b) => (b.a.allin ? "all-in" : b.a.t === "b" ? `${pct(b.size)} of the pot` : `to ${bb(b.a.to)}`);
+const theBet = (b) => (b.a.allin ? "going all-in" : b.a.t === "b" ? `a bet of ${pct(b.size)} of the pot` : `a raise to ${bb(b.a.to)}`);
+
+/* ---------- the reason ---------- */
+
+/** The kind of action the solver takes most, then its commonest size. */
+export function mainOf(d) {
+  const share = {};
+  d.acts.forEach((a, i) => (share[kindOf(a)] = (share[kindOf(a)] || 0) + d.freq[i]));
+  const k = Object.keys(share).reduce((a, b) => (share[b] > share[a] ? b : a));
+  return d.acts.reduce((m, a, i) => (kindOf(a) === k && (m < 0 || d.freq[i] > d.freq[m]) ? i : m), -1);
+}
+
+const TIP = {
+  value: "A bet for value wants a call. Before you bet, name worse hands that call: they should be more than half of what stays in.",
+  thin: "You do not need to be sure you are ahead to bet for value. It is enough that a little more than half of the hands that call are worse.",
+  raise: "Raise for value when worse hands can still call. If you cannot name any, call.",
+  semi: "The best bluffs before the last card can still improve. They win now when the other player folds, and sometimes later when not.",
+  deny: "Hands that fold give up their chance to outdraw you. That is worth most when you are ahead now but easy to overtake.",
+  neither: "Bet when worse hands call or better hands fold. When neither happens often enough, check.",
+  trap: "When the other player will bet worse hands for you, a check can earn more than a bet.",
+  chase: "Before you bet a good hand, ask which worse hands stay in. If most of them fold, let them stay by checking.",
+  showdown: "Bluff with hands that cannot win any other way. A hand that sometimes wins by checking gives that up when it bets.",
+  folds: "A bluff only works when better hands fold. If you cannot name enough of them, check.",
+  free: "When you act last, a check sees the next card for free. That is often worth more to a draw than a bet.",
+  raised: "A bet can be raised. With a hand that would then have to fold, a check keeps its chances alive.",
+  later: "Pot odds assume you see every card. When more bets are coming, you need clearly more than the price asks for.",
+  implied: "A draw can call for a little less than the price asks, when it can win more bets after it gets there.",
+  callOnly: "Raise when worse hands can still call. When a raise leaves mostly better ones, just call.",
+  keep: "A strong hand does not have to raise. When a raise folds most of the hands you beat, a call keeps them in.",
+  worth: "With a very strong hand a fold is not what you want. Ask which choice lets the other player put in more money.",
+  weak: "Good bluff raises are hands that are just too weak to call. Hands that can call make more by calling.",
+  same: "When two choices are worth the same, take the one that leaves you the easier decisions later. Save your effort for spots where they differ.",
+  odd: "Not every choice has a simple reason. Keep to the usual rule, and look at how much the difference is worth.",
+};
+const nameSize = (b) => (b.a.allin ? "Going all-in here" : b.a.t === "b" ? `A bet of ${pct(b.size)} of the pot` : `A raise to ${bb(b.a.to)}`);
+const pays = (b) => `When you bluff, compare two numbers: how often they fold and how often they must. ${nameSize(b)} needs folds ${pct(b.need)} of the time if it never wins a call.`;
+const callTip = (m) => (m.equity > m.need + 0.2 ? "Know the price first. When you win far more often than it asks, the only question is whether to raise." : m.equity < 0.5 ? `A call does not have to win most of the time. At this price it has to win ${pct(m.need)}, so ask whether you win that often.` : `Compare how often a call must win with how often you do. Here it must win ${pct(m.need)}, and everything above that is profit.`);
+const foldTip = (m) => `Compare how often a call must win with how often you do. Here it must win ${pct(m.need)}. Below the price, fold, however good the hand looks.`;
+
+export function because(d, i) {
+  const m = d.meet;
+  if (!m || !d.ev) return null;
+  const top = mainOf(d);
+  const best = d.acts[top];
+  const kinds = {};
+  d.acts.forEach((a, j) => { const k = kindOf(a); if (kinds[k] === undefined || d.ev[j] > d.ev[kinds[k]]) kinds[k] = j; });
+  const took = d.acts[i] || best;
+  // What it is compared with: what the player did, or else the next best kind of action.
+  const alt = kindOf(took) !== kindOf(best) ? i : Object.keys(kinds).filter((k) => k !== kindOf(best)).map((k) => kinds[k]).sort((x, y) => d.ev[y] - d.ev[x])[0];
+  const stake = Math.max(1, d.toCall > 0 ? price(d).win : d.pot);
+  const gap = alt === undefined ? 0 : d.ev[top] - d.ev[alt];
+  const tell = margin(d) * stake;
+  const o = m.foe;
+  const out = (code, lead, tip = TIP[code], extra = "") => ({ code, lead, tip, extra: extra || more(d, m, top, alt, code), top, alt, gap, stake });
+  if (alt === undefined) return out("only", "There is no other choice here.", TIP.odd);
+
+  // Another size of the right idea: say what the size changes.
+  if (i !== top && kindOf(took) === kindOf(best) && d.ev[top] - d.ev[i] > tell) {
+    const [x, y] = [m.bets[top], m.bets[i]];
+    if (x && y) {
+      const big = y.risk > x.risk;
+      const word = `the ${big ? "bigger" : "smaller"} ${best.t === "b" ? "bet" : "raise"}`;
+      if (big && x.aim === "value" && y.beats < x.beats - 0.03) return out("size", `The right idea at the wrong size. Against ${word} worse hands are only ${pct(y.beats)} of what stays in, against ${pct(x.beats)}.`, "The bigger the bet, the stronger the hands that call it. Bet as much as worse hands will still pay.");
+      if (!big && x.aim === "value") return out("size", `The right idea at the wrong size. Against the bigger ${best.t === "b" ? "bet" : "raise"} worse hands are still ${pct(x.beats)} of what stays in, so the smaller one wins less from them.`, "When enough worse hands also call a bigger bet, make the bigger bet.");
+      if (!big && x.aim === "bluff" && y.fold < x.fold - 0.03) return out("size", `The right idea at the wrong size. ${o} folds ${pct(y.fold)} of the time to ${word} and ${pct(x.fold)} to the bigger one.`, "A bluff has to be big enough to fold out better hands.");
+      if (big && x.aim === "bluff" && y.fold - x.fold < y.need - x.need) return out("size", `The right idea at the wrong size. The bigger ${best.t === "b" ? "bet" : "raise"} risks ${bb(y.risk - x.risk)} bb more, and ${o} folds ${pct(y.fold)} of the time instead of ${pct(x.fold)}.`, "When a smaller bluff folds out nearly as much, risk less.");
+      return out("size", `The right idea at another size. ${cap(sized(x))} is worth ${two(d.ev[top] - d.ev[i])} bb more than ${sized(y)}.`, TIP.odd);
+    }
+  }
+  if (gap < -2 * tell) return out("noise", `The solver plays ${ing(best)} most often, yet ${ing(d.acts[alt])} comes out ${two(gap)} bb ahead in the same solution. So take this answer as uncertain.`, TIP.odd);
+  if (gap < tell + 0.005) { // values are stored to a hundredth of a big blind
+    const tip = m.river ? "When two choices are worth the same, it does not matter which you took. Save your effort for spots where they differ." : TIP.same;
+    const b = m.bets[top] || m.bets[alt];
+    const facts = b && b.eq !== null ? ` After ${theBet(b)}, ${o} folds ${pct(b.fold)} of the time, and ${pct(b.beats)} of what stays in is worse than your hand.` : m.need ? ` The price asks for ${pct(m.need)}, and your hand ${m.later ? "would win" : "wins"} ${pct(m.equity)} of the time${m.later ? " with no more betting" : ""}.${m.later && m.equity > m.need + 0.05 && Math.abs(m.kept - m.need) < 0.02 ? " The bets still to come take away the difference." : ""}` : "";
+    return out("same", `${cap(ing(best))} and ${ing(d.acts[alt])} are worth about the same here.${facts}`, tip);
+  }
+
+  if (isAggro(best)) return betting(d, m, m.bets[top], out, gap, stake, alt);
+  if (best.t === "x") return checking(d, m, m.bets[alt], out, gap, stake);
+  if (best.t === "f") return folding(d, m, m.bets[alt], out, tell);
+  return calling(d, m, m.bets[alt], out, gap, stake);
+}
+
+const nothing = (out, what, gap, stake, why) => out("none", `The solver prefers ${what}, by ${pct(gap / stake, gap / stake < 0.1 ? 1 : 0)} of the pot, and no single reason stands out${why ? `: ${why}` : ""}.`, TIP.odd);
+
+function betting(d, m, b, out, gap, stake, alt) {
+  const o = m.foe;
+  const raise = d.toCall > 0;
+  const verb = raise ? "raise" : "bet";
+  const free = d.acts[alt].t;
+  if (!b) return nothing(out, `a ${verb}`, gap, stake, "");
+  if (b.aim === "folds") return out("bluff", `${o} folds almost every time, so a bet wins the pot at once.`, m.equity > 0.5 ? "When the other player can hardly hold anything good, a bet ends the hand while you are ahead." : pays(b));
+  if (b.aim === "value") {
+    const lead = `You ${verb} for value: ${pct(b.beats)} of the hands that stay in are worse than yours${mostly(m.worse(b.stay), d.board)}.`;
+    return out(raise ? "raise" : b.beats < 0.62 ? "thin" : "value", lead);
+  }
+  if (b.aim === "bluff") {
+    const what = `${o} folds ${pct(b.fold)} of the time, and ${pct(b.better)} of those hands were better than yours`;
+    const weak = raise && free === "c" && m.callEv < 0.01 * stake;
+    if (m.river || b.eq < 0.2) return out("bluff", `This ${verb} is a bluff: ${what}. When it does not fold, you win only ${pct(b.eq)}.`, weak ? TIP.weak : pays(b));
+    return out("semi", `This ${verb} is a bluff that can still improve: ${what}. When it stays in, you still win ${pct(b.eq)}.`);
+  }
+  if (b.aim === "deny") return out("deny", `You ${verb} to end it now: the hands that fold would still have won ${pct(b.foldEq)} of the time.`, m.beats > 0.5 ? TIP.deny : "Hands that fold give up their chance to beat you. The more chance they had, the more a bet wins by folding them out.");
+  if (b.aim === "wanted") return out("wanted", `You do not mind a call: when ${o} stays in, your hand is worth ${bb(b.called)} bb with the later betting counted, more than the ${bb(d.pot)} bb it wins from a fold.`, "Before the river, count what you can still win later, not only who is ahead now.");
+  return nothing(out, `a ${verb}`, gap, stake, `${pct(b.beats)} of what stays in is worse than your hand, and ${pct(b.better)} of what folds is better`);
+}
+
+function checking(d, m, b, out, gap, stake) {
+  const o = m.foe;
+  if (!b || b.eq === null) return nothing(out, "a check", gap, stake, "");
+  const draw = !m.river && read(d.hero.cards, d.board).draws.some((x) => x.k !== "backdoor");
+  const size = theBet(b);
+  if (b.aim === "value") {
+    if (m.check && m.check.bets >= 0.3 && m.check.beats > 0.5) return out("trap", `Let ${o} bet: after a check it bets ${pct(m.check.bets)} of the time, and ${pct(m.check.beats)} of those hands are worse than yours.`);
+    if (!m.river && b.worseFold >= 0.5) return out("chase", `After ${size}, ${pct(b.worseFold)} of the hands you beat would fold.`);
+  }
+  const now = Math.max(...d.ev.filter((_, i) => d.acts[i].t === "x"));
+  if (b.aim === "value" && now > 1.03 * d.pot && b.fold >= 0.2) return out("worth", `When ${o} folds you win the ${bb(d.pot)} bb in the middle, but this hand is worth ${bb(now)} bb by checking. After ${size}, ${o} folds ${pct(b.fold)} of the time.`, TIP.worth);
+  if (b.beats < 0.5 && b.better < 0.25 && m.beats >= 0.3) return out("neither", `A bet does little for this hand: ${pct(1 - b.better)} of the hands that fold are already worse, and ${pct(1 - b.beats)} of those that stay in are better.`);
+  if (b.aim !== "value" && (m.river || b.eq < 0.25) && b.fold < b.need - 0.01) return out("folds", `A bluff would fail too often: ${o} folds ${pct(b.fold)} of the time, and ${size} needs ${pct(b.need)}.`);
+  if (b.raise >= 0.1 && b.eqRaise !== null && b.eqRaise < 0.4 && !m.river) {
+    if (draw && m.last) return out("free", `A check takes the next card for free. After ${size}, ${o} would raise ${pct(b.raise)} of the time.`);
+    return out("raised", `After ${size}, ${o} raises ${pct(b.raise)} of the time, and against those hands you win only ${pct(b.eqRaise)}.`);
+  }
+  if (m.river && m.last && m.equity >= 0.15 && b.aim !== "value") return out("showdown", `Checking wins ${pct(m.equity)} of the time without risk. A bluff would give that up: when it does not fold, you win only ${pct(b.eq)}.`);
+  if (draw && m.last) return out("free", `A check takes the next card for free. After ${size}, ${o} folds only ${pct(b.fold)} of the time.`);
+  if (b.beats < 0.5 && b.better < 0.5) return out("neither", `A bet does little for this hand: ${pct(1 - b.better)} of the hands that fold are already worse, and ${pct(1 - b.beats)} of those that stay in are better.`);
+  return nothing(out, "a check", gap, stake, `after ${size}, ${o} folds ${pct(b.fold)} of the time, and ${pct(b.beats)} of what stays in is worse than your hand`);
+}
+
+const asks = (m) => `the price asks for ${pct(m.need)}`;
+function folding(d, m, b, out, tell) {
+  const o = m.foe;
+  // Against a raise as the only other choice worth naming, the call still is the question.
+  if (m.need === undefined) return nothing(out, "a fold", 0, 1, "");
+  const won = pct(m.equity);
+  if (b && b.eq !== null && m.callEv >= -tell) return out("raiseCosts", `Folding and calling are close here, and a raise is what costs you. After ${theBet(b)}, ${o} folds ${pct(b.fold)} of the time, and ${pct(b.beats)} of what stays in is worse than your hand.`, b.beats > 0.5 ? TIP.odd : TIP.callOnly);
+  if (m.equity < m.need) return out("price", `You ${m.later ? "would win" : "win"} ${won} of the time${m.later ? " with no more betting" : ""}, and ${asks(m)}. ${what(m.ahead, d.board, "ahead of") || `${pct(1 - m.beats)} of ${o}'s hands are ahead of you now.`}`, foldTip(m));
+  if (!m.later) return m.equity < m.raked ? out("rake", `You win ${won} of the time, and ${asks(m)}. The house takes its share of the pot, and that makes a call lose a little.`, "When a call only just breaks even, the rake makes it a fold.") : nothing(out, "a fold", -m.callEv, d.pot, "");
+  return out("later", `With no more betting you would win ${won} of the time, and ${asks(m)}. But more bets are coming: with those counted, a call gets back only ${pct(Math.max(0, m.kept))} of the pot.`);
+}
+
+function calling(d, m, b, out, gap, stake) {
+  const o = m.foe;
+  const won = pct(m.equity);
+  const raising = b && b.eq !== null; // compared with a raise, not with a fold
+  if (raising) {
+    if (b.beats < 0.5 && b.better < 0.5) return out("callOnly", `A raise would keep the wrong hands in: ${pct(1 - b.beats)} of what stays is better than yours. A call also keeps in the worse ones${mostly(m.behind, d.board)}.`);
+    if (b.worseFold >= 0.5 && m.beats > 0.5) return out("keep", `A raise would fold out ${pct(b.worseFold)} of the hands you beat. A call keeps them in.`);
+    if (m.callEv > 1.03 * d.pot && b.fold >= 0.2) return out("worth", `When ${o} folds to a raise you win the ${bb(d.pot)} bb in the middle, but this hand is worth ${bb(m.callEv)} bb by calling. A raise would make it fold ${pct(b.fold)} of the time.`, TIP.worth);
+    if (b.fold < b.need && b.aim !== "value") return out("folds", `A raise would need folds ${pct(b.need)} of the time if it never wins a call, and ${o} folds ${pct(b.fold)}. For a call ${asks(m)}, and you ${m.later ? "would win" : "win"} ${won}${m.later ? " with no more betting" : ""}.`, "A bluff raise costs more than a call and needs more folds. When the price is good enough, call.");
+    return nothing(out, "a call", gap, stake, `${pct(b.beats)} of what stays in against a raise is worse than your hand`);
+  }
+  if (!m.later && m.equity < m.need) return nothing(out, "a call", gap, stake, `you win ${won} of the time, and ${asks(m)}`);
+  if (!m.later) return out("price", `You win ${won} of the time, and ${asks(m)}.${m.beats < 0.75 && what(m.behind, d.board, "beat") ? ` ${what(m.behind, d.board, "beat")}` : ""}`, callTip(m));
+  if (m.equity < m.need && m.kept > m.need) return out("implied", `With no more betting you would win ${won} of the time, a little less than the ${pct(m.need)} the price asks for. What you can still win on later streets makes up for it.`, read(d.hero.cards, d.board).draws.some((x) => x.k !== "backdoor") ? TIP.implied : "Before the river the price is not everything. A hand that can win more later may call with a little less.");
+  return out("price", `With no more betting you would win ${won} of the time, and ${asks(m)}. With later bets counted, a call still gets back ${pct(m.kept)} of the pot.`, callTip(m));
+}
+
+/** One more thing worth knowing, when there is one: what the player's own cards change, or how the whole range plays. */
+function more(d, m, top, alt, code) {
+  const o = m.foe;
+  const b = m.bets[top] || m.bets[alt];
+  const best = d.acts[top];
+  if (code === "size" || code === "noise" || code === "only") return "";
+  if (b && b.aim !== "value" && (isAggro(best) || best.t === "x")) {
+    const x = b.fold - b.fold0;
+    if (x >= WORTH && isAggro(best) && b.aim === "bluff") return `Your own cards help: you hold cards that ${o} would need to call, so it folds ${pct(b.fold)} of the time instead of ${pct(b.fold0)}.`;
+    if (x <= -WORTH && best.t === "x" && code === "folds") return `Your own cards hurt a bluff: you hold cards of hands that would fold, so ${o} folds ${pct(b.fold)} of the time instead of ${pct(b.fold0)}.`;
+  }
+  if (m.need !== undefined && !m.later && (best.t === "f" || best.t === "c") && !(isAggro(d.acts[alt]))) {
+    const x = m.beats - m.wins0;
+    if (Math.abs(x) >= WORTH && x > 0 === (best.t === "c")) return x > 0 ? `Your own cards help: they take away some of the hands that beat you, so you win ${pct(m.beats)} of the time instead of ${pct(m.wins0)}.` : `Your own cards hurt here: they take away some of the hands you beat, so you win ${pct(m.beats)} of the time instead of ${pct(m.wins0)}.`;
+  }
+  if (b && isAggro(best) && b.aim === "value" && b.foldEq >= 0.25 && b.fold >= 0.2) return `The hands that fold would still have won ${pct(b.foldEq)} of the time, so folds help you too.`;
+  const v = d.view;
+  if (!(d.toCall > 0) && v?.mix && m.range !== null) {
+    const bets = sum(v.mix.filter((_, i) => isAggro(v.acts[i])));
+    if (bets <= 0.15 && best.t === "x" && m.range < 0.48) return `Nearly your whole range checks here, ${pct(1 - bets)} of it. ${o}'s range is the stronger one, with ${pct(1 - m.range)} equity.`;
+    if (bets >= 0.7 && isAggro(best) && m.range > 0.52) return `Most of your range bets here, ${pct(bets)} of it. It is the stronger range, with ${pct(m.range)} equity.`;
+  }
+  return "";
+}

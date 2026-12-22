@@ -7,9 +7,10 @@ import { strength } from "./dealer.js";
 import { equity } from "./engine.js";
 import { actLabel, evs, handKinds, mixLine, share } from "./study-kit.js";
 import { totals } from "./study-view.js";
+import { WORTH, aimOf } from "./because.js";
 
 const clash = (a, b) => COMBOS[a][0] === COMBOS[b][0] || COMBOS[a][0] === COMBOS[b][1] || COMBOS[a][1] === COMBOS[b][0] || COMBOS[a][1] === COMBOS[b][1];
-const small = 0.002;
+const LITTLE = 0.002; // of the commonest hand
 
 /**
  * What part of the other range does something, seen with some cards in hand and without knowing them.
@@ -18,6 +19,7 @@ const small = 0.002;
 export function partOf(mine, foe, part) {
   let [a, b, x, y] = [0, 0, 0, 0];
   const list = [];
+  const small = Math.max(...foe) * LITTLE;
   const tot = sum(mine.map((m) => m[1])) || 1;
   foe.forEach((w, c) => {
     if (w < small) return;
@@ -77,8 +79,19 @@ export async function reasonsFor(tree, v, st, mine) {
     if (isAggro(a)) {
       const [fold, call, raise] = [does((x) => x.t === "f"), does((x) => x.t === "c"), does(isAggro)];
       const risk = a.to - v.bets[me];
-      const beaten = partOf(mine, foe, (c, m) => (n.at(c) ? n.at(c).freq[n.acts.findIndex((x) => x.t === "f")] || 0 : 0) * (power(c) > power(m) ? 1 : 0));
-      out.bets.push({ i, need: risk / (risk + v.pot), fold, call, raise, eqCall: await ask(call.list), eqRaise: raise.with > 0.01 ? await ask(raise.list) : null, eqFold: await ask(fold.list), beaten: fold.with ? beaten.with / fold.with : 0, calls: mostly(call.list, v.board), folds: mostly(fold.list, v.board) });
+      const fi = n.acts.findIndex((x) => x.t === "f");
+      const folds = (c) => n.at(c)?.freq[fi] || 0;
+      // Better hands among the folds and worse ones among the rest; a tie counts half.
+      const over = (a, b) => (1 + Math.sign(power(a) - power(b))) / 2;
+      const beaten = partOf(mine, foe, (c, m) => folds(c) * over(c, m));
+      const under = partOf(mine, foe, (c, m) => (n.at(c) ? 1 - folds(c) : 0) * over(m, c));
+      const stay = call.with + raise.with;
+      const b = { i, risk, pot: v.pot, river: v.street === 3, need: risk / (risk + v.pot), fold, call, raise, eqCall: await ask(call.list), eqRaise: raise.with > 0.01 ? await ask(raise.list) : null, eqFold: await ask(fold.list), beaten: fold.with ? beaten.with / fold.with : 0, beats: stay > 0.005 ? under.with / stay : 0, calls: mostly(call.list, v.board), folds: mostly(fold.list, v.board) };
+      const evs = v.unpriced ? [] : mine.map(([c, w]) => [v.at(c)?.ev?.[i], w]).filter(([e]) => Number.isFinite(e));
+      const ev = evs.length ? sum(evs.map(([e, w]) => e * w)) / sum(evs.map((x) => x[1])) : null;
+      b.called = ev !== null && fold.with < 0.99 ? (ev - fold.with * v.pot) / (1 - fold.with) : null;
+      b.aim = aimOf({ ...b, fold: fold.with, eq: against(b), better: b.beaten, foldEq: b.eqFold === null ? 0 : 1 - b.eqFold });
+      out.bets.push(b);
     } else if (a.t === "x") {
       const bet = does(isAggro);
       out.check = { bet: bet.with, eq: await ask(bet.list) };
@@ -96,7 +109,6 @@ export async function reasonsFor(tree, v, st, mine) {
 }
 
 const kindsText = (l) => l.map(([k, x]) => `${k.toLowerCase()} ${pct(x)}`).join(", ");
-const LEAST = 0.01; // a change of less than a point is not worth a word
 
 /** Equity against everything that does not fold, or null when nothing stays. */
 export function against(b) {
@@ -106,18 +118,19 @@ export function against(b) {
 /** What a bet with this hand is for, in one sentence. */
 export function purpose(b, last) {
   const eq = against(b);
-  if (eq === null) return "Almost everything folds.";
-  if (eq >= 0.5) return `For value: it has ${pct(eq)} equity against what stays in.`;
-  if (b.beaten >= 0.25) return `As a bluff: ${pct(b.beaten)} of the hands that fold are better now${last ? "" : `, and it still has ${pct(eq)} when they stay in`}.`;
-  if (!last && b.eqFold !== null && 1 - b.eqFold >= 0.2) return `For protection: the hands that fold had ${pct(1 - b.eqFold)} equity, and against what stays in it has ${pct(eq)}.`;
-  return `It gains little: worse hands fold, and it has only ${pct(eq)} against what stays in.`;
+  if (b.aim === "folds") return "Almost everything folds.";
+  if (b.aim === "value") return `For value: ${pct(b.beats)} of what stays in is worse now, and it has ${pct(eq)} equity against that.`;
+  if (b.aim === "bluff") return `As a bluff: it wins mostly by folds, and ${pct(b.beaten)} of the hands that fold are better now${last ? "" : `. It still has ${pct(eq)} when they stay in`}.`;
+  if (b.aim === "deny") return `For protection: the hands that fold had ${pct(1 - b.eqFold)} equity, and against what stays in it has ${pct(eq)}.`;
+  if (b.aim === "wanted") return `It does not mind a call: with later betting counted it is worth ${evs(b.called)} when nobody folds, more than the pot.`;
+  return `No single purpose: ${pct(b.beats)} of what stays in is worse, and ${pct(b.beaten)} of what folds is better.`;
 }
-/** What the hand's own cards do to the folds. Changes under a point are called what they are. */
+/** What the hand's own cards do to the folds. Changes too small to matter are called that. */
 export function blocks(b, foe) {
   const d = b.fold.with - b.fold.without;
-  if (Math.abs(d) < LEAST) return `Its cards hardly change how often ${foe} folds.`;
-  const value = (against(b) ?? 0) >= 0.5;
-  return `Its cards take away ${d > 0 ? "calls" : "folds"}: ${foe} folds ${share(b.fold.with)} instead of ${share(b.fold.without)}. ${value ? (d > 0 ? "Fewer hands are left to pay it." : "More hands are left to pay it.") : d > 0 ? "That helps a bluff." : "That hurts a bluff."}`;
+  if (Math.abs(d) < WORTH) return `Its cards hardly change how often ${foe} folds.`;
+  const value = b.aim === "value" || b.aim === "wanted";
+  return `Its cards take away ${d > 0 ? "calls" : "folds"}: ${foe} folds ${share(b.fold.with)} instead of ${share(b.fold.without)}. ${value ? (d > 0 ? "Fewer hands are left to pay it." : "More hands are left to pay it.") : b.aim !== "bluff" ? "" : d > 0 ? "That helps a bluff." : "That hurts a bluff."}`.trim();
 }
 
 /** The section under a hand. mine: [[combo, weight]], label: the hand's name. */
@@ -139,7 +152,7 @@ export function whyPanel({ tree, v, st, names, mine, label }) {
       const d = better.with - better.without;
       said.push(h("div.why-row", h("div.why-top", h("b", "Calling"), h("span.num", `needs ${pct(need)} equity`)),
         h("p", `${foe}'s bets are ${pct(better.with)} better hands${r.price.ahead.length ? ` (${kindsText(r.price.ahead)})` : ""} and ${pct(worse.with)} worse ones${r.price.behind.length ? ` (${kindsText(r.price.behind)})` : ""}.`),
-        h("p", Math.abs(d) < LEAST ? "Its cards hardly change that mix." : `Its cards ${d < 0 ? "take away better hands" : "take away worse hands"}: better ones are ${pct(better.with)} instead of ${pct(better.without)}, which makes calling ${d < 0 ? "better" : "worse"}.`)));
+        h("p", Math.abs(d) < WORTH ? "Its cards hardly change that mix." : `Its cards ${d < 0 ? "take away better hands" : "take away worse hands"}: better ones are ${pct(better.with)} instead of ${pct(better.without)}, which makes calling ${d < 0 ? "better" : "worse"}.`)));
     }
     if (r.check) said.push(h("div.why-row", h("div.why-top", h("b", "Checking")), h("p", `${foe} then bets ${share(r.check.bet)} of the time${r.check.eq === null ? "" : `, and it has ${pct(r.check.eq)} equity against those bets`}.`)));
     for (const b of r.bets) {

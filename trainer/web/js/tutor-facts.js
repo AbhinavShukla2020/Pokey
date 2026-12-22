@@ -1,7 +1,7 @@
 // What the tutor knows: exact facts about a decision, and tools that ask the real solver.
 // No page elements here, so it can be tested on its own.
 import { bb, pct, signed, sum } from "./util.js";
-import { CLASS, COMBOS, RANKS, classFrom, className, classOf, classSize, combo, name, parse, prettyAll, read, texture } from "./cards.js";
+import { CLASS, COMBOS, RANKS, classFrom, className, classOf, classSize, combo, listed, name, parse, prettyAll, read, texture } from "./cards.js";
 import { STREETS, SEATS, actLabel, actSay, grade, GRADES, isAggro, order, preflopMix, price, readPreKey } from "./model.js";
 
 const r1 = (x) => Math.round(x * 10) / 10;
@@ -157,11 +157,7 @@ export function disorder(pf) {
 }
 
 /** Postflop reach as [combo, weight] pairs for the equity engine. */
-export const pairs = (reach) => {
-  const out = [];
-  reach.forEach((w, c) => w > 0.002 && out.push([c, Math.min(1, Math.round(w * 1e3) / 1e3)]));
-  return out;
-};
+export const pairs = (reach) => listed(reach);
 
 export function classRange(w) {
   const all = sum(Array.from(w, (x, k) => x * classSize(k)));
@@ -173,8 +169,9 @@ export function rangeMakeup(reach, board) {
   const by = new Map();
   let tot = 0;
   let draws = 0;
+  const most = Math.max(...reach);
   reach.forEach((w, c) => {
-    if (w < 0.002) return;
+    if (w < most * 0.002) return;
     const r = read(COMBOS[c], board);
     const x = by.get(r.cat) || { w: 0, group: r.group, hands: new Map() };
     x.w += w;
@@ -197,9 +194,10 @@ export function play(view, test) {
   const ev = view.acts.map(() => 0);
   const by = new Map();
   let tot = 0;
+  const most = Math.max(...view.reach[view.player]);
   for (const [c, x] of view.hands) {
     const w = view.reach[view.player][c];
-    if (w < 0.002) continue;
+    if (w < most * 0.002) continue;
     const r = read(COMBOS[c], view.board);
     if (!test(c, r)) continue;
     tot += w;

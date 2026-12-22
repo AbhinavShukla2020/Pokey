@@ -314,7 +314,7 @@ export function handAt(s, text) {
     n += w;
     x.freq.forEach((f, i) => ((freq[i] += w * f), (ev[i] += w * x.ev[i])));
   }
-  return { label: g.label, cards: cs, made: cs ? read(cs, s.board).label : "", n, freq: n > 0.002 ? freq.map((x) => x / n) : null, ev: n > 0.002 ? ev.map((x) => x / n) : null, acts };
+  return { label: g.label, cards: cs, made: cs ? read(cs, s.board).label : "", n, freq: n > 1e-6 ? freq.map((x) => x / n) : null, ev: n > 1e-6 ? ev.map((x) => x / n) : null, acts };
 }
 
 /* ---------- kinds of hands ---------- */
@@ -333,8 +333,9 @@ export function kindShares(r, board) {
   const reach = r.reach || spread(r.w);
   const by = Object.fromEntries(kindsFor(board).map(([id, label]) => [id, { id, label, share: 0, hands: new Map() }]));
   let tot = 0;
+  const most = Math.max(...reach);
   reach.forEach((w, c) => {
-    if (!(w > 0.002) || COMBOS[c].some((x) => board.includes(x))) return;
+    if (!(w > most * 0.002) || COMBOS[c].some((x) => board.includes(x))) return;
     const b = by[bucketOf(c, board)];
     tot += w;
     b.share += w;
@@ -358,7 +359,7 @@ export function kindPlays(s) {
     s.pf.grid.forEach((q, k) => q && reach[k] > 0.002 && put(bucketOf(classCombos(k)[0], []), reach[k] * classSize(k), q));
   } else for (const [c, x] of s.view.hands) {
     const w = s.view.reach[s.view.player][c];
-    if (w > 0.002) put(bucketOf(c, s.board), w, x.freq);
+    if (w > 1e-6) put(bucketOf(c, s.board), w, x.freq);
   }
   if (!tot) no("This range is empty here.");
   return Object.values(by).map((b) => ({ ...b, share: b.n / tot, freq: b.n ? b.freq.map((x) => x / b.n) : null }));

@@ -9,8 +9,9 @@
 // Actions keep their index in the solved tree, so a key means the same hand for as long as the flop is in the
 // library. `replay` turns both kinds back into a full decision.
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
-import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, name, parse, prettyAll, rank, read, suit } from "./cards.js";
-import { SEATS, STREETS, actLabel, actSay, isAggro, kindOf, preflopDecision, preflopMix, price } from "./model.js";
+import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
+import { SEATS, STREETS, actLabel, actSay, isAggro, kindOf, margin, preflopDecision, preflopMix, price } from "./model.js";
+import { mainOf as mainPlay, meet } from "./because.js";
 import { equity, preflop, sizeDoubt, sizeNote, stopSolve } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { MATCHUPS, anyBoard, canon, depthOf, entryFor, flopOf, kept, lineFor, lineKey, onHand, openBook, opened, recolour, solveFlop, useLibrary } from "./flop-pool.js";
@@ -1081,17 +1082,14 @@ export function tuned(pr, d) {
 /* ---------- facts in words ---------- */
 
 const isNode = (v) => !!v && typeof v.at === "function";
-const pairs = (r) => {
-  const out = [];
-  r.forEach((w, c) => w > 0.002 && out.push([c, Math.min(1, Math.round(w * 1e3) / 1e3)]));
-  return out;
-};
+const pairs = (r) => listed(r);
 /** Shares of a range: two pair or better, top pair or overpair, draws, weaker pairs, nothing. */
 export function makeup(reach, board) {
   const m = { strong: 0, top: 0, pair: 0, draw: 0, air: 0 };
   let tot = 0;
+  const most = Math.max(...reach);
   reach.forEach((w, c) => {
-    if (w < 0.002) return;
+    if (w < most * 0.002) return;
     const r = read(COMBOS[c], board);
     m[r.group >= 5 ? "strong" : r.group === 4 ? "top" : r.draws.some((x) => x.k !== "backdoor") ? "draw" : r.group >= 2 ? "pair" : "air"] += w;
     tot += w;
@@ -1109,9 +1107,14 @@ export function villainOf(d) {
 }
 /**
  * Equity of the hero's hand and whole range against the villain's range, kept on the decision as `eq`:
- * {hand, range} or null when there is nobody to measure against.
+ * {hand, range} or null when there is nobody to measure against. Also works out `meet` (because.js) after the flop.
  */
 export async function rangeEquity(d) {
+  const e = await eqOf(d);
+  await meet(d); // what why.js needs for its reasons, from the same solution
+  return e;
+}
+async function eqOf(d) {
   if (d.eq !== undefined) return d.eq;
   const o = villainOf(d);
   if (!o) return (d.eq = null);
@@ -1210,7 +1213,7 @@ export const holding = (r) => and([r.text, ...r.draws.filter((x) => x.k !== "bac
 
 /** What the solver does and one reason, only from numbers we have. Call rangeEquity(d) first for the equity. */
 export function explain(d, i) {
-  const top = mainOf(d.freq);
+  const top = d.street ? mainPlay(d) : mainOf(d.freq);
   const best = d.acts[top];
   const L = (a) => label(d, a).toLowerCase();
   const o = villainOf(d);
@@ -1222,7 +1225,7 @@ export function explain(d, i) {
     const other = d.ev.map((e, j) => [e, j]).filter(([, j]) => KIND(d.acts[j]) !== KIND(best)).sort((a, b) => b[0] - a[0])[0];
     const gap = other ? d.ev[top] - other[0] : null;
     const same = ING[d.acts[i].t] === ING[best.t];
-    const tiny = 0.005 * Math.max(1, d.pot);
+    const tiny = (d.street ? margin(d) : 0.005) * Math.max(1, d.street && d.toCall > 0 ? price(d).win : d.pot);
     const n = other?.[1];
     const calling = d.acts.findIndex((a) => a.t === "c");
     const say = (x) => {
@@ -1243,7 +1246,7 @@ export function explain(d, i) {
   if (made) {
     const have = `You have ${holding(made)}`;
     if (eq === null) out.push(have + ".");
-    else out.push(`${have}, with ${pct(eq)} equity against ${o.name}'s range${q ? `. A call needs ${pct(q.need)}` : d.eq.range ? `; your whole range has ${pct(d.eq.range)}` : ""}.`);
+    else out.push(`${have}, with ${pct(eq)} equity against ${o.name}'s range${q ? `. A call needs ${pct(q.need)}` : ""}.`);
   } else if (q && o?.raised && eq !== null) {
     const late = best.t === "f" ? eq > q.need + 0.01 && !d.seats.some((s) => !s.folded && s.name === o.name && s.stack < 0.01) : false;
     const extra = d.seats.filter((s, j) => !s.folded && j !== d.hero.seat && s.name !== o.name && d.view?.log?.some((l) => d.seats[l.seat] === s && l.a.t !== "f")).map((s) => s.name);
@@ -1255,7 +1258,7 @@ export function explain(d, i) {
 /** What would change the answer: another bet size when the solver has one, or else a nearby hand. */
 export async function flips(d) {
   if (d.multi) return d.multi.flips();
-  const mine = KIND(d.acts[mainOf(d.freq)]);
+  const mine = KIND(d.acts[d.street ? mainPlay(d) : mainOf(d.freq)]);
   const last = d.trail?.[d.trail.length - 1];
   const o = villainOf(d);
   if (last?.a && isAggro(last.a) && d.steps?.length && !d.proxy) {

@@ -5,9 +5,10 @@
 //
 // `lines` go to the tutor as facts. `data` holds the same numbers for tests. No page elements here.
 import { bb, pct, sum } from "./util.js";
-import { CLASS, COMBOS, RANKS, className, classOf, combo, name, prettyAll, pretty, rank, read, suit, symbol } from "./cards.js";
+import { CLASS, COMBOS, RANKS, className, classOf, combo, listed, name, prettyAll, pretty, rank, read, suit, symbol } from "./cards.js";
 import { SEATS, STREETS, actLabel, isAggro, preflopMix, price, readPreKey } from "./model.js";
 import { strength } from "./dealer.js";
+import { WORTH, aimOf } from "./because.js";
 import { chartFamily, clash, opponent, optionNames, rangeText } from "./tutor-facts.js";
 
 const ask = async (q) => (await import("./engine.js")).equity(q);
@@ -17,11 +18,7 @@ const share = (x) => (x > 0 && x < 0.01 ? "<1%" : pct(x));
 const and = (a) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]);
 const two = (x) => (Math.abs(x) < 0.005 ? "0" : x.toFixed(2));
 const has = (c, cards) => COMBOS[c].some((x) => cards.includes(x));
-const list = (w, ok = () => true) => {
-  const out = [];
-  w.forEach((x, c) => x > 0.002 && ok(c) && out.push([c, Math.min(1, Math.round(x * 1e3) / 1e3)]));
-  return out;
-};
+const list = listed;
 
 /* ---------- words for groups of hands ---------- */
 
@@ -90,7 +87,7 @@ async function postflop(d, chosen) {
   const ahead = new Map(theirs.map(([c]) => [c, Math.sign(mine - strength([...COMBOS[c], ...board]))]));
   const w = (items) => sum(items.map((x) => x[1]));
   const eqOf = (items) => sum(items.map(([c, x]) => x * (1 - (vs.get(c) ?? 0.5)))) / (w(items) || 1);
-  const beat = (items) => w(items.filter(([c]) => ahead.get(c) > 0)) / (w(items) || 1);
+  const beat = (items) => sum(items.map(([c, x]) => (x * (1 + ahead.get(c))) / 2)) / (w(items) || 1); // a tie counts half
   data.equity = eqOf(theirs);
   data.beats = beat(theirs);
 
@@ -149,10 +146,9 @@ async function postflop(d, chosen) {
     const free = part(open, (q) => q[fi] || 0);
     const F0 = w(free) / (w(free) + w(part(open, (q) => 1 - (q[fi] ?? 1))) || 1);
     const risk = d.acts[i].to - v.bets[me];
-    const better = folds.filter(([c]) => ahead.get(c) < 0);
     const worse = stay.filter(([c]) => ahead.get(c) > 0);
     const o = {
-      i, fold: F, foldAny: F0, raise: w(up) / known, need: risk / (risk + d.pot), foldsAhead: w(better) / (w(folds) || 1), foldsEquity: 1 - eqOf(folds),
+      i, fold: F, foldAny: F0, raise: w(up) / known, need: risk / (risk + d.pot), foldsAhead: folds.length ? 1 - beat(folds) : 0, foldsEquity: folds.length ? 1 - eqOf(folds) : 0,
       equity: stay.length ? eqOf(stay) : null, beatsCallers: beat(stay),
     };
     data.options.push(o);
@@ -162,22 +158,24 @@ async function postflop(d, chosen) {
     const E = pct(o.equity);
     const G = pct(o.foldsEquity);
     const late = d.street === 3;
-    const bluff = o.foldsAhead > 0.3 && (late ? o.beatsCallers < 0.5 : o.equity < 0.55);
+    // Exact, later betting included; without a value for this very hand, as if nobody bet again.
+    const called = d.ev && !d.proxy && F < 0.99 ? (d.ev[i] - F * d.pot) / (1 - F) : null;
+    const aim = (o.aim = aimOf({ fold: F, pot: d.pot, risk, river: late, beats: o.beatsCallers, eq: o.equity, better: o.foldsAhead, foldEq: o.foldsEquity, called }));
+    const bluff = aim === "bluff";
+    const worst = `${pct(o.beatsCallers)} of what continues is worse now`;
     let what;
-    if (bluff) what = `${late || o.equity < 0.3 ? "a bluff" : "a semi-bluff"}: ${pct(o.foldsAhead)} of the folds are better hands${late ? "" : `, and it still has ${E} when it is not folded to`}. ${F >= o.need + 0.03 ? "It gets more folds than a pure bluff needs" : F <= o.need - 0.03 ? "It gets fewer folds than a pure bluff needs" : "It gets about the folds a pure bluff needs, no more"}`;
-    else if (late) what = o.beatsCallers > 0.5 ? `a value bet: it beats ${pct(o.beatsCallers)} of what continues` : "neither value nor bluff: mostly better hands continue and worse ones fold";
-    else if (o.equity >= 0.55) what = `a value bet: it is the favourite against what continues${o.foldsEquity >= 0.25 ? `. It also denies equity: the hands that fold had ${G}` : `. Protection is not the reason: the hands that fold had only ${G} equity`}`;
-    // Behind when called is not value, whatever worse hands also call: the gain is in ending it now.
-    else if (d.ev && !d.proxy && isAggro(d.acts[t]) && o.equity < 0.5 && F >= o.need) what = `a bet to win the pot now: the hands that fold had ${G} equity that they give up, while it has only ${E} against what continues`;
-    else if (d.ev && !d.proxy && isAggro(d.acts[t]) && o.foldsEquity < 0.25) what = `a thin value bet: it has only ${E} against what continues, but ${worse.length ? `worse hands (${kinds(worse, board, 2)}) still put more in, and the solver prefers it to checking` : "the solver still prefers it to checking"}`;
-    else if (o.foldsEquity >= 0.25) what = `mainly protection: the hands that fold had ${G} equity, while it is only ${E} against what continues`;
-    else what = `of little use: the hands that fold were beaten anyway (${G} equity), and against what continues this hand drops from ${pct(data.equity)} to ${E}`;
+    if (aim === "folds") what = `a bet that almost everything folds to, so it wins the pot at once`;
+    else if (bluff) what = `${late || o.equity < 0.3 ? "a bluff" : "a semi-bluff"}: it wins mostly by folds, and ${pct(o.foldsAhead)} of the folds are better hands${late ? "" : `, and it still has ${E} when it is not folded to`}. ${F >= o.need + 0.03 ? "It gets more folds than a pure bluff needs" : F <= o.need - 0.03 ? "It gets fewer folds than a pure bluff needs" : "It gets about the folds a pure bluff needs, no more"}`;
+    else if (aim === "value") what = `a value bet: ${worst}${late ? "" : `, and it has ${E} equity against that${o.foldsEquity >= 0.25 ? `. It also denies equity: the hands that fold had ${G}` : `. Protection is not the reason: the hands that fold had only ${G} equity`}`}`;
+    else if (aim === "deny") what = `mainly protection: it wins mostly by ending the hand now, and the hands that fold had ${G} equity. Against what continues it has ${E}`;
+    else if (aim === "wanted") what = `a bet that does not mind a call: with later betting counted it is worth ${two(called)} bb when it is not folded to, more than the ${bb(d.pot)} bb a fold wins. ${worst}`;
+    else what = `hard to name: ${worst}, and ${pct(o.foldsAhead)} of what folds is better, so it is neither clear value nor a clear bluff. Give no single purpose for it`;
     o.what = what;
     // What is left to play for afterwards, so that nobody has to work it out.
     const behind = Math.min(...d.seats.map((x, q) => (x.folded ? Infinity : q === d.hero.seat ? x.stack - (d.acts[i].to - v.bets[me]) : x.stack - (d.acts[i].to - v.bets[1 - me]))));
     if (!late && behind > 0.01) lines.push(`If ${say} is called, the pot is ${bb(d.pot + risk + d.acts[i].to - v.bets[1 - me])} bb with ${bb(behind)} bb behind.`);
     lines.push(`For this hand, ${say} is ${what}.${!isAggro(d.acts[t]) && !(d.toCall > 0) && !bluff && !late && o.foldsEquity < 0.25 ? " Checking keeps those weak hands in the pot." : ""}`);
-    o.blockers = Math.abs(F - F0) >= 0.02;
+    o.blockers = Math.abs(F - F0) >= WORTH;
     if (bluff && o.blockers) lines.push(`Blockers: holding ${prettyAll(cards)} moves the folds from ${pct(F0)} to ${pct(F)}, which ${F > F0 ? "helps" : "hurts"} the bluff.`);
     else if (bluff) lines.push(`Blockers are not a reason here: the player's cards change the folds by less than 2 points.`);
   }
@@ -202,9 +200,9 @@ async function postflop(d, chosen) {
     data.call = { need, equity: data.equity, kept: d.ev && !d.proxy ? (d.ev[ci] + d.toCall) / (price(d).win + d.toCall) : null };
     lines.push(`${opp}'s betting range: ${pct(w(past) / w(theirs))} is ahead of this hand now, mostly ${kinds(past, board, 4)}${w(under) > 0.03 * w(theirs) ? `; ${pct(w(under) / w(theirs))} is behind it, mostly ${kinds(under, board, 3)}` : "; almost nothing is behind it"}${w(theirs) - w(past) - w(under) > 0.03 * w(theirs) ? `. ${pct(1 - (w(past) + w(under)) / w(theirs))} ties with it` : ""}.`);
     if (d.street === 3) {
-      const base = sum(open.map(([c, x]) => (mine > strength([...COMBOS[c], ...board]) ? x : 0))) / w(open);
+      const base = sum(open.map(([c, x]) => (x * (1 + Math.sign(mine - strength([...COMBOS[c], ...board])))) / 2)) / w(open);
       data.call.beatsAny = base;
-      lines.push(`Calling wins ${pct(data.equity)} of the time, half a win for a tie, and needs ${pct(need)}. ${Math.abs(base - data.beats) < 0.02 ? "Blockers are not a reason here: the player's cards change the share of worse hands by less than 2 points." : `Blockers: holding ${prettyAll(cards)} moves the share of hands it beats from ${pct(base)} to ${pct(data.beats)}, which ${data.beats > base ? "helps" : "hurts"} a call.`}`);
+      lines.push(`Calling wins ${pct(data.equity)} of the time, half a win for a tie, and needs ${pct(need)}. ${Math.abs(base - data.beats) < WORTH ? "Blockers are not a reason here: the player's cards change the share of worse hands by less than 2 points." : `Blockers: holding ${prettyAll(cards)} moves the share of hands it beats from ${pct(base)} to ${pct(data.beats)}, which ${data.beats > base ? "helps" : "hurts"} a call.`}`);
     } else if (data.call.kept !== null) {
       const diff = data.call.kept - data.equity;
       lines.push(`The hand has ${pct(data.equity)} raw equity, but once later betting is counted a call is worth about ${pct(Math.max(0, data.call.kept))} of the pot, against ${pct(need)} needed. ${Math.abs(diff) < 0.03 ? "It gets its fair share" : diff < 0 ? "It ends up with less than its share (it realises less than its equity): it often has to fold later, or pays off better hands" : "It ends up with more than its share (it realises more than its equity): it wins extra on later streets"}.`);
