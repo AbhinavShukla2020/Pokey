@@ -65,8 +65,8 @@ const all = (l, test) => l.length > 0 && l.every(test);
 const most = (l, test, part = 0.7) => l.filter(test).length >= part * l.length;
 const SRP = () => boards("srp", "cbet");
 const HIGH = ["Kd8c5h", "Ah7h2c", "QhJd4c", "KhKc7s"];
-const TURN = ["blank", "ace", "nine", "king", "straight", "flush", "eight"].flatMap((t) => boards("srp", `turn-${t}-bet`).map((b) => [b, t]));
-const RIVER = [0, 1, 2].flatMap((r) => boards("srp", `river${r}-bet`).map((b) => [b, r]));
+const TURN = () => ["blank", "ace", "nine", "king", "straight", "flush", "eight"].flatMap((t) => boards("srp", `turn-${t}-bet`).map((b) => [b, t]));
+const RIVER = () => [0, 1, 2].flatMap((r) => boards("srp", `river${r}-bet`).map((b) => [b, r]));
 
 export const CHECKS = {
   /* before the flop */
@@ -130,7 +130,7 @@ export const CHECKS = {
   "BTN caller is stronger than BB": async () => { const [bb, btn] = await Promise.all([["f f f R f c", 1], ["R f f c f f", 5]].map(async ([l, s]) => { const pf = await E.preflop(await realLine(l)); const w = weights(pf.seats[s]); const deck = weights({ reach: Array(169).fill(1) }); return (await E.equity({ a: w, b: deck, board: "" })).equity; })); return [btn > bb, [p(btn), p(bb)]]; },
 
   /* sizes */
-  "polarised": () => { const l = RIVER.map(([b, r]) => N("srp", b, `river${r}-bet`)).filter((n) => n.groups[MID][0] > 0.02); const x = l.map((n) => hold(n, [LOW, MID], "x")); return [most(x, (v) => v > 0.6, 0.75), x.map(p)]; },
+  "polarised": () => { const l = RIVER().map(([b, r]) => N("srp", b, `river${r}-bet`)).filter((n) => n.groups[MID][0] > 0.02); const x = l.map((n) => hold(n, [LOW, MID], "x")); return [most(x, (v) => v > 0.6, 0.75), x.map(p)]; },
   "river changes the size": () => { const l = [0, 1, 2].map((r) => N("srp", "Kd8c5h", `river${r}-bet`)).map(avgSize); return [Math.max(...l) - Math.min(...l) > 0.15, l.map(p)]; },
   "one size is enough": () => { const l = ["Kd8c5h", "9s8s6d"].map((b) => { const v = (id) => N(id, b, "cbet").ev; return [v("srp"), Math.max(v("one33"), v("one75"))]; }); return [l.every(([two, one]) => two - one < 0.01 * 5.5), l]; },
 
@@ -165,7 +165,7 @@ export const CHECKS = {
   "blank turn": () => { const l = ["Kd8c5h", "Td9h4h"].map((b) => N("srp", b, "turn-blank-bet")); return [all(l, (n) => hold(n, [TWO, SET, TOP], "up") > 0.8 && hold(n, [LOW, MID], "x") > 0.6 && of(n, "up", n.groups[NONE]) > 0.2 && hold(n, "nothing", "x") > 0.5), l.map((n) => [p(hold(n, [TOP, TWO, SET], "up")), p(hold(n, [LOW, MID], "x")), p(hold(n, "nothing", "x"))])]; },
   "king or eight on 973": () => { const [k, e] = ["king", "eight"].map((t) => N("srp", "9s7d3h", `turn-${t}-bet`)); return [k.stand[BTN][0] > e.stand[BTN][0] && of(k, "up", k.groups[NONE]) + of(k, "up") > of(e, "up", e.groups[NONE]) + of(e, "up"), [k, e].map((n) => [p(n.stand[BTN][0]), p(of(n, "up")), p(of(n, "up", n.groups[NONE]))])]; },
   "KQ on 973 and a deuce": () => { const s = unpack(spot("srp", "9s7d3h"), "turn-blank-bet"); const l = s.hands.filter((x) => /^KQ/.test(C.className(C.CLASS[x.c]))).map((x) => x.freq[0]); return [l.length > 0 && mean(l) > 0.5, l.map(p)]; },
-  "facing the second bet": () => { const l = TURN.filter(([b]) => ["Kd8c5h", "Td9h4h"].includes(b)).map(([b, t]) => N("srp", b, `turn-${t}-face`)); const weak = l.map((n) => hold(n, [NONE, ACE, LOW], "f")); const good = l.map((n) => hold(n, [TOP, TWO, SET], "f")); return [most(weak, (x) => x > 0.6, 0.85) && most(good, (x) => x < 0.15), [weak.map(p), good.map(p)]]; },
+  "facing the second bet": () => { const l = TURN().filter(([b]) => ["Kd8c5h", "Td9h4h"].includes(b)).map(([b, t]) => N("srp", b, `turn-${t}-face`)); const weak = l.map((n) => hold(n, [NONE, ACE, LOW], "f")); const good = l.map((n) => hold(n, [TOP, TWO, SET], "f")); return [most(weak, (x) => x > 0.6, 0.85) && most(good, (x) => x < 0.15), [weak.map(p), good.map(p)]]; },
 
   /* the turn after two checks */
   "raiser's lead gone after two checks": () => { const l = [["Kd8c5h"], ["Ah7h2c"]].map(([b]) => [strong(N("srp", b, "cbet"), BTN) - strong(N("srp", b, "cbet"), BB), strong(N("srp", b, "quiet-first"), BTN) - strong(N("srp", b, "quiet-first"), BB)]); return [all(l, ([a, b]) => a > 0.05 && b < 0.4 * a), l.map((x) => x.map(p))]; },
@@ -177,11 +177,11 @@ export const CHECKS = {
   /* river */
   "bluffs fit the sum": () => { const l = [0, 1, 2].flatMap((r) => bluffs(N("srp", "Kd8c5h", `river${r}-bet`)).filter((x) => x[0] > 0.04)).map(([, b, s]) => [b, s / (1 + 2 * s)]); return [all(l, ([a, b]) => Math.abs(a - b) < 0.07), l.map((x) => x.map(p))]; },
   "turn bluffs": () => { const l = ["Kd8c5h", "Td9h4h"].flatMap((b) => bluffs(N("srp", b, "turn-blank-bet")).filter((x) => x[0] > 0.1 && x[2] > 0.9)); return [all(l, ([, b]) => b > 0.5 && b < 0.7), l.map(([w, b, s]) => [p(w), p(b), p(s)])]; },
-  "nothing bluffs before ace high": () => { const l = [["Kd8c5h", 0], ["Ah7h2c", 1]].map(([b, r]) => N("srp", b, `river${r}-bet`)); const w = RIVER.map(([b, r]) => N("srp", b, `river${r}-bet`)).filter((n) => n.groups[NONE][0] > 0.04 && n.groups[ACE][0] > 0.04).map((n) => [of(n, "up", n.groups[NONE]), of(n, "up", n.groups[ACE])]); return [N("srp", "Kd8c5h", "river0-bet").groups[ACE][0] > 0.03 && most(w, ([a, c]) => a > c + 0.1, 0.8) && all(l, (n) => hold(n, [NONE], "x") > 0.2), [w.map((x) => x.map(p)), l.map((n) => p(hold(n, [NONE], "x")))]]; },
+  "nothing bluffs before ace high": () => { const l = [["Kd8c5h", 0], ["Ah7h2c", 1]].map(([b, r]) => N("srp", b, `river${r}-bet`)); const w = RIVER().map(([b, r]) => N("srp", b, `river${r}-bet`)).filter((n) => n.groups[NONE][0] > 0.04 && n.groups[ACE][0] > 0.04).map((n) => [of(n, "up", n.groups[NONE]), of(n, "up", n.groups[ACE])]); return [N("srp", "Kd8c5h", "river0-bet").groups[ACE][0] > 0.03 && most(w, ([a, c]) => a > c + 0.1, 0.8) && all(l, (n) => hold(n, [NONE], "x") > 0.2), [w.map((x) => x.map(p)), l.map((n) => p(hold(n, [NONE], "x")))]]; },
   "missed flush draws": () => { const l = [1, 2].map((r) => N("srp", "Td9h4h", `river${r}-bet`)).map((n) => [hold(n, "missed flush draw", "up"), hold(n, "nothing", "up")]); return [all(l, ([a, b]) => a < b - 0.05), l.map((x) => x.map(p))]; },
-  "better pairs call more": () => { const l = RIVER.map(([b, r]) => N("srp", b, `river${r}-face`)).filter((n) => n.groups[LOW][0] > 0.04).map((n) => [hold(n, [LOW], "f"), hold(n, [TOP, TWO], "f")]).filter((x) => x[1] !== null); return [most(l, ([a, b]) => a > b, 0.8), l.map((x) => x.map(p))]; },
+  "better pairs call more": () => { const l = RIVER().map(([b, r]) => N("srp", b, `river${r}-face`)).filter((n) => n.groups[LOW][0] > 0.04).map((n) => [hold(n, [LOW], "f"), hold(n, [TOP, TWO], "f")]).filter((x) => x[1] !== null); return [most(l, ([a, b]) => a > b, 0.8), l.map((x) => x.map(p))]; },
   "value, bluffs and the middle": () => { const l = [0, 1, 2].map((r) => N("srp", "Kd8c5h", `river${r}-bet`)); return [all(l, (n) => hold(n, [TWO, SET], "up") > 0.8 && hold(n, [NONE], "up") > 0.2 && of(n, "x") > 0.15) && most(l, (n) => hold(n, [LOW, MID], "x") > 0.6, 0.6), l.map((n) => [p(hold(n, [TWO, SET], "up")), p(hold(n, [NONE], "up")), p(hold(n, [LOW, MID], "x"))])]; },
-  "rivers near MDF": () => { const l = RIVER.map(([b, r]) => N("srp", b, `river${r}-face`)).map((n) => [of(n, "f"), n.toCall / n.pot]); return [all(l, ([a, b]) => Math.abs(a - b) < 0.09), l.map((x) => x.map(p))]; },
+  "rivers near MDF": () => { const l = RIVER().map(([b, r]) => N("srp", b, `river${r}-face`)).map((n) => [of(n, "f"), n.toCall / n.pot]); return [all(l, ([a, b]) => Math.abs(a - b) < 0.09), l.map((x) => x.map(p))]; },
 
   /* out of position */
   "wins less than its equity": () => { const l = SRP().map((b) => { const n = N("srp", b, "first"); return [n.stand[BB][0], n.ev / n.pot]; }); return [all(l, ([e, w]) => w < e - 0.04 && e > 0.42 && e < 0.52), l.map((x) => x.map(p))]; },
@@ -221,6 +221,38 @@ Object.assign(CHECKS, {
   "sharing the defence": async () => { const l = (await crowds()).map((x) => [faces(x.multi), faces(x.solo)]); return [all(l, ([m, [one]]) => mean(m.map((y) => y.fold)) > one.fold && m[0].fold * m[1].fold < one.fold + 0.05), l.map((x) => x.map((y) => y.map((z) => [z.name, p(z.fold), p(z.price)])))]; },
 });
 
+/* ---------- cheap measurements behind single sentences ---------- */
+
+Object.assign(CHECKS, {
+  /* Rivers after two bets: how far the caller's own cards move the share of bluffs among hands of one kind, and how far a habit does. */
+  "blockers against habits": () => {
+    const l = RIVER().filter(([b]) => ["Kd8c5h", "Td9h4h"].includes(b)).map(([b, r]) => {
+      const s = spot("srp", b);
+      const n = s.nodes[`river${r}-bet`];
+      const bets = n.chart.flatMap(([k, share, ...f]) => C.COMBOS.filter((c, i) => C.CLASS[i] === k && !c.some((x) => n.board.includes(x))).map((c) => [c, share * sum(n.acts.map((a, i) => (K(a) === "up" ? f[i] : 0))), C.read(c, n.board).group < LOW + 1]));
+      const share = (keep, w = 1) => { let [a, b] = [0, 0]; for (const [c, x, bluff] of bets) if (keep(c)) bluff ? (a += x * w) : (b += x); return a / (a + b); };
+      const mine = unpack(s, `river${r}-face`).hands.map((h) => C.COMBOS[h.c]).map((c) => [C.read(c, n.board).group, share((x) => !x.some((y) => c.includes(y)))]);
+      const off = [LOW, MID, TOP].flatMap((g) => { const v = mine.filter((x) => x[0] === g).map((x) => x[1]); return v.map((x) => Math.abs(x - mean(v))); });
+      return [mean(off), share(() => true) - share(() => true, 0.5)];
+    });
+    return [all(l, ([own, habit]) => own < 0.04 && habit > 3 * own), l.map((x) => x.map(p))];
+  },
+  "BB raises behind a small blind call": async () => { const x = await chart("f f f R c"); return [x.up > 0.03, p(x.up)]; },
+  "small pairs want deep stacks": async () => { const l = await Promise.all([100, 200].map((stack) => chart("f f f R f R", { stack }))); const v = l.map((x) => mean(["22", "33", "44"].map((h) => x.at(h).c))); return [l[0].pf.toCall === l[1].pf.toCall && v[1] > v[0] + 0.2, [v.map(p), l.map((x) => x.pf.toCall)]]; },
+  "deep stacks like suited hands": async () => { const l = await Promise.all([40, 200].map((stack) => chart("f f R", { stack }))); const v = l.map((x) => [mean(["76s", "65s", "54s", "T9s", "JTs"].map((h) => x.at(h).c)), mean(["AJo", "KQo", "AQo"].map((h) => x.at(h).up))]); return [v[1][0] > v[0][0] + 0.08 && v[1][1] < v[0][1] - 0.08, v.map((x) => x.map(p))]; },
+  "straight outs": () => { const outs = (h, b) => C.COMBOS.flat().filter((x, i, l) => l.indexOf(x) === i && ![...C.parse(h), ...C.parse(b)].includes(x) && C.read(C.parse(h), [...C.parse(b), x]).group >= 5 && !C.read(C.parse(h), [...C.parse(b), x]).label.includes("pair")).length; const v = [outs("8c7d", "6h5sKc"), outs("8c7d", "5h4sKc")]; return [v[0] === 8 && v[1] === 4, v]; },
+  "weak hands suffer first in a crowd": async () => {
+    const l = await Promise.all((await crowds()).map(async ({ multi: o }) => {
+      const v = o.node(0, []);
+      const g = { weak: [0, 0], strong: [0, 0] };
+      for (const [c, h] of v.hands) { const w = v.reach[v.p][c]; const k = C.read(C.COMBOS[c], v.board).group < 3 ? "weak" : "strong"; if (w && h.eq != null) (g[k][0] += w * h.eq), (g[k][1] += (w * sum(h.freq.map((f, i) => f * h.ev[i]))) / v.pot); }
+      return [v.name, ...Object.values(g).map(([e, x]) => x / e)];
+    }));
+    return [all(l, ([n, w, s]) => n === "SB" && w < 0.75 && w < s), l.map(([n, ...x]) => [n, ...x.map(p)])];
+  },
+  "flush draws on one suit": () => { const [a, b] = ["small", "big"].map((k) => hold(N("srp", "Js6s3s", k), "flush draw", "f")); return [a < 0.05 && b > 0.15 && b < 0.6, [p(a), p(b)]]; },
+});
+
 /** The questions of the lessons that the solver answers from a stored spot: is the hand held, is the answer clear? */
 export function asked(lessons) {
   return lessons.flatMap((l) => l.checks.filter((c) => c.solver?.spot).map((c) => {
@@ -230,6 +262,8 @@ export function asked(lessons) {
   }));
 }
 export const names = Object.keys(CHECKS);
+/** For wide.mjs, which holds the same sentences against more flops. */
+export const tools = { of, hold, bluffs, strong, small, avgSize, mean, most, all, p, boards, NONE, ACE, LOW, MID, TOP, TWO, SET, BB, BTN };
 export { stop };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

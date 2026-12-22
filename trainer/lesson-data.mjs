@@ -6,12 +6,16 @@
 //   ONLY=srp-Kd8c5h,3bet-Ah7h2c                       just these
 //   THREADS=1                                         one thread, when something else needs the machine
 //
+//   node trainer/lesson-data.mjs PARTS_DIR --wide     the wider evidence instead (lesson-wide.mjs), written to test/learn/wide.json
+//   MINUTES=120                                       begin no new flop after that long
+//
 // PARTS_DIR keeps one file per flop, so an interrupted run goes on where it stopped. Empty it to start afresh.
 // A few minutes of one core per flop. How often a hand bets settles more slowly than what it is worth, hence the tight targets. No text in the lessons repeats these numbers, so nothing else changes.
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { install, nested, Worker, stopWorkers } from "./test/core/shim.mjs";
+import { WIDE_JOBS } from "./lesson-wide.mjs";
 
 install();
 if (process.env.THREADS === "1") nested.helpers = false;
@@ -156,30 +160,50 @@ async function run(j) {
   return { id: j.id, board: j.board, line, stack: j.stack || 100, who, seats: live, pot: r2(pf.pot), left: r2(Math.min(...live.map((i) => pf.seats[i].stack))), nodes };
 }
 
-const dir = process.argv[2];
-if (!dir) throw new Error("say where to keep the parts");
+const args = process.argv.slice(2).filter((a) => a !== "--wide");
+const wide = process.argv.includes("--wide");
+if (!args[0]) throw new Error("say where to keep the parts");
+const dir = wide ? path.join(args[0], "wide") : args[0];
 fs.mkdirSync(dir, { recursive: true });
-const [k, of] = (process.argv[3] || "1/1").split("/").map(Number);
+const [k, of] = (args[1] || "1/1").split("/").map(Number);
+const jobs = wide ? WIDE_JOBS : JOBS;
 const file = (j) => path.join(dir, `${j.id}-${j.board}.json`);
+/** In one move, so that a run stopped at the wrong moment leaves no half file. */
+const write = (to, text) => (fs.writeFileSync(`${to}.${process.pid}`, text), fs.renameSync(`${to}.${process.pid}`, to));
 const only = process.env.ONLY?.split(",");
-for (const [i, j] of JOBS.entries()) {
+const start = Date.now();
+const end = process.env.MINUTES ? start + process.env.MINUTES * 60e3 : Infinity;
+let failed = 0;
+for (const [i, j] of jobs.entries()) {
   if (only && !only.includes(`${j.id}-${j.board}`)) continue;
   if (i % of !== k - 1 || fs.existsSync(file(j))) continue;
+  if (Date.now() > end) break;
   const t = Date.now();
+  const cpu = process.cpuUsage();
   try {
-    fs.writeFileSync(file(j), JSON.stringify(await run(j)));
-    console.log(j.id, j.board, Math.round((Date.now() - t) / 1000) + " s");
+    write(file(j), JSON.stringify(await run(j)));
+    const c = process.cpuUsage(cpu);
+    console.log(j.id, j.board, `${Math.round((Date.now() - t) / 1000)} s, processor ${Math.round((c.user + c.system) / 1e6)} s`);
   } catch (e) {
+    failed++;
     console.log(j.id, j.board, "failed:", e.message);
   }
 }
 await stopWorkers();
-if (JOBS.every((j) => fs.existsSync(file(j)))) {
-  const hash = createHash("sha256").update(fs.readFileSync(new URL("./web/data/preflop.bin", import.meta.url))).digest("hex").slice(0, 12);
-  const spots = JOBS.map((j) => JSON.parse(fs.readFileSync(file(j))));
-  fs.writeFileSync(new URL("./web/data/lesson-spots.json", import.meta.url), JSON.stringify({ made: new Date().toISOString().slice(0, 10), preflop: hash, spots }));
+const done = jobs.filter((j) => fs.existsSync(file(j)));
+const hash = createHash("sha256").update(fs.readFileSync(new URL("./web/data/preflop.bin", import.meta.url))).digest("hex").slice(0, 12);
+const book = (spots) => JSON.stringify({ made: new Date().toISOString().slice(0, 10), preflop: hash, spots });
+const spots = done.map((j) => JSON.parse(fs.readFileSync(file(j))));
+if (wide) {
+  // Evidence for the tests only: the app never loads it, so single hands and charts stay out. Unfinished is useful too.
+  for (const s of spots) for (const n of Object.values(s.nodes)) delete n.hands, delete n.chart;
+  if (spots.length && !only) write(new URL("./test/learn/wide.json", import.meta.url).pathname, book(spots));
+  console.log(`${done.length} of ${jobs.length} spots are solved${only ? ", none written to the tests because of ONLY" : ""}`);
+} else if (done.length === jobs.length) {
+  write(new URL("./web/data/lesson-spots.json", import.meta.url).pathname, book(spots));
   console.log(`wrote ${spots.length} flops`);
-} else {
-  console.log("some parts are still missing");
-  if (of === 1) process.exitCode = 1;
+}
+if (done.length < jobs.length) {
+  console.log("some parts are still missing" + (failed ? `, ${failed} failed` : ""));
+  if (of === 1 && !only) process.exitCode = 1;
 }
