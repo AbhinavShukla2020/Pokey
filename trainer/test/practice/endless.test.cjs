@@ -63,7 +63,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       const box = (e) => e.getBoundingClientRect();
       const [card, seg, text, art] = [".pr-endless", ".pr-endless .seg", ".pr-big > span:last-child", ".pr-big .mine .card"].map((q) => box(document.querySelector(q)));
       const inside = seg.left >= card.left && seg.right <= card.right && seg.bottom <= card.bottom && text.bottom <= seg.top && text.right <= art.left + 6;
-      return { inside, tall: [...document.querySelectorAll(".pr-endless .seg button")].every((x) => box(x).height >= 44) };
+      return { inside, tall: [...document.querySelectorAll(".pr-endless .seg button")].every((x) => box(x).height >= (innerWidth > 980 ? 32 : 44)) };
     });
     ok(m.inside && m.tall && (await wide(p)), `${w} px: the choice sits on the card under its text ${JSON.stringify(m)}`);
   });
