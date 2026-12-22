@@ -14,6 +14,7 @@
 /* how it is going, in one line */
 .hm-going{display:grid;grid-template-columns:22px minmax(0,1fr) 20px;gap:12px;align-items:center;width:100%;min-height:52px;padding:4px 18px 4px 16px;border:0;border-radius:14px;background:none;text-align:start;font-size:16px;line-height:1.4;cursor:pointer}@media(hover:hover){.hm-going:hover{background:var(--tint)}}.hm-going .ico:first-child{color:var(--brand)}.hm-going .ico:last-child{width:20px;height:20px;color:var(--edge)}
 /* what else there is */
+.hm-plan .hm-also{display:none}
 .hm-list{list-style:none;margin:0;padding:0;background:var(--panel);border-radius:20px;box-shadow:var(--sh1);overflow:hidden}.hm-list li+li{border-top:1px solid var(--line);margin-inline-start:96px}
 .hm-row{display:grid;grid-template-columns:64px minmax(0,1fr) 20px;gap:16px;align-items:center;width:100%;min-height:80px;padding:12px 18px 12px 16px;text-align:start;border:0;background:none;cursor:pointer;transition:background-color .12s}.hm-list li+li .hm-row{width:calc(100% + 96px);margin-inline-start:-96px}
 @media(hover:hover){.hm-row:hover{background:var(--bg)}}.hm-row:focus-visible{outline-offset:-3px;border-radius:20px}.hm-row>span:nth-child(2){display:grid;gap:2px}.hm-row b{font-size:17px;line-height:1.25}.hm-row .soft{font-size:15px;line-height:1.4}.hm-row>.ico{width:20px;height:20px;color:var(--edge);transition:translate .12s var(--ease)}@media(hover:hover){.hm-row:hover>.ico{translate:2px 0}}
