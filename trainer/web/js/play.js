@@ -235,6 +235,38 @@ export function spread(el, d) {
   return el;
 }
 
+/**
+ * Little room on a phone, and sums of any length: a bet or the dealer button that touches a plate, a card, the pot or
+ * another bet moves to the nearest free place. Everything else stays where the style sheet puts it.
+ */
+function apart(el) {
+  el.classList.add("still"); // where things come to rest, not where their movement begins
+  const box = (e) => e.getBoundingClientRect();
+  const all = box(el);
+  const taken = [...el.querySelectorAll(".plate, .plate .did, .cards .card, .board .card, .pot b")].map(box).filter((r) => r.width);
+  const hits = (a, b) => a.left < b.right + 1 && b.left < a.right + 1 && a.top < b.bottom + 1 && b.top < a.bottom + 1;
+  const free = (r) => r.left >= all.left && r.right <= all.right && r.top >= all.top && r.bottom <= all.bottom && !taken.some((t) => hits(r, t));
+  for (const e of el.querySelectorAll(".bet, .button")) {
+    const r = box(e);
+    const at = (x, y) => ({ left: r.left + x, right: r.right + x, top: r.top + y, bottom: r.bottom + y });
+    // The button lies on the rim of its own plate, so only the rest counts for it.
+    const own = e.matches(".button") ? e.closest(".seat").querySelector(".plate") : null;
+    const kept = own && taken.findIndex((t) => t.top === box(own).top && t.left === box(own).left);
+    const plate = own && kept >= 0 ? taken.splice(kept, 1)[0] : null;
+    let to = free(at(0, 0)) ? [0, 0] : null;
+    if (!to && plate) taken.push(plate);
+    for (let far = 3; !to && far <= 60; far += 3) for (let k = 0; !to && k < 16; k++) {
+      const [x, y] = [far * Math.cos((k * Math.PI) / 8), far * Math.sin((k * Math.PI) / 8)].map(Math.round);
+      if (free(at(x, y))) to = [x, y];
+    }
+    if (plate && !taken.includes(plate)) taken.push(plate);
+    to ||= [0, 0];
+    if (to[0] || to[1]) own ? (e.style.translate = `${to[0]}px ${to[1]}px`) : ((e.style.marginLeft = `${to[0]}px`), (e.style.marginTop = `${to[1]}px`));
+    taken.push(at(...to));
+  }
+  el.classList.remove("still");
+}
+
 function lobbyView(cfg, sit) {
   const kinds = h("div.playkinds", { role: "radiogroup", "aria-label": "Opponents" });
   const paint = () => [...kinds.children].forEach((b) => b.setAttribute("aria-checked", b.dataset.k === cfg.kind));
@@ -685,6 +717,7 @@ function openRoom(root, leave) {
     const paid = res && last.g === g && !last.done ? centre(stage.querySelector(".pot")) : null;
     if (res) el.classList.toggle("shown", !!paid);
     fill(stage, el);
+    if (!roomy(stage)) apart(el);
     if (paid) award(paid, seats.filter((_, i) => res.net[i] > 0));
     drawBar();
     drawLog();

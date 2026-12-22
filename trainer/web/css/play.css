@@ -16,6 +16,7 @@
 @container (max-height:340px){.seat.top .plate .did:not(.win){bottom:auto;top:calc(100% - 4px)}}
 /* at a showdown the cards outside the winning hand step back */
 .playstage .card.off{opacity:.5}
+.still *{animation:none!important}
 .award{position:absolute;z-index:5;--chip:26px;pointer-events:none}
 @media(prefers-reduced-motion:no-preference){.shown .theirs .card:not(.back){animation:flip .18s var(--ease) both}.shown .theirs .card:last-child{animation-delay:.05s}@keyframes flip{from{transform:rotateY(88deg)}}}
 .think{display:flex;gap:4px;padding:6px 8px}.think i{width:5px;height:5px;border-radius:50%;background:currentColor}
