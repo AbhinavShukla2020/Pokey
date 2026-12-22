@@ -112,6 +112,7 @@ const same = (text, ...want) => { const l = figs(text); return l.length >= want.
 /** Two choices are called equal up to 1% of the pot apart, or twice what the solution itself can tell. */
 const SAME = (t) => 2.05 * t.noise + 0.011 / t.pot;
 const real = (t) => t.gap > t.noise; // the solver does lose something by the other choice
+const rangeBets = (d) => sum(d.view.mix.filter((_, i) => model.isAggro(d.acts[i])));
 const value = (b) => b.beatsStay > 0.5 && b.eqStay >= 0.495;
 /** "mostly X and Y": those kinds are more than half of the hands meant. */
 const WORD = { "no pair": "without a pair", "ace high": "ace-high", underpair: "small pocket pairs", "board flush": "flush on the board", "board trips": "trips on the board", quads: "four of a kind", "full house": "full houses", flush: "flushes", straight: "straights", "two overcards": "two overcards" };
@@ -183,6 +184,25 @@ export const LINES = [
 ];
 /** The rule to remember: it has to be true of this very hand as well. */
 export const TIPS = [
+  ["rule: value, last to act", /^Before the river, acting last, bet the hands .* Yours has (\d+)% then/, (m, t, d, b) => say(!t.river && d.view.player === 1 && !d.toCall && t.does === "r" && near(pc(m[1]), b.eqStay) && b.eqStay > 0.64)],
+  ["rule: slightly ahead, last to act", /^Before the river, a hand that is only a little ahead when called checks about/, (m, t, d, b) => say(!t.river && d.view.player === 1 && !d.toCall && value(b) && b.eqStay < 0.66)],
+  ["rule: the whole range bets", /^When most of your range bets.* Here (\d+)% of it does/, (m, t, d) => say(!t.river && d.view.player === 0 && t.does === "r" && near(pc(m[1]), rangeBets(d)) && rangeBets(d) > 0.49)],
+  ["rule: first to act, an exception", /^Acting first before the river.* only (\d+)% of your range/, (m, t, d) => say(!t.river && d.view.player === 0 && t.does === "r" && near(pc(m[1]), rangeBets(d)) && rangeBets(d) < 0.51)],
+  ["rule: early raise for value", /^Before the river, (?:raise the hands .* Yours has (\d+)% then|a hand that is only a little ahead when called mostly just calls)/, (m, t, d, b) => say(!t.river && d.toCall > 0 && t.does === "r" && value(b) && (m[1] ? near(pc(m[1]), b.eqStay) && b.eqStay > 0.64 : b.eqStay < 0.66))],
+  ["rule: price of a bet size", /^A bet of (\d+)% of the pot asks a call to win (\d+)%/, (m, t) => { const x = pc(m[1]); return say(near(pc(m[2]), t.need) && near(x / (1 + 2 * x), t.need)); }],
+  ["rule: what the price is", /^The price is what you pay divided by the final pot\. Here that is ([\d.]+) bb out of ([\d.]+) bb, or (\d+)%/, (m, t, d) => say(Math.abs(m[1] - d.toCall) < 0.06 && near(m[1] / m[2], t.need) && near(pc(m[3]), t.need))],
+  ["rule: count worse hands on the river", /^On the river no card can help any more.* They are (\d+)% .* you need (\d+)%/, (m, t) => say(t.river && near(pc(m[1]), t.beats) && near(pc(m[2]), t.need) && (t.does === "f" ? t.beats < t.need + 0.02 : t.beats > t.need - 0.02))],
+  ["rule: worse hands that would bet", /^A made hand is only worth something/, (m, t) => say(t.does === "f" && t.made.group >= 2 && t.beats < 0.505)],
+  ["rule: enough worse hands", /^You do not need the best hand most/, (m, t) => say(t.does === "c" && t.equity < 0.505 && near(figs(m.input)[0], t.need) && t.call.under.length > 0)],
+  // Nine cards out of 47 and 46: 1 - 38/47 * 37/46 by the river.
+  ["rule: how often a flush draw gets there", /a flush draw gets there about (\d+)%/, (m, t, d) => say(t.made.draws.some((x) => x.k === "flush draw") && !t.river && near(pc(m[1]), d.street === 1 ? 1 - (38 / 47) * (37 / 46) : 9 / 46))],
+  ["rule: both choices are used", /^The solver uses both choices here/, (m, t, d) => say(Math.abs(t.gap ?? 0) <= SAME(t) && d.freq.filter((x) => x > 0.14).length > 1)],
+  ["rule: at the price", /^When you win about as often as the price asks/, (m, t) => say(t.river && Math.abs(t.equity - t.need) < 0.035)],
+  ["rule: a small gap", /^The difference here is ([\d.]+)% of the pot/, (m, t) => say(Math.abs(t.gap - pc(m[1])) < 0.0015 + 0.011 / t.pot && t.gap < 0.032)],
+  ["rule: hands in the middle check", /^Hands in the middle check/, (m, t, d, b) => say(t.does === "x" && t.beats > 0.29 && t.beats < 0.71 && b.beatsStay < 0.505)],
+  ["rule: a raise folds worse, keeps better", /^With a hand in the middle a raise/, (m, t, d, b) => say(b.beatsStay < 0.505 && b.foldsBetter < 0.505)],
+  ["rule: the next bet", /^Before the river you often pay more than once/, (m, t) => say(t.does === "f" && t.call.later)],
+  ["rule: name better hands that fold", /^Before you bluff, name better hands that fold\. Here they are (\d+)%/, (m, t, d, b) => say(near(pc(m[1]), b.foldsBetter) && b.foldsBetter > 0.24 && !value(b))],
   ["rule: value", /^A bet for value wants a call|^You do not need to be sure|^Raise for value when/, (m, t, d, b) => say(value(b))],
   ["rule: bluffs need folds", /^When you bluff, compare/, (m, t, d, b) => say(near(figs(m.input).at(-1), b.need) && !value(b))],
   ["rule: bluff raise, too weak to call", /^Good bluff raises are/, (m, t) => say(t.does === "r" ? t.call.ev < 0.015 * t.pot : t.call.ev > 0)],

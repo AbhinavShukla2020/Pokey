@@ -20,8 +20,15 @@ export function mixFill(freq, acts) {
   return parts.length ? `linear-gradient(90deg, ${parts.join(",")})` : "none";
 }
 
+/** Whether a fill made by mixFill is all but a fold (the share the pale label needs, clear of the slivers on its left). */
+const FOLDS = 0.85;
+const folds = (x) => {
+  const m = /var\(--fold\) ([\d.]+)% ([\d.]+)%/.exec(x?.fill || "");
+  return !!m && m[2] - m[1] >= FOLDS * 100 && (x.weight ?? 1) > 0.9 && !x.loud;
+};
+
 /**
- * cells(k) -> {fill, weight 0..1, note, dim} | null for class k.
+ * cells(k) -> {fill, weight 0..1, note, dim, loud} | null for class k. A hand that all but folds is drawn pale unless it is `loud`.
  * onPick(k), onHover(k|null); tips: false where a hover card says it better. `picked` marks one class. Returns the element; call .paint() to redraw.
  */
 export function rangeGrid({ cells, onPick, onHover, picked, tips = true, label = "Starting hands" }) {
@@ -52,9 +59,12 @@ export function rangeGrid({ cells, onPick, onHover, picked, tips = true, label =
       const k = +b.dataset.k;
       const x = cells(k);
       b.classList.toggle("off", !x || x.weight === 0);
+      b.classList.toggle("folds", folds(x));
       b.classList.toggle("dim", !!x?.dim);
       b.classList.toggle("on", mark === k);
       const [bar, , note] = b.children;
+      // Little of the hand is here: the empty part is pale and the label stands on it, in ink, clear of the fill below.
+      b.classList.toggle("part", !!x?.weight && x.weight < 0.34 && !x.note);
       bar.style.background = x?.fill || "none";
       bar.style.height = x ? `${Math.round(Math.max(x.weight ?? 1, x.weight ? 0.08 : 0) * 100)}%` : "0";
       note.textContent = x?.note || "";

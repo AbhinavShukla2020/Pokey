@@ -12,6 +12,13 @@ use pokey_bot::solver::{Act, Lean, Sizes, Solver, Spot, Step};
 use serde_json::{json, Value};
 use std::time::Duration;
 
+pub mod crowd;
+/// The bot's multiway solver, with prices added by build.rs.
+#[allow(dead_code)]
+pub mod multi {
+    include!(concat!(env!("OUT_DIR"), "/multi.rs"));
+}
+pub mod street;
 pub mod table;
 
 type Res<T> = Result<T, String>;
@@ -22,6 +29,8 @@ pub struct Engine {
     solver: Option<Solver>,
     /// The flop solver; at most one of the two holds a spot.
     flop: Option<LiveSolver>,
+    /// A turn or river with three or more players.
+    crowd: Option<crowd::Crowd>,
     exploit: f32,
     table: Option<table::Table>,
 }
@@ -142,6 +151,15 @@ impl Engine {
             "node" => self.node(v),
             "exploit" => self.lean(v),
             "equity" => equity(v),
+            "multi" => {
+                // One spot at a time: a phone has no room for two.
+                (self.solver, self.flop, self.crowd) = (None, None, None);
+                self.crowd = Some(crowd::Crowd::new(v)?);
+                Ok(self.crowd()?.more(&json!({"iters": 0, "ms": 0})))
+            }
+            "multiMore" => Ok(self.crowd()?.more(v)),
+            "multiNode" => self.crowd()?.node(v),
+            "multiStreet" => Ok(self.crowd()?.street(v)),
             "table" => table::run(&mut self.table, self.bp.as_ref(), v),
             "names" => Ok(json!({
                 "classes": (0..169).map(class_name).collect::<Vec<_>>(),
@@ -149,6 +167,10 @@ impl Engine {
             })),
             x => Err(format!("unknown request {x}")),
         }
+    }
+
+    fn crowd(&self) -> Res<&crowd::Crowd> {
+        self.crowd.as_ref().ok_or("nothing is being solved".into())
     }
 
     /// Walk a preflop line and describe the decision at its end, with every seat's range so far.
@@ -252,6 +274,7 @@ impl Engine {
     fn start(&mut self, v: &Value) -> Res<Value> {
         self.solver = None;
         self.flop = None;
+        self.crowd = None;
         self.exploit = 0.0;
         let board = cards(&v["board"])?;
         if !(3..=5).contains(&board.len()) {

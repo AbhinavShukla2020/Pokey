@@ -31,8 +31,14 @@ for (const f of fs.readdirSync(process.env.FLOPS).filter((x) => x.endsWith(".han
     if (!b) continue;
     const passive = Math.max(...h.ev.filter((_, i) => !model.isAggro(d.acts[i])));
     const place = d.toCall > 0 ? "facing a bet" : v.player ? "last to act" : "first to act";
+    // The rules for betting good hands before the river (first() in because.js), each with its opposite.
+    if (d.street < 3 && b.aim === "value") {
+      const range = up.reduce((s, i) => s + v.mix[i], 0);
+      const rule = d.toCall > 0 || v.player ? (b.eq >= 0.65 ? "well ahead when called" : "a little ahead when called") : range >= 0.5 ? "most of the range bets" : "most of the range checks";
+      add(`rule: value before the river, ${place}, ${rule}`, v.reach[v.player][c], up.reduce((s, i) => s + h.freq[i], 0), (h.ev[size] - passive) / d.pot);
+    }
     add(`${place}, ${d.street === 3 ? "river" : "earlier"}: ${b.aim === "value" ? "a value bet" : b.aim === "none" && b.beats < 0.5 && b.better < 0.25 ? "worse hands fold, better ones call" : b.aim === "bluff" ? "a bluff that wins by folds" : "in between"}`, v.reach[v.player][c], up.reduce((s, i) => s + h.freq[i], 0), (h.ev[size] - passive) / d.pot);
   }
 }
-for (const [k, g] of [...by].sort()) console.log(`${k.padEnd(66)} ${String(g.n).padStart(5)} hands  bets ${Math.round((100 * g.f) / g.w)}%  the bet gains ${((100 * g.ev) / g.w).toFixed(1)}% of the pot`);
+for (const [k, g] of [...by].sort()) console.log(`${k.padEnd(84)} ${String(g.n).padStart(5)} hands  bets ${Math.round((100 * g.f) / g.w)}%  the bet gains ${((100 * g.ev) / g.w).toFixed(1)}% of the pot`);
 await stop();

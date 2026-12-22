@@ -42,7 +42,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.waitForSelector(".screen " + wait + ", .tutor-host " + wait);
     ok((await heads()) === 1, "one main heading: " + name + " " + (await heads()));
   }
-  // A phone on its side: the player's own cards are clear of the buttons.
+  // A phone on its side: the player's own cards are clear of the buttons, which stand below them or, in Practice, beside the table.
   await p.setViewportSize({ width: 844, height: 390 });
   for (const s of ["practice", "home"]) {
     await go(s, s === "practice" ? { drill: "vs-3bet" } : null);
@@ -50,8 +50,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.waitForTimeout(900);
     // On Home the hand comes after the day's main action, so scroll to it as a player would.
     if (s === "home") await p.evaluate(() => document.querySelector(".hm-dock").scrollIntoView({ block: "end" }));
-    const m = await p.evaluate(() => ({ up: Math.min(...[...document.querySelectorAll(".seat.hero *")].map((e) => e.getBoundingClientRect().top)), me: Math.max(...[...document.querySelectorAll(".seat.hero, .seat.hero *")].map((e) => e.getBoundingClientRect().bottom)), act: document.querySelector(".act").getBoundingClientRect().top, end: document.querySelector(".act").getBoundingClientRect().bottom, h: innerHeight }));
-    ok(m.up >= 0 && m.me <= m.act + 1 && m.end <= m.h + 1, "own cards and buttons in view sideways: " + s + " " + JSON.stringify(m));
+    const m = await p.evaluate(() => ({ up: Math.min(...[...document.querySelectorAll(".seat.hero *")].map((e) => e.getBoundingClientRect().top)), me: Math.max(...[...document.querySelectorAll(".seat.hero, .seat.hero *")].map((e) => e.getBoundingClientRect().bottom)), act: document.querySelector(".act").getBoundingClientRect().top, right: Math.max(...[...document.querySelectorAll(".seat.hero, .seat.hero *")].map((e) => e.getBoundingClientRect().right)), left: document.querySelector(".act").getBoundingClientRect().left, end: document.querySelector(".act").getBoundingClientRect().bottom, h: innerHeight }));
+    ok(m.up >= 0 && m.me <= m.h + 1 && (m.me <= m.act + 1 || m.right <= m.left) && m.end <= m.h + 1, "own cards and buttons in view sideways: " + s + " " + JSON.stringify(m));
   }
   ok(!errs.length, "no errors " + errs.join("\n"));
   await b.close();
