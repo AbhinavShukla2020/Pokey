@@ -62,7 +62,7 @@ export function plan(pr, cards, drills, alike, { random = Math.random, size = SI
   const why = chosen.sort((a, b) => (b === own) - (a === own) || b[1] - a[1]).slice(0, 3).map(([d]) => {
     const n = Math.round(pr.drills[d.id]?.n || 0);
     const score = pr.scores?.[d.id];
-    return { id: d.id, ...(n < 5 && { fresh: true }), text: (own?.[0] === d ? "This week's focus. " : "") + (n < 5 || score === undefined ? "Comes up often, and you have hardly played it here." : score < 90 ? `You score ${score} out of 100, and it comes up often.` : "Comes up often in big pots. Keep it sharp.") };
+    return { id: d.id, ...(n < 5 && { fresh: true }), text: (own?.[0] === d ? "This week's focus. " : "") + (n < 5 || score === undefined ? "Comes up often, and you have hardly played it here." : n < 20 ? "Comes up often, and you have played too few here to judge." : score < 90 ? `You score ${score} out of 100, and it comes up often.` : "Comes up often in big pots. Keep it sharp.") };
   });
   return { todo: arrange([...repeats, ...asks, ...fresh.slice(0, Math.max(0, room))], alike, random), why };
 }
