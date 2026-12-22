@@ -50,7 +50,7 @@ function stakesRow() {
 }
 const settingsPart = () => [
   group("Look", h("div.mo-row.mo-wide", name("Theme"), seg([["light", "Light"], ["dark", "Dark"], ["device", "Match my device"]], settings().theme, (v) => setSetting("theme", v), "Theme"))),
-  group("Your game", goalRow(), stakesRow()),
+  group("Your game", goalRow(), stakesRow(), h("div.mo-row", name("Starting check", "Eight spots that set how hard your first hands are"), h("button.btn.small", { type: "button", onclick: () => go("home", { check: true }) }, store.get("meta", "check")?.right === undefined ? "Take it" : "Take it again"))),
   group("While you practise",
     h("div.mo-row.mo-wide", name("Time to decide"), seg([[0, "None"], [10, "10 s"], [20, "20 s"], [30, "30 s"]], settings().timer, (v) => setSetting("timer", v), "Time to decide")),
     toggle("autoNext", "Next hand by itself", "After a right answer"),

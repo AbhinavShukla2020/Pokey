@@ -7,7 +7,7 @@
 .playlast{border:0;background:none;padding:0;min-height:44px;font-weight:600;font-size:14px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .playstage{container-type:size;min-height:220px}.playstage .felt{width:100%;height:100%;aspect-ratio:auto;border-radius:0}
 .playroom .deal{animation:none}
-@media(prefers-reduced-motion:no-preference){.playroom .deal.fresh{animation:deal .22s var(--ease) both;animation-delay:calc(var(--i)*60ms)}}
+@media(prefers-reduced-motion:no-preference){.playroom .deal.fresh{animation:deal .18s var(--ease) both;animation-delay:calc(var(--i)*30ms)}}
 /* who acts, who acted, who won */
 .playroom .plate{position:relative}.seat.turn .plate{box-shadow:0 0 0 3px var(--brand)}.seat.won .plate{background:#137046;color:#fff}.seat.won .plate span{color:#fff}
 .did{font-size:13px;font-weight:700;line-height:1;background:var(--ink);color:var(--bg);border-radius:6px;padding:4px 8px;margin-top:-4px;z-index:1}.did.win{font:800 16px/1 var(--disp);font-variant-numeric:tabular-nums}
@@ -25,7 +25,9 @@
 /* a phone: five cards keep clear of the seats beside them */
 @container (max-width:480px){.felt:not(.many) .board:has(.deal:nth-child(5)) .card{--w:min(11.2cqw,14.2cqh)}.theirs .card:not(.back){--w:31px}.theirs .card:not(.back) b{font-size:20px}}
 /* what is going on, in words */
-.playsay{min-height:42px;display:flex;flex-wrap:wrap;gap:0 10px;align-items:center;justify-content:center;text-align:center;font-size:16px;line-height:1.25;padding:6px 14px 0;border-top:1px solid var(--line)}.playsay b{font-weight:700}
+.playsay{min-height:42px;display:flex;flex-wrap:wrap;gap:0 10px;align-items:center;justify-content:center;text-align:center;font-size:16px;line-height:1.25;padding:6px 14px 0;border-top:1px solid var(--line)}.playsay b{font-weight:700}.playsay:has(.playthen){display:grid;gap:1px;align-content:center;justify-items:center}.playthen{font-weight:600}
+.playlooks{list-style:none;margin:0;padding:0 14px;background:var(--panel);border-radius:var(--r)}.playlooks li+li{border-top:1px solid var(--line)}.playlooks button{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;width:100%;min-height:66px;padding:10px 0;border:0;background:none;text-align:start;cursor:pointer}.playlooks button>span:nth-child(2){display:grid;line-height:1.35}.playlooks button:hover>span>b{text-decoration:underline;text-underline-offset:3px}.playlooks small{font-size:14px;color:var(--soft)}.playlooks .tag{background:none;padding:0}
+.playever p{line-height:1.45}
 .playnet{font:800 26px/1 var(--disp)!important;font-variant-numeric:tabular-nums}
 .playdock{display:grid;gap:9px;align-content:end;height:206px;max-width:760px;width:100%;margin-inline:auto;padding:4px 20px 18px}
 .playdock:has(>.playthink){align-content:stretch;grid-template-rows:minmax(0,1fr) auto}.playthink{margin:0;align-self:center;text-align:center;color:var(--soft);font-size:17px}.playthink b{color:var(--ink)}
@@ -44,7 +46,7 @@
 .nexthand{position:relative;overflow:hidden}.nexthand span{position:relative}.nexthand i{position:absolute;inset:auto auto 0 0;height:5px;width:0;background:light-dark(#53c3cf,#00717f)}
 /* the decisions of a hand, as tiles beside each other */
 .playover{align-self:center;min-width:0}
-.playnotes{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:3px}.playnotes button{flex:1 0 116px;max-width:260px;display:grid;gap:2px;justify-items:start;text-align:start;border:0;background:var(--panel);border-radius:var(--r2);padding:9px 12px;cursor:pointer;line-height:1.25;min-height:84px}.playnotes button:hover{background:var(--tint)}.playnotes button>span:first-child{font-size:14px;color:var(--soft)}.playnotes button>b{font:700 18px/1.15 var(--disp)}.playnotes .tag{background:none;padding:0;font-size:14px}
+.playnotes{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:3px}.playnotes button{flex:1 0 82px;min-width:0;max-width:260px;display:grid;gap:2px;justify-items:start;text-align:start;border:0;background:var(--panel);border-radius:var(--r2);padding:9px 12px;cursor:pointer;line-height:1.25;min-height:84px}.playnotes button:hover{background:var(--tint)}.playnotes button>span:first-child{font-size:14px;color:var(--soft)}.playnotes button>b{font:700 18px/1.15 var(--disp)}.playnotes .tag{background:none;padding:0;font-size:14px}
 .playroom .tag.ok{color:var(--ok)}.playroom .tag.warn{color:var(--warn)}.playroom .tag.bad{color:var(--bad)}
 /* the action and the session, on the right or in a sheet */
 .playside{overflow-y:auto;padding:20px 24px 28px;display:grid;gap:26px;align-content:start}

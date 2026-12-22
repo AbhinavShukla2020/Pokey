@@ -278,9 +278,9 @@ export function weekView(days, dayOf, plan, goal, act) {
   const draw = () => {
     const met = w.played >= plan.days;
     const p = goal?.p;
-    fill(el, h("div.wk-top", h("h3", "This week"), h("button.btn.small.quiet", { type: "button", "aria-expanded": String(planOpen), onclick: () => ((planOpen = !planOpen), draw()) }, planOpen ? "Done" : "Change plan")),
+    fill(el, h("div.wk-top", h("h3", "Days played"), h("button.btn.small.quiet", { type: "button", "aria-expanded": String(planOpen), onclick: () => ((planOpen = !planOpen), draw()) }, planOpen ? "Done" : "Change")),
       h("ol.wk-days", w.days.map((d, i) => h("li", { class: `${d.n ? "on" : ""} ${d.today ? "today" : ""} ${d.ahead ? "ahead" : ""}`, "aria-label": `${DAY[i]}: ${count(d.n, "hand")}${d.today ? ", today" : ""}` }, h("i", { "aria-hidden": "true" }, d.n ? String(d.n) : ""), h("small", { "aria-hidden": "true" }, DAY[i])))),
-      h("p", met ? `${count(w.played, "day")} played, the plan for this week is met. Rest counts too.` : w.played ? `${count(w.played, "day")} played of the ${plan.days} you planned.` : `Your plan is ${count(plan.days, "day")} a week, about ${plan.hands} hands each. Any day is fine.`),
+      h("p", met ? `${count(w.played, "day")} played, your aim for this week is met. Rest counts too.` : w.played ? `${count(w.played, "day")} played of the ${plan.days} you aim for.` : `Your aim is ${count(plan.days, "day")} a week, about ${plan.hands} hands each. Any day is fine.`),
       planOpen && h("div.wk-plan", step("Days a week", plan.days, 1, 7, 1, (v) => act.plan("weekDays", v)), step("Hands a day", plan.hands, 5, 300, 5, (v) => act.plan("dailyGoal", v))),
       goal && h("div.wk-goal", h("b", `Working on: ${goal.name[0].toLowerCase() + goal.name.slice(1)}`),
         h("p.soft", p.n < MIN_SKILL ? `${count(p.n, "hand")} since you chose it. After ${MIN_SKILL} you will see how it is going.`

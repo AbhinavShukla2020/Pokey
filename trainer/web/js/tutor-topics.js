@@ -37,6 +37,15 @@ export const topicOf = (text) => {
 const HOME = { "vs-open": "threebet", squeeze: "threebet", "river-bet": "river-bet", "cbet-ip": "cbet", "cbet-oop": "cbet", "vs-cbet": "facing-cbet", "river-call": "river-call", open: "opening", "bb-defend": "bb-defence" };
 export const topicOfDrill = (id) => topic(HOME[id]) || TOPICS.find((t) => t.drills[0] === id) || TOPICS.find((t) => t.drills.includes(id)) || null;
 
+/** The idea behind a situation of the map in Progress (skills.js), for a goal chosen there. */
+export function topicOfSituation(s) {
+  if (!s) return null;
+  if (!s.street) return topic({ open: "opening", bb: "bb-defence", vsopen: "threebet", squeeze: "threebet", limpers: "limpers", vs3bet: "facing-threebet", vs4bet: "four-bet" }[s.spot]);
+  if (s.pot === "3bet") return topic("threebet-pots");
+  if (s.pot === "4bet") return topic("four-bet");
+  return topic([["cbet", "facing-cbet"], ["turn-barrel", "turn-defence"], ["river-bet", "river-call"]][Math.min(s.street, 3) - 1][+(s.act === "face")]);
+}
+
 /** The idea behind a stored answer or a decision: from its drill, or else from the street and whether a bet is faced. */
 export function topicOfSpot(x) {
   const known = topicOfDrill(x?.drill || x?.d);
