@@ -13,6 +13,16 @@ final class PretendKey: KeyStore {
     func write(_ k: String?) throws { key = k }
 }
 
+/// Settings in memory, so that a test leaves nothing in this Mac's preferences.
+final class PretendNotes: UserDefaults {
+    private var held: [String: Any] = [:]
+    override func object(forKey k: String) -> Any? { held[k] }
+    override func string(forKey k: String) -> String? { held[k] as? String }
+    override func double(forKey k: String) -> Double { held[k] as? Double ?? 0 }
+    override func set(_ v: Any?, forKey k: String) { held[k] = v }
+    override func set(_ v: Double, forKey k: String) { held[k] = v }
+}
+
 func answer(_ v: [String: Any]) {
     FileHandle.standardOutput.write((try? JSONSerialization.data(withJSONObject: v, options: .fragmentsAllowed)) ?? Data("{\"error\":\"unreadable answer\"}".utf8))
     FileHandle.standardOutput.write(Data("\n".utf8))
@@ -26,8 +36,7 @@ final class Driver: NSObject, WKNavigationDelegate, WKUIDelegate {
     var most: [Int32: UInt64] = [:]
 
     init(_ a: [String]) throws {
-        notes = UserDefaults(suiteName: "pokey-page-test-" + String(a[2].hashValue))!
-        notes.removePersistentDomain(forName: "pokey-page-test-" + String(a[2].hashValue))
+        notes = PretendNotes()
         let end = ProcessInfo.processInfo.environment["PRETEND_CLAUDE"].flatMap(URL.init)
         // Without a pretend Claude, questions go nowhere: a test never reaches the real one.
         page = try Page(files: URL(fileURLWithPath: a[1]), data: URL(fileURLWithPath: a[2]), keys: keys, notes: notes, endpoint: end ?? URL(string: "http://127.0.0.1:9")!)

@@ -124,7 +124,8 @@ final class PageController: UIViewController, WKNavigationDelegate, WKUIDelegate
     func webView(_ w: WKWebView, didFinish n: WKNavigation!) {
         guard let js = afterLoad else { return }
         afterLoad = nil
-        w.callAsyncJavaScript(js, in: nil, in: .page) { _ in }
+        // The page counts as loaded a little before its own scripts have run.
+        w.callAsyncJavaScript("while (!document.querySelector('#rail nav a')) await new Promise((r) => setTimeout(r, 50)); " + js, in: nil, in: .page) { _ in }
     }
 
     /// iOS ends the page's process when it needs more memory than an app may have, or while the app was in the background.

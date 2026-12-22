@@ -51,6 +51,6 @@ export async function launch(data, { size = [390, 797], env = {}, files = web } 
         if (Date.now() > end) throw new Error("waited in vain for: " + code);
       }
     },
-    quit: () => new Promise((r) => (p.on("exit", r), p.stdin.end())),
+    quit: () => new Promise((r) => (gone ? r() : (p.on("exit", r), p.stdin.end()))),
   };
 }
