@@ -142,6 +142,8 @@ Ids may contain only letters, digits, `-` and `_`. Never rename kinds or fields:
 * Text from Claude or from storage is never inserted as HTML: use `h()`/`textContent`/`markdown()`.
 * Be honest about limits: EVs postflop come from solved trees with a few bet sizes; preflop frequencies come from self-play training and are noisy for rare lines.
 
+Tests that want dark must choose it (`choose` in `test/theme/dark.cjs`): the app is light by default and ignores the browser's `colorScheme`.
+
 ## Working rules
 
 * Own only your files. If a shared module has a bug or lacks something, make the smallest compatible change and say so in your report; never restyle or rename.

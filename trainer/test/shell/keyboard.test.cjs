@@ -48,8 +48,10 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await go(s, s === "practice" ? { drill: "vs-3bet" } : null);
     await p.waitForSelector(".act");
     await p.waitForTimeout(900);
-    const m = await p.evaluate(() => ({ me: Math.max(...[...document.querySelectorAll(".seat.hero, .seat.hero *")].map((e) => e.getBoundingClientRect().bottom)), act: document.querySelector(".act").getBoundingClientRect().top, end: document.querySelector(".act").getBoundingClientRect().bottom, h: innerHeight }));
-    ok(m.me > 0 && m.me <= m.act + 1 && m.end <= m.h + 1, "own cards and buttons in view sideways: " + s + " " + JSON.stringify(m));
+    // On Home the hand comes after the day's main action, so scroll to it as a player would.
+    if (s === "home") await p.evaluate(() => document.querySelector(".hm-dock").scrollIntoView({ block: "end" }));
+    const m = await p.evaluate(() => ({ up: Math.min(...[...document.querySelectorAll(".seat.hero *")].map((e) => e.getBoundingClientRect().top)), me: Math.max(...[...document.querySelectorAll(".seat.hero, .seat.hero *")].map((e) => e.getBoundingClientRect().bottom)), act: document.querySelector(".act").getBoundingClientRect().top, end: document.querySelector(".act").getBoundingClientRect().bottom, h: innerHeight }));
+    ok(m.up >= 0 && m.me <= m.act + 1 && m.end <= m.h + 1, "own cards and buttons in view sideways: " + s + " " + JSON.stringify(m));
   }
   ok(!errs.length, "no errors " + errs.join("\n"));
   await b.close();

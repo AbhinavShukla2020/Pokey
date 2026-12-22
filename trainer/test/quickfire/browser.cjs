@@ -1,6 +1,7 @@
 // Plays every game in a real browser: NODE_PATH=<playwright>/node_modules node browser.cjs [folder for screenshots]
 // Needs the test server (node trainer/dev.mjs 8123). Uses a made-up flop so the last game can be tested.
 const { chromium } = require("playwright");
+const theme = require("../theme/dark.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const out = process.argv[2];
@@ -16,6 +17,7 @@ const page0 = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title
   const problems = [];
   async function open({ width = 390, height = 844, dark = false, touch = true, flops = true } = {}) {
     const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: dark ? "dark" : "light", hasTouch: touch, isMobile: touch });
+    await theme.choose(ctx, dark);
     const page = await ctx.newPage();
     page.on("console", (m) => ["error", "warning"].includes(m.type()) && problems.push(m.text()));
     page.on("pageerror", (e) => problems.push(String(e)));
@@ -67,6 +69,7 @@ const page0 = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title
     await page.start();
     await page.waitForFunction(() => document.querySelectorAll(".qf-game").length === 8);
     await page.fits(name + " menu");
+    await theme.sees(page, o.dark);
     await page.shot(name + "-menu");
     for (const g of IDS) {
       await page.start({ game: g });

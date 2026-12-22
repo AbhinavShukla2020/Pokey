@@ -85,7 +85,7 @@ const session = (n, hands = 1) => ({ start: n, drill: "x", mode: "drill", hands:
 
 try {
   const a = await device();
-  const b = await device({ viewport: { width: 1280, height: 800 }, colorScheme: "dark" });
+  const b = await device({ viewport: { width: 1280, height: 800 } });
 
   await step("history from before sign-up goes to the new account", async () => {
     await a.run((s, x) => (s.put("sessions", "one", x), s.put("meta", "settings", { stakes: "NL25" })), session(1, 3));
@@ -98,7 +98,7 @@ try {
   });
 
   await step("a second device gets it, and its own settings do not win", async () => {
-    await b.run((s) => s.put("meta", "settings", { stakes: "NL2" }));
+    await b.run((s) => s.put("meta", "settings", { stakes: "NL2", theme: "dark" }));
     await b.panel();
     await b.shot("3-create-desktop-dark");
     await login(b, "ana@example.com");
