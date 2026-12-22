@@ -128,10 +128,8 @@ export function outdated(plan, x) {
   if (since < 30) return null;
   const clear = a.leaks.filter((l) => l.topic !== plan.topic && topicOfDrill(l.drill)?.id !== plan.topic);
   if (!plan.leak) return clear.length ? "Your results now show something to work on, so the plan has changed." : null;
-  const fixed = (a.fixed || []).find((l) => l.id === plan.leak || (l.topic && l.topic === plan.topic));
   const same = (l) => l.id === plan.leak || l.topic === plan.topic;
   const mine = a.leaks.find(same);
-  if (fixed && !mine) return `Well done: ${plan.title[0].toLowerCase()}${plan.title.slice(1)} is no longer a weak spot. ${fixed.detail}`;
   if (mine) return clear[0] && clear[0].weight > mine.weight * 1.8 ? "Newer results show something that costs you more, so the plan has changed." : null;
   // An early sign that did not hold gives way to something clear, or goes once enough spots have spoken against it.
   if (plan.early && clear.length) return "Your results now show something clearer to work on, so the plan has changed.";

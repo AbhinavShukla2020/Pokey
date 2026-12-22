@@ -211,7 +211,7 @@ export async function show(el) {
       : `Over the same mix of easy and hard spots your last ${d.late} spots score ${Math.round(d.now)} of 100, the ones before ${Math.round(d.before)}.${d.say === "same" ? " A gap that small can be chance." : ""}`;
     const shift = d.easier && h("p.soft", `Your recent spots were ${d.easier} than before, so your plain score ${Math.round(Math.abs(d.raw)) < 1 ? "stands still" : d.raw > 0 ? `rose by ${Math.round(d.raw)}` : `fell by ${Math.round(-d.raw)}`}. That part is left out here.`);
     return h("div.pg-lead",
-      h("div.pg-top", h("h2", say), h("p", more), shift, [...a.fixed, ...a.moods].map((x) => h("p", h("b", `${x.title}${/^It used/.test(x.detail) ? ", fixed" : ""}. `), x.detail, x.fix && ` ${x.fix}`))),
+      h("div.pg-top", h("h2", say), h("p", more), shift, a.moods.map((x) => h("p", h("b", `${x.title}. `), x.detail, x.fix && ` ${x.fix}`))),
       WIDE() && over(steps), WIDE() && cost());
   }
   /** Hard and easy spots over time, and what the numbers cost: beside the verdict where there is room, else under All the numbers. */

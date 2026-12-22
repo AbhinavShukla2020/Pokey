@@ -84,7 +84,7 @@ chart is out of order by more than `ROUGH` (`disorder` in `tutor-facts.js`) is n
 * Chats are drawn only through `bubble` and `liveView` in `js/tutor.js`, so anything added there shows everywhere.
 * `js/leaks.js` (tutor): `analyse(sessions) -> {hands, score, evLost, byDrill, leaks: [{id, title, detail, drill, weight, n}], trend}`.
   Pure functions, no DOM. `leaks` holds proven weaknesses only; `signs` what may become one (used to deal more such spots, always worded as unproven);
-  `fixed` former ones that clearly went away; `moods` haste and late hours. Each leak has `sure`, `fix`, `topic`, `drills`.
+  `fixed` former ones that seem gone (too unreliable to show: 10% of simulated players who changed nothing get it, 15% of those who improved); `moods` haste and late hours. Each leak has `sure`, `fix`, `topic`, `drills`.
 * `js/patterns.js` decides what is proven: a kind of mistake made clearly more often than the player's others, spots of the same price compared.
   `compareSets(now, before)` compares like with like; use it wherever the app says better or worse, never two plain averages.
   A new habit to look for is one entry in `LIST`. After any change there run `node trainer/test/progress/run.mjs 20 28 40` (players with known

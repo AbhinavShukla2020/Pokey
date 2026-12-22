@@ -216,7 +216,7 @@ function worst(all) {
  *   tendencies: [{id, label, n, rows: [{kind, you, solver}], over}]
  *   leaks: [{id, title, detail, fix, sure, topic, drill, drills, weight, n, wrong, usual, focus}], clear ones only, most costly first
  *   signs: the same for what may turn out to be one: used to deal more such spots, never stated as a fact
- *   fixed: [{id, title, topic, detail}] what used to be one and clearly is not any more
+ *   fixed: [{id, title, topic, detail}] what used to be one and seems gone. Not shown: simulated players who changed nothing get it nearly as often as those who improved
  *   moods: [{id: "quick" | "late", title, detail, fix}] when the player does clearly worse on spots just as hard
  *   trend: [{from, t, end, n, score, evLost}]  equal steps of hands
  *   preflop: {class: {n, wrong: {fold, call, raise}}}, mistakes: [attempt...], confidence
@@ -273,7 +273,6 @@ export function analysisFacts(a) {
   if (!a.leaks.length) out.push(a.hands < 250 ? "Too few spots to name a weakness. Do not name one." : "No weakness stands out: the mistakes are spread evenly. Do not name one.");
   a.signs.forEach((l) => out.push(`Early sign, not proven, so do not call it a weakness: ${l.title}. ${l.detail}`));
   a.moods.forEach((l) => out.push(`${l.title}: ${l.detail}`));
-  a.fixed.forEach((l) => out.push(`Improved: ${l.title}. ${l.detail}`));
   for (const t of a.tendencies) if (t.n) out.push(`${t.label}, over ${plural(t.n, "spot")}: ${t.rows.map((r) => `${doing(t, r.kind)} ${pc(r.you)} (solver ${pc(r.solver)})`).join(", ")}.${t.n < MIN_TENDENCY ? " Too few hands to draw conclusions." : t.over ? "" : " Close enough to the solver for this many hands."}`);
   if (a.byStreet.length) out.push(`By street: ${a.byStreet.map(row).join("; ")}.`);
   if (a.byPosition.length) out.push(`By position: ${a.byPosition.map(row).join("; ")}.`);
