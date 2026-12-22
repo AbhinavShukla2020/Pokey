@@ -84,7 +84,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.context().close();
 
   // Full tables: nothing lies on anything else. The drawing does not depend on the charts, so it is checked in both states.
-  for (const [w, h] of [[360, 740], [390, 844], [844, 390], [1280, 800]]) {
+  for (const [w, h] of [[360, 740], [390, 844], [430, 932], [844, 390], [1280, 800]]) {
     const q = await open(w, h);
     await q.click(".su-game:nth-child(2)");
     for (const money of [true, false]) {

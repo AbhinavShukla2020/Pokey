@@ -40,6 +40,13 @@ Screens that load their own stylesheet (`play`, `quickfire`, `more`) come after 
 a cell keeps it strong), a hand of which less than a third is left has an ink label (`.part`). Fills mixed with `var(--panel)` get the
 chart's own slate there. `test/theme/contrast.test.mjs` checks the labels, and that red-green and blue-blind players can tell the actions apart.
 
+**Lines on actions** (`settings().marks`, in More under Look; off by default): for players who cannot tell the action colours apart, checks and
+calls carry level lines, bets and raises slanting ones, folds none. `settings.js` puts `data-marks="on"` on `:root`. Every chart gets them from
+`mixFill`; anything else painted in one action's colour needs `"data-m": markOf(action)` (`js/grid.js`) on its `i`, and css/study.css does the rest.
+**Study's charts** (`js/study-view.js`): the Range view is coloured by what a hand has made (`madeOf`, `madeKey`, tokens `--k-value` `--k-mid` `--k-draw`
+`--k-air`); before the flop, where that means nothing, it shows equity against the last raiser. `chart(..., {only: i})` shows one action alone.
+`kindsPanel`, `comboTile`, `filterPanel` and `chart` also serve pots with several players: `facts()` in `multiway-study.js` gives them the form they read.
+
 Money is in big blinds. Preflop lines are arrays from the first player to act: `["f","f","f","r2.5","f","c"]`
 (`f` fold, `c` call or limp, `x` check, `r2.5` raise to, `a` all-in). 6-max seats: 0 SB, 1 BB, 2 UTG, 3 HJ, 4 CO, 5 BTN. At eight: 0 SB, 1 BB,
 2 UTG, 3 UTG1, 4 LJ, 5 HJ, 6 CO, 7 BTN; at seven without UTG1. A preflop answer is stored under `pf|line`, `pf|line|stack` or, at any table
@@ -86,6 +93,7 @@ chart is out of order by more than `ROUGH` (`disorder` in `tutor-facts.js`) is n
   Pure functions, no DOM.
 * `go("practice", {spot})` deals a stored answer's spot unanswered, then others like it.
 * `go("practice", {mode})`: `"daily"` (today's session), `"ranges"` (questions about whole ranges), `"endless"`, `"review"`, `"hand"`.
+* `js/mix.js` decides what Endless deals. The setting `endless` is "both" (default), "pre" or "post"; `choice()` reads it, `fits(street)` tests a spot. It only deals what is on hand and solves beside the run.
 * `js/flop-pool.js` (practice): flops solved on this device for any seats and stacks, kept in IndexedDB `pokey-flops` (at most 48, dropped when the preflop
   ranges change). Ids look like `f:f-f-f-r2.5-f-c:100:Kd8c5h` (actions before the flop, stack, board) and stand where a library id stands in an answer's `k`.
 * `js/next.js` decides what comes first, for every screen: starting check, today's session, the plan's next step, the course, endless.
@@ -245,3 +253,15 @@ Tests: `test/tutor/more.test.mjs`, `test/tutor/situations.test.mjs` (44 teaching
 ## Artwork
 
 * Every picture on the table's cloth takes its colours from the `:is(.felt, ...)` list in `app.css` (`--cloth*`, `--onfelt`) and from `--art-*` (edge, dim, seat, line, alt). Add a new surface to that list; do not colour it by hand.
+
+## On an iPhone
+
+* The room around the camera and the home bar is in `--safe` (below), `--safe-l` and `--safe-r` (at the sides). The page itself keeps
+  clear of the sides; anything `position:fixed` at an edge has to add them.
+* Every `:hover` style stands inside `@media(hover:hover)`: a phone keeps the last thing tapped in its hover state, which looks like a choice.
+* Text in an input is 16 px or more, or Safari zooms in. `touch-action:manipulation` is on the page; drawing areas set `none`.
+* A phone freezes the page, workers too, while another app is in front. Never compare two clock readings to end something: count short
+  steps with a limit each (`stopwatch` and `within` in `js/worker.js`, the clock of a question in `practice.js`, `heard` in `ai.js`).
+* An IndexedDB connection can be cut meanwhile; `act` in `flop-pool.js` opens it again.
+* Tests: `test/phone/*.test.mjs`, and `test/phone/webkit.test.cjs` in WebKit (`ENGINE=chromium` for Chromium), with `TEST_FLOP=1`.
+  WebKit on a computer has no keyboard, no camera strip, no bars that come and go and no shortage of memory.

@@ -186,8 +186,8 @@ async function main() {
   // A drill of one's own, with stacks after the flop.
   await play({});
   await ready(".pr-day");
-  // The number of seats is one choice, however many buttons it is made of.
-  ok((await p.locator(".practice button:visible:not(.pr-seatrow button)").count()) <= 5, "the list opens with a handful of choices");
+  // The number of seats is one choice, however many buttons it is made of, and so is what Endless deals.
+  ok((await p.locator(".practice button:visible:not(.pr-seatrow button, .pr-endless .seg button)").count()) <= 5, "the list opens with a handful of choices");
   await p.click("text=More ways to practise");
   await p.fill(".pr-find input", "bluff");
   ok((await p.locator(".pr-line").count()) > 1 && (await p.locator(".pr-line", { hasText: "River bluff-catching" }).count()) === 1, "search finds drills in every subject");

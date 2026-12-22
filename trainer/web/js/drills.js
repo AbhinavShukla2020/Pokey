@@ -463,7 +463,7 @@ export async function stock(d, opt = {}, most = 5) {
   if (d.multi) return stockMulti(d, opt);
   await opened;
   if (!d.plan || d.sides || !canSolve || failed > 1 || !matchupsFor(d, opt).length || new Set(sidesNow(d, opt).map((x) => x.entry.id)).size >= most) return false;
-  await inLane(() => newFlop(d, opt, { signal: opt.signal }));
+  await inLane(() => newFlop(d, opt, { signal: opt.signal, onProgress: opt.onProgress }));
   return true;
 }
 
@@ -471,7 +471,7 @@ export async function stock(d, opt = {}, most = 5) {
 async function postflopDeal(d, opt) {
   const { id, plan, hands } = d;
   let why = "";
-  let more = 2; // new flops to try when the ones on hand do not have it
+  let more = opt.stored ? 0 : 2; // new flops to try when the ones on hand do not have it; `stored`: only what is on hand
   const how = { signal: opt.signal, now: opt.now, onProgress: opt.onProgress };
   await opened;
   let sides = sidesNow(d, opt);
@@ -607,8 +607,10 @@ function sidesFor(plan, extra = () => true) {
   }
   return out;
 }
+/** Is there a solved flop for this drill? Its turns and rivers may still need solving. */
+export const onHandFor = (d, opt) => sidesNow(d, opt).length > 0;
 /** Can a spot be dealt without solving anything first? */
-const atOnce = (d, opt) => d.plan.street.every((s) => s === 1) && sidesNow(d, opt).length > 0;
+export const atOnce = (d, opt) => d.plan.street.every((s) => s === 1) && sidesNow(d, opt).length > 0;
 // What the player waits for goes ahead of the queue; everything else takes its turn.
 const deal = (d, opt) => (atOnce(d, opt) ? postflopDeal(d, opt) : opt.now ? first(() => postflopDeal(d, opt)) : inLane(() => postflopDeal(d, opt)));
 for (const d of ALL) {
@@ -1007,7 +1009,9 @@ function playFrom(entry, p, hc, at) {
     // While the player thinks, work out what follows their most likely choice.
     const top = at.decision.freq.indexOf(Math.max(...at.decision.freq));
     think = new AbortController();
-    const job = onward(at.steps, top, at.w, { signal: think.signal });
+    // Flops for later wait meanwhile: with one solver, two background jobs would only keep stopping each other.
+    const { signal } = think;
+    const job = first(() => onward(at.steps, top, at.w, { now: true, signal }));
     job.catch(() => {});
     ahead = { i: top, job };
   };

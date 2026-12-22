@@ -4,7 +4,7 @@ import { CLASS, classOf, className } from "./cards.js";
 import { GRADES, SEATS, STREETS, actColor, actSay, attempt, byKind, grade, isAggro, margin, preflopMix, price } from "./model.js";
 import { card, pokerTable as tableOf, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
-import { mixFill, preflopCells, rangeGrid } from "./grid.js";
+import { mixFill, preflopCells, rangeGrid, markOf } from "./grid.js";
 import { SCREENS, go, icon } from "./app.js";
 import * as store from "./store.js";
 import { setSetting, settings } from "./settings.js";
@@ -15,6 +15,7 @@ import { oneThing, plan as planDay } from "./daily.js";
 import { focus, nextUp } from "./next.js";
 import { questionOf, record } from "./range-questions.js";
 import { coachPanel, sessionPanel } from "./coach.js";
+import { CHOICES, choice, endlessMix, fits } from "./mix.js";
 import { hint } from "./why.js";
 import { preflop } from "./engine.js";
 import { acting, bigNow, pickSeats, preOpt, wantedSeats } from "./seats.js";
@@ -96,6 +97,7 @@ class Feed {
     return { avoid: new Set(this.avoid), flops: this.flops.slice(-Math.min(8, Math.floor(flops().length / 3))), signal: this.abort.signal, fast: hurry };
   }
   take(d) {
+    if (this.fits && !this.fits(d)) return; // the player has chosen something else meanwhile
     this.avoid.push(d.sig);
     if (this.avoid.length > 60) this.avoid.shift();
     if (d.flop) this.flops.push(d.flop);
@@ -152,47 +154,24 @@ class Feed {
     this.ready = this.ready.filter((d) => d.street || d.item || d.card || d.kind === "question");
     this.pump();
   }
+  /** The player wants other spots from now on: `fits(d)` says which of those that are ready may stay. */
+  refit() {
+    this.ready = this.ready.filter((d) => this.fits(d));
+    this.pump();
+  }
   stop() {
     this.abort.abort();
   }
 }
 
-/** The endless adaptive mix. */
+/** The endless adaptive mix (mix.js). */
 function mixFeed() {
-  let pr = null;
-  let n = 0;
-  const recent = [];
-  const used = new Set();
-  const look = () => {
-    const s = store.all("sessions");
-    pr = profile(s, analyse(s));
-  };
-  const from = (list) => {
-    const d = choose(pr, recent, list);
-    recent.push(d.id);
-    return d;
-  };
-  const feed = new Feed(async (opt, { hurry }) => {
-    if (n % 12 === 0) look();
-    n++;
-    // About one spot in six is an idea that was missed before and is due again.
-    if (n % 6 === 4) {
-      const c = dueCards().find((x) => !used.has(x.id));
-      if (c) {
-        used.add(c.id);
-        const d = await similar(c.attempt, opt).catch(() => null);
-        if (d) return Object.assign(d, { card: c.id, again: true });
-      }
-    }
-    const d = from(hurry ? DRILLS.filter((x) => x.quick) : DRILLS);
-    return d.make({ ...opt, ...tuned(pr, d), wide: false });
-  }, (opt) => {
-    const d = from(DRILLS.filter((x) => x.quick));
-    return d.make({ ...opt, ...tuned(pr, d), wide: false });
-  }, (signal) => stock(choose(pr, recent, DRILLS.filter((x) => x.street)), { signal, wide: false }, 4));
-  feed.reason = () => pr;
-  return feed;
+  const mix = endlessMix({ due: dueCards });
+  const feed = new Feed(mix.source, mix.rescue, mix.ahead);
+  return Object.assign(feed, { mix, fits: (d) => fits(d.street) });
 }
+/** What Endless deals. */
+const streetsSeg = (after) => seg(CHOICES, choice(), (v) => (setSetting("endless", v), after?.()), "Spots in Endless");
 function drillFeed(d) {
   let pr = profile(store.all("sessions"));
   let n = 0;
@@ -392,7 +371,7 @@ function rangeView(d, { picked, who } = {}) {
   };
   const grid = rangeGrid({ cells, picked: k, onPick: say, onHover: (c) => say(c ?? k), label: who ? `${who}'s range here` : "Your range here" });
   say(k);
-  return h("div.stackv", grid, info, h("div.pr-key", v.acts.map((a) => h("span", h("i", { style: { background: actColor(a, v.acts) } }), actLabel(a, { pot: potOf(d) })))));
+  return h("div.stackv", grid, info, h("div.pr-key", v.acts.map((a) => h("span", h("i", { "data-m": markOf(a), style: { background: actColor(a, v.acts) } }), actLabel(a, { pot: potOf(d) })))));
 }
 
 /** How well a drill goes: the average score of its latest answers. A few spots are luck, so those stay grey. */
@@ -638,7 +617,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     const s = run.score;
     fill(bar,
       h("button.btn.small.quiet.pr-end", { type: "button", onclick: finish }, count ? "Finish" : "Back"),
-      h("b.pr-name", { role: "heading", "aria-level": "1" }, title),
+      h("b.pr-name", { role: "heading", "aria-level": "1" }, mode === "endless" && choice() !== "both" ? CHOICES.find(([k]) => k === choice())[1] : title),
       h("span.pr-stats.num",
         h("span", { title: "Hands" }, length ? `${count + earlier} of ${length + earlier}` : plural(count, "spot")),
         s !== null && h("span", { title: "Average score", "aria-label": `Average score ${s} out of 100` }, h("b", s), h("small", " / 100")),
@@ -657,11 +636,25 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     const o = settings();
     const row = (t, c) => h("div.pr-set", h("span", t), c);
     const flag = (k, t) => row(t, seg([[false, "Off"], [true, "On"]], !!o[k], (v) => setSetting(k, v), t));
-    fill(menu, h("div.pr-sheet", h("div.pr-sheet-top", h("h2", "Practice settings"), btn(".quiet", "Done", (ev) => toggleMenu(ev.detail === 0))), row("Answer with", sizesSeg(() => now && !now.e && !now.q && now.pick === undefined && paintActs(now.d))), row("Play the hand on", seg([[false, "Off"], [true, "On"]], playsOn(), (v) => setSetting("playOn", v), "Play the hand on after a flop decision")), flag("autoNext", "Next hand by itself"), flag("askConfidence", "Ask how sure you are"), flag("showEv", "Show values (EV)"), flag("socratic", "Question first"),
+    fill(menu, h("div.pr-sheet", h("div.pr-sheet-top", h("h2", "Practice settings"), btn(".quiet", "Done", (ev) => toggleMenu(ev.detail === 0))), mode === "endless" && row("Spots", streetsSeg(changeStreets)), row("Answer with", sizesSeg(() => now && !now.e && !now.q && now.pick === undefined && paintActs(now.d))), row("Play the hand on", seg([[false, "Off"], [true, "On"]], playsOn(), (v) => setSetting("playOn", v), "Play the hand on after a flop decision")), flag("autoNext", "Next hand by itself"), flag("askConfidence", "Ask how sure you are"), flag("showEv", "Show values (EV)"), flag("socratic", "Question first"),
       row("Tutor speaks up", seg([["all", "Always"], ["mistakes", "Mistakes"], ["ask", "When asked"]], o.coach, (v) => setSetting("coach", v), "When the tutor speaks up")),
       bigNow() && row("Players before the flop", seg([[6, "6"], [7, "7"], [8, "8"]], wantedSeats(), (n) => (pickSeats(n), feed?.redeal()), "Players before the flop")),
       row("Time to decide", seg([[0, "None"], [10, "10 s"], [20, "20 s"], [30, "30 s"]], o.timer || 0, (v) => setSetting("timer", v), "Time to decide"))));
   };
+
+  /** Other spots from now on. An unanswered one that does not fit goes at once; a hand under way is played out. */
+  function changeStreets() {
+    feed.mix.turn();
+    feed.refit();
+    paintBar();
+    if (now && !now.e && !hand && !fits(now.d.street)) next();
+  }
+  const toBoth = () => btn("", "Switch to Both", () => {
+    setSetting("endless", "both");
+    changeStreets();
+    paintMenu();
+    if (!feed.waiting.length) next();
+  });
 
   let lookBack = null; // the look back at the end of a run
   const calm = () => {
@@ -678,7 +671,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     // Quick spots should not flash a loading message.
     const t = setTimeout(() => fill(stage, box), 250);
     fill(dock);
-    return { stop: () => clearTimeout(t), progress: (x) => x.exploit && (i.style.width = pct(Math.min(1, Math.max(0.04, 1 - Math.log(Math.max(x.exploit, x.target) / x.target) / Math.log(1 / x.target))))) };
+    return { stop: () => clearTimeout(t), say: (x, b) => (clearTimeout(t), (p.textContent = x), fill(stage, box), fill(dock, b)), progress: (x) => x.exploit && (i.style.width = pct(Math.min(1, Math.max(0.04, 1 - Math.log(Math.max(x.exploit, x.target) / x.target) / Math.log(1 / x.target))))) };
   };
   const trouble = (e) => {
     if (gone) return;
@@ -686,7 +679,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     const text = /fetch|import|network/i.test(say) ? "Check your connection and try again. Your answers so far are safe." : /^[A-Z]/.test(say) && !/Error/.test(say) ? say : "The solver could not make this one. Try again.";
     fill(stage, h("div.load", { role: "alert" }, h("h2", "No spot this time"), h("p", text)));
     fill(fb);
-    fill(dock, btn(".main", feed && hand ? "Next spot" : "Try again", () => (feed ? next() : newHand())), btn("", "Choose another drill", finish));
+    fill(dock, btn(".main", feed && hand ? "Next spot" : "Try again", () => (feed ? next() : newHand())), mode === "endless" && choice() === "post" && toBoth(), btn("", "Choose another drill", finish));
   };
 
   const inHand = (d) => !!hand && hand.state?.decision === d;
@@ -703,9 +696,14 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     if (secs) {
       const i = h("i", { style: { width: "100%" } });
       dock.prepend(h("div.bar.pr-clock", { "aria-hidden": "true" }, i));
-      const t0 = Date.now();
+      let spent = 0;
+      let last = performance.now();
       clock = setInterval(() => {
-        const left = 1 - (Date.now() - t0) / (secs * 1000);
+        // Time with another app in front does not count: a phone freezes the page then, and one late tick follows.
+        const t = performance.now();
+        if (!document.hidden) spent += Math.min(t - last, 1000);
+        last = t;
+        const left = 1 - spent / (secs * 1000);
         i.style.width = pct(Math.max(0, left));
         // Out of time means what it means at a real table: check, or else fold.
         if (left <= 0) answer(Math.max(0, d.acts.findIndex((a) => a.t === "x" || a.t === "f")), { late: true });
@@ -861,8 +859,15 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     calm();
     dropHand();
     const w = wait(mode === "drill" && chosen.street && !chosen.own && !chosen.quick ? "Solving a flop on this device. The first one can take a minute, later ones are ready in advance" : "Finding a spot");
+    if (feed.mix) {
+      // Postflop only, and no flop to deal from yet: say so, and leave a way out.
+      const hear = (x) => me === ticket && !gone && (x ? w.progress(x) : w.say("Solving a flop on this device. The first one can take a minute, later ones are solved while you play", toBoth()));
+      feed.mix.hear = hear;
+      if (feed.mix.solving) hear();
+    }
     try {
       const d = await (given || feed.next());
+      if (feed.mix) feed.mix.hear = null;
       if (gone || me !== ticket) return;
       w.stop();
       d ? ask(d) : finish();
@@ -1188,11 +1193,14 @@ function picker(el) {
   panel.hidden = !more.open;
   if (more.open) drawMore();
 
+  const endlessWords = h("span");
+  const sayEndless = () => fill(endlessWords, { pre: "Only decisions before the flop.", post: "Only flops, turns and rivers." }[choice()] || (all.length < 20 ? "Every kind of spot, one after another. It adapts as you play." : "Mixed spots that lean on what you miss most."));
+  sayEndless();
   fill(el, h("div.head", h("h1", "Practice")),
     dailyPanel(plan, () => startDaily(el, home), home),
     h("div.pr-start",
       // When the day is done the panel above leads on to more, so Endless is only a quiet way in.
-      h("button.pr-big", { type: "button", onclick: () => start(el, { mode: "endless", title: "Endless", exit: home }) }, h("span.pr-art", { "aria-hidden": "true" }, tableTop(), h("span.cards.mine", card(51), card(46))), h("b", "Endless"), h("span", all.length < 20 ? "Every kind of spot, one after another. It adapts as you play." : "Mixed spots that lean on what you miss most.")),
+      h("div.pr-endless", h("button.pr-big", { type: "button", onclick: () => start(el, { mode: "endless", title: "Endless", exit: home }) }, h("span.pr-art", { "aria-hidden": "true" }, tableTop(), h("span.cards.mine", card(51), card(46))), h("b", "Endless"), endlessWords), streetsSeg(sayEndless)),
       h("button.pr-again", { type: "button", onclick: () => (kept ? start(el, { mode: "review", title: "Review", exit: home }) : toast("Nothing to review yet. Missed spots collect here.")) }, icon("review"),
         h("b", "Review mistakes"), h("span", !kept ? "Nothing yet. Spots you miss come back here." : due ? `${plural(due, "missed idea")} due again.` : "None due today. You can still look at the last ones."))),
     seatsRow(), toggle, panel);
