@@ -82,7 +82,8 @@ pub type Line = Vec<Act>;
 /// Builds the betting tree. Nodes reserve `width[street][player]` slots per action.
 pub(crate) struct Builder<'a> {
     pub spot: &'a Spot,
-    pub sizes: &'a Sizes,
+    /// Bet sizes available to each player.
+    pub sizes: [&'a Sizes; 2],
     pub line: &'a [Act],
     pub used: [usize; 3],
     pub width: [[usize; 2]; 3],
@@ -117,6 +118,7 @@ impl Builder<'_> {
 
     fn node(&mut self, s: &St, p: usize, depth: Option<usize>) -> Node {
         let o = 1 - p;
+        let sizes = self.sizes[p];
         let bet = [s.put[0] - s.base[0], s.put[1] - s.base[1]];
         let cap = |q: usize| self.spot.stacks[q] + self.spot.bets[q];
         let eff = cap(0).min(cap(1)); // most that can go in per player
@@ -134,8 +136,8 @@ impl Builder<'_> {
             let left = (max - bet[o]) as f32;
             let min_to = (bet[o] + s.last.max(100)).min(max);
             let mut to: Vec<i32> = vec![];
-            if s.raises < self.sizes.max_raises {
-                let f = if s.raises == 0 { &self.sizes.bet[si] } else { &self.sizes.raise[si] };
+            if s.raises < sizes.max_raises {
+                let f = if s.raises == 0 { &sizes.bet[si] } else { &sizes.raise[si] };
                 for &x in f {
                     let t = (bet[o] + (after * x) as i32).max(min_to);
                     // Sizes that nearly commit the stack are merged into all-in.
@@ -143,8 +145,8 @@ impl Builder<'_> {
                 }
             }
             // Past the raise cap a shove ends the raising war, unless it would be absurdly big.
-            let capped = s.raises >= self.sizes.max_raises;
-            if left <= self.sizes.allin_spr * after * if capped { 2.0 } else { 1.0 } {
+            let capped = s.raises >= sizes.max_raises;
+            if left <= sizes.allin_spr * after * if capped { 2.0 } else { 1.0 } {
                 to.push(max);
             }
             if let Some(&Act::To(x)) = depth.and_then(|d| self.line.get(d)) {
@@ -216,6 +218,31 @@ pub(crate) struct Hand {
 struct Store {
     regret: Vec<f32>,
     avg: Vec<f32>,
+    /// Expected play of a modelled opponent; empty when there is none.
+    model: Vec<f32>,
+}
+
+/// How a modelled opponent deviates from equilibrium. See the `exploit` module.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Lean {
+    /// Log-odds shift for betting when checked to.
+    pub bet: f32,
+    /// Log-odds shifts for folding and raising when facing a bet.
+    pub fold: f32,
+    pub raise: f32,
+    /// Share of the time the opponent is assumed to follow the model rather than play perfectly.
+    pub trust: f32,
+}
+
+impl Lean {
+    pub fn theta(&self, acts: &[Act], a: usize) -> f32 {
+        match (acts[0] == Act::Fold, acts[a]) {
+            (_, Act::Fold) => self.fold,
+            (_, Act::Call) => 0.0,
+            (true, Act::To(_)) => self.raise,
+            (false, Act::To(_)) => self.bet,
+        }
+    }
 }
 
 /// Hands of each player in ascending strength on a complete board.
@@ -241,6 +268,8 @@ pub struct Solver {
     /// Chance that both ranges deal compatible hands; normalises values to chips per hand.
     norm: f32,
     pub iters: u32,
+    /// The modelled opponent, if any.
+    foe: Option<(usize, Lean)>,
     locked: std::collections::HashMap<usize, Vec<f32>>,
 }
 
@@ -262,6 +291,8 @@ enum Mode {
     /// Value of the average strategies / best response against the opponent's average.
     Avg,
     Best,
+    /// Average strategies, recording the modelled opponent's expected play along the way.
+    Model,
 }
 
 struct Ctx {
@@ -272,9 +303,27 @@ struct Ctx {
     gam: f32,
 }
 
+impl Ctx {
+    /// Weights for iteration `i` of DCFR with alpha 1.5, beta 0.5 and gamma 3.
+    fn cfr(i: u32) -> Ctx {
+        let t = i as f32;
+        Ctx {
+            mode: Mode::Cfr,
+            pos: t.powf(1.5) / (t.powf(1.5) + 1.0),
+            neg: t.sqrt() / (t.sqrt() + 1.0),
+            gam: (t / (t + 1.0)).powi(3),
+        }
+    }
+}
+
 impl Solver {
     /// Returns None if either range is empty on this board.
     pub fn new(spot: Spot, sizes: &Sizes, line: &[Act]) -> Option<Solver> {
+        Solver::with_sizes(spot, [sizes; 2], line)
+    }
+
+    /// Like [`Solver::new`], with different bet sizes for each player.
+    pub fn with_sizes(spot: Spot, sizes: [&Sizes; 2], line: &[Act]) -> Option<Solver> {
         let street = spot.board.len().checked_sub(2).filter(|s| (1..=3).contains(s))?;
         let dead = mask(&spot.board);
         let (hands, same, index) = deal_hands(&spot)?;
@@ -362,6 +411,7 @@ impl Solver {
             perm,
             norm,
             iters: 0,
+            foe: None,
             locked: Default::default(),
         })
     }
@@ -403,14 +453,7 @@ impl Solver {
         let mut ex = f32::MAX;
         let start = self.iters;
         while self.iters < start + max_iters {
-            let t = self.iters as f32;
-            // DCFR with alpha 1.5, beta 0.5 and gamma 3.
-            let ctx = Ctx {
-                mode: Mode::Cfr,
-                pos: t.powf(1.5) / (t.powf(1.5) + 1.0),
-                neg: t.sqrt() / (t.sqrt() + 1.0),
-                gam: (t / (t + 1.0)).powi(3),
-            };
+            let ctx = Ctx::cfr(self.iters);
             for p in 0..2 {
                 self.run(p, &ctx);
             }
@@ -428,6 +471,26 @@ impl Solver {
             ex = self.exploitability() / pot;
         }
         ex
+    }
+
+    /// Turn a finished equilibrium into a best answer to an opponent who leans away from it.
+    ///
+    /// The opponent plays the modelled strategy with probability `lean.trust` and keeps adapting
+    /// optimally otherwise (a restricted Nash response), so a wrong read costs little.
+    pub fn exploit(&mut self, foe: usize, lean: Lean, max_iters: u32, limit: Duration) {
+        let t0 = Instant::now();
+        self.foe = Some((foe, lean));
+        self.run(foe, &Ctx { mode: Mode::Model, pos: 1.0, neg: 1.0, gam: 1.0 });
+        // The regrets are a good start; the averages belong to the old problem.
+        for s in self.stores.iter_mut().flatten() {
+            s.get_mut().unwrap().avg.fill(0.0);
+        }
+        self.iters = 5;
+        while self.iters < max_iters && t0.elapsed() < limit {
+            let ctx = Ctx::cfr(self.iters);
+            (0..2).for_each(|p| drop(self.run(p, &ctx)));
+            self.iters += 1;
+        }
     }
 
     fn run(&self, p: usize, ctx: &Ctx) -> Vec<f32> {
@@ -463,6 +526,9 @@ impl Solver {
     #[allow(clippy::too_many_arguments)]
     fn walk(&self, n: &Node, p: usize, opp: &[f32], street: usize, slot: usize, c: &Ctx, st: &mut Store) -> Vec<f32> {
         let nh = self.hands[p].len();
+        if opp.iter().all(|&x| x == 0.0) {
+            return vec![0.0; nh]; // the opponent never gets here, so nothing can be won or learned
+        }
         let na = n.acts.len();
         let me = n.player == p;
         let ns = self.hands[n.player].len();
@@ -475,6 +541,13 @@ impl Solver {
             None => {
                 let src = if c.mode == Mode::Cfr { &st.regret } else { &st.avg };
                 normalize(&src[n.at..n.at + na * ns], ns, &mut sig);
+            }
+        }
+        // A modelled opponent follows the model part of the time, whatever the regrets say.
+        if let (Mode::Cfr, Some((f, l)), false) = (c.mode, self.foe, st.model.is_empty()) {
+            if f == n.player && lock.is_none() {
+                let m = &st.model[n.at..n.at + na * ns];
+                sig.iter_mut().zip(m).for_each(|(s, m)| *s = *s * (1.0 - l.trust) + m * l.trust);
             }
         }
         let mut out = vec![0.0f32; nh];
@@ -494,6 +567,24 @@ impl Solver {
                 let s = &sig[a * nh..][..nh];
                 for i in 0..nh {
                     out[i] += s[i] * v[i];
+                }
+            }
+            if let (Mode::Model, Some((f, l))) = (c.mode, self.foe) {
+                if f == p {
+                    if st.model.is_empty() {
+                        st.model = vec![0.0; st.regret.len()];
+                    }
+                    let den = compat(&self.hands[p], &self.hands[1 - p], &self.same[p], opp);
+                    let pot = (self.spot.pot + n.put[0] + n.put[1]) as f32;
+                    let (mut g, mut q, mut o) = (vec![0.0; na], vec![0.0; na], vec![0.0; na]);
+                    for i in 0..nh {
+                        for a in 0..na {
+                            g[a] = sig[a * nh + i];
+                            q[a] = if den[i] > 1e-6 { vals[a][i] / den[i] / pot } else { 0.0 };
+                        }
+                        crate::exploit::model(&g, &q, |a| l.theta(&n.acts, a), &mut o);
+                        (0..na).for_each(|a| st.model[n.at + a * nh + i] = o[a]);
+                    }
                 }
             }
             if c.mode == Mode::Cfr && lock.is_none() {
@@ -703,6 +794,116 @@ pub(crate) fn deal_hands(spot: &Spot) -> Option<([Vec<Hand>; 2], [Vec<u16>; 2], 
     Some((hands, same, index))
 }
 
+/// One step from the root towards a later decision.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Step {
+    Act(usize),
+    Card(Card),
+}
+
+/// A decision somewhere in a solved tree, with the exact value of every option.
+pub struct Probe {
+    pub player: usize,
+    pub acts: Vec<Act>,
+    /// Totals put in since the root by each player, and the part of it from earlier streets.
+    pub put: [i32; 2],
+    pub before: i32,
+    pub hands: Vec<ProbeHand>,
+}
+
+pub struct ProbeHand {
+    pub combo: usize,
+    /// Weight of the hand in the player's range at this point.
+    pub reach: f32,
+    pub strategy: Vec<f32>,
+    /// Net chips from the root for each action, both sides playing the solution afterwards.
+    pub values: Vec<f32>,
+}
+
+impl Solver {
+    /// Inspect any decision, on any street of the solved tree. None if the steps end the hand, or
+    /// lead to a card that was solved only as the mirror image of another suit.
+    pub fn probe(&self, steps: &[Step]) -> Option<Probe> {
+        self.inspect(steps, true)
+    }
+
+    /// Like [`Solver::probe`]; without `values` it skips the costly part and leaves them empty.
+    pub fn inspect(&self, steps: &[Step], values: bool) -> Option<Probe> {
+        let c = Ctx { mode: Mode::Avg, pos: 1.0, neg: 1.0, gam: 1.0 };
+        let mut reach = [0, 1].map(|p: usize| self.hands[p].iter().map(|h| h.w).collect::<Vec<f32>>());
+        let (mut n, mut street, mut slot) = (&self.root, self.street, 0);
+        let mut deal: Option<&Node> = None;
+        let mut before = 0;
+        let sigma = |n: &Node, street: usize, slot: usize| -> Option<Vec<f32>> {
+            let nh = self.hands[n.player].len();
+            if let Some(l) = self.locked.get(&n.at).filter(|_| street == self.street) {
+                return Some(l.clone());
+            }
+            let st = self.stores[street - 1][slot].lock().unwrap();
+            let mut out = vec![0.0; n.acts.len() * nh];
+            normalize(st.avg.get(n.at..n.at + out.len())?, nh, &mut out);
+            Some(out)
+        };
+        for step in steps {
+            match (*step, deal) {
+                (Step::Act(i), None) => {
+                    let s = sigma(n, street, slot)?;
+                    let nh = self.hands[n.player].len();
+                    reach[n.player].iter_mut().zip(&s[i * nh..]).for_each(|(r, s)| *r *= s);
+                    match n.kids.get(i)? {
+                        Kid::Node(k) => n = k,
+                        Kid::Deal(k, put) => {
+                            before = put[0];
+                            deal = Some(k);
+                        }
+                        _ => return None,
+                    }
+                }
+                (Step::Card(c), Some(k)) => {
+                    if (mask(&self.spot.board) | self.slot_mask(street, slot)) & bit(c) != 0 {
+                        return None;
+                    }
+                    slot = if street == self.street { c as usize } else { slot * 52 + c as usize };
+                    street += 1;
+                    (n, deal) = (k, None);
+                    for p in 0..2 {
+                        for (r, h) in reach[p].iter_mut().zip(&self.hands[p]) {
+                            if h.a == c || h.b == c {
+                                *r = 0.0;
+                            }
+                        }
+                    }
+                }
+                _ => return None,
+            }
+        }
+        if deal.is_some() {
+            return None;
+        }
+        let s = sigma(n, street, slot)?;
+        let p = n.player;
+        let den = compat(&self.hands[p], &self.hands[1 - p], &self.same[p], &reach[1 - p]);
+        let mut st = self.stores[street - 1][slot].lock().unwrap();
+        let v: Vec<Vec<f32>> = n
+            .kids
+            .iter()
+            .filter(|_| values)
+            .map(|k| self.kid(k, p, &reach[1 - p], street, slot, &c, &mut st))
+            .collect();
+        let nh = self.hands[p].len();
+        let hands = (0..nh)
+            .filter(|&i| reach[p][i] > 0.0 && den[i] > 1e-6)
+            .map(|i| ProbeHand {
+                combo: self.hands[p][i].combo,
+                reach: reach[p][i],
+                strategy: (0..n.acts.len()).map(|a| s[a * nh + i]).collect(),
+                values: v.iter().map(|v| v[i] / den[i]).collect(),
+            })
+            .collect();
+        Some(Probe { player: p, acts: n.acts.clone(), put: n.put, before, hands })
+    }
+}
+
 /// Turn non-negative parts into per-hand distributions (uniform where all are zero).
 fn normalize(src: &[f32], nh: usize, out: &mut [f32]) {
     let na = src.len() / nh;
@@ -889,6 +1090,62 @@ mod tests {
         assert_eq!(s.root.acts, vec![Act::Fold, Act::Call]);
         assert!((v[0].1[1] - (2000.0 * eq - 500.0)).abs() < 0.5, "{} {}", v[0].1[1], eq);
         assert_eq!(v[0].1[0], 0.0);
+    }
+
+    /// Against a player who will not fold we stop bluffing; against one who folds too much we
+    /// always bluff. Either way we must earn more from that player than the GTO strategy does.
+    #[test]
+    fn exploits_overcallers_and_overfolders() {
+        let f = |c: &str| {
+            let h = parse_cards(c).unwrap();
+            combo(h[0], h[1])
+        };
+        for (fold, bluffs) in [(-2.5, false), (2.5, true)] {
+            let sp = || spot("Ah9c8d2s2h", "KK", "AA,4c3c,4d3d,4s3s", 1000, 1000);
+            let mut sz = Sizes { allin_spr: 0.0, ..Default::default() };
+            sz.bet[2] = vec![1.0];
+            let lean = Lean { fold, trust: 0.9, ..Default::default() };
+            let mut s = Solver::new(sp(), &sz, &[]).unwrap();
+            s.solve(1000, LONG, 0.0005);
+            // What GTO earns when the opponent really does play the model.
+            let mut base = Solver::new(sp(), &sz, &[]).unwrap();
+            base.solve(1000, LONG, 0.0005);
+            s.exploit(0, lean, 1500, LONG);
+            let b = s.strategy(&[0], f("4c3c")).unwrap()[1];
+            assert_eq!(b > 0.5, bluffs, "fold lean {fold}: bluffs {b}");
+            assert!((b - bluffs as u32 as f32).abs() < 0.1, "{b}");
+            assert!(s.strategy(&[0], f("AcAd")).unwrap()[1] > 0.95);
+            assert!(s.ev(1) > base.ev(1) + 5.0, "{} {}", s.ev(1), base.ev(1));
+        }
+    }
+
+    /// Values read off deep in the tree are consistent with the solution that produced them.
+    #[test]
+    fn probe_is_consistent() {
+        let sp = spot("Th9h4c2d", "22+,A8s+,KQo,87s", "55+,ATs+,AQo,JTs", 600, 900);
+        let mut s = Solver::new(sp, &Sizes::default(), &[]).unwrap();
+        s.solve(400, LONG, 0.001);
+        let root = s.probe(&[]).unwrap();
+        let (mut ev, mut w) = (0.0, 0.0);
+        for (h, (c, v)) in root.hands.iter().zip(s.action_values()) {
+            assert_eq!(h.combo, c);
+            assert!(h.values.iter().zip(&v).all(|(a, b)| (a - b).abs() < 0.01));
+            ev += h.reach * h.values.iter().zip(&h.strategy).map(|(a, b)| a * b).sum::<f32>();
+            w += h.reach;
+        }
+        assert!((ev / w - s.ev(0)).abs() < 25.0);
+        // Check, check, river card: frequent actions must be close to the best one.
+        let river = s.probe(&[Step::Act(0), Step::Act(0), Step::Card(parse_cards("Ks").unwrap()[0])]).unwrap();
+        let loss: f32 = river
+            .hands
+            .iter()
+            .map(|h| {
+                let best = h.values.iter().copied().fold(f32::MIN, f32::max);
+                h.reach * h.values.iter().zip(&h.strategy).map(|(v, p)| p * (best - v)).sum::<f32>()
+            })
+            .sum::<f32>()
+            / river.hands.iter().map(|h| h.reach).sum::<f32>();
+        assert!(loss < 12.0, "average loss {loss} chips in a 600 pot");
     }
 
     #[test]

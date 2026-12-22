@@ -26,6 +26,11 @@ pub struct FlopSolver {
     avg: Vec<AtomicU32>,
     locked: HashMap<usize, Vec<f32>>,
     iter: AtomicU32,
+    /// A modelled opponent: total weight seen per row (to turn regrets into values), then their
+    /// expected play once [`FlopSolver::exploit`] has worked it out.
+    foe: Option<(usize, Lean)>,
+    seen: [Vec<AtomicU32>; 3],
+    model: [Vec<f32>; 3],
 }
 
 #[inline]
@@ -67,12 +72,56 @@ impl FlopSolver {
         let (hands, same, _) = deal_hands(&spot)?;
         let w = K * CLASSES;
         let width = [[hands[0].len(), hands[1].len()], [w; 2], [w; 2]];
-        let mut b = Builder { spot: &spot, sizes, line, used: [0; 3], width };
+        let mut b = Builder { spot: &spot, sizes: [sizes; 2], line, used: [0; 3], width };
         let root = b.build();
         let mk = |n: usize| (0..n).map(|_| AtomicU32::new(0)).collect::<Vec<_>>();
         let regret = b.used.map(mk);
         let avg = mk(b.used[0]);
-        Some(FlopSolver { spot, root, hands, same, regret, avg, locked: HashMap::new(), iter: AtomicU32::new(0) })
+        Some(FlopSolver { spot, root, hands, same, regret, avg, locked: HashMap::new(), iter: AtomicU32::new(0), foe: None, seen: Default::default(), model: Default::default() })
+    }
+
+    /// Declare a modelled opponent before the first [`FlopSolver::solve`].
+    pub fn expect(&mut self, foe: usize, lean: Lean) {
+        self.foe = Some((foe, lean));
+        self.seen = [0, 1, 2].map(|s| (0..self.regret[s].len()).map(|_| AtomicU32::new(0)).collect());
+    }
+
+    /// Turn the solution so far into a model of the declared opponent and start over against it.
+    /// Call [`FlopSolver::solve`] again afterwards. See [`Solver::exploit`].
+    pub fn exploit(&mut self) {
+        let Some((foe, lean)) = self.foe else { return };
+        let mut model = [0, 1, 2].map(|s| vec![0.0f32; self.regret[s].len()]);
+        let mut todo = vec![(&self.root, 0)];
+        while let Some((n, s)) = todo.pop() {
+            for k in &n.kids {
+                match k {
+                    Kid::Node(k) => todo.push((k, s)),
+                    Kid::Deal(k, _) => todo.push((k, s + 1)),
+                    _ => {}
+                }
+            }
+            if n.player != foe {
+                continue;
+            }
+            let na = n.acts.len();
+            let w = if s == 0 { self.hands[foe].len() } else { K * CLASSES };
+            let pot = (self.spot.pot + n.put[0] + n.put[1]) as f32;
+            let (mut g, mut q, mut o) = (vec![0.0; na], vec![0.0; na], vec![0.0; na]);
+            for r in 0..w {
+                let seen = get(&self.seen[s][n.at + r]);
+                let src = if s == 0 { &self.avg } else { &self.regret[s] };
+                (0..na).for_each(|a| g[a] = get(&src[n.at + a * w + r]).max(0.0));
+                let sum: f32 = g.iter().sum();
+                g.iter_mut().for_each(|x| *x = if sum > 0.0 { *x / sum } else { 1.0 / na as f32 });
+                (0..na).for_each(|a| q[a] = if seen > 0.0 { get(&self.regret[s][n.at + a * w + r]) / seen / pot } else { 0.0 });
+                crate::exploit::model(&g, &q, |a| lean.theta(&n.acts, a), &mut o);
+                (0..na).for_each(|a| model[s][n.at + a * w + r] = o[a]);
+            }
+        }
+        self.model = model;
+        self.seen = Default::default();
+        self.regret.iter().chain([&self.avg]).flatten().for_each(|x| x.store(0, Relaxed));
+        self.iter.store(0, Relaxed);
     }
 
     pub fn iterations(&self) -> u32 {
@@ -158,6 +207,12 @@ impl FlopSolver {
             for a in 0..na {
                 out[a * nh + i] = if sum > 0.0 { out[a * nh + i] / sum } else { 1.0 / na as f32 };
             }
+            if let Some((_, l)) = self.foe.filter(|f| f.0 == n.player && !self.model[s].is_empty()) {
+                for a in 0..na {
+                    let x = &mut out[a * nh + i];
+                    *x = *x * (1.0 - l.trust) + self.model[s][n.at + a * w + r] * l.trust;
+                }
+            }
         }
         out
     }
@@ -176,6 +231,16 @@ impl FlopSolver {
             }
             if !locked {
                 let w = if s == 0 { nh } else { K * CLASSES };
+                if self.foe.is_some_and(|f| f.0 == p) && !self.seen[s].is_empty() {
+                    let den = compat(&self.hands[p], &self.hands[1 - p], &self.same[p], opp);
+                    for i in 0..nh {
+                        let r = if s == 0 { i as u32 } else { run.row[s - 1][p][i] };
+                        if r != BLOCKED {
+                            let own = if s == 0 { 1.0 } else { self.hands[p][i].w };
+                            add(&self.seen[s][n.at + r as usize], run.t * own * den[i]);
+                        }
+                    }
+                }
                 for (a, v) in vals.iter().enumerate() {
                     let reg = &self.regret[s][n.at + a * w..][..w];
                     if s == 0 {

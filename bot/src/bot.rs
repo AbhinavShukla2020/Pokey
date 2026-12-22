@@ -1,15 +1,16 @@
 //! The player. Follows a hand action by action, keeps a range for every seat, and decides:
 //! preflop and multiway pots from the blueprint, heads-up pots by solving the actual spot.
 
-use crate::abstraction::{menu, menu_for, nearest};
+use crate::abstraction::{menu, menu_for, nearest, Abs, Menu};
 use crate::blueprint::Blueprint;
-use crate::buckets::Buckets;
+use crate::buckets::{Buckets, K, PERCENTILE};
 use crate::cards::*;
 use crate::eval::{bit, eval, mask};
+use crate::exploit::{self, Ctx, Sight, Tendency};
 use crate::flop::FlopSolver;
 use crate::game::*;
 use crate::rng::Rng;
-use crate::solver::{Act, Line, Sizes, Solver, Spot};
+use crate::solver::{Act, Lean, Line, Sizes, Solver, Spot};
 use std::time::Duration;
 
 #[derive(Clone, Debug)]
@@ -114,6 +115,28 @@ pub struct Bot<'a> {
     pub cards: [Card; 2],
     pub ranges: Vec<Range>,
     search: Option<Search>,
+    /// What we know about each seat. None means play GTO against them.
+    pub foes: Vec<Option<Tendency>>,
+    /// Opponent actions seen this hand, with what GTO would have done, for updating their file.
+    pub sights: Vec<(usize, Sight)>,
+}
+
+/// Which kind of decision the player to act is facing.
+pub fn context(s: &State) -> Ctx {
+    match (s.street, s.raises, s.to_call()) {
+        (0, 0, _) => Ctx::Unraised,
+        (0, _, _) => Ctx::Raised,
+        (_, _, 0) => Ctx::Free,
+        _ => Ctx::Facing,
+    }
+}
+
+fn kind(a: Abs) -> usize {
+    match a {
+        Abs::Fold => exploit::FOLD,
+        Abs::Call => exploit::CALL,
+        _ => exploit::RAISE,
+    }
 }
 
 /// Share of play we attribute to noise when reading an action, so ranges never collapse to nothing
@@ -132,6 +155,8 @@ impl<'a> Bot<'a> {
             cards: [0, 1],
             ranges: vec![],
             search: None,
+            foes: vec![],
+            sights: vec![],
         }
     }
 
@@ -142,12 +167,17 @@ impl<'a> Bot<'a> {
         self.cards = cards;
         self.ranges = vec![vec![1.0; NC]; stacks.len()];
         self.search = None;
+        self.foes = vec![None; stacks.len()];
+        self.sights.clear();
     }
 
     /// Record an action by the seat to act (including our own).
     pub fn on_action(&mut self, a: Action) {
         let s = self.state;
         let who = s.to_act as usize;
+        if who != self.hero {
+            self.note(&s, who, a);
+        }
         self.start_search();
         let act = match a {
             Action::Fold => Act::Fold,
@@ -196,6 +226,7 @@ impl<'a> Bot<'a> {
         let i = nearest(s, &m, a);
         let row = (s.street > 0).then(|| self.brain.bk.row(&self.board));
         let dead = mask(&self.board);
+        let foe = self.foe(who, context(s));
         let mut cache: Vec<Option<f32>> = vec![None; 256];
         for (c, w) in self.ranges[who].iter_mut().enumerate() {
             let (x, y) = COMBOS[c];
@@ -205,9 +236,98 @@ impl<'a> Bot<'a> {
             let b = row.as_ref().map_or(CLASS[c] as usize, |r| r.get(x, y));
             *w *= *cache[b].get_or_insert_with(|| {
                 let p = self.brain.bp.strategy(s, &m, b).map_or(1.0 / m.n as f32, |p| p[i]);
+                let p = match &foe {
+                    Some((t, trust)) => p * (1.0 - trust) + trust * leaning(self.brain, s, &m, b, *t)[i],
+                    None => p,
+                };
                 p * (1.0 - DOUBT) + DOUBT / m.n as f32
             });
         }
+    }
+
+    /// Log an opponent's action next to what GTO does with their range in the same spot.
+    fn note(&mut self, s: &State, who: usize, a: Action) {
+        let m = menu_for(s, a);
+        if m.n < 2 {
+            return;
+        }
+        let row = (s.street > 0).then(|| self.brain.bk.row(&self.board));
+        let mut by = [0.0f32; 256];
+        for (c, &w) in self.ranges[who].iter().enumerate() {
+            if w > 0.0 {
+                let (x, y) = COMBOS[c];
+                by[row.as_ref().map_or(CLASS[c] as usize, |r| r.get(x, y))] += w;
+            }
+        }
+        let mut gto = [0.0f32; 3];
+        for (b, &w) in by.iter().enumerate().filter(|x| *x.1 > 0.0) {
+            let Some(p) = self.brain.bp.strategy(s, &m, b) else { continue };
+            (0..m.n).for_each(|i| gto[kind(m.abs[i])] += w * p[i]);
+        }
+        let sum: f32 = gto.iter().sum();
+        if sum <= 0.0 {
+            return; // untrained spot: nothing to compare with
+        }
+        gto.iter_mut().for_each(|g| *g /= sum);
+        // Legal but never-used options stay possible.
+        (0..m.n).for_each(|i| gto[kind(m.abs[i])] = gto[kind(m.abs[i])].max(1e-3));
+        let did = match a {
+            Action::Fold => exploit::FOLD,
+            Action::Call => exploit::CALL,
+            Action::RaiseTo(_) => exploit::RAISE,
+        };
+        self.sights.push((who, Sight { ctx: context(s), gto, did }));
+    }
+
+    fn foe(&self, who: usize, c: Ctx) -> Option<([f32; 2], f32)> {
+        let t = self.foes.get(who)?.as_ref()?;
+        Some((t.theta(c), t.trust(c))).filter(|x| x.1 > 0.1)
+    }
+
+    /// Bend a blueprint strategy towards the known leaks of the players it is up against.
+    /// Used where there is no live solve: preflop and in multiway pots.
+    fn adjust(&mut self, mix: &mut [(Action, f32)]) {
+        let s = self.state;
+        let others: Vec<usize> = (0..s.n as usize).filter(|&p| p != self.hero && s.is_live(p)).collect();
+        let mean = |v: Vec<f32>| if v.is_empty() { 0.0 } else { v.iter().sum::<f32>() / v.len() as f32 };
+        let (mut fold, mut raise) = (0.0, 0.0);
+        if s.street == 0 {
+            if s.raises == 0 {
+                // Steal more from players who give up too easily against raises.
+                let behind = others.iter().filter(|&&p| s.acted >> p & 1 == 0);
+                raise = 0.7 * mean(behind.map(|&p| self.foe(p, Ctx::Raised).map_or(0.0, |(t, w)| t[0] * w)).collect());
+            } else {
+                // Respect raises from the tight, fight back against the wild.
+                let c = if s.raises == 1 { Ctx::Unraised } else { Ctx::Raised };
+                let r = self.foe(s.pf_agg as usize, c).map_or(0.0, |(t, w)| t[1] * w);
+                fold = -0.7 * r;
+                raise = 0.3 * r;
+            }
+        } else {
+            let f = mean(others.iter().map(|&p| self.foe(p, Ctx::Facing).map_or(0.0, |(t, w)| t[0] * w)).collect());
+            if f != 0.0 {
+                let value = self.equity(800) > 1.2 / s.live() as f32;
+                if value && f < -0.4 {
+                    // They pay off too much: make sure betting for value is on the table.
+                    let bets = mix.iter().filter(|x| matches!(x.0, Action::RaiseTo(_))).count();
+                    mix.iter_mut().filter(|x| matches!(x.0, Action::RaiseTo(_))).for_each(|x| x.1 += 0.15 / bets as f32);
+                }
+                raise = if value { -f } else { 1.5 * f };
+            }
+            if s.to_call() > 0 {
+                let r = self.foe(s.agg as usize, Ctx::Free).map_or(0.0, |(t, w)| t[1] * w);
+                fold = -0.5 * r;
+            }
+        }
+        for (a, p) in mix.iter_mut() {
+            *p *= match a {
+                Action::Fold => fold.exp(),
+                Action::Call => 1.0,
+                Action::RaiseTo(_) => raise.exp(),
+            };
+        }
+        let sum: f32 = mix.iter().map(|x| x.1).sum();
+        mix.iter_mut().for_each(|x| x.1 /= sum);
     }
 
     /// Enter solver mode when the pot is heads-up after the flop and we are in it.
@@ -280,10 +400,13 @@ impl<'a> Bot<'a> {
         assert_eq!(self.state.to_act as usize, self.hero, "not our turn");
         assert!(!self.state.done);
         self.start_search();
-        let (mix, source) = match self.solve().map(|m| (m, Source::Solver)).or_else(|| self.lookup()) {
+        let (mut mix, source) = match self.solve().map(|m| (m, Source::Solver)).or_else(|| self.lookup()) {
             Some(x) => x,
             None => (self.by_equity(), Source::Equity),
         };
+        if source == Source::Blueprint && self.foes.iter().any(Option::is_some) {
+            self.adjust(&mut mix);
+        }
         // Play out the mix, minus slivers that are more likely noise than strategy.
         let top = mix.iter().map(|x| x.1).fold(0.0, f32::max);
         let p: Vec<f32> = mix.iter().map(|x| if x.1 < 0.04 && top > 0.5 { 0.0 } else { x.1 }).collect();
@@ -310,6 +433,14 @@ impl<'a> Bot<'a> {
         let set = self.set.clone();
         let seed = self.rng.next_u64();
         let hero = combo(self.cards[0], self.cards[1]);
+        let rival = self.search.as_ref()?.seats.into_iter().find(|&p| p != self.hero)?;
+        let lean = match (self.foe(rival, Ctx::Free), self.foe(rival, Ctx::Facing)) {
+            (None, None) => None,
+            (a, b) => {
+                let ((a, u), (b, v)) = (a.unwrap_or_default(), b.unwrap_or_default());
+                Some(Lean { bet: a[1], fold: b[0], raise: b[1], trust: (u + v) / 2.0 })
+            }
+        };
         let se = self.search.as_mut()?;
         // Our own cards are certain to us: make sure they are part of our range.
         let me = (se.seats[1] == self.hero) as usize;
@@ -330,7 +461,14 @@ impl<'a> Bot<'a> {
                 for (path, get) in replay(&f.root, &se.line, se.eff(), &se.played) {
                     f.lock(&path, get);
                 }
-                f.solve(&self.brain.bk, 40_000, set.flop_time, seed);
+                if let Some(l) = lean {
+                    f.expect(1 - me, l);
+                    f.solve(&self.brain.bk, 40_000, set.flop_time / 2, seed);
+                    f.exploit();
+                    f.solve(&self.brain.bk, 40_000, set.flop_time / 2, seed ^ 1);
+                } else {
+                    f.solve(&self.brain.bk, 40_000, set.flop_time, seed);
+                }
                 Sol::Flop(f)
             } else {
                 let sizes = if street == 2 {
@@ -348,7 +486,12 @@ impl<'a> Bot<'a> {
                 for (path, get) in locks {
                     x.lock(&path, get);
                 }
-                x.solve(1000, set.time, set.target);
+                if let Some(l) = lean {
+                    x.solve(1000, set.time / 2, set.target * 2.0);
+                    x.exploit(1 - me, l, 200, set.time / 2);
+                } else {
+                    x.solve(1000, set.time, set.target);
+                }
                 Sol::Exact(Box::new(x))
             };
             se.sol = Some(sol);
@@ -435,6 +578,72 @@ impl<'a> Bot<'a> {
         if n == 0 { 0.5 } else { won / n as f32 }
     }
 
+    /// The most profitable action against a blueprint opponent whose strategy we know, assuming the
+    /// hand is checked and called down afterwards. For measuring the blueprint, not for real play.
+    pub fn local_best_response(&mut self) -> Action {
+        let s = self.state;
+        assert_eq!(s.n, 2, "local best response is heads-up only");
+        let foe = 1 - self.hero;
+        let dead = mask(&self.board) | bit(self.cards[0]) | bit(self.cards[1]);
+        let range = self.ranges[foe].clone();
+        let row = (s.street > 0).then(|| self.brain.bk.row(&self.board));
+        let bucket = |c: usize| row.as_ref().map_or(CLASS[c] as usize, |r| r.get(COMBOS[c].0, COMBOS[c].1));
+        let live: Vec<usize> =
+            (0..NC).filter(|&c| range[c] > 0.0 && dead & (bit(COMBOS[c].0) | bit(COMBOS[c].1)) == 0).collect();
+        let total: f32 = live.iter().map(|&c| range[c]).sum();
+        let pot = s.pot() as f32;
+        let call = s.to_call() as f32;
+        let rake = self.set.rake;
+        let eq = self.equity_of(foe, 1500);
+        let after = pot + call;
+        let passive = eq * (after - rake.of(after)) - call;
+        let mut best = if call > 0.0 && passive < 0.0 { (0.0, Action::Fold) } else { (passive, Action::Call) };
+        if s.can_raise() && total > 0.0 {
+            let size = |f: f32| s.cur_bet + ((pot + call) * f) as i32;
+            for to in [size(0.5), size(1.0), size(2.0), s.max_to()] {
+                let to = to.clamp(s.min_to(), s.max_to());
+                let mut t = s;
+                t.apply(Action::RaiseTo(to));
+                let m = menu(&t);
+                let mut cache = [f32::NAN; 256];
+                let mut keep = vec![0.0; NC];
+                let mut folds = 0.0;
+                for &c in &live {
+                    let b = bucket(c);
+                    if cache[b].is_nan() {
+                        let p = self.brain.bp.strategy(&t, &m, b);
+                        cache[b] = if m.abs[0] == Abs::Fold { p.map_or(0.5, |p| p[0]) } else { 0.0 };
+                    }
+                    folds += range[c] * cache[b];
+                    keep[c] = range[c] * (1.0 - cache[b]);
+                }
+                folds /= total;
+                self.ranges[foe] = keep;
+                let eq = self.equity_of(foe, 700);
+                self.ranges[foe] = range.clone();
+                let put = (to - s.bet[self.hero]) as f32;
+                let owed = ((to - s.bet[foe]) as f32).min(s.stack[foe] as f32);
+                let matched = put.min(owed + (s.bet[foe] - s.bet[self.hero]) as f32);
+                let big = pot + matched + owed;
+                let taken = pot - if s.street == 0 { 0.0 } else { rake.of(pot) };
+                let ev = folds * taken + (1.0 - folds) * (eq * (big - rake.of(big)) - matched);
+                if ev > best.0 {
+                    best = (ev, Action::RaiseTo(to));
+                }
+            }
+        }
+        s.legalize(best.1)
+    }
+
+    /// Equity against one seat's estimated range, whatever they have put in.
+    fn equity_of(&mut self, foe: usize, samples: usize) -> f32 {
+        let keep = self.state;
+        self.state.bet[foe] = self.state.bet[foe].max(self.state.cur_bet);
+        let e = self.equity(samples);
+        self.state = keep;
+        e
+    }
+
     fn by_equity(&mut self) -> Vec<(Action, f32)> {
         let eq = self.equity(4000);
         let s = &self.state;
@@ -460,6 +669,29 @@ impl<'a> Bot<'a> {
         }
         vec![(if eq >= need { Action::Call } else { Action::Fold }, 1.0)]
     }
+}
+
+/// Expected play of a leaning opponent holding one bucket, where only blueprint frequencies are
+/// known. Hand strength stands in for the value of continuing.
+fn leaning(brain: &Brain, s: &State, m: &Menu, b: usize, t: [f32; 2]) -> Vec<f32> {
+    let g = brain.bp.strategy(s, m, b).map_or(vec![1.0 / m.n as f32; m.n], |p| p[..m.n].to_vec());
+    let x = if s.street == 0 { PERCENTILE[b] } else { b as f32 / (K - 1) as f32 };
+    let facing = m.abs[0] == Abs::Fold;
+    let q: Vec<f32> = (0..m.n)
+        .map(|i| match kind(m.abs[i]) {
+            exploit::FOLD => 0.0,
+            exploit::CALL => if facing { (x - 0.5) * 0.4 } else { 0.0 },
+            _ => (x - 0.8) * 0.6,
+        })
+        .collect();
+    let mut out = vec![0.0; m.n];
+    let theta = |i: usize| match kind(m.abs[i]) {
+        exploit::FOLD => t[0],
+        exploit::CALL => 0.0,
+        _ => t[1],
+    };
+    exploit::model(&g, &q, theta, &mut out);
+    out
 }
 
 /// Drop hands that are only in a range because of [`DOUBT`]. They slow a solve down several times

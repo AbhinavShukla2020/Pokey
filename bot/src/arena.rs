@@ -5,6 +5,7 @@ use crate::bot::*;
 use crate::buckets::{Buckets, K};
 use crate::cards::*;
 use crate::eval::{bit, eval, mask};
+use crate::exploit::Tendency;
 use crate::game::*;
 use crate::rng::Rng;
 use rayon::prelude::*;
@@ -14,6 +15,13 @@ pub enum Kind {
     /// The bot with live solving / from the blueprint alone.
     Search,
     Blueprint,
+    /// The same two, using reads on each opponent gathered beforehand.
+    Exploit,
+    ExploitFast,
+    /// Knows the blueprint's exact strategy and attacks it with a local best response: at each
+    /// decision it takes the most profitable action, assuming checks and calls afterwards. What
+    /// it wins is a lower bound on how exploitable the blueprint is. Heads-up only.
+    Lbr,
     /// Loose passive: limps and calls far too much, raises only big hands.
     Station,
     /// Plays few hands and only continues with strong ones.
@@ -29,12 +37,27 @@ impl Kind {
         Ok(match s {
             "search" => Kind::Search,
             "blueprint" => Kind::Blueprint,
+            "exploit" => Kind::Exploit,
+            "exploit-fast" => Kind::ExploitFast,
+            "lbr" => Kind::Lbr,
             "station" => Kind::Station,
             "nit" => Kind::Nit,
             "maniac" => Kind::Maniac,
             "tag" => Kind::Tag,
-            _ => return Err(format!("unknown player '{s}' (search, blueprint, station, nit, maniac, tag)")),
+            _ => return Err(format!("unknown player '{s}' (search, blueprint, exploit, exploit-fast, station, nit, maniac, tag)")),
         })
+    }
+}
+
+impl Kind {
+    fn searches(self) -> bool {
+        matches!(self, Kind::Search | Kind::Exploit)
+    }
+    fn is_bot(self) -> bool {
+        matches!(self, Kind::Search | Kind::Blueprint | Kind::Exploit | Kind::ExploitFast | Kind::Lbr)
+    }
+    fn exploits(self) -> bool {
+        matches!(self, Kind::Exploit | Kind::ExploitFast)
     }
 }
 
@@ -128,14 +151,34 @@ pub struct Report {
     pub hands: usize,
     /// Per seat in the lineup: bb/100 and its standard error.
     pub rate: Vec<(f64, f64)>,
+    /// What an exploiting player learned about each seat in the lineup.
+    pub reads: Vec<Tendency>,
 }
 
 /// Play `deals` deals. Every deal is replayed once per seat rotation with the same cards, so luck
 /// largely cancels out: each player gets every position and every hand once.
-pub fn play(brain: &Brain, lineup: &[Kind], deals: usize, stack: i32, set: &Settings, seed: u64) -> Report {
+///
+/// Exploiting players first watch `learn` separate hands of the same lineup, playing the blueprint;
+/// their reads are then frozen for the measured hands.
+pub fn play(brain: &Brain, lineup: &[Kind], deals: usize, learn: usize, stack: i32, set: &Settings, seed: u64) -> Report {
     let n = lineup.len();
     let style = Style { pct: preflop_pct() };
-    let search = lineup.contains(&Kind::Search);
+    let search = lineup.iter().any(|k| k.searches());
+    let mut reads = vec![Tendency::default(); n];
+    if let Some(me) = lineup.iter().position(|k| k.exploits()) {
+        let plain: Vec<Kind> = lineup.iter().map(|k| if k.is_bot() { Kind::Blueprint } else { *k }).collect();
+        let mut r = Rng::new(seed ^ 0xA5A5);
+        let mut deck: Vec<u8> = (0..52).collect();
+        for h in 0..learn {
+            r.partial_shuffle(&mut deck, 5 + 2 * n);
+            let who = |seat: usize| (seat + h) % n;
+            let kinds: Vec<Kind> = (0..n).map(|s| plain[who(s)]).collect();
+            let seat = (0..n).find(|&s| who(s) == me).unwrap();
+            let (_, seen) = hand(brain, &style, &deck, &kinds, stack, set, &mut r, &[], seat);
+            seen.iter().for_each(|(p, s)| reads[who(*p)].observe(s));
+        }
+    }
+    let reads = reads;
     let one = |d: usize| -> Vec<f64> {
         let mut r = Rng::new(seed.wrapping_mul(0x5851F42D4C957F2D) ^ d as u64);
         let mut deck: Vec<u8> = (0..52).collect();
@@ -143,7 +186,9 @@ pub fn play(brain: &Brain, lineup: &[Kind], deals: usize, stack: i32, set: &Sett
         let mut won = vec![0.0; n];
         for rot in 0..n {
             let who = |seat: usize| (seat + rot) % n;
-            let net = hand(brain, &style, &deck, &(0..n).map(|s| lineup[who(s)]).collect::<Vec<_>>(), stack, set, &mut r);
+            let kinds: Vec<Kind> = (0..n).map(|s| lineup[who(s)]).collect();
+            let known: Vec<Tendency> = (0..n).map(|s| reads[who(s)].clone()).collect();
+            let (net, _) = hand(brain, &style, &deck, &kinds, stack, set, &mut r, &known, 0);
             (0..n).for_each(|s| won[who(s)] += net[s] as f64 / BB as f64 / n as f64);
         }
         won
@@ -159,20 +204,36 @@ pub fn play(brain: &Brain, lineup: &[Kind], deals: usize, stack: i32, set: &Sett
             (mean * 100.0, (var / m).sqrt() * 100.0)
         })
         .collect();
-    Report { hands: deals * n, rate }
+    Report { hands: deals * n, rate, reads }
 }
 
-fn hand(brain: &Brain, style: &Style, deck: &[u8], kinds: &[Kind], stack: i32, set: &Settings, r: &mut Rng) -> [f32; MAXP] {
+/// One hand. `known` holds the reads per seat for exploiting players; returns the net result per
+/// seat and the opponent actions seen by the bot in seat `eye`.
+#[allow(clippy::too_many_arguments)]
+fn hand(
+    brain: &Brain,
+    style: &Style,
+    deck: &[u8],
+    kinds: &[Kind],
+    stack: i32,
+    set: &Settings,
+    r: &mut Rng,
+    known: &[Tendency],
+    eye: usize,
+) -> ([f32; MAXP], Vec<(usize, crate::exploit::Sight)>) {
     let n = kinds.len();
     let stacks = vec![stack; n];
     let mut s = State::new(&stacks);
     let cards = |p: usize| [deck[5 + 2 * p], deck[6 + 2 * p]];
     let mut bots: Vec<Option<Bot>> = (0..n)
         .map(|p| {
-            matches!(kinds[p], Kind::Search | Kind::Blueprint).then(|| {
-                let set = Settings { search: kinds[p] == Kind::Search, ..set.clone() };
+            kinds[p].is_bot().then(|| {
+                let set = Settings { search: kinds[p].searches(), ..set.clone() };
                 let mut b = Bot::new(brain, set, r.next_u64());
                 b.new_hand(&stacks, p, cards(p));
+                if kinds[p].exploits() {
+                    b.foes = known.iter().enumerate().map(|(q, t)| (q != p).then(|| t.clone())).collect();
+                }
                 b
             })
         })
@@ -186,6 +247,7 @@ fn hand(brain: &Brain, style: &Style, deck: &[u8], kinds: &[Kind], stack: i32, s
         }
         let p = s.to_act as usize;
         let a = match &mut bots[p] {
+            Some(b) if kinds[p] == Kind::Lbr => b.local_best_response(),
             Some(b) => b.decide().action,
             None => style.act(kinds[p], &s, &brain.bk, &deck[..shown], cards(p), r),
         };
@@ -199,12 +261,13 @@ fn hand(brain: &Brain, style: &Style, deck: &[u8], kinds: &[Kind], stack: i32, s
         s.apply(a);
         bots.iter_mut().enumerate().for_each(|(q, b)| {
             // Only follow the hand while still in it.
-            if let Some(b) = b.as_mut().filter(|_| s.is_live(q) || q == p) {
+            if let Some(b) = b.as_mut().filter(|_| s.is_live(q) || q == p || known.is_empty()) {
                 b.on_action(a);
             }
         });
     }
     let bd = mask(&deck[..5]);
     let st: Vec<u32> = (0..n).map(|p| eval(bd | bit(cards(p)[0]) | bit(cards(p)[1]))).collect();
-    s.payoffs(&st, set.rake)
+    let seen = bots[eye].take().map_or(vec![], |b| b.sights);
+    (s.payoffs(&st, set.rake), seen)
 }

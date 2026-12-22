@@ -5,6 +5,7 @@ pub mod bot;
 pub mod buckets;
 pub mod cards;
 pub mod eval;
+pub mod exploit;
 pub mod flop;
 pub mod game;
 pub mod mccfr;

@@ -14,7 +14,7 @@ pokey-bot: a GTO no-limit hold'em bot for micro and low stakes
                                          [--players 6] [--stack 100 | --stacks 100,80,...]
   chart   Preflop chart for a spot       [--actions \"f f\"] [--players 6] [--stack 100]
   solve   Solve a heads-up postflop spot --board Ks7h2d5c --oop RANGE --ip RANGE [--pot 10] [--stack 90] [--time 20]
-  arena   Bot-vs-bot match               --lineup blueprint,station,nit,tag,tag,maniac [--deals 20000] [--stack 100]
+  arena   Bot-vs-bot match               --lineup blueprint,station,nit,tag,tag,maniac [--deals 20000] [--learn 2000] [--stack 100]
   train   Train the preflop/multiway blueprint  [--minutes 60] [--out data/blueprint.bin]
 
 Amounts are big blinds. Actions, in order: f fold, x check, c call, r3 bet or raise TO 3bb on this
@@ -315,17 +315,23 @@ fn solve(a: &Args) -> Res<()> {
 }
 
 fn arena_cmd(a: &Args) -> Res<()> {
-    a.only(&["lineup", "deals", "stack", "seed"])?;
+    a.only(&["lineup", "deals", "learn", "stack", "seed"])?;
     let line: Vec<arena::Kind> = a.need("lineup")?.split(',').map(|x| arena::Kind::parse(x.trim())).collect::<Res<_>>()?;
     if !(2..=MAXP).contains(&line.len()) {
         return Err("a lineup needs 2 to 9 players".into());
     }
     let brain = a.brain()?;
     let deals = (a.num("deals", 20000.0)? as usize).max(2);
-    let r = arena::play(&brain, &line, deals, (a.num("stack", 100.0)? * BB as f32) as i32, &a.settings()?, a.num("seed", 1.0)? as u64);
+    let r = arena::play(&brain, &line, deals, a.num("learn", 2000.0)? as usize, (a.num("stack", 100.0)? * BB as f32) as i32, &a.settings()?, a.num("seed", 1.0)? as u64);
     println!("{} hands (each deal replayed from every seat)", r.hands);
     for (k, (m, e)) in line.iter().zip(&r.rate) {
         println!("  {:<10} {:>8.1} bb/100  (95% range {:.1} to {:.1})", format!("{k:?}"), m, m - 1.96 * e, m + 1.96 * e);
+    }
+    if r.reads.iter().any(|t| t.seen > 0) {
+        println!("reads:");
+        for (k, t) in line.iter().zip(&r.reads).filter(|x| x.1.seen > 0) {
+            println!("  {:<10} {} actions: {}", format!("{k:?}"), t.seen, t.describe());
+        }
     }
     Ok(())
 }

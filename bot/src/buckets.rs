@@ -101,6 +101,9 @@ pub struct Buckets {
 
 const CL: usize = 8;
 
+/// [`preflop_percentiles`], computed once.
+pub static PERCENTILE: std::sync::LazyLock<[f32; 169]> = std::sync::LazyLock::new(preflop_percentiles);
+
 /// Share of all hands ranked below each of the 169 classes, by equity against a random hand.
 pub fn preflop_percentiles() -> [f32; 169] {
     let eq: Vec<f32> = (0..169usize)
