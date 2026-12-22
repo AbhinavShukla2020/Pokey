@@ -205,3 +205,57 @@ test("the exactness line fits every kind of spot", async () => {
   assert.match(facts.exactness(await decision("pf|c c f f f", "QhJh")), /three or more/);
   assert.match(facts.exactness({ seats: [{}, {}, {}], pot: 3 }), /nothing here is solved/);
 });
+test("imported hands: preflop is judged, big two-player pots are solved, estimates and unknowns stay out", async () => {
+  const { readHands } = await load("hhparse.js");
+  const text = `PokerStars Hand #1:  Hold'em No Limit ($0.05/$0.10 USD) - 2026/01/02 20:00:00 ET
+Table 'A' 6-max Seat #1 is the button
+Seat 1: me ($10 in chips)
+Seat 2: b ($10 in chips)
+Seat 3: c ($10 in chips)
+Seat 4: d ($10 in chips)
+Seat 5: e ($10 in chips)
+Seat 6: f ($10 in chips)
+b: posts small blind $0.05
+c: posts big blind $0.10
+*** HOLE CARDS ***
+Dealt to me [Jc 3h]
+d: folds
+e: folds
+f: folds
+me: raises $0.15 to $0.25
+b: folds
+c: calls $0.15
+*** FLOP *** [Kd 8c 5h]
+c: checks
+me: bets $0.18
+c: calls $0.18
+*** TURN *** [Kd 8c 5h] [2s]
+c: checks
+me: checks
+*** RIVER *** [Kd 8c 5h 2s] [9d]
+c: checks
+me: checks
+*** SHOW DOWN ***
+c: shows [Ah 8h] (a pair of Eights)
+me: mucks hand
+c collected $0.86 from pot
+*** SUMMARY ***
+Total pot $0.91 | Rake $0.05
+Board [Kd 8c 5h 2s 9d]
+`;
+  const r = readHands(text);
+  assert.equal(r.hands.length, 1, JSON.stringify(r));
+  const d = await decision("btn-bb4-Kd8c5h|", "AhKh");
+  let solved = 0;
+  class Fake {
+    constructor() { this.spots = [{ street: 1, state: "done", from: "solver", d, chosen: 0, g: model.grade(d, 0), exploit: 0.004 }, { street: 2, state: "done", from: "sampled", d, chosen: 0, g: model.grade(d, 0) }, { street: 3, state: "none" }]; }
+    async run() { solved++; }
+    stop() {}
+  }
+  const out = await R.judgeImported(r.hands, { solve: Fake });
+  assert.equal(solved, 1);
+  assert.equal(out.list.length, 2, "one preflop, one flop");
+  assert.equal(out.list[0].s, 0);
+  assert.equal(out.skipped, 2, "the sampled turn and the open river");
+  assert.equal(out.list[1].x, 0.004);
+});
