@@ -247,7 +247,8 @@ export function seatIn(s, ctx, text) {
     const l = log.filter((x) => isAggro(x.a)).at(-1) || log.filter((x) => x.a.t === "c").at(-1);
     return l ? l.seat : no("Nobody else has put money in yet.");
   }
-  const i = s.names.indexOf(seatWord(t));
+  const own = s.names.indexOf(t.toUpperCase().replace("+", "")); // a lojack, at the tables that have one
+  const i = own >= 0 ? own : s.names.indexOf(seatWord(t));
   return i < 0 ? null : i;
 }
 const labelOf = (t) => {

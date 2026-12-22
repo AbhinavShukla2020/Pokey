@@ -6,6 +6,7 @@ import { settings } from "./settings.js";
 import { asking, setupCard, unit } from "./setup.js";
 import { classCombos, classSize, className, classOf, COMBOS } from "./cards.js";
 import { preflop } from "./engine.js";
+import { preOpt, seatsFor } from "./seats.js";
 import { GRADES, actColor, attempt, grade, preflopDecision } from "./model.js";
 import { card, cardRow, pokerTable, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
@@ -26,6 +27,15 @@ const SPOTS = [
   { line: "f f R", title: "BTN against a CO raise", drill: "vs-open" },
   { line: "f f f R f R", title: "BTN facing a 3-bet from BB", drill: "vs-3bet" },
 ];
+/** The same at a bigger table, where the first seats fold to them, and some that only such a table has. */
+const spotsAt = (n) => n === 6 ? SPOTS : [
+  ...SPOTS.map((x) => ({ ...x, line: `${"f ".repeat(n - 6)}${x.line}`.trim(), title: x.title.replace("UTG, first to act", "LJ, folded to you") })),
+  { line: "", title: "UTG, first to act", drill: "open" },
+  ...(n > 7 ? [{ line: "f", title: "UTG1, UTG has folded", drill: "open" }] : []),
+  { line: `R ${"f ".repeat(n - 4)}`.trim(), title: "BTN against a UTG raise", drill: "vs-open" },
+  { line: `c c c ${"f ".repeat(n - 6)}`.trim(), title: "BTN against 3 limpers", drill: "limpers" },
+  { line: `R ${"f ".repeat(n - 5)}c f f`, title: "BB against a UTG raise and a call", drill: "squeeze" },
+];
 
 /** A hand worth thinking about: close decisions come up most, hopeless ones seldom. */
 function dealHand(pf) {
@@ -44,16 +54,19 @@ function dealHand(pf) {
 
 let last = -1;
 async function newSpot() {
+  const seats = await seatsFor();
+  const list = spotsAt(seats);
   // Rare lines may be missing from a strategy file; then another spot takes its place.
   for (let n = 0; n < 8; n++) {
-    let i = Math.floor(Math.random() * SPOTS.length);
-    if (i === last) i = (i + 1) % SPOTS.length;
+    let i = Math.floor(Math.random() * list.length);
+    if (i === last) i = (i + 1) % list.length;
     try {
-      const line = await lineOf(SPOTS[i].line);
-      const pf = await preflop(line);
+      const opt = preOpt(100, seats);
+      const line = await lineOf(list[i].line, opt);
+      const pf = await preflop(line, opt);
       if (pf.over || !pf.known) continue;
       last = i;
-      return { spot: SPOTS[i], d: preflopDecision(pf, line, dealHand(pf), { title: SPOTS[i].title, drill: SPOTS[i].drill }) };
+      return { spot: list[i], d: preflopDecision(pf, line, dealHand(pf), { title: list[i].title, drill: list[i].drill }) };
     } catch (e) {
       if (n > 5) throw e;
     }
@@ -114,7 +127,7 @@ function liveHand(onPlayed) {
   function draw() {
     changed = performance.now();
     const { d, spot } = cur;
-    const top = h("div.hm-top", h("h2", chosen === null ? "A quick hand" : GRADES[grade(d, chosen).grade].label), h("p", chosen === null ? `${spot.title}. ${d.toCall > 0 && d.history.some((x) => /raises/.test(x)) ? `${unit().say(d.toCall)} to call.` : `${unit().say(100)}, 6 players.`}` : `${spot.title}.`));
+    const top = h("div.hm-top", h("h2", chosen === null ? "A quick hand" : GRADES[grade(d, chosen).grade].label), h("p", chosen === null ? `${spot.title}. ${d.toCall > 0 && d.history.some((x) => /raises/.test(x)) ? `${unit().say(d.toCall)} to call.` : `${unit().say(100)}, ${d.seats.length} players.`}` : `${spot.title}.`));
     if (chosen !== null) top.firstChild.className = grade(d, chosen).score >= 100 ? "ok" : grade(d, chosen).score >= 60 ? "warn" : "bad";
     top.setAttribute("role", "status");
     const table = cur.table;

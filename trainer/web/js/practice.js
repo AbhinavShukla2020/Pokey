@@ -475,7 +475,7 @@ function bigOpen(d) {
   Promise.all([preflop(d.line, opt), preflop(d.line, { ...opt, big: true })]).then(([a, b]) => {
     const raises = (pf) => sum(preflopMix(pf).mix.filter((_, i) => pf.acts[i].t === "r"));
     const to = (pf) => unit().say(pf.acts.find((x) => x.t === "r").to);
-    if (a.known && b.known) el.textContent = `This chart raises to ${to(a)}, with ${pct(raises(a))} of all hands. When its raise is ${to(b)}, closer to your table, it raises ${pct(raises(b))}. The hands it drops are the weakest ones.`;
+    if (a.known && b.known) el.textContent = `This chart raises to ${to(a)}, with ${pct(raises(a))} of all hands. When its raise is ${to(b)}, closer to your table, it raises ${pct(raises(b))}.${a.acts.some((x) => x.t === "c") ? "" : " The hands it drops are the weakest ones."}`;
   }).catch(() => el.remove());
   return el;
 }

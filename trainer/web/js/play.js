@@ -38,6 +38,11 @@ const gain = (x) => (unit().money ? (x > 0 ? "+" : "") + unit().num(x) : signedB
 const gainIn = (x) => (unit().money ? gain(x) : `${signedBB(x)} bb`);
 const num = (x) => unit().num(x);
 const amount = (x) => unit().say(x);
+/** A size as it stands in the field where it can be typed: 7.5, 12.50 in dollars. */
+const typed = (x) => {
+  const v = Math.round(x * unit().size * 100) / 100;
+  return unit().money && !Number.isInteger(v) ? v.toFixed(2) : String(v);
+};
 const told = (h) => bot.told(h).map((t) => unit().text(t));
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -179,8 +184,8 @@ const toggle = (label, words, on, set) => h("label.playswitch", h("span", h("b",
  * Bets of the upper side seats lie above the board, or beside their owner while there is none.
  */
 const WIDE = {
-  7: [[50, 88, 77, 80], [11, 68, 30, 66], [11, 33, 28, 30], [33, 8, 37, 22.5], [67, 8, 63, 22.5], [89, 33, 72, 30], [89, 68, 70, 66]],
-  8: [[50, 88, 77, 80], [11, 68, 30, 66], [10, 34, 27, 30], [22, 8, 32, 22.5], [50, 8, 50, 22.5], [78, 8, 68, 22.5], [90, 34, 73, 30], [89, 68, 70, 66]],
+  7: [[50, 88, 77, 80], [12, 68, 30, 66], [12, 33, 28, 30], [33, 8, 37, 22.5], [67, 8, 63, 22.5], [88, 33, 72, 30], [88, 68, 70, 66]],
+  8: [[50, 88, 77, 80], [12, 68, 30, 66], [12, 34, 28, 30], [22, 8, 32, 22.5], [50, 8, 50, 22.5], [78, 8, 68, 22.5], [88, 34, 72, 30], [88, 68, 70, 66]],
   9: [[50, 88, 77, 80], [27, 88, 24, 73], [10, 62, 28, 62], [10, 34, 27, 30], [25, 8, 33, 22.5], [50, 8, 50, 22.5], [75, 8, 67, 22.5], [90, 34, 73, 30], [90, 64, 71, 62]],
 };
 export function spread(el, d) {
@@ -709,7 +714,7 @@ function openRoom(root, leave) {
     function set(x, from) {
       bet = clamp(x, l.minTo, l.maxTo);
       if (from !== range) range.value = l.maxTo > l.minTo ? (1000 * Math.log(bet / l.minTo)) / Math.log(l.maxTo / l.minTo) : 1000;
-      if (from !== box) box.value = String(Math.round(inBB(bet) * unit().size * 100) / 100);
+      if (from !== box) box.value = typed(inBB(bet));
       range.style.setProperty("--p", range.value / 10 + "%");
       range.setAttribute("aria-valuetext", unit().money ? amount(inBB(bet)) : `${bb(inBB(bet))} big blinds`);
       [...row.children].forEach((b) => b.setAttribute("aria-pressed", +b.dataset.x === bet));

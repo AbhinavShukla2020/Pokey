@@ -54,8 +54,11 @@ async function contrast(s, ctx, cs) {
     if (m) found.push({ o, d: apart(mine, m), key });
   };
   if (s.pre) {
-    if (s.players !== 6) no("There is no spot to compare this with yet.");
-    for (const l of otherLines(s.line)) await tryOne({ line: l.join(" ") || "none", stack: String(s.stack) }, l.join());
+    // With the seats before the lojack folded, a bigger table has the same neighbours as one of six.
+    const extra = s.players - 6;
+    const lead = s.line.slice(0, Math.max(0, extra));
+    if (extra < 0 || lead.length < extra || lead.some((t) => t !== "f")) no("There is no spot to compare this with yet.");
+    for (const l of otherLines(s.line.slice(extra))) await tryOne({ line: [...lead, ...l].join(" ") || "none", stack: String(s.stack), players: String(s.players) }, l.join());
   } else {
     const [me, foe] = [s.names[s.view.player], s.names[1 - s.view.player]];
     // Another card on the same street first, then the same street on another stored flop.
