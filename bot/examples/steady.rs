@@ -2,6 +2,9 @@
 //! than a weaker hand of the same kind, and what the choice is worth.
 //!
 //!   steady BLUEPRINT PLAYERS [DEALS]
+//!   steady BLUEPRINT PLAYERS line "f f f r2.5 f r11 r24 c"
+//!
+//! The second form shows what the players hold along one line of play.
 //!
 //! Compared are neighbours only: a pair and the next smaller pair, the same high card and suitedness
 //! with the next smaller kicker, and suited with offsuit. Small kickers with an ace are left out,
@@ -17,6 +20,67 @@ fn class_of(hi: usize, lo: usize, suited: bool) -> usize {
     (0..NC).map(|c| (COMBOS[c], CLASS[c] as usize))
         .find(|((a, b), _)| rank(*a).max(rank(*b)) == hi && rank(*a).min(rank(*b)) == lo && (suit(*a) == suit(*b)) == (suited && hi != lo))
         .unwrap().1
+}
+
+/// How often each decision has no strategy when raises are 0.75 to 1.35 times the trained sizes.
+fn unknown(bp: &Blueprint, n: usize) -> (f64, String) {
+    let mut r = Rng::new(11);
+    let mut lost: std::collections::HashMap<String, usize> = Default::default();
+    let (mut all, mut none) = (0, 0);
+    for _ in 0..200_000 {
+        let mut s = State::new(&vec![100 * BB; n]);
+        let mut deck: Vec<u8> = (0..52).collect();
+        r.partial_shuffle(&mut deck, 2 * n);
+        let mut line = String::new();
+        while !s.done && s.street == 0 {
+            let p = s.to_act as usize;
+            let m = bp.menu(&s);
+            let q = bp.strategy(&s, &m, CLASS[combo(deck[2 * p], deck[2 * p + 1])] as usize);
+            all += 1;
+            let Some(q) = q else {
+                none += 1;
+                *lost.entry(line).or_default() += 1;
+                break;
+            };
+            let a = match m.act[r.pick(&q[..m.n])] {
+                Action::RaiseTo(x) if x < s.max_to() => s.legalize(Action::RaiseTo((x as f32 * (0.75 + 0.6 * r.f32())) as i32)),
+                a => a,
+            };
+            line += match a { Action::Fold => "f", Action::Call => "c", _ => "r" };
+            s.apply(a);
+        }
+    }
+    let mut l: Vec<_> = lost.into_iter().collect();
+    l.sort_by_key(|x| std::cmp::Reverse(x.1));
+    (none as f64 / all as f64, l.iter().take(5).map(|x| format!("{} ({})", x.0, x.1)).collect::<Vec<_>>().join(", "))
+}
+
+/// The strategy along one line, weighted by the hands each player still has there.
+fn line(bp: &Blueprint, n: usize, text: &str) {
+    let mut s = State::new(&vec![100 * BB; n]);
+    let mut reach = vec![[1.0f32; 169]; n];
+    for t in text.split_whitespace().map(Some).chain([None]) {
+        if s.done || s.street > 0 { break; }
+        let p = s.to_act as usize;
+        let a = t.map(|t| s.legalize(match t { "f" => Action::Fold, "c" | "x" => Action::Call, "a" => Action::RaiseTo(s.max_to()), t => Action::RaiseTo((t[1..].parse::<f32>().unwrap() * BB as f32) as i32) }));
+        let m = a.map_or_else(|| bp.menu(&s), |a| bp.menu_for(&s, a));
+        let q: Vec<_> = (0..169).map(|c| bp.strategy(&s, &m, c).unwrap_or([0.0; MAX_ACTS])).collect();
+        let hands = |a: usize| (0..169).map(|c| class_combos(c) as f32 * reach[p][c] * q[c][a]).collect::<Vec<_>>();
+        let sum: f32 = (0..169).map(|c| class_combos(c) as f32 * reach[p][c]).sum();
+        println!("{} has {sum:.0} combos", position(n, p));
+        for a in (0..m.n).filter(|&a| m.abs[a] != Abs::Fold || s.raises > 0) {
+            let h = hands(a);
+            let mut o: Vec<usize> = (0..169).filter(|&c| h[c] > 0.3).collect();
+            o.sort_by(|&x, &y| h[y].total_cmp(&h[x]));
+            let k: f32 = h.iter().sum();
+            let list = if m.abs[a] == Abs::Fold { String::new() } else { o.iter().map(|&c| format!("{} {:.1}", class_name(c), h[c])).collect::<Vec<_>>().join(", ") };
+            println!("  {:?}: {:.0}%, {k:.0} combos: {list}", m.act[a], 100.0 * k / sum.max(1e-6));
+        }
+        let Some(a) = a else { break };
+        let i = nearest(&s, &m, a);
+        (0..169).for_each(|c| reach[p][c] *= q[c][i]);
+        s.apply(a);
+    }
 }
 
 /// (better, worse) neighbours.
@@ -102,6 +166,9 @@ fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let bp = Blueprint::load(Path::new(&a[0])).expect("blueprint");
     let n: usize = a[1].parse().unwrap();
+    if a.get(2).is_some_and(|x| x == "line") {
+        return line(&bp, n, &a[3]);
+    }
     let deals: usize = a.get(2).map_or(0, |x| x.parse().unwrap());
     let bk = Buckets::load_or_build(&Path::new(env!("CARGO_MANIFEST_DIR")).join("data/cache"));
     let table = Table { bk: &bk, bp: &bp };
@@ -123,6 +190,20 @@ fn main() {
                 name = format!("BB against {name}");
             }
             spots.push((name, s, b));
+        }
+    }
+    // The big blind with a caller in between.
+    for i in 0..order.len().saturating_sub(1) {
+        for j in i + 1..order.len() {
+            let mut s = State::new(&vec![100 * BB; n]);
+            let mut b = vec![];
+            for k in 0..order.len() {
+                let m = bp.menu(&s);
+                let x = if k == i { m.act[(0..m.n).find(|&a| m.abs[a] == Abs::Small).unwrap()] } else if k == j { Action::Call } else { Action::Fold };
+                b.push((s, x));
+                s.apply(x);
+            }
+            spots.push((format!("BB against {} and {}", position(n, order[i]), position(n, order[j])), s, b));
         }
     }
     let pairs = pairs();
@@ -162,5 +243,7 @@ fn main() {
             println!("    {}", notes.join(", "));
         }
     }
+    let (u, l) = unknown(&bp, n);
+    println!("no strategy at {:.3}% of decisions with odd sizes: {l}", u * 100.0);
     println!("total: {bad} out of order; {checked} hands next to a jump played out, {tossups} pure but a toss-up, {wrong} clearly wrong");
 }

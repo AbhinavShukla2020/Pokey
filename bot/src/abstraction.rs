@@ -92,6 +92,12 @@ pub fn menu_sized(s: &State, second: bool) -> Menu {
 
 /// `second` asks for the other size where there are two: see [`second_size`].
 pub fn menu_by(s: &State, second: bool, rules: u8) -> Menu {
+    menu_near(s, second, rules, [1.0; 2])
+}
+
+/// The menu with the limits for offering a raise and a shove moved by these factors. They depend on
+/// exact chips, so a real size a little off the trained one can change the options on offer.
+pub fn menu_near(s: &State, second: bool, rules: u8, [far, shove]: [f32; 2]) -> Menu {
     let mut m = Menu { n: 0, abs: [Abs::Fold; MAX_ACTS], act: [Action::Fold; MAX_ACTS] };
     let call = s.to_call();
     if call > 0 {
@@ -105,7 +111,7 @@ pub fn menu_by(s: &State, second: bool, rules: u8) -> Menu {
     let max = s.max_to();
     let raise = |m: &mut Menu, a: Abs, to: i32, commit: f32| {
         let to = to.max(s.cur_bet + s.min_raise);
-        if to < max && (to as f32) < commit * eff as f32 {
+        if to < max && (to as f32) < commit * far * eff as f32 {
             m.push(a, Action::RaiseTo(to));
         }
     };
@@ -146,7 +152,7 @@ pub fn menu_by(s: &State, second: bool, rules: u8) -> Menu {
             }
         }
         // Shoving is only sensible when it is not wildly oversized.
-        if eff <= s.cur_bet * 12 && (s.raises > 0 || eff <= 1600) {
+        if eff as f32 <= s.cur_bet as f32 * 12.0 * shove && (s.raises > 0 || eff as f32 <= 1600.0 * shove) {
             m.push(Abs::AllIn, Action::RaiseTo(max));
         }
     } else {
@@ -164,7 +170,7 @@ pub fn menu_by(s: &State, second: bool, rules: u8) -> Menu {
             raise(&mut m, Abs::Small, size(0.75), 0.6);
         }
         let left = (eff - s.cur_bet) as f32;
-        if left <= pot * if hu { 2.3 } else { 1.3 } || m.act[m.n - 1] == Action::Call {
+        if left <= pot * shove * if hu { 2.3 } else { 1.3 } || m.act[m.n - 1] == Action::Call {
             m.push(Abs::AllIn, Action::RaiseTo(max));
         }
     }

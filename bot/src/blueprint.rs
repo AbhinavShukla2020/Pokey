@@ -1,6 +1,6 @@
 //! The trained strategy: average action frequencies per (public key, card bucket), 8-bit quantised.
 
-use crate::abstraction::{key_by, menu_by, second_size, Abs, Menu, MAX_ACTS, RULES};
+use crate::abstraction::{key_by, menu_near, second_size, Abs, Menu, MAX_ACTS, RULES};
 use crate::cards::*;
 use crate::game::{Action, State};
 use flate2::{read::GzDecoder, write::GzEncoder, Compression};
@@ -107,7 +107,18 @@ impl Blueprint {
     }
 
     pub fn menu_sized(&self, s: &State, second: bool) -> Menu {
-        menu_by(s, second, self.rules)
+        // Options that were trained, if a slightly different size would have offered them.
+        const NEAR: [f32; 5] = [1.0, 1.25, 0.8, 1.6, 0.6];
+        let near = |far, shove| menu_near(s, second, self.rules, [far, shove]);
+        let exact = near(1.0, 1.0);
+        if self.blocks.contains_key(&self.key(s, &exact)) {
+            return exact;
+        }
+        NEAR.iter()
+            .flat_map(|&shove| NEAR.iter().map(move |&far| (far, shove)))
+            .map(|(far, shove)| near(far, shove))
+            .find(|m| self.blocks.contains_key(&self.key(s, m)))
+            .unwrap_or(exact)
     }
 
     /// The options that contain a real action. Second sizes belong to separately
@@ -190,6 +201,16 @@ mod tests {
         [Action::Fold, Action::Fold, Action::Fold, Action::RaiseTo(250), Action::Fold].iter().for_each(|&a| s.apply(a));
         let size = |rules| Blueprint { rules, ..Default::default() }.menu(&s).act[2];
         assert_eq!((size(1), size(2), size(3)), (Action::RaiseTo(1000), Action::RaiseTo(1000), Action::RaiseTo(1250)));
+        // A 4-bet of 19.2 leaves no room for a small raise by the limits, one of 18 does. Both find
+        // the trained entry.
+        let mut s = State::new(&[10000; 6]);
+        [Action::Fold, Action::Fold, Action::RaiseTo(250), Action::RaiseTo(800), Action::Fold, Action::Fold].iter().for_each(|&a| s.apply(a));
+        let after = |to| { let mut t = s; t.apply(Action::RaiseTo(to)); t };
+        let mut bp = Blueprint::default();
+        let m = menu(&after(1800));
+        assert_ne!(m.n, menu(&after(1920)).n);
+        bp.blocks.insert(bp.key(&after(1800), &m), Block { na: 4, p: vec![255; 169 * 4] });
+        assert!(bp.strategy(&after(1920), &bp.menu(&after(1920)), 0).is_some());
         assert!(err(b"something else").contains("not a pokey-bot"));
         assert_ne!(key_by(&s, &m, 1), key_by(&s, &m, 2));
     }
