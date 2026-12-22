@@ -30,5 +30,5 @@ export function chips(chat, usual, off) {
   const asked = new Set(chat.turns.map((t) => t.text));
   const list = usual();
   const extra = [chat.ctx.decision && !chat.versions && COMPARE, (chat.ctx.decision || chat.attempt) && !chat.versions && "Quiz me on this"].filter((x) => x && !asked.has(x));
-  return chat.turns.length ? [...list.slice(0, 1), ...extra, ...list.slice(1)] : [...list.slice(0, 3), ...extra, ...list.slice(3)];
+  return chat.turns.length ? [...list.slice(0, 1), ...extra, ...list.slice(1)] : [...list.slice(0, 5), ...extra];
 }

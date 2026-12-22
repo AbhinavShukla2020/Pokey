@@ -32,10 +32,10 @@ export async function currentPlan(fresh = false) {
   return { plan, p: progress(plan, x) };
 }
 
-/** Claude's wording, once per plan, and only when the player lets the tutor speak up by itself. The steps stay as they are. */
+/** Claude's wording, once, for a plan the player has just asked for. A plan the app made by itself keeps the app's words. */
 const tried = new Set();
 async function word(plan, p, then) {
-  if (plan.words || settings().coach !== "all" || tried.has(plan.made)) return;
+  if (plan.words || settings().coach === "ask" || tried.has(plan.made)) return;
   tried.add(plan.made);
   const { aiReady, ask } = await import("./ai.js");
   const { noted, resting } = await import("./coach.js");
@@ -92,7 +92,7 @@ export function planPart({ off }) {
       h("div.wrap", all && h("button.btn.small.main", { type: "button", onclick: () => draw(true) }, "Make the next plan"),
         !off && h("button.btn.small", { type: "button", onclick: talk }, "Talk me through it"),
         !all && h("button.btn.small.quiet", { type: "button", onclick: () => draw(true) }, "New plan")));
-    if (!off) word(plan, p, (t) => (why.textContent = t));
+    if (fresh && !off) word(plan, p, (t) => (why.textContent = t));
   };
   draw().catch((e) => (console.warn("plan", e), fill(box, h("h3", "This week"), h("p.soft", "The plan could not be made."))));
   return box;
