@@ -32,3 +32,5 @@ button.mw-row{cursor:pointer;min-height:44px;border-radius:8px}button.mw-row:hov
 .mw-faces{display:grid;gap:16px}.mw-face{display:grid;grid-template-columns:auto 1fr;gap:4px 8px;align-items:baseline}.mw-face .mixline,.mw-face small{grid-column:1/-1}
 .mw-two{display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}.mw-share{display:grid;gap:8px;align-content:start}.mw-share p{margin:0}.mw-share>div{display:grid;grid-template-columns:76px minmax(0,1fr) 44px;gap:10px;align-items:center;font-size:15px}.mw-share>div b{text-align:end}
 .mw-exact summary{font-size:14px;color:var(--soft)}.mw-exact p{font-size:14px}
+/* a street solved on the spot */
+.mw-deal,.mw-rough{display:grid;gap:12px;justify-items:start}.mw-deal>p,.mw-rough p{margin:0}.mw-deal .deck{width:100%}.mw-deal .btn,.mw-rough .btn{min-height:44px}

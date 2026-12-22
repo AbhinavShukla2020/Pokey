@@ -19,7 +19,7 @@ import { parseRange } from "./theory.js";
 import { ROUGH, clash, disorder } from "./tutor-facts.js";
 import { drillNames, flatten, handKind } from "./leaks.js";
 import * as store from "./store.js";
-import { MULTI_DRILLS, replayMulti, similarMulti } from "./multiway.js";
+import { MULTI_DRILLS, replayMulti, similarMulti, stockMulti } from "./multiway.js";
 
 const POS = acting(6); // in the order they act before the flop
 const ALL_POS = acting(8);
@@ -457,6 +457,7 @@ const sidesNow = (d, opt = {}) => (d.sides || sidesFor(d.plan, (e, p) => (d.extr
   .filter((x) => opt.wide !== false || !blindThreeBet(x.entry.line));
 /** Solve ahead while nothing else is going on. Resolves to false once there are enough flops for this drill. */
 export async function stock(d, opt = {}, most = 5) {
+  if (d.multi) return stockMulti(d, opt);
   await opened;
   if (!d.plan || d.sides || !canSolve || failed > 1 || !matchupsFor(d, opt).length || new Set(sidesNow(d, opt).map((x) => x.entry.id)).size >= most) return false;
   await inLane(() => newFlop(d, opt, { signal: opt.signal }));
@@ -823,7 +824,7 @@ export async function replay(a, how = {}) {
   const [id, path] = String(a?.k || "").split("|");
   const cards = a?.c;
   if (!Array.isArray(cards) || cards.length !== 2) throw new Error("This hand was saved without its cards.");
-  if (id === "mw") return replayMulti(a);
+  if (id === "mw") return replayMulti(a, how);
   if (id === "pf") {
     const { line, stack, players } = readPreKey(a.k);
     const pf = await preflop(line, preOpt(stack, players));

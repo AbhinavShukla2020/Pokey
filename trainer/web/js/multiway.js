@@ -1,13 +1,16 @@
 // Practice with three or more players: drills dealt from the stored multiway pots, and what is said about an answer.
 // drills.js adds MULTI_DRILLS to its list and hands keys that begin with "mw|" to replayMulti and similarMulti.
 //
-// Key: "mw|btn-sb-bb-Kd8c5h|0.1.2", the pot and the place in it (multiway-lib.js). A decision carries `multi`, with
+// Key: "mw|btn-sb-bb-Kd8c5h|0.1.2", the pot and the place in it (multiway-lib.js). "0.0.0.0~2s.1" goes on after a street solved on
+// this device (multiway-solve.js); such streets are dealt and graded only once they are `settled`.
+// A decision carries `multi`, with
 // everything the shared screens would otherwise read from a heads-up `view`; and `limits`, the loss in bb under which
 // an action cannot be told from the best one with this solution. model.js never marks such an action wrong.
 import { h, fill, bb, clamp, draw, pct, pick } from "./util.js";
-import { CLASS, COMBOS, className, classOf, combo, name, read } from "./cards.js";
+import { CLASS, COMBOS, className, classOf, combo, deckWithout, name, read } from "./cards.js";
 import { actColor, actLabel, isAggro } from "./model.js";
-import { and, betShare, exactness, foldShare, history, judge, kindNames, kindOf, makeup, multiIndex, openPot, readPlace, seatsAt } from "./multiway-lib.js";
+import { and, betShare, exactness, foldShare, history, judge, kindNames, kindOf, makeup, multiIndex, openPot, seatsAt } from "./multiway-lib.js";
+import { placeAt, solveStreet } from "./multiway-solve.js";
 import { mixFill, rangeGrid } from "./grid.js";
 
 let POTS = [];
@@ -51,10 +54,10 @@ function hardness(v, x) {
 const LEVELS = { 1: [0.5, 1, 0.5], 2: [0.2, 1, 0.8], 3: [0.07, 0.8, 1] };
 const NEAR = 0.35; // share of deals that may be too close to call; the rest have an answer
 
-/** Every stored decision of a pot that a plan can use, with how often it comes up. */
-function places(pot, plan) {
+/** Every decision of a pot that a plan can use, with how often it comes up. `only` looks at one street. */
+function places(pot, plan, only) {
   const out = [];
-  for (const s of pot.streets) for (const x of s.nodes) {
+  for (const s of pot.streets) if (only === undefined ? !s.live : s.k === only) for (const x of s.nodes) {
     const st = s.cards.length - 2;
     if (plan.street && !plan.street.includes(st)) continue;
     if (x.in.reduce((t, q) => t + q, 0) < 3 || x.acts.length < 2 || x.odds < 0.01) continue;
@@ -71,15 +74,60 @@ function places(pot, plan) {
   return out;
 }
 
+/* Turns and rivers solved here while the player thinks about something else: [{pot, k, left: deals still to be made from it}]. */
+const fresh = [];
+const AHEAD = 4; // streets kept ready
+let rough = 0; // turns in a row that did not settle in time; after two this device solves rivers only
+/** What follows the flop most often with three or more players left, as [street, path, weight], from streets already solved. */
+function onward(pot, want) {
+  const out = [];
+  for (const s of pot.streets) {
+    if (s.cards.length > 4 || s.settled === false || !want.includes(s.cards.length - 1)) continue;
+    for (const x of s.nodes) x.acts.forEach((a, i) => {
+      const w = x.odds * x.mix[i];
+      if (w < 0.03 || a.t === "b" || a.t === "r") return;
+      const e = pot.ending(s.k, [...x.s, i]);
+      if (e && e.who.length > 2 && e.who.filter((q) => e.stacks[q] > 0.005).length > 2) out.push([s.k, [...x.s, i], w]);
+    });
+  }
+  return out;
+}
+/** Solve one more turn or river for practice. False when there are enough, or nothing can be solved here. */
+export async function stockMulti(d, { signal } = {}) {
+  const streets = d.plan.street?.filter((x) => x > 1);
+  if (!streets?.length || typeof Worker !== "function" || fresh.length >= AHEAD) return false;
+  const pots = POTS.filter((x) => !d.plan.kind || x.kind === d.plan.kind);
+  if (!pots.length) return false;
+  for (let go = 0; go < 6; go++) {
+    // A street just solved is gone on from half the time: its river takes seconds.
+    const pot = Math.random() < 0.5 && fresh.length ? pick(fresh).pot : await openPot(pick(pots).id, { fresh: true });
+    const list = onward(pot, rough > 1 ? [3] : streets);
+    if (!list.length) continue;
+    // Rivers come first while nothing is ready, since a turn takes much longer.
+    const quick = fresh.length ? list : list.filter(([k]) => pot.streets[k].cards.length > 3);
+    const from = quick.length ? quick : list;
+    const [k, path] = from[draw(from.map((x) => x[2]))];
+    const card = pick(deckWithout(pot.streets[k].cards));
+    if (pot.live(k, path, card) !== undefined) continue;
+    const turn = pot.streets[k].cards.length === 3;
+    const n = await solveStreet(pot, k, path, card, { signal, lane: "back", ms: turn ? 120000 : 30000 });
+    if (turn) rough = pot.streets[n].settled ? 0 : rough + 1;
+    if (pot.streets[n].settled) fresh.push({ pot, k: n, left: 3 });
+    return true;
+  }
+  return false;
+}
+
 async function deal(d, opt = {}) {
   const pots = POTS.filter((x) => !d.plan.kind || x.kind === d.plan.kind);
   const lv = LEVELS[clamp(Math.round(opt.level || 2), 1, 3)];
   const near = Math.random() < NEAR;
   for (let go = 0; go < 24; go++) {
     if (opt.signal?.aborted) throw new Error("cancelled");
-    const e = pick(pots);
-    const pot = await openPot(e.id);
-    const list = places(pot, d.plan);
+    const own = fresh.filter((x) => pots.some((y) => y.id === x.pot.id) && places(x.pot, d.plan, x.k).length);
+    const live = own.length && Math.random() < 0.7 ? pick(own) : null;
+    const pot = live?.pot || (await openPot(pick(pots).id));
+    const list = places(pot, d.plan, live?.k);
     if (!list.length) continue;
     const { v } = list[draw(list.map((x) => x.w * (opt.pos?.[x.v.name] ?? 1)))];
     const key = `mw|${pot.id}|${v.key}`;
@@ -92,6 +140,7 @@ async function deal(d, opt = {}) {
     if (!from.length) continue;
     const hard = from.map(([, x]) => hardness(v, x));
     const j = draw(from.map(([c], i) => reach[c] * lv[hard[i]]));
+    if (live && --live.left <= 0) fresh.splice(fresh.indexOf(live), 1);
     return decision(v, [...COMBOS[from[j][0]]].reverse(), { drill: d.id, hard: hard[j] });
   }
   throw new Error("No spot came up. Try again.");
@@ -111,12 +160,11 @@ export function decision(v, cards, extra = {}) {
   return d;
 }
 
-export async function replayMulti(a) {
+export async function replayMulti(a, how = {}) {
   const [, id, place] = String(a.k).split("|");
   if (!(await multiIndex()).some((x) => x.id === id)) throw new Error("The pot of this hand is no longer in the library.");
   const pot = await openPot(id);
-  const { k, path } = readPlace(place);
-  const v = pot.node(k, path);
+  const v = pot.place(place) || (String(place).includes("~") ? await placeAt(pot, place, { signal: how.signal, onProgress: how.onProgress, lane: how.background ? "back" : "front" }) : null);
   if (!v || !v.at(combo(...a.c))) throw new Error("This pot has been solved again since, and this hand no longer comes this way.");
   const was = a.acts?.map((t) => t.replace("!", ""));
   if (was && was.join() !== v.acts.map((x) => x.t + (x.to ?? "")).join()) throw new Error("This pot has been solved again since, with other bet sizes.");
@@ -124,7 +172,7 @@ export async function replayMulti(a) {
 }
 /** The same kind of hand in the same kind of place, on another board when there is one. */
 export async function similarMulti(a, opt = {}) {
-  const was = await replayMulti(a);
+  const was = await replayMulti(a, { background: true, signal: opt.signal });
   const v = was.multi.node;
   const kind = kindOf(combo(...a.c), v.board);
   const s = scene(v);
@@ -185,7 +233,7 @@ export const MULTI_DRILLS = [
   make("mw-bet", "Betting into a crowd", 0.9, 1, "Two or more opponents, no bet yet. Bet or check.", { facing: "check" }),
   make("mw-face", "Facing a bet, others still in", 0.9, 1, "Somebody bets and you are not the only one left. Fold, call or raise.", { facing: "bet" }),
   make("mw-limp", "Limped pots", 0.7, 1, "Several players see the flop cheaply. Every kind of decision.", { kind: "limped pot" }),
-  make("mw-late", "Multiway turns and rivers", 0.8, 2, "Still three or more players after the flop.", { street: [2, 3] }),
+  make("mw-late", "Multiway turns and rivers", 0.8, 2, "Still three or more players after the flop. While you play, your device solves new ones.", { street: [2, 3] }),
 ].map((d) => ({ ...d, available: POTS.some((x) => (!d.plan.kind || x.kind === d.plan.kind) && (!d.plan.street || x.streets.some(([b]) => d.plan.street.includes(b.length / 2 - 2)))) }));
 
 /* ---------- what is said about an answer ---------- */

@@ -1,0 +1,113 @@
+// Turns and rivers with three or more players, solved while somebody waits.   node --test trainer/test/multiway/solve.test.mjs
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import { load, stop } from "../tutor/app.mjs";
+
+const L = await load("multiway-lib.js");
+const S = await load("multiway-solve.js");
+const MW = await load("multiway.js");
+const D = await load("drills.js");
+const M = await load("model.js");
+const C = await load("cards.js");
+const Q = await load("why.js");
+after(stop);
+const ix = await L.multiIndex();
+/** The first line of a street that ends it with everybody still in. */
+function ends(pot, k) {
+  for (const x of pot.streets[k].nodes) for (const i of x.acts.keys()) {
+    const e = pot.ending(k, [...x.s, i]);
+    if (e?.who.length === pot.names.length && x.odds * x.mix[i] > 0.02) return { path: [...x.s, i], e };
+  }
+  return null;
+}
+const free = (pot, k) => C.deckWithout(pot.streets[k].cards).find((c) => !pot.streets.some((s) => s.cards.includes(c)));
+
+test("a line that ends its street leaves the right money and players", async () => {
+  for (const e of ix) {
+    const pot = await L.openPot(e.id);
+    for (const s of pot.streets.slice(1)) {
+      // The stored street says how the table really looked.
+      const z = pot.ending(s.from[0], s.from[1]);
+      const x = s.nodes[0];
+      assert.ok(Math.abs(z.pot - x.pot) < 0.02, `${e.id} pot`);
+      assert.deepEqual(z.who, x.in.map((y, q) => (y ? q : -1)).filter((q) => q >= 0));
+      z.who.forEach((q) => assert.ok(Math.abs(z.stacks[q] - x.stacks[q]) < 0.02, `${e.id} stack`));
+      assert.ok(z.put.reduce((a, b) => a + b, 0) <= z.pot + 0.02);
+    }
+    for (const x of pot.streets[0].nodes) x.acts.forEach((a, i) => {
+      if (a.t === "b" || a.t === "r") assert.equal(pot.ending(0, [...x.s, i]), null);
+      if (pot.has(0, [...x.s, i])) assert.equal(pot.ending(0, [...x.s, i]), null);
+    });
+  }
+});
+
+test("a river after a stored turn is solved in seconds, graded, and found again by its key", async () => {
+  const e = ix.find((x) => x.live > 2 && x.streets.some(([b]) => b.length === 8));
+  const pot = await L.openPot(e.id);
+  const k = pot.streets.find((s) => s.cards.length === 4).k;
+  const { path } = ends(pot, k);
+  const card = free(pot, k);
+  const told = [];
+  const n = await S.solveStreet(pot, k, path, card, { onProgress: (p) => told.push(p) });
+  const s = pot.streets[n];
+  assert.ok(s.settled && told.length && told.at(-1).settled);
+  assert.equal(await S.solveStreet(pot, k, path, card), n, "not solved twice");
+  const v = pot.node(n);
+  assert.equal(v.street, 3);
+  assert.equal(v.key, `${k}.${path.join(".")}~${C.name(card)}`);
+  assert.equal(pot.place(v.key), v);
+  assert.match(L.exactness(v), /Solved on this device/);
+  const h = L.history(pot, n, []);
+  assert.ok(h.at(-1).startsWith("River "));
+  for (const x of s.nodes) {
+    const v = pot.node(n, x.s);
+    for (const [, y] of v.hands) assert.ok(Math.abs(y.freq.reduce((a, b) => a + b, 0) - 1) < 1e-6);
+    assert.ok(Math.abs(v.eq.reduce((a, b) => a + (b ?? 0), 0) - 1) < 0.01);
+  }
+  const c = [...v.hands.keys()].find((c) => MW.sound(v, v.at(c)));
+  const d = MW.decision(v, C.COMBOS[c]);
+  const w = Q.why(d, 0);
+  assert.doesNotMatch([...w.lines, w.tip, ...MW.facts(d)].join(" "), /NaN|undefined|Infinity/);
+  // Another visit has only the key.
+  const a = JSON.parse(JSON.stringify(M.attempt(d, 0)));
+  const other = new L.Pot(pot.data.buffer);
+  const again = await S.placeAt(other, v.key);
+  assert.deepEqual(again.acts, v.acts);
+  assert.equal((await D.replay(a)).key, d.key);
+});
+
+test("a turn that was cut short says so, is not graded, and goes on when asked", async () => {
+  const pot = new L.Pot((await L.openPot(ix.find((x) => x.live === 3).id)).data.buffer);
+  const { path } = ends(pot, 0);
+  const card = free(pot, 0);
+  const n = await S.solveStreet(pot, 0, path, card, { ms: 500 });
+  const v = pot.node(n);
+  assert.equal(v.settled, false);
+  assert.match(L.exactness(v), /too rough to grade/);
+  const before = v.gain;
+  assert.equal(await S.solveStreet(pot, 0, path, card, { ms: 500, more: true }), n);
+  assert.ok(pot.node(n).gain < before && pot.streets[n].iters > v.iters);
+  await assert.rejects(S.placeAt(new L.Pot(pot.data.buffer), v.key, { ms: 300 }), new RegExp(S.ROUGH));
+});
+
+test("a solve can be given up", async () => {
+  const pot = new L.Pot((await L.openPot(ix.find((x) => x.live === 3).id)).data.buffer);
+  const { path } = ends(pot, 0);
+  const stop = new AbortController();
+  await assert.rejects(S.solveStreet(pot, 0, path, free(pot, 0), { signal: stop.signal, onProgress: () => stop.abort() }), { stopped: true });
+  assert.equal(pot.streets.filter((s) => s.live).length, 0);
+});
+
+test("practice deals from what it solved ahead", async () => {
+  const d = D.drill("mw-late");
+  assert.equal(await D.stock(D.drill("mw-bet"), {}), false, "flops are never solved here");
+  assert.equal(await D.stock(d, {}), true);
+  let live = 0;
+  for (let i = 0; i < 25; i++) {
+    const x = await d.make({});
+    if (!x.key.includes("~")) continue;
+    live++;
+    assert.ok(x.multi.node.settled && x.street > 1);
+  }
+  assert.ok(live > 0 && live <= 3, `${live} deals from one street`);
+});
