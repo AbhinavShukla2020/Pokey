@@ -17,6 +17,7 @@ For whoever picks this up, on this machine or another. `CONTRACT.md` has the int
 |---|---|---|
 | Foundation (engine, tree, grid, table, shell) | `engine/`, `web/js/{util,cards,model,engine,worker,tree,store,grid,table,app}.js` | works; independent testing not done |
 | Server, accounts, tutor proxy | `server/` | server and its tests written; account panel, service worker, manifest and icons not yet |
+| iPhone app | `ios/` | builds unsigned, inner parts tested on a Mac (`ios/README.md`); not yet run on a phone |
 | Study | `web/js/{study-kit,study-preflop,rangepicker}.js` | part written; no `study.js` screen yet |
 | Tutor and progress | `web/js/{ai,tutor-facts,leaks}.js` | part written; no `tutor.js` or `progress.js` yet |
 | Home, Learn, tools | `web/js/{theory,tools,hhparse,pages}.js`, `test/handhistory.test.mjs` | part written; no screens yet |

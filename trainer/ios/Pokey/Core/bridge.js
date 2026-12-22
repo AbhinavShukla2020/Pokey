@@ -5,7 +5,14 @@
   const x = new XMLHttpRequest();
   x.open("GET", "/native/start", false); // the page reads its storage at once, so this has to be there first
   x.send();
-  const start = JSON.parse(x.responseText);
+  let start;
+  try {
+    start = JSON.parse(x.responseText);
+  } catch (e) {
+    // The history could not be read, and the app says so. The page must not start a new one somewhere else.
+    Object.defineProperty(window, "localStorage", { get() { throw new Error("no storage"); } });
+    throw e;
+  }
 
   // Stands in for localStorage: the same calls, without its 5 MB limit, written to a file that iOS backs up.
   const own = Object.create({
