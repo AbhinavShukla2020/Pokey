@@ -55,28 +55,46 @@ Reproduce: `python3 eval/grade.py eval/key.json eval/answers`. Questions are in 
 
 ## How exploitable is the pre-trained strategy?
 
-One seat at a time is trained for nothing but beating the finished 60-minute strategy, which every other
-seat plays unchanged. The gain is what it wins over the strategy's own play, in bb/100 after rake, at 100 bb.
+One seat at a time is trained for nothing but beating the finished strategy, which every other seat plays
+unchanged. The gain is what it wins over the strategy's own play, in bb/100 after rake, at 100 bb, with changes
+before the flop only. "Before" is the first strategy, trained for 2 and 6 players (`data/blueprint.bin`); "after"
+is the 7-hour run for 2 to 8 players of 22 December 2026. Both were attacked with the same effort and seed.
 
-| Seat | Preflop changes only | Same, attacker may not limp in | Changes on every street |
-|---|---|---|---|
-| UTG | 20.6 ± 0.4 | 1.3 ± 0.1 | 27.4 ± 0.6 |
-| HJ | 16.7 ± 0.4 | 0.3 ± 0.3 | 24.1 ± 0.6 |
-| CO | 10.6 ± 0.3 | -0.3 ± 0.3 | 19.4 ± 0.5 |
-| BTN | 3.1 ± 0.3 | -1.1 ± 0.3 | 12.7 ± 0.5 |
-| SB | 0.4 ± 0.2 | not run | 8.3 ± 0.5 |
-| BB | 0.0 ± 0.2 | not applicable | 12.2 ± 0.5 |
-| Heads-up BB | 12.6 ± 0.2 | not run | not run |
-| Heads-up BTN | 1.3 ± 0.1 | not run | not run |
+| Seat | 6 players, before | after | 8 players, before | after |
+|---|---|---|---|---|
+| UTG | 247.6 ± 1.5 | -0.1 ± 0.3 | 248.5 ± 1.5 | 1.3 ± 0.3 |
+| UTG1 | | | 271.3 ± 1.4 | 0.7 ± 0.3 |
+| LJ | | | 291.3 ± 1.3 | -0.1 ± 0.3 |
+| HJ | 233.2 ± 1.3 | -0.3 ± 0.3 | 154.2 ± 1.1 | -0.4 ± 0.3 |
+| CO | 184.4 ± 1.1 | -1.3 ± 0.4 | 121.3 ± 0.9 | -1.5 ± 0.4 |
+| BTN | 122.6 ± 0.8 | -1.7 ± 0.5 | 79.7 ± 0.7 | -2.2 ± 0.5 |
+| SB | -2.5 ± 0.4 | -1.2 ± 0.6 | -4.6 ± 0.4 | -4.0 ± 0.6 |
+| BB | -5.2 ± 0.4 | -5.8 ± 0.5 | -7.8 ± 0.5 | -8.4 ± 0.5 |
 
-- From UTG, HJ, CO and BTN nearly all of the preflop gain is a trap: limping AA-88, AK and similar, then punishing
-  the raise that follows. The strategy assumes that limpers are weak, as they usually are at low stakes, and raises
-  them too freely. Against raise-or-fold opponents no meaningful preflop gain was found.
-- Before the fix for limped pots, quick runs gained 120-200 from UTG, HJ and CO. The hole is much smaller, not closed.
-- These are lower bounds: the attacker trains for 60-100 s and has only our own bet sizes. The no-limp runs were
-  20-40 s, and below zero means that it found nothing.
-- The heads-up BB gain has not been explained yet.
-- The last column is about the pre-trained strategy alone. Live solving after the flop is not included.
+Heads-up: BB 10.4 ± 0.5 before, 0.5 ± 0.4 after; BTN 3.9 ± 0.5 before, -1.3 ± 0.4 after.
+
+- These are lower bounds. Below zero means that the attacker found nothing with this effort, not that there is
+  nothing. It says least about the blinds, whose decisions take longest to learn.
+- The large gains were a trap: limp strong hands, then punish the raise. Training now has seats that learn to do
+  so. What is left from UTG and UTG1 at eight players is the same trap; more hours did not remove it.
+- The heads-up BB gained by raising every button limp, because the reply was shared with full tables, where limpers
+  are stronger. Heads-up now has its own entries.
+- The price: raises over a limper are cautious. After an UTG limp at six players CO raises 7% and BTN 11% (28% and
+  34% before). Against someone who limps ordinary hands and never traps, folding here costs about 1 bb per decision,
+  0.2 more than before. Against weak limpers raise more hands than the strategy says.
+- Changes after the flop have not been attacked again. The first 60-minute strategies lost 8 to 27 bb/100 to that.
+
+Hands that enter less often than a weaker hand of the same kind (`examples/steady.rs`), at 2, 6 and 8 players: 15,
+261 and 500 before, 0, 20 and 38 after. Choosing between folding and playing in pots with several callers, against
+the new strategy at eight players, in bb lost per decision:
+
+| Decision | Before | After |
+|---|---|---|
+| BB against an open and 2, 3, 4, 5 callers | 1.10, 1.37, 1.29, 2.24 | 0.19, 0.16, 0.25, 0.30 |
+| Next to act behind an open and 2, 3, 4 callers | 1.92, 2.17, 1.52 | 0.23, 0.24, 0.85 |
+| Behind 1, 2, 3, 4, 5 limpers who never trap | 0.79, 0.60, 0.88, 0.50, 0.22 | 1.00, 0.65, 0.96, 0.58, 0.09 |
+
+The opponents here are the new strategy itself, which favours it somewhat.
 
 ## Does exploiting opponents help?
 

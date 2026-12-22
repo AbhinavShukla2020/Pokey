@@ -19,6 +19,8 @@ pokey-bot: a GTO no-limit hold'em bot for micro and low stakes
   solve   Solve a heads-up postflop spot --board Ks7h2d5c --oop RANGE --ip RANGE [--pot 10] [--stack 90] [--time 20]
   arena   Bot-vs-bot match               --lineup blueprint,station,nit,tag,tag,maniac [--deals 20000] [--learn 2000] [--stack 100]
   train   Train the preflop/multiway blueprint  [--minutes 60] [--out data/blueprint.bin]
+                                         [--limpers FILE: start from FILE, train only replies to limpers]
+                                         [--early FILE: the same for raises from early seats]
 
 Amounts are big blinds. Actions, in order: f fold, x check, c call, r3 bet or raise TO 3bb on this
 street, a all-in. Stacks are listed SB, BB, UTG .. BTN (heads-up: BB, BTN).
@@ -514,7 +516,7 @@ fn run() -> Res<()> {
         "arena" => arena_cmd(&a),
         "play" => play(&a),
         "train" => {
-            a.only(&["minutes", "out", "seed"])?;
+            a.only(&["minutes", "out", "seed", "limpers", "early"])?;
             let bk = Buckets::load_or_build(&a.data().join("cache"));
             let out = a.get("out").map_or_else(|| a.data().join("blueprint.bin"), PathBuf::from);
             let cfg = mccfr::Config {
@@ -522,6 +524,11 @@ fn run() -> Res<()> {
                 rake: a.rake()?,
                 threads: std::thread::available_parallelism().map_or(4, |n| n.get()),
                 seed: a.num("seed", 1.0)? as u64,
+                part: [("limpers", mccfr::Part::Limped), ("early", mccfr::Part::Early)]
+                    .into_iter()
+                    .find_map(|(name, part)| a.get(name).map(|f| (part, f)))
+                    .map(|(part, f)| Blueprint::load(std::path::Path::new(f)).map(|b| (part, b)).map_err(|e| format!("cannot load {f}: {e}")))
+                    .transpose()?,
             };
             mccfr::train(&bk, &cfg, &out).map_err(|e| e.to_string())
         }
