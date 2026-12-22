@@ -28,12 +28,12 @@ test("the flops are different ones, and their weights match the shares of all 22
   assert.equal(allFlops().length, 1755);
   assert.equal(sum(allFlops().map((x) => x.n)), 22100);
   assert.equal(new Set(plan.flops.map(P.canon)).size, plan.flops.length);
-  for (const n of [6, 12, 18, 24]) {
+  for (const n of [6, 12, 18, 24, 36]) {
     const l = plan.flops.slice(0, n);
     const w = weigh(l);
     near(sum(w), 1, 1e-9, "weights");
     assert.ok(Math.min(...w) >= 0.249 / n);
-    for (const [k, [all, set]] of Object.entries(shares(l, w))) near(set, all, n < 12 ? 0.05 : 0.02, `${k} in ${n} flops`);
+    for (const [k, [all, set]] of Object.entries(shares(l, w))) near(set, all, n < 12 ? 0.06 : 0.02, `${k} in ${n} flops`);
   }
 });
 

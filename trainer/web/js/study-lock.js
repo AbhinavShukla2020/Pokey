@@ -4,7 +4,7 @@ import { className, name } from "./cards.js";
 import { actColor, actLabel } from "./model.js";
 import { solveSpot, solvedNode, live } from "./engine.js";
 import { mixFill, rangeGrid } from "./grid.js";
-import { Tree } from "./tree.js";
+import { TURN, Tree } from "./tree.js";
 import { classes, families, members, mixLine, plain, seg, share } from "./study-kit.js";
 
 /** Whether a decision can be set: not where an opponent's leanings already bend the solution. */
@@ -51,7 +51,7 @@ export class SetTree extends Tree {
     };
     const req = {
       board: from.board.map(name).join(""), pot: from.pot - from.bets[0] - from.bets[1], stack: from.stacks, bets: from.bets, ...from.mid, ranges: from.reach.map(list),
-      rake: this.rake, sizes: this.sizes || (turn ? { turnBet: [0.5, 1.0] } : undefined), target: turn ? 0.012 : 0.004, maxMs: turn ? 15000 : 4000, maxMb: 700,
+      rake: this.rake, sizes: this.sizes || (turn ? TURN : undefined), target: turn ? 0.012 : 0.004, maxMs: turn ? 15000 : 4000, maxMb: 700,
       ...(flop && { target: 0.0014, maxMs: 60000, maxMb: 300 }),
     };
     const id = JSON.stringify(req);

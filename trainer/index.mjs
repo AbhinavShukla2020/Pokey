@@ -105,7 +105,7 @@ if (!process.env.FLOPS) {
   const [most, file] = files.sort((a, b) => b[0] - a[0])[0];
   console.log(`The whole app is ${(all / MB).toFixed(1)} MB in ${files.length} files; the biggest is ${path.basename(file)}, ${(most / MB).toFixed(1)} MB.`);
   if (all > 56 * MB || most > 28 * MB) {
-    console.error("That is too close to what the hosted page takes (64 MB in all, 32 MB a file). Lower `turns` or the last steps in library.json, or leave out some multiway pots.");
+    console.error("That is too close to what the hosted page takes (64 MB in all, 32 MB a file). Shorten the last steps in library.json or leave out some multiway pots.");
     process.exitCode = 1;
   }
 }

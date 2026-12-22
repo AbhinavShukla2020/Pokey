@@ -9,7 +9,7 @@
 // closest to the likeness that all flops together have, each counted as often as it is dealt (kernel mean matching). The
 // shares of the kinds that Study sorts by (ace-high, two-tone, paired and so on) are matched along with it.
 // Then averages of anything that changes smoothly with those facts come out nearly right. The set is nested: the first
-// 6, 12, 18 and 24 are each chosen as well as possible with the earlier ones kept, so a build stopped early is useful too.
+// 6, 12, 18, 24 and 36 are each chosen as well as possible with the earlier ones kept, so a build stopped early is useful too.
 // Nothing here depends on ranges, so the set stays when the strategy before the flop changes.
 import { pathToFileURL } from "node:url";
 import { name, parse, rank, suit } from "./web/js/cards.js";
@@ -89,9 +89,12 @@ const toAll = (y) => {
   return s / 22100;
 };
 
+/** Every flop also has quirks that its likeness to others does not explain, so no average should lean on a few of them. */
+const QUIRK = 0.3;
 /** Weights >= least with sum 1 that minimise w'Kw - 2w'p; also returns that minimum. */
 function fit(K, p, least) {
   const n = p.length;
+  K = K.map((r, i) => r.map((x, j) => (i === j ? x + QUIRK : x)));
   let w = Array(n).fill(1 / n);
   // Coordinate pairs: move weight from one flop to another as long as it helps.
   const g = (i) => K[i].reduce((s, k, j) => s + k * w[j], 0) - p[i];
@@ -172,13 +175,13 @@ export function choose(stages) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
-  const stages = [6, 12, 18, 24];
+  const stages = [6, 12, 18, 24, 36];
   const set = choose(stages);
   console.log(JSON.stringify(set));
   for (const n of stages) {
     const l = set.slice(0, n);
     const w = weigh(l);
-    console.log(`\n${n} flops: ` + l.map((b, i) => `${b} ${(100 * w[i]).toFixed(1)}`).join(", "));
+    console.log(`\n${n} flops, as good as ${(1 / w.reduce((s, x) => s + x * x, 0)).toFixed(1)} of even weight: ` + l.map((b, i) => `${b} ${(100 * w[i]).toFixed(1)}`).join(", "));
     console.log(Object.entries(shares(l, w)).map(([k, [a, b]]) => `${k} ${(100 * a).toFixed(1)}/${(100 * b).toFixed(1)}`).join(", "));
   }
 }

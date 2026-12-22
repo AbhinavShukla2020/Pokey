@@ -1,7 +1,9 @@
 //! `library PREFLOP.bin OUT_DIR [--plan] [--minutes N] [--only id,id] [--target 0.0025] [--max-gb 6] [--cap 20]`
 //!
-//! Solves the flops of `trainer/library.json` exactly and stores every flop decision for the trainer, plus the main
-//! turn decisions on a handful of turn cards for some of them.
+//! Solves the flops of `trainer/library.json` exactly, down to the last river, and stores every flop decision for the
+//! trainer. The app solves turns and rivers when they come, from the ranges a flop line ends with. For the first flops
+//! of the matchups under `turns` a handful of turn cards is solved here in the same way, only more exactly, so that
+//! there are turns to see at once.
 //!
 //! * Works through the `steps` in order, most useful first. A flop that is there, was solved with these very ranges
 //!   and bet sizes and is exact enough is skipped, so the build can be stopped at any time and started again; one
@@ -18,7 +20,7 @@ use flate2::{read::GzDecoder, write::GzEncoder, Compression};
 use pokey_bot::cards::*;
 use pokey_bot::game::Rake;
 use pokey_bot::solver::*;
-use pokey_engine::{library_sizes, Engine};
+use pokey_engine::{flop_sizes, turn_sizes, Engine};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -91,15 +93,15 @@ fn act(a: &Act, facing: bool) -> Value {
     }
 }
 
-struct Out<'a> {
-    s: &'a Solver,
+struct Out {
     hands: [Vec<usize>; 2],
-    /// Values are rounded to this many hundredths of a big blind: finer than the solution is exact.
-    grain: f32,
+    /// Weights in the ranges before the flop, in thousandths, as they are stored.
+    weights: [Vec<i32>; 2],
+    pot: i32,
     stack: i32,
     nodes: Vec<Value>,
     data: Vec<u8>,
-    /// Stored frequencies by steps, to know which hands still get to a later decision.
+    /// Stored frequencies by steps: who acts, and `[acts][hands]`.
     played: HashMap<String, (usize, Vec<u8>)>,
 }
 
@@ -107,81 +109,108 @@ fn name(steps: &[Step]) -> String {
     steps.iter().map(|x| format!("{x:?}.")).collect()
 }
 
-impl Out<'_> {
-    /// Hands that never take one of the actions on the way, as far as the stored frequencies tell.
-    fn gone(&self, steps: &[Step], p: usize) -> Vec<bool> {
-        let mut out = vec![false; self.hands[p].len()];
+impl Out {
+    /// A player's hands after these steps, worked out from the stored numbers exactly as the app does it.
+    fn reach(&self, steps: &[Step], p: usize) -> Vec<f32> {
+        let nh = self.hands[p].len();
+        let mut out: Vec<f32> = self.weights[p].iter().map(|&w| w as f32 / 1000.0).collect();
         for (k, s) in steps.iter().enumerate() {
-            let (Step::Act(a), Some((q, f))) = (s, self.played.get(&name(&steps[..k]))) else { continue };
-            if *q == p {
-                out.iter_mut().zip(&f[a * self.hands[p].len()..]).for_each(|(g, x)| *g |= *x == 0);
+            match s {
+                Step::Card(c) => (0..nh).filter(|&i| [COMBOS[self.hands[p][i]].0, COMBOS[self.hands[p][i]].1].contains(c)).for_each(|i| out[i] = 0.0),
+                Step::Act(a) => {
+                    let Some((q, f)) = self.played.get(&name(&steps[..k])) else { continue };
+                    if *q == p {
+                        for i in 0..nh {
+                            let all: u32 = (0..f.len() / nh).map(|b| f[b * nh + i] as u32).sum();
+                            out[i] *= f[a * nh + i] as f32 / all.max(1) as f32;
+                        }
+                    }
+                }
             }
         }
         out
     }
 
-    /// Store a node and return it with each action's overall frequency.
-    fn save(&mut self, steps: &[Step]) -> Option<(Probe, Vec<f32>)> {
-        let pr = self.s.probe(steps)?;
+    /// Store the decision `steps` into the solution `s`, which itself begins after `base`. Returns how often each
+    /// action is taken, or None where there is no decision: the hand is over or the next card has to come.
+    fn save(&mut self, s: &Solver, base: &[Step], steps: &[Step]) -> Option<Vec<f32>> {
+        let pr = s.probe(steps)?;
+        let at = [base, steps].concat();
         let (p, na, nh) = (pr.player, pr.acts.len(), self.hands[pr.player].len());
         let facing = pr.acts[0] == Act::Fold;
         let put = pr.put[p] as f32;
         let mut mix = vec![0.0; na];
         let (mut tot, mut ev) = (0.0, 0.0);
-        let gone = self.gone(steps, p);
-        let mut at: Vec<Option<&ProbeHand>> = vec![None; NC];
+        let here = self.reach(&at, p);
+        let mut by: Vec<Option<&ProbeHand>> = vec![None; NC];
         for h in &pr.hands {
-            at[h.combo] = Some(h);
+            by[h.combo] = Some(h);
             tot += h.reach;
             for a in 0..na {
                 mix[a] += h.reach * h.strategy[a];
                 ev += h.reach * h.strategy[a] * (h.values[a] + put);
             }
         }
-        let rows: Vec<Option<&ProbeHand>> = (0..nh).map(|i| at[self.hands[p][i]].filter(|_| !gone[i])).collect();
+        // A hand that never gets here, as far as the stored numbers tell, takes no room when packed.
+        let rows: Vec<Option<&ProbeHand>> = (0..nh).map(|i| by[self.hands[p][i]].filter(|_| here[i] > 0.0)).collect();
         let off = self.data.len();
         let freq: Vec<u8> = (0..na).flat_map(|a| rows.iter().map(move |h| h.map_or(0, |h| (h.strategy[a] * 200.0).round() as u8))).collect();
         self.data.extend(&freq);
-        self.played.insert(name(steps), (p, freq));
+        self.played.insert(name(&at), (p, freq));
+        // Values finer than a thousandth of the pot are finer than the solution is exact.
+        let grain = (self.pot as f32 / 1000.0).round().max(1.0);
         for a in 0..na {
             for h in &rows {
-                let v = h.map_or(i16::MIN, |h| (((h.values[a] + put) / self.grain).round() * self.grain).clamp(-32000.0, 32000.0) as i16);
+                let v = h.map_or(i16::MIN, |h| (((h.values[a] + put) / grain).round() * grain).clamp(-32000.0, 32000.0) as i16);
                 self.data.extend(v.to_le_bytes());
             }
         }
         mix.iter_mut().for_each(|x| *x /= tot.max(1e-9));
-        let r3 = |x: f32| ((x * 1000.0).round() / 1000.0) as f64;
+        let r3 = |x: f32| (x as f64 * 1000.0).round() / 1000.0;
         self.nodes.push(json!({
-            "s": steps.iter().map(|s| match s { Step::Act(i) => json!(i), Step::Card(c) => json!(card_name(*c)) }).collect::<Vec<_>>(),
+            "s": at.iter().map(|s| match s { Step::Act(i) => json!(i), Step::Card(c) => json!(card_name(*c)) }).collect::<Vec<_>>(),
             "p": p, "acts": pr.acts.iter().map(|a| act(a, facing)).collect::<Vec<_>>(),
             "off": off, "mix": mix.iter().map(|&x| r3(x)).collect::<Vec<_>>(), "ev": r3(ev / tot.max(1e-9) / 100.0),
         }));
-        Some((pr, mix))
+        Some(mix)
     }
 
-    /// Walk one street from a node; returns the lines that lead to the next card with their chance.
-    fn street(&mut self, steps: &mut Vec<Step>, chance: f32, min: f32, ends: &mut Vec<(Vec<Step>, f32)>) {
-        if chance < min {
-            return;
-        }
-        let Some((pr, mix)) = self.save(steps) else { return };
-        for (i, a) in pr.acts.iter().enumerate() {
-            let (put, other) = (pr.put[pr.player], pr.put[1 - pr.player]);
-            let closes = *a == Act::Call && (put < other || (put == other && pr.player == 1));
-            if *a == Act::Fold {
-                continue;
-            }
-            steps.push(Step::Act(i));
-            if closes {
-                // With all the money in there is nothing left to decide.
-                if other < self.stack {
-                    ends.push((steps.clone(), chance * mix[i]));
+    /// Every decision of the street from here on. Collects the lines that lead to the next card,
+    /// with their chance and the chips each player has put in.
+    fn street(&mut self, s: &Solver, base: &[Step], steps: &mut Vec<Step>, chance: f32, ends: &mut Vec<(Vec<Step>, f32, i32)>) {
+        let Some(mix) = self.save(s, base, steps) else {
+            if let Some((last, up)) = steps.split_last() {
+                let pr = s.inspect(up, false).unwrap();
+                let Step::Act(i) = last else { unreachable!() };
+                let put = pr.put[0].max(pr.put[1]);
+                if pr.acts[*i] == Act::Call && put < self.stack {
+                    ends.push((steps.clone(), chance, put));
                 }
-            } else {
-                self.street(steps, chance * mix[i].max(0.01), min, ends);
             }
+            return;
+        };
+        for (i, m) in mix.into_iter().enumerate() {
+            steps.push(Step::Act(i));
+            self.street(s, base, steps, chance * m, ends);
             steps.pop();
         }
+    }
+
+    /// Solve one turn after a flop line and store its decisions, with the ranges, sizes and pot that the app would use.
+    fn turn(&mut self, board: &[Card], line: &[Step], put: i32, card: Card) -> Option<f32> {
+        let base = [line, &[Step::Card(card)]].concat();
+        let ranges = [0, 1].map(|p| {
+            let r = self.reach(&base, p);
+            let top = r.iter().copied().fold(0.0, f32::max);
+            let mut out: Range = vec![0.0; NC];
+            self.hands[p].iter().zip(&r).filter(|x| *x.1 > top * 0.01).for_each(|(&c, x)| out[c] = x / top);
+            out
+        });
+        let spot = Spot { board: [board, &[card]].concat(), pot: self.pot + 2 * put, stacks: [self.stack - put; 2], bets: [0; 2], to_act: 0, raises: 0, ranges, rake: Rake::MICRO };
+        let mut s = Solver::new(spot, &turn_sizes(), &[])?;
+        let ex = s.solve(600, Duration::from_secs(120), 0.003);
+        self.street(&s, &base, &mut vec![], 1.0, &mut vec![]);
+        Some(ex)
     }
 }
 
@@ -215,7 +244,7 @@ fn turns(board: &[Card]) -> Vec<Card> {
 fn origin(m: &Match, board: &[Card]) -> (Value, [Vec<usize>; 2]) {
     let hands = [0, 1].map(|p| (0..NC).filter(|&c| m.ranges[p][c] > 0.0 && !board.contains(&COMBOS[c].0) && !board.contains(&COMBOS[c].1)).collect::<Vec<_>>());
     let w = |p: usize| hands[p].iter().map(|&c| (m.ranges[p][c] * 1000.0).round() as i32).collect::<Vec<_>>();
-    let z = library_sizes(m.stack as f32 / m.pot as f32);
+    let z = flop_sizes(m.stack as f32 / m.pot as f32);
     let r = |v: &[Vec<f32>; 3]| v.iter().map(|x| x.iter().map(|y| (*y as f64 * 100.0).round() / 100.0).collect::<Vec<_>>()).collect::<Vec<_>>();
     (json!({
         "line": m.line, "seats": m.seats, "pot": m.pot as f64 / 100.0, "stack": m.stack as f64 / 100.0, "hands": hands, "weights": [w(0), w(1)],
@@ -242,13 +271,14 @@ struct Job {
     m: usize,
     flop: String,
     file: PathBuf,
+    /// Store turns too.
     turns: bool,
 }
 
 fn solve(m: &Match, j: &Job, target: f32, cap: f32, max_gb: f32) -> Result<String, String> {
     let board = parse_cards(&j.flop)?;
     let (mut head, hands) = origin(m, &board);
-    let sizes = library_sizes(m.stack as f32 / m.pot as f32);
+    let sizes = flop_sizes(m.stack as f32 / m.pot as f32);
     let spot = Spot { board: board.clone(), pot: m.pot, stacks: [m.stack; 2], bets: [0; 2], to_act: 0, raises: 0, ranges: m.ranges.clone(), rake: Rake::MICRO };
     let t = Instant::now();
     let mut s = Solver::new(spot, &sizes, &[]).ok_or("a range is empty on this board")?;
@@ -260,28 +290,25 @@ fn solve(m: &Match, j: &Job, target: f32, cap: f32, max_gb: f32) -> Result<Strin
     if ex > WORST {
         return Err(format!("only within {:.2}% of the pot after {cap} minutes, not stored", ex * 100.0));
     }
-    let mut o = Out { s: &s, hands, grain: (m.pot as f32 / 1000.0).round().max(1.0), stack: m.stack, nodes: vec![], data: vec![], played: HashMap::new() };
+    let weights = [0, 1].map(|p| hands[p].iter().map(|&c| (m.ranges[p][c] * 1000.0).round() as i32).collect());
+    let mut o = Out { hands, weights, pot: m.pot, stack: m.stack, nodes: vec![], data: vec![], played: HashMap::new() };
     let mut ends = vec![];
-    o.street(&mut vec![], 1.0, 1e-4, &mut ends);
-    ends.sort_by(|a, b| b.1.total_cmp(&a.1));
-    let flop_nodes = o.nodes.len();
-    for (path, chance) in ends.iter().take(if j.turns { 3 } else { 0 }).filter(|x| x.1 > 0.05) {
-        for c in turns(&board) {
-            // Some suits are solved as the mirror image of another one.
-            let Some(c) = (0..4).map(|k| rank(c) as u8 * 4 + (c + k) % 4).find(|&c| {
-                !board.contains(&c) && s.inspect(&[&path[..], &[Step::Card(c)]].concat(), false).is_some()
-            }) else { continue };
-            let mut p = path.clone();
-            p.push(Step::Card(c));
-            if !o.played.contains_key(&name(&p)) {
-                o.street(&mut p, *chance, chance * 0.03, &mut vec![]);
+    o.street(&s, &[], &mut vec![], 1.0, &mut ends);
+    let (iters, ev, flop_nodes) = (s.iters, [s.ev(0) / 100.0, s.ev(1) / 100.0], o.nodes.len());
+    drop(s);
+    let mut worst = 0.0f32;
+    if j.turns {
+        ends.sort_by(|a, b| b.1.total_cmp(&a.1));
+        for (line, _, put) in ends.iter().take(2) {
+            for c in turns(&board) {
+                worst = worst.max(o.turn(&board, line, *put, c).unwrap_or(0.0));
             }
         }
     }
     let secs = t.elapsed().as_secs_f32();
     let more = json!({
-        "id": format!("{}-{}", m.id, j.flop), "match": m.id, "board": j.flop, "exploit": ex, "target": target, "turns": j.turns,
-        "iters": s.iters, "secs": secs.round(), "nodes": o.nodes, "ev": [s.ev(0) / 100.0, s.ev(1) / 100.0],
+        "id": format!("{}-{}", m.id, j.flop), "match": m.id, "board": j.flop, "exploit": ex, "target": target, "turns": j.turns, "turn_exploit": worst,
+        "iters": iters, "secs": secs.round(), "nodes": o.nodes, "ev": ev,
     });
     head.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
     let head = head.to_string().into_bytes();
@@ -298,7 +325,7 @@ fn solve(m: &Match, j: &Job, target: f32, cap: f32, max_gb: f32) -> Result<Strin
         let _ = std::fs::remove_file(&tmp);
         format!("cannot write {}: {e}", j.file.display())
     })?;
-    Ok(format!("{gb:.1} GB, {} rounds, within {:.2}% of the pot, {secs:.0} s, {} + {} decisions, {:.0} kB", s.iters, ex * 100.0, flop_nodes, o.nodes.len() - flop_nodes, b.len() as f32 / 1e3))
+    Ok(format!("{gb:.1} GB, {} rounds, within {:.2}% of the pot, {secs:.0} s, {} + {} decisions, {:.0} kB", iters, ex * 100.0, flop_nodes, o.nodes.len() - flop_nodes, b.len() as f32 / 1e3))
 }
 
 fn main() {
@@ -326,7 +353,9 @@ fn main() {
         }
     }
     let flops: Vec<&str> = plan["flops"].as_array().unwrap().iter().map(|x| x.as_str().unwrap()).collect();
-    let with_turns = plan["turns"].as_u64().unwrap() as usize;
+
+    let deep = plan["turns"]["flops"].as_u64().unwrap() as usize;
+    let with_turns: Vec<&str> = plan["turns"]["matches"].as_array().unwrap().iter().map(|x| x.as_str().unwrap()).collect();
 
     if a.iter().any(|x| x == "--plan") {
         println!("{:<11} {:<30} {:>7} {:>7} {:>6} {:>6} {:>5} {:>6}", "matchup", "line", "in 1000", "pot bb", "oop", "ip", "GB", "solved");
@@ -335,7 +364,7 @@ fn main() {
         for m in order {
             let board = parse_cards("Kd8c5h").unwrap(); // no two suits alike: the most a flop can need
             let spot = Spot { board, pot: m.pot, stacks: [m.stack; 2], bets: [0; 2], to_act: 0, raises: 0, ranges: m.ranges.clone(), rake: Rake::MICRO };
-            let gb = Solver::new(spot, &library_sizes(m.stack as f32 / m.pot as f32), &[]).unwrap().memory() as f32 / 1e9;
+            let gb = Solver::new(spot, &flop_sizes(m.stack as f32 / m.pot as f32), &[]).unwrap().memory() as f32 / 1e9;
             let done = flops.iter().filter(|f| good(&dir.join(format!("{}-{f}.bin", m.id)), &origin(m, &parse_cards(f).unwrap()).0, target, false)).count();
             let n = |p: usize| m.ranges[p].iter().sum::<f32>();
             println!("{:<11} {:<30} {:>7.1} {:>7.1} {:>6.0} {:>6.0} {gb:>5.1} {done:>6}", m.id, m.line.join(" "), m.often * 1000.0, m.pot as f32 / 100.0, n(0), n(1));
@@ -355,7 +384,7 @@ fn main() {
                 let Some(m) = ms.iter().position(|m| m.id == id) else { continue };
                 let file = dir.join(format!("{id}-{flop}.bin"));
                 if !jobs.iter().any(|j| j.file == file) {
-                    jobs.push(Job { m, flop: flop.to_string(), file, turns: k < with_turns });
+                    jobs.push(Job { m, flop: flop.to_string(), file, turns: k < deep && with_turns.contains(&id) });
                 }
             }
         }

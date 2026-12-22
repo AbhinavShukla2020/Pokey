@@ -10,8 +10,9 @@ const E = await import("../../web/js/engine.js");
 after(stopWorkers);
 const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg}: ${a} vs ${b}`);
 const sum = (a) => a.reduce((x, y) => x + y, 0);
-const index = await T.libraryIndex();
-// All stored flops get the cheap checks; live solving uses the one with the narrowest ranges.
+// A dozen flops spread over the library, or every one with LIBRARY=full; live solving uses the one with the narrowest ranges.
+const all = await T.libraryIndex();
+const index = process.env.LIBRARY === "full" ? all : all.filter((x, i) => i % Math.ceil(all.length / 12) === 0 || i === all.length - 1);
 const trees = [];
 for (const x of index) trees.push(await T.openFlop(x.id));
 const small = [...trees].sort((a, b) => a.hands[0].length * a.hands[1].length * (a.stack / a.pot) - b.hands[0].length * b.hands[1].length * (b.stack / b.pot))[0];
@@ -172,7 +173,9 @@ test("random lines run from the flop to showdown", { timeout: 60000 }, async () 
 });
 
 test("a turn solved live agrees with the stored one", { timeout: 60000 }, async () => {
-  const roots = small.nodes.filter((x) => typeof x.s.at(-1) === "string").slice(0, 3);
+  const turns = (t) => t.nodes.filter((x) => typeof x.s.at(-1) === "string");
+  const small = trees.filter((t) => turns(t).length).sort((a, b) => a.hands[0].length * a.hands[1].length - b.hands[0].length * b.hands[1].length)[0];
+  const roots = turns(small).slice(0, 3);
   assert.ok(roots.length);
   for (const x of roots) {
     const key = x.s.join(".");
