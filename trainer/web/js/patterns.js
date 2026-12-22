@@ -24,6 +24,8 @@ const RECENT = 180;
  * 3.4 was chosen over 3.1 on the same 320 simulated players: half as many ever read a wrong claim, narrow habits are named somewhat later. */
 const EARLY = { z: 2.5, falls: 4 };
 const CLEAR = { z: 3.4, falls: 6, met: 14 };
+/** Up to this many answers the usual rate is mostly our starting guess, so a clear pattern needs more: a third of the wrong claims came this early. */
+const YOUNG = { answers: 300, z: 4 };
 /** A pattern has to be this much above the usual rate to matter, however many answers there are. */
 const MATTERS = 0.08;
 
@@ -259,7 +261,7 @@ export function patterns(all, weights = new Map()) {
     const seen = spots && { of: spots.length, you: spots.filter((h) => t.x.kinds.includes(h.kind)).length, solver: sum(spots.map((h) => sum(h.x.map((a, i) => (t.x.kinds.includes(kindOf(a.t)) ? h.f[i] || 0 : 0))))) / 100 };
     const each = sum(falls.map(costOf)) / falls.length;
     found.push({
-      ...t.x, has: undefined, sure: strong(t) >= CLEAR.z && t.o >= CLEAR.falls && t.l.length >= CLEAR.met ? "sure" : "early", n: t.n, o: t.o, e: t.e, z: t.z, falls, seen,
+      ...t.x, has: undefined, sure: strong(t) >= (recent.length < YOUNG.answers ? YOUNG.z : CLEAR.z) && t.o >= CLEAR.falls && t.l.length >= CLEAR.met ? "sure" : "early", n: t.n, o: t.o, e: t.e, z: t.z, falls, seen,
       priced: falls.filter((h) => h.s && typeof h.l === "number").length, each,
       weight: (100 * more * sum(falls.map((h) => h.lost * share(h)))) / whole,
     });
