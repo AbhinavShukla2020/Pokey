@@ -270,27 +270,55 @@ const skillTone = (x, n) => (n < 10 ? "soft" : x >= 85 ? "ok" : x >= 65 ? "warn"
 /** The action buttons with the solver's shares on them, for the dock under the table. */
 const told = (e) => toldActs(e.d.acts, e.d.freq, { ev: settings().showEv && e.d.ev, pot: potOf(e.d), chosen: e.i });
 
-/** One line of a hand's story as {who, what, fold}, or null for a line that is not an action. */
+/** One line of a hand's story as {who, t, to, jam}, or null for a line that is not an action. */
 function step(t) {
-  const m = /^(\S+) (folds|checks|calls|(?:bets|raises to) (\S+?))(, all-in)?$/.exec(t);
-  return m && { who: m[1], what: m[3] || m[2].replace(/s$/, ""), fold: m[2] === "folds", up: !!m[3], jam: !!m[4] };
+  const m = /^(\S+) (folds|checks|calls|bets|raises to)(?: (\S+?))?(, all-in)?$/.exec(t);
+  return m && { who: m[1], t: { folds: "f", checks: "x", calls: "c", bets: "b", "raises to": "r" }[m[2]], to: m[3], jam: !!m[4] };
 }
-/** How the hand got here: who did what in turn before the flop, and a column for each street after it. */
-function way(d) {
-  const line = (x) => h("li", { class: x.fold ? "fold" : x.up ? "up" : "" }, h("span", x.who), h("b", x.jam ? [x.up && h("span.pr-wide", x.what + " "), "all-in"] : x.what));
-  if (!d.street) {
-    let xs = d.history.map(step).filter(Boolean);
-    if (xs.length > 7) xs = xs.filter((x) => !x.fold).slice(-7);
-    return h("ol.pr-seats", xs.map(line), h("li.you", h("span", d.seats[d.hero.seat].name), h("b", "you")));
+/** A street's actions in words: [{who, says, up}], neighbouring folds as one, the player as "You". */
+function inWords(xs, me, pre) {
+  const out = [];
+  let raises = pre ? 1 : 0;
+  for (const x of xs) {
+    const you = x.who === me;
+    const v = (a) => (you ? a : a + "s");
+    if (x.t === "f") {
+      const last = out.at(-1);
+      if (last?.folds) last.folds.push(x.who);
+      else out.push({ folds: [x.who] });
+      continue;
+    }
+    let says;
+    if (x.t === "x") says = v("check");
+    else if (x.t === "c") says = pre && raises === 1 ? v("limp") : v("call");
+    else {
+      raises++;
+      const how = x.t === "b" ? v("bet") : pre && raises > 2 ? `${raises}-${v("bet")} to` : pre && !out.some((y) => y.limp) ? `${v("open")} to` : `${v("raise")} to`;
+      says = `${how} ${x.to} bb`;
+    }
+    if (x.jam) says += ", all-in";
+    out.push({ who: you ? "You" : x.who, says, up: x.t === "b" || x.t === "r", limp: x.t === "c" && pre && raises === 1 });
   }
+  for (const x of out) if (x.folds) Object.assign(x, { who: x.folds.length > 1 ? `${x.folds.slice(0, -1).join(", ")} and ${x.folds.at(-1)}` : x.folds[0], says: x.folds.length > 1 ? "fold" : "folds" });
+  return out;
+}
+/** How the hand got here, in words: before the flop, then street by street. */
+function way(d) {
+  const me = d.seats[d.hero.seat].name;
+  const line = (x) => h("li", { class: x.folds ? "fold" : x.up ? "up" : "" }, h("b", x.who), " ", h("span", x.says));
+  const turn = () => h("li.you", h("b", "Your turn"));
+  if (!d.street) return h("ol.pr-seats", inWords(d.history.map(step).filter(Boolean), me, true).map(line), turn());
   const streets = [{ name: "Preflop", cards: "", xs: [] }];
   for (const t of d.history) {
     const m = /^(Flop|Turn|River) (.*)$/.exec(t);
     if (m) streets.push({ name: m[1], cards: m[2], xs: [] });
-    else streets.at(-1).xs.push(step(t) || { who: t, what: "" });
+    else {
+      const x = step(t);
+      if (x) streets.at(-1).xs.push(x);
+    }
   }
   return h("ol.pr-streets", streets.map((x, i) => h("li", h("h4", x.name), x.cards && h("span.pr-dealt", x.cards), i > 0 && h("span.cards.pr-wide", { "aria-hidden": "true" }, (i === 1 ? d.board.slice(0, 3) : d.board.slice(i + 1, i + 2)).map((c) => card(c, { small: true }))),
-    h("ol", x.xs.filter((y) => !y.fold).map(line), i === streets.length - 1 && h("li.you", h("span", d.seats[d.hero.seat].name), h("b", "you"))))));
+    h("ol", inWords(x.xs, me, i === 0).filter((y) => !y.folds).map(line), i === streets.length - 1 && turn()))));
 }
 
 /** Everything about one answer. The solver's shares are on the action tiles (`told`); under the verdict is room for words. `more` holds the buttons that only make sense while practising. */
