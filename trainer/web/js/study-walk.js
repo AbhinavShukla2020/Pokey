@@ -254,7 +254,7 @@ export function walk(el, o) {
     const tab = h("div.wk-tab");
     const tabs = [["over", "Overview"], ["hands", "Hands"], ["kinds", "Breakdown"], ["eq", "Equity"], v.street < 3 && ["next", "Cards"]].filter(Boolean);
     if (pos.tab !== "filter" && !tabs.some(([t]) => t === pos.tab)) pos.tab = "over";
-    const pickTab = seg(tabs, pos.tab, (t) => { pos.tab = t; drawTools(); drawTab(); }, "What to look at");
+    const pickTab = seg(tabs, pos.tab, (t) => { pos.tab = t; drawTools(); drawTab(); }, "What to look at", "tabs");
     // Under the chart: the hand picked, or what the colours mean.
     const readout = h("p.soft.small.readout.num");
     const drawTab = () => {

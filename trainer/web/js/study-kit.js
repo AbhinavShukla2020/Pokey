@@ -15,9 +15,13 @@ export const ev2 = (x) => (Math.abs(x) < 0.005 ? "0.00" : x.toFixed(2));
 export const count = (n) => `${n < 20 ? bb(Math.round(n * 10) / 10) : n.toFixed(0)} combos`;
 
 /** A row of choices of which exactly one is on. opts: [[value, label]] */
-export function seg(opts, value, onPick, label) {
-  const el = h("div.seg", { role: "group", "aria-label": label });
-  const paint = (v) => [...el.children].forEach((b, i) => b.setAttribute("aria-pressed", String(opts[i][0] === v)));
+export function seg(opts, value, onPick, label, look = "seg") {
+  const el = h("div." + look, { role: "group", "aria-label": label });
+  const paint = (v) => [...el.children].forEach((b, i) => {
+    const on = opts[i][0] === v;
+    b.setAttribute("aria-pressed", String(on));
+    if (on && el.scrollWidth > el.clientWidth) el.scrollLeft = b.offsetLeft - (el.clientWidth - b.offsetWidth) / 2;
+  });
   opts.forEach(([v, t]) => el.append(h("button", { type: "button", onclick: () => { paint(v); onPick(v); } }, t)));
   paint(value);
   el.set = paint;
@@ -40,9 +44,9 @@ export function strip(items, keep) {
       const n = x.acts.length + (x.custom ? 1 : 0);
       return h("div.st", { class: `${cls}${n > 2 ? " wide" : ""}${n === 3 ? " three" : n > 4 ? " more" : ""}`, role: "group", "aria-label": x.who },
         h("button.st-head", { type: "button", "aria-current": x.now ? "step" : undefined, "aria-label": `${x.who}, ${x.stack} behind. Look at this decision`, onclick: x.onView }, head(x, x.who, x.stack)),
-        h("div.st-acts", x.acts.map((a, i) => h("button.st-act", { type: "button", "aria-pressed": String(x.chosen === i), "aria-label": `${x.who}: ${actLabel(a, { pot: x.pot })}${x.freq ? ", " + share(x.freq[i]) : ""}`, onclick: () => x.onPick(i) },
-          h("i", { style: { background: actColor(a, x.acts) } }), h("span", actLabel(a, { pot: x.pot }).replace("Raise to", "Raise")), x.freq && h("em.num", x.freq[i] > 0 && x.freq[i] < 0.005 ? "<1%" : pct(x.freq[i])))),
-          x.custom && h("div.st-act", { "aria-current": "true" }, h("i", { style: { background: "var(--bet1)" } }), h("span", x.custom.replace("Raise to", "Raise")))));
+        h("div.st-acts", x.acts.map((a, i) => h("button.st-act", { type: "button", "aria-pressed": String(x.chosen === i), "aria-label": `${x.who}: ${actLabel(a, { pot: x.pot })}${x.freq ? ", " + share(x.freq[i]) : ""}`, style: { "--c": actColor(a, x.acts) }, onclick: () => x.onPick(i) },
+          h("i"), h("span", actLabel(a, { pot: x.pot }).replace("Raise to", "Raise")), x.freq && h("em.num", x.freq[i] > 0 && x.freq[i] < 0.005 ? "<1%" : pct(x.freq[i])))),
+          x.custom && h("div.st-act", { "aria-current": "true", style: { "--c": "var(--bet1)" } }, h("i"), h("span", x.custom.replace("Raise to", "Raise")))));
     }
     const kind = x.wait ? "wait" : x.board ? "dealt" : "end";
     return h("button.st", { type: "button", class: `${kind} ${cls}`, "aria-current": x.now ? "step" : undefined, "aria-label": x.wait ? `${x.wait}. ${x.hint}` : x.board ? `${x.title}. ${x.hint || ""}` : `${x.end}, ${x.sub}`, title: x.hint, onclick: x.onView },
