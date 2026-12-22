@@ -9,6 +9,7 @@ For whoever picks this up, on this machine or another. `CONTRACT.md` has the int
 
 `bot/data/cache/buckets-v1.bin` (202 MB) is not in git; the bot builds it on first use.
 `trainer/web/data/flops/*.bin` are built with `trainer/engine/src/bin/library.rs`, then `node trainer/index.mjs`.
+`trainer/web/data/multi/` (pots with 3 to 8 players) is rebuilt by `trainer/jobs.sh multi`: it solves what the strategy or the solver has changed, skips the rest and writes its own index. `SAMPLE=1` keeps to a dozen spots.
 
 ## Parts
 
@@ -19,6 +20,7 @@ For whoever picks this up, on this machine or another. `CONTRACT.md` has the int
 | Study | `web/js/{study-kit,study-preflop,rangepicker}.js` | part written; no `study.js` screen yet |
 | Tutor and progress | `web/js/{ai,tutor-facts,leaks}.js` | part written; no `tutor.js` or `progress.js` yet |
 | Home, Learn, tools | `web/js/{theory,tools,hhparse,pages}.js`, `test/handhistory.test.mjs` | part written; no screens yet |
+| Multiway pots | `web/js/multiway*.js`, `web/css/multiway.css`, `engine/src/bin/multilib.rs`, `test/multiway/` | drill, study view, lessons; library is a small sample |
 | Practice | `web/js/{drills,practice}.js` | not on disk yet |
 | Any-flop solver in the browser | `engine/` | planned, nothing written |
 | Play against bots | `web/js/{play,dealer}.js`, `engine/src/table.rs` | planned, nothing written |

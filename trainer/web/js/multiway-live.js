@@ -33,6 +33,7 @@ function onFlops(match, draw) {
   return out;
 }
 
+const WORD = ["none", "one", "two", "three", "four", "five", "six", "seven"];
 const mean = (l) => sum(l) / (l.length || 1);
 const who = (pot, name) => and(pot.names.filter((n) => n !== name));
 const line = (title, v, mix = v.mix, note) => h("div.mw-row", h("b", title), mixLine(mix, v.acts, v.pot), note && h("small.num", note));
@@ -49,8 +50,8 @@ export function mwBet({ match, seat }) {
     const [ka, kb] = [byKind(a), byKind(b)];
     const air = (k, v) => (k.air ? betShare(v, k.air.mix) : 0);
     return [h("div.mw-rows", line(`Against ${who(solo, seat)}`, b, b.mix, `bets ${pct(betShare(b))}`), line(`Against ${who(multi, seat)}`, a, a.mix, `bets ${pct(betShare(a))}`)),
-      h("p", `With nothing at all, no pair and no draw, ${seat} bets ${pct(air(kb, b))} of the time against one opponent and ${pct(air(ka, a))} against ${multi.names.length - 1}.`),
-      all.length > 1 && h("p.soft", `Over the ${all.length} flops shown here, ${seat} bets ${pct(mb)} of the time against one opponent and ${pct(ma)} against ${multi.names.length - 1}: ${than(ma, mb)} with more players in.`), exact(a, b)];
+      h("p", `With nothing at all, no pair and no draw, ${seat} bets ${pct(air(kb, b))} of the time against one opponent and ${pct(air(ka, a))} against ${WORD[multi.names.length - 1]}.`),
+      all.length > 1 && h("p.soft", `Over the ${all.length} flops shown here, ${seat} bets ${pct(mb)} of the time against one opponent and ${pct(ma)} against ${WORD[multi.names.length - 1]}: ${than(ma, mb)} with more players in.`), exact(a, b)];
   });
 }
 
@@ -108,7 +109,7 @@ export function mwShare({ match, seat }) {
       return h("div.mw-share", h("h3", title), l.map((v) => h("div", h("span", `${v.name} folds`), h("span.mw-track", h("i", { style: { width: pct(foldShare(v)) } })), h("b.num", pct(foldShare(v))))),
         h("p.num", l.length > 1 ? `All fold: ${l.map((v) => pct(foldShare(v))).join(" x ")} = ` : "The bet wins at once ", h("b", pct(all)), l.length > 1 ? " of the time." : " of the time.", ` A bluff of ${Math.round((x.a.to / x.v.pot) * 100)}% of the pot with no equity needs ${pct(need)}.`));
     };
-    return [h("div.mw-two", block(s, `${who(solo, seat)} alone`), block(m, `${who(multi, seat)} together`)), h("p.soft", "A little less than the product is exact, because the players cannot hold the same cards. The solver's bluffs have some equity, so they can do with fewer folds."), exact(m.next, s.next)];
+    return [h("div.mw-two", block(s, `${who(solo, seat)} alone`), block(m, `${who(multi, seat)} together`)), h("p.soft", "A little less than the product is exact, because the players cannot hold the same cards. Before the river the two figures need not match: a bluff has some equity of its own, and a caller still has the later streets to get through."), exact(m.next, s.next)];
   });
 }
 
@@ -128,6 +129,6 @@ export async function multiQuestion({ multi: q, hand }) {
   const good = y.ev.map((_, i) => !judge(y.ev, limits, i).sure);
   const best = y.ev.indexOf(Math.max(...y.ev));
   return { acts: v.acts, freq: y.freq, options: v.acts.map((a) => actLabel(a, { pot: v.pot })), good,
-    why: `You have ${read(COMBOS[c], v.board).label}. ${v.acts.map((a, i) => `${actLabel(a, { pot: v.pot })} is worth ${y.ev[i].toFixed(2)} bb`).join(", ")}. ${good.filter(Boolean).length > 1 ? "More than one answer counts, because this solution cannot tell them apart." : `${actLabel(v.acts[best], { pot: v.pot })} is clearly best.`}` };
+    why: `You have ${read(COMBOS[c], v.board).label}. What each choice is worth: ${v.acts.map((a, i) => `${actLabel(a, { pot: v.pot }).toLowerCase()} ${y.ev[i].toFixed(2)} bb`).join(", ")}. ${good.filter(Boolean).length > 1 ? "More than one answer counts, because this solution cannot tell them apart." : `${actLabel(v.acts[best], { pot: v.pot })} is clearly best.`}` };
 }
 

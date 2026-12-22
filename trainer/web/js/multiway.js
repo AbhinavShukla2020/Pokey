@@ -74,6 +74,7 @@ function places(pot, plan) {
 async function deal(d, opt = {}) {
   const pots = POTS.filter((x) => !d.plan.kind || x.kind === d.plan.kind);
   const lv = LEVELS[clamp(Math.round(opt.level || 2), 1, 3)];
+  const near = Math.random() < NEAR;
   for (let go = 0; go < 24; go++) {
     if (opt.signal?.aborted) throw new Error("cancelled");
     const e = pick(pots);
@@ -86,7 +87,8 @@ async function deal(d, opt = {}) {
     const top = reach.reduce((a, b) => Math.max(a, b), 0);
     const hands = [...v.hands].filter(([c, x]) => reach[c] > top * 0.1 && sound(v, x) && (!d.hands || d.hands(c, v)) && !opt.avoid?.has(`${key}:${cardsText(COMBOS[c])}`));
     const clear = hands.filter(([, x]) => x.ev.some((_, i) => judge(x.ev, x.ev.map((_, j) => v.margin(x, j)), i).sure));
-    const from = clear.length > 5 && Math.random() > NEAR ? clear : hands;
+    if (!near && go < 12 && clear.length < 6) continue; // nothing to get wrong here; look for another place first
+    const from = !near && clear.length > 5 ? clear : hands;
     if (!from.length) continue;
     const hard = from.map(([, x]) => hardness(v, x));
     const j = draw(from.map(([c], i) => reach[c] * lv[hard[i]]));
@@ -138,8 +140,8 @@ export async function similarMulti(a, opt = {}) {
 
 const make = (id, nm, weight, street, blurb, plan) => ({ id, name: nm, group: "Multiway pots", street, blurb, weight, plan, quick: true, multi: true, make: (opt) => deal({ id, plan }, opt) });
 export const MULTI_DRILLS = [
-  make("mw-bet", "Betting into a crowd", 0.9, 1, "Two or more opponents, no bet yet. Bet or check.", { street: [1], facing: "check" }),
-  make("mw-face", "Facing a bet, others still in", 0.9, 1, "Somebody bets and you are not the only one left. Fold, call or raise.", { street: [1], facing: "bet" }),
+  make("mw-bet", "Betting into a crowd", 0.9, 1, "Two or more opponents, no bet yet. Bet or check.", { facing: "check" }),
+  make("mw-face", "Facing a bet, others still in", 0.9, 1, "Somebody bets and you are not the only one left. Fold, call or raise.", { facing: "bet" }),
   make("mw-limp", "Limped pots", 0.7, 1, "Several players see the flop cheaply. Every kind of decision.", { kind: "limped pot" }),
   make("mw-late", "Multiway turns and rivers", 0.8, 2, "Still three or more players after the flop.", { street: [2, 3] }),
 ].map((d) => ({ ...d, available: POTS.some((x) => (!d.plan.kind || x.kind === d.plan.kind) && (!d.plan.street || x.streets.some(([b]) => d.plan.street.includes(b.length / 2 - 2)))) }));

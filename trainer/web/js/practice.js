@@ -329,7 +329,7 @@ function feedback(e, { onSimilar, onStar, brief } = {}) {
   const { d, i, g } = e;
   const opt = settings();
   const top = d.freq.indexOf(Math.max(...d.freq));
-  const cost = g.loss !== null ? (g.loss < 0.005 ? "No EV lost" : g.close ? `Too close to call: ${g.loss.toFixed(2)} bb, less than this solution can tell apart` : g.score === 100 ? (g.share < 0.005 ? `Too close to matter: ${g.loss.toFixed(2)} bb` : `The solver does this ${pct(d.freq[i])} of the time, worth ${g.loss.toFixed(2)} bb less`) : `Costs ${g.loss.toFixed(2)} bb, ${pct(g.loss / d.pot, g.loss / d.pot < 0.1 ? 1 : 0)} of the pot`) : `The solver does this ${d.freq[i] < 0.005 ? "almost never" : pct(d.freq[i]) + " of the time"}`;
+  const cost = g.loss !== null ? (g.loss < 0.005 ? "No EV lost" : g.close ? `Worth ${g.loss.toFixed(2)} bb less, within the margin` : g.score === 100 ? (g.share < 0.005 ? `Too close to matter: ${g.loss.toFixed(2)} bb` : `The solver does this ${pct(d.freq[i])} of the time, worth ${g.loss.toFixed(2)} bb less`) : `Costs ${g.loss.toFixed(2)} bb, ${pct(g.loss / d.pot, g.loss / d.pot < 0.1 ? 1 : 0)} of the pot`) : `The solver does this ${d.freq[i] < 0.005 ? "almost never" : pct(d.freq[i]) + " of the time"}`;
   hush();
   const coach = (coaching = coachPanel({ kind: "decision", decision: d, chosen: i }, { score: g.score, auto: !brief }));
   const tools = h("div.wrap.pr-tools");

@@ -1,4 +1,4 @@
-//! `multilib BLUEPRINT.bin CACHE_DIR OUT_DIR [--list] [--sample] [--threads 3] [--effort 1] [--only id,id] [--minutes 600]`
+//! `multilib BLUEPRINT.bin CACHE_DIR OUT_DIR [--list] [--sample] [--threads 3] [--effort 1] [--only id,id] [--minutes 6000]`
 //!
 //! Solves common pots with three to eight players and stores them for the trainer, one file per flop,
 //! with the most likely turns and rivers after it. Phones are too slow to solve these themselves.
@@ -38,7 +38,7 @@ mod multi {
 use multi::Multi;
 
 /// Counts towards whether a stored file is still good: raise it when the format or the plan changes.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
 struct Match {
     id: &'static str,
@@ -247,13 +247,13 @@ impl Out {
         let m = Multi::new(base, board, ranges, RAKE, &[])?;
         let river = board.len() == 5;
         // Work in iterations, not seconds: a busy machine must not make a worse library.
-        let iters = (effort * if river { 12_000.0 } else { 6_000.0 }) as u32;
+        let iters = (effort * if river { 60_000.0 } else { 40_000.0 }) as u32;
         m.solve(bk, iters, Duration::from_secs(36_000), 1);
         let solved = t.elapsed();
         let pot = base.pot() as f64;
         println!("    {} {} its in {solved:.0?}, {} nodes", cards_name(board), m.iterations(), m.nodes.len());
         // The attacker needs time too: with too little the gain comes out too small and the solve looks too good.
-        let hunt = if river { 20_000 } else { 6_000 };
+        let hunt = (effort * if river { 16_000.0 } else { 6_000.0 }) as u32;
         let gains: Vec<_> = live.iter().map(|&p| if base.can_act(p) { m.gain(bk, p, hunt, 9) } else { Default::default() }).collect();
         let checked = t.elapsed() - solved;
         println!("    {} solved in {solved:.0?}, checked in {checked:.0?}", cards_name(board));
@@ -262,7 +262,7 @@ impl Out {
         let worst = gain.iter().copied().fold(0.0, f64::max);
         let k = board.len() - 2;
         self.worst[k] = self.worst[k].max(worst);
-        let worth = m.worth(bk, if river { 12_000 } else { 24_000 }, 5);
+        let worth = m.worth(bk, [12_000, 24_000, 60_000][board.len() - 3], 5);
         let priced = t.elapsed() - solved - checked;
 
         let dead = mask(board);
@@ -395,7 +395,7 @@ fn main() {
     let bk = Buckets::load_or_build(Path::new(&a[2]));
     let t0 = Instant::now();
     let minutes = num("--minutes", 6000.0);
-    let (turn_lines, turn_cards, river_lines, river_cards) = if sample { (1, 2, 1, 1) } else { (2, 3, 1, 2) };
+    let (turn_lines, turn_cards, river_lines, river_cards) = if sample { (1, 1, 1, 1) } else { (2, 3, 1, 2) };
     let mut skipped = vec![];
     // Breadth first: one flop for every matchup, then the next.
     for round in 0..BOARDS.len() {

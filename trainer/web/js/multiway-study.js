@@ -8,6 +8,8 @@ import { tiles, mixLine } from "./study-kit.js";
 import { accuracyTag, betShare, byKind, checkedTo, exactness, kindNames, label, makeup, multiIndex, openPot } from "./multiway-lib.js";
 import { legend, rangeOf } from "./multiway.js";
 
+/** "bets 33%", "folds": what somebody did. */
+const did = (n, i) => label(n, n.acts[i]).toLowerCase().replace(/^[a-z]+/, "$&s");
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
 const main = (q) => q.indexOf(Math.max(...q));
 const ORDER = ["raised pot", "3-bet pot", "limped pot", "heads-up"];
@@ -79,8 +81,9 @@ async function view(el, opt, ctx, x, ix) {
     const crumb = (kids, on, now) => h("button.mw-step", { type: "button", "aria-current": now ? "step" : undefined, onclick: on }, kids);
     fill(trailBar, crumb([cardRow(pot.cards, { small: true })], () => go(pot.node(0)), !steps.length),
       steps.map((t) => (t.card !== undefined ? crumb([card(t.card, { small: true })], () => go(pot.node(t.k)), false)
-        : crumb([h("b", t.node.name), " ", label(t.node, t.node.acts[t.i]).toLowerCase()], () => go(t.node), false))),
-      crumb([h("b", v.name), cards ? ` ${label(v, v.acts[cards.i]).toLowerCase()}` : " to act"], () => go(v), true));
+        : crumb([h("b", t.node.name), " ", did(t.node, t.i)], () => go(t.node), false))),
+      crumb([h("b", v.name), cards ? ` ${did(v, cards.i)}` : " to act"], () => go(v), true));
+    trailBar.scrollLeft = trailBar.scrollWidth;
 
     fill(seats, pot.names.map((nm, i) => h("button.mw-seat", { type: "button", class: `${v.in[i] ? "" : "out"} ${i === v.p ? "acts" : ""}`, disabled: !v.in[i], "aria-pressed": String(i === q), onclick: () => ((who = i), draw()) },
       h("b", nm), h("span.mw-eq.num", v.in[i] ? pct(v.eq[i]) : ""), h("small", v.in[i] ? "equity" : "folded"),
@@ -109,7 +112,7 @@ async function view(el, opt, ctx, x, ix) {
 
   /** Everybody's strategy: this street so far, now, and what most often comes next. */
   function everybody() {
-    const row = (n, i, cls) => h("button.mw-row", { type: "button", class: cls, onclick: () => go(n) }, h("b", n.name), mixLine(n.mix, n.acts, n.pot), h("small", i === null ? "now" : `${cls === "past" ? "did" : "mostly"} ${label(n, n.acts[i]).toLowerCase()}`));
+    const row = (n, i, cls) => h("button.mw-row", { type: "button", class: cls, onclick: () => go(n) }, h("b", n.name), mixLine(n.mix, n.acts, n.pot), h("small", i === null ? "now" : `${cls === "past" ? "" : "mostly "}${did(n, i)}`));
     const rows = v.path.map((i, j) => row(pot.node(v.k, v.path.slice(0, j)), i, "past"));
     rows.push(row(v, null, "now"));
     let n = v;
@@ -150,7 +153,7 @@ async function view(el, opt, ctx, x, ix) {
     return box;
   }
 
-  fill(el, h("div.mw", trailBar, seats, mainEl, side));
+  fill(el, h("div.mw", trailBar, h("div.mw-who", seats, h("p.soft", "Percentages are equity: how often each player would win if the rest were dealt out now.")), mainEl, side));
   draw();
   return null;
 }
