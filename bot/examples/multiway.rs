@@ -38,6 +38,7 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     let bk = Buckets::load_or_build(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/cache"));
     let num = |i: usize| a.get(i).map_or(1.0, |x| x.parse::<f32>().unwrap());
+    let effort = a.get(3).and_then(|x| x.parse::<f32>().ok()).unwrap_or(0.0).max(10_000.0) as u32;
     let (n, secs) = (num(2) as usize, Duration::from_secs_f32(num(3)));
     let mut r = Rng::new(5);
     let mut deal = |k: usize| {
@@ -84,7 +85,7 @@ fn main() {
                         });
                         *l = (full.ev(q) - x.ev(q)) / (2 * put) as f32 * 100.0;
                     }
-                    let g: Vec<f64> = (0..2).map(|p| m.gain(&bk, p, secs, 9) / (2 * put) as f64 * 100.0).collect();
+                    let g: Vec<f64> = (0..2).map(|p| m.gain(&bk, p, effort, 9).total / (2 * put) as f64 * 100.0).collect();
                     println!("{name} {} spr {:.1}: {} its, loses {:+.2}% / {:+.2}% of pot (exact to {:.2}%), attackers gain {:+.2}% / {:+.2}%", cards_name(&board), (stack - put) as f32 / (2 * put) as f32, m.iterations(), loss[0], loss[1], err * 100.0, g[0], g[1]);
                 }
             }
@@ -114,7 +115,7 @@ fn main() {
                     b.lock(&path, |c, a| play[c].as_ref().map_or(1.0, |p| p[me.act[..me.n].iter().position(|x| *x == b_act(&st, a)).unwrap()]));
                 }
                 let mut say = |m: &Multi, which: usize| {
-                    let g: Vec<f64> = (0..k).map(|p| m.gain(&bk, p, Duration::from_secs(2), 9) / s.pot() as f64 * 100.0).collect();
+                    let g: Vec<f64> = (0..k).map(|p| m.gain(&bk, p, 40_000, 9).total / s.pot() as f64 * 100.0).collect();
                     sums[which] += g.iter().sum::<f64>();
                     g.iter().map(|x| format!("{x:+.2}%")).collect::<Vec<_>>().join(" ")
                 };
@@ -125,27 +126,41 @@ fn main() {
             println!("average: solver {:.2}% of pot, blueprint {:.2}%", sums[0] / count as f64, sums[1] / count as f64);
         }
         "field" => {
-            for cards in [4, 3] {
-                let mut sums = [0.0; 3];
-                let mut count = 0;
-                for i in 0..n {
-                    let k = 3 + i % 2;
-                    let board = deal(cards);
-                    let (put, stack) = [(250, 10000), (900, 10000), (500, 4000)][i % 3];
-                    let s = table(k, cards as u8 - 2, put, stack);
-                    let ranges: Vec<Range> = (0..k).map(|p| parse_range([OOP, TIGHT, IP, OOP][p]).unwrap()).collect();
-                    for (j, its) in [10_000, 40_000, 160_000].into_iter().enumerate() {
-                        let t = std::time::Instant::now();
-                        let m = Multi::new(s, &board, &ranges, Rake::MICRO, &[]).unwrap();
-                        m.solve(&bk, its, Duration::from_secs(600), 1);
-                        let took = t.elapsed();
-                        let g: Vec<f64> = (0..k).map(|p| m.gain(&bk, p, secs, 9) / s.pot() as f64 * 100.0).collect();
-                        sums[j] += g.iter().sum::<f64>();
-                        println!("{k} players {} spr {:.1}: {its} its in {took:.1?}, each could gain {} of pot", cards_name(&board), (stack - put) as f32 / s.pot() as f32, g.iter().map(|x| format!("{x:+.2}%")).collect::<Vec<_>>().join(" "));
+            // field SPOTS ATTACK_ITERATIONS PLAYERS STREETS EFFORTS (iterations, or seconds like 8s)
+            let list = |i: usize, d: &str| a.get(i).map_or(d, |x| x).split(',').map(|x| x.parse::<u32>().unwrap()).collect::<Vec<_>>();
+            for street in list(5, "2,1") {
+                for k in list(4, "3,4").into_iter().map(|k| k as usize) {
+                    let efforts: Vec<&str> = a.get(6).map_or("2s,8s,30s", |x| x).split(',').collect();
+                    let mut sums = vec![[0.0; 5]; efforts.len()];
+                    let mut r = Rng::new(street as u64 * 100 + k as u64);
+                    for i in 0..n {
+                        let mut deck: Vec<u8> = (0..52).collect();
+                        r.partial_shuffle(&mut deck, 5);
+                        let board = &deck[..street as usize + 2];
+                        let (put, stack) = [(250, 10000), (900, 10000), (500, 4000)][i % 3];
+                        let s = table(k, street as u8, put, stack);
+                        let ranges: Vec<Range> = (0..k).map(|p| parse_range([OOP, TIGHT, IP][p % 3]).unwrap()).collect();
+                        for (j, &effort_name) in efforts.iter().enumerate() {
+                            let (its, limit) = match effort_name.strip_suffix('s') {
+                                Some(x) => (u32::MAX, x.parse().unwrap()),
+                                None => (effort_name.parse().unwrap(), 3600.0),
+                            };
+                            let t = std::time::Instant::now();
+                            let m = Multi::new(s, board, &ranges, Rake::MICRO, &[]).unwrap();
+                            m.solve(&bk, its, Duration::from_secs_f32(limit), 1);
+                            let its = m.iterations();
+                            let took = t.elapsed();
+                            let g: Vec<_> = (0..k).map(|p| m.gain(&bk, p, effort, 9)).collect();
+                            let mean = |f: &dyn Fn(&pokey_bot::multi::Gain) -> f64| g.iter().map(f).sum::<f64>() / k as f64;
+                            let x = [mean(&|g| g.total / s.pot() as f64 * 100.0), mean(&|g| g.street / s.pot() as f64 * 100.0), mean(&|g| g.unknown * 100.0), took.as_secs_f64(), g.iter().map(|g| g.total / s.pot() as f64 * 100.0).fold(f64::MIN, f64::max)];
+                            (0..5).for_each(|i| sums[j][i] += x[i] / n as f64);
+                            println!("street {street}, {k} players {} spr {:.1}: {its} its in {took:.1?}, gain {:.2}% of pot (worst player {:.2}%; {:.2}% on this street alone), {:.1}% unknown, {} blocks", cards_name(board), (stack - put) as f32 / s.pot() as f32, x[0], x[4], x[1], x[2], m.blocks());
+                        }
                     }
-                    count += k;
+                    for (e, x) in efforts.iter().zip(sums) {
+                        println!("== street {street}, {k} players, {n} spots, effort {e} ({:.1} s): gain {:.2}% of pot (worst player {:.2}%; {:.2}% on this street alone), {:.1}% unknown", x[3], x[0], x[4], x[1], x[2]);
+                    }
                 }
-                println!("{} average by effort: {}", if cards == 4 { "turn" } else { "flop" }, sums.map(|x| format!("{:.2}%", x / count as f64)).join(" "));
             }
         }
         _ => {

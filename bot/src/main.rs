@@ -119,28 +119,7 @@ fn seated(txt: &str, seats: &[&str]) -> Res<Vec<(usize, String)>> {
 }
 
 fn seat_names(n: usize) -> Vec<&'static str> {
-    match n {
-        2 => vec!["BB", "BTN"],
-        _ => {
-            let mid = ["UTG", "UTG1", "UTG2", "LJ", "HJ", "CO"];
-            let early = n - 3;
-            let mut v = vec!["SB", "BB"];
-            // The seats right before the button are named first; the rest count up from UTG.
-            let late = [&["CO"][..], &["HJ", "CO"], &["LJ", "HJ", "CO"]];
-            match early {
-                0 => {}
-                1 => v.push("CO"),
-                2 => v.extend(["UTG", "CO"]),
-                3 => v.extend(["UTG", "HJ", "CO"]),
-                e => {
-                    v.extend(&mid[..e - 3]);
-                    v.extend(late[2]);
-                }
-            }
-            v.push("BTN");
-            v
-        }
-    }
+    (0..n).map(|q| position(n, q)).collect()
 }
 
 /// Parse an action for the current state, refusing anything the rules do not allow.
