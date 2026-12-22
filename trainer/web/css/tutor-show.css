@@ -28,6 +28,7 @@
 .tv-cap{display:flex;align-items:center;gap:0 4px;height:22px;font-size:13px;color:var(--soft);white-space:nowrap;overflow:hidden}.tv-cap b{color:var(--ink)}.tv-cap span+.tv-dot,.tv-cap .tv-dot:not(:first-child){margin-inline-start:12px}
 .tv-side{display:none;gap:10px}.tv-pair[data-view=a] .a,.tv-pair[data-view=b] .b,.tv-pair[data-view=diff] .diff{display:grid}
 @container(min-width:560px){.tv-pair:not([data-view=diff]){display:grid;grid-template-columns:1fr 1fr;gap:12px}.tv-pair:not([data-view=diff]) :is(.a,.b){display:grid}.tv-wide{display:inline}.tv-slim,.tv-tabs button[data-v=b]{display:none}}
+@container(min-width:560px){.is-ranges .tv-hole.sq{aspect-ratio:auto;height:calc((100cqi - 36px)/2)}.tv-pair .diff{width:calc((100cqi - 36px)/2);margin-inline:auto}}
 .tv-line{height:22px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tv-vs{display:grid;gap:4px;height:38px;align-content:start}.tv-ends{display:flex;justify-content:space-between;gap:10px;height:20px;white-space:nowrap}.tv-ends span:last-child .tv-dot{margin:0 0 0 5px}
 .tv-split{display:flex;gap:2px;height:14px}.tv-split i{border-radius:4px}
@@ -43,7 +44,7 @@
 .tv-deck .lit{color:#fff;text-shadow:0 0 3px #000b}.tv-deck .u-h:not(.lit) span{color:light-dark(#b52421,#ff9a93)}.tv-deck .u-d:not(.lit) span{color:light-dark(#1f56a3,#9cc3fa)}.tv-deck .u-c:not(.lit) span{color:light-dark(#1f6535,#86dba4)}
 /* sums */
 .tv-cards{display:flex;align-items:center;gap:8px;min-height:37px}.tv-cards .btn{margin-inline-start:auto}.tv-on{color:var(--soft);font-size:13px}
-.tv-sum{display:flex;gap:2px;height:40px}.tv-sum i{font-style:normal;display:grid;place-items:center;border-radius:6px;min-width:34px;font-size:13px;font-weight:600;background:light-dark(#dbe3de,#2c3c34);overflow:hidden}.tv-sum span{white-space:nowrap}
+.tv-sum{display:flex;gap:2px;height:40px}.tv-sum i{font-style:normal;display:grid;place-items:center;border-radius:6px;min-width:max-content;padding:0 7px;font-size:13px;font-weight:600;background:light-dark(#dbe3de,#2c3c34);overflow:hidden}.tv-sum span{white-space:nowrap}
 .tv-sum .in-bet{background:color-mix(in oklab,var(--bet1) 45%,var(--panel))}.tv-sum .in-call{background:color-mix(in oklab,var(--call) 45%,var(--panel))}
 .tv-eqn{display:grid;grid-template-columns:minmax(84px,auto) 48px 1fr;gap:8px;align-items:center;height:26px}.tv-eqn b{font-size:17px;text-align:end}.tv-eqn span:first-child{color:var(--soft)}.tv-eqn>.tv-none{grid-column:1/-1;font-size:13px;line-height:1.1}
 /* the hand so far */

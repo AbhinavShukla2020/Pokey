@@ -402,7 +402,7 @@ async function odds(a, ctx) {
     el: frame("odds", { title: "The price of a call", sub: made ? "An example, all in big blinds" : "This spot, all in big blinds" },
       h("div.tv-sum.num", { role: "img", "aria-label": `Pot ${bb(before)}, bet ${bb(bet)}, call ${bb(bet)}` }, part("in-pot", before, `Pot ${bb(before)}`), part("in-bet", bet, `Bet ${bb(bet)}`), part("in-call", bet, `Call ${bb(bet)}`)),
       h("div.tv-eqn.num", h("span", `${bb(bet)} of ${bb(total)}`), h("b", pct(need)), h("span", "equity needed to call")),
-      h("div.tv-eqn.num", hold === null ? h("span.tv-none", "Blinds and earlier money are in the pot, so there is no simple minimum defence.") : [h("span", `${bb(before)} of ${bb(before + bet)}`), h("b", pct(hold)), h("span", "of the range should continue")])),
+      h("div.tv-eqn.num", hold === null ? h("span.tv-none", "Blinds and earlier money are in the pot, so there is no simple minimum defence.") : [h("span", `${bb(before)} of ${bb(before + bet)}`), h("b", pct(hold)), h("span", "of the range defends")])),
   };
 }
 

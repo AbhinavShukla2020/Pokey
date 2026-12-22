@@ -189,14 +189,15 @@ const shots = process.argv[2];
     await open(p, "Flop");
     const phone = size[0] < 700;
     await ask(p, "draw: [[lesson id=odds]]\n\nThen this:\n\n[[range]]\n\n[[example kind=opposite]]\n\n[[study]]");
-    await ask(p, "draw: More.\n\n[[drill id=vs-cbet]]\n\n[[past]]");
+    await ask(p, "draw: More.\n\n[[drill id=bb-defend]]\n\n[[past]]");
     const log = p.locator(".tlog");
     const visit = async (sel, screen, seen, back) => {
-      const b = p.locator(sel).first();
+        const b = p.locator(sel).first();
       await b.scrollIntoViewIfNeeded();
       await p.waitForTimeout(100);
       const top = await log.evaluate((e) => e.scrollTop);
       await b.click();
+      await p.waitForSelector(".tv-back", { state: "attached" });
       await p.waitForSelector(seen, { timeout: 20000 });
       assert.equal(await p.evaluate(() => location.hash), "#" + screen);
       assert.equal(await p.locator(".tutor").isVisible(), !phone);
@@ -207,7 +208,7 @@ const shots = process.argv[2];
         await p.waitForSelector(".tutor:not([hidden])");
         await p.waitForTimeout(150);
       } else await p.goBack();
-      assert.equal(await p.locator(".tv-back").count(), phone ? 0 : await p.locator(".tv-back").count());
+      await p.waitForSelector(".tv-back", { state: "detached" });
       assert.ok(Math.abs((await log.evaluate((e) => e.scrollTop)) - top) < 3, "the chat moved");
       assert.equal(await p.locator(".tutor .tv-wait").count(), 0);
     };
@@ -253,6 +254,16 @@ const shots = process.argv[2];
     assert.match(await p.locator(".is-solve").innerText(), /Solved earlier/);
   });
 
+  await test("solve: stopping it brings the offer back", {}, async (p) => {
+    await open(p, "Flop");
+    await ask(p, 'draw: [[solve then="call; 2c"]]');
+    await p.click(".is-solve .btn.main");
+    await p.locator(".is-solve button", { hasText: "Stop" }).click({ timeout: 5000 });
+    await p.waitForSelector(".is-solve .btn.main", { timeout: 10000 });
+    assert.equal(await p.locator(".is-solve .grid13").count(), 0);
+    assert.match(await p.locator(".is-solve").innerText(), /Solve this turn/);
+  });
+
   await test("solve: ranges the tutor described are marked as an estimate", {}, async (p) => {
     await open(p, "Preflop");
     await ask(p, 'draw: [[solve board="Ah Kd 7c 2s 9h" pot=20 stack=60 oop="22+, ATs+, KTs+, AJo+" ip="77+, A9s+, KJs+, AQo+"]]');
@@ -287,7 +298,7 @@ const shots = process.argv[2];
   for (const [w, hh, dark] of [[390, 844, false], [390, 844, true], [360, 740, false], [360, 740, true], [1280, 800, false], [1280, 800, true]]) await test(`looks at ${w}${dark ? " dark" : ""}`, { size: [w, hh], dark }, async (p) => {
     await open(p, "Flop");
     let n = 0;
-    for (const m of ["Most of their range is ahead of you, yet it is capped by the hands that would have raised.\n\n[[ranges]]\n\nSo look for hands that block the top.", "[[plays]]\n\nCompare:\n\n[[hand hand=\"8d6d, AKs, KQs\"]]", "[[nextcard]]\n\n[[odds]]", "[[line]]\n\n[[example kind=opposite]]", "[[makeup]]\n\n[[solve then=\"call; 2c\"]]\n\n[[drill id=vs-cbet]]"]) {
+    for (const m of ["Most of their range is ahead of you, yet it is capped by the hands that would have raised.\n\n[[ranges]]\n\nSo look for hands that block the top.", "[[plays]]\n\nCompare:\n\n[[hand hand=\"8d6d, AKs, KQs\"]]", "[[nextcard]]\n\n[[odds]]", "[[line]]\n\n[[example kind=opposite]]", "[[makeup]]\n\n[[solve then=\"call; 2c\"]]\n\n[[drill id=bb-defend]]"]) {
       await ask(p, "draw: " + m);
       await p.waitForTimeout(500);
       await p.shot(`chat-${w}${dark ? "-dark" : ""}-${++n}`);

@@ -122,7 +122,8 @@ export function show(el, opt = {}) {
     shown = l ? id : null;
     l ? lessonPage(el, l, pg) : front(el, pg);
   }
-  if (opt.lesson && lesson(opt.lesson)) pg.open(opt.lesson);
+  // Swapped in, so that Back leads to the page the lesson was opened from.
+  if (opt.lesson && lesson(opt.lesson)) pg.open(opt.lesson, true);
   else draw(pg.now());
   // Another device may finish a lesson, or the account may open after this page did.
   const off = store.watch(() => shown === null && front(el, pg));

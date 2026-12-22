@@ -1,6 +1,6 @@
 // Draws the tutor's answers: words, and the pictures and links Claude placed between them.
 //
-//   render(text, {chat, index, live, into, keep, reopen, leave}) -> element
+//   render(text, {chat, index, live, into, keep, leave}) -> element
 //     chat    the Chat the answer belongs to (its hand, and where picked examples are kept); without one, markers that
 //             need a hand become a plain line
 //     index   which turn of the chat this is
