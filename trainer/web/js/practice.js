@@ -1100,7 +1100,7 @@ const ONLY = (...ids) => (d) => ids.includes(d.id);
 const GOALS = [
   { id: "pre", name: "Before the flop", find: "choose hands preflop open raise 3-bet blinds starting hands", has: (d) => d.group === "Preflop" && d.id !== "short" },
   { id: "bet", name: "Bet or check", find: "bluff value c-bet barrel continuation", has: ONLY("cbet-ip", "cbet-oop", "turn-barrel", "turn-probe", "river-bet") },
-  { id: "face", name: "Facing a bet", find: "raise call fold defend bluff-catch", has: ONLY("vs-cbet", "vs-raise", "turn-defence", "river-call") },
+  { id: "face", name: "Facing a bet", find: "raise call fold defend bluff-catch", has: ONLY("vs-cbet", "vs-raise", "draws", "turn-defence", "river-call") },
   { id: "multi", name: "Three or more players", find: "pots multiway callers live", has: (d) => d.multi },
   { id: "deep", name: "Big pots, short stacks", find: "all-in stack depth", has: ONLY("3bet-pots", "4bet-pots", "short") },
 ];

@@ -4,6 +4,7 @@ import { h, fill, markdown, clamp } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { pages } from "./pages.js";
+import { BASIC_ART } from "./basics-lessons.js";
 import { MULTI_ART } from "./multiway-lessons.js";
 import { LESSONS, PARTS, lesson, minutes } from "./lessons.js";
 import { LIVE, actTiles, cardsOf, liveQuestion } from "./lesson-live.js";
@@ -35,7 +36,7 @@ const finish = (id, right, of) => {
 /** The first of these drills that can be played now, or null. */
 export async function drillFor(ids = []) {
   const m = await import("./drills.js").catch(() => null);
-  return ids.map((id) => m?.DRILLS?.find((d) => d.id === id)).find(Boolean) || null;
+  return ids.map((id) => m?.drill(id)).find((d) => d?.available && !d.least) || null;
 }
 
 /* ---------- drawings ---------- */
@@ -47,6 +48,7 @@ const seat = (a, r = 3.4, c = "ar-seat") => `<circle cx="${32 + 20 * Math.cos(a)
 const ring6 = (n, live) => Array.from({ length: n }, (_, i) => seat(Math.PI / 2 + (i / n) * 2 * Math.PI, live.includes(i) ? 5 : 3, live.includes(i) ? "ar-face" : "ar-seat")).join("");
 /** One small picture per lesson, 64 by 64, on cloth. */
 const ART = {
+  ...BASIC_ART,
   ...MULTI_ART,
   position: ring6(6, [0]) + '<circle cx="42.5" cy="48" r="3" class="ar-line"/>',
   ranges: Array.from({ length: 25 }, (_, i) => `<rect x="${18 + (i % 5) * 5.8}" y="${18 + Math.floor(i / 5) * 5.8}" width="4.8" height="4.8" rx=".8" class="${[0, 1, 2, 3, 5, 6, 7, 10, 12, 18, 24].includes(i) ? "ar-face" : "ar-dim"}"/>`).join(""),
@@ -126,7 +128,7 @@ function question(c, no, onAnswer) {
   }
   fill(el, h("p.soft", "Asking the solver"));
   liveQuestion(c.solver).then(
-    (r) => fill(el, h("div.check-cards", cardRow(cardsOf(c.solver.hand))), actTiles(r.acts, r.freq, (i) => tell(r.good[i], r.why), (i) => r.good[i]), said),
+    (r) => fill(el, r.board && h("div.proof-spot", h("div.proof-cards", cardRow(r.board))), h("div.check-cards", cardRow(r.cards || cardsOf(c.solver.hand))), actTiles(r.acts, r.freq, (i) => tell(r.good[i], r.why), (i) => r.good[i]), said),
     () => (fill(el, h("p.soft", "The solver could not be asked just now, so this one does not count. Carry on.")), onAnswer(null)));
   return el;
 }
