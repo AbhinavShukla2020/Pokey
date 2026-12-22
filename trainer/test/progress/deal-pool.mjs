@@ -4,7 +4,7 @@
 //   FLOPS=<folder of solved flops> nice -n 15 node trainer/test/progress/deal-pool.mjs OUT.jsonl [per drill and level] [drill,drill]
 //
 // One line per decision: {a: the stored answer without the choice, G: [[grade, loss, close] per action], h: hard, lv: level it was dealt at}.
-// Runs on one core. A second run adds to the file.
+// A drill that finds few such spots gives up after MINUTES (3) a level. FLOPS may hold *.hands.json files too. Runs on one core. A second run adds to the file.
 import fs from "node:fs";
 import { nested } from "../core/shim.mjs";
 
@@ -57,7 +57,7 @@ for (const d of D.DRILLS.filter((x) => !only || only.split(",").includes(x.id)))
     let bad = 0;
     const avoid = new Set();
     const t0 = Date.now();
-    while (got < +per && bad < 6) {
+    while (got < +per && bad < 6 && Date.now() - t0 < 6e4 * (+process.env.MINUTES || 3)) {
       try {
         const x = await d.make({ level: lv, wide: false, now: true, avoid, fast: d.street > 1 });
         avoid.add(x.sig);

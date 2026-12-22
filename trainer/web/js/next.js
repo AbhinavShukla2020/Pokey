@@ -91,11 +91,12 @@ export async function nextUp({ make = true } = {}) {
   const first = firstVisit();
   let plan = null;
   let p = null;
+  let better = [];
   let openStep = null;
   if (!first && make) {
     try {
       const m = await import("./tutor-plan-view.js");
-      ({ plan, p } = await m.currentPlan());
+      ({ plan, p, better } = await m.currentPlan());
       openStep = m.openStep;
     } catch (e) {
       console.warn("plan", e); // the rest still stands
@@ -117,7 +118,7 @@ export async function nextUp({ make = true } = {}) {
   const l = nextLesson();
   if (l.lesson && step?.lesson !== l.lesson.id) list.push({ id: "lesson", lesson: l.lesson, title: l.lesson.name, text: l.prove ? "You have read it. Eight questions show whether it stuck." : "The next lesson of the course.", label: l.prove ? "Prove it" : "Read", open: () => go("learn", { lesson: l.lesson.id, prove: l.prove }) });
   list.push({ id: "endless", title: "Endless practice", text: `${{ pre: "Spots before the flop", post: "Flop, turn and river spots" }[store.get("meta", "settings")?.endless] || "Mixed spots"} that lean on what you miss most.`, label: "Start", open: () => go("practice", { mode: "endless" }) });
-  return { list, plan, p, step, focus: f, session: s };
+  return { list, plan, p, better, step, focus: f, session: s };
 }
 
 /* ---------- how it is going, in one line ---------- */

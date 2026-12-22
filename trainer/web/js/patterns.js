@@ -279,9 +279,9 @@ const sort = (t) => `${t.h.s ? (t.h.x.some((a) => a.t === "f") ? "f" : "n") + t.
  * Two sets of answers over the same traps (the Mantel-Haenszel test): {z, now, before, share}. `z` above 0: fewer falls
  * now. `now` and `before` are points out of 100 over the mix of spots in `now`, `share` how much of it could be compared.
  */
-export function compareSets(now, before) {
+export function compareSets(now, before, only = () => true) {
   const cell = new Map();
-  [now, before].forEach((l, i) => l.forEach((h) => traps(h).forEach((t) => {
+  [now, before].forEach((l, i) => l.forEach((h) => traps(h).filter(only).forEach((t) => {
     const k = sort(t);
     const c = cell.get(k) || [[0, 0, 0], [0, 0, 0]];
     c[i][0]++;
@@ -302,7 +302,18 @@ export function compareSets(now, before) {
   const over = now.length * (met / Math.max(1, all));
   // Bet sizes count as a trap of their own, so one answer may appear twice; points are over answers.
   const points = (x) => (over ? Math.max(0, 100 * (1 - x / over)) : null);
-  return { z: v > 0 ? (Math.sign(gap) * Math.max(0, Math.abs(gap) - 0.5)) / Math.sqrt(v) : 0, now: points(lost), before: points(was), share: met / Math.max(1, all) };
+  return { z: v > 0 ? (Math.sign(gap) * Math.max(0, Math.abs(gap) - 0.5)) / Math.sqrt(v) : 0, now: points(lost), before: points(was), share: met / Math.max(1, all), fell: [now, before].map((_, i) => ({ n: sum([...cell.values()].map((c) => c[i][0])), o: sum([...cell.values()].map((c) => c[i][1])) })) };
+}
+
+/** Is one of the findings, by its id, going better since a moment? Only its own kind of mistake counts, like spots against like. {z, now: {n chances, o mistakes}, before: {n, o}} or null for an unknown one. */
+export function gainOf(id, all, at, latest = 60) {
+  const [, place, kind, street] = /^crowd-(facing|first)-(fold|check|call|raise)(?:-(flop|turn|river))?$/.exec(id) || []; // crowd.js
+  const x = place ? { kinds: [kind], has: (p) => p.pot === "multi" && p.place === place && (!street || p.street === NOUN.indexOf(street)) } : LIST.find((y) => y.id === id);
+  if (!x) return null;
+  // Only answers with a chance to go wrong this way, and of those since then the latest: a habit takes weeks to go.
+  const mine = all.filter((h) => x.has(placeOf(h)) && traps(h).some((t) => x.kinds.includes(t.kind)));
+  const c = compareSets(mine.filter((h) => h.t > at).slice(-latest), mine.filter((h) => h.t <= at).slice(-2 * RECENT), (t) => x.kinds.includes(t.kind));
+  return { z: c.z, share: c.share, now: c.fell[0], before: c.fell[1] };
 }
 
 /** Is a wrong answer one of those a pattern is about? For the order in which missed ideas come back. */

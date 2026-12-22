@@ -11,7 +11,7 @@ globalThis.addEventListener ??= () => {};
 Object.assign(document, { addEventListener() {}, documentElement: document.body, querySelector: () => null });
 
 const extra = process.env.FLOPS;
-const more = extra ? fs.readdirSync(extra).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(fs.readFileSync(path.join(extra, f)))) : [];
+const more = extra ? fs.readdirSync(extra).filter((f) => f.endsWith(".json") && !f.endsWith(".hands.json")).map((f) => JSON.parse(fs.readFileSync(path.join(extra, f)))) : [];
 const plain = globalThis.fetch;
 globalThis.fetch = async (u) => {
   const f = path.basename(String(u));

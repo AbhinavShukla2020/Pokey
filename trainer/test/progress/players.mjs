@@ -195,7 +195,7 @@ export function live(who, { pool, app, seed = 1, days = 28, perDay = 30, start =
       if (k % 12 === 0) pr = app.profile(sessions, k === 0 || steer === "often" ? analyse2(app, sessions) : pr.found);
       let c = null;
       if (k % 6 === 4) c = app.due(cards, t).find((x) => !x.used);
-      const id = c ? c.p.a.d : app.choose(pr, recent, drillsOf).id;
+      const id = c ? c.p.a.d : app.next(pr, recent, drillsOf).id;
       if (c) c.used = day + 1;
       answer(pickSpot(id, pr, c?.p), ctx(), c ? "card" : "endless", c?.id);
     }
@@ -226,6 +226,8 @@ export const WHO = {
   "noise, careless": { blur: 0.015, slip: 0.2, lapse: 0.15 },
   // Change over time.
   "improves after two weeks": { ...plain, habit: "folds rivers", much: 0.6, mood: ({ day }) => (day < 14 ? {} : { blur: 0.5, slip: 0.5, much: 0.15 }) },
+  // The habit goes once it has been worked on for a while; whether it is seen going is the question.
+  ...Object.fromEntries([["folds rivers", 0.6], ["calls from the blinds", 0.5], ["never bluffs", 0.95], ["one pair with many in", 0.6]].map(([habit, much]) => [`learns: ${habit}`, { ...plain, habit, much, mood: ({ day }) => ({ much: Math.max(0.15, Math.min(1, (28 - day) / 10)) }) }])),
   "never changes": { ...plain, habit: "folds rivers", much: 0.4 },
   "worse when quick": { ...plain, quick: (d, r) => r() < 0.4, mood: ({ quick }) => (quick ? { blur: 2.5, slip: 2, lapse: 0.12 } : {}) },
   "worse when late": { ...plain, hour: (d, r) => (r() < 0.4 ? 12 : 3), mood: ({ hour }) => (hour >= 23 || hour < 5 ? { blur: 2.5, slip: 2, lapse: 0.12 } : {}) },

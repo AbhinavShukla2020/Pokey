@@ -58,6 +58,20 @@ export function plan(pr, cards, drills, alike, { random = Math.random, size = SI
     if (out >= 0) chosen.splice(out, 1, many);
     many[1] = Math.max(many[1], sum(chosen.filter((x) => x !== many).map(([, w]) => w)) / 5); // two or three spots
   }
+  // The same goes for rivers, and for what the results point to after the flop even when the week is about something else.
+  const keep = new Set([own, many]);
+  for (const [ok, part] of [...(pr.wanted || []).slice(0, 1).map((ids) => [(d) => ids.includes(d.id), 4]), [(d) => d.street === 3, 5]]) {
+    const has = chosen.find(([d]) => ok(d));
+    const x = has || ranked.find(([d]) => ok(d));
+    if (!x) continue;
+    if (!has) {
+      const out = chosen.findLastIndex((y) => !keep.has(y) && y[0].street > 0);
+      if (out >= 0) chosen.splice(out, 1, x);
+      else chosen.push(x);
+    }
+    x[1] = Math.max(x[1], sum(chosen.filter((y) => y !== x).map(([, w]) => w)) / part);
+    keep.add(x);
+  }
   const total = sum(chosen.map(([, w]) => w)) || 1;
   const fresh = chosen.map(([d]) => ({ t: "drill", id: d.id }));
   const count = new Map(chosen.map(([d]) => [d.id, 1]));
