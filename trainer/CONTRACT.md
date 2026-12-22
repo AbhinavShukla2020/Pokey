@@ -1,0 +1,67 @@
+# Pokey trainer: how the pieces fit
+
+A no-limit hold'em trainer in the style of GTO Wizard, for one micro/low-stakes 6-max player who uses
+it on a phone and a computer. Plain ES modules, no framework, no build step, no bundler. It is served
+(a) as a page hosted on claude.ai, where `window.claude` gives it Claude and account storage, and
+(b) by our own Node server (`trainer/server`), installable as a phone app. The same files serve both.
+
+    trainer/engine/     Rust: the solver as WebAssembly, data builders (do not touch; do not run cargo)
+    trainer/web/        the app. index.html, css/, js/, data/
+    trainer/server/     Node server: accounts, sync, Claude proxy
+
+## Shared modules (read them before writing anything; small, commented)
+
+| file | what it gives you |
+|---|---|
+| `js/util.js` | `h()` element builder, `fill`, `bb()`, `pct()`, `draw(weights)`, `markdown(text)` (safe), `toast`, `ago`, `day`, `uid` |
+| `js/cards.js` | cards as ints, `parse`, `pretty`, `combo`, `COMBOS`, `CLASS`, `className`, `read(hole, board)` hand reader (made hand, draws, group 0-8), `GROUPS`, `texture(board)` |
+| `js/model.js` | seats, actions, `actLabel`, `actColor`, the **Decision** object, `grade(d, i)`, `GRADES`, `attempt(d, i)`, `preflopDecision`, `preflopMix` |
+| `js/engine.js` | `preflop(line, {players, stack, stacks})`, `equity({a, b, board, combos})` (ranges as text, 169 weights or [combo, weight] pairs), live solving helpers |
+| `js/tree.js` | `libraryIndex()`, `openFlop(id)`, `Tree` and `NodeView`: walk any postflop line; turn and river solve live in a worker when not stored |
+| `js/grid.js` | `rangeGrid`, `mixFill`, `preflopCells`, `mixBars` |
+| `js/table.js` | `pokerTable(decision, {reveal})`, `card`, `cardRow` |
+| `js/store.js` | account-synced documents: `all(kind)`, `get`, `put`, `remove`, `watch(fn)`, `status` |
+| `js/settings.js` | `settings()`, `setSetting(k, v)` |
+| `js/app.js` | the shell; `go(screen, opts)`, `icon(name)`. Each screen exports `async show(el, opts)` and may return a cleanup function |
+
+Money is in big blinds. Preflop lines are arrays from the first player to act: `["f","f","f","r2.5","f","c"]`
+(`f` fold, `c` call or limp, `x` check, `r2.5` raise to, `a` all-in). 6-max seats: 0 SB, 1 BB, 2 UTG, 3 HJ, 4 CO, 5 BTN.
+
+## Modules other modules rely on (exact exports)
+
+* `js/drills.js` (practice): `DRILLS: [{id, name, group, street, blurb, make(opt) -> Promise<Decision>}]`,
+  `drill(id)`, `replay(attempt) -> Promise<Decision>` rebuilds a decision from a stored attempt,
+  `rangeSummary(decision) -> string[]` short factual lines about both ranges at this point (used by the tutor).
+* `js/ai.js` (tutor): `aiReady() -> Promise<{ok, why}>`, `ask(turns, {onText, signal, tools, effort}) -> Promise<{text}>`.
+* `js/tutor.js` (tutor): `openTutor(ctx)`, `tutorButton(ctx, label) -> Element`, `explainInline(ctx) -> Element`
+  (streams a short explanation in place). `ctx` is `{kind:"decision", decision, chosen}` or
+  `{kind:"topic", title, facts: string[], opener}`.
+* `js/leaks.js` (tutor): `analyse(sessions) -> {hands, score, evLost, byDrill, leaks: [{id, title, detail, drill, weight, n}], trend}`.
+  Pure functions, no DOM.
+
+Import other people's modules lazily (`await import("./tutor.js")`) inside try/catch where they are optional, since they may land later than yours.
+
+## Stored documents (`store.put(kind, id, doc)`)
+
+* `sessions/<uid>`: `{start, drill, mode, hands: [attempt...]}` one per practice run, written as it goes. At most 100 hands each.
+* `cards/<key+cards>`: spaced repetition of missed spots: `{attempt, box, due, seen}`.
+* `chats/<uid>`: `{title, facts, turns: [{role, text}], attempt?}`.
+* `meta/settings`, `meta/profile`, `meta/report-<uid>` (`{text, start, hands}`), `meta/lessons` (`{done: {id: time}}`).
+Ids may contain only letters, digits, `-` and `_`. Never rename kinds or fields: people's history must keep loading.
+
+## Look and voice
+
+* Use the tokens and components in `css/app.css` (`.btn`, `.btn.main`, `.seg`, `.chip-btn`, `.panel`, `.tag`, `.cols`, `.head`, `.mix`, `.act`, `.grid13`, `.load`, `.bar`). Add only what is missing to your own css file. Felt green is the brand; fold blue, call green and bet reds are data colours and appear only on actions.
+* Phone first: must work one-handed at 390 px wide (primary buttons reachable at the bottom, 44 px targets, no sideways page scroll at 360 px) and use the width well at 1280 px. Light and dark both. Keyboard shortcuts on desktop.
+* No tracked capitals, eyebrows, emoji, accent bars on cards, gradients for decoration, or boxes inside boxes. Sentence case.
+* Copy is short, plain and exact, for someone who plays NL2-NL50. Say "solver" or "GTO", never invent statistics, users or testimonials. Empty states say what to do next. No em dashes.
+* `alert/confirm/prompt`, `window.open`, downloads and `localStorage` for lasting data do not work in the hosted page: build dialogs in the page and store through `store.js`.
+* Text from Claude or from storage is never inserted as HTML: use `h()`/`textContent`/`markdown()`.
+* Be honest about limits: EVs postflop come from solved trees with a few bet sizes; preflop frequencies come from self-play training and are noisy for rare lines.
+
+## Working rules
+
+* Own only your files. If a shared module has a bug or lacks something, make the smallest compatible change and say so in your report; never restyle or rename.
+* A static server runs at http://localhost:8123 serving `trainer/web` (no caching). Test in a real browser: `NODE_PATH=$(npm root -g) node script.cjs` with `require("playwright")`, `chromium.launch()`. Put scripts and screenshots in your own folder under `/tmp/claude-0/s/345892516614/scratchpad/<your-name>/`, look at screenshots at 390x844 and 1280x800, light and dark, and fix what looks wrong. No console errors.
+* The machine has 4 cores and is busy with solver training: one browser at a time, close it when done.
+* Do not commit, push, publish or start agents. Do not touch `bot/`.

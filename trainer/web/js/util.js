@@ -1,0 +1,122 @@
+// Small helpers shared by every screen.
+
+/** Build an element: h("div.card", {onclick}, child, "text", [more]) */
+export function h(tag, attrs, ...kids) {
+  if (attrs instanceof Node || typeof attrs !== "object" || attrs === null || Array.isArray(attrs)) {
+    kids.unshift(attrs);
+    attrs = {};
+  }
+  const [name, ...cls] = tag.split(".");
+  const el = document.createElement(name || "div");
+  if (cls.length) el.className = cls.join(" ");
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "class") el.className += (el.className ? " " : "") + v;
+    else if (k === "style" && typeof v === "object") for (const [p, x] of Object.entries(v)) el.style.setProperty(p, x);
+    else if (k in el && !["list", "form", "type"].includes(k) && typeof v !== "string") el[k] = v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  add(el, kids);
+  return el;
+}
+
+export function add(el, kids) {
+  for (const k of [kids].flat(9)) {
+    if (k === undefined || k === null || k === false) continue;
+    el.append(k instanceof Node ? k : String(k));
+  }
+  return el;
+}
+
+export function fill(el, ...kids) {
+  el.replaceChildren();
+  return add(el, kids);
+}
+
+export const sum = (a) => a.reduce((x, y) => x + y, 0);
+export const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+export const pick = (a) => a[Math.floor(Math.random() * a.length)];
+export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+export const pct = (x, d = 0) => (x * 100).toFixed(d) + "%";
+/** Big blinds without needless zeros: 5.5, 12, 0.25 */
+export const bb = (x) => {
+  const v = Math.abs(x) >= 20 ? Math.round(x * 10) / 10 : Math.round(x * 100) / 100;
+  return (Object.is(v, -0) ? 0 : v).toString();
+};
+export const signed = (x, d = 2) => (x > 0 ? "+" : x < 0 ? "\u2212" : "") + Math.abs(x).toFixed(d);
+
+/** Pick an index with probability proportional to its weight. */
+export function draw(weights) {
+  let t = Math.random() * sum(weights);
+  for (let i = 0; i < weights.length; i++) if ((t -= weights[i]) < 0) return i;
+  return weights.reduce((b, w, i) => (w > weights[b] ? i : b), 0);
+}
+
+/** Local calendar day as YYYY-MM-DD. */
+export function day(t = Date.now()) {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+export function ago(t) {
+  const m = (Date.now() - t) / 60000;
+  if (m < 1) return "just now";
+  if (m < 60) return `${Math.floor(m)} min ago`;
+  if (m < 1440) return `${Math.floor(m / 60)} h ago`;
+  const d = Math.floor(m / 1440);
+  return d === 1 ? "yesterday" : `${d} days ago`;
+}
+
+/** Plain, safe rendering of the small part of Markdown the tutor uses. */
+export function markdown(text) {
+  const root = h("div.md");
+  const inline = (el, s) => {
+    const re = /\*\*(.+?)\*\*|`([^`]+)`|\*([^*\s][^*]*)\*/g;
+    let at = 0;
+    for (let m; (m = re.exec(s)); at = re.lastIndex) {
+      el.append(s.slice(at, m.index));
+      el.append(m[1] !== undefined ? h("strong", m[1]) : m[2] !== undefined ? h("code", m[2]) : h("em", m[3]));
+    }
+    el.append(s.slice(at));
+    return el;
+  };
+  let list = null;
+  let table = null;
+  for (const raw of text.split("\n")) {
+    const line = raw.trimEnd();
+    const li = line.match(/^\s*(?:[-*]|\d+[.)])\s+(.*)/);
+    if (li) {
+      const kind = /^\s*\d/.test(line) ? "ol" : "ul";
+      if (!list || list.localName !== kind) root.append((list = h(kind)));
+      list.append(inline(h("li"), li[1]));
+      continue;
+    }
+    list = null;
+    if (/^\s*\|.*\|\s*$/.test(line)) {
+      if (/^[\s|:-]+$/.test(line)) continue;
+      const head = !table;
+      if (head) root.append(h("div.scroll", (table = h("table"))));
+      const tr = h("tr");
+      line.trim().slice(1, -1).split("|").forEach((c) => tr.append(inline(h(head ? "th" : "td"), c.trim())));
+      table.append(tr);
+      continue;
+    }
+    table = null;
+    const hd = line.match(/^#{1,4}\s+(.*)/);
+    if (hd) root.append(inline(h("h4"), hd[1]));
+    else if (/^\s*(---+|\*\*\*+)\s*$/.test(line)) root.append(h("hr"));
+    else if (line.trim()) root.append(inline(h("p"), line));
+  }
+  return root;
+}
+
+let toastTimer;
+export function toast(msg) {
+  let el = document.getElementById("toast");
+  if (!el) document.body.append((el = h("div", { id: "toast", role: "status" })));
+  el.textContent = msg;
+  el.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("on"), 2600);
+}

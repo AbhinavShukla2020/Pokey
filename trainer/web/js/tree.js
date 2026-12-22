@@ -1,0 +1,216 @@
+// A hand after the flop: walks a solved flop from the library and, past what is stored, solves the
+// turn and river live. Steps are action indices and card names: [0, 2, 1, "Th", 0].
+import { sum } from "./util.js";
+import { CLASS, COMBOS, name, parse } from "./cards.js";
+import { solveSpot, solvedNode } from "./engine.js";
+
+const NC = 1326;
+const file = (f) => new URL("../data/flops/" + f, import.meta.url).href;
+
+let index;
+/** [{id, match, title, seats, line, board, pot, stack, exploit, root, reply, ev}] */
+export const libraryIndex = () => (index ??= fetch(file("index.json")).then((r) => r.json()));
+
+const books = new Map();
+export function openFlop(id) {
+  if (!books.has(id)) {
+    const p = fetch(file(id + ".bin")).then((r) => {
+      if (!r.ok) throw new Error("That flop could not be loaded.");
+      return r.arrayBuffer();
+    }).then((b) => new Tree(b));
+    books.set(id, p);
+    p.catch(() => books.delete(id));
+    if (books.size > 6) books.delete(books.keys().next().value);
+  }
+  return books.get(id);
+}
+
+const blocked = (c, card) => COMBOS[c][0] === card || COMBOS[c][1] === card;
+
+/**
+ * One decision in the tree.
+ *   street, board, player (0 out of position, 1 in position), acts, pot, toCall
+ *   stacks/bets: [oop, ip] behind / in front on this street
+ *   reach: [Float32Array(1326), Float32Array(1326)]  both ranges at this point
+ *   at(combo) -> {freq, ev} or null, mix: overall frequency per action, ev: average value
+ *   source: "library" or "live", exploit: distance from equilibrium as a share of the pot
+ */
+class NodeView {
+  constructor(o) {
+    Object.assign(this, o);
+    const p = this.player;
+    this.toCall = Math.max(0, this.bets[1 - p] - this.bets[p]);
+    const mix = this.acts.map(() => 0);
+    let tot = 0;
+    let ev = 0;
+    for (const [c, h] of this.hands) {
+      const w = this.reach[p][c];
+      tot += w;
+      h.freq.forEach((f, i) => {
+        mix[i] += w * f;
+        ev += w * f * h.ev[i];
+      });
+    }
+    this.combos = tot;
+    this.mix = mix.map((x) => x / (tot || 1));
+    this.ev = ev / (tot || 1);
+  }
+  at(c) {
+    return this.hands.get(c) || null;
+  }
+  /** What follows action i: "node" another decision, "card" the next street, "fold" or "show". */
+  next(i) {
+    const a = this.acts[i];
+    if (a.t === "f") return "fold";
+    if (a.t === "x") return this.player === 0 ? "node" : this.street === 3 ? "show" : "card";
+    if (a.t === "c") return this.street === 3 || Math.min(...this.after(i).stacks) < 0.01 ? "show" : "card";
+    return "node";
+  }
+  /** Money after action i: {pot, stacks, bets}. */
+  after(i) {
+    const a = this.acts[i];
+    const p = this.player;
+    const to = a.t === "c" ? Math.min(this.bets[1 - p], this.bets[p] + this.stacks[p]) : a.to ?? this.bets[p];
+    const add = to - this.bets[p];
+    const stacks = [...this.stacks];
+    const bets = [...this.bets];
+    stacks[p] -= add;
+    bets[p] = to;
+    return { pot: this.pot + add, stacks, bets };
+  }
+  reachAfter(i) {
+    const p = this.player;
+    const r = Float32Array.from(this.reach[p]);
+    for (let c = 0; c < NC; c++) if (r[c]) r[c] *= this.hands.get(c)?.freq[i] ?? 0;
+    const out = [...this.reach];
+    out[p] = r;
+    return out;
+  }
+}
+
+/** Live solving starts here: {ranges, board, pot, stacks} give a tree with nothing stored. */
+export class Tree {
+  constructor(src) {
+    this.cache = new Map();
+    this.stored = new Map();
+    if (!(src instanceof ArrayBuffer)) {
+      Object.assign(this, { id: "live" + Math.random(), sizes: undefined, rake: undefined }, src);
+      this.board = src.board;
+      this.start = { pot: src.pot, stacks: src.stacks, reach: src.ranges.map((r) => Float32Array.from(r)) };
+      return;
+    }
+    const n = new DataView(src).getUint32(0, true);
+    const head = JSON.parse(new TextDecoder().decode(new Uint8Array(src, 4, n)));
+    Object.assign(this, head, { board: parse(head.board), buf: src, base: 4 + n });
+    head.nodes.forEach((x) => this.stored.set(x.s.join("."), x));
+    const reach = [0, 1].map((p) => {
+      const r = new Float32Array(NC);
+      head.hands[p].forEach((c, i) => (r[c] = head.weights[p][i] / 1000));
+      return r;
+    });
+    this.start = { pot: head.pot, stacks: [head.stack, head.stack], reach };
+  }
+
+  has(steps) {
+    return this.cache.has(steps.join(".")) || this.stored.has(steps.join("."));
+  }
+
+  /** The decision after `steps`. Solves live when it must; `onProgress({exploit, target, ms})`. */
+  async node(steps, onProgress) {
+    const key = steps.join(".");
+    if (this.cache.has(key)) return this.cache.get(key);
+    let from;
+    let isCard = false;
+    if (!steps.length) from = { ...this.start, bets: [0, 0], board: this.board };
+    else {
+      const last = steps[steps.length - 1];
+      const prev = await this.node(steps.slice(0, -1).length && typeof last === "string" ? steps.slice(0, -2) : steps.slice(0, -1), onProgress);
+      if (typeof last === "string") {
+        const i = steps[steps.length - 2];
+        const card = parse(last)[0];
+        const m = prev.after(i);
+        const reach = prev.reachAfter(i).map((r) => r.map((x, c) => (blocked(c, card) ? 0 : x)));
+        // A bet nobody matched in full comes back.
+        const back = m.bets.map((b, p) => Math.max(0, b - m.bets[1 - p]));
+        from = { pot: m.pot - sum(back), stacks: m.stacks.map((x, p) => x + back[p]), bets: [0, 0], reach, board: [...prev.board, card] };
+        isCard = true;
+      } else from = { ...prev.after(last), reach: prev.reachAfter(last), board: prev.board, frame: prev.frame, frameSteps: prev.frameSteps };
+    }
+    const s = this.stored.get(key);
+    if (s) return this.keep(key, from, this.unpack(s), { source: "library", exploit: this.exploit });
+    if (isCard || !steps.length) return this.solve(key, steps, from, onProgress);
+    // Same street as a live solution: its nodes were all read out when it finished, unless the
+    // solver has moved on or the branch was too rare to keep.
+    const root = from.frameSteps;
+    if (!root) throw new Error("That line is too rare to have been solved.");
+    await this.solve(root.join("."), root, from.frame, onProgress, true);
+    if (!this.cache.has(key)) throw new Error("That line ends the hand.");
+    return this.cache.get(key);
+  }
+
+  unpack(s) {
+    const hs = this.hands[s.p];
+    const na = s.acts.length;
+    const f = new Uint8Array(this.buf, this.base + s.off, na * hs.length);
+    const v = new DataView(this.buf, this.base + s.off + na * hs.length, na * hs.length * 2);
+    const hands = new Map();
+    hs.forEach((c, i) => {
+      const ev = s.acts.map((_, a) => v.getInt16((a * hs.length + i) * 2, true));
+      if (ev[0] === -32768) return;
+      const freq = s.acts.map((_, a) => f[a * hs.length + i]);
+      const t = sum(freq) || 1;
+      hands.set(c, { freq: freq.map((x) => x / t), ev: ev.map((x) => x / 100) });
+    });
+    return { player: s.p, acts: s.acts, hands };
+  }
+
+  keep(key, from, n, extra) {
+    const p = n.player;
+    const acts = n.acts.map((a) => ({ ...a, allin: a.to !== undefined && a.to >= from.bets[p] + from.stacks[p] - 0.011 || undefined }));
+    const v = new NodeView({ ...from, ...extra, ...n, acts, street: from.board.length - 2 });
+    this.cache.set(key, v);
+    return v;
+  }
+
+  async solve(key, steps, from, onProgress, again = false) {
+    if (from.board.length < 4) throw new Error("That flop line is too rare to have been solved.");
+    const turn = from.board.length === 4;
+    const list = (r) => {
+      const top = Math.max(...r);
+      const out = [];
+      r.forEach((x, c) => x > top * 0.01 && out.push([c, Math.round((x / top) * 1e4) / 1e4]));
+      return out;
+    };
+    const req = {
+      board: from.board.map(name).join(""), pot: from.pot, stack: from.stacks, ranges: from.reach.map(list),
+      rake: this.rake, sizes: this.sizes || (turn ? { turnBet: [0.5, 1.0] } : undefined), target: turn ? 0.012 : 0.004, maxMs: turn ? 15000 : 4000, maxMb: 700,
+    };
+    const id = this.id + "/" + key;
+    const info = await solveSpot(id, req, onProgress);
+    // Read out every decision on this street at once, so moving around needs no more solving.
+    const read = async (st, f) => {
+      const r = await solvedNode(st.slice(steps.length));
+      const v = this.keep(st.join("."), f, {
+        player: r.player, acts: r.acts,
+        hands: new Map(r.hands.map(([c, , freq, ev]) => [c, { freq, ev }])),
+      }, { source: "live", exploit: info.exploit, frame: from, frameSteps: steps });
+      for (let i = 0; i < v.acts.length; i++) if (v.next(i) === "node") await read([...st, i], { ...v.after(i), reach: v.reachAfter(i), board: v.board });
+      return v;
+    };
+    if (again) for (const k of [...this.cache.keys()]) if (k !== key && k.startsWith(key + ".") && !k.slice(key.length + 1).match(/[cdhs]/)) this.cache.delete(k);
+    return read(steps, from);
+  }
+
+  /** Cards that can still come. */
+  deck(board) {
+    return Array.from({ length: 52 }, (_, c) => c).filter((c) => !board.includes(c));
+  }
+}
+
+/** Collapse a 1326-combo reach into the 169 classes of the chart (average weight per class). */
+export function toClasses(reach) {
+  const out = new Float32Array(169);
+  const n = new Float32Array(169);
+  reach.forEach((x, c) => ((out[CLASS[c]] += x), n[CLASS[c]]++));
+  return out.map((x, k) => x / n[k]);
+}
