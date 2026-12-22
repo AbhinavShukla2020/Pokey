@@ -99,3 +99,9 @@ body:has(.playroom.on) #rail{display:none}body:has(.playroom.on) #main{padding:0
 @container (max-width:480px){.many .seat.top .button{left:-23px}}
 /* "Not graded" on one line keeps the tiles inside the dock, clear of the sentence above */
 .playnotes button{flex-basis:92px;padding-inline:10px}.playnotes .tag{white-space:nowrap}
+.playsize.money span{right:auto;left:11px}.playsize.money input{padding:6px 10px 6px 22px}
+/* a phone on its side: the table on the left, what to do on the right */
+@media(max-height:480px) and (min-width:600px) and (max-width:980px){.playmain{grid-template:"bar bar" auto "stage say" auto "stage dock" minmax(0,1fr)/minmax(0,1fr) clamp(270px,38%,340px);height:100dvh}
+.playbar{grid-area:bar;min-height:44px}.playstage{grid-area:stage;min-height:0}.playsay{grid-area:say;border:0;padding:8px 12px 0;font-size:15px}.playdock{grid-area:dock;height:auto;padding:4px 12px 10px;gap:8px}.playkeys{display:none}
+.playslide{grid-template-columns:44px minmax(0,1fr) 44px 86px}.playsize input{font-size:17px}.playacts{gap:6px}.playacts .act{min-height:52px;font-size:16px}.playsizes{gap:4px}.playsizes .chip-btn{font-size:14px;padding:4px 2px}}
+@container (max-width:380px) and (min-height:381px){.many .theirs .card.back{--w:19px}.many .bet{font-size:14px;gap:2px}.many .middle{font-size:14px}}

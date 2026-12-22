@@ -400,16 +400,19 @@ test("a raise size the strategy does not know is owned up to", async () => {
   assert.equal(await say("f f f r2.5 f r11 r24 c"), "");
   assert.equal(await say("f f r4.2 f f f"), "", "big opens are trained as well");
   assert.equal(await say("f f f f f"), "");
-  assert.match(await say("f f f r2.5 f r13.5 c"), /raise to 13\.5 bb .* as 10\. .* fewer hands/);
+  // The big blind's 3-bet was trained at 10 bb, and in newer charts at 12.5 as well.
+  assert.match(await say("f f f r2.5 f r17 c"), /raise to 17 bb .* as (10|12\.5)\. .* fewer hands/);
   assert.match(await say("f f f r2.5 f r6"), /raise to 6 bb .* more hands/);
   assert.equal(await say("f f f r2.5 f r10", { players: 6, stack: 100 }), "");
 });
 
 test("folding a bit more against a bigger raise than the trained one is no mistake", async () => {
   const M = await import("../../web/js/model.js");
-  const line = "f f f r2.5 f r13.5".split(" ");
+  const at = "f f f r2.5 f".split(" ");
+  const own = (await E.preflop(at, {})).acts.find((a) => a.t === "r").to; // 10, or 12.5 in newer charts
+  const line = [...at, "r" + own * 1.35];
   const pf = await E.preflop(line, {});
-  const k = pf.grid.findIndex((q) => q && q[0] < 0.02 && q[1] > 0.9); // a hand that always calls against 10
+  const k = pf.grid.findIndex((q) => q && q[0] < 0.02 && q[1] > 0.9); // a hand that always calls against the trained size
   assert.ok(k >= 0);
   const d = M.preflopDecision(pf, line, C.COMBOS[C.classCombos(k)[0]]);
   assert.equal(M.grade(d, 0).score, 25);

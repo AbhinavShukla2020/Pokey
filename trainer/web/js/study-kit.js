@@ -1,18 +1,31 @@
 // Pieces shared by the three study modes: the action strip, class summaries, equity, links out.
 import { h, fill, bb, pct } from "./util.js";
 import { CLASS, COMBOS, classCombos, classSize, names, rank, read, texture, GROUPS } from "./cards.js";
-import { actColor, actLabel, order, SEATS } from "./model.js";
+import { actColor, actSay as sayAct, order, SEATS } from "./model.js";
 import { equity, preflop } from "./engine.js";
 import { mixFill } from "./grid.js";
 import { TURN } from "./tree.js";
+import { unit } from "./setup.js";
 
 const NC = 1326;
 export const TOKEN = (a) => (a.t === "r" ? (a.allin ? "a" : "r" + a.to) : a.t);
 /** "12.4%" for small shares, "43%" otherwise, "<0.1%" rather than a false zero. */
 export const share = (x) => (x > 0 && x < 0.001 ? "<0.1%" : pct(x, x > 0 && x < 0.0995 ? 1 : 0));
 
-/** An EV with two decimals and no "-0.00". */
-export const ev2 = (x) => (Math.abs(x) < 0.005 ? "0.00" : x.toFixed(2));
+// Amounts on this screen are written in the player's own unit (table-money.js). Texts for the tutor stay in big blinds.
+export const num = (x) => unit().num(x);
+export const amount = (x) => unit().say(x);
+export const actLabel = (a, o) => unit().act(a, o);
+export const actSay = (who, a) => unit().text(sayAct(who, a));
+/** An EV: "0.35" or "$0.70", with no "-0.00". `evs` names the unit: "0.35 bb". `evIn`: what bare figures count. */
+export const ev2 = (x) => (unit().money ? unit().say(Math.abs(x) < 0.005 ? 0 : x) : Math.abs(x) < 0.005 ? "0.00" : x.toFixed(2));
+export const evs = (x) => (unit().money ? ev2(x) : `${ev2(x)} bb`);
+export const evIn = () => (unit().money ? "dollars" : "bb");
+/** A bare EV that fits a square of the chart. */
+export const evShort = (x) => {
+  const v = x * unit().size;
+  return Math.abs(v) < 0.05 ? "0" : v.toFixed(Math.abs(v) < 9.95 ? 1 : 0);
+};
 export const count = (n) => `${n < 20 ? bb(Math.round(n * 10) / 10) : n.toFixed(0)} combos`;
 
 /** A row of choices of which exactly one is on. opts: [[value, label]] */

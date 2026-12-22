@@ -17,10 +17,10 @@ export function dollars(x) {
 }
 /**
  * How to write amounts. `unit` is the big blind in dollars, or 0 for big blinds:
- * {num(x): "5.5" or "$11", say(x): "5.5 bb" or "$11", act(a, {pot}), text(words)}.
+ * {size: how much one big blind is, num(x): "5.5" or "$11", say(x): "5.5 bb" or "$11", act(a, {pot}), text(words)}.
  */
 export function writer(unit) {
-  if (!unit) return { money: false, num: bb, say: (x) => `${bb(x)} bb`, act: actLabel, text: (t) => t };
+  if (!unit) return { money: false, size: 1, num: bb, say: (x) => `${bb(x)} bb`, act: actLabel, text: (t) => t };
   const $ = (x) => dollars(x * unit);
   const words = (t) => String(t)
     // A rate or a depth is told in big blinds everywhere, so those stay.
@@ -28,7 +28,7 @@ export function writer(unit) {
     .replace(/\b(raises?|raised|raising|opens?|opening|bets?|betting|all-in)( to)? (\d+(?:\.\d+)?)(?!\d|\.\d|\s*(?:%|times|of|in \d))/gi, (_, verb, to, x) => `${verb}${to || ""} ${$(+x)}`)
     .replace(/\b(to win|pot of|pot is) (\d+(?:\.\d+)?)(?!\d|\.\d|\s*%)/gi, (_, w, x) => `${w} ${$(+x)}`);
   return {
-    money: true, num: $, say: $, text: words,
+    money: true, size: unit, num: $, say: $, text: words,
     act: (a, o) => (a.allin && !o?.short ? `All-in ${$(a.to)}` : a.t === "r" && !a.allin && !o?.short ? `Raise to ${$(a.to)}` : a.t === "b" && !o?.pot && !a.allin ? `Bet ${$(a.to)}` : actLabel(a, o)),
   };
 }

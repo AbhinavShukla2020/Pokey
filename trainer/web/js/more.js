@@ -4,7 +4,7 @@ import { go, icon } from "./app.js";
 import { memoryPart } from "./tutor-memory-view.js";
 import * as store from "./store.js";
 import { settings, setSetting } from "./settings.js";
-import { GAMES, OPENS, choose, differList } from "./setup.js";
+import { GAMES, OPENS, choose, differList, isBorrowed } from "./setup.js";
 import { blinds } from "./table-money.js";
 import { pages } from "./pages.js";
 import { TOOLS, seg } from "./tools.js";
@@ -57,9 +57,11 @@ function gamePart() {
     const set = (k) => (v) => (setSetting(k, v), draw());
     const pick = h("select", { "aria-label": "Your stakes", onchange: (e) => set("stakes")(e.target.value) }, (STAKES.includes(s.stakes) ? STAKES : [s.stakes, ...STAKES]).map((v) => h("option", { value: v, selected: v === s.stakes }, v.replace(/^live \$(\d+)\/\$(\d+)$/, "Live $1/$2"))));
     fill(differs, h("summary", h("b", "Where the charts differ from your game")), differList());
+    const seatWords = h("span", "For charts in Study and hands you enter.");
+    isBorrowed().then((b) => seatWords.append(b ? " Practice seats six." : " Practice before the flop and Play use it too."));
     fill(parts, h("summary", h("b", "Change one part")), h("div",
-      h("div.mo-row.mo-wide", name("Seats at your table", "For charts in Study and hands you enter. Practice seats six."), seg([[6, "6"], [8, "8 or 9"]], s.seats, set("seats"), "Seats at your table")),
-      u && h("div.mo-row.mo-wide", name("Amounts", "In Practice and on Home. Study and Progress count in bb."), seg([[false, "Big blinds"], [true, "Dollars"]], !!s.money, set("money"), "Amounts")),
+      h("div.mo-row.mo-wide", name("Seats at your table", seatWords), seg([[6, "6"], [7, "7"], [8, "8 or 9"]], s.seats, set("seats"), "Seats at your table")),
+      u && h("div.mo-row.mo-wide", name("Amounts", "At every table and chart. Progress and win rates count in bb."), seg([[false, "Big blinds"], [true, "Dollars"]], !!s.money, set("money"), "Amounts")),
       h("div.mo-row.mo-wide", name("Usual opens at your table", "What others open to in Practice"), seg(OPENS, s.opens || 0, set("opens"), "Usual opens at your table"))));
     fill(el,
       h("div.mo-row.mo-wide", name("How you play", "Sets stakes, seats, amounts and opens"), seg(GAMES.map((g) => [g.id, g.name]), s.game, (id) => (choose(id), draw()), "How you play")),

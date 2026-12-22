@@ -1,11 +1,11 @@
 // Postflop explorer: walk a tree (library or live) with both ranges in view at every decision.
 import { h, fill, bb, pct, pick, sum } from "./util.js";
 import { CLASS, COMBOS, className, name, parse, pretty, prettyAll, texture } from "./cards.js";
-import { STREETS, actColor, actLabel, actSay } from "./model.js";
+import { STREETS, actColor, actLabel as bareLabel, actSay as bareSay } from "./model.js";
 import { stopSolve } from "./engine.js";
 import { rangeGrid } from "./grid.js";
 import { card, cardRow } from "./table.js";
-import { classes, combosIn, count, drillLink, equities, ev2, families, members, mixLine, plain, progressPanel, seg, shade, share, strip, tiles, trail, tutorLink } from "./study-kit.js";
+import { actLabel, amount, classes, combosIn, count, drillLink, equities, ev2, evs, families, members, mixLine, num, plain, progressPanel, seg, shade, share, strip, tiles, trail, tutorLink } from "./study-kit.js";
 import { cardsText, equityBar, equityCurve, isCard, reachAfter, readCombo, tableau, versus } from "./study-parts.js";
 import { runouts } from "./study-runouts.js";
 import { canSimplify, simplePanel, spotOf } from "./study-simple.js";
@@ -89,7 +89,7 @@ export function walk(el, o) {
   }
 
   async function drawStrip(id) {
-    const items = [...(o.before || []), { board: cardRow(o.tree.board, { small: true }), title: STREETS[o.tree.board.length - 2], sub: bb(o.tree.start.pot), hint: o.onBoard ? "Choose another board" : "Pot at the start", onView: o.onBoard || (() => goTo(0)) }];
+    const items = [...(o.before || []), { board: cardRow(o.tree.board, { small: true }), title: STREETS[o.tree.board.length - 2], sub: num(o.tree.start.pot), hint: o.onBoard ? "Choose another board" : "Pot at the start", onView: o.onBoard || (() => goTo(0)) }];
     let missing = false;
     for (let j = 0; j <= pos.steps.length; j++) {
       const st = pos.steps.slice(0, j);
@@ -113,13 +113,13 @@ export function walk(el, o) {
       if (p.kind === "node") {
         const v = p.node;
         items.push({
-          who: names[v.player], stack: bb(v.stacks[v.player]), acts: v.acts, freq: v.mix, pot: v.pot, chosen: pos.steps[j] ?? -1, now, onView: view,
+          who: names[v.player], stack: num(v.stacks[v.player]), acts: v.acts, freq: v.mix, pot: v.pot, chosen: pos.steps[j] ?? -1, now, onView: view,
           onPick: (i) => (pos.steps[j] === i ? goTo(j + 1) : toLine([...st, i])),
         });
       } else if (p.kind === "card") {
         const c = pos.steps[j];
-        items.push({ board: c ? [card(parse(c)[0], { small: true })] : h("span.slot", "?"), title: STREETS[p.prev.street + 1], sub: bb(finalPot(p)), hint: "Pick the card", now, onView: view });
-      } else items.push({ end: p.kind === "fold" ? "Fold" : p.prev.board.length === 5 ? "Showdown" : "All-in", sub: `Pot ${bb(finalPot(p))}`, now, onView: view });
+        items.push({ board: c ? [card(parse(c)[0], { small: true })] : h("span.slot", "?"), title: STREETS[p.prev.street + 1], sub: num(finalPot(p)), hint: "Pick the card", now, onView: view });
+      } else items.push({ end: p.kind === "fold" ? "Fold" : p.prev.board.length === 5 ? "Showdown" : "All-in", sub: `Pot ${num(finalPot(p))}`, now, onView: view });
     }
     if (id === run) fill(line, strip(items, line.firstChild?.scrollLeft ?? 0));
     return !missing;
@@ -281,7 +281,7 @@ export function walk(el, o) {
       const t = totals(v, sorted, hand ? members(pos.k) : everyCombo);
       const what = hand ? className(pos.k) : own.mine && own.c.on ? "filtered hands" : "whole range";
       return h("div.stackv.over",
-        h("div.wk-say", h("h3", `${names[me]}, ${what}`), hand ? h("button.btn.quiet.small", { type: "button", onclick: () => choose(null) }, "Whole range") : h("span.soft.num", t ? `${count(t.n)}${v.unpriced ? "" : `, EV ${ev2(own.c.on ? t.ev : v.ev)} bb`}` : "")),
+        h("div.wk-say", h("h3", `${names[me]}, ${what}`), hand ? h("button.btn.quiet.small", { type: "button", onclick: () => choose(null) }, "Whole range") : h("span.soft.num", t ? `${count(t.n)}${v.unpriced ? "" : `, EV ${evs(own.c.on ? t.ev : v.ev)}`}` : "")),
         tiles(v.acts, t ? t.freq : null, { ev: v.unpriced || !t ? null : hand ? t.evs : t.taken, combos: t?.n ?? 0, pot: v.pot, chosen: pos.steps[st.length], onPick: follow }),
         !t && h("p.notice", hand ? `${className(pos.k)} is not in ${names[me]}'s range here, or the filter leaves none of it.` : "No hand fits the filter."),
         h("p.soft.small", v.unpriced ? "This strategy was set by you, so it has no EV of its own. Follow an action to see the best answer to it." : hand ? "EV of each action with this hand, counted from here on, so folding is 0." : "EV is the average of the hands that take the action, counted from here on, so folding is 0."),
@@ -414,7 +414,7 @@ export function walk(el, o) {
         h("span.cb-foot.num", f && !v.unpriced && h("span", "EV ", h("b", ev2(ev))), e !== undefined && h("span", "Eq ", h("b", pct(e)))));
     };
     return h("div.stackv", h("div.wk-say", h("h3", alone ? className(k) : "Hands in the filter"), alone ? h("button.btn.quiet.small", { type: "button", onclick: () => choose(null) }, "Let go") : h("span.soft.num", count(has))),
-      t && !v.unpriced && h("p.soft.num", `${count(has)}. On average EV ${ev2(t.ev)} bb.`),
+      t && !v.unpriced && h("p.soft.num", `${count(has)}. On average EV ${evs(t.ev)}.`),
       h("div.combo-tiles", list.map(tile)),
       pool.length > list.length && h("p.soft.small", `The ${list.length} most common of ${pool.length}.`),
       acting && alone && t && !v.unpriced && whyPanel({ tree: o.tree, v, st, names, mine: (only !== null ? [only] : members(k)).filter((x) => reach[x] > 0 && v.at(x)).map((x) => [x, reach[x]]), label: only !== null ? prettyAll([...COMBOS[only]].reverse()) : className(k) }),
@@ -473,7 +473,7 @@ export function walk(el, o) {
     lay([rangeGrid({ cells: (k) => (cls[k] && cls[k].weight / top >= 0.01 ? { fill: shade(0.75), weight: cls[k].weight / top, title: `${pct(cls[k].weight)} in range` } : null), label: `${names[who]}'s hands` }),
       !folded && h("div.lens", seg([0, 1].map((x) => [x, names[x]]), who, (x) => { pos.who = x; render(); }, "Whose range")),
       h("p.soft.small", folded ? `What ${names[who]} wins the pot with.` : `${names[who]}'s hands at the end.`)],
-    [h("div.stackv.wk-end", h("h2", folded ? `${names[v.player]} folds, ${names[who]} wins ${bb(finalPot(p))} bb` : v.street === 3 ? `Showdown for ${bb(finalPot(p))} bb` : `All-in for ${bb(finalPot(p))} bb`),
+    [h("div.stackv.wk-end", h("h2", folded ? `${names[v.player]} folds, ${names[who]} wins ${amount(finalPot(p))}` : v.street === 3 ? `Showdown for ${amount(finalPot(p))}` : `All-in for ${amount(finalPot(p))}`),
       h("p.soft", folded ? "Tap any step of the line to change it." : v.street === 3 ? "Both ranges as they arrive at showdown." : "Both ranges as the money goes in, with cards still to come."),
       h("div.wrap", h("button.btn", { type: "button", onclick: () => goTo(pos.at - 1) }, "Back one step"))),
     folded ? null : meeting(v, reach)]);
@@ -486,7 +486,7 @@ export function walk(el, o) {
       if (isCard(st[j])) out.push(`${STREETS[o.tree.board.length - 1 + st.slice(0, j).filter(isCard).length]} ${prettyAll(parse(st[j]))}`);
       else {
         const x = await o.tree.node(st.slice(0, j));
-        out.push(actSay(names[x.player], x.acts[st[j]]));
+        out.push(bareSay(names[x.player], x.acts[st[j]]));
       }
     }
     return out;
@@ -499,10 +499,10 @@ export function walk(el, o) {
     const p = await place(st);
     if (p.kind === "node") {
       const v = p.node;
-      t.push(`${names[v.player]} to act, pot ${bb(v.pot)} bb${v.toCall ? `, ${bb(v.toCall)} to call` : ""}`, `${v.unpriced ? "Set by hand" : "Solver"}: ${v.acts.map((a, i) => `${actLabel(a, { pot: v.pot })} ${share(v.mix[i])}`).join(", ")}`);
+      t.push(`${names[v.player]} to act, pot ${bb(v.pot)} bb${v.toCall ? `, ${bb(v.toCall)} to call` : ""}`, `${v.unpriced ? "Set by hand" : "Solver"}: ${v.acts.map((a, i) => `${bareLabel(a, { pot: v.pot })} ${share(v.mix[i])}`).join(", ")}`);
       if (pos.k !== null) {
         const a = totals(v, v.reach[v.player], members(pos.k));
-        if (a) t.push(`${className(pos.k)}: ${v.acts.map((x, i) => `${actLabel(x, { pot: v.pot })} ${share(a.freq[i])}`).join(", ")}`);
+        if (a) t.push(`${className(pos.k)}: ${v.acts.map((x, i) => `${bareLabel(x, { pot: v.pot })} ${share(a.freq[i])}`).join(", ")}`);
       }
       [0, 1].forEach((x) => t.push(`${names[x]} range: ${rangeText(classes({ reach: v.reach[x], board: v.board }).map((y) => y?.weight || 0))}`));
     }
@@ -515,12 +515,12 @@ export function walk(el, o) {
     const said = await words(st);
     facts.push(`Board ${prettyAll(v.board)} (${texture(v.board).join(", ")}).`, said.length ? `Action since ${prettyAll(o.tree.board)}: ${said.join(", ")}.` : "No action yet on this street.",
       `${names[v.player]} to act. Pot ${bb(v.pot)} bb, ${bb(v.toCall)} bb to call, stacks ${names[0]} ${bb(v.stacks[0])}, ${names[1]} ${bb(v.stacks[1])}.`,
-      `Solver, whole range: ${v.acts.map((a, i) => `${actLabel(a, { pot: v.pot })} ${pct(v.mix[i], 1)}`).join(", ")}. Average EV ${v.ev.toFixed(2)} bb.`);
+      `Solver, whole range: ${v.acts.map((a, i) => `${bareLabel(a, { pot: v.pot })} ${pct(v.mix[i], 1)}`).join(", ")}. Average EV ${v.ev.toFixed(2)} bb.`);
     if (o.tree.lean) facts.push(`This is not equilibrium play: ${names[o.tree.lean.foe]} is modelled as straying from it and ${names[1 - o.tree.lean.foe]} plays the best answer.`);
     const e = await equities(v.reach, v.board).catch(() => null);
     if (e) facts.push(`Equity: ${names[0]} ${pct(e.avg[0], 1)}, ${names[1]} ${pct(e.avg[1], 1)}.`);
     const g = families({ reach: v.reach[v.player], board: v.board, node: v, eq: e?.by[v.player] });
-    for (const x of g.flatMap((f) => [{ ...f, name: `${f.name} (${f.about})` }, ...(f.kinds.length > 1 ? f.kinds : [])])) if (x.freq) facts.push(`${x.name}: ${pct(x.share, 1)} of the range; ${v.acts.map((a, i) => `${actLabel(a, { pot: v.pot })} ${pct(x.freq[i])}`).join(", ")}; EV ${x.ev.toFixed(2)}${x.eq === null ? "" : `, equity ${pct(x.eq)}`}.`);
+    for (const x of g.flatMap((f) => [{ ...f, name: `${f.name} (${f.about})` }, ...(f.kinds.length > 1 ? f.kinds : [])])) if (x.freq) facts.push(`${x.name}: ${pct(x.share, 1)} of the range; ${v.acts.map((a, i) => `${bareLabel(a, { pot: v.pot })} ${pct(x.freq[i])}`).join(", ")}; EV ${x.ev.toFixed(2)}${x.eq === null ? "" : `, equity ${pct(x.eq)}`}.`);
     [0, 1].forEach((p) => {
       const c = classes({ reach: v.reach[p], board: v.board });
       const top = Math.max(...c.map((x) => x?.weight || 0));
@@ -529,8 +529,8 @@ export function walk(el, o) {
     if (k !== undefined) {
       const mine = members(k).filter((c) => v.reach[v.player][c] > 0 && v.at(c));
       const a = totals(v, v.reach[v.player], mine);
-      if (a) facts.push(`The hand in question is ${className(k)}: ${v.acts.map((x, i) => `${actLabel(x, { pot: v.pot })} ${pct(a.freq[i])} (EV ${a.evs[i].toFixed(2)})`).join(", ")}.`);
-      if (mine.length > 1) facts.push("By combo: " + mine.map((c) => `${prettyAll([...COMBOS[c]].reverse())} ${v.acts.map((x, i) => `${actLabel(x, { pot: v.pot })} ${pct(v.at(c).freq[i])}`).join("/")}`).join("; ") + ".");
+      if (a) facts.push(`The hand in question is ${className(k)}: ${v.acts.map((x, i) => `${bareLabel(x, { pot: v.pot })} ${pct(a.freq[i])} (EV ${a.evs[i].toFixed(2)})`).join(", ")}.`);
+      if (mine.length > 1) facts.push("By combo: " + mine.map((c) => `${prettyAll([...COMBOS[c]].reverse())} ${v.acts.map((x, i) => `${bareLabel(x, { pot: v.pot })} ${pct(v.at(c).freq[i])}`).join("/")}`).join("; ") + ".");
     }
     facts.push("EVs count from this decision on, so folding is 0. Only the listed bet sizes were allowed.");
     const where = `${o.title}, ${prettyAll(v.board)}`;

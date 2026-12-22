@@ -8,7 +8,7 @@ import { flatten } from "./leaks.js";
 import { LESSONS, lesson } from "./lessons.js";
 import { topic, topicOfDrill, topicOfSpot } from "./tutor-topics.js";
 import { combo, classOf, className, prettyAll } from "./cards.js";
-import { STREETS } from "./model.js";
+import { STREETS, readPreKey } from "./model.js";
 
 export const WEEK = 7 * 864e5;
 const HANDS = 20;
@@ -19,8 +19,8 @@ const many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 /** Where Study opens a stored answer, or null when its flop is not stored. */
 export function studyOf(a, flops = []) {
-  const [id, rest = "", stack] = String(a?.k || "").split("|");
-  if (id === "pf") return { mode: "preflop", line: rest.split(" ").filter(Boolean), players: 6, stack: +stack || 100, ...(a.c?.length === 2 && { k: classOf(...a.c) }) };
+  const [id, rest = ""] = String(a?.k || "").split("|");
+  if (id === "pf") return { mode: "preflop", ...readPreKey(a.k), ...(a.c?.length === 2 && { k: classOf(...a.c) }) };
   if (!flops.some((x) => x.id === id)) return null;
   return { mode: "flops", id, steps: rest.split(".").filter(Boolean).map((s) => (/^\d+$/.test(s) ? +s : s)), ...(a.c?.length === 2 && { combo: combo(...a.c) }) };
 }

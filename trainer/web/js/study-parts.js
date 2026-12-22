@@ -1,9 +1,9 @@
 // The pieces of the postflop explorer: the deck, the table strip, and the charts of one range against the other.
-import { h, bb, pct, sum } from "./util.js";
+import { h, pct, sum } from "./util.js";
 import { COMBOS, RANKS, SUITS, combo as comboOf, name, parse, pretty, rank, suit, symbol } from "./cards.js";
 import { equity } from "./engine.js";
 import { card, chips, tableTop } from "./table.js";
-import { equities, ev2, svgEl } from "./study-kit.js";
+import { amount, equities, evs, num, svgEl } from "./study-kit.js";
 
 export const isCard = (x) => typeof x === "string";
 
@@ -35,9 +35,9 @@ export function deckPicker({ on = [], off = [], stored = [], onPick }) {
  *  Tapping a player shows that player's hands. view: 0, 1 or null; toAct likewise. */
 export function tableau({ names, stacks, bets, board, slot, pot, toAct, view, onView }) {
   const plate = (p) => h("button.wk-seat", { type: "button", class: p ? "right" : "left", "aria-pressed": String(view === p), "aria-label": `Show ${names[p]}'s hands${toAct === p ? ", to act" : ""}`, disabled: !onView, onclick: () => onView?.(p) },
-    h("b", names[p]), h("span.num", stacks[p] < 0.01 ? "all-in" : `${bb(stacks[p])} bb`), toAct === p && h("em", "to act"));
-  return [tableTop(), plate(0), h("div.wk-mid", { style: { "--n": board.length + (slot ? 1 : 0) } }, h("div.board", board.map((c) => card(c)), slot && h("span.slot")), h("div.pot", "Pot ", h("b", bb(pot)))),
-    plate(1), [0, 1].map((p) => bets[p] > 0 && h("div.wk-bet", { class: p ? "right" : "left" }, chips(bets[p]), h("b.num", bb(bets[p]))))];
+    h("b", names[p]), h("span.num", stacks[p] < 0.01 ? "all-in" : `${amount(stacks[p])}`), toAct === p && h("em", "to act"));
+  return [tableTop(), plate(0), h("div.wk-mid", { style: { "--n": board.length + (slot ? 1 : 0) } }, h("div.board", board.map((c) => card(c)), slot && h("span.slot")), h("div.pot", "Pot ", h("b", num(pot)))),
+    plate(1), [0, 1].map((p) => bets[p] > 0 && h("div.wk-bet", { class: p ? "right" : "left" }, chips(bets[p]), h("b.num", num(bets[p]))))];
 }
 
 export const cardsText = (c) => h("span.cc", [...COMBOS[c]].reverse().map((x) => h("span", { class: "c-" + SUITS[suit(x)] }, pretty(x))));
@@ -52,7 +52,7 @@ export function versus(names, v, eq) {
     return top / (all || 1);
   });
   return h("div.versus", equityBar(names, eq.avg),
-    h("div.vssub.num", [0, 1].map((p) => h("span", v.player === p && !v.unpriced && v.acts && h("b", `EV ${ev2(v.ev)} bb`), h("span", { title: "Hands with at least 80% equity against the other range" }, `${pct(nuts[p])} have 80%+ equity`)))));
+    h("div.vssub.num", [0, 1].map((p) => h("span", v.player === p && !v.unpriced && v.acts && h("b", `EV ${evs(v.ev)}`), h("span", { title: "Hands with at least 80% equity against the other range" }, `${pct(nuts[p])} have 80%+ equity`)))));
 }
 
 /** Equity of both ranges as one bar, named at its ends. */

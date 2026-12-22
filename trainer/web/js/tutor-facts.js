@@ -123,6 +123,39 @@ export function clash(pf, k) {
   return null;
 }
 
+/**
+ * How far a whole chart is out of order, 0 to 1: how much more often the solver plays a hand of the same kind with a
+ * worse kicker, on average over the range. Charts that were trained well are at 0.01 to 0.05. Lines that training seldom
+ * reached, such as an open with four callers, have an answer for every hand and are at 0.15 and more: noise as a whole,
+ * though few hands flatly `clash`. Above ROUGH nobody is graded by them. Measured on the charts of December 2026.
+ */
+export const ROUGH = 0.1;
+const rough = new WeakMap();
+export function disorder(pf) {
+  if (!rough.has(pf)) {
+    const reach = pf.seats[pf.seat].reach;
+    const f = pf.acts.findIndex((a) => a.t === "f");
+    const ok = (k) => pf.grid[k] && reach[k] >= 0.1;
+    let [all, gaps] = [0, 0];
+    if (f >= 0) pf.grid.forEach((q, k) => {
+      if (!ok(k)) return;
+      const w = reach[k] * classSize(k);
+      all += w;
+      const [r, c] = [Math.floor(k / 13), k % 13];
+      const [hi, lo] = [Math.max(r, c), Math.min(r, c)];
+      if (hi === 12 && lo < 12) return; // low aces make straights
+      let gap = 0;
+      for (let x = 0; x < lo; x++) {
+        const j = r === c ? x * 14 : r > c ? hi * 13 + x : x * 13 + hi;
+        if (ok(j)) gap = Math.max(gap, q[f] - pf.grid[j][f]);
+      }
+      gaps += w * gap;
+    });
+    rough.set(pf, all ? gaps / all : 0);
+  }
+  return rough.get(pf);
+}
+
 /** Postflop reach as [combo, weight] pairs for the equity engine. */
 export const pairs = (reach) => {
   const out = [];
@@ -504,14 +537,15 @@ export function toolsFor(ctx) {
     });
   }
 
+  const table = pre ? d.seats.length : 6; // a line is read at the table this is about
   list.push({
     name: "preflop_lookup",
-    description: "The solver's preflop strategy at the end of any line, 6-max, with 100 bb stacks unless `stack` is given. `line` lists actions from the first player to act: f fold, c call or limp, x check, r2.5 raise to 2.5 bb, a all-in. Seats act in the order UTG, HJ, CO, BTN, SB, BB. Example: \"f f f r2.5 f\" is BTN raising to 2.5 with BB to act; an empty line is UTG first to act. Give `hand` for one hand, or leave it out to see the whole range.",
+    description: "The solver's preflop strategy at the end of any line, " + (table === 6 ? "6-max" : `with ${table} players`) + ", with 100 bb stacks unless `stack` is given. `line` lists actions from the first player to act: f fold, c call or limp, x check, r2.5 raise to 2.5 bb, a all-in. Seats act in the order " + order(table).map((i) => SEATS[table][i]).join(", ") + ". " + (table === 6 ? "Example: \"f f f r2.5 f\" is BTN raising to 2.5 with BB to act; an empty line is UTG first to act." : "An empty line is the first seat to act.") + " Give `hand` for one hand, or leave it out to see the whole range.",
     inputSchema: { type: "object", properties: { line: { type: "string" }, hand: HAND, stack: { type: "number", description: "Stack in bb, 5 to 300." } }, required: ["line"] },
     async execute({ line, hand, stack }) {
       const s = stack === undefined || stack === null ? undefined : Number(stack);
       if (s !== undefined && !(s >= 5 && s <= 300)) throw new Error("The stack must be between 5 and 300 bb.");
-      return { seats_in_order: order(6).map((i) => SEATS[6][i]).join(" "), ...(await askPreflop(readLine(line), { hand: txt(hand) || undefined, stack: s })) };
+      return { seats_in_order: order(table).map((i) => SEATS[table][i]).join(" "), ...(await askPreflop(readLine(line), { hand: txt(hand) || undefined, stack: s, players: table })) };
     },
   });
   const known = post || (pre && opponent(d)?.classes);

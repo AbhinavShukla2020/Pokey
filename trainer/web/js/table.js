@@ -28,7 +28,7 @@ const TOP = [50, 10, 50, 24.5];
 const SIX = [ME, [12, 65, 28.7, 64.3], [12, 28, 30, 20.5], TOP, [88, 28, 70, 20.5], [88, 65, 71.3, 64.3]];
 const PLACES = {
   2: [ME, TOP], 3: [ME, SIX[2], SIX[4]], 4: [ME, SIX[2], TOP, SIX[4]], 5: [ME, SIX[1], SIX[2], SIX[4], SIX[5]], 6: SIX,
-  7: [LOW, [13, 72, 28.3, 66.8], [9.5, 43, 26, 56], [27, 9, 44, 12], [73, 9, 56, 12], [90.5, 43, 74, 56], [87, 72, 71.2, 66.8]],
+  7: [LOW, [13, 72, 28.3, 66.8], [9.5, 43, 26, 56], [27, 9, 39, 25], [73, 9, 61, 25], [90.5, 43, 74, 56], [87, 72, 71.2, 66.8]],
   8: [LOW, [13, 73, 28.3, 66.8], [9.5, 47, 27, 56.5], [13, 19.5, 32, 21], TOP, [87, 19.5, 68, 21], [90.5, 47, 73, 56.5], [87, 73, 71.2, 66.8]],
 };
 function place(at, n) {
@@ -59,7 +59,7 @@ export function pokerTable(d, { reveal = {}, deal = false, num = bb } = {}) {
         : live ? h("span.cards.theirs", reveal[i] ? reveal[i].map((c) => card(c, { small: true })) : [back(), back()]) : null,
       h("span.plate", h("b", s.name), h("span", s.folded ? "folded" : s.stack < 0.01 ? "all-in" : num(s.stack))),
       s.button && h("span.button", { title: "Dealer button" }, "D")));
-    if (s.bet > 0) el.append(h("div.bet", { class: `${hero ? "me" : px === 50 ? "top" : by < 50 ? "high" : by < 60 ? "mid" : "low"} ${bx < 40 ? "left" : bx > 60 ? "right" : ""}`, style: { left: bx + "%", top: by + "%" } }, chips(s.bet), h("b", num(s.bet))));
+    if (s.bet > 0) el.append(h("div.bet", { class: `${num(s.bet).length > 4 ? "long " : ""}${hero ? "me" : px === 50 ? "top" : by < 50 ? "high" : by < 60 ? "mid" : "low"} ${bx < 40 ? "left" : bx > 60 ? "right" : ""}`, style: { left: bx + "%", top: by + "%" } }, chips(s.bet), h("b", num(s.bet))));
   });
   const bets = d.seats.reduce((x, s) => x + (s.bet || 0), 0);
   const old = deal || d.board.length < 4 ? 0 : d.board.length - 1;

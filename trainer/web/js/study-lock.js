@@ -1,11 +1,11 @@
 // A strategy set by the player, answered by the solver, and two solutions side by side.
 import { h, fill, pct, signed } from "./util.js";
 import { className, name } from "./cards.js";
-import { actColor, actLabel } from "./model.js";
+import { actColor } from "./model.js";
 import { solveSpot, solvedNode, live } from "./engine.js";
 import { mixFill, rangeGrid } from "./grid.js";
 import { TURN, Tree } from "./tree.js";
-import { classes, families, members, mixLine, plain, seg, share } from "./study-kit.js";
+import { actLabel, classes, families, members, mixLine, plain, seg, share } from "./study-kit.js";
 
 /** Whether a decision can be set: not where an opponent's leanings already bend the solution. */
 export const canSet = (tree) => !tree.lean;

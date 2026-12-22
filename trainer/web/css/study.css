@@ -218,6 +218,8 @@ button.combo[aria-pressed=true]{box-shadow:0 0 0 2px var(--brand)}
 .scatter .pt{fill:var(--bet1);stroke:var(--bg);stroke-width:1.5;cursor:pointer}
 .range-io{display:grid;gap:8px}.range-io .wrap>span{flex:1 1 180px}
 
+/* too narrow for table sizes and stacks side by side: one list, as on a phone */
+@container (max-width:1020px){.study-bar>.seg,.study-bar>.inline{display:none}.pf-both{display:block}.study-bar>.pf-both{flex:0 1 170px}}
 @media(max-width:760px){
 .study .head{margin-bottom:8px;gap:8px}.study .head:not(.inside) .title{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.study .head.inside>.seg{display:none}.study .head .seg{width:100%}.study .head .seg button{flex:1;padding-inline:4px}
 #main:has(.study){padding-top:10px}.study .inside{margin-bottom:4px}.study .inside .title{gap:2px;width:100%}.study .inside h1{font-size:20px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.study .title .btn.small{margin:0;padding-inline:10px}.study .title select{margin:0;padding-inline:10px 28px;background-position:right 10px center}

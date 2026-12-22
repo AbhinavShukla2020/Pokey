@@ -1,10 +1,10 @@
 // Study, "Multiway": stored pots with three to eight players. A list by kind of pot, and one pot at a time:
 // everybody's range by seat, what everybody does along the line, each player's equity, and how exact it all is.
-import { h, fill, bb, pct } from "./util.js";
+import { h, fill, pct } from "./util.js";
 import { parse, pretty } from "./cards.js";
 import { STREETS } from "./model.js";
 import { cardRow, card } from "./table.js";
-import { tiles, mixLine } from "./study-kit.js";
+import { amount, mixLine, num, tiles } from "./study-kit.js";
 import { accuracyTag, betShare, byKind, checkedTo, exactness, kindNames, label, makeup, multiIndex, openPot, trusted } from "./multiway-lib.js";
 import { legend, rangeOf } from "./multiway.js";
 
@@ -39,7 +39,7 @@ function list(el, ctx, ix) {
       const mine = ix.filter((x) => x.kind === k);
       return h("section", h("h2", NAMES[k] || cap(k) + "s"), [...new Set(mine.map((x) => x.match))].map((m) => {
         const l = mine.filter((x) => x.match === m);
-        return h("div.mw-match", h("div.mw-what", h("b", l[0].title), h("span.soft", `${l[0].live} players, ${bb(l[0].pot)} bb in the pot, ${bb(l[0].stack)} behind`)),
+        return h("div.mw-match", h("div.mw-what", h("b", l[0].title), h("span.soft", `${l[0].live} players, ${amount(l[0].pot)} in the pot, ${num(l[0].stack)} behind`)),
           h("div.mw-pots", l.map((x) => h("button.mw-pot", { type: "button", "aria-label": `${x.title}, flop ${x.board}`, onclick: () => ctx.open("multi", { id: x.id }) },
             cardRow(parse(x.board), { small: true }), h("small.num", accuracyTag(worst(x)))))));
       }));
@@ -88,18 +88,18 @@ async function view(el, opt, ctx, x, ix) {
     fill(seats, pot.names.map((nm, i) => h("button.mw-seat", { type: "button", class: `${v.in[i] ? "" : "out"} ${i === v.p ? "acts" : ""}`, disabled: !v.in[i], "aria-pressed": String(i === q), onclick: () => ((who = i), draw()) },
       h("b", nm), h("span.mw-eq.num", v.in[i] ? pct(v.eq[i]) : ""), h("small", v.in[i] ? "equity" : "folded"),
       h("span.mw-eqbar", { "aria-hidden": "true" }, h("i", { style: { width: v.in[i] ? pct(v.eq[i]) : 0 } })),
-      h("small.num", v.bets[i] > 0 ? `${bb(v.bets[i])} bb in front` : `${bb(v.stacks[i])} bb behind`))));
+      h("small.num", v.bets[i] > 0 ? `${amount(v.bets[i])} in front` : `${amount(v.stacks[i])} behind`))));
 
     const acting = q === v.p;
     fill(mainEl,
       h("h2", acting ? `${v.name} to act` : `${pot.names[q]}'s range`),
-      h("p.soft.num", `${STREETS[v.street]}, ${bb(v.pot)} bb in the pot${v.toCall ? `, ${bb(v.toCall)} to call` : ""}. ${acting ? "Tap an action to follow it." : `${v.name} is the one to act.`}`),
+      h("p.soft.num", `${STREETS[v.street]}, ${amount(v.pot)} in the pot${v.toCall ? `, ${num(v.toCall)} to call` : ""}. ${acting ? "Tap an action to follow it." : `${v.name} is the one to act.`}`),
       acting && tiles(v.acts, v.mix, { pot: v.pot, chosen: cards?.i, onPick: pick }),
       cards && next(),
       rangeOf(v, q, {}), acting ? legend(v) : h("p.soft", "The fuller a square, the more of that hand is still in the range."));
 
     fill(side, everybody(), kinds(q), compare(), h("section", h("h3", "How exact this is"), h("p", exactness(v)),
-      h("p.soft", `Solved with a few bet sizes and rake of ${pct(x.rake[0])}, at most ${bb(x.rake[1])} bb. ${x.kind === "limped pot" ? "The limpers are modelled as loose players; the blinds play our own strategy." : "The ranges before the flop are our own strategy's."}${x.old ? " These ranges come from an earlier version of the strategy." : ""}`)));
+      h("p.soft", `Solved with a few bet sizes and rake of ${pct(x.rake[0])}, at most ${amount(x.rake[1])}. ${x.kind === "limped pot" ? "The limpers are modelled as loose players; the blinds play our own strategy." : "The ranges before the flop are our own strategy's."}${x.old ? " These ranges come from an earlier version of the strategy." : ""}`)));
   }
 
   /** The street is over, or nobody is left: solved next cards, or where the store ends. */

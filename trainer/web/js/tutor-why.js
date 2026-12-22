@@ -284,7 +284,7 @@ async function preflopWhy(d, chosen) {
   const lines = [];
   const data = {};
   const stack = +String(d.key).split("|")[2] || undefined;
-  const opt = stack ? { stack } : {};
+  const opt = { ...(stack && { stack }), ...(names.length !== 6 && { players: names.length }) };
   const opp = opponent(d);
   const main = top(d.freq);
   const me = v.seat;
