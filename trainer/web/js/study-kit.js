@@ -4,6 +4,7 @@ import { CLASS, COMBOS, classCombos, classSize, names, rank, read, texture, GROU
 import { actColor, actLabel, order, SEATS } from "./model.js";
 import { equity, preflop } from "./engine.js";
 import { mixFill } from "./grid.js";
+import { TURN } from "./tree.js";
 
 const NC = 1326;
 export const TOKEN = (a) => (a.t === "r" ? (a.allin ? "a" : "r" + a.to) : a.t);
@@ -270,7 +271,7 @@ export function sizesFor(street, pot, stacks) {
     const f = flopSizes(pot, stacks);
     return { flopBet: f.flop, flopRaise: f.flopRaise, turnBet: f.turn, turnRaise: [], riverBet: f.river, riverRaise: [] };
   }
-  return street === 2 ? { turnBet: [0.5, 1], turnRaise: [0.75], riverBet: [0.75], riverRaise: [0.75] } : { riverBet: [0.33, 0.75, 1.3], riverRaise: [0.75] };
+  return street === 2 ? { ...TURN, turnRaise: [0.75], riverBet: [0.75], riverRaise: [0.75] } : { riverBet: [0.33, 0.75, 1.3], riverRaise: [0.75] };
 }
 
 // Other people's modules may be missing; ask once and hide what cannot work.

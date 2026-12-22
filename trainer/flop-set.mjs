@@ -1,6 +1,6 @@
 // A small set of flops that stands for all 1,755 (22,100 with suits), and the weights that make their average honest.
 //
-//   node trainer/flop-set.mjs            choose the set again and print it; paste it into engine/library.json
+//   node trainer/flop-set.mjs            choose the set again and print it; paste it into library.json
 //   weigh(boards)                        weights for any set of flops, adding up to 1 (index.mjs uses it for what is solved)
 //
 // Method. Every flop is described by facts about its cards alone: the ranks on it, the top, middle and low card, a pair
