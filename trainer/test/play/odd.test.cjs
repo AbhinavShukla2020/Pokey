@@ -9,6 +9,14 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   p.setDefaultTimeout(90000);
   const errs = [];
   p.on("pageerror", (e) => errs.push(e.stack));
+  // With `slow` set, solves for grading take three seconds longer, whatever the machine.
+  await p.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (m, ...more) {
+      if (window.slow && m?.req?.do === "review") return void setTimeout(() => send.call(this, m, ...more), 3000);
+      return send.call(this, m, ...more);
+    };
+  });
   const table = () => p.evaluate(() => import("/js/store.js").then((m) => {
     const d = m.get("meta", "play");
     const g = JSON.parse(d.g);
@@ -75,7 +83,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(after.sid !== cut.sid, "after a reload answers go into a session of their own");
   }
   // Get up while the last answers are still being worked out: they belong to the session all the same.
+  for (let i = 0; i < 3 && (await p.locator(".playsheet").count()); i++) await p.keyboard.press("Escape"), await p.waitForTimeout(500);
   let left = null;
+  await p.evaluate(() => (window.slow = true));
   for (let i = 0; i < 300 && !left; i++) {
     await turn();
     if (await next.count()) {
