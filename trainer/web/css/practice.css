@@ -6,6 +6,8 @@
 .pr-art{position:absolute;inset:0;z-index:-1;container-type:size;background:var(--floor)}.pr-art .tt{--rw:13px;--mk:76px;inset:-16% -7% -95% -34%;border-radius:50%}
 .pr-art .mine{position:absolute;right:15%;top:19%;--w2:clamp(72px,24cqh,88px)}.pr-art .mine .card{--w:clamp(62px,34cqh,88px);transition:transform .2s var(--ease)}.pr-art .mine .card:first-child{rotate:-9deg}.pr-art .mine .card:last-child{rotate:7deg;translate:0 8px}
 .pr-big:hover .mine .card{transform:translateY(-5px)}
+/* what Endless deals: chosen on the card itself */
+.pr-endless{position:relative;display:grid;min-width:0}.pr-endless .pr-big{padding-bottom:86px}.pr-endless .seg{position:absolute;inset-inline-start:22px;bottom:20px;background:var(--panel);max-width:calc(100% - 44px)}.pr-endless .seg button[aria-pressed=true]{background:var(--key);color:var(--onkey);box-shadow:none}
 .pr-again{display:grid;gap:4px;grid-template-rows:1fr auto auto;justify-items:start;text-align:start;padding:22px 24px;border:0;border-radius:20px;background:var(--panel);box-shadow:var(--sh1);cursor:pointer}.pr-again:hover{box-shadow:var(--sh2)}.pr-again b{font-size:21px;line-height:1.2;letter-spacing:-.02em}.pr-again span{font-size:16px;line-height:1.35;color:var(--soft)}.pr-again .ico{width:30px;height:30px;color:var(--brand)}
 .pr-len{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
 /* more ways to practise: subjects on the left, what there is on the right */
@@ -74,7 +76,7 @@
 .pr-fb{gap:10px}}
 @media(max-width:760px){.pr{--navh:calc(var(--nav) + var(--safe));margin:-14px -14px calc(-24px - var(--navh));min-height:100dvh;padding-bottom:var(--navh)}
 .pr-dock{bottom:var(--navh)}
-.pr-start{grid-template-columns:minmax(0,1fr)}.pr-big{min-height:186px;padding:18px}.pr-big>b{font-size:34px}.pr-big>span:last-child{font-size:16px}.pr-art .tt{inset:-22% -12% -60% -34%}.pr-art .mine{right:9%;top:15%}
+.pr-start{grid-template-columns:minmax(0,1fr)}.pr-big{min-height:186px;padding:18px}.pr-endless .pr-big{padding-bottom:78px}.pr-endless .seg{inset-inline-start:16px;bottom:16px}.pr-big>b{font-size:34px}.pr-big>span:last-child{font-size:16px}.pr-art .tt{inset:-22% -12% -60% -34%}.pr-art .mine{right:9%;top:15%}
 .pr-again{grid-template:auto auto/auto minmax(0,1fr);gap:1px 14px;padding:14px 18px;align-items:center;align-content:center}.pr-again .ico{grid-row:1/3;margin:0;width:26px;height:26px}.pr-again b{font-size:18px}.pr-again span{font-size:15px}
 .pr-more-body{grid-template-columns:minmax(0,1fr);gap:16px}.pr-goals{display:flex;flex-wrap:wrap;gap:8px}.pr-goals button{border-radius:99px;padding:8px 14px;font-size:15px;background:var(--panel);box-shadow:var(--sh1)}.pr-line>button:first-child{padding-inline:16px}.pr-more-body>.pr-len{order:5;justify-self:start}
 .pr-bar{min-height:46px;padding:0 4px;gap:4px}.pr-bar .btn{padding-inline:10px}.pr-name{font-size:16px}.pr-stats{gap:10px;font-size:14px}.pr-stats b{font-size:18px}.pr kbd{display:none}
