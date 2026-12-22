@@ -1,5 +1,6 @@
 // Review my hands: pasted hand histories, replayed on the table and compared with the solver.
 // Parsing and judging are in hhparse.js. Only anonymous hands are kept: seats, cards and money.
+import { importedButton } from "./tutor-review.js";
 import { h, fill, bb, day, pct, signed, toast, uid } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
@@ -136,7 +137,7 @@ export function show(root, { key, open, close, exit = close }) {
     } }, "Add hands");
     if (hands.length) paste.hidden = true, adding.setAttribute("aria-expanded", "false");
     fill(root, h("div.hh", back, h("div.head", h("div", h("h1", "Review my hands"), h("p.soft", "No-limit hold'em cash hands from PokerStars or GGPoker, 2 to 6 players.")), adding), hands.length > 0 && said, paste,
-      hands.length > 0 && [sum, filter, rows, more, wipe]));
+      hands.length > 0 && [sum, importedButton(hands), filter, rows, more, wipe]));
     if (hands.length) fill(sum, h("p.soft", "Comparing with the solver.")), draw();
   }
 

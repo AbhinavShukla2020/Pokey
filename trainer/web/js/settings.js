@@ -1,6 +1,6 @@
 // Preferences, kept on the account like everything else.
 import * as store from "./store.js";
-const DEFAULTS = { theme: "light", showEv: true, autoNext: false, timer: 0, askConfidence: false, dailyGoal: 30, stakes: "NL10", coach: "all", socratic: false };
+const DEFAULTS = { theme: "light", showEv: true, autoNext: false, timer: 0, askConfidence: false, dailyGoal: 30, stakes: "NL10", coach: "all", socratic: false, tutorMemory: true };
 // theme: "light", "dark" or "device" (follows the phone or computer).
 // coach: when the tutor speaks up under an answer. "all", "mistakes" or "ask". socratic: it asks a question first.
 export const settings = () => ({ ...DEFAULTS, ...store.get("meta", "settings") });

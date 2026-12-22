@@ -20,6 +20,7 @@ import { RULES, decisionFacts, gather, holeCards, suggestions, toolSay, toolsFor
 import { plainText } from "./tutor-marks.js";
 import { checkTool, helpFor, render, shownNote, tidy } from "./tutor-show.js";
 import { cameBack } from "./tutor-cards.js";
+import * as more from "./tutor-more.js";
 
 const SEND = "M12 20V5M6 11l6-6 6 6";
 const CLOSE = "M6 6l12 12M18 6L6 18";
@@ -180,7 +181,7 @@ export class Chat {
   }
 
   messages(drill, note) {
-    const head = `${RULES(settings().stakes)}\n\n${this.help || ""}${drillHelp(drill)}\n\n${FIRST}\n\nFacts about ${this.ctx.kind === "topic" ? `the topic "${this.title}"` : "the hand"}:\n${[...this.facts, ...(this.more?.() || []), ...noteLines()].map((f) => "- " + f).join("\n") || "- None given."}`;
+    const head = `${RULES(settings().stakes)}\n\n${this.help || ""}${drillHelp(drill)}\n\n${FIRST}\n\nFacts about ${this.ctx.kind === "topic" ? `the topic "${this.title}"` : "the hand"}:\n${[...this.facts, ...(this.more?.() || []), ...noteLines(), ...more.lines(this)].map((f) => "- " + f).join("\n") || "- None given."}`;
     const out = [{ role: "user", content: head }];
     let cards = null;
     let shown = "";
@@ -189,7 +190,7 @@ export class Chat {
       let content = t.text;
       if (t.role === "user" && cards) content = `[From the app: the drills on screen are ${cards}]\n\n${content}`;
       if (t.role === "user" && shown) content = `${shown}\n\n${content}`;
-      shown = t.role === "assistant" ? shownNote(t) : "";
+      shown = t.role === "assistant" ? [shown, shownNote(t)].filter(Boolean).join("\n") : "";
       cards = t.role === "assistant" && t.drills?.length ? JSON.stringify(t.drills) : t.role === "user" ? null : cards;
       out.push({ role: t.role, content: t.role === "user" ? "The player asks: " + content : content });
     }
@@ -201,6 +202,14 @@ export class Chat {
   async send(text, { note, effort = "medium", lookups = true, lead } = {}) {
     if (this.live || !text.trim()) return;
     this.turns.push({ role: "user", text: text.trim().slice(0, 4000), ...(lead && { lead: true }) }); // lead: asked by the app
+    const own = !note && more.reply(this.turns.at(-1).text, this);
+    if (own) {
+      this.error = null;
+      this.quizOver = !!own.over;
+      this.turns.push({ role: "assistant", text: own.text, shown: {} });
+      this.save();
+      return this.tell();
+    }
     await this.answer({ note, effort, lookups });
   }
   /** Answer the last question again, dropping what came of the first try. */
@@ -247,6 +256,7 @@ export class Chat {
     this.live = null;
     this.dropped = false;
     this.save();
+    more.after(this);
     this.tell();
   }
 }
@@ -348,9 +358,11 @@ function build() {
     else if (stick) {
       const said = [...log.querySelectorAll(":scope>.say")];
       const asked = said.findLastIndex((x) => x.classList.contains("you"));
-      const from = said[asked + 1] && (said[asked].offsetHeight < log.clientHeight / 3 ? said[asked] : said[asked + 1]);
+      const from = said[asked + 1] && (said[asked]?.offsetHeight < log.clientHeight / 3 ? said[asked] : said[asked + 1]);
       const top = from ? from.getBoundingClientRect().top - log.getBoundingClientRect().top + log.scrollTop - 14 : Infinity;
       log.scrollTop = Math.min(top, log.scrollHeight);
+      const over = chat?.upTo?.isConnected ? log.getBoundingClientRect().top + 12 - chat.upTo.getBoundingClientRect().top : 0; // an answered quiz card stays in view
+      if (over > 0) log.scrollTop -= over;
     }
     far();
   };
@@ -373,7 +385,7 @@ function build() {
   function submit(text) {
     const t = (text ?? input.value).trim();
     if (chat.live) return text === undefined ? chat.stop() : undefined;
-    if (!t || off) return;
+    if (!t || (off && !more.reply(t, chat))) return;
     if (text === undefined) input.value = "", grow();
     stick = true;
     chat.send(t);
@@ -386,8 +398,9 @@ function build() {
     sendBtn.setAttribute("aria-label", busy ? "Stop the answer" : "Send");
     form.hidden = !!off || view === "list";
     const asked = new Set(chat.turns.map((t) => t.text));
-    const list = busy || off || view === "list" ? [] : (chat.chips?.() || suggestions(chat.ctx.decision || chat.ctx.kind === "topic" ? chat.ctx : {})).filter((s) => !asked.has(s) && (drills || !/drill/i.test(s)));
-    fill(chips, list.slice(0, chat.turns.length ? 3 : 5).map((s) => h("button.chip-btn", { type: "button", onclick: () => submit(s) }, s)));
+    const usual = () => (chat.chips?.() || suggestions(chat.ctx.decision || chat.ctx.kind === "topic" ? chat.ctx : {})).filter((s) => !asked.has(s) && (drills || !/drill/i.test(s)));
+    const list = busy || view === "list" ? [] : more.chips(chat, usual, off);
+    fill(chips, list.slice(0, chat.turns.length ? 3 : 7).map((s) => h("button.chip-btn", { type: "button", onclick: () => submit(s) }, s)));
     chips.hidden = !list.length;
   }
 

@@ -1,0 +1,24 @@
+/* practice, continued: the daily session, playing a hand on, questions about ranges, choices without sizes */
+.practice .pr-day{margin:18px 0 14px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 20px;align-items:center;padding:18px 20px}
+.pr-day h2{margin:0 0 4px;font-size:24px}.pr-day p{margin:0;max-width:62ch}.pr-day .ring{--ring:64px}.pr-day .btn.main{min-width:132px}
+.pr-whys{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:3px;font-size:15px}
+.pr-with{margin-inline-start:14px}
+/* what follows an answer: one main step, and the other one under it */
+.pr-on{display:grid;gap:6px;align-content:stretch}.pr-dock .pr-on .btn{width:100%}
+@media(min-width:981px){.pr-dock .pr-on:has(.btn+.btn) .btn.main{min-height:50px}.pr-dock .pr-on .btn.quiet{min-height:44px;font-size:16px}}
+@media(max-width:980px){.pr-on:has(.btn+.btn){grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}.pr-dock .pr-on .btn.quiet{font-size:16px;border-color:var(--line);order:-1}.pr-on:has(.btn+.btn){grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)}}
+.pr-exact{font-size:14px;margin:0}.pr-loose{margin:0}.pr-loose:empty{display:none}
+/* the whole hand looked at again: longer bars cost more */
+.pr-review h2{font-size:28px}.pr-review p{margin:0}
+.pr-cost{display:block;height:4px;border-radius:2px;margin-top:6px;min-width:2px;background:var(--soft)}.pr-cost.worst{background:var(--bad)}
+/* questions about whole ranges */
+.pr-q{font-size:28px;line-height:1.15}
+.pr-opts{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}.pr-opts:has(.btn:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
+.pr-dock .pr-opts .btn{min-height:60px;font-size:17px;line-height:1.2;justify-content:space-between;text-align:start}.pr-opts.four{grid-template-columns:repeat(4,minmax(0,1fr))}.pr-opts.four .btn{justify-content:center}
+.pr-work{margin-bottom:24px;display:grid;gap:8px;justify-items:start}.pr-work p{margin:0;font-size:18px}
+@media(max-width:760px){.practice .pr-day{grid-template-columns:auto minmax(0,1fr);padding:16px}.pr-day .btn.main{grid-column:1/-1;width:100%}.pr-day h2{font-size:21px}.pr-day .ring{--ring:52px}
+.pr-with{margin:0}.pr-q{font-size:22px}.pr-dock .pr-opts .btn{min-height:52px;font-size:15px;padding:6px 10px}.pr-dock .pr-opts.four .btn{padding:4px}}
+.pr-two>.pr-tile:last-child:nth-child(odd){grid-column:1/-1}
+/* keys named on a filled button take the colour of its text */
+.pr :is(.btn,.act) kbd{background:none;color:inherit;border-color:currentColor}
+@media(max-width:480px){.pr-menu .pr-set{flex-wrap:wrap}.pr-menu .pr-set>span{flex:1 0 auto}}

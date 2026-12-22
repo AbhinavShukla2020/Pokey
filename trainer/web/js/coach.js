@@ -275,6 +275,7 @@ export function sessionPanel(all, { onDrill, nameOf = (x) => x } = {}) {
     r.well.length > 0 && h("ul.co-well", r.well.map((t) => h("li", icon("check"), h("span", t)))),
     p ? h("p.co-tip", h("b", "Work on: "), `${p.text} (${p.n} of ${p.of} spots). ${p.fix}${r.once ? " It was only one hand, so it may be chance." : ""}`) : h("p", "No pattern to fix in this run."),
     p && onDrill && r.drills.length > 0 && h("div.wrap", r.drills.map((id) => h("button.btn.small", { type: "button", onclick: () => onDrill(id) }, `Practise ${String(nameOf(id)).toLowerCase()}`))),
+    all.some((e) => e.g.score < 100) && h("div.wrap", h("button.btn.small", { type: "button", onclick: () => import("./tutor-review.js").then((m) => m.openReview(m.fromRun(all), { title: "Your last practice run" })) }, "Talk through the costliest")),
     kept && h("p.soft", h("small", "The tutor will remember this. You can delete it on the Tutor screen.")),
     part.el);
   return { el, stop: part.stop };
