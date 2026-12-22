@@ -10,7 +10,7 @@ import * as store from "./store.js";
 import { setSetting, settings } from "./settings.js";
 import { unit } from "./setup.js";
 import { activity, analyse, flatten } from "./leaks.js";
-import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isWide, leadUp, playOn, profile, rangeSpot, rangeSummary, replay, similar, stock, tuned, validateSpec } from "./drills.js";
+import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isWide, leadUp, playOn, profile, rangeSpot, rangeSummary, replay, similar, stock, tuned, validateSpec, withAnswer } from "./drills.js";
 import { oneThing, plan as planDay } from "./daily.js";
 import { focus, nextUp } from "./next.js";
 import { questionOf, record } from "./range-questions.js";
@@ -1325,9 +1325,9 @@ function builder(onDone, onCancel) {
 async function review(el, a, exit) {
   fill(el, h("div.load", { role: "status" }, h("p", "Opening the hand"), h("div.bar", h("i", { style: { width: "30%" } }))));
   try {
-    const d = await replay(a);
+    const d = withAnswer(await replay(a), a);
     if (!el.isConnected) return;
-    const i = Math.min(a.a, d.acts.length - 1);
+    const i = d.did ?? Math.min(a.a, d.acts.length - 1);
     const e = { d, i, a, g: grade(d, i, { simple: a.sm }) };
     fill(el, h("div.pr.split.done", h("div.pr-bar", h("b.pr-name", "Hand from your history")), h("div.pr-stage", h("div.pr-spot", h("b", d.title), h("span.soft", story(d))), pokerTable(d)), h("div.pr-side.split-side", feedback(e)), h("div.pr-dock", told(e), h("div.pr-on", btn(".main", "Back to practice", exit)))));
   } catch (e) {

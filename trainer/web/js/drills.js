@@ -10,7 +10,7 @@
 // library. `replay` turns both kinds back into a full decision.
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
-import { SEATS, STREETS, actLabel, actSay, isAggro, kindOf, margin, preflopDecision, preflopMix, price } from "./model.js";
+import { SEATS, STREETS, actLabel, actSay, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct } from "./model.js";
 import { mainOf as mainPlay, meet } from "./because.js";
 import { TELL, meetPre } from "./preflop-why.js";
 import { equity, preflop, sizeDoubt, sizeNote, stopSolve } from "./engine.js";
@@ -853,6 +853,23 @@ export async function replay(a, how = {}) {
     return d;
   };
   return how.background ? inLane(() => run(false)) : first(() => run(true));
+}
+/**
+ * A rebuilt decision with the stored answer's own action in it: `did` is its place. The stored index alone is not enough:
+ * charts change, and a limp at the table is stored beside the actions the solver knows. An action the solver does not
+ * have here is added with a frequency of 0, so that it is never taken for another one. For looking back, not for dealing.
+ */
+export function withAnswer(d, a) {
+  const word = Array.isArray(a?.acts) && a.acts[a.a];
+  if (!d || !word) return d;
+  const x = readAct(word);
+  const off = (y) => (x.to === undefined || y.to === undefined ? 0 : Math.abs(Math.log(x.to / y.to)));
+  let did = -1;
+  d.acts.forEach((y, i) => {
+    if (y.t === x.t && off(y) < 0.12 && (did < 0 || off(y) < off(d.acts[did]))) did = i;
+  });
+  if (did >= 0) return Object.assign(d, { did });
+  return Object.assign(d, { acts: [...d.acts, x], freq: [...d.freq, 0], ev: null, did: d.acts.length });
 }
 /** Is a stored answer from a pot with a 3-bet from a blind, where the ranges are not trusted yet? */
 export function isWide(a) {
