@@ -34,6 +34,21 @@ impl Rake {
     }
 }
 
+/// Usual name of a seat. Early seats are named from UTG on, the others back from the button, so a
+/// name means nearly the same at every table size.
+pub fn position(n: usize, seat: usize) -> &'static str {
+    match (n, seat) {
+        (2, 0) => "BB",
+        (_, 0) => "SB",
+        (2, _) => "BTN",
+        (_, 1) => "BB",
+        (6.., 2) => "UTG",
+        (8.., 3) => "UTG1",
+        (9, 4) => "UTG2",
+        _ => ["BTN", "CO", "HJ", "LJ"][n - 1 - seat],
+    }
+}
+
 /// What a seat has done voluntarily preflop.
 pub const PF_NONE: u8 = 0;
 pub const PF_LIMP: u8 = 1;
@@ -357,6 +372,18 @@ mod tests {
         s.apply(Fold);
         let p = s.payoffs(&[0; 9], Rake { pct: 0.1, cap: 1e9 });
         assert_eq!(p[5], 550.0 * 0.9 - 250.0);
+    }
+
+    #[test]
+    fn seat_names() {
+        let names = |n: usize| (0..n).map(|q| position(n, q)).collect::<Vec<_>>().join(" ");
+        assert_eq!(names(2), "BB BTN");
+        assert_eq!(names(3), "SB BB BTN");
+        assert_eq!(names(5), "SB BB HJ CO BTN");
+        assert_eq!(names(6), "SB BB UTG HJ CO BTN");
+        assert_eq!(names(7), "SB BB UTG LJ HJ CO BTN");
+        assert_eq!(names(8), "SB BB UTG UTG1 LJ HJ CO BTN");
+        assert_eq!(names(9), "SB BB UTG UTG1 UTG2 LJ HJ CO BTN");
     }
 
     #[test]

@@ -19,7 +19,7 @@ pub struct Settings {
     pub rake: Rake,
     /// Solve postflop spots live. Off = blueprint only (fast).
     pub search: bool,
-    /// Thinking time per street with three or more players in.
+    /// Thinking time on a flop with three or more players in. A turn gets half, a river a fifth.
     pub multi_time: Duration,
     pub flop_time: Duration,
     pub time: Duration,
@@ -32,7 +32,7 @@ impl Default for Settings {
         Settings {
             rake: Rake::MICRO,
             search: true,
-            multi_time: Duration::from_millis(2500),
+            multi_time: Duration::from_secs(30),
             flop_time: Duration::from_millis(1500),
             time: Duration::from_millis(4000),
             target: 0.005,
@@ -530,7 +530,9 @@ impl<'a> Bot<'a> {
                     .collect();
                 m.lock(&path, |c, a| st[c].as_ref().map_or(0.0, |v| map[a].iter().map(|&i| v[i]).sum()));
             }
-            m.solve(&self.brain.bk, 400_000, self.set.multi_time, seed);
+            // With no cards to come a street is solved in far less time.
+            let share = [1.0, 0.5, 0.2][self.board.len() - 3];
+            m.solve(&self.brain.bk, 1_000_000, self.set.multi_time.mul_f32(share), seed);
             cr.sol = Some(m);
             cr.seen = cr.line.len();
         }

@@ -1,6 +1,6 @@
 //! The trained strategy: average action frequencies per (public key, card bucket), 8-bit quantised.
 
-use crate::abstraction::{key, Abs, Menu, MAX_ACTS};
+use crate::abstraction::{key, old_key, Abs, Menu, MAX_ACTS};
 use crate::cards::*;
 use crate::game::State;
 use flate2::{read::GzDecoder, write::GzEncoder, Compression};
@@ -8,7 +8,8 @@ use std::collections::HashMap;
 use std::io::{Error, ErrorKind, Read, Result, Write};
 use std::path::Path;
 
-const MAGIC: &[u8; 8] = b"POKEYBP1";
+/// The last character is the version of the keys: 1 knew tables of two and six, 2 all from two to eight.
+const MAGIC: [&[u8; 8]; 2] = [b"POKEYBP1", b"POKEYBP2"];
 
 pub struct Block {
     pub na: u8,
@@ -19,6 +20,8 @@ pub struct Block {
 #[derive(Default)]
 pub struct Blueprint {
     pub blocks: HashMap<u64, Block>,
+    /// Read from a version 1 file, whose entries go by the older keys.
+    pub old: bool,
 }
 
 impl Blueprint {
@@ -32,7 +35,7 @@ impl Blueprint {
 
     /// The uncompressed form, as read by [`Blueprint::parse`].
     pub fn to_bytes(&self) -> Vec<u8> {
-        let mut w = MAGIC.to_vec();
+        let mut w = MAGIC[!self.old as usize].to_vec();
         w.extend((self.blocks.len() as u32).to_le_bytes());
         let mut keys: Vec<_> = self.blocks.keys().copied().collect();
         keys.sort_unstable();
@@ -60,9 +63,11 @@ impl Blueprint {
             at += n;
             b.get(at - n..at).ok_or_else(bad)
         };
-        if take(8)? != MAGIC {
-            return Err(bad());
-        }
+        let magic = take(8)?;
+        let Some(version) = MAGIC.iter().position(|m| *m == magic) else {
+            let text = if magic.starts_with(b"POKEYBP") { "this blueprint was made by a newer pokey-bot: update the program" } else { "not a pokey-bot blueprint" };
+            return Err(Error::new(ErrorKind::InvalidData, text));
+        };
         let n = u32::from_le_bytes(take(4)?.try_into().unwrap());
         let mut blocks = HashMap::with_capacity(n as usize);
         for _ in 0..n {
@@ -79,13 +84,18 @@ impl Blueprint {
             }
             blocks.insert(k, Block { na: na as u8, p });
         }
-        Ok(Blueprint { blocks })
+        Ok(Blueprint { blocks, old: version == 0 })
+    }
+
+    /// The entry a decision belongs to. Use this, not [`key`], to look into `blocks`.
+    pub fn key(&self, s: &State, m: &Menu) -> u64 {
+        if self.old { old_key(s, m) } else { key(s, m) }
     }
 
     /// Action frequencies for a bucket, or None if this spot was never trained. A bucket that was
     /// missed borrows from the closest trained one (postflop buckets are ordered by strength).
     pub fn strategy(&self, s: &State, m: &Menu, bucket: usize) -> Option<[f32; MAX_ACTS]> {
-        let b = self.blocks.get(&key(s, m))?;
+        let b = self.blocks.get(&self.key(s, m))?;
         let na = b.na as usize;
         debug_assert_eq!(na, m.n);
         let nb = b.p.len() / na;
@@ -127,5 +137,31 @@ impl Blueprint {
             txt.push('\n');
         }
         (txt, tot / NC as f32)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::abstraction::menu;
+    use crate::game::State;
+
+    /// Files keep their key version, both versions answer, and anything else is refused with a reason.
+    #[test]
+    fn file_versions() {
+        let s = State::new(&[10000; 8]);
+        let m = menu(&s);
+        for old in [false, true] {
+            let mut bp = Blueprint { old, ..Default::default() };
+            let p = (0..169).flat_map(|_| [0, 0, 255]).collect();
+            bp.blocks.insert(bp.key(&s, &m), Block { na: 3, p });
+            let bp = Blueprint::parse(&bp.to_bytes()).unwrap();
+            assert_eq!(bp.old, old);
+            assert_eq!(bp.strategy(&s, &m, 0).unwrap()[2], 1.0);
+        }
+        let err = |b: &[u8]| Blueprint::parse(b).err().unwrap().to_string();
+        assert!(err(b"POKEYBP9....").contains("newer"));
+        assert!(err(b"something else").contains("not a pokey-bot"));
+        assert_ne!(old_key(&s, &m), key(&s, &m));
     }
 }

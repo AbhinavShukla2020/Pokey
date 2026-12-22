@@ -1,0 +1,57 @@
+//! Compiles a private copy of the fast multiway solver with a reader of its
+//! later-street play where it has none, so that the play can be checked without touching the solver. FAST_MULTI=path uses another file.
+//! To find out where a gain comes from, FAST_SPLIT=card gives every river card its own play in the copy,
+//! FAST_SPLIT=line every betting line, and FAST_SPLIT=card,line both.
+
+use std::{env, fs, path::Path};
+
+fn main() {
+    println!("cargo:rerun-if-env-changed=FAST_SPLIT");
+    let split = env::var("FAST_SPLIT").unwrap_or_default();
+    let src = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join("../src");
+    println!("cargo:rerun-if-env-changed=FAST_MULTI");
+    let multi = env::var("FAST_MULTI").map_or(src.join("multi.rs"), |x| x.into());
+    let flop = src.join("flop.rs");
+    for f in [&multi, &flop] {
+        println!("cargo:rerun-if-changed={}", f.display());
+    }
+    let text = fs::read_to_string(&multi).unwrap();
+    let text = text.split("#[cfg(test)]\nmod tests").next().unwrap();
+    let text: String = text.lines().filter(|l| !l.starts_with("//!") && *l != "use crate::flop::public_class;").map(|l| format!("{l}\n")).collect();
+    let flop = fs::read_to_string(&flop).unwrap();
+    let at = flop.find("pub(crate) fn public_class").expect("public_class moved");
+    let class = &flop[at..at + flop[at..].find("\n}\n").unwrap() + 3];
+    let class = if split.contains("card") { "pub(crate) fn public_class(_: &[Card], c: Card) -> usize { c as usize }" } else { class };
+    let text = if split.contains("line") {
+        assert_eq!(text.matches("let mut h = key;").count(), 1, "block() changed");
+        text.replace("let mut h = key;", "let mut h = s.total.iter().chain(&s.bet).fold(key ^ (s.prev_agg as u64) << 50 ^ (s.agg as u64) << 56, |h, &x| (h ^ x as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15).rotate_left(23));")
+    } else {
+        text
+    };
+    // Newer versions can be read as they are.
+    let reader = if text.contains("pub fn later_play") { "" } else { r#"
+impl Multi {
+    /// Average play at a decision on a later street after `cards`, by action and then by hand of the
+    /// player to act, exactly as `gain` lets the others play it.
+    pub fn later_play(&self, bk: &Buckets, s: &State, cards: &[Card]) -> Vec<f32> {
+        let m = menu(s);
+        let mut board = self.board.clone();
+        board.extend_from_slice(cards);
+        let last = board.len() - 1;
+        let b = settled(&self.block(s, key(s, &m), public_class(&board[..last], board[last]) as u64, m.n));
+        let row = bk.row(&board);
+        let hands = &self.hands[s.to_act as usize];
+        let mut out = vec![0.0; m.n * hands.len()];
+        let mut sig = [0.0; 16];
+        for (i, h) in hands.iter().enumerate() {
+            let at = row.get(COMBOS[h.combo].0, COMBOS[h.combo].1);
+            // Hands that clash with the board have no bucket.
+            Self::matched(&b, K, m.n, if at < K { at } else { 0 }, &mut sig);
+            (0..m.n).for_each(|a| out[a * hands.len() + i] = sig[a]);
+        }
+        out
+    }
+}
+"# };
+    fs::write(Path::new(&env::var("OUT_DIR").unwrap()).join("fast.rs"), format!("{text}\n{class}\n{reader}")).unwrap();
+}
