@@ -67,8 +67,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok((await p.locator(".playstage .seat").count()) === (big ? 8 : 6), "and deals it");
   ok(/\$/.test(await p.innerText(".playstage")), "with stacks in dollars");
   if (await p.locator(".playsize input").count()) {
-    await p.fill(".playsize input", "20");
-    ok(/\$20/.test(await p.innerText(".playacts")), "a size typed in dollars is that size");
+    // Hands are dealt at random: $20 can be less than the smallest raise allowed.
+    await p.fill(".playsize input", "60");
+    ok(/\$60/.test(await p.innerText(".playacts")), "a size typed in dollars is that size");
   }
   // A whole orbit, with whatever happens in it.
   const t0 = Date.now();
