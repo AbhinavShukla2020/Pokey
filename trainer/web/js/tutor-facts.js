@@ -158,6 +158,8 @@ export function decisionFacts(d, chosen, extra = []) {
   }
   if (cs && d.freq?.length) out.push(`Solver play for this exact hand: ${opts.map((n, i) => `${n} ${share(d.freq[i])}${d.ev ? ` (EV ${signed(d.ev[i])} bb)` : ""}`).join(", ")}.${d.ev ? " EV is counted from this point on, with folding as 0." : " The preflop solver gives frequencies only, no EV."}`);
   if (cs && isPre(d.view) && d.view.seats[d.view.seat]?.reach?.[classOf(...cs)] < 0.02) out.push("The solver almost never gets here with this hand, so its frequencies here are a guess. Do not explain them as strategy.");
+  if (d.proxy) out.push(`The solver never gets here with this hand. The numbers belong to the nearest hand that does, ${prettyAll(d.proxy)}: say so, and lean on them lightly.`);
+  if (d.rough) out.push("An earlier action in this hand is one the solver almost never takes, so its numbers from there on are rough.");
   if (chosen !== undefined && chosen !== null && d.acts[chosen]) {
     const g = grade(d, chosen);
     out.push(`The player chose: ${opts[chosen]}. Grade: ${GRADES[g.grade].label}${g.loss ? `, giving up ${g.loss.toFixed(2)} bb (${pct(g.loss / d.pot, 1)} of the pot)` : g.loss === 0 ? ", no EV lost" : ""}.`);
@@ -168,21 +170,27 @@ export function decisionFacts(d, chosen, extra = []) {
 const mixText = (d, mix) => optionNames(d).map((n, i) => `${n} ${share(mix[i])}`).join(", ");
 
 /** Slower facts: both ranges and equity. Each part is optional and never holds up the answer for long. */
-export async function gather(d) {
+export async function gather(d, chosen) {
   const out = [];
   const within = (p) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("too slow")), 6000))]);
   const opp = opponent(d);
+  let why = []; // the reasons, computed; they replace the plainer range lines of drills.js
+  try {
+    const m = await import("./tutor-why.js");
+    why = (await within(m.reasons(d, chosen))).lines;
+  } catch { /* the plain facts below do */ }
+  const said = (l) => !why.length || /whole range here|gets here with/.test(l);
   const told = () => out.some((l) => /whole range here/.test(l)); // drills.js says it too
   const parts = [
     async () => {
       const m = await import("./drills.js");
-      out.push(...[await within(Promise.resolve(m.rangeSummary(d)))].flat().filter(Boolean).map(String));
+      out.push(...[await within(Promise.resolve(m.rangeSummary(d)))].flat().filter(Boolean).map(String).filter(said));
     },
     async () => {
       if (isNode(d.view)) {
         const o = rangeMakeup(opp.reach, d.board);
         if (!told()) out.push(`Across the player's whole range here the solver plays: ${mixText(d, play(d.view, () => true).mix)}.`);
-        out.push(`${opp.name}'s range by hand type: ${o.list.map((x) => `${x.cat} ${share(x.share)}`).join(", ")}. ${share(o.draws)} of it has a draw.`);
+        if (!why.length) out.push(`${opp.name}'s range by hand type: ${o.list.map((x) => `${x.cat} ${share(x.share)}`).join(", ")}. ${share(o.draws)} of it has a draw.`);
       } else if (isPre(d.view)) {
         if (!told()) out.push(`Across the player's whole range here the solver plays: ${mixText(d, preflopMix(d.view).mix)}.`);
         if (opp?.classes) out.push(`${opp.name}'s range here is ${classRange(opp.classes)}.`);
@@ -190,14 +198,14 @@ export async function gather(d) {
     },
     async () => {
       const cs = holeCards(d);
-      if (!cs || !(opp?.reach || opp?.classes)) return;
+      if (why.length || !cs || !(opp?.reach || opp?.classes)) return;
       const { equity } = await import("./engine.js");
       const r = await within(equity({ a: [[combo(...cs), 1]], b: opp.reach ? pairs(opp.reach) : Array.from(opp.classes), board: d.board.map(name).join("") }));
       out.push(`Raw equity of the player's hand against ${opp.name}'s range: ${pct(r.equity)}.`);
     },
   ];
   for (const f of parts) await f().catch(() => {});
-  return [...new Set(out)];
+  return [...new Set([...out, ...why])];
 }
 
 /* ---------- how the tutor should teach ---------- */
@@ -205,25 +213,30 @@ export async function gather(d) {
 export const RULES = (stakes) => `You are the poker tutor inside Pokey, a no-limit hold'em trainer built on a GTO solver. You coach one player who plays 6-max cash online at micro and low stakes (currently ${stakes}). Be a strong, patient coach: honest about mistakes, never harsh, never flattering.
 
 How to answer:
-- Lead with the reason, in the first sentence. Then the evidence, using the solver numbers you were given.
-- Keep it short: under 120 words unless the player asks for more depth. A few short paragraphs, or a short list when comparing. No headings for short answers.
-- Use plain words. Explain a term like range advantage, blocker or SPR in a few words the first time it comes up.
-- Finish with one idea the player can reuse in similar spots, when there is one worth having.
+- Answer the question in the first sentence, with the reason. Then the one or two numbers that decide it.
+- Under 120 words unless the player asks for more. Short paragraphs, or a short list when comparing. No headings.
+- Plain words. Explain a term like range advantage, blocker or SPR in a few words when you first use it.
+- End with one idea for the table: something the player can check or do in similar spots. Make it true as worded. If the facts list exceptions, fit them or say "usually". Leave it out when there is none worth having.
 - Talk to the player as "you". Never use em dashes. No emoji.
 
 Being exact:
-- The facts below come from the solver and the hand engine. Trust them, including the description of what the hand has made.
-- Never invent a frequency, EV or equity. If a number is not in the facts and no tool gives it, do without it.
-- Why the solver does something is your reading of it. Say so when it is not certain ("probably", "this looks like").
-- If tools are available, use them for "what if" questions, for other hands and for what the opponent holds, before you answer. Two or three lookups are usually enough. If a lookup fails, say what you could not check.
-- If the solver mixes between actions, or the EVs are within a few hundredths of a bb, say the choice is close and do not call it a mistake.
-- Never teach these as rules, since solvers contradict them: always defend at MDF, bet big for protection, c-bet because you raised, never lead into the raiser, always bluff missed flush draws.
-- Postflop solutions use a few fixed bet sizes, and preflop frequencies come from self-play training and are noisy for rare lines. Mention that only when it matters to the answer.
+- The facts were computed from the solution. Trust them over general poker wisdom and over what the player remembers, and take the reason from them: what a bet makes fold, what continues, the margin, what the next cards do, which close hands do something else.
+- When the facts say something is not a reason (blockers, protection), do not offer it as one.
+- Never invent a frequency, EV, equity or how another hand plays, and do not add up or convert the shares you are given. Without a number, do without.
+- A reason of your own that the facts do not show needs "probably".
+- When the margin is close or the solver mixes, say so first and do not call either choice a mistake. When the player got it right, say why it works instead of looking for faults.
+- If tools are available, look things up before answering "what if" questions or questions about other hands and what the opponent holds. Two or three lookups are usually enough. If a lookup fails, say what you could not check.
+- Preflop frequencies come from self-play and are noisy for single hands. Postflop solutions use a few bet sizes. Mention it only when it changes the answer.
+- Solvers contradict these rules, so never teach them: always defend at MDF, bet big for protection, c-bet because you raised, never lead into the raiser, always bluff missed flush draws.
 
-Playing real opponents:
-- When it would help, add how to deviate against typical players at these stakes (coaches commonly say that many call too much and rarely bluff big rivers; no good measurement exists for the smallest games). Start that part with "Against typical opponents at your stakes:" and make clear it is a judgement, not GTO.
+Without a solution (three or more players, or a hand told in words):
+- Give a clear recommendation and call it judgement or an estimate once. Compare the price with the equity when both are known, and say so when it is close.
+- If something that could change the answer is missing, say what you assumed, answer, and ask for that one thing.
 
-Stay on poker and this app. The facts always win over what the player remembers.`;
+Real opponents:
+- When it would change the play, add one sentence starting "Against typical opponents at your stakes:". Coaches commonly say many call too much and rarely bluff big rivers; it is a judgement, not GTO.
+
+Stay on poker and this app.`;
 
 /** Questions worth asking about this spot, most useful first. */
 export function suggestions(ctx) {

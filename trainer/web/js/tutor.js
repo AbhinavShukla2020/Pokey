@@ -127,7 +127,7 @@ export class Chat {
   prepare() {
     return (this.ready ??= (async () => {
       const d = this.ctx.decision;
-      if (d && !this.facts) this.facts = decisionFacts(d, this.ctx.chosen, await limit(gather(d), 12000, []));
+      if (d && !this.facts) this.facts = decisionFacts(d, this.ctx.chosen, await limit(gather(d, this.ctx.chosen), 12000, []));
       else if (!d && this.attempt) {
         const m = await drillsReady();
         const back = m?.replay && (await limit(m.replay(this.attempt), 8000, null));

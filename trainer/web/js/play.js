@@ -9,7 +9,7 @@ import { mixBars } from "./grid.js";
 import { pokerTable } from "./table.js";
 import { icon } from "./app.js";
 import * as store from "./store.js";
-import { act, alive, deal, finalStacks, fromToken, inBB, legal } from "./dealer.js";
+import { act, alive, deal, finalStacks, fromToken, inBB, legal, publicLog } from "./dealer.js";
 import * as bot from "./playbot.js";
 
 const BUYIN = 10000;
@@ -642,7 +642,7 @@ function openRoom(root, leave) {
     if (x.state === "wait") return h("div.panel", h("p", "The solver is still working on this one."));
     if (x.state === "none") {
       return h("div.panel.stackv", h("div.wrap", gradeTag(x)), h("p", x.why),
-        h("button.btn", { type: "button", onclick: () => ask({ kind: "topic", title: x.d.title, facts: spotFacts(x), opener: "How should I think about this decision?" }) }, "Ask the tutor"));
+        h("button.btn", { type: "button", onclick: async () => (toast("Looking at the ranges"), ask({ kind: "topic", title: x.d.title, facts: await spotFacts(x, r.g.h), opener: "How should I think about this decision?" })) }, "Ask the tutor"));
     }
     const d = x.d;
     const note = d.street === 0 ? (d.ev ? "How often the solver takes each action with this hand, and what each is worth." : "How often the solver takes each action with this hand.") : d.view.source === "library" ? "From the stored flop solution."
@@ -652,10 +652,11 @@ function openRoom(root, leave) {
       x.why && h("p.soft", h("small", x.why)), h("p.soft", h("small", note)),
       h("button.btn.main", { type: "button", onclick: () => ask({ kind: "decision", decision: d, chosen: x.i }) }, "Ask the tutor"));
   }
-  const spotFacts = (x) => [
+  const spotFacts = async (x, hand) => [
     `Spot: ${x.d.title}. All amounts in big blinds.`, `The player holds ${cardsText(x.d.hero.cards)} in ${x.d.seats[x.d.hero.seat].name}.`,
     `Action so far: ${x.d.history.join("; ")}.`, `Pot ${bb(x.d.pot)}, ${bb(x.d.toCall)} to call.`, `The player chose: ${wordOf(x)}.`,
-    `No solver answer exists for this decision (${x.why}) so any advice here is judgement, not a solution.`];
+    `No solver answer exists for this decision (${x.why}) so any advice here is judgement, not a solution.`,
+    ...(await import("./tutor-why.js").then((m) => m.openFacts(x.d, { stacks: hand.start.map(inBB), log: publicLog(hand, x.at) })).catch(() => []))];
   const handFacts = (r) => [
     `A ${r.g.h.n === 2 ? "heads-up" : "6-max"} cash hand against bots, 100 bb stacks. The player was ${SEATS[r.g.h.n][r.g.hero]} with ${cardsText(r.g.h.holes[r.g.hero])}. Result: ${signedBB(r.net)} bb.`,
     `Whole hand: ${bot.historyLines(r.g.h).join("; ")}.`,

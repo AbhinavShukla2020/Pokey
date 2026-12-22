@@ -1,0 +1,466 @@
+// Why the solver plays a hand the way it does, worked out from the solution so that nobody has to guess.
+//
+//   reasons(d, chosen)      -> {lines: [string], data} for a solved decision
+//   openFacts(d, table)     -> [string] for a spot without a solution, three or more players above all
+//
+// `lines` go to the tutor as facts. `data` holds the same numbers for tests. No page elements here.
+import { bb, pct, sum } from "./util.js";
+import { CLASS, COMBOS, RANKS, className, classOf, combo, name, prettyAll, pretty, rank, read, suit, symbol } from "./cards.js";
+import { SEATS, STREETS, actLabel, isAggro, preflopMix } from "./model.js";
+import { strength } from "./dealer.js";
+import { opponent, optionNames, rangeText } from "./tutor-facts.js";
+
+const ask = async (q) => (await import("./engine.js")).equity(q);
+const kind = (a) => (a.t === "f" ? "fold" : a.t === "x" ? "check" : a.t === "c" ? "call" : a.t === "r" ? "raise" : "bet");
+const top = (q) => q.indexOf(Math.max(...q));
+const share = (x) => (x > 0 && x < 0.01 ? "<1%" : pct(x));
+const and = (a) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]);
+const two = (x) => (Math.abs(x) < 0.005 ? "0" : x.toFixed(2));
+const has = (c, cards) => COMBOS[c].some((x) => cards.includes(x));
+const list = (w, ok = () => true) => {
+  const out = [];
+  w.forEach((x, c) => x > 0.002 && ok(c) && out.push([c, Math.min(1, Math.round(x * 1e3) / 1e3)]));
+  return out;
+};
+
+/* ---------- words for groups of hands ---------- */
+
+/** "second pair (A8s, 87s), gutshots (QJs)": what a weighted set of combos mostly is. */
+function kinds(items, board, most = 3) {
+  const by = new Map();
+  let all = 0;
+  for (const [c, w] of items) {
+    const r = read(COMBOS[c], board);
+    const dr = r.group < 3 && r.draws.find((x) => x.k !== "backdoor");
+    const k = dr ? dr.k : { "no pair": "nothing", "two overcards": "overcards" }[r.cat] || r.cat;
+    const x = by.get(k) || by.set(k, { w: 0, eg: new Map() }).get(k);
+    x.w += w;
+    x.eg.set(CLASS[c], (x.eg.get(CLASS[c]) || 0) + w);
+    all += w;
+  }
+  if (!all) return "none";
+  return [...by].sort((a, b) => b[1].w - a[1].w).filter(([, x], i) => i < most && x.w > all * 0.06)
+    .map(([k, x]) => `${k} ${pct(x.w / all)} (${[...x.eg].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([q]) => className(q)).join(", ")})`).join(", ");
+}
+
+/** A set of cards said briefly: "any heart, any ten, 9♠". */
+function cardWords(set, deck) {
+  const left = new Set(set);
+  const out = [];
+  for (let s = 0; s < 4; s++) {
+    const all = deck.filter((c) => suit(c) === s);
+    const mine = all.filter((c) => left.has(c));
+    // A suit is worth naming only when it matters more than the ranks do.
+    if (mine.length >= 6 && mine.length >= all.length * 0.8 && mine.length > left.size * 0.34) (out.push("any " + symbol(all[0])), mine.forEach((c) => left.delete(c)));
+  }
+  for (let r = 12; r >= 0; r--) {
+    const all = deck.filter((c) => rank(c) === r);
+    const mine = all.filter((c) => left.has(c));
+    if (!mine.length) continue;
+    const rest = all.filter((c) => set.includes(c));
+    if (rest.length === all.length) out.push("any " + RANKS[r]);
+    else out.push(...mine.map(pretty));
+  }
+  return out.length > 9 ? out.slice(0, 9).join(", ") + " and a few more" : out.join(", ");
+}
+
+/* ---------- after the flop ---------- */
+
+const STRONG = 0.8;
+
+async function postflop(d, chosen) {
+  const v = d.view;
+  const me = v.player;
+  const cards = d.hero.cards;
+  const hc = combo(...cards);
+  const board = v.board;
+  const text = board.map(name).join("");
+  const opp = opponent(d).name;
+  const names = optionNames(d);
+  const foe = v.reach[1 - me];
+  const open = list(foe); // before our own two cards are taken out
+  const theirs = open.filter(([c]) => !has(c, cards));
+  const lines = [];
+  const data = { options: [] };
+  if (!theirs.length) return { lines, data };
+
+  // Each of their hands against ours: equity to the river, and who is ahead right now.
+  const vs = new Map((await ask({ a: theirs, b: [[hc, 1]], board: text, combos: true })).combos);
+  const mine = strength([...cards, ...board]);
+  const ahead = new Map(theirs.map(([c]) => [c, Math.sign(mine - strength([...COMBOS[c], ...board]))]));
+  const w = (items) => sum(items.map((x) => x[1]));
+  const eqOf = (items) => sum(items.map(([c, x]) => x * (1 - (vs.get(c) ?? 0.5)))) / (w(items) || 1);
+  const beat = (items) => w(items.filter(([c]) => ahead.get(c) > 0)) / (w(items) || 1);
+  data.equity = eqOf(theirs);
+  data.beats = beat(theirs);
+
+  // The two ranges.
+  const own = list(v.reach[me]);
+  const [a, b] = await Promise.all([ask({ a: own, b: open, board: text, combos: true }), ask({ a: open, b: own, board: text, combos: true })]);
+  const strong = (items, r) => {
+    const e = new Map(r.combos);
+    return w(items.filter(([c]) => e.get(c) >= STRONG)) / (w(items) || 1);
+  };
+  data.range = { equity: a.equity, strong: strong(own, a), theirs: strong(open, b) };
+  const gap = a.equity - 0.5;
+  const nut = data.range.strong - data.range.theirs;
+  lines.push(`Range against range: the player's whole range averages ${pct(a.equity)} equity (${Math.abs(gap) < 0.02 ? "about even" : gap > 0 ? "a range advantage" : `the range advantage is ${opp}'s`}). Very strong hands, with 80% equity or more, are ${pct(data.range.strong)} of the player's range and ${pct(data.range.theirs)} of ${opp}'s (${Math.abs(nut) < 0.03 ? "about equal" : `the nut advantage is ${nut > 0 ? "the player's" : opp + "'s"}`}).`);
+  if (!(d.toCall > 0)) lines.push(`${opp}'s range, with the player's own cards taken out, is mostly ${kinds(theirs, board, 6)}.`);
+  lines.push(`This hand has ${pct(data.equity)} equity against ${opp}'s range and is ahead of ${pct(data.beats)} of it right now.`);
+
+  const t = d.ev ? top(d.ev) : top(d.freq);
+  if (d.ev) {
+    const rest = d.ev.map((e, i) => [e, i]).filter(([, i]) => kind(d.acts[i]) !== kind(d.acts[t])).sort((x, y) => y[0] - x[0])[0];
+    if (rest) {
+      const g = d.ev[t] - rest[0];
+      data.margin = g;
+      const s = g / d.pot;
+      lines.push(s < 0.01 ? `Margin: ${names[t]} and ${names[rest[1]]} are worth nearly the same (${two(g)} bb apart, ${pct(s, 1)} of the pot), so either is fine.` : `Margin: ${names[t]} is worth ${two(g)} bb more than ${names[rest[1]]}, ${pct(s, 1)} of the pot: ${s < 0.03 ? "a small but real edge" : "a clear difference"}.`);
+    }
+  }
+
+  // What a bet does: the solver's favourite size, or the best one it passed up, and the player's own.
+  const from = d.tree && Array.isArray(d.steps) ? async (i) => (d.tree.has([...d.steps, i]) ? d.tree.node([...d.steps, i]) : null) : async () => null;
+  const bets = d.acts.map((_, i) => i).filter((i) => isAggro(d.acts[i]));
+  const show = [];
+  const lead = [...bets].sort((x, y) => (Math.abs(d.freq[y] - d.freq[x]) > 0.02 ? d.freq[y] - d.freq[x] : (d.ev?.[y] || 0) - (d.ev?.[x] || 0)))[0];
+  if (lead !== undefined && (!(d.toCall > 0) || d.freq[lead] >= 0.1)) show.push(lead);
+  if (bets.includes(chosen) && !show.includes(chosen)) show.push(chosen);
+  for (const i of show) {
+    const n = await from(i).catch(() => null);
+    if (!n || n.player === me) continue;
+    const fi = n.acts.findIndex((x) => x.t === "f");
+    if (fi < 0) continue;
+    const part = (items, f) => items.map(([c, x]) => [c, x * f(n.at(c)?.freq || [])]).filter((x) => x[1] > 0.001);
+    const folds = part(theirs, (q) => q[fi] || 0);
+    const stay = part(theirs, (q) => 1 - (q[fi] ?? 1));
+    const up = part(theirs, (q) => sum(n.acts.map((x, j) => (isAggro(x) ? q[j] || 0 : 0))));
+    const known = w(folds) + w(stay);
+    if (!known) continue;
+    const F = w(folds) / known;
+    const free = part(open, (q) => q[fi] || 0);
+    const F0 = w(free) / (w(free) + w(part(open, (q) => 1 - (q[fi] ?? 1))) || 1);
+    const risk = d.acts[i].to - v.bets[me];
+    const better = folds.filter(([c]) => ahead.get(c) < 0);
+    const worse = stay.filter(([c]) => ahead.get(c) > 0);
+    const o = {
+      i, fold: F, foldAny: F0, raise: w(up) / known, need: risk / (risk + d.pot), foldsAhead: w(better) / (w(folds) || 1), foldsEquity: 1 - eqOf(folds),
+      equity: stay.length ? eqOf(stay) : null, beatsCallers: beat(stay),
+    };
+    data.options.push(o);
+    const say = names[i];
+    lines.push(`${say}: ${opp} folds ${share(F)} (a bluff with no equity needs ${pct(o.need)})${o.raise > 0.04 ? ` and raises ${pct(o.raise)} (this hand has ${pct(eqOf(up))} equity against the raises)` : ""}. What folds: ${kinds(folds, board)}.${stay.length ? ` What continues: ${kinds(stay, board, 4)}. Against that this hand has ${pct(o.equity)} equity and is ahead of ${pct(o.beatsCallers)}${worse.length && o.beatsCallers > 0.1 && o.beatsCallers < 0.85 ? `, mostly ${kinds(worse, board, 2)}` : ""}.` : ""}`);
+    if (o.equity === null) continue;
+    const E = pct(o.equity);
+    const G = pct(o.foldsEquity);
+    const late = d.street === 3;
+    const bluff = o.foldsAhead > 0.3 && (late ? o.beatsCallers < 0.5 : o.equity < 0.55);
+    let what;
+    if (bluff) what = `${late || o.equity < 0.3 ? "a bluff" : "a semi-bluff"}: ${pct(o.foldsAhead)} of the folds are better hands${late ? "" : `, and it still has ${E} when it is not folded to`}. ${F >= o.need + 0.03 ? "It gets more folds than a pure bluff needs" : F <= o.need - 0.03 ? "It gets fewer folds than a pure bluff needs" : "It gets about the folds a pure bluff needs, no more"}`;
+    else if (late) what = o.beatsCallers > 0.5 ? `a value bet: it beats ${pct(o.beatsCallers)} of what continues` : "neither value nor bluff: mostly better hands continue and worse ones fold";
+    else if (o.equity >= 0.55) what = `a value bet: it is the favourite against what continues${o.foldsEquity >= 0.25 ? `. It also denies equity: the hands that fold had ${G}` : `. Protection is not the reason: the hands that fold had only ${G} equity`}`;
+    else if (o.foldsEquity >= 0.25) what = `mainly protection: the hands that fold had ${G} equity, while it is only ${E} against what continues`;
+    else what = `of little use: the hands that fold were beaten anyway (${G} equity), and against what continues this hand drops from ${pct(data.equity)} to ${E}`;
+    o.what = what;
+    lines.push(`For this hand, ${say} is ${what}.${!isAggro(d.acts[t]) && !(d.toCall > 0) && !bluff && !late && o.foldsEquity < 0.25 ? " Checking keeps those weak hands in the pot." : ""}`);
+    o.blockers = Math.abs(F - F0) >= 0.02;
+    if (bluff && o.blockers) lines.push(`Blockers: holding ${prettyAll(cards)} moves the folds from ${pct(F0)} to ${pct(F)}, which ${F > F0 ? "helps" : "hurts"} the bluff.`);
+    else if (bluff) lines.push(`Blockers are not a reason here: the player's cards change the folds by less than 2 points.`);
+  }
+
+  // Checking out of position hands the choice over.
+  const xi = d.acts.findIndex((x) => x.t === "x");
+  if (xi >= 0 && me === 0) {
+    const n = await from(xi).catch(() => null);
+    if (n && n.player !== me) {
+      const bet = theirs.map(([c, x]) => [c, x * sum(n.acts.map((y, j) => (isAggro(y) ? n.at(c)?.freq[j] || 0 : 0)))]).filter((x) => x[1] > 0.001);
+      data.checkBet = { bets: w(bet) / w(theirs), beats: beat(bet), equity: eqOf(bet) };
+      lines.push(`Check: ${opp} then bets ${pct(data.checkBet.bets)} of the time, and this hand has ${pct(data.checkBet.equity)} equity against those bets${d.street === 3 ? "" : ` (ahead of ${pct(data.checkBet.beats)} of them now)`}.`);
+    }
+  } else if (xi >= 0 && d.street === 3) lines.push(`Check: showdown, which this hand wins ${pct(data.equity)} of the time.`);
+
+  // Facing a bet: the price, and how much of the equity the hand gets to keep.
+  const ci = d.acts.findIndex((x) => x.t === "c");
+  if (ci >= 0 && d.toCall > 0) {
+    const need = d.toCall / (d.pot + d.toCall);
+    const past = theirs.filter(([c]) => ahead.get(c) < 0);
+    const under = theirs.filter(([c]) => ahead.get(c) > 0);
+    data.call = { need, equity: data.equity, kept: d.ev ? (d.ev[ci] + d.toCall) / (d.pot + d.toCall) : null };
+    lines.push(`${opp}'s betting range: ${pct(w(past) / w(theirs))} is ahead of this hand now, mostly ${kinds(past, board, 4)}${w(under) > 0.03 * w(theirs) ? `; ${pct(w(under) / w(theirs))} is behind it, mostly ${kinds(under, board, 3)}` : "; almost nothing is behind it"}.`);
+    if (d.street === 3) {
+      const base = sum(open.map(([c, x]) => (mine > strength([...COMBOS[c], ...board]) ? x : 0))) / w(open);
+      data.call.beatsAny = base;
+      lines.push(`Calling wins ${pct(data.equity)} of the time and needs ${pct(need)}. ${Math.abs(base - data.beats) < 0.02 ? "Blockers are not a reason here: the player's cards change the share of worse hands by less than 2 points." : `Blockers: holding ${prettyAll(cards)} moves the share of hands it beats from ${pct(base)} to ${pct(data.beats)}, which ${data.beats > base ? "helps" : "hurts"} a call.`}`);
+    } else if (data.call.kept !== null) {
+      const diff = data.call.kept - data.equity;
+      lines.push(`The hand has ${pct(data.equity)} raw equity, but once later betting is counted a call is worth about ${pct(Math.max(0, data.call.kept))} of the pot, against ${pct(need)} needed. ${Math.abs(diff) < 0.03 ? "It gets its fair share" : diff < 0 ? "It realises less than its equity: it often has to fold later, or pays off better hands" : "It realises more than its equity: it wins extra on later streets"}.`);
+    }
+  }
+
+  // The next card.
+  if (d.street < 3) {
+    const deck = Array.from({ length: 52 }, (_, c) => c).filter((c) => !board.includes(c) && !cards.includes(c));
+    const each = await Promise.all(deck.map(async (c) => {
+      const q = theirs.filter(([x]) => !COMBOS[x].includes(c));
+      return q.length ? (await ask({ a: [[hc, 1]], b: q, board: text + name(c) })).equity : null;
+    }));
+    const ok = deck.map((c, i) => [c, each[i]]).filter((x) => x[1] !== null);
+    const mid = sum(ok.map((x) => x[1])) / (ok.length || 1);
+    const step = Math.max(0.06, 0.8 * Math.sqrt(sum(ok.map((x) => (x[1] - mid) ** 2)) / (ok.length || 1)));
+    const few = (l) => (l.length > 2 ? l : []);
+    const good = few(ok.filter((x) => x[1] >= mid + step));
+    const bad = few(ok.filter((x) => x[1] <= mid - step));
+    const avg = (l) => pct(sum(l.map((x) => x[1])) / l.length);
+    data.next = { good: good.map((x) => x[0]), bad: bad.map((x) => x[0]), each: ok };
+    const st = STREETS[d.street + 1].toLowerCase();
+    if (good.length || bad.length) lines.push(`Next card: ${[good.length && `best ${st}s are ${cardWords(data.next.good, deck)} (${good.length} of ${deck.length} cards; ${avg(good)} equity then)`, bad.length && `worst are ${cardWords(data.next.bad, deck)} (${bad.length} cards; ${avg(bad)})`].filter(Boolean).join("; ")}.`);
+  }
+
+  // The same kind of hand elsewhere in the range: what it mostly does, and who breaks the pattern.
+  const real = (r) => r.draws.find((x) => x.k !== "backdoor")?.k || "";
+  const back = (r) => (r.draws.some((x) => x.k === "backdoor") ? ", backdoor flush draw" : "");
+  const self = read(cards, board);
+  const act = top(d.freq);
+  const cls = classOf(...cards);
+  const far = (k) => Math.abs(Math.floor(k / 13) - Math.floor(cls / 13)) + Math.abs((k % 13) - (cls % 13));
+  const like = [];
+  const mix = d.acts.map(() => 0);
+  let tot = 0;
+  for (const [c, h] of v.hands) {
+    const x = v.reach[me][c];
+    if (x < 0.05) continue;
+    const r = read(COMBOS[c], board);
+    if (r.cat !== self.cat) continue;
+    if (real(r) === real(self)) {
+      h.freq.forEach((f, i) => (mix[i] += x * f));
+      tot += x;
+    }
+    const j = top(h.freq);
+    if (c !== hc && CLASS[c] !== cls && kind(d.acts[j]) !== kind(d.acts[act]) && h.freq[j] > 0.65) like.push({ c, j, f: h.freq[j], r, far: far(CLASS[c]) + (real(r) === real(self) ? 0 : 0.5) });
+  }
+  if (tot) {
+    const seen = new Set();
+    const odd = d.freq[act] > 0.6 ? like.sort((x, y) => x.far - y.far || y.f - x.f).filter((x) => !seen.has(CLASS[x.c]) && seen.add(CLASS[x.c])).slice(0, 2) : [];
+    data.like = odd.map((x) => x.c);
+    const eqs = new Map(a.combos);
+    const label = { "no pair": "nothing yet", "two overcards": "two overcards" }[self.cat] || self.cat;
+    lines.push(`Pattern: the player's hands of this kind (${real(self) ? `${label} with a ${real(self)}` : d.street === 3 && self.cat === "no pair" ? "no pair" : label}) go ${mix.map((x, i) => `${names[i]} ${share(x / tot)}`).join(", ")}.${odd.length ? ` Exceptions nearby: ${odd.map((x) => `${prettyAll([...COMBOS[x.c]].reverse())} (${x.r.label}${back(x.r)}, ${pct(eqs.get(x.c) ?? 0)} equity) goes ${names[x.j]} ${pct(x.f)}`).join("; ")}.` : ""}`);
+  }
+  return { lines, data };
+}
+
+/* ---------- before the flop ---------- */
+
+const token = (a) => (a.allin && isAggro(a) ? "a" : isAggro(a) ? "r" + a.to : a.t);
+const size = (k) => (k % 14 === 0 ? 6 : Math.floor(k / 13) > k % 13 ? 4 : 12);
+
+async function preflopWhy(d, chosen) {
+  const { preflop } = await import("./engine.js");
+  const v = d.view;
+  const cards = d.hero.cards;
+  const hc = combo(...cards);
+  const cls = classOf(...cards);
+  const names = SEATS[d.seats.length];
+  const opts = optionNames(d);
+  const lines = [];
+  const data = {};
+  const stack = +String(d.key).split("|")[2] || undefined;
+  const opt = stack ? { stack } : {};
+  const opp = opponent(d);
+  const main = top(d.freq);
+  const me = v.seat;
+
+  // The family this hand belongs to on the chart: where the line runs is the thing to remember.
+  const [r, c] = [Math.floor(cls / 13), cls % 13];
+  const hi = Math.max(r, c);
+  const family = r === c ? Array.from({ length: 13 }, (_, i) => 14 * (12 - i)) : Array.from({ length: hi }, (_, i) => (r > c ? hi * 13 + (hi - 1 - i) : (hi - 1 - i) * 13 + hi));
+  const runs = [];
+  for (const k of family) {
+    const q = v.grid[k];
+    if (!q || (v.seats[me].reach[k] || 0) < 0.1) continue;
+    const t = top(q);
+    const word = q[t] < 0.65 ? "mix" : opts[t].toLowerCase();
+    if (runs.at(-1)?.word === word) runs.at(-1).to = k;
+    else runs.push({ word, from: k, to: k });
+  }
+  if (runs.length) lines.push(`The cut-off for ${r === c ? "pocket pairs" : `${r > c ? "suited" : "offsuit"} ${RANKS[hi]}x hands`} here: ${runs.map((x) => `${className(x.from)}${x.to === x.from ? "" : " to " + className(x.to)} ${x.word}`).join("; ")}.`);
+
+  if (opp?.classes) {
+    const seat = names.indexOf(opp.name);
+    const range = Array.from(opp.classes);
+    const e = await ask({ a: range, b: [[hc, 1]], combos: true });
+    data.equity = 1 - e.equity;
+    const part = (ok) => sum(e.combos.map(([x, q]) => (ok(1 - q) ? range[CLASS[x]] : 0))) / sum(e.combos.map(([x]) => range[CLASS[x]]));
+    data.behind = part((q) => q < 0.37);
+    data.ahead = part((q) => q > 0.6);
+    lines.push(`${className(cls)} has ${pct(data.equity)} equity against ${opp.name}'s range here. It is far behind (under 37%, dominated or against a bigger pair) ${pct(data.behind)} of it and well ahead (over 60%) of ${pct(data.ahead)}.`);
+    if (d.toCall > 0) data.need = d.toCall / (d.pot + d.toCall);
+    const n = names.length;
+    const spot = n === 2 ? 1 - me > 1 - seat : me > seat;
+    lines.push(`After the flop the player would ${spot ? "act last against" : "act first against"} ${opp.name}, ${spot ? "which helps a hand win its share of the pot" : "which makes it harder to win its share of the pot"}.`);
+  }
+  const behind = v.seats.map((s, i) => i).filter((i) => !v.seats[i].folded && i !== me && !v.seats[i].allin && !(opp && names[i] === opp.name) && !v.log.some((l) => l.seat === i && l.a.t !== "f"));
+  if (behind.length) lines.push(`Still to act behind the player: ${behind.map((i) => names[i]).join(", ")}.`);
+
+  // What a raise runs into.
+  const up = d.acts.map((_, i) => i).filter((i) => isAggro(d.acts[i])).sort((x, y) => d.freq[y] - d.freq[x])[0];
+  if (up !== undefined && Array.isArray(d.line) && (d.freq[up] >= 0.05 || (chosen !== undefined && chosen !== null && isAggro(d.acts[chosen] || {})))) {
+    let line = [...d.line, token(d.acts[up])];
+    let all = 1;
+    let n = await preflop(line, opt);
+    for (let guard = 0; guard < 10 && !n.over && n.grid; guard++) {
+      const target = opp && names[n.seat] === opp.name;
+      const { mix } = preflopMix(n);
+      const f = n.acts.findIndex((x) => x.t === "f");
+      if (f < 0 || n.seat === me) break;
+      if (target) {
+        const reach = n.seats[n.seat].reach;
+        const go = Array.from(reach, (x, k) => (n.grid[k] ? x * (1 - n.grid[k][f]) : 0));
+        const fold = (skip) => {
+          let [x, y] = [0, 0];
+          COMBOS.forEach((_, q) => {
+            const k = CLASS[q];
+            if (!n.grid[k] || (skip && has(q, cards))) return;
+            y += reach[k];
+            x += reach[k] * n.grid[k][f];
+          });
+          return x / (y || 1);
+        };
+        const risk = d.acts[up].to - d.seats[d.hero.seat].bet;
+        data.raise = { fold: fold(true), foldAny: fold(false), need: risk / (risk + d.pot), equity: sum(go) > 0 ? (await ask({ a: [[hc, 1]], b: go })).equity : null };
+        lines.push(`If the player goes ${opts[up]}: ${opp.name} folds ${pct(data.raise.fold)} of the time (a raise with no equity needs ${pct(data.raise.need)}), and continues with ${rangeText(go.map((x, k) => (reach[k] > 0.02 ? x / reach[k] : 0))) || "a mix of hands"}${data.raise.equity === null ? "" : `, against which ${className(cls)} has ${pct(data.raise.equity)} equity`}.${Math.abs(data.raise.fold - data.raise.foldAny) >= 0.02 ? ` Holding these cards moves that fold share from ${pct(data.raise.foldAny)}, a blocker effect.` : ""}${all < 0.97 ? ` The players in between let it through ${pct(all)} of the time.` : ""}`);
+        break;
+      }
+      all *= mix[f];
+      line = [...line, "f"];
+      n = await preflop(line, opt);
+    }
+    if (!opp && !data.raise) {
+      data.steal = all;
+      const risk = d.acts[up].to - d.seats[d.hero.seat].bet;
+      lines.push(`If the player goes ${opts[up]}, everyone else folds ${pct(all)} of the time. A raise that never wins when called needs ${pct(risk / (risk + d.pot))}.`);
+    }
+  }
+  const mixes = d.freq.filter((x) => x >= 0.15).length > 1;
+  if (d.ev) return { lines, data };
+  lines.push(mixes ? "The solver mixes this hand, so the actions it uses are worth nearly the same." : `The solver does one thing ${pct(d.freq[main])} of the time with this hand: a settled choice.`);
+  return { lines, data };
+}
+
+/** Why, for a solved decision with known cards. Empty when there is nothing to go on. */
+export async function reasons(d, chosen) {
+  const v = d?.view;
+  if (!v || d.hero?.cards?.length !== 2 || !d.freq?.length) return { lines: [], data: {} };
+  if (typeof v.at !== "function") return v.grid ? preflopWhy(d, chosen) : { lines: [], data: {} };
+  return postflop(d, chosen);
+}
+
+/* ---------- spots without a solution ---------- */
+
+/** Chance to win against several ranges at once, by dealing. Ties count as a share. */
+export function manyway(cards, ranges, board, runs = 12000, random = Math.random) {
+  const pools = ranges.map((r) => {
+    const l = r.filter(([c]) => !has(c, cards) && !has(c, board));
+    let t = 0;
+    return { l, cum: l.map(([, w]) => (t += w)), get t() { return t; } };
+  });
+  if (pools.some((p) => !p.l.length)) return null;
+  let won = 0;
+  let n = 0;
+  for (let go = 0; go < runs * 3 && n < runs; go++) {
+    const used = new Set([...cards, ...board]);
+    const hands = [];
+    for (const p of pools) {
+      const x = random() * p.t;
+      let lo = 0;
+      let hi = p.cum.length - 1;
+      while (lo < hi) {
+        const m = (lo + hi) >> 1;
+        if (p.cum[m] > x) hi = m;
+        else lo = m + 1;
+      }
+      const [a, b] = COMBOS[p.l[lo][0]];
+      if (used.has(a) || used.has(b)) break;
+      used.add(a).add(b);
+      hands.push([a, b]);
+    }
+    if (hands.length < pools.length) continue;
+    const full = [...board];
+    while (full.length < 5) {
+      const c = Math.floor(random() * 52);
+      if (!used.has(c)) (used.add(c), full.push(c));
+    }
+    const me = strength([...cards, ...full]);
+    const them = hands.map((h) => strength([...h, ...full]));
+    const m = Math.max(...them);
+    if (me > m) won++;
+    else if (me === m) won += 1 / (1 + them.filter((x) => x === m).length);
+    n++;
+  }
+  return n < runs / 10 ? null : won / n;
+}
+
+/**
+ * What can be said without a solution. `table` is the hand as the engine's table wants it: {stacks, log}.
+ * With it come every player's likely range and the estimate the bots play by.
+ */
+export async function openFacts(d, table) {
+  const out = [];
+  const cards = d.hero.cards;
+  const foes = d.seats.map((s, i) => ({ ...s, i })).filter((s) => !s.folded && s.i !== d.hero.seat);
+  const mine = d.seats[d.hero.seat];
+  const many = foes.length > 1;
+  if (d.board.length) {
+    const r = read(cards, d.board);
+    const back = r.draws.some((x) => x.k === "backdoor") ? ", with a backdoor flush draw" : "";
+    out.push(`The hand is ${r.label}${back}.`);
+  }
+  const left = Math.min(mine.stack, Math.max(0, ...foes.map((s) => s.stack)));
+  out.push(`${foes.length + 1} players are in. ${d.board.length ? `Stack-to-pot ratio ${(left / d.pot).toFixed(1)}.` : ""}${d.toCall > 0 ? ` A call needs ${pct(d.toCall / (d.pot + d.toCall))} equity to break even before later streets are counted.` : ""}`.trim());
+  if (d.board.length) {
+    const last = Math.max(...foes.map((s) => s.i)) < d.hero.seat;
+    const first = Math.min(...foes.map((s) => s.i)) > d.hero.seat;
+    out.push(`The player ${last ? "acts last on every street" : first ? "acts first on every street" : "acts between the others"} (${foes.map((s) => s.name).join(", ")} still in).`);
+  }
+  let equity = 0;
+  try {
+    const { engine } = await import("./engine.js");
+    const req = { op: "table", hand: "tutor", seed: 1, stacks: table.stacks, log: table.log };
+    const { ranges } = await engine().call({ ...req, do: "ranges" });
+    const rs = foes.map((s) => ranges[s.i].filter(([c]) => !has(c, [...cards, ...d.board])));
+    if (d.board.length) {
+      const text = d.board.map(name).join("");
+      const mineNow = strength([...cards, ...d.board]);
+      for (let i = 0; i < foes.length; i++) {
+        const e = (await ask({ a: [[combo(...cards), 1]], b: rs[i], board: text })).equity;
+        const t = sum(rs[i].map((x) => x[1]));
+        const lead = sum(rs[i].filter(([c]) => strength([...COMBOS[c], ...d.board]) > mineNow).map((x) => x[1])) / t;
+        equity = e;
+        out.push(`Estimated range of ${foes[i].name}, read from the betting: ${kinds(rs[i], d.board, 5)}. ${pct(lead)} of it is ahead of this hand now; the hand has ${pct(e)} equity against it alone.`);
+      }
+      if (many) {
+        const all = manyway(cards, rs, d.board);
+        equity = all ?? 0;
+        if (all !== null) out.push(`Against ${foes.length === 2 ? "both" : `all ${foes.length}`} opponents at once the hand has about ${pct(all)} equity. An equal share would be ${pct(1 / (foes.length + 1))}.`);
+      }
+    }
+    // Two separate runs have to agree, and a fold with clearly more equity than the price needs is not passed on:
+    // the sampling solver plays later streets coarsely and seems to undervalue draws.
+    const words = [];
+    let whole = null;
+    for (const seed of [1, 2]) {
+      const r = await engine().call({ ...req, hand: "tutor" + seed, seed, do: "decide", seat: d.hero.seat, cards: cards.map(name).join(""), kind: "balanced", ms: 2000 });
+      if (r.from !== "sampled" && r.from !== "solver") break;
+      words.push(r.mix.reduce((x, y) => (y[1] > x[1] ? y : x)));
+    }
+    if (words.length === 2) {
+      const [x, y] = words;
+      const need = d.toCall / (d.pot + d.toCall);
+      whole = x[0][0] === y[0][0] && Math.min(x[1], y[1]) >= 0.6 && !(x[0] === "f" && equity > need + 0.05);
+      const [k, to] = [x[0][0], parseFloat(x[0].slice(1))];
+      if (whole) out.push(`Rough estimate from the app's multiway solver: mostly ${k === "f" ? "fold" : k === "x" ? "check" : k === "c" ? "call" : `${d.toCall > 0 ? "raise to" : "bet"} about ${bb(to)} bb`}. It has not been proven accurate and gives no EV, so present it as an estimate and grade nobody by it.`);
+      else out.push("The app's multiway solver gave no dependable estimate for this decision.");
+    }
+  } catch { /* the plain facts above still stand */ }
+  return out;
+}
