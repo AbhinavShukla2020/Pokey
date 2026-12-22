@@ -311,7 +311,7 @@ export function exactness(v) {
   const what = g < 0.005 ? "Nobody could win more here by changing only their own play, as far as the check can tell" : `By changing only their own play, no player was found to win more than ${one(g)} of the pot (${cost < 0.005 ? "under 0.01" : cost.toFixed(2)} bb) extra`;
   return v.street === 3 ? `${what}.` : `${what}. That check sees later streets only roughly, so the true figure can be higher.`;
 }
-export const accuracyTag = (v) => (v.gain * 100 < 0.05 ? "within 0.1% of the pot" : `within ${one(v.gain * 100)} of the pot`);
+export const accuracyTag = (v) => (v.gain * 100 < 0.05 ? "under 0.1% to gain" : `${one(v.gain * 100)} to gain`);
 
 export const label = (v, a) => actLabel(a, { pot: v.pot });
 /** The story of a pot up to a decision, one line of text per action, in the form the table and the coach read. */
