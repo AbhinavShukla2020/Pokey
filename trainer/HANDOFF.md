@@ -43,7 +43,7 @@ Browser tests need Playwright: `npm install -g playwright && npx playwright inst
 
 `trainer/jobs.sh` runs them by name: `train attack swap flops worth`.
 
-* `bot/data/blueprint-next.bin` is a checkpoint from about 40 minutes into the 60-minute training with the limp fix.
+* `bot/data/blueprint-next.bin` is the finished 60-minute training with the limp fix. The attacker has not judged it yet.
   `bot/data/blueprint.bin` is still the OLD strategy, which has the limp bug, and so is `web/data/preflop.bin`.
 * The cloud session was left finishing that training and the attacker test. If it pushes a newer
   `blueprint-next.bin` or results, use those. Otherwise run `attack` on the checkpoint, or `train` again first.
