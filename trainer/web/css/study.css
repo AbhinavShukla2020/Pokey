@@ -77,7 +77,7 @@ button.st{cursor:pointer}button.st:hover{background:color-mix(in srgb,var(--tint
 .kind-top{display:flex;align-items:baseline;gap:8px}.kind-top b:first-child{font:700 18px/1.1 var(--disp)}.kind-top .soft{font-size:14px;flex:1}.kind-top .num{margin-inline-start:auto;font:700 18px/1 var(--disp)}
 .kind small{font-size:14px}.kind-subs{display:grid;padding-inline-start:18px}.kind.sub .kind-top b:first-child{font:600 15px/1.2 var(--body)}.kind.sub .kind-top .num{font-size:16px}
 .mixline{display:flex;gap:2px;height:24px;border-radius:5px;overflow:hidden}.mixline i{flex:0 1 0;min-width:3px;font:600 13px/24px var(--body);color:#fff;text-align:center;white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums}
-.mixline.part{height:10px;background:var(--line)}.kind.sub .mixline:not(.part){height:20px}.kind.sub .mixline i{line-height:20px}
+.mixline.part{height:10px;background:var(--line)}.mixline.part i{flex-basis:auto}.kind.sub .mixline:not(.part){height:20px}.kind.sub .mixline i{line-height:20px}
 .stackbar{display:block;height:12px;border-radius:4px;background-color:var(--line)}
 
 /* every combo of a hand, as tiles in the colours of its mix */
@@ -223,6 +223,8 @@ button.combo[aria-pressed=true]{box-shadow:0 0 0 2px var(--brand)}
 #main:has(.study){padding-top:10px}.study .inside{margin-bottom:4px}.study .inside .title{gap:2px;width:100%}.study .inside h1{font-size:20px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.study .title .btn.small{margin:0;padding-inline:10px}.study .title select{margin:0;padding-inline:10px 28px;background-position:right 10px center}
 .phone{display:inline-flex!important}.lens.phone{display:flex!important}.desk{display:none!important}.study .wk{gap:6px;grid-template-areas:"line" "main" "acts" "more"}.wk-main{gap:7px}.wk>.wk-felt{display:none}.toolbar .undo,.toolbar .redo{display:none}.wk>.wk-felt{grid-area:felt}.wk-line{grid-area:line}.wk-main{grid-area:main}.wk-acts{grid-area:acts;margin-top:4px}.wk-more{grid-area:more;margin-top:8px}
 .wk-line{margin-inline:-14px}.strip{padding-inline:8px;margin:0;border-radius:0;box-shadow:none;border-block:1px solid var(--line);scrollbar-width:none}.st{min-height:0;padding:1px 3px 3px}.st-head{min-height:44px;margin-bottom:-6px}.st.now:first-child,.st.now:last-child{border-radius:0}.st-acts{grid-template-columns:repeat(2,auto)}.st.three .st-acts{grid-template-columns:repeat(3,auto)}.pf .wk-main>.wk-say{display:none}.st-act{min-height:44px}.st .cards .card.small{--w:32px}
+/* a decision that is over shows only what was done, so that several fit side by side; its name opens it with all options */
+.st:not(.now):has(.st-act[aria-pressed=true],div.st-act){min-width:0}.st:not(.now):has(.st-act[aria-pressed=true],div.st-act) .st-act[aria-pressed=false]{display:none}.st:not(.now):has(.st-act[aria-pressed=true],div.st-act) .st-acts{grid-template-columns:auto}.st:not(.now) .st-head{gap:8px}
 .wk .grid13{width:calc(100% + 20px);margin-inline:-10px;border-radius:4px}.study .grid13 b,.sheet .grid13 b{font-size:clamp(10px,3vw,14px)}
 .study .grid13.noted small{bottom:2px;font-size:10px}.study .grid13.noted b:has(+small:not(:empty)){transform:translateY(-5px)}.hover{display:none}
 .lens{flex-wrap:nowrap;gap:6px}.mode{padding:0;width:44px;flex:none}.mode span{display:none}.pair{gap:10px}.lens .seg button{padding-inline:9px;font-size:14px}.lens select{padding-inline:10px 26px;background-position:right 10px center;font-size:16px}
@@ -268,3 +270,11 @@ button.combo[aria-pressed=true]{box-shadow:0 0 0 2px var(--brand)}
 .mw-pre{flex:none;border:0;background:none;min-height:44px;padding:4px 11px;border-radius:var(--r2);color:var(--brand);font-weight:600;cursor:pointer}.mw-pre:hover{background:var(--tint)}
 @container (min-width:700px){.study .mw-study{--board:clamp(320px,calc(100dvh - 268px),860px);grid-template-columns:minmax(0,min(var(--board),56cqw)) minmax(0,1fr)}.mw-study .mw-trail{grid-column:1/-1}.mw-study .mw-main{position:sticky;top:12px;align-self:start}.mw-study .mw-side{background:var(--panel);box-shadow:var(--sh1);border-radius:var(--r);padding:14px 16px 16px;align-self:start}.mw-study .mw-seat{padding:7px 8px}.mw-study .mw-seats{gap:6px;grid-template-columns:repeat(auto-fit,minmax(70px,1fr))}}
 @media(max-width:760px){.mw-study :is(.mw-play,.mw-deal,.mw-rough){order:-1}.mw-study .mw-seats{gap:6px;grid-template-columns:repeat(auto-fit,minmax(76px,1fr))}.mw-study .mw-seat{padding:8px;gap:0 4px}.mw-study .mw-eq{font-size:15px}.mw-study .grid13{width:calc(100% + 20px);margin-inline:-10px;border-radius:4px}.mw-study .lens select{max-width:none}.bk-head,.bk{grid-template-columns:minmax(100px,1.1fr) 42px 42px minmax(0,1.6fr);gap:8px}}
+/* several players: how strong everybody's hands are, and what a card does to everybody */
+.buckets.many :is(.bk-head,.bk){grid-template-columns:minmax(74px,1fr) repeat(var(--n),minmax(30px,48px));gap:4px 6px}.buckets.many .bk>.mixline{grid-column:1/-1;height:18px}.buckets.many .bk>.mixline i{line-height:18px}.buckets.many .bk>.num{font-size:14px}.buckets.many .bk>span:last-child:empty{display:none}
+.runouts .seg button{min-height:36px}.runouts .scroll{overflow-x:auto}.run-table small{font-weight:400}.run-kind.short{grid-template-columns:minmax(120px,190px) minmax(40px,1fr) 44px}
+@media(max-width:760px){.runouts .seg button{min-height:44px}.run-kind.short{grid-template-columns:minmax(0,1fr) auto}.run-kind.short>:is(.mixline,.txbar){grid-area:2/1/3/3}}
+.mw-study .mw-side>div:empty{display:none}
+/* more than five: names and figures keep clear of each other, and the table fits a phone */
+.mw-study .mw-seats.full{grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:6px}.mw-seats.full .mw-seat{padding:8px 7px;gap:0 3px}.mw-seats.full :is(b,.mw-eq){font-size:14px}
+.run-table.full :is(th,td){padding:8px 3px}.run-table.full :is(td,tbody th){font-size:14px}
