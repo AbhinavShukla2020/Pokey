@@ -152,7 +152,7 @@ export function read(hole, board) {
     if (!own.length) return done(0, "underpair", `pocket ${pl(x)}, counterfeited by the board`);
     if (x > top) return done(4, "overpair", `an overpair, ${pl(x)}`);
     const below = ranks.filter((r) => r > x).length;
-    return below === 1 ? done(3, "second pair", `pocket ${pl(x)}, under the top card`) : done(2, "underpair", `pocket ${pl(x)}, a small pair here`);
+    return below === 1 ? done(3, "second pair", `pocket ${pl(x)}, under the top card`) : done(2, "underpair", `pocket ${pl(x)}, a small pair`);
   }
   if (own.length === 1) {
     const r = own[0];

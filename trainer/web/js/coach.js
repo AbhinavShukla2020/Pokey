@@ -229,7 +229,7 @@ export function coachPanel(ctx, { score = 100, auto = true } = {}) {
   const say = () => {
     const w = why(d, chosen);
     // The reason that decides it, what to take away, then the rest for whoever reads on.
-    fill(reasons, h("p.co-lead", w.lines[w.lead]), h("p.co-tip", h("b", "To reuse: "), w.tip), h("div.co-rest", w.lines.filter((_, k) => k !== w.lead).map((t) => h("p", t)), flip));
+    fill(reasons, h("p.co-lead", w.lines[w.lead]), h("p.co-tip", h("b", "Remember: "), w.tip), h("div.co-rest", w.lines.filter((_, k) => k !== w.lead).map((t) => h("p", t)), flip));
   };
   function tell() {
     say();
@@ -241,7 +241,7 @@ export function coachPanel(ctx, { score = 100, auto = true } = {}) {
     };
     part = talk(chat, {
       key: asked ? null : spotKey(ctx), wants, onOpen, chips: () => suggestions(ctx).filter((q) => !/drill/i.test(q)),
-      first: () => ({ text: "Explain this decision to me briefly.", note: ASK([...why(d, chosen).lines, `To reuse: ${why(d, chosen).tip}`].join(" "), asked) }),
+      first: () => ({ text: "Explain this decision to me briefly.", note: ASK([...why(d, chosen).lines, `Remember: ${why(d, chosen).tip}`].join(" "), asked) }),
     });
     fill(body, asked && h("p.co-react", asked.ok ? h("b.ok", "Yes. ") : h("b.warn", "Not quite. "), asked.after), reasons, part.el);
   }

@@ -86,7 +86,6 @@ export function nextLevel(l, past = []) {
   if (!done.at(-1).right) return Math.max(1, at - 1);
   return Math.min(3, at + (done.length > 1 && done.at(-2).right && (done.at(-2).level || 1) === at ? 1 : 0));
 }
-const HOW = { 1: "easier", 2: "medium", 3: "close decision" };
 
 /* ---------- dealing ---------- */
 
@@ -170,7 +169,7 @@ export async function quizCard(a, ctx, env) {
     const k = l.findIndex((x) => x.q.t === at().q?.t);
     return (k < 0 ? l.length : k) + 1;
   };
-  const title = () => `Question ${number()}: ${name}${at().level ? `, ${HOW[at().level]}` : ""}`;
+  const title = () => `Question ${number()}: ${name}`; // no level here: "close decision" would give the answer away, and it is only what the dealer aimed for
 
   const finish = (lines, tip) => {
     const { q, a: i } = at();
@@ -179,7 +178,7 @@ export async function quizCard(a, ctx, env) {
     const done = l.filter((x) => x.right !== null);
     fill(box, spotCard(q, {
       title: title(), chosen: i,
-      more: [lines?.length > 0 && h("div.tm-why", lines.map((t) => h("p", t)), tip && h("p", h("b", "To reuse: "), tip)), h("p.tm-exact", exactWords(q))],
+      more: [lines?.length > 0 && h("div.tm-why", lines.map((t) => h("p", t)), tip && h("p", h("b", "Remember: "), tip)), h("p.tm-exact", exactWords(q))],
       foot: h("div.tm-foot", h("span.num", scoreWords(done)), isLast && h("button.btn.small.main", { type: "button", onclick: () => chat.live || chat.send("Next question") }, "Next question")),
     }));
   };

@@ -40,7 +40,7 @@ function goalRow() {
   goal.addEventListener("change", () => set(Math.round(+goal.value)));
   const step = (by, sign, label) => h("button.btn", { type: "button", "aria-label": label, onclick: () => set(Math.max(1, Math.min(1000, by > 0 ? Math.floor(settings().dailyGoal / 5) * 5 + 5 : Math.ceil(settings().dailyGoal / 5) * 5 - 5))) }, sign);
   show();
-  return h("div.mo-row", name("Daily goal", "Hands a day"), h("span.mo-step", step(-5, "\u2212", "Smaller goal"), goal, step(5, "+", "Bigger goal")));
+  return h("div.mo-row", name("Daily goal", "Spots a day"), h("span.mo-step", step(-5, "\u2212", "Smaller goal"), goal, step(5, "+", "Bigger goal")));
 }
 const STAKES = [["NL2", "NL2"], ["NL5", "NL5"], ["NL10", "NL10"], ["NL25", "NL25"], ["NL50", "NL50"], ["NL100", "NL100"], ["live $1/$2", "Live 1/2"], ["live $2/$5", "Live 2/5"]];
 function stakesRow() {
@@ -113,16 +113,16 @@ function solverPage() {
     h("header", h("h1", "What the solver is"), h("p.soft", "And what it cannot tell you")),
     h("p", "A solver plays a hand against itself many times and shifts each decision towards what would have earned more. The result approaches an equilibrium: a pair of strategies where neither side can gain by changing alone. That is what players call GTO."),
     h("h2", "Before the flop"),
-    h("p", "The charts come from one long training run by self-play, for 2 to 6 players and different stacks. It is an approximation with a few raise sizes."), open,
+    h("p", "The charts come from one long training run by self-play, for 2 to 8 players and stacks from 20 to 200 bb. It is an approximation with a few raise sizes."), open,
     h("p", "Common spots are well trained. Rare lines, such as cold 4-bets or unusual stacks, were seen less often, so their percentages are noisy. Read 60% as \"mostly\", not as exactly six in ten. With more than two players no strategy is guaranteed to be unbeatable, even an exact equilibrium."),
     h("p", "Except from the small blind, the solver itself never limps first. When somebody else does, it assumes a loose, passive player. That range is our model, not a measurement."),
     h("h2", "After the flop"), flops,
-    h("p", "Turns and rivers beyond that are solved on your device when you ask. Each tree has two players, a few bet sizes and ranges taken from the preflop charts. Real opponents use other sizes and other ranges, and both change the answer."),
+    h("p", "Other flops, and turns and rivers, are solved on your device when they are needed. Each tree has two players, a few bet sizes and ranges taken from the preflop charts. Real opponents use other sizes and other ranges, and both change the answer."),
     h("p", "Pots with three or more players take too long for a phone. A small set is solved beforehand, under Multiway in Study. With that many players no solver can promise a perfect answer, so each one says how much a player could still gain, and practice only marks an answer wrong when it costs clearly more than that."),
     h("h2", "Rake"),
     h("p", "The solver subtracts rake of 5% of the pot, up to 4 bb. Your site's rake may be higher or lower, which matters most for weak hands in small pots."),
     h("h2", "How answers are graded"),
-    h("p", "When the solver has a value for each action, the grade follows how many big blinds you lost compared with the best one. That is so after the flop. Before the flop, a line without values is graded by how often the solver picks your action. Many decisions are close, and two good solutions can mix them differently. An action the solver takes often is never marked wrong."),
+    h("p", "After the flop the grade follows how many big blinds you lost compared with the best action. Before the flop, where most lines have no such value, an answer is graded by how often the solver picks your action. Many decisions are close, and two good solutions can mix them differently. An action the solver takes often is never marked wrong."),
     h("h2", "What it does not know"),
     h("p", "It does not know who you play against. A balanced answer limits what a strong opponent can take from you. Against a weak one, straying on purpose earns more. The last lesson shows how. Advice about how low-stakes players tend to play is common opinion among coaches. We found no good measurements for the smallest games."));
 }

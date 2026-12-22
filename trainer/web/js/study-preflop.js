@@ -129,7 +129,9 @@ export async function show(el, opt, ctx) {
     } catch (e) {
       if (id !== run) return;
       if (state.line.length) return toLine(state.line.slice(0, -1));
-      throw e;
+      both.value = `${state.players} ${state.stack}`;
+      return fill(frame, h("div.load", { role: "alert" }, h("h2", "The solver could not start"), h("p", "Check your connection and reload the page. Your history is safe."),
+        h("button.btn", { type: "button", onclick: () => location.reload() }, "Reload")));
     }
     lent = await borrowed(state.players, state.stack);
     odd = await sizeNote(state.line.slice(0, state.at), conf()).catch(() => "");
@@ -284,7 +286,7 @@ export async function show(el, opt, ctx) {
       !ok && seat === me ? h("p.notice", "This rare line was not trained, so there is no strategy to show for it. You can still go on from here, or pick a more common size.") : null,
       !pf.known ? h("p.notice", "An earlier step in this line was not trained, so the ranges from here on are rough.") : null];
     lay([
-      h("div.wk-say", h("h2", spotName(line, state.players)), h("span.soft.num", `Pot ${bb(pf.pot)}, ${pf.toCall > 0 ? bb(pf.toCall) + " to call" : "nothing to call"}`)),
+      h("div.wk-say", h("h2", spotName(line, state.players)), h("span.soft.num", `Pot ${bb(pf.pot)}, ${pf.toCall > 0 ? (pf.acts?.some((a) => a.t === "c") ? bb(pf.toCall) + " to call" : "raise or fold") : "nothing to call"}`)),
       notes, box,
       h("div.lens", acted.length ? seg([me, ...acted].map((s) => [s, names[s]]), seat, (v) => set({ seat: v, focus: null }), "Whose range") : null, seat === me && ok && [view, lens.startsWith("mix") && only]),
       scale > 1 ? h("p.soft.small", `${names[seat]} almost never gets here, so the bars are drawn ${Math.round(scale)} times taller.`) : null],

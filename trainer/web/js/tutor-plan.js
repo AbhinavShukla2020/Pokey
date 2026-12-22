@@ -70,7 +70,7 @@ export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due 
     if (x) steps.push({ id: "lesson", kind: "lesson", lesson: x.id, text: `Read the lesson "${x.name}"`, sub: x.sum, goal: 1, go: ["learn", { lesson: x.id }] });
   }
   const mine = all.filter((h) => topicOfSpot(h)?.id === t.id);
-  if (drill) steps.push({ id: "drill", kind: "drill", drill, text: `Play ${HANDS} hands of ${t.name}`, sub: "Any time this week, in one go or in parts", goal: HANDS, go: ["practice", { drill }] });
+  if (drill) steps.push({ id: "drill", kind: "drill", drill, text: `Play ${HANDS} spots of ${t.name}`, sub: "Any time this week, in one go or in parts", goal: HANDS, go: ["practice", { drill }] });
   const worst = [...mine].reverse().filter((h) => h.score < 60).sort((x, y) => (y.l || 0) - (x.l || 0) || y.t - x.t).find((h) => studyOf(h, flops));
   if (worst) steps.push({ id: "study", kind: "study", text: "Look at a hand you missed in Study", sub: `${worst.c?.length === 2 ? className(classOf(...worst.c)) : "A hand"} in ${worst.p}${worst.b?.length ? ` on ${prettyAll(worst.b)}` : ""}, ${STREETS[worst.s].toLowerCase()}. See which hands take the other action`, goal: 1, go: ["study", studyOf(worst, flops)] });
   else {

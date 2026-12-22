@@ -8,7 +8,7 @@ import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { setSetting, settings } from "./settings.js";
 import { analyse, analysisFacts, mistakeText } from "./leaks.js";
-import { nextLesson } from "./next.js";
+import { focus, nextLesson } from "./next.js";
 import { GRADES } from "./model.js";
 import { pokerTable, tableTop } from "./table.js";
 import { motif } from "./motif.js";
@@ -23,6 +23,11 @@ const PLUS = "M12 5v14M5 12h14";
 const CARDS = "M9.5 4.5h7A1.5 1.5 0 0118 6v11.5a1.5 1.5 0 01-1.5 1.5h-7A1.5 1.5 0 018 17.5V6a1.5 1.5 0 011.5-1.5zM5 7.5v9M13 9v5M10.5 11.5h5";
 
 let last = null; // the chat to come back to during this visit
+
+/** Words that tell of one hand the player held: two exact cards, and something that happened with them. */
+const CARDS_SAID = /\b(?:[2-9TJQKA][shdc]\s?[2-9TJQKA][shdc]|(?:10|[2-9TJQKA])\s?(?:10|[2-9TJQKA])(?:s|o| suited| offsuit)|pocket \w+|([2-9TJQKA])\1)\b/i;
+const TOLD = /\b(flop|turn|river|raises?|raised|calls?|called|bets?|limps?|limped|checks?|shoves?|3-?bets?)\b/gi;
+export const tellsHand = (t) => t.length > 40 && CARDS_SAID.test(t) && new Set((t.match(TOLD) || []).map((x) => x.toLowerCase())).size > 1;
 
 /** Questions to start with: about the player's habits first (leaks.js), then ones every player has. */
 const ABOUT = {
@@ -55,6 +60,12 @@ export function show(el, opt = {}) {
     c.placeholder = "Ask anything about poker";
     c.chips = () => (c.turns.length ? ["Give me an example hand", "Give me a rule of thumb I can remember", "Make me a drill for this"] : starters(analyse(store.all("sessions"))));
     c.blank = (off) => front(c, off);
+    // A hand told in a question gets an answer from general knowledge only; the solver needs it on the table.
+    c.tail = () => {
+      const t = c.turns.find((x) => x.role === "user" && tellsHand(x.text));
+      return t && h("div.panel.tsolve", h("p", h("b", "Want numbers for this hand?"), " An answer to typed words is general advice. Put the hand on the table and the solver works through each decision."),
+        h("button.btn.small", { type: "button", onclick: () => openText(bring, t.text) }, "Work it out with the solver"));
+    };
     // Name it after the first question, so it can be found again.
     const watch = c.watch(() => {
       const q = c.turns.find((t) => t.role === "user");
@@ -103,9 +114,10 @@ export function show(el, opt = {}) {
     const draw = () => {
       const l = a.leaks[0];
       const { lesson, planned } = nextLesson();
+      const week = focus(); // the plan above may already say the same about this habit
       const next = !planned && lesson; // the plan above already names its own lesson
       const points = [
-        l && row(l.drill ? motif({ id: l.drill, street: l.focus?.street }) : "leak", l.title, l.detail, () => topic(l.title, analysisFacts(a), "What is behind this habit, and how do I fix it?", off)),
+        l && !week?.why?.startsWith(l.title) && row(l.drill ? motif({ id: l.drill, street: l.focus?.street }) : "leak", l.title, l.detail, () => topic(l.title, analysisFacts(a), "What is behind this habit, and how do I fix it?", off)),
         next && row("learn", `Next lesson: ${next.name}`, next.sum, () => (off ? go("learn", { lesson: next.id }) : topic(next.name, next.facts || [], "Explain the main idea of this lesson with one example hand."))),
       ].filter(Boolean);
       const recent = store.all("chats").filter((x) => x.id !== c.id && (x.turns?.length || x.hand)).sort((x, y) => (y.at || 0) - (x.at || 0)).slice(0, 4);

@@ -11,6 +11,8 @@ import { GRADES, STREETS, readAct } from "./model.js";
 const PAR = 0.08;
 /** Only the latest answers in each group count, so a leak that has been fixed goes away. */
 const RECENT = 150;
+/** Drill id to its name, filled in by drills.js when it loads. Without it a drill goes by the title its spots carry most. */
+export const drillNames = new Map();
 export const MIN_GROUP = 8;
 export const MIN_TENDENCY = 25;
 
@@ -117,7 +119,7 @@ const each = (l) => {
   const { evLost, evHands } = evOf(l);
   return evHands >= 5 && evLost / evHands >= 0.005 ? ` Doing so cost you about ${(evLost / evHands).toFixed(2)} bb each time on average.` : "";
 };
-const caution = (n, small = 30) => (n < small ? ` Only ${plural(n, "hand")} so far, so treat it as an early sign.` : "");
+const caution = (n, small = 30) => (n < small ? ` Only ${plural(n, "spot")} so far, so treat it as an early sign.` : "");
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 /** The drill in which these answers lost the most. */
 function drillOf(l) {
@@ -141,27 +143,27 @@ function findLeaks(all, tend) {
   for (const [d, x] of groupBy(all, (h) => h.d)) {
     const l = x.slice(-RECENT);
     const s = stat(l);
-    if (l.length >= MIN_GROUP && s.score < 85) put("drill-" + d, common(l.map((h) => h.n)) || d, `You score ${s.score} out of 100 over ${plural(l.length, "hand")}.${cost(l)}${caution(l.length)}`, l);
+    if (l.length >= MIN_GROUP && s.score < 85) put("drill-" + d, drillNames.get(d) || common(l.map((h) => h.n)) || d, `You score ${s.score} out of 100 over ${plural(l.length, "spot")}.${cost(l)}${caution(l.length)}`, l);
   }
   const spread = (x) => new Set(x.map((h) => h.d)).size > 1;
   for (const [k, x] of groupBy(all, (h) => (h.p ? `${h.s ? "post" : "pre"}-${h.p}` : null))) {
     const l = x.slice(-RECENT);
     const s = stat(l);
     const [when, pos] = k.split("-");
-    if (l.length >= 12 && spread(l) && s.score < 85) put("seat-" + k, `Playing ${pos} ${when === "pre" ? "before the flop" : "after the flop"}`, `Across different drills you score ${s.score} out of 100 from this seat over ${plural(l.length, "hand")}.${cost(l)}${caution(l.length)}`, l);
+    if (l.length >= 12 && spread(l) && s.score < 85) put("seat-" + k, `Playing ${pos} ${when === "pre" ? "before the flop" : "after the flop"}`, `Across different drills you score ${s.score} out of 100 from this seat over ${plural(l.length, "spot")}.${cost(l)}${caution(l.length)}`, l);
   }
   for (const [k, x] of groupBy(all, (h) => (h.s ? "post:" : "pre:") + handKind(h))) {
     const l = x.slice(-RECENT);
     const s = stat(l);
     const [when, kind] = k.split(":");
-    if (l.length >= MIN_GROUP && s.score < 80) put(`hands-${when}-${kind.replace(/ /g, "-")}`, `${cap(kind)} ${when === "pre" ? "before the flop" : "after the flop"}`, `You score ${s.score} out of 100 with them over ${plural(l.length, "hand")}.${cost(l)}${caution(l.length)}`, l, { hands: kind });
+    if (l.length >= MIN_GROUP && s.score < 80) put(`hands-${when}-${kind.replace(/ /g, "-")}`, `${cap(kind)} ${when === "pre" ? "before the flop" : "after the flop"}`, `You score ${s.score} out of 100 with them over ${plural(l.length, "spot")}.${cost(l)}${caution(l.length)}`, l, { hands: kind });
   }
   for (const t of tend) {
     if (!t.over) continue;
     const row = t.rows.find((r) => r.kind === t.over);
     const l = t.hands.filter((h) => h.kind === t.over);
     // Being off the solver's rate costs only where the choice was actually wrong.
-    put(`${t.id}-${t.over}`, TOO[t.id][t.over], `You ${t.over === "raise" && t.id === "first" ? "bet" : t.over} ${pc(row.you)} of the time ${t.where}, the solver ${pc(row.solver)}, over ${plural(t.n, "hand")}.${each(l)}${caution(t.n, 50)}`, l.filter((h) => h.lost > 0), { weight: sum(l.map((h) => h.lost)) * (t.n / (t.n + 10)), n: t.n, act: t.over, place: t.id });
+    put(`${t.id}-${t.over}`, TOO[t.id][t.over], `You ${t.over === "raise" && t.id === "first" ? "bet" : t.over} ${pc(row.you)} of the time ${t.where}, the solver ${pc(row.solver)}, over ${plural(t.n, "spot")}.${each(l)}${caution(t.n, 50)}`, l.filter((h) => h.lost > 0), { weight: sum(l.map((h) => h.lost)) * (t.n / (t.n + 10)), n: t.n, act: t.over, place: t.id });
   }
 
   // Right idea, wrong size: the solver mostly bets or raises, and so did the player.
@@ -176,13 +178,13 @@ function findLeaks(all, tend) {
   if (sized.length >= MIN_GROUP && off.length >= 3) {
     const big = off.filter((o) => o.big).length;
     const way = big > off.length * 0.65 ? "too big" : big < off.length * 0.35 ? "too small" : "in both directions";
-    put("sizing", "Picking the wrong bet size", `In ${off.length} of ${plural(sized.length, "hand")} where betting was right you chose a size the solver rarely uses, ${way === "in both directions" ? "sometimes too big and sometimes too small" : "mostly " + way}.${caution(sized.length)}`, off.map((o) => o.h), { weight: sum(off.map((o) => o.h.lost)) * (sized.length / (sized.length + 10)), n: sized.length, act: "raise" });
+    put("sizing", "Picking the wrong bet size", `In ${off.length} of ${plural(sized.length, "spot")} where betting was right you chose a size the solver rarely uses, ${way === "in both directions" ? "sometimes too big and sometimes too small" : "mostly " + way}.${caution(sized.length)}`, off.map((o) => o.h), { weight: sum(off.map((o) => o.h.lost)) * (sized.length / (sized.length + 10)), n: sized.length, act: "raise" });
   }
 
   const c = confidence(all);
   if (c && c.sure.n >= 15 && c.sure.score < 75) {
     const l = all.filter((h) => sureness(h) === "sure").slice(-RECENT);
-    put("confidence", "Feeling sure when it is wrong", `When you say you are sure you score ${c.sure.score} out of 100, over ${plural(c.sure.n, "hand")}. These are the habits worth questioning first.${caution(c.sure.n)}`, l);
+    put("confidence", "Feeling sure when it is wrong", `When you say you are sure you score ${c.sure.score} out of 100, over ${plural(c.sure.n, "spot")}. These are the habits worth questioning first.${caution(c.sure.n)}`, l);
   }
 
   // Leave out a finding that is mostly the same mistakes as a bigger one.
@@ -273,7 +275,7 @@ export function analyse(sessions) {
   return {
     hands: all.length, ...(({ score, evLost, evHands }) => ({ score, evLost, evHands }))(stat(all)),
     recent: before.length >= 30 ? { n: last.length, score: stat(last).score, before: stat(before).score } : null,
-    byDrill: table((h) => h.d, (id, l) => common(l.map((h) => h.n)) || id),
+    byDrill: table((h) => h.d, (id, l) => drillNames.get(id) || common(l.map((h) => h.n)) || id),
     byPosition: table((h) => h.p || null),
     byStreet: table((h) => h.s, (s) => STREETS[s]).sort((a, b) => a.id - b.id),
     tendencies: tend.map(({ hands, ...t }) => t),
@@ -307,18 +309,18 @@ const doing = (p, k) => (p.id === "first" && k === "raise" ? "bet" : DO[k]);
 
 /** The analysis as short exact lines, for Claude to read. Small samples say that they are small. */
 export function analysisFacts(a) {
-  const ev = (x) => (x.evHands >= 5 ? `, ${(x.evLost / x.evHands).toFixed(2)} bb lost per hand after the flop (${x.evHands} hands)` : "");
+  const ev = (x) => (x.evHands >= 5 ? `, ${(x.evLost / x.evHands).toFixed(2)} bb lost per spot after the flop (${x.evHands} spots)` : "");
   const small = (n) => (n < 30 ? " (small sample)" : "");
-  const row = (x) => `${x.name}: ${x.score} out of 100 over ${plural(x.n, "hand")}${ev(x)}${small(x.n)}`;
-  const out = [`${plural(a.hands, "answered hand")} in total. Average score ${a.score} out of 100${ev(a)}. 100 means the solver would play it that way; big blinds lost are counted after the flop only.`];
-  if (a.recent) out.push(`The last ${a.recent.n} hands score ${a.recent.score}, everything before them ${a.recent.before}.`);
+  const row = (x) => `${x.name}: ${x.score} out of 100 over ${plural(x.n, "spot")}${ev(x)}${small(x.n)}`;
+  const out = [`${plural(a.hands, "answered spot")} in total. Average score ${a.score} out of 100${ev(a)}. 100 means the solver would play it that way; big blinds lost are counted after the flop only.`];
+  if (a.recent) out.push(`The last ${a.recent.n} spots score ${a.recent.score}, everything before them ${a.recent.before}.`);
   a.leaks.forEach((l, i) => out.push(`Leak ${i + 1}, by points lost: ${l.title}. ${l.detail}`));
-  if (!a.leaks.length) out.push("No leak stands out from this many hands.");
-  for (const t of a.tendencies) if (t.n) out.push(`${t.label}, over ${plural(t.n, "hand")}: ${t.rows.map((r) => `${doing(t, r.kind)} ${pc(r.you)} (solver ${pc(r.solver)})`).join(", ")}.${t.n < MIN_TENDENCY ? " Too few hands to draw conclusions." : t.over ? "" : " Close enough to the solver for this many hands."}`);
+  if (!a.leaks.length) out.push("No leak stands out from this many spots.");
+  for (const t of a.tendencies) if (t.n) out.push(`${t.label}, over ${plural(t.n, "spot")}: ${t.rows.map((r) => `${doing(t, r.kind)} ${pc(r.you)} (solver ${pc(r.solver)})`).join(", ")}.${t.n < MIN_TENDENCY ? " Too few hands to draw conclusions." : t.over ? "" : " Close enough to the solver for this many hands."}`);
   if (a.byStreet.length) out.push(`By street: ${a.byStreet.map(row).join("; ")}.`);
   if (a.byPosition.length) out.push(`By position: ${a.byPosition.map(row).join("; ")}.`);
   if (a.byDrill.length) out.push(`By drill, weakest first: ${a.byDrill.slice(0, 12).map(row).join("; ")}.`);
-  if (a.confidence?.sure.n) out.push(`When the player said they were sure they scored ${a.confidence.sure.score} (${plural(a.confidence.sure.n, "hand")})${a.confidence.unsure.n ? `, when unsure ${a.confidence.unsure.score} (${plural(a.confidence.unsure.n, "hand")})` : ""}.`);
+  if (a.confidence?.sure.n) out.push(`When the player said they were sure they scored ${a.confidence.sure.score} (${plural(a.confidence.sure.n, "spot")})${a.confidence.unsure.n ? `, when unsure ${a.confidence.unsure.score} (${plural(a.confidence.unsure.n, "spot")})` : ""}.`);
   if (a.mistakes.length) out.push(`Costliest recent mistakes: ${a.mistakes.slice(0, 6).map(mistakeText).join("; ")}.`);
   return out;
 }

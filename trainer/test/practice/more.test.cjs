@@ -41,7 +41,7 @@ async function main() {
   await set("coach", "ask");
 
   // Today's session.
-  ok(/Today's session/.test(await p.textContent(".pr-day")) && /come up often/.test(await p.textContent(".pr-whys")), "the list opens with today's session and says why");
+  ok(/Today's session/.test(await p.textContent(".pr-day")) && /Common spots to begin with/.test(await p.textContent(".pr-whys")), "the list opens with today's session and says why");
   await shot("list");
   await p.click(".pr-day .btn.main");
   let asks = 0;

@@ -51,7 +51,7 @@ const shots = process.argv[2];
     await p.locator(".sk-row button.sk-cell.early, .sk-row button.sk-cell.fair").first().click();
     await p.waitForSelector(".sk-detail h3");
     assert.match(await p.locator(".sk-say").innerText(), /bb lost per 100/);
-    assert.match(await p.locator(".sk-thin").innerText(), /Not enough hands yet: .*pot/);
+    assert.match(await p.locator(".sk-thin").innerText(), /Not enough spots yet: .*pot/);
     await p.locator(".pg-filters select").first().selectOption({ index: 1 });
     await p.locator(".missrow").first().click();
     await p.waitForSelector(".missmore .mix");

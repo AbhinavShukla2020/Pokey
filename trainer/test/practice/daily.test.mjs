@@ -65,7 +65,10 @@ test("one thing to work on", () => {
   assert.equal(one.drill, "bb-defend");
   assert.equal(one.text, "3 of 4 went wrong, every time because you folded where the solver mostly calls.");
   assert.equal(oneThing([{ ...answer("open", "best"), score: 100 }], D.DRILLS), null);
-  assert.match(oneThing([{ ...answer("x", "mistake", { a: 2, acts: ["x", "b3", "b9"], f: [10, 80, 0], s: 1, l: 0.6 }), score: 25 }], []).text, /1 of 1 went wrong: you picked a size .* cost 0.6 bb/);
+  assert.match(oneThing([{ ...answer("x", "mistake", { a: 2, acts: ["x", "b3", "b9"], f: [10, 80, 0], s: 1, l: 0.6 }), score: 25 }], []).text, /^You picked a size .* cost 0.6 bb/);
+  // Two misses of two kinds: no reason may be given for both.
+  const two = [answer("open", "mistake", { a: 0, acts: ["f", "r2.5"], f: [0, 100] }), answer("open", "mistake", { a: 1, acts: ["f", "c", "r3"], f: [100, 0, 0] })].map((a) => ({ ...a, score: 25 }));
+  assert.equal(oneThing(two, D.DRILLS).text, "2 of 2 went wrong, each in a different way.");
 });
 
 test("pots with a 3-bet from a blind are recognised in old answers", () => {
