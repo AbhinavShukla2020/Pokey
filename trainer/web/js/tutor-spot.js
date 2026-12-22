@@ -320,7 +320,7 @@ export function handAt(s, text) {
 
 /* ---------- kinds of hands ---------- */
 
-export const MADE = [["strong", "Two pair or better"], ["top", "Top pair or overpair"], ["pair", "Weaker pairs"], ["draw", "Draws"], ["air", "No pair, no draw"]];
+export const MADE = [["strong", "Two pair or better"], ["top", "Good top pair or overpair"], ["pair", "Smaller pair or weaker top pair"], ["draw", "Draws"], ["air", "No pair, no draw"]];
 export const START = [["big", "Big pairs"], ["pairs", "Other pairs"], ["sa", "Suited aces"], ["oa", "Offsuit aces"], ["broad", "Other broadways"], ["conn", "Suited connectors"], ["rest", "Everything else"]];
 const START_OF = { "big pairs": "big", "middle pairs": "pairs", "small pairs": "pairs", "suited aces": "sa", "offsuit aces": "oa", "suited broadways": "broad", "offsuit broadways": "broad", "suited connectors": "conn" };
 export const bucketOf = (c, board) => {

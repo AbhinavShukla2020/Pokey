@@ -1156,7 +1156,7 @@ export function tuned(pr, d) {
 
 const isNode = (v) => !!v && typeof v.at === "function";
 const pairs = (r) => listed(r);
-/** Shares of a range: two pair or better, top pair or overpair, draws, weaker pairs, nothing. */
+/** Shares of a range: two pair or better, good top pair or overpair, draws, smaller pair or weaker top pair, nothing. */
 export function makeup(reach, board) {
   const m = { strong: 0, top: 0, pair: 0, draw: 0, air: 0 };
   let tot = 0;
@@ -1269,7 +1269,7 @@ export function rangeSummary(d) {
   if (mix) out.push(`${me}'s whole range here: ${and(d.acts.map((a, i) => `${label(d, a).toLowerCase()} ${pct(mix[i], mix[i] > 0 && mix[i] < 0.1 ? 1 : 0)}`))}.`);
   if (isNode(v)) {
     if (d.eq?.range) out.push(`Average equity: ${me} ${pct(d.eq.range)}, ${o.name} ${pct(1 - d.eq.range)}.`);
-    const line = (n, m) => `${n}'s range: ${pct(m.strong)} two pair or better, ${pct(m.top)} top pair or overpair, ${pct(m.pair)} weaker pairs, ${d.street < 3 ? `${pct(m.draw)} draws, ` : ""}${pct(m.air)} nothing${d.street < 3 ? " yet" : ""}.`;
+    const line = (n, m) => `${n}'s range: ${pct(m.strong)} two pair or better, ${pct(m.top)} good top pair or overpair, ${pct(m.pair)} smaller pair or weaker top pair, ${d.street < 3 ? `${pct(m.draw)} draws, ` : ""}${pct(m.air)} nothing${d.street < 3 ? " yet" : ""}.`;
     out.push(line(me, makeup(v.reach[v.player], d.board)), line(o.name, makeup(o.reach, d.board)));
   } else {
     const share = (r) => pct(sum(Array.from(r, (w, k) => w * classSize(k))) / 1326);

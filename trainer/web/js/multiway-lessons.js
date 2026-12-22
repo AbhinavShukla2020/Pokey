@@ -21,7 +21,7 @@ export const MULTI_LESSONS = [
     checks: [
       { q: "Two opponents each fold 60% of the time. How often does a bluff win at once?", a: ["60%", "36%", "30%"], ok: 1, why: "Both have to fold: 0.6 x 0.6 = 36%." },
       { q: "You want to bluff into three players. Which hand is the best one for it?", a: ["A draw to the best flush", "A small pair", "Two low cards that missed"], ok: 0, why: "General advice, not a figure from these solutions: it can be called and still win. A small pair often gets called by better, and two low cards have nothing but the folds." },
-      { q: "BTN raised and both blinds called. The flop is K\u2666 8\u2663 5\u2665 and they check to you on the button. What does the solver do?", solver: { multi: { match: "btn-sb-bb", flop: "Kd8c5h", seat: "BTN" }, hand: "6c6s" } },
+      { q: "UTG raised, BTN and BB called. The flop is K\u2666 8\u2663 5\u2665. You are in BB, first to act, and missed. What does the solver do?", solver: { multi: { match: "utg-btn-bb", flop: "Kd8c5h", seat: "BB" }, hand: "Qs9s" } },
     ],
     facts: ["The chance that independent opponents all fold is the product of their fold chances.", ...FACTS],
   },
