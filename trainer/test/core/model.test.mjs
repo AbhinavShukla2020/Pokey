@@ -45,7 +45,7 @@ test("grades without values: how often the solver does it", () => {
   assert.equal(f([0.86, 0.14], 1).grade, "inaccuracy");
   assert.equal(f([0.96, 0.04], 1).grade, "inaccuracy");
   assert.equal(f([0.965, 0.035], 1).grade, "mistake");
-  assert.equal(f([1, 0], 1).grade, "blunder");
+  assert.equal(f([1, 0], 1).grade, "mistake");
   assert.equal(f([0.6, 0.4, 0], 2).grade, "mistake");
   assert.ok(["best", "good", "inaccuracy", "mistake", "blunder"].every((x, i, l) => !i || M.worse(l[i - 1], x) < 0));
 });

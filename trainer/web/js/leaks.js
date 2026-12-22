@@ -44,7 +44,8 @@ function groupBy(l, f) {
   return m;
 }
 const evOf = (l) => {
-  const e = l.filter((h) => typeof h.l === "number");
+  // Preflop answers may carry a value too, but every text built on this says "after the flop".
+  const e = l.filter((h) => h.s > 0 && typeof h.l === "number");
   return { evLost: sum(e.map((h) => h.l)), evHands: e.length };
 };
 const stat = (l) => ({ n: l.length, score: Math.round(mean(l, (h) => h.score)), ...evOf(l) });
@@ -309,7 +310,7 @@ export function analysisFacts(a) {
   const ev = (x) => (x.evHands >= 5 ? `, ${(x.evLost / x.evHands).toFixed(2)} bb lost per hand after the flop (${x.evHands} hands)` : "");
   const small = (n) => (n < 30 ? " (small sample)" : "");
   const row = (x) => `${x.name}: ${x.score} out of 100 over ${plural(x.n, "hand")}${ev(x)}${small(x.n)}`;
-  const out = [`${plural(a.hands, "answered hand")} in total. Average score ${a.score} out of 100${ev(a)}. 100 means the solver would play it that way; preflop answers have no EV.`];
+  const out = [`${plural(a.hands, "answered hand")} in total. Average score ${a.score} out of 100${ev(a)}. 100 means the solver would play it that way; big blinds lost are counted after the flop only.`];
   if (a.recent) out.push(`The last ${a.recent.n} hands score ${a.recent.score}, everything before them ${a.recent.before}.`);
   a.leaks.forEach((l, i) => out.push(`Leak ${i + 1}, by points lost: ${l.title}. ${l.detail}`));
   if (!a.leaks.length) out.push("No leak stands out from this many hands.");
@@ -342,7 +343,7 @@ function spotOf(key) {
   return raises === 2 ? "vs_3bet" : "vs_4bet";
 }
 const PLAN = {
-  "pre-fold": ["Defend more hands", "Spots where folding is often too tight"], "pre-call": ["Raise or fold", "Spots where calling is often the weaker choice"],
+  "pre-fold": ["Fold less before the flop", "Spots where folding is often too tight"], "pre-call": ["Raise or fold", "Spots where calling is often the weaker choice"],
   "pre-raise": ["Raise with a reason", "Spots where raising too often gets punished"], "pre-check": ["Use your option", "Big blind spots where checking misses value"],
   "facing-fold": ["Stop overfolding", "Facing bets after the flop: which hands have to continue"], "facing-call": ["Call with a plan", "Facing bets after the flop: which calls to give up"],
   "facing-raise": ["Raise with purpose", "Facing bets after the flop: when a raise beats a call"], "first-check": ["Find the bet", "Nobody has bet yet: spot the hands that should"],

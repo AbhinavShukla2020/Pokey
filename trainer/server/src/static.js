@@ -1,5 +1,7 @@
 // Serves the app's files: right types, compressed, checked by ETag, never outside the folder.
 import fs from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { pipeline } from "node:stream";
 import path from "node:path";
 import crypto from "node:crypto";
 import zlib from "node:zlib";
@@ -17,21 +19,22 @@ const KEEP = 160 * 1024 * 1024; // memory for compressed copies
 
 export function statics(root) {
   root = path.resolve(root);
-  const known = new Map(); // file -> {stamp, hash}
+  const known = new Map(); // file -> {stamp, promise of hash}
   const packed = new Map(); // hash + encoding -> promise of bytes, oldest first
   let held = 0;
 
   async function hashOf(file, st) {
     const stamp = `${st.mtimeMs}:${st.size}`;
     const k = known.get(file);
-    if (k?.stamp === stamp) return k.hash;
-    const hash = crypto.createHash("sha256").update(await fs.readFile(file)).digest("base64url").slice(0, 22);
-    known.set(file, { stamp, hash });
-    return hash;
+    if (k?.stamp === stamp) return k.p;
+    const p = fs.readFile(file).then((b) => crypto.createHash("sha256").update(b).digest("base64url").slice(0, 22));
+    known.set(file, { stamp, p });
+    p.catch(() => known.delete(file));
+    return p;
   }
 
   /** Compress once per version of a file and remember the result. */
-  function pack(hash, enc, bytes) {
+  function pack(hash, enc, file, size) {
     const key = hash + enc;
     const hit = packed.get(key);
     if (hit) {
@@ -39,10 +42,10 @@ export function statics(root) {
       packed.set(key, hit);
       return hit.p;
     }
-    const big = bytes.length > 1 << 20;
-    const p = enc === "br"
+    const big = size > 1 << 20;
+    const p = fs.readFile(file).then((bytes) => (enc === "br"
       ? br(bytes, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: big ? 6 : 10, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: bytes.length } })
-      : gz(bytes, { level: big ? 6 : 9 });
+      : gz(bytes, { level: big ? 6 : 9 })));
     const item = { p, size: 0 };
     packed.set(key, item);
     p.then((b) => {
@@ -85,11 +88,10 @@ export function statics(root) {
     const at = await locate(pathname);
     if (!at) return false;
     const ext = path.extname(at.file);
-    const bytes = await fs.readFile(at.file);
     const hash = await hashOf(at.file, at.st);
     const accepts = String(req.headers["accept-encoding"] || "").toLowerCase();
     const takes = (e) => new RegExp(`(^|,)\\s*${e}\\s*(;\\s*q=(?!0(\\.0*)?\\s*(,|$))[\\d.]+\\s*)?(,|$)`).test(accepts);
-    const enc = PACK.has(ext) && bytes.length > 512 ? (takes("br") ? "br" : takes("gzip") ? "gzip" : "") : "";
+    const enc = PACK.has(ext) && at.st.size > 512 ? (takes("br") ? "br" : takes("gzip") ? "gzip" : "") : "";
     const etag = `W/"${hash}"`;
     res.setHeader("ETag", etag);
     res.setHeader("Vary", "Accept-Encoding");
@@ -100,11 +102,15 @@ export function statics(root) {
       res.writeHead(304).end();
       return true;
     }
-    const body = enc ? await pack(hash, enc, bytes) : bytes;
+    const body = enc && (await pack(hash, enc, at.file, at.st.size));
     res.setHeader("Content-Type", TYPES[ext]);
     if (enc) res.setHeader("Content-Encoding", enc);
-    res.setHeader("Content-Length", body.length);
-    res.writeHead(200).end(req.method === "HEAD" ? undefined : body);
+    const size = enc ? body.length : at.st.size;
+    res.setHeader("Content-Length", size);
+    res.writeHead(200);
+    if (enc || !size || req.method === "HEAD") res.end(req.method === "HEAD" || !size ? undefined : body);
+    // Straight from the disk, so that slow readers do not each hold a whole file in memory.
+    else pipeline(createReadStream(at.file, { end: size - 1 }), res, () => {});
     return true;
   }
 

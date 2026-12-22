@@ -192,7 +192,7 @@ export function texture(board) {
   let close = 0;
   for (let t = 0; t < 10; t++) close = Math.max(close, r.filter((x) => x >= t && x < t + 5).length);
   close = Math.max(close, r.filter((x) => x === 12 || x < 4).length); // the ace also plays low
-  out.push(close === 5 ? "straight on the board" : close >= 4 ? "one card to a straight" : close >= 3 ? "connected" : "dry");
+  out.push(close === 5 ? "straight on the board" : close >= 4 ? "one card to a straight" : close >= 3 ? "connected" : "not connected");
   return out;
 }
 

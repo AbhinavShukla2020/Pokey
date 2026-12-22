@@ -86,7 +86,7 @@ export function grade(d, i) {
     if (g === "best" && share > 0.01) g = "good";
     return { grade: g, loss, share, score: GRADES[g].score };
   }
-  const g = f >= top - 1e-6 ? "best" : f >= 0.15 ? "good" : f >= 0.04 ? "inaccuracy" : top > 0.97 && f < 0.005 ? "blunder" : "mistake";
+  const g = f >= top - 1e-6 ? "best" : f >= 0.15 ? "good" : f >= 0.04 ? "inaccuracy" : "mistake"; // how often says nothing about cost, so never a blunder
   return { grade: g, loss: null, share: null, score: GRADES[g].score };
 }
 

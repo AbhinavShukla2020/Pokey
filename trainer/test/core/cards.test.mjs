@@ -175,19 +175,19 @@ test("hand reader: named cases", () => {
 
 test("board words", () => {
   const t = (b) => C.texture(cs(b)).join(", ");
-  assert.equal(t("Kd8c5h"), "rainbow, king-high, dry");
-  assert.equal(t("Kd8d5d"), "monotone, king-high, dry");
+  assert.equal(t("Kd8c5h"), "rainbow, king-high, not connected");
+  assert.equal(t("Kd8d5d"), "monotone, king-high, not connected");
   assert.equal(t("Td9d8c"), "two-tone, ten-high, connected");
   assert.equal(t("Ad2c4h"), "rainbow, ace-high, connected");
   assert.equal(t("AdKcTh"), "rainbow, ace-high, connected");
   assert.equal(t("Ad2c3h6s"), "no flush, ace-high, connected");
   assert.equal(t("Ad2c3h5s"), "no flush, ace-high, one card to a straight");
   assert.equal(t("6d7c8h9s"), "no flush, nine-high, one card to a straight");
-  assert.equal(t("Kd8d5c2c"), "flush draw out there, king-high, dry");
-  assert.equal(t("Kd8d5d2c"), "flush possible, king-high, dry");
-  assert.equal(t("Kd8d5d2d"), "four to a flush, king-high, dry");
-  assert.equal(t("Kd8d5d2dQd"), "flush on the board, king-high, dry");
+  assert.equal(t("Kd8d5c2c"), "flush draw out there, king-high, not connected");
+  assert.equal(t("Kd8d5d2c"), "flush possible, king-high, not connected");
+  assert.equal(t("Kd8d5d2d"), "four to a flush, king-high, not connected");
+  assert.equal(t("Kd8d5d2dQd"), "flush on the board, king-high, not connected");
   assert.equal(t("6d7c8h9sTd"), "no flush, ten-high, straight on the board");
-  assert.equal(t("KdKc5h"), "rainbow, paired, king-high, dry");
+  assert.equal(t("KdKc5h"), "rainbow, paired, king-high, not connected");
   assert.deepEqual(C.texture([]), []);
 });

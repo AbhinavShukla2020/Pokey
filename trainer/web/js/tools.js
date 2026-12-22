@@ -312,7 +312,7 @@ export function combosTool() {
       r.combos.forEach(([c, e]) => (t[e > 0.99 ? "lose" : e < 0.01 ? "win" : "tie"] += by.get(c)));
       const good = (t.win + t.tie / 2) / (t.win + t.tie + t.lose);
       top.push([bb(t.lose), "of them beat you"], [bb(t.win), `lose to you${t.tie ? `, and ${bb(t.tie)} tie` : ""}`], [pct(good), "is your equity against all of it"]);
-      face = h("p.soft", good > 0 && good < 0.5 ? `Against this whole range a call is fine up to a bet of ${pct(good / (1 - 2 * good))} of the pot. Take out the hands that would check first.` : "Count only the hands that would really bet: take the others out of the range.");
+      face = h("p.soft", good > 0 && good < 0.5 ? `Against this whole range a call is fine up to a bet of ${pct(good / (1 - 2 * good))} of the pot. For a real answer, first remove the hands that would check.` : "Count only the hands that would really bet: take the others out of the range.");
     }
     const rows = [];
     if (board.length >= 3) for (let g = 8; g >= 0; g--) {

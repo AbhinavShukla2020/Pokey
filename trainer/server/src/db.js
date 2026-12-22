@@ -5,6 +5,8 @@ import path from "node:path";
 
 export function openDb(file) {
   if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  // Only this user may read a new database, even in a folder that was already there. SQLite's side files follow.
+  if (file !== ":memory:") fs.closeSync(fs.openSync(file, "a", 0o600));
   const db = new DatabaseSync(file);
   db.exec(`
     PRAGMA journal_mode = WAL;

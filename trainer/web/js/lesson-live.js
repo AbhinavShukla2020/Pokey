@@ -146,7 +146,7 @@ export function advantage({ line, flops, intro }) {
       h("p", `${cap(texture(board).join(", "))}. ${lead}, ${nuts}.`)];
   });
   show(flops[0]);
-  return h("div.stackv", intro && h("p", intro), boardChips(flops, flops[0], show, flops.length), out, h("p.soft", "Equity is estimated from random turns and rivers, good to about one percent."));
+  return h("div.stackv", intro && h("p", intro), boardChips(flops, flops[0], show, flops.length), out, h("p.soft", "Equity is estimated from random turns and rivers, good to about one percent. On an ace-high board one good pair can already have 80%."));
 }
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
@@ -400,7 +400,8 @@ export async function liveQuestion({ line, hand }) {
   const pf = await at(line);
   const k = classFrom(hand);
   const q = pf.grid[k];
-  if (!q || !pf.known) throw new Error("rare line");
+  // A hand that never gets here has no trained answer, so there is nothing to ask.
+  if (!q || !pf.known || pf.seats[pf.seat].reach[k] < 0.05) throw new Error("rare line");
   const top = Math.max(...q);
-  return { options: pf.acts.map((a) => actLabel(a)), good: q.map((x) => x >= top - 1e-6 || x >= 0.15), why: `The solver's play with ${handSay(pf, k)}` + (q.filter((x) => x >= 0.15).length > 1 ? " It mixes, so either choice is fine." : "") };
+  return { options: pf.acts.map((a) => actLabel(a)), good: q.map((x) => x >= top - 1e-6 || x >= 0.15), why: `The solver's play with ${handSay(pf, k)}` + (q.filter((x) => x >= 0.15).length > 1 ? " It mixes, so every choice it makes at least 15% of the time counts as right." : "") };
 }

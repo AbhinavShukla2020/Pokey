@@ -117,6 +117,7 @@ export async function createApp(cfg, { claude } = {}) {
     const row = db.q("SELECT pw FROM users WHERE id = ?").get(user.id);
     if (typeof pw !== "string" || pw.length > 200 || !row || !(await checkPassword(pw, row.pw))) throw new HttpError(403, "That password is not right.", "wrong_password");
     lim.loginPerAccount.clear(key);
+    return row.pw;
   }
 
   /** Sent by a tab that still holds someone else's history after a change of account. */
@@ -125,6 +126,7 @@ export async function createApp(cfg, { claude } = {}) {
     if (meant && meant !== user.id) throw new HttpError(409, "Another account is signed in now.", "other_account");
   }
 
+  const reading = new Map(); // user -> sync answers on their way out
   const GET = {
     me: ({ res, user }) => json(res, 200, { user: user && person(user), tutor: coach.ready(), signups: cfg.signups }),
     sync: ({ req, res, user, url }) => {
@@ -132,6 +134,14 @@ export async function createApp(cfg, { claude } = {}) {
       allow(lim.syncPerUser, user.id);
       const since = Number(url.searchParams.get("since") || 0);
       if (!Number.isSafeInteger(since) || since < 0) throw new HttpError(400, "That is not a sync position.", "bad_since");
+      // Each answer can be megabytes, held in memory until it has been read.
+      const n = reading.get(user.id) || 0;
+      if (n >= 8) throw new HttpError(429, SLOW, "rate_limited", 5);
+      reading.set(user.id, n + 1);
+      res.once("close", () => {
+        const left = reading.get(user.id) - 1;
+        left ? reading.set(user.id, left) : reading.delete(user.id);
+      });
       json(res, 200, store.since(user.id, since));
     },
   };
@@ -183,10 +193,12 @@ export async function createApp(cfg, { claude } = {}) {
 
     async password({ req, res, secure, user }) {
       const b = await readJson(req, AUTH_BODY);
+      sameUser(req, user);
       const pw = newPassword(b.next);
-      await confirm(user, b.current);
+      const old = await confirm(user, b.current);
       const hash = await hashPassword(pw);
-      db.q("UPDATE users SET pw = ? WHERE id = ?").run(hash, user.id);
+      // Hashing takes a moment. If the password was changed or reset meanwhile, that one stands.
+      if (!db.q("UPDATE users SET pw = ? WHERE id = ? AND pw = ?").run(hash, user.id, old).changes) throw new HttpError(403, "That password is not right.", "wrong_password");
       // Anyone else holding a session is signed out; this device gets a new one.
       seats.endAll(user.id);
       json(res, 200, { ok: true }, { "Set-Cookie": seats.start(user.id, secure) });
@@ -194,8 +206,10 @@ export async function createApp(cfg, { claude } = {}) {
 
     async "delete-account"({ req, res, secure, user }) {
       const b = await readJson(req, AUTH_BODY);
+      sameUser(req, user);
       await confirm(user, b.password);
       db.q("DELETE FROM users WHERE id = ?").run(user.id); // sessions, documents and usage go with it
+      db.q("PRAGMA wal_checkpoint(TRUNCATE)").get(); // or they would stay readable in the write-ahead file
       json(res, 200, { ok: true }, { "Set-Cookie": seats.clearCookie(secure) });
     },
 
@@ -260,6 +274,8 @@ export async function createApp(cfg, { claude } = {}) {
   const server = http.createServer((req, res) => void handle(req, res));
   server.headersTimeout = 20e3;
   server.requestTimeout = 60e3;
+  // Someone who stops reading holds memory. A tutor answer sends a sign of life every 15 seconds.
+  server.timeout = 90e3;
   const sweeper = setInterval(() => Object.values(lim).forEach((l) => l.sweep()), 60e3);
   sweeper.unref();
   return {

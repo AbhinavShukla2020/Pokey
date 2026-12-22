@@ -202,7 +202,7 @@ test("signing out offline warns instead of losing hands; another account never g
   const a = await device(net, "ann", { disk });
   a.offline = true;
   a.store.put("sessions", "s", { text: "unsent" });
-  assert.deepEqual(await a.store.signOut(), { ok: false, left: 1 });
+  assert.deepEqual(await a.store.signOut(), { ok: false, left: 1, only: false });
   assert.equal(text(a, "sessions", "s"), "unsent");
   a.close();
   const b = await device(net, "bob", { disk }); // the server says somebody else is signed in now

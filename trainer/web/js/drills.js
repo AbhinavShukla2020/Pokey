@@ -458,7 +458,7 @@ const pre = (id, nm, weight, blurb, keep, extra = {}) => ({ id, name: nm, group:
 const post = (id, nm, weight, group, street, blurb, plan) => ({ id, name: nm, group, street, blurb, weight, plan });
 
 const ALL = [
-  pre("open", "Opening the pot", 1.4, "Everyone folds to you. Raise or fold, from UTG to the small blind.", (l) => l.spot === "rfi"),
+  pre("open", "Opening the pot", 1.4, "Everyone folds to you. Raise or fold; the small blind may also just call.", (l) => l.spot === "rfi"),
   pre("bb-defend", "Big blind defence", 1.3, "Someone opens and it folds to you in the big blind.", (l) => l.hero === 5 && (l.spot === "vs_open" || (l.spot === "bvb" && l.line.length === 5 && l.line[4] === R))),
   pre("vs-3bet", "Facing a 3-bet", 1.1, "You opened and got reraised.", (l) => l.spot === "vs_3bet"),
   pre("vs-open", "Facing an open", 0.9, "A raise in front of you, outside the big blind. 3-bet, call or fold.", (l) => l.spot === "vs_open" && l.hero < 5),
@@ -469,9 +469,9 @@ const ALL = [
   post("turn-defence", "Facing a turn bet", 1, "Turn and river", 2, "They bet the turn. Call, raise or fold.", { street: [2], facing: "bet" }),
   post("river-call", "River bluff-catching", 1.1, "Turn and river", 3, "They bet the river. Do they bluff often enough?", { street: [3], facing: "bet" }),
   post("3bet-pots", "3-bet pots", 1, "Big pots", 1, "Bigger pot, shorter stacks, in and out of position.", { street: [1, 1, 2], facing: "any", pots: ["3-bet pot"] }),
-  pre("limpers", "Playing against limpers", 0.8, "One or two players just called the big blind. Raise them or see a flop.", (l) => l.spot === "vs_limp"),
+  pre("limpers", "Playing against limpers", 0.8, "One or two players just called the big blind. Raise, call behind or fold.", (l) => l.spot === "vs_limp"),
   post("river-bet", "River value and bluffs", 1, "Turn and river", 3, "No bet yet on the river. Bet for value, bluff or give up.", { street: [3], facing: "check" }),
-  post("turn-probe", "Turn after a checked flop", 0.7, "Turn and river", 2, "Nobody bet the flop. Take the pot now or keep it small.", { street: [2], facing: "check", quiet: true }),
+  post("turn-probe", "Turn after a checked flop", 0.7, "Turn and river", 2, "Nobody bet the flop. Choose between betting now and checking again.", { street: [2], facing: "check", quiet: true }),
   pre("squeeze", "Squeezing", 0.6, "An open and a call in front of you.", (l) => l.spot === "squeeze"),
   pre("blinds", "Blind against blind", 0.9, "Both sides once it folds to the small blind: limps, raises and reraises.", (l) => l.spot === "bvb"),
   post("vs-raise", "Facing a check-raise", 0.7, "Flop", 1, "You bet and got raised.", { street: [1, 1, 2], facing: "raise", pots: ["raised pot", "3-bet pot", "limped pot"] }),

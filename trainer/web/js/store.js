@@ -20,6 +20,8 @@ let owner = null; // {id, email} of the account whose documents are in `data`, o
 const dirty = new Map();
 /** "kind/id" -> why the account will not take it. Tried again when it changes or the app restarts. */
 const stuck = new Map();
+/** "kind/id" -> when it was deleted, so that one made again under the same name counts as later. */
+const buried = new Map();
 
 /**
  * where   "claude", "server" or "device"
@@ -87,9 +89,9 @@ const parse = (s) => {
   }
 };
 
-function saveLocal(kind, id, doc) {
-  const text = JSON.stringify(doc);
-  if (ls.set(docKey(kind, id), text)) return void (status.full = false);
+/** Write to the browser, making room if need be. */
+function write(at, text) {
+  if (ls.set(at, text)) return true;
   // Full. The oldest history that is safely on the account can go; it comes back with the next sync.
   if (owner) {
     const old = ["sessions", "chats"].flatMap((kd) => [...data[kd]].filter(([i]) => !dirty.has(kd + "/" + i)).map(([i, d]) => [d.at || 0, docKey(kd, i)])).sort((a, b) => a[0] - b[0]);
@@ -97,9 +99,13 @@ function saveLocal(kind, id, doc) {
     for (const [, key] of old) {
       if (!here.has(key)) continue;
       ls.drop(key);
-      if (ls.set(docKey(kind, id), text)) return;
+      if (ls.set(at, text)) return true;
     }
   }
+  return false;
+}
+function saveLocal(kind, id, doc) {
+  if (write(docKey(kind, id), JSON.stringify(doc))) return void (status.full = false);
   // An account in reach holds the copy that counts; without one the player has to know.
   if (status.state !== "synced" && ls.keys().length) status.full = true;
 }
@@ -107,6 +113,7 @@ function loadLocal() {
   KINDS.forEach((k) => data[k].clear());
   dirty.clear();
   stuck.clear();
+  buried.clear();
   const docs = `pokey${side()}:`;
   const marks = `pokey-dirty${side()}:`;
   for (const k of ls.keys()) {
@@ -121,7 +128,7 @@ function mark(kind, id, v = "1") {
   const k = kind + "/" + id;
   dirty.set(k, v);
   stuck.delete(k);
-  ls.set(dirtyKey(k), v);
+  write(dirtyKey(k), v);
 }
 function clean(k) {
   dirty.delete(k);
@@ -143,8 +150,8 @@ const tell = () => {
 };
 export const watch = (f) => (watchers.add(f), () => watchers.delete(f));
 
-/** Always later than the version it replaces, even when that came from a device with a fast clock. */
-const nextTime = (kind, id) => Math.max(Date.now(), (data[kind].get(id)?.at || 0) + 1);
+/** Always later than the version or deletion it replaces, even when that came from a device with a fast clock. */
+const nextTime = (kind, id) => Math.max(Date.now(), 1 + Math.max(data[kind].get(id)?.at || 0, buried.get(kind + "/" + id) || 0, +dirty.get(kind + "/" + id) || 0));
 
 /** Take a document from the account if it is newer than ours. */
 function accept(kind, id, doc) {
@@ -154,9 +161,12 @@ function accept(kind, id, doc) {
   const at = doc.at || 0;
   const waiting = dirty.get(k);
   if (!mine && +waiting > at) return; // we deleted it later
-  if (k === "meta/lessons" && mine && waiting && doc.done && Object.keys(doc.done).some((x) => !mine.done?.[x])) {
-    // Lessons finished on two devices at once both count.
-    return keep(kind, id, { ...doc, ...mine, done: { ...doc.done, ...mine.done }, at: Math.max(mine.at || 0, at) + 1 });
+  if (k === "meta/lessons" && mine && !doc.gone) {
+    // Lessons finished on two devices at once both count, whichever version is the later one.
+    const done = { ...doc.done, ...mine.done };
+    const lacks = (d) => Object.keys(done).some((x) => !d.done?.[x]);
+    const newer = at > (mine.at || 0);
+    if (lacks(newer ? doc : mine)) return keep(kind, id, { ...doc, ...mine, done, at: Math.max(mine.at || 0, at) + 1 });
   }
   // Settings made before signing in carry time 1 (see PERSONAL); between two such, the account's stay.
   if (mine && (mine.at || 0) >= at && !(at === 1 && mine.at === 1)) {
@@ -165,6 +175,7 @@ function accept(kind, id, doc) {
   }
   clean(k);
   if (doc.gone) {
+    buried.set(k, at);
     data[kind].delete(id);
     ls.drop(docKey(kind, id));
   } else {
@@ -255,9 +266,11 @@ export function put(kind, id, doc) {
   keep(kind, id, d);
 }
 export function remove(kind, id) {
-  mark(kind, id, String(nextTime(kind, id)));
+  const at = nextTime(kind, id);
   data[kind].delete(id);
-  ls.drop(docKey(kind, id));
+  ls.drop(docKey(kind, id)); // first, so that a full browser has room for the mark
+  buried.set(kind + "/" + id, at);
+  mark(kind, id, String(at));
   push(kind + "/" + id);
   tell();
 }
@@ -310,17 +323,22 @@ export async function signIn(how, fields, { adopt = true } = {}) {
   become(r.user, adopt);
   attach(serverBackend());
 }
-/** Resolves to {ok, left}. When changes are not on the account yet it stops and says how many, unless forced. */
+/**
+ * Resolves to {ok, left}. When changes are not on the account yet it stops and says how many, unless forced.
+ * It also stops (with `only`) when the server no longer knows this sign-in: the account may be gone, and
+ * then the copy here is the only one.
+ */
 export async function signOut({ force = false } = {}) {
   const left = await flush();
-  if (left && !force) return { ok: false, left };
+  const only = status.state === "signed-out" && KINDS.some((k) => data[k].size);
+  if ((left || only) && !force) return { ok: false, left, only };
   await server.call("logout", {});
   leave();
   return { ok: true, left: 0 };
 }
-export const changePassword = (current, next) => server.call("password", { current, next });
+export const changePassword = (current, next) => server.call("password", { current, next }, owner?.id);
 export async function deleteAccount(password) {
-  await server.call("delete-account", { password });
+  await server.call("delete-account", { password }, owner?.id);
   leave();
 }
 
@@ -473,7 +491,10 @@ function heard({ key, newValue }) {
     const [kind, id] = k.split(/\/(.*)/);
     if (!newValue) return void dirty.delete(k);
     dirty.set(k, newValue);
-    if (+newValue > (data[kind]?.get(id)?.at || 0) && +newValue > 1) data[kind]?.delete(id);
+    if (+newValue > (data[kind]?.get(id)?.at || 0) && +newValue > 1) {
+      data[kind]?.delete(id);
+      buried.set(k, +newValue);
+    }
     tell();
   } else if (key?.startsWith(docs) && newValue) {
     const [kind, ...id] = key.slice(docs.length).split(":");
