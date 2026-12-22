@@ -1,4 +1,4 @@
-//! Blueprint training: external-sampling Monte Carlo CFR with linear averaging, over the full
+//! Blueprint training: external-sampling Monte Carlo CFR with discounting, over the full
 //! game from the blinds to the river, for 6-max (and heads-up) at several stack depths, with rake.
 
 use crate::abstraction::*;
@@ -83,9 +83,9 @@ impl Store {
         }
     }
 
-    fn scale(&self, f: f32) {
+    fn scale(&self, regret: f32, avg: f32) {
         let n = self.next.load(Relaxed);
-        for t in [&self.regret, &self.avg] {
+        for (t, f) in [(&self.regret, regret), (&self.avg, avg)] {
             t[..n].par_chunks(1 << 16).for_each(|c| c.iter().for_each(|a| a.store((get(a) * f).to_bits(), Relaxed)));
         }
     }
@@ -261,7 +261,9 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
     let st = Store::new(400_000_000);
     let t0 = Instant::now();
     let total = cfg.minutes * 60.0;
-    // Linear CFR in epochs: after epoch e everything so far is scaled by e / (e + 1).
+    // Discounted CFR in epochs: epoch e counts e^1.5 towards regrets and e^2 towards the average.
+    // Good early-position ranges only emerge once the seats behind play well, so the random early
+    // phase has to be forgotten quickly.
     let epochs = 200;
     let mut per = 20_000usize;
     let mut deals = 0usize;
@@ -297,8 +299,8 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
                 bp.save(out)?;
             }
         }
-        // Epoch sizes ramp up at first, then stay constant so the weighting is truly linear.
-        st.scale(e as f32 / (e as f32 + 1.0));
+        let d = e as f32 / (e as f32 + 1.0);
+        st.scale(d.powf(1.5), d * d);
         if e <= 6 {
             let want = per as f32 / dt * total / epochs as f32;
             per = (per * 4).min(want as usize).max(5_000);

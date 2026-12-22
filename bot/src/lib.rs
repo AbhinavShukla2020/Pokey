@@ -1,5 +1,7 @@
 pub mod abstraction;
+pub mod arena;
 pub mod blueprint;
+pub mod bot;
 pub mod buckets;
 pub mod cards;
 pub mod eval;

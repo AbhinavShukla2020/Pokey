@@ -1,55 +1,456 @@
-use pokey_bot::{buckets::Buckets, cards::*, flop::*, game::Rake, mccfr, solver::*};
-use std::path::Path;
-use std::time::{Duration, Instant};
+use pokey_bot::{abstraction::*, arena, blueprint::Blueprint, bot::*, buckets::Buckets, cards::*, eval, game::*, mccfr, rng::Rng, solver::*};
+use std::collections::HashMap;
+use std::io::{BufRead, Write};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-fn main() {
-    let a: Vec<String> = std::env::args().collect();
-    let bk = Buckets::load_or_build(Path::new("data/cache"));
-    if a.get(1).map(String::as_str) == Some("train") {
-        let cfg = mccfr::Config { minutes: a[2].parse().unwrap(), rake: Rake::MICRO, threads: 4, seed: 1 };
-        mccfr::train(&bk, &cfg, Path::new(&a[3])).unwrap();
+type Res<T> = Result<T, String>;
+
+const HELP: &str = "\
+pokey-bot: a GTO no-limit hold'em bot for micro and low stakes
+
+  play    Play against the bot           [--players 2] [--stack 100]
+  advise  Best play in a given spot      --hero BTN --cards AhKh --actions \"f f f r2.5 f c x\" [--board Ts9s2d]
+                                         [--players 6] [--stack 100 | --stacks 100,80,...]
+  chart   Preflop chart for a spot       [--actions \"f f\"] [--players 6] [--stack 100]
+  solve   Solve a heads-up postflop spot --board Ks7h2d5c --oop RANGE --ip RANGE [--pot 10] [--stack 90] [--time 20]
+  arena   Bot-vs-bot match               --lineup blueprint,station,nit,tag,tag,maniac [--deals 20000] [--stack 100]
+  train   Train the preflop/multiway blueprint  [--minutes 60] [--out data/blueprint.bin]
+
+Amounts are big blinds. Actions, in order: f fold, x check, c call, r3 bet or raise TO 3bb on this
+street, a all-in. Stacks are listed SB, BB, UTG .. BTN (heads-up: BB, BTN).
+Common options: --rake 5 --cap 4 (percent, bb)  --think 1.0 (scales thinking time)  --data data";
+
+struct Args(HashMap<String, String>);
+
+impl Args {
+    fn parse(a: &[String]) -> Res<Args> {
+        let mut m = HashMap::new();
+        let mut it = a.iter();
+        while let Some(k) = it.next() {
+            let k = k.strip_prefix("--").ok_or_else(|| format!("unexpected '{k}'"))?;
+            m.insert(k.to_string(), it.next().ok_or_else(|| format!("--{k} needs a value"))?.clone());
+        }
+        Ok(Args(m))
     }
-    if a.get(1).map(String::as_str) == Some("floptest") {
-        let ranges = [
-            parse_range("22-99,A2s-ATs,K7s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o-AJo,KTo+,QTo+,JTo").unwrap(),
-            parse_range("22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,87s,76s,65s,A8o+,KTo+,QTo+,JTo").unwrap(),
-        ];
-        let sz = Sizes {
-            bet: [vec![0.33, 0.75], vec![0.75], vec![0.75]],
-            raise: [vec![0.75], vec![], vec![]],
-            allin_spr: 1.5,
-            max_raises: 2,
+    fn only(&self, ok: &[&str]) -> Res<()> {
+        match self.0.keys().find(|k| !ok.contains(&k.as_str()) && !["rake", "cap", "think", "data"].contains(&k.as_str())) {
+            Some(k) => Err(format!("unknown option --{k}")),
+            None => Ok(()),
+        }
+    }
+    fn get(&self, k: &str) -> Option<&str> {
+        self.0.get(k).map(String::as_str)
+    }
+    fn need(&self, k: &str) -> Res<&str> {
+        self.get(k).ok_or_else(|| format!("missing --{k}"))
+    }
+    fn num(&self, k: &str, d: f32) -> Res<f32> {
+        match self.get(k) {
+            None => Ok(d),
+            Some(v) => v.parse().ok().filter(|x: &f32| x.is_finite() && *x >= 0.0).ok_or_else(|| format!("--{k}: bad number '{v}'")),
+        }
+    }
+    fn rake(&self) -> Res<Rake> {
+        Ok(Rake { pct: self.num("rake", 5.0)? / 100.0, cap: self.num("cap", 4.0)? * BB as f32 })
+    }
+    fn settings(&self) -> Res<Settings> {
+        let d = Settings::default();
+        let t = self.num("think", 1.0)?;
+        Ok(Settings { rake: self.rake()?, flop_time: d.flop_time.mul_f32(t), time: d.time.mul_f32(t), ..d })
+    }
+    fn data(&self) -> PathBuf {
+        self.get("data").map_or_else(
+            || {
+                // Work both from bot/ and from the repository root.
+                let p = Path::new("data");
+                if p.join("blueprint.bin").exists() { p.into() } else { Path::new(env!("CARGO_MANIFEST_DIR")).join("data") }
+            },
+            PathBuf::from,
+        )
+    }
+    fn blueprint(&self) -> Res<Blueprint> {
+        let f = self.data().join("blueprint.bin");
+        Blueprint::load(&f).map_err(|e| format!("cannot load {}: {e} (run `train` first)", f.display()))
+    }
+    fn brain(&self) -> Res<Brain> {
+        Ok(Brain { bp: self.blueprint()?, bk: Buckets::load_or_build(&self.data().join("cache")) })
+    }
+    fn stacks(&self) -> Res<Vec<i32>> {
+        let v: Vec<f32> = match self.get("stacks") {
+            Some(s) => s.split(',').map(|x| x.trim().parse().map_err(|_| format!("bad stack '{x}'"))).collect::<Res<_>>()?,
+            None => vec![self.num("stack", 100.0)?; self.num("players", 6.0)? as usize],
         };
-        let sp = Spot { board: parse_cards(&a[2]).unwrap(), pot: 550, stacks: [9750; 2], bets: [0; 2], to_act: 0, raises: 0, ranges, rake: Rake::MICRO };
-        let secs: f32 = a[4].parse().unwrap();
-        let mut ex = Solver::new(sp.clone(), &sz, &[]).unwrap();
-        println!("exact tree {} MB", ex.memory() >> 20);
-        let t = Instant::now();
-        let e = ex.solve(2000, Duration::from_secs_f32(secs), 0.005);
-        println!("exact: {} iters {:.0?} exploitability {:.2}% pot, EV {:.1} / {:.1}", ex.iters, t.elapsed(), e * 100.0, ex.ev(0), ex.ev(1));
-        for ms in [500, 2000, 6000u64] {
-            let f = FlopSolver::new(sp.clone(), &sz, &[]).unwrap();
-            f.solve(&bk, u32::MAX, Duration::from_millis(ms), 1);
-            let sum = |g: &dyn Fn(usize) -> Vec<f32>| {
-                let mut v = vec![0.0; 3];
-                let mut w = 0.0;
-                for (c, x, _) in ex.range_strategy(&[1 - 1]) { let s = g(c); for i in 0..3 { v[i] += x * s[i]; } w += x; }
-                v.iter().map(|x| format!("{:.1}", x / w * 100.0)).collect::<Vec<_>>().join("/")
-            };
-            println!("sampled {ms}ms: {} iters. IP vs check: exact {} sampled {}", f.iterations(), sum(&|c| ex.strategy(&[0], c).unwrap()), sum(&|c| f.strategy(&[0], c).unwrap()));
-            // Quality: fix one player's whole flop strategy, let everything else re-optimise exactly.
-            if ms == a[3].parse::<u64>().unwrap() {
-                for p in 0..2 {
-                    let mut l = Solver::new(sp.clone(), &sz, &[]).unwrap();
-                    for path in street_paths(&f.root) {
-                        if f.at(&path).player == p {
-                            l.lock(&path, |c, a| f.strategy(&path, c).unwrap()[a]);
-                        }
+        if !(2..=MAXP).contains(&v.len()) {
+            return Err("need 2 to 9 players".into());
+        }
+        if v.iter().any(|x| !(1.0..=10_000.0).contains(x)) {
+            return Err("stacks must be between 1 and 10000 bb".into());
+        }
+        Ok(v.iter().map(|x| (x * BB as f32).round() as i32).collect())
+    }
+}
+
+fn seat_names(n: usize) -> Vec<&'static str> {
+    match n {
+        2 => vec!["BB", "BTN"],
+        _ => {
+            let mid = ["UTG", "UTG1", "UTG2", "LJ", "HJ", "CO"];
+            let early = n - 3;
+            let mut v = vec!["SB", "BB"];
+            // The seats right before the button are named first; the rest count up from UTG.
+            let late = [&["CO"][..], &["HJ", "CO"], &["LJ", "HJ", "CO"]];
+            match early {
+                0 => {}
+                1 => v.push("CO"),
+                2 => v.extend(["UTG", "CO"]),
+                3 => v.extend(["UTG", "HJ", "CO"]),
+                e => {
+                    v.extend(&mid[..e - 3]);
+                    v.extend(late[2]);
+                }
+            }
+            v.push("BTN");
+            v
+        }
+    }
+}
+
+/// Parse an action for the current state, refusing anything the rules do not allow.
+fn parse_action(s: &State, t: &str) -> Res<Action> {
+    let t = t.to_ascii_lowercase();
+    let call = s.to_call();
+    match t.as_bytes()[0] {
+        b'f' if t.len() == 1 && call > 0 => Ok(Action::Fold),
+        b'f' if t.len() == 1 => Err("no bet to fold to; check instead".into()),
+        b'x' if t.len() == 1 && call == 0 => Ok(Action::Call),
+        b'x' if t.len() == 1 => Err(format!("cannot check facing {} bb", bb(call))),
+        b'c' if t.len() == 1 => Ok(Action::Call),
+        b'a' if t.len() == 1 => Ok(if s.can_raise() { Action::RaiseTo(s.max_to()) } else { Action::Call }),
+        b'r' | b'b' => {
+            let x: f32 = t[1..].parse().map_err(|_| format!("bad action '{t}'"))?;
+            let to = (x * BB as f32).round() as i32;
+            if !s.can_raise() {
+                Err("a raise is not possible here".into())
+            } else if to < s.min_to() || to > s.max_to() {
+                Err(format!("raise must be to between {} and {} bb", bb(s.min_to()), bb(s.max_to())))
+            } else {
+                Ok(Action::RaiseTo(to))
+            }
+        }
+        _ => Err(format!("unknown action '{t}' (use f, x, c, r<size>, a)")),
+    }
+}
+
+fn bb(x: i32) -> String {
+    let s = format!("{:.2}", x as f32 / BB as f32);
+    s.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+fn say(s: &State, a: Action) -> String {
+    match a {
+        Action::Fold => "fold".into(),
+        Action::Call if s.to_call() == 0 => "check".into(),
+        Action::Call => format!("call {}", bb(s.to_call())),
+        Action::RaiseTo(x) => {
+            let verb = if s.cur_bet == 0 { "bet" } else { "raise to" };
+            format!("{verb} {}{}", bb(x), if x == s.max_to() { " (all-in)" } else { "" })
+        }
+    }
+}
+
+const STREET: [&str; 4] = ["preflop", "flop", "turn", "river"];
+
+fn advise(a: &Args) -> Res<()> {
+    a.only(&["hero", "cards", "actions", "board", "players", "stack", "stacks"])?;
+    let stacks = a.stacks()?;
+    let names = seat_names(stacks.len());
+    let hero = a.need("hero")?.to_ascii_uppercase();
+    let hero = names.iter().position(|n| *n == hero).ok_or_else(|| format!("--hero must be one of {}", names.join(", ")))?;
+    let cards = parse_cards(a.need("cards")?)?;
+    let board = parse_cards(a.get("board").unwrap_or(""))?;
+    if cards.len() != 2 {
+        return Err("--cards needs exactly two cards".into());
+    }
+    if let Some(c) = cards.iter().find(|c| board.contains(c)) {
+        return Err(format!("{} is both in hand and on the board", card_name(*c)));
+    }
+    // Check the whole hand before spending time on it.
+    let toks: Vec<&str> = a.get("actions").unwrap_or("").split(|c: char| c.is_whitespace() || c == ',' || c == '/').filter(|t| !t.is_empty()).collect();
+    let mut s = State::new(&stacks);
+    let mut acts = vec![];
+    for (i, t) in toks.iter().enumerate() {
+        if s.done {
+            return Err(format!("the hand is already over before action {} ('{t}')", i + 1));
+        }
+        let x = parse_action(&s, t).map_err(|e| format!("action {} ({} {t}): {e}", i + 1, names[s.to_act as usize]))?;
+        acts.push(x);
+        s.apply(x);
+    }
+    if s.done {
+        return Err("the hand is over; there is nothing to decide".into());
+    }
+    if s.to_act as usize != hero {
+        return Err(format!("it is {}'s turn on the {}, not {}'s", names[s.to_act as usize], STREET[s.street as usize], names[hero]));
+    }
+    let want = [0, 3, 4, 5][s.street as usize];
+    if board.len() != want {
+        return Err(format!("the action is on the {}, so --board needs {want} cards, not {}", STREET[s.street as usize], board.len()));
+    }
+    let brain = a.brain()?;
+    let mut b = Bot::new(&brain, a.settings()?, 1);
+    b.new_hand(&stacks, hero, [cards[0], cards[1]]);
+    let mut shown = 0;
+    let deal = |b: &mut Bot, shown: &mut usize| {
+        let want = [0, 3, 4, 5][b.state.street as usize];
+        if want > *shown {
+            b.on_board(&board[*shown..want]);
+            *shown = want;
+        }
+    };
+    for x in acts {
+        deal(&mut b, &mut shown);
+        // Working out our own past strategy keeps our range honest for the solver.
+        if b.state.to_act as usize == hero && b.state.street > 0 {
+            b.decide();
+        }
+        b.on_action(x);
+    }
+    deal(&mut b, &mut shown);
+    let d = b.decide();
+    println!("{} with {} on the {}, pot {} bb, {} to call", names[hero], cards_name(&cards), STREET[s.street as usize], bb(s.pot()), bb(s.to_call()));
+    for (x, p) in &d.mix {
+        println!("  {:>5.1}%  {}", p * 100.0, say(&s, *x));
+    }
+    println!("play: {}   (from {})", say(&s, d.action), format!("{:?}", d.source).to_lowercase());
+    Ok(())
+}
+
+fn chart(a: &Args) -> Res<()> {
+    a.only(&["actions", "players", "stack", "stacks"])?;
+    let stacks = a.stacks()?;
+    let names = seat_names(stacks.len());
+    let mut s = State::new(&stacks);
+    for t in a.get("actions").unwrap_or("").split_whitespace() {
+        let x = parse_action(&s, t)?;
+        s.apply(x);
+        if s.done || s.street > 0 {
+            return Err("charts are for preflop spots".into());
+        }
+    }
+    let bp = a.blueprint()?;
+    let m = menu(&s);
+    println!("{} to act, {} bb to call", names[s.to_act as usize], bb(s.to_call()));
+    for i in 0..m.n {
+        let (txt, f) = bp.chart(&s, |x| x == m.abs[i]);
+        if m.abs[i] != Abs::Fold {
+            println!("\n{} - {:.1}% of hands (suited above the diagonal)\n{txt}", say(&s, m.act[i]), f * 100.0);
+        }
+    }
+    Ok(())
+}
+
+fn solve(a: &Args) -> Res<()> {
+    a.only(&["board", "oop", "ip", "pot", "stack", "time", "target"])?;
+    let board = parse_cards(a.need("board")?)?;
+    if !(3..=5).contains(&board.len()) {
+        return Err("--board needs 3 to 5 cards".into());
+    }
+    let c = |x: f32| (x * BB as f32).round() as i32;
+    let spot = Spot {
+        board,
+        pot: c(a.num("pot", 6.0)?),
+        stacks: [c(a.num("stack", 97.0)?); 2],
+        bets: [0; 2],
+        to_act: 0,
+        raises: 0,
+        ranges: [parse_range(a.need("oop")?)?, parse_range(a.need("ip")?)?],
+        rake: a.rake()?,
+    };
+    if spot.pot <= 0 {
+        return Err("--pot must be positive".into());
+    }
+    let flop = spot.board.len() == 3;
+    let sizes = if flop {
+        // Keep an exact flop tree within reach of a normal machine.
+        Sizes { bet: [vec![0.33, 0.75], vec![0.75], vec![0.75]], raise: [vec![0.75], vec![0.75], vec![]], allin_spr: 1.5, max_raises: 2 }
+    } else {
+        Sizes::default()
+    };
+    let mut s = Solver::new(spot, &sizes, &[]).ok_or("one of the ranges is empty on this board")?;
+    let gb = s.memory() as f32 / 1e9;
+    println!("tree needs about {gb:.1} GB");
+    if gb > 8.0 {
+        return Err("too large; use narrower ranges or a shorter stack".into());
+    }
+    let ex = s.solve(5000, Duration::from_secs_f32(a.num("time", if flop { 120.0 } else { 20.0 })?), a.num("target", 0.3)? / 100.0);
+    println!("{} iterations, exploitable for {:.2}% of the pot", s.iters, ex * 100.0);
+    println!("EV: OOP {:.2} bb, IP {:.2} bb", s.ev(0) / BB as f32, s.ev(1) / BB as f32);
+    let show = |name: &str, path: &[usize]| {
+        let acts = &s.at(path).acts;
+        let label = |x: &Act| match x {
+            Act::Fold => "fold".to_string(),
+            Act::Call => "check".to_string(),
+            Act::To(x) => format!("bet {}", bb(*x)),
+        };
+        println!("\n{name}: {}", acts.iter().map(label).collect::<Vec<_>>().join(" / "));
+        let mut by: HashMap<usize, (f32, Vec<f32>)> = HashMap::new();
+        let mut all = (0.0, vec![0.0; acts.len()]);
+        for (c, w, p) in s.range_strategy(path) {
+            let e = by.entry(CLASS[c] as usize).or_insert((0.0, vec![0.0; acts.len()]));
+            for t in [e, &mut all] {
+                t.0 += w;
+                t.1.iter_mut().zip(&p).for_each(|(x, y)| *x += w * y);
+            }
+        }
+        let line = |t: &(f32, Vec<f32>)| t.1.iter().map(|x| format!("{:>6.1}", x / t.0 * 100.0)).collect::<String>();
+        println!("  all  {}", line(&all));
+        let mut v: Vec<_> = by.into_iter().collect();
+        v.sort_by_key(|x| std::cmp::Reverse((x.0 / 13).max(x.0 % 13) * 1000 + x.0));
+        v.iter().for_each(|(c, t)| println!("  {:<4} {}", class_name(*c), line(t)));
+    };
+    show("OOP first action", &[]);
+    show("IP after a check", &[0]);
+    Ok(())
+}
+
+fn arena_cmd(a: &Args) -> Res<()> {
+    a.only(&["lineup", "deals", "stack", "seed"])?;
+    let line: Vec<arena::Kind> = a.need("lineup")?.split(',').map(|x| arena::Kind::parse(x.trim())).collect::<Res<_>>()?;
+    if !(2..=MAXP).contains(&line.len()) {
+        return Err("a lineup needs 2 to 9 players".into());
+    }
+    let brain = a.brain()?;
+    let deals = (a.num("deals", 20000.0)? as usize).max(2);
+    let r = arena::play(&brain, &line, deals, (a.num("stack", 100.0)? * BB as f32) as i32, &a.settings()?, a.num("seed", 1.0)? as u64);
+    println!("{} hands (each deal replayed from every seat)", r.hands);
+    for (k, (m, e)) in line.iter().zip(&r.rate) {
+        println!("  {:<10} {:>8.1} bb/100  (95% range {:.1} to {:.1})", format!("{k:?}"), m, m - 1.96 * e, m + 1.96 * e);
+    }
+    Ok(())
+}
+
+fn play(a: &Args) -> Res<()> {
+    a.only(&["players", "stack"])?;
+    let n = a.num("players", 2.0)? as usize;
+    let stack = (a.num("stack", 100.0)? * BB as f32) as i32;
+    if !(2..=MAXP).contains(&n) || stack < BB {
+        return Err("need 2 to 9 players and at least 1 bb".into());
+    }
+    let brain = a.brain()?;
+    let set = a.settings()?;
+    let names = seat_names(n);
+    let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
+    let mut r = Rng::new(seed);
+    let mut you = r.below(n);
+    let mut total = 0.0;
+    let mut count = 0;
+    println!("Actions: f fold, x check, c call, r3 raise to 3 bb, a all-in, q quit. Amounts in bb.");
+    loop {
+        let mut deck: Vec<u8> = (0..52).collect();
+        r.partial_shuffle(&mut deck, 5 + 2 * n);
+        let cards = |p: usize| [deck[5 + 2 * p], deck[6 + 2 * p]];
+        let stacks = vec![stack; n];
+        let mut s = State::new(&stacks);
+        let mut bots: Vec<Bot> = (0..n)
+            .map(|p| {
+                let mut b = Bot::new(&brain, set.clone(), r.next_u64());
+                b.new_hand(&stacks, p, cards(p));
+                b
+            })
+            .collect();
+        println!("\n--- hand {} --- you are {} with {}", count + 1, names[you], cards_name(&cards(you)));
+        let mut shown = 0;
+        while !s.done {
+            let want = [0, 3, 4, 5][s.street as usize];
+            if want > shown {
+                bots.iter_mut().for_each(|b| b.on_board(&deck[shown..want]));
+                shown = want;
+                println!("  {}: {}   pot {}", STREET[s.street as usize], cards_name(&deck[..want]), bb(s.pot()));
+            }
+            let p = s.to_act as usize;
+            let act = if p == you {
+                loop {
+                    print!("  your move (pot {}, {} to call): ", bb(s.pot()), bb(s.to_call()));
+                    let _ = std::io::stdout().flush();
+                    let mut l = String::new();
+                    let got = std::io::stdin().lock().read_line(&mut l).map_err(|e| e.to_string())?;
+                    let l = l.trim();
+                    if got == 0 || l == "q" {
+                        println!("\n{count} hands, you are {:+.1} bb", total);
+                        return Ok(());
                     }
-                    let e = l.solve(2000, Duration::from_secs_f32(secs), 0.005);
-                    println!("  player {p} using sampled flop strategy: EV {:.1} vs {:.1} exact = loses {:.2}% pot (solve error {:.2}%)", l.ev(p), ex.ev(p), (ex.ev(p) - l.ev(p)) / 5.5, e * 100.0);
+                    if l.is_empty() {
+                        continue;
+                    }
+                    match parse_action(&s, l) {
+                        Ok(x) => break x,
+                        Err(e) => println!("  {e}"),
+                    }
+                }
+            } else {
+                bots[p].decide().action
+            };
+            println!("  {} {}", if p == you { "you" } else { names[p] }, say(&s, act));
+            s.apply(act);
+            for (q, b) in bots.iter_mut().enumerate() {
+                if q != you && (s.is_live(q) || q == p) {
+                    b.on_action(act);
                 }
             }
         }
+        let bd = eval::mask(&deck[..5]);
+        let st: Vec<u32> = (0..n).map(|p| eval::eval(bd | eval::mask(&cards(p)))).collect();
+        if s.live() > 1 {
+            println!("  board: {}", cards_name(&deck[..5]));
+            for p in (0..n).filter(|&p| s.is_live(p)) {
+                println!("  {} shows {} ({})", names[p], cards_name(&cards(p)), eval::category(st[p]));
+            }
+        }
+        let net = s.payoffs(&st, set.rake)[you] / BB as f32;
+        total += net;
+        count += 1;
+        println!("  you {} {:.1} bb (total {:+.1})", if net >= 0.0 { "win" } else { "lose" }, net.abs(), total);
+        you = (you + n - 1) % n;
+    }
+}
+
+fn run() -> Res<()> {
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    let Some(cmd) = argv.first() else {
+        println!("{HELP}");
+        return Ok(());
+    };
+    if ["help", "--help", "-h"].contains(&cmd.as_str()) {
+        println!("{HELP}");
+        return Ok(());
+    }
+    let a = Args::parse(&argv[1..])?;
+    match cmd.as_str() {
+        "advise" => advise(&a),
+        "chart" => chart(&a),
+        "solve" => solve(&a),
+        "arena" => arena_cmd(&a),
+        "play" => play(&a),
+        "train" => {
+            a.only(&["minutes", "out", "seed"])?;
+            let bk = Buckets::load_or_build(&a.data().join("cache"));
+            let out = a.get("out").map_or_else(|| a.data().join("blueprint.bin"), PathBuf::from);
+            let cfg = mccfr::Config {
+                minutes: a.num("minutes", 60.0)?,
+                rake: a.rake()?,
+                threads: std::thread::available_parallelism().map_or(4, |n| n.get()),
+                seed: a.num("seed", 1.0)? as u64,
+            };
+            mccfr::train(&bk, &cfg, &out).map_err(|e| e.to_string())
+        }
+        _ => Err(format!("unknown command '{cmd}'\n\n{HELP}")),
+    }
+}
+
+fn main() {
+    if let Err(e) = run() {
+        eprintln!("error: {e}");
+        std::process::exit(1);
     }
 }
