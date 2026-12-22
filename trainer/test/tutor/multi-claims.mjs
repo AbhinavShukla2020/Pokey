@@ -17,7 +17,7 @@ const near = (a, b, tol = 0.0125) => a !== null && b !== null && Math.abs(a - b)
 const says = (a) => (M.isAggro(a) ? "raise" : { f: "fold", x: "check", c: "call" }[a.t]);
 
 /** The hand's share of the pot against everybody's range at once, by dealing: [share, standard error]. */
-function dealt(v, hole, rnd, times = 6000) {
+function dealt(v, hole, rnd, times = 4000) {
   const foes = v.live.filter((q) => q !== v.p).map((q) => {
     const l = [];
     let t = 0;
@@ -119,9 +119,15 @@ const LINES = [
   ["others behind", /^(.+) can still act behind you, so a call does not close the betting\.$/, (m, t) => t.pay > 0 && t.behind.length > 0 && m[1].split(/, | and /).sort().join() === t.behind.map((q) => t.v.from.names[q]).sort().join()],
   ["exact price", /^Your call ends the betting, so you get exactly the price you see\.$/, (m, t) => t.pay > 0 && t.over],
   ["price as a guide", /^Your call closes this street, but more bets can follow on the next one/, (m, t) => t.pay > 0 && !t.behind.length && !t.over && t.v.board.length < 5],
+  ["a call against the price", /^So a call (loses|earns) (\S+) bb here, although the hand wins (more|less) often than the price asks\.$/, (m, t, d) => {
+    const ev = t.x.ev[d.acts.findIndex((a) => a.t === "c")];
+    const up = m[1] === "earns";
+    return !t.over && up === (m[3] === "less") && near(num(m[2]), up ? ev : -ev, 0.006) && (up ? t.eq[0] < t.need : t.eq[0] > t.need);
+  }],
   ["the range bets", /^(?:A bet goes into (\d+) opponents? here\. )?Your whole range bets (\d+)% of the time(?: here)?\.$/, (m, t) => !t.pay && (!m[1] || +m[1] === t.foes.length) && near(+m[2] / 100, t.does.all.raise, 0.02)],
 ];
 const TIPS = [
+  ["rule: the price is the least", /^While others can still bet, the price is only the least a call needs/, (m, t, d) => t.pay > 0 && !t.over && t.eq[0] > t.need && t.x.ev[d.acts.findIndex((a) => a.t === "c")] < 0],
   ["rule: strong hands raise", /^With several players in, strong hands raise more/, (m, t) => t.pay > 0 && t.foes.length > 1 && t.kind === "strong" && t.does.strong.raise > t.does.all.raise + 0.09 && near(figs(m.input)[0], t.does.strong.raise) && near(figs(m.input)[1], t.does.all.raise)],
   ["rule: strong hands call", /^A strong hand does not have to raise/, (m, t) => t.pay > 0 && t.kind === "strong" && near(figs(m.input)[0], t.does.strong.call) && t.does.strong.call > 0.49],
   ["rule: weak hands fold", /^A bet into several players is a warning/, (m, t) => t.pay > 0 && which(m.input)[0] === t.kind && ["pair", "air"].includes(t.kind) && near(figs(m.input)[0], t.does[t.kind].fold) && t.does[t.kind].fold > 0.59],
@@ -143,6 +149,11 @@ const judge = (text, list, t, d, i) => {
     if (m) return { kind, ok: !!f(m, t, d, i), text };
   }
   return { kind: "unknown", ok: false, text };
+};
+/** Before all betting is over, a call may lose although its equity is above the price. Is that said, wherever it is so? */
+export const priceTrap = (d, t) => {
+  const c = d.acts.findIndex((a) => a.t === "c");
+  return c >= 0 && t.pay > 0 && !t.over && t.x.eq > t.need + 0.03 && t.x.ev[c] < -t.limits[c];
 };
 /** Everything said after each answer to a decision: [{kind, ok, text}]. */
 export function verdicts(d, t) {

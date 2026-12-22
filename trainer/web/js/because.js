@@ -198,7 +198,7 @@ function first(d, x) {
   const b = m?.bets[x.top];
   if (!["value", "thin", "raise"].includes(x.code) || !b || m.river) return null;
   const mix = d.view.mix ? sum(d.view.mix.filter((_, i) => isAggro(d.acts[i]))) : 0;
-  if (d.toCall > 0) return [["raise early", RAISE_EARLY(b)]];
+  if (d.toCall > 0) return b.eq < 0.65 ? [["raise early", RAISE_EARLY]] : null; // how far ahead a hand is does not settle whether it raises: about half the time
   if (m.last) return [b.eq >= 0.65 ? ["value last", `Before the river, acting last, bet the hands that stay well ahead when called, with 65% equity or more. Yours has ${pct(b.eq)} then.`]
     : ["value slight", "Before the river, a hand that is only a little ahead when called checks about as often as it bets. Bet more freely the further ahead you are."]];
   return [mix >= 0.5 ? ["value range", `When most of your range bets, your good hands bet with it. Here ${pct(mix)} of it does.`]
@@ -236,7 +236,7 @@ function others(d, x) {
   if (x.code === "bluff" && b && best.t === "b") out.push(["name folds", `Before you bluff, name better hands that fold. Here they are ${pct(b.better)} of the folds.`]);
   return out;
 }
-const RAISE_EARLY = (b) => (b.eq >= 0.65 ? `Before the river, raise the hands that stay well ahead when called, with 65% equity or more. Yours has ${pct(b.eq)} then.` : "Before the river, a hand that is only a little ahead when called mostly just calls. This raise is one of the exceptions.");
+const RAISE_EARLY = "Before the river, a hand that is only a little ahead when called mostly just calls. This raise is one of the exceptions.";
 
 const nameSize = (b) => (b.a.allin ? "Going all-in here" : b.a.t === "b" ? `A bet of ${pct(b.size)} of the pot` : `A raise to ${bb(b.a.to)}`);
 const pays = (b) => `When you bluff, compare two numbers: how often they fold and how often they must. ${nameSize(b)} needs folds ${pct(b.need)} of the time if it never wins a call.`;

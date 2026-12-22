@@ -3,7 +3,7 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { stop } from "./app.mjs";
-import { dice, everyRule, sample, show, truth, verdicts } from "./multi-claims.mjs";
+import { dice, everyRule, priceTrap, sample, show, truth, verdicts } from "./multi-claims.mjs";
 after(stop);
 
 test("no sentence about a multiway pot is false or unknown", async () => {
@@ -22,4 +22,21 @@ test("no sentence about a multiway pot is false or unknown", async () => {
   assert.ok(n > 80 && own > 5, `${n} decisions, ${own} solved here`);
   assert.ok(rules > 1.8 * n, `${rules} rules to choose from for ${n} decisions`);
   for (const k of ["a real gap", "too close", "equity against all", "exact price", "price as a guide", "rule: weak hands fold"]) assert.ok(kinds.has(k), k);
+});
+
+test("with bets to come, more equity than the price is never given as a reason to call where calling loses", async () => {
+  const { load } = await import("./app.mjs");
+  const { why } = await load("why.js");
+  const drill = (await load("drills.js")).drill("mw-face");
+  const rnd = dice(5);
+  let [open, traps] = [0, 0];
+  for (let n = 0; n < 250; n++) {
+    const d = await drill.make({ level: 3 });
+    const t = truth(d, rnd);
+    const w = why(d, 0);
+    const all = [...w.lines, w.tip].join(" ");
+    if (!t.over) open++, assert.doesNotMatch(all, /exact|ends the betting|win at least/, show(d));
+    if (priceTrap(d, t)) traps++, assert.match(all, /So a call loses .* although the hand wins more often than the price asks/, show(d));
+  }
+  assert.ok(open > 100 && traps > 0, `${traps} of ${open}`);
 });

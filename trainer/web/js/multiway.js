@@ -251,6 +251,17 @@ const ends = (d) => {
   const v = d.multi.node;
   return !v.behind.length && (v.street === 3 || v.live.filter((q) => (q === v.p ? v.stacks[q] - d.toCall : v.stacks[q]) > 0.005).length < 2);
 };
+/**
+ * Where the price alone would give the wrong answer: a call that loses with more equity than it asks for, or earns with less.
+ * {loses, by} in bb, or null. Only gaps the solution can tell, and equities that differ by more than they can be off.
+ */
+function against(d) {
+  const { hand: x } = d.multi;
+  const c = d.acts.findIndex((a) => a.t === "c");
+  if (c < 0 || !(d.toCall > 0) || x.eq === null || ends(d) || Math.abs(d.ev[c]) <= d.limits[c]) return null;
+  const spare = x.eq - price(d).need;
+  return Math.abs(spare) < 0.03 || spare > 0 === d.ev[c] > 0 ? null : { loses: d.ev[c] < 0, by: Math.abs(d.ev[c]) };
+}
 const PLURAL = { strong: "hands of two pair or better", top: "top pairs and overpairs", pair: "weaker pairs", draw: "straight and flush draws", air: "hands with nothing" };
 /** What the range does here by kind of hand: {kind: {bet, fold, call, check}}, only kinds it holds often enough to speak of. */
 function habits(v) {
@@ -275,6 +286,7 @@ function rules(d) {
   const { up, fold, call, check } = mine || {};
   if (d.toCall > 0) {
     const { win, need } = price(d);
+    if (against(d)?.loses) return [["mw price is least", "While others can still bet, the price is only the least a call needs. A hand that wins just a little more often than that can still lose money."]];
     return [
       mine && kind === "strong" && up > all.all.up + 0.1 && ["mw strong raise", `With several players in, strong hands raise more than the rest. Here ${PLURAL.strong} raise ${pct(up)} of the time, all your hands together ${pct(all.all.up)}.`],
       mine && kind === "strong" && call > 0.5 && ["mw strong call", `A strong hand does not have to raise. Here ${PLURAL.strong} just call ${pct(call)} of the time.`],
@@ -318,6 +330,8 @@ export function why(d, i) {
   else if (need !== null) out.push(ends(d) ? "Your call ends the betting, so you get exactly the price you see." : "Your call closes this street, but more bets can follow on the next one, so the price is only a guide.");
   else if (isAggro(d.acts[top]) || isAggro(d.acts[i])) out.push(`A bet goes into ${foes} here. Your whole range bets ${pct(betShare(v))} of the time.`);
   else out.push(`Your whole range bets ${pct(betShare(v))} of the time here.`);
+  const odd = against(d);
+  if (odd) out.push(odd.loses ? `So a call loses ${two(odd.by)} bb here, although the hand wins more often than the price asks.` : `So a call earns ${two(odd.by)} bb here, although the hand wins less often than the price asks.`);
   return { lines: out, tip: told(d, "mw", rules(d))[1] };
 }
 

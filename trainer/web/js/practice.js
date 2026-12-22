@@ -532,8 +532,8 @@ function feedback(e, { onSimilar, onStar, brief } = {}) {
     h("div.pr-grade", { role: "status" },
       h("span.pr-mark", { class: tone(g) }, icon(markOf(g))),
       h("h3", { class: tone(g) }, label),
-      h("span.num", g.score < 100 && ["Better: ", h("b", word(best)), ". "], cost)),
-    e.since && h("p.soft", `This is the grade from when you played it. The solver's answer for this hand looks uncertain today, so it would not be graded now.`),
+      e.since ? h("span.num", "This is the grade from when you played it. The solver's answer for this hand looks uncertain today, so it would not be graded now.")
+        : h("span.num", g.score < 100 && best !== mine && ["Better: ", h("b", word(best)), ". "], cost)),
     sizes && h("p.pr-better", sizes),
     d.wide && !d.proxy && !d.doubt && h("p.soft", WIDE),
     d.proxy && h("p.soft", "The solver never plays your hand this way, so these numbers belong to the closest hand that gets here: ", h("span.cards", d.proxy.map((c) => card(c, { small: true })))),
