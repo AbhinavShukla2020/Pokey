@@ -2,7 +2,7 @@
 // independent rules model, bad input, and the worker that wraps it.
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
-import { best, compare, install, rawEngine, rng, stopWorkers, workers } from "./shim.mjs";
+import { best, compare, install, nested, rawEngine, rng, stopWorkers, workers } from "./shim.mjs";
 
 install();
 const C = await import("../../web/js/cards.js");
@@ -392,4 +392,30 @@ test("solving: a flop, live, close to a known answer", () => {
   assert.equal(typeof call({ op: "exploit" }).error, "string");
   assert.equal(typeof call({ ...flop, maxMb: 1 }).error, "string");
   assert.ok(!call(solve).error && !call({ op: "more", iters: 1 }).error, "turns still work afterwards");
+});
+
+/* ---------- a flop shared between workers ---------- */
+
+test("flop: helpers change the time, not the answer, and are not needed", async () => {
+  const req = { op: "solveTo", board: "Td9d4h", pot: 20, stack: 50, ranges: ["99+,AJs+,KQs,76s", "88+,ATs+,AQo,KQs,JTs"], target: 0.004, maxMs: 60000 };
+  const out = {};
+  for (const helpers of [false, true, "broken"]) {
+    nested.helpers = helpers;
+    const w = E.start({});
+    let told = 0;
+    const r = await w.call(req, () => told++);
+    const n = await w.call({ op: "node", steps: [] });
+    out[helpers] = { r, n };
+    assert.ok(told > 0 && r.exploit <= req.target, `${helpers}: ${JSON.stringify(r)}`);
+    // Another spot after that, and stopping, work too.
+    const again = w.call({ ...req, board: "Kd8c5h", target: 0 }, () => w.stop());
+    await assert.rejects(again, /stopped/);
+    assert.equal((await w.call({ ...req, board: "Kd8c5h", target: 0.05 })).estimate, true);
+  }
+  nested.helpers = true;
+  for (const k of ["true", "broken"]) {
+    [0, 1].forEach((p) => near(out[k].r.ev[p], out.false.r.ev[p], 0.06, `${k}: value of player ${p}`));
+    const mix = (o) => o.n.acts.map((_, a) => o.n.hands.reduce((t, h) => t + h[1] * h[2][a], 0) / o.n.hands.reduce((t, h) => t + h[1], 0));
+    mix(out[k]).forEach((x, a) => near(x, mix(out.false)[a], 0.05, `${k}: action ${a}`));
+  }
 });
