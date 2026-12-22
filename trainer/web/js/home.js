@@ -78,7 +78,8 @@ function liveHand(onPlayed) {
   let count = 0;
   let changed = 0;
   // "Next hand" appears where the answers were, so the second half of a double tap must do nothing.
-  const quick = (e) => e.detail > 0 && performance.now() - changed < 300;
+  // The first hand has nothing before it to tap twice.
+  const quick = (e) => count > 0 && e.detail > 0 && performance.now() - changed < 300;
   let kept = null;
   let alive = true;
   let coach = null;

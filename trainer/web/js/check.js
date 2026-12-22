@@ -82,7 +82,7 @@ export function startCheck(el, done) {
     const shown = performance.now();
     const pick = (i, e) => {
       // The next buttons appear where these were: the second half of a double tap must not answer for the player.
-      if (!q || (e?.detail > 0 && performance.now() - shown < 300)) return;
+      if (!q || (at > 0 && e?.detail > 0 && performance.now() - shown < 300)) return;
       const r = q.answer(i);
       marks.push(r.right);
       told.push({ d, i, why: r.why });
