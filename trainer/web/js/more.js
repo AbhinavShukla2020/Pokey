@@ -48,6 +48,7 @@ const STAKES = ["NL2", "NL5", "NL10", "NL25", "NL50", "NL100"];
 /** How the player plays: one choice sets the rest, and each part can still be changed. */
 function gamePart() {
   const el = h("div");
+  const parts = h("details.mo-row.mo-differ");
   const differs = h("details.mo-row.mo-differ");
   const draw = () => {
     const s = settings();
@@ -56,12 +57,14 @@ function gamePart() {
     const set = (k) => (v) => (setSetting(k, v), draw());
     const pick = h("select", { "aria-label": "Your stakes", onchange: (e) => set("stakes")(e.target.value) }, (STAKES.includes(s.stakes) ? STAKES : [s.stakes, ...STAKES]).map((v) => h("option", { value: v, selected: v === s.stakes }, v.replace(/^live \$(\d+)\/\$(\d+)$/, "Live $1/$2"))));
     fill(differs, h("summary", h("b", "Where the charts differ from your game")), differList());
-    fill(el,
-      h("div.mo-row.mo-wide", name("How you play", "Sets the rows below"), seg(GAMES.map((g) => [g.id, g.name]), s.game, (id) => (choose(id), draw()), "How you play")),
-      !live && h("label.mo-row", name("Your stakes", "For the tutor's advice and for amounts in dollars"), pick),
+    fill(parts, h("summary", h("b", "Change one part")), h("div",
       h("div.mo-row.mo-wide", name("Seats at your table", "For charts in Study and hands you enter. Practice seats six."), seg([[6, "6"], [8, "8 or 9"]], s.seats, set("seats"), "Seats at your table")),
       u && h("div.mo-row.mo-wide", name("Amounts", "In Practice and on Home. Study and Progress count in bb."), seg([[false, "Big blinds"], [true, "Dollars"]], !!s.money, set("money"), "Amounts")),
-      h("div.mo-row.mo-wide", name("Usual opens at your table", "What others open to in Practice"), seg(OPENS, s.opens || 0, set("opens"), "Usual opens at your table")),
+      h("div.mo-row.mo-wide", name("Usual opens at your table", "What others open to in Practice"), seg(OPENS, s.opens || 0, set("opens"), "Usual opens at your table"))));
+    fill(el,
+      h("div.mo-row.mo-wide", name("How you play", "Sets stakes, seats, amounts and opens"), seg(GAMES.map((g) => [g.id, g.name]), s.game, (id) => (choose(id), draw()), "How you play")),
+      !live && h("label.mo-row", name("Your stakes", "For the tutor's advice and for amounts in dollars"), pick),
+      parts,
       (live || s.opens > 0 || s.seats > 6) && differs);
   };
   draw();

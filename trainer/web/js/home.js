@@ -148,10 +148,10 @@ function liveHand(onPlayed) {
   fill(el, h("div.load", h("p", "Dealing a hand.")));
   next();
   /** Amounts in the player's unit, once that has changed. The cards and the question stay. */
-  let unit = unit().say(1);
+  let said = unit().say(1);
   const again = () => {
-    if (unit === unit().say(1) || !cur || chosen !== null) return;
-    unit = unit().say(1);
+    if (said === unit().say(1) || !cur || chosen !== null) return;
+    said = unit().say(1);
     cur.table = pokerTable(cur.d, { num: unit().num });
     draw();
   };
@@ -186,7 +186,8 @@ function head(s, hands) {
   const done = s.state === "done";
   const played = `${hands} spot${hands === 1 ? "" : "s"} today`;
   return h("header.hm-head", h("div", h("h1", "Today"), h("p.soft", DATE.format(new Date()))),
-    h("div.hm-goal", { role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(s.size), "aria-valuenow": String(s.done), "aria-label": "Today's session" },
+    // Before the session has begun the card below says all there is to say about it.
+    s.state === "waiting" ? hands > 0 && h("div.hm-goal", h("span", h("span.soft", played))) : h("div.hm-goal", { role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(s.size), "aria-valuenow": String(s.done), "aria-label": "Today's session" },
       h("span.num", h("b", done ? "Session done" : `${s.done} of ${s.size} spots`), h("span.soft", hands ? played : "Today's session")), ring(s.done / Math.max(1, s.size), done ? icon("check") : String(s.done), { cls: "goal" })));
 }
 

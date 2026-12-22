@@ -249,6 +249,7 @@ const shots = process.argv[2];
     await p.click("text=Make me new drills");
     await p.waitForSelector(".makes .drillcard");
     assert.match(await text(p, ".coach"), /connection to Claude/);
+    await p.click("text=All the numbers");
     await p.click("text=Practise this");
     await p.waitForFunction(() => window.started?.[window.started.spec ? "spec" : "drill"]);
   });

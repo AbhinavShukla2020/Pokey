@@ -192,7 +192,7 @@ async function main() {
   ok((await p.locator(".pr-line").count()) > 1 && (await p.locator(".pr-line", { hasText: "River bluff-catching" }).count()) === 1, "search finds drills in every subject");
   await p.fill(".pr-find input", "");
   await p.click(".pr-goals >> text=Your own drills");
-  await p.click("text=Build a drill");
+  await p.click(".pr-found >> text=Build a drill");
   await p.fill(".pr-form input[maxlength]", "Short pots");
   await p.click(".pr-form .seg >> text=\"Flop\"");
   const chip = (t) => p.click(`.pr-form .chip-btn >> text="${t}"`);
@@ -210,7 +210,7 @@ async function main() {
   await shot("lead-up");
   await play({});
   await ready(".pr-day");
-  ok(await p.$("text=Short pots"), "the drill is kept");
+  ok(await p.$(".pr-line >> text=Short pots"), "the drill is kept, and the subject is still open");
   for (const w of [360, 390, 1280]) {
     await p.setViewportSize({ width: w, height: 800 });
     ok(await wide(), `${w} px: no sideways scroll`);
