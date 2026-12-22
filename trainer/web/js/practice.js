@@ -784,7 +784,7 @@ async function review(el, a, exit) {
 }
 
 /**
- * opts: {drill: id} | {spec, by} | {mode: "endless" | "review" | "hand"} | {attempt} | {} for the list.
+ * opts: {drill: id} | {spec, by} | {spot: a stored answer without its choice, to be played and then followed by others like it} | {mode: "endless" | "review" | "hand"} | {attempt} | {} for the list.
  */
 export async function show(el, opts = {}) {
   const exit = () => {
@@ -793,6 +793,15 @@ export async function show(el, opts = {}) {
     picker(el);
   };
   if (opts.attempt) review(el, opts.attempt, exit);
+  else if (opts.spot) {
+    let dealt = false;
+    const make = async (opt) => {
+      const d = await (dealt ? similar(opts.spot, opt) : replay(opts.spot, { signal: opt.signal }));
+      dealt = true;
+      return d;
+    };
+    start(el, { mode: "drill", d: { id: opts.spot.d || "example", street: opts.spot.s, make }, title: "From the tutor", exit });
+  }
   else if (opts.mode === "review" && !cards().length) {
     picker(el);
     toast("Nothing to review yet. Missed spots collect here.");
