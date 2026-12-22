@@ -786,7 +786,7 @@ function openRoom(root, leave) {
       const s = deal(hand.start, { deck, rake: hand.rake });
       hand.log.slice(0, k).forEach((e) => act(s, e.to !== undefined && (e.t === "b" || e.t === "r") ? { to: e.to } : e.t));
       const d = bot.snapshot(s, hero);
-      if (s.done) d.seats.forEach((q) => (q.bet = 0));
+      if (s.done) d.seats.forEach((q) => (q.bet = 0)), (d.pot -= inBB(s.result.back?.amount || 0));
       const show_ = s.done && s.result.showdown ? Object.fromEntries(alive(s).filter((p) => p !== hero).map((p) => [p, s.holes[p]])) : {};
       const x = notes.find((q) => q.at === k);
       const table = spread(pokerTable(d, { reveal: show_ }), d);

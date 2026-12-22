@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { readHands, states, judgePreflop, lineTo, headsUp, spotName, unsuited, shape, spread, flopDistance, nearest } from "../web/js/hhparse.js";
+import { readHands, states, uncalled, judgePreflop, lineTo, headsUp, spotName, unsuited, shape, spread, flopDistance, nearest } from "../web/js/hhparse.js";
 import { parse, names } from "../web/js/cards.js";
 
 const dir = new URL("../web/data/", import.meta.url);
@@ -444,4 +444,16 @@ test("the price of calling a shove: only what can be won, and only when nobody i
   // The small blind still has the big blind behind, who may call as well.
   const open = one(made(2, "Ah Qh", ["player4: folds", "player5: folds", "player6: folds", "player1: raises $9.90 to $10 and is all-in", "player2: calls $9.95 and is all-in", "player3: folds"]));
   assert.equal((await judgePreflop(open, mineAt(open), preflop)).need, null);
+});
+
+test("the last picture leaves out the bet nobody called", () => {
+  const h = one(made(1, "Ah Qh", ["player4: folds", "player5: folds", "player6: folds", "player1: raises $0.15 to $0.25", "player2: folds", "player3: folds"]));
+  const last = states(h).at(-1);
+  const end = uncalled(h, last);
+  assert.equal(last.pot, 4);
+  assert.equal(end.pot, 2.5); // 1 of the raise, both blinds
+  assert.equal(end.seats[5].stack, h.stacks[5] - 1);
+  const called = one(made(1, "Ah Qh", ["player4: folds", "player5: folds", "player6: folds", "player1: raises $0.15 to $0.25", "player2: folds", "player3: calls $0.15"]));
+  const s = states(called)[5];
+  assert.ok(uncalled(called, s).pot <= s.pot);
 });

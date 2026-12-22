@@ -10,7 +10,7 @@ import { preflop, sizeNote } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { mixBars } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
-import { flopDistance, headsUp, judgePreflop, lineTo, nearest, readHands, shape, sizesOf, spotName, spread, states } from "./hhparse.js";
+import { flopDistance, headsUp, judgePreflop, lineTo, nearest, readHands, shape, sizesOf, spotName, spread, states, uncalled } from "./hhparse.js";
 import { drillFor } from "./learn.js";
 
 const PER_DOC = 40;
@@ -157,7 +157,7 @@ export function show(root, { key, open, close, exit = close }) {
       at = Math.max(0, Math.min(st.length - 1, k));
       const s = st[at];
       const end = at === st.length - 1;
-      fill(table, pokerTable(s, { reveal: end ? hand.shown : {} }));
+      fill(table, pokerTable(end ? uncalled(hand, s) : s, { reveal: end ? hand.shown : {} }));
       range.value = String(at);
       range.style.setProperty("--p", (at / (st.length - 1)) * 100 + "%");
       [...jumps.children].forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.s === s.street)));

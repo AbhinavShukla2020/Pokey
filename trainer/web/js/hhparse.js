@@ -213,6 +213,15 @@ function readHand(lines, most) {
   };
 }
 
+/** The last picture of a hand: what nobody called is back with whoever bet it. */
+export function uncalled(hand, s) {
+  const put = s.seats.map((q, i) => hand.stacks[i] - q.stack);
+  const top = put.indexOf(Math.max(...put));
+  const back = put[top] - Math.max(...put.filter((_, i) => i !== top));
+  if (!(back > 0.005)) return s;
+  return { ...s, pot: r2(s.pot - back), seats: s.seats.map((q, i) => (i === top ? { ...q, stack: r2(q.stack + back), bet: r2(Math.max(0, q.bet - back)) } : q)) };
+}
+
 /** The table before each action and after the last one: what the replayer shows. */
 export function states(hand) {
   const n = hand.n;
