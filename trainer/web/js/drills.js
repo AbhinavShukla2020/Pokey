@@ -11,7 +11,7 @@
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { RAKE } from "./dealer.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
-import { SEATS, STREETS, actLabel, actSay, doubtful, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct } from "./model.js";
+import { GRADES, SEATS, STREETS, actLabel, actSay, doubtful, grade, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct } from "./model.js";
 import { mainOf as mainPlay, meet } from "./because.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
 import { equity, preflop, sizeDoubt, sizeNote, stopSolve } from "./engine.js";
@@ -580,7 +580,7 @@ const ALL = [
     (l) => l.n > 6 && (l.spot === "vs_limp" ? l.limpers > 1 : l.spot === "vs_iso" || l.spot === "squeeze"),
     { least: 7, live: true, stacks: [100], share: (l) => (l.spot === "vs_limp" ? [0, 0, 1, 1.2, 1.4, 1.6][l.limpers] : l.spot === "squeeze" ? [0, 0.5, 0.8, 1, 1][l.callers] : 0.6) }),
   // The larger opens the charts were trained on, a little over 4 bb: what live tables open to.
-  pre("big-opens", "Facing a big open", 0.5, "An open of about four big blinds, as at live tables. Call, 3-bet or fold.", (l) => l.n === 6 && l.spot === "vs_open", { live: true, stacks: [100] }),
+  pre("big-opens", "Facing a big open", 0.5, "An open of about four big blinds, as at live tables. Call, 3-bet or fold.", (l) => l.spot === "vs_open", { live: true, stacks: [100] }),
   { ...post("draws", "Playing draws", 0.5, "Flop", 1, "You have a flush or straight draw on the flop or turn. Bet, call, raise or fold.", { street: [1, 1, 2], facing: "any", pots: ["raised pot"] }), hands: (c, b) => read(c, b).group < 2 && read(c, b).draws.some((x) => x.k !== "backdoor") },
   pre("blinds", "Blind against blind", 0.9, "Both sides once it folds to the small blind: limps, raises and reraises.", (l) => l.spot === "bvb"),
   post("vs-raise", "Facing a check-raise", 0.7, "Flop", 1, "You bet and got raised.", { street: [1, 1, 2], facing: "raise", pots: ["raised pot", "3-bet pot", "limped pot"] }),
@@ -860,6 +860,10 @@ export async function replay(a, how = {}) {
  * A rebuilt decision with the stored answer's own action in it: `did` is its place. The stored index alone is not enough:
  * charts change, and a limp at the table is stored beside the actions the solver knows. An action the solver does not
  * have here is added with a frequency of 0, so that it is never taken for another one. For looking back, not for dealing.
+ *
+ * Before the flop the solver has one size for a raise, and new charts may bring another: a 3-bet from a blind went from 4 to
+ * 5 times the open. The answer was "raise" all the same, so it goes to the new size, and `d.note` says so. `d.then` is the
+ * grade it was given, where today's would be another.
  */
 export function withAnswer(d, a) {
   const word = Array.isArray(a?.acts) && a.acts[a.a];
@@ -870,8 +874,14 @@ export function withAnswer(d, a) {
   d.acts.forEach((y, i) => {
     if (y.t === x.t && off(y) < 0.12 && (did < 0 || off(y) < off(d.acts[did]))) did = i;
   });
-  if (did >= 0) return Object.assign(d, { did });
-  return Object.assign(d, { acts: [...d.acts, x], freq: [...d.freq, 0], ev: null, did: d.acts.length });
+  if (did < 0 && !d.street && x.t === "r" && !x.allin) {
+    did = d.acts.findIndex((y) => y.t === "r" && !y.allin && off(y) < 0.25);
+    if (did >= 0) d.note = `You raised to ${bb(x.to)} bb. The solver's size here is ${bb(d.acts[did].to)} bb now.`;
+  }
+  if (did >= 0) d.did = did;
+  else Object.assign(d, { acts: [...d.acts, x], freq: [...d.freq, 0], ev: null, did: d.acts.length });
+  if (GRADES[a.g] && grade(d, d.did, { simple: a.sm }).grade !== a.g) d.then = a.g;
+  return d;
 }
 /** Is a stored answer from a pot with a 3-bet from a blind, where the ranges are not trusted yet? */
 export function isWide(a) {

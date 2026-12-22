@@ -206,6 +206,8 @@ export function decisionFacts(d, chosen, extra = [], { simple } = {}) {
   if (chosen !== undefined && chosen !== null && d.acts[chosen]) {
     const g = grade(d, chosen, { simple });
     out.push(d.proxy || odd !== null || !counts(g) ? `The player chose: ${opts[chosen]}. This is not graded.` : `The player chose: ${opts[chosen]}. Grade: ${GRADES[g.grade].label}${g.loss ? `, giving up ${g.loss.toFixed(2)} bb (${pct(g.loss / d.pot, 1)} of the pot)` : g.loss === 0 ? ", no EV lost" : ""}.${simple && isAggro(d.acts[chosen]) ? " The player answered without a size, so the size is not theirs and is not graded." : ""}`);
+    if (d.note) out.push(d.note.replace("You raised", "The player raised"));
+    if (d.then) out.push(`When it was played this answer was graded ${GRADES[d.then].label}. The solver's numbers have changed since, so the two do not agree. If the player asks about that grade, say so and go by the numbers here.`);
   } else out.push("The player is looking at this spot and has not chosen an action.");
   out.push(exactness(d));
   return out.concat(extra);
