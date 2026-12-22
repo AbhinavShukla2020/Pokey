@@ -184,7 +184,7 @@ export async function show(el, opt, ctx) {
       return { fill: mixFill(q, pf.acts), weight, title: pf.acts.map((a, i) => `${actLabel(a)} ${pct(q[i])}`).join(", ") };
     };
     fill(felt, seen(pf, line, me));
-    const play = h("div");
+    const play = h("div.wk-play");
     let shown;
     const drawPlay = (k) => {
       if (shown === (shown = k)) return;

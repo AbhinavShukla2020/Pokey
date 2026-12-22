@@ -176,7 +176,7 @@ export function walk(el, o) {
   if (pos.combo !== null) pos.k ??= CLASS[pos.combo];
   pos.k ??= null;
   pos.lens ??= "mix";
-  pos.tab ??= "kinds";
+  pos.tab ??= pos.k === null ? "kinds" : "hand";
   let focus = null; // one action singled out
   let group = null; // one kind of hand singled out
   let run = 0;
@@ -362,7 +362,7 @@ export function walk(el, o) {
     };
 
     // The tiles speak for the whole range, or for the hand picked or pointed at.
-    const play = h("div");
+    const play = h("div.wk-play");
     let shown;
     const drawPlay = (k) => {
       if (shown === (shown = k)) return;
@@ -443,7 +443,7 @@ export function walk(el, o) {
     const about = ({ mix: "", ev: `Brighter is worth more, from ${bb(span[0])} to ${bb(span[1])} bb.`, eq: "Equity in percent against the other range.", weight: acting ? "How much of each hand is still in range." : `${names[p]}'s hands at this point. ${names[me]} is to act.` }[lens]
       + (top < 0.5 ? ` Drawn relative to the most common hand, which is here ${share(top)} of the time.` : "")).trim();
     lay([grid, lenses, about && h("p.soft.small", about)],
-    [play, h("div.wrap.wk-links", tutorLink(() => topic(v, st)), o.drill && drillLink(o.drill(v))), h("p.soft.small", source(v))],
+    [h("div.spot-head.hush", h("h2", `${names[me]} to act on the ${STREETS[v.street].toLowerCase()}`)), play, h("div.wrap.wk-links", tutorLink(() => topic(v, st)), o.drill && drillLink(o.drill(v))), h("p.soft.small", source(v))],
     [o.extra?.(v, st, toLine), pickTab, tab]);
   }
 
