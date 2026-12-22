@@ -234,17 +234,28 @@ function post(hand, st) {
   const line = lineTo(hand);
   const flop = hand.board.slice(0, 3);
   const flopPart = h("div.stackv");
+  // Any flop can be solved in Study; the pot, stacks and both ranges come along.
+  const setUp = async () => {
+    const pf = await preflop(line, { stacks: hand.stacks });
+    const even = hand.stacks.every((x) => x === hand.stacks[0]);
+    const { pot, stacks } = hu.start(1);
+    const seats = [hu.oop, hu.ip];
+    go("study", { mode: "solver", board: flop.map(name).join(""), pot, stacks, ranges: seats.map((p) => pf.seats[p].reach), names: seats.map((p) => SEATS[hand.n][p]), title: "Your hand", rake: true, ...(even && { line, conf: { players: hand.n, stack: hand.stacks[0] } }) });
+  };
+  const live = () => hu.start(1) && Math.min(...hu.start(1).stacks) > 0.01 && [
+    h("p.soft", "The solver in Study can work out your exact flop. That takes a minute or more, and both ranges are taken from the preflop charts."),
+    h("div", h("button.btn", { type: "button", onclick: (e) => { const b = e.currentTarget; b.disabled = true; setUp().catch(() => ((b.disabled = false), toast("The ranges for this hand could not be read."))); } }, "Set it up in Study"))];
   libraryIndex().then((all) => {
     const same = all.filter((x) => shape(x.line) === shape(line, hand.n)).map((x) => [flopDistance(flop, parse(x.board)), x]).sort((a, b) => a[0] - b[0]);
     const best = same[0];
     const deep = Math.min(...(hu.start(1)?.stacks || [0]));
-    if (!best) return fill(flopPart, h("p", "Flops cannot be solved here, and the library has none for this preflop line yet."));
-    if (best[0] > 9) return fill(flopPart, h("p", `The library has this preflop line, but no flop like ${prettyAll(flop)}.`));
+    if (!best) return fill(flopPart, h("p", "The library has no solved flop for this preflop line yet."), live());
+    if (best[0] > 9) return fill(flopPart, h("p", `The library has this preflop line, but no flop like ${prettyAll(flop)}.`), live());
     const far = deep < best[1].stack * 0.7 || deep > best[1].stack * 1.4;
     fill(flopPart, h("p", best[0] === 0 ? "This flop is in the library, up to a change of suits." : `The closest solved flop is ${prettyAll(parse(best[1].board))}. Read it as a guide, not as the answer for your board.`),
       far && h("p.soft", `It was solved with ${bb(best[1].stack)} bb behind. You had ${bb(deep)}, so bet sizes and stack-offs will differ.`),
-      h("div", h("button.btn", { type: "button", onclick: () => go("study", { mode: "flops", id: best[1].id }) }, "Open it in Study")));
-  }).catch(() => fill(flopPart, h("p", "The solved flops could not be read.")));
+      h("div", h("button.btn", { type: "button", onclick: () => go("study", { mode: "flops", id: best[1].id }) }, "Open it in Study")), best[0] > 0 && live());
+  }).catch(() => fill(flopPart, h("p", "The solved flops could not be read."), live()));
 
   const later = h("div.stackv");
   const mineOn = (s) => hand.acts.some((a) => a.s === s && a.p === hand.hero);
