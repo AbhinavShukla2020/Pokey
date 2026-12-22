@@ -202,7 +202,7 @@ export function decisionFacts(d, chosen, extra = [], { simple } = {}) {
   const odd = cs && isPre(d.view) ? outOfOrder(d.view, classOf(...cs)) : null;
   if (odd !== null) out.push(`The chart contradicts itself here: ${className(classOf(...cs))} mostly ${d.freq[d.acts.findIndex((a) => a.t === "f")] > 0.5 ? "folds" : "plays"} and ${className(odd)}, ${betterThan(odd, classOf(...cs)) ? "a better" : "a worse"} hand, does the opposite. That is noise from training. Say that the answer for this hand is uncertain, judge by the equity and the price, and do not call the player's choice a mistake.`);
   if (d.proxy) out.push(`The solver never gets here with the player's hand, so it has no answer for it. The play and EVs above belong to the nearest hand that does get here, ${prettyAll(d.proxy)}. Say so. Advice for the player's own hand is judgement.`);
-  if (odd === null && doubtful(d, chosen ?? mainOf(d))) out.push("The solution contradicts itself here, so its answer for this hand is uncertain. Say so, judge by the equity and the price, and do not call the player's choice a mistake.");
+  if (odd === null && doubtful(d, chosen ?? mainOf(d))) out.push(`${d.limits ? "With this many players the solution cannot tell the best choices apart here" : "The solution contradicts itself here"}, so its answer for this hand is uncertain. Say so, judge by the equity and the price, and do not call the player's choice a mistake.`);
   if (d.doubt) out.push(d.doubt);
   if (d.rough) out.push("An earlier action in this hand is one the solver almost never takes, so its numbers from there on are rough.");
   if (chosen !== undefined && chosen !== null && d.acts[chosen]) {

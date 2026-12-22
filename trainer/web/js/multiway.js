@@ -5,12 +5,12 @@
 // this device (multiway-solve.js); such streets are dealt and graded only once they are `settled`.
 // A decision carries `multi`, with
 // everything the shared screens would otherwise read from a heads-up `view`; and `limits`, the loss in bb under which
-// an action cannot be told from the best one with this solution. model.js never marks such an action wrong.
+// an action cannot be told from the best one with this solution (DOUBT in multiway-lib.js). model.js calls such an answer uncertain.
 import { h, fill, bb, clamp, draw, pct, pick } from "./util.js";
 import { CLASS, COMBOS, className, classOf, combo, deckWithout, name, read } from "./cards.js";
-import { actColor, actLabel, isAggro, price } from "./model.js";
+import { actColor, actLabel, isAggro, price, rival } from "./model.js";
 import { told } from "./told.js";
-import { and, betShare, byKind, exactness, foldShare, history, judge, kindNames, kindOf, makeup, multiIndex, openPot, seatsAt } from "./multiway-lib.js";
+import { and, betShare, byKind, exactness, foldShare, history, judge, kindNames, kindOf, makeup, multiIndex, NUMBERS, openPot, seatsAt } from "./multiway-lib.js";
 import { placeAt, solveStreet } from "./multiway-solve.js";
 import { mixFill, rangeGrid } from "./grid.js";
 
@@ -26,6 +26,7 @@ const cardsText = (cs) => [...cs].sort((a, b) => b - a).map(name).join("");
 const two = (x) => (Math.abs(x) < 0.005 ? "0" : x.toFixed(2).replace("-", "\u2212"));
 const lower = (t) => t[0].toLowerCase() + t.slice(1);
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
+const STREET = ["", "flop", "turn", "river"];
 const ING = { f: "folding", x: "checking", c: "calling", b: "betting", r: "raising" };
 
 /* ---------- dealing ---------- */
@@ -53,7 +54,8 @@ function hardness(v, x) {
   return gap > 0.35 ? 0 : gap > 0.12 ? 1 : 2;
 }
 const LEVELS = { 1: [0.5, 1, 0.5], 2: [0.2, 1, 0.8], 3: [0.07, 0.8, 1] };
-const NEAR = 0.35; // share of deals that may be too close to call; the rest have an answer
+/** Can an answer be graded, whatever the player does: does the best kind of action beat every other by more than the solution can be off? */
+export const gradable = (v, x) => rival({ acts: v.acts, ev: x.ev, limits: x.ev.map((_, i) => v.margin(x, i)) }, x.ev.indexOf(Math.max(...x.ev))) < 0;
 
 /** Every decision of a pot that a plan can use, with how often it comes up. `only` looks at one street. */
 function places(pot, plan, only) {
@@ -63,14 +65,15 @@ function places(pot, plan, only) {
     if (plan.street && !plan.street.includes(st)) continue;
     if (x.in.reduce((t, q) => t + q, 0) < 3 || x.acts.length < 2 || x.odds < 0.01) continue;
     const v = pot.node(s.k, x.s);
-    if (!v) continue;
+    if (!v || v.doubt === null) continue;
     const { ups, called } = scene(v);
     if (plan.facing === "check" && ups) continue;
     if (plan.facing === "bet" && ups !== 1) continue;
     if (plan.facing === "crowd" && !(ups === 1 && called)) continue;
+    // Turns and rivers are solved better than flops, so they come up more often.
     // A place after an action the solver hardly ever takes teaches little, and its answers are rough.
     if (v.path.some((i, j) => pot.node(s.k, v.path.slice(0, j)).mix[i] < 0.04)) continue;
-    out.push({ v, w: Math.sqrt(x.odds) * (st === 1 ? 1 : 0.7) });
+    out.push({ v, w: Math.sqrt(x.odds) * (st === 1 ? 0.6 : 1) });
   }
   return out;
 }
@@ -122,7 +125,6 @@ export async function stockMulti(d, { signal } = {}) {
 async function deal(d, opt = {}) {
   const pots = POTS.filter((x) => !d.plan.kind || x.kind === d.plan.kind);
   const lv = LEVELS[clamp(Math.round(opt.level || 2), 1, 3)];
-  const near = Math.random() < NEAR;
   for (let go = 0; go < 24; go++) {
     if (opt.signal?.aborted) throw new Error("cancelled");
     const own = fresh.filter((x) => pots.some((y) => y.id === x.pot.id) && places(x.pot, d.plan, x.k).length);
@@ -135,12 +137,16 @@ async function deal(d, opt = {}) {
     const reach = v.reach[v.p];
     const top = reach.reduce((a, b) => Math.max(a, b), 0);
     const hands = [...v.hands].filter(([c, x]) => reach[c] > top * 0.1 && sound(v, x) && (!d.hands || d.hands(c, v)) && !opt.avoid?.has(`${key}:${cardsText(COMBOS[c])}`));
-    const clear = hands.filter(([, x]) => x.ev.some((_, i) => judge(x.ev, x.ev.map((_, j) => v.margin(x, j)), i).sure));
-    if (!near && go < 12 && clear.length < 6) continue; // nothing to get wrong here; look for another place first
-    const from = !near && clear.length > 5 ? clear : hands;
-    if (!from.length) continue;
+    // Only hands with an answer: one that is "Uncertain" teaches nothing.
+    const from = hands.filter(([, x]) => gradable(v, x));
+    if (from.length < (go < 12 ? 6 : 1)) continue; // look for a place with more of them first
     const hard = from.map(([, x]) => hardness(v, x));
-    const j = draw(from.map(([c], i) => reach[c] * lv[hard[i]]));
+    const w = from.map(([c], i) => reach[c] * lv[hard[i]]);
+    // Clear hands are mostly folds and checks. The rarer answers come up more often than in play, or the same button would do every time.
+    const right = from.map(([, x]) => KIND(v.acts[x.ev.indexOf(Math.max(...x.ev))]));
+    const of = {};
+    right.forEach((k, i) => (of[k] = (of[k] || 0) + w[i]));
+    const j = draw(w.map((x, i) => x / Math.sqrt(of[right[i]] || 1)));
     if (live && --live.left <= 0) fresh.splice(fresh.indexOf(live), 1);
     return decision(v, [...COMBOS[from[j][0]]].reverse(), { drill: d.id, hard: hard[j] });
   }
@@ -236,7 +242,7 @@ export const MULTI_DRILLS = [
   make("mw-bet", "Betting into a crowd", 0.9, 1, "Two or more opponents, no bet yet. Bet or check.", { facing: "check" }),
   make("mw-face", "Facing a bet, others still in", 0.9, 1, "Somebody bets and you are not the only one left. Fold, call or raise.", { facing: "bet" }),
   make("mw-limp", "Limped pots", 0.7, 1, "Several players see the flop cheaply. Every kind of decision.", { kind: "limped pot" }),
-  make("mw-late", "Multiway turns and rivers", 0.8, 2, "Still three or more players after the flop. While you play, your device solves new ones.", { street: [2, 3] }),
+  make("mw-late", "Multiway turns and rivers", 1.2, 2, "Still three or more players after the flop. While you play, your device solves new ones.", { street: [2, 3] }),
 ].map((d) => ({ ...d, available: POTS.some((x) => (!d.plan.kind || x.kind === d.plan.kind) && (!d.plan.street || x.streets.some(([b]) => d.plan.street.includes(b.length / 2 - 2)))) }));
 
 /* ---------- what is said about an answer ---------- */
@@ -262,7 +268,7 @@ function against(d) {
   const spare = x.eq - price(d).need;
   return Math.abs(spare) < 0.03 || spare > 0 === d.ev[c] > 0 ? null : { loses: d.ev[c] < 0, by: Math.abs(d.ev[c]) };
 }
-const PLURAL = { strong: "hands of two pair or better", top: "top pairs and overpairs", pair: "weaker pairs", draw: "straight and flush draws", air: "hands with nothing" };
+const PLURAL = { strong: "hands of two pair or better", top: "good top pairs and overpairs", pair: "smaller pairs and weaker top pairs", draw: "straight and flush draws", air: "hands with nothing" };
 /** What the range does here by kind of hand: {kind: {bet, fold, call, check}}, only kinds it holds often enough to speak of. */
 function habits(v) {
   const out = {};
@@ -279,7 +285,7 @@ function habits(v) {
 function rules(d) {
   const { node: v } = d.multi;
   const kind = kindOf(combo(...d.hero.cards), v.board);
-  const all = habits(v);
+  const all = v.doubt === null ? {} : habits(v); // no rule is drawn from play that is too rough to grade
   const mine = all[kind];
   const n = others(d).length;
   const weak = kind === "pair" || kind === "air";
@@ -291,7 +297,7 @@ function rules(d) {
       mine && kind === "strong" && up > all.all.up + 0.1 && ["mw strong raise", `With several players in, strong hands raise more than the rest. Here ${PLURAL.strong} raise ${pct(up)} of the time, all your hands together ${pct(all.all.up)}.`],
       mine && kind === "strong" && call > 0.5 && ["mw strong call", `A strong hand does not have to raise. Here ${PLURAL.strong} just call ${pct(call)} of the time.`],
       mine && weak && fold > 0.6 && ["mw weak fold", `A bet into several players is a warning. Here ${PLURAL[kind]} fold ${pct(fold)} of the time.`],
-      all.draw && all.pair && (kind === "draw" || kind === "pair") && all.pair.fold > all.draw.fold + 0.1 && ["mw draws go on", `Draws can go on where weaker pairs cannot. Here ${PLURAL.draw} fold ${pct(all.draw.fold)} of the time, ${PLURAL.pair} ${pct(all.pair.fold)}.`],
+      all.draw && all.pair && (kind === "draw" || kind === "pair") && all.pair.fold > all.draw.fold + 0.1 && ["mw draws go on", `Draws can go on where smaller pairs and weaker top pairs cannot. Here ${PLURAL.draw} fold ${pct(all.draw.fold)} of the time, ${PLURAL.pair} ${pct(all.pair.fold)}.`],
       ends(d) && ["mw exact price", `When your call ends the betting, the price is exact. Call when you win at least ${pct(need)} of the time.`],
       v.behind.length && ["mw behind", "With players left behind you, a call can still be raised. Count them before you count " + (v.street === 3 ? "the hands you beat." : "your outs.")],
       n > 1 && ["mw beat all", "You have to beat every hand still in, not only the one that bet."],
@@ -317,8 +323,12 @@ export function why(d, i) {
   const out = [];
   const j = judge(d.ev, d.limits, i);
   const next = d.ev.map((e, k) => [e, k]).filter(([, k]) => KIND(d.acts[k]) !== KIND(d.acts[best])).sort((a, b) => b[0] - a[0])[0];
-  if (j.sure) out.push(`${cap(say(best))} is worth ${two(d.ev[best])} bb, ${say(i)} ${two(d.ev[i])}. This solution can tell actions apart from about ${two(j.limit)} bb, so the gap is real.`);
-  else if (next && d.ev[best] - next[0] <= d.limits[next[1]]) out.push(`Too close to call: ${ING[d.acts[best].t]} is worth ${two(d.ev[best])} bb and ${ING[d.acts[next[1]].t]} ${two(next[0])}. This solution cannot tell differences under ${two(d.limits[next[1]])} bb.`);
+  // The other side of a choice that cannot be told apart: the answer itself, unless it is the kind that came out ahead.
+  const near = rival(d, i) < 0 ? -1 : KIND(d.acts[i]) === KIND(d.acts[best]) ? rival(d, i)
+    : d.ev.reduce((m, e, k) => (KIND(d.acts[k]) === KIND(d.acts[i]) && d.ev[best] - e <= d.limits[k] && e > d.ev[m] ? k : m), i);
+  if (v.doubt === null) out.push(`Uncertain: with ${NUMBERS[v.many].toLowerCase()} players on the ${STREET[v.street]}, our solution is too rough to say which choice is right. It would ${KIND(d.acts[top]) === "raise" && !(d.toCall > 0) ? "bet" : KIND(d.acts[top])} ${pct(d.acts.reduce((t, a, k) => t + (KIND(a) === KIND(d.acts[top]) ? d.freq[k] : 0), 0))} of the time.`);
+  else if (j.sure) out.push(`${cap(say(best))} is worth ${two(d.ev[best])} bb, ${say(i)} ${two(d.ev[i])}. This solution can tell actions apart from about ${two(j.limit)} bb, so the gap is real.`);
+  else if (near >= 0) out.push(`Too close to call: ${ING[d.acts[best].t]} is worth ${two(d.ev[best])} bb and ${ING[d.acts[near].t]} ${two(d.ev[near])}. With ${NUMBERS[v.many].toLowerCase()} players on the ${STREET[v.street]}, this solution cannot tell differences under ${two(d.limits[near])} bb.`);
   else if (next) out.push(`${cap(ING[d.acts[best].t])} is worth ${two(d.ev[best])} bb, ${ING[d.acts[next[1]].t]} ${two(next[0])}.`);
   const made = read(d.hero.cards, d.board);
   const need = d.toCall > 0 ? price(d).need : null;
@@ -352,7 +362,7 @@ export function facts(d) {
   }
   if (d.toCall > 0) out.push(`Calling ${bb(d.toCall)} to win ${bb(price(d).win)} needs ${pct(price(d).need)} if no more bets follow. The range folds ${pct(foldShare(v))}.`);
   const less = d.limits.filter((_, i) => d.ev[i] < Math.max(...d.ev));
-  out.push(exactness(v), less.length ? `For this hand, a difference under ${two(Math.min(...less))} bb cannot be told from none.` : "For this hand, every choice is worth the same.");
+  out.push(exactness(v), v.doubt === null ? "This solution is too rough to say which choice is right for a single hand." : less.length ? `For this hand, a difference under ${two(Math.min(...less))} bb cannot be told from none.` : "For this hand, every choice is worth the same.");
   return out;
 }
 

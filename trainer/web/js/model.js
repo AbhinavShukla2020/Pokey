@@ -196,6 +196,16 @@ export function noisy(d, i) {
   return alt >= 0 && d.ev[top] - d.ev[alt] < -2 * tell;
 }
 /**
+ * With several players (`limits`): an action of another kind that cannot be told from this answer, or -1. An answer that loses more
+ * than its limit is wrong for certain, so it has none.
+ */
+export function rival(d, i) {
+  const best = Math.max(...d.ev);
+  const near = (j) => best - d.ev[j] <= d.limits[j];
+  if (!d.acts[i] || !near(i)) return -1;
+  return d.ev.reduce((m, e, j) => (kindOf(d.acts[j]) !== kindOf(d.acts[i]) && near(j) && (m < 0 || e > d.ev[m]) ? j : m), -1);
+}
+/**
  * Is the answer itself in doubt? The words under it then say so, and grade() must not say anything else. Before the flop: a hand
  * out of order with its neighbours, a chart that is rough as a whole, values that contradict the chart, or `d.unsure`, which
  * weigh() in preflop-why.js finds out before the player answers (it needs other seats' charts or equity).
@@ -203,7 +213,7 @@ export function noisy(d, i) {
 export function doubtful(d, i) {
   if (d.unsure) return true;
   if (Array.isArray(d.un)) return d.un.includes(i); // a packed spot (tutor-spotcard.js) brings the answer along
-  if (d.street) return noisy(d, i);
+  if (d.street) return d.limits && d.ev && d.acts ? rival(d, i) >= 0 : noisy(d, i);
   const pf = d.view;
   if (!pf?.grid || !pf.seats?.[pf.seat]?.reach || !d.hero?.cards) return false;
   if (outOfOrder(pf, classOf(...d.hero.cards)) !== null || disorder(pf) > ROUGH) return true;

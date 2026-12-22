@@ -293,7 +293,15 @@ export class PotNode {
   }
   /** How much an action must lose, in bb, before the solution can be sure that it is worse: see `sure`. */
   margin(h, i) {
-    return margin(Math.max(this.gain, LEAST) * this.start, h.noise[i]);
+    return this.doubt === null ? NEVER * this.start : margin(Math.max(this.gain, this.doubt / 2) * this.start, h.noise[i]);
+  }
+  /** Players in when this street began: what a solve has to deal with. */
+  get many() {
+    return sum(this.data.nodes[0].in);
+  }
+  /** The line of DOUBT for this street, as a share of the pot, or null where nothing is graded. */
+  get doubt() {
+    return doubtOf(this.street, this.many, this.solvedHere);
   }
 }
 
@@ -301,10 +309,31 @@ export class PotNode {
 const UNSURE = 0.025;
 export const trusted = (found, cards) => (cards < 5 ? Math.max(found, UNSURE) : found);
 /**
- * However little can still be won, two good solutions with several players differ on what single hands are worth. With no such floor a river
- * of 3000 rounds, 0.2% from the end, marked 5.6% of answers wrongly by a longer solve; see engine/examples/crowdgrade.rs.
+ * THE table for "Uncertain" with three or more players: how much an action must lose, as a share of the pot the street began with, before
+ * the solution can say that it is worse. Rows are streets, columns how many players saw the street. null: no answer is graded, and
+ * no such spot is dealt in Practice. A street whose own check found more (`gain`) gets twice that instead, and the noise of the single
+ * hand comes on top (`margin`). Practice, Play, lessons and the tutor all go by this.
+ *
+ * The other lines are twice what one player could still win by changing all of their play, a stand-in: what single actions are off
+ * by has been measured only where it says so. Where the figures come from:
+ * - Flops, 3 players: the exact check found 2 to 4% (changing the flop play only). PROVISIONAL until single actions are measured.
+ * - Flops, 4 and more players: NOT GRADED until a second, dry flop (Kd7c2s) is measured. To switch it on, put 0.15 in place of the null under
+ *   `stored`: on JhTh8c with 4 players, 1 to 3% of the answers marked at that line were fine by the judge, and about 70% of the mistakes
+ *   that cost over 10% of the pot were found. That is the one figure here measured on single actions. 5 and more: not measured.
+ * - Flops solved on the device: 5% and more left after 40,000 rounds. Not graded.
+ * - Turns, 3 players: about 1% by the exact check; 2.5% is kept, since other turns were only checked roughly.
+ * - Turns, 4 and more players, stored: not measured by the exact check. The worst of three such turns with 3 players was 3.6%.
+ * - Rivers: nearly exact, but with no floor a river 0.2% from the end marked 5.6% of answers wrongly by a longer solve.
+ * - Turns and rivers solved on the device: `gain` is the measured figure for that much work, and always the larger one on turns.
+ *   examples/crowdgrade.rs graded answers this way against long solves: at most 0.17% were marked wrongly.
  */
-const LEAST = 0.02;
+export const DOUBT = {
+  stored: { 1: { 3: 0.08, 4: null }, 2: { 3: 0.05, 4: 0.072 }, 3: { 3: 0.04, 4: 0.04 } },
+  device: { 1: { 3: null, 4: null }, 2: { 3: 0.05, 4: 0.05 }, 3: { 3: 0.04, 4: 0.04 } },
+};
+/** The entry for a street; the last column stands for "4 or more", two players use the first. */
+export const doubtOf = (street, many, here) => DOUBT[here ? "device" : "stored"][street][many > 3 ? 4 : 3];
+const NEVER = 99; // times the pot: no action loses that much
 /**
  * The line between "worse" and "too close to call". The solve leaves each player up to `gain` bb on average, and a
  * single hand can carry more than its share of that, so twice the gain is allowed for, plus two standard errors of
@@ -320,7 +349,7 @@ export function judge(ev, limits, i) {
 
 /* ---------- counting ---------- */
 
-const KINDS = [["strong", "Two pair or better"], ["top", "Top pair or overpair"], ["pair", "Weaker pairs"], ["draw", "Straight and flush draws"], ["air", "Nothing yet"]];
+const KINDS = [["strong", "Two pair or better"], ["top", "Good top pair or overpair"], ["pair", "Smaller pair or weaker top pair"], ["draw", "Straight and flush draws"], ["air", "Nothing yet"]];
 export const kindNames = (street) => KINDS.map(([k, t]) => [k, k === "air" && street === 3 ? "Nothing" : t]).filter(([k]) => k !== "draw" || street < 3);
 const sorts = new Map();
 /** Which of the kinds above every combo is on a board. */

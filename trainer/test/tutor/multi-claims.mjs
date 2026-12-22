@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import { cards as C, load, model as M, stop } from "./app.mjs";
 
 const L = await load("multiway-lib.js");
+const { DOUBT } = L;
 const MW = await load("multiway.js");
 const S = await load("multiway-solve.js");
 const { why } = await load("why.js");
@@ -87,30 +88,39 @@ export function truth(d, rnd = dice(1)) {
   const reach = v.bets[v.p] + pay; // chips above this are not the player's to win
   const win = v.pot - sum(v.bets.map((b) => Math.max(0, b - reach)));
   const rich = foes.filter((q) => v.stacks[q] > 0.005).length + (mine - pay > 0.005 ? 1 : 0);
-  const gain = Math.max(v.gain, 0.02) * v.data.pot;
+  const many = v.data.nodes[0].in.filter(Boolean).length;
+  const line = DOUBT[v.solvedHere ? "device" : "stored"][v.board.length - 2][many > 3 ? 4 : 3];
+  const gain = Math.max(v.gain, line / 2) * v.data.pot;
   return {
     v, x, foes, behind, called, pay, win, need: pay > 0 ? pay / (win + pay) : null, over: !behind.length && (v.board.length === 5 || rich < 2),
-    limits: x.noise.map((z) => Math.max(0.05, 2 * gain + 2 * z)), kind: KIND(C.combo(...d.hero.cards), v.board), does: doing(v), eq: dealt(v, d.hero.cards, rnd),
+    many, rough: line === null, limits: x.noise.map((z) => (line === null ? Infinity : Math.max(0.05, 2 * gain + 2 * z))), kind: KIND(C.combo(...d.hero.cards), v.board), does: doing(v), eq: dealt(v, d.hero.cards, rnd),
     names: (l) => l.map((q) => pot.names[q]).join(", ").replace(/, ([^,]*)$/, " and $1"),
   };
 }
 
 const num = (t) => Number(t.replace("\u2212", "-"));
 const figs = (t) => [...t.matchAll(/(\d+)%/g)].map((m) => +m[1] / 100);
-const WORD = { strong: "hands of two pair or better", top: "top pairs and overpairs", pair: "weaker pairs", draw: "straight and flush draws", air: "hands with nothing" };
+const WORD = { strong: "hands of two pair or better", top: "good top pairs and overpairs", pair: "smaller pairs and weaker top pairs", draw: "straight and flush draws", air: "hands with nothing" };
 const which = (t) => Object.keys(WORD).filter((k) => t.includes(WORD[k]));
 const label = (d, i) => { const t = M.actLabel(d.acts[i], { pot: d.pot }); return t[0].toLowerCase() + t.slice(1); };
 const ING = { f: "folding", x: "checking", c: "calling", b: "betting", r: "raising" };
 /** The dearest action a word stands for. */
 const worth = (d, w) => Math.max(...d.acts.map((a, i) => (label(d, i) === w.toLowerCase() || ING[a.t] === w.toLowerCase() ? d.ev[i] : -Infinity)));
 const top = (d) => Math.max(...d.ev);
+const COUNT = ["", "", "two", "three", "four", "five", "six", "seven", "eight"];
+const ROUND = ["flop", "turn", "river"];
 /** [kind, pattern, (match, truth, decision, the action explained) -> is it so?] */
 const LINES = [
   ["a real gap", /^(.+) is worth (\S+) bb, (.+) (\S+)\. This solution can tell actions apart from about (\S+) bb, so the gap is real\.$/, (m, t, d, i) =>
     near(num(m[2]), top(d), 0.006) && near(worth(d, m[1]), top(d), 1e-9) && m[3] === label(d, i) && near(num(m[4]), t.x.ev[i], 0.006) && near(num(m[5]), t.limits[i], 0.006) && top(d) - t.x.ev[i] > t.limits[i]],
-  ["too close", /^Too close to call: (\w+) is worth (\S+) bb and (\w+) (\S+)\. This solution cannot tell differences under (\S+) bb\.$/, (m, t, d) => {
+  ["too close", /^Too close to call: (\w+) is worth (\S+) bb and (\w+) (\S+)\. With (\w+) players on the (\w+), this solution cannot tell differences under (\S+) bb\.$/, (m, t, d) => {
     const [a, b] = [worth(d, m[1]), worth(d, m[3])];
-    return near(num(m[2]), a, 0.006) && near(num(m[4]), b, 0.006) && near(a, top(d), 1e-9) && d.acts.some((x, i) => ING[x.t] === m[3] && t.x.ev[i] === b && a - b <= t.limits[i] && near(num(m[5]), t.limits[i], 0.006));
+    if (t.rough || COUNT[t.many] !== m[5] || ROUND[t.v.board.length - 3] !== m[6]) return false;
+    return near(num(m[2]), a, 0.006) && near(num(m[4]), b, 0.006) && near(a, top(d), 1e-9) && d.acts.some((x, i) => ING[x.t] === m[3] && t.x.ev[i] === b && a - b <= t.limits[i] && near(num(m[7]), t.limits[i], 0.006));
+  }],
+  ["too rough", /^Uncertain: with (\w+) players on the (\w+), our solution is too rough to say which choice is right\. It would (\w+) (\d+)% of the time\.$/, (m, t, d) => {
+    const does = sum(d.acts.map((a, i) => (says(a) === (m[3] === "bet" ? "raise" : m[3]) ? t.x.freq[i] : 0)));
+    return near(+m[4] / 100, does) && !(m[3] === "bet" && t.pay) && t.rough && COUNT[t.many] === m[1] && ROUND[t.v.board.length - 3] === m[2];
   }],
   ["two values", /^(\w+) is worth (\S+) bb, (\w+) (\S+)\.$/, (m, t, d) => near(num(m[2]), worth(d, m[1]), 0.006) && near(num(m[4]), worth(d, m[3]), 0.006) && near(worth(d, m[1]), top(d), 1e-9) && m[1].toLowerCase() !== m[3]],
   ["equity against all", /^You have (.+)\. Dealt out against (.+?)( together)? it wins about (\d+)% of the time(?:, and the price alone asks for (\d+)%|; an equal share would be (\d+)%)\.$/, (m, t, d) =>
@@ -131,7 +141,7 @@ const TIPS = [
   ["rule: strong hands raise", /^With several players in, strong hands raise more/, (m, t) => t.pay > 0 && t.foes.length > 1 && t.kind === "strong" && t.does.strong.raise > t.does.all.raise + 0.09 && near(figs(m.input)[0], t.does.strong.raise) && near(figs(m.input)[1], t.does.all.raise)],
   ["rule: strong hands call", /^A strong hand does not have to raise/, (m, t) => t.pay > 0 && t.kind === "strong" && near(figs(m.input)[0], t.does.strong.call) && t.does.strong.call > 0.49],
   ["rule: weak hands fold", /^A bet into several players is a warning/, (m, t) => t.pay > 0 && which(m.input)[0] === t.kind && ["pair", "air"].includes(t.kind) && near(figs(m.input)[0], t.does[t.kind].fold) && t.does[t.kind].fold > 0.59],
-  ["rule: draws go on", /^Draws can go on where weaker pairs cannot/, (m, t) => t.pay > 0 && t.v.board.length < 5 && near(figs(m.input)[0], t.does.draw.fold) && near(figs(m.input)[1], t.does.pair.fold) && t.does.pair.fold > t.does.draw.fold + 0.09],
+  ["rule: draws go on", /^Draws can go on where smaller pairs and weaker top pairs cannot/, (m, t) => t.pay > 0 && t.v.board.length < 5 && near(figs(m.input)[0], t.does.draw.fold) && near(figs(m.input)[1], t.does.pair.fold) && t.does.pair.fold > t.does.draw.fold + 0.09],
   ["rule: exact price", /^When your call ends the betting, the price is exact\. Call when you win at least (\d+)%/, (m, t) => t.pay > 0 && t.over && near(+m[1] / 100, t.need, 0.006)],
   ["rule: players behind", /^With players left behind you, a call can still be raised.* count (your outs|the hands you beat)\.$/, (m, t) => t.pay > 0 && t.behind.length > 0 && (m[1] === "your outs") === t.v.board.length < 5],
   ["rule: beat them all", /^You have to beat every hand still in/, (m, t) => t.pay > 0 && t.foes.length > 1],
@@ -146,7 +156,7 @@ const TIPS = [
 const judge = (text, list, t, d, i) => {
   for (const [kind, re, f] of list) {
     const m = re.exec(text);
-    if (m) return { kind, ok: !!f(m, t, d, i), text };
+    if (m) return { kind, ok: !!f(m, t, d, i) && !(t.rough && /^rule/.test(kind) && /\bHere .* of the time/.test(text)), text };
   }
   return { kind: "unknown", ok: false, text };
 };
