@@ -265,7 +265,7 @@ function feedback(e, { onSimilar, onStar, brief } = {}) {
   const { d, i, g } = e;
   const opt = settings();
   const top = d.freq.indexOf(Math.max(...d.freq));
-  const cost = g.loss !== null ? (g.loss < 0.005 ? "No EV lost" : `Costs ${g.loss.toFixed(2)} bb, ${pct(g.loss / d.pot, g.loss / d.pot < 0.1 ? 1 : 0)} of the pot`) : `The solver does this ${d.freq[i] < 0.005 ? "almost never" : pct(d.freq[i]) + " of the time"}`;
+  const cost = g.loss !== null ? (g.loss < 0.005 ? "No EV lost" : g.score === 100 ? `Too close to matter: ${g.loss.toFixed(2)} bb` : `Costs ${g.loss.toFixed(2)} bb, ${pct(g.loss / d.pot, g.loss / d.pot < 0.1 ? 1 : 0)} of the pot`) : `The solver does this ${d.freq[i] < 0.005 ? "almost never" : pct(d.freq[i]) + " of the time"}`;
   const why = h("div.pr-why");
   const flip = h("p");
   const say = () => fill(why, explain(d, i).map((t) => h("p", t)), flip);
@@ -341,15 +341,21 @@ function trainer(el, { mode, d: chosen, title, exit }) {
         s !== null && h("span", { title: "Average score" }, h("b", s), h("small", " / 100")),
         run.streak > 2 && h("span", { title: "Right answers in a row" }, `${run.streak} in a row`),
         run.lost > 0.004 && settings().showEv && h("span.pr-lost", { title: "EV lost after the flop" }, `${signed(-run.lost)} bb`)),
-      h("button.btn.small.quiet", { type: "button", "aria-label": "Practice settings", title: "Practice settings", "aria-expanded": String(!menu.hidden), onclick: () => ((menu.hidden = !menu.hidden), paintMenu(), paintBar()) }, icon(GEAR)));
+      h("button.btn.small.quiet", { type: "button", "aria-label": "Practice settings", title: "Practice settings", "aria-expanded": String(!menu.hidden), onclick: (ev) => toggleMenu(ev.detail === 0) }, icon(GEAR)));
+  };
+  const toggleMenu = (focus) => {
+    menu.hidden = !menu.hidden;
+    paintMenu();
+    paintBar();
+    if (focus) bar.lastChild.focus(); // the bar was drawn again
   };
   const paintMenu = () => {
     if (menu.hidden) return;
     const o = settings();
     const row = (t, c) => h("div.pr-set", h("span", t), c);
     const flag = (k, t) => row(t, seg([[false, "Off"], [true, "On"]], !!o[k], (v) => setSetting(k, v), t));
-    fill(menu, flag("autoNext", "Go on after a right answer"), flag("askConfidence", "Ask how sure I am"), flag("showEv", "Show EV"),
-      row("Time to answer", seg([[0, "Off"], [10, "10 s"], [20, "20 s"], [30, "30 s"]], o.timer || 0, (v) => setSetting("timer", v), "Time to answer")));
+    fill(menu, flag("autoNext", "Next hand by itself"), flag("askConfidence", "Ask how sure you are"), flag("showEv", "Show values (EV)"),
+      row("Time to decide", seg([[0, "None"], [10, "10 s"], [20, "20 s"], [30, "30 s"]], o.timer || 0, (v) => setSetting("timer", v), "Time to decide")));
   };
 
   const calm = () => {
@@ -369,7 +375,9 @@ function trainer(el, { mode, d: chosen, title, exit }) {
   };
   const trouble = (e) => {
     if (gone) return;
-    fill(stage, h("div.load", h("h2", "No more spots here"), h("p", e.message)));
+    const say = String(e?.message || "");
+    const text = /fetch|import|network/i.test(say) ? "Check your connection and try again. Your answers so far are safe." : /^[A-Z]/.test(say) && !/Error/.test(say) ? say : "The solver could not make this one. Try again.";
+    fill(stage, h("div.load", { role: "alert" }, h("h2", "No spot this time"), h("p", text)));
     fill(fb);
     fill(dock, btn(".main", "Try again", () => (feed ? next() : newHand())), btn("", "Choose another drill", finish));
   };
@@ -380,8 +388,8 @@ function trainer(el, { mode, d: chosen, title, exit }) {
     root.classList.remove("done");
     fill(stage, h("div.pr-spot", h("b", d.title), h("span.soft", story(d))), pokerTable(d));
     fill(fb, wideHint(d));
-    now = { d, at: performance.now() };
-    fill(dock, h("div.acts", d.acts.map((a, i) => h("button.act", { type: "button", class: i > 0 && actColor(a, d.acts) === "var(--bet1)" ? "pale" : "", style: { "--c": actColor(a, d.acts) }, onclick: () => pickAct(i) },
+    now = { d, at: (changed = performance.now()) };
+    fill(dock, h("div.acts", d.acts.map((a, i) => h("button.act", { type: "button", class: i > 0 && actColor(a, d.acts) === "var(--bet1)" ? "pale" : "", style: { "--c": actColor(a, d.acts) }, onclick: (ev) => !quick(ev) && pickAct(i) },
       actLabel(a, { pot: potOf(d) }), sub(d, a, i)))));
     const secs = settings().timer;
     if (secs) {
@@ -403,6 +411,9 @@ function trainer(el, { mode, d: chosen, title, exit }) {
   };
   const wideHint = (d) => h("div.pr-wide", h("h3", "How you got here"), h("ol.pr-facts", d.history.filter((x) => !/ folds$/.test(x)).map((t) => h("li", t)), !d.history.some((x) => !/ folds$/.test(x)) && h("li", d.history.length ? "Everyone folds to you." : "You are first to act.")));
 
+  // The answers and Next share one place on a phone, so the second half of a double tap must do nothing.
+  let changed = 0;
+  const quick = (ev) => ev?.detail > 0 && performance.now() - changed < 300;
   function pickAct(i) {
     if (!now || now.e || !now.d.acts[i]) return;
     if (!settings().askConfidence) return answer(i);
@@ -418,6 +429,7 @@ function trainer(el, { mode, d: chosen, title, exit }) {
     const { d, at } = now;
     const e = run.add(d, i, { ...extra, ms: Math.round(performance.now() - at) });
     now = { d, e };
+    changed = performance.now();
     const good = e.g.score === 100;
     root.classList.add("done");
     paintBar();
@@ -438,7 +450,8 @@ function trainer(el, { mode, d: chosen, title, exit }) {
   // Reading the feedback stops the automatic step.
   fb.addEventListener("pointerdown", () => clearTimeout(auto));
 
-  function onward() {
+  function onward(ev) {
+    if (quick(ev)) return;
     calm();
     if (mode === "hand") return goOnHand();
     if (length && run.all.length >= length) return finish();
@@ -569,6 +582,7 @@ function trainer(el, { mode, d: chosen, title, exit }) {
 
   const onKey = (ev) => {
     if (ev.metaKey || ev.ctrlKey || ev.altKey || ev.repeat || ev.target.closest?.("input,textarea,select,[role=dialog],dialog")) return;
+    if (ev.key === "Escape" && !menu.hidden) return ev.preventDefault(), toggleMenu(true);
     const onButton = ev.target.closest?.("button,a,summary");
     if (ev.key === " " || ev.key === "Enter") {
       // Inside the table or feedback, a focused button keeps its own meaning.
@@ -639,19 +653,20 @@ function picker(el) {
   const weak = found.leaks.filter((l) => l.drill && l.drill !== "full-hand" && drill(l.drill)?.available !== false && drill(l.drill)).slice(0, 3);
   const mine = customDrills();
   const form = h("div");
-  const build = btn(".small", "Build a drill", () => (form.firstChild ? fill(form) : fill(form, builder((spec) => {
+  const build = btn(".small", "Build a drill", () => (form.firstChild ? fill(form) : (fill(form, builder((spec) => {
     const id = saveSpec(spec, "me");
     play(drill("custom-" + id));
-  }, () => fill(form)))));
+  }, () => (fill(form), build.focus()))), form.scrollIntoView({ block: "start" }))));
   const groups = [...new Set(DRILLS.map((d) => d.group))];
 
   fill(el,
-    h("div.head", h("h1", "Practice"), h("span.soft.num", goal > today ? `${today} of ${goal} spots today` : plural(today, "spot") + " today")),
+    h("div.head", h("h1", "Practice"), h("span.soft.num", goal > today ? `${today} of ${goal} hands today` : plural(today, "hand") + " today")),
     h("div.pr-start",
       h("button.pr-big", { type: "button", onclick: () => start(el, { mode: "endless", title: "Endless", exit: home }) }, h("b", "Endless"), h("span", all.length < 20 ? "Every kind of spot, one after another. It adapts as you play." : weak.length ? `Leans on what you miss most: ${lower(weak[0].title)}.` : "Every kind of spot, weighted to where you lose the most.")),
       h("div.pr-two",
         btn("", kept ? (due ? `Review mistakes, ${due} due` : "Review mistakes") : "Review mistakes", () => (kept ? start(el, { mode: "review", title: "Review", exit: home }) : toast("Nothing to review yet. Missed spots collect here."))),
         flops().length > 0 && btn("", "Play a full hand", () => start(el, { mode: "hand", title: "Full hand", exit: home })),
+        SCREENS.play && btn("", "Play against bots", () => go("play")),
         SCREENS.quickfire && btn("", "Quickfire skill games", () => go("quickfire"))),
       h("div.pr-len", h("span.soft", "Spots per run"), seg([[0, "No limit"], [10, "10"], [25, "25"], [50, "50"]], settings().setLength || 0, (v) => setSetting("setLength", v), "Spots per run"))),
     weak.length > 0 && h("section", h("h2", "Your weak spots"), h("div.pr-rows", weak.map((l) => h("div.pr-row", h("button", { type: "button", onclick: () => play(drill(l.drill)) },
@@ -736,7 +751,7 @@ function builder(onDone, onCancel) {
   } },
     h("label.pr-field", h("span", "Name"), h("input", { maxlength: "60", placeholder: "BB against late opens", oninput: (e) => (s.name = e.target.value) })),
     h("div.pr-field", h("span", "Street"), seg([["preflop", "Preflop"], ["flop", "Flop"], ["turn", "Turn"], ["river", "River"]], s.street, (v) => ((s.street = v), paint()), "Street")),
-    parts, err, h("div.wrap", h("button.btn.main", { type: "submit" }, "Save and play"), btn("", "Cancel", onCancel)));
+    h("p.soft", "Choose what matters to you. A row left empty allows everything."), parts, err, h("div.wrap", h("button.btn.main", { type: "submit" }, "Save and play"), btn("", "Cancel", onCancel)));
 }
 
 /** One stored answer, opened from another screen. */

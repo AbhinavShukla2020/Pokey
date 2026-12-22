@@ -1,6 +1,6 @@
 // The solver, from the page's side. One worker answers quick questions, the other one solves.
 
-function start(files) {
+export function start(files) {
   const url = new URL("./worker.js", import.meta.url);
   const w = new Worker(url);
   const wait = new Map();
@@ -34,6 +34,7 @@ function start(files) {
         w.postMessage({ id, req });
       }),
     stop: () => w.postMessage({ stop: id }),
+    end: () => w.terminate(),
   };
 }
 

@@ -32,9 +32,9 @@ function settingsPart() {
   return h("section", h("h2", "Settings"), h("div.set-list",
     h("label.set-row", h("span", h("b", "Daily goal"), h("span", "Hands you want to practise in a day")), goal),
     choice("stakes", "Your stakes", "The tutor shapes its advice to them. The solver's answers do not change.", ["NL2", "NL5", "NL10", "NL25", "NL50"].map((x) => [x, x])),
-    toggle("showEv", "Show values", "What each action is worth in bb, where the solver has it"),
+    toggle("showEv", "Show values", "What each action is worth in bb (its EV), where the solver has it"),
     toggle("autoNext", "Next hand by itself", "Moves on after a right answer"),
-    choice("timer", "Time to decide", "In practice", [[0, "None"], [10, "10 s"], [20, "20 s"], [40, "40 s"]]),
+    choice("timer", "Time to decide", "In practice", [[0, "None"], [10, "10 s"], [20, "20 s"], [30, "30 s"]]),
     toggle("askConfidence", "Ask how sure you are", "Shows which wrong ideas you trust most"),
     toggle("autoExplain", "Explain mistakes at once", "The tutor writes a short reason after each mistake")));
 }
