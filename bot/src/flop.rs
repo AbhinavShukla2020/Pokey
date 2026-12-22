@@ -12,7 +12,8 @@ use crate::solver::*;
 use rayon::prelude::*;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 /// Public runout classes that keep their own buckets: flush card, paired board, overcard, blank.
 const CLASSES: usize = 4;

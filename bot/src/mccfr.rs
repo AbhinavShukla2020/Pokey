@@ -11,7 +11,7 @@ use crate::rng::Rng;
 use rayon::prelude::*;
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering::*};
-use std::time::Instant;
+use crate::clock::Instant;
 
 const SLOTS: usize = 1 << 20;
 

@@ -1,0 +1,441 @@
+//! The solver as one function: a JSON request in, a JSON answer out. Runs in a browser worker as
+//! WebAssembly, and natively in tests and data builders.
+
+use pokey_bot::abstraction::{menu, menu_for, nearest, Abs};
+use pokey_bot::blueprint::Blueprint;
+use pokey_bot::cards::*;
+use pokey_bot::eval::{bit, eval, mask};
+use pokey_bot::game::{Action, Rake, State, BB};
+use pokey_bot::rng::Rng;
+use pokey_bot::solver::{Act, Lean, Sizes, Solver, Spot, Step};
+use serde_json::{json, Value};
+use std::time::Duration;
+
+type Res<T> = Result<T, String>;
+
+#[derive(Default)]
+pub struct Engine {
+    bp: Option<Blueprint>,
+    solver: Option<Solver>,
+    exploit: f32,
+}
+
+fn num(v: &Value, k: &str, or: f64) -> f64 {
+    v[k].as_f64().unwrap_or(or)
+}
+
+fn chips(x: f64) -> i32 {
+    (x * BB as f64).round() as i32
+}
+
+fn bb(x: i32) -> f64 {
+    x as f64 / BB as f64
+}
+
+fn round(x: f32, k: f32) -> f64 {
+    ((x * k).round() / k) as f64
+}
+
+fn cards(v: &Value) -> Res<Vec<Card>> {
+    match v {
+        Value::Null => Ok(vec![]),
+        Value::String(s) if s.is_empty() => Ok(vec![]),
+        Value::String(s) => parse_cards(s),
+        _ => Err("cards must be text like AhKd".into()),
+    }
+}
+
+/// A range given as text, as 169 class weights, or as [combo, weight] pairs.
+fn range(v: &Value) -> Res<Range> {
+    match v {
+        Value::String(s) => parse_range(s),
+        Value::Array(a) if a.len() == 169 && a[0].is_number() => {
+            let mut r: Range = vec![0.0; NC];
+            (0..NC).for_each(|c| r[c] = a[CLASS[c] as usize].as_f64().unwrap_or(0.0) as f32);
+            Ok(r)
+        }
+        Value::Array(a) => {
+            let mut r: Range = vec![0.0; NC];
+            for x in a {
+                let i = x[0].as_u64().ok_or("bad range entry")? as usize;
+                *r.get_mut(i).ok_or("bad range entry")? = x[1].as_f64().unwrap_or(0.0) as f32;
+            }
+            Ok(r)
+        }
+        _ => Err("missing range".into()),
+    }
+}
+
+fn rake(v: &Value) -> Rake {
+    match v["rake"].as_str() {
+        Some("none") => Rake::NONE,
+        _ => Rake::MICRO,
+    }
+}
+
+fn act_json(a: &Act, facing: bool) -> Value {
+    match a {
+        Act::Fold => json!({"t": "f"}),
+        Act::Call => json!({"t": if facing { "c" } else { "x" }}),
+        Act::To(x) => json!({"t": if facing { "r" } else { "b" }, "to": bb(*x)}),
+    }
+}
+
+impl Engine {
+    pub fn load(&mut self, bytes: &[u8]) -> Res<()> {
+        self.bp = Some(Blueprint::parse(bytes).map_err(|e| e.to_string())?);
+        Ok(())
+    }
+
+    pub fn call(&mut self, req: &str) -> String {
+        let out = serde_json::from_str::<Value>(req).map_err(|e| e.to_string()).and_then(|v| self.route(&v));
+        match out {
+            Ok(v) => v.to_string(),
+            Err(e) => json!({"error": e}).to_string(),
+        }
+    }
+
+    fn route(&mut self, v: &Value) -> Res<Value> {
+        match v["op"].as_str().unwrap_or("") {
+            "preflop" => self.preflop(v),
+            "solve" => self.start(v),
+            "more" => self.more(v),
+            "node" => self.node(v),
+            "exploit" => self.lean(v),
+            "equity" => equity(v),
+            "names" => Ok(json!({
+                "classes": (0..169).map(class_name).collect::<Vec<_>>(),
+                "combos": (0..NC).map(|i| [COMBOS[i].0, COMBOS[i].1]).collect::<Vec<_>>(),
+            })),
+            x => Err(format!("unknown request {x}")),
+        }
+    }
+
+    /// Walk a preflop line and describe the decision at its end, with every seat's range so far.
+    fn preflop(&self, v: &Value) -> Res<Value> {
+        let bp = self.bp.as_ref().ok_or("the preflop strategy has not been loaded")?;
+        let stacks: Vec<i32> = match v["stacks"].as_array() {
+            Some(a) => a.iter().map(|x| chips(x.as_f64().unwrap_or(100.0))).collect(),
+            None => vec![chips(num(v, "stack", 100.0)); num(v, "players", 6.0) as usize],
+        };
+        if !(2..=9).contains(&stacks.len()) || stacks.iter().any(|&x| x < BB) {
+            return Err("need 2 to 9 players with at least 1 bb each".into());
+        }
+        let mut s = State::new(&stacks);
+        let n = stacks.len();
+        let mut reach = vec![[1.0f32; 169]; n];
+        let mut known = true;
+        let mut log = vec![];
+        for x in v["line"].as_array().into_iter().flatten() {
+            if s.done || s.street > 0 {
+                return Err("the line goes on after preflop is over".into());
+            }
+            let t = x.as_str().unwrap_or("");
+            let a = match t.as_bytes().first() {
+                Some(b'f') => Action::Fold,
+                Some(b'c') | Some(b'x') => Action::Call,
+                Some(b'r') => Action::RaiseTo(t[1..].parse::<f64>().map(chips).unwrap_or(s.min_to())),
+                Some(b'a') => Action::RaiseTo(s.max_to()),
+                _ => return Err(format!("unknown action {t}")),
+            };
+            let a = s.legalize(a);
+            let p = s.to_act as usize;
+            let m = menu_for(&s, a);
+            let i = nearest(&s, &m, a);
+            for (c, r) in reach[p].iter_mut().enumerate() {
+                match bp.strategy(&s, &m, c) {
+                    // A limp, or anything else the strategy never does, keeps a sliver of range.
+                    Some(q) => *r *= q[i].max(0.0),
+                    None => known = false,
+                }
+            }
+            log.push(json!({"seat": p, "a": match a {
+                Action::Fold => json!({"t": "f"}),
+                Action::Call => json!({"t": if s.to_call() > 0 { "c" } else { "x" }, "to": bb(s.to_call() + s.bet[p])}),
+                Action::RaiseTo(x) => json!({"t": "r", "to": bb(x), "allin": x >= s.max_to()}),
+            }}));
+            s.apply(a);
+        }
+        let seats: Vec<Value> = (0..n)
+            .map(|q| json!({
+                "stack": bb(s.stack[q]), "bet": bb(if s.street == 0 { s.bet[q] } else { 0 }), "in": bb(s.total[q]),
+                "folded": !s.is_live(q), "allin": s.allin >> q & 1 == 1,
+                "reach": reach[q].iter().map(|&x| round(x, 1e4)).collect::<Vec<_>>(),
+            }))
+            .collect();
+        let over = s.done || s.street > 0;
+        let mut out = json!({
+            "over": over, "pot": bb(s.pot()), "seats": seats, "log": log, "known": known, "raises": s.pf_raises,
+        });
+        if over {
+            return Ok(out);
+        }
+        let big = v["big"].as_bool().unwrap_or(false);
+        let m = if big { pokey_bot::abstraction::menu_sized(&s, true) } else { menu(&s) };
+        let ph = pokey_bot::abstraction::phantom(&s, &m);
+        out["seat"] = json!(s.to_act);
+        out["toCall"] = json!(bb(s.to_call()));
+        out["minTo"] = json!(bb(s.min_to()));
+        out["maxTo"] = json!(bb(s.max_to()));
+        out["acts"] = (0..m.n)
+            .filter(|&i| Some(i) != ph)
+            .map(|i| match m.act[i] {
+                Action::Fold => json!({"t": "f"}),
+                Action::Call => json!({"t": if s.to_call() > 0 { "c" } else { "x" }, "to": bb(s.to_call() + s.bet[s.to_act as usize])}),
+                Action::RaiseTo(x) => json!({"t": "r", "to": bb(x), "allin": m.abs[i] == Abs::AllIn}),
+            })
+            .collect();
+        out["grid"] = (0..169)
+            .map(|c| match bp.strategy(&s, &m, c) {
+                Some(q) => {
+                    let keep: Vec<f32> = (0..m.n).filter(|&i| Some(i) != ph).map(|i| q[i]).collect();
+                    let sum: f32 = keep.iter().sum();
+                    json!(keep.iter().map(|x| round(if sum > 0.0 { x / sum } else { 0.0 }, 1e3)).collect::<Vec<_>>())
+                }
+                None => Value::Null,
+            })
+            .collect();
+        Ok(out)
+    }
+
+    fn start(&mut self, v: &Value) -> Res<Value> {
+        self.solver = None;
+        self.exploit = 0.0;
+        let board = cards(&v["board"])?;
+        if !(4..=5).contains(&board.len()) {
+            return Err("live solving needs a turn or a river board".into());
+        }
+        let pair = |k: &str, or: f64| match &v[k] {
+            Value::Array(a) => [0, 1].map(|i| chips(a.get(i).and_then(|x| x.as_f64()).unwrap_or(or))),
+            x => [chips(x.as_f64().unwrap_or(or)); 2],
+        };
+        let fr = |k: &str, or: &[f32]| -> Vec<f32> {
+            v["sizes"][k].as_array().map_or(or.to_vec(), |a| a.iter().filter_map(|x| x.as_f64()).map(|x| x as f32).collect())
+        };
+        let turn = board.len() == 4;
+        let sizes = Sizes {
+            bet: [vec![], fr("turnBet", &[0.5, 1.0]), fr("riverBet", if turn { &[0.75] } else { &[0.33, 0.75, 1.3] })],
+            raise: [vec![], fr("turnRaise", &[0.75]), fr("riverRaise", &[0.75])],
+            allin_spr: num(v, "allinSpr", if turn { 1.5 } else { 2.5 }) as f32,
+            max_raises: num(v, "maxRaises", if turn { 2.0 } else { 3.0 }) as u8,
+        };
+        let spot = Spot {
+            board,
+            pot: chips(num(v, "pot", 0.0)),
+            stacks: pair("stack", 100.0),
+            bets: pair("bets", 0.0),
+            to_act: num(v, "toAct", 0.0) as usize & 1,
+            raises: num(v, "raises", 0.0) as u8,
+            ranges: [range(&v["ranges"][0])?, range(&v["ranges"][1])?],
+            rake: rake(v),
+        };
+        if spot.pot <= 0 {
+            return Err("the pot must be positive".into());
+        }
+        let line: Vec<Act> = v["line"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|x| match x["t"].as_str() {
+                Some("f") => Act::Fold,
+                Some("c") | Some("x") => Act::Call,
+                _ => Act::To(chips(num(x, "to", 0.0))),
+            })
+            .collect();
+        let s = Solver::new(spot, &sizes, &line).ok_or("one of the ranges is empty on this board")?;
+        let mb = s.memory() as f64 / 1e6;
+        if mb > num(v, "maxMb", 900.0) {
+            return Err(format!("this spot would need {mb:.0} MB; use tighter ranges"));
+        }
+        self.solver = Some(s);
+        Ok(json!({"mb": mb.round()}))
+    }
+
+    /// Solve a little longer. Returns how far the result still is from equilibrium.
+    fn more(&mut self, v: &Value) -> Res<Value> {
+        let s = self.solver.as_mut().ok_or("nothing is being solved")?;
+        let ex = s.solve(num(v, "iters", 25.0) as u32, Duration::from_secs_f64(num(v, "ms", 5000.0) / 1000.0), 0.0);
+        self.exploit = ex;
+        Ok(json!({"iters": s.iters, "exploit": ex, "ev": [round(s.ev(0) / BB as f32, 1e3), round(s.ev(1) / BB as f32, 1e3)]}))
+    }
+
+    /// Best answer to an opponent who leans away from equilibrium.
+    fn lean(&mut self, v: &Value) -> Res<Value> {
+        let s = self.solver.as_mut().ok_or("nothing is being solved")?;
+        let l = Lean {
+            bet: num(v, "bet", 0.0) as f32,
+            fold: num(v, "fold", 0.0) as f32,
+            raise: num(v, "raise", 0.0) as f32,
+            trust: num(v, "trust", 0.85) as f32,
+        };
+        s.exploit(num(v, "foe", 1.0) as usize & 1, l, num(v, "iters", 200.0) as u32, Duration::from_secs_f64(num(v, "ms", 6000.0) / 1000.0));
+        Ok(json!({"iters": s.iters, "ev": [round(s.ev(0) / BB as f32, 1e3), round(s.ev(1) / BB as f32, 1e3)]}))
+    }
+
+    fn node(&self, v: &Value) -> Res<Value> {
+        let s = self.solver.as_ref().ok_or("nothing is being solved")?;
+        let steps: Vec<Step> = v["steps"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|x| match x {
+                Value::String(c) => parse_cards(c).map(|c| Step::Card(c[0])),
+                x => Ok(Step::Act(x.as_u64().unwrap_or(99) as usize)),
+            })
+            .collect::<Res<_>>()?;
+        let pr = s.probe(&steps).ok_or("that line ends the hand, or leads to a card solved as another suit")?;
+        let facing = pr.acts[0] == Act::Fold;
+        Ok(json!({
+            "player": pr.player,
+            "acts": pr.acts.iter().map(|a| act_json(a, facing)).collect::<Vec<_>>(),
+            "put": [bb(pr.put[0]), bb(pr.put[1])],
+            "before": bb(pr.before),
+            "hands": pr.hands.iter().map(|h| json!([
+                h.combo, round(h.reach, 1e4),
+                h.strategy.iter().map(|&x| round(x, 1e3)).collect::<Vec<_>>(),
+                // Money already put in is gone whatever we do now: show values from this decision on.
+                h.values.iter().map(|&x| round((x + pr.put[pr.player] as f32) / BB as f32, 1e2)).collect::<Vec<_>>(),
+            ])).collect::<Vec<_>>(),
+        }))
+    }
+}
+
+/// Equity of one range against another on any board, for the total and for every combo.
+fn equity(v: &Value) -> Res<Value> {
+    let board = cards(&v["board"])?;
+    let (a, b) = (range(&v["a"])?, range(&v["b"])?);
+    let dead = mask(&board) | mask(&cards(&v["dead"])?);
+    let list = |r: &Range| (0..NC).filter(|&i| r[i] > 1e-3 && dead & (bit(COMBOS[i].0) | bit(COMBOS[i].1)) == 0).collect::<Vec<_>>();
+    let (la, lb) = (list(&a), list(&b));
+    if la.is_empty() || lb.is_empty() {
+        return Err("one of the ranges is empty on this board".into());
+    }
+    let need = 5 - board.len();
+    let deck: Vec<Card> = (0..52).filter(|&c| dead & bit(c) == 0).collect();
+    let mut runs: Vec<u64> = vec![];
+    match need {
+        0 => runs.push(0),
+        1 => runs.extend(deck.iter().map(|&c| bit(c))),
+        2 if deck.len() * deck.len() / 2 * (la.len() + lb.len()) < 2_000_000 => {
+            for i in 0..deck.len() {
+                (0..i).for_each(|j| runs.push(bit(deck[i]) | bit(deck[j])));
+            }
+        }
+        _ => {
+            let mut rng = Rng::new(num(v, "seed", 7.0) as u64);
+            let n = (4_000_000 / (la.len() + lb.len())).clamp(400, 20_000);
+            for _ in 0..n {
+                let mut m = 0u64;
+                while m.count_ones() < need as u32 {
+                    m |= bit(deck[rng.below(deck.len())]);
+                }
+                runs.push(m);
+            }
+        }
+    }
+    let base = mask(&board);
+    let mut win = vec![0.0f64; NC];
+    let mut tot = vec![0.0f64; NC];
+    let mut order: Vec<(u32, usize)> = Vec::with_capacity(lb.len());
+    for run in runs {
+        let bd = base | run;
+        order.clear();
+        order.extend(lb.iter().filter_map(|&i| {
+            let h = bit(COMBOS[i].0) | bit(COMBOS[i].1);
+            (h & run == 0).then(|| (eval(bd | h), i))
+        }));
+        order.sort_unstable();
+        // Running weight below each strength, in total and per card, to take blockers out.
+        let mut mine: Vec<(u32, usize)> = la
+            .iter()
+            .filter_map(|&i| {
+                let h = bit(COMBOS[i].0) | bit(COMBOS[i].1);
+                (h & run == 0).then(|| (eval(bd | h), i))
+            })
+            .collect();
+        mine.sort_unstable();
+        let (mut all, mut by) = (0.0f64, [0.0f64; 52]);
+        for &(_, i) in &order {
+            let w = b[i] as f64;
+            all += w;
+            by[COMBOS[i].0 as usize] += w;
+            by[COMBOS[i].1 as usize] += w;
+        }
+        let (mut lt, mut lb_, mut le, mut leb) = (0.0f64, [0.0f64; 52], 0.0f64, [0.0f64; 52]);
+        let (mut p, mut q) = (0, 0);
+        for &(s, i) in &mine {
+            while p < order.len() && order[p].0 < s {
+                let (j, w) = (order[p].1, b[order[p].1] as f64);
+                lt += w;
+                lb_[COMBOS[j].0 as usize] += w;
+                lb_[COMBOS[j].1 as usize] += w;
+                p += 1;
+            }
+            while q < order.len() && order[q].0 <= s {
+                let (j, w) = (order[q].1, b[order[q].1] as f64);
+                le += w;
+                leb[COMBOS[j].0 as usize] += w;
+                leb[COMBOS[j].1 as usize] += w;
+                q += 1;
+            }
+            let (x, y) = (COMBOS[i].0 as usize, COMBOS[i].1 as usize);
+            let own = b[i] as f64;
+            let t = all - by[x] - by[y] + own;
+            let l = lt - lb_[x] - lb_[y];
+            // The same combo on the other side always ties with ours.
+            let e = le - leb[x] - leb[y] + own - l;
+            win[i] += l + e / 2.0;
+            tot[i] += t;
+        }
+    }
+    let (mut num_, mut den) = (0.0, 0.0);
+    for &i in &la {
+        num_ += a[i] as f64 * win[i];
+        den += a[i] as f64 * tot[i];
+    }
+    let full = v["combos"].as_bool().unwrap_or(false);
+    Ok(json!({
+        "equity": if den > 0.0 { num_ / den } else { 0.5 },
+        "combos": if full {
+            json!(la.iter().filter(|&&i| tot[i] > 0.0).map(|&i| json!([i, round((win[i] / tot[i]) as f32, 1e3)])).collect::<Vec<_>>())
+        } else { Value::Null },
+    }))
+}
+
+#[cfg(target_arch = "wasm32")]
+mod web {
+    use super::Engine;
+    use std::cell::RefCell;
+
+    thread_local!(static ENGINE: RefCell<Engine> = RefCell::default());
+
+    #[no_mangle]
+    pub extern "C" fn alloc(n: usize) -> *mut u8 {
+        Box::leak(vec![0u8; n].into_boxed_slice()).as_mut_ptr()
+    }
+
+    /// # Safety
+    /// `p` must come from [`alloc`] or [`call`] with the same length.
+    #[no_mangle]
+    pub unsafe extern "C" fn free(p: *mut u8, n: usize) {
+        drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(p, n)));
+    }
+
+    /// # Safety
+    /// `p` must point to `n` bytes written by the page.
+    #[no_mangle]
+    pub unsafe extern "C" fn load(p: *const u8, n: usize) -> i32 {
+        ENGINE.with(|e| e.borrow_mut().load(std::slice::from_raw_parts(p, n)).is_ok() as i32)
+    }
+
+    /// Answer a request; the result is a pointer and a length packed into 64 bits.
+    /// # Safety
+    /// `p` must point to `n` bytes of UTF-8 written by the page.
+    #[no_mangle]
+    pub unsafe extern "C" fn call(p: *const u8, n: usize) -> u64 {
+        let req = std::str::from_utf8(std::slice::from_raw_parts(p, n)).unwrap_or("");
+        let out = ENGINE.with(|e| e.borrow_mut().call(req)).into_bytes().into_boxed_slice();
+        let len = out.len();
+        (Box::leak(out).as_mut_ptr() as u64) << 32 | len as u64
+    }
+}

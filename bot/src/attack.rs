@@ -12,7 +12,8 @@ use crate::game::*;
 use crate::mccfr::{add, get, Store};
 use crate::rng::Rng;
 use rayon::prelude::*;
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 pub struct Setup<'a> {
     pub bk: &'a Buckets,

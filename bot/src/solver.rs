@@ -10,7 +10,8 @@ use crate::eval::{bit, eval, mask};
 use crate::game::Rake;
 use rayon::prelude::*;
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 /// Bet sizes as fractions of the pot, per street (flop, turn, river).
 #[derive(Clone, Debug)]

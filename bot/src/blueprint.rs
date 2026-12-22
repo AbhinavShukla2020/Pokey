@@ -25,28 +25,36 @@ impl Blueprint {
     pub fn save(&self, path: &Path) -> Result<()> {
         let tmp = path.with_extension("tmp");
         let mut w = GzEncoder::new(std::io::BufWriter::new(std::fs::File::create(&tmp)?), Compression::new(9));
-        w.write_all(MAGIC)?;
-        w.write_all(&(self.blocks.len() as u32).to_le_bytes())?;
-        let mut keys: Vec<_> = self.blocks.keys().copied().collect();
-        keys.sort_unstable();
-        for k in keys {
-            let b = &self.blocks[&k];
-            w.write_all(&k.to_le_bytes())?;
-            w.write_all(&[b.na, (b.p.len() / b.na as usize) as u8])?;
-            // Column order compresses better: neighbouring buckets play alike.
-            for a in 0..b.na as usize {
-                let col: Vec<u8> = b.p.iter().skip(a).step_by(b.na as usize).copied().collect();
-                w.write_all(&col)?;
-            }
-        }
+        w.write_all(&self.to_bytes())?;
         w.finish()?.flush()?;
         std::fs::rename(tmp, path)
     }
 
+    /// The uncompressed form, as read by [`Blueprint::parse`].
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut w = MAGIC.to_vec();
+        w.extend((self.blocks.len() as u32).to_le_bytes());
+        let mut keys: Vec<_> = self.blocks.keys().copied().collect();
+        keys.sort_unstable();
+        for k in keys {
+            let b = &self.blocks[&k];
+            w.extend(k.to_le_bytes());
+            w.extend([b.na, (b.p.len() / b.na as usize) as u8]);
+            // Column order compresses better: neighbouring buckets play alike.
+            (0..b.na as usize).for_each(|a| w.extend(b.p.iter().skip(a).step_by(b.na as usize)));
+        }
+        w
+    }
+
     pub fn load(path: &Path) -> Result<Blueprint> {
-        let bad = || Error::new(ErrorKind::InvalidData, "not a pokey-bot blueprint");
         let mut b = vec![];
         GzDecoder::new(std::fs::File::open(path)?).read_to_end(&mut b)?;
+        Blueprint::parse(&b)
+    }
+
+    /// Read the uncompressed form of a saved blueprint.
+    pub fn parse(b: &[u8]) -> Result<Blueprint> {
+        let bad = || Error::new(ErrorKind::InvalidData, "not a pokey-bot blueprint");
         let mut at = 0;
         let mut take = |n: usize| {
             at += n;
