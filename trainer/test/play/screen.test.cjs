@@ -24,7 +24,11 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   const answers = () => p.evaluate(() => import("/js/store.js").then((m) => m.all("sessions").flatMap((s) => s.hands)));
   const turn = () => p.waitForFunction(() => document.querySelector(".playdock .act:not([disabled])") || document.querySelector(".playdock .nexthand"));
   await p.goto(url + "#play");
+  // A table where opens are usually 4 bb: the sizes on offer start there.
+  await p.evaluate(() => import("/js/store.js").then((m) => m.put("meta", "settings", { ...m.get("meta", "settings"), opens: 4 })));
   await p.click(".playsit");
+  const taps = []; // what the dock still offers right after a tap
+  const firsts = []; // the sizes offered before anybody has raised
   // Play until a hand goes on after the first decision, then reload in the middle of it.
   let mid = null;
   for (let i = 0; i < 60 && !mid; i++) {
@@ -40,9 +44,18 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       mid = { mine, graded: d.stats.graded + d.stats.ungraded, answers: (await answers()).length, id: g.id };
       break;
     }
-    await p.locator(".playdock .act", { hasText: /call|check/i }).first().click().catch(() => {});
+    if (!g.h.street && !g.h.raises) firsts.push(await p.$$eval(".playsizes button", (l) => l.map((x) => +x.dataset.x)).then((l) => l[0] - 100 * g.h.log.filter((e) => e.t === "c").length));
+    const tap = await p.evaluate(() => {
+      const b = [...document.querySelectorAll(".playdock .act:not([disabled])")].find((x) => /call|check/i.test(x.textContent));
+      if (!b) return null;
+      b.click();
+      return { left: document.querySelectorAll(".playdock button:not([disabled]), .playdock input:not([disabled])").length, say: document.querySelector(".playsay").textContent };
+    });
+    if (tap) taps.push(tap);
     await p.waitForTimeout(300);
   }
+  ok(taps.length && taps.every((x) => x.left === 0 && /^You (call|check|limp)/.test(x.say)), "after a tap no button of the last decision is left to tap" + (taps.find((x) => x.left || !/^You/.test(x.say)) ? ": " + JSON.stringify(taps) : ""));
+  ok(firsts.every((x) => x === 300), "raises on offer fit a table with big opens" + (firsts.length ? "" : " (did not come up)"));
   ok(mid, "a hand goes on after a decision");
   if (mid) {
     await p.reload();
