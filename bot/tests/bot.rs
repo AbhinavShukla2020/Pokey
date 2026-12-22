@@ -1,6 +1,6 @@
 //! The bot must act legally and sensibly whatever the table does.
 
-use pokey_bot::{blueprint::Blueprint, bot::*, buckets::Buckets, cards::*, game::*, rng::Rng};
+use pokey_bot::{eval::{bit, mask}, blueprint::Blueprint, bot::*, buckets::Buckets, cards::*, game::*, rng::Rng};
 use std::path::Path;
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -249,4 +249,66 @@ fn never_folds_the_nuts() {
         assert!(d.action != Fold && d.mix.iter().all(|x| x.0 != Fold), "{d:?}");
         assert!((d.mix.iter().map(|x| x.1).sum::<f32>() - 1.0).abs() < 1e-3, "{d:?}");
     }
+}
+
+/// A limper is read as a typical limper: our own strategy never limps, so it has nothing to say.
+#[test]
+fn limpers_hold_limping_hands() {
+    let mut b = Bot::new(&BRAIN, quick(), 1);
+    b.new_hand(&[10000; 6], 5, cards("AhKd"));
+    b.on_action(Action::Call);
+    let w = |h: &str| { let c = cards(h); b.ranges[2][combo(c[0], c[1])] };
+    assert!(w("9c8c") > 5.0 * w("7s2d"), "{} {}", w("9c8c"), w("7s2d"));
+    assert!(w("9c8c") > w("AcAd") && w("AcAd") > w("7s2d"));
+}
+
+/// Three-way river, board Ks9h5d3c2s, about five big blinds to call into a pot of fifteen. We
+/// check, and a player with nothing but weak hands makes a bet that is in the solved tree but was
+/// never part of the solution. The answer has to come from a fresh solve, not from a corner of the
+/// tree that nobody trained: from there top pair was folded, in one run every time.
+#[test]
+fn surprise_bets_get_real_answers() {
+    use Action::*;
+    let set = Settings { multi_time: Duration::from_millis(1200), ..Default::default() };
+    for (hole, folds, seed) in [("AcKc", false, 0), ("AcKc", false, 1), ("QcJc", true, 0)] {
+        let mut b = Bot::new(&BRAIN, set.clone(), seed);
+        b.new_hand(&[4000; 6], 1, cards(hole));
+        [Fold, Fold, RaiseTo(500), Call, Fold, Call].iter().for_each(|&a| b.on_action(a));
+        for (k, street) in ["Ks9h5d", "3c", "2s"].iter().enumerate() {
+            b.on_board(&parse_cards(street).unwrap());
+            (0..3 * (k < 2) as usize).for_each(|_| b.on_action(Call));
+        }
+        b.ranges[1] = parse_range("AK,KQ,KJ,QQ,JJ,TT,QJ,JT,99,88").unwrap();
+        b.ranges[4] = parse_range("88,77,66,44,JT,T8,87,76,64").unwrap();
+        b.ranges[5] = parse_range("AA,AK,KQ,99,55,K9s,33").unwrap();
+        let dead = mask(&parse_cards("Ks9h5d3c2s").unwrap());
+        for r in &mut b.ranges {
+            r.iter_mut().zip(COMBOS.iter()).for_each(|(w, &(x, y))| if dead & (bit(x) | bit(y)) != 0 { *w = 0.0 });
+        }
+        b.decide();
+        b.on_action(Call);
+        b.on_action(RaiseTo(b.state.pot() * 33 / 100));
+        b.on_action(Call);
+        let d = b.decide();
+        let fold = d.mix.iter().find(|x| x.0 == Fold).map_or(0.0, |x| x.1);
+        assert!(if folds { fold > 0.8 } else { fold < 0.1 }, "{hole}, seed {seed}: {d:?}");
+    }
+}
+
+/// Five players in: a raise the solved tree may have no room for still narrows the raiser's range.
+#[test]
+fn a_raise_five_ways_is_read() {
+    use Action::*;
+    let mut b = Bot::new(&BRAIN, quick(), 1);
+    b.new_hand(&[10000; 6], 0, cards("AhKd"));
+    [Fold, RaiseTo(300), Call, Call, Call, Call].iter().for_each(|&a| b.on_action(a));
+    b.on_board(&parse_cards("Ks9h5d").unwrap());
+    b.decide();
+    b.on_action(RaiseTo(750));
+    let before = b.ranges[1].clone();
+    b.on_action(RaiseTo(2400));
+    [Fold, Fold, Fold].iter().for_each(|&a| b.on_action(a));
+    let share = |r: &[f32], h: &str| { let c = cards(h); r[combo(c[0], c[1])] / r.iter().sum::<f32>() };
+    let gain = |h: &str| share(&b.ranges[1], h) / share(&before, h);
+    assert!(gain("9c9d") > 2.0 * gain("7c6c"), "{} {}", gain("9c9d"), gain("7c6c"));
 }

@@ -110,14 +110,14 @@ struct Walker<'a> {
 /// Opponents play a uniformly random action this often. Rare lines (limps, odd sizes) therefore
 /// still get trained.
 const TREMBLE: [f32; 4] = [0.02, 0.02, 0.02, 0.02];
-/// How often an opponent limps by hand: mostly the middle of the deck by raw equity, plus a few
-/// strong hands played slowly. This is what limped pots look like at low stakes.
+/// How often an opponent limps by hand, with three or more players: the better two thirds by raw
+/// equity, strong hands as often as middling ones. Real limpers hold fewer strong hands, but a strategy
+/// trained on that raises limpers too freely and loses to anyone who limps aces to trap.
 fn limping() -> [f32; 169] {
     let pct = crate::buckets::preflop_percentiles();
     std::array::from_fn(|c| match pct[c] {
         x if x <= 0.35 => 0.0,
-        x if x < 0.94 => 0.12,
-        _ => 0.04,
+        _ => 0.12,
     })
 }
 
@@ -203,7 +203,7 @@ impl Walker<'_> {
                     add(x, sigma[a]);
                 }
             }
-            let limp = if s.street == 0 && s.raises == 0 && s.to_call() > 0 { self.limps[self.deal.bucket[who][0] as usize] } else { 0.0 };
+            let limp = if s.n > 2 && s.street == 0 && s.raises == 0 && s.to_call() > 0 { self.limps[self.deal.bucket[who][0] as usize] } else { 0.0 };
             let a = if limp > 0.0 && self.rng.f32() < limp {
                 1 // call
             } else if self.rng.f32() < TREMBLE[s.street as usize] {
