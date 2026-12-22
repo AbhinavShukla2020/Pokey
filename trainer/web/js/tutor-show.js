@@ -26,11 +26,11 @@ export const tidy = (t) => String(t || "").replace(/\s*\u2014\s*/g, ", ");
 
 // Heights in px of the parts under a picture's title; "sq" is a chart, as high as it is wide.
 const HOLES = {
-  range: () => ["sq", 76], ranges: () => [44, 22, "sq", 22, 38], makeup: (a, post) => [22, a.who && !/both|all/i.test(a.who) ? (post ? 220 : 308) : post ? 220 : 308, 22],
+  range: () => ["sq", 76], ranges: () => [50, 22, "sq", 22, 38], makeup: (a, post) => [22, a.who && !/both|all/i.test(a.who) ? (post ? 220 : 308) : post ? 220 : 308, 22],
   plays: (a, post) => [post ? 220 : 308, 76], hand: (a, post, n) => (n > 1 ? [24 + n * 38] : [12, 76]),
-  nextcard: () => [164, 22, 22], equity: () => [37, 38], odds: () => [40, 26, 26], line: (a, post, n, street) => [(street + 1) * 45 + street],
-  example: (a, post, n, street, fresh) => [...(post ? [37] : []), (a.kind || "opposite") === "opposite" && !a.drill ? 105 : 52],
-  solve: () => [44],
+  nextcard: () => [164, 22, 22], equity: () => [40, 38], odds: () => [40, 26, 26], line: (a, post, n, street) => [(street + 1) * 45 + street],
+  example: (a, post, n, street, fresh) => [...(post ? [40] : []), (a.kind || "opposite") === "opposite" && !a.drill ? 105 : 52],
+  solve: () => [40],
 };
 function skeleton(kind, a, ctx) {
   const d = ctx?.decision;
