@@ -28,7 +28,7 @@ fn cards(s: &str) -> [u8; 2] {
 fn fuzz_full_hands() {
     let mut r = Rng::new(11);
     for _ in 0..400 {
-        let n = 2 + r.below(5);
+        let n = 2 + r.below(7);
         let stacks: Vec<i32> = (0..n)
             .map(|_| {
                 let hi = [500, 4000, 10000, 30000][r.below(4)];
@@ -167,7 +167,7 @@ fn closing_call_updates_the_range() {
 #[test]
 fn multiway_pots() {
     use Action::*;
-    // Near the bot's normal 2.5 s. With 0.4 s about 1 answer in 50 here is off by a few percent or more.
+    // Far less than the bot normally takes, yet enough for these clear cases.
     let set = Settings { multi_time: Duration::from_millis(1500), flop_time: Duration::from_millis(200), time: Duration::from_millis(200), ..Default::default() };
     let start = |hole: &str, board: &str| {
         let mut b = Bot::new(&BRAIN, set.clone(), 3);
@@ -299,7 +299,9 @@ fn surprise_bets_get_real_answers() {
 #[test]
 fn a_raise_five_ways_is_read() {
     use Action::*;
-    let mut b = Bot::new(&BRAIN, quick(), 1);
+    // A bet and a raise is a rare line: in half a second hardly any hand has learned to raise there.
+    let set = Settings { multi_time: Duration::from_secs(3), ..quick() };
+    let mut b = Bot::new(&BRAIN, set, 1);
     b.new_hand(&[10000; 6], 0, cards("AhKd"));
     [Fold, RaiseTo(300), Call, Call, Call, Call].iter().for_each(|&a| b.on_action(a));
     b.on_board(&parse_cards("Ks9h5d").unwrap());
@@ -310,5 +312,8 @@ fn a_raise_five_ways_is_read() {
     [Fold, Fold, Fold].iter().for_each(|&a| b.on_action(a));
     let share = |r: &[f32], h: &str| { let c = cards(h); r[combo(c[0], c[1])] / r.iter().sum::<f32>() };
     let gain = |h: &str| share(&b.ranges[1], h) / share(&before, h);
-    assert!(gain("9c9d") > 2.0 * gain("7c6c"), "{} {}", gain("9c9d"), gain("7c6c"));
+    // Groups, because any one strong hand may well prefer to call.
+    let mean = |v: [&str; 6]| v.iter().map(|h| gain(h)).sum::<f32>() / 6.0;
+    let (strong, junk) = (mean(["9c9d", "5c5h", "5c5s", "KhQh", "KcJc", "Kc9c"]), mean(["7c6c", "8c7c", "4c4s", "JcTc", "QcJc", "6c6h"]));
+    assert!(strong > 2.0 * junk, "{strong} {junk}");
 }

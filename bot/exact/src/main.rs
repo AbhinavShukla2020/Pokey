@@ -121,6 +121,7 @@ fn main() {
             let spots = [
                 Spot { name: "dry", board: "Kh7d2c4s", put: 600, stacks: vec![3000; 3], ranges: ["77,44,KQs,KJs,KTs,A7s,87s,76s,A5s,JTs,QJs", "22,KQs,KJo,A7s,78s,65s,A3s,QTs,99", "KK,77,AKs,KQo,KJs,65s,A5s,QJs,JJ"].map(String::from).to_vec() },
                 Spot { name: "two-tone", board: "Qh8h4c2s", put: 600, stacks: vec![4000; 3], ranges: DRAWS.map(String::from).to_vec() },
+                Spot { name: "deep", board: "Qh8h4c2s", put: 600, stacks: vec![8600; 3], ranges: DRAWS.map(String::from).to_vec() },
                 Spot { name: "paired", board: "9s9d5hKc", put: 1000, stacks: vec![4000; 3], ranges: ["55,A9s,T9s,KQs,KJs,QJs,JTs,87s,77,A5s", "98s,KQs,KTs,AJs,QTs,66,88,76s", "KK,J9s,AKs,KJo,A5s,QJs,TT,87s"].map(String::from).to_vec() },
                 Spot { name: "flush, one short", board: "Jh9h5c3h", put: 700, stacks: vec![4000, 1500, 4000], ranges: ["55,JTs,KJs,A9s,AhKh,Ah2h,8h7h,QhTh,QTs,T8s,AhKd,AhQc", "99,QJs,J8s,KhQh,7h6h,T9s,AhTc,QTs,KTs", "JJ,AJs,KJo,Ah5h,KhTh,Th8h,AhKs,T8s,87s,TT"].map(String::from).to_vec() },
                 Spot { name: "connected, shallow", board: "Ts8d7h3c", put: 1200, stacks: vec![3600; 3], ranges: ["88,JTs,T9s,A8s,J9s,65s,QJs,97s,A9s,KQs", "77,KTs,T7s,96s,QJs,98s,AJs,J8s,66", "TT,ATs,KTo,J9s,A9s,QJs,JJ,54s"].map(String::from).to_vec() },

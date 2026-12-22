@@ -2,6 +2,7 @@
 import { h, fill } from "./util.js";
 import * as store from "./store.js";
 import { engine } from "./engine.js";
+import { applyTheme } from "./settings.js";
 
 // One set: 24 px, 1.7 px round strokes, closed shapes so the current page can be filled in.
 const ICONS = {
@@ -18,6 +19,7 @@ const ICONS = {
   next: "M9.5 5.5l6.5 6.5-6.5 6.5",
   play: "M8 5.2v13.6l10.5-6.8z",
   paste: "M8.5 5h-2A1.5 1.5 0 005 6.5v12A1.5 1.5 0 006.5 20h11a1.5 1.5 0 001.5-1.5v-12A1.5 1.5 0 0017.5 5h-2M9 3.5h6v3H9zM8.5 11h7M8.5 15h5",
+  tutor: "M5.5 4.5h13A1.5 1.5 0 0120 6v9a1.5 1.5 0 01-1.5 1.5H12L7.5 20v-3.5h-2A1.5 1.5 0 014 15V6a1.5 1.5 0 011.5-1.5zM8.5 9h7M8.5 12.3h4.5", send: "M12 20V5M6 11l6-6 6 6",
   bolt: "M13 3L5.5 13.5H11L10 21l8-11h-5.5z", check: "M5 12.5l4.5 4.5L19 7.5", cross: "M6.5 6.5l11 11M17.5 6.5l-11 11", near: "M12 5v9M12 18.5v.2",
 };
 export const icon = (k) => {
@@ -38,7 +40,8 @@ const SCREENS = {
   practice: ["Practice", () => import("./practice.js")],
   study: ["Study", () => import("./study.js")],
   learn: ["Learn", () => import("./learn.js")],
-  progress: ["Progress", () => import("./progress.js")],
+  tutor: ["Tutor", () => import("./tutor-screen.js")],
+  progress: ["Progress", () => import("./progress.js"), undefined, { fold: "more" }],
   quickfire: ["Quickfire", () => import("./quickfire.js"), "practice"], // reached from the screen named last
   play: ["Play", () => import("./play.js"), "practice"],
   more: ["More", () => import("./more.js")],
@@ -110,6 +113,7 @@ function shell() {
   };
   draw();
   store.watch(draw);
+  store.watch(applyTheme);
   fill(document.getElementById("app"),
     h("aside", { id: "rail" },
       h("a.brand", { href: "#home" }, h("span.logo", { "aria-hidden": "true" }, h("i"), h("i")), "Pokey"),
@@ -120,6 +124,7 @@ function shell() {
 
 shell();
 store.open();
+applyTheme();
 engine().ready.catch(() => {});
 export { SCREENS };
 addEventListener("hashchange", route);
