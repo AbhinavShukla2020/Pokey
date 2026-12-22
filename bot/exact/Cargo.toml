@@ -1,0 +1,18 @@
+# Slow, exact reference for pots with three or more players. A package of its own, so nothing here
+# can end up in the bot. Shares only the betting rules, cards and hand ranks with the bot.
+[package]
+name = "pokey-exact"
+version = "0.1.0"
+edition = "2021"
+build = "build.rs"
+
+[dependencies]
+pokey-bot = { path = ".." }
+rayon = "1"
+
+[profile.release]
+opt-level = 3
+debug = 1
+
+[profile.test]
+opt-level = 3
