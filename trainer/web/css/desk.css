@@ -17,7 +17,7 @@ input:not([type=range],[type=checkbox],[type=radio]),select{min-height:38px;padd
 h1{font-size:28px}
 
 /* Study: the line, then the chart with the answer beside it. The table is a reminder and comes after */
-@media(min-width:981px){
+@media(min-width:981px),(min-height:501px){
 #main:has(.study){padding-top:14px}
 .study>.head{margin-bottom:10px;min-height:38px}.study .title h1{font-size:24px}.study .inside h1{font-size:22px}
 .study-bar{margin-bottom:10px;gap:8px}
@@ -25,7 +25,7 @@ h1{font-size:28px}
 .st-head b{font-size:15px}.st-act{font-size:13.5px}
 .study .wk{gap:12px 20px}
 }
-@media(min-width:981px){
+@media(min-width:981px),(min-height:501px){
 @container (min-width:700px){
 .study .wk{--above:246px}.study .wk.pf{--above:318px}
 .study .wk.pf:not(.both){grid-template-areas:"line line" "main acts" "main felt" "main more"}
@@ -125,9 +125,9 @@ body:not(.tutor-on) .pr{--side:clamp(440px,38vw,640px)}
 .course{gap:24px 56px}.course-hero{min-height:min(400px,calc(100dvh - 260px));border-radius:var(--r)}.course-hero>b{font-size:28px;font-family:var(--body);letter-spacing:-.025em}.course-hero>span{font-size:16px}
 .course-go{min-height:44px;font-size:16px!important}.course-art .medal{--m:min(150px,40cqw);top:32%}
 .path{gap:24px}.path h2{font-size:19px}.path ol{gap:4px}.path section>header{margin-bottom:6px}
-.stop.stop{--x:0px}.stop button{min-height:66px;gap:14px;width:100%;border-radius:33px var(--r2) var(--r2) 33px}.stop .medal{--m:54px;width:54px;height:54px;flex:none}.stop button:hover{background:var(--panel)}.stop button:hover .stop-say{background:none}
+.stop.stop{--x:0px}.stop button{min-height:66px;gap:14px;width:100%;border-radius:33px var(--r2) var(--r2) 33px}.stop .medal{--m:54px;width:54px;height:54px;flex:none}@media(hover:hover){.stop button:hover{background:var(--panel)}}@media(hover:hover){.stop button:hover .stop-say{background:none}}
 .stop-say b{font:700 16px/1.25 var(--body);letter-spacing:-.01em}.stop-say small{font-size:14px}.stop-say{gap:0}
-.ln-lead h1{font-size:30px}.ln-lead h2{font-size:24px}.ln-lead>.soft{font-size:16px}.ln-page .md{font-size:17px;line-height:1.5}.ln-dock .btn{min-height:48px;font-size:16px}.ln-dock{grid-template-columns:48px 1fr}.ln-name{font-size:17px}
+.ln-lead h1{font-size:30px}.ln-lead h2{font-size:24px}.ln-lead>.soft{font-size:16px}.ln-page .md{font-size:17px;line-height:1.5}.ln-dock .btn{min-height:48px;font-size:16px}.ln-dock:not(.two){grid-template-columns:48px 1fr}.ln-name{font-size:17px}
 }
 /* the first tool has no line above it: the entry before it is on phones only */
 @media(min-width:981px){.mo-tile.phone-only:not(#x)+.mo-tile>span::before{display:none}.mo-tile.mo-tile{min-height:56px;padding-block:8px}.mo-top>.mo-hands{min-height:200px;border-radius:var(--r);box-shadow:var(--sh1)}.mo-hands.mo-hands>b{font-size:24px}.mo-hands.mo-hands>span:last-child{font-size:15px}}

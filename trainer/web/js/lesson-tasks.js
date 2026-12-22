@@ -34,11 +34,17 @@ export function handsTable(n) {
   return h("div.lt-kinds", n.groups.map(([w, ...f], g) => [w, f.map((x) => x / 100), GROUPS[g]]).filter(([w]) => w > 0.004).reverse().map(([w, f, name]) =>
     h("div", h("span", name, h("small", `${pct(w)} of the range`)), bar(f, n.acts, `${name}: ${mixSay(n.acts, f, n.pot)}`))));
 }
+const HOPE = { "flush draw": "Flush draw", "straight draw": "Open-ended straight draw", gutshot: "Gutshot", "backdoor flush draw": "Backdoor flush draw", nothing: "No pair, no draw", "missed flush draw": "Missed flush draw", "missed straight draw": "Missed straight draw", "missed gutshot": "Missed gutshot" };
+/** Hands without a pair, by the draw they have; on the river, by the draw they missed. Under them the whole range, to compare. */
+export function hopesTable(n) {
+  const row = (name, w, f) => h("div", h("span", name, h("small", `${pct(w)} of the range`)), bar(f, n.acts, `${name}: ${mixSay(n.acts, f, n.pot)}`));
+  return h("div.lt-kinds", Object.entries(n.hopes || {}).filter(([, [w]]) => w > 0.004).map(([k, [w, ...f]]) => row(HOPE[k], w, f.map((x) => x / 100))), h("div", h("span", h("b", "Every hand")), bar(n.mix, n.acts, `Every hand: ${mixSay(n.acts, n.mix, n.pot)}`)));
+}
 /**
  * Solved decisions under one another, to compare; one is open and shows what each kind of hand does.
- * rows: [[label | null, spot, board, node]]. big: "up" bet or raise, "f" fold... names the figure on the right.
+ * rows: [[label | null, spot, board, node]]. by: "draws" sorts the hands without a pair by their draw instead of all hands by kind. big: "up" bet or raise, "f" fold... names the figure on the right.
  */
-export function rows({ rows: list, intro, count: kind = "up", open = 0, plain, mdf }) {
+export function rows({ rows: list, intro, count: kind = "up", open = 0, plain, mdf, by }) {
   const out = h("div.stackv");
   return h("div.stackv", intro && h("p.pc-say", intro), load(out, async () => {
     const [{ made }, nodes] = await Promise.all([lessonBook(), Promise.all(list.map(([, s, b, n]) => lessonNode(s, b, n)))]);
@@ -54,10 +60,47 @@ export function rows({ rows: list, intro, count: kind = "up", open = 0, plain, m
     const pick = (i) => {
       btns.forEach((b, k) => b.setAttribute("aria-pressed", String(k === i)));
       const n = nodes[i];
-      fill(detail, h("p", h("b", `${n.who} on ${prettyAll(n.board)}. `), trailSay(n) ? cap(trailSay(n)) + ". " : "", `Pot ${bb(n.pot)} bb. Kind by kind:`), !same && actsSay(n), handsTable(n));
+      fill(detail, h("p", h("b", `${n.who} on ${prettyAll(n.board)}. `), trailSay(n) ? cap(trailSay(n)) + ". " : "", `Pot ${bb(n.pot)} bb. ${by === "draws" ? "Hands without a pair:" : "Kind by kind:"}`), !same && actsSay(n), by === "draws" ? hopesTable(n) : handsTable(n));
     };
     if (!plain) pick(open);
     return [same && actsSay(nodes[0]), h("div.lt-rows", btns), !plain && detail, source(nodes, made)];
+  }));
+}
+
+/** Of the hands that make each bet, how many are bluffs: no pair, ace high or a weak pair. [{a, share, bluffs, size}] */
+export const bluffsIn = (n) => n.acts.map((a, i) => {
+  const w = n.groups.map((g) => g[0] * g[i + 1] / 100);
+  return { a, share: n.mix[i], bluffs: sum(w.slice(0, 3)) / (sum(w) || 1), size: a.to / n.pot };
+}).filter((x) => KIND(x.a) === "up" && x.share > 0.04);
+/** The bluffs inside each bet size, spot by spot; on the river with the share a balanced range has. rows: [[label, spot, board, node]] */
+export function balance({ rows: list, intro }) {
+  const out = h("div.stackv");
+  return h("div.stackv", h("p.pc-say", intro), load(out, async () => {
+    const [{ made }, nodes] = await Promise.all([lessonBook(), Promise.all(list.map(([, s, b, n]) => lessonNode(s, b, n)))]);
+    return [nodes.map((n, i) => h("div.lt-bal", h("span.lt-who", cardRow(n.board, { small: true }), h("span", list[i][0])), bluffsIn(n).map((x) => {
+      const even = n.board.length === 5 ? x.size / (1 + 2 * x.size) : null;
+      return h("div.pc-row", h("span", `Bet ${pct(x.size)} pot`), h("span.pc-track", { role: "img", "aria-label": `${pct(x.bluffs)} bluffs${even ? `, the sum says ${pct(even)}` : ""}` }, h("i", { style: { width: pct(x.bluffs, 1) } })), h("b.num", pct(x.bluffs), even && h("small.soft", ` sum ${pct(even)}`)));
+    }))), h("p.soft", "The share of each bet that is no pair, ace high or a weak pair. Sizes used less than 4% of the time are left out."), source(nodes, made)];
+  }));
+}
+/** How both ranges stand at some moments: the share of very strong hands. rows: [[label, spot, board, node]] */
+export function stands({ rows: list, intro }) {
+  const out = h("div.stackv");
+  return h("div.stackv", h("p.pc-say", intro), load(out, async () => {
+    const [{ made }, nodes] = await Promise.all([lessonBook(), Promise.all(list.map(([, s, b, n]) => lessonNode(s, b, n)))]);
+    const top = Math.max(0.2, ...nodes.flatMap((n) => n.stand.map((x) => x[1])));
+    return [nodes.map((n, i) => h("div.lt-bal", h("span.lt-who", cardRow(n.board, { small: true }), h("span", list[i][0])), [1, 0].map((p) => h("div.pc-row", h("span", n.spot.who[p]), h("span.pc-track", h("i", { style: { width: pct(n.stand[p][1] / top, 1) } })), h("b.num", pct(n.stand[p][1])))))), source(nodes, made)];
+  }));
+}
+/** What a range would win if the cards were simply dealt out, next to what it wins in play. boards of one spot; the first to act. */
+export function realised({ spot, boards, intro }) {
+  const out = h("div.stackv");
+  return h("div.stackv", h("p.pc-say", intro), load(out, async () => {
+    const [{ made }, nodes] = await Promise.all([lessonBook(), Promise.all(boards.map((b) => lessonNode(spot, b, "first")))]);
+    return [nodes.map((n) => {
+      const [eq, won] = [n.stand[n.p][0], n.ev / n.pot];
+      return h("div.lt-bal", h("span.lt-who", cardRow(n.board, { small: true }), h("span", boardSay(n.board))), [["Equity", eq], ["Wins in play", won]].map(([t, x]) => h("div.pc-row", h("span", t), h("span.pc-track", h("i", { style: { width: pct(x, 1) } })), h("b.num", pct(x)))));
+    }), h("p.soft", `Both as a share of the pot, for ${nodes[0].who}'s whole range. The house takes a little of the rest.`), source(nodes, made)];
   }));
 }
 
@@ -263,4 +306,4 @@ export function depth() {
   return h("div.stackv", s("Your stack", "me"), s("Their stack", "foe"), out);
 }
 
-export const TASKS = { called, depth, rows, guess, order: orderBoards, sort: sortHands, paint };
+export const TASKS = { called, depth, balance, realised, stands, rows, guess, order: orderBoards, sort: sortHands, paint };

@@ -107,6 +107,50 @@ test("lessons read on one device and proved on another both count", async () => 
   assert.ok(all(a) && all(b));
 });
 
+test("a short check made on one device is kept when the other saves its lessons later", async () => {
+  const net = new Server();
+  const [a, b] = [await device(net), await device(net)];
+  const odds = { at: 1, right: 8, of: 8 };
+  a.offline = b.offline = true;
+  a.store.put("meta", "lessons", { done: { odds: 1 }, mastery: { odds: { ...odds, seen: 50, box: 1 } } });
+  await sleep(10);
+  b.store.put("meta", "lessons", { done: { odds: 1, turn: 2 }, mastery: { odds } });
+  a.offline = b.offline = false;
+  const all = (x) => x.store.get("meta", "lessons")?.mastery.odds.box === 1 && x.store.get("meta", "lessons").done.turn === 2;
+  await until(() => all(a) && all(b));
+  assert.ok(all(a) && all(b));
+});
+
+test("best runs and hands done with count from both devices, and the two do not pass them back and forth", async () => {
+  const net = new Server();
+  const [a, b] = [await device(net), await device(net)];
+  a.offline = b.offline = true;
+  const many = (p) => Array.from({ length: 300 }, (_, i) => p + i);
+  a.store.put("meta", "quickfire", { mode: "sixty", levels: { odds: 4 }, best: { odds: { streak: 20 }, mix: { sixty: 9 } } });
+  a.store.put("meta", "review", { kind: "review", done: ["x", "y"] });
+  a.store.put("meta", "lessons", { done: { odds: 1 } });
+  await sleep(10);
+  b.store.put("meta", "quickfire", { mode: "endless", levels: { odds: 2 }, best: { odds: { streak: 5, sixty: 7 } } });
+  b.store.put("meta", "review", { kind: "review", done: ["y", "z"] });
+  a.offline = b.offline = false;
+  const best = (x) => JSON.stringify(x.store.get("meta", "quickfire")?.best);
+  const good = (x) => x.store.get("meta", "quickfire").best.odds?.streak === 20 && x.store.get("meta", "quickfire").best.mix?.sixty === 9 && x.store.get("meta", "quickfire").best.odds.sixty === 7 && x.store.get("meta", "review").done.length === 3;
+  await until(() => good(a) && good(b));
+  assert.ok(good(a) && good(b), best(a) + best(b));
+  assert.equal(b.store.get("meta", "quickfire").levels.odds, 2, "the later device's level stands");
+  // Lists that are too long together: the later one stands, and it goes quiet.
+  a.offline = b.offline = true;
+  a.store.put("meta", "review", { kind: "review", done: many("a") });
+  await sleep(10);
+  b.store.put("meta", "review", { kind: "review", done: many("b") });
+  a.offline = b.offline = false;
+  await until(() => a.store.get("meta", "review").done[0] === "b0" && b.store.get("meta", "review").done[0] === "b0");
+  const at = b.store.get("meta", "review").at;
+  await sleep(1500);
+  assert.equal(b.store.get("meta", "review").at, at);
+  assert.equal(a.store.get("meta", "review").done.length, 300);
+});
+
 test("offline: changes wait, survive a restart, are counted, and go up without help", async () => {
   const net = new Server();
   const disk = new Storage();

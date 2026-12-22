@@ -1,13 +1,14 @@
 // Preferences, kept on the account like everything else.
 import * as store from "./store.js";
-const DEFAULTS = { theme: "light", showEv: true, autoNext: false, timer: 0, askConfidence: false, dailyGoal: 16, stakes: "NL10", seats: 6, money: false, opens: 0, coach: "all", socratic: false, tutorMemory: true };
+const DEFAULTS = { theme: "light", marks: false, showEv: true, autoNext: false, timer: 0, askConfidence: false, dailyGoal: 16, stakes: "NL10", seats: 6, money: false, opens: 0, coach: "all", socratic: false, tutorMemory: true };
 // game, stakes, seats, money, opens: how the player plays, see setup.js.
 // theme: "light", "dark" or "device" (follows the phone or computer).
+// marks: lines on the actions in charts, for players who cannot tell their colours apart (js/grid.js).
 // coach: when the tutor speaks up under an answer. "all", "mistakes" or "ask". socratic: it asks a question first.
 export const settings = () => ({ ...DEFAULTS, ...store.get("meta", "settings") });
 export function setSetting(k, v) {
   store.put("meta", "settings", { ...store.get("meta", "settings"), [k]: v });
-  if (k === "theme") applyTheme(); // at once, not when the store gets round to telling everybody
+  if (k === "theme" || k === "marks") applyTheme(); // at once, not when the store gets round to telling everybody
 }
 
 /** Put the chosen theme on the page, and note it for js/theme.js so that the next start does not flash. */
@@ -17,6 +18,7 @@ export function applyTheme() {
   const t = settings().theme;
   const root = document.documentElement;
   if (root.dataset.theme !== t) root.dataset.theme = t;
+  root.dataset.marks = settings().marks ? "on" : "off";
   try {
     // No note means light, so signing out leaves nothing behind.
     if (t === DEFAULTS.theme) localStorage.removeItem("pokey-theme");

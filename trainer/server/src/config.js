@@ -29,6 +29,8 @@ export function readConfig(env = process.env) {
       on: !/^(0|off|no|false)$/i.test(env.TUTOR || ""),
       dailyRequests: num(env.TUTOR_DAILY_REQUESTS, 200),
       dailyTokens: num(env.TUTOR_DAILY_TOKENS, 1_000_000),
+      /** For everybody together, so that new accounts cannot multiply what one of them may spend. */
+      dailyTotal: num(env.TUTOR_DAILY_TOTAL, 3_000_000),
       maxTokens: num(env.TUTOR_MAX_TOKENS, 16000),
       maxBodyBytes: 512 * 1024,
       maxMillis: 5 * 60 * 1000,

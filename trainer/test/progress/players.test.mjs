@@ -40,7 +40,9 @@ test("standing still is not called progress, and real progress is noticed", () =
   for (const r of [...some("noise, middling", 2), ...some("never changes", 2)]) assert.ok(share(r.looks, (l) => l.dir === "up" || l.dir === "down") < 0.12, `${r.name} ${r.seed}`);
   const l = some("improves after two weeks", 5, { days: 28 }); // four of these five are noticed; the gain is 4 to 7 points
   assert.ok(share(l, (r) => r.looks.some((x) => x.day >= 14 && x.dir === "up")) >= 0.6);
-  assert.ok(l.every((r) => r.looks.filter((x) => x.day < 14).every((x) => x.dir !== "up")));
+  // Asked every day, about one day in a hundred says "up" by chance alone (3 of 288 over 16 players who stand still).
+  const early = l.flatMap((r) => r.looks.filter((x) => x.day < 14));
+  assert.ok(share(early, (x) => x.dir === "up") < 0.05);
 });
 
 test("forty answers prove nothing, and the app says so", () => {

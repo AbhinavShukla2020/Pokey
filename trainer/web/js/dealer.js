@@ -247,7 +247,9 @@ export function publicLog(h, upto = h.log.length) {
     open(e.street);
     out.push(token(e));
   }
-  if (upto === h.log.length && !h.done) open(h.street);
+  // Whoever acts next has seen the cards of that street.
+  if (upto < h.log.length) open(h.log[upto].street);
+  else if (!h.done) open(h.street);
   return out;
 }
 /** Turn the engine's word for an action into a legal one here. Never folds when checking is free. */

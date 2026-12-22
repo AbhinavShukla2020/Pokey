@@ -1,6 +1,8 @@
 // The ideas the tutor teaches, in one table: what players call them, the lesson and the drills that go with each.
 // Plan, quiz and memory all speak about these, so "turn barrels" means the same thing everywhere. Pure data.
 
+import { isCrowd } from "./crowd.js";
+
 /** Most specific first: the first one whose words fit wins. `drills` are ids from drills.js, the best one first. */
 export const TOPICS = [
   { id: "four-bet", name: "4-bet pots", lesson: "threebetpots", drills: ["vs-4bet", "4bet-pots"], words: /\b4-?\s?bet/ },
@@ -12,17 +14,18 @@ export const TOPICS = [
   { id: "blind-battle", name: "blind against blind", lesson: "blinds", drills: ["blinds"], words: /blind (vs\.?|against|versus|on) blind|\b(sb|bb) (vs\.?|against|versus) (sb|bb)\b|\bbvb\b/ },
   { id: "bb-defence", name: "big blind defence", lesson: "blinds", drills: ["bb-defend"], words: /big blind|\bbb\b|defend\w* (the |my )?blinds?/ },
   { id: "checkraise", name: "check-raises", lesson: "checkraise", drills: ["vs-raise"], words: /check-?\s?rais/ },
-  { id: "turn-probe", name: "the turn after a checked flop", lesson: "turn", drills: ["turn-probe"], words: /\bprob(e|es|ing)\b|delayed|checked flop|flop (goes|went|was|is) check|checks? through/ },
-  { id: "turn-defence", name: "facing a turn bet", lesson: "facing", drills: ["turn-defence"], words: /\b(facing|against|vs\.?|call\w*|fold\w* to|defend\w*)\b.{0,16}\b(turn|barrels?|second bet)/ },
+  { id: "turn-probe", name: "the turn after a checked flop", lesson: "quiet", drills: ["turn-probe"], words: /\bprob(e|es|ing)\b|delayed|checked flop|flop (goes|went|was|is) check|checks? through/ },
+  { id: "turn-defence", name: "facing a turn bet", lesson: "turndefence", drills: ["turn-defence"], words: /\b(facing|against|vs\.?|call\w*|fold\w* to|defend\w*)\b.{0,16}\b(turn|barrels?|second bet)/ },
   { id: "turn-barrel", name: "turn barrels", lesson: "turn", drills: ["turn-barrel"], words: /barrel|second bet|\bturns?\b(?! out)/ },
   { id: "river-call", name: "river bluff-catching", lesson: "river", drills: ["river-call"], words: /bluff-?\s?catch|hero call|blockers?\b|\b(facing|call\w*|fold\w*|defend\w*)\b.{0,16}\briver/ },
-  { id: "river-bet", name: "river value and bluffs", lesson: "sizing", drills: ["river-bet"], words: /\brivers?\b|thin value|value bet/ },
+  { id: "river-bet", name: "river value and bluffs", lesson: "bluffs", drills: ["river-bet"], words: /\brivers?\b|thin value|value bet/ },
   { id: "sizing", name: "bet sizes", lesson: "sizing", drills: ["cbet-ip", "river-bet"], words: /\bsiz(e|es|ing)\b|how (big|much) (to|should i) bet/ },
   { id: "facing-cbet", name: "facing a c-bet", lesson: "facing", drills: ["vs-cbet"], words: /\b(facing|against|vs\.?|call\w*|fold\w* to|defend\w*)\b.{0,16}\b(c-?\s?bets?|flop|continuation)/ },
   { id: "cbet", name: "c-betting", lesson: "cbet", drills: ["cbet-ip", "cbet-oop"], words: /\bc-?\s?bet|continuation bet|\bflops?\b/ },
   { id: "advantage", name: "range advantage", lesson: "advantage", drills: ["cbet-ip", "cbet-oop"], words: /(range|nut) advantage/ },
   { id: "odds", name: "pot odds", lesson: "odds", drills: ["vs-cbet", "river-call"], words: /\bodds\b|\bmdf\b|\bprice\b|minimum defen/ },
-  { id: "equity", name: "equity and outs", lesson: "equity", drills: ["vs-cbet"], words: /\bequity\b|\bouts\b|\bdraws?\b/ },
+  { id: "draws", name: "playing draws", lesson: "draws", drills: ["draws"], words: /\bdraws?\b|semi-?\s?bluff|gutshot|open-?\s?ended/ },
+  { id: "equity", name: "equity and outs", lesson: "equity", drills: ["vs-cbet"], words: /\bequity\b|\bouts\b/ },
   { id: "short", name: "short stacks", lesson: null, drills: ["short"], words: /short.?stack|\bshov|\bjam|push.?fold|\b(20|40) ?bb\b/ },
   { id: "opening", name: "opening the pot", lesson: "position", drills: ["open"], words: /\bopen(s|ing|ed)?\b|first in|\brfi\b|\bsteal|position/ },
   { id: "ranges", name: "thinking in ranges", lesson: "ranges", drills: ["open", "bb-defend"], words: /\branges?\b|preflop|before the flop/ },
@@ -35,13 +38,14 @@ export const topicOf = (text) => {
     .replace(/(\bsb |blind )?\b(vs\.?|against|versus) (the )?(bb|big blind)\b/g, (m, own) => (own ? m : " ")); // the opponent, not the player
   return TOPICS.find((x) => x.words.test(t)) || null;
 };
-const HOME = { "vs-open": "threebet", squeeze: "threebet", "river-bet": "river-bet", "cbet-ip": "cbet", "cbet-oop": "cbet", "vs-cbet": "facing-cbet", "river-call": "river-call", open: "opening", "bb-defend": "bb-defence" };
+const HOME = { "mw-limp": "multiway", "vs-open": "threebet", squeeze: "threebet", "river-bet": "river-bet", "cbet-ip": "cbet", "cbet-oop": "cbet", "vs-cbet": "facing-cbet", "river-call": "river-call", open: "opening", "bb-defend": "bb-defence" };
 export const topicOfDrill = (id) => topic(HOME[id]) || TOPICS.find((t) => t.drills[0] === id) || TOPICS.find((t) => t.drills.includes(id)) || null;
 
 /** The idea behind a situation of the map in Progress (skills.js), for a goal chosen there. */
 export function topicOfSituation(s) {
   if (!s) return null;
   if (!s.street) return topic({ open: "opening", bb: "bb-defence", vsopen: "threebet", squeeze: "threebet", limpers: "limpers", vs3bet: "facing-threebet", vs4bet: "four-bet" }[s.spot]);
+  if (s.pot === "multi") return topic("multiway");
   if (s.pot === "3bet") return topic("threebet-pots");
   if (s.pot === "4bet") return topic("four-bet");
   return topic([["cbet", "facing-cbet"], ["turn-barrel", "turn-defence"], ["river-bet", "river-call"]][Math.min(s.street, 3) - 1][+(s.act === "face")]);
@@ -53,6 +57,7 @@ export function topicOfSpot(x) {
   if (known || !x) return known;
   const street = x.street ?? x.s ?? 0;
   const facing = x.toCall !== undefined ? x.toCall > 0.001 : (x.acts || []).some((a) => (a.t || a[0]) === "f");
+  if (street && isCrowd({ s: street, k: x.key || x.k, n: x.title || x.n })) return topic("multiway");
   if (!street) {
     const ups = String(x.key || x.k || "").split("|")[1]?.split(" ").filter((t) => /^[ra]/.test(t)).length || 0;
     return topic(["opening", x.hero?.seat === 1 || x.p === "BB" ? "bb-defence" : "threebet", "facing-threebet", "four-bet"][Math.min(ups, 3)]);

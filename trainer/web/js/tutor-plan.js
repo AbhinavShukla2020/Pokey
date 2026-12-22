@@ -20,10 +20,14 @@ const many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 /** Where Study opens a stored answer, or null when its flop is not stored. */
 export function studyOf(a, flops = []) {
-  const [id, rest = ""] = String(a?.k || "").split("|");
+  const [id, ...rest] = String(a?.k || "").split("|");
   if (id === "pf") return { mode: "preflop", ...readPreKey(a.k), ...(a.c?.length === 2 && { k: classOf(...a.c) }) };
+  if (id === "mw") {
+    const [pot, at = ""] = rest;
+    return pot ? { mode: "multi", id: pot, at } : null;
+  }
   if (!flops.some((x) => x.id === id)) return null;
-  return { mode: "flops", id, steps: rest.split(".").filter(Boolean).map((s) => (/^\d+$/.test(s) ? +s : s)), ...(a.c?.length === 2 && { combo: combo(...a.c) }) };
+  return { mode: "flops", id, steps: (rest[0] || "").split(".").filter(Boolean).map((s) => (/^\d+$/.test(s) ? +s : s)), ...(a.c?.length === 2 && { combo: combo(...a.c) }) };
 }
 /** Why a finding is the focus: what happens, how sure that is, and one thing to do about it. */
 const saysOf = (l) => (l.sure === "early" ? `This may be a habit, but there are too few spots to be sure: ${l.title[0].toLowerCase()}${l.title.slice(1)}. ${l.detail.replace(/ That is an early sign.*$/, "")} This week's spots will show whether it is real.` : `${l.title}. ${l.detail}${l.fix ? ` ${l.fix}` : ""}`).replace(/\s+/g, " ");
@@ -68,7 +72,7 @@ export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due 
   const lead = wished ? same : pick;
   const drill = lead && t.drills.includes(lead.l.drill) && can(lead.l.drill) ? lead.l.drill : t.drills.find(can);
   const steps = [];
-  const le = lesson(t.lesson);
+  const le = lesson(lead?.l.lesson) || lesson(t.lesson); // a mistake with three or more players in has a lesson of its own
   if (le && (!lessons[le.id] || !pick)) {
     const x = lessons[le.id] ? LESSONS.find((l) => !lessons[l.id]) : le;
     if (x) steps.push({ id: "lesson", kind: "lesson", lesson: x.id, text: `Read the lesson "${x.name}"`, sub: x.sum, goal: 1, go: ["learn", { lesson: x.id }] });
@@ -79,8 +83,10 @@ export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due 
   if (worst) steps.push({ id: "study", kind: "study", text: "Look at a hand you missed in Study", sub: `${worst.c?.length === 2 ? className(classOf(...worst.c)) : "A hand"} in ${worst.p}${worst.b?.length ? ` on ${prettyAll(worst.b)}` : ""}, ${STREETS[worst.s].toLowerCase()}. See which hands take the other action`, goal: 1, go: ["study", studyOf(worst, flops)] });
   else {
     const p = LOOK[t.id];
+    const crowd = t.id === "multiway";
     const f = !p && flops[0];
-    if (p || !f) steps.push({ id: "study", kind: "study", text: "Study one chart", sub: (p || LOOK.opening)[1], goal: 1, go: ["study", { mode: "preflop", line: (p || LOOK.opening)[0].split(" ").filter(Boolean), players: 6, stack: p?.[2] || 100 }] });
+    if (crowd) steps.push({ id: "study", kind: "study", text: "Look through one pot with several players", sub: "Pick a solved pot and see which hands still bet", goal: 1, go: ["study", { mode: "multi" }] });
+    else if (p || !f) steps.push({ id: "study", kind: "study", text: "Study one chart", sub: (p || LOOK.opening)[1], goal: 1, go: ["study", { mode: "preflop", line: (p || LOOK.opening)[0].split(" ").filter(Boolean), players: 6, stack: p?.[2] || 100 }] });
     else steps.push({ id: "study", kind: "study", text: "Study one solved flop", sub: `${f.who}, ${f.pot_type}, ${f.board}. Tap a few hands and guess before you look`.replace(f.board, boardWords(f.board)), goal: 1, go: ["study", { mode: "flops", id: f.id, steps: [] }] });
   }
   steps.push({ id: "quiz", kind: "quiz", topic: t.id, text: `Answer ${ASKS} quiz questions on ${t.name}`, sub: "In the chat, graded by the solver", goal: ASKS, go: null });
