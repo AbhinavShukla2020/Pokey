@@ -165,13 +165,7 @@ fn main() {
             let pot = ch(&v["pot"]);
             let stack = ch(&v["seats"][m.oop]["stack"]).min(ch(&v["seats"][m.ip]["stack"]));
             let spr = stack as f32 / pot as f32;
-            let sizes = if spr > 6.0 {
-                Sizes { bet: [vec![0.33, 0.75], vec![0.75], vec![0.75]], raise: [vec![0.75], vec![], vec![]], allin_spr: 1.0, max_raises: 2 }
-            } else if spr > 2.0 {
-                Sizes { bet: [vec![0.33, 0.75], vec![0.5], vec![0.75]], raise: [vec![0.6], vec![], vec![]], allin_spr: 2.0, max_raises: 2 }
-            } else {
-                Sizes { bet: [vec![0.25, 0.5], vec![0.5], vec![0.5]], raise: [vec![], vec![], vec![]], allin_spr: 3.0, max_raises: 2 }
-            };
+            let sizes = pokey_engine::flop_sizes(spr);
             let spot = Spot { board: board.clone(), pot, stacks: [stack; 2], bets: [0; 2], to_act: 0, raises: 0, ranges: [range(m.oop), range(m.ip)], rake: Rake::MICRO };
             let t = Instant::now();
             let mut s = Solver::new(spot.clone(), &sizes, &[]).unwrap();

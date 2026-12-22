@@ -1,0 +1,193 @@
+//! Measures the small flop solver (`pokey_bot::live`) against the exact one on the same betting tree.
+//!
+//! `flopcheck ref SPOT MINUTES DIR`: solve exactly and keep the flop decisions as a reference.
+//! `flopcheck cmp SPOT SECONDS BUCKETS RIVERS DIR`: solve fast and compare at several times.
+//! `flopcheck loss SPOT SECONDS BUCKETS RIVERS MINUTES`: hold one player to the fast flop strategy in
+//! the exact solver, let everything else adapt, and see what that costs.
+//! Set RAYON_NUM_THREADS for the exact solver.
+
+use pokey_bot::cards::*;
+use pokey_bot::flop::street_paths;
+use pokey_bot::game::Rake;
+use pokey_bot::live::{Config, LiveSolver};
+use pokey_bot::solver::*;
+use pokey_engine::Engine;
+use serde_json::{json, Value};
+use std::time::{Duration, Instant};
+
+/// Name, preflop line, seats (out of position first), flop.
+const SPOTS: &[(&str, &str, [usize; 2], &str)] = &[
+    ("4bet-dry", "f f f r2.5 f r11 r24 c", [1, 5], "Kd8c5h"),
+    ("3bet-wet", "f f f r2.5 f r11 c", [1, 5], "Td9h4h"),
+    ("3bet-dry", "f f f r2.5 r10 f c", [0, 5], "Ad7c3d"),
+    ("srp-utg", "r2.5 f f f f c", [1, 2], "Jc9c7h"),
+    ("srp-btn", "f f f r2.5 f c", [1, 5], "Kd8c5h"),
+    ("srp-mono", "f f r2.5 f f c", [1, 4], "9d6d2d"),
+    ("limp", "f f f f c x", [0, 1], "9h6c4h"),
+];
+
+fn spot(name: &str) -> (Spot, Sizes) {
+    let s = SPOTS.iter().find(|s| s.0 == name).expect("no such spot");
+    let mut e = Engine::default();
+    e.load(&std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../web/data/preflop.bin")).unwrap()).unwrap();
+    let line: Vec<&str> = s.1.split(' ').collect();
+    let v: Value = serde_json::from_str(&e.call(&json!({"op": "preflop", "line": line}).to_string())).unwrap();
+    let range = |p: usize| -> Vec<f32> {
+        (0..NC).map(|c| v["seats"][p]["reach"][CLASS[c] as usize].as_f64().unwrap() as f32).map(|x| if x < 0.06 { 0.0 } else { x }).collect()
+    };
+    let ch = |x: &Value| (x.as_f64().unwrap() * 100.0).round() as i32;
+    let pot = ch(&v["pot"]);
+    let stack = ch(&v["seats"][s.2[0]]["stack"]).min(ch(&v["seats"][s.2[1]]["stack"]));
+    let sizes = pokey_engine::flop_sizes(stack as f32 / pot as f32);
+    let spot = Spot { board: parse_cards(s.3).unwrap(), pot, stacks: [stack; 2], bets: [0; 2], to_act: 0, raises: 0, ranges: [range(s.2[0]), range(s.2[1])], rake: Rake::MICRO };
+    (spot, sizes)
+}
+
+type Node = (Vec<usize>, Probe);
+
+fn dump(nodes: &[Node], ev: [f32; 2], ex: f32) -> Value {
+    json!({"ev": ev, "exploit": ex, "nodes": nodes.iter().map(|(p, x)| json!({
+        "path": p, "player": x.player, "acts": x.acts.iter().map(|a| format!("{a:?}")).collect::<Vec<_>>(), "put": x.put,
+        "hands": x.hands.iter().map(|h| json!([h.combo, h.reach, h.strategy, h.values])).collect::<Vec<_>>(),
+    })).collect::<Vec<_>>()})
+}
+
+fn undump(v: &Value) -> (Vec<Node>, [f32; 2]) {
+    let f = |v: &Value| v.as_f64().unwrap_or(0.0) as f32;
+    let fs = |v: &Value| v.as_array().unwrap().iter().map(f).collect::<Vec<f32>>();
+    let nodes = v["nodes"].as_array().unwrap().iter().map(|n| {
+        let path = n["path"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap() as usize).collect();
+        let hands = n["hands"].as_array().unwrap().iter().map(|h| ProbeHand { combo: h[0].as_u64().unwrap() as usize, reach: f(&h[1]), strategy: fs(&h[2]), values: fs(&h[3]) }).collect();
+        let acts = vec![Act::Fold; n["acts"].as_array().unwrap().len()];
+        (path, Probe { player: n["player"].as_u64().unwrap() as usize, acts, put: [n["put"][0].as_i64().unwrap() as i32, n["put"][1].as_i64().unwrap() as i32], before: 0, hands })
+    }).collect();
+    (nodes, [f(&v["ev"][0]), f(&v["ev"][1])])
+}
+
+/// Compare every flop decision, weighted by how often the hand gets there in the exact solution.
+fn compare(a: &[Node], b: &LiveSolver, pot: f32, full: bool) {
+    // [weight, action frequency gap, per-hand frequency gap, hand value error, action value error,
+    //  loss by reference values, hands off by more than 1% / 3% of the pot, wrong best action]
+    let mut tot = [0.0f64; 9];
+    let mut chance = std::collections::HashMap::from([(vec![], 1.0f64)]);
+    for (path, x) in a {
+        let Some(y) = b.probe(path) else { continue };
+        let at: std::collections::HashMap<usize, &ProbeHand> = y.hands.iter().map(|h| (h.combo, h)).collect();
+        let na = x.acts.len();
+        let (mut fx, mut fy, mut t) = (vec![0.0f64; na], vec![0.0f64; na], [0.0f64; 9]);
+        for h in &x.hands {
+            let Some(g) = at.get(&h.combo) else { continue };
+            let w = h.reach as f64;
+            t[0] += w;
+            let (mut vx, mut vy, mut gap) = (0.0, 0.0, 0.0);
+            let best = h.values.iter().copied().fold(f32::MIN, f32::max);
+            for i in 0..na {
+                fx[i] += w * h.strategy[i] as f64;
+                fy[i] += w * g.strategy[i] as f64;
+                gap += (h.strategy[i] - g.strategy[i]).abs() / 2.0;
+                vx += h.strategy[i] * h.values[i];
+                vy += g.strategy[i] * g.values[i];
+                t[5] += w * (g.strategy[i] * (best - h.values[i]) / pot) as f64;
+                t[4] += w * ((h.values[i] - g.values[i]).abs() / pot / na as f32) as f64;
+            }
+            let e = (vx - vy).abs() / pot;
+            t[2] += w * gap as f64;
+            t[3] += w * e as f64;
+            t[6] += w * (e > 0.01) as u8 as f64;
+            t[7] += w * (e > 0.03) as u8 as f64;
+            // Does the fast solver's favourite cost more than 1% of the pot by the reference?
+            let pick = (0..na).max_by(|&i, &j| g.values[i].total_cmp(&g.values[j])).unwrap();
+            t[8] += w * ((best - h.values[pick]) / pot > 0.01) as u8 as f64;
+        }
+        if t[0] < 1e-6 {
+            continue;
+        }
+        t[1] = t[0] * fx.iter().zip(&fy).map(|(p, q)| (p - q).abs() / t[0] / 2.0).sum::<f64>();
+        let p = |v: &[f64]| v.iter().map(|x| format!("{:.0}", 100.0 * x / t[0])).collect::<Vec<_>>().join("/");
+        if full {
+            println!("  {path:?} line {:.1}%: exact {} fast {} | hand gap {:.1}% | value err {:.2}% act {:.2}% of pot | >1%: {:.0}% >3%: {:.0}% | loss {:.2}% | bad pick {:.0}%",
+                100.0 * chance[path], p(&fx), p(&fy), 100.0 * t[2] / t[0], 100.0 * t[3] / t[0], 100.0 * t[4] / t[0], 100.0 * t[6] / t[0], 100.0 * t[7] / t[0], 100.0 * t[5] / t[0], 100.0 * t[8] / t[0]);
+        }
+        let c = chance[path];
+        for i in 0..na {
+            chance.insert([&path[..], &[i]].concat(), c * fx[i] / t[0]);
+        }
+        (0..9).for_each(|i| tot[i] += t[i] / t[0] * c);
+    }
+    let q = |i: usize| 100.0 * tot[i] / tot[0];
+    println!("  all: range mix off {:.1}%, hand mix off {:.1}%, value err {:.2}%, action value err {:.2}% of pot, >1%: {:.1}%, >3%: {:.1}%, loss {:.3}%, bad pick {:.1}%", q(1), q(2), q(3), q(4), q(6), q(7), q(5), q(8));
+}
+
+fn main() {
+    let a: Vec<String> = std::env::args().collect();
+    let (sp, sizes) = spot(&a[2]);
+    let pot = sp.pot as f32;
+    let num = |i: usize, d: f64| a.get(i).and_then(|x| x.parse().ok()).unwrap_or(d);
+    let fast = |secs: f64| {
+        let t0 = Instant::now();
+        let cfg = Config { buckets: num(4, 64.0) as usize, rivers: num(5, 4.0) as usize, ..Default::default() };
+        let mut s = LiveSolver::new(sp.clone(), &sizes, &[], cfg).unwrap();
+        println!("fast: {:.0} MB, {} buckets, ready in {:.2} s", s.memory() as f32 / 1e6, s.cfg.buckets, t0.elapsed().as_secs_f32());
+        let _ = secs;
+        s.solve(1, Duration::ZERO);
+        s
+    };
+    match a[1].as_str() {
+        "ref" => {
+            let t0 = Instant::now();
+            let mut s = Solver::new(sp.clone(), &sizes, &[]).unwrap();
+            println!("{}: pot {pot}, stack {}, {:.2} GB, hands {:?}", a[2], sp.stacks[0], s.memory() as f32 / 1e9, [0, 1].map(|p: usize| sp.ranges[p].iter().filter(|&&x| x > 0.0).count()));
+            let mut ex = 1.0;
+            while t0.elapsed().as_secs_f64() < num(3, 5.0) * 60.0 && ex > 0.0015 {
+                ex = s.solve(25, Duration::from_secs(3600), 0.0);
+                println!("{} iterations, {:.0} s, {:.3}% of the pot", s.iters, t0.elapsed().as_secs_f32(), ex * 100.0);
+            }
+            let nodes: Vec<Node> = street_paths(&s.root).into_iter().filter_map(|p| {
+                let st: Vec<Step> = p.iter().map(|&i| Step::Act(i)).collect();
+                s.probe(&st).map(|x| (p, x))
+            }).collect();
+            std::fs::write(format!("{}/{}.json", a[4], a[2]), dump(&nodes, [s.ev(0), s.ev(1)], ex).to_string()).unwrap();
+        }
+        "cmp" => {
+            let v: Value = serde_json::from_slice(&std::fs::read(format!("{}/{}.json", a[6], a[2])).unwrap()).unwrap();
+            let (nodes, ev) = undump(&v);
+            let mut s = fast(0.0);
+            let max = num(3, 45.0);
+            let mut spent = 0.0;
+            for t in [5.0, 10.0, 20.0, 45.0, 90.0, 180.0, 600.0].into_iter().filter(|&t| t <= max) {
+                let t0 = Instant::now();
+                s.solve(u32::MAX, Duration::from_secs_f64(t - spent));
+                spent += t0.elapsed().as_secs_f64();
+                println!("{} at {spent:.1} s: {} iterations, gap {:.3}%, ev {:.1} {:.1} (exact {:.1} {:.1}, off {:.2}% {:.2}% of pot, exact solved to {:.2}%)", a[2], s.iters, s.gap() * 100.0, s.ev(0), s.ev(1), ev[0], ev[1],
+                    (s.ev(0) - ev[0]) / pot * 100.0, (s.ev(1) - ev[1]) / pot * 100.0, v["exploit"].as_f64().unwrap() * 100.0);
+                compare(&nodes, &s, pot, t == max);
+            }
+        }
+        _ => {
+            let mut f = fast(0.0);
+            f.solve(u32::MAX, Duration::from_secs_f64(num(3, 45.0)));
+            let run = |lock: Option<usize>| {
+                let t0 = Instant::now();
+                let mut s = Solver::new(sp.clone(), &sizes, &[]).unwrap();
+                if let Some(p) = lock {
+                    for path in street_paths(&s.root) {
+                        let Some(x) = f.probe(&path).filter(|x| x.player == p) else { continue };
+                        let at: std::collections::HashMap<usize, Vec<f32>> = x.hands.into_iter().map(|h| (h.combo, h.strategy)).collect();
+                        s.lock(&path, |c, i| at.get(&c).map_or(0.0, |v| v[i]));
+                    }
+                }
+                let mut ex = 1.0;
+                while t0.elapsed().as_secs_f64() < num(6, 5.0) * 60.0 && ex > 0.001 {
+                    ex = s.solve(50, Duration::from_secs(3600), 0.0);
+                }
+                println!("  held {lock:?}: ev {:.2} {:.2}, solved to {:.3}% of the pot, {} iterations, {:.0} s", s.ev(0), s.ev(1), ex * 100.0, s.iters, t0.elapsed().as_secs_f32());
+                [s.ev(0), s.ev(1)]
+            };
+            let base = run(None);
+            for p in 0..2 {
+                let e = run(Some(p));
+                println!("{}: holding player {p} to the fast flop strategy costs them {:.3}% of the pot", a[2], (base[p] - e[p]) / pot * 100.0);
+            }
+        }
+    }
+}
