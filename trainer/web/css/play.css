@@ -9,10 +9,10 @@
 .playroom .deal{animation:none}
 @media(prefers-reduced-motion:no-preference){.playroom .deal.fresh{animation:deal .22s var(--ease) both;animation-delay:calc(var(--i)*60ms)}}
 /* who acts, who acted, who won */
-.playroom .plate{position:relative}.seat.turn .plate{box-shadow:0 0 0 3px #fff,0 0 22px 4px #fff59}.seat.won .plate{background:#137046;color:#fff}.seat.won .plate span{color:#fff}
-.did{font-size:13px;font-weight:700;line-height:1;background:var(--face);color:#11161d;border-radius:6px;padding:4px 8px;margin-top:-4px;z-index:1;box-shadow:0 2px 5px #0006}.did.win{font:800 16px/1 var(--disp);font-variant-numeric:tabular-nums}
+.playroom .plate{position:relative}.seat.turn .plate{box-shadow:0 0 0 3px var(--brand)}.seat.won .plate{background:#137046;color:#fff}.seat.won .plate span{color:#fff}
+.did{font-size:13px;font-weight:700;line-height:1;background:var(--ink);color:var(--bg);border-radius:6px;padding:4px 8px;margin-top:-4px;z-index:1}.did.win{font:800 16px/1 var(--disp);font-variant-numeric:tabular-nums}
 .seat.out .did{display:none}
-.think{display:flex;gap:4px;padding:6px 8px}.think i{width:5px;height:5px;border-radius:50%;background:#11161d}
+.think{display:flex;gap:4px;padding:6px 8px}.think i{width:5px;height:5px;border-radius:50%;background:currentColor}
 @media(prefers-reduced-motion:no-preference){.think i{animation:playdot 1.1s ease-in-out infinite}.think i:nth-child(2){animation-delay:.16s}.think i:nth-child(3){animation-delay:.32s}@keyframes playdot{0%,60%,100%{opacity:.25}30%{opacity:1}}}
 /* seven seats and more: smaller plates along the top */
 .many .plate{min-width:56px;padding-inline:8px}.many .theirs .card.back{--w:22px}.many .theirs .card:not(.back){--w:29px}.many .theirs .card:not(.back) b{font-size:19px}

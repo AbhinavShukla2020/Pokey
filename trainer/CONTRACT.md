@@ -109,11 +109,31 @@ Ids may contain only letters, digits, `-` and `_`. Never rename kinds or fields:
 
 ## Look and voice
 
-* Use the tokens and components in `css/app.css` (`.btn`, `.btn.main`, `.seg`, `.chip-btn`, `.panel`, `.tag`, `.cols`, `.head`, `.mix`, `.act`, `.grid13`, `.load`, `.bar`). Add only what is missing to your own css file.
-* The idea is a precise, light instrument: cool near-white ground, white surfaces, ink text, thin lines, very soft shadows, one accent (petrol, `--brand`) and one table in the same hue. Light is the default; `settings().theme` is `"light"`, `"dark"` or `"device"`. Fold blue, call green and bet reds are data colours, appear only on actions, and all carry white text.
-* Use tokens, never a raw colour. Surfaces: `--bg` ground, `--panel` white surface on it, `--raise` control on a surface, `--tint` quiet fill (chosen row, track of a segmented control, code). Lines: `--line` hairline, `--edge` border of a control (3:1). Charts: `--mute` quiet bars, `--track` empty part of a bar or ring. Shadows: `--sh1` on surfaces, `--sh2` on what floats. `--veil` behind a dialog.
-* `.split` with `.split-side` is the full-height desktop layout: a stage on the left, reading matter on the right. `pokerTable` fills whatever box it is given (it measures its own container), so set a height, never a scale. `tableTop()` draws an empty table for artwork, `motif(drill)` (`js/motif.js`) a small drawing of a drill, `.bignums` large figures, `.land` the entrance of an answer.
-* Headings and text use `--body`, figures, cards and dense labels `--disp`. `.grid13` is a dark board in both themes.
+* Use the tokens and components in `css/app.css` (`.btn`, `.btn.main`, `.btn.quiet`, `.seg`, `.chip-btn`, `.panel`, `.tag`, `.cols`, `.head`, `.mix`, `.act`, `.grid13`, `.load`, `.bar`). Add only what is missing to your own css file.
+* The idea is a precise, light instrument: cool near-white ground, white surfaces, ink text, thin lines, very soft shadows, one accent (petrol). Light is the default; `settings().theme` is `"light"`, `"dark"` or `"device"`, and `js/theme.js` puts it on `:root[data-theme]` before the first paint. Never use `prefers-color-scheme` for colours: write `light-dark(day, night)` or, better, a token.
+* **Tokens, never a raw colour.** `test/theme/contrast.test.mjs` checks them: 4.5:1 for text, 3:1 for the borders of controls.
+
+  | token | for |
+  |---|---|
+  | `--bg`, `--panel`, `--raise`, `--tint` | the ground; a white surface on it; a control on a surface; a quiet fill (chosen row, hover, track of a `.seg`, code) |
+  | `--ink`, `--soft` | text; secondary text |
+  | `--line`, `--edge` | hairline; border of an input or switch |
+  | `--key`, `--onkey` | the one main button of a view: ink by day, white by night |
+  | `--brand` | the accent: progress, links and text buttons, the current page, focus |
+  | `--mute`, `--track` | quiet bars in a chart; the empty part of a bar or ring |
+  | `--sh1`, `--sh2`, `--veil` | shadow of a surface; of what floats or leads; behind a dialog |
+  | `--fold` `--call` `--bet1`..`--bet3` `--jam` | actions only, always with white text |
+  | `--ok` `--warn` `--bad` | verdicts |
+  | `--cloth`, `--onfelt` | petrol, for the one coloured surface a screen may have, and text on it |
+  | `--t`, `--t-ink`, `--t-soft`, `--t-line` | the table people sit at (pale by day, petrol by night), text and lines on it |
+  | `--plate`, `--plate-ink`, `--plate-soft`; `--me`, `--me-ink`, `--me-soft`; `--plate-out` | name plates: other players; the player; folded seats |
+
+* The table is pale with a white rail; cards, the petrol backs of live hands and the player's ink plate stand out on it. `tableTop()` draws it empty. Inside `.felt`, `.wk-felt`, `.qf-felt`, `.pg-table` and `.hm-art` it takes the pale colours; anywhere else it is petrol artwork for a hero. `pokerTable` fills whatever box it is given (it measures its own container), so set a height, never a scale.
+* `.split` with `.split-side` is the full-height desktop layout: a stage on the left, reading matter on the right. `motif(drill)` (`js/motif.js`) is a small drawing of a drill, `.bignums` large figures, `.land` the entrance of an answer.
+* `toldActs()` is how an answer looks: pale tiles in place of the buttons, each with a gauge as long as the solver takes it.
+* Headings and text use `--body`, figures, cards and dense labels `--disp`. `.grid13` is a dark board in both themes, so every colour carries the same white label.
+* One `.btn.main` in a view. Things to choose from are rows in one white list with hairlines between them (`.hm-list`, `.mo-tiles`), not a grid of boxes. Corners: 20px for large surfaces, `--r` for panels, `--r2` for controls.
+* Motion is short (0.12 to 0.3 s), eases out, and says something: a card dealt, a gauge filling, a screen arriving. All of it sits behind `prefers-reduced-motion`. `.load` with only a line of text shows its own moving line.
 * Phone first: must work one-handed at 390 px wide (primary buttons reachable at the bottom, 44 px targets, no sideways page scroll at 360 px) and use the width well at 1280 px. Light and dark both. Keyboard shortcuts on desktop.
 * No tracked capitals, eyebrows, emoji, accent bars on cards, gradients for decoration, or boxes inside boxes. Sentence case.
 * Copy is short, plain and exact, for someone who plays NL2-NL50. Say "solver" or "GTO", never invent statistics, users or testimonials. Empty states say what to do next. No em dashes.
