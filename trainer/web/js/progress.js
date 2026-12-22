@@ -240,8 +240,10 @@ export async function show(el) {
     if (!up) return h("div.pg-leak", h("p.soft", { role: "status" }, "Looking at your results"));
     // What happens and what to do about it first; the cost of the situation only where nothing was found in it.
     const say = f?.why || `A situation needs ${MIN_SKILL} spots before it gets a number. Mixed practice fills the map fastest.`;
+    // Said from today's results; the plan's own words are as old as the plan.
+    const own = f && [...a.leaks, ...a.signs].find((l) => l.topic === f.id);
     const has = first.id === "session" && first.session.state === "waiting";
-    return h("div.pg-leak", h("p.soft", "This week's focus"), h("h2", f?.title || "Not chosen yet"), h("p", say),
+    return h("div.pg-leak", h("p.soft", "This week's focus"), h("h2", f?.title || "Not chosen yet"), ...(own ? [h("p", h("b", `${own.title}. `), own.detail), own.fix && h("p", h("b", "What to do: "), own.fix)] : [h("p", say)]),
       h("div.wrap", h("button.btn.main", { type: "button", onclick: first.open }, first.id === "session" ? (has ? "Start today's session" : "Carry on with today's session") : first.id === "plan" && !first.done ? `${first.label}: ${{ lesson: "the lesson", drill: "the drill", study: "a spot in Study", quiz: "five questions", review: "missed hands" }[first.step.kind]}` : first.title),
         f && h("button.btn", { type: "button", onclick: () => (playable(f.drill) ? go("practice", { drill: f.drill }) : go("practice")) }, "Practise only this"),
         h("button.btn.quiet", { type: "button", onclick: () => talk(f?.title || "My results", [`This week's focus, chosen by the app from the player's results: ${f?.title}. ${f?.why}`]) }, "Talk it through"),

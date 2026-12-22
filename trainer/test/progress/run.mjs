@@ -86,7 +86,7 @@ if (process.argv[1]?.endsWith("run.mjs")) {
   const raw = {};
   for (const name of Object.keys(WHO).filter((k) => !only || only.split(";").includes(k))) {
     const t0 = Date.now();
-    const runs = Array.from({ length: +each }, (_, i) => follow(name, app, pool, (+process.env.SEED || 1000) + i * 7, { days: +days, perDay: +perDay }));
+    const runs = Array.from({ length: +each }, (_, i) => follow(name, app, pool, (+process.env.SEED || 1000) + i * 7, { days: +days, perDay: +perDay, steer: process.env.STEER !== "0" }));
     all[name] = report(name, runs);
     raw[name] = runs.map((r) => ({ ...r, dealt: undefined }));
     print(name, all[name], runs.length);

@@ -63,7 +63,7 @@ export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due 
     // Nothing stands out: go on with the course.
     t = LESSONS.filter((l) => !lessons[l.id]).map((l) => topicOfLesson(l, can)).find((x) => x && x.id !== avoid) || topic("turn-barrel");
     if (!t.drills.some(can)) t = topic("opening");
-    why = all.length < 30 ? `You have ${many(all.length, "answer")} so far, too few to show a habit. This week follows the course, and the plan changes once your results say more.` : "No habit stands out in your results: your mistakes are spread evenly. So this week goes on with the course.";
+    why = all.length < 30 ? `You have ${many(all.length, "answer")} so far, too few to show a habit. This week follows the course, and the plan changes once your results say more.` : all.length < 250 ? `No habit stands out in ${many(all.length, "answer")} so far. This week goes on with the course, and the plan changes once your results say more.` : "No habit stands out in your results: your mistakes are spread evenly. So this week goes on with the course.";
   }
   const lead = wished ? same : pick;
   const drill = lead && t.drills.includes(lead.l.drill) && can(lead.l.drill) ? lead.l.drill : t.drills.find(can);
@@ -135,7 +135,7 @@ export function outdated(plan, x) {
   if (mine) return clear[0] && clear[0].weight > mine.weight * 1.8 ? "Newer results show something that costs you more, so the plan has changed." : null;
   // An early sign that did not hold gives way to something clear, or goes once enough spots have spoken against it.
   if (plan.early && clear.length) return "Your results now show something clearer to work on, so the plan has changed.";
-  if (plan.early && since >= 80 && !(a.signs || []).some(same)) return `More spots have cleared ${plan.title[0].toLowerCase()}${plan.title.slice(1)}: that was mostly chance, so the plan has moved on.`;
+  if (plan.early && since >= 80 && !(a.signs || []).some(same)) return `More spots have cleared ${plan.title[0].toLowerCase()}${plan.title.slice(1)}: it was chance, or you have fixed it, so the plan has moved on.`;
   if (!plan.early && since >= 80 && !(a.signs || []).some(same)) return `${plan.title} no longer stands out in your latest spots, so the plan has moved on.`;
   return null; // a weakness that has only become less clear is worth finishing the week for
 }

@@ -164,7 +164,7 @@ const LIST = [
     const id = k === "pre" ? "pre-" : `pre-${k}-`;
     return [
       { id: id + "fold", title: `Folding too much ${at}`, kinds: ["fold"], has, act: "fold", place: "pre", street: 0, spot: k, did: "folded", where: cap(at), drills, topic, fix: k === "blinds" ? "In the big blind you already have money in. Work out the price before you let a hand go." : "Before you fold, ask who raised and what the price is." },
-      { id: id + "call", title: `Calling too much ${at}`, kinds: ["call", "check"], has, act: "call", place: "pre", street: 0, spot: k, did: "called", where: cap(at), drills, topic, fix: k === "blinds" ? "Let go of weak hands with no pair, no suit and no connection. You will play them out of position." : "If a hand is not good enough to raise, ask what it wants to hit and how often it does." },
+      { id: id + "call", title: k === "open" ? "Limping instead of raising or folding" : `Calling too much ${at}`, kinds: ["call", "check"], has, act: "call", place: "pre", street: 0, spot: k, did: k === "limpers" ? "called or checked" : k === "open" ? "limped" : "called", where: cap(at), drills, topic, fix: k === "blinds" ? "Let go of weak hands with no pair, no suit and no connection. You will play them out of position." : "If a hand is not good enough to raise, ask what it wants to hit and how often it does." },
       { id: id + "raise", title: `Raising too much ${at}`, kinds: ["raise"], has, act: "raise", place: "pre", street: 0, spot: k, did: "raised", where: cap(at), drills, topic, fix: "Count the players still to act before you raise, and drop the weakest hands first." },
     ];
   }),
@@ -219,8 +219,8 @@ function since(l, rate) {
 export function patterns(all, weights = new Map()) {
   const recent = all.slice(-LOOK);
   const list = [];
-  for (const h of recent) {
-    const p = placeOf(h);
+  const places = recent.map((h) => [h, placeOf(h)]);
+  for (const [h, p] of places) {
     for (const t of traps(h, true)) list.push({ ...t, p });
   }
   const count = new Map();
@@ -253,8 +253,9 @@ export function patterns(all, weights = new Map()) {
     const falls = t.l.filter((y) => y.fell).map((y) => y.h);
     const more = 1 - t.e / t.o;
     // The plain count: of all answers where this could be done, how often was it, and how often does the solver.
-    const spots = [...new Set(t.l.map((y) => y.h))];
-    const seen = t.x.area || t.x.id.startsWith("sizing") ? null : { of: spots.length, you: spots.filter((h) => t.x.kinds.includes(h.kind)).length, solver: sum(spots.map((h) => sum(h.x.map((a, i) => (t.x.kinds.includes(kindOf(a.t)) ? h.f[i] || 0 : 0))))) / 100 };
+    const from = t.l[0].h.t;
+    const spots = t.x.area || t.x.id.startsWith("sizing") ? null : places.filter(([h, p]) => h.t >= from && t.x.has(p) && h.x.some((a) => t.x.kinds.includes(kindOf(a.t)))).map(([h]) => h);
+    const seen = spots && { of: spots.length, you: spots.filter((h) => t.x.kinds.includes(h.kind)).length, solver: sum(spots.map((h) => sum(h.x.map((a, i) => (t.x.kinds.includes(kindOf(a.t)) ? h.f[i] || 0 : 0))))) / 100 };
     const each = sum(falls.map(costOf)) / falls.length;
     found.push({
       ...t.x, has: undefined, sure: strong(t) >= CLEAR.z && t.o >= CLEAR.falls && t.l.length >= CLEAR.met ? "sure" : "early", n: t.n, o: t.o, e: t.e, z: t.z, falls, seen,
