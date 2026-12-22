@@ -11,7 +11,7 @@
 .next-up>h2{margin-bottom:8px}
 .hm-today{display:flex;gap:20px;align-items:center}.hm-today .ring{--ring:104px;display:grid}.hm-today h2{margin-bottom:4px;font-size:26px}.hm-today p{margin:0;font-size:17px}
 .hm-chart{margin:22px 0}.hm-days{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:5px;height:64px;align-items:end;margin-bottom:6px}
-.hm-days i{display:block;min-height:3px;border-radius:3px;background:light-dark(#b9b2a7,#544c43)}.hm-days i:last-child{background:var(--brand)}.hm-chart p{font-size:14px;display:flex;justify-content:space-between}
+.hm-days i{display:block;min-height:3px;border-radius:3px;background:var(--mute)}.hm-days i:last-child{background:var(--brand)}.hm-chart p{font-size:14px;display:flex;justify-content:space-between}
 .hm-list{list-style:none;margin:18px 0;padding:0;display:grid;gap:10px}
 .hm-card{display:grid;grid-template-columns:104px minmax(0,1fr);gap:14px;width:100%;min-height:92px;padding:0 14px 0 0;text-align:start;border:0;border-radius:var(--r);background:var(--panel);cursor:pointer;overflow:hidden;transition:transform .12s var(--ease)}
 .hm-card:hover{background:var(--tint)}.hm-card:active{transform:scale(.99)}.hm-card>span:last-child{padding:12px 0;display:grid;align-content:center;gap:2px}
