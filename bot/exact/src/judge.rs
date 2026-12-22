@@ -230,6 +230,8 @@ pub struct Judge<'a> {
     pub least: f64,
     /// Solve again with this many iterations when the turn, and when the river, comes.
     pub again: [Option<u32>; 2],
+    /// Lines rarer than this keep the play learned earlier instead of being solved again.
+    pub again_from: f64,
     orders: Vec<OnceLock<Order>>,
     /// At most how much the lines left out are worth, by player, in chips.
     missed: Mutex<[f64; N]>,
@@ -289,7 +291,7 @@ impl<'a> Judge<'a> {
             }
             h
         });
-        Judge { base, board: board.to_vec(), hands, seats, rake, bk, least: 1e-6, again: [None; 2], orders: (0..52 * 52).map(|_| OnceLock::new()).collect(), missed: Default::default() }
+        Judge { base, board: board.to_vec(), hands, seats, rake, bk, least: 1e-6, again: [None; 2], again_from: 5e-4, orders: (0..52 * 52).map(|_| OnceLock::new()).collect(), missed: Default::default() }
     }
 
     fn start(&self) -> Reach {
@@ -371,10 +373,15 @@ impl<'a> Judge<'a> {
         std::array::from_fn(|k| std::array::from_fn(|_| vec![0.0; self.hands[k].w.len()]))
     }
 
+    /// By player: how often the other two get here, compared with how they started.
+    fn others(&self, reach: &Reach) -> [f64; N] {
+        let share: [f64; N] = std::array::from_fn(|k| reach[k].iter().map(|&x| x as f64).sum::<f64>() / self.hands[k].w.iter().sum::<f64>());
+        [share[1] * share[2], share[0] * share[2], share[0] * share[1]]
+    }
+
     /// Whether anybody's reply here still matters; if not, note how much that could be.
     fn matters(&self, s: &State, reach: &Reach, odds: f64) -> bool {
-        let share: [f64; N] = std::array::from_fn(|k| reach[k].iter().map(|&x| x as f64).sum::<f64>() / self.hands[k].w.iter().sum::<f64>());
-        let others = [share[1] * share[2], share[0] * share[2], share[0] * share[1]];
+        let others = self.others(reach);
         if others.iter().any(|&x| x >= self.least) {
             return true;
         }
@@ -457,19 +464,20 @@ impl<'a> Judge<'a> {
             r.iter_mut().enumerate().filter(|x| hit(k, x.0)).for_each(|x| *x.1 = 0.0);
         }
         let mut v = match self.again[board.len() - 4] {
-            Some(its) if !s.done => {
+            Some(its) if !s.done && self.others(&r).iter().any(|&x| x >= self.again_from) => {
                 let mut ranges = vec![vec![0.0; NC]; s.n as usize];
                 for k in 0..N {
                     self.hands[k].combo.iter().zip(&r[k]).for_each(|(&c, &x)| ranges[self.seats[k]][c] = x);
                 }
                 let menu = |s: &State, _: &[Action]| { let m = abstraction::menu(s); m.act[..m.n].to_vec() };
                 match Multi::with_menu(*s, &board, &ranges, self.rake, 9999, &menu) {
-                    Some(m) if self.matters(s, &r, odds) => {
+                    Some(m) => {
                         m.solve(self.bk, its, std::time::Duration::from_secs(3600), 1 + c as u64);
                         let src = Self::source_of(&m, &self.hands, s, &board, &r);
                         self.node(&src, s, &mut vec![], &board, &r, odds)
                     }
-                    _ => self.zero(),
+                    // Somebody has no hands left that fit the board.
+                    None => self.node(src, s, &mut vec![], &board, &r, odds),
                 }
             }
             _ => self.node(src, s, &mut vec![], &board, &r, odds),

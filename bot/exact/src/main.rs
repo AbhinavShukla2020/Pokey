@@ -3,10 +3,11 @@
 //!   pokey-exact rivers [SECONDS,..]   full ranges, three players (and one spot with four)
 //!   pokey-exact turns [SECONDS,..]    narrow ranges, every river dealt
 //!   pokey-exact draws SECONDS SEEDS   draws facing a bet on the turn: folding too often?
-//!   pokey-exact wide turn|flop SECONDS[,..] [CARDS]   (or iterations: 8000i)
+//!   pokey-exact wide turn|flop SECONDS[,..] [CARDS]   (8000i: iterations; 25c: seconds of processor time)
 //!                                     ranges of hundreds of hands, judged by a best reply alone; on the
-//!                                     flop from CARDS turn cards (49 = all). AGAIN=turn,river iterations
-//!                                     solves later streets again on arrival (0 = as learned);
+//!                                     flop or turn from CARDS cards to come (49 = all). AGAIN=turn,river iterations
+//!                                     solves later streets again on arrival (0 = as learned), except
+//!                                     in lines the others take less than one time in 2000;
 //!                                     EST=0 skips the solver's own estimate;
 //!                                     KEEP=n leaves n random hands in each range;
 //!                                     MENU=small keeps the flop to one bet size and one raise; NAME= picks a spot
@@ -216,6 +217,15 @@ fn draws(bk: &Buckets, secs: f32, seeds: u64) {
     }
 }
 
+/// Processor time used by this program so far, in seconds.
+fn cpu() -> f64 {
+    extern "C" {
+        fn clock() -> std::ffi::c_ulong;
+    }
+    // One million a second on every POSIX system.
+    unsafe { clock() as f64 / 1e6 }
+}
+
 /// Six at the table, three left; wide ranges. Blinds first, so seats 0 and 1 act first after the flop.
 fn wide(bk: &Buckets, flop: bool, efforts: &[&str], cards: usize) {
     use Action::*;
@@ -280,16 +290,28 @@ fn wide(bk: &Buckets, flop: bool, efforts: &[&str], cards: usize) {
         let mut deck: Vec<u8> = (0..52).filter(|c| !board.contains(c)).collect();
         let n = deck.len();
         pokey_bot::rng::Rng::new(77).partial_shuffle(&mut deck, n);
-        if flop {
-            deck.truncate(cards);
-        }
+        deck.truncate(cards);
         println!("\n{what} {b} | pot {pot} stacks {} | {:?} combos | again {again:?}", s.stack[held[0].0], j.hands.each_ref().map(|h| h.w.len()));
         for effort in efforts {
-            let m = build();
-            match effort.strip_suffix('i') {
-                Some(x) => m.solve(bk, x.parse().unwrap(), Duration::from_secs(36000), 1),
-                None => m.solve(bk, u32::MAX, Duration::from_secs_f32(effort.parse().unwrap()), 1),
-            }
+            let run = |its: u32, limit: f32| {
+                let m = build();
+                let t = cpu();
+                m.solve(bk, its, Duration::from_secs_f32(limit), 1);
+                (m, cpu() - t)
+            };
+            let (m, spent) = if let Some(x) = effort.strip_suffix('i') {
+                run(x.parse().unwrap(), 36000.0)
+            } else if let Some(x) = effort.strip_suffix('c') {
+                // Find out what an iteration costs first; the clock is no guide on a busy machine.
+                let goal: f64 = x.parse().unwrap();
+                let mut its = 100.0 * goal;
+                for _ in 0..2 {
+                    its *= goal / run(its as u32, 36000.0).1;
+                }
+                run(its as u32, 36000.0)
+            } else {
+                run(u32::MAX, effort.parse().unwrap())
+            };
             let its = m.iterations();
             let est: Vec<f64> = held.iter().map(|h| if std::env::var("EST").is_ok_and(|x| x == "0") { f64::NAN } else { m.gain(bk, h.0, 40_000, 9).total }).collect();
             let c = j.case(&m);
@@ -305,9 +327,9 @@ fn wide(bk: &Buckets, flop: bool, efforts: &[&str], cards: usize) {
             let all: Vec<&judge::Dealt> = done.iter().collect();
             let v = c.verdict(&all);
             let of = |f: &dyn Fn(&Verdict) -> f64| pct(&v.iter().map(f).collect::<Vec<_>>(), pot);
-            println!("  {effort:>6} {its:>7} its, {} nodes, {} ends | worst {:.2}% estimate {:.2}% | gain {} estimate {} | first street alone {} later alone {} | left out at most {} | judged in {:.0?}", m.nodes.len(), c.leaves(), worst(&v.map(|v| v.total)) / pot * 100.0, worst(&est) / pot * 100.0, of(&|v| v.total), pct(&est, pot), of(&|v| v.street), of(&|v| v.later), pct(&c.missed(), pot), t.elapsed());
-            if flop && all.len() < n {
-                println!("       {} of {n} turn cards: standard error {} | picked on one half, paid on the other {}", all.len(), pct(&c.error(&all), pot), pct(&c.split(&all), pot));
+            println!("  {effort:>6} {its:>7} its in {spent:.0} s of processor time, {} nodes, {} ends | worst {:.2}% estimate {:.2}% | gain {} estimate {} | first street alone {} later alone {} | left out at most {} | judged in {:.0?}", m.nodes.len(), c.leaves(), worst(&v.map(|v| v.total)) / pot * 100.0, worst(&est) / pot * 100.0, of(&|v| v.total), pct(&est, pot), of(&|v| v.street), of(&|v| v.later), pct(&c.missed(), pot), t.elapsed());
+            if all.len() < n {
+                println!("       {} of {n} cards: standard error {} | picked on one half, paid on the other {}", all.len(), pct(&c.error(&all), pot), pct(&c.split(&all), pot));
             }
         }
     }
