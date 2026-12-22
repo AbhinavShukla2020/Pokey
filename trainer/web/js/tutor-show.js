@@ -188,7 +188,7 @@ export async function helpFor(ctx, place) {
   const d = ctx.decision;
   const ix = await libraryIndex().catch(() => []);
   const [dr, le] = await Promise.all([import("./drills.js").then((m) => m.DRILLS || []).catch(() => []), import("./lessons.js").then((m) => m.LESSONS).catch(() => [])]);
-  const spot = d ? (d.street ? "post" : "pre") : place ? (place.line ? "pre" : "post") : null;
+  const spot = d ? (d.multi ? "many" : d.street ? "post" : "pre") : place ? (place.line ? "pre" : "post") : null;
   // A few of every matchup are enough to name; the rest is found by seats and looks.
   const by = new Map();
   ix.forEach((x) => by.set(`${x.who}, ${x.pot_type}`, [...(by.get(`${x.who}, ${x.pot_type}`) || []), x.board]));

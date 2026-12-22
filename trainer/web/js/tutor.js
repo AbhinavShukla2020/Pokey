@@ -22,6 +22,7 @@ import { plainText } from "./tutor-marks.js";
 import { checkTool, helpFor, render, shownNote, tidy } from "./tutor-show.js";
 import { cameBack } from "./tutor-cards.js";
 import * as more from "./tutor-more.js";
+import { playerTools } from "./tutor-tools.js";
 
 const SEND = "M12 20V5M6 11l6-6 6 6";
 const CLOSE = "M6 6l12 12M18 6L6 18";
@@ -188,8 +189,17 @@ export class Chat {
     });
   }
 
+  /** What is known about the player, as it was when the talk began. It changes with every answer, and a changed first message is read and paid for afresh. */
+  lasting() {
+    return (this.known ??= [...noteLines(), ...more.lines(this)]);
+  }
+  /** Everything Claude may look up in this chat. `index`: the turn being written. */
+  toolList(drill, index = this.turns.length) {
+    return [...toolsFor(this.ctx, { seats: settings().seats }), ...(this.tools?.() || []), ...playerTools(this), checkTool(this, index), drill].filter(Boolean);
+  }
+
   messages(drill, note) {
-    const head = `${RULES(plays())}\n\n${this.help || ""}${drillHelp(drill)}\n\n${FIRST}\n\nFacts about ${this.ctx.kind === "topic" ? `the topic "${this.title}"` : "the hand"}:\n${[...this.facts, ...(this.more?.() || []), ...noteLines(), ...more.lines(this)].map((f) => "- " + f).join("\n") || "- None given."}`;
+    const head = `${RULES(plays())}\n\n${this.help || ""}${drillHelp(drill)}\n\n${FIRST}\n\nFacts about ${this.ctx.kind === "topic" ? `the topic "${this.title}"` : "the hand"}:\n${[...this.facts, ...(this.more?.() || []), ...this.lasting()].map((f) => "- " + f).join("\n") || "- None given."}`;
     const out = [{ role: "user", content: head }];
     let cards = null;
     let shown = "";
@@ -197,6 +207,7 @@ export class Chat {
       if (t.off) continue;
       let content = t.text;
       if (t.role === "user" && cards) content = `[From the app: the drills on screen are ${cards}]\n\n${content}`;
+      if (t.role === "user" && t.aside) content = `[From the app: ${t.aside}]\n\n${content}`;
       if (t.role === "user" && shown) content = `${shown}\n\n${content}`;
       shown = t.role === "assistant" ? [shown, shownNote(t)].filter(Boolean).join("\n") : "";
       cards = t.role === "assistant" && t.drills?.length ? JSON.stringify(t.drills) : t.role === "user" ? null : cards;
@@ -210,7 +221,8 @@ export class Chat {
   async send(text, { note, effort = "medium", lookups = true, lead } = {}) {
     if (this.live || !text.trim()) return;
     this.gone = false; // asking on makes it a chat again
-    this.turns.push({ role: "user", text: text.trim().slice(0, 4000), ...(lead && { lead: true }) }); // lead: asked by the app
+    this.turns.push({ role: "user", text: text.trim().slice(0, 4000), ...(lead && { lead: true }), ...(this.aside && { aside: this.aside }) }); // lead: asked by the app; aside: what happened on the page since
+    this.aside = null;
     const own = !note && more.reply(this.turns.at(-1).text, this);
     if (own) {
       this.error = null;
@@ -247,7 +259,7 @@ export class Chat {
     try {
       await Promise.race([this.prepare(), new Promise((r) => control.signal.addEventListener("abort", r, { once: true }))]);
       const drill = lookups ? await drillTool((spec) => { live.drills.push(spec); this.tell(); }) : null;
-      const tools = lookups ? [...toolsFor(this.ctx), ...(this.tools?.() || []), checkTool(this, this.turns.length), drill].filter(Boolean) : [];
+      const tools = lookups ? this.toolList(drill) : [];
       this.help = await limit(helpFor(this.ctx, this.place), 5000, "");
       const r = await ask(this.messages(drill, note), {
         signal: control.signal, effort, tools,

@@ -457,7 +457,7 @@ const value2 = (x) => (unit().money ? unit().say(x) : `${x.toFixed(2)} bb`);
 /** The same as a gain or a loss, with its sign. */
 const gain = (x, d = 2) => (unit().money ? (x > 0 ? "+" : "") + unit().say(x) : `${signed(x, d)} bb`);
 /** Everything about one answer. The solver's shares are on the action tiles (`told`); under the verdict is room for words. `more` holds the buttons that only make sense while practising. */
-function feedback(e, { onSimilar, onStar, brief } = {}) {
+function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
   const { d, i, g } = e;
   const opt = settings();
   const simple = e.a.sm;
@@ -480,7 +480,7 @@ function feedback(e, { onSimilar, onStar, brief } = {}) {
   const label = g.close ? "Good, it is close" : GRADES[g.grade].label; // never "close call": that is an action here
   const sizes = simple && best.all.length > 1 && isAggro(d.acts[top]) && share(best) > 0.1 ? `When it ${d.acts[top].t === "b" ? "bets" : "raises"}, the solver mostly ${d.acts[top].allin ? "goes all-in" : d.acts[top].t === "b" ? `bets ${actLabel(d.acts[top], { pot: d.pot }).slice(4)} of the pot` : `makes it ${unit().say(d.acts[top].to)}`}.` : null;
   hush();
-  const coach = (coaching = coachPanel({ kind: "decision", decision: d, chosen: i, ...(simple && { sm: 1 }) }, { score: g.score, auto: !brief }));
+  const coach = (coaching = coachPanel({ kind: "decision", decision: d, chosen: i, ...(simple && { sm: 1 }) }, { score: g.score, auto: !brief, onMatch }));
   const tools = h("div.wrap.pr-tools");
   if (onSimilar) tools.append(btn(".small", "Similar spot", onSimilar));
   if (onStar) {
@@ -804,6 +804,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     paintBar();
     fill(fb, extra.late && h("p.warn", "Time ran out."), feedback(e, {
       onSimilar: !good && counts(e.g) && mode !== "hand" ? () => like(e) : null,
+      onMatch: mode !== "hand" ? () => like(e) : null, // after "Check that I understood"
       onStar: d.proxy || d.rough ? null : () => run.star(e),
     }), e.memory === "missed" && h("p.soft", "Saved to your review list. The idea comes back tomorrow."), e.memory === "learned" && h("p.soft", "Learned. This one leaves your review list."), e.memory === "unsure" && h("p.soft", "Right, though you were not sure. It comes back in three days."));
     if (!later && counts(e.g)) note(d, good);

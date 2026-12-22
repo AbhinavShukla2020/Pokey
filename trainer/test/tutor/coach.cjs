@@ -118,6 +118,35 @@ const claude = (opt) => {
     assert.ok((await p.locator(".tutor .say.you").count()) >= 3);
   });
 
+  for (const [size, dark] of [[[390, 844], false], [[1280, 800], true]]) await test(`check that I understood: a question, then a matching spot (${size[0]})`, { size, dark }, async (p) => {
+    await play(p, { drill: "vs-open" });
+    // Not every hand has a clear one beside it.
+    for (let i = 0; i < 12; i++) {
+      await answer(p, "last");
+      if (await p.locator(".co-check").count()) break;
+      await next(p);
+    }
+    await done(p);
+    await p.click("text=Check that I understood");
+    assert.match(await p.text(".co-check"), /Same spot, but you hold .+ What does the solver do\?/);
+    await p.shot(`understood-ask-${size[0]}`);
+    await p.click(".co-check .co-options button >> nth=0");
+    assert.match(await p.text(".co-check"), /^(Yes|Not quite)\. The solver (folds|calls|raises|bets|checks) it \d+% of the time/m);
+    await p.locator(".co-check").scrollIntoViewIfNeeded();
+    await p.shot(`understood-told-${size[0]}`);
+    // Claude hears of it with the next question, once.
+    await p.fill(".co-form textarea", "Why that one?");
+    await p.keyboard.press("Enter");
+    await done(p, 2);
+    const l = await p.log();
+    assert.match(l.at(-1).turns.map((t) => t.content).join("\n"), /the app asked what the solver does with \w+ at this same decision/);
+    const was = await p.evaluate(() => document.querySelectorAll(".pr-grade").length);
+    assert.equal(was, 1);
+    await p.click("text=Deal me a matching spot");
+    await p.waitForSelector(".act:not([disabled])");
+    assert.equal(await p.locator(".pr-grade").count(), 0, "a new spot is on the table");
+  });
+
   await test("fast players cost nothing, Next cancels, the same spot is not asked twice", { claude: { pace: 60 } }, async (p) => {
     await play(p, { drill: "vs-open" });
     for (let i = 0; i < 3; i++) await answer(p), await next(p);

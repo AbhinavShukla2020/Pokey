@@ -69,7 +69,7 @@ chart is out of order by more than `ROUGH` (`disorder` in `tutor-facts.js`) is n
 * `js/tutor.js` (tutor): `openTutor(ctx)`, `tutorButton(ctx, label) -> Element`, `explainInline(ctx) -> Element`
   (streams a short explanation in place). `ctx` is `{kind:"decision", decision, chosen}` or
   `{kind:"topic", title, facts: string[], opener, place?}`.
-* `js/coach.js` (tutor): `coachPanel(ctx, {score, auto}) -> {el, stop()}` goes under every practice answer: reasons from solver data at
+* `js/coach.js` (tutor): `coachPanel(ctx, {score, auto, onMatch}) -> {el, stop()}` (`onMatch()` deals a spot like this one and brings "Check that I understood") goes under every practice answer: reasons from solver data at
   once (`why.js`), Claude after two seconds, a talk in place. Call `stop()` when the spot is left. `sessionPanel(all)` after a run.
   When it speaks up is `settings().coach` (`"all"`, `"mistakes"`, `"ask"`); `settings().socratic` asks a question first.
 * `js/why.js`: `why(d, i) -> {lines, tip, lead}` (`lead`: index of the line that says most), `quiz(d)`, `hint(d)`. No Claude, no page.
@@ -258,6 +258,21 @@ without Claude), `lines(chat)` (memory for the first message), `after(chat)`, `c
   written by code rules, never by Claude; `settings().tutorMemory: false` stops both reading and writing.
 * `js/tutor-check.js`: `faults(text, {given, hole, board})`, checks on Claude's words that need no judgement.
 * `exactness(decision)` in `tutor-facts.js` adds one "How exact" line to the facts of every decision.
+* `js/tutor-lead.js`: what the app itself asks for under a practice answer (`opening`, `SHORT`), without a page.
+* `js/tutor-crowd.js`: facts for pots with three or more players (`crowdFacts`), and `replies(v, i)`, who folds to a bet, seat by seat.
+  The lookups in `tutor-facts.js` read those pots too. `other_line` gives any other betting on the same street.
+* `js/tutor-tools.js`: lookups every chat has: `my_results` (leaks.js) and `work_out_hand` (a hand told in words, through hand-solve.js).
+  `chat.toolList(drill)` is the whole list, at most 16.
+* `js/tutor-contrast.js`: `neighbour(d, {same})`, the nearest hand the solver clearly plays the other way (or the same). Used by the
+  suggested questions and by `js/tutor-understood.js`, "Check that I understood".
+* The first message of a chat must not change while it goes on (the prompt cache reads from the front). What is known about the player is
+  therefore fixed when the talk begins; news from the page goes into `chat.aside`, which travels with the next question.
+
+**Evaluation set.** `test/tutor/eval/cases.mjs` holds 25 questions with the lookups they need, what a good answer must and must not say,
+and a reference answer. `eval.test.mjs` builds every request and makes every lookup without a model (`SLOW=1` adds the hand that needs a
+flop solve). `node trainer/test/tutor/eval/run.mjs` lists them and roughly what a real run would cost; `--requests DIR` writes the
+requests as text; `--live --yes DIR` asks the real model, checks its answers and has them judged. Only that last one costs money.
+`lookups.test.mjs` holds each lookup against the stored solutions.
 
 Tests: `test/tutor/more.test.mjs`, `test/tutor/situations.test.mjs` (44 teaching situations; `situations.mjs --prompts DIR` and
 `--answers DIR` check real answers), `test/tutor/more.cjs` (browser).
