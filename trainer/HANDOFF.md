@@ -54,6 +54,8 @@ The night's training writes `bot/data/cache/night4.bp`; `night.bp` beside it is 
    (`bot/eval/RESULTS.md`), above all to a player who traps by limping.
 2. `trainer/jobs.sh swap plan`. Builds the app with the new strategy and prints the table of matchups. Look at it: every
    line has a raise size, `btn-bb` and `limp-bb` are near the top, no range is empty, nothing needs more than 6 GB.
+   Then `trainer/jobs.sh fit`: what in the charts must not go live, by seat and line, and `trainer/jobs.sh threebets`.
+   Before a swap: `node trainer/test/core/charts.mjs PREFLOP.bin ENGINE.wasm` for files that lie anywhere.
 3. `trainer/jobs.sh flops`. Give it as long as there is; see the table below.
 4. `trainer/jobs.sh worth lessons multi`. What each preflop action is worth, the solved examples in Learn, multiway pots.
 5. `trainer/jobs.sh test`. Every stored flop is opened and checked against the ranges.
@@ -92,9 +94,10 @@ and the multiway pots after it. The program says how long is left after every fl
 * `node trainer/flop-set.mjs` chooses the flops and says how. They do not depend on the strategy.
   Checked on BTN against BB with quick solves: the weighted averages of 12 or more flops were within about 2 points of
   those over 93 flops dealt at random (which are themselves good to 1 point) for how often BTN and BB bet.
-* Pots with a 3-bet from a blind are marked as loose in Practice and left out of its usual mix (`WIDE` in `practice.js`,
-  `blindThreeBet` in `flop-pool.js`), because the old strategy called those too often. Check the new one; if it calls
-  sensibly, take the mark away.
+* Pots with a 3-bet from a blind are marked as loose in Practice and left out of its usual mix while the calls there do not
+  pay for themselves. `trainer/jobs.sh threebets` measures that by playing them out on solved flops and writes
+  `web/data/threebets.json`. The app takes the mark away by itself when the file says so and was made from these very charts;
+  without it, or after new charts, the mark stays (`looseThreeBets` in `js/seats.js`).
 * The browser suites open a sample flop: start `dev.mjs` with `TEST_FLOP=1` for them.
 
 

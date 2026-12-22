@@ -97,6 +97,22 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok(/Session done/.test(await p.locator(".hm-goal").innerText()), "and the day shows as done");
   await p.context().close();
 
+  // On a phone the first screen holds the day's one button and a hand that can be answered right there.
+  for (const [w, h] of [[390, 844], [430, 932]]) for (const hands of [0, 300]) {
+    p = await open("home", { w, h, hands });
+    await p.click(".su-game");
+    await p.getByRole("button", { name: /^(continue|got it)$/i }).click();
+    await p.waitForSelector(".hm-dock .act");
+    await p.waitForSelector(".hm-lead .btn.main");
+    await p.waitForTimeout(600); // the setup card has closed
+    const low = await p.evaluate(() => {
+      const end = document.querySelector("#rail").getBoundingClientRect().top;
+      return [...document.querySelectorAll(".hm-lead .btn.main, .hm-dock .act")].filter((e) => e.getBoundingClientRect().bottom > end).map((e) => e.innerText);
+    });
+    ok(!low.length && (await wide(p)) <= 0, `${w}x${h}, ${hands ? "with a history" : "new"}: the session and a hand to play in the first screen${low.length ? `, but not ${low.join(", ")}` : ""}`);
+    await p.context().close();
+  }
+
   ok(!errs.length, "no errors" + (errs.length ? ": " + errs.join("\n") : ""));
   await b.close();
   process.exit(failed ? 1 : 0);

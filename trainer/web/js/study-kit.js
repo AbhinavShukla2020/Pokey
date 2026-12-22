@@ -152,7 +152,7 @@ export function classes({ reach, board, node, eq }) {
 }
 
 /** What a hand is for. Every combo belongs to exactly one family and, inside it, to one kind. */
-export const FAMILIES = [["value", "Value", "top pair or better"], ["mid", "Middling", "weaker pairs"], ["draw", "Draws", "no pair, but a draw"], ["air", "Air", "no pair, no draw"]];
+export const FAMILIES = [["value", "Value", "good top pair or better"], ["mid", "Middling", "smaller pairs and weaker top pairs"], ["draw", "Draws", "no pair, but a draw"], ["air", "Air", "no pair, no draw"]];
 export const DRAWS = [["flush draw", "Flush draw"], ["straight draw", "Open-ended draw"], ["gutshot", "Gutshot"]];
 const known = new Map();
 /** For every combo on a board: {family, kind, at, draws: ["flush draw", ...]}, or null when the board blocks it. */

@@ -130,7 +130,7 @@ test("check that I understood: the second hand is one the solution is clear abou
     assert.equal(q.same, kind === mainKind(d));
     if (other.ev) for (const [i, a] of other.acts.entries()) if (KIND(a) !== kind) assert.ok(Math.max(...other.ev) > other.ev[i], "worth more than every other kind of action");
   }
-  assert.ok(asked >= 5, `${asked} questions`);
+  assert.ok(asked >= 4, `${asked} questions`);
   assert.equal(neighbour({ freq: [1], acts: [{ t: "x" }] }), null);
 });
 

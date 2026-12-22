@@ -234,7 +234,7 @@ async function plan(el, alive, quick, setup) {
   if (asking() && !played) return void fill(el, h("header.hm-head", h("div", h("h1", "Welcome"), h("p.soft", "Learn to play well, a few spots a day."))), setup(true));
   const own = !act?.today && !Object.keys(act?.days || {}).length && { art: "paste", title: "Your own hands", text: "Paste them from PokerStars or GGPoker, or describe a live one.", go: () => go("more", { page: "hands" }) };
   const sign = going();
-  fill(el, head(up.session, act?.today ?? 0), asking() && setup(false), lead(first), h("ul.hm-list", rest.slice(0, 3).map(row), own && row(own)),
+  fill(el, head(up.session, act?.today ?? 0), asking() && setup(false), lead(first), h("h2.hm-also", "Also today"), h("ul.hm-list", rest.slice(0, 3).map(row), own && row(own)),
     sign && h("button.hm-going", { type: "button", onclick: () => go("progress") }, icon("progress"), h("span", { class: sign.tone }, sign.text), icon("next")),
     act && Object.keys(act.days).length > 0 && fortnight(act));
 }

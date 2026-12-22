@@ -22,7 +22,7 @@ import { hint } from "./why.js";
 import { SPOTS, layout } from "./retest.js";
 import { focusOn, testView } from "./retest-view.js";
 import { preflop } from "./engine.js";
-import { acting, bigNow, pickSeats, preOpt, wantedSeats } from "./seats.js";
+import { acting, bigNow, looseNow, pickSeats, preOpt, wantedSeats } from "./seats.js";
 
 const RUN_MAX = 100; // answers per stored session document
 const AHEAD = 3; // decisions kept ready
@@ -1308,7 +1308,7 @@ function builder(onDone, onCancel) {
     err.textContent = v.ok ? "" : v.error;
     const blind = (l) => !l?.length || l.some((x) => x === "SB" || x === "BB");
     const big = s.street === "preflop" ? s.spots?.includes("vs_3bet") && blind(s.villain) : s.pot?.includes("3bet") && (blind(s.hero) || blind(s.villain));
-    loose.textContent = big ? "3-bets from the blinds are included. Our solver still calls those with too many hands, so take their numbers loosely. The daily session leaves them out." : "";
+    loose.textContent = big && looseNow() ? "3-bets from the blinds are included. Our solver still calls those with too many hands, so take their numbers loosely. The daily session leaves them out." : "";
     return v;
   };
   const input = (label, key, place, tidy = (x) => x) => h("label.pr-field", h("span", label), h("input", { value: s[key] || "", placeholder: place, oninput: (e) => ((s[key] = tidy(e.target.value)), check()) }));

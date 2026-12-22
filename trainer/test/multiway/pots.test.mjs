@@ -73,7 +73,8 @@ test("later streets follow a line that was played", async () => {
 test("an answer is wrong only when it costs clearly more than the solution can be off", async () => {
   const d = { street: 1, pot: 10, freq: [0.02, 0.98], ev: [1, 1.5], limits: [0.6, 0.05], acts: [{ t: "x" }, { t: "b", to: 5 }] };
   assert.equal(M.grade(d, 0).score, 100);
-  assert.equal(M.grade(d, 0).close, true);
+  assert.equal(M.grade(d, 0).grade, "unsure");
+  assert.equal(M.grade(d, 1).grade, "unsure", "the answer that came out ahead is not proven either");
   assert.ok(M.grade({ ...d, limits: [0.1, 0.05] }, 0).score < 60);
   assert.ok(M.grade({ ...d, limits: undefined }, 0).score < 60, "heads-up spots are graded as before");
   assert.ok(L.margin(0.2, 0.05) >= 0.5 - 1e-9 && L.margin(0, 0) === 0.05);

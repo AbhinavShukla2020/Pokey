@@ -27,14 +27,14 @@ const put = (p, [, n, line, cards = 0, theirs = 0, mine = 0]) => p.evaluate(asyn
   old.replaceWith(T.pokerTable(d, { num: S.unit().num }));
 }, [n, line, cards, theirs, mine]);
 /** Pairs of things on the table that overlap by more than a hair, and things that stick out. */
-const clashes = (p) => p.evaluate(() => {
+const look = () => {
   const felt = document.querySelector(".felt");
   const box = (e) => e.getBoundingClientRect();
   const shown = (e) => box(e).width > 0 && getComputedStyle(e).visibility !== "hidden";
   const all = [];
   felt.querySelectorAll(".seat").forEach((s, i) => {
     const name = s.querySelector("b").textContent;
-    for (const e of s.querySelectorAll(".plate, .cards.mine .card, .cards.theirs .card, .button")) if (shown(e)) all.push({ who: i, what: `${name} ${e.classList[0]}`, r: box(e), text: e.matches(".plate") });
+    for (const e of s.querySelectorAll(".plate, .cards.mine .card, .cards.theirs .card, .button, .did")) if (shown(e)) all.push({ who: i, what: `${name} ${e.classList[0]}`, r: box(e), text: e.matches(".plate, .did") });
   });
   felt.querySelectorAll(".bet").forEach((e, i) => shown(e) && all.push({ who: "bet" + i, what: `bet ${e.textContent}`, r: box(e), text: true }));
   felt.querySelectorAll(".pot, .board .card").forEach((e) => shown(e) && all.push({ who: "middle", what: e.className, r: box(e), text: true }));
@@ -48,7 +48,7 @@ const clashes = (p) => p.evaluate(() => {
     if (w > 2 && h > 2) out.push(`${a.what} on ${b.what} (${w.toFixed(0)}x${h.toFixed(0)})`);
   }));
   // A seat's own cards and button may touch its plate, not the writing on it.
-  felt.querySelectorAll(".seat").forEach((s) => s.querySelectorAll(".plate b, .plate span").forEach((t) => {
+  felt.querySelectorAll(".seat").forEach((s) => s.querySelectorAll(".plate b, .plate span:not(.did)").forEach((t) => {
     if (!shown(t)) return;
     const g = document.createRange();
     g.selectNodeContents(t);
@@ -58,7 +58,31 @@ const clashes = (p) => p.evaluate(() => {
       if (Math.min(r.right, c.right) - Math.max(r.left, c.left) > 2 && Math.min(r.bottom, c.bottom) - Math.max(r.top, c.top) > 3) out.push(`${e.classList[0]} on its own ${t.textContent}`);
     }
   }));
-  const small = [...felt.querySelectorAll(".plate b, .plate span, .bet b, .button, .pot, .pot b, .pot small")].filter(shown).map((e) => parseFloat(getComputedStyle(e).fontSize));
+  const small = [...felt.querySelectorAll(".plate b, .plate span, .bet b, .button, .did:not(.think), .pot, .pot b, .pot small")].filter(shown).map((e) => parseFloat(getComputedStyle(e).fontSize));
   return { out, felt: `${f.width.toFixed(0)}x${f.height.toFixed(0)}`, small: Math.min(...small) };
-});
-module.exports = { LINES, SMALL, BOARDS, put, clashes };
+};
+const clashes = (p) => p.evaluate(look);
+/** Looks at every table drawn from now on, once its cards and chips lie still. `seen(p)` returns what was wrong: {what: how often}. */
+const watch = (p) => p.evaluate((f) => {
+  const find = (0, eval)(`(${f})`);
+  window.tableFaults = {};
+  window.tablesSeen = 0;
+  let due = 0;
+  const see = () => {
+    due = 0;
+    const felt = document.querySelector(".playstage .felt");
+    if (!felt) return;
+    if (felt.getAnimations({ subtree: true }).some((a) => a.effect.getTiming().iterations !== Infinity && a.playState === "running")) return void (due = setTimeout(see, 40));
+    const x = find();
+    window.tablesSeen++;
+    const street = ["before the flop", "", "", "flop", "turn", "river"][felt.querySelectorAll(".board .card").length];
+    for (const o of [...x.out, ...(x.small < 13 ? [`writing of ${x.small} px`] : [])]) {
+      const k = `${street}: ${o}`;
+      if (!window.tableFaults[k] && window.onFault) window.onFault(k);
+      window.tableFaults[k] = (window.tableFaults[k] || 0) + 1;
+    }
+  };
+  new MutationObserver(() => due || (due = setTimeout(see, 30))).observe(document.querySelector(".playstage"), { childList: true });
+}, look.toString());
+const seen = (p) => p.evaluate(() => ({ faults: window.tableFaults, tables: window.tablesSeen }));
+module.exports = { LINES, SMALL, BOARDS, watch, seen, put, clashes };
