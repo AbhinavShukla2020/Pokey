@@ -19,7 +19,7 @@
 //! distance to the best action, 255 = unknown) and `eq[hands]` (u8, 200 = wins always) in that order.
 //!
 //! Accuracy, per street: `ref` is what the exact checker (`bot/exact`) found on test spots solved with as many rounds,
-//! `crowd::left`; `gain` is what was found for each player of this very pot, on turns and rivers only. On a flop that search
+//! `crowd::left`; `gain` is what was found for each player of this very pot, on rivers and on turns with up to three players. On a flop that search
 //! groups river hands and reads far too low, so it is not made there and `gain` is empty.
 
 use pokey_bot::buckets::Buckets;
@@ -172,9 +172,10 @@ impl Out {
         let pot = base.pot() as f64;
         println!("    {} {} its in {solved:.0?}, {} nodes", cards_name(board), m.iterations(), m.nodes.len());
         // The attacker needs time too: with too little the gain comes out too small and the solve looks too good. `ref`
-        // makes up for that. On a flop no amount of time is enough.
+        // makes up for that. On a flop no amount of time is enough, and with four or more players on a turn the search takes many
+        // times as long as the solve.
         let hunt = (effort * if river { 16_000.0 } else { 10_000.0 }) as u32;
-        let gains: Vec<_> = live.iter().filter(|_| board.len() > 3).map(|&p| if base.can_act(p) { m.gain(bk, p, hunt, 9) } else { Default::default() }).collect();
+        let gains: Vec<_> = live.iter().filter(|_| river || board.len() == 4 && live.len() < 4).map(|&p| if base.can_act(p) { m.gain(bk, p, hunt, 9) } else { Default::default() }).collect();
         let checked = t.elapsed() - solved;
         println!("    {} solved in {solved:.0?}, checked in {checked:.0?}", cards_name(board));
         // A gain below zero is chance: the attacker found nothing.
