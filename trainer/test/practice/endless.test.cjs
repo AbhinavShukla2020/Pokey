@@ -30,6 +30,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
         }
         boards.push(await p.locator(".board .card").count());
         await p.keyboard.press("c");
+        if (!(await p.$(".pr-next"))) await p.keyboard.press("1"); // first to open there is no call
         await p.waitForSelector(".pr-next");
         await p.keyboard.press("Space");
         await p.waitForFunction(() => !document.querySelector(".pr-next") || document.querySelector(".pr-review"));
@@ -60,12 +61,16 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await pictures(p, "card", async (w) => {
     const m = await p.evaluate(() => {
       const box = (e) => e.getBoundingClientRect();
-      const [card, seg, text] = [".pr-endless", ".pr-endless .seg", ".pr-big > span:last-child"].map((q) => box(document.querySelector(q)));
-      const inside = seg.left >= card.left && seg.right <= card.right && seg.bottom <= card.bottom && text.bottom <= seg.top;
+      const [card, seg, text, art] = [".pr-endless", ".pr-endless .seg", ".pr-big > span:last-child", ".pr-big .mine .card"].map((q) => box(document.querySelector(q)));
+      const inside = seg.left >= card.left && seg.right <= card.right && seg.bottom <= card.bottom && text.bottom <= seg.top && text.right <= art.left + 6;
       return { inside, tall: [...document.querySelectorAll(".pr-endless .seg button")].every((x) => box(x).height >= 44) };
     });
     ok(m.inside && m.tall && (await wide(p)), `${w} px: the choice sits on the card under its text ${JSON.stringify(m)}`);
   });
+  await p.click(".pr-endless >> text=Both");
+  ok(/Every kind of spot/.test(await p.textContent(".pr-big")), "back to both says so too");
+  await pictures(p, "card-both");
+  await p.click(".pr-endless >> text=Postflop");
   await p.waitForTimeout(600);
   await p.reload();
   await p.waitForSelector(".pr-endless");

@@ -53,7 +53,7 @@ test("Both: about 60 of 100 spots come after the flop, with nothing solved ahead
   p.stop();
 });
 
-test("Both leans to the half the player gets wrong, within limits", async () => {
+test("Both leans further to spots after the flop when the player gets those wrong, and never below the aim", async () => {
   const hands = (s, g, d) => Array.from({ length: 60 }, (_, i) => ({ t: i, k: "pf|f f", d, s, c: [51, 46], b: [], p: "CO", a: 0, acts: ["f", "c", "r9"], f: [0, 80, 20], g, l: null, pot: 4 }));
   const shareOf = async (bad) => {
     store.put("sessions", "s1", { start: 1, drill: "mixed", mode: "endless", hands: [...hands(0, bad ? "best" : "blunder", "open"), ...hands(1, bad ? "blunder" : "best", "vs-cbet")] });
@@ -64,8 +64,8 @@ test("Both leans to the half the player gets wrong, within limits", async () => 
     return l.filter((d) => d.street).length / l.length;
   };
   const [weakAfter, weakBefore] = [await shareOf(true), await shareOf(false)];
-  assert.ok(weakAfter > weakBefore + 0.08, `${weakAfter} against ${weakBefore}`);
-  assert.ok(weakAfter < 0.78 && weakBefore > 0.42, `${weakAfter} against ${weakBefore}`);
+  assert.ok(weakAfter > weakBefore + 0.03, `${weakAfter} against ${weakBefore}`);
+  assert.ok(weakAfter < 0.82 && weakBefore > 0.53 && weakBefore < 0.67, `${weakAfter} against ${weakBefore}`);
 });
 
 test("Preflop: only spots before the flop, and nothing is solved", async () => {

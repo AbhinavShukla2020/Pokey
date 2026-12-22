@@ -1004,7 +1004,9 @@ function playFrom(entry, p, hc, at) {
     // While the player thinks, work out what follows their most likely choice.
     const top = at.decision.freq.indexOf(Math.max(...at.decision.freq));
     think = new AbortController();
-    const job = onward(at.steps, top, at.w, { signal: think.signal });
+    // Flops for later wait meanwhile: with one solver, two background jobs would only keep stopping each other.
+    const { signal } = think;
+    const job = first(() => onward(at.steps, top, at.w, { now: true, signal }));
     job.catch(() => {});
     ahead = { i: top, job };
   };

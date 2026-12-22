@@ -19,7 +19,7 @@ export const fits = (street, c = choice()) => c === "both" || (c === "pre") === 
 
 const AIM = 0.6; // share of new spots after the flop with Both; the later streets of a hand played on come on top
 const LATER = 3; // turn and river spots kept ready
-const FLOPS = { both: 4, post: 8 }; // solved flops wanted for every drill
+const FLOPS = { both: 4, post: 6 }; // solved flops wanted for every drill
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -51,10 +51,10 @@ export function endlessMix({ due = () => [], solve = stock, random = Math.random
     const s = store.all("sessions");
     pr = profile(s, analyse(s));
   };
-  /** The aim leans a little to whichever half the player gets wrong more. */
+  /** A player who gets more wrong after the flop than before it sees more of it. Never less than the aim. */
   const aim = () => {
     const need = (l) => l.reduce((t, s) => t + (pr.street[s]?.need ?? 0.18), 0) / l.length;
-    return Math.min(0.7, Math.max(0.5, AIM + 0.4 * (need([1, 2, 3]) - need([0]))));
+    return Math.min(0.75, Math.max(AIM, AIM + 0.4 * (need([1, 2, 3]) - need([0]))));
   };
   const wantsPost = () => {
     const a = aim();
