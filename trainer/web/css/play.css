@@ -90,3 +90,6 @@ body:has(.playroom.on) #rail{display:none}body:has(.playroom.on) #main{padding:0
 .playacted button{min-height:44px}.playreplay .felt{aspect-ratio:1.1;margin-inline:-16px;border-radius:0}.playtotal b{font-size:50px}}
 @media(max-width:760px) and (max-height:700px){.playdock{height:172px;gap:6px;padding-bottom:8px}.playacts .act{min-height:58px}.playbar{min-height:46px}.playsay{min-height:30px}.playnotes button{min-height:74px;padding-block:6px}.btn.big{min-height:54px}.playart{height:210px}}
 @media(max-width:380px){.playlast{font-size:13px}.playsize input{font-size:17px}}
+/* full tables on a small phone: the bets need the room under the pot, and the button stands beside the plate */
+@container (max-height:430px){.many .middle small{display:none}}
+@container (max-width:480px){.many .seat.top .button{left:-23px}}
