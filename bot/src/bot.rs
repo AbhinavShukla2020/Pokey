@@ -707,6 +707,10 @@ impl<'a> Bot<'a> {
                     x.exploit(1 - me, l, 200, set.time / 2);
                 } else {
                     x.solve(1000, set.time, set.target);
+                    // A busy machine must not give a random answer: some rounds are done regardless.
+                    if x.iters < 12 {
+                        x.solve(12 - x.iters, Duration::from_secs(60), 0.0);
+                    }
                 }
                 Sol::Exact(Box::new(x))
             };

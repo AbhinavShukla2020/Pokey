@@ -76,8 +76,9 @@ fn fuzz_full_hands() {
 /// The river nuts never folds or just calls a shove away; air never calls one.
 #[test]
 fn river_extremes() {
-    let line = |hole: &str| {
-        let mut b = Bot::new(&BRAIN, Settings { time: Duration::from_millis(300), ..Default::default() }, 1);
+    // With hardly any time too: the solver does its least work before it looks at the clock.
+    let line = |hole: &str, ms: u64| {
+        let mut b = Bot::new(&BRAIN, Settings { time: Duration::from_millis(ms), ..Default::default() }, 1);
         b.new_hand(&[10000, 10000], 0, cards(hole));
         let bd = parse_cards("AhKhQh2c7d").unwrap();
         b.on_action(Action::RaiseTo(250));
@@ -95,8 +96,10 @@ fn river_extremes() {
         let d = b.decide();
         d.mix.iter().find(|x| x.0 == Action::Fold).map_or(0.0, |x| x.1)
     };
-    assert!(line("JhTh") < 0.001);
-    assert!(line("4c3s") > 0.9);
+    for ms in [0, 300] {
+        let (nuts, air) = (line("JhTh", ms), line("4c3s", ms));
+        assert!(nuts < 0.001 && air > 0.9, "{ms} ms: folds {nuts} and {air}");
+    }
 }
 
 /// Chance of folding when it is our turn after `acts`.
