@@ -314,8 +314,9 @@ export async function show(el) {
         const e = p[k];
         if (!e) return null;
         const w = wrongs(e);
-        if (!w) return { fill: "var(--pg-fine)", weight: 1, title: `${count(e.n, "spot")}, all fine` };
-        return { fill: mixFill([e.wrong.fold / w, e.wrong.call / w, 0, e.wrong.raise / w], acts), weight: Math.max(0.15, w / e.n), title: `${w} of ${e.n} wrong: ${words(e)}` };
+        if (!w) return { fill: "none", weight: 0.01, // pale, so that the mistakes stand out
+          title: `${count(e.n, "spot")}, all fine` };
+        return { fill: mixFill([e.wrong.fold / w, e.wrong.call / w, 0, e.wrong.raise / w], acts), weight: Math.max(0.15, w / e.n), loud: true, title: `${w} of ${e.n} wrong: ${words(e)}` };
       },
     }));
     const write = () => fill(line, picked !== null ? say(picked) : worst.length ? "Tap a hand to see how you played it." : "Every hand you have played so far was fine. Tap a hand for details.");

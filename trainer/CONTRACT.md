@@ -33,6 +33,13 @@ file; each does some of the turn cards, and they only exchange messages (shared 
 hosted page cannot set). Where helpers cannot start, or fail, one worker does it all, more slowly. The engine is built for
 WebAssembly SIMD: Safari 16.4, Chrome 91, Firefox 89 or later.
 
+**Wide screens**: `css/desk.css` is linked last with `media="(min-width: 900px)"` and holds everything that is only for a computer: the
+control sizes for a mouse (36 px, `pointer: fine`; a tablet keeps 44), and from 981 px the layouts. Phone rules stay in the screens' own files.
+Screens that load their own stylesheet (`play`, `quickfire`, `more`) come after it, so rules for them there need a stronger selector.
+**The chart** (`js/grid.js`): a hand out of the range sinks into the page (`.off`), a hand folded 85% or more is pale (`.folds`; `loud: true` in
+a cell keeps it strong), a hand of which less than a third is left has an ink label (`.part`). Fills mixed with `var(--panel)` get the
+chart's own slate there. `test/theme/contrast.test.mjs` checks the labels, and that red-green and blue-blind players can tell the actions apart.
+
 Money is in big blinds. Preflop lines are arrays from the first player to act: `["f","f","f","r2.5","f","c"]`
 (`f` fold, `c` call or limp, `x` check, `r2.5` raise to, `a` all-in). 6-max seats: 0 SB, 1 BB, 2 UTG, 3 HJ, 4 CO, 5 BTN. At eight: 0 SB, 1 BB,
 2 UTG, 3 UTG1, 4 LJ, 5 HJ, 6 CO, 7 BTN; at seven without UTG1. A preflop answer is stored under `pf|line`, `pf|line|stack` or, at any table
@@ -113,6 +120,11 @@ Outside a decision, a topic context may carry `place`: `{line, stack, players}`,
 with `stack=40` a preflop spot; `flop="BTN vs BB, Kd8c5h"` a stored flop. `who=` me, them or a seat. Only heads-up trees
 exist for these markers, so there are no multiway pictures in the tutor yet.
 
+**Live multiway solves** (engine requests, `engine/src/crowd.rs`, which describes every field): `multi` sets up a turn or river with three to
+eight players, `multiMore` solves on for some time and says how far it is, `multiNode` gives one decision with the worth of every action,
+`multiStreet` the whole street in the form of a stored pot. One spot at a time shares the engine with `solve`. Grade an answer only when
+`settled` is true: that is the one place where the limit is kept (`crowd::SETTLED`). Multiway flops are refused; use the stored pots.
+
 **Multiway decisions** (`multiway-lib.js`, `multiway.js`): a Decision with `multi` comes from a stored pot with three or more
 players. It has no `view` and `eq` is null. `limits` gives, per action, the bb by which its value can be off; `grade` never calls a
 smaller loss wrong. `multi` answers what screens ask: `why(i)`, `hint()`, `facts()`, `exact()`, `panel()` (all ranges), `flips()`.
@@ -181,6 +193,7 @@ Ids may contain only letters, digits, `-` and `_`. Never rename kinds or fields:
 
 * The table is pale with a white rail; cards, the petrol backs of live hands and the player's ink plate stand out on it. `tableTop()` draws it empty. Inside `.felt`, `.wk-felt`, `.qf-felt`, `.pg-table` and `.hm-art` it takes the pale colours; anywhere else it is petrol artwork for a hero. `pokerTable` fills whatever box it is given (it measures its own container), so set a height, never a scale.
 * `.split` with `.split-side` is the full-height desktop layout: a stage on the left, reading matter on the right. `motif(drill)` (`js/motif.js`) is a small drawing of a drill, `.bignums` large figures, `.land` the entrance of an answer.
+* Phones: `css/phone.css` is loaded last and holds what only a phone does, upright (to 760px) and on its side (height to 500px). In Practice a hand has the whole screen, so the tabs are hidden until the summary; an answer is one page that scrolls, with only `.pr-on` (Next) fixed; `.pr-sheet` is a sheet from below. A swipe to the left after an answer is Next. `test/practice/phone.test.cjs` holds this.
 * `toldActs()` is how an answer looks: pale tiles in place of the buttons, each with a gauge as long as the solver takes it.
 * Headings and text use `--body`, figures, cards and dense labels `--disp`. `.grid13` is a dark board in both themes, so every colour carries the same white label.
 * One `.btn.main` in a view. Things to choose from are rows in one white list with hairlines between them (`.hm-list`, `.mo-tiles`), not a grid of boxes. Corners: 20px for large surfaces, `--r` for panels, `--r2` for controls.

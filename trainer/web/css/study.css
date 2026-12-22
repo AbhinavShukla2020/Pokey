@@ -99,7 +99,7 @@ button.st{cursor:pointer}button.st:hover{background:color-mix(in srgb,var(--tint
 /* a hand's numbers beside the pointer */
 .board13{position:relative}.hover{position:absolute;z-index:5;width:206px;pointer-events:none;background:var(--raise);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:10px 12px;box-shadow:var(--sh2);display:grid;gap:4px;font-size:14px}.hover[hidden]{display:none}
 .hv-top,.hv-row{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.hv-top b{font:800 20px/1 var(--disp)}.hv-top span{color:var(--soft)}.hv-facts{display:flex;flex-wrap:wrap;gap:2px 12px;color:var(--soft)}.hv-facts b{color:var(--ink)}.hover .mixline{height:10px;margin-block:3px}.hover .mixline i{font-size:0}
-.study .grid13.noted small{display:block;left:0;right:0;bottom:3px;text-align:center;font-size:clamp(9px,.85vw,13px);opacity:1;font-weight:600;text-shadow:0 1px 2px #000b}.study .grid13.noted b:has(+small:not(:empty)){transform:translateY(-6px)}
+.study .grid13.noted small{display:block;left:0;right:0;bottom:3px;text-align:center;font-size:clamp(9px,.85vw,13px);opacity:1;font-weight:600;text-shadow:0 1px 2px #0007}.study .grid13 :is(.folds,.off) small{text-shadow:none!important}.study .grid13.noted b:has(+small:not(:empty)){transform:translateY(-6px)}
 
 /* one range against the other in a line */
 .versus{display:grid;gap:6px}.vsbar{display:grid;grid-template-columns:1fr auto;gap:6px 12px;font-size:15px}.vsbar span{display:flex;align-items:baseline;gap:7px}.vsbar span::before{content:"";width:9px;height:9px;border-radius:3px;background:var(--p0)}.vsbar span+span::before{background:var(--p1)}.vsbar span b{font-weight:700}.vsbar>div{grid-column:1/-1;display:flex;gap:3px;height:9px}.vsbar i{border-radius:3px}.vsbar i:first-child{border-radius:5px 3px 3px 5px}.vsbar i:last-child{border-radius:3px 5px 5px 3px}
@@ -118,8 +118,6 @@ button.st{cursor:pointer}button.st:hover{background:color-mix(in srgb,var(--tint
 .curve{display:block;width:100%;max-width:560px;height:auto;touch-action:pan-y;overflow:visible}.curve text{font:12px var(--body);fill:var(--soft)}.curve .who{font-weight:700;font-size:14px;paint-order:stroke;stroke:var(--bg);stroke-width:4px}.curve .gl{stroke:var(--line);stroke-width:1}.curve .ln{fill:none;stroke-width:2.2;stroke-linejoin:round}.curve .cross{stroke:var(--soft);stroke-width:1}
 .curve-read{min-height:1.5em;margin:0;font-size:14px;font-variant-numeric:tabular-nums}
 
-/* the chosen hand, framed above its colours */
-.study .grid13 .on{outline:0}.study .grid13 .on::after{content:"";position:absolute;inset:0;border:3px solid #fff;box-shadow:inset 0 0 0 1px #141a21}
 
 /* the deck, face up */
 .deck{display:grid;gap:5px}.suit{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:5px}

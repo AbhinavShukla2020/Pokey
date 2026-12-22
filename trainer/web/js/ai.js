@@ -32,10 +32,15 @@ const SAY = {
   offline: "You are offline. The tutor needs a connection.",
   signed_out: "Sign in to use the tutor.",
   no_key: "The tutor is not set up on this server yet.",
+  // These come from the iPhone app (ios/), where questions can go through the player's own Claude key.
+  no_way: "To chat, add your own Claude key or a server in Phone settings, on the More screen. Everything else works without.",
+  bad_key: "Claude did not accept your key. Check it in Phone settings, on the More screen.",
+  no_credit: "The Claude account of your key has no credit left. Add some in the Claude Console.",
+  own_limit: "You have reached the monthly limit you set for your key. You can change it in Phone settings, on the More screen.",
   too_many_steps: "That took too many lookups. Try a narrower question.",
   other: "The answer was interrupted.",
 };
-const OFF = new Set(["not_granted", "sampling_disabled", "not_declared", "capability_disabled", "capability_removed", "no_key"]);
+const OFF = new Set(["not_granted", "sampling_disabled", "not_declared", "capability_disabled", "capability_removed", "no_key", "bad_key", "own_limit"]);
 
 export class AiError extends Error {
   constructor(code, text = "", say) {
@@ -58,7 +63,9 @@ async function backend() {
     const sample = await wait(hosted, 75000);
     return sample ? { kind: "claude", sample } : { why: "Claude is not available in this view, so the tutor is off. Everything else works." };
   }
+  if (window.pokeyApp && !window.pokeyApp.tutor && !window.pokeyApp.server) return { why: SAY.no_way };
   if (!navigator.onLine) return { why: SAY.offline };
+  if (window.pokeyApp?.tutor) return { kind: "server" }; // the app answers api/tutor itself, with the player's key
   try {
     const me = server.info || (await server.call("me"));
     if (me.tutor && me.user) return { kind: "server" };
