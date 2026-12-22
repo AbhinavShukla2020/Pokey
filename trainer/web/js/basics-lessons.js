@@ -16,7 +16,7 @@ export const BASIC_LESSONS = [
       "Not every draw is a good bet. Flush draws bet more often than the rest of the range on each of these flops. Compare them with the gutshots, which hit half as often.",
       { live: "rows", by: "draws", rows: [["Ten high", "srp", "Td9h4h", "cbet"], ["Connected", "srp", "9s8s6d", "cbet"], ["Ace high", "srp", "Ah7h2c", "cbet"]], intro: "BTN opened, BB called and checks:" },
       { h: "Facing a flop bet" },
-      "With two cards to come, a flush draw wins about 35% of the time on its own. That covers the price of any normal bet, so in our solutions it never folds to one flop bet, small or large. On this flop gutshots mostly call a small bet, and most of them fold to a large one.",
+      "With two cards to come, a flush draw wins about 35% of the time on its own. That covers the price of any normal bet, so on our solved flops with two of a suit it never folds to one flop bet, small or large. When all three cards share a suit, some of them fold to a large bet. On this flop gutshots mostly call a small bet, and most of them fold to a large one.",
       { live: "rows", by: "draws", count: "f", rows: [["Small bet", "srp", "Td9h4h", "small"], ["Large bet", "srp", "Td9h4h", "big"]], intro: "BB on a flop with a flush draw. How often it folds:" },
       { h: "Call or raise?" },
       "A raise adds the chance that they fold. Our solver raises some of its strong draws and calls with the others, so neither is a mistake. General advice: raise when the bettor folds often enough, call when they do not.",

@@ -12,6 +12,7 @@ import { cardRow, tableTop } from "./table.js";
 import { PROOF, nextQuestion } from "./lesson-spots.js";
 import { glossaryPage, linkTerms } from "./glossary.js";
 import { prettyAll } from "./cards.js";
+import { adviceAsk, adviceIn, cut as sentencesOf } from "./lesson-advice.js";
 import { focus, nextLesson as chosen } from "./next.js";
 
 /** A phrase as a sentence. */
@@ -104,12 +105,41 @@ function picture(b) {
   }
 }
 
+/** The paragraphs of a step, with the sentences that are general advice (their numbers in `list`) in spans of their own. */
+function paragraphs(words, list) {
+  let n = 0;
+  return words.map((t) => {
+    const cut = sentencesOf(t);
+    const on = cut.map(() => list.includes(n++));
+    if (!on.includes(true)) return markdown(t);
+    const p = h("p");
+    cut.forEach((s, i) => {
+      const inner = markdown(s).firstChild.childNodes;
+      p.append(i ? " " : "", ...(on[i] ? [h("span.adv", ...inner)] : inner));
+    });
+    return h("div.md", p);
+  });
+}
+const NOTE = "General advice, not checked with the solver.";
+/** One quiet line under a step; where only part of it is advice, a tap shows which part. */
+function adviceNote({ list, all }, root) {
+  root.classList.remove("show-adv");
+  if (!list.length) return null;
+  if (all) return h("p.adv-note", NOTE);
+  const b = h("button.adv-show", { type: "button", "aria-pressed": "false", onclick: () => {
+    const on = root.classList.toggle("show-adv");
+    b.setAttribute("aria-pressed", String(on));
+    b.textContent = on ? "Hide" : "Show which";
+  } }, "Show which");
+  return h("p.adv-note", "Part of this is general advice, not checked with the solver. ", b);
+}
+
 /** A question on its own screen. onAnswer(right | null) once; null when the solver could not be asked. */
-function question(c, no, onAnswer) {
+function question(c, no, onAnswer, loose) {
   const el = h("div.check", { role: "group", "aria-label": `Question ${no}` });
   const said = h("div.why", { role: "status" });
   const tell = (ok, why) => {
-    fill(said, h("div.said.land", { class: ok ? "yes" : "no" }, h("span.said-mark", icon(ok ? "check" : "cross")), h("div", h("b", ok ? "Right. " : "Not quite. "), h("p", why))));
+    fill(said, h("div.said.land", { class: ok ? "yes" : "no" }, h("span.said-mark", icon(ok ? "check" : "cross")), h("div", h("b", ok ? "Right. " : "Not quite. "), h("p", why), loose && h("p.adv-note", NOTE))));
     onAnswer(ok);
     said.scrollIntoView({ block: "nearest" });
   };
@@ -189,14 +219,15 @@ function lessonPage(el, l, pg) {
         on.disabled = false;
         fill(on, me === last - 1 ? "Finish the lesson" : "Continue", kbd());
         paintBar();
-      }), tutor));
+      }, adviceAsk(l.id, at - firstCheck)), tutor));
     } else {
       const pic = s.live && picture(s.live);
-      const [first, ...rest] = s.words;
+      const loose = adviceIn(l.id, at, s.words);
+      const [first, ...rest] = paragraphs(s.words, loose.list);
       fill(page,
-        h("div.ln-lead", at ? head("h2", s.title) : [head("h1", s.title), h("p.soft", stopped(l.sum))], first && markdown(first)),
+        h("div.ln-lead", at ? head("h2", s.title) : [head("h1", s.title), h("p.soft", stopped(l.sum))], first),
         pic ? h("div.ln-stage.live", { class: "is-" + s.live.live }, pic) : h("div.ln-stage.ln-art", tableTop(), art(l.id)),
-        h("div.ln-rest.split-side", rest.map((t) => markdown(t)), tutor));
+        h("div.ln-rest.split-side", rest, adviceNote(loose, root), tutor));
       on.disabled = false;
       fill(on, at + 1 === firstCheck ? "Check yourself" : "Continue", kbd());
     }
