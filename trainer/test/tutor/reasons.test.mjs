@@ -104,3 +104,13 @@ test("a hand where the chart contradicts itself is called uncertain, not explain
   assert.equal(clash(ok.view, cards.classOf(...ok.hero.cards)), null);
   assert.ok(chartFamily(ok).list.length > 8);
 });
+
+test("two pair the board makes ordinary is neither strong nor nothing", async () => {
+  // 6-5 on K-8-5 with a six on the turn, facing a bet; its equity is set low by hand to reach the wording.
+  const d = await decision("btn-bb4-Kd8c5h|0.1.1.6s.0.1", "8d6d");
+  for (const f of [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) {
+    const x = { ...d, eq: { hand: 0.4, range: 0.4 }, freq: d.acts.map((_, i) => f[i] || 0), ev: null };
+    const w = why(x, 0);
+    assert.doesNotMatch(w.tip, /without a pair|no pair|nothing|bluff raise/, w.tip);
+  }
+});

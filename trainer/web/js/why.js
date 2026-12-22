@@ -172,6 +172,8 @@ export function tip(d) {
   const top = made.cat === "top pair" || made.cat === "overpair";
   // A full house made mostly by the board is a bluff-catcher, whatever it is called.
   const strong = made.group >= 5 && (eq === null || eq > 0.6);
+  // Two pair or better that the board makes ordinary: neither strong nor "nothing".
+  const plain = made.group >= 5 && !strong;
   const g = d.ev && !d.proxy ? grade(d, main) : null;
   const kinds = new Set(d.acts.filter((_, i) => d.freq[i] >= 0.2).map((a) => (isAggro(a) ? "r" : a.t)));
   if (g?.close && kinds.size > 1) return "When two choices are worth the same, take the one that leaves you the easier decisions later. Save your effort for spots where they differ.";
@@ -179,6 +181,7 @@ export function tip(d) {
     const need = pct(odds(d)?.need ?? 0);
     if (river) {
       if (best.t === "f") return `On the river only the price and the bluffs count. This call has to win ${need} of the time: if you cannot name enough bluffs for that, fold.`;
+      if (isAggro(best) && plain) return "Raise a made hand that is not far ahead only when worse hands call or better ones fold. Otherwise call.";
       if (isAggro(best)) return strong ? "Raise the river when worse hands can still call. If only better ones would, just call." : "A river bluff raise needs a hand that cannot win by calling, and a bet that looks thin enough to fold.";
       return strong ? "Raise a strong hand on the river only if enough worse hands call the raise. If mostly better ones do, call." : `A river call does not have to be right most of the time. At this price it has to win ${need}, so count the hands that would bluff like this.`;
     }
@@ -189,12 +192,14 @@ export function tip(d) {
     if (best.t === "c" && ends) return `Facing an all-in, only two things count: the price and how often you win. Here a call needs ${need}.`;
     if (best.t === "f") {
       if (kept && kept.equity > kept.need + 0.03) return "Pot odds assume you see every card. When you will often face another bet and have to fold, you need clearly more equity than the price says.";
+      if (plain) return "Two pair or better is not always strong. When the board helps the other range as much, it can be a fold to a big bet.";
       if (drawing) return "A draw needs the right price or the chance to win more when it comes in. When the bet is too big for both, let it go.";
       if (pair) return "The bigger the bet, the better a pair has to be to go on. When most of what bets has you beaten, fold early and lose little.";
       return "With no pair and little to improve to, even a fair price is a loss. Keep your calls for hands that can become the best one.";
     }
     if (isAggro(best)) {
       if (strong) return "Raise a strong hand when worse ones will pay, most of all when later cards could slow them down.";
+      if (plain) return "Raise a made hand that is not far ahead only when worse hands call or better ones fold. Otherwise call.";
       if (draw) return "A draw makes a good raise when some better hands will fold and it can still improve when they do not.";
       if (pair && eq !== null && eq < 0.5) return "Raise a single pair that is not ahead only when enough hands fold. Without those folds, call or let it go.";
       if (pair) return "Raise a single pair when worse hands and draws will still go on. If only better ones would, call instead.";
@@ -202,6 +207,7 @@ export function tip(d) {
     }
     if ((strong || pair) && !drawing && !d.acts.some(isAggro)) return "Good made hands go on against a raise and weak ones do not. The bigger the raise, the better the hand has to be.";
     if (strong) return "A strong hand does not have to raise. Call when a raise would mostly chase away the hands you beat.";
+    if (plain) return "Two pair or better is not always strong. When the board helps the other range as much, call and leave the raising to better hands.";
     if (drawing) return "With a draw, add up the price, the cards that help, and what you can still win when they come.";
     if (top) return "Facing a bet, top pair and overpairs mostly call. A raise tends to fold the hands you beat and keep the ones that beat you.";
     if (pair) return "A middling pair calls to beat bluffs, not to win a big pot. The bigger the bet, the better the pair has to be.";
@@ -210,6 +216,7 @@ export function tip(d) {
   if (isAggro(best)) {
     const size = (best.to - d.seats[d.hero.seat].bet) / d.pot;
     if (strong || (top && (eq === null || eq > 0.55))) return "When you bet for value, name the worse hands that call. If you can name plenty, bet, and size it by how strong they are.";
+    if (plain) return "Before you bet a made hand that is not far ahead, compare the worse hands that call with the better ones that do.";
     if (draw && eq !== null && eq > 0.55) return "A hand that is ahead now can bet to charge the ones that still need a card. If it also has a draw, being called hurts less.";
     if (draw) return "Good bluffs have a way to improve. A draw can win at once when they fold and still get there when they call.";
     if (pair && !river) return "Bet a modest pair when the hands that fold still had a fair chance to beat you. If they had little, check.";
@@ -220,12 +227,12 @@ export function tip(d) {
   }
   if (river) {
     if (pair && !top && eq !== null && eq < 0.35) return "A weak pair still wins now and then by checking. Turn it into a bluff only when enough better hands fold.";
-    if (eq !== null && eq < 0.2) return "Not every missed hand has to bluff the river. When the hands you want to fold will not, giving up is the cheapest choice.";
+    if (!plain && eq !== null && eq < 0.2) return "Not every missed hand has to bluff the river. When the hands you want to fold will not, giving up is the cheapest choice.";
     return "On the river, bet only if worse hands call or better ones fold. When neither happens often enough, check and see who wins.";
   }
   if (strong || top) return "Checking a good hand is not giving up. It keeps weaker hands in the pot and protects the rest of your checks.";
   if (drawing) return last(d) ? "A draw does not have to bet. Checking back takes the next card for free, and nobody can raise you off it." : "A draw does not have to bet. Checking first keeps the pot small while you see what the other player does.";
-  if (pair || (eq !== null && eq > 0.45)) return "Hands in the middle like to check: a bet mostly folds what they beat and gets called by what beats them.";
+  if (pair || plain || (eq !== null && eq > 0.45)) return "Hands in the middle like to check: a bet mostly folds what they beat and gets called by what beats them.";
   if (!last(d) && v80(d)) return "When you act first and the other range is at least as strong, check nearly everything. You can still call or raise afterwards.";
   return last(d) ? "With nothing, checking back costs nothing and shows you one more card. Bluff first with hands that can improve." : "A weak hand with little to improve to does not need to bluff. Check, and give it up cheaply if they bet.";
 }
