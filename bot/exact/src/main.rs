@@ -124,13 +124,14 @@ fn main() {
 
 const DRAWS: [&str; 3] = [
     "88,44,AQs,KQs,QJs,QTs,A8s,Ah5h,Th9h,JTs,J9s,65s,KdJd",
-    "22,KQs,QJs,Q9s,98s,Ah3h,AhJh,KhTh,7h6h,JhTh,JTs,J9s,T9s,99",
-    "QQ,AQs,KQs,QTs,JJ,Ah7h,Kh9h,Jh9h,6h5h,JTs,T9s,A8s",
+    "22,65s,KQs,QJs,Q9s,98s,Ah3h,AhJh,KhTh,7h6h,JhTh,JTs,J9s,T9s,99",
+    "QQ,AQs,KQs,QTs,JJ,Ah7h,Kh9h,Jh9h,65s,JTs,T9s,A8s",
 ];
 
 fn draws(bk: &Buckets, secs: f32, seeds: u64) {
-    // Flush draws, open-ended straight draws, and both.
-    let spots = [("Qh8h4c2s", DRAWS, ["Ah3h", "KhTh", "7h6h", "JhTh", "JdTd", "Jc9c", "Td9d"], ["Ah7h", "Kh9h", "Jh9h", "6h5h", "JdTd", "JcTc", "Tc9c"]),
+    // Flush draws, then straight draws: on the first board 65 has eight outs (3 or 7) and JT four; on
+    // the second JT, 76 and T7 are open-ended.
+    let spots = [("Qh8h4c2s", DRAWS, ["Ah3h", "KhTh", "7h6h", "JhTh", "6d5d", "6c5c", "JdTd"], ["Ah7h", "Kh9h", "Jh9h", "6h5h", "6d5d", "6c5c", "JdTd"]),
         ("Kd9d8s3c", ["99,33,AKs,KQs,KJs,K9s,Ad5d,JTs,QJs,76s,A9s,QdTd,K8s", "88,KQs,KTs,A9s,T9s,AdTd,Ad4d,QdJd,7d6d,JTs,76s,T7s,JJ", "KK,AKs,KJs,QQ,Ad6d,Qd2d,JdTd,7d5d,JTs,76s,98s"], ["AdTd", "Ad4d", "QdJd", "7d6d", "JhTh", "7h6h", "Tc7c"], ["Ad6d", "Qd2d", "JdTd", "7d5d", "JhTh", "7h6h", "7c6c"])];
     for (b, r, second, third) in spots {
         let board = parse_cards(b).unwrap();
@@ -171,19 +172,27 @@ fn draws(bk: &Buckets, secs: f32, seeds: u64) {
                     let cost = |y: &dyn Play, best: bool| -> Vec<f64> { let v = x.actions(&path, y, best); (0..v[0].len()).map(|i| (v[1..].iter().map(|v| v[i]).fold(f64::MIN, f64::max) - v[0][i]) / pot * 100.0).collect() };
                     let ex = cost(&Solved, false);
                     let fa: Vec<(Vec<f64>, Vec<f64>)> = fasts.iter().map(|f| (cost(f, false), cost(f, true))).collect();
-                    println!("  {who}: first player bets {:.0}% exact, {} fast", bets(&Solved) * 100.0, fasts.iter().map(|f| format!("{:.0}%", bets(f) * 100.0)).collect::<Vec<_>>().join("/"));
+                    // When there is a bet, how often the second player then folds or calls.
+                    let then = |y: &dyn Play| { let t = x.table(&[1], y); let h = &x.hands[1]; h.w.iter().zip(&t[path.get(1).copied().unwrap_or(0)]).map(|(w, b)| w * b).sum::<f64>() / h.w.iter().sum::<f64>() * if path.len() > 1 { 1.0 } else { 0.0 } };
+                    println!("  {who}: first player bets {:.0}% exact, {} fast; the second then does this {:.1}% exact, {} fast", bets(&Solved) * 100.0, fasts.iter().map(|f| format!("{:.0}%", bets(f) * 100.0)).collect::<Vec<_>>().join("/"), then(&Solved) * 100.0, fasts.iter().map(|f| format!("{:.1}%", then(f) * 100.0)).collect::<Vec<_>>().join("/"));
                     println!("    hand  fold% exact / fast by seed      not folding wins (% of pot): in exact play / against fast, own river play fast / best");
                     let mut mean = [0.0; 2];
+                    // What the fast solver loses by folding, and by not folding, against its own opponents.
+                    let mut lost = [0.0; 2];
                     for h in list {
                         let i = x.hands[p].combo.iter().position(|&c| c == cb(h)).unwrap();
                         let f: Vec<f64> = fasts.iter().map(|f| freq(f, i)).collect();
                         mean[0] += freq(&Solved, i) / list.len() as f64;
                         mean[1] += f.iter().sum::<f64>() / f.len() as f64 / list.len() as f64;
+                        for (f, c) in f.iter().zip(&fa) {
+                            let share = 1.0 / (fasts.len() * list.len()) as f64;
+                            lost[0] += share * f / 100.0 * c.1[i].max(0.0);
+                            lost[1] += share * (1.0 - f / 100.0) * (-c.1[i]).max(0.0);
+                        }
                         let j = |k: &dyn Fn(&(Vec<f64>, Vec<f64>)) -> f64| fa.iter().map(|x| format!("{:+.1}", k(x))).collect::<Vec<_>>().join(" ");
                         println!("    {h}  {:3.0} / {}   {:+.1} / {} / {}", freq(&Solved, i), f.iter().map(|x| format!("{x:3.0}")).collect::<Vec<_>>().join(" "), ex[i], j(&|x| x.0[i]), j(&|x| x.1[i]));
                     }
-                    // Over all draws, by weight: what folding too often costs, and what calling too often costs.
-                    println!("    mean fold {:.0}% exact, {:.0}% fast", mean[0], mean[1]);
+                    println!("    mean fold {:.0}% exact, {:.0}% fast; fast play loses {:.2}% of the pot by folding, {:.2}% by not folding", mean[0], mean[1], lost[0], lost[1]);
                 }
             }
         }
