@@ -5,7 +5,7 @@ import { parse, pretty } from "./cards.js";
 import { STREETS } from "./model.js";
 import { cardRow, card } from "./table.js";
 import { tiles, mixLine } from "./study-kit.js";
-import { accuracyTag, betShare, byKind, checkedTo, exactness, kindNames, label, makeup, multiIndex, openPot } from "./multiway-lib.js";
+import { accuracyTag, betShare, byKind, checkedTo, exactness, kindNames, label, makeup, multiIndex, openPot, trusted } from "./multiway-lib.js";
 import { legend, rangeOf } from "./multiway.js";
 
 /** "bets 33%", "folds": what somebody did. */
@@ -14,7 +14,7 @@ const cap = (t) => t[0].toUpperCase() + t.slice(1);
 const main = (q) => q.indexOf(Math.max(...q));
 const ORDER = ["raised pot", "3-bet pot", "limped pot", "heads-up"];
 const NAMES = { "heads-up": "One opponent, to compare with" };
-const worst = (x) => ({ street: 1, start: x.pot, gain: x.worst[0] });
+const worst = (x) => ({ street: 1, start: x.pot, gain: trusted(x.worst[0], 3) });
 
 export async function show(el, opt, ctx) {
   fill(el, h("div.load", h("p", "Opening the multiway pots")));

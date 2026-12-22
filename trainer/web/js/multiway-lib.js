@@ -48,7 +48,8 @@ export class Pot {
       s.cards = parse(s.board);
       s.by = new Map(s.nodes.map((x) => [x.s.join("."), x]));
       s.pot = s.nodes[0].pot;
-      s.worst = Math.max(...s.gain);
+      s.found = Math.max(...s.gain);
+      s.worst = trusted(s.found, s.board.length / 2);
     });
     this.cache = new Map();
   }
@@ -135,6 +136,7 @@ export class PotNode {
     this.street = this.board.length - 2;
     this.name = pot.names[x.p];
     this.gain = street.worst;
+    this.found = street.found;
     this.start = street.pot;
     this.key = placeOf(this.k, path);
     this.off = x.off;
@@ -212,6 +214,13 @@ export class PotNode {
   }
 }
 
+/**
+ * The check for what a player could still gain finds too little when it runs out of time, and before the river it often does:
+ * with four players it came out at or below nothing for some seats. So flops and turns are never taken for better than the
+ * well-checked three-player ones, 2.5% of the pot.
+ */
+const UNSURE = 0.025;
+export const trusted = (found, cards) => (cards < 5 ? Math.max(found, UNSURE) : found);
 /**
  * The line between "worse" and "too close to call". The solve leaves each player up to `gain` bb on average, and a
  * single hand can carry more than its share of that, so twice the gain is allowed for, plus two standard errors of
@@ -306,6 +315,7 @@ export const NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Sev
 const one = (x) => (x < 0.1 ? x.toFixed(2) : x.toFixed(1)) + "%";
 /** How exact a street is, in one plain sentence. */
 export function exactness(v) {
+  if (v.found < v.gain) return `The check found at most ${one(v.found * 100)} of the pot for a player to gain by changing only their own play. Before the river it can miss some, so this is treated as ${one(v.gain * 100)} (${(v.gain * v.start).toFixed(2)} bb).`;
   const g = v.gain * 100;
   const cost = v.gain * v.start;
   const what = g < 0.005 ? "Nobody could win more here by changing only their own play, as far as the check can tell" : `By changing only their own play, no player was found to win more than ${one(g)} of the pot (${cost < 0.005 ? "under 0.01" : cost.toFixed(2)} bb) extra`;

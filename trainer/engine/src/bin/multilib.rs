@@ -38,7 +38,7 @@ mod multi {
 use multi::Multi;
 
 /// Counts towards whether a stored file is still good: raise it when the format or the plan changes.
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
 
 struct Match {
     id: &'static str,
@@ -253,7 +253,8 @@ impl Out {
         let pot = base.pot() as f64;
         println!("    {} {} its in {solved:.0?}, {} nodes", cards_name(board), m.iterations(), m.nodes.len());
         // The attacker needs time too: with too little the gain comes out too small and the solve looks too good.
-        let hunt = (effort * if river { 16_000.0 } else { 6_000.0 }) as u32;
+        // With four players and 6,000 it found less than nothing for some seats, so it grows with every player past three.
+        let hunt = (effort * (live.len().max(3) - 2).pow(2) as f64 * if river { 16_000.0 } else { 6_000.0 }) as u32;
         let gains: Vec<_> = live.iter().map(|&p| if base.can_act(p) { m.gain(bk, p, hunt, 9) } else { Default::default() }).collect();
         let checked = t.elapsed() - solved;
         println!("    {} solved in {solved:.0?}, checked in {checked:.0?}", cards_name(board));

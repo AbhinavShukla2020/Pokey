@@ -151,3 +151,13 @@ test("the pots are fetched when opened, not with the app itself", async () => {
   assert.ok(has(shell, "data/multi/index.json") && ix.every((x) => has(flops, `data/multi/${x.id}.bin`)));
   assert.ok(!shell.some(([p]) => p.endsWith(".bin") && p.includes("multi/")));
 });
+
+test("a check that found too little is not believed before the river", async () => {
+  assert.equal(L.trusted(0.004, 3), 0.025);
+  assert.equal(L.trusted(0.04, 4), 0.04);
+  assert.equal(L.trusted(0.0005, 5), 0.0005);
+  for (const e of ix) {
+    const pot = await L.openPot(e.id);
+    for (const s of pot.streets) assert.doesNotMatch(L.exactness(pot.node(s.k, [])), /NaN|undefined/);
+  }
+});
