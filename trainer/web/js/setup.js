@@ -25,7 +25,7 @@ export function choose(id) {
 }
 
 /** The writer for the player's own unit, read afresh each time, since settings can change. */
-export const own = () => {
+export const unit = () => {
   const s = settings();
   return writer((s.money && blinds(s.stakes)?.bb) || 0);
 };
@@ -44,7 +44,7 @@ export function differ(s = settings(), borrowed = false) {
   const u = blinds(s.stakes);
   const $ = (x) => writer(u?.bb || 0).say(x);
   const out = [];
-  if (s.opens) out.push(["Opens", `The charts know two sizes of open, 2.5 bb and 4.2 bb. Other players in Practice now open to ${s.opens === 5 ? "5 bb" : "4 or 5 bb"}${isLive(s) ? `, ${s.opens === 5 ? $(5) : `${$(4)} or ${$(5)}`} at your stakes` : ""}, and the solver answers as against 4.2. Your own first raise is still the chart's 2.5 bb.${s.opens === 5 ? " Above about 5 bb there is no chart: continue with fewer hands than you see here." : ""}`]);
+  if (s.opens) out.push(["Opens", `The charts know two sizes of open, 2.5 bb and 4.2 bb. Practice now has opens of ${s.opens === 5 ? "5 bb" : "4 or 5 bb"}${isLive(s) ? `, ${s.opens === 5 ? $(5) : `${$(4)} or ${$(5)}`} at your stakes` : ""}, and the solver answers as against 4.2. The other opens stay small: with callers or limpers in, and with stacks under 100 bb. When you are first in, the chart you answer from still raises to 2.5 bb.${s.opens === 5 ? " Above about 5 bb there is no chart: continue with fewer hands than you see here." : ""}`]);
   if (isLive(s)) out.push(["Limps", "The solver only limps from the small blind. When others limp, it assumes a loose, passive player. That is our model, not a count of real live players."]);
   if (s.seats > 6) out.push(["Table", `There are charts for up to eight seats, so nine-handed the first seat should play tighter still.${borrowed ? " For now the first two of eight seats borrow the answers of a six-player table, which is too loose for them." : ""} Practice and Play seat six, as if the first players had folded.`]);
   if (s.opens) out.push(["After the flop", "Solved flops start from opens of about 2.5 bb. After a bigger open the pot is larger and the stacks are shorter against it."]);

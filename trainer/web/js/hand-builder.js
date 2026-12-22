@@ -6,6 +6,7 @@ import { SEATS, STREETS, actColor } from "./model.js";
 import { prettyAll } from "./cards.js";
 import { cardPicker, seg } from "./tools.js";
 import { settings } from "./settings.js";
+import { blinds } from "./table-money.js";
 import { cardRow } from "./table.js";
 import { blank, fit, follow, inOrder, money, moveSeat, problem, says } from "./hand.js";
 import { handTable } from "./hand-strip.js";
@@ -49,10 +50,8 @@ export function sheet(title, body, onClose) {
 /** opts: {title, use: label of the button, notes: true to show what was assumed}. done(hand) is called once. */
 export function openBuilder(start, done, { title = "Enter a hand", use = "Use this hand", read = false } = {}) {
   let hand = start ? structuredClone(start) : blank({ n: LAST.n, sb: LAST.sb, bb: LAST.bb, live: LAST.live, hero: LAST.n - 1, stakes: undefined });
-  if (!start && /^NL(\d+)$/.test(settings().stakes) && !LAST.used) {
-    const x = +settings().stakes.slice(2) / 100;
-    hand = blank({ n: 6, sb: x / 2, bb: x, live: false });
-  }
+  const own = blinds(settings().stakes);
+  if (!start && own && !LAST.used) hand = blank({ n: settings().seats, ...own, live: /^live/.test(settings().stakes) });
   const top = h("div.hb-part");
   const cards = h("div.hb-part");
   const story = h("div.hb-part");

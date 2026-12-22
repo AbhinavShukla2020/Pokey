@@ -10,7 +10,9 @@ export const rank = (c) => c >> 2;
 export const suit = (c) => c & 3;
 export const name = (c) => RANKS[rank(c)] + SUITS[suit(c)];
 export const names = (cs) => cs.map(name).join("");
-export const pretty = (c) => RANKS[rank(c)] + SYMBOL[SUITS[suit(c)]];
+/** A single card reads 10, as on its face; names of hands (ATs, T9s) and typed cards (Th) keep the T. */
+export const face = (c) => (RANKS[rank(c)] === "T" ? "10" : RANKS[rank(c)]);
+export const pretty = (c) => face(c) + SYMBOL[SUITS[suit(c)]];
 export const prettyAll = (cs) => cs.map(pretty).join(" ");
 export const symbol = (c) => SYMBOL[SUITS[suit(c)]];
 

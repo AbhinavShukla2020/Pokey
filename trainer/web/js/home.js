@@ -3,7 +3,7 @@ import { h, fill, day, draw as roll, pct, sum, uid } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
-import { asking, own, setupCard } from "./setup.js";
+import { asking, setupCard, unit } from "./setup.js";
 import { classCombos, classSize, className, classOf, COMBOS } from "./cards.js";
 import { preflop } from "./engine.js";
 import { GRADES, actColor, attempt, grade, preflopDecision } from "./model.js";
@@ -90,7 +90,7 @@ function liveHand(onPlayed) {
     chosen = null;
     try {
       cur = await newSpot();
-      cur.table = pokerTable(cur.d, { deal: true, num: own().num }); // kept for the answer, so nothing on it moves
+      cur.table = pokerTable(cur.d, { deal: true, num: unit().num }); // kept for the answer, so nothing on it moves
       if (alive) draw();
     } catch (e) {
       console.warn(e);
@@ -114,13 +114,13 @@ function liveHand(onPlayed) {
   function draw() {
     changed = performance.now();
     const { d, spot } = cur;
-    const top = h("div.hm-top", h("h2", chosen === null ? "A quick hand" : GRADES[grade(d, chosen).grade].label), h("p", chosen === null ? `${spot.title}. ${d.toCall > 0 && d.history.some((x) => /raises/.test(x)) ? `${own().say(d.toCall)} to call.` : `${own().say(100)}, 6 players.`}` : `${spot.title}.`));
+    const top = h("div.hm-top", h("h2", chosen === null ? "A quick hand" : GRADES[grade(d, chosen).grade].label), h("p", chosen === null ? `${spot.title}. ${d.toCall > 0 && d.history.some((x) => /raises/.test(x)) ? `${unit().say(d.toCall)} to call.` : `${unit().say(100)}, 6 players.`}` : `${spot.title}.`));
     if (chosen !== null) top.firstChild.className = grade(d, chosen).score >= 100 ? "ok" : grade(d, chosen).score >= 60 ? "warn" : "bad";
     top.setAttribute("role", "status");
     const table = cur.table;
     after.hidden = chosen === null;
     if (chosen === null) {
-      fill(el, top, table, h("div.hm-dock", h("div.acts", d.acts.map((a, i) => h("button.act", { type: "button", style: { "--c": actColor(a, d.acts) }, onclick: (e) => !quick(e) && answer(i) }, own().act(a), a.t === "c" && h("small", own().say(d.toCall)))))), after);
+      fill(el, top, table, h("div.hm-dock", h("div.acts", d.acts.map((a, i) => h("button.act", { type: "button", style: { "--c": actColor(a, d.acts) }, onclick: (e) => !quick(e) && answer(i) }, unit().act(a), a.t === "c" && h("small", unit().say(d.toCall)))))), after);
       return;
     }
     // The reasons at once, then the tutor, as in practice (coach.js).
@@ -132,9 +132,9 @@ function liveHand(onPlayed) {
       fill(tutor, (coach = m.coachPanel({ kind: "decision", decision: d, chosen }, { score: grade(d, chosen).score })).el);
     }).catch(() => {});
     const g = grade(d, chosen);
-    if (g.loss >= 0.005) top.children[1].append(` Your choice costs about ${own().money ? own().say(g.loss) : `${g.loss.toFixed(2)} bb`}.`);
+    if (g.loss >= 0.005) top.children[1].append(` Your choice costs about ${unit().money ? unit().say(g.loss) : `${g.loss.toFixed(2)} bb`}.`);
     top.classList.add("land");
-    fill(el, top, table, h("div.hm-dock", toldActs(d.acts, d.freq, { own: own(), ev: settings().showEv && d.ev, chosen }), h("button.btn.main", { type: "button", onclick: (e) => !quick(e) && next() }, "Next hand")), after);
+    fill(el, top, table, h("div.hm-dock", toldActs(d.acts, d.freq, { own: unit(), ev: settings().showEv && d.ev, chosen }), h("button.btn.main", { type: "button", onclick: (e) => !quick(e) && next() }, "Next hand")), after);
     fill(after, h("div.land", tutor, h("button.btn", { type: "button", onclick: more }, count > 2 ? "Keep going in practice" : "Practise this spot")));
   }
   const keys = (e) => {
@@ -148,11 +148,11 @@ function liveHand(onPlayed) {
   fill(el, h("div.load", h("p", "Dealing a hand.")));
   next();
   /** Amounts in the player's unit, once that has changed. The cards and the question stay. */
-  let unit = own().say(1);
+  let unit = unit().say(1);
   const again = () => {
-    if (unit === own().say(1) || !cur || chosen !== null) return;
-    unit = own().say(1);
-    cur.table = pokerTable(cur.d, { num: own().num });
+    if (unit === unit().say(1) || !cur || chosen !== null) return;
+    unit = unit().say(1);
+    cur.table = pokerTable(cur.d, { num: unit().num });
     draw();
   };
   return { el, again, stop: () => ((alive = false), coach?.stop(), removeEventListener("keydown", keys)) };

@@ -87,7 +87,7 @@ export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due 
     base: recent.length >= 5 ? { score: Math.round(sum(recent.map((h) => h.score)) / recent.length), n: recent.length } : null, steps, ticked: {}, note: "", past: [], words: null,
   };
 }
-const boardWords = (b) => String(b).match(/../g).map((c) => c[0] + { c: "\u2663", d: "\u2666", h: "\u2665", s: "\u2660" }[c[1]]).join(" ");
+const boardWords = (b) => String(b).match(/../g).map((c) => (c[0] === "T" ? "10" : c[0]) + { c: "\u2663", d: "\u2666", h: "\u2665", s: "\u2660" }[c[1]]).join(" ");
 function topicOfLesson(l, can) {
   return ["opening", "ranges", "odds", "equity", "threebet", "bb-defence", "advantage", "cbet", "sizing", "facing-cbet", "checkraise", "turn-barrel", "river-call", "threebet-pots", "limpers", "multiway"].map(topic).find((t) => t.lesson === l.id && t.drills.some(can));
 }

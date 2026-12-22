@@ -9,7 +9,7 @@
 import { h, fill } from "./util.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
-import { own as unit } from "./setup.js";
+import { unit } from "./setup.js";
 import { aiReady } from "./ai.js";
 import { className, classOf, names } from "./cards.js";
 import { GRADES, actLabel } from "./model.js";

@@ -27,8 +27,18 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
 
   // The check: eight spots, no verdict in between, a double tap answers once, results at the end.
   let p = await open("home");
+  await p.waitForSelector(".su-game");
+  ok((await p.locator(".su-game").count()) === 4 && (await p.locator(".hm-lead").count()) === 0, "a first visit asks one thing: how you play");
+  await p.click("text=Live 1/2");
+  await p.waitForSelector(".su .btn.main");
+  const s = await kept(p, "settings");
+  ok(s.game === "live12" && s.stakes === "live $1/$2" && s.seats === 8 && s.money === true && s.opens === 4, "one tap sets stakes, seats, dollars and opens");
+  ok(await p.waitForFunction(() => /\$[0-9]/.test(document.querySelector(".hm-hand .pot")?.textContent), null, { timeout: 15000 }).then(() => true, () => false), "the quick hand turns to dollars");
+  await p.click(".su-more summary");
+  ok(/2\.5 bb and 4\.2 bb[^]*only limps from the small blind/.test(await p.locator(".su-differ").innerText()), "it says where the charts differ from a live game");
+  await p.click(".su .btn.main");
   await p.waitForSelector(".hm-lead");
-  ok(/starting point/i.test(await lead(p)), "a first visit starts with the check");
+  ok(/starting point/i.test(await lead(p)), "then the check");
   await p.click(".hm-lead .btn.main");
   for (let i = 0; i < 8; i++) {
     await p.waitForFunction((n) => document.querySelector(".ck-bar")?.getAttribute("aria-valuenow") === String(n) && document.querySelector(".ck .act"), i);
@@ -48,6 +58,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
 
   // Skipped.
   p = await open("home", { w: 360, h: 640 });
+  await p.click("text=Not sure");
+  await p.click(".su .btn.main");
   await p.click(".hm-lead .btn.quiet");
   await p.waitForFunction(() => /today's session/i.test(document.querySelector(".hm-lead h2").textContent));
   await p.reload();
@@ -62,6 +74,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   // With a history every screen names the same first step and the same focus.
   p = await open("home", { w: 1280, h: 800, hands: 300 });
   await p.waitForSelector(".hm-going");
+  ok((await p.locator(".su-game").count()) === 4 && (await p.locator(".hm-plan .btn.main").count()) === 1, "a player with a history is asked too, without losing the day's main button");
   await p.waitForFunction(() => document.querySelectorAll(".hm-row").length > 1);
   ok(/today's session/i.test(await lead(p)), "Home: today's session first");
   const focus = (await kept(p, "plan")).plan.title;
@@ -73,6 +86,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.waitForSelector(".pr-day");
   ok(/This week's focus/.test(await p.locator(".pr-day").innerText()), "Practice: the focus is in today's session");
   await p.evaluate(() => (location.hash = "#tutor"));
+  await p.click("text=All topics");
   await p.waitForSelector(".tm-first");
   ok(true, "Tutor: the plan points at today's session first");
   // The session done, the plan's next step takes the lead.

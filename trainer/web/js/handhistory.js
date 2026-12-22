@@ -5,7 +5,7 @@ import { h, fill, bb, day, pct, signed, toast, uid } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
-import { classOf, combo, name, parse, pretty, prettyAll } from "./cards.js";
+import { classOf, combo, face, name, parse, pretty, prettyAll } from "./cards.js";
 import { GRADES, SEATS, STREETS, actLabel, actSay, grade, isAggro, price } from "./model.js";
 import { preflop, sizeDoubt } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
@@ -48,7 +48,7 @@ const MARK = { ok: "check", warn: "near", bad: "cross" };
 /** A grade as a round mark with its word. */
 const badge = (g, on = "") => h("span.hh-badge", { class: TONE[g] }, h("i", icon(MARK[TONE[g]])), on ? on + GRADES[g].label.toLowerCase() : GRADES[g].label);
 const gradeTop = (g, loss) => h("div.hh-grade", { class: TONE[g] }, h("i", icon(MARK[TONE[g]])), h("b", GRADES[g].label), loss >= 0.005 && h("span", `costs about ${loss.toFixed(2)} bb`));
-const tiny = (cs) => h("span.hh-tiny", { role: "img", "aria-label": prettyAll(cs) }, cs.map((c) => h("i", { class: "s-" + "cdhs"[c & 3], "aria-hidden": "true" }, "23456789TJQKA"[c >> 2])));
+const tiny = (cs) => h("span.hh-tiny", { role: "img", "aria-label": prettyAll(cs) }, cs.map((c) => h("i", { class: "s-" + "cdhs"[c & 3], "aria-hidden": "true" }, face(c))));
 const money = (x) => h("span.num", { class: x > 0 ? "ok" : x < 0 ? "bad" : "soft" }, `${signed(x, 1)} bb`);
 
 /** key: the hand to open, or nothing for the list. open(key) and close() move between pages. */
