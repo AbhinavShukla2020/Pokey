@@ -59,8 +59,9 @@ export function plan(pr, cards, drills, alike, { random = Math.random, size = SI
     many[1] = Math.max(many[1], sum(chosen.filter((x) => x !== many).map(([, w]) => w)) / 5); // two or three spots
   }
   // The same goes for rivers, and for what the results point to after the flop even when the week is about something else.
+  // 3-bet pots come up in one drill only, so a sign there gets a spot or two whatever stands before it.
   const keep = new Set([own, many]);
-  for (const [ok, part] of [...(pr.wanted || []).slice(0, 1).map((ids) => [(d) => ids.includes(d.id), 4]), [(d) => d.street === 3, 5]]) {
+  for (const [ok, part] of [...(pr.wanted || []).filter((ids, i) => !i || ids[0] === "3bet-pots").map((ids, i) => [(d) => ids.includes(d.id), i ? 7 : 4]), [(d) => d.street === 3, 5]]) {
     const has = chosen.find(([d]) => ok(d));
     const x = has || ranked.find(([d]) => ok(d));
     if (!x) continue;

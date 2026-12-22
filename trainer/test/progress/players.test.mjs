@@ -126,6 +126,11 @@ test("every day has a river, and what an early sign points to", () => {
   const ids = (p) => planDay(p, [], A.DRILLS, []).todo.map((x) => x.id);
   assert.ok(ids(pr).some((id) => /^river/.test(id)));
   assert.ok(ids({ ...pr, focus: "open", wanted: [["turn-defence"]] }).filter((id) => id === "turn-defence").length >= 2);
+  const three = { ...pr, focus: "open", wanted: [["turn-defence"], ["mw-face"], ["3bet-pots"]] };
+  assert.ok(ids(three).includes("3bet-pots"), "a sign in 3-bet pots is not lost behind two others");
+  assert.ok(shares(three).of((d) => d.id === "3bet-pots") >= 0.1);
+  const leak = (id, drill, street) => ({ id, sure: "early", drill, drills: [drill], focus: { street } });
+  assert.deepEqual(A.profile([], { leaks: [leak("a", "river-call", 3), leak("b", "mw-face", 1)], signs: [leak("area-3bet", "3bet-pots", "any")] }).wanted.map((l) => l[0]), ["river-call", "mw-face", "3bet-pots"]);
 });
 
 test("a focus that has become rarer is said so, one that has not is not", () => {

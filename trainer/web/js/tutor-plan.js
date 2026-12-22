@@ -160,10 +160,10 @@ const focusOf = (p) => ({ id: p.leak, title: p.leakTitle || p.title, at: p.made 
 export const focusesOf = (p) => (Array.isArray(p?.focuses) ? p.focuses.filter((f) => f && typeof f.id === "string" && typeof f.title === "string" && num(f.at)) : p?.leak && !p.early && num(p.made) ? [focusOf(p)] : []);
 /**
  * Weaknesses that were a focus and have clearly become rarer since: [{id, title, now: {n, o}, before: {n, o}, still, text}], best proven first.
- * The latest 60 chances to go wrong that way against those before it was a focus. GAIN keeps false praise well below one player in ten over six weeks
- * (simulated players who change nothing, test/progress/run.mjs), at the price of missing many real gains where such spots are rare.
+ * The latest 60 chances to go wrong that way against those before it was a focus. Asked every day, so GAIN is high: at 2.4 seven of 105 simulated players
+ * with a habit that never went were told it had, at 3 one was. Most gains are seen by the re-test (retest.js) instead.
  */
-const GAIN = 2.4;
+const GAIN = 3;
 export function gains(plan, { sessions, analysis: a }) {
   const all = flatten(sessions);
   return focusesOf(plan).map((f) => ({ ...f, ...gainOf(f.id, all, f.at), still: [...(a?.leaks || []), ...(a?.signs || [])].some((l) => l.id === f.id) }))

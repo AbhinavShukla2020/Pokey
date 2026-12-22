@@ -47,7 +47,7 @@ function habit(list, rate) {
 const spread = (list, rate, m) => sum(list.map((t) => ((p) => p * (1 - p))(rate[t.c] + m * (1 - rate[t.c]))));
 
 /**
- * What a re-test says. all: flattened answers up to its end, at: when the weakness became the focus, run: the answers of the re-test.
+ * What a re-test says. all: flattened answers up to its end, at: when the weakness became the focus, run: the answers it goes by (see resultsOf).
  * {before: {n, o}, now: {n, o}, other: {n, o}, z: of the mistakes, zCost: of the cost, was, is: cost per spot in bb (null before the flop), wasShare, isShare: of the pot}
  */
 export function judge(id, all, at, run, o = BEFORE) {
@@ -100,18 +100,21 @@ export function dueFor(f, all, sessions, now) {
   return { ready: !!x && !days && met >= READY.met, met: Math.min(met, READY.met), need: READY.met, days };
 }
 
-/** Standard errors asked for, of the mistakes and of the cost, before a weakness counts as better, and the most it may still cost. Set on simulated players (test/progress/). */
-export const SURE = { z: 2.3, cost: 1.5, left: 0.7 };
-export const isBetter = (r) => !!r && r.z >= SURE.z && r.zCost >= SURE.cost && r.isShare <= SURE.left * r.wasShare;
-/** Two re-tests this near to each other may speak together where one alone is too short. */
-const PAIR = 30 * DAY;
-/** What every re-test of a weakness said, oldest first: [{...judge(), t, better, two: does it stand on two re-tests}]. f: {id, at}. */
-export const resultsOf = (f, all, sessions) => takenOf(f.id, sessions).filter((x) => x.t > f.at).map(({ t, run }, i, l) => {
-  const known = all.filter((h) => h.t <= run.at(-1).t);
-  const one = judge(f.id, known, f.at, run);
-  const both = !isBetter(one) && i && t - l[i - 1].t < PAIR ? judge(f.id, known, f.at, [...l[i - 1].run, ...run]) : null;
-  const r = isBetter(both) ? { ...both, two: true } : one;
-  return r && { ...r, t, better: isBetter(r) };
+/**
+ * What it takes to be called better: standard errors, of the mistakes and of the cost, and the most that may be left of
+ * the cost and of the habit. Set on simulated players over six weeks (test/progress/): of 105 with a habit that never
+ * went, none or one was told it had; with only the re-test and not the week before it, a third of the real gains were missed.
+ */
+export const SURE = { z: 2.3, cost: 1.2, left: 0.7, habit: 0.5 };
+export const isBetter = (r) => !!r && r.z >= SURE.z && r.zCost >= SURE.cost && r.isShare <= SURE.left * r.wasShare && r.habit[1] <= SURE.habit * r.habit[0];
+/** Spots of the same kind met in the days before a re-test speak with it: twenty alone are few. */
+const WEEK = 7 * DAY;
+/** What every re-test of a weakness said, oldest first: [{...judge(), t, own: spots of the re-test itself, better}]. f: {id, at}. */
+export const resultsOf = (f, all, sessions) => takenOf(f.id, sessions).filter((x) => x.t > f.at).map(({ t, run }) => {
+  const x = finding(f.id);
+  const near = x ? all.filter((h) => h.t < t && h.t > t - WEEK && h.t > f.at && x.has(h)) : [];
+  const r = judge(f.id, all.filter((h) => h.t <= run.at(-1).t), f.at, [...near, ...run]);
+  return r && { ...r, t, own: run.length, better: isBetter(r) };
 }).filter(Boolean);
 
 /**
@@ -121,11 +124,7 @@ export const resultsOf = (f, all, sessions) => takenOf(f.id, sessions).filter((x
  */
 export function overcome(all, sessions) {
   const out = new Map();
-  const seen = new Set();
-  for (const s of sessions || []) if (s.mode === "retest" && typeof s.since === "number" && !seen.has(s.focus + s.since)) {
-    seen.add(s.focus + s.since);
-    for (const r of resultsOf({ id: s.focus, at: s.since }, all, sessions.filter((y) => y.since === s.since))) if (r.better) out.set(s.focus, Math.max(r.t, out.get(s.focus) || 0));
-  }
+  for (const s of sessions || []) if (s.mode === "retest" && typeof s.since === "number") for (const r of resultsOf({ id: s.focus, at: s.since }, all, [s])) if (r.better) out.set(s.focus, Math.max(r.t, out.get(s.focus) || 0));
   return out;
 }
 
@@ -151,6 +150,7 @@ const num = (x) => (x < 0.095 ? x.toFixed(2) : x.toFixed(1)).replace(/^0\.00$/, 
 export function saysOf(r) {
   const cost = r.was === null ? "" : `Played the old way, these spots would have cost about ${num(r.was)} bb each. They cost you ${num(r.is)} bb.`;
   const sure = r.better ? "Fewer mistakes and less lost, by more than luck explains."
+    : r.z >= SURE.z && r.habit[1] > SURE.habit * r.habit[0] ? "Fewer mistakes, but the habit still wins too often to call it gone."
     : r.z >= SURE.z ? "Fewer mistakes, but what they cost has not clearly fallen yet."
     : r.z >= 1 ? `Fewer mistakes, but in ${r.now.n} chances that can still be luck.` : r.z > -1.5 ? "About as often as before." : "More often than before. Go back to the lesson and take these spots slowly.";
   const other = r.other.n >= 3 && r.other.o * 2 >= r.other.n ? `Where the old habit was the right play you missed ${r.other.o} of ${r.other.n}, so do not overdo it.` : "";

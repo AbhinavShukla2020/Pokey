@@ -14,10 +14,11 @@ const lower = (t) => t[0].toLowerCase() + t.slice(1);
 /** How often it went wrong then and now, as two bars on one scale. */
 function bars(r) {
   const row = (name, x, cls) => h("div.gt-bar", h("span", name), h("span.track", { "aria-hidden": "true" }, h("i", { class: cls, style: { width: `${(100 * x.o) / Math.max(1, x.n)}%` } })), h("b.num", `${x.o} of ${x.n}`));
-  return h("div.gt-bars", h("p.soft", "How often it went wrong when it could"), row("Before", r.before, "was"), row(r.two ? "2 re-tests" : "Re-test", r.now, "now"));
+  return h("div.gt-bars", h("p.soft", "How often it went wrong when it could"), row("Before", r.before, "was"), row("Now", r.now, "now"));
 }
 const sureOf = () => h("details.gt-how", h("summary", "How this is worked out"),
-  h("p", `A re-test is ${SPOTS} spots of the kind you were working on, mostly ones where the old habit is a clear mistake. In a few of them the old habit is right, so doing the opposite every time does not pass.`),
+  h("p", `A re-test is ${SPOTS} spots of the kind you were working on, mostly ones where the old habit is a clear mistake. In a few of them the old habit is right, so doing the opposite every time does not pass. Spots of the same kind from the week before it count too.`),
+  h("p", "Before means your answers up to the day it became your focus, or your first 30 chances to go wrong if there were fewer."),
   h("p", "The cost compares like with like: what you lost on these spots, against what they would have cost at your old rate of mistakes. The old rate is an estimate from your earlier answers."),
   h("p", "It only says better when both have fallen by more than luck explains. It can still be wrong now and then, and it says nothing about other spots."));
 

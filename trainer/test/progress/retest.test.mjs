@@ -20,7 +20,7 @@ const ID = "facing-fold-river";
 const focus = { id: ID, title: "Folding too much to bets on the river", at: 100 * DAY };
 const run = (from, l) => l.map((h, i) => ({ ...h, t: from + i * 1000 }));
 const old = { start: 90 * DAY, mode: "endless", hands: run(90 * DAY, Array.from({ length: 60 }, (_, i) => (i % 2 ? right : fold))) };
-const since = (n) => ({ start: 103 * DAY, mode: "endless", hands: run(103 * DAY, Array(n).fill(right)) });
+const since = (n) => ({ start: 102 * DAY, mode: "endless", hands: run(102 * DAY, Array(n).fill(right)) });
 const taken = (folds, calls = 0, day = 110) => ({ start: day * DAY, mode: "retest", focus: ID, hands: run(day * DAY, [...Array(folds).fill(fold), ...Array(SPOTS - OTHER - folds).fill(right), ...Array(calls).fill(badCall), ...Array(OTHER - calls).fill(wellFolded)]) });
 const said = (...s) => resultsOf(focus, flatten([old, ...s]), [old, ...s]);
 
@@ -52,6 +52,13 @@ test("better needs fewer mistakes and a lower cost, and both are compared on the
   const [wide] = said(taken(0, OTHER));
   assert.match(saysOf(wide).other, /do not overdo it/, "doing the opposite every time is noticed");
   assert.ok(wide.isShare > good.isShare);
+});
+
+test("spots of the same kind in the week before a re-test speak with it, older ones do not", () => {
+  const week = (day) => ({ start: day * DAY, mode: "endless", hands: run(day * DAY, Array(10).fill(right)) });
+  assert.equal(said(week(106), taken(1))[0].now.n, SPOTS - OTHER + 10);
+  assert.equal(said(week(101), taken(1))[0].now.n, SPOTS - OTHER);
+  assert.equal(said({ ...taken(1), start: 99 * DAY, hands: run(99 * DAY, taken(1).hands) }).length, 0, "a re-test from before it was the focus");
 });
 
 test("when a re-test is offered", () => {
