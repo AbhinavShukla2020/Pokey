@@ -1124,7 +1124,7 @@ function picker(el) {
     note.textContent = hits.length ? `${hits.length} found` : "Nothing found";
     fill(list, h("h3", hits.length ? `Found for "${more.q.trim()}"` : "Nothing by that name"), hits.length ? h("ul.pr-lines", hits) : h("p.soft", "Try another word, such as bluff, blind or river."));
   }
-  const toggle = h("button.pr-more", { type: "button", "aria-expanded": String(more.open), "aria-controls": "pr-more", onclick: () => {
+  const toggle = h("button.morerow", { type: "button", "aria-expanded": String(more.open), "aria-controls": "pr-more", onclick: () => {
     more.open = !more.open;
     toggle.setAttribute("aria-expanded", String(more.open));
     panel.hidden = !more.open;
