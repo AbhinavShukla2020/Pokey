@@ -2,6 +2,8 @@
 //!
 //! `flopcheck ref SPOT MINUTES DIR`: solve exactly and keep the flop decisions as a reference.
 //! `flopcheck cmp SPOT SECONDS BUCKETS RIVERS DIR`: solve fast and compare at several times.
+//! `flopcheck base SPOT MINUTES DIR`: the exact solver stopped at the library's 0.6%, compared likewise.
+//! `flopcheck twin SPOT SECONDS`: two fast runs compared with each other.
 //! `flopcheck loss SPOT SECONDS,SECONDS BUCKETS RIVERS MINUTES`: hold one player to the fast flop strategy in
 //! the exact solver, let everything else adapt, and see what that costs.
 //! Set RAYON_NUM_THREADS for the exact solver.
@@ -77,17 +79,24 @@ fn undump(v: &Value) -> (Vec<Node>, [f32; 2]) {
     (nodes, [f(&v["ev"][0]), f(&v["ev"][1])])
 }
 
+/// How the app marks an answer (see `grade` in model.js): 0 best or good, 1 inaccuracy, 2 mistake, 3 blunder.
+fn grade(h: &ProbeHand, a: usize, pot: f32) -> usize {
+    let top = h.strategy.iter().copied().fold(0.0, f32::max);
+    let share = (h.values.iter().copied().fold(f32::MIN, f32::max) - h.values[a]) / pot;
+    if h.strategy[a] >= top - 1e-6 || h.strategy[a] >= 0.15 || share < 0.005 { 0 } else if share < 0.025 { 1 } else if share < 0.08 { 2 } else { 3 }
+}
+
 /// Compare every flop decision, weighted by how often the hand gets there in the exact solution.
-fn compare(a: &[Node], b: &LiveSolver, pot: f32, full: bool) {
+fn compare(a: &[Node], b: &dyn Fn(&[usize]) -> Option<Probe>, pot: f32, full: bool) {
     // [weight, action frequency gap, per-hand frequency gap, hand value error, action value error,
     //  loss by reference values, hands off by more than 1% / 3% of the pot, wrong best action]
-    let mut tot = [0.0f64; 9];
+    let mut tot = [0.0f64; 13];
     let mut chance = std::collections::HashMap::from([(vec![], 1.0f64)]);
     for (path, x) in a {
-        let Some(y) = b.probe(path) else { continue };
+        let Some(y) = b(path) else { continue };
         let at: std::collections::HashMap<usize, &ProbeHand> = y.hands.iter().map(|h| (h.combo, h)).collect();
         let na = x.acts.len();
-        let (mut fx, mut fy, mut t) = (vec![0.0f64; na], vec![0.0f64; na], [0.0f64; 9]);
+        let (mut fx, mut fy, mut t) = (vec![0.0f64; na], vec![0.0f64; na], [0.0f64; 13]);
         for h in &x.hands {
             let Some(g) = at.get(&h.combo) else { continue };
             let w = h.reach as f64;
@@ -102,6 +111,16 @@ fn compare(a: &[Node], b: &LiveSolver, pot: f32, full: bool) {
                 vy += g.strategy[i] * g.values[i];
                 t[5] += w * (g.strategy[i] * (best - h.values[i]) / pot) as f64;
                 t[4] += w * ((h.values[i] - g.values[i]).abs() / pot / na as f32) as f64;
+            }
+            let now = pot + (x.put[0] + x.put[1]) as f32;
+            for i in 0..na {
+                let (p, q) = (grade(h, i, now), grade(g, i, now));
+                let share = w / na as f64;
+                t[9] += share * (p == q) as u8 as f64;
+                t[10] += share * (p.abs_diff(q) >= 2) as u8 as f64;
+                // Right answers marked as mistakes or blunders, and the reverse.
+                t[11] += share * (p == 0 && q >= 2) as u8 as f64;
+                t[12] += share * (p >= 2 && q == 0) as u8 as f64;
             }
             let e = (vx - vy).abs() / pot;
             t[2] += w * gap as f64;
@@ -125,10 +144,10 @@ fn compare(a: &[Node], b: &LiveSolver, pot: f32, full: bool) {
         for i in 0..na {
             chance.insert([&path[..], &[i]].concat(), c * fx[i] / t[0]);
         }
-        (0..9).for_each(|i| tot[i] += t[i] / t[0] * c);
+        (0..13).for_each(|i| tot[i] += t[i] / t[0] * c);
     }
     let q = |i: usize| 100.0 * tot[i] / tot[0];
-    println!("  all: range mix off {:.1}%, hand mix off {:.1}%, value err {:.2}%, action value err {:.2}% of pot, >1%: {:.1}%, >3%: {:.1}%, loss {:.3}%, bad pick {:.1}%", q(1), q(2), q(3), q(4), q(6), q(7), q(5), q(8));
+    println!("  all: range mix off {:.1}%, hand mix off {:.1}%, value err {:.2}%, action value err {:.2}% of pot, >1%: {:.1}%, >3%: {:.1}%, loss {:.3}%, bad pick {:.1}%\n  grades: same {:.1}%, two or more steps apart {:.2}%, good called a mistake {:.2}%, a mistake called good {:.2}%", q(1), q(2), q(3), q(4), q(6), q(7), q(5), q(8), q(9), q(10), q(11), q(12));
 }
 
 fn main() {
@@ -174,7 +193,16 @@ fn main() {
             };
             let (x, y) = (run(1), run(2));
             let nodes: Vec<Node> = street_paths(&x.root).into_iter().filter_map(|p| x.probe(&p).map(|n| (p, n))).collect();
-            compare(&nodes, &y, pot, true);
+            compare(&nodes, &|p| y.probe(p), pot, true);
+        }
+        // The exact solver stopped where the stored library stops: the yardstick for `cmp`.
+        "base" => {
+            let v: Value = serde_json::from_slice(&std::fs::read(format!("{}/{}.json", a[4], a[2])).unwrap()).unwrap();
+            let (nodes, _) = undump(&v);
+            let mut s = Solver::new(sp.clone(), &sizes, &[]).unwrap();
+            let ex = s.solve(400, Duration::from_secs_f64(num(3, 10.0) * 60.0), 0.006);
+            println!("{}: exact solver stopped at {:.3}% after {} iterations", a[2], ex * 100.0, s.iters);
+            compare(&nodes, &|p| s.probe(&p.iter().map(|&i| Step::Act(i)).collect::<Vec<_>>()), pot, false);
         }
         "cmp" => {
             let v: Value = serde_json::from_slice(&std::fs::read(format!("{}/{}.json", a[6], a[2])).unwrap()).unwrap();
@@ -190,7 +218,7 @@ fn main() {
                 }
                 println!("{} at {spent:.1} s of processor time: {} iterations, gap {:.3}%, ev {:.1} {:.1} (exact {:.1} {:.1}, off {:.2}% {:.2}% of pot, exact solved to {:.2}%)", a[2], s.iters, s.gap() * 100.0, s.ev(0), s.ev(1), ev[0], ev[1],
                     (s.ev(0) - ev[0]) / pot * 100.0, (s.ev(1) - ev[1]) / pot * 100.0, v["exploit"].as_f64().unwrap() * 100.0);
-                compare(&nodes, &s, pot, t == max);
+                compare(&nodes, &|p| s.probe(p), pot, t == max);
             }
         }
         _ => {

@@ -312,8 +312,10 @@ impl Engine {
     fn more(&mut self, v: &Value) -> Res<Value> {
         if let Some(s) = &mut self.flop {
             let gap = s.solve(num(v, "iters", 25.0) as u32, time(v, 5000.0));
-            self.exploit = gap;
-            return Ok(json!({"iters": s.iters, "exploit": gap, "ev": [round(s.ev(0) / BB as f32, 1e3), round(s.ev(1) / BB as f32, 1e3)]}));
+            // The measured gap leaves out what is lost on later streets. Set against true best responses
+            // (`flopcheck loss`), this comes out near the truth, or a little above it.
+            self.exploit = 2.0 * gap + 0.001;
+            return Ok(json!({"iters": s.iters, "exploit": self.exploit, "estimate": true, "ev": [round(s.ev(0) / BB as f32, 1e3), round(s.ev(1) / BB as f32, 1e3)]}));
         }
         let s = self.solver.as_mut().ok_or("nothing is being solved")?;
         let ex = s.solve(num(v, "iters", 25.0) as u32, time(v, 5000.0), 0.0);

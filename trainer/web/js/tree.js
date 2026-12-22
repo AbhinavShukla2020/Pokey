@@ -214,7 +214,7 @@ export class Tree {
     const req = {
       board: from.board.map(name).join(""), pot: from.pot, stack: from.stacks, ranges: from.reach.map(list),
       rake: this.rake, sizes: this.sizes || (turn ? { turnBet: [0.5, 1.0] } : undefined), target: turn ? 0.012 : 0.004, maxMs: turn ? 15000 : 4000, maxMb: 700,
-      ...(flop && { target: 0.003, maxMs: 45000, maxMb: 300 }),
+      ...(flop && { target: 0.0018, maxMs: 45000, maxMb: 300 }),
     };
     // Named by its contents, so the same spot asked for by another tree needs no second solve.
     let id = JSON.stringify(req);
