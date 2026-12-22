@@ -3,8 +3,9 @@ import fs from "node:fs";
 const dir = new URL("./web/data/flops/", import.meta.url).pathname;
 const TITLES = {
   "btn-bb": ["BTN vs BB", "raised pot"], "co-bb": ["CO vs BB", "raised pot"], "utg-bb": ["UTG vs BB", "raised pot"],
+  "hj-bb": ["HJ vs BB", "raised pot"], "utg-btn": ["UTG vs BTN", "raised pot"],
   "sb-bb": ["SB vs BB", "raised pot"], "limp-bb": ["SB vs BB", "limped pot"], "btn-bb3": ["BTN vs BB", "3-bet pot"],
-  "btn-sb3": ["BTN vs SB", "3-bet pot"], "co-btn3": ["CO vs BTN", "3-bet pot"], "btn-bb4": ["BTN vs BB", "4-bet pot"],
+  "btn-sb3": ["BTN vs SB", "3-bet pot"], "sb-bb3": ["SB vs BB", "3-bet pot"], "co-sb3": ["CO vs SB", "3-bet pot"], "co-btn3": ["CO vs BTN", "3-bet pot"], "btn-bb4": ["BTN vs BB", "4-bet pot"],
 };
 const order = Object.keys(TITLES);
 const out = [];
