@@ -131,6 +131,7 @@ export function live(who, { pool, app, seed = 1, days = 28, perDay = 30, start =
   const recent = [];
   const dealt = []; // {t, d, how: "card" | "daily" | "endless", leak: is this where the habit shows}
   let daily = null;
+  let test0 = null; // the re-test under way
   let n = 0;
   const habit = HABITS[who.habit];
   const flops = pool.drills;
@@ -154,6 +155,20 @@ export function live(who, { pool, app, seed = 1, days = 28, perDay = 30, start =
       if (go > 40 || r() < w) return p;
     }
   };
+  /** Spots of a re-test: `worth` says what each tells, as when they are dealt. */
+  function testSpots({ drills, worth, spots, other }) {
+    const l = [1, 2, 3].flatMap((lv) => drills.flatMap((id) => pool.by.get(id + lv) || [])).map((p) => ({ p, w: worth({ ...p.a, x: p.x }) }));
+    const take = (from, n) => {
+      const out = [];
+      while (out.length < n && from.length) {
+        const i = drawBy(from.map((y) => (y.w.tell || 1)), r);
+        out.push(from.splice(i, 1)[0].p);
+      }
+      return out;
+    };
+    const b = take(l.filter((y) => y.w.other), other);
+    return [...take(l.filter((y) => y.w.tell), spots - b.length), ...b].sort(() => r() - 0.5);
+  }
   function answer(p, ctx, how, card) {
     const mood = who.mood?.(ctx) || {};
     const now = { ...who, blur: who.blur * (mood.blur ?? 1), slip: who.slip * (mood.slip ?? 1), lapse: (who.lapse ?? 0) + (mood.lapse ?? 0) };
@@ -165,14 +180,16 @@ export function live(who, { pool, app, seed = 1, days = 28, perDay = 30, start =
     const a = { t: ctx.t, ...p.a, a: i, g, l, ...(cl && { cl: 1 }) };
     dealt.push({ t: ctx.t, d: p.a.d, how, here: !!habit?.at(p), day: ctx.day, wrong: g !== "best" && g !== "good" });
     const score = { best: 100, good: 100, inaccuracy: 60, mistake: 25, blunder: 0 }[g];
-    app.remember(cards, card, a, score, ctx.t, p);
-    if (!daily || daily.hands.length >= 100 || daily.day !== ctx.day || daily.mode !== how2(how)) sessions.push((daily = { start: ctx.t, drill: "mixed", mode: how2(how), hands: [], day: ctx.day }));
+    app.remember(cards, how === "retest" ? null : card, a, score, ctx.t, p);
+    if (how === "retest") {
+      if (daily?.focus !== card || daily.day !== ctx.day) sessions.push((daily = { start: ctx.t, drill: "retest", mode: "retest", focus: card, since: test0.at, hands: [], day: ctx.day }));
+    } else if (!daily || daily.hands.length >= 100 || daily.day !== ctx.day || daily.mode !== how2(how)) sessions.push((daily = { start: ctx.t, drill: "mixed", mode: how2(how), hands: [], day: ctx.day }));
     daily.hands.push(a);
     recent.push(p.a.d);
     n++;
     return score;
   }
-  const how2 = (h) => (h === "endless" ? "endless" : "daily");
+  const how2 = (h) => (h === "endless" || h === "retest" ? h : "daily");
 
   for (let day = 0; day < days; day++) {
     if (who.off?.(day, r)) continue;
@@ -189,8 +206,12 @@ export function live(who, { pool, app, seed = 1, days = 28, perDay = 30, start =
       const p = c ? pickSpot(c.p.a.d, state.pr, c.p) : pickSpot(it.id, state.pr);
       answer(p, ctx(), c ? "card" : "daily", c ? it.card : null);
     }
+    // A re-test is taken on the day it is offered.
+    const test = (test0 = app.retest?.(sessions, t));
+    const spots = test ? testSpots(test) : [];
+    if (spots.length >= 10) for (const p of spots) answer(p, ctx(), "retest", test.id);
     let pr = null;
-    for (let k = 0; k < Math.max(0, perDay - state.todo.length); k++) {
+    for (let k = 0; k < Math.max(0, perDay - state.todo.length - (spots.length >= 10 ? spots.length : 0)); k++) {
       if (who.most && n >= who.most) break;
       if (k % 12 === 0) pr = app.profile(sessions, k === 0 || steer === "often" ? analyse2(app, sessions) : pr.found);
       let c = null;

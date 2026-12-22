@@ -6,7 +6,7 @@
 // A decision carries `multi`, with
 // everything the shared screens would otherwise read from a heads-up `view`; and `limits`, the loss in bb under which
 // an action cannot be told from the best one with this solution. model.js never marks such an action wrong.
-import { h, fill, bb, clamp, draw, pct, pick } from "./util.js";
+import { h, fill, bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { CLASS, COMBOS, className, classOf, combo, deckWithout, name, read } from "./cards.js";
 import { actColor, actLabel, isAggro, price } from "./model.js";
 import { told } from "./told.js";
@@ -140,7 +140,11 @@ async function deal(d, opt = {}) {
     const from = !near && clear.length > 5 ? clear : hands;
     if (!from.length) continue;
     const hard = from.map(([, x]) => hardness(v, x));
-    const j = draw(from.map(([c], i) => reach[c] * lv[hard[i]]));
+    // `opt.tells` asks by the answer a hand would leave behind (retest.js).
+    const want = ([c, x]) => (opt.tells ? opt.tells({ s: v.street, k: key, n: v.from.title, p: v.name, b: v.board, c: [...COMBOS[c]], x: v.acts, f: x.freq.map((q) => 100 * q), e: x.ev, pot: v.pot, ac: Math.max(...x.ev.map((_, i) => v.margin(x, i))) / v.pot }) : 1);
+    const w = from.map((y, i) => reach[y[0]] * lv[hard[i]] * want(y));
+    if (!sum(w)) continue;
+    const j = draw(w);
     if (live && --live.left <= 0) fresh.splice(fresh.indexOf(live), 1);
     return decision(v, [...COMBOS[from[j][0]]].reverse(), { drill: d.id, hard: hard[j] });
   }

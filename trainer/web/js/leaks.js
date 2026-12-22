@@ -9,6 +9,7 @@ import { className, classOf, prettyAll, read } from "./cards.js";
 import { GRADES, STREETS, counts, readAct, readPreKey } from "./model.js";
 import { moods, patterns } from "./patterns.js";
 import { crowd, crowdFacts, isCrowd } from "./crowd.js";
+import { overcome } from "./retest.js";
 
 /** Only the latest answers in each group count, so a leak that has been fixed goes away. */
 const RECENT = 150;
@@ -153,8 +154,8 @@ function withCrowd(found, finds) {
 }
 
 /** {leaks: clear weaknesses, signs: what may become one, fixed: what used to be one}, each most costly first. */
-function findLeaks(all, many) {
-  const { found, fixed } = patterns(all, drillWeights);
+function findLeaks(all, many, gone) {
+  const { found, fixed } = patterns(all, drillWeights, gone);
   const list = withCrowd(found, many.finds);
   const leaks = list.filter((l) => l.sure === "sure");
   const c = confidence(all);
@@ -248,8 +249,9 @@ function worst(all) {
 export function analyse(sessions) {
   const all = flatten(sessions);
   const table = (f, name = (k) => k) => [...groupBy(all, f)].map(([id, l]) => ({ id, name: name(id, l), last: l[l.length - 1].t, ...stat(l) })).sort((a, b) => a.score - b.score || b.n - a.n);
-  const many = crowd(all, drillWeights);
-  const { leaks, signs, fixed } = findLeaks(all, many);
+  const gone = overcome(all, sessions); // by a re-test
+  const many = crowd(all, drillWeights, gone);
+  const { leaks, signs, fixed } = findLeaks(all, many, gone);
   many.finds = [...leaks, ...signs].filter((l) => l.focus.pot === "multi"); // what Progress names is what the plan names
   const last = all.slice(-50);
   const before = all.slice(0, -50);

@@ -12,6 +12,7 @@ import { activity, analyse, analysisFacts, flatten, mistakeText, suggestDrills }
 import { MIN_SKILL, direction, drillFor, focusProgress, habits, keyOf, lessonsFor, skillFacts, skillMap, trends } from "./skills.js";
 import { crowdSay } from "./crowd.js";
 import { crowdView, date, habitsView, reviewView, skillMapView, trendChart, weekView } from "./progress-parts.js";
+import { worksView } from "./retest-view.js";
 import { goal as goalDoc, nextUp } from "./next.js";
 import { topicOfSituation } from "./tutor-topics.js";
 import { aiReady, ask } from "./ai.js";
@@ -257,8 +258,7 @@ export async function show(el) {
     const own = f && [...a.leaks, ...a.signs].find((l) => l.topic === f.id);
     const has = first.id === "session" && first.session.state === "waiting";
     return h("div.pg-leak", h("p.soft", "This week's focus"), h("h2", f?.title || "Not chosen yet"), ...(own ? [h("p", h("b", `${own.title}. `), own.detail), own.fix && h("p", h("b", "What to do: "), own.fix)] : [h("p", say)]),
-      up.better?.[0] && h("p", h("b", `Getting rarer: ${up.better[0].title[0].toLowerCase()}${up.better[0].title.slice(1)}. `), up.better[0].text),
-      h("div.wrap", h("button.btn.main", { type: "button", onclick: first.open }, first.id === "session" ? (has ? "Start today's session" : "Carry on with today's session") : first.id === "plan" && !first.done ? `${first.label}: ${{ lesson: "the lesson", drill: "the drill", study: "a spot in Study", quiz: "five questions", review: "missed hands" }[first.step.kind]}` : first.title),
+      h("div.wrap", h("button.btn.main", { type: "button", onclick: first.open }, first.id === "session" ? (has ? "Start today's session" : "Carry on with today's session") : first.id === "retest" ? first.label : first.id === "plan" && !first.done ? `${first.label}: ${{ lesson: "the lesson", drill: "the drill", study: "a spot in Study", quiz: "five questions", review: "missed hands" }[first.step.kind]}` : first.title),
         f && h("button.btn", { type: "button", onclick: () => (playable(f.drill) ? go("practice", { drill: f.drill }) : go("practice")) }, "Practise only this"),
         h("button.btn.quiet", { type: "button", onclick: () => talk(f?.title || "My results", [`This week's focus, chosen by the app from the player's results: ${f?.title}. ${f?.why}`]) }, "Talk it through"),
         own?.lesson ? lessonNamed([own.lesson]) : same && lessonLink(same)));
@@ -273,6 +273,9 @@ export async function show(el) {
     if (gone) return;
     const old = body.querySelector(".pg-leak");
     old?.replaceWith(next());
+    const work = worksView(up.works, up.focus);
+    const place = body.querySelector(".pg-work");
+    if (place) fill(place, work);
   }
 
   /* the week, and one goal the player chose */
@@ -519,6 +522,7 @@ export async function show(el) {
     const act = activity(sessions, day);
     fill(body,
       h("section.find", lead(), h("div.pg-next", next(), thisWeek(act))),
+      h("div.pg-work", up && worksView(up.works, up.focus)),
       h("div.pg-more",
         fold("nums", numbers, "All the numbers", "Every situation, your habits, missed hands and drills"), numbers,
         fold("coach", deep, "Coach report", latest() ? `Written ${ago(latest().start)}` : "Claude reads your results and makes a plan and drills"), deep),

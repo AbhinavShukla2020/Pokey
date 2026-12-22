@@ -7,7 +7,7 @@
 // "The same decision" is the same wrong action, on the same street, facing a bet or not, that costs about the same share of
 // the pot (`traps` in patterns.js). So somebody who folds too many rivers everywhere has a river problem, not a crowd problem.
 import { sum } from "./util.js";
-import { compareSets, costOf, traps } from "./patterns.js";
+import { compareSets, costOf, outgrown, traps } from "./patterns.js";
 
 const SEAT = /\b(SB|BB|UTG\+?1?|LJ|HJ|CO|BTN)\b/g;
 const known = new Map(); // pot of the library to its players
@@ -91,9 +91,9 @@ const drillFor = (place, street, falls) => (falls.length && falls.filter(limped)
 const mostly = (l) => [1, 2, 3].map((s) => [s, l.filter((h) => h.s === s).length]).sort((a, b) => b[1] - a[1])[0][0];
 
 /** [{...as a leak of leaks.js, falls}] the strongest first. weights: drill id to how much its spots matter. */
-function finds(recent, weights) {
+function finds(recent, weights, old) {
   const set = [[], []];
-  for (const h of recent) if (h.s) for (const t of traps(h)) if (t.kind !== "small" && t.kind !== "big") set[isCrowd(h) ? 0 : 1].push({ ...t, place: placeOf(h) });
+  for (const h of recent) if (h.s) for (const t of traps(h)) if (!old(t) && t.kind !== "small" && t.kind !== "big") set[isCrowd(h) ? 0 : 1].push({ ...t, place: placeOf(h) });
   const count = new Map();
   recent.forEach((h) => count.set(h.d, (count.get(h.d) || 0) + 1));
   const worth = (d) => weights.get(d) ?? 0.8;
@@ -133,7 +133,7 @@ const SAY = 3;
  *  streets: [{street, n, say: "few" | "same" | "worse" | "better", here, two, drill}] the crowd against the same decisions heads-up
  *  finds: weaknesses that come with the crowd, in the form of analyse().leaks, `sure` or `early`}
  */
-export function crowd(all, weights = new Map()) {
+export function crowd(all, weights = new Map(), gone = new Map()) {
   const post = all.filter((h) => h.s > 0);
   const many = post.filter(isCrowd);
   const fair = post.filter(judged);
@@ -156,7 +156,7 @@ export function crowd(all, weights = new Map()) {
     return { ...base, here: Math.round(c.now), heads: Math.round(c.before), say: Math.abs(c.z) >= SAY && Math.abs(gap) >= 6 && c.z * gap > 0 ? (gap < 0 ? "worse" : "better") : "same" };
   });
   const own = many.filter(judged).length;
-  return { n: many.length, judged: own, open: many.length - own, rows, streets, finds: own >= MIN_CROWD ? finds(all.slice(-LOOK), weights) : [] };
+  return { n: many.length, judged: own, open: many.length - own, rows, streets, finds: own >= MIN_CROWD ? finds(all.slice(-LOOK), weights, outgrown(gone)) : [] };
 }
 
 const STREET = ["", "flop", "turn", "river"];
