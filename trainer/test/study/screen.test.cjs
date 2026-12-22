@@ -37,6 +37,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     if (!phone) {
       await tap('.study-bar .seg button:has-text("8 seats")');
       ok(await now("BTN") && (await p.locator(".strip .st").count()) === 8, at("a table of eight"));
+      const alike = await p.evaluate(() => import("/js/engine.js").then(async ({ preflop }) => String((await preflop([], { players: 8, stack: 100 })).grid) === String((await preflop(["f"], { players: 8, stack: 100 })).grid)));
+      ok((await p.locator(".lent").count()) === (alike ? 1 : 0), at("borrowed answers are owned up to"));
       await tap('.study-bar .seg button:has-text("6-max")');
       await now("BTN");
       await tap('.tile:has-text("Raise")');
