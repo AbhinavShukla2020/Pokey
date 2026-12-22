@@ -22,13 +22,13 @@ pub struct Config {
     pub seed: u64,
 }
 
-struct Store {
+pub(crate) struct Store {
     keys: Vec<AtomicU64>,
     /// Offset + 1 of the block; 0 while it is being allocated.
     off: Vec<AtomicU32>,
     next: AtomicUsize,
-    regret: Vec<AtomicU32>,
-    avg: Vec<AtomicU32>,
+    pub regret: Vec<AtomicU32>,
+    pub avg: Vec<AtomicU32>,
 }
 
 fn zeroed(n: usize) -> Vec<AtomicU32> {
@@ -39,17 +39,17 @@ fn zeroed(n: usize) -> Vec<AtomicU32> {
 }
 
 #[inline]
-fn get(a: &AtomicU32) -> f32 {
+pub(crate) fn get(a: &AtomicU32) -> f32 {
     f32::from_bits(a.load(Relaxed))
 }
 /// Lossy concurrent add. A rare lost update is just sampling noise here.
 #[inline]
-fn add(a: &AtomicU32, x: f32) {
+pub(crate) fn add(a: &AtomicU32, x: f32) {
     a.store((get(a) + x).to_bits(), Relaxed);
 }
 
 impl Store {
-    fn new(cap: usize) -> Store {
+    pub fn new(cap: usize) -> Store {
         Store {
             keys: (0..SLOTS).map(|_| AtomicU64::new(0)).collect(),
             off: (0..SLOTS).map(|_| AtomicU32::new(0)).collect(),
@@ -60,7 +60,7 @@ impl Store {
     }
 
     #[inline]
-    fn block(&self, key: u64, size: usize) -> usize {
+    pub fn block(&self, key: u64, size: usize) -> usize {
         let mut i = (key.wrapping_mul(0x9E3779B97F4A7C15) >> 44) as usize;
         loop {
             let k = self.keys[i].load(Acquire);
@@ -83,7 +83,7 @@ impl Store {
         }
     }
 
-    fn scale(&self, regret: f32, avg: f32) {
+    pub fn scale(&self, regret: f32, avg: f32) {
         let n = self.next.load(Relaxed);
         for (t, f) in [(&self.regret, regret), (&self.avg, avg)] {
             t[..n].par_chunks(1 << 16).for_each(|c| c.iter().for_each(|a| a.store((get(a) * f).to_bits(), Relaxed)));
@@ -104,20 +104,21 @@ struct Walker<'a> {
     prune: bool,
     /// Seats that open to about 4bb instead of 2.5bb this hand.
     big: u16,
-    limps: &'a [bool; 169],
+    limps: &'a [f32; 169],
 }
 
 /// Opponents play a uniformly random action this often. Rare lines (limps, odd sizes) therefore
 /// still get trained.
 const TREMBLE: [f32; 4] = [0.02, 0.02, 0.02, 0.02];
-/// How often an opponent holding a typical limping hand limps, and what such hands are: the middle
-/// of the deck by raw equity. This is what limped pots look like at low stakes.
-const LIMP: f32 = 0.12;
-
-/// Hands worth more than `lo` and less than `hi` of all hands by equity against a random hand.
-fn limping_hands(lo: f32, hi: f32) -> [bool; 169] {
+/// How often an opponent limps by hand: mostly the middle of the deck by raw equity, plus a few
+/// strong hands played slowly. This is what limped pots look like at low stakes.
+fn limping() -> [f32; 169] {
     let pct = crate::buckets::preflop_percentiles();
-    std::array::from_fn(|c| pct[c] > lo && pct[c] < hi)
+    std::array::from_fn(|c| match pct[c] {
+        x if x <= 0.35 => 0.0,
+        x if x < 0.94 => 0.12,
+        _ => 0.04,
+    })
 }
 
 #[inline]
@@ -170,7 +171,18 @@ impl Walker<'_> {
             let mut skip = [false; MAX_ACTS];
             let mut ev = 0.0;
             for a in 0..m.n {
-                if Some(a) == ghost || (self.prune && m.abs[a] != Abs::Fold && get(&reg[a]) < -2000.0) {
+                if Some(a) == ghost {
+                    // Not an option for us, but whoever does limp needs to know how to go on, and
+                    // so do the players who face them. Learn the branch without counting it.
+                    skip[a] = true;
+                    if self.rng.f32() < 0.25 {
+                        let mut c = *s;
+                        c.apply(m.act[a]);
+                        self.walk(&c, p);
+                    }
+                    continue;
+                }
+                if self.prune && m.abs[a] != Abs::Fold && get(&reg[a]) < -2000.0 {
                     skip[a] = true;
                     continue;
                 }
@@ -191,8 +203,8 @@ impl Walker<'_> {
                     add(x, sigma[a]);
                 }
             }
-            let limps = s.street == 0 && s.raises == 0 && s.to_call() > 0 && self.limps[self.deal.bucket[who][0] as usize];
-            let a = if limps && self.rng.f32() < LIMP {
+            let limp = if s.street == 0 && s.raises == 0 && s.to_call() > 0 { self.limps[self.deal.bucket[who][0] as usize] } else { 0.0 };
+            let a = if limp > 0.0 && self.rng.f32() < limp {
                 1 // call
             } else if self.rng.f32() < TREMBLE[s.street as usize] {
                 self.rng.below(m.n)
@@ -285,7 +297,7 @@ pub fn rfi(bp: &Blueprint) -> Vec<f32> {
 
 pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
     let st = Store::new(400_000_000);
-    let limps = limping_hands(0.35, 0.94);
+    let limps = limping();
     let t0 = Instant::now();
     let total = cfg.minutes * 60.0;
     // Discounted CFR in epochs: epoch e counts e^1.5 towards regrets and e^2 towards the average.
