@@ -17,7 +17,9 @@ export function applyTheme() {
   const root = document.documentElement;
   if (root.dataset.theme !== t) root.dataset.theme = t;
   try {
-    if (localStorage.getItem("pokey-theme") !== t) localStorage.setItem("pokey-theme", t);
+    // No note means light, so signing out leaves nothing behind.
+    if (t === DEFAULTS.theme) localStorage.removeItem("pokey-theme");
+    else if (localStorage.getItem("pokey-theme") !== t) localStorage.setItem("pokey-theme", t);
   } catch { /* storage is blocked */ }
   paintBar();
 }

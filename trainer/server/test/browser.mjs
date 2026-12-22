@@ -100,6 +100,7 @@ try {
   await step("a second device gets it, and its own settings do not win", async () => {
     await b.run((s) => s.put("meta", "settings", { stakes: "NL2", theme: "dark" }));
     await b.panel();
+    await b.page.waitForSelector("html[data-theme=dark]");
     await b.shot("3-create-desktop-dark");
     await login(b, "ana@example.com");
     await b.synced();
