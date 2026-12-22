@@ -7,42 +7,60 @@ import { pages } from "./pages.js";
 import { TOOLS, seg } from "./tools.js";
 import { libraryIndex } from "./tree.js";
 import { preflop } from "./engine.js";
+import { card, tableTop } from "./table.js";
 
-const HANDS = "M4 5h16v14H4zM8 9h8M8 13h5";
+/** The page may not list this screen's styles yet. */
+export function styles() {
+  if (document.querySelector('link[href$="css/more.css"]')) return null;
+  return new Promise((done) => document.head.append(h("link", { rel: "stylesheet", href: new URL("../css/more.css", import.meta.url).href, onload: done, onerror: done })));
+}
+
 const INFO = "M12 3a9 9 0 100 18 9 9 0 000-18zM12 11v5M12 8v.01";
 
 /* ---------- settings ---------- */
 
+const name = (title, words) => h("span", h("b", title), words && h("small", words));
 const toggle = (k, title, words) => {
   const box = h("input", { type: "checkbox", role: "switch" });
   box.checked = !!settings()[k];
   box.addEventListener("change", () => setSetting(k, box.checked));
-  return h("label.set-row", h("span", h("b", title), h("span", words)), box);
+  return h("label.mo-row", name(title, words), box);
 };
-const choice = (k, title, words, opts) => h("div.set-row", h("span", h("b", title), h("span", words)), seg(opts, settings()[k], (v) => setSetting(k, v), title));
+const group = (title, ...rows) => h("section", h("h2", title), h("div.panel.mo-group", rows));
 
-function settingsPart() {
-  const goal = h("input", { type: "number", min: "1", max: "1000", step: "5", inputmode: "numeric", "aria-label": "Daily goal in hands" });
-  goal.value = String(settings().dailyGoal);
-  goal.addEventListener("change", () => {
-    const v = Math.round(+goal.value);
+/** The daily goal: steps of five by thumb, any number by typing. */
+function goalRow() {
+  const goal = h("input", { type: "number", min: "1", max: "1000", inputmode: "numeric", "aria-label": "Daily goal in hands" });
+  const show = () => (goal.value = String(settings().dailyGoal));
+  const set = (v) => {
     if (v >= 1 && v <= 1000) setSetting("dailyGoal", v);
-    goal.value = String(settings().dailyGoal);
-  });
-  return h("section", h("h2", "Settings"), h("div.set-list",
-    h("label.set-row", h("span", h("b", "Daily goal"), h("span", "Hands you want to practise in a day")), goal),
-    choice("stakes", "Your stakes", "The tutor shapes its advice to them. The solver's answers do not change.", ["NL2", "NL5", "NL10", "NL25", "NL50"].map((x) => [x, x])),
-    toggle("showEv", "Show values", "What each action is worth in bb (its EV), where the solver has it"),
-    toggle("autoNext", "Next hand by itself", "Moves on after a right answer"),
-    choice("timer", "Time to decide", "In practice", [[0, "None"], [10, "10 s"], [20, "20 s"], [30, "30 s"]]),
-    toggle("askConfidence", "Ask how sure you are", "Shows which wrong ideas you trust most"),
-    toggle("autoExplain", "Explain mistakes at once", "The tutor writes a short reason after each mistake")));
+    show();
+  };
+  goal.addEventListener("change", () => set(Math.round(+goal.value)));
+  const step = (by, sign, label) => h("button.btn", { type: "button", "aria-label": label, onclick: () => set(Math.max(1, Math.min(1000, by > 0 ? Math.floor(settings().dailyGoal / 5) * 5 + 5 : Math.ceil(settings().dailyGoal / 5) * 5 - 5))) }, sign);
+  show();
+  return h("div.mo-row", name("Daily goal", "Hands a day"), h("span.mo-step", step(-5, "\u2212", "Smaller goal"), goal, step(5, "+", "Bigger goal")));
 }
+const STAKES = [["NL2", "NL2"], ["NL5", "NL5"], ["NL10", "NL10"], ["NL25", "NL25"], ["NL50", "NL50"], ["NL100", "NL100"], ["live $1/$2", "Live 1/2"], ["live $2/$5", "Live 2/5"]];
+function stakesRow() {
+  const now = settings().stakes;
+  const pick = h("select", { "aria-label": "Your stakes", onchange: (e) => setSetting("stakes", e.target.value) }, (STAKES.some(([v]) => v === now) ? STAKES : [[now, now], ...STAKES]).map(([v, t]) => h("option", { value: v, selected: v === now }, t)));
+  return h("label.mo-row", name("Your stakes", "For the tutor's advice. The solver plays the same everywhere."), pick);
+}
+const settingsPart = () => [
+  group("Your game", goalRow(), stakesRow()),
+  group("While you practise",
+    h("div.mo-row.mo-wide", name("Time to decide"), seg([[0, "None"], [10, "10 s"], [20, "20 s"], [30, "30 s"]], settings().timer, (v) => setSetting("timer", v), "Time to decide")),
+    toggle("autoNext", "Next hand by itself", "After a right answer"),
+    toggle("showEv", "Show values", "What each action is worth, in bb"),
+    toggle("askConfidence", "Ask how sure you are", "Finds the wrong ideas you trust most"),
+    toggle("autoExplain", "Explain mistakes at once", "The tutor writes a short reason")),
+];
 
 /* ---------- data ---------- */
 
 function dataPart() {
-  const el = h("section", h("h2", "Your data"));
+  const el = h("section.panel.stackv", h("h2", "Your data"));
   const now = h("p", { role: "status" });
   const out = h("div");
   const copy = async () => {
@@ -67,7 +85,7 @@ function dataPart() {
     fill(now, store.status.problem && h("span.bad", store.status.problem, " "), `${store.statusText()}. `, n ? `${n} answer${n === 1 ? "" : "s"} from ${s.length} session${s.length === 1 ? "" : "s"}, ${store.all("cards").length} hands kept for review.` : "Nothing to keep yet: play a hand first.");
   };
   draw();
-  el.append(now, h("p.soft", "The copy holds your answers, reviews, chats and settings as text. It is for your own records."), h("div", h("button.btn", { type: "button", onclick: copy }, "Copy my data")), out);
+  el.append(now, h("p.soft", h("small", "The copy is plain text for your own records: answers, reviews, chats and settings.")), h("div", h("button.btn", { type: "button", onclick: copy }, "Copy my data")), out);
   return { el, draw };
 }
 
@@ -105,9 +123,11 @@ function solverPage() {
 
 /* ---------- the screen ---------- */
 
-const link = (pg, id, name, words, d) => h("li", h("button.lesson-row", { type: "button", onclick: () => pg.open(id) }, h("span.no", icon(d)), h("span", h("b", name), h("span.soft", words))));
+/** A tile that opens one of the pages in here. */
+const tile = (pg, id, name, words, d) => h("button.mo-tile", { type: "button", onclick: () => pg.open(id) }, icon(d), h("span", h("b", name), h("small", words)));
 
-export function show(el, opt = {}) {
+export async function show(el, opt = {}) {
+  await styles();
   let leave = null;
   let run = 0;
   const pg = pages("more", (id) => draw(id));
@@ -121,9 +141,9 @@ export function show(el, opt = {}) {
     if (id === "solver") return void fill(el, back(), solverPage());
     if (id === "hands" || id?.startsWith("hand:")) {
       const at = h("div");
-      fill(el, id === "hands" && back(), at);
+      fill(el, at);
       const m = await import("./handhistory.js");
-      if (me === run) leave = m.show(at, { key: id.slice(5), open: (k) => pg.open("hand:" + k), close: () => pg.close() });
+      if (me === run) leave = m.show(at, { exit: () => pg.close(), key: id.slice(5), open: (k) => pg.open("hand:" + k), close: () => pg.close() });
       return;
     }
     const data = dataPart();
@@ -131,12 +151,11 @@ export function show(el, opt = {}) {
     const install = h("div");
     import("./account.js").then((m) => me === run && fill(account, m.accountPanel())).catch(() => {});
     import("./install.js").then((m) => me === run && m.installHint && fill(install, m.installHint())).catch(() => {});
-    fill(el, h("div.head", h("h1", "More")), h("div.more-cols",
-      h("div.stackv.wide",
-        h("section", h("h2", "Your own hands"), h("ul.lessons", link(pg, "hands", "Review my hands", "Paste PokerStars or GGPoker hands and compare them with the solver", HANDS))),
-        h("section", h("h2", "Calculators"), h("ul.lessons", TOOLS.map((t) => link(pg, t.id, t.name, t.blurb, t.icon)))),
-        h("section", h("h2", "Good to know"), h("ul.lessons", link(pg, "solver", "What the solver is", "Where the answers come from, and their limits", INFO)))),
-      h("div.stackv.wide", settingsPart(), account, install, data.el)));
+    fill(el, h("div.head", h("h1", "More")),
+      h("div.mo-top",
+        h("button.mo-hands", { type: "button", onclick: () => pg.open("hands") }, h("span.pr-art", { "aria-hidden": "true" }, tableTop(), h("span.cards.mine", card(34), card(33))), h("b", "Review my hands"), h("span", "Paste hands from PokerStars or GGPoker and compare them with the solver.")),
+        h("div.mo-tiles", TOOLS.map((t) => tile(pg, t.id, t.name, t.blurb, t.icon)), tile(pg, "solver", "What the solver is", "Where the answers come from, and their limits", INFO))),
+      h("div.mo-cols", h("div", settingsPart()), h("div", account, data.el, install)));
     leave = store.watch(data.draw);
   }
   if (opt.page) pg.open(opt.page);
