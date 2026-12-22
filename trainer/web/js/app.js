@@ -3,6 +3,7 @@ import { h, fill, toast } from "./util.js";
 import * as store from "./store.js";
 import { engine } from "./engine.js";
 import { applyTheme } from "./settings.js";
+import { back, entered } from "./place.js";
 
 // One set: 24 px, 1.7 px round strokes, closed shapes so the current page can be filled in.
 const ICONS = {
@@ -89,6 +90,7 @@ async function route() {
     // Left again while it was opening: nothing may keep running behind the next screen.
     if (el.isConnected) leave = done;
     else return done?.();
+    entered(name, m);
     document.title = name === "home" ? "Pokey" : `${SCREENS[name][0]}, Pokey`;
     // Opened from a button that is gone now: carry on from the top of the new screen.
     if (opened++ && lost()) stand(el.querySelector("h1,h2") || el);
@@ -177,4 +179,6 @@ engine().ready.catch(() => {});
 export { SCREENS };
 addEventListener("click", follow, true);
 addEventListener("hashchange", route);
+const before = back();
+args = SCREENS[before?.name] && before.opt;
 route();

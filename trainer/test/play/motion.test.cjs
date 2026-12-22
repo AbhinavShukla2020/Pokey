@@ -1,12 +1,12 @@
 // NODE_PATH=<playwright>/node_modules URL=... node motion.test.cjs   Cards and chips in Play move briefly, and not at all
 // when the phone asks for less motion.
-const { chromium } = require("playwright");
+const pw = require("playwright");
 const url = process.env.URL || "http://localhost:8123/";
 const LONGEST = 500; // ms, delays included
 let failed = 0;
 const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.log("FAIL " + what)));
 (async () => {
-  const b = await chromium.launch();
+  const b = await pw[process.env.ENGINE || "chromium"].launch();
   for (const less of [false, true]) {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: less ? "reduce" : "no-preference", hasTouch: true, isMobile: true });
     const p = await ctx.newPage();

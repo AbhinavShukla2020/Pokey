@@ -1,5 +1,5 @@
 // Home: where to start today, with one main action, and a quick hand to play on the side.
-import { h, fill, day, draw as roll, pct, sum, uid } from "./util.js";
+import { h, fill, day, draw as roll, felt, pct, sum, uid } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
@@ -123,7 +123,9 @@ function liveHand(onPlayed) {
     if (kept.hands.length >= 100) kept = { id: uid(), start: Date.now(), hands: [] };
     kept.hands.push(a);
     store.put("sessions", kept.id, { start: kept.start, drill: cur.d.drill, mode: "home", hands: kept.hands });
-    if (grade(cur.d, i).score < 60) review(a);
+    const mark = grade(cur.d, i);
+    if (counts(mark)) felt(mark.score);
+    if (mark.score < 60) review(a);
     draw();
     onPlayed();
   }

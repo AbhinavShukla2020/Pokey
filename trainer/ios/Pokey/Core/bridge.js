@@ -27,10 +27,19 @@
   Object.defineProperty(window, "localStorage", { value: own });
   Object.defineProperty(navigator, "standalone", { value: true }); // no advice about adding it to the home screen
 
-  /** tutor: there is a key, so questions can be asked. server: the player's own server is set. */
-  window.pokeyApp = Object.freeze({ tutor: start.tutor, server: start.server, open: () => tell({ open: true }) });
+  let press;
+  /** feel("right" | "near" | "wrong"): the phone taps back. tutor: there is a key, so questions can be asked. server: the player's own server is set. */
+  window.pokeyApp = Object.freeze({ tutor: start.tutor, server: start.server, open: () => tell({ open: true }), feel: (how) => (clearTimeout(press), tell({ feel: String(how) })) });
 
-  addEventListener("click", (e) => e.target.closest?.("button.act") && tell({ tap: true }), true);
+  // A press is felt lightly, unless its answer is felt in the same moment.
+  addEventListener("click", (e) => e.target.closest?.("button.act, .playpad button, #rail nav a") && (press = setTimeout(tell, 0, { tap: true })), true);
+  // A slider clicks from one amount to the next.
+  let at = "";
+  addEventListener("input", (e) => {
+    const now = e.target.matches?.('input[type="range"]') && (e.target.getAttribute("aria-valuetext") || e.target.value);
+    if (now && now !== at) tell({ feel: "step" });
+    at = now;
+  });
   addEventListener("DOMContentLoaded", () => {
     const v = document.querySelector('meta[name="viewport"]');
     if (v) v.content += ", maximum-scale=1, user-scalable=no";

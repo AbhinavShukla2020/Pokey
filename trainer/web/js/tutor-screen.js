@@ -23,6 +23,7 @@ const PLUS = "M12 5v14M5 12h14";
 const CARDS = "M9.5 4.5h7A1.5 1.5 0 0118 6v11.5a1.5 1.5 0 01-1.5 1.5h-7A1.5 1.5 0 018 17.5V6a1.5 1.5 0 011.5-1.5zM5 7.5v9M13 9v5M10.5 11.5h5";
 
 let last = null; // the chat to come back to during this visit
+export const place = () => (thePanel().chat?.turns.length ? { id: thePanel().chat.id } : null);
 
 /** Words that tell of one hand the player held: two exact cards, and something that happened with them. */
 const CARDS_SAID = /\b(?:[2-9TJQKA][shdc]\s?[2-9TJQKA][shdc]|(?:10|[2-9TJQKA])\s?(?:10|[2-9TJQKA])(?:s|o| suited| offsuit)|pocket \w+|([2-9TJQKA])\1)\b/i;

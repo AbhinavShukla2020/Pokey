@@ -34,6 +34,10 @@ export function fill(el, ...kids) {
   return add(el, kids);
 }
 
+/** In the app on a phone an answer is felt as well as seen: "right", "near" or "wrong". Nothing happens elsewhere. */
+export const feel = (how) => window.pokeyApp?.feel?.(how);
+export const felt = (score) => feel(score === 100 ? "right" : score < 50 ? "wrong" : "near");
+
 export const sum = (a) => a.reduce((x, y) => x + y, 0);
 export const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 export const pick = (a) => a[Math.floor(Math.random() * a.length)];
