@@ -579,7 +579,7 @@ const ALL = [
     { least: 7, live: true, stacks: [100], share: (l) => (l.spot === "vs_limp" ? [0, 0, 1, 1.2, 1.4, 1.6][l.limpers] : l.spot === "squeeze" ? [0, 0.5, 0.8, 1, 1][l.callers] : 0.6) }),
   // The larger opens the charts were trained on, a little over 4 bb: what live tables open to.
   pre("big-opens", "Facing a big open", 0.5, "An open of about four big blinds, as at live tables. Call, 3-bet or fold.", (l) => l.n === 6 && l.spot === "vs_open", { live: true, stacks: [100] }),
-  { ...post("draws", "Playing draws", 0.5, "Flop", 1, "You have a flush or straight draw on the flop or turn. Bet, call, raise or fold.", { street: [1, 1, 2], facing: "any", pots: ["raised pot"] }), inLesson: true, hands: (c, b) => read(c, b).group < 2 && read(c, b).draws.some((x) => x.k !== "backdoor") },
+  { ...post("draws", "Playing draws", 0.5, "Flop", 1, "You have a flush or straight draw on the flop or turn. Bet, call, raise or fold.", { street: [1, 1, 2], facing: "any", pots: ["raised pot"] }), hands: (c, b) => read(c, b).group < 2 && read(c, b).draws.some((x) => x.k !== "backdoor") },
   pre("blinds", "Blind against blind", 0.9, "Both sides once it folds to the small blind: limps, raises and reraises.", (l) => l.spot === "bvb"),
   post("vs-raise", "Facing a check-raise", 0.7, "Flop", 1, "You bet and got raised.", { street: [1, 1, 2], facing: "raise", pots: ["raised pot", "3-bet pot", "limped pot"] }),
   pre("vs-4bet", "Facing a 4-bet", 0.5, "Your 3-bet got raised. Continue or let it go.", (l) => l.spot === "vs_4bet"),
@@ -633,8 +633,7 @@ export function leadUp(d) {
   } };
 }
 /** Drills that can be played now. Those for seven and eight seats join as soon as the charts prove to be trained for them. */
-// inLesson: opened from its lesson only, until practice.js gives it a place among its goals.
-export const DRILLS = ALL.filter((d) => d.available && !d.least && !d.inLesson);
+export const DRILLS = ALL.filter((d) => d.available && !d.least);
 /** Resolves to whether seven and eight seats can be practised, once DRILLS is complete. */
 export const bigReady = () => bigTables().then((ok) => {
   if (ok) for (const d of ALL) if (d.least && !DRILLS.includes(d)) DRILLS.splice(DRILLS.findIndex((x) => ALL.indexOf(x) > ALL.indexOf(d)), 0, d);
