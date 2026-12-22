@@ -105,6 +105,19 @@ test("daily limits", async (t) => {
   assert.equal((await ask(Q)).status, 429);
 });
 
+test("all accounts share one daily limit, and deleting an account does not give its part back", async (t) => {
+  const { ask, seen, s, a } = await set(t, (_, res) => streamMessage(res, [{ type: "text", text: "ok" }], "end_turn"), { change: (c) => (c.tutor.dailyTotal = 1) });
+  assert.equal((await ask(Q)).status, 200);
+  await pause(50);
+  assert.equal((await a.post("delete-account", { password: "correct horse battery" })).status, 200);
+  assert.equal(s.db.q("SELECT count(*) AS n FROM usage").get().n, 0);
+  const b = device(s.base);
+  await b.join("b@example.com");
+  const r = await ask(Q, b);
+  assert.deepEqual([r.status, r.code], [429, "rate_limited"]);
+  assert.equal(seen.length, 1);
+});
+
 test("only plain conversations and plain tools get through", async (t) => {
   const { ask, seen } = await set(t, (_, res) => streamMessage(res, [], "end_turn"));
   const user = (content) => ({ messages: [{ role: "user", content }] });

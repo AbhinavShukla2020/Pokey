@@ -142,11 +142,11 @@ function prepare(id, l) {
 
 /* ---------- keeping the score ---------- */
 
-/** The answer joins the player's other results: one session document per quiz, and the review list for a miss. */
-async function keep(chat, a, topicId) {
-  const id = (chat.quizRun ??= uid());
-  const was = store.get("sessions", id);
-  store.put("sessions", id, { start: was?.start || Date.now(), drill: a.d, mode: "quiz", topic: topicId, hands: [...(was?.hands || []), a].slice(-100) });
+/** The answer joins the player's other results: one session document per quiz (or per 100 answers of it), and the review list for a miss. */
+export async function keep(chat, a, topicId) {
+  let was = store.get("sessions", (chat.quizRun ??= uid()));
+  if (was?.hands?.length >= 100) (chat.quizRun = uid()), (was = null); // a full document stays as it is and the next one begins
+  store.put("sessions", chat.quizRun, { start: was?.start || Date.now(), drill: a.d, mode: "quiz", topic: topicId, hands: [...(was?.hands || []), a] });
   const { GRADES } = await import("./model.js");
   if (GRADES[a.g].score >= 60) return;
   const { cardId } = await import("./drills.js");

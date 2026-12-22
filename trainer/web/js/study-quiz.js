@@ -93,8 +93,9 @@ export function quizPanel(o) {
     const g = grade(d, i);
     if (counts(g)) done.push(g);
     if (o.keep) {
+      if (doc.hands.length >= 100) Object.assign(doc, { id: uid(), start: Date.now(), hands: [] }); // a full session stays as it is
       doc.hands.push(attempt(d, i));
-      store.put("sessions", doc.id, { start: doc.start, drill: d.drill, mode: "quiz", hands: doc.hands.slice(-100) });
+      store.put("sessions", doc.id, { start: doc.start, drill: d.drill, mode: "quiz", hands: [...doc.hands] });
     }
     o.onTold?.(d, i);
     draw(i, g);

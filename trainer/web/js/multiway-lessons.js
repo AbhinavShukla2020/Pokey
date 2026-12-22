@@ -50,9 +50,9 @@ export const MULTI_LESSONS = [
       { live: "mwOrder", ...THREE },
       "The last player sees what everybody did and gets exactly the price on offer.",
       { h: "Count before you call" },
-      "Before looking at your outs, count two things: who is still to act, and who has already called. A player behind makes a thin call worse. A player who has called makes the pot bigger, but also takes some of your outs and may already hold the better draw.",
+      "Before looking at your outs, count two things: who is still to act, and who has already called. A player behind makes a thin call worse. A player who has called makes the pot bigger, but may hold some of your outs or a better draw.",
       { h: "Position counts double" },
-      "The first to act after the flop has everybody behind, on every street to come. That is why weak hands that call from the small blind lose so easily: the pot is shared, and you speak first each time.",
+      "The first to act after the flop has everybody behind, on every street to come. That is why hands without a good pair do so badly from the small blind: in our solved pots with both blinds they win far less than their share of the cards.",
     ],
     checks: [
       { q: "BTN bets, SB is next and BB is still to act. Who can call with the weaker hand, other things equal?", a: ["SB, who acts first", "BB, once SB has folded"], ok: 1, why: "BB closes the betting. Nobody can raise behind, so the price is the price." },

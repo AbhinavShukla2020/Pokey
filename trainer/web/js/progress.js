@@ -132,9 +132,10 @@ async function askAbout(m) {
   if (!opened.has(key)) {
     let d = null;
     try {
-      d = await (await drillsReady())?.replay?.(m);
+      const x = await drillsReady();
+      d = x?.withAnswer(await x.replay(m), m);
     } catch { /* the record itself still says a lot */ }
-    opened.set(key, d?.acts ? { kind: "decision", decision: d, chosen: m.a }
+    opened.set(key, d?.acts ? { kind: "decision", decision: d, chosen: d.did ?? m.a }
       : { kind: "topic", title: `${m.c?.length === 2 ? prettyAll(m.c) + ", " : ""}${m.n || "a past hand"}`, facts: factsOf(m), opener: "Why was my choice wrong here?" });
   }
   openTutor(opened.get(key));

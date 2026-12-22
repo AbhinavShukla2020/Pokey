@@ -4,6 +4,7 @@
 #   trainer/jobs.sh attack                       measure the new strategy; read the result before going on
 #   trainer/jobs.sh swap plan                    make it the app's strategy; see what the flop library will solve
 #   trainer/jobs.sh flops worth lessons multi    everything that is worked out from it
+#   trainer/jobs.sh evidence                     more flops for the tests of the lessons (PART=1/2 and 2/2 side by side)
 #   trainer/jobs.sh test                         the tests that need the real data
 #
 # Every step can be stopped and given again: flops, lessons and multi go on where they were. They use every core, so
@@ -73,6 +74,11 @@ for job in "$@"; do
       parts="$STORE/lesson-parts/$(cksum < "$R/trainer/web/data/preflop.bin" | cut -d' ' -f1)-$(cksum < "$R/trainer/web/data/engine.wasm" | cut -d' ' -f1)"
       mkdir -p "$parts"
       awake node "$R/trainer/lesson-data.mjs" "$parts" ;;
+    # More flops than Learn shows, to hold its sentences against. After it: node trainer/test/learn/wide.mjs
+    evidence) free evidence
+      parts="$STORE/lesson-parts/$(cksum < "$R/trainer/web/data/preflop.bin" | cut -d' ' -f1)-$(cksum < "$R/trainer/web/data/engine.wasm" | cut -d' ' -f1)"
+      mkdir -p "$parts"
+      awake nice -n 15 node "$R/trainer/lesson-data.mjs" "$parts" --wide ${PART:+"$PART"} ;;
     # The multiway pots, if this copy has them. One command rebuilds what the strategy or the solver has changed and skips
     # the rest. SAMPLE=1 builds the short list only.
     multi) free multi

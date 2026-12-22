@@ -83,3 +83,15 @@ test("chart: every label can be read", () => {
     on(chart["pale-ink"][i], chart.pale[i], 4.5);
   }
 });
+
+test("the range view: labels on what a hand has made can be read", () => {
+  const study = fs.readFileSync(new URL("../../web/css/study.css", import.meta.url), "utf8");
+  const l = [...study.matchAll(/--k-(value|mid|draw|air):(light-dark\((#\w+),(#\w+)\)|#\w+)/g)];
+  assert.equal(l.length, 5);
+  for (const [, name, both, a, b] of l.slice(0, 4)) for (const c of [a || both, b || both]) assert.ok(contrast([1, 1, 1], channels(c)) >= 4.5, `white on ${name} ${c}`);
+  const ink = /\.pale\{--k-air:[^;]+;color:light-dark\((#\w+),(#\w+)\)/.exec(study);
+  [3, 4].forEach((i) => assert.ok(contrast(channels(ink[i - 2]), channels(l[4][i])) >= 4.5, "the label of a pale square"));
+  const steps = [...study.matchAll(/--e(\d):light-dark\((#\w+),(#\w+)\)/g)];
+  assert.equal(steps.length, 5);
+  for (const [, n, ...both] of steps) both.forEach((c, i) => assert.ok(contrast(+n < 2 ? [1, 1, 1] : channels(ink[i + 1]), channels(c)) >= 4.5, `equity step ${n} ${c}`));
+});

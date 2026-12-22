@@ -10,7 +10,7 @@
 // library. `replay` turns both kinds back into a full decision.
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
-import { SEATS, STREETS, actLabel, actSay, doubtful, isAggro, kindOf, margin, preflopDecision, preflopMix, price } from "./model.js";
+import { SEATS, STREETS, actLabel, actSay, doubtful, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct } from "./model.js";
 import { mainOf as mainPlay, meet } from "./because.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
 import { equity, preflop, sizeDoubt, sizeNote, stopSolve } from "./engine.js";
@@ -464,7 +464,7 @@ export async function stock(d, opt = {}, most = 5) {
   if (d.multi) return stockMulti(d, opt);
   await opened;
   if (!d.plan || d.sides || !canSolve || failed > 1 || !matchupsFor(d, opt).length || new Set(sidesNow(d, opt).map((x) => x.entry.id)).size >= most) return false;
-  await inLane(() => newFlop(d, opt, { signal: opt.signal }));
+  await inLane(() => newFlop(d, opt, { signal: opt.signal, onProgress: opt.onProgress }));
   return true;
 }
 
@@ -472,7 +472,7 @@ export async function stock(d, opt = {}, most = 5) {
 async function postflopDeal(d, opt) {
   const { id, plan, hands } = d;
   let why = "";
-  let more = 2; // new flops to try when the ones on hand do not have it
+  let more = opt.stored ? 0 : 2; // new flops to try when the ones on hand do not have it; `stored`: only what is on hand
   const how = { signal: opt.signal, now: opt.now, onProgress: opt.onProgress };
   await opened;
   let sides = sidesNow(d, opt);
@@ -578,6 +578,9 @@ const ALL = [
   pre("live-pots", "Limpers and big opens", 0.8, "Live tables: two to five limpers, raises over them, and opens of 4 bb with callers. The solver takes limpers to be loose, passive players.",
     (l) => l.n > 6 && (l.spot === "vs_limp" ? l.limpers > 1 : l.spot === "vs_iso" || l.spot === "squeeze"),
     { least: 7, live: true, stacks: [100], share: (l) => (l.spot === "vs_limp" ? [0, 0, 1, 1.2, 1.4, 1.6][l.limpers] : l.spot === "squeeze" ? [0, 0.5, 0.8, 1, 1][l.callers] : 0.6) }),
+  // The larger opens the charts were trained on, a little over 4 bb: what live tables open to.
+  pre("big-opens", "Facing a big open", 0.5, "An open of about four big blinds, as at live tables. Call, 3-bet or fold.", (l) => l.n === 6 && l.spot === "vs_open", { live: true, stacks: [100] }),
+  { ...post("draws", "Playing draws", 0.5, "Flop", 1, "You have a flush or straight draw on the flop or turn. Bet, call, raise or fold.", { street: [1, 1, 2], facing: "any", pots: ["raised pot"] }), hands: (c, b) => read(c, b).group < 2 && read(c, b).draws.some((x) => x.k !== "backdoor") },
   pre("blinds", "Blind against blind", 0.9, "Both sides once it folds to the small blind: limps, raises and reraises.", (l) => l.spot === "bvb"),
   post("vs-raise", "Facing a check-raise", 0.7, "Flop", 1, "You bet and got raised.", { street: [1, 1, 2], facing: "raise", pots: ["raised pot", "3-bet pot", "limped pot"] }),
   pre("vs-4bet", "Facing a 4-bet", 0.5, "Your 3-bet got raised. Continue or let it go.", (l) => l.spot === "vs_4bet"),
@@ -586,7 +589,7 @@ const ALL = [
   ...MULTI_DRILLS,
 ];
 /** Drills that are easy to confuse; the mix likes to put them next to each other. */
-export const ALIKE = [["open", "limpers", "blinds"], ["bb-defend", "vs-open", "squeeze", "live-pots"], ["vs-3bet", "vs-4bet"], ["cbet-ip", "cbet-oop", "3bet-pots"], ["vs-cbet", "vs-raise", "turn-defence"], ["turn-barrel", "turn-probe"], ["river-call", "river-bet"], ["cbet-ip", "mw-bet"], ["vs-cbet", "mw-face"]];
+export const ALIKE = [["open", "limpers", "blinds"], ["bb-defend", "vs-open", "big-opens", "squeeze", "live-pots"], ["vs-3bet", "vs-4bet"], ["cbet-ip", "cbet-oop", "3bet-pots"], ["vs-cbet", "vs-raise", "turn-defence"], ["turn-barrel", "turn-probe"], ["river-call", "river-bet"], ["cbet-ip", "mw-bet"], ["vs-cbet", "mw-face"]];
 
 /** Does the solver take this flop the way the plan needs often enough? Judged from the overview in the index. */
 function played(plan, e, p) {
@@ -605,8 +608,10 @@ function sidesFor(plan, extra = () => true) {
   }
   return out;
 }
+/** Is there a solved flop for this drill? Its turns and rivers may still need solving. */
+export const onHandFor = (d, opt) => sidesNow(d, opt).length > 0;
 /** Can a spot be dealt without solving anything first? */
-const atOnce = (d, opt) => d.plan.street.every((s) => s === 1) && sidesNow(d, opt).length > 0;
+export const atOnce = (d, opt) => d.plan.street.every((s) => s === 1) && sidesNow(d, opt).length > 0;
 // What the player waits for goes ahead of the queue; everything else takes its turn.
 const deal = (d, opt) => (atOnce(d, opt) ? postflopDeal(d, opt) : opt.now ? first(() => postflopDeal(d, opt)) : inLane(() => postflopDeal(d, opt)));
 for (const d of ALL) {
@@ -850,6 +855,23 @@ export async function replay(a, how = {}) {
   };
   return how.background ? inLane(() => run(false)) : first(() => run(true));
 }
+/**
+ * A rebuilt decision with the stored answer's own action in it: `did` is its place. The stored index alone is not enough:
+ * charts change, and a limp at the table is stored beside the actions the solver knows. An action the solver does not
+ * have here is added with a frequency of 0, so that it is never taken for another one. For looking back, not for dealing.
+ */
+export function withAnswer(d, a) {
+  const word = Array.isArray(a?.acts) && a.acts[a.a];
+  if (!d || !word) return d;
+  const x = readAct(word);
+  const off = (y) => (x.to === undefined || y.to === undefined ? 0 : Math.abs(Math.log(x.to / y.to)));
+  let did = -1;
+  d.acts.forEach((y, i) => {
+    if (y.t === x.t && off(y) < 0.12 && (did < 0 || off(y) < off(d.acts[did]))) did = i;
+  });
+  if (did >= 0) return Object.assign(d, { did });
+  return Object.assign(d, { acts: [...d.acts, x], freq: [...d.freq, 0], ev: null, did: d.acts.length });
+}
 /** Is a stored answer from a pot with a 3-bet from a blind, where the ranges are not trusted yet? */
 export function isWide(a) {
   const [id] = String(a?.k || "").split("|");
@@ -1005,7 +1027,9 @@ function playFrom(entry, p, hc, at) {
     // While the player thinks, work out what follows their most likely choice.
     const top = at.decision.freq.indexOf(Math.max(...at.decision.freq));
     think = new AbortController();
-    const job = onward(at.steps, top, at.w, { signal: think.signal });
+    // Flops for later wait meanwhile: with one solver, two background jobs would only keep stopping each other.
+    const { signal } = think;
+    const job = first(() => onward(at.steps, top, at.w, { now: true, signal }));
     job.catch(() => {});
     ahead = { i: top, job };
   };

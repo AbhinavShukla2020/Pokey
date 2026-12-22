@@ -105,10 +105,15 @@ export function tutor(db, cfg, client) {
     const day = today();
     const used = db.q("SELECT requests, tokens FROM usage WHERE user = ? AND day = ?").get(user, day) || { requests: 0, tokens: 0 };
     if (used.requests >= cfg.dailyRequests || used.tokens >= cfg.dailyTokens) throw new TutorError(429, "rate_limited", "You have reached today's limit for the tutor. It starts again at midnight UTC.");
+    // Counted apart from the accounts, so that deleting one does not give its share back.
+    const all = db.q("SELECT tokens FROM spent WHERE day = ?").get(day)?.tokens || 0;
+    if (all >= cfg.dailyTotal) throw new TutorError(429, "rate_limited", "The tutor has reached this server's limit for today. It starts again at midnight UTC.");
     if ((busy.get(user) || 0) >= cfg.concurrent) throw new TutorError(429, "rate_limited", "Wait for the other answer to finish first.");
-    const count = (requests, tokens) =>
+    const count = (requests, tokens) => {
+      if (tokens) db.q("INSERT INTO spent (day, tokens) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET tokens = tokens + excluded.tokens").run(day, tokens);
       db.q(`INSERT INTO usage (user, day, requests, tokens) SELECT id, ?, ?, ? FROM users WHERE id = ?
             ON CONFLICT (user, day) DO UPDATE SET requests = requests + excluded.requests, tokens = tokens + excluded.tokens`).run(day, requests, tokens, user);
+    };
     count(1, 0);
     busy.set(user, (busy.get(user) || 0) + 1);
 

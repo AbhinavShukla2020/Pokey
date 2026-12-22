@@ -197,3 +197,11 @@ test("the engine's words always become legal actions", () => {
     while (!h.done) act(h, fromToken(h, ["f", "c", "x", "b0.1", "r3", "r999", "b7.35"][Math.floor(r() * 7)]));
   }
 });
+
+test("the public log up to a decision holds the card that was dealt just before it", () => {
+  const h = deal([10000, 10000], { deck: shuffled(() => 0.4) });
+  for (const t of ["c", "x", "x", "x", "x", "x", "x", "x"]) act(h, t);
+  const full = publicLog(h);
+  assert.equal(full.filter((t) => /^[2-9TJQKA]/.test(t)).length, 3);
+  h.log.forEach((e, i) => assert.equal(publicLog(h, i).filter((t) => /^[2-9TJQKA]/.test(t)).length, e.street, `before action ${i}`));
+});
