@@ -44,7 +44,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     const all = Object.entries(await p.evaluate(() => Object.fromEntries(Object.entries(window.moves).map(([k, v]) => [k, v === Infinity ? -1 : Math.round(v)]))));
     const said = all.map(([k, v]) => `${k} ${v < 0 ? "endless" : v}`).join(", ");
     if (less) ok(!all.length, `less motion: nothing moves${all.length ? `: ${said}` : ""}`);
-    else ok(all.length > 2 && all.every(([, v]) => v <= LONGEST), `cards and chips move for at most ${LONGEST} ms: ${said}`);
+    else ok(["put pile", "deal deal", "moved award", "flip card"].every((k) => all.some(([x]) => x === k)) && all.every(([, v]) => v <= LONGEST), `cards and chips move for at most ${LONGEST} ms: ${said}`);
     await ctx.close();
   }
   await b.close();

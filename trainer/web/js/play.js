@@ -613,7 +613,9 @@ function openRoom(root, leave) {
       save();
     }
     if (g.skip) return dealNext();
-    draw();
+    // The last action has drawn the table already: a second time would stop the chips on their way to the winner.
+    if (drawn.g === g && drawn.done) drawBar(), drawLog();
+    else draw();
     over(g);
     if (T.cfg.auto && !sheet) {
       const wait = Math.round((hand.folded[g.hero] ? 1100 : hand.result.showdown ? 4200 : 2200) * Math.max(0.55, tempo()));

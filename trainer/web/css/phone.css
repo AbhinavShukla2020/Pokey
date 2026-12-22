@@ -50,7 +50,7 @@ body:has(.pr-menu:not([hidden])){overflow:hidden}}
 .pr.done .pot b{font-size:23px}.pr.done .pot small{display:none}}
 /* Bets on a phone are laid out from what is around them, not in percent: beside their seat, under the seat across, and above
    the player's cards, whose top edge is --up from the bottom of the felt. (Play sets its own places: .many) */
-@container (max-width:480px){.felt:not(.many)>*{--up:calc(1.6cqh + 27px + 1.4*var(--w2))}.felt:not(.full,.many) .bet.long:not(.me){--chip:18px;font-size:17px;gap:4px}.felt:not(.full,.many) .seat:not(.hero,.top) .button{bottom:calc(var(--chip)*-.62)}}
+@container (max-width:480px){.felt:not(.many)>*{--up:calc(1.6cqh + 27px + 1.4*var(--w2))}.felt:not(.full,.many) .bet.long:not(.me){--chip:18px;font-size:17px;gap:4px}.felt:not(.full,.many) .seat:not(.hero,.top) .button{bottom:calc(var(--chip)*-.62)}.felt:not(.full,.many) .seat.left:not(.hero,.top) .button{left:calc(var(--chip)*-.4);bottom:calc(var(--chip)*-.86)}.full:not(.many) .seat.top.right:not(.out) .button{left:auto;right:calc(var(--chip)*-1.1)}}
 @container (max-width:480px) and (min-height:261px){
 .felt.felt:not(.full,.many) .bet.me{left:calc(50% + var(--w2) + 9px)!important;top:calc(98.4cqh - 47px)!important;transform:translate(0,-50%)}
 .felt.felt:not(.full,.many) .bet.low{top:min(64.3%,calc(100cqh - var(--up) - 18px))!important}
