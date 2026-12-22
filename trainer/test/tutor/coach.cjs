@@ -270,10 +270,10 @@ const claude = (opt) => {
 
   const data = Object.fromEntries(Object.entries(sessions()).map(([k, v]) => ["sessions:" + k, v]));
   await test("the front: own mistakes, leak, lesson; the chat survives leaving", { at: "#tutor", data }, async (p) => {
-    await p.waitForSelector(".tfront .lesson-row");
+    await p.waitForSelector(".tfront .tf-row");
     assert.match(await p.text(".tfront"), /costliest recent mistake[^]*Next lesson/);
     await p.shot("front");
-    await p.click(".tfront .lesson-row >> nth=1");
+    await p.click(".tfront .tf-row >> nth=0");
     await done(p);
     assert.match((await p.log())[0].turns[0].content, /Leak 1/);
     await p.evaluate(() => (location.hash = "home"));
@@ -292,8 +292,10 @@ const claude = (opt) => {
     await p.selectOption(".hb select", "1/2").catch(() => {});
     await p.click(".hb-row .seg button:text-is('6')");
     await p.shot("builder");
+    // The picker the hand waits for opens by itself.
+    const waits = (at) => p.waitForSelector(`${at} .ranks`);
     const pickCard = async (at, r, s) => { await p.locator(`${at} .ranks button`, { hasText: new RegExp(`^${r}$`) }).click(); await p.click(`${at} .suits [aria-label=${s}]`); };
-    await p.click(".hb-part:nth-child(2) .slot >> nth=0");
+    await waits(".hb-part:nth-child(2)");
     await pickCard(".hb-part:nth-child(2)", "A", "hearts");
     await pickCard(".hb-part:nth-child(2)", "K", "diamonds");
     await p.click("text=Everyone folds to you");
@@ -307,14 +309,14 @@ const claude = (opt) => {
     await p.click(".hb-opts >> text=Fold");
     await p.click(".hb-opts >> text=Call");
     assert.match(await p.text(".hb-foot"), /Pick the flop to go on, or stop here/);
-    await p.click(".hb-street:nth-of-type(2) .slot >> nth=0");
+    await waits(".hb-street:nth-of-type(2)");
     await pickCard(".hb-street:nth-of-type(2)", "K", "spades");
     await pickCard(".hb-street:nth-of-type(2)", "8", "clubs");
     await pickCard(".hb-street:nth-of-type(2)", "5", "hearts");
     await p.click(".hb-opts >> text=Check");
     await p.shot("builder-flop");
     await p.click(".hb-opts >> text=Check");
-    await p.click(".hb-street:nth-of-type(3) .slot >> nth=0");
+    await waits(".hb-street:nth-of-type(3)");
     await pickCard(".hb-street:nth-of-type(3)", "2", "spades");
     await p.click(".hb-opts >> text=Bet");
     await p.click(".hb-now >> text=50%");
@@ -342,7 +344,7 @@ const claude = (opt) => {
     assert.ok(doc.hand && doc.variants.length === 1 && doc.solved.some((x) => x.state === "done"));
     assert.ok(JSON.stringify(doc).length < 20000);
     await p.reload();
-    await p.waitForSelector(".tfront .lesson-row");
+    await p.waitForSelector(".tfront .tf-row");
     await p.click(".tfront >> text=AKo in BTN");
     await p.waitForSelector(".docked .say.you");
     assert.equal(await p.locator(".hs-versions button").count(), 2);
@@ -385,7 +387,7 @@ const claude = (opt) => {
     "meta:coach-notes": { kind: "coach-notes", list: [{ id: "a", t: 1, text: "<img src=x onerror=window.hacked=1>" }, null, { text: 4 }] },
     "meta:coach-answers": { kind: "coach-answers", list: [null, { k: 1 }, { k: "x", t: "<img src=x onerror=window.hacked=1>" }] },
   } }, async (p) => {
-    await p.waitForSelector(".tfront .lesson-row");
+    await p.waitForSelector(".tfront .tf-row");
     await p.click(".tfront >> text=onerror >> nth=0");
     await p.waitForSelector(".docked .say.you");
     await p.evaluate(() => (window.hostile = "<img src=x onerror=window.hacked=1> <script>window.hacked=1</script>"));
@@ -402,7 +404,7 @@ const claude = (opt) => {
 
   for (const [w, hgt] of [[390, 844], [360, 640], [1280, 800]]) for (const dark of [false, true]) await test(`looks at ${w}${dark ? " dark" : ""}`, { size: [w, hgt], dark, at: "#tutor", data, library: true }, async (p) => {
     const id = `${w}${dark ? "-dark" : ""}`;
-    await p.waitForSelector(".tfront .lesson-row");
+    await p.waitForSelector(".tfront .tf-row");
     await p.shot(`look-front-${id}`);
     assert.ok((await p.locator("#rail nav a:visible").count()) === (w < 761 ? 6 : 7));
     await p.evaluate(async () => {
@@ -418,8 +420,8 @@ const claude = (opt) => {
     await p.evaluate(() => document.activeElement.blur());
     await p.shot(`look-hand-${id}`);
     assert.ok((await p.wide()) <= 0);
-    // On a short phone the hand makes room for the talk, and opens again with a tap.
-    if (hgt < 700) await p.click("[aria-label='Show more of the hand']");
+    // On a phone the hand makes room for the talk, and opens again with a tap.
+    if (w < 761) await p.click("[aria-label='Show more of the hand']");
     await p.click("text=Correct it");
     await p.waitForSelector(".hb");
     await p.shot(`look-builder-${id}`);

@@ -19,6 +19,8 @@ import { suggestions } from "./tutor-facts.js";
 import { Chat, bubble, chatFor, liveView, open, remember as hold } from "./tutor.js";
 import { icon } from "./app.js";
 
+const WIDER = "M9.5 4H4v5.5M14.5 4H20v5.5M9.5 20H4v-5.5M14.5 20H20v-5.5";
+const STOP = "M8 8h8v8H8z";
 export const PAUSE = 2000;
 const KEEP = 40;
 const DOC = "coach-answers";
@@ -81,13 +83,14 @@ const SHORT = "[From the app: this chat sits under a practice result. Keep the a
 /**
  * Answers, follow-ups and an input for one chat, in place. first(): the opening request, {text, note}.
  */
-function talk(chat, { first, key, wants, chips }) {
+function talk(chat, { first, key, wants, chips, onOpen }) {
   const log = h("div.co-log");
   const line = h("div.co-line");
   const row = h("div.co-chips");
   const input = h("textarea", { rows: 1, placeholder: "Ask a follow-up", "aria-label": "Ask the tutor about this", enterkeyhint: "send", maxlength: 1000 });
   const send = h("button.btn.co-send", { type: "submit", "aria-label": "Send" }, icon("send") || "Send");
-  const form = h("form.co-form", { onsubmit: (e) => (e.preventDefault(), chat.live ? stop() : ask(input.value)) }, input, send);
+  const form = h("form.co-form", { onsubmit: (e) => (e.preventDefault(), chat.live ? stop() : ask(input.value)) },
+    onOpen && h("button.btn.quiet.co-open", { type: "button", "aria-label": "Open as a chat", title: "Open as a chat", onclick: onOpen }, icon(WIDER)), input, send);
   const el = h("div.co-talk", log, line, row, form);
   const pictures = new Map(); // drawn once, kept when the talk is drawn again
   let next = [];
@@ -132,7 +135,8 @@ function talk(chat, { first, key, wants, chips }) {
     fill(row, list.map((q) => h("button.chip-btn", { type: "button", onclick: () => ask(q) }, q)));
     row.hidden = !list.length;
     form.hidden = !!off;
-    fill(send, chat.live ? "Stop" : icon("send") || "Send");
+    fill(send, icon(chat.live ? STOP : "send"));
+    send.classList.toggle("is-stop", !!chat.live);
     send.setAttribute("aria-label", chat.live ? "Stop the answer" : "Send");
   }
   const done = () => {
@@ -224,21 +228,22 @@ export function coachPanel(ctx, { score = 100, auto = true } = {}) {
 
   const say = () => {
     const w = why(d, chosen);
-    fill(reasons, w.lines.map((t) => h("p", t)), flip, h("p.co-tip", h("b", "To reuse: "), w.tip));
+    // The reason that decides it, what to take away, then the rest for whoever reads on.
+    fill(reasons, h("p.co-lead", w.lines[w.lead]), h("p.co-tip", h("b", "To reuse: "), w.tip), h("div.co-rest", w.lines.filter((_, k) => k !== w.lead).map((t) => h("p", t)), flip));
   };
   function tell() {
     say();
     const chat = chatFor(ctx);
-    const big = h("button.btn.small.quiet.co-open", { type: "button", onclick: () => {
+    const onOpen = () => {
       if (chat.live) chat.stop();
       if (!chat.turns.length) return import("./tutor.js").then((m) => m.openTutor(ctx));
       open(chat);
-    } }, "Open as a chat");
+    };
     part = talk(chat, {
-      key: asked ? null : spotKey(ctx), wants, chips: () => suggestions(ctx).filter((q) => !/drill/i.test(q)),
+      key: asked ? null : spotKey(ctx), wants, onOpen, chips: () => suggestions(ctx).filter((q) => !/drill/i.test(q)),
       first: () => ({ text: "Explain this decision to me briefly.", note: ASK(why(d, chosen).lines.join(" "), asked) }),
     });
-    fill(body, asked && h("p.co-react", asked.ok ? h("b.ok", "Yes. ") : h("b.warn", "Not quite. "), asked.after), reasons, part.el, big);
+    fill(body, asked && h("p.co-react", asked.ok ? h("b.ok", "Yes. ") : h("b.warn", "Not quite. "), asked.after), reasons, part.el);
   }
   rangeEquity(d).then(() => !gone && part && say());
   flips(d).then((t) => t && (flip.textContent = t)).catch(() => {});
@@ -246,8 +251,8 @@ export function coachPanel(ctx, { score = 100, auto = true } = {}) {
   const q = opt.socratic ? quiz(d) : null;
   if (q) {
     fill(body, h("div.co-quiz", h("p", h("b", q.q)),
-      h("div.wrap", q.options.map((o, k) => h("button.btn.small", { type: "button", onclick: () => ((asked = { q: q.q, said: o, right: q.options[q.right], ok: k === q.right, after: q.after }), tell()) }, o)),
-        h("button.btn.small.quiet", { type: "button", onclick: () => tell() }, "Just tell me"))));
+      h("div.co-options", q.options.map((o, k) => h("button.btn", { type: "button", onclick: () => ((asked = { q: q.q, said: o, right: q.options[q.right], ok: k === q.right, after: q.after }), tell()) }, o))),
+      h("button.btn.small.quiet", { type: "button", onclick: () => tell() }, "Just tell me")));
   } else tell();
   return { el: box, stop: () => ((gone = true), part?.stop()) };
 }
@@ -267,8 +272,8 @@ export function sessionPanel(all, { onDrill, nameOf = (x) => x } = {}) {
     first: () => ({ text: "What should I take from this run?", note: 'A short look back for the player, right under their score. [From the app: 60 to 90 words, no headings or lists. Name what went well, then the one pattern to fix and how to notice it at the table. A few hands prove little, so say so when the run was short. End with a last line of exactly this form: "Follow-ups: question | question | question"]' }),
   });
   const el = h("div.co.co-run", h("h2", "What to take from it"),
-    r.well.map((t) => h("p", t)),
-    p ? h("p", h("b", "Work on: "), `${p.text} (${p.n} of ${p.of} spots). ${p.fix}${r.once ? " It was only one hand, so it may be chance." : ""}`) : h("p", "No pattern to fix in this run."),
+    r.well.length > 0 && h("ul.co-well", r.well.map((t) => h("li", icon("check"), h("span", t)))),
+    p ? h("p.co-tip", h("b", "Work on: "), `${p.text} (${p.n} of ${p.of} spots). ${p.fix}${r.once ? " It was only one hand, so it may be chance." : ""}`) : h("p", "No pattern to fix in this run."),
     p && onDrill && r.drills.length > 0 && h("div.wrap", r.drills.map((id) => h("button.btn.small", { type: "button", onclick: () => onDrill(id) }, `Practise ${String(nameOf(id)).toLowerCase()}`))),
     kept && h("p.soft", h("small", "The tutor will remember this. You can delete it on the Tutor screen.")),
     part.el);
