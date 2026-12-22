@@ -65,7 +65,21 @@ To go back: `NEXT=trainer/engine/target/blueprint-before-swap.bin trainer/jobs.s
 `trainer/library.json` is the plan: 18 matchups at 100 bb, up to 36 flops each, 408 in all. The flops are solved in the
 order of its `steps`, so a build stopped at any time has the most useful ones.
 
-@@TABLE@@
+Measured with one thread on the first flop of every matchup (two suits), with an unfinished copy of the new strategy.
+A flop of three suits takes up to twice as long, so the hours below count a third more than was measured. The time with
+every core was not measured (a training was running); the last column assumes that ten cores do the work of four.
+
+| up to step | what is there then | flops | about MB | core hours | hours, if 4 times faster |
+|---|---|---|---|---|---|
+| 1 | single raised pots against the big blind, SB against BB, limped SB against BB: 12 flops each | 72 | 15 | 2.8 | 0.7 |
+| 2 | the common 3-bet pots, and the button calling a raise: 12 each | 132 | 17 | 4 | 1 |
+| 3 | 24 flops for the matchups of step 1 | 204 | 18 | 7 | 1.7 |
+| 4, 5 | blinds that 3-bet, opens to 4.2 bb, 4-bet pots | 276 | 19 | 8 | 2 |
+| 6 | 24 flops for the matchups of step 2 | 336 | 20 | 9 | 2.3 |
+| 7 | 36 flops for the matchups of step 1 | 408 | 21 | 12 | 3 |
+
+So: with 2 hours `MINUTES=120`; with 6 hours all of it, even if the cores only help twofold; with 12 hours all of it
+and the multiway pots after it. The program says how long is left after every flop. No flop needs more than 4 GB.
 
 * Stop it with Ctrl-C or `MINUTES=120`; the same command goes on. A flop is written in one move, so there are no half
   files. One is solved again only if its ranges, line, pot or bet sizes changed. `ONLY=btn-bb,co-bb` keeps to those.

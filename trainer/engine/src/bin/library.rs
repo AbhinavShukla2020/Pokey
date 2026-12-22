@@ -31,7 +31,7 @@ const PLAN: &str = include_str!("../../../library.json");
 /// Hands played less often than this take as long to solve as real ones and teach nothing.
 const SLIVER: f32 = 0.06;
 /// Nothing further than this from perfect play is stored.
-const WORST: f32 = 0.01;
+const WORST: f32 = 0.003;
 
 fn ask(e: &mut Engine, line: &[String]) -> Value {
     serde_json::from_str(&e.call(&json!({"op": "preflop", "line": line}).to_string())).unwrap()
@@ -260,7 +260,7 @@ fn header(file: &Path) -> Option<Value> {
     serde_json::from_slice(b.get(4..4 + n)?).ok()
 }
 
-/// Solved with these ranges and sizes, and as exactly as asked for (or as long as it was allowed to take)?
+/// Solved with these ranges and sizes, and at least as exactly as asked for?
 fn good(file: &Path, want: &Value, target: f32, turns: bool) -> bool {
     header(file).is_some_and(|h| {
         want.as_object().unwrap().iter().all(|(k, v)| h[k] == *v) && h["target"].as_f64().is_some_and(|t| t <= target as f64 * 1.001)
@@ -413,7 +413,7 @@ fn main() {
         });
         took += t.elapsed().as_secs_f32();
         did += work(j);
-        let left = took / did * jobs[k + 1..].iter().map(work).sum::<f32>() / 60.0;
+        let left = took / did * jobs[k + 1..].iter().map(work).sum::<f32>().abs() / 60.0;
         println!("[{}/{}] {} {}: {say}; about {left:.0} min left", k + 1, jobs.len(), ms[j.m].id, j.flop);
     }
     if failed > 0 {

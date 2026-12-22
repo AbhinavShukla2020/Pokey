@@ -20,6 +20,7 @@ const post = async (cards) => {
   const view = await (await openFlop(ix.id)).node([]);
   if (!cards) cards = names(COMBOS[view.hands.map ? view.hands[9][0] : [...view.hands.keys()][9]]);
   const x = view.at(combo(...parse(cards)));
+  if (!x) return post(); // not a hand of this range, in whichever flop the library lists first
   return { key: ix.id + cards, title: "t", street: 1, board: parse(ix.board), pot: view.pot, toCall: 0, history: [], seats: [{ name: "BB", stack: ix.stack, bet: 0 }, { name: "BTN", stack: ix.stack, bet: 0, button: true }], hero: { seat: 0, cards: parse(cards) }, acts: view.acts, view, freq: x.freq, ev: x.ev };
 };
 const spots = [
@@ -98,6 +99,10 @@ test("the checks find an idea that does not fit", async () => {
 
 test("a hand where the chart contradicts itself is called uncertain, not explained", async () => {
   const d = await decision("pf|r2.5 f f c f", "JcTc");
+  // The contradiction is put in by hand, so that the test does not wait for a strategy that has one.
+  const [me, worse] = [cards.classOf(...d.hero.cards), cards.classOf(...cards.parse("Jc9c"))];
+  const only = (t) => d.view.acts.map((a) => (a.t === t ? 1 : 0));
+  d.view = { ...d.view, grid: d.view.grid.map((q, k) => (k === me ? only("f") : k === worse ? only("c") : q)) };
   assert.notEqual(clash(d.view, cards.classOf(...d.hero.cards)), null);
   assert.match(why(d, 0).lines.join(" "), /contradicts itself/);
   const ok = await decision("pf|f f f r2.5 f", "Ad5d");
