@@ -14,7 +14,7 @@ import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, liste
 import { GRADES, SEATS, STREETS, actLabel, actSay, doubtful, grade, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct } from "./model.js";
 import { mainOf as mainPlay, meet } from "./because.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
-import { equity, preflop, sizeDoubt, sizeNote, stopSolve } from "./engine.js";
+import { equity, preflop, preflopFor, sizeDoubt, sizeNote, stopSolve } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { MATCHUPS, anyBoard, canon, depthOf, entryFor, flopOf, kept, lineFor, lineKey, onHand, openBook, opened, recolour, solveFlop, useLibrary } from "./flop-pool.js";
 import { acting, bigNow, bigTables, blindThreeBet, linesOf, preKey, preOpt, readPreKey, seatsFor } from "./seats.js";
@@ -837,7 +837,8 @@ export async function replay(a, how = {}) {
   if (id === "mw") return replayMulti(a, how);
   if (id === "pf") {
     const { line, stack, players, stacks } = readPreKey(a.k);
-    const pf = await preflop(line, stacks ? { stacks } : preOpt(stack, players));
+    const did = Array.isArray(a.acts) && a.acts[a.a] ? readAct(a.acts[a.a]) : null;
+    const pf = await preflopFor(line, stacks ? { stacks } : preOpt(stack, players), did?.t === "r" && !did.allin && did.to);
     const d = pf.over ? null : await preflopSpot(pf, line, stack, cards, a.d, stacks);
     if (!d) throw new Error("The solver has no answer for this hand any more.");
     return d;
