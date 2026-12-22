@@ -539,23 +539,29 @@ impl Sol {
 
 /* ---------- simple play from equity and price ---------- */
 
-/// How a player who does not solve anything plays: how much more equity than the price asks for
-/// they want before calling, when they bet and raise for value, and how often without it.
+/// How a player who does not solve anything plays. The weak types judge their hand against any two
+/// cards, whatever the betting has said: that is what makes them weak.
 #[derive(Clone, Copy)]
 struct Style {
-    margin: f32,
+    /// Equity wanted to call: a base, plus more for a dearer price and for every raise.
+    call: f32,
+    price: f32,
+    raised: f32,
+    /// Equity from which it bets and raises for value, and how often it does so without.
     bet: f32,
     raise: f32,
     bluff: f32,
     bluff_raise: f32,
     size: f32,
+    blind: bool,
 }
 fn style(name: &str) -> Style {
     match name {
-        "station" => Style { margin: -0.14, bet: 0.74, raise: 0.92, bluff: 0.05, bluff_raise: 0.0, size: 0.5 },
-        "nit" => Style { margin: 0.14, bet: 0.7, raise: 0.9, bluff: 0.06, bluff_raise: 0.0, size: 0.6 },
-        "maniac" => Style { margin: -0.05, bet: 0.5, raise: 0.68, bluff: 0.55, bluff_raise: 0.14, size: 0.9 },
-        _ => Style { margin: 0.02, bet: 0.62, raise: 0.82, bluff: 0.28, bluff_raise: 0.04, size: 0.6 },
+        "station" => Style { call: 0.3, price: 0.35, raised: 0.02, bet: 0.86, raise: 0.965, bluff: 0.05, bluff_raise: 0.0, size: 0.5, blind: true },
+        "nit" => Style { call: 0.6, price: 0.5, raised: 0.06, bet: 0.82, raise: 0.965, bluff: 0.05, bluff_raise: 0.0, size: 0.6, blind: true },
+        "maniac" => Style { call: 0.36, price: 0.45, raised: 0.04, bet: 0.6, raise: 0.85, bluff: 0.55, bluff_raise: 0.14, size: 0.9, blind: true },
+        // Everyone else asks for the price against the ranges they face.
+        _ => Style { call: 0.02, price: 1.0, raised: 0.0, bet: 0.62, raise: 0.82, bluff: 0.28, bluff_raise: 0.04, size: 0.6, blind: false },
     }
 }
 
@@ -566,17 +572,19 @@ fn rise(x: f32, at: f32, width: f32) -> f32 {
 /// Fold, call or check, raise: chances for a hand with equity `e`.
 fn simply(s: &State, z: &Style, e: f32) -> [f32; 3] {
     let call = s.to_call() as f32;
-    let bar = 1.0 / s.live() as f32 - 0.5; // equities shrink with more players in
+    // Equity against several players at once is smaller; against "any two cards" it is not counted.
+    let bar = if z.blind { 0.0 } else { 1.0 / s.live() as f32 - 0.5 };
     if call == 0.0 {
         let b = if s.can_raise() { rise(e, z.bet + bar, 0.04).max(z.bluff * rise(0.45 + bar - e, 0.0, 0.05)) } else { 0.0 };
         return [0.0, 1.0 - b, b];
     }
     let price = call / (s.pot() as f32 + call);
-    let on = rise(e, price + z.margin, 0.025);
+    let again = (s.raises.max(1) - 1) as f32;
+    let on = rise(e, z.call + z.price * price + z.raised * again, 0.025);
     let mut r = 0.0;
     if s.can_raise() {
         // A raise into a raise needs more.
-        r = rise(e, z.raise + bar * 0.5 + 0.05 * (s.raises.max(1) - 1) as f32, 0.03).max(z.bluff_raise);
+        r = rise(e, z.raise + bar * 0.5 + 0.05 * again * (1.0 - z.raise) / 0.18, 0.4 * (1.0 - z.raise).min(0.075)).max(z.bluff_raise / (1.0 + again));
     }
     let r = r.min(1.0);
     [(1.0 - on) * (1.0 - r), on * (1.0 - r), r]
@@ -849,21 +857,24 @@ impl Table {
         }
         let k = match a { Action::Fold => 0, Action::Call => 1, _ => 2 };
         let z = style("");
-        let e = self.equity(p);
+        let e = self.equity(p, false);
         for (c, w) in self.ranges[p].iter_mut().enumerate() {
             *w *= simply(&self.s, &z, e[c])[k] * (1.0 - DOUBT) + DOUBT / 3.0;
         }
     }
 
-    fn equity(&mut self, p: usize) -> Vec<f32> {
+    /// Equity of every combo for seat `p`, or against any two cards when `blind`.
+    fn equity(&mut self, p: usize, blind: bool) -> Vec<f32> {
+        let who = if blind { usize::MAX } else { p };
         if let Some((n, q, v)) = &self.eq {
-            if *n == self.log.len() && *q == p {
+            if *n == self.log.len() && *q == who {
                 return v.clone();
             }
         }
-        let foes: Vec<&Range> = (0..self.s.n as usize).filter(|&q| q != p && self.s.is_live(q)).map(|q| &self.ranges[q]).collect();
+        let any = vec![1.0; NC];
+        let foes: Vec<&Range> = if blind { vec![&any] } else { (0..self.s.n as usize).filter(|&q| q != p && self.s.is_live(q)).map(|q| &self.ranges[q]).collect() };
         let v = equities(&self.board, &foes, 70, &mut self.rng);
-        self.eq = Some((self.log.len(), p, v.clone()));
+        self.eq = Some((self.log.len(), who, v.clone()));
         v
     }
 
@@ -949,8 +960,8 @@ impl Table {
         }
         if mix.iter().map(|x| x.1).sum::<f32>() < 1e-3 {
             from = "simple";
-            let e = self.equity(p)[c];
             let z = style(kind);
+            let e = self.equity(p, z.blind)[c];
             let mut v = simply(&s, &z, e);
             if s.street == 0 {
                 // Untrained and usually very big: call or shove only with the price or better.
@@ -1076,7 +1087,7 @@ fn review(v: &Value) -> Res<Value> {
     if s.memory() as f64 / 1e6 > num(v, "maxMb", 500.0) {
         return Err("this spot is too big to solve here".into());
     }
-    let target = num(v, "target", if turn { 0.012 } else { 0.004 }) as f32;
+    let target = num(v, "target", if turn { 0.006 } else { 0.0015 }) as f32;
     let exploit = s.solve(4000, Duration::from_secs_f64(num(v, "ms", 9000.0) / 1000.0), target);
     let mut path: Vec<usize> = vec![];
     let mut reach = ranges;
