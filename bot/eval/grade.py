@@ -22,6 +22,9 @@ players["[always check/fold]"] = {i: one_hot(q, ["check", "fold"]) for i, q in k
 players["[solver itself]"] = {i: q["gto"] for i, q in key.items()}
 
 def score(q, p):
+    # A list that already adds to 1 but omits trailing zeros is unambiguous.
+    if p and len(p) < len(q["actions"]) and abs(sum(p) - 1) < 0.01:
+        p = p + [0.0] * (len(q["actions"]) - len(p))
     if p is None or len(p) != len(q["actions"]) or sum(p) <= 0 or min(p) < 0:
         return None
     p = [x / sum(p) for x in p]
