@@ -32,7 +32,7 @@ const wait = (w) => {
 function row(w) {
   const r = w.last;
   const say = r && saysOf(r);
-  return h("li.gt-row", { class: w.state },
+  return h("li.gt-row", { class: `gt-${w.state}` },
     h("div.gt-top", h("h3", w.title), h("span.gt-state", STATE[w.state])),
     r && bars(r),
     r ? h("p", h("b", `${say.sure} `), say.cost, say.other && ` ${say.other}`) : w.rarer && h("p", h("b", "In your daily spots it has become rarer. "), w.rarer.text),

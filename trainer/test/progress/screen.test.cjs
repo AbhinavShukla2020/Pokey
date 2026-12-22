@@ -57,12 +57,13 @@ const shots = process.argv[2];
   await test("progress: a weakness that went shows before, now and how sure", async () => {
     for (const size of [[1280, 800], [390, 844]]) {
       const p = await open("progress", { size, ...worked(true) });
-      await p.waitForSelector(".gt-row.better");
+      await p.waitForSelector(".gt-better");
       const text = await p.locator(".gt").innerText();
       assert.match(text, /36 of 60/);
       assert.match(text, /0 of 20/);
       assert.match(text, /by more than luck explains/);
       assert.doesNotMatch(text, /bb each/, "before the flop there is no price to quote");
+      assert.ok((await p.locator(".gt-row").first().boundingBox()).width > 300, "a row has room");
       await p.fits("the work section");
       await p.shot(`work-${size[0]}`);
       await p.end();
@@ -70,7 +71,7 @@ const shots = process.argv[2];
   });
   await test("progress: a re-test that is ready is dealt without hints, and one broken off stays on offer", async () => {
     const p = await open("progress", { size: [390, 844], ...worked(false) });
-    await p.locator(".gt-row.ready button").click();
+    await p.locator(".gt-ready button").click();
     for (let i = 0; i < 3; i++) {
       await p.waitForSelector(".pr-dock .acts button");
       assert.equal(await p.locator("text=Give me a hint").count(), 0);
@@ -84,7 +85,7 @@ const shots = process.argv[2];
     assert.match(await p.locator(".gt-end").innerText(), /stays on offer/);
     await p.fits("the summary of a re-test");
     await p.locator(".pr-dock .main").click();
-    await p.waitForSelector(".gt-row.ready");
+    await p.waitForSelector(".gt-ready");
     await p.end();
   });
   await test("progress: verdict, map, drill from the map, review", async () => {

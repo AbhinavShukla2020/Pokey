@@ -148,7 +148,7 @@ export function layout(id, random = Math.random) {
 const num = (x) => (x < 0.095 ? x.toFixed(2) : x.toFixed(1)).replace(/^0\.00$/, "0");
 /** A result in plain sentences: {cost, sure, other}, each "" where there is nothing to say. */
 export function saysOf(r) {
-  const cost = r.was === null ? "" : `Played the old way, these spots would have cost about ${num(r.was)} bb each. They cost you ${num(r.is)} bb.`;
+  const cost = r.was === null ? "" : `Played the old way, these spots would have cost about ${num(r.was)} bb each. They cost you ${num(r.is)} bb.${r.better || r.is >= r.was ? "" : " Less, but not by enough to be sure."}`;
   const sure = r.better ? "Fewer mistakes and less lost, by more than luck explains."
     : r.z >= SURE.z && r.habit[1] > SURE.habit * r.habit[0] ? "Fewer mistakes, but the habit still wins too often to call it gone."
     : r.z >= SURE.z ? "Fewer mistakes, but what they cost has not clearly fallen yet."
