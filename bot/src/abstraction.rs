@@ -201,6 +201,11 @@ pub fn key(s: &State, m: &Menu) -> u64 {
     key_by(s, m, RULES)
 }
 
+/// Players besides the one to act who still have to answer the last raise, at most seven.
+pub fn answers(s: &State) -> usize {
+    (0..s.n as usize).filter(|&q| s.is_live(q) && s.acted >> q & 1 == 0 && q != s.to_act as usize).count().min(7)
+}
+
 pub fn key_by(s: &State, m: &Menu, rules: u8) -> u64 {
     if rules < 2 {
         return old_key(s, m);
@@ -227,8 +232,7 @@ pub fn key_by(s: &State, m: &Menu, rules: u8) -> u64 {
         // Position on the last limper: a small blind limp and a button limp are different spots.
         put((s.raises == 0 && s.pf_limpers > 0 && in_position(s, s.pf_last_limper)) as u64, 1);
         // Seats still to respond behind us, beyond what position already implies.
-        let live = (0..s.n as usize).filter(|&q| s.is_live(q) && s.acted >> q & 1 == 0 && q != p).count();
-        put(live.min(7) as u64, 3);
+        put(answers(s) as u64, 3);
         // Price: open size, then 3-bet+ size relative to the raise before it.
         put(if s.raises == 0 { 0 } else { (s.pf_open_to - 100 * s.pf_limpers as i32 > 330) as u64 }, 1);
         let wide = if s.raises == 2 && rules >= 3 { 450.0 } else { 600.0 };

@@ -4,10 +4,12 @@
 //!   steady BLUEPRINT PLAYERS [DEALS]
 //!   steady BLUEPRINT PLAYERS line "f f f r2.5 f r11 r24 c"
 //!
-//!   steady BLUEPRINT PLAYERS crowds
+//!   steady BLUEPRINT PLAYERS crowds [DEALS]
 //!
 //! The last form gives, for pots with many players, how far on average a hand falls behind weaker
-//! ones of its kind, in percent. The second form shows what the players hold along one line of play.
+//! ones of its kind, in percent. With DEALS it also plays every hand out that often, twice, and gives
+//! what the choice between folding and coming in loses, in bb per decision. Limped pots are left out
+//! there: the file never limps first, so it cannot say what limpers hold. The second form shows what the players hold along one line of play.
 //!
 //! Compared are neighbours only: a pair and the next smaller pair, the same high card and suitedness
 //! with the next smaller kicker, and suited with offsuit. Small kickers with an ace are left out,
@@ -18,6 +20,7 @@
 use pokey_bot::{abstraction::*, blueprint::Blueprint, buckets::*, cards::*, eval::{bit, eval, mask}, game::*, rng::Rng};
 use rayon::prelude::*;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 fn class_of(hi: usize, lo: usize, suited: bool) -> usize {
     (0..NC).map(|c| (COMBOS[c], CLASS[c] as usize))
@@ -107,7 +110,8 @@ fn disorder(bp: &Blueprint, s: &State) -> f32 {
     t / all * 100.0
 }
 
-fn crowds(bp: &Blueprint, n: usize) {
+fn crowds(bp: &Blueprint, n: usize, deals: usize) {
+    let bk = (deals > 0).then(|| Buckets::load_or_build(&Path::new(env!("CARGO_MANIFEST_DIR")).join("data/cache")));
     let mut lines = vec![("one caller".to_string(), 1, 1), ("no caller".to_string(), 1, 0)];
     lines.extend((2..n - 2).map(|k| (format!("{k} callers"), 1, k)));
     lines.extend((1..n - 1).map(|k| (format!("{k} limpers"), 0, k)));
@@ -117,17 +121,23 @@ fn crowds(bp: &Blueprint, n: usize) {
         let mut out = vec![];
         for last in [n - 1, n] {
             let mut v = vec![];
+            let mut latest = None;
             for skip in 0..n - 2 {
                 let mut s = State::new(&vec![100 * BB; n]);
+                let mut b = vec![];
+                let mut go = |s: &mut State, x| { b.push((*s, x)); s.apply(x); };
                 let mut left = k + raise;
-                (0..skip).for_each(|_| s.apply(Action::Fold));
-                if raise == 1 { let m = bp.menu(&s); s.apply(m.act[(0..m.n).find(|&a| m.abs[a] == Abs::Small).unwrap()]); left -= 1; }
-                while left > 0 && s.to_act as usize >= 2 && s.street == 0 { s.apply(Action::Call); left -= 1; }
+                (0..skip).for_each(|_| go(&mut s, Action::Fold));
+                if raise == 1 { let m = bp.menu(&s); go(&mut s, m.act[(0..m.n).find(|&a| m.abs[a] == Abs::Small).unwrap()]); left -= 1; }
+                while left > 0 && s.to_act as usize >= 2 && s.street == 0 { go(&mut s, Action::Call); left -= 1; }
                 if left > 0 || s.to_act < 2 && last == n - 1 { continue; }
-                if last == n { while s.to_act != 1 && !s.done { s.apply(Action::Fold); } if s.to_call() == 0 { continue; } }
+                if last == n { while s.to_act != 1 && !s.done { go(&mut s, Action::Fold); } if s.to_call() == 0 { continue; } }
                 v.push(disorder(bp, &s));
+                latest = Some((s, b));
             }
-            if !v.is_empty() { out.push(format!("{:.1}", v.iter().sum::<f32>() / v.len() as f32)); }
+            if v.is_empty() { continue; }
+            let lost = bk.as_ref().zip(latest.filter(|_| raise == 1)).map_or(String::new(), |(bk, (s, b))| Table { bk, bp, missing: AtomicUsize::new(0) }.lost(&s, &b, deals));
+            out.push(format!("{:.1}{lost}", v.iter().sum::<f32>() / v.len() as f32));
         }
         println!("{name}: {}", out.join(" next to act, ") + if raise == 1 { " big blind" } else { "" });
     }
@@ -152,13 +162,42 @@ fn pairs() -> Vec<(usize, usize)> {
     v
 }
 
-struct Table<'a> { bk: &'a Buckets, bp: &'a Blueprint }
+struct Table<'a> { bk: &'a Buckets, bp: &'a Blueprint, missing: AtomicUsize }
 
 impl Table<'_> {
     fn pick(&self, s: &State, bucket: usize, r: &mut Rng) -> Action {
         let m = self.bp.menu(s);
         if m.n == 1 { return m.act[0]; }
-        self.bp.strategy(s, &m, bucket).map_or(m.act[0], |p| m.act[r.pick(&p[..m.n])])
+        let Some(p) = self.bp.strategy(s, &m, bucket) else {
+            self.missing.fetch_add(1, Relaxed);
+            return m.act[0];
+        };
+        m.act[r.pick(&p[..m.n])]
+    }
+
+    /// What folding or coming in at the file's rates loses against the better of the two, over all
+    /// hands. One half of the deals says which is better and the other what it is worth, so that
+    /// noise does not count as a loss.
+    fn lost(&self, spot: &State, before: &[(State, Action)], deals: usize) -> String {
+        let m = self.bp.menu(spot);
+        let (mut sum, mut var, mut all) = (0.0, 0.0, 0.0);
+        let mut worst = vec![];
+        for c in 0..169 {
+            let Some(q) = self.bp.strategy(spot, &m, c) else { continue };
+            let enter = 1.0 - q[0] as f64;
+            let w = class_combos(c) as f64;
+            let [a, b] = [0, 1000].map(|k| self.worth(spot, before, c, deals, c as u64 + k));
+            let loss = |sign: f64, g: f64| (if sign > 0.0 { 1.0 - enter } else { -enter }) * g;
+            let l = (loss(a.0, b.0) + loss(b.0, a.0)) / 2.0;
+            sum += w * l;
+            var += (w * (a.1.powi(2) + b.1.powi(2)).sqrt() / 2.0).powi(2);
+            all += w;
+            worst.push((w * l, format!("{} {:.0}% {:+.2}", class_name(c), enter * 100.0, (a.0 + b.0) / 2.0)));
+        }
+        worst.sort_by(|x, y| y.0.total_cmp(&x.0));
+        let worst: Vec<_> = worst.into_iter().take(6).map(|x| x.1).collect();
+        let none = self.missing.load(Relaxed) as f64 / (2 * 169 * deals) as f64;
+        format!(" (loses {:.3}, noise at most {:.3}, {:.1}% of deals reach a spot without a strategy; {})", sum / all, var.sqrt() / all, none * 100.0, worst.join(", "))
     }
 
     /// Gain in bb of entering the pot over folding, with its standard error.
@@ -172,22 +211,37 @@ impl Table<'_> {
         let ghost = phantom(spot, &m);
         // The usual way in, or a raise when the hand always folds.
         let way = (0..m.n).filter(|&a| m.abs[a] != Abs::Fold && Some(a) != ghost).max_by(|&a, &b| (blue[a], a).partial_cmp(&(blue[b], b)).unwrap()).unwrap();
+        // Running totals over the hands each player still holds after what they did.
+        let held: Vec<Vec<f32>> = (0..n).map(|p| {
+            let mut w = vec![1.0f32; 169];
+            for (s, x) in before.iter().filter(|(s, _)| s.to_act as usize == p) {
+                let m = self.bp.menu_for(s, *x);
+                let i = nearest(s, &m, *x);
+                for c in 0..169 { w[c] *= self.bp.strategy(s, &m, c).map_or(1.0, |q| q[i]); }
+            }
+            (0..NC).scan(0.0, |t, k| { *t += w[CLASS[k] as usize]; Some(*t) }).collect()
+        }).collect();
         let t: Vec<[f64; 3]> = (0..jobs).into_par_iter().map(|j| {
             let mut r = Rng::new(seed ^ (j as u64) << 32);
             let mut t = [0.0; 3];
             while t[0] < (deals / jobs) as f64 {
                 let (a, b) = hands[r.below(hands.len())];
-                let mut deck: Vec<u8> = (0..52).filter(|&c| c != a && c != b).collect();
-                r.partial_shuffle(&mut deck, 5 + 2 * n);
-                let hole = |p: usize| if p == me { (a, b) } else { (deck[5 + 2 * p], deck[6 + 2 * p]) };
-                let class = |p: usize| CLASS[combo(hole(p).0, hole(p).1)] as usize;
-                // Keep the deal as often as the others would have acted as they did.
-                let ok = before.iter().all(|(s, x)| {
-                    let m = self.bp.menu_for(s, *x);
-                    let q = self.bp.strategy(s, &m, class(s.to_act as usize)).map_or(1.0, |q| q[nearest(s, &m, *x)]);
-                    r.f32() < q
+                // Draw everybody's hand from their range, again from the start when two share a card.
+                let mut hands = vec![(a, b); n];
+                let mut used = bit(a) | bit(b);
+                let ok = (0..n).filter(|&p| p != me).all(|p| {
+                    let x = r.f32() * held[p][NC - 1];
+                    hands[p] = COMBOS[held[p].partition_point(|&t| t <= x).min(NC - 1)];
+                    let h = bit(hands[p].0) | bit(hands[p].1);
+                    let free = used & h == 0;
+                    used |= h;
+                    free
                 });
                 if !ok { continue; }
+                let hole = |p: usize| hands[p];
+                let class = |p: usize| CLASS[combo(hole(p).0, hole(p).1)] as usize;
+                let mut deck: Vec<u8> = (0..52).filter(|&c| used & bit(c) == 0).collect();
+                r.partial_shuffle(&mut deck, 5);
                 let bd = &deck[..5];
                 let rows = [3, 4, 5].map(|k| self.bk.row(&bd[..k]));
                 let mut s = *spot;
@@ -221,11 +275,11 @@ fn main() {
         return line(&bp, n, &a[3]);
     }
     if a.get(2).is_some_and(|x| x == "crowds") {
-        return crowds(&bp, n);
+        return crowds(&bp, n, a.get(3).map_or(0, |x| x.parse().unwrap()));
     }
     let deals: usize = a.get(2).map_or(0, |x| x.parse().unwrap());
     let bk = Buckets::load_or_build(&Path::new(env!("CARGO_MANIFEST_DIR")).join("data/cache"));
-    let table = Table { bk: &bk, bp: &bp };
+    let table = Table { bk: &bk, bp: &bp, missing: AtomicUsize::new(0) };
     // First in from every seat, then the big blind against an open from every seat.
     let mut spots: Vec<(String, State, Vec<(State, Action)>)> = vec![];
     let order: Vec<usize> = if n == 2 { vec![1] } else { (2..n).chain([0]).collect() };

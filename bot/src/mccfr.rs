@@ -170,7 +170,16 @@ impl Walker<'_> {
     /// know them. Loose deals make them common. They teach only these spots, so the habits of a
     /// loose table do not leak into normal ones.
     fn crowded(s: &State) -> bool {
-        if s.street == 0 { s.pf_limpers + s.pf_callers >= 2 } else { s.live() >= 4 }
+        if s.street > 0 {
+            return s.live() >= 4;
+        }
+        s.pf_limpers + s.pf_callers >= 2 || s.raises >= 2 && {
+            // A raise clears the count of callers. That several players came in before it shows in
+            // how many still have to answer: behind one of them only others who are in, behind a
+            // blind also the other blind, the opener, or both.
+            let p = s.to_act as usize;
+            answers(s) >= if s.pf_role[p] > 0 { 2 } else if s.n > 2 && p == 1 { 3 } else { 4 }
+        }
     }
 
     /// Chance that an opponent limps, or calls a single raise, whatever the strategy says.
@@ -342,7 +351,11 @@ impl Walker<'_> {
 /// [`Walker::crowded`], read from a key of the latest rules.
 fn crowded_key(k: u64) -> bool {
     let top = 63 - k.leading_zeros();
-    if k >> (top - 2) & 3 == 0 { (k >> 8 & 7) + (k >> 11 & 7) >= 2 } else { k >> 22 & 7 >= 2 }
+    if k >> (top - 2) & 3 > 0 {
+        return k >> 22 & 7 >= 2;
+    }
+    let least = if k >> 14 & 3 > 0 { 2 } else if k >> 31 & 15 == 1 { 3 } else { 4 };
+    (k >> 8 & 7) + (k >> 11 & 7) >= 2 || k >> 28 & 7 >= 2 && k >> 4 & 7 >= least
 }
 
 /// Put a finished strategy into an empty store. What is not trained further comes out as it went

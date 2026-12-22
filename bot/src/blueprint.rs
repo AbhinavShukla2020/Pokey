@@ -102,12 +102,26 @@ impl Blueprint {
         if s.street > 0 || s.raises < 2 || self.blocks.contains_key(&k) {
             return k;
         }
+        self.like(k).find(|k| self.blocks.contains_key(k)).unwrap_or(k)
+    }
+
+    /// Entries for much the same preflop decision after a re-raise, the closest first.
+    fn like(&self, k: u64) -> impl Iterator<Item = u64> {
         // Training knows 40 and 100 bb but nothing between, and at 40 the blinds 3-bet smaller. So
         // a 3-bet of 5 times the open at 60 bb was never seen. The price matters most: take the
         // answer at 100 bb, then the one to a different size. The key ends with one bit for the
         // size of the raise and two for the depth, where 1 is 27 to 65 bb.
         let deep = if k & 3 == 1 { k + 1 } else { k };
-        [deep, k ^ 4, deep ^ 4].into_iter().find(|k| self.blocks.contains_key(k)).unwrap_or(k)
+        let near = [k, deep, k ^ 4, deep ^ 4];
+        // The three bits above those and the size of the open count the players who still have to
+        // answer. After a raise over many callers some counts hardly ever came up.
+        let n = if self.rules >= 2 { (k >> 4 & 7) as i64 } else { 0 };
+        let most = if self.rules >= 2 { 7 } else { 0 };
+        (0..=most)
+            .flat_map(|d| [-d, d])
+            .filter(move |d| (0..=most).contains(&(n + d)))
+            .flat_map(move |d| near.map(|k| (k as i64 + d * 16) as u64))
+            .skip(1)
     }
 
     /// The options this strategy was trained with.
@@ -139,7 +153,16 @@ impl Blueprint {
     /// Action frequencies for a bucket, or None if this spot was never trained. A bucket that was
     /// missed borrows from the closest trained one (postflop buckets are ordered by strength).
     pub fn strategy(&self, s: &State, m: &Menu, bucket: usize) -> Option<[f32; MAX_ACTS]> {
-        let b = self.blocks.get(&self.key(s, m))?;
+        let k = self.key(s, m);
+        let found = self.row(k, s.street, m, bucket);
+        if found.is_some() || s.street > 0 || s.raises < 2 || !self.blocks.contains_key(&k) {
+            return found;
+        }
+        self.like(k).find_map(|k| self.row(k, 0, m, bucket))
+    }
+
+    fn row(&self, k: u64, street: u8, m: &Menu, bucket: usize) -> Option<[f32; MAX_ACTS]> {
+        let b = self.blocks.get(&k)?;
         let na = b.na as usize;
         debug_assert_eq!(na, m.n);
         let nb = b.p.len() / na;
@@ -152,7 +175,7 @@ impl Blueprint {
                 out
             })
         };
-        if s.street == 0 {
+        if street == 0 {
             return row(bucket);
         }
         (0..12).find_map(|d| {
@@ -230,6 +253,12 @@ mod tests {
         let m = menu(&at(100));
         bp.blocks.insert(bp.key(&at(100), &m), Block { na: m.n as u8, p: vec![255; 169 * m.n] });
         assert!(bp.strategy(&at(60), &bp.menu(&at(60)), 0).is_some());
+        // A hand that was missed with four players behind is answered as with three.
+        let k = bp.key(&at(100), &m);
+        let more = k + 16;
+        bp.blocks.insert(more, Block { na: m.n as u8, p: vec![0; 169 * m.n] });
+        assert!(bp.row(more, 0, &m, 5).is_none());
+        assert_eq!(bp.like(more).find_map(|k| bp.row(k, 0, &m, 5)), bp.row(k, 0, &m, 5));
         assert!(bp.strategy(&at(20), &bp.menu(&at(20)), 0).is_none());
         assert!(err(b"something else").contains("not a pokey-bot"));
         assert_ne!(key_by(&s, &m, 1), key_by(&s, &m, 2));
