@@ -1,5 +1,6 @@
 // Study: preflop charts, solved flops and the custom solver behind one switch.
 import { h, fill } from "./util.js";
+import { icon } from "./app.js";
 import { pages } from "./pages.js";
 import { seg } from "./study-kit.js";
 
@@ -18,6 +19,7 @@ let last = { mode: "preflop" };
 export async function show(el, opts = {}) {
   let leave = null;
   let run = 0;
+  const title = h("div.title");
   const tabs = seg(Object.entries(MODES).map(([k, [t]]) => [k, t]), last.mode, (mode) => {
     const key = pg.now();
     const o = { mode };
@@ -25,7 +27,13 @@ export async function show(el, opts = {}) {
     draw(o);
   }, "Study mode");
   const body = h("div.study-body");
-  fill(el, h("div.head", h("h1", "Study"), tabs), body);
+  const top = h("div.head", title, tabs);
+  fill(el, top, body);
+  /** Names what is open, with a way back and what else can be done with it. On a phone it takes the place of the switch. */
+  const head = (x) => {
+    top.classList.toggle("inside", !!x);
+    fill(title, x ? [h("button.btn.quiet.back", { type: "button", "aria-label": x.back, title: x.back, onclick: x.onBack }, icon("M14.5 5.5L8 12l6.5 6.5")), h("h1", x.title), x.tools] : h("h1", "Study"));
+  };
 
   const off = () => {
     try {
@@ -40,12 +48,13 @@ export async function show(el, opts = {}) {
     off();
     last = o;
     tabs.set(o.mode);
+    head(null);
     const at = h("div");
     fill(body, at);
     try {
       const m = await MODES[o.mode][1]();
       if (id !== run) return;
-      const done = await m.show(at, o, { open });
+      const done = await m.show(at, o, { open, head: (x) => id === run && head(x) });
       if (id === run) leave = done;
       else done?.();
     } catch (e) {
