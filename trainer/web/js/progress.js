@@ -5,6 +5,7 @@ import { rangeGrid, mixFill } from "./grid.js";
 import { card } from "./table.js";
 import { motif } from "./motif.js";
 import { setSetting, settings } from "./settings.js";
+import { plays } from "./setup.js";
 import * as store from "./store.js";
 import { go, icon } from "./app.js";
 import { activity, analyse, analysisFacts, flatten, mistakeText, suggestDrills } from "./leaks.js";
@@ -74,7 +75,7 @@ async function work(kind, a) {
     const facts = [...analysisFacts(a), ...skillFacts(flatten(store.all("sessions")))];
     if (m?.DRILLS) facts.push(`Drills in the app: ${m.DRILLS.map((d) => d.name).slice(0, 60).join(", ")}.`);
     if (kind === "report" && before) facts.push(`Previous report, from ${date(before.start)} after ${count(before.hands, "spot")}:\n${String(before.text).slice(0, 3000)}`);
-    const r = await ask([{ role: "user", content: `${RULES(settings().stakes)}${drillHelp(drill)}\n\nEverything below comes from the app. It sums up all of the player's practice so far.\n${facts.map((f) => "- " + f).join("\n")}\n\n${kind === "report" ? REPORT("2 to 4", !!before) : DRILLS}` }], {
+    const r = await ask([{ role: "user", content: `${RULES(plays())}${drillHelp(drill)}\n\nEverything below comes from the app. It sums up all of the player's practice so far.\n${facts.map((f) => "- " + f).join("\n")}\n\n${kind === "report" ? REPORT("2 to 4", !!before) : DRILLS}` }], {
       signal: control.signal, tools: [drill, ...toolsFor({ kind: "topic" })].filter(Boolean),
       onText: (t) => { if (!control.signal.aborted) { live.text = t; live.status = ""; tell(); } },
       onTool: (n, i) => { live.status = toolSay(n, i); tell(); },

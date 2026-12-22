@@ -12,6 +12,7 @@ import { h, fill, toast, uid, ago } from "./util.js";
 import { className, classOf } from "./cards.js";
 import { cardRow } from "./table.js";
 import { attempt } from "./model.js";
+import { plays } from "./setup.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { aiReady, ask } from "./ai.js";
@@ -181,7 +182,7 @@ export class Chat {
   }
 
   messages(drill, note) {
-    const head = `${RULES(settings().stakes)}\n\n${this.help || ""}${drillHelp(drill)}\n\n${FIRST}\n\nFacts about ${this.ctx.kind === "topic" ? `the topic "${this.title}"` : "the hand"}:\n${[...this.facts, ...(this.more?.() || []), ...noteLines(), ...more.lines(this)].map((f) => "- " + f).join("\n") || "- None given."}`;
+    const head = `${RULES(plays())}\n\n${this.help || ""}${drillHelp(drill)}\n\n${FIRST}\n\nFacts about ${this.ctx.kind === "topic" ? `the topic "${this.title}"` : "the hand"}:\n${[...this.facts, ...(this.more?.() || []), ...noteLines(), ...more.lines(this)].map((f) => "- " + f).join("\n") || "- None given."}`;
     const out = [{ role: "user", content: head }];
     let cards = null;
     let shown = "";

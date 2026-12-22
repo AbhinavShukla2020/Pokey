@@ -44,3 +44,5 @@
 /* five cards keep clear of the seats beside them on a phone */
 @container (max-width:480px){.hh-stage .board:has(.deal:nth-child(5)) .card{--w:min(10.6cqw,14.2cqh)}}
 .hh-bar .back{white-space:nowrap;flex:none;margin-inline-start:0}
+/* where the charts differ from the player's game */
+.mo-row.mo-differ{display:block}.mo-group>div>.mo-row:first-child{border-top:0}.mo-differ summary{color:var(--brand)}.mo-row>.seg{max-width:100%}

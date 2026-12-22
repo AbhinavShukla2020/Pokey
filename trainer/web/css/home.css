@@ -51,3 +51,10 @@
 body:has(.ck) #main{max-width:none}
 @media(max-width:760px){.ck{margin:-14px -14px 0;height:calc(100dvh - var(--nav) - var(--safe))}.ck-top{padding-inline:16px 4px}.ck-bar{padding:2px 12px 10px 0}.ck-dock{padding:12px 14px 14px;gap:10px}.ck-say{font-size:16px}.ck-end{grid-template-columns:minmax(0,1fr);padding:22px 16px 28px;margin:0;gap:22px}.ck-head h2{font-size:28px}.ck-head{font-size:17px}.ck-head .btn{width:100%}}
 .hm-go .btn.quiet{min-width:0}
+/* how the player plays: asked once */
+.su{background:var(--panel);border-radius:20px;box-shadow:var(--sh2);padding:26px 28px;display:grid;gap:10px;justify-items:start}.su h2{font-size:27px;letter-spacing:-.025em;outline:none}.su p{margin:0;font-size:17px;line-height:1.45}.su>div:last-child:not(.su-games){margin-top:8px}.su .btn.main{min-height:54px;min-width:168px;font-size:17px}
+.su-games{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;margin-top:8px;gap:10px}
+.su-game{display:grid;gap:2px;text-align:start;min-height:72px;align-content:center;padding:12px 16px;border:1px solid var(--line);border-radius:14px;background:none;cursor:pointer}.su-game:hover{border-color:var(--edge);background:var(--bg)}.su-game b{font-size:18px;line-height:1.25}.su-game span{font-size:14px;color:var(--soft);line-height:1.3}
+.su-more{width:100%}.su-more summary{font-weight:600;color:var(--brand)}
+.su-differ{margin:4px 0 8px;display:grid;gap:12px;font-size:16px;line-height:1.45}.su-differ dt{font-weight:700}.su-differ dd{margin:0;color:var(--soft)}
+@media(max-width:760px){.su{padding:20px 18px;border-radius:18px}.su h2{font-size:24px}.su p{font-size:16px}.su .btn.main{width:100%}.su>div:last-child:not(.su-games){width:100%}.su-game{padding:10px 14px}}

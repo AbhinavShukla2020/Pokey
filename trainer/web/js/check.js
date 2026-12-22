@@ -5,7 +5,8 @@
 // enough real answers, and tutor-plan.js takes the first plan's subject from `missed`.
 import { h, fill } from "./util.js";
 import * as store from "./store.js";
-import { actColor, actLabel } from "./model.js";
+import { actColor } from "./model.js";
+import { own } from "./setup.js";
 import { pokerTable } from "./table.js";
 import { nextQuestion } from "./lesson-spots.js";
 import { prettyAll } from "./cards.js";
@@ -90,9 +91,9 @@ export function startCheck(el, done) {
       on();
     };
     page.pick = pick;
-    fill(page, h("div.ck-table", pokerTable(d, { deal: true })), h("div.ck-dock",
-      h("p.ck-say", { role: "status", tabindex: "-1" }, q.say.replace(/(\S+) to act\.$/, "Your turn, as $1.")),
-      h("div.acts", d.acts.map((a, i) => h("button.act", { type: "button", style: { "--c": actColor(a, d.acts) }, onclick: (e) => pick(i, e) }, actLabel(a, { pot: d.pot }))))));
+    fill(page, h("div.ck-table", pokerTable(d, { deal: true, num: own().num })), h("div.ck-dock",
+      h("p.ck-say", { role: "status", tabindex: "-1" }, own().text(q.say.replace(/(\S+) to act\.$/, "Your turn, as $1."))),
+      h("div.acts", d.acts.map((a, i) => h("button.act", { type: "button", style: { "--c": actColor(a, d.acts) }, onclick: (e) => pick(i, e) }, own().act(a, { pot: d.pot }))))));
   }
   const on = () => (at++, next());
   function end() {
@@ -108,7 +109,7 @@ export function startCheck(el, done) {
     const [title, text] = LEVEL[r.level];
     fill(page, h("div.ck-end",
       h("div.ck-head", h("h2", { tabindex: "-1" }, title), h("p", `${r.right} of ${r.of} right. ${text}`), h("p.soft", "Eight spots give a rough idea, no more. After about 15 hands your real answers take over."), h("button.btn.main", { type: "button", onclick: () => done(true) }, "See what comes first")),
-      h("ol.ck-list", told.map((t, i) => t && h("li", h("details", h("summary", h("span.ck-mark", { class: marks[i] ? "ok" : "bad" }, icon(marks[i] ? "check" : "cross")), h("span", h("b", SPOTS[i].name), h("small.soft", `${prettyAll(t.d.hero.cards)}${t.d.board.length ? ` on ${prettyAll(t.d.board)}` : ""}. You ${said(t.d.acts[t.i])}.`)), h("span.sr-only", marks[i] ? "Right" : "Missed")), h("p", t.why)))))));
+      h("ol.ck-list", told.map((t, i) => t && h("li", h("details", h("summary", h("span.ck-mark", { class: marks[i] ? "ok" : "bad" }, icon(marks[i] ? "check" : "cross")), h("span", h("b", SPOTS[i].name), h("small.soft", `${prettyAll(t.d.hero.cards)}${t.d.board.length ? ` on ${prettyAll(t.d.board)}` : ""}. You ${said(t.d.acts[t.i])}.`)), h("span.sr-only", marks[i] ? "Right" : "Missed")), h("p", own().text(t.why))))))));
     page.querySelector("h2").focus({ preventScroll: true });
   }
   const said = (a) => ({ f: "folded", x: "checked", c: "called", b: "bet", r: "raised" })[a.t];
