@@ -295,7 +295,8 @@ export function walk(el, o) {
     /** Questions about this decision. The chart is covered until each is answered. */
     let asked = null;
     const quiz = () => (asked = quizPanel({
-      deal: postDealer(v, names, o.title, o.quizId ? `${o.quizId}|${st.join(".")}` : ""), keep: !!o.quizId,
+      // Against a strategy set by the player the answers are not the stored ones, so Practice could not deal or grade them again.
+      deal: postDealer(v, names, o.title, o.quizId && !o.tree.lock ? `${o.quizId}|${st.join(".")}` : ""), keep: !!o.quizId && !o.tree.lock,
       onAsk: () => (frame.classList.add("asking"), shown.forEach((s) => s.grid.mark(null))),
       onTold: (d) => (frame.classList.remove("asking"), shown.forEach((s) => s.mine && s.grid.mark(CLASS[comboOf(d)]))),
       why: (d) => { const c = comboOf(d); choose(CLASS[c]); pos.combo = c; drawTab(); },
@@ -484,12 +485,13 @@ export function walk(el, o) {
     const said = await words(st);
     facts.push(`Board ${prettyAll(v.board)} (${texture(v.board).join(", ")}).`, said.length ? `Action since ${prettyAll(o.tree.board)}: ${said.join(", ")}.` : "No action yet on this street.",
       `${names[v.player]} to act. Pot ${bb(v.pot)} bb, ${bb(v.toCall)} bb to call, stacks ${names[0]} ${bb(v.stacks[0])}, ${names[1]} ${bb(v.stacks[1])}.`,
-      `Solver, whole range: ${v.acts.map((a, i) => `${bareLabel(a, { pot: v.pot })} ${pct(v.mix[i], 1)}`).join(", ")}. Average EV ${v.ev.toFixed(2)} bb.`);
+      `${v.unpriced ? "Strategy set by the player, not the solver's" : "Solver"}, whole range: ${v.acts.map((a, i) => `${bareLabel(a, { pot: v.pot })} ${pct(v.mix[i], 1)}`).join(", ")}.${v.unpriced ? " It has no EV." : ` Average EV ${v.ev.toFixed(2)} bb.`}`);
+    if (o.tree.lock && !v.unpriced) facts.push(`${names[o.tree.set.player]}'s play on the ${STREETS[o.tree.set.street].toLowerCase()} was set by the player, not by the solver. What follows it is the best answer to that strategy, not equilibrium play.`);
     if (o.tree.lean) facts.push(`This is not equilibrium play: ${names[o.tree.lean.foe]} is modelled as straying from it and ${names[1 - o.tree.lean.foe]} plays the best answer.`);
     const e = await equities(v.reach, v.board).catch(() => null);
     if (e) facts.push(`Equity: ${names[0]} ${pct(e.avg[0], 1)}, ${names[1]} ${pct(e.avg[1], 1)}.`);
     const g = families({ reach: v.reach[v.player], board: v.board, node: v, eq: e?.by[v.player] });
-    for (const x of g.flatMap((f) => [{ ...f, name: `${f.name} (${f.about})` }, ...(f.kinds.length > 1 ? f.kinds : [])])) if (x.freq) facts.push(`${x.name}: ${pct(x.share, 1)} of the range; ${v.acts.map((a, i) => `${bareLabel(a, { pot: v.pot })} ${pct(x.freq[i])}`).join(", ")}; EV ${x.ev.toFixed(2)}${x.eq === null ? "" : `, equity ${pct(x.eq)}`}.`);
+    for (const x of g.flatMap((f) => [{ ...f, name: `${f.name} (${f.about})` }, ...(f.kinds.length > 1 ? f.kinds : [])])) if (x.freq) facts.push(`${x.name}: ${pct(x.share, 1)} of the range; ${v.acts.map((a, i) => `${bareLabel(a, { pot: v.pot })} ${pct(x.freq[i])}`).join(", ")}${v.unpriced ? "" : `; EV ${x.ev.toFixed(2)}`}${x.eq === null ? "" : `, equity ${pct(x.eq)}`}.`);
     [0, 1].forEach((p) => {
       const c = classes({ reach: v.reach[p], board: v.board });
       const top = Math.max(...c.map((x) => x?.weight || 0));
@@ -498,7 +500,7 @@ export function walk(el, o) {
     if (k !== undefined) {
       const mine = members(k).filter((c) => v.reach[v.player][c] > 0 && v.at(c));
       const a = totals(v, v.reach[v.player], mine);
-      if (a) facts.push(`The hand in question is ${className(k)}: ${v.acts.map((x, i) => `${bareLabel(x, { pot: v.pot })} ${pct(a.freq[i])} (EV ${a.evs[i].toFixed(2)})`).join(", ")}.`);
+      if (a) facts.push(`The hand in question is ${className(k)}: ${v.acts.map((x, i) => `${bareLabel(x, { pot: v.pot })} ${pct(a.freq[i])}${v.unpriced ? "" : ` (EV ${a.evs[i].toFixed(2)})`}`).join(", ")}.`);
       if (mine.length > 1) facts.push("By combo: " + mine.map((c) => `${prettyAll([...COMBOS[c]].reverse())} ${v.acts.map((x, i) => `${bareLabel(x, { pot: v.pot })} ${pct(v.at(c).freq[i])}`).join("/")}`).join("; ") + ".");
     }
     facts.push("EVs count from this decision on, so folding is 0. Only the listed bet sizes were allowed.");
