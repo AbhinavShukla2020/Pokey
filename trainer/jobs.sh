@@ -20,7 +20,7 @@ for job in "$@"; do
       node "$R/trainer/index.mjs" ;;
     worth) cd "$R/trainer/engine"
       RUSTFLAGS="-C target-cpu=native" cargo build --release --bin worth --target-dir target/native
-      ./target/native/release/worth ../../bot/data/blueprint.bin ../../bot/data/cache ../web/data/worth.json "${SAMPLES:-6000}" ;;
+      ./target/native/release/worth ../../bot/data/blueprint.bin ../../bot/data/cache ../web/data/worth.json "${SAMPLES:-400000}" ;;
     *) echo "unknown job $job"; exit 1 ;;
   esac
 done
