@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { deal, act, alive, legal, pot, publicLog, fromToken, shuffled, toChips, finalStacks } from "../../web/js/dealer.js";
 import * as bot from "../../web/js/playbot.js";
 import { NodeView, libraryIndex, openFlop } from "../../web/js/tree.js";
-import { parse, names, COMBOS } from "../../web/js/cards.js";
+import { parse, names, classOf, COMBOS } from "../../web/js/cards.js";
 import { load, seeded } from "./engine.mjs";
 import { install, stopWorkers } from "../core/shim.mjs";
 
@@ -206,6 +206,29 @@ test("a call with exactly known odds is priced correctly", async () => {
   // Pot 20 after the bet, call 10: half the time +20, half -10.
   assert.ok(Math.abs(n.hands[0][3][1] - 5) < 0.02, String(n.hands[0][3]));
   assert.ok(n.hands[0][2][1] > 0.99);
+});
+
+test("an open to 4 or 5 bb is graded by the chart for big opens, and opens again the same way", async () => {
+  const { replay, withAnswer } = await import("../../web/js/drills.js");
+  const pf = async (line, opt) => call({ op: "preflop", line, ...opt });
+  const line = ["f", "f", "f"];
+  const chart = await pf(line, { players: 6, big: true });
+  const size = chart.acts.find((x) => x.t === "r").to;
+  assert.ok(size > 3.5, "the big size");
+  for (const to of [400, 500]) {
+    const h = deal(Array(6).fill(10000), { deck: stacked([[null, null], [null, null], [null, null], [null, null], [null, null], parse("AhKd")], []) });
+    line.forEach(() => act(h, "f"));
+    const x = bot.note(table(h, 5), `r${to / 100}`);
+    act(h, { to });
+    await bot.gradePreflop(table(h, 5), x, pf);
+    assert.equal(x.state, "graded", `${to}: ${x.why}`);
+    assert.equal(x.d.acts[x.i].to, size);
+    const k = classOf(...parse("AhKd"));
+    assert.ok(Math.abs(x.d.freq[x.i] - chart.grid[k][x.d.acts.findIndex((y) => y.t === "r")]) < 0.01);
+    const a = bot.toAttempt(x, "h");
+    const d = withAnswer(await replay(a), a);
+    assert.deepEqual([d.acts.length, d.acts[d.did].to, d.note, d.then], [x.d.acts.length, size, undefined, undefined], "opened again");
+  }
 });
 
 test("preflop decisions follow the charts, and odd ones are left ungraded", async () => {
