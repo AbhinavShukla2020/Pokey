@@ -60,8 +60,8 @@ function readClass(t) {
 
 /* ---------- the spot ---------- */
 
-const isNode = (v) => !!v && typeof v.at === "function" && Array.isArray(v.reach);
-const isPre = (v) => !!v && Array.isArray(v.grid) && Array.isArray(v.seats);
+export const isNode = (v) => !!v && typeof v.at === "function" && Array.isArray(v.reach);
+export const isPre = (v) => !!v && Array.isArray(v.grid) && Array.isArray(v.seats);
 export const holeCards = (d) => (d.hero?.cards?.length === 2 ? d.hero.cards : null);
 const heroName = (d) => d.seats[d.hero.seat]?.name || "the player";
 export const optionNames = (d) => d.acts.map((a) => actLabel(a, { pot: d.street ? d.pot : undefined }) + (d.street && a.t === "b" && !a.allin ? ` (${bb(a.to)} bb)` : ""));
@@ -77,7 +77,7 @@ export function opponent(d) {
 }
 
 /** Postflop reach as [combo, weight] pairs for the equity engine. */
-const pairs = (reach) => {
+export const pairs = (reach) => {
   const out = [];
   reach.forEach((w, c) => w > 0.002 && out.push([c, Math.min(1, Math.round(w * 1e3) / 1e3)]));
   return out;
@@ -112,7 +112,7 @@ export function rangeMakeup(reach, board) {
 }
 
 /** How the part of the acting range that passes `test` plays at a postflop decision. */
-function play(view, test) {
+export function play(view, test) {
   const mix = view.acts.map(() => 0);
   const ev = view.acts.map(() => 0);
   const by = new Map();
@@ -239,7 +239,9 @@ export function suggestions(ctx) {
   if (g && g.score < 100) out.push(top === c ? "What makes this spot close?" : `Why is ${opts[top]} better than ${opts[c]}?`);
   else if (top >= 0 && holeCards(d)) out.push(d.freq[top] < 0.85 ? "Why does the solver mix here?" : `Why is ${opts[top]} right here?`);
   const opp = opponent(d);
-  if (opp) out.push(`What does ${opp.name} have here?`);
+  if (opp?.reach || opp?.classes) out.push(`Show me ${opp.name}'s range here`);
+  out.push("Show me a similar hand");
+  if (d.street && d.street < 3) out.push(`Pick a ${STREETS[d.street + 1].toLowerCase()} card I can solve`);
   if (d.toCall > 0 && d.street) out.push("What if the bet was bigger?");
   else if (d.street && d.acts.filter(isAggro).length > 1) out.push("How do I pick a bet size here?");
   if (d.street && d.street < 3) out.push(`Which ${STREETS[d.street + 1].toLowerCase()} cards are good for me?`);
@@ -259,7 +261,7 @@ const MADE = {
 };
 
 /** Turn "top pair", "flush draws", "QQ+" or "AhKd" into a test on combos. */
-function handTest(text, board) {
+export function handTest(text, board) {
   const t = String(text ?? "").trim();
   const w = t.toLowerCase().replace(/[_-]/g, " ").replace(/(straight|flush)es$/, "$1").replace(/s$/, "");
   if (!t || /^(all|everything|whole range|range)$/i.test(t)) return { label: "whole range", test: () => true };
@@ -283,7 +285,7 @@ const mainly = (v, names, ok = () => true) => {
 };
 
 /** Actions of a preflop line, checked: "f", "c", "x", "r2.5" or "a". */
-function readLine(v) {
+export function readLine(v) {
   const list = Array.isArray(v) ? v.map(String) : String(v ?? "").split(/[\s,]+/).filter(Boolean);
   if (list.length > 30) throw new Error("That line is too long.");
   return list.map((t) => {
@@ -292,7 +294,7 @@ function readLine(v) {
     return x;
   });
 }
-const lineAct = (a) => (a.allin && isAggro(a) ? "a" : isAggro(a) ? "r" + a.to : a.t);
+export const lineAct = (a) => (a.allin && isAggro(a) ? "a" : isAggro(a) ? "r" + a.to : a.t);
 
 async function askPreflop(line, { hand, players = 6, stack } = {}) {
   const { preflop } = await import("./engine.js");
@@ -314,7 +316,7 @@ async function askPreflop(line, { hand, players = 6, stack } = {}) {
 }
 
 /** Where the decision sits in a solved tree, from its key ("btn-bb-Kd8c5h|0.1.Th"). */
-async function treeOf(d) {
+export async function treeOf(d) {
   if (d.tree && Array.isArray(d.steps)) return { tree: d.tree, steps: d.steps };
   const [id, steps] = String(d.key || "").split("|");
   const { libraryIndex, openFlop } = await import("./tree.js");
@@ -472,4 +474,5 @@ export const toolSay = (name, input = {}) => ({
   preflop_lookup: "Looking up a preflop spot",
   equity: "Working out equity",
   create_drill: "Setting up a drill",
+  check_visual: "Preparing a picture",
 }[name] || "Checking the solver");
