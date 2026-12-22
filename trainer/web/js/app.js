@@ -26,6 +26,7 @@ const SCREENS = {
   learn: ["Learn", () => import("./learn.js")],
   progress: ["Progress", () => import("./progress.js")],
   quickfire: ["Quickfire", () => import("./quickfire.js"), "practice"], // reached from the screen named last
+  play: ["Play", () => import("./play.js"), "practice"],
   more: ["More", () => import("./more.js")],
 };
 
@@ -55,13 +56,33 @@ async function route() {
   fill(main, el);
   main.scrollTop = 0;
   scrollTo(0, 0);
+  // A slow connection should not look like an empty page.
+  const slow = setTimeout(() => !el.firstChild && fill(el, h("div.load", { role: "status" }, h("p", "Opening"))), 400);
   try {
     const m = await SCREENS[name][1]();
-    if (el.isConnected) leave = await m.show(el, opt || {});
+    clearTimeout(slow);
+    if (!el.isConnected) return;
+    const done = await m.show(el, opt || {});
+    // Left again while it was opening: nothing may keep running behind the next screen.
+    if (el.isConnected) leave = done;
+    else done?.();
   } catch (e) {
+    clearTimeout(slow);
     console.error(e);
-    fill(el, h("div.load", h("h2", "This screen could not open"), h("p", String(e.message || e)), h("button.btn", { onclick: () => location.reload() }, "Reload")));
+    if (!el.isConnected) return;
+    const offline = /import|fetch|load/i.test(String(e.message));
+    fill(el, h("div.load", h("h2", "This screen could not open"), h("p", offline ? "Check your connection and reload. Your history is safe." : String(e.message || e)), h("button.btn", { onclick: () => location.reload() }, "Reload")));
   }
+}
+
+/** The tab of the screen already open leads back to its front page; the address alone would not change. */
+function again(e, name) {
+  if (location.hash !== "#" + name || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  try {
+    history.replaceState(null, "", "#" + name);
+  } catch { /* a sandboxed page may not touch history */ }
+  go(name);
 }
 
 function shell() {
@@ -74,7 +95,7 @@ function shell() {
   fill(document.getElementById("app"),
     h("aside", { id: "rail" },
       h("a.brand", { href: "#home" }, h("span.card.small.s-s", h("b", "P"), h("i", "\u2660")), "Pokey"),
-      h("nav", { "aria-label": "Main" }, Object.entries(SCREENS).filter(([, x]) => !x[2]).map(([k, [t]]) => h("a", { href: "#" + k }, icon(k), h("span", t)))),
+      h("nav", { "aria-label": "Main" }, Object.entries(SCREENS).filter(([, x]) => !x[2]).map(([k, [t]]) => h("a", { href: "#" + k, onclick: (e) => again(e, k) }, icon(k), h("span", t)))),
       foot),
     h("main", { id: "main" }));
 }

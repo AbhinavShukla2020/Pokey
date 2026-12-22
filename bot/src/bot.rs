@@ -539,11 +539,34 @@ impl<'a> Bot<'a> {
         if matches!(source, Source::Blueprint | Source::Multiway) && self.foes.iter().any(Option::is_some) {
             self.adjust(&mut mix);
         }
+        // A rushed solve can be badly wrong about rare hands. One mistake is certain without solving.
+        if self.unbeaten() {
+            if let Some(f) = mix.iter().position(|x| x.0 == Action::Fold) {
+                let kept = 1.0 - mix.remove(f).1;
+                if kept > 0.05 {
+                    mix.iter_mut().for_each(|x| x.1 /= kept);
+                } else {
+                    mix.iter_mut().for_each(|x| x.1 = (x.0 == Action::Call) as u8 as f32);
+                }
+            }
+        }
         // Play out the mix, minus slivers that are more likely noise than strategy.
         let top = mix.iter().map(|x| x.1).fold(0.0, f32::max);
         let p: Vec<f32> = mix.iter().map(|x| if x.1 < 0.04 && top > 0.5 { 0.0 } else { x.1 }).collect();
         let action = self.state.legalize(mix[self.rng.pick(&p)].0);
         Decision { action, mix, source }
+    }
+
+    /// After the flop, whether no two cards beat ours on the board as it stands.
+    fn unbeaten(&self) -> bool {
+        if self.board.len() < 3 {
+            return false;
+        }
+        let board = self.board.iter().fold(0, |m, &c| m | bit(c));
+        let used = board | bit(self.cards[0]) | bit(self.cards[1]);
+        let ours = eval(used);
+        let free: Vec<u8> = (0..52).filter(|&c| used & bit(c) == 0).collect();
+        free.iter().enumerate().all(|(i, &a)| free[..i].iter().all(|&b| eval(board | bit(a) | bit(b)) <= ours))
     }
 
     fn lookup(&self) -> Option<(Vec<(Action, f32)>, Source)> {

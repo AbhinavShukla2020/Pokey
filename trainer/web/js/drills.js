@@ -1035,9 +1035,9 @@ export function explain(d, i) {
     else if (gap !== null && gap < 0.005 * Math.max(1, d.pot)) out.push(`This is close: ${ING[best.t]} is worth ${two(d.ev[top])} bb and ${ING[d.acts[other[1]].t]} ${two(other[0])}.`);
     else if (gap !== null) out.push(`${cap(ING[best.t])} is worth ${Math.abs(other[0]) < 0.005 ? `${two(gap)} bb` : `${two(d.ev[top])} bb, ${two(gap)}`} more than ${ING[d.acts[other[1]].t]}.`);
   } else {
-    const run = d.freq.map((x, j) => [x, j]).filter(([x, j]) => x >= 0.1 && j !== top).sort((a, b) => b[0] - a[0])[0];
+    const run = d.freq.map((x, j) => [x, j]).filter(([x, j]) => x >= 0.1 && j !== top).sort((a, b) => b[0] - a[0]);
     const hand = className(classOf(...d.hero.cards));
-    out.push(run ? `The solver mixes with ${hand}: ${L(best)} ${pct(d.freq[top])}, ${L(d.acts[run[1]])} ${pct(run[0])}.` : `The solver ${says(d, best)} with ${hand} ${d.freq[top] > 0.985 ? "every time" : pct(d.freq[top]) + " of the time"}.`);
+    out.push(run.length ? `The solver mixes with ${hand}: ${[[d.freq[top], top], ...run].map(([x, j]) => `${L(d.acts[j])} (${pct(x)})`).join(", ")}.` : `The solver ${says(d, best)} with ${hand} ${d.freq[top] > 0.985 ? "every time" : pct(d.freq[top]) + " of the time"}.`);
   }
   if (made) {
     const have = `You have ${made.label}`;

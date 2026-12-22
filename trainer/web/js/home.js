@@ -83,6 +83,9 @@ function liveHand(onPlayed) {
   let cur = null;
   let chosen = null;
   let count = 0;
+  let changed = 0;
+  // "Next hand" appears where the answers were, so the second half of a double tap must do nothing.
+  const quick = (e) => e.detail > 0 && performance.now() - changed < 300;
   let session = null;
   let alive = true;
   async function next() {
@@ -110,20 +113,21 @@ function liveHand(onPlayed) {
   }
   const more = () => go("practice", { drill: cur.spot.drill });
   function draw() {
+    changed = performance.now();
     const { d, spot } = cur;
     const top = h("div.now-top", h("h1", chosen === null ? "Your turn" : GRADES[grade(d, chosen).grade].label), h("p", chosen === null ? `${spot.title}. ${d.toCall > 0 && d.history.some((x) => /raises/.test(x)) ? `It costs ${bb(d.toCall)} bb to call.` : "100 bb deep, 6 players."}` : solverSay(d)));
     if (chosen !== null) top.firstChild.className = grade(d, chosen).score >= 100 ? "ok" : grade(d, chosen).score >= 60 ? "warn" : "bad";
     top.setAttribute("role", "status");
     const table = pokerTable(d);
     if (chosen === null) {
-      fill(el, top, table, h("div.acts", d.acts.map((a, i) => h("button.act", { type: "button", style: { "--c": actColor(a, d.acts) }, onclick: () => answer(i) }, actLabel(a), a.t === "c" && h("small", `${bb(d.toCall)} bb`)))));
+      fill(el, top, table, h("div.acts", d.acts.map((a, i) => h("button.act", { type: "button", style: { "--c": actColor(a, d.acts) }, onclick: (e) => !quick(e) && answer(i) }, actLabel(a), a.t === "c" && h("small", `${bb(d.toCall)} bb`)))));
       return;
     }
     const tutor = h("span.link-slot");
     import("./tutor.js").then((m) => fill(tutor, m.tutorButton({ kind: "decision", decision: d, chosen }, "Ask the tutor"))).catch(() => {});
     const g = grade(d, chosen);
     if (g.loss >= 0.005) top.lastChild.append(` Your choice costs about ${g.loss.toFixed(2)} bb.`);
-    fill(el, top, table, h("div.wrap.now-next", h("button.btn.main.grow", { type: "button", onclick: next }, "Next hand"), h("button.btn.grow", { type: "button", onclick: more }, count > 2 ? "Keep going in practice" : "Practise this spot")),
+    fill(el, top, table, h("div.wrap.now-next", h("button.btn.main.grow", { type: "button", onclick: (e) => !quick(e) && next() }, "Next hand"), h("button.btn.grow", { type: "button", onclick: (e) => !quick(e) && more() }, count > 2 ? "Keep going in practice" : "Practise this spot")),
       mixBars(d.acts, d.freq, { chosen, ev: settings().showEv ? d.ev : undefined }), tutor);
   }
   const keys = (e) => {
