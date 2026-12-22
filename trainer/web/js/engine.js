@@ -68,9 +68,10 @@ export function preflop(line, opt = {}) {
 
 /**
  * The strategy knows one raise size at each point (two for an open) and reads any other as the nearest. Where a line has
- * a raise more than a quarter away from what was trained, this says so in a sentence for the player; else "".
+ * a raise more than a quarter away from what was trained, this gives {text, lean}: a sentence for the player, and which way the answer is off ("tight" when players should really
+ * continue with fewer hands, "loose" when with more, else ""). Null when every size was trained.
  */
-export async function sizeNote(line, opt = {}, ask = preflop) {
+export async function sizeDoubt(line, opt = {}, ask = preflop) {
   const out = [];
   for (let i = 0; i < line.length; i++) {
     const to = /^r\d/.test(line[i]) ? parseFloat(line[i].slice(1)) : 0;
@@ -80,12 +81,13 @@ export async function sizeNote(line, opt = {}, ask = preflop) {
     const near = known.sort((a, b) => Math.abs(Math.log(a / to)) - Math.abs(Math.log(b / to)))[0];
     if (near && Math.abs(Math.log(near / to)) > 0.25) out.push([to, near]);
   }
-  if (!out.length) return "";
+  if (!out.length) return null;
   const n = (x) => Math.round(x * 10) / 10;
   const up = out.every(([to, near]) => to > near);
   const down = out.every(([to, near]) => to < near);
-  return `The solver was not trained on ${out.length > 1 ? "raises" : "a raise"} to ${out.map(([to]) => n(to)).join(" and ")} bb here and read ${out.length > 1 ? "them" : "it"} as ${out.map(([, near]) => n(near)).join(" and ")}.${up ? " Against the bigger size players should continue with fewer hands than this shows." : down ? " Against the smaller size players should continue with more hands than this shows." : " Read the ranges as a guide."}`;
+  return { lean: up ? "tight" : down ? "loose" : "", text: `The solver was not trained on ${out.length > 1 ? "raises" : "a raise"} to ${out.map(([to]) => n(to)).join(" and ")} bb here and read ${out.length > 1 ? "them" : "it"} as ${out.map(([, near]) => n(near)).join(" and ")}.${up ? " Against the bigger size players should continue with fewer hands than this shows." : down ? " Against the smaller size players should continue with more hands than this shows." : " Read the ranges as a guide."}` };
 }
+export const sizeNote = async (...a) => (await sizeDoubt(...a))?.text || "";
 export const equity = (req) => engine().call({ op: "equity", ...req });
 
 /** Only one spot is in the solver at a time; `key` tells callers whether it is still theirs. */

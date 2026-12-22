@@ -74,9 +74,16 @@ export const worse = (a, b) => ORDER.indexOf(a) - ORDER.indexOf(b);
 
 /**
  * Grade the action at index i. With EVs the loss in bb decides; without them, how often the
- * solver takes the action. An action the solver mixes in is never called wrong.
+ * solver takes the action. An action the solver mixes in is never called wrong. Where the solver read a raise as
+ * another size (`d.lean`, see sizeDoubt in engine.js), straying to the side the real size asks for is no mistake.
  */
 export function grade(d, i) {
+  const g = graded(d, i);
+  const fold = d.acts?.[i]?.t === "f";
+  if (g.score < 60 && ((d.lean === "tight" && fold) || (d.lean === "loose" && !fold))) return { ...g, grade: "inaccuracy", score: 60 };
+  return g;
+}
+function graded(d, i) {
   const f = d.freq[i];
   const top = Math.max(...d.freq);
   if (d.ev) {

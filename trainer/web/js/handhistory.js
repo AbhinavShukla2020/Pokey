@@ -6,11 +6,11 @@ import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { classOf, combo, name, parse, pretty, prettyAll } from "./cards.js";
 import { GRADES, SEATS, STREETS, actLabel, actSay, grade, isAggro, price } from "./model.js";
-import { preflop, sizeNote } from "./engine.js";
+import { preflop, sizeDoubt } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { mixBars } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
-import { flopDistance, headsUp, judgePreflop, lineTo, nearest, readHands, shape, sizesOf, spotName, spread, states, uncalled } from "./hhparse.js";
+import { flopDistance, headsUp, judgeFairly, lineTo, nearest, readHands, shape, sizesOf, spotName, spread, states, uncalled } from "./hhparse.js";
 import { drillFor } from "./learn.js";
 
 const PER_DOC = 40;
@@ -35,7 +35,7 @@ const verdicts = new Map();
 /** All preflop decisions of a hand with the solver's view: [{i, ...judgePreflop}]. */
 const judge = (hand) => {
   const k = keyOf(hand);
-  if (!verdicts.has(k)) verdicts.set(k, Promise.all(mine(hand).map(async (i) => ({ i, ...(await judgePreflop(hand, i, preflop)), doubt: await sizeNote(lineTo(hand, i), { stacks: hand.stacks }).catch(() => "") }))));
+  if (!verdicts.has(k)) verdicts.set(k, Promise.all(mine(hand).map(async (i) => ({ i, ...(await judgeFairly(hand, i, preflop, sizeDoubt)) }))));
   return verdicts.get(k);
 };
 const TONE = { best: "ok", good: "ok", inaccuracy: "warn", mistake: "bad", blunder: "bad" };

@@ -9,7 +9,7 @@
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, name, parse, prettyAll, rank, read, suit } from "./cards.js";
 import { SEATS, STREETS, actLabel, actSay, isAggro, preflopDecision, preflopMix, price } from "./model.js";
-import { equity, preflop, sizeNote } from "./engine.js";
+import { equity, preflop, sizeDoubt, sizeNote } from "./engine.js";
 import { Tree, libraryIndex, openFlop } from "./tree.js";
 import { parseRange } from "./theory.js";
 import { flatten, handKind } from "./leaks.js";
@@ -150,11 +150,12 @@ function gridFreq(pf, k) {
   if (t < 0.97 || q.length < 2 || Math.max(...q) - Math.min(...q) < 0.004) return null;
   return q.map((x) => x / t);
 }
-function preflopSpot(pf, line, stack, cards, drill) {
+async function preflopSpot(pf, line, stack, cards, drill) {
   const freq = gridFreq(pf, classOf(...cards));
   if (!freq || !pf.known) return null;
   const key = preflopKey(line, stack);
-  return preflopDecision(pf, line, cards, { key, title: preflopTitle(pf, stack), drill, freq, stackSize: stack, sig: sigOf(key, cards, 0) });
+  const doubt = await sizeDoubt(line, optOf(stack)).catch(() => null);
+  return preflopDecision(pf, line, cards, { key, title: preflopTitle(pf, stack), drill, freq, stackSize: stack, sig: sigOf(key, cards, 0), ...(doubt && { doubt: doubt.text, lean: doubt.lean }) });
 }
 
 /** Deal a preflop decision from some lines. `hands(cards, board)` can restrict the hand. */
@@ -179,7 +180,7 @@ async function preflopDeal({ id, lines, stacks, hands }, opt) {
     if (!sum(w)) continue;
     const k = draw(w);
     const cs = classCombos(k).filter((c) => !hands || hands(COMBOS[c], []));
-    const d = preflopSpot(pf, line, stack, [...COMBOS[pick(cs)]].reverse(), id);
+    const d = await preflopSpot(pf, line, stack, [...COMBOS[pick(cs)]].reverse(), id);
     if (d) return Object.assign(d, { hard: hard[k] });
   }
   throw new Error(hands && !reached ? "None of those hands reach this spot in the solver's strategy. Try other hands." : "No spot came up. Try again.");
@@ -699,7 +700,7 @@ export async function replay(a, how = {}) {
     const line = path ? path.split(" ") : [];
     const stack = +size || 100;
     const pf = await preflop(line, optOf(stack));
-    const d = pf.over ? null : preflopSpot(pf, line, stack, cards, a.d);
+    const d = pf.over ? null : await preflopSpot(pf, line, stack, cards, a.d);
     if (!d) throw new Error("The solver has no answer for this hand any more.");
     return d;
   }
@@ -741,7 +742,7 @@ export async function similar(a, opt = {}) {
       if (!sum(w)) return was;
       const seen = combo(...a.c);
       const cs = classCombos(draw(w)).filter((x) => x !== seen);
-      return preflopSpot(pf, was.line, was.stackSize, [...COMBOS[pick(cs)]].reverse(), a.d) || was;
+      return (await preflopSpot(pf, was.line, was.stackSize, [...COMBOS[pick(cs)]].reverse(), a.d)) || was;
     }
     const id = a.k.split("|")[0];
     const from = FLOPS.find((e) => e.id === id);

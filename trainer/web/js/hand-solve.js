@@ -15,7 +15,7 @@ import { closest, gradeFlop, gradePreflop, libraryRanges, matchFlop, note, walkF
 import { nearest, sizesOf } from "./hhparse.js";
 import { rangeMakeup } from "./tutor-facts.js";
 import { manyway } from "./tutor-why.js";
-import { preflop as askChart, sizeNote, start } from "./engine.js";
+import { preflop as askChart, sizeDoubt, start } from "./engine.js";
 import { NodeView, Tree, libraryIndex, openFlop } from "./tree.js";
 import { actions, follow, money, says, stakesOf } from "./hand.js";
 
@@ -149,8 +149,9 @@ export class HandSolve {
         const d = x.n.d;
         if (even && hand.stacks[0] !== 100) d.key += "|" + hand.stacks[0];
         if (!even || hand.n !== 6) delete d.line, (d.key = "hand|" + x.at);
-        const doubt = await sizeNote(x.n.line, { stacks: hand.stacks }, this.chart).catch(() => "");
-        this.done(x, d, x.n.i, "chart", { why: [x.n.why, doubt].filter(Boolean).join(" ") });
+        const doubt = await sizeDoubt(x.n.line, { stacks: hand.stacks }, this.chart).catch(() => null);
+        if (doubt) Object.assign(d, { doubt: doubt.text, lean: doubt.lean });
+        this.done(x, d, x.n.i, "chart", { why: [x.n.why, doubt?.text].filter(Boolean).join(" ") });
       }
       if (this.gone) return;
     }

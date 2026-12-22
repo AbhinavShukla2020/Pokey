@@ -336,6 +336,15 @@ export async function judgePreflop(hand, i, preflop) {
   return { decision: d, chosen: k, grade: grade(d, k), size: off && (off > 1.25 || off < 0.8) ? { yours: a.to, solver: d.acts[k].to } : null };
 }
 
+/** judgePreflop() with the doubt about raise sizes the solver does not know. `ask` is sizeDoubt of engine.js. */
+export async function judgeFairly(hand, i, preflop, ask) {
+  const x = await judgePreflop(hand, i, preflop);
+  const doubt = await ask(lineTo(hand, i), { stacks: hand.stacks }, preflop).catch(() => null);
+  if (!doubt) return x;
+  if (x.grade) x.grade = grade(Object.assign(x.decision, { doubt: doubt.text, lean: doubt.lean }), x.chosen);
+  return { ...x, doubt: doubt.text };
+}
+
 /** "BTN facing a raise from CO" */
 export function spotName(hand, i) {
   const names = SEATS[hand.n];

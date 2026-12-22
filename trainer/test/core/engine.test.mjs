@@ -404,3 +404,18 @@ test("a raise size the strategy does not know is owned up to", async () => {
   assert.match(await say("f f f r2.5 f r6"), /raise to 6 bb .* more hands/);
   assert.equal(await say("f f f r2.5 f r10", { players: 6, stack: 100 }), "");
 });
+
+test("folding a bit more against a bigger raise than the trained one is no mistake", async () => {
+  const M = await import("../../web/js/model.js");
+  const line = "f f f r2.5 f r13.5".split(" ");
+  const pf = await E.preflop(line, {});
+  const k = pf.grid.findIndex((q) => q && q[0] < 0.02 && q[1] > 0.9); // a hand that always calls against 10
+  assert.ok(k >= 0);
+  const d = M.preflopDecision(pf, line, C.COMBOS[C.classCombos(k)[0]]);
+  assert.equal(M.grade(d, 0).score, 25);
+  const doubt = await E.sizeDoubt(line);
+  assert.equal(doubt.lean, "tight");
+  assert.equal(M.grade({ ...d, lean: doubt.lean }, 0).grade, "inaccuracy");
+  assert.equal(M.grade({ ...d, lean: doubt.lean }, 1).grade, "best");
+  assert.equal(M.grade({ ...d, lean: "loose" }, 0).score, 25);
+});

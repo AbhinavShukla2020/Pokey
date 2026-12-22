@@ -2,8 +2,8 @@
 // told and how decisions are graded in playbot.js. This file is the table on the screen.
 import { h, fill, bb, signed, toast, uid, clamp } from "./util.js";
 import { read } from "./cards.js";
-import { SEATS, STREETS, GRADES, actLabel, actSay, price as priceOf } from "./model.js";
-import { preflop, sizeNote, start } from "./engine.js";
+import { SEATS, STREETS, GRADES, actLabel, actSay, grade, price as priceOf } from "./model.js";
+import { preflop, sizeDoubt, start } from "./engine.js";
 import { libraryIndex, openFlop, NodeView } from "./tree.js";
 import { mixBars } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
@@ -404,8 +404,10 @@ function openRoom(root, leave) {
     const done = () => (settled(x, g), refresh());
     const n = x.d.seats.filter((s) => !s.folded).length;
     if (x.street === 0) bot.gradePreflop(g, x, preflop).then(async () => {
-      const doubt = x.state === "graded" && (await sizeNote(x.line, { stacks: g.h.start.map(inBB) }).catch(() => ""));
-      if (doubt) x.why = `${x.why} ${doubt}`.trim();
+      const doubt = x.state === "graded" && (await sizeDoubt(x.line, { stacks: g.h.start.map(inBB) }).catch(() => null));
+      if (!doubt) return;
+      const fair = grade(Object.assign(x.d, { doubt: doubt.text, lean: doubt.lean }), x.i);
+      Object.assign(x, { grade: fair.grade, loss: fair.loss, why: `${x.why} ${doubt.text}`.trim() });
     }).catch(() => Object.assign(x, { state: "none", why: "The charts could not be read." })).then(done);
     else if (n > 2) bot.markRest([x], () => true), done();
     else if (x.street === 1 && !g.lib) bot.markRest([x], () => false), done();
