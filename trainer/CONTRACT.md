@@ -33,6 +33,13 @@ file; each does some of the turn cards, and they only exchange messages (shared 
 hosted page cannot set). Where helpers cannot start, or fail, one worker does it all, more slowly. The engine is built for
 WebAssembly SIMD: Safari 16.4, Chrome 91, Firefox 89 or later.
 
+**Wide screens**: `css/desk.css` is linked last with `media="(min-width: 900px)"` and holds everything that is only for a computer: the
+control sizes for a mouse (36 px, `pointer: fine`; a tablet keeps 44), and from 981 px the layouts. Phone rules stay in the screens' own files.
+Screens that load their own stylesheet (`play`, `quickfire`, `more`) come after it, so rules for them there need a stronger selector.
+**The chart** (`js/grid.js`): a hand out of the range sinks into the page (`.off`), a hand folded 85% or more is pale (`.folds`; `loud: true` in
+a cell keeps it strong), a hand of which less than a third is left has an ink label (`.part`). Fills mixed with `var(--panel)` get the
+chart's own slate there. `test/theme/contrast.test.mjs` checks the labels, and that red-green and blue-blind players can tell the actions apart.
+
 Money is in big blinds. Preflop lines are arrays from the first player to act: `["f","f","f","r2.5","f","c"]`
 (`f` fold, `c` call or limp, `x` check, `r2.5` raise to, `a` all-in). 6-max seats: 0 SB, 1 BB, 2 UTG, 3 HJ, 4 CO, 5 BTN. At eight: 0 SB, 1 BB,
 2 UTG, 3 UTG1, 4 LJ, 5 HJ, 6 CO, 7 BTN; at seven without UTG1. A preflop answer is stored under `pf|line`, `pf|line|stack` or, at any table
@@ -63,10 +70,15 @@ chart is out of order by more than `ROUGH` (`disorder` in `tutor-facts.js`) is n
   definition of value, bluff and protection that Study and the tutor also use). Every sentence it can write has a rule in
   `test/tutor/claims.mjs`, which works the numbers out again from the solution; `claims.test.mjs` fails on a false sentence and on one
   without a rule. Larger samples: `claims-sample.mjs`, then `FLOPS=<folder> node trainer/test/tutor/claims.mjs`.
+  Before the flop the reason comes from `js/preflop-why.js` (`meetPre(d)`, awaited there too; `becausePre(d)`), and
+  `test/tutor/pre-rules.mjs` holds the rules (`node trainer/test/tutor/pre-claims.mjs [all | false | KIND] [hands] [lines] [tables]`).
+  Sentences about what a choice earns appear only where `data/worth.json` has the line. After new charts run both checks again.
+  `js/told.js` picks among rules that fit a hand equally well the one read longest ago: `told(d, code, [[id, text]])`.
   `tip` must be true of the decision it stands under: what it advises is what the solver does there, and it names a draw, a pair or an
   all-in only when there is one. `test/tutor/reason-faults.mjs` checks this without using `why.js`; `node trainer/test/tutor/reasons.mjs
-  [per drill] [seed]` deals decisions from every drill and prints their reasons for reading. `chartFamily(d)` and `clash(view, class)`
-  in `tutor-facts.js`: hands of the same kind on the chart, and whether the chart contradicts itself (then nothing is explained or graded).
+  [per drill] [seed]` deals decisions from every drill and prints their reasons for reading. `chartFamily(d)` and
+  `outOfOrder(view, class)` in `tutor-facts.js`: hands of the same kind on the chart, and the neighbour a hand contradicts (then it is
+  called uncertain, not explained, and not dealt in practice).
 * `js/hand.js`: a hand the player brings, as plain data; `follow`, `problem`, `vary`, `assemble`. `js/hand-solve.js` works out each
   decision and always says which part of the solver answered and how exact it is. `go("tutor", {hand})` opens a chat about one.
 * Chats are drawn only through `bubble` and `liveView` in `js/tutor.js`, so anything added there shows everywhere.

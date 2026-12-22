@@ -45,3 +45,41 @@ for (const [name, t] of Object.entries(themes)) {
   });
   test(`${name}: cards`, () => ["ss", "sh", "sd", "sc"].forEach((s) => atLeast(c(s), c("face"), 4.5, s)));
 }
+
+/* ---------- colour-blind players ---------- */
+
+// How a colour looks without one kind of cone (Machado, Oliveira and Fernandes 2009, complete loss), and how far apart two of them are in Lab.
+const EYES = {
+  "red-blind": [0.152286, 1.052583, -0.204868, 0.114503, 0.786281, 0.099216, -0.003882, -0.048116, 1.051998],
+  "green-blind": [0.367322, 0.860646, -0.227968, 0.280085, 0.672501, 0.047413, -0.01182, 0.04294, 0.968881],
+  "blue-blind": [1.255528, -0.076749, -0.178779, -0.078411, 0.930809, 0.147602, 0.004733, 0.691367, 0.3039],
+};
+const lab = (rgb, m) => {
+  const v = rgb.map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+  const [r, g, b] = [0, 1, 2].map((i) => Math.max(0, m[3 * i] * v[0] + m[3 * i + 1] * v[1] + m[3 * i + 2] * v[2]));
+  const f = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const [x, y, z] = [f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505), f(0.2126 * r + 0.7152 * g + 0.0722 * b), f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089)];
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+};
+for (const [who, m] of Object.entries(EYES)) test(`${who}: actions look different`, () => {
+  const c = (k) => channels(themes.light[k]);
+  const pairs = [["fold", "call"], ["fold", "bet1"], ["call", "bet1"], ["call", "bet2"], ["call", "bet3"], ["bet1", "bet2"], ["bet2", "bet3"], ["bet3", "jam"]];
+  for (const [a, b] of pairs) {
+    const d = Math.hypot(...lab(c(a), m).map((x, i) => x - lab(c(b), m)[i]));
+    // Folding and calling lie side by side in a chart, and so do sizes of one bet; a call taken for a bet would be the worst mistake.
+    const min = a === "call" ? 20 : 14;
+    assert.ok(d >= min, `${a} and ${b} are ${d.toFixed(1)} apart, need ${min}`);
+  }
+});
+
+const chart = {};
+for (const [, name, light, dark] of css.slice(css.indexOf(".grid13{")).split("}")[0].matchAll(/--([\w-]+):light-dark\((#\w+),(#\w+)\)/g)) chart[name] = [light, dark];
+test("chart: every label can be read", () => {
+  for (const i of [0, 1]) {
+    const on = (a, b, min) => assert.ok(contrast(channels(a), channels(b)) >= min, `${["light", "dark"][i]}: ${a} on ${b} is ${contrast(channels(a), channels(b)).toFixed(2)}, needs ${min}`);
+    on("#ffffff", chart.panel[i], 4.5);
+    on(chart["out-ink"][i], chart.out[i], 4.5);
+    on(chart["part-ink"][i], chart.part[i], 4.5);
+    on(chart["pale-ink"][i], chart.pale[i], 4.5);
+  }
+});

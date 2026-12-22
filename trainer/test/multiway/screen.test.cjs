@@ -26,7 +26,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       const r = await p.evaluate(() => {
         const box = document.querySelector("main") || document.body;
         const seen = (e) => e.getClientRects().length > 0;
-        const small = [...box.querySelectorAll("[class^=mw] button, button[class^=mw]")].filter(seen).filter((e) => !e.closest(".grid13") && e.getBoundingClientRect().height < 43.5).map((e) => e.className + " " + e.innerText);
+        // 44 px for a thumb; a mouse on a wide screen gets the 36 px of css/desk.css.
+        const least = matchMedia("(min-width:900px) and (pointer:fine)").matches ? 35.5 : 43.5;
+        const small = [...box.querySelectorAll("[class^=mw] button, button[class^=mw]")].filter(seen).filter((e) => !e.closest(".grid13") && e.getBoundingClientRect().height < least).map((e) => e.className + " " + e.innerText);
         const bad = /NaN|undefined|\bnull\b|Infinity/.exec(box.innerText)?.[0];
         return { wide: document.documentElement.scrollWidth - innerWidth, small, bad };
       });

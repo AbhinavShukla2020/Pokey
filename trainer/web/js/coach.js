@@ -248,7 +248,7 @@ export function coachPanel(ctx, { score = 100, auto = true } = {}) {
     });
     fill(body, asked && h("p.co-react", asked.ok ? h("b.ok", "Yes. ") : h("b.warn", "Not quite. "), unit().text(asked.after)), reasons, part.el);
   }
-  rangeEquity(d).then(() => !gone && part && say());
+  rangeEquity(d, () => !gone).then(() => !gone && part && say());
   flips(d).then((t) => t && (flip.textContent = unit().text(t))).catch(() => {});
 
   const q = opt.socratic ? quiz(d) : null;
