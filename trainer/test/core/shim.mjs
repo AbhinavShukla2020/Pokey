@@ -1,0 +1,126 @@
+// Lets the browser modules run in Node: a Worker, a fetch for files, and the engine called directly.
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+import { Worker as NodeWorker } from "node:worker_threads";
+
+const boot = `
+const { parentPort, workerData } = require("node:worker_threads");
+const fs = require("node:fs");
+const { fileURLToPath } = require("node:url");
+globalThis.fetch = async (u) => { const b = fs.readFileSync(fileURLToPath(u)); return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }; };
+globalThis.postMessage = (m) => parentPort.postMessage(m);
+parentPort.on("message", (data) => globalThis.onmessage({ data }));
+require("node:vm").runInThisContext(fs.readFileSync(fileURLToPath(workerData), "utf8"));
+`;
+
+/** Every worker made so far; tests may look at `sent` and must call `stopWorkers()` at the end. */
+export const workers = [];
+export class Worker {
+  constructor(url) {
+    this.sent = [];
+    this.w = new NodeWorker(boot, { eval: true, workerData: String(url) });
+    this.w.on("message", (data) => this.onmessage?.({ data }));
+    this.w.on("error", (e) => this.onerror?.({ message: e.message }));
+    workers.push(this);
+  }
+  postMessage(m) {
+    this.sent.push(m);
+    this.w.postMessage(m);
+  }
+}
+export const stopWorkers = () => Promise.all(workers.splice(0).map((w) => w.w.terminate()));
+
+export function install() {
+  globalThis.Worker = Worker;
+  globalThis.fetch = async (u) => {
+    try {
+      const b = fs.readFileSync(fileURLToPath(u));
+      return { ok: true, status: 200, json: async () => JSON.parse(b), arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) };
+    } catch {
+      return { ok: false, status: 404, json: async () => ({}), arrayBuffer: async () => new ArrayBuffer(0) };
+    }
+  };
+}
+
+/** A fresh engine called in this thread, the way worker.js calls it. A crash throws. */
+export function rawEngine({ preflop = true } = {}) {
+  const at = (f) => new URL("../../web/data/" + f, import.meta.url);
+  const x = new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(at("engine.wasm"))), { env: { now_ms: () => performance.now() } }).exports;
+  const put = (b) => {
+    const p = x.alloc(b.length);
+    new Uint8Array(x.memory.buffer, p, b.length).set(b);
+    return p;
+  };
+  if (preflop) {
+    const b = fs.readFileSync(at("preflop.bin"));
+    if (!x.load(put(b), b.length)) throw new Error("preflop data did not load");
+  }
+  return (req) => {
+    const b = new TextEncoder().encode(typeof req === "string" ? req : JSON.stringify(req));
+    const p = put(b);
+    const r = BigInt.asUintN(64, x.call(p, b.length));
+    x.free(p, b.length);
+    const [q, n] = [Number(r >> 32n), Number(r & 0xffffffffn)];
+    const s = new TextDecoder().decode(new Uint8Array(x.memory.buffer, q, n));
+    x.free(q, n);
+    return JSON.parse(s);
+  };
+}
+
+/** Repeatable random numbers in 0..1. */
+export function rng(seed) {
+  let a = seed >>> 0;
+  const f = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  f.int = (n) => Math.floor(f() * n);
+  f.deal = (n, dead = []) => {
+    const out = [];
+    while (out.length < n) {
+      const c = f.int(52);
+      if (!out.includes(c) && !dead.includes(c)) out.push(c);
+    }
+    return out;
+  };
+  return f;
+}
+
+/**
+ * The tests' own evaluator, sharing no code with the app: tries every five-card subset.
+ * Returns [category, ...tie breakers]; category 0 high card .. 8 straight flush. A card is rank * 4 + suit.
+ */
+function five(cs) {
+  const r = cs.map((c) => Math.floor(c / 4)).sort((a, b) => b - a);
+  const groups = [...new Set(r)].map((x) => [r.filter((y) => y === x).length, x]).sort((a, b) => b[0] - a[0] || b[1] - a[1]);
+  const shape = groups.map((g) => g[0]).join("");
+  const order = groups.map((g) => g[1]);
+  const flush = cs.every((c) => c % 4 === cs[0] % 4);
+  let high = -1;
+  if (shape === "11111") high = r[0] - r[4] === 4 ? r[0] : r.join() === "12,3,2,1,0" ? 3 : -1;
+  if (high >= 0) return [flush ? 8 : 4, high];
+  if (shape === "41") return [7, ...order];
+  if (shape === "32") return [6, ...order];
+  if (flush) return [5, ...order];
+  return [{ 311: 3, 221: 2, 2111: 1, 11111: 0 }[shape], ...order];
+}
+export const compare = (a, b) => {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) if (a[i] !== b[i]) return (a[i] ?? -1) - (b[i] ?? -1);
+  return 0;
+};
+export function best(cs) {
+  let top;
+  const pick = (at, chosen) => {
+    if (chosen.length === 5) {
+      const v = five(chosen);
+      if (!top || compare(v, top) > 0) top = v;
+      return;
+    }
+    for (let i = at; i <= cs.length - (5 - chosen.length); i++) pick(i + 1, [...chosen, cs[i]]);
+  };
+  pick(0, []);
+  return top;
+}

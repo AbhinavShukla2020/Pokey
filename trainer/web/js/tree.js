@@ -43,17 +43,29 @@ class NodeView {
     const mix = this.acts.map(() => 0);
     let tot = 0;
     let ev = 0;
+    let deals = 0;
+    // The average value counts each hand as often as it is dealt against the other range (blockers).
+    const foe = this.reach[1 - p];
+    const by = new Float64Array(52);
+    let all = 0;
+    for (let c = 0; c < NC; c++) if (foe[c]) {
+      all += foe[c];
+      by[COMBOS[c][0]] += foe[c];
+      by[COMBOS[c][1]] += foe[c];
+    }
     for (const [c, h] of this.hands) {
       const w = this.reach[p][c];
+      const d = w * (all - by[COMBOS[c][0]] - by[COMBOS[c][1]] + foe[c]);
       tot += w;
+      deals += d;
       h.freq.forEach((f, i) => {
         mix[i] += w * f;
-        ev += w * f * h.ev[i];
+        ev += d * f * h.ev[i];
       });
     }
     this.combos = tot;
     this.mix = mix.map((x) => x / (tot || 1));
-    this.ev = ev / (tot || 1);
+    this.ev = ev / (deals || 1);
   }
   at(c) {
     return this.hands.get(c) || null;
@@ -97,6 +109,7 @@ export class Tree {
   constructor(src) {
     this.cache = new Map();
     this.stored = new Map();
+    this.busy = new Map();
     if (!(src instanceof ArrayBuffer)) {
       Object.assign(this, { id: "live" + Math.random(), sizes: undefined, rake: undefined }, src);
       this.board = src.board;
@@ -176,7 +189,20 @@ export class Tree {
     return v;
   }
 
-  async solve(key, steps, from, onProgress, again = false) {
+  /** Two callers who want the same spot at once share one solution. */
+  solve(key, steps, from, onProgress, again = false) {
+    const busy = this.busy.get(key);
+    if (busy) {
+      busy.hear.push(onProgress);
+      return busy.run;
+    }
+    const me = { hear: [onProgress] };
+    this.busy.set(key, me);
+    me.run = this.solveNow(key, steps, from, (p) => me.hear.forEach((f) => f?.(p)), again).finally(() => this.busy.delete(key));
+    return me.run;
+  }
+
+  async solveNow(key, steps, from, onProgress, again) {
     if (from.board.length < 4) throw new Error("That flop line is too rare to have been solved.");
     const turn = from.board.length === 4;
     const list = (r) => {
@@ -214,7 +240,8 @@ export class Tree {
       for (let i = 0; i < v.acts.length; i++) if (v.next(i) === "node") await read([...st, i], { ...v.after(i), reach: v.reachAfter(i), board: v.board });
       return v;
     };
-    if (again) for (const k of [...this.cache.keys()]) if (k !== key && k.startsWith(key + ".") && !k.slice(key.length + 1).match(/[cdhs]/)) this.cache.delete(k);
+    const under = key ? key + "." : "";
+    if (again) for (const k of [...this.cache.keys()]) if (k !== key && k.startsWith(under) && !k.slice(under.length).match(/[cdhs]/)) this.cache.delete(k);
     return read(steps, from);
   }
 

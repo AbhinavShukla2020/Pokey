@@ -879,6 +879,9 @@ impl Solver {
         for step in steps {
             match (*step, deal) {
                 (Step::Act(i), None) => {
+                    if i >= n.acts.len() {
+                        return None;
+                    }
                     let s = sigma(n, street, slot)?;
                     let nh = self.hands[n.player].len();
                     reach[n.player].iter_mut().zip(&s[i * nh..]).for_each(|(r, s)| *r *= s);

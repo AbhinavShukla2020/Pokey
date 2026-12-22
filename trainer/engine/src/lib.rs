@@ -24,6 +24,11 @@ fn num(v: &Value, k: &str, or: f64) -> f64 {
     v[k].as_f64().unwrap_or(or)
 }
 
+/// A time limit from the page, kept within reason.
+fn time(v: &Value, or: f64) -> Duration {
+    Duration::from_secs_f64(num(v, "ms", or).clamp(0.0, 600_000.0) / 1000.0)
+}
+
 fn chips(x: f64) -> i32 {
     (x * BB as f64).round() as i32
 }
@@ -122,7 +127,7 @@ impl Engine {
         let bp = self.bp.as_ref().ok_or("the preflop strategy has not been loaded")?;
         let stacks: Vec<i32> = match v["stacks"].as_array() {
             Some(a) => a.iter().map(|x| chips(x.as_f64().unwrap_or(100.0))).collect(),
-            None => vec![chips(num(v, "stack", 100.0)); num(v, "players", 6.0) as usize],
+            None => vec![chips(num(v, "stack", 100.0)); num(v, "players", 6.0).clamp(0.0, 10.0) as usize],
         };
         if !(2..=9).contains(&stacks.len()) || stacks.iter().any(|&x| x < BB) {
             return Err("need 2 to 9 players with at least 1 bb each".into());
@@ -167,6 +172,13 @@ impl Engine {
             }}));
             s.apply(a);
         }
+        let over = s.done || s.street > 0;
+        // Chips behind an all-in that nobody could match go back to their owner.
+        let top = (0..n).max_by_key(|&q| s.total[q]).unwrap();
+        let next = (0..n).filter(|&q| q != top).map(|q| s.total[q]).max().unwrap();
+        let back = if over && s.live() > 1 { s.total[top] - next } else { 0 };
+        s.total[top] -= back;
+        s.stack[top] += back;
         let seats: Vec<Value> = (0..n)
             .map(|q| json!({
                 "stack": bb(s.stack[q]), "bet": bb(if s.street == 0 { s.bet[q] } else { 0 }), "in": bb(s.total[q]),
@@ -174,7 +186,6 @@ impl Engine {
                 "reach": reach[q].iter().map(|&x| round(x, 1e4)).collect::<Vec<_>>(),
             }))
             .collect();
-        let over = s.done || s.street > 0;
         let mut out = json!({
             "over": over, "pot": bb(s.pot()), "seats": seats, "log": log, "known": known, "raises": s.pf_raises,
         });
@@ -265,7 +276,7 @@ impl Engine {
     /// Solve a little longer. Returns how far the result still is from equilibrium.
     fn more(&mut self, v: &Value) -> Res<Value> {
         let s = self.solver.as_mut().ok_or("nothing is being solved")?;
-        let ex = s.solve(num(v, "iters", 25.0) as u32, Duration::from_secs_f64(num(v, "ms", 5000.0) / 1000.0), 0.0);
+        let ex = s.solve(num(v, "iters", 25.0) as u32, time(v, 5000.0), 0.0);
         self.exploit = ex;
         Ok(json!({"iters": s.iters, "exploit": ex, "ev": [round(s.ev(0) / BB as f32, 1e3), round(s.ev(1) / BB as f32, 1e3)]}))
     }
@@ -279,7 +290,7 @@ impl Engine {
             raise: num(v, "raise", 0.0) as f32,
             trust: num(v, "trust", 0.85) as f32,
         };
-        s.exploit(num(v, "foe", 1.0) as usize & 1, l, num(v, "iters", 200.0) as u32, Duration::from_secs_f64(num(v, "ms", 6000.0) / 1000.0));
+        s.exploit(num(v, "foe", 1.0) as usize & 1, l, num(v, "iters", 200.0) as u32, time(v, 6000.0));
         Ok(json!({"iters": s.iters, "ev": [round(s.ev(0) / BB as f32, 1e3), round(s.ev(1) / BB as f32, 1e3)]}))
     }
 
@@ -290,8 +301,8 @@ impl Engine {
             .into_iter()
             .flatten()
             .map(|x| match x {
-                Value::String(c) => parse_cards(c).map(|c| Step::Card(c[0])),
-                x => Ok(Step::Act(x.as_u64().unwrap_or(99) as usize)),
+                Value::String(c) => parse_cards(c)?.first().map(|&c| Step::Card(c)).ok_or("a step names no card".to_string()),
+                x => x.as_u64().map(|i| Step::Act(i as usize)).ok_or("a step must be an action number or a card".into()),
             })
             .collect::<Res<_>>()?;
         let pr = s.probe(&steps).ok_or("that line ends the hand, or leads to a card solved as another suit")?;
@@ -320,6 +331,9 @@ fn equity(v: &Value) -> Res<Value> {
     let (la, lb) = (list(&a), list(&b));
     if la.is_empty() || lb.is_empty() {
         return Err("one of the ranges is empty on this board".into());
+    }
+    if board.len() > 5 || mask(&board).count_ones() as usize != board.len() {
+        return Err("the board needs at most five different cards".into());
     }
     let need = 5 - board.len();
     let deck: Vec<Card> = (0..52).filter(|&c| dead & bit(c) == 0).collect();
@@ -404,9 +418,12 @@ fn equity(v: &Value) -> Res<Value> {
         num_ += a[i] as f64 * win[i];
         den += a[i] as f64 * tot[i];
     }
+    if den <= 0.0 {
+        return Err("these hands share cards, so they cannot meet".into());
+    }
     let full = v["combos"].as_bool().unwrap_or(false);
     Ok(json!({
-        "equity": if den > 0.0 { num_ / den } else { 0.5 },
+        "equity": num_ / den,
         "combos": if full {
             json!(la.iter().filter(|&&i| tot[i] > 0.0).map(|&i| json!([i, round((win[i] / tot[i]) as f32, 1e3)])).collect::<Vec<_>>())
         } else { Value::Null },

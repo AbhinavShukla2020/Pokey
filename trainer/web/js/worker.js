@@ -1,6 +1,7 @@
 // Runs the engine off the main thread. Messages: {id, req} in, {id, res | error} out.
 let x;
 let ready;
+let from; // what to load again after a crash
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
@@ -11,6 +12,7 @@ const put = (b) => {
 };
 
 function call(req) {
+  if (typeof req.board === "string" && req.board.replace(/[\s,]/g, "").length > 10) throw new Error("a board has at most five cards");
   const b = enc.encode(JSON.stringify(req));
   const p = put(b);
   const r = BigInt.asUintN(64, x.call(p, b.length));
@@ -36,6 +38,7 @@ async function boot(m) {
 let stopped = 0;
 onmessage = async ({ data: m }) => {
   if (m.boot) {
+    from = m;
     ready = boot(m);
     ready.then(() => postMessage({ id: 0, res: true }), (e) => postMessage({ id: 0, error: String(e.message || e) }));
     return;
@@ -45,7 +48,8 @@ onmessage = async ({ data: m }) => {
     return;
   }
   try {
-    await ready;
+    // A start that failed (say, on a bad connection) is tried again for each new question.
+    await ready.catch(() => (ready = boot(from)));
     if (m.req.op === "solveTo") {
       // Solve in slices so progress can be shown and a newer request can take over.
       const { target = 0.006, maxMs = 20000, ...q } = m.req;
@@ -62,6 +66,9 @@ onmessage = async ({ data: m }) => {
       postMessage({ id: m.id, res: { ...info, ...r } });
     } else postMessage({ id: m.id, res: call(m.req) });
   } catch (e) {
-    postMessage({ id: m.id, error: String(e.message || e) });
+    // A crash leaves the engine unusable, so start a new one for the next question.
+    const crash = e instanceof WebAssembly.RuntimeError;
+    if (crash) (ready = boot(from)).catch(() => {});
+    postMessage({ id: m.id, error: crash ? "The solver could not handle that spot." : String(e.message || e) });
   }
 };

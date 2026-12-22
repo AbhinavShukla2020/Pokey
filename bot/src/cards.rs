@@ -115,8 +115,8 @@ pub fn parse_range(s: &str) -> Result<Range, String> {
             continue;
         }
         if body.len() == 4 && !body.contains(['-', '+']) {
-            if let Ok(c) = parse_cards(body) {
-                out[combo(c[0], c[1])] = w;
+            if let Some([a, b]) = parse_cards(body).ok().and_then(|c| <[Card; 2]>::try_from(c).ok()).filter(|c| c[0] != c[1]) {
+                out[combo(a, b)] = w;
                 continue;
             }
         }
