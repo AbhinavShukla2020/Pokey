@@ -1,6 +1,6 @@
 // More: calculators, the player's own hands, settings, storage, and what the solver can and cannot do.
 import { h, fill, bb, pct, toast } from "./util.js";
-import { icon } from "./app.js";
+import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { settings, setSetting } from "./settings.js";
 import { pages } from "./pages.js";
@@ -31,12 +31,13 @@ function settingsPart() {
   });
   return h("section", h("h2", "Settings"), h("div.set-list",
     h("label.set-row", h("span", h("b", "Daily goal"), h("span", "Hands you want to practise in a day")), goal),
-    choice("stakes", "Your stakes", "The tutor shapes its advice to them. The solver's answers do not change.", ["NL2", "NL5", "NL10", "NL25", "NL50"].map((x) => [x, x])),
+    choice("stakes", "Your stakes", "The tutor shapes its advice to them. The solver's answers do not change.", [...["NL2", "NL5", "NL10", "NL25", "NL50"].map((x) => [x, x]), ["$1/$2 live", "$1/$2"], ["$2/$5 live", "$2/$5"]]),
     toggle("showEv", "Show values", "What each action is worth in bb (its EV), where the solver has it"),
     toggle("autoNext", "Next hand by itself", "Moves on after a right answer"),
     choice("timer", "Time to decide", "In practice", [[0, "None"], [10, "10 s"], [20, "20 s"], [30, "30 s"]]),
     toggle("askConfidence", "Ask how sure you are", "Shows which wrong ideas you trust most"),
-    toggle("autoExplain", "Explain mistakes at once", "The tutor writes a short reason after each mistake")));
+    choice("coach", "Tutor under your answers", "The reasons from the solver always show. This is when Claude adds to them. It uses your Claude allowance.", [["all", "Every hand"], ["mistakes", "Mistakes"], ["ask", "When asked"]]),
+    toggle("socratic", "Question first", "The tutor asks you one question before it explains")));
 }
 
 /* ---------- data ---------- */
@@ -133,6 +134,7 @@ export function show(el, opt = {}) {
     import("./install.js").then((m) => me === run && m.installHint && fill(install, m.installHint())).catch(() => {});
     fill(el, h("div.head", h("h1", "More")), h("div.more-cols",
       h("div.stackv.wide",
+        h("section.phone-only", h("ul.lessons", h("li", h("button.lesson-row", { type: "button", onclick: () => go("progress") }, h("span.no", icon("progress")), h("span", h("b", "Progress"), h("span.soft", "Your score, habits and costliest mistakes")))))),
         h("section", h("h2", "Your own hands"), h("ul.lessons", link(pg, "hands", "Review my hands", "Paste PokerStars or GGPoker hands and compare them with the solver", HANDS))),
         h("section", h("h2", "Calculators"), h("ul.lessons", TOOLS.map((t) => link(pg, t.id, t.name, t.blurb, t.icon)))),
         h("section", h("h2", "Good to know"), h("ul.lessons", link(pg, "solver", "What the solver is", "Where the answers come from, and their limits", INFO)))),

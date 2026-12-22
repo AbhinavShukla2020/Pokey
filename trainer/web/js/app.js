@@ -15,6 +15,7 @@ const ICONS = {
   leak: "M12 3.5c3 3.9 5.7 6.9 5.7 10.4a5.7 5.7 0 01-11.4 0C6.3 10.4 9 7.4 12 3.5zM9.3 14.3a2.7 2.7 0 002.3 2.5",
   play: "M8 5.2v13.6l10.5-6.8z",
   paste: "M8.5 5h-2A1.5 1.5 0 005 6.5v12A1.5 1.5 0 006.5 20h11a1.5 1.5 0 001.5-1.5v-12A1.5 1.5 0 0017.5 5h-2M9 3.5h6v3H9zM8.5 11h7M8.5 15h5",
+  tutor: "M5.5 4.5h13A1.5 1.5 0 0120 6v9a1.5 1.5 0 01-1.5 1.5H12L7.5 20v-3.5h-2A1.5 1.5 0 014 15V6a1.5 1.5 0 011.5-1.5zM8.5 9h7M8.5 12.3h4.5", send: "M12 20V5M6 11l6-6 6 6",
   bolt: "M13 3L5.5 13.5H11L10 21l8-11h-5.5z", check: "M5 12.5l4.5 4.5L19 7.5", cross: "M6.5 6.5l11 11M17.5 6.5l-11 11", near: "M12 5v9M12 18.5v.2",
 };
 export const icon = (k) => {
@@ -33,12 +34,14 @@ const SCREENS = {
   practice: ["Practice", () => import("./practice.js")],
   study: ["Study", () => import("./study.js")],
   learn: ["Learn", () => import("./learn.js")],
-  progress: ["Progress", () => import("./progress.js")],
+  tutor: ["Tutor", () => import("./tutor-screen.js")],
+  progress: ["Progress", () => import("./progress.js"), "more", true], // true: in the side bar, but under the screen named before it on a phone
   quickfire: ["Quickfire", () => import("./quickfire.js"), "practice"], // reached from the screen named last
   play: ["Play", () => import("./play.js"), "practice"],
   more: ["More", () => import("./more.js")],
 };
 
+const phone = matchMedia("(max-width: 760px)");
 let leave;
 let args;
 /** Open a screen, handing it options: go("practice", {drill: "btn-rfi"}). */
@@ -59,7 +62,7 @@ async function route() {
     console.error(e);
   }
   leave = null;
-  document.querySelectorAll("#rail nav a").forEach((a) => (a.hash === "#" + (SCREENS[name][2] || name) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
+  document.querySelectorAll("#rail nav a").forEach((a) => (a.hash === "#" + (SCREENS[name][2] && !(SCREENS[name][3] && !phone.matches) ? SCREENS[name][2] : name) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   const main = document.getElementById("main");
   const el = h("div", { class: "screen " + name });
   fill(main, el);
@@ -104,7 +107,7 @@ function shell() {
   fill(document.getElementById("app"),
     h("aside", { id: "rail" },
       h("a.brand", { href: "#home" }, h("span.logo", { "aria-hidden": "true" }, h("i")), "Pokey"),
-      h("nav", { "aria-label": "Main" }, Object.entries(SCREENS).filter(([, x]) => !x[2]).map(([k, [t]]) => h("a", { href: "#" + k, onclick: (e) => again(e, k) }, icon(k), h("span", t)))),
+      h("nav", { "aria-label": "Main" }, Object.entries(SCREENS).filter(([, x]) => !x[2] || x[3]).map(([k, [t, , , wide]]) => h("a", { href: "#" + k, class: wide ? "wide-only" : "", onclick: (e) => again(e, k) }, icon(k), h("span", t)))),
       foot),
     h("main", { id: "main" }));
 }

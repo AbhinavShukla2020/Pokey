@@ -316,7 +316,8 @@ export function verdict(x) {
   if (x.state !== "done" || !x.g) return null;
   if (!unsure(x)) return { text: GRADES[x.g.grade].label, tone: x.g.score === 100 ? "ok" : x.g.score >= 60 ? "warn" : "bad" };
   const f = isAggro(x.d.acts[x.chosen]) ? sum(x.d.freq.filter((_, i) => isAggro(x.d.acts[i]))) : x.d.freq[x.chosen];
-  return f >= 0.3 ? { text: "Fits the estimate", tone: "ok" } : x.spread <= 0.25 && f < 0.1 ? { text: "The estimate plays it differently", tone: "warn" } : { text: "Close in the estimate", tone: "" };
+  if (x.spread > 0.25) return { text: "No clear answer", tone: "" };
+  return f >= 0.3 ? { text: "Fits the estimate", tone: "ok" } : f < 0.1 ? { text: "The estimate plays it differently", tone: "warn" } : { text: "Close in the estimate", tone: "" };
 }
 /** "call 78%, raise to $24 22%" */
 export const mixWords = (hand, x) => x.d.acts.map((a, i) => [a, x.d.freq[i]]).filter((q) => q[1] >= 0.02).sort((a, b) => b[1] - a[1]).map(([a, f]) => `${optionWord(hand, a)} ${pct(f)}`).join(", ");
