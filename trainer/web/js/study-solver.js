@@ -1,11 +1,13 @@
 // Custom solver: any two ranges on any turn or river, solved here, and how to beat players who stray.
-import { h, fill, bb, pct, signed, pick } from "./util.js";
-import { COMBOS, className, name, parse, pretty } from "./cards.js";
-import { SEATS, actColor, actLabel } from "./model.js";
+import { h, fill, ago, bb, pct, pick } from "./util.js";
+import { COMBOS, name, parse, pretty, prettyAll } from "./cards.js";
+import { SEATS } from "./model.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { card, tableTop } from "./table.js";
-import { classes, combosIn, postSpec, seg, spread } from "./study-kit.js";
-import { MATCHUPS, editRange, parseRange, presetLine, rangePreview } from "./rangepicker.js";
+import { combosIn, postSpec, resolve, seg, spread } from "./study-kit.js";
+import { before } from "./study-columns.js";
+import { compareWith } from "./study-lock.js";
+import { MATCHUPS, editRange, parseRange, presetLine, rangePreview, rangeText } from "./rangepicker.js";
 import { deckPicker, walk } from "./study-walk.js";
 
 /** How the usual opponents stray from equilibrium: shifts in log-odds (see engine.leanAgainst). */
@@ -17,21 +19,36 @@ export const FOES = {
 /** Whether tree.js can solve a flop from nothing. The form offers three-card boards once this is true. */
 const FLOPS = false;
 const FEWEST = FLOPS ? 3 : 4;
+const FLOP = [0.25, 0.33, 0.5, 0.75, 1];
+const RAISE = [0.5, 0.75, 1, 1.5];
 const TURN = [0.33, 0.5, 0.75, 1, 1.5];
 const RIVER = [0.33, 0.5, 0.75, 1, 1.3, 2];
 const toRange = (r) => (typeof r === "string" ? parseRange(r).range : r?.length === 169 ? spread(r) : r && Float32Array.from(r)) || null;
+
+/** Fields of a spot and the engine's names for them. Both players share each list. */
+const SIZES = [["flop", "flopBet"], ["flopRaise", "flopRaise"], ["turn", "turnBet"], ["turnRaise", "turnRaise"], ["river", "riverBet"], ["riverRaise", "riverRaise"]];
+const START = { flop: [0.33, 0.75], flopRaise: [0.75], turn: [0.5, 1], turnRaise: [0.75], river: [0.75], riverRaise: [0.75] };
+/** Solves of this session, newest first: {id, s, tree, t}. */
+let solves = [];
+const KEEP = 6;
+const list = (l) => l.map((x) => pct(x)).join(", ") || "none";
+const streets = (s) => ["flop", "turn", "river"].slice(s.board.length - 3);
+const inWords = (s) => `${prettyAll(s.board)}, pot ${bb(s.pot)}, ${streets(s).map((k) => `${k} ${list(s[k])}`).join(", ")}${s.rake ? "" : ", no rake"}`;
 
 let kept = null; // the last spot set up, for as long as the app is open
 
 /**
  * opt: {board, pot, stacks: [oop, ip], ranges: [oop, ip] as text, 169 or 1326 weights, names, title,
- *       rake, sizes, solve: true to start at once, steps, combo, foe, hero}
+ *       line, conf: the preflop line that led here, rake, sizes, solve: true to start at once, steps, combo, foe, hero}
  */
 export async function show(el, opt, ctx) {
   let w = null;
+  let leaving = false;
+  const past = solves.find((x) => x.id === opt.again);
+  if (past) Object.assign(opt, { spot: { ...past.s }, solve: true, again: undefined, tree: past.tree });
   const given = opt.ranges || opt.board || opt.pot;
   if (!opt.spot) {
-    const base = (!given && kept) || { board: parse("Kd8c5h2s"), names: ["OOP", "IP"], title: "Custom spot", rake: true, turn: [0.5, 1], river: [0.75] };
+    const base = (!given && kept) || { board: parse("Kd8c5h2s"), names: ["OOP", "IP"], title: "Custom spot", rake: true, ...START };
     const s = (opt.spot = { ...base });
     if (!given && kept) { /* carry on with the last spot */ }
     else if (!opt.ranges) await preset(s, 0, MATCHUPS[0]);
@@ -49,13 +66,13 @@ export async function show(el, opt, ctx) {
     if (opt.pot) s.pot = opt.pot;
     if (opt.stacks) s.stacks = [...opt.stacks];
     if (opt.rake !== undefined) s.rake = opt.rake !== "none" && !!opt.rake;
-    if (opt.sizes?.turnBet) s.turn = opt.sizes.turnBet;
-    if (opt.sizes?.riverBet) s.river = opt.sizes.riverBet;
+    for (const [k, e] of SIZES) if (opt.sizes?.[e]) s[k] = opt.sizes[e];
+    if (opt.ranges) Object.assign(s, { line: opt.line, conf: opt.conf });
   }
   const s = opt.spot;
   if (opt.solve || opt.steps) solve();
   else setup();
-  return () => w?.stop();
+  return () => ((leaving = true), w?.stop());
 
   function setup() {
     w?.stop();
@@ -72,7 +89,8 @@ export async function show(el, opt, ctx) {
       const n = s.board.length;
       const empty = s.ranges.findIndex((r) => combosIn(r, s.board) < 0.05);
       const money = s.pot > 0 && s.stacks.every((x) => x > 0);
-      btn.disabled = n < FEWEST || empty >= 0 || !money || !s.turn.length || !s.river.length;
+      const bets = streets(s).every((k) => s[k].length);
+      btn.disabled = n < FEWEST || empty >= 0 || !money || !bets;
       btn.textContent = n === 5 ? "Solve the river" : n === 4 ? "Solve the turn" : n === 3 && FLOPS ? "Solve the flop" : "Solve";
       const say = (...x) => fill(warn, h("div.notice", ...x));
       if (n < FEWEST) {
@@ -80,7 +98,7 @@ export async function show(el, opt, ctx) {
           n === 3 && h("button.btn.small", { type: "button", onclick: () => openLibrary() }, "Open solved flops"));
       } else if (empty >= 0) say(h("p", `${s.names[empty]}'s range has no hands left on this board.`));
       else if (!money) say(h("p", "The pot and both stacks must be more than zero."));
-      else if (!s.turn.length || !s.river.length) say(h("p", "Choose at least one bet size for each street."));
+      else if (!bets) say(h("p", "Choose at least one bet size for each street."));
       else fill(warn, h("p.soft.small", ["Up to a minute, since every turn and river is worked out too. You see how close it is as it goes.", "Up to 20 seconds. You see how close it is as it goes.", "A few seconds."][n - 3]));
     };
     const openLibrary = async () => {
@@ -112,6 +130,7 @@ export async function show(el, opt, ctx) {
       fill(deck, deckPicker({ on: s.board, onPick: flip }));
       if (y) deck.querySelector(`[aria-label="${y}"]`)?.focus();
       check();
+      drawSizes();
     };
     const tools = h("div.tools", typed, h("button.btn", { type: "button", onclick: () => { s.board = []; drawBoard(); } }, "Clear"),
       h("button.btn", { type: "button", onclick: () => {
@@ -145,18 +164,38 @@ export async function show(el, opt, ctx) {
 
     const sizes = (title, all, key, most) => {
       const box = h("div.wrap", { role: "group", "aria-label": title });
-      const draw = () => fill(box, all.map((x) => h("button.chip-btn", { type: "button", "aria-pressed": String(s[key].includes(x)), onclick: () => {
+      const own = h("input", { type: "number", inputmode: "numeric", min: "10", max: "400", placeholder: "Other %", "aria-label": `${title}: another size in percent of the pot` });
+      const flip = (x) => {
         if (s[key].includes(x)) s[key] = s[key].filter((y) => y !== x);
         else s[key] = [...s[key].slice(-(most - 1)), x].sort((a, b) => a - b);
         draw();
         check();
         drawTree();
-      } }, pct(x))));
+      };
+      own.addEventListener("change", () => {
+        const x = Math.round(Math.min(400, Math.max(10, parseFloat(own.value) || 0))) / 100;
+        const has = own.value !== "" && s[key].includes(x);
+        own.value = "";
+        if (x >= 0.1 && !has) flip(x);
+      });
+      const draw = () => fill(box, [...new Set([...all, ...s[key]])].sort((a, b) => a - b).map((x) => h("button.chip-btn", { type: "button", "aria-pressed": String(s[key].includes(x)), onclick: () => flip(x) }, pct(x))), own);
       draw();
-      return h("div", h("p.small", title), box);
+      return h("div.size-row", h("p.small", title), box);
     };
     const tree = h("summary");
-    const drawTree = () => fill(tree, h("b", "Bet sizes and rake"), h("span.soft.num", `Turn ${s.turn.map((x) => pct(x)).join(", ") || "none"}. River ${s.river.map((x) => pct(x)).join(", ") || "none"}. ${s.rake ? "Rake 5%" : "No rake"}`));
+    const sizeBox = h("div.stackv");
+    const drawTree = () => fill(tree, h("b", "Bet sizes and rake"), h("span.soft.num", `${streets(s).map((k) => `${k[0].toUpperCase() + k.slice(1)} ${list(s[k])}`).join(". ")}. ${s.rake ? "Rake 5%" : "No rake"}`));
+    let shownFor = 0;
+    // Only the streets still to be played have sizes to choose.
+    const drawSizes = () => {
+      drawTree();
+      const from = Math.max(FEWEST, Math.min(5, s.board.length || FEWEST));
+      if (shownFor === from) return;
+      shownFor = from;
+      fill(sizeBox, from < 4 && [sizes("Flop bets, up to two", FLOP, "flop", 2), sizes("Flop raises, up to two", RAISE, "flopRaise", 2)],
+        from < 5 && [sizes("Turn bets, up to three", TURN, "turn", 3), sizes("Turn raises, up to two", RAISE, "turnRaise", 2)],
+        sizes("River bets, up to three", RIVER, "river", 3), sizes("River raises, up to two", RAISE, "riverRaise", 2));
+    };
 
     const from = h("select", { "aria-label": "Start from a preflop spot" }, h("option", { value: "" }, "Start from a preflop spot"), MATCHUPS.map(([t], i) => h("option", { value: String(i) }, t)));
     if (s.preset !== undefined) from.value = String(s.preset);
@@ -169,14 +208,14 @@ export async function show(el, opt, ctx) {
     drawBoard();
     drawRanges();
     drawCash();
-    drawTree();
     fill(el, h("div.setup",
       h("section.set-board", h("h2", "Board"), felt, deck, tools),
       h("section.set-rest", h("h2", "Who is playing"), from, ranges, cash,
-        h("details.other", { open: innerWidth > 980 }, tree, h("div.stackv", sizes("Turn bets, as a share of the pot, up to three", TURN, "turn", 3), sizes("River bets, up to three", RIVER, "river", 3),
-          h("p.soft.small", "Raises are 75% of the pot, plus all-in when the stacks are short enough. More sizes take longer to solve."),
+        h("details.other", { open: innerWidth > 980 }, tree, h("div.stackv", sizeBox,
+          h("p.soft.small", "In percent of the pot, the same for both players. All-in is added when the stacks are short enough. More sizes take longer to solve."),
           seg([[true, "Rake 5%, at most 4 bb"], [false, "No rake"]], s.rake, (v) => { s.rake = v; drawTree(); }, "Rake")))),
-      h("div.solve-bar", warn, btn)));
+      h("div.solve-bar", warn, btn),
+      solves.length > 0 && h("section.set-done", h("h2", "Solved this session"), h("div.sp-list", solves.map((x) => h("div.sp-row", h("button.sp-open", { type: "button", onclick: () => ctx.open("solver", { again: x.id }) }, h("b", x.s.title), h("span.soft.num", inWords(x.s))), h("span.soft.small", ago(x.t))))))));
   }
 
   function solve() {
@@ -185,11 +224,14 @@ export async function show(el, opt, ctx) {
     opt.steps ??= [];
     opt.foe ??= "gto";
     opt.hero ??= 1;
+    // What was solved stays as it was, whatever is changed in the form afterwards.
+    const was = { ...s };
     const mk = (lean) => new Tree({
-      board: s.board, pot: s.pot, stacks: s.stacks, rake: s.rake ? undefined : "none", sizes: { turnBet: s.turn, riverBet: s.river },
+      board: s.board, pot: s.pot, stacks: s.stacks, rake: s.rake ? undefined : "none", sizes: Object.fromEntries(SIZES.filter(([k]) => FLOPS || !k.startsWith("flop")).map(([k, e]) => [e, s[k]])),
       ranges: s.ranges.map((r) => r.map((x, c) => (s.board.includes(COMBOS[c][0]) || s.board.includes(COMBOS[c][1]) ? 0 : x))), lean,
     });
-    const gto = mk();
+    const gto = opt.tree || mk();
+    opt.tree = gto;
     let bent = {};
     const tree = () => (opt.foe === "gto" ? gto : (bent[opt.foe] ??= mk({ ...FOES[opt.foe].lean, foe: 1 - opt.hero })));
     const box = h("div");
@@ -200,54 +242,52 @@ export async function show(el, opt, ctx) {
       opt.hero = v;
       bent = {};
       say();
-      w.swap(tree());
+      w?.swap(tree());
     }, "Which player you are"));
     const foes = h("select.foe", { "aria-label": "Opponent" }, [["gto", "vs GTO"], ...Object.entries(FOES).map(([k, f]) => [k, `vs ${f.label.toLowerCase()}`])].map(([k, t]) => h("option", { value: k, selected: k === opt.foe }, t)));
     foes.addEventListener("change", () => {
       opt.foe = foes.value;
       say();
       drawWho();
-      w.swap(tree());
+      w?.swap(tree());
     });
-    ctx.head({ title: s.title, back: "Change the spot", onBack: setup, tools: foes });
+    const slot = h("div.tool-slot");
+    const versus = h("select.with", { "aria-label": "Compare with another solve" });
+    const others = () => solves.filter((x) => x.tree !== gto && x.s.board.length === s.board.length);
+    const drawOthers = () => {
+      const l = others();
+      versus.hidden = !l.length;
+      fill(versus, h("option", { value: "" }, "Compare with"), l.map((x) => h("option", { value: x.id, selected: x.id === opt.vs }, `${x.s.title}: ${inWords(x.s)}`)));
+    };
+    versus.addEventListener("change", () => {
+      opt.vs = versus.value;
+      w.redraw();
+    });
+    // A solve is worth keeping once it has an answer.
+    const note = () => {
+      if (!gto.has([]) || solves.some((x) => x.tree === gto)) return;
+      solves = [{ id: "v" + Date.now().toString(36), s: was, tree: gto, t: Date.now() }, ...solves].slice(0, KEEP);
+      drawOthers();
+    };
+    drawOthers();
+    ctx.head({ title: s.title, back: "Change the spot", onBack: () => ((opt.tree = undefined), setup()), tools: [foes, slot] });
     fill(el, h("div.foe-row", about, who), box);
     say();
     drawWho();
-    w = walk(box, { tree: tree(), names: s.names, title: s.title, pos: opt, drill: (v) => (s.preset === undefined ? null : postSpec(v, s.names, s.title.split(", ")[1])), facts: [s.rake ? "Rake 5%, at most 4 bb." : "No rake."], extra: (v, st) => (opt.foe === "gto" ? null : compare(gto, v, st)) });
-  }
-
-  /** What changes against this opponent, next to equilibrium. */
-  function compare(gto, v, st) {
-    const box = h("div.stackv.versus");
-    const mine = v.player === opt.hero;
-    const foe = FOES[opt.foe].label.toLowerCase();
-    const draw = async () => {
-      let g;
-      try {
-        g = await gto.node(st);
-      } catch (e) {
-        return fill(box, h("p.soft", String(e.message) === "stopped" ? "The comparison was stopped." : "This line is too rare in equilibrium to compare."));
-      }
-      if (g.acts.length !== v.acts.length) return fill(box, h("p.soft", "The options differ in equilibrium here, so there is nothing to compare."));
-      const p = v.player;
-      const a = classes({ reach: g.reach[p], board: g.board, node: g });
-      const b = classes({ reach: v.reach[p], board: v.board, node: v });
-      const moved = b.map((x, k) => {
-        if (!x?.freq || !a[k]?.freq) return null;
-        const d = x.freq.map((f, i) => f - a[k].freq[i]);
-        const up = d.indexOf(Math.max(...d));
-        return { k, up, gain: d[up], size: x.n * d[up] };
-      }).filter((x) => x && x.gain > 0.1).sort((x, y) => y.size - x.size).slice(0, 8);
-      fill(box, h("h3", mine ? `Your play against a ${foe}` : `How the ${foe} strays`),
-        h("table", h("thead", h("tr", h("th", { scope: "col" }, "Whole range"), h("th", { scope: "col" }, "GTO"), h("th", { scope: "col" }, mine ? "Adjusted" : FOES[opt.foe].label), h("th", { scope: "col" }, "Change"))),
-          h("tbody", v.acts.map((x, i) => h("tr", h("td", h("i.key-dot", { style: { background: actColor(x, v.acts), "margin-right": "8px" } }), actLabel(x, { pot: v.pot })), h("td", pct(g.mix[i])), h("td", pct(v.mix[i])), h("td", signed(Math.round(v.mix[i] * 100) - Math.round(g.mix[i] * 100), 0)))),
-            mine && h("tr", h("td", "Average EV, bb"), h("td", g.ev.toFixed(2)), h("td", v.ev.toFixed(2)), h("td", signed(+v.ev.toFixed(2) - +g.ev.toFixed(2)))))),
-        mine && h("p.soft.small", "GTO's EV is against a perfect opponent, so the change is not all yours to win by adjusting: part of it is the opponent's own mistakes."),
-        moved.length > 0 && [h("p.small", "Biggest changes by hand"), h("div.changes", moved.map((x) => h("span.tag.num", `${className(x.k)}: ${actLabel(v.acts[x.up], { pot: v.pot }).toLowerCase()} +${(x.gain * 100).toFixed(0)}`)))]);
-    };
-    if (gto.has(st)) draw();
-    else fill(box, h("p.soft", "The equilibrium for this card has not been solved yet."), h("button.btn.small", { type: "button", onclick: () => { fill(box, h("p.soft", "Solving the equilibrium to compare")); draw(); } }, "Compare with GTO"));
-    return box;
+    const start = (cols) => (w = walk(box, {
+      before: cols, tree: tree(), names: s.names, title: s.title, pos: opt, drill: (v) => (s.preset === undefined ? null : postSpec(v, s.names, s.title.split(", ")[1])), facts: [s.rake ? "Rake 5%, at most 4 bb." : "No rake."],
+      open: (x) => ctx.open(x.mode, x), onBoard: () => ((opt.tree = undefined), setup()), tools: (b) => fill(slot, b),
+      opts: () => ({ mode: "solver", solve: true, board: s.board.map(name).join(""), pot: s.pot, stacks: s.stacks, ranges: s.ranges.map(rangeText), names: s.names, title: s.title, rake: s.rake, line: s.line, conf: s.conf, sizes: Object.fromEntries(SIZES.map(([k, e]) => [e, s[k]])), foe: opt.foe, hero: opt.hero }),
+      shown: note,
+      extra: (v, st) => {
+        const foe = FOES[opt.foe];
+        const x = solves.find((y) => y.id === opt.vs && y.tree !== gto);
+        return [versus, foe && compareWith(gto, w.tree, v, st, v.player === opt.hero ? { title: `Your play against a ${foe.label.toLowerCase()}`, labels: ["GTO", "Adjusted"], note: "GTO's EV is against a perfect opponent, so the change is not all yours to win by adjusting: part of it is the opponent's own mistakes." } : { title: `How the ${foe.label.toLowerCase()} strays`, labels: ["GTO", foe.label] }),
+          x && compareWith(x.tree, w.tree, v, st, { title: "Next to the other solve", labels: ["Other", "This one"], note: `The other solve: ${inWords(x.s)}.` })];
+      },
+    }));
+    if (!s.line) start([]);
+    else before(s.line, s.conf, ctx.open).catch(() => []).then((c) => !leaving && box.isConnected && start(c));
   }
 }
 
@@ -257,7 +297,7 @@ async function preset(s, i, [title, line]) {
   const live = pf.seats.map((x, p) => p).filter((p) => !pf.seats[p].folded);
   if (!pf.over || live.length !== 2) throw new Error("That preflop line does not lead to a flop for two players.");
   Object.assign(s, {
-    preset: i, title, names: live.map((p) => SEATS[6][p]), pot: pf.pot, stacks: live.map((p) => pf.seats[p].stack),
+    preset: i, title, line: await resolve(line.split(" "), { players: 6, stack: 100 }), conf: { players: 6, stack: 100 }, names: live.map((p) => SEATS[6][p]), pot: pf.pot, stacks: live.map((p) => pf.seats[p].stack),
     // Slivers of range make a spot slow and teach nothing.
     ranges: live.map((p) => spread(pf.seats[p].reach.map((x) => (x < 0.02 ? 0 : x)))),
   });

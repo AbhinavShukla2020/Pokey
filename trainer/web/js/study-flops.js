@@ -5,7 +5,10 @@ import { SEATS, actLabel } from "./model.js";
 import { libraryIndex, openFlop } from "./tree.js";
 import { mixBars } from "./grid.js";
 import { cardRow } from "./table.js";
-import { drillLink, postSpec, readLine, seg, share, stack, tutorLink } from "./study-kit.js";
+import { equity, preflop } from "./engine.js";
+import { before } from "./study-columns.js";
+import { drillLink, postSpec, readLine, seg, share, spread, stack, tutorLink } from "./study-kit.js";
+import { sheet } from "./study-saved.js";
 import { walk } from "./study-walk.js";
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -18,14 +21,29 @@ const attacker = (x) => {
 /** Out of position acts first; in position is looked at after a check. */
 const spot = (x, p) => (p === 0 ? x.root : x.reply);
 
-/** How often and how big a player bets: {freq, size (share of the pot), acts, mix, ev} */
+/** How often and how big a player bets: {freq, checks, size (share of the pot), acts, mix, ev} */
 export function betting(x, p) {
   const n = spot(x, p);
   if (!n) return null;
   const bets = n.acts.map((a, i) => [a, n.mix[i]]).filter(([a]) => a.t === "b");
   const tot = sum(n.mix) || 1;
   const freq = sum(bets.map((b) => b[1])) / tot;
-  return { freq, size: freq > 0.005 ? sum(bets.map(([a, m]) => (a.to / x.pot) * m)) / tot / freq : null, acts: n.acts, mix: n.mix, ev: n.ev };
+  const checks = sum(n.acts.map((a, i) => (a.t === "x" ? n.mix[i] : 0))) / tot;
+  return { freq, checks, size: freq > 0.005 ? sum(bets.map(([a, m]) => (a.to / x.pot) * m)) / tot / freq : null, acts: n.acts, mix: n.mix, ev: n.ev };
+}
+
+const equityOf = new Map();
+/** Equity of the player out of position on a flop, both with the ranges they bring from before it. */
+function flopEquity(x) {
+  if (!equityOf.has(x.id)) {
+    const p = preflop(x.line, { players: 6, stack: 100 }).then((pf) => {
+      const [a, b] = x.seats.map((i) => [...spread(pf.seats[i].reach)].map((w, c) => [c, w]).filter(([, w]) => w >= 0.005));
+      return equity({ a, b, board: x.board });
+    }).then((r) => r.equity);
+    equityOf.set(x.id, p);
+    p.catch(() => equityOf.delete(x.id));
+  }
+  return equityOf.get(x.id);
 }
 
 const SUITEDNESS = ["rainbow", "two-tone", "monotone"];
@@ -50,7 +68,7 @@ export async function show(el, opt, ctx) {
   return library(el, opt, ctx, ix);
 }
 
-const SORTS = [["freq", "Bets most"], ["rare", "Bets least"], ["size", "Biggest bets"], ["ev", "Highest EV"], ["board", "Highest cards"]];
+const SORTS = [["freq", "Bets most"], ["rare", "Bets least"], ["size", "Biggest bets"], ["ev", "Highest EV"], ["eq", "Highest equity"], ["board", "Highest cards"]];
 const height = (x) => [...x.cards].map(rank).sort((a, b) => b - a).reduce((t, r) => t * 13 + r, 0);
 const mean = (l, f) => sum(l.map(f)) / l.length;
 /** Average size over the bets actually made, so flops that rarely bet hardly count. */
@@ -102,13 +120,13 @@ function library(el, opt, ctx, ix) {
     opt.down = sort.value !== "rare";
     draw();
   });
-  const value = (k) => ({ board: (r) => height(r.x), freq: (r) => r.b?.freq ?? -1, size: (r) => r.b?.size ?? -1, ev: (r) => r.b?.ev ?? -99 }[k] || ((r) => r.by[k.slice(1)] || 0));
+  const value = (k) => ({ board: (r) => height(r.x), freq: (r) => r.b?.freq ?? -1, size: (r) => r.b?.size ?? -1, ev: (r) => r.b?.ev ?? -99, eq: (r) => r.eq ?? -1, eqr: (r) => (r.eq && r.b ? r.b.ev / (r.eq * r.x.pot) : -1), check: (r) => r.b?.checks ?? -1 }[k] || ((r) => r.by[k.slice(1)] || 0));
   function draw() {
     const f = value(opt.sort);
     const hits = rows.filter((r) => TESTS.every(([k, , t]) => !opt.tex.includes(k) || t(r.x.cards))).sort((a, b) => (opt.down === false ? f(a) - f(b) : f(b) - f(a)));
     sort.value = opt.sort === "freq" && opt.down === false ? "rare" : SORTS.some(([k]) => k === opt.sort) ? opt.sort : "";
     if (!hits.length) return fill(list, h("div.load", h("h3", "No solved flop fits all of these"), h("button.btn", { type: "button", onclick: () => again({ tex: [] }) }, "Clear the filters")));
-    fill(list, all.length === 1 ? alone(hits[0]) : opt.view === "table" ? table(hits) : tilesOf(hits));
+    fill(list, all.length === 1 ? alone(hits[0]) : opt.view === "table" ? table(hits) : opt.view === "groups" ? grouped() : tilesOf(hits));
   }
   const tilesOf = (hits) => h("div.flops", { class: hits.length < 4 ? "few" : "" }, hits.map(({ x, b }) => h("button.flop-btn", { type: "button", "aria-label": `Open ${prettyAll(x.cards)}${b ? `, ${names[p]} bets ${share(b.freq)}` : ""}`, onclick: () => go(x) },
     h("span.baize", cardRow(x.cards)),
@@ -122,13 +140,26 @@ function library(el, opt, ctx, ix) {
     const sizes = [...new Set(l.flatMap((r) => Object.keys(r.by)))].sort((a, b) => order(a) - order(b));
     const th = (k, t, cls = "") => h("th", { class: cls, scope: "col", "aria-sort": opt.sort === k ? (opt.down === false ? "ascending" : "descending") : undefined }, h("button.sort", { type: "button", "data-on": opt.sort === k, onclick: () => { opt.down = opt.sort === k ? opt.down === false : true; opt.sort = k; draw(); } }, t, opt.sort === k ? (opt.down === false ? " ↑" : " ↓") : ""));
     return h("div.report", h("table",
-      h("thead", h("tr", th("board", "Flop"), h("th.wideonly", ""), th("freq", "Bets"), sizes.map((s) => th("s" + s, s === "All-in" ? s : `${s} pot`, "wideonly")), th("size", "Size"), th("ev", "EV"))),
+      h("thead", h("tr", th("board", "Flop"), h("th.wideonly", ""), th("check", "Checks", "wideonly"), th("freq", "Bets"), sizes.map((s) => th("s" + s, s === "All-in" ? s : `${s} pot`, "wideonly")), th("size", "Size", "wideonly"), th("eq", "Equity"), th("ev", "EV"), th("eqr", "Realised", "wideonly"))),
       h("tbody", l.map((r) => h("tr", { onclick: () => go(r.x) },
         h("td", h("button.rowlink", { type: "button", "aria-label": `Open ${prettyAll(r.x.cards)}`, onclick: (e) => { e.stopPropagation(); go(r.x); } }, cardRow(r.x.cards, { small: true }), h("span.soft.small.wideonly", texture(r.x.cards).join(", ")))),
-        h("td.wideonly", stack(r.b.mix, r.b.acts)), h("td", share(r.b.freq)), sizes.map((s) => h("td.wideonly", share(r.by[s] || 0))), h("td", r.b.size === null ? "" : pct(r.b.size)), h("td", r.b.ev.toFixed(2))))),
-      h("tfoot", h("tr", h("td", "Average"), h("td.wideonly"), h("td", share(mean(l, value("freq")))), sizes.map((s) => h("td.wideonly", share(mean(l, value("s" + s))))), h("td", meanSize(l) === null ? "" : pct(meanSize(l))), h("td", mean(l, value("ev")).toFixed(2))))));
+        h("td.wideonly", stack(r.b.mix, r.b.acts)), h("td.wideonly", share(r.b.checks)), h("td", share(r.b.freq)), sizes.map((s) => h("td.wideonly", share(r.by[s] || 0))), h("td.wideonly", r.b.size === null ? "" : pct(r.b.size)), h("td", r.eq ? pct(r.eq) : ""), h("td", r.b.ev.toFixed(2)), h("td.wideonly", r.eq ? pct(value("eqr")(r)) : "")))),
+      h("tfoot", h("tr", h("td", "Average"), h("td.wideonly"), h("td.wideonly", share(mean(l, value("check")))), h("td", share(mean(l, value("freq")))), sizes.map((s) => h("td.wideonly", share(mean(l, value("s" + s))))), h("td.wideonly", meanSize(l) === null ? "" : pct(meanSize(l))), h("td", l.every((r) => r.eq) ? pct(mean(l, value("eq"))) : ""), h("td", mean(l, value("ev")).toFixed(2)), h("td.wideonly", l.every((r) => r.eq) ? pct(mean(l, value("eqr"))) : "")))));
+  }
+  /** One row per kind of flop; the kinds overlap, so a flop counts in every row it fits. */
+  function grouped() {
+    const l = rows.filter((r) => r.b);
+    const groups = TESTS.map(([k, t, f]) => [k, t, l.filter((r) => f(r.x.cards))]).filter(([, , m]) => m.length);
+    const priced = l.every((r) => r.eq);
+    const f = opt.sort === "board" ? null : value(opt.sort);
+    if (f) groups.sort((a, b) => (opt.down === false ? 1 : -1) * (mean(a[2], f) - mean(b[2], f)));
+    const line = (name, m) => [h("td", name), h("td", String(m.length)), h("td.wideonly", share(mean(m, value("check")))), h("td", share(mean(m, value("freq")))), h("td.wideonly", meanSize(m) === null ? "" : pct(meanSize(m))), h("td", priced ? pct(mean(m, value("eq"))) : ""), h("td", mean(m, value("ev")).toFixed(2)), h("td.wideonly", priced ? pct(mean(m, value("eqr"))) : "")];
+    return h("div.report", h("table", h("thead", h("tr", h("th", { scope: "col" }, "Texture"), h("th", { scope: "col" }, "Flops"), h("th.wideonly", { scope: "col" }, "Checks"), h("th", { scope: "col" }, "Bets"), h("th.wideonly", { scope: "col" }, "Size"), h("th", { scope: "col" }, "Equity"), h("th", { scope: "col" }, "EV"), h("th.wideonly", { scope: "col" }, "Realised"))),
+      h("tbody", groups.map(([k, t, m]) => h("tr", { onclick: () => again({ tex: [k], view: "table" }) }, line(h("button.rowlink", { type: "button", onclick: (e) => { e.stopPropagation(); again({ tex: [k], view: "table" }); } }, t), m)))),
+      h("tfoot", h("tr", line("All", l)))));
   }
   draw();
+  Promise.all(rows.map((r) => flopEquity(r.x).then((e) => (r.eq = p ? 1 - e : e)))).then(() => el.isConnected !== false && opt.view !== "tiles" && draw(), () => {});
 
   const known = rows.filter((r) => r.b);
   const kinds = TESTS.map(([, t, f]) => [t, known.filter((r) => f(r.x.cards))]).filter(([, m]) => m.length && m.length < known.length);
@@ -140,11 +171,11 @@ function library(el, opt, ctx, ix) {
   fill(el, h("div.lib", { class: by.size > 1 ? "" : "one" }, matches, h("div.lib-main", choose,
     h("div.wk-say", h("h2", title), h("span.soft.num", `Pot ${bb(all[0].pot)}, ${bb(all[0].stack)} behind`)),
     h("div.lib-bar", seg([[0, `${names[0]} first to act`], [1, `${names[1]} after a check`]], p, (v) => again({ side: v }), "Whose bets"),
-      all.length > 1 && [seg([["tiles", "Flops"], ["table", "Compare"]], opt.view, (v) => { opt.view = v; draw(); }, "View"), sort]),
+      all.length > 1 && [seg([["tiles", "Flops"], ["table", "Compare"], ["groups", "By texture"]], opt.view, (v) => again({ view: v }), "View"), sort]),
     chips, list, pattern,
     h("div.wrap", known.length > 0 && tutorLink(facts), drillLink(postSpec({ street: 1, player: p, toCall: 0, bets: [0, 0] }, names, all[0].pot_type)),
       h("button.btn.small", { type: "button", onclick: () => ctx.open("solver") }, "Solve another board")),
-    h("p.soft.small", `Solved in advance for 6-max at 100 bb. EV is ${names[p]}'s average share of the pot, in bb.`))));
+    h("p.soft.small", `Solved in advance for 6-max at 100 bb. EV is ${names[p]}'s average share of the pot, in bb.${opt.view === "tiles" ? "" : " Realised is EV as a share of equity times the pot."}`))));
   return null;
 }
 
@@ -152,10 +183,17 @@ async function flop(el, opt, ctx, x) {
   fill(el, h("div.load", h("p", `Opening ${prettyAll(x.cards)}`)));
   const tree = await openFlop(x.id);
   const title = `${x.who}, ${x.pot_type}`;
-  const before = () => ctx.open("preflop", { line: x.line, players: 6, stack: 100 });
-  const same = (await libraryIndex()).filter((y) => y.match === x.match);
-  ctx.head({ title, back: "All solved flops", onBack: () => ctx.open("flops", { match: x.match }), tools: same.length > 1 && h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { report: x.match }) }, "Compare flops") });
+  const all = (await libraryIndex()).filter((y) => y.match === x.match);
+  const conf = { players: 6, stack: 100 };
+  const custom = () => ctx.open("solver", { pot: x.pot, stacks: [x.stack, x.stack], ranges: tree.start.reach, names: seats(x), title, line: x.line, conf });
+  const onBoard = () => {
+    const dlg = sheet("Board", h("div.stackv", h("p.soft", all.length > 1 ? `Solved flops for ${title}. Any other board goes to the custom solver, with the same ranges.` : "This is the only solved flop for this line so far. Any other board goes to the custom solver, with the same ranges."),
+      h("div.flops", all.map((y) => h("button.flop-btn", { type: "button", "aria-label": prettyAll(parse(y.board)), "aria-pressed": String(y.id === x.id), onclick: () => { dlg.close(); if (y.id !== x.id) ctx.open("flops", { id: y.id, lens: opt.lens }); } }, h("span.baize", cardRow(parse(y.board)))))),
+      h("div.wrap", h("button.btn.main", { type: "button", onclick: () => (dlg.close(), custom()) }, "Another board"))));
+  };
+  const slot = h("div.tool-slot");
+  ctx.head({ title, back: "All solved flops", onBack: () => ctx.open("flops", { match: x.match }), tools: [all.length > 1 && h("button.btn.small.desk", { type: "button", onclick: () => ctx.open("flops", { report: x.match }) }, "Compare flops"), slot] });
   if (!opt.steps) opt.steps = attacker(x) ? [0] : [];
-  const w = walk(el, { before: [{ end: "Preflop", sub: "", onView: before }], tree, names: seats(x), title: `${title}, 6-max, 100 bb`, pos: opt, drill: (v) => postSpec(v, seats(x), x.pot_type) });
+  const w = walk(el, { before: await before(x.line, conf, ctx.open), tree, names: seats(x), title: `${title}, 6-max, 100 bb`, pos: opt, opts: () => ({ mode: "flops", id: x.id }), open: (y) => ctx.open(y.mode, y), onBoard, tools: (b) => fill(slot, b), drill: (v) => postSpec(v, seats(x), x.pot_type) });
   return () => w.stop();
 }
