@@ -211,6 +211,28 @@ test("a hand saved as JSON carries on exactly where it was", () => {
   }
 });
 
+test("the player's decisions are noted again when a saved hand is opened", async () => {
+  const r = seeded(77);
+  let n = 0;
+  for (let k = 0; k < 60; k++) {
+    const h = deal(Array.from({ length: 2 + (k % 5) }, () => 2000 + Math.floor(r() * 9000)), { deck: shuffled(r) });
+    const g = table(h, k % h.n);
+    while (!h.done && h.log.length < 14) {
+      const l = legal(h);
+      const x = r();
+      const a = x < 0.3 && l.canRaise ? { to: l.minTo + Math.floor(r() * 0.3 * (l.maxTo - l.minTo)) } : l.toCall ? (x < 0.45 ? "f" : "c") : "x";
+      if (h.toAct === g.hero) g.notes.push(bot.note(g, a.to ? (h.cur ? "r" : "b") + a.to / 100 : a));
+      act(h, a);
+    }
+    const saved = JSON.parse(JSON.stringify(g));
+    const back = bot.renote(saved, g.notes.slice(0, 1).map((x) => x.at));
+    n += back.length;
+    back.forEach((x, i) => assert.equal(x.counted, i === 0));
+    assert.deepEqual(back.map(({ again, counted, ...x }) => x), g.notes);
+  }
+  assert.ok(n > 60);
+});
+
 test("bots beat a caller and a random player", async () => {
   const { match } = await import("./arena.mjs");
   // Longer matches with standard errors: arena.mjs.

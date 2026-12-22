@@ -44,7 +44,7 @@ function newTable(cfg) {
 function save() {
   if (!T) return;
   // The hand in progress is kept as well. Solver answers are not: they are rebuilt when needed.
-  const g = T.g && { id: T.g.id, seed: T.g.seed, h: T.g.h, hero: T.g.hero, kinds: T.g.kinds, known: T.g.known, over: T.g.over };
+  const g = T.g && { id: T.g.id, seed: T.g.seed, h: T.g.h, hero: T.g.hero, kinds: T.g.kinds, known: T.g.known, over: T.g.over, counted: T.g.notes.filter((x) => x.counted).map((x) => x.at) };
   store.put("meta", "play", { v: 1, cfg: T.cfg, no: T.no, button: T.button, stats: T.stats, run: T.run, sid: T.sid, players: T.players, g: g ? JSON.stringify(g) : null });
 }
 function load() {
@@ -52,7 +52,11 @@ function load() {
   if (!d || d.v !== 1 || !d.players) return null;
   try {
     const g = d.g && JSON.parse(d.g);
-    return { cfg: d.cfg, no: d.no, button: d.button, stats: { ...freshStats(), ...d.stats }, run: Array.isArray(d.run) ? d.run : [], sid: d.sid, players: d.players, g: g && { ...g, notes: [], spots: [] } };
+    // The answers were not saved, so the decisions made before the page was closed are looked up again.
+    const notes = g ? bot.renote(g, g.counted) : [];
+    const old = g && { ...g, notes, again: notes.length > 0, spots: [] };
+    if (old?.over && !recent.length) recent = [{ no: d.no, g: old, net: inBB(old.h.result.net[old.hero]) }];
+    return { cfg: d.cfg, no: d.no, button: d.button, stats: { ...freshStats(), ...d.stats }, run: Array.isArray(d.run) ? d.run : [], sid: d.sid, players: d.players, g: old };
   } catch {
     return null;
   }
@@ -75,6 +79,7 @@ function record(change) {
 /** A decision has its answer, or never will: count it once. */
 function settled(x, g) {
   if (x.counted || x.state === "wait") return;
+  if (!T || (T.g !== g && !recent.some((r) => r.g === g))) return; // the player has left that table
   x.counted = true;
   const s = T.stats;
   if (x.state === "graded") {
@@ -90,6 +95,7 @@ function settled(x, g) {
     s.ungraded++;
     record((d) => d.play.ungraded++);
   }
+  if (T.g === g) save(); // so that it is not counted again after a reload
 }
 
 /* ---------- the screen ---------- */
@@ -295,6 +301,13 @@ function openRoom(root, leave) {
     try {
       while (live()) {
         const { h: hand } = g;
+        if (g.again) {
+          await prepare(g);
+          if (!live()) return;
+          g.again = false;
+          g.notes.forEach((x) => judgeNow(g, x));
+          after(g);
+        }
         if (hand.done) return finish(g);
         await prepare(g);
         if (!live()) return;

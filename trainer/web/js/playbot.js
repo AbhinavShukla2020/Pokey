@@ -3,7 +3,7 @@
 import { sum } from "./util.js";
 import { COMBOS, combo, classOf, names, parse, pretty } from "./cards.js";
 import { SEATS, STREETS, actSay, attempt, grade, preflopDecision } from "./model.js";
-import { alive, inBB, legal, pot, publicLog, token } from "./dealer.js";
+import { act, alive, deal, inBB, legal, pot, publicLog, token } from "./dealer.js";
 
 /** The kinds of opponent on offer. `mix` seats a different crowd each time. */
 export const KINDS = {
@@ -88,6 +88,17 @@ export function note(g, did) {
   const at = h.log.length;
   d.title = h.street === 0 ? `${SEATS[h.n][g.hero]} before the flop` : titleOf(h, g.hero, at);
   return { at, street: h.street, did, d, state: "wait", why: "" };
+}
+/** The player's decisions of a saved hand, noted again by playing it over. `counted` holds the places already counted. */
+export function renote(g, counted = []) {
+  const h = deal(g.h.start, { deck: [...g.h.holes.flat(), ...g.h.deck], rake: g.h.rake });
+  const out = [];
+  for (const e of g.h.log) {
+    const word = token(e);
+    if (e.p === g.hero) out.push({ ...note({ h, hero: g.hero }, word), again: true, counted: counted.includes(h.log.length) });
+    act(h, e.to !== undefined && (e.t === "b" || e.t === "r") ? { to: e.to } : e.t);
+  }
+  return out;
 }
 const none = (x, why) => Object.assign(x, { state: "none", why });
 const say = (t) => ({ t: t[0], to: t.length > 1 ? parseFloat(t.slice(1)) : undefined });
@@ -296,7 +307,7 @@ export async function gradeSpot(g, spot, notes, solve, NodeView) {
 export function markRest(notes, wasMulti) {
   for (const x of notes) {
     if (x.state !== "wait") continue;
-    none(x, wasMulti(x) ? "Three or more players were in, and no exact solution exists for that." : x.street === 1 ? "This flop is not in the solved library." : "Not solved.");
+    none(x, wasMulti(x) ? "Three or more players were in, and no exact solution exists for that." : x.again && x.street > 1 ? "The page was opened again before this street was solved." : x.street === 1 ? "This flop is not in the solved library." : "Not solved.");
   }
 }
 
