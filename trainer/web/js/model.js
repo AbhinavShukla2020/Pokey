@@ -119,7 +119,7 @@ function graded(d, i, { simple } = {}) {
     // The part of a bet above the player's stack is not at stake for them.
     const base = Math.max(d.toCall > 0 && d.seats ? price(d).win : d.pot, d.street ? 1 : 5);
     const share = loss / base;
-    const tell = (k) => (limits ? limits[k] / base : margin(d));
+    const tell = (k) => (limits ? (limits[k] + 1e-6) / base : margin(d));
     const m = tell(i);
     let g = f >= top - 1e-6 ? "best" : f >= 0.15 || share < m ? "good" : share < Math.max(0.025, 2 * m) ? "inaccuracy" : share < Math.max(0.08, 3 * m) ? "mistake" : "blunder";
     if (g === "best" && share > Math.max(0.01, m)) g = "good";
