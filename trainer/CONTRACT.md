@@ -17,7 +17,7 @@ it on a phone and a computer. Plain ES modules, no framework, no build step, no 
 | `js/cards.js` | cards as ints, `parse`, `pretty`, `combo`, `COMBOS`, `CLASS`, `className`, `read(hole, board)` hand reader (made hand, draws, group 0-8), `GROUPS`, `texture(board)` |
 | `js/model.js` | seats, actions, `actLabel`, `actColor`, the **Decision** object, `grade(d, i)`, `GRADES`, `attempt(d, i)`, `preflopDecision`, `preflopMix` |
 | `js/engine.js` | `preflop(line, {players, stack, stacks})`, `equity({a, b, board, combos})` (ranges as text, 169 weights or [combo, weight] pairs), live solving helpers |
-| `js/tree.js` | `libraryIndex()`, `openFlop(id)`, `Tree` and `NodeView`: walk any postflop line; turn and river solve live in a worker when not stored |
+| `js/tree.js` | `libraryIndex()`, `openFlop(id)`, `Tree` and `NodeView`: walk any postflop line; turns, rivers and flops outside the library solve live in a worker |
 | `js/grid.js` | `rangeGrid`, `mixFill`, `preflopCells`, `mixBars` |
 | `js/table.js` | `pokerTable(decision, {reveal})`, `card`, `cardRow` |
 | `js/store.js` | account-synced documents: `all(kind)`, `get`, `put`, `remove`, `watch(fn)`, `status` |

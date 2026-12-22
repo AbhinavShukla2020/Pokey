@@ -22,9 +22,9 @@ export function mixFill(freq, acts) {
 
 /**
  * cells(k) -> {fill, weight 0..1, note, dim} | null for class k.
- * onPick(k), onHover(k|null). `picked` marks one class. Returns the element; call .paint() to redraw.
+ * onPick(k), onHover(k|null); tips: false where a hover card says it better. `picked` marks one class. Returns the element; call .paint() to redraw.
  */
-export function rangeGrid({ cells, onPick, onHover, picked, label = "Starting hands" }) {
+export function rangeGrid({ cells, onPick, onHover, picked, tips = true, label = "Starting hands" }) {
   const el = h("div.grid13", { role: "grid", "aria-label": label });
   let mark = picked;
   const tds = [];
@@ -59,7 +59,7 @@ export function rangeGrid({ cells, onPick, onHover, picked, label = "Starting ha
       bar.style.height = x ? `${Math.round(Math.max(x.weight ?? 1, x.weight ? 0.08 : 0) * 100)}%` : "0";
       note.textContent = x?.note || "";
       b.setAttribute("aria-label", `${className(k)}${x?.title ? ": " + x.title : ""}`);
-      b.title = x?.title || "";
+      if (tips) b.title = x?.title || "";
     }
   };
   el.mark = (k) => ((mark = k), el.paint());
