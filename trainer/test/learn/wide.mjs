@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import * as C from "./claims.mjs";
 
 const { of, hold, bluffs, strong, mean, all, p, boards, NONE, ACE, LOW, MID, TOP, TWO, SET, BB, BTN } = C.tools;
-const at = new URL("wide.json", import.meta.url);
+const at = process.env.WIDE || new URL("wide.json", import.meta.url); // another file to try things out
 const read = (u) => JSON.parse(fs.readFileSync(u));
 const own = read(new URL("../../web/data/lesson-spots.json", import.meta.url));
 export const extra = fs.existsSync(at) ? read(at) : null;
