@@ -259,6 +259,14 @@ fn reps(dead: u64, sym: &[(usize, (u8, u8))]) -> Vec<(Card, Vec<usize>)> {
     out
 }
 
+/// While training, every flop action keeps a small chance, and one really seen a bigger one, so that
+/// replies are learned even to bets the solver would not make. Gives `(k, e)`: play becomes `k x + e`.
+fn slip(na: usize, a: usize, real: Option<&usize>) -> (f32, f32) {
+    let seen = if real.is_some() { TREMBLE } else { 0.0 };
+    (1.0 - SLIP - seen, SLIP / na as f32 + if real == Some(&a) { seen } else { 0.0 })
+}
+const SLIP: f32 = 0.001;
+
 /// Regret matching, action-major; also turns sums into averages.
 fn matching(src: &[f32], n: usize, out: &mut [f32]) {
     let na = src.len() / n;
@@ -290,11 +298,10 @@ impl Street {
             let n = if d.player == p { nh } else { no };
             let na = d.kids.len();
             matching(&src[d.at..d.at + na * n], n, &mut sig[d.at..d.at + na * n]);
-            // Lean a little towards an action really seen, so that replies to it are learned.
-            if let Some(r) = real.and_then(|r| r.get(&d.at)).filter(|_| d.player != p) {
+            if let Some(real) = real.filter(|_| d.player != p) {
                 for a in 0..na {
-                    let e = if a == *r { TREMBLE } else { 0.0 };
-                    sig[d.at + a * n..][..n].iter_mut().for_each(|x| *x = *x * (1.0 - TREMBLE) + e);
+                    let (k, e) = slip(na, a, real.get(&d.at));
+                    sig[d.at + a * n..][..n].iter_mut().for_each(|x| *x = *x * k + e);
                 }
             }
             for (a, &(s, _)) in d.kids.iter().enumerate() {
@@ -1057,6 +1064,17 @@ impl LiveSolver {
         (gain(0) + gain(1)) / 2.0 / (self.spot.pot + self.spot.bets[0] + self.spot.bets[1]) as f32
     }
 
+    /// Take the slips of training back out of an average strategy.
+    fn clean(&self, d: &Dec, sig: &mut [f32]) {
+        let (na, n) = (d.kids.len(), self.hands[d.player].len());
+        for a in 0..na {
+            let (k, e) = slip(na, a, self.real.get(&d.at));
+            sig[a * n..][..n].iter_mut().for_each(|x| *x = ((*x - e) / k).max(0.0));
+        }
+        let raw = sig.to_vec();
+        matching(&raw, n, sig);
+    }
+
     /// Inspect a flop decision reached by child indices, like [`Solver::probe`].
     pub fn probe(&self, path: &[usize]) -> Option<Probe> {
         let (mut n, mut d) = (&self.root, 0);
@@ -1067,6 +1085,7 @@ impl LiveSolver {
             let na = dec.kids.len();
             let mut s = vec![0.0; na * nh];
             matching(&self.avg[dec.at..dec.at + na * nh], nh, &mut s);
+            self.clean(dec, &mut s);
             mine[dec.player].iter_mut().zip(s.get(a * nh..)?).for_each(|(r, s)| *r *= s);
             let (Kid::Node(k), End::Node(e)) = (n.kids.get(a)?, dec.kids[a].1) else { return None };
             (n, d) = (k, e);
@@ -1075,13 +1094,15 @@ impl LiveSolver {
         let p = dec.player;
         let (nh, no) = (self.hands[p].len(), self.hands[1 - p].len());
         let (r, v, s) = self.read(p);
+        let mut s = s[dec.at..][..dec.kids.len() * nh].to_vec();
+        self.clean(dec, &mut s);
         let den = compat(&self.hands[p], &self.hands[1 - p], &self.same[p], &r[dec.slot * no..][..no]);
         let hands = (0..nh)
             .filter(|&i| mine[p][i] > 0.0 && den[i] > 1e-6)
             .map(|i| ProbeHand {
                 combo: self.hands[p][i].combo,
                 reach: mine[p][i],
-                strategy: (0..n.acts.len()).map(|a| s[dec.at + a * nh + i]).collect(),
+                strategy: (0..n.acts.len()).map(|a| s[a * nh + i]).collect(),
                 values: dec.kids.iter().map(|k| v[k.0 * nh + i] / den[i]).collect(),
             })
             .collect();

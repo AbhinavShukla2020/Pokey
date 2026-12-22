@@ -2,7 +2,7 @@
 //!
 //! `flopcheck ref SPOT MINUTES DIR`: solve exactly and keep the flop decisions as a reference.
 //! `flopcheck cmp SPOT SECONDS BUCKETS RIVERS DIR`: solve fast and compare at several times.
-//! `flopcheck loss SPOT SECONDS BUCKETS RIVERS MINUTES`: hold one player to the fast flop strategy in
+//! `flopcheck loss SPOT SECONDS,SECONDS BUCKETS RIVERS MINUTES`: hold one player to the fast flop strategy in
 //! the exact solver, let everything else adapt, and see what that costs.
 //! Set RAYON_NUM_THREADS for the exact solver.
 
@@ -136,13 +136,12 @@ fn main() {
     let (sp, sizes) = spot(&a[2]);
     let pot = sp.pot as f32;
     let num = |i: usize, d: f64| a.get(i).and_then(|x| x.parse().ok()).unwrap_or(d);
-    let fast = |secs: f64| {
+    let fast = || {
         let t0 = Instant::now();
-        let cfg = Config { buckets: num(4, 64.0) as usize, rivers: num(5, 4.0) as usize, ..Default::default() };
+        let cfg = Config { buckets: num(4, 64.0) as usize, rivers: num(5, 3.0) as usize, ..Default::default() };
         let mut s = LiveSolver::new(sp.clone(), &sizes, &[], cfg).unwrap();
         println!("fast: {:.0} MB, {} buckets, ready in {:.2} s", s.memory() as f32 / 1e6, s.cfg.buckets, t0.elapsed().as_secs_f32());
         println!("river lines, blocks, regret rows: {:?}", s.layout());
-        let _ = secs;
         s.solve(1, Duration::ZERO);
         s
     };
@@ -180,7 +179,7 @@ fn main() {
         "cmp" => {
             let v: Value = serde_json::from_slice(&std::fs::read(format!("{}/{}.json", a[6], a[2])).unwrap()).unwrap();
             let (nodes, ev) = undump(&v);
-            let mut s = fast(0.0);
+            let mut s = fast();
             let max = num(3, 45.0);
             let mut spent = 0.0;
             for t in [5.0, 10.0, 20.0, 45.0, 90.0, 180.0, 600.0].into_iter().filter(|&t| t <= max) {
@@ -195,20 +194,26 @@ fn main() {
             }
         }
         _ => {
-            let mut f = fast(0.0);
-            let c = cpu();
-            while cpu() - c < num(3, 45.0) {
-                f.solve(4, Duration::MAX);
-            }
-            println!("fast: {} iterations, gap {:.3}%", f.iters, f.gap() * 100.0);
-            let run = |lock: Option<usize>| {
+            let times: Vec<f64> = a[3].split(',').filter_map(|x| x.parse().ok()).collect();
+            let mut f = fast();
+            let mut spent = 0.0;
+            // plays[time][player]: strategies at every flop decision of the player.
+            let plays: Vec<Vec<Node>> = times.iter().map(|&t| {
+                while spent < t {
+                    let c = cpu();
+                    f.solve(4, Duration::MAX);
+                    spent += cpu() - c;
+                }
+                println!("fast: {spent:.0} s of processor time, {} iterations, gap {:.3}%", f.iters, f.gap() * 100.0);
+                street_paths(&f.root).into_iter().filter_map(|p| f.probe(&p).map(|x| (p, x))).collect()
+            }).collect();
+            let run = |lock: Option<(usize, usize)>| {
                 let t0 = Instant::now();
                 let mut s = Solver::new(sp.clone(), &sizes, &[]).unwrap();
-                if let Some(p) = lock {
-                    for path in street_paths(&s.root) {
-                        let Some(x) = f.probe(&path).filter(|x| x.player == p) else { continue };
-                        let at: std::collections::HashMap<usize, Vec<f32>> = x.hands.into_iter().map(|h| (h.combo, h.strategy)).collect();
-                        s.lock(&path, |c, i| at.get(&c).map_or(0.0, |v| v[i]));
+                if let Some((t, p)) = lock {
+                    for (path, x) in plays[t].iter().filter(|x| x.1.player == p) {
+                        let at: std::collections::HashMap<usize, &Vec<f32>> = x.hands.iter().map(|h| (h.combo, &h.strategy)).collect();
+                        s.lock(path, |c, i| at.get(&c).map_or(0.0, |v| v[i]));
                     }
                 }
                 let mut ex = 1.0;
@@ -219,9 +224,11 @@ fn main() {
                 [s.ev(0), s.ev(1)]
             };
             let base = run(None);
-            for p in 0..2 {
-                let e = run(Some(p));
-                println!("{}: holding player {p} to the fast flop strategy costs them {:.3}% of the pot", a[2], (base[p] - e[p]) / pot * 100.0);
+            for t in 0..times.len() {
+                for p in 0..2 {
+                    let e = run(Some((t, p)));
+                    println!("{}: after {} s, holding player {p} to the fast flop strategy costs them {:.3}% of the pot", a[2], times[t], (base[p] - e[p]) / pot * 100.0);
+                }
             }
         }
     }
