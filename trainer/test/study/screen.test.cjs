@@ -57,7 +57,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await open({ mode: "preflop", line: ["f", "f", "f", "r2.5", "f", "r13.5"] });
     ok(await see(".odd-size", "13\\.5 bb.*as 10"), at("an untrained raise size is owned up to"));
     await open({ mode: "preflop", line: ["f", "f", "f", "r2.5", "f", "r13.5", "c"] });
-    ok(await see(".wk-main", "see a flop[^]*13\\.5 bb.*as 10"), at("and where the ranges are taken to a flop"));
+    ok(await flopHere() && await see(".wk-main", "13\\.5 bb.*as 10"), at("and where the ranges are taken to a flop"));
     await open({ mode: "preflop", line: ["f", "f", "f", "r2.5", "f", "r11", "r24", "c"] });
     await p.waitForSelector(".flop-btn");
     await tap(".flop-btn");
