@@ -167,6 +167,20 @@ const shots = process.argv[2];
     assert.equal(await p.locator(".term-note").count(), 0);
     await p.end();
   });
+  await test("learn: a step says which part of it is general advice", async () => {
+    const p = await open("learn", { size: [390, 844] });
+    await p.evaluate(async () => (await import("./js/app.js")).go("learn", { lesson: "river" }));
+    for (let i = 0; i < 2; i++) await p.click(".ln-dock .btn.main");
+    const text = await p.locator(".ln-lead .md").innerText();
+    assert.equal(text.replace(/\s+/g, " "), await p.evaluate(async () => (await import("./js/lessons.js")).lesson("river").body.filter((b) => typeof b === "string" && b.startsWith("When several"))[0].replaceAll("**", "")));
+    await p.click(".adv-show");
+    assert.equal(await p.getAttribute(".adv-show", "aria-pressed"), "true");
+    assert.ok(await p.locator(".show-adv .adv").count() >= 2);
+    await p.click(".ln-dock .btn.main");
+    assert.equal(await p.locator(".show-adv,.adv-note").count(), 0);
+    await p.end();
+  });
+
   await test("learn: a proof runs to its end and only a pass counts", async () => {
     const p = await open("learn", { meta: { lessons: read } });
     await p.locator(".course-hero").click();
