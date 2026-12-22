@@ -1,0 +1,123 @@
+import Foundation
+import SQLite3
+
+/// Everything the page stores, as names and texts, in one file.
+/// It lies in Application Support, which iOS never clears by itself and includes in the phone's backup.
+final class History {
+    struct Failure: LocalizedError {
+        let words: String
+        var errorDescription: String? { words }
+    }
+
+    private var db: OpaquePointer?
+    private static let copyText = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+    static let kinds = ["sessions", "cards", "chats", "meta"]
+
+    init(folder: URL) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("history.sqlite")
+        guard sqlite3_open(file.path, &db) == SQLITE_OK else { throw problem() }
+        // One file and no side files between writes, so that a backup never catches half of it.
+        try run("PRAGMA journal_mode = DELETE")
+        try run("PRAGMA synchronous = FULL")
+        try run("CREATE TABLE IF NOT EXISTS items (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID")
+    }
+    deinit { sqlite3_close(db) }
+
+    private func problem() -> Failure { Failure(words: db.map { String(cString: sqlite3_errmsg($0)) } ?? "The history file could not be opened.") }
+
+    @discardableResult
+    private func run(_ sql: String, _ texts: [String] = [], row: ((OpaquePointer) -> Void)? = nil) throws -> Int {
+        var st: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK, let st else { throw problem() }
+        defer { sqlite3_finalize(st) }
+        for (i, t) in texts.enumerated() {
+            // Bytes and a length: a text may hold a zero character.
+            let bytes = Array(t.utf8)
+            guard sqlite3_bind_text(st, Int32(i + 1), bytes.map { CChar(bitPattern: $0) }, Int32(bytes.count), Self.copyText) == SQLITE_OK else { throw problem() }
+        }
+        while true {
+            switch sqlite3_step(st) {
+            case SQLITE_ROW: row?(st)
+            case SQLITE_DONE: return Int(sqlite3_changes(db))
+            default: throw problem()
+            }
+        }
+    }
+    private static func text(_ st: OpaquePointer, _ i: Int32) -> String {
+        guard let p = sqlite3_column_blob(st, i) else { return "" }
+        return String(decoding: UnsafeRawBufferPointer(start: p, count: Int(sqlite3_column_bytes(st, i))), as: UTF8.self)
+    }
+
+    func all() throws -> [String: String] {
+        var out: [String: String] = [:]
+        try run("SELECT name, value FROM items") { out[Self.text($0, 0)] = Self.text($0, 1) }
+        return out
+    }
+    func get(_ name: String) -> String? {
+        var out: String?
+        _ = try? run("SELECT value FROM items WHERE name = ?", [name]) { out = Self.text($0, 0) }
+        return out
+    }
+    func set(_ name: String, _ value: String) throws {
+        try run("INSERT INTO items (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value", [name, value])
+    }
+    func drop(_ name: String) throws { try run("DELETE FROM items WHERE name = ?", [name]) }
+
+    // MARK: a copy to keep, and back again
+
+    /// How js/store.js names things: `pokey:kind:id`, or `pokey@account:kind:id` once signed in to a server.
+    private var side: String {
+        guard let t = get("pokey-owner"), let o = Self.object(t), let id = o["id"] as? String else { return "" }
+        return "@" + id
+    }
+    private static func object(_ t: String) -> [String: Any]? { (try? JSONSerialization.jsonObject(with: Data(t.utf8))) as? [String: Any] }
+    private static func quoted(_ s: String) -> String {
+        String(decoding: (try? JSONSerialization.data(withJSONObject: s, options: [.fragmentsAllowed, .withoutEscapingSlashes])) ?? Data("\"\"".utf8), as: UTF8.self)
+    }
+
+    /// The same text that "Copy my data" on the More screen gives, on every version of the trainer.
+    func copyOut(now: Date = Date()) throws -> Data {
+        let front = "pokey\(side):"
+        var lists = Dictionary(uniqueKeysWithValues: Self.kinds.map { ($0, [String]()) })
+        for (name, value) in try all().sorted(by: { $0.key < $1.key }) where name.hasPrefix(front) {
+            let rest = name.dropFirst(front.count)
+            guard let cut = rest.firstIndex(of: ":"), Self.object(value) != nil else { continue }
+            let id = "{\"id\":" + Self.quoted(String(rest[rest.index(after: cut)...]))
+            let body = value.trimmingCharacters(in: .whitespacesAndNewlines).dropFirst()
+            lists[String(rest[..<cut])]?.append(id + (body.trimmingCharacters(in: .whitespaces) == "}" ? "" : ",") + body)
+        }
+        let saved = ISO8601DateFormatter().string(from: now)
+        return Data(("{\"app\":\"pokey\",\"saved\":\"\(saved)\"" + Self.kinds.map { ",\"\($0)\":[" + lists[$0]!.joined(separator: ",") + "]" }.joined() + "}").utf8)
+    }
+
+    /// Adds what a copy holds. Whatever is newer here stays; nothing is deleted. All or nothing.
+    func copyIn(_ data: Data) throws -> (taken: Int, kept: Int) {
+        guard let all = try? JSONSerialization.jsonObject(with: data) as? [String: Any], all["app"] as? String == "pokey", Self.kinds.contains(where: { all[$0] is [Any] }) else {
+            throw Failure(words: "This is not a copy of Pokey data. It should start with {\"app\":\"pokey\".")
+        }
+        let side = side
+        var taken = 0, kept = 0
+        try run("BEGIN IMMEDIATE")
+        do {
+            for kind in Self.kinds {
+                for case var doc as [String: Any] in all[kind] as? [Any] ?? [] {
+                    guard let id = doc.removeValue(forKey: "id") as? String, !id.isEmpty else { continue }
+                    let at = (doc["at"] as? NSNumber)?.doubleValue ?? 0
+                    let name = "pokey\(side):\(kind):\(id)", mark = "pokey-dirty\(side):\(kind)/\(id)"
+                    let mine = get(name).flatMap(Self.object).map { ($0["at"] as? NSNumber)?.doubleValue ?? 0 }
+                    let deleted = mine == nil ? Double(get(mark) ?? "") ?? 0 : 0
+                    if (mine ?? -1) >= at || deleted > max(at, 1) { kept += 1; continue }
+                    try set(name, String(decoding: JSONSerialization.data(withJSONObject: doc, options: [.sortedKeys, .withoutEscapingSlashes]), as: UTF8.self))
+                    try set(mark, "1") // so that a server hears about it too
+                    taken += 1
+                }
+            }
+            try run("COMMIT")
+        } catch {
+            _ = try? run("ROLLBACK")
+            throw error
+        }
+        return (taken, kept)
+    }
+}
