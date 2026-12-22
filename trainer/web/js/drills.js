@@ -11,16 +11,16 @@
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { RAKE } from "./dealer.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
-import { SEATS, STREETS, actLabel, actSay, isAggro, kindOf, margin, preflopDecision, preflopMix, price } from "./model.js";
+import { SEATS, STREETS, actLabel, actSay, doubtful, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct } from "./model.js";
 import { mainOf as mainPlay, meet } from "./because.js";
-import { TELL, meetPre } from "./preflop-why.js";
+import { TELL, meetPre, weigh } from "./preflop-why.js";
 import { equity, preflop, sizeDoubt, sizeNote, stopSolve } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { MATCHUPS, anyBoard, canon, depthOf, entryFor, flopOf, kept, lineFor, lineKey, onHand, openBook, opened, recolour, solveFlop, useLibrary } from "./flop-pool.js";
 import { acting, bigNow, bigTables, blindThreeBet, linesOf, preKey, preOpt, readPreKey, seatsFor } from "./seats.js";
 import { parseRange } from "./theory.js";
 import { ROUGH, outOfOrder, disorder } from "./tutor-facts.js";
-import { drillNames, flatten, handKind } from "./leaks.js";
+import { drillNames, drillWeights, flatten, handKind } from "./leaks.js";
 import * as store from "./store.js";
 import { MULTI_DRILLS, replayMulti, similarMulti, stockMulti } from "./multiway.js";
 
@@ -145,8 +145,9 @@ async function preflopSpot(pf, line, stack, cards, drill, stacks) {
   if (!freq || !pf.known) return null;
   const n = pf.seats.length;
   const key = preKey(line, stacks || stack, n);
-  const doubt = await sizeDoubt(line, stacks ? { stacks } : preOpt(stack, n)).catch(() => null);
-  return preflopDecision(pf, line, cards, { key, title: preflopTitle(pf, stack), drill, freq, stackSize: stack, wide: blindThreeBet(line, n) || undefined, sig: sigOf(key, cards), ...(doubt && { doubt: doubt.text, lean: doubt.lean }) });
+  const opt = stacks ? { stacks } : preOpt(stack, n);
+  const doubt = await sizeDoubt(line, opt).catch(() => null);
+  return weigh(preflopDecision(pf, line, cards, { key, title: preflopTitle(pf, stack), drill, freq, stackSize: stack, wide: blindThreeBet(line, n) || undefined, sig: sigOf(key, cards), ...(doubt && { doubt: doubt.text, lean: doubt.lean }) }), opt);
 }
 
 /** The lines of a drill at a table of n: its own list for six, or all that fit its rule. */
@@ -192,7 +193,7 @@ async function preflopDeal(what, opt) {
     const k = draw(w);
     const cs = classCombos(k).filter((c) => !hands || hands(COMBOS[c], []));
     const d = await preflopSpot(pf, line, stack, [...COMBOS[pick(cs)]].reverse(), id);
-    if (d) return Object.assign(d, { hard: hard[k] });
+    if (d && (go > 12 || !doubtful(d))) return Object.assign(d, { hard: hard[k] }); // nobody learns from an uncertain answer
   }
   throw new Error(hands && !reached ? "None of those hands reach this spot in the solver's strategy. Try other hands." : "No spot came up. Try again.");
 }
@@ -642,7 +643,7 @@ export const bigReady = () => bigTables().then((ok) => {
   if (ok) for (const d of ALL) if (d.least && !DRILLS.includes(d)) DRILLS.splice(DRILLS.findIndex((x) => ALL.indexOf(x) > ALL.indexOf(d)), 0, d);
   return ok;
 }, () => false);
-for (const d of ALL) drillNames.set(d.id, d.name);
+for (const d of ALL) drillNames.set(d.id, d.name), drillWeights.set(d.id, d.weight || 0.5);
 
 /** Saved custom drills, newest first. */
 export const customDrills = () => store.all("meta").filter((m) => m.kind === "drill" && m.spec && m.id.startsWith("drill-"))
@@ -855,6 +856,23 @@ export async function replay(a, how = {}) {
   };
   return how.background ? inLane(() => run(false)) : first(() => run(true));
 }
+/**
+ * A rebuilt decision with the stored answer's own action in it: `did` is its place. The stored index alone is not enough:
+ * charts change, and a limp at the table is stored beside the actions the solver knows. An action the solver does not
+ * have here is added with a frequency of 0, so that it is never taken for another one. For looking back, not for dealing.
+ */
+export function withAnswer(d, a) {
+  const word = Array.isArray(a?.acts) && a.acts[a.a];
+  if (!d || !word) return d;
+  const x = readAct(word);
+  const off = (y) => (x.to === undefined || y.to === undefined ? 0 : Math.abs(Math.log(x.to / y.to)));
+  let did = -1;
+  d.acts.forEach((y, i) => {
+    if (y.t === x.t && off(y) < 0.12 && (did < 0 || off(y) < off(d.acts[did]))) did = i;
+  });
+  if (did >= 0) return Object.assign(d, { did });
+  return Object.assign(d, { acts: [...d.acts, x], freq: [...d.freq, 0], ev: null, did: d.acts.length });
+}
 /** Is a stored answer from a pot with a 3-bet from a blind, where the ranges are not trusted yet? */
 export function isWide(a) {
   const [id] = String(a?.k || "").split("|");
@@ -1058,7 +1076,9 @@ export function profile(sessions, found) {
   const last = all.slice(-60);
   const score = last.length ? 100 * (1 - sum(last.map((h) => h.lost)) / last.length) : null;
   const tend = {};
-  for (const t of found?.tendencies || []) if (t.over) tend[t.id] = t.over;
+  // Clear weaknesses first; an early sign is enough to deal more such spots, which is how it gets proven or cleared.
+  const known = [...(found?.leaks || []), ...(found?.signs || [])];
+  for (const l of known) if (l.focus?.act && l.focus.place) tend[l.focus.place] ??= l.focus.act;
   const boost = {};
   const scores = {};
   for (const id of new Set(all.map((h) => h.d))) {
@@ -1068,8 +1088,11 @@ export function profile(sessions, found) {
   // Until there are answers enough, the starting check (check.js) says how hard to begin and what to lean on.
   const began = store.get("meta", "check");
   if (all.length < 40) for (const id of began?.missed || []) boost[id] = 0.5;
-  for (const l of found?.leaks || []) if (l.drill) boost[l.drill] = Math.max(boost[l.drill] || 0, Math.min(1, l.weight / 6));
-  return { hands: all.length, score, level: last.length < 15 ? began?.level || 1.6 : score < 72 ? 1 : score < 88 ? 2 : 3, drills: group((h) => h.d), pos: group((h) => h.p), street: group((h) => h.s), tend, boost, scores };
+  known.forEach((l, i) => {
+    const much = (l.sure === "early" ? 0.5 : 1) * (i ? 0.7 : 1);
+    for (const id of l.drills?.length ? l.drills : [l.drill]) if (id) boost[id] = Math.max(boost[id] || 0, much);
+  });
+  return { hands: all.length, score, online: store.get("meta", "settings")?.game === "online", level: last.length < 15 ? began?.level || 1.6 : score < 72 ? 1 : score < 88 ? 2 : 3, drills: group((h) => h.d), pos: group((h) => h.p), street: group((h) => h.s), tend, boost, scores };
 }
 /** Pick the next drill: how often it comes up and how big the pot is, times how much the player gets wrong. */
 export function choose(pr, recent = [], from = DRILLS) {

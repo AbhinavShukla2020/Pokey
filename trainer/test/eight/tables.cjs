@@ -4,15 +4,28 @@ const LINES = [
   ["first in", 8, ""], ["bb", 8, "f f f f f r2.5 f"], ["limpers", 8, "c c c c c"], ["limpers bb", 8, "c c c c c c c"],
   ["callers", 8, "r4 c c c c f f"], ["iso", 8, "c c r6.5 c f f"], ["4-bet", 8, "f r2.5 f r8 f f f r22"], ["4-bet far", 8, "r2.5 f f f f f r12.5 f r27.5"], ["utg1", 8, "f"], ["limpers 7", 7, "c c c c"], ["callers 7", 7, "r4 c c c f f"],
 ];
+// The same for two and for six, and every size of table once there is a board: [name, seats, line, board cards, their bet, the player's bet].
+const SMALL = [
+  ["two, first in", 2, ""], ["two, facing a raise", 2, "r2.5"], ["two, facing a 3-bet", 2, "r2.5 r8"],
+  ["six, first in", 6, ""], ["six, blind against button", 6, "f f f r2.5 f"], ["six, blind against first", 6, "r2.5 f f f f"], ["six, limpers", 6, "c c c c"], ["six, 3-bet", 6, "r2.5 f f r8 f f"],
+  ["six, callers", 6, "r2.5 c c c f"], ["six, 4-bet", 6, "f f r2.5 r8 f f r22"], ["six, 3-bet by the blind", 6, "f f f r2.5 r11"], ["six, across", 6, "f f r2.5 f f"],
+];
+const BOARDS = [2, 6, 7, 8].flatMap((n) => {
+  const line = { 2: "r2.5", 6: "f f f r2.5 f", 7: "f f f f r2.5 f", 8: "f f f f f r2.5 f" }[n];
+  const early = { 6: "r2.5 f f f f", 7: "f r2.5 f f f f", 8: "f f f r2.5 f f f" }[n]; // from another side of the table
+  return [[`${n}, flop`, n, line, 3, 0, 0], [`${n}, flop bet`, n, line, 3, 3.5, 0], [`${n}, turn raise`, n, line, 4, 27.5, 8.5], [`${n}, river bet`, n, line, 5, 41, 0],
+    ...(early ? [[`${n}, early flop bet`, n, early, 3, 3.5, 0], [`${n}, early river raise`, n, early, 5, 41, 12.5]] : [])];
+});
 /** Puts a decision made from `line` on the table that is on the screen now. */
-const put = (p, [, n, line]) => p.evaluate(async ([seats, t]) => {
+const put = (p, [, n, line, cards = 0, theirs = 0, mine = 0]) => p.evaluate(async ([seats, t, cards, theirs, mine]) => {
   const [M, E, T, S] = await Promise.all(["model", "engine", "table", "setup"].map((f) => import(`/js/${f}.js`)));
   const l = t ? t.split(" ") : [];
   const pf = await E.preflop(l, { players: seats });
-  const d = M.preflopDecision({ ...pf, grid: pf.grid || [] }, l, [51, 46]);
+  let d = M.preflopDecision({ ...pf, grid: pf.grid || [] }, l, [51, 46]);
+  if (cards) d = { ...d, street: cards - 2, board: [3, 17, 33, 40, 8].slice(0, cards), pot: d.pot + theirs + mine, seats: d.seats.map((s) => ({ ...s, bet: s.hero ? mine : s.folded ? 0 : theirs })) };
   const old = document.querySelector(".pr-stage .felt, .felt");
   old.replaceWith(T.pokerTable(d, { num: S.unit().num }));
-}, [n, line]);
+}, [n, line, cards, theirs, mine]);
 /** Pairs of things on the table that overlap by more than a hair, and things that stick out. */
 const clashes = (p) => p.evaluate(() => {
   const felt = document.querySelector(".felt");
@@ -34,7 +47,18 @@ const clashes = (p) => p.evaluate(() => {
     const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
     if (w > 2 && h > 2) out.push(`${a.what} on ${b.what} (${w.toFixed(0)}x${h.toFixed(0)})`);
   }));
-  const small = [...felt.querySelectorAll(".plate span, .bet b")].filter(shown).map((e) => parseFloat(getComputedStyle(e).fontSize));
+  // A seat's own cards and button may touch its plate, not the writing on it.
+  felt.querySelectorAll(".seat").forEach((s) => s.querySelectorAll(".plate b, .plate span").forEach((t) => {
+    if (!shown(t)) return;
+    const g = document.createRange();
+    g.selectNodeContents(t);
+    const r = g.getBoundingClientRect();
+    for (const e of s.querySelectorAll(".theirs .card, .button")) {
+      const c = box(e);
+      if (Math.min(r.right, c.right) - Math.max(r.left, c.left) > 2 && Math.min(r.bottom, c.bottom) - Math.max(r.top, c.top) > 3) out.push(`${e.classList[0]} on its own ${t.textContent}`);
+    }
+  }));
+  const small = [...felt.querySelectorAll(".plate b, .plate span, .bet b, .button, .pot, .pot b, .pot small")].filter(shown).map((e) => parseFloat(getComputedStyle(e).fontSize));
   return { out, felt: `${f.width.toFixed(0)}x${f.height.toFixed(0)}`, small: Math.min(...small) };
 });
-module.exports = { LINES, put, clashes };
+module.exports = { LINES, SMALL, BOARDS, put, clashes };

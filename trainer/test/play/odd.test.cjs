@@ -76,7 +76,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.click(".handsbtn");
     await p.locator(".playsheet .playhands button").last().click();
     await p.click(".playreplay [aria-label=Forward]");
-    const notes = await p.evaluate(() => import("/js/store.js").then((m) => m.all("sessions").flatMap((s) => s.hands).filter((x) => x.d === "play").length));
+    const notes = await p.evaluate(() => Promise.all([import("/js/store.js"), import("/js/model.js")]).then(([m, q]) => m.all("sessions").flatMap((s) => s.hands).filter((x) => x.d === "play" && q.counts(x.g)).length));
     ok(notes === (await table()).stats.graded, "the history holds every graded decision");
     ok(!/still working/.test(await p.locator(".playreplay").innerText()), "nothing waits for ever");
     const after = await table();
@@ -100,11 +100,10 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.click(".playquit");
     await p.locator(".playends button", { hasText: "Leave the table" }).click();
     await p.waitForSelector(".playsit");
-    const counted = () => p.evaluate((id) => import("/js/store.js").then((m) => { const s = m.get("sessions", id); return s.hands.length + s.play.ungraded; }), left.sid);
     const want = left.stats.graded + left.stats.ungraded + left.mine - left.counted;
-    const of = () => p.evaluate(() => import("/js/store.js").then((m) => m.all("sessions").filter((s) => s.mode === "play").reduce((n, s) => n + s.hands.length + s.play.ungraded, 0)));
+    const of = () => p.evaluate(() => Promise.all([import("/js/store.js"), import("/js/model.js")]).then(([m, q]) => m.all("sessions").filter((s) => s.mode === "play").reduce((n, s) => n + s.hands.filter((x) => q.counts(x.g)).length + s.play.ungraded, 0)));
     for (let i = 0; i < 90 && (await of()) < want; i++) await p.waitForTimeout(1000);
-    ok((await of()) === want, `answers that come after leaving are kept (${await of()} of ${want}, ${await counted()} in the last session)`);
+    ok((await of()) === want, `answers that come after leaving are kept (${await of()} of ${want})`);
     ok(!(await p.evaluate(() => import("/js/store.js").then((m) => m.get("meta", "play")))), "and the table stays left");
   }
   ok(!errs.length, "no errors" + errs.join("\n"));

@@ -107,6 +107,20 @@ test("lessons read on one device and proved on another both count", async () => 
   assert.ok(all(a) && all(b));
 });
 
+test("a short check made on one device is kept when the other saves its lessons later", async () => {
+  const net = new Server();
+  const [a, b] = [await device(net), await device(net)];
+  const odds = { at: 1, right: 8, of: 8 };
+  a.offline = b.offline = true;
+  a.store.put("meta", "lessons", { done: { odds: 1 }, mastery: { odds: { ...odds, seen: 50, box: 1 } } });
+  await sleep(10);
+  b.store.put("meta", "lessons", { done: { odds: 1, turn: 2 }, mastery: { odds } });
+  a.offline = b.offline = false;
+  const all = (x) => x.store.get("meta", "lessons")?.mastery.odds.box === 1 && x.store.get("meta", "lessons").done.turn === 2;
+  await until(() => all(a) && all(b));
+  assert.ok(all(a) && all(b));
+});
+
 test("best runs and hands done with count from both devices, and the two do not pass them back and forth", async () => {
   const net = new Server();
   const [a, b] = [await device(net), await device(net)];

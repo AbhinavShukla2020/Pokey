@@ -15,7 +15,7 @@
 //   money {pot, bet?, mine?}  chips to draw: the pot before the bets, theirs and yours (odds game)
 // score(question, given) -> {ok, off, ...}
 import { COMBOS, CLASS, RANKS, className, classOf, classSize, pretty, prettyAll, rank, read, suit } from "./cards.js";
-import { SEATS, isAggro, order } from "./model.js";
+import { SEATS, isAggro, order, outOfOrder } from "./model.js";
 import { bb } from "./util.js";
 
 export const GAMES = [
@@ -668,13 +668,14 @@ async function rangesGame(level, env) {
   const seat = RFI[at];
   const freq = all.map((pf) => pf.grid.map((_, k) => playFreq(pf, k)));
   const f = freq[at];
-  const mixed = f.map((x, k) => k).filter((k) => f[k] > CLEAR && f[k] < 1 - CLEAR);
+  const odd = all[at].grid.map((_, k) => outOfOrder(all[at], k) !== null); // the chart contradicts itself: nothing to ask
+  const mixed = f.map((x, k) => k).filter((k) => !odd[k] && f[k] > CLEAR && f[k] < 1 - CLEAR);
   let k;
   if (mixed.length && rng() < 0.08) k = one(rng, mixed);
   else {
     const play = rng() < 0.5;
-    const list = f.map((_, i) => i).filter((i) => (play ? f[i] >= 1 - CLEAR : f[i] <= CLEAR));
-    const from = list.length ? list : f.map((_, i) => i).filter((i) => !mixed.includes(i));
+    const list = f.map((_, i) => i).filter((i) => !odd[i] && (play ? f[i] >= 1 - CLEAR : f[i] <= CLEAR));
+    const from = list.length ? list : f.map((_, i) => i).filter((i) => !mixed.includes(i) && !odd[i]);
     // Hands next to the edge of the range are the hard ones. Clearer answers count for more.
     const weight = from.map((i) => {
       const edge = near(i).some((j) => play ? f[j] < 1 - CLEAR : f[j] > CLEAR);
@@ -699,7 +700,8 @@ async function rangesGame(level, env) {
 async function paintGame(level, env) {
   const seat = one(env.rng, RFI);
   const pf = await env.preflop(openLine(seat));
-  const freq = pf.grid.map((_, k) => playFreq(pf, k));
+  // A hand out of order on the chart counts as a mixed one: it is neither missed nor too many.
+  const freq = pf.grid.map((_, k) => (outOfOrder(pf, k) === null ? playFreq(pf, k) : 0.5));
   const name = SEATS[6][seat];
   return {
     kind: "paint", key: "paint " + seat, seat, freq, need: [0, 60, 68, 75, 81, 86][level], ask: `Paint the hands ${name} should ${seatWord(seat)}`, note: `6-max, 100 bb, ${seat === 2 ? "first to act" : "everyone before folded"}. Hands the solver mixes count little or nothing.`,

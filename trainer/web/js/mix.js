@@ -29,6 +29,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  */
 export function endlessMix({ due = () => [], solve = stock, random = Math.random } = {}) {
   let pr = null;
+  let found = null; // what the results show, for the order in which missed ideas come back
   let n = 0;
   let last = {};
   let even = false;
@@ -49,7 +50,7 @@ export function endlessMix({ due = () => [], solve = stock, random = Math.random
 
   const look = () => {
     const s = store.all("sessions");
-    pr = profile(s, analyse(s));
+    pr = profile(s, (found = analyse(s)));
   };
   /** A player who gets more wrong after the flop than before it sees more of it. Never less than the aim. */
   const aim = () => {
@@ -84,7 +85,7 @@ export function endlessMix({ due = () => [], solve = stock, random = Math.random
   async function deal(c, opt) {
     // About one spot in six is an idea that was missed before and is due again.
     if (n % 6 === 4) {
-      const card = due().find((x) => !used.has(x.id) && fits(x.attempt.s, c));
+      const card = due(found).find((x) => !used.has(x.id) && fits(x.attempt.s, c));
       if (card) {
         used.add(card.id);
         if (await free(card.attempt)) {

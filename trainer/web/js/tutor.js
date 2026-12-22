@@ -147,8 +147,8 @@ export class Chat {
 
   /** Get the hand of a stored chat back from the solver. A turn or river may take longer than an answer can wait. */
   rebuild() {
-    return (this.back ??= drillsReady().then((m) => m?.replay?.(this.attempt)).then((d) => {
-      if (d?.acts && !this.ctx.decision) this.ctx = { kind: "decision", decision: d, chosen: this.attempt.a, ...(this.attempt.sm && { sm: 1 }) };
+    return (this.back ??= drillsReady().then((m) => m && m.replay(this.attempt).then((d) => m.withAnswer(d, this.attempt))).then((d) => {
+      if (d?.acts && !this.ctx.decision) this.ctx = { kind: "decision", decision: d, chosen: d.did ?? this.attempt.a, ...(this.attempt.sm && { sm: 1 }) };
     }).catch(() => {}));
   }
   /** What came of the markers in one answer: {marker: {say, ...}} */

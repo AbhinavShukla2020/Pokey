@@ -2,7 +2,7 @@
 import { h, fill, bb, day, pct, signed, sum, toast, uid } from "./util.js";
 import { without } from "./join.js";
 import { CLASS, classOf, className } from "./cards.js";
-import { GRADES, SEATS, STREETS, actColor, actSay, attempt, byKind, grade, isAggro, margin, preflopMix, price } from "./model.js";
+import { GRADES, SEATS, STREETS, actColor, actSay, attempt, byKind, counts, doubtful, grade, isAggro, mainOf, margin, markOf as gradeMark, preflopMix, price, toneOf as tone } from "./model.js";
 import { card, pokerTable as tableOf, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
 import { mixFill, preflopCells, rangeGrid, markOf } from "./grid.js";
@@ -11,19 +11,17 @@ import * as store from "./store.js";
 import { setSetting, settings } from "./settings.js";
 import { unit } from "./setup.js";
 import { activity, analyse, flatten } from "./leaks.js";
-import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isWide, leadUp, playOn, profile, rangeSpot, rangeSummary, replay, similar, stock, tuned, validateSpec } from "./drills.js";
+import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isWide, leadUp, playOn, profile, rangeSpot, rangeSummary, replay, similar, stock, tuned, validateSpec, withAnswer } from "./drills.js";
 import { oneThing, plan as planDay } from "./daily.js";
 import { focus, nextUp } from "./next.js";
 import { questionOf, record } from "./range-questions.js";
+import { inOrder, nextCard } from "./review-cards.js";
 import { coachPanel, sessionPanel } from "./coach.js";
 import { CHOICES, choice, endlessMix, fits } from "./mix.js";
 import { hint } from "./why.js";
 import { preflop } from "./engine.js";
 import { acting, bigNow, pickSeats, preOpt, wantedSeats } from "./seats.js";
 
-const DAY = 864e5;
-/** Days until a missed idea comes back, one step further after each right answer. */
-const STEPS = [1, 3, 7, 16, 35];
 const RUN_MAX = 100; // answers per stored session document
 const AHEAD = 3; // decisions kept ready
 const GEAR = "M4 7h10M18 7h2M4 17h2M10 17h10M16 4.5v5M8 14.5v5";
@@ -60,28 +58,15 @@ function seg(opts, value, onPick, label) {
 /* ---------- missed spots ---------- */
 
 const cards = () => store.all("cards").filter((c) => c.attempt?.k);
-const dueCards = () => cards().filter((c) => (c.due || 0) <= Date.now()).sort((a, b) => a.due - b.due);
-/**
- * Keep a missed idea for later, or move a known one along. A right answer the player was unsure of stays where it is, or
- * comes back once if it was new; one missed while feeling sure starts over whatever it scored.
- */
+/** Missed ideas whose time has come, the most useful first (review-cards.js). `found`: what analyse() said, if it is at hand. */
+const dueCards = (found) => inOrder(cards().filter((c) => (c.due || 0) <= Date.now()), Date.now(), found);
+/** Keep a missed idea for later, or move a known one along. */
 function remember(d, a, score) {
   const id = d.card || cardId(a);
-  const was = store.get("cards", id);
-  const next = (box) => Date.now() + STEPS[box] * DAY - DAY / 6; // a little early, so the same hour next day counts
-  if (score < 60 || (score < 100 && (was || a.conf === "sure"))) {
-    store.put("cards", id, { attempt: was?.attempt || a, box: 0, due: next(0), seen: (was?.seen || 0) + 1 });
-    return "missed";
-  }
-  if (!was && a.conf === "unsure") {
-    store.put("cards", id, { attempt: a, box: 1, due: next(1), seen: 1 });
-    return "unsure";
-  }
-  if (!was || was.due > Date.now()) return null;
-  const box = (was.box || 0) + (a.conf === "unsure" ? 0 : 1);
-  if (box >= STEPS.length) store.remove("cards", id);
-  else store.put("cards", id, { attempt: was.attempt, box, due: next(box), seen: (was.seen || 0) + 1 });
-  return box >= STEPS.length ? "learned" : "kept";
+  const { card: c, say } = nextCard(store.get("cards", id), a, score);
+  if (say === "learned") store.remove("cards", id);
+  else if (say) store.put("cards", id, c);
+  return say;
 }
 
 /* ---------- keeping spots ready ---------- */
@@ -256,6 +241,11 @@ function reviewFeed() {
       // Mostly the same idea in new clothes, now and then the very hand.
       const d = await (Math.random() < 0.8 ? similar(c.attempt, opt) : replay(c.attempt, { background: true, signal: opt.signal })).catch(() => null);
       if (opt.signal.aborted) return null;
+      // The app is no longer sure of its own answer there: nothing to learn from it, so the card goes.
+      if (d && doubtful(d, mainOf(d))) {
+        if (d.key === c.attempt.k && String(d.hero.cards) === String(c.attempt.c)) store.remove("cards", c.id);
+        continue;
+      }
       if (d) return Object.assign(d, { card: c.id });
     }
     return null;
@@ -285,13 +275,13 @@ class Run {
     const g = grade(d, i, { simple: extra?.sm });
     const e = { d, i, a, g };
     this.all.push(e);
-    this.streak = g.score === 100 ? this.streak + 1 : 0;
+    if (counts(g)) this.streak = g.score === 100 ? this.streak + 1 : 0;
     // Where the solver itself is unsure, the answer says nothing about the player's habits.
     if (d.proxy || d.rough) return e;
     if (this.hands.length >= RUN_MAX) Object.assign(this, { id: uid(), start: Date.now(), hands: [], asks: [] });
     this.hands.push(a);
     e.run = this.id;
-    e.memory = remember(d, a, g.score);
+    e.memory = counts(g) ? remember(d, a, g.score) : null;
     this.save();
     return e;
   }
@@ -305,7 +295,8 @@ class Run {
     return !!e.a.star;
   }
   get score() {
-    return this.all.length ? Math.round(sum(this.all.map((e) => e.g.score)) / this.all.length) : null;
+    const l = this.all.filter((e) => counts(e.g));
+    return l.length ? Math.round(sum(l.map((e) => e.g.score)) / l.length) : null;
   }
   get lost() {
     return sum(this.all.map((e) => e.g.loss || 0));
@@ -316,7 +307,8 @@ class Run {
 
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
 const WIDE = "Take these numbers loosely. Against a 3-bet from a blind our solver still calls with too many hands, so the caller's range is wider than it should be.";
-const tone = (g) => (g.score === 100 ? "ok" : g.score >= 60 ? "warn" : "bad");
+/** Does an answer say something about the player? Not where the solver was guessing. */
+const judged = (e) => !e.d.rough && !e.d.proxy && counts(e.g);
 
 /** The short story above the table: what happened on this street, or who raised before the flop. */
 function story(d) {
@@ -480,7 +472,7 @@ function feedback(e, { onSimilar, onStar, brief } = {}) {
   const base = Math.max(d.pot, d.street ? 1 : 5);
   const value = (x) => Math.max(...x.all.map((j) => d.ev[j]));
   const rival = !g.close ? null : groups.filter((x) => x !== mine).sort((x, y) => (d.ev ? value(y) - value(x) : share(y) - share(x)))[0];
-  const cost = g.close ? (d.ev ? `${cap(word(mine))} and ${word(rival)} are worth about the same` : `The solver does both: ${word(mine)} ${pct(share(mine))}, ${word(rival)} ${pct(share(rival))}`)
+  const cost = !counts(g) ? "The solver's own answer is in doubt here, so this does not count for or against you" : g.close ? (d.ev ? `${cap(word(mine))} and ${word(rival)} are worth about the same` : `The solver does both: ${word(mine)} ${pct(share(mine))}, ${word(rival)} ${pct(share(rival))}`)
     : g.loss === null ? g.score === 100 ? `The solver does this ${pct(share(mine))} of the time`
       : share(mine) < 0.005 ? `${cap(word(mine))} is almost never the solver's play` : `${cap(word(mine))} is the solver's play ${pct(share(mine))} of the time`
     : g.loss < 0.005 ? "Nothing lost"
@@ -503,9 +495,10 @@ function feedback(e, { onSimilar, onStar, brief } = {}) {
   if (first) fill(body, tabs[first]());
   return h("div.pr-fb.land",
     h("div.pr-grade", { role: "status" },
-      h("span.pr-mark", { class: tone(g) }, icon(g.score === 100 ? "check" : g.score >= 60 ? "near" : "cross")),
+      h("span.pr-mark", { class: tone(g) }, icon(gradeMark(g))),
       h("h3", { class: tone(g) }, label),
-      h("span.num", g.score < 100 && ["Better: ", h("b", word(best)), ". "], cost)),
+      e.since ? h("span.num", "This is the grade from when you played it. The solver's answer for this hand looks uncertain today, so it would not be graded now.")
+        : h("span.num", g.score < 100 && best !== mine && ["Better: ", h("b", word(best)), ". "], cost)),
     sizes && h("p.pr-better", sizes),
     d.wide && !d.proxy && !d.doubt && h("p.soft", WIDE),
     d.proxy && h("p.soft", "The solver never plays your hand this way, so these numbers belong to the closest hand that gets here: ", h("span.cards", d.proxy.map((c) => card(c, { small: true })))),
@@ -551,8 +544,9 @@ function today() {
   const was = store.get("meta", "daily");
   if (was?.day === day() && Array.isArray(was.todo)) return was;
   const sessions = store.all("sessions");
-  const due = dueCards().filter((c) => !isWide(c.attempt));
-  const { todo, why } = planDay({ ...profile(sessions, analyse(sessions)), focus: focus()?.drill }, due, DRILLS, ALIKE);
+  const found = analyse(sessions);
+  const due = dueCards(found).filter((c) => !isWide(c.attempt));
+  const { todo, why } = planDay({ ...profile(sessions, found), focus: focus()?.drill }, due, DRILLS, ALIKE);
   const past = [...(was?.past || []), ...(was?.done ? [{ day: was.day, done: was.done, right: was.right, work: was.work?.drill }] : [])].slice(-60);
   return { kind: "daily", day: day(), size: todo.length, todo, done: 0, right: 0, ticks: {}, why, repeats: todo.filter((x) => x.t === "card").length, past };
 }
@@ -764,7 +758,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     // In today's session the session is what there is to finish; elsewhere the player's own daily goal.
     const own = mode === "daily";
     const done = own ? earlier + count : doneToday + run.all.length;
-    const mark = [...(known.get(d.drill) || []), ...run.all.filter((e) => e.d.drill === d.drill).map((e) => e.g.score)];
+    const mark = [...(known.get(d.drill) || []), ...run.all.filter((e) => e.d.drill === d.drill && counts(e.g)).map((e) => e.g.score)];
     const skill = mark.length ? mastery(mark) : null;
     const goal = own ? earlier + length : settings().dailyGoal || 16;
     const clue = h("div.pr-clue", btn(".small.quiet", "Give me a hint", () => fill(clue, h("p", { role: "status" }, unit().text(hint(d))))));
@@ -778,7 +772,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
         h("div", h("h3", nameOf(d.drill)), h("p.soft", mark.length ? `Your score over ${plural(mark.length, "spot")}` : "Your first spot of this kind")),
         ring(done / goal, String(done), { label: `${done} of ${goal} spots today`, cls: "goal" }),
         h("div", h("h3", done >= goal ? (own ? "Last one done" : "Goal reached today") : `${goal - done} to go ${own ? "in this session" : "today"}`),
-          run.all.length > 0 ? h("div.pr-marks", { role: "img", "aria-label": `${run.all.filter((e) => e.g.score === 100).length} right of ${run.all.length}` }, run.all.slice(-20).map((e) => h("i", { class: tone(e.g) }))) : h("p.soft", "This run starts now."))),
+          run.all.length > 0 ? h("div.pr-marks", { role: "img", "aria-label": `${run.all.filter((e) => counts(e.g) && e.g.score === 100).length} right of ${run.all.filter((e) => counts(e.g)).length}` }, run.all.slice(-20).map((e) => h("i", { class: tone(e.g) }))) : h("p.soft", "This run starts now."))),
       h("p.pr-wide.pr-keys.soft", "Keys: ", h("kbd", "1"), " to ", h("kbd", String(choices(d).length)), " for an action, or ", h("kbd", "f"), " ", h("kbd", "c"), " ", h("kbd", "r")));
   };
 
@@ -805,14 +799,14 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     if (!later && (mode !== "daily" || d.item)) count++; // a look-alike asked for on the way is extra
     now = { d, e };
     changed = performance.now();
-    const good = e.g.score === 100;
+    const good = counts(e.g) && e.g.score === 100;
     root.classList.add("done");
     paintBar();
     fill(fb, extra.late && h("p.warn", "Time ran out."), feedback(e, {
-      onSimilar: !good && mode !== "hand" ? () => like(e) : null,
+      onSimilar: !good && counts(e.g) && mode !== "hand" ? () => like(e) : null,
       onStar: d.proxy || d.rough ? null : () => run.star(e),
     }), e.memory === "missed" && h("p.soft", "Saved to your review list. The idea comes back tomorrow."), e.memory === "learned" && h("p.soft", "Learned. This one leaves your review list."), e.memory === "unsure" && h("p.soft", "Right, though you were not sure. It comes back in three days."));
-    if (!later) note(d, good);
+    if (!later && counts(e.g)) note(d, good);
     if (inHand(d)) goAhead(i);
     // After the flop the same hand can go on. Its turn is worked out while the feedback is read.
     else if (mode !== "hand" && canGoOn(d, i) && playsOn() && mode !== "daily") startHand(d, i);
@@ -926,7 +920,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     const who = names[s.seat];
     const line = s.over === "fold" ? (s.won ? `${who} folds. You win ${unit().say(s.pot - s.rake)}.` : `You fold. ${who} had this:`) : s.won === 1 ? `You win ${unit().say(s.pot - s.rake)} at showdown.` : s.won === 0 ? `${who} wins ${unit().say(s.pot - s.rake)} at showdown.` : `Split pot, ${unit().say((s.pot - s.rake) / 2)} each.`;
     fill(stage, h("div.pr-spot", h("b", line), h("span.soft.num", `${gain(s.net, 1)} for the hand, after rake of ${unit().say(s.rake)}`)), final && pokerTable(final, { reveal: { [s.seat]: s.villain } }));
-    const graded = mine.filter((e) => !e.d.rough && !e.d.proxy);
+    const graded = mine.filter(judged);
     const lost = sum(graded.map((e) => e.g.loss || 0));
     const wrong = graded.filter((e) => e.g.score < 100);
     const worst = wrong.sort((a, b) => (b.g.loss || 0) - (a.g.loss || 0))[0];
@@ -937,7 +931,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
       h("p", worst ? `You chose to ${does(worst, worst.i)}, the solver mostly chooses to ${does(worst, worst.d.freq.indexOf(Math.max(...worst.d.freq)))}. That cost ${value2(worst.g.loss)} of the ${value2(lost)} given up in this hand.` : lost < 0.005 ? "Every decision was as good as the solver's." : `Only small change: ${value2(lost)} over the whole hand, in decisions too close to call wrong.`),
       h("p.soft", "The result is luck, this is the part you control. Tap a decision to look at it again."),
       list(mine, (e) => STREETS[e.d.street], (e) => h("i.pr-cost", { "aria-hidden": "true", class: e === worst ? "worst" : "", style: { width: pct(graded.includes(e) ? Math.min(1, (e.g.loss || 0) / peak) : 0) } })),
-      h("p.soft", graded.length < mine.length ? "Longer bars cost more. Decisions after a line the solver almost never takes are not graded." : "Longer bars cost more."),
+      h("p.soft", graded.length < mine.length ? "Longer bars cost more. Decisions where the solver's own answer is rough or uncertain are not graded." : "Longer bars cost more."),
       h("details", h("summary", "The whole hand"), h("ol.pr-facts", [...(base?.history.slice(0, base.history.findIndex((x) => x.startsWith("Flop"))) || []).filter((x) => !/ folds$/.test(x)), ...s.trail.map((t) => (t.a ? `${STREETS[t.street]}: ${actSay(names[entry.seats[t.p]], t.a)}` : null)).filter(Boolean)].map((t) => h("li", unit().text(t)))))));
     const last = length && count >= length;
     fill(dock, btn(".main.pr-next", [mode === "hand" ? "Next hand" : last ? "See the summary" : "Next spot", h("kbd", "space")], mode === "hand" ? newHand : () => (dropHand(), last ? finish() : next())));
@@ -948,7 +942,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
   const list = (es, lead, bar) => h("div.pr-list", es.map((e) => h("button", { type: "button", onclick: () => reopen(e) },
     h("span.cards", e.d.hero.cards.map((c) => card(c, { small: true }))),
     h("span", h("b", lead ? lead(e) : e.d.title), h("small", e.a.sm && isAggro(e.d.acts[e.i]) ? (e.d.acts[e.i].t === "b" ? "bet" : "raise") : lower(actLabel(e.d.acts[e.i], { pot: potOf(e.d) }))), bar?.(e)),
-    h("span.num", { class: e.d.rough || e.d.proxy ? "soft" : tone(e.g) }, e.d.rough || e.d.proxy ? "Not graded" : e.g.close ? "Close" : GRADES[e.g.grade].label, h("small", e.g.loss > 0.004 && !e.d.rough && !e.d.proxy ? gain(-e.g.loss) : "")))));
+    h("span.num", { class: judged(e) ? tone(e.g) : "soft" }, !counts(e.g) ? GRADES.unsure.label : !judged(e) ? "Not graded" : e.g.close ? "Close" : GRADES[e.g.grade].label, h("small", e.g.loss > 0.004 && !e.d.rough && !e.d.proxy ? gain(-e.g.loss) : "")))));
   function reopen(e) {
     const keep = [...root.children].map((x) => [x, [...x.childNodes]]);
     const was = [root.className, now];
@@ -993,8 +987,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     const part = flatten(parts);
     const said = parts.flatMap((x) => x.asks || []);
     const one = part.length > 0 && oneThing(part, DRILLS);
-    const rows = part.length ? part.map((a) => [a.d, a.score, a.l || 0]) : run.all.map((e) => [e.d.drill, e.g.score, e.g.loss || 0]);
-    const mean = (l) => String(Math.round(sum(l.map((x) => x[1])) / l.length));
+    const rows = part.length ? part.map((a) => [a.d, a.score, a.l || 0]) : run.all.filter((e) => counts(e.g)).map((e) => [e.d.drill, e.g.score, e.g.loss || 0]);
+    const mean = (l) => (l.length ? String(Math.round(sum(l.map((x) => x[1])) / l.length)) : "None");
     rows.forEach((x) => by.set(x[0], [...(by.get(x[0]) || []), x]));
     const [q1, q2] = said.length ? [sum(said.map((x) => x.ok)), said.length] : [right2, asked];
     if (mode === "daily") closeDay(one, run, date);
@@ -1325,10 +1319,14 @@ function builder(onDone, onCancel) {
 async function review(el, a, exit) {
   fill(el, h("div.load", { role: "status" }, h("p", "Opening the hand"), h("div.bar", h("i", { style: { width: "30%" } }))));
   try {
-    const d = await replay(a);
+    const d = withAnswer(await replay(a), a);
     if (!el.isConnected) return;
-    const i = Math.min(a.a, d.acts.length - 1);
-    const e = { d, i, a, g: grade(d, i, { simple: a.sm }) };
+    const i = d.did ?? Math.min(a.a, d.acts.length - 1);
+    const now = grade(d, i, { simple: a.sm });
+    // An old answer keeps the grade it was given. Where the app has grown unsure of the hand since, that is said.
+    const same = !GRADES[a.g] || now.grade === a.g;
+    const loss = typeof a.l === "number" ? a.l : null;
+    const e = { d, i, a, g: same ? now : { grade: a.g, loss, share: loss === null ? null : loss / Math.max(d.pot, d.street ? 1 : 5), score: GRADES[a.g].score }, since: !same && !counts(now) };
     fill(el, h("div.pr.split.done", h("div.pr-bar", h("b.pr-name", "Hand from your history")), h("div.pr-stage", h("div.pr-spot", h("b", d.title), h("span.soft", story(d))), pokerTable(d)), h("div.pr-side.split-side", feedback(e)), h("div.pr-dock", told(e), h("div.pr-on", btn(".main", "Back to practice", exit)))));
   } catch (e) {
     fill(el, h("div.load", h("h2", "This hand cannot be opened"), h("p", e.message), btn("", "Back to practice", exit)));

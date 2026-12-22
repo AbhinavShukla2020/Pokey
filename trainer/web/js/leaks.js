@@ -1,18 +1,21 @@
 // What the stored answers say about the player. Pure functions, no page and no storage.
 //
 // Preflop answers carry no EV, so everything is compared in points: a hand is worth 100 when the
-// solver would play it that way and less for a mistake (see GRADES). `weight`, which ranks the
-// leaks, is the points lost beyond what a strong player also loses, shrunk for small samples.
+// solver would play it that way and less for a mistake (see GRADES). What counts as a weakness is decided in
+// patterns.js: a kind of mistake made clearly more often than the player's other mistakes. `weight`, which ranks
+// them, is the points it costs over 100 spots as they come up in play, beyond the player's usual rate of mistakes.
 import { sum } from "./util.js";
 import { className, classOf, prettyAll, read } from "./cards.js";
-import { GRADES, STREETS, readAct, readPreKey } from "./model.js";
+import { GRADES, STREETS, counts, readAct, readPreKey } from "./model.js";
+import { moods, patterns } from "./patterns.js";
+import { crowd, crowdFacts, isCrowd } from "./crowd.js";
 
-/** Loss per hand that is normal even for a good player, so it never counts as a leak. */
-const PAR = 0.08;
 /** Only the latest answers in each group count, so a leak that has been fixed goes away. */
 const RECENT = 150;
 /** Drill id to its name, filled in by drills.js when it loads. Without it a drill goes by the title its spots carry most. */
 export const drillNames = new Map();
+/** Drill id to how much its spots matter (how often they come up times the pot), filled in by drills.js as well. */
+export const drillWeights = new Map();
 export const MIN_GROUP = 8;
 export const MIN_TENDENCY = 25;
 
@@ -20,11 +23,12 @@ const kindOf = (t) => (t === "f" ? "fold" : t === "x" ? "check" : t === "c" ? "c
 const pc = (x) => Math.round(x * 100) + "%";
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
-/** Every answer from all sessions in the order given, with a few derived fields. */
-export function flatten(sessions) {
+/** Every answer from all sessions in the order given, with a few derived fields. Those the app itself was not sure of stay out, unless `all`. */
+export function flatten(sessions, { all = false } = {}) {
   const out = [];
   for (const s of sessions || []) for (const a of s.hands || []) {
     if (!GRADES[a.g] || !Array.isArray(a.acts) || !a.acts[a.a] || !Array.isArray(a.f)) continue;
+    if (!all && !counts(a.g)) continue;
     const acts = a.acts.map(readAct);
     out.push({ ...a, s: a.s || 0, t: a.t || s.start || 0, d: a.d || s.drill || "other", x: acts, kind: kindOf(acts[a.a].t), score: GRADES[a.g].score, lost: 1 - GRADES[a.g].score / 100 });
   }
@@ -51,7 +55,6 @@ const evOf = (l) => {
   return { evLost: sum(e.map((h) => h.l)), evHands: e.length };
 };
 const stat = (l) => ({ n: l.length, score: Math.round(mean(l, (h) => h.score)), ...evOf(l) });
-const weigh = (l) => Math.max(0, sum(l.map((h) => h.lost)) - PAR * l.length) * (l.length / (l.length + 10));
 
 /** Kinds of hands worth telling apart: starting hands before the flop, made hands after it. */
 export function handKind(h) {
@@ -81,11 +84,6 @@ const PLACES = [
   { id: "facing", label: "Facing a bet after the flop", where: "facing a bet after the flop", street: 1, has: (h) => h.s > 0 && h.x.some((a) => a.t === "f"), kinds: ["fold", "call", "raise"] },
   { id: "first", label: "No bet yet after the flop", where: "after the flop with no bet yet", street: 1, has: (h) => h.s > 0 && !h.x.some((a) => a.t === "f"), kinds: ["check", "raise"] },
 ];
-const TOO = {
-  pre: { fold: "Folding too much before the flop", check: "Checking your option too often", call: "Calling too much before the flop", raise: "Raising too much before the flop" },
-  facing: { fold: "Folding too much to bets", call: "Calling bets too often", raise: "Raising bets too often" },
-  first: { check: "Checking when you should bet", raise: "Betting when you should check" },
-};
 
 /** Share of each action, chosen against expected, for one group of answers. */
 export function compare(hands, kinds) {
@@ -99,106 +97,83 @@ export function compare(hands, kinds) {
   });
 }
 
-function tendencies(hands) {
+/** How the player's mix of actions compares, with `over` only where patterns.js finds a clear habit behind the difference. */
+function tendencies(hands, leaks) {
   return PLACES.map((p) => {
     const l = hands.filter(p.has).slice(-RECENT * 2);
     const rows = compare(l, p.kinds).filter((r) => r.you > 0 || r.solver > 0.002);
-    const top = [...rows].sort((a, b) => b.you - b.solver - (a.you - a.solver))[0];
-    const clear = l.length >= MIN_TENDENCY && top && top.you - top.solver >= 0.05 && top.z >= 2;
-    return { id: p.id, label: p.label, where: p.where, n: l.length, rows, over: clear ? top.kind : null, hands: l };
+    const top = leaks.find((x) => x.focus.place === p.id && x.focus.act)?.focus.act;
+    return { id: p.id, label: p.label, where: p.where, n: l.length, rows, over: rows.some((r) => r.kind === top && r.you > r.solver) ? top : null };
   });
 }
 
 /* ---------- leaks ---------- */
 
-const cost = (l) => {
-  const { evLost, evHands } = evOf(l);
-  return evHands >= 5 && evLost / evHands >= 0.005 ? ` It costs about ${(evLost / evHands).toFixed(2)} bb per hand after the flop.` : "";
-};
-const each = (l) => {
-  const { evLost, evHands } = evOf(l);
-  return evHands >= 5 && evLost / evHands >= 0.005 ? ` Doing so cost you about ${(evLost / evHands).toFixed(2)} bb each time on average.` : "";
-};
-const caution = (n, small = 30) => (n < small ? ` Only ${plural(n, "spot")} so far, so treat it as an early sign.` : "");
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
+const VERBS = { folded: ["folds", "folds"], called: ["calls", "calls"], checked: ["checks", "checks"], limped: ["limps", "limps"], raised: ["raises", "raises"], bet: ["bets", "bets"], "called or checked": ["calls or checks", "choices"], "bet or raised": ["bets or raises", "bets and raises"], "bet, called or raised": ["puts money in with", "choices"] };
+/** One pattern of patterns.js in the player's words: how often, against what would be usual for them, and what it costs. */
+function sayPattern(p) {
+  const cost = p.priced >= 5 && p.priced >= p.falls.length / 2 && p.each >= 0.05 ? `, about ${p.each < 1 ? p.each.toFixed(2) : p.each.toFixed(1)} bb each` : "";
+  const v = VERBS[p.did];
+  if (p.seen && v) return `${p.where} you ${p.did} ${p.seen.of === p.seen.you ? "every one of" : `${p.seen.you} of`} ${plural(p.seen.of, "hand")}. The solver ${v[0]} about ${Math.round(p.seen.solver)} of them. ${p.o} of your ${v[1]} were mistakes${cost}.`;
+  if (p.area) return `${p.where} you went wrong ${p.o} times. At your usual rate of mistakes it would be about ${Math.round(p.e)}.${cost ? ` They cost${cost.replace(",", "")}.` : ""}`;
+  return `You ${p.did} ${p.o} of ${p.n} ${p.what}${cost}.`;
+}
+/** A pattern as the rest of the app reads it. */
+function leakOf(p) {
+  // The drill in which it went wrong most, among those that train it.
+  const by = [...groupBy(p.falls.filter((h) => !p.drills || p.drills.includes(h.d)), (h) => h.d)].sort((a, b) => b[1].length - a[1].length)[0]?.[0];
+  return {
+    id: p.id, title: p.title, detail: sayPattern(p) + (p.sure === "early" ? " That is an early sign: too few spots to be sure." : ""), fix: p.fix, sure: p.sure, topic: p.topic || null,
+    drill: p.drill || by || p.drills?.[0] || common(p.falls.map((h) => h.d)) || null, drills: p.drills || (p.drill ? [p.drill] : [...new Set(p.falls.map((h) => h.d))].slice(0, 4)),
+    weight: Math.round(p.weight * 100) / 100, n: p.n, wrong: p.o, usual: p.e,
+    focus: { street: p.street === "any" || p.street === undefined ? common(p.falls.map((h) => h.s)) : p.street, pos: common(p.falls.map((h) => h.p)), act: p.act || null, hands: p.hands || null, key: common(p.falls.map((h) => h.k)), place: p.place || null, pot: p.pot || null, ...(p.spot && { spot: p.spot }) },
+  };
+}
+
+/**
+ * One idea is named once: a mistake that comes with three or more players stands in for the wider pattern it was hiding in,
+ * and one that patterns.js has already pinned to such pots gets the comparison with heads-up added.
+ */
+function withCrowd(found, finds) {
+  const list = found.map((p) => ({ p, l: leakOf(p) }));
+  for (const { falls, ...f } of finds) {
+    const same = ({ p, l }) => p.pot === "multi" && !p.area && (p.kinds.includes(f.focus.act) || l.focus.act === f.focus.act);
+    const wide = ({ p }) => (p.pot === "multi" && p.area) || (p.pot !== "multi" && !p.pre && (p.area || (p.act === f.focus.act && p.place === f.focus.place)) && p.falls.filter(isCrowd).length >= 0.6 * p.falls.length);
+    const has = list.find((x) => same(x) && (x.p.sure === "sure" || f.sure === "early"));
+    if (has) {
+      has.l.lesson = f.lesson;
+      if (f.sure === "sure") has.l.detail += ` ${f.versus}`;
+      continue;
+    }
+    for (let i = list.length - 1; i >= 0; i--) if ((wide(list[i]) || same(list[i])) && (f.sure === "sure" || list[i].p.sure === "early")) list.splice(i, 1);
+    list.push({ p: f, l: { ...f, detail: f.detail + (f.sure === "early" ? " That is an early sign: too few spots to be sure." : "") } });
+  }
+  return list.map((x) => x.l).sort((a, b) => (b.sure === "sure") - (a.sure === "sure") || b.weight - a.weight);
+}
+
+/** {leaks: clear weaknesses, signs: what may become one, fixed: what used to be one}, each most costly first. */
+function findLeaks(all, many) {
+  const { found, fixed } = patterns(all, drillWeights);
+  const list = withCrowd(found, many.finds);
+  const leaks = list.filter((l) => l.sure === "sure");
+  const c = confidence(all);
+  if (c && c.sure.n >= 30) {
+    const l = all.filter((h) => sureness(h) === "sure").slice(-RECENT);
+    const lost = mean(l, (h) => h.lost);
+    const sd = Math.sqrt(sum(l.map((h) => (h.lost - lost) ** 2)) / l.length / l.length);
+    // Clearly wrong too often for somebody who feels sure, and no better than when unsure.
+    if (lost - 2.6 * sd > 0.2 && !(c.unsure.n >= 10 && c.unsure.score < c.sure.score - 8)) {
+      leaks.push({ id: "confidence", title: "Feeling sure when it is wrong", detail: `When you say you are sure you score ${c.sure.score} out of 100, over ${plural(c.sure.n, "spot")}.`, fix: "When you feel sure, name the one thing that would change your mind before you click.", sure: "sure", topic: null, drill: drillOf(l), drills: [], weight: 0.3, n: l.length,
+        focus: { street: common(l.map((h) => h.s)), pos: null, act: null, hands: null, key: null, place: null, pot: null } });
+    }
+  }
+  return { leaks: leaks.slice(0, 4), signs: list.filter((l) => l.sure === "early").slice(0, 3), fixed: fixed.slice(0, 2).map((f) => ({ id: f.id, title: f.title, topic: f.topic, detail: `It used to go wrong ${f.before.o} times in ${f.before.n} chances. Lately it is ${f.now.o} in ${f.now.n}.` })) };
+}
 /** The drill in which these answers lost the most. */
 function drillOf(l) {
   const g = [...groupBy(l, (h) => h.d)].map(([d, x]) => [d, sum(x.map((h) => h.lost)) + x.length / 1000]);
   return g.sort((a, b) => b[1] - a[1])[0]?.[0] || null;
-}
-
-function findLeaks(all, tend) {
-  const found = [];
-  const put = (id, title, detail, l, extra = {}) => {
-    const wrong = l.filter((h) => h.lost > 0);
-    const weight = extra.weight ?? weigh(l);
-    if (weight < 0.4 || !wrong.length) return;
-    found.push({
-      id, title, detail, drill: drillOf(wrong), weight: Math.round(weight * 100) / 100, n: extra.n ?? l.length,
-      focus: { street: common(l.map((h) => h.s)), pos: common(wrong.map((h) => h.p)), act: extra.act || null, hands: extra.hands || null, key: common(wrong.map((h) => h.k)), place: extra.place || null },
-      wrong,
-    });
-  };
-
-  for (const [d, x] of groupBy(all, (h) => h.d)) {
-    const l = x.slice(-RECENT);
-    const s = stat(l);
-    if (l.length >= MIN_GROUP && s.score < 85) put("drill-" + d, drillNames.get(d) || common(l.map((h) => h.n)) || d, `You score ${s.score} out of 100 over ${plural(l.length, "spot")}.${cost(l)}${caution(l.length)}`, l);
-  }
-  const spread = (x) => new Set(x.map((h) => h.d)).size > 1;
-  for (const [k, x] of groupBy(all, (h) => (h.p ? `${h.s ? "post" : "pre"}-${h.p}` : null))) {
-    const l = x.slice(-RECENT);
-    const s = stat(l);
-    const [when, pos] = k.split("-");
-    if (l.length >= 12 && spread(l) && s.score < 85) put("seat-" + k, `Playing ${pos} ${when === "pre" ? "before the flop" : "after the flop"}`, `Across different drills you score ${s.score} out of 100 from this seat over ${plural(l.length, "spot")}.${cost(l)}${caution(l.length)}`, l);
-  }
-  for (const [k, x] of groupBy(all, (h) => (h.s ? "post:" : "pre:") + handKind(h))) {
-    const l = x.slice(-RECENT);
-    const s = stat(l);
-    const [when, kind] = k.split(":");
-    if (l.length >= MIN_GROUP && s.score < 80) put(`hands-${when}-${kind.replace(/ /g, "-")}`, `${cap(kind)} ${when === "pre" ? "before the flop" : "after the flop"}`, `You score ${s.score} out of 100 with them over ${plural(l.length, "spot")}.${cost(l)}${caution(l.length)}`, l, { hands: kind });
-  }
-  for (const t of tend) {
-    if (!t.over) continue;
-    const row = t.rows.find((r) => r.kind === t.over);
-    const l = t.hands.filter((h) => h.kind === t.over);
-    // Being off the solver's rate costs only where the choice was actually wrong.
-    put(`${t.id}-${t.over}`, TOO[t.id][t.over], `You ${t.over === "raise" && t.id === "first" ? "bet" : t.over} ${pc(row.you)} of the time ${t.where}, the solver ${pc(row.solver)}, over ${plural(t.n, "spot")}.${each(l)}${caution(t.n, 50)}`, l.filter((h) => h.lost > 0), { weight: sum(l.map((h) => h.lost)) * (t.n / (t.n + 10)), n: t.n, act: t.over, place: t.id });
-  }
-
-  // Right idea, wrong size: the solver mostly bets or raises, and so did the player.
-  const sized = all.filter((h) => {
-    const agg = h.x.map((a, i) => (kindOf(a.t) === "raise" ? i : -1)).filter((i) => i >= 0);
-    return h.kind === "raise" && agg.length > 1 && sum(agg.map((i) => h.f[i])) >= 50;
-  }).slice(-RECENT);
-  const off = sized.filter((h) => h.f[h.a] < 15 && h.lost > 0).map((h) => {
-    const best = h.x.map((a, i) => (kindOf(a.t) === "raise" ? i : -1)).filter((i) => i >= 0).sort((i, j) => h.f[j] - h.f[i])[0];
-    return { h, big: (h.x[h.a].to || 0) > (h.x[best].to || 0) };
-  });
-  if (sized.length >= MIN_GROUP && off.length >= 3) {
-    const big = off.filter((o) => o.big).length;
-    const way = big > off.length * 0.65 ? "too big" : big < off.length * 0.35 ? "too small" : "in both directions";
-    put("sizing", "Picking the wrong bet size", `In ${off.length} of ${plural(sized.length, "spot")} where betting was right you chose a size the solver rarely uses, ${way === "in both directions" ? "sometimes too big and sometimes too small" : "mostly " + way}.${caution(sized.length)}`, off.map((o) => o.h), { weight: sum(off.map((o) => o.h.lost)) * (sized.length / (sized.length + 10)), n: sized.length, act: "raise" });
-  }
-
-  const c = confidence(all);
-  if (c && c.sure.n >= 15 && c.sure.score < 75) {
-    const l = all.filter((h) => sureness(h) === "sure").slice(-RECENT);
-    put("confidence", "Feeling sure when it is wrong", `When you say you are sure you score ${c.sure.score} out of 100, over ${plural(c.sure.n, "spot")}. These are the habits worth questioning first.${caution(c.sure.n)}`, l);
-  }
-
-  // Leave out a finding that is mostly the same mistakes as a bigger one.
-  found.sort((a, b) => b.weight - a.weight);
-  const kept = [];
-  for (const f of found) {
-    const mine = new Set(f.wrong);
-    const same = kept.some((k) => {
-      const both = k.wrong.filter((h) => mine.has(h)).length;
-      return both / (mine.size + k.wrong.length - both) > 0.6;
-    });
-    if (!same) kept.push(f);
-  }
-  return kept.slice(0, 8).map(({ wrong, ...f }) => f);
 }
 
 /* ---------- confidence ---------- */
@@ -262,14 +237,20 @@ function worst(all) {
  *   recent {n, score, before}: the last 50 answers against everything earlier, or null
  *   byDrill, byPosition, byStreet: [{id, name, n, score, evLost, evHands, last}], weakest first
  *   tendencies: [{id, label, n, rows: [{kind, you, solver}], over}]
- *   leaks: [{id, title, detail, drill, weight, n, focus}], most costly first
+ *   leaks: [{id, title, detail, fix, sure, topic, drill, drills, weight, n, wrong, usual, focus}], clear ones only, most costly first
+ *   signs: the same for what may turn out to be one: used to deal more such spots, never stated as a fact
+ *   fixed: [{id, title, topic, detail}] what used to be one and seems gone. Not shown: simulated players who changed nothing get it nearly as often as those who improved
+ *   moods: [{id: "quick" | "late", title, detail, fix}] when the player does clearly worse on spots just as hard
  *   trend: [{from, t, end, n, score, evLost}]  equal steps of hands
+ *   crowd: pots with three or more players by street, against heads-up (crowd.js)
  *   preflop: {class: {n, wrong: {fold, call, raise}}}, mistakes: [attempt...], confidence
  */
 export function analyse(sessions) {
   const all = flatten(sessions);
   const table = (f, name = (k) => k) => [...groupBy(all, f)].map(([id, l]) => ({ id, name: name(id, l), last: l[l.length - 1].t, ...stat(l) })).sort((a, b) => a.score - b.score || b.n - a.n);
-  const tend = tendencies(all);
+  const many = crowd(all, drillWeights);
+  const { leaks, signs, fixed } = findLeaks(all, many);
+  many.finds = [...leaks, ...signs].filter((l) => l.focus.pot === "multi"); // what Progress names is what the plan names
   const last = all.slice(-50);
   const before = all.slice(0, -50);
   return {
@@ -278,8 +259,8 @@ export function analyse(sessions) {
     byDrill: table((h) => h.d, (id, l) => drillNames.get(id) || common(l.map((h) => h.n)) || id),
     byPosition: table((h) => h.p || null),
     byStreet: table((h) => h.s, (s) => STREETS[s]).sort((a, b) => a.id - b.id),
-    tendencies: tend.map(({ hands, ...t }) => t),
-    leaks: findLeaks(all, tend),
+    tendencies: tendencies(all, leaks),
+    leaks, signs, fixed, moods: moods(all), crowd: many,
     trend: trendOf(all),
     preflop: preflopMap(all),
     mistakes: worst(all),
@@ -290,7 +271,7 @@ export function analyse(sessions) {
 /** Answers per calendar day and the run of days up to today. `dayOf` maps a time to YYYY-MM-DD. */
 export function activity(sessions, dayOf, now = Date.now()) {
   const days = {};
-  for (const h of flatten(sessions)) days[dayOf(h.t)] = (days[dayOf(h.t)] || 0) + 1;
+  for (const h of flatten(sessions, { all: true })) days[dayOf(h.t)] = (days[dayOf(h.t)] || 0) + 1;
   const back = (i) => {
     const d = new Date(now);
     d.setDate(d.getDate() - i);
@@ -313,9 +294,12 @@ export function analysisFacts(a) {
   const small = (n) => (n < 30 ? " (small sample)" : "");
   const row = (x) => `${x.name}: ${x.score} out of 100 over ${plural(x.n, "spot")}${ev(x)}${small(x.n)}`;
   const out = [`${plural(a.hands, "answered spot")} in total. Average score ${a.score} out of 100${ev(a)}. 100 means the solver would play it that way; big blinds lost are counted after the flop only.`];
-  if (a.recent) out.push(`The last ${a.recent.n} spots score ${a.recent.score}, everything before them ${a.recent.before}.`);
+  if (a.recent) out.push(`The last ${a.recent.n} spots score ${a.recent.score}, everything before them ${a.recent.before}. That compares unlike spots, so it is no sign of progress or decline by itself.`);
   a.leaks.forEach((l, i) => out.push(`Leak ${i + 1}, by points lost: ${l.title}. ${l.detail}`));
-  if (!a.leaks.length) out.push("No leak stands out from this many spots.");
+  if (!a.leaks.length) out.push(a.hands < 250 ? "Too few spots to name a weakness. Do not name one." : "No weakness stands out: the mistakes are spread evenly. Do not name one.");
+  out.push(...crowdFacts(a.crowd));
+  a.signs.forEach((l) => out.push(`Early sign, not proven, so do not call it a weakness: ${l.title}. ${l.detail}`));
+  a.moods.forEach((l) => out.push(`${l.title}: ${l.detail}`));
   for (const t of a.tendencies) if (t.n) out.push(`${t.label}, over ${plural(t.n, "spot")}: ${t.rows.map((r) => `${doing(t, r.kind)} ${pc(r.you)} (solver ${pc(r.solver)})`).join(", ")}.${t.n < MIN_TENDENCY ? " Too few hands to draw conclusions." : t.over ? "" : " Close enough to the solver for this many hands."}`);
   if (a.byStreet.length) out.push(`By street: ${a.byStreet.map(row).join("; ")}.`);
   if (a.byPosition.length) out.push(`By position: ${a.byPosition.map(row).join("; ")}.`);
@@ -368,10 +352,11 @@ export function suggestDrills(a) {
   };
   for (const l of a.leaks) {
     const f = l.focus;
+    if (f.pot === "multi") continue; // custom drills deal two players; these weaknesses have drills of their own
     const street = STREETS[f.street ?? 0].toLowerCase();
     const plan = f.act && PLAN[`${f.place}-${f.act}`];
     add({
-      name: plan?.[0] || (l.id === "sizing" ? "Pick the right size" : l.title.slice(0, 40)),
+      name: plan?.[0] || (l.id.startsWith("sizing") ? "Pick the right size" : l.title.slice(0, 40)),
       blurb: plan ? plan[1] + "." : "Made from your results: " + l.title[0].toLowerCase() + l.title.slice(1) + ".",
       street, seats: seatsOf(f.street === 0 && f.key, f.pos), hero: f.pos && [f.pos], hands: f.hands && [f.hands], spots: f.street === 0 && f.act && spotOf(f.key) ? [spotOf(f.key)] : null,
       facing: f.place === "facing" ? "bet" : f.place === "first" ? "check" : null,

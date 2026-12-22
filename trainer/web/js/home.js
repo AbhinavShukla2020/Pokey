@@ -6,8 +6,9 @@ import { settings } from "./settings.js";
 import { asking, setupCard, unit } from "./setup.js";
 import { classCombos, classSize, className, classOf, COMBOS } from "./cards.js";
 import { preflop } from "./engine.js";
+import { weigh } from "./preflop-why.js";
 import { preOpt, seatsFor } from "./seats.js";
-import { GRADES, actColor, attempt, grade, preflopDecision } from "./model.js";
+import { GRADES, actColor, attempt, counts, doubtful, grade, outOfOrder, preflopDecision, toneOf } from "./model.js";
 import { card, cardRow, pokerTable, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
 import { lineOf } from "./lesson-live.js";
@@ -42,7 +43,7 @@ function dealHand(pf) {
   const reach = pf.seats[pf.seat].reach;
   const plays = (k) => (pf.grid[k] ? 1 - pf.grid[k][0] : 0);
   const w = pf.grid.map((q, k) => {
-    if (!q || reach[k] < 0.05) return 0;
+    if (!q || reach[k] < 0.05 || outOfOrder(pf, k) !== null) return 0;
     const near = [k - 1, k + 1, k - 13, k + 13].some((x) => x >= 0 && x < 169 && Math.abs(plays(x) - plays(k)) > 0.4);
     const mixed = Math.max(...q) < 0.9;
     return reach[k] * classSize(k) * (mixed ? 5 : near ? 4 : plays(k) > 0.5 ? 1.5 : 0.15);
@@ -65,8 +66,10 @@ async function newSpot() {
       const line = await lineOf(list[i].line, opt);
       const pf = await preflop(line, opt);
       if (pf.over || !pf.known) continue;
+      const d = await weigh(preflopDecision(pf, line, dealHand(pf), { title: list[i].title, drill: list[i].drill }), opt);
+      if (n < 6 && doubtful(d)) continue; // nobody learns from an uncertain answer
       last = i;
-      return { spot: list[i], d: preflopDecision(pf, line, dealHand(pf), { title: list[i].title, drill: list[i].drill }) };
+      return { spot: list[i], d };
     } catch (e) {
       if (n > 5) throw e;
     }
@@ -129,7 +132,7 @@ function liveHand(onPlayed) {
     changed = performance.now();
     const { d, spot } = cur;
     const top = h("div.hm-top", h("h2", chosen === null ? "A quick hand" : GRADES[grade(d, chosen).grade].label), h("p", chosen === null ? `${spot.title}. ${d.toCall > 0 && d.history.some((x) => /raises/.test(x)) ? `${unit().say(d.toCall)} to call.` : `${unit().say(100)}, ${d.seats.length} players.`}` : `${spot.title}.`));
-    if (chosen !== null) top.firstChild.className = grade(d, chosen).score >= 100 ? "ok" : grade(d, chosen).score >= 60 ? "warn" : "bad";
+    if (chosen !== null) top.firstChild.className = toneOf(grade(d, chosen));
     top.setAttribute("role", "status");
     const table = cur.table;
     after.hidden = chosen === null;
@@ -146,6 +149,7 @@ function liveHand(onPlayed) {
       fill(tutor, (coach = m.coachPanel({ kind: "decision", decision: d, chosen }, { score: grade(d, chosen).score })).el);
     }).catch(() => {});
     const g = grade(d, chosen);
+    if (!counts(g)) top.children[1].append(" The solver's own answer is in doubt here, so this does not count.");
     if (g.loss >= 0.005) top.children[1].append(` Your choice costs about ${unit().money ? unit().say(g.loss) : `${g.loss.toFixed(2)} bb`}.`);
     top.classList.add("land");
     fill(el, top, table, h("div.hm-dock", toldActs(d.acts, d.freq, { own: unit(), ev: settings().showEv && d.ev, chosen }), h("button.btn.main", { type: "button", onclick: (e) => !quick(e) && next() }, "Next hand")), after);
@@ -206,7 +210,7 @@ function head(s, hands) {
 }
 
 /** What each entry of next.js looks like here. */
-const MARK = { check: "goal", session: "practice", plan: "goal", lesson: "learn", endless: "practice" };
+const MARK = { check: "goal", session: "practice", plan: "goal", recall: "review", lesson: "learn", endless: "practice" };
 const STEP_MARK = { lesson: "learn", study: "study", quiz: "tutor", review: "review" };
 function dress(x, find, due) {
   const d = x.id === "plan" && find(x.drill);

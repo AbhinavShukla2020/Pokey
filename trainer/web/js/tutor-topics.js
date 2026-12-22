@@ -1,6 +1,8 @@
 // The ideas the tutor teaches, in one table: what players call them, the lesson and the drills that go with each.
 // Plan, quiz and memory all speak about these, so "turn barrels" means the same thing everywhere. Pure data.
 
+import { isCrowd } from "./crowd.js";
+
 /** Most specific first: the first one whose words fit wins. `drills` are ids from drills.js, the best one first. */
 export const TOPICS = [
   { id: "four-bet", name: "4-bet pots", lesson: "threebetpots", drills: ["vs-4bet", "4bet-pots"], words: /\b4-?\s?bet/ },
@@ -36,13 +38,14 @@ export const topicOf = (text) => {
     .replace(/(\bsb |blind )?\b(vs\.?|against|versus) (the )?(bb|big blind)\b/g, (m, own) => (own ? m : " ")); // the opponent, not the player
   return TOPICS.find((x) => x.words.test(t)) || null;
 };
-const HOME = { "vs-open": "threebet", squeeze: "threebet", "river-bet": "river-bet", "cbet-ip": "cbet", "cbet-oop": "cbet", "vs-cbet": "facing-cbet", "river-call": "river-call", open: "opening", "bb-defend": "bb-defence" };
+const HOME = { "mw-limp": "multiway", "vs-open": "threebet", squeeze: "threebet", "river-bet": "river-bet", "cbet-ip": "cbet", "cbet-oop": "cbet", "vs-cbet": "facing-cbet", "river-call": "river-call", open: "opening", "bb-defend": "bb-defence" };
 export const topicOfDrill = (id) => topic(HOME[id]) || TOPICS.find((t) => t.drills[0] === id) || TOPICS.find((t) => t.drills.includes(id)) || null;
 
 /** The idea behind a situation of the map in Progress (skills.js), for a goal chosen there. */
 export function topicOfSituation(s) {
   if (!s) return null;
   if (!s.street) return topic({ open: "opening", bb: "bb-defence", vsopen: "threebet", squeeze: "threebet", limpers: "limpers", vs3bet: "facing-threebet", vs4bet: "four-bet" }[s.spot]);
+  if (s.pot === "multi") return topic("multiway");
   if (s.pot === "3bet") return topic("threebet-pots");
   if (s.pot === "4bet") return topic("four-bet");
   return topic([["cbet", "facing-cbet"], ["turn-barrel", "turn-defence"], ["river-bet", "river-call"]][Math.min(s.street, 3) - 1][+(s.act === "face")]);
@@ -54,6 +57,7 @@ export function topicOfSpot(x) {
   if (known || !x) return known;
   const street = x.street ?? x.s ?? 0;
   const facing = x.toCall !== undefined ? x.toCall > 0.001 : (x.acts || []).some((a) => (a.t || a[0]) === "f");
+  if (street && isCrowd({ s: street, k: x.key || x.k, n: x.title || x.n })) return topic("multiway");
   if (!street) {
     const ups = String(x.key || x.k || "").split("|")[1]?.split(" ").filter((t) => /^[ra]/.test(t)).length || 0;
     return topic(["opening", x.hero?.seat === 1 || x.p === "BB" ? "bb-defence" : "threebet", "facing-threebet", "four-bet"][Math.min(ups, 3)]);

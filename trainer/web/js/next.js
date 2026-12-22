@@ -4,7 +4,8 @@
 //   1. First visit: a two-minute check, which can be skipped.
 //   2. Today's session until it is done. Missed hands that are due and the week's focus are already mixed into it.
 //   3. The next open step of this week's plan. The plan has the one focus of the week; a goal the player sets in Progress becomes it.
-//   4. The course, then endless practice, for as long as there is time.
+//   4. One proven lesson that is due for a short check (lesson-checks.js), at most one a day.
+//   5. The course, then endless practice, for as long as there is time.
 // A lesson to read next is the plan's own if it has one, else the course in its order. Nothing here touches the page.
 import { day, sum } from "./util.js";
 import * as store from "./store.js";
@@ -13,6 +14,7 @@ import { topic } from "./tutor-topics.js";
 import { SIZE } from "./daily.js";
 import { direction } from "./skills.js";
 import { flatten } from "./leaks.js";
+import { CHECK, dueCheck } from "./lesson-checks.js";
 
 /* ---------- today's session ---------- */
 
@@ -60,6 +62,12 @@ export function nextLesson() {
   return { lesson: l, prove: !!l && !!done[l.id], planned: false, unread };
 }
 
+/** The proven lesson to check today, or null: {lesson, waited, missed}. */
+export function checkToday(now = Date.now()) {
+  const x = dueCheck(store.get("meta", "lessons")?.mastery, (id) => !!lesson(id)?.prove, now);
+  return x && { ...x, lesson: lesson(x.id) };
+}
+
 /* ---------- the first visit ---------- */
 
 const answers = () => sum(store.all("sessions").map((s) => s.hands?.length || 0));
@@ -76,7 +84,7 @@ export const STEP = { lesson: "Read", drill: "Play", study: "Look", quiz: "Answe
 
 /**
  * Everything worth doing now, in order; the first is the main action. {list, plan, p, focus, session}
- * An entry: {id: "check" | "session" | "plan" | "lesson" | "endless", title, text, label, open(), and what a picture of it needs}
+ * An entry: {id: "check" | "session" | "plan" | "recall" | "lesson" | "endless", title, text, label, open(), and what a picture of it needs}
  * `open` leads there. `make: false` never writes a plan.
  */
 export async function nextUp({ make = true } = {}) {
@@ -104,6 +112,8 @@ export async function nextUp({ make = true } = {}) {
   const step = p?.steps.find((x) => !x.done);
   if (step) list.push({ id: "plan", step, drill: step.drill || null, title: step.text, text: `Step ${p.steps.indexOf(step) + 1} of ${p.of} on this week's focus, ${f?.name || plan.title}.${step.goal > 1 && step.n ? ` ${step.n} of ${step.goal} done.` : ""}`, label: STEP[step.kind] || "Open", open: () => openStep(step) });
   else if (p) list.push({ id: "plan", done: true, title: "This week's plan is done", text: "Pick the next focus with the tutor.", label: "See the plan", open: () => go("tutor", { topics: true }) });
+  const c = !first && checkToday();
+  if (c) list.push({ id: "recall", lesson: c.lesson, title: `Still know it? ${c.lesson.name}`, text: `${c.missed ? "It did not hold last time" : `You proved it ${Math.max(1, Math.round(c.waited / 7))} weeks ago`}. ${CHECK.of} questions, two minutes.`, label: "Check", open: () => go("learn", { lesson: c.lesson.id, check: true }) });
   const l = nextLesson();
   if (l.lesson && step?.lesson !== l.lesson.id) list.push({ id: "lesson", lesson: l.lesson, title: l.lesson.name, text: l.prove ? "You have read it. Eight questions show whether it stuck." : "The next lesson of the course.", label: l.prove ? "Prove it" : "Read", open: () => go("learn", { lesson: l.lesson.id, prove: l.prove }) });
   list.push({ id: "endless", title: "Endless practice", text: `${{ pre: "Spots before the flop", post: "Flop, turn and river spots" }[store.get("meta", "settings")?.endless] || "Mixed spots"} that lean on what you miss most.`, label: "Start", open: () => go("practice", { mode: "endless" }) });
@@ -117,7 +127,7 @@ export function going() {
   const all = flatten(store.all("sessions"));
   const d = direction(all);
   if (!all.length) return null;
-  if (d.say === "few") return { n: all.length, tone: "", text: `${many(all.length, "spot")} graded. ${all.length < 80 ? "From 80 on you will see here whether you are improving." : "Too few alike to compare you with your earlier self yet."}` };
+  if (d.say === "few") return { n: all.length, tone: "", text: `${many(all.length, "spot")} graded. ${all.length < 120 ? "From 120 on you will see here whether you are improving." : "Too few alike to compare you with your earlier self yet."}` };
   const [now, was] = [Math.round(d.now), Math.round(d.before)];
   const base = `Your last ${d.late} spots score ${now} of 100`;
   if (d.say === "up") return { n: all.length, tone: "ok", text: `${base}, up from ${was} on spots just as hard. That is more than luck explains.` };

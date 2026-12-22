@@ -4,7 +4,7 @@ import { day, sum } from "./util.js";
 import { NOTES } from "./join.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
-import { STREETS, isAggro } from "./model.js";
+import { STREETS, counts, isAggro } from "./model.js";
 
 const DOC = "coach-notes";
 
@@ -42,7 +42,7 @@ const SAY = {
  * {n, good, well: [string], pattern: {id, text, fix, n, of, drill, street} | null, once: bool, drills: [id]}
  */
 export function review(all) {
-  const list = all.filter((e) => !e.d.rough && !e.d.proxy);
+  const list = all.filter((e) => !e.d.rough && !e.d.proxy && counts(e.g));
   const by = new Map();
   for (const e of list) {
     const best = e.d.acts[e.d.freq.indexOf(Math.max(...e.d.freq))];
@@ -89,6 +89,7 @@ export function remember(r, now = Date.now()) {
 }
 /** The run in lines for Claude. */
 export function runFacts(all, r) {
+  all = all.filter((e) => counts(e.g)); // where the solver itself is in doubt there is nothing to say about the player
   const lost = sum(all.map((e) => e.g.loss || 0));
   const out = [`A practice run of ${all.length} spots has just ended: ${all.filter((e) => e.g.score === 100).length} answers were the solver's own play${lost > 0.005 ? `, and the postflop answers gave up ${lost.toFixed(2)} bb in total` : ""}.`];
   if (r.well.length) out.push(`Went well: ${r.well.join(" ")}`);

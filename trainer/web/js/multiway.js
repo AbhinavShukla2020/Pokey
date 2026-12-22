@@ -8,8 +8,9 @@
 // an action cannot be told from the best one with this solution. model.js never marks such an action wrong.
 import { h, fill, bb, clamp, draw, pct, pick } from "./util.js";
 import { CLASS, COMBOS, className, classOf, combo, deckWithout, name, read } from "./cards.js";
-import { actColor, actLabel, isAggro } from "./model.js";
-import { and, betShare, exactness, foldShare, history, judge, kindNames, kindOf, makeup, multiIndex, openPot, seatsAt } from "./multiway-lib.js";
+import { actColor, actLabel, isAggro, price } from "./model.js";
+import { told } from "./told.js";
+import { and, betShare, byKind, exactness, foldShare, history, judge, kindNames, kindOf, makeup, multiIndex, openPot, seatsAt } from "./multiway-lib.js";
 import { placeAt, solveStreet } from "./multiway-solve.js";
 import { mixFill, rangeGrid } from "./grid.js";
 
@@ -245,6 +246,69 @@ const names = (d, qs) => and(qs.map((q) => d.multi.node.from.names[q]));
 /** Equity everybody has on average, as one line. */
 const equities = (v) => `If the rest were dealt out now, ${and(v.live.map((q) => `${v.from.names[q]} would win ${pct(v.eq[q])}`))} of the time.`;
 
+/** Does a call end all betting? On the river, or when at most one player would have chips left, with nobody left to act. */
+const ends = (d) => {
+  const v = d.multi.node;
+  return !v.behind.length && (v.street === 3 || v.live.filter((q) => (q === v.p ? v.stacks[q] - d.toCall : v.stacks[q]) > 0.005).length < 2);
+};
+/**
+ * Where the price alone would give the wrong answer: a call that loses with more equity than it asks for, or earns with less.
+ * {loses, by} in bb, or null. Only gaps the solution can tell, and equities that differ by more than they can be off.
+ */
+function against(d) {
+  const { hand: x } = d.multi;
+  const c = d.acts.findIndex((a) => a.t === "c");
+  if (c < 0 || !(d.toCall > 0) || x.eq === null || ends(d) || Math.abs(d.ev[c]) <= d.limits[c]) return null;
+  const spare = x.eq - price(d).need;
+  return Math.abs(spare) < 0.03 || spare > 0 === d.ev[c] > 0 ? null : { loses: d.ev[c] < 0, by: Math.abs(d.ev[c]) };
+}
+const PLURAL = { strong: "hands of two pair or better", top: "top pairs and overpairs", pair: "weaker pairs", draw: "straight and flush draws", air: "hands with nothing" };
+/** What the range does here by kind of hand: {kind: {bet, fold, call, check}}, only kinds it holds often enough to speak of. */
+function habits(v) {
+  const out = {};
+  for (const [k, e] of Object.entries(byKind(v))) {
+    const of = (t) => e.mix.reduce((n, f, i) => n + (KIND(v.acts[i]) === t ? f : 0), 0);
+    if (e.share >= 0.04) out[k] = { up: of("raise"), fold: of("fold"), call: of("call"), check: of("check") };
+  }
+  return out;
+}
+/**
+ * Rules that hold for this very pot and this kind of hand. Those about the range carry its numbers, so they are never a saying that
+ * this solution contradicts; the others are arithmetic. test/tutor/multi-claims.mjs checks each one.
+ */
+function rules(d) {
+  const { node: v } = d.multi;
+  const kind = kindOf(combo(...d.hero.cards), v.board);
+  const all = habits(v);
+  const mine = all[kind];
+  const n = others(d).length;
+  const weak = kind === "pair" || kind === "air";
+  const { up, fold, call, check } = mine || {};
+  if (d.toCall > 0) {
+    const { win, need } = price(d);
+    if (against(d)?.loses) return [["mw price is least", "While others can still bet, the price is only the least a call needs. A hand that wins just a little more often than that can still lose money."]];
+    return [
+      mine && kind === "strong" && up > all.all.up + 0.1 && ["mw strong raise", `With several players in, strong hands raise more than the rest. Here ${PLURAL.strong} raise ${pct(up)} of the time, all your hands together ${pct(all.all.up)}.`],
+      mine && kind === "strong" && call > 0.5 && ["mw strong call", `A strong hand does not have to raise. Here ${PLURAL.strong} just call ${pct(call)} of the time.`],
+      mine && weak && fold > 0.6 && ["mw weak fold", `A bet into several players is a warning. Here ${PLURAL[kind]} fold ${pct(fold)} of the time.`],
+      all.draw && all.pair && (kind === "draw" || kind === "pair") && all.pair.fold > all.draw.fold + 0.1 && ["mw draws go on", `Draws can go on where weaker pairs cannot. Here ${PLURAL.draw} fold ${pct(all.draw.fold)} of the time, ${PLURAL.pair} ${pct(all.pair.fold)}.`],
+      ends(d) && ["mw exact price", `When your call ends the betting, the price is exact. Call when you win at least ${pct(need)} of the time.`],
+      v.behind.length && ["mw behind", "With players left behind you, a call can still be raised. Count them before you count " + (v.street === 3 ? "the hands you beat." : "your outs.")],
+      n > 1 && ["mw beat all", "You have to beat every hand still in, not only the one that bet."],
+      scene(v).called > 0 && ["mw crowd price", `Each call before yours makes your price better. Here you pay ${bb(d.toCall)} bb for a final pot of ${bb(win + d.toCall)} bb.`],
+    ].filter(Boolean);
+  }
+  const free = others(d).every((q) => v.stacks[q] > 0.005); // nobody all-in, so everybody can still fold
+  return [
+    mine && (kind === "strong" || kind === "top") && up > all.all.up + 0.1 && ["mw value", `Into several players, bet your strong hands first. Here ${PLURAL[kind]} bet ${pct(up)} of the time, all your hands together ${pct(all.all.up)}.`],
+    mine && (kind === "strong" || kind === "top") && check > 0.5 && ["mw strong check", `Even good hands often check into several players. Here ${PLURAL[kind]} check ${pct(check)} of the time.`],
+    all.draw && all.air && (kind === "draw" || kind === "air") && all.draw.up > all.air.up + 0.08 && ["mw draw bluffs", `When you bet without a made hand, prefer a draw. Here ${PLURAL.draw} bet ${pct(all.draw.up)} of the time, ${PLURAL.air} ${pct(all.air.up)}.`],
+    mine && weak && check > 0.7 && ["mw weak check", `Into several players, most weak hands just check. Here ${PLURAL[kind]} check ${pct(check)} of the time.`],
+    free && n > 1 && (kind === "draw" || kind === "air") && ["mw all fold", `A bluff needs everybody to fold. If each of ${n} opponents folds 60% of the time, all of them fold together only ${pct(0.6 ** n)} of the time.`],
+    n > 1 && ["mw equal share", `Compare your hand with an equal share of the pot, not with half. Against ${n} opponents that is ${pct(1 / (n + 1))}.`],
+  ].filter(Boolean);
+}
+
 export function why(d, i) {
   const { node: v, hand: x } = d.multi;
   const top = mainOf(d.freq);
@@ -257,28 +321,25 @@ export function why(d, i) {
   else if (next && d.ev[best] - next[0] <= d.limits[next[1]]) out.push(`Too close to call: ${ING[d.acts[best].t]} is worth ${two(d.ev[best])} bb and ${ING[d.acts[next[1]].t]} ${two(next[0])}. This solution cannot tell differences under ${two(d.limits[next[1]])} bb.`);
   else if (next) out.push(`${cap(ING[d.acts[best].t])} is worth ${two(d.ev[best])} bb, ${ING[d.acts[next[1]].t]} ${two(next[0])}.`);
   const made = read(d.hero.cards, d.board);
-  const need = d.toCall > 0 ? d.toCall / (d.pot + d.toCall) : null;
+  const need = d.toCall > 0 ? price(d).need : null;
   const n = others(d).length;
-  if (x.eq !== null) out.push(`You have ${made.label}. Dealt out against ${names(d, others(d))} together it wins ${pct(x.eq)} of the time${need !== null ? `, and a call needs ${pct(need)}` : `; an equal share would be ${pct(1 / (n + 1))}`}.`);
+  const foes = `${n} opponent${n === 1 ? "" : "s"}`;
+  if (x.eq !== null) out.push(`You have ${made.label}. Dealt out against ${names(d, others(d))}${n > 1 ? " together" : ""} it wins about ${pct(x.eq)} of the time${need !== null ? `, and the price alone asks for ${pct(need)}` : `; an equal share would be ${pct(1 / (n + 1))}`}.`);
   const back = v.behind;
-  if (need !== null && back.length) out.push(`${names(d, back)} can still raise or call behind you, so a call does not close the betting.`);
-  else if (need !== null) out.push("Your call closes the betting, so you get exactly the price you see.");
-  else if (isAggro(d.acts[top]) || isAggro(d.acts[i])) out.push(`A bet has to get past ${n} opponents here. Your whole range bets ${pct(betShare(v))} of the time.`);
+  if (need !== null && back.length) out.push(`${names(d, back)} can still act behind you, so a call does not close the betting.`);
+  else if (need !== null) out.push(ends(d) ? "Your call ends the betting, so you get exactly the price you see." : "Your call closes this street, but more bets can follow on the next one, so the price is only a guide.");
+  else if (isAggro(d.acts[top]) || isAggro(d.acts[i])) out.push(`A bet goes into ${foes} here. Your whole range bets ${pct(betShare(v))} of the time.`);
   else out.push(`Your whole range bets ${pct(betShare(v))} of the time here.`);
-  const tip = need !== null
-    ? made.group >= 5 ? "With several players in, strong hands gain from raising while worse hands are still there to pay."
-      : d.board.length > 4 ? "On the river no more cards come. Compare how often you beat everyone still in with the price of the call."
-      : back.length ? "Against a bet into several players, count who is left behind you before you count your outs."
-      : "When your call ends the betting, the price is exact. Call if you win often enough against everyone still in, counting the cards to come."
-    : made.group >= 4 ? "The more players, the stronger the hands that call. Ask which worse hands would pay you, from each of them." : made.draws.some((z) => z.k !== "backdoor") ? "Good multiway bluffs can become the best hand when called. A draw to the best straight or flush can, a draw to a small one may only cost more." : "A bluff needs everybody to fold. With more opponents that happens less often, so weak hands mostly check.";
-  return { lines: out, tip };
+  const odd = against(d);
+  if (odd) out.push(odd.loses ? `So a call loses ${two(odd.by)} bb here, although the hand wins more often than the price asks.` : `So a call earns ${two(odd.by)} bb here, although the hand wins less often than the price asks.`);
+  return { lines: out, tip: told(d, "mw", rules(d))[1] };
 }
 
 function hint(d) {
   const v = d.multi.node;
   const made = read(d.hero.cards, d.board);
   const back = v.behind.length;
-  if (d.toCall > 0) return `You have ${made.label}. A call needs ${pct(d.toCall / (d.pot + d.toCall))} of the final pot, and ${back ? `${names(d, v.behind)} may still act behind you` : "nobody acts behind you"}. How often is somebody ahead when one player bets into this many?`;
+  if (d.toCall > 0) return `You have ${made.label}. A call costs ${pct(price(d).need)} of the final pot, and ${back ? `${names(d, v.behind)} may still act behind you` : "nobody acts behind you"}. How often is somebody ahead when one player bets into this many?`;
   return `You have ${made.label} against ${others(d).length} opponents. If you bet, which worse hands call, and from how many of them do you need a fold?`;
 }
 
@@ -289,7 +350,7 @@ export function facts(d) {
     const m = makeup(v.reach[q], v.board);
     out.push(`${v.from.names[q]}'s range: ${and(kindNames(v.street).map(([k, t]) => `${pct(m[k])} ${lower(t)}`))}.`);
   }
-  if (d.toCall > 0) out.push(`Calling ${bb(d.toCall)} to win ${bb(d.pot)} needs ${pct(d.toCall / (d.pot + d.toCall))}. The range folds ${pct(foldShare(v))}.`);
+  if (d.toCall > 0) out.push(`Calling ${bb(d.toCall)} to win ${bb(price(d).win)} needs ${pct(price(d).need)} if no more bets follow. The range folds ${pct(foldShare(v))}.`);
   const less = d.limits.filter((_, i) => d.ev[i] < Math.max(...d.ev));
   out.push(exactness(v), less.length ? `For this hand, a difference under ${two(Math.min(...less))} bb cannot be told from none.` : "For this hand, every choice is worth the same.");
   return out;

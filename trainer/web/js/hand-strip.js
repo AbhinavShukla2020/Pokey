@@ -8,7 +8,7 @@
 //   tiles(list), spotTable(attempt)      the parts, for the front of the Tutor screen
 import { h, fill, ago, bb, pct } from "./util.js";
 import { icon } from "./app.js";
-import { GRADES, SEATS, STREETS, actColor, actLabel, readAct } from "./model.js";
+import { GRADES, SEATS, STREETS, actColor, actLabel, readAct, toneOf } from "./model.js";
 import { card, cardRow, pokerTable, tableTop } from "./table.js";
 import { seg } from "./tools.js";
 import { money, says } from "./hand.js";
@@ -78,7 +78,7 @@ export function spotTiles(a, showEv = true) {
   const ev = showEv && Array.isArray(a.e) && a.e.length === acts.length && a.e.every(Number.isFinite) ? a.e : null;
   return tilesOf(acts, a.f.map((x) => x / 100), ev, a.s ? a.pot : undefined, a.a);
 }
-export const toneOf = (g) => (GRADES[g] ? (GRADES[g].score === 100 ? "ok" : GRADES[g].score >= 60 ? "warn" : "bad") : "");
+export { toneOf };
 
 const foldBtn = (small, onclick) => h("button.btn.quiet.ticon.hs-fold", { type: "button", "aria-expanded": String(!small), "aria-label": small ? "Show more of the hand" : "Show less of the hand", onclick }, icon(small ? DOWN : UP));
 

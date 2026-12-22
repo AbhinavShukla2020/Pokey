@@ -4,6 +4,8 @@
 // JOIN["meta/<id>"](a, b): the newer version with what it lacks from the older one, or null when it lacks nothing. Joining the
 // result with either version again must give null, or two devices would pass the document back and forth for ever.
 
+import { later } from "./lesson-checks.js";
+
 const obj = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
 const list = (x) => (Array.isArray(x) ? x : []);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -81,9 +83,11 @@ function daily(a, b) {
 
 export const JOIN = {
   "meta/lessons"(a, b) {
-    const lacks = (k) => Object.keys(b[k] || {}).some((x) => !a[k]?.[x]);
-    if (!lacks("done") && !lacks("mastery")) return null;
-    return { ...b, ...a, done: { ...b.done, ...a.done }, ...((a.mastery || b.mastery) && { mastery: { ...b.mastery, ...a.mastery } }) };
+    const mastery = { ...b.mastery, ...a.mastery };
+    // A check made on the other device is not asked again here: of two notes on one lesson the one that knows more counts.
+    for (const x in mastery) mastery[x] = later(a.mastery?.[x], b.mastery?.[x]);
+    const more = Object.keys(b.done || {}).some((x) => !a.done?.[x]) || Object.keys(mastery).some((x) => mastery[x] !== a.mastery?.[x]);
+    return more ? { ...b, ...a, done: { ...b.done, ...a.done }, ...((a.mastery || b.mastery) && { mastery }) } : null;
   },
   "meta/quickfire"(a, b) {
     const best = { ...a.best };

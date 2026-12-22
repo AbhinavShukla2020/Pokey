@@ -11,7 +11,7 @@ const shots = process.argv[2];
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;
-  async function open(hash, { size = [1280, 800], dark, hands = 0, meta = {}, settings } = {}) {
+  async function open(hash, { size = [1280, 800], dark, hands = 0, sessions, meta = {}, settings } = {}) {
     const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, colorScheme: dark ? "dark" : "light", hasTouch: size[0] < 700, reducedMotion: "reduce" });
     const p = await ctx.newPage();
     p.setDefaultTimeout(30000);
@@ -23,7 +23,7 @@ const shots = process.argv[2];
       sessionStorage.done = 1;
       for (const [k, v] of Object.entries(s)) localStorage.setItem("pokey:sessions:" + k, JSON.stringify(v));
       for (const [k, v] of Object.entries(m)) localStorage.setItem("pokey:meta:" + k, JSON.stringify({ at: Date.now(), ...v }));
-    }, [hands ? made(hands) : {}, { ...(settings && { settings }), ...meta }]);
+    }, [sessions || (hands ? made(hands) : {}), { ...(settings && { settings }), ...meta }]);
     await p.goto(APP + "#" + hash);
     p.fits = async (what) => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `sideways scroll: ${what}`);
     p.shot = (n) => shots && p.screenshot({ path: `${shots}/${n}.png` });
@@ -63,6 +63,48 @@ const shots = process.argv[2];
     await p.locator(".missrow").first().click();
     await p.waitForSelector(".missmore .mix");
     await p.shot("progress-review");
+    await p.end();
+  });
+  // Heads-up calls that are fine, and the same calls with three players in that are not.
+  const crowd = (n) => ({ crowd: { start: Date.now() - 36e5, drill: "mixed", mode: "endless", at: 1, hands: Array.from({ length: n }, (_, i) => {
+    const many = i % 3 === 0;
+    const bad = many ? i % 2 : i % 10 === 1;
+    return { t: Date.now() - 36e5 + i * 1000, k: many ? "mw|btn-sb-bb-Kd8c5h|0.1.2" : "btn-bb-Kd8c5h|0.1", d: many ? "mw-face" : "vs-cbet", s: 1, c: [21, 16], b: [46, 24, 1], p: "BB", a: bad ? 1 : 0, acts: ["f", "c", "r9"], f: [95, 5, 0], e: [0, -1, -3], g: bad ? "blunder" : "best", l: bad ? 1 : 0, pot: 8, n: many ? "BTN raises, both blinds call" : "BB vs BTN, raised pot" };
+  }) } });
+  for (const size of [[1280, 800], [390, 844]]) await test(`progress: three or more players are a subject of their own, ${size[0]}`, async () => {
+    const p = await open("progress", { size, sessions: crowd(99) });
+    assert.match(await p.locator(".pg-crowd").innerText(), /Calling too much/);
+    await p.getByRole("button", { name: "See it by street" }).click();
+    await p.waitForSelector(".cw-find");
+    assert.match(await p.locator(".cw-grid").innerText(), /Three players[\s\S]*33 spots/);
+    assert.match(await p.locator(".cw-find").innerText(), /heads-up/i);
+    await p.fits("by players");
+    await p.getByRole("button", { name: /^Practise: Facing a bet/ }).first().click();
+    await p.waitForFunction(() => location.hash.startsWith("#practice"));
+    await p.end();
+  });
+  await test("progress: too few spots with several players are called too few", async () => {
+    const p = await open("progress", { sessions: crowd(30) });
+    assert.match(await p.locator(".pg-crowd").innerText(), /Only 10 spots .* too few/);
+    await p.end();
+  });
+  await test("home: a proven lesson comes back once, as four questions", async () => {
+    const old = Date.now() - 30 * 864e5;
+    const p = await open("home", { hands: 200, settings: { game: "live12" }, meta: { check: { skipped: true, when: 1 }, lessons: { done: { cbet: 1, odds: 1 }, mastery: { cbet: { at: old, right: 7, of: 8 }, odds: { at: old + 9e7, right: 8, of: 8 } } } } });
+    await p.locator(".hm-row", { hasText: "Still know it" }).click();
+    for (let i = 0; i < 4; i++) {
+      await p.locator(".acts .act, .answers .btn").first().click();
+      await p.waitForSelector(".said");
+      await p.locator(".ln-dock .main").click();
+    }
+    await p.waitForSelector(".proof-end");
+    const { mastery } = await p.evaluate(() => JSON.parse(localStorage.getItem("pokey:meta:lessons")));
+    assert.ok(mastery.cbet.seen && mastery.cbet.at === old && mastery.cbet.right === 7, "the proof stays");
+    assert.equal(mastery.odds.seen, undefined);
+    await p.goto(APP + "#home");
+    await p.waitForSelector(".hm-list .hm-row");
+    await p.waitForTimeout(600);
+    assert.equal(await p.locator(".hm-row", { hasText: "Still know it" }).count(), 0, "one a day");
     await p.end();
   });
   await test("progress: practise from the map", async () => {

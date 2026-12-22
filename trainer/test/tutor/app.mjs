@@ -15,7 +15,7 @@ const more = extra ? fs.readdirSync(extra).filter((f) => f.endsWith(".json")).ma
 const plain = globalThis.fetch;
 globalThis.fetch = async (u) => {
   const f = path.basename(String(u));
-  if (f === "index.json") {
+  if (f === "index.json" && String(u).includes("flops/")) {
     const list = await (await plain(u)).json();
     return { ok: true, json: async () => [...list, ...more.filter((x) => !list.some((y) => y.id === x.id))] };
   }

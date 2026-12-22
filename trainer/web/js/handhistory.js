@@ -6,7 +6,7 @@ import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { classOf, combo, face, name, parse, pretty, prettyAll } from "./cards.js";
-import { GRADES, SEATS, STREETS, actLabel, actSay, grade, isAggro, price } from "./model.js";
+import { GRADES, SEATS, STREETS, actLabel, actSay, counts, grade, isAggro, markOf, price, toneOf } from "./model.js";
 import { preflop, sizeDoubt } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { mixBars } from "./grid.js";
@@ -39,15 +39,13 @@ const judge = (hand) => {
   if (!verdicts.has(k)) verdicts.set(k, Promise.all(mine(hand).map(async (i) => ({ i, ...(await judgeFairly(hand, i, preflop, sizeDoubt)) }))));
   return verdicts.get(k);
 };
-const TONE = { best: "ok", good: "ok", inaccuracy: "warn", mistake: "bad", blunder: "bad" };
-const rankOf = { best: 0, good: 0, inaccuracy: 1, mistake: 2, blunder: 3 };
+const rankOf = { unsure: -1, best: 0, good: 0, inaccuracy: 1, mistake: 2, blunder: 3 };
 const worstOf = (v) => v.filter((x) => x.grade).sort((a, b) => rankOf[b.grade.grade] - rankOf[a.grade.grade])[0];
 
 const stakes = (x) => `${x.cur}${x.sb.toFixed(2)}/${x.cur}${x.bb.toFixed(2)}`;
-const MARK = { ok: "check", warn: "near", bad: "cross" };
 /** A grade as a round mark with its word. */
-const badge = (g, on = "") => h("span.hh-badge", { class: TONE[g] }, h("i", icon(MARK[TONE[g]])), on ? on + GRADES[g].label.toLowerCase() : GRADES[g].label);
-const gradeTop = (g, loss) => h("div.hh-grade", { class: TONE[g] }, h("i", icon(MARK[TONE[g]])), h("b", GRADES[g].label), loss >= 0.005 && h("span", `costs about ${loss.toFixed(2)} bb`));
+const badge = (g, on = "") => h("span.hh-badge", { class: toneOf(g) }, h("i", icon(markOf(g))), on ? on + GRADES[g].label.toLowerCase() : GRADES[g].label);
+const gradeTop = (g, loss) => h("div.hh-grade", { class: toneOf(g) }, h("i", icon(markOf(g))), h("b", GRADES[g].label), !counts(g) && h("span", "the solver's own answer is in doubt here"), loss >= 0.005 && h("span", `costs about ${loss.toFixed(2)} bb`));
 const tiny = (cs) => h("span.hh-tiny", { role: "img", "aria-label": prettyAll(cs) }, cs.map((c) => h("i", { class: "s-" + "cdhs"[c & 3], "aria-hidden": "true" }, face(c))));
 const money = (x) => h("span.num", { class: x > 0 ? "ok" : x < 0 ? "bad" : "soft" }, `${signed(x, 1)} bb`);
 
@@ -87,7 +85,7 @@ export function show(root, { key, open, close, exit = close }) {
         if (!alive || !rows.isConnected) return;
         all.push([x, v, worstOf(v)]);
       }
-      const judged = all.filter((x) => x[2]);
+      const judged = all.filter((x) => x[2] && counts(x[2].grade));
       const off = judged.filter((x) => rankOf[x[2].grade.grade] > 0);
       const net = hands.reduce((t, x) => t + x.net, 0);
       const big = (v, t, c = "") => h("div", h("dt", t), h("dd", { class: c }, v));

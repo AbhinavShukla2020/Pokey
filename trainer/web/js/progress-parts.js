@@ -5,6 +5,7 @@ import { STREETS, GRADES, actLabel } from "./model.js";
 import { mixBars } from "./grid.js";
 import { cardRow } from "./table.js";
 import { icon } from "./app.js";
+import { MIN_CROWD, crowdSay, streetSay } from "./crowd.js";
 import { MIN_SKILL, SURE_SAY, keyOf, lossOf, reviewList, rowName, situation, week } from "./skills.js";
 
 const count = (n, w) => `${n.toLocaleString("en")} ${w}${n === 1 ? "" : "s"}`;
@@ -166,6 +167,25 @@ export function skillMapView(m, act, chosen) {
 }
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
 
+/* ---------- by number of players ---------- */
+
+/** c: analyse().crowd; act: {name(id) of a drill that can be played or null, play(id), lesson(id) -> Element} */
+export function crowdView(c, act) {
+  const play = (id, main) => act.name(id) && h("button.btn.small", { class: main ? "main" : "", type: "button", "aria-label": `Practise: ${act.name(id)}`, onclick: () => act.play(id) }, main ? `Practise: ${act.name(id)}` : "Practise");
+  const finds = c.finds.slice(0, 2);
+  const sure = finds.some((f) => f.sure === "sure");
+  const cell = (x, where) => h("td", { class: x.enough ? "" : "few" }, h("b", x.enough ? String(x.score) : "\u2013"), h("small", { "aria-label": `${where}: ${count(x.n, "spot")}` }, x.enough ? count(x.n, "spot") : `${x.n} of ${MIN_CROWD}`));
+  return h("section.cw", h("h2", "By number of players"), !sure && h("p.soft", crowdSay(c)),
+    h("div.cw-body",
+      h("div", h("table.cw-grid", h("thead", h("tr", h("td"), [1, 2, 3].map((s) => h("th", { scope: "col" }, STREETS[s])))),
+        h("tbody", c.rows.map((r) => h("tr", h("th", { scope: "row" }, r.name), r.cells.map((x, i) => cell(x, `${r.name}, ${STREETS[i + 1].toLowerCase()}`)))))),
+      h("p.soft", h("small", `Your score out of 100, by how many saw the flop, or are still in for hands from Play. Spots the solver cannot judge are left out${c.open ? `: ${c.open} of your ${c.n} with three or more players` : ""}.`))),
+      h("div.cw-side",
+        finds.map((f) => h("div.cw-find", h("h3", f.title), h("p", f.detail), h("p", h("b", "What to do: "), f.fix), h("div.wrap", play(f.drill, true), act.lesson(f.lesson || "multi-value")))),
+        h("div", h("h3", "Three or more players against heads-up"), h("ul.cw-streets", c.streets.map((x) => h("li", h("div", h("b", STREETS[x.street]), h("span", streetSay(x))), play(x.drill, false))))),
+        !sure && c.judged >= MIN_CROWD && h("p.soft", h("small", "A weakness is only named here when you make a mistake clearly more often than on the same decisions heads-up.")))));
+}
+
 /* ---------- habits against the solver ---------- */
 
 const WORD = { fold: "Fold", check: "Check", call: "Call", raise: "Raise" };
@@ -252,7 +272,7 @@ export function reviewView(all, act, state) {
       m.b?.length > 0 && h("div.wrap", h("span.soft", "Board"), cardRow(m.b, { small: true })),
       mixBars(m.x, m.f.map((x) => x / 100), { ev: m.e, pot, chosen: m.a }),
       h("p.soft", h("small", `${m.p ? `You were in ${m.p}. ` : ""}Your choice is highlighted.`)),
-      h("div.wrap", h("button.btn.small.main", { type: "button", onclick: () => act.again(m) }, "Play it again"),
+      h("div.wrap", !/^play/.test(m.k) && h("button.btn.small.main", { type: "button", onclick: () => act.again(m) }, "Play it again"), // hands of the Play table cannot be dealt again
         h("button.btn.small", { type: "button", onclick: (e) => { const b = e.currentTarget; b.disabled = true; act.ask(m).finally(() => (b.disabled = false)); } }, "Ask about this hand"),
         h("button.btn.small.quiet", { type: "button", onclick: () => (act.finish(m), (state.open = null), draw()) }, icon("check"), "Done with it"))));
   }
