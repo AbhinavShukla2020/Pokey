@@ -76,6 +76,53 @@ export function opponent(d) {
   return last ? { name: d.seats[last.seat].name, classes: d.view.seats[last.seat].reach } : null;
 }
 
+/** Did this seat limp where the solver never does? Only the small blind limps by itself, or anyone heads-up. */
+export function modelLimper(d, name) {
+  const log = isPre(d.view) ? d.view.log || [] : [];
+  const i = log.findIndex((l) => l.a.t !== "f");
+  return i >= 0 && log[i].a.t === "c" && log[i].seat > 1 && d.seats.length > 2 && d.seats[log[i].seat].name === name && !log.slice(i + 1).some((l) => l.seat === log[i].seat && l.a.t !== "f");
+}
+
+/**
+ * What the chart does with the hands of one family (pocket pairs, suited kings), best kicker first:
+ * {family, list: [{k, play, act}]}. `play` is how often the hand does not fold, or how often it raises when folding is not an option.
+ */
+export function chartFamily(d) {
+  const v = d.view;
+  if (!isPre(v) || !holeCards(d)) return null;
+  const cls = classOf(...d.hero.cards);
+  const [r, c] = [Math.floor(cls / 13), cls % 13];
+  const hi = Math.max(r, c);
+  const family = r === c ? Array.from({ length: 13 }, (_, i) => 14 * (12 - i)) : Array.from({ length: hi }, (_, i) => (r > c ? hi * 13 + (hi - 1 - i) : (hi - 1 - i) * 13 + hi));
+  const f = d.acts.findIndex((a) => a.t === "f");
+  const list = family.filter((k) => v.grid[k] && (v.seats[v.seat].reach[k] || 0) >= 0.1).map((k) => {
+    const q = v.grid[k];
+    return { k, q, act: q.indexOf(Math.max(...q)), play: f >= 0 ? 1 - q[f] : sum(q.filter((_, i) => isAggro(d.acts[i]))) };
+  });
+  return { cls, family: r === c ? "pocket pairs" : `${r > c ? "suited" : "offsuit"} ${RANKS[hi]}x hands`, high: hi, kind: r === c ? "pair" : r > c ? "suited" : "offsuit", fold: f >= 0, list };
+}
+
+/**
+ * Does the chart contradict itself at class k? True when this hand folds while one with a worse kicker plays, or the
+ * other way round. No strategy does that on purpose, except with aces, where the low ones make straights: it is what
+ * self-play leaves behind in rare lines, and nothing to teach. Returns the hand it clashes with, or null.
+ */
+export function clash(pf, k) {
+  const f = pf.acts.findIndex((a) => a.t === "f");
+  const [r, c] = [Math.floor(k / 13), k % 13];
+  const [hi, lo] = [Math.max(r, c), Math.min(r, c)];
+  if (f < 0 || (hi === 12 && lo < 12) || !pf.grid[k]) return null;
+  const at = (x) => (r === c ? x * 14 : r > c ? hi * 13 + x : x * 13 + hi);
+  const plays = (j) => 1 - pf.grid[j][f];
+  const ok = (j) => pf.grid[j] && (pf.seats[pf.seat].reach[j] || 0) >= 0.1;
+  const me = plays(k);
+  for (let gap = 1; gap < 13; gap++) for (const x of [lo - gap, lo + gap]) {
+    if (x < 0 || x >= (r === c ? 13 : hi) || !ok(at(x))) continue;
+    if (x < lo ? me < 0.3 && plays(at(x)) > 0.7 : me > 0.7 && plays(at(x)) < 0.3) return at(x);
+  }
+  return null;
+}
+
 /** Postflop reach as [combo, weight] pairs for the equity engine. */
 export const pairs = (reach) => {
   const out = [];
@@ -160,7 +207,7 @@ export function decisionFacts(d, chosen, extra = []) {
   if (d.board.length) out.push(`Board: ${prettyAll(d.board)} (${texture(d.board).join(", ")}).`);
   if (d.history?.length) out.push(`Action so far: ${d.history.join("; ")}.`);
   let pot = `The pot is ${bb(d.pot)} bb including all bets, and the player has ${bb(d.seats[d.hero.seat].stack)} bb behind.`;
-  if (d.toCall > 0) pot += ` It costs ${bb(d.toCall)} bb to call, ${price(d).win < d.pot - 0.01 ? `and only ${bb(price(d).win)} bb of the pot can be won, because the bet is larger than the stack, ` : ""}so a call needs ${pct(price(d).need)} equity to break even before later streets are counted.`;
+  if (d.toCall > 0 && d.acts?.some((a) => a.t === "c")) pot += ` It costs ${bb(d.toCall)} bb to call, ${price(d).win < d.pot - 0.01 ? `and only ${bb(price(d).win)} bb of the pot can be won, because the bet is larger than the stack, ` : ""}so a call needs ${pct(price(d).need)} equity to break even${d.street === 3 || others.every((s) => s.stack < 0.01) ? "" : " before later streets are counted"}.`;
   if (d.street && left > 0.01) pot += ` Stack-to-pot ratio ${(left / d.pot).toFixed(1)}.`;
   out.push(pot);
   if (cs && d.board.length) {
@@ -168,19 +215,22 @@ export function decisionFacts(d, chosen, extra = []) {
     const back = r.draws.filter((x) => x.k === "backdoor").map((x) => x.text);
     out.push(`The hand is ${r.label}${back.length ? ", with a " + back.join(" and ") : ""}.`);
   }
-  if (cs && d.freq?.length) out.push(`Solver play for this exact hand: ${opts.map((n, i) => `${n} ${share(d.freq[i])}${d.ev ? ` (EV ${signed(d.ev[i])} bb)` : ""}`).join(", ")}.${d.ev ? " EV is counted from this point on, with folding as 0." : " The preflop solver gives frequencies only, no EV."}`);
+  if (cs && d.freq?.length) out.push(`Solver play for ${d.proxy ? `${prettyAll(d.proxy)}, not the player's hand` : "this exact hand"}: ${opts.map((n, i) => `${n} ${share(d.freq[i])}${d.ev ? ` (EV ${signed(d.ev[i])} bb)` : ""}`).join(", ")}.${d.ev ? " EV is counted from this point on, with folding as 0." : " The preflop solver gives frequencies only, no EV."}`);
   if (cs && isPre(d.view) && d.view.seats[d.view.seat]?.reach?.[classOf(...cs)] < 0.02) out.push("The solver almost never gets here with this hand, so its frequencies here are a guess. Do not explain them as strategy.");
-  if (d.proxy) out.push(`The solver never gets here with this hand. The numbers belong to the nearest hand that does, ${prettyAll(d.proxy)}: say so, and lean on them lightly.`);
+  const odd = cs && isPre(d.view) ? clash(d.view, classOf(...cs)) : null;
+  if (odd !== null) out.push(`The chart contradicts itself here: ${className(classOf(...cs))} mostly ${d.freq[d.acts.findIndex((a) => a.t === "f")] > 0.5 ? "folds" : "plays"} and ${className(odd)}, ${rankOf(odd) < rankOf(classOf(...cs)) ? "a worse" : "a better"} hand, does the opposite. That is noise from training. Say that the answer for this hand is uncertain, judge by the equity and the price, and do not call the player's choice a mistake.`);
+  if (d.proxy) out.push(`The solver never gets here with the player's hand, so it has no answer for it. The play and EVs above belong to the nearest hand that does get here, ${prettyAll(d.proxy)}. Say so. Advice for the player's own hand is judgement.`);
   if (d.doubt) out.push(d.doubt);
   if (d.rough) out.push("An earlier action in this hand is one the solver almost never takes, so its numbers from there on are rough.");
   if (chosen !== undefined && chosen !== null && d.acts[chosen]) {
     const g = grade(d, chosen);
-    out.push(`The player chose: ${opts[chosen]}. Grade: ${GRADES[g.grade].label}${g.loss ? `, giving up ${g.loss.toFixed(2)} bb (${pct(g.loss / d.pot, 1)} of the pot)` : g.loss === 0 ? ", no EV lost" : ""}.`);
+    out.push(d.proxy || odd !== null ? `The player chose: ${opts[chosen]}. This is not graded.` : `The player chose: ${opts[chosen]}. Grade: ${GRADES[g.grade].label}${g.loss ? `, giving up ${g.loss.toFixed(2)} bb (${pct(g.loss / d.pot, 1)} of the pot)` : g.loss === 0 ? ", no EV lost" : ""}.`);
   } else out.push("The player is looking at this spot and has not chosen an action.");
   out.push(exactness(d));
   return out.concat(extra);
 }
 
+const rankOf = (k) => Math.min(Math.floor(k / 13), k % 13);
 const mixText = (d, mix) => optionNames(d).map((n, i) => `${n} ${share(mix[i])}`).join(", ");
 
 /** Slower facts: both ranges and equity. Each part is optional and never holds up the answer for long. */
@@ -207,6 +257,7 @@ export async function gather(d, chosen) {
         if (!why.length) out.push(`${opp.name}'s range by hand type: ${o.list.map((x) => `${x.cat} ${share(x.share)}`).join(", ")}. ${share(o.draws)} of it has a draw.`);
       } else if (isPre(d.view)) {
         if (!told()) out.push(`Across the player's whole range here the solver plays: ${mixText(d, preflopMix(d.view).mix)}.`);
+        if (opp && modelLimper(d, opp.name)) out.push(`The solver never limps from ${opp.name}. The range below is the app's guess at a typical loose limper, without the best hands. Say that it is assumed when it matters.`);
         if (opp?.classes) out.push(`${opp.name}'s range here is ${classRange(opp.classes)}.`);
       }
     },
@@ -228,16 +279,17 @@ export const RULES = (stakes) => `You are the poker tutor inside Pokey, a no-lim
 
 How to answer:
 - Answer the question in the first sentence, with the reason. Then the one or two numbers that decide it.
-- Under 120 words unless the player asks for more. Short paragraphs, or a short list when comparing. No headings.
+- 60 to 100 words unless the player asks for more, fewer for an easy hand. Short paragraphs, or a short list when comparing. No headings.
 - Plain words. Explain a term like range advantage, blocker or SPR in a few words when you first use it.
-- Teach one idea per answer, not three, and end with it for the table: something the player can check or do in similar spots. Make it true as worded. If the facts list exceptions, fit them or say "usually". Leave it out when there is none worth having.
+- Teach one idea per answer, not three, and end with it for the table: something the player can check or do in similar spots. Followed in this very hand, it must lead to what the solver does. If the facts list exceptions, fit them or say "usually". Leave it out when there is none worth having.
 - Talk to the player as "you". Never use em dashes. No emoji.
 
 Being exact:
 - The facts were computed from the solution. Trust them over general poker wisdom and over what the player remembers, and take the reason from them: what a bet makes fold, what continues, the margin, what the next cards do, which close hands do something else.
 - When the facts say something is not a reason (blockers, protection), do not offer it as one.
 - The folds a bluff with no equity needs are only a yardstick. A hand with equity when called needs fewer, so never say a bet fails for missing that number alone: compare the EVs, or say what checking or calling keeps.
-- Never invent a frequency, EV, equity or how another hand plays, and do not add up or convert the shares you are given. Without a number, do without.
+- Never invent a frequency, EV, equity, pot size or how another hand plays, and do not work out new figures from those you are given. Without a number, do without.
+- Do not explain a single odd hand on the chart. Name the line that most hands follow.
 - A reason of your own that the facts do not show needs "probably".
 - When the margin is close or the solver mixes, say so first and do not call either choice a mistake. When the player got it right, say why it works instead of looking for faults.
 - If tools are available, look things up before answering "what if" questions or questions about other hands and what the opponent holds. Two or three lookups are usually enough. If a lookup fails, say what you could not check.
@@ -249,7 +301,7 @@ Without a solution (three or more players, or a hand told in words):
 - If something that could change the answer is missing, say what you assumed, answer, and ask for that one thing.
 
 Real opponents:
-- When it would change the play, add one sentence starting "Against typical opponents at your stakes:". Coaches commonly say many call too much and rarely bluff big rivers. Word it as an opinion ("many seem to", "I would"), not as a measured fact, and still end with the idea for the table.
+- When it would change the play, add one sentence starting "Against typical opponents at your stakes:". Coaches commonly say many call too much and rarely bluff the river. Word it as an opinion ("many seem to", "I would"), not as a measured fact, and still end with the idea for the table.
 
 Stay on poker and this app.`;
 
