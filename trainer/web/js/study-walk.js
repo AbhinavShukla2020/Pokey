@@ -447,7 +447,7 @@ export function walk(el, o) {
     }
     facts.push("EVs count from this decision on, so folding is 0. Only the listed bet sizes were allowed.");
     const where = `${o.title}, ${prettyAll(v.board)}`;
-    return { kind: "topic", title: k === undefined ? where : `${className(k)}: ${where}`, facts, opener: k === undefined ? `What is ${names[v.player]} trying to do here?` : `Why is ${className(k)} played this way here?` };
+    return { kind: "topic", place: { ...(o.tree.stored.size && { flop: o.tree.id }), tree: o.tree, steps: st, names, title: o.title }, title: k === undefined ? where : `${className(k)}: ${where}`, facts, opener: k === undefined ? `What is ${names[v.player]} trying to do here?` : `Why is ${className(k)} played this way here?` };
   }
 
   const onKey = (e) => {

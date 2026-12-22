@@ -1,7 +1,8 @@
 // Stand-ins for the browser tests: a pretend window.claude, results to look at, and a small drills.js.
 // Nothing here ever reaches the real API.
 
-/** Runs in the page before the app. `opt.tools: false` is an account without tools. */
+/** Runs in the page before the app. `opt.tools: false` is an account without tools, `opt.chars` writes one letter at a
+ *  time. A question with "draw: ..." is answered with exactly what follows, and "try: marker" asks check_visual first. */
 exports.fakeClaude = (opt) => {
   const log = (window.fakeLog = []);
   const nap = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -11,7 +12,7 @@ exports.fakeClaude = (opt) => {
     let text = "";
     const say = async (s) => {
       if (text) text += "\n\n";
-      for (const w of s.split(/(?<= )/)) {
+      for (const w of opt.chars ? [...s] : s.split(/(?<= )/)) {
         if (o.signal?.aborted) throw { code: "cancelled", message: "stopped", text };
         text += w;
         o.onText?.({ text });
@@ -31,6 +32,13 @@ exports.fakeClaude = (opt) => {
     if (code && !window.fixed) {
       await say("Half an answer");
       throw { code, message: "no", text };
+    }
+    const tried = /try: (\[\[.*?\]\])/.exec(q)?.[1];
+    if (tried && has("check_visual")) await use("check_visual", { marker: tried });
+    const exact = /draw: ([^]*)$/.exec(q)?.[1];
+    if (exact) {
+      await say(exact);
+      return { text, truncated: false, modelApplied: o.model };
     }
     if (/coaching report|new practice drills|drill for spots/i.test(q) && has("create_drill")) {
       await use("create_drill", { spec: { name: "Broken", street: "moon" } });
