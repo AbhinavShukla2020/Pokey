@@ -115,7 +115,7 @@ test("lessons: in the course once, and their questions can be answered", async (
     for (const c of l.checks) if (c.solver) {
       const q = await Live.multiQuestion(c.solver);
       assert.ok(q.good.some(Boolean) && !/NaN|undefined/.test(q.why), q.why);
-      console.log(l.id, c.solver.hand, q.why);
+      assert.ok(q.good.some((x) => !x), `${l.id}: ${c.solver.hand} has no wrong answer, pick another hand`);
     } else assert.ok(c.a[c.ok] && c.why);
     assert.ok(l.drills.some((d) => D.DRILLS.some((x) => x.id === d)), `${l.id} leads to a drill`);
   }

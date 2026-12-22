@@ -20,7 +20,7 @@ export const MULTI_LESSONS = [
     checks: [
       { q: "Two opponents each fold 60% of the time. How often does a bluff win at once?", a: ["60%", "36%", "30%"], ok: 1, why: "Both have to fold: 0.6 x 0.6 = 36%." },
       { q: "You want to bluff into three players. Which hand is the best one for it?", a: ["A draw to the best flush", "A small pair", "Two low cards that missed"], ok: 0, why: "It can be called and still win. A small pair often gets called by better, and two low cards have nothing but the folds." },
-      { q: "BTN raised and both blinds called. The flop is K\u2666 8\u2663 5\u2665 and they check to you on the button. What does the solver do?", solver: { multi: { match: "btn-sb-bb", flop: "Kd8c5h", seat: "BTN" }, hand: "Jc9c" } },
+      { q: "BTN raised and both blinds called. The flop is K\u2666 8\u2663 5\u2665 and they check to you on the button. What does the solver do?", solver: { multi: { match: "btn-sb-bb", flop: "Kd8c5h", seat: "BTN" }, hand: "6c6s" } },
     ],
     facts: ["The chance that independent opponents all fold is the product of their fold chances.", ...FACTS],
   },
@@ -56,7 +56,7 @@ export const MULTI_LESSONS = [
     checks: [
       { q: "BTN bets, SB is next and BB is still to act. Who can call with the weaker hand, other things equal?", a: ["SB, who acts first", "BB, once SB has folded"], ok: 1, why: "BB closes the betting. Nobody can raise behind, so the price is the price." },
       { q: "There are 9 bb in the pot after a bet of 3 bb and one call of 3 bb. You must call 3. How much equity does the call need if nobody can raise?", a: ["25%", "33%", "20%"], ok: 0, why: "3 / (9 + 3) = 25%." },
-      { q: "On K\u2666 8\u2663 5\u2665 BTN bets and BB has not acted yet. You are in SB. What does the solver do?", solver: { multi: { match: "btn-sb-bb", flop: "Kd8c5h", seat: "SB", facing: "BTN" }, hand: "7h7s" } },
+      { q: "On K\u2666 8\u2663 5\u2665 BTN bets and BB has not acted yet. You are in SB. What does the solver do?", solver: { multi: { match: "btn-sb-bb", flop: "Kd8c5h", seat: "SB", facing: "BTN" }, hand: "QsJs" } },
     ],
     facts: ["A call closes the betting only when nobody is left to act behind.", ...FACTS],
   },
