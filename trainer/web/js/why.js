@@ -4,9 +4,9 @@
 //   quiz(d)     one question to think about first: {q, options, right, after}, or null
 //   hint(d)     something to look at before answering; it never names an action
 import { bb, pct, sum } from "./util.js";
-import { COMBOS, className, classOf, classSize, rank, read, texture } from "./cards.js";
-import { grade, isAggro, preflopMix } from "./model.js";
-import { because } from "./because.js";
+import { className, classOf, classSize, rank, read, texture } from "./cards.js";
+import { isAggro, preflopMix } from "./model.js";
+import { because, mainOf as mainPlay } from "./because.js";
 import { explain, holding, odds, villainOf } from "./drills.js";
 import { chartFamily, clash, modelLimper, rangeMakeup } from "./tutor-facts.js";
 
@@ -80,10 +80,8 @@ function chartLine(d) {
 
 /** One idea to carry over, true for this very decision: what it advises is what the solver does here. */
 export function tip(d) {
-  let main = mainOf(d.freq);
   // Several sizes that add up to more than checking are a bet, not a check.
-  const bets = d.freq.map((f, i) => (isAggro(d.acts[i]) ? f : 0));
-  if (d.street && !isAggro(d.acts[main]) && sum(bets) > d.freq[main]) main = mainOf(bets);
+  const main = d.street ? mainPlay(d) : mainOf(d.freq);
   const best = d.acts[main];
   const seat = d.seats[d.hero.seat].name;
   if (!d.street) {

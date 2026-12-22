@@ -132,10 +132,10 @@ function kindsHold(text, list, board) {
  * The first match counts. A figure may be off by a point and a quarter.
  */
 export const REASONS = [
-  ["value", /^You (bet|raise) for value: (\d+)% of the hands that stay in/, (m, t, d, b) => say(value(b) && near(pc(m[2]), b.beatsStay) && real(t) && kindsHold(m.input, b.worseStay, d.board))],
+  ["value", /^A (bet|raise) here is for value: (\d+)% of the hands that stay in/, (m, t, d, b) => say(value(b) && near(pc(m[2]), b.beatsStay) && real(t) && kindsHold(m.input, b.worseStay, d.board))],
   ["everything folds", /^.* folds almost every time/, (m, t, d, b) => say(b.fold > 0.95 && real(t))],
-  ["bluff", /^This (bet|raise) is a bluff: .* folds/, (m, t, d, b) => say(same(m.input, b.fold, b.foldsBetter, b.eqStay) && b.foldsBetter >= 0.245 && byFolds(b, t, d) && real(t) && (t.river || b.eqStay < 0.21))],
-  ["semi-bluff", /^This (bet|raise) is a bluff that can still improve/, (m, t, d, b) => say(same(m.input, b.fold, b.foldsBetter, b.eqStay) && b.foldsBetter >= 0.245 && byFolds(b, t, d) && real(t) && !t.river && b.eqStay > 0.19)],
+  ["bluff", /^A (bet|raise) here is a bluff: .* folds/, (m, t, d, b) => say(same(m.input, b.fold, b.foldsBetter, b.eqStay) && b.foldsBetter >= 0.245 && byFolds(b, t, d) && real(t) && (t.river || b.eqStay < 0.21))],
+  ["semi-bluff", /^A (bet|raise) here is a bluff that can still improve/, (m, t, d, b) => say(same(m.input, b.fold, b.foldsBetter, b.eqStay) && b.foldsBetter >= 0.245 && byFolds(b, t, d) && real(t) && !t.river && b.eqStay > 0.19)],
   ["denies equity", /to end it now: the hands that fold would still have won (\d+)%/, (m, t, d, b) => say(near(pc(m[1]), b.foldsEq) && b.foldsEq >= 0.195 && b.foldsBetter < 0.5 && byFolds(b, t, d) && real(t) && !t.river)],
   ["wants a call", /^You do not mind a call: .* is worth ([\d.]+) bb/, (m, t, d, b) => say(b.called > d.pot && Math.abs(b.called - m[1]) < 0.06 + 0.02 * d.pot && real(t))],
   ["trap", /^Let .* bet: after a check/, (m, t) => say(t.does === "x" && t.check && same(m.input, t.check.bets, t.check.beats) && t.check.beats > 0.5 && real(t))],

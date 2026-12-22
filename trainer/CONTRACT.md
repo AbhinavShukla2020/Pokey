@@ -59,6 +59,10 @@ chart is out of order by more than `ROUGH` (`disorder` in `tutor-facts.js`) is n
   once (`why.js`), Claude after two seconds, a talk in place. Call `stop()` when the spot is left. `sessionPanel(all)` after a run.
   When it speaks up is `settings().coach` (`"all"`, `"mistakes"`, `"ask"`); `settings().socratic` asks a question first.
 * `js/why.js`: `why(d, i) -> {lines, tip, lead}` (`lead`: index of the line that says most), `quiz(d)`, `hint(d)`. No Claude, no page.
+  After the flop the reason comes from `js/because.js` (`meet(d)`, awaited inside `rangeEquity(d)`; `because(d, i)`; `aimOf(b)`, the one
+  definition of value, bluff and protection that Study and the tutor also use). Every sentence it can write has a rule in
+  `test/tutor/claims.mjs`, which works the numbers out again from the solution; `claims.test.mjs` fails on a false sentence and on one
+  without a rule. Larger samples: `claims-sample.mjs`, then `FLOPS=<folder> node trainer/test/tutor/claims.mjs`.
   `tip` must be true of the decision it stands under: what it advises is what the solver does there, and it names a draw, a pair or an
   all-in only when there is one. `test/tutor/reason-faults.mjs` checks this without using `why.js`; `node trainer/test/tutor/reasons.mjs
   [per drill] [seed]` deals decisions from every drill and prints their reasons for reading. `chartFamily(d)` and `clash(view, class)`

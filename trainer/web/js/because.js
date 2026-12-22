@@ -247,16 +247,16 @@ function betting(d, m, b, out, gap, stake, alt) {
   if (!b) return nothing(out, `a ${verb}`, gap, stake, "");
   if (b.aim === "folds") return out("bluff", `${o} folds almost every time, so a bet wins the pot at once.`, m.equity > 0.5 ? "When the other player can hardly hold anything good, a bet ends the hand while you are ahead." : pays(b));
   if (b.aim === "value") {
-    const lead = `You ${verb} for value: ${pct(b.beats)} of the hands that stay in are worse than yours${mostly(m.worse(b.stay), d.board)}.`;
+    const lead = `A ${verb} here is for value: ${pct(b.beats)} of the hands that stay in are worse than yours${mostly(m.worse(b.stay), d.board)}.`;
     return out(raise ? "raise" : b.beats < 0.62 ? "thin" : "value", lead);
   }
   if (b.aim === "bluff") {
     const what = `${o} folds ${pct(b.fold)} of the time, and ${pct(b.better)} of those hands were better than yours`;
     const weak = raise && free === "c" && m.callEv < 0.01 * stake;
-    if (m.river || b.eq < 0.2) return out("bluff", `This ${verb} is a bluff: ${what}. When it does not fold, you win only ${pct(b.eq)}.`, weak ? TIP.weak : pays(b));
-    return out("semi", `This ${verb} is a bluff that can still improve: ${what}. When it stays in, you still win ${pct(b.eq)}.`);
+    if (m.river || b.eq < 0.2) return out("bluff", `A ${verb} here is a bluff: ${what}. When it does not fold, you win only ${pct(b.eq)}.`, weak ? TIP.weak : pays(b));
+    return out("semi", `A ${verb} here is a bluff that can still improve: ${what}. When it stays in, you still win ${pct(b.eq)}.`);
   }
-  if (b.aim === "deny") return out("deny", `You ${verb} to end it now: the hands that fold would still have won ${pct(b.foldEq)} of the time.`, m.beats > 0.5 ? TIP.deny : "Hands that fold give up their chance to beat you. The more chance they had, the more a bet wins by folding them out.");
+  if (b.aim === "deny") return out("deny", `A ${verb} here is to end it now: the hands that fold would still have won ${pct(b.foldEq)} of the time.`, m.beats > 0.5 ? TIP.deny : "Hands that fold give up their chance to beat you. The more chance they had, the more a bet wins by folding them out.");
   if (b.aim === "wanted") return out("wanted", `You do not mind a call: when ${o} stays in, your hand is worth ${bb(b.called)} bb with the later betting counted, more than the ${bb(d.pot)} bb it wins from a fold.`, "Before the river, count what you can still win later, not only who is ahead now.");
   return nothing(out, `a ${verb}`, gap, stake, `${pct(b.beats)} of what stays in is worse than your hand, and ${pct(b.better)} of what folds is better`);
 }

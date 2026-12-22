@@ -44,7 +44,7 @@ test("a false reason is found", async () => {
   const { judge, truth, REASONS } = await import("./claims.mjs");
   const t = await truth(d);
   const say = (text) => judge([text], t, d, REASONS)[0].ok;
-  assert.equal(say("You raise for value: 99% of the hands that stay in are worse than yours."), false);
+  assert.equal(say("A raise here is for value: 99% of the hands that stay in are worse than yours."), false);
   assert.equal(say("You win 97% of the time, and the price asks for 3%."), false);
   assert.equal(say("The dealer likes you."), false);
 });
