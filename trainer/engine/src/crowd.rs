@@ -21,24 +21,69 @@ use pokey_bot::cards::*;
 use pokey_bot::game::{Action, State, MAXP, NONE, PF_NONE};
 use serde_json::{json, Value};
 
-/// The most a player can still win by changing only their own play, as a share of the pot, before a solution is good enough to
-/// call an action a mistake. THE place for this number: Study, Practice and Play all go by `settled`.
-pub const SETTLED: f64 = 0.08;
+/// How exact a solution must be before an action may be called a mistake: the most that one player could still win by changing
+/// only their own play, as a share of the pot, on a turn and on a river. THE place for this number: Study, Practice and Play all go by
+/// `settled`.
+///
+/// Measured with `examples/crowdgrade`, which grades every answer to 16 to 24 decisions as the app does and compares with a solve of
+/// 20,000 to 40,000 rounds. SETTLED_NOTE
+pub const SETTLED: [f64; 2] = [0.10, 0.01];
 
-/// What the worst-off player could still win after so many rounds, as a share of the pot. A curve that lies above every
-/// measured spot, since a device cannot check itself: the check takes longer than the solve.
+pub fn enough(street: u8) -> f64 {
+    SETTLED[(street == 3) as usize]
+}
+
+/// What the worst-off player could still win after so many rounds: the worst of all test spots, as (rounds, share of the pot).
+/// A device cannot check itself, since the check takes longer than the solve.
+///
+/// Turns: the exact checker (`bot/exact`), three players, the worst of three pots.
+const TURN: &[(f64, f64)] = &[(500.0, 0.179), (1000.0, 0.132), (2000.0, 0.104), (4000.0, 0.086), (8000.0, 0.069), (16000.0, 0.052), (40000.0, 0.036)];
+/// Rivers: `Multi::gain`, which trains one player against the fixed play of the others; three to eight players (`examples/crowdgain`).
+const RIVER: &[(f64, f64)] = &[(100.0, 0.127), (300.0, 0.034), (1000.0, 0.0086), (3000.0, 0.0021)];
+/// Flops: the exact checker, three players, changing only the play on the flop. Changing the turn and river as well
+/// won up to 30% after 40,000 rounds (four turn cards looked at), which no amount of time here repairs.
+const FLOP: &[(f64, f64)] = &[(40000.0, 0.054)];
+
+fn measured(street: u8) -> &'static [(f64, f64)] {
+    match street {
+        1 => FLOP,
+        2 => TURN,
+        _ => RIVER,
+    }
+}
+/// What the worst-off player could still win after so many rounds, as a share of the pot. Between the measured points the
+/// logarithms lie on a line; beyond them the usual one over the root.
 pub fn left(street: u8, live: usize, iters: u32) -> f64 {
-    (curve(street, live) / (iters.max(1) as f64).sqrt()).min(1.0)
+    let t = measured(street);
+    let x = iters.max(1) as f64;
+    let ((x0, y0), (x1, y1)) = (t[0], t[t.len() - 1]);
+    let y = if x <= x0 {
+        y0 * (x0 / x).sqrt()
+    } else if x >= x1 {
+        y1 * (x1 / x).sqrt()
+    } else {
+        let i = t.partition_point(|p| p.0 <= x) - 1;
+        let ((a, ya), (b, yb)) = (t[i], t[i + 1]);
+        ya * (yb / ya).powf((x / a).ln() / (b / a).ln())
+    };
+    (y * crowded(street, live)).min(1.0)
 }
 /// Rounds until [`left`] is at most `share`.
 pub fn rounds(street: u8, live: usize, share: f64) -> u32 {
-    (curve(street, live) / share).powi(2).ceil() as u32
+    let (mut lo, mut hi) = (1u32, 1 << 30);
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if left(street, live, mid) <= share { hi = mid } else { lo = mid + 1 }
+    }
+    lo
 }
-fn curve(street: u8, _live: usize) -> f64 {
-    match street {
-        1 => 30.0,
-        2 => 6.5,
-        _ => 0.65,
+/// Other turns than those above, measured with `Multi::gain`: up to 1.16 times as much for three players, no more than that for
+/// four. Five to eight have not been measured on a turn, so they are asked for clearly more work.
+fn crowded(street: u8, live: usize) -> f64 {
+    match (street, live) {
+        (2, 5..) => 1.5,
+        (2, _) => 1.16,
+        _ => 1.0,
     }
 }
 
@@ -151,10 +196,10 @@ impl Crowd {
     fn progress(&self) -> Value {
         let iters = self.m.iterations();
         let gain = left(self.base.street, self.live, iters);
-        let need = rounds(self.base.street, self.live, SETTLED);
+        let need = rounds(self.base.street, self.live, enough(self.base.street));
         json!({
-            "iters": iters, "gain": gain, "settled": gain <= SETTLED, "ready": (iters as f64 / need as f64).min(1.0), "need": need,
-            "limit": SETTLED, "mb": (self.m.memory() as f64 / 1e6).round(),
+            "iters": iters, "gain": gain, "settled": iters >= need, "ready": (iters as f64 / need as f64).min(1.0), "need": need,
+            "limit": enough(self.base.street), "mb": (self.m.memory() as f64 / 1e6).round(),
         })
     }
 
@@ -296,6 +341,19 @@ mod tests {
             let ev = i16::from_le_bytes([b[at + 2 * i], b[at + 2 * i + 1]]) as f64 / 100.0;
             assert!((ev - h[3][0].as_f64().unwrap()).abs() < 0.8, "{ev} {h}");
         }
+    }
+
+    #[test]
+    fn more_work_is_never_called_less_exact() {
+        use super::{enough, left, rounds};
+        for street in 1..4 {
+            for live in 2..9 {
+                assert!((1..300).all(|k| left(street, live, k * 200) >= left(street, live, k * 200 + 200)));
+                let need = rounds(street, live, enough(street));
+                assert!(left(street, live, need) <= enough(street) && left(street, live, need - 1) > enough(street));
+            }
+        }
+        assert!((left(2, 3, 2000) - 0.104 * super::crowded(2, 3)).abs() < 1e-9);
     }
 
     #[test]

@@ -67,7 +67,7 @@ fn main() {
             let (old, k) = Sampler::new(s, &board, &ranges, Rake::MICRO, Duration::from_secs_f64(t));
             let a = judge(&|p| old.acts(p), &|p, c| old.strategy(p, c).unwrap());
             let m = Multi::new(s, &board, &ranges, Rake::MICRO, &[]).unwrap();
-            one.install(|| in_time(&m, &board, Duration::from_secs_f64(t), 3));
+            one.install(|| in_time(&m, &board, Duration::from_secs_f64(t), 0, 3));
             let b = judge(&|p| m.at(p).acts.clone(), &|p, c| m.strategy(p, c).unwrap());
             println!("  {t} s: sampler {a:5.2}% ({k} deals), solver {b:5.2}% ({} rounds)", m.iterations());
         }

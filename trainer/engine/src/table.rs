@@ -480,11 +480,14 @@ impl Crowd {
     }
 }
 
-/// Solve for exactly this long. `Multi::solve` alone would insist on 500 rounds, for which nobody at a table waits.
-pub fn in_time(m: &Multi, board: &[Card], limit: Duration, seed: u64) {
+const TURN_ROUNDS: u32 = 500;
+
+/// Solve for this long, or up to three times as long until there are `least` rounds. `Multi::solve` alone would insist on 500 rounds however
+/// long they take, and nobody at a table waits for that.
+pub fn in_time(m: &Multi, board: &[Card], limit: Duration, least: u32, seed: u64) {
     let t0 = Instant::now();
     let bk = Buckets::near(board);
-    while t0.elapsed() < limit && m.iterations() < 30_000 {
+    while m.iterations() < 30_000 && (t0.elapsed() < limit || m.iterations() < least && t0.elapsed() < limit * 3) {
         let k = m.iterations();
         m.solve(&bk, k + 16, limit, seed ^ (k as u64) << 20);
     }
@@ -992,10 +995,14 @@ impl Table {
         let ranges: Vec<Range> = self.ranges.iter().map(|r| trim(r, 700)).collect();
         if live.len() > 2 && s.street >= 2 {
             if let Some(m) = Multi::new(*s, &self.board, &ranges, self.rake, &[]) {
-                in_time(&m, &self.board, limit, self.rng.next_u64());
+                // On a turn it needs some hundred rounds before it beats the sampler: at 260 it still lost to it, at 600 it won
+                // (examples/crowdduel). A slow device takes a little longer, and one that cannot get there uses the sampler.
+                in_time(&m, &self.board, limit, if s.street == 2 { TURN_ROUNDS } else { 0 }, self.rng.next_u64());
                 let iters = m.iterations();
-                self.sol = Some(Sol { way: Way::Multi(Box::new(m), vec![]), eff: i32::MAX, iters, exploit: None });
-                return;
+                if s.street == 3 || iters >= TURN_ROUNDS * 3 / 4 {
+                    self.sol = Some(Sol { way: Way::Multi(Box::new(m), vec![]), eff: i32::MAX, iters, exploit: None });
+                    return;
+                }
             }
         }
         if let Some(c) = Crowd::new(*s, &self.board, &ranges, self.rake) {

@@ -396,10 +396,10 @@ const one = (x) => (x < 0.1 ? x.toFixed(2) : x.toFixed(1)) + "%";
 export function exactness(v) {
   const cost = v.gain * v.start;
   const most = `${one(v.gain * 100)} of the pot (${cost < 0.005 ? "under 0.01" : cost.toFixed(2)} bb)`;
-  if (v.solvedHere) return `Solved on this device. After as much work on test spots, an exact check found that a player could win at most ${most} more by changing only their own play.${v.settled ? "" : " That is too rough to grade answers by, so take it as a first impression."}`;
+  if (v.solvedHere) return `Solved on this device. After as much work on test spots, a check found that a player could win at most ${most} more by changing only their own play.${v.settled ? "" : " That is too rough to grade answers by, so take it as a first impression."}`;
   if (v.ref && !(v.found > v.ref)) return v.street === 1
-    ? `On test flops solved with as much work, an exact check found that a player could win up to ${most} more by changing only their flop play. The turns and rivers it expects are rougher still, so read a flop as a guide.`
-    : `On test spots solved with as much work, an exact check found that a player could win at most ${most} more by changing only their own play.`;
+    ? `On test flops solved with as much work, an exact check found that a player could win up to ${most} more by changing only their flop play. The turns and rivers it expects are rougher still, so read a flop as a guide.${v.live.length > 3 ? " That check covers three players. With more it is probably rougher." : ""}`
+    : `On test spots solved with as much work, a check found that a player could win at most ${most} more by changing only their own play.`;
   const g = v.gain * 100;
   const what = g < 0.005 ? "Nobody could win more here by changing only their own play, as far as the check can tell" : `By changing only their own play, no player was found to win more than ${most} extra`;
   return v.street === 3 || v.ref ? `${what}.` : `${what}. That check sees later streets only roughly, so the true figure can be higher.`;

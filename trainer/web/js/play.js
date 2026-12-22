@@ -310,7 +310,7 @@ function openRoom(root, leave) {
   /** Slower devices get more time per solve, up to a few seconds. */
   function timing(street, iters, from) {
     if (!iters) return;
-    const enough = street === 1 ? 500 : from === "sampled" ? 300 : 24;
+    const enough = street === 1 ? 500 : from === "sampled" ? 500 : 24;
     budget = clamp(iters < enough ? budget * 1.4 : budget * 0.95, 550, 2600);
   }
 

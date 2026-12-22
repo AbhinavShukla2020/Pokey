@@ -21,10 +21,15 @@ fn main() {
     let mut body: String = text.lines().filter(|l| !l.starts_with("//!") && *l != "use crate::flop::public_class;").map(|l| format!("{l}\n")).collect();
     body = body.replace("use crate::", "use pokey_bot::");
     // A phone gives a page a few hundred megabytes.
-    for (name, all, web) in [("MAX_HELD", "250_000_000", "40_000_000"), ("MAX_NODES", "8000", "2000")] {
-        let line = format!("const {name}: usize = {all};");
-        assert_eq!(body.matches(&line).count(), 1, "{name} changed in multi.rs");
-        body = body.replace(&line, &format!("const {name}: usize = if cfg!(target_arch = \"wasm32\") {{ {web} }} else {{ {all} }};"));
+    // A phone gives a page a few hundred megabytes, and is quicker with a smaller tree: there the first menu that stays under
+    // 2000 decisions is taken, and only when none does (seven or eight players) one as big as elsewhere.
+    for (old, new) in [
+        ("const MAX_HELD: usize = 250_000_000;", "const MAX_HELD: usize = if cfg!(target_arch = \"wasm32\") { 40_000_000 } else { 250_000_000 };"),
+        ("let mut m = SIZES.iter().find_map(|z| {", "let caps: &[usize] = if cfg!(target_arch = \"wasm32\") { &[2000, MAX_NODES] } else { &[MAX_NODES] };\n        let mut m = caps.iter().flat_map(|&cap| SIZES.iter().map(move |z| (cap, z))).find_map(|(cap, z)| {"),
+        ("ranges, rake, MAX_NODES, &|s, hist| {", "ranges, rake, cap, &|s, hist| {"),
+    ] {
+        assert_eq!(body.matches(old).count(), 1, "`{old}` changed in multi.rs");
+        body = body.replace(old, new);
     }
     fs::write(Path::new(&env::var("OUT_DIR").unwrap()).join("multi.rs"), format!("{body}\n{class}\n{}", fs::read_to_string(&extra).unwrap())).unwrap();
 }
