@@ -4,7 +4,7 @@ import { CLASS, classOf, className } from "./cards.js";
 import { GRADES, SEATS, STREETS, actColor, actSay, attempt, byKind, grade, isAggro, margin, preflopMix, price } from "./model.js";
 import { card, pokerTable as tableOf, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
-import { mixFill, preflopCells, rangeGrid } from "./grid.js";
+import { mixFill, preflopCells, rangeGrid, markOf } from "./grid.js";
 import { SCREENS, go, icon } from "./app.js";
 import * as store from "./store.js";
 import { setSetting, settings } from "./settings.js";
@@ -371,7 +371,7 @@ function rangeView(d, { picked, who } = {}) {
   };
   const grid = rangeGrid({ cells, picked: k, onPick: say, onHover: (c) => say(c ?? k), label: who ? `${who}'s range here` : "Your range here" });
   say(k);
-  return h("div.stackv", grid, info, h("div.pr-key", v.acts.map((a) => h("span", h("i", { style: { background: actColor(a, v.acts) } }), actLabel(a, { pot: potOf(d) })))));
+  return h("div.stackv", grid, info, h("div.pr-key", v.acts.map((a) => h("span", h("i", { "data-m": markOf(a), style: { background: actColor(a, v.acts) } }), actLabel(a, { pot: potOf(d) })))));
 }
 
 /** How well a drill goes: the average score of its latest answers. A few spots are luck, so those stay grey. */
