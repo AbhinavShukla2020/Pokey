@@ -43,7 +43,7 @@ test("solved examples are sound: shares add up, exactness is stated, values fit 
   for (const s of book.spots) for (const [id, n] of Object.entries(s.nodes)) {
     const at = `${s.id} ${s.board} ${id}`;
     assert.ok(Math.abs(n.mix.reduce((a, b) => a + b, 0) - 1) < 0.01, at);
-    assert.ok(n.exploit > 0 && n.exploit <= 0.0045, `${at} ${n.exploit}`);
+    assert.ok(n.exploit > 0 && n.exploit <= 0.003, `${at} ${n.exploit}`);
     assert.ok(Math.abs(n.groups.reduce((a, g) => a + g[0], 0) - 1) < 0.02, at);
     const u = S.unpack(s, id);
     // What the solver nearly always does with a hand is worth about as much as anything else it could do.
@@ -69,7 +69,8 @@ test("each lesson deals a full round of different questions, clear ones, that no
         assert.ok(all.some((r) => r.right), `${l.id}: ${q.id} has no right answer`);
         assert.ok(all.some((r) => !r.right), `${l.id}: ${q.id} cannot be wrong`);
         for (const r of all) assert.doesNotMatch(r.why, /undefined|NaN|\u2014/, l.id);
-        (q.options ? all.map((r, k) => [k, r]) : all.map((r, k) => [q.acts[k].t, r])).filter(([, r]) => r.right).forEach(([k]) => always.set(k, (always.get(k) || 0) + 1));
+        // The size of a bet is not asked, so both sizes are one answer.
+        for (const k of new Set(all.flatMap((r, k) => (r.right ? [q.options ? k : q.acts[k].t] : [])))) always.set(k, (always.get(k) || 0) + 1);
       }
       same += Math.max(...always.values()) >= S.PROOF.pass;
     }
