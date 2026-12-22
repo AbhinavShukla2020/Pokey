@@ -123,6 +123,12 @@ test("the key decision is the costliest exact one, else the biggest pot", () => 
   assert.equal(H.keySpot([l[3], x(100, 0, 3)]), l[3]);
   assert.equal(H.keySpot([l[2]]), null);
 });
+test("a played hand opens where it was decided", () => {
+  const hand = { n: 6, hero: 5, cards: C.parse("AhKd"), stacks: [100, 100, 100, 100, 100, 100] };
+  assert.deepEqual(H.studyOpts({ state: "done", street: 1, from: "library", d: {}, n: { d: { key: "play-btn-bb4-Kd8c5h|0.2" } } }, hand), { mode: "flops", id: "btn-bb4-Kd8c5h", steps: [0, 2], k: C.classOf(...hand.cards) });
+  assert.equal(H.studyOpts({ state: "done", street: 0, from: "chart", d: { line: ["f"] } }, hand).mode, "preflop");
+  assert.equal(H.studyOpts({ state: "done", street: 2, from: "sampled", d: {} }, hand), null);
+});
 test("the strongest hands make a range of the asked size", async () => {
   const l = await P.byStrength();
   assert.equal(l.length, 169);

@@ -42,6 +42,9 @@ export function studyOpts(x, hand) {
   const { d } = x;
   const k = classOf(...hand.cards);
   if (!x.street) return d.line ? { mode: "preflop", line: [...d.line], players: hand.n, stack: hand.stacks[hand.hero], k } : null;
+  // A stored flop is named in the answer's own key; there the suits may be swapped for others.
+  const lib = x.from === "library" && /^play-(.+)\|([\d.]*)$/.exec(x.n?.d?.key || "");
+  if (lib) return { mode: "flops", id: lib[1], steps: lib[2] ? lib[2].split(".").map(Number) : [], k };
   if (!d.tree || !d.steps) return null;
   const t = d.tree;
   const names = seatsOf(x);
@@ -95,7 +98,7 @@ function decisions(hand, body, go, tell, back) {
       const to = studyOpts(x, hand);
       const v = verdict(x);
       const cost = v && (v.tone === "warn" || v.tone === "bad") && x.from !== "sampled" && x.g.loss > 0.005 ? `, ${ev2(x.g.loss)} bb` : "";
-      return h("div.dec", { class: x === key ? "key" : "" }, h("div", h("b", STREETS[x.street]), h("span", `You ${says(hand, x.step.act)}, pot ${bb(x.step.pot)} bb`),
+      return h("div.dec", { class: x === key ? "key" : "" }, h("div", h("b", STREETS[x.street]), h("span", `${SEATS[hand.n][hand.hero]} ${says(hand, x.step.act)}, pot ${bb(x.step.pot)} bb`),
         h("small.soft", x.state === "wait" ? "Waiting for the solver" : howSure(x, hand))),
       v && h("span.dec-says", { class: v.tone }, v.text + cost),
       to ? h(x === key ? "button.btn.main" : "button.btn.small", { type: "button", onclick: () => go(to) }, "Open") : x.state === "done" && h("span.soft.small", x.players > 2 ? `${x.players} players` : "No chart"));

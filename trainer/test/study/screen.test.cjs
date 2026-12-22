@@ -168,6 +168,16 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await tap("dialog .dec .btn.main").catch(() => {});
     ok(await see(".study .wk-main, .study .wk-acts", "72o|BB"), at("and opens in Study"));
 
+    // One with a stored flop and a turn solved here.
+    await p.evaluate(async () => {
+      const [{ openHandAt }, { blank }, { parse }, { go }] = await Promise.all(["study-hand", "hand", "cards", "app"].map((f) => import(`/js/${f}.js`)));
+      openHandAt(blank({ n: 6, hero: 5, cards: parse("AhKd"), sb: 1, bb: 2, board: parse("Ks8c5h2s"), acts: ["f", "f", "f", "r2.5", "f", "r11", "r24", "c", "x", "x", "b12", "f"] }), (x) => go("study", x));
+    });
+    ok(await see("dialog", "The turn decision mattered most"), at("the costliest decision is named"));
+    ok((await p.locator("dialog .dec .btn").count()) === 4, at("all four can be opened"));
+    await tap("dialog .dec .btn.main");
+    ok(await p.waitForFunction(() => /BTN to act on the turn/.test(document.querySelector(".study .hush")?.textContent) && document.querySelector(".combo-tiles"), null, { timeout: 60000 }).then(() => true, () => false), at("the turn opens with the hand picked"));
+
     await open({ mode: "solver", board: "Kd8c5h2s7d" });
     await p.waitForSelector(".range-row");
     await tap(".range-row >> nth=0");
@@ -216,7 +226,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(await see(".foe-row", "folds far too little"), at("another opponent"));
     await tap(".back");
     ok(await see(".solve-bar", "Solve the river"), at("back to the form, with the spot kept"));
-    ok((await p.locator(".set-done .sp-open").count()) === 1, at("the solve is kept for the session"));
+    ok((await p.locator('.set-done .sp-open:has-text("7♦")').count()) === 1, at("the solve is kept for the session"));
     await p.evaluate(() => document.querySelectorAll(".setup .other").forEach((d) => (d.open = true)));
     await tap('[aria-label^="River bets"] .chip-btn:text-is("33%")');
     await tap(".solve-bar .btn.main");
