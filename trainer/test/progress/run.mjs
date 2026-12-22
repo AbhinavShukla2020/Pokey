@@ -1,7 +1,9 @@
 // How often does the app find what is wrong with a player, and how often does it claim something that is not there?
 //
-//   POOL=<file from deal-pool.mjs> [WEB=<other copy>/web/js/] nice -n 15 node trainer/test/progress/run.mjs [players each] [days] [answers a day] [name,name] [--json FILE]
+//   [POOL=<file from deal-pool.mjs>] [WEB=<other copy>/web/js/] nice -n 15 node trainer/test/progress/run.mjs [players each] [days] [answers a day] ["name;name"] [--json FILE]
 import fs from "node:fs";
+import zlib from "node:zlib";
+import { rng } from "../core/shim.mjs";
 import { DAY, HABITS, WHO, live, readPool } from "./players.mjs";
 import { loadApp } from "./the-app.mjs";
 
@@ -13,11 +15,14 @@ const pc = (x) => (x === null || Number.isNaN(x) ? "-" : Math.round(100 * x) + "
 const mean = (l) => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : NaN);
 const mid = (l) => [...l].sort((a, b) => a - b)[Math.floor(l.length / 2)];
 
+/** The decisions kept with the tests, or a larger file from deal-pool.mjs. */
+export const poolOf = (file = new URL("pool.jsonl.gz", import.meta.url)) => readPool((/gz$/.test(String(file)) ? zlib.gunzipSync(fs.readFileSync(file)) : fs.readFileSync(file)).toString());
 /** One player's weeks, watched every day. */
 export function follow(name, app, pool, seed, o = {}) {
   const who = WHO[name];
   const habit = HABITS[who.habit];
   const looks = [];
+  Math.random = rng(seed * 31 + 5); // the app's own choices are repeatable too
   const a = app();
   const out = live(who, { pool, app: a, seed, days: o.days, perDay: o.perDay, steer: o.steer ?? true, look({ day, n, t, sessions, dealt, state }) {
     const x = a.analyse(sessions);
@@ -75,13 +80,13 @@ function print(name, x, n) {
 }
 
 if (process.argv[1]?.endsWith("run.mjs")) {
-  const pool = readPool(fs.readFileSync(process.env.POOL, "utf8"));
+  const pool = poolOf(process.env.POOL);
   const app = await loadApp();
   const all = {};
   const raw = {};
-  for (const name of Object.keys(WHO).filter((k) => !only || only.split(",").includes(k))) {
+  for (const name of Object.keys(WHO).filter((k) => !only || only.split(";").includes(k))) {
     const t0 = Date.now();
-    const runs = Array.from({ length: +each }, (_, i) => follow(name, app, pool, 1000 + i * 7, { days: +days, perDay: +perDay }));
+    const runs = Array.from({ length: +each }, (_, i) => follow(name, app, pool, (+process.env.SEED || 1000) + i * 7, { days: +days, perDay: +perDay }));
     all[name] = report(name, runs);
     raw[name] = runs.map((r) => ({ ...r, dealt: undefined }));
     print(name, all[name], runs.length);

@@ -110,10 +110,11 @@ function tendencies(hands, leaks) {
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 /** One pattern of patterns.js in the player's words: how often, against what would be usual for them, and what it costs. */
 function sayPattern(p) {
-  const usual = Math.max(1, Math.round(p.e));
-  const often = p.area ? `You went wrong ${plural(p.o, "time")} ${p.pot ? `in ${p.what.replace(/^.* in /, "")}` : "here"}. ` : `You ${p.did} ${p.o} of ${p.n} ${p.what}. `;
-  const cost = p.priced >= 5 && p.priced >= p.falls.length / 2 && p.each >= 0.05 ? ` Each one cost about ${p.each < 1 ? p.each.toFixed(2) : p.each.toFixed(1)} bb.` : "";
-  return `${often}At your usual rate of mistakes it would be about ${usual}.${cost}`;
+  const times = (n) => (n === 1 ? "once" : `${n} times`);
+  const cost = p.priced >= 5 && p.priced >= p.falls.length / 2 && p.each >= 0.05 ? `, about ${p.each < 1 ? p.each.toFixed(2) : p.each.toFixed(1)} bb each` : "";
+  if (p.seen) return `${p.where} you ${p.did} ${p.seen.you} of ${p.seen.of} times. The solver would do it about ${times(Math.round(p.seen.solver)).replace(" times", "")} with those hands. ${p.o} of yours were mistakes${cost}.`;
+  if (p.area) return `${p.where} you went wrong ${p.o} times. At your usual rate of mistakes it would be about ${Math.round(p.e)}.${cost ? ` They cost${cost.replace(",", "")}.` : ""}`;
+  return `You ${p.did} ${p.o} of ${p.n} ${p.what}${cost}.`;
 }
 /** A pattern as the rest of the app reads it. */
 function leakOf(p) {
@@ -143,9 +144,8 @@ function findLeaks(all) {
         focus: { street: common(l.map((h) => h.s)), pos: null, act: null, hands: null, key: null, place: null, pot: null } });
     }
   }
-  return { leaks: leaks.slice(0, 4), signs: list.filter((l) => l.sure === "early").slice(0, 3), fixed: fixed.slice(0, 2).map((f) => ({ id: f.id, title: f.title, topic: f.topic, detail: `You used to ${WAS[f.did] || "get this wrong"} too often: ${f.before.o} of ${f.before.n} ${f.what}. Lately it is ${f.now.o} of ${f.now.n}.` })) };
+  return { leaks: leaks.slice(0, 4), signs: list.filter((l) => l.sure === "early").slice(0, 3), fixed: fixed.slice(0, 2).map((f) => ({ id: f.id, title: f.title, topic: f.topic, detail: `It used to go wrong ${f.before.o} times in ${f.before.n} chances. Lately it is ${f.now.o} in ${f.now.n}.` })) };
 }
-const WAS = { folded: "fold", called: "call", raised: "raise", checked: "check", bet: "bet", "called with": "call", "bet or raised": "bet or raise", "put money in with": "put money in", "chose a small size for": "bet small", "chose a big size for": "bet big" };
 /** The drill in which these answers lost the most. */
 function drillOf(l) {
   const g = [...groupBy(l, (h) => h.d)].map(([d, x]) => [d, sum(x.map((h) => h.lost)) + x.length / 1000]);
@@ -267,7 +267,7 @@ export function analysisFacts(a) {
   const small = (n) => (n < 30 ? " (small sample)" : "");
   const row = (x) => `${x.name}: ${x.score} out of 100 over ${plural(x.n, "spot")}${ev(x)}${small(x.n)}`;
   const out = [`${plural(a.hands, "answered spot")} in total. Average score ${a.score} out of 100${ev(a)}. 100 means the solver would play it that way; big blinds lost are counted after the flop only.`];
-  if (a.recent) out.push(`The last ${a.recent.n} spots score ${a.recent.score}, everything before them ${a.recent.before}.`);
+  if (a.recent) out.push(`The last ${a.recent.n} spots score ${a.recent.score}, everything before them ${a.recent.before}. That compares unlike spots, so it is no sign of progress or decline by itself.`);
   a.leaks.forEach((l, i) => out.push(`Leak ${i + 1}, by points lost: ${l.title}. ${l.detail}`));
   if (!a.leaks.length) out.push(a.hands < 100 ? "Too few spots to name a weakness. Do not name one." : "No weakness stands out: the mistakes are spread evenly. Do not name one.");
   a.signs.forEach((l) => out.push(`Early sign, not proven, so do not call it a weakness: ${l.title}. ${l.detail}`));

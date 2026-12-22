@@ -136,6 +136,7 @@ export function outdated(plan, x) {
   // An early sign that did not hold gives way to something clear, or goes once enough spots have spoken against it.
   if (plan.early && clear.length) return "Your results now show something clearer to work on, so the plan has changed.";
   if (plan.early && since >= 80 && !(a.signs || []).some(same)) return `More spots have cleared ${plan.title[0].toLowerCase()}${plan.title.slice(1)}: that was mostly chance, so the plan has moved on.`;
+  if (!plan.early && since >= 80 && !(a.signs || []).some(same)) return `${plan.title} no longer stands out in your latest spots, so the plan has moved on.`;
   return null; // a weakness that has only become less clear is worth finishing the week for
 }
 /** `asked`: the player wants another one, so the same idea does not come straight back when there is a choice. */

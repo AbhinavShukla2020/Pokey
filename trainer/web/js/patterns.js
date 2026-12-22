@@ -5,8 +5,9 @@
 //
 //   A trap is a kind of action the solver would not take in a spot: folding a hand that has to call, betting one that
 //   has to check. For every trap we know what falling for it costs. How often the player falls for traps of each price
-//   is their usual rate. A habit is a kind of trap they fall for clearly more often than that: "you folded 14 of 22
-//   hands worth calling on the river, at your usual rate of mistakes it would be 6".
+//   is their usual rate. A habit is a kind of trap they fall for clearly more often than that.
+//   Where the solver would take either of two actions nothing is wrong, but always taking the same one still shows which
+//   way a player leans. Those free choices count as evidence for a habit, never as mistakes.
 //
 // A few dozen kinds are looked at, and looked at again every day, so a clear pattern asks for much more than the usual
 // "one in twenty by chance". Weaker ones are called an early sign and are only used to deal more such spots.
@@ -18,12 +19,12 @@ import { readPreKey } from "./model.js";
 const kindOf = (t) => (t === "f" ? "fold" : t === "x" ? "check" : t === "c" ? "call" : "raise");
 /** Answers looked at: the latest ones, and the same for one kind of trap. */
 const LOOK = 900;
-const RECENT = 150;
+const RECENT = 180;
 /** Standard errors above the usual rate, and falls, for an early sign and for a clear pattern. */
-const EARLY = { z: 2.5, falls: 5 };
-const CLEAR = { z: 3.4, falls: 8 };
+const EARLY = { z: 2.5, falls: 4 };
+const CLEAR = { z: 3.1, falls: 6, met: 14 };
 /** A pattern has to be this much above the usual rate to matter, however many answers there are. */
-const MATTERS = 0.1;
+const MATTERS = 0.08;
 
 /* ---------- traps ---------- */
 
@@ -31,15 +32,16 @@ const MATTERS = 0.1;
 // plan on the chart (`hd`, 2 is nearest; older answers do not have it, and the solver's mix stands in).
 const EDGES = [0.012, 0.025, 0.045, 0.08, 0.15, 0.3];
 /** How often a learner falls for a trap of each price: only a starting point, which the player's own answers replace. */
-const START = [0.4, 0.33, 0.26, 0.18, 0.1, 0.05, 0.02, 0.12, 0.1, 0.07, 0.03, 0.3, 0.2];
-const PRE = 7;
-const SIZE = 11;
+const START = [0.42, 0.34, 0.27, 0.19, 0.1, 0.05, 0.02, 0.34, 0.27, 0.21, 0.14, 0.08, 0.04, 0.02, 0.12, 0.1, 0.07, 0.03, 0.2, 0.12];
+const TWO = EDGES.length + 1; // with only two kinds of action a wrong one is taken more easily than with three
+const PRE = 2 * TWO;
+const SIZE = PRE + 4;
 /** What a preflop mistake costs in bb where the app has no price: the middle of what each grade stands for (see model.js). */
 const PREFLOP = { inaccuracy: 0.08, mistake: 0.25, blunder: 0.5 };
 export const costOf = (h) => (typeof h.l === "number" ? h.l : h.s ? 0 : PREFLOP[h.g] || 0);
 
-/** The traps in an answer: [{h, kind, price class, fell}]. `kind` is fold, check, call, raise, or "small"/"big" for a wrong bet size. */
-export function traps(h) {
+/** The traps in an answer: [{h, kind, price class, fell}], and with `free` also its free choices: [{h, kind, q: how often to expect it, chose}]. `kind` is fold, check, call, raise, or "small"/"big" for a wrong bet size. */
+export function traps(h, free = false) {
   const out = [];
   const pot = Math.max(h.s ? 1 : 5, h.pot || 1);
   const kinds = [...new Set(h.x.map((a) => kindOf(a.t)))];
@@ -51,13 +53,18 @@ export function traps(h) {
   const price = (l) => (best - Math.max(...l.map((i) => ev[i]))) / pot;
   const cls = (p) => EDGES.filter((e) => p >= e).length;
   const top = Math.max(...kinds.map((k) => often(of(k))));
+  const open = [];
   for (const k of kinds) {
     const l = of(k);
-    if (often(l) >= 15) continue;
     const p = ev && price(l);
-    if (ev && p < least) continue;
-    out.push({ h, kind: k, c: ev ? cls(p) : PRE + (often(l) >= 4 ? 0 : h.hd !== undefined && h.hd !== null ? 3 - h.hd : top < 97 ? 1 : 2), fell: h.kind === k && h.lost > 0 });
+    if (often(l) >= 15 || (ev && p < least)) {
+      open.push(k);
+      continue;
+    }
+    out.push({ h, kind: k, c: ev ? cls(p) + (kinds.length > 2 ? TWO : 0) : PRE + (often(l) >= 4 ? 0 : h.hd !== undefined && h.hd !== null ? 3 - h.hd : top < 97 ? 1 : 2), fell: h.kind === k && h.lost > 0 });
   }
+  // Somebody without a lean plays a free choice about as the solver does, or as a coin would: in between is expected.
+  if (free && open.length > 1) for (const k of open) out.push({ h, kind: k, free: true, q: (Math.min(1, often(of(k)) / 100) + 1 / open.length) / 2, chose: h.kind === k, fell: false });
   // The size of a bet: only where betting is right and was chosen, so that it is not mixed up with betting too much.
   const ups = of("raise");
   if (h.kind === "raise" && ups.length > 1 && often(ups) >= 50) {
@@ -75,6 +82,7 @@ function tally(list) {
   const n = START.map(() => 0);
   const o = START.map(() => 0);
   for (const t of list) {
+    if (t.free) continue;
     n[t.c]++;
     if (t.fell) o[t.c]++;
   }
@@ -112,11 +120,12 @@ function placeOf(h) {
 }
 const ON = ["", "on the flop", "on the turn", "on the river"];
 const NOUN = ["", "flop", "turn", "river"];
+const cap = (t) => t[0].toUpperCase() + t.slice(1);
 const weak = (p) => p.hand === "air" || p.hand === "draw";
 
 /**
  * Everything that is looked for. `kinds`: traps that count, `has(place)`: where. `short` names it as what the player does,
- * `did` and `should` make the sentence "You <did> 14 of the 22 <what> <should>". `fix` is general advice, one thing to do.
+ * `where` and `did` make the sentence "<where> you <did> 45 of 72 times". `fix` is general advice, one thing to do.
  */
 const LIST = [
   ...["any", 1, 2, 3].flatMap((s) => {
@@ -127,36 +136,36 @@ const LIST = [
     const drill = s === "any" ? null : { facing: ["", "vs-cbet", "turn-defence", "river-call"][s], first: ["", "cbet-ip", "turn-barrel", "river-bet"][s] };
     const topic = s === "any" ? null : { facing: ["", "facing-cbet", "turn-defence", "river-call"][s], first: ["", "cbet", "turn-barrel", "river-bet"][s] };
     return [
-      { id: "facing-fold" + id, title: `Folding too much to bets${at}`, kinds: ["fold"], has, act: "fold", place: "facing", street: s, did: "folded", what: `hands worth continuing with against a bet${at}`, drill: drill?.facing, topic: topic?.facing,
+      { id: "facing-fold" + id, title: `Folding too much to bets${at}`, kinds: ["fold"], has, act: "fold", place: "facing", street: s, did: "folded", where: `Facing a bet${at}`, drill: drill?.facing, topic: topic?.facing,
         fix: "Before you fold, work out the price: a bet of half the pot needs you to win one time in four." },
-      { id: "facing-call" + id, title: `Calling bets too often${at}`, kinds: ["call"], has, act: "call", place: "facing", street: s, did: "called", what: `bets${at} where a call was wrong`, drill: drill?.facing, topic: topic?.facing,
+      { id: "facing-call" + id, title: `Calling bets too often${at}`, kinds: ["call"], has, act: "call", place: "facing", street: s, did: "called", where: `Facing a bet${at}`, drill: drill?.facing, topic: topic?.facing,
         fix: "Before you call, name the worse hands that would bet like this. If you find none, let it go." },
-      { id: "facing-raise" + id, title: `Raising bets too often${at}`, kinds: ["raise"], has, act: "raise", place: "facing", street: s, did: "raised", what: `bets${at} where a raise was wrong`, drill: s === 1 ? "vs-raise" : drill?.facing, topic: topic?.facing,
+      { id: "facing-raise" + id, title: `Raising bets too often${at}`, kinds: ["raise"], has, act: "raise", place: "facing", street: s, did: "raised", where: `Facing a bet${at}`, drill: s === 1 ? "vs-raise" : drill?.facing, topic: topic?.facing,
         fix: "Before you raise, ask which worse hands stay in. If there are none and your hand can win later, call." },
-      { id: "first-check" + id, title: `Checking when you should bet${at}`, kinds: ["check"], has: seen, act: "check", place: "first", street: s, did: "checked", what: `hands that should bet${at}`, drill: drill?.first, topic: topic?.first,
+      { id: "first-check" + id, title: `Checking when you should bet${at}`, kinds: ["check"], has: seen, act: "check", place: "first", street: s, did: "checked", where: `With no bet yet${at}`, drill: drill?.first, topic: topic?.first,
         fix: "When it is checked to you, look for a bet first: worse hands that call, or better ones that fold." },
-      { id: "first-raise" + id, title: `Betting when you should check${at}`, kinds: ["raise"], has: seen, act: "raise", place: "first", street: s, did: "bet", what: `hands that should check${at}`, drill: drill?.first, topic: topic?.first,
+      { id: "first-raise" + id, title: `Betting when you should check${at}`, kinds: ["raise"], has: seen, act: "raise", place: "first", street: s, did: "bet", where: `With no bet yet${at}`, drill: drill?.first, topic: topic?.first,
         fix: "Before you bet, name a worse hand that calls or a better one that folds. If you cannot, check." },
     ];
   }),
-  { id: "bluff-check", title: "Not bluffing enough", kinds: ["check"], has: (p) => p.place === "first" && weak(p), act: "check", place: "first", street: "any", did: "checked", what: "missed hands and draws that should bet as a bluff", hands: "draws", drills: ["cbet-ip", "turn-barrel", "river-bet"], topic: "turn-barrel",
+  { id: "bluff-check", title: "Not bluffing enough", kinds: ["check"], has: (p) => p.place === "first" && weak(p), act: "check", place: "first", street: "any", did: "checked", where: "With missed hands and draws, when nobody had bet,", hands: "draws", drills: ["cbet-ip", "turn-barrel", "river-bet"], topic: "turn-barrel",
     fix: "When you miss, do not give up by itself: a draw or a hand with no chance to win by checking is the best one to bet." },
-  { id: "value-check", title: "Checking good hands that should bet", kinds: ["check"], has: (p) => p.place === "first" && !weak(p), act: "check", place: "first", street: "any", did: "checked", what: "made hands that should bet", drills: ["cbet-ip", "river-bet", "turn-barrel"], topic: "river-bet",
+  { id: "value-check", title: "Checking good hands that should bet", kinds: ["check"], has: (p) => p.place === "first" && !weak(p), act: "check", place: "first", street: "any", did: "checked", where: "With a made hand, when nobody had bet,", drills: ["cbet-ip", "river-bet", "turn-barrel"], topic: "river-bet",
     fix: "With a good hand, ask which worse hands would call. If there are some, bet." },
-  { id: "multi-pair", title: "Putting too much money in with one pair when several players are in", kinds: ["call", "raise"], has: (p) => p.pot === "multi" && p.hand === "pair", act: "call", place: "facing", pot: "multi", street: "any", did: "put money in with", what: "one-pair hands that should check or fold in pots with three or more players", hands: "top pairs and overpairs", drills: ["mw-bet", "mw-face", "mw-late"], topic: "multiway",
+  { id: "multi-pair", title: "Putting too much money in with one pair when several players are in", kinds: ["call", "raise"], has: (p) => p.pot === "multi" && p.hand === "pair", act: "call", place: "facing", pot: "multi", street: "any", did: "bet, called or raised", where: "With one pair in pots with three or more players", hands: "top pairs and overpairs", drills: ["mw-bet", "mw-face", "mw-late"], topic: "multiway",
     fix: "With three or more players in, one pair is worth less. Keep the pot small unless your pair is a strong one." },
-  { id: "multi-fold", title: "Folding too much when several players are in", kinds: ["fold"], has: (p) => p.pot === "multi" && p.place === "facing", act: "fold", place: "facing", pot: "multi", street: "any", did: "folded", what: "hands worth continuing with in pots with three or more players", drills: ["mw-face", "mw-limp"], topic: "multiway",
+  { id: "multi-fold", title: "Folding too much when several players are in", kinds: ["fold"], has: (p) => p.pot === "multi" && p.place === "facing", act: "fold", place: "facing", pot: "multi", street: "any", did: "folded", where: "Facing a bet in pots with three or more players", drills: ["mw-face", "mw-limp"], topic: "multiway",
     fix: "Look at the price first. More players in also means a bigger pot for the same call." },
-  { id: "multi-bluff", title: "Bluffing into several players", kinds: ["raise"], has: (p) => p.pot === "multi" && weak(p), act: "raise", place: "first", pot: "multi", street: "any", did: "bet or raised", what: "weak hands that should wait in pots with three or more players", drills: ["mw-bet", "mw-late"], topic: "multiway",
+  { id: "multi-bluff", title: "Bluffing into several players", kinds: ["raise"], has: (p) => p.pot === "multi" && weak(p), act: "raise", place: "first", pot: "multi", street: "any", did: "bet or raised", where: "With weak hands in pots with three or more players", drills: ["mw-bet", "mw-late"], topic: "multiway",
     fix: "Somebody has something more often when more players are in. Bluff less, and mostly with hands that can still improve." },
   ...[["pre", "before the flop", () => true, null, "ranges"], ["blinds", "from the blinds", (p) => p.blind && p.spot === "raised", ["bb-defend", "blinds"], "bb-defence"], ["open", "when nobody has opened", (p) => p.spot === "open", ["open"], "opening"],
     ["vs-open", "against a raise, outside the blinds", (p) => p.spot === "raised" && !p.blind, ["vs-open", "squeeze"], "threebet"], ["vs-3bet", "against a 3-bet or more", (p) => p.spot === "vs3bet", ["vs-3bet", "vs-4bet"], "facing-threebet"], ["limpers", "against limpers", (p) => p.spot === "limped", ["limpers"], "limpers"]].flatMap(([k, at, ok, drills, topic]) => {
     const has = (p) => !!p.pre && ok(p);
     const id = k === "pre" ? "pre-" : `pre-${k}-`;
     return [
-      { id: id + "fold", title: `Folding too much ${at}`, kinds: ["fold"], has, act: "fold", place: "pre", street: 0, spot: k, did: "folded", what: `hands worth playing ${at}`, drills, topic, fix: k === "blinds" ? "In the big blind you already have money in. Work out the price before you let a hand go." : "Before you fold, ask who raised and what the price is." },
-      { id: id + "call", title: `Calling too much ${at}`, kinds: ["call", "check"], has, act: "call", place: "pre", street: 0, spot: k, did: "called with", what: `hands that should fold or raise ${at}`, drills, topic, fix: k === "blinds" ? "Let go of weak hands with no pair, no suit and no connection. You will play them out of position." : "If a hand is not good enough to raise, ask what it wants to hit and how often it does." },
-      { id: id + "raise", title: `Raising too much ${at}`, kinds: ["raise"], has, act: "raise", place: "pre", street: 0, spot: k, did: "raised", what: `hands that should not raise ${at}`, drills, topic, fix: "Count the players still to act before you raise, and drop the weakest hands first." },
+      { id: id + "fold", title: `Folding too much ${at}`, kinds: ["fold"], has, act: "fold", place: "pre", street: 0, spot: k, did: "folded", where: cap(at), drills, topic, fix: k === "blinds" ? "In the big blind you already have money in. Work out the price before you let a hand go." : "Before you fold, ask who raised and what the price is." },
+      { id: id + "call", title: `Calling too much ${at}`, kinds: ["call", "check"], has, act: "call", place: "pre", street: 0, spot: k, did: "called", where: cap(at), drills, topic, fix: k === "blinds" ? "Let go of weak hands with no pair, no suit and no connection. You will play them out of position." : "If a hand is not good enough to raise, ask what it wants to hit and how often it does." },
+      { id: id + "raise", title: `Raising too much ${at}`, kinds: ["raise"], has, act: "raise", place: "pre", street: 0, spot: k, did: "raised", where: cap(at), drills, topic, fix: "Count the players still to act before you raise, and drop the weakest hands first." },
     ];
   }),
   { id: "sizing-small", title: "Betting too small", kinds: ["small"], has: (p) => !p.pre, act: "raise", street: "any", did: "chose a small size for", what: "bets that should be bigger", topic: "sizing", drills: ["river-bet", "turn-barrel", "cbet-ip"], fix: "Settle what the bet is for, then the size. Strong hands and bluffs on late streets want a bigger one." },
@@ -166,39 +175,39 @@ const LIST = [
     ["4bet", "4-bet pots", (p) => p.pot === "4bet", ["4bet-pots"], "four-bet", "You are close to all-in already. A pair is often enough, and folding late costs the most."],
     ["limped", "limped pots", (p) => p.pot === "limped", ["blinds", "river-bet"], "limpers", "Nobody has shown strength, so do not take a small pair for a big hand."],
     ["multi", "pots with three or more players", (p) => p.pot === "multi", ["mw-bet", "mw-face", "mw-limp", "mw-late"], "multiway", "Play straightforwardly: bet your good hands, check and fold the rest."]].map(([pot, name, ok, drills, topic, fix]) =>
-    ({ id: "area-" + pot, title: `Mistakes of every kind in ${name}`, area: true, kinds: ["fold", "check", "call", "raise"], has: (p) => !p.pre && ok(p), pot, street: "any", did: "took", what: `wrong turns on offer in ${name}`, drills, topic, fix })),
-  ...[1, 2, 3].flatMap((s) => [["facing", "facing a bet"], ["first", "with no bet yet"]].map(([place, at]) => ({ id: `area-${NOUN[s]}-${place}`, title: `Mistakes of every kind ${ON[s]}, ${at}`, area: true, kinds: ["fold", "check", "call", "raise"], has: (p) => p.place === place && p.street === s, place, street: s, did: "took", what: `wrong turns on offer ${ON[s]} ${at}`,
+    ({ id: "area-" + pot, title: `Mistakes of every kind in ${name}`, area: true, kinds: ["fold", "check", "call", "raise"], has: (p) => !p.pre && ok(p), pot, street: "any", did: "took", where: `In ${name}`, drills, topic, fix })),
+  ...[1, 2, 3].flatMap((s) => [["facing", "facing a bet"], ["first", "with no bet yet"]].map(([place, at]) => ({ id: `area-${NOUN[s]}-${place}`, title: `Mistakes of every kind ${ON[s]}, ${at}`, area: true, kinds: ["fold", "check", "call", "raise"], has: (p) => p.place === place && p.street === s, place, street: s, did: "took", where: `${cap(ON[s])}, ${at},`,
     drills: [place === "facing" ? ["", "vs-cbet", "turn-defence", "river-call"][s] : ["", "cbet-ip", "turn-barrel", "river-bet"][s]], topic: place === "facing" ? ["", "facing-cbet", "turn-defence", "river-call"][s] : ["", "cbet", "turn-barrel", "river-bet"][s], fix: "Take a moment longer here: say what you beat and what beats you before you choose." }))),
   ...[["open", "opening the pot", (p) => p.spot === "open", ["open"], "opening"], ["blinds", "the blinds against a raise", (p) => p.spot === "raised" && p.blind, ["bb-defend", "blinds"], "bb-defence"], ["vs-open", "facing a raise outside the blinds", (p) => p.spot === "raised" && !p.blind, ["vs-open", "squeeze"], "threebet"],
     ["vs-3bet", "facing a 3-bet or more", (p) => p.spot === "vs3bet", ["vs-3bet", "vs-4bet"], "facing-threebet"], ["limpers", "playing against limpers", (p) => p.spot === "limped", ["limpers"], "limpers"]].map(([k, at, ok, drills, topic]) =>
-    ({ id: "area-pre-" + k, title: `Mistakes of every kind ${k === "open" || k === "limpers" ? "when " + at : k === "blinds" ? "in " + at : "when " + at}`, area: true, kinds: ["fold", "check", "call", "raise"], has: (p) => !!p.pre && ok(p), place: "pre", street: 0, spot: k, did: "took", what: `wrong turns on offer when ${k === "blinds" ? "in the blinds against a raise" : at}`, drills, topic, fix: "Look at the chart for this spot once in Study, then play it again." })),
+    ({ id: "area-pre-" + k, title: `Mistakes of every kind ${k === "open" || k === "limpers" ? "when " + at : k === "blinds" ? "in " + at : "when " + at}`, area: true, kinds: ["fold", "check", "call", "raise"], has: (p) => !!p.pre && ok(p), place: "pre", street: 0, spot: k, did: "took", where: k === "blinds" ? "In the blinds against a raise" : cap(at) + ",", drills, topic, fix: "Look at the chart for this spot once in Study, then play it again." })),
 ];
 
 /* ---------- the test ---------- */
 
-/** Falls against what the usual rate would give: {n, o, e, z, by}. */
+/** Falls against what the usual rate would give: {n traps, o falls, e expected, z, more: how far above, per chance}. Free choices add to `z` and `more`. */
 function against(list, rate) {
-  let [e, v, o] = [0, 0, 0];
+  let [e, v, o, n, over, free] = [0, 0, 0, 0, 0, 0];
   for (const t of list) {
-    const r = rate[t.c];
-    e += r;
+    const r = t.free ? t.q : rate[t.c];
     v += r * (1 - r);
-    if (t.fell) o++;
+    if (t.free) (free++, (over += t.chose - r));
+    else (n++, (e += r), (o += t.fell));
   }
-  // The usual rate is itself only an estimate, which the added part allows for.
-  return { n: list.length, o, e, z: (o - e - 0.5) / Math.sqrt(v + 0.0006 * list.length ** 2 + 0.5) };
+  // What to expect is itself only an estimate, which the added parts allow for.
+  return { n, o, e, z: (o - e + over - 0.5) / Math.sqrt(v + 0.0006 * n ** 2 + 0.001 * free ** 2 + 0.5), more: (o - e + over) / Math.max(1, list.length) };
 }
 /** The part of a list since the player got better at it, if they clearly did: then the older part no longer counts. */
 function since(l, rate) {
   let best = null;
-  for (const k of [15, 25, 40, 60]) {
+  for (const k of [15, 25, 40, 60, 100, 150]) {
     if (l.length < k + 15) break;
     const [old, now] = [against(l.slice(0, -k), rate), against(l.slice(-k), rate)];
     const [a, b] = [old.o / Math.max(old.e, 0.5), now.o / Math.max(now.e, 0.5)];
     const p = (old.o + now.o) / (old.e + now.e);
     // Falls as a multiple of the usual rate, before and after.
     const z = (a - b) / Math.sqrt(p / Math.max(old.e, 0.5) + p / Math.max(now.e, 0.5));
-    if (old.z >= EARLY.z && now.z < 1 && z >= 2 && (!best || z > best.z)) best = { z, k, old, now };
+    if (old.z >= EARLY.z && now.z < 1 && z >= 2.6 && (!best || z > best.z)) best = { z, k, old, now };
   }
   return best;
 }
@@ -212,7 +221,7 @@ export function patterns(all, weights = new Map()) {
   const list = [];
   for (const h of recent) {
     const p = placeOf(h);
-    for (const t of traps(h)) list.push({ ...t, p });
+    for (const t of traps(h, true)) list.push({ ...t, p });
   }
   const count = new Map();
   recent.forEach((h) => count.set(h.d, (count.get(h.d) || 0) + 1));
@@ -221,30 +230,34 @@ export function patterns(all, weights = new Map()) {
   const whole = sum([...count.keys()].map((d) => weights.get(d) ?? 0.8)) || 1;
   const found = [];
   const fixed = [];
-  for (const t of list) t.of = LIST.map((x) => x.kinds.includes(t.kind) && x.has(t.p)); // which of the things looked for it speaks to
+  for (const t of list) t.of = LIST.map((x) => x.kinds.includes(t.kind) && !(t.free && x.area) && x.has(t.p)); // which of the things looked for it speaks to
   let left = list;
   const test = (x, i, all) => {
     const mine = left.filter((t) => t.of[i]);
     if (mine.length < 8) return null;
     const l = mine.slice(-RECENT);
     const rate = usual(all, tally(mine));
-    const then = since(l, rate);
+    const then = since(mine.slice(-2 * RECENT), rate);
     const at = then ? against(l.slice(-then.k), rate) : against(l, rate);
     return { x, i, l: then ? l.slice(-then.k) : l, rate, then, ...at };
   };
+  // Mistakes of every kind are the weaker explanation, and spots differ in more ways than the price: they need more proof.
+  const strong = (t) => t.z * (t.x.area ? 0.9 : 1);
   for (let round = 0; round < 5; round++) {
     const all = tally(left);
     const tests = LIST.map((x, i) => test(x, i, all)).filter(Boolean);
-    if (!round) for (const t of tests) if (t.then && !t.x.area && t.then.old.z >= CLEAR.z) fixed.push({ id: t.x.id, title: t.x.title, did: t.x.did, what: t.x.what, topic: t.x.topic, before: { o: t.then.old.o, n: t.then.old.n }, now: { o: t.then.now.o, n: t.then.now.n }, z: t.then.old.z });
-    // Mistakes of every kind are the weaker explanation: a single habit that explains as much goes first.
-    const good = tests.filter((t) => t.z >= EARLY.z && t.o >= EARLY.falls && (t.o - t.e) / t.n >= MATTERS).sort((a, b) => b.z * (b.x.area ? 0.85 : 1) - a.z * (a.x.area ? 0.85 : 1));
+    if (!round) for (const t of tests) if (t.then && !t.x.area && t.then.old.z >= CLEAR.z && t.then.z >= 3) fixed.push({ id: t.x.id, title: t.x.title, did: t.x.did, where: t.x.where, topic: t.x.topic, before: { o: t.then.old.o, n: t.then.old.n }, now: { o: t.then.now.o, n: t.then.now.n }, z: t.then.old.z });
+    const good = tests.filter((t) => strong(t) >= EARLY.z && t.o >= EARLY.falls && t.more >= MATTERS && t.o > 1.3 * t.e).sort((a, b) => strong(b) - strong(a));
     const t = good[0];
     if (!t) break;
     const falls = t.l.filter((y) => y.fell).map((y) => y.h);
     const more = 1 - t.e / t.o;
+    // The plain count: of all answers where this could be done, how often was it, and how often does the solver.
+    const spots = [...new Set(t.l.map((y) => y.h))];
+    const seen = t.x.area || t.x.id.startsWith("sizing") ? null : { of: spots.length, you: spots.filter((h) => t.x.kinds.includes(h.kind)).length, solver: sum(spots.map((h) => sum(h.x.map((a, i) => (t.x.kinds.includes(kindOf(a.t)) ? h.f[i] || 0 : 0))))) / 100 };
     const each = sum(falls.map(costOf)) / falls.length;
     found.push({
-      ...t.x, has: undefined, sure: t.z >= CLEAR.z && t.o >= CLEAR.falls ? "sure" : "early", n: t.n, o: t.o, e: t.e, z: t.z, falls,
+      ...t.x, has: undefined, sure: strong(t) >= CLEAR.z && t.o >= CLEAR.falls && t.l.length >= CLEAR.met ? "sure" : "early", n: t.n, o: t.o, e: t.e, z: t.z, falls, seen,
       priced: falls.filter((h) => h.s && typeof h.l === "number").length, each,
       weight: (100 * more * sum(falls.map((h) => h.lost * share(h)))) / whole,
     });
@@ -309,7 +322,7 @@ export function moods(all) {
   return parts.flatMap((p) => {
     if (p.in.length < 40 || p.out.length < 40) return [];
     const c = compareSets(p.in, p.out);
-    if (c.z > -3.2 || c.before - c.now < 6 || c.share < 0.6) return [];
+    if (c.z > -2.8 || c.before - c.now < 6 || c.share < 0.6) return [];
     return [{ id: p.id, title: p.title, detail: `${p.say} you score ${Math.round(c.now)} of 100, ${p.other} ${Math.round(c.before)} on spots just as hard.`, fix: p.fix, n: p.in.length, now: c.now, other: c.before }];
   });
 }

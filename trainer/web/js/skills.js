@@ -184,13 +184,13 @@ export function isHard(h) {
   return Math.max(...h.f) < 90;
 }
 /** Standard errors before "better" or "worse" is said. Higher than usual, because the player looks again every day. */
-const SAY = 2.8;
+const SAY = 2.4;
 /**
  * The latest answers against the ones before, over the same traps (compareSets in patterns.js): a harder week, or one with
  * more of a weak spot in it, does not count as getting worse.
  *   {now, before, diff, say: "up"|"down"|"same"|"few", raw, easier}
  */
-export function direction(all, late = clamp(Math.round(all.length / 3), 40, 200)) {
+export function direction(all, late = clamp(Math.round(all.length / 3), 40, 300)) {
   const [old, now] = [all.slice(0, -late).slice(-600), all.slice(-late)];
   const few = { say: "few", n: all.length, need: 120 };
   if (old.length < 80 || now.length < 40) return few;

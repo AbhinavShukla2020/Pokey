@@ -54,7 +54,7 @@ export function reviewText(r, what = "run") {
   s.push(n === 1 ? "This is the one that cost the most:" : `These ${n === 2 ? "two" : "three"} cost the most${r.worst.some((a) => typeof a.l !== "number") ? " (for preflop hands only how often the solver does it is known, not the price)" : ""}:`);
   r.worst.forEach((_, i) => s.push(`[[moment n="${i + 1}"]]`));
   const p = r.pattern;
-  if (p) s.push(p.once ? `The costliest kind of slip was ${p.text}, but only once, which may be chance. ${p.fix}` : `**The pattern:** ${p.text}, in ${p.n} of ${p.of} such spots. ${p.fix}`);
+  if (p) s.push(p.once ? `The costliest kind of slip was ${p.text}, but only once, which may be chance. ${p.fix}` : `${p.n > 3 ? "**The pattern:**" : "**What went wrong most, though a few hands prove no habit:**"} ${p.text}, in ${p.n} of ${p.of} such spots. ${p.fix}`);
   if (r.drill) s.push(`[[drill id="${r.drill}"]]`);
   return s.join("\n\n");
 }
