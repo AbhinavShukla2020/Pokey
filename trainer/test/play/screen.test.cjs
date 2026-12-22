@@ -40,7 +40,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     const d = await saved();
     const g = JSON.parse(d.g);
     const mine = g.h.log.filter((e) => e.p === g.hero).length;
-    if (mine > 0 && g.counted.length === mine) {
+    if (mine > 0 && g.counted.length === mine && firsts.length) {
       mid = { mine, graded: d.stats.graded + d.stats.ungraded, answers: (await answers()).length, id: g.id };
       break;
     }
@@ -55,7 +55,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.waitForTimeout(300);
   }
   ok(taps.length && taps.every((x) => x.left === 0 && /^You (call|check|limp)/.test(x.say)), "after a tap no button of the last decision is left to tap" + (taps.find((x) => x.left || !/^You/.test(x.say)) ? ": " + JSON.stringify(taps) : ""));
-  ok(firsts.every((x) => x === 300), "raises on offer fit a table with big opens" + (firsts.length ? "" : " (did not come up)"));
+  ok(firsts.length && firsts.every((x) => x === 300), "raises on offer fit a table with big opens");
   ok(mid, "a hand goes on after a decision");
   if (mid) {
     await p.reload();

@@ -336,3 +336,8 @@ test("a long quiz keeps every answer: a full session is closed and the next one 
   assert.deepEqual(docs.map((d) => d.hands.length).sort((x, y) => x - y), [30, 100, 100]);
   assert.equal(new Set(docs.flatMap((d) => d.hands.map((h) => h.t))).size, 230);
 });
+
+test("a straddled hand is not worked out as if the straddle were a raise", async () => {
+  const { handTool } = await load("tutor-tools.js");
+  assert.match(handTool({}).description, /no straddle, ante or bomb pot.*a straddle is not a raise/);
+});
