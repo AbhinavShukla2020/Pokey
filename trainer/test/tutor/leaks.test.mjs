@@ -69,7 +69,7 @@ test("the costlier leak comes first", () => {
 test("wrong sizes with the right idea", () => {
   const r = analyse(run(many(30, (i) => ({ s: 1, b: parse("Kd8c5h"), acts: ["x", "b2", "b6"], f: [10, 85, 5], a: i % 2 ? 1 : 2, g: i % 2 ? "best" : "mistake", l: i % 2 ? 0 : 0.3 }))));
   const l = r.leaks.find((x) => x.id === "sizing");
-  assert.match(l.detail, /15 of 30 hands.*mostly too big/);
+  assert.match(l.detail, /15 of 30 spots.*mostly too big/);
 });
 
 test("being sure and wrong", () => {

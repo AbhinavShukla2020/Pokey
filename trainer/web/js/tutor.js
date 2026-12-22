@@ -418,6 +418,7 @@ function build() {
       blank || (!chat.turns.length && !chat.before && !off && h("p.tempty.soft", chat.ctx.kind === "topic" ? "Ask anything about this. Pick a question below or write your own." : "Ask anything about this hand. The tutor has the exact spot and can look things up in the solver.")),
       chat.turns.map((t, index) => bubble(t, leaving, { chat, index, keep, leave })),
       live?.el,
+      !blank && chat.tail?.(),
       e && !e.off && h("div.terr", svg(WARN), h("p", { role: "status" }, e.message), e.retry && !off && h("button.btn.small", { type: "button", onclick: () => ((stick = true), chat.retry()) }, "Try again")),
       off && !blank && h("div.panel", h("p", off)));
     controls();

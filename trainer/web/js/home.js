@@ -167,15 +167,15 @@ const waiting = (cards) => h("span.hm-due", cards.map((c) => cardRow(c)));
 function fortnight(act) {
   const n = Array.from({ length: 14 }, (_, i) => act.days[act.back(13 - i)] || 0);
   const top = Math.max(...n, 1);
-  return h("section.hm-chart", h("h2", "Last 14 days"), h("div.hm-days", { role: "img", "aria-label": `Hands per day in the last 14 days: ${n.join(", ")}` }, n.map((x) => h("i", { style: { height: pct(x / top) } }))),
-    h("p.soft.num", `${sum(n)} hand${sum(n) === 1 ? "" : "s"}${act.streak > 1 ? `, ${act.streak} days in a row` : ""}`));
+  return h("section.hm-chart", h("h2", "Last 14 days"), h("div.hm-days", { role: "img", "aria-label": `Spots per day in the last 14 days: ${n.join(", ")}` }, n.map((x) => h("i", { style: { height: pct(x / top) } }))),
+    h("p.soft.num", `${sum(n)} spot${sum(n) === 1 ? "" : "s"}${act.streak > 1 ? `, ${act.streak} days in a row` : ""}`));
 }
 
 const DATE = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" });
 /** The ring is today's session, the one thing a day asks for. Hands beyond it are told in words. */
 function head(s, hands) {
   const done = s.state === "done";
-  const played = `${hands} hand${hands === 1 ? "" : "s"} today`;
+  const played = `${hands} spot${hands === 1 ? "" : "s"} today`;
   return h("header.hm-head", h("div", h("h1", "Today"), h("p.soft", DATE.format(new Date()))),
     h("div.hm-goal", { role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(s.size), "aria-valuenow": String(s.done), "aria-label": "Today's session" },
       h("span.num", h("b", done ? "Session done" : `${s.done} of ${s.size} spots`), h("span.soft", hands ? played : "Today's session")), ring(s.done / Math.max(1, s.size), done ? icon("check") : String(s.done), { cls: "goal" })));
@@ -201,7 +201,7 @@ async function plan(el, alive, quick) {
   const [first, ...rest] = up.list.map((x) => dress(x, (id) => id && drills?.DRILLS?.find((d) => d.id === id), cards));
   if (first.id === "session" && first.session.state === "waiting" && up.focus) first.text += ` This week's focus, ${up.focus.name}, is among them.`;
   // For a first visit the other ways in are named too, but only the check asks for attention.
-  const own = !act?.today && !Object.keys(act?.days || {}).length && { art: "paste", title: "Your own hands", text: "Paste hands from PokerStars or GGPoker and compare your play.", go: () => go("more", { page: "hands" }) };
+  const own = !act?.today && !Object.keys(act?.days || {}).length && { art: "paste", title: "Your own hands", text: "Paste them from PokerStars or GGPoker, or describe a live one.", go: () => go("more", { page: "hands" }) };
   const sign = going();
   fill(el, head(up.session, act?.today ?? 0), lead(first), h("ul.hm-list", rest.slice(0, 3).map(row), own && row(own)),
     sign && h("button.hm-going", { type: "button", onclick: () => go("progress") }, icon("progress"), h("span", { class: sign.tone }, sign.text), icon("next")),

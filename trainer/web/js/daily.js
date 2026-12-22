@@ -91,6 +91,9 @@ export function oneThing(answers, drills) {
   const all = answers.filter((a) => a.d === drill).length;
   const lost = sum(wrong.filter((a) => a.s > 0).map((a) => a.l || 0));
   const what = k === "size" ? "you picked a size the solver rarely uses" : `you ${DO[k[0]]} where the solver mostly ${DOES[k[1]]}`;
-  const text = `${wrong.length} of ${all} went wrong${n === wrong.length && wrong.length > 1 ? ", every time because" : n > 1 ? `, ${n} of them because` : ":"} ${what}.${lost >= 0.05 ? ` Together that cost ${bb(lost)} bb.` : ""}`;
+  // Several misses, each of another kind: naming one of them as the reason would be made up.
+  const mixed = wrong.length > 1 && n === 1;
+  const cap = what[0].toUpperCase() + what.slice(1);
+  const text = all === 1 ? `${cap}.${lost >= 0.05 ? ` That cost ${bb(lost)} bb.` : ""}` : mixed ? `${wrong.length} of ${all} went wrong, each in a different way.${lost >= 0.05 ? ` Together that cost ${bb(lost)} bb.` : ""}` : `${wrong.length} of ${all} went wrong${n === wrong.length && wrong.length > 1 ? ", every time because" : n > 1 ? `, ${n} of them because` : ":"} ${what}.${lost >= 0.05 ? ` Together that cost ${bb(lost)} bb.` : ""}`;
   return { drill, text, n: all, wrong: wrong.length, street: STREETS[wrong[0].s] };
 }

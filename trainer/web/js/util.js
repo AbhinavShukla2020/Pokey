@@ -39,9 +39,10 @@ export const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 export const pick = (a) => a[Math.floor(Math.random() * a.length)];
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 export const pct = (x, d = 0) => (x * 100).toFixed(d) + "%";
-/** Big blinds without needless zeros: 5.5, 12, 0.25 */
+/** Big blinds as said at a table: 5.5, 12, 1.8. One decimal, but quarters (2.25) and amounts below one (0.25) in full. */
 export const bb = (x) => {
-  const v = Math.abs(x) >= 20 ? Math.round(x * 10) / 10 : Math.round(x * 100) / 100;
+  const fine = Math.abs(x) < 1 || (Math.abs(x) < 20 && Math.abs(x * 4 - Math.round(x * 4)) < 1e-6);
+  const v = fine ? Math.round(x * 100) / 100 : Math.round(x * 10) / 10;
   return (Object.is(v, -0) ? 0 : v).toString();
 };
 export const signed = (x, d = 2) => (x > 0 ? "+" : x < 0 ? "\u2212" : "") + Math.abs(x).toFixed(d);

@@ -117,9 +117,9 @@ export function going() {
   const all = flatten(store.all("sessions"));
   const d = direction(all);
   if (!all.length) return null;
-  if (d.say === "few") return { n: all.length, tone: "", text: `${many(all.length, "decision")} graded. ${all.length < 80 ? "From 80 on you will see here whether you are improving." : "Too few alike to compare you with your earlier self yet."}` };
+  if (d.say === "few") return { n: all.length, tone: "", text: `${many(all.length, "spot")} graded. ${all.length < 80 ? "From 80 on you will see here whether you are improving." : "Too few alike to compare you with your earlier self yet."}` };
   const [now, was] = [Math.round(d.now), Math.round(d.before)];
-  const base = `Your last ${d.late} decisions score ${now} of 100`;
+  const base = `Your last ${d.late} spots score ${now} of 100`;
   if (d.say === "up") return { n: all.length, tone: "ok", text: `${base}, up from ${was} on spots just as hard. That is more than luck explains.` };
   if (d.say === "down") return { n: all.length, tone: "", text: `${base}, down from ${was} on spots just as hard. A rest or an easier drill may help.` };
   return { n: all.length, tone: "", text: `${base}, against ${was} before. A gap that small can be chance, so call it steady.` };
