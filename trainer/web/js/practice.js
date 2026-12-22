@@ -1,5 +1,6 @@
 // Practice: pick a drill, then answer spot after spot with the solver's view of each choice.
 import { h, fill, bb, day, pct, signed, sum, toast, uid } from "./util.js";
+import { without } from "./join.js";
 import { CLASS, classOf, className } from "./cards.js";
 import { GRADES, SEATS, STREETS, actColor, actSay, attempt, byKind, grade, isAggro, margin, preflopMix, price } from "./model.js";
 import { card, pokerTable as tableOf, tableTop, toldActs } from "./table.js";
@@ -553,7 +554,7 @@ function today() {
   const due = dueCards().filter((c) => !isWide(c.attempt));
   const { todo, why } = planDay({ ...profile(sessions, analyse(sessions)), focus: focus()?.drill }, due, DRILLS, ALIKE);
   const past = [...(was?.past || []), ...(was?.done ? [{ day: was.day, done: was.done, right: was.right, work: was.work?.drill }] : [])].slice(-60);
-  return { kind: "daily", day: day(), size: todo.length, todo, done: 0, right: 0, why, repeats: todo.filter((x) => x.t === "card").length, past };
+  return { kind: "daily", day: day(), size: todo.length, todo, done: 0, right: 0, ticks: {}, why, repeats: todo.filter((x) => x.t === "card").length, past };
 }
 /** The plan a session was begun with. One that goes on past midnight still belongs to the day it began. */
 const planFor = (date) => {
@@ -563,9 +564,8 @@ const planFor = (date) => {
 function tickOff(item, right, date) {
   const t = planFor(date);
   if (!t) return;
-  const i = t.todo.findIndex((x) => JSON.stringify(x) === JSON.stringify(item));
-  const todo = t.todo.filter((_, j) => j !== (i < 0 ? 0 : i));
-  store.put("meta", "daily", { ...t, todo, done: t.done + 1, right: t.right + (right ? 1 : 0) });
+  // Each answer is kept by itself, so that a session shared between two devices counts them all (join.js).
+  store.put("meta", "daily", { ...t, todo: without(t.todo, item), ticks: { ...t.ticks, [uid()]: { item, right: !!right } }, done: t.done + 1, right: t.right + (right ? 1 : 0) });
 }
 function startDaily(el, exit) {
   const t = today();

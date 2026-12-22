@@ -22,7 +22,7 @@ export function docs(db, { maxDocBytes, maxUserBytes, maxUserDocs, syncPageBytes
       if (!Number.isSafeInteger(doc.at) || doc.at < 0 || doc.at > LATEST) throw new DocError(400, "The document has no valid time.", "bad_doc");
       let body;
       try {
-        body = JSON.stringify(doc.gone ? { gone: true, at: doc.at } : doc);
+        body = JSON.stringify(doc.gone === true ? { gone: true, at: doc.at } : doc);
       } catch {
         throw new DocError(400, "The document is nested too deeply.", "bad_doc");
       }
@@ -36,7 +36,7 @@ export function docs(db, { maxDocBytes, maxUserBytes, maxUserDocs, syncPageBytes
         const bytes = u.bytes + size - (old?.size || 0);
         const n = u.ndocs + (old ? 0 : 1);
         // Shrinking and deleting always work, so a full account can be tidied.
-        if ((bytes > maxUserBytes && size > (old?.size || 0) && !doc.gone) || (n > maxUserDocs && !old)) throw new DocError(413, "This account is full.", "account_full");
+        if ((bytes > maxUserBytes && size > (old?.size || 0) && doc.gone !== true) || (n > maxUserDocs && !old)) throw new DocError(413, "This account is full.", "account_full");
         const seq = u.seq + 1;
         db.q("UPDATE users SET seq = ?, bytes = ?, ndocs = ? WHERE id = ?").run(seq, bytes, n, user);
         db.q(`INSERT INTO docs (user, kind, id, at, seq, body) VALUES (?,?,?,?,?,?)

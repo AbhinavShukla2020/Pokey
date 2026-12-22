@@ -1,7 +1,8 @@
 // Runs the app's own store.js without a browser: each device has its own storage, cookie and clock.
 import fs from "node:fs";
 
-const SOURCE = fs.readFileSync(new URL("../../web/js/store.js", import.meta.url), "utf8");
+const js = (f) => fs.readFileSync(new URL("../../web/js/" + f, import.meta.url), "utf8");
+const SOURCE = `const { JOIN } = (() => { ${js("join.js").replace(/^export /gm, "")}\nreturn { JOIN }; })();\n${js("store.js").replace(/^import .*$/gm, "")}`;
 const NAMES = [...SOURCE.matchAll(/^export (?:async )?(?:function|const) (\w+)/gm)].map((m) => m[1]);
 const run = new Function("window", "document", "localStorage", "fetch", "addEventListener", "navigator", "location", "setInterval", "Date",
   `${SOURCE.replace(/^export /gm, "")}\nreturn { ${NAMES.join(", ")} };`);

@@ -1,18 +1,20 @@
 // What a run of practice says about the player, and the few short notes the tutor keeps about it.
 // Notes live in one small `meta` document, are written by the app (never by Claude), and the player can delete them.
 import { day, sum } from "./util.js";
+import { NOTES } from "./join.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { STREETS, isAggro } from "./model.js";
 
 const DOC = "coach-notes";
-const MOST = 12;
 
 /** [{id, t, n, of, text, drill}] newest first. Anything odd in storage is skipped. */
 export const notes = () => (Array.isArray(store.get("meta", DOC)?.list) ? store.get("meta", DOC).list : []).filter((x) => x && typeof x.text === "string" && x.text.length < 300 && x.id);
-const write = (list) => (list.length ? store.put("meta", DOC, { kind: "coach-notes", list: list.slice(0, MOST) }) : store.remove("meta", DOC));
-export const dropNote = (id) => write(notes().filter((x) => x.id !== id));
-export const dropNotes = () => write([]);
+// `dropped` {id: t}: what the player deleted, so that it does not come back from another device.
+const write = (list, dropped = store.get("meta", DOC)?.dropped || {}) => store.put("meta", DOC, { kind: "coach-notes", list: list.slice(0, NOTES), dropped });
+const drop = (ids) => write(notes().filter((x) => !ids.includes(x.id)), { ...store.get("meta", DOC)?.dropped, ...Object.fromEntries(ids.map((id) => [id, Date.now()])) });
+export const dropNote = (id) => drop([id]);
+export const dropNotes = () => drop(notes().map((x) => x.id));
 /** For the first message of a chat: what the tutor may know about this player. */
 export const noteLines = () => {
   const l = notes().slice(0, 6);

@@ -11,6 +11,8 @@
 //   pokey-dirty...               what still has to go up, named the same two ways
 //   pokey-owner                  the account this browser last opened
 
+import { JOIN } from "./join.js";
+
 const KINDS = ["sessions", "cards", "chats", "meta"];
 const data = Object.fromEntries(KINDS.map((k) => [k, new Map()]));
 const watchers = new Set();
@@ -153,32 +155,6 @@ export const watch = (f) => (watchers.add(f), () => watchers.delete(f));
 /** Always later than the version or deletion it replaces, even when that came from a device with a fast clock. */
 const nextTime = (kind, id) => Math.max(Date.now(), 1 + Math.max(data[kind].get(id)?.at || 0, buried.get(kind + "/" + id) || 0, +dirty.get(kind + "/" + id) || 0));
 
-/**
- * Documents that only ever gain: what two devices added at the same time counts from both, whichever version is the later
- * one. Each gives the newer version with what it lacks from the older one, or null when it lacks nothing.
- */
-const JOIN = {
-  "meta/lessons"(a, b) {
-    const lacks = (k) => Object.keys(b[k] || {}).some((x) => !a[k]?.[x]);
-    if (!lacks("done") && !lacks("mastery")) return null;
-    return { ...b, ...a, done: { ...b.done, ...a.done }, ...((a.mastery || b.mastery) && { mastery: { ...b.mastery, ...a.mastery } }) };
-  },
-  "meta/quickfire"(a, b) {
-    const best = { ...a.best };
-    let more = false;
-    for (const [game, x] of Object.entries(b.best || {})) for (const [k, v] of Object.entries(x || {})) {
-      if (typeof v === "number" && v > (best[game]?.[k] || 0)) (best[game] = { ...best[game], [k]: v }), (more = true);
-    }
-    return more ? { ...a, best } : null;
-  },
-  "meta/review"(a, b) {
-    if (!Array.isArray(a.done) || !Array.isArray(b.done)) return null;
-    const old = b.done.filter((x) => !a.done.includes(x));
-    // The list has an end (progress.js). Past it the later version stands, or two devices would pass it back and forth.
-    return old.length && old.length + a.done.length <= 400 ? { ...a, done: [...old, ...a.done] } : null;
-  },
-};
-
 /** Take a document from the account if it is newer than ours. */
 function accept(kind, id, doc) {
   if (!data[kind] || !doc) return;
@@ -187,7 +163,7 @@ function accept(kind, id, doc) {
   const at = doc.at || 0;
   const waiting = dirty.get(k);
   if (!mine && +waiting > at) return; // we deleted it later
-  if (JOIN[k] && mine && !doc.gone) {
+  if (JOIN[k] && mine && doc.gone !== true) {
     const newer = at > (mine.at || 0) ? doc : mine;
     const joined = JOIN[k](newer, newer === doc ? mine : doc);
     if (joined) return keep(kind, id, { ...joined, at: Math.max(mine.at || 0, at) + 1 });
@@ -198,7 +174,7 @@ function accept(kind, id, doc) {
     return;
   }
   clean(k);
-  if (doc.gone) {
+  if (doc.gone === true) {
     buried.set(k, at);
     data[kind].delete(id);
     ls.drop(docKey(kind, id));
@@ -248,7 +224,7 @@ async function send(k, to) {
   const version = () => data[kind]?.get(id)?.at ?? +dirty.get(k);
   const at = version();
   const doc = data[kind]?.get(id) || { gone: true, at };
-  if (!data[kind] || (doc.gone && !(at > 1))) return clean(k); // a mark left without its document
+  if (!data[kind] || (doc.gone === true && !(at > 1))) return clean(k); // a mark left without its document
   try {
     const r = await to.put(kind, id, doc);
     if (to !== backend) return;
