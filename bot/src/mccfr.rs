@@ -527,8 +527,9 @@ fn load(st: &Store, bp: &Blueprint, part: Part) {
         let at = st.block(k, b.p.len());
         let (regret, avg) = match part {
             _ if !part.has(k) => (1e6, 1e8),
-            // Far more goes through these than through a spot before the flop.
-            _ if Part::Reraised.has(k) => (1.0, 10.0),
+            // What a finished strategy does in 3-bet pots is what has to be unlearned: with an average that
+            // counted like 2500 visits the 3-bettor still got too little. This is enough to fill rare rows.
+            _ if Part::Reraised.has(k) => (1.0, 0.1),
             _ => (0.1, 0.4),
         };
         for (i, &x) in b.p.iter().enumerate() {
