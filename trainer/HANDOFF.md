@@ -86,6 +86,8 @@ and the multiway pots after it. The program says how long is left after every fl
 * Each flop is solved to 0.25% of the pot or better, and the file says how exact it is. Stored turns: 0.3%.
 * The file sizes and the whole app are printed at the end; it fails if the hosted page would be too big.
 * `node trainer/flop-set.mjs` chooses the flops and says how. They do not depend on the strategy.
+  Checked on BTN against BB with quick solves: the weighted averages of 12 or more flops were within about 2 points of
+  those over 93 flops dealt at random (which are themselves good to 1 point) for how often BTN and BB bet.
 * Pots with a 3-bet from a blind are marked as loose in Practice and left out of its usual mix (`WIDE` in `practice.js`,
   `blindThreeBet` in `flop-pool.js`), because the old strategy called those too often. Check the new one; if it calls
   sensibly, take the mark away.
