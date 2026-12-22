@@ -32,14 +32,16 @@
 .tf-slots{position:absolute;left:50%;top:50%;translate:-50% -50%;display:flex;gap:10px;border:0;background:none;padding:6px;cursor:pointer;z-index:2;border-radius:14px}
 .tf-slot{width:clamp(56px,20cqh,104px);aspect-ratio:1/1.4;border-radius:10px;border:2px dashed color-mix(in srgb,var(--onfelt) 60%,transparent);color:var(--onfelt);display:grid;place-items:center;transition:background .15s}.tf-slot .ico{width:32px;height:32px}.tf-slots:hover .tf-slot{background:color-mix(in srgb,var(--onfelt) 12%,transparent)}.tf-slot:first-child{rotate:-4deg}.tf-slot:last-child{rotate:4deg}
 .tf-side{display:grid;gap:26px;align-content:start}
+.tf-all{display:grid;gap:26px}.tf-all[hidden]{display:none}
+.tf-asks{list-style:none;margin:0;padding:0;background:var(--panel);border-radius:20px;box-shadow:var(--sh1);overflow:hidden}.tf-asks li+li{border-top:1px solid var(--line)}
+.tf-ask{display:grid;grid-template-columns:minmax(0,1fr) 20px;gap:14px;align-items:center;width:100%;min-height:64px;padding:11px 18px;border:0;background:none;text-align:start;cursor:pointer}.tf-ask:hover{background:var(--bg)}.tf-ask:focus-visible{outline-offset:-3px;border-radius:20px}.tf-ask>span{display:grid;gap:2px}.tf-ask b{font-size:17px;line-height:1.3}.tf-ask .soft{font-size:15px;line-height:1.35}.tf-ask .ico{width:20px;height:20px;color:var(--edge)}
+.tf-side .morerow{padding-inline:18px}.at-front .tsub,.at-front .thead [aria-label="Bring a hand"],.at-front .thead [aria-label="New chat"]{display:none}
 .tbring{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tbring .btn{min-height:56px;line-height:1.2;padding-inline:10px}
-.tf-rows,.tf-talks{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.tf-rows{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .tf-row{display:grid;grid-template-columns:92px minmax(0,1fr);gap:14px;width:100%;min-height:84px;padding:0 14px 0 0;text-align:start;border:0;border-radius:var(--r);background:var(--panel);cursor:pointer;overflow:hidden;transition:transform .12s var(--ease)}.tf-row:hover{background:var(--tint)}.tf-row:active{transform:scale(.99)}
 .tf-row>span:last-child{padding:11px 0;display:grid;align-content:center;gap:2px}.tf-row b{font-size:17px;line-height:1.2}.tf-row span.soft{font-size:15px;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}.tf-row .motif{width:100%;height:100%;min-height:84px}
 .tf-mark{display:grid;place-items:center;background:var(--cloth);color:var(--onfelt)}.tf-mark .ico{width:32px;height:32px;stroke-width:1.4}
-.tf-talks{gap:2px;margin-inline:-8px}.tf-talks button{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;min-height:56px;padding:7px 8px;text-align:start;border:0;border-radius:var(--r2);background:none;cursor:pointer}.tf-talks button:hover{background:var(--panel)}.tf-talks b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tnotes summary{cursor:pointer;min-height:44px;align-content:center}.tnotes ul{list-style:none;margin:0 0 10px;padding:0}.tnotes li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 0}
-.tfront .set-row{border:0;padding:0}
 /* the hand, pinned: small it is one line of cards, one of story and the solver's shares */
 .hs{display:grid;gap:8px;padding:10px 16px 12px}.hs p{margin:0}.hs-top{display:flex;align-items:center;gap:6px 12px}.hs-top .cards{gap:3px}.hs-seat{font-weight:700}.hs-pot{margin-inline-start:auto;white-space:nowrap}.hs-pot b{font:800 21px/1 var(--disp)}
 .hs-step{display:grid;grid-template-columns:44px minmax(0,1fr) 44px 44px;align-items:center;text-align:center;line-height:1.25}.hs-step small{color:var(--soft)}.hs-step .btn[disabled]{opacity:.25}
@@ -67,7 +69,6 @@
 .tfront .tf-stage{grid-area:1/1/6/2;grid-template-rows:auto minmax(0,1fr) auto;height:100dvh}
 .tf-bar{padding:20px 28px 16px;display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline}.tfront .tf-bar h3{font-size:28px}.tf-bar p{margin:0;font-size:17px}
 .tf-felt .felt{height:100%}.tf-dock{padding:16px 20px 20px;grid-template-columns:minmax(0,1fr) minmax(170px,26%);gap:14px;border-top:1px solid var(--line)}.tf-dock .btn{min-height:72px;font-size:18px}.is-empty .tf-dock{grid-template-columns:minmax(0,1fr)}.tf-dock .told{gap:8px}
-.docked.at-front:has(.tf-stage:not(.is-empty))>.tchips>:nth-child(3){display:none}
 .docked .hs{height:100dvh;padding:0;gap:0;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto auto minmax(0,1fr) auto}.docked .hs-more{display:contents}.docked .hs-top{display:none!important}.docked .hs-fold{display:none}
 .docked .hs-step{grid-area:1/1;grid-template-columns:minmax(0,1fr) 44px 44px;text-align:start;padding:14px 0 10px 28px;column-gap:0;min-height:70px}.docked .hs-step p{order:-1}.docked .hs-step p b{display:block;font:800 25px/1.12 var(--disp)}.docked .hs-step p small{font-size:15px}
 .docked .is-spot .hs-step{grid-column:1/-1;display:flex;align-items:center;padding-inline-end:28px}.docked .is-spot .hs-step p{order:0}.docked .is-spot .hs-step b{white-space:normal}
@@ -80,7 +81,10 @@
 .tutor-host{height:auto}.tutor.docked{position:fixed;inset:0 0 max(calc(var(--nav) + var(--safe)),var(--kb,0px)) 0;height:auto;max-width:none;border-radius:0;z-index:4}
 .docked .thead{padding-block:6px}.docked .tform{padding-block:8px}
 .hs{padding:8px 14px 10px}.hs-table{margin-inline:-14px}.tlog{padding:16px 16px 22px}
-.tf-stage{margin-inline:-16px}.tf-bar,.tf-dock{padding-inline:16px}}
+.tf-stage{margin-inline:-16px}.tf-bar,.tf-dock{padding-inline:16px}
+/* the question comes first; the table is one of the three ways to begin */
+.at-front .thead{order:-2}.at-front .tform{order:-1;border-top:0;padding-block:14px 2px}.at-front .tf-stage,.tf-wide{display:none}.tfront,.tf-side{gap:16px}}
+@media(min-width:761px){.tf-phone{display:none}.tf-asks>.tf-phone+li{border-top:0}}
 /* entering a hand: the form, and under it the next step within reach of a thumb */
 .hb-over{position:fixed;inset:0;z-index:40;background:var(--veil);display:grid;place-items:center}
 .hb{background:var(--bg);width:min(620px,100%);max-height:min(860px,94dvh);display:flex;flex-direction:column;border-radius:18px;overflow:hidden;outline:0}
