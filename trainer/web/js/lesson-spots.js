@@ -25,6 +25,17 @@ export function unpack(s, node) {
   return { ...n, spot: s, id: `${s.id}|${s.board}|${node}`, acts: n.acts.map(readAct), hands: n.hands.map((x) => ({ c: x[0], freq: x.slice(1, 1 + na).map((f) => f / 100), ev: x.slice(1 + na) })) };
 }
 
+/** What a hand without a pair may have going for it, best first: a draw, or on the river the draw it missed. */
+export const HOPES = ["flush draw", "straight draw", "gutshot", "backdoor flush draw", "nothing", "missed flush draw", "missed straight draw", "missed gutshot"];
+/** One of HOPES, or null for a hand that has something already. */
+export function hopeOf(cards, board) {
+  if (read(cards, board).group > 1) return null;
+  const late = board.length === 5;
+  const has = read(cards, late ? board.slice(0, 4) : board).draws.map((x) => (x.k === "backdoor" ? "backdoor flush draw" : x.k));
+  const k = HOPES.find((x) => has.includes(x)) || "nothing";
+  return late && k !== "nothing" ? "missed " + k : k;
+}
+
 /* ---------- words ---------- */
 
 export const KIND = (a) => (a.t === "b" || a.t === "r" ? "up" : a.t);
@@ -108,16 +119,29 @@ function askPost(n, h) {
     },
   };
 }
+/**
+ * A question of a lesson about one kind of hand in a solved spot: {cards, board, acts, freq, good, why}. `kind` is one of
+ * HOPES or a kind of made hand ("second pair", "set"); the clearest such hand is taken, whatever the ranges are today.
+ */
+export function askKind(n, kind) {
+  const of = (h) => [hopeOf(COMBOS[h.c], n.board), read(COMBOS[h.c], n.board).cat].includes(kind);
+  const l = n.hands.filter(of).map((h) => ({ ...h, ...clear(n.acts, h.ev, n.pot), sure: Math.max(...["f", "x", "c", "up"].map((k) => sum(h.freq.filter((_, i) => KIND(n.acts[i]) === k)))) }));
+  const h = l.sort((a, b) => (b.sure > 0.85) - (a.sure > 0.85) || b.gap - a.gap || a.c - b.c)[0];
+  if (!h) throw new Error("rare hand");
+  const q = askPost(n, h);
+  const all = n.acts.map((_, i) => q.answer(i));
+  return { cards: q.d.hero.cards, board: n.board, acts: n.acts, pot: n.pot, freq: h.freq, good: all.map((r) => r.right), why: all.find((r) => r.right).why, kind: h.kind, gap: h.gap };
+}
 const third = (t) => t.replace(/^(\w+)/, "$1s");
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
 
-/** "f f R" to a real line, each R the size the solver uses there. */
+/** "f f R" to a real line, each R the size the solver uses there, L its larger one. */
 export async function realLine(pattern, opt = {}) {
   const line = [];
   for (const t of pattern.split(" ").filter(Boolean)) {
-    if (t !== "R") line.push(t);
+    if (t !== "R" && t !== "L") line.push(t);
     else {
-      const pf = await preflop([...line], opt);
+      const pf = await preflop([...line], { ...opt, ...(t === "L" && { big: true }) });
       const a = !pf.over && (pf.acts.find((x) => x.t === "r" && !x.allin) || pf.acts.find((x) => x.t === "r"));
       if (!a) throw new Error("The solver has no raise here.");
       line.push(a.allin ? "a" : "r" + a.to);
@@ -241,7 +265,7 @@ async function askShare(rnd) {
 }
 
 /**
- * The next question for a lesson: `prove` is its list of sources, {spot, node, boards?} a solved decision,
+ * The next question for a lesson: `prove` is its list of sources, {spot, node, boards?, draws?: only hands with a draw} a solved decision,
  * {multi: {facing, street?, kinds?}} one in a stored multiway pot (multiway.js), {line, stack?} a preflop one, {spot, node, by: "often" | "big"} two flops to compare, {share}, {price} or {ways} a sum.
  * `kinds` counts the right answers asked so far by kind, so that always betting or always folding cannot pass.
  */
@@ -266,8 +290,8 @@ export async function nextQuestion(prove, { used = new Set(), kinds = {}, rnd = 
 }
 /** A clear hand from any of these spots, of the kind asked least so far. */
 async function askSolved(list, used, kinds, rnd) {
-  const nodes = (await Promise.all(list.map(async (x) => Promise.all((await boardsOf(x.spot, x.node)).filter((b) => !x.boards || x.boards.includes(b)).map((b) => lessonNode(x.spot, b, x.node)))))).flat();
-  const all = nodes.map((n) => [n, clearHands(n).filter((h) => !used.has(`${n.id}|${CLASS[h.c]}`))]);
+  const nodes = (await Promise.all(list.map(async (x) => Promise.all((await boardsOf(x.spot, x.node)).filter((b) => !x.boards || x.boards.includes(b)).map(async (b) => ({ ...(await lessonNode(x.spot, b, x.node)), draws: x.draws })))))).flat();
+  const all = nodes.map((n) => [n, clearHands(n).filter((h) => (!n.draws || /draw|gutshot/.test((hopeOf(COMBOS[h.c], n.board) || "").replace(/^backdoor.*/, ""))) && !used.has(`${n.id}|${CLASS[h.c]}`))]);
   const has = [...new Set(all.flatMap(([, l]) => l.map((h) => h.kind)))].sort((a, b) => (kinds[a] || 0) - (kinds[b] || 0) || rnd() - 0.5);
   if (!has.length) return null;
   const [n, l] = any(all.map(([m, x]) => [m, x.filter((h) => h.kind === has[0])]).filter(([, x]) => x.length), rnd);
