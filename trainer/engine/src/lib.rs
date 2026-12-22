@@ -81,6 +81,12 @@ fn act_json(a: &Act, facing: bool) -> Value {
     }
 }
 
+/// How often a loose player limps a hand, as assumed in training (relative to a typical limp).
+pub fn limper(class: usize) -> f32 {
+    let p = pokey_bot::buckets::PERCENTILE[class];
+    if p < 0.35 { 0.0 } else if p < 0.94 { 1.0 } else { 0.33 }
+}
+
 impl Engine {
     pub fn load(&mut self, bytes: &[u8]) -> Res<()> {
         self.bp = Some(Blueprint::parse(bytes).map_err(|e| e.to_string())?);
@@ -142,9 +148,14 @@ impl Engine {
             let p = s.to_act as usize;
             let m = menu_for(&s, a);
             let i = nearest(&s, &m, a);
+            // Our strategy never limps in, so a limper is taken to be a typical recreational player.
+            let limp = pokey_bot::abstraction::phantom(&s, &m) == Some(i);
             for (c, r) in reach[p].iter_mut().enumerate() {
+                if limp {
+                    *r *= limper(c);
+                    continue;
+                }
                 match bp.strategy(&s, &m, c) {
-                    // A limp, or anything else the strategy never does, keeps a sliver of range.
                     Some(q) => *r *= q[i].max(0.0),
                     None => known = false,
                 }

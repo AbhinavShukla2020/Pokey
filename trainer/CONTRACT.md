@@ -32,6 +32,8 @@ Money is in big blinds. Preflop lines are arrays from the first player to act: `
 * `js/drills.js` (practice): `DRILLS: [{id, name, group, street, blurb, make(opt) -> Promise<Decision>}]`,
   `drill(id)`, `replay(attempt) -> Promise<Decision>` rebuilds a decision from a stored attempt,
   `rangeSummary(decision) -> string[]` short factual lines about both ranges at this point (used by the tutor).
+  Practice is endless: drills generate new spots until the player stops. Also exports `customDrill(spec)`,
+  `validateSpec(spec) -> {ok, error, spec}` and `SPEC_HELP`; `go("practice", {spec})` starts a custom drill.
 * `js/ai.js` (tutor): `aiReady() -> Promise<{ok, why}>`, `ask(turns, {onText, signal, tools, effort}) -> Promise<{text}>`.
 * `js/tutor.js` (tutor): `openTutor(ctx)`, `tutorButton(ctx, label) -> Element`, `explainInline(ctx) -> Element`
   (streams a short explanation in place). `ctx` is `{kind:"decision", decision, chosen}` or
@@ -46,7 +48,7 @@ Import other people's modules lazily (`await import("./tutor.js")`) inside try/c
 * `sessions/<uid>`: `{start, drill, mode, hands: [attempt...]}` one per practice run, written as it goes. At most 100 hands each.
 * `cards/<key+cards>`: spaced repetition of missed spots: `{attempt, box, due, seen}`.
 * `chats/<uid>`: `{title, facts, turns: [{role, text}], attempt?}`.
-* `meta/settings`, `meta/profile`, `meta/report-<uid>` (`{text, start, hands}`), `meta/lessons` (`{done: {id: time}}`).
+* `meta/settings`, `meta/profile`, `meta/report-<uid>` (`{text, start, hands}`), `meta/lessons` (`{done: {id: time}}`), `meta/drill-<uid>` (`{kind:"drill", spec, created, by}`).
 Ids may contain only letters, digits, `-` and `_`. Never rename kinds or fields: people's history must keep loading.
 
 ## Look and voice
