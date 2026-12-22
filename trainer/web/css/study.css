@@ -49,13 +49,13 @@ button.st{cursor:pointer}button.st:hover{background:var(--tint)}
 .wk-felt.whole{height:250px;border-radius:16px}.wk-felt.whole>.felt{height:100%;aspect-ratio:auto}.wk-felt.whole .mine{display:none}.wk-felt.whole .hero .button{right:-34px;bottom:4px}
 .wk-mid{position:absolute;inset:0 0 12px;display:grid;place-content:center;justify-items:center;gap:9px;pointer-events:none}
 .wk-mid .board{gap:4px}.wk-mid .card,.wk-mid .slot{--w:clamp(24px,calc((100cqw - 176px)/var(--n) - 4px),50px)}
-.wk-mid .slot{width:var(--w);height:calc(var(--w)*1.4);border-radius:calc(var(--w)*.13);border:2px dashed #ffffff70}
+.wk-mid .slot{width:var(--w);height:calc(var(--w)*1.4);border-radius:calc(var(--w)*.13);border:2px dashed color-mix(in srgb,var(--t-ink) 45%,transparent)}
 .wk-mid .pot{font-size:14px}.wk-mid .pot b{font-size:24px}
-.wk-seat{position:absolute;top:22px;display:grid;justify-items:center;min-width:68px;min-height:52px;align-content:center;padding:5px 9px;border:0;border-radius:9px;background:#11161d;color:#f4f7fa;cursor:pointer;line-height:1.15;font-size:14px;box-shadow:0 0 0 1px #ffffff24,0 3px 8px #0007}
-.wk-seat b{font:800 17px/1.1 var(--disp)}.wk-seat span{color:#bdc8d3}.wk-seat em{font-style:normal;font-size:13px;font-weight:600}
-.wk-seat.left{left:12px}.wk-seat.right{right:12px}.wk-seat[aria-pressed=true]{background:var(--face);color:#11161d}.wk-seat[aria-pressed=true] span{color:#56606d}.wk-seat[disabled]{cursor:default}
-.wk-seat:focus-visible{outline-color:#fff}
-.wk-bet{position:absolute;bottom:16px;display:flex;align-items:center;gap:6px;font:700 16px/1 var(--disp);background:#11161dcc;border-radius:99px;padding:2px 10px 2px 6px}.wk-bet.right{padding:2px 6px 2px 10px}.wk-bet.left{left:22px}.wk-bet.right{right:22px;flex-direction:row-reverse}
+.wk-seat{position:absolute;top:22px;display:grid;justify-items:center;min-width:68px;min-height:52px;align-content:center;padding:5px 9px;border:0;border-radius:9px;background:var(--plate);color:var(--plate-ink);cursor:pointer;line-height:1.15;font-size:14px;box-shadow:var(--sh2)}
+.wk-seat b{font:800 17px/1.1 var(--disp)}.wk-seat span{color:var(--plate-soft)}.wk-seat em{font-style:normal;font-size:13px;font-weight:600}
+.wk-seat.left{left:12px}.wk-seat.right{right:12px}.wk-seat[aria-pressed=true]{background:var(--me);color:var(--me-ink)}.wk-seat[aria-pressed=true] span{color:var(--me-soft)}.wk-seat[disabled]{cursor:default}
+
+.wk-bet{position:absolute;bottom:16px;display:flex;align-items:center;gap:6px;font:700 16px/1 var(--disp);background:var(--plate);color:var(--plate-ink);border-radius:99px;padding:2px 10px 2px 6px}.wk-bet.right{padding:2px 6px 2px 10px}.wk-bet.left{left:22px}.wk-bet.right{right:22px;flex-direction:row-reverse}
 
 /* what can be done, each tile filled as far as it is played */
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:6px}

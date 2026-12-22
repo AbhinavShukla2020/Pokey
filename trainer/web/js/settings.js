@@ -4,7 +4,10 @@ const DEFAULTS = { theme: "light", showEv: true, autoNext: false, timer: 0, askC
 // theme: "light", "dark" or "device" (follows the phone or computer).
 // coach: when the tutor speaks up under an answer. "all", "mistakes" or "ask". socratic: it asks a question first.
 export const settings = () => ({ ...DEFAULTS, ...store.get("meta", "settings") });
-export const setSetting = (k, v) => store.put("meta", "settings", { ...store.get("meta", "settings"), [k]: v });
+export function setSetting(k, v) {
+  store.put("meta", "settings", { ...store.get("meta", "settings"), [k]: v });
+  if (k === "theme") applyTheme(); // at once, not when the store gets round to telling everybody
+}
 
 /** Put the chosen theme on the page, and note it for js/theme.js so that the next start does not flash. */
 export function applyTheme() {
@@ -14,7 +17,9 @@ export function applyTheme() {
   const root = document.documentElement;
   if (root.dataset.theme !== t) root.dataset.theme = t;
   try {
-    if (localStorage.getItem("pokey-theme") !== t) localStorage.setItem("pokey-theme", t);
+    // No note means light, so signing out leaves nothing behind.
+    if (t === DEFAULTS.theme) localStorage.removeItem("pokey-theme");
+    else if (localStorage.getItem("pokey-theme") !== t) localStorage.setItem("pokey-theme", t);
   } catch { /* storage is blocked */ }
   paintBar();
 }

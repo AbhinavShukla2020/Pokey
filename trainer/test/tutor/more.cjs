@@ -3,6 +3,7 @@
 //   APP=http://localhost:8141/ NODE_PATH=<folder with playwright>/node_modules node trainer/test/tutor/more.cjs [folder]
 // ONLY=word runs the tests whose name has that word.
 const { chromium } = require("playwright");
+const theme = require("../theme/dark.cjs");
 const assert = require("node:assert/strict");
 const { fakeClaude } = require("./fakes.js");
 const { fake } = require("../practice/fake-library.cjs");
@@ -34,11 +35,13 @@ const DATA = { "pokey:sessions:r1": run };
       sessionStorage.done = 1;
       for (const [k, v] of Object.entries(d)) localStorage.setItem(k, JSON.stringify(v));
     }, data);
+    await theme.choose(p, dark);
     p.shot = (n) => shots && p.screenshot({ path: `${shots}/${n}.png` });
     try {
       await p.goto(URL + at);
       await p.waitForSelector("#rail");
       await f(p);
+      await theme.sees(p, dark);
       assert.deepEqual(p.bad, []);
       assert.ok((await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, "sideways scroll");
       console.log("ok   " + name);

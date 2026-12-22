@@ -3,6 +3,7 @@
 //   node trainer/dev.mjs 8135 &  then
 //   APP=http://localhost:8135/ NODE_PATH=<playwright>/node_modules node trainer/test/tutor/coach.cjs [screenshots] [only this name]
 const { chromium } = require("playwright");
+const theme = require("../theme/dark.cjs");
 const assert = require("node:assert/strict");
 const { sessions } = require("./fakes.js");
 const { fake } = require("../practice/fake-library.cjs");
@@ -50,6 +51,7 @@ const claude = (opt) => {
     if (only && !name.includes(only)) return;
     const [w, hgt] = opt.size || [390, 844];
     const ctx = await browser.newContext({ viewport: { width: w, height: hgt }, colorScheme: opt.dark ? "dark" : "light", hasTouch: w < 700 });
+    await theme.choose(ctx, opt.dark);
     if (opt.library) await fake(ctx, URL);
     const p = await ctx.newPage();
     p.bad = [];
@@ -71,6 +73,7 @@ const claude = (opt) => {
       await p.goto(URL + (opt.at || "#home"));
       await p.waitForSelector("#rail");
       await f(p);
+      await theme.sees(p, opt.dark);
       assert.ok(!(await p.evaluate(() => window.hacked)), "text became HTML");
       assert.deepEqual(p.bad, []);
       assert.ok((await p.wide()) <= 0, "sideways scroll");
