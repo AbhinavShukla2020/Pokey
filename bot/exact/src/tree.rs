@@ -383,40 +383,18 @@ impl Play for Solved {
     }
 }
 
-/// The fast solver's play: average strategy on its first street, learned buckets after that.
-pub struct Fast {
+/// The fast solver's play: average strategy on its first street, then what it has learned for later ones.
+pub struct Fast<'a> {
     first: HashMap<usize, Vec<f64>>,
-    /// By node and kind of river card.
-    later: HashMap<(usize, usize), Option<Vec<f32>>>,
-    /// By river: kind of card, and the row of each hand by player.
-    rows: Vec<(usize, Vec<Vec<usize>>)>,
+    m: &'a Multi,
+    bk: &'a Buckets,
 }
 
-impl Fast {
-    pub fn new(x: &Exact, m: &Multi, bk: &Buckets) -> Fast {
-        let mut f = Fast { first: HashMap::new(), later: HashMap::new(), rows: vec![] };
-        // One river card of each kind, to look the strategies up with.
-        let mut kind = [None; 52];
-        if x.board.len() == 4 {
-            for r in &x.runs {
-                let c = r.card.unwrap();
-                let class = crate::fast::public_class(&x.board, c);
-                kind[class] = Some(c);
-                let mut b = x.board.clone();
-                b.push(c);
-                let row = bk.row(&b);
-                let of = |h: &Hands| h.cards.iter().map(|&(a, b)| if a == c || b == c { 0 } else { row.get(a, b) }).collect();
-                f.rows.push((class, x.hands.iter().map(of).collect()));
-            }
-        }
-        for (id, n) in x.nodes.iter().enumerate() {
+impl Fast<'_> {
+    pub fn new<'a>(x: &Exact, m: &'a Multi, bk: &'a Buckets) -> Fast<'a> {
+        let mut first = HashMap::new();
+        for (id, n) in x.nodes.iter().enumerate().filter(|x| !x.1.later) {
             let Kind::Act { player, acts, .. } = &n.kind else { continue };
-            if n.later {
-                for (k, c) in kind.iter().enumerate().filter_map(|(k, c)| c.map(|c| (k, c))) {
-                    f.later.insert((id, k), m.later_play(&n.state, &x.board, c));
-                }
-                continue;
-            }
             assert_eq!(&m.at(&n.path).acts, acts, "trees differ");
             let h = &x.hands[*player];
             let mut v = vec![0.0; acts.len() * h.w.len()];
@@ -425,9 +403,9 @@ impl Fast {
                 let sum: f64 = s.iter().map(|&x| x as f64).sum();
                 s.iter().enumerate().for_each(|(a, &y)| v[a * h.w.len() + i] = y as f64 / sum);
             }
-            f.first.insert(id, v);
+            first.insert(id, v);
         }
-        f
+        Fast { first, m, bk }
     }
 
     /// Strategies on the first street, to hold them fixed in [`Exact::solve`].
@@ -436,19 +414,13 @@ impl Fast {
     }
 }
 
-impl Play for Fast {
+impl Play for Fast<'_> {
     fn play(&self, x: &Exact, id: usize, run: usize, out: &mut [f64]) {
         if let Some(f) = self.first.get(&id) {
-            out.copy_from_slice(f);
-            return;
+            return out.copy_from_slice(f);
         }
-        let Kind::Act { player, acts, .. } = &x.nodes[id].kind else { panic!() };
-        let (class, rows) = &self.rows[run];
-        let (na, w) = (acts.len(), x.hands[*player].w.len());
-        let Some(t) = &self.later[&(id, *class)] else { return out.fill(1.0 / na as f64) };
-        for (i, &row) in rows[*player].iter().enumerate() {
-            let sum: f64 = (0..na).map(|a| t[a * K + row] as f64).sum();
-            (0..na).for_each(|a| out[a * w + i] = if sum > 0.0 { t[a * K + row] as f64 / sum } else { 1.0 / na as f64 });
-        }
+        let t = self.m.later_play(self.bk, &x.nodes[id].state, &[x.runs[run].card.unwrap()]);
+        assert_eq!(t.len(), out.len(), "hands differ");
+        out.iter_mut().zip(t).for_each(|(o, x)| *o = x as f64);
     }
 }

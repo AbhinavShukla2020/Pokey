@@ -1,5 +1,5 @@
-//! Compiles a private copy of the fast multiway solver with one reader added, so that its learned
-//! later-street play can be checked without touching the solver. FAST_MULTI=path uses another file.
+//! Compiles a private copy of the fast multiway solver with a reader of its
+//! later-street play where it has none, so that the play can be checked without touching the solver. FAST_MULTI=path uses another file.
 //! To find out where a gain comes from, FAST_SPLIT=card gives every river card its own play in the copy,
 //! FAST_SPLIT=line every betting line, and FAST_SPLIT=card,line both.
 
@@ -28,18 +28,30 @@ fn main() {
     } else {
         text
     };
-    let reader = r#"
+    // Newer versions can be read as they are.
+    let reader = if text.contains("pub fn later_play") { "" } else { r#"
 impl Multi {
-    /// Average play of every row (na * K numbers, by action) at a later-street decision, exactly as
-    /// `gain` lets the others play it. None where nothing was learned: `gain` then plays at random.
-    pub fn later_play(&self, s: &State, before: &[Card], card: Card) -> Option<Vec<f32>> {
+    /// Average play at a decision on a later street after `cards`, by action and then by hand of the
+    /// player to act, exactly as `gain` lets the others play it.
+    pub fn later_play(&self, bk: &Buckets, s: &State, cards: &[Card]) -> Vec<f32> {
         let m = menu(s);
-        let b = self.block(s, key(s, &m), public_class(before, card) as u64, m.n);
-        let v = settled(&b);
-        let v: Vec<f32> = v[..m.n * K].iter().map(get).collect();
-        v.iter().any(|&x| x > 0.0).then_some(v)
+        let mut board = self.board.clone();
+        board.extend_from_slice(cards);
+        let last = board.len() - 1;
+        let b = settled(&self.block(s, key(s, &m), public_class(&board[..last], board[last]) as u64, m.n));
+        let row = bk.row(&board);
+        let hands = &self.hands[s.to_act as usize];
+        let mut out = vec![0.0; m.n * hands.len()];
+        let mut sig = [0.0; 16];
+        for (i, h) in hands.iter().enumerate() {
+            let at = row.get(COMBOS[h.combo].0, COMBOS[h.combo].1);
+            // Hands that clash with the board have no bucket.
+            Self::matched(&b, K, m.n, if at < K { at } else { 0 }, &mut sig);
+            (0..m.n).for_each(|a| out[a * hands.len() + i] = sig[a]);
+        }
+        out
     }
 }
-"#;
+"# };
     fs::write(Path::new(&env::var("OUT_DIR").unwrap()).join("fast.rs"), format!("{text}\n{class}\n{reader}")).unwrap();
 }

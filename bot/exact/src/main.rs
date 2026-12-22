@@ -3,11 +3,17 @@
 //!   pokey-exact rivers [SECONDS,..]   full ranges, three players (and one spot with four)
 //!   pokey-exact turns [SECONDS,..]    narrow ranges, every river dealt
 //!   pokey-exact draws SECONDS SEEDS   draws facing a bet on the turn: folding too often?
+//!   pokey-exact wide turn|flop SECONDS[,..] [CARDS]
+//!                                     ranges of hundreds of hands, judged by a best reply alone; on the
+//!                                     flop from CARDS turn cards (49 = all). AGAIN=turn,river iterations
+//!                                     solves later streets again on arrival (0 = as learned);
+//!                                     EST=0 skips the solver's own estimate;
+//!                                     MENU=small keeps the flop to one bet size and one raise; NAME= picks a spot
 //!
 //! Gains are the most one player could win by changing only their own play, in % of the pot.
 
 use pokey_bot::{buckets::Buckets, cards::*, game::*};
-use pokey_exact::{fast::Multi, *};
+use pokey_exact::{fast::Multi, judge::Verdict, *};
 use std::time::{Duration, Instant};
 
 const OOP: &str = "22-JJ,A2s-AQs,K8s+,Q9s+,J8s+,T8s+,97s+,86s+,76s,65s,A9o-AQo,KTo+,QTo+,JTo";
@@ -89,20 +95,24 @@ fn compare(bk: &Buckets, sp: &Spot, secs: &[f32], solve: f64) {
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let bk = Buckets::load_or_build(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/cache"));
-    let secs: Vec<f32> = a.get(2).map_or("1,5,30", |x| x).split(',').map(|x| x.parse().unwrap()).collect();
+    let secs: Vec<f32> = a.get(2).filter(|_| a[1] != "wide").map_or("1,5,30", |x| x).split(',').map(|x| x.parse().unwrap()).collect();
     let solve: f64 = a.get(3).map_or(120.0, |x| x.parse().unwrap());
     let only = std::env::var("ONLY").unwrap_or_default();
-    let wide = || vec![OOP.to_string(), TIGHT.into(), IP.into()];
+    let all = || vec![OOP.to_string(), TIGHT.into(), IP.into()];
     match a[1].as_str() {
+        "wide" => {
+            let secs: Vec<f32> = a[3].split(',').map(|x| x.parse().unwrap()).collect();
+            wide(&bk, a[2] == "flop", &secs, a.get(4).map_or(49, |x| x.parse().unwrap()))
+        }
         "rivers" => {
             let narrow: Vec<String> = ["KK,99,KQs,KJs,QJs,JTs,A5s,T9s", "55,KQs,KTs,ATs,QJs,87s,A9s", "KK,AKs,KTs,QTs,98s,A4s,JTs", "TT,AQs,KJs,QJs,87s,A5s,K9s"].map(String::from).to_vec();
             let spots = [
-                Spot { name: "dry", board: "Ks8d4c2h7s", put: 500, stacks: vec![3000; 3], ranges: wide() },
-                Spot { name: "flush", board: "Jh9h4c3hQd", put: 800, stacks: vec![4000; 3], ranges: wide() },
-                Spot { name: "paired, deep", board: "QsQd7c4h2s", put: 300, stacks: vec![10000; 3], ranges: wide() },
-                Spot { name: "straights", board: "Ts9s8d3c2h", put: 1000, stacks: vec![3000; 3], ranges: wide() },
-                Spot { name: "one short stack", board: "AhTh6c5d3s", put: 600, stacks: vec![5000, 1100, 5000], ranges: wide() },
-                Spot { name: "one already all-in", board: "Kc9d6s6h2c", put: 900, stacks: vec![5000, 900, 5000], ranges: wide() },
+                Spot { name: "dry", board: "Ks8d4c2h7s", put: 500, stacks: vec![3000; 3], ranges: all() },
+                Spot { name: "flush", board: "Jh9h4c3hQd", put: 800, stacks: vec![4000; 3], ranges: all() },
+                Spot { name: "paired, deep", board: "QsQd7c4h2s", put: 300, stacks: vec![10000; 3], ranges: all() },
+                Spot { name: "straights", board: "Ts9s8d3c2h", put: 1000, stacks: vec![3000; 3], ranges: all() },
+                Spot { name: "one short stack", board: "AhTh6c5d3s", put: 600, stacks: vec![5000, 1100, 5000], ranges: all() },
+                Spot { name: "one already all-in", board: "Kc9d6s6h2c", put: 900, stacks: vec![5000, 900, 5000], ranges: all() },
                 Spot { name: "four players, small ranges", board: "Ks9h5d3cTs", put: 500, stacks: vec![2500; 4], ranges: narrow },
             ];
             spots.iter().filter(|s| s.name.contains(&only)).for_each(|s| compare(&bk, s, &secs, solve));
@@ -154,11 +164,17 @@ fn draws(bk: &Buckets, secs: f32, seeds: u64) {
                 let t = Instant::now();
                 let left = x.solve(400, Duration::from_secs(900), pot * 0.002);
                 println!("\n{b}, {stack} deep, bet {bet} into {pot} | {:?} combos, {} nodes | exact solve {} its, {:.2}% left, {:.0?}", x.hands.iter().map(|h| h.w.len()).collect::<Vec<_>>(), x.nodes.len(), x.iter, left / pot * 100.0, t.elapsed());
-                let fasts: Vec<Fast> = (0..seeds)
+                let solves: Vec<Multi> = (0..seeds)
                     .map(|seed| {
                         let m = Multi::with_menu(s, &board, &ranges, Rake::MICRO, 6000, &|s, _| menu(s)).unwrap();
                         m.solve(bk, u32::MAX, Duration::from_secs_f32(secs), seed + 1);
-                        let f = Fast::new(&x, &m, bk);
+                        m
+                    })
+                    .collect();
+                let fasts: Vec<Fast> = (0..seeds)
+                    .map(|seed| {
+                        let m = &solves[seed as usize];
+                        let f = Fast::new(&x, m, bk);
                         println!("  fast seed {seed}: {} its, exact gains {}", m.iterations(), pct(&x.gains(&f, false).iter().map(|g| g.total).collect::<Vec<_>>(), pot));
                         f
                     })
@@ -194,6 +210,89 @@ fn draws(bk: &Buckets, secs: f32, seeds: u64) {
                     }
                     println!("    mean fold {:.0}% exact, {:.0}% fast; fast play loses {:.2}% of the pot by folding, {:.2}% by not folding", mean[0], mean[1], lost[0], lost[1]);
                 }
+            }
+        }
+    }
+}
+
+/// Six at the table, three left; wide ranges. Blinds first, so seats 0 and 1 act first after the flop.
+fn wide(bk: &Buckets, flop: bool, secs: &[f32], cards: usize) {
+    use Action::*;
+    const BB_CALL: &str = "22-99,A2s-AJs,K4s+,Q6s+,J7s+,T7s+,96s+,85s+,75s+,64s+,53s+,43s,A5o-AJo,K9o-KQo,Q9o+,J9o+,T8o+,98o,87o";
+    const SB_CALL: &str = "22-TT,A2s-AJs,K8s-KQs,Q9s+,J9s+,T8s+,98s,87s,76s,65s,ATo-AQo,KJo+,QJo";
+    const BTN_OPEN: &str = "22+,A2s+,K2s+,Q5s+,J7s+,T7s+,96s+,86s+,75s+,65s,54s,A2o+,K8o+,Q9o+,J9o+,T9o,98o";
+    const HJ_OPEN: &str = "22+,A2s+,K8s+,Q9s+,J9s+,T8s+,98s,87s,76s,65s,ATo+,KJo+,QJo";
+    const BTN_CALL: &str = "22-JJ,A5s-AQs,K9s+,Q9s+,J9s+,T9s,98s,87s,76s,65s,AJo-AQo,KQo";
+    const LIMP: &str = "22-88,A2s-A9s,K2s-KJs,Q5s-QJs,J7s+,T7s+,96s+,86s+,75s+,64s+,54s,A2o-A9o,K8o-KJo,Q8o+,J8o+,T8o+,98o,87o";
+    const SB_LIMP: &str = "22-77,A2s-A9s,K2s-KTs,Q2s-QJs,J5s+,T6s+,95s+,85s+,74s+,64s+,53s+,A2o-A9o,K5o-KJo,Q8o+,J8o+,T8o+,97o+,87o,76o";
+    const BB_CHECK: &str = "22-66,A2s-A7s,K2s-K9s,Q2s-QTs,J2s-JTs,T2s+,92s+,82s+,72s+,62s+,52s+,42s+,32s,A2o-A8o,K2o-KTo,Q2o-QTo,J4o+,T5o+,95o+,85o+,74o+,64o+,53o+";
+    let raise = vec![Fold, RaiseTo(250), Fold, Call, Fold, Call];
+    let button = vec![Fold, Fold, Fold, RaiseTo(250), Call, Call];
+    let limp = vec![Fold, Fold, Call, Fold, Call, Call];
+    let spots: [(&str, &str, Vec<Action>, Vec<Action>, [(usize, &str); 3]); 6] = [
+        ("raise and two callers", "Qh8h4c2s", raise.clone(), vec![Call, RaiseTo(400), Call, Call], [(1, BB_CALL), (3, HJ_OPEN), (5, BTN_CALL)]),
+        ("limped", "Kd7h5s2c", limp.clone(), vec![Call, Call, Call], [(0, SB_LIMP), (1, BB_CHECK), (4, LIMP)]),
+        ("button and both blinds", "Js9d4s6h", button.clone(), vec![Call, Call, RaiseTo(250), Call, Call], [(0, SB_CALL), (1, BB_CALL), (5, BTN_OPEN)]),
+        ("raise and two callers", "Qh8h4c", raise, vec![], [(1, BB_CALL), (3, HJ_OPEN), (5, BTN_CALL)]),
+        ("limped", "Kd7h5s", limp, vec![], [(0, SB_LIMP), (1, BB_CHECK), (4, LIMP)]),
+        ("button and both blinds", "Js9d4s", button, vec![], [(0, SB_CALL), (1, BB_CALL), (5, BTN_OPEN)]),
+    ];
+    let name = std::env::var("NAME").unwrap_or_default();
+    let small = std::env::var("MENU").is_ok_and(|x| x == "small");
+    let again: Vec<u32> = std::env::var("AGAIN").map_or(vec![0, 0], |x| x.split(',').map(|x| x.parse().unwrap()).collect());
+    for (what, b, pre, post, held) in spots.iter().filter(|s| (s.1.len() == 6) == flop && s.0.contains(&name)) {
+        let board = parse_cards(b).unwrap();
+        let mut s = State::new(&[10000; 6]);
+        pre.iter().chain(post).for_each(|&a| s.apply(a));
+        assert_eq!(s.street as usize + 2, board.len());
+        let mut ranges = vec![vec![0.0; NC]; 6];
+        held.iter().for_each(|&(p, r)| ranges[p] = parse_range(r).unwrap());
+        let pot = s.pot() as f64;
+        let build = || {
+            if !small {
+                return Multi::new(s, &board, &ranges, Rake::MICRO, &[]).unwrap();
+            }
+            Multi::with_menu(s, &board, &ranges, Rake::MICRO, 9999, &|s, _| {
+                let mut v = if s.to_call() > 0 { vec![Fold, Call] } else { vec![Call] };
+                if s.can_raise() && s.raises < 2 {
+                    v.push(s.legalize(RaiseTo(s.cur_bet + ((s.pot() + s.to_call()) as f32 * if s.raises == 0 { 0.5 } else { 0.75 }) as i32)));
+                }
+                v
+            })
+            .unwrap()
+        };
+        let mut j = judge::Judge::new(s, &board, &ranges, Rake::MICRO, bk);
+        j.again = [0, 1].map(|i| Some(again[i]).filter(|&x| x > 0));
+        j.least = std::env::var("LEAST").map_or(1e-5, |x| x.parse().unwrap());
+        // The same order of turn cards for every version and time.
+        let mut deck: Vec<u8> = (0..52).filter(|c| !board.contains(c)).collect();
+        let n = deck.len();
+        pokey_bot::rng::Rng::new(77).partial_shuffle(&mut deck, n);
+        if flop {
+            deck.truncate(cards);
+        }
+        println!("\n{what} {b} | pot {pot} stacks {} | {:?} combos | again {again:?}", s.stack[held[0].0], j.hands.each_ref().map(|h| h.w.len()));
+        for &sec in secs {
+            let m = build();
+            m.solve(bk, u32::MAX, Duration::from_secs_f32(sec), 1);
+            let its = m.iterations();
+            let est: Vec<f64> = held.iter().map(|h| if std::env::var("EST").is_ok_and(|x| x == "0") { f64::NAN } else { m.gain(bk, h.0, 40_000, 9).total }).collect();
+            let c = j.case(&m);
+            let t = Instant::now();
+            let mut done = vec![];
+            for &x in &deck {
+                done.push(c.deal(x));
+                if flop && (done.len() == 1 || done.len() % 8 == 0) {
+                    let all: Vec<&judge::Dealt> = done.iter().collect();
+                    println!("      {} turn cards in {:.0?}: {}", all.len(), t.elapsed(), pct(&c.verdict(&all).map(|v| v.total), pot));
+                }
+            }
+            let all: Vec<&judge::Dealt> = done.iter().collect();
+            let v = c.verdict(&all);
+            let of = |f: &dyn Fn(&Verdict) -> f64| pct(&v.iter().map(f).collect::<Vec<_>>(), pot);
+            println!("  {sec:>4} s {its:>7} its, {} nodes, {} ends | worst {:.2}% estimate {:.2}% | gain {} estimate {} | first street alone {} later alone {} | left out at most {} | judged in {:.0?}", m.nodes.len(), c.leaves(), worst(&v.map(|v| v.total)) / pot * 100.0, worst(&est) / pot * 100.0, of(&|v| v.total), pct(&est, pot), of(&|v| v.street), of(&|v| v.later), pct(&c.missed(), pot), t.elapsed());
+            if flop && all.len() < n {
+                println!("       {} of {n} turn cards: standard error {} | picked on one half, paid on the other {}", all.len(), pct(&c.error(&all), pot), pct(&c.split(&all), pot));
             }
         }
     }
