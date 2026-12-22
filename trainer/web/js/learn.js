@@ -1,23 +1,25 @@
-// Learn: the course list and one lesson at a time. The words are in lessons.js, the live examples
-// in lesson-live.js.
-import { h, fill, markdown } from "./util.js";
+// Learn: the course as a drawn path, and one lesson at a time, a step per screen. The words are in
+// lessons.js, the pictures in lesson-live.js.
+import { h, fill, markdown, clamp } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { pages } from "./pages.js";
-import { LESSONS, lesson } from "./lessons.js";
-import { LIVE, liveQuestion } from "./lesson-live.js";
+import { LESSONS, PARTS, lesson } from "./lessons.js";
+import { LIVE, actTiles, cardsOf, liveQuestion } from "./lesson-live.js";
+import { cardRow, tableTop } from "./table.js";
 
 /** A phrase as a sentence. */
 export const stopped = (t) => (/[.?!]$/.test(t) ? t : t + ".");
-const TICK = "M5 12.5l4.5 4.5L19 7.5";
-const doneMap = () => store.get("meta", "lessons")?.done || {};
+const kept = () => store.get("meta", "lessons") || {};
+const doneMap = () => kept().done || {};
 /** The first lesson not finished yet, or null when all are. */
 export const nextLesson = () => LESSONS.find((l) => !doneMap()[l.id]) || null;
 export const lessonsDone = () => LESSONS.filter((l) => doneMap()[l.id]).length;
-const finish = (id) => {
-  if (doneMap()[id]) return;
-  const old = store.get("meta", "lessons") || {};
-  store.put("meta", "lessons", { ...old, done: { ...old.done, [id]: Date.now() } });
+const finish = (id, right, of) => {
+  const old = kept();
+  const best = old.right?.[id];
+  const better = !best || right / of > best[0] / best[1];
+  store.put("meta", "lessons", { ...old, done: { ...old.done, [id]: old.done?.[id] || Date.now() }, right: { ...old.right, [id]: better ? [right, of] : best }, step: { ...old.step, [id]: 0 } });
 };
 
 /** The first of these drills that can be played now, or null. */
@@ -26,105 +28,271 @@ export async function drillFor(ids = []) {
   return ids.map((id) => m?.DRILLS?.find((d) => d.id === id)).find(Boolean) || null;
 }
 
-/** Draw a part of the page only when the reader is about to reach it. */
-function lazy(make) {
-  const el = h("div.live");
-  const put = () => {
-    try {
-      fill(el, make());
-    } catch (e) {
-      console.error(e);
-      el.remove();
-    }
-  };
-  if (!("IntersectionObserver" in window)) return put(), el;
-  const io = new IntersectionObserver((x) => x.some((e) => e.isIntersecting) && (io.disconnect(), put()), { rootMargin: "500px" });
-  io.observe(el);
+/* ---------- drawings ---------- */
+
+const chip = (x, y, n, c = "ar-chip") => Array.from({ length: n }, (_, i) => `<ellipse cx="${x}" cy="${y - i * 3.4}" rx="6" ry="3.2" class="${c}"/>`).join("");
+const face = (x, y, w = 12, on = "") => `<rect x="${x}" y="${y}" width="${w}" height="${w * 1.4}" rx="2" class="ar-face ${on}"/>`;
+const row = (n, w = 9) => Array.from({ length: n }, (_, i) => face(32 - (n * (w + 1.6) - 1.6) / 2 + i * (w + 1.6), 32 - w * 0.7, w, i === n - 1 && n > 3 ? "" : i % 2 ? "b" : "")).join("");
+const seat = (a, r = 3.4, c = "ar-seat") => `<circle cx="${32 + 20 * Math.cos(a)}" cy="${32 + 15 * Math.sin(a)}" r="${r}" class="${c}"/>`;
+const ring6 = (n, live) => Array.from({ length: n }, (_, i) => seat(Math.PI / 2 + (i / n) * 2 * Math.PI, live.includes(i) ? 5 : 3, live.includes(i) ? "ar-face" : "ar-seat")).join("");
+/** One small picture per lesson, 64 by 64, on cloth. */
+const ART = {
+  position: ring6(6, [0]) + '<circle cx="42.5" cy="48" r="3" class="ar-line"/>',
+  ranges: Array.from({ length: 25 }, (_, i) => `<rect x="${18 + (i % 5) * 5.8}" y="${18 + Math.floor(i / 5) * 5.8}" width="4.8" height="4.8" rx=".8" class="${[0, 1, 2, 3, 5, 6, 7, 10, 12, 18, 24].includes(i) ? "ar-face" : "ar-dim"}"/>`).join(""),
+  equity: '<circle cx="32" cy="32" r="14" class="ar-dim"/><path d="M32 32V18A14 14 0 1 1 20 39.2z" class="ar-face"/>',
+  odds: '<rect x="14" y="27" width="22" height="10" rx="2" class="ar-dim"/><rect x="37" y="27" width="6" height="10" rx="1" class="ar-red"/><rect x="44" y="27" width="6" height="10" rx="2" class="ar-face"/>',
+  threebet: chip(18, 40, 1) + chip(32, 40, 3) + chip(46, 40, 6),
+  blinds: chip(24, 34, 1) + chip(40, 34, 2) + '<path d="M16 44h32" class="ar-line"/>',
+  advantage: '<path d="M14 20C26 22 30 36 50 44" class="ar-line fat"/><path d="M14 26C24 30 34 34 50 38" class="ar-line dash"/>',
+  cbet: row(3) + chip(32, 48, 1),
+  sizing: chip(22, 42, 1) + chip(42, 42, 6),
+  facing: row(3) + chip(32, 17, 2),
+  checkraise: chip(24, 40, 2) + chip(40, 40, 5) + '<path d="M24 24l8-8 8 8" class="ar-line fat"/>',
+  turn: row(4), river: row(5, 7.6),
+  threebetpots: chip(24, 43, 5) + chip(38, 46, 6) + chip(32, 49, 3),
+  limped: ring6(6, [0, 2, 3, 5]),
+  adjust: '<path d="M18 23h28M18 32h28M18 41h28" class="ar-line"/><circle cx="26" cy="23" r="4" class="ar-face"/><circle cx="39" cy="32" r="4" class="ar-face"/><circle cx="31" cy="41" r="4" class="ar-face"/>',
+};
+/** Only fixed drawings from this file go in as markup. */
+function art(id) {
+  const el = h("span.ar", { "aria-hidden": "true" });
+  el.innerHTML = `<svg viewBox="0 0 64 64">${ART[id] || ""}</svg>`;
+  return el;
+}
+/** The drawing inside a ring that fills with progress. */
+function medal(l, share, done) {
+  const el = h("span.medal", { class: done ? "done" : "", style: { "--p": clamp(share, 0, 1) } }, art(l.id));
+  if (done) el.append(h("span.medal-tick", icon("check")));
   return el;
 }
 
+/* ---------- one lesson ---------- */
+
+/** The lesson cut at its headings: one idea and one picture per step. */
+export function steps(l) {
+  const out = [{ title: l.name, words: [], live: null }];
+  for (const b of l.body) {
+    if (typeof b === "string") out.at(-1).words.push(b);
+    else if (b.h) out.push({ title: b.h, words: [], live: null });
+    else out.at(-1).live = b;
+  }
+  return [...out, ...l.checks.map((c, i) => ({ title: `Check yourself, ${i + 1} of ${l.checks.length}`, check: c })), { title: "Lesson finished", end: true }];
+}
+
+function picture(b) {
+  try {
+    return LIVE[b.live](b);
+  } catch (e) {
+    console.error(e);
+    return null;
+  }
+}
+
+/** A question on its own screen. onAnswer(right | null) once; null when the solver could not be asked. */
 function question(c, no, onAnswer) {
   const el = h("div.check", { role: "group", "aria-label": `Question ${no}` });
-  const draw = ({ a, good, why }) => {
-    const said = h("p.why", { role: "status" });
-    const row = h("div.answers", a.map((t, i) => h("button.btn", { type: "button", onclick: () => {
-      if (row.dataset.done) return;
-      row.dataset.done = "1";
-      [...row.children].forEach((b, k) => {
-        b.setAttribute("aria-disabled", "true");
-        if (good(k)) b.classList.add("right");
-        else if (k === i) b.classList.add("wrong");
-      });
-      fill(said, h("b", { class: good(i) ? "ok" : "bad" }, good(i) ? "Right. " : "Not quite. "), why);
-      onAnswer(good(i));
-    } }, t)));
-    fill(el, h("p.q", c.q), row, said);
+  const said = h("div.why", { role: "status" });
+  const tell = (ok, why) => {
+    fill(said, h("div.said.land", { class: ok ? "yes" : "no" }, h("span.said-mark", icon(ok ? "check" : "cross")), h("div", h("b", ok ? "Right. " : "Not quite. "), h("p", why))));
+    onAnswer(ok);
+    said.scrollIntoView({ block: "nearest" });
   };
-  if (!c.solver) draw({ a: c.a, good: (i) => i === c.ok, why: c.why });
-  else {
-    fill(el, h("p.q", c.q), h("p.soft", "Asking the solver"));
-    liveQuestion(c.solver).then((r) => draw({ a: r.options, good: (i) => r.good[i], why: r.why }), () => (el.remove(), onAnswer(null)));
+  if (!c.solver) {
+    const list = h("div.answers", c.a.map((t, i) => h("button.btn", { type: "button", onclick: () => {
+      if (list.dataset.done) return;
+      list.dataset.done = "1";
+      [...list.children].forEach((b, k) => {
+        b.setAttribute("aria-disabled", "true");
+        b.classList.add(k === c.ok ? "right" : k === i ? "wrong" : "rest");
+        if (k === c.ok || k === i) b.append(icon(k === c.ok ? "check" : "cross"));
+      });
+      tell(i === c.ok, c.why);
+    } }, h("span", t))));
+    return fill(el, list, said);
   }
+  fill(el, h("p.soft", "Asking the solver"));
+  liveQuestion(c.solver).then(
+    (r) => fill(el, h("div.check-cards", cardRow(cardsOf(c.solver.hand))), actTiles(r.acts, r.freq, (i) => tell(r.good[i], r.why), (i) => r.good[i]), said),
+    () => (fill(el, h("p.soft", "The solver could not be asked just now, so this one does not count. Carry on.")), onAnswer(null)));
   return el;
 }
 
 function lessonPage(el, l, pg) {
-  const at = LESSONS.indexOf(l);
-  const after = LESSONS[at + 1];
-  const end = h("p.soft", { role: "status" });
-  let left = l.checks.length;
-  let right = 0;
-  let asked = 0;
-  const say = () => {
-    if (left > 0) fill(end, doneMap()[l.id] ? "You have finished this lesson before." : `Answer ${left === l.checks.length ? "the questions" : left === 1 ? "one more question" : `${left} more questions`} to finish the lesson.`);
-    else fill(end, `Lesson finished. ${right} of ${asked} right.`);
+  const all = steps(l);
+  const last = all.length - 1;
+  const firstCheck = all.findIndex((s) => s.check);
+  const after = LESSONS[LESSONS.indexOf(l) + 1];
+  const answers = new Map();
+  let at = doneMap()[l.id] ? 0 : clamp(kept().step?.[l.id] || 0, 0, firstCheck);
+  const tutorOf = (s) => ({ kind: "topic", title: l.name, facts: [`The player is reading the lesson "${l.name}"${s.words ? `, at the part "${s.title}"` : ""}.`, ...l.facts], opener: `Help me understand ${l.name[0].toLowerCase() + l.name.slice(1)}.` });
+
+  const bar = h("div.ln-bar", { role: "progressbar", "aria-label": "Progress in this lesson", "aria-valuemin": "1", "aria-valuemax": String(last + 1) }, all.map(() => h("i")));
+  const count = h("button.btn.quiet.small.ln-count", { type: "button", "aria-expanded": "false", onclick: () => toggle(list.hidden) });
+  const list = h("ol.ln-list", { hidden: true, "aria-label": "Steps in this lesson" });
+  const toggle = (open) => ((list.hidden = !open), count.setAttribute("aria-expanded", String(open)), open && list.querySelector("button:not([disabled])")?.focus());
+  const page = h("div.ln-page");
+  const back = h("button.btn", { type: "button", "aria-label": "Previous step", onclick: () => move(at - 1) }, icon("M15 5l-7 7 7 7"));
+  const on = h("button.btn.main", { type: "button", onclick: () => move(at + 1) });
+  const dock = h("div.ln-dock");
+  const root = h("article.ln.split", h("header.ln-top", h("button.btn.quiet.small.back", { type: "button", onclick: () => pg.close() }, icon("M15 5l-7 7 7 7"), "All lessons"), h("b.ln-name", l.name), count, bar, list), page, dock);
+
+  const open = (i) => i <= firstCheck || [...Array(i - firstCheck).keys()].every((k) => answers.has(firstCheck + k));
+  function move(i) {
+    if (i < 0 || i > last || !open(i)) return;
+    at = i;
+    const old = kept();
+    if (!all[i].check && !all[i].end && i > 0 && !doneMap()[l.id] && i > (old.step?.[l.id] || 0)) store.put("meta", "lessons", { ...old, step: { ...old.step, [l.id]: i } });
+    draw();
+    scrollTo(0, 0);
+    page.querySelector("h1,h2")?.focus({ preventScroll: true });
+  }
+  function paintBar() {
+    [...bar.children].forEach((x, i) => (x.className = `${i < at ? "past" : i === at ? "now" : ""}${answers.get(i) === false ? " miss" : ""}`));
+    bar.setAttribute("aria-valuenow", String(at + 1));
+    fill(count, h("span.num", `${at + 1} of ${last + 1}`));
+    fill(list, all.map((s, i) => h("li", h("button", { type: "button", disabled: !open(i), "aria-current": i === at ? "step" : undefined, onclick: () => (toggle(false), move(i)) }, h("span.num", i + 1), s.title))));
+  }
+  function draw() {
+    const s = all[at];
+    paintBar();
+    const tutor = h("span.link-slot");
+    import("./tutor.js").then((m) => fill(tutor, m.tutorButton(tutorOf(s), "Ask the tutor"))).catch(() => {});
+    const head = (tag, t) => h(tag, { tabindex: "-1" }, t);
+    root.classList.toggle("asks", !!s.check);
+    root.classList.toggle("ends", !!s.end);
+    root.classList.toggle("on", at > 0);
+    root.classList.toggle("words", !!s.words && !s.live);
+    if (s.end) return end(s, tutor);
+    if (s.check) {
+      const old = answers.has(at);
+      on.disabled = !old;
+      fill(on, old ? "Continue" : "Pick an answer");
+      const me = at;
+      fill(page, h("section.ln-ask.land", { "aria-label": s.title }, h("p.soft", s.title), head("h2", s.check.q.replace(/(\d)-(max|bet)/g, "$1\u2011$2")), old ? h("p.soft", answers.get(at) === null ? "Skipped." : answers.get(at) ? "You had this one right." : "You missed this one.", " ", s.check.why || "") : question(s.check, at - firstCheck + 1, (ok) => {
+        answers.set(me, ok);
+        on.disabled = false;
+        fill(on, me === last - 1 ? "Finish the lesson" : "Continue", kbd());
+        paintBar();
+      }), tutor));
+    } else {
+      const pic = s.live && picture(s.live);
+      const [first, ...rest] = s.words;
+      fill(page,
+        h("div.ln-lead", at ? head("h2", s.title) : [head("h1", s.title), h("p.soft", stopped(l.sum))], first && markdown(first)),
+        pic ? h("div.ln-stage.live", { class: "is-" + s.live.live }, pic) : h("div.ln-stage.ln-art", tableTop(), art(l.id)),
+        h("div.ln-rest.split-side", rest.map((t) => markdown(t)), tutor));
+      on.disabled = false;
+      fill(on, at + 1 === firstCheck ? "Check yourself" : "Continue", kbd());
+    }
+    back.disabled = at === 0;
+    fill(dock, back, on);
+  }
+  const kbd = () => matchMedia("(hover: hover)").matches && h("kbd", { "aria-hidden": "true" }, "\u2192");
+  function end(s, tutor) {
+    const told = [...answers.values()].filter((x) => x !== null);
+    const right = told.filter(Boolean).length;
+    const first = !doneMap()[l.id];
+    if (told.length || first) finish(l.id, right, Math.max(1, told.length));
+    const next = nextLesson();
+    const drill = h("div.ln-drill");
+    fill(page, h("section.ln-end", { "aria-label": s.title },
+      h("div.ln-prize", tableTop(), h("div", medal(l, 1, true), h("h2", { tabindex: "-1" }, "Lesson finished"), h("p", told.length ? `${right} of ${told.length} right. ` : "", next ? `${lessonsDone()} of ${LESSONS.length} lessons done.` : "That was the last one. You have finished the course."))),
+      h("div.ln-next", h("h3", "Now play it"), drill, tutor)));
+    const link = (make, title, words, act) => h("button.ln-go", { type: "button", onclick: act }, make, h("span", h("b", title), h("small", words)), icon("M9 5l7 7-7 7"));
+    const practise = h("button.btn.main", { type: "button", onclick: () => go("practice") }, "Practise");
+    Promise.all([drillFor(l.drills), import("./motif.js").catch(() => null), l.game && import("./quickfire-games.js").catch(() => null)]).then(([d, m, q]) => {
+      const g = q?.GAMES?.find((x) => x.id === l.game);
+      if (d) practise.replaceWith(h("button.btn.main", { type: "button", title: d.name, onclick: () => go("practice", { drill: d.id }) }, "Practise this"));
+      fill(drill, d && link(m?.motif(d), d.name, d.blurb, () => go("practice", { drill: d.id })), g && link(h("span.ln-bolt", icon("bolt")), g.name, `Quickfire. ${g.blurb}`, () => go("quickfire", { game: g.id })));
+    });
+    fill(dock, practise, after ? h("button.btn", { type: "button", onclick: () => pg.open(after.id, true) }, `Next: ${after.name}`) : h("button.btn", { type: "button", onclick: () => pg.close() }, "All lessons"));
+  }
+  root.onKey = (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector("dialog[open]")) return;
+    if (e.key === "Escape" && !list.hidden) return toggle(false), count.focus();
+    if (e.target.closest?.("input,select,textarea,.grid13,[role=dialog]")) return;
+    if (e.key === "ArrowRight" && !on.disabled) move(at + 1);
+    else if (e.key === "ArrowLeft") move(at - 1);
+    else if (all[at].check && !answers.has(at) && +e.key > 0) page.querySelectorAll(".answers .btn,.acts .act")[+e.key - 1]?.click();
   };
-  const answered = (ok) => {
-    left--;
-    if (ok !== null) asked++, (right += ok ? 1 : 0);
-    if (left === 0) finish(l.id);
-    say();
-  };
-  say();
-  const actions = h("div.wrap.lesson-acts");
-  const practise = h("span.link-slot");
-  const tutor = h("span.link-slot");
-  const tutorCtx = { kind: "topic", title: l.name, facts: [`The player is reading the lesson "${l.name}".`, ...l.facts], opener: `Help me understand ${l.name[0].toLowerCase() + l.name.slice(1)}.` };
-  drillFor(l.drills).then((d) => fill(practise, h("button.btn.main", { type: "button", title: d?.name, onclick: () => go("practice", d ? { drill: d.id } : {}) }, d ? "Practise this" : "Practise")));
-  import("./tutor.js").then((m) => fill(tutor, m.tutorButton(tutorCtx, "Ask the tutor"))).catch(() => {});
-  add(actions, practise, tutor, after && h("button.btn", { type: "button", onclick: () => pg.open(after.id, true) }, `Next: ${after.name}`));
-  fill(el,
-    h("button.btn.quiet.small.back", { type: "button", onclick: () => pg.close() }, icon("M15 5l-7 7 7 7"), "All lessons"),
-    h("article.lesson",
-      h("header", h("h1", l.name), h("p.soft", `Lesson ${at + 1} of ${LESSONS.length}. ${stopped(l.sum)}`)),
-      l.body.map((b) => (typeof b === "string" ? markdown(b) : b.h ? h("h2", b.h) : lazy(() => LIVE[b.live](b))))),
-      h("section.checks", h("h2", "Check yourself"), l.checks.map((c, i) => question(c, i + 1, answered))),
-      end, actions);
+  draw();
+  fill(el, root);
+  return root.onKey;
 }
-const add = (el, ...kids) => el.append(...kids.filter(Boolean));
+
+/* ---------- the course ---------- */
 
 function front(el, pg) {
   const done = doneMap();
+  const { right = {}, step = {} } = kept();
   const n = lessonsDone();
   const next = nextLesson();
-  fill(el,
-    h("div.head", h("div", h("h1", "Learn"), h("p.soft", n === 0 ? "Fourteen short lessons, in order. Each has a live example from the solver and a few questions.".replace("Fourteen", String(LESSONS.length)) : n === LESSONS.length ? "You have finished every lesson. They stay open to read again." : `${n} of ${LESSONS.length} lessons finished.`)),
-      next && h("button.btn.main", { type: "button", onclick: () => pg.open(next.id) }, n ? `Continue: ${next.name}` : "Start the first lesson")),
-    h("ol.lessons", LESSONS.map((l, i) => h("li", h("button.lesson-row", { type: "button", class: l === next ? "next" : "", onclick: () => pg.open(l.id) },
-      h("span.no", { class: done[l.id] ? "done" : "", "aria-hidden": "true" }, done[l.id] ? icon(TICK) : i + 1), h("span", h("b", l.name), h("span.soft", l.sum)), done[l.id] && h("span.sr-only", "Finished"))))));
+  const share = (l) => (done[l.id] ? 1 : (step[l.id] || 0) / (steps(l).length - 1));
+  const begun = next && step[next.id] > 0;
+  const stop = (l) => h("li.stop", { class: l === next ? "next" : done[l.id] ? "past" : "" }, h("button", { type: "button", onclick: () => pg.open(l.id) },
+    medal(l, share(l), !!done[l.id]),
+    h("span.stop-say", h("b", l.name), h("small", done[l.id] ? (right[l.id] ? `${right[l.id][0]} of ${right[l.id][1]} right` : "Finished") : step[l.id] ? `Step ${step[l.id] + 1} of ${steps(l).length}` : l.sum), done[l.id] && right[l.id] && h("span.sr-only", ", finished"))));
+  const path = h("div.path", PARTS.map((p) => {
+    const ls = p.ids.map(lesson);
+    const k = ls.filter((l) => done[l.id]).length;
+    return h("section", h("header", h("h2", p.name), h("span.soft.num", k === ls.length ? "Done" : `${k} of ${ls.length}`)), h("ol", ls.map(stop)));
+  }));
+  const wire = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  wire.setAttribute("class", "wire");
+  wire.setAttribute("aria-hidden", "true");
+  path.prepend(wire);
+  fill(el, h("div.course",
+    h("div.course-now",
+      h("div.head", h("h1", "Learn"), h("p.soft", n === LESSONS.length ? "Course finished" : n ? `${n} of ${LESSONS.length} lessons done` : `${LESSONS.length} short lessons`)),
+      next ? h("button.course-hero", { type: "button", onclick: () => pg.open(next.id) },
+        h("span.course-art", tableTop(), medal(next, share(next), false)),
+        h("b", next.name), h("span", stopped(next.sum)),
+        h("span.course-go", begun ? `Continue, step ${step[next.id] + 1}` : n ? "Continue" : "Start the first lesson", icon("M9 5l7 7-7 7")))
+        : h("div.course-hero", h("span.course-art", tableTop()), h("b", "Every lesson finished"), h("span", "They stay open to read again. Practice is where it sticks."), h("button.course-go", { type: "button", onclick: () => go("practice") }, "Go to practice", icon("M9 5l7 7-7 7"))),
+      h("div.course-sum", h("div.bar", { role: "progressbar", "aria-label": "Lessons finished", "aria-valuemin": "0", "aria-valuemax": String(LESSONS.length), "aria-valuenow": String(n) }, h("i", { style: { width: (n / LESSONS.length) * 100 + "%" } })))),
+    path));
+  // The line through the stops: solid as far as the player has come, dashed after that.
+  const string = () => {
+    const box = path.getBoundingClientRect();
+    if (!box.width) return;
+    const pts = [...path.querySelectorAll(".medal")].map((m) => {
+      const r = m.getBoundingClientRect();
+      return [r.left + r.width / 2 - box.left, r.top + r.height / 2 - box.top];
+    });
+    const curve = (list) => list.map(([x, y], i) => {
+      if (!i) return `M${x} ${y}`;
+      const [a, b] = list[i - 1];
+      return `C${a} ${(b + y) / 2} ${x} ${(b + y) / 2} ${x} ${y}`;
+    }).join("");
+    const k = next ? LESSONS.indexOf(next) : pts.length - 1;
+    wire.setAttribute("viewBox", `0 0 ${box.width} ${box.height}`);
+    wire.innerHTML = `<path class="todo" d="${curve(pts.slice(k))}"/><path class="done" d="${curve(pts.slice(0, k + 1))}"/>`;
+  };
+  string();
+  const ro = "ResizeObserver" in window ? new ResizeObserver(string) : null;
+  ro?.observe(path);
+  return () => ro?.disconnect();
 }
 
 export function show(el, opt = {}) {
   let shown;
+  let clean = null;
+  let key = null;
   const pg = pages("learn", (id) => draw(id));
   function draw(id) {
+    clean?.();
+    clean = key = null;
     const l = id && lesson(id);
     shown = l ? id : null;
-    l ? lessonPage(el, l, pg) : front(el, pg);
+    if (l) key = lessonPage(el, l, pg);
+    else clean = front(el, pg);
   }
-  if (opt.lesson && lesson(opt.lesson)) pg.open(opt.lesson);
+  const onKey = (e) => key?.(e);
+  addEventListener("keydown", onKey);
+  // Swapped in, so that Back leads to the page the lesson was opened from.
+  if (opt.lesson && lesson(opt.lesson)) pg.open(opt.lesson, true);
   else draw(pg.now());
   // Another device may finish a lesson, or the account may open after this page did.
-  const off = store.watch(() => shown === null && front(el, pg));
-  return () => (off(), pg.stop());
+  const off = store.watch(() => shown === null && draw(null));
+  return () => (off(), clean?.(), removeEventListener("keydown", onKey), pg.stop());
 }

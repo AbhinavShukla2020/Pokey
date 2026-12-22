@@ -1,9 +1,9 @@
 //! The player. Follows a hand action by action, keeps a range for every seat, and decides:
 //! preflop from the blueprint, after the flop by solving the actual spot, heads-up or multiway.
 
-use crate::abstraction::{menu, menu_for, nearest, Abs, Menu};
+use crate::abstraction::{menu, menu_for, nearest, phantom, Abs, Menu};
 use crate::blueprint::Blueprint;
-use crate::buckets::{Buckets, K, PERCENTILE};
+use crate::buckets::{limper, Buckets, K, PERCENTILE};
 use crate::cards::*;
 use crate::eval::{bit, eval, mask};
 use crate::exploit::{self, Ctx, Sight, Tendency};
@@ -81,6 +81,8 @@ struct Search {
     /// Table state before each action of `line`.
     before: Vec<State>,
     sol: Option<Sol>,
+    /// How much of `line` had happened when `sol` was made.
+    seen: usize,
     /// Strategies we already acted on this street; re-solves must keep them fixed.
     played: Vec<(usize, Vec<Act>, Vec<Option<Vec<f32>>>)>,
 }
@@ -101,6 +103,8 @@ struct Crowd {
     line: Vec<Action>,
     before: Vec<State>,
     sol: Option<Multi>,
+    /// How much of `line` had happened when `sol` was made.
+    seen: usize,
     /// Strategies we already acted on: position in `line`, actions, frequencies per combo.
     played: Vec<(usize, Vec<Action>, Vec<Option<Vec<f32>>>)>,
 }
@@ -120,6 +124,34 @@ impl Crowd {
         }
         Some(path)
     }
+}
+
+/// A solution says little about what follows an action it hardly ever takes: nobody trained there.
+const SURPRISE: f32 = 0.03;
+
+/// Whether the solution expected everything that has happened since it was made. `ranges` are those
+/// at the start of the street, by seat; `strategy` gives a combo's play at step `k` of `path`.
+fn expected<'a>(
+    path: &[usize],
+    seen: usize,
+    before: &[State],
+    ranges: impl Fn(usize) -> &'a Range,
+    strategy: impl Fn(usize, usize) -> Option<Vec<f32>>,
+) -> bool {
+    (seen..path.len()).all(|k| {
+        let who = before[k].to_act;
+        let own: Vec<usize> = (0..k).filter(|&j| before[j].to_act == who).collect();
+        let (mut all, mut did) = (0.0, 0.0);
+        for (c, &w) in ranges(who as usize).iter().enumerate().filter(|x| *x.1 > 0.0) {
+            let w = own.iter().fold(w, |w, &j| if w > 0.0 { w * strategy(j, c).map_or(0.0, |p| p[path[j]]) } else { 0.0 });
+            if w > 0.0 {
+                let Some(p) = strategy(k, c) else { continue };
+                all += w;
+                did += w * p[path[k]];
+            }
+        }
+        did > SURPRISE * all
+    })
 }
 
 /// The listed action closest to a real one, by bet size on a log scale.
@@ -289,6 +321,10 @@ impl<'a> Bot<'a> {
             return;
         }
         let i = nearest(s, &m, a);
+        if phantom(s, &m) == Some(i) {
+            self.ranges[who].iter_mut().enumerate().for_each(|(c, w)| *w *= limper(CLASS[c] as usize).max(DOUBT));
+            return;
+        }
         let row = (s.street > 0).then(|| self.brain.bk.row(&self.board));
         let dead = mask(&self.board);
         let foe = self.foe(who, context(s));
@@ -403,7 +439,7 @@ impl<'a> Bot<'a> {
         }
         if s.live() > 2 {
             let ranges = self.ranges.iter().map(trim).collect();
-            self.crowd = Some(Crowd { base: *s, ranges, line: vec![], before: vec![], sol: None, played: vec![] });
+            self.crowd = Some(Crowd { base: *s, ranges, line: vec![], before: vec![], sol: None, seen: 0, played: vec![] });
             return;
         }
         let v: Vec<usize> = (0..s.n as usize).filter(|&p| s.is_live(p)).collect();
@@ -424,6 +460,7 @@ impl<'a> Bot<'a> {
             line: vec![],
             before: vec![],
             sol: None,
+            seen: 0,
             played: vec![],
         });
     }
@@ -440,7 +477,12 @@ impl<'a> Bot<'a> {
                 continue;
             };
             let acts = &sol.at(at).acts;
-            let Some(i) = near(acts, a) else { return };
+            let Some(i) = near(acts, a) else {
+                // A raise the tree has no room for still says something about the raiser.
+                self.read_from_blueprint(s, who, *a);
+                path = None;
+                continue;
+            };
             for (c, w) in self.ranges[who].iter_mut().enumerate().filter(|x| *x.1 > 0.0) {
                 let p = sol.strategy(at, c).map_or(0.0, |s| s[i]);
                 *w *= p * (1.0 - DOUBT) + DOUBT / acts.len() as f32;
@@ -458,7 +500,11 @@ impl<'a> Bot<'a> {
         let seed = self.rng.next_u64();
         let hero = combo(self.cards[0], self.cards[1]);
         let cr = self.crowd.as_mut()?;
-        if cr.path().is_none() {
+        let known = cr.path().is_some_and(|path| {
+            let sol = cr.sol.as_ref().unwrap();
+            expected(&path, cr.seen, &cr.before, |p| &cr.ranges[p], |k, c| sol.strategy(&path[..k], c))
+        });
+        if !known {
             // Our own cards are certain to us: make sure they are part of our range.
             let r = &mut cr.ranges[self.hero];
             r[hero] = r[hero].max(r.iter().copied().fold(0.0, f32::max) * 0.01);
@@ -469,16 +515,24 @@ impl<'a> Bot<'a> {
                 for a in &cr.line[..*k] {
                     path.push(m.at(&path).acts.iter().position(|x| x == a)?);
                 }
-                let map: Vec<Option<usize>> = m.at(&path).acts.iter()
-                    .map(|x| if *x == cr.line[*k] { near(acts, x) } else { acts.iter().position(|b| b == x) })
+                // The bet we really made stands in for the nearest one we had solved. Sizes this tree
+                // does not have count towards its nearest.
+                let new = &m.at(&path).acts;
+                let to: Vec<Option<usize>> = acts.iter().map(|x| near(new, x)).collect();
+                let map: Vec<Vec<usize>> = (0..new.len())
+                    .map(|a| {
+                        if new[a] == cr.line[*k] {
+                            near(acts, &new[a]).into_iter().collect()
+                        } else {
+                            (0..acts.len()).filter(|&i| to[i] == Some(a)).collect()
+                        }
+                    })
                     .collect();
-                m.lock(&path, |c, a| match (&st[c], map[a]) {
-                    (Some(v), Some(i)) => v[i],
-                    _ => 0.0,
-                });
+                m.lock(&path, |c, a| st[c].as_ref().map_or(0.0, |v| map[a].iter().map(|&i| v[i]).sum()));
             }
             m.solve(&self.brain.bk, 400_000, self.set.multi_time, seed);
             cr.sol = Some(m);
+            cr.seen = cr.line.len();
         }
         let path = cr.path()?;
         let sol = cr.sol.as_ref()?;
@@ -602,7 +656,11 @@ impl<'a> Bot<'a> {
         let top = se.spot.ranges[me].iter().copied().fold(0.0, f32::max);
         let w = &mut se.spot.ranges[me][hero];
         *w = w.max(top * 0.01);
-        let known = se.sol.is_some() && path_to(se).is_some();
+        let known = path_to(se).is_some_and(|path| {
+            let sol = se.sol.as_ref().unwrap();
+            let range = |p: usize| &se.spot.ranges[(p == se.seats[1]) as usize];
+            expected(&path, se.seen, &se.before, range, |k, c| sol.strategy(&path[..k], c))
+        });
         if !known {
             let street = se.spot.board.len() - 2;
             let sol = if street == 1 {
@@ -650,6 +708,7 @@ impl<'a> Bot<'a> {
                 Sol::Exact(Box::new(x))
             };
             se.sol = Some(sol);
+            se.seen = se.line.len();
         }
         let sol = se.sol.as_ref()?;
         let path = path_to(se)?;

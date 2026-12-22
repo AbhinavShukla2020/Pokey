@@ -58,22 +58,22 @@ export function installHint() {
       root.style.display = "none"; // .stackv sets a display of its own
       return;
     }
-    const steps = (title, ...li) => h("div", h("h3", title), h("ol", { style: { margin: "6px 0 0", "padding-inline-start": "1.3em" } }, li.map((t) => h("li", t))));
+    const steps = (title, ...li) => h("div", h("h3", title), h("ol.steps", li.map((t) => h("li", h("span", t)))));
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
     const android = /Android/.test(navigator.userAgent);
     const iphone = steps("iPhone and iPad", "Open this page in Safari.", "Tap the Share button.", "Choose Add to Home Screen, then Add.");
     const droid = steps("Android", "Open this page in Chrome.", "Tap the menu button with three dots.", "Choose Add to home screen or Install app, then confirm.");
     root.replaceChildren(
       h("h2", "Put Pokey on your phone"),
-      h("p.soft", canWork() ? "It opens like any other app, full screen, and works without a connection." : "It opens full screen like any other app. At this address it needs a connection; opening offline needs an https address."),
+      h("p.soft", canWork() ? "Full screen, like any other app, and it works without a connection." : "Full screen, like any other app. At this address it needs a connection; opening offline needs an https address."),
       ...(offer ? [h("div.wrap", h("button.btn.main", { type: "button", onclick: async () => {
         const o = offer;
         offer = null;
         await o.prompt();
         redraw();
       } }, "Install"))] : []),
-      ...(ios ? [iphone] : android ? [droid] : [iphone, droid]),
-      h("p.soft", h("small", "On an iPhone the installed app keeps its own copy of your history. Sign in there to see the same hands.")),
+      h("div.steps-two", ios ? iphone : android ? droid : [iphone, droid]),
+      ...(android ? [] : [h("p.soft", h("small", "On an iPhone the installed app keeps its own history. Sign in there to see the same hands."))]),
     );
   };
   hints.add(draw);

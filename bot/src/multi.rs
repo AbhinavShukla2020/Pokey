@@ -70,6 +70,25 @@ fn zeros(n: usize) -> impl Iterator<Item = AtomicU32> {
     (0..n).map(|_| AtomicU32::new(0))
 }
 
+/// The average strategy of a later-street decision, as regrets with next to no weight behind them:
+/// others play it as it is, and whoever trains on moves away quickly.
+fn settled(b: &Block) -> Block {
+    let half = b.len() / 2;
+    let na = half / K;
+    let mut v = vec![0.0f32; b.len()];
+    for row in 0..K {
+        for from in [half, 0] {
+            let x: Vec<f32> = (0..na).map(|a| get(&b[from + a * K + row]).max(0.0)).collect();
+            let sum: f32 = x.iter().sum();
+            if sum > 0.0 {
+                (0..na).for_each(|a| v[a * K + row] = x[a] / sum);
+                break;
+            }
+        }
+    }
+    v.iter().map(|x| AtomicU32::new(x.to_bits())).collect()
+}
+
 /// One sampled deal, seen by the player being trained.
 struct Run {
     p: usize,
@@ -412,7 +431,11 @@ impl Multi {
         let mut sig = [0.0; 16];
         let who = s.to_act as usize;
         if who != p {
-            Self::matched(&block, K, na, r.foe[who][depth] as usize, &mut sig);
+            let row = r.foe[who][depth] as usize;
+            Self::matched(&block, K, na, row, &mut sig);
+            if r.learn {
+                (0..na).for_each(|a| add(&block[(na + a) * K + row], r.t * odds * sig[a]));
+            }
             let a = rng.pick(&sig[..na]);
             return self.leave(&after(a), r, odds, rng);
         }
@@ -431,7 +454,7 @@ impl Multi {
         out
     }
 
-    /// Regrets of a later-street decision, shared by situations that are practically the same.
+    /// Regrets, then summed strategies, of a later-street decision, shared by situations that are practically the same.
     fn block(&self, s: &State, key: u64, class: u64, na: usize) -> Block {
         let size = ((s.pot() as f32).log2() * 4.0).round() as u64;
         let mut h = key;
@@ -443,7 +466,7 @@ impl Multi {
         if let Some(b) = shard.read().unwrap().get(&h) {
             return b.clone();
         }
-        shard.write().unwrap().entry(h).or_insert_with(|| zeros(K * na).collect()).clone()
+        shard.write().unwrap().entry(h).or_insert_with(|| zeros(2 * K * na).collect()).clone()
     }
 
     fn average(&self, id: usize, p: usize, reach: &[f32]) {
@@ -546,7 +569,9 @@ impl Multi {
     }
 
     /// Chips a player could gain by changing only their own strategy, found by training them
-    /// against the others' fixed play. Meaningful on the river, where the street is the whole game.
+    /// against the others' fixed play. The others keep their strategies on later streets too, where
+    /// the attacker sees hands by bucket only, so before the river this is a lower bound. Lines the
+    /// solve never reached are played at random by the others, which counts against them.
     pub fn gain(&self, bk: &Buckets, p: usize, limit: Duration, seed: u64) -> f64 {
         let nodes = self.nodes.iter().map(|n| {
             let w = self.hands[n.player].len();
@@ -557,9 +582,9 @@ impl Multi {
                 (0..n.acts.len()).for_each(|a| v[a * w + i] = out[a]);
             }
             let kids = n.kids.iter().map(|k| match k { Kid::Node(i) => Kid::Node(*i), Kid::Leave(s) => Kid::Leave(*s) }).collect();
-            Node { player: n.player, acts: n.acts.clone(), kids, at: n.at, lock: (n.player != p).then_some(v), real: None }
+            Node { player: n.player, acts: n.acts.clone(), kids, at: n.at, lock: Some(v), real: None }
         });
-        let best = Multi {
+        let mut best = Multi {
             base: self.base,
             board: self.board.clone(),
             rake: self.rake,
@@ -568,12 +593,15 @@ impl Multi {
             nodes: nodes.collect(),
             regret: zeros(self.regret.len()).collect(),
             avg: zeros(self.avg.len()).collect(),
-            later: (0..64).map(|_| Default::default()).collect(),
+            later: self.later.iter().map(|m| RwLock::new(m.read().unwrap().iter().map(|(k, b)| (*k, settled(b))).collect())).collect(),
             iter: AtomicU32::new(0),
         };
+        // Everyone's average play first, then the same deals after the attacker has trained.
+        let before = best.value(bk, p, 400_000, seed ^ 5);
+        best.nodes.iter_mut().filter(|n| n.player == p).for_each(|n| n.lock = None);
         best.train(bk, &[p], u32::MAX, limit, seed);
-        // The same deals for both, so luck cancels.
-        best.value(bk, p, 200_000, seed ^ 5) - self.value(bk, p, 200_000, seed ^ 5)
+        best.later.iter_mut().for_each(|m| m.get_mut().unwrap().values_mut().for_each(|b| *b = settled(b)));
+        best.value(bk, p, 400_000, seed ^ 5) - before
     }
 }
 
