@@ -1,4 +1,5 @@
-// What the tutor is tested on. set "a" was used while improving it, set "b" was only used afterwards.
+// What the tutor is tested on. set "a" was used while improving it, set "b" was only used afterwards,
+// set "c" after the last changes that set "b" led to.
 //   k, c, chose   a solved decision: stored key, cards, the action taken (start of its label), null when none
 //   hand          a hand played at the table with no solution: deals, actions, what the player did
 //   topic         a question with no hand behind it
@@ -60,4 +61,18 @@ export const CASES = [
   { id: "b16", set: "b", topic: "What's a good rule for when to bluff the river?" },
   { id: "b17", set: "b", topic: "limped pot 5 ways i have 87s on a 9 6 2 board with two of my suit, someone bets half pot and gets a call. what's my play" },
   { id: "b18", set: "b", topic: "Why do solvers check so much out of position after raising preflop?" },
+
+  // Written after the last changes
+  { id: "c01", set: "c", k: "pf|f f r2.5 f f", c: "KhTd", chose: "Call" },
+  { id: "c02", set: "c", k: "pf|f f f f", c: "9d5d", chose: "Fold", ask: "Should I really be playing this from the small blind?" },
+  { id: "c03", set: "c", k: "utg-btn-As9c4s|", c: "QdQh", chose: "Bet 33%" },
+  { id: "c04", set: "c", k: "btn-bb-Ah7h2c|0.1", c: "7s6s", chose: "Fold" },
+  { id: "c05", set: "c", k: "btn-bb-9s8s6d|0.2", c: "AsTs", chose: "Call", ask: "Do I raise or call with a hand this strong?" },
+  { id: "c06", set: "c", k: "co-bb-TsTd6c|0", c: "8c8d", chose: "Check" },
+  { id: "c07", set: "c", k: "btn-bb-Ah7h2c|0.1.1.Qd.0", c: "Ad9c", chose: "Bet 50%", ask: "Is this still a value bet on the turn?" },
+  { id: "c08", set: "c", k: "btn-bb-QhJd4c|0.1.1.2s.0.2", c: "KdTd", chose: "Call" },
+  { id: "c09", set: "c", k: "btn-bb-Ah7h2c|0.1.1.Qd.0.2.1.8s.0.2", c: "Ac5s", chose: null, ask: "Can I fold top pair on this river?" },
+  { id: "c10", set: "c", hand: { hero: 5, cards: "TsTc", acts: "f f f r2.5 c c", board: "Jd6c3h", then: "x x", did: "b4" }, ask: "Is betting tens here good with two players in?" },
+  { id: "c11", set: "c", hand: { hero: 1, cards: "8d7d", acts: "f r2.5 f c f c", board: "Kd9d4c", then: "x b5 c", did: "c" } },
+  { id: "c12", set: "c", topic: "how do i know when im pot committed with top pair in a 3 bet pot" },
 ];

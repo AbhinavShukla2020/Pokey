@@ -210,10 +210,16 @@ async function postflop(d, chosen) {
     const few = (l) => (l.length > 2 ? l : []);
     const good = few(ok.filter((x) => x[1] >= mid + step));
     const bad = few(ok.filter((x) => x[1] <= mid - step));
-    const avg = (l) => pct(sum(l.map((x) => x[1])) / l.length);
+    // Cards that do very different things for the hand are not averaged together: split at the widest gap.
+    const say = (l) => {
+      const by = [...l].sort((x, y) => y[1] - x[1]);
+      let at = 0;
+      if (by.length && by[0][1] - by.at(-1)[1] > 0.1) for (let i = 1; i < by.length; i++) if (!at || by[i - 1][1] - by[i][1] > by[at - 1][1] - by[at][1]) at = i;
+      return (at ? [by.slice(0, at), by.slice(at)] : [by]).map((g) => `${cardWords(g.map((x) => x[0]), deck)} (${pct(sum(g.map((x) => x[1])) / g.length)} equity then)`).join(" and ");
+    };
     data.next = { good: good.map((x) => x[0]), bad: bad.map((x) => x[0]), each: ok };
     const st = STREETS[d.street + 1].toLowerCase();
-    if (good.length || bad.length) lines.push(`Next card: ${[good.length && `best ${st}s are ${cardWords(data.next.good, deck)} (${good.length} of ${deck.length} cards; ${avg(good)} equity then)`, bad.length && `worst are ${cardWords(data.next.bad, deck)} (${bad.length} cards; ${avg(bad)})`].filter(Boolean).join("; ")}.`);
+    if (good.length || bad.length) lines.push(`Next card: ${[good.length && `best ${st}s are ${say(good)}, ${good.length} of ${deck.length} cards`, bad.length && `worst are ${say(bad)}, ${bad.length} cards`].filter(Boolean).join("; ")}.`);
   }
 
   // The same kind of hand elsewhere in the range: what it mostly does, and who breaks the pattern.
@@ -444,8 +450,8 @@ export async function openFacts(d, table) {
         if (all !== null) out.push(`Against ${foes.length === 2 ? "both" : `all ${foes.length}`} opponents at once the hand has about ${pct(all)} equity. An equal share would be ${pct(1 / (foes.length + 1))}.`);
       }
     }
-    // Two separate runs have to agree, and a fold with clearly more equity than the price needs is not passed on:
-    // the sampling solver plays later streets coarsely and seems to undervalue draws.
+    // Two separate runs have to agree. A fold with clearly more equity than the price needs is passed on as a doubt,
+    // not as advice: the sampling solver plays later streets coarsely and seems to undervalue draws.
     const words = [];
     let whole = null;
     for (const seed of [1, 2]) {
@@ -456,9 +462,12 @@ export async function openFacts(d, table) {
     if (words.length === 2) {
       const [x, y] = words;
       const need = d.toCall / (d.pot + d.toCall);
-      whole = x[0][0] === y[0][0] && Math.min(x[1], y[1]) >= 0.6 && !(x[0] === "f" && equity > need + 0.05);
+      const agree = x[0][0] === y[0][0] && Math.min(x[1], y[1]) >= 0.6;
+      const doubt = agree && x[0] === "f" && equity > need + 0.05;
+      whole = agree && !doubt;
       const [k, to] = [x[0][0], parseFloat(x[0].slice(1))];
       if (whole) out.push(`Rough estimate from the app's multiway solver: mostly ${k === "f" ? "fold" : k === "x" ? "check" : k === "c" ? "call" : `${d.toCall > 0 ? "raise to" : "bet"} about ${bb(to)} bb`}. It has not been proven accurate and gives no EV, so present it as an estimate and grade nobody by it.`);
+      else if (doubt) out.push(`The app's rough multiway solver leans to a fold, although ${pct(equity)} equity is more than the ${pct(need)} the price needs. It seems to undervalue draws, so call this decision close, and do not say that either choice is clearly right.`);
       else out.push("The app's multiway solver gave no dependable estimate for this decision.");
     }
   } catch { /* the plain facts above still stand */ }
