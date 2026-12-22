@@ -304,3 +304,12 @@ test("the tutor is told the grade the player saw, also for an answer without a s
   assert.match(said, /without a size/);
   assert.doesNotMatch(facts.suggestions({ kind: "decision", decision: d, chosen: 2, sm: 1 })[0], /better than/);
 });
+
+test("the picture of the price leaves out what the player cannot win", async () => {
+  const { PICTURES } = await load("tutor-pictures.js");
+  // A bet of 80 into 20, with 30 behind: 30 to win 50.
+  const d = { kind: "postflop", key: "x|", street: 3, board: C.parse("Kd8c5h2s2d"), pot: 100, toCall: 30, seats: [{ name: "BB", stack: 30, bet: 0 }, { name: "BTN", stack: 20, bet: 80 }], hero: { seat: 0, cards: C.parse("Kh7h") }, history: [], acts: [{ t: "f" }, { t: "c", to: 30 }], freq: [0, 1] };
+  assert.equal(model.price(d).need, 0.375);
+  const { say } = await PICTURES.odds({}, { kind: "decision", decision: d }, {});
+  assert.match(say, /calling 30 to win 50 needs 37\.5% equity/);
+});
