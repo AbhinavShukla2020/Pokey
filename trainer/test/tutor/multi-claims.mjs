@@ -153,7 +153,7 @@ const TIPS = [
 const judge = (text, list, t, d, i) => {
   for (const [kind, re, f] of list) {
     const m = re.exec(text);
-    if (m) return { kind, ok: !!f(m, t, d, i), text };
+    if (m) return { kind, ok: !!f(m, t, d, i) && !(t.rough && /^rule/.test(kind) && /\bHere .* of the time/.test(text)), text };
   }
   return { kind: "unknown", ok: false, text };
 };

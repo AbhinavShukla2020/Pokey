@@ -284,7 +284,7 @@ function habits(v) {
 function rules(d) {
   const { node: v } = d.multi;
   const kind = kindOf(combo(...d.hero.cards), v.board);
-  const all = habits(v);
+  const all = v.doubt === null ? {} : habits(v); // no rule is drawn from play that is too rough to grade
   const mine = all[kind];
   const n = others(d).length;
   const weak = kind === "pair" || kind === "air";
