@@ -86,6 +86,7 @@ chart is out of order by more than `ROUGH` (`disorder` in `tutor-facts.js`) is n
   Pure functions, no DOM.
 * `go("practice", {spot})` deals a stored answer's spot unanswered, then others like it.
 * `go("practice", {mode})`: `"daily"` (today's session), `"ranges"` (questions about whole ranges), `"endless"`, `"review"`, `"hand"`.
+* `js/mix.js` decides what Endless deals. The setting `endless` is "both" (default), "pre" or "post"; `choice()` reads it, `fits(street)` tests a spot. It only deals what is on hand and solves beside the run.
 * `js/flop-pool.js` (practice): flops solved on this device for any seats and stacks, kept in IndexedDB `pokey-flops` (at most 48, dropped when the preflop
   ranges change). Ids look like `f:f-f-f-r2.5-f-c:100:Kd8c5h` (actions before the flop, stack, board) and stand where a library id stands in an answer's `k`.
 * `js/next.js` decides what comes first, for every screen: starting check, today's session, the plan's next step, the course, endless.
