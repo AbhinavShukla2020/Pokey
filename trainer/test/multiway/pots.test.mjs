@@ -142,3 +142,12 @@ test("with one opponent the stored river agrees with the exact two-player solver
   near(sum.mine / sum.tot, sum.theirs / sum.tot, 0.01 * v.pot, "worth of the range");
   assert.ok(sum.lost / sum.tot < 0.005 * v.pot, `the stored play gives up ${sum.lost / sum.tot} bb`);
 });
+
+test("the pots are fetched when opened, not with the app itself", async () => {
+  const { statics } = await import("../../server/src/static.js");
+  const { fileURLToPath } = await import("node:url");
+  const { shell, flops } = JSON.parse(await statics(fileURLToPath(new URL("../../web/", import.meta.url))).precache());
+  const has = (l, f) => l.some(([p]) => p === f);
+  assert.ok(has(shell, "data/multi/index.json") && ix.every((x) => has(flops, `data/multi/${x.id}.bin`)));
+  assert.ok(!shell.some(([p]) => p.endsWith(".bin") && p.includes("multi/")));
+});
