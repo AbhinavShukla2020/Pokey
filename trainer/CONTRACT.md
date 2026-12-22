@@ -42,6 +42,10 @@ Money is in big blinds. Preflop lines are arrays from the first player to act: `
   once (`why.js`), Claude after two seconds, a talk in place. Call `stop()` when the spot is left. `sessionPanel(all)` after a run.
   When it speaks up is `settings().coach` (`"all"`, `"mistakes"`, `"ask"`); `settings().socratic` asks a question first.
 * `js/why.js`: `why(d, i) -> {lines, tip, lead}` (`lead`: index of the line that says most), `quiz(d)`, `hint(d)`. No Claude, no page.
+  `tip` must be true of the decision it stands under: what it advises is what the solver does there, and it names a draw, a pair or an
+  all-in only when there is one. `test/tutor/reason-faults.mjs` checks this without using `why.js`; `node trainer/test/tutor/reasons.mjs
+  [per drill] [seed]` deals decisions from every drill and prints their reasons for reading. `chartFamily(d)` and `clash(view, class)`
+  in `tutor-facts.js`: hands of the same kind on the chart, and whether the chart contradicts itself (then nothing is explained or graded).
 * `js/hand.js`: a hand the player brings, as plain data; `follow`, `problem`, `vary`, `assemble`. `js/hand-solve.js` works out each
   decision and always says which part of the solver answered and how exact it is. `go("tutor", {hand})` opens a chat about one.
 * Chats are drawn only through `bubble` and `liveView` in `js/tutor.js`, so anything added there shows everywhere.
@@ -156,5 +160,5 @@ without Claude), `lines(chat)` (memory for the first message), `after(chat)`, `c
 * `js/tutor-check.js`: `faults(text, {given, hole, board})`, checks on Claude's words that need no judgement.
 * `exactness(decision)` in `tutor-facts.js` adds one "How exact" line to the facts of every decision.
 
-Tests: `test/tutor/more.test.mjs`, `test/tutor/situations.test.mjs` (24 teaching situations; `situations.mjs --prompts DIR` and
+Tests: `test/tutor/more.test.mjs`, `test/tutor/situations.test.mjs` (44 teaching situations; `situations.mjs --prompts DIR` and
 `--answers DIR` check real answers), `test/tutor/more.cjs` (browser).

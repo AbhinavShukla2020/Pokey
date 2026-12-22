@@ -71,7 +71,7 @@ function reasons(d) {
   const gap = me.strong - he.strong;
   const kept = keeps(d);
   // Equity alone would say call. What the call is worth in the solution says otherwise, and that is the lesson.
-  if (kept && best.t === "f" && kept.equity > kept.need + 0.03) out.push([5, `The equity looks like enough, but only if every card came for free. With later bets counted, a call gets back about ${pct(Math.max(0, kept.back))} of the pot and needs ${pct(kept.need)}.`]);
+  if (kept && best.t === "f" && kept.equity > kept.need + 0.03) out.push([5, `The equity looks like enough, but only if every card came for free. With later bets counted, a call ${kept.back > kept.need - 0.01 ? "only about breaks even" : `gets back about ${pct(Math.max(0, kept.back))} of the pot and needs ${pct(kept.need)}`}.`]);
   if (kept && best.t !== "f" && kept.equity < kept.need + 0.01 && kept.back > kept.need) out.push([5, `The equity alone would not pay for a call. It pays because more can be won on later streets: counted that way, a call gets back about ${pct(kept.back)} of the pot.`]);
   const m = v.mix;
   const passive = m ? sum(m.filter((_, i) => !isAggro(v.acts[i]))) : null;
@@ -132,7 +132,11 @@ function chartLine(d) {
 
 /** One idea to carry over, true for this very decision: what it advises is what the solver does here. */
 export function tip(d) {
-  const best = d.acts[mainOf(d.freq)];
+  let main = mainOf(d.freq);
+  // Several sizes that add up to more than checking are a bet, not a check.
+  const bets = d.freq.map((f, i) => (isAggro(d.acts[i]) ? f : 0));
+  if (d.street && !isAggro(d.acts[main]) && sum(bets) > d.freq[main]) main = mainOf(bets);
+  const best = d.acts[main];
   const seat = d.seats[d.hero.seat].name;
   if (!d.street) {
     const n = raisesIn(d);
@@ -143,13 +147,15 @@ export function tip(d) {
     const deep = d.stackSize && d.stackSize !== 100 ? ` with ${bb(d.stackSize)} bb` : "";
     const callers = (d.view?.log || []).filter((l) => l.a.t === "c" && l.seat !== d.hero.seat).length;
     const blinds = o && d.seats.length > 2 && [seat, o.name].every((x) => x === "SB" || x === "BB");
+    const limped = best.t === "c" ? "Against a limp you can also just call: a cheap look at the flop, for hands that would rather not build a pot yet."
+      : `Raise limpers with hands that are glad to be called by worse ones, and ${d.acts.some((a) => a.t === "x") ? "see a free flop with the rest" : "do not get involved with the rest"}.`;
     if (!line) {
-      if (!n) return callers ? "Raise limpers with hands that are glad to be called by worse ones, and do not get involved with the rest." : "First in, count the players still to act before you look at your cards. The more there are, the better the hand has to be.";
+      if (!n) return callers ? limped : "First in, count the players still to act before you look at your cards. The more there are, the better the hand has to be.";
       if (n === 1) return blinds ? "Blind against blind, one player acts first on every street. That player needs the better hand to go on." : "Look at the raiser's seat before your cards. The earlier it is, the stronger the hands you are up against.";
       return `Against a ${n + 1}-bet, compare your hand with the few hands that raise again, not with all those that open. ${best.t === "f" ? "Many fine opening hands become folds." : "What counts is how you do against those."}`;
     }
     const where = !n ? (callers ? `From ${seat} against ${callers > 1 ? "limpers" : "a limp"}` : `First in from ${seat}`) : `From ${seat} against ${o?.name || "the"}${o ? "'s" : ""} ${n > 1 ? `${n + 1}-bet` : "raise"}`;
-    const idea = !n ? (callers ? "Raise with hands that are glad to be called by worse." : seat === "SB" ? "Only one player is left, but you act first after the flop." : "The later the seat, the more hands you can play.")
+    const idea = !n ? (callers ? (best.t === "c" ? "Playing does not always mean raising: this hand mostly calls." : "Raise with hands that are glad to be called by worse.") : seat === "SB" ? "Only one player is left, but you act first after the flop." : "The later the seat, the more hands you can play.")
       : n > 1 ? "Each further raise stands for stronger hands, so fewer of yours go on."
         : blinds ? (seat === "BB" ? (best.t === "f" ? "Acting last after the flop does not make up for cards this weak." : "You act last after the flop, which helps your weaker hands.") : "You act first after the flop, which hurts your weaker hands.")
           : best.t === "f" || Math.max(...d.freq) < 0.7 ? "The earlier the raiser's seat, the fewer hands go on." : "The later the raiser's seat, the more hands go on.";
@@ -166,7 +172,6 @@ export function tip(d) {
   const top = made.cat === "top pair" || made.cat === "overpair";
   // A full house made mostly by the board is a bluff-catcher, whatever it is called.
   const strong = made.group >= 5 && (eq === null || eq > 0.6);
-  const main = mainOf(d.freq);
   const g = d.ev && !d.proxy ? grade(d, main) : null;
   const kinds = new Set(d.acts.filter((_, i) => d.freq[i] >= 0.2).map((a) => (isAggro(a) ? "r" : a.t)));
   if (g?.close && kinds.size > 1) return "When two choices are worth the same, take the one that leaves you the easier decisions later. Save your effort for spots where they differ.";
@@ -175,12 +180,13 @@ export function tip(d) {
     if (river) {
       if (best.t === "f") return `On the river only the price and the bluffs count. This call has to win ${need} of the time: if you cannot name enough bluffs for that, fold.`;
       if (isAggro(best)) return strong ? "Raise the river when worse hands can still call. If only better ones would, just call." : "A river bluff raise needs a hand that cannot win by calling, and a bet that looks thin enough to fold.";
-      return strong ? "Raise a strong hand on the river only if enough worse hands call the raise. If mostly better ones do, call." : `A river call does not have to be right most of the time. At this price it has to win ${need}, so count the draws that missed.`;
+      return strong ? "Raise a strong hand on the river only if enough worse hands call the raise. If mostly better ones do, call." : `A river call does not have to be right most of the time. At this price it has to win ${need}, so count the hands that would bluff like this.`;
     }
     const kept = keeps(d);
     const best0 = d.ev && !d.proxy ? d.acts[d.ev.indexOf(Math.max(...d.ev))] : best;
-    if (best.t === "c" && best0.t === "f") return "When a call is worth about as much as a fold, start with the price. Compare it with your equity before anything else.";
-    if (best.t === "c" && !d.acts.some(isAggro)) return `Facing an all-in or a last raise, only two things count: the price and how often you win. Here a call needs ${need}.`;
+    if ((best.t === "c" && best0.t === "f") || (best.t === "f" && best0.t === "c")) return "When a call is worth about as much as a fold, start with the price. Compare it with your equity before anything else.";
+    const ends = Math.min(...d.seats.filter((s) => !s.folded).map((s, _, l) => (s === d.seats[d.hero.seat] ? s.stack - d.toCall : s.stack))) < 0.01; // nothing left to bet after a call
+    if (best.t === "c" && ends) return `Facing an all-in, only two things count: the price and how often you win. Here a call needs ${need}.`;
     if (best.t === "f") {
       if (kept && kept.equity > kept.need + 0.03) return "Pot odds assume you see every card. When you will often face another bet and have to fold, you need clearly more equity than the price says.";
       if (drawing) return "A draw needs the right price or the chance to win more when it comes in. When the bet is too big for both, let it go.";
@@ -190,9 +196,11 @@ export function tip(d) {
     if (isAggro(best)) {
       if (strong) return "Raise a strong hand when worse ones will pay, most of all when later cards could slow them down.";
       if (draw) return "A draw makes a good raise when some better hands will fold and it can still improve when they do not.";
+      if (pair && eq !== null && eq < 0.5) return "Raise a single pair that is not ahead only when enough hands fold. Without those folds, call or let it go.";
       if (pair) return "Raise a single pair when worse hands and draws will still go on. If only better ones would, call instead.";
       return "The best bluff raises are hands too weak to call that can still improve.";
     }
+    if ((strong || pair) && !drawing && !d.acts.some(isAggro)) return "Good made hands go on against a raise and weak ones do not. The bigger the raise, the better the hand has to be.";
     if (strong) return "A strong hand does not have to raise. Call when a raise would mostly chase away the hands you beat.";
     if (drawing) return "With a draw, add up the price, the cards that help, and what you can still win when they come.";
     if (top) return "Facing a bet, top pair and overpairs mostly call. A raise tends to fold the hands you beat and keep the ones that beat you.";
@@ -211,6 +219,7 @@ export function tip(d) {
     return `A bet of ${best.allin ? "everything" : pct(size) + " of the pot"} with nothing pays for itself when they fold ${pct(size / (1 + size))} of the time. ${river ? "On the river that is all it can win by." : "Any chance to improve is extra."}`;
   }
   if (river) {
+    if (pair && !top && eq !== null && eq < 0.35) return "A weak pair still wins now and then by checking. Turn it into a bluff only when enough better hands fold.";
     if (eq !== null && eq < 0.2) return "Not every missed hand has to bluff the river. When the hands you want to fold will not, giving up is the cheapest choice.";
     return "On the river, bet only if worse hands call or better ones fold. When neither happens often enough, check and see who wins.";
   }
