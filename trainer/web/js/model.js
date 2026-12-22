@@ -150,7 +150,7 @@ export function attempt(d, i, extra = {}) {
     t: Date.now(), k: d.key, d: d.drill, s: d.street, c: d.hero.cards, b: d.board, p: d.seats[d.hero.seat].name,
     a: i, acts: d.acts.map((a) => a.t + (a.to ?? "") + (a.allin ? "!" : "")), f: d.freq.map((x) => Math.round(x * 100)), e: d.ev && d.ev.map((x) => Math.round(x * 100) / 100),
     g: g.grade, l: g.loss === null ? null : Math.round(g.loss * 1000) / 1000, pot: d.pot, n: d.title,
-    ...(d.street && margin(d) > 0.005 && { ac: Math.round(margin(d) * 1e4) / 1e4 }), ...(g.close && { cl: 1 }), ...extra,
+    ...(d.street && margin(d) > 0.005 && { ac: Math.round(margin(d) * 1e4) / 1e4 }), ...(g.close && { cl: 1 }), ...(d.hard !== undefined && { hd: d.hard }), ...extra,
   };
 }
 export const readAct = (s) => ({ t: s[0], to: s.length > 1 ? parseFloat(s.slice(1)) : undefined, allin: s.endsWith("!") });

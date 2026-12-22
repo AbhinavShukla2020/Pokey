@@ -39,7 +39,7 @@ const ANY = ["How do I choose between calling and folding?", "When should I bet 
 const LIVE = "How do I play against people who limp?";
 /** [{q, l}]: `l` is the habit a question comes from. */
 function starters(a) {
-  const own = a.leaks.map((l) => ({ l, q: ABOUT[`${l.focus?.place}-${l.focus?.act}`] || (l.id === "sizing" ? "How do I choose a bet size?" : null) })).filter((x) => x.q);
+  const own = a.leaks.map((l) => ({ l, q: ABOUT[`${l.focus?.place}-${l.focus?.act}`] || (l.id.startsWith("sizing") ? "How do I choose a bet size?" : null) })).filter((x) => x.q);
   const any = [...(/^live/.test(settings().stakes) ? [LIVE] : []), ...ANY].map((q) => ({ q }));
   return [...own, ...any].filter((x, i, l) => l.findIndex((y) => y.q === x.q) === i);
 }

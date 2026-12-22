@@ -14,14 +14,12 @@ import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, dri
 import { oneThing, plan as planDay } from "./daily.js";
 import { focus, nextUp } from "./next.js";
 import { questionOf, record } from "./range-questions.js";
+import { inOrder, nextCard } from "./review-cards.js";
 import { coachPanel, sessionPanel } from "./coach.js";
 import { hint } from "./why.js";
 import { preflop } from "./engine.js";
 import { acting, bigNow, pickSeats, preOpt, wantedSeats } from "./seats.js";
 
-const DAY = 864e5;
-/** Days until a missed idea comes back, one step further after each right answer. */
-const STEPS = [1, 3, 7, 16, 35];
 const RUN_MAX = 100; // answers per stored session document
 const AHEAD = 3; // decisions kept ready
 const GEAR = "M4 7h10M18 7h2M4 17h2M10 17h10M16 4.5v5M8 14.5v5";
@@ -56,28 +54,15 @@ function seg(opts, value, onPick, label) {
 /* ---------- missed spots ---------- */
 
 const cards = () => store.all("cards").filter((c) => c.attempt?.k);
-const dueCards = () => cards().filter((c) => (c.due || 0) <= Date.now()).sort((a, b) => a.due - b.due);
-/**
- * Keep a missed idea for later, or move a known one along. A right answer the player was unsure of stays where it is, or
- * comes back once if it was new; one missed while feeling sure starts over whatever it scored.
- */
+/** Missed ideas whose time has come, the most useful first (review-cards.js). `found`: what analyse() said, if it is at hand. */
+const dueCards = (found) => inOrder(cards().filter((c) => (c.due || 0) <= Date.now()), Date.now(), found);
+/** Keep a missed idea for later, or move a known one along. */
 function remember(d, a, score) {
   const id = d.card || cardId(a);
-  const was = store.get("cards", id);
-  const next = (box) => Date.now() + STEPS[box] * DAY - DAY / 6; // a little early, so the same hour next day counts
-  if (score < 60 || (score < 100 && (was || a.conf === "sure"))) {
-    store.put("cards", id, { attempt: was?.attempt || a, box: 0, due: next(0), seen: (was?.seen || 0) + 1 });
-    return "missed";
-  }
-  if (!was && a.conf === "unsure") {
-    store.put("cards", id, { attempt: a, box: 1, due: next(1), seen: 1 });
-    return "unsure";
-  }
-  if (!was || was.due > Date.now()) return null;
-  const box = (was.box || 0) + (a.conf === "unsure" ? 0 : 1);
-  if (box >= STEPS.length) store.remove("cards", id);
-  else store.put("cards", id, { attempt: was.attempt, box, due: next(box), seen: (was.seen || 0) + 1 });
-  return box >= STEPS.length ? "learned" : "kept";
+  const { card: c, say } = nextCard(store.get("cards", id), a, score);
+  if (say === "learned") store.remove("cards", id);
+  else if (say) store.put("cards", id, c);
+  return say;
 }
 
 /* ---------- keeping spots ready ---------- */
@@ -158,12 +143,13 @@ class Feed {
 /** The endless adaptive mix. */
 function mixFeed() {
   let pr = null;
+  let found = null;
   let n = 0;
   const recent = [];
   const used = new Set();
   const look = () => {
     const s = store.all("sessions");
-    pr = profile(s, analyse(s));
+    pr = profile(s, (found = analyse(s)));
   };
   const from = (list) => {
     const d = choose(pr, recent, list);
@@ -175,7 +161,7 @@ function mixFeed() {
     n++;
     // About one spot in six is an idea that was missed before and is due again.
     if (n % 6 === 4) {
-      const c = dueCards().find((x) => !used.has(x.id));
+      const c = dueCards(found).find((x) => !used.has(x.id));
       if (c) {
         used.add(c.id);
         const d = await similar(c.attempt, opt).catch(() => null);
@@ -566,8 +552,9 @@ function today() {
   const was = store.get("meta", "daily");
   if (was?.day === day() && Array.isArray(was.todo)) return was;
   const sessions = store.all("sessions");
-  const due = dueCards().filter((c) => !isWide(c.attempt));
-  const { todo, why } = planDay({ ...profile(sessions, analyse(sessions)), focus: focus()?.drill }, due, DRILLS, ALIKE);
+  const found = analyse(sessions);
+  const due = dueCards(found).filter((c) => !isWide(c.attempt));
+  const { todo, why } = planDay({ ...profile(sessions, found), focus: focus()?.drill }, due, DRILLS, ALIKE);
   const past = [...(was?.past || []), ...(was?.done ? [{ day: was.day, done: was.done, right: was.right, work: was.work?.drill }] : [])].slice(-60);
   return { kind: "daily", day: day(), size: todo.length, todo, done: 0, right: 0, why, repeats: todo.filter((x) => x.t === "card").length, past };
 }
