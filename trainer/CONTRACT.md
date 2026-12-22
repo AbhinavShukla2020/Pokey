@@ -33,6 +33,13 @@ file; each does some of the turn cards, and they only exchange messages (shared 
 hosted page cannot set). Where helpers cannot start, or fail, one worker does it all, more slowly. The engine is built for
 WebAssembly SIMD: Safari 16.4, Chrome 91, Firefox 89 or later.
 
+**Wide screens**: `css/desk.css` is linked last with `media="(min-width: 900px)"` and holds everything that is only for a computer: the
+control sizes for a mouse (36 px, `pointer: fine`; a tablet keeps 44), and from 981 px the layouts. Phone rules stay in the screens' own files.
+Screens that load their own stylesheet (`play`, `quickfire`, `more`) come after it, so rules for them there need a stronger selector.
+**The chart** (`js/grid.js`): a hand out of the range sinks into the page (`.off`), a hand folded 85% or more is pale (`.folds`; `loud: true` in
+a cell keeps it strong), a hand of which less than a third is left has an ink label (`.part`). Fills mixed with `var(--panel)` get the
+chart's own slate there. `test/theme/contrast.test.mjs` checks the labels, and that red-green and blue-blind players can tell the actions apart.
+
 Money is in big blinds. Preflop lines are arrays from the first player to act: `["f","f","f","r2.5","f","c"]`
 (`f` fold, `c` call or limp, `x` check, `r2.5` raise to, `a` all-in). 6-max seats: 0 SB, 1 BB, 2 UTG, 3 HJ, 4 CO, 5 BTN. At eight: 0 SB, 1 BB,
 2 UTG, 3 UTG1, 4 LJ, 5 HJ, 6 CO, 7 BTN; at seven without UTG1. A preflop answer is stored under `pf|line`, `pf|line|stack` or, at any table
