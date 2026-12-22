@@ -334,7 +334,7 @@ export function suggestions(ctx) {
   }
   if (g && g.score < 100) out.push("Make me a drill for spots like this");
   out.push("Show me a similar hand");
-  if (!many && d.street && d.street < 3) out.push(`Which ${STREETS[d.street + 1].toLowerCase()} cards are good for me?`, `Pick a ${STREETS[d.street + 1].toLowerCase()} card I can solve`);
+  if (!many && d.street && d.street < 3) out.push(`Pick a ${STREETS[d.street + 1].toLowerCase()} card I can solve`, `Which ${STREETS[d.street + 1].toLowerCase()} cards are good for me?`);
   if (d.toCall > 0 && d.street) out.push("What if the bet was bigger?");
   else if (d.street && d.acts.filter(isAggro).length > 1) out.push("How do I pick a bet size here?");
   out.push("How should I play my whole range here?", "What changes against loose, passive players?", "Make me a drill for spots like this", "Give me a rule of thumb I can remember");

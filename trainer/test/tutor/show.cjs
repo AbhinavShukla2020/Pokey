@@ -293,7 +293,7 @@ const shots = process.argv[2];
     await open(p, "Flop");
     await p.waitForSelector(".tchips button");
     const t = await p.locator(".tchips").innerText();
-    assert.match(t, /Show me BTN's range here/);
+    assert.match(t, /What does BTN bet with here/);
     assert.match(t, /Show me a similar hand/);
     assert.match(t, /turn card I can solve/);
   });
