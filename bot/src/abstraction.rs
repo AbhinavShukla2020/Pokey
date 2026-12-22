@@ -1,0 +1,237 @@
+//! Betting abstraction: which actions are considered at a decision, and which decisions share a
+//! strategy. The public key is computed from any real state, so odd bet sizes, stack depths and
+//! player counts met at the table still land on a trained entry.
+
+use crate::game::*;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Abs {
+    Fold,
+    Call,
+    /// The standard raise preflop; the small bet postflop.
+    Small,
+    /// A big (4bb+) open preflop; the large bet postflop.
+    Large,
+    AllIn,
+}
+
+pub const MAX_ACTS: usize = 5;
+
+#[derive(Clone, Copy, Debug)]
+pub struct Menu {
+    pub n: usize,
+    pub abs: [Abs; MAX_ACTS],
+    pub act: [Action; MAX_ACTS],
+}
+
+impl Menu {
+    fn push(&mut self, a: Abs, x: Action) {
+        self.abs[self.n] = a;
+        self.act[self.n] = x;
+        self.n += 1;
+    }
+    fn bits(&self) -> u64 {
+        self.abs[..self.n].iter().fold(0, |m, &a| m | 1 << a as u64)
+    }
+}
+
+/// Chips the player to act can actually win or lose from here: own stack, capped by the deepest
+/// live opponent.
+pub fn eff_behind(s: &State) -> i32 {
+    let p = s.to_act as usize;
+    let opp = (0..s.n as usize).filter(|&q| q != p && s.is_live(q)).map(|q| s.stack[q] + s.bet[q]).max().unwrap_or(0);
+    (s.stack[p] + s.bet[p]).min(opp)
+}
+
+/// Whether the player to act has position on `q` postflop.
+fn in_position(s: &State, q: u8) -> bool {
+    s.to_act > q
+}
+
+pub fn menu(s: &State) -> Menu {
+    let mut m = Menu { n: 0, abs: [Abs::Fold; MAX_ACTS], act: [Action::Fold; MAX_ACTS] };
+    let call = s.to_call();
+    if call > 0 {
+        m.push(Abs::Fold, Action::Fold);
+    }
+    m.push(Abs::Call, Action::Call);
+    if !s.can_raise() {
+        return m;
+    }
+    let eff = eff_behind(s);
+    let max = s.max_to();
+    let raise = |m: &mut Menu, a: Abs, to: i32, commit: f32| {
+        let to = to.max(s.cur_bet + s.min_raise);
+        if to < max && (to as f32) < commit * eff as f32 {
+            m.push(a, Action::RaiseTo(to));
+        }
+    };
+    if s.street == 0 {
+        let short = eff <= 2700;
+        match s.raises {
+            0 => {
+                let l = s.pf_limpers as i32;
+                let blind = s.to_act <= 1 && s.n > 2;
+                let std = if short { 210 } else if blind { 300 } else { 250 };
+                raise(&mut m, Abs::Small, std + l * if blind { 120 } else { 100 }, 0.4);
+                if !short {
+                    raise(&mut m, Abs::Large, 420 + l * 120, 0.4);
+                }
+            }
+            1 => {
+                let ip = in_position(s, s.pf_agg);
+                let x = match (ip, eff <= 5000) {
+                    (true, false) => 30,
+                    (false, false) => 40,
+                    (true, true) => 23,
+                    (false, true) => 27,
+                };
+                raise(&mut m, Abs::Small, s.cur_bet * (x + 9 * s.pf_callers as i32) / 10, 0.4);
+            }
+            r => {
+                let x = if in_position(s, s.pf_agg) { 22 } else { 24 };
+                if r <= 3 {
+                    raise(&mut m, Abs::Small, s.cur_bet * (x + 7 * s.pf_callers as i32) / 10, 0.4);
+                }
+            }
+        }
+        // Shoving is only sensible when it is not wildly oversized.
+        if eff <= s.cur_bet * 12 && (s.raises > 0 || eff <= 1600) {
+            m.push(Abs::AllIn, Action::RaiseTo(max));
+        }
+    } else {
+        let pot = (s.pot() + call) as f32;
+        let hu = s.live() == 2;
+        let size = |f: f32| s.cur_bet + (pot * f) as i32;
+        if s.raises == 0 {
+            if hu {
+                raise(&mut m, Abs::Small, size(if s.street == 1 { 0.33 } else { 0.5 }), 0.65);
+                raise(&mut m, Abs::Large, size(if s.street == 1 { 0.75 } else { 1.0 }), 0.65);
+            } else {
+                raise(&mut m, Abs::Small, size(0.5), 0.65);
+            }
+        } else if s.raises < 3 {
+            raise(&mut m, Abs::Small, size(0.75), 0.6);
+        }
+        let left = (eff - s.cur_bet) as f32;
+        if left <= pot * if hu { 2.3 } else { 1.3 } || m.act[m.n - 1] == Action::Call {
+            m.push(Abs::AllIn, Action::RaiseTo(max));
+        }
+    }
+    m
+}
+
+fn class(x: f32, cuts: &[f32]) -> u64 {
+    cuts.iter().take_while(|&&c| x > c).count() as u64
+}
+
+/// Seat label that lines up tables of different sizes: 0 = SB, 1 = BB, 2 = UTG .. 5 = BTN.
+/// Extra early seats at a full ring play as UTG; heads-up has its own two labels.
+fn label(s: &State, q: u8) -> u64 {
+    match (s.n, q) {
+        (_, NONE) => 7,
+        (2, 0) => 1,
+        (2, _) => 6,
+        (_, 0 | 1) => q as u64,
+        (n, q) => (q + 6).saturating_sub(n).max(2) as u64,
+    }
+}
+
+pub fn key(s: &State, m: &Menu) -> u64 {
+    let mut k = 1u64;
+    let mut put = |v: u64, bits: u32| {
+        debug_assert!(v < 1 << bits);
+        k = k << bits | v;
+    };
+    let p = s.to_act as usize;
+    let eff = eff_behind(s) as f32;
+    put(s.street as u64, 2);
+    put(m.bits(), 5);
+    if s.street == 0 {
+        put(label(s, s.to_act), 3);
+        put(s.raises.min(4) as u64, 3);
+        put(label(s, s.pf_opener), 3);
+        put(label(s, s.pf_agg), 3);
+        put(if s.raises >= 2 { label(s, s.pf_prev_agg) } else { 7 }, 3);
+        put(s.pf_role[p] as u64, 2);
+        put(s.pf_limpers.min(2) as u64, 2);
+        put(s.pf_callers.min(2) as u64, 2);
+        // Seats still to respond behind us, beyond what position already implies.
+        let live = (0..s.n as usize).filter(|&q| s.is_live(q) && s.acted >> q & 1 == 0 && q != p).count();
+        put(live.min(5) as u64, 3);
+        // Price: open size, then 3-bet+ size relative to the raise before it.
+        put(if s.raises == 0 { 0 } else { (s.pf_open_to - 100 * s.pf_limpers as i32 > 330) as u64 }, 1);
+        put(if s.raises < 2 { 0 } else { class(s.pf_ratio as f32, &[600.0]) }, 1);
+        put(class(eff, &[2700.0, 6500.0, 14000.0]), 2);
+    } else {
+        let call = s.to_call() as f32;
+        let pot = s.pot() as f32;
+        put((s.live() - 2).min(2) as u64, 2);
+        // Position: opponents still to act behind us in seat order.
+        let behind = (p + 1..s.n as usize).filter(|&q| s.can_act(q)).count();
+        put(behind.min(2) as u64, 2);
+        put(if call == 0.0 { 0 } else { 1 + class(call / (pot - call), &[0.42, 0.8, 1.3]) }, 3);
+        put(s.raises.min(3) as u64, 2);
+        let left = (eff - s.cur_bet as f32).max(0.0) / (pot + call);
+        put(class(left, &[0.0, 0.6, 1.3, 2.5, 4.5, 8.0, 14.0]), 3);
+        put(s.pf_raises.min(3) as u64, 2);
+        put(if s.prev_agg == NONE { 0 } else { 1 + (s.prev_agg as usize != p) as u64 }, 2);
+        put(if s.pf_agg == NONE { 0 } else { 1 + (s.pf_agg as usize != p) as u64 }, 2);
+        // Opener's range: early, late or blind.
+        put(match label(s, s.pf_opener) { 7 => 0, 2 | 3 => 1, 4 | 5 => 2, _ => 3 }, 2);
+    }
+    k
+}
+
+/// The menu entry closest to a real action, measured on a log scale for raise sizes.
+pub fn nearest(s: &State, m: &Menu, a: Action) -> usize {
+    match a {
+        Action::Fold => (0..m.n).find(|&i| m.abs[i] == Abs::Fold).unwrap_or(0),
+        Action::Call => (0..m.n).find(|&i| m.abs[i] == Abs::Call).unwrap(),
+        Action::RaiseTo(x) => {
+            let base = if s.street == 0 { 0.0 } else { (s.pot() + s.to_call()) as f32 * 0.5 - s.cur_bet as f32 };
+            let f = |v: i32| (v as f32 + base).max(1.0).ln();
+            let cap = eff_behind(s);
+            (0..m.n)
+                .filter_map(|i| match m.act[i] {
+                    Action::RaiseTo(y) => Some((i, (f(x.min(cap)) - f(y.min(cap))).abs())),
+                    _ => None,
+                })
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|x| x.0)
+                .unwrap_or_else(|| (0..m.n).find(|&i| m.abs[i] == Abs::Call).unwrap())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rng::Rng;
+    use std::collections::HashMap;
+
+    /// Every menu action is legal, and the key always determines the menu's shape.
+    #[test]
+    fn menus_are_legal_and_keys_consistent() {
+        let mut r = Rng::new(3);
+        let mut seen: HashMap<u64, u64> = HashMap::new();
+        for it in 0..300_000 {
+            let n = 2 + r.below(8);
+            let mut s = State::new(&vec![[10000, 4000, 2000, 20000][it % 4]; n]);
+            while !s.done {
+                let m = menu(&s);
+                assert!(m.n >= 1);
+                for &a in &m.act[..m.n] {
+                    assert_eq!(s.legalize(a), a, "{s:?}");
+                }
+                assert_eq!(*seen.entry(key(&s, &m)).or_insert(m.bits()), m.bits());
+                for i in 0..m.n {
+                    assert_eq!(nearest(&s, &m, m.act[i]), i);
+                }
+                s.apply(m.act[r.below(m.n)]);
+            }
+        }
+        println!("{} public keys", seen.len());
+        assert!(seen.len() < 400_000);
+    }
+}

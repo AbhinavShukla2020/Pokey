@@ -1,0 +1,24 @@
+[package]
+name = "pokey-bot"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "pokey_bot"
+
+[[bin]]
+name = "pokey-bot"
+path = "src/main.rs"
+
+[dependencies]
+rayon = "1"
+flate2 = "1"
+
+[profile.release]
+opt-level = 3
+debug = 1
+codegen-units = 4
+lto = "thin"
+
+[profile.test]
+opt-level = 3
