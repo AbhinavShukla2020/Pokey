@@ -110,9 +110,10 @@ Ids may contain only letters, digits, `-` and `_`. Never rename kinds or fields:
 ## Look and voice
 
 * Use the tokens and components in `css/app.css` (`.btn`, `.btn.main`, `.seg`, `.chip-btn`, `.panel`, `.tag`, `.cols`, `.head`, `.mix`, `.act`, `.grid13`, `.load`, `.bar`). Add only what is missing to your own css file.
-* The idea is a table at night: warm charcoal (or, by day, pale stone) surfaces and one lit petrol table, the only rich colour. Neutral things stay neutral. Fold blue, call green and bet reds are data colours, appear only on actions, and all carry white text.
+* The idea is a precise, light instrument: cool near-white ground, white surfaces, ink text, thin lines, very soft shadows, one accent (petrol, `--brand`) and one table in the same hue. Light is the default; `settings().theme` is `"light"`, `"dark"` or `"device"`. Fold blue, call green and bet reds are data colours, appear only on actions, and all carry white text.
+* Use tokens, never a raw colour. Surfaces: `--bg` ground, `--panel` white surface on it, `--raise` control on a surface, `--tint` quiet fill (chosen row, track of a segmented control, code). Lines: `--line` hairline, `--edge` border of a control (3:1). Charts: `--mute` quiet bars, `--track` empty part of a bar or ring. Shadows: `--sh1` on surfaces, `--sh2` on what floats. `--veil` behind a dialog.
 * `.split` with `.split-side` is the full-height desktop layout: a stage on the left, reading matter on the right. `pokerTable` fills whatever box it is given (it measures its own container), so set a height, never a scale. `tableTop()` draws an empty table for artwork, `motif(drill)` (`js/motif.js`) a small drawing of a drill, `.bignums` large figures, `.land` the entrance of an answer.
-* Headings and figures use `--disp`, text `--body`. `.grid13` is a dark board in both themes.
+* Headings and text use `--body`, figures, cards and dense labels `--disp`. `.grid13` is a dark board in both themes.
 * Phone first: must work one-handed at 390 px wide (primary buttons reachable at the bottom, 44 px targets, no sideways page scroll at 360 px) and use the width well at 1280 px. Light and dark both. Keyboard shortcuts on desktop.
 * No tracked capitals, eyebrows, emoji, accent bars on cards, gradients for decoration, or boxes inside boxes. Sentence case.
 * Copy is short, plain and exact, for someone who plays NL2-NL50. Say "solver" or "GTO", never invent statistics, users or testimonials. Empty states say what to do next. No em dashes.

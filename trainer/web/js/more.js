@@ -48,6 +48,7 @@ function stakesRow() {
   return h("label.mo-row", name("Your stakes", "For the tutor's advice. The solver plays the same everywhere."), pick);
 }
 const settingsPart = () => [
+  group("Look", h("div.mo-row.mo-wide", name("Theme"), seg([["light", "Light"], ["dark", "Dark"], ["device", "Match my device"]], settings().theme, (v) => setSetting("theme", v), "Theme"))),
   group("Your game", goalRow(), stakesRow()),
   group("While you practise",
     h("div.mo-row.mo-wide", name("Time to decide"), seg([[0, "None"], [10, "10 s"], [20, "20 s"], [30, "30 s"]], settings().timer, (v) => setSetting("timer", v), "Time to decide")),

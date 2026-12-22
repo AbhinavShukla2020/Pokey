@@ -2,6 +2,7 @@
 import { h, fill } from "./util.js";
 import * as store from "./store.js";
 import { engine } from "./engine.js";
+import { applyTheme } from "./settings.js";
 
 // One set: 24 px, 1.7 px round strokes, closed shapes so the current page can be filled in.
 const ICONS = {
@@ -152,6 +153,7 @@ function shell() {
   };
   draw();
   store.watch(draw);
+  store.watch(applyTheme);
   fill(document.getElementById("app"),
     h("aside", { id: "rail" },
       h("a.brand", { href: "#home" }, h("span.logo", { "aria-hidden": "true" }, h("i"), h("i")), "Pokey"),
@@ -162,6 +164,7 @@ function shell() {
 
 shell();
 store.open();
+applyTheme();
 engine().ready.catch(() => {});
 export { SCREENS };
 addEventListener("click", follow, true);
