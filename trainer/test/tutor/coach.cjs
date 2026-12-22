@@ -350,6 +350,29 @@ const claude = (opt) => {
     assert.equal(await p.locator(".hs-versions button").count(), 2);
   });
 
+  await test("undo takes back cards and actions; the overview steps to a decision", { at: "#tutor", claude: null }, async (p) => {
+    await p.click("text=Tap it in");
+    const undo = p.locator(".hb-foot .ticon");
+    assert.equal(await undo.isDisabled(), true);
+    for (const [r, s] of [["A", "hearts"], ["K", "diamonds"]]) {
+      await p.locator(".hb .ranks button", { hasText: new RegExp(`^${r}$`) }).click();
+      await p.click(`.hb .suits [aria-label=${s}]`);
+    }
+    await p.click("text=Everyone folds to you");
+    assert.match(await p.text(".hb-turn"), /Your turn/);
+    await undo.click();
+    assert.match(await p.text(".hb-turn"), /to act/);
+    await undo.click();
+    assert.match(await p.text(".hb-turn"), /Pick your two cards/);
+    await p.evaluate(async () => {
+      const [{ go }, { blank }, { parse }] = await Promise.all(["app", "hand", "cards"].map((f) => import(`/js/${f}.js`)));
+      document.querySelector(".hb [aria-label=Close]")?.click();
+      go("tutor", { hand: blank({ n: 6, hero: 5, cards: parse("AhKd"), sb: 1, bb: 2, board: parse("Ks8c5h2s"), acts: ["f", "f", "f", "r2.5", "f", "c", "x", "x", "x", "b2.75", "c"] }) });
+    });
+    await p.click(".ho li:nth-child(1) button");
+    assert.match(await p.text(".hs-step"), /Preflop.*You raise/);
+  });
+
   await test("words: checked, corrected once, shown back, then used", { at: "#tutor", claude: { wait: 20 } }, async (p) => {
     const hand = { players: 8, stakes: { sb: 1, bb: 2, currency: "$", live: true }, unit: "$", hero: "BTN", cards: "AKs", stacks: { all: 300 }, board: "Kd8c5h", actions: [{ street: "preflop", seat: "HJ", action: "raise", to: 10 }, { street: "preflop", seat: "BTN", action: "call" }, { street: "preflop", seat: "BB", action: "call" }, { street: "flop", seat: "HJ", action: "bet", to: 15 }, { street: "flop", seat: "BTN", action: "call" }], assumed: ["8 players"] };
     await p.evaluate((x) => (window.words = [JSON.stringify({ ...x, hero: "MOON" }), "```json\n" + JSON.stringify(x) + "\n```"]), hand);

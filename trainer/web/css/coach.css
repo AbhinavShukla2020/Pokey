@@ -89,7 +89,7 @@
 .hb-part{display:grid;gap:10px;min-width:0}.hb h3{font-size:19px}
 .hb-foot{display:flex;align-items:center;gap:10px;padding:8px 18px calc(10px + var(--safe)) 10px}.hb-foot p{margin:0;flex:1;font-size:15px;line-height:1.3}.hb-foot .main{min-height:48px}.hb-foot .main:only-child{margin-inline-start:auto}.hb-foot .ticon[disabled]{opacity:.3}
 .hb summary{cursor:pointer;min-height:44px;align-content:center}.hb-set{display:grid;gap:12px}.hb-row{display:grid;gap:5px;min-width:0}.hb-label{color:var(--soft);font-size:14px}.hb-row .seg button{flex:1;padding-inline:8px}.hb-row .wrap{gap:6px}
-.hb-two{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.hb-two .seg button{padding-inline:12px}.hb-field{display:grid;gap:4px}.hb-field span{color:var(--soft);font-size:14px}.hb-stacks{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
+.hb-two{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.hb-two .seg button{flex:1 1 auto;padding-inline:12px}.hb-field{display:grid;gap:4px}.hb-field span{color:var(--soft);font-size:14px}.hb-stacks{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
 .hb-street{display:grid;gap:8px}.hb-street+.hb-street{padding-top:12px;border-top:1px solid var(--line)}.hb-line{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}.hb-line>b{min-width:58px}
 .hb-acts{display:flex;flex-wrap:wrap;gap:6px}.hb-act{border:0;background:var(--panel);border-radius:8px;min-height:44px;padding:6px 12px;cursor:pointer;font-size:15px}.hb-act:hover{background:var(--tint)}.hb-act.me{background:var(--key);color:var(--onkey);font-weight:700}
 .hb .pad{max-width:none}.hb .pad button{min-height:48px;font-size:18px}
@@ -105,11 +105,17 @@
 @media(min-width:981px){.hb.two{width:min(1080px,94vw);height:min(760px,94dvh);display:grid;grid-template-columns:minmax(0,1fr) 440px;grid-template-rows:auto minmax(0,1fr) auto auto}.hb.two>*{grid-column:2}.hb.two>.hb-view{display:block;grid-area:1/1/5/2}.hb-view .felt{height:100%;aspect-ratio:auto;border-radius:0}}
 @media(max-width:760px){.hb-over{place-items:end stretch}.hb{height:100dvh;max-height:none;border-radius:0;width:100%}.hb-body{padding:10px 14px 16px}.hb-pad{padding:10px 14px}.hb-foot{padding-inline:6px 14px}.hb-head{padding-block:4px}}
 /* a short phone keeps the figures and lets the words go */
-@media(max-width:760px) and (max-height:700px){.hs-say small{font-size:13px}.hs-table{display:none}.hs:not(.small,.is-spot) .hs-top{display:flex}.hs:not(.small) .hs-top .cards{display:inline-flex}.hs:not(.small) .hs-pot{display:inline}.hs-more{gap:9px}.co-lead{font-size:17px}.tf-felt .felt{height:190px}}
+@media(max-width:760px) and (max-height:700px){.hs-say small{font-size:13px}.hs-table{display:none}.hs:not(.small,.is-spot) .hs-top{display:flex}.hs:not(.small) .hs-top .cards{display:inline-flex}.hs:not(.small) .hs-pot{display:inline}.hs-more{gap:9px}.co-lead{font-size:17px}.tf-felt .felt{height:178px}.tf-felt .mine .card{--w:40px}.tf-felt .board .card{--w:34px}.tf-bar{padding-bottom:6px}.docked .tf-stage{margin-top:-8px}.tf-dock{gap:10px;padding-top:14px}.tf-dock .btn{min-height:48px}
+.hs.is-spot:not(.small) .hs-top{position:static}.hs.is-spot:not(.small) .hs-top .hs-seat{display:inline}.hs.is-spot:not(.small) .hs-step{padding:0}}
 /* once answered, the reasons matter more than the table */
 @media(max-width:980px){.pr.done{--felt:clamp(188px,calc(100dvh - var(--navh) - 540px),420px)}
 /* what runs on under the buttons fades out instead of being cut through a line */
-.pr.done .pr-dock::before{content:"";position:absolute;inset:-26px 0 100%;background:linear-gradient(transparent,var(--bg));pointer-events:none}}
+.pr.done .pr-dock::before{content:"";position:absolute;inset:-26px 0 100%;background:linear-gradient(transparent,var(--bg));pointer-events:none}
+.pr.done .pr-dock::after{content:"";position:absolute;inset:100% 0 -14px;background:var(--bg);pointer-events:none}}
 @media(max-width:760px){.pr.done .mine .card{--w:46px}.pr.done .board .card{--w:38px}}
+@media(max-width:760px) and (max-height:700px){.pr.done .mine .card{--w:38px}.pr.done .board .card{--w:32px}}
 /* room for the hint before an answer */
 @media(max-width:980px){.pr:not(.done,.over){--felt:clamp(232px,calc(100dvh - var(--navh) - 444px),760px)}.pr-wait:has(.pr-clue p) .bignums{display:none}}
+/* on a low table the pot shows above the player's cards; the backs of the other cards give way to the board */
+@media(max-width:760px) and (max-height:700px){.tf-felt .middle{bottom:38%}.pr.done .middle{bottom:24%;padding-inline-end:36px;display:flex;flex-direction:row-reverse;justify-content:center;align-items:center;gap:8px}.pr.done .pot{display:grid;justify-items:center;line-height:1.1}.pr.done .seat:not(.hero) .cards{display:none}}
+@media(max-width:760px) and (max-height:700px){.pr.done .felt:has(.board .deal:nth-child(4)) .seat.out:not(.top){display:none}.pr.done .board:has(.deal:nth-child(4)) .card{--w:29px}.pr.done .middle:has(.deal:nth-child(4)){padding:0 12px 0 0;gap:6px}.pr.done .board:has(.deal:nth-child(5)) .card{--w:27px}}

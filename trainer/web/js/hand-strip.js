@@ -130,7 +130,7 @@ export function handStrip(chat, { onEdit, onWhatIf }) {
         h("div.hs-dock",
           x && h("div.hs-say", { role: "status" },
             h("p", mark && h("b.hs-mark", { class: mark.tone }, mark.text + ". "),
-              done ? h("small.soft", x.from === "sampled" ? "Estimate. " : "", howSure(x, hand), x.why ? " " + x.why : "") : h("span.soft", x.state === "wait" ? (solve.busy ? solve.busy + "." : "Waiting for the solver.") : x.why))),
+              done ? h("small.soft", x.from === "sampled" && !/estimate/i.test(howSure(x, hand)) ? "Estimate. " : "", howSure(x, hand), x.why ? " " + x.why : "") : h("span.soft", x.state === "wait" ? (solve.busy ? solve.busy + "." : "Waiting for the solver.") : x.why))),
           done && tiles(tilesFor(hand, x)),
           x?.state === "wait" && h("div.acts.hs-wait", { "aria-hidden": "true" }, h("i"), h("i"), h("i")),
           !x && h("div.hs-idle", h("p.soft", solve.busy ? { role: "status", class: "hs-busy" } : {}, solve.busy ? solve.busy + "." : next ? "Step to one of your decisions to see what the solver does." : "You have no decision in this hand yet."),
