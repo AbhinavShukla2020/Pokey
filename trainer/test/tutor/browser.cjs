@@ -101,7 +101,7 @@ const shots = process.argv[2];
     const saved = await p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("pokey:chats")).map((k) => JSON.parse(localStorage[k])));
     assert.equal(saved.length, 1);
     assert.equal(saved[0].turns.length, 4);
-    assert.equal(saved[0].attempt.g, "blunder");
+    assert.equal(saved[0].attempt.g, "mistake");
     // Reload, find it again, go on.
     await p.reload();
     await p.evaluate(async () => (await import("/js/tutor.js")).openChats());
