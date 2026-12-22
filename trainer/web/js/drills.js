@@ -200,11 +200,16 @@ async function solved(tree, steps, { now, onProgress, signal } = {}) {
   for (let go = 0; ; go++) {
     if (signal?.aborted) throw new Error("cancelled");
     while (!now && urgent > 0) await sleep(60);
+    // Whoever gives up on a spot also frees the solver at once.
+    const drop = () => stopSolve();
+    signal?.addEventListener("abort", drop, { once: true });
     try {
       return await tree.node(steps, onProgress);
     } catch (e) {
       if (!/stopped/.test(e.message) || go > 8 || signal?.aborted) throw e;
       await sleep(now ? 30 : 250);
+    } finally {
+      signal?.removeEventListener("abort", drop);
     }
   }
 }
@@ -569,7 +574,7 @@ const ALL = [
   pre("short", "Short stacks", 0.4, "40 and 20 bb deep: opens, defences and shoves.", (l) => !["squeeze", "vs_4bet", "vs_limp"].includes(l.spot), { stacks: [40, 20] }),
 ];
 /** Drills that are easy to confuse; the mix likes to put them next to each other. */
-const ALIKE = [["open", "limpers", "blinds"], ["bb-defend", "vs-open", "squeeze"], ["vs-3bet", "vs-4bet"], ["cbet-ip", "cbet-oop", "3bet-pots"], ["vs-cbet", "vs-raise", "turn-defence"], ["turn-barrel", "turn-probe"], ["river-call", "river-bet"]];
+export const ALIKE = [["open", "limpers", "blinds"], ["bb-defend", "vs-open", "squeeze"], ["vs-3bet", "vs-4bet"], ["cbet-ip", "cbet-oop", "3bet-pots"], ["vs-cbet", "vs-raise", "turn-defence"], ["turn-barrel", "turn-probe"], ["river-call", "river-bet"]];
 
 /** Does the solver take this flop the way the plan needs often enough? Judged from the overview in the index. */
 function played(plan, e, p) {
@@ -813,6 +818,20 @@ export async function replay(a, how = {}) {
   };
   return how.background ? inLane(() => run(false)) : first(() => run(true));
 }
+/** Is a stored answer from a pot with a 3-bet from a blind, where the ranges are not trusted yet? */
+export function isWide(a) {
+  const [id, path = ""] = String(a?.k || "").split("|");
+  if (id === "pf") return blindThreeBet(path.split(" "));
+  const line = id.startsWith("f:") ? id.split(":")[1].split("-") : FLOPS.find((e) => e.id === id)?.line;
+  return !!line && blindThreeBet(line);
+}
+/** A spot to ask about whole ranges: any decision with a solved flop on hand, or before the flop without one. */
+export async function rangeSpot(opt = {}) {
+  await opened;
+  const d = { id: "ranges", plan: { street: [1], facing: pick(["check", "check", "bet"]), pots: ["raised pot", "3-bet pot", "limped pot"] } };
+  if (sidesNow(d, opt).length && !(Math.random() < 0.2)) return deal(d, opt);
+  return preflopDeal({ id: "ranges", lines: LINES.filter((l) => l.spot === "rfi" || l.spot === "vs_open"), stacks: [100] }, opt);
+}
 /** The document id under `cards` for a missed spot. Suits do not matter before the flop. */
 export const cardId = (a) => `${a.k}-${a.s ? cardsText(a.c) : className(classOf(...a.c))}`.replace(/\./g, "p").replace(/[^A-Za-z0-9_-]+/g, "_").slice(0, 120);
 
@@ -943,7 +962,7 @@ function playFrom(entry, p, hc, at) {
       if (i < 0) i = q.indexOf(Math.max(...q));
     }
   };
-  const hand = { entry, hero: p, state: null, busy: false };
+  const hand = { entry, hero: p, state: null };
   let ahead = null;
   let think = null;
   const prepare = () => {
@@ -961,19 +980,13 @@ function playFrom(entry, p, hc, at) {
     const at = hand.state;
     const fresh = () => first(() => onward(at.steps, i, at.w, { now: true, onProgress, signal: abort.signal }));
     if (ahead && ahead.i !== i) think.abort();
-    hand.busy = true;
-    try {
-      hand.state = await (ahead?.i === i ? ahead.job.catch(fresh) : fresh());
-    } finally {
-      hand.busy = false;
-    }
+    hand.state = await (ahead?.i === i ? ahead.job.catch(fresh) : fresh());
     prepare();
     return hand.state;
   };
   hand.stop = () => {
     abort.abort();
     think?.abort();
-    if (hand.busy) stopSolve(); // nobody waits for this street any more, so the solver is free for the next spot
   };
   hand.begin = async (onProgress) => {
     hand.state = await first(() => onward([], null, null, { now: true, onProgress }));
@@ -1006,8 +1019,13 @@ export function profile(sessions, found) {
   const tend = {};
   for (const t of found?.tendencies || []) if (t.over) tend[t.id] = t.over;
   const boost = {};
+  const scores = {};
+  for (const id of new Set(all.map((h) => h.d))) {
+    const l = all.filter((h) => h.d === id).slice(-150);
+    scores[id] = Math.round(100 * (1 - sum(l.map((h) => h.lost)) / l.length));
+  }
   for (const l of found?.leaks || []) if (l.drill) boost[l.drill] = Math.max(boost[l.drill] || 0, Math.min(1, l.weight / 6));
-  return { hands: all.length, score, level: last.length < 15 ? 1.6 : score < 72 ? 1 : score < 88 ? 2 : 3, drills: group((h) => h.d), pos: group((h) => h.p), street: group((h) => h.s), tend, boost };
+  return { hands: all.length, score, level: last.length < 15 ? 1.6 : score < 72 ? 1 : score < 88 ? 2 : 3, drills: group((h) => h.d), pos: group((h) => h.p), street: group((h) => h.s), tend, boost, scores };
 }
 /** Pick the next drill: how often it comes up and how big the pot is, times how much the player gets wrong. */
 export function choose(pr, recent = [], from = DRILLS) {
@@ -1037,7 +1055,7 @@ const pairs = (r) => {
   return out;
 };
 /** Shares of a range: two pair or better, top pair or overpair, draws, weaker pairs, nothing. */
-function makeup(reach, board) {
+export function makeup(reach, board) {
   const m = { strong: 0, top: 0, pair: 0, draw: 0, air: 0 };
   let tot = 0;
   reach.forEach((w, c) => {
