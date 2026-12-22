@@ -130,7 +130,7 @@ test("plan: changes when results change, and says why", () => {
   assert.equal(P.outdated(p, w), null);
   assert.match(P.outdated(p, { ...w, now: NOW + 9 * 864e5 }), /week has passed/);
   const fixed = [...bad, ...Array.from({ length: 160 }, (_, i) => turn({ t: NOW + 2000 + i, a: 1, g: "best", l: 0 }))];
-  assert.match(P.outdated(p, world(fixed)), /no longer stands out/);
+  assert.match(P.outdated(p, world(fixed)), /no longer (stands out|a weak spot)/);
   const n = P.nextPlan(p, world(fixed), "why");
   assert.equal(n.note, "why");
   assert.equal(n.past[0].title, "Turn barrels");

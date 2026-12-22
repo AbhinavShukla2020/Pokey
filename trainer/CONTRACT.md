@@ -83,7 +83,14 @@ chart is out of order by more than `ROUGH` (`disorder` in `tutor-facts.js`) is n
   decision and always says which part of the solver answered and how exact it is. `go("tutor", {hand})` opens a chat about one.
 * Chats are drawn only through `bubble` and `liveView` in `js/tutor.js`, so anything added there shows everywhere.
 * `js/leaks.js` (tutor): `analyse(sessions) -> {hands, score, evLost, byDrill, leaks: [{id, title, detail, drill, weight, n}], trend}`.
-  Pure functions, no DOM.
+  Pure functions, no DOM. `leaks` holds proven weaknesses only; `signs` what may become one (used to deal more such spots, always worded as unproven);
+  `fixed` former ones that clearly went away; `moods` haste and late hours. Each leak has `sure`, `fix`, `topic`, `drills`.
+* `js/patterns.js` decides what is proven: a kind of mistake made clearly more often than the player's others, spots of the same price compared.
+  `compareSets(now, before)` compares like with like; use it wherever the app says better or worse, never two plain averages.
+  A new habit to look for is one entry in `LIST`. After any change there run `node trainer/test/progress/run.mjs 20 28 40` (players with known
+  habits, about ten minutes) and compare how often it finds them and how often it claims something that is not there; `players.test.mjs` is the short version.
+  Larger pools of spots: `deal-pool.mjs`. `WEB=<other copy>/web/js/` measures another version.
+* `js/review-cards.js`: `nextCard` (when a missed idea comes back) and `inOrder` (which of those due comes first: what belongs to a weakness, then what cost most).
 * `go("practice", {spot})` deals a stored answer's spot unanswered, then others like it.
 * `go("practice", {mode})`: `"daily"` (today's session), `"ranges"` (questions about whole ranges), `"endless"`, `"review"`, `"hand"`.
 * `js/flop-pool.js` (practice): flops solved on this device for any seats and stacks, kept in IndexedDB `pokey-flops` (at most 48, dropped when the preflop
@@ -158,7 +165,7 @@ Placeholder heights live in `HOLES` in tutor-show.js: change one with the matchi
 ## Stored documents (`store.put(kind, id, doc)`)
 
 * `sessions/<uid>`: `{start, drill, mode, hands: [attempt...]}` one per practice run, written as it goes. At most 100 hands each.
-  Optional in an attempt: `ac` (how exact its solution was, share of the pot), `cl` 1 (a close decision), `sm` 1 (answered without a size), `late` 1 (time ran out).
+  Optional in an attempt: `ac` (how exact its solution was, share of the pot), `cl` 1 (a close decision), `sm` 1 (answered without a size), `late` 1 (time ran out), `hd` 0 to 2 (how near a change of plan the hand was dealt), `ms` (time to answer).
   Optional in a session: `asks: [{t, y, k, p, n, a, r, ok, ms}]`, answers to questions about ranges; they are not hands and no average counts them.
 * `meta/daily`: `{kind, day, size, todo, done, right, why, repeats, work: {drill, text}, past: [{day, done, right, work}]}`.
 * `cards/<key+cards>`: spaced repetition of missed spots: `{attempt, box, due, seen}`.

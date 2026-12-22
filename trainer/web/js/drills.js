@@ -19,7 +19,7 @@ import { MATCHUPS, anyBoard, canon, depthOf, entryFor, flopOf, kept, lineFor, li
 import { acting, bigNow, bigTables, blindThreeBet, linesOf, preKey, preOpt, readPreKey, seatsFor } from "./seats.js";
 import { parseRange } from "./theory.js";
 import { ROUGH, outOfOrder, disorder } from "./tutor-facts.js";
-import { drillNames, flatten, handKind } from "./leaks.js";
+import { drillNames, drillWeights, flatten, handKind } from "./leaks.js";
 import * as store from "./store.js";
 import { MULTI_DRILLS, replayMulti, similarMulti, stockMulti } from "./multiway.js";
 
@@ -639,7 +639,7 @@ export const bigReady = () => bigTables().then((ok) => {
   if (ok) for (const d of ALL) if (d.least && !DRILLS.includes(d)) DRILLS.splice(DRILLS.findIndex((x) => ALL.indexOf(x) > ALL.indexOf(d)), 0, d);
   return ok;
 }, () => false);
-for (const d of ALL) drillNames.set(d.id, d.name);
+for (const d of ALL) drillNames.set(d.id, d.name), drillWeights.set(d.id, d.weight || 0.5);
 
 /** Saved custom drills, newest first. */
 export const customDrills = () => store.all("meta").filter((m) => m.kind === "drill" && m.spec && m.id.startsWith("drill-"))
@@ -1052,7 +1052,9 @@ export function profile(sessions, found) {
   const last = all.slice(-60);
   const score = last.length ? 100 * (1 - sum(last.map((h) => h.lost)) / last.length) : null;
   const tend = {};
-  for (const t of found?.tendencies || []) if (t.over) tend[t.id] = t.over;
+  // Clear weaknesses first; an early sign is enough to deal more such spots, which is how it gets proven or cleared.
+  const known = [...(found?.leaks || []), ...(found?.signs || [])];
+  for (const l of known) if (l.focus?.act && l.focus.place) tend[l.focus.place] ??= l.focus.act;
   const boost = {};
   const scores = {};
   for (const id of new Set(all.map((h) => h.d))) {
@@ -1062,7 +1064,10 @@ export function profile(sessions, found) {
   // Until there are answers enough, the starting check (check.js) says how hard to begin and what to lean on.
   const began = store.get("meta", "check");
   if (all.length < 40) for (const id of began?.missed || []) boost[id] = 0.5;
-  for (const l of found?.leaks || []) if (l.drill) boost[l.drill] = Math.max(boost[l.drill] || 0, Math.min(1, l.weight / 6));
+  known.forEach((l, i) => {
+    const much = (l.sure === "early" ? 0.5 : 1) * (i ? 0.7 : 1);
+    for (const id of l.drills?.length ? l.drills : [l.drill]) if (id) boost[id] = Math.max(boost[id] || 0, much);
+  });
   return { hands: all.length, score, level: last.length < 15 ? began?.level || 1.6 : score < 72 ? 1 : score < 88 ? 2 : 3, drills: group((h) => h.d), pos: group((h) => h.p), street: group((h) => h.s), tend, boost, scores };
 }
 /** Pick the next drill: how often it comes up and how big the pot is, times how much the player gets wrong. */

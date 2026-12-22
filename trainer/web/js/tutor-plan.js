@@ -5,6 +5,7 @@
 //          ticked: {stepId: time}, note, past: [{title, made, done, of}], words}
 import { sum } from "./util.js";
 import { flatten } from "./leaks.js";
+import { compareSets } from "./patterns.js";
 import { LESSONS, lesson } from "./lessons.js";
 import { topic, topicOfDrill, topicOfSpot } from "./tutor-topics.js";
 import { combo, classOf, className, prettyAll } from "./cards.js";
@@ -24,6 +25,8 @@ export function studyOf(a, flops = []) {
   if (!flops.some((x) => x.id === id)) return null;
   return { mode: "flops", id, steps: rest.split(".").filter(Boolean).map((s) => (/^\d+$/.test(s) ? +s : s)), ...(a.c?.length === 2 && { combo: combo(...a.c) }) };
 }
+/** Why a finding is the focus: what happens, how sure that is, and one thing to do about it. */
+const saysOf = (l) => (l.sure === "early" ? `This may be a habit, but there are too few spots to be sure: ${l.title[0].toLowerCase()}${l.title.slice(1)}. ${l.detail.replace(/ That is an early sign.*$/, "")} This week's spots will show whether it is real.` : `${l.title}. ${l.detail}${l.fix ? ` ${l.fix}` : ""}`).replace(/\s+/g, " ");
 /** A spot worth looking at when the player has no mistake of their own on the idea. */
 const LOOK = {
   opening: ["", "UTG first in, then step through the seats"], ranges: ["f f f", "BTN first in"], "bb-defence": ["f f f r2.5 f", "BB against a BTN open"], threebet: ["f f r2.5", "BTN against a CO open"],
@@ -39,8 +42,9 @@ const LOOK = {
 export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due = 0, drills = null, now = Date.now(), avoid = null, wish = null, check = null }) {
   const all = flatten(sessions);
   const can = (id) => !drills || drills.has(id);
-  const about = (l) => topicOfDrill(l.drill) || topicOfSpot(l.focus && { s: l.focus.street, k: l.focus.key, p: l.focus.pos });
-  const list = a.leaks.map((l) => ({ l, t: about(l) })).filter((x) => x.t && x.t.drills.some(can));
+  const about = (l) => topic(l.topic) || topicOfDrill(l.drill) || topicOfSpot(l.focus && { s: l.focus.street, k: l.focus.key, p: l.focus.pos });
+  // A clear weakness first. Without one, an early sign: playing more such spots is how it is proven or cleared.
+  const list = [...a.leaks, ...(a.signs || [])].map((l) => ({ l, t: about(l) })).filter((x) => x.t && x.t.drills.some(can));
   const pick = list.find((x) => x.t.id !== avoid) || list[0];
   let t = pick?.t;
   let why;
@@ -50,16 +54,16 @@ export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due 
   const same = wished && list.find((x) => x.t.id === wished.id);
   if (wished) {
     t = wished;
-    why = `You chose this as your goal in Progress${wish.name ? `: ${wish.name[0].toLowerCase()}${wish.name.slice(1)}` : ""}.${same ? ` ${same.l.title}: ${same.l.detail}` : ""}`.replace(/\s+/g, " ");
+    why = `You chose this as your goal in Progress${wish.name ? `: ${wish.name[0].toLowerCase()}${wish.name.slice(1)}` : ""}.${same ? ` ${saysOf(same.l)}` : ""}`.replace(/\s+/g, " ");
   } else if (hint) {
     t = hint;
     why = `You missed a spot of this kind in the starting check. That is a hint, not proof, so the plan changes once your results say more.`;
-  } else if (pick) why = `${pick.l.title}: ${pick.l.detail}`.replace(/\s+/g, " ");
+  } else if (pick) why = saysOf(pick.l);
   else {
     // Nothing stands out: go on with the course.
     t = LESSONS.filter((l) => !lessons[l.id]).map((l) => topicOfLesson(l, can)).find((x) => x && x.id !== avoid) || topic("turn-barrel");
     if (!t.drills.some(can)) t = topic("opening");
-    why = all.length < 30 ? `You have ${many(all.length, "answer")} so far, too few to show a habit. This week follows the course, and the plan changes once your results say more.` : "No habit stands out in your results, so this week goes on with the course.";
+    why = all.length < 30 ? `You have ${many(all.length, "answer")} so far, too few to show a habit. This week follows the course, and the plan changes once your results say more.` : all.length < 250 ? `No habit stands out in ${many(all.length, "answer")} so far. This week goes on with the course, and the plan changes once your results say more.` : "No habit stands out in your results: your mistakes are spread evenly. So this week goes on with the course.";
   }
   const lead = wished ? same : pick;
   const drill = lead && t.drills.includes(lead.l.drill) && can(lead.l.drill) ? lead.l.drill : t.drills.find(can);
@@ -83,7 +87,7 @@ export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due 
   if (due >= 3) steps.push({ id: "review", kind: "review", text: `Replay ${Math.min(due, 10)} missed hands`, sub: `${many(due, "hand")} you got wrong ${due === 1 ? "is" : "are"} due again`, goal: Math.min(due, 10), go: ["practice", { mode: "review" }] });
   const recent = mine.slice(-40);
   return {
-    topic: t.id, leak: lead?.l.id || null, weight: lead?.l.weight || 0, ...(wished && { wish: true }), title: cap(t.name), why, made: now, answers: all.length,
+    topic: t.id, leak: lead?.l.id || null, weight: lead?.l.weight || 0, ...(lead?.l.sure === "early" && { early: true }), ...(wished && { wish: true }), title: cap(t.name), why, made: now, answers: all.length,
     base: recent.length >= 5 ? { score: Math.round(sum(recent.map((h) => h.score)) / recent.length), n: recent.length } : null, steps, ticked: {}, note: "", past: [], words: null,
   };
 }
@@ -108,7 +112,7 @@ export function progress(plan, { sessions, lessons = {} }) {
     return { ...s, n, done: n >= s.goal || !!plan.ticked?.[s.id] };
   });
   const fresh = flatten(sessions).filter((h) => h.t > since && topicOfSpot(h)?.id === plan.topic);
-  return { steps, done: steps.filter((s) => s.done).length, of: steps.length, now: fresh.length >= 5 ? { score: Math.round(sum(fresh.map((h) => h.score)) / fresh.length), n: fresh.length } : null };
+  return { steps, done: steps.filter((s) => s.done).length, of: steps.length, now: fresh.length >= 5 ? { score: Math.round(sum(fresh.map((h) => h.score)) / fresh.length), n: fresh.length } : null, compared: compared(plan, { sessions }) };
 }
 
 /** Why the plan should change now, as a sentence for the player, or null. A finished one waits for the player. */
@@ -122,11 +126,18 @@ export function outdated(plan, x) {
   if (plan.wish) return null; // the player's own choice stands until the week is over
   const since = (a.hands || 0) - (plan.answers || 0);
   if (since < 30) return null;
-  if (!plan.leak) return a.leaks.length ? "Your results now show something to work on, so the plan has changed." : null;
-  const mine = a.leaks.find((l) => l.id === plan.leak);
-  if (!mine) return `${plan.title} no longer stands out as a weak spot, so the plan has moved on.`;
-  const top = a.leaks[0];
-  return top.id !== mine.id && topicOfDrill(top.drill)?.id !== plan.topic && top.weight > mine.weight * 1.5 ? "Newer results show something that costs you more, so the plan has changed." : null;
+  const clear = a.leaks.filter((l) => l.topic !== plan.topic && topicOfDrill(l.drill)?.id !== plan.topic);
+  if (!plan.leak) return clear.length ? "Your results now show something to work on, so the plan has changed." : null;
+  const fixed = (a.fixed || []).find((l) => l.id === plan.leak || (l.topic && l.topic === plan.topic));
+  const same = (l) => l.id === plan.leak || l.topic === plan.topic;
+  const mine = a.leaks.find(same);
+  if (fixed && !mine) return `Well done: ${plan.title[0].toLowerCase()}${plan.title.slice(1)} is no longer a weak spot. ${fixed.detail}`;
+  if (mine) return clear[0] && clear[0].weight > mine.weight * 1.8 ? "Newer results show something that costs you more, so the plan has changed." : null;
+  // An early sign that did not hold gives way to something clear, or goes once enough spots have spoken against it.
+  if (plan.early && clear.length) return "Your results now show something clearer to work on, so the plan has changed.";
+  if (plan.early && since >= 80 && !(a.signs || []).some(same)) return `More spots have cleared ${plan.title[0].toLowerCase()}${plan.title.slice(1)}: it was chance, or you have fixed it, so the plan has moved on.`;
+  if (!plan.early && since >= 80 && !(a.signs || []).some(same)) return `${plan.title} no longer stands out in your latest spots, so the plan has moved on.`;
+  return null; // a weakness that has only become less clear is worth finishing the week for
 }
 /** `asked`: the player wants another one, so the same idea does not come straight back when there is a choice. */
 export const nextPlan = (old, x, note = "", asked = false) => {
@@ -134,6 +145,18 @@ export const nextPlan = (old, x, note = "", asked = false) => {
   const plan = makePlan({ ...x, avoid: p && (asked || p.done === p.of) ? old.topic : null });
   return { ...plan, note, past: old ? [{ title: old.title, made: old.made, done: p.done, of: p.of }, ...(old.past || [])].slice(0, 12) : [] };
 };
+/**
+ * Is the idea of a plan going better since it was made? {say: "up" | "down" | "same" | "few", now, before, n}. An idea becomes the
+ * plan when it looks its worst, so some of the rise after that is chance: like spots are compared, over more than the worst days.
+ */
+export function compared(plan, { sessions }) {
+  const mine = flatten(sessions).filter((h) => topicOfSpot(h)?.id === plan.topic);
+  const [old, now] = [mine.filter((h) => h.t <= plan.made).slice(-200), mine.filter((h) => h.t > plan.made)];
+  if (now.length < 20 || old.length < 20) return { say: "few", n: now.length, need: 20 };
+  const c = compareSets(now, old);
+  if (c.share < 0.6 || c.now === null) return { say: "few", n: now.length, need: 20 };
+  return { say: Math.abs(c.z) >= 2.5 && c.z * (c.now - c.before) > 0 ? (c.z > 0 ? "up" : "down") : "same", now: Math.round(c.now), before: Math.round(c.before), n: now.length };
+}
 const num = (v) => typeof v === "number" && Number.isFinite(v);
 /** Storage may hold anything. */
 export const soundPlan = (p) => !!p && !!topic(p.topic) && num(p.made) && typeof p.title === "string" && typeof p.why === "string" && Array.isArray(p.steps) && p.steps.length > 0 && p.steps.every((s) => s && typeof s.id === "string" && typeof s.text === "string" && num(s.goal));
@@ -142,8 +165,8 @@ export const soundPlan = (p) => !!p && !!topic(p.topic) && num(p.made) && typeof
 export function planFacts(plan, p) {
   return [
     `This week's focus, chosen by the app from the player's results: ${plan.title}. Reason: ${plan.why}`,
-    ...(plan.base ? [`Before the plan the player scored ${plan.base.score} out of 100 on this over ${many(plan.base.n, "answer")}.`] : []),
-    ...(p.now ? [`Since then ${p.now.score} out of 100 over ${many(p.now.n, "answer")}.`] : []),
+    ...(plan.early ? ["That is an early sign, not a proven weakness. Say so if you mention it."] : []),
+    ...(p.compared && p.compared.say !== "few" ? [`On spots just as hard the player scored ${p.compared.before} out of 100 on this before the plan and ${p.compared.now} over ${many(p.compared.n, "answer")} since. ${p.compared.say === "same" ? "That gap can be chance, so do not call it progress." : p.compared.say === "up" ? "That is more than chance explains." : "That drop is more than chance explains."}`] : []),
     `Steps: ${p.steps.map((s, i) => `${i + 1}. ${s.text}${s.done ? " (done)" : s.n ? ` (${s.n} of ${s.goal})` : ""}`).join("; ")}.`,
   ];
 }

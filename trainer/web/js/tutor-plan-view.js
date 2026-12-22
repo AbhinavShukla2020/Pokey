@@ -67,6 +67,9 @@ async function word(plan, p, then) {
   }
 }
 
+/** How the idea of the week is going, only as far as the answers can tell. */
+const betterSay = (c) => (!c?.n ? "" : c.say === "few" ? `${c.n} ${c.n === 1 ? "answer" : "answers"} on this since. From ${c.need} on you will see how it is going.`
+  : `On spots just as hard: ${c.before} of 100 before, ${c.now} over ${c.n} answers since. ${{ up: "That is more than luck.", down: "That is a real drop, so take these spots slowly.", same: "A gap like that can be chance." }[c.say]}`);
 export function planPart({ off }) {
   const box = h("section.tm-plan", h("h3", "This week"), h("p.soft", "Looking at your results"));
   const draw = async (fresh) => {
@@ -98,7 +101,7 @@ export function planPart({ off }) {
         h("button.tm-tick", { type: "button", role: "checkbox", "aria-checked": String(s.done), "aria-label": s.text, disabled: s.done && !plan.ticked[s.id], onclick: () => tick(s) }, h("i", s.done && icon("check"))),
         h("button.tm-step", { type: "button", onclick: () => openStep(s) }, h("b", s.text), h("span.soft", s.sub)),
         s.goal > 1 && !s.done && h("span.num.soft.tm-n", `${s.n}/${s.goal}`)))),
-      plan.base && p.now && h("p.soft.num", `Score on this: ${plan.base.score} before, ${p.now.score} since, over ${p.now.n} answers.`),
+      betterSay(p.compared) && h("p.soft.num", betterSay(p.compared)),
       all && h("p", "All steps done."),
       h("div.wrap", all && h("button.btn.small.main", { type: "button", onclick: () => draw(true) }, "Make the next plan"),
         !off && h("button.btn.small", { type: "button", onclick: talk }, "Talk me through it"),
