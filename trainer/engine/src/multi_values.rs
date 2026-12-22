@@ -14,6 +14,11 @@ struct Tally {
 }
 
 impl Multi {
+    /// Memory in use, in bytes, not counting the copy that pricing makes.
+    pub fn memory(&self) -> usize {
+        4 * (self.regret.len() + self.avg.len() + self.held.load(Relaxed))
+    }
+
     pub fn combos(&self, p: usize) -> Vec<usize> {
         self.hands[p].iter().map(|h| h.combo).collect()
     }
@@ -44,7 +49,6 @@ impl Multi {
             held: AtomicUsize::new(0),
             sharpen: Default::default(),
             iter: AtomicU32::new(0),
-            deals: 16,
             hold: false,
             plain: true,
             met: Default::default(),
@@ -117,28 +121,7 @@ impl Multi {
             .iter()
             .enumerate()
             .map(|(id, n)| {
-                let (na, w) = (n.acts.len(), m.hands[n.player].len());
-                let mut out = Worth { ev: vec![f32::NAN; na * w], noise: vec![f32::INFINITY; na * w] };
-                for i in 0..w {
-                    let wt: Vec<f64> = all.iter().map(|t| t.w[at[id] + i]).collect();
-                    let tot: f64 = wt.iter().sum();
-                    if tot <= 0.0 {
-                        continue;
-                    }
-                    let sum = |a: usize| all.iter().map(|t| t.v[n.at + a * w + i]).sum::<f64>();
-                    let ev: Vec<f64> = (0..na).map(|a| sum(a) / tot).collect();
-                    let best = (0..na).max_by(|&a, &b| ev[a].total_cmp(&ev[b])).unwrap();
-                    for a in 0..na {
-                        out.ev[a * w + i] = (ev[a] + put[id] as f64) as f32;
-                        // Error of a ratio of sums, from how the batches scatter about it. It takes a few to say anything.
-                        if wt.iter().filter(|&&x| x > 0.0).count() > BATCHES / 2 {
-                            let gap = ev[a] - ev[best];
-                            let var: f64 = all.iter().zip(&wt).map(|(t, wt)| (t.v[n.at + a * w + i] - t.v[n.at + best * w + i] - gap * wt).powi(2)).sum();
-                            out.noise[a * w + i] = ((var * BATCHES as f64 / (BATCHES - 1) as f64).sqrt() / tot) as f32;
-                        }
-                    }
-                }
-                out
+                price(&all, n.at, at[id], n.acts.len(), m.hands[n.player].len(), put[id] as f64)
             })
             .collect()
     }
@@ -149,4 +132,82 @@ impl Multi {
     pub fn ids(&self) -> HashMap<Vec<usize>, usize> {
         self.states().into_iter().map(|(path, _)| (path.clone(), self.id(&path))).collect()
     }
+
+    /// [`Multi::worth`] for a single decision: deals are followed along `path` only, so it costs far less.
+    /// Stops early once `limit` is up, but never before every batch has a few deals.
+    pub fn worth_at(&self, bk: &Buckets, path: &[usize], samples: usize, limit: Duration, seed: u64) -> Worth {
+        const BATCHES: usize = 12;
+        let t0 = Instant::now();
+        let m = self.still();
+        let id = m.id(path);
+        let n = &m.nodes[id];
+        let (p, na, w) = (n.player, n.acts.len(), m.hands[n.player].len());
+        let put = m.states().into_iter().find(|x| x.0 == path).unwrap().1.total[p];
+        let mut all: Vec<Tally> = (0..BATCHES).map(|_| Tally { v: vec![0.0; na * w], w: vec![0.0; w] }).collect();
+        let mut rng = Rng::new(seed);
+        for k in 0..samples.max(4 * BATCHES) {
+            if k >= 4 * BATCHES && t0.elapsed() >= limit {
+                break;
+            }
+            let Some(r) = m.sample(bk, p, 1.0, false, &mut rng) else { continue };
+            let mut wt = m.even();
+            let mut at = 0;
+            for &i in path {
+                let n = &m.nodes[at];
+                if n.player != p {
+                    let mut sig = [0.0; 16];
+                    for d in 0..DEALS {
+                        m.play(n, r.foe[d][n.player][0] as usize, false, &mut sig);
+                        wt.deal[d] *= sig[i];
+                    }
+                }
+                let Kid::Node(k) = n.kids[i] else { unreachable!() };
+                at = k;
+            }
+            let total: f32 = wt.deal.iter().sum();
+            if total <= 0.0 {
+                continue;
+            }
+            // How rare the way here was must not decide how closely what follows is looked at.
+            wt.least *= total;
+            let t = &mut all[k % BATCHES];
+            for (j, x) in r.flat(&wt, 1.0).iter().enumerate() {
+                t.w[r.rows[0][j] as usize] += *x as f64;
+            }
+            for (a, kid) in n.kids.iter().enumerate() {
+                let v = match kid {
+                    Kid::Node(k) => m.walk(*k, &r, &wt, &[], &mut rng),
+                    Kid::Leave(s) => m.leave(s, &r, &wt, &[], &mut rng),
+                };
+                v.iter().enumerate().for_each(|(j, x)| t.v[a * w + r.rows[0][j] as usize] += *x as f64);
+            }
+        }
+        price(&all, 0, 0, na, w, put as f64)
+    }
+}
+
+/// Averages over all batches, and how far they scatter.
+fn price(all: &[Tally], at: usize, wide: usize, na: usize, w: usize, put: f64) -> Worth {
+    let batches = all.len();
+    let mut out = Worth { ev: vec![f32::NAN; na * w], noise: vec![f32::INFINITY; na * w] };
+    for i in 0..w {
+        let wt: Vec<f64> = all.iter().map(|t| t.w[wide + i]).collect();
+        let tot: f64 = wt.iter().sum();
+        if tot <= 0.0 {
+            continue;
+        }
+        let sum = |a: usize| all.iter().map(|t| t.v[at + a * w + i]).sum::<f64>();
+        let ev: Vec<f64> = (0..na).map(|a| sum(a) / tot).collect();
+        let best = (0..na).max_by(|&a, &b| ev[a].total_cmp(&ev[b])).unwrap();
+        for a in 0..na {
+            out.ev[a * w + i] = (ev[a] + put) as f32;
+            // Error of a ratio of sums, from how the batches scatter about it. It takes a few to say anything.
+            if wt.iter().filter(|&&x| x > 0.0).count() > batches / 2 {
+                let gap = ev[a] - ev[best];
+                let var: f64 = all.iter().zip(&wt).map(|(t, wt)| (t.v[at + a * w + i] - t.v[at + best * w + i] - gap * wt).powi(2)).sum();
+                out.noise[a * w + i] = ((var * batches as f64 / (batches - 1) as f64).sqrt() / tot) as f32;
+            }
+        }
+    }
+    out
 }
