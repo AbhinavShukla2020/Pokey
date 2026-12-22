@@ -79,7 +79,7 @@ function clear(acts, ev, pot) {
   return { kind: l[0][0], gap: l.length > 1 ? (l[0][1] - l[1][1]) / pot : 1 };
 }
 /** Close decisions make bad questions: whoever misses one has not made a mistake. */
-export const CLEAR = 0.025;
+export const CLEAR = 0.02;
 export const clearHands = (n) => n.hands.map((h) => ({ ...h, ...clear(n.acts, h.ev, n.pot) })).filter((h) => h.gap >= CLEAR && sum(h.freq.filter((_, i) => KIND(n.acts[i]) === h.kind)) > 0.85);
 
 const any = (l, rnd) => l[Math.floor(rnd() * l.length)];
@@ -100,8 +100,9 @@ function askPost(n, h) {
     answer(i) {
       const g = grade(d, i);
       const top = d.freq.indexOf(Math.max(...d.freq));
-      const right = g.score === 100;
-      return { right, close: g.grade === "inaccuracy", why: `With ${prettyAll(d.hero.cards)}, ${read(d.hero.cards, d.board).label}, the solver ${/^go/.test(doSay(d.acts[top], n.pot)) ? "goes all-in" : third(doSay(d.acts[top], n.pot))} ${pct(d.freq[top])} of the time.${right ? "" : ` ${DOING[d.acts[i].t]} gives up ${bb(g.loss)} bb in a pot of ${bb(n.pot)}.`} ${groupSay(n, d.hero.cards)}` };
+      // The size of a bet is not what is asked: whatever costs next to nothing is right.
+      const right = g.share < 0.01;
+      return { right, why: `With ${prettyAll(d.hero.cards)}, ${read(d.hero.cards, d.board).label}, the solver ${/^go/.test(doSay(d.acts[top], n.pot)) ? "goes all-in" : third(doSay(d.acts[top], n.pot))} ${pct(d.freq[top])} of the time.${right ? "" : ` ${DOING[d.acts[i].t]} gives up ${bb(g.loss)} bb in a pot of ${bb(n.pot)}.`} ${groupSay(n, d.hero.cards)}` };
     },
   };
 }
@@ -149,9 +150,55 @@ async function askPre(src, used, rnd, want) {
     answer(i) {
       const right = grade(d, i).score === 100;
       const mix = preflopMix(pf).mix;
-      return { right, close: false, why: `With ${className(k)} the solver ${third(doSay(pf.acts[main[k]], pf.pot))} ${pct(freq[main[k]])} of the time. Its whole range here: ${mixSay(pf.acts, mix, pf.pot)}.` };
+      return { right, why: `With ${className(k)} the solver ${third(doSay(pf.acts[main[k]], pf.pot))} ${pct(freq[main[k]])} of the time. Its whole range here: ${mixSay(pf.acts, mix, pf.pot)}.` };
     },
   };
+}
+const pick3 = (at, wrong, rnd) => [at, ...[...new Set(wrong)].filter((x) => x !== at).sort(() => rnd() - 0.5).slice(0, 2)];
+const choice = (id, ask, list, at, why, more = {}) => ({ id, kind: list.indexOf(at), options: list, ask, answer: (i) => ({ right: list[i] === at, ok: list.indexOf(at), why }), ...more });
+const SIZES = [[1, 4, "a quarter of the pot"], [1, 3, "a third of the pot"], [1, 2, "half the pot"], [2, 3, "two thirds of the pot"], [3, 4, "three quarters of the pot"], [1, 1, "the full pot"], [3, 2, "one and a half times the pot"], [2, 1, "twice the pot"]];
+/** Sums about a bet, with the bet and the pot in chips. */
+function askPrice(rnd) {
+  const [n, d, words] = any(SIZES, rnd);
+  const u = 2 + Math.floor(rnd() * 9);
+  const [bet, pot] = [n * u, d * u];
+  const all = { need: bet / (pot + 2 * bet), work: bet / (pot + bet), hold: pot / (pot + bet) };
+  const kind = any(Object.keys(all), rnd);
+  const at = Math.round(all[kind] * 100);
+  const wrong = [...Object.values(all).map((x) => Math.round(x * 100)), at + 12, at - 9, at + 21].filter((x) => x > 4 && x < 96 && Math.abs(x - at) >= 5);
+  const list = pick3(at, wrong, rnd).sort((a, b) => a - b).map((x) => x + "%");
+  const ask = { need: `You face a bet of ${bet} into a pot of ${pot}. How much equity does a call need?`, work: `You bluff ${bet} into a pot of ${pot} with no equity when called. How often must they fold for you to break even?`, hold: `They bet ${bet} into ${pot} on the river. What share of your range keeps a pure bluff from making money?` }[kind];
+  const why = { need: `Call / (pot + bet + call) = ${bet} / ${pot + 2 * bet} = ${at}%.`, work: `Bet / (pot + bet) = ${bet} / ${pot + bet} = ${at}%.`, hold: `Pot / (pot + bet) = ${pot} / ${pot + bet} = ${at}%.` }[kind];
+  return choice(`price|${kind}|${n}/${d}|${u}`, ask, list, at + "%", `${why} The bet is ${words}.`);
+}
+/** How many ways are left for a hand, given the cards in sight. */
+function askCombos(rnd) {
+  const k = any(COMBOS.map((_, c) => CLASS[c]), rnd);
+  const pair = k % 14 === 0;
+  const names = className(k);
+  const ways = COMBOS.filter((_, c) => CLASS[c] === k);
+  const own = [...new Set(ways.flat())].sort(() => rnd() - 0.5);
+  const seen = own.slice(0, rnd() < 0.3 ? 0 : rnd() < 0.7 ? 1 : 2);
+  const deck = deckWithout(own);
+  while (seen.length < 5) seen.push(deck.splice(Math.floor(rnd() * deck.length), 1)[0]);
+  const at = ways.filter((c) => !c.some((x) => seen.includes(x))).length;
+  const full = pair ? 6 : names.endsWith("s") ? 4 : 12;
+  const list = pick3(at, [full, at + 1, at + 3, at - 1, at + 2, 16].filter((x) => x >= 0), rnd).sort((a, b) => a - b);
+  seen.sort(() => rnd() - 0.5);
+  const [me, board] = [seen.slice(0, 2).sort((a, b) => b - a), seen.slice(2).sort((a, b) => b - a)];
+  return choice(`ways|${k}|${seen}`, `How many ways are left for someone to hold ${pair ? "pocket " + names : names.endsWith("s") ? names.slice(0, 2) + " suited" : names.slice(0, 2) + " offsuit"}?`, list, at, `${full} ways before any card is seen. ${at === full ? "None of the five cards you see is one of theirs, so all are left." : `The cards you see take away ${full - at}, which leaves ${at}.`}`, { cards: { me, board } });
+}
+/** Two solved flops: where does the solver bet more often, or bigger? Only pairs that differ clearly. */
+async function askPair({ spot, node, by = "often" }, rnd) {
+  const list = await Promise.all((await boardsOf(spot, node)).map((b) => lessonNode(spot, b, node)));
+  const v = (n) => (by === "often" ? share(n, "up") : betSize(n));
+  const pairs = list.flatMap((a) => list.filter((b) => v(a) !== null && v(b) !== null && v(a) - v(b) > 0.2 && (by === "often" || Math.min(share(a, "up"), share(b, "up")) > 0.2)).map((b) => [a, b]));
+  if (!pairs.length) return null;
+  const [more, less] = any(pairs, rnd);
+  const two = rnd() < 0.5 ? [more, less] : [less, more];
+  const say = (n) => `On ${prettyAll(n.board)} it bets ${pct(share(n, "up"))} of its hands${betSize(n) ? `, ${pct(betSize(n))} of the pot on average` : ""}.`;
+  return { id: `pair|${by}|${spot}|${more.board}|${less.board}`, kind: two.indexOf(more), boards: two.map((n) => n.board), options: two.map((n) => prettyAll(n.board)), say: `${more.spot.who.join(" and ")} saw this flop. ${cap(trailSay(more) || `${more.who} acts first`)}.`, ask: by === "often" ? `On which flop does ${more.who} bet more of its hands?` : `On which flop does ${more.who} choose the bigger bets?`,
+    answer: (i) => ({ right: two[i] === more, ok: two.indexOf(more), why: `${say(more)} ${say(less)}` }) };
 }
 /** Two hands and a flop: what is yours worth? Counted over every turn and river, not estimated. */
 async function askShare(rnd) {
@@ -169,7 +216,7 @@ async function askShare(rnd) {
     const wrong = [at - 45, at - 25, at + 25, at + 45].filter((x) => x >= 5 && x <= 95).sort(() => rnd() - 0.5).slice(0, 2);
     const list = [at, ...wrong].sort((x, y) => x - y);
     return {
-      share: { me, foe, flop }, id: `eq|${me}|${flop}`, kind: list.indexOf(at), options: list.map((x) => `About ${x}%`), say: "Both hands are face up and all the money is in. How often do you win?",
+      cards: { me, foe, board: flop }, id: `eq|${me}|${flop}`, kind: list.indexOf(at), options: list.map((x) => `About ${x}%`), ask: "Both hands are face up and all the money is in. How often do you win?",
       answer: (i) => ({ right: list[i] === at, ok: list.indexOf(at), why: `Counted over every turn and river it is ${pct(e, 1)}. You have ${a.label}, they have ${b.label}.` }),
     };
   }
@@ -177,29 +224,36 @@ async function askShare(rnd) {
 }
 
 /**
- * The next question for a lesson: `prove` is its list of sources, {spot, node, boards?}, {line, stack?} or {share: true}.
+ * The next question for a lesson: `prove` is its list of sources, {spot, node, boards?} a solved decision,
+ * {line, stack?} a preflop one, {spot, node, by: "often" | "big"} two flops to compare, {share}, {price} or {ways} a sum.
  * `kinds` counts the right answers asked so far by kind, so that always betting or always folding cannot pass.
  */
 export async function nextQuestion(prove, { used = new Set(), kinds = {}, rnd = Math.random, at = 0 } = {}) {
+  const solved = prove.filter((x) => x.node && !x.by);
+  const rest = prove.filter((x) => !solved.includes(x));
+  // Decisions with real hands take every other turn when there are other questions too.
+  const turns = solved.length ? (rest.length ? rest.flatMap((x) => [null, x]) : [null]) : rest;
   for (let go = 0; go < 30; go++) {
-    const src = prove[(at + go) % prove.length];
+    const src = turns[(at + go) % turns.length];
     let q = null;
-    if (src.share) q = await askShare(rnd);
-    else if (src.line !== undefined) {
-      const rare = ["f", "up", "c", "x"].sort((a, b) => (kinds[a] || 0) - (kinds[b] || 0) || rnd() - 0.5)[0];
-      q = await askPre(src, used, rnd, rare);
-    } else {
-      const boards = (await boardsOf(src.spot, src.node)).filter((b) => !src.boards || src.boards.includes(b));
-      if (!boards.length) continue;
-      const n = await lessonNode(src.spot, any(boards, rnd), src.node);
-      const l = clearHands(n).filter((h) => !used.has(`${n.id}|${CLASS[h.c]}`));
-      const has = [...new Set(l.map((h) => h.kind))].sort((a, b) => (kinds[a] || 0) - (kinds[b] || 0) || rnd() - 0.5);
-      if (!has.length) continue;
-      q = askPost(n, any(l.filter((h) => h.kind === has[0]), rnd));
-    }
+    if (!src) q = await askSolved(solved, used, kinds, rnd);
+    else if (src.share) q = await askShare(rnd);
+    else if (src.price) q = askPrice(rnd);
+    else if (src.ways) q = askCombos(rnd);
+    else if (src.by) q = await askPair(src, rnd);
+    else if (src.line !== undefined) q = await askPre(src, used, rnd, ["f", "up", "c", "x"].sort((a, b) => (kinds[a] || 0) - (kinds[b] || 0) || rnd() - 0.5)[0]);
     if (q && !used.has(q.id)) return q;
   }
   throw new Error("No question came up.");
+}
+/** A clear hand from any of these spots, of the kind asked least so far. */
+async function askSolved(list, used, kinds, rnd) {
+  const nodes = (await Promise.all(list.map(async (x) => Promise.all((await boardsOf(x.spot, x.node)).filter((b) => !x.boards || x.boards.includes(b)).map((b) => lessonNode(x.spot, b, x.node)))))).flat();
+  const all = nodes.map((n) => [n, clearHands(n).filter((h) => !used.has(`${n.id}|${CLASS[h.c]}`))]);
+  const has = [...new Set(all.flatMap(([, l]) => l.map((h) => h.kind)))].sort((a, b) => (kinds[a] || 0) - (kinds[b] || 0) || rnd() - 0.5);
+  if (!has.length) return null;
+  const [n, l] = any(all.map(([m, x]) => [m, x.filter((h) => h.kind === has[0])]).filter(([, x]) => x.length), rnd);
+  return askPost(n, any(l, rnd));
 }
 /** Eight graded decisions, seven right. Someone who always picks the same action, or guesses, will not get there. */
 export const PROOF = { of: 8, pass: 7 };

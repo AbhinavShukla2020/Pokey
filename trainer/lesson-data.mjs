@@ -5,7 +5,7 @@
 //   node trainer/lesson-data.mjs PARTS_DIR 1/2        solve only the first half of the jobs (run 2/2 beside it)
 //
 // PARTS_DIR keeps one file per flop, so an interrupted run goes on where it stopped. Empty it to start afresh.
-// About a minute of one core per flop. No text in the lessons repeats these numbers, so nothing else changes.
+// A few minutes of one core per flop. How often a hand bets settles more slowly than what it is worth, hence the tight targets. No text in the lessons repeats these numbers, so nothing else changes.
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
@@ -13,7 +13,7 @@ import { install, Worker, stopWorkers } from "./test/core/shim.mjs";
 
 install();
 /** The page stops after a minute; here the answer may take as long as it needs. */
-const TARGET = { 3: 0.003, 4: 0.004, 5: 0.002 };
+const TARGET = { 3: 0.0015, 4: 0.0025, 5: 0.0015 };
 globalThis.Worker = class extends Worker {
   postMessage(m) {
     if (m.req?.op === "solveTo") m = { ...m, req: { ...m.req, target: TARGET[m.req.board.length / 2], maxMs: 30 * 60e3 } };
@@ -36,11 +36,13 @@ const JOBS = [
   ...["Kd8c5h", "Ah7h2c", "9s8s6d", "7c5d2h", "QhJd4c"].map((b) => ({ id: "3bet", line: "f f f R f R c", board: b, nodes: [["first", ""], ["face", "b33"], ["stab", "x"]] })),
   ...[40, 200].flatMap((stack) => ["Kd8c5h", "9s8s6d"].map((b) => ({ id: "deep" + stack, line: SRP, stack, board: b, nodes: [["cbet", "x"], ["small", "x b33"], ["big", "x b75"]] }))),
 ];
-// Turns and rivers hang below two of the flops above.
+const rivers = (turn, cards) => cards.flatMap((r, i) => [[`river${i}-bet`, `x b33 c ${turn} x b75 c ${r} x`], [`river${i}-face`, `x b33 c ${turn} x b75 c ${r} x b75`]]);
+// Turns and rivers hang below some of the flops above.
 const more = (board, nodes) => JOBS.find((j) => j.id === "srp" && j.board === board).nodes.push(...nodes);
 more("Kd8c5h", [...late("2s", "turn-blank"), ...late("As", "turn-ace"), ...late("9s", "turn-nine"),
-  ...["Jc", "2h", "9d"].flatMap((r, i) => [[`river${i}-bet`, `x b33 c 2s x b75 c ${r} x`], [`river${i}-face`, `x b33 c 2s x b75 c ${r} x b75`]])]);
-more("Td9h4h", [...late("2c", "turn-blank"), ...late("Kc", "turn-king"), ...late("2h", "turn-flush"), ...late("8c", "turn-straight")]);
+  ...rivers("2s", ["Jc", "2h", "9d"])]);
+more("Td9h4h", [...late("2c", "turn-blank"), ...late("Kc", "turn-king"), ...late("2h", "turn-flush"), ...late("8c", "turn-straight"), ...rivers("2c", ["Kh", "Js", "4s"])]);
+more("Ah7h2c", [...late("9s", "turn-nine"), ...rivers("9s", ["3h", "Kd"])]);
 
 async function lineOf(pattern, opt) {
   const line = [];

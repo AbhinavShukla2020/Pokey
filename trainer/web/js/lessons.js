@@ -4,6 +4,8 @@
 //           {live, ...} is the step's picture from lesson-live.js, one per step; its numbers are
 //           arithmetic or come from the engine when it is drawn
 //   checks  {q, a: [answers], ok: index, why} or {q, solver: {line, hand}} answered by the solver
+//   can     what the player can do afterwards, a phrase without a full stop
+//   prove   where its graded questions come from (nextQuestion in lesson-spots.js); without it the checks are enough
 //   drills  ids from drills.js that practise it, best first; game: a Quickfire game that does too
 //   facts   what the tutor is told about the lesson
 // Solver results are never written into the text. Only arithmetic and reasoning are. Claims about
@@ -23,7 +25,10 @@ const RAISED = ["btn-bb", "co-bb", "hj-bb", "utg-bb"];
 
 export const LESSONS = [
   {
-    id: "position", name: "Position and opening", sum: "Why the button plays the most hands", drills: ["open"], game: "ranges",
+    id: "position", name: "Position and opening", sum: "Why the button plays the most hands",
+    can: "Open the right hands from every seat",
+    prove: [{ line: "" }, { line: "f" }, { line: "f f" }, { line: "f f f" }],
+    drills: ["open"], game: "ranges",
     body: [
       "Position means acting after your opponent. The player in position sees what the other does before deciding, so they bluff better, bet thinner and reach a cheap showdown more easily. The same hand simply earns more there.",
       { live: "seats" },
@@ -31,6 +36,9 @@ export const LESSONS = [
       { h: "How wide is that?" },
       "This is how often the solver raises when everyone before it has folded, 100 bb deep. Pick a seat to see its chart.",
       { live: "opens" },
+      { h: "Paint it yourself" },
+      "Before you study a chart, find out what you already believe. Paint the hands you would raise, then compare.",
+      { live: "paint", tabs: [["BTN", "f f f"], ["CO", "f f"], ["UTG", ""]], intro: "Everyone before you has folded. Drag over the hands you would raise:" },
       { h: "Raise or fold" },
       "When everyone has folded to you, raise or fold. A raise can win the blinds at once and makes the big blind pay to see a flop. An open limp, just calling the big blind, cannot win the pot at once, and it lets several players in cheaply.",
       { live: "spot", line: "f f f", hand: "A7o" },
@@ -49,7 +57,10 @@ export const LESSONS = [
     facts: ["First-in ranges widen from UTG to the button because fewer players are left and the button acts last after the flop.", "The small blind may limp some hands. Other seats raise or fold when first in."],
   },
   {
-    id: "ranges", name: "Thinking in ranges", sum: "From one hand to all of them", drills: ["open", "bb-defend"], game: "combos",
+    id: "ranges", name: "Thinking in ranges", sum: "From one hand to all of them",
+    can: "Count the hands someone can hold instead of guessing one",
+    prove: [{ ways: true }],
+    drills: ["open", "bb-defend"], game: "combos",
     body: [
       "You never know which two cards someone holds. You can know which hands they would play this way. That set of hands is a **range**, and good players argue with ranges, not with one guess.",
       { live: "among" },
@@ -73,7 +84,10 @@ export const LESSONS = [
     facts: ["A pair has 6 combinations, a suited hand 4 and an offsuit hand 12. There are 1326 in all.", "Holding one ace leaves 3 of the 6 combinations of AA. Holding one king leaves 12 of the 16 combinations of AK."],
   },
   {
-    id: "equity", name: "Equity and outs", sum: "What your hand is worth before the last card", drills: ["vs-cbet", "turn-defence"], game: "equity",
+    id: "equity", name: "Equity and outs", sum: "What your hand is worth before the last card",
+    can: "Estimate how often a hand or a draw wins",
+    prove: [{ share: true }],
+    drills: ["vs-cbet", "turn-defence"], game: "equity",
     body: [
       "**Equity** is your share of the pot if all the cards were dealt now with no more betting. A hand that wins 60% of the time has 60% equity. Deal the board and watch it move.",
       { live: "duel" },
@@ -96,7 +110,10 @@ export const LESSONS = [
     facts: ["Equity is the share of the pot a hand wins on average with no more betting.", "Rule of two and four: outs x 2 for one card, outs x 4 for two cards. Nine outs: 19.6% for one card from the turn, 35.0% for two from the flop."],
   },
   {
-    id: "odds", name: "Pot odds and defence", sum: "Three short formulas worth knowing by heart", drills: ["river-call", "vs-cbet", "bb-defend"], game: "odds",
+    id: "odds", name: "Pot odds and defence", sum: "Three short formulas worth knowing by heart",
+    can: "Know the price of any bet and what it asks of you",
+    prove: [{ price: true }],
+    drills: ["river-call", "vs-cbet", "bb-defend"], game: "odds",
     body: [
       "Three small sums answer most questions about bets. In all of them the pot is what was there **before** the bet.",
       { h: "Pot odds: can I call?" },
@@ -125,7 +142,10 @@ export const LESSONS = [
     facts: ["Pot odds: call / (pot + bet + call). Break-even bluff: bet / (pot + bet). MDF: pot / (pot + bet). The pot is counted before the bet.", "MDF assumes bluffs without equity, so it does not bind on the flop, least of all out of position."],
   },
   {
-    id: "threebet", name: "3-betting", sum: "Raising a raise, for value and as a bluff", drills: ["vs-open", "squeeze"], game: "ranges",
+    id: "threebet", name: "3-betting", sum: "Raising a raise, for value and as a bluff",
+    can: "Pick the hands that raise a raise, and those that only call",
+    prove: [{ line: "f f f R" }, { line: "f f R" }, { line: "R f" }, { line: "f f f R f" }],
+    drills: ["vs-open", "squeeze"], game: "ranges",
     body: [
       "A 3-bet is the second raise before the flop: someone opens and you raise again. It builds a pot with your best hands, sometimes wins at once, and discourages the players behind you.",
       { live: "spot", line: "f f f R", hand: "KTs" },
@@ -153,7 +173,10 @@ export const LESSONS = [
     facts: ["Break-even folds for a pure bluff = amount risked / (amount risked + pot).", "Good 3-bet bluffs block strong hands and play well when called, for example suited wheel aces.", "Equally good solutions can mix close hands differently."],
   },
   {
-    id: "blinds", name: "Defending the blinds", sum: "A good price in a bad seat", drills: ["bb-defend"], game: "ranges",
+    id: "blinds", name: "Defending the blinds", sum: "A good price in a bad seat",
+    can: "Defend the big blind as wide as each open allows",
+    prove: [{ line: "f f f R f" }, { line: "f f R f f" }, { line: "R f f f f" }, { line: "f f f f R" }, { line: "f f f R" }],
+    drills: ["bb-defend"], game: "ranges",
     body: [
       "Everyone loses money from the blinds over time, because you pay before seeing your cards and then mostly play out of position. The goal is to lose less than you would by folding everything.",
       { live: "seats", start: 1, after: true },
@@ -182,7 +205,10 @@ export const LESSONS = [
     facts: ["Equity needed to call = call / (pot including the bet + call).", "Calling 1.5 into 4 needs 27.3%. The small blind pays 2 into 4 and needs 33.3%.", "The big blind closes the betting and the small blind does not."],
   },
   {
-    id: "advantage", name: "Range and nut advantage", sum: "Whose flop is it?", drills: ["cbet-ip", "cbet-oop"], game: "board",
+    id: "advantage", name: "Range and nut advantage", sum: "Whose flop is it?",
+    can: "Tell whose flop it is before you look at your own hand",
+    prove: [{ spot: "srp", node: "cbet", by: "often" }, { spot: "srp", node: "cbet" }, { spot: "3bet", node: "first", by: "often" }],
+    drills: ["cbet-ip", "cbet-oop"], game: "board",
     body: [
       "Do not ask only whether *your* hand hit the flop. Ask whose **range** likes it. Two separate questions decide who gets to bet.",
       { live: "meets", line: "f f f R f c", flops: ["Kd8c5h", "7c5d2h", "Ah7h2c"] },
@@ -209,7 +235,10 @@ export const LESSONS = [
     facts: ["Range advantage is the higher average equity and supports betting often. Nut advantage is holding more very strong hands and supports betting big.", "Donk bets are rare but can be right on low connected boards that favour the caller."],
   },
   {
-    id: "cbet", name: "C-betting by texture", sum: "Which flops to bet, and which to check", drills: ["cbet-ip", "cbet-oop"], game: "bets",
+    id: "cbet", name: "C-betting by texture", sum: "Which flops to bet, and which to check",
+    can: "Choose between a small bet, a big one and a check on any flop",
+    prove: [{ spot: "srp", node: "cbet" }, { spot: "oop", node: "first" }, { spot: "srp", node: "cbet", by: "often" }, { spot: "srp", node: "cbet", by: "big" }],
+    drills: ["cbet-ip", "cbet-oop"], game: "bets",
     body: [
       "A continuation bet, or c-bet, is a flop bet by the player who raised last before the flop. \"Bet because you raised\" is a habit, not a reason. The board, the two ranges and your position decide.",
       { live: "spotFlop", line: "f f f R f c", board: "Kd8c3h", hand: "AhQc" },
@@ -222,13 +251,16 @@ export const LESSONS = [
       { h: "See the difference" },
       "The same raiser, on both kinds of flop.",
       { live: "solved", match: RAISED, best: "dry", views: [["The raiser", ["x"]], ["Big blind first", []]], compare: { line: "f f f R f c", flops: ["Kd8c5h", "9s8s6d", "Ah7h2c"] }, intro: "The raiser after the big blind checks. Change the flop and compare how often it bets:" },
+      { h: "Put the flops in order" },
+      "One button range, one big blind range, five flops. The gaps between them are bigger than most players expect.",
+      { live: "order", spot: "srp", node: "cbet", boards: ["KhKc7s", "Kd8c5h", "9s8s6d", "5h5c3d", "Js6s3s"], intro: "BTN opened, BB called and checks. On which flop does BTN bet most often?" },
       { h: "Which hands to bet" },
       "Strong hands bet for value. Draws can win now or later, even backdoor draws, which need both the turn and the river. Pairs that are behind few hands but fear overcards may bet small. A medium pair on a dry board often prefers a cheap showdown.",
-      { live: "solved", match: RAISED, best: "wet", views: [["The raiser", ["x"]]], quiet: true, intro: "The raiser after a check, by kind of hand:" },
+      { live: "sort", spot: "srp", board: "Kd8c5h", node: "cbet", intro: "Six hands, one flop. Bet or check?" },
       "\"Bet big for protection\" is overrated. On a coordinated flop an overpair is often raised, or called by hands with plenty of equity, so a check can be the better play. Protection is a bonus on top of a good reason to bet.",
       { h: "Out of position" },
       "When you opened and a player behind you called, slow down. They have position and a stronger range than a big blind. Checking most of your range is normal there, strong hands included.",
-      { live: "solved", match: ["utg-btn"], best: "wet", views: [["First to act", []]], only: "mix", quiet: true, intro: "A raiser who has to act first:" },
+      { live: "guess", asks: [["oop", "As9c4s", "first", "up"], ["oop", "6h5s2c", "first", "up"], ["oop", "Kc7h3d", "first", "up"]], intro: "UTG opened, only BTN called, and UTG has to act first." },
     ],
     checks: [
       { q: "You opened the button and the big blind called. On which flop can you bet more of your range?", a: ["K 7 2, three suits", "9 8 7, two suits"], ok: 0, why: "K 7 2 misses most of the caller's hands and has few draws. On 9 8 7 the caller has many strong hands and draws." },
@@ -238,7 +270,10 @@ export const LESSONS = [
     facts: ["A c-bet of one third pot needs to work 25% of the time as a pure bluff.", "Dry high flops allow frequent small bets for the raiser in position. Connected flops call for more checks, and so does being out of position.", "Protection alone is a weak reason to bet big."],
   },
   {
-    id: "sizing", name: "Choosing a bet size", sum: "Small with many hands, big with few", drills: ["river-bet", "cbet-ip"],
+    id: "sizing", name: "Choosing a bet size", sum: "Small with many hands, big with few",
+    can: "Match the size to the kind of range you are betting",
+    prove: [{ spot: "srp", node: "river0-bet" }, { spot: "srp", node: "cbet", by: "big" }, { spot: "srp", node: "river2-bet" }, { spot: "srp", node: "river1-bet" }],
+    drills: ["river-bet", "cbet-ip"],
     body: [
       "Size follows from what your whole betting range looks like, not from how much you like your cards today. If good hands bet big and bluffs bet small, anyone paying attention can read you.",
       { h: "Small bets" },
@@ -248,6 +283,9 @@ export const LESSONS = [
       "Three quarters of the pot or more suits a **polarised** range: strong hands and bluffs, with the middle checking. Strong hands win more. Medium hands dislike this size, since mostly better hands call it.",
       "Bigger bets also carry more bluffs. On the river, where a called bluff has no equity, bluffs can make up bet / (pot + 2 x bet) of a balanced betting range: 25% for half the pot, 33% for the full pot and 40% for twice the pot. This sum belongs to the river only. Earlier bluffs can still improve, so there can be more of them.",
       { live: "odds", rows: ["river"], size: 100 },
+      { h: "The river decides the size" },
+      "The same hands, the same bets before, three river cards. Look at how often each size is used and which hands use it.",
+      { live: "rows", rows: [["Jack", "srp", "Kd8c5h", "river0-bet"], ["Deuce, pairing the turn", "srp", "Kd8c5h", "river1-bet"], ["Nine", "srp", "Kd8c5h", "river2-bet"]], intro: "BTN on the river, after BB called twice and checked:" },
       { h: "Plan the stacks" },
       "With a hand that wants all the money in, make each bet the same share of the pot. Pots grow quickly: with four pots behind, three bets of about half the pot are enough. An ordinary raised pot at 100 bb is far deeper, and even three pot-sized bets leave money behind. There, getting it all in takes a raise or a bet bigger than the pot.",
       { live: "geometry" },
@@ -263,7 +301,10 @@ export const LESSONS = [
     facts: ["Balanced river bluff share = bet / (pot + 2 x bet). It applies on the river only.", "Equal pot fractions over n streets: ((1 + 2 x SPR)^(1/n) - 1) / 2."],
   },
   {
-    id: "facing", name: "Facing a c-bet", sum: "Call, raise or let go", drills: ["vs-cbet"],
+    id: "facing", name: "Facing a c-bet", sum: "Call, raise or let go",
+    can: "Answer a small and a big flop bet in the big blind",
+    prove: [{ spot: "srp", node: "small" }, { spot: "srp", node: "big" }],
+    drills: ["vs-cbet"],
     body: [
       "You called in the big blind, checked, and the raiser bets. Most hands miss most flops, so folding every miss gives up far too much.",
       { live: "meets", line: "f f f R f c", flops: ["Kd8c5h", "Qs7h2d", "9s8s6d"], who: 0 },
@@ -271,7 +312,10 @@ export const LESSONS = [
       "Against a third of the pot you need 1 / (3 + 1 + 1) = 20% equity. Against three quarters you need 0.75 / 2.5 = 30%. So a small bet should meet many more calls. King high with a backdoor flush draw can be enough against a small bet, and rarely is against a large one.",
       { live: "odds", rows: ["call"], size: 33 },
       { h: "Small bet, big bet" },
-      { live: "solved", match: RAISED, best: "dry", views: [["Facing a small bet", ["x", "b.33"]], ["Facing a big bet", ["x", "b.75"]]], compare: { line: "f f f R f c", flops: ["Kd8c5h", "9s8s6d", "7c5d2h"] }, intro: "The big blind's answer to a small bet and a big one on the same flop. The last line compares it with MDF:" },
+      { live: "rows", count: "f", rows: [["Small bet", "srp", "Kd8c5h", "small"], ["Big bet", "srp", "Kd8c5h", "big"], ["Small bet", "srp", "9s8s6d", "small"], ["Big bet", "srp", "9s8s6d", "big"]], intro: "How often the big blind folds to each size, on two flops:" },
+      { h: "Try six hands" },
+      "The price first, then what the hand can become.",
+      { live: "sort", spot: "srp", board: "Kd8c5h", node: "small", intro: "You called from the big blind and face a bet of a third of the pot:" },
       { h: "Sort your hands" },
       "**Raise** your strongest hands plus some draws. **Call** with pairs, good draws, and high cards that have something extra: a backdoor flush draw, a gutshot (a straight draw with one rank that completes it), two cards above the board. **Fold** hands with no pair and no way to improve.",
       "The extra matters. With a backdoor flush draw, about one turn card in five gives you a real flush draw. Such hands can keep going, and they make natural bluffs later.",
@@ -289,7 +333,10 @@ export const LESSONS = [
     facts: ["A one third pot bet needs 20% equity to call. Three quarters pot needs 30%.", "The big blind may fold more than MDF on the flop because bluffs have equity and it is out of position."],
   },
   {
-    id: "checkraise", name: "Check-raising", sum: "How the big blind fights back", drills: ["vs-cbet"],
+    id: "checkraise", name: "Check-raising", sum: "How the big blind fights back",
+    can: "Find the raises for value and as a bluff, and know when to call one",
+    prove: [{ spot: "srp", node: "small" }, { spot: "srp", node: "raised" }],
+    drills: ["vs-cbet"],
     body: [
       "Without a check-raise, the player in position could bet small with anything and never be punished. A check-raise builds a pot with your best hands and makes weak bets give up their equity.",
       { h: "Value and bluffs together" },
@@ -313,7 +360,10 @@ export const LESSONS = [
     facts: ["Example: pot 5.5, bet 1.8, raise to 7 risks 7 to win 7.3.", "The best raising bluffs are draws with equity when called.", "That low-stakes check-raises are mostly strong is coaching opinion, not measured."],
   },
   {
-    id: "turn", name: "Turn barrels", sum: "When to bet again and when to stop", drills: ["turn-barrel"], game: "outs",
+    id: "turn", name: "Turn barrels", sum: "When to bet again and when to stop",
+    can: "Decide on the turn whether to bet again or slow down",
+    prove: [{ spot: "srp", node: "turn-blank-bet" }, { spot: "srp", node: "turn-ace-bet" }, { spot: "srp", node: "turn-king-bet" }, { spot: "srp", node: "turn-nine-bet" }, { spot: "srp", node: "turn-straight-bet" }, { spot: "srp", node: "turn-flush-bet" }],
+    drills: ["turn-barrel"], game: "outs",
     body: [
       "You bet the flop, were called, and the turn is dealt. The caller has thrown away the worst hands, so the range you now face is stronger. A second bet needs a reason.",
       { h: "Read the card" },
@@ -327,7 +377,10 @@ export const LESSONS = [
       { live: "semi", pot: 9, put: 6.75, more: 6.75, eq: 20, folds: 40 },
       { h: "See a turn played" },
       "Compare which kinds of hands bet again, and which stop.",
-      { live: "solved", match: RAISED, best: "dry", views: [["Low turn card", ["x", "b.33", "c", "turn brick", "x"]], ["Overcard", ["x", "b.33", "c", "turn over", "x"]]], instead: { line: "f f f R f c", board: "Kd8c5h2s", views: [["The raiser", ["x"]], ["Facing a big bet", ["x", "b1"]]] }, intro: "The raiser on the turn, after the big blind checks again:" },
+      { live: "rows", rows: [["Low card", "srp", "Kd8c5h", "turn-blank-bet"], ["Ace", "srp", "Kd8c5h", "turn-ace-bet"], ["Middle card", "srp", "Kd8c5h", "turn-nine-bet"]], intro: "BTN bet a third of the pot on the flop, BB called and checks again:" },
+      { h: "Bet again or stop?" },
+      "Look for the two ends: hands that want to be called, and hands that can still improve.",
+      { live: "sort", spot: "srp", board: "Kd8c5h", node: "turn-blank-bet", intro: "Your small bet was called and the turn changed little:" },
       { h: "Checking is not giving up" },
       "Weak top pairs and second pairs often check. They reach showdown for one bet instead of two and catch bluffs on the river. Hands with no pair and no draw mostly stop: they have to win right now, against a range that already called once.",
       { h: "Adjust" },
@@ -342,7 +395,10 @@ export const LESSONS = [
     facts: ["Outs times two gives the rough percentage for one card. From the turn: 9 outs 19.6%, 8 outs 17.4%, 4 outs 8.7%."],
   },
   {
-    id: "river", name: "Bluff-catching and blockers", sum: "On the river only the ranges are left", drills: ["river-call"], game: "combos",
+    id: "river", name: "Bluff-catching and blockers", sum: "On the river only the ranges are left",
+    can: "Call the right rivers, and fold the rest without regret",
+    prove: [{ spot: "srp", node: "river0-face" }, { spot: "srp", node: "river1-face" }, { spot: "srp", node: "river2-face" }],
+    drills: ["river-call"], game: "combos",
     body: [
       "On the river no cards are left to come. A **bluff-catcher** beats every bluff and loses to every value bet. Whether it is second pair or top pair makes no difference then. What matters is how often your opponent is bluffing.",
       { live: "catcher" },
@@ -355,7 +411,10 @@ export const LESSONS = [
       "Your own bluffs work the other way round: block the hands that would call, not the ones that would fold. A missed flush draw often blocks other missed draws, so it can be a worse bluff than it looks. It depends on the line.",
       { h: "See a river played" },
       "The same idea in a solved hand.",
-      { live: "solved", match: [...RAISED, "btn-bb3"], best: "dry", views: [["Facing the river bet", ["x", "b.33", "c", "turn brick", "x", "b.75", "c", "river brick", "x", "b.75"]], ["Before the bet", ["x", "b.33", "c", "turn brick", "x", "b.75", "c", "river brick", "x"]]], instead: { line: "f f f R f c", board: "Kd8c5h2s", views: [["Facing the river bet", ["x", "b.5", "c", "river brick", "x", "b.75"]], ["Before the bet", ["x", "b.5", "c", "river brick", "x"]]] }, intro: "A river decision after earlier bets were called. See which kinds of hands call:" },
+      { live: "rows", count: "f", rows: [["Jack", "srp", "Kd8c5h", "river0-face"], ["Deuce, pairing the turn", "srp", "Kd8c5h", "river1-face"], ["Nine", "srp", "Kd8c5h", "river2-face"]], intro: "BB called two bets and now faces a third, three quarters of the pot:" },
+      { h: "Call or fold?" },
+      "The kind of pair matters less than what your cards take away from theirs.",
+      { live: "sort", spot: "srp", board: "Kd8c5h", node: "river0-face", intro: "The third bet arrives. What do these hands do?" },
       { h: "In proportion" },
       "One blocker changes the count by a few combinations. Your opponent's habits can change it far more. So look at the price first, then at the story the bets tell, and at blockers last.",
       "\"Low-stakes rivers are under-bluffed\" is common coaching advice, for big bets and raises above all. We found no measured bluff share for the smallest games. It is a fair first guess against a stranger. Check it against the showdowns you see.",
@@ -369,7 +428,10 @@ export const LESSONS = [
     facts: ["A pure bluff-catcher should call when the share of bluffs is above call / (pot + bet + call).", "Good calling cards block value and leave missed draws available.", "Under-bluffed low-stakes rivers are coaching opinion. No measured bluff share was found for NL2 or NL5."],
   },
   {
-    id: "threebetpots", name: "3-bet pots", sum: "Big pot, short stacks, stronger ranges", drills: ["3bet-pots", "vs-3bet"],
+    id: "threebetpots", name: "3-bet pots", sum: "Big pot, short stacks, stronger ranges",
+    can: "Play the first decision of a big pot from both sides",
+    prove: [{ spot: "3bet", node: "first" }, { spot: "3bet", node: "face" }, { spot: "3bet", node: "stab" }],
+    drills: ["3bet-pots", "vs-3bet"],
     body: [
       "After a 3-bet and a call the pot is several times bigger and both ranges are narrower. The useful measure is the stack-to-pot ratio, or SPR: the smaller stack divided by the pot on the flop.",
       { live: "sprs", lines: [["Raised", "f f f R f c"], ["3-bet", "f f f R f R c"], ["4-bet", "f f f R f R R c"]] },
@@ -382,11 +444,11 @@ export const LESSONS = [
       "The caller does better on middling, connected flops, where pocket pairs and suited connectors have made sets and strong draws. There the 3-bettor should check more.",
       { live: "advantage", line: "f f f R f R c", flops: ["Kd8c5h", "Ah7h2c", "9s8s6d", "7c6c4d"] },
       { h: "See one played" },
-      "The first decision in a solved 3-bet pot.",
-      { live: "solved", match: ["btn-bb3", "btn-sb3", "co-btn3", "sb-bb3", "co-sb3", "btn-bb4"], best: "dry", views: [["First to act", []], ["After a check", ["x"]]], compare: { line: "f f f R f R c", flops: ["Kd8c5h", "Ah7h2c", "9s8s6d"] }, intro: "A solved flop in a pot that was raised at least twice:" },
+      "The first decision in a solved 3-bet pot, flop by flop.",
+      { live: "rows", rows: [[null, "3bet", "Kd8c5h", "first"], [null, "3bet", "Ah7h2c", "first"], [null, "3bet", "QhJd4c", "first"], [null, "3bet", "9s8s6d", "first"], [null, "3bet", "7c5d2h", "first"]], intro: "BB 3-bet, BTN called, and BB acts first:" },
       { h: "Calling a small bet" },
       "Do not fold every hand that missed. A quarter-pot bet needs only 1 / (4 + 1 + 1) = 17% equity. Pairs, two overcards and backdoor draws often have that. But plan ahead, since each call takes a larger share of your stack than you are used to.",
-      { live: "odds", rows: ["call"], size: 25 },
+      { live: "sort", spot: "3bet", board: "Kd8c5h", node: "face", intro: "You opened the button, called a 3-bet and face a small bet:" },
       { h: "Read the 3-bettor" },
       "Some players 3-bet only premium hands. If you have seen that over many hands, fold more before the flop and do not pay three streets with one pair on a low board. Without that evidence, play the balanced answer.",
     ],
@@ -399,7 +461,10 @@ export const LESSONS = [
     facts: ["SPR = effective stack / pot on the flop.", "A quarter-pot bet gives the caller a price of 16.7%."],
   },
   {
-    id: "limped", name: "Limped and multiway pots", sum: "Fewer bluffs, clearer value", drills: ["limpers"],
+    id: "limped", name: "Limped and multiway pots", sum: "Fewer bluffs, clearer value",
+    can: "Raise limpers with the right hands and slow down in a crowd",
+    prove: [{ line: "c f f" }, { line: "f c f" }, { line: "f f c f f" }, { line: "f f f f c" }],
+    drills: ["limpers"],
     body: [
       "Many low-stakes tables see limps and pots with three or four players. Solver trees are of less help there, so the principles matter more.",
       { h: "Raise the limper" },
@@ -430,7 +495,9 @@ export const LESSONS = [
     facts: ["The chance that independent opponents all fold is the product of their fold chances.", "The app's limper range for UTG to BTN is a model of a loose recreational player, not a solver range.", "Postflop solver trees cover two players only."],
   },
   {
-    id: "adjust", name: "Adjusting to your opponents", sum: "Stations, nits and maniacs", drills: ["river-call", "river-bet"],
+    id: "adjust", name: "Adjusting to your opponents", sum: "Stations, nits and maniacs",
+    can: "Know which way to lean against three common kinds of player",
+    drills: ["river-call", "river-bet"],
     body: [
       "A balanced strategy protects you in a heads-up pot whatever your opponent does. It does not win the most against someone who plays badly. Learn the balanced answer first, so you know which way to move, and then move.",
       { h: "Calling stations" },
@@ -459,13 +526,134 @@ export const LESSONS = [
     ],
     facts: ["Stations: no bluffs, thinner and bigger value. Nits: steal more, fold to aggression. Maniacs: call down lighter, raise for value.", "The opponent leans in the example are chosen for illustration, not measured.", "Low-stakes population tendencies are coaching opinion here."],
   },
+  {
+    id: "oop", name: "Playing out of position", sum: "How to live with acting first",
+    can: "Open from an early seat and still know what to do when somebody calls",
+    prove: [{ spot: "oop", node: "first" }, { spot: "oop", node: "vsstab" }, { spot: "srp", node: "first" }], drills: ["cbet-oop", "bb-defend"],
+    body: [
+      "Out of position you act first on every street. You bet without knowing what the other player will do, and when you check they may take the free card or bet. You cannot remove that cost. You can keep it small.",
+      { live: "seats", start: 3, after: true },
+      { h: "Check first, more than feels natural" },
+      "In a pot between an early opener and a caller on the button, both ranges are strong and the caller has position. Habit says bet, because you raised. Compare how often the solver does.",
+      { live: "rows", rows: [[null, "oop", "Kc7h3d", "first"], [null, "oop", "As9c4s", "first"], [null, "oop", "JhTc7d", "first"], [null, "oop", "6h5s2c", "first"]], intro: "UTG opened, BTN called, and UTG acts first:" },
+      { h: "Good hands check too" },
+      "Tap a flop in the last picture and look at the strong hands: many of them check. If only your weak hands checked, the button could bet every time you did. A checking range with strong hands in it can call and raise, and that is what keeps the button honest.",
+      { live: "sort", spot: "oop", board: "Kc7h3d", node: "vsstab", intro: "You opened UTG, checked the flop and BTN bets a third of the pot:" },
+      { h: "They bet after your check" },
+      "Checking is not folding. The raises come from your best hands and from some that can improve, and pairs mostly call.",
+      { live: "rows", count: "on", rows: [[null, "oop", "Kc7h3d", "vsstab"], [null, "oop", "As9c4s", "vsstab"], [null, "oop", "JhTc7d", "vsstab"], [null, "oop", "6h5s2c", "vsstab"]], intro: "How often UTG continues against a small bet:" },
+      { h: "Smaller pots, fewer guesses" },
+      "General advice that follows from this: enter fewer pots out of position, and call less there with hands that need a lot of help. Offsuit hands with a weak kicker are the first to go. With a medium pair, one bet or one call is often enough to reach a fair showdown.",
+    ],
+    checks: [
+      { q: "You opened UTG, the button called, and you flop top pair. Is checking a mistake?", a: ["Yes, always bet top pair", "No, checking good hands protects your other checks"], ok: 1, why: "A checking range with nothing strong in it can be bet at freely. Good hands in it make that bet risky." },
+      { q: "What does position give the player on the button after the flop?", a: ["Better cards on average", "The last decision on every street"], ok: 1, why: "They see what you do first. That lets them take a free card, bet thinner and bluff with more information." },
+      { q: "Which hand loses the most value from being out of position?", a: ["A set", "A weak offsuit hand that makes one modest pair"], ok: 1, why: "A set is happy to put money in. A modest pair faces bets it cannot judge, so it realises less of its equity." },
+    ],
+    facts: ["A raiser who is out of position against one caller checks a large part of the range on most flops, strong hands included.", "The solved examples are UTG against BTN, 100 bb, with a small and a big bet size."],
+  },
+  {
+    id: "turndefence", name: "Facing a second bet", sum: "The turn is where calls get expensive",
+    can: "Decide on the turn which of your flop calls go on",
+    prove: ["blank", "ace", "nine", "king", "straight", "flush"].map((x) => ({ spot: "srp", node: `turn-${x}-face` })), drills: ["turn-defence"],
+    body: [
+      "You called a small bet on the flop and now face a large one. The pot has grown, one card is left, and a third bet may follow. Hands that were easy calls a street ago have to be judged again.",
+      { live: "odds", rows: ["call"], size: 100 },
+      { h: "Some calls end here" },
+      "Calling the flop did not promise a call now. Weak pairs and high cards took a cheap look and mostly let go. Better pairs, real draws and anything stronger go on.",
+      { live: "rows", count: "f", rows: [["Low card", "srp", "Kd8c5h", "turn-blank-face"], ["Ace", "srp", "Kd8c5h", "turn-ace-face"], ["Middle card", "srp", "Kd8c5h", "turn-nine-face"]], intro: "BB called a third of the pot on the flop and now faces a bet of the full pot:" },
+      { h: "Your outs count half" },
+      "On the flop a draw had two chances. Now it has one, so use outs times two. A flush draw with nine outs gets there about 20% of the time, and a pot-sized bet asks for 33%. The rest has to come from bets you win on the river, or from pairs you make on the way.",
+      { live: "outs", street: "turn" },
+      { h: "Six turn decisions" },
+      "Ask two things: does my hand beat a bluff, and can it get better?",
+      { live: "sort", spot: "srp", board: "Td9h4h", node: "turn-blank-face", intro: "A flop with draws. You called a small bet, the turn is a low card and BTN bets the pot:" },
+      { h: "Think about the river before you call" },
+      "General advice: before you call a turn bet, name the rivers you like and the ones you would fold on. If you cannot name a good one, and your hand only beats a bluff, folding now is cheaper than folding later.",
+    ],
+    checks: [
+      { q: "You face a pot-sized bet on the turn with a flush draw, nine outs, and nothing else. Without any more bets, can you call?", a: ["Yes", "No"], ok: 1, why: "You get there 9 / 46 = 20% of the time and need 33%. The call must be paid for by what you win on the river." },
+      { q: "You called a small flop bet with bottom pair. The turn is a blank and they bet the full pot. What is usual?", a: ["Fold", "Call, you already called once"], ok: 0, why: "The price is much worse and the range that bets twice is stronger. What you paid on the flop does not matter now." },
+      { q: "The pot is 9 and they bet 9. What equity makes a call break even?", a: ["25%", "33%", "50%"], ok: 1, why: "9 / (9 + 9 + 9) = 33%." },
+    ],
+    facts: ["The solved examples: BTN opens, BB calls, a small flop bet is called and BTN bets the full pot on the turn.", "One card to come: 9 outs 19.6%, 8 outs 17.4%, 4 outs 8.7%."],
+  },
+  {
+    id: "thinvalue", name: "Value bets on the river", sum: "Getting paid by worse hands",
+    can: "Bet the river for value with more hands, and check the ones that only look strong",
+    prove: [{ spot: "srp", node: "river0-bet" }, { spot: "srp", node: "river1-bet" }, { spot: "srp", node: "river2-bet" }], drills: ["river-bet"],
+    body: [
+      "On the river your hand cannot get better or worse. A bet for value has one job: to be called by worse hands more often than by better ones. Whether you usually have the best hand is a different question.",
+      { h: "Count only the calls" },
+      "Say you bet 10 in position. Your opponent folds most hands, calls with 18 combinations that you beat and 12 that beat you. When called you win 18 of 30, which is 60%. Each call earns you 10 x 0.6 - 10 x 0.4 = 2. If the numbers were turned round, the same bet would lose 2 per call, although you may still win most showdowns after a check.",
+      "So the line is one half: in position, when nobody can raise, bet if you win more than half the time **when called**.",
+      { live: "called" },
+      { h: "Which hands bet" },
+      "See where the solver draws the line. Strong hands bet, missed draws bluff, and in between lies a group that checks and hopes to win at showdown.",
+      { live: "rows", rows: [["Jack", "srp", "Kd8c5h", "river0-bet"], ["Deuce, pairing the turn", "srp", "Kd8c5h", "river1-bet"], ["Nine", "srp", "Kd8c5h", "river2-bet"]], intro: "BTN has bet twice, BB called twice and checks the river:" },
+      { h: "Bet or check?" },
+      "For each hand, name a worse hand that calls. If you cannot, it is a check or a bluff.",
+      { live: "sort", spot: "srp", board: "Kd8c5h", node: "river0-bet", intro: "You have bet the flop and the turn. BB checks the river:" },
+      { h: "When you act first" },
+      "Out of position, checking does not end the hand: your opponent can still bet. So compare your bet with what a check would bring. Against a player who bluffs a lot, a check can earn more. Against one who checks behind with everything, you have to bet yourself.",
+      { h: "In small live games" },
+      "General advice, not a measurement: many players at 1/2 and 2/5 call too much on the river and raise it too little. If that fits the player you face, bet more hands for value and a little bigger, and believe a raise.",
+    ],
+    checks: [
+      { q: "You bet the river in position. Ten better combinations call and fifteen worse ones do. Is the bet good?", a: ["Yes", "No"], ok: 0, why: "You win 15 of 25 calls, 60%, which is more than half." },
+      { q: "You beat 80% of the hands your opponent can have, but only the best quarter of them would call a bet. What now?", a: ["Bet, you are usually ahead", "Check"], ok: 1, why: "The hands that call are the top 25%, and 20 of those 25 beat you. You are ahead often, but not when called." },
+      { q: "Which hand likes a big river bet least?", a: ["A set", "Second pair", "A missed draw"], ok: 1, why: "Second pair wins at showdown against bluffs but is mostly called by better. A set wants the money, and a missed draw wins nothing by checking." },
+    ],
+    facts: ["In position on the river a value bet gains when it wins more than half the time when called, leaving raises aside.", "The solved examples: BTN bets a third of the pot on the flop and the full pot on the turn, and BB calls both."],
+  },
+  {
+    id: "stacks", name: "Stack depth", sum: "The same hand at 40, 100 and 200 bb",
+    can: "Judge what one pair is worth before the money goes in",
+    prove: [{ spot: "deep40", node: "small" }, { spot: "deep200", node: "small" }, { spot: "deep40", node: "big" }, { spot: "deep200", node: "big" }], drills: ["vs-cbet", "3bet-pots"],
+    body: [
+      "Live games are full of uneven stacks: someone buys in for 40 big blinds and someone else sits with 200. Only the smaller of the two stacks is in play between you. That is the **effective stack**, and it decides how much a hand can win or lose.",
+      { live: "depth" },
+      { h: "One pair, three depths" },
+      "With 40 bb, three bets of about three quarters of the pot put everything in. With 200 bb, even three pot-sized bets leave more than half behind. The more money goes in, the stronger both hands have to be. So top pair is a fine hand for a short stack and a hand for one or two bets when stacks are deep.",
+      { live: "geometry" },
+      { h: "Does the flop bet change?" },
+      "Guess first. The spot is the same each time: BTN opened, BB called and checks.",
+      { live: "guess", asks: [["deep40", "Kd8c5h", "cbet", "up"], ["deep200", "Kd8c5h", "cbet", "up"], ["deep40", "9s8s6d", "cbet", "up"], ["deep200", "9s8s6d", "cbet", "up"]], intro: "Two flops, first with 40 bb and then with 200:" },
+      { h: "Facing a bet" },
+      "Tap a line and compare what top pair and the draws do at each depth.",
+      { live: "rows", count: "up", open: 0, rows: [["40 bb", "deep40", "9s8s6d", "small"], ["100 bb", "srp", "9s8s6d", "small"], ["200 bb", "deep200", "9s8s6d", "small"]], intro: "BB against a small flop bet. How often it raises:" },
+      { h: "What to change" },
+      "General advice. Short: pairs and big cards go up in value, and small suited hands go down, because there is too little left to win when they get there. Deep: hands that can make the nuts go up, position is worth more, and a big raise on a late street should worry one pair.",
+      "Look at the stacks before you look at your cards. It takes a second, and it is the number most players forget.",
+    ],
+    checks: [
+      { q: "You have 200 bb and your only opponent has 45. How deep are you playing?", a: ["200 bb", "45 bb", "122 bb"], ok: 1, why: "Nobody can win more than the smaller stack: 45 bb." },
+      { q: "The pot on the flop is 6 bb and 39 bb are left behind. What is the stack-to-pot ratio?", a: ["About 4", "About 6.5", "About 13"], ok: 1, why: "39 / 6 = 6.5." },
+      { q: "Which hand gains most when stacks get deeper?", a: ["K J offsuit", "7 6 suited"], ok: 1, why: "It makes straights and flushes that can win a large pot. K J mostly makes one pair, which wants a small one." },
+    ],
+    facts: ["Effective stack = the smaller stack. SPR = effective stack / pot.", "Solved examples exist at 40, 100 and 200 bb for BTN against BB in a raised pot."],
+  },
 ];
 export const lesson = (id) => LESSONS.find((l) => l.id === id);
-/** The course in parts, in order. */
+/** The course in parts, in order. LESSONS is sorted to match. */
 export const PARTS = [
   { name: "First principles", ids: ["position", "ranges", "equity", "odds"] },
-  { name: "Before the flop", ids: ["threebet", "blinds"] },
-  { name: "The flop", ids: ["advantage", "cbet", "sizing", "facing", "checkraise"] },
-  { name: "Turn and river", ids: ["turn", "river"] },
-  { name: "Bigger pots, more players", ids: ["threebetpots", "limped", "adjust"] },
+  { name: "The flop", ids: ["advantage", "cbet", "sizing", "facing", "checkraise", "oop"] },
+  { name: "Turn and river", ids: ["turn", "turndefence", "river", "thinvalue"] },
+  { name: "Before the flop", ids: ["blinds", "threebet"] },
+  { name: "Bigger pots, other stacks", ids: ["threebetpots", "stacks"] },
+  { name: "Tables of real people", ids: ["limped", "adjust"] },
 ];
+/** Lessons follow the parts, so a new one only needs its id in a part. */
+LESSONS.sort((a, b) => place(a) - place(b));
+function place(l) {
+  const i = PARTS.flatMap((p) => p.ids).indexOf(l.id);
+  return i < 0 ? 999 : i;
+}
+const wordsIn = (l) => l.body.reduce((n, b) => n + (typeof b === "string" ? b.split(/\s+/).length : 0), 0);
+/** Minutes a lesson takes: reading at 200 words a minute, half a minute a picture, two for one to try, half a minute a question. */
+export function minutes(l) {
+  const TRY = ["sort", "order", "guess", "paint"];
+  const pics = l.body.filter((b) => b.live);
+  return Math.max(3, Math.round(wordsIn(l) / 200 + pics.reduce((n, b) => n + (TRY.includes(b.live) ? 1.5 : 0.5), 0) + l.checks.length / 2));
+}

@@ -101,7 +101,8 @@ Placeholder heights live in `HOLES` in tutor-show.js: change one with the matchi
 * `sessions/<uid>`: `{start, drill, mode, hands: [attempt...]}` one per practice run, written as it goes. At most 100 hands each.
 * `cards/<key+cards>`: spaced repetition of missed spots: `{attempt, box, due, seen}`.
 * `chats/<uid>`: `{title, facts, turns: [{role, text}], attempt?, hand?, variants?, solved?}`. `hand` as in `js/hand.js`; `solved` is a summary for reading, not for grading.
-* `meta/settings`, `meta/profile`, `meta/report-<uid>` (`{text, start, hands}`), `meta/lessons` (`{done: {id: time}}`), `meta/drill-<uid>` (`{kind:"drill", spec, created, by}`),
+* `meta/settings`, `meta/profile`, `meta/report-<uid>` (`{text, start, hands}`), `meta/lessons` (`{done: {id: time}, right, step, mastery: {id: {at, right, of}}}`; `done` is read, `mastery` is proved), `meta/drill-<uid>` (`{kind:"drill", spec, created, by}`),
+  `meta/goal` (`{id, name, start, from, unit, at}`, one situation the player chose in Progress), `meta/review` (`{done: [key]}`, costly hands marked as understood); the setting `weekDays` (default 3),
   `meta/coach-notes` (`{kind, list: [{id, t, text, drill}]}`, at most 12, the player can delete them), `meta/coach-answers` (`{kind, list: [{k, t, n}]}`, the last 40 explanations).
 * `chats/<uid>`: `{title, facts, turns: [{role, text, shown?}], attempt?, place?}`.
 * `meta/settings`, `meta/profile`, `meta/report-<uid>` (`{text, start, hands}`), `meta/lessons` (`{done: {id: time}}`), `meta/drill-<uid>` (`{kind:"drill", spec, created, by}`).

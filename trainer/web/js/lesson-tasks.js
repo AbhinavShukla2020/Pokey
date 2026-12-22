@@ -232,4 +232,34 @@ export function paint({ tabs, intro }) {
   return h("div.stackv", h("p.pc-say", intro), tabs.length > 1 && seg(tabs.map(([t, p]) => [p, t]), pattern, (p) => ((pattern = p), reset()), "Seat"), grid, say);
 }
 
-export const TASKS = { rows, guess, order: orderBoards, sort: sortHands, paint };
+/* ---------- small sums ---------- */
+
+const line = (t, share, words) => h("div.pc-row", h("span", t), h("span.pc-track", h("i", { style: { width: pct(share, 1) } })), h("b.num", words));
+/** A river bet in position: what each call is worth, by how many of the callers are worse. */
+export function called() {
+  const v = { worse: 18, better: 12 };
+  const out = h("div.stackv", { "aria-live": "polite" });
+  const draw = () => {
+    const win = v.worse / (v.worse + v.better);
+    const gain = 20 * win - 10;
+    fill(out, line("You win when called", win, pct(win)), h("p.pc-say", h("b", Math.abs(gain) < 0.05 ? "Break even. " : gain > 0 ? `Each call earns ${bb(gain)}. ` : `Each call costs ${bb(-gain)}. `), Math.abs(gain) < 0.05 ? "As many worse hands call as better ones." : gain > 0 ? "A value bet, even if better hands call too." : "You may well be ahead of the whole range, but not of the part that calls."));
+  };
+  draw();
+  return h("div.stackv", h("p.pc-say", "You bet 10 on the river, last to act. No raises."), slider({ label: "Worse hands that call", min: 1, max: 40, value: v.worse, say: (x) => `${x} combinations`, onInput: (x) => ((v.worse = x), draw()) }), slider({ label: "Better hands that call", min: 1, max: 40, value: v.better, say: (x) => `${x} combinations`, onInput: (x) => ((v.better = x), draw()) }), out);
+}
+/** Two stacks: which one counts, and how many pots that is. */
+export function depth() {
+  const v = { me: 200, foe: 40 };
+  const POT = 5.5;
+  const out = h("div.stackv", { "aria-live": "polite" });
+  const draw = () => {
+    const eff = Math.min(v.me, v.foe);
+    const left = eff - 2.5;
+    fill(out, line("You", v.me / 300, `${v.me} bb`), line("They", v.foe / 300, `${v.foe} bb`), line("In play", eff / 300, `${eff} bb`), h("p.pc-say", h("b", `${bb(Math.round((left / POT) * 10) / 10)} pots behind. `), `You open the button to 2.5 bb and only the big blind calls: the pot is ${bb(POT)} bb and ${bb(left)} bb can still go in.`));
+  };
+  draw();
+  const s = (label, k) => slider({ label, min: 20, max: 300, step: 5, value: v[k], say: (x) => `${x} bb`, onInput: (x) => ((v[k] = x), draw()) });
+  return h("div.stackv", s("Your stack", "me"), s("Their stack", "foe"), out);
+}
+
+export const TASKS = { called, depth, rows, guess, order: orderBoards, sort: sortHands, paint };
