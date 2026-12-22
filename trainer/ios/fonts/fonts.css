@@ -1,0 +1,4 @@
+/* Sofia Sans, SIL Open Font License 1.1 (OFL.txt). The same Latin files the web page takes from Google, kept in the app
+   so that it needs no connection. Any other letter comes from the system's own fonts. */
+@font-face{font-family:"Sofia Sans";font-weight:400 800;font-display:block;src:url(sofia-sans.woff2) format("woff2")}
+@font-face{font-family:"Sofia Sans Semi Condensed";font-weight:600 800;font-display:block;src:url(sofia-sans-semi-condensed.woff2) format("woff2")}
