@@ -167,7 +167,8 @@ fn closing_call_updates_the_range() {
 #[test]
 fn multiway_pots() {
     use Action::*;
-    let set = Settings { multi_time: Duration::from_millis(400), flop_time: Duration::from_millis(200), time: Duration::from_millis(200), ..Default::default() };
+    // Near the bot's normal 2.5 s. With 0.4 s about 1 answer in 50 here is off by a few percent or more.
+    let set = Settings { multi_time: Duration::from_millis(1500), flop_time: Duration::from_millis(200), time: Duration::from_millis(200), ..Default::default() };
     let start = |hole: &str, board: &str| {
         let mut b = Bot::new(&BRAIN, set.clone(), 3);
         b.new_hand(&[10000; 6], 5, cards(hole));

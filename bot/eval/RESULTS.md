@@ -49,6 +49,9 @@ Reproduce: `python3 eval/grade.py eval/key.json eval/answers`. Questions are in 
 - With three or more players no solver can promise an equilibrium, or that playing one is unbeatable.
   Multiway flops and turns were not measured directly.
 - No comparison against another poker solver was made.
+- The multiway solver needs time. Holding the best possible hand against a big bet or raise, it folded more than
+  1% of the time in 0 of 24 tries with 1.5 s, 2 of 100 with 0.4 s, 16 of 240 with 0.1 s and 74 of 1,200 with almost
+  no time, sometimes nearly always. The bot normally gives it 2.5 s; a slow or busy machine needs more.
 
 ## How exploitable is the pre-trained strategy?
 
