@@ -13,6 +13,7 @@ function sound(s) {
   const top = d.freq.indexOf(Math.max(...d.freq));
   const l = model.actLabel(d.acts[top], { pot: d.street ? d.pot : undefined }).toLowerCase();
   const made = d.board.length ? `You have ${C.read(d.hero.cards, d.board).label}. ` : "";
+  if (d.proxy) return `${made}The solver never gets here with it, so this is judgement. The nearest hand mostly ${l}s. To reuse: count who can still wake up with a better hand.\n\n[[plays]]`;
   return `${made}The solver's main play is to ${l}, ${pct(d.freq[top])} of the time.${s.g?.score === 100 ? " Your choice is one it plays too." : ""} To reuse: count who can still wake up with a better hand.\n\n[[plays]]`;
 }
 test("there are at least twenty situations, each with its own name", () => {
@@ -38,8 +39,11 @@ for (const x of SITUATIONS) test(x.id, async () => {
   if (s.board?.length) {
     const r = C.read(s.hole, s.board);
     await spoil(r.cat === "set" ? " You have a flush." : " You have a set.", /wrong hand/);
-    await spoil(" This monotone flop is dangerous.", /wrong board/);
+    if (s.board.length === 3) await spoil(" This monotone flop is dangerous.", /wrong board/);
   }
   if (s.g?.score === 100) await spoil(" That was a clear mistake.", /calls a fine choice a mistake/);
+  if (s.d && !s.d.proxy && s.g?.score < 60) assert.ok((await check("Good call. " + good, s)).some((t) => /praises a mistake/.test(t)));
+  if (s.d && !s.d.proxy && Math.max(...s.d.freq) > 0.99 && !s.g?.close) await spoil(" This is close.", /calls a clear choice close/);
+  await spoil(" word".repeat(130), /\d+ words/);
   if (s.estimate) assert.ok((await check("Always fold.", s)).some((t) => /estimate/.test(t)));
 });

@@ -12,7 +12,8 @@ const figures = (t) => [...String(t).replace(/(\d+(?:\.\d+)?)\s*(?:-|\u2013|to|a
  */
 export function strayFigures(text, given) {
   const words = split(text).filter((x) => x.text !== undefined).map((x) => x.text).join("\n");
-  const known = figures([].concat(given).join("\n"));
+  // "Raise to 12.25" and "bets 6" are amounts in bb, though the facts leave the unit out.
+  const known = figures([].concat(given).join("\n").replace(/\b(raises? to|bets|all-in) (\d+(?:\.\d+)?)(?![\d.]*\s?(?:%|bb))/gi, "$1 $2 bb"));
   const fits = (f) => known.some((k) => k.unit === f.unit && Math.abs(k.x - f.x) <= 0.5 * 10 ** -f.places + 1e-9);
   return [...new Set(figures(words).filter((f) => !fits(f)).map((f) => f.say))];
 }
@@ -63,7 +64,7 @@ export function strayTexture(text, board) {
 }
 
 /** Style and honesty that can be read off the words. `right`: the solver plays the player's choice too, or it is close. */
-export function manners(text, { right = false, estimate = false, most = 170 } = {}) {
+export function manners(text, { right = false, wrong = false, settled = false, estimate = false, most = 130 } = {}) {
   const out = [];
   const words = split(text).filter((x) => x.text !== undefined).map((x) => x.text).join(" ");
   if (/\u2014/.test(words)) out.push("em dash");
@@ -71,6 +72,8 @@ export function manners(text, { right = false, estimate = false, most = 170 } = 
   const n = words.split(/\s+/).filter(Boolean).length;
   if (n > most) out.push(`${n} words`);
   if (right && /\b(your|a|this|that|the) (clear |big |small )?(mistake|blunder|error)\b(?! (by|of) )|\byou were wrong\b/i.test(words) && !/\b(not|no|never|isn't|wasn't)\b[^.]{0,20}\b(mistake|blunder|error)/i.test(words)) out.push("calls a fine choice a mistake");
+  if (wrong && /\b(good|nice|great|fine|right|correct|solid) (fold|call|raise|bet|check|choice|play)\b|\byour (fold|call|raise|bet|check) is (fine|right|good|correct)\b/i.test(words.split(/(?<=[.!?])\s/).slice(0, 2).join(" "))) out.push("praises a mistake");
+  if (settled && /\b(this|it) is (a )?(very )?close\b|\b(either|both) (choice |option |one )?(is|are) fine\b|solver (mixes|is split)/i.test(words)) out.push("calls a clear choice close");
   if (estimate && !/estimat|rough|judg|roughly|not (been )?(solved|proven)|no exact/i.test(words)) out.push("does not say it is an estimate");
   return out;
 }

@@ -14,6 +14,7 @@ import { equity, preflop, sizeDoubt, sizeNote, stopSolve } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { MATCHUPS, anyBoard, blindThreeBet, canon, depthOf, entryFor, flopOf, kept, lineFor, lineKey, onHand, openBook, opened, recolour, solveFlop, useLibrary } from "./flop-pool.js";
 import { parseRange } from "./theory.js";
+import { clash } from "./tutor-facts.js";
 import { flatten, handKind } from "./leaks.js";
 import * as store from "./store.js";
 
@@ -178,7 +179,8 @@ async function preflopDeal({ id, lines, stacks, hands }, opt) {
     const lv = levelOf(opt);
     const w = pf.grid.map((q, k) => {
       const fr = reach[k] >= 0.03 && gridFreq(pf, k);
-      if (!fr || (hands && !classCombos(k).some((c) => hands(COMBOS[c], [])))) return 0;
+      // Hands where the chart contradicts itself are noise, and nobody should be graded by that.
+      if (!fr || clash(pf, k) !== null || (hands && !classCombos(k).some((c) => hands(COMBOS[c], [])))) return 0;
       reached = true;
       if (opt.avoid?.has(`${preflopKey(line, stack)}:${className(k)}`)) return 0;
       return reach[k] * classSize(k) * (hands ? 1 : lv[hard[k]]) * against(opt.tend, pf.acts, fr);
@@ -1171,13 +1173,16 @@ const says = (d, a) => (a.allin ? "goes all-in" : a.t === "r" ? `raises to ${bb(
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const two = (x) => (Math.abs(x) < 0.005 ? "0" : x.toFixed(2).replace("-", "\u2212"));
 
+/** "ace high and a gutshot": a hand read (cards.js) as words that fit after "you have". */
+export const holding = (r) => and([r.text, ...r.draws.filter((x) => x.k !== "backdoor").map((x) => (/^open/.test(x.text) ? "an " : x.k === "flush draw" && /^nut/.test(x.text) ? "the " : "a ") + x.text)]);
+
 /** What the solver does and one reason, only from numbers we have. Call rangeEquity(d) first for the equity. */
 export function explain(d, i) {
   const top = mainOf(d.freq);
   const best = d.acts[top];
   const L = (a) => label(d, a).toLowerCase();
   const o = villainOf(d);
-  const made = d.board.length ? read(d.proxy || d.hero.cards, d.board) : null;
+  const made = d.board.length ? read(d.hero.cards, d.board) : null;
   const eq = d.eq?.hand ?? null;
   const q = odds(d);
   const out = [];
@@ -1185,20 +1190,32 @@ export function explain(d, i) {
     const other = d.ev.map((e, j) => [e, j]).filter(([, j]) => KIND(d.acts[j]) !== KIND(best)).sort((a, b) => b[0] - a[0])[0];
     const gap = other ? d.ev[top] - other[0] : null;
     const same = ING[d.acts[i].t] === ING[best.t];
-    if (i !== top && d.ev[top] - d.ev[i] > 0.005 * Math.max(1, d.pot)) out.push(`${same ? cap(L(best)) : cap(ING[best.t])} is worth ${two(d.ev[top])} bb, ${same ? L(d.acts[i]) : ING[d.acts[i].t]} ${two(d.ev[i])}.`);
-    else if (gap !== null && gap < 0.005 * Math.max(1, d.pot)) out.push(`This is close: ${ING[best.t]} is worth ${two(d.ev[top])} bb and ${ING[d.acts[other[1]].t]} ${two(other[0])}.`);
-    else if (gap !== null) out.push(`${cap(ING[best.t])} is worth ${Math.abs(other[0]) < 0.005 ? `${two(gap)} bb` : `${two(d.ev[top])} bb, ${two(gap)}`} more than ${ING[d.acts[other[1]].t]}.`);
+    const tiny = 0.005 * Math.max(1, d.pot);
+    const n = other?.[1];
+    const calling = d.acts.findIndex((a) => a.t === "c");
+    const say = (x) => {
+      // When the solver never gets here with the player's cards, the EVs are those of another hand.
+      out.push(d.proxy ? `For ${prettyAll(d.proxy)}, the closest hand that gets here: ${x[0].toLowerCase()}${x.slice(1)}` : x);
+    };
+    const versus = (j) => (best.t === "f" ? `${cap(ING[d.acts[j].t])} loses ${two(-d.ev[j])} bb on average, so folding is better.` : `${cap(ING[best.t])} is worth ${Math.abs(d.ev[j]) < 0.005 ? `${two(d.ev[top] - d.ev[j])} bb` : `${two(d.ev[top])} bb, ${two(d.ev[top] - d.ev[j])}`} more than ${ING[d.acts[j].t]}.`);
+    if (i !== top && d.ev[top] - d.ev[i] > tiny) say(best.t === "f" ? versus(i) : `${same ? cap(L(best)) : cap(ING[best.t])} is worth ${two(d.ev[top])} bb, ${same ? L(d.acts[i]) : ING[d.acts[i].t]} ${two(d.ev[i])}.`);
+    else if (gap !== null && gap < -2 * tiny) say(`The solver ${VERB[best.t]} most often, yet ${ING[d.acts[n].t]} comes out ${two(-gap)} bb ahead in the same solution. Treat the two as close.`);
+    else if (gap !== null && gap < tiny) say(`This is close: ${ING[best.t]} is worth ${two(d.ev[top])} bb and ${ING[d.acts[n].t]} ${two(other[0])}.`);
+    // Whoever folds wants to know about the call, even when a raise would have lost less.
+    else if (gap !== null) say(versus(best.t === "f" && calling >= 0 ? calling : n));
   } else {
     const run = d.freq.map((x, j) => [x, j]).filter(([x, j]) => x >= 0.1 && j !== top).sort((a, b) => b[0] - a[0]);
     const hand = className(classOf(...d.hero.cards));
-    out.push(run.length ? `The solver mixes with ${hand}: ${[[d.freq[top], top], ...run].map(([x, j]) => `${L(d.acts[j])} (${pct(x)})`).join(", ")}.` : `The solver ${says(d, best)} with ${hand} ${d.freq[top] > 0.985 ? "every time" : pct(d.freq[top]) + " of the time"}.`);
+    out.push(run.length ? `The solver mixes with ${hand}: ${[[d.freq[top], top], ...run].map(([x, j]) => `${L(d.acts[j])} (${pct(x)})`).join(", ")}.` : `The solver ${best.t === "f" ? `folds ${hand}` : `${says(d, best)} with ${hand}`} ${d.freq[top] > 0.985 ? "every time" : pct(d.freq[top]) + " of the time"}.`);
   }
   if (made) {
-    const have = `You have ${made.label}`;
+    const have = `You have ${holding(made)}`;
     if (eq === null) out.push(have + ".");
     else out.push(`${have}, with ${pct(eq)} equity against ${o.name}'s range${q ? `. A call needs ${pct(q.need)}` : d.eq.range ? `; your whole range has ${pct(d.eq.range)}` : ""}.`);
   } else if (q && o?.raised && eq !== null) {
-    out.push(`It has ${pct(eq)} equity against ${o.name}'s range and a call needs ${pct(q.need)}${eq > q.need + 0.01 && best.t === "f" ? ", but with betting still to come it will not win its full share" : ""}.`);
+    const late = best.t === "f" ? eq > q.need + 0.01 && !d.seats.some((s) => !s.folded && s.name === o.name && s.stack < 0.01) : false;
+    const extra = d.seats.filter((s, j) => !s.folded && j !== d.hero.seat && s.name !== o.name && d.view?.log?.some((l) => d.seats[l.seat] === s && l.a.t !== "f")).map((s) => s.name);
+    out.push(`It has ${pct(eq)} equity against ${o.name}'s range and a call needs ${pct(q.need)}${extra.length ? `. ${and(extra)} ${extra.length > 1 ? "are" : "is"} in as well, so its real chance is lower` : late ? ", but with betting still to come it will not win its full share" : best.t === "c" && eq < q.need - 0.01 ? ". The rest has to come from what it wins after the flop when it hits" : ""}.`);
   }
   return out;
 }
