@@ -1,5 +1,5 @@
 //! Blueprint training: external-sampling Monte Carlo CFR with discounting, over the full
-//! game from the blinds to the river, for 6-max (and heads-up) at several stack depths, with rake.
+//! game from the blinds to the river, for tables of two to eight at several stack depths, with rake.
 
 use crate::abstraction::*;
 use crate::blueprint::{Block, Blueprint};
@@ -105,7 +105,15 @@ struct Walker<'a> {
     /// Seats that open to about 4bb instead of 2.5bb this hand.
     big: u16,
     limps: &'a [f32; 169],
+    /// A table where players limp and call far too often. See [`Walker::crowded`].
+    loose: bool,
 }
+
+/// Share of deals at tables of 2, 3, .. 8 players. Every seat of a smaller table is also a seat of
+/// the full one after some folds, so the full table alone would teach nearly all of it. But there
+/// most deals end before the late seats and blinds, where the hard decisions are, have much to
+/// do; shorter tables start right there and cost less per deal. Heads-up shares nothing.
+const TABLES: [f32; 7] = [0.10, 0.06, 0.08, 0.10, 0.20, 0.10, 0.36];
 
 /// Opponents play a uniformly random action this often. Rare lines (limps, odd sizes) therefore
 /// still get trained.
@@ -135,6 +143,24 @@ fn matching(r: &[AtomicU32], out: &mut [f32; MAX_ACTS]) {
 }
 
 impl Walker<'_> {
+    /// Pots with many players hardly ever come up when everyone plays well, yet the strategy must
+    /// know them. Loose deals make them common. They teach only these spots, so the habits of a
+    /// loose table do not leak into normal ones.
+    fn crowded(s: &State) -> bool {
+        if s.street == 0 { s.pf_limpers + s.pf_callers >= 2 } else { s.live() >= 4 }
+    }
+
+    /// Chance that an opponent limps, or calls a single raise, whatever the strategy says.
+    fn habit(&self, s: &State, class: usize) -> f32 {
+        let l = self.limps[class];
+        match (s.n > 2 && s.street == 0 && s.to_call() > 0, s.raises, self.loose) {
+            (true, 0, false) => l,
+            (true, 0, true) => 4.0 * l,
+            (true, 1, true) => 2.5 * l,
+            _ => 0.0,
+        }
+    }
+
     /// Expected net result for `p`, in big blinds.
     fn walk(&mut self, s: &State, p: usize) -> f32 {
         if !s.is_live(p) {
@@ -156,6 +182,7 @@ impl Walker<'_> {
         let reg = &st.regret[at..at + m.n];
         let mut sigma = [0.0; MAX_ACTS];
         matching(reg, &mut sigma);
+        let learn = !self.loose || Self::crowded(s);
         let ghost = phantom(s, &m);
         if let Some(g) = ghost {
             sigma[g] = 0.0;
@@ -192,18 +219,18 @@ impl Walker<'_> {
                 ev += sigma[a] * v[a];
             }
             for a in 0..m.n {
-                if !skip[a] {
+                if !skip[a] && learn {
                     add(&reg[a], v[a] - ev);
                 }
             }
             ev
         } else {
             for (a, x) in st.avg[at..at + m.n].iter().enumerate() {
-                if sigma[a] > 0.0 {
+                if sigma[a] > 0.0 && learn {
                     add(x, sigma[a]);
                 }
             }
-            let limp = if s.n > 2 && s.street == 0 && s.raises == 0 && s.to_call() > 0 { self.limps[self.deal.bucket[who][0] as usize] } else { 0.0 };
+            let limp = self.habit(s, self.deal.bucket[who][0] as usize);
             let a = if limp > 0.0 && self.rng.f32() < limp {
                 1 // call
             } else if self.rng.f32() < TREMBLE[s.street as usize] {
@@ -220,7 +247,8 @@ impl Walker<'_> {
     fn run(&mut self, bk: &Buckets, deals: usize) {
         let mut deck: Vec<u8> = (0..52).collect();
         for _ in 0..deals {
-            let n = if self.rng.below(10) == 0 { 2 } else { 6 };
+            let n = self.rng.pick(&TABLES) + 2;
+            self.loose = n > 3 && self.rng.below(8) == 0;
             let depth = match self.rng.below(20) {
                 0..=12 => 100,
                 13..=15 => 40,
@@ -237,7 +265,7 @@ impl Walker<'_> {
                 self.deal.bucket[p][0] = CLASS[combo(a, b)];
                 (0..3).for_each(|s| self.deal.bucket[p][s + 1] = rows[s].get(a, b) as u8);
             }
-            let root = State::new(&[depth * BB; 6][..n]);
+            let root = State::new(&[depth * BB; MAXP][..n]);
             self.big = (0..n).filter(|_| self.rng.below(4) == 0).fold(0, |m, p| m | 1 << p);
             for p in 0..n {
                 self.prune = self.rng.below(20) != 0;
@@ -281,14 +309,15 @@ fn export(st: &Store) -> Blueprint {
             any.then_some((k, Block { na: na as u8, p }))
         })
         .collect();
-    Blueprint { blocks }
+    Blueprint { blocks, old: false }
 }
 
-/// Raise-first-in frequency by seat at 100bb: a quick sanity check on training.
-pub fn rfi(bp: &Blueprint) -> Vec<f32> {
-    (0..5)
+/// Raise-first-in frequency by seat, first to act up to the small blind, at 100bb: a quick sanity
+/// check on training.
+pub fn rfi(bp: &Blueprint, players: usize) -> Vec<f32> {
+    (0..players - 1)
         .map(|folds| {
-            let mut s = State::new(&[100 * BB; 6]);
+            let mut s = State::new(&vec![100 * BB; players]);
             (0..folds).for_each(|_| s.apply(Action::Fold));
             bp.chart(&s, |a| !matches!(a, Abs::Fold | Abs::Call)).1
         })
@@ -319,6 +348,7 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
                 prune: false,
                 big: 0,
                 limps: &limps,
+                loose: false,
             };
             w.run(bk, per / (cfg.threads * 8));
         });
@@ -326,9 +356,9 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
         let dt = te.elapsed().as_secs_f32();
         if e % 10 == 0 || e == 1 {
             let bp = export(&st);
-            let r: Vec<String> = rfi(&bp).iter().map(|x| format!("{:.1}", x * 100.0)).collect();
+            let r: Vec<String> = rfi(&bp, 8).iter().map(|x| format!("{:.1}", x * 100.0)).collect();
             println!(
-                "{:>5.1}m epoch {e} deals {:.1}M ({:.0}k/s) blocks {} floats {}M  RFI% UTG/HJ/CO/BTN/SB {}",
+                "{:>5.1}m epoch {e} deals {:.1}M ({:.0}k/s) blocks {} floats {}M  RFI% UTG/UTG1/LJ/HJ/CO/BTN/SB {}",
                 t0.elapsed().as_secs_f32() / 60.0,
                 deals as f32 / 1e6,
                 per as f32 / dt / 1e3,

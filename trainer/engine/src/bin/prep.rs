@@ -1,6 +1,6 @@
 //! `prep BLUEPRINT OUT`: the preflop part of a blueprint for the browser, limited to lines that can
 //! realistically come up, uncompressed.
-use pokey_bot::abstraction::{key, menu_sized, Abs};
+use pokey_bot::abstraction::{menu_sized, Abs};
 use pokey_bot::blueprint::Blueprint;
 use pokey_bot::cards::class_combos;
 use pokey_bot::game::State;
@@ -21,7 +21,7 @@ fn walk(bp: &Blueprint, s: &State, reach: f32, keep: &mut HashMap<u64, f32>) {
             continue;
         }
         let m = menu_sized(s, big);
-        let k = key(s, &m);
+        let k = bp.key(s, &m);
         if !bp.blocks.contains_key(&k) {
             continue;
         }
@@ -51,7 +51,8 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     let mut bp = Blueprint::load(Path::new(&a[1])).expect("cannot read the blueprint");
     let mut keep = HashMap::new();
-    for n in [2usize, 6] {
+    // A table of eight contains every smaller one but heads-up. Old files know no more than six.
+    for n in [2usize, if bp.old { 6 } else { 8 }] {
         for st in [2000, 4000, 10000, 20000] {
             walk(&bp, &State::new(&vec![st; n]), 1.0, &mut keep);
         }

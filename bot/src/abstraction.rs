@@ -148,15 +148,17 @@ fn class(x: f32, cuts: &[f32]) -> u64 {
     cuts.iter().take_while(|&&c| x > c).count() as u64
 }
 
-/// Seat label that lines up tables of different sizes: 0 = SB, 1 = BB, 2 = UTG .. 5 = BTN.
-/// Extra early seats at a full ring play as UTG; heads-up has its own two labels.
+/// Seat label: 0 = SB, 1 = BB, then by distance from the button, 2 = UTG at a table of eight up to
+/// 7 = BTN. Once the first seats fold, a big table is the same game as a smaller one, give or take
+/// the cards that the folded hands hold, so both use the same entries: UTG at a table of six is
+/// LJ at a table of eight. Heads-up the button is the small blind, hence a label of its own.
 fn label(s: &State, q: u8) -> u64 {
     match (s.n, q) {
-        (_, NONE) => 7,
+        (_, NONE) => 15,
         (2, 0) => 1,
-        (2, _) => 6,
+        (2, _) => 8,
         (_, 0 | 1) => q as u64,
-        (n, q) => (q + 6).saturating_sub(n).max(2) as u64,
+        (n, q) => (q + 8).saturating_sub(n).max(2) as u64,
     }
 }
 
@@ -171,11 +173,72 @@ pub fn key(s: &State, m: &Menu) -> u64 {
     put(s.street as u64, 2);
     put(m.bits(), 5);
     if s.street == 0 {
-        put(label(s, s.to_act), 3);
+        put(label(s, s.to_act), 4);
         put(s.raises.min(4) as u64, 3);
-        put(label(s, s.pf_opener), 3);
-        put(label(s, s.pf_agg), 3);
-        put(if s.raises >= 2 { label(s, s.pf_prev_agg) } else { 7 }, 3);
+        put(label(s, s.pf_opener), 4);
+        put(label(s, s.pf_agg), 4);
+        put(if s.raises >= 2 { label(s, s.pf_prev_agg) } else { 15 }, 4);
+        put(s.pf_role[p] as u64, 2);
+        put(s.pf_limpers.min(5) as u64, 3);
+        put(s.pf_callers.min(4) as u64, 3);
+        // Position on the last limper: a small blind limp and a button limp are different spots.
+        put((s.raises == 0 && s.pf_limpers > 0 && in_position(s, s.pf_last_limper)) as u64, 1);
+        // Seats still to respond behind us, beyond what position already implies.
+        let live = (0..s.n as usize).filter(|&q| s.is_live(q) && s.acted >> q & 1 == 0 && q != p).count();
+        put(live.min(7) as u64, 3);
+        // Price: open size, then 3-bet+ size relative to the raise before it.
+        put(if s.raises == 0 { 0 } else { (s.pf_open_to - 100 * s.pf_limpers as i32 > 330) as u64 }, 1);
+        put(if s.raises < 2 { 0 } else { class(s.pf_ratio as f32, &[600.0]) }, 1);
+        put(class(eff, &[2700.0, 6500.0, 14000.0]), 2);
+    } else {
+        let call = s.to_call() as f32;
+        // Leave out the part of a bet that we are too short to match.
+        let pot = (s.pot() - (s.cur_bet - s.max_to()).max(0)) as f32;
+        put((s.live() - 2).min(4) as u64, 3);
+        // Position: opponents still to act behind us in seat order.
+        let behind = (p + 1..s.n as usize).filter(|&q| s.can_act(q)).count();
+        put(behind.min(3) as u64, 2);
+        put(if call == 0.0 { 0 } else { 1 + class(call / (pot - call), &[0.42, 0.8, 1.3]) }, 3);
+        put(s.raises.min(3) as u64, 2);
+        let left = (eff - s.cur_bet as f32).max(0.0) / (pot + call);
+        put(class(left, &[0.0, 0.6, 1.3, 2.5, 4.5, 8.0, 14.0]), 3);
+        put(s.pf_raises.min(3) as u64, 2);
+        put(if s.prev_agg == NONE { 0 } else { 1 + (s.prev_agg as usize != p) as u64 }, 2);
+        put(if s.pf_agg == NONE { 0 } else { 1 + (s.pf_agg as usize != p) as u64 }, 2);
+        // Opener's range: UTG and UTG1, LJ and HJ, CO and BTN, small or big blind, heads-up button.
+        put(match label(s, s.pf_opener) { 2 | 3 => 1, 4 | 5 => 2, 6 | 7 => 3, 0 | 1 => 4, 8 => 5, _ => 0 }, 3);
+    }
+    k
+}
+
+fn old_label(s: &State, q: u8) -> u64 {
+    match (s.n, q) {
+        (_, NONE) => 7,
+        (2, 0) => 1,
+        (2, _) => 6,
+        (_, 0 | 1) => q as u64,
+        (n, q) => (q + 6).saturating_sub(n).max(2) as u64,
+    }
+}
+
+/// Keys of strategy files trained before tables of seven and eight were (`POKEYBP1`). Kept so that
+/// such a file still means what it meant.
+pub fn old_key(s: &State, m: &Menu) -> u64 {
+    let mut k = 1u64;
+    let mut put = |v: u64, bits: u32| {
+        debug_assert!(v < 1 << bits);
+        k = k << bits | v;
+    };
+    let p = s.to_act as usize;
+    let eff = eff_behind(s) as f32;
+    put(s.street as u64, 2);
+    put(m.bits(), 5);
+    if s.street == 0 {
+        put(old_label(s, s.to_act), 3);
+        put(s.raises.min(4) as u64, 3);
+        put(old_label(s, s.pf_opener), 3);
+        put(old_label(s, s.pf_agg), 3);
+        put(if s.raises >= 2 { old_label(s, s.pf_prev_agg) } else { 7 }, 3);
         put(s.pf_role[p] as u64, 2);
         put(s.pf_limpers.min(2) as u64, 2);
         put(s.pf_callers.min(2) as u64, 2);
@@ -204,7 +267,7 @@ pub fn key(s: &State, m: &Menu) -> u64 {
         put(if s.prev_agg == NONE { 0 } else { 1 + (s.prev_agg as usize != p) as u64 }, 2);
         put(if s.pf_agg == NONE { 0 } else { 1 + (s.pf_agg as usize != p) as u64 }, 2);
         // Opener's range: early, late or blind.
-        put(match label(s, s.pf_opener) { 7 => 0, 2 | 3 => 1, 4 | 5 => 2, _ => 3 }, 2);
+        put(match old_label(s, s.pf_opener) { 7 => 0, 2 | 3 => 1, 4 | 5 => 2, _ => 3 }, 2);
     }
     k
 }
@@ -258,6 +321,64 @@ mod tests {
             }
         }
         println!("{} public keys", seen.len());
-        assert!(seen.len() < 400_000);
+        assert!(seen.len() < 800_000);
+    }
+
+    fn after(n: usize, acts: &[Action]) -> u64 {
+        let mut s = State::new(&vec![10000; n]);
+        acts.iter().for_each(|&a| s.apply(a));
+        key(&s, &menu(&s))
+    }
+
+    /// Folds from the first seats turn a big table into a smaller one.
+    #[test]
+    fn short_tables_share_keys_with_folded_big_ones() {
+        use Action::*;
+        let lines: [&[Action]; 4] = [&[], &[RaiseTo(250)], &[RaiseTo(250), RaiseTo(800)], &[Call, RaiseTo(350)]];
+        for n in 3..8 {
+            for l in lines {
+                let mut big = vec![Fold; 8 - n];
+                big.extend(l);
+                assert_eq!(after(n, l), after(8, &big), "{n} players after {l:?}");
+            }
+        }
+        // Heads-up the order of the blinds differs, so nothing is shared.
+        assert_ne!(after(2, &[]), after(3, &[Fold]));
+        assert_ne!(after(2, &[RaiseTo(250)]), after(3, &[Fold, RaiseTo(250)]));
+    }
+
+    /// What matters at a full table is told apart.
+    #[test]
+    fn full_table_keys_differ() {
+        use Action::*;
+        let mut keys = vec![];
+        for early in 0..7 {
+            keys.push(after(8, &vec![Fold; early])); // first in from every seat
+        }
+        for early in 0..6 {
+            let mut l = vec![Fold; early];
+            l.push(RaiseTo(250));
+            keys.push(after(8, &l)); // facing an open from every seat
+        }
+        for c in 1..=4 {
+            let mut l = vec![RaiseTo(250)];
+            l.extend(vec![Call; c]);
+            l.extend(vec![Fold; 6 - c]);
+            keys.push(after(8, &l)); // big blind, with one to four callers
+        }
+        for c in 1..=5 {
+            let mut l = vec![Call; c];
+            l.extend(vec![Fold; 5 - c]);
+            keys.push(after(8, &l)); // button, behind one to five limpers
+        }
+        for c in 2..=6 {
+            let mut l = vec![Fold; 7 - c];
+            l.extend(vec![Call; c + 1]);
+            keys.push(after(8, &l)); // limped flops with three to seven in
+        }
+        let mut k = keys.clone();
+        k.sort_unstable();
+        k.dedup();
+        assert_eq!(k.len(), keys.len() - 1, "only six and seven players on a flop may share");
     }
 }

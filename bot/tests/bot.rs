@@ -28,7 +28,7 @@ fn cards(s: &str) -> [u8; 2] {
 fn fuzz_full_hands() {
     let mut r = Rng::new(11);
     for _ in 0..400 {
-        let n = 2 + r.below(5);
+        let n = 2 + r.below(7);
         let stacks: Vec<i32> = (0..n)
             .map(|_| {
                 let hi = [500, 4000, 10000, 30000][r.below(4)];
@@ -167,7 +167,7 @@ fn closing_call_updates_the_range() {
 #[test]
 fn multiway_pots() {
     use Action::*;
-    // Near the bot's normal 2.5 s. With 0.4 s about 1 answer in 50 here is off by a few percent or more.
+    // Far less than the bot normally takes, yet enough for these clear cases.
     let set = Settings { multi_time: Duration::from_millis(1500), flop_time: Duration::from_millis(200), time: Duration::from_millis(200), ..Default::default() };
     let start = |hole: &str, board: &str| {
         let mut b = Bot::new(&BRAIN, set.clone(), 3);
