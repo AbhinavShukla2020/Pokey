@@ -42,9 +42,11 @@ Browser tests need Playwright: `npm install -g playwright && npx playwright inst
 
 ## Solver jobs, in order
 
-The night's training writes `bot/data/cache/night.bp`. When it has ended, in this order:
+The night's training writes `bot/data/cache/night4.bp`; `night.bp` beside it is from a training that was broken off.
+`jobs.sh` takes the newest `night*.bp` and says which; `NEXT=file` names another. When it has ended, in this order:
 
-0. The strategy file needs the code it was trained with (tables of 2 to 8): that branch must be merged first, and
+0. The strategy file needs the code it was trained with (tables of 2 to 8, 3-bet pots that know the flop's high card,
+   branch `worktree-agent-a936e48b2225e5b4d`): that must be merged first, and
    everything built from the merged copy. Without it `swap` stops with a message and changes nothing.
 1. `trainer/jobs.sh attack`. Read the result. Go on only if the new strategy loses no more than the old one
    (`bot/eval/RESULTS.md`), above all to a player who traps by limping.

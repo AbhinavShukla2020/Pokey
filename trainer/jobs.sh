@@ -8,14 +8,15 @@
 #
 # Every step can be stopped and given again: flops, lessons and multi go on where they were. They use every core, so
 # run them one after another and nothing heavy beside them. `trainer/HANDOFF.md` says how long each takes.
-#   NEXT=file      the freshly trained strategy (night.bp if it is there, else blueprint-next.bin)
+#   NEXT=file      the freshly trained strategy (the newest bot/data/cache/night*.bp, else blueprint-next.bin)
 #   MINUTES=120    stop `flops` or `multi` after about that long     ONLY=btn-bb,co-bb   just these matchups
 #   THREADS=4      use fewer threads                               FORCE=1   run although a training is under way
 set -e
 R="$(cd "$(dirname "$0")/.." && pwd)"
+GIVEN="$NEXT"
 if [ -z "$NEXT" ]; then
-  NEXT="$R/bot/data/cache/night.bp"
-  [ -f "$NEXT" ] || NEXT="$R/bot/data/blueprint-next.bin"
+  NEXT="$(ls -t "$R"/bot/data/cache/night*.bp 2>/dev/null | head -1)"
+  [ -n "$NEXT" ] || NEXT="$R/bot/data/blueprint-next.bin"
 fi
 case "$NEXT" in /*) ;; *) NEXT="$PWD/$NEXT" ;; esac
 FLOPS="$R/trainer/web/data/flops"
@@ -36,8 +37,12 @@ native() { (cd "$R/trainer/engine" && RUSTFLAGS="-C target-cpu=native" cargo bui
 
 for job in "$@"; do
   echo "== $job"
+  case $job in attack|swap) echo "the new strategy is $(ls -l "$NEXT" 2>/dev/null || echo "missing: $NEXT")" ;; esac
   case $job in
-    train) free train; (cd "$R/bot" && awake cargo run --release -- train --minutes "${MINUTES:-60}" --out "$NEXT") ;;
+    train) free train
+      # A file of its own, so that an earlier night is never written over; the steps after it use this one.
+      [ -n "$GIVEN" ] || NEXT="$R/bot/data/cache/night-$(date +%m%d-%H%M).bp"
+      mkdir -p "$(dirname "$NEXT")"; (cd "$R/bot" && awake cargo run --release -- train --minutes "${MINUTES:-60}" --out "$NEXT") ;;
     attack) free attack; cd "$R/bot"
       echo "6-max, preflop changes only"; cargo run --release --example attack -- "$NEXT" 6 100 60 preflop
       echo "heads-up, preflop changes only"; cargo run --release --example attack -- "$NEXT" 2 100 60 preflop
