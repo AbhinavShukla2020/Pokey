@@ -319,6 +319,7 @@ export async function judgePreflop(hand, i, preflop) {
     k = 1;
     d.acts = [d.acts[0], { t: "c", to: 1 }, ...d.acts.slice(1)];
     d.freq = [d.freq[0], 0, ...d.freq.slice(1)];
+    d.ev = null; // the solver has no value for a limp it never makes
     d.openLimp = true;
   }
   if (k < 0) return { why: "The solver has no action like the one you took here." };

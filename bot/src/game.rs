@@ -208,7 +208,7 @@ impl State {
                     self.pf_raises += 1;
                     self.pf_callers = 0;
                 }
-                let full = to - self.cur_bet >= self.min_raise || self.raises == 0;
+                let full = to - self.cur_bet >= self.min_raise || (self.raises == 0 && self.street > 0);
                 self.min_raise = self.min_raise.max(to - self.cur_bet);
                 self.put(p, to - self.bet[p]);
                 self.cur_bet = to;

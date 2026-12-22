@@ -28,6 +28,7 @@ test("accounts never see each other", async (t) => {
   await c.doc("chats", "c1", { at: 9, title: "mine" });
   assert.equal((await a.get("sync?since=0")).docs[0].doc.title, "private");
   assert.equal((await a.post("doc", { kind: "chats", id: "c2", doc: { at: 1 } }, { "x-pokey-user": user.id })).code, "other_account");
+  assert.equal((await (await a.raw("GET", "sync?since=0", undefined, { "x-pokey-user": user.id })).json()).code, "other_account");
   assert.equal((await device(s.base).get("sync?since=0")).status, 401);
   assert.equal((await device(s.base).doc("chats", "c1", { at: 99 })).status, 401);
 });

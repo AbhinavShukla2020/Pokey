@@ -25,6 +25,7 @@ const SCREENS = {
   study: ["Study", () => import("./study.js")],
   learn: ["Learn", () => import("./learn.js")],
   progress: ["Progress", () => import("./progress.js")],
+  quickfire: ["Quickfire", () => import("./quickfire.js"), "practice"], // reached from the screen named last
   more: ["More", () => import("./more.js")],
 };
 
@@ -48,7 +49,7 @@ async function route() {
     console.error(e);
   }
   leave = null;
-  document.querySelectorAll("#rail nav a").forEach((a) => (a.hash === "#" + name ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
+  document.querySelectorAll("#rail nav a").forEach((a) => (a.hash === "#" + (SCREENS[name][2] || name) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   const main = document.getElementById("main");
   const el = h("div", { class: "screen " + name });
   fill(main, el);
@@ -66,15 +67,14 @@ async function route() {
 function shell() {
   const foot = h("div.foot");
   const draw = () => {
-    const s = store.status;
-    fill(foot, h("span", s.state === "starting" ? "Opening your account" : s.where === "device" ? "Saved on this device" : s.state === "offline" ? "Offline, will sync later" : "Synced to your account"));
+    fill(foot, h("span", store.statusText()));
   };
   draw();
   store.watch(draw);
   fill(document.getElementById("app"),
     h("aside", { id: "rail" },
       h("a.brand", { href: "#home" }, h("span.card.small.s-s", h("b", "P"), h("i", "\u2660")), "Pokey"),
-      h("nav", { "aria-label": "Main" }, Object.entries(SCREENS).map(([k, [t]]) => h("a", { href: "#" + k }, icon(k), h("span", t)))),
+      h("nav", { "aria-label": "Main" }, Object.entries(SCREENS).filter(([, x]) => !x[2]).map(([k, [t]]) => h("a", { href: "#" + k }, icon(k), h("span", t)))),
       foot),
     h("main", { id: "main" }));
 }

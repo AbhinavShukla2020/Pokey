@@ -43,12 +43,13 @@ Browser tests need Playwright: `npm install -g playwright && npx playwright inst
 
 `trainer/jobs.sh` runs them by name: `train attack swap flops worth`.
 
-* `bot/data/blueprint-next.bin` is a checkpoint from about 40 minutes into the 60-minute training with the limp fix.
-  `bot/data/blueprint.bin` is still the OLD strategy, which has the limp bug, and so is `web/data/preflop.bin`.
-* The cloud session was left finishing that training and the attacker test. If it pushes a newer
-  `blueprint-next.bin` or results, use those. Otherwise run `attack` on the checkpoint, or `train` again first.
-* `attack`: report the gains by seat, as lower bounds, and check that the limp-reraise hole is closed.
-* `swap` only if that looks good. Then rerun all bot tests (the 8 in `tests/bot.rs` have not been run since the
+* `train` and `attack` are done, in the cloud. `bot/data/blueprint-next.bin` is the result of the full 60 minutes.
+  Results by seat are in `bot/eval/RESULTS.md`: sound against raise-or-fold play, still too eager to raise limpers,
+  so a player who traps by limping AA from early position gains about 20 bb/100. Better than the old strategy.
+* `bot/data/blueprint.bin` is still the OLD strategy with the worse limp bug, and so is `web/data/preflop.bin`.
+* Next: `swap`. Then `flops` and `worth` again, since both depend on the strategy.
+* Later: train again with some strong hands among the limpers (`limping()` in `bot/src/mccfr.rs`), then `attack`.
+* After `swap`, rerun all bot tests (the 8 in `tests/bot.rs` have not been run since the
   attacker, clock and blueprint changes) and arena matches, and update `bot/eval/RESULTS.md`.
 * `flops` solves the library (about 60 flops) and `worth` prices each preflop action, so preflop mistakes can be
   graded in big blinds. Nothing in the app reads `worth.json` yet.

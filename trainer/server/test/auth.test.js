@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import http from "node:http";
 import { start, device } from "./help.js";
 import { ipKey } from "../src/limits.js";
 
@@ -151,4 +152,33 @@ test("bodies are limited and must be JSON", async (t) => {
   assert.equal((await a.raw("GET", "login")).status, 404);
   assert.equal((await a.raw("POST", "constructor", "{}")).status, 404);
   assert.equal((await a.raw("DELETE", "me")).status, 405);
+});
+
+test("a stranger's domain pointed at this machine cannot post", async (t) => {
+  const post = (port, host, extra = {}) => new Promise((ok, no) => {
+    const r = http.request({ port, host: "127.0.0.1", path: "/api/logout", method: "POST", headers: { host, origin: "http://" + host, "content-type": "application/json", ...extra } }, (x) => (x.resume(), ok(x.statusCode)));
+    r.on("error", no).end("{}");
+  });
+  t.mock.method(console, "warn", () => {});
+  const s = await start(t);
+  assert.equal(await post(s.port, "evil.example"), 403);
+  for (const h of ["localhost:" + s.port, "127.0.0.1", "192.168.1.20:8080", "my-mac.local:8080", "[::1]:8080"]) assert.equal(await post(s.port, h), 200, h);
+  const p = await start(t, { env: { PUBLIC_ORIGIN: "https://pokey.example/" } });
+  assert.equal(await post(p.port, "pokey.example", { origin: "https://pokey.example" }), 200);
+  assert.equal(await post(p.port, "evil.example"), 403);
+  const q = await start(t, { env: { TRUST_PROXY: "1" } });
+  assert.equal(await post(q.port, "inner", { origin: "https://pokey.example", "x-forwarded-host": "pokey.example" }), 200);
+  assert.equal(await post(q.port, "inner", { origin: "https://evil.example", "x-forwarded-host": "pokey.example" }), 403);
+});
+
+test("a stranger's wrong tries do not lock the owner out", async (t) => {
+  const s = await start(t, { env: { TRUST_PROXY: "1" }, change: (c) => Object.assign(c.limits, { loginPerAccount: [2, 60e3], loginPerEmail: [6, 60e3] }) });
+  const from = (ip) => device(s.base, { "x-forwarded-for": ip });
+  const owner = from("1.1.1.1");
+  await owner.join("a@example.com");
+  const bad = async (ip) => (await from(ip).post("login", { email: "a@example.com", password: "wrong wrong wrong" })).status;
+  assert.deepEqual([await bad("2.2.2.2"), await bad("2.2.2.2"), await bad("2.2.2.2")], [401, 401, 429]);
+  assert.equal((await from("1.1.1.1").post("login", { email: "a@example.com", password: PW })).status, 200);
+  assert.deepEqual([await bad("3.3.3.3"), await bad("3.3.3.3"), await bad("4.4.4.4"), await bad("5.5.5.5")], [401, 401, 401, 429]);
+  assert.equal((await owner.post("password", { current: PW, next: "a brand new one" })).status, 200, "someone signed in is not affected");
 });

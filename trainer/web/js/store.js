@@ -1,38 +1,146 @@
 // Everything the player does, kept on their account and in step across devices.
 //
-// Four places it can live, best first: the Claude account behind a hosted page, this site's own
+// Three places it can live, best first: the Claude account behind a hosted page, this site's own
 // server, and always a copy in the browser so the app opens at once and works offline.
 // Records are small documents, one per session, card, chat or report, so two devices never
 // overwrite each other's history.
+//
+// The browser's copy is kept apart for each account:
+//   pokey:<kind>:<id>            played before signing in
+//   pokey@<account>:<kind>:<id>  that account's documents
+//   pokey-dirty...               what still has to go up, named the same two ways
+//   pokey-owner                  the account this browser last opened
 
 const KINDS = ["sessions", "cards", "chats", "meta"];
 const data = Object.fromEntries(KINDS.map((k) => [k, new Map()]));
 const watchers = new Set();
 let backend = null;
-export const status = { where: "device", state: "starting", user: null };
+let owner = null; // {id, email} of the account whose documents are in `data`, or null before any sign-in
+/** "kind/id" -> "1" for a changed document, or the time it was deleted. */
+const dirty = new Map();
+/** "kind/id" -> why the account will not take it. Tried again when it changes or the app restarts. */
+const stuck = new Map();
+/** "kind/id" -> when it was deleted, so that one made again under the same name counts as later. */
+const buried = new Map();
 
-const LS = "pokey:";
-const saveLocal = (kind, id, doc) => {
+/**
+ * where   "claude", "server" or "device"
+ * state   "starting", "synced", "offline", "signed-out" (the session ended) or "local" (no account)
+ * user    the account, also while offline or signed out by the server
+ * server  "yes", "none" (this copy of the app has no server) or "unreachable"
+ * pending how many changes are not on the account yet
+ * problem a sentence when something cannot be saved, else ""
+ */
+export const status = {
+  where: "device", state: "starting", user: null, server: "none", full: false,
+  get pending() { return owner ? dirty.size : 0; },
+  get problem() {
+    return [...stuck.values()][0] || (this.full ? "This browser's storage is full, so new hands may be lost when you close the app." : "");
+  },
+};
+/** The same in a few words, for the menu. */
+export function statusText() {
+  if (status.state === "starting") return "Opening your account";
+  if (status.state === "signed-out") return "Signed out, saved on this device";
+  if (status.where === "device") return "Saved on this device";
+  if (status.state === "offline") return "Offline, will sync later";
+  return stuck.size ? "Some changes are not synced" : "Synced to your account";
+}
+
+/* The copy in this browser */
+
+const side = () => (owner ? "@" + owner.id : "");
+const docKey = (kind, id) => `pokey${side()}:${kind}:${id}`;
+const dirtyKey = (k) => `pokey-dirty${side()}:${k}`;
+const ls = {
+  get(k) {
+    try {
+      return localStorage.getItem(k);
+    } catch {
+      return null; // storage is blocked
+    }
+  },
+  set(k, v) {
+    try {
+      localStorage.setItem(k, v);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  drop(k) {
+    try {
+      localStorage.removeItem(k);
+    } catch { /* nothing to do */ }
+  },
+  keys() {
+    try {
+      return Object.keys(localStorage);
+    } catch {
+      return [];
+    }
+  },
+};
+const parse = (s) => {
   try {
-    localStorage.setItem(`${LS}${kind}:${id}`, JSON.stringify(doc));
+    return JSON.parse(s);
   } catch {
-    /* storage may be full or blocked; the account copy is what counts */
+    return null;
   }
 };
-const dropLocal = (kind, id) => {
-  try {
-    localStorage.removeItem(`${LS}${kind}:${id}`);
-  } catch { /* nothing to do */ }
-};
-function loadLocal() {
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (!k.startsWith(LS)) continue;
-      const [kind, ...id] = k.slice(LS.length).split(":");
-      if (data[kind]) data[kind].set(id.join(":"), JSON.parse(localStorage.getItem(k)));
+
+/** Write to the browser, making room if need be. */
+function write(at, text) {
+  if (ls.set(at, text)) return true;
+  // Full. The oldest history that is safely on the account can go; it comes back with the next sync.
+  if (owner) {
+    const old = ["sessions", "chats"].flatMap((kd) => [...data[kd]].filter(([i]) => !dirty.has(kd + "/" + i)).map(([i, d]) => [d.at || 0, docKey(kd, i)])).sort((a, b) => a[0] - b[0]);
+    const here = new Set(ls.keys());
+    for (const [, key] of old) {
+      if (!here.has(key)) continue;
+      ls.drop(key);
+      if (ls.set(at, text)) return true;
     }
-  } catch { /* private window */ }
+  }
+  return false;
+}
+function saveLocal(kind, id, doc) {
+  if (write(docKey(kind, id), JSON.stringify(doc))) return void (status.full = false);
+  // An account in reach holds the copy that counts; without one the player has to know.
+  if (status.state !== "synced" && ls.keys().length) status.full = true;
+}
+function loadLocal() {
+  KINDS.forEach((k) => data[k].clear());
+  dirty.clear();
+  stuck.clear();
+  buried.clear();
+  const docs = `pokey${side()}:`;
+  const marks = `pokey-dirty${side()}:`;
+  for (const k of ls.keys()) {
+    if (k.startsWith(marks)) dirty.set(k.slice(marks.length), ls.get(k));
+    if (!k.startsWith(docs)) continue;
+    const [kind, ...id] = k.slice(docs.length).split(":");
+    const doc = data[kind] && parse(ls.get(k));
+    if (doc) data[kind].set(id.join(":"), doc);
+  }
+}
+function mark(kind, id, v = "1") {
+  const k = kind + "/" + id;
+  dirty.set(k, v);
+  stuck.delete(k);
+  write(dirtyKey(k), v);
+}
+function clean(k) {
+  dirty.delete(k);
+  stuck.delete(k);
+  ls.drop(dirtyKey(k));
+}
+/** Remove this account's copy from the browser; `synced` keeps whatever has not gone up. */
+function wipe(synced) {
+  for (const k of ls.keys()) {
+    if (k.startsWith(`pokey-dirty${side()}:`)) synced || ls.drop(k);
+    else if (k.startsWith(`pokey${side()}:`)) (synced && dirty.has(k.slice(`pokey${side()}:`.length).replace(":", "/"))) || ls.drop(k);
+  }
 }
 
 let soon;
@@ -42,68 +150,112 @@ const tell = () => {
 };
 export const watch = (f) => (watchers.add(f), () => watchers.delete(f));
 
-// What still has to go up: "1" for a changed document, or the time it was deleted.
-const DIRTY = "pokey-dirty:";
-function mark(kind, id, v) {
-  try {
-    if (v) localStorage.setItem(`${DIRTY}${kind}/${id}`, v);
-    else localStorage.removeItem(`${DIRTY}${kind}/${id}`);
-  } catch { /* fine */ }
-}
-function deletedAt(kind, id) {
-  try {
-    const v = +localStorage.getItem(`${DIRTY}${kind}/${id}`);
-    return v > 1 ? v : 0;
-  } catch {
-    return 0;
-  }
-}
-/** Always later than the version it replaces, even when that came from a device with a fast clock. */
-const nextTime = (kind, id) => Math.max(Date.now(), (data[kind].get(id)?.at || 0) + 1);
+/** Always later than the version or deletion it replaces, even when that came from a device with a fast clock. */
+const nextTime = (kind, id) => Math.max(Date.now(), 1 + Math.max(data[kind].get(id)?.at || 0, buried.get(kind + "/" + id) || 0, +dirty.get(kind + "/" + id) || 0));
 
-/** Take a document from elsewhere if it is newer than ours. */
+/** Take a document from the account if it is newer than ours. */
 function accept(kind, id, doc) {
-  const mine = data[kind]?.get(id);
-  if (!mine && deletedAt(kind, id) > (doc.at || 0)) return;
-  if (!data[kind] || (mine && (mine.at || 0) >= (doc.at || 0))) return;
+  if (!data[kind] || !doc) return;
+  const k = kind + "/" + id;
+  const mine = data[kind].get(id);
+  const at = doc.at || 0;
+  const waiting = dirty.get(k);
+  if (!mine && +waiting > at) return; // we deleted it later
+  if (k === "meta/lessons" && mine && !doc.gone) {
+    // Lessons finished on two devices at once both count, whichever version is the later one.
+    const done = { ...doc.done, ...mine.done };
+    const lacks = (d) => Object.keys(done).some((x) => !d.done?.[x]);
+    const newer = at > (mine.at || 0);
+    if (lacks(newer ? doc : mine)) return keep(kind, id, { ...doc, ...mine, done, at: Math.max(mine.at || 0, at) + 1 });
+  }
+  // Settings made before signing in carry time 1 (see PERSONAL); between two such, the account's stay.
+  if (mine && (mine.at || 0) >= at && !(at === 1 && mine.at === 1)) {
+    if (mine.at > at && !waiting) keep(kind, id, mine); // the account was put back to an older copy
+    return;
+  }
+  clean(k);
   if (doc.gone) {
+    buried.set(k, at);
     data[kind].delete(id);
-    dropLocal(kind, id);
+    ls.drop(docKey(kind, id));
   } else {
     data[kind].set(id, doc);
     saveLocal(kind, id, doc);
   }
   tell();
 }
+/** Hold a document here and send it up. */
+function keep(kind, id, doc) {
+  mark(kind, id);
+  data[kind].set(id, doc);
+  saveLocal(kind, id, doc);
+  push(kind + "/" + id);
+  tell();
+}
 
-// One write at a time per document, always sending the latest version.
-const queue = new Map();
-function push(kind, id) {
-  if (!backend) return;
-  const k = kind + "/" + id;
-  const q = queue.get(k);
-  if (q) {
-    q.again = true;
-    return;
+/* Sending: a few at a time, never two of the same document at once, always its latest version */
+
+const waiting = new Set();
+const sending = new Set();
+let pumping;
+function push(k, wait = 400) {
+  if (!backend || !dirty.has(k) || stuck.has(k)) return;
+  waiting.add(k);
+  pumping ??= setTimeout(pump, wait);
+}
+const pushAll = (kind = "") => [...dirty.keys()].forEach((k) => k.startsWith(kind) && push(k, 0));
+function pump() {
+  clearTimeout(pumping);
+  pumping = null;
+  for (const k of waiting) {
+    if (!backend || sending.size >= 4) return;
+    if (sending.has(k)) continue;
+    waiting.delete(k);
+    sending.add(k);
+    send(k, backend).finally(() => {
+      sending.delete(k);
+      if (waiting.size) pump();
+      tell();
+    });
   }
-  const job = { again: false };
-  queue.set(k, job);
-  setTimeout(async () => {
-    job.again = false;
-    if (!backend) return void queue.delete(k); // signed out in the meantime
-    const doc = data[kind].get(id) || { gone: true, at: deletedAt(kind, id) || Date.now() };
-    try {
-      await backend.put(kind, id, doc);
-      status.state = "synced";
-      if (!job.again) mark(kind, id);
-    } catch {
+}
+async function send(k, to) {
+  const [kind, id] = k.split(/\/(.*)/);
+  const version = () => data[kind]?.get(id)?.at ?? +dirty.get(k);
+  const at = version();
+  const doc = data[kind]?.get(id) || { gone: true, at };
+  if (!data[kind] || (doc.gone && !(at > 1))) return clean(k); // a mark left without its document
+  try {
+    const r = await to.put(kind, id, doc);
+    if (to !== backend) return;
+    status.state = "synced";
+    if (version() === at) clean(k);
+    else push(k);
+    if (r?.kept === false) to.pull?.().catch(() => {});
+  } catch (e) {
+    if (to !== backend) return;
+    if (e.status === 401 || e.status === 409) connect();
+    else if (e.status === 400 || e.status === 413) stuck.set(k, `Some changes cannot be saved to your account. ${e.message}`);
+    else {
       status.state = "offline";
-      job.again = false;
+      waiting.clear(); // they stay marked, and go up with the next successful sync
     }
-    queue.delete(k);
-    if (job.again) push(kind, id);
-    tell();
-  }, 400);
+  }
+}
+/** Send everything now. Resolves to how many changes are still only on this device. */
+export async function flush(ms = 8000) {
+  const end = Date.now() + ms;
+  stuck.clear();
+  pushAll();
+  while (backend && (waiting.size || sending.size) && Date.now() < end) await new Promise((r) => setTimeout(r, 40));
+  return owner ? dirty.size : 0;
+}
+
+/** Fetch and send right now, for a button. Resolves like flush(). */
+export async function syncNow() {
+  if (!backend) await connect();
+  else if (backend.pull) await sync();
+  return flush();
 }
 
 export const all = (kind) => [...data[kind].entries()].map(([id, d]) => ({ id, ...d }));
@@ -111,110 +263,268 @@ export const get = (kind, id) => data[kind].get(id);
 export function put(kind, id, doc) {
   const d = { ...doc, at: nextTime(kind, id) };
   delete d.id;
-  data[kind].set(id, d);
-  saveLocal(kind, id, d);
-  mark(kind, id, "1");
-  push(kind, id);
-  tell();
+  keep(kind, id, d);
 }
 export function remove(kind, id) {
-  mark(kind, id, String(nextTime(kind, id)));
+  const at = nextTime(kind, id);
   data[kind].delete(id);
-  dropLocal(kind, id);
-  push(kind, id);
+  ls.drop(docKey(kind, id)); // first, so that a full browser has room for the mark
+  buried.set(kind + "/" + id, at);
+  mark(kind, id, String(at));
+  push(kind + "/" + id);
   tell();
 }
+
+/* Accounts */
+
+/** Written afresh on every device, so the account's version wins over one made before signing in. */
+const PERSONAL = new Set(["meta/settings", "meta/profile"]);
+
+/** Show this account's documents. What was played before signing in moves to it, unless `adopt` is false. */
+function become(user, adopt = true) {
+  if (owner?.id === user.id) {
+    owner = user;
+    ls.set("pokey-owner", JSON.stringify(user));
+    return;
+  }
+  let mine = [];
+  if (owner) wipe(true);
+  else if (adopt) {
+    mine = KINDS.flatMap((kind) => [...data[kind]].map(([id, doc]) => [kind, id, doc]));
+    wipe(false);
+  }
+  owner = user;
+  ls.set("pokey-owner", JSON.stringify(user));
+  status.full = false;
+  loadLocal();
+  for (const [kind, id, doc] of mine) {
+    const at = PERSONAL.has(kind + "/" + id) ? 1 : doc.at || 1;
+    if (!((data[kind].get(id)?.at || 0) >= at)) keep(kind, id, { ...doc, at });
+  }
+  tell();
+}
+/** Back to the state before any sign-in, leaving nothing of the account behind. */
+function leave() {
+  backend = null;
+  waiting.clear();
+  wipe(false);
+  owner = null;
+  ls.drop("pokey-owner");
+  loadLocal();
+  if (server.info) server.info.user = null;
+  Object.assign(status, { where: "device", state: "local", user: null });
+  tell();
+}
+
+/** `how` is "login" or "signup". Rejects with a sentence for the player. */
+export async function signIn(how, fields, { adopt = true } = {}) {
+  const r = await server.call(how, fields);
+  server.info = { ...server.info, user: r.user };
+  become(r.user, adopt);
+  attach(serverBackend());
+}
+/**
+ * Resolves to {ok, left}. When changes are not on the account yet it stops and says how many, unless forced.
+ * It also stops (with `only`) when the server no longer knows this sign-in: the account may be gone, and
+ * then the copy here is the only one.
+ */
+export async function signOut({ force = false } = {}) {
+  const left = await flush();
+  const only = status.state === "signed-out" && KINDS.some((k) => data[k].size);
+  if ((left || only) && !force) return { ok: false, left, only };
+  await server.call("logout", {});
+  leave();
+  return { ok: true, left: 0 };
+}
+export const changePassword = (current, next) => server.call("password", { current, next }, owner?.id);
+export async function deleteAccount(password) {
+  await server.call("delete-account", { password }, owner?.id);
+  leave();
+}
+
+/* The two kinds of account */
 
 const limit = (p, ms) => Promise.race([p, new Promise((_, r) => setTimeout(() => r(new Error("timeout")), ms))]);
 
 async function claudeBackend() {
   const c = window.claude;
-  if (!c?.use) return null;
   const [db, user] = await Promise.all([limit(c.use("db"), 15000), limit(c.use("user"), 15000)]);
   const id = db && user && (await user.id());
   if (!id) return null;
   const col = (kind) => db.collection(`data/users/${id}/lists/${kind}`);
   return {
     where: "claude",
-    put: (kind, key, doc) => col(kind).doc(key).set(JSON.parse(JSON.stringify(doc))),
+    user: { id: "claude-" + String(id).replace(/[^\w-]/g, "_") },
+    put: (kind, key, doc) => col(kind).doc(key).set(JSON.parse(JSON.stringify(doc))).then(() => {}),
     follow() {
+      status.state = "synced";
       for (const kind of KINDS) {
         col(kind).onSnapshot(
-          (snap) => snap.docs.forEach((d) => accept(kind, d.id, d.data())),
+          (snap) => {
+            snap.docs.forEach((d) => accept(kind, d.id, d.data()));
+            pushAll(kind + "/"); // only now, so that nothing old here replaces something newer there
+          },
           () => { status.state = "offline"; tell(); },
         );
       }
+      setTimeout(pushAll, 15000);
     },
   };
 }
 
 /** This site's own server, when the app is hosted outside Claude. */
 export const server = {
-  async call(path, body) {
-    const r = await fetch("api/" + path, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  async call(path, body, as) {
+    const text = body === undefined ? undefined : JSON.stringify(body);
+    const headers = { ...(text !== undefined && { "content-type": "application/json" }), ...(as && { "x-pokey-user": as }) };
+    let r;
+    try {
+      // A small last write still goes out while the page is closing.
+      r = await fetch("api/" + path, { method: text === undefined ? "GET" : "POST", headers, body: text, signal: AbortSignal.timeout?.(30000), keepalive: document.visibilityState === "hidden" && !!text && text.length < 20000 });
+    } catch {
+      throw Object.assign(new Error("The server could not be reached. Check your connection."), { code: "offline" });
+    }
     const v = await r.json().catch(() => ({}));
-    if (!r.ok) throw Object.assign(new Error(v.error || "The server could not be reached."), { status: r.status });
+    if (!r.ok) throw Object.assign(new Error(v.error || "The server could not be reached."), { status: r.status, code: v.code });
     return v;
   },
   info: null,
 };
-async function serverBackend() {
-  if (window.claude?.use) return null;
-  try {
-    server.info = await limit(server.call("me"), 6000);
-  } catch {
-    return null;
-  }
-  if (!server.info?.user) return null;
+function serverBackend() {
+  const me = owner.id;
   let since = 0;
-  const pull = async () => {
-    const r = await server.call("sync?since=" + since);
-    since = r.now;
-    r.docs.forEach((d) => accept(d.kind, d.id, d.doc));
-    status.state = "synced";
-    tell();
-  };
-  return {
+  let pulling;
+  let seen = new Set();
+  const b = {
     where: "server",
-    user: server.info.user,
-    put: (kind, id, doc) => server.call("doc", { kind, id, doc }),
+    user: owner,
+    put: (kind, id, doc) => server.call("doc", { kind, id, doc }, me),
+    /** Everything new since last time, then whatever waits here. One at a time. */
+    pull: () => (pulling ??= (async () => {
+      for (let more = true; more; ) {
+        const r = await server.call("sync?since=" + since, undefined, me);
+        if (b !== backend) return;
+        if (r.now < since) seen = new Set(); // the server went back to an older copy and sent everything again
+        since = r.now;
+        more = r.more;
+        for (const d of r.docs) {
+          seen?.add(d.kind + "/" + d.id);
+          accept(d.kind, d.id, d.doc);
+        }
+      }
+      // Deleted documents leave a note behind, so one the account has never heard of was lost there.
+      if (seen) for (const kind of KINDS) for (const id of data[kind].keys()) if (!seen.has(kind + "/" + id)) mark(kind, id);
+      seen = null;
+      status.state = "synced";
+      pushAll();
+      tell();
+    })().finally(() => (pulling = null))),
     follow() {
-      const go = () => pull().catch(() => { status.state = "offline"; tell(); });
-      go();
-      setInterval(() => document.visibilityState === "visible" && go(), 20000);
-      document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && go());
+      status.state = "starting";
+      sync();
     },
   };
+  return b;
+}
+const sync = () => backend.pull().catch((e) => {
+  if (e.status === 401 || e.status === 409) return connect();
+  status.state = "offline";
+  tell();
+});
+
+function attach(b) {
+  backend = b;
+  status.where = b.where;
+  status.user = b.user;
+  b.follow();
+  tell();
+}
+
+/** Find out who is signed in here, and open their documents. */
+let connecting;
+const connect = () => (connecting ??= find().finally(() => ((connecting = null), tell())));
+async function find() {
+  backend = null;
+  const here = (where, state) => Object.assign(status, { where, state, user: owner });
+  if (window.claude?.use) {
+    const b = await claudeBackend().catch(() => null);
+    if (!b) return here("device", "local");
+    become(b.user);
+    return attach(b);
+  }
+  let info;
+  try {
+    info = await limit(server.call("me"), 6000);
+  } catch (e) {
+    server.info = null;
+    status.server = e.status === 404 ? "none" : "unreachable";
+    return status.server === "unreachable" && owner ? here("server", "offline") : here("device", "local");
+  }
+  if (!("signups" in info)) {
+    status.server = "none"; // some other site's idea of an answer
+    return here("device", "local");
+  }
+  server.info = info;
+  status.server = "yes";
+  if (!info.user) return here("device", owner ? "signed-out" : "local");
+  become(info.user);
+  attach(serverBackend());
+}
+
+function look() {
+  if (document.visibilityState !== "visible" || !navigator.onLine || connecting) return;
+  if (backend?.pull) sync();
+  else if (backend) pushAll();
+  else if (!window.claude?.use && (status.server === "unreachable" || status.state === "signed-out")) connect();
+}
+
+/** Another tab changed something. */
+function heard({ key, newValue }) {
+  if (key === "pokey-owner") {
+    if (parse(newValue)?.id !== owner?.id) location.reload();
+    return;
+  }
+  const docs = `pokey${side()}:`;
+  const marks = `pokey-dirty${side()}:`;
+  if (key?.startsWith(marks)) {
+    const k = key.slice(marks.length);
+    const [kind, id] = k.split(/\/(.*)/);
+    if (!newValue) return void dirty.delete(k);
+    dirty.set(k, newValue);
+    if (+newValue > (data[kind]?.get(id)?.at || 0) && +newValue > 1) {
+      data[kind]?.delete(id);
+      buried.set(k, +newValue);
+    }
+    tell();
+  } else if (key?.startsWith(docs) && newValue) {
+    const [kind, ...id] = key.slice(docs.length).split(":");
+    const doc = parse(newValue);
+    const mine = data[kind]?.get(id.join(":"));
+    if (!doc || !data[kind] || (mine && (mine.at || 0) >= (doc.at || 0))) return;
+    data[kind].set(id.join(":"), doc);
+    tell();
+  }
 }
 
 export async function open() {
+  owner = parse(ls.get("pokey-owner"));
+  if (typeof owner?.id !== "string") owner = null;
   loadLocal();
   tell();
-  try {
-    backend = (await claudeBackend()) || (await serverBackend());
-  } catch {
-    backend = null;
-  }
-  status.where = backend?.where || "device";
-  status.user = backend?.user || null;
-  status.state = backend ? "synced" : "local";
-  if (backend) {
-    backend.follow();
-    // Anything written while offline goes up now.
-    try {
-      for (let i = localStorage.length - 1; i >= 0; i--) {
-        const k = localStorage.key(i);
-        if (k?.startsWith("pokey-dirty:")) push(...k.slice(12).split(/\/(.*)/).slice(0, 2));
-      }
-    } catch { /* fine */ }
-  }
-  tell();
+  addEventListener("storage", heard);
+  addEventListener("online", look);
+  addEventListener("offline", () => {
+    if (backend) status.state = "offline";
+    tell();
+  });
+  document.addEventListener("visibilitychange", () => (document.visibilityState === "visible" ? look() : pump()));
+  setInterval(look, 20000);
+  await connect();
 }
 
-/** Forget the copy on this device, for example after signing out. */
+/** Forget every copy on this device, whoever it belongs to. */
 export function forget() {
-  try {
-    Object.keys(localStorage).filter((k) => k.startsWith("pokey")).forEach((k) => localStorage.removeItem(k));
-  } catch { /* fine */ }
-  KINDS.forEach((k) => data[k].clear());
+  ls.keys().filter((k) => k.startsWith("pokey")).forEach(ls.drop);
+  owner = null;
+  loadLocal();
 }

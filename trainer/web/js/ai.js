@@ -101,7 +101,8 @@ async function run(tool, input, onTool) {
 
 export async function ask(turns, { onText, onTool, signal, tools = [], effort = "medium" } = {}) {
   if (blocked) throw blocked;
-  const b = await backend();
+  // Stop works while the page is still waiting for the platform.
+  const b = await Promise.race([backend(), new Promise((r) => signal?.addEventListener("abort", () => r({}), { once: true }))]);
   if (signal?.aborted) throw new AiError("cancelled");
   if (!b.kind) throw new AiError("unavailable", "", b.why);
   const opt = { onText, onTool, signal, tools, effort };
@@ -120,7 +121,7 @@ async function viaClaude(sample, turns, { onText, onTool, signal, tools, effort 
   const r = await sample(turns, {
     model: MODEL, modelTier: "complex", effort, cache: false, signal,
     onText: ({ text }) => onText?.(text),
-    ...(list.length && { tools: list.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, execute: (input) => run(t, input, onTool) })) }),
+    ...(list.length && { tools: list.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, execute: (input) => run(t, input, onTool).catch((e) => "Error: " + (e?.message || e)) })) }),
   });
   return { text: r.text, truncated: !!r.truncated, model: r.modelApplied || null };
 }
@@ -190,7 +191,7 @@ async function viaServer(turns, { onText, onTool, signal, tools, effort }) {
     if (done.stop_reason === "refusal") throw new AiError("refused");
     if (done.stop_reason !== "tool_use") {
       if (!text.trim()) throw new AiError("empty_completion");
-      return { text, truncated: done.stop_reason === "max_tokens", model: MODEL };
+      return { text, truncated: done.stop_reason === "max_tokens", model: !done.model || String(done.model).startsWith(MODEL) ? MODEL : null };
     }
     const results = await Promise.all(done.content.filter((c) => c.type === "tool_use").map(async (c) => {
       const tool = tools.find((t) => t.name === c.name);

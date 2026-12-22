@@ -23,9 +23,12 @@ export function pokerTable(d, { reveal = {} } = {}) {
     const ang = Math.PI / 2 + (at / n) * 2 * Math.PI;
     const px = 50 + 43 * Math.cos(ang);
     const py = 50 + 40 * Math.sin(ang);
-    const bx = 50 + 25 * Math.cos(ang);
-    const by = 50 + 23 * Math.sin(ang);
     const hero = i === me;
+    // The player's own chips sit beside the cards, which would cover them.
+    const bx = hero ? 72 : 50 + 23.5 * Math.cos(ang);
+    // A turn or river card makes the board as wide as the side bets, so those move up out of its way.
+    const high = d.board.length > 3 && Math.sin(ang) < -0.1 && Math.abs(Math.cos(ang)) > 0.3;
+    const by = hero ? 80 : 50 + (high ? 44 : 23) * Math.sin(ang);
     const live = !s.folded;
     el.append(h("div.seat", { class: `${hero ? "hero" : ""} ${live ? "" : "out"}`, style: { left: px + "%", top: py + "%" } },
       hero ? h("span.cards.mine", d.hero.cards.map((c) => card(c)))

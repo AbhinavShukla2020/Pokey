@@ -37,7 +37,8 @@ export function readConfig(env = process.env) {
     limits: {
       // [how many, per how many milliseconds]
       authPerIp: [40, 15 * 60e3],
-      loginPerAccount: [10, 15 * 60e3],
+      loginPerAccount: [10, 15 * 60e3], // from one address, so a stranger cannot lock the owner out
+      loginPerEmail: [100, 15 * 60e3], // from everywhere together
       signupPerIp: [6, 60 * 60e3],
       docPerUser: [3000, 60e3],
       syncPerUser: [240, 60e3],

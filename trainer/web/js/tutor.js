@@ -1,0 +1,524 @@
+// The tutor: a chat about one hand or topic, beside the page on a computer and over it on a phone.
+//
+//   openTutor(ctx)          opens the panel. The same hand opens the same chat again.
+//   tutorButton(ctx, label) a button that does so
+//   explainInline(ctx)      a short explanation written in place, with a way to carry on in the chat
+//   ctx: {kind: "decision", decision, chosen} or {kind: "topic", title, facts: [string], opener}
+//
+// A chat lives apart from the panel, so closing the panel does not lose an answer on its way.
+import { h, fill, markdown, toast, uid, ago } from "./util.js";
+import { className, classOf } from "./cards.js";
+import { attempt } from "./model.js";
+import * as store from "./store.js";
+import { settings } from "./settings.js";
+import { aiReady, ask } from "./ai.js";
+import { RULES, decisionFacts, gather, holeCards, suggestions, toolSay, toolsFor } from "./tutor-facts.js";
+
+const SEND = "M12 20V5M6 11l6-6 6 6";
+const CLOSE = "M6 6l12 12M18 6L6 18";
+const LIST = "M4 6h16M4 12h16M4 18h10";
+const PLUS = "M12 5v14M5 12h14";
+function svg(d) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 24 24");
+  s.setAttribute("class", "ico");
+  s.setAttribute("aria-hidden", "true");
+  const p = document.createElementNS(s.namespaceURI, "path");
+  p.setAttribute("d", d);
+  s.append(p);
+  return s;
+}
+/** The house style has no em dashes; answers now and then do. */
+const tidy = (t) => String(t || "").replace(/\s*\u2014\s*/g, ", ");
+const limit = (p, ms, other) => Promise.race([Promise.resolve(p).catch(() => other), new Promise((r) => setTimeout(() => r(other), ms))]);
+
+/* ---------- drills Claude proposes ---------- */
+
+let drillsModule;
+/** The practice module, or null while it is missing. */
+export const drillsReady = () => (drillsModule ??= import("./drills.js").then((m) => (typeof m.validateSpec === "function" ? m : null)).catch(() => null));
+
+const MAX_CARDS = 4;
+/** The tool that lets Claude put a drill in front of the player. onSpec(spec) gets only checked ones. */
+export async function drillTool(onSpec) {
+  const m = await drillsReady();
+  if (!m) return null;
+  let shown = 0;
+  const help = typeof m.SPEC_HELP === "string" ? m.SPEC_HELP : JSON.stringify(m.SPEC_HELP || "");
+  // The full format does not fit in a description of 1 KB; it travels in the first message instead.
+  return {
+    name: "create_drill",
+    help,
+    description: "Propose a practice drill. The app checks `spec` and shows the player a card with Start and Save; nothing starts or is saved until they tap. The fields of `spec` are described under \"Drill format\" in the first message. If the spec is wrong you get the reason back: correct it and call again. Call once per drill.",
+    inputSchema: { type: "object", properties: { spec: { type: "object", description: "The drill, following the drill format." } }, required: ["spec"] },
+    async execute(input) {
+      if (shown >= MAX_CARDS) throw new Error("Enough drills are on screen already. Finish your answer.");
+      const raw = input.spec && typeof input.spec === "object" ? input.spec : input;
+      if (!raw || Array.isArray(raw) || !Object.keys(raw).length || JSON.stringify(raw).length > 6000) throw new Error("Give `spec` as one small object. " + help.slice(0, 1500));
+      const v = await m.validateSpec(raw);
+      if (!v?.ok) throw new Error(`That drill does not work: ${v?.error || "it does not follow the format"} Correct it and call create_drill again.`);
+      shown++;
+      onSpec(v.spec || raw);
+      return { shown: true, name: (v.spec || raw).name, note: "The player sees a card with Start and Save. It has not started." };
+    },
+  };
+}
+export const drillHelp = (tool) => (tool ? `\n\nDrill format, for create_drill:\n${tool.help}` : "");
+
+const sameSpec = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/** A proposed drill. Starting and saving both need a tap. */
+export function drillCard(spec, by = "tutor", onStart) {
+  const list = (v) => (Array.isArray(v) ? v.join(", ") : v);
+  const said = (v) => (typeof v === "string" || typeof v === "number" || (Array.isArray(v) && v.every((x) => typeof x !== "object")) ? String(list(v)) : "");
+  const bits = [said(spec.street), said(spec.hero) && said(spec.hero) + (said(spec.villain) ? ` against ${said(spec.villain)}` : ""), { 1: "easier hands", 3: "close decisions" }[spec.difficulty]].filter((x) => x && x.length < 60);
+  const saved = store.all("meta").some((d) => d.kind === "drill" && sameSpec(d.spec, spec));
+  const save = h("button.btn.small", {
+    type: "button", disabled: saved,
+    onclick() {
+      store.put("meta", "drill-" + uid(), { kind: "drill", spec, created: Date.now(), by });
+      save.disabled = true;
+      save.textContent = "Saved";
+      toast("Saved to your drills");
+    },
+  }, saved ? "Saved" : "Save");
+  return h("div.drillcard",
+    h("h4", String(spec.name || "Practice drill")),
+    spec.blurb && h("p", String(spec.blurb)),
+    bits.length > 0 && h("p.soft", h("small", bits.join(", ").replace(/^./, (c) => c.toUpperCase()))),
+    h("div.wrap", h("button.btn.small.main", {
+      type: "button",
+      async onclick() {
+        onStart?.();
+        const { go } = await import("./app.js");
+        go("practice", { spec });
+      },
+    }, "Start"), save));
+}
+
+/* ---------- one chat ---------- */
+
+const FIRST = "Everything below comes from the app, not from the player.";
+
+export class Chat {
+  constructor(ctx, saved) {
+    this.ctx = ctx;
+    this.id = saved?.id || uid();
+    this.turns = (saved?.turns || []).filter((t) => t && (t.role === "user" || t.role === "assistant") && typeof t.text === "string").map((t) => ({ ...t }));
+    this.facts = Array.isArray(saved?.facts) ? saved.facts.map(String) : null;
+    this.attempt = saved?.attempt || null;
+    this.title = saved?.title || "";
+    this.live = null; // the answer being written: {text, status, drills, since}
+    this.error = null;
+    this.watchers = new Set();
+    this.ready = null;
+    this.quiet = false;
+    if (ctx.kind === "topic") {
+      this.title ||= ctx.title || "Poker question";
+      this.facts ||= (ctx.facts || []).map(String);
+    } else if (ctx.decision) {
+      const d = ctx.decision;
+      const cs = holeCards(d);
+      this.title ||= [cs && className(classOf(...cs)), d.title].filter(Boolean).join(", ") || "A hand";
+      if (!this.attempt && cs && d.acts[ctx.chosen]) this.attempt = attempt(d, ctx.chosen);
+    }
+  }
+
+  /** Slow facts, looked up once. A chat from storage gets its hand back so the solver can be asked again. */
+  prepare() {
+    return (this.ready ??= (async () => {
+      const d = this.ctx.decision;
+      if (d && !this.facts) this.facts = decisionFacts(d, this.ctx.chosen, await limit(gather(d), 12000, []));
+      else if (!d && this.attempt) {
+        const m = await drillsReady();
+        const back = m?.replay && (await limit(m.replay(this.attempt), 8000, null));
+        if (back?.acts) this.ctx = { kind: "decision", decision: back, chosen: this.attempt.a };
+      }
+      this.facts ||= [];
+      this.tell();
+    })());
+  }
+
+  watch(f) {
+    this.watchers.add(f);
+    return () => this.watchers.delete(f);
+  }
+  tell() {
+    this.watchers.forEach((f) => f());
+  }
+  save() {
+    // An explanation under a result is kept only once the player carries on from it.
+    if (this.quiet || !this.turns.some((t) => t.role === "assistant")) return;
+    store.put("chats", this.id, {
+      title: this.title, facts: this.facts || [], turns: this.turns, ...(this.attempt && { attempt: this.attempt }),
+    });
+  }
+
+  messages(drill, note) {
+    const head = `${RULES(settings().stakes)}${drillHelp(drill)}\n\n${FIRST}\n\nFacts about ${this.ctx.kind === "topic" ? `the topic "${this.title}"` : "the hand"}:\n${this.facts.map((f) => "- " + f).join("\n") || "- None given."}`;
+    const out = [{ role: "user", content: head }];
+    let cards = null;
+    for (const t of this.turns) {
+      if (t.off) continue;
+      let content = t.text;
+      if (t.role === "user" && cards) content = `[From the app: the drills on screen are ${cards}]\n\n${content}`;
+      cards = t.role === "assistant" && t.drills?.length ? JSON.stringify(t.drills) : t.role === "user" ? null : cards;
+      out.push({ role: t.role, content: t.role === "user" ? "The player asks: " + content : content });
+    }
+    if (note) out.push({ role: "user", content: note });
+    return out;
+  }
+
+  /** Ask a question. `note` adds an instruction the player does not see. */
+  async send(text, { note, effort = "medium", lookups = true } = {}) {
+    if (this.live || !text.trim()) return;
+    this.turns.push({ role: "user", text: text.trim().slice(0, 4000) });
+    await this.answer({ note, effort, lookups });
+  }
+  /** Answer the last question again, dropping what came of the first try. */
+  retry() {
+    if (this.live) return;
+    if (this.turns.at(-1)?.role === "assistant") this.turns.pop();
+    if (this.turns.at(-1)?.role === "user") return this.answer(this.last || {});
+  }
+  stop() {
+    this.control?.abort();
+  }
+
+  async answer({ note, effort = "medium", lookups = true }) {
+    this.last = { note, effort, lookups };
+    this.error = null;
+    const control = (this.control = new AbortController());
+    const live = (this.live = { text: "", status: "", drills: [], since: Date.now() });
+    this.tell();
+    const question = this.turns.at(-1);
+    const keep = (text, extra) => {
+      const t = tidy(text).trim();
+      if (t || live.drills.length) this.turns.push({ role: "assistant", text: t || "Here is a drill for this.", ...(live.drills.length && { drills: live.drills }), ...extra });
+    };
+    try {
+      await Promise.race([this.prepare(), new Promise((r) => control.signal.addEventListener("abort", r, { once: true }))]);
+      const drill = lookups ? await drillTool((spec) => { live.drills.push(spec); this.tell(); }) : null;
+      const tools = lookups ? [...toolsFor(this.ctx), drill].filter(Boolean) : [];
+      const r = await ask(this.messages(drill, note), {
+        signal: control.signal, effort, tools,
+        onText: (t) => { if (!control.signal.aborted) { live.text = t; live.status = ""; this.tell(); } },
+        onTool: (name, input) => { live.status = toolSay(name, input); this.tell(); },
+      });
+      keep(r.text, { ...(r.truncated && { cut: true }), ...(r.model ? {} : { other: true }) });
+    } catch (e) {
+      if (e.code === "refused") question.off = true;
+      else keep(e.text || (e.code === "cancelled" ? live.text : ""), { cut: true });
+      this.error = { message: e.code === "cancelled" ? "Stopped." : e.message || "The answer was interrupted.", retry: e.code === "cancelled" || !!e.retry, off: !!e.off };
+      if (!e.code) console.error(e);
+    }
+    this.live = null;
+    this.save();
+    this.tell();
+  }
+}
+
+/* ---------- drawing a chat ---------- */
+
+const flat = (t) => t.replace(/[*_`#|]/g, "").replace(/\s+/g, " ").trim();
+
+function bubble(t, onStart) {
+  if (t.role === "user") return h("div.say.you", h("p", t.text));
+  return h("div.say", markdown(tidy(t.text)), (t.drills || []).map((s) => drillCard(s, "tutor", onStart)),
+    t.other && h("p.soft", h("small", "Another Claude model answered this one, not Opus 5.6.")));
+}
+
+/** A live answer that repaints at most once a frame and says what it is doing before the first word. */
+export function liveView(chat, onStart) {
+  const text = h("div");
+  const cards = h("div.stackv");
+  const status = h("p.thinking", { role: "status" });
+  const el = h("div.say", text, cards, status);
+  let drawn = null;
+  let queued = false;
+  const paint = () => {
+    queued = false;
+    const l = chat.live;
+    if (!l) return;
+    if (l.text !== drawn) fill(text, markdown(tidy((drawn = l.text))));
+    while (cards.children.length < l.drills.length) cards.append(drillCard(l.drills[cards.children.length], "tutor", onStart));
+    const words = l.status || (l.text ? "" : Date.now() - l.since > 9000 ? "Thinking. This can take up to a minute" : "Thinking");
+    if (status.textContent !== words) status.textContent = words;
+    status.hidden = !words;
+  };
+  paint();
+  return { el, paint, update() { if (!queued) queued = true, requestAnimationFrame(paint); } };
+}
+
+/* ---------- the panel ---------- */
+
+let panel;
+const phone = matchMedia("(max-width: 760px)");
+
+function build() {
+  const title = h("p.tsub.soft");
+  const log = h("div.tlog", { tabindex: 0, role: "region", "aria-label": "Conversation" });
+  const chips = h("div.tchips");
+  const input = h("textarea", { rows: 1, placeholder: "Ask about this hand", "aria-label": "Your question", enterkeyhint: "send", maxlength: 4000 });
+  const sendBtn = h("button.btn.main.tsend", { type: "submit", "aria-label": "Send" });
+  const form = h("form.tform", { onsubmit: (e) => { e.preventDefault(); submit(); } }, input, sendBtn);
+  const said = h("p.sr", { role: "status" });
+  const listBtn = h("button.btn.quiet.ticon", { type: "button", "aria-label": "Past chats", title: "Past chats", onclick: () => (view === "list" ? show("chat") : show("list")) }, svg(LIST));
+  const el = h("section.tutor", { role: "dialog", "aria-label": "Tutor", hidden: true },
+    h("header.thead", h("div.grow", h("h2", "Tutor"), title), listBtn,
+      h("button.btn.quiet.ticon", { type: "button", "aria-label": "Close the tutor", title: "Close (Esc)", onclick: () => close() }, svg(CLOSE))),
+    log, chips, form, said);
+  const scrim = h("div.tscrim", { hidden: true, onclick: () => close() });
+  document.body.append(scrim, el);
+
+  let chat;
+  let unwatch;
+  let view = "chat";
+  let live;
+  let before; // what had focus when the panel opened
+  let off = ""; // why the tutor cannot answer at the moment
+  let drills = false;
+  let stick = true;
+  const leaving = () => phone.matches && close();
+
+  const grow = () => {
+    input.style.height = "auto";
+    input.style.height = Math.min(input.scrollHeight + 2, 140) + "px";
+  };
+  const down = (force) => (force || stick) && (log.scrollTop = log.scrollHeight);
+  log.addEventListener("scroll", () => (stick = log.scrollHeight - log.scrollTop - log.clientHeight < 60), { passive: true });
+
+  function submit(text) {
+    const t = (text ?? input.value).trim();
+    if (chat.live) return text === undefined ? chat.stop() : undefined;
+    if (!t || off) return;
+    if (text === undefined) input.value = "", grow();
+    stick = true;
+    chat.send(t);
+  }
+
+  function controls() {
+    const busy = !!chat.live;
+    fill(sendBtn, busy ? "Stop" : svg(SEND));
+    sendBtn.setAttribute("aria-label", busy ? "Stop the answer" : "Send");
+    form.hidden = !!off || view === "list";
+    const asked = new Set(chat.turns.map((t) => t.text));
+    const list = busy || off || view === "list" ? [] : suggestions(chat.ctx.decision || chat.ctx.kind === "topic" ? chat.ctx : {}).filter((s) => !asked.has(s) && (drills || !/drill/i.test(s)));
+    fill(chips, list.slice(0, chat.turns.length ? 3 : 5).map((s) => h("button.chip-btn", { type: "button", onclick: () => submit(s) }, s)));
+    chips.hidden = !list.length;
+  }
+
+  function drawChat() {
+    title.textContent = chat.title;
+    input.placeholder = chat.ctx.kind === "topic" ? "Ask about this" : "Ask about this hand";
+    live = chat.live ? liveView(chat, leaving) : null;
+    const e = chat.error;
+    fill(log,
+      chat.facts?.length > 0 && h("details.tfacts", h("summary", "What the tutor has been told"), h("ul", chat.facts.map((f) => h("li", f)))),
+      !chat.turns.length && !off && h("p.soft", chat.ctx.kind === "topic" ? "Ask anything about this. Pick a question below or write your own." : "Ask anything about this hand. The tutor has the exact spot and can look things up in the solver."),
+      chat.turns.map((t) => bubble(t, leaving)),
+      live?.el,
+      e && !e.off && h("div.terr", h("p.soft", { role: "status" }, e.message), e.retry && !off && h("button.btn.small", { type: "button", onclick: () => ((stick = true), chat.retry()) }, "Try again")),
+      off && h("div.panel", h("p", off)));
+    controls();
+    down();
+  }
+
+  function drawList() {
+    title.textContent = "Past chats";
+    live = null;
+    const list = store.all("chats").filter((c) => c.turns?.length).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 100);
+    fill(log, list.length ? h("ul.tpast", list.map((c) => {
+      const last = [...c.turns].reverse().find((t) => t.role === "assistant");
+      const del = h("button.btn.small.quiet", {
+        type: "button", "aria-label": `Delete the chat ${c.title}`,
+        onclick() {
+          if (!del.dataset.sure) {
+            del.dataset.sure = 1;
+            del.textContent = "Delete?";
+            setTimeout(() => { delete del.dataset.sure; del.textContent = "Delete"; }, 3000);
+            return;
+          }
+          store.remove("chats", c.id);
+          if (chat.id === c.id && !chat.live) use(new Chat({ kind: "topic", title: "Poker question", facts: [] }));
+          else drawList();
+        },
+      }, "Delete");
+      return h("li", h("button.tpick", { type: "button", onclick: () => resume(c.id) }, h("b", c.title || "Chat"), h("span.soft", flat(last?.text || "").slice(0, 90)), h("small.soft", c.at ? ago(c.at) : "")), del);
+    })) : h("p.soft", "Chats you have with the tutor are kept here. Ask about a hand to start one."));
+    log.scrollTop = 0;
+    controls();
+  }
+
+  function show(v) {
+    view = v;
+    listBtn.setAttribute("aria-pressed", v === "list");
+    v === "list" ? drawList() : drawChat();
+  }
+
+  function use(c) {
+    unwatch?.();
+    chat = c;
+    if (c.quiet) {
+      c.quiet = false;
+      if (!c.live) c.save();
+    }
+    let was = !!c.live;
+    unwatch = c.watch(() => {
+      if (c.error?.off) off = c.error.message;
+      if (view === "list") return;
+      const now = !!c.live;
+      if (now && live) return live.update(), requestAnimationFrame(() => down());
+      const at = log.scrollTop;
+      drawChat();
+      if (!stick) log.scrollTop = at;
+      if (was && !now) said.textContent = c.error ? c.error.message : "The answer is ready.";
+      was = now;
+    });
+    stick = true;
+    c.prepare();
+    show("chat");
+  }
+
+  // The words "Thinking" change after a while even when nothing arrives.
+  setInterval(() => !el.hidden && live?.update(), 3000);
+
+  /** On a phone the page behind must not react, and the sheet has to stay above the keyboard. */
+  function shape() {
+    const open = !el.hidden;
+    const over = open && phone.matches;
+    scrim.hidden = !over;
+    const app = document.getElementById("app");
+    if (app) app.inert = over;
+    el.setAttribute("aria-modal", over);
+    document.body.classList.toggle("tutor-on", open);
+    const v = window.visualViewport;
+    const up = over && v ? Math.max(0, innerHeight - v.height - v.offsetTop) : 0;
+    el.style.setProperty("--kb", (up > 60 ? up : 0) + "px");
+    if (over) down();
+  }
+  phone.addEventListener("change", shape);
+  window.visualViewport?.addEventListener("resize", shape);
+
+  function close() {
+    if (el.hidden) return;
+    el.hidden = true;
+    shape();
+    if (before?.isConnected) before.focus({ preventScroll: true });
+  }
+  addEventListener("hashchange", () => phone.matches && close());
+  addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !el.hidden && !e.defaultPrevented) close();
+  });
+  // Letters typed here must not play a hand on the page behind.
+  el.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") close(), e.preventDefault();
+    else if (e.key === "Enter" && e.target === input && !e.shiftKey && !e.isComposing) e.preventDefault(), !chat.live && submit();
+    e.stopPropagation();
+  });
+  input.addEventListener("input", grow);
+
+  return {
+    open(c) {
+      if (el.hidden) before = document.activeElement;
+      el.hidden = false;
+      use(c);
+      shape();
+      grow();
+      down(true);
+      if (phone.matches) el.querySelector(".thead button:last-child").focus({ preventScroll: true });
+      else input.focus({ preventScroll: true });
+      drillsReady().then((m) => ((drills = !!m), chat === c && !c.live && view === "chat" && controls()));
+      off = "";
+      aiReady().then((r) => {
+        off = r.ok ? "" : r.why;
+        if (off && chat === c && view === "chat") drawChat();
+      });
+    },
+    list: () => show("list"),
+  };
+}
+
+const chats = new WeakMap(); // decision or context -> its chat
+const recent = new Map(); // id -> chat with an answer on its way or just finished
+
+const keyOf = (ctx) => (ctx.kind === "decision" ? ctx.decision : ctx);
+function chatFor(ctx) {
+  const k = keyOf(ctx);
+  let c = chats.get(k);
+  // Looking at a spot and then answering it are two different conversations.
+  if (!c || (ctx.kind === "decision" && c.ctx.kind === "decision" && c.ctx.chosen !== ctx.chosen)) chats.set(k, (c = new Chat(ctx)));
+  remember(c);
+  return c;
+}
+function remember(c) {
+  recent.set(c.id, c);
+  if (recent.size > 20) recent.delete(recent.keys().next().value);
+}
+const open = (c) => (panel ??= build()).open(c);
+
+export function openTutor(ctx) {
+  open(chatFor(ctx));
+}
+/** Open a stored chat again, with its hand if it can be rebuilt. */
+export function resume(id) {
+  let c = recent.get(id);
+  if (!c) {
+    const doc = store.get("chats", id);
+    if (!doc) return toast("That chat is no longer here.");
+    c = new Chat(doc.attempt ? { kind: "decision" } : { kind: "topic", title: doc.title, facts: doc.facts }, { id, ...doc });
+    remember(c);
+  }
+  open(c);
+}
+/** The list of past chats. */
+export function openChats() {
+  open(new Chat({ kind: "topic", title: "Poker question", facts: [] }));
+  panel.list();
+}
+
+export function tutorButton(ctx, label = "Ask the tutor") {
+  return h("button.btn", { type: "button", onclick: () => openTutor(typeof ctx === "function" ? ctx() : ctx) }, label);
+}
+
+const SHORT = "[From the app: answer in about 90 words, in one or two short paragraphs with no headings or lists. Lead with the reason this hand plays the way it does here, then one idea to reuse. The player sees this under the result and can ask more afterwards.]";
+
+export function explainInline(ctx) {
+  const chat = ctx.kind === "decision" ? chatFor(ctx) : new Chat(ctx);
+  const el = h("div.explain", { "aria-live": "off" });
+  let live;
+  let done = false;
+  const draw = () => {
+    // Once the talk goes on in the panel, this stays as it was.
+    if (done || (done = chat.turns.filter((x) => x.role === "user").length > 1)) return;
+    if (chat.live) {
+      if (!live) {
+        live = liveView(chat);
+        fill(el, live.el, h("div.wrap", h("button.btn.small.quiet", { type: "button", onclick: () => chat.stop() }, "Stop")));
+      } else live.update();
+      return;
+    }
+    live = null;
+    const t = chat.turns.find((x) => x.role === "assistant");
+    const e = chat.error;
+    fill(el, t && bubble(t), e && h("p.soft", { role: "status" }, e.message),
+      h("div.wrap",
+        t && h("button.btn.small", { type: "button", onclick: () => open(chat) }, "Ask a follow-up"),
+        e?.retry && h("button.btn.small", { type: "button", onclick: () => chat.retry() }, "Try again")));
+  };
+  chat.watch(draw);
+  if (!chat.turns.length) chat.quiet = true;
+  const watch = setInterval(() => {
+    // The player has moved on to the next hand: no reason to keep writing.
+    if (el.isConnected) el.seen = true;
+    else if (el.seen) {
+      clearInterval(watch);
+      if (chat.live && chat.quiet) chat.stop();
+    }
+    if (el.isConnected && chat.live) live?.update();
+    if (!chat.live && !el.isConnected && Date.now() - born > 60000) clearInterval(watch);
+  }, 700);
+  const born = Date.now();
+  if (chat.turns.length || chat.live) draw();
+  else chat.send(ctx.opener || "Explain this decision to me briefly.", { note: SHORT, effort: "low", lookups: false });
+  return el;
+}

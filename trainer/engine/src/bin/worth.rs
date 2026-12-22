@@ -89,6 +89,19 @@ fn play(mut s: State, bp: &Blueprint, bucket: &[[usize; 4]; MAXP], strength: &[u
     if !s.is_live(hero) { -s.total[hero] as f32 } else { s.payoffs(strength, rake)[hero] }
 }
 
+/// Is every action's gap to the best one known to about 0.03 bb, or clearly large?
+fn settled(sum: &[f64], prod: &[Vec<f64>], n: usize) -> bool {
+    let n = n as f64;
+    let best = (0..sum.len()).max_by(|&a, &b| sum[a].total_cmp(&sum[b])).unwrap();
+    (0..sum.len()).all(|a| {
+        let gap = (sum[best] - sum[a]) / n;
+        let var = (prod[a][a] + prod[best][best] - 2.0 * prod[a][best]) / n - gap * gap;
+        let err = (var.max(0.0) / n).sqrt() / BB as f64;
+        let gap = gap / BB as f64;
+        err < 0.03 || (gap > 0.6 && gap > 5.0 * err)
+    })
+}
+
 fn value(sp: &Spot, bk: &Buckets, bp: &Blueprint, samples: usize) -> Value {
     let s = &sp.s;
     let m = menu(s);
@@ -107,9 +120,13 @@ fn value(sp: &Spot, bk: &Buckets, bp: &Blueprint, samples: usize) -> Value {
     let rows: Vec<Vec<f64>> = (0..169usize).into_par_iter().map(|k| {
         let mut rng = Rng::new(0x51ab ^ (k as u64) << 24 ^ sp.line.len() as u64);
         let mut sum = vec![0.0f64; keep.len()];
+        // Sums of products between actions, to know how sure each gap is.
+        let mut prod = vec![vec![0.0f64; keep.len()]; keep.len()];
+        let mut got = vec![0.0f64; keep.len()];
+        let mut n_done = 0;
         let mut bucket = [[0usize; 4]; MAXP];
         let mut strength = [0u32; MAXP];
-        for _ in 0..samples {
+        while n_done < samples && !(n_done >= 4000 && n_done % 4000 == 0 && settled(&sum, &prod, n_done)) {
             let mut hole = [0usize; MAXP];
             let mut used;
             // Deal everyone at once and start over on any clash, which keeps the odds exact.
@@ -146,10 +163,15 @@ fn value(sp: &Spot, bk: &Buckets, bp: &Blueprint, samples: usize) -> Value {
                 if m.abs[i] == Abs::Fold { continue; }
                 let mut t = *s;
                 t.apply(m.act[i]);
-                sum[j] += (play(t, bp, &bucket, &strength, me, Rake::MICRO, &mut rng) + s.total[me] as f32) as f64;
+                got[j] = (play(t, bp, &bucket, &strength, me, Rake::MICRO, &mut rng) + s.total[me] as f32) as f64;
             }
+            for j in 0..keep.len() {
+                sum[j] += got[j];
+                (0..keep.len()).for_each(|i| prod[j][i] += got[j] * got[i]);
+            }
+            n_done += 1;
         }
-        sum.iter().map(|x| x / samples as f64 / BB as f64).collect()
+        sum.iter().map(|x| x / n_done as f64 / BB as f64).collect()
     }).collect();
     // Hundredths of a big blind, one list per action.
     json!((0..keep.len()).map(|j| rows.iter().map(|r| (r[j] * 100.0).round() as i32).collect::<Vec<_>>()).collect::<Vec<_>>())

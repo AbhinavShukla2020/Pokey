@@ -4,7 +4,7 @@
 // solver would play it that way and less for a mistake (see GRADES). `weight`, which ranks the
 // leaks, is the points lost beyond what a strong player also loses, shrunk for small samples.
 import { sum } from "./util.js";
-import { classOf, read } from "./cards.js";
+import { className, classOf, prettyAll, read } from "./cards.js";
 import { GRADES, STREETS, readAct } from "./model.js";
 
 /** Loss per hand that is normal even for a good player, so it never counts as a leak. */
@@ -32,7 +32,7 @@ export function flatten(sessions) {
 const mean = (l, f) => (l.length ? sum(l.map(f)) / l.length : 0);
 const common = (l) => {
   const n = new Map();
-  l.forEach((x) => x && n.set(x, (n.get(x) || 0) + 1));
+  l.forEach((x) => (x || x === 0) && n.set(x, (n.get(x) || 0) + 1));
   return [...n].sort((a, b) => b[1] - a[1])[0]?.[0];
 };
 function groupBy(l, f) {
@@ -44,7 +44,8 @@ function groupBy(l, f) {
   return m;
 }
 const evOf = (l) => {
-  const e = l.filter((h) => typeof h.l === "number");
+  // Preflop answers may carry a value too, but every text built on this says "after the flop".
+  const e = l.filter((h) => h.s > 0 && typeof h.l === "number");
   return { evLost: sum(e.map((h) => h.l)), evHands: e.length };
 };
 const stat = (l) => ({ n: l.length, score: Math.round(mean(l, (h) => h.score)), ...evOf(l) });
@@ -110,7 +111,11 @@ function tendencies(hands) {
 
 const cost = (l) => {
   const { evLost, evHands } = evOf(l);
-  return evHands >= 5 && evLost / evHands >= 0.005 ? ` You give up about ${(evLost / evHands).toFixed(2)} bb a hand after the flop here.` : "";
+  return evHands >= 5 && evLost / evHands >= 0.005 ? ` It costs about ${(evLost / evHands).toFixed(2)} bb per hand after the flop.` : "";
+};
+const each = (l) => {
+  const { evLost, evHands } = evOf(l);
+  return evHands >= 5 && evLost / evHands >= 0.005 ? ` Doing so cost you about ${(evLost / evHands).toFixed(2)} bb each time on average.` : "";
 };
 const caution = (n, small = 30) => (n < small ? ` Only ${plural(n, "hand")} so far, so treat it as an early sign.` : "");
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -156,7 +161,7 @@ function findLeaks(all, tend) {
     const row = t.rows.find((r) => r.kind === t.over);
     const l = t.hands.filter((h) => h.kind === t.over);
     // Being off the solver's rate costs only where the choice was actually wrong.
-    put(`${t.id}-${t.over}`, TOO[t.id][t.over], `You ${t.over === "raise" && t.id === "first" ? "bet" : t.over} ${pc(row.you)} of the time ${t.where}, the solver ${pc(row.solver)}, over ${plural(t.n, "hand")}.${cost(l)}${caution(t.n, 50)}`, l.filter((h) => h.lost > 0), { weight: sum(l.map((h) => h.lost)) * (t.n / (t.n + 10)), n: t.n, act: t.over, place: t.id });
+    put(`${t.id}-${t.over}`, TOO[t.id][t.over], `You ${t.over === "raise" && t.id === "first" ? "bet" : t.over} ${pc(row.you)} of the time ${t.where}, the solver ${pc(row.solver)}, over ${plural(t.n, "hand")}.${each(l)}${caution(t.n, 50)}`, l.filter((h) => h.lost > 0), { weight: sum(l.map((h) => h.lost)) * (t.n / (t.n + 10)), n: t.n, act: t.over, place: t.id });
   }
 
   // Right idea, wrong size: the solver mostly bets or raises, and so did the player.
@@ -293,4 +298,82 @@ export function activity(sessions, dayOf, now = Date.now()) {
   // Today not played yet does not break the run.
   for (let i = days[back(0)] ? 0 : 1; days[back(i)]; i++) streak++;
   return { days, streak, today: days[back(0)] || 0, back };
+}
+
+/* ---------- words for the coach ---------- */
+
+const DO = { fold: "fold", check: "check", call: "call", raise: "raise" };
+const doing = (p, k) => (p.id === "first" && k === "raise" ? "bet" : DO[k]);
+
+/** The analysis as short exact lines, for Claude to read. Small samples say that they are small. */
+export function analysisFacts(a) {
+  const ev = (x) => (x.evHands >= 5 ? `, ${(x.evLost / x.evHands).toFixed(2)} bb lost per hand after the flop (${x.evHands} hands)` : "");
+  const small = (n) => (n < 30 ? " (small sample)" : "");
+  const row = (x) => `${x.name}: ${x.score} out of 100 over ${plural(x.n, "hand")}${ev(x)}${small(x.n)}`;
+  const out = [`${plural(a.hands, "answered hand")} in total. Average score ${a.score} out of 100${ev(a)}. 100 means the solver would play it that way; big blinds lost are counted after the flop only.`];
+  if (a.recent) out.push(`The last ${a.recent.n} hands score ${a.recent.score}, everything before them ${a.recent.before}.`);
+  a.leaks.forEach((l, i) => out.push(`Leak ${i + 1}, by points lost: ${l.title}. ${l.detail}`));
+  if (!a.leaks.length) out.push("No leak stands out from this many hands.");
+  for (const t of a.tendencies) if (t.n) out.push(`${t.label}, over ${plural(t.n, "hand")}: ${t.rows.map((r) => `${doing(t, r.kind)} ${pc(r.you)} (solver ${pc(r.solver)})`).join(", ")}.${t.n < MIN_TENDENCY ? " Too few hands to draw conclusions." : t.over ? "" : " Close enough to the solver for this many hands."}`);
+  if (a.byStreet.length) out.push(`By street: ${a.byStreet.map(row).join("; ")}.`);
+  if (a.byPosition.length) out.push(`By position: ${a.byPosition.map(row).join("; ")}.`);
+  if (a.byDrill.length) out.push(`By drill, weakest first: ${a.byDrill.slice(0, 12).map(row).join("; ")}.`);
+  if (a.confidence?.sure.n) out.push(`When the player said they were sure they scored ${a.confidence.sure.score} (${plural(a.confidence.sure.n, "hand")})${a.confidence.unsure.n ? `, when unsure ${a.confidence.unsure.score} (${plural(a.confidence.unsure.n, "hand")})` : ""}.`);
+  if (a.mistakes.length) out.push(`Costliest recent mistakes: ${a.mistakes.slice(0, 6).map(mistakeText).join("; ")}.`);
+  return out;
+}
+/** "A5s in BTN, BTN vs BB: chose fold, solver raise 92%" */
+export function mistakeText(h) {
+  const best = h.f.indexOf(Math.max(...h.f));
+  const say = (i) => (h.x[i].t === "b" ? "bet" : DO[kindOf(h.x[i].t)]) + (h.x[i].to ? " " + h.x[i].to : "");
+  return `${h.c?.length === 2 ? className(classOf(...h.c)) : "A hand"}${h.p ? " in " + h.p : ""}, ${h.n || h.d}${h.b?.length ? " on " + prettyAll(h.b) : ""}: chose ${say(h.a)}, solver ${say(best)} ${h.f[best]}%${h.l ? `, ${h.l.toFixed(2)} bb lost` : ""}`;
+}
+
+/* ---------- drills made from the results, without Claude ---------- */
+
+/** The preflop situation behind an answer's key, by how many raises came before. */
+function spotOf(key) {
+  const [id, line = ""] = String(key || "").split("|");
+  if (id !== "pf") return null;
+  const acts = line.split(" ").filter(Boolean);
+  const raises = acts.filter((t) => t[0] === "r" || t === "a").length;
+  if (!raises) return acts.includes("c") ? "vs_limp" : "rfi";
+  const at = acts.findIndex((t) => t[0] === "r" || t === "a");
+  if (raises === 1) return acts.slice(at).includes("c") ? "squeeze" : "vs_open";
+  return raises === 2 ? "vs_3bet" : "vs_4bet";
+}
+const PLAN = {
+  "pre-fold": ["Fold less before the flop", "Spots where folding is often too tight"], "pre-call": ["Raise or fold", "Spots where calling is often the weaker choice"],
+  "pre-raise": ["Raise with a reason", "Spots where raising too often gets punished"], "pre-check": ["Use your option", "Big blind spots where checking misses value"],
+  "facing-fold": ["Stop overfolding", "Facing bets after the flop: which hands have to continue"], "facing-call": ["Call with a plan", "Facing bets after the flop: which calls to give up"],
+  "facing-raise": ["Raise with purpose", "Facing bets after the flop: when a raise beats a call"], "first-check": ["Find the bet", "Nobody has bet yet: spot the hands that should"],
+  "first-raise": ["Find the check", "Nobody has bet yet: spot the hands that should wait"],
+};
+
+/**
+ * Up to four drills for the biggest leaks, as specs for drills.js, most useful first. They are
+ * proposals: check them with `validateSpec` before starting one.
+ */
+export function suggestDrills(a) {
+  const out = [];
+  const add = (spec) => {
+    const clean = Object.fromEntries(Object.entries(spec).filter(([, v]) => v !== null && v !== undefined && v !== ""));
+    const same = (x) => JSON.stringify([x.street, x.hero, x.hands, x.facing, x.spots]) === JSON.stringify([clean.street, clean.hero, clean.hands, clean.facing, clean.spots]);
+    if (!out.some(same)) out.push(clean);
+  };
+  for (const l of a.leaks) {
+    const f = l.focus;
+    const street = STREETS[f.street ?? 0].toLowerCase();
+    const plan = f.act && PLAN[`${f.place}-${f.act}`];
+    add({
+      name: plan?.[0] || (l.id === "sizing" ? "Pick the right size" : l.title.slice(0, 40)),
+      blurb: plan ? plan[1] + "." : "Made from your results: " + l.title[0].toLowerCase() + l.title.slice(1) + ".",
+      street, hero: f.pos && [f.pos], hands: f.hands && [f.hands], spots: f.street === 0 && f.act && spotOf(f.key) ? [spotOf(f.key)] : null,
+      facing: f.place === "facing" ? "bet" : f.place === "first" ? "check" : null,
+    });
+  }
+  // Fill up with the weakest streets and seats, once there is something to go on.
+  for (const s of a.byStreet.filter((x) => x.n >= MIN_GROUP).sort((x, y) => x.score - y.score)) add({ name: `More ${s.name.toLowerCase()} practice`, blurb: `You score ${s.score} out of 100 on this street.`, street: STREETS[s.id].toLowerCase() });
+  for (const p of a.byPosition.filter((x) => x.n >= MIN_GROUP)) add({ name: `Playing from ${p.name}`, blurb: `You score ${p.score} out of 100 from this seat.`, street: "preflop", hero: [p.name] });
+  return out.slice(0, 4);
 }

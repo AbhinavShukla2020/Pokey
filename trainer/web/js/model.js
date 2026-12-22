@@ -57,7 +57,7 @@ export function preflopDecision(pf, line, cards, extra = {}) {
     seats: pf.seats.map((s, i) => ({ name: names[i], stack: s.stack, bet: s.bet, folded: s.folded, button: i === n - 1, hero: i === pf.seat })),
     hero: { seat: pf.seat, cards },
     history: pf.log.map((l) => actSay(names[l.seat], l.a)),
-    acts: pf.acts, freq: pf.grid[k], ev: null, view: pf, ...extra,
+    acts: pf.acts, freq: pf.grid[k], ev: pf.worth ? pf.worth.map((a) => a[k] / 100) : null, view: pf, ...extra,
   };
 }
 
@@ -80,12 +80,13 @@ export function grade(d, i) {
   const top = Math.max(...d.freq);
   if (d.ev) {
     const loss = Math.max(0, Math.max(...d.ev) - d.ev[i]);
-    const share = loss / Math.max(d.pot, 1);
+    // Preflop pots are tiny next to what is at stake, so mistakes there are measured against 5 bb at least.
+    const share = loss / Math.max(d.pot, d.street ? 1 : 5);
     let g = f >= top - 1e-6 ? "best" : f >= 0.15 || share < 0.005 ? "good" : share < 0.025 ? "inaccuracy" : share < 0.08 ? "mistake" : "blunder";
     if (g === "best" && share > 0.01) g = "good";
     return { grade: g, loss, share, score: GRADES[g].score };
   }
-  const g = f >= top - 1e-6 ? "best" : f >= 0.15 ? "good" : f >= 0.04 ? "inaccuracy" : top > 0.97 && f < 0.005 ? "blunder" : "mistake";
+  const g = f >= top - 1e-6 ? "best" : f >= 0.15 ? "good" : f >= 0.04 ? "inaccuracy" : "mistake"; // how often says nothing about cost, so never a blunder
   return { grade: g, loss: null, share: null, score: GRADES[g].score };
 }
 

@@ -242,7 +242,7 @@ export function oddsTool({ lesson = false, pot = 10, size = 75, rows } = {}) {
     fill(chips, SIZES.map((x) => h("button.chip-btn", { type: "button", "aria-pressed": String(share === x), onclick: () => ((share = x), s.set(x), draw()) }, `${x}%`)));
     const all = {
       call: [pct(needToCall(pot, b), 1), "equity needed to call, if no more betting follows"],
-      mdf: [pct(mdf(pot, b), 1), "of your range has to continue, or any two cards can bet at a profit"],
+      mdf: [pct(mdf(pot, b), 1), "is the minimum defence: continue less often and a bluff with no equity profits"],
       works: [pct(bluffWorks(pot, b), 1), "of the time a bluff with no equity has to work"],
       river: [`${valuePerBluff(pot, b).toFixed(1)} to 1`, `value hands per bluff in a balanced river bet, so ${pct(bluffShare(pot, b))} bluffs`],
     };
@@ -312,7 +312,7 @@ export function combosTool() {
       r.combos.forEach(([c, e]) => (t[e > 0.99 ? "lose" : e < 0.01 ? "win" : "tie"] += by.get(c)));
       const good = (t.win + t.tie / 2) / (t.win + t.tie + t.lose);
       top.push([bb(t.lose), "of them beat you"], [bb(t.win), `lose to you${t.tie ? `, and ${bb(t.tie)} tie` : ""}`], [pct(good), "is your equity against all of it"]);
-      face = h("p.soft", good > 0 && good < 0.5 ? `Against this whole range a call is fine up to a bet of ${pct(good / (1 - 2 * good))} of the pot. Take out the hands that would check first.` : "Count only the hands that would really bet: take the others out of the range.");
+      face = h("p.soft", good > 0 && good < 0.5 ? `Against this whole range a call is fine up to a bet of ${pct(good / (1 - 2 * good))} of the pot. For a real answer, first remove the hands that would check.` : "Count only the hands that would really bet: take the others out of the range.");
     }
     const rows = [];
     if (board.length >= 3) for (let g = 8; g >= 0; g--) {
@@ -326,7 +326,7 @@ export function combosTool() {
     const max = Math.max(...rows.map((r) => r[1]));
     fill(out, figures(top), face,
       h("table.counts", h("thead", h("tr", h("th", board.length >= 3 ? "Made hand" : "Kind"), h("th", { "aria-hidden": "true" }), h("th", "Combos"), mine.length === 2 && h("th", "Blocked"))),
-        h("tbody", rows.map(([t, a, b]) => h("tr", h("td", t), h("td.bar-cell", h("i", { style: { width: pct(b / max) } })), h("td", bb(b)), mine.length === 2 && h("td", a - b > 0.005 ? pct((a - b) / a) : "none"))))));
+        h("tbody", rows.map(([t, a, b]) => h("tr", h("td", t), h("td.bar-cell", h("i", { style: { width: pct(b / max) } })), h("td", b.toFixed(1)), mine.length === 2 && h("td", a - b > 0.005 ? pct((a - b) / a) : "none"))))));
   }
   const hp = cardPicker({ n: 2, cards: mine, used: () => board, label: "Your hand", onChange: (c) => ((mine = c), bp.refresh(), draw()) });
   const bp = cardPicker({ n: 5, cards: board, used: () => mine, label: "Board", onChange: (c) => ((board = c), hp.refresh(), draw()) });

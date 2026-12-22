@@ -29,11 +29,15 @@ const CSP = [
 const WRONG = "That email and password do not match an account.";
 const SLOW = "Too many tries. Wait a few minutes and try again.";
 
+/** Names that cannot be pointed here by a stranger: addresses, localhost and home-network names. */
+export const isLocalName = (h) => /^(\d+\.){3}\d+$/.test(h) || h.startsWith("[") || /^[a-z0-9-]+$/i.test(h) || /\.(localhost|local)$/i.test(h);
+
 export async function createApp(cfg, { claude } = {}) {
   const db = openDb(cfg.dbFile || path.join(cfg.dataDir, "pokey.db"));
   const store = docs(db, cfg);
   const seats = sessions(db, cfg.sessionDays);
   const files = statics(cfg.webDir);
+  let hinted = false;
   const coach = tutor(db, cfg.tutor, claude);
   const lim = Object.fromEntries(Object.entries(cfg.limits).map(([k, v]) => [k, new Limiter(v)]));
   // Checked when an email is unknown, so that answer takes as long as a wrong password.
@@ -53,10 +57,17 @@ export async function createApp(cfg, { claude } = {}) {
   /** A page on another site can make a browser post here with the player's cookie. Its Origin gives it away. */
   function sameSite(req) {
     const origin = req.headers.origin;
-    if (!origin) return req.headers["sec-fetch-site"] === "same-origin";
     if (cfg.publicOrigin && origin === cfg.publicOrigin) return true;
     try {
       const host = (cfg.trustProxy && req.headers["x-forwarded-host"]) || req.headers.host;
+      // Someone else's domain can be pointed at this machine, and then both headers agree. So a
+      // domain name only counts when the owner has named it.
+      if (!cfg.trustProxy && !isLocalName(new URL("http://" + host).hostname)) {
+        if (!hinted) console.warn(`Refused a request for ${JSON.stringify(host)}. If that is this server's address, set PUBLIC_ORIGIN (see the README).`);
+        hinted = true;
+        return false;
+      }
+      if (!origin) return req.headers["sec-fetch-site"] === "same-origin";
       return new URL(origin).host === host;
     } catch {
       return false;
@@ -101,18 +112,36 @@ export async function createApp(cfg, { claude } = {}) {
 
   /** Confirm the password of someone already signed in, before a change that matters. */
   async function confirm(user, pw) {
-    allow(lim.loginPerAccount, user.email);
+    const key = "signed-in " + user.id;
+    allow(lim.loginPerAccount, key);
     const row = db.q("SELECT pw FROM users WHERE id = ?").get(user.id);
     if (typeof pw !== "string" || pw.length > 200 || !row || !(await checkPassword(pw, row.pw))) throw new HttpError(403, "That password is not right.", "wrong_password");
-    lim.loginPerAccount.clear(user.email);
+    lim.loginPerAccount.clear(key);
+    return row.pw;
   }
 
+  /** Sent by a tab that still holds someone else's history after a change of account. */
+  function sameUser(req, user) {
+    const meant = req.headers["x-pokey-user"];
+    if (meant && meant !== user.id) throw new HttpError(409, "Another account is signed in now.", "other_account");
+  }
+
+  const reading = new Map(); // user -> sync answers on their way out
   const GET = {
     me: ({ res, user }) => json(res, 200, { user: user && person(user), tutor: coach.ready(), signups: cfg.signups }),
-    sync: ({ res, user, url }) => {
+    sync: ({ req, res, user, url }) => {
+      sameUser(req, user);
       allow(lim.syncPerUser, user.id);
       const since = Number(url.searchParams.get("since") || 0);
       if (!Number.isSafeInteger(since) || since < 0) throw new HttpError(400, "That is not a sync position.", "bad_since");
+      // Each answer can be megabytes, held in memory until it has been read.
+      const n = reading.get(user.id) || 0;
+      if (n >= 8) throw new HttpError(429, SLOW, "rate_limited", 5);
+      reading.set(user.id, n + 1);
+      res.once("close", () => {
+        const left = reading.get(user.id) - 1;
+        left ? reading.set(user.id, left) : reading.delete(user.id);
+      });
       json(res, 200, store.since(user.id, since));
     },
   };
@@ -142,11 +171,17 @@ export async function createApp(cfg, { claude } = {}) {
       const mail = email(b.email);
       const pw = typeof b.password === "string" && b.password.length <= 200 ? b.password : "";
       // Counted before checking, so many tries at once cannot slip past.
-      if (mail) allow(lim.loginPerAccount, mail);
+      const key = `${mail} ${ip}`;
+      if (mail) {
+        allow(lim.loginPerAccount, key);
+        allow(lim.loginPerEmail, mail);
+      }
       const row = mail && db.q("SELECT id, email, pw FROM users WHERE email = ?").get(mail);
       const ok = await checkPassword(pw, row ? row.pw : decoy);
-      if (!row || !ok) throw new HttpError(401, WRONG, "wrong_login");
-      lim.loginPerAccount.clear(mail);
+      // Checking takes a moment; the password may have been changed or the account deleted meanwhile.
+      const still = row && db.q("SELECT pw FROM users WHERE id = ?").get(row.id)?.pw === row.pw;
+      if (!ok || !still) throw new HttpError(401, WRONG, "wrong_login");
+      lim.loginPerAccount.clear(key);
       if (user) seats.end(user.hash);
       json(res, 200, { user: person(row) }, { "Set-Cookie": seats.start(row.id, secure) });
     },
@@ -158,10 +193,12 @@ export async function createApp(cfg, { claude } = {}) {
 
     async password({ req, res, secure, user }) {
       const b = await readJson(req, AUTH_BODY);
+      sameUser(req, user);
       const pw = newPassword(b.next);
-      await confirm(user, b.current);
+      const old = await confirm(user, b.current);
       const hash = await hashPassword(pw);
-      db.q("UPDATE users SET pw = ? WHERE id = ?").run(hash, user.id);
+      // Hashing takes a moment. If the password was changed or reset meanwhile, that one stands.
+      if (!db.q("UPDATE users SET pw = ? WHERE id = ? AND pw = ?").run(hash, user.id, old).changes) throw new HttpError(403, "That password is not right.", "wrong_password");
       // Anyone else holding a session is signed out; this device gets a new one.
       seats.endAll(user.id);
       json(res, 200, { ok: true }, { "Set-Cookie": seats.start(user.id, secure) });
@@ -169,17 +206,17 @@ export async function createApp(cfg, { claude } = {}) {
 
     async "delete-account"({ req, res, secure, user }) {
       const b = await readJson(req, AUTH_BODY);
+      sameUser(req, user);
       await confirm(user, b.password);
       db.q("DELETE FROM users WHERE id = ?").run(user.id); // sessions, documents and usage go with it
+      db.q("PRAGMA wal_checkpoint(TRUNCATE)").get(); // or they would stay readable in the write-ahead file
       json(res, 200, { ok: true }, { "Set-Cookie": seats.clearCookie(secure) });
     },
 
     async doc({ req, res, user }) {
       allow(lim.docPerUser, user.id);
       const b = await readJson(req, cfg.maxDocBytes + 1024);
-      // Sent by a tab that still holds someone else's history after a change of account.
-      const meant = req.headers["x-pokey-user"];
-      if (meant && meant !== user.id) throw new HttpError(409, "Another account is signed in now.", "other_account");
+      sameUser(req, user);
       json(res, 200, { ok: true, ...store.put(user.id, b.kind, b.id, b.doc) });
     },
 
@@ -237,6 +274,8 @@ export async function createApp(cfg, { claude } = {}) {
   const server = http.createServer((req, res) => void handle(req, res));
   server.headersTimeout = 20e3;
   server.requestTimeout = 60e3;
+  // Someone who stops reading holds memory. A tutor answer sends a sign of life every 15 seconds.
+  server.timeout = 90e3;
   const sweeper = setInterval(() => Object.values(lim).forEach((l) => l.sweep()), 60e3);
   sweeper.unref();
   return {

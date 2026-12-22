@@ -17,6 +17,7 @@ export const symbol = (c) => SYMBOL[SUITS[suit(c)]];
 export function parse(s) {
   const out = [];
   const t = s.replace(/10/g, "T").replace(/[\s,]+/g, "").replace(/\u2663/g, "c").replace(/\u2666/g, "d").replace(/\u2665/g, "h").replace(/\u2660/g, "s");
+  if (t.length % 2) return null;
   for (let i = 0; i < t.length; i += 2) {
     const r = RANKS.indexOf((t[i] || "").toUpperCase());
     const u = SUITS.indexOf((t[i + 1] || "").toLowerCase());
@@ -51,6 +52,7 @@ export const classSize = (k) => {
 export const classCombos = (k) => COMBOS.map((_, i) => i).filter((i) => CLASS[i] === k);
 /** Parse "AKs", "77", "T9o". */
 export const classFrom = (s) => {
+  if (s.length < 2) return -1;
   const a = RANKS.indexOf((s[0] || "").toUpperCase());
   const b = RANKS.indexOf((s[1] || "").toUpperCase());
   if (a < 0 || b < 0) return -1;
@@ -100,7 +102,9 @@ export function read(hole, board) {
     if (st < 0) {
       const outs = [];
       for (let r = 0; r < 13; r++) if (!(mask >> r & 1) && straightTop(mask | (1 << r)) >= 0 && straightTop(bmask | (1 << r)) < 0) outs.push(r);
-      if (outs.length >= 2) draws.push({ k: "straight draw", text: "open-ended straight draw", outs: 8 });
+      // Outs at both ends of a run are five ranks apart (the ace below a deuce counts as one lower).
+      const low = outs.length === 2 && outs[1] === 12 && outs[0] === 4 ? 5 : outs[1] - outs[0];
+      if (outs.length >= 2) draws.push({ k: "straight draw", text: low === 5 ? "open-ended straight draw" : "double gutshot", outs: 8 });
       else if (outs.length === 1) draws.push({ k: "gutshot", text: "gutshot", outs: 4 });
     }
   }
@@ -114,32 +118,38 @@ export function read(hole, board) {
   };
   if (fs >= 0) {
     const f = suits[fs].reduce((m, c) => m | (1 << rank(c)), 0);
-    if (straightTop(f) >= 0) return done(8, "straight flush", "a straight flush");
+    const own = straightTop(f);
+    const shared = straightTop(board.filter((c) => suit(c) === fs).reduce((m, c) => m | (1 << rank(c)), 0));
+    if (own >= 0) return own === shared ? done(own === 12 ? 8 : 2, "straight flush", "the board's straight flush") : done(8, "straight flush", "a straight flush");
   }
   if (quads >= 0) return done(usesHole(quads) ? 8 : 4, "quads", `four ${pl(quads)}`);
   if (trips.length && (pairs.length || trips.length > 1)) {
     const t = Math.max(...trips);
     const p = Math.max(...pairs, ...trips.filter((r) => r !== t));
+    if (bc[t] === 3 && bc[p] === 2) return done(2, "full house", "the board's full house");
     return done(7, "full house", `a full house, ${pl(t)} over ${pl(p)}`);
   }
   if (fs >= 0) {
     const mine = hole.filter((c) => suit(c) === fs).map(rank);
-    if (!mine.length) return done(2, "board flush", "the board's flush");
+    const five = board.filter((c) => suit(c) === fs).map(rank);
+    if (!mine.length || (five.length === 5 && Math.max(...mine) < Math.min(...five))) return done(2, "board flush", "the board's flush");
     let better = 0;
     for (let r = 12; r > Math.max(...mine); r--) if (!suits[fs].some((c) => rank(c) === r)) better++;
-    return done(better === 0 ? 8 : 6, "flush", better === 0 ? "the nut flush" : `a ${W(Math.max(...mine))}-high flush`);
+    return done(better === 0 ? 8 : 6, "flush", better === 0 ? "the nut flush" : `a flush with the ${W(Math.max(...mine))}`);
   }
-  if (st >= 0) return done(straightTop(bmask) === st ? 2 : 6, "straight", `a ${W(st)}-high straight`);
+  if (st >= 0) return straightTop(bmask) === st ? done(2, "straight", "the board's straight") : done(6, "straight", `${st === 12 || st === 6 ? "an" : "a"} ${W(st)}-high straight`);
   if (trips.length) {
     const t = Math.max(...trips);
     if (x === y && x === t) return done(6, "set", `a set of ${pl(t)}`);
     if (usesHole(t)) return done(5, "trips", `trip ${pl(t)}`);
     return done(1, "board trips", `${W(x)}-high with trips on board`);
   }
-  const own = pairs.filter((r) => usesHole(r));
+  // Only the two best pairs count: a third one is counterfeited by the board.
+  const own = pairs.slice(0, 2).filter((r) => usesHole(r));
   if (x !== y && own.length === 2) return done(5, "two pair", `two pair, ${pl(own[0])} and ${pl(own[1])}`);
   if (x === y) {
     if (!board.length) return done(4, "pocket pair", `pocket ${pl(x)}`);
+    if (!own.length) return done(0, "underpair", `pocket ${pl(x)}, counterfeited by the board`);
     if (x > top) return done(4, "overpair", `an overpair, ${pl(x)}`);
     const below = ranks.filter((r) => r > x).length;
     return below === 1 ? done(3, "second pair", `pocket ${pl(x)}, under the top card`) : done(2, "underpair", `pocket ${pl(x)}, a small pair here`);
@@ -173,14 +183,16 @@ export function texture(board) {
   const s = [0, 1, 2, 3].map((x) => board.filter((c) => suit(c) === x).length);
   const out = [];
   const m = Math.max(...s);
-  if (m >= 4) out.push("four to a flush");
+  if (m === 5) out.push("flush on the board");
+  else if (m === 4) out.push("four to a flush");
   else if (board.length === 3) out.push(m === 3 ? "monotone" : m === 2 ? "two-tone" : "rainbow");
   else out.push(m === 3 ? "flush possible" : m === 2 && board.length === 4 ? "flush draw out there" : "no flush");
   if (r.length < board.length) out.push("paired");
   out.push(`${RANK_WORD[r[0]]}-high`);
   let close = 0;
-  for (let t = 0; t < 10; t++) close = Math.max(close, r.filter((x) => x >= t && x < t + 5).length + (t === 0 && r.includes(12) && r.filter((x) => x < 4).length >= 2 ? 1 : 0));
-  out.push(close >= 4 ? "one card to a straight" : close >= 3 ? "connected" : "dry");
+  for (let t = 0; t < 10; t++) close = Math.max(close, r.filter((x) => x >= t && x < t + 5).length);
+  close = Math.max(close, r.filter((x) => x === 12 || x < 4).length); // the ace also plays low
+  out.push(close === 5 ? "straight on the board" : close >= 4 ? "one card to a straight" : close >= 3 ? "connected" : "not connected");
   return out;
 }
 
