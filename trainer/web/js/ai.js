@@ -1,0 +1,208 @@
+// Claude, from wherever the app is running.
+//
+// Hosted on claude.ai, the page asks through the reader's own account (`claude.use("sample")`).
+// On our own server it goes through `api/tutor`. Both sit behind one function:
+//
+//   ask(turns, {onText, onTool, signal, tools, effort}) -> {text, truncated, model}
+//
+//   turns   [{role: "user" | "assistant", content: string}], starting and ending with the user.
+//           The first turn holds the standing instructions and is never dropped.
+//   onText  (textSoFar) the whole answer up to now, never a fragment
+//   onTool  (name, input) a tool is about to run
+//   tools   [{name, description, inputSchema, execute(input)}] functions of this page
+//   model   the model that answered when it was the one asked for, otherwise null
+//
+// Failures are AiError: `code`, a `message` fit to show, `text` (what may stay on screen),
+// `off` (hide the feature for now) and `retry` (offering another try makes sense).
+import { server } from "./store.js";
+
+export const MODEL = "claude-opus-5-6";
+const ROUNDS = 6;
+/** Well under the 256 KB the platform reads, so a long chat never fails on size. */
+const MAX_CHARS = 120000;
+
+const SAY = {
+  not_granted: "The tutor needs your permission to use Claude. Reload the page and allow it when asked.",
+  sampling_disabled: "Claude is not available for this account, so the tutor is off.",
+  rate_limited: "You have reached a usage limit for now. Try again later.",
+  session_expired: "Sign in again to use the tutor.",
+  refused: "Claude declined to answer that. Try asking it another way.",
+  empty_completion: "No answer came back. Try a shorter question.",
+  prompt_too_large: "This chat has grown too long. Start a new one for the next question.",
+  offline: "You are offline. The tutor needs a connection.",
+  signed_out: "Sign in to use the tutor.",
+  no_key: "The tutor is not set up on this server yet.",
+  too_many_steps: "That took too many lookups. Try a narrower question.",
+  other: "The answer was interrupted.",
+};
+const OFF = new Set(["not_granted", "sampling_disabled", "not_declared", "capability_disabled", "capability_removed", "no_key"]);
+
+export class AiError extends Error {
+  constructor(code, text = "", say) {
+    super(say || SAY[code] || (OFF.has(code) ? "Claude is not available here, so the tutor is off." : SAY.other));
+    this.code = code;
+    this.text = code === "refused" ? "" : text;
+    this.off = OFF.has(code);
+    this.retry = !this.off && code !== "refused" && code !== "cancelled" && code !== "prompt_too_large";
+  }
+}
+
+let blocked = null; // the refusal that switched the feature off for this visit
+let hosted; // promise of the sample function, or null
+
+const wait = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(undefined), ms))]);
+
+async function backend() {
+  if (window.claude?.use) {
+    hosted ??= Promise.resolve(window.claude.use("sample")).catch(() => null);
+    const sample = await wait(hosted, 75000);
+    return sample ? { kind: "claude", sample } : { why: "Claude is not available in this view, so the tutor is off. Everything else works." };
+  }
+  if (!navigator.onLine) return { why: SAY.offline };
+  try {
+    const me = server.info || (await server.call("me"));
+    if (me.tutor && me.user) return { kind: "server" };
+    return { why: me.tutor ? SAY.signed_out : SAY.no_key };
+  } catch (e) {
+    return { why: e.status === 401 ? SAY.signed_out : "The tutor needs a connection to Claude, and this copy of the app has none." };
+  }
+}
+
+/** Whether questions can be asked, and if not, why in words for the player. */
+export async function aiReady() {
+  if (blocked) return { ok: false, why: blocked.message };
+  const b = await backend();
+  return { ok: !!b.kind, why: b.why || "" };
+}
+
+/** Same-role neighbours joined, and the middle of a very long chat left out. */
+function tidy(turns) {
+  const out = [];
+  for (const t of turns) {
+    const content = String(t.content ?? "").trim();
+    if (!content) continue;
+    const last = out[out.length - 1];
+    if (last?.role === t.role) last.content += "\n\n" + content;
+    else out.push({ role: t.role, content });
+  }
+  while (out.length && out[out.length - 1].role !== "user") out.pop();
+  let size = out.reduce((n, t) => n + t.content.length, 0);
+  // Leave out the oldest exchanges in pairs (answer, question), so roles keep alternating.
+  while (size > MAX_CHARS && out.length > 3) out.splice(1, 2).forEach((t) => (size -= t.content.length));
+  return out;
+}
+
+/** Tool failures go back to Claude as words, so it can correct itself or say what is missing. */
+async function run(tool, input, onTool) {
+  onTool?.(tool.name, input || {});
+  const out = await tool.execute(input && typeof input === "object" ? input : {});
+  return typeof out === "string" ? out : JSON.stringify(out);
+}
+
+export async function ask(turns, { onText, onTool, signal, tools = [], effort = "medium" } = {}) {
+  if (blocked) throw blocked;
+  const b = await backend();
+  if (signal?.aborted) throw new AiError("cancelled");
+  if (!b.kind) throw new AiError("unavailable", "", b.why);
+  const opt = { onText, onTool, signal, tools, effort };
+  try {
+    return await (b.kind === "claude" ? viaClaude(b.sample, tidy(turns), opt) : viaServer(tidy(turns), opt));
+  } catch (e) {
+    const err = e instanceof AiError ? e : new AiError(signal?.aborted ? "cancelled" : e?.code || "upstream_error", e?.text);
+    if (err.off) blocked = err;
+    throw err;
+  }
+}
+
+async function viaClaude(sample, turns, { onText, onTool, signal, tools, effort }) {
+  const caps = tools.length ? await sample.limits().catch(() => null) : null;
+  const list = caps?.tools ? tools.slice(0, caps.tools.maxCount || tools.length) : [];
+  const r = await sample(turns, {
+    model: MODEL, modelTier: "complex", effort, cache: false, signal,
+    onText: ({ text }) => onText?.(text),
+    ...(list.length && { tools: list.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, execute: (input) => run(t, input, onTool) })) }),
+  });
+  return { text: r.text, truncated: !!r.truncated, model: r.modelApplied || null };
+}
+
+/** Read server-sent events off a response: yields {event, data}. */
+async function* events(res) {
+  const dec = new TextDecoder();
+  const reader = res.body.getReader();
+  let buf = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      buf += dec.decode(value, { stream: !done });
+      if (done) buf += "\n\n";
+      const parts = buf.split(/\r?\n\r?\n/);
+      buf = done ? "" : parts.pop();
+      for (const p of parts) {
+        let event = "message";
+        const data = [];
+        for (const l of p.split(/\r?\n/)) {
+          if (l.startsWith("event:")) event = l.slice(6).trim();
+          else if (l.startsWith("data:")) data.push(l.slice(5).replace(/^ /, ""));
+        }
+        if (data.length) yield { event, data: JSON.parse(data.join("\n")) };
+      }
+      if (done) return;
+    }
+  } finally {
+    reader.cancel().catch(() => {});
+  }
+}
+
+async function viaServer(turns, { onText, onTool, signal, tools, effort }) {
+  const messages = turns.map((t) => ({ role: t.role, content: t.content }));
+  const spec = tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema }));
+  let text = "";
+  for (let round = 0; round < ROUNDS; round++) {
+    // Each round starts a new paragraph, as on claude.ai.
+    let gap = text ? "\n\n" : "";
+    let done = null;
+    let res;
+    try {
+      res = await fetch("api/tutor", { method: "POST", signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ messages, tools: spec, effort }) });
+    } catch {
+      throw new AiError(signal?.aborted ? "cancelled" : navigator.onLine ? "upstream_error" : "offline", text);
+    }
+    if (!res.ok) {
+      const v = await res.json().catch(() => ({}));
+      throw new AiError(v.code || { 401: "session_expired", 429: "rate_limited", 413: "prompt_too_large" }[res.status] || "upstream_error", text);
+    }
+    try {
+      for await (const { event, data } of events(res)) {
+        if (event === "text" && data.text) {
+          text += gap + data.text;
+          gap = "";
+          onText?.(text);
+        } else if (event === "error") throw new AiError(data.code || "upstream_error", text);
+        else if (event === "done") {
+          done = data;
+          break;
+        }
+      }
+    } catch (e) {
+      throw e instanceof AiError ? e : new AiError(signal?.aborted ? "cancelled" : "upstream_error", text);
+    }
+    if (!done) throw new AiError("upstream_error", text);
+    if (done.stop_reason === "refusal") throw new AiError("refused");
+    if (done.stop_reason !== "tool_use") {
+      if (!text.trim()) throw new AiError("empty_completion");
+      return { text, truncated: done.stop_reason === "max_tokens", model: MODEL };
+    }
+    const results = await Promise.all(done.content.filter((c) => c.type === "tool_use").map(async (c) => {
+      const tool = tools.find((t) => t.name === c.name);
+      try {
+        if (!tool) throw new Error("There is no tool with that name.");
+        return { type: "tool_result", tool_use_id: c.id, content: await run(tool, c.input, onTool) };
+      } catch (e) {
+        return { type: "tool_result", tool_use_id: c.id, content: "Error: " + (e.message || e), is_error: true };
+      }
+    }));
+    if (signal?.aborted) throw new AiError("cancelled", text);
+    messages.push({ role: "assistant", content: done.content }, { role: "user", content: results });
+  }
+  throw new AiError("too_many_steps", text);
+}

@@ -1,0 +1,17 @@
+{
+  "name": "pokey-server",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Accounts, sync and the Claude proxy for the Pokey poker trainer",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/main.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.24.0"
+  }
+}

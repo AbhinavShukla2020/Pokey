@@ -2,7 +2,7 @@
 // turn and river live. Steps are action indices and card names: [0, 2, 1, "Th", 0].
 import { sum } from "./util.js";
 import { CLASS, COMBOS, name, parse } from "./cards.js";
-import { solveSpot, solvedNode } from "./engine.js";
+import { leanAgainst, live, solveSpot, solvedNode } from "./engine.js";
 
 const NC = 1326;
 const file = (f) => new URL("../data/flops/" + f, import.meta.url).href;
@@ -88,7 +88,11 @@ class NodeView {
   }
 }
 
-/** Live solving starts here: {ranges, board, pot, stacks} give a tree with nothing stored. */
+/**
+ * Live solving starts here: {ranges, board, pot, stacks} give a tree with nothing stored.
+ * With `lean` ({foe, bet, fold, raise, trust}, see engine.leanAgainst) every solution is then bent
+ * into the best answer to an opponent who strays from equilibrium that way.
+ */
 export class Tree {
   constructor(src) {
     this.cache = new Map();
@@ -185,15 +189,28 @@ export class Tree {
       board: from.board.map(name).join(""), pot: from.pot, stack: from.stacks, ranges: from.reach.map(list),
       rake: this.rake, sizes: this.sizes || (turn ? { turnBet: [0.5, 1.0] } : undefined), target: turn ? 0.012 : 0.004, maxMs: turn ? 15000 : 4000, maxMb: 700,
     };
-    const id = this.id + "/" + key;
-    const info = await solveSpot(id, req, onProgress);
+    // Named by its contents, so the same spot asked for by another tree needs no second solve.
+    let id = JSON.stringify(req);
+    let info = await solveSpot(id, req, onProgress);
+    const mine = () => {
+      if (live.key !== id) throw new Error("stopped");
+    };
+    mine();
+    if (this.lean) {
+      // The solver no longer holds the equilibrium after this, so nobody may ask it for that.
+      id = live.key = "lean" + Math.random();
+      live.info = null;
+      onProgress?.({ lean: true });
+      info = { ...info, ...(await leanAgainst({ ms: turn ? 8000 : 3000, ...this.lean })) };
+    }
     // Read out every decision on this street at once, so moving around needs no more solving.
     const read = async (st, f) => {
       const r = await solvedNode(st.slice(steps.length));
+      mine(); // another spot may have taken the solver over meanwhile
       const v = this.keep(st.join("."), f, {
         player: r.player, acts: r.acts,
         hands: new Map(r.hands.map(([c, , freq, ev]) => [c, { freq, ev }])),
-      }, { source: "live", exploit: info.exploit, frame: from, frameSteps: steps });
+      }, { source: "live", exploit: info.exploit, value: info.ev, frame: from, frameSteps: steps });
       for (let i = 0; i < v.acts.length; i++) if (v.next(i) === "node") await read([...st, i], { ...v.after(i), reach: v.reachAfter(i), board: v.board });
       return v;
     };
