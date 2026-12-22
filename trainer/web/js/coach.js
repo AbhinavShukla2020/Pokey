@@ -230,8 +230,9 @@ export function coachPanel(ctx, { score = 100, auto = true } = {}) {
   const say = () => {
     const w = why(d, chosen);
     const { text } = unit(); // amounts as the table above writes them
+    const lead = w.lead ?? 0; // pots with three or more players give their reasons in order and name none
     // The reason that decides it, what to take away, then the rest for whoever reads on.
-    fill(reasons, h("p.co-lead", text(w.lines[w.lead])), h("p.co-tip", h("b", "Remember: "), text(w.tip)), h("div.co-rest", w.lines.filter((_, k) => k !== w.lead).map((t) => h("p", text(t))), flip));
+    fill(reasons, h("p.co-lead", text(w.lines[lead])), h("p.co-tip", h("b", "Remember: "), text(w.tip)), h("div.co-rest", w.lines.filter((_, k) => k !== lead).map((t) => h("p", text(t))), flip));
   };
   function tell() {
     say();

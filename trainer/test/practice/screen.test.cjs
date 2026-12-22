@@ -129,7 +129,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
         const box = (q) => document.querySelector(q)?.getBoundingClientRect();
         const dock = box(".pr-dock .acts");
         const felt = box(".felt");
-        const nav = box("#rail");
+        const nav = box("#rail")?.height ? box("#rail") : { top: innerHeight }; // a hand on a phone has the screen to itself
         return { wide: document.documentElement.scrollWidth, sees: !dock || (felt.top >= 0 && dock.top >= felt.bottom - 2 && dock.bottom <= (innerWidth > 760 ? innerHeight : nav.top) + 1), y: scrollY };
       });
       ok(m.wide <= w, `${w} px: no sideways scroll ${JSON.stringify(o)}`);

@@ -31,6 +31,8 @@ const STAR = "M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l
 const actLabel = (a, o) => unit().act(a, o);
 const pokerTable = (d, o) => tableOf(d, { num: unit().num, ...o });
 
+const SHEET = "(max-width:760px),(max-width:980px) and (max-height:500px)"; // where css/phone.css applies
+
 let coaching = null; // the tutor under the answer on screen
 const hush = () => (coaching?.stop(), (coaching = null));
 const btn = (cls, text, onclick, extra = {}) => h("button.btn" + cls, { type: "button", onclick, ...extra }, text);
@@ -624,7 +626,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
   const stage = h("div.pr-stage");
   const fb = h("div.pr-side.split-side");
   const dock = h("div.pr-dock");
-  const menu = h("div.panel.pr-menu", { hidden: true });
+  // On a phone the settings are a sheet over the hand: a tap beside it puts it away.
+  const menu = h("div.panel.pr-menu", { hidden: true, onclick: (ev) => ev.target === menu && matchMedia(SHEET).matches && toggleMenu() });
   const root = h("div.pr.split", bar, menu, stage, fb, dock);
   fill(el, root);
 
@@ -651,10 +654,10 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     const o = settings();
     const row = (t, c) => h("div.pr-set", h("span", t), c);
     const flag = (k, t) => row(t, seg([[false, "Off"], [true, "On"]], !!o[k], (v) => setSetting(k, v), t));
-    fill(menu, row("Answer with", sizesSeg(() => now && !now.e && !now.q && now.pick === undefined && paintActs(now.d))), row("Play the hand on", seg([[false, "Off"], [true, "On"]], playsOn(), (v) => setSetting("playOn", v), "Play the hand on after a flop decision")), flag("autoNext", "Next hand by itself"), flag("askConfidence", "Ask how sure you are"), flag("showEv", "Show values (EV)"), flag("socratic", "Question first"),
+    fill(menu, h("div.pr-sheet", h("div.pr-sheet-top", h("h2", "Practice settings"), btn(".quiet", "Done", (ev) => toggleMenu(ev.detail === 0))), row("Answer with", sizesSeg(() => now && !now.e && !now.q && now.pick === undefined && paintActs(now.d))), row("Play the hand on", seg([[false, "Off"], [true, "On"]], playsOn(), (v) => setSetting("playOn", v), "Play the hand on after a flop decision")), flag("autoNext", "Next hand by itself"), flag("askConfidence", "Ask how sure you are"), flag("showEv", "Show values (EV)"), flag("socratic", "Question first"),
       row("Tutor speaks up", seg([["all", "Always"], ["mistakes", "Mistakes"], ["ask", "When asked"]], o.coach, (v) => setSetting("coach", v), "When the tutor speaks up")),
       bigNow() && row("Players before the flop", seg([[6, "6"], [7, "7"], [8, "8"]], wantedSeats(), (n) => (pickSeats(n), feed?.redeal()), "Players before the flop")),
-      row("Time to decide", seg([[0, "None"], [10, "10 s"], [20, "20 s"], [30, "30 s"]], o.timer || 0, (v) => setSetting("timer", v), "Time to decide")));
+      row("Time to decide", seg([[0, "None"], [10, "10 s"], [20, "20 s"], [30, "30 s"]], o.timer || 0, (v) => setSetting("timer", v), "Time to decide"))));
   };
 
   let lookBack = null; // the look back at the end of a run
@@ -946,13 +949,13 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     root.className = "pr split done";
     fill(stage, h("div.pr-spot", h("b", e.d.title), h("span.soft", story(e.d))), pokerTable(e.d));
     fill(fb, feedback(e, { onStar: e.d.proxy || e.d.rough ? null : () => run.star(e) }));
-    fill(dock, told(e), btn(".main.pr-next", ["Back", h("kbd", "space")], (onSpace = () => {
+    fill(dock, told(e), h("div.pr-on", btn(".main.pr-next", ["Back", h("kbd", "space")], (onSpace = () => {
       onSpace = null;
       keep.forEach(([x, kids]) => x.replaceChildren(...kids));
       [root.className, now] = was;
       hush();
       scrollTo(0, at);
-    })));
+    }))));
     scrollTo(0, 0);
   }
   let onSpace = null;
@@ -1038,6 +1041,19 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
   document.addEventListener("keydown", onKey);
   // After a tap or click the space bar goes back to meaning "next".
   root.addEventListener("click", (ev) => ev.detail > 0 && !document.activeElement?.matches("input,textarea") && document.activeElement?.blur?.());
+
+  // After an answer a swipe to the left turns the page, like Next. A swipe from the edge belongs to the phone.
+  let from = null;
+  const still = "textarea,input,.scroll,.seg,.grid13,.tv";
+  root.addEventListener("touchstart", (ev) => {
+    const t = ev.touches[0];
+    from = ev.touches.length === 1 && t.clientX > 24 && t.clientX < innerWidth - 24 && !ev.target.closest?.(still) ? { x: t.clientX, y: t.clientY, t: performance.now() } : null;
+  }, { passive: true });
+  root.addEventListener("touchend", (ev) => {
+    const t = ev.changedTouches[0];
+    if (from && root.classList.contains("done") && menu.hidden && getSelection()?.isCollapsed !== false && from.x - t.clientX > 90 && Math.abs(from.y - t.clientY) < 40 && performance.now() - from.t < 600) dock.querySelector(".pr-next")?.click();
+    from = null;
+  }, { passive: true });
 
   paintBar();
   mode === "hand" ? newHand() : next();
@@ -1302,7 +1318,7 @@ async function review(el, a, exit) {
     if (!el.isConnected) return;
     const i = Math.min(a.a, d.acts.length - 1);
     const e = { d, i, a, g: grade(d, i, { simple: a.sm }) };
-    fill(el, h("div.pr.split.done", h("div.pr-bar", h("b.pr-name", "Hand from your history")), h("div.pr-stage", h("div.pr-spot", h("b", d.title), h("span.soft", story(d))), pokerTable(d)), h("div.pr-side.split-side", feedback(e)), h("div.pr-dock", told(e), btn(".main", "Back to practice", exit))));
+    fill(el, h("div.pr.split.done", h("div.pr-bar", h("b.pr-name", "Hand from your history")), h("div.pr-stage", h("div.pr-spot", h("b", d.title), h("span.soft", story(d))), pokerTable(d)), h("div.pr-side.split-side", feedback(e)), h("div.pr-dock", told(e), h("div.pr-on", btn(".main", "Back to practice", exit)))));
   } catch (e) {
     fill(el, h("div.load", h("h2", "This hand cannot be opened"), h("p", e.message), btn("", "Back to practice", exit)));
   }
