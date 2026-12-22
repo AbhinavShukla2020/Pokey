@@ -416,8 +416,8 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
                 st.next.load(Relaxed) / 1_000_000,
                 r.join(" ")
             );
-            if e % 40 == 0 {
-                bp.save(out)?;
+            if e > 1 {
+                bp.save(out)?; // a long run that is cut short still leaves something
             }
         }
         let d = e as f32 / (e as f32 + 1.0);
