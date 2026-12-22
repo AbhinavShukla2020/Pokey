@@ -11,7 +11,7 @@
 //   pokey-dirty...               what still has to go up, named the same two ways
 //   pokey-owner                  the account this browser last opened
 
-import { JOIN } from "./join.js";
+import { join, mend } from "./join.js";
 
 const KINDS = ["sessions", "cards", "chats", "meta"];
 const data = Object.fromEntries(KINDS.map((k) => [k, new Map()]));
@@ -124,7 +124,7 @@ function loadLocal() {
     if (!k.startsWith(docs)) continue;
     const [kind, ...id] = k.slice(docs.length).split(":");
     const doc = data[kind] && parse(ls.get(k));
-    if (doc) data[kind].set(id.join(":"), doc);
+    if (doc) data[kind].set(id.join(":"), mend(kind + "/" + id.join(":"), doc));
   }
 }
 function mark(kind, id, v = "1") {
@@ -161,19 +161,22 @@ function accept(kind, id, doc) {
   if (!data[kind] || !doc) return;
   const k = kind + "/" + id;
   const mine = data[kind].get(id);
+  const sent = doc;
+  doc = mend(k, doc);
   const at = doc.at || 0;
   const waiting = dirty.get(k);
   if (!mine && +waiting > at) return; // we deleted it later
-  if (JOIN[k] && mine && doc.gone !== true) {
-    const newer = at > (mine.at || 0) ? doc : mine;
-    const joined = JOIN[k](newer, newer === doc ? mine : doc);
-    if (joined) return keep(kind, id, { ...joined, at: Math.max(mine.at || 0, at) + 1 });
-  }
+  const joined = join(k, mine, doc);
+  if (joined) return keep(kind, id, joined);
+  // A deletion always comes later than what it deletes. With the same time it is our own document, which a version of
+  // December 2026 or before took for a deleted one (see mend): the account gets it back.
+  if (mine && at && mine.at === at && doc.gone === true) return keep(kind, id, { ...mine, at: at + 1 });
   // Settings made before signing in carry time 1 (see PERSONAL); between two such, the account's stay.
   if (mine && (mine.at || 0) >= at && !(at === 1 && mine.at === 1)) {
     if (mine.at > at && !waiting) keep(kind, id, mine); // the account was put back to an older copy
     return;
   }
+  if (doc !== sent) return keep(kind, id, { ...doc, at: at + 1 }); // so that the account holds it mended too
   clean(k);
   if (doc.gone === true) {
     buried.set(k, at);
@@ -538,7 +541,7 @@ function heard({ key, newValue }) {
     const doc = parse(newValue);
     const mine = data[kind]?.get(id.join(":"));
     if (!doc || !data[kind] || (mine && (mine.at || 0) >= (doc.at || 0))) return;
-    data[kind].set(id.join(":"), doc);
+    data[kind].set(id.join(":"), mend(kind + "/" + id.join(":"), doc));
     tell();
   }
 }
