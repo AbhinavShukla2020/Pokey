@@ -21,8 +21,8 @@
 .tm-steps{list-style:none;margin:0;padding:0}.tm-steps li{display:flex;align-items:center;gap:4px;border-top:1px solid var(--line)}.tm-steps li:last-child{border-bottom:1px solid var(--line)}
 .tm-tick{flex:none;width:44px;height:44px;border:0;background:none;padding:0;margin-inline-start:-9px;display:grid;place-items:center;cursor:pointer}.tm-tick[disabled]{cursor:default}
 .tm-tick i{width:24px;height:24px;border-radius:50%;border:1.5px solid var(--soft);display:grid;place-items:center}.tm-tick[aria-checked=true] i{background:var(--key);border-color:var(--key);color:var(--onkey)}.tm-tick .ico{width:16px;height:16px}
-.tm-step{flex:1;display:grid;gap:2px;text-align:start;border:0;background:none;padding:11px 4px;min-height:56px;cursor:pointer;border-radius:8px}.tm-step .soft{font-size:14px;line-height:1.35}.tm-step:hover b{text-decoration:underline}
-.tm-first{display:flex;gap:10px;justify-content:space-between;align-items:center;width:100%;min-height:58px;padding:8px 14px;border:0;border-radius:var(--r2);background:var(--tint);text-align:start;cursor:pointer}.tm-first>span{display:grid;line-height:1.35}.tm-first .soft{font-size:14px}.tm-first:hover b{text-decoration:underline}.tm-first .ico{width:20px;height:20px;color:var(--soft)}
+.tm-step{flex:1;display:grid;gap:2px;text-align:start;border:0;background:none;padding:11px 4px;min-height:56px;cursor:pointer;border-radius:8px}.tm-step .soft{font-size:14px;line-height:1.35}@media(hover:hover){.tm-step:hover b{text-decoration:underline}}
+.tm-first{display:flex;gap:10px;justify-content:space-between;align-items:center;width:100%;min-height:58px;padding:8px 14px;border:0;border-radius:var(--r2);background:var(--tint);text-align:start;cursor:pointer}.tm-first>span{display:grid;line-height:1.35}.tm-first .soft{font-size:14px}@media(hover:hover){.tm-first:hover b{text-decoration:underline}}.tm-first .ico{width:20px;height:20px;color:var(--soft)}
 .tm-steps .up .tm-tick i{border-color:var(--brand)}.tm-steps .done b{color:var(--soft)}.tm-n{font-size:14px}
 .tm-quizzes{display:grid;gap:10px}.tm-quizzes p{margin:0}.tm-quizzes select{width:auto;max-width:100%}
 /* memory */

@@ -189,18 +189,28 @@ const db = () => (base ??= new Promise((res) => {
   try {
     const q = indexedDB.open("pokey-flops", 1);
     q.onupgradeneeded = () => (q.result.createObjectStore("heads", { keyPath: "key" }), q.result.createObjectStore("files"));
-    q.onsuccess = () => res(q.result);
+    q.onsuccess = () => {
+      q.result.onclose = () => (base = null);
+      res(q.result);
+    };
     q.onerror = q.onblocked = () => res(null);
   } catch {
     res(null); // a page that may not store anything keeps its flops in memory
   }
 }));
-async function act(mode, fn) {
+async function act(mode, fn, again = true) {
   const d = await db();
   if (!d) return null;
+  let t;
+  try {
+    t = d.transaction(["heads", "files"], mode);
+  } catch {
+    // An iPhone may cut the connection while the app is in the background. Open it once more.
+    base = null;
+    return again ? act(mode, fn, false) : null;
+  }
   return new Promise((res) => {
     try {
-      const t = d.transaction(["heads", "files"], mode);
       const q = fn(t.objectStore("heads"), t.objectStore("files"));
       t.oncomplete = () => res(q?.result ?? null);
       t.onerror = t.onabort = () => res(null);

@@ -147,8 +147,8 @@ export class Chat {
 
   /** Get the hand of a stored chat back from the solver. A turn or river may take longer than an answer can wait. */
   rebuild() {
-    return (this.back ??= drillsReady().then((m) => m?.replay?.(this.attempt)).then((d) => {
-      if (d?.acts && !this.ctx.decision) this.ctx = { kind: "decision", decision: d, chosen: this.attempt.a, ...(this.attempt.sm && { sm: 1 }) };
+    return (this.back ??= drillsReady().then((m) => m && m.replay(this.attempt).then((d) => m.withAnswer(d, this.attempt))).then((d) => {
+      if (d?.acts && !this.ctx.decision) this.ctx = { kind: "decision", decision: d, chosen: d.did ?? this.attempt.a, ...(this.attempt.sm && { sm: 1 }) };
     }).catch(() => {}));
   }
   /** What came of the markers in one answer: {marker: {say, ...}} */
@@ -510,12 +510,16 @@ function build() {
     el.setAttribute("aria-modal", over);
     document.body.classList.toggle("tutor-on", open && !docked);
     const v = window.visualViewport;
-    const up = open && phone.matches && v ? Math.max(0, innerHeight - v.height - v.offsetTop) : 0;
+    // Zoomed in with two fingers, less of the page shows too, but that is no keyboard.
+    const up = open && v && !(v.scale > 1.02) ? Math.max(0, innerHeight - v.height - v.offsetTop) : 0;
     el.style.setProperty("--kb", (up > 60 ? up : 0) + "px");
+    el.classList.toggle("typing", up > 60);
     if (over) down();
   }
   phone.addEventListener("change", shape);
   window.visualViewport?.addEventListener("resize", shape);
+  // An iPhone also pushes the page up under the keyboard, without changing any size.
+  window.visualViewport?.addEventListener("scroll", () => el.hidden || shape());
 
   function close() {
     if (el.hidden || docked) return;
