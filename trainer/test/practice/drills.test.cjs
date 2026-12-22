@@ -14,7 +14,7 @@ const url = process.env.URL || "http://localhost:8123/";
   p.on("console", (m) => m.type() === "error" && !/ERR_|404|Failed to load/.test(m.text()) && noise.push(m.text()));
   p.on("pageerror", (e) => noise.push(String(e)));
   await p.goto(url);
-  const ids = await p.evaluate(() => import("/js/drills.js").then((m) => m.DRILLS.map((d) => [d.id, d.street, d.lines ? 0 : 1])));
+  const ids = await p.evaluate(() => import("/js/drills.js").then((m) => m.DRILLS.filter((d) => !d.multi).map((d) => [d.id, d.street, d.lines ? 0 : 1])));
   console.log(ids.length, "drills");
   let bad = 0;
   for (const [id, , post] of ids) {

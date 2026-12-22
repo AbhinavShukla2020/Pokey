@@ -89,7 +89,7 @@ export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due 
 }
 const boardWords = (b) => String(b).match(/../g).map((c) => c[0] + { c: "\u2663", d: "\u2666", h: "\u2665", s: "\u2660" }[c[1]]).join(" ");
 function topicOfLesson(l, can) {
-  return ["opening", "ranges", "odds", "equity", "threebet", "bb-defence", "advantage", "cbet", "sizing", "facing-cbet", "checkraise", "turn-barrel", "river-call", "threebet-pots", "limpers"].map(topic).find((t) => t.lesson === l.id && t.drills.some(can));
+  return ["opening", "ranges", "odds", "equity", "threebet", "bb-defence", "advantage", "cbet", "sizing", "facing-cbet", "checkraise", "turn-barrel", "river-call", "threebet-pots", "limpers", "multiway"].map(topic).find((t) => t.lesson === l.id && t.drills.some(can));
 }
 
 const hands = (sessions, since, ok) => (sessions || []).reduce((n, s) => n + (s.hands || []).filter((a) => (a.t || s.start || 0) > since && ok(a, s)).length, 0);

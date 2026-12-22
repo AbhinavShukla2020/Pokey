@@ -73,7 +73,7 @@ export const GRADES = {
 export const worse = (a, b) => ORDER.indexOf(a) - ORDER.indexOf(b);
 
 /** How finely a decision can be graded, as a share of the pot: half a percent, or the solution's own accuracy if that is worse. */
-export const margin = (d) => Math.max(0.005, d.exploit ?? d.view?.exploit ?? 0);
+export const margin = (d) => Math.max(0.005, d.limits ? Math.max(...d.limits) / d.pot : d.exploit ?? d.view?.exploit ?? 0);
 /** fold, check, call or raise (a bet counts as one): what is left of an action without its size. */
 export const kindOf = (a) => (a.t === "f" ? "fold" : a.t === "x" ? "check" : a.t === "c" ? "call" : "raise");
 /** Actions by kind, for answering without sizes: [{kind, all: [indices], i: the size the solver likes best}] */
@@ -102,12 +102,13 @@ export function grade(d, i, opt = {}) {
   return g;
 }
 function graded(d, i, { simple } = {}) {
-  let { freq, ev } = d;
+  let { freq, ev, limits } = d; // limits: multiway pots know for every action how far, in bb, its value can be trusted
   if (simple) {
     const groups = byKind(d);
     i = groups.findIndex((x) => x.all.includes(i));
     freq = groups.map((x) => sum(x.all.map((j) => d.freq[j])));
     ev = ev && groups.map((x) => Math.max(...x.all.map((j) => d.ev[j])));
+    limits = limits && groups.map((x) => Math.max(...x.all.map((j) => d.limits[j])));
   }
   const f = freq[i];
   const top = Math.max(...freq);
@@ -118,10 +119,11 @@ function graded(d, i, { simple } = {}) {
     // The part of a bet above the player's stack is not at stake for them.
     const base = Math.max(d.toCall > 0 && d.seats ? price(d).win : d.pot, d.street ? 1 : 5);
     const share = loss / base;
-    const m = margin(d);
+    const tell = (k) => (limits ? (limits[k] + 1e-6) / base : margin(d));
+    const m = tell(i);
     let g = f >= top - 1e-6 ? "best" : f >= 0.15 || share < m ? "good" : share < Math.max(0.025, 2 * m) ? "inaccuracy" : share < Math.max(0.08, 3 * m) ? "mistake" : "blunder";
     if (g === "best" && share > Math.max(0.01, m)) g = "good";
-    const close = GRADES[g].score === 100 && share < m && ev.filter((x) => (best - x) / base < m).length > 1;
+    const close = GRADES[g].score === 100 && share < m && ev.filter((x, k) => (best - x) / base < tell(k)).length > 1;
     return { grade: g, loss, share, score: GRADES[g].score, ...(close && { close }) };
   }
   const g = f >= top - 1e-6 ? "best" : f >= 0.15 ? "good" : f >= 0.04 ? "inaccuracy" : "mistake"; // how often says nothing about cost, so never a blunder

@@ -26,7 +26,7 @@ test("topics: every drill and lesson named exists, words lead to the right idea"
     assert.ok(!t.lesson || LESSONS.some((l) => l.id === t.lesson), t.lesson);
     t.drills.forEach((d) => assert.ok(drills.drill(d), d));
   }
-  for (const [say, id] of [["turn barrels", "turn-barrel"], ["Defending the big blind", "bb-defence"], ["c-betting", "cbet"], ["calling the river", "river-call"], ["3-bet pots", "threebet-pots"], ["facing a 3-bet", "facing-threebet"], ["multiway pots", "limpers"], ["playing 20 bb stacks", "short"]]) assert.equal(T.topicOf(say)?.id, id, say);
+  for (const [say, id] of [["turn barrels", "turn-barrel"], ["Defending the big blind", "bb-defence"], ["c-betting", "cbet"], ["calling the river", "river-call"], ["3-bet pots", "threebet-pots"], ["facing a 3-bet", "facing-threebet"], ["multiway pots", "multiway"], ["playing 20 bb stacks", "short"]]) assert.equal(T.topicOf(say)?.id, id, say);
   for (const t of T.TOPICS) assert.equal(T.topicOf(t.name)?.id, t.id, t.name);
   assert.equal(T.topicOf("hello there"), null);
 });
@@ -36,7 +36,7 @@ test("quiz: what counts as asking for one", () => {
   assert.match(Q.quizAsk("Quiz me on turn barrels", c).text, /\[\[quiz topic="turn-barrel"\]\]/);
   assert.match(Q.quizAsk("can you quiz me on c-bets please?", c).text, /topic="cbet"/);
   assert.match(Q.quizAsk("quiz me", c).text, /topic="mix"/);
-  assert.match(Q.quizAsk("Test me on multiway pots", c).text, /nobody can grade.*\[\[quiz topic="limpers"/s);
+  assert.match(Q.quizAsk("Test me on multiway pots", c).text, /only clearly worse.*\[\[quiz topic="multiway"/s);
   assert.equal(Q.quizAsk("quiz me on quantum physics", c), null);
   assert.equal(Q.quizAsk("Why does the solver quiz me with folds?", c), null);
   assert.equal(Q.quizAsk("next question", c), null, "no quiz is running");

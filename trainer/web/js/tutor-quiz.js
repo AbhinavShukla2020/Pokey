@@ -55,7 +55,7 @@ export function quizAsk(text, chat) {
   else if (THIS.test(about)) id = topicFor(chat);
   else id = topicOf(about)?.id || null;
   if (!id) return null; // Claude can say what there is to be quizzed on
-  const note = /multi-?\s?way|(three|four|several|many|more) (players|opponents)/i.test(about) ? "Pots with three or more players after the flop have no exact solution, so nobody can grade them for you. These questions are about limped pots before the flop, where most multiway pots start.\n\n" : "";
+  const note = /multi-?\s?way|(three|four|several|many|more) (players|opponents)/i.test(about) ? "These come from a small set of multiway pots solved beforehand. With three or more players no solution is perfect, so only clearly worse choices are marked wrong.\n\n" : "";
   return { text: note + mark(id) };
 }
 const topicFor = (chat) => (chat?.ctx?.decision ? topicOfSpot(chat.ctx.decision) : chat?.attempt ? topicOfSpot(chat.attempt) : topicOf(chat?.title))?.id || lastTopic(chat) || "mix";

@@ -242,7 +242,7 @@ async function askShare(rnd) {
 
 /**
  * The next question for a lesson: `prove` is its list of sources, {spot, node, boards?} a solved decision,
- * {line, stack?} a preflop one, {spot, node, by: "often" | "big"} two flops to compare, {share}, {price} or {ways} a sum.
+ * {multi: {facing, street?, kinds?}} one in a stored multiway pot (multiway.js), {line, stack?} a preflop one, {spot, node, by: "often" | "big"} two flops to compare, {share}, {price} or {ways} a sum.
  * `kinds` counts the right answers asked so far by kind, so that always betting or always folding cannot pass.
  */
 export async function nextQuestion(prove, { used = new Set(), kinds = {}, rnd = Math.random, at = 0 } = {}) {
@@ -258,6 +258,7 @@ export async function nextQuestion(prove, { used = new Set(), kinds = {}, rnd = 
     else if (src.price) q = askPrice(rnd);
     else if (src.ways) q = askCombos(rnd);
     else if (src.by) q = await askPair(src, rnd);
+    else if (src.multi) q = await (await import("./multiway.js")).askMulti(src.multi, { used, rnd, want: ["f", "up", "c", "x"].sort((a, b) => (kinds[a] || 0) - (kinds[b] || 0) || rnd() - 0.5) });
     else if (src.line !== undefined) q = await askPre(src, used, rnd, ["f", "up", "c", "x"].sort((a, b) => (kinds[a] || 0) - (kinds[b] || 0) || rnd() - 0.5)[0]);
     if (q && !used.has(q.id)) return q;
   }

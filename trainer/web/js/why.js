@@ -242,6 +242,7 @@ const v80 = (d) => {
 };
 
 export function why(d, i) {
+  if (d.multi) return d.multi.why(i);
   const base = explain(d, i);
   const more = reasons(d).sort((a, b) => b[0] - a[0]).filter((x) => x[0] >= 2).slice(0, 2);
   // The first line repeats what the action tiles show already, so it leads only when there is nothing else.
@@ -288,6 +289,7 @@ export function quiz(d) {
 /* ---------- before answering ---------- */
 
 export function hint(d) {
+  if (d.multi) return d.multi.hint();
   const o = villainOf(d);
   const p = odds(d);
   if (!d.street) {
