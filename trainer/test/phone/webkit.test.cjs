@@ -165,6 +165,11 @@ const worker = fs.readFileSync(web + "js/worker.js", "utf8");
     await p.waitForTimeout(400);
     const m = await p.evaluate(() => ({ ask: document.querySelector(".qf-ask").getBoundingClientRect().bottom, opt: document.querySelector(".qf-opt").getBoundingClientRect().top }));
     ok(m.ask <= m.opt + 1, `a small phone on its side: the answers do not cover the question ${JSON.stringify(m)}`);
+    await go(p, "practice", { drill: "vs-3bet" });
+    await p.waitForSelector(".act");
+    await p.waitForTimeout(400);
+    const more = await p.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight]);
+    ok(more[0] <= 0 && more[1] <= 0, "and a hand in Practice fits the window: " + more);
     await p.context().close();
   }
 
