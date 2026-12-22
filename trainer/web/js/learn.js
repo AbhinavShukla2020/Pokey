@@ -337,10 +337,11 @@ function proofPage(el, l, pg, short = false) {
   function checkEnd(right, passed) {
     count.textContent = "";
     fill(page, h("section.ln-ask", h("div.proof-end", medal(l, passed ? 1 : right / GOAL.of, passed), h("h2", { tabindex: "-1" }, passed ? "Still there" : "Worth another look"),
-      h("p", `${right} of ${GOAL.of} right. ${passed ? "" : "Your proof stays. Reading the lesson once more brings it back. "}${againSay(kept().mastery[l.id])}`))));
+      h("p", `${right} of ${GOAL.of} right. ${passed ? againSay(kept().mastery[l.id]) : "Your proof stays. Read the lesson once more; the check comes back in a week."}`))));
     const done = (main) => h(main ? "button.btn.main" : "button.btn", { type: "button", onclick: () => go("home") }, "Done");
     const reread = h("button.btn.main", { type: "button", onclick: () => pg.open(l.id, true) }, "Read the lesson");
     dock.classList.toggle("one", passed);
+    dock.classList.toggle("two", !passed);
     fill(dock, passed ? done(true) : [done(false), reread]);
     page.querySelector("h2").focus({ preventScroll: true });
   }

@@ -90,12 +90,16 @@ chart is out of order by more than `ROUGH` (`disorder` in `tutor-facts.js`) is n
   A new habit to look for is one entry in `LIST`. After any change there run `node trainer/test/progress/run.mjs 20 28 40` (players with known
   habits, about ten minutes) and compare how often it finds them and how often it claims something that is not there; `players.test.mjs` is the short version.
   Larger pools of spots: `deal-pool.mjs`. `WEB=<other copy>/web/js/` measures another version.
+* `js/crowd.js`: pots with three or more players as a subject. `playersOf(h)` is the one place that tells how many players an answer is about, `judged(h)` whether the solver
+  could tell right from wrong in it. `crowd(all)` (as `analyse().crowd`) has the scores by players and street, each street against the same decisions heads-up, and the weaknesses that
+  come with the crowd; those also stand in `leaks` and `signs` with the topic `multiway`. After a change run `crowd-players.mjs` in `test/progress` next to `run.mjs`.
+* `js/lesson-checks.js`: when a proven lesson is asked again (three weeks, then 7 and 16 more; a week after a miss), one a day at the most. `next.checkToday()`, `go("learn", {lesson, check: true})`.
 * `js/review-cards.js`: `nextCard` (when a missed idea comes back) and `inOrder` (which of those due comes first: what belongs to a weakness, then what cost most).
 * `go("practice", {spot})` deals a stored answer's spot unanswered, then others like it.
 * `go("practice", {mode})`: `"daily"` (today's session), `"ranges"` (questions about whole ranges), `"endless"`, `"review"`, `"hand"`.
 * `js/flop-pool.js` (practice): flops solved on this device for any seats and stacks, kept in IndexedDB `pokey-flops` (at most 48, dropped when the preflop
   ranges change). Ids look like `f:f-f-f-r2.5-f-c:100:Kd8c5h` (actions before the flop, stack, board) and stand where a library id stands in an answer's `k`.
-* `js/next.js` decides what comes first, for every screen: starting check, today's session, the plan's next step, the course, endless.
+* `js/next.js` decides what comes first, for every screen: starting check, today's session, the plan's next step, a proven lesson due for a check, the course, endless.
   Home, Practice, Learn, Tutor and Progress ask it (`nextUp`, `session`, `focus`, `nextLesson`, `going`) and never make an order of their own.
   The week's `focus()` is in every session: `daily.plan(pr)` takes its drill as `pr.focus`.
 * `js/check.js` is the starting check, `go("home", {check: true})`. `meta/check`: `{level: 1 | 2 | 3, right, of, missed: [drill], when}` or `{skipped: true, when}`.
@@ -170,7 +174,7 @@ Placeholder heights live in `HOLES` in tutor-show.js: change one with the matchi
 * `meta/daily`: `{kind, day, size, todo, done, right, why, repeats, work: {drill, text}, past: [{day, done, right, work}]}`.
 * `cards/<key+cards>`: spaced repetition of missed spots: `{attempt, box, due, seen}`.
 * `chats/<uid>`: `{title, facts, turns: [{role, text}], attempt?, hand?, variants?, solved?}`. `hand` as in `js/hand.js`; `solved` is a summary for reading, not for grading.
-* `meta/settings`, `meta/profile`, `meta/report-<uid>` (`{text, start, hands}`), `meta/lessons` (`{done: {id: time}, right, step, mastery: {id: {at, right, of}}}`; `done` is read, `mastery` is proved), `meta/drill-<uid>` (`{kind:"drill", spec, created, by}`),
+* `meta/settings`, `meta/profile`, `meta/report-<uid>` (`{text, start, hands}`), `meta/lessons` (`{done: {id: time}, right, step, mastery: {id: {at, right, of, box?, seen?, miss?}}}` (the last three from later checks); `done` is read, `mastery` is proved), `meta/drill-<uid>` (`{kind:"drill", spec, created, by}`),
   `meta/goal` (`{situation, name, start, from, unit, place}`, one situation the player chose in Progress; read it with `next.goal()`. The store overwrites `at` and drops `id`, so no document may use those names), `meta/review` (`{done: [key]}`, costly hands marked as understood); the setting `weekDays` (default 3),
   `meta/coach-notes` (`{kind, list: [{id, t, text, drill}]}`, at most 12, the player can delete them), `meta/coach-answers` (`{kind, list: [{k, t, n}]}`, the last 40 explanations).
 * `chats/<uid>`: `{title, facts, turns: [{role, text, shown?}], attempt?, place?}`.

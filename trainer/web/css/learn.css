@@ -197,7 +197,7 @@ button.course-hero{cursor:pointer}.course-hero>b{font:800 40px/1 var(--disp)}.co
 .is-called .pc-row{grid-template-columns:134px minmax(0,1fr) 52px}
 .lt-paint{touch-action:none;user-select:none;-webkit-user-select:none}
 /* proving it */
-.ln-dock.one{grid-template-columns:minmax(0,1fr)}.proof .ln-top .ln-count{margin:0;font-size:16px}.proof-spot{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:end}.proof-spot .check-cards{text-align:start}.proof-spot .check-cards p{margin:8px 0 0;font-size:15px}.proof-cards .card{--w:56px}.proof-spot .check-cards .card{--w:72px}.proof-both{display:flex;gap:24px}.proof-both>div{display:grid;gap:4px}.proof-both .card{--w:56px}
+.ln-dock.one{grid-template-columns:minmax(0,1fr)}.ln-dock.two{grid-template-columns:1fr 1.6fr}.proof .ln-top .ln-count{margin:0;font-size:16px}.proof-spot{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:end}.proof-spot .check-cards{text-align:start}.proof-spot .check-cards p{margin:8px 0 0;font-size:15px}.proof-cards .card{--w:56px}.proof-spot .check-cards .card{--w:72px}.proof-both{display:flex;gap:24px}.proof-both>div{display:grid;gap:4px}.proof-both .card{--w:56px}
 .proof .answers .card{--w:42px}.proof-end{display:grid;justify-items:center;text-align:center;gap:10px;padding-top:20px}.proof-end .medal{--m:132px;margin-bottom:8px}.proof-end p{max-width:46ch;margin:0;font-size:18px;line-height:1.45}.proof-more{justify-content:center}
 .lt-sorted .near .lt-mark{color:var(--warn)}
 @media(max-width:980px){.ln-ask{padding-inline:16px}}

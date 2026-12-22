@@ -164,14 +164,14 @@ const cap = (t) => t[0].toUpperCase() + t.slice(1);
 /** One street against heads-up, as a sentence. */
 export function streetSay(x) {
   if (x.say === "few") return x.unlike ? "Too few decisions alike to compare with heads-up yet." : x.n < MIN_CROWD ? `${x.n} of the ${MIN_CROWD} spots it takes to compare.` : `Too few heads-up spots to compare with: ${x.two} of ${MIN_CROWD}.`;
-  return `${x.here} of 100 here, ${x.heads} on the same decisions heads-up. ${{ same: "A gap like that can be chance.", worse: "That is more than chance explains.", better: "You do better here, by more than chance explains." }[x.say]}`;
+  return `${x.here} of 100 here, ${x.heads} on the same decisions heads-up. ${{ same: Math.abs(x.here - x.heads) < 10 ? "A gap that small can be chance." : "Not proven on this street alone: too few decisions are alike.", worse: "That is more than chance explains.", better: "You do better here, by more than chance explains." }[x.say]}`;
 }
 /** The subject in one sentence for the top of Progress. */
 export function crowdSay(c) {
   const spots = `${c.judged} spot${c.judged === 1 ? "" : "s"}`;
   if (c.judged < MIN_CROWD) return `${c.judged ? `Only ${spots} so far that the solver could judge` : "None played yet"}, too few to say how you do. Today's session deals some.`;
   const sure = c.finds.find((f) => f.sure === "sure");
-  if (sure) return `${sure.title}. ${sure.detail}`;
+  if (sure) return `${sure.title}.`;
   const worse = c.streets.filter((x) => x.say === "worse").map((x) => STREET[x.street]);
   if (worse.length) return `On the ${worse.join(" and the ")} you do worse than on the same decisions heads-up, by more than chance explains.`;
   if (c.streets.every((x) => x.say === "few")) return `${cap(spots)} so far, too few on any one street to compare with heads-up.`;

@@ -249,6 +249,7 @@ export function analyse(sessions) {
   const table = (f, name = (k) => k) => [...groupBy(all, f)].map(([id, l]) => ({ id, name: name(id, l), last: l[l.length - 1].t, ...stat(l) })).sort((a, b) => a.score - b.score || b.n - a.n);
   const many = crowd(all, drillWeights);
   const { leaks, signs, fixed } = findLeaks(all, many);
+  many.finds = [...leaks, ...signs].filter((l) => l.focus.pot === "multi"); // what Progress names is what the plan names
   const last = all.slice(-50);
   const before = all.slice(0, -50);
   return {
