@@ -1,6 +1,6 @@
 // NODE_PATH=<playwright>/node_modules APP=http://localhost:PORT/ node uncertain.test.cjs [folder for pictures]
 // Pots with three or more players in Practice: an answer closer than the solution can tell is "Uncertain", the text says why in one
-// sentence, and a flop with four players is never graded.
+// sentence, and a flop with four players is not graded while DOUBT (multiway-lib.js) has no line for it.
 const { chromium } = require("playwright");
 const url = process.env.APP || process.env.URL || "http://localhost:8123/";
 const dir = process.argv[2];
@@ -8,7 +8,7 @@ let bad = 0;
 const ok = (x, t) => (console.log(`${x ? "ok  " : "FAIL"} ${t}`), x || bad++);
 const CASES = [
   ["three", "btn-sb-bb-Kd8c5h", "0.0.0", 3, /Too close to call: .* With three players on the flop, this solution cannot tell differences under [\d.]+ bb/],
-  ["four", "co-btn-sb-bb-Kd8c5h", "0", 4, /Uncertain: with four players on the flop, our solution is too rough to say which choice is right/],
+  ["four", "co-btn-sb-bb-Kd8c5h", "0", 4, /Uncertain: with four players on the flop, our solution is too rough to say which choice is right\. It would|With four players on the flop, this solution cannot tell/],
 ];
 (async () => {
   const b = await chromium.launch();

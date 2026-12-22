@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import { cards as C, load, model as M, stop } from "./app.mjs";
 
 const L = await load("multiway-lib.js");
+const { DOUBT } = L;
 const MW = await load("multiway.js");
 const S = await load("multiway-solve.js");
 const { why } = await load("why.js");
@@ -87,9 +88,8 @@ export function truth(d, rnd = dice(1)) {
   const reach = v.bets[v.p] + pay; // chips above this are not the player's to win
   const win = v.pot - sum(v.bets.map((b) => Math.max(0, b - reach)));
   const rich = foes.filter((q) => v.stacks[q] > 0.005).length + (mine - pay > 0.005 ? 1 : 0);
-  // The table for "Uncertain", written out again: [flop, turn, river], three players and four or more, stored and solved here.
   const many = v.data.nodes[0].in.filter(Boolean).length;
-  const line = (v.solvedHere ? [[null, null], [0.05, 0.05], [0.04, 0.04]] : [[0.08, null], [0.05, 0.072], [0.04, 0.04]])[v.board.length - 3][many > 3 ? 1 : 0];
+  const line = DOUBT[v.solvedHere ? "device" : "stored"][v.board.length - 2][many > 3 ? 4 : 3];
   const gain = Math.max(v.gain, line / 2) * v.data.pot;
   return {
     v, x, foes, behind, called, pay, win, need: pay > 0 ? pay / (win + pay) : null, over: !behind.length && (v.board.length === 5 || rich < 2),
@@ -118,7 +118,10 @@ const LINES = [
     if (t.rough || COUNT[t.many] !== m[5] || ROUND[t.v.board.length - 3] !== m[6]) return false;
     return near(num(m[2]), a, 0.006) && near(num(m[4]), b, 0.006) && near(a, top(d), 1e-9) && d.acts.some((x, i) => ING[x.t] === m[3] && t.x.ev[i] === b && a - b <= t.limits[i] && near(num(m[7]), t.limits[i], 0.006));
   }],
-  ["too rough", /^Uncertain: with (\w+) players on the (\w+), our solution is too rough to say which choice is right\.$/, (m, t) => t.rough && COUNT[t.many] === m[1] && ROUND[t.v.board.length - 3] === m[2]],
+  ["too rough", /^Uncertain: with (\w+) players on the (\w+), our solution is too rough to say which choice is right\. It would (\w+) (\d+)% of the time\.$/, (m, t, d) => {
+    const does = sum(d.acts.map((a, i) => (says(a) === (m[3] === "bet" ? "raise" : m[3]) ? t.x.freq[i] : 0)));
+    return near(+m[4] / 100, does) && !(m[3] === "bet" && t.pay) && t.rough && COUNT[t.many] === m[1] && ROUND[t.v.board.length - 3] === m[2];
+  }],
   ["two values", /^(\w+) is worth (\S+) bb, (\w+) (\S+)\.$/, (m, t, d) => near(num(m[2]), worth(d, m[1]), 0.006) && near(num(m[4]), worth(d, m[3]), 0.006) && near(worth(d, m[1]), top(d), 1e-9) && m[1].toLowerCase() !== m[3]],
   ["equity against all", /^You have (.+)\. Dealt out against (.+?)( together)? it wins about (\d+)% of the time(?:, and the price alone asks for (\d+)%|; an equal share would be (\d+)%)\.$/, (m, t, d) =>
     m[1] === C.read(d.hero.cards, d.board).label && m[2] === t.names(t.foes) && !!m[3] === t.foes.length > 1 && near(+m[4] / 100, t.eq[0], 0.03 + 4 * t.eq[1] + (d.key.includes("~") ? 0.02 : 0))

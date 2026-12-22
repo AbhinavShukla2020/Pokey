@@ -314,11 +314,13 @@ export const trusted = (found, cards) => (cards < 5 ? Math.max(found, UNSURE) : 
  * no such spot is dealt in Practice. A street whose own check found more (`gain`) gets twice that instead, and the noise of the single
  * hand comes on top (`margin`). Practice, Play, lessons and the tutor all go by this.
  *
- * These lines are twice what one player could still win by changing all of their play, a stand-in: what single actions are off by has
- * not been measured. Where the figures come from:
+ * The other lines are twice what one player could still win by changing all of their play, a stand-in: what single actions are off
+ * by has been measured only where it says so. Where the figures come from:
  * - Flops, 3 players: the exact check found 2 to 4% (changing the flop play only). PROVISIONAL until single actions are measured.
- * - Flops, 4 players: at least 1.7 to 3.4% on the one flop measured, 6 to 8% with later streets. Single hands can be off by far more. 5 and
- *   more: not measured. Flops solved on the device: 5% and more after 40,000 rounds. None of these are graded.
+ * - Flops, 4 and more players: NOT GRADED until a second, dry flop (Kd7c2s) is measured. To switch it on, put 0.15 in place of the null under
+ *   `stored`: on JhTh8c with 4 players, 1 to 3% of the answers marked at that line were fine by the judge, and about 70% of the mistakes
+ *   that cost over 10% of the pot were found. That is the one figure here measured on single actions. 5 and more: not measured.
+ * - Flops solved on the device: 5% and more left after 40,000 rounds. Not graded.
  * - Turns, 3 players: about 1% by the exact check; 2.5% is kept, since other turns were only checked roughly.
  * - Turns, 4 and more players, stored: not measured by the exact check. The worst of three such turns with 3 players was 3.6%.
  * - Rivers: nearly exact, but with no floor a river 0.2% from the end marked 5.6% of answers wrongly by a longer solve.
