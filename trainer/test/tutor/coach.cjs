@@ -256,14 +256,14 @@ const claude = (opt) => {
   });
 
   await test("the hand on Home is coached the same way", {}, async (p) => {
-    await p.waitForSelector(".now-hand .act");
-    await p.locator(".now-hand .act").first().click();
-    await p.waitForSelector(".now-after .co-tip");
+    await p.waitForSelector(".home .act");
+    await p.locator(".home .act").first().click();
+    await p.waitForSelector(".co-tip");
     await done(p);
     await p.shot("home");
     await p.waitForTimeout(350);
     await p.click("text=Next hand");
-    await p.waitForSelector(".now-hand .act");
+    await p.waitForSelector(".home .act");
   });
 
   /* ---------- the Tutor screen ---------- */

@@ -1,0 +1,64 @@
+/* Pictures and links inside the tutor's answers (js/tutor-show.js). Parts have fixed heights, so a picture takes the
+   place its skeleton kept for it; the numbers in HOLES (tutor-show.js) are these heights. */
+.tv-answer{display:grid;gap:12px}.tv-answer>*{min-width:0}.tv-slot{container-type:inline-size}
+.tv{--tv-est:light-dark(#8b9791,#6d7d75);margin:0;background:var(--panel);border-radius:var(--r);padding:12px;display:grid;gap:10px;font-size:14px;line-height:1.35}
+.tv p{margin:0}
+.tv-gone{margin:0;color:var(--soft);font-size:14px}
+/* title, line under it, way to Study */
+.tv-head{display:flex;gap:8px;align-items:center;min-height:40px}.tv-names{flex:1;display:grid;gap:1px}
+.tv-title{font-size:15px;line-height:21px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tv-sub{color:var(--soft);font-size:13px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tv-est .tv-head .tv-sub{color:var(--warn);font-weight:600}
+.tv-open{border:0;background:none;color:var(--brand);font-weight:600;font-size:14px;min-height:44px;margin-block:-2px;padding:0 2px 0 10px;cursor:pointer;flex:none}.tv-open:hover{text-decoration:underline}
+/* the place kept while a picture loads */
+.tv-hole{border-radius:8px;background:light-dark(#e6ebe8,#1d2a24)}.tv-hole.sq{aspect-ratio:1}
+@media(prefers-reduced-motion:no-preference){.tv-wait .tv-hole{animation:tvwait 1.6s ease-in-out infinite}@keyframes tvwait{50%{opacity:.55}}}
+/* chart */
+.tv .grid13 b{font-size:clamp(9px,3cqi,13px)}.tv .grid13{aspect-ratio:1}
+.tv-read{height:76px;display:grid;align-content:center;gap:6px}
+/* actions across, hands down */
+.tv-acts{display:grid}.tv-row{display:grid;grid-template-columns:minmax(68px,1.25fr) repeat(var(--n),minmax(0,1fr));gap:0 4px;align-items:center;height:26px;text-align:end;font-size:14px}
+.tv-key{height:24px;color:var(--soft);font-size:12px}.tv-key span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tv-key i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-inline-end:4px}
+.tv-who{text-align:start;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tv-top{font-weight:700}.tv-nil{color:var(--soft)}
+.tv-row .tv-none{grid-column:2/-1;text-align:start;font-size:13px}.tv-none{color:var(--soft)}
+.tv-stack{height:12px;border-radius:4px;background-color:var(--line)}.tv-stack.thin{height:6px;margin-bottom:6px;border-radius:3px}
+/* two players */
+.tv-dot{display:inline-block;width:10px;height:10px;border-radius:3px;flex:none;margin-inline-end:5px}.tv .p0{background:var(--p0)}.tv .p1{background:var(--p1)}
+.tv-tabs{display:flex;background:light-dark(#e3e9e5,#0f1813)}.tv-tabs button{flex:1;padding-inline:6px}.tv-wide{display:none}
+.tv-cap{display:flex;align-items:center;gap:0 4px;height:22px;font-size:13px;color:var(--soft);white-space:nowrap;overflow:hidden}.tv-cap b{color:var(--ink)}.tv-cap span+.tv-dot,.tv-cap .tv-dot:not(:first-child){margin-inline-start:12px}
+.tv-side{display:none;gap:10px}.tv-pair[data-view=a] .a,.tv-pair[data-view=b] .b,.tv-pair[data-view=diff] .diff{display:grid}
+@container(min-width:560px){.tv-pair:not([data-view=diff]){display:grid;grid-template-columns:1fr 1fr;gap:12px}.tv-pair:not([data-view=diff]) :is(.a,.b){display:grid}.tv-wide{display:inline}.tv-slim,.tv-tabs button[data-v=b]{display:none}}
+@container(min-width:560px){.is-ranges .tv-hole.sq{aspect-ratio:auto;height:calc((100cqi - 36px)/2)}.tv-pair .diff{width:calc((100cqi - 36px)/2);margin-inline:auto}}
+.tv-line{height:22px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tv-vs{display:grid;gap:4px;height:38px;align-content:start}.tv-ends{display:flex;justify-content:space-between;gap:10px;height:20px;white-space:nowrap}.tv-ends span:last-child .tv-dot{margin:0 0 0 5px}
+.tv-split{display:flex;gap:2px;height:14px}.tv-split i{border-radius:4px}
+/* kinds of hands */
+.tv-kinds{display:grid;height:220px}.tv-kinds.k7{height:308px}.tv-kinds.k4{height:220px}
+.tv-kind{border:0;background:none;padding:0 6px;margin-inline:-6px;border-radius:8px;display:grid;grid-template-columns:118px minmax(0,1fr);gap:10px;align-items:center;text-align:start;min-height:44px;cursor:pointer;font-size:14px;line-height:1.2}
+.tv-kind:hover{background:var(--line)}.tv-kind[aria-pressed=true]{background:var(--tint)}.tv-kname small{color:var(--soft)}
+.tv-bars{display:grid;gap:3px}.tv-meter{display:flex;align-items:center;gap:6px;height:15px;font-size:13px}.tv-meter i{height:12px;border-radius:3px;min-width:2px}
+/* cards to come */
+.tv-deck{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:2px;height:164px;grid-auto-rows:1fr}
+.tv-deck button{border:0;padding:0;border-radius:4px;background:light-dark(#e3e9e5,#26352e);cursor:pointer;display:grid;place-content:center;justify-items:center;font-size:13px;line-height:1.05}
+.tv-deck button b{font-weight:700}.tv-deck button[disabled]{opacity:.25;cursor:default}.tv-deck .on{outline:3px solid var(--key);outline-offset:-1px;z-index:1}.tv-deck .unlit{opacity:.5}
+.tv-deck .lit{color:#fff;text-shadow:0 0 3px #000b}.tv-deck .u-h:not(.lit) span{color:light-dark(#b52421,#ff9a93)}.tv-deck .u-d:not(.lit) span{color:light-dark(#1f56a3,#9cc3fa)}.tv-deck .u-c:not(.lit) span{color:light-dark(#1f6535,#86dba4)}
+/* sums */
+.tv-cards{display:flex;align-items:center;gap:8px;min-height:37px}.tv-cards .btn{margin-inline-start:auto}.tv-on{color:var(--soft);font-size:13px}
+.tv-sum{display:flex;gap:2px;height:40px}.tv-sum i{font-style:normal;display:grid;place-items:center;border-radius:6px;min-width:max-content;padding:0 7px;font-size:13px;font-weight:600;background:light-dark(#dbe3de,#2c3c34);overflow:hidden}.tv-sum span{white-space:nowrap}
+.tv-sum .in-bet{background:color-mix(in oklab,var(--bet1) 45%,var(--panel))}.tv-sum .in-call{background:color-mix(in oklab,var(--call) 45%,var(--panel))}
+.tv-eqn{display:grid;grid-template-columns:minmax(84px,auto) 48px 1fr;gap:8px;align-items:center;height:26px}.tv-eqn b{font-size:17px;text-align:end}.tv-eqn span:first-child{color:var(--soft)}.tv-eqn>.tv-none{grid-column:1/-1;font-size:13px;line-height:1.1}
+/* the hand so far */
+.tv-streets{list-style:none;margin:0;padding:0}.tv-streets li{display:grid;grid-template-columns:62px auto 1fr;gap:10px;align-items:center;height:45px}.tv-streets li+li{border-top:1px solid var(--line);height:46px}
+.tv-streets li>span:last-child{grid-column:2/-1;font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.tv-streets .cards+span:last-child{grid-column:3}.tv-streets .card.small{width:23px;height:32px}
+/* cards that lead somewhere */
+.tv-link{display:flex;align-items:center;gap:12px;height:78px;padding-block:0}.tv-look{flex:none}.tv-look .cards{gap:2px}
+.tv-link .tv-sub{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.tv-go.btn{min-height:44px;flex:none}
+.tv-hands{list-style:none;margin:0;padding:0}.tv-hands li{display:flex;align-items:center;gap:10px;min-height:52px}.tv-hands li+li{border-top:1px solid var(--line)}
+.tv-hands b{line-height:1.2;font-size:14px}.tv-act{color:var(--soft);font-size:14px}.tv-peek{border:0;background:none;color:var(--brand);font-weight:600;padding:0;min-height:44px;cursor:pointer}
+.is-solve .bar{width:100%}
+/* the way back to the chat from where a link led */
+.tv-back{position:sticky;top:0;z-index:20;display:flex;justify-content:space-between;background:var(--key);color:var(--onkey)}
+.tv-back button{border:0;background:none;color:inherit;font-weight:600;min-height:44px;padding:0 16px;cursor:pointer}.tv-back .tv-x{font-size:20px;min-width:44px}
+.tv-back :focus-visible{outline-color:var(--onkey);outline-offset:-4px}
+body.tutor-on .tv-back{display:none}

@@ -10,8 +10,7 @@
 .co-send{flex:none;min-width:48px;min-height:44px;padding:9px 12px}.co-open{justify-self:start;margin-inline-start:-10px}
 .co-run{padding-bottom:20px;margin-bottom:20px;border-bottom:1px solid var(--line)}.co-run p{margin:0}
 .pr-clue p{margin:0;font-size:16px}.pr-clue .btn{margin-inline-start:-10px}
-@media(max-width:760px){#rail nav a.wide-only{display:none}}
-.phone-only{display:none}
+.phone-only:not(#x){display:none}
 /* docked in the Tutor screen */
 #main:has(.tutor-host){padding:0}.tutor-host{height:100dvh;display:grid;max-width:none}
 .tutor.docked{position:static;width:100%;max-width:860px;height:100dvh;margin-inline:auto;border:0;animation:none;z-index:1}
@@ -41,7 +40,7 @@
 .hb-now{display:grid;gap:10px;background:var(--panel);border-radius:var(--r);padding:12px 14px 14px;justify-items:start}.hb-opts{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px;width:100%}.hb-opts .btn{min-height:52px;padding-inline:6px}
 .hb-size{display:grid;grid-template-columns:auto minmax(70px,130px) auto auto;gap:8px;align-items:center;font-weight:600}
 .hb-notes{background:var(--panel);border-radius:var(--r);padding:12px 14px}.hb-notes ul{margin:4px 0 0;padding-inline-start:1.2em}.hb-many{display:grid;margin-top:8px}
-@media(max-width:760px){.phone-only{display:block}
+@media(max-width:760px){.phone-only:not(#x){display:flex}
 .tutor-host{height:auto}.tutor.docked{position:fixed;inset:0 0 max(calc(var(--nav) + var(--safe)),var(--kb,0px)) 0;height:auto;max-width:none;border-radius:0;z-index:4}
 .docked .thead{padding-block:6px}.docked .tform{padding-block:8px}
 .hs{padding:8px 14px;gap:4px}.docked:has(.tform textarea:focus) .hs-more{display:none}
@@ -52,3 +51,5 @@
 /* once answered, the reasons matter more than the table */
 @media(max-width:980px){.pr.done{--felt:clamp(196px,calc(100dvh - var(--navh) - 520px),420px)}}
 @media(max-width:760px){.pr.done .mine .card{--w:46px}.pr.done .board .card{--w:38px}}
+/* room for the hint before an answer */
+@media(max-width:980px){.pr:not(.done,.over){--felt:clamp(232px,calc(100dvh - var(--navh) - 444px),760px)}.pr-wait:has(.pr-clue p) .bignums{display:none}}

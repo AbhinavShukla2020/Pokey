@@ -43,10 +43,15 @@ const rankOf = { best: 0, good: 0, inaccuracy: 1, mistake: 2, blunder: 3 };
 const worstOf = (v) => v.filter((x) => x.grade).sort((a, b) => rankOf[b.grade.grade] - rankOf[a.grade.grade])[0];
 
 const stakes = (x) => `${x.cur}${x.sb.toFixed(2)}/${x.cur}${x.bb.toFixed(2)}`;
+const MARK = { ok: "check", warn: "near", bad: "cross" };
+/** A grade as a round mark with its word. */
+const badge = (g) => h("span.hh-badge", { class: TONE[g] }, h("i", icon(MARK[TONE[g]])), GRADES[g].label);
+const gradeTop = (g, loss) => h("div.hh-grade", { class: TONE[g] }, h("i", icon(MARK[TONE[g]])), h("b", GRADES[g].label), loss >= 0.005 && h("span", `costs about ${loss.toFixed(2)} bb`));
+const tiny = (cs) => h("span.hh-tiny", { role: "img", "aria-label": prettyAll(cs) }, cs.map((c) => h("i", { class: "s-" + "cdhs"[c & 3], "aria-hidden": "true" }, "23456789TJQKA"[c >> 2])));
 const money = (x) => h("span.num", { class: x > 0 ? "ok" : x < 0 ? "bad" : "soft" }, `${signed(x, 1)} bb`);
 
 /** key: the hand to open, or nothing for the list. open(key) and close() move between pages. */
-export function show(root, { key, open, close }) {
+export function show(root, { key, open, close, exit = close }) {
   let alive = true;
   let stop = null;
 
@@ -71,7 +76,8 @@ export function show(root, { key, open, close }) {
     file.addEventListener("change", async () => take((await Promise.all([...file.files].map((f) => f.text()))).join("\n\n")));
     const rows = h("ul.hands");
     let only = "all";
-    const sum = h("p.soft", { role: "status" });
+    const sum = h("div.hh-sum", { role: "status" });
+    const more = h("div");
     let shown = 40;
     async function draw() {
       const all = [];
@@ -82,28 +88,56 @@ export function show(root, { key, open, close }) {
       }
       const judged = all.filter((x) => x[2]);
       const off = judged.filter((x) => rankOf[x[2].grade.grade] > 0);
-      fill(sum, `${hands.length} hand${hands.length === 1 ? "" : "s"}, ${judged.length} judged before the flop, ${off.length} differ${off.length === 1 ? "s" : ""} from the solver.`);
+      const net = hands.reduce((t, x) => t + x.net, 0);
+      const big = (v, t, c = "") => h("div", h("dt", t), h("dd", { class: c }, v));
+      fill(sum, h("dl.bignums", big(String(hands.length), hands.length === 1 ? "hand" : "hands"), big(signed(net, 1), "bb overall", net > 0 ? "ok" : net < 0 ? "bad" : ""), big(`${judged.length - off.length} of ${judged.length}`, "like the solver before the flop")));
       const use = only === "all" ? all : off;
+      let last = null;
       fill(rows, use.slice(0, shown).map(([x, v, w]) => {
         const at = mine(x)[0];
         const spot = w ? spotName(x, w.i) : at === undefined ? "No decision" : spotName(x, at);
-        return h("li", h("button.hand-row", { type: "button", onclick: () => open(keyOf(x)) }, cardRow(x.cards, { small: true }),
-          h("span.grow", h("b", spot), h("span.soft", `${x.when ? day(x.when) + ", " : ""}${x.n} players, ${stakes(x)}`)),
-          h("span.hand-end", money(x.net), h("span", { class: w ? TONE[w.grade.grade] : "soft" }, w ? GRADES[w.grade.grade].label : v.length ? "Not judged" : ""))));
-      }), use.length > shown && h("li", h("button.btn", { type: "button", onclick: () => ((shown += 40), draw()) }, "Show more")), !use.length && h("li.soft", "Every judged hand matches the solver before the flop."));
+        const d = x.when ? day(x.when) : "No date";
+        const head = d !== last && h("li.hh-day", h("h3", x.when ? new Date(x.when).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }) : "No date"));
+        last = d;
+        return [head, h("li", h("button.hand-row", { type: "button", onclick: () => open(keyOf(x)) }, cardRow(x.cards, { small: true }),
+          h("span.grow", h("b", spot), h("span.hh-sub", x.board.length > 0 && tiny(x.board), h("span", `${x.n === 2 ? "Heads-up" : x.n + " players"}, ${stakes(x)}`))),
+          h("span.hand-end", money(x.net), w ? badge(w.grade.grade) : v.length > 0 && h("span.soft", "Not judged"))))];
+      }), !use.length && h("li.hh-none", h("p", "Every judged hand matches the solver before the flop.")));
+      fill(more, use.length > shown && h("button.btn", { type: "button", onclick: () => ((shown += 40), draw()) }, "Show more"));
     }
-    const filter = h("div.wrap");
-    const paint = () => fill(filter, [["all", "All hands"], ["off", "Differs from the solver"]].map(([k, t]) => h("button.chip-btn", { type: "button", "aria-pressed": String(only === k), onclick: () => ((only = k), paint(), draw()) }, t)));
+    const filter = h("div.seg", { role: "group", "aria-label": "Show" });
+    const paint = () => fill(filter, [["all", "All hands"], ["off", "Differs from the solver"]].map(([k, t]) => h("button", { type: "button", "aria-pressed": String(only === k), onclick: () => ((only = k), paint(), draw()) }, t)));
     paint();
     const wipe = h("div");
     const ask = () => fill(wipe, h("p", `Delete all ${hands.length} hands from your account?`), h("div.wrap", h("button.btn", { type: "button", onclick: () => (docs().forEach((d) => store.remove("meta", d.id)), verdicts.clear(), toast("Hands deleted"), list()) }, "Delete them"), h("button.btn.quiet", { type: "button", onclick: () => fill(wipe, del) }, "Keep them")));
     const del = h("button.btn.quiet.small", { type: "button", onclick: ask }, "Delete these hands");
     fill(wipe, del);
-    fill(root, h("div.head", h("div", h("h1", "Review my hands"), h("p.soft", "No-limit hold'em cash hands from PokerStars or GGPoker, 2 to 6 players."))),
-      h("section.stackv.paste", box, h("div.wrap", h("button.btn.main", { type: "button", onclick: () => take(box.value) }, "Read hands"), h("label.btn", { for: "hh-file" }, "Choose files"), file), said,
-        !hands.length && h("p.soft", "On PokerStars, open the hand history window and copy the text. On GGPoker, download hands from PokerCraft and choose the files here. Other players' names are dropped while reading and never saved.")),
-      hands.length > 0 && h("section.stackv", filter, sum, rows, wipe));
-    if (hands.length) fill(sum, "Comparing with the solver."), draw();
+    const back = h("button.btn.quiet.small.back", { type: "button", onclick: exit }, icon("M15 5l-7 7 7 7"), "More");
+    const how = (t, x) => h("li", h("b", t), h("span", x));
+    const paste = h("section.hh-paste", { class: hands.length ? "" : "first" },
+      h("div.stackv", h("h2", hands.length ? "Add more hands" : "Paste your hands here"), box, h("div.wrap", h("button.btn.main", { type: "button", onclick: () => take(box.value) }, "Read hands"), h("label.btn", { for: "hh-file" }, "Choose files"), file), !hands.length && said),
+      h("ul.hh-how",
+        how("PokerStars", "Open the hand history window and copy the text."),
+        how("GGPoker", "Download your hands from PokerCraft, then choose the files here."),
+        how("What is kept", "Seats, cards and money. Other players' names are dropped while reading.")));
+    // Text files can be dropped anywhere on the box.
+    const drop = (e) => (e.preventDefault(), paste.classList.toggle("over", e.type === "dragover"));
+    paste.addEventListener("dragover", drop);
+    paste.addEventListener("dragleave", drop);
+    paste.addEventListener("drop", async (e) => {
+      drop(e);
+      const files = [...e.dataTransfer.files];
+      take(files.length ? (await Promise.all(files.map((f) => f.text()))).join("\n\n") : e.dataTransfer.getData("text"));
+    });
+    const adding = hands.length > 0 && h("button.btn", { type: "button", "aria-expanded": String(!paste.hidden), onclick: (e) => {
+      paste.hidden = !paste.hidden;
+      e.currentTarget.setAttribute("aria-expanded", String(!paste.hidden));
+      if (!paste.hidden) box.focus();
+    } }, "Add hands");
+    if (hands.length) paste.hidden = true, adding.setAttribute("aria-expanded", "false");
+    fill(root, h("div.hh", back, h("div.head", h("div", h("h1", "Review my hands"), h("p.soft", "No-limit hold'em cash hands from PokerStars or GGPoker, 2 to 6 players.")), adding), hands.length > 0 && said, paste,
+      hands.length > 0 && [sum, filter, rows, more, wipe]));
+    if (hands.length) fill(sum, h("p.soft", "Comparing with the solver.")), draw();
   }
 
   /* ---------- one hand ---------- */
@@ -113,8 +147,9 @@ export function show(root, { key, open, close }) {
     let at = 0;
     const first = mine(hand)[0];
     if (first !== undefined) at = first;
-    const table = h("div");
+    const table = h("div.hh-stage");
     const say = h("p.replay-say", { role: "status" });
+    const jumps = h("div.seg", { role: "group", "aria-label": "Street" });
     const range = h("input", { type: "range", min: "0", max: String(st.length - 1), "aria-label": "Position in the hand" });
     const prev = h("button.btn", { type: "button", "aria-label": "Back one step", onclick: () => move(at - 1) }, icon("M15 5l-7 7 7 7"));
     const next = h("button.btn.main.grow", { type: "button", onclick: () => move(at + 1) }, "Next");
@@ -124,6 +159,8 @@ export function show(root, { key, open, close }) {
       const end = at === st.length - 1;
       fill(table, pokerTable(s, { reveal: end ? hand.shown : {} }));
       range.value = String(at);
+      range.style.setProperty("--p", (at / (st.length - 1)) * 100 + "%");
+      [...jumps.children].forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.s === s.street)));
       prev.disabled = at === 0;
       next.disabled = end;
       const a = hand.acts[s.act];
@@ -135,13 +172,23 @@ export function show(root, { key, open, close }) {
       if (e.key === "ArrowRight") move(at + 1);
       if (e.key === "ArrowLeft") move(at - 1);
     };
+    // Straight to the first action of each street that was reached.
+    for (let k = 0; k <= st.at(-1).street; k++) {
+      const to = st.findIndex((x) => x.street === k);
+      if (to >= 0) jumps.append(h("button", { type: "button", "data-s": k, onclick: () => move(to) }, STREETS[k]));
+    }
+    jumps.hidden = jumps.children.length < 2;
     addEventListener("keydown", keys);
     stop = () => removeEventListener("keydown", keys);
     const pre = h("div.stackv", h("p.soft", "Asking the solver."));
     judge(hand).then((v) => alive && fill(pre, v.length ? v.map((x) => preBlock(hand, x, () => move(x.i))) : h("p", "You had no decision before the flop."))).catch(() => fill(pre, h("p", "The solver could not be asked.")));
     const back = h("button.btn.quiet.small.back", { type: "button", onclick: close }, icon("M15 5l-7 7 7 7"), "All hands");
-    fill(root, back, h("div.head", h("div", h("h1.hand-title", cardRow(hand.cards, { small: true }), "in " + names[hand.hero]), h("p.soft", `${hand.site}, ${stakes(hand)}, ${bb(hand.stacks[hand.hero])} bb deep`))),
-      h("div.cols", h("div", table, say, h("div.wrap.replay", prev, range, next)), h("div.stackv.wide", h("section", h("h2", "Before the flop"), pre), h("section", h("h2", "After the flop"), post(hand, st)))));
+    fill(root, h("div.hh-room.split",
+      h("div.hh-main", h("div.hh-bar", back, h("h1.hand-title", cardRow(hand.cards, { small: true }), "in " + names[hand.hero])),
+        table, h("div.hh-dock", say, jumps, h("div.hh-steps", prev, range, next))),
+      h("div.split-side.hh-side",
+        h("div.hh-total", h("b", { class: hand.net > 0 ? "ok" : hand.net < 0 ? "bad" : "" }, `${signed(hand.net, 1)} bb`), h("p.soft", `${hand.site}, ${stakes(hand)}, ${bb(hand.stacks[hand.hero])} bb deep`)),
+        h("section", h("h2", "Before the flop"), pre), h("section", h("h2", "After the flop"), post(hand, st)))));
     move(at);
   }
 
@@ -170,7 +217,7 @@ function preBlock(hand, x, jump) {
   if (rankOf[x.grade.grade] > 0) drillFor([raises === 0 ? (lineTo(hand, x.i).some((t) => t === "c") ? "limpers" : "open") : raises === 1 ? (hand.hero === (hand.n === 2 ? 0 : 1) ? "bb-defend" : "vs-open") : raises === 2 ? "vs-3bet" : "vs-4bet"])
     .then((k) => k && fill(drill, h("button.btn.small", { type: "button", title: k.name, onclick: () => go("practice", { drill: k.id }) }, "Practise this")));
   return h("div.stackv.judged", title,
-    h("p", h("b", { class: TONE[x.grade.grade] }, GRADES[x.grade.grade].label + ". "), `You ${{ f: "folded", c: "called", x: "checked", r: `raised to ${bb(did.to || 0)}` }[did.t]}. The solver does that ${pct(d.freq[x.chosen])} of the time with this hand.${x.grade.loss >= 0.005 ? ` That costs about ${x.grade.loss.toFixed(2)} bb.` : ""}`),
+    gradeTop(x.grade.grade, x.grade.loss), h("p", `You ${{ f: "folded", c: "called", x: "checked", r: `raised to ${bb(did.to || 0)}` }[did.t]}. The solver does that ${pct(d.freq[x.chosen])} of the time with this hand.`),
     d.openLimp && h("p.soft", "Our solver can only raise or fold first in from this seat, so a limp counts as never. It has no value for limping, so the label does not say how much it costs."),
     d.view.seats[d.view.seat].reach[classOf(...hand.cards)] < 0.02 && h("p.soft", "The solver almost never gets here with this hand, so read this as a guess."),
     mixBars(d.acts, d.freq, { chosen: x.chosen, ev: settings().showEv ? d.ev : undefined }),
@@ -248,7 +295,7 @@ function post(hand, st) {
         const d = { kind: "postflop", key: "hh", drill: "review", title: `${SEATS[hand.n][hu.oop]} vs ${SEATS[hand.n][hu.ip]}, your hand`, street: s.street, board: s.board, pot: v.pot, toCall: v.toCall, seats: s.seats, hero: s.hero, history: s.history.map((x) => x.text || `${STREETS[x.street]} ${(x.street === 1 ? hand.board.slice(0, 3) : [hand.board[x.street + 1]]).map(pretty).join(" ")}`), acts: v.acts, freq: q.freq, ev: q.ev, view: v };
         const g = grade(d, i);
         out.push(h("div.stackv.judged", h("h3", `${STREETS[s.street]}: ${v.toCall ? `facing ${bb(s.toCall)} bb` : "no bet yet"}`),
-          h("p", h("b", { class: TONE[g.grade] }, GRADES[g.grade].label + ". "), `You ${{ f: "folded", x: "checked", c: "called", b: `bet ${bb(a.to || 0)} bb`, r: `raised to ${bb(a.to || 0)} bb` }[a.t]}${isAggro(a) ? `, compared here with ${actLabel(v.acts[i], { pot: v.toCall ? undefined : v.pot }).toLowerCase()}` : ""}.${g.loss >= 0.005 ? ` It gives up ${g.loss.toFixed(2)} bb against the best action.` : ""}`),
+          gradeTop(g.grade, g.loss), h("p", `You ${{ f: "folded", x: "checked", c: "called", b: `bet ${bb(a.to || 0)} bb`, r: `raised to ${bb(a.to || 0)} bb` }[a.t]}${isAggro(a) ? `, compared here with ${actLabel(v.acts[i], { pot: v.toCall ? undefined : v.pot }).toLowerCase()}` : ""}.`),
           mixBars(v.acts, q.freq, { ev: settings().showEv ? q.ev : undefined, chosen: i, pot: v.toCall ? undefined : v.pot }), h("div", askTutor(d, i))));
       }
       steps.push(i);

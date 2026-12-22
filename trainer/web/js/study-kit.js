@@ -25,31 +25,45 @@ export function seg(opts, value, onPick, label) {
 }
 
 /**
- * The line so far, step by step, scrolling sideways inside itself. Items:
- *   {who, sub, acts, freq|null, chosen, now, pot, onPick(i), onView}  a decision
- *   {wait: name, sub, onView}                                        a seat still to act
- *   {board: [elements], title, onView, now}                          cards dealt or to be picked
- *   {end: title, sub, now}
+ * The line so far as one row of steps, scrolling sideways inside itself. Items:
+ *   {who, acts, chosen, share, now, pot, custom, onView}   a decision; `chosen` is an index, -1 when still open
+ *   {wait: name, hint, onView}                             a seat still to act
+ *   {board: [elements], title, onView, now}                cards dealt or to be picked
+ *   {end: title, sub, now, onView}
  */
 export function strip(items, keep) {
-  const el = h("div.strip", { role: "list", "aria-label": "Action so far" }, items.map((x) => {
-    if (x.wait) return h("div.st.wait", { role: "listitem" }, h("button.st-head", { type: "button", onclick: x.onView, title: x.hint }, h("b", x.wait), h("span", x.sub)));
-    if (x.board) return h("div.st.dealt", { role: "listitem", class: x.now ? "now" : "" }, h("button.st-head", { type: "button", onclick: x.onView }, h("b", x.title), h("span.cards", x.board)));
-    if (x.end) return h("div.st.end", { role: "listitem", class: x.now ? "now" : "" }, h("button.st-head", { type: "button", onclick: x.onView }, h("b", x.end), h("span", x.sub)));
-    return h("div.st", { role: "listitem", class: x.now ? "now" : "" },
-      h("button.st-head", { type: "button", onclick: x.onView, "aria-label": `Look at ${x.who}'s decision` }, h("b", x.who), h("span", x.sub)),
-      x.acts.map((a, i) => h("button.st-act", { type: "button", "aria-pressed": String(x.chosen === i), onclick: () => x.onPick(i) },
-        h("i", { style: { background: actColor(a, x.acts) } }), h("span", actLabel(a, { pot: x.pot })), h("em", x.freq ? share(x.freq[i]) : ""))),
-      x.custom && h("div.st-act", { "aria-current": "true" }, h("i", { style: { background: "var(--bet1)" } }), h("span", x.custom), h("em", "custom")));
+  const step = (cls, x, label, ...kids) => h("button.st", { type: "button", class: cls + (x.now ? " now" : ""), "aria-current": x.now ? "step" : undefined, "aria-label": label, title: x.hint, onclick: x.onView }, kids);
+  const el = h("div.strip", { role: "group", "aria-label": "Action so far" }, items.map((x) => {
+    if (x.wait) return step("wait", x, `${x.wait}. ${x.hint}`, h("b", x.wait));
+    if (x.board) return step("dealt", x, x.title, h("span", x.title), h("span.cards", x.board));
+    if (x.end) return step("end", x, `${x.end}, ${x.sub}`, h("b", x.end), h("span", x.sub));
+    const a = x.acts[x.chosen];
+    const did = a ? actLabel(a, { pot: x.pot }) : x.custom;
+    return step(did ? "" : "open", x, `${x.who}${did ? ": " + did : " to act"}. Look at this decision`, h("b", x.who),
+      did ? [h("i", { style: { background: a ? actColor(a, x.acts) : "var(--bet1)" } }), h("span", did), a && x.share !== undefined && h("em.num", share(x.share))] : h("span", "to act"));
   }));
   if (keep !== undefined) requestAnimationFrame(() => {
     const now = el.querySelector(".now");
     el.scrollLeft = keep;
     if (!now) return;
-    const from = now.offsetLeft - el.offsetLeft;
-    if (from < el.scrollLeft || from + now.offsetWidth + 60 > el.scrollLeft + el.clientWidth) el.scrollLeft = Math.max(0, from - el.clientWidth * 0.45);
+    const from = now.offsetLeft;
+    if (from < el.scrollLeft || from + now.offsetWidth + 24 > el.scrollLeft + el.clientWidth) el.scrollLeft = Math.max(0, from + now.offsetWidth + 60 - el.clientWidth);
   });
   return el;
+}
+
+/** The options as tiles, each filled as far as it is played. ev: bb per action, or null. onPick(i) follows the action. */
+export function tiles(acts, freq, { ev, pot, chosen, onPick } = {}) {
+  const best = ev && Math.max(...ev);
+  return h("div.tiles", acts.map((a, i) => h("button.tile", { type: "button", class: `${chosen === i ? "chosen" : ""} ${!freq || freq[i] < 0.03 ? "rare" : ""}`, "aria-label": `${actLabel(a, { pot })}${freq ? ", " + share(freq[i]) : ""}${ev ? `, EV ${ev2(ev[i])}` : ""}. Follow this action`, style: { "--c": actColor(a, acts), "--f": freq ? pct(freq[i], 1) : "0%" }, onclick: () => onPick(i) },
+    h("span", actLabel(a, { pot })), h("b.num", freq ? share(freq[i]) : ""), h("small.num", { class: ev && ev[i] >= best - 0.005 ? "top" : "" }, ev ? `${ev2(ev[i])} bb` : "\u00a0"), h("i"))));
+}
+
+/** A stacked bar with its shares written into it, where they fit. */
+export function mixLine(freq, acts, pot) {
+  return h("span.mixline", { role: "img", "aria-label": acts.map((a, i) => `${actLabel(a, { pot })} ${share(freq[i])}`).join(", ") },
+    acts.map((a, i) => [a, freq[i]]).reverse().filter(([, f]) => f >= 0.004).map(([a, f]) => h("i", { style: { "flex-grow": f, background: actColor(a, acts) } },
+      f >= 0.13 ? `${f >= 0.3 ? { f: "Fold ", x: "Check ", c: "Call ", b: "Bet ", r: "Raise " }[a.t] : ""}${pct(f)}` : "")));
 }
 
 export const stack = (freq, acts, label) => h("span.stackbar", { style: { background: mixFill(freq, acts) }, role: "img", "aria-label": label || acts.map((a, i) => `${actLabel(a)} ${pct(freq[i])}`).join(", ") });
@@ -95,30 +109,41 @@ export function classes({ reach, board, node, eq }) {
   });
 }
 
-/** How each kind of made hand (and draw) plays. */
-export function groups({ reach, board, node, eq }) {
-  const make = (name, id) => ({ name, id, n: 0, known: 0, ev: 0, e: 0, en: 0, freq: node ? node.acts.map(() => 0) : null, combos: new Set() });
-  const rows = GROUPS.map((g, i) => make(g, i));
-  const draws = [["flush draw", "Flush draw"], ["straight draw", "Open-ended draw"], ["gutshot", "Gutshot"]].map(([k, t]) => make(t, k));
+/** What a hand is for. Every combo belongs to exactly one family and, inside it, to one kind. */
+const FAMILIES = [["value", "Value", "top pair or better"], ["mid", "Middling", "weaker pairs"], ["draw", "Draws", "no pair, but a draw"], ["air", "Air", "no pair, no draw"]];
+const DRAWS = [["flush draw", "Flush draw"], ["straight draw", "Open-ended draw"], ["gutshot", "Gutshot"]];
+function kindOf(c, board) {
+  const r = read(COMBOS[c], board);
+  if (r.group >= 4) return ["value", GROUPS[r.group], -r.group];
+  if (r.group >= 2) return ["mid", GROUPS[r.group], -r.group];
+  const d = DRAWS.findIndex(([k]) => r.draws.some((y) => y.k === k));
+  return d >= 0 ? ["draw", DRAWS[d][1], d] : ["air", GROUPS[r.group], -r.group];
+}
+/** How value, middling hands, draws and air play: [{id, name, about, share, freq, ev, eq, combos, kinds: [same shape]}] */
+export function families({ reach, board, node, eq }) {
+  const make = (id, name, at) => ({ id, name, at, n: 0, known: 0, evs: 0, e: 0, en: 0, sums: node ? node.acts.map(() => 0) : null, combos: new Set(), sub: new Map() });
+  const all = FAMILIES.map(([id, name, about]) => ({ ...make(id, name), about }));
   let tot = 0;
   for (let c = 0; c < NC; c++) {
     const w = reach[c];
     if (!w || board.includes(COMBOS[c][0]) || board.includes(COMBOS[c][1])) continue;
     tot += w;
-    const r = read(COMBOS[c], board);
+    const [id, name, at] = kindOf(c, board);
+    const f = all.find((x) => x.id === id);
+    if (!f.sub.has(name)) f.sub.set(name, make(`${id}.${name}`, name, at));
     const q = node?.at(c);
     const x = eq?.get(c);
-    for (const g of [rows[r.group], ...draws.filter((d) => r.draws.some((y) => y.k === d.id))]) {
+    for (const g of [f, f.sub.get(name)]) {
       g.n += w;
       g.combos.add(c);
       if (x !== undefined) (g.e += w * x), (g.en += w);
       if (!q) continue;
       g.known += w;
-      q.freq.forEach((f, i) => ((g.freq[i] += w * f), (g.ev += w * f * q.ev[i])));
+      q.freq.forEach((y, i) => ((g.sums[i] += w * y), (g.evs += w * y * q.ev[i])));
     }
   }
-  const done = (l) => l.filter((g) => g.n / (tot || 1) > 0.0005).map((g) => ({ ...g, share: g.n / tot, freq: g.known ? g.freq.map((f) => f / g.known) : null, ev: g.known ? g.ev / g.known : null, eq: g.en ? g.e / g.en : null }));
-  return { made: done(rows).reverse(), draws: done(draws), total: tot };
+  const done = (l) => l.filter((g) => g.n / (tot || 1) > 0.0005).map(({ sub, sums, evs, ...g }) => ({ ...g, share: g.n / tot, freq: g.known ? sums.map((x) => x / g.known) : null, ev: g.known ? evs / g.known : null, eq: g.en ? g.e / g.en : null, kinds: sub.size ? done([...sub.values()].sort((a, b) => a.at - b.at)) : [] }));
+  return done(all);
 }
 
 const pairs = (r, board) => {
@@ -229,20 +254,41 @@ export function postSpec(v, names, pot) {
   return { name: `${hero} vs ${villain}, ${pot}, ${{ bet: `${street} against a bet`, raise: `${street} against a raise`, check: `${street}, no bet yet` }[facing]}`, street, hero: [hero], villain: [villain], pot: kind, facing };
 }
 
+const NS = "http://www.w3.org/2000/svg";
+export const svgEl = (tag, at, text) => {
+  const e = document.createElementNS(NS, tag);
+  for (const k in at) e.setAttribute(k, at[k]);
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+
+/** A solve under way: how far off it still is, falling towards the goal. update({exploit, target, ms} | {lean}) */
 export function progressPanel(title, note, onStop) {
-  const bar = h("i", { style: { width: "2%" } });
+  const [W, H, B] = [320, 110, 18];
+  const big = h("b.num", "\u2013");
   const text = h("p.soft.num", note || "Starting the solver");
-  const el = h("div.load.solving", { role: "status" }, h("h3", title), h("div.bar", bar), text, onStop && h("button.btn.small", { type: "button", onclick: onStop }, "Stop"));
+  const path = svgEl("polyline", { class: "ln" });
+  const dot = svgEl("circle", { r: 4, visibility: "hidden" });
+  const goal = svgEl("text", { x: W, y: H - B - 6, "text-anchor": "end" });
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, "aria-hidden": "true" });
+  svg.append(svgEl("line", { class: "goal", x1: 0, x2: W, y1: H - B, y2: H - B }), goal, path, dot);
+  const el = h("div.solving", h("h2", { role: "status" }, title), h("p.off", big, h("span", "of the pot away from perfect play")), svg, text, onStop && h("button.btn", { type: "button", onclick: onStop }, "Stop"));
+  const seen = [];
+  let said = -9;
   el.update = (p) => {
-    if (p.lean) {
-      bar.style.width = "100%";
-      text.textContent = "Now adjusting to this opponent";
-      return;
-    }
-    // Error falls roughly geometrically, so progress runs along its logarithm.
-    const done = Math.min(1, Math.max(0.03, 1 - Math.log(Math.max(p.exploit, p.target) / p.target) / Math.log(1 / p.target)));
-    bar.style.width = pct(done);
-    text.textContent = `Still off by ${pct(p.exploit, 1)} of the pot, stops at ${pct(p.target, 1)}. ${(p.ms / 1000).toFixed(0)} s`;
+    if (p.lean) return (text.textContent = "Now adjusting to this opponent");
+    if (!p.ms) return;
+    seen.push(p);
+    const s = Math.floor(p.ms / 1000);
+    big.textContent = pct(p.exploit, p.exploit < 0.0995 ? 2 : 0);
+    goal.textContent = `Goal ${pct(p.target, 2)}`;
+    // Error falls roughly geometrically, so height is its logarithm.
+    const top = Math.log(Math.max(seen[0].exploit, p.target * 2) / p.target);
+    const at = (q) => [(q.ms / Math.max(p.ms, 1500)) * (W - 60), 6 + (1 - Math.max(0, Math.log(q.exploit / p.target)) / top) * (H - B - 6)];
+    path.setAttribute("points", seen.map((q) => at(q).map((v) => v.toFixed(1)).join()).join(" "));
+    const [x, y] = at(p);
+    for (const [k, v] of [["cx", x], ["cy", y], ["visibility", "visible"]]) dot.setAttribute(k, v);
+    if (s !== said) text.textContent = `${(said = s)} s so far. It stops at the goal, or when its time is up.`;
   };
   return el;
 }

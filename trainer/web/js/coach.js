@@ -89,6 +89,7 @@ function talk(chat, { first, key, wants, chips }) {
   const send = h("button.btn.co-send", { type: "submit", "aria-label": "Send" }, icon("send") || "Send");
   const form = h("form.co-form", { onsubmit: (e) => (e.preventDefault(), chat.live ? stop() : ask(input.value)) }, input, send);
   const el = h("div.co-talk", log, line, row, form);
+  const pictures = new Map(); // drawn once, kept when the talk is drawn again
   let next = [];
   let live = null;
   let gone = false;
@@ -115,11 +116,11 @@ function talk(chat, { first, key, wants, chips }) {
     if (gone) return;
     if (chat.live && live) return live.update();
     const shown = chat.turns.filter((t) => !t.lead); // the opening request is not the player's own words
-    live = chat.live ? liveView(chat, undefined, { chat, index: chat.turns.length }) : null;
+    live = chat.live ? liveView(chat, undefined, { chat, index: chat.turns.length, keep: pictures }) : null;
     const now = JSON.stringify([shown.length, !!live, shown.at(-1)?.text]);
     if (now !== drawn) {
       drawn = now;
-      fill(log, shown.map((t) => bubble(t, undefined, { chat, index: chat.turns.indexOf(t) })), live?.el);
+      fill(log, shown.map((t) => bubble(t, undefined, { chat, index: chat.turns.indexOf(t), keep: pictures })), live?.el);
     }
     const e = chat.error;
     const auto = !own;

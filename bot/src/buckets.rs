@@ -104,6 +104,13 @@ const CL: usize = 8;
 /// [`preflop_percentiles`], computed once.
 pub static PERCENTILE: std::sync::LazyLock<[f32; 169]> = std::sync::LazyLock::new(preflop_percentiles);
 
+/// How often a loose player open-limps a hand, relative to a typical limp. Used to read limpers;
+/// our own strategy never limps in, so it says nothing about them.
+pub fn limper(class: usize) -> f32 {
+    let p = PERCENTILE[class];
+    if p < 0.35 { 0.0 } else if p < 0.94 { 1.0 } else { 0.33 }
+}
+
 /// Share of all hands ranked below each of the 169 classes, by equity against a random hand.
 pub fn preflop_percentiles() -> [f32; 169] {
     let eq: Vec<f32> = (0..169usize)

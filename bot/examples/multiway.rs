@@ -5,6 +5,8 @@
 //!   multiway trio N SECONDS   three or four players on the river: what each could still gain by
 //!                             changing only their own play, next to the same number when
 //!                             everyone plays the blueprint (BLUEPRINT=file)
+//!   multiway field N SECONDS  the same gain on turns and flops with three and four players, after
+//!                             1/16, 1/4 and all of 160,000 iterations; each attack gets SECONDS
 //!   multiway speed            iterations per second in typical spots
 
 use pokey_bot::{abstraction::menu, blueprint::Blueprint, buckets::Buckets, cards::*, game::*, multi::Multi, rng::Rng, solver::*};
@@ -82,7 +84,8 @@ fn main() {
                         });
                         *l = (full.ev(q) - x.ev(q)) / (2 * put) as f32 * 100.0;
                     }
-                    println!("{name} {} spr {:.1}: {} its, loses {:+.2}% / {:+.2}% of pot (exact to {:.2}%)", cards_name(&board), (stack - put) as f32 / (2 * put) as f32, m.iterations(), loss[0], loss[1], err * 100.0);
+                    let g: Vec<f64> = (0..2).map(|p| m.gain(&bk, p, secs, 9) / (2 * put) as f64 * 100.0).collect();
+                    println!("{name} {} spr {:.1}: {} its, loses {:+.2}% / {:+.2}% of pot (exact to {:.2}%), attackers gain {:+.2}% / {:+.2}%", cards_name(&board), (stack - put) as f32 / (2 * put) as f32, m.iterations(), loss[0], loss[1], err * 100.0, g[0], g[1]);
                 }
             }
         }
@@ -120,6 +123,30 @@ fn main() {
                 println!("{k} players {}: {} nodes, {} its, each could gain {x} of pot; blueprint {y}", cards_name(&board), m.nodes.len(), m.iterations());
             }
             println!("average: solver {:.2}% of pot, blueprint {:.2}%", sums[0] / count as f64, sums[1] / count as f64);
+        }
+        "field" => {
+            for cards in [4, 3] {
+                let mut sums = [0.0; 3];
+                let mut count = 0;
+                for i in 0..n {
+                    let k = 3 + i % 2;
+                    let board = deal(cards);
+                    let (put, stack) = [(250, 10000), (900, 10000), (500, 4000)][i % 3];
+                    let s = table(k, cards as u8 - 2, put, stack);
+                    let ranges: Vec<Range> = (0..k).map(|p| parse_range([OOP, TIGHT, IP, OOP][p]).unwrap()).collect();
+                    for (j, its) in [10_000, 40_000, 160_000].into_iter().enumerate() {
+                        let t = std::time::Instant::now();
+                        let m = Multi::new(s, &board, &ranges, Rake::MICRO, &[]).unwrap();
+                        m.solve(&bk, its, Duration::from_secs(600), 1);
+                        let took = t.elapsed();
+                        let g: Vec<f64> = (0..k).map(|p| m.gain(&bk, p, secs, 9) / s.pot() as f64 * 100.0).collect();
+                        sums[j] += g.iter().sum::<f64>();
+                        println!("{k} players {} spr {:.1}: {its} its in {took:.1?}, each could gain {} of pot", cards_name(&board), (stack - put) as f32 / s.pot() as f32, g.iter().map(|x| format!("{x:+.2}%")).collect::<Vec<_>>().join(" "));
+                    }
+                    count += k;
+                }
+                println!("{} average by effort: {}", if cards == 4 { "turn" } else { "flop" }, sums.map(|x| format!("{:.2}%", x / count as f64)).join(" "));
+            }
         }
         _ => {
             for k in 3..=6 {

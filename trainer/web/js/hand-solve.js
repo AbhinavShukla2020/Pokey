@@ -8,11 +8,13 @@
 //
 // Whatever none of them can answer stays open and says why. No page in here; tests pass in their own `call`.
 import { bb, pct, sum } from "./util.js";
-import { className, classOf, combo, names as cardNames, name as cardName, prettyAll, read, texture } from "./cards.js";
+import { COMBOS, className, classOf, combo, names as cardNames, name as cardName, prettyAll, read, texture } from "./cards.js";
 import { GRADES, SEATS, STREETS, actLabel, grade, isAggro } from "./model.js";
 import { inBB, publicLog, token } from "./dealer.js";
 import { closest, gradeFlop, gradePreflop, libraryRanges, matchFlop, note, walkFlop } from "./playbot.js";
 import { nearest, sizesOf } from "./hhparse.js";
+import { rangeMakeup } from "./tutor-facts.js";
+import { manyway } from "./tutor-why.js";
 import { preflop as askChart, start } from "./engine.js";
 import { NodeView, Tree, libraryIndex, openFlop } from "./tree.js";
 import { actions, follow, money, says, stakesOf } from "./hand.js";
@@ -293,8 +295,18 @@ export class HandSolve {
     const list = mix.filter(([t]) => !seen.has(t) && seen.add(t));
     const acts = list.map(([t]) => readTok(t, step));
     const d = { ...x.n.d, kind: "postflop", key: "hand|" + x.at, acts, freq: list.map((q) => q[1] / total), ev: null, view: null, estimate: true };
+    // Equity against everyone at once, from the same ranges. This solver plays later streets coarsely and seems to
+    // undervalue draws, so a fold with clearly more equity than the price needs is a doubt, not an answer.
+    const dead = [...hand.cards, ...step.board];
+    const foes = step.seats.map((q, i) => ({ ...q, i })).filter((q) => !q.folded && q.i !== hand.hero);
+    const lists = foes.map((q) => [...r[q.i]].map((w, c) => [c, w]).filter(([c, w]) => w > 0.002 && !COMBOS[c].some((y) => dead.includes(y))));
+    const equity = lists.every((l) => l.length) ? manyway(hand.cards, lists, step.board, 6000) : null;
+    const need = step.toCall > 0 ? step.toCall / (step.pot + step.toCall) : null;
+    const fold = list.find(([t]) => t === "f")?.[1] / total || 0;
+    const doubt = fold > 0.5 && equity !== null && need !== null && equity > need + 0.05;
+    const holds = foes.map((q) => `${SEATS[this.hand.n][this.small.keep[q.i]]}: ${rangeMakeup(r[q.i], step.board).list.filter((m) => m.share > 0.06).slice(0, 5).map((m) => `${m.cat} ${pct(m.share)} (${m.eg.split(" ").slice(0, 3).join(" ")})`).join(", ")}`);
     const good = players === 2 && two.every((q) => q.from === "solver") && two[0].exploit !== null;
-    this.done(x, d, closest(acts, x.n.did), good ? "solver" : "sampled", { spread, players, forced, exploit: good ? Math.max(...two.map((q) => q.exploit)) : null });
+    this.done(x, d, closest(acts, x.n.did), good ? "solver" : "sampled", { spread, players, forced, equity, need, doubt, holds, exploit: good ? Math.max(...two.map((q) => q.exploit)) : null });
   }
 }
 
@@ -308,6 +320,7 @@ export function howSure(x, hand) {
   if (x.from === "library") return `From a stored flop, within ${pct(x.exploit, 1)} of the pot of perfect play for its bet sizes.`;
   if (x.from === "solver") return `Solved for two players, within ${pct(x.exploit ?? 0, 1)} of the pot of perfect play for its bet sizes. Both ranges are worked out from the earlier betting, so they are estimates.`;
   const why = x.players > 2 ? `An estimate: no exact solution exists with ${x.players} players.` : "An estimate: this flop cannot be solved exactly here yet.";
+  if (x.doubt) return `${why} It leans to folding, although your ${pct(x.equity)} equity is more than the ${pct(x.need)} the price needs. It seems to undervalue draws, so treat the spot as close.`;
   return `${why} ${x.spread > 0.25 ? "Two runs disagreed, so treat the spot as open." : x.spread > 0.1 ? "Two runs roughly agreed." : "Two runs agreed."} Bet sizes are the least certain part.`;
 }
 export const unsure = (x) => x.from === "sampled";
@@ -316,7 +329,7 @@ export function verdict(x) {
   if (x.state !== "done" || !x.g) return null;
   if (!unsure(x)) return { text: GRADES[x.g.grade].label, tone: x.g.score === 100 ? "ok" : x.g.score >= 60 ? "warn" : "bad" };
   const f = isAggro(x.d.acts[x.chosen]) ? sum(x.d.freq.filter((_, i) => isAggro(x.d.acts[i]))) : x.d.freq[x.chosen];
-  if (x.spread > 0.25) return { text: "No clear answer", tone: "" };
+  if (x.spread > 0.25 || x.doubt) return { text: "No clear answer", tone: "" };
   return f >= 0.3 ? { text: "Fits the estimate", tone: "ok" } : f < 0.1 ? { text: "The estimate plays it differently", tone: "warn" } : { text: "Close in the estimate", tone: "" };
 }
 /** "call 78%, raise to $24 22%" */
@@ -360,6 +373,7 @@ export function handFacts(hand, solve, { focus = null, short = false } = {}) {
       if (x.g && !unsure(x)) line += ` Grade: ${GRADES[x.g.grade].label}${x.g.loss ? `, ${x.g.loss.toFixed(2)} bb lost` : ""}.`;
       if (x.why) line += ` ${x.why}`;
       line += ` How exact: ${howSure(x, hand)}`;
+      if (x.equity !== undefined && x.equity !== null) line += ` Against everyone still in at once the hand has about ${pct(x.equity)} equity; an equal share would be ${pct(1 / x.players)}. Ranges estimated from the betting: ${x.holds.join("; ")}.`;
       if (x.forced) line += " The solver would rarely hold this hand here, so it was added to the range.";
     } else line += ` ${x.state === "wait" ? "Not solved yet" : "NOT SOLVED"}: ${x.state === "wait" ? "still being worked on" : x.why} Give no frequencies or EV for it, and call any advice a judgement.`;
     if (focus === x.at) line += " This is the decision on the player's screen.";
