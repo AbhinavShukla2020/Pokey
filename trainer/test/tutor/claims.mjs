@@ -190,6 +190,8 @@ export const TIPS = [
   ["rule: first to act, an exception", /^Acting first before the river.* only (\d+)% of your range/, (m, t, d) => say(!t.river && d.view.player === 0 && t.does === "r" && near(pc(m[1]), rangeBets(d)) && rangeBets(d) < 0.51)],
   ["rule: early raise for value", /^Before the river, (?:raise the hands .* Yours has (\d+)% then|a hand that is only a little ahead when called mostly just calls)/, (m, t, d, b) => say(!t.river && d.toCall > 0 && t.does === "r" && value(b) && (m[1] ? near(pc(m[1]), b.eqStay) && b.eqStay > 0.64 : b.eqStay < 0.66))],
   ["rule: price of a bet size", /^A bet of (\d+)% of the pot asks a call to win (\d+)%/, (m, t) => { const x = pc(m[1]); return say(near(pc(m[2]), t.need) && near(x / (1 + 2 * x), t.need)); }],
+  ["rule: what the price is", /^The price is what you pay divided by the final pot\. Here that is ([\d.]+) bb out of ([\d.]+) bb, or (\d+)%/, (m, t, d) => say(Math.abs(m[1] - d.toCall) < 0.06 && near(m[1] / m[2], t.need) && near(pc(m[3]), t.need))],
+  ["rule: count worse hands on the river", /^On the river no card can help any more.* They are (\d+)% .* you need (\d+)%/, (m, t) => say(t.river && near(pc(m[1]), t.beats) && near(pc(m[2]), t.need) && (t.does === "f" ? t.beats < t.need + 0.02 : t.beats > t.need - 0.02))],
   ["rule: worse hands that would bet", /^A made hand is only worth something/, (m, t) => say(t.does === "f" && t.made.group >= 2 && t.beats < 0.505)],
   ["rule: enough worse hands", /^You do not need the best hand most/, (m, t) => say(t.does === "c" && t.equity < 0.505 && near(figs(m.input)[0], t.need) && t.call.under.length > 0)],
   // Nine cards out of 47 and 46: 1 - 38/47 * 37/46 by the river.

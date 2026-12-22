@@ -218,6 +218,11 @@ function others(d, x) {
   const best = d.acts[x.top];
   const out = [];
   if (!m) return out;
+  if (m.need && ["price", "rake"].includes(x.code)) {
+    const total = price(d).win + d.toCall;
+    out.push(["divide", `The price is what you pay divided by the final pot. Here that is ${bb(d.toCall)} bb out of ${bb(total)} bb, or ${pct(m.need)}.`]);
+    if (m.river && x.code === "price") out.push(["count worse", `On the river no card can help any more, so count the hands you beat. They are ${pct(m.beats)} of those that play like this, and you need ${pct(m.need)}.`]);
+  }
   if (m.need && ["price", "rake", "same"].includes(x.code) && !isAggro(best) && !isAggro(d.acts[x.alt] || best)) {
     const before = price(d).win - d.toCall;
     if (d.seats[d.hero.seat].bet < 0.01 && before > 0) out.push(["price of a size", `A bet of ${pct(d.toCall / before)} of the pot asks a call to win ${pct(m.need)} of the time. The bigger the bet, the more often you have to win.`]);
