@@ -8,6 +8,7 @@
 //!   multiway field N SECONDS  the same gain on turns and flops with three and four players, after
 //!                             1/16, 1/4 and all of 160,000 iterations; each attack gets SECONDS
 //!   multiway draws N SECONDS  how often draws fold to a flop bet, over N seeds
+//!   multiway floor N         how few iterations still get clear decisions right, over N seeds
 //!   multiway speed            iterations per second in typical spots
 
 use pokey_bot::{abstraction::menu, blueprint::Blueprint, buckets::Buckets, cards::*, game::*, multi::Multi, rng::Rng, solver::*};
@@ -33,6 +34,15 @@ fn b_act(s: &State, a: usize) -> Action {
     let mut v = m.act[..m.n].to_vec();
     v.sort_by_key(|a| match a { Action::Fold => -2, Action::Call => -1, Action::RaiseTo(x) => *x });
     v[a]
+}
+
+/// Processor time used so far by all threads. Unlike the clock, it does not depend on what else is running.
+fn cpu_seconds() -> f64 {
+    unsafe extern "C" {
+        fn clock() -> u64;
+    }
+    // SAFETY: standard C function without arguments; ticks are microseconds on macOS and Linux.
+    unsafe { clock() as f64 / 1e6 }
 }
 
 fn main() {
@@ -127,11 +137,11 @@ fn main() {
             println!("average: solver {:.2}% of pot, blueprint {:.2}%", sums[0] / count as f64, sums[1] / count as f64);
         }
         "field" => {
-            // field SPOTS ATTACK_ITERATIONS PLAYERS STREETS EFFORTS (iterations, or seconds like 8s)
+            // field SPOTS ATTACK_ITERATIONS PLAYERS STREETS EFFORTS (iterations, or processor seconds like 20c)
             let list = |i: usize, d: &str| a.get(i).map_or(d, |x| x).split(',').map(|x| x.parse::<u32>().unwrap()).collect::<Vec<_>>();
             for street in list(5, "2,1") {
                 for k in list(4, "3,4").into_iter().map(|k| k as usize) {
-                    let efforts: Vec<&str> = a.get(6).map_or("2s,8s,30s", |x| x).split(',').collect();
+                    let efforts: Vec<&str> = a.get(6).map_or("10c,40c,160c", |x| x).split(',').collect();
                     let mut sums = vec![[0.0; 5]; efforts.len()];
                     let mut r = Rng::new(street as u64 * 100 + k as u64);
                     for i in 0..n {
@@ -142,13 +152,20 @@ fn main() {
                         let s = table(k, street as u8, put, stack);
                         let ranges: Vec<Range> = (0..k).map(|p| parse_range([OOP, TIGHT, IP][p % 3]).unwrap()).collect();
                         for (j, &effort_name) in efforts.iter().enumerate() {
-                            let (its, limit) = match effort_name.strip_suffix('s') {
-                                Some(x) => (u32::MAX, x.parse().unwrap()),
-                                None => (effort_name.parse().unwrap(), 3600.0),
-                            };
                             let t = std::time::Instant::now();
                             let m = Multi::new(s, board, &ranges, Rake::MICRO, &[]).unwrap();
-                            m.solve(&bk, its, Duration::from_secs_f32(limit), 1);
+                            let cpu = effort_name.strip_suffix('c').map(|x| x.parse::<f64>().unwrap());
+                            if let Some(cpu) = cpu {
+                                let start = cpu_seconds();
+                                for seed in 1.. {
+                                    m.solve(&bk, m.iterations() + 1000, Duration::from_secs(600), seed);
+                                    if cpu_seconds() - start > cpu {
+                                        break;
+                                    }
+                                }
+                            } else {
+                                m.solve(&bk, effort_name.parse().unwrap(), Duration::from_secs(3600), 1);
+                            }
                             let its = m.iterations();
                             let took = t.elapsed();
                             let g: Vec<_> = (0..k).map(|p| m.gain(&bk, p, effort, 9)).collect();
@@ -161,6 +178,52 @@ fn main() {
                     for (e, x) in efforts.iter().zip(sums) {
                         println!("== street {street}, {k} players, {n} spots, effort {e} ({:.1} s): gain {:.2}% of pot (worst player {:.2}%; {:.2}% on this street alone), {:.1}% unknown", x[3], x[0], x[4], x[1], x[2]);
                     }
+                }
+            }
+        }
+        "floor" => {
+            // floor SEEDS: how often clear decisions come out badly wrong after a given number of iterations
+            let weak = "88,77,66,44,JT,T8,87,76,64";
+            let wide = "22+,A2s+,K8s+,Q9s+,J8s+,T8s+,97s+,86s+,76s,65s,A9o+,KTo+,QTo+,JTo";
+            // Street, chips in, stack, line, ranges, whose hand it is by its place in the line, and hands with the
+            // right answer: folds, or does not.
+            type Case<'a> = (&'a str, &'a str, i32, i32, Vec<Action>, Vec<&'a str>, Vec<(&'a str, bool)>);
+            use Action::*;
+            let cases: Vec<Case> = vec![
+                ("river 3", "Ks9h5d3c2s", 500, 4000, vec![Call, RaiseTo(500), Call], vec!["AK,KQ,KJ,QQ,JJ,TT,QJ,JT,99,88", weak, "AA,AK,KQ,99,55,K9s,33"], vec![("AcKc", false), ("QcJc", true)]),
+                ("flop 3", "Ks7s2d", 300, 10000, vec![RaiseTo(600)], vec![wide; 3], vec![("KhKd", false), ("AhKh", false), ("AsJs", false), ("Jh6h", true)]),
+                ("turn 4", "Ks7s2d9h", 300, 10000, vec![RaiseTo(800)], vec![wide; 4], vec![("KhKd", false), ("AhKh", false), ("5h4h", true)]),
+                ("flop 5", "Ks9h5d", 300, 10000, vec![RaiseTo(750)], vec![wide; 5], vec![("9c9d", false), ("AhKh", false), ("7c6h", true)]),
+                ("river 5", "Ks9h5d3c2s", 300, 10000, vec![RaiseTo(750), Call], vec![wide; 5], vec![("9c9d", false), ("QcJc", true)]),
+                ("flop 8", "Ks9h5d", 300, 10000, vec![RaiseTo(1200), Call], vec![wide; 8], vec![("9c9d", false), ("8c7h", true)]),
+                ("turn 8", "Ks9h5d3c", 300, 10000, vec![RaiseTo(1200), Call], vec![wide; 8], vec![("9c9d", false), ("QcJc", true)]),
+            ];
+            for (name, board, put, stack, line, ranges, hands) in cases {
+                let board = parse_cards(board).unwrap();
+                let s = table(ranges.len(), board.len() as u8 - 2, put, stack);
+                let ranges: Vec<Range> = ranges.iter().map(|r| parse_range(r).unwrap()).collect();
+                for its in [100, 300, 1000, 3000] {
+                    let (mut bad, mut worst, mut time, mut nodes) = (0, 0.0f32, 0.0, 0);
+                    for seed in 0..n as u64 {
+                        let m = Multi::new(s, &board, &ranges, Rake::MICRO, &line).unwrap();
+                        let t = cpu_seconds();
+                        m.solve(&bk, its, Duration::from_secs(600), seed);
+                        time += cpu_seconds() - t;
+                        nodes = m.nodes.len();
+                        let mut path = vec![];
+                        for a in &line {
+                            path.push(m.at(&path).acts.iter().position(|x| x == a).unwrap());
+                        }
+                        for (h, folds) in &hands {
+                            let c = parse_cards(h).unwrap();
+                            if let Some(v) = m.strategy(&path, combo(c[0], c[1])) {
+                                let off = if *folds { 1.0 - v[0] } else { v[0] };
+                                bad += (off > 0.1) as usize;
+                                worst = worst.max(off);
+                            }
+                        }
+                    }
+                    println!("{name} players, {nodes} nodes, {its} its ({:.1} processor seconds): {bad} of {} clear answers off by over 10%, worst {:.0}%", time / n as f64, n * hands.len(), worst * 100.0);
                 }
             }
         }
@@ -191,7 +254,7 @@ fn main() {
             }
         }
         _ => {
-            for k in 3..=6 {
+            for k in 3..=8 {
                 for street in 1..=3 {
                     let s = table(k, street, 300, 10000);
                     let ranges: Vec<Range> = (0..k).map(|p| parse_range([OOP, TIGHT, IP][p % 3]).unwrap()).collect();

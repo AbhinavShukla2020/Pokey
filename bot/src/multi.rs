@@ -86,10 +86,6 @@ fn get(a: &AtomicU32) -> f32 {
 fn add(a: &AtomicU32, x: f32) {
     a.store((get(a) + x).to_bits(), Relaxed);
 }
-fn grow(a: &AtomicU32, x: f32, plus: bool) {
-    let v = get(a) + x;
-    a.store((if plus { v.max(0.0) } else { v }).to_bits(), Relaxed);
-}
 fn zeros(n: usize) -> impl Iterator<Item = AtomicU32> {
     (0..n).map(|_| AtomicU32::new(0))
 }
@@ -132,8 +128,16 @@ fn top(reg: &[AtomicU32], width: usize, na: usize, rows: usize) -> Vec<f32> {
 
 /// Deals per iteration. They share a runout; the opponents' hands are drawn afresh for each. Every
 /// extra deal costs little, because the betting is walked once for all of them.
-const DEALS: usize = 32;
-type Weights = [f32; DEALS];
+const DEALS: usize = 16;
+
+/// How likely the opponents are to have come this far, deal by deal.
+#[derive(Clone, Copy)]
+struct Weights {
+    deal: [f32; DEALS],
+    /// Lines less likely than this are followed only now and then, with more weight when they are.
+    /// That keeps the work bounded however many players there are.
+    least: f32,
+}
 
 /// Sampled deals, seen by the player being trained.
 struct Run {
@@ -141,10 +145,6 @@ struct Run {
     /// Weight of this iteration in regrets and in the average.
     t: f32,
     g: f32,
-    plus: bool,
-    own_avg: bool,
-    floor: f32,
-    cut: f32,
     learn: bool,
     /// Per hand that does not clash with the runout: its row on each street from the root, and its weight.
     rows: Vec<Vec<u32>>,
@@ -164,7 +164,7 @@ impl Run {
     /// Adds up, per hand, the weight of the deals it fits into, times `x`.
     fn flat(&self, wt: &Weights, x: f32) -> Vec<f32> {
         let mut out = vec![0.0; self.w.len()];
-        for (rank, &w) in self.rank.chunks_exact(self.w.len()).zip(wt).filter(|x| *x.1 > 0.0) {
+        for (rank, &w) in self.rank.chunks_exact(self.w.len()).zip(&wt.deal).filter(|x| *x.1 > 0.0) {
             out.iter_mut().zip(rank).for_each(|(o, &r)| *o += if r >= 0.0 { w * x } else { 0.0 });
         }
         out
@@ -191,8 +191,6 @@ const SIZES: [Size; 5] = [
 /// Chance that any hand takes the action we saw, however wrong that is in equilibrium. Without it
 /// nothing would be learned about replying to an unexpected bet.
 const TREMBLE: f32 = 0.02;
-/// Work done however little time there is; a busy machine must not produce a random answer.
-const MIN_ITERS: u32 = 150;
 const MAX_NODES: usize = 6000;
 
 fn options(s: &State, z: &Size, played: bool) -> Vec<Action> {
@@ -302,8 +300,13 @@ impl Multi {
         if self.plain { d } else { tune(k, d) }
     }
 
+    /// Iterations below which answers can be grossly wrong, whatever the clock says.
+    fn floor(&self) -> u32 {
+        tune("min", 150.0) as u32
+    }
+
     fn even(&self) -> Weights {
-        std::array::from_fn(|d| if d < self.deals { 1.0 / self.deals as f32 } else { 0.0 })
+        Weights { deal: std::array::from_fn(|d| if d < self.deals { 1.0 / self.deals as f32 } else { 0.0 }), least: self.knob("least", 0.1) }
     }
 
     pub fn blocks(&self) -> usize {
@@ -325,22 +328,23 @@ impl Multi {
     fn train(&self, bk: &Buckets, who: &[usize], max_iters: u32, limit: Duration, seed: u64) {
         let t0 = Instant::now();
         // Averaging visits the whole tree, so big trees do it less often.
-        let every = (self.avg.len() / 50_000).max(24);
+        let every = (self.avg.len() / 100_000).max(8) as u32;
+        let floor = self.floor();
         (0..rayon::current_num_threads()).into_par_iter().for_each(|j| {
             let mut rng = Rng::new(seed ^ (j as u64 + 1) << 32);
-            for k in 1.. {
+            loop {
                 let t = self.iter.fetch_add(1, Relaxed);
-                if t >= max_iters || (t >= MIN_ITERS && t0.elapsed() >= limit) {
+                if t >= max_iters || (t0.elapsed() >= limit && (t >= floor || t0.elapsed() >= limit * 4)) {
                     self.iter.fetch_sub(1, Relaxed);
                     break;
                 }
                 for &p in who {
                     if let Some(run) = self.sample(bk, p, t as f32 + 1.0, true, &mut rng) {
-                        self.walk(0, &run, &self.even(), &vec![1.0; run.w.len()], &mut rng);
+                        self.walk(0, &run, &self.even(), &mut rng);
                     }
                     // Averages are taken over the whole street tree at once, so they carry no
                     // sampling noise. That is slow, hence only now and then.
-                    if k % every == 0 {
+                    if t % every == every - 1 {
                         let reach = vec![(t as f32 + 1.0).powf(tune("g", 1.0)); self.hands[p].len()];
                         self.average(0, p, &reach);
                     }
@@ -351,15 +355,14 @@ impl Multi {
 
     /// Hands for every opponent of `p`, by weight and avoiding `dead` cards; any clash redraws them all,
     /// which keeps the odds right.
-    fn draw(&self, p: usize, dead: u64, layer: Option<&[f32; MAXP]>, rng: &mut Rng) -> Option<([usize; MAXP], u64)> {
+    fn draw(&self, p: usize, dead: u64, rng: &mut Rng) -> Option<([usize; MAXP], u64)> {
         let n = self.base.n as usize;
         let mut pick = [0usize; MAXP];
-        for tries in 0..2000 {
+        for _ in 0..2000 {
             let mut used = dead;
             let ok = (0..n).filter(|&q| q != p && self.base.is_live(q)).all(|q| {
                 let c = &self.cum[q];
-                let u = match layer { Some(l) if tries == 0 => l[q], _ => rng.f32() };
-                let x = u * c[c.len() - 1];
+                let x = rng.f32() * c[c.len() - 1];
                 pick[q] = c.partition_point(|&y| y <= x).min(c.len() - 1);
                 let h = self.hands[q][pick[q]].cards;
                 let free = used & h == 0;
@@ -377,7 +380,7 @@ impl Multi {
         let n = self.base.n as usize;
         // The first deal picks the runout, so runouts come up as often as they should; the other
         // deals are drawn given that runout.
-        let mut deals = vec![self.draw(p, mask(&self.board), None, rng)?];
+        let mut deals = vec![self.draw(p, mask(&self.board), rng)?];
         let mut board = self.board.clone();
         let mut used = mask(&board) | deals[0].1;
         while board.len() < 5 {
@@ -388,17 +391,8 @@ impl Multi {
             }
         }
         let full = mask(&board);
-        // Spread each opponent's hands evenly over their range from deal to deal.
-        let mut layers = [[0.0; MAXP]; DEALS];
-        for q in 0..n {
-            let mut order: [u8; DEALS] = std::array::from_fn(|d| d as u8);
-            rng.partial_shuffle(&mut order[..self.deals], self.deals);
-            (0..self.deals).for_each(|d| layers[d][q] = (order[d] as f32 + rng.f32()) / self.deals as f32);
-        }
-        let strat = self.knob("strat", 0.0) > 0.0;
         while deals.len() < self.deals {
-            let l = deals.len();
-            deals.push(self.draw(p, full, strat.then(|| &layers[l]), rng)?);
+            deals.push(self.draw(p, full, rng)?);
         }
         let root = self.board.len();
         let live: Vec<usize> = (0..n).filter(|&q| q != p && self.base.is_live(q)).collect();
@@ -417,6 +411,9 @@ impl Multi {
             let row = bk.row(&board[..len]);
             let s = len - root;
             class[s] = public_class(&board[..len - 1], board[len - 1]) as u64;
+            if s == 2 && self.knob("hist", 0.0) > 0.0 {
+                class[2] += 4 * (1 + class[1]);
+            }
             let of = |h: &Hand| {
                 let (a, b) = COMBOS[h.combo];
                 row.get(a, b) as u32
@@ -443,7 +440,7 @@ impl Multi {
             live.iter().for_each(|&q| st[q] = rank_of(st[q]) as u32);
         }
         let w = mine.iter().map(|x| x.1.w).collect();
-        Some(Run { p, t: if self.plain { 1.0 } else { t.powf(self.knob("a", 1.0)) }, g: t.powf(self.knob("g", 1.0)), plus: self.knob("plus", 0.0) > 0.0, own_avg: self.knob("own", 0.0) > 0.0, floor: self.knob("floor", 1.0), cut: self.knob("cut", 0.3), learn, rows, w, rank, foe, strength, class })
+        Some(Run { p, t: if self.plain { 1.0 } else { t.powf(self.knob("a", 1.0)) }, g: t.powf(self.knob("g", 1.0)), learn, rows, w, rank, foe, strength, class })
     }
 
     /// Regret matching over `na` actions for one row.
@@ -473,20 +470,23 @@ impl Multi {
         Self::matched(&self.regret[n.at..], w, na, row, out);
     }
 
-    /// Follows every action an opponent takes with a chance of at least `cut`, and rarer ones now and
-    /// then with their weight raised to match. Costs more than following one, and is far less noisy.
+    /// Follows every action an opponent may take, or, once a line has become unlikely, some of them with
+    /// their weight raised to match. Costs more than following a single one, and is far less noisy.
     fn each(
-        sig: &[[f32; 16]; DEALS], na: usize, wt: &Weights, cut: f32, real: Option<usize>, m: usize, rng: &mut Rng,
+        sig: &[[f32; 16]; DEALS], na: usize, wt: &Weights, real: Option<usize>, m: usize, rng: &mut Rng,
         go: &mut dyn FnMut(usize, &Weights, &mut Rng) -> Vec<f32>,
     ) -> Vec<f32> {
-        let total = wt.iter().sum::<f32>().max(1e-30);
+        let total: f32 = wt.deal.iter().sum();
         let mut out = vec![0.0; m];
         for a in 0..na {
-            let q = sig.iter().zip(wt).map(|(s, w)| s[a] * w).sum::<f32>() / total;
+            let w: f32 = sig.iter().zip(&wt.deal).map(|(s, w)| s[a] * w).sum();
+            if w <= 0.0 {
+                continue;
+            }
             // The line really played is always followed: its answers are what we are here for.
-            let keep = if real == Some(a) { 1.0 } else { (q / cut).min(1.0) };
-            if q > 0.0 && (keep >= 1.0 || rng.f32() < keep) {
-                let v = go(a, &std::array::from_fn(|d| wt[d] * sig[d][a] / keep), rng);
+            let (keep, least) = if real == Some(a) { (1.0, wt.least * w / total) } else { ((w / wt.least).min(1.0), wt.least) };
+            if keep >= 1.0 || rng.f32() < keep {
+                let v = go(a, &Weights { deal: std::array::from_fn(|d| wt.deal[d] * sig[d][a] / keep), least }, rng);
                 out.iter_mut().zip(&v).for_each(|(o, v)| *o += v);
             }
         }
@@ -494,17 +494,17 @@ impl Multi {
     }
 
     /// Values of all our hands at a street node, summed over the deals by weight.
-    fn walk(&self, id: usize, r: &Run, wt: &Weights, reach: &[f32], rng: &mut Rng) -> Vec<f32> {
+    fn walk(&self, id: usize, r: &Run, wt: &Weights, rng: &mut Rng) -> Vec<f32> {
         let n = &self.nodes[id];
         let na = n.acts.len();
-        let next = |a: usize, wt: &Weights, reach: &[f32], rng: &mut Rng| match &n.kids[a] {
-            Kid::Node(k) => self.walk(*k, r, wt, reach, rng),
-            Kid::Leave(s) => self.leave(s, r, wt, reach, rng),
+        let next = |a: usize, wt: &Weights, rng: &mut Rng| match &n.kids[a] {
+            Kid::Node(k) => self.walk(*k, r, wt, rng),
+            Kid::Leave(s) => self.leave(s, r, wt, rng),
         };
         if n.player != r.p {
             let mut sig = [[0.0; 16]; DEALS];
             let real = n.real.filter(|_| r.learn);
-            for (d, sig) in sig.iter_mut().enumerate().filter(|x| wt[x.0] > 0.0) {
+            for (d, sig) in sig.iter_mut().enumerate().filter(|x| wt.deal[x.0] > 0.0) {
                 self.play(n, r.foe[d][n.player][0] as usize, r.learn, sig);
                 // Our own past play is known, so nobody may count on it going wrong.
                 if let Some(real) = real.filter(|_| n.lock.is_none()) {
@@ -512,23 +512,18 @@ impl Multi {
                     sig[real] += TREMBLE;
                 }
             }
-            return Self::each(&sig, na, wt, r.cut, real, r.w.len(), rng, &mut |a, wt, rng| next(a, wt, reach, rng));
+            return Self::each(&sig, na, wt, real, r.w.len(), rng, &mut |a, wt, rng| next(a, wt, rng));
         }
         let w = self.hands[r.p].len();
         let mut sig = [0.0; 16];
-        let mut down = vec![vec![0.0; reach.len()]; na];
-        for (j, &row) in r.rows[0].iter().enumerate() {
-            self.play(n, row as usize, r.learn, &mut sig);
-            (0..na).for_each(|a| down[a][j] = reach[j] * sig[a]);
-        }
-        let vals: Vec<Vec<f32>> = (0..na).map(|a| next(a, wt, &down[a], rng)).collect();
+        let vals: Vec<Vec<f32>> = (0..na).map(|a| next(a, wt, rng)).collect();
         let mut out = vec![0.0; r.w.len()];
         for (j, &row) in r.rows[0].iter().enumerate() {
             let row = row as usize;
             self.play(n, row, r.learn, &mut sig);
             out[j] = (0..na).map(|a| sig[a] * vals[a][j]).sum();
             if r.learn && n.lock.is_none() {
-                (0..na).for_each(|a| grow(&self.regret[n.at + a * w + row], r.t * (vals[a][j] - out[j]), r.plus));
+                (0..na).for_each(|a| add(&self.regret[n.at + a * w + row], r.t * (vals[a][j] - out[j])));
             }
         }
         out
@@ -544,9 +539,9 @@ impl Multi {
         let lose = -s.total[p] as f32;
         let pot = s.pot() as f32;
         let pot = pot - self.rake.of(pot);
-        for (d, rank) in r.rank.chunks_exact(m).enumerate().filter(|x| wt[x.0] > 0.0) {
+        for (d, rank) in r.rank.chunks_exact(m).enumerate().filter(|x| wt.deal[x.0] > 0.0) {
             let st = &r.strength[d];
-            let w = wt[d];
+            let w = wt.deal[d];
             if level {
                 let best = foes.iter().map(|&q| st[q]).max().unwrap();
                 let tie = foes.iter().filter(|&&q| st[q] == best).count();
@@ -570,7 +565,7 @@ impl Multi {
     }
 
     /// Values once the betting on the street is over.
-    fn leave(&self, s: &State, r: &Run, wt: &Weights, reach: &[f32], rng: &mut Rng) -> Vec<f32> {
+    fn leave(&self, s: &State, r: &Run, wt: &Weights, rng: &mut Rng) -> Vec<f32> {
         let p = r.p;
         if !s.is_live(p) {
             return r.flat(wt, -s.total[p] as f32);
@@ -587,55 +582,48 @@ impl Multi {
             t
         };
         if na == 1 {
-            return self.leave(&after(0), r, wt, reach, rng);
+            return self.leave(&after(0), r, wt, rng);
         }
         let block = self.block(s, key(s, &menu), r.class[depth], na);
         let who = s.to_act as usize;
         if who != p {
             let mut sig = [[0.0; 16]; DEALS];
-            for (d, sig) in sig.iter_mut().enumerate().filter(|x| wt[x.0] > 0.0) {
+            for (d, sig) in sig.iter_mut().enumerate().filter(|x| wt.deal[x.0] > 0.0) {
                 let row = r.foe[d][who][depth] as usize;
                 if !r.learn {
                     let none = (0..na).all(|a| get(&block[a * K + row]) == 0.0);
-                    self.met[0].fetch_add((wt[d] * 1e6) as u64, Relaxed);
-                    self.met[1].fetch_add((wt[d] * none as u8 as f32 * 1e6) as u64, Relaxed);
+                    self.met[0].fetch_add((wt.deal[d] * 1e6) as u64, Relaxed);
+                    self.met[1].fetch_add((wt.deal[d] * none as u8 as f32 * 1e6) as u64, Relaxed);
                 }
                 Self::matched(&block, K, na, row, sig);
-                if r.learn && !r.own_avg {
-                    (0..na).for_each(|a| add(&block[(na + a) * K + row], r.g * wt[d] * sig[a]));
+                if r.learn {
+                    (0..na).for_each(|a| add(&block[(na + a) * K + row], r.g * wt.deal[d] * sig[a]));
                 }
             }
-            return Self::each(&sig, na, wt, r.cut, None, r.w.len(), rng, &mut |a, wt, rng| self.leave(&after(a), r, wt, reach, rng));
+            return Self::each(&sig, na, wt, None, r.w.len(), rng, &mut |a, wt, rng| self.leave(&after(a), r, wt, rng));
         }
-        let mut table = [[0.0f32; 8]; K];
-        table.iter_mut().enumerate().for_each(|(b, t)| Self::matched(&block, K, na, b, t));
-        let vals: Vec<Vec<f32>> = (0..na)
-            .map(|a| {
-                let down: Vec<f32> = reach.iter().zip(&r.rows[depth]).map(|(x, &b)| x * table[b as usize][a]).collect();
-                self.leave(&after(a), r, wt, &down, rng)
-            })
-            .collect();
-        if r.learn && r.own_avg && !self.hold {
-            let sum: f32 = wt.iter().sum();
-            let mut held = [0.0f32; K];
-            r.rows[depth].iter().zip(reach).zip(&r.w).for_each(|((&b, x), w)| held[b as usize] += x * w);
-            for b in (0..K).filter(|&b| held[b] > 0.0) {
-                (0..na).for_each(|a| add(&block[(na + a) * K + b], r.g * sum * held[b] * table[b][a]));
+        let vals: Vec<Vec<f32>> = (0..na).map(|a| self.leave(&after(a), r, wt, rng)).collect();
+        let rows = &r.rows[depth][..r.w.len()];
+        // Strategy by action, then row.
+        let mut sig = vec![0.0f32; na * K];
+        let mut sum = [0.0f32; K];
+        for (a, sig) in sig.chunks_exact_mut(K).enumerate() {
+            for ((x, sum), reg) in sig.iter_mut().zip(&mut sum).zip(&block[a * K..][..K]) {
+                *x = get(reg).max(0.0);
+                *sum += *x;
             }
         }
-        let mut out = vec![0.0; r.w.len()];
-        let mut reg = vec![0.0f32; na * K];
-        for (j, &b) in r.rows[depth].iter().enumerate() {
-            let sig = &table[b as usize];
-            out[j] = (0..na).map(|a| sig[a] * vals[a][j]).sum();
-            if r.learn && !self.hold {
-                // Hands sharing a row count in proportion to how often they are held.
-                (0..na).for_each(|a| reg[a * K + b as usize] += r.w[j] * reach[j].max(r.floor) * (vals[a][j] - out[j]));
-            }
+        let mut out = vec![0.0; rows.len()];
+        for (sig, v) in sig.chunks_exact_mut(K).zip(&vals) {
+            sig.iter_mut().zip(&sum).for_each(|(x, &sum)| *x = if sum > 0.0 { *x / sum } else { 1.0 / na as f32 });
+            out.iter_mut().zip(v).zip(rows).for_each(|((o, v), &b)| *o += v * sig[b as usize]);
         }
         if r.learn && !self.hold {
-            for (x, d) in block.iter().zip(&reg).filter(|x| *x.1 != 0.0) {
-                grow(x, r.t * d, r.plus);
+            for (a, v) in vals.iter().enumerate() {
+                // Hands sharing a row count in proportion to how often they are held.
+                let mut reg = [0.0f32; K];
+                out.iter().zip(v).zip(rows).zip(&r.w).for_each(|(((o, v), &b), w)| reg[b as usize] += w * (v - o));
+                block[a * K..][..K].iter().zip(&reg).filter(|x| *x.1 != 0.0).for_each(|(x, d)| add(x, r.t * d));
             }
         }
         out
@@ -747,7 +735,7 @@ impl Multi {
                 for _ in 0..samples / 64 {
                     let Some(r) = self.sample(bk, p, 1.0, false, &mut rng) else { continue };
                     let sum = |v: Vec<f32>| v.iter().zip(&r.w).map(|(v, w)| (v * w) as f64).sum::<f64>();
-                    v += sum(self.walk(0, &r, &self.even(), &vec![1.0; r.w.len()], &mut rng));
+                    v += sum(self.walk(0, &r, &self.even(), &mut rng));
                     w += sum(r.flat(&self.even(), 1.0));
                 }
                 (v, w)
@@ -788,7 +776,7 @@ impl Multi {
             plain: true,
             met: Default::default(),
         };
-        let samples = 1 << 14;
+        let samples = 1 << 12;
         // Everyone's average play first, then the same deals after the attacker has trained.
         let before = best.value(bk, p, samples, seed ^ 5);
         let mine: Vec<usize> = (0..best.nodes.len()).filter(|&i| best.nodes[i].player == p).collect();
@@ -909,7 +897,7 @@ mod tests {
             let Some(r) = m.sample(&bk, 2, 1.0, false, &mut rng) else { continue };
             n += 1;
             let Kid::Leave(k) = &m.nodes[0].kids[call] else { panic!() };
-            sum += m.leave(k, &r, &m.even(), &[1.0], &mut rng)[0] as f64;
+            sum += m.leave(k, &r, &m.even(), &mut rng)[0] as f64;
         }
         assert!((sum / n as f64 - ev).abs() < 60.0, "{} vs {ev}", sum / n as f64);
     }
