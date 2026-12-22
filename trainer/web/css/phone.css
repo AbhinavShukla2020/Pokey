@@ -70,6 +70,11 @@ body:has(.pr-menu:not([hidden])){overflow:hidden}}
 @container (max-width:480px) and (min-height:341px){.full:not(.many) .theirs .card.back{--w:calc(var(--pl)*1.5)}
 .full.full:not(.many):has(.board .card) .bet.mid{top:63.5%!important}.full.full:not(.many):has(.board .card) .bet.high.left{left:34.5%!important}.full.full:not(.many):has(.board .card) .bet.high.right{left:65.5%!important}.full.full:not(.many):has(.board .card) .bet.low{top:min(72%,calc(100cqh - var(--up) - 17px))!important}
 .full.full:not(.many):has(.board .card) .bet:is(.mid,.low).left{left:21%!important;transform:translate(0,-50%)}.full.full:not(.many):has(.board .card) .bet:is(.mid,.low).right{left:79%!important;transform:translate(-100%,-50%)}}
+/* on a large phone on its side there is room next to the player's cards and next to the pot */
+@container (min-width:440px) and (max-width:480px) and (min-height:341px){.full.full.full:not(.many):has(.board .card) .bet.mid{top:56%!important}.full.full.full:not(.many) .bet.low{top:72%!important}
+.full.full.full:not(.many) .bet.low.left{left:21%!important;transform:translate(0,-50%)}.full.full.full:not(.many) .bet.low.right{left:79%!important;transform:translate(-100%,-50%)}
+.full.full.full:not(.many) .bet.me{left:calc(50% + var(--w2) + 7px)!important;top:calc(98.4cqh - 45px)!important;transform:translate(0,-50%)}
+.full.full.full:not(.many) .seat.top .button{left:calc(var(--chip)*-1.1);right:auto;bottom:17px}.full.full.full:not(.many) .seat.top.right .button{left:auto;right:calc(var(--chip)*-1.1)}}
 @container (max-width:385px){.full:not(.many) .seat:not(.hero) .plate{padding-inline:6px;min-width:0}:is(.pr:not(.done),.playstage) .full:not(.many)>*{--w2:min(12.6cqw,16cqh)}}
 /* answered, the small table: bets in one row across the top, then the pot, then the player's cards */
 @container (max-width:480px) and (max-height:260px){
