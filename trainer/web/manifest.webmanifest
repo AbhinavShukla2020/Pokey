@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "Pokey poker trainer",
+  "short_name": "Pokey",
+  "description": "Practise no-limit hold'em against a solver.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0a2a20",
+  "theme_color": "#0a2a20",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

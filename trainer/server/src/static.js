@@ -95,7 +95,7 @@ export function statics(root) {
     res.setHeader("Vary", "Accept-Encoding");
     // Always ask whether the copy is current: an answer of "yes" costs almost nothing, and a
     // stale mix of modules would break the app. The service worker keeps launches instant.
-    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
     if (String(req.headers["if-none-match"] || "").split(",").some((t) => t.trim().replace(/^W\//, "") === `"${hash}"`)) {
       res.writeHead(304).end();
       return true;

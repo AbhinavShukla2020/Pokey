@@ -66,8 +66,7 @@ async function route() {
 function shell() {
   const foot = h("div.foot");
   const draw = () => {
-    const s = store.status;
-    fill(foot, h("span", s.state === "starting" ? "Opening your account" : s.where === "device" ? "Saved on this device" : s.state === "offline" ? "Offline, will sync later" : "Synced to your account"));
+    fill(foot, h("span", store.statusText()));
   };
   draw();
   store.watch(draw);

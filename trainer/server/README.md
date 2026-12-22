@@ -1,0 +1,107 @@
+# Pokey server
+
+Serves the trainer, keeps accounts and history, and passes tutor questions to Claude. One Node process and one SQLite
+file. Needs Node 22.13 or newer.
+
+## Run it on this computer
+
+    cd trainer/server
+    npm install
+    npm start
+
+Open http://localhost:8080. Only this computer can reach it. Accounts and history are kept in `trainer/server/data`.
+
+Everything except the tutor works like this. For the tutor, give the server access to the Claude API once, then start it again:
+
+    ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+
+`ant auth login` opens a browser and signs in to a Claude Console account, which is separate from claude.ai. API use is
+billed to that Console organization. If you use a key, put `ANTHROPIC_API_KEY=...` in `trainer/server/.env`; git ignores
+that file. The key stays on the server and is never sent to the browser.
+
+## Use it from a phone on the same Wi-Fi
+
+    HOST=0.0.0.0 INVITE_CODE=pick-a-word npm start
+    ipconfig getifaddr en0      # this Mac's address, for example 192.168.1.20 (on Linux: hostname -I)
+
+Open `http://192.168.1.20:8080` on the phone, with your own number. If macOS asks whether Node may accept incoming
+connections, allow it. Create the account with the invite code on one device and sign in with it on the other.
+
+What plain `http` to an address other than localhost cannot do:
+
+* **No offline use.** Browsers only run service workers over https or on localhost. The app can still be added to the
+  home screen, but it opens only while the server is in reach.
+* **No secure cookies.** Your password and sign-in cross the Wi-Fi unencrypted. Do this at home, not on shared networks.
+
+For both, put the server behind https, as below.
+
+## Put it on a host
+
+Any host that runs a container with a persistent volume and gives it an https address will do. From the `trainer` folder:
+
+    docker build -f server/Dockerfile -t pokey .
+    docker run -d --name pokey -p 127.0.0.1:8080:8080 -v pokey-data:/data --env-file server/.env pokey
+
+On a hosting service:
+
+1. Build from `server/Dockerfile` with the `trainer` folder as the build context.
+2. Mount a persistent volume at `/data`. Without it, every deploy deletes all accounts. The process runs as user 1000,
+   which must be able to write there.
+3. Run exactly one copy. The database belongs to one process, and rate limits are counted in its memory.
+4. Send https traffic to port 8080, or set `PORT`. The health check is `/healthz`. Answers from the tutor are streamed,
+   so allow requests of at least 5 minutes and do not buffer responses.
+5. Set these:
+
+       PUBLIC_ORIGIN=https://pokey.example.com
+       TRUST_PROXY=1
+       INVITE_CODE=a-long-random-word
+       ANTHROPIC_API_KEY=...            in the host's secret store
+
+Without `PUBLIC_ORIGIN` or `TRUST_PROXY`, sign-in at a domain name is refused. After your own accounts exist,
+`SIGNUPS=closed` is safer still: every account can spend your Claude credit, up to the daily limits below.
+
+Then open the address on the phone and add it to the home screen: in Safari, Share, then Add to Home Screen; in Chrome,
+the three-dot menu, then Add to home screen or Install app.
+
+## Settings
+
+| variable | default | |
+|---|---|---|
+| `HOST` | `127.0.0.1` | Address to listen on. `0.0.0.0` opens it to the network (set in the container). |
+| `PORT` | `8080` | |
+| `DATA_DIR` | `trainer/server/data` | Folder for the database. `/data` in the container. |
+| `WEB_DIR` | `trainer/web` | The app's files. |
+| `PUBLIC_ORIGIN` | | The https address people open. Used to refuse requests from other sites and to mark cookies Secure. |
+| `TRUST_PROXY` | off | `1` only behind a proxy that sets `X-Forwarded-For` and `X-Forwarded-Host` itself. The last address in `X-Forwarded-For` is taken as the visitor; if off behind a proxy, all visitors share one rate limit. |
+| `SIGNUPS` | open | `closed` stops new accounts. |
+| `INVITE_CODE` | | New accounts need this code. Several can be separated by commas. |
+| `MAX_USER_MB` | `50` | History kept per account. |
+| `TUTOR` | on | `off` turns the tutor off even when there are credentials. |
+| `TUTOR_DAILY_REQUESTS` | `200` | Per account and UTC day. |
+| `TUTOR_DAILY_TOKENS` | `1000000` | Per account and UTC day, counted as input tokens at full price (output counts five times, cached input a twentieth). At the listed $4 per million that is about $4 a day at most, plus the answer that crosses the line. |
+| `TUTOR_MAX_TOKENS` | `16000` | Longest answer, thinking included. |
+
+`npm start` also reads these from `trainer/server/.env`.
+
+## The tutor and your data
+
+Questions go to Claude Opus 5.6 (`claude-opus-5-6`) with the hand, the solver's numbers and the chat. That model requires
+Anthropic to keep requests for 30 days; an organization with zero data retention gets errors unless Anthropic has approved it.
+When a safety check declines a question, Anthropic's API automatically has another Claude model answer it (`fallbacks` in
+`src/tutor.js`). Email addresses and passwords are never sent.
+
+## Looking after it
+
+* **Backup:** stop the server and copy the whole data folder. To restore, put it back. Devices then send up anything
+  the older copy lacks.
+* **Forgotten password:** there is no reset by email. Run `npm run set-password -- ana@example.com` in `trainer/server`; in the
+  container, `docker exec -it pokey node src/set-password.js ana@example.com`.
+* **Updating the app:** replace the files and restart. Installed apps fetch the new version in the background and use it the next time they are opened.
+
+## Tests
+
+    npm test
+    NODE_PATH=<folder with playwright>/node_modules node test/browser.mjs [folder for screenshots]
+
+The second one drives a real browser through sign-up, sync between two devices, offline use, updates and changing
+accounts. Neither calls Claude.

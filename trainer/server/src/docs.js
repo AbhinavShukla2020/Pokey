@@ -27,6 +27,7 @@ export function docs(db, { maxDocBytes, maxUserBytes, maxUserDocs, syncPageBytes
         const old = db.q("SELECT at, length(CAST(body AS BLOB)) AS size FROM docs WHERE user = ? AND kind = ? AND id = ?").get(user, kind, id);
         if (old && old.at >= doc.at) return { kept: false };
         const u = db.q("SELECT seq, bytes, ndocs FROM users WHERE id = ?").get(user);
+        if (!u) throw new DocError(401, "Sign in first.", "signed_out"); // deleted while this was on its way
         const bytes = u.bytes + size - (old?.size || 0);
         const n = u.ndocs + (old ? 0 : 1);
         // Shrinking and deleting always work, so a full account can be tidied.

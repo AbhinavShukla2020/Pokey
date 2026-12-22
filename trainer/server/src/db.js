@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 export function openDb(file) {
-  if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true });
+  if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(file);
   db.exec(`
     PRAGMA journal_mode = WAL;

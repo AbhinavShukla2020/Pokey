@@ -1,0 +1,157 @@
+// Keeps the whole app on the device, so it opens at once and without a connection.
+//
+// The server lists its files with a fingerprint each (precache.json). Files are stored once per
+// fingerprint, so an update fetches only what changed. A page is served from one list from start
+// to finish; a newer list, once complete, is used from the next launch. That way modules of two
+// versions never meet. Accounts, sync and the tutor (api/) never come near the cache.
+
+const BASE = new URL(self.registration.scope).pathname;
+const FILES = "pokey-files";
+const LISTS = "pokey-lists";
+const FONTS = "pokey-fonts";
+const FONT_HOSTS = new Set(["https://fonts.googleapis.com", "https://fonts.gstatic.com"]);
+const NEVER = /^(api\/|precache\.json$|healthz$|sw\.js$)/;
+
+const at = (p) => new URL(p, self.registration.scope).href;
+const fileKey = (path, print) => at(`${path}?print=${print}`);
+const listKey = (version) => at(`list/${version}`);
+const pageKey = (id) => at(`page/${id}`);
+
+/* Lists */
+
+const known = new Map(); // version -> Map(path -> fingerprint)
+async function listOf(version) {
+  if (!version) return null;
+  if (!known.has(version)) {
+    const r = await (await caches.open(LISTS)).match(listKey(version));
+    if (!r) return null;
+    const l = await r.json();
+    known.set(version, new Map([...l.shell, ...l.flops].map(([p, print]) => [p, print])));
+  }
+  return known.get(version);
+}
+async function note(key) {
+  const r = await (await caches.open(LISTS)).match(key);
+  return r ? r.text() : "";
+}
+const newest = () => note(at("newest"));
+
+async function print(buf) {
+  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", buf));
+  return btoa(String.fromCharCode(...d)).replace(/\+/g, "-").replace(/\//g, "_").slice(0, 22);
+}
+/** Fetch one file and store it, but only if it is the version asked for. */
+async function store(path, want) {
+  const r = await fetch(at(path), { cache: "no-cache", credentials: "same-origin" });
+  if (!r.ok) throw new Error(`${path}: ${r.status}`);
+  const buf = await r.arrayBuffer();
+  if ((await print(buf)) !== want) throw new Error(`${path} changed while updating`);
+  // The stored bytes are already unpacked, so only the type is carried over.
+  await (await caches.open(FILES)).put(fileKey(path, want), new Response(buf, { headers: { "Content-Type": r.headers.get("Content-Type") || "application/octet-stream" } }));
+}
+
+/** Bring the newest version onto the device. Fails as a whole, leaving the present one in use. */
+let updating;
+const update = () => (updating ??= fetchNewest().finally(() => (updating = null)));
+async function fetchNewest() {
+  const r = await fetch(at("precache.json"), { cache: "no-store" });
+  if (!r.ok) throw new Error("No file list");
+  const text = await r.text();
+  const list = JSON.parse(text);
+  if (list.version === (await newest())) return;
+  const files = await caches.open(FILES);
+  const todo = [];
+  for (const [path, want] of list.shell) if (!(await files.match(fileKey(path, want)))) todo.push([path, want]);
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    for (let f; (f = todo.pop()); ) await store(...f);
+  }));
+  const lists = await caches.open(LISTS);
+  await lists.put(listKey(list.version), new Response(text));
+  await lists.put(at("newest"), new Response(list.version));
+  await tidy();
+  await fonts(list).catch(() => {}); // the app works with the system's own fonts too
+}
+
+/** Drop lists no open page uses, and then files on no list. */
+async function tidy() {
+  const lists = await caches.open(LISTS);
+  const open = new Set((await self.clients.matchAll({ includeUncontrolled: true, type: "all" })).map((c) => pageKey(c.id)));
+  const keep = new Set([await newest()]);
+  const keys = (await lists.keys()).map((k) => k.url);
+  for (const k of keys.filter((k) => k.startsWith(at("page/")))) {
+    // A page that is just opening is not among the clients yet, but `started` knows it.
+    if (open.has(k) || started.has(k.slice(at("page/").length))) keep.add(await note(k));
+    else await lists.delete(k);
+  }
+  for (const k of keys.filter((k) => k.startsWith(at("list/")))) if (!keep.has(k.slice(at("list/").length))) await lists.delete(k);
+  const wanted = new Set();
+  for (const v of keep) for (const [p, x] of (await listOf(v)) || []) wanted.add(fileKey(p, x));
+  const files = await caches.open(FILES);
+  for (const k of await files.keys()) if (!wanted.has(k.url)) await files.delete(k);
+}
+
+/** The first visit loads its fonts before this worker is in charge, so fetch the Latin ones here. */
+async function fonts(list) {
+  const page = list.shell.find(([p]) => p === "index.html");
+  const html = page && (await (await (await caches.open(FILES)).match(fileKey(...page)))?.text());
+  const href = html?.match(/https:\/\/fonts\.googleapis\.com\/[^"']+/)?.[0].replace(/&amp;/g, "&");
+  if (!href) return;
+  const css = await (await font(href)).text();
+  const latin = css.split("/*").filter((b) => /^ latin \*\//.test(b)).flatMap((b) => b.match(/https:\/\/fonts\.gstatic\.com\/[^)"']+/g) || []);
+  await Promise.all([...new Set(latin)].map(font));
+}
+async function font(url) {
+  const cache = await caches.open(FONTS);
+  const hit = await cache.match(url);
+  if (hit) return hit;
+  const r = await fetch(url, { mode: "cors", credentials: "omit" });
+  if (r.ok) await cache.put(url, r.clone());
+  return r;
+}
+
+/* Answering */
+
+/** Which list a page or worker was started with. */
+const started = new Map();
+async function versionFor(id) {
+  if (!id) return newest();
+  if (!started.has(id)) started.set(id, (await note(pageKey(id))) || (await newest()));
+  return started.get(id);
+}
+async function remember(id, version) {
+  if (!id || !version) return;
+  started.set(id, version);
+  await (await caches.open(LISTS)).put(pageKey(id), new Response(version));
+}
+
+async function answer(e, path) {
+  const launch = e.request.mode === "navigate";
+  const version = launch ? await newest() : await versionFor(e.clientId);
+  if (e.resultingClientId) await remember(e.resultingClientId, version); // a new page, or a worker of this one
+  const want = (await listOf(version))?.get(path);
+  if (!want) return fetch(e.request);
+  const files = await caches.open(FILES);
+  const hit = await files.match(fileKey(path, want));
+  if (hit) return hit;
+  // A solved flop, stored the first time it is opened, or a file the browser threw away.
+  try {
+    await store(path, want);
+    return await files.match(fileKey(path, want));
+  } catch {
+    return fetch(e.request);
+  }
+}
+
+self.addEventListener("install", (e) => e.waitUntil(update().then(() => self.skipWaiting())));
+self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener("message", (e) => e.data === "update" && e.waitUntil(update().catch(() => {})));
+self.addEventListener("fetch", (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== "GET") return;
+  if (FONT_HOSTS.has(url.origin)) return e.respondWith(font(url.href).catch(() => Response.error()));
+  if (url.origin !== location.origin || !url.pathname.startsWith(BASE)) return;
+  const path = decodeURIComponent(url.pathname.slice(BASE.length)) || "index.html";
+  if (NEVER.test(path)) return;
+  e.respondWith(answer(e, path));
+  if (e.request.mode === "navigate") e.waitUntil(update().catch(() => {}));
+});

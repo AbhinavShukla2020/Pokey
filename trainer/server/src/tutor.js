@@ -118,6 +118,7 @@ export function tutor(db, cfg, client) {
     let late = false;
     const gone = () => stop.abort();
     res.once("close", gone);
+    if (res.destroyed || res.closed) gone(); // left while the question was still arriving
     // Claude can think for a while before the first word; the comments keep proxies from hanging up.
     const beat = setInterval(() => res.destroyed || res.write(": thinking\n\n"), 15000);
     const limit = setTimeout(() => ((late = true), stop.abort()), cfg.maxMillis);

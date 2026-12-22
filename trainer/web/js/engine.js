@@ -16,13 +16,20 @@ function start(files) {
     wait.delete(m.id);
     m.error ? p.rej(new Error(m.error)) : p.res(m.res);
   };
-  w.onerror = (e) => up.rej(new Error(e.message || "the solver could not start"));
+  let broken;
+  w.onerror = (e) => {
+    broken = new Error(e.message || "the solver could not start");
+    up.rej(broken);
+    wait.forEach((p) => p.rej(broken));
+    wait.clear();
+  };
   const at = (f) => new URL("../data/" + f, import.meta.url).href;
   w.postMessage({ boot: true, wasm: at("engine.wasm"), preflop: files.preflop && at("preflop.bin") });
   return {
     ready,
     call: (req, onProgress) =>
       new Promise((res, rej) => {
+        if (broken) return rej(broken);
         wait.set(++id, { res, rej, onProgress });
         w.postMessage({ id, req });
       }),
@@ -35,12 +42,22 @@ let heavy;
 export const engine = () => (quick ??= start({ preflop: true }));
 const solver = () => (heavy ??= start({}));
 
+/** What each preflop action is worth, for the common lines ("6|100|f f r2.5" -> [act][class], 0.01 bb). */
+let prices;
+const worth = () =>
+  (prices ??= fetch(new URL("../data/worth.json", import.meta.url)).then((r) => (r.ok ? r.json() : {})).catch(() => ((prices = null), {})));
+
 const memo = new Map();
 /** Preflop decision at the end of a line. Answers are kept, since charts are asked for often. */
 export function preflop(line, opt = {}) {
   const k = JSON.stringify([line, opt]);
   if (!memo.has(k)) {
-    const p = engine().call({ op: "preflop", line, ...opt });
+    const p = Promise.all([engine().call({ op: "preflop", line, ...opt }), opt.big ? {} : worth()]).then(([pf, w]) => {
+      const even = !opt.stacks || opt.stacks.every((x) => x === opt.stacks[0]);
+      const v = even && w[`${pf.seats.length}|${opt.stacks?.[0] ?? opt.stack ?? 100}|${line.join(" ")}`];
+      if (v && v.length === pf.acts?.length) pf.worth = v;
+      return pf;
+    });
     memo.set(k, p);
     p.catch(() => memo.delete(k));
     if (memo.size > 400) memo.delete(memo.keys().next().value);
@@ -52,17 +69,42 @@ export const equity = (req) => engine().call({ op: "equity", ...req });
 /** Only one spot is in the solver at a time; `key` tells callers whether it is still theirs. */
 export const live = { key: null, info: null };
 let chain = Promise.resolve();
+let latest = null; // {key, hear, run} of the newest request while it is under way
 export function solveSpot(key, req, onProgress) {
   if (live.key === key && live.info) return Promise.resolve(live.info);
+  if (live.key === key && latest?.key === key) {
+    latest.hear.push(onProgress);
+    return latest.run;
+  }
   solver().stop();
   live.key = key;
   live.info = null;
-  const run = chain.then(() => solver().call({ op: "solveTo", ...req }, onProgress)).then((r) => {
-    if (live.key === key) live.info = r;
+  const me = { key, hear: [onProgress] };
+  latest = me;
+  me.run = chain.then(() => {
+    if (latest !== me) throw new Error("stopped"); // overtaken while waiting for its turn
+    return solver().call({ op: "solveTo", ...req }, (p) => me.hear.forEach((f) => f?.(p)));
+  }).then((r) => {
+    if (latest === me && live.key === key) live.info = r;
     return r;
+  }).finally(() => {
+    if (latest === me) latest = null;
   });
-  chain = run.catch(() => {});
-  return run;
+  chain = me.run.catch(() => {});
+  return me.run;
 }
-export const solvedNode = (steps) => solver().call({ op: "node", steps });
-export const leanAgainst = (q) => solver().call({ op: "exploit", ...q });
+/** Give up on whatever is being solved; its promise fails with "stopped". */
+export const stopSolve = () => {
+  latest = null;
+  heavy?.stop();
+};
+/** Ask about the spot in the solver. After a failure (it may have crashed) the spot has to be solved again. */
+const ask = (req) => {
+  const { key } = live;
+  return solver().call(req).catch((e) => {
+    if (live.key === key) live.info = null;
+    throw e;
+  });
+};
+export const solvedNode = (steps) => ask({ op: "node", steps });
+export const leanAgainst = (q) => ask({ op: "exploit", ...q });
