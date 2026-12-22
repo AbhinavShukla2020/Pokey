@@ -90,11 +90,36 @@ function recruit() {
   return h;
 }
 
-const within = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("a helper took too long")), ms))]);
+/* A phone freezes the whole page, workers too, while another app is in front, and then lets it go on. That time must not
+   count against a solve or a helper: the solve would end on the spot, far from done. So only time that was lived through
+   is counted, in steps too short to hide a pause. */
+const STEP = 5000; // longer than one step of any solver, also on a slow phone
+function stopwatch() {
+  let spent = 0;
+  let last = performance.now();
+  return () => {
+    const now = performance.now();
+    spent += Math.min(now - last, STEP);
+    last = now;
+    return spent;
+  };
+}
+/** Give `p` this long, not counting time spent frozen: every tick is worth a second, however late it comes. */
+const within = (p, ms) => new Promise((res, rej) => {
+  let left = ms;
+  let t;
+  const tick = () => {
+    if (left <= 0) return rej(new Error("a helper took too long"));
+    t = setTimeout(tick, Math.min(left, 1000));
+    left -= 1000;
+  };
+  tick();
+  p.then(res, rej).finally(() => clearTimeout(t));
+});
 
-/** Solve the flop that has just been set up here together with helpers. `each(result)` is told how it is
+/** Solve the flop that has just been set up here together with helpers, for at most `maxMs` on the stopwatch. `each(result)` is told how it is
     going and may throw to end it. Throws `{lost: true}` if a helper fails; the spot is then half done. */
-async function together(q, target, end, each) {
+async function together(q, target, spentMs, maxMs, each) {
   const lost = (e) => Object.assign(e, { lost: true });
   const safe = (p, ms = 20000) => within(p, ms).catch((e) => { throw lost(e); });
   crew ||= Array.from({ length: wanted() }, recruit);
@@ -124,12 +149,13 @@ async function together(q, target, end, each) {
     const moved = crew.map((h) => h.ask({ help: { op: ADVANCE } }));
     moved.forEach((m) => m.catch(() => {})); // a failure shows with the next request
     const now = performance.now();
-    if (now - told > 400 || i % 8 === 0 || now > end) {
+    const over = spentMs() > maxMs;
+    if (now - told > 400 || i % 8 === 0 || over) {
       told = now;
       const r = call({ op: "more", iters: 0 });
       await safe(Promise.all(moved));
       each(r);
-      if (r.exploit <= target || now > end) return r;
+      if (r.exploit <= target || over) return r;
     }
     // Processors differ in speed and get busy with other things: give everyone what they can manage.
     if ([2, 5, 10].includes(i) || i % 20 === 0) {
@@ -179,13 +205,13 @@ onmessage = async ({ data: m }) => {
     if (m.req.op === "solveTo") {
       // Solve in slices so progress can be shown and a newer request can take over.
       const { target = 0.006, maxMs = 20000, ...q } = m.req;
-      const t0 = performance.now();
+      const spent = stopwatch();
       const info = call({ ...q, op: "solve" });
       let r = { exploit: 1, iters: 0 };
-      const tell = (r) => postMessage({ id: m.id, progress: { ...r, ms: performance.now() - t0, target } });
+      const tell = (r) => postMessage({ id: m.id, progress: { ...r, ms: spent(), target } });
       if (q.board.length === 6 && !alone && typeof Worker === "function" && wanted() > 0) {
         try {
-          r = await together(q, target, t0 + maxMs, (r) => {
+          r = await together(q, target, spent, maxMs, (r) => {
             tell(r);
             if (stopped >= m.id) throw new Error("stopped");
           });
@@ -202,7 +228,7 @@ onmessage = async ({ data: m }) => {
       const step = q.board.length > 8 ? 40 : 8;
       // Flop iterations can be cut anywhere, which keeps slices short on slow phones.
       const ms = q.board.length > 6 ? 1e7 : 400;
-      while (r.exploit > target && performance.now() - t0 < maxMs) {
+      while (r.exploit > target && spent() < maxMs) {
         r = call({ op: "more", iters: step, ms });
         tell(r);
         await new Promise((k) => setTimeout(k));
