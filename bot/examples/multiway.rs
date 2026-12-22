@@ -20,8 +20,12 @@ const TIGHT: &str = "22-JJ,ATs-AQs,A5s,KTs+,QTs+,JTs,T9s,98s,87s,76s,AJo-AQo,KQo
 
 /// Table at the start of `street`, `n` players in for `put` each, everyone `stack` deep.
 fn table(n: usize, street: u8, put: i32, stack: i32) -> State {
-    let mut s = State::new(&vec![stack; n]);
-    s.apply(Action::RaiseTo(put));
+    uneven(&vec![stack; n], street, put)
+}
+
+fn uneven(stacks: &[i32], street: u8, put: i32) -> State {
+    let mut s = State::new(stacks);
+    s.apply(if put > BB { Action::RaiseTo(put) } else { Action::Call });
     while s.street < street {
         s.apply(Action::Call);
     }
@@ -148,8 +152,9 @@ fn main() {
                         let mut deck: Vec<u8> = (0..52).collect();
                         r.partial_shuffle(&mut deck, 5);
                         let board = &deck[..street as usize + 2];
-                        let (put, stack) = [(250, 10000), (900, 10000), (500, 4000)][i % 3];
-                        let s = table(k, street as u8, put, stack);
+                        // Raised, 3-bet, short, limped, and raised with uneven stacks.
+                        let (put, stack) = [(250, 10000), (900, 10000), (500, 4000), (100, 10000), (300, 0)][i % 5];
+                        let s = if stack > 0 { table(k, street as u8, put, stack) } else { uneven(&[10000, 3000, 6000, 1500, 10000, 4000, 8000, 2500][..k], street as u8, put) };
                         let ranges: Vec<Range> = (0..k).map(|p| parse_range([OOP, TIGHT, IP][p % 3]).unwrap()).collect();
                         for (j, &effort_name) in efforts.iter().enumerate() {
                             let t = std::time::Instant::now();
@@ -171,7 +176,7 @@ fn main() {
                             let mean = |f: &dyn Fn(&pokey_bot::multi::Gain) -> f64| g.iter().map(f).sum::<f64>() / k as f64;
                             let x = [mean(&|g| g.total / s.pot() as f64 * 100.0), mean(&|g| g.street / s.pot() as f64 * 100.0), mean(&|g| g.unknown * 100.0), took.as_secs_f64(), g.iter().map(|g| g.total / s.pot() as f64 * 100.0).fold(f64::MIN, f64::max), mean(&|g| g.shared / s.pot() as f64 * 100.0)];
                             (0..6).for_each(|i| sums[j][i] += x[i] / n as f64);
-                            println!("street {street}, {k} players {} spr {:.1}: {its} its in {took:.1?}, gain {:.2}% of pot (worst player {:.2}%; grouping hands as we do {:.2}%; {:.2}% on this street alone), {:.1}% unknown, {} blocks", cards_name(board), (stack - put) as f32 / s.pot() as f32, x[0], x[4], x[5], x[1], x[2], m.blocks());
+                            println!("street {street}, {k} players {} spr {:.1}: {its} its in {took:.1?}, gain {:.2}% of pot (worst player {:.2}%; grouping hands as we do {:.2}%; {:.2}% on this street alone), {:.1}% unknown, {} blocks", cards_name(board), s.stack.iter().max().unwrap().to_owned() as f32 / s.pot() as f32, x[0], x[4], x[5], x[1], x[2], m.blocks());
                         }
                     }
                     for (e, x) in efforts.iter().zip(sums) {
