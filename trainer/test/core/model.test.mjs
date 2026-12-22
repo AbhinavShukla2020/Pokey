@@ -33,6 +33,26 @@ test("grades: ties, mixes and noise are never held against the player", () => {
   assert.equal(g([0, 1], [-1, -1.02], 0).grade, "good", "negative values");
 });
 
+test("grades: never finer than the solution, and close choices say so", () => {
+  const d = (loss, exploit, freq = [1, 0]) => ({ freq, ev: [5, 5 - loss], pot: 10, street: 1, view: { exploit } });
+  assert.equal(M.grade(d(0.15, 0.002), 1).grade, "inaccuracy");
+  assert.equal(M.grade(d(0.15, 0.02), 1).grade, "good", "1.5% of the pot means nothing at 2% accuracy");
+  assert.equal(M.grade(d(0.35, 0.02), 1).grade, "inaccuracy");
+  assert.equal(M.grade(d(3, 0.02), 1).grade, "blunder");
+  assert.deepEqual([0, 1].map((i) => M.grade(d(0.03, 0), i).close), [true, true]);
+  assert.deepEqual([0, 1].map((i) => M.grade(d(1, 0), i).close), [undefined, undefined]);
+  assert.equal(M.grade({ freq: [0.6, 0.4], ev: null, pot: 4, street: 0 }, 1).close, true);
+  assert.equal(M.attempt({ ...d(0.15, 0.02), acts: [{ t: "x" }, { t: "b", to: 3 }], hero: { seat: 0, cards: [1, 2] }, seats: [{ name: "BB" }], board: [3, 7, 11] }, 1).ac, 0.02);
+});
+
+test("grades without sizes: the kind of action decides", () => {
+  const d = { acts: [{ t: "x" }, { t: "b", to: 3 }, { t: "b", to: 7 }], freq: [0.4, 0.05, 0.55], ev: [2, 1, 3], pot: 10, street: 1 };
+  assert.deepEqual(M.byKind(d).map((x) => [x.kind, x.all, x.i]), [["check", [0], 0], ["raise", [1, 2], 2]]);
+  assert.equal(M.grade(d, 1).score, 0);
+  assert.equal(M.grade(d, 1, { simple: true }).grade, "best");
+  assert.equal(M.grade({ ...d, freq: [0.02, 0.05, 0.93] }, 0, { simple: true }).grade, "blunder");
+});
+
 test("grades: tiny pots are not blown up", () => {
   assert.equal(g([1, 0], [0.1, 0.05], 1, 0.2).share, 0.05);
   assert.equal(g([1, 0], [0.1, 0.02], 1, 1.5, 0).share, 0.08 / 5, "before the flop, against 5 bb at least");
