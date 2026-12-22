@@ -41,7 +41,7 @@ Money is in big blinds. Preflop lines are arrays from the first player to act: `
 * `js/coach.js` (tutor): `coachPanel(ctx, {score, auto}) -> {el, stop()}` goes under every practice answer: reasons from solver data at
   once (`why.js`), Claude after two seconds, a talk in place. Call `stop()` when the spot is left. `sessionPanel(all)` after a run.
   When it speaks up is `settings().coach` (`"all"`, `"mistakes"`, `"ask"`); `settings().socratic` asks a question first.
-* `js/why.js`: `why(d, i) -> {lines, tip}`, `quiz(d)`, `hint(d)`. No Claude, no page.
+* `js/why.js`: `why(d, i) -> {lines, tip, lead}` (`lead`: index of the line that says most), `quiz(d)`, `hint(d)`. No Claude, no page.
 * `js/hand.js`: a hand the player brings, as plain data; `follow`, `problem`, `vary`, `assemble`. `js/hand-solve.js` works out each
   decision and always says which part of the solver answered and how exact it is. `go("tutor", {hand})` opens a chat about one.
 * Chats are drawn only through `bubble` and `liveView` in `js/tutor.js`, so anything added there shows everywhere.
@@ -91,6 +91,7 @@ Claude with the next question, the rest redraws the same hands and results.
 **Classes**: `.tv-answer` the answer, `.tv-slot` one marker's place, `.tv.is-<kind>` a picture (`.tv-wait` its placeholder,
 `.tv-est` an estimate), `.tv-head .tv-title .tv-sub .tv-open` its top, `.tv-acts .tv-row` the action table, `.tv-kinds .tv-kind`
 hand types, `.tv-deck` next cards, `.tv.tv-link .tv-go` a link, `.tv-hands` example hands, `.tv-back` the bar that leads back.
+A picture's enlarge button (`.tv-more`) moves its figure into `.tv-large` and back.
 Placeholder heights live in `HOLES` in tutor-show.js: change one with the matching CSS height; `show.cjs` checks they agree.
 
 `node trainer/test/tutor/gallery.mjs 8135` serves `/gallery.html` (every marker, drawn, waiting, being written) and

@@ -232,7 +232,7 @@ export class HandSolve {
     const node = async (path) => {
       for (let go = 0; ; go++) {
         try {
-          return await tree.node(path, (p) => p.exploit !== undefined && this.say(`Solving the ${STREETS[Math.min(3, path.filter((x) => typeof x === "string").length + from)].toLowerCase()}, ${Math.round((p.ms || 0) / 1000)} s`));
+          return await tree.node(path, (p) => p.exploit !== undefined && this.say(`Solving the ${STREETS[Math.min(3, path.filter((x) => typeof x === "string").length + from)].toLowerCase()}, ${Math.round((p.ms || 0) / 1000)} s${from === 1 && !path.some((x) => typeof x === "string") ? " of up to a minute" : ""}`));
         } catch (e) {
           // Practice or Study needed the solver for a moment.
           if (!/stopped/.test(e.message) || go > 12 || this.gone) throw e;

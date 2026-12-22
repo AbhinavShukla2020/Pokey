@@ -1,6 +1,6 @@
 // The instant explanation under every answer, worked out on the device from solver data. No Claude, no page.
 //
-//   why(d, i)   {lines, tip}: at most four short reasons and one idea for other hands
+//   why(d, i)   {lines, lead, tip}: at most four short reasons, which of them says most, and one idea for other hands
 //   quiz(d)     one question to think about first: {q, options, right, after}, or null
 //   hint(d)     something to look at before answering; it never names an action
 import { bb, pct, sum } from "./util.js";
@@ -118,8 +118,10 @@ export function tip(d) {
 
 export function why(d, i) {
   const base = explain(d, i);
-  const more = reasons(d).sort((a, b) => b[0] - a[0]).filter((x) => x[0] >= 2).slice(0, 2).map((x) => x[1]);
-  return { lines: [...base, ...more], tip: tip(d) };
+  const more = reasons(d).sort((a, b) => b[0] - a[0]).filter((x) => x[0] >= 2).slice(0, 2);
+  // The first line repeats what the action tiles show already, so it leads only when there is nothing else.
+  const lead = more[0]?.[0] >= 4 ? base.length : Math.min(1, base.length - 1);
+  return { lines: [...base, ...more.map((x) => x[1])], lead, tip: tip(d) };
 }
 
 /* ---------- a question first ---------- */

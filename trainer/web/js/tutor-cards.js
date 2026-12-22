@@ -7,7 +7,7 @@ import { cardRow } from "./table.js";
 import { libraryIndex } from "./tree.js";
 import { stopSolve } from "./engine.js";
 import { plain } from "./study-kit.js";
-import { Gone, NotSolved, actorOf, actsOf, customSpot, dealable, dealCard, findHands, findSpot, fromDecision, handAt, mixOf, pastMistake, rangeOf, spotSub, spotTitle, studyLink } from "./tutor-spot.js";
+import { Gone, NotSolved, actorOf, actsOf, customSpot, dealable, dealCard, findHands, findSpot, fromDecision, handAt, mixOf, pastMistake, rangeOf, spotSub, spotTitle, studyLink, toCard } from "./tutor-spot.js";
 import { actTable, frame, rangeBody, studyGo } from "./tutor-pictures.js";
 
 const no = (t) => { throw new Gone(t); };
@@ -145,8 +145,12 @@ async function solve(a, ctx, env) {
       s = await findSpot(ctx, ask);
       if (s.pre) no("Only a turn or a river can be solved here.");
       if (s.board.length < 4) {
+        s = await toCard(s);
         const tree = await s.tree();
-        const card = pick(tree.deck(s.board).filter((c) => !ctx.decision?.hero.cards?.includes(c)));
+        // One that is still open: a card with a stored answer would show a chart where a solve was offered.
+        const free = tree.deck(s.board).filter((c) => !ctx.decision?.hero.cards?.includes(c));
+        const open = free.filter((c) => !tree.has([...s.steps, s.wait.i, name(c)]));
+        const card = pick(open.length ? open : free);
         // Kept, so the chat offers the same card next time.
         env.note({ then: `${ask.then ? ask.then + "; " : ""}${name(card)}` });
         s = await dealCard(s, card);
