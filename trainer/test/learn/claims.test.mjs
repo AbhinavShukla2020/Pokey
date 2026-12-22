@@ -5,7 +5,7 @@
 //   advice     general advice, or a rule of thumb; not claimed to be measured
 //   opinion    reported as somebody's opinion or as not measured, in the sentence or right beside it
 //   show       points at a picture or at where it comes from
-//   unchecked  could be measured and has not been; keep this list short
+//   unchecked  could be measured and has not been; none may be left when this is committed
 //   sum: a; b  arithmetic, worked out here; every result must stand in the sentence, except after ==
 //   data: name a check in claims.mjs
 import test from "node:test";
@@ -18,7 +18,8 @@ import { load } from "../tutor/app.mjs";
 const { LESSONS } = await load("lessons.js");
 const { CLEAR } = await load("lesson-spots.js");
 const ledger = JSON.parse(fs.readFileSync(new URL("ledger.json", import.meta.url)));
-const all = sentences(LESSONS);
+const { TERMS } = await load("glossary.js");
+const all = sentences(LESSONS, TERMS);
 const kinds = (s) => [ledger[s.lesson]?.[s.text]].flat().filter(Boolean);
 test.after(() => claims.stop());
 
@@ -39,7 +40,7 @@ test("every sentence of the course has a kind, and none is left over", () => {
   const now = new Set(all.map((s) => s.lesson + s.text));
   assert.deepEqual(Object.entries(ledger).flatMap(([l, x]) => Object.keys(x).filter((t) => !now.has(l + t))), [], "no longer in the lessons");
   for (const s of all) for (const k of kinds(s)) assert.match(k, /^(rule|advice|opinion|show|unchecked|sum: .+|data: .+)$/, s.text);
-  assert.ok(all.filter((s) => kinds(s).includes("unchecked")).length <= 8);
+  assert.ok(all.filter((s) => kinds(s).includes("unchecked")).length === 0, "measure it, or say in the lesson that it is general advice");
 });
 
 test("a figure is always worked out or solved", () => {

@@ -48,7 +48,7 @@ export const LESSONS = [
       { h: "What makes a hand worth opening" },
       "High cards make strong pairs. Suited cards add flushes, and connected ones add straights. An ace or king in your hand also makes it less likely that someone behind you holds a premium hand. J7 offsuit has little of this, which is why it leaves most ranges long before J7 suited does.",
       { live: "bySeat", hands: ["J7s", "J7o"] },
-      "Rake takes a share of most pots that see a flop. At low stakes it costs more big blinds, because the cap is rarely reached. A hand that barely breaks even before rake loses after it. If you are unsure about a weak hand from an early seat, folding costs next to nothing.",
+      "Rake takes a share of most pots that see a flop. A cap of 5 is 2.5 big blinds at 1/2 and only 1 at 2/5, so rake weighs most in the smallest games. A hand that barely breaks even before rake loses after it. If you are unsure about a weak hand from an early seat, folding costs next to nothing.",
     ],
     checks: [
       { q: "You are UTG at a 6-max table. How many players still act behind you before the flop?", a: ["3", "4", "5"], ok: 2, why: "HJ, CO, BTN, SB and BB. That is five chances for someone to hold a better hand." },
@@ -420,7 +420,7 @@ export const LESSONS = [
       "Real pairs are rarely pure bluff-catchers: a better pair also beats a few thin value bets, so it calls more often. Between hands of the same kind, look at what your cards take away from theirs.",
       { live: "sort", spot: "srp", board: "Kd8c5h", node: "river0-face", intro: "The third bet arrives. What do these hands do?" },
       { h: "In proportion" },
-      "One blocker changes the count by a few combinations. Your opponent's habits can change it far more. So look at the price first, then at the story the bets tell, and at blockers last.",
+      "Between hands of the same kind, your own cards move the share of bluffs by a few percent. An opponent who bluffs half as often as the solver moves it far more. So look at the price first, then at the story the bets tell, and at blockers last.",
       "\"Low-stakes rivers are under-bluffed\" is common coaching advice, for big bets and raises above all. We found no measured bluff share for the smallest games. It is a fair first guess against a stranger. Check it against the showdowns you see.",
     ],
     checks: [
@@ -441,7 +441,7 @@ export const LESSONS = [
       { live: "sprs", lines: [["Raised", "f f f R f c"], ["3-bet", "f f f R f R c"], ["4-bet", "f f f R f R R c"]] },
       { h: "What a low ratio changes" },
       "With a ratio around 4, two or three ordinary bets put everything in. Overpairs and top pair with a good kicker are often happy with that. In a raised pot, where the ratio is several times higher, the same hands prefer a medium pot.",
-      "Speculative hands lose value for the same reason. Small pairs win by making a set and getting paid. When only four pots are left behind, they are paid too little for all the times they miss.",
+      "Speculative hands lose value for the same reason. Small pairs win by making a set and getting paid. They miss most flops, so they need deep stacks to win enough back. Against the same 3-bet our charts call with twos, threes and fours far more often at 200 bb than at 100.",
       { live: "geometry", spr: 4 },
       { h: "Who has the advantage" },
       "The 3-bettor holds most of the big pairs, since a caller would often have 4-bet them. On a king-high, dry flop the 3-bettor can therefore bet often. An ace on the flop slows that down, because the caller has kept many suited aces, so both players can have one.",
