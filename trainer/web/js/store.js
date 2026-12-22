@@ -31,10 +31,11 @@ const buried = new Map();
  * user    the account, also while offline or signed out by the server
  * server  "yes", "none" (this copy of the app has no server) or "unreachable"
  * pending how many changes are not on the account yet
+ * stale   the page still holds what somebody else did (the table, the last chat): it has to be loaded afresh
  * problem a sentence when something cannot be saved, else ""
  */
 export const status = {
-  where: "device", state: "starting", user: null, server: "none", full: false, blocked: false,
+  where: "device", state: "starting", user: null, server: "none", full: false, blocked: false, stale: false,
   get pending() { return owner ? dirty.size : 0; },
   get problem() {
     return [...stuck.values()][0] || (this.blocked ? "This browser does not let the app save anything, so your hands are gone when you close it." : this.full ? "This browser's storage is full, so new hands may be lost when you close the app." : "");
@@ -318,9 +319,12 @@ function leave() {
 
 /** `how` is "login" or "signup". Rejects with a sentence for the player. */
 export async function signIn(how, fields, { adopt = true } = {}) {
+  const was = owner;
+  const other = KINDS.some((k) => data[k].size);
   const r = await server.call(how, fields);
   server.info = { ...server.info, user: r.user };
   become(r.user, adopt);
+  if (was ? was.id !== r.user.id : other && !adopt) status.stale = true;
   attach(serverBackend());
 }
 /**
@@ -334,12 +338,14 @@ export async function signOut({ force = false } = {}) {
   if ((left || only) && !force) return { ok: false, left, only };
   await server.call("logout", {});
   leave();
+  status.stale = true;
   return { ok: true, left: 0 };
 }
 export const changePassword = (current, next) => server.call("password", { current, next }, owner?.id);
 export async function deleteAccount(password) {
   await server.call("delete-account", { password }, owner?.id);
   leave();
+  status.stale = true;
 }
 
 /* The two kinds of account */

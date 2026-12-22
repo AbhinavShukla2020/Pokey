@@ -206,6 +206,21 @@ test("a join settles: joining its result with either side again changes nothing"
   }
 });
 
+test("after signing out or signing in as somebody else the page has to start afresh", async () => {
+  const net = new Server();
+  const a = await device(net);
+  a.store.put("sessions", "s1", { hands: [] });
+  assert.equal(a.store.status.stale, false);
+  await a.store.signOut({ force: true });
+  assert.equal(a.store.status.stale, true, "the screens still hold what the last person did");
+  const b = await open({ net });
+  b.store.put("sessions", "s2", { hands: [] });
+  await b.store.signIn("login", { email: "ben" });
+  assert.equal(b.store.status.stale, false, "what was played before signing in goes along");
+  await b.store.signIn("login", { email: "ann" });
+  assert.equal(b.store.status.stale, true);
+});
+
 test("offline: changes wait, survive a restart, are counted, and go up without help", async () => {
   const net = new Server();
   const disk = new Storage();
