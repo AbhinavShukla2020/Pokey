@@ -4,7 +4,7 @@ const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const out = process.argv[2];
-const base = "http://localhost:8123/";
+const base = process.env.URL || "http://localhost:8123/";
 
 const page0 = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Quickfire test</title><link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="css/app.css"></head>
