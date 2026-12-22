@@ -208,3 +208,27 @@ fn multiway_pots() {
     assert_eq!(d.source, Source::Solver);
     assert!(share(&d, |a| *a == Fold) < 0.01, "{d:?}");
 }
+
+/// Heads-up, answers to raises that make no sense in equilibrium are still sensible.
+#[test]
+fn senseless_raises_get_real_answers() {
+    use Action::*;
+    let set = Settings { flop_time: Duration::from_millis(500), time: Duration::from_millis(500), ..Default::default() };
+    for (hole, folds) in [("KhKd", false), ("7h7c", false), ("Jh6h", true)] {
+        for to in [820, 1230, 4000, 9750] {
+            let mut b = Bot::new(&BRAIN, set.clone(), 1);
+            b.new_hand(&[10000; 6], 5, cards(hole));
+            [Fold, Fold, Fold, RaiseTo(250), Fold, Call].iter().for_each(|&a| b.on_action(a));
+            b.on_board(&parse_cards("Ks7s2d").unwrap());
+            b.on_action(Call);
+            b.decide();
+            b.on_action(RaiseTo(181));
+            b.on_action(RaiseTo(to));
+            let d = b.decide();
+            assert_eq!(d.source, Source::Solver);
+            let p = |a: Action| d.mix.iter().find(|x| x.0 == a).map_or(0.0, |x| x.1);
+            // Junk may bluff now and then, but it never calls.
+            assert!(if folds { p(Fold) > 0.6 && p(Call) < 0.05 } else { p(Fold) < 0.03 }, "{hole} against {to}: {d:?}");
+        }
+    }
+}

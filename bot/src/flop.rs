@@ -25,6 +25,7 @@ pub struct FlopSolver {
     regret: [Vec<AtomicU32>; 3],
     avg: Vec<AtomicU32>,
     locked: HashMap<usize, Vec<f32>>,
+    real: HashMap<usize, usize>,
     iter: AtomicU32,
     /// A modelled opponent: total weight seen per row (to turn regrets into values), then their
     /// expected play once [`FlopSolver::exploit`] has worked it out.
@@ -49,6 +50,8 @@ struct Run {
     ord: [Vec<(u32, u16)>; 2],
     t: f32,
 }
+/// Work done however little time there is; a busy machine must not produce a random answer.
+const MIN_ITERS: u32 = 60;
 const BLOCKED: u32 = u32::MAX;
 
 pub(crate) fn public_class(before: &[Card], c: Card) -> usize {
@@ -74,10 +77,11 @@ impl FlopSolver {
         let width = [[hands[0].len(), hands[1].len()], [w; 2], [w; 2]];
         let mut b = Builder { spot: &spot, sizes: [sizes; 2], line, used: [0; 3], width };
         let root = b.build();
+        let real = real_line(&root, &spot, line);
         let mk = |n: usize| (0..n).map(|_| AtomicU32::new(0)).collect::<Vec<_>>();
         let regret = b.used.map(mk);
         let avg = mk(b.used[0]);
-        Some(FlopSolver { spot, root, hands, same, regret, avg, locked: HashMap::new(), iter: AtomicU32::new(0), foe: None, seen: Default::default(), model: Default::default() })
+        Some(FlopSolver { spot, root, hands, same, regret, avg, locked: HashMap::new(), real, iter: AtomicU32::new(0), foe: None, seen: Default::default(), model: Default::default() })
     }
 
     /// Declare a modelled opponent before the first [`FlopSolver::solve`].
@@ -136,7 +140,7 @@ impl FlopSolver {
             let mut deck: Vec<u8> = (0..52).filter(|&c| dead & bit(c) == 0).collect();
             loop {
                 let t = self.iter.fetch_add(1, Relaxed);
-                if t >= max_iters || t0.elapsed() >= limit {
+                if t >= max_iters || (t >= MIN_ITERS && t0.elapsed() >= limit) {
                     self.iter.fetch_sub(1, Relaxed);
                     break;
                 }
@@ -260,8 +264,9 @@ impl FlopSolver {
                     (0..ns).for_each(|i| add(&g[i], run.t * sig[a * ns + i] * opp[i]));
                 }
             }
+            let real = if s == 0 && !locked { self.real.get(&n.at).copied() } else { None };
             for (a, k) in n.kids.iter().enumerate() {
-                let r: Vec<f32> = sig[a * ns..][..ns].iter().zip(opp).map(|(g, o)| g * o).collect();
+                let r = onward(&sig[a * ns..][..ns], opp, a, real);
                 let v = self.kid(k, p, &r, s, run);
                 out.iter_mut().zip(&v).for_each(|(o, x)| *o += x);
             }

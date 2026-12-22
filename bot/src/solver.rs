@@ -79,6 +79,32 @@ pub enum Kid {
 /// One real action already taken on the root street, so off-size bets get a branch of their own.
 pub type Line = Vec<Act>;
 
+/// Chance, while training, that any hand takes an action we have really seen. Without it a bet the
+/// solver considers a mistake gets no weight, and nothing is learned about replying to it.
+pub(crate) const TREMBLE: f32 = 0.01;
+
+/// The action really taken at each node along the line, keyed by the node's offset.
+pub(crate) fn real_line(root: &Node, spot: &Spot, line: &[Act]) -> std::collections::HashMap<usize, usize> {
+    let eff = (spot.stacks[0] + spot.bets[0]).min(spot.stacks[1] + spot.bets[1]);
+    let mut out = std::collections::HashMap::new();
+    let mut n = root;
+    for a in line {
+        let a = if let Act::To(x) = *a { Act::To(x.min(eff)) } else { *a };
+        let Some(i) = n.acts.iter().position(|x| *x == a) else { break };
+        out.insert(n.at, i);
+        let Kid::Node(k) = &n.kids[i] else { break };
+        n = k;
+    }
+    out
+}
+
+/// Reach of a player's hands after action `a`, trembling towards the real action if there is one.
+#[inline]
+pub(crate) fn onward(sig: &[f32], reach: &[f32], a: usize, real: Option<usize>) -> Vec<f32> {
+    let (k, e) = real.map_or((1.0, 0.0), |r| (1.0 - TREMBLE, if r == a { TREMBLE } else { 0.0 }));
+    sig.iter().zip(reach).map(|(s, o)| (s * k + e) * o).collect()
+}
+
 /// Builds the betting tree. Nodes reserve `width[street][player]` slots per action.
 pub(crate) struct Builder<'a> {
     pub spot: &'a Spot,
@@ -271,6 +297,7 @@ pub struct Solver {
     /// The modelled opponent, if any.
     foe: Option<(usize, Lean)>,
     locked: std::collections::HashMap<usize, Vec<f32>>,
+    real: std::collections::HashMap<usize, usize>,
 }
 
 const NOHAND: u16 = u16::MAX;
@@ -362,6 +389,7 @@ impl Solver {
         let mut b = Builder { spot: &spot, sizes, line, used: [0; 3], width };
         let root = b.build();
         let size = b.used;
+        let real = real_line(&root, &spot, line);
 
         // Hand orderings for every river that can come.
         let shows: Vec<Option<Showdown>> = {
@@ -413,6 +441,7 @@ impl Solver {
             iters: 0,
             foe: None,
             locked: Default::default(),
+            real,
         })
     }
 
@@ -607,8 +636,10 @@ impl Solver {
                     }
                 }
             }
+            let train = c.mode == Mode::Cfr && street == self.street && lock.is_none();
+            let real = if train { self.real.get(&n.at).copied() } else { None };
             for (a, k) in n.kids.iter().enumerate() {
-                let r: Vec<f32> = sig[a * ns..][..ns].iter().zip(opp).map(|(s, o)| s * o).collect();
+                let r = onward(&sig[a * ns..][..ns], opp, a, real);
                 let v = self.kid(k, p, &r, street, slot, c, st);
                 out.iter_mut().zip(&v).for_each(|(o, x)| *o += x);
             }

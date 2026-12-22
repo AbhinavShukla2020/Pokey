@@ -1,0 +1,324 @@
+=== Spot 1 ===
+Preflop: UTG raises to 2.5bb, BB calls, everyone else folds.
+BB range: 22-JJ,A2s-AQs,KTs+,QTs+,J9s+,T9s,98s,87s,76s,65s,AQo,KQo
+UTG range: 55+,A2s+,KTs+,QTs+,JTs,T9s,ATo+,KJo+
+Flop 7h8d6d: BB checks, UTG bets 1.81bb
+You are BB (out of position) with AcQc. Pot now 7.31bb, you have 97.5bb behind.
+Allowed actions: fold | call 1.81 | raise to 8.65
+
+=== Spot 2 ===
+Preflop: UTG raises to 2.5bb, BB calls, everyone else folds.
+BB range: 22-JJ,A2s-AQs,KTs+,QTs+,J9s+,T9s,98s,87s,76s,65s,AQo,KQo
+UTG range: 55+,A2s+,KTs+,QTs+,JTs,T9s,ATo+,KJo+
+Flop 7h8d6d: BB bets 1.81bb, UTG calls
+Turn Qc: BB bets 6.84bb, UTG calls
+River 9h: BB bets 17.1bb
+You are UTG (in position) with ThTc. Pot now 39.9bb, you have 88.85bb behind.
+Allowed actions: fold | call 17.1 | raise to 88.85 (all-in)
+
+=== Spot 3 ===
+Preflop: UTG raises to 2.5bb, BB calls, everyone else folds.
+BB range: 22-JJ,A2s-AQs,KTs+,QTs+,J9s+,T9s,98s,87s,76s,65s,AQo,KQo
+UTG range: 55+,A2s+,KTs+,QTs+,JTs,T9s,ATo+,KJo+
+Flop 7h8d6d: BB checks, UTG checks
+Turn 6h: BB checks, UTG bets 4.12bb
+You are BB (out of position) with QsTs. Pot now 9.62bb, you have 97.5bb behind.
+Allowed actions: fold | call 4.12
+
+=== Spot 4 ===
+Preflop: UTG raises to 2.5bb, BB calls, everyone else folds.
+BB range: 22-JJ,A2s-AQs,KTs+,QTs+,J9s+,T9s,98s,87s,76s,65s,AQo,KQo
+UTG range: 55+,A2s+,KTs+,QTs+,JTs,T9s,ATo+,KJo+
+Flop 7h8d6d: BB checks, UTG checks
+Turn Tc: BB checks, UTG checks
+River Kd: BB checks
+You are UTG (in position) with AdKc. Pot now 5.5bb, you have 97.5bb behind.
+Allowed actions: check | bet 4.12
+
+=== Spot 5 ===
+Preflop: UTG raises to 2.5bb, BB calls, everyone else folds.
+BB range: 22-JJ,A2s-AQs,KTs+,QTs+,J9s+,T9s,98s,87s,76s,65s,AQo,KQo
+UTG range: 55+,A2s+,KTs+,QTs+,JTs,T9s,ATo+,KJo+
+Flop 7h8d6d: BB checks
+You are UTG (in position) with AsAc. Pot now 5.5bb, you have 97.5bb behind.
+Allowed actions: check | bet 1.81 | bet 4.12
+
+=== Spot 6 ===
+Preflop: UTG raises to 2.5bb, BB calls, everyone else folds.
+BB range: 22-JJ,A2s-AQs,KTs+,QTs+,J9s+,T9s,98s,87s,76s,65s,AQo,KQo
+UTG range: 55+,A2s+,KTs+,QTs+,JTs,T9s,ATo+,KJo+
+Flop 7h8d6d: BB bets 1.81bb, UTG calls
+Turn Kd: BB checks
+You are UTG (in position) with AdTd. Pot now 9.12bb, you have 95.69bb behind.
+Allowed actions: check | bet 6.84
+
+=== Spot 7 ===
+Preflop: BTN raises to 2.5bb, SB 3-bets to 11bb, BB folds, BTN calls.
+SB range: 99+,ATs+,A5s-A4s,KTs+,QJs,JTs,AQo+,KQo
+BTN range: 66-JJ,A9s-AQs,KTs+,QTs+,J9s+,T9s,98s,87s,76s,AJo-AQo,KQo
+Flop 4h2d8s: SB bets 17.25bb
+You are BTN (in position) with TsTd. Pot now 40.25bb, you have 89bb behind.
+Allowed actions: fold | call 17.25 | raise to 60.37 | raise to 89 (all-in)
+
+=== Spot 8 ===
+Preflop: BTN raises to 2.5bb, SB 3-bets to 11bb, BB folds, BTN calls.
+SB range: 99+,ATs+,A5s-A4s,KTs+,QJs,JTs,AQo+,KQo
+BTN range: 66-JJ,A9s-AQs,KTs+,QTs+,J9s+,T9s,98s,87s,76s,AJo-AQo,KQo
+Flop 4h2d8s: SB bets 7.59bb, BTN calls
+Turn Ad: SB checks, BTN bets 28.63bb
+You are SB (out of position) with AhTh. Pot now 66.81bb, you have 81.41bb behind.
+Allowed actions: fold | call 28.63 | raise to 81.41 (all-in)
+
+=== Spot 9 ===
+Preflop: BTN raises to 2.5bb, SB 3-bets to 11bb, BB folds, BTN calls.
+SB range: 99+,ATs+,A5s-A4s,KTs+,QJs,JTs,AQo+,KQo
+BTN range: 66-JJ,A9s-AQs,KTs+,QTs+,J9s+,T9s,98s,87s,76s,AJo-AQo,KQo
+Flop 4h2d8s: SB bets 7.59bb, BTN calls
+Turn Ks: SB bets 28.63bb, BTN calls
+River 3s: SB bets 52.78bb
+You are BTN (in position) with Js9s. Pot now 148.22bb, you have 52.78bb behind.
+Allowed actions: fold | call 52.78
+
+=== Spot 10 ===
+Preflop: BTN raises to 2.5bb, SB 3-bets to 11bb, BB folds, BTN calls.
+SB range: 99+,ATs+,A5s-A4s,KTs+,QJs,JTs,AQo+,KQo
+BTN range: 66-JJ,A9s-AQs,KTs+,QTs+,J9s+,T9s,98s,87s,76s,AJo-AQo,KQo
+Flop 4h2d8s: SB bets 7.59bb, BTN calls
+Turn Qh: (first to act)
+You are SB (out of position) with 9s9d. Pot now 38.18bb, you have 81.41bb behind.
+Allowed actions: check | bet 28.63
+
+=== Spot 11 ===
+Preflop: BTN raises to 2.5bb, SB 3-bets to 11bb, BB folds, BTN calls.
+SB range: 99+,ATs+,A5s-A4s,KTs+,QJs,JTs,AQo+,KQo
+BTN range: 66-JJ,A9s-AQs,KTs+,QTs+,J9s+,T9s,98s,87s,76s,AJo-AQo,KQo
+Flop 4h2d8s: SB bets 17.25bb, BTN calls
+Turn 3h: SB checks, BTN checks
+River 7c: SB checks
+You are BTN (in position) with 7h7d. Pot now 57.5bb, you have 71.75bb behind.
+Allowed actions: check | bet 43.12 | bet 71.75 (all-in)
+
+=== Spot 12 ===
+Preflop: BTN raises to 2.5bb, SB 3-bets to 11bb, BB folds, BTN calls.
+SB range: 99+,ATs+,A5s-A4s,KTs+,QJs,JTs,AQo+,KQo
+BTN range: 66-JJ,A9s-AQs,KTs+,QTs+,J9s+,T9s,98s,87s,76s,AJo-AQo,KQo
+Flop 4h2d8s: (first to act)
+You are SB (out of position) with QhJh. Pot now 23bb, you have 89bb behind.
+Allowed actions: check | bet 7.59 | bet 17.25
+
+=== Spot 13 ===
+Preflop: CO raises to 2.5bb, BTN 3-bets to 8bb, blinds fold, CO calls.
+CO range: 66-JJ,A9s-AQs,A5s,KTs+,QJs,JTs,T9s,98s,AQo,KQo
+BTN range: 99+,ATs+,A5s-A4s,KQs,JTs,AQo+
+Flop 9sKsJd: CO checks
+You are BTN (in position) with JsTs. Pot now 17.5bb, you have 92bb behind.
+Allowed actions: check | bet 5.77 | bet 13.12
+
+=== Spot 14 ===
+Preflop: CO raises to 2.5bb, BTN 3-bets to 8bb, blinds fold, CO calls.
+CO range: 66-JJ,A9s-AQs,A5s,KTs+,QJs,JTs,T9s,98s,AQo,KQo
+BTN range: 99+,ATs+,A5s-A4s,KQs,JTs,AQo+
+Flop 9sKsJd: CO checks, BTN bets 5.77bb
+You are CO (out of position) with As5s. Pot now 23.27bb, you have 92bb behind.
+Allowed actions: fold | call 5.77 | raise to 27.55
+
+=== Spot 15 ===
+Preflop: CO raises to 2.5bb, BTN 3-bets to 8bb, blinds fold, CO calls.
+CO range: 66-JJ,A9s-AQs,A5s,KTs+,QJs,JTs,T9s,98s,AQo,KQo
+BTN range: 99+,ATs+,A5s-A4s,KQs,JTs,AQo+
+Flop 9sKsJd: CO checks, BTN checks
+Turn Kd: CO bets 13.12bb, BTN calls
+River 2d: CO bets 32.8bb
+You are BTN (in position) with AsKc. Pot now 76.54bb, you have 78.88bb behind.
+Allowed actions: fold | call 32.8 | raise to 78.88 (all-in)
+
+=== Spot 16 ===
+Preflop: CO raises to 2.5bb, BTN 3-bets to 8bb, blinds fold, CO calls.
+CO range: 66-JJ,A9s-AQs,A5s,KTs+,QJs,JTs,T9s,98s,AQo,KQo
+BTN range: 99+,ATs+,A5s-A4s,KQs,JTs,AQo+
+Flop 9sKsJd: CO checks, BTN bets 5.77bb, CO calls
+Turn 4d: (first to act)
+You are CO (out of position) with 9d8d. Pot now 29.04bb, you have 86.23bb behind.
+Allowed actions: check | bet 21.78
+
+=== Spot 17 ===
+Preflop: CO raises to 2.5bb, BTN 3-bets to 8bb, blinds fold, CO calls.
+CO range: 66-JJ,A9s-AQs,A5s,KTs+,QJs,JTs,T9s,98s,AQo,KQo
+BTN range: 99+,ATs+,A5s-A4s,KQs,JTs,AQo+
+Flop 9sKsJd: CO checks, BTN bets 13.12bb, CO calls
+Turn 8s: CO checks, BTN bets 32.8bb
+You are CO (out of position) with 9h9c. Pot now 76.54bb, you have 78.88bb behind.
+Allowed actions: fold | call 32.8 | raise to 78.88 (all-in)
+
+=== Spot 18 ===
+Preflop: CO raises to 2.5bb, BTN 3-bets to 8bb, blinds fold, CO calls.
+CO range: 66-JJ,A9s-AQs,A5s,KTs+,QJs,JTs,T9s,98s,AQo,KQo
+BTN range: 99+,ATs+,A5s-A4s,KQs,JTs,AQo+
+Flop 9sKsJd: CO checks, BTN bets 5.77bb, CO calls
+Turn 4c: CO checks, BTN bets 21.78bb, CO calls
+River 8d: (first to act)
+You are CO (out of position) with AsJs. Pot now 72.6bb, you have 64.45bb behind.
+Allowed actions: check | bet 64.45 (all-in)
+
+=== Spot 19 ===
+Preflop: UTG raises to 2.5bb, BB calls, everyone else folds.
+BB range: 22-JJ,A2s-AQs,KTs+,QTs+,J9s+,T9s,98s,87s,76s,65s,AQo,KQo
+UTG range: 55+,A2s+,KTs+,QTs+,JTs,T9s,ATo+,KJo+
+Flop 5s9d3s: BB bets 1.81bb
+You are UTG (in position) with AsKh. Pot now 7.31bb, you have 97.5bb behind.
+Allowed actions: fold | call 1.81 | raise to 8.65
+
+=== Spot 20 ===
+Preflop: UTG raises to 2.5bb, BB calls, everyone else folds.
+BB range: 22-JJ,A2s-AQs,KTs+,QTs+,J9s+,T9s,98s,87s,76s,65s,AQo,KQo
+UTG range: 55+,A2s+,KTs+,QTs+,JTs,T9s,ATo+,KJo+
+Flop 5s9d3s: BB checks, UTG bets 1.81bb, BB calls
+Turn 6s: (first to act)
+You are BB (out of position) with Ac3c. Pot now 9.12bb, you have 95.69bb behind.
+Allowed actions: check | bet 6.84
+
+=== Spot 21 ===
+Preflop: UTG raises to 2.5bb, BB calls, everyone else folds.
+BB range: 22-JJ,A2s-AQs,KTs+,QTs+,J9s+,T9s,98s,87s,76s,65s,AQo,KQo
+UTG range: 55+,A2s+,KTs+,QTs+,JTs,T9s,ATo+,KJo+
+Flop 5s9d3s: BB bets 1.81bb, UTG calls
+Turn Kc: BB checks, UTG bets 6.84bb, BB calls
+River 6d: (first to act)
+You are BB (out of position) with TsTd. Pot now 22.8bb, you have 88.85bb behind.
+Allowed actions: check | bet 17.1
+
+=== Spot 22 ===
+Preflop: UTG raises to 2.5bb, BB calls, everyone else folds.
+BB range: 22-JJ,A2s-AQs,KTs+,QTs+,J9s+,T9s,98s,87s,76s,65s,AQo,KQo
+UTG range: 55+,A2s+,KTs+,QTs+,JTs,T9s,ATo+,KJo+
+Flop 5s9d3s: BB checks, UTG bets 1.81bb, BB calls
+Turn Tc: BB checks, UTG bets 6.84bb
+You are BB (out of position) with KcQs. Pot now 15.96bb, you have 95.69bb behind.
+Allowed actions: fold | call 6.84
+
+=== Spot 23 ===
+Preflop: UTG raises to 2.5bb, BB calls, everyone else folds.
+BB range: 22-JJ,A2s-AQs,KTs+,QTs+,J9s+,T9s,98s,87s,76s,65s,AQo,KQo
+UTG range: 55+,A2s+,KTs+,QTs+,JTs,T9s,ATo+,KJo+
+Flop 5s9d3s: BB checks
+You are UTG (in position) with Th9h. Pot now 5.5bb, you have 97.5bb behind.
+Allowed actions: check | bet 1.81 | bet 4.12
+
+=== Spot 24 ===
+Preflop: UTG raises to 2.5bb, BB calls, everyone else folds.
+BB range: 22-JJ,A2s-AQs,KTs+,QTs+,J9s+,T9s,98s,87s,76s,65s,AQo,KQo
+UTG range: 55+,A2s+,KTs+,QTs+,JTs,T9s,ATo+,KJo+
+Flop 5s9d3s: BB bets 1.81bb, UTG calls
+Turn 7s: BB bets 6.84bb, UTG calls
+River Ac: BB checks, UTG bets 17.1bb
+You are BB (out of position) with KcQs. Pot now 39.9bb, you have 88.85bb behind.
+Allowed actions: fold | call 17.1 | raise to 88.85 (all-in)
+
+=== Spot 25 ===
+Preflop: BTN raises to 2.5bb, SB 3-bets to 11bb, BB folds, BTN calls.
+SB range: 99+,ATs+,A5s-A4s,KTs+,QJs,JTs,AQo+,KQo
+BTN range: 66-JJ,A9s-AQs,KTs+,QTs+,J9s+,T9s,98s,87s,76s,AJo-AQo,KQo
+Flop Ac9s2s: SB bets 17.25bb
+You are BTN (in position) with QcTc. Pot now 40.25bb, you have 89bb behind.
+Allowed actions: fold | call 17.25 | raise to 60.37 | raise to 89 (all-in)
+
+=== Spot 26 ===
+Preflop: BTN raises to 2.5bb, SB 3-bets to 11bb, BB folds, BTN calls.
+SB range: 99+,ATs+,A5s-A4s,KTs+,QJs,JTs,AQo+,KQo
+BTN range: 66-JJ,A9s-AQs,KTs+,QTs+,J9s+,T9s,98s,87s,76s,AJo-AQo,KQo
+Flop Ac9s2s: SB bets 7.59bb, BTN calls
+Turn 7c: SB checks
+You are BTN (in position) with AhJd. Pot now 38.18bb, you have 81.41bb behind.
+Allowed actions: check | bet 28.63
+
+=== Spot 27 ===
+Preflop: BTN raises to 2.5bb, SB 3-bets to 11bb, BB folds, BTN calls.
+SB range: 99+,ATs+,A5s-A4s,KTs+,QJs,JTs,AQo+,KQo
+BTN range: 66-JJ,A9s-AQs,KTs+,QTs+,J9s+,T9s,98s,87s,76s,AJo-AQo,KQo
+Flop Ac9s2s: SB bets 17.25bb, BTN calls
+Turn 7d: SB bets 43.12bb, BTN calls
+River 4c: SB bets 28.63bb
+You are BTN (in position) with 9d9c. Pot now 172.37bb, you have 28.63bb behind.
+Allowed actions: fold | call 28.63
+
+=== Spot 28 ===
+Preflop: BTN raises to 2.5bb, SB 3-bets to 11bb, BB folds, BTN calls.
+SB range: 99+,ATs+,A5s-A4s,KTs+,QJs,JTs,AQo+,KQo
+BTN range: 66-JJ,A9s-AQs,KTs+,QTs+,J9s+,T9s,98s,87s,76s,AJo-AQo,KQo
+Flop Ac9s2s: SB bets 17.25bb, BTN calls
+Turn 8s: SB bets 43.12bb
+You are BTN (in position) with AsQc. Pot now 100.62bb, you have 71.75bb behind.
+Allowed actions: fold | call 43.12 | raise to 71.75 (all-in)
+
+=== Spot 29 ===
+Preflop: BTN raises to 2.5bb, SB 3-bets to 11bb, BB folds, BTN calls.
+SB range: 99+,ATs+,A5s-A4s,KTs+,QJs,JTs,AQo+,KQo
+BTN range: 66-JJ,A9s-AQs,KTs+,QTs+,J9s+,T9s,98s,87s,76s,AJo-AQo,KQo
+Flop Ac9s2s: (first to act)
+You are SB (out of position) with KhKc. Pot now 23bb, you have 89bb behind.
+Allowed actions: check | bet 7.59 | bet 17.25
+
+=== Spot 30 ===
+Preflop: BTN raises to 2.5bb, SB 3-bets to 11bb, BB folds, BTN calls.
+SB range: 99+,ATs+,A5s-A4s,KTs+,QJs,JTs,AQo+,KQo
+BTN range: 66-JJ,A9s-AQs,KTs+,QTs+,J9s+,T9s,98s,87s,76s,AJo-AQo,KQo
+Flop Ac9s2s: SB bets 7.59bb, BTN calls
+Turn 3s: SB checks, BTN checks
+River Ad: (first to act)
+You are SB (out of position) with JhJc. Pot now 38.18bb, you have 81.41bb behind.
+Allowed actions: check | bet 28.63
+
+=== Spot 31 ===
+Preflop: CO raises to 2.5bb, BTN 3-bets to 8bb, blinds fold, CO calls.
+CO range: 66-JJ,A9s-AQs,A5s,KTs+,QJs,JTs,T9s,98s,AQo,KQo
+BTN range: 99+,ATs+,A5s-A4s,KQs,JTs,AQo+
+Flop AcTdKs: CO checks, BTN bets 13.12bb, CO calls
+Turn 6d: CO checks, BTN checks
+River 9d: (first to act)
+You are CO (out of position) with AsJs. Pot now 43.74bb, you have 78.88bb behind.
+Allowed actions: check | bet 32.8
+
+=== Spot 32 ===
+Preflop: CO raises to 2.5bb, BTN 3-bets to 8bb, blinds fold, CO calls.
+CO range: 66-JJ,A9s-AQs,A5s,KTs+,QJs,JTs,T9s,98s,AQo,KQo
+BTN range: 99+,ATs+,A5s-A4s,KQs,JTs,AQo+
+Flop AcTdKs: CO checks, BTN bets 5.77bb, CO calls
+Turn Kc: CO checks, BTN bets 21.78bb, CO calls
+River 5h: CO checks, BTN bets 64.45bb
+You are CO (out of position) with KhTh. Pot now 137.05bb, you have 64.45bb behind.
+Allowed actions: fold | call 64.45
+
+=== Spot 33 ===
+Preflop: CO raises to 2.5bb, BTN 3-bets to 8bb, blinds fold, CO calls.
+CO range: 66-JJ,A9s-AQs,A5s,KTs+,QJs,JTs,T9s,98s,AQo,KQo
+BTN range: 99+,ATs+,A5s-A4s,KQs,JTs,AQo+
+Flop AcTdKs: CO checks, BTN checks
+Turn 4h: (first to act)
+You are CO (out of position) with 9d8d. Pot now 17.5bb, you have 92bb behind.
+Allowed actions: check | bet 13.12
+
+=== Spot 34 ===
+Preflop: CO raises to 2.5bb, BTN 3-bets to 8bb, blinds fold, CO calls.
+CO range: 66-JJ,A9s-AQs,A5s,KTs+,QJs,JTs,T9s,98s,AQo,KQo
+BTN range: 99+,ATs+,A5s-A4s,KQs,JTs,AQo+
+Flop AcTdKs: CO checks, BTN bets 5.77bb
+You are CO (out of position) with JsJc. Pot now 23.27bb, you have 92bb behind.
+Allowed actions: fold | call 5.77 | raise to 27.55
+
+=== Spot 35 ===
+Preflop: CO raises to 2.5bb, BTN 3-bets to 8bb, blinds fold, CO calls.
+CO range: 66-JJ,A9s-AQs,A5s,KTs+,QJs,JTs,T9s,98s,AQo,KQo
+BTN range: 99+,ATs+,A5s-A4s,KQs,JTs,AQo+
+Flop AcTdKs: CO checks, BTN bets 5.77bb, CO calls
+Turn 9c: CO checks, BTN bets 21.78bb
+You are CO (out of position) with AdQd. Pot now 50.82bb, you have 86.23bb behind.
+Allowed actions: fold | call 21.78 | raise to 86.23 (all-in)
+
+=== Spot 36 ===
+Preflop: CO raises to 2.5bb, BTN 3-bets to 8bb, blinds fold, CO calls.
+CO range: 66-JJ,A9s-AQs,A5s,KTs+,QJs,JTs,T9s,98s,AQo,KQo
+BTN range: 99+,ATs+,A5s-A4s,KQs,JTs,AQo+
+Flop AcTdKs: (first to act)
+You are CO (out of position) with 7s7h. Pot now 17.5bb, you have 92bb behind.
+Allowed actions: check | bet 5.77 | bet 13.12
+

@@ -103,7 +103,7 @@ const SIZES: [Size; 4] = [
 /// nothing would be learned about replying to an unexpected bet.
 const TREMBLE: f32 = 0.02;
 /// Work done however little time there is; a busy machine must not produce a random answer.
-const MIN_ITERS: u32 = 200;
+const MIN_ITERS: u32 = 150;
 const MAX_NODES: usize = 1500;
 
 fn options(s: &State, z: &Size) -> Vec<Action> {

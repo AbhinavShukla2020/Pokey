@@ -7,13 +7,18 @@ not use the web app in the rest of this repository.
 
 | Situation | Method |
 |---|---|
-| Preflop, and pots with 3+ players | A **blueprint** trained by self-play (Monte Carlo CFR) over whole 6-max and heads-up hands, at 20, 40, 100 and 200 bb, with 5% rake capped at 4 bb |
+| Preflop | A **blueprint** trained by self-play (Monte Carlo CFR) over whole 6-max and heads-up hands, at 20, 40, 100 and 200 bb, with 5% rake capped at 4 bb |
 | Heads-up flop | Live solve, about 1.5 s: every hand distinct on the flop, bucketed on later streets |
 | Heads-up turn and river | Live exact solve, no card abstraction, normally to within 0.5% of the pot |
+| Flop, turn or river with 3+ players | Live solve, about 2.5 s: real bet sizes and every hand distinct on the current street, bucketed on later ones |
 | Spots the blueprint never saw | Pot odds against the ranges it has estimated |
 
 It keeps a range for every player and updates it after each action, so the live solves start from
-what each player can actually hold. Real bet sizes are added to the solved tree, not rounded.
+what each player can actually hold. Real bet sizes are added to the solved tree, not rounded, so
+limped pots, overbets and odd sizes are all handled.
+
+With reads on an opponent it plays a best answer to how they deviate from GTO, weighted by how much
+evidence there is. With no reads it plays GTO. Measured accuracy is in [eval/RESULTS.md](eval/RESULTS.md).
 
 ## Use
 
@@ -28,6 +33,10 @@ B=target/release/pokey-bot
 $B play                          # play heads-up against it (--players 6 for a full table)
 $B chart --actions "f f f"       # button opening chart
 $B advise --hero BTN --cards AhKd --board Ks7h2d9c --actions "f f f r2.5 f c x r2 c x"
+$B advise --hero BTN --cards AhKd --vs "BB=station" --actions "f f f r2.5 f c x" --board Ks7h2d
+$B learn --names "BTN=joe,SB=ann" --actions "f f c c c x x x x r2 f f c" --board Kc8d4s2h
+$B reads                         # what it has learned about each player
+$B play --exploit me             # it studies you as you play
 $B solve --board Ks7h2d5c --oop "22+,ATs+,KQs" --ip "55+,A8s+,KTs+,AQo" --pot 10 --stack 90
 $B arena --lineup blueprint,station,nit,tag,tag,maniac --deals 20000
 $B train --minutes 60            # retrain; add --rake and --cap to match your game
@@ -45,5 +54,7 @@ all options. `cargo test --release` runs the tests.
 | `mccfr.rs`, `blueprint.rs` | Training, and the trained strategy file |
 | `solver.rs` | Exact heads-up solver, which also measures its own exploitability |
 | `flop.rs` | Fast flop solver |
+| `multi.rs` | Solver for three or more players |
+| `exploit.rs` | Reads on opponents and how they are expected to play |
 | `bot.rs` | Range tracking and decisions |
 | `arena.rs` | Matches against scripted opponents |

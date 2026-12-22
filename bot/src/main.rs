@@ -1,4 +1,4 @@
-use pokey_bot::{abstraction::*, arena, blueprint::Blueprint, bot::*, buckets::Buckets, cards::*, eval, game::*, mccfr, rng::Rng, solver::*};
+use pokey_bot::{abstraction::*, arena, blueprint::Blueprint, bot::*, buckets::Buckets, cards::*, eval, exploit::{Book, Tendency}, game::*, mccfr, rng::Rng, solver::*};
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -9,9 +9,12 @@ type Res<T> = Result<T, String>;
 const HELP: &str = "\
 pokey-bot: a GTO no-limit hold'em bot for micro and low stakes
 
-  play    Play against the bot           [--players 2] [--stack 100]
+  play    Play against the bot           [--players 2] [--stack 100] [--exploit NAME: it studies you under this name]
   advise  Best play in a given spot      --hero BTN --cards AhKh --actions \"f f f r2.5 f c x\" [--board Ts9s2d]
                                          [--players 6] [--stack 100 | --stacks 100,80,...]
+                                         [--vs \"BTN=joe,SB=station\": exploit known players or types]
+  learn   Study opponents in a past hand --names \"BTN=joe,SB=ann\" --actions \"...\" [--board ...] [--players 6]
+  reads   Show what is known about each player
   chart   Preflop chart for a spot       [--actions \"f f\"] [--players 6] [--stack 100]
   solve   Solve a heads-up postflop spot --board Ks7h2d5c --oop RANGE --ip RANGE [--pot 10] [--stack 90] [--time 20]
   arena   Bot-vs-bot match               --lineup blueprint,station,nit,tag,tag,maniac [--deals 20000] [--learn 2000] [--stack 100]
@@ -19,6 +22,7 @@ pokey-bot: a GTO no-limit hold'em bot for micro and low stakes
 
 Amounts are big blinds. Actions, in order: f fold, x check, c call, r3 bet or raise TO 3bb on this
 street, a all-in. Stacks are listed SB, BB, UTG .. BTN (heads-up: BB, BTN).
+Player types for --vs: station, nit, maniac. Reads on named players are kept in data/reads.txt.
 Common options: --rake 5 --cap 4 (percent, bb)  --think 1.0 (scales thinking time)  --data data";
 
 struct Args(HashMap<String, String>);
@@ -76,6 +80,14 @@ impl Args {
     fn brain(&self) -> Res<Brain> {
         Ok(Brain { bp: self.blueprint()?, bk: Buckets::load_or_build(&self.data().join("cache")) })
     }
+    fn book(&self) -> Res<(PathBuf, Book)> {
+        let f = self.data().join("reads.txt");
+        match Book::load(&f) {
+            Ok(b) => Ok((f, b)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok((f, Book::default())),
+            Err(e) => Err(format!("cannot read {}: {e}", f.display())),
+        }
+    }
     fn stacks(&self) -> Res<Vec<i32>> {
         let v: Vec<f32> = match self.get("stacks") {
             Some(s) => s.split(',').map(|x| x.trim().parse().map_err(|_| format!("bad stack '{x}'"))).collect::<Res<_>>()?,
@@ -89,6 +101,21 @@ impl Args {
         }
         Ok(v.iter().map(|x| (x * BB as f32).round() as i32).collect())
     }
+}
+
+/// Split "BTN=joe,SB=ann" into seats and names.
+fn seated(txt: &str, seats: &[&str]) -> Res<Vec<(usize, String)>> {
+    txt.split(',')
+        .map(|x| {
+            let (seat, name) = x.split_once('=').ok_or_else(|| format!("'{x}' should look like BTN=joe"))?;
+            let up = seat.trim().to_ascii_uppercase();
+            let i = seats.iter().position(|n| *n == up).ok_or_else(|| format!("no seat '{up}'; seats are {}", seats.join(", ")))?;
+            if name.trim().is_empty() {
+                return Err(format!("no name given for {up}"));
+            }
+            Ok((i, name.trim().to_string()))
+        })
+        .collect()
 }
 
 fn seat_names(n: usize) -> Vec<&'static str> {
@@ -161,8 +188,70 @@ fn say(s: &State, a: Action) -> String {
 
 const STREET: [&str; 4] = ["preflop", "flop", "turn", "river"];
 
+fn parse_line(a: &Args, stacks: &[i32], names: &[&str]) -> Res<(Vec<Action>, State)> {
+    let toks = a.get("actions").unwrap_or("").split(|c: char| c.is_whitespace() || c == ',' || c == '/').filter(|t| !t.is_empty());
+    let mut s = State::new(stacks);
+    let mut acts = vec![];
+    for (i, t) in toks.enumerate() {
+        if s.done {
+            return Err(format!("the hand is already over before action {} ('{t}')", i + 1));
+        }
+        let x = parse_action(&s, t).map_err(|e| format!("action {} ({} {t}): {e}", i + 1, names[s.to_act as usize]))?;
+        acts.push(x);
+        s.apply(x);
+    }
+    Ok((acts, s))
+}
+
+/// Deal the bot whatever board cards its street needs.
+fn deal(b: &mut Bot, board: &[Card]) {
+    let want = [0, 3, 4, 5][b.state.street as usize];
+    let shown = b.board.len();
+    if want > shown {
+        b.on_board(&board[shown..want]);
+    }
+}
+
+fn learn(a: &Args) -> Res<()> {
+    a.only(&["names", "actions", "board", "players", "stack", "stacks"])?;
+    let stacks = a.stacks()?;
+    let names = seat_names(stacks.len());
+    let who = seated(a.need("names")?, &names)?;
+    let board = parse_cards(a.get("board").unwrap_or(""))?;
+    let (acts, end) = parse_line(a, &stacks, &names)?;
+    let want = [0, 3, 4, 5][end.street as usize];
+    if board.len() < want {
+        return Err(format!("the hand reaches the {}, so --board needs {want} cards, not {}", STREET[end.street as usize], board.len()));
+    }
+    let (file, mut book) = a.book()?;
+    let brain = a.brain()?;
+    let mut b = Bot::new(&brain, Settings { search: false, ..a.settings()? }, 1);
+    // We only watch: no seat is ours.
+    b.new_hand(&stacks, stacks.len(), [0, 1]);
+    for x in acts {
+        deal(&mut b, &board);
+        b.on_action(x);
+    }
+    for (seat, name) in who {
+        let t = book.0.entry(name.clone()).or_default();
+        b.sights.iter().filter(|x| x.0 == seat).for_each(|x| t.observe(&x.1));
+        println!("{name}: {} actions seen, {}", t.seen, t.describe());
+    }
+    book.save(&file).map_err(|e| format!("cannot write {}: {e}", file.display()))
+}
+
+fn reads(a: &Args) -> Res<()> {
+    a.only(&[])?;
+    let (file, book) = a.book()?;
+    if book.0.is_empty() {
+        println!("no reads yet in {} (use `learn`, or `play --exploit NAME`)", file.display());
+    }
+    book.0.iter().for_each(|(n, t)| println!("{n}: {} actions seen, {}", t.seen, t.describe()));
+    Ok(())
+}
+
 fn advise(a: &Args) -> Res<()> {
-    a.only(&["hero", "cards", "actions", "board", "players", "stack", "stacks"])?;
+    a.only(&["hero", "cards", "actions", "board", "players", "stack", "stacks", "vs"])?;
     let stacks = a.stacks()?;
     let names = seat_names(stacks.len());
     let hero = a.need("hero")?.to_ascii_uppercase();
@@ -176,17 +265,7 @@ fn advise(a: &Args) -> Res<()> {
         return Err(format!("{} is both in hand and on the board", card_name(*c)));
     }
     // Check the whole hand before spending time on it.
-    let toks: Vec<&str> = a.get("actions").unwrap_or("").split(|c: char| c.is_whitespace() || c == ',' || c == '/').filter(|t| !t.is_empty()).collect();
-    let mut s = State::new(&stacks);
-    let mut acts = vec![];
-    for (i, t) in toks.iter().enumerate() {
-        if s.done {
-            return Err(format!("the hand is already over before action {} ('{t}')", i + 1));
-        }
-        let x = parse_action(&s, t).map_err(|e| format!("action {} ({} {t}): {e}", i + 1, names[s.to_act as usize]))?;
-        acts.push(x);
-        s.apply(x);
-    }
+    let (acts, s) = parse_line(a, &stacks, &names)?;
     if s.done {
         return Err("the hand is over; there is nothing to decide".into());
     }
@@ -197,26 +276,31 @@ fn advise(a: &Args) -> Res<()> {
     if board.len() != want {
         return Err(format!("the action is on the {}, so --board needs {want} cards, not {}", STREET[s.street as usize], board.len()));
     }
+    let mut foes = vec![None; stacks.len()];
+    if let Some(vs) = a.get("vs") {
+        let book = a.book()?.1;
+        for (seat, name) in seated(vs, &names)? {
+            if seat == hero {
+                return Err(format!("--vs names your own seat, {}", names[hero]));
+            }
+            // A saved player wins over a type of the same name.
+            let t = book.0.get(&name).cloned().or_else(|| Tendency::typical(&name));
+            foes[seat] = Some(t.ok_or_else(|| format!("no reads on '{name}' (use `learn`, or a type: station, nit, maniac)"))?);
+        }
+    }
     let brain = a.brain()?;
     let mut b = Bot::new(&brain, a.settings()?, 1);
     b.new_hand(&stacks, hero, [cards[0], cards[1]]);
-    let mut shown = 0;
-    let deal = |b: &mut Bot, shown: &mut usize| {
-        let want = [0, 3, 4, 5][b.state.street as usize];
-        if want > *shown {
-            b.on_board(&board[*shown..want]);
-            *shown = want;
-        }
-    };
+    b.foes = foes;
     for x in acts {
-        deal(&mut b, &mut shown);
+        deal(&mut b, &board);
         // Working out our own past strategy keeps our range honest for the solver.
         if b.state.to_act as usize == hero && b.state.street > 0 {
             b.decide();
         }
         b.on_action(x);
     }
-    deal(&mut b, &mut shown);
+    deal(&mut b, &board);
     let d = b.decide();
     println!("{} with {} on the {}, pot {} bb, {} to call", names[hero], cards_name(&cards), STREET[s.street as usize], bb(s.pot()), bb(s.to_call()));
     for (x, p) in &d.mix {
@@ -337,7 +421,9 @@ fn arena_cmd(a: &Args) -> Res<()> {
 }
 
 fn play(a: &Args) -> Res<()> {
-    a.only(&["players", "stack"])?;
+    a.only(&["players", "stack", "exploit"])?;
+    let me = a.get("exploit");
+    let (file, mut book) = a.book()?;
     let n = a.num("players", 2.0)? as usize;
     let stack = (a.num("stack", 100.0)? * BB as f32) as i32;
     if !(2..=MAXP).contains(&n) || stack < BB {
@@ -362,6 +448,7 @@ fn play(a: &Args) -> Res<()> {
             .map(|p| {
                 let mut b = Bot::new(&brain, set.clone(), r.next_u64());
                 b.new_hand(&stacks, p, cards(p));
+                b.foes[you] = me.and_then(|m| book.0.get(m).cloned());
                 b
             })
             .collect();
@@ -405,6 +492,13 @@ fn play(a: &Args) -> Res<()> {
                 }
             }
         }
+        if let Some(m) = me {
+            // Whoever stayed in longest saw the most.
+            let seen = (0..n).filter(|&p| p != you).map(|p| bots[p].sights.iter().filter(|x| x.0 == you)).max_by_key(|x| x.clone().count());
+            let t = book.0.entry(m.to_string()).or_default();
+            seen.into_iter().flatten().for_each(|x| t.observe(&x.1));
+            book.save(&file).map_err(|e| format!("cannot write {}: {e}", file.display()))?;
+        }
         let bd = eval::mask(&deck[..5]);
         let st: Vec<u32> = (0..n).map(|p| eval::eval(bd | eval::mask(&cards(p)))).collect();
         if s.live() > 1 {
@@ -434,6 +528,8 @@ fn run() -> Res<()> {
     let a = Args::parse(&argv[1..])?;
     match cmd.as_str() {
         "advise" => advise(&a),
+        "learn" => learn(&a),
+        "reads" => reads(&a),
         "chart" => chart(&a),
         "solve" => solve(&a),
         "arena" => arena_cmd(&a),
