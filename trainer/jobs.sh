@@ -17,6 +17,7 @@ if [ -z "$NEXT" ]; then
   NEXT="$R/bot/data/cache/night.bp"
   [ -f "$NEXT" ] || NEXT="$R/bot/data/blueprint-next.bin"
 fi
+case "$NEXT" in /*) ;; *) NEXT="$PWD/$NEXT" ;; esac
 FLOPS="$R/trainer/web/data/flops"
 STORE="$R/trainer/engine/target"
 mkdir -p "$STORE"
@@ -46,8 +47,10 @@ for job in "$@"; do
       [ -f "$NEXT" ] || { echo "there is no new strategy at $NEXT"; exit 1; }
       BLUEPRINT="$NEXT" "$R/trainer/build.sh"   # stops here, with the strategies as they were, if this program cannot read it
       if ! cmp -s "$NEXT" "$R/bot/data/blueprint.bin"; then
+        # The copy comes first: NEXT may be the kept file itself, when going back.
+        cp "$NEXT" "$R/bot/data/blueprint.new"
         cp "$R/bot/data/blueprint.bin" "$STORE/blueprint-before-swap.bin"
-        cp "$NEXT" "$R/bot/data/blueprint.new" && mv "$R/bot/data/blueprint.new" "$R/bot/data/blueprint.bin"
+        mv "$R/bot/data/blueprint.new" "$R/bot/data/blueprint.bin"
         echo "The strategy from before is kept as trainer/engine/target/blueprint-before-swap.bin."
       fi ;;
     # What the library will hold: each matchup's line, how often it comes up, ranges, memory, and what is left to do.

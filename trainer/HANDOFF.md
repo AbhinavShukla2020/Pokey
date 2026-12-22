@@ -8,7 +8,7 @@ For whoever picks this up, on this machine or another. `CONTRACT.md` has the int
     trainer/build.sh                    # only after changing Rust: needs the wasm32-unknown-unknown target
 
 `bot/data/cache/buckets-v1.bin` (202 MB) is not in git; the bot builds it on first use.
-`trainer/web/data/flops/*.bin` are built with `trainer/engine/src/bin/library.rs`, then `node trainer/index.mjs`.
+`trainer/web/data/flops/*.bin` are built with `trainer/jobs.sh flops`, which also writes their list.
 `trainer/web/data/lesson-spots.json` (the solved examples and graded questions in Learn) is built with `node trainer/lesson-data.mjs PARTS_DIR`. Run it again with an empty folder after the preflop strategy or the engine changes; the lessons repeat no numbers from it.
 
 ## Parts
@@ -42,15 +42,37 @@ Browser tests need Playwright: `npm install -g playwright && npx playwright inst
 
 ## Solver jobs, in order
 
-`trainer/jobs.sh` runs them by name: `train attack swap flops worth`.
+The night's training writes `bot/data/cache/night.bp`. When it has ended, in this order:
 
-* `train` and `attack` are done, in the cloud. `bot/data/blueprint-next.bin` is the result of the full 60 minutes.
-  Results by seat are in `bot/eval/RESULTS.md`: sound against raise-or-fold play, still too eager to raise limpers,
-  so a player who traps by limping AA from early position gains about 20 bb/100. Better than the old strategy.
-* `bot/data/blueprint.bin` is still the OLD strategy with the worse limp bug, and so is `web/data/preflop.bin`.
-* Next: `swap`. Then `flops` and `worth` again, since both depend on the strategy.
-* Later: train again with some strong hands among the limpers (`limping()` in `bot/src/mccfr.rs`), then `attack`.
-* After `swap`, rerun all bot tests (the 8 in `tests/bot.rs` have not been run since the
-  attacker, clock and blueprint changes) and arena matches, and update `bot/eval/RESULTS.md`.
-* `flops` solves the library (about 60 flops) and `worth` prices each preflop action, so preflop mistakes can be
-  graded in big blinds. Nothing in the app reads `worth.json` yet.
+0. The strategy file needs the code it was trained with (tables of 2 to 8): that branch must be merged first, and
+   everything built from the merged copy. Without it `swap` stops with a message and changes nothing.
+1. `trainer/jobs.sh attack`. Read the result. Go on only if the new strategy loses no more than the old one
+   (`bot/eval/RESULTS.md`), above all to a player who traps by limping.
+2. `trainer/jobs.sh swap plan`. Builds the app with the new strategy and prints the table of matchups. Look at it: every
+   line has a raise size, `btn-bb` and `limp-bb` are near the top, no range is empty, nothing needs more than 6 GB.
+3. `trainer/jobs.sh flops`. Give it as long as there is; see the table below.
+4. `trainer/jobs.sh worth lessons multi`. What each preflop action is worth, the solved examples in Learn, multiway pots.
+5. `trainer/jobs.sh test`. Every stored flop is opened and checked against the ranges.
+6. Commit `bot/data/blueprint.bin` and `trainer/web/data`, then `trainer/hosted.sh OUT_DIR` (it copies what is
+   committed). A publish call takes 256 files and 64 MB: send the app and `index.json` in the last call and the
+   flops in one or two before it, so that the list never names a flop that is not there yet.
+
+To go back: `NEXT=trainer/engine/target/blueprint-before-swap.bin trainer/jobs.sh swap`, then move
+`trainer/engine/target/old-flops/*.bin` back to `web/data/flops` and run `trainer/jobs.sh index`.
+
+### The flop library
+
+`trainer/library.json` is the plan: 18 matchups at 100 bb, up to 36 flops each, 408 in all. The flops are solved in the
+order of its `steps`, so a build stopped at any time has the most useful ones.
+
+@@TABLE@@
+
+* Stop it with Ctrl-C or `MINUTES=120`; the same command goes on. A flop is written in one move, so there are no half
+  files. One is solved again only if its ranges, line, pot or bet sizes changed. `ONLY=btn-bb,co-bb` keeps to those.
+* Each flop is solved to 0.25% of the pot or better, and the file says how exact it is. Stored turns: 0.3%.
+* The file sizes and the whole app are printed at the end; it fails if the hosted page would be too big.
+* `node trainer/flop-set.mjs` chooses the flops and says how. They do not depend on the strategy.
+* Pots with a 3-bet from a blind are marked as loose in Practice and left out of its usual mix (`WIDE` in `practice.js`,
+  `blindThreeBet` in `flop-pool.js`), because the old strategy called those too often. Check the new one; if it calls
+  sensibly, take the mark away.
+* The browser suites open a sample flop: start `dev.mjs` with `TEST_FLOP=1` for them.

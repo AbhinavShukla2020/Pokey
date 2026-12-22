@@ -128,7 +128,8 @@ test("library: every stored decision is sound and values add up", async () => {
 test("random lines run from the flop to showdown", { timeout: 60000 }, async () => {
   const r = rng(31);
   const ends = {};
-  for (let g = 0; g < 14; g++) {
+  // In a small pot with little behind most hands are all in at once, so go on until one gets to the river.
+  for (let g = 0; g < 14 || (!ends.show3 && g < 80); g++) {
     const steps = [];
     let was = null;
     let v = await small.node(steps);

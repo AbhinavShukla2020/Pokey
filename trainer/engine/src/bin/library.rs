@@ -143,16 +143,17 @@ impl Out {
         let (mut tot, mut ev) = (0.0, 0.0);
         let here = self.reach(&at, p);
         let mut by: Vec<Option<&ProbeHand>> = vec![None; NC];
-        for h in &pr.hands {
-            by[h.combo] = Some(h);
-            tot += h.reach;
-            for a in 0..na {
-                mix[a] += h.reach * h.strategy[a];
-                ev += h.reach * h.strategy[a] * (h.values[a] + put);
-            }
-        }
+        pr.hands.iter().for_each(|h| by[h.combo] = Some(h));
         // A hand that never gets here, as far as the stored numbers tell, takes no room when packed.
         let rows: Vec<Option<&ProbeHand>> = (0..nh).map(|i| by[self.hands[p][i]].filter(|_| here[i] > 0.0)).collect();
+        // Averages over the hands as stored, so that they are the ones the app works out.
+        for (h, w) in rows.iter().zip(&here).filter_map(|(h, w)| h.map(|h| (h, w))) {
+            tot += w;
+            for a in 0..na {
+                mix[a] += w * h.strategy[a];
+                ev += w * h.strategy[a] * (h.values[a] + put);
+            }
+        }
         let off = self.data.len();
         let freq: Vec<u8> = (0..na).flat_map(|a| rows.iter().map(move |h| h.map_or(0, |h| (h.strategy[a] * 200.0).round() as u8))).collect();
         self.data.extend(&freq);
