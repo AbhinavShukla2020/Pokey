@@ -278,7 +278,7 @@ function stage({ list, tree, views, who, seats, title, only }) {
       return [h("p", "This decision is worked out on your device. It takes a few seconds, longer on an older phone."), h("div", h("button.btn", { type: "button", onclick: () => show(true) }, "Solve it now"))];
     }
     if (plan.live) fill(out, progress);
-    const tell = (p) => (progress.textContent = `Within ${pct(p.exploit, 1)} of the pot of perfect play, ${(p.ms / 1000).toFixed(0)} s`);
+    const tell = (p) => (progress.textContent = `Solving, ${(p.ms / 1000).toFixed(0)} s. Still off by ${pct(p.exploit, 1)} of the pot.`);
     const { steps } = await follow(t, view, tell);
     const v = await t.node(steps, tell);
     if (plan.live) t.lessonSolved = true;

@@ -167,7 +167,8 @@ fn closing_call_updates_the_range() {
 #[test]
 fn multiway_pots() {
     use Action::*;
-    let set = Settings { multi_time: Duration::from_millis(400), flop_time: Duration::from_millis(200), time: Duration::from_millis(200), ..Default::default() };
+    // Near the bot's normal 2.5 s. With 0.4 s about 1 answer in 50 here is off by a few percent or more.
+    let set = Settings { multi_time: Duration::from_millis(1500), flop_time: Duration::from_millis(200), time: Duration::from_millis(200), ..Default::default() };
     let start = |hole: &str, board: &str| {
         let mut b = Bot::new(&BRAIN, set.clone(), 3);
         b.new_hand(&[10000; 6], 5, cards(hole));
@@ -230,5 +231,22 @@ fn senseless_raises_get_real_answers() {
             // Junk may bluff now and then, but it never calls.
             assert!(if folds { p(Fold) > 0.6 && p(Call) < 0.05 } else { p(Fold) < 0.03 }, "{hole} against {to}: {d:?}");
         }
+    }
+}
+
+/// The best possible hand never folds, however little time there is.
+#[test]
+fn never_folds_the_nuts() {
+    use Action::*;
+    let set = Settings { multi_time: Duration::from_millis(1), flop_time: Duration::from_millis(1), time: Duration::from_millis(1), ..Default::default() };
+    for seed in 0..40 {
+        let mut b = Bot::new(&BRAIN, set.clone(), seed);
+        b.new_hand(&[10000; 6], 5, cards("KhKd"));
+        [Fold, Fold, Fold, RaiseTo(250), Call, Call].iter().for_each(|&a| b.on_action(a));
+        b.on_board(&parse_cards("Ks7h2d").unwrap());
+        [RaiseTo(700), RaiseTo(9750)].iter().for_each(|&a| b.on_action(a));
+        let d = b.decide();
+        assert!(d.action != Fold && d.mix.iter().all(|x| x.0 != Fold), "{d:?}");
+        assert!((d.mix.iter().map(|x| x.1).sum::<f32>() - 1.0).abs() < 1e-3, "{d:?}");
     }
 }

@@ -228,7 +228,7 @@ function post(hand, st) {
   async function solve() {
     const bar = h("p.soft.num", { role: "status" }, "Starting the solver");
     fill(later, bar);
-    const tell = (p) => (bar.textContent = `Within ${pct(p.exploit, 1)} of the pot of perfect play, ${(p.ms / 1000).toFixed(0)} s`);
+    const tell = (p) => (bar.textContent = `Solving, ${(p.ms / 1000).toFixed(0)} s. Still off by ${pct(p.exploit, 1)} of the pot.`);
     const pf = await preflop(line, { stacks: hand.stacks });
     if (!pf.known) throw new Error("empty");
     const board = hand.board.slice(0, from + 2);

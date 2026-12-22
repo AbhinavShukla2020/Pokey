@@ -11,6 +11,8 @@ use pokey_bot::solver::{Act, Lean, Sizes, Solver, Spot, Step};
 use serde_json::{json, Value};
 use std::time::Duration;
 
+pub mod table;
+
 type Res<T> = Result<T, String>;
 
 #[derive(Default)]
@@ -18,6 +20,7 @@ pub struct Engine {
     bp: Option<Blueprint>,
     solver: Option<Solver>,
     exploit: f32,
+    table: Option<table::Table>,
 }
 
 fn num(v: &Value, k: &str, or: f64) -> f64 {
@@ -114,6 +117,7 @@ impl Engine {
             "node" => self.node(v),
             "exploit" => self.lean(v),
             "equity" => equity(v),
+            "table" => table::run(&mut self.table, self.bp.as_ref(), v),
             "names" => Ok(json!({
                 "classes": (0..169).map(class_name).collect::<Vec<_>>(),
                 "combos": (0..NC).map(|i| [COMBOS[i].0, COMBOS[i].1]).collect::<Vec<_>>(),

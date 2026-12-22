@@ -14,14 +14,14 @@ export const tableTop = () => h("div.tt", { "aria-hidden": "true" }, h("i.lip"),
 /** A small stack of chips worth about x big blinds: ivory 1, charcoal 5, brass 25. */
 export function chips(x) {
   const vs = [];
-  for (const v of [25, 5, 1]) while (x >= v && vs.length < 5) vs.push(v), (x -= v);
+  for (const v of [25, 5, 1]) while (x >= v && vs.length < 4) vs.push(v), (x -= v);
   if (!vs.length) vs.push(1);
-  return h("span.chips", { style: { "--n": vs.length }, "aria-hidden": "true" }, vs.map((v, k) => h("i.chip", { class: "v" + v, style: { "--k": k } })));
+  return h("span.pile", { style: { "--n": vs.length }, "aria-hidden": "true" }, vs.map((v, k) => h("i.chip", { class: "v" + v, style: { "--k": k } })));
 }
 
 // Places around the table in percent, clockwise from the player: seat x, y, then that seat's bet x, y.
 // Bets lie level with their seat, clear of the board, which has the middle band to itself.
-const PLACES = [[50, 88, 77, 80], [13, 65, 30, 64], [13, 28, 30, 27], [50, 10, 50, 24.5], [87, 28, 70, 27], [87, 65, 70, 64]];
+const PLACES = [[50, 88, 77, 80], [13, 65, 30, 64], [13, 28, 30, 22], [50, 10, 50, 24.5], [87, 28, 70, 22], [87, 65, 70, 64]];
 const TAKEN = { 2: [0, 3], 3: [0, 2, 4], 4: [0, 2, 3, 4], 5: [0, 1, 2, 4, 5], 6: [0, 1, 2, 3, 4, 5] };
 function place(at, n) {
   if (TAKEN[n]) return PLACES[TAKEN[n][at]];
@@ -50,12 +50,12 @@ export function pokerTable(d, { reveal = {}, deal = false } = {}) {
         : live ? h("span.cards.theirs", reveal[i] ? reveal[i].map((c) => card(c, { small: true })) : [back(), back()]) : null,
       h("span.plate", h("b", s.name), h("span", s.folded ? "folded" : s.stack < 0.01 ? "all-in" : bb(s.stack))),
       s.button && h("span.button", { title: "Dealer button" }, "D")));
-    if (s.bet > 0) el.append(h("div.bet", { style: { left: bx + "%", top: by + "%" } }, chips(s.bet), h("b", bb(s.bet))));
+    if (s.bet > 0) el.append(h("div.bet", { class: hero ? "me" : py < 15 ? "top" : py < 50 ? "high" : "low", style: { left: bx + "%", top: by + "%" } }, chips(s.bet), h("b", bb(s.bet))));
   });
   const bets = d.seats.reduce((x, s) => x + (s.bet || 0), 0);
   const old = deal || d.board.length < 4 ? 0 : d.board.length - 1;
   el.append(h("div.middle",
-    h("div.board", d.board.map((c, i) => (i < old ? card(c) : h("span.deal", { style: { "--i": i - old + (deal ? 2 : 0) } }, card(c))))),
+    h("div.board", d.board.map((c, i) => h("span.deal", { class: i < old ? "still" : "", style: { "--i": Math.max(0, i - old) + (deal ? 2 : 0) } }, card(c)))),
     h("div.pot", "Pot ", h("b", bb(d.pot)), bets > 0 && d.street > 0 && h("small", ` (${bb(d.pot - bets)} before bets)`))));
   return el;
 }

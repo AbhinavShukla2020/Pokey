@@ -242,7 +242,7 @@ export function progressPanel(title, note, onStop) {
     // Error falls roughly geometrically, so progress runs along its logarithm.
     const done = Math.min(1, Math.max(0.03, 1 - Math.log(Math.max(p.exploit, p.target) / p.target) / Math.log(1 / p.target)));
     bar.style.width = pct(done);
-    text.textContent = `Within ${pct(p.exploit, 1)} of the pot of perfect play, aiming for ${pct(p.target, 1)}. ${(p.ms / 1000).toFixed(0)} s`;
+    text.textContent = `Still off by ${pct(p.exploit, 1)} of the pot, stops at ${pct(p.target, 1)}. ${(p.ms / 1000).toFixed(0)} s`;
   };
   return el;
 }

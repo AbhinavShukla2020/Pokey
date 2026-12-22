@@ -1,0 +1,54 @@
+/* The play screen: table, action dock and session panel. Everything needed to act fits on one screen. */
+#main:has(.playroom){padding-block:10px calc(var(--safe) + 10px)}
+.playroom{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;align-items:start}
+.playmain{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;height:calc(100dvh - 20px - var(--safe));gap:6px}
+.playbar{display:flex;align-items:center;gap:4px;min-height:44px}
+.playsum{flex:1;display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;font-variant-numeric:tabular-nums;font-size:15px}.playsum>span{color:var(--soft)}
+.playlast{border:0;background:none;padding:6px 0;font-weight:600;font-size:14px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.playstage{display:grid;place-items:center;container-type:size;min-height:240px}
+.playstage .felt{width:100%;height:100%;aspect-ratio:auto}
+.playroom .deal{animation:none}
+@media(prefers-reduced-motion:no-preference){.playroom .deal.fresh{animation:deal .22s ease-out both;animation-delay:calc(var(--i)*60ms)}}
+.playroom .plate{position:relative}.seat.turn .plate{outline:3px solid #f4eee3;outline-offset:1px}.seat.won .plate{background:#1b7046;color:#fff}.seat.won .plate span{color:#fff}
+.did{font-size:12px;font-weight:600;line-height:1;background:var(--face);color:#1b1714;border-radius:99px;padding:3px 8px;margin-top:-4px;z-index:1}.did.win{font-size:13px;font-variant-numeric:tabular-nums}
+.seat.out .did{opacity:.9}
+.playsay{min-height:24px;text-align:center;font-size:15px;font-weight:600;line-height:1.35}
+.playdock{display:grid;gap:10px;align-content:end;min-height:186px;max-width:620px;width:100%;margin-inline:auto}
+.playsizes{display:flex;gap:6px;justify-content:center}.playsizes .chip-btn{flex:1;min-height:44px;padding:4px 6px}
+.playslide{display:grid;grid-template-columns:44px minmax(0,1fr) 44px 68px;gap:8px;align-items:center}.playslide .btn{min-height:44px;padding:0;font-size:20px}
+.playroom input[type=range]{padding:0;border:0;background:none;accent-color:var(--brand);min-height:44px;margin:0}
+.playsize{font-weight:700;text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
+.playacts{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}.playacts .act{min-height:62px;font-size:18px}
+.playkeys{font-size:13px;text-align:center;margin:0}
+.playwait{text-align:center}.btn.big{min-height:56px;font-size:17px;width:100%}.prefold[aria-pressed=true]{background:var(--tint);border-color:var(--brand)}
+.nexthand{position:relative;overflow:hidden}.nexthand span{position:relative}.nexthand i{position:absolute;inset:auto auto 0 0;height:4px;width:0;background:var(--brand)}
+.playover{max-height:116px;overflow-y:auto}
+.playnotes{display:grid;gap:2px;width:100%}
+.playnotes button,.playhands button{display:grid;align-items:center;gap:10px;border:0;background:none;border-radius:8px;padding:4px 8px;min-height:38px;text-align:start;cursor:pointer;font-size:15px}
+.playnotes button{grid-template-columns:62px minmax(0,1fr) auto}.playhands button{grid-template-columns:58px 40px minmax(0,1fr) auto;min-height:44px}
+.playnotes button:hover,.playhands button:hover{background:var(--panel)}.playnotes span:first-child{color:var(--soft)}
+.playroom .tag.ok{color:var(--ok)}.playroom .tag.warn{color:var(--warn)}.playroom .tag.bad{color:var(--bad)}.playhands .tag{justify-self:start}.playhands b{font-variant-numeric:tabular-nums}
+.mini{display:flex;gap:3px}.mini i{font:800 14px/24px var(--disp);width:22px;border-radius:4px;color:#fff;text-align:center}
+.playside{max-height:calc(100dvh - 20px);overflow-y:auto;padding:10px 4px 10px 0}
+.playlog{display:grid;gap:12px}.playlog h3{margin-top:8px}.playlog p{margin:0}.playhands{display:grid;gap:2px}.playhands,.playnotes{margin-inline:-8px;width:auto}.playhands b{text-align:end}
+.playstats{display:grid;grid-template-columns:1fr 1fr;gap:12px}.playstats div{display:grid}.playstats b{font:700 24px/1.1 var(--disp);font-variant-numeric:tabular-nums}.playstats span{font-size:13px;color:var(--soft)}
+.playsheet{position:fixed;inset:0;z-index:30;background:#0008;display:grid;place-items:center;padding:16px}
+.playpaper{position:relative;background:var(--bg);border-radius:var(--r);padding:20px;width:min(440px,100%);max-height:100%;overflow-y:auto;outline:none}.playsheet.big .playpaper{width:min(620px,100%)}
+.playclose{position:absolute;right:8px;top:8px;z-index:2;min-width:44px;min-height:44px}
+.playreplay{display:grid;gap:12px}.playreplay .head{margin:0;padding-inline-end:48px;align-items:baseline}.playreplay .felt{aspect-ratio:1.5}
+.playline{text-align:center;font-weight:600;margin:0}.playstep{display:grid;grid-template-columns:52px minmax(0,1fr) 52px;gap:10px;align-items:center}.playstep .btn{padding:0}
+.playlobby{max-width:640px;display:grid;gap:14px;justify-items:start;grid-column:1/-1;padding-block:8px}.playlobby .head{margin:0}.playlobby p{margin:0}
+.playkinds{display:grid;gap:6px;width:100%}.playkinds button{display:grid;gap:1px;text-align:start;border:1px solid var(--line);background:var(--raise);border-radius:10px;padding:10px 14px;cursor:pointer;min-height:44px}
+.playkinds span{color:var(--soft);font-size:14px}.playkinds button[aria-checked=true]{border-color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand);background:var(--tint)}
+.playopts{display:grid;gap:4px}.playswitch{display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px;color:var(--ink);cursor:pointer}.playswitch input{width:20px;height:20px;min-height:0;flex:none;accent-color:var(--brand)}
+.playsit{min-width:200px;min-height:52px}
+@media(min-width:981px){.handsbtn{display:none}}
+@media(max-width:980px){.playroom{grid-template-columns:minmax(0,1fr)}.playside{display:none}}
+@media(max-width:760px){
+#main:has(.playroom){padding:4px 12px calc(var(--nav) + var(--safe) + 8px)}
+.playmain{height:calc(100dvh - var(--nav) - var(--safe) - 12px);gap:4px}.playkeys{display:none}
+.playstage{margin-inline:-12px}.playstage .felt{border-radius:0}
+.playdock{min-height:172px;gap:8px}
+.playsheet{padding:0;place-items:end stretch}.playpaper,.playsheet.big .playpaper{width:100%;border-radius:var(--r) var(--r) 0 0;padding:16px 14px calc(16px + var(--safe));max-height:94dvh}
+.playreplay .felt{aspect-ratio:1.15}.playsit{width:100%;position:sticky;bottom:calc(var(--nav) + var(--safe) + 8px);box-shadow:0 0 0 8px var(--bg)}}
+@media(max-width:760px) and (max-height:700px){.playdock{min-height:160px}.playacts .act{min-height:54px}}
