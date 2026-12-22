@@ -20,7 +20,7 @@ test("flops that differ only in suits share a name", () => {
   assert.notEqual(P.canon("KdQd5h"), P.canon("KdQh5d"));
   const seen = new Set();
   for (let i = 0; i < 200; i++) assert.match(P.anyBoard(), /^([2-9TJQKA][cdhs]){3}$/);
-  for (let i = 0; i < 100; i++) seen.add(P.recolour({ line: ["f", "f", "f", "r2.5", "f", "c"], board: "Kd8c5h", id: "x" }).board);
+  for (let i = 0; i < 1000; i++) seen.add(P.recolour({ line: ["f", "f", "f", "r2.5", "f", "c"], board: "Kd8c5h", id: "x" }).board);
   assert.equal(seen.size, 24);
 });
 
