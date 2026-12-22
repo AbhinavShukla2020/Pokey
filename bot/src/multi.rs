@@ -1153,4 +1153,32 @@ mod tests {
         let call = m.strategy(&to, cb("KhTh")).unwrap()[1];
         assert!(call < 0.02, "two pair calls {call} against a bet that is always a set");
     }
+
+    /// A turn solve knows each river for what it is: the best hand never folds there, and hands that cannot
+    /// beat anything do not call.
+    #[test]
+    fn rivers_are_told_apart() {
+        let bk = Buckets::load_or_build(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/cache"));
+        let mut s = flop(3, 500, 3000);
+        (0..3).for_each(|_| s.apply(Action::Call));
+        let m = Multi::new(s, &parse_cards("Ks9h5d3h").unwrap(), &vec![wide(); 3], Rake::MICRO, &[]).unwrap();
+        m.solve(&bk, 30_000, Duration::from_secs(120), 1);
+        assert!(m.later.iter().any(|l| l.read().unwrap().values().any(|b| b.sharp)));
+        // Everyone checks the turn, a heart comes, and the first player bets.
+        (0..3).for_each(|_| s.apply(Action::Call));
+        let bet = menu(&s).act[1];
+        s.apply(bet);
+        let play = m.later_play(&bk, &s, &parse_cards("2h").unwrap());
+        let w = m.hands[1].len();
+        assert_eq!(play.len(), menu(&s).n * w);
+        let fold = |h: &str| {
+            let c = parse_cards(h).unwrap();
+            play[m.hands[1].iter().position(|x| x.combo == combo(c[0], c[1])).unwrap()]
+        };
+        assert!(fold("AhJh") < 0.02, "the best flush folds {}", fold("AhJh"));
+        assert!(fold("8s7s") > 0.8, "eight high calls or bluffs {}", 1.0 - fold("8s7s"));
+        for i in 0..w {
+            assert!(((0..menu(&s).n).map(|a| play[a * w + i]).sum::<f32>() - 1.0).abs() < 1e-3);
+        }
+    }
 }
