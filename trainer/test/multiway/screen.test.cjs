@@ -26,7 +26,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       const r = await p.evaluate(() => {
         const box = document.querySelector("main") || document.body;
         const seen = (e) => e.getClientRects().length > 0;
-        const small = [...box.querySelectorAll("[class^=mw] button, button[class^=mw]")].filter(seen).filter((e) => !e.closest(".grid13") && e.getBoundingClientRect().height < 43.5).map((e) => e.className + " " + e.innerText);
+        // 44 px for a thumb; a mouse on a wide screen gets the 36 px of css/desk.css.
+        const least = matchMedia("(min-width:900px) and (pointer:fine)").matches ? 35.5 : 43.5;
+        const small = [...box.querySelectorAll("[class^=mw] button, button[class^=mw]")].filter(seen).filter((e) => !e.closest(".grid13") && e.getBoundingClientRect().height < least).map((e) => e.className + " " + e.innerText);
         const bad = /NaN|undefined|\bnull\b|Infinity/.exec(box.innerText)?.[0];
         return { wide: document.documentElement.scrollWidth - innerWidth, small, bad };
       });
@@ -70,6 +72,32 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       ok(/^Turn/.test(await p.locator(".mw-main p").first().innerText()), at("the hand goes on to the turn"));
       await look("turn");
     }
+
+    /* a turn that nobody stored, solved here: look early, go on, give up */
+    const line = await p.evaluate(async () => {
+      const L = await import("/js/multiway-lib.js");
+      const e = (await L.multiIndex())[0];
+      const pot = await L.openPot(e.id);
+      for (const x of pot.streets[0].nodes) for (const i of x.acts.keys()) if (x.odds * x.mix[i] > 0.05 && pot.ending(0, [...x.s, i])) return { id: e.id, path: x.s, i };
+    });
+    await go("study", { mode: "multi", id: line.id, k: 0, path: line.path });
+    await shown(".mw .tile");
+    await tap(p.locator(".mw .tile").nth(line.i));
+    await tap('.mw-deal button:has-text("Choose a card")');
+    ok((await p.locator(".mw-deal .deck button").count()) === 52, at("a card can be chosen"));
+    await look("deck");
+    await tap('.mw-deal button:has-text("Random card")');
+    ok(await shown(".solving"), at("the turn is being solved"));
+    await p.waitForFunction(() => /of the pot/.test(document.querySelector(".solving")?.innerText || "") && /\d+ s so far/.test(document.querySelector(".solving").innerText));
+    await look("solving");
+    await tap('.solving button:has-text("Show it")');
+    ok(await shown(".mw-rough"), at("a turn cut short says that it is not settled"));
+    ok(/^Turn/.test(await p.locator(".mw-main p").first().innerText()) && /too rough to grade/.test(await p.locator(".mw-side").innerText()), at("and how rough it is"));
+    await look("rough");
+    await tap(".mw-rough button");
+    await shown(".solving");
+    await tap('.solving button:has-text("Stop")');
+    ok(await shown(".mw-rough"), at("solving on can be stopped"));
 
     /* practice */
     for (const id of ["mw-bet", "mw-face"]) {

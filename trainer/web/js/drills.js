@@ -12,15 +12,16 @@ import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
 import { SEATS, STREETS, actLabel, actSay, isAggro, kindOf, margin, preflopDecision, preflopMix, price } from "./model.js";
 import { mainOf as mainPlay, meet } from "./because.js";
+import { TELL, meetPre } from "./preflop-why.js";
 import { equity, preflop, sizeDoubt, sizeNote, stopSolve } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { MATCHUPS, anyBoard, canon, depthOf, entryFor, flopOf, kept, lineFor, lineKey, onHand, openBook, opened, recolour, solveFlop, useLibrary } from "./flop-pool.js";
 import { acting, bigNow, bigTables, blindThreeBet, linesOf, preKey, preOpt, readPreKey, seatsFor } from "./seats.js";
 import { parseRange } from "./theory.js";
-import { ROUGH, clash, disorder } from "./tutor-facts.js";
+import { ROUGH, outOfOrder, disorder } from "./tutor-facts.js";
 import { drillNames, flatten, handKind } from "./leaks.js";
 import * as store from "./store.js";
-import { MULTI_DRILLS, replayMulti, similarMulti } from "./multiway.js";
+import { MULTI_DRILLS, replayMulti, similarMulti, stockMulti } from "./multiway.js";
 
 const POS = acting(6); // in the order they act before the flop
 const ALL_POS = acting(8);
@@ -181,7 +182,7 @@ async function preflopDeal(what, opt) {
     const w = pf.grid.map((q, k) => {
       const fr = reach[k] >= 0.03 && gridFreq(pf, k);
       // Hands where the chart contradicts itself are noise, and nobody should be graded by that.
-      if (!fr || clash(pf, k) !== null || (hands && !classCombos(k).some((c) => hands(COMBOS[c], [])))) return 0;
+      if (!fr || outOfOrder(pf, k) !== null || (hands && !classCombos(k).some((c) => hands(COMBOS[c], [])))) return 0;
       reached = true;
       if (opt.avoid?.has(`${preKey(line, stack, n)}:${className(k)}`)) return 0;
       return reach[k] * classSize(k) * (hands ? 1 : lv[hard[k]]) * against(opt.tend, pf.acts, fr);
@@ -459,6 +460,7 @@ const sidesNow = (d, opt = {}) => (d.sides || sidesFor(d.plan, (e, p) => (d.extr
   .filter((x) => opt.wide !== false || !blindThreeBet(x.entry.line));
 /** Solve ahead while nothing else is going on. Resolves to false once there are enough flops for this drill. */
 export async function stock(d, opt = {}, most = 5) {
+  if (d.multi) return stockMulti(d, opt);
   await opened;
   if (!d.plan || d.sides || !canSolve || failed > 1 || !matchupsFor(d, opt).length || new Set(sidesNow(d, opt).map((x) => x.entry.id)).size >= most) return false;
   await inLane(() => newFlop(d, opt, { signal: opt.signal }));
@@ -825,7 +827,7 @@ export async function replay(a, how = {}) {
   const [id, path] = String(a?.k || "").split("|");
   const cards = a?.c;
   if (!Array.isArray(cards) || cards.length !== 2) throw new Error("This hand was saved without its cards.");
-  if (id === "mw") return replayMulti(a);
+  if (id === "mw") return replayMulti(a, how);
   if (id === "pf") {
     const { line, stack, players, stacks } = readPreKey(a.k);
     const pf = await preflop(line, stacks ? { stacks } : preOpt(stack, players));
@@ -1109,9 +1111,9 @@ export function villainOf(d) {
  * Equity of the hero's hand and whole range against the villain's range, kept on the decision as `eq`:
  * {hand, range} or null when there is nobody to measure against. Also works out `meet` (because.js) after the flop.
  */
-export async function rangeEquity(d) {
+export async function rangeEquity(d, still) {
   const e = await eqOf(d);
-  await meet(d); // what why.js needs for its reasons, from the same solution
+  await (d.street ? meet(d) : meetPre(d, still)); // what why.js needs for its reasons, from the same solution
   return e;
 }
 async function eqOf(d) {
@@ -1235,7 +1237,7 @@ export function explain(d, i) {
     const other = d.ev.map((e, j) => [e, j]).filter(([, j]) => KIND(d.acts[j]) !== KIND(best)).sort((a, b) => b[0] - a[0])[0];
     const gap = other ? d.ev[top] - other[0] : null;
     const same = ING[d.acts[i].t] === ING[best.t];
-    const tiny = (d.street ? margin(d) : 0.005) * Math.max(1, d.street && d.toCall > 0 ? price(d).win : d.pot);
+    const tiny = d.street ? margin(d) * Math.max(1, d.toCall > 0 ? price(d).win : d.pot) : TELL;
     const n = other?.[1];
     const calling = d.acts.findIndex((a) => a.t === "c");
     const say = (x) => {
@@ -1258,9 +1260,8 @@ export function explain(d, i) {
     if (eq === null) out.push(have + ".");
     else out.push(`${have}, with ${pct(eq)} equity against ${o.name}'s range${q ? `. A call needs ${pct(q.need)}` : ""}.`);
   } else if (q && o?.raised && eq !== null) {
-    const late = best.t === "f" ? eq > q.need + 0.01 && !d.seats.some((s) => !s.folded && s.name === o.name && s.stack < 0.01) : false;
     const extra = d.seats.filter((s, j) => !s.folded && j !== d.hero.seat && s.name !== o.name && d.view?.log?.some((l) => d.seats[l.seat] === s && l.a.t !== "f")).map((s) => s.name);
-    out.push(`It has ${pct(eq)} equity against ${o.name}'s range and a call needs ${pct(q.need)}${extra.length ? `. ${and(extra)} ${extra.length > 1 ? "are" : "is"} in as well, so its real chance is lower` : late ? ", but with betting still to come it will not win its full share" : best.t === "c" && eq < q.need - 0.01 ? ". The rest has to come from what it wins after the flop when it hits" : ""}.`);
+    out.push(`It has ${pct(eq)} equity against ${o.name}'s range and a call needs ${pct(q.need)}${extra.length ? `. ${and(extra)} ${extra.length > 1 ? "are" : "is"} in as well, so its real chance is lower` : ""}.`);
   }
   return out;
 }

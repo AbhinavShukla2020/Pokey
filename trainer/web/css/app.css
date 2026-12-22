@@ -1,11 +1,13 @@
 /* Pokey: a precise, light instrument. A cool near-white ground, white surfaces, ink text, thin lines and one accent, petrol.
    Light is the default; dark is a choice in settings (js/theme.js sets data-theme before anything is drawn).
-   Action colours (fold blue, call green, bets red) are data, never decoration, and all of them carry white text in both themes. */
+   Action colours (fold blue, call green, bets red) are data, never decoration, and all of them carry white text in both themes.
+   The green leans to blue and the first red to orange so that a red-green colour-blind player can tell a call from a bet
+   (test/theme/contrast.test.mjs works it out). */
 :root{color-scheme:light;
 --bg:light-dark(#f3f6f8,#0f1216);--panel:light-dark(#fff,#181c22);--raise:light-dark(#fff,#2a313b);--line:light-dark(#dfe4ea,#2c333d);
 --ink:light-dark(#11161d,#eef1f5);--soft:light-dark(#56606d,#a2adba);--key:light-dark(#11161d,#f1f4f7);--onkey:light-dark(#fff,#11161d);
 --tint:light-dark(#e8ecf1,#222932);--brand:light-dark(#00717f,#53c3cf);
---fold:#2f66ad;--call:#1f7d54;--bet1:#cb4335;--bet2:#a52c2b;--bet3:#7e1b26;--jam:#560f2c;
+--fold:#3462b6;--call:#007f66;--bet1:#d1452c;--bet2:#a62a26;--bet3:#7a1a24;--jam:#4d0f2c;
 --ok:light-dark(#137046,#74d3a0);--warn:light-dark(#8a5600,#efbd66);--bad:light-dark(#b3261e,#ff9a8f);
 /* what the first set lacks: borders of controls (3:1), quiet fills in charts, shadows */
 --edge:light-dark(#848f9d,#74818f);--mute:light-dark(#b4bdc8,#4a5563);--track:light-dark(#dde2e9,#2d343e);
@@ -160,7 +162,7 @@ kbd{font:600 12px/1.3 var(--body);border:1px solid currentColor;border-radius:5p
 .tell{position:relative;border-radius:12px;min-height:72px;padding:8px 6px 18px;color:var(--ink);background:color-mix(in srgb,var(--c) var(--wash),var(--panel));display:grid;place-content:center;justify-items:center;text-align:center;text-wrap:balance;font:600 15px/1.15 var(--body);font-variant-numeric:tabular-nums}
 .tell>i{position:absolute;inset:auto 8px 7px;height:6px;border-radius:3px;overflow:hidden;background:color-mix(in srgb,var(--c) 24%,var(--panel))}.tell>i::before{content:"";position:absolute;inset:0;border-radius:3px;background:light-dark(var(--c),color-mix(in srgb,var(--c) 62%,#fff));transform-origin:left;transform:scaleX(var(--f))}
 .tell b{font:700 25px/1.08 var(--body);letter-spacing:-.03em}.tell small{font-size:13px;line-height:1.25;font-weight:500;color:var(--soft)}.tell small.top{font-weight:700;color:var(--ink)}
-.tell.mine{box-shadow:0 0 0 2px var(--ink)}.tell em{position:absolute;top:-11px;left:50%;transform:translateX(-50%);font:700 13px/20px var(--body);padding:0 10px;border-radius:99px;background:var(--ink);color:var(--bg)}
+.tell.mine{margin:0;box-shadow:0 0 0 2px var(--ink)}.tell em{position:absolute;top:-11px;left:50%;transform:translateX(-50%);font:700 13px/20px var(--body);padding:0 10px;border-radius:99px;background:var(--ink);color:var(--bg)}
 @media(prefers-reduced-motion:no-preference){.tell>i::before{animation:fillup .18s var(--ease) both}@keyframes fillup{from{transform:scaleX(0)}}}
 /* rings: a drill's score, the day's goal */
 span.ring{--ring:52px;position:relative;display:inline-grid;place-items:center;width:var(--ring);height:var(--ring);flex:none;color:var(--ink)}
@@ -172,11 +174,14 @@ span.ring b{font:700 calc(var(--ring)*.4)/1 var(--disp)!important;font-variant-n
 .mo-floor{fill:var(--floor)}.mo-rail{fill:var(--rail-hi);stroke:var(--trim);stroke-width:.6}.mo-cloth{fill:var(--t)}.mo-out{fill:var(--t-line)}
 .mo-back{fill:var(--back);stroke:var(--face);stroke-width:1}.mo-chip{fill:#f3f6f8;stroke:#4d5b6a;stroke-width:.8}.mo-chip.low{fill:#e0ad45}.mo-ghost{fill:#0000;stroke:var(--t-ink);stroke-width:1.2;stroke-dasharray:2.4 1.6}
 .mo-face{fill:var(--face)}rect.mo-face{stroke:#0003;stroke-width:.4}.mo-s{fill:var(--ss)}.mo-h{fill:var(--sh)}.mo-d{fill:var(--sd)}.mo-c{fill:var(--sc)}
-/* chart: a dark board in both themes, so every colour carries the same white label */
-.grid13{color-scheme:dark;--panel:#27303b;--shade:#3f97a4;--range:#2a7f8c;display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:1px;background:#141a21;border:0;border-radius:var(--r2);overflow:hidden;width:100%;user-select:none;box-shadow:0 0 0 1px light-dark(#141a21,#2c333d)}
+/* chart: hands out of the range sink into the page, hands in it carry a white label on their colours, or ink above them where little of the hand is left.
+   A hand that is all but folded goes pale: what is played is what is seen. Fills made with color-mix take --panel and --shade from here */
+.grid13{--panel:light-dark(#6b7787,#3a4552);--shade:light-dark(#00606d,#3f97a4);--range:light-dark(#0b7280,#2a7f8c);--out:light-dark(#edf1f5,#1c222a);--out-ink:light-dark(#5f6a77,#8b97a5);--part:light-dark(#cdd7e2,#3a4552);--part-ink:light-dark(#11161d,#fff);--pale:light-dark(#d5e0f2,#22314a);--pale-ink:light-dark(#35538a,#a9bfe6);display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:1px;background:light-dark(#fff,#11161c);border:0;border-radius:var(--r2);overflow:hidden;width:100%;user-select:none;box-shadow:0 0 0 1px light-dark(#cfd7e0,#2c333d)}
 .grid13 button{position:relative;aspect-ratio:1;border:0;padding:0;background:var(--panel);cursor:pointer;overflow:hidden;display:grid;place-items:center;color:#fff}
-.grid13 i{position:absolute;inset:auto 0 0 0}.grid13 b{position:relative;font:700 clamp(10px,1.12vw,15px)/1 var(--disp);text-shadow:0 1px 2px #0009}
-.grid13 small{position:absolute;right:2px;bottom:1px;font-size:9px;opacity:.85}.grid13 .off b{color:#98a4b1;text-shadow:none}.grid13 .dim{opacity:.3}.grid13 .on{outline:3px solid #fff;outline-offset:-3px;z-index:1}
+.grid13 i{position:absolute;inset:auto 0 0 0}.grid13 b{position:relative;font:700 clamp(10px,1.12vw,15px)/1 var(--disp);text-shadow:0 1px 2px #0007}
+.grid13 .off{background:var(--out)}.grid13 .part{background:var(--part);color:var(--part-ink)}.grid13 .part b{text-shadow:none}.grid13 .folds{--fold:var(--pale);color:var(--pale-ink)}.grid13 .folds b{text-shadow:none}
+.grid13 button:hover{box-shadow:inset 0 0 0 2px var(--ink);z-index:1}
+.grid13 small{position:absolute;right:2px;bottom:1px;font-size:9px;opacity:.85}.grid13 .off b{color:var(--out-ink);font-weight:500;text-shadow:none}.grid13 .dim{opacity:.3}.grid13 .on::after{content:"";position:absolute;inset:0;border:2px solid var(--ink);box-shadow:inset 0 0 0 2px var(--bg);z-index:1}
 @media(max-width:760px){.grid13 small{display:none}}
 /* action mix */
 .mix{display:grid;gap:2px}.mixrow{display:grid;grid-template-columns:minmax(84px,auto) minmax(0,1fr) 48px auto;gap:12px;align-items:center;border:0;background:none;padding:7px 10px;border-radius:8px;text-align:start;font-size:16px;width:100%}

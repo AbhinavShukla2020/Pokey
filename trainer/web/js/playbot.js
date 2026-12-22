@@ -3,6 +3,8 @@
 import { bb, sum } from "./util.js";
 import { COMBOS, combo, classOf, names, parse, pretty } from "./cards.js";
 import { GRADES, SEATS, STREETS, actSay, attempt, grade, preflopDecision } from "./model.js";
+import { Pot } from "./multiway-lib.js";
+import { SLICE, bytes } from "./multiway-solve.js";
 import { act, alive, deal, inBB, legal, pot, publicLog, token } from "./dealer.js";
 
 /** The kinds of opponent on offer. `mix` seats a different crowd each time. */
@@ -400,11 +402,69 @@ export async function gradeSpot(g, spot, notes, solve, NodeView) {
   }
 }
 
+/** The same for three or more players, from the beginning of a turn or river on. */
+export const canCrowd = (g) => !g.h.done && g.h.street >= 2 && alive(g.h).length > 2 && !g.h.folded[g.hero] && !g.h.log.some((e) => e.street === g.h.street) && alive(g.h).filter((p) => g.h.stack[p] > 0).length > 1;
+
+export function startCrowd(g, ranges) {
+  const h = g.h;
+  const seats = alive(h);
+  const last = h.log.findLast((e) => e.street === h.street - 1 && (e.t === "b" || e.t === "r"));
+  const me = combo(...h.holes[g.hero]);
+  // The player's real hand is always in the range, or there would be nothing to say about it.
+  const own = (l) => (l.some(([c, w]) => c === me && w > 0.05) ? l : [...l.filter(([c]) => c !== me), [me, 0.05 * Math.max(...l.map((x) => x[1]), 0) || 1]]);
+  return {
+    crowd: true, street: h.street, from: h.log.length, seats,
+    req: {
+      op: "multi", board: names(h.board), pot: inBB(pot(h)), agg: last && seats.includes(last.p) ? seats.indexOf(last.p) : undefined,
+      seats: seats.map((p) => ({ stack: inBB(h.stack[p]), in: inBB(h.total[p]), range: p === g.hero ? own(ranges[p]) : ranges[p] })),
+    },
+  };
+}
+
+/**
+ * Grade the decisions made in such a spot. `call` asks the engine; `ms` is the longest it may solve. Nothing is graded unless the
+ * engine calls the solve settled (SETTLED in engine/src/crowd.rs).
+ */
+export async function gradeCrowd(g, spot, notes, call, ms) {
+  const mine = notes.filter((x) => x.street === spot.street && x.at >= spot.from && x.state === "wait");
+  if (!mine.length) return;
+  const all = (why) => mine.forEach((x) => none(x, why));
+  const line = g.h.log.slice(spot.from).filter((e) => e.street === spot.street).map(token).map(say);
+  let pot;
+  try {
+    await call({ ...spot.req, line, over: true });
+    const t0 = performance.now();
+    let p;
+    do p = await call({ op: "multiMore", ms: SLICE });
+    while (!p.settled && performance.now() - t0 < ms);
+    if (!p.settled) return all("Not graded: with three or more players in, this device did not get far enough for a fair answer.");
+    const r = await call({ op: "multiStreet" });
+    pot = Pot.alone(spot.seats.map((q) => SEATS[g.h.n][q]), r, bytes(r.data));
+  } catch {
+    return all("The solver could not finish this spot.");
+  }
+  const { sound, voice } = await import("./multiway.js");
+  for (const x of mine) {
+    let v = pot.node(0);
+    const step = (a) => v.acts.findIndex((y) => y.t === a.t && (a.to === undefined || Math.abs(y.to - a.to) < 0.011));
+    for (const a of line.slice(0, x.at - spot.from)) v = v && pot.node(0, [...v.path, step(a)]);
+    const own = v?.at(combo(...x.d.hero.cards));
+    const i = v ? step(line[x.at - spot.from]) : -1;
+    if (!own || i < 0) none(x, "The solver would not get here with your hand, so it has no opinion.");
+    else if (!sound(v, own)) none(x, "Not graded: the values of your choices are too uncertain here.");
+    else {
+      const d = { ...x.d, kind: "postflop", drill: "play", key: `play|${names(x.d.board)}`, acts: v.acts, freq: own.freq, ev: own.ev, limits: own.ev.map((_, k) => v.margin(own, k)), view: null, eq: null };
+      d.multi = voice(d, v, own);
+      graded(x, d, i);
+    }
+  }
+}
+
 /** Mark what no trustworthy answer exists for. */
 export function markRest(notes, wasMulti) {
   for (const x of notes) {
     if (x.state !== "wait") continue;
-    none(x, wasMulti(x) ? "Three or more players were in, and no exact solution exists for that." : x.again && x.street > 1 ? "The page was opened again before this street was solved." : x.street === 1 ? "This flop is not in the solved library." : "Not solved.");
+    none(x, wasMulti(x) ? x.street === 1 ? "Three or more players saw this flop. That takes a computer far too long to solve while you play." : x.again ? "The page was opened again before this street was solved." : "Three or more players were in, and this spot could not be solved." : x.again && x.street > 1 ? "The page was opened again before this street was solved." : x.street === 1 ? "This flop is not in the solved library." : "Not solved.");
   }
 }
 

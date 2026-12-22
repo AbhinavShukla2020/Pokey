@@ -9,7 +9,7 @@ import { CLASS, COMBOS, RANKS, className, classOf, combo, listed, name, prettyAl
 import { SEATS, STREETS, actLabel, isAggro, preflopMix, price, readPreKey } from "./model.js";
 import { strength } from "./dealer.js";
 import { WORTH, aimOf } from "./because.js";
-import { chartFamily, clash, opponent, optionNames, rangeText } from "./tutor-facts.js";
+import { chartFamily, outOfOrder, opponent, optionNames, rangeText } from "./tutor-facts.js";
 
 const ask = async (q) => (await import("./engine.js")).equity(q);
 const kind = (a) => (a.t === "f" ? "fold" : a.t === "x" ? "check" : a.t === "c" ? "call" : a.t === "r" ? "raise" : "bet");
@@ -307,9 +307,8 @@ async function preflopWhy(d, chosen) {
     data.ahead = part((q) => q > 0.6);
     lines.push(`${className(cls)} has ${pct(data.equity)} equity against ${opp.name}'s range here. It is far behind (under 37%, dominated or against a bigger pair) ${pct(data.behind)} of it and well ahead (over 60%) of ${pct(data.ahead)}.`);
     if (d.toCall > 0) data.need = price(d).need;
-    const n = names.length;
-    const spot = n === 2 ? 1 - me > 1 - seat : me > seat;
-    lines.push(`After the flop the player would ${spot ? "act last against" : "act first against"} ${opp.name}, ${spot ? "which helps a hand win its share of the pot" : "which makes it harder to win its share of the pot"}.`);
+    const spot = me > seat; // seats are listed in the order they act after the flop, heads-up too
+    lines.push(`After the flop the player would ${spot ? "act last against" : "act first against"} ${opp.name}, ${spot ? "which in general helps a hand win its share of the pot" : "which in general makes it harder to win its share of the pot"}.`);
   }
   const behind = v.seats.map((s, i) => i).filter((i) => !v.seats[i].folded && i !== me && !v.seats[i].allin && !(opp && names[i] === opp.name) && !v.log.some((l) => l.seat === i && l.a.t !== "f"));
   if (behind.length) lines.push(`Still to act behind the player: ${behind.map((i) => names[i]).join(", ")}.`);
@@ -358,7 +357,7 @@ async function preflopWhy(d, chosen) {
   }
   const mixes = d.freq.filter((x) => x >= 0.15).length > 1;
   if (d.ev) return { lines, data };
-  lines.push(clash(v, cls) !== null ? "This hand is an odd one on the chart, so there is no pattern to explain in it." : mixes ? "The solver mixes this hand, so the actions it uses are worth nearly the same." : `The solver does one thing ${pct(d.freq[main])} of the time with this hand: a settled choice.`);
+  lines.push(outOfOrder(v, cls) !== null ? "This hand is an odd one on the chart, so there is no pattern to explain in it." : mixes ? "The chart mixes this hand. Such choices are often close, but the charts hold no values here to show it, so do not say what the difference is worth." : `The solver does one thing ${pct(d.freq[main])} of the time with this hand: a settled choice.`);
   return { lines, data };
 }
 

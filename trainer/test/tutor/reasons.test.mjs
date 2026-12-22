@@ -51,7 +51,7 @@ for (const [name, make] of spots) test(name, async () => {
 const { reasonFaults } = await import("./reason-faults.mjs");
 const { rangeEquity: eq } = await import("../../web/js/drills.js");
 const { decision, cards, load } = await import("./app.mjs");
-const { clash } = await load("tutor-facts.js");
+const { outOfOrder } = await load("tutor-facts.js");
 const { chartFamily } = await load("tutor-facts.js");
 
 // Lines from every kind of preflop spot, each with hands from the top, the edge and the bottom of the chart.
@@ -103,10 +103,10 @@ test("a hand where the chart contradicts itself is called uncertain, not explain
   const all = (i) => real.acts.map((_, j) => +(i === j));
   const [jt, j9] = [cards.classOf(...cards.parse("JcTc")), cards.classOf(...cards.parse("Jc9c"))];
   const d = { ...real, freq: all(0), view: { ...real.view, grid: real.view.grid.map((q, k) => (k === jt ? all(0) : k === j9 ? all(1) : q)) } };
-  assert.notEqual(clash(d.view, cards.classOf(...d.hero.cards)), null);
-  assert.match(why(d, 0).lines.join(" "), /contradicts itself/);
+  assert.notEqual(outOfOrder(d.view, cards.classOf(...d.hero.cards)), null);
+  assert.match(why(d, 0).lines.join(" "), /uncertain/);
   const ok = await decision("pf|f f f r2.5 f", "Ad5d");
-  assert.equal(clash(ok.view, cards.classOf(...ok.hero.cards)), null);
+  assert.equal(outOfOrder(ok.view, cards.classOf(...ok.hero.cards)), null);
   assert.ok(chartFamily(ok).list.length > 8);
 });
 

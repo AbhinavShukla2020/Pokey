@@ -1,0 +1,135 @@
+/* From 900 px up: one scale for controls, space and type, and layouts that put the answer before the picture.
+   Loaded last and only at this width (index.html). Space goes in steps of 4: 4, 8, 12, 16, 24, 32. */
+
+/* controls: a mouse needs less room than a thumb. A tablet of this width keeps the 44 px of css/app.css */
+@media(pointer:fine){
+.btn,.btn.small,.chip-btn,.fchip,.wk-say .btn{min-height:36px}.btn{padding:6px 14px;font-size:15px}.btn.main{min-height:40px}.btn.small{padding:4px 12px}
+.ticon,.tool,.again,.mode,.co-send,.co-open{min-height:36px!important}.ticon,.tool,.again{width:36px}
+.chip-btn{padding:3px 13px;font-size:14px}
+input:not([type=range],[type=checkbox],[type=radio]),select{min-height:38px;padding-block:6px;font-size:15px}
+.seg{padding:2px}.seg button{min-height:32px;padding:3px 12px;font-size:14px}
+.tabs button{min-height:38px}summary{min-height:36px}
+.tsend{min-height:44px;width:44px}.tform textarea{min-height:44px;padding-block:9px}.co-form textarea{min-height:36px;padding-block:6px;font-size:15px}.co-send,.co-open{width:36px}.co-chips .chip-btn{min-height:32px;padding:4px 12px}
+.mixrow,button.mixrow{min-height:36px;padding-block:5px}
+.st-act{min-height:26px}.st-head{min-height:26px}
+}
+
+h1{font-size:28px}
+
+/* Study: the line, then the chart with the answer beside it. The table is a reminder and comes after */
+@media(min-width:981px){
+#main:has(.study){padding-top:14px}
+.study>.head{margin-bottom:10px;min-height:38px}.study .title h1{font-size:24px}.study .inside h1{font-size:22px}
+.study-bar{margin-bottom:10px;gap:8px}
+.st{min-height:0;padding:5px 5px 7px}.st.wait{min-width:72px}.st .cards .card.small{--w:32px}.st-acts{row-gap:1px}
+.st-head b{font-size:15px}.st-act{font-size:13.5px}
+.study .wk{gap:12px 20px}
+}
+@media(min-width:981px){
+@container (min-width:700px){
+.study .wk{--above:246px}.study .wk.pf{--above:318px}
+.study .wk.pf:not(.both){grid-template-areas:"line line" "main acts" "main felt" "main more"}
+.study .wk:not(.pf,.both):not(:has(>.wk-acts)){grid-template-areas:"line line" "main felt" "main more";grid-template-rows:auto auto 1fr}
+.wk-more,.wk-acts{padding:14px 16px 16px;align-self:start}
+}
+.wk-felt.whole{height:216px}.wk-felt:not(.whole,.pick){height:clamp(116px,14.5dvh,160px)}.wk-felt .wk-mid{inset-block-end:8px}.wk-mid .card,.wk-mid .slot{--w:clamp(24px,calc((100cqw - 176px)/var(--n) - 4px),clamp(44px,5.6dvh,60px))}
+.wk-mid{gap:6px}.wk-seat{top:18px}
+.wk-acts>.btn.main{justify-self:start}.st-act i,.pr-key i,.tv-key i{box-shadow:0 0 0 1px light-dark(#0000,#ffffff38)}
+.tile{min-height:78px;padding:9px 12px 16px;border-radius:10px}.tile>b{font-size:24px}.tile>span{font-size:14px}.tile>small{font-size:13px}
+.study .title .back{margin:0 -4px 0 -8px;min-height:36px!important;width:36px}.tabs button{font-size:14px;padding-inline:8px}.wk-tab .stackv{gap:10px}
+.wk-say h2,.wk-say h3{font-size:17px}.wk-say>span{font-size:14px}
+}
+
+/* Practice: the explanation gets the room and the table what is left. After an answer the eye goes down one column:
+   verdict, reason, rule, the range it comes from, then the tutor */
+@media(min-width:981px){
+:is(.pr,.playtable)>.split-side{background:var(--panel)}
+body:not(.tutor-on) .pr{--side:clamp(440px,38vw,640px)}
+.pr-side{padding:20px 24px 24px}
+.pr-spot{padding-block:0 10px}.pr-spot b{font-size:21px}.pr-spot span{font-size:15px}.pr-bar{min-height:46px}
+.pr-dock{padding:12px 20px 16px}.pr-dock .btn,.pr-dock .act{min-height:60px}.pr-dock .btn{font-size:17px}.pr-dock .pr-on:has(.btn+.btn) .btn.main{min-height:44px}.pr-dock .pr-on .btn.quiet{min-height:32px;font-size:15px;padding-block:2px}
+.pr-grade h3{font-size:26px}.pr-grade .num{font-size:16px}.pr-mark{width:42px;height:42px}
+.pr-fb{gap:12px}.pr-fb>.co,.pr-fb .co-body{display:contents}
+.pr-fb>*{order:3}.pr-fb>:is(.pr-grade,.pr-better,.co-react,p:not(.pr-exact)){order:0}.pr-fb .co-react,.pr-fb .co-quiz,.pr-fb .co-why{order:1}.pr-fb .co-talk{order:3}.pr-fb>.seg,.pr-fb>.seg+div{order:2}
+.co-why{gap:10px;font-size:16px}.co-lead{font-size:17px}
+.pr-fb .co-tip{background:none;color:var(--ink);padding:0;border-radius:0;font:600 17px/1.35 var(--body)}.pr-fb .co-tip>b{display:inline;font:inherit;color:var(--brand);opacity:1}
+.co-rest{gap:4px;font-size:15px}
+.pr-fb>.seg{justify-self:start;margin-top:4px}.pr-fb .seg button{flex:none;padding-inline:14px}
+.pr-fb>.seg+div:empty{display:none}
+/* the chart keeps to a size that leaves the tutor in view; what a hand does and the colours stand beside it */
+.pr-fb>.seg+div>.stackv:has(>.grid13+.pr-cell){grid-template-columns:minmax(0,clamp(300px,40dvh,420px)) minmax(84px,1fr);grid-template-rows:auto 1fr;gap:10px 16px}
+.pr-fb>.seg+div>.stackv>.grid13{grid-row:1/3}.pr-fb .stackv>.pr-key{display:grid;align-content:start;gap:6px}.pr-fb .pr-cell{font-size:14px}
+.pr-fb .grid13 b{font-size:clamp(10px,.86vw,13px)}
+.tutor-on .pr-fb>.seg+div>.stackv:has(>.grid13+.pr-cell){grid-template-columns:minmax(0,1fr)}.tutor-on .pr-fb>.seg+div>.stackv>.grid13{grid-row:auto}.tutor-on .pr-fb .grid13 b{font-size:10px}
+.co-talk{padding-top:14px}.co-log .say{font-size:16px}
+.pr-wait .bignums dd{font-size:26px}.pr-wait .bignums dt{font-size:13px}.pr-wait .bignums{padding-bottom:14px;justify-content:start;gap:10px 40px}
+.pr-how h3{font-size:16px;margin-bottom:8px}.pr-streets,.pr-seats li{box-shadow:none!important}.pr-streets{border:1px solid var(--line)}.pr-streets ol li{font-size:16px}.pr-streets>li{padding:11px 14px}
+.pr-seats li{padding:6px 12px}.pr-seats li:not(.fold,.you){background:var(--bg)}
+.pr-run .ring{--ring:52px}
+.tell{min-height:66px;padding:11px 6px 16px}.tell b{font-size:22px}
+}
+
+/* Tutor: talk and pictures get the wider half, the hand they are about stays in sight */
+@media(min-width:981px){
+.docked:is(.has-hand,.at-front){--talk:clamp(480px,48vw,840px)}
+.docked .tlog,.docked>.tchips,.docked>.tform,.docked .tf-side{background:var(--panel)}.docked>.thead{background:var(--panel);min-height:58px!important}
+.docked .tv{background:none;padding:0;border-radius:0}.docked .tv-slot{padding-block:4px}
+.docked .tv.tv-link{background:var(--bg);padding-inline:14px;border-radius:var(--r2)}
+.tchips .chip-btn{padding:5px 13px}
+.docked .tf-asks,.docked .tf-side .morerow{box-shadow:none;border:1px solid var(--line);border-radius:var(--r)}.docked .tf-ask{min-height:56px;padding-block:9px}.tf-ask b{font-size:16px}.tf-ask .soft{font-size:14px}
+.docked .tf-side{gap:16px}
+.tf-dock .btn{min-height:60px;font-size:17px}.tf-bar{padding-block:14px 12px}.tfront .tf-bar h3{font-size:21px}.tf-bar p{font-size:15px}
+.docked .hs-step{min-height:58px;padding-block:10px 8px}.docked .hs-step p b{font-size:21px}
+.docked .hs-dock{min-height:0}
+}
+
+/* a chart in an answer is as large as it is read, not as wide as the column */
+@media(min-width:981px){.docked .tv.is-range{max-width:440px}
+@container(min-width:640px){.docked .tv.is-range{max-width:none;grid-template-columns:440px minmax(0,1fr);column-gap:28px}.docked .is-range>.tv-head{grid-column:1/-1}.docked .is-range>:is(.tv-read,.tv-acts){align-self:start}}
+.plate{justify-content:center}}
+
+/* Home: the plan in one look, with the fortnight above the fold */
+@media(min-width:981px){
+.hm{grid-template-columns:minmax(0,1fr) clamp(400px,33vw,520px)}
+.hm-plan{gap:20px;padding-block:clamp(24px,3vw,40px)}.hm-head h1{font-size:28px}.hm-head p{font-size:15px;margin-top:2px}
+.hm-lead{min-height:204px;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);box-shadow:var(--sh1);border-radius:var(--r)}.hm-lead>div:first-child{padding:22px 24px}.hm-lead h2{font-size:22px}.hm-lead p{font-size:16px;margin-bottom:8px}.hm-lead .btn{min-height:44px;min-width:132px;font-size:16px}
+.hm-art .mine .card{--w:72px}
+.hm-list{border-radius:var(--r)}.hm-row{min-height:64px;padding-block:9px;grid-template-columns:44px minmax(0,1fr) 20px}.hm-row b{font-size:16px}.hm-row .soft{font-size:14px}.hm-mark,.hm-row .motif{width:44px;height:44px;border-radius:var(--r2)}.hm-mark .ico{width:22px;height:22px}
+.hm-list li+li{margin-inline-start:76px}.hm-list li+li .hm-row{width:calc(100% + 76px);margin-inline-start:-76px}
+.hm-going{font-size:15px}.hm-chart h2{font-size:16px}.hm-chart p{font-size:14px}.hm-days{height:64px}
+.hm-top{padding:16px 20px 12px;min-height:0}.hm-top p{font-size:15px}.hm-top h2{font-size:18px}.hm-dock .act{min-height:60px}
+}
+
+/* Practice, the front: today's session leads, the rest are even rows */
+@media(min-width:981px){
+.practice .pr-day{margin:14px 0 12px;padding:18px 22px}.pr-day h2{font-size:21px}.pr-day .ring{--ring:56px}.pr-day .btn.main{min-height:44px}
+.pr-big{min-height:172px!important;border-radius:var(--r);box-shadow:var(--sh1);padding:18px 22px}.pr-big>b{font-size:25px}.pr-big>span:last-child{font-size:15px}.pr-art .mine .card{--w:64px}
+.pr-again{border-radius:var(--r);padding:18px 22px}.pr-again b{font-size:18px}.pr-again span{font-size:15px}
+.practice .morerow{border-radius:var(--r);margin-top:12px}.morerow{min-height:64px;padding:10px 22px}.morerow b{font-size:16px}.morerow small{font-size:14px}
+.pr-lines{border-radius:var(--r)}.pr-line>button:first-child{min-height:58px;padding-block:8px}.pr-line b{font-size:16px}.pr-line>button>span:first-child small{font-size:14px}.pr-goals button{min-height:38px;padding-block:6px;font-size:15px}
+}
+
+/* Progress: one line leads, the other is context; a square's figure never stands on its own bar */
+@media(min-width:981px){
+.prog h2{font-size:21px}.pg-lead{padding:20px 24px 18px;gap:12px}.pg-top h2{font-size:28px;margin-bottom:4px}.pg-top p{font-size:16px}
+.pg-lead,.pg-leak,.prog .wk,.sk-detail,.pg-sheet{border-radius:var(--r)}
+.line.easy{stroke:var(--edge);stroke-width:1.5}.dot.easy{fill:var(--edge)}.line.hard{stroke-width:2.5}
+.pg-next{grid-template-rows:auto auto;align-content:start}.pg-leak h2{font-size:22px}.pg-leak>.wrap{margin-top:0;gap:8px 16px;align-items:center}.pg-foot{font-size:14px}
+.sk-cell{padding-bottom:12px;min-height:58px;border-radius:var(--r2)}.sk-cell.none{padding-bottom:4px}
+.sk-cell::before{inset:auto 10px 7px;height:4px;border-radius:2px;background:linear-gradient(90deg,var(--brand) calc(var(--f,0)*100%),var(--track) 0)}.sk-cell.none::before{display:none}
+.sk-cell b{font-size:20px}.sk-chips{grid-template-columns:repeat(auto-fill,minmax(116px,1fr))}.sk-say h3{font-size:18px}.sk-do .pg-slot{flex:0 1 auto}.sk-do>.quiet,.sk-do .pg-slot .btn{padding-inline:4px}
+}
+
+/* Learn: the next lesson beside a plain list. The way down the page is straight, so titles share one edge */
+@media(min-width:981px){
+.course{gap:24px 56px}.course-hero{min-height:min(400px,calc(100dvh - 260px));border-radius:var(--r)}.course-hero>b{font-size:28px;font-family:var(--body);letter-spacing:-.025em}.course-hero>span{font-size:16px}
+.course-go{min-height:44px;font-size:16px!important}.course-art .medal{--m:min(150px,40cqw);top:32%}
+.path{gap:24px}.path h2{font-size:19px}.path ol{gap:4px}.path section>header{margin-bottom:6px}
+.stop.stop{--x:0px}.stop button{min-height:66px;gap:14px;width:100%;border-radius:33px var(--r2) var(--r2) 33px}.stop .medal{--m:54px;width:54px;height:54px;flex:none}.stop button:hover{background:var(--panel)}.stop button:hover .stop-say{background:none}
+.stop-say b{font:700 16px/1.25 var(--body);letter-spacing:-.01em}.stop-say small{font-size:14px}.stop-say{gap:0}
+.ln-lead h1{font-size:30px}.ln-lead h2{font-size:24px}.ln-lead>.soft{font-size:16px}.ln-page .md{font-size:17px;line-height:1.5}.ln-dock .btn{min-height:48px;font-size:16px}.ln-dock{grid-template-columns:48px 1fr}.ln-name{font-size:17px}
+}
+/* the first tool has no line above it: the entry before it is on phones only */
+@media(min-width:981px){.mo-tile.phone-only:not(#x)+.mo-tile>span::before{display:none}.mo-tile.mo-tile{min-height:56px;padding-block:8px}.mo-top>.mo-hands{min-height:200px;border-radius:var(--r);box-shadow:var(--sh1)}.mo-hands.mo-hands>b{font-size:24px}.mo-hands.mo-hands>span:last-child{font-size:15px}}
+/* in the dark a card and the buttons on it need two different greys */
+@media(min-width:981px){:is(.pg-lead,.pg-leak,.prog .wk,.sk-detail,.pg-sheet){background:var(--panel)}.dot{stroke:var(--panel)}}

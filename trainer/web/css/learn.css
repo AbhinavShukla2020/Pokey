@@ -121,8 +121,8 @@ button.course-hero{cursor:pointer}.course-hero>b{font:800 40px/1 var(--disp)}.co
 .ln-end{display:block;flex:1}.ln-prize{height:290px}.ln-prize h2{font-size:31px}.ln-next{padding:20px 14px;border:0}}
 @media(min-width:761px) and (max-width:980px){.ln,.ln:not(.asks,.ends){margin-bottom:-48px;padding-bottom:0;min-height:100dvh}.ln-dock,.asks .ln-dock,.ends .ln-dock{bottom:0}}
 /* ---------- pictures ---------- */
-:root{--trk:var(--track)}
-.live{--mine:light-dark(#8a5600,#efbd66);--h0:#37889a;--h1:#28616e;--h2:#1c424c;--h3:#2c3642;--lit:#2d7583}
+:root{--trk:var(--track)}.live .grid13{--panel:light-dark(#4b5563,#2b333e)}
+.live{--mine:light-dark(#8a5600,#efbd66);--h0:light-dark(#00444e,#3f97a4);--h1:light-dark(#0b6d7a,#2c6f7c);--h2:light-dark(#3f8a98,#24505b);--h3:light-dark(#7b8794,#3a4552);--lit:#2d7583}
 .stackv.fill{height:100%;gap:0;grid-template-rows:auto minmax(0,1fr) auto auto}.fill>.seg{margin:12px auto}.fill>.felt{aspect-ratio:auto;height:100%;min-height:270px;border-radius:0;grid-row:auto}.fill>.acts{padding:14px 20px 4px;width:100%;max-width:660px;margin-inline:auto}.fill>.pc-say{padding:12px 20px 18px;text-align:center;max-width:60ch;margin-inline:auto}.fill>.btn.main{margin:0 auto 20px;min-width:220px;min-height:52px}.fill:has(>.felt:first-child){grid-template-rows:minmax(0,1fr) auto auto}
 .pc-say{margin:0;font-size:17px;line-height:1.4}.pc-say .btn{margin-inline-start:6px;vertical-align:middle}
 .live .seg{display:flex;width:fit-content;background:var(--bg)}.live .seg button{flex:1 0 auto}
