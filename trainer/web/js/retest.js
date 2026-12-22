@@ -82,7 +82,7 @@ export function judge(id, all, at, run, o = BEFORE) {
   return {
     before: { n: was.n, o: was.o }, now: { n: is.n, o: is.o }, other: { n: new Set(other.map((t) => t.h)).size, o: new Set(other.filter((t) => t.fell).map((t) => t.h)).size },
     z: (was.share - is.share) / Math.sqrt(v + 1e-6), zCost: (cost - sum(lost)) / Math.sqrt(vc + 1e-6), wasShare: cost / run.length, isShare: sum(lost) / run.length,
-    was: priced ? bb / run.length : null, is: priced ? sum(run.map((h) => h.l)) / run.length : null, habit: [was.share, is.share],
+    was: priced ? bb / run.length : null, is: priced ? sum(run.map((h) => h.l)) / run.length : null, habit: [was.share, is.share], area: x.area,
   };
 }
 
@@ -102,11 +102,11 @@ export function dueFor(f, all, sessions, now) {
 
 /**
  * What it takes to be called better: standard errors, of the mistakes and of the cost, and the most that may be left of
- * the cost and of the habit. Set on simulated players over six weeks (test/progress/): of 105 with a habit that never
- * went, none or one was told it had; with only the re-test and not the week before it, a third of the real gains were missed.
+ * the cost and of the habit. Mistakes of every kind in one place are the vaguer finding and need more, as in patterns.js.
+ * Set on simulated players over six weeks (test/progress/run.mjs), so that at most three in a hundred who change nothing are told so.
  */
-export const SURE = { z: 2.3, cost: 1.2, left: 0.7, habit: 0.5 };
-export const isBetter = (r) => !!r && r.z >= SURE.z && r.zCost >= SURE.cost && r.isShare <= SURE.left * r.wasShare && r.habit[1] <= SURE.habit * r.habit[0];
+export const SURE = { z: 2.3, area: 3, cost: 1.2, left: 0.7, habit: 0.4 };
+export const isBetter = (r) => !!r && r.z >= (r.area ? SURE.area : SURE.z) && r.zCost >= SURE.cost && r.isShare <= SURE.left * r.wasShare && r.habit[1] <= SURE.habit * r.habit[0];
 /** Spots of the same kind met in the days before a re-test speak with it: twenty alone are few. */
 const WEEK = 7 * DAY;
 /** What every re-test of a weakness said, oldest first: [{...judge(), t, own: spots of the re-test itself, better}]. f: {id, at}. */
@@ -129,7 +129,7 @@ export function overcome(all, sessions) {
 }
 
 /**
- * What to deal: {drills: ids, order: ["tell" | "other"], wants(kind): for `opt.tells` of a drill, fits(kind, answer)} or null for an unknown one.
+ * What to deal: {drills: ids, order: ["tell" | "other"], wants(kind): for `opt.tells` of a drill} or null for an unknown one.
  * Nobody is told which spots are the ones where the old habit is right.
  */
 export function layout(id, random = Math.random) {
@@ -151,6 +151,7 @@ export function saysOf(r) {
   const cost = r.was === null ? "" : `Played the old way, these spots would have cost about ${num(r.was)} bb each. They cost you ${num(r.is)} bb.${r.better || r.is >= r.was ? "" : " Less, but not by enough to be sure."}`;
   const sure = r.better ? "Fewer mistakes and less lost, by more than luck explains."
     : r.z >= SURE.z && r.habit[1] > SURE.habit * r.habit[0] ? "Fewer mistakes, but the habit still wins too often to call it gone."
+    : r.z >= SURE.z && r.area ? `Fewer mistakes, but in ${r.now.n} chances that can still be luck.`
     : r.z >= SURE.z ? "Fewer mistakes, but what they cost has not clearly fallen yet."
     : r.z >= 1 ? `Fewer mistakes, but in ${r.now.n} chances that can still be luck.` : r.z > -1.5 ? "About as often as before." : "More often than before. Go back to the lesson and take these spots slowly.";
   const other = r.other.n >= 3 && r.other.o * 2 >= r.other.n ? `Where the old habit was the right play you missed ${r.other.o} of ${r.other.n}, so do not overdo it.` : "";
