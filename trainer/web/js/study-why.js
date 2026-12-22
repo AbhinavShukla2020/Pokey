@@ -78,6 +78,12 @@ export async function reasonsFor(tree, v, st, mine) {
     });
     if (isAggro(a)) {
       const [fold, call, raise] = [does((x) => x.t === "f"), does((x) => x.t === "c"), does(isAggro)];
+      // Hands whose answer the solution does not hold are left out, not counted as staying in.
+      for (const k of ["with", "without"]) {
+        const known = fold[k] + call[k] + raise[k];
+        if (known > 0.005) for (const x of [fold, call, raise]) x[k] /= known;
+        if (k === "with") fold.known = known > 0.005 ? known : 1;
+      }
       const risk = a.to - v.bets[me];
       const fi = n.acts.findIndex((x) => x.t === "f");
       const folds = (c) => n.at(c)?.freq[fi] || 0;
@@ -86,7 +92,7 @@ export async function reasonsFor(tree, v, st, mine) {
       const beaten = partOf(mine, foe, (c, m) => folds(c) * over(c, m));
       const under = partOf(mine, foe, (c, m) => (n.at(c) ? 1 - folds(c) : 0) * over(m, c));
       const stay = call.with + raise.with;
-      const b = { i, unknown: fold.with + stay < 0.005, risk, pot: v.pot, river: v.street === 3, need: risk / (risk + v.pot), fold, call, raise, eqCall: await ask(call.list), eqRaise: raise.with > 0.01 ? await ask(raise.list) : null, eqFold: await ask(fold.list), beaten: fold.with ? beaten.with / fold.with : 0, beats: stay > 0.005 ? under.with / stay : 0, calls: mostly(call.list, v.board), folds: mostly(fold.list, v.board) };
+      const b = { i, unknown: fold.with + stay < 0.005, risk, pot: v.pot, river: v.street === 3, need: risk / (risk + v.pot), fold, call, raise, eqCall: await ask(call.list), eqRaise: raise.with > 0.01 ? await ask(raise.list) : null, eqFold: await ask(fold.list), beaten: fold.with ? beaten.with / fold.known / fold.with : 0, beats: stay > 0.005 ? under.with / fold.known / stay : 0, calls: mostly(call.list, v.board), folds: mostly(fold.list, v.board) };
       const evs = v.unpriced ? [] : mine.map(([c, w]) => [v.at(c)?.ev?.[i], w]).filter(([e]) => Number.isFinite(e));
       const ev = evs.length ? sum(evs.map(([e, w]) => e * w)) / sum(evs.map((x) => x[1])) : null;
       b.called = ev !== null && fold.with < 0.99 ? (ev - fold.with * v.pot) / (1 - fold.with) : null;
