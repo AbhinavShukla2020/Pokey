@@ -121,10 +121,10 @@ function askPost(n, h) {
 }
 /**
  * A question of a lesson about one kind of hand in a solved spot: {cards, board, acts, freq, good, why}. `kind` is one of
- * HOPES or a kind of made hand ("second pair", "set"); the clearest such hand is taken, whatever the ranges are today.
+ * HOPES or a made hand as cards.js calls it ("second pair", "top pair, good kicker"); the clearest such hand is taken, whatever the ranges are today.
  */
 export function askKind(n, kind) {
-  const of = (h) => [hopeOf(COMBOS[h.c], n.board), read(COMBOS[h.c], n.board).cat].includes(kind);
+  const of = (h) => { const r = read(COMBOS[h.c], n.board); return [hopeOf(COMBOS[h.c], n.board), r.cat, r.text].includes(kind); };
   const l = n.hands.filter(of).map((h) => ({ ...h, ...clear(n.acts, h.ev, n.pot), sure: Math.max(...["f", "x", "c", "up"].map((k) => sum(h.freq.filter((_, i) => KIND(n.acts[i]) === k)))) }));
   const h = l.sort((a, b) => (b.sure > 0.85) - (a.sure > 0.85) || b.gap - a.gap || a.c - b.c)[0];
   if (!h) throw new Error("rare hand");

@@ -30,7 +30,7 @@ export const BASIC_LESSONS = [
       "Count honestly before you put money in. An out only counts when it gives you the best hand. General advice: a draw to a low flush or to the low end of a straight is worth less than its outs say, most of all with several players in the pot.",
     ],
     checks: [
-      { q: "You are BB with this hand and face a bet of three quarters of the pot on the flop. What does the solver do?", solver: { spot: "srp", board: "Td9h4h", node: "big", kind: "flush draw" } },
+      { q: "You are BB with this hand and face a bet of a third of the pot on the flop. What does the solver do?", solver: { spot: "srp", board: "Td9h4h", node: "small", kind: "flush draw" } },
       { q: "The turn missed you and they bet the full pot. What does the solver do with this gutshot?", solver: { spot: "srp", board: "Td9h4h", node: "turn-blank-face", kind: "gutshot" } },
       { q: "They bet 8 into 12 on the turn. You have a flush draw with nine outs. How much equity does the call need?", a: ["About 20%", "About 29%", "About 40%"], ok: 1, why: "8 / (12 + 8 + 8) = 29%. You hit about 20% of the time, so the rest has to come from the river bets you win." },
       { q: "What does a bet with a draw win that a call does not?", a: ["The hands that fold", "A better price", "An extra card"], ok: 0, why: "A bet can win the pot at once. A call has to make the hand first." },
@@ -43,7 +43,7 @@ export const BASIC_LESSONS = [
     prove: [{ spot: "srp", node: "quiet-first" }, { spot: "srp", node: "quiet-second" }, { spot: "srp", node: "quiet-face" }],
     drills: ["turn-probe"], game: "outs",
     body: [
-      "Many flops are checked by both players, and then the turn starts over. Both checks said something. The raiser would often have bet their best hands, so there are fewer of those left.",
+      "Many flops are checked by both players, and then the turn starts over. Both checks said something. The raiser would often have bet their best hands on the flop, so their lead in very strong hands is mostly gone.",
       { live: "stands", rows: [["On the flop", "srp", "Kd8c5h", "cbet"], ["Turn, after two checks", "srp", "Kd8c5h", "quiet-first"]], intro: "How much of each range is very strong, with 80% equity or more:" },
       { h: "When you act first" },
       "The big blind can now bet into the raiser. This is called a **probe bet**. Good pairs want to be paid, and draws can win at once. Much of the range still checks.",
@@ -59,9 +59,9 @@ export const BASIC_LESSONS = [
       { live: "rows", count: "f", rows: [["King high", "srp", "Kd8c5h", "quiet-face"], ["Connected", "srp", "9s8s6d", "quiet-face"], ["Ace high", "srp", "Ah7h2c", "quiet-face"]], intro: "BB bets half the pot on the turn. How often BTN folds:" },
     ],
     checks: [
-      { q: "You opened the button and both checked the flop. BB checks the turn too, and you have this pair. What does the solver do?", solver: { spot: "srp", board: "Kd8c5h", node: "quiet-second", kind: "top pair" } },
+      { q: "You opened the button and both checked the flop. BB checks the turn too, and you have this pair. What does the solver do?", solver: { spot: "srp", board: "Kd8c5h", node: "quiet-second", kind: "top pair, good kicker" } },
       { q: "You checked the flop on the button with this pair, and BB bets half the pot on the turn. What does the solver do?", solver: { spot: "srp", board: "Kd8c5h", node: "quiet-face", kind: "second pair" } },
-      { q: "The raiser checks the flop behind. What does that say about the raiser's range?", a: ["It holds fewer very strong hands", "It is always weak", "Nothing at all"], ok: 0, why: "The best hands would often have bet. Some are still there, so it is weaker, not empty." },
+      { q: "The raiser checks the flop behind. What does that say about the raiser's range?", a: ["Its lead in very strong hands is mostly gone", "It is always weak", "Nothing at all"], ok: 0, why: "The best hands would often have bet. Some are still there, so it is weaker, not empty." },
       { q: "BB bets half the pot on the turn. How often must a pure bluff work?", a: ["25%", "33%", "50%"], ok: 1, why: "Bet / (pot + bet) = 1 / (2 + 1) = 33%." },
     ],
     facts: ["A probe bet is a turn bet by the big blind after the raiser checked the flop behind. A delayed c-bet is the raiser's first bet on the turn.", BTN_BB],

@@ -16,6 +16,7 @@ import { sentences } from "./sentences.mjs";
 import { load } from "../tutor/app.mjs";
 
 const { LESSONS } = await load("lessons.js");
+const { CLEAR } = await load("lesson-spots.js");
 const ledger = JSON.parse(fs.readFileSync(new URL("ledger.json", import.meta.url)));
 const all = sentences(LESSONS);
 const kinds = (s) => [ledger[s.lesson]?.[s.text]].flat().filter(Boolean);
@@ -64,10 +65,10 @@ test("what the lessons say about solutions and charts holds", async (t) => {
 
 test("questions answered from a solved spot have one clear answer that is not always the same", () => {
   const l = claims.asked(LESSONS);
-  assert.ok(l.length >= 6);
+  assert.ok(l.length >= 5 && new Set(l.map((x) => x.acts[x.good.indexOf(true)].t)).size > 2);
   for (const x of l) {
     assert.ok(x.good.some(Boolean) && x.good.some((g) => !g), `${x.lesson}: ${x.kind}`);
-    assert.ok(x.gap >= 0.02 * x.pot, `${x.lesson}: ${x.kind} on ${x.board} is close (${x.gap})`);
+    assert.ok(x.gap >= CLEAR, `${x.lesson}: ${x.kind} on ${x.board} is close (${x.gap})`);
   }
 });
 
@@ -76,7 +77,7 @@ test("a book in which the players do the opposite is noticed", async () => {
   const real = claims.useBook([]);
   claims.useBook(real.map((s) => ({ ...s, nodes: Object.fromEntries(Object.entries(s.nodes).map(([k, n]) => [k, turned(n)])) })));
   try {
-    for (const k of ["flush draws never fold the flop", "medium pairs call", "paired king", "UTG checks to BTN", "draws barrel", "facing the probe", "better pairs call more", "top pair by stack"]) assert.ok(!(await claims.CHECKS[k]())[0], k);
+    for (const k of ["flush draws never fold the flop", "raise, call, fold", "paired king", "UTG checks to BTN", "draws barrel", "facing the probe", "better pairs call more", "top pair by stack"]) assert.ok(!(await claims.CHECKS[k]())[0], k);
   } finally {
     claims.useBook(real);
   }

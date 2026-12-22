@@ -440,7 +440,7 @@
  "quiet": {
   "Many flops are checked by both players, and then the turn starts over.": "rule",
   "Both checks said something.": "rule",
-  "The raiser would often have bet their best hands, so there are fewer of those left.": "data: raiser has fewer strong hands",
+  "The raiser would often have bet their best hands on the flop, so their lead in very strong hands is mostly gone.": "data: raiser's lead gone after two checks",
   "How much of each range is very strong, with 80% equity or more:": "show",
   "The big blind can now bet into the raiser.": "rule",
   "This is called a **probe bet**.": "rule",
@@ -463,7 +463,7 @@
   "Give up the hands with no pair and no draw first.": "data: facing the probe",
   "BB bets half the pot on the turn.": "show",
   "How often BTN folds:": "show",
-  "The raiser checks the flop behind. What does that say about the raiser's range? It holds fewer very strong hands. The best hands would often have bet. Some are still there, so it is weaker, not empty.": "data: raiser has fewer strong hands",
+  "The raiser checks the flop behind. What does that say about the raiser's range? Its lead in very strong hands is mostly gone. The best hands would often have bet. Some are still there, so it is weaker, not empty.": "data: raiser's lead gone after two checks",
   "BB bets half the pot on the turn. How often must a pure bluff work? 33%. Bet / (pot + bet) = 1 / (2 + 1) = 33%.": "sum: 1 / 3 = 33%",
   "A probe bet is a turn bet by the big blind after the raiser checked the flop behind.": "rule",
   "A delayed c-bet is the raiser's first bet on the turn.": "rule",
@@ -729,7 +729,7 @@
    "data: 3-bet pots by flop",
    "data: caller of a 3-bet kept aces"
   ],
-  "The caller does better on middling, connected flops, where pocket pairs and suited connectors have made sets and strong draws.": "data: caller of a 3-bet on 986",
+  "On middling, connected flops the 3-bettor loses the lead in very strong hands, because pocket pairs and suited connectors of the caller have made sets, straights and strong draws.": "data: 3-bettor's lead by flop",
   "There the 3-bettor should check more, and bet big with the hands that do bet.": [
    "data: 3-bet pots by flop",
    "data: big bets on 986 in a 3-bet pot"

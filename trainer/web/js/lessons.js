@@ -445,7 +445,7 @@ export const LESSONS = [
       { live: "geometry", spr: 4 },
       { h: "Who has the advantage" },
       "The 3-bettor holds most of the big pairs, since a caller would often have 4-bet them. On a king-high, dry flop the 3-bettor can therefore bet often. An ace on the flop slows that down, because the caller has kept many suited aces, so both players can have one.",
-      "The caller does better on middling, connected flops, where pocket pairs and suited connectors have made sets and strong draws. There the 3-bettor should check more, and bet big with the hands that do bet.",
+      "On middling, connected flops the 3-bettor loses the lead in very strong hands, because pocket pairs and suited connectors of the caller have made sets, straights and strong draws. There the 3-bettor should check more, and bet big with the hands that do bet.",
       { live: "advantage", line: "f f f R f R c", flops: ["Kd8c5h", "Ah7h2c", "9s8s6d", "7c6c4d"] },
       { h: "See one played" },
       "The first decision in a solved 3-bet pot, flop by flop.",

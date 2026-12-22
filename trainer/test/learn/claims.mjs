@@ -168,7 +168,7 @@ export const CHECKS = {
   "facing the second bet": () => { const l = TURN.filter(([b]) => ["Kd8c5h", "Td9h4h"].includes(b)).map(([b, t]) => N("srp", b, `turn-${t}-face`)); const weak = l.map((n) => hold(n, [NONE, ACE, LOW], "f")); const good = l.map((n) => hold(n, [TOP, TWO, SET], "f")); return [most(weak, (x) => x > 0.6, 0.85) && most(good, (x) => x < 0.15), [weak.map(p), good.map(p)]]; },
 
   /* the turn after two checks */
-  "raiser has fewer strong hands": () => { const l = [["Kd8c5h"], ["Ah7h2c"]].map(([b]) => [strong(N("srp", b, "cbet"), BTN) - strong(N("srp", b, "cbet"), BB), strong(N("srp", b, "quiet-first"), BTN) - strong(N("srp", b, "quiet-first"), BB)]); return [all(l, ([a, b]) => b < a), l.map((x) => x.map(p))]; },
+  "raiser's lead gone after two checks": () => { const l = [["Kd8c5h"], ["Ah7h2c"]].map(([b]) => [strong(N("srp", b, "cbet"), BTN) - strong(N("srp", b, "cbet"), BB), strong(N("srp", b, "quiet-first"), BTN) - strong(N("srp", b, "quiet-first"), BB)]); return [all(l, ([a, b]) => a > 0.05 && b < 0.4 * a), l.map((x) => x.map(p))]; },
   "probe bets": () => { const l = boards("srp", "quiet-first").map((b) => N("srp", b, "quiet-first")); const d = (n) => Math.max(...["flush draw", "straight draw", "gutshot"].map((k) => hold(n, k, "up") ?? 0)); return [all(l, (n) => of(n, "x") > 0.4) && most(l, (n) => hold(n, [TOP], "up") > of(n, "up"), 0.65) && most(l, (n) => d(n) > of(n, "up"), 0.65), l.map((n) => [n.acts.length, p(of(n, "up")), p(hold(n, [TOP], "up")), p(d(n))])]; },
   "BB weaker after two checks": () => { const l = boards("srp", "quiet-second").map((b) => [strong(N("srp", b, "quiet-second"), BB), strong(N("srp", b, "quiet-first"), BB)]); return [all(l, ([a, b]) => a <= b + 0.005), l.map((x) => x.map(p))]; },
   "delayed bets with pairs": () => { const l = boards("srp", "quiet-second").map((b) => [hold(N("srp", b, "quiet-second"), [MID, TOP], "up"), hold(N("srp", b, "cbet"), [MID, TOP], "up")]); return [most(l, ([a, b]) => a > b, 0.65), l.map((x) => x.map(p))]; },
@@ -195,7 +195,7 @@ export const CHECKS = {
   "top pair by stack": () => { const [a, b] = ["deep40", "deep200"].map((id) => hold(N(id, "Kd8c5h", "small"), [TOP], "up")); return [a > b + 0.1, [p(a), p(b)]]; },
   "3-bet pots by flop": () => { const u = (b) => of(N("3bet", b, "first"), "up"); return [u("Kd8c5h") > 0.55 && u("Ah7h2c") < u("Kd8c5h") - 0.1 && u("9s8s6d") < u("Kd8c5h") - 0.1, ["Kd8c5h", "Ah7h2c", "QhJd4c", "9s8s6d", "7c5d2h"].map((b) => [b, p(u(b))])]; },
   "big bets on 986 in a 3-bet pot": () => { const n = N("3bet", "9s8s6d", "first"); return [small(n) < 0.3, p(small(n))]; },
-  "caller of a 3-bet on 986": () => { const e = (b) => N("3bet", b, "first").stand; return [e("9s8s6d")[1][0] > e("Kd8c5h")[1][0] + 0.01, ["9s8s6d", "Kd8c5h"].map((b) => p(e(b)[1][0]))]; },
+  "3-bettor's lead by flop": () => { const l = ["9s8s6d", "Kd8c5h"].map((b) => N("3bet", b, "first")).map((n) => strong(n, BB) - strong(n, BTN)); return [l[0] < 0.02 && l[1] > 0.1, l.map(p)]; },
   "3-bettor holds the big pairs": async () => { const pf = await E.preflop(await realLine("f f f R f R c")); const w = (s) => sum(["AA", "KK", "QQ"].map((h) => pf.seats[s].reach[C.classFrom(h)])); return [w(1) > 2 * w(5), [w(1), w(5)].map((x) => Math.round(x * 100) / 100)]; },
   "missed hands go on in 3-bet pots": () => { const l = boards("3bet", "face").map((b) => N("3bet", b, "face")); return [all(l, (n) => hold(n, [NONE, ACE], "f") < 0.75), l.map((n) => p(hold(n, [NONE, ACE], "f")))]; },
 };
