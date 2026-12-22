@@ -8,8 +8,8 @@
 //!
 //! The last form gives, for pots with many players, how far on average a hand falls behind weaker
 //! ones of its kind, in percent. With DEALS it also plays every hand out that often, twice, and gives
-//! what the choice between folding and coming in loses, in bb per decision. Limped pots are left out
-//! there: the file never limps first, so it cannot say what limpers hold. The second form shows what the players hold along one line of play.
+//! what the choice between folding and coming in loses, in bb per decision. The file never
+//! limps first, so limpers are given the hands that training makes them limp with. The second form shows what the players hold along one line of play.
 //!
 //! Compared are neighbours only: a pair and the next smaller pair, the same high card and suitedness
 //! with the next smaller kicker, and suited with offsuit. Small kickers with an ace are left out,
@@ -136,7 +136,7 @@ fn crowds(bp: &Blueprint, n: usize, deals: usize) {
                 latest = Some((s, b));
             }
             if v.is_empty() { continue; }
-            let lost = bk.as_ref().zip(latest.filter(|_| raise == 1)).map_or(String::new(), |(bk, (s, b))| Table { bk, bp, missing: AtomicUsize::new(0) }.lost(&s, &b, deals));
+            let lost = bk.as_ref().zip(latest).map_or(String::new(), |(bk, (s, b))| Table { bk, bp, missing: AtomicUsize::new(0) }.lost(&s, &b, deals));
             out.push(format!("{:.1}{lost}", v.iter().sum::<f32>() / v.len() as f32));
         }
         println!("{name}: {}", out.join(" next to act, ") + if raise == 1 { " big blind" } else { "" });
@@ -212,9 +212,15 @@ impl Table<'_> {
         // The usual way in, or a raise when the hand always folds.
         let way = (0..m.n).filter(|&a| m.abs[a] != Abs::Fold && Some(a) != ghost).max_by(|&a, &b| (blue[a], a).partial_cmp(&(blue[b], b)).unwrap()).unwrap();
         // Running totals over the hands each player still holds after what they did.
+        static LIMPS: std::sync::OnceLock<[f32; 169]> = std::sync::OnceLock::new();
+        let limps = LIMPS.get_or_init(preflop_percentiles);
         let held: Vec<Vec<f32>> = (0..n).map(|p| {
             let mut w = vec![1.0f32; 169];
             for (s, x) in before.iter().filter(|(s, _)| s.to_act as usize == p) {
+                if s.raises == 0 && p > 1 && *x == Action::Call {
+                    (0..169).for_each(|c| w[c] *= (limps[c] > 0.35) as u8 as f32);
+                    continue;
+                }
                 let m = self.bp.menu_for(s, *x);
                 let i = nearest(s, &m, *x);
                 for c in 0..169 { w[c] *= self.bp.strategy(s, &m, c).map_or(1.0, |q| q[i]); }
