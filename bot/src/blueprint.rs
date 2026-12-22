@@ -1,6 +1,6 @@
 //! The trained strategy: average action frequencies per (public key, card bucket), 8-bit quantised.
 
-use crate::abstraction::{key_by, menu_near, second_size, Abs, Menu, MAX_ACTS, RULES};
+use crate::abstraction::{over_trained, key_by, menu_near, second_size, Abs, Menu, MAX_ACTS, RULES};
 use crate::cards::*;
 use crate::game::{Action, State};
 use flate2::{read::GzDecoder, write::GzEncoder, Compression};
@@ -132,7 +132,9 @@ impl Blueprint {
     pub fn menu_sized(&self, s: &State, second: bool) -> Menu {
         // Options that were trained, if a slightly different size would have offered them.
         const NEAR: [f32; 5] = [1.0, 1.25, 0.8, 1.6, 0.6];
-        let near = |far, shove| menu_near(s, second, self.rules, [far, shove]);
+        // The bets that a real size stands for decide which options there are.
+        let over = over_trained(s, self.rules);
+        let near = |far: f32, shove: f32| menu_near(s, second, self.rules, [far * over, shove / over]);
         let exact = near(1.0, 1.0);
         if self.blocks.contains_key(&self.key(s, &exact)) {
             return exact;

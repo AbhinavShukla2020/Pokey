@@ -111,6 +111,15 @@ pub fn limper(class: usize) -> f32 {
     if p < 0.35 { 0.0 } else if p < 0.94 { 1.0 } else { 0.33 }
 }
 
+/// Of the hands that such a player limps, the share ranked below this one.
+pub static LIMPS_BELOW: std::sync::LazyLock<[f32; 169]> = std::sync::LazyLock::new(|| {
+    let w = |c: usize| class_combos(c) as f32 * limper(c);
+    let all: f32 = (0..169).map(w).sum();
+    std::array::from_fn(|c| (0..169).filter(|&x| PERCENTILE[x] < PERCENTILE[c]).map(w).sum::<f32>() / all)
+});
+/// Most people who limp let go of only about this share, the weakest, when somebody raises.
+pub const LIMP_FOLDS: f32 = 0.3;
+
 /// Share of all hands ranked below each of the 169 classes, by equity against a random hand.
 pub fn preflop_percentiles() -> [f32; 169] {
     let eq: Vec<f32> = (0..169usize)
