@@ -145,7 +145,7 @@ pub(crate) struct Board {
     /// Where the same two cards sit in the other list, or one past its end.
     own: [Vec<u16>; 2],
     /// Hands of equal strength: end of the group, opposing hands beaten, and beaten or tied.
-    ties: [Vec<[u16; 3]>; 2],
+    pub ties: [Vec<[u16; 3]>; 2],
 }
 
 impl Board {
@@ -263,18 +263,45 @@ impl Board {
     }
 }
 
-/// Rows of the table that start at `at`, side by side in lanes. Unused lanes repeat the first row.
-pub(crate) fn gather(tab: &[f32], at: &[usize], n: usize, x: &mut [F]) {
-    let s: [&[f32]; L] = std::array::from_fn(|l| &tab[*at.get(l).unwrap_or(&at[0])..][..n]);
-    for i in (0..n).step_by(4) {
-        let x = &mut x[i..i + 4];
-        for h in [0, 4] {
-            let q: [[f32; 4]; 4] = std::array::from_fn(|l| s[h + l][i..i + 4].try_into().unwrap());
-            for k in 0..4 {
-                for l in 0..4 {
-                    x[k][h + l] = q[l][k];
-                }
-            }
+type Q = [f32; 4];
+
+/// Turn rows into columns. The compiler does not find the shuffles for this by itself.
+#[inline(always)]
+fn turn(r: [Q; 4]) -> [Q; 4] {
+    #[cfg(target_arch = "aarch64")]
+    // Safety: every aarch64 processor has these instructions, and the types are plain numbers.
+    unsafe {
+        use std::arch::aarch64::*;
+        use std::mem::transmute as t;
+        let [a, b, c, d]: [float32x4_t; 4] = t(r);
+        let (e, f) = (t::<_, float64x2_t>(vtrn1q_f32(a, b)), t::<_, float64x2_t>(vtrn2q_f32(a, b)));
+        let (g, h) = (t::<_, float64x2_t>(vtrn1q_f32(c, d)), t::<_, float64x2_t>(vtrn2q_f32(c, d)));
+        t([vtrn1q_f64(e, g), vtrn1q_f64(f, h), vtrn2q_f64(e, g), vtrn2q_f64(f, h)])
+    }
+    #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+    // Safety: plain numbers of the same size.
+    unsafe {
+        use std::arch::wasm32::*;
+        use std::mem::transmute as t;
+        let [a, b, c, d]: [v128; 4] = t(r);
+        let (e, f) = (i32x4_shuffle::<0, 4, 1, 5>(a, b), i32x4_shuffle::<2, 6, 3, 7>(a, b));
+        let (g, h) = (i32x4_shuffle::<0, 4, 1, 5>(c, d), i32x4_shuffle::<2, 6, 3, 7>(c, d));
+        t([i64x2_shuffle::<0, 2>(e, g), i64x2_shuffle::<1, 3>(e, g), i64x2_shuffle::<0, 2>(f, h), i64x2_shuffle::<1, 3>(f, h)])
+    }
+    #[cfg(not(any(target_arch = "aarch64", all(target_arch = "wasm32", target_feature = "simd128"))))]
+    std::array::from_fn(|k| std::array::from_fn(|l| r[l][k]))
+}
+
+/// Rows of the table that start at `at`, side by side in lanes. `n` is a padded length.
+pub(crate) fn gather(tab: &[f32], at: &[usize; L], n: usize, x: &mut [F]) {
+    let s: [&[Q]; L] = at.map(|i| &tab[i..i + n].as_chunks().0[..n / 4]);
+    let x = &mut x.as_chunks_mut::<4>().0[..n / 4];
+    for i in 0..n / 4 {
+        let lo = turn(std::array::from_fn(|l| s[l][i]));
+        let hi = turn(std::array::from_fn(|l| s[4 + l][i]));
+        for k in 0..4 {
+            x[i][k][..4].copy_from_slice(&lo[k]);
+            x[i][k][4..].copy_from_slice(&hi[k]);
         }
     }
 }
@@ -282,23 +309,18 @@ pub(crate) fn gather(tab: &[f32], at: &[usize], n: usize, x: &mut [F]) {
 /// The reverse: write `a * won + b * all` of each lane to the row starting at `at`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn scatter(tab: &mut [f32], at: &[usize; L], n: usize, show: bool, won: &[F], all: &[F], a: &F, b: &F) {
-    let s: [&mut [f32]; L] = tab.get_disjoint_mut(at.map(|i| i..i + n)).unwrap();
-    for i in (0..n).step_by(4) {
-        let mut y = [Z; 4];
-        for k in 0..4 {
-            for l in 0..L {
-                y[k][l] = all[i + k][l] * b[l];
-            }
-            if show {
-                for l in 0..L {
-                    y[k][l] += won[i + k][l] * a[l];
-                }
-            }
-        }
+    let s: [&mut [Q]; L] = tab.get_disjoint_mut(at.map(|i| i..i + n)).unwrap().map(|r| &mut r.as_chunks_mut().0[..n / 4]);
+    let (won, all) = (&won.as_chunks::<4>().0[..n / 4], &all.as_chunks::<4>().0[..n / 4]);
+    for i in 0..n / 4 {
         for h in [0, 4] {
+            let y = turn(std::array::from_fn(|k| {
+                std::array::from_fn(|l| {
+                    let l = h + l;
+                    all[i][k][l] * b[l] + if show { won[i][k][l] * a[l] } else { 0.0 }
+                })
+            }));
             for l in 0..4 {
-                let q: [f32; 4] = std::array::from_fn(|k| y[k][h + l]);
-                s[h + l][i..i + 4].copy_from_slice(&q);
+                s[h + l][i] = y[l];
             }
         }
     }
