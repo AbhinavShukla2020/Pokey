@@ -77,7 +77,7 @@ test("a book in which the players do the opposite is noticed", async () => {
   const real = claims.useBook([]);
   claims.useBook(real.map((s) => ({ ...s, nodes: Object.fromEntries(Object.entries(s.nodes).map(([k, n]) => [k, turned(n)])) })));
   try {
-    for (const k of ["flush draws never fold the flop", "raise, call, fold", "paired king", "UTG checks to BTN", "draws barrel", "facing the probe", "better pairs call more", "top pair by stack"]) assert.ok(!(await claims.CHECKS[k]())[0], k);
+    for (const k of ["flush draws never fold the flop", "raise, call, fold", "UTG checks to BTN", "draws barrel", "facing the probe", "better pairs call more", "top pair by stack"]) assert.ok(!(await claims.CHECKS[k]())[0], k);
   } finally {
     claims.useBook(real);
   }

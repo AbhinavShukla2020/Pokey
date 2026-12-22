@@ -667,7 +667,6 @@
   "Each bet is a share of a larger pot, and three normal bets come closer to an all-in.": "rule",
   "The big blind folded its weakest hands, so the raiser is not further ahead than after a small open, but a little less.": "data: raiser's lead after a big open",
   "On these flops BTN bets about as often as before, or clearly less.": "data: BTN after a big open",
-  "A bigger pot alone is no reason to bet.": "rule",
   "BTN opened, BB called and checks.": "show",
   "How often BTN bets:": "show",
   "Against a bet of the same share of the pot you fold about as often as after a small open, or somewhat less.": "data: BB after a big open",

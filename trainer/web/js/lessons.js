@@ -243,10 +243,10 @@ export const LESSONS = [
     drills: ["cbet-ip", "cbet-oop"], game: "bets",
     body: [
       "A continuation bet, or c-bet, is a flop bet by the player who raised last before the flop. \"Bet because you raised\" is a habit, not a reason. The board, the two ranges and your position decide.",
-      { live: "spotFlop", line: "f f f R f c", board: "Kd8c3h", hand: "AhQc" },
+      { live: "spotFlop", line: "f f f R f c", board: "Kd8c5h", hand: "AhQc" },
       { h: "Dry, high boards" },
       "On K 8 5 with three suits few strong draws exist, and the raiser holds more strong kings and pocket aces. The caller has mostly missed. So a small bet does the job: it risks little, many hands must fold, and medium hands can make it too.",
-      { live: "meets", line: "f f f R f c", flops: ["Kd8c3h", "Qs7h2d", "As9d4c"], who: 0 },
+      { live: "meets", line: "f f f R f c", flops: ["Kd8c5h", "Qs7h2d", "As9d4c"], who: 0 },
       { h: "Wet, connected boards" },
       "On 9 8 6 with two of a suit the caller holds plenty of pairs with draws, two pairs and straights. Bets get raised more often, and a small one gives every draw a good price. So when the raiser bets, it tends to bet big: strong hands, flush draws, and some hands that missed. The middling pairs mostly check.",
       { live: "meets", line: "f f f R f c", flops: ["9s8s6d", "8h7h5c", "Js9s8d"], who: 0 },
