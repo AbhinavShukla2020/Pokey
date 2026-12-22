@@ -14,6 +14,7 @@ import { attempt } from "./model.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { aiReady, ask } from "./ai.js";
+import { noteLines } from "./coach-notes.js";
 import { RULES, decisionFacts, gather, holeCards, suggestions, toolSay, toolsFor } from "./tutor-facts.js";
 import { plainText } from "./tutor-marks.js";
 import { checkTool, helpFor, render, shownNote, tidy } from "./tutor-show.js";
@@ -169,13 +170,13 @@ export class Chat {
     // An explanation under a result is kept only once the player carries on from it.
     if (this.quiet || !this.turns.some((t) => t.role === "assistant")) return;
     store.put("chats", this.id, {
-      title: this.title, facts: this.facts || [], turns: this.turns, ...(this.attempt && { attempt: this.attempt }),
+      title: this.title, facts: this.facts || [], turns: this.turns, ...this.extra?.(), ...(this.attempt && { attempt: this.attempt }),
       ...((this.place?.line || this.place?.flop) && { place: (({ line, stack, players, flop, steps }) => ({ ...(line ? { line, stack, players } : { flop, steps }) }))(this.place) }),
     });
   }
 
   messages(drill, note) {
-    const head = `${RULES(settings().stakes)}\n\n${this.help || ""}${drillHelp(drill)}\n\n${FIRST}\n\nFacts about ${this.ctx.kind === "topic" ? `the topic "${this.title}"` : "the hand"}:\n${this.facts.map((f) => "- " + f).join("\n") || "- None given."}`;
+    const head = `${RULES(settings().stakes)}\n\n${this.help || ""}${drillHelp(drill)}\n\n${FIRST}\n\nFacts about ${this.ctx.kind === "topic" ? `the topic "${this.title}"` : "the hand"}:\n${[...this.facts, ...(this.more?.() || []), ...noteLines()].map((f) => "- " + f).join("\n") || "- None given."}`;
     const out = [{ role: "user", content: head }];
     let cards = null;
     let shown = "";
@@ -193,9 +194,9 @@ export class Chat {
   }
 
   /** Ask a question. `note` adds an instruction the player does not see. */
-  async send(text, { note, effort = "medium", lookups = true } = {}) {
+  async send(text, { note, effort = "medium", lookups = true, lead } = {}) {
     if (this.live || !text.trim()) return;
-    this.turns.push({ role: "user", text: text.trim().slice(0, 4000) });
+    this.turns.push({ role: "user", text: text.trim().slice(0, 4000), ...(lead && { lead: true }) }); // lead: asked by the app
     await this.answer({ note, effort, lookups });
   }
   /** Answer the last question again, dropping what came of the first try. */
@@ -216,7 +217,7 @@ export class Chat {
     this.tell();
     const question = this.turns.at(-1);
     const keep = (text, extra) => {
-      const t = tidy(text).trim();
+      const t = tidy(this.clean ? this.clean(text) : text).trim();
       // Markers that were only tried out are not on screen.
       for (const k of Object.keys(live.shown)) if (!t.replace(/\s+/g, " ").includes(k)) delete live.shown[k];
       if (t || live.drills.length) this.turns.push({ role: "assistant", text: t || "Here is a drill for this.", shown: live.shown, ...(live.drills.length && { drills: live.drills }), ...extra });
@@ -224,21 +225,23 @@ export class Chat {
     try {
       await Promise.race([this.prepare(), new Promise((r) => control.signal.addEventListener("abort", r, { once: true }))]);
       const drill = lookups ? await drillTool((spec) => { live.drills.push(spec); this.tell(); }) : null;
-      const tools = lookups ? [...toolsFor(this.ctx), checkTool(this, this.turns.length), drill].filter(Boolean) : [];
+      const tools = lookups ? [...toolsFor(this.ctx), ...(this.tools?.() || []), checkTool(this, this.turns.length), drill].filter(Boolean) : [];
       this.help = await limit(helpFor(this.ctx, this.place), 5000, "");
       const r = await ask(this.messages(drill, note), {
         signal: control.signal, effort, tools,
-        onText: (t) => { if (!control.signal.aborted) { live.text = t; live.status = ""; this.tell(); } },
+        onText: (t) => { if (!control.signal.aborted) { live.text = this.clean ? this.clean(t, true) : t; live.status = ""; this.tell(); } },
         onTool: (name, input) => { live.status = toolSay(name, input); this.tell(); },
       });
       keep(r.text, { ...(r.truncated && { cut: true }), ...(r.model ? {} : { other: true }) });
     } catch (e) {
-      if (e.code === "refused") question.off = true;
+      if (this.dropped) this.turns = [];
+      else if (e.code === "refused") question.off = true;
       else keep(e.text || (e.code === "cancelled" ? live.text : ""), { cut: true });
-      this.error = { message: e.code === "cancelled" ? "Stopped." : e.message || "The answer was interrupted.", retry: e.code === "cancelled" || !!e.retry, off: !!e.off };
+      this.error = this.dropped ? null : { code: e.code, message: e.code === "cancelled" ? "Stopped." : e.message || "The answer was interrupted.", retry: e.code === "cancelled" || !!e.retry, off: !!e.off };
       if (!e.code) console.error(e);
     }
     this.live = null;
+    this.dropped = false;
     this.save();
     this.tell();
   }
@@ -249,7 +252,7 @@ export class Chat {
 const flat = (t) => t.replace(/[*_`#|]/g, "").replace(/\s+/g, " ").trim();
 
 /** `o` goes on to render(): {chat, index, keep, leave} */
-function bubble(t, onStart, o) {
+export function bubble(t, onStart, o) {
   if (t.role === "user") return h("div.say.you", h("p", t.text));
   return h("div.say", render(t.text, o), (t.drills || []).map((s) => drillCard(s, "tutor", onStart)),
     t.other && h("p.soft", h("small", "Another Claude model answered this one, not Opus 5.6.")));
@@ -296,6 +299,8 @@ function build() {
     h("header.thead", h("div.grow", h("h2", "Tutor"), title), listBtn,
       h("button.btn.quiet.ticon", { type: "button", "aria-label": "Close the tutor", title: "Close (Esc)", onclick: () => close() }, svg(CLOSE))),
     log, chips, form, said);
+  const pin = h("div.ttop");
+  log.before(pin);
   const scrim = h("div.tscrim", { hidden: true, onclick: () => close() });
   document.body.append(scrim, el);
 
@@ -307,6 +312,8 @@ function build() {
   let off = ""; // why the tutor cannot answer at the moment
   let drills = false;
   let stick = true;
+  let extras = []; // buttons of the Tutor screen
+  let docked = false; // part of the Tutor screen rather than over another one
   let keep = new Map(); // the pictures of this chat, handed on when it is drawn anew
   const leaving = () => phone.matches && close();
   /** Off to another screen from a link in the chat; gives back the way to return to this very place. */
@@ -338,31 +345,35 @@ function build() {
     sendBtn.setAttribute("aria-label", busy ? "Stop the answer" : "Send");
     form.hidden = !!off || view === "list";
     const asked = new Set(chat.turns.map((t) => t.text));
-    const list = busy || off || view === "list" ? [] : suggestions(chat.ctx.decision || chat.ctx.kind === "topic" ? chat.ctx : {}).filter((s) => !asked.has(s) && (drills || !/drill/i.test(s)));
+    const list = busy || off || view === "list" ? [] : (chat.chips?.() || suggestions(chat.ctx.decision || chat.ctx.kind === "topic" ? chat.ctx : {})).filter((s) => !asked.has(s) && (drills || !/drill/i.test(s)));
     fill(chips, list.slice(0, chat.turns.length ? 3 : 5).map((s) => h("button.chip-btn", { type: "button", onclick: () => submit(s) }, s)));
     chips.hidden = !list.length;
   }
 
   function drawChat() {
     title.textContent = chat.title;
-    input.placeholder = chat.ctx.kind === "topic" ? "Ask about this" : "Ask about this hand";
+    const strip = chat.strip?.(); // the hand, pinned above the talk (hand-chat.js)
+    if (pin.firstChild !== (strip || null)) fill(pin, strip);
+    const blank = !chat.turns.length && !chat.live && chat.blank?.(off);
+    input.placeholder = chat.placeholder || (chat.ctx.kind === "topic" ? "Ask about this" : "Ask about this hand");
     live = chat.live ? liveView(chat, leaving, { keep, leave }) : null;
     const e = chat.error;
     fill(log,
       chat.facts?.length > 0 && h("details.tfacts", h("summary", "What the tutor has been told"), h("ul", chat.facts.map((f) => h("li", f)))),
-      !chat.turns.length && !off && h("p.soft", chat.ctx.kind === "topic" ? "Ask anything about this. Pick a question below or write your own." : "Ask anything about this hand. The tutor has the exact spot and can look things up in the solver."),
+      blank || (!chat.turns.length && !off && h("p.soft", chat.ctx.kind === "topic" ? "Ask anything about this. Pick a question below or write your own." : "Ask anything about this hand. The tutor has the exact spot and can look things up in the solver.")),
       chat.turns.map((t, index) => bubble(t, leaving, { chat, index, keep, leave })),
       live?.el,
       e && !e.off && h("div.terr", h("p.soft", { role: "status" }, e.message), e.retry && !off && h("button.btn.small", { type: "button", onclick: () => ((stick = true), chat.retry()) }, "Try again")),
-      off && h("div.panel", h("p", off)));
+      off && !blank && h("div.panel", h("p", off)));
     controls();
-    down();
+    blank ? (log.scrollTop = 0) : down();
   }
 
   function drawList() {
     title.textContent = "Past chats";
+    fill(pin);
     live = null;
-    const list = store.all("chats").filter((c) => c.turns?.length).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 100);
+    const list = store.all("chats").filter((c) => c.turns?.length || c.hand).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 100);
     fill(log, list.length ? h("ul.tpast", list.map((c) => {
       const last = [...c.turns].reverse().find((t) => t.role === "assistant");
       const del = h("button.btn.small.quiet", {
@@ -375,7 +386,8 @@ function build() {
             return;
           }
           store.remove("chats", c.id);
-          if (chat.id === c.id && !chat.live) use(new Chat({ kind: "topic", title: "Poker question", facts: [] }));
+          recent.delete(c.id);
+          if (chat.id === c.id && !chat.live) use(new Chat({ kind: "topic", title: "Poker question", facts: [] })), show("list");
           else drawList();
         },
       }, "Delete");
@@ -422,14 +434,14 @@ function build() {
   /** On a phone the page behind must not react, and the sheet has to stay above the keyboard. */
   function shape() {
     const open = !el.hidden;
-    const over = open && phone.matches;
+    const over = open && phone.matches && !docked;
     scrim.hidden = !over;
     const app = document.getElementById("app");
     if (app) app.inert = over;
     el.setAttribute("aria-modal", over);
-    document.body.classList.toggle("tutor-on", open);
+    document.body.classList.toggle("tutor-on", open && !docked);
     const v = window.visualViewport;
-    const up = over && v ? Math.max(0, innerHeight - v.height - v.offsetTop) : 0;
+    const up = open && phone.matches && v ? Math.max(0, innerHeight - v.height - v.offsetTop) : 0;
     el.style.setProperty("--kb", (up > 60 ? up : 0) + "px");
     if (over) down();
   }
@@ -437,7 +449,7 @@ function build() {
   window.visualViewport?.addEventListener("resize", shape);
 
   function close() {
-    if (el.hidden) return;
+    if (el.hidden || docked) return;
     el.hidden = true;
     shape();
     if (before?.isConnected) before.focus({ preventScroll: true });
@@ -448,7 +460,7 @@ function build() {
   });
   // Letters typed here must not play a hand on the page behind.
   el.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") close(), e.preventDefault();
+    if (e.key === "Escape" && !docked) close(), e.preventDefault();
     else if (e.key === "Enter" && e.target === input && !e.shiftKey && !e.isComposing) e.preventDefault(), !chat.live && submit();
     e.stopPropagation();
   });
@@ -462,12 +474,13 @@ function build() {
       use(c);
       shape();
       grow();
-      down(true);
+      if (c.turns.length || c.live) down(true);
       if (top !== undefined) {
         stick = false;
         log.scrollTop = top;
       }
-      if (phone.matches) el.querySelector(".thead button:last-child").focus({ preventScroll: true });
+      if (docked) phone.matches || input.focus({ preventScroll: true });
+      else if (phone.matches) el.querySelector(".thead button:last-child").focus({ preventScroll: true });
       else input.focus({ preventScroll: true });
       drillsReady().then((m) => ((drills = !!m), chat === c && !c.live && view === "chat" && controls()));
       off = "";
@@ -477,6 +490,25 @@ function build() {
       });
     },
     list: () => show("list"),
+    get chat() { return chat; },
+    /** Live inside `host` until undock(): no scrim, no way to close, the page beside it stays usable. */
+    dock(host, tools = []) {
+      docked = true;
+      listBtn.before(...(extras = tools));
+      host.append(el);
+      el.classList.add("docked");
+      el.setAttribute("role", "region");
+    },
+    undock() {
+      if (!docked) return;
+      docked = false;
+      extras.forEach((x) => x.remove());
+      el.hidden = true;
+      el.classList.remove("docked");
+      el.setAttribute("role", "dialog");
+      document.body.append(el);
+      shape();
+    },
   };
   return api;
 }
@@ -485,7 +517,7 @@ const chats = new WeakMap(); // decision or context -> its chat
 const recent = new Map(); // id -> chat with an answer on its way or just finished
 
 const keyOf = (ctx) => (ctx.kind === "decision" ? ctx.decision : ctx);
-function chatFor(ctx) {
+export function chatFor(ctx) {
   const k = keyOf(ctx);
   let c = chats.get(k);
   // Looking at a spot and then answering it are two different conversations.
@@ -493,22 +525,25 @@ function chatFor(ctx) {
   remember(c);
   return c;
 }
-function remember(c) {
+export function remember(c) {
   recent.set(c.id, c);
   if (recent.size > 20) recent.delete(recent.keys().next().value);
 }
-const open = (c) => (panel ??= build()).open(c);
+export const open = (c) => (panel ??= build()).open(c);
+
+/** The one panel, for the Tutor screen to dock. */
+export const thePanel = () => (panel ??= build());
 
 export function openTutor(ctx) {
   open(chatFor(ctx));
 }
 /** Open a stored chat again, with its hand if it can be rebuilt. */
-export function resume(id) {
+export async function resume(id) {
   let c = recent.get(id);
   if (!c) {
     const doc = store.get("chats", id);
     if (!doc) return toast("That chat is no longer here.");
-    c = new Chat(doc.attempt ? { kind: "decision" } : { kind: "topic", title: doc.title, facts: doc.facts }, { id, ...doc });
+    c = doc.hand ? (await import("./hand-chat.js")).fromDoc(id, doc) : new Chat(doc.attempt ? { kind: "decision" } : { kind: "topic", title: doc.title, facts: doc.facts }, { id, ...doc });
     remember(c);
   }
   open(c);
