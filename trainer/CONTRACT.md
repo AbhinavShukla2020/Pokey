@@ -64,6 +64,6 @@ Ids may contain only letters, digits, `-` and `_`. Never rename kinds or fields:
 ## Working rules
 
 * Own only your files. If a shared module has a bug or lacks something, make the smallest compatible change and say so in your report; never restyle or rename.
-* A static server runs at http://localhost:8123 serving `trainer/web` (no caching). Test in a real browser: `NODE_PATH=$(npm root -g) node script.cjs` with `require("playwright")`, `chromium.launch()`. Put scripts and screenshots in your own folder under `/tmp/claude-0/s/345892516614/scratchpad/<your-name>/`, look at screenshots at 390x844 and 1280x800, light and dark, and fix what looks wrong. No console errors.
-* The machine has 4 cores and is busy with solver training: one browser at a time, close it when done.
+* `node trainer/dev.mjs 8123` serves `trainer/web` at http://localhost:8123 (no caching; start it if it is not running). Test in a real browser: `NODE_PATH=$(npm root -g) node script.cjs` with `require("playwright")`, `chromium.launch()`. Put scripts and screenshots in your own folder under the session's scratch directory, look at screenshots at 390x844 and 1280x800, light and dark, and fix what looks wrong. No console errors.
+* The machine may be busy with solver jobs: one browser at a time, close it when done.
 * Do not commit, push, publish or start agents. Do not touch `bot/`.

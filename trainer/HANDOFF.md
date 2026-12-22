@@ -28,9 +28,27 @@ For whoever picks this up, on this machine or another. `CONTRACT.md` has the int
 The user wants: endless adaptive drills, custom drills that the tutor can create, chat with Claude Opus 5.6 about
 every hand, feedback that builds up over time, one account synced across phone and computer, installable on a phone.
 
+## Next for the app
+
+The work was split between ten parallel workers, one per row above plus a tester for the shared modules
+(tests belong in `trainer/test/core/`). They were stopped part way. Their full briefs are in the chat history,
+in the Agent calls and the messages that followed. The agents themselves did not move, so start new ones and point
+them at the files that exist. `store.js` had just gained deletion times and a safe clock (checked in one browser
+with no server); account switching on one device still has to be handled there.
+After that: join the parts, publish the hosted page, then review poker accuracy, phone use and login security.
+
+Browser tests need Playwright: `npm install -g playwright && npx playwright install chromium`.
+
 ## Solver jobs, in order
 
-1. 60-minute training with the limp fix. `bot/data/blueprint.bin` is still the OLD one, which has the limp bug.
-2. Preflop attacker (`bot/examples/attack.rs`): 6-max preflop, heads-up preflop, 6-max all streets. Report by seat.
-3. If good: replace `bot/data/blueprint.bin`, rerun all bot tests and arena matches, update `bot/eval/RESULTS.md`.
-4. Rebuild `web/data/preflop.bin` from it, then the flop library, then preflop action values (`engine/src/bin/worth.rs`).
+`trainer/jobs.sh` runs them by name: `train attack swap flops worth`.
+
+* `bot/data/blueprint-next.bin` is a checkpoint from about 40 minutes into the 60-minute training with the limp fix.
+  `bot/data/blueprint.bin` is still the OLD strategy, which has the limp bug, and so is `web/data/preflop.bin`.
+* The cloud session was left finishing that training and the attacker test. If it pushes a newer
+  `blueprint-next.bin` or results, use those. Otherwise run `attack` on the checkpoint, or `train` again first.
+* `attack`: report the gains by seat, as lower bounds, and check that the limp-reraise hole is closed.
+* `swap` only if that looks good. Then rerun all bot tests (the 8 in `tests/bot.rs` have not been run since the
+  attacker, clock and blueprint changes) and arena matches, and update `bot/eval/RESULTS.md`.
+* `flops` solves the library (about 60 flops) and `worth` prices each preflop action, so preflop mistakes can be
+  graded in big blinds. Nothing in the app reads `worth.json` yet.

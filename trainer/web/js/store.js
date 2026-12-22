@@ -42,9 +42,29 @@ const tell = () => {
 };
 export const watch = (f) => (watchers.add(f), () => watchers.delete(f));
 
+// What still has to go up: "1" for a changed document, or the time it was deleted.
+const DIRTY = "pokey-dirty:";
+function mark(kind, id, v) {
+  try {
+    if (v) localStorage.setItem(`${DIRTY}${kind}/${id}`, v);
+    else localStorage.removeItem(`${DIRTY}${kind}/${id}`);
+  } catch { /* fine */ }
+}
+function deletedAt(kind, id) {
+  try {
+    const v = +localStorage.getItem(`${DIRTY}${kind}/${id}`);
+    return v > 1 ? v : 0;
+  } catch {
+    return 0;
+  }
+}
+/** Always later than the version it replaces, even when that came from a device with a fast clock. */
+const nextTime = (kind, id) => Math.max(Date.now(), (data[kind].get(id)?.at || 0) + 1);
+
 /** Take a document from elsewhere if it is newer than ours. */
 function accept(kind, id, doc) {
   const mine = data[kind]?.get(id);
+  if (!mine && deletedAt(kind, id) > (doc.at || 0)) return;
   if (!data[kind] || (mine && (mine.at || 0) >= (doc.at || 0))) return;
   if (doc.gone) {
     data[kind].delete(id);
@@ -70,13 +90,12 @@ function push(kind, id) {
   queue.set(k, job);
   setTimeout(async () => {
     job.again = false;
-    const doc = data[kind].get(id) || { gone: true, at: Date.now() };
+    if (!backend) return void queue.delete(k); // signed out in the meantime
+    const doc = data[kind].get(id) || { gone: true, at: deletedAt(kind, id) || Date.now() };
     try {
       await backend.put(kind, id, doc);
       status.state = "synced";
-      try {
-        localStorage.removeItem(`pokey-dirty:${k}`);
-      } catch { /* fine */ }
+      if (!job.again) mark(kind, id);
     } catch {
       status.state = "offline";
       job.again = false;
@@ -90,17 +109,16 @@ function push(kind, id) {
 export const all = (kind) => [...data[kind].entries()].map(([id, d]) => ({ id, ...d }));
 export const get = (kind, id) => data[kind].get(id);
 export function put(kind, id, doc) {
-  const d = { ...doc, at: Date.now() };
+  const d = { ...doc, at: nextTime(kind, id) };
   delete d.id;
   data[kind].set(id, d);
   saveLocal(kind, id, d);
-  try {
-    localStorage.setItem(`pokey-dirty:${kind}/${id}`, "1");
-  } catch { /* fine */ }
+  mark(kind, id, "1");
   push(kind, id);
   tell();
 }
 export function remove(kind, id) {
+  mark(kind, id, String(nextTime(kind, id)));
   data[kind].delete(id);
   dropLocal(kind, id);
   push(kind, id);
