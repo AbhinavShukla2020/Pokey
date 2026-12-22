@@ -1133,6 +1133,11 @@ async function eqOf(d) {
 const and = (a) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]);
 const label = (d, a) => actLabel(a, { pot: d.street ? d.pot : undefined });
 const mainOf = (q) => q.indexOf(Math.max(...q));
+/** Is action m worth more than the best one of another kind, by more than the solution can be off? */
+const apart = (d, m, ev, other) => {
+  const rest = ev.filter((e, i) => KIND(d.acts[i]) === other && Number.isFinite(e));
+  return !rest.length || !Number.isFinite(ev[m]) || ev[m] - Math.max(...rest) > margin(d) * Math.max(1, d.toCall > 0 ? price(d).win : d.pot);
+};
 /** Hands next to this one on the chart that mostly do something else: [{hand, act, freq}] */
 export function neighbours(d, most = 4) {
   const k = classOf(...d.hero.cards);
@@ -1143,8 +1148,10 @@ export function neighbours(d, most = 4) {
   if (byClass) for (const [x, h] of d.view.hands) {
     const w = d.view.reach[d.view.player][x];
     if (w < 0.02) continue;
-    const e = byClass.get(CLASS[x]) || h.freq.map(() => 0);
-    h.freq.forEach((y, i) => (e[i] += w * y));
+    const e = byClass.get(CLASS[x]) || Object.assign(h.freq.map(() => 0), { w: 0, ev: h.freq.map(() => 0), made: new Set() });
+    h.freq.forEach((y, i) => ((e[i] += w * y), (e.ev[i] += w * (h.ev?.[i] ?? NaN))));
+    e.w += w;
+    e.made.add(read(COMBOS[x], d.board).text);
     byClass.set(CLASS[x], e);
   }
   for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) {
@@ -1159,7 +1166,10 @@ export function neighbours(d, most = 4) {
     const m = mainOf(q);
     // A weaker hand that plays while this one folds is noise in the charts, not a lesson.
     if (!byClass && mine === "fold" && r2 <= r && c2 <= c) continue;
-    if (KIND(d.acts[m]) !== mine && q[m] / t > 0.6) out.push({ hand: className(k2), act: d.acts[m], freq: q[m] / t, far: Math.abs(x) + Math.abs(y) });
+    if (KIND(d.acts[m]) === mine || q[m] / t <= 0.6) continue;
+    // After the flop another answer is only a lesson when it is worth something, more than the solution can tell.
+    if (byClass && !apart(d, m, q.ev.map((e) => e / q.w), mine)) continue;
+    out.push({ hand: className(k2), made: q.made?.size === 1 ? [...q.made][0] : "", act: d.acts[m], freq: q[m] / t, far: Math.abs(x) + Math.abs(y) });
   }
   return out.sort((a, b) => a.far - b.far || b.freq - a.freq).slice(0, most);
 }
@@ -1271,11 +1281,14 @@ export async function flips(d) {
         const h = n.at(combo(...d.hero.cards));
         if (!h || before.mix[i] < 0.01) continue;
         const m = mainOf(h.freq);
-        if (KIND(n.acts[m]) !== mine && h.freq[m] > 0.6) return `Against ${o.name} ${last.a.t === "b" ? "betting " + actLabel(before.acts[i], { pot: before.pot }).replace(/^Bet /, "").toLowerCase() : "raising to " + bb(before.acts[i].to)} instead, this hand mostly ${VERB[n.acts[m].t]}.`;
+        if (KIND(n.acts[m]) !== mine && h.freq[m] > 0.6 && apart({ ...d, acts: n.acts }, m, h.ev, mine)) return `Against ${o.name} ${last.a.t === "b" ? "betting " + actLabel(before.acts[i], { pot: before.pot }).replace(/^Bet /, "").toLowerCase() : "raising to " + bb(before.acts[i].to)} instead, this hand mostly ${VERB[n.acts[m].t]}.`;
       }
     } catch { /* the neighbours below still say something */ }
   }
   const near = neighbours(d, 2);
   if (!near.length) return null;
-  return near.length === 2 && near[0].act.t === near[1].act.t ? `${near[0].hand} and ${near[1].hand} would mostly be a ${KIND(near[0].act) === "raise" && near[0].act.t === "b" ? "bet" : KIND(near[0].act)} here.` : `${near[0].hand} would mostly be a ${near[0].act.t === "b" ? "bet" : KIND(near[0].act)} here.`;
+  const act = (x) => (x.act.t === "b" ? "bet" : KIND(x.act));
+  // What the other hand has here is most of the lesson, when it is one thing.
+  const has = (x) => (d.street && x.made ? `${x.hand} (${x.made})` : x.hand);
+  return near.length === 2 && near[0].act.t === near[1].act.t ? `${has(near[0])} and ${has(near[1])} would mostly be a ${act(near[0])} here.` : `${has(near[0])} would mostly be a ${act(near[0])} here.`;
 }

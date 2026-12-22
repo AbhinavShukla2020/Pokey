@@ -1,6 +1,7 @@
 // Finding what a marker talks about: the spot, a range, a hand, an example. Every number the tutor's pictures show
 // comes from here, and here only from the solver, the charts, the stored trees or plain arithmetic.
 // No page elements. Whatever cannot be found is thrown as an Error whose words fit on screen.
+import { aimAt } from "./because.js";
 import { bb, draw, sum } from "./util.js";
 import { CLASS, COMBOS, classCombos, className, classOf, classSize, combo, name, parse, pretty, prettyAll, read, texture } from "./cards.js";
 import { SEATS, STREETS, actLabel, actSay, attempt, isAggro, preKey } from "./model.js";
@@ -457,6 +458,24 @@ export function findHands(s, kind, mine) {
   if (kind === "similar") return [row(a)];
   const rest = l.filter((x) => x.k !== a.k);
   return rest.length ? [row(a), row(pickBy(rest, (x) => x.w))] : [row(a)];
+}
+/** The same, but a hand is only called a bluff or a value bet when the solution says that is what its bet does. */
+export async function provenHands(s, kind, mine) {
+  if (!s.post || !["bluff", "value"].includes(kind)) return findHands(s, kind, mine);
+  const tree = await s.tree();
+  const [out, seen] = [[], new Set()];
+  let known = false;
+  for (let go = 0; go < 12 && out.length < 2; go++) for (const x of findHands(s, kind, mine)) {
+    const k = className(classOf(...x.cards));
+    if (seen.has(k) || out.length > 1) continue;
+    seen.add(k);
+    const aim = await aimAt(tree, s.view, s.steps, x.cards, x.i);
+    known ||= aim !== null;
+    if (aim === kind) out.push(x);
+  }
+  if (!out.length && known) no(kind === "bluff" ? "The solver has no clear bluff here." : "The solver bets no hand clearly for value here.");
+  if (!out.length) no("What these bets run into is not solved here, so it cannot be said what they are for.");
+  return out;
 }
 /** What practice needs to deal this very hand (see replay in drills.js); null when it could not. */
 export function dealable(s, cards, i, from = "") {

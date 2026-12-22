@@ -7,7 +7,7 @@ import { cardRow } from "./table.js";
 import { libraryIndex } from "./tree.js";
 import { stopSolve } from "./engine.js";
 import { plain } from "./study-kit.js";
-import { Gone, NotSolved, actorOf, actsOf, customSpot, dealable, dealCard, findHands, findSpot, fromDecision, handAt, mixOf, pastMistake, rangeOf, spotSub, spotTitle, studyLink, toCard } from "./tutor-spot.js";
+import { Gone, NotSolved, actorOf, actsOf, customSpot, dealable, dealCard, provenHands, findSpot, fromDecision, handAt, mixOf, pastMistake, rangeOf, spotSub, spotTitle, studyLink, toCard } from "./tutor-spot.js";
 import { actTable, frame, rangeBody, studyGo } from "./tutor-pictures.js";
 
 const no = (t) => { throw new Gone(t); };
@@ -51,7 +51,7 @@ async function choose(a, ctx) {
   }
   const acts = actsOf(s) || no("Nobody has a decision there.");
   const pot = s.post ? s.view.pot : undefined;
-  const rows = findHands(s, kind, mine).map((x) => ({ cards: x.cards, made: x.made, act: `${actLabel(acts[x.i], { pot })}, ${pct(x.freq)}`, mine: !!x.mine, at: dealable(s, x.cards, x.i, here ? d.drill : "") }));
+  const rows = (await provenHands(s, kind, mine)).map((x) => ({ cards: x.cards, made: x.made, act: `${actLabel(acts[x.i], { pot })}, ${pct(x.freq)}`, mine: !!x.mine, at: dealable(s, x.cards, x.i, here ? d.drill : "") }));
   const title = { opposite: "Same kind of hand, opposite play", similar: "A hand on the same idea", bluff: rows.length > 1 ? "Hands that bluff here" : "A hand that bluffs here", value: "Betting for value here", call: "Clear calls here", fold: "Clear folds here", close: "Close decisions here" }[kind];
   return { title, sub: `${spotTitle(s)}${s.post ? "" : ", " + low(spotSub(s))}`, board: s.board || [], hidden: kind === "similar", rows };
 }

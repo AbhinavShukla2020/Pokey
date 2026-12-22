@@ -52,6 +52,13 @@ export async function meet(d) {
     return (d.meet = null);
   }
 }
+/** What the bet `i` is for with these cards, at any solved decision of two players: a word of aimOf, or null. */
+export async function aimAt(tree, v, steps, cards, i) {
+  const x = v.at(combo(...cards));
+  if (!x?.ev || !Number.isFinite(x.ev[i])) return null;
+  const d = { view: v, tree, steps, hero: { cards, seat: -1 }, seats: [], board: v.board, street: v.board.length - 3, pot: v.pot, toCall: 0, acts: v.acts, freq: x.freq, ev: x.ev };
+  return (await look(d, v).catch(() => null))?.bets[i]?.aim ?? null;
+}
 async function look(d, v) {
   const me = v.player;
   const mine = d.hero.cards;
@@ -298,12 +305,13 @@ function calling(d, m, b, out, gap, stake) {
     if (b.worseFold >= 0.5 && m.beats > 0.5) return out("keep", `A raise would fold out ${pct(b.worseFold)} of the hands you beat. A call keeps them in.`);
     if (m.callEv > 1.03 * d.pot && b.fold >= 0.2) return out("worth", `When ${o} folds to a raise you win the ${bb(d.pot)} bb in the middle, but this hand is worth ${bb(m.callEv)} bb by calling. A raise would make it fold ${pct(b.fold)} of the time.`, TIP.worth);
     if (b.fold < b.need && b.aim !== "value") return out("folds", `A raise would need folds ${pct(b.need)} of the time if it never wins a call, and ${o} folds ${pct(b.fold)}. For a call ${asks(m)}, and you ${m.later ? "would win" : "win"} ${won}${m.later ? " with no more betting" : ""}.`, "A bluff raise costs more than a call and needs more folds. When the price is good enough, call.");
+    if (b.aim === "bluff" && m.callEv > 0.02 * stake) return out("bluffRaise", `A raise would turn this hand into a bluff: only ${pct(b.beats)} of what stays in would be worse. A call is already worth ${bb(m.callEv)} bb.`, TIP.weak);
     return nothing(out, "a call", gap, stake, `${pct(b.beats)} of what stays in against a raise is worse than your hand`);
   }
   if (!m.later && m.equity < m.need) return nothing(out, "a call", gap, stake, `you win ${won} of the time, and ${asks(m)}`);
   if (!m.later) return out("price", `You win ${won} of the time, and ${asks(m)}.${m.beats < 0.75 && what(m.behind, d.board, "beat") ? ` ${what(m.behind, d.board, "beat")}` : ""}`, callTip(m));
   if (m.equity < m.need && m.kept > m.need) return out("implied", `With no more betting you would win ${won} of the time, a little less than the ${pct(m.need)} the price asks for. What you can still win on later streets makes up for it.`, read(d.hero.cards, d.board).draws.some((x) => x.k !== "backdoor") ? TIP.implied : "Before the river the price is not everything. A hand that can win more later may call with a little less.");
-  return out("price", `With no more betting you would win ${won} of the time, and ${asks(m)}. With later bets counted, a call still gets back ${pct(m.kept)} of the pot.`, callTip(m));
+  return out("price", `With no more betting you would win ${won} of the time, and ${asks(m)}. With later bets counted, a call still gets back ${pct(m.kept)} of the pot${m.kept > m.need + 0.01 ? ", more than it puts in" : ""}.`, callTip(m));
 }
 
 /** One more thing worth knowing, when there is one: what the player's own cards change, or how the whole range plays. */

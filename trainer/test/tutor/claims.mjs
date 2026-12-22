@@ -147,6 +147,7 @@ export const REASONS = [
   ["free card", /^A check takes the next card for free/, (m, t, d, b) => say(d.view.player === 1 && !t.river && t.made.draws.some((x) => x.k !== "backdoor") && near(figs(m.input).at(-1), /would raise/.test(m.input) ? b.raise : b.fold) && real(t))],
   ["wins by checking", /^Checking wins (\d+)% of the time without risk/, (m, t, d, b) => say(t.river && d.view.player === 1 && same(m.input, t.equity, b.eqStay) && b.eqStay < t.equity && real(t))],
   ["the raise costs", /^Folding and calling are close here/, (m, t, d, b) => say(t.does === "f" && real(t) && t.call.ev / t.pot >= -SAME(t) && same(m.input, b.fold, b.beatsStay))],
+  ["a raise would be a bluff", /^A raise would turn this hand into a bluff: only (\d+)% .* worth ([\d.]+) bb/, (m, t, d, b) => say(t.does === "c" && near(pc(m[1]), b.beatsStay) && byFolds(b, t, d) && b.foldsBetter >= 0.245 && Math.abs(t.call.ev - m[2]) < 0.06 && t.call.ev > 0 && real(t))],
   ["price: fold", /^You (would win|win) (\d+)% .* (?:What is ahead of you|of .* hands are ahead of you)/, (m, t, d) => say(t.does === "f" && same(m.input, t.equity, t.need) && t.equity < t.need && (m[1] === "win") === !t.call.later && (!/are ahead of you now/.test(m.input) || near(figs(m.input).at(-1), 1 - t.beats)) && kindsHold(m.input, t.call.over, d.board))],
   ["rake", /The house takes its share/, (m, t) => say(t.does === "f" && same(m.input, t.equity, t.need) && t.equity >= t.need && t.equity < t.need + 0.03)],
   ["realises less", /But more bets are coming/, (m, t) => say(t.does === "f" && same(m.input, t.equity, t.need, Math.max(0, t.call.kept)) && t.call.later && t.equity >= t.need && t.call.kept < t.need, t.equity < t.need + 0.01)],
@@ -184,7 +185,7 @@ export const LINES = [
 export const TIPS = [
   ["rule: value", /^A bet for value wants a call|^You do not need to be sure|^Raise for value when/, (m, t, d, b) => say(value(b))],
   ["rule: bluffs need folds", /^When you bluff, compare/, (m, t, d, b) => say(near(figs(m.input).at(-1), b.need) && !value(b))],
-  ["rule: bluff raise, too weak to call", /^Good bluff raises are/, (m, t) => say(t.call.ev < 0.015 * t.pot)],
+  ["rule: bluff raise, too weak to call", /^Good bluff raises are/, (m, t) => say(t.does === "r" ? t.call.ev < 0.015 * t.pot : t.call.ev > 0)],
   ["rule: bluffs that improve", /^The best bluffs before the last card/, (m, t, d, b) => say(!t.river && b.eqStay > 0.19 && b.foldsBetter > 0.24)],
   ["rule: folds end their chances", /^Hands that fold give up their chance/, (m, t, d, b) => say(b.foldsEq > 0.19 && (!/when you are ahead now/.test(m.input) || t.beats > 0.49))],
   ["rule: count later streets", /^Before the river, count what|^A draw can call for a little less|^Before the river the price is not everything/, (m, t) => say(!t.river && (!/^A draw/.test(m.input) || t.made.draws.some((x) => x.k !== "backdoor")))],
@@ -221,6 +222,7 @@ const byFolds = (b, t, d) => b.fold * d.pot > (1 - b.fold) * Math.max(0, b.calle
 /** What Study says a bet is for, and what the tutor is told: (match, truth, decision, bet, its index). */
 export const BETS = [
   ["study: everything folds", /^Almost everything folds/, (m, t, d, b) => say(b.fold > 0.965)],
+  ["study: not in the solution", /holds no answer to it/, (m, t, d, b) => say(!(b.fold >= 0))],
   ["study: value", /^For value/, (m, t, d, b) => say(b.eqStay >= 0.5 && b.beatsStay > 0.5)],
   ["study: bluff", /^As a bluff/, (m, t, d, b) => say(b.foldsBetter >= 0.25 && byFolds(b, t, d))],
   ["study: protection", /^For protection/, (m, t, d, b) => say(b.foldsEq >= 0.195 && b.foldsBetter < 0.5 && byFolds(b, t, d))],
@@ -256,7 +258,10 @@ export function judge(texts, t, d, from = LINES, ...more) {
   return texts.filter(Boolean).map((text) => {
     for (const [k, re, f] of from) {
       const m = re.exec(text);
-      if (m) return { kind: k, ok: f(m, t, d, ...(more.length ? more : [betOf(text, t, d)])), text };
+      if (!m) continue;
+      let ok = F; // a claim about a bet the solution does not hold cannot be checked, so it must not be made
+      try { ok = f(m, t, d, ...(more.length ? more : [betOf(text, t, d)])); } catch (e) { if (!(e instanceof TypeError)) throw e; }
+      return { kind: k, ok, text };
     }
     return { kind: "unknown", ok: F, text };
   });
@@ -279,46 +284,52 @@ export async function* sample(dir, step = 1, only) {
 }
 export const show = (d) => `${d.title} | ${C.prettyAll(d.hero.cards)} on ${C.prettyAll(d.board)} (${C.read(d.hero.cards, d.board).label}) | pot ${d.pot.toFixed(1)}, to call ${d.toCall.toFixed(1)} | ${d.key}\n   ${d.acts.map((a, i) => `${model.actLabel(a, { pot: d.pot })} ${Math.round(d.freq[i] * 100)}% (${d.ev[i].toFixed(2)})`).join(", ")}`;
 
+const { why } = await load("why.js");
+const { reasons } = await load("tutor-why.js");
+const { reasonsFor, purpose, blocks } = await load("study-why.js");
+/** Everything said about one decision, judged: {w: why(), r: [{kind, ok, text}]}. `full` adds Study's and the tutor's sentences. */
+export async function verdicts(d, t, full = true) {
+  const w = why(d, t.at);
+  const r = [...judge(w.lines.slice(0, 1), t, d, REASONS), ...judge(w.lines.slice(1), t, d), ...judge([w.tip], t, d, TIPS)];
+  const hc = C.combo(...d.hero.cards);
+  // The player's other choices, wrong ones included: the sentences must hold for those as well.
+  for (const i of d.acts.keys()) {
+    if (i === t.at) continue;
+    const x = why(d, i);
+    const size = /^The right idea at/.test(x.lines[0]);
+    if (size) r.push({ kind: "size", ok: !sizeFault(x.lines[0], t, d, i), text: x.lines[0] });
+    const same = kind(d.acts[i]) === t.does; // another size of the same idea is compared with the next idea, like the best one
+    const other = { ...t, gap: size ? 1 : same ? t.gap : (d.ev[t.at] - d.ev[i]) / t.pot, picked: i };
+    for (const y of [...judge(size ? [] : x.lines.slice(0, 1), other, d, REASONS), ...judge(x.lines.slice(1), other, d), ...(size ? [] : judge([x.tip], other, d, TIPS))]) if (y.ok !== T) r.push({ ...y, kind: `${y.kind} (another choice)` });
+  }
+  if (full) {
+    const s = await reasonsFor(d.tree, d.view, d.steps, [[hc, 1]]);
+    for (const b of s.bets) r.push(...judge([purpose(b, t.river), blocks(b, "X")], t, d, BETS, t.bets[b.i], b.i));
+    const { lines, data } = await reasons(d, t.at);
+    const names = facts.optionNames(d);
+    for (const l of lines) {
+      const o = data.options.find((x) => l.startsWith(`For this hand, ${names[x.i]} is `));
+      if (o) r.push(...judge([l], t, d, BETS, t.bets[o.i], o.i));
+      else if (/^Blockers: .* the folds/.test(l) && data.options.length === 1) r.push(...judge([l], t, d, BETS, t.bets[data.options[0].i], data.options[0].i));
+      else r.push(...judge([l], t, d, TOLD).filter((x) => x.kind !== "unknown"));
+    }
+  }
+  return { w, r };
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { why } = await load("why.js");
-  const { reasons } = await load("tutor-why.js");
-  const { reasonsFor, purpose, blocks } = await load("study-why.js");
   const [, , what, step] = process.argv;
   const by = new Map();
   let n = 0;
   for await (const { d, t } of sample(process.env.FLOPS, +(step || 1))) {
     n++;
-    const w = why(d, t.at);
-    const r = [...judge(w.lines.slice(0, 1), t, d, REASONS), ...judge(w.lines.slice(1), t, d), ...judge([w.tip], t, d, TIPS)];
-    const hc = C.combo(...d.hero.cards);
-    // The player's other choices, wrong ones included: the sentences must hold for those as well.
-    for (const i of d.acts.keys()) {
-      if (i === t.at) continue;
-      const x = why(d, i);
-      const size = /^The right idea at/.test(x.lines[0]);
-      if (size) r.push({ kind: "size", ok: !sizeFault(x.lines[0], t, d, i), text: x.lines[0] });
-      const same = kind(d.acts[i]) === t.does; // another size of the same idea is compared with the next idea, like the best one
-      const other = { ...t, gap: size ? 1 : same ? t.gap : (d.ev[t.at] - d.ev[i]) / t.pot, picked: i };
-      for (const y of [...judge(size ? [] : x.lines.slice(0, 1), other, d, REASONS), ...judge(x.lines.slice(1), other, d), ...(size ? [] : judge([x.tip], other, d, TIPS))]) if (y.ok !== T) r.push({ ...y, kind: `${y.kind} (another choice)` });
-    }
-    if (!/^(why|false)/.test(what)) {
-      const s = await reasonsFor(d.tree, d.view, d.steps, [[hc, 1]]);
-      for (const b of s.bets) r.push(...judge([purpose(b, t.river), blocks(b, "X")], t, d, BETS, t.bets[b.i], b.i));
-      const { lines, data } = await reasons(d, t.at);
-      const names = facts.optionNames(d);
-      for (const l of lines) {
-        const o = data.options.find((x) => l.startsWith(`For this hand, ${names[x.i]} is `));
-        if (o) r.push(...judge([l], t, d, BETS, t.bets[o.i], o.i));
-        else if (/^Blockers: .* the folds/.test(l) && data.options.length === 1) r.push(...judge([l], t, d, BETS, t.bets[data.options[0].i], data.options[0].i));
-        else r.push(...judge([l], t, d, TOLD).filter((x) => x.kind !== "unknown"));
-      }
-    }
+    const { w, r } = await verdicts(d, t, !/^(why|false)/.test(what || ""));
     for (const x of r) {
       const g = by.get(x.kind) || by.set(x.kind, { true: 0, false: 0, trivial: 0, null: 0, eg: [] }).get(x.kind);
       g[x.ok]++;
       if (x.ok === F || x.ok === TRIVIAL) g.eg.push([x, d, t]);
     }
-    const hit = what === "why-all" || (what === "false" ? r.some((x) => x.ok === F) : what && r.some((x) => x.kind.includes(what) && x.ok !== T));
+    const hit = what === "why-all" || (what === "false" ? r.some((x) => x.ok === F) : what && r.some((x) => x.kind.includes(what) && x.ok !== T && x.ok !== null));
     if (hit) console.log(`\n${show(d)}\n${w.lines.map((x, i) => `   ${i === w.lead ? "*" : "-"} ${x}`).join("\n")}\n   = ${w.tip}\n   ${r.filter((x) => x.ok !== T && x.ok !== null).map((x) => `${String(x.ok).toUpperCase()} ${x.kind}: ${x.text}`).join("\n   ")}\n   ${JSON.stringify({ ...t, made: undefined, range: undefined }, (k, x) => (typeof x === "number" ? Math.round(x * 100) / 100 : x))}`);
   }
   console.log(`\n${n} decisions`);

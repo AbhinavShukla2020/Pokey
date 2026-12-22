@@ -4,7 +4,7 @@
 // Writes OUT/<id>.bin, <id>.json (the library entry) and <id>.hands.json ([{k, c, p}] for drills.replay). One thread.
 // A folder already holding a flop's files is left alone, so a run can be stopped and started again.
 //   node trainer/test/tutor/claims-sample.mjs --flop FOLDER ID "f f f r2.5 f c" Qs8s3s   solves one more flop for it
-//   node trainer/test/tutor/claims-sample.mjs --small FROM TO FRAMES HANDS   cuts a small part out of a big sample
+//   node trainer/test/tutor/claims-sample.mjs --small FROM TO HANDS [ids]   cuts a small part out of a big sample
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";

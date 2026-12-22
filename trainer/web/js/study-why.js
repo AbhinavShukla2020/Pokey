@@ -86,7 +86,7 @@ export async function reasonsFor(tree, v, st, mine) {
       const beaten = partOf(mine, foe, (c, m) => folds(c) * over(c, m));
       const under = partOf(mine, foe, (c, m) => (n.at(c) ? 1 - folds(c) : 0) * over(m, c));
       const stay = call.with + raise.with;
-      const b = { i, risk, pot: v.pot, river: v.street === 3, need: risk / (risk + v.pot), fold, call, raise, eqCall: await ask(call.list), eqRaise: raise.with > 0.01 ? await ask(raise.list) : null, eqFold: await ask(fold.list), beaten: fold.with ? beaten.with / fold.with : 0, beats: stay > 0.005 ? under.with / stay : 0, calls: mostly(call.list, v.board), folds: mostly(fold.list, v.board) };
+      const b = { i, unknown: fold.with + stay < 0.005, risk, pot: v.pot, river: v.street === 3, need: risk / (risk + v.pot), fold, call, raise, eqCall: await ask(call.list), eqRaise: raise.with > 0.01 ? await ask(raise.list) : null, eqFold: await ask(fold.list), beaten: fold.with ? beaten.with / fold.with : 0, beats: stay > 0.005 ? under.with / stay : 0, calls: mostly(call.list, v.board), folds: mostly(fold.list, v.board) };
       const evs = v.unpriced ? [] : mine.map(([c, w]) => [v.at(c)?.ev?.[i], w]).filter(([e]) => Number.isFinite(e));
       const ev = evs.length ? sum(evs.map(([e, w]) => e * w)) / sum(evs.map((x) => x[1])) : null;
       b.called = ev !== null && fold.with < 0.99 ? (ev - fold.with * v.pot) / (1 - fold.with) : null;
@@ -118,6 +118,7 @@ export function against(b) {
 /** What a bet with this hand is for, in one sentence. */
 export function purpose(b, last) {
   const eq = against(b);
+  if (b.unknown) return "The solver never does this here, so the solution holds no answer to it.";
   if (b.aim === "folds") return "Almost everything folds.";
   if (b.aim === "value") return `For value: ${pct(b.beats)} of what stays in is worse now, and it has ${pct(eq)} equity against that.`;
   if (b.aim === "bluff") return `As a bluff: it wins mostly by folds, and ${pct(b.beaten)} of the hands that fold are better now${last ? "" : `. It still has ${pct(eq)} when they stay in`}.`;
@@ -127,6 +128,7 @@ export function purpose(b, last) {
 }
 /** What the hand's own cards do to the folds. Changes too small to matter are called that. */
 export function blocks(b, foe) {
+  if (b.unknown) return "";
   const d = b.fold.with - b.fold.without;
   if (Math.abs(d) < WORTH) return `Its cards hardly change how often ${foe} folds.`;
   const value = b.aim === "value" || b.aim === "wanted";
@@ -158,9 +160,9 @@ export function whyPanel({ tree, v, st, names, mine, label }) {
     for (const b of r.bets) {
       const parts = [["f", b.fold], ["c", b.call], ["r", b.raise]].filter(([, x]) => x.with > 0.0005);
       said.push(h("div.why-row", h("div.why-top", h("b", actLabel(v.acts[b.i], v)), h("span.num", `a pure bluff needs ${pct(b.need)} folds`)),
-        mixLine(parts.map(([, x]) => x.with), parts.map(([t]) => ({ t, to: 1 }))),
+        parts.length > 0 && mixLine(parts.map(([, x]) => x.with), parts.map(([t]) => ({ t, to: 1 }))),
         h("div.why-eq.num", [["Against calls", b.eqCall], ["Against raises", b.eqRaise]].filter(([, x]) => x !== null).map(([t, x]) => h("span", t + " ", h("b", pct(x))))),
-        h("p", purpose(b, v.street === 3)), h("p", blocks(b, foe)), b.calls.length > 0 && h("p.soft.small", `Calls are mostly ${kindsText(b.calls)}.`)));
+        h("p", purpose(b, v.street === 3)), !b.unknown && h("p", blocks(b, foe)), b.calls.length > 0 && h("p.soft.small", `Calls are mostly ${kindsText(b.calls)}.`)));
     }
     fill(box, h("h3", `Why ${label} plays this way`), said, h("p.soft.small", `The bars show what ${foe} does against this hand. Read out of the solution above; equity is to the river, with no more betting.`));
   }).catch((e) => fill(box, h("p.soft", /stopped|rare/.test(e.message) ? "The other player's answers are not worked out here." : String(e.message))));
