@@ -26,7 +26,7 @@ const STATE = { better: "Better", ready: "Re-test ready", again: "Not clear yet"
 const wait = (w) => {
   const more = w.due.need - w.due.met;
   const need = [more > 0 && many(more, "more spot") + " of this kind", w.due.days > 0 && many(w.due.days, "day")].filter(Boolean).join(" and ");
-  return `${w.last ? "The next re-test" : `Your focus since ${date(w.at)}. A re-test`} comes after ${need}.`;
+  return `${w.last ? "The next re-test" : "A re-test"} comes after ${need}.`;
 };
 function row(w) {
   const r = w.last;
@@ -39,9 +39,19 @@ function row(w) {
       : w.state === "ready" ? h("div.wrap", h("button.btn", { type: "button", onclick: () => go("practice", { mode: "retest", focus: w.id }) }, "Take the re-test"), h("span.soft", `${SPOTS} spots, about six minutes`))
       : h("p.soft", wait(w)));
 }
+/** When the re-test of the focus of the week comes, for its card, or false. id: the finding behind it. */
+export function whenLine(works, id) {
+  const w = (works || []).find((x) => x.id === id && x.state === "training");
+  return !!w && h("p.soft", `${wait(w)} It shows whether the work is paying off.`);
+}
+/** What has got better, in one line for the top of Progress, or false. */
+export function wonLine(works) {
+  const won = (works || []).filter((w) => w.state === "better" && !w.still).sort((a, b) => b.last.t - a.last.t);
+  return won.length > 0 && h("p", h("b", "Better, shown by a re-test: "), `${lower(won[0].title)}${won.length > 1 ? `, and ${won.length - 1} more` : ""}.`);
+}
 /** The section in Progress, or false while nothing has been a focus. works: tutor-plan.js. next: the week's focus, {id, title}. */
 export function worksView(works, next) {
-  if (!works?.length) return false;
+  if (!works?.some((w) => w.state !== "training" || w.rarer)) return false;
   const rank = { ready: 0, better: 1, again: 2, training: 3 };
   const list = [...works].sort((a, b) => rank[a.state] - rank[b.state] || b.at - a.at);
   const won = list.filter((w) => w.state === "better");

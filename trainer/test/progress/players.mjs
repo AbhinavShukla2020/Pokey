@@ -182,7 +182,7 @@ export function live(who, { pool, app, seed = 1, days = 28, perDay = 30, start =
     const score = { best: 100, good: 100, inaccuracy: 60, mistake: 25, blunder: 0 }[g];
     app.remember(cards, how === "retest" ? null : card, a, score, ctx.t, p);
     if (how === "retest") {
-      if (daily?.focus !== card || daily.day !== ctx.day) sessions.push((daily = { start: ctx.t, drill: "retest", mode: "retest", focus: card, since: test0.at, hands: [], day: ctx.day }));
+      if (daily?.focus !== card || daily.day !== ctx.day) sessions.push((daily = { start: ctx.t, drill: "retest", mode: "retest", focus: card, ...(!process.env.SWEEP && { since: test0.at }), hands: [], day: ctx.day }));
     } else if (!daily || daily.hands.length >= 100 || daily.day !== ctx.day || daily.mode !== how2(how)) sessions.push((daily = { start: ctx.t, drill: "mixed", mode: how2(how), hands: [], day: ctx.day }));
     daily.hands.push(a);
     recent.push(p.a.d);
