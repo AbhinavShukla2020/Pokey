@@ -471,7 +471,7 @@ export async function show(el) {
         const e = p[k];
         if (!e) return null;
         const w = wrongs(e);
-        if (!w) return { fill: "#443c35", weight: 1, title: `${count(e.n, "hand")}, all fine` };
+        if (!w) return { fill: "#3a4552", weight: 1, title: `${count(e.n, "hand")}, all fine` };
         return { fill: mixFill([e.wrong.fold / w, e.wrong.call / w, 0, e.wrong.raise / w], acts), weight: Math.max(0.15, w / e.n), title: `${w} of ${e.n} wrong: ${words(e)}` };
       },
     }));
@@ -481,7 +481,7 @@ export async function show(el) {
     paint();
     return h("section", h("h2", "Starting hands you misplay"), h("div.pg-map", grid, h("div",
       h("p.soft", "Colour shows what you did when it was wrong. A fuller cell means it was wrong more often."),
-      h("div.keys", [["var(--fold)", "Folded"], ["var(--call)", "Called or checked"], ["var(--bet2)", "Raised"], ["#443c35", "Played right"]].map(([c, t]) => h("span", h("i", { style: { background: c } }), t))),
+      h("div.keys", [["var(--fold)", "Folded"], ["var(--call)", "Called or checked"], ["var(--bet2)", "Raised"], ["#3a4552", "Played right"]].map(([c, t]) => h("span", h("i", { style: { background: c } }), t))),
       line,
       worst.length > 0 && h("div.pg-worst", h("h3", "Costliest so far"), worst.map((k) => h("button", { type: "button", onclick: () => (pickHand(+k), paint()) }, h("b", className(+k)), h("span", `${wrongs(p[k])} of ${p[k].n} wrong`)))))));
   }

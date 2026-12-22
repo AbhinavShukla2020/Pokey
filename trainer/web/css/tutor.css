@@ -1,7 +1,7 @@
 /* tutor: a side panel on a computer, a sheet on a phone */
 .tutor{position:fixed;inset:0 0 0 auto;width:min(420px,100vw);z-index:30;background:var(--bg);border-inline-start:1px solid var(--line);display:flex;flex-direction:column;overscroll-behavior:contain}
 .tutor[hidden],.tscrim[hidden],.tutor [hidden]{display:none}
-.tscrim{position:fixed;inset:0;z-index:29;background:#0b0908ba}
+.tscrim{position:fixed;inset:0;z-index:29;background:var(--veil)}
 .thead{display:flex;align-items:center;gap:2px;padding:12px 8px 10px 16px;border-bottom:1px solid var(--line)}
 .thead h2{font-size:18px}.tsub{font-size:14px;margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ticon{width:44px;padding:0;flex:none}.ticon[aria-pressed=true]{background:var(--panel)}
