@@ -30,7 +30,7 @@
 .tf-felt{position:relative}.tf-felt .felt{height:clamp(200px,31dvh,280px);aspect-ratio:auto;border-radius:0}
 .tf-dock{display:grid;gap:12px;padding-top:16px}.tf-dock .told{gap:6px}.tf-dock .btn{min-height:52px}.tf-said{display:none;margin:0}
 .tf-slots{position:absolute;left:50%;top:50%;translate:-50% -50%;display:flex;gap:10px;border:0;background:none;padding:6px;cursor:pointer;z-index:2;border-radius:14px}
-.tf-slot{width:clamp(56px,20cqh,104px);aspect-ratio:1/1.4;border-radius:10px;border:2px dashed #ffffff8c;color:#fff;display:grid;place-items:center;transition:background .15s}.tf-slot .ico{width:32px;height:32px}.tf-slots:hover .tf-slot{background:#ffffff1f}.tf-slot:first-child{rotate:-4deg}.tf-slot:last-child{rotate:4deg}
+.tf-slot{width:clamp(56px,20cqh,104px);aspect-ratio:1/1.4;border-radius:10px;border:2px dashed color-mix(in srgb,var(--onfelt) 60%,transparent);color:var(--onfelt);display:grid;place-items:center;transition:background .15s}.tf-slot .ico{width:32px;height:32px}.tf-slots:hover .tf-slot{background:color-mix(in srgb,var(--onfelt) 12%,transparent)}.tf-slot:first-child{rotate:-4deg}.tf-slot:last-child{rotate:4deg}
 .tf-side{display:grid;gap:26px;align-content:start}
 .tbring{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tbring .btn{min-height:56px;line-height:1.2;padding-inline:10px}
 .tf-rows,.tf-talks{list-style:none;margin:0;padding:0;display:grid;gap:10px}

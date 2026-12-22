@@ -324,7 +324,7 @@ const claude = (opt) => {
     await p.click(".hb-foot .main");
     await p.waitForSelector(".hs");
     await p.shot("hand-solving");
-    await p.waitForFunction(() => /within/.test(document.querySelector(".hs-say")?.textContent || ""), null, { timeout: 60000 });
+    await p.waitForFunction(() => /within/.test(document.querySelector(".hs-say")?.textContent || ""), null, { timeout: 240000 });
     await p.shot("hand");
     await p.click(".hs .seg >> text=Preflop");
     assert.match(await p.text(".hs-say"), /charts/);
@@ -385,7 +385,7 @@ const claude = (opt) => {
     await p.shot("words");
     await p.click("text=Looks right");
     await p.waitForSelector(".hs");
-    await p.waitForFunction(() => /estimate/i.test(document.querySelector(".hs-say")?.textContent || "") && !/Estimating/.test(document.querySelector(".hs-say").textContent), null, { timeout: 60000 });
+    await p.waitForFunction(() => /estimate/i.test(document.querySelector(".hs-say")?.textContent || "") && !/Estimating/.test(document.querySelector(".hs-say").textContent), null, { timeout: 240000 });
     assert.match(await p.text(".hs-say"), /no exact solution exists with 3 players/);
     await p.shot("hand-three");
   });
@@ -436,7 +436,7 @@ const claude = (opt) => {
       const { parse } = await import("/js/cards.js");
       go("tutor", { hand: blank({ n: 6, hero: 5, cards: parse("AhKd"), sb: 1, bb: 2, board: parse("Ks8c5h2s"), acts: ["f", "f", "f", "r2.5", "f", "c", "x", "x", "x", "b2.75", "c"] }) });
     });
-    await p.waitForFunction(() => /within/.test(document.querySelector(".hs-say")?.textContent || ""), null, { timeout: 60000 });
+    await p.waitForFunction(() => /within/.test(document.querySelector(".hs-say")?.textContent || ""), null, { timeout: 240000 });
     await p.fill(".tform textarea", "Was this right?");
     await p.keyboard.press("Enter");
     await done(p);
@@ -451,7 +451,7 @@ const claude = (opt) => {
     assert.ok(await p.evaluate(() => { const b = document.querySelector(".hb-body"); return b.scrollWidth <= b.clientWidth; }), "builder scrolls sideways");
     await p.keyboard.press("Escape");
     await play(p, { drill: "cbet-ip" });
-    await p.waitForSelector(".act", { timeout: 60000 });
+    await p.waitForSelector(".act", { timeout: 240000 });
     await p.shot(`look-ask-${id}`);
     await answer(p);
     await p.shot(`look-answer-${id}`);

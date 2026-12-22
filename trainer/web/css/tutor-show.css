@@ -1,7 +1,7 @@
 /* Pictures and links inside the tutor's answers (js/tutor-show.js). Parts have fixed heights, so a picture takes the
    place its skeleton kept for it; the numbers in HOLES (tutor-show.js) are these heights. */
 .tv-answer{display:grid;gap:12px}.tv-answer>*{min-width:0}.tv-slot{container-type:inline-size}
-.tv{--tv-est:light-dark(#8d857b,#7d746a);margin:0;background:var(--panel);border-radius:var(--r);padding:12px;display:grid;gap:10px;font-size:14px;line-height:1.35}
+.tv{--tv-est:color-mix(in srgb,var(--soft) 80%,var(--panel));margin:0;background:var(--panel);border-radius:var(--r);padding:12px;display:grid;gap:10px;font-size:14px;line-height:1.35}
 .tv p{margin:0}
 .tv-gone{margin:0;color:var(--soft);font-size:14px}
 /* title, line under it, way to Study */
@@ -11,7 +11,7 @@
 .tv-est .tv-head .tv-sub{color:var(--warn);font-weight:600}
 .tv-open{border:0;background:none;color:var(--brand);font-weight:600;font-size:14px;min-height:44px;margin-block:-2px;padding:0 2px 0 10px;cursor:pointer;flex:none}.tv-open:hover{text-decoration:underline}
 /* the place kept while a picture loads */
-.tv-hole{border-radius:8px;background:light-dark(#dcd7d0,#2a2622)}.tv-hole.sq{aspect-ratio:1}
+.tv-hole{border-radius:8px;background:var(--tint)}.tv-hole.sq{aspect-ratio:1}
 @media(prefers-reduced-motion:no-preference){.tv-wait .tv-hole{animation:tvwait 1.6s ease-in-out infinite}@keyframes tvwait{50%{opacity:.55}}}
 /* chart */
 .tv .grid13 b{font-size:clamp(9px,3cqi,13px)}.tv .grid13{aspect-ratio:1}
@@ -24,7 +24,7 @@
 .tv-stack{height:12px;border-radius:4px;background-color:var(--line)}.tv-stack.thin{height:6px;margin-bottom:6px;border-radius:3px}
 /* two players */
 .tv-dot{display:inline-block;width:10px;height:10px;border-radius:3px;flex:none;margin-inline-end:5px}.tv .p0{background:var(--p0)}.tv .p1{background:var(--p1)}
-.tv-tabs{display:flex;background:light-dark(#dad5cd,#161412)}.tv-tabs button{flex:1;padding-inline:6px}.tv-wide{display:none}
+.tv-tabs{display:flex;background:var(--tint)}.tv-tabs button{flex:1;padding-inline:6px}.tv-wide{display:none}
 .tv-cap{display:flex;align-items:center;gap:0 4px;height:22px;font-size:13px;color:var(--soft);white-space:nowrap;overflow:hidden}.tv-cap b{color:var(--ink)}.tv-cap span+.tv-dot,.tv-cap .tv-dot:not(:first-child){margin-inline-start:12px}
 .tv-side{display:none;gap:10px}.tv-pair[data-view=a] .a,.tv-pair[data-view=b] .b,.tv-pair[data-view=diff] .diff{display:grid}
 @container(min-width:560px){.tv-pair:not([data-view=diff]){display:grid;grid-template-columns:1fr 1fr;gap:12px}.tv-pair:not([data-view=diff]) :is(.a,.b){display:grid}.tv-wide{display:inline}.tv-slim,.tv-tabs button[data-v=b]{display:none}}
@@ -39,12 +39,12 @@
 .tv-bars{display:grid;gap:3px}.tv-meter{display:flex;align-items:center;gap:6px;height:15px;font-size:13px}.tv-meter i{height:12px;border-radius:3px;min-width:2px}
 /* cards to come */
 .tv-deck{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:2px;height:164px;grid-auto-rows:1fr}
-.tv-deck button{border:0;padding:0;border-radius:4px;background:light-dark(#dcd7d0,#332e29);cursor:pointer;display:grid;place-content:center;justify-items:center;font-size:13px;line-height:1.05}
+.tv-deck button{border:0;padding:0;border-radius:4px;background:var(--tint);cursor:pointer;display:grid;place-content:center;justify-items:center;font-size:13px;line-height:1.05}
 .tv-deck button b{font-weight:700}.tv-deck button[disabled]{opacity:.25;cursor:default}.tv-deck .on{outline:3px solid var(--key);outline-offset:-1px;z-index:1}.tv-deck .unlit{opacity:.5}
 .tv-deck .lit{color:#fff;text-shadow:0 0 3px #000b}.tv-deck .u-h:not(.lit) span{color:light-dark(#b52421,#ff9a93)}.tv-deck .u-d:not(.lit) span{color:light-dark(#1f56a3,#9cc3fa)}.tv-deck .u-c:not(.lit) span{color:light-dark(#1f6535,#86dba4)}
 /* sums */
 .tv-cards{display:flex;align-items:center;gap:8px;height:40px}.tv-cards .btn{margin-inline-start:auto}.tv-on{color:var(--soft);font-size:13px}
-.tv-sum{display:flex;gap:2px;height:40px}.tv-sum i{font-style:normal;display:grid;place-items:center;border-radius:6px;min-width:max-content;padding:0 7px;font-size:13px;font-weight:600;background:light-dark(#d5cfc7,#3a342f);overflow:hidden}.tv-sum span{white-space:nowrap}
+.tv-sum{display:flex;gap:2px;height:40px}.tv-sum i{font-style:normal;display:grid;place-items:center;border-radius:6px;min-width:max-content;padding:0 7px;font-size:13px;font-weight:600;background:var(--tint);overflow:hidden}.tv-sum span{white-space:nowrap}
 .tv-sum .in-bet{background:color-mix(in oklab,var(--bet1) 45%,var(--panel))}.tv-sum .in-call{background:color-mix(in oklab,var(--call) 45%,var(--panel))}
 .tv-eqn{display:grid;grid-template-columns:minmax(84px,auto) 48px 1fr;gap:8px;align-items:center;height:26px}.tv-eqn b{font-size:17px;text-align:end}.tv-eqn span:first-child{color:var(--soft)}.tv-eqn>.tv-none{grid-column:1/-1;font-size:13px;line-height:1.1}
 /* the hand so far */
