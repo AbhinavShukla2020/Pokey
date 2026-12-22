@@ -440,7 +440,8 @@ test("flop: helpers change the time, not the answer, and are not needed", async 
   }
   nested.helpers = true;
   for (const k of ["true", "broken"]) {
-    [0, 1].forEach((p) => near(out[k].r.ev[p], out.false.r.ev[p], 0.06, `${k}: value of player ${p}`));
+    // Each solve stops somewhere under its target, sooner or later depending on how busy the computer is.
+    [0, 1].forEach((p) => near(out[k].r.ev[p], out.false.r.ev[p], req.target * req.pot, `${k}: value of player ${p}`));
     const mix = (o) => o.n.acts.map((_, a) => o.n.hands.reduce((t, h) => t + h[1] * h[2][a], 0) / o.n.hands.reduce((t, h) => t + h[1], 0));
     mix(out[k]).forEach((x, a) => near(x, mix(out.false)[a], 0.05, `${k}: action ${a}`));
   }
