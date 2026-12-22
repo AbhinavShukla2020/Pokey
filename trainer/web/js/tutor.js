@@ -172,7 +172,14 @@ export class Chat {
   tell() {
     this.watchers.forEach((f) => f());
   }
+  /** The player deleted it: what is still on its way must not bring it back. */
+  forget() {
+    this.gone = true;
+    clearTimeout(this.later);
+    this.stop();
+  }
   save() {
+    if (this.gone) return;
     // An explanation under a result is kept only once the player carries on from it.
     if (this.quiet || !this.turns.some((t) => t.role === "assistant")) return;
     store.put("chats", this.id, {
@@ -202,6 +209,7 @@ export class Chat {
   /** Ask a question. `note` adds an instruction the player does not see. */
   async send(text, { note, effort = "medium", lookups = true, lead } = {}) {
     if (this.live || !text.trim()) return;
+    this.gone = false; // asking on makes it a chat again
     this.turns.push({ role: "user", text: text.trim().slice(0, 4000), ...(lead && { lead: true }) }); // lead: asked by the app
     const own = !note && more.reply(this.turns.at(-1).text, this);
     if (own) {
@@ -444,9 +452,11 @@ function build() {
             setTimeout(() => { delete del.dataset.sure; del.textContent = "Delete"; }, 3000);
             return;
           }
+          recent.get(c.id)?.forget();
+          if (chat.id === c.id) chat.forget();
           store.remove("chats", c.id);
           recent.delete(c.id);
-          if (chat.id === c.id && !chat.live) use(new Chat({ kind: "topic", title: "Poker question", facts: [] })), show("list");
+          if (chat.id === c.id) use(new Chat({ kind: "topic", title: "Poker question", facts: [] })), show("list");
           else drawList();
         },
       }, "Delete");

@@ -116,7 +116,7 @@ const cap = (t) => t[0].toUpperCase() + t.slice(1);
 /** Lessons that treat a situation, best first. Ids from lessons.js; the screen skips any that do not exist. */
 export function lessonsFor(s) {
   if (!s.street) return { open: ["position"], bb: ["blinds"], vsopen: ["threebet"], squeeze: ["threebet"], limpers: ["limped"], vs3bet: ["threebet"], vs4bet: ["threebet"] }[s.spot];
-  if (s.pot === "multi") return ["multiway", "limped"];
+  if (s.pot === "multi") return s.act === "face" ? ["multi-defend", "multi-order"] : s.street === 3 ? ["multi-value"] : ["multi-bluff", "multi-value"];
   const deep = s.pot === "3bet" || s.pot === "4bet" ? ["threebetpots"] : [];
   if (s.act === "face") return [["facing", "checkraise"], ["turndefence", "facing"], ["river", "odds"]][s.street - 1].concat(deep);
   if (s.street === 1) return [...(s.side === "oop" ? ["oop"] : []), "cbet", ...deep];

@@ -222,6 +222,7 @@ export class HandChat extends Chat {
   }
   /** A hand is worth keeping even before the first question. */
   save() {
+    if (this.gone) return;
     if (this.turns.some((t) => t.role === "assistant")) return super.save();
     if (this.versions[0].solve.over) store.put("chats", this.id, { title: this.title, facts: [], turns: this.turns, ...this.extra() });
   }

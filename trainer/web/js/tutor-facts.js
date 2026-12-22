@@ -2,7 +2,7 @@
 // No page elements here, so it can be tested on its own.
 import { bb, pct, signed, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classFrom, className, classOf, classSize, combo, name, parse, prettyAll, read, texture } from "./cards.js";
-import { STREETS, SEATS, actLabel, actSay, grade, GRADES, isAggro, order, preflopMix, price } from "./model.js";
+import { STREETS, SEATS, actLabel, actSay, grade, GRADES, isAggro, order, preflopMix, price, readPreKey } from "./model.js";
 
 const r1 = (x) => Math.round(x * 10) / 10;
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -410,9 +410,9 @@ export function readLine(v) {
 }
 export const lineAct = (a) => (a.allin && isAggro(a) ? "a" : isAggro(a) ? "r" + a.to : a.t);
 
-async function askPreflop(line, { hand, players = 6, stack } = {}) {
+async function askPreflop(line, { hand, players = 6, stack, stacks } = {}) {
   const { preflop } = await import("./engine.js");
-  const v = await preflop(line, { players, ...(stack && { stack }) });
+  const v = await preflop(line, stacks ? { stacks } : { players, ...(stack && { stack }) });
   const names = SEATS[players] || v.seats.map((_, i) => "seat " + i);
   const said = v.log.map((l) => actSay(names[l.seat], l.a)).join(", ") || "nobody has acted yet";
   if (v.over || !v.grid) return { action: said, result: "Preflop is over after this line.", pot: v.pot, ranges: Object.fromEntries(v.seats.map((s, i) => [names[i], s]).filter(([, s]) => !s.folded).map(([n, s]) => [n, classRange(s.reach)])) };
@@ -521,8 +521,8 @@ export function toolsFor(ctx) {
         if (d.acts[i].t === "f") return { result: "Folding ends the hand for the player." };
         if (pre) {
           if (!Array.isArray(d.line)) throw new Error("The line of this hand is not known.");
-          // The key of a hand that did not start with 100 bb ends in its stack: "pf|f f f|40".
-          return askPreflop([...d.line, lineAct(d.acts[i])], { players: d.seats.length, stack: +String(d.key).split("|")[2] || undefined });
+          // The key of a hand that did not start with 100 bb names its stacks: "pf|f f f|40".
+          return askPreflop([...d.line, lineAct(d.acts[i])], { players: d.seats.length, stack: readPreKey(d.key)?.stack, stacks: readPreKey(d.key)?.stacks });
         }
         const next = v.next(i);
         if (next === "show") return { result: "The hand goes to showdown." };

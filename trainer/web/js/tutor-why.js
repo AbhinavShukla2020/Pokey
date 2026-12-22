@@ -6,7 +6,7 @@
 // `lines` go to the tutor as facts. `data` holds the same numbers for tests. No page elements here.
 import { bb, pct, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, className, classOf, combo, name, prettyAll, pretty, rank, read, suit, symbol } from "./cards.js";
-import { SEATS, STREETS, actLabel, isAggro, preflopMix, price } from "./model.js";
+import { SEATS, STREETS, actLabel, isAggro, preflopMix, price, readPreKey } from "./model.js";
 import { strength } from "./dealer.js";
 import { chartFamily, clash, opponent, optionNames, rangeText } from "./tutor-facts.js";
 
@@ -283,8 +283,8 @@ async function preflopWhy(d, chosen) {
   const opts = optionNames(d);
   const lines = [];
   const data = {};
-  const stack = +String(d.key).split("|")[2] || undefined;
-  const opt = { ...(stack && { stack }), ...(names.length !== 6 && { players: names.length }) };
+  const { stack, stacks } = readPreKey(d.key) || {};
+  const opt = stacks ? { stacks } : { ...(stack && stack !== 100 && { stack }), ...(names.length !== 6 && { players: names.length }) };
   const opp = opponent(d);
   const main = top(d.freq);
   const me = v.seat;

@@ -86,11 +86,12 @@ export function markdown(text) {
   let table = null;
   for (const raw of text.split("\n")) {
     const line = raw.trimEnd();
-    const li = line.match(/^\s*(?:[-*]|\d+[.)])\s+(.*)/);
+    const li = line.match(/^\s*(?:[-*]|(\d+)[.)])\s+(.*)/);
     if (li) {
-      const kind = /^\s*\d/.test(line) ? "ol" : "ul";
-      if (!list || list.localName !== kind) root.append((list = h(kind)));
-      list.append(inline(h("li"), li[1]));
+      const kind = li[1] ? "ol" : "ul";
+      // A list that was broken off by a gap or by points of its own goes on with the number that was written.
+      if (!list || list.localName !== kind) root.append((list = h(kind, li[1] > 1 && { start: li[1] })));
+      list.append(inline(h("li"), li[2]));
       continue;
     }
     list = null;
