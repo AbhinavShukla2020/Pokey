@@ -25,8 +25,21 @@ use serde_json::{json, Value};
 /// only their own play, as a share of the pot, on a turn and on a river. THE place for this number: Study, Practice and Play all go by
 /// `settled`.
 ///
-/// Measured with `examples/crowdgrade`, which grades every answer to 16 to 24 decisions as the app does and compares with a solve of
-/// 20,000 to 40,000 rounds. SETTLED_NOTE
+/// Measured with `examples/crowdgrade`, which grades every answer to 15 to 52 decisions a spot as the app does and compares with a solve of
+/// 12,000 to 40,000 rounds. "Wrongly" are answers marked although the long solve gives them a tenth of the time or finds them
+/// within 1% of the pot of the best, as a share of all answers. "Found" are answers that cost over a tenth / a quarter of the pot.
+///
+/// | spot                       | rounds | wrongly | found     |
+/// |----------------------------|--------|---------|-----------|
+/// | turn, 3 players, limped    |   4000 |  0.002% | 61% / 96% |
+/// | turn, 3 players, raised    |   4000 |  0.004% | 51% / 84% |
+/// | turn, 4 players, raised    |   4000 |  0.004% | 42% / 82% |
+/// | turn, 6 players, limped    |   4000 |  0.019% | 60% / 94% |
+/// | river, 3 players, raised   |   1000 |  0.10%  | 96% / 99% |
+/// | river, 5 players, limped   |   2000 |  0.17%  | 88% / 94% |
+///
+/// So a mark can be believed, and what is missed is mostly small: less work would miss more (2000 rounds on a turn find 57 to 84% of
+/// the losses over a quarter of the pot, 500 find 23 to 30%), more would keep people waiting.
 pub const SETTLED: [f64; 2] = [0.10, 0.01];
 
 pub fn enough(street: u8) -> f64 {
@@ -78,11 +91,13 @@ pub fn rounds(street: u8, live: usize, share: f64) -> u32 {
     lo
 }
 /// Other turns than those above, measured with `Multi::gain`: up to 1.16 times as much for three players, no more than that for
-/// four. Five to eight have not been measured on a turn, so they are asked for clearly more work.
+/// four. For five to eight what is left on a turn has not been measured, so they are asked for clearly more work.
 fn crowded(street: u8, live: usize) -> f64 {
     match (street, live) {
         (2, 5..) => 1.5,
         (2, _) => 1.16,
+        // The same share left, but with five players 1000 rounds still marked 0.4% of answers wrongly, 2000 under half of that.
+        (3, 5..) => 2.4,
         _ => 1.0,
     }
 }

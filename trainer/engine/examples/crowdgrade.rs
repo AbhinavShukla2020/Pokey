@@ -1,5 +1,5 @@
 //! `crowdgrade RANGES BOARD PLAYERS LONG SHORT,SHORT..`: what grading by a short live solve would do, judged by a long one of the same
-//! spot. An answer is marked wrong when its loss is beyond `2 * left + 2 * noise` (web/js/multiway-lib.js). Counted over all hands and
+//! spot. An answer is marked wrong when its loss is beyond `2 * left + 2 * noise`, `left` at least 2% of the pot (web/js/multiway-lib.js). Counted over all hands and
 //! answers at decisions that come up, weighted by how often: marks for answers that the long solve finds fine (it makes them a tenth of the
 //! time, or finds their loss below 1% of the pot), and how many of the costly answers (over a tenth, or a quarter, of the pot) are marked.
 
@@ -51,7 +51,7 @@ fn main() {
     for x in a[5].split(',') {
         let its: u32 = x.parse().unwrap();
         let (m, w) = solve(its, (its as usize / 8).max(120), 77);
-        let share = left(s.street, n, its) as f32;
+        let share = left(s.street, n, its).max(0.02) as f32;
         let (mut marks, mut false_, mut costly, mut hit, mut big, mut big_hit, mut all) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
         for (path, reach, odds, sum) in &places {
             let id = ids[path];

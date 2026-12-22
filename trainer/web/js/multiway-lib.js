@@ -293,13 +293,18 @@ export class PotNode {
   }
   /** How much an action must lose, in bb, before the solution can be sure that it is worse: see `sure`. */
   margin(h, i) {
-    return margin(this.gain * this.start, h.noise[i]);
+    return margin(Math.max(this.gain, LEAST) * this.start, h.noise[i]);
   }
 }
 
 /** For files without a figure from the exact checker (`ref`): flops and turns are never taken for better than this share of the pot. */
 const UNSURE = 0.025;
 export const trusted = (found, cards) => (cards < 5 ? Math.max(found, UNSURE) : found);
+/**
+ * However little can still be won, two good solutions with several players differ on what single hands are worth. With no such floor a river
+ * of 3000 rounds, 0.2% from the end, marked 5.6% of answers wrongly by a longer solve; see engine/examples/crowdgrade.rs.
+ */
+const LEAST = 0.02;
 /**
  * The line between "worse" and "too close to call". The solve leaves each player up to `gain` bb on average, and a
  * single hand can carry more than its share of that, so twice the gain is allowed for, plus two standard errors of
