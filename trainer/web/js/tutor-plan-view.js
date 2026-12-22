@@ -5,7 +5,7 @@ import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { analyse } from "./leaks.js";
 import { strayFigures } from "./tutor-check.js";
-import { nextPlan, outdated, planFacts, progress, soundPlan } from "./tutor-plan.js";
+import { gains, nextPlan, outdated, planFacts, progress, soundPlan } from "./tutor-plan.js";
 import { topic, topicOfSituation } from "./tutor-topics.js";
 import { goal, session } from "./next.js";
 import { startQuiz } from "./tutor-quiz.js";
@@ -33,7 +33,7 @@ export async function currentPlan(fresh = false) {
   let plan = read();
   const reason = plan && !fresh && outdated(plan, x);
   if (!plan || fresh || reason) write((plan = nextPlan(plan, x, reason || "", fresh)));
-  return { plan, p: progress(plan, x) };
+  return { plan, p: progress(plan, x), better: gains(plan, x) };
 }
 
 /** Lead the player to a step of the plan. */
@@ -73,7 +73,7 @@ const betterSay = (c) => (!c?.n ? "" : c.say === "few" ? `${c.n} ${c.n === 1 ? "
 export function planPart({ off }) {
   const box = h("section.tm-plan", h("h3", "This week"), h("p.soft", "Looking at your results"));
   const draw = async (fresh) => {
-    const { plan, p } = await currentPlan(fresh);
+    const { plan, p, better } = await currentPlan(fresh);
     const all = p.done === p.of;
     const why = h("p", plan.words || plan.why);
     const tick = (s) => {
@@ -102,6 +102,7 @@ export function planPart({ off }) {
         h("button.tm-step", { type: "button", onclick: () => openStep(s) }, h("b", s.text), h("span.soft", s.sub)),
         s.goal > 1 && !s.done && h("span.num.soft.tm-n", `${s.n}/${s.goal}`)))),
       betterSay(p.compared) && h("p.soft.num", betterSay(p.compared)),
+      better[0] && h("p", h("b", `Getting rarer: ${better[0].title[0].toLowerCase()}${better[0].title.slice(1)}. `), better[0].text),
       all && h("p", "All steps done."),
       h("div.wrap", all && h("button.btn.small.main", { type: "button", onclick: () => draw(true) }, "Make the next plan"),
         !off && h("button.btn.small", { type: "button", onclick: talk }, "Talk me through it"),

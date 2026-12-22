@@ -1092,7 +1092,31 @@ export function profile(sessions, found) {
     const much = (l.sure === "early" ? 0.5 : 1) * (i ? 0.7 : 1);
     for (const id of l.drills?.length ? l.drills : [l.drill]) if (id) boost[id] = Math.max(boost[id] || 0, much);
   });
-  return { hands: all.length, score, online: store.get("meta", "settings")?.game === "online", level: last.length < 15 ? began?.level || 1.6 : score < 72 ? 1 : score < 88 ? 2 : 3, drills: group((h) => h.d), pos: group((h) => h.p), street: group((h) => h.s), tend, boost, scores };
+  // Findings after the flop, clear ones first: what needs() below sets aside spots for.
+  const wanted = known.filter((l) => l.focus?.street !== 0).map((l) => l.drills?.length ? l.drills : [l.drill]).map((l) => l.filter(Boolean)).filter((l) => l.length).slice(0, 2);
+  return { hands: all.length, score, wanted, online: store.get("meta", "settings")?.game === "online", level: last.length < 15 ? began?.level || 1.6 : score < 72 ? 1 : score < 88 ? 2 : 3, drills: group((h) => h.d), pos: group((h) => h.p), street: group((h) => h.s), tend, boost, scores };
+}
+/**
+ * Shares that new spots after the flop should have at the least, most pressing first: [{ok(drill), share}]. What the
+ * results point to, proven or not, since more such spots are how a sign gets proven or cleared; then rivers, where the
+ * pots are biggest and habits take longest to show; then pots with three or more players, except for who plays online.
+ */
+export function needs(pr) {
+  return [
+    ...(pr.wanted || []).map((ids, i) => ({ ok: (d) => ids.includes(d.id), share: i ? 0.15 : 0.3 })),
+    { ok: (d) => d.street === 3, share: 0.2 },
+    ...(pr.online ? [] : [{ ok: (d) => !!d.multi, share: 0.2 }]),
+  ];
+}
+/** The drills to choose the next spot after the flop from: those of a need that is behind its share, or all. `past`: the drills of such spots so far. */
+export function owed(pr, past, from, random = Math.random) {
+  const l = past.slice(-20);
+  for (const { ok, share } of needs(pr)) {
+    const some = from.filter(ok);
+    const have = l.length ? l.filter(ok).length / l.length : 0;
+    if (some.length && random() < share + 1.5 * (share - have)) return some;
+  }
+  return from;
 }
 /** Pick the next drill: how often it comes up and how big the pot is, times how much the player gets wrong. */
 export function choose(pr, recent = [], from = DRILLS) {

@@ -4,7 +4,7 @@
 // spots worked out beforehand. Solving happens beside it (`ahead`), so a player who answers fast never gets spots before
 // the flop only because a flop is not done yet.
 import * as store from "./store.js";
-import { DRILLS, atOnce, choose, onHandFor, profile, similar, stock, tuned } from "./drills.js";
+import { DRILLS, atOnce, choose, onHandFor, owed, profile, similar, stock, tuned } from "./drills.js";
 import { flopOf, onHand } from "./flop-pool.js";
 import { analyse } from "./leaks.js";
 
@@ -20,7 +20,44 @@ export const fits = (street, c = choice()) => c === "both" || (c === "pre") === 
 const AIM = 0.6; // share of new spots after the flop with Both; the later streets of a hand played on come on top
 const LATER = 3; // turn and river spots kept ready
 const FLOPS = { both: 4, post: 6 }; // solved flops wanted for every drill
+const drillOf = (d) => DRILLS.find((x) => x.id === d.drill);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Which drill comes next, without dealing it. `next(pr, {c, pre, post})`: c is the choice, pre and post the drills that can be dealt now; null when the choice has none.
+ * `note(d)` tells it what was really dealt.
+ */
+export function dealer(random = Math.random) {
+  const recent = [];
+  let dealt = []; // was it after the flop? the latest spots
+  let past = []; // the drills of those after it
+  /** A player who gets more wrong after the flop than before it sees more of it. Never less than the aim. */
+  const aim = (pr) => {
+    const need = (l) => l.reduce((t, s) => t + (pr.street[s]?.need ?? 0.18), 0) / l.length;
+    return Math.min(0.75, Math.max(AIM, AIM + 0.4 * (need([1, 2, 3]) - need([0]))));
+  };
+  const take = (pr, list) => {
+    const d = choose(pr, recent, list);
+    recent.push(d.id);
+    return d;
+  };
+  return {
+    recent,
+    get past() { return past; },
+    wantsPost(pr) {
+      const a = aim(pr);
+      const now = dealt.slice(-12);
+      return random() < a + 1.5 * (a - (now.length ? now.filter(Boolean).length / now.length : 0));
+    },
+    before: (pr, list) => take(pr, list),
+    after: (pr, list) => take(pr, owed(pr, past, list, random)),
+    note(d) {
+      dealt = [...dealt.slice(-30), d.street > 0];
+      if (d.street > 0) past = [...past.slice(-30), d];
+    },
+    turn: () => (dealt = []),
+  };
+}
 
 /**
  * `due()`: missed spots whose time has come. Gives source, rescue and ahead for the feed, and
@@ -40,40 +77,24 @@ export function endlessMix({ due = () => [], solve = stock, random = Math.random
     turned = Object.assign(new Promise((r) => (res = r)), { now: () => res("turned") });
   };
   wait();
-  const recent = [];
+  const next = dealer(random);
+  const { recent } = next;
   const used = new Set(); // missed spots that have come up in this run
   const held = []; // missed spots that need solving first
   const later = []; // decisions that took solving, ready to be dealt
   const poor = new Set(); // drills the flops on hand have nothing for
-  let dealt = []; // was it after the flop? the latest spots
   const mix = { solving: false, hear: null };
 
   const look = () => {
     const s = store.all("sessions");
     pr = profile(s, (found = analyse(s)));
   };
-  /** A player who gets more wrong after the flop than before it sees more of it. Never less than the aim. */
-  const aim = () => {
-    const need = (l) => l.reduce((t, s) => t + (pr.street[s]?.need ?? 0.18), 0) / l.length;
-    return Math.min(0.75, Math.max(AIM, AIM + 0.4 * (need([1, 2, 3]) - need([0]))));
-  };
-  const wantsPost = () => {
-    const a = aim();
-    const now = dealt.slice(-12);
-    const have = now.length ? now.filter(Boolean).length / now.length : 0;
-    return random() < a + 1.5 * (a - have);
-  };
-  const take = (list) => {
-    const d = choose(pr, recent, list);
-    recent.push(d.id);
-    return d;
-  };
   const make = (d, opt) => d.make({ ...opt, ...tuned(pr, d), wide: false, stored: true });
   const note = (d) => {
-    dealt = [...dealt.slice(-30), d.street > 0];
+    next.note(drillOf(d) || d);
     return d;
   };
-  const before = (opt) => make(take(DRILLS.filter((x) => !x.street)), opt);
+  const before = (opt) => make(next.before(pr, DRILLS.filter((x) => !x.street)), opt);
   const after = () => DRILLS.filter((x) => x.street);
   /** Can a spot like this missed one be dealt without solving? */
   const free = async (a) => !a.s || String(a.k).startsWith("mw|") || (a.s === 1 && flopOf(a.k.split("|")[0]).then(onHand, () => false));
@@ -94,14 +115,14 @@ export function endlessMix({ due = () => [], solve = stock, random = Math.random
         } else held.push(card);
       }
     }
-    if (c === "pre" || (c === "both" && !wantsPost())) return before(opt);
+    if (c === "pre" || (c === "both" && !next.wantsPost(pr))) return before(opt);
     const old = later.findIndex((x) => opt.avoid?.has(x.sig));
     if (old >= 0) later.splice(old, 1);
     const back = later.findIndex((x) => x.card);
     if (back >= 0) return later.splice(back, 1)[0];
     const from = after().filter((x) => (x.multi ? x.quick : atOnce(x, { wide: false })) || later.some((y) => y.drill === x.id));
     if (!from.length) return c === "both" ? before(opt) : null;
-    const d = take(from);
+    const d = next.after(pr, from);
     const i = later.findIndex((x) => x.drill === d.id);
     return i >= 0 ? later.splice(i, 1)[0] : make(d, opt);
   }
@@ -147,7 +168,8 @@ export function endlessMix({ due = () => [], solve = stock, random = Math.random
     // New flops and new spots on the flops there are, in turn.
     const more = () => after().filter((x) => !x.multi && !atOnce(x, { wide: false }) && onHandFor(x, { wide: false }) && !poor.has(x.id) && !later.some((y) => y.drill === x.id));
     const street = async () => {
-      const d = choose(pr, recent, more());
+      // What is behind its share and waits for solving goes first, so that rivers are ready when their turn comes.
+      const d = choose(pr, recent, owed(pr, [...next.past, ...later.map(drillOf).filter(Boolean)], more(), random));
       try {
         later.push(await make(d, { signal, avoid: last.avoid, flops: last.flops }));
       } catch (e) {
@@ -169,7 +191,7 @@ export function endlessMix({ due = () => [], solve = stock, random = Math.random
     return room() ? street() : false;
   };
   mix.turn = () => {
-    dealt = [];
+    next.turn();
     if (choice() === "pre") {
       work.abort();
       work = new AbortController();

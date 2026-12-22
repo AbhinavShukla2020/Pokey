@@ -6,6 +6,9 @@ import { stopWorkers } from "../core/shim.mjs";
 import { follow, poolOf } from "./run.mjs";
 import { loadApp } from "./the-app.mjs";
 import { compareSets, moods, traps } from "../../web/js/patterns.js";
+import { dealer } from "../../web/js/mix.js";
+import { plan as planDay } from "../../web/js/daily.js";
+import { gains, nextPlan } from "../../web/js/tutor-plan.js";
 import { inOrder, nextCard } from "../../web/js/review-cards.js";
 
 const pool = poolOf();
@@ -40,9 +43,9 @@ test("standing still is not called progress, and real progress is noticed", () =
   for (const r of [...some("noise, middling", 2), ...some("never changes", 2)]) assert.ok(share(r.looks, (l) => l.dir === "up" || l.dir === "down") < 0.12, `${r.name} ${r.seed}`);
   const l = some("improves after two weeks", 5, { days: 28 }); // four of these five are noticed; the gain is 4 to 7 points
   assert.ok(share(l, (r) => r.looks.some((x) => x.day >= 14 && x.dir === "up")) >= 0.6);
-  // Asked every day, about one day in a hundred says "up" by chance alone (3 of 288 over 16 players who stand still).
+  // Asked every day, a player who stands still may still hear it by chance: 21 of 4,200 days before the limit for few answers was raised.
   const early = l.flatMap((r) => r.looks.filter((x) => x.day < 14));
-  assert.ok(share(early, (x) => x.dir === "up") < 0.05);
+  assert.ok(share(early, (x) => x.dir === "up") < 0.02);
 });
 
 test("forty answers prove nothing, and the app says so", () => {
@@ -53,8 +56,8 @@ test("forty answers prove nothing, and the app says so", () => {
 });
 
 test("haste is told apart from hard spots", () => {
-  const l = some("worse when quick", 3, { days: 24 });
-  assert.ok(share(l, (r) => last(r).moods.includes("quick")) >= 0.6);
+  const l = some("worse when quick", 8, { days: 24 }); // 55 to 70% in run.mjs
+  assert.ok(share(l, (r) => last(r).moods.includes("quick")) >= 0.5);
   assert.ok(some("noise, weak", 2).every((r) => r.looks.every((x) => !x.moods.length)));
 });
 
@@ -94,4 +97,50 @@ test("ideas that belong to a weakness come back first, then costly ones", () => 
   const cards = [{ id: "small", due: 0, attempt: missed({ g: "inaccuracy", l: 0.1, a: 2 }) }, { id: "dear", due: 5, attempt: missed({ g: "blunder", l: 6, a: 2 }) }, { id: "habit", due: 9, attempt: missed() }];
   assert.deepEqual(inOrder(cards, 10).map((c) => c.id), ["dear", "habit", "small"]);
   assert.deepEqual(inOrder(cards, 10, { leaks: [{ id: "facing-fold-river" }], signs: [] }).map((c) => c.id), ["habit", "dear", "small"]);
+});
+
+const shares = (pr, n = 600) => {
+  const { DRILLS } = app();
+  const x = dealer();
+  const [pre, post] = [DRILLS.filter((d) => !d.street), DRILLS.filter((d) => d.street)];
+  const l = Array.from({ length: n }, () => {
+    const d = x.wantsPost(pr) ? x.after(pr, post) : x.before(pr, pre);
+    x.note(d);
+    return d;
+  });
+  const after = l.filter((d) => d.street);
+  return { post: after.length / n, of: (f) => after.filter(f).length / after.length };
+};
+test("Endless: rivers and pots with several players have their share, and a sign gets more of its own spots", () => {
+  const pr = { ...app().profile([], null), online: false };
+  const all = shares(pr);
+  assert.ok(all.post > 0.54 && all.post < 0.7, String(all.post));
+  assert.ok(all.of((d) => d.street === 3) >= 0.15 && all.of((d) => d.multi) >= 0.15);
+  const river = shares({ ...pr, wanted: [["river-call"]] });
+  assert.ok(river.of((d) => d.id === "river-call") >= 0.22, String(river.of((d) => d.id === "river-call")));
+  assert.ok(river.of((d) => d.street === 1) > 0.2, "and the rest does not disappear");
+});
+test("every day has a river, and what an early sign points to", () => {
+  const A = app();
+  const pr = { ...A.profile([], null), online: false };
+  const ids = (p) => planDay(p, [], A.DRILLS, []).todo.map((x) => x.id);
+  assert.ok(ids(pr).some((id) => /^river/.test(id)));
+  assert.ok(ids({ ...pr, focus: "open", wanted: [["turn-defence"]] }).filter((id) => id === "turn-defence").length >= 2);
+});
+
+test("a focus that has become rarer is said so, one that has not is not", () => {
+  const fold = { ...base, a: 0, g: "blunder", l: 2 };
+  const old = Array.from({ length: 60 }, (_, i) => ({ ...(i % 2 ? base : fold), t: 1000 + i }));
+  const since = (bad) => Array.from({ length: 40 }, (_, i) => ({ ...(i % 10 < bad ? fold : base), t: 5000 + i }));
+  const analysis = { leaks: [{ id: "facing-fold-river", title: "Folding too much to bets on the river", detail: "", topic: "river-call", drill: "river-call", focus: {} }], signs: [], hands: 60 };
+  const plan = nextPlan(null, { analysis, sessions: [{ start: 1, hands: old }], now: 2000 });
+  const told = (bad) => gains(plan, { analysis, sessions: [{ start: 1, hands: [...old, ...since(bad)] }] });
+  assert.match(told(1)[0].text, /30 times in 60 chances, lately 4 in 40/);
+  assert.equal(told(5).length, 0);
+  assert.equal(gains(plan, { sessions: [{ start: 1, hands: old }] }).length, 0);
+  // Plans stored before this was kept, and nonsense, do no harm.
+  assert.equal(gains({ ...plan, focuses: undefined }, { analysis, sessions: [{ start: 1, hands: [...old, ...since(1)] }] }).length, 1);
+  assert.equal(gains({ ...plan, focuses: [null, { id: 3 }] }, { sessions: [] }).length, 0);
+  const next = nextPlan(plan, { analysis: { leaks: [], signs: [], hands: 100 }, sessions: [], now: 9e8 });
+  assert.equal(next.focuses.length, 1, "it is remembered when the plan moves on");
 });

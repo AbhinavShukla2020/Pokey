@@ -188,6 +188,8 @@ export function isHard(h) {
 }
 /** Standard errors before "better" or "worse" is said. Higher than usual, because the player looks again every day. */
 const SAY = 2.4;
+/** The same while there are few answers, when one good week can look like a trend: 12 of 300 simulated players who stood still were told "better" within two weeks. */
+const FIRST = 3;
 /**
  * The latest answers against the ones before, over the same traps (compareSets in patterns.js): a harder week, or one with
  * more of a weak spot in it, does not count as getting worse.
@@ -201,7 +203,7 @@ export function direction(all, late = clamp(Math.round(all.length / 3), 40, 300)
   if (c.share < 0.6) return few;
   const diff = c.now - c.before;
   const raw = mean(now.map((h) => h.score)) - mean(old.map((h) => h.score));
-  return { n: all.length, late: now.length, now: c.now, before: c.before, diff, z: c.z, raw, say: Math.abs(c.z) >= SAY && Math.abs(diff) >= 3 && c.z * diff > 0 ? (diff > 0 ? "up" : "down") : "same", easier: raw - diff > 2 ? "easier" : raw - diff < -2 ? "harder" : null };
+  return { n: all.length, late: now.length, now: c.now, before: c.before, diff, z: c.z, raw, say: Math.abs(c.z) >= (all.length < 600 ? FIRST : SAY) && Math.abs(diff) >= 3 && c.z * diff > 0 ? (diff > 0 ? "up" : "down") : "same", easier: raw - diff > 2 ? "easier" : raw - diff < -2 ? "harder" : null };
 }
 
 /** Score over equal steps of answers, hard and easy spots apart: {steps: [{from, t, n, hard, easy, nHard, nEasy}]}. */
