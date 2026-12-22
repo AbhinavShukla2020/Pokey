@@ -10,4 +10,5 @@ git archive HEAD:trainer/web | tar -x -C "$out"
 rm -r "$out/icons" "$out/sw.js" "$out/manifest.webmanifest" "$out/package.json"
 grep -vE 'rel="(manifest|icon|apple-touch-icon)"|apple-mobile-web-app-title|js/install\.js' "$out/index.html" > "$out/index.tmp"
 mv "$out/index.tmp" "$out/index.html"
+if grep -rqaE '/Users/|/home/' "$out"; then echo "a file names a folder on this computer; run build.sh first"; exit 1; fi
 cd "$out" && find . -type f | sed 's|^\./||' | sort
