@@ -58,10 +58,20 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await play({ mode: "endless" });
   const seen = new Set();
   const slow = [];
-  for (let i = 0; i < 25; i++) {
+  let reviews = 0;
+  for (let i = 0; i < 32; i++) {
     const t = Date.now();
-    await p.waitForFunction(() => document.querySelector(".act"), null, { timeout: 20000 });
+    await p.waitForFunction(() => document.querySelector(".act, .pr-review"), null, { timeout: 40000 }).catch(async (e) => {
+      console.log("on screen: " + (await p.innerText("body")).replace(/\s+/g, " ").slice(0, 600));
+      throw e;
+    });
     slow.push(Date.now() - t);
+    if (await p.$(".pr-review")) {
+      // A hand that was played on ends with a look at the whole of it.
+      reviews++;
+      await p.keyboard.press("Space");
+      continue;
+    }
     seen.add(await p.textContent(".pr-spot b"));
     await p.keyboard.press("1");
     await p.waitForSelector(".pr-next");
@@ -70,7 +80,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     else await p.keyboard.press("Space");
     await p.waitForTimeout(700);
   }
-  ok(seen.size > 12, `the mix varies (${seen.size} situations in 25 spots)`);
+  ok(seen.size > 12, `the mix varies (${seen.size} situations, ${reviews} hands looked at as a whole)`);
   console.log("     waits in the mix, ms:", slow.sort((x, y) => y - x).slice(0, 5).join(" "));
   const drills = new Set((await docs("sessions")).find((x) => x.mode === "endless").hands.map((h) => h.d));
   ok(drills.size > 7, `from ${drills.size} drills: ${[...drills].join(" ")}`);

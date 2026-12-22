@@ -1,7 +1,8 @@
 // The shell: navigation, screens and start-up. Each screen is a module with show(el, ctx).
-import { h, fill } from "./util.js";
+import { h, fill, toast } from "./util.js";
 import * as store from "./store.js";
 import { engine } from "./engine.js";
+import { applyTheme } from "./settings.js";
 
 // One set: 24 px, 1.7 px round strokes, closed shapes so the current page can be filled in.
 const ICONS = {
@@ -18,6 +19,7 @@ const ICONS = {
   next: "M9.5 5.5l6.5 6.5-6.5 6.5",
   play: "M8 5.2v13.6l10.5-6.8z",
   paste: "M8.5 5h-2A1.5 1.5 0 005 6.5v12A1.5 1.5 0 006.5 20h11a1.5 1.5 0 001.5-1.5v-12A1.5 1.5 0 0017.5 5h-2M9 3.5h6v3H9zM8.5 11h7M8.5 15h5",
+  tutor: "M5.5 4.5h13A1.5 1.5 0 0120 6v9a1.5 1.5 0 01-1.5 1.5H12L7.5 20v-3.5h-2A1.5 1.5 0 014 15V6a1.5 1.5 0 011.5-1.5zM8.5 9h7M8.5 12.3h4.5", send: "M12 20V5M6 11l6-6 6 6",
   bolt: "M13 3L5.5 13.5H11L10 21l8-11h-5.5z", check: "M5 12.5l4.5 4.5L19 7.5", cross: "M6.5 6.5l11 11M17.5 6.5l-11 11", near: "M12 5v9M12 18.5v.2",
 };
 export const icon = (k) => {
@@ -38,13 +40,15 @@ const SCREENS = {
   practice: ["Practice", () => import("./practice.js")],
   study: ["Study", () => import("./study.js")],
   learn: ["Learn", () => import("./learn.js")],
-  progress: ["Progress", () => import("./progress.js")],
+  tutor: ["Tutor", () => import("./tutor-screen.js")],
+  progress: ["Progress", () => import("./progress.js"), undefined, { fold: "more" }],
   quickfire: ["Quickfire", () => import("./quickfire.js"), "practice"], // reached from the screen named last
   play: ["Play", () => import("./play.js"), "practice"],
   more: ["More", () => import("./more.js")],
 };
 
 let leave;
+let opened = 0;
 let args;
 /** Open a screen, handing it options: go("practice", {drill: "btn-rfi"}). */
 export function go(name, opt) {
@@ -83,7 +87,10 @@ async function route() {
     const done = await m.show(el, opt || {});
     // Left again while it was opening: nothing may keep running behind the next screen.
     if (el.isConnected) leave = done;
-    else done?.();
+    else return done?.();
+    document.title = name === "home" ? "Pokey" : `${SCREENS[name][0]}, Pokey`;
+    // Opened from a button that is gone now: carry on from the top of the new screen.
+    if (opened++ && lost()) stand(el.querySelector("h1,h2") || el);
   } catch (e) {
     clearTimeout(slow);
     console.error(e);
@@ -91,6 +98,42 @@ async function route() {
     const offline = /import|fetch|load/i.test(String(e.message));
     fill(el, h("div.load", h("h2", "This screen could not open"), h("p", offline ? "Check your connection and reload. Your history is safe." : String(e.message || e)), h("button.btn", { onclick: () => location.reload() }, "Reload")));
   }
+}
+
+/* Keyboard and screen reader */
+
+/** Put the focus on something that is not a control, without a ring around it. */
+function stand(x) {
+  if (!x) return;
+  if (!x.hasAttribute("tabindex")) x.tabIndex = -1;
+  x.style.outline = "none";
+  x.focus({ preventScroll: true });
+}
+const lost = () => !document.activeElement || document.activeElement === document.body;
+const called = (b) => (b.getAttribute("aria-label") || b.textContent).trim();
+/**
+ * A button pressed from the keyboard often goes away with whatever it changed, and the focus with it, so the next Tab
+ * would start at the top of the page. The focus goes to the same button drawn again, else to the next step, else to
+ * the place where the button was. It never lands on a poker action: a second press of the key would choose it.
+ */
+function follow(e) {
+  const b = e.detail > 0 ? null : e.target.closest?.("button,a");
+  if (!b || b !== document.activeElement) return;
+  const up = [];
+  for (let p = b.parentElement; p && p !== document.body; p = p.parentElement) up.push(p);
+  const name = called(b);
+  const end = Date.now() + 8000; // the next hand can take a while to arrive, with the button there until then
+  const look = (n) => {
+    if (b.isConnected) return void (document.activeElement === b && Date.now() < end && setTimeout(look, 80, n));
+    if (!lost()) return;
+    const at = up.find((x) => x.isConnected);
+    const all = at ? [...at.querySelectorAll("button:not([disabled]):not(.act)")].filter((x) => x.offsetParent) : [];
+    const to = all.find((x) => called(x) === name) || all.find((x) => x.matches(".btn.main"));
+    if (to) to.focus({ preventScroll: true });
+    else if (n) setTimeout(look, 60, n - 1);
+    else stand(at);
+  };
+  setTimeout(look, 0, 6);
 }
 
 /** The tab of the screen already open leads back to its front page; the address alone would not change. */
@@ -110,6 +153,14 @@ function shell() {
   };
   draw();
   store.watch(draw);
+  // A phone has no room for that line, and hands that are not being saved must not come as a surprise.
+  let told = "";
+  store.watch(() => {
+    const p = store.status.problem;
+    if (p && p !== told) toast(p);
+    told = p;
+  });
+  store.watch(applyTheme);
   fill(document.getElementById("app"),
     h("aside", { id: "rail" },
       h("a.brand", { href: "#home" }, h("span.logo", { "aria-hidden": "true" }, h("i"), h("i")), "Pokey"),
@@ -120,7 +171,9 @@ function shell() {
 
 shell();
 store.open();
+applyTheme();
 engine().ready.catch(() => {});
 export { SCREENS };
+addEventListener("click", follow, true);
 addEventListener("hashchange", route);
 route();

@@ -10,6 +10,7 @@ export const KINDS = {
   range: ["chart", "grid"], ranges: ["compare_ranges", "versus"], makeup: ["composition"], plays: ["actions", "strategy"], hand: ["hands", "compare"],
   nextcard: ["next_card", "cards", "runout", "runouts"], equity: [], odds: ["pot_odds", "mdf"], line: ["street", "streets", "history"],
   example: ["examples"], study: ["spot"], solve: [], drill: ["practice"], lesson: [], past: ["mistake", "history_hand"],
+  quiz: ["question"], spots: ["two_spots", "compare_spots"], moment: [], // js/tutor-more.js
 };
 const KIND = new Map(Object.entries(KINDS).flatMap(([k, l]) => [k, ...l].map((x) => [x, k])));
 /** The ones that are a card leading somewhere, not a drawing. */
@@ -135,6 +136,8 @@ ${here || flops ? `[[nextcard]] how equity changes with every next card. what=st
 ${here ? `[[line]] the hand street by street.
 ` : ""}If you want to show a range that is your own guess, such as a loose player's, write range="22+, A2s+, KTo+" with label="loose caller". The player sees it marked as your estimate. This works in range, and as a= or b= in ranges and equity.
 
+${here || flops ? `[[spots]] two spots side by side with both ranges and what differs most, for "why bet here but check there?". Alone it picks a contrast to this hand itself. Name the second spot with other_line, other_flop or other_then${post ? '; other_hand="KQo" compares two hands at this spot' : ""}.
+` : ""}
 Links, shown as a card to tap:
 ${here || flops ? `[[example kind=opposite]] real hands the app finds at this spot: opposite (same kind of hand, the solver does the reverse), similar (a new hand on the same idea, answer hidden), bluff, value, call, fold, close.
 ` : ""}${has.drills?.length ? `[[example drill=${has.drills[0][0]}]] a fresh hand from a drill to try. [[drill id=${has.drills[0][0]}]] starts one. Drills: ${has.drills.map(([id, n]) => `${id} (${n})`).join(", ")}.
@@ -142,5 +145,6 @@ ${here || flops ? `[[example kind=opposite]] real hands the app finds at this sp
 ${post && has.street < 3 || flops ? `[[solve then="${post && has.facing ? "call; Th" : "check; check; Th"}"]] lets the player solve one turn or river card with a tap and see the result in the chat.
 ` : ""}${has.lessons?.length ? `[[lesson id=${has.lessons[0]}]] a lesson. Lessons: ${has.lessons.join(", ")}.
 ` : ""}${has.past ? `[[past]] one of the player's own earlier hands with the same mistake, if there is one.
+` : ""}${has.drills?.length ? `[[quiz topic="turn barrels"]] a question the player answers in the chat, graded by the solver, for "quiz me". Never write a quiz question of your own.
 ` : ""}Offer a link when the player should do something next, not in every answer. If check_visual is available, call it before relying on what a picture will show, and before you talk about the hands an example brings up.`;
 }

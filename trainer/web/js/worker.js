@@ -26,12 +26,134 @@ function call(req) {
   return v;
 }
 
+let code; // the engine's bytes, handed on to helpers
 async function boot(m) {
-  const bytes = await (await fetch(m.wasm)).arrayBuffer();
+  const bytes = m.bytes || (code = await (await fetch(m.wasm)).arrayBuffer());
   x = (await WebAssembly.instantiate(bytes, { env: { now_ms: () => performance.now() } })).instance.exports;
   if (m.preflop) {
     const b = new Uint8Array(await (await fetch(m.preflop)).arrayBuffer());
     if (!x.load(put(b), b.length)) throw new Error("the preflop strategy could not be read");
+  }
+}
+
+/* ----- a flop shared between workers -----
+   Every helper is this same script holding the same spot, and does some of the turn cards. They only send
+   each other messages, because shared memory needs page headers that the hosted page cannot set. */
+
+const [CARDS, OWN, BEGIN, WORK, ADD, END, ADVANCE, PART, TAKE, GIVE] = Array(10).keys();
+/** One step of the engine's `share`; takes and gives bytes holding floats. */
+function share(op, a = 0, b = 0, data) {
+  const p = data ? put(new Uint8Array(data)) : 0;
+  const r = BigInt.asUintN(64, x.share(op, a, b, p, data ? data.byteLength : 0));
+  if (data) x.free(p, data.byteLength);
+  if (!r) throw new Error("the solver lost its place");
+  const q = Number(r >> 32n);
+  const n = Number(r & 0xffffffffn);
+  const out = n ? new Uint8Array(x.memory.buffer, q, n).slice().buffer : null;
+  x.free(q, n);
+  return out;
+}
+
+/** What a helper does for the worker that started it. */
+function help({ op, a, b, data }) {
+  const t0 = performance.now();
+  const out = share(op, a, b, data);
+  return { out, ms: performance.now() - t0 };
+}
+
+let crew; // helpers, kept for the next flop
+let alone = false; // set once they have failed
+/** Enough helpers for this device, leaving some of it to the page. */
+const wanted = () => Math.min(6, Math.ceil((navigator.hardwareConcurrency || 2) * 0.6)) - 1;
+
+function recruit() {
+  const w = new Worker(self.location.href);
+  const wait = [];
+  const h = {
+    /** Messages are answered in the order they were sent. */
+    ask: (m) => new Promise((res, rej) => {
+      if (h.broken) return rej(h.broken);
+      wait.push({ res, rej });
+      w.postMessage(m);
+    }),
+    end: () => w.terminate(),
+  };
+  w.onmessage = ({ data: m }) => {
+    const p = wait.shift();
+    m.error ? p?.rej(new Error(m.error)) : p?.res(m.res);
+  };
+  w.onerror = (e) => {
+    h.broken = new Error(e.message || "a helper stopped");
+    wait.splice(0).forEach((p) => p.rej(h.broken));
+  };
+  h.up = h.ask({ boot: true, bytes: code });
+  return h;
+}
+
+const within = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("a helper took too long")), ms))]);
+
+/** Solve the flop that has just been set up here together with helpers. `each(result)` is told how it is
+    going and may throw to end it. Throws `{lost: true}` if a helper fails; the spot is then half done. */
+async function together(q, target, end, each) {
+  const lost = (e) => Object.assign(e, { lost: true });
+  const safe = (p, ms = 20000) => within(p, ms).catch((e) => { throw lost(e); });
+  crew ||= Array.from({ length: wanted() }, recruit);
+  await safe(Promise.all(crew.map((h) => h.up)), 4000);
+  await safe(Promise.all(crew.map((h) => h.ask({ id: 1, req: { ...q, op: "solve" } }))));
+  const n = new Float32Array(share(CARDS))[0];
+  const all = [null, ...crew]; // this worker comes first
+  const of = Array.from({ length: n }, (_, c) => c % all.length); // who has which card
+  await safe(Promise.all(crew.map((h, k) => Promise.all(of.map((o, c) => h.ask({ help: { op: OWN, a: c, b: +(o === k + 1) } }))))));
+  of.forEach((o, c) => share(OWN, c, +(o === 0)));
+  let spent = all.map(() => 0);
+  let told = performance.now();
+  for (let i = 1; ; i++) {
+    for (const p of [0, 1]) {
+      const reach = share(BEGIN, p);
+      const parts = crew.map((h) => h.ask({ help: { op: PART, a: p, data: reach } }));
+      const t0 = performance.now();
+      share(WORK, p);
+      spent[0] += performance.now() - t0;
+      for (const [k, r] of (await safe(Promise.all(parts))).entries()) {
+        share(ADD, p, 0, r.out);
+        spent[k + 1] += r.ms;
+      }
+      share(END, p);
+    }
+    share(ADVANCE);
+    const moved = crew.map((h) => h.ask({ help: { op: ADVANCE } }));
+    moved.forEach((m) => m.catch(() => {})); // a failure shows with the next request
+    const now = performance.now();
+    if (now - told > 400 || i % 8 === 0 || now > end) {
+      told = now;
+      const r = call({ op: "more", iters: 0 });
+      await safe(Promise.all(moved));
+      each(r);
+      if (r.exploit <= target || now > end) return r;
+    }
+    // Processors differ in speed and get busy with other things: give everyone what they can manage.
+    if ([2, 5, 10].includes(i) || i % 20 === 0) {
+      const have = all.map((_, k) => of.filter((o) => o === k).length);
+      const speed = have.map((c, k) => (c ? c / Math.max(spent[k], 0.1) : 0));
+      const sum = speed.reduce((a, b) => a + b);
+      const fair = speed.map((s) => Math.max(1, Math.round((n * s) / sum)));
+      const slow = Math.max(...have.map((c, k) => c / speed[k]));
+      if (slow > 1.1 * Math.max(...fair.map((c, k) => c / speed[k]))) {
+        for (let c = 0; c < n; c++) {
+          const a = of[c];
+          if (have[a] <= fair[a]) continue;
+          const b = have.findIndex((x, k) => x < fair[k]);
+          if (b < 0) break;
+          const data = a ? (await safe(all[a].ask({ help: { op: TAKE, a: c } }))).out : share(TAKE, c);
+          if (b) await safe(all[b].ask({ help: { op: GIVE, a: c, data } }));
+          else share(GIVE, c, 0, data);
+          of[c] = b;
+          have[a]--;
+          have[b]++;
+        }
+      }
+      spent = all.map(() => 0);
+    }
   }
 }
 
@@ -50,16 +172,39 @@ onmessage = async ({ data: m }) => {
   try {
     // A start that failed (say, on a bad connection) is tried again for each new question.
     await ready.catch(() => (ready = boot(from)));
+    if (m.help) {
+      const res = help(m.help);
+      return postMessage({ res }, res.out ? [res.out] : []);
+    }
     if (m.req.op === "solveTo") {
       // Solve in slices so progress can be shown and a newer request can take over.
       const { target = 0.006, maxMs = 20000, ...q } = m.req;
       const t0 = performance.now();
       const info = call({ ...q, op: "solve" });
       let r = { exploit: 1, iters: 0 };
+      const tell = (r) => postMessage({ id: m.id, progress: { ...r, ms: performance.now() - t0, target } });
+      if (q.board.length === 6 && !alone && typeof Worker === "function" && wanted() > 0) {
+        try {
+          r = await together(q, target, t0 + maxMs, (r) => {
+            tell(r);
+            if (stopped >= m.id) throw new Error("stopped");
+          });
+          return postMessage({ id: m.id, res: { ...info, ...r } });
+        } catch (e) {
+          if (!e.lost) throw e;
+          // Go on without helpers, from the start.
+          alone = true;
+          crew.forEach((h) => h.end());
+          crew = null;
+          call({ ...q, op: "solve" });
+        }
+      }
       const step = q.board.length > 8 ? 40 : 8;
+      // Flop iterations can be cut anywhere, which keeps slices short on slow phones.
+      const ms = q.board.length > 6 ? 1e7 : 400;
       while (r.exploit > target && performance.now() - t0 < maxMs) {
-        r = call({ op: "more", iters: step, ms: 1e7 });
-        postMessage({ id: m.id, progress: { ...r, ms: performance.now() - t0, target } });
+        r = call({ op: "more", iters: step, ms });
+        tell(r);
         await new Promise((k) => setTimeout(k));
         if (stopped >= m.id) throw new Error("stopped");
       }

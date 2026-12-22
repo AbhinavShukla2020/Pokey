@@ -1,0 +1,392 @@
+// Works out what the solver says about every decision the player had in a hand (hand.js), in the background and
+// one at a time. Which of the solver's parts can answer depends on the decision, and each answer says which one did:
+//
+//   chart    preflop strategy
+//   library  a stored flop with the same line, cards and stacks
+//   solver   two players, solved on this device: `exploit` says how far from perfect play it is for its bet sizes
+//   sampled  three or more players (or a flop that cannot be solved here): an estimate, made twice to see if it holds
+//
+// Whatever none of them can answer stays open and says why. No page in here; tests pass in their own `call`.
+import { bb, pct, sum } from "./util.js";
+import { COMBOS, className, classOf, combo, names as cardNames, name as cardName, prettyAll, read, texture } from "./cards.js";
+import { GRADES, SEATS, STREETS, actLabel, grade, isAggro, price } from "./model.js";
+import { inBB, publicLog, token } from "./dealer.js";
+import { closest, gradeFlop, gradePreflop, libraryRanges, matchFlop, note, walkFlop } from "./playbot.js";
+import { nearest, sizesOf } from "./hhparse.js";
+import { rangeMakeup } from "./tutor-facts.js";
+import { manyway } from "./tutor-why.js";
+import { preflop as askChart, sizeDoubt, start } from "./engine.js";
+import { NodeView, Tree, libraryIndex, openFlop } from "./tree.js";
+import { actions, follow, money, says, stakesOf } from "./hand.js";
+
+const CHART = 6; // the largest table the charts were made for, until a bigger one shows up in them
+const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* ---------- the engine that follows whole hands ---------- */
+
+let desk = null;
+let idle;
+/** Its own worker, so a long estimate never holds up the charts. Let go after a minute without work. */
+const table = (req) => {
+  clearTimeout(idle);
+  desk ??= start({ preflop: true });
+  return desk.call({ op: "table", ...req }).finally(() => {
+    clearTimeout(idle);
+    idle = setTimeout(() => (desk?.end(), (desk = null)), 60000);
+  });
+};
+
+/* ---------- which table size the charts know ---------- */
+
+const known = new Map();
+/** Whether the charts really hold tables of n: an open from the first seat has to have trained answers. */
+export function covers(n, chart = askChart) {
+  if (!known.has(n)) known.set(n, chart(["r2.5"], { players: n }).then((pf) => !!pf.known && !!pf.grid?.some(Boolean), () => (known.delete(n), false)));
+  return known.get(n);
+}
+/**
+ * The same hand at a table the charts know. Early seats that folded can be left out: what remains is the smaller
+ * table. {hand, keep: [old seat by new seat], note} or {why}.
+ */
+export async function shrink(hand, chart = askChart) {
+  const all = hand.stacks.map((_, i) => i);
+  if (await covers(hand.n, chart)) return { hand, keep: all, note: "" };
+  const extra = hand.n - CHART;
+  if (extra > 0 && hand.hero !== undefined && hand.acts.length >= extra && hand.acts.slice(0, extra).every((t) => t === "f")) {
+    const keep = all.filter((p) => p < 2 || p >= 2 + extra);
+    return {
+      hand: { ...hand, n: CHART, hero: keep.indexOf(hand.hero), stacks: keep.map((p) => hand.stacks[p]), acts: hand.acts.slice(extra), shown: Object.fromEntries(Object.entries(hand.shown || {}).filter(([p]) => keep.includes(+p)).map(([p, c]) => [keep.indexOf(+p), c])) },
+      keep, note: `Read from the ${CHART}-player charts, because the first ${extra === 1 ? "seat" : extra + " seats"} folded`,
+    };
+  }
+  return { why: `The charts cover tables of up to ${CHART} players for now, and in this hand one of the first ${extra} seats did not fold.` };
+}
+
+/* ---------- one hand ---------- */
+
+const full = (list) => {
+  const r = new Float32Array(1326);
+  list.forEach(([c, w]) => (r[c] = w));
+  return r;
+};
+const readTok = (t, step) => {
+  if (t.length === 1) return { t };
+  const to = parseFloat(t.slice(1));
+  const me = step.seats[step.actor];
+  return { t: t[0], to, ...(to >= me.stack + me.bet - 0.011 && { allin: true }) };
+};
+
+export class HandSolve {
+  /** onChange() is called whenever a decision gets its answer or progress changes. */
+  constructor(hand, onChange = () => {}, { chart = askChart, call = table, ms = 3500 } = {}) {
+    Object.assign(this, { hand, onChange, chart, call, ms, busy: "", over: false, note: "", gone: false });
+    this.steps = follow(hand).steps;
+    this.spots = actions(hand).filter((a) => a.mine).map((a) => ({ at: a.at, street: a.street, state: "wait", why: "", step: this.steps[a.at] }));
+  }
+  /** Runs once; later calls give the same promise. Never fails. */
+  run() {
+    return (this.job ??= this.work().catch((e) => console.warn("hand", e)).then(() => {
+      this.spots.forEach((x) => x.state === "wait" && this.none(x, "The solver could not work this one out."));
+      this.busy = "";
+      this.over = true;
+      this.tell();
+    }));
+  }
+  stop() {
+    this.gone = true;
+  }
+  tell() {
+    if (!this.gone) this.onChange();
+  }
+  say(text) {
+    this.busy = text;
+    this.tell();
+  }
+  none(x, why) {
+    Object.assign(x, { state: "none", why });
+    this.tell();
+  }
+  /** Put an answer in place, with the seat names of the real table. */
+  done(x, d, chosen, from, extra = {}) {
+    const real = x.step;
+    const seats = this.small.keep;
+    d.seats = d.seats.map((s, i) => ({ ...s, name: SEATS[this.hand.n][seats[i]] }));
+    d.history = real.history;
+    d.title = this.title(x);
+    d.drill = "hand";
+    const i = chosen >= 0 ? chosen : null;
+    Object.assign(x, { state: "done", from, d, rough: !!this.guess && x.street > 0, chosen: i, g: i === null ? null : grade(d, i), ...extra });
+    this.tell();
+  }
+  title(x) {
+    const live = x.step.seats.filter((s) => !s.folded);
+    const me = SEATS[this.hand.n][this.hand.hero];
+    return x.street === 0 ? `${me} before the flop` : live.length === 2 ? `${me} vs ${live.find((s) => !s.hero).name}, ${STREETS[x.street].toLowerCase()}` : `${me}, ${live.length} players, ${STREETS[x.street].toLowerCase()}`;
+  }
+
+  async work() {
+    if (!this.spots.length) return;
+    this.say("Looking at the charts");
+    const s = await shrink(this.hand, this.chart);
+    if (s.why) {
+      this.small = { hand: this.hand, keep: this.hand.stacks.map((_, i) => i) };
+      this.spots.filter((x) => !x.street).forEach((x) => this.none(x, s.why));
+      this.guess = true; // the engine then has to guess the ranges of the early seats
+    } else this.small = s;
+    this.note = this.small.note || "";
+    const { hand } = this.small;
+    this.shift = this.hand.acts.length - hand.acts.length;
+    for (const x of this.spots) {
+      const h = follow(hand, x.at - this.shift).h;
+      x.n = note({ h, hero: hand.hero }, token(follow(hand, x.at - this.shift + 1).h.log.at(-1)));
+    }
+    for (const x of this.spots.filter((y) => !y.street && y.state === "wait")) {
+      const h = follow(hand).h;
+      await gradePreflop({ h, hero: hand.hero }, x.n, (line, o) => this.chart(line, o)).catch(() => {});
+      if (x.n.state !== "graded") this.none(x, x.n.why || "The charts could not follow this line.");
+      else {
+        const even = hand.stacks.every((q) => q === hand.stacks[0]);
+        const d = x.n.d;
+        if (even && hand.stacks[0] !== 100) d.key += "|" + hand.stacks[0];
+        if (!even || hand.n !== 6) delete d.line, (d.key = "hand|" + x.at);
+        const doubt = await sizeDoubt(x.n.line, { stacks: hand.stacks }, this.chart).catch(() => null);
+        if (doubt) Object.assign(d, { doubt: doubt.text, lean: doubt.lean });
+        this.done(x, d, x.n.i, "chart", { why: [x.n.why, doubt?.text].filter(Boolean).join(" ") });
+      }
+      if (this.gone) return;
+    }
+    for (let street = 1; street < 4; street++) {
+      const open = () => this.spots.filter((x) => x.street === street && x.state === "wait");
+      if (!open().length || this.gone) continue;
+      const first = this.steps.find((q) => q.street === street);
+      if (first.seats.filter((q) => !q.folded).length === 2) {
+        if (street === 1 && hand.n === CHART) await this.library().catch((e) => console.warn("library", e));
+        if (open().length) await this.exact(street).catch((e) => (this.trouble = String(e?.message || e)));
+      }
+      for (const x of open()) {
+        if (this.gone) return;
+        await this.estimate(x).catch((e) => this.none(x, /not in/.test(e.message) ? e.message : "The solver could not estimate this one."));
+      }
+    }
+  }
+
+  /* a stored flop */
+  async library() {
+    const { hand } = this.small;
+    const h = follow(hand).h;
+    const m = matchFlop({ ...h, board: hand.board }, await libraryIndex());
+    if (!m) return;
+    this.say("Reading the stored flop");
+    const w = await walkFlop(h, m, await openFlop(m.entry.id));
+    if (!w) return;
+    for (const x of this.spots.filter((y) => y.street === 1 && y.state === "wait")) {
+      gradeFlop({ h, hero: hand.hero }, x.n, w, m, NodeView);
+      if (x.n.state === "graded") this.done(x, { ...x.n.d, key: "hand|" + x.at }, x.n.i, "library", { exploit: m.entry.exploit, why: x.n.why });
+      else x.n.state = "wait";
+    }
+    this.ranges = libraryRanges(w, m);
+  }
+
+  /** The hand up to action `at`, as the engine follows it. A stored flop knows the ranges better, so its go in after the flop. */
+  log(at, more = []) {
+    const { hand } = this.small;
+    const out = publicLog(follow(hand, at).h);
+    if (this.ranges) {
+      const cards = out.map((t, i) => (/^[2-9TJQKA]/.test(t) ? i : -1)).filter((i) => i >= 0);
+      if (cards.length > 1) out.splice(cards[1] + 1, 0, { ranges: this.ranges });
+    }
+    return [...out, ...more];
+  }
+  ask(what, at, extra, id = "") {
+    const { hand } = this.small;
+    return this.call({ do: what, hand: `mine-${JSON.stringify([hand.acts, hand.board])}-${id}`, seed: 7 + id.length + (id.charCodeAt(0) || 0), stacks: hand.stacks, log: this.log(at, extra.more), ...extra, more: undefined });
+  }
+  /** Ranges by seat just before action `at`, with the player's real hand put in if the solver would not have it there. */
+  async rangesAt(at) {
+    const { hand } = this.small;
+    const r = Object.fromEntries(Object.entries((await this.ask("ranges", at, {})).ranges).map(([p, l]) => [p, full(l)]));
+    const mine = r[hand.hero];
+    const me = combo(...hand.cards);
+    const top = Math.max(...mine) || 1;
+    const forced = mine[me] < top * 0.05;
+    if (forced) mine[me] = top * 0.05;
+    return { r, forced };
+  }
+
+  /* two players, solved here */
+  async exact(from) {
+    const { hand } = this.small;
+    const f = follow(hand);
+    const st = f.steps;
+    const first = st.find((q) => q.street === from);
+    this.say(`Reading both ranges for the ${STREETS[from].toLowerCase()}`);
+    const { r, forced } = await this.rangesAt(first.at);
+    const live = first.seats.map((q, i) => (q.folded ? -1 : i)).filter((i) => i >= 0);
+    const board = hand.board.slice(0, from + 2);
+    const story = { ...hand, acts: f.h.log.map((e) => ({ s: e.street, p: e.p, t: e.t, to: e.to === undefined ? undefined : inBB(e.to), allin: e.allin })) };
+    const shape = st.map((q) => ({ ...q, act: q.act ? q.at : undefined }));
+    const tree = new Tree({
+      ranges: live.map((p) => r[p]), board, pot: first.pot, stacks: live.map((p) => first.seats[p].stack), ...(from > 1 && { sizes: sizesOf(story, shape, from) }),
+    });
+    const me = combo(...hand.cards);
+    const steps = [];
+    let street = from;
+    const node = async (path) => {
+      for (let go = 0; ; go++) {
+        try {
+          return await tree.node(path, (p) => p.exploit !== undefined && this.say(`Solving the ${STREETS[Math.min(3, path.filter((x) => typeof x === "string").length + from)].toLowerCase()}, ${Math.round((p.ms || 0) / 1000)} s${from === 1 && !path.some((x) => typeof x === "string") ? " of up to a minute" : ""}`));
+        } catch (e) {
+          // Practice or Study needed the solver for a moment.
+          if (!/stopped/.test(e.message) || go > 12 || this.gone) throw e;
+          await nap(400);
+        }
+      }
+    };
+    for (const a of story.acts.map((x, k) => ({ ...x, k })).filter((x) => x.s >= from)) {
+      if (this.gone) return;
+      if (a.s > street) {
+        steps.push(cardName(hand.board[a.s + 1]));
+        street = a.s;
+      }
+      const v = await node([...steps]);
+      const i = nearest(v.acts, a);
+      if (a.p === hand.hero) {
+        const x = this.spots.find((y) => y.at === a.k + this.shift);
+        const q = v.at(me);
+        if (!q) {
+          if (x.state === "wait") this.none(x, "From here on the solver would not hold this hand, so it has no opinion.");
+          return;
+        }
+        if (x.state === "wait") {
+          const t = sum(q.freq) || 1;
+          this.done(x, { ...x.n.d, kind: "postflop", key: "hand|" + x.at, street: a.s, board: x.step.board, pot: v.pot, toCall: v.toCall, acts: v.acts, freq: q.freq.map((y) => y / t), ev: q.ev, view: v, tree, steps: [...steps] }, i, "solver", {
+            exploit: v.exploit, forced, why: i >= 0 && isAggro(a) && !v.acts[i].allin && Math.abs(Math.log(v.acts[i].to / a.to)) > 0.12 ? `Your size was compared with ${actLabel(v.acts[i], { pot: v.pot }).toLowerCase()}, the nearest one solved.` : "",
+          });
+        }
+      }
+      if (i < 0) return;
+      steps.push(i);
+    }
+  }
+
+  /* three or more players */
+  async estimate(x) {
+    const { hand } = this.small;
+    const at = x.at - this.shift;
+    const players = x.step.seats.filter((q) => !q.folded).length;
+    this.say(`Estimating the ${STREETS[x.street].toLowerCase()} with ${players} players`);
+    const { r, forced } = await this.rangesAt(at);
+    const mine = [...r[hand.hero]].map((w, c) => [c, Math.round(w * 1e4) / 1e4]).filter((q) => q[1] > 0);
+    const me = combo(...hand.cards);
+    // Its own hand at full weight: hands that are rare in the range would be left out of the estimate.
+    mine.find((q) => q[0] === me)[1] = 1;
+    const two = [];
+    for (const id of ["a", "b"]) {
+      if (this.gone) return;
+      two.push(await this.ask("decide", at, { more: [{ ranges: { [hand.hero]: mine } }], seat: hand.hero, cards: cardNames(hand.cards), kind: "balanced", ms: this.ms }, id));
+    }
+    if (two.some((q) => q.from !== "sampled" && q.from !== "solver")) throw new Error("The estimate does not hold an answer for your hand, so it is not in here.");
+    const mix = two[0].mix.map(([t, w]) => [t, (w + (two[1].mix.find((q) => q[0] === t)?.[1] ?? w)) / 2]);
+    const total = sum(mix.map((q) => q[1])) || 1;
+    // Compare fold, passive and betting as a whole: how a bet is split over sizes wanders from run to run.
+    const sort = (t) => (/^[bra]/.test(t) ? "b" : t);
+    const share = (q, s) => sum(q.mix.filter(([t]) => sort(t) === s).map(([, w]) => w)) / (sum(q.mix.map(([, w]) => w)) || 1);
+    const spread = Math.max(...["f", "x", "c", "b"].map((s) => Math.abs(share(two[0], s) - share(two[1], s))));
+    const step = follow(hand, at + 1).steps[at];
+    const seen = new Set();
+    const list = mix.filter(([t]) => !seen.has(t) && seen.add(t));
+    const acts = list.map(([t]) => readTok(t, step));
+    const d = { ...x.n.d, kind: "postflop", key: "hand|" + x.at, acts, freq: list.map((q) => q[1] / total), ev: null, view: null, estimate: true };
+    // Equity against everyone at once, from the same ranges. This solver plays later streets coarsely and seems to
+    // undervalue draws, so a fold with clearly more equity than the price needs is a doubt, not an answer.
+    const dead = [...hand.cards, ...step.board];
+    const foes = step.seats.map((q, i) => ({ ...q, i })).filter((q) => !q.folded && q.i !== hand.hero);
+    const lists = foes.map((q) => [...r[q.i]].map((w, c) => [c, w]).filter(([c, w]) => w > 0.002 && !COMBOS[c].some((y) => dead.includes(y))));
+    const equity = lists.every((l) => l.length) ? manyway(hand.cards, lists, step.board, 6000) : null;
+    const need = step.toCall > 0 ? price(step).need : null;
+    const fold = list.find(([t]) => t === "f")?.[1] / total || 0;
+    const doubt = fold > 0.5 && equity !== null && need !== null && equity > need + 0.05;
+    const holds = foes.map((q) => `${SEATS[this.hand.n][this.small.keep[q.i]]}: ${rangeMakeup(r[q.i], step.board).list.filter((m) => m.share > 0.06).slice(0, 5).map((m) => `${m.cat} ${pct(m.share)} (${m.eg.split(" ").slice(0, 3).join(" ")})`).join(", ")}`);
+    const good = players === 2 && two.every((q) => q.from === "solver") && two[0].exploit !== null;
+    this.done(x, d, closest(acts, x.n.did), good ? "solver" : "sampled", { spread, players, forced, equity, need, doubt, holds, exploit: good ? Math.max(...two.map((q) => q.exploit)) : null });
+  }
+}
+
+/* ---------- in words ---------- */
+
+/** How far an answer can be trusted, in one short sentence for the player. */
+export function howSure(x, hand) {
+  const said = exactness(x);
+  return x.rough ? `${said} The charts do not cover how this hand began, so the ranges it starts from are rougher than usual.` : said;
+}
+function exactness(x) {
+  if (x.state === "wait") return "Not solved yet.";
+  if (x.state === "none") return x.why;
+  if (x.from === "chart") return "From the preflop charts. They come from self-play, so read 60% as mostly.";
+  if (x.from === "library") return `From a stored flop, within ${pct(x.exploit, 1)} of the pot of perfect play for its bet sizes.`;
+  if (x.from === "solver") return `Solved for two players, within ${pct(x.exploit ?? 0, 1)} of the pot of perfect play for its bet sizes. Both ranges are worked out from the earlier betting, so they are estimates.`;
+  const why = x.players > 2 ? `An estimate: no exact solution exists with ${x.players} players.` : "An estimate: this flop cannot be solved exactly here yet.";
+  if (x.doubt) return `${why} It leans to folding, although your ${pct(x.equity)} equity is more than the ${pct(x.need)} the price needs. It seems to undervalue draws, so treat the spot as close.`;
+  return `${why} ${x.spread > 0.25 ? "Two runs disagreed, so treat the spot as open." : x.spread > 0.1 ? "Two runs roughly agreed." : "Two runs agreed."} Bet sizes are the least certain part.`;
+}
+export const unsure = (x) => x.from === "sampled";
+/** A grade in words. Estimates are never called mistakes. */
+export function verdict(x) {
+  if (x.state !== "done" || !x.g) return null;
+  if (!unsure(x)) return { text: GRADES[x.g.grade].label, tone: x.g.score === 100 ? "ok" : x.g.score >= 60 ? "warn" : "bad" };
+  const f = isAggro(x.d.acts[x.chosen]) ? sum(x.d.freq.filter((_, i) => isAggro(x.d.acts[i]))) : x.d.freq[x.chosen];
+  if (x.spread > 0.25 || x.doubt) return { text: "No clear answer", tone: "" };
+  return f >= 0.3 ? { text: "Fits the estimate", tone: "ok" } : f < 0.1 ? { text: "The estimate plays it differently", tone: "warn" } : { text: "Close in the estimate", tone: "" };
+}
+/** "call 78%, raise to $24 22%" */
+export const mixWords = (hand, x) => x.d.acts.map((a, i) => [a, x.d.freq[i]]).filter((q) => q[1] >= 0.02).sort((a, b) => b[1] - a[1]).map(([a, f]) => `${optionWord(hand, a)} ${pct(f)}`).join(", ");
+export const optionWord = (hand, a) => ({ f: "fold", x: "check", c: "call", b: `bet ${money(hand, a.to || 0)}`, r: `raise to ${money(hand, a.to || 0)}` })[a.t].replace(/^(bet|raise to).*/, (t) => (a.allin ? "all-in" : t));
+
+/** What a stored chat keeps of an answer, small enough to sync. */
+export const brief = (x) => ({ at: x.at, street: x.street, state: x.state, from: x.from, why: x.why || "", ...(x.state === "done" && { acts: x.d.acts, f: x.d.freq.map((q) => Math.round(q * 1000) / 1000), e: x.d.ev && x.d.ev.map((q) => Math.round(q * 100) / 100), pot: x.d.pot, i: x.chosen, exploit: x.exploit ?? null, spread: x.spread ?? null, players: x.players ?? null }) });
+
+/** Lines for Claude about one version of a hand: exactly what is known, and how well. */
+export function handFacts(hand, solve, { focus = null, short = false } = {}) {
+  const nm = SEATS[hand.n];
+  const steps = solve.steps;
+  const both = (x) => (hand.cur ? `${money(hand, x)} (${bb(x)} bb)` : `${bb(x)} bb`);
+  const out = [];
+  if (!short) {
+    out.push(`A hand the player brought from a real game: no-limit hold'em, ${hand.n} players${hand.cur ? `, blinds ${stakesOf(hand)}, so 1 bb is ${money(hand, 1)}. Talk about bets in money, as the player does` : ""}. The player sat in ${nm[hand.hero]} with ${prettyAll(hand.cards)} (${className(classOf(...hand.cards))}).`);
+    out.push(`Stacks at the start: ${new Set(hand.stacks).size === 1 ? `${both(hand.stacks[0])} each` : hand.stacks.map((x, i) => `${nm[i]} ${both(x)}`).join(", ")}.`);
+    if (hand.notes?.length) out.push(`Not said by the player and assumed: ${hand.notes.join("; ")}.`);
+    if (hand.cur && Math.abs(hand.sb / hand.bb - 0.5) > 0.03) out.push(`The solver counts the small blind as half a big blind; here it is ${pct(hand.sb / hand.bb)} of one, a small difference.`);
+    if (hand.live) out.push("Live rake and drops are usually larger than what the solver takes (5% up to 4 bb), so marginal calls in small pots are worth a little less than it says.");
+  }
+  const list = steps.filter((s) => s.act);
+  const words = [];
+  let street = 0;
+  list.forEach((s) => {
+    if (s.street > street) words.push(`${STREETS[(street = s.street)]} ${prettyAll(s.board)} (pot ${both(s.pot)})`);
+    words.push(`${s.at + 1}. ${s.seats[s.act.p].name}${s.act.p === hand.hero ? " (the player)" : ""} ${says(hand, s.act)}`);
+  });
+  out.push(`The action, numbered: ${words.join("; ")}.`);
+  const shown = Object.entries(hand.shown || {}).map(([p, c]) => `${nm[p]} showed ${prettyAll(c)}`);
+  if (shown.length) out.push(`At the end ${shown.join(", ")}.`);
+  if (solve.note) out.push(`${solve.note}.`);
+  solve.spots.forEach((x) => {
+    const s = x.step;
+    const r = s.board.length ? `, holding ${read(hand.cards, s.board).label} on ${prettyAll(s.board)} (${texture(s.board).join(", ")})` : "";
+    const cost = s.toCall > 0 ? ` ${both(s.toCall)} to call, which needs ${pct(price(s).need)} equity on its own.` : "";
+    let line = `Decision at action ${x.at + 1}, ${STREETS[x.street].toLowerCase()}${r}: pot ${both(s.pot)}.${cost} The player ${says(hand, s.act)}.`;
+    if (x.state === "done") {
+      line += ` ${unsure(x) ? "Estimated" : "Solver"} play for this exact hand: ${x.d.acts.map((a, i) => `${optionWord(hand, a)} ${pct(x.d.freq[i])}${x.d.ev ? ` (EV ${x.d.ev[i].toFixed(2)} bb)` : ""}`).join(", ")}.`;
+      if (x.g && !unsure(x)) line += ` Grade: ${GRADES[x.g.grade].label}${x.g.loss ? `, ${x.g.loss.toFixed(2)} bb lost` : ""}.`;
+      if (x.why) line += ` ${x.why}`;
+      line += ` How exact: ${howSure(x, hand)}`;
+      if (x.equity !== undefined && x.equity !== null) line += ` Against everyone still in at once the hand has about ${pct(x.equity)} equity; an equal share would be ${pct(1 / x.players)}. Ranges estimated from the betting: ${x.holds.join("; ")}.`;
+      if (x.forced) line += " The solver would rarely hold this hand here, so it was added to the range.";
+    } else line += ` ${x.state === "wait" ? "Not solved yet" : "NOT SOLVED"}: ${x.state === "wait" ? "still being worked on" : x.why} Give no frequencies or EV for it, and call any advice a judgement.`;
+    if (focus === x.at) line += " This is the decision on the player's screen.";
+    out.push(line);
+  });
+  if (!solve.spots.length) out.push("The player had no decision in this hand yet.");
+  const end = steps.at(-1);
+  if (!follow(hand).over) out.push(`The story stops here, with ${both(end.pot)} in the pot${end.actor >= 0 ? ` and ${nm[end.actor]} to act` : ""}.`);
+  return out;
+}

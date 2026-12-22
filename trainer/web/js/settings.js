@@ -1,5 +1,30 @@
 // Preferences, kept on the account like everything else.
 import * as store from "./store.js";
-const DEFAULTS = { showEv: true, autoNext: false, timer: 0, askConfidence: false, dailyGoal: 30, stakes: "NL10", autoExplain: false };
+const DEFAULTS = { theme: "light", showEv: true, autoNext: false, timer: 0, askConfidence: false, dailyGoal: 30, stakes: "NL10", coach: "all", socratic: false, tutorMemory: true };
+// theme: "light", "dark" or "device" (follows the phone or computer).
+// coach: when the tutor speaks up under an answer. "all", "mistakes" or "ask". socratic: it asks a question first.
 export const settings = () => ({ ...DEFAULTS, ...store.get("meta", "settings") });
-export const setSetting = (k, v) => store.put("meta", "settings", { ...store.get("meta", "settings"), [k]: v });
+export function setSetting(k, v) {
+  store.put("meta", "settings", { ...store.get("meta", "settings"), [k]: v });
+  if (k === "theme") applyTheme(); // at once, not when the store gets round to telling everybody
+}
+
+/** Put the chosen theme on the page, and note it for js/theme.js so that the next start does not flash. */
+export function applyTheme() {
+  // Until the documents are read, whatever theme.js found stands.
+  if (store.status.state === "starting" && !store.get("meta", "settings")) return;
+  const t = settings().theme;
+  const root = document.documentElement;
+  if (root.dataset.theme !== t) root.dataset.theme = t;
+  try {
+    // No note means light, so signing out leaves nothing behind.
+    if (t === DEFAULTS.theme) localStorage.removeItem("pokey-theme");
+    else if (localStorage.getItem("pokey-theme") !== t) localStorage.setItem("pokey-theme", t);
+  } catch { /* storage is blocked */ }
+  paintBar();
+}
+/** The phone's status bar takes the page's own ground. */
+function paintBar() {
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", getComputedStyle(document.body).backgroundColor);
+}
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", paintBar);

@@ -1,9 +1,9 @@
 // Between the rules (dealer.js) and the solver: what a bot is told, and how the player's own
 // decisions are put to the solver and graded. No page in here; `call` is a worker's call function.
-import { sum } from "./util.js";
+import { bb, sum } from "./util.js";
 import { COMBOS, combo, classOf, names, parse, pretty } from "./cards.js";
-import { SEATS, STREETS, actSay, attempt, grade, preflopDecision } from "./model.js";
-import { alive, inBB, legal, pot, publicLog, token } from "./dealer.js";
+import { GRADES, SEATS, STREETS, actSay, attempt, grade, preflopDecision } from "./model.js";
+import { act, alive, deal, inBB, legal, pot, publicLog, token } from "./dealer.js";
 
 /** The kinds of opponent on offer. `mix` seats a different crowd each time. */
 export const KINDS = {
@@ -55,6 +55,97 @@ export function historyLines(h, upto = h.log.length) {
   return out;
 }
 
+const share = (x, pot) => Math.round((x / pot) * 100);
+/** Every action in words, without the name: "opens to 2.5 bb", "limps", "3-bets to 8 bb", "bets 4.5 bb, 50% of the pot". */
+export function told(h) {
+  let money = sum(h.total) - sum(h.log.map((e) => e.add || 0)); // the blinds
+  let raises = 0;
+  let limps = 0;
+  return h.log.map((e) => {
+    const before = money;
+    money += e.add || 0;
+    const to = `${bb(inBB(e.to || 0))} bb`;
+    const all = e.allin ? ", all-in" : "";
+    if (e.t === "f") return "folds";
+    if (e.t === "x") return "checks";
+    if (e.t === "c") return (e.street === 0 && !raises ? (limps++, "limps") : "calls") + all;
+    if (e.t === "b") return `bets ${to}${all || `, ${share(e.add, before)}% of the pot`}`;
+    if (e.street) return `raises to ${to}${all}`;
+    raises++;
+    return `${raises === 1 ? (limps ? "raises" : "opens") : `${raises + 1}-bets`} to ${to}${all}`;
+  });
+}
+/** The same words with "you" in front: "opens to 2.5 bb" becomes "open to 2.5 bb". */
+export const asYou = (t) => t.replace(/^(\S+?)s\b/, "$1");
+export const names2 = (l) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} and ${l.at(-1)}`);
+
+/** What happened since the player last acted, in one sentence. Folds are left out: the table shows them. */
+export function since(h, hero) {
+  const nm = SEATS[h.n];
+  const words = told(h);
+  const last = h.log.findLastIndex((e) => e.p === hero);
+  const acts = h.log.map((e, i) => ({ ...e, say: words[i] })).slice(last + 1);
+  const said = [];
+  for (const e of acts.filter((x) => x.t !== "f")) {
+    const same = said.at(-1);
+    if (same && same.say === e.say && same.street === e.street) same.who.push(nm[e.p]);
+    else said.push({ say: e.say, street: e.street, who: [nm[e.p]] });
+  }
+  const line = (l) => l.map((x) => `${names2(x.who)} ${x.who.length > 1 ? asYou(x.say) : x.say}`).join(", ");
+  const now = said.filter((x) => x.street === h.street);
+  if (now.length) return line(now) + ".";
+  if (h.street === 0) return acts.length ? "Everyone before you folds." : "You are first to act.";
+  const first = `You are first to act on the ${STREETS[h.street].toLowerCase()}.`;
+  return said.length ? `${line(said)}. ${first}` : first;
+}
+
+/** How a finished hand came out, in words. `hand(p)` names the cards a seat shows. */
+export function outcome(h, hero, hand) {
+  const nm = SEATS[h.n];
+  const who = (l) => names2([...(l.includes(hero) ? ["you"] : []), ...l.filter((p) => p !== hero).map((p) => nm[p])]);
+  const big = (t) => t[0].toUpperCase() + t.slice(1);
+  const res = h.result;
+  if (!res.showdown) return res.pots[0].winners[0] === hero ? "Everyone else folds. You take the pot." : `${nm[res.pots[0].winners[0]]} takes the pot, nobody calls.`;
+  // Side pots won by the same people are one result.
+  const won = [];
+  for (const q of res.pots) {
+    const same = won.at(-1);
+    if (same && same.join() === q.winners.join()) continue;
+    won.push(q.winners);
+  }
+  const lines = won.map((l, i) => {
+    const what = won.length === 1 ? "" : i === 0 ? " the main pot" : won.length === 2 ? " the side pot" : ` side pot ${i}`;
+    if (l.length > 1) return `${big(who(l))} split${what || " the pot"} with ${hand(l[0])}.`;
+    return `${l[0] === hero ? "You win" : `${nm[l[0]]} wins`}${what} with ${hand(l[0])}.`;
+  });
+  const live = alive(h);
+  if (won.length === 1 && !won[0].includes(hero) && live.includes(hero)) lines.push(`You have ${hand(hero)}.`);
+  else if (won.length === 1 && won[0].length === 1 && live.length === 2 && live.includes(hero)) lines.push(`${nm[live.find((p) => p !== hero)]} has ${hand(live.find((p) => p !== hero))}.`);
+  return lines.join(" ");
+}
+
+/** How the player entered this hand: {vp: money put in by choice, pf: raised before the flop}. */
+export const entered = (h, hero) => {
+  const own = h.log.filter((e) => e.p === hero && e.street === 0);
+  return { vp: own.some((e) => e.t === "c" || e.t === "r") ? 1 : 0, pf: own.some((e) => e.t === "r") ? 1 : 0 };
+};
+
+/** All tables ever played, from the stored sessions' `play` notes. Null before the first hand. */
+export function lifetime(sessions) {
+  const all = sessions.map((s) => s.play).filter((p) => p?.hands > 0);
+  if (!all.length) return null;
+  // Older sessions did not keep their swings; 9 bb a hand is typical for no-limit.
+  const t = { hands: sum(all.map((p) => p.hands)), won: sum(all.map((p) => p.won || 0)), sq: sum(all.map((p) => p.sq ?? p.hands * 81)), evLost: sum(all.map((p) => p.evLost || 0)) };
+  return { ...t, ...luck(t) };
+}
+
+/**
+ * The decisions most worth another look: graded, not close (those are never called mistakes), the dearest first.
+ * `hands` is [{g: {notes}}]; gives [{r, x}].
+ */
+export const worthALook = (hands, n = 3) => hands.flatMap((r) => r.g.notes.filter((x) => x.state === "graded" && GRADES[x.grade].score < 100).map((x) => ({ r, x })))
+  .sort((a, b) => (b.x.loss || 0) - (a.x.loss || 0) || GRADES[a.x.grade].score - GRADES[b.x.grade].score).slice(0, n);
+
 /** The table as a decision object for table.js and the tutor, without any solver answer. */
 export function snapshot(h, hero) {
   const l = legal(h);
@@ -88,6 +179,17 @@ export function note(g, did) {
   const at = h.log.length;
   d.title = h.street === 0 ? `${SEATS[h.n][g.hero]} before the flop` : titleOf(h, g.hero, at);
   return { at, street: h.street, did, d, state: "wait", why: "" };
+}
+/** The player's decisions of a saved hand, noted again by playing it over. `counted` holds the places already counted. */
+export function renote(g, counted = []) {
+  const h = deal(g.h.start, { deck: [...g.h.holes.flat(), ...g.h.deck], rake: g.h.rake });
+  const out = [];
+  for (const e of g.h.log) {
+    const word = token(e);
+    if (e.p === g.hero) out.push({ ...note({ h, hero: g.hero }, word), again: true, counted: counted.includes(h.log.length) });
+    act(h, e.to !== undefined && (e.t === "b" || e.t === "r") ? { to: e.to } : e.t);
+  }
+  return out;
 }
 const none = (x, why) => Object.assign(x, { state: "none", why });
 const say = (t) => ({ t: t[0], to: t.length > 1 ? parseFloat(t.slice(1)) : undefined });
@@ -226,9 +328,13 @@ export function gradeFlop(g, x, w, m, NodeView) {
   const v = at.v;
   const h = v.at(combo(...x.d.hero.cards.map((c) => swap(c, m.map))));
   if (!h) return none(x, "The solver never gets to this flop with your hand.");
-  const hands = new Map([...v.hands].map(([c, y]) => [combo(swap(COMBOS[c][0], m.back), swap(COMBOS[c][1], m.back)), y]));
-  const view = new NodeView({ ...v, board: x.d.board, reach: v.reach.map((r) => turned(r, m)), hands });
-  const d = { ...x.d, kind: "postflop", drill: "play", key: `play-${m.entry.id}|${at.steps.join(".")}`, acts: v.acts, freq: h.freq, ev: h.ev, view };
+  // The stored pot may be a little smaller or larger than the real one: bets and values are told in the real money.
+  const real = (y) => Math.round(y * w.scale * 100) / 100;
+  const most = Math.min(...m.seats.map((p) => x.d.seats[p].stack + x.d.seats[p].bet));
+  const acts = v.acts.map((a) => (a.to === undefined ? a : { ...a, to: a.allin ? most : real(a.to) }));
+  const hands = new Map([...v.hands].map(([c, y]) => [combo(swap(COMBOS[c][0], m.back), swap(COMBOS[c][1], m.back)), { ...y, ev: y.ev.map(real) }]));
+  const view = new NodeView({ ...v, acts, pot: real(v.pot), stacks: v.stacks.map(real), bets: v.bets.map(real), board: x.d.board, reach: v.reach.map((r) => turned(r, m)), hands });
+  const d = { ...x.d, kind: "postflop", drill: "play", key: `play-${m.entry.id}|${at.steps.join(".")}`, acts, freq: h.freq, ev: h.ev.map(real), view };
   return graded(x, d, at.i);
 }
 
@@ -292,7 +398,7 @@ export async function gradeSpot(g, spot, notes, solve, NodeView) {
 export function markRest(notes, wasMulti) {
   for (const x of notes) {
     if (x.state !== "wait") continue;
-    none(x, wasMulti(x) ? "Three or more players were in, and no exact solution exists for that." : x.street === 1 ? "This flop is not in the solved library." : "Not solved.");
+    none(x, wasMulti(x) ? "Three or more players were in, and no exact solution exists for that." : x.again && x.street > 1 ? "The page was opened again before this street was solved." : x.street === 1 ? "This flop is not in the solved library." : "Not solved.");
   }
 }
 

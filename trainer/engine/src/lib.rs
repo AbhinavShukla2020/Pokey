@@ -6,6 +6,7 @@ use pokey_bot::blueprint::Blueprint;
 use pokey_bot::cards::*;
 use pokey_bot::eval::{bit, eval, mask};
 use pokey_bot::game::{Action, Rake, State, BB};
+use pokey_bot::live::{Config, LiveSolver};
 use pokey_bot::rng::Rng;
 use pokey_bot::solver::{Act, Lean, Sizes, Solver, Spot, Step};
 use serde_json::{json, Value};
@@ -19,6 +20,8 @@ type Res<T> = Result<T, String>;
 pub struct Engine {
     bp: Option<Blueprint>,
     solver: Option<Solver>,
+    /// The flop solver; at most one of the two holds a spot.
+    flop: Option<LiveSolver>,
     exploit: f32,
     table: Option<table::Table>,
 }
@@ -90,6 +93,22 @@ fn act_json(a: &Act, facing: bool) -> Value {
 }
 
 pub use pokey_bot::buckets::limper;
+
+/// Distance from perfect play of a live flop solution, as a share of the pot, from [`LiveSolver::gap`].
+pub fn distance(gap: f32) -> f32 {
+    2.5 * gap + 0.001
+}
+
+/// Bet sizes for a flop, by how many pots are left behind. The stored library uses the same ones.
+pub fn flop_sizes(spr: f32) -> Sizes {
+    if spr > 6.0 {
+        Sizes { bet: [vec![0.33, 0.75], vec![0.75], vec![0.75]], raise: [vec![0.75], vec![], vec![]], allin_spr: 1.0, max_raises: 2 }
+    } else if spr > 2.0 {
+        Sizes { bet: [vec![0.33, 0.75], vec![0.5], vec![0.75]], raise: [vec![0.6], vec![], vec![]], allin_spr: 2.0, max_raises: 2 }
+    } else {
+        Sizes { bet: [vec![0.25, 0.5], vec![0.5], vec![0.5]], raise: [vec![], vec![], vec![]], allin_spr: 3.0, max_raises: 2 }
+    }
+}
 
 impl Engine {
     pub fn load(&mut self, bytes: &[u8]) -> Res<()> {
@@ -222,10 +241,11 @@ impl Engine {
 
     fn start(&mut self, v: &Value) -> Res<Value> {
         self.solver = None;
+        self.flop = None;
         self.exploit = 0.0;
         let board = cards(&v["board"])?;
-        if !(4..=5).contains(&board.len()) {
-            return Err("live solving needs a turn or a river board".into());
+        if !(3..=5).contains(&board.len()) {
+            return Err("solving needs a flop, turn or river board".into());
         }
         let pair = |k: &str, or: f64| match &v[k] {
             Value::Array(a) => [0, 1].map(|i| chips(a.get(i).and_then(|x| x.as_f64()).unwrap_or(or))),
@@ -235,12 +255,13 @@ impl Engine {
             v["sizes"][k].as_array().map_or(or.to_vec(), |a| a.iter().filter_map(|x| x.as_f64()).map(|x| x as f32).collect())
         };
         let turn = board.len() == 4;
-        let sizes = Sizes {
+        let flop = board.len() == 3;
+        let sizes = if flop { Sizes::default() } else { Sizes {
             bet: [vec![], fr("turnBet", &[0.5, 1.0]), fr("riverBet", if turn { &[0.75] } else { &[0.33, 0.75, 1.3] })],
             raise: [vec![], fr("turnRaise", &[0.75]), fr("riverRaise", &[0.75])],
             allin_spr: num(v, "allinSpr", if turn { 1.5 } else { 2.5 }) as f32,
             max_raises: num(v, "maxRaises", if turn { 2.0 } else { 3.0 }) as u8,
-        };
+        } };
         let spot = Spot {
             board,
             pot: chips(num(v, "pot", 0.0)),
@@ -264,6 +285,25 @@ impl Engine {
                 _ => Act::To(chips(num(x, "to", 0.0))),
             })
             .collect();
+        if flop {
+            let left = spot.stacks[0].min(spot.stacks[1]) as f32;
+            let d = flop_sizes(left / (spot.pot + spot.bets[0] + spot.bets[1]) as f32);
+            let sizes = Sizes {
+                bet: [fr("flopBet", &d.bet[0]), fr("turnBet", &d.bet[1]), fr("riverBet", &d.bet[2])],
+                raise: [fr("flopRaise", &d.raise[0]), fr("turnRaise", &d.raise[1]), fr("riverRaise", &d.raise[2])],
+                allin_spr: num(v, "allinSpr", d.allin_spr as f64) as f32,
+                max_raises: num(v, "maxRaises", d.max_raises as f64) as u8,
+            };
+            let most = num(v, "maxMb", 300.0);
+            let cfg = Config { budget: (most * 0.8e6) as usize, ..Default::default() };
+            let s = LiveSolver::new(spot, &sizes, &line, cfg).ok_or("one of the ranges is empty on this board")?;
+            let mb = s.memory() as f64 / 1e6;
+            if mb > most {
+                return Err(format!("this spot would need {mb:.0} MB; use fewer bet sizes"));
+            }
+            self.flop = Some(s);
+            return Ok(json!({"mb": mb.round()}));
+        }
         let s = Solver::new(spot, &sizes, &line).ok_or("one of the ranges is empty on this board")?;
         let mb = s.memory() as f64 / 1e6;
         if mb > num(v, "maxMb", 900.0) {
@@ -275,14 +315,54 @@ impl Engine {
 
     /// Solve a little longer. Returns how far the result still is from equilibrium.
     fn more(&mut self, v: &Value) -> Res<Value> {
+        if let Some(s) = &mut self.flop {
+            let gap = s.solve(num(v, "iters", 25.0) as u32, time(v, 5000.0));
+            // The measured gap leaves out what is lost on later streets. Set against true best responses
+            // (`flopcheck loss`), this comes out near the truth, or a little above it.
+            self.exploit = distance(gap);
+            return Ok(json!({"iters": s.iters, "exploit": self.exploit, "estimate": true, "ev": [round(s.ev(0) / BB as f32, 1e3), round(s.ev(1) / BB as f32, 1e3)]}));
+        }
         let s = self.solver.as_mut().ok_or("nothing is being solved")?;
         let ex = s.solve(num(v, "iters", 25.0) as u32, time(v, 5000.0), 0.0);
         self.exploit = ex;
         Ok(json!({"iters": s.iters, "exploit": ex, "ev": [round(s.ev(0) / BB as f32, 1e3), round(s.ev(1) / BB as f32, 1e3)]}))
     }
 
+    /// One step of a flop solve shared between workers (see [`LiveSolver::advance`]). `web/js/worker.js`
+    /// drives it with these numbers.
+    pub fn share(&mut self, op: u32, a: usize, b: usize, data: &[f32]) -> Option<Vec<f32>> {
+        let s = self.flop.as_mut()?;
+        if matches!(op, 1 | 8 | 9) && a >= s.turns() || matches!(op, 2..=5 | 7) && a > 1 {
+            return None;
+        }
+        match op {
+            0 => return Some(vec![s.turns() as f32]),
+            1 => s.own(a, b > 0),
+            2 => {
+                s.begin(a);
+                return Some(s.reach(a));
+            }
+            3 => s.work(a),
+            4 => s.add(a, data),
+            5 => s.end(a),
+            6 => s.advance(),
+            7 => {
+                s.follow(a, data);
+                s.work(a);
+                return Some(s.values(a));
+            }
+            8 => return Some(s.take(a)),
+            9 => s.give(a, data),
+            _ => return None,
+        }
+        Some(vec![])
+    }
+
     /// Best answer to an opponent who leans away from equilibrium.
     fn lean(&mut self, v: &Value) -> Res<Value> {
+        if self.flop.is_some() {
+            return Err("leaning against an opponent works from the turn on".into());
+        }
         let s = self.solver.as_mut().ok_or("nothing is being solved")?;
         let l = Lean {
             bet: num(v, "bet", 0.0) as f32,
@@ -295,7 +375,6 @@ impl Engine {
     }
 
     fn node(&self, v: &Value) -> Res<Value> {
-        let s = self.solver.as_ref().ok_or("nothing is being solved")?;
         let steps: Vec<Step> = v["steps"]
             .as_array()
             .into_iter()
@@ -305,7 +384,16 @@ impl Engine {
                 x => x.as_u64().map(|i| Step::Act(i as usize)).ok_or("a step must be an action number or a card".into()),
             })
             .collect::<Res<_>>()?;
-        let pr = s.probe(&steps).ok_or("that line ends the hand, or leads to a card solved as another suit")?;
+        let pr = if let Some(s) = &self.flop {
+            let path = steps.iter().map(|s| match s {
+                Step::Act(i) => Ok(*i),
+                Step::Card(_) => Err("a flop solution stops at the turn; solve that board next"),
+            }).collect::<Result<Vec<_>, _>>()?;
+            s.probe(&path).ok_or("that line ends the flop")?
+        } else {
+            let s = self.solver.as_ref().ok_or("nothing is being solved")?;
+            s.probe(&steps).ok_or("that line ends the hand, or leads to a card solved as another suit")?
+        };
         let facing = pr.acts[0] == Act::Fold;
         Ok(json!({
             "player": pr.player,
@@ -454,6 +542,18 @@ mod web {
     #[no_mangle]
     pub unsafe extern "C" fn load(p: *const u8, n: usize) -> i32 {
         ENGINE.with(|e| e.borrow_mut().load(std::slice::from_raw_parts(p, n)).is_ok() as i32)
+    }
+
+    /// [`Engine::share`] on raw floats: `n` bytes at `p` in, the result as from [`call`], 0 for a failure.
+    /// # Safety
+    /// `p` must point to `n` bytes written by the page.
+    #[no_mangle]
+    pub unsafe extern "C" fn share(op: u32, a: usize, b: usize, p: *const u8, n: usize) -> u64 {
+        let data: Vec<f32> = if n == 0 { vec![] } else { std::slice::from_raw_parts(p, n).chunks_exact(4).map(|x| f32::from_le_bytes([x[0], x[1], x[2], x[3]])).collect() };
+        let Some(out) = ENGINE.with(|e| e.borrow_mut().share(op, a, b, &data)) else { return 0 };
+        let out: Box<[u8]> = out.iter().flat_map(|x| x.to_le_bytes()).collect();
+        let len = out.len();
+        (Box::leak(out).as_mut_ptr() as u64) << 32 | len as u64
     }
 
     /// Answer a request; the result is a pointer and a length packed into 64 bits.

@@ -1,0 +1,322 @@
+// Flops for practice that nobody solved in advance: any two seats, any pot, any board, solved on this device.
+//
+// A solved flop is kept in the layout of the library's own files, on the device where that is allowed and in memory
+// otherwise, so the next visit has flops at once. The same flop in other suits is the same problem, which gives
+// new cards without new work.
+//
+//   entry   as in the library's index, plus {live: true, depth}. Its id names it completely:
+//           "f:f-f-f-r2.5-f-c:100:Kd8c5h" is the line before the flop, the starting stack and the board.
+//   flopOf(id)        the entry behind an id, from the library, this pool or worked out from the id
+//   openBook(entry)   the Tree of an entry (tree.js); fails with "unsolved" when nobody has solved it yet
+//   solveFlop(entry)  solve and keep it
+//   kept()            what is on hand
+import { sum } from "./util.js";
+import { CLASS, COMBOS, combo, name, parse } from "./cards.js";
+import { SEATS, isAggro } from "./model.js";
+import { preflop } from "./engine.js";
+import { Tree, openFlop } from "./tree.js";
+
+const MOST = 48; // flops kept on the device
+/** A solution further than this from perfect play is thrown away: no answer could be graded fairly by it. */
+export const WORST = 0.03;
+const LIMIT = { target: 0.005, maxMs: 60000 };
+const POT = ["limped pot", "raised pot", "3-bet pot", "4-bet pot"];
+const optOf = (depth) => (depth === 100 ? {} : { stack: depth });
+
+/* ---------- who plays whom ---------- */
+
+// [match, line before the flop, how often it comes up]. R is the solver's own raise size. Shares of all hands for the
+// raised pots are those in BACKLOG.md; the others are our estimate.
+const LINES = [
+  ["btn-bb", "f f f R f c", 4.9], ["sb-bb", "f f f f R c", 4.1], ["co-bb", "f f R f f c", 4.4], ["hj-bb", "f R f f f c", 5.1], ["utg-bb", "R f f f f c", 4.4],
+  ["co-btn", "f f R c f f", 0.8], ["hj-btn", "f R f c f f", 0.7], ["utg-btn", "R f f c f f", 0.7], ["hj-co", "f R c f f f", 0.5], ["utg-co", "R f c f f f", 0.5],
+  ["sb-bb-limp", "f f f f c x", 2],
+  ["btn-co3", "f f R R f f c", 0.55], ["btn-hj3", "f R f R f f c", 0.35], ["btn-utg3", "R f f R f f c", 0.3], ["co-hj3", "f R R f f f c", 0.25],
+  ["sb-btn3", "f f f R R f c", 0.7], ["bb-btn3", "f f f R f R c", 0.6], ["bb-sb3", "f f f f R R c", 0.45], ["sb-co3", "f f R f R f c", 0.35], ["bb-co3", "f f R f f R c", 0.3],
+  ["co-btn4", "f f R R f f R c", 0.12],
+];
+/** Does a line have a 3-bet from a blind? Those pots reach the flop with too many hands for the caller at the moment. */
+export function blindThreeBet(line) {
+  const out = new Set();
+  let s = 2;
+  let ups = 0;
+  for (const t of line) {
+    while (out.has(s)) s = (s + 1) % 6;
+    if (t === "f") out.add(s);
+    if (/^(r|a|R)/.test(t) && ++ups === 2) return s < 2;
+    s = (s + 1) % 6;
+  }
+  return false;
+}
+/** Seats left after a line: [out of position, in position]. */
+function seatsOf(line) {
+  const out = new Set();
+  let s = 2;
+  for (const t of line) {
+    while (out.has(s)) s = (s + 1) % 6;
+    if (t === "f") out.add(s);
+    s = (s + 1) % 6;
+  }
+  return [0, 1, 2, 3, 4, 5].filter((x) => !out.has(x));
+}
+export const MATCHUPS = LINES.map(([match, l, w]) => {
+  const plan = l.split(" ");
+  return { match, plan, w, seats: seatsOf(plan), pot_type: POT[plan.filter((t) => t === "R").length], wide: blindThreeBet(plan) };
+});
+
+const sized = new Map();
+/** The line of a matchup with the raises the solver makes at this depth. Null when the pot cannot come about. */
+export function lineFor(m, depth = 100) {
+  const k = m.match + depth;
+  if (!sized.has(k)) {
+    const p = (async () => {
+      const line = [];
+      for (const t of m.plan) {
+        if (t !== "R") {
+          line.push(t);
+          continue;
+        }
+        const pf = await preflop([...line], optOf(depth));
+        const list = (pf.acts || []).filter((a) => a.t === "r" && !a.allin);
+        if (!list.length) return null;
+        // The size it uses most.
+        const use = list.map((a) => sum(pf.grid.map((q) => q?.[pf.acts.indexOf(a)] || 0)));
+        line.push("r" + list[use.indexOf(Math.max(...use))].to);
+      }
+      const pf = await preflop(line, optOf(depth));
+      // Nothing to play for when the money is in already.
+      return pf.over && pf.known && Math.min(...m.seats.map((s) => pf.seats[s].stack)) > 1 ? line : null;
+    })();
+    sized.set(k, p);
+    p.catch(() => sized.delete(k));
+  }
+  return sized.get(k);
+}
+
+/* ---------- names ---------- */
+
+const PERMS = (() => {
+  const out = [];
+  const go = (a, left) => (left.length ? left.forEach((x) => go([...a, x], left.filter((y) => y !== x))) : out.push(a));
+  go([], [0, 1, 2, 3]);
+  return out;
+})();
+const swap = (p, c) => (c & ~3) | p[c & 3];
+const high = (cs) => [...cs].sort((a, b) => b - a);
+/** The same name for every flop that differs only in its suits. */
+export function canon(board) {
+  if (!names.has(board)) names.set(board, PERMS.map((p) => high(parse(board).map((c) => swap(p, c))).map(name).join("")).sort()[0]);
+  return names.get(board);
+}
+const names = new Map();
+/** A way to swap suits that turns one board into the other, or null. */
+function between(a, b) {
+  const want = high(b).join();
+  return PERMS.find((p) => high(a.map((c) => swap(p, c))).join() === want) || null;
+}
+export const depthOf = (e) => e.depth || 100;
+/** The same line and stacks: flops of one kind of hand. */
+export const lineKey = (e) => `${e.line.join(" ")}|${depthOf(e)}`;
+const baseKey = (e) => `${lineKey(e)}|${canon(e.board)}`;
+const idOf = (line, depth, board) => `f:${line.join("-")}:${depth}:${board}`;
+const readId = (id) => {
+  const m = /^f:([^:]+):(\d+):((?:[2-9TJQKA][cdhs]){3})$/.exec(String(id));
+  return m && { line: m[1].split("-"), depth: +m[2], board: m[3] };
+};
+export const isLive = (id) => !!readId(id);
+
+/** An entry for any flop, solved or not. */
+export async function entryFor(line, depth, board) {
+  const pf = await preflop(line, optOf(depth));
+  const seats = pf.seats.map((s, i) => (s.folded ? -1 : i)).filter((i) => i >= 0);
+  if (!pf.over || seats.length !== 2 || new Set(parse(board)).size !== 3) throw new Error("This hand does not reach a flop with two players.");
+  const ups = pf.log.filter((l) => isAggro(l.a)).length;
+  const names = seats.map((s) => SEATS[6][s]);
+  const opener = pf.log.find((l) => isAggro(l.a))?.seat ?? seats[0];
+  const who = opener === seats[1] ? [names[1], names[0]] : names;
+  return {
+    id: idOf(line, depth, board), live: true, depth, match: line.join("-") + ":" + depth, who: who.join(" vs "), pot_type: POT[ups] || "5-bet pot",
+    line: [...line], seats, board, pot: pf.pot, stack: Math.min(...seats.map((s) => pf.seats[s].stack)),
+  };
+}
+
+/* ---------- a solved flop as bytes ---------- */
+
+const SCALE = 250;
+/** Write a solved flop the way tree.js reads library files: numbers first, then a hand by hand table per decision. */
+export function pack(tree, exploit) {
+  const nodes = [...tree.cache].filter(([k]) => !/[cdhs]/.test(k));
+  const hands = [0, 1].map((p) => {
+    const have = new Set();
+    for (const [, v] of nodes) if (v.player === p) for (const c of v.hands.keys()) have.add(c);
+    return [...have].filter((c) => tree.start.reach[p][c] > 0.0005).sort((a, b) => a - b);
+  });
+  const table = [];
+  let off = 0;
+  for (const [k, v] of nodes) {
+    table.push({ s: k ? k.split(".").map(Number) : [], p: v.player, acts: v.acts.map(({ t, to }) => (to === undefined ? { t } : { t, to })), off });
+    off += v.acts.length * hands[v.player].length * 3;
+  }
+  const head = new TextEncoder().encode(JSON.stringify({
+    board: tree.board.map(name).join(""), pot: tree.start.pot, stack: Math.min(...tree.start.stacks), exploit, hands,
+    weights: hands.map((l, p) => l.map((c) => Math.max(1, Math.round(tree.start.reach[p][c] * 1000)))), nodes: table,
+  }));
+  const out = new Uint8Array(4 + head.length + off);
+  const view = new DataView(out.buffer);
+  view.setUint32(0, head.length, true);
+  out.set(head, 4);
+  nodes.forEach(([, v], n) => {
+    const l = hands[v.player];
+    const at = 4 + head.length + table[n].off;
+    v.acts.forEach((_, a) => l.forEach((c, i) => {
+      const x = v.at(c);
+      out[at + a * l.length + i] = x ? Math.round(x.freq[a] * SCALE) : 0;
+      view.setInt16(at + v.acts.length * l.length + (a * l.length + i) * 2, x ? Math.max(-32767, Math.min(32767, Math.round(x.ev[a] * 100))) : -32768, true);
+    }));
+  });
+  return out.buffer;
+}
+/** The same file in other suits. Only names of cards change, so the numbers behind them are copied as they are. */
+export function resuit(buf, p) {
+  const n = new DataView(buf).getUint32(0, true);
+  const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
+  const cards = (t) => parse(t).map((c) => name(swap(p, c))).join("");
+  head.board = cards(head.board);
+  head.hands = head.hands.map((l) => l.map((c) => combo(swap(p, COMBOS[c][0]), swap(p, COMBOS[c][1]))));
+  head.nodes = head.nodes.map((x) => ({ ...x, s: x.s.map((y) => (typeof y === "string" ? cards(y) : y)) }));
+  const text = new TextEncoder().encode(JSON.stringify(head));
+  const out = new Uint8Array(4 + text.length + buf.byteLength - 4 - n);
+  new DataView(out.buffer).setUint32(0, text.length, true);
+  out.set(text, 4);
+  out.set(new Uint8Array(buf, 4 + n), 4 + text.length);
+  return out.buffer;
+}
+
+/* ---------- kept on the device ---------- */
+
+let base;
+const db = () => (base ??= new Promise((res) => {
+  try {
+    const q = indexedDB.open("pokey-flops", 1);
+    q.onupgradeneeded = () => (q.result.createObjectStore("heads", { keyPath: "key" }), q.result.createObjectStore("files"));
+    q.onsuccess = () => res(q.result);
+    q.onerror = q.onblocked = () => res(null);
+  } catch {
+    res(null); // a page that may not store anything keeps its flops in memory
+  }
+}));
+async function act(mode, fn) {
+  const d = await db();
+  if (!d) return null;
+  return new Promise((res) => {
+    try {
+      const t = d.transaction(["heads", "files"], mode);
+      const q = fn(t.objectStore("heads"), t.objectStore("files"));
+      t.oncomplete = () => res(q?.result ?? null);
+      t.onerror = t.onabort = () => res(null);
+    } catch {
+      res(null);
+    }
+  });
+}
+
+/** key -> {key, entry, print, at, buf?} */
+const have = new Map();
+/** Which ranges a flop was solved with. After the strategy before the flop changes, old flops must go. */
+async function printOf(e) {
+  const pf = await preflop(e.line, optOf(depthOf(e)));
+  return e.seats.map((s) => Math.round(sum(Array.from(pf.seats[s].reach, (w, k) => w * (k + 1))) * 100)).join("-");
+}
+/** Resolves once the flops of earlier visits are known. */
+export const opened = (async () => {
+  const heads = (await Promise.race([act("readonly", (h) => h.getAll()), new Promise((r) => setTimeout(r, 3000))])) || [];
+  for (const x of heads) have.set(x.key, x);
+})().catch(() => {});
+
+/** Flops solved on this device, newest first. */
+export const kept = () => [...have.values()].sort((a, b) => b.at - a.at).map((x) => x.entry);
+
+async function file(x) {
+  if (x.buf) return x.buf;
+  const b = await act("readonly", (_, f) => f.get(x.key));
+  // What was solved with other ranges than today's is of no use.
+  if (b && (await printOf(x.entry)) === x.print) return b;
+  have.delete(x.key);
+  act("readwrite", (h, f) => (h.delete(x.key), f.delete(x.key)));
+  return null;
+}
+async function keep(entry, buf) {
+  const key = baseKey(entry);
+  const x = { key, entry, print: await printOf(entry), at: Date.now() };
+  have.set(key, { ...x, buf }); // memory first, so it can be used even if the disk says no
+  await act("readwrite", (h, f) => (h.put(x), f.put(buf, key)));
+  const old = [...have.values()].sort((a, b) => b.at - a.at).slice(MOST);
+  for (const y of old) (have.delete(y.key), act("readwrite", (h, f) => (h.delete(y.key), f.delete(y.key))));
+  if (await db()) for (const y of [...have.values()].sort((a, b) => b.at - a.at).slice(6)) delete y.buf;
+}
+
+/* ---------- opening and solving ---------- */
+
+let library = [];
+/** drills.js hands over the library's index once it has loaded. */
+export const useLibrary = (list) => (library = list);
+const same = (e) => library.find((x) => !x.live && baseKey(x) === baseKey(e));
+
+/** The entry behind an id in an old answer. */
+export async function flopOf(id) {
+  const e = library.find((x) => x.id === id);
+  if (e) return e;
+  const r = readId(id);
+  if (!r) throw new Error("The flop of this hand is no longer in the library.");
+  return entryFor(r.line, r.depth, r.board);
+}
+/** Can this flop be opened without solving? */
+export const onHand = (e) => !e.live || have.has(baseKey(e)) || !!same(e);
+
+const books = new Map();
+/** The tree of a flop on hand. */
+export function openBook(e) {
+  if (!e.live) return openFlop(e.id);
+  if (!books.has(e.id)) {
+    const p = (async () => {
+      const x = have.get(baseKey(e));
+      const lib = x ? null : same(e);
+      const buf = x ? await file(x) : lib ? (await openFlop(lib.id)).buf : null;
+      if (!buf) throw new Error("unsolved");
+      const p = between(parse((x?.entry || lib).board), parse(e.board));
+      return new Tree(resuit(buf, p));
+    })();
+    books.set(e.id, p);
+    p.catch(() => books.delete(e.id));
+    if (books.size > 8) books.delete(books.keys().next().value);
+  }
+  return books.get(e.id);
+}
+
+/** Solve a flop and keep it. Runs until it is good or time is up; `run(tree, steps)` lets the caller queue the work. */
+export async function solveFlop(e, run = (t, s) => t.node(s)) {
+  const pf = await preflop(e.line, optOf(depthOf(e)));
+  const board = parse(e.board);
+  const ranges = e.seats.map((s) => COMBOS.map((c, i) => (board.includes(c[0]) || board.includes(c[1]) ? 0 : pf.seats[s].reach[CLASS[i]])));
+  const tree = new Tree({ ranges, board, pot: e.pot, stacks: [e.stack, e.stack], limit: LIMIT });
+  const root = await run(tree, []);
+  if (!(root.exploit <= WORST)) throw new Error("This device could not solve that flop well enough to grade by.");
+  const reply = tree.cache.get("0");
+  const brief = (n) => n && { acts: n.acts.map(({ t, to }) => ({ t, to })), mix: n.mix, ev: n.ev };
+  const entry = { ...e, exploit: root.exploit, root: brief(root), reply: brief(reply) };
+  await keep(entry, pack(tree, root.exploit));
+  return entry;
+}
+
+/** The same flop in other suits, as an entry of its own. */
+export function recolour(e, random = Math.random) {
+  const p = PERMS[Math.floor(random() * 24)];
+  const board = high(parse(e.board).map((c) => swap(p, c))).map(name).join("");
+  return { ...e, id: idOf(e.line.map(String), depthOf(e), board), live: true, depth: depthOf(e), board, base: e.base || e.id };
+}
+/** Three cards off the top of a shuffled deck. */
+export function anyBoard(random = Math.random) {
+  const cs = new Set();
+  while (cs.size < 3) cs.add(Math.floor(random() * 52));
+  return high(cs).map(name).join("");
+}

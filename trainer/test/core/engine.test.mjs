@@ -2,7 +2,7 @@
 // independent rules model, bad input, and the worker that wraps it.
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
-import { best, compare, install, rawEngine, rng, stopWorkers, workers } from "./shim.mjs";
+import { best, compare, install, nested, rawEngine, rng, stopWorkers, workers } from "./shim.mjs";
 
 install();
 const C = await import("../../web/js/cards.js");
@@ -286,7 +286,7 @@ test("bad input gives an error and the engine goes on", () => {
     { op: "equity" }, { op: "equity", a: "", b: "KK" }, { op: "equity", a: "AAA", b: "KK" }, { op: "equity", a: "AA:2", b: "KK" }, { op: "equity", a: [[5000, 1]], b: "KK" },
     { op: "equity", a: "AA", b: "KK", board: "KdKd2c" }, { op: "equity", a: "AA", b: "KK", board: "Kd8" }, { op: "equity", a: "é", b: "KK" },
     { op: "more" }, { op: "node", steps: [] }, { op: "exploit" },
-    { ...solve, board: "Kd8c5h" }, { ...solve, pot: 0 }, { ...solve, ranges: null }, { ...solve, ranges: ["", "KK"] }, { ...solve, ranges: ["AhKh", "AhKh"] },
+    { ...solve, board: "Kd8c" }, { ...solve, pot: 0 }, { ...solve, ranges: null }, { ...solve, ranges: ["", "KK"] }, { ...solve, ranges: ["AhKh", "AhKh"] },
   ];
   for (const q of bad) assert.equal(typeof call(q).error, "string", JSON.stringify(q));
   near(call({ op: "equity", a: "AA", b: "KK" }).equity, 0.82, 0.013, "still works");
@@ -369,4 +369,80 @@ test("odd requests give an error or a sane answer, never a crash", () => {
 test("preflop: chips nobody called are not in the final pot", () => {
   const s = call({ op: "preflop", line: ["a", "c"], stacks: [20, 100] });
   assert.deepEqual([s.over, s.pot, s.seats[0].stack + s.seats[1].stack], [true, 40, 80]);
+});
+
+test("solving: a flop, live, close to a known answer", () => {
+  // AA and air against kings on a board that cannot change much: the values must add up to the pot.
+  const flop = { op: "solve", board: "Kd8c5h", pot: 10, stack: 20, ranges: ["AA,KK,QQ,76s", "JJ,TT,99,AKs,KQs"], rake: "none" };
+  const info = call(flop);
+  assert.ok(info.mb > 0 && info.mb < 300);
+  const r = call({ op: "more", iters: 150, ms: 60000 });
+  assert.ok(r.iters === 150 && r.exploit >= 0 && r.exploit < 0.02, JSON.stringify(r));
+  near(r.ev[0] + r.ev[1], 10, 0.1, "values");
+  const n = call({ op: "node", steps: [] });
+  assert.equal(n.player, 0);
+  assert.deepEqual(n.put, [0, 0]);
+  assert.equal(n.acts[0].t, "x");
+  for (const [, w, f, ev] of n.hands) {
+    assert.ok(w > 0 && f.length === n.acts.length && ev.length === n.acts.length);
+    near(f.reduce((a, b) => a + b, 0), 1, 0.004, "frequencies");
+  }
+  assert.equal(call({ op: "node", steps: [0] }).player, 1);
+  for (const steps of [[0, 0], [0, 0, "2s"], ["2s"], [99], [1e18]]) assert.equal(typeof call({ op: "node", steps }).error, "string", JSON.stringify(steps));
+  assert.equal(typeof call({ op: "exploit" }).error, "string");
+  assert.equal(typeof call({ ...flop, maxMb: 1 }).error, "string");
+  assert.ok(!call(solve).error && !call({ op: "more", iters: 1 }).error, "turns still work afterwards");
+});
+
+test("a raise size the strategy does not know is owned up to", async () => {
+  const say = (l, o) => E.sizeNote(l.split(" "), o);
+  assert.equal(await say("f f f r2.5 f r11 c"), "");
+  assert.equal(await say("f f f r2.5 f r11 r24 c"), "");
+  assert.equal(await say("f f r4.2 f f f"), "", "big opens are trained as well");
+  assert.equal(await say("f f f f f"), "");
+  assert.match(await say("f f f r2.5 f r13.5 c"), /raise to 13\.5 bb .* as 10\. .* fewer hands/);
+  assert.match(await say("f f f r2.5 f r6"), /raise to 6 bb .* more hands/);
+  assert.equal(await say("f f f r2.5 f r10", { players: 6, stack: 100 }), "");
+});
+
+test("folding a bit more against a bigger raise than the trained one is no mistake", async () => {
+  const M = await import("../../web/js/model.js");
+  const line = "f f f r2.5 f r13.5".split(" ");
+  const pf = await E.preflop(line, {});
+  const k = pf.grid.findIndex((q) => q && q[0] < 0.02 && q[1] > 0.9); // a hand that always calls against 10
+  assert.ok(k >= 0);
+  const d = M.preflopDecision(pf, line, C.COMBOS[C.classCombos(k)[0]]);
+  assert.equal(M.grade(d, 0).score, 25);
+  const doubt = await E.sizeDoubt(line);
+  assert.equal(doubt.lean, "tight");
+  assert.equal(M.grade({ ...d, lean: doubt.lean }, 0).grade, "inaccuracy");
+  assert.equal(M.grade({ ...d, lean: doubt.lean }, 1).grade, "best");
+  assert.equal(M.grade({ ...d, lean: "loose" }, 0).score, 25);
+});
+
+/* ---------- a flop shared between workers ---------- */
+
+test("flop: helpers change the time, not the answer, and are not needed", async () => {
+  const req = { op: "solveTo", board: "Td9d4h", pot: 20, stack: 50, ranges: ["99+,AJs+,KQs,76s", "88+,ATs+,AQo,KQs,JTs"], target: 0.004, maxMs: 60000 };
+  const out = {};
+  for (const helpers of [false, true, "broken"]) {
+    nested.helpers = helpers;
+    const w = E.start({});
+    let told = 0;
+    const r = await w.call(req, () => told++);
+    const n = await w.call({ op: "node", steps: [] });
+    out[helpers] = { r, n };
+    assert.ok(told > 0 && r.exploit <= req.target, `${helpers}: ${JSON.stringify(r)}`);
+    // Another spot after that, and stopping, work too.
+    const again = w.call({ ...req, board: "Kd8c5h", target: 0 }, () => w.stop());
+    await assert.rejects(again, /stopped/);
+    assert.equal((await w.call({ ...req, board: "Kd8c5h", target: 0.05 })).estimate, true);
+  }
+  nested.helpers = true;
+  for (const k of ["true", "broken"]) {
+    // Each solve stops somewhere under its target, sooner or later depending on how busy the computer is.
+    [0, 1].forEach((p) => near(out[k].r.ev[p], out.false.r.ev[p], req.target * req.pot, `${k}: value of player ${p}`));
+    const mix = (o) => o.n.acts.map((_, a) => o.n.hands.reduce((t, h) => t + h[1] * h[2][a], 0) / o.n.hands.reduce((t, h) => t + h[1], 0));
+    mix(out[k]).forEach((x, a) => near(x, mix(out.false)[a], 0.05, `${k}: action ${a}`));
+  }
 });

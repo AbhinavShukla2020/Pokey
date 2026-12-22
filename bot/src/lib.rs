@@ -10,6 +10,8 @@ pub mod eval;
 pub mod exploit;
 pub mod flop;
 pub mod game;
+pub(crate) mod kernel;
+pub mod live;
 pub mod mccfr;
 pub mod multi;
 pub mod rng;

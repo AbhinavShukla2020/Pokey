@@ -94,6 +94,19 @@ test("a device with a fast clock does not freeze a document", async () => {
   await until(() => text(a, "meta", "lessons") === "after it");
 });
 
+test("lessons read on one device and proved on another both count", async () => {
+  const net = new Server();
+  const [a, b] = [await device(net), await device(net)];
+  a.offline = b.offline = true;
+  a.store.put("meta", "lessons", { done: { odds: 1 }, mastery: { odds: { at: 1, right: 8, of: 8 } } });
+  await sleep(10);
+  b.store.put("meta", "lessons", { done: { turn: 2 }, mastery: { turn: { at: 2, right: 7, of: 8 } } });
+  a.offline = b.offline = false;
+  const all = (x) => Object.keys(x.store.get("meta", "lessons")?.mastery || {}).sort().join() === "odds,turn" && Object.keys(x.store.get("meta", "lessons").done).length === 2;
+  await until(() => all(a) && all(b));
+  assert.ok(all(a) && all(b));
+});
+
 test("offline: changes wait, survive a restart, are counted, and go up without help", async () => {
   const net = new Server();
   const disk = new Storage();
@@ -158,6 +171,16 @@ test("full storage is reported when nothing else holds the hands", async () => {
   a.store.put("sessions", "s2", { text: "x".repeat(400) });
   assert.match(a.store.status.problem, /storage is full/);
   assert.equal(text(a, "sessions", "s2").length, 400, "usable until the page closes");
+});
+
+test("a browser that saves nothing is not called saved", async () => {
+  const disk = new Storage();
+  disk.setItem = () => { throw new Error("SecurityError"); };
+  const a = await open({ disk });
+  a.store.put("sessions", "s1", { text: "one" });
+  assert.equal(text(a, "sessions", "s1"), "one", "the visit itself goes on");
+  assert.match(a.store.status.problem, /does not let the app save/);
+  assert.equal(a.store.statusText(), "Not saved on this device");
 });
 
 test("full storage with an account: old history makes way, nothing unsent is dropped", async () => {
@@ -253,6 +276,64 @@ test("Claude account: a failed write is sent again without a restart", async () 
   acc.fail = false;
   await until(() => acc.lists.get("data/users/u1/lists/cards").get("k")?.text === "x");
   await until(() => a.store.status.state === "synced" && !a.store.status.pending);
+});
+
+test("Claude account: a write sent before the account has answered does not cover a newer one", async () => {
+  const acc = new ClaudeAccount();
+  const disk = new Storage();
+  const a = await open({ claude: acc.for(), disk });
+  a.store.put("meta", "settings", { text: "old" });
+  await until(() => !a.store.status.pending);
+  acc.fail = true;
+  a.store.put("meta", "settings", { text: "old, unsent" });
+  await until(() => a.store.status.state === "offline");
+  a.close();
+  acc.heard.clear();
+  acc.fail = false;
+  await sleep(10);
+  acc.lists.get("data/users/u1/lists/meta").set("settings", { text: "newer", at: Date.now() });
+  acc.silent = true;
+  const b = await open({ claude: acc.for(), disk });
+  await sleep(900); // longer than the 15 s after which waiting changes go up anyway
+  assert.equal(acc.lists.get("data/users/u1/lists/meta").get("settings").text, "newer");
+  assert.equal(text(b, "meta", "settings"), "newer");
+});
+
+test("Claude account: a listener that ends is started again", async () => {
+  const acc = new ClaudeAccount();
+  const a = await open({ claude: acc.for() });
+  await sleep(20);
+  const dead = [...acc.heard];
+  acc.heard.clear();
+  dead.forEach((l) => l.error({ code: "unavailable" }));
+  assert.equal(a.store.status.state, "offline");
+  acc.lists.get("data/users/u1/lists/cards").set("k", { text: "from the phone", at: Date.now() });
+  await until(() => text(a, "cards", "k") === "from the phone");
+  await until(() => a.store.status.state === "synced");
+});
+
+test("Claude account: what it will never take is named and does not stop the rest", async () => {
+  const acc = new ClaudeAccount();
+  acc.refuse = (k) => k === "big" && "quota_exceeded";
+  const a = await open({ claude: acc.for() });
+  await sleep(20);
+  a.store.put("chats", "big", { text: "x" });
+  a.store.put("cards", "k", { text: "y" });
+  await until(() => acc.lists.get("data/users/u1/lists/cards").get("k"));
+  await until(() => /storage is full/.test(a.store.status.problem));
+  assert.equal(a.store.status.state, "synced");
+});
+
+test("Claude account: storage that opens late is still used", async () => {
+  const acc = new ClaudeAccount();
+  const real = acc.for();
+  let late = false;
+  const a = await open({ claude: { use: (n) => (late ? real.use(n) : new Promise(() => {})) } });
+  assert.equal(a.store.status.where, "device");
+  a.store.put("cards", "k", { text: "x" });
+  late = true;
+  await until(() => a.store.status.where === "claude", "", 5000);
+  await until(() => acc.lists.get("data/users/u1/lists/cards")?.get("k")?.text === "x");
 });
 
 test("changes in another tab show up here", async () => {

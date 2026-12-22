@@ -1,0 +1,89 @@
+// NODE_PATH=<playwright>/node_modules URL=http://localhost:8171/ node screen.test.cjs   First visit, the starting check, and one next step everywhere.
+const { chromium } = require("playwright");
+const made = require("../progress/made-up.cjs");
+const url = process.env.URL || "http://localhost:8123/";
+let failed = 0;
+const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.log("FAIL " + what)));
+(async () => {
+  const b = await chromium.launch();
+  const errs = [];
+  const open = async (hash, { w = 390, h = 844, hands = 0, motion } = {}) => {
+    const ctx = await b.newContext({ viewport: { width: w, height: h }, reducedMotion: motion });
+    if (hands) await ctx.addInitScript((s) => {
+      if (sessionStorage.done) return;
+      sessionStorage.done = 1;
+      for (const [k, v] of Object.entries(s)) localStorage.setItem("pokey:sessions:" + k, JSON.stringify(v));
+    }, made(hands));
+    const p = await ctx.newPage();
+    p.setDefaultTimeout(60000);
+    p.on("pageerror", (e) => errs.push(e.stack));
+    p.on("console", (m) => m.type() === "error" && !/404|Failed to load/.test(m.text()) && errs.push(m.text()));
+    await p.goto(url + "#" + hash);
+    return p;
+  };
+  const kept = (p, id) => p.evaluate((k) => import("/js/store.js").then((m) => m.get("meta", k)), id);
+  const lead = (p) => p.locator(".hm-lead h2").innerText();
+  const wide = (p) => p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+
+  // The check: eight spots, no verdict in between, a double tap answers once, results at the end.
+  let p = await open("home");
+  await p.waitForSelector(".hm-lead");
+  ok(/starting point/i.test(await lead(p)), "a first visit starts with the check");
+  await p.click(".hm-lead .btn.main");
+  for (let i = 0; i < 8; i++) {
+    await p.waitForFunction((n) => document.querySelector(".ck-bar")?.getAttribute("aria-valuenow") === String(n) && document.querySelector(".ck .act"), i);
+    if (i === 0) await p.waitForTimeout(350), await p.locator(".ck .act").first().dblclick();
+    else await p.waitForTimeout(350), await p.locator(".ck .act").last().click();
+    if (i < 7) ok((await p.locator(".ck-mark").count()) === 0 && (await wide(p)) <= 0, `spot ${i + 1}: no verdict yet, nothing sideways`);
+  }
+  await p.waitForSelector(".ck-end");
+  const c = await kept(p, "check");
+  ok(c.of === 8 && c.right + c.missed.length === 8 && [1, 2, 3].includes(c.level), "eight answers and a level are kept");
+  ok((await p.locator(".ck-list li").count()) === 8 && (await p.locator(".ck .btn.main").count()) === 1, "every answer can be opened, one main button");
+  ok((await p.evaluate(() => import("/js/store.js").then((m) => m.all("sessions").length))) === 0, "the check is in no average");
+  await p.click(".ck-end .btn.main");
+  await p.waitForSelector(".hm-lead");
+  ok(/today's session/i.test(await lead(p)), "then today's session leads");
+  await p.context().close();
+
+  // Skipped.
+  p = await open("home", { w: 360, h: 640 });
+  await p.click(".hm-lead .btn.quiet");
+  await p.waitForFunction(() => /today's session/i.test(document.querySelector(".hm-lead h2").textContent));
+  await p.reload();
+  await p.waitForSelector(".hm-lead");
+  ok(/today's session/i.test(await lead(p)), "a skipped check does not come back");
+  await p.goto(url + "#more");
+  await p.locator(".mo-row", { hasText: "Starting check" }).locator("button").click();
+  await p.waitForSelector(".ck .act");
+  ok(true, "it can be taken from More");
+  await p.context().close();
+
+  // With a history every screen names the same first step and the same focus.
+  p = await open("home", { w: 1280, h: 800, hands: 300 });
+  await p.waitForSelector(".hm-going");
+  await p.waitForFunction(() => document.querySelectorAll(".hm-row").length > 1);
+  ok(/today's session/i.test(await lead(p)), "Home: today's session first");
+  const focus = (await kept(p, "plan")).plan.title;
+  await p.evaluate(() => (location.hash = "#progress"));
+  await p.waitForSelector(".pg-leak .btn.main");
+  ok((await p.locator(".pg-leak h2").innerText()) === focus, "Progress: the plan's focus");
+  ok(/today's session/i.test(await p.locator(".pg-leak .btn.main").innerText()), "Progress: today's session is the main button");
+  await p.evaluate(() => (location.hash = "#practice"));
+  await p.waitForSelector(".pr-day");
+  ok(/This week's focus/.test(await p.locator(".pr-day").innerText()), "Practice: the focus is in today's session");
+  await p.evaluate(() => (location.hash = "#tutor"));
+  await p.waitForSelector(".tm-first");
+  ok(true, "Tutor: the plan points at today's session first");
+  // The session done, the plan's next step takes the lead.
+  await p.evaluate(() => Promise.all([import("/js/store.js"), import("/js/util.js")]).then(([m, u]) => m.put("meta", "daily", { ...m.get("meta", "daily"), day: u.day(), size: 16, todo: [], done: 16, right: 12 })));
+  await p.evaluate(() => (location.hash = "#home"));
+  await p.waitForFunction(() => /this week's focus/i.test(document.querySelector(".hm-lead p")?.textContent));
+  ok(true, "after the session the plan's step leads");
+  ok(/Session done/.test(await p.locator(".hm-goal").innerText()), "and the day shows as done");
+  await p.context().close();
+
+  ok(!errs.length, "no errors" + (errs.length ? ": " + errs.join("\n") : ""));
+  await b.close();
+  process.exit(failed ? 1 : 0);
+})();

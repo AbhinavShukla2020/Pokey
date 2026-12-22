@@ -1,0 +1,110 @@
+// The study plan on the Tutor screen: the focus, its steps with links, and what has been ticked off.
+import { h, fill, ago } from "./util.js";
+import { go, icon } from "./app.js";
+import * as store from "./store.js";
+import { settings } from "./settings.js";
+import { analyse } from "./leaks.js";
+import { strayFigures } from "./tutor-check.js";
+import { nextPlan, outdated, planFacts, progress, soundPlan } from "./tutor-plan.js";
+import { topic, topicOfSituation } from "./tutor-topics.js";
+import { goal, session } from "./next.js";
+import { startQuiz } from "./tutor-quiz.js";
+
+const DOC = "plan";
+const read = () => {
+  const p = store.get("meta", DOC)?.plan;
+  return soundPlan(p) ? p : null;
+};
+const write = (plan) => store.put("meta", DOC, { kind: DOC, plan });
+
+async function known() {
+  const [tree, dr] = await Promise.all([import("./tree.js"), import("./drills.js").catch(() => null)]);
+  const flops = await tree.libraryIndex().catch(() => []);
+  const sessions = store.all("sessions");
+  const now = Date.now();
+  const g = goal();
+  const about = topicOfSituation(g?.place);
+  const wish = about ? { topic: about.id, at: g.start || 0, name: g.name } : null;
+  return { wish, check: store.get("meta", "check") || null, sessions, analysis: analyse(sessions), lessons: store.get("meta", "lessons")?.done || {}, flops, now, due: store.all("cards").filter((c) => c.due <= now && c.attempt).length, drills: dr?.DRILLS ? new Set(dr.DRILLS.filter((d) => d.available !== false).map((d) => d.id)) : null };
+}
+/** The plan as it stands, made or changed when the results call for it. */
+export async function currentPlan(fresh = false) {
+  const x = await known();
+  let plan = read();
+  const reason = plan && !fresh && outdated(plan, x);
+  if (!plan || fresh || reason) write((plan = nextPlan(plan, x, reason || "", fresh)));
+  return { plan, p: progress(plan, x) };
+}
+
+/** Lead the player to a step of the plan. */
+export function openStep(s) {
+  // Looking at a spot leaves no result behind, so opening it is what counts.
+  const now = read();
+  if (s.kind === "study" && !s.done && now) write({ ...now, ticked: { ...now.ticked, study: Date.now() } });
+  s.kind === "quiz" ? startQuiz(s.topic) : go(...s.go);
+}
+
+/** Claude's wording, once, for a plan the player has just asked for. A plan the app made by itself keeps the app's words. */
+const tried = new Set();
+async function word(plan, p, then) {
+  if (plan.words || settings().coach === "ask" || tried.has(plan.made)) return;
+  tried.add(plan.made);
+  const { aiReady, ask } = await import("./ai.js");
+  const { noted, resting } = await import("./coach.js");
+  if (resting() || !(await aiReady()).ok) return;
+  const facts = planFacts(plan, p);
+  try {
+    const r = await ask([{ role: "user", content: `You are the tutor in a poker trainer. The app chose this week's study plan:\n${facts.map((f) => "- " + f).join("\n")}\n\nWrite two sentences to the player, at most 45 words: what goes wrong at the table and what to watch for while doing the steps. Plain words, "you", no greeting, no headings, no em dashes. Use no figure that is not above and promise no result. Do not list the steps; they are on screen.` }], { effort: "low" });
+    noted(null);
+    const text = String(r.text || "").replace(/\s*\u2014\s*/g, ", ").replace(/[*_#`]/g, "").replace(/\s+/g, " ").trim();
+    if (!text || r.truncated || /^\s*([-*#]|\d+\.)\s/m.test(r.text) || text.length > 420 || strayFigures(text, facts).length) return;
+    const now = read();
+    if (now?.made !== plan.made) return;
+    write({ ...now, words: text });
+    then(text);
+  } catch (e) {
+    noted(e);
+  }
+}
+
+export function planPart({ off }) {
+  const box = h("section.tm-plan", h("h3", "This week"), h("p.soft", "Looking at your results"));
+  const draw = async (fresh) => {
+    const { plan, p } = await currentPlan(fresh);
+    const all = p.done === p.of;
+    const why = h("p", plan.words || plan.why);
+    const tick = (s) => {
+      const now = read();
+      if (!now) return;
+      const ticked = { ...now.ticked };
+      ticked[s.id] ? delete ticked[s.id] : (ticked[s.id] = Date.now());
+      write({ ...now, ticked });
+      draw();
+    };
+    // What comes first is decided in next.js: today's session, then the first open step.
+    const today = session();
+    const up = p.steps.find((s) => !s.done);
+    const talk = async () => {
+      const { Chat, open: show } = await import("./tutor.js");
+      const c = new Chat({ kind: "topic", title: `This week: ${plan.title}`, facts: planFacts(plan, p) });
+      show(c);
+      c.send("Talk me through this week's plan. What should I watch for?", { effort: "low", lookups: false });
+    };
+    fill(box,
+      h("div.tm-plan-top", h("div", h("h3", `This week: ${topic(plan.topic).name}`), h("small.soft", `Made ${ago(plan.made)}`)), h("span.num.tm-count", `${p.done} of ${p.of}`)),
+      plan.note && h("p.tm-note", { role: "status" }, plan.note), why,
+      today.state !== "done" && !all && h("button.tm-first", { type: "button", onclick: () => go("practice", { mode: "daily" }) }, h("span", h("b", today.state === "begun" ? "First, carry on with today's session" : "First, today's session"), h("span.soft", `${today.left} spots, some of them on this`)), icon("next")),
+      h("ol.tm-steps", p.steps.map((s) => h("li", { class: s.done ? "done" : s === up ? "up" : "" },
+        h("button.tm-tick", { type: "button", role: "checkbox", "aria-checked": String(s.done), "aria-label": s.text, disabled: s.done && !plan.ticked[s.id], onclick: () => tick(s) }, h("i", s.done && icon("check"))),
+        h("button.tm-step", { type: "button", onclick: () => openStep(s) }, h("b", s.text), h("span.soft", s.sub)),
+        s.goal > 1 && !s.done && h("span.num.soft.tm-n", `${s.n}/${s.goal}`)))),
+      plan.base && p.now && h("p.soft.num", `Score on this: ${plan.base.score} before, ${p.now.score} since, over ${p.now.n} answers.`),
+      all && h("p", "All steps done."),
+      h("div.wrap", all && h("button.btn.small.main", { type: "button", onclick: () => draw(true) }, "Make the next plan"),
+        !off && h("button.btn.small", { type: "button", onclick: talk }, "Talk me through it"),
+        !all && h("button.btn.small.quiet", { type: "button", onclick: () => draw(true) }, "New plan")));
+    if (fresh && !off) word(plan, p, (t) => (why.textContent = t));
+  };
+  draw().catch((e) => (console.warn("plan", e), fill(box, h("h3", "This week"), h("p.soft", "The plan could not be made."))));
+  return box;
+}

@@ -1,0 +1,123 @@
+/* the tutor under an answer, on its own screen, and the hand a talk is about */
+.co{display:grid;gap:14px;min-width:0}.co-body{display:grid;gap:16px;min-width:0}
+/* the reason that decides it, the rule to take away, then the rest */
+.co-why{display:grid;gap:14px;font-size:17px;line-height:1.4}.co-why p{margin:0;text-wrap:pretty}.co-why p:empty{display:none}
+.co-lead{font-size:19px;line-height:1.35}
+.co-tip{margin:0;background:var(--cloth);color:var(--onfelt);border-radius:var(--r);padding:13px 16px 15px;font:600 19px/1.28 var(--disp);text-wrap:pretty}.co-tip>b{display:block;font:600 14px/1.3 var(--body);opacity:.82;margin-bottom:3px}
+.co-rest{display:grid;gap:8px;font-size:16px;color:var(--soft)}
+.co-react{margin:0;font-size:17px}.co-quiz{display:grid;gap:12px;font-size:19px;line-height:1.35;justify-items:start}.co-quiz p{margin:0}.co-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:8px;width:100%}.co-options .btn{min-height:56px;padding-inline:8px}.co-quiz>.btn{margin-inline-start:-12px}
+.co-talk{display:grid;gap:12px;min-width:0;padding-top:16px;border-top:1px solid var(--line)}.co-log{display:grid;gap:14px}.co-log:empty,.co-line:empty{display:none}.co-log .say.you{justify-self:end}.co-log .say{font-size:16px}
+.co-line{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.co-line p{margin:0;flex:1 1 200px}
+.co-chips{display:flex;flex-wrap:wrap;gap:6px}.co-chips[hidden]{display:none}
+.co-chips .chip-btn{white-space:normal;text-align:start;border-radius:18px;line-height:1.25;padding:7px 13px;min-height:44px}.co-chips .chip-btn:hover{border-color:var(--soft)}
+.co-form{display:flex;gap:6px;align-items:flex-end}.co-form[hidden]{display:none}.co-form textarea{flex:1;min-width:0;resize:none;line-height:1.4;min-height:44px;font-size:16px}
+.co-send,.co-open{flex:none;width:44px;min-height:44px!important;padding:0!important}.co-open{margin-inline-start:-10px;color:var(--soft)}
+.co-run{padding-bottom:24px;margin-bottom:24px;border-bottom:1px solid var(--line);max-width:760px}.co-run p{margin:0}.co-well{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:17px}.co-well li{display:flex;gap:10px;align-items:center}.co-well .ico{color:var(--ok)}
+.pr-clue p{margin:0;font-size:16px}.pr-clue .btn{margin-inline-start:-10px}
+.phone-only:not(#x){display:none}
+/* the star belongs to the answer as a whole, so it sits at the verdict */
+.pr-fb{position:relative}.pr-tools:not(:has(.btn:not(.pr-star))){position:absolute;top:-6px;right:-8px}.pr-fb:has(.pr-tools>.pr-star:only-child) .pr-grade{padding-inline-end:34px}
+/* docked in the Tutor screen */
+#main:has(.tutor-host){padding:0;max-width:none}.tutor-host{height:100dvh;display:grid;max-width:none}
+.tutor.docked{position:relative;inset:auto;width:100%;max-width:840px;height:100dvh;margin-inline:auto;border:0;animation:none;z-index:1}
+.docked .thead button:last-child{display:none}
+.tutor .ttop:empty{display:none}.ttop{border-bottom:1px solid var(--line)}
+/* a chat over the page it is about shows the hand only where the page is out of sight */
+@media(min-width:761px){.tutor.has-spot:not(.docked) .ttop{display:none}}
+/* the front: one hand on the table, then ways to start */
+.tfront{display:grid;gap:26px}.tfront section{min-width:0}.tfront h3{font-size:19px;margin-bottom:10px}
+.tf-stage{display:grid;gap:0;grid-template-rows:auto auto auto}.tf-bar{padding:2px 0 10px}.tf-bar h3{font-size:24px;font-weight:800;margin:0}.tf-bar p{margin:3px 0 0;line-height:1.35}
+.tf-felt{position:relative}.tf-felt .felt{height:clamp(200px,31dvh,280px);aspect-ratio:auto;border-radius:0}
+.tf-dock{display:grid;gap:12px;padding-top:16px}.tf-dock .told{gap:6px}.tf-dock .btn{min-height:52px}.tf-said{display:none;margin:0}
+.tf-slots{position:absolute;left:50%;top:50%;translate:-50% -50%;display:flex;gap:10px;border:0;background:none;padding:6px;cursor:pointer;z-index:2;border-radius:14px}
+.tf-slot{width:clamp(56px,20cqh,104px);aspect-ratio:1/1.4;border-radius:10px;border:2px dashed color-mix(in srgb,var(--onfelt) 60%,transparent);color:var(--onfelt);display:grid;place-items:center;transition:background .15s}.tf-slot .ico{width:32px;height:32px}.tf-slots:hover .tf-slot{background:color-mix(in srgb,var(--onfelt) 12%,transparent)}.tf-slot:first-child{rotate:-4deg}.tf-slot:last-child{rotate:4deg}
+.tf-side{display:grid;gap:26px;align-content:start}
+.tbring{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tbring .btn{min-height:56px;line-height:1.2;padding-inline:10px}
+.tf-rows,.tf-talks{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.tf-row{display:grid;grid-template-columns:92px minmax(0,1fr);gap:14px;width:100%;min-height:84px;padding:0 14px 0 0;text-align:start;border:0;border-radius:var(--r);background:var(--panel);cursor:pointer;overflow:hidden;transition:transform .12s var(--ease)}.tf-row:hover{background:var(--tint)}.tf-row:active{transform:scale(.99)}
+.tf-row>span:last-child{padding:11px 0;display:grid;align-content:center;gap:2px}.tf-row b{font-size:17px;line-height:1.2}.tf-row span.soft{font-size:15px;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}.tf-row .motif{width:100%;height:100%;min-height:84px}
+.tf-mark{display:grid;place-items:center;background:var(--cloth);color:var(--onfelt)}.tf-mark .ico{width:32px;height:32px;stroke-width:1.4}
+.tf-talks{gap:2px;margin-inline:-8px}.tf-talks button{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;min-height:56px;padding:7px 8px;text-align:start;border:0;border-radius:var(--r2);background:none;cursor:pointer}.tf-talks button:hover{background:var(--panel)}.tf-talks b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tnotes summary{cursor:pointer;min-height:44px;align-content:center}.tnotes ul{list-style:none;margin:0 0 10px;padding:0}.tnotes li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 0}
+.tfront .set-row{border:0;padding:0}
+/* the hand, pinned: small it is one line of cards, one of story and the solver's shares */
+.hs{display:grid;gap:8px;padding:10px 16px 12px}.hs p{margin:0}.hs-top{display:flex;align-items:center;gap:6px 12px}.hs-top .cards{gap:3px}.hs-seat{font-weight:700}.hs-pot{margin-inline-start:auto;white-space:nowrap}.hs-pot b{font:800 21px/1 var(--disp)}
+.hs-step{display:grid;grid-template-columns:44px minmax(0,1fr) 44px 44px;align-items:center;text-align:center;line-height:1.25}.hs-step small{color:var(--soft)}.hs-step .btn[disabled]{opacity:.25}
+.is-spot .hs-step{display:block;text-align:start}.is-spot .hs-step b,.is-spot .hs-step small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.is-spot .hs-top .hs-fold{margin-inline-start:-8px;margin-block:-2px}
+.hs-mini{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:5px}.hs-mini>div{background:linear-gradient(90deg,light-dark(var(--c),color-mix(in srgb,var(--c) 62%,#fff)) calc(var(--f)*100%),color-mix(in srgb,var(--c) 24%,var(--panel)) 0) bottom/100% 4px no-repeat,color-mix(in srgb,var(--c) var(--wash),var(--panel));color:var(--ink);border-radius:8px;overflow:hidden;padding:5px 9px 9px;display:flex;justify-content:space-between;gap:6px;align-items:baseline;font-size:14px;line-height:1.2;white-space:nowrap}.hs-mini span{overflow:hidden;text-overflow:ellipsis}.hs-mini b{font:800 17px/1 var(--disp);font-variant-numeric:tabular-nums}.hs-mini .mine{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ink)}
+.hs-more{display:grid;gap:12px}.hs-row{display:flex;flex-wrap:wrap;gap:2px 4px}.hs-row .seg{flex:1}.hs-row .seg button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:7px}.hs-do .btn{padding-inline:10px}.hs-do .btn:first-child{margin-inline-start:-10px}
+.hs-went{width:9px;height:9px;border-radius:50%;background:currentColor;flex:none}.hs-went.warn{border-radius:2px}.hs-went.bad{border-radius:1px;rotate:45deg}
+.hs-dock{display:grid;gap:14px}.hs-say{line-height:1.3}.hs-say small{line-height:1.35;font-size:14px}.hs-mark{font:800 21px/1.1 var(--disp)}
+.hs-idle{display:flex;gap:10px;align-items:center;justify-content:space-between;min-height:72px}.hs-short{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hs-wait i{height:72px;border-radius:11px;background:var(--panel)}@media(prefers-reduced-motion:no-preference){.hs-wait i{animation:tvwait 1.6s ease-in-out infinite}.hs-wait i+i{animation-delay:.2s}.hs-wait i+i+i{animation-delay:.4s}}
+.hs-versions{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}.hs-versions .seg{flex:1 1 240px}.hs-versions .seg button{flex:1}.hs-label{font-weight:600;font-size:15px;flex:1 1 200px}
+.hs-table .felt{height:clamp(190px,30dvh,280px);aspect-ratio:auto;border-radius:0}.hs-table{margin-inline:-16px}
+.hs:not(.small) .hs-top .cards,.hs:not(.small) .hs-pot{display:none}.hs:not(.small,.is-spot) .hs-top{display:none}
+.hs.is-spot:not(.small){position:relative}.hs.is-spot:not(.small) .hs-top{position:absolute;right:8px;top:8px}.hs.is-spot:not(.small) .hs-seat{display:none}.hs.is-spot:not(.small) .hs-step{padding-inline-end:44px}
+/* open, it may take most of the panel but never all of it */
+@media(max-width:980px){.ttop:has(.hs:not(.small)){flex:0 1 auto;overflow-y:auto;overscroll-behavior:contain}.ttop:has(.hs:not(.small))~.tlog{flex:1 1 0;padding-block:0}.ttop:has(.hs:not(.small))~.tjump-at{display:none}.hs-table .bet.top{left:78%!important}}
+@media(max-width:760px){.docked:has(.tform textarea:focus) .hs-more,.tutor:has(.tform textarea:focus) .is-spot .hs-mini{display:none}}
+/* room for both: the hand is a stage at the left, the talk a column at the right */
+@media(min-width:981px){.docked:is(.has-hand,.at-front){--talk:clamp(400px,37vw,600px);max-width:none;display:grid;grid-template-columns:minmax(0,1fr) var(--talk);grid-template-rows:auto minmax(0,1fr) 0 auto auto}
+.docked:is(.has-hand,.at-front)>*{grid-column:2}.docked:is(.has-hand,.at-front)>:is(.thead,.tform){border-inline-start:1px solid var(--line)}.docked:is(.has-hand,.at-front)>.tchips,.docked.has-hand>.tlog{border-inline-start:1px solid var(--line)}
+.docked>.thead{grid-row:1;min-height:66px}.docked>.tlog{grid-row:2}.docked>.tjump-at{grid-row:3}.docked>.tchips{grid-row:4;padding-top:10px}.docked>.tform{grid-row:5}.docked>.sr{grid-row:5}
+.docked.has-hand>.ttop{grid-area:1/1/6/2;border:0;min-height:0;overflow:hidden}
+.docked.at-front>.tlog,.docked.at-front .tfront{display:contents}
+.docked.at-front .tf-side{grid-area:2/2;overflow-y:auto;padding:20px 20px 28px;border-inline-start:1px solid var(--line)}
+.tfront .tf-stage{grid-area:1/1/6/2;grid-template-rows:auto minmax(0,1fr) auto;height:100dvh}
+.tf-bar{padding:20px 28px 16px;display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline}.tfront .tf-bar h3{font-size:28px}.tf-bar p{margin:0;font-size:17px}
+.tf-felt .felt{height:100%}.tf-dock{padding:16px 20px 20px;grid-template-columns:minmax(0,1fr) minmax(170px,26%);gap:14px;border-top:1px solid var(--line)}.tf-dock .btn{min-height:72px;font-size:18px}.is-empty .tf-dock{grid-template-columns:minmax(0,1fr)}.tf-dock .told{gap:8px}
+.docked.at-front:has(.tf-stage:not(.is-empty))>.tchips>:nth-child(3){display:none}
+.docked .hs{height:100dvh;padding:0;gap:0;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto auto minmax(0,1fr) auto}.docked .hs-more{display:contents}.docked .hs-top{display:none!important}.docked .hs-fold{display:none}
+.docked .hs-step{grid-area:1/1;grid-template-columns:minmax(0,1fr) 44px 44px;text-align:start;padding:14px 0 10px 28px;column-gap:0;min-height:70px}.docked .hs-step p{order:-1}.docked .hs-step p b{display:block;font:800 25px/1.12 var(--disp)}.docked .hs-step p small{font-size:15px}
+.docked .is-spot .hs-step{grid-column:1/-1;display:flex;align-items:center;padding-inline-end:28px}.docked .is-spot .hs-step p{order:0}.docked .is-spot .hs-step b{white-space:normal}
+.docked .hs-do{grid-area:1/2;align-self:center;flex-wrap:nowrap;padding:0 16px 0 8px}.docked .hs-do .btn:first-child{margin:0}
+.docked .hs-versions{grid-area:2/1/3/3;padding:0 28px 10px}.docked .hs-streets{grid-area:3/1/4/3;padding:0 28px 12px}
+.docked .hs-table{grid-area:4/1/5/3;margin:0;min-height:0}.docked .hs-table .felt{height:100%}
+.docked .hs-dock{grid-area:5/1/6/3;padding:14px 20px 20px;border-top:1px solid var(--line);align-content:end;min-height:166px}}
+@media(min-width:1200px){.tlog,.docked>.tchips,.docked>.tform{padding-inline:22px}.docked>.thead{padding-inline-start:22px}.docked.at-front .tf-side{padding-inline:22px}}
+@media(max-width:760px){.phone-only:not(#x){display:flex}
+.tutor-host{height:auto}.tutor.docked{position:fixed;inset:0 0 max(calc(var(--nav) + var(--safe)),var(--kb,0px)) 0;height:auto;max-width:none;border-radius:0;z-index:4}
+.docked .thead{padding-block:6px}.docked .tform{padding-block:8px}
+.hs{padding:8px 14px 10px}.hs-table{margin-inline:-14px}.tlog{padding:16px 16px 22px}
+.tf-stage{margin-inline:-16px}.tf-bar,.tf-dock{padding-inline:16px}}
+/* entering a hand: the form, and under it the next step within reach of a thumb */
+.hb-over{position:fixed;inset:0;z-index:40;background:var(--veil);display:grid;place-items:center}
+.hb{background:var(--bg);width:min(620px,100%);max-height:min(860px,94dvh);display:flex;flex-direction:column;border-radius:18px;overflow:hidden;outline:0}
+.hb-head{display:flex;align-items:center;justify-content:space-between;padding:8px 8px 8px 18px;border-bottom:1px solid var(--line)}.hb-head h2{font-size:22px}
+.hb-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 18px 18px;display:grid;gap:18px;align-content:start}.hb-body p{margin:0}.hb-view{display:none}
+.hb-part{display:grid;gap:10px;min-width:0}.hb h3{font-size:19px}
+.hb-foot{display:flex;align-items:center;gap:10px;padding:8px 18px calc(10px + var(--safe)) 10px}.hb-foot p{margin:0;flex:1;font-size:15px;line-height:1.3}.hb-foot .main{min-height:48px}.hb-foot .main:only-child{margin-inline-start:auto}.hb-foot .ticon[disabled]{opacity:.3}
+.hb summary{cursor:pointer;min-height:44px;align-content:center}.hb-set{display:grid;gap:12px}.hb-row{display:grid;gap:5px;min-width:0}.hb-label{color:var(--soft);font-size:14px}.hb-row .seg button{flex:1;padding-inline:8px}.hb-row .wrap{gap:6px}
+.hb-two{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.hb-two .seg button{flex:1 1 auto;padding-inline:12px}.hb-field{display:grid;gap:4px}.hb-field span{color:var(--soft);font-size:14px}.hb-stacks{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
+.hb-street{display:grid;gap:8px}.hb-street+.hb-street{padding-top:12px;border-top:1px solid var(--line)}.hb-line{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}.hb-line>b{min-width:58px}
+.hb-acts{display:flex;flex-wrap:wrap;gap:6px}.hb-act{border:0;background:var(--panel);border-radius:8px;min-height:44px;padding:6px 12px;cursor:pointer;font-size:15px}.hb-act:hover{background:var(--tint)}.hb-act.me{background:var(--key);color:var(--onkey);font-weight:700}
+.hb .pad{max-width:none}.hb .pad button{min-height:48px;font-size:18px}
+.hb-pad{border-top:1px solid var(--line);background:var(--panel);padding:12px 18px}.hb-pad:empty{display:none}.hb-turn{margin:0;font-size:16px}.hb-turn b{font:800 21px/1.1 var(--disp);margin-inline-end:4px}
+.hb-now{display:grid;gap:10px;min-width:0}.hb-opts{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}.hb-opts .btn{min-height:58px;padding-inline:6px;border:0;border-radius:11px;color:#fff;background:var(--c);font:700 19px/1.1 var(--disp)}.hb-opts .btn:hover{filter:brightness(.92)}
+.hb-skip{width:100%;min-height:48px}
+.hb-sizes{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}.hb-sizes .btn{min-height:58px;padding:4px;display:grid;align-content:center;justify-items:center;gap:1px;font-weight:700;line-height:1.15}.hb-sizes small{color:var(--soft);font-weight:500}
+.hb-size{display:grid;grid-template-columns:auto minmax(70px,1fr) auto auto;gap:8px;align-items:center;font-weight:600}
+.hb-each .hb-field{grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center}.hb-each .hb-stacks .hb-field{display:grid;grid-template-columns:none;gap:4px}
+.hb-notes{background:var(--panel);border-radius:var(--r);padding:12px 14px}.hb-notes ul{margin:4px 0 0;padding-inline-start:1.2em}.hb-many{display:grid;margin-top:8px}
+.hb .slot{border:0;background:none;padding:0;cursor:pointer;border-radius:7px}.hb .slot.empty{width:44px;height:62px;border:1.5px dashed var(--soft);color:var(--soft);font-size:20px}
+.hb-foot:not(.hb-pad+.hb-foot){border-top:1px solid var(--line)}.hb-pad:empty+.hb-foot{border-top:1px solid var(--line)}
+@media(min-width:981px){.hb.two{width:min(1080px,94vw);height:min(760px,94dvh);display:grid;grid-template-columns:minmax(0,1fr) 440px;grid-template-rows:auto minmax(0,1fr) auto auto}.hb.two>*{grid-column:2}.hb.two>.hb-view{display:block;grid-area:1/1/5/2}.hb-view .felt{height:100%;aspect-ratio:auto;border-radius:0}}
+@media(max-width:760px){.hb-over{place-items:end stretch}.hb{height:100dvh;max-height:none;border-radius:0;width:100%}.hb-body{padding:10px 14px 16px}.hb-pad{padding:10px 14px}.hb-foot{padding-inline:6px 14px}.hb-head{padding-block:4px}}
+/* a short phone keeps the figures and lets the words go */
+@media(max-width:760px) and (max-height:700px){.hs-say small{font-size:13px}.hs-table{display:none}.hs:not(.small,.is-spot) .hs-top{display:flex}.hs:not(.small) .hs-top .cards{display:inline-flex}.hs:not(.small) .hs-pot{display:inline}.hs-more{gap:9px}.co-lead{font-size:17px}.tf-felt .felt{height:178px}.tf-felt .mine .card{--w:40px}.tf-felt .board .card{--w:34px}.tf-bar{padding-bottom:6px}.docked .tf-stage{margin-top:-8px}.tf-dock{gap:10px;padding-top:14px}.tf-dock .btn{min-height:48px}
+.hs.is-spot:not(.small) .hs-top{position:static}.hs.is-spot:not(.small) .hs-top .hs-seat{display:inline}.hs.is-spot:not(.small) .hs-step{padding:0}}
+/* once answered, the reasons matter more than the table */
+@media(max-width:980px){.pr.done{--felt:clamp(188px,calc(100dvh - var(--navh) - 540px),420px)}
+/* what runs on under the buttons fades out instead of being cut through a line */
+.pr.done .pr-dock::before{content:"";position:absolute;inset:-26px 0 100%;background:linear-gradient(transparent,var(--bg));pointer-events:none}
+.pr.done .pr-dock::after{content:"";position:absolute;inset:100% 0 -14px;background:var(--bg);pointer-events:none}}
+@media(max-width:760px){.pr.done .mine .card{--w:46px}.pr.done .board .card{--w:38px}}
+@media(max-width:760px) and (max-height:700px){.pr.done .mine .card{--w:38px}.pr.done .board .card{--w:32px}}
+/* room for the hint before an answer */
+@media(max-width:980px){.pr:not(.done,.over){--felt:clamp(232px,calc(100dvh - var(--navh) - 444px),760px)}.pr-wait:has(.pr-clue p) .bignums{display:none}}
+/* on a low table the pot shows above the player's cards; the backs of the other cards give way to the board */
+@media(max-width:760px) and (max-height:700px){.tf-felt .middle{bottom:38%}.pr.done .middle{bottom:24%;padding-inline-end:36px;display:flex;flex-direction:row-reverse;justify-content:center;align-items:center;gap:8px}.pr.done .pot{display:grid;justify-items:center;line-height:1.1}.pr.done .seat:not(.hero) .cards{display:none}}
+@media(max-width:760px) and (max-height:700px){.pr.done .felt:has(.board .deal:nth-child(4)) .seat.out:not(.top){display:none}.pr.done .board:has(.deal:nth-child(4)) .card{--w:29px}.pr.done .middle:has(.deal:nth-child(4)){padding:0 12px 0 0;gap:6px}.pr.done .board:has(.deal:nth-child(5)) .card{--w:27px}}
+/* a phone on its side: the player's own cards have to clear the buttons */
+@media(max-width:980px) and (max-height:480px){.pr:not(.done,.over),.pr.done{--felt:max(172px,calc(100dvh - var(--navh) - 200px))}.pr-spot{padding-block:2px}}

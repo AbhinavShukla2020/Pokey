@@ -16,6 +16,7 @@ import { LINKS, readMark, showHelp, split } from "./tutor-marks.js";
 import { Gone, NotSolved } from "./tutor-spot.js";
 import { PICTURES, handList } from "./tutor-pictures.js";
 import { CARDS, leaveFor } from "./tutor-cards.js";
+import { MORE_CARDS } from "./tutor-more.js";
 import { libraryIndex } from "./tree.js";
 import * as store from "./store.js";
 
@@ -26,11 +27,11 @@ export const tidy = (t) => String(t || "").replace(/\s*\u2014\s*/g, ", ");
 
 // Heights in px of the parts under a picture's title; "sq" is a chart, as high as it is wide.
 const HOLES = {
-  range: () => ["sq", 76], ranges: () => [44, 22, "sq", 22, 38], makeup: (a, post) => [22, a.who && !/both|all/i.test(a.who) ? (post ? 220 : 308) : post ? 220 : 308, 22],
+  range: () => ["sq", 76], ranges: () => [50, 22, "sq", 22, 38], makeup: (a, post) => [22, a.who && !/both|all/i.test(a.who) ? (post ? 220 : 308) : post ? 220 : 308, 22],
   plays: (a, post) => [post ? 220 : 308, 76], hand: (a, post, n) => (n > 1 ? [24 + n * 38] : [12, 76]),
-  nextcard: () => [164, 22, 22], equity: () => [37, 38], odds: () => [40, 26, 26], line: (a, post, n, street) => [(street + 1) * 45 + street],
-  example: (a, post, n, street, fresh) => [...(post ? [37] : []), (a.kind || "opposite") === "opposite" && !a.drill ? 105 : 52],
-  solve: () => [44],
+  nextcard: () => [164, 22, 22], equity: () => [40, 38], odds: () => [40, 26, 26], line: (a, post, n, street) => [(street + 1) * 45 + street],
+  example: (a, post, n, street, fresh) => [...(post ? [40] : []), (a.kind || "opposite") === "opposite" && !a.drill ? 105 : 52],
+  solve: () => [40], quiz: () => [56, 80, 48], moment: () => [56, 72], spots: () => [22, 330, 100],
 };
 function skeleton(kind, a, ctx) {
   const d = ctx?.decision;
@@ -50,7 +51,7 @@ async function contextOf(chat) {
   return { decision: chat.ctx.decision || null, place: chat.place || null, attempt: chat.attempt || null, lost: !!chat.attempt && !chat.ctx.decision };
 }
 const build = async (seg, ctx, env) => {
-  const f = PICTURES[seg.kind] || CARDS[seg.kind];
+  const f = PICTURES[seg.kind] || CARDS[seg.kind] || MORE_CARDS[seg.kind];
   try {
     return await f(seg.args, ctx, env);
   } catch (e) {
@@ -68,6 +69,7 @@ function mount(seg, o) {
   fill(slot, skeleton(seg.kind, seg.args, quick));
   if (seg.open) return slot;
   const env = {
+    chat, index,
     memo: () => chat?.shownIn?.(index)?.[seg.src],
     note: (x) => chat?.noteShown?.(index, seg.src, x),
     alive: () => slot.isConnected || Date.now() - born < 4000,
@@ -79,6 +81,7 @@ function mount(seg, o) {
     const ctx = await contextOf(chat);
     const x = await build(seg, ctx, env);
     fill(slot, x.el);
+    if (PICTURES[seg.kind] && x.el.matches("figure:not(.is-solve)")) closer(x.el);
     env.note({ say: x.say });
     slot.done = true;
     x.more?.then((say) => env.note({ say }), () => {});
@@ -88,6 +91,55 @@ function mount(seg, o) {
     env.note({ say: `Nothing: ${e instanceof Gone ? e.message : "it could not be drawn."}` });
   });
   return slot;
+}
+
+/* ---------- a closer look ---------- */
+
+const LARGER = "M9.5 4H4v5.5M14.5 4H20v5.5M9.5 20H4v-5.5M14.5 20H20v-5.5";
+const SHUT = "M6 6l12 12M18 6L6 18";
+const line = (d) => {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", class: "ico", "aria-hidden": "true" })) s.setAttribute(k, v);
+  const p = document.createElementNS(s.namespaceURI, "path");
+  p.setAttribute("d", d);
+  s.append(p);
+  return s;
+};
+/** The picture itself moves into a large view and back, so a marked hand or an open tab stays as it was. */
+function enlarge(fig) {
+  const place = h("div", { style: { height: fig.offsetHeight + "px" } });
+  const before = document.activeElement;
+  // Everything behind stays still, also for a keyboard or a screen reader.
+  const behind = [document.getElementById("app"), ...document.querySelectorAll(".tutor")].filter((x) => x && !x.inert);
+  const close = () => {
+    if (!room.isConnected) return;
+    place.replaceWith(fig);
+    room.remove();
+    behind.forEach((x) => (x.inert = false));
+    removeEventListener("hashchange", close);
+    if (before?.isConnected) before.focus({ preventScroll: true });
+  };
+  fig.replaceWith(place);
+  const shut = h("button.btn.quiet.ticon.tv-shut", { type: "button", "aria-label": "Close the large picture", onclick: close }, line(SHUT));
+  const room = h("div.tv-large", { role: "dialog", "aria-modal": "true", "aria-label": fig.getAttribute("aria-label") || "Picture", onclick: (e) => (e.target === room || e.target.closest(".tv-open")) && close() }, h("div.tv-room", shut, h("div.tv-slot", fig)));
+  room.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") e.preventDefault(), close();
+    else if (e.key === "Tab") {
+      const l = [...room.querySelectorAll("button:not([disabled])")].filter((x) => x.offsetParent);
+      const edge = e.shiftKey ? l[0] : l.at(-1);
+      if (document.activeElement === edge) e.preventDefault(), (e.shiftKey ? l.at(-1) : l[0]).focus();
+    }
+    e.stopPropagation();
+  });
+  document.body.append(room);
+  behind.forEach((x) => (x.inert = true));
+  addEventListener("hashchange", close);
+  shut.focus({ preventScroll: true });
+}
+function closer(fig) {
+  const large = () => !fig.closest(".tv-large") && enlarge(fig);
+  fig.querySelector(".tv-head")?.append(h("button.tv-more", { type: "button", "aria-label": `Show large: ${fig.getAttribute("aria-label")}`, title: "Show large", onclick: large }, line(LARGER)));
+  fig.addEventListener("click", (e) => !e.target.closest("button") && large());
 }
 
 /* ---------- an answer ---------- */

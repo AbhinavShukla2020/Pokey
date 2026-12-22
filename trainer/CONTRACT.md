@@ -17,12 +17,18 @@ it on a phone and a computer. Plain ES modules, no framework, no build step, no 
 | `js/cards.js` | cards as ints, `parse`, `pretty`, `combo`, `COMBOS`, `CLASS`, `className`, `read(hole, board)` hand reader (made hand, draws, group 0-8), `GROUPS`, `texture(board)` |
 | `js/model.js` | seats, actions, `actLabel`, `actColor`, the **Decision** object, `grade(d, i)`, `GRADES`, `attempt(d, i)`, `preflopDecision`, `preflopMix` |
 | `js/engine.js` | `preflop(line, {players, stack, stacks})`, `equity({a, b, board, combos})` (ranges as text, 169 weights or [combo, weight] pairs), live solving helpers |
-| `js/tree.js` | `libraryIndex()`, `openFlop(id)`, `Tree` and `NodeView`: walk any postflop line; turn and river solve live in a worker when not stored |
+| `js/tree.js` | `libraryIndex()`, `openFlop(id)`, `Tree` and `NodeView`: walk any postflop line; turns, rivers and flops outside the library solve live in a worker; `fine: {target, maxMs}` in `new Tree` asks for more exact turns and rivers |
+| `js/study-*.js` | Study. Reusable: `study-quiz.js` `quizPanel`, `study-hand.js` `openHandAt(hand, open)`, `study-saved.js` `handFinder(open)`, `rangepicker.js` `editRange`, `ownRanges()`. The library lists `data/flops/index.json`: run `node index.mjs` after adding a file. Saved ranges are `meta` docs of kind `range`; quiz answers are `sessions` with mode `quiz` |
 | `js/grid.js` | `rangeGrid`, `mixFill`, `preflopCells`, `mixBars` |
 | `js/table.js` | `pokerTable(decision, {reveal})`, `card`, `cardRow` |
 | `js/store.js` | account-synced documents: `all(kind)`, `get`, `put`, `remove`, `watch(fn)`, `status` |
 | `js/settings.js` | `settings()`, `setSetting(k, v)` |
 | `js/app.js` | the shell; `go(screen, opts)`, `icon(name)`. Each screen exports `async show(el, opts)` and may return a cleanup function |
+
+`js/worker.js` shares a live flop between up to six workers. The solving worker starts the others itself, from the same
+file; each does some of the turn cards, and they only exchange messages (shared memory would need page headers that the
+hosted page cannot set). Where helpers cannot start, or fail, one worker does it all, more slowly. The engine is built for
+WebAssembly SIMD: Safari 16.4, Chrome 91, Firefox 89 or later.
 
 Money is in big blinds. Preflop lines are arrays from the first player to act: `["f","f","f","r2.5","f","c"]`
 (`f` fold, `c` call or limp, `x` check, `r2.5` raise to, `a` all-in). 6-max seats: 0 SB, 1 BB, 2 UTG, 3 HJ, 4 CO, 5 BTN.
@@ -38,9 +44,30 @@ Money is in big blinds. Preflop lines are arrays from the first player to act: `
 * `js/tutor.js` (tutor): `openTutor(ctx)`, `tutorButton(ctx, label) -> Element`, `explainInline(ctx) -> Element`
   (streams a short explanation in place). `ctx` is `{kind:"decision", decision, chosen}` or
   `{kind:"topic", title, facts: string[], opener, place?}`.
+* `js/coach.js` (tutor): `coachPanel(ctx, {score, auto}) -> {el, stop()}` goes under every practice answer: reasons from solver data at
+  once (`why.js`), Claude after two seconds, a talk in place. Call `stop()` when the spot is left. `sessionPanel(all)` after a run.
+  When it speaks up is `settings().coach` (`"all"`, `"mistakes"`, `"ask"`); `settings().socratic` asks a question first.
+* `js/why.js`: `why(d, i) -> {lines, tip, lead}` (`lead`: index of the line that says most), `quiz(d)`, `hint(d)`. No Claude, no page.
+  `tip` must be true of the decision it stands under: what it advises is what the solver does there, and it names a draw, a pair or an
+  all-in only when there is one. `test/tutor/reason-faults.mjs` checks this without using `why.js`; `node trainer/test/tutor/reasons.mjs
+  [per drill] [seed]` deals decisions from every drill and prints their reasons for reading. `chartFamily(d)` and `clash(view, class)`
+  in `tutor-facts.js`: hands of the same kind on the chart, and whether the chart contradicts itself (then nothing is explained or graded).
+* `js/hand.js`: a hand the player brings, as plain data; `follow`, `problem`, `vary`, `assemble`. `js/hand-solve.js` works out each
+  decision and always says which part of the solver answered and how exact it is. `go("tutor", {hand})` opens a chat about one.
+* Chats are drawn only through `bubble` and `liveView` in `js/tutor.js`, so anything added there shows everywhere.
 * `js/leaks.js` (tutor): `analyse(sessions) -> {hands, score, evLost, byDrill, leaks: [{id, title, detail, drill, weight, n}], trend}`.
   Pure functions, no DOM.
 * `go("practice", {spot})` deals a stored answer's spot unanswered, then others like it.
+* `go("practice", {mode})`: `"daily"` (today's session), `"ranges"` (questions about whole ranges), `"endless"`, `"review"`, `"hand"`.
+* `js/flop-pool.js` (practice): flops solved on this device for any seats and stacks, kept in IndexedDB `pokey-flops` (at most 48, dropped when the preflop
+  ranges change). Ids look like `f:f-f-f-r2.5-f-c:100:Kd8c5h` (actions before the flop, stack, board) and stand where a library id stands in an answer's `k`.
+* `js/next.js` decides what comes first, for every screen: starting check, today's session, the plan's next step, the course, endless.
+  Home, Practice, Learn, Tutor and Progress ask it (`nextUp`, `session`, `focus`, `nextLesson`, `going`) and never make an order of their own.
+  The week's `focus()` is in every session: `daily.plan(pr)` takes its drill as `pr.focus`.
+* `js/check.js` is the starting check, `go("home", {check: true})`. `meta/check`: `{level: 1 | 2 | 3, right, of, missed: [drill], when}` or `{skipped: true, when}`.
+  Its answers are not hands and count in no average; `drills.profile` uses the level for the first 15 answers and the missed drills for the first 40.
+* `js/daily.js` plans the daily session, `js/range-questions.js` makes and records the questions about ranges. Neither touches the page.
+* Practice settings: `simple` (answers without bet sizes), `playOn` (a flop decision continues to the turn and river).
 
 Import other people's modules lazily (`await import("./tutor.js")`) inside try/catch where they are optional, since they may land later than yours.
 
@@ -84,6 +111,7 @@ Claude with the next question, the rest redraws the same hands and results.
 **Classes**: `.tv-answer` the answer, `.tv-slot` one marker's place, `.tv.is-<kind>` a picture (`.tv-wait` its placeholder,
 `.tv-est` an estimate), `.tv-head .tv-title .tv-sub .tv-open` its top, `.tv-acts .tv-row` the action table, `.tv-kinds .tv-kind`
 hand types, `.tv-deck` next cards, `.tv.tv-link .tv-go` a link, `.tv-hands` example hands, `.tv-back` the bar that leads back.
+A picture's enlarge button (`.tv-more`) moves its figure into `.tv-large` and back.
 Placeholder heights live in `HOLES` in tutor-show.js: change one with the matching CSS height; `show.cjs` checks they agree.
 
 `node trainer/test/tutor/gallery.mjs 8135` serves `/gallery.html` (every marker, drawn, waiting, being written) and
@@ -92,17 +120,45 @@ Placeholder heights live in `HOLES` in tutor-show.js: change one with the matchi
 ## Stored documents (`store.put(kind, id, doc)`)
 
 * `sessions/<uid>`: `{start, drill, mode, hands: [attempt...]}` one per practice run, written as it goes. At most 100 hands each.
+  Optional in an attempt: `ac` (how exact its solution was, share of the pot), `cl` 1 (a close decision), `sm` 1 (answered without a size), `late` 1 (time ran out).
+  Optional in a session: `asks: [{t, y, k, p, n, a, r, ok, ms}]`, answers to questions about ranges; they are not hands and no average counts them.
+* `meta/daily`: `{kind, day, size, todo, done, right, why, repeats, work: {drill, text}, past: [{day, done, right, work}]}`.
 * `cards/<key+cards>`: spaced repetition of missed spots: `{attempt, box, due, seen}`.
+* `chats/<uid>`: `{title, facts, turns: [{role, text}], attempt?, hand?, variants?, solved?}`. `hand` as in `js/hand.js`; `solved` is a summary for reading, not for grading.
+* `meta/settings`, `meta/profile`, `meta/report-<uid>` (`{text, start, hands}`), `meta/lessons` (`{done: {id: time}, right, step, mastery: {id: {at, right, of}}}`; `done` is read, `mastery` is proved), `meta/drill-<uid>` (`{kind:"drill", spec, created, by}`),
+  `meta/goal` (`{situation, name, start, from, unit, place}`, one situation the player chose in Progress; read it with `next.goal()`. The store overwrites `at` and drops `id`, so no document may use those names), `meta/review` (`{done: [key]}`, costly hands marked as understood); the setting `weekDays` (default 3),
+  `meta/coach-notes` (`{kind, list: [{id, t, text, drill}]}`, at most 12, the player can delete them), `meta/coach-answers` (`{kind, list: [{k, t, n}]}`, the last 40 explanations).
 * `chats/<uid>`: `{title, facts, turns: [{role, text, shown?}], attempt?, place?}`.
 * `meta/settings`, `meta/profile`, `meta/report-<uid>` (`{text, start, hands}`), `meta/lessons` (`{done: {id: time}}`), `meta/drill-<uid>` (`{kind:"drill", spec, created, by}`).
 Ids may contain only letters, digits, `-` and `_`. Never rename kinds or fields: people's history must keep loading.
 
 ## Look and voice
 
-* Use the tokens and components in `css/app.css` (`.btn`, `.btn.main`, `.seg`, `.chip-btn`, `.panel`, `.tag`, `.cols`, `.head`, `.mix`, `.act`, `.grid13`, `.load`, `.bar`). Add only what is missing to your own css file.
-* The idea is a table at night: warm charcoal (or, by day, pale stone) surfaces and one lit petrol table, the only rich colour. Neutral things stay neutral. Fold blue, call green and bet reds are data colours, appear only on actions, and all carry white text.
-* `.split` with `.split-side` is the full-height desktop layout: a stage on the left, reading matter on the right. `pokerTable` fills whatever box it is given (it measures its own container), so set a height, never a scale. `tableTop()` draws an empty table for artwork, `motif(drill)` (`js/motif.js`) a small drawing of a drill, `.bignums` large figures, `.land` the entrance of an answer.
-* Headings and figures use `--disp`, text `--body`. `.grid13` is a dark board in both themes.
+* Use the tokens and components in `css/app.css` (`.btn`, `.btn.main`, `.btn.quiet`, `.seg`, `.chip-btn`, `.panel`, `.tag`, `.cols`, `.head`, `.mix`, `.act`, `.grid13`, `.load`, `.bar`). Add only what is missing to your own css file.
+* The idea is a precise, light instrument: cool near-white ground, white surfaces, ink text, thin lines, very soft shadows, one accent (petrol). Light is the default; `settings().theme` is `"light"`, `"dark"` or `"device"`, and `js/theme.js` puts it on `:root[data-theme]` before the first paint. Never use `prefers-color-scheme` for colours: write `light-dark(day, night)` or, better, a token.
+* **Tokens, never a raw colour.** `test/theme/contrast.test.mjs` checks them: 4.5:1 for text, 3:1 for the borders of controls.
+
+  | token | for |
+  |---|---|
+  | `--bg`, `--panel`, `--raise`, `--tint` | the ground; a white surface on it; a control on a surface; a quiet fill (chosen row, hover, track of a `.seg`, code) |
+  | `--ink`, `--soft` | text; secondary text |
+  | `--line`, `--edge` | hairline; border of an input or switch |
+  | `--key`, `--onkey` | the one main button of a view: ink by day, white by night |
+  | `--brand` | the accent: progress, links and text buttons, the current page, focus |
+  | `--mute`, `--track` | quiet bars in a chart; the empty part of a bar or ring |
+  | `--sh1`, `--sh2`, `--veil` | shadow of a surface; of what floats or leads; behind a dialog |
+  | `--fold` `--call` `--bet1`..`--bet3` `--jam` | actions only, always with white text |
+  | `--ok` `--warn` `--bad` | verdicts |
+  | `--cloth`, `--onfelt` | petrol, for the one coloured surface a screen may have, and text on it |
+  | `--t`, `--t-ink`, `--t-soft`, `--t-line` | the table people sit at (pale by day, petrol by night), text and lines on it |
+  | `--plate`, `--plate-ink`, `--plate-soft`; `--me`, `--me-ink`, `--me-soft`; `--plate-out` | name plates: other players; the player; folded seats |
+
+* The table is pale with a white rail; cards, the petrol backs of live hands and the player's ink plate stand out on it. `tableTop()` draws it empty. Inside `.felt`, `.wk-felt`, `.qf-felt`, `.pg-table` and `.hm-art` it takes the pale colours; anywhere else it is petrol artwork for a hero. `pokerTable` fills whatever box it is given (it measures its own container), so set a height, never a scale.
+* `.split` with `.split-side` is the full-height desktop layout: a stage on the left, reading matter on the right. `motif(drill)` (`js/motif.js`) is a small drawing of a drill, `.bignums` large figures, `.land` the entrance of an answer.
+* `toldActs()` is how an answer looks: pale tiles in place of the buttons, each with a gauge as long as the solver takes it.
+* Headings and text use `--body`, figures, cards and dense labels `--disp`. `.grid13` is a dark board in both themes, so every colour carries the same white label.
+* One `.btn.main` in a view. Things to choose from are rows in one white list with hairlines between them (`.hm-list`, `.mo-tiles`), not a grid of boxes. Corners: 20px for large surfaces, `--r` for panels, `--r2` for controls.
+* Motion is short (0.12 to 0.3 s), eases out, and says something: a card dealt, a gauge filling, a screen arriving. All of it sits behind `prefers-reduced-motion`. `.load` with only a line of text shows its own moving line.
 * Phone first: must work one-handed at 390 px wide (primary buttons reachable at the bottom, 44 px targets, no sideways page scroll at 360 px) and use the width well at 1280 px. Light and dark both. Keyboard shortcuts on desktop.
 * No tracked capitals, eyebrows, emoji, accent bars on cards, gradients for decoration, or boxes inside boxes. Sentence case.
 * Copy is short, plain and exact, for someone who plays NL2-NL50. Say "solver" or "GTO", never invent statistics, users or testimonials. Empty states say what to do next. No em dashes.
@@ -110,9 +166,43 @@ Ids may contain only letters, digits, `-` and `_`. Never rename kinds or fields:
 * Text from Claude or from storage is never inserted as HTML: use `h()`/`textContent`/`markdown()`.
 * Be honest about limits: EVs postflop come from solved trees with a few bet sizes; preflop frequencies come from self-play training and are noisy for rare lines.
 
+Tests that want dark must choose it (`choose` in `test/theme/dark.cjs`): the app is light by default and ignores the browser's `colorScheme`.
+
 ## Working rules
 
 * Own only your files. If a shared module has a bug or lacks something, make the smallest compatible change and say so in your report; never restyle or rename.
 * `node trainer/dev.mjs 8123` serves `trainer/web` at http://localhost:8123 (no caching; start it if it is not running). Test in a real browser: `NODE_PATH=<folder with playwright>/node_modules node script.cjs` with `require("playwright")`, `chromium.launch()`. Put scripts and screenshots in your own folder under the session's scratch directory, look at screenshots at 390x844 and 1280x800, light and dark, and fix what looks wrong. No console errors.
 * The machine may be busy with solver jobs: one browser at a time, close it when done.
 * Do not commit, push, publish or start agents. Do not touch `bot/`.
+
+## The tutor's plan, quizzes, look back, comparison and memory
+
+`js/tutor-more.js` is the only file `tutor.js` and `tutor-show.js` call for these: `reply(text, chat)` (answers the app gives
+without Claude), `lines(chat)` (memory for the first message), `after(chat)`, `chips(chat, usual, off)`, `MORE_CARDS` (markers).
+`js/tutor-front.js` gives `front({off})`, the sections on the Tutor screen.
+
+* `js/tutor-topics.js`: ideas with their words, lesson and drills. `topicOf(text)`, `topicOfDrill(id)`, `topicOfSpot(attempt | decision)`.
+  A new drill or lesson should be added here, otherwise plan and quiz do not know it.
+* `js/tutor-quiz.js`: `[[quiz topic="turn-barrel"]]`. Questions come from `drills.js`, `grade()` decides, answers go into
+  `sessions/<uid>` with `mode: "quiz"` and `topic`; misses go into `cards`. Claude reacts only as `settings().coach` allows.
+* `js/tutor-spotcard.js`: a decision as a card drawn from a stored record alone (`pack`, `unpack`, `spotCard`, `spotSay`).
+* `js/tutor-plan.js` (pure) and `js/tutor-plan-view.js`: `meta/plan` = `{kind: "plan", plan}`. Steps are ticked from stored results.
+* `js/tutor-review.js`: `openReview(attempts, {title, what})`, `judgeImported(hands)`; the marker `[[moment n="1"]]` is the app's own.
+* `js/tutor-compare.js`: `[[spots]]`, two spots side by side. It names the largest measured gap, not a cause.
+* `js/tutor-memory.js` and `js/tutor-memory-view.js`: `meta/tutor-memory` = `{kind, list: [{id, kind, text, t, n, own}], gone, heard}`,
+  written by code rules, never by Claude; `settings().tutorMemory: false` stops both reading and writing.
+* `js/tutor-check.js`: `faults(text, {given, hole, board})`, checks on Claude's words that need no judgement.
+* `exactness(decision)` in `tutor-facts.js` adds one "How exact" line to the facts of every decision.
+
+Tests: `test/tutor/more.test.mjs`, `test/tutor/situations.test.mjs` (44 teaching situations; `situations.mjs --prompts DIR` and
+`--answers DIR` check real answers), `test/tutor/more.cjs` (browser).
+
+## Play against bots
+
+* `js/playbot.js` holds the words of the table as pure functions: `told(h)` (every action), `since(h, hero)`, `outcome(h, hero, name)`, and `worthALook`, `entered`, `lifetime`.
+* A play session's `play` note is `{n, kind, hands, won, evLost, ungraded, sq}`. `sq` (sum of squared results, bb) is missing in older ones; `lifetime` then assumes 9 bb a hand.
+* `cfg.speed` is `relaxed`, `normal` or `quick`. It changes pauses only, never the solver's thinking time.
+
+## Artwork
+
+* Every picture on the table's cloth takes its colours from the `:is(.felt, ...)` list in `app.css` (`--cloth*`, `--onfelt`) and from `--art-*` (edge, dim, seat, line, alt). Add a new surface to that list; do not colour it by hand.

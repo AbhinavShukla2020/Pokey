@@ -3,6 +3,7 @@
 //   NODE_PATH=<folder with playwright>/node_modules node trainer/test/tutor/browser.cjs [folder for screenshots]
 // REAL=1 uses the real drills.js instead of a small stand-in.
 const { chromium } = require("playwright");
+const theme = require("../theme/dark.cjs");
 const assert = require("node:assert/strict");
 const { fakeClaude, drills, sessions } = require("./fakes.js");
 
@@ -14,6 +15,7 @@ const shots = process.argv[2];
   let failed = 0;
   async function page({ size = [1280, 800], dark, claude = {}, data = {}, stub = process.env.REAL ? "real" : drills, touch } = {}) {
     const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, colorScheme: dark ? "dark" : "light", hasTouch: !!touch });
+    await theme.choose(ctx, dark);
     const p = await ctx.newPage();
     p.bad = [];
     // The test server has no api/, and a missing drills.js is one of the cases.
@@ -287,6 +289,7 @@ const shots = process.argv[2];
     await type(p, "Make me a drill for spots like this");
     await settled(p);
     await p.shot(`tutor-${w}${dark ? "-dark" : ""}`);
+    await theme.sees(p, dark);
   });
 
   await browser.close();

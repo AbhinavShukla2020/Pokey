@@ -3,6 +3,7 @@
 //   NODE_PATH=<folder with playwright>/node_modules node trainer/test/tutor/show.cjs [folder for screenshots]
 // ONLY=word runs the tests whose name has that word.
 const { chromium } = require("playwright");
+const theme = require("../theme/dark.cjs");
 const assert = require("node:assert/strict");
 const { fakeClaude, sessions } = require("./fakes.js");
 
@@ -15,6 +16,7 @@ const shots = process.argv[2];
   async function test(name, { size = [1280, 800], dark, claude = { chars: true, pace: 1 }, data = {}, at = "#home" } = {}, f) {
     if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
     const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, colorScheme: dark ? "dark" : "light", hasTouch: size[0] < 700 });
+    await theme.choose(ctx, dark);
     const p = await ctx.newPage();
     p.bad = [];
     p.on("console", (m) => (m.type() === "error" || /tutor picture/.test(m.text())) && !/Failed to load resource/.test(m.text()) && p.bad.push(m.text()));
@@ -30,6 +32,7 @@ const shots = process.argv[2];
     try {
       await p.goto(URL + at);
       await f(p);
+      await theme.sees(p, dark);
       assert.deepEqual(p.bad, []);
       assert.ok((await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, "sideways scroll");
       console.log("ok   " + name);

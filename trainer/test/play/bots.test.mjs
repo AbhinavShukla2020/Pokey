@@ -91,6 +91,22 @@ test("a stored flop is found in other suits, and grades and ranges come out in t
   bot.gradeFlop(g, x, w, m, NodeView);
   assert.equal(x.state, "graded");
   assert.deepEqual(x.d.freq, root.at(held).freq);
+  // The same flop after slightly bigger raises: bets and values are told in the money that was really bet.
+  const big = deal(Array(6).fill(10000), { deck: stacked(holes, [...flop, null, null]) });
+  for (const t of entry.line) act(big, fromToken(big, t.length > 1 ? "r" + parseFloat(t.slice(1)) * 1.1 : t));
+  const gb = table(big, entry.seats[0]);
+  const mb = bot.matchFlop(big, index);
+  const xb = bot.note(gb, "x");
+  act(big, "x");
+  act(big, "x");
+  bot.gradeFlop(gb, xb, await bot.walkFlop(big, mb, tree), mb, NodeView);
+  const k = xb.d.pot / root.pot;
+  assert.ok(k > 1.08 && k < 1.12);
+  xb.d.acts.forEach((q, i) => {
+    if (q.to && !q.allin) assert.ok(Math.abs(q.to / xb.d.pot - root.acts[i].to / root.pot) < 0.002);
+    if (q.allin) assert.ok(Math.abs(q.to - xb.d.seats[xb.d.hero.seat].stack) < 0.02);
+    assert.ok(Math.abs(xb.d.ev[i] - root.at(held).ev[i] * k) < 0.02);
+  });
   g.known = bot.libraryRanges(w, m);
   const sizes = Object.values(g.known).map((v) => v.length);
   assert.ok(sizes.every((s) => s > 20), String(sizes));
@@ -195,11 +211,33 @@ test("a hand saved as JSON carries on exactly where it was", () => {
   }
 });
 
+test("the player's decisions are noted again when a saved hand is opened", async () => {
+  const r = seeded(77);
+  let n = 0;
+  for (let k = 0; k < 60; k++) {
+    const h = deal(Array.from({ length: 2 + (k % 5) }, () => 2000 + Math.floor(r() * 9000)), { deck: shuffled(r) });
+    const g = table(h, k % h.n);
+    while (!h.done && h.log.length < 14) {
+      const l = legal(h);
+      const x = r();
+      const a = x < 0.3 && l.canRaise ? { to: l.minTo + Math.floor(r() * 0.3 * (l.maxTo - l.minTo)) } : l.toCall ? (x < 0.45 ? "f" : "c") : "x";
+      if (h.toAct === g.hero) g.notes.push(bot.note(g, a.to ? (h.cur ? "r" : "b") + a.to / 100 : a));
+      act(h, a);
+    }
+    const saved = JSON.parse(JSON.stringify(g));
+    const back = bot.renote(saved, g.notes.slice(0, 1).map((x) => x.at));
+    n += back.length;
+    back.forEach((x, i) => assert.equal(x.counted, i === 0));
+    assert.deepEqual(back.map(({ again, counted, ...x }) => x), g.notes);
+  }
+  assert.ok(n > 60);
+});
+
 test("bots beat a caller and a random player", async () => {
   const { match } = await import("./arena.mjs");
   // Longer matches with standard errors: arena.mjs.
   for (const [foe, players] of [["caller", 6], ["random", 2]]) {
-    const m = match(call, { foe, hands: 480, players, ms: 10, seed: 1 });
+    const m = match(call, { foe, hands: 960, players, ms: 10, seed: 1 });
     assert.ok(m.bb100 > 2 * m.error, `${foe}: ${m.bb100} +- ${m.error}`);
   }
 });
