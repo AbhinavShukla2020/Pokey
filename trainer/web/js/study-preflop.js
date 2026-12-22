@@ -16,6 +16,7 @@ import { unit } from "./setup.js";
 import { BORROWED, borrowed } from "./seats.js";
 import { settings } from "./settings.js";
 import { rangeText } from "./rangepicker.js";
+import { ROUGH, clashShare } from "./tutor-facts.js";
 
 // "R" stands for the raise size the solver was trained with at that point.
 const SPOTS = {
@@ -185,7 +186,7 @@ export async function show(el, opt, ctx) {
   };
 
   /** What these answers do not cover, said next to them. */
-  const owned = () => [lent && h("p.notice.lent", BORROWED), odd && h("p.notice.odd-size", odd)];
+  const owned = () => [now && !now.over && trained(now) && clashShare(now) > ROUGH && h("p.notice.rough", "Training seldom got here, so parts of this chart contradict each other. Read it as a rough guide."), lent && h("p.notice.lent", BORROWED), odd && h("p.notice.odd-size", odd)];
 
   function decision(pf, line, follow, done, onQuiz) {
     const names = SEATS[state.players];
@@ -332,6 +333,7 @@ export async function show(el, opt, ctx) {
     pf.seats.forEach((s, i) => i !== pf.seat && !s.folded && pf.log.some((l) => l.seat === i) && facts.push(`${names[i]}'s range so far: ${pct(handsIn(s.reach) / 1326, 1)} of hands: ${rangeText(s.reach.map((x) => (x > 0.3 ? 1 : 0)))}.`));
     if (k !== undefined && pf.grid[k]) facts.push(`The hand in question is ${className(k)}: ` + pf.acts.map((a, i) => `${bareLabel(a)} ${pct(pf.grid[k][i])}`).join(", ") + ".");
     if (lent) facts.push(BORROWED);
+    if (trained(pf) && clashShare(pf) > ROUGH) facts.push("Training seldom got here, so parts of this chart contradict each other. It is a rough guide only.");
     if (odd) facts.push(odd);
     facts.push("Preflop frequencies come from self-play training; small differences are noise.");
     return { kind: "topic", place: { line, stack: state.stack, players: state.players }, title: k === undefined ? title : `${className(k)}: ${title}`, facts, opener: k === undefined ? "What is the idea behind this range?" : `Why is ${className(k)} played this way here?` };

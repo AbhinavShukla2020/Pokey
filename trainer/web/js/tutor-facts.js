@@ -123,6 +123,27 @@ export function clash(pf, k) {
   return null;
 }
 
+/**
+ * How much of the range at a decision clashes that way, 0 to 1. Lines that training seldom reached, such as an open with
+ * four callers, can have an answer for every hand and still be noise as a whole: above ROUGH nobody is graded by them.
+ */
+export const ROUGH = 0.15;
+const rough = new WeakMap();
+export function clashShare(pf) {
+  if (!rough.has(pf)) {
+    const reach = pf.seats[pf.seat].reach;
+    let [all, bad] = [0, 0];
+    pf.grid.forEach((q, k) => {
+      if (!q || !(reach[k] > 0)) return;
+      const w = reach[k] * classSize(k);
+      all += w;
+      if (clash(pf, k) !== null) bad += w;
+    });
+    rough.set(pf, all ? bad / all : 0);
+  }
+  return rough.get(pf);
+}
+
 /** Postflop reach as [combo, weight] pairs for the equity engine. */
 export const pairs = (reach) => {
   const out = [];
