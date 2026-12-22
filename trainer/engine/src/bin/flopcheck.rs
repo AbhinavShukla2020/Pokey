@@ -26,6 +26,19 @@ const SPOTS: &[(&str, &str, [usize; 2], &str)] = &[
     ("limp", "f f f f c x", [0, 1], "9h6c4h"),
 ];
 
+/// Seconds of processor time used by this thread; the wall clock says little on a busy machine.
+fn cpu() -> f64 {
+    #[cfg(target_os = "macos")]
+    {
+        extern "C" {
+            fn clock_gettime_nsec_np(id: u32) -> u64;
+        }
+        return unsafe { clock_gettime_nsec_np(16) } as f64 / 1e9;
+    }
+    #[cfg(not(target_os = "macos"))]
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64()
+}
+
 fn spot(name: &str) -> (Spot, Sizes) {
     let s = SPOTS.iter().find(|s| s.0 == name).expect("no such spot");
     let mut e = Engine::default();
@@ -128,6 +141,7 @@ fn main() {
         let cfg = Config { buckets: num(4, 64.0) as usize, rivers: num(5, 4.0) as usize, ..Default::default() };
         let mut s = LiveSolver::new(sp.clone(), &sizes, &[], cfg).unwrap();
         println!("fast: {:.0} MB, {} buckets, ready in {:.2} s", s.memory() as f32 / 1e6, s.cfg.buckets, t0.elapsed().as_secs_f32());
+        println!("river lines, blocks, regret rows: {:?}", s.layout());
         let _ = secs;
         s.solve(1, Duration::ZERO);
         s
@@ -148,6 +162,21 @@ fn main() {
             }).collect();
             std::fs::write(format!("{}/{}.json", a[4], a[2]), dump(&nodes, [s.ev(0), s.ev(1)], ex).to_string()).unwrap();
         }
+        // Two runs that differ only in the order of the rivers: how much of an answer is chance?
+        "twin" => {
+            let run = |seed: u64| {
+                let cfg = Config { buckets: num(4, 64.0) as usize, rivers: num(5, 3.0) as usize, seed, ..Default::default() };
+                let mut s = LiveSolver::new(sp.clone(), &sizes, &[], cfg).unwrap();
+                let c = cpu();
+                while cpu() - c < num(3, 20.0) {
+                    s.solve(4, Duration::MAX);
+                }
+                s
+            };
+            let (x, y) = (run(1), run(2));
+            let nodes: Vec<Node> = street_paths(&x.root).into_iter().filter_map(|p| x.probe(&p).map(|n| (p, n))).collect();
+            compare(&nodes, &y, pot, true);
+        }
         "cmp" => {
             let v: Value = serde_json::from_slice(&std::fs::read(format!("{}/{}.json", a[6], a[2])).unwrap()).unwrap();
             let (nodes, ev) = undump(&v);
@@ -155,17 +184,23 @@ fn main() {
             let max = num(3, 45.0);
             let mut spent = 0.0;
             for t in [5.0, 10.0, 20.0, 45.0, 90.0, 180.0, 600.0].into_iter().filter(|&t| t <= max) {
-                let t0 = Instant::now();
-                s.solve(u32::MAX, Duration::from_secs_f64(t - spent));
-                spent += t0.elapsed().as_secs_f64();
-                println!("{} at {spent:.1} s: {} iterations, gap {:.3}%, ev {:.1} {:.1} (exact {:.1} {:.1}, off {:.2}% {:.2}% of pot, exact solved to {:.2}%)", a[2], s.iters, s.gap() * 100.0, s.ev(0), s.ev(1), ev[0], ev[1],
+                while spent < t {
+                    let c = cpu();
+                    s.solve(4, Duration::MAX);
+                    spent += cpu() - c;
+                }
+                println!("{} at {spent:.1} s of processor time: {} iterations, gap {:.3}%, ev {:.1} {:.1} (exact {:.1} {:.1}, off {:.2}% {:.2}% of pot, exact solved to {:.2}%)", a[2], s.iters, s.gap() * 100.0, s.ev(0), s.ev(1), ev[0], ev[1],
                     (s.ev(0) - ev[0]) / pot * 100.0, (s.ev(1) - ev[1]) / pot * 100.0, v["exploit"].as_f64().unwrap() * 100.0);
                 compare(&nodes, &s, pot, t == max);
             }
         }
         _ => {
             let mut f = fast(0.0);
-            f.solve(u32::MAX, Duration::from_secs_f64(num(3, 45.0)));
+            let c = cpu();
+            while cpu() - c < num(3, 45.0) {
+                f.solve(4, Duration::MAX);
+            }
+            println!("fast: {} iterations, gap {:.3}%", f.iters, f.gap() * 100.0);
             let run = |lock: Option<usize>| {
                 let t0 = Instant::now();
                 let mut s = Solver::new(sp.clone(), &sizes, &[]).unwrap();

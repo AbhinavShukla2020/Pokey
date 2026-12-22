@@ -1,9 +1,10 @@
 //! Flop solver for small machines: one thread, a phone's memory, no files. Solves the same game as
 //! [`crate::solver::Solver`] with two economies.
 //!
-//! * River hands of nearly equal strength on that very board share one strategy (`buckets` groups
-//!   per player and board). Everything else stays exact: every hand is distinct on the flop and turn,
-//!   and all payoffs, river included, are worked out hand against hand with card removal.
+//! * On the river a hand's strategy depends on its strength against the other range (`buckets` steps),
+//!   the turn card and what kind of river came, instead of its exact cards. Everything else stays
+//!   exact: every hand is distinct on the flop and turn, and all payoffs, river included, are worked
+//!   out hand against hand with card removal.
 //! * Each iteration visits every turn card but only a few rivers for each, dealt from a shuffled
 //!   deck so that all come round equally often.
 //!
@@ -126,16 +127,32 @@ struct Runout {
     hi: [Vec<u16>; 2],
     /// Where the same two cards sit in the other list.
     own: [Vec<u16>; 2],
+    /// By the share of the other range beaten, so that a bucket means the same on every board.
     bucket: [Vec<u8>; 2],
+    /// Which kind of river this is, given the turn. See [`kind`].
+    kind: [u8; 2],
+}
+
+/// Kinds of river told apart by [`kind`].
+const KINDS: usize = 6;
+
+/// Rivers that change a board in the same way: a flush card, a pair, or by the number
+/// of higher cards on the board.
+fn kind(before: &[Card], c: Card) -> u8 {
+    let ranks = || before.iter().map(|&x| rank(x));
+    if before.iter().filter(|&&x| suit(x) == suit(c)).count() >= 2 {
+        0
+    } else if ranks().any(|r| r == rank(c)) {
+        1
+    } else {
+        2 + ranks().filter(|&r| r > rank(c)).count().min(3) as u8
+    }
 }
 
 struct River {
     card: Card,
     /// Suit swaps that turn this card into others that need no work of their own.
     eq: Vec<usize>,
-    /// Regrets; empty until first dealt.
-    regret: Vec<f32>,
-    visits: u32,
 }
 
 struct TurnCard {
@@ -143,6 +160,8 @@ struct TurnCard {
     eq: Vec<usize>,
     regret: Vec<f32>,
     rivers: Vec<River>,
+    /// Regrets shared by all rivers of a kind (empty until one is dealt), and their visits.
+    shared: Vec<(Vec<f32>, u32)>,
     /// Shuffled deck of rivers and the place in it.
     deck: Vec<u8>,
     next: usize,
@@ -161,7 +180,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { buckets: 64, rivers: 4, budget: 200_000_000, seed: 1 }
+        Config { buckets: 64, rivers: 3, budget: 200_000_000, seed: 1 }
     }
 }
 
@@ -271,7 +290,13 @@ impl Street {
             let n = if d.player == p { nh } else { no };
             let na = d.kids.len();
             matching(&src[d.at..d.at + na * n], n, &mut sig[d.at..d.at + na * n]);
-            let real = real.and_then(|r| r.get(&d.at)).copied();
+            // Lean a little towards an action really seen, so that replies to it are learned.
+            if let Some(r) = real.and_then(|r| r.get(&d.at)).filter(|_| d.player != p) {
+                for a in 0..na {
+                    let e = if a == *r { TREMBLE } else { 0.0 };
+                    sig[d.at + a * n..][..n].iter_mut().for_each(|x| *x = *x * (1.0 - TREMBLE) + e);
+                }
+            }
             for (a, &(s, _)) in d.kids.iter().enumerate() {
                 let (lo, hi) = reach.split_at_mut(s * no);
                 let (from, to) = (&lo[d.slot * no..][..no], &mut hi[..no]);
@@ -279,9 +304,8 @@ impl Street {
                     to.copy_from_slice(from);
                 } else {
                     let g = &sig[d.at + a * no..][..no];
-                    let (k, e) = real.map_or((1.0, 0.0), |r| (1.0 - TREMBLE, if r == a { TREMBLE } else { 0.0 }));
                     for i in 0..no {
-                        to[i] = from[i] * (g[i] * k + e);
+                        to[i] = from[i] * g[i];
                     }
                 }
             }
@@ -333,7 +357,7 @@ impl Street {
 }
 
 impl Runout {
-    fn new(hands: &[Vec<Hand>; 2], board: u64, buckets: usize) -> Runout {
+    fn new(hands: &[Vec<Hand>; 2], board: u64, buckets: usize, kind: [u8; 2]) -> Runout {
         let list = [0, 1].map(|p| {
             let mut v: Vec<(u32, u16)> = hands[p]
                 .iter()
@@ -362,26 +386,12 @@ impl Runout {
                 lo.push(j as u16);
                 hi.push(k as u16);
             }
-            // Groups of equal strength are never split. If there are too many, merge neighbours,
-            // evenly by a mix of the weight held and the number of groups.
-            let kinds = 1 + me.windows(2).filter(|w| w[0].0 != w[1].0).count();
-            let total: f32 = me.iter().map(|x| hands[p][x.1 as usize].w).sum::<f32>().max(1e-9);
-            let mut bucket = vec![0u8; me.len()];
-            let (mut i, mut g, mut acc) = (0, 0, 0.0f32);
-            while i < me.len() {
-                let end = i + me[i..].iter().take_while(|x| x.0 == me[i].0).count();
-                let w: f32 = me[i..end].iter().map(|x| hands[p][x.1 as usize].w).sum();
-                let b = if kinds <= buckets {
-                    g
-                } else {
-                    let q = 0.5 * (acc + w * 0.5) / total + 0.5 * (g as f32 + 0.5) / kinds as f32;
-                    ((q * buckets as f32) as usize).min(buckets - 1)
-                };
-                bucket[i..end].fill(b as u8);
-                acc += w;
-                g += 1;
-                i = end;
-            }
+            let mut sum = vec![0.0f32];
+            foe.iter().for_each(|x| sum.push(sum[sum.len() - 1] + hands[1 - p][x.1 as usize].w));
+            let all = sum[foe.len()].max(1e-9);
+            let bucket = lo.iter().zip(&hi).map(|(&l, &h): (&u16, &u16)| {
+                (((sum[l as usize] + sum[h as usize]) / 2.0 / all * buckets as f32) as usize).min(buckets - 1) as u8
+            }).collect();
             (lo, hi, bucket)
         };
         let (a, b) = (side(0), side(1));
@@ -392,6 +402,7 @@ impl Runout {
             lo: [a.0, b.0],
             hi: [a.1, b.1],
             bucket: [a.2, b.2],
+            kind,
         }
     }
 }
@@ -403,60 +414,78 @@ fn add(a: &mut V, b: &V) {
     }
 }
 
+/// The opponent's reach, in total and by card held (64 long so that no bounds need checking).
+struct Mass {
+    all: V,
+    by: [V; 64],
+}
+
+impl Mass {
+    fn new(co: &[[u8; 2]], x: &[V]) -> Mass {
+        let mut m = Mass { all: ZERO, by: [ZERO; 64] };
+        for (c, x) in co.iter().zip(x) {
+            add(&mut m.all, x);
+            add(&mut m.by[c[0] as usize & 63], x);
+            add(&mut m.by[c[1] as usize & 63], x);
+        }
+        m
+    }
+}
+
 /// Values of a river ending for each of `p`'s hands. `x` is the opponent's reach, weakest first.
-fn ending(b: &Runout, p: usize, x: &[V], tip: &Tip, out: &mut [V]) {
+fn ending(b: &Runout, p: usize, x: &[V], mass: &Mass, tip: &Tip, out: &mut [V]) {
     let (cp, co) = (&b.cards[p][..], &b.cards[1 - p][..]);
-    let (n, m) = (cp.len(), co.len());
-    let x = &x[..m];
+    let n = cp.len();
+    let x = &x[..co.len()];
     let out = &mut out[..n];
     let own = &b.own[p][..n];
-    // Indexed by card; 64 long so that no bounds need checking.
-    let mut all = ZERO;
-    let mut by = [ZERO; 64];
-    for j in 0..m {
-        let c = co[j];
-        add(&mut all, &x[j]);
-        add(&mut by[c[0] as usize & 63], &x[j]);
-        add(&mut by[c[1] as usize & 63], &x[j]);
-    }
+    let Mass { all, by } = mass;
+    let held = |i: usize| if own[i] == NONE { &ZERO } else { &x[own[i] as usize] };
     match tip {
         Tip::Fold(pay) => {
             let pay = &pay[p];
             for i in 0..n {
-                let (u, v) = (&by[cp[i][0] as usize & 63], &by[cp[i][1] as usize & 63]);
-                let o = if own[i] == NONE { &ZERO } else { &x[own[i] as usize] };
+                let (u, v, o) = (&by[cp[i][0] as usize & 63], &by[cp[i][1] as usize & 63], held(i));
                 for l in 0..W {
                     out[i][l] = pay[l] * (all[l] - u[l] - v[l] + o[l]);
                 }
             }
         }
         Tip::Show(half, put) => {
-            // Weight beaten plus weight beaten or tied: each unit is worth half the pot.
+            // Weight beaten plus weight beaten or tied: each unit is worth half the pot. Hands of one
+            // strength are priced once before the equal hands opposite are added, and once after.
             let mut z = ZERO;
             let mut zy = [ZERO; 64];
             let (lo, hi) = (&b.lo[p][..n], &b.hi[p][..n]);
-            let (mut j, mut k) = (0, 0);
-            for i in 0..n {
+            let (mut i, mut j) = (0, 0);
+            while i < n {
                 while j < lo[i] as usize {
-                    let c = co[j];
                     add(&mut z, &x[j]);
-                    add(&mut zy[c[0] as usize & 63], &x[j]);
-                    add(&mut zy[c[1] as usize & 63], &x[j]);
+                    add(&mut zy[co[j][0] as usize & 63], &x[j]);
+                    add(&mut zy[co[j][1] as usize & 63], &x[j]);
                     j += 1;
                 }
-                while k < hi[i] as usize {
-                    let c = co[k];
-                    add(&mut z, &x[k]);
-                    add(&mut zy[c[0] as usize & 63], &x[k]);
-                    add(&mut zy[c[1] as usize & 63], &x[k]);
-                    k += 1;
+                let end = i + (i..n).take_while(|&k| (lo[k], hi[k]) == (lo[i], hi[i])).count();
+                for i in i..end {
+                    let (c, d) = (cp[i][0] as usize & 63, cp[i][1] as usize & 63);
+                    let (u, v, s, t, o) = (&zy[c], &zy[d], &by[c], &by[d], held(i));
+                    for l in 0..W {
+                        out[i][l] = half[l] * (z[l] - u[l] - v[l]) - put[l] * (all[l] - s[l] - t[l] + o[l]);
+                    }
                 }
-                let (c, d) = (cp[i][0] as usize & 63, cp[i][1] as usize & 63);
-                let o = if own[i] == NONE { &ZERO } else { &x[own[i] as usize] };
-                let (u, v, s, t) = (&zy[c], &zy[d], &by[c], &by[d]);
-                for l in 0..W {
-                    out[i][l] = half[l] * (z[l] - u[l] - v[l] + o[l]) - put[l] * (all[l] - s[l] - t[l] + o[l]);
+                while j < hi[i] as usize {
+                    add(&mut z, &x[j]);
+                    add(&mut zy[co[j][0] as usize & 63], &x[j]);
+                    add(&mut zy[co[j][1] as usize & 63], &x[j]);
+                    j += 1;
                 }
+                for i in i..end {
+                    let (u, v, o) = (&zy[cp[i][0] as usize & 63], &zy[cp[i][1] as usize & 63], held(i));
+                    for l in 0..W {
+                        out[i][l] += half[l] * (z[l] - u[l] - v[l] + o[l]);
+                    }
+                }
+                i = end;
             }
         }
         Tip::Node => unreachable!(),
@@ -470,7 +499,7 @@ impl Block {
         let (n, m) = (b.ord[p].len(), b.ord[1 - p].len());
         let Tmp { r, x, f, s, v, .. } = t;
         if let Some((half, put)) = self.show {
-            return ending(b, p, r, &Tip::Show(half, put), v);
+            return ending(b, p, r, &Mass::new(&b.cards[1 - p], r), &Tip::Show(half, put), v);
         }
         let (bp, bo) = (&b.bucket[p][..n], &b.bucket[1 - p][..m]);
         f[..nb].fill([1.0; W]);
@@ -508,8 +537,13 @@ impl Block {
             }
         }
         for d in self.turns.iter().rev() {
+            let mut mass = None;
             for (s, tip) in &d.kids {
-                if !matches!(tip, Tip::Node) {
+                if matches!(tip, Tip::Node) {
+                    continue;
+                }
+                // The opponent's reach is the same whatever we do.
+                if mass.is_none() || d.player != p {
                     let f = &f[s * nb..][..nb];
                     for j in 0..m {
                         let g = &f[bo[j] as usize];
@@ -517,8 +551,9 @@ impl Block {
                             x[j][l] = r[j][l] * g[l];
                         }
                     }
-                    ending(b, p, &x[..m], tip, &mut v[s * n..][..n]);
+                    mass = Some(Mass::new(&b.cards[1 - p], &x[..m]));
                 }
+                ending(b, p, &x[..m], mass.as_ref().unwrap(), tip, &mut v[s * n..][..n]);
             }
             let (head, tail) = v.split_at_mut((d.slot + 1) * n);
             let out = &mut head[d.slot * n..];
@@ -738,16 +773,15 @@ impl LiveSolver {
             .into_iter()
             .map(|(c, eq)| {
                 let fix: Vec<_> = sym.iter().copied().filter(|s| swap(c, s.1) == c).collect();
-                let rivers: Vec<River> = reps(dead | bit(c), &fix).into_iter().map(|(card, eq)| River { card, eq, regret: vec![], visits: 0 }).collect();
+                let rivers: Vec<River> = reps(dead | bit(c), &fix).into_iter().map(|(card, eq)| River { card, eq }).collect();
                 let mut deck: Vec<u8> = (0..rivers.len() as u8).collect();
                 let n = deck.len();
                 rng.partial_shuffle(&mut deck, n);
-                TurnCard { card: c, eq, regret: vec![0.0; used[1]], rivers, deck, next: 0 }
+                TurnCard { card: c, eq, regret: vec![0.0; used[1]], rivers, shared: vec![(vec![], 0); KINDS], deck, next: 0 }
             })
             .collect();
-        let boards: usize = cards.iter().map(|c| c.rivers.len()).sum();
         let mut cfg = cfg;
-        let each = (boards * river_size * W * 4).max(1);
+        let each = (cards.len() * KINDS * river_size * W * 4).max(1);
         cfg.buckets = cfg.buckets.min(cfg.budget / each).clamp(8, 250);
         let avg = vec![0.0; used[0]];
         let leaf = [0, 1].map(|p| vec![0.0; route.len() * hands[p].len()]);
@@ -797,10 +831,15 @@ impl LiveSolver {
         })
     }
 
+    /// Shapes worked with, for measurements: river blocks and vectors of regrets per board and bucket.
+    pub fn layout(&self) -> (usize, usize, usize) {
+        (self.tips.len(), self.blocks.len(), self.river_size)
+    }
+
     /// Memory needed once every board has been seen, in bytes.
     pub fn memory(&self) -> usize {
         let boards: usize = self.cards.iter().map(|c| c.rivers.len()).sum();
-        boards * self.river_size * self.cfg.buckets * W * 4
+        self.cards.len() * KINDS * self.river_size * self.cfg.buckets * W * 4
             + self.cards.len() * self.turn.size * 4
             + 1176.min(boards) * (self.hands[0].len() + self.hands[1].len()) * 11
             + (self.flop.slots + 3 * self.turn.slots) * self.hands[0].len().max(self.hands[1].len()) * 4
@@ -815,7 +854,9 @@ impl LiveSolver {
             }
             for c in &mut self.cards {
                 for _ in 0..self.cfg.rivers.min(c.deck.len()) {
-                    c.rivers[c.deck[c.next] as usize].visits += 1;
+                    let r = c.rivers[c.deck[c.next] as usize].card;
+                    let k = self.runouts[c.card.min(r) as usize * 52 + c.card.max(r) as usize].as_ref().map_or(0, |b| b.kind[(c.card > r) as usize]);
+                    c.shared[k as usize].1 += 1;
                     c.next += 1;
                     if c.next == c.deck.len() {
                         c.next = 0;
@@ -838,7 +879,8 @@ impl LiveSolver {
         let (nh, no) = (self.hands[p].len(), self.hands[o].len());
         let nb = self.cfg.buckets;
         let n = self.iters as f32;
-        let gam = (n / (n + 1.0)).powi(3);
+        // Early play is poor, and the value of a line lasts longer than the play: forget it quickly.
+        let gam = (n / (n + 1.0)).powi(6);
         self.hands[o].iter().zip(&mut t.fr).for_each(|(h, r)| *r = h.w);
         self.flop.down(p, no, nh, &self.regret, &mut t.fs, &mut t.fr, Some(&self.real));
         for d in self.flop.decs.iter().filter(|d| d.player == o) {
@@ -876,16 +918,20 @@ impl LiveSolver {
             t.cnt[..nh].fill(0.0);
             for j in 0..k.min(c.deck.len()) {
                 let ri = c.deck[(c.next + j) % c.deck.len()] as usize;
-                let rv = &mut c.rivers[ri];
+                let rv = &c.rivers[ri];
                 let (x, y) = (c.card.min(rv.card) as usize, c.card.max(rv.card) as usize);
                 let dead = mask(&self.spot.board) | bit(c.card) | bit(rv.card);
-                let b = self.runouts[x * 52 + y].get_or_insert_with(|| Box::new(Runout::new(&self.hands, dead, nb)));
-                if rv.regret.is_empty() {
-                    rv.regret = vec![0.0; self.river_size * nb * W];
+                let b = self.runouts[x * 52 + y].get_or_insert_with(|| Box::new(Runout::new(&self.hands, dead, nb, {
+                    let on = |c: usize| [&self.spot.board[..], &[c as u8]].concat();
+                    [kind(&on(x), y as u8), kind(&on(y), x as u8)]
+                })));
+                let sh = &mut c.shared[b.kind[(c.card > rv.card) as usize] as usize];
+                if sh.0.is_empty() {
+                    sh.0 = vec![0.0; self.river_size * nb * W];
                 }
                 // Safety: any four-byte-aligned run of floats is a run of float arrays.
-                let reg = unsafe { std::slice::from_raw_parts_mut(rv.regret.as_mut_ptr() as *mut V, rv.regret.len() / W) };
-                let f = fade(rv.visits);
+                let reg = unsafe { std::slice::from_raw_parts_mut(sh.0.as_mut_ptr() as *mut V, sh.0.len() / W) };
+                let f = fade(sh.1);
                 let (op, oo) = (&b.ord[p], &b.ord[o]);
                 t.one.clear();
                 t.one.extend(op.iter().map(|&i| self.hands[p][i as usize].w));
@@ -1040,5 +1086,100 @@ impl LiveSolver {
             })
             .collect();
         Some(Probe { player: p, acts: n.acts.clone(), put: n.put, before: 0, hands })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::Rake;
+
+    fn spot(board: &str, r0: &str, r1: &str, pot: i32, stack: i32) -> Spot {
+        Spot {
+            board: parse_cards(board).unwrap(),
+            pot,
+            stacks: [stack; 2],
+            bets: [0; 2],
+            to_act: 0,
+            raises: 0,
+            ranges: [parse_range(r0).unwrap(), parse_range(r1).unwrap()],
+            rake: Rake::MICRO,
+        }
+    }
+
+    /// Eight rivers priced at once agree with the exact solver's one at a time.
+    #[test]
+    fn endings_match_the_exact_solver() {
+        let sp = spot("Th9h4c", "22+,A2s+,KTo+,QTs+,87s,76s", "55+,A8s+,AJo+,KQs,JTs,T9s,43s", 600, 1500);
+        let (hands, same, _) = deal_hands(&sp).unwrap();
+        let mut rng = Rng::new(3);
+        for run in ["2d7s", "4h4d", "Jh8h", "AcKc"] {
+            let bd = mask(&sp.board) | mask(&parse_cards(run).unwrap());
+            let b = Runout::new(&hands, bd, 64, [0; 2]);
+            for p in 0..2 {
+                let o = 1 - p;
+                let opp: Vec<f32> = hands[o].iter().map(|h| if bd & (bit(h.a) | bit(h.b)) == 0 { rng.f32() } else { 0.0 }).collect();
+                let x: Vec<V> = b.ord[o].iter().map(|&i| [opp[i as usize]; W]).collect();
+                let mut out = vec![ZERO; b.ord[p].len()];
+                let mass = Mass::new(&b.cards[o], &x);
+                ending(&b, p, &x, &mass, &Tip::Show([450.0; W], [170.0; W]), &mut out);
+                let sorted = |p: usize| {
+                    let mut v: Vec<(u32, u16)> = b.ord[p].iter().map(|&i| (eval(bd | bit(hands[p][i as usize].a) | bit(hands[p][i as usize].b)), i)).collect();
+                    v.sort_unstable();
+                    v
+                };
+                let want = showdown(&hands[p], &hands[o], &sorted(p), &sorted(o), &same[p], &opp, 730.0, 280.0, -170.0);
+                for (v, &i) in out.iter().zip(&b.ord[p]) {
+                    assert!((v[5] - want[i as usize]).abs() < 0.1, "{} {}", v[5], want[i as usize]);
+                }
+                ending(&b, p, &x, &mass, &Tip::Fold([[-50.0; W]; 2]), &mut out);
+                let want = compat(&hands[p], &hands[o], &same[p], &opp);
+                for (v, &i) in out.iter().zip(&b.ord[p]) {
+                    assert!((v[2] + 50.0 * want[i as usize]).abs() < 0.1);
+                }
+            }
+        }
+    }
+
+    /// Same values and nearly the same play as the exact solver, on boards with and without
+    /// interchangeable suits.
+    #[test]
+    fn close_to_exact() {
+        for board in ["Kd8c5h", "Td9d4h", "9d6d2d"] {
+            let sp = spot(board, "99+,AJs+,KQs,76s", "88+,ATs+,AQo,KQs,JTs", 2000, 5000);
+            let sizes = Sizes { bet: [vec![0.5], vec![0.6], vec![0.75]], raise: [vec![], vec![], vec![]], allin_spr: 1.0, max_raises: 1 };
+            let mut e = Solver::new(sp.clone(), &sizes, &[]).unwrap();
+            let ex = e.solve(150, Duration::from_secs(120), 0.002);
+            let mut s = LiveSolver::new(sp, &sizes, &[], Config::default()).unwrap();
+            s.solve(400, Duration::MAX);
+            assert!(s.memory() < 60_000_000);
+            for p in 0..2 {
+                assert!((s.ev(p) - e.ev(p)).abs() < 14.0, "{board}: {} {} (exact to {ex})", s.ev(p), e.ev(p));
+            }
+            let (x, y) = (e.probe(&[]).unwrap(), s.probe(&[]).unwrap());
+            assert_eq!((x.acts, x.hands.len()), (y.acts, y.hands.len()));
+            let loss: f32 = x.hands.iter().zip(&y.hands).map(|(x, y)| {
+                let best = x.values.iter().copied().fold(f32::MIN, f32::max);
+                x.reach * y.strategy.iter().zip(&x.values).map(|(s, v)| s * (best - v)).sum::<f32>()
+            }).sum::<f32>() / x.hands.iter().map(|h| h.reach).sum::<f32>();
+            assert!(loss < 6.0, "{board}: the play loses {loss} chips in a 2000 pot");
+        }
+    }
+
+    /// Spots that begin facing a bet, and bets of an odd size that were really made.
+    #[test]
+    fn starts_facing_a_bet() {
+        let mut sp = spot("Kd8c5h", "99+,AJs+,KQs,76s", "88+,ATs+,AQo,KQs,JTs", 1000, 5000);
+        sp.bets = [400, 0];
+        sp.stacks = [4600, 5000];
+        sp.to_act = 1;
+        sp.raises = 1;
+        let mut s = LiveSolver::new(sp, &Sizes::default(), &[Act::To(1555)], Config::default()).unwrap();
+        s.solve(30, Duration::MAX);
+        let r = s.probe(&[]).unwrap();
+        assert_eq!((r.player, r.acts[0]), (1, Act::Fold));
+        let i = r.acts.iter().position(|&a| a == Act::To(1555)).unwrap();
+        assert!(s.probe(&[i]).unwrap().hands.iter().all(|h| h.values.iter().all(|v| v.is_finite())));
+        assert!(s.probe(&[0]).is_none());
     }
 }
