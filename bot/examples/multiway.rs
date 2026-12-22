@@ -142,7 +142,7 @@ fn main() {
             for street in list(5, "2,1") {
                 for k in list(4, "3,4").into_iter().map(|k| k as usize) {
                     let efforts: Vec<&str> = a.get(6).map_or("10c,40c,160c", |x| x).split(',').collect();
-                    let mut sums = vec![[0.0; 5]; efforts.len()];
+                    let mut sums = vec![[0.0; 6]; efforts.len()];
                     let mut r = Rng::new(street as u64 * 100 + k as u64);
                     for i in 0..n {
                         let mut deck: Vec<u8> = (0..52).collect();
@@ -156,13 +156,12 @@ fn main() {
                             let m = Multi::new(s, board, &ranges, Rake::MICRO, &[]).unwrap();
                             let cpu = effort_name.strip_suffix('c').map(|x| x.parse::<f64>().unwrap());
                             if let Some(cpu) = cpu {
+                                // Find the speed on a throwaway copy, then solve in one go.
+                                let trial = Multi::new(s, board, &ranges, Rake::MICRO, &[]).unwrap();
                                 let start = cpu_seconds();
-                                for seed in 1.. {
-                                    m.solve(&bk, m.iterations() + 1000, Duration::from_secs(600), seed);
-                                    if cpu_seconds() - start > cpu {
-                                        break;
-                                    }
-                                }
+                                trial.solve(&bk, 2000, Duration::from_secs(600), 1);
+                                let each = (cpu_seconds() - start) / 2000.0;
+                                m.solve(&bk, ((cpu / each) as u32).max(1000), Duration::from_secs(3600), 1);
                             } else {
                                 m.solve(&bk, effort_name.parse().unwrap(), Duration::from_secs(3600), 1);
                             }
@@ -170,13 +169,13 @@ fn main() {
                             let took = t.elapsed();
                             let g: Vec<_> = (0..k).map(|p| m.gain(&bk, p, effort, 9)).collect();
                             let mean = |f: &dyn Fn(&pokey_bot::multi::Gain) -> f64| g.iter().map(f).sum::<f64>() / k as f64;
-                            let x = [mean(&|g| g.total / s.pot() as f64 * 100.0), mean(&|g| g.street / s.pot() as f64 * 100.0), mean(&|g| g.unknown * 100.0), took.as_secs_f64(), g.iter().map(|g| g.total / s.pot() as f64 * 100.0).fold(f64::MIN, f64::max)];
-                            (0..5).for_each(|i| sums[j][i] += x[i] / n as f64);
-                            println!("street {street}, {k} players {} spr {:.1}: {its} its in {took:.1?}, gain {:.2}% of pot (worst player {:.2}%; {:.2}% on this street alone), {:.1}% unknown, {} blocks", cards_name(board), (stack - put) as f32 / s.pot() as f32, x[0], x[4], x[1], x[2], m.blocks());
+                            let x = [mean(&|g| g.total / s.pot() as f64 * 100.0), mean(&|g| g.street / s.pot() as f64 * 100.0), mean(&|g| g.unknown * 100.0), took.as_secs_f64(), g.iter().map(|g| g.total / s.pot() as f64 * 100.0).fold(f64::MIN, f64::max), mean(&|g| g.shared / s.pot() as f64 * 100.0)];
+                            (0..6).for_each(|i| sums[j][i] += x[i] / n as f64);
+                            println!("street {street}, {k} players {} spr {:.1}: {its} its in {took:.1?}, gain {:.2}% of pot (worst player {:.2}%; grouping hands as we do {:.2}%; {:.2}% on this street alone), {:.1}% unknown, {} blocks", cards_name(board), (stack - put) as f32 / s.pot() as f32, x[0], x[4], x[5], x[1], x[2], m.blocks());
                         }
                     }
                     for (e, x) in efforts.iter().zip(sums) {
-                        println!("== street {street}, {k} players, {n} spots, effort {e} ({:.1} s): gain {:.2}% of pot (worst player {:.2}%; {:.2}% on this street alone), {:.1}% unknown", x[3], x[0], x[4], x[1], x[2]);
+                        println!("== street {street}, {k} players, {n} spots, effort {e} ({:.1} s): gain {:.2}% of pot (worst player {:.2}%; grouping hands as we do {:.2}%; {:.2}% on this street alone), {:.1}% unknown", x[3], x[0], x[4], x[5], x[1], x[2]);
                     }
                 }
             }
