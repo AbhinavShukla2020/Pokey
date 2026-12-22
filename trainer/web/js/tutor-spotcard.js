@@ -1,0 +1,110 @@
+// One decision as a card in a chat, drawn from a small plain record alone, so that a stored chat shows the same
+// hand years later without asking the solver again. Used by quizzes and by the look back at a run.
+import { h, bb, pct } from "./util.js";
+import { STREETS, actColor, actLabel, attempt, GRADES, grade, isAggro, readAct } from "./model.js";
+import { prettyAll, read } from "./cards.js";
+import { cardRow, toldActs } from "./table.js";
+import { settings } from "./settings.js";
+
+/** The icons live with the app's frame, which this file must not start by itself (tests draw cards without a page). */
+let app = null;
+function icon(name) {
+  if (app) return app.icon(name);
+  const el = h("i.ico", { "aria-hidden": "true" });
+  import("./app.js").then((m) => ((app = m), el.replaceWith(m.icon(name))), () => {});
+  return el;
+}
+const r4 = (x) => Math.round(x * 1e4) / 1e4;
+const low = (t) => t[0].toLowerCase() + t.slice(1);
+const top = (q) => q.indexOf(Math.max(...q));
+
+/**
+ * A decision as plain data: an attempt (model.js) without its choice, plus what the card shows.
+ *   fr, ev exact shares and values, call to call, st the player's stack, h the story, x how far the solve is from perfect
+ */
+export function pack(d) {
+  const { a, g, l, t, ...rest } = attempt(d, top(d.freq));
+  return { ...rest, t, fr: d.freq.map(r4), ev: d.ev && d.ev.map(r4), call: d.toCall || 0, st: d.seats[d.hero.seat].stack, h: d.history.filter((x) => !/ folds$/.test(x)).slice(-14), x: d.view?.exploit ?? null, src: d.view?.source || (d.street ? "" : "chart") };
+}
+/** Enough of a decision for grade() and labels. */
+export const thin = (q) => ({ freq: q.fr, ev: q.ev || null, pot: q.pot, street: q.s, acts: q.acts.map(readAct) });
+/** A stored answer keeps the grade it was given; its rounded shares could tip a close one over. */
+export const gradeOf = (q, i) => (q.was && q.was.a === i && GRADES[q.was.g] ? { grade: q.was.g, loss: q.was.l, share: q.was.l === null ? null : q.was.l / q.pot, score: GRADES[q.was.g].score } : grade(thin(q), i));
+/** A stored answer (model.js attempt) as a card's record. What it never kept, such as the betting, stays unknown. */
+export const unpack = (a) => ({ t: a.t, k: a.k, d: a.d, s: a.s || 0, c: a.c, b: a.b || [], p: a.p, acts: a.acts, f: a.f, e: a.e, fr: (a.f || []).map((x) => x / 100), ev: a.e || null, pot: a.pot, n: a.n || "A hand", was: { a: a.a, g: a.g, l: num(a.l) ? a.l : null }, ...(a.h && { h: a.h }), ...(a.src && { src: a.src, x: a.x ?? null }) });
+/** The stored form of an answer to it, as every other answer is stored. */
+export function answered(q, i, now = Date.now()) {
+  const g = gradeOf(q, i);
+  return { t: now, k: q.k, d: q.d, s: q.s, c: q.c, b: q.b, p: q.p, a: i, acts: q.acts, f: q.f, e: q.e, g: g.grade, l: g.loss === null ? null : Math.round(g.loss * 1000) / 1000, pot: q.pot, n: q.n };
+}
+const num = (x) => typeof x === "number" && Number.isFinite(x);
+const cards = (l, n) => Array.isArray(l) && l.length <= n && l.every((c) => Number.isInteger(c) && c >= 0 && c < 52);
+/** Storage may hold anything; only a whole record is drawn. */
+export const sound = (q) => !!q && cards(q.c, 2) && q.c.length === 2 && cards(q.b, 5) && Array.isArray(q.acts) && q.acts.length > 0 && q.acts.every((a) => typeof a === "string" && /^[fxcbr]/.test(a))
+  && Array.isArray(q.fr) && q.fr.length === q.acts.length && q.fr.every(num) && (!q.ev || (Array.isArray(q.ev) && q.ev.length === q.acts.length && q.ev.every(num))) && num(q.pot) && num(q.s) && q.s >= 0 && q.s < 4;
+
+export const labels = (q) => q.acts.map((a) => actLabel(readAct(a), { pot: q.s ? q.pot : undefined }));
+/** "I bet 75%", "I fold": the answer in the player's mouth. */
+export function saying(q, i) {
+  const a = readAct(q.acts[i]);
+  const t = low(labels(q)[i]);
+  return `I ${a.allin && isAggro(a) ? "go all-in" : t}.`;
+}
+/** How exact the numbers are, for the player. */
+export function exactWords(q) {
+  if (!q.s) return "From the preflop charts, which come from self-play: read 60% as mostly.";
+  if (!q.src) return "Two players, solved for a few bet sizes.";
+  return `${q.src === "library" ? "A stored solution" : "Solved on this device"} for two players${num(q.x) ? `, within ${pct(q.x, 1)} of the pot of perfect play` : ""} for its bet sizes.`;
+}
+/** "Mistake. Costs 0.42 bb, 4.1% of the pot" */
+export function costWords(q, i) {
+  const g = gradeOf(q, i);
+  if (g.loss === null) return `The solver does this ${q.fr[i] < 0.005 ? "almost never" : pct(q.fr[i]) + " of the time"}`;
+  if (g.loss < 0.005) return "No value lost";
+  if (g.score === 100) return g.share < 0.005 ? `Too close to matter: ${g.loss.toFixed(2)} bb` : `The solver plays this too, ${pct(q.fr[i])} of the time. It is worth ${g.loss.toFixed(2)} bb less`;
+  return `Costs ${g.loss.toFixed(2)} bb, ${pct(g.loss / q.pot, g.loss / q.pot < 0.1 ? 1 : 0)} of the pot`;
+}
+/** Everything known about it in one line, for Claude. Without `i` the question is still open and nothing is given away. */
+export function spotSay(q, i) {
+  const l = labels(q);
+  const base = `${q.n}, ${STREETS[q.s].toLowerCase()}: the player holds ${prettyAll(q.c)}${q.b.length ? ` on ${prettyAll(q.b)} (${read(q.c, q.b).label})` : ""} in ${q.p}, pot ${bb(q.pot)} bb${q.call > 0 ? `, ${bb(q.call)} to call` : ""}`;
+  if (i === undefined || i === null) return `${base}. Options: ${l.join(", ")}`;
+  const g = gradeOf(q, i);
+  return `${base}. The player chose ${low(l[i])}. Solver: ${l.map((x, k) => `${x} ${pct(q.fr[k])}${q.ev ? ` (EV ${q.ev[k].toFixed(2)} bb)` : ""}`).join(", ")}. Grade: ${GRADES[g.grade].label}${g.loss >= 0.005 ? `, ${g.loss.toFixed(2)} bb lost` : ""}`;
+}
+
+/** What happened, a line per street, in words. */
+export function story(q) {
+  if (!Array.isArray(q.h)) return null;
+  const rows = [{ name: "Preflop", xs: [] }];
+  for (const t of q.h.map(String)) {
+    const m = /^(Flop|Turn|River)\b/.exec(t);
+    m ? rows.push({ name: m[1], xs: [] }) : rows.at(-1).xs.push(t.replace(/(\d)$/, "$1 bb"));
+  }
+  const l = rows.filter((x) => x.xs.length);
+  return l.length ? h("dl.tm-story", l.map((x) => [h("dt", x.name), h("dd", x.xs.join(", "))])) : h("p.tm-story.soft", "Everyone folds to you.");
+}
+
+/**
+ * The card. `chosen` null: the options are buttons and onPick(i) is called; otherwise the solver's shares are shown.
+ * `foot` goes below, `more` between the verdict and the foot.
+ */
+export function spotCard(q, { title, chosen = null, onPick, more, foot, kind = "quiz" } = {}) {
+  const acts = q.acts.map(readAct);
+  const l = labels(q);
+  const done = chosen !== null && chosen !== undefined && acts[chosen];
+  const g = done && gradeOf(q, chosen);
+  const tone = !g ? "" : g.score === 100 ? "ok" : g.score >= 60 ? "warn" : "bad";
+  const best = top(q.fr);
+  return h("figure.tv.tm-card", { class: "is-" + kind },
+    h("div.tv-head", h("div.tv-names", h("b.tv-title", title || q.n), h("span.tv-sub", title ? q.n : `${STREETS[q.s]}, you are in ${q.p}`))),
+    h("div.tm-hand", h("div", h("small", `You, ${q.p}`), cardRow(q.c, { small: true })), q.b.length > 0 && h("div", h("small", STREETS[q.s]), cardRow(q.b, { small: true })),
+      h("dl.tm-figs", h("div", h("dt", "Pot"), h("dd", `${bb(q.pot)} bb`)), q.call > 0 ? h("div", h("dt", "To call"), h("dd", `${bb(q.call)} bb`)) : num(q.st) && h("div", h("dt", "Stack"), h("dd", `${bb(q.st)} bb`)))),
+    story(q),
+    done
+      ? [h("div.tm-verdict", { role: "status", class: tone }, icon(g.score === 100 ? "check" : g.score >= 60 ? "near" : "cross"), h("b", GRADES[g.grade].label), h("span", costWords(q, chosen))),
+        toldActs(acts, q.fr, { ev: settings().showEv && q.ev, pot: q.s ? q.pot : undefined, chosen }),
+        g.score < 100 && chosen !== best && h("p.tm-line", "Better: ", h("b", low(l[best])), ".")]
+      : h("div.acts", { role: "group", "aria-label": "Your answer" }, acts.map((a, i) => h("button.act", { type: "button", style: { "--c": actColor(a, acts) }, onclick: () => onPick?.(i) }, l[i], a.t === "c" ? h("small", `${bb(q.call)} bb`) : a.t === "b" && !a.allin ? h("small", `${bb(a.to)} bb`) : null))),
+    more, foot);
+}

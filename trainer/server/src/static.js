@@ -128,7 +128,7 @@ export function statics(root) {
         else if (e.isFile() && TYPES[path.extname(e.name)] && rel !== "sw.js" && rel !== "package.json") {
           const file = path.join(root, rel);
           const st = await fs.stat(file);
-          (/^data\/flops\/.*\.bin$/.test(rel) ? flops : shell).push([rel, await hashOf(file, st), st.size]);
+          (/^data\/(flops|multi)\/.*\.bin$/.test(rel) ? flops : shell).push([rel, await hashOf(file, st), st.size]);
         }
       }
     };

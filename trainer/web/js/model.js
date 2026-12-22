@@ -72,35 +72,87 @@ export const GRADES = {
 };
 export const worse = (a, b) => ORDER.indexOf(a) - ORDER.indexOf(b);
 
-/**
- * Grade the action at index i. With EVs the loss in bb decides; without them, how often the
- * solver takes the action. An action the solver mixes in is never called wrong.
- */
-export function grade(d, i) {
-  const f = d.freq[i];
-  const top = Math.max(...d.freq);
-  if (d.ev) {
-    const loss = Math.max(0, Math.max(...d.ev) - d.ev[i]);
-    // Preflop pots are tiny next to what is at stake, so mistakes there are measured against 5 bb at least.
-    const share = loss / Math.max(d.pot, d.street ? 1 : 5);
-    let g = f >= top - 1e-6 ? "best" : f >= 0.15 || share < 0.005 ? "good" : share < 0.025 ? "inaccuracy" : share < 0.08 ? "mistake" : "blunder";
-    if (g === "best" && share > 0.01) g = "good";
-    return { grade: g, loss, share, score: GRADES[g].score };
-  }
-  const g = f >= top - 1e-6 ? "best" : f >= 0.15 ? "good" : f >= 0.04 ? "inaccuracy" : "mistake"; // how often says nothing about cost, so never a blunder
-  return { grade: g, loss: null, share: null, score: GRADES[g].score };
+/** How finely a decision can be graded, as a share of the pot: half a percent, or the solution's own accuracy if that is worse. */
+export const margin = (d) => Math.max(0.005, d.limits ? Math.max(...d.limits) / d.pot : d.exploit ?? d.view?.exploit ?? 0);
+/** fold, check, call or raise (a bet counts as one): what is left of an action without its size. */
+export const kindOf = (a) => (a.t === "f" ? "fold" : a.t === "x" ? "check" : a.t === "c" ? "call" : "raise");
+/** Actions by kind, for answering without sizes: [{kind, all: [indices], i: the size the solver likes best}] */
+export function byKind(d) {
+  const out = [];
+  d.acts.forEach((a, i) => {
+    const k = kindOf(a);
+    const g = out.find((x) => x.kind === k);
+    g ? g.all.push(i) : out.push({ kind: k, all: [i] });
+  });
+  for (const g of out) g.i = g.all.reduce((x, y) => (d.freq[y] > d.freq[x] || (d.freq[y] === d.freq[x] && d.ev && d.ev[y] > d.ev[x]) ? y : x));
+  return out;
 }
 
-/** Compact record of an answer, as kept in a session document. */
+/**
+ * Grade the action at index i. With EVs the loss in bb decides; without them, how often the
+ * solver takes the action. An action the solver mixes in is never called wrong, and neither is a loss
+ * smaller than the solution can tell. `close: true` when another choice is worth as much.
+ * With `simple` only the kind of action counts, not the size. Where the solver read a raise as another size
+ * (`d.lean`, see sizeDoubt in engine.js), straying to the side the real size asks for is no mistake.
+ */
+export function grade(d, i, opt = {}) {
+  const g = graded(d, i, opt);
+  const fold = d.acts?.[i]?.t === "f";
+  if (g.score < 60 && ((d.lean === "tight" && fold) || (d.lean === "loose" && !fold))) return { ...g, grade: "inaccuracy", score: 60 };
+  return g;
+}
+function graded(d, i, { simple } = {}) {
+  let { freq, ev, limits } = d; // limits: multiway pots know for every action how far, in bb, its value can be trusted
+  if (simple) {
+    const groups = byKind(d);
+    i = groups.findIndex((x) => x.all.includes(i));
+    freq = groups.map((x) => sum(x.all.map((j) => d.freq[j])));
+    ev = ev && groups.map((x) => Math.max(...x.all.map((j) => d.ev[j])));
+    limits = limits && groups.map((x) => Math.max(...x.all.map((j) => d.limits[j])));
+  }
+  const f = freq[i];
+  const top = Math.max(...freq);
+  if (ev) {
+    const best = Math.max(...ev);
+    const loss = Math.max(0, best - ev[i]);
+    // Preflop pots are tiny next to what is at stake, so mistakes there are measured against 5 bb at least.
+    // The part of a bet above the player's stack is not at stake for them.
+    const base = Math.max(d.toCall > 0 && d.seats ? price(d).win : d.pot, d.street ? 1 : 5);
+    const share = loss / base;
+    const tell = (k) => (limits ? (limits[k] + 1e-6) / base : margin(d));
+    const m = tell(i);
+    let g = f >= top - 1e-6 ? "best" : f >= 0.15 || share < m ? "good" : share < Math.max(0.025, 2 * m) ? "inaccuracy" : share < Math.max(0.08, 3 * m) ? "mistake" : "blunder";
+    if (g === "best" && share > Math.max(0.01, m)) g = "good";
+    const close = GRADES[g].score === 100 && share < m && ev.filter((x, k) => (best - x) / base < tell(k)).length > 1;
+    return { grade: g, loss, share, score: GRADES[g].score, ...(close && { close }) };
+  }
+  const g = f >= top - 1e-6 ? "best" : f >= 0.15 ? "good" : f >= 0.04 ? "inaccuracy" : "mistake"; // how often says nothing about cost, so never a blunder
+  const close = f >= 0.15 && freq.filter((x) => x >= 0.15).length > 1;
+  return { grade: g, loss: null, share: null, score: GRADES[g].score, ...(close && { close }) };
+}
+
+/** Compact record of an answer, as kept in a session document. `sm` marks an answer given without a size. */
 export function attempt(d, i, extra = {}) {
-  const g = grade(d, i);
+  const g = grade(d, i, { simple: extra.sm });
   return {
     t: Date.now(), k: d.key, d: d.drill, s: d.street, c: d.hero.cards, b: d.board, p: d.seats[d.hero.seat].name,
     a: i, acts: d.acts.map((a) => a.t + (a.to ?? "") + (a.allin ? "!" : "")), f: d.freq.map((x) => Math.round(x * 100)), e: d.ev && d.ev.map((x) => Math.round(x * 100) / 100),
-    g: g.grade, l: g.loss === null ? null : Math.round(g.loss * 1000) / 1000, pot: d.pot, n: d.title, ...extra,
+    g: g.grade, l: g.loss === null ? null : Math.round(g.loss * 1000) / 1000, pot: d.pot, n: d.title,
+    ...(d.street && margin(d) > 0.005 && { ac: Math.round(margin(d) * 1e4) / 1e4 }), ...(g.close && { cl: 1 }), ...extra,
   };
 }
 export const readAct = (s) => ({ t: s[0], to: s.length > 1 ? parseFloat(s.slice(1)) : undefined, allin: s.endsWith("!") });
+
+/**
+ * The price of a call: {win, need}. `win` is what a caller can win. That is less than the pot when somebody bet more
+ * than the caller has left: the part above their stack is not theirs to win. `need` is the equity that breaks even.
+ * Works on anything with `pot`, `toCall`, `seats` ({stack, bet}) and `hero.seat`.
+ */
+export function price(d) {
+  const most = d.seats[d.hero.seat].bet + d.toCall;
+  const win = d.pot - sum(d.seats.map((s) => Math.max(0, (s.bet || 0) - most)));
+  return { win, need: d.toCall > 0 ? d.toCall / (win + d.toCall) : 0 };
+}
 
 /** Overall frequency of each action across a preflop grid, weighted by the player's range. */
 export function preflopMix(pf, reach = pf.seats[pf.seat].reach) {

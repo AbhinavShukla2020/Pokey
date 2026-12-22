@@ -1,17 +1,19 @@
 // Entering or correcting a hand by tapping: the table, your cards, then only what the rules allow, one action
-// at a time. Also the page on which a pasted or described hand is shown back before it is used.
+// at a time. The next step always waits at the bottom, under the thumb, and every step can be undone. Also the page on which a pasted or described hand is shown back before it is used.
 import { h, fill } from "./util.js";
 import { icon } from "./app.js";
-import { SEATS, STREETS } from "./model.js";
+import { SEATS, STREETS, actColor } from "./model.js";
 import { prettyAll } from "./cards.js";
 import { cardPicker, seg } from "./tools.js";
 import { settings } from "./settings.js";
 import { cardRow } from "./table.js";
 import { blank, fit, follow, inOrder, money, moveSeat, problem, says } from "./hand.js";
+import { handTable } from "./hand-strip.js";
 import { isHistory, describe, pasted } from "./hand-words.js";
 import { aiReady } from "./ai.js";
 
 const CLOSE = "M6 6l12 12M18 6L6 18";
+const UNDO = "M8.5 5.5L4 10l4.5 4.5M4.5 10H14a5 5 0 010 10h-3";
 const STAKES = [[0.05, 0.1], [0.1, 0.25], [0.5, 1], [1, 2], [1, 3], [2, 5]];
 const LAST = { bb: 2, sb: 1, live: true, n: 8 }; // what the player used last, for the next hand
 const btn = (cls, text, onclick, o = {}) => h("button.btn" + cls, { type: "button", onclick, ...o }, text);
@@ -54,17 +56,35 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
   const top = h("div.hb-part");
   const cards = h("div.hb-part");
   const story = h("div.hb-part");
+  const pad = h("div.hb-pad"); // the next step
   const foot = h("footer.hb-foot");
+  const view = h("div.hb-view"); // the hand so far on a table, where there is room beside the form
   const scroll = h("div.hb-body", top, cards, story);
-  const box = sheet(title, [scroll, foot]);
+  const box = sheet(title, [view, scroll, pad, foot]);
+  box.el.firstChild.classList.add("two");
   const m = (x) => money(hand, x);
   let sizing = null; // the amount being typed, in the hand's money
   let tableOpen = !read;
 
+  const past = []; // hands to go back to, the latest last
   const change = (next, { keep } = {}) => {
+    past.push(hand);
+    if (past.length > 200) past.shift();
     hand = keep ? next : fit(next).hand;
     paint();
   };
+  function undo() {
+    if (sizing !== null) sizing = null;
+    else if (past.length) {
+      hand = past.pop();
+      asked = "";
+      Object.keys(half).forEach((s) => delete half[s]);
+      mine.set(hand.cards || []);
+      boards.forEach((b, i) => b.set((on[i + 1] = cut(i + 1))));
+    }
+    paint();
+  }
+  box.el.addEventListener("keydown", (e) => (e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !e.target.closest("input") && (e.preventDefault(), undo()));
   const seats = () => inOrder(hand.n);
 
   function paintTable() {
@@ -91,27 +111,43 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
     };
     fill(top, h("details.hb-table", { open: tableOpen, ontoggle: (e) => (tableOpen = e.target.open) },
       h("summary", h("b", "Table"), h("span.soft", ` ${hand.n} players, ${hand.cur ? `${m(hand.sb / hand.bb)}/${m(1)}, ` : ""}${each ? "different stacks" : `${m(hand.stacks[0])} each`}, you in ${SEATS[hand.n][hand.hero]}`)),
-      h("div.stackv",
+      h("div.hb-set",
         h("div.hb-row", h("span.hb-label", "Players"), seg([2, 3, 4, 5, 6, 7, 8].map((x) => [x, String(x)]), hand.n, sizeOf, "Players")),
         h("div.hb-row", h("span.hb-label", "Your seat"), h("div.wrap", seats().map((p) => h("button.chip-btn", { type: "button", "aria-pressed": String(p === hand.hero), onclick: () => change(hand.acts.length ? moveSeat(hand, p) : { ...hand, hero: p }) }, SEATS[hand.n][p])))),
         h("div.hb-row", h("span.hb-label", "Blinds"), h("div.hb-two", sel, seg([[true, "Live"], [false, "Online"]], hand.live, (v) => change({ ...hand, live: v }), "Kind of game"))),
-        h("div.hb-row", h("span.hb-label", "Stacks"), field(`Everyone starts with (${hand.cur || "bb"})`, each ? "" : show(hand.stacks[0]), (x) => x > 0 && change({ ...hand, stacks: hand.stacks.map(() => x / unit) }), { placeholder: each ? "Different" : "" })),
+        h("div.hb-row.hb-each", field(`Each starts with (${hand.cur || "bb"})`, each ? "" : show(hand.stacks[0]), (x) => x > 0 && change({ ...hand, stacks: hand.stacks.map(() => x / unit) }), { placeholder: each ? "Different" : "" })),
         h("details", { open: each }, h("summary", "Different stacks"), h("div.hb-stacks", seats().map((p) => field(SEATS[hand.n][p], show(hand.stacks[p]), (x) => x > 0 && change({ ...hand, stacks: hand.stacks.map((y, i) => (i === p ? x / unit : y)) }))))))));
   }
 
   // The pickers are kept between paints: redrawing one would close its pad.
   const taken = (own) => () => [...(own === "hero" ? [] : hand.cards || []), ...hand.board, ...Object.values(hand.shown || {}).flat()];
-  const mine = cardPicker({ n: 2, cards: hand.cards || [], used: taken("hero"), label: "Your cards", onChange: (c) => change({ ...hand, cards: c.length === 2 ? c : null }, { keep: true }) });
+  const hadCards = !!hand.cards;
+  const mine = cardPicker({ n: 2, cards: hand.cards || [], used: taken("hero"), label: "Your cards", onChange: (c) => {
+    // The table is settled once there are cards; one line of it is enough from here on.
+    if (c.length === 2 && !hadCards && !hand.acts.length) tableOpen = false;
+    change({ ...hand, cards: c.length === 2 ? c : null }, { keep: true });
+  } });
   fill(cards, h("h3", "Your cards"), mine);
   const half = {}; // cards of a street picked so far
+  const on = {}; // what each street's picker shows
+  const cut = (s) => hand.board.slice([0, 0, 3, 4][s], [0, 3, 4, 5][s]);
+  /** Open a picker that waits for cards, once: closing it again is the player's choice. */
+  let asked = "";
+  const offer = (p, key) => {
+    if (asked === key) return;
+    asked = key;
+    if (!p.querySelector("[aria-expanded=true]")) p.querySelector(".slot.empty")?.click();
+    requestAnimationFrame(() => p.isConnected && p.closest(".hb-part>div,.hb-part").scrollIntoView({ block: "nearest" }));
+  };
   const boards = [1, 2, 3].map((s) => {
     const from = [0, 0, 3, 4][s];
     const n = s === 1 ? 3 : 1;
-    return cardPicker({ n, cards: hand.board.slice(from, from + n), used: () => [...(hand.cards || []), ...hand.board.filter((_, i) => i < from || i >= from + n)], label: STREETS[s], onChange: (c) => {
+    return cardPicker({ n, cards: (on[s] = cut(s)), used: () => [...(hand.cards || []), ...hand.board.filter((_, i) => i < from || i >= from + n)], label: STREETS[s], onChange: (c) => {
       if (c.length === n) {
         delete half[s];
         const b = [...hand.board];
         b.splice(from, n, ...c);
+        on[s] = c;
         change({ ...hand, board: b });
       } else half[s] = true, paintFoot();
     } });
@@ -140,10 +176,18 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
       h("div.hb-line", h("b", STREETS[s]), s > 0 && boards[s - 1]),
       groups[s].length > 0 && h("div.hb-acts", quiet(groups[s]).map((x) => h("button.hb-act", { type: "button", class: x.s?.act.p === hand.hero ? "me" : "", title: "Go back to here", "aria-label": `${x.folds ? x.folds.map((y) => nm[y.act.p]).join(", ") + (x.folds.length > 1 ? " fold" : " folds") : `${nm[x.s.act.p]} ${says(hand, x.s.act)}`}. Tap to change from here.`, onclick: () => upTo(x.at) },
         x.folds ? `${x.folds.length > 3 ? `${nm[x.folds[0].act.p]} to ${nm[x.folds.at(-1).act.p]}` : x.folds.map((y) => nm[y.act.p]).join(", ")} fold${x.folds.length > 1 ? "" : "s"}` : `${x.s.act.p === hand.hero ? "You" : nm[x.s.act.p]} ${x.s.act.p === hand.hero ? says(hand, x.s.act).replace(/^(\w+)s\b/, "$1") : says(hand, x.s.act)}`))),
-      f.need === s && s > 0 && h("p.soft", `Pick the ${STREETS[s].toLowerCase()} to go on.`))),
-    l && turn(l, act));
-    boards.forEach((b) => b.querySelector("[aria-expanded=true]") || b.refresh());
-    if (f.over) story.append(h("p.soft", "The hand is over. Tap an action to go back to it."));
+      )));
+    // Going back over a street takes its cards away, also from the picker.
+    boards.forEach((b, i) => (half[i + 1] || String(on[i + 1]) === String(cut(i + 1)) ? b.querySelector("[aria-expanded=true]") || b.refresh() : b.set((on[i + 1] = cut(i + 1)))));
+    if (f.over) story.append(h("p.soft", "Tap an action to go back to it."));
+    const wait = (text) => h("p.hb-turn.hb-todo", h("b", text));
+    fill(pad, !hand.cards ? wait("Pick your two cards") : l ? turn(l, act) : f.need ? wait(`Pick the ${STREETS[f.need].toLowerCase()}`) : wait(f.over ? "The hand is over" : ""));
+    if (!hand.cards && !read) offer(mine, "mine");
+    else if (hand.cards && f.need) offer(boards[f.need - 1], `${f.need}:${hand.acts.length}`);
+    // The newest action stays in sight above the pad.
+    else if (past.length) requestAnimationFrame(() => story.querySelector(".hb-street:last-of-type .hb-act:last-child")?.scrollIntoView({ block: "nearest" }));
+    const s = f.steps.at(-1);
+    fill(view, s && handTable(hand, s));
   }
 
   function turn(l, act) {
@@ -154,6 +198,7 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
     const top = Math.max(...follow(hand).steps.at(-1).seats.map((s) => s.bet));
     const quick = (pre ? (top > 1 ? [3, 4] : [2.5, 3, 5]).map((x) => [`${m(x * top)}`, x * top]) : [0.33, 0.5, 0.75, 1].map((x) => [`${Math.round(x * 100)}%`, top + x * (l.pot + l.toCall)]))
       .filter(([, x]) => x >= l.minTo - 0.01 && x < l.maxTo - 0.01);
+    const opt = (t, text, f) => btn("", text, f, { style: { "--c": actColor({ t }) } });
     const parts = [h("p.hb-turn", h("b", me ? "Your turn" : `${nm[l.seat]} to act`), h("span.soft", ` Pot ${m(l.pot)}${l.toCall ? `, ${m(l.toCall)} to call` : ""}`))];
     if (sizing !== null) {
       const unit = hand.cur ? hand.bb : 1;
@@ -167,14 +212,14 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
         act(t);
       };
       i.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), go()));
-      parts.push(h("div.hb-size", h("span", `${word} ${hand.cur || ""}`), i, btn(".main", "OK", go), btn(".quiet", "Back", () => ((sizing = null), paint()))),
-        h("div.wrap", quick.map(([t, x]) => btn(".small", t, () => ((i.value = String(Math.round(x * unit * 100) / 100)), go()))), btn(".small", `All-in ${m(l.maxTo)}`, () => act("a"))), err);
+      parts.push(h("div.hb-sizes", quick.map(([t, x]) => btn("", [h("span", t), !pre && h("small", m(x))], () => ((i.value = String(Math.round(x * unit * 100) / 100)), go()))), btn("", [h("span", "All-in"), h("small", m(l.maxTo))], () => act("a"))),
+        h("div.hb-size", h("span", `${word} ${hand.cur || ""}`), i, btn(".main", "OK", go), btn(".quiet", "Back", () => ((sizing = null), paint()))), err);
       setTimeout(() => i.isConnected && matchMedia("(min-width: 761px)").matches && i.focus());
     } else {
       parts.push(h("div.hb-opts",
-        l.canFold ? btn("", "Fold", () => act("f")) : btn("", "Check", () => act("x")),
-        l.toCall > 0 && btn("", `Call ${m(l.toCall)}`, () => act("c")),
-        l.canRaise && btn("", l.bet ? "Raise" : "Bet", () => ((sizing = ""), paint())),
+        l.canFold ? opt("f", "Fold", () => act("f")) : opt("x", "Check", () => act("x")),
+        l.toCall > 0 && opt("c", `Call ${m(l.toCall)}`, () => act("c")),
+        l.canRaise && opt("b", l.bet ? "Raise" : "Bet", () => ((sizing = ""), paint())),
       ));
       // Skipping ahead: everyone before the player steps aside.
       if (!me && !follow(hand).h.folded[hand.hero]) {
@@ -185,7 +230,7 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
           if (!q || q.seat === hand.hero || follow(x).h.street !== follow(hand).h.street) break;
           x = { ...x, acts: [...x.acts, q.canFold ? "f" : "x"] };
         }
-        if (n > 1 && follow(x).legal?.seat === hand.hero) parts.push(btn(".quiet.small", l.canFold ? "Everyone folds to you" : "Everyone checks to you", () => change(x)));
+        if (n > 1 && follow(x).legal?.seat === hand.hero) parts.push(btn(".hb-skip", l.canFold ? "Everyone folds to you" : "Everyone checks to you", () => change(x)));
       }
     }
     return h("div.hb-now", { role: "group", "aria-label": "Next action" }, parts);
@@ -195,7 +240,7 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
     const bad = problem(hand) || (Object.keys(half).length ? "Finish picking the cards." : "");
     const need = follow(hand).need;
     const acted = follow(hand).steps.some((s) => s.act?.p === hand.hero);
-    fill(foot, h("p.soft", { role: "status" }, bad || (need ? `Pick the ${STREETS[need].toLowerCase()} to go on, or stop here.` : acted ? "" : "You have not acted yet. You can still use it to ask what to do.")),
+    fill(foot, h("button.btn.quiet.ticon", { type: "button", "aria-label": "Undo", title: "Undo", disabled: !past.length && sizing === null, onclick: undo }, icon(UNDO)), h("p.soft", { role: "status" }, bad || (need ? `Pick the ${STREETS[need].toLowerCase()} to go on, or stop here.` : acted ? "" : "You have not acted yet. You can still use it to ask what to do.")),
       btn(".main", use, () => {
         Object.assign(LAST, { bb: hand.bb, sb: hand.sb, live: hand.live, n: hand.n, used: true });
         box.close(true);

@@ -1,0 +1,31 @@
+/* Quiz, study plan, look back, comparison and memory (js/tutor-more.js). Tokens only. */
+/* one decision as a card in the chat */
+.tm-card .tv-title,.tm-card .tv-sub{white-space:normal}
+.tm-hand{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:end}.tm-hand small{display:block;color:var(--soft);margin-bottom:4px}
+.tm-figs{display:flex;gap:18px;margin:0 0 0 auto;font-variant-numeric:tabular-nums}.tm-figs div{display:grid}.tm-figs dt{color:var(--soft);font-size:13px}.tm-figs dd{margin:0;font-size:16px;font-weight:700}
+.tm-story{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px;line-height:1.4}.tm-story dt{color:var(--soft)}.tm-story dd{margin:0}
+.tm-card .acts{grid-template-columns:repeat(auto-fit,minmax(88px,1fr))}
+.tm-verdict{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:15px}.tm-verdict .ico{width:20px;height:20px;flex:none}.tm-verdict b{font-size:16px}.tm-verdict span{color:var(--ink)}
+.tm-why{display:grid;gap:8px;font-size:15px;line-height:1.45}
+.tm-exact{color:var(--soft);font-size:13px}
+.tm-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.tm-foot .num{color:var(--soft)}.tm-foot .main{margin-inline-start:auto}
+/* two spots */
+.tm-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}.tm-side{display:grid;grid-row:span 5;grid-template-rows:subgrid}
+.tm-side>b{line-height:1.25}.tm-side>.soft{font-size:13px}
+.tm-two .cards{--w:30px}
+@container(max-width:559px){.tm-two .grid13 b{display:none}.tm-two .tv-row{grid-template-columns:minmax(0,1.3fr) repeat(var(--n),minmax(0,1fr));font-size:12px;gap:0 3px}.tm-two .tv-key i{display:block;margin:0 0 2px auto}.tm-two .tv-key{height:34px;font-size:11px}.tm-two .tv-key span{white-space:normal;line-height:1.15}}
+.tm-diff{width:100%;border-collapse:collapse;font-size:14px}.tm-diff th{text-align:start;font-weight:500;color:var(--soft);padding:6px 8px 6px 0}.tm-diff td{text-align:end;padding:6px 0 6px 8px}.tm-diff tr+tr>*{border-top:1px solid var(--line)}.tm-diff .most>*{font-weight:700;color:var(--ink)}
+.tv .tm-line{font-size:15px}
+/* the plan */
+.tm-plan{display:grid;gap:12px}.tm-plan p{margin:0}.tm-plan-top{display:flex;gap:12px;justify-content:space-between;align-items:start}.tm-count{font-weight:700;font-size:18px;white-space:nowrap}
+.tm-steps{list-style:none;margin:0;padding:0}.tm-steps li{display:flex;align-items:center;gap:4px;border-top:1px solid var(--line)}.tm-steps li:last-child{border-bottom:1px solid var(--line)}
+.tm-tick{flex:none;width:44px;height:44px;border:0;background:none;padding:0;margin-inline-start:-9px;display:grid;place-items:center;cursor:pointer}.tm-tick[disabled]{cursor:default}
+.tm-tick i{width:24px;height:24px;border-radius:50%;border:1.5px solid var(--soft);display:grid;place-items:center}.tm-tick[aria-checked=true] i{background:var(--key);border-color:var(--key);color:var(--onkey)}.tm-tick .ico{width:16px;height:16px}
+.tm-step{flex:1;display:grid;gap:2px;text-align:start;border:0;background:none;padding:11px 4px;min-height:56px;cursor:pointer;border-radius:8px}.tm-step .soft{font-size:14px;line-height:1.35}.tm-step:hover b{text-decoration:underline}
+.tm-first{display:flex;gap:10px;justify-content:space-between;align-items:center;width:100%;min-height:58px;padding:8px 14px;border:0;border-radius:var(--r2);background:var(--tint);text-align:start;cursor:pointer}.tm-first>span{display:grid;line-height:1.35}.tm-first .soft{font-size:14px}.tm-first:hover b{text-decoration:underline}.tm-first .ico{width:20px;height:20px;color:var(--soft)}
+.tm-steps .up .tm-tick i{border-color:var(--brand)}.tm-steps .done b{color:var(--soft)}.tm-n{font-size:14px}
+.tm-quizzes{display:grid;gap:10px}.tm-quizzes p{margin:0}.tm-quizzes select{width:auto;max-width:100%}
+/* memory */
+.tm-memory{padding-block:4px;display:grid;gap:14px}.tm-memory h4{margin-bottom:2px}.tm-memory ul{list-style:none;margin:0;padding:0}.tm-memory li{display:flex;align-items:center;gap:4px;min-height:44px;border-bottom:1px solid var(--line)}.tm-memory li>span{flex:1}
+.tm-edit{display:flex;gap:8px;align-items:center;flex:1}.tm-edit input{flex:1}.tm-memory .set-row b{color:var(--ink)}.tm-memory .set-row span span{display:block;font-size:14px;color:var(--soft)}.tm-memory .set-row>span{flex:1 1 0}
+.tm-import p{margin:0}

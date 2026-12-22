@@ -33,6 +33,7 @@ export const engine = await load("engine.js");
 export const drills = await load("drills.js");
 export const facts = await load("tutor-facts.js");
 export const tutor = await load("tutor.js");
+const show = await load("tutor-show.js");
 export const stop = stopWorkers;
 
 /** A decision by its stored key, the way a past hand is opened again. Solves the turn or river when it must. */
@@ -47,7 +48,9 @@ export async function prompt(ctx, question, { inline = false } = {}) {
   chat.turns.push({ role: "user", text: question });
   await chat.prepare();
   const drill = inline ? null : await tutor.drillTool(() => {});
+  // The part about pictures and links comes last in the page too (Chat.answer); without it this is not what Claude gets.
+  chat.help = await show.helpFor(ctx, chat.place);
   const messages = chat.messages(drill, inline ? SHORT : undefined);
-  const tools = inline ? [] : [...facts.toolsFor(chat.ctx), drill].filter(Boolean).map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
+  const tools = inline ? [] : [...facts.toolsFor(chat.ctx), show.checkTool(chat, chat.turns.length), drill].filter(Boolean).map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
   return { messages, tools, facts: chat.facts };
 }

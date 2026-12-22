@@ -1,8 +1,9 @@
 // Ranges as text and as a paintable chart. A range is a Float32Array of 1326 weights, 0 to 1.
-import { h, pct, clamp } from "./util.js";
+import { h, fill, pct, clamp, toast, uid } from "./util.js";
 import { COMBOS, RANKS, className, combo, name, parse } from "./cards.js";
 import { rangeGrid } from "./grid.js";
-import { preflop } from "./engine.js";
+import { equity, preflop } from "./engine.js";
+import * as store from "./store.js";
 import { classes, members, resolve, seg, shade, spread } from "./study-kit.js";
 
 const NC = 1326;
@@ -129,6 +130,29 @@ export function rangePreview(range) {
   return el;
 }
 
+let order;
+/** All 169 classes from strongest to weakest, by equity against a random hand. */
+export const byStrength = () => (order ??= equity({ a: "random", b: "random", board: "", combos: true }).then(({ combos }) => {
+  const by = new Map(combos);
+  const eq = (k) => members(k).reduce((t, c) => t + by.get(c), 0) / members(k).length;
+  return Array.from({ length: 169 }, (_, k) => [k, eq(k)]).sort((a, b) => b[1] - a[1]).map((x) => x[0]);
+}).catch((e) => { order = null; throw e; }));
+/** The strongest `share` of all hands: whole classes, and part of the last one so that the total is exact. */
+export function strongest(list, share) {
+  const out = new Float32Array(NC);
+  let left = clamp(share, 0, 1) * NC;
+  for (const k of list) {
+    if (left <= 0.001) break;
+    const cs = members(k);
+    const w = Math.min(1, left / cs.length);
+    cs.forEach((c) => (out[c] = w));
+    left -= cs.length;
+  }
+  return out;
+}
+/** Ranges the player has kept: [{id, name, text}], newest first. */
+export const ownRanges = () => store.all("meta").filter((d) => d.kind === "range" && typeof d.text === "string").sort((a, b) => b.created - a.created);
+
 /**
  * Edit a range in a dialog: paint with a weight brush, type, or start from a preflop range.
  * Resolves to the new Float32Array(1326), or null when cancelled.
@@ -143,6 +167,23 @@ export function editRange({ range, title }) {
     const grid = rangeGrid({ cells: (c) => (k[c] ? { fill: shade(0.75), weight: k[c].weight, title: pct(k[c].weight) } : null), label: title });
     const text = h("textarea", { rows: 3, spellcheck: "false", autocapitalize: "off", "aria-label": "Range as text" });
     const note = h("p.small", { role: "status" });
+    let past = [];
+    let ahead = [];
+    /** Before every change: what there was, so that it can be taken back. */
+    const mark = () => {
+      past = [...past.slice(-60), Float32Array.from(cur)];
+      ahead = [];
+      buttons();
+    };
+    const step = (from, to) => {
+      if (!from.length) return;
+      to.push(Float32Array.from(cur));
+      load(from.pop());
+      buttons();
+    };
+    const undo = h("button.btn.small", { type: "button", onclick: () => step(past, ahead) }, "Undo");
+    const redo = h("button.btn.small", { type: "button", onclick: () => step(ahead, past) }, "Redo");
+    const buttons = () => ((undo.disabled = !past.length), (redo.disabled = !ahead.length));
     const count = () => {
       const n = cur.reduce((a, b) => a + b, 0);
       note.className = "small soft num";
@@ -163,8 +204,14 @@ export function editRange({ range, title }) {
       if (p.error) {
         note.className = "small bad";
         note.textContent = p.error;
-      } else load(p.range, false);
+      } else {
+        if (!typing) mark();
+        typing = true;
+        load(p.range, false);
+      }
     });
+    let typing = false; // one step back undoes a whole stretch of typing
+    text.addEventListener("blur", () => (typing = false));
     // Painting: the first hand touched decides whether this stroke draws or rubs out.
     let stroke = null;
     const put = (c) => {
@@ -187,6 +234,7 @@ export function editRange({ range, title }) {
       if (c === undefined || e.button) return;
       e.preventDefault();
       grid.setPointerCapture(e.pointerId);
+      mark();
       start(+c);
       put(+c);
     });
@@ -199,37 +247,97 @@ export function editRange({ range, title }) {
     grid.addEventListener("click", (e) => {
       const b = e.target.closest("button");
       if (e.detail || !b) return; // the pointer has already painted
+      mark();
       start(+b.dataset.k);
       put(+b.dataset.k);
       end();
     });
     const slider = h("input", { type: "range", min: 0, max: 100, step: 5, value: "100", "aria-label": "Brush weight" });
     const val = h("b.num", "100%");
+    const weights = seg([[1, "100%"], [0.75, "75%"], [0.5, "50%"], [0.25, "25%"], [0, "Erase"]], 1, (w) => setBrush(w), "Brush weight");
     const setBrush = (w) => {
       brush = clamp(w, 0, 1);
       slider.value = String(Math.round(brush * 100));
       val.textContent = pct(brush);
+      weights.set(brush);
     };
     slider.addEventListener("input", () => setBrush(slider.value / 100));
-    const from = h("select", { "aria-label": "Start from a preflop range" }, h("option", { value: "" }, "Start from a preflop range"),
-      PRESETS.map(([g, l], i) => h("optgroup", { label: g }, l.map(([t], j) => h("option", { value: `${i}.${j}` }, t)))));
+    const own = h("optgroup", { label: "Your ranges" });
+    const from = h("select", { "aria-label": "Load a range" });
+    const drawFrom = () => {
+      const l = ownRanges();
+      fill(own, l.map((x) => h("option", { value: "own." + x.id }, x.name)));
+      fill(from, h("option", { value: "" }, "Load a range"), l.length > 0 && own, PRESETS.map(([g, l], i) => h("optgroup", { label: g }, l.map(([t], j) => h("option", { value: `${i}.${j}` }, t)))));
+    };
+    drawFrom();
     from.addEventListener("change", async () => {
       if (!from.value) return;
       const [i, j] = from.value.split(".");
-      const [, line, seat] = PRESETS[i][1][j];
       from.value = "";
+      if (i === "own") {
+        const x = ownRanges().find((y) => y.id === j);
+        const p = x && parseRange(x.text);
+        if (p?.range) (mark(), load(p.range), (name.value = x.name), (gone.hidden = false));
+        return;
+      }
+      const [, line, seat] = PRESETS[i][1][j];
       const pf = await presetLine(line);
+      mark();
       load(spread(pf.seats[seat].reach.map((x) => (x < 0.02 ? 0 : x))));
     });
-    const dlg = h("dialog.sheet", { "aria-label": title },
-      h("div.spot-head", h("h2", title), h("button.btn.small", { type: "button", onclick: () => load(new Float32Array(NC)) }, "Clear")),
+    // The strongest hands by a slider: a quick way to a range of the right width.
+    const best = h("input", { type: "range", min: 0, max: 100, step: 1, value: "0", "aria-label": "Strongest hands, in percent of all" });
+    const bestSays = h("b.num", "0%");
+    let held = false;
+    best.addEventListener("input", async () => {
+      bestSays.textContent = best.value + "%";
+      if (!held) mark();
+      held = true;
+      const want = best.value;
+      const l = await byStrength();
+      if (want === best.value) load(strongest(l, want / 100));
+    });
+    best.addEventListener("change", () => (held = false));
+    const name = h("input", { type: "text", maxlength: "60", placeholder: "Name this range", "aria-label": "Name of the range" });
+    const gone = h("button.btn.quiet", { type: "button", hidden: true, onclick: () => {
+      const x = ownRanges().find((y) => y.name === name.value.trim());
+      if (x) (store.remove("meta", x.id), toast("Range deleted"));
+      name.value = "";
+      gone.hidden = true;
+      drawFrom();
+    } }, "Delete");
+    const keep = (e) => {
+      e.preventDefault();
+      const n = name.value.trim();
+      if (!n) return name.focus();
+      const old = ownRanges().find((x) => x.name === n);
+      store.put("meta", old?.id || "range-" + uid(), { kind: "range", name: n, text: rangeText(cur), created: old?.created || Date.now() });
+      toast("Range saved");
+      drawFrom();
+    };
+    const copy = async () => {
+      try {
+        await navigator.clipboard.writeText(text.value);
+        toast("Copied");
+      } catch {
+        // Not every page may write to the clipboard: select the text, ready to be copied by hand.
+        text.focus();
+        text.select();
+      }
+    };
+    const dlg = h("dialog.sheet.range-sheet", { "aria-label": title },
+      h("div.spot-head", h("h2", title), h("div.wrap", undo, redo, h("button.btn.small", { type: "button", onclick: () => (mark(), load(new Float32Array(NC))) }, "Clear"))),
       h("div.sheet-cols",
-        grid,
+        h("div.stackv", grid, note),
         h("div.stackv",
+          weights,
           h("div.brush", h("span", "Brush"), slider, val),
-          seg([[1, "100%"], [0.75, "75%"], [0.5, "50%"], [0.25, "25%"], [0, "Erase"]], null, setBrush, "Brush weight"),
-          from, text, note)),
+          h("div.brush", h("span", "Strongest"), best, bestSays),
+          from,
+          h("div.range-io", h("h3", "As text"), text, h("div.wrap", h("button.btn.small", { type: "button", onclick: copy }, "Copy"), h("span.soft.small", "Paste a range over it to load one, such as 22+, A5s-A2s, KQo:0.5"))),
+          h("form.sp-save", { onsubmit: keep }, name, h("button.btn", { type: "submit" }, "Save"), gone))),
       h("div.sheet-foot", h("button.btn", { type: "button", onclick: () => dlg.close() }, "Cancel"), h("button.btn.main", { type: "button", onclick: () => ((out = cur), dlg.close()) }, "Use this range")));
+    buttons();
     dlg.addEventListener("close", () => {
       dlg.remove();
       done(out);

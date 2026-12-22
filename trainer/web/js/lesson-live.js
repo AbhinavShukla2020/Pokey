@@ -12,7 +12,9 @@ import { evenSize, mdf } from "./theory.js";
 import { countOuts, runouts } from "./quickfire-games.js";
 import { figures, oddsTool, parts, seg, semiTool, slider, versus } from "./tools.js";
 import { spread } from "./hhparse.js";
+import { TASKS } from "./lesson-tasks.js";
 import { TASTE } from "./lessons.js";
+import { MULTI_LIVE, multiQuestion } from "./multiway-live.js";
 
 const token = (a) => (a.t === "r" ? (a.allin ? "a" : "r" + a.to) : a.t);
 /** "f f R f R" to a real line: each R is the size the solver itself would use there. */
@@ -927,12 +929,15 @@ export function blockers() {
 }
 
 export const LIVE = {
+  ...MULTI_LIVE,
+  ...TASKS,
   charts, opens, advantage, solved, sprs, geometry, crowd, opponents, seats, spot, spotFlop, bySeat, risk, reraise, close, among, shared, dials, kinds, ways, meets, duel, outs, rule, against, implied, blindPrice, plan, turns, backdoor, catcher, blockers,
   odds: (o) => oddsTool({ lesson: true, ...o }), semi: (o) => semiTool({ fixed: true, ...o }),
 };
 
 /** A question whose answer is the solver's own: {options, good: [bool], why}. */
-export async function liveQuestion({ line, hand }) {
+export async function liveQuestion({ line, hand, multi }) {
+  if (multi) return multiQuestion({ multi, hand });
   const pf = await at(line);
   const k = classFrom(hand);
   const q = pf.grid[k];

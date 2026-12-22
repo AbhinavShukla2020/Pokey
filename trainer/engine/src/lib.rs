@@ -328,6 +328,36 @@ impl Engine {
         Ok(json!({"iters": s.iters, "exploit": ex, "ev": [round(s.ev(0) / BB as f32, 1e3), round(s.ev(1) / BB as f32, 1e3)]}))
     }
 
+    /// One step of a flop solve shared between workers (see [`LiveSolver::advance`]). `web/js/worker.js`
+    /// drives it with these numbers.
+    pub fn share(&mut self, op: u32, a: usize, b: usize, data: &[f32]) -> Option<Vec<f32>> {
+        let s = self.flop.as_mut()?;
+        if matches!(op, 1 | 8 | 9) && a >= s.turns() || matches!(op, 2..=5 | 7) && a > 1 {
+            return None;
+        }
+        match op {
+            0 => return Some(vec![s.turns() as f32]),
+            1 => s.own(a, b > 0),
+            2 => {
+                s.begin(a);
+                return Some(s.reach(a));
+            }
+            3 => s.work(a),
+            4 => s.add(a, data),
+            5 => s.end(a),
+            6 => s.advance(),
+            7 => {
+                s.follow(a, data);
+                s.work(a);
+                return Some(s.values(a));
+            }
+            8 => return Some(s.take(a)),
+            9 => s.give(a, data),
+            _ => return None,
+        }
+        Some(vec![])
+    }
+
     /// Best answer to an opponent who leans away from equilibrium.
     fn lean(&mut self, v: &Value) -> Res<Value> {
         if self.flop.is_some() {
@@ -512,6 +542,18 @@ mod web {
     #[no_mangle]
     pub unsafe extern "C" fn load(p: *const u8, n: usize) -> i32 {
         ENGINE.with(|e| e.borrow_mut().load(std::slice::from_raw_parts(p, n)).is_ok() as i32)
+    }
+
+    /// [`Engine::share`] on raw floats: `n` bytes at `p` in, the result as from [`call`], 0 for a failure.
+    /// # Safety
+    /// `p` must point to `n` bytes written by the page.
+    #[no_mangle]
+    pub unsafe extern "C" fn share(op: u32, a: usize, b: usize, p: *const u8, n: usize) -> u64 {
+        let data: Vec<f32> = if n == 0 { vec![] } else { std::slice::from_raw_parts(p, n).chunks_exact(4).map(|x| f32::from_le_bytes([x[0], x[1], x[2], x[3]])).collect() };
+        let Some(out) = ENGINE.with(|e| e.borrow_mut().share(op, a, b, &data)) else { return 0 };
+        let out: Box<[u8]> = out.iter().flat_map(|x| x.to_le_bytes()).collect();
+        let len = out.len();
+        (Box::leak(out).as_mut_ptr() as u64) << 32 | len as u64
     }
 
     /// Answer a request; the result is a pointer and a length packed into 64 bits.
