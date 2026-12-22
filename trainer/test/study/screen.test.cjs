@@ -61,6 +61,10 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok((await p.locator(".grid13 small:not(:empty)").count()) === 169, at("for every hand"));
     await p.selectOption(".view", "mix");
     // Three players: straight to the solved pots of this line, and a pot reads like one with two.
+    // A hand played four-handed with 60 bb: the seats and the depth stay what they were.
+    await open({ mode: "preflop", line: ["f", "r2.5", "r10"], players: 4, stack: 60, k: 168 });
+    ok(await see(".wk-play h3", "BB with AA"), at("four players keep their seats"));
+    ok(await p.evaluate(() => [...document.querySelectorAll(".study-bar [aria-checked=true], .study-bar [aria-pressed=true]")].some((e) => e.textContent === "60") || document.querySelector(".pf-both").value === "6 60"), at("and their stacks"));
     await open({ mode: "preflop", line: ["f", "f", "f", "r2.5", "c", "c"] });
     await tap(".wide .flop-btn >> nth=0");
     await p.waitForSelector(".mw-study .grid13");

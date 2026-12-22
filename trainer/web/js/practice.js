@@ -497,7 +497,7 @@ function feedback(e, { onSimilar, onStar, brief } = {}) {
     h("div.pr-grade", { role: "status" },
       h("span.pr-mark", { class: tone(g) }, icon(gradeMark(g))),
       h("h3", { class: tone(g) }, label),
-      e.since ? h("span.num", "This is the grade from when you played it. ", counts(e.since) ? `The solver's numbers for this hand have changed since: today it plays ${word(mine)} ${pct(share(mine))} of the time, and the grade would be ${GRADES[e.since.grade].label}.`
+      e.since ? h("span.num", "This is the grade from when you played it. ", counts(e.since) ? `The solver's numbers have changed since: today ${word(mine)} is its play ${pct(share(mine))} of the time, and the grade would be ${GRADES[e.since.grade].label}.`
         : "The solver's answer for this hand looks uncertain today, so it would not be graded now.")
         : h("span.num", g.score < 100 && best !== mine && ["Better: ", h("b", word(best)), ". "], cost)),
     sizes && h("p.pr-better", sizes),
