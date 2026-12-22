@@ -383,7 +383,7 @@ export const LESSONS = [
       "Look for the two ends: hands that want to be called, and hands that can still improve.",
       { live: "sort", spot: "srp", board: "Kd8c5h", node: "turn-blank-bet", intro: "Your small bet was called and the turn changed little:" },
       { h: "Checking is not giving up" },
-      "Weak top pairs and second pairs often check. They reach showdown for one bet instead of two and catch bluffs on the river. Hands with no pair and no draw mostly stop: they have to win right now, against a range that already called once.",
+      "Second pairs often check. They reach showdown for one bet instead of two and catch bluffs on the river. Hands with no pair and no draw mostly stop: they have to win right now, against a range that already called once.",
       { h: "Adjust" },
       "Some players call the flop with anything and then fold the turn. Against them the second bet is the profitable one. Others never fold a pair. Against those, bet your value hands bigger and leave out the bluffs. Watch which kind you have before you assume.",
     ],

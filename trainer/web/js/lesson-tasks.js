@@ -87,7 +87,7 @@ export function guess({ asks, intro }) {
         at < asks.length - 1 ? h("button.btn", { type: "button", onclick: () => (at++, load(out, draw)) }, "Next flop")
           : h("div.stackv", h("p", `On average you were ${Math.round(sum(off) / off.length)} points off over ${off.length} spots.`), h("button.btn", { type: "button", onclick: () => ((at = 0), (off.length = 0), load(out, draw)) }, "Again")));
     } }, "Show the solver");
-    return [h("div.lt-spot", cardRow(n.board), h("p", h("b", boardSay(n.board)), h("span.soft", `${n.spot.who.join(" and ")}, pot ${bb(n.pot)} bb. ${trailSay(n) ? cap(trailSay(n)) + "." : `${n.who} acts first.`}`))), s1, go, said];
+    return [h("div.lt-spot", cardRow(n.board), h("p", h("b", boardSay(n.board)), h("span.soft", `${n.spot.who.join(" and ")}, ${n.spot.stack} bb stacks, pot ${bb(n.pot)} bb. ${trailSay(n) ? cap(trailSay(n)) + "." : `${n.who} acts first.`}`))), s1, go, said];
   };
   return h("div.stackv", intro && h("p.pc-say", intro), load(out, draw));
 }

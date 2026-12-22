@@ -175,7 +175,7 @@ button.course-hero{cursor:pointer}.course-hero>b{font:800 40px/1 var(--disp)}.co
 
 /* the path says what a lesson is good for, how long it takes, and whether it is proven */
 .stop{display:flex;align-items:center;gap:6px}.stop>button:first-child{flex:1;min-width:0}.stop-say .stop-state{font-weight:600;color:var(--ink)}.stop-prove{flex:none}
-.ln-top .back{white-space:nowrap}.ln-ask{padding-inline:4px}
+.ln-top .back{white-space:nowrap;width:max-content;max-width:none}.ln-top .back svg{flex:none}.stop.next .stop-prove{background:none}.ln-ask{padding-inline:4px}
 .ln-prove{display:grid;gap:8px;justify-items:start;padding-bottom:18px;margin-bottom:4px;border-bottom:1px solid var(--line)}.ln-prove p{margin:0;line-height:1.4}
 /* words with a meaning */
 .term{border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;cursor:help;text-decoration:underline dotted;text-decoration-color:var(--brand);text-decoration-thickness:2px;text-underline-offset:4px;position:relative}.term::after{content:"";position:absolute;inset:-9px -4px}.term:hover,.term[aria-expanded=true]{text-decoration-style:solid}
