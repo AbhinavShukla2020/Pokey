@@ -159,6 +159,7 @@ export function decisionFacts(d, chosen, extra = []) {
   if (cs && d.freq?.length) out.push(`Solver play for this exact hand: ${opts.map((n, i) => `${n} ${share(d.freq[i])}${d.ev ? ` (EV ${signed(d.ev[i])} bb)` : ""}`).join(", ")}.${d.ev ? " EV is counted from this point on, with folding as 0." : " The preflop solver gives frequencies only, no EV."}`);
   if (cs && isPre(d.view) && d.view.seats[d.view.seat]?.reach?.[classOf(...cs)] < 0.02) out.push("The solver almost never gets here with this hand, so its frequencies here are a guess. Do not explain them as strategy.");
   if (d.proxy) out.push(`The solver never gets here with this hand. The numbers belong to the nearest hand that does, ${prettyAll(d.proxy)}: say so, and lean on them lightly.`);
+  if (d.doubt) out.push(d.doubt);
   if (d.rough) out.push("An earlier action in this hand is one the solver almost never takes, so its numbers from there on are rough.");
   if (chosen !== undefined && chosen !== null && d.acts[chosen]) {
     const g = grade(d, chosen);

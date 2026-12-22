@@ -9,7 +9,7 @@
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, name, parse, prettyAll, rank, read, suit } from "./cards.js";
 import { SEATS, STREETS, actLabel, actSay, isAggro, preflopDecision, preflopMix, price } from "./model.js";
-import { equity, preflop } from "./engine.js";
+import { equity, preflop, sizeNote } from "./engine.js";
 import { Tree, libraryIndex, openFlop } from "./tree.js";
 import { parseRange } from "./theory.js";
 import { flatten, handKind } from "./leaks.js";
@@ -342,7 +342,7 @@ async function postDecision(entry, steps, cards, w, extra = {}) {
   return {
     kind: "postflop", key, street: n.street, board: n.board, pot: n.pot, toCall: Math.min(n.toCall, n.stacks[p]),
     title: `${seatName(entry, p)} vs ${seatName(entry, 1 - p)}, ${entry.pot_type}`, seats, hero: { seat: entry.seats[p], cards }, history,
-    acts: n.acts, freq: h.freq.map((x) => x / t), ev: h.ev, view: n, tree, steps: local, trail, proxy, rough: trail.some((x) => x.a && x.mix < RARE), flop: entry.id, sig: sigOf(key, cards, 1), ...extra,
+    acts: n.acts, freq: h.freq.map((x) => x / t), ev: h.ev, view: n, tree, steps: local, trail, proxy, doubt: await sizeNote(entry.line.map(String)).catch(() => ""), rough: trail.some((x) => x.a && x.mix < RARE), flop: entry.id, sig: sigOf(key, cards, 1), ...extra,
   };
 }
 

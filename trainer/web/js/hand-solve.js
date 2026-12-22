@@ -15,7 +15,7 @@ import { closest, gradeFlop, gradePreflop, libraryRanges, matchFlop, note, walkF
 import { nearest, sizesOf } from "./hhparse.js";
 import { rangeMakeup } from "./tutor-facts.js";
 import { manyway } from "./tutor-why.js";
-import { preflop as askChart, start } from "./engine.js";
+import { preflop as askChart, sizeNote, start } from "./engine.js";
 import { NodeView, Tree, libraryIndex, openFlop } from "./tree.js";
 import { actions, follow, money, says, stakesOf } from "./hand.js";
 
@@ -115,7 +115,7 @@ export class HandSolve {
     d.title = this.title(x);
     d.drill = "hand";
     const i = chosen >= 0 ? chosen : null;
-    Object.assign(x, { state: "done", from, d, chosen: i, g: i === null ? null : grade(d, i), ...extra });
+    Object.assign(x, { state: "done", from, d, rough: !!this.guess && x.street > 0, chosen: i, g: i === null ? null : grade(d, i), ...extra });
     this.tell();
   }
   title(x) {
@@ -149,7 +149,8 @@ export class HandSolve {
         const d = x.n.d;
         if (even && hand.stacks[0] !== 100) d.key += "|" + hand.stacks[0];
         if (!even || hand.n !== 6) delete d.line, (d.key = "hand|" + x.at);
-        this.done(x, d, x.n.i, "chart", { why: x.n.why });
+        const doubt = await sizeNote(x.n.line, { stacks: hand.stacks }, this.chart).catch(() => "");
+        this.done(x, d, x.n.i, "chart", { why: [x.n.why, doubt].filter(Boolean).join(" ") });
       }
       if (this.gone) return;
     }
@@ -314,6 +315,10 @@ export class HandSolve {
 
 /** How far an answer can be trusted, in one short sentence for the player. */
 export function howSure(x, hand) {
+  const said = exactness(x);
+  return x.rough ? `${said} The charts do not cover how this hand began, so the ranges it starts from are rougher than usual.` : said;
+}
+function exactness(x) {
   if (x.state === "wait") return "Not solved yet.";
   if (x.state === "none") return x.why;
   if (x.from === "chart") return "From the preflop charts. They come from self-play, so read 60% as mostly.";

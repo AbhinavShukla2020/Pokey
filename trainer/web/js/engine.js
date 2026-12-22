@@ -65,6 +65,27 @@ export function preflop(line, opt = {}) {
   }
   return memo.get(k);
 }
+
+/**
+ * The strategy knows one raise size at each point (two for an open) and reads any other as the nearest. Where a line has
+ * a raise more than a quarter away from what was trained, this says so in a sentence for the player; else "".
+ */
+export async function sizeNote(line, opt = {}, ask = preflop) {
+  const out = [];
+  for (let i = 0; i < line.length; i++) {
+    const to = /^r\d/.test(line[i]) ? parseFloat(line[i].slice(1)) : 0;
+    if (!to) continue;
+    const at = line.slice(0, i);
+    const known = (await Promise.all([ask(at, opt), ask(at, { ...opt, big: true })])).flatMap((pf) => (pf.acts || []).filter((a) => a.t === "r").map((a) => a.to));
+    const near = known.sort((a, b) => Math.abs(Math.log(a / to)) - Math.abs(Math.log(b / to)))[0];
+    if (near && Math.abs(Math.log(near / to)) > 0.25) out.push([to, near]);
+  }
+  if (!out.length) return "";
+  const n = (x) => Math.round(x * 10) / 10;
+  const up = out.every(([to, near]) => to > near);
+  const down = out.every(([to, near]) => to < near);
+  return `The solver was not trained on ${out.length > 1 ? "raises" : "a raise"} to ${out.map(([to]) => n(to)).join(" and ")} bb here and read ${out.length > 1 ? "them" : "it"} as ${out.map(([, near]) => n(near)).join(" and ")}.${up ? " Against the bigger size players should continue with fewer hands than this shows." : down ? " Against the smaller size players should continue with more hands than this shows." : " Read the ranges as a guide."}`;
+}
 export const equity = (req) => engine().call({ op: "equity", ...req });
 
 /** Only one spot is in the solver at a time; `key` tells callers whether it is still theirs. */

@@ -393,3 +393,14 @@ test("solving: a flop, live, close to a known answer", () => {
   assert.equal(typeof call({ ...flop, maxMb: 1 }).error, "string");
   assert.ok(!call(solve).error && !call({ op: "more", iters: 1 }).error, "turns still work afterwards");
 });
+
+test("a raise size the strategy does not know is owned up to", async () => {
+  const say = (l, o) => E.sizeNote(l.split(" "), o);
+  assert.equal(await say("f f f r2.5 f r11 c"), "");
+  assert.equal(await say("f f f r2.5 f r11 r24 c"), "");
+  assert.equal(await say("f f r4.2 f f f"), "", "big opens are trained as well");
+  assert.equal(await say("f f f f f"), "");
+  assert.match(await say("f f f r2.5 f r13.5 c"), /raise to 13\.5 bb .* as 10\. .* fewer hands/);
+  assert.match(await say("f f f r2.5 f r6"), /raise to 6 bb .* more hands/);
+  assert.equal(await say("f f f r2.5 f r10", { players: 6, stack: 100 }), "");
+});

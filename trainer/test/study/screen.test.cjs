@@ -53,6 +53,11 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(await flopHere(), at("the round ends in a flop"));
     ok(await p.waitForSelector(".flop-btn", { timeout: 20000 }).then(() => true, () => false), at("solved flops for the line"));
 
+    // A size the strategy does not know is owned up to, before the flop and after it.
+    await open({ mode: "preflop", line: ["f", "f", "f", "r2.5", "f", "r13.5"] });
+    ok(await see(".odd-size", "13\\.5 bb.*as 10"), at("an untrained raise size is owned up to"));
+    await open({ mode: "preflop", line: ["f", "f", "f", "r2.5", "f", "r13.5", "c"] });
+    ok(await see(".wk-main", "see a flop[^]*13\\.5 bb.*as 10"), at("and where the ranges are taken to a flop"));
     await open({ mode: "preflop", line: ["f", "f", "f", "r2.5", "f", "r11", "r24", "c"] });
     await p.waitForSelector(".flop-btn");
     await tap(".flop-btn");

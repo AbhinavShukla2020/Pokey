@@ -3,7 +3,7 @@
 import { h, fill, bb, signed, toast, uid, clamp } from "./util.js";
 import { read } from "./cards.js";
 import { SEATS, STREETS, GRADES, actLabel, actSay, price as priceOf } from "./model.js";
-import { preflop, start } from "./engine.js";
+import { preflop, sizeNote, start } from "./engine.js";
 import { libraryIndex, openFlop, NodeView } from "./tree.js";
 import { mixBars } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
@@ -390,7 +390,10 @@ function openRoom(root, leave) {
   function judgeNow(g, x) {
     const done = () => (settled(x, g), refresh());
     const n = x.d.seats.filter((s) => !s.folded).length;
-    if (x.street === 0) bot.gradePreflop(g, x, preflop).catch(() => Object.assign(x, { state: "none", why: "The charts could not be read." })).then(done);
+    if (x.street === 0) bot.gradePreflop(g, x, preflop).then(async () => {
+      const doubt = x.state === "graded" && (await sizeNote(x.line, { stacks: g.h.start.map(inBB) }).catch(() => ""));
+      if (doubt) x.why = `${x.why} ${doubt}`.trim();
+    }).catch(() => Object.assign(x, { state: "none", why: "The charts could not be read." })).then(done);
     else if (n > 2) bot.markRest([x], () => true), done();
     else if (x.street === 1 && !g.lib) bot.markRest([x], () => false), done();
     else if (x.street > 1 && !g.spots.some((s) => s.street === x.street && x.at >= s.from)) bot.markRest([x], () => false), done();
