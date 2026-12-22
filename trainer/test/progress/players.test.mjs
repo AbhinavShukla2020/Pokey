@@ -48,6 +48,13 @@ test("standing still is not called progress, and real progress is noticed", () =
   assert.ok(share(early, (x) => x.dir === "up") < 0.02);
 });
 
+test("a habit that goes is noticed within weeks, one that stays is not praised", () => {
+  // The rates behind this are from run.mjs with 20 players of every kind over 42 days; here only that the re-test works at all.
+  const told = (l) => l.filter((r) => r.looks.some((x) => x.gains.length)).length;
+  assert.ok(told(some("learns: never bluffs", 3, { days: 40, perDay: 40 })) >= 2);
+  assert.equal(told(some("never bluffs", 3, { days: 30, perDay: 40 })), 0);
+});
+
 test("forty answers prove nothing, and the app says so", () => {
   for (const r of [...some("forty answers", 4), ...some("forty answers, no habit", 4)]) {
     assert.equal(last(r).leaks.length, 0);
