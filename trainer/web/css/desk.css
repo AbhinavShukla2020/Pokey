@@ -85,7 +85,7 @@ body:not(.tutor-on) .pr{--side:clamp(440px,38vw,640px)}
 
 /* a chart in an answer is as large as it is read, not as wide as the column */
 @media(min-width:981px){.docked .tv.is-range{max-width:440px}
-@container(min-width:640px){.docked .tv.is-range{max-width:none;grid-template-columns:440px minmax(0,1fr);column-gap:28px}.docked .is-range>.tv-head{grid-column:1/-1}.docked .is-range>.tv-read{align-self:start}}
+@container(min-width:640px){.docked .tv.is-range{max-width:none;grid-template-columns:440px minmax(0,1fr);column-gap:28px}.docked .is-range>.tv-head{grid-column:1/-1}.docked .is-range>:is(.tv-read,.tv-acts){align-self:start}}
 .plate{justify-content:center}}
 
 /* Home: the plan in one look, with the fortnight above the fold */
