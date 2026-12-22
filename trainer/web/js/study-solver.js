@@ -145,13 +145,19 @@ export async function show(el, opt, ctx) {
         drawBoard();
       } }, "Random"));
     const ranges = h("div.ranges");
+    /** Once a range, the pot or a stack is changed, the preflop story no longer leads here, and its name would be wrong. */
+    const own = () => {
+      Object.assign(s, { preset: undefined, line: undefined, conf: undefined, title: `${s.names.join(" vs ")}, your own spot` });
+      from.value = "";
+    };
 
     const drawRanges = () => {
       fill(ranges, s.ranges.map((r, p) => {
         const n = combosIn(r, []);
         return h("button.range-row", { type: "button", "aria-label": `Edit ${s.names[p]}'s range`, onclick: async () => {
           const x = await editRange({ range: r, title: `${s.names[p]}'s range` });
-          if (!x) return;
+          if (!x || x.every((q, i) => Math.abs(q - r[i]) < 1e-6)) return;
+          own();
           s.ranges = s.ranges.map((y, i) => (i === p ? x : y));
           drawRanges();
         } }, rangePreview(r), h("span", h("b", s.names[p]), h("span.soft", p ? "Acts last" : "Acts first"), h("span.soft.num", `${pct(n / 1326, 1)} of hands`), h("span.edit", "Edit")));
@@ -161,7 +167,13 @@ export async function show(el, opt, ctx) {
 
     const money = (label, get, put) => {
       const i = h("input", { type: "number", inputmode: "decimal", min: "0", step: "0.5", value: String(get()) });
-      i.addEventListener("input", () => (put(Math.min(1000, Math.max(0, parseFloat(i.value) || 0))), check(), drawSizes()));
+      i.addEventListener("input", () => {
+        const x = Math.min(1000, Math.max(0, parseFloat(i.value) || 0));
+        if (Math.abs(x - get()) > 1e-6) own();
+        put(x);
+        check();
+        drawSizes();
+      });
       return h("label", h("span", label), i);
     };
     const cash = h("div");

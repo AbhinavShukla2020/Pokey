@@ -222,6 +222,14 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await tap("dialog .dec .btn.main");
     ok(await p.waitForFunction(() => /BTN to act on the turn/.test(document.querySelector(".study .hush")?.textContent) && document.querySelector(".combo-tiles"), null, { timeout: 60000 }).then(() => true, () => false), at("the turn opens with the hand picked"));
 
+    // A preflop spot whose pot is changed is not that spot any more: neither its name nor its preflop actions stay.
+    await open({ mode: "solver", board: "Kd8c5h2s7d" });
+    await p.waitForSelector(".solve-bar .btn.main:not([disabled])");
+    ok((await p.locator(".set-rest > select").inputValue()) === "0", at("the custom solver starts from a preflop spot"));
+    await p.locator(".set-rest .fields input").first().fill("30");
+    ok((await p.locator(".set-rest > select").inputValue()) === "", at("which a changed pot lets go"));
+    await tap(".solve-bar .btn.main");
+    ok(await see(".study h1", "BB vs BTN, your own spot"), at("and the solve has a name of its own"));
     await open({ mode: "solver", board: "Kd8c5h2s7d" });
     await p.waitForSelector(".range-row");
     await tap(".range-row >> nth=0");
