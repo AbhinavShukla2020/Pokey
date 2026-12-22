@@ -5,7 +5,8 @@
 //!   steady BLUEPRINT PLAYERS line "f f f r2.5 f r11 r24 c"
 //!
 //!   steady BLUEPRINT PLAYERS crowds [DEALS]
-//!   steady BLUEPRINT PLAYERS limpers DEALS [STACK]
+//!   steady BLUEPRINT PLAYERS limpers DEALS [STACK] [MOST_LIMPERS]
+//!   steady BLUEPRINT PLAYERS raised [STACK]
 //!   steady BLUEPRINT PLAYERS opens DEALS
 //!   steady BLUEPRINT PLAYERS choice "r2.5 f f f f r12.5" DEALS [HANDS,HANDS|all] [STACK]
 //!
@@ -16,7 +17,8 @@
 //!
 //! `limpers` shows how often each seat raises or limps behind, by who limped first and how many did,
 //! and what it loses against the best of folding, limping behind and raising when the limpers are
-//! ordinary players: see `pokey_bot::buckets::limper`.
+//! ordinary players: see `pokey_bot::buckets::limper`. `raised` shows what the file's limpers do when
+//! they are raised. With STICKY=1 they call raises as often as most people do.
 //!
 //! `opens` checks single hands: every first raise, by seat, with what it gains over folding. It names
 //! each hand that opens less than a weaker neighbour, or that clearly plays the losing way.
@@ -149,17 +151,42 @@ fn crowds(bp: &Blueprint, n: usize, deals: usize) {
                 latest = Some((s, b));
             }
             if v.is_empty() { continue; }
-            let lost = bk.as_ref().zip(latest).map_or(String::new(), |(bk, (s, b))| Table { bk, bp, missing: AtomicUsize::new(0) }.lost(&s, &b, deals));
+            let lost = bk.as_ref().zip(latest).map_or(String::new(), |(bk, (s, b))| Table { bk, bp, missing: AtomicUsize::new(0), sticky: sticky() }.lost(&s, &b, deals));
             out.push(format!("{:.1}{lost}", v.iter().sum::<f32>() / v.len() as f32));
         }
         println!("{name}: {}", out.join(" next to act, ") + if raise == 1 { " big blind" } else { "" });
     }
 }
 
-fn limpers(bp: &Blueprint, n: usize, deals: usize, stack: i32) {
+/// What ordinary limpers do when somebody raises them and everyone in between folds.
+fn raised(bp: &Blueprint, n: usize, stack: i32) {
+    for first in 2..n {
+        for by in (first + 1..n).chain([0, 1]) {
+            let mut s = State::new(&vec![stack * BB; n]);
+            while s.to_act as usize != by {
+                s.apply(if s.to_act as usize == first { Action::Call } else { Action::Fold });
+            }
+            let m = bp.menu(&s);
+            let Some(a) = (0..m.n).find(|&a| m.abs[a] == Abs::Small) else { continue };
+            s.apply(m.act[a]);
+            while s.to_act as usize != first { s.apply(Action::Fold); }
+            let q = bp.menu(&s);
+            let mut t = [0.0; 4];
+            for c in 0..169 {
+                let w = class_combos(c) as f64 * limper(c) as f64;
+                let Some(p) = bp.strategy(&s, &q, c) else { continue };
+                t[3] += w;
+                (0..q.n).for_each(|a| t[match q.abs[a] { Abs::Fold => 0, Abs::Call => 1, _ => 2 }] += w * p[a] as f64);
+            }
+            println!("{} limps, {} raises to {}: folds {:.0}% calls {:.0}% raises {:.0}%", position(n, first), position(n, by), s.cur_bet as f32 / BB as f32, t[0] / t[3] * 100.0, t[1] / t[3] * 100.0, t[2] / t[3] * 100.0);
+        }
+    }
+}
+
+fn limpers(bp: &Blueprint, n: usize, deals: usize, stack: i32, most: usize) {
     let bk = Buckets::load_or_build(&Path::new(env!("CARGO_MANIFEST_DIR")).join("data/cache"));
-    let table = Table { bk: &bk, bp, missing: AtomicUsize::new(0) };
-    for k in 1..=(n - 3).min(4) {
+    let table = Table { bk: &bk, bp, missing: AtomicUsize::new(0), sticky: sticky() };
+    for k in 1..=(n - 3).min(most) {
         for first in 2..n {
             // The limpers sit next to each other, and everyone up to us folds.
             let mut s = State::new(&vec![stack * BB; n]);
@@ -172,7 +199,7 @@ fn limpers(bp: &Blueprint, n: usize, deals: usize, stack: i32) {
                 let hero = s.to_act as usize;
                 let m = bp.menu(&s);
                 let free = s.to_call() == 0;
-                let (mut rate, mut loss, mut var) = ([0.0; 3], 0.0, 0.0);
+                let (mut rate, mut loss, mut var, mut earns, mut good) = ([0.0; 3], 0.0, 0.0, 0.0, 0.0);
                 for c in 0..169 {
                     let w = class_combos(c) as f64 / NC as f64;
                     let Some(q) = bp.strategy(&s, &m, c) else { continue };
@@ -187,11 +214,14 @@ fn limpers(bp: &Blueprint, n: usize, deals: usize, stack: i32) {
                         y[best].0 - (0..m.n).map(|a| q[a] as f64 * y[a].0).sum::<f64>()
                     };
                     loss += w * (lost(&x, &y) + lost(&y, &x)) / 2.0;
+                    earns += w * (0..m.n).map(|a| q[a] as f64 * (x[a].0 + y[a].0) / 2.0).sum::<f64>();
+                    let best = (0..m.n).max_by(|&a, &b| (x[a].0 + y[a].0).total_cmp(&(x[b].0 + y[b].0))).unwrap();
+                    good += if kind(best) == 2 { w } else { 0.0 };
                     var += w * w * (0..m.n).map(|a| x[a].1.powi(2)).sum::<f64>();
                 }
                 println!(
-                    "{k} from {:<4} {:<4} raises {:>4.1}% {} {:>4.1}% loses {loss:.3} ± {:.3}",
-                    position(n, first), position(n, hero), rate[2] * 100.0, if free { "checks" } else { "limps" }, rate[1] * 100.0, var.sqrt()
+                    "{k} from {:<4} {:<4} raises {:>4.1}% {} {:>4.1}% loses {loss:.3} ± {:.3} earns {earns:+.3}, {:.0}% of hands do best to raise",
+                    position(n, first), position(n, hero), rate[2] * 100.0, if free { "checks" } else { "limps" }, rate[1] * 100.0, var.sqrt(), good * 100.0
                 );
                 if hero == 1 { break; }
                 go(&mut s, &mut b, Action::Fold);
@@ -203,7 +233,7 @@ fn limpers(bp: &Blueprint, n: usize, deals: usize, stack: i32) {
 fn choice(bp: &Blueprint, n: usize, text: &str, deals: usize, only: &str, stack: i32) {
     let only = if only == "all" { "" } else { only };
     let bk = Buckets::load_or_build(&Path::new(env!("CARGO_MANIFEST_DIR")).join("data/cache"));
-    let table = Table { bk: &bk, bp, missing: AtomicUsize::new(0) };
+    let table = Table { bk: &bk, bp, missing: AtomicUsize::new(0), sticky: sticky() };
     let mut s = State::new(&vec![stack * BB; n]);
     let mut b = vec![];
     for t in text.split_whitespace() {
@@ -240,7 +270,7 @@ fn choice(bp: &Blueprint, n: usize, text: &str, deals: usize, only: &str, stack:
 
 fn opens(bp: &Blueprint, n: usize, deals: usize) {
     let bk = Buckets::load_or_build(&Path::new(env!("CARGO_MANIFEST_DIR")).join("data/cache"));
-    let table = Table { bk: &bk, bp, missing: AtomicUsize::new(0) };
+    let table = Table { bk: &bk, bp, missing: AtomicUsize::new(0), sticky: sticky() };
     let mut s = State::new(&vec![100 * BB; n]);
     let mut b = vec![];
     let pairs = pairs();
@@ -288,7 +318,21 @@ fn pairs() -> Vec<(usize, usize)> {
     v
 }
 
-struct Table<'a> { bk: &'a Buckets, bp: &'a Blueprint, missing: AtomicUsize }
+struct Table<'a> { bk: &'a Buckets, bp: &'a Blueprint, missing: AtomicUsize, sticky: bool }
+
+/// With STICKY=1 in the environment, whoever limped plays a raise like most people do: they let go
+/// of the weakest three limps in ten, raise again with what the file does, and call with the rest.
+fn sticky() -> bool { std::env::var("STICKY").is_ok_and(|x| x == "1") }
+
+/// Of the hands that ordinary players limp, the share ranked below this one.
+fn below(class: usize) -> f64 {
+    static T: std::sync::LazyLock<Vec<f64>> = std::sync::LazyLock::new(|| {
+        let w = |c: usize| class_combos(c) as f64 * limper(c) as f64;
+        let all: f64 = (0..169).map(w).sum();
+        (0..169).map(|c| (0..169).filter(|&x| PERCENTILE[x] < PERCENTILE[c]).map(w).sum::<f64>() / all).collect()
+    });
+    T[class]
+}
 
 impl Table<'_> {
     fn pick(&self, s: &State, bucket: usize, r: &mut Rng) -> Action {
@@ -298,7 +342,11 @@ impl Table<'_> {
             self.missing.fetch_add(1, Relaxed);
             return m.act[0];
         };
-        m.act[r.pick(&p[..m.n])]
+        let a = r.pick(&p[..m.n]);
+        if self.sticky && s.street == 0 && s.raises == 1 && s.pf_role[s.to_act as usize] == PF_LIMP && matches!(m.abs[a], Abs::Fold | Abs::Call) {
+            return if below(bucket) < 0.3 { Action::Fold } else { Action::Call };
+        }
+        m.act[a]
     }
 
     /// What folding or coming in at the file's rates loses against the better of the two, over all
@@ -416,14 +464,17 @@ fn main() {
         return opens(&bp, n, a.get(3).map_or(100_000, |x| x.parse().unwrap()));
     }
     if a.get(2).is_some_and(|x| x == "limpers") {
-        return limpers(&bp, n, a.get(3).map_or(0, |x| x.parse().unwrap()), a.get(4).map_or(100, |x| x.parse().unwrap()));
+        return limpers(&bp, n, a.get(3).map_or(0, |x| x.parse().unwrap()), a.get(4).map_or(100, |x| x.parse().unwrap()), a.get(5).map_or(4, |x| x.parse().unwrap()));
+    }
+    if a.get(2).is_some_and(|x| x == "raised") {
+        return raised(&bp, n, a.get(3).map_or(100, |x| x.parse().unwrap()));
     }
     if a.get(2).is_some_and(|x| x == "crowds") {
         return crowds(&bp, n, a.get(3).map_or(0, |x| x.parse().unwrap()));
     }
     let deals: usize = a.get(2).map_or(0, |x| x.parse().unwrap());
     let bk = Buckets::load_or_build(&Path::new(env!("CARGO_MANIFEST_DIR")).join("data/cache"));
-    let table = Table { bk: &bk, bp: &bp, missing: AtomicUsize::new(0) };
+    let table = Table { bk: &bk, bp: &bp, missing: AtomicUsize::new(0), sticky: sticky() };
     // First in from every seat, then the big blind against an open from every seat.
     let mut spots: Vec<(String, State, Vec<(State, Action)>)> = vec![];
     let order: Vec<usize> = if n == 2 { vec![1] } else { (2..n).chain([0]).collect() };
