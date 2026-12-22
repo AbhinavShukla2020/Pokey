@@ -183,6 +183,7 @@ const typeTable = (r) => Object.fromEntries([...r.by].sort((a, b) => b[1].w - a[
 export function exactness(d) {
   const v = d.view;
   const many = d.seats.filter((s) => !s.folded).length > 2;
+  if (d.multi) return `How exact: a stored solution for all the players in the pot and a few bet sizes. ${d.multi.exact()} With three or more players no solution is proven best. The preflop ranges come from the app's own charts.`;
   if (isNode(v)) {
     const x = typeof v.exploit === "number" ? v.exploit : null;
     return `How exact: ${v.source === "library" ? "a stored solution" : v.source === "live" ? "solved on this device" : "a solution"} for these two players and a few bet sizes${x === null ? "" : `, within ${pct(x, 1)} of the pot (${(x * d.pot).toFixed(2)} bb) of perfect play. EV gaps smaller than that are noise`}. Both ranges come from the preflop charts, so real opponents differ. Equities count only this board and no later betting.`;

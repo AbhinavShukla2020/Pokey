@@ -17,6 +17,7 @@ import { parseRange } from "./theory.js";
 import { clash } from "./tutor-facts.js";
 import { flatten, handKind } from "./leaks.js";
 import * as store from "./store.js";
+import { MULTI_DRILLS, replayMulti, similarMulti } from "./multiway.js";
 
 const POS = ["UTG", "HJ", "CO", "BTN", "SB", "BB"]; // in the order they act before the flop
 const seatOf = (o) => (o + 2) % 6; // from that order to the engine's seat number
@@ -575,9 +576,10 @@ const ALL = [
   pre("vs-4bet", "Facing a 4-bet", 0.5, "Your 3-bet got raised. Continue or let it go.", (l) => l.spot === "vs_4bet"),
   post("4bet-pots", "4-bet pots", 0.35, "Big pots", 1, "Close to all-in already. Every street, both sides.", { street: [1, 1, 2, 3], facing: "any", pots: ["4-bet pot"] }),
   pre("short", "Short stacks", 0.4, "40 and 20 bb deep: opens, defences and shoves.", (l) => !["squeeze", "vs_4bet", "vs_limp"].includes(l.spot), { stacks: [40, 20] }),
+  ...MULTI_DRILLS,
 ];
 /** Drills that are easy to confuse; the mix likes to put them next to each other. */
-export const ALIKE = [["open", "limpers", "blinds"], ["bb-defend", "vs-open", "squeeze"], ["vs-3bet", "vs-4bet"], ["cbet-ip", "cbet-oop", "3bet-pots"], ["vs-cbet", "vs-raise", "turn-defence"], ["turn-barrel", "turn-probe"], ["river-call", "river-bet"]];
+export const ALIKE = [["open", "limpers", "blinds"], ["bb-defend", "vs-open", "squeeze"], ["vs-3bet", "vs-4bet"], ["cbet-ip", "cbet-oop", "3bet-pots"], ["vs-cbet", "vs-raise", "turn-defence"], ["turn-barrel", "turn-probe"], ["river-call", "river-bet"], ["cbet-ip", "mw-bet"], ["vs-cbet", "mw-face"]];
 
 /** Does the solver take this flop the way the plan needs often enough? Judged from the overview in the index. */
 function played(plan, e, p) {
@@ -601,6 +603,7 @@ const atOnce = (d, opt) => d.plan.street.every((s) => s === 1) && sidesNow(d, op
 // What the player waits for goes ahead of the queue; everything else takes its turn.
 const deal = (d, opt) => (atOnce(d, opt) ? postflopDeal(d, opt) : opt.now ? first(() => postflopDeal(d, opt)) : inLane(() => postflopDeal(d, opt)));
 for (const d of ALL) {
+  if (d.multi) continue; // these bring their own make()
   d.make = d.lines ? (opt = {}) => preflopDeal(d, opt) : (opt = {}) => deal(d, opt);
   Object.defineProperty(d, "quick", { get: () => !!d.lines || atOnce(d), enumerable: true });
   d.available = (d.lines || (canSolve ? matchupsFor(d) : sidesNow(d))).length > 0;
@@ -799,6 +802,7 @@ export async function replay(a, how = {}) {
   const [id, path, size] = String(a?.k || "").split("|");
   const cards = a?.c;
   if (!Array.isArray(cards) || cards.length !== 2) throw new Error("This hand was saved without its cards.");
+  if (id === "mw") return replayMulti(a);
   if (id === "pf") {
     const line = path ? path.split(" ") : [];
     const stack = +size || 100;
@@ -844,6 +848,7 @@ export const cardId = (a) => `${a.k}-${a.s ? cardsText(a.c) : className(classOf(
  */
 export async function similar(a, opt = {}) {
   try {
+    if (String(a.k).startsWith("mw|")) return await similarMulti(a, opt);
     if (String(a.k).startsWith("pf|")) {
       const was = await replay(a);
       const pf = was.view;
@@ -1145,6 +1150,7 @@ export function odds(d) {
 
 /** Short computed facts about both ranges here. Average equity is included once rangeEquity() has run. */
 export function rangeSummary(d) {
+  if (d?.multi) return d.multi.facts();
   const v = d?.view;
   if (!v) return [];
   const out = [];
@@ -1225,6 +1231,7 @@ export function explain(d, i) {
 
 /** What would change the answer: another bet size when the solver has one, or else a nearby hand. */
 export async function flips(d) {
+  if (d.multi) return d.multi.flips();
   const mine = KIND(d.acts[mainOf(d.freq)]);
   const last = d.trail?.[d.trail.length - 1];
   const o = villainOf(d);

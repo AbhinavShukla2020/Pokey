@@ -48,7 +48,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.waitForSelector(".hm-lead .btn.main");
     await p.waitForSelector(".hm-dock .act");
     ok((await p.locator(".hm .btn.main").count()) === 1, `${w}: one main button`);
-    const box = await p.locator(".hm-lead .btn.main").boundingBox();
+    // Home draws itself again when the saved hands are in, so the button may just be changing places.
+    const box = await (await p.waitForFunction(() => { const r = document.querySelector(".hm-lead .btn.main")?.getBoundingClientRect(); return r?.height ? { y: r.y, height: r.height } : null; })).jsonValue();
     ok(box.y + box.height < h - (w < 700 ? 64 : 0) && box.height >= 44, `${w}: it shows without scrolling`);
     ok((await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, `${w}: no sideways scroll`);
     if (w === 1280) {

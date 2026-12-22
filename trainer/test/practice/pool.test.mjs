@@ -99,7 +99,7 @@ test("a flop solved here deals decisions, is replayed and played on", { timeout:
   hand.stop();
   assert.equal(new Set([...state.board, ...state.villain, ...d.hero.cards]).size, state.board.length + 4);
   if (state.over === "showdown") assert.equal(state.board.length, 5);
-  assert.ok(Math.abs(state.net) <= 101);
+  assert.ok(state.net >= -100 && state.net <= 101.5); // both blinds folded and are there to be won
 });
 
 test("specs after the flop: any two seats, boards and stacks, and what is not there", () => {

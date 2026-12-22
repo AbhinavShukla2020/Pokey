@@ -338,6 +338,7 @@ function story(d) {
 }
 
 function rangeView(d, { picked, who } = {}) {
+  if (d.multi) return d.multi.panel();
   const v = d.view;
   const k = who ? picked : classOf(...d.hero.cards);
   const info = h("p.pr-cell.num", { "aria-live": "polite" });
@@ -490,7 +491,7 @@ function feedback(e, { onSimilar, onStar, brief } = {}) {
     d.rough && !d.proxy && h("p.soft", "The solver almost never takes the line that led here, so these numbers are rough. This answer does not count towards your progress."),
     d.doubt && h("p.soft", d.doubt),
     coach.el, tools,
-    seg([["range", "Range"], ["facts", "Both ranges"], ["hand", "Hand"]], null, (t) => fill(body, tabs[t]()), "More about this spot"),
+    seg([["range", "Range"], ["facts", d.multi ? "In words" : "Both ranges"], ["hand", "Hand"]], null, (t) => fill(body, tabs[t]()), "More about this spot"),
     body,
     d.street > 0 && d.exploit > 0 && h("p.soft.pr-exact", `Solved to within ${pct(d.exploit, 1)} of the pot for these bet sizes. Smaller differences are not held against you.`));
 }

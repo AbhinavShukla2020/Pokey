@@ -199,7 +199,8 @@ async function main() {
   ok((await p.textContent(".pr-loose")) === "", "which goes away");
   await p.click("text=Save and play");
   await ready(".pr-dock .act", 20000);
-  ok(await p.$("text=still being solved"), "while its first flop is being solved, a decision before the flop is dealt");
+  // On a quick computer the flop can be ready at once: then it is dealt.
+  ok((await p.$("text=still being solved")) || (await p.locator(".board .deal").count()) >= 3, "while its first flop is being solved, a decision before the flop is dealt");
   await shot("lead-up");
   await play({});
   await ready(".pr-day");

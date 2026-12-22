@@ -118,7 +118,7 @@ function solverPage() {
     h("p", "Except from the small blind, the solver itself never limps first. When somebody else does, it assumes a loose, passive player. That range is our model, not a measurement."),
     h("h2", "After the flop"), flops,
     h("p", "Turns and rivers beyond that are solved on your device when you ask. Each tree has two players, a few bet sizes and ranges taken from the preflop charts. Real opponents use other sizes and other ranges, and both change the answer."),
-    h("p", "Flops outside the list cannot be solved here. Pots with three or more players after the flop cannot either."),
+    h("p", "Pots with three or more players take too long for a phone. A small set is solved beforehand, under Multiway in Study. With that many players no solver can promise a perfect answer, so each one says how much a player could still gain, and practice only marks an answer wrong when it costs clearly more than that."),
     h("h2", "Rake"),
     h("p", "The solver subtracts rake of 5% of the pot, up to 4 bb. Your site's rake may be higher or lower, which matters most for weak hands in small pots."),
     h("h2", "How answers are graded"),

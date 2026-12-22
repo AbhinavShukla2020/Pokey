@@ -90,7 +90,12 @@ Outside a decision, a topic context may carry `place`: `{line, stack, players}`,
 
 **Where** (shared by all kinds): nothing = the chat's decision; `then="call; Th; check"` walks on from it; `line="f f f r2.5 f"`
 with `stack=40` a preflop spot; `flop="BTN vs BB, Kd8c5h"` a stored flop. `who=` me, them or a seat. Only heads-up trees
-exist after the flop, so there are no multiway pictures yet.
+exist for these markers, so there are no multiway pictures in the tutor yet.
+
+**Multiway decisions** (`multiway-lib.js`, `multiway.js`): a Decision with `multi` comes from a stored pot with three or more
+players. It has no `view` and `eq` is null. `limits` gives, per action, the bb by which its value can be off; `grade` never calls a
+smaller loss wrong. `multi` answers what screens ask: `why(i)`, `hint()`, `facts()`, `exact()`, `panel()` (all ranges), `flips()`.
+Its key is `mw|<pot>|<place>`; `replay` and `similar` in drills.js take it like any other.
 
 | marker | shows |
 |---|---|
