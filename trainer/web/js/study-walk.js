@@ -1,17 +1,17 @@
 // Postflop explorer: walk a tree (library or live) with both ranges in view at every decision.
 import { h, fill, bb, pct, pick, sum } from "./util.js";
 import { CLASS, COMBOS, className, name, parse, pretty, prettyAll, texture } from "./cards.js";
-import { STREETS, actColor, actLabel as bareLabel, actSay as bareSay } from "./model.js";
+import { STREETS, actLabel as bareLabel, actSay as bareSay } from "./model.js";
 import { stopSolve } from "./engine.js";
 import { rangeGrid } from "./grid.js";
 import { card, cardRow } from "./table.js";
-import { actLabel, amount, classes, combosIn, count, drillLink, equities, ev2, evs, families, members, mixLine, num, plain, progressPanel, seg, shade, share, strip, tiles, trail, tutorLink } from "./study-kit.js";
-import { cardsText, equityBar, equityCurve, isCard, reachAfter, readCombo, tableau, versus } from "./study-parts.js";
+import { actLabel, amount, classes, combosIn, count, drillLink, equities, ev2, evs, families, members, num, plain, progressPanel, seg, share, strip, tiles, trail, tutorLink } from "./study-kit.js";
+import { equityBar, equityCurve, isCard, reachAfter, readCombo, tableau, versus } from "./study-parts.js";
 import { runouts } from "./study-runouts.js";
 import { canSimplify, simplePanel, spotOf } from "./study-simple.js";
 import { whyPanel } from "./study-why.js";
 import { comboOf, postDealer, quizPanel } from "./study-quiz.js";
-import { chart, everyCombo, filterChips, filterPanel, filtered, handSays, hoverCard, noFilter, totals, viewSays, viewsFor } from "./study-view.js";
+import { bucketsPanel, chart, comboTile, everyCombo, filterChips, filterPanel, filtered, handSays, hoverCard, kindsPanel, madeKey, madeOf, noFilter, totals, viewSays, viewsFor } from "./study-view.js";
 import { toolbar, visited } from "./study-saved.js";
 import { SetTree, canSet, compareWith, editStrategy } from "./study-lock.js";
 import { icon } from "./app.js";
@@ -68,7 +68,7 @@ export function walk(el, o) {
   /** The parts of the filter that make sense at another decision. */
   const loose = () => ({ ...pos.filter, act: null, ev: null });
   const set = (x) => {
-    Object.assign(pos, x);
+    Object.assign(pos, { only: null }, x);
     past.push(pos.steps);
     bar.update();
     render();
@@ -207,13 +207,14 @@ export function walk(el, o) {
     const look = (x) => { pos.who = x; render(); };
     fill(felt, tableau({ names, stacks: v.stacks, bets: v.bets, board: v.board, pot: v.pot, toAct: me, view: p, onView: look }));
 
+    let peek = null; // the action a mouse rests on: the chart shows it alone for as long
     // One chart per player shown. Each keeps what it was drawn from, so that a new filter or view only repaints it.
     const side = (q) => {
       const mine = q === me;
       const views = viewsFor(v, mine);
       const lens = views.some(([k]) => k === pos.lens) ? pos.lens : views[0][0] === "mix" && pos.lens !== "weight" ? "mix" : "weight";
       const s = { q, mine, lens, views };
-      s.work = () => (s.c = chart(v, q, { lens: s.lens, filter: mine ? pos.filter : loose(), eq }));
+      s.work = () => (s.c = chart(v, q, { lens: s.lens, filter: mine ? pos.filter : loose(), eq, only: mine ? peek ?? pos.only ?? null : null }));
       s.work();
       s.grid = rangeGrid({
         cells: (k) => s.c.cells(k), picked: pos.k ?? undefined, tips: false, label: `${names[q]}'s hands`,
@@ -246,8 +247,10 @@ export function walk(el, o) {
     const tools = h("div.lens");
     const drawTools = () => {
       const n = filtered(pos.filter);
-      const view = h("select.view", { "aria-label": "What the chart shows" }, own.views.map(([k, t]) => h("option", { value: k, selected: k === own.lens }, t)));
-      view.addEventListener("change", () => { pos.lens = view.value; render(); });
+      const alone = own.mine && own.lens === "mix" ? pos.only ?? null : null;
+      const view = h("select.view", { "aria-label": "What the chart shows" }, own.views.map(([k, t]) => h("option", { value: k, selected: alone === null && k === own.lens }, t)),
+        own.mine && h("optgroup", { label: "One action alone" }, v.acts.map((a, i) => h("option", { value: `only ${i}`, selected: alone === i }, `Only ${actLabel(a, { pot: v.pot }).toLowerCase()}`))));
+      view.addEventListener("change", () => { const one = /^only (\d)/.exec(view.value); pos.only = one ? +one[1] : null; pos.lens = one ? "mix" : view.value; render(); });
       const mode = (on, label, path, f, text = label) => h("button.btn.mode", { type: "button", "aria-pressed": String(!!on), "aria-label": label, title: label, onclick: f }, icon(path), h("span", text));
       fill(tools, seg([0, 1].map((x) => [x, names[x]]), p, look, "Whose range"), view,
         mode(pos.tab === "filter", n ? `Filter, ${n} in use` : "Filter", "M4 6h16M7 12h10M10 18h4", () => { pos.tab = pos.tab === "filter" ? "over" : "filter"; drawTools(); drawTab(); if (innerWidth <= 760 && pos.tab === "filter") tab.scrollIntoView({ block: "start" }); }, n ? `Filter ${n}` : "Filter"),
@@ -268,7 +271,7 @@ export function walk(el, o) {
       frame.classList.toggle("quizzing", pos.tab === "quiz");
       if (pos.tab !== "quiz") frame.classList.remove("asking");
       const x = pos.k === null ? null : own.c.all[pos.k];
-      fill(readout, pos.k === null ? viewSays(own.lens, own.c, names[p]) : [h("b", className(pos.k)), " ", !x ? `is not in ${names[p]}'s range` : [x.freq && v.acts.map((a, i) => [x.freq[i], a]).filter(([f]) => f >= 0.005).map(([f, a]) => `${actLabel(a, { pot: v.pot })} ${share(f)}`).join(", "), x.ev !== null && !v.unpriced && `EV ${ev2(x.ev)}`, x.eq !== null && `equity ${pct(x.eq)}`].filter(Boolean).join(", ")]);
+      fill(readout, pos.k === null ? [viewSays(own.lens, own.c, names[p]), own.lens === "weight" && madeKey([p, 1 - p].map((q) => [names[q], v.reach[q]]), v.board)] : [h("b", className(pos.k)), " ", !x ? `is not in ${names[p]}'s range` : [x.freq && v.acts.map((a, i) => [x.freq[i], a]).filter(([f]) => f >= 0.005).map(([f, a]) => `${actLabel(a, { pot: v.pot })} ${share(f)}`).join(", "), x.ev !== null && !v.unpriced && `EV ${ev2(x.ev)}`, x.eq !== null && `equity ${pct(x.eq)}`].filter(Boolean).join(", ")]);
       fill(chips, filterChips(pos.filter, v, refilter));
       fill(tab, { over, hands: () => hands(v, st, own, eq, choose, drawTab), kinds, eq: spreadOut, next: () => cards(v, v.reach, p, passive(v, st)), simple: () => simplePanel({ tree: o.tree, v, st, names, open: (row) => o.open({ mode: "solver", solve: true, tree: row.tree, spot: spotOf(row, o.title, names) }) }), quiz, filter: () => filterPanel(pos.filter, { v, acting, span: own.c.span, change: refilter }) }[pos.tab]());
     };
@@ -282,7 +285,7 @@ export function walk(el, o) {
       const what = hand ? className(pos.k) : own.mine && own.c.on ? "filtered hands" : "whole range";
       return h("div.stackv.over",
         h("div.wk-say", h("h3", `${names[me]}, ${what}`), hand ? h("button.btn.quiet.small", { type: "button", onclick: () => choose(null) }, "Whole range") : h("span.soft.num", t ? `${count(t.n)}${v.unpriced ? "" : `, EV ${evs(own.c.on ? t.ev : v.ev)}`}` : "")),
-        tiles(v.acts, t ? t.freq : null, { ev: v.unpriced || !t ? null : hand ? t.evs : t.taken, combos: t?.n ?? 0, pot: v.pot, chosen: pos.steps[st.length], onPick: follow }),
+        tiles(v.acts, t ? t.freq : null, { ev: v.unpriced || !t ? null : hand ? t.evs : t.taken, combos: t?.n ?? 0, pot: v.pot, chosen: pos.steps[st.length], onPick: follow, onPeek: own.mine && ((i) => { peek = i; own.work(); own.grid.paint(); }) }),
         !t && h("p.notice", hand ? `${className(pos.k)} is not in ${names[me]}'s range here, or the filter leaves none of it.` : "No hand fits the filter."),
         h("p.soft.small", v.unpriced ? "This strategy was set by you, so it has no EV of its own. Follow an action to see the best answer to it." : hand ? "EV of each action with this hand, counted from here on, so folding is 0." : "EV is the average of the hands that take the action, counted from here on, so folding is 0."),
         !o.tree.lock ? o.extra?.(v, st, toLine, o.tree) : v.unpriced ? null : compareWith(o.tree.origin, o.tree, v, st, { title: "What changes", labels: ["GTO", "Now"], note: "GTO's EV is against perfect play, so part of the change is the other player's own mistakes." }),
@@ -298,30 +301,9 @@ export function walk(el, o) {
       why: (d) => { const c = comboOf(d); choose(CLASS[c]); pos.combo = c; drawTab(); },
     }));
 
-    const kinds = () => {
-      const l = families({ reach: v.reach[p], board: v.board, node: acting ? v : null, eq: eq?.by[p] });
-      const on = pos.filter.kinds;
-      const flip = (id) => refilter({ ...pos.filter, kinds: on.includes(id) ? on.filter((x) => x !== id) : [...on.filter((x) => !x.startsWith(id + ".") && !id.startsWith(x + ".")), id] });
-      const figures = (x) => [x.ev !== null && !v.unpriced && `EV ${ev2(x.ev)}`, x.eq !== null && `equity ${pct(x.eq)}`, count(x.n)].filter(Boolean).join(", ");
-      const row = (x, sub) => h("button.kind", { type: "button", class: sub ? "sub" : "", "aria-pressed": String(on.includes(x.id)), onclick: () => flip(x.id) },
-        h("span.kind-top", h("b", x.name), x.about && h("span.soft", x.about), h("b.num", share(x.share))),
-        x.freq ? mixLine(x.freq, v.acts, v.pot) : h("span.mixline.part", h("i", { style: { width: pct(x.share, 1), background: "var(--shade)" } })), h("small.soft.num", figures(x)));
-      const inside = (x) => x.kinds.length > 1 && on.some((y) => y === x.id || y.startsWith(x.id + "."));
-      const drawn = v.street < 3 && [["flush draw", "Flush draw"], ["straight draw", "Open-ended draw"], ["gutshot", "Gutshot"]].map(([k, t]) => {
-        const c = chart(v, p, { lens: "weight", filter: { ...noFilter(), draws: [k] }, eq });
-        const n = sum(Array.from(c.reach));
-        if (n < 0.05) return null;
-        const all = sum(l.map((x) => x.n));
-        const t2 = acting ? totals(v, c.reach, everyCombo) : null;
-        return h("button.kind.sub", { type: "button", "aria-pressed": String(pos.filter.draws.includes(k)), onclick: () => refilter({ ...pos.filter, draws: pos.filter.draws.includes(k) ? pos.filter.draws.filter((x) => x !== k) : [...pos.filter.draws, k] }) },
-          h("span.kind-top", h("b", t), h("b.num", share(n / all))), t2 && mixLine(t2.freq, v.acts, v.pot), h("small.soft.num", [t2 && !v.unpriced && `EV ${ev2(t2.ev)}`, count(n)].filter(Boolean).join(", ")));
-      }).filter(Boolean);
-      return h("div.kinds", h("p.soft.small", `Share of ${names[p]}'s range on the right. Tap to filter the chart, more than one if you like.`),
-        l.map((x) => [row(x), inside(x) && h("div.kind-subs", x.kinds.map((y) => row(y, true)))]),
-        drawn?.length > 0 && [h("h3", "All draws, pairs with a draw included"), drawn]);
-    };
+    const kinds = () => kindsPanel({ v, p, names, others: [1 - p], eq, filter: pos.filter, refilter });
     const n = [0, 1].map((x) => combosIn(v.reach[x], v.board));
-    const spreadOut = () => h("div.stackv", eq ? [h("p.soft.num", `${names[0]} has ${count(n[0])} here, ${names[1]} ${count(n[1])}.`), equityCurve(names, v.reach, eq)] : h("p.soft", failed || "Working out equity"));
+    const spreadOut = () => h("div.stackv", eq ? [h("p.soft.num", `${names[0]} has ${count(n[0])} here, ${names[1]} ${count(n[1])}.`), equityCurve(names, v.reach, eq), bucketsPanel({ v, p, names, eq, filter: pos.filter, refilter })] : h("p.soft", failed || "Working out equity"));
 
     drawTab();
     fill(against, versus(names, v, null));
@@ -401,18 +383,8 @@ export function walk(el, o) {
     const t = acting ? totals(v, reach, alone ? members(k) : everyCombo.filter((x) => c.reach[x] > 0)) : null;
     const has = sum(pool.map((x) => c.reach[x]));
     const only = alone && pos.combo !== null && CLASS[pos.combo] === k && reach[pos.combo] > 0 ? pos.combo : null;
-    const tile = (x) => {
-      const dead = COMBOS[x].some((y) => v.board.includes(y));
-      const w = reach[x];
-      const f = acting ? v.at(x) : null;
-      const e = eq?.by[p].get(x);
-      if (dead || !w) return h("div.combo.none", cardsText(x), h("small", dead ? "on the board" : "not in range"));
-      const ev = f && sum(f.freq.map((y, i) => y * f.ev[i]));
-      return h("button.combo", { class: c.reach[x] ? "" : "dim", type: "button", "aria-pressed": alone && acting ? String(only === x) : undefined, onclick: () => (alone ? acting && ((pos.combo = only === x ? null : x), again()) : choose(CLASS[x])), style: f ? { "--fill": mixDown(f.freq, v.acts) } : {} },
-        h("span.cb-top", cardsText(x), h("small.num", w < 0.995 ? pct(w) : "")),
-        f && v.acts.map((a, i) => f.freq[i] >= 0.005 && h("span.cb-act.num", h("span", actLabel(a, { pot: v.pot })), h("b", share(f.freq[i])), alone && !v.unpriced && h("small", ev2(f.ev[i])))),
-        h("span.cb-foot.num", f && !v.unpriced && h("span", "EV ", h("b", ev2(ev))), e !== undefined && h("span", "Eq ", h("b", pct(e)))));
-    };
+    const tile = (x) => comboTile({ combo: x, board: v.board, w: reach[x], f: acting ? v.at(x) : null, acts: v.acts, pot: v.pot, eq: eq?.by[p].get(x), each: alone, ev: !v.unpriced, dim: !c.reach[x], pressed: alone && acting ? only === x : undefined,
+      onPick: () => (alone ? acting && ((pos.combo = only === x ? null : x), again()) : choose(CLASS[x])) });
     return h("div.stackv", h("div.wk-say", h("h3", alone ? className(k) : "Hands in the filter"), alone ? h("button.btn.quiet.small", { type: "button", onclick: () => choose(null) }, "Let go") : h("span.soft.num", count(has))),
       t && !v.unpriced && h("p.soft.num", `${count(has)}. On average EV ${evs(t.ev)}.`),
       h("div.combo-tiles", list.map(tile)),
@@ -420,10 +392,6 @@ export function walk(el, o) {
       acting && alone && t && !v.unpriced && whyPanel({ tree: o.tree, v, st, names, mine: (only !== null ? [only] : members(k)).filter((x) => reach[x] > 0 && v.at(x)).map((x) => [x, reach[x]]), label: only !== null ? prettyAll([...COMBOS[only]].reverse()) : className(k) }),
       acting && alone && h("div.wrap", tutorLink(() => topic(v, st, k), `Ask about ${className(k)}`)));
   }
-  const mixDown = (freq, acts) => {
-    let at = 0;
-    return `linear-gradient(90deg, ${acts.map((a, i) => [a, freq[i]]).reverse().filter(([, f]) => f >= 0.004).map(([a, f]) => `${actColor(a, acts)} ${(at * 100).toFixed(1)}% ${((at += f) * 100).toFixed(1)}%`).join(", ")})`;
-  };
 
   function dealing(p, st) {
     const v = p.prev;
@@ -469,10 +437,11 @@ export function walk(el, o) {
     const reach = reachAfter(v, p.i);
     fill(felt, tableau({ names, stacks: m.stacks, bets: m.bets, board: v.board, pot: finalPot(p), toAct: null, view: who, onView: folded ? null : (x) => { pos.who = x; render(); } }));
     const cls = classes({ reach: reach[who], board: v.board });
+    const made = madeOf(reach[who], v.board);
     const top = Math.max(...cls.map((x) => x?.weight || 0));
-    lay([rangeGrid({ cells: (k) => (cls[k] && cls[k].weight / top >= 0.01 ? { fill: shade(0.75), weight: cls[k].weight / top, title: `${pct(cls[k].weight)} in range` } : null), label: `${names[who]}'s hands` }),
+    lay([rangeGrid({ cells: (k) => (cls[k] && cls[k].weight / top >= 0.01 ? { ...made(k), weight: cls[k].weight / top, title: `${pct(cls[k].weight)} in range, ${made(k).says}` } : null), label: `${names[who]}'s hands` }),
       !folded && h("div.lens", seg([0, 1].map((x) => [x, names[x]]), who, (x) => { pos.who = x; render(); }, "Whose range")),
-      h("p.soft.small", folded ? `What ${names[who]} wins the pot with.` : `${names[who]}'s hands at the end.`)],
+      h("p.soft.small", folded ? `What ${names[who]} wins the pot with.` : `${names[who]}'s hands at the end.`), h("p.soft.small.readout.num", madeKey([[names[who], reach[who]], ...(folded ? [] : [[names[1 - who], reach[1 - who]]])], v.board))],
     [h("div.stackv.wk-end", h("h2", folded ? `${names[v.player]} folds, ${names[who]} wins ${amount(finalPot(p))}` : v.street === 3 ? `Showdown for ${amount(finalPot(p))}` : `All-in for ${amount(finalPot(p))}`),
       h("p.soft", folded ? "Tap any step of the line to change it." : v.street === 3 ? "Both ranges as they arrive at showdown." : "Both ranges as the money goes in, with cards still to come."),
       h("div.wrap", h("button.btn", { type: "button", onclick: () => goTo(pos.at - 1) }, "Back one step"))),

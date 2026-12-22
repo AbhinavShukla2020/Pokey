@@ -1,9 +1,10 @@
 // Ways to look at one decision after the flop: views of the chart, filters that combine, and a hand's own numbers.
-import { h, fill, pct } from "./util.js";
+import { h, fill, pct, sum } from "./util.js";
 import { COMBOS, SUITS, className, rank, suit } from "./cards.js";
 
 import { mixFill } from "./grid.js";
-import { actLabel, amount, classes, count, DRAWS, ev2, evIn, evs, evShort, FAMILIES, handKinds, mixLine, num, shade, share } from "./study-kit.js";
+import { cardsText } from "./study-parts.js";
+import { actLabel, amount, classes, count, DRAWS, ev2, evIn, evs, evShort, families, FAMILIES, handKinds, members, mixLine, num, shade, share } from "./study-kit.js";
 
 const NC = COMBOS.length;
 const SUIT_NAMES = { s: ["Spades", "♠"], h: ["Hearts", "♥"], d: ["Diamonds", "♦"], c: ["Clubs", "♣"] };
@@ -15,10 +16,10 @@ export const viewsFor = (v, acting) => VIEWS.filter(([k, , who, before]) => (act
 
 /* ---------- filters ---------- */
 
-export const noFilter = () => ({ kinds: [], draws: [], hi: [], lo: [], act: null, ev: null });
-export const filtered = (f) => f.kinds.length + f.draws.length + f.hi.length + f.lo.length + (f.act ? 1 : 0) + (f.ev ? 1 : 0);
-/** Which combos match every part of a filter: (combo) -> boolean. Choices within a part add up. */
-export function matcher(f, v, node) {
+export const noFilter = () => ({ kinds: [], draws: [], hi: [], lo: [], act: null, ev: null, eq: null });
+export const filtered = (f) => f.kinds.length + f.draws.length + f.hi.length + f.lo.length + (f.act ? 1 : 0) + (f.ev ? 1 : 0) + (f.eq ? 1 : 0);
+/** Which combos match every part of a filter: (combo) -> boolean. Choices within a part add up. eq: Map(combo -> equity), once it is known. */
+export function matcher(f, v, node, eq) {
   const kinds = handKinds(v.board);
   return (c) => {
     const k = kinds[c];
@@ -30,6 +31,10 @@ export function matcher(f, v, node) {
       const fits = (x, y) => (!f.hi.length || f.hi.includes(x)) && (!f.lo.length || f.lo.includes(y));
       // The two cards of a pair rank the same, so either may be the first.
       if (!fits(a, b) && !(rank(COMBOS[c][0]) === rank(COMBOS[c][1]) && fits(b, a))) return false;
+    }
+    if (f.eq && eq) {
+      const e = eq.get(c);
+      if (e === undefined || e < f.eq[0] || e >= f.eq[1]) return false;
     }
     if (!f.act && !f.ev) return true;
     const q = node?.at(c);
@@ -74,10 +79,10 @@ export function totals(v, reach, combos) {
 }
 export const everyCombo = Array.from({ length: NC }, (_, c) => c);
 
-/** The settings of a filter as buttons. change(filter) is told of every new one. */
-export function filterPanel(f, { v, acting, span, change }) {
+/** The settings of a filter as buttons. change(filter) is told of every new one. p: whose range. */
+export function filterPanel(f, { v, acting, span, change, p = acting ? v.player : 1 - v.player }) {
   const kinds = handKinds(v.board);
-  const reach = v.reach[acting ? v.player : 1 - v.player];
+  const reach = v.reach[p];
   const there = new Map();
   const draws = new Set();
   kinds.forEach((k, c) => {
@@ -129,17 +134,18 @@ export function filterChips(f, v, change) {
     [["hi", "Higher"], ["lo", "Lower"]].map(([p, t]) => f[p].length > 0 && off(`${t} card ${f[p].map((s) => SUIT_NAMES[s][1]).join("")}`, { [p]: [] })),
     f.act && v.acts?.[f.act.i] && off(`${actLabel(v.acts[f.act.i], { pot: v.pot })} ${pct(f.act.min)}+`, { act: null }),
     f.ev && off(`EV ${f.ev[0] ?? "any"} to ${f.ev[1] ?? "any"}`, { ev: null }),
+    f.eq && off(BUCKETS.find((b) => b[1] === f.eq[0])?.[2] ?? "Equity", { eq: null }),
     h("button.fchip.all", { type: "button", onclick: () => change(noFilter()) }, "Clear"));
 }
 
 /* ---------- the chart ---------- */
 
-/** Everything the chart of player p shows under a view and a filter: {cells, cls, reach, span, top, match}. */
-export function chart(v, p, { lens, filter, eq }) {
+/** Everything the chart of player p shows under a view and a filter: {cells, cls, reach, span, top, match}. only: the one action to show, or null. */
+export function chart(v, p, { lens, filter, eq, only = null }) {
   const acting = p === v.player;
   const node = acting ? v : null;
   const on = filtered(filter) > 0;
-  const fits = on ? matcher(filter, v, node) : () => true;
+  const fits = on ? matcher(filter, v, node, eq?.by[p]) : () => true;
   const reach = on ? v.reach[p].map((x, c) => (x && fits(c) ? x : 0)) : v.reach[p];
   const all = classes({ reach: v.reach[p], board: v.board, node, eq: eq?.by[p] });
   const cls = on ? classes({ reach, board: v.board, node, eq: eq?.by[p] }) : all;
@@ -147,13 +153,15 @@ export function chart(v, p, { lens, filter, eq }) {
   const span = [Math.min(...evs), Math.max(...evs)];
   const top = Math.max(...all.map((x) => x?.weight || 0));
   const real = (x) => (x.eq > 0.1 && x.ev !== null ? x.ev / (x.eq * v.pot) : null);
+  const made = lens === "weight" ? madeOf(reach, v.board) : null;
   const cells = (k) => {
     const y = cls[k];
     const x = y || all[k];
     if (!x || all[k].weight / top < 0.01) return null;
     const out = { weight: Math.min(1, x.weight / top), dim: !y, fill: shade(0.1) };
     if (lens === "mix" || lens === "mixev") {
-      if (x.freq) out.fill = mixFill(x.freq, v.acts);
+      if (x.freq) out.fill = mixFill(only === null ? x.freq : x.freq.map((f, i) => (i === only ? f : 0)), v.acts);
+      if (only !== null && x.freq && x.freq[only] < 0.005) out.dim = true;
       if (lens === "mixev" && x.ev !== null) out.note = evShort(x.ev);
       out.title = x.freq ? v.acts.map((a, i) => `${actLabel(a, { pot: v.pot })} ${share(x.freq[i])}`).join(", ") + (lens === "mixev" ? `, EV ${ev2(x.ev)}` : "") : "not solved";
     } else if (lens === "ev") {
@@ -163,15 +171,39 @@ export function chart(v, p, { lens, filter, eq }) {
     } else if (lens === "eqr") {
       const r = real(x);
       if (r !== null) (out.fill = shade(r / 2)), (out.note = Math.round(r * 100)), (out.title = `Wins ${pct(r)} of its fair share (equity times the pot)`);
-    } else (out.fill = shade(0.75)), (out.title = `${pct(x.weight)} in range`);
+    } else Object.assign(out, made(k), { title: `${pct(x.weight)} in range${made(k).says ? `, ${made(k).says}` : ""}` });
     return out;
   };
   return { cells, cls, all, reach, span, top, on, real };
 }
 
+/* The Range view: how much of each hand is held, in the colours of what it has made. One plain colour said nothing where every hand is held. */
+const MADE = FAMILIES.map(([id, name, about]) => ({ id, name, about, fill: `var(--k-${id})` }));
+/** (class) -> {fill, pale, says} for a range on a board. */
+export function madeOf(reach, board) {
+  const kinds = handKinds(board);
+  return (k) => {
+    const n = MADE.map(() => 0);
+    for (const c of members(k)) if (reach[c] && kinds[c]) n[MADE.findIndex((m) => m.id === kinds[c].family)] += reach[c];
+    const all = sum(n);
+    if (!all) return { fill: shade(0.1) };
+    let at = 0;
+    const parts = MADE.map((m, i) => [m, n[i] / all]).filter(([, x]) => x > 0.004);
+    const stops = parts.map(([m, x]) => `${m.fill} ${at.toFixed(1)}% ${(at += x * 100).toFixed(1)}%`);
+    return { fill: `linear-gradient(90deg, ${stops.join(",")})`, pale: n[3] / all > 0.85, says: parts.map(([m, x]) => `${m.name.toLowerCase()} ${pct(x)}`).join(", ") };
+  };
+}
+/** What the colours of the Range view mean, and how much of each every player has. sides: [[name, reach]], the one shown first. */
+export function madeKey(sides, board) {
+  const l = sides.map(([name, reach]) => [name, families({ reach, board })]);
+  const has = (f, id) => f.find((x) => x.id === id)?.share || 0;
+  return h("span.made", MADE.filter((m) => l.some(([, f]) => has(f, m.id) > 0)).map((m) => h("span", h("i", { style: { background: m.fill } }), h("span", h("b", `${m.name} ${share(has(l[0][1], m.id))}`), ` ${m.about}`,
+    l.length > 1 && h("small", l.slice(1).map(([name, f]) => `${name} ${share(has(f, m.id))}`).join(", "))))));
+}
+
 /** What a view means, in a line. */
 export const viewSays = (lens, c, name) => ({ ev: `Brighter is worth more, from ${num(c.span[0])} to ${amount(c.span[1])}.`, mixev: `The figure is the hand's EV in ${evIn()}.`, eq: "Equity in percent against the other range.",
-  eqr: "How much of its fair share of the pot a hand really wins. 100 is exactly its equity; below, it is often pushed off the hand; above, it wins extra from later bets.", weight: `How much of each hand ${name} still has.` }[lens] || "")
+  eqr: "How much of its fair share of the pot a hand really wins. 100 is exactly its equity; below, it is often pushed off the hand; above, it wins extra from later bets.", weight: `The fuller a square, the more of that hand ${name} still has.` }[lens] || "")
   + (c.top < 0.5 ? ` Heights are relative to the most common hand, here ${share(c.top)} of the time.` : "");
 
 /** A hand's numbers next to the pointer. Returns {show(k, cell), hide()}. */
@@ -198,5 +230,78 @@ export function handSays(v, c, k, acting) {
   return [h("div.hv-top", h("b", className(k)), h("span.num", count(x.n))),
     acting && x.freq && v.acts.map((a, i) => h("div.hv-row.num", { class: x.freq[i] < 0.005 ? "soft" : "" }, h("span", actLabel(a, { pot: v.pot })), h("b", share(x.freq[i])))),
     acting && x.freq && mixLine(x.freq, v.acts, v.pot),
-    h("div.hv-facts.num", [acting && x.ev !== null && !v.unpriced && ["EV", ev2(x.ev)], x.eq !== null && ["Equity", pct(x.eq)], acting && !v.unpriced && v.toCall === 0 && x.eq !== null && c.real(x) !== null && ["Realised", pct(c.real(x))]].filter(Boolean).map(([t, y]) => h("span", t + " ", h("b", y))))];
+    h("div.hv-facts.num", [acting && x.ev !== null && !v.unpriced && ["EV", ev2(x.ev)], x.eq !== null && ["Equity", pct(x.eq)], acting && !v.unpriced && !v.multi && v.toCall === 0 && x.eq !== null && c.real(x) !== null && ["Realised", pct(c.real(x))]].filter(Boolean).map(([t, y]) => h("span", t + " ", h("b", y))))];
+}
+
+/* ---------- one hand, and every kind of hand ---------- */
+
+/** One suit combination as a tile. o: {combo, board, w: how much of it is in range, f: {freq, ev} or null, acts, pot, eq, evs: write an EV for each action, ev: write the hand's EV, dim, pressed, onPick} */
+export function comboTile({ combo: x, board, w, f, acts, pot, eq, each, ev = true, dim, pressed, onPick }) {
+  const dead = COMBOS[x].some((y) => board.includes(y));
+  if (dead || !w) return h("div.combo.none", cardsText(x), h("small", dead ? "on the board" : "not in range"));
+  const worth = f && sum(f.freq.map((y, i) => y * f.ev[i]));
+  return h("button.combo", { class: dim ? "dim" : "", type: "button", "aria-pressed": pressed === undefined ? undefined : String(pressed), onclick: onPick, style: f ? { "--fill": mixFill(f.freq, acts) } : {} },
+    h("span.cb-top", cardsText(x), h("small.num", w < 0.995 ? pct(w) : "")),
+    f && acts.map((a, i) => f.freq[i] >= 0.005 && h("span.cb-act.num", h("span", actLabel(a, { pot })), h("b", share(f.freq[i])), each && ev && h("small", ev2(f.ev[i])))),
+    h("span.cb-foot.num", f && ev && h("span", "EV ", h("b", ev2(worth))), eq !== undefined && eq !== null && h("span", "Eq ", h("b", pct(eq)))));
+}
+
+/** The draw kinds that are listed on their own, pairs with a draw included. */
+const DRAWN = [["flush draw", "Flush draw"], ["straight draw", "Open-ended draw"], ["gutshot", "Gutshot"]];
+/**
+ * The breakdown of a range by what its hands have made, next to the other players' shares. Rows filter the chart.
+ * o: {v, p, names, others: [player], eq, filter, refilter}
+ */
+export function kindsPanel({ v, p, names, others, eq, filter, refilter }) {
+  const acting = p === v.player;
+  const l = families({ reach: v.reach[p], board: v.board, node: acting ? v : null, eq: eq?.by[p] });
+  const foes = others.map((q) => [names[q], new Map(families({ reach: v.reach[q], board: v.board }).flatMap((f) => [f, ...f.kinds]).map((x) => [x.id, x.share]))]);
+  const on = filter.kinds;
+  const flip = (id) => refilter({ ...filter, kinds: on.includes(id) ? on.filter((x) => x !== id) : [...on.filter((x) => !x.startsWith(id + ".") && !id.startsWith(x + ".")), id] });
+  const figures = (x) => [x.ev !== null && !v.unpriced && `EV ${ev2(x.ev)}`, x.eq !== null && `equity ${pct(x.eq)}`, count(x.n)].filter(Boolean).join(", ");
+  const row = (x, sub) => h("button.kind", { type: "button", class: sub ? "sub" : "", "aria-pressed": String(on.includes(x.id)), onclick: () => flip(x.id) },
+    h("span.kind-top", h("b", x.name), x.about && h("span.soft", x.about), h("b.num", share(x.share))),
+    x.freq ? mixLine(x.freq, v.acts, v.pot) : h("span.mixline.part", h("i", { style: { width: pct(x.share, 1), background: "var(--shade)" } })),
+    h("span.kind-foot", h("small.soft.num", figures(x)), h("small.num.kind-vs", foes.map(([name, m]) => `${name} ${share(m.get(x.id) || 0)}`).join(", "))));
+  const inside = (x) => x.kinds.length > 1 && on.some((y) => y === x.id || y.startsWith(x.id + "."));
+  const all = sum(l.map((x) => x.n));
+  const drawn = v.street < 3 ? DRAWN.map(([k, t]) => {
+    const fits = matcher({ ...noFilter(), draws: [k] }, v, null);
+    const reach = v.reach[p].map((x, c) => (x && fits(c) ? x : 0));
+    const n = sum(Array.from(reach));
+    if (n < 0.05) return null;
+    const [g] = acting ? classes({ reach, board: v.board, node: v }).filter(Boolean).reduce(([s], x) => (x.freq ? [{ n: s.n + x.n, ev: s.ev + x.n * x.ev, freq: s.freq.map((y, i) => y + x.n * x.freq[i]) }] : [s]), [{ n: 0, ev: 0, freq: v.acts.map(() => 0) }]) : [null];
+    const known = g && g.n > 0;
+    return h("button.kind.sub", { type: "button", "aria-pressed": String(filter.draws.includes(k)), onclick: () => refilter({ ...filter, draws: filter.draws.includes(k) ? filter.draws.filter((x) => x !== k) : [...filter.draws, k] }) },
+      h("span.kind-top", h("b", t), h("b.num", share(n / all))), known && mixLine(g.freq.map((x) => x / g.n), v.acts, v.pot), h("small.soft.num", [known && !v.unpriced && `EV ${ev2(g.ev / g.n)}`, count(n)].filter(Boolean).join(", ")));
+  }).filter(Boolean) : [];
+  return h("div.kinds", h("p.soft.small", `The large figure is the share of ${names[p]}'s range${foes.length ? `, the small one on the right the same for ${foes.length > 1 ? "the others" : foes[0][0]}` : ""}. Tap to filter the chart, more than one if you like.`),
+    l.map((x) => [row(x), inside(x) && h("div.kind-subs", x.kinds.map((y) => row(y, true)))]),
+    drawn.length > 0 && [h("h3", "All draws, pairs with a draw included"), drawn]);
+}
+
+/** Hands by their equity against the other range: [name, from, words, to]. */
+export const BUCKETS = [["Best hands", 0.75, "75% equity or more", 1.01], ["Good hands", 0.5, "50 to 75%", 0.75], ["Weak hands", 0.33, "33 to 50%", 0.5], ["Very weak hands", -0.01, "under 33%", 0.33]];
+/** How much of both ranges is strong, how much weak, and how the player to act plays each. Rows filter the chart. */
+export function bucketsPanel({ v, p, names, eq, filter, refilter }) {
+  const both = [0, 1].map((q) => BUCKETS.map(([, from, , to]) => {
+    const o = { n: 0, freq: v.acts.map(() => 0), known: 0 };
+    for (const [c, e] of eq.by[q]) {
+      if (e < from || e >= to) continue;
+      const w = v.reach[q][c];
+      o.n += w;
+      const f = q === v.player ? v.at(c) : null;
+      if (f) (o.known += w), f.freq.forEach((x, i) => (o.freq[i] += w * x));
+    }
+    return o;
+  }));
+  const tot = both.map((l) => sum(l.map((x) => x.n)) || 1);
+  return h("div.buckets", h("h3", "Strong and weak hands"), h("div.bk-head.soft.num", h("span", "Equity"), h("b", names[0]), h("b", names[1]), h("span", `How ${names[v.player]} plays them`)),
+    BUCKETS.map(([name, from, words, to], i) => {
+      const on = filter.eq?.[0] === from;
+      const mine = both[v.player][i];
+      return h("button.bk", { type: "button", "aria-pressed": String(on), onclick: () => refilter({ ...filter, eq: on ? null : [from, to] }) },
+        h("span", h("b", name), h("small.soft", words)), both.map((l, q) => h("b.num", { class: q === p ? "" : "soft" }, share(l[i].n / tot[q]))),
+        mine.known > 0 ? mixLine(mine.freq.map((x) => x / mine.known), v.acts, v.pot) : h("span"));
+    }));
 }

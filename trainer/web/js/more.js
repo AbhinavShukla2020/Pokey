@@ -73,7 +73,8 @@ function gamePart() {
   return el;
 }
 const settingsPart = () => [
-  group("Look", h("div.mo-row.mo-wide", name("Theme"), seg([["light", "Light"], ["dark", "Dark"], ["device", "Match my device"]], settings().theme, (v) => setSetting("theme", v), "Theme"))),
+  group("Look", h("div.mo-row.mo-wide", name("Theme"), seg([["light", "Light"], ["dark", "Dark"], ["device", "Match my device"]], settings().theme, (v) => setSetting("theme", v), "Theme")),
+    toggle("marks", "Lines on actions", "Level lines on checks and calls, slanting ones on bets and raises, for when the colours look alike")),
   group("Your game", gamePart()),
   group("Each day", goalRow(), h("div.mo-row", name("Starting check", "Eight spots that set how hard your first hands are"), h("button.btn.small", { type: "button", onclick: () => go("home", { check: true }) }, store.get("meta", "check")?.right === undefined ? "Take it" : "Take it again"))),
   group("While you practise",

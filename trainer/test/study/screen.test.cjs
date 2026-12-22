@@ -53,6 +53,29 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(await flopHere(), at("the round ends in a flop"));
     ok(await p.waitForSelector(".flop-btn", { timeout: 20000 }).then(() => true, () => false), at("solved flops for the line"));
 
+    // Everybody holds every hand before acting, so the range view shows what each is worth.
+    await open({ mode: "preflop", line: ["f", "f", "f", "r2.5", "f"] });
+    await now("BB");
+    await p.selectOption(".view", "weight");
+    ok(await see(".readout", "against BTN's range"), at("the range before the flop shows equity"));
+    ok((await p.locator(".grid13 small:not(:empty)").count()) === 169, at("for every hand"));
+    await p.selectOption(".view", "mix");
+    // Three players: straight to the solved pots of this line, and a pot reads like one with two.
+    await open({ mode: "preflop", line: ["f", "f", "f", "r2.5", "c", "c"] });
+    await tap(".wide .flop-btn >> nth=0");
+    await p.waitForSelector(".mw-study .grid13");
+    const held = await p.evaluate(() => [...document.querySelectorAll(".mw-study .grid13 button:not(.off)")].find((b) => !b.classList.contains("part")).dataset.k);
+    await tap(`.mw-study .grid13 [data-k="${held}"]`);
+    ok((await p.locator(".mw-side .combo").count()) >= 4 && /with/.test(await text(".mw-play h3")), at("multiway: a hand by its suits, with its own numbers"));
+    await tap('.mw-side .tabs button:has-text("Breakdown")');
+    ok(await see(".mw-side .kinds", "Value[\\s\\S]*(BB|BTN) \\d"), at("multiway: the breakdown beside the others'"));
+    if (!phone) {
+      await p.keyboard.press("1");
+      ok((await p.locator(".mw-step").count()) === 3, at("multiway: keys take an action"));
+      await p.keyboard.press("Backspace");
+      ok((await p.locator(".mw-step").count()) === 2, at("multiway: and go back"));
+    }
+
     // A size the strategy does not know is owned up to, before the flop and after it.
     await open({ mode: "preflop", line: ["f", "f", "f", "r2.5", "f", "r18"] });
     ok(await see(".odd-size", "18 bb.*as (10|12\\.5)"), at("an untrained raise size is owned up to"));
@@ -116,6 +139,18 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await tap('.run-top button:has-text("Equity")');
     ok(await see(".best", "Best for BTN"), at("every next card has a figure"));
     ok((await p.locator(".run small:not(:empty)").count()) === 49, at("49 cards are marked"));
+    await tap('.tabs button:has-text("Equity")');
+    ok(await see(".buckets", "Best hands[\\s\\S]*Very weak"), at("strong and weak hands of both players"));
+    const strong = (await p.locator(".bk b.num").allInnerTexts()).map(parseFloat);
+    ok([0, 1].every((q) => Math.abs(strong.filter((_, i) => i % 2 === q).reduce((t, x) => t + x, 0) - 100) < 2), at("they add up to each range"));
+    await tap(".bk >> nth=0");
+    ok((await p.locator(".fchip").count()) === 2 && (await p.locator(".grid13 .dim").count()) > 0, at("and filter the chart"));
+    await tap(".fchip.all");
+    await p.selectOption(".view", "only 1");
+    ok(await p.evaluate(() => { const f = document.querySelector('.grid13 [data-k="154"] i').style.background; return /--bet1/.test(f) && !/--bet2/.test(f); }), at("one action alone"));
+    await p.selectOption(".view", "weight");
+    ok(await see(".made", "Value \\d+%[\\s\\S]*BB \\d"), at("the range view says what each range has made"));
+    await p.selectOption(".view", "mix");
     await tap('.st.now .st-act:has-text("Bet 25%")');
     ok(await now("BB"), at("an option in the strip is followed"));
     await tap('.tabs button:has-text("Overview")');
@@ -259,6 +294,13 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       await tap('.over .tile:has-text("Bet 50%")');
       ok(await p.waitForSelector(".versus2 table", { timeout: 100000 }).then(() => true, () => false), at("a strategy set on a flop is answered"));
     }
+    if (w === 1280) for (const x of [900, 940, 980]) {
+      await p.setViewportSize({ width: x, height: 800 });
+      await open({ mode: "preflop", line: ["f", "f", "f", "r2.5", "f"] });
+      await now("BB");
+      ok(await p.evaluate(() => { const [a, t, g] = [".wk-acts .tile", ".wk-felt", ".board13"].map((s) => document.querySelector(s).getBoundingClientRect()); return a.top < t.top && a.left > g.right; }) && (await wide()), `the answers stand beside the chart and above the table at ${x}`);
+    }
+    if (w === 1280) await p.setViewportSize({ width: w, height: h });
     ok(await wide(), at("no sideways scroll"));
     ok(!errs.length, at("no errors") + errs.join("\n"));
     await ctx.close();

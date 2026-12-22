@@ -17,7 +17,7 @@ input:not([type=range],[type=checkbox],[type=radio]),select{min-height:38px;padd
 h1{font-size:28px}
 
 /* Study: the line, then the chart with the answer beside it. The table is a reminder and comes after */
-@media(min-width:981px){
+@media(min-width:981px),(min-height:501px){
 #main:has(.study){padding-top:14px}
 .study>.head{margin-bottom:10px;min-height:38px}.study .title h1{font-size:24px}.study .inside h1{font-size:22px}
 .study-bar{margin-bottom:10px;gap:8px}
@@ -25,7 +25,7 @@ h1{font-size:28px}
 .st-head b{font-size:15px}.st-act{font-size:13.5px}
 .study .wk{gap:12px 20px}
 }
-@media(min-width:981px){
+@media(min-width:981px),(min-height:501px){
 @container (min-width:700px){
 .study .wk{--above:246px}.study .wk.pf{--above:318px}
 .study .wk.pf:not(.both){grid-template-areas:"line line" "main acts" "main felt" "main more"}

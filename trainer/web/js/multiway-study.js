@@ -1,14 +1,16 @@
 // Study, "Multiway": stored pots with three to eight players. A list by kind of pot, and one pot at a time:
 // everybody's range by seat, what everybody does along the line, each player's equity, and how exact it all is.
 import { h, fill, pct, draw as pickBy } from "./util.js";
-import { COMBOS, deckWithout, parse, pretty } from "./cards.js";
+import { CLASS, COMBOS, className, deckWithout, parse, pretty } from "./cards.js";
+import { rangeGrid } from "./grid.js";
+import { icon } from "./app.js";
 import { STREETS } from "./model.js";
 import { cardRow, card } from "./table.js";
-import { amount, mixLine, num, plain, progressPanel, tiles } from "./study-kit.js";
+import { actLabel, amount, count, ev2, evs, members, mixLine, num, plain, progressPanel, seg, share, tiles } from "./study-kit.js";
+import { chart, comboTile, filterChips, filterPanel, filtered, handSays, hoverCard, kindsPanel, madeKey, noFilter, viewSays, viewsFor } from "./study-view.js";
 import { deckPicker } from "./study-parts.js";
 import { solveStreet } from "./multiway-solve.js";
-import { accuracyTag, betShare, byKind, checkedTo, exactness, kindNames, label, makeup, multiIndex, openPot, trusted } from "./multiway-lib.js";
-import { legend, rangeOf } from "./multiway.js";
+import { accuracyTag, betShare, checkedTo, exactness, label, margin, multiIndex, openPot, trusted } from "./multiway-lib.js";
 
 /** "bets 33%", "folds": what somebody did. */
 const did = (n, i) => label(n, n.acts[i]).toLowerCase().replace(/^[a-z]+/, "$&s");
@@ -53,13 +55,20 @@ function list(el, ctx, ix) {
 /** opt: {id, k, path} or {id, at: the key of a place} */
 async function view(el, opt, ctx, x, ix) {
   const pot = await openPot(x.id);
-  ctx.head({ title: x.title, back: "All multiway pots", onBack: () => ctx.open("multi") });
+  ctx.head({ title: x.title, back: "All multiway pots", onBack: () => ctx.open("multi"), tools: h("button.btn.small.desk", { type: "button", onclick: () => ctx.open("preflop", { line: x.line, players: x.players, stack: pot.full }) }, "Before the flop") });
   let v = (opt.at && pot.place(opt.at)) || pot.node(opt.k || 0, opt.path || []) || pot.node(0);
   let who = null; // whose chart is open; null follows whoever acts
   let cards = null; // {k, path, i, list} once an action has ended the street
   let work = null; // the solve under way, to give it up
+  let picked = null; // the hand looked at, kept from one decision to the next
+  let lens = "mix";
+  let only = null; // the one action the chart shows
+  let tab = "over";
+  let filter = noFilter();
   const go = (n, w = null) => {
     work?.abort();
+    only = null;
+    filter = { ...filter, act: null, ev: null };
     v = n;
     who = w;
     cards = null;
@@ -99,6 +108,28 @@ async function view(el, opt, ctx, x, ix) {
   const mainEl = h("div.mw-main");
   const side = h("div.mw-side");
 
+  /** The decision in the form that the heads-up charts and panels read (study-view.js). Equity by hand is known for the player to act alone. */
+  let seen = null;
+  function facts() {
+    if (seen?.of !== v) seen = { of: v, multi: true, player: v.p, reach: v.reach, board: v.board, acts: v.acts, pot: v.pot, toCall: v.toCall, street: v.street, at: (c) => v.at(c), eq: { by: { [v.p]: new Map([...v.hands].filter(([, y]) => y.eq !== null).map(([c, y]) => [c, y.eq])) } } };
+    return seen;
+  }
+  /** Averages over some hands of the player to act: {n, freq, evs, ev}, or null. */
+  function average(reach, combos) {
+    let n = 0;
+    const [freq, evs] = [v.acts.map(() => 0), v.acts.map(() => 0)];
+    let ev = 0;
+    for (const c of combos) {
+      const y = reach[c] && v.at(c);
+      if (!y) continue;
+      n += reach[c];
+      y.freq.forEach((f, i) => ((freq[i] += reach[c] * f), (evs[i] += reach[c] * y.ev[i]), (ev += reach[c] * f * y.ev[i])));
+    }
+    return n ? { n, freq: freq.map((y) => y / n), evs: evs.map((y) => y / n), ev: ev / n } : null;
+  }
+  const every = COMBOS.map((_, c) => c);
+
+  let keys = () => {};
   function draw() {
     const q = who ?? v.p;
     // The way here, every step a way back.
@@ -110,25 +141,117 @@ async function view(el, opt, ctx, x, ix) {
       crumb([h("b", v.name), cards ? ` ${did(v, cards.i)}` : " to act"], () => go(v), true));
     trailBar.scrollLeft = trailBar.scrollWidth;
 
-    fill(seats, pot.names.map((nm, i) => h("button.mw-seat", { type: "button", class: `${v.in[i] ? "" : "out"} ${i === v.p ? "acts" : ""}`, disabled: !v.in[i], "aria-pressed": String(i === q), onclick: () => ((who = i), draw()) },
+    const look = (i) => ((who = i), draw());
+    fill(seats, pot.names.map((nm, i) => h("button.mw-seat", { type: "button", class: `${v.in[i] ? "" : "out"} ${i === v.p ? "acts" : ""}`, disabled: !v.in[i], "aria-pressed": String(i === q), onclick: () => look(i) },
       h("b", nm), h("span.mw-eq.num", v.in[i] ? pct(v.eq[i]) : ""), h("small", v.in[i] ? "equity" : "folded"),
       h("span.mw-eqbar", { "aria-hidden": "true" }, h("i", { style: { width: v.in[i] ? pct(v.eq[i]) : 0 } })),
       h("small.num", v.bets[i] > 0 ? `${amount(v.bets[i])} in front` : `${amount(v.stacks[i])} behind`))));
 
     const acting = q === v.p;
-    fill(mainEl,
-      h("h2", acting ? `${v.name} to act` : `${pot.names[q]}'s range`),
-      h("p.soft.num", `${STREETS[v.street]}, ${amount(v.pot)} in the pot${v.toCall ? `, ${num(v.toCall)} to call` : ""}. ${acting ? "Tap an action to follow it." : `${v.name} is the one to act.`}`),
-      acting && tiles(v.acts, v.mix, { pot: v.pot, chosen: cards?.i, onPick: pick }),
+    const f = facts();
+    const views = viewsFor(f, acting).filter(([k]) => k !== "eqr" && (acting || k === "weight"));
+    const view = views.some(([k]) => k === lens) ? lens : views[0][0];
+    let peek = null;
+    let c;
+    const redo = () => (c = chart(f, q, { lens: view, filter: acting ? filter : { ...filter, act: null, ev: null, eq: null }, eq: f.eq, only: acting ? peek ?? only : null }));
+    redo();
+    const grid = rangeGrid({ cells: (k) => c.cells(k), picked: picked ?? undefined, tips: false, label: `${pot.names[q]}'s hands`, onPick: (k) => choose(picked === k ? null : k),
+      onHover: (k) => (k === null || k === picked ? tip.hide() : tip.show(k, grid.querySelector(`[data-k="${k}"]`))) });
+    grid.classList.toggle("noted", !["mix", "weight"].includes(view));
+    const box = h("div.board13", grid);
+    const tip = hoverCard(box, (k) => handSays(f, c, k, acting));
+    const choose = (k) => {
+      picked = k;
+      if (k !== null) tab = "hands";
+      else if (tab === "hands") tab = "over";
+      tip.hide();
+      grid.mark(k);
+      drawTab();
+    };
+    const refilter = (x) => ((filter = x), redo(), grid.paint(), drawTools(), drawTab());
+
+    const tools = h("div.lens");
+    const drawTools = () => {
+      const n = filtered(filter);
+      const alone = view === "mix" && acting ? only : null;
+      const sel = h("select.view", { "aria-label": "What the chart shows" }, views.map(([k, t]) => h("option", { value: k, selected: alone === null && k === view }, t)),
+        acting && h("optgroup", { label: "One action alone" }, v.acts.map((a, i) => h("option", { value: `only ${i}`, selected: alone === i }, `Only ${label(v, a).toLowerCase()}`))));
+      sel.addEventListener("change", () => {
+        const one = /^only (\d)/.exec(sel.value);
+        only = one ? +one[1] : null;
+        lens = one ? "mix" : sel.value;
+        draw();
+      });
+      fill(tools, sel, h("button.btn.mode", { type: "button", "aria-pressed": String(tab === "filter"), "aria-label": n ? `Filter, ${n} in use` : "Filter", onclick: () => ((tab = tab === "filter" ? "over" : "filter"), drawTools(), drawTab()) }, icon("M4 6h16M7 12h10M10 18h4"), h("span", n ? `Filter ${n}` : "Filter")));
+    };
+    // What the figures can be trusted to: the solve's own error, before the noise of a single hand.
+    const off = margin(v.gain * v.start, 0);
+    const readout = h("p.soft.small.readout.num");
+    const tabs = h("div.wk-tab");
+    const picker = seg([["over", "Overview"], ["hands", "Hands"], ["kinds", "Breakdown"]], tab, (t) => ((tab = t), drawTools(), drawTab()), "What to look at", "tabs");
+    const chips = h("div");
+    const drawTab = () => {
+      picker.set(tab);
+      const y = picked === null ? null : c.all[picked];
+      fill(readout, picked === null ? [viewSays(view, c, pot.names[q]), view === "weight" && madeKey([q, ...v.live.filter((i) => i !== q)].map((i) => [pot.names[i], v.reach[i]]), v.board), /ev/.test(view) && ` Values can be off by about ${evs(off)}.`]
+        : [h("b", className(picked)), " ", !y ? `is not in ${pot.names[q]}'s range` : [acting && y.freq && v.acts.map((a, i) => [y.freq[i], a]).filter(([z]) => z >= 0.005).map(([z, a]) => `${actLabel(a, { pot: v.pot })} ${share(z)}`).join(", "), acting && y.ev !== null && `EV ${ev2(y.ev)}`, acting && y.eq !== null && `equity ${pct(y.eq)}`, !acting && `${pct(y.weight)} in range`].filter(Boolean).join(", ")]);
+      fill(chips, filterChips(filter, f, refilter));
+      fill(tabs, { over: () => [everybody(), compare()], hands, kinds: () => kindsPanel({ v: f, p: q, names: pot.names, others: v.live.filter((i) => i !== q), eq: f.eq, filter, refilter }),
+        filter: () => filterPanel(filter, { v: f, acting, span: c.span, change: refilter, p: q }) }[tab]());
+      fill(play, playing());
+    };
+    /** The options for the whole range, for what the filter leaves, or for the hand picked. */
+    const play = h("div.mw-play");
+    const playing = () => {
+      if (!acting) return h("p.soft", `${v.name} is the one to act.`);
+      const hand = picked !== null;
+      const t = hand || c.on ? average(c.reach, hand ? members(picked) : every) : null;
+      const none = (hand || c.on) && !t;
+      return [h("div.wk-say", h("h3", hand ? `${v.name} with ${className(picked)}` : c.on ? `${v.name}, filtered hands` : `${v.name}, whole range`), hand ? h("button.btn.quiet.small", { type: "button", onclick: () => choose(null) }, "Whole range") : t && h("span.soft.num", count(t.n))),
+        tiles(v.acts, none ? null : t ? t.freq : v.mix, { pot: v.pot, chosen: cards?.i, onPick: pick, ...(hand && t && { ev: t.evs }), onPeek: (i) => { peek = i; redo(); grid.paint(); } }),
+        none && h("p.soft.small", hand ? `${className(picked)} is not in ${v.name}'s range here, or the filter leaves none of it.` : "No hand fits the filter."),
+        hand && t && h("p.soft.small", `EV with this hand is counted from here on, so folding is 0. Values can be off by about ${evs(off)}, so smaller gaps say nothing.`)];
+    };
+    /** Every suit combination of the hand picked, or the hands that the filter leaves. */
+    const hands = () => {
+      const alone = picked !== null;
+      if (!alone && !c.on) return h("p.soft.empty", "Tap a hand in the chart to see each of its suit combinations, or set a filter to list the hands it leaves.");
+      const list = (alone ? members(picked) : every).filter((y) => alone || c.reach[y] > 0).sort((a, b) => (alone ? 0 : c.reach[b] - c.reach[a]));
+      const few = list.slice(0, alone ? 12 : 48);
+      return h("div.stackv", h("div.wk-say", h("h3", alone ? `${className(picked)} by suits` : "Hands in the filter")),
+        h("div.combo-tiles", few.map((y) => comboTile({ combo: y, board: v.board, w: v.reach[q][y], f: acting ? v.at(y) : null, acts: v.acts, pot: v.pot, eq: acting ? v.at(y)?.eq : null, each: alone, dim: !c.reach[y], onPick: () => !alone && choose(CLASS[y]) }))),
+        list.length > few.length && h("p.soft.small", `The ${few.length} most common of ${list.length}.`));
+    };
+
+    fill(mainEl, h("div.mw-now", h("h2", acting ? `${v.name} to act` : `${pot.names[q]}'s range`), h("p.soft.num", `${STREETS[v.street]}, ${amount(v.pot)} in the pot${v.toCall ? `, ${num(v.toCall)} to call` : ""}`)), box, tools, readout);
+    fill(side, seats, h("p.soft.small", "Percentages are equity: how often each player would win if the rest were dealt out now."), play,
       cards && next(),
       v.solvedHere && !v.settled && !cards && h("div.mw-rough", h("p", "Not settled yet. Treat this as a first impression: answers are not graded on it."), h("button.btn.small", { type: "button", onclick: () => {
         const s = pot.streets[v.k];
         solve(s.from[0], s.from[1], s.cards.at(-1), true);
       } }, "Keep solving")),
-      rangeOf(v, q, {}), acting ? legend(v) : h("p.soft", "The fuller a square, the more of that hand is still in the range."));
+      picker, chips, tabs, h("section.mw-exactly", h("h3", "How exact this is"), h("p", exactness(v)),
+        h("p.soft", `Solved with a few bet sizes and rake of ${pct(x.rake[0])}, at most ${amount(x.rake[1])}. ${x.kind === "limped pot" ? "The limpers are modelled as loose players; the blinds play our own strategy." : "The ranges before the flop are our own strategy's."}${x.old ? " These ranges come from an earlier version of the strategy." : ""}`)));
+    drawTools();
+    drawTab();
 
-    fill(side, everybody(), kinds(q), compare(), h("section", h("h3", "How exact this is"), h("p", exactness(v)),
-      h("p.soft", `Solved with a few bet sizes and rake of ${pct(x.rake[0])}, at most ${amount(x.rake[1])}. ${x.kind === "limped pot" ? "The limpers are modelled as loose players; the blinds play our own strategy." : "The ranges before the flop are our own strategy's."}${x.old ? " These ranges come from an earlier version of the strategy." : ""}`)));
+    keys = (e) => {
+      const k = e.key.toLowerCase();
+      const to = { s: "mix", e: "ev", q: "eq", r: "weight" }[k];
+      if (/^[1-9]$/.test(k) && acting && v.acts[+k - 1]) pick(+k - 1);
+      else if (k === "backspace") {
+        if (cards) go(v);
+        else if (steps.length) {
+          const t = steps.at(-1);
+          go(t.card === undefined ? t.node : pot.node(...pot.streets[t.k].from.map((y, i) => (i ? y.slice(0, -1) : y))));
+        } else return;
+      } else if (k === "escape" && picked !== null) choose(null);
+      else if (to) (lens = to), (only = null), draw();
+      else if (k === "p") look(v.live[(v.live.indexOf(q) + 1) % v.live.length]);
+      else if (k === "f") (tab = tab === "filter" ? "over" : "filter"), drawTools(), drawTab();
+      else return;
+      e.preventDefault();
+    };
   }
 
   /** The street is over, or nobody is left: solved next cards, or where the store ends. */
@@ -178,18 +301,6 @@ async function view(el, opt, ctx, x, ix) {
     return h("section", h("h3", "Everybody's play on this street"), h("div.mw-rows", rows), rows.length > v.path.length + 1 && h("p.soft", "Below the current decision: what follows if everyone takes their most common action."));
   }
 
-  /** What a range is made of and, for the player to act, what each part of it does. */
-  function kinds(q) {
-    const acting = q === v.p;
-    const by = acting ? byKind(v) : null;
-    const reach = v.reach[q];
-    const share = acting ? null : makeup(reach, v.board);
-    return h("section", h("h3", acting ? `What ${v.name} does with each kind of hand` : `What ${pot.names[q]} holds`), h("div.mw-kinds", kindNames(v.street).map(([k, t]) => {
-      const s = acting ? by[k]?.share || 0 : share[k];
-      return h("div", h("span", t), h("b.num", pct(s, s > 0 && s < 0.1 ? 1 : 0)), acting ? (by[k] ? mixLine(by[k].mix, v.acts, v.pot) : h("span")) : h("span.mw-track", h("i", { style: { width: pct(s) } })));
-    })));
-  }
-
   /** The same story with one opponent, when that has been solved too. */
   function compare() {
     const box = h("section", { hidden: true });
@@ -206,7 +317,14 @@ async function view(el, opt, ctx, x, ix) {
     return box;
   }
 
-  fill(el, h("div.mw", trailBar, h("div.mw-who", seats, h("p.soft", "Percentages are equity: how often each player would win if the rest were dealt out now.")), mainEl, side));
+  const onKey = (e) => {
+    if (!e.target.closest?.("input,select,textarea,dialog") && !e.metaKey && !e.ctrlKey && !e.altKey) keys(e);
+  };
+  addEventListener("keydown", onKey);
+  fill(el, h("div.mw.mw-study", trailBar, mainEl, side));
   draw();
-  return () => work?.abort();
+  return () => {
+    work?.abort();
+    removeEventListener("keydown", onKey);
+  };
 }

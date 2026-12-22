@@ -3,7 +3,7 @@ import { h, fill, bb, pct } from "./util.js";
 import { CLASS, COMBOS, classCombos, classSize, names, rank, read, texture, GROUPS } from "./cards.js";
 import { actColor, actSay as sayAct, order, SEATS } from "./model.js";
 import { equity, preflop } from "./engine.js";
-import { mixFill } from "./grid.js";
+import { markOf, mixFill } from "./grid.js";
 import { TURN } from "./tree.js";
 import { unit } from "./setup.js";
 
@@ -60,7 +60,7 @@ export function strip(items, keep) {
       return h("div.st", { class: `${cls}${n > 2 ? " wide" : ""}${n === 3 ? " three" : n > 4 ? " more" : ""}`, role: "group", "aria-label": x.who },
         h("button.st-head", { type: "button", "aria-current": x.now ? "step" : undefined, "aria-label": `${x.who}, ${x.stack} behind. Look at this decision`, onclick: x.onView }, head(x, x.who, x.stack)),
         h("div.st-acts", x.acts.map((a, i) => h("button.st-act", { type: "button", "aria-pressed": String(x.chosen === i), "aria-label": `${x.who}: ${actLabel(a, { pot: x.pot })}${x.freq ? ", " + share(x.freq[i]) : ""}`, style: { "--c": actColor(a, x.acts) }, onclick: () => x.onPick(i) },
-          h("i"), h("span", actLabel(a, { pot: x.pot }).replace("Raise to", "Raise")), x.freq && h("em.num", x.freq[i] > 0 && x.freq[i] < 0.005 ? "<1%" : pct(x.freq[i])))),
+          h("i", { "data-m": markOf(a) }), h("span", actLabel(a, { pot: x.pot }).replace("Raise to", "Raise")), x.freq && h("em.num", x.freq[i] > 0 && x.freq[i] < 0.005 ? "<1%" : pct(x.freq[i])))),
           x.custom && h("div.st-act", { "aria-current": "true", style: { "--c": "var(--bet1)" } }, h("i"), h("span", x.custom.replace("Raise to", "Raise")))));
     }
     const kind = x.wait ? "wait" : x.board ? "dealt" : "end";
@@ -93,17 +93,18 @@ export function trail(first) {
   };
 }
 
-/** The options as tiles, each filled as far as it is played. ev: bb per action, or null. onPick(i) follows the action. */
-export function tiles(acts, freq, { ev, pot, chosen, combos, onPick } = {}) {
+/** The options as tiles, each filled as far as it is played. ev: bb per action, or null. onPick(i) follows the action;
+ *  onPeek(i | null) is told which one a mouse or the keyboard rests on. */
+export function tiles(acts, freq, { ev, pot, chosen, combos, onPick, onPeek } = {}) {
   const best = ev && Math.max(...ev);
-  return h("div.tiles", acts.map((a, i) => h("button.tile", { type: "button", class: `${chosen === i ? "chosen" : ""} ${!freq || freq[i] < 0.03 ? "rare" : ""}`, "aria-label": `${actLabel(a, { pot })}${freq ? ", " + share(freq[i]) : ""}${ev ? `, EV ${ev2(ev[i])}` : ""}. Follow this action`, style: { "--c": actColor(a, acts), "--f": freq ? pct(freq[i], 1) : "0%" }, onclick: () => onPick(i) },
+  return h("div.tiles", acts.map((a, i) => h("button.tile", { type: "button", "data-m": markOf(a), onpointerenter: onPeek && ((e) => e.pointerType === "mouse" && onPeek(i)), onpointerleave: onPeek && ((e) => e.pointerType === "mouse" && onPeek(null)), class: `${chosen === i ? "chosen" : ""} ${!freq || freq[i] < 0.03 ? "rare" : ""}`, "aria-label": `${actLabel(a, { pot })}${freq ? ", " + share(freq[i]) : ""}${ev ? `, EV ${ev2(ev[i])}` : ""}. Follow this action`, style: { "--c": actColor(a, acts), "--f": freq ? pct(freq[i], 1) : "0%" }, onclick: () => onPick(i) },
     h("span", actLabel(a, { pot })), h("b.num", freq ? share(freq[i]) : ""), (ev || combos === undefined) && h("small.num", { class: ev && combos === undefined && ev[i] >= best - 0.005 ? "top" : "" }, ev && !Number.isNaN(ev[i]) ? `EV ${ev2(ev[i])}` : "\u00a0"), combos !== undefined && h("small.num", freq ? count(combos * freq[i]) : "\u00a0"), h("i"))));
 }
 
 /** A stacked bar with its shares written into it, where they fit. */
 export function mixLine(freq, acts, pot) {
   return h("span.mixline", { role: "img", "aria-label": acts.map((a, i) => `${actLabel(a, { pot })} ${share(freq[i])}`).join(", ") },
-    acts.map((a, i) => [a, freq[i]]).reverse().filter(([, f]) => f >= 0.004).map(([a, f]) => h("i", { style: { "flex-grow": f, background: actColor(a, acts) } },
+    acts.map((a, i) => [a, freq[i]]).reverse().filter(([, f]) => f >= 0.004).map(([a, f]) => h("i", { "data-m": markOf(a), style: { "flex-grow": f, background: actColor(a, acts) } },
       f >= 0.13 ? `${f >= 0.3 ? { f: "Fold ", x: "Check ", c: "Call ", b: "Bet ", r: "Raise " }[a.t] : ""}${pct(f)}` : "")));
 }
 
