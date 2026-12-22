@@ -108,6 +108,10 @@ test("a flop solved here deals decisions, is replayed and played on", { timeout:
   assert.equal(new Set([...state.board, ...state.villain, ...d.hero.cards]).size, state.board.length + 4);
   if (state.over === "showdown") assert.equal(state.board.length, 5);
   assert.ok(state.net >= -100 && state.net <= 101.5); // both blinds folded and are there to be won
+  // The house takes its share, as it does in the solver: 5% of the pot, at most 4 bb.
+  assert.ok(Math.abs(state.rake - Math.min(4, state.pot * 0.05)) < 1e-9 && state.rake > 0);
+  if (state.won === 0) assert.ok(state.net < 0);
+  if (state.won === 0.5) assert.ok(state.net < 1.5, "a split pot does not give back the rake");
 });
 
 test("specs after the flop: any two seats, boards and stacks, and what is not there", () => {

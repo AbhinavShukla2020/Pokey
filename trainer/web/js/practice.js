@@ -924,8 +924,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     const names = SEATS[6];
     const final = base && { ...base, board: s.board, pot: s.pot, street: s.board.length - 2, toCall: 0, seats: base.seats.map((q, i) => ({ ...q, bet: 0, stack: entry.seats.includes(i) ? s.stacks[entry.seats.indexOf(i)] : q.stack })) };
     const who = names[s.seat];
-    const line = s.over === "fold" ? (s.won ? `${who} folds. You win ${unit().say(s.pot)}.` : `You fold. ${who} had this:`) : s.won === 1 ? `You win ${unit().say(s.pot)} at showdown.` : s.won === 0 ? `${who} wins ${unit().say(s.pot)} at showdown.` : `Split pot, ${unit().say(s.pot / 2)} each.`;
-    fill(stage, h("div.pr-spot", h("b", line), h("span.soft.num", `${gain(s.net, 1)} for the hand`)), final && pokerTable(final, { reveal: { [s.seat]: s.villain } }));
+    const line = s.over === "fold" ? (s.won ? `${who} folds. You win ${unit().say(s.pot - s.rake)}.` : `You fold. ${who} had this:`) : s.won === 1 ? `You win ${unit().say(s.pot - s.rake)} at showdown.` : s.won === 0 ? `${who} wins ${unit().say(s.pot - s.rake)} at showdown.` : `Split pot, ${unit().say((s.pot - s.rake) / 2)} each.`;
+    fill(stage, h("div.pr-spot", h("b", line), h("span.soft.num", `${gain(s.net, 1)} for the hand, after rake of ${unit().say(s.rake)}`)), final && pokerTable(final, { reveal: { [s.seat]: s.villain } }));
     const graded = mine.filter((e) => !e.d.rough && !e.d.proxy);
     const lost = sum(graded.map((e) => e.g.loss || 0));
     const wrong = graded.filter((e) => e.g.score < 100);

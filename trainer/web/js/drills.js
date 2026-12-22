@@ -9,6 +9,7 @@
 // Actions keep their index in the solved tree, so a key means the same hand for as long as the flop is in the
 // library. `replay` turns both kinds back into a full decision.
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
+import { RAKE } from "./dealer.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
 import { SEATS, STREETS, actLabel, actSay, isAggro, kindOf, margin, preflopDecision, preflopMix, price } from "./model.js";
 import { mainOf as mainPlay, meet } from "./because.js";
@@ -922,7 +923,7 @@ export async function similar(a, opt = {}) {
 /**
  * Start a hand on a random solved flop. Returns {entry, hero (0 or 1), state, act(i, onProgress), stop()}.
  *   state while the player is to act: {decision}
- *   state at the end: {over: "fold"|"showdown", won 0..1, pot, net, villain: [cards], seat, board, stacks, trail}
+ *   state at the end: {over: "fold"|"showdown", won 0..1, pot, rake, net (after rake), villain: [cards], seat, board, stacks, trail}
  */
 export async function fullHand(opt = {}) {
   await opened;
@@ -978,7 +979,8 @@ function playFrom(entry, p, hc, at) {
     const board = folded ? n.board : [...n.board, ...run.slice(n.board.length - 3)];
     const won = folded ? +(n.player !== p) : (await equity({ a: [[hc, 1]], b: [[vc, 1]], board: board.map(name).join("") })).equity;
     const stacks = m.stacks.map((x, q) => x + back[q]);
-    return { over: folded ? "fold" : "showdown", won, pot, net: won * pot - (depthOf(entry) - stacks[p]), villain: theirs, seat: entry.seats[1 - p], board, stacks, trail: [...trail, { street: n.street, p: n.player, a: n.acts[i], pot: n.pot, i }] };
+    const rake = Math.min(RAKE.cap / 100, RAKE.pct * pot); // what the solver took, also from a pot won by a fold
+    return { over: folded ? "fold" : "showdown", won, pot, rake, net: won * (pot - rake) - (depthOf(entry) - stacks[p]), villain: theirs, seat: entry.seats[1 - p], board, stacks, trail: [...trail, { street: n.street, p: n.player, a: n.acts[i], pot: n.pot, i }] };
   };
   /** Play on from an action until it is the hero's turn or the hand ends. */
   const onward = async (steps, i, w, how) => {
