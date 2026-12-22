@@ -191,6 +191,9 @@ const SIZES: [Size; 5] = [
 /// Chance that any hand takes the action we saw, however wrong that is in equilibrium. Without it
 /// nothing would be learned about replying to an unexpected bet.
 const TREMBLE: f32 = 0.02;
+/// Iterations done however little time there is, up to four times the limit: a busy machine must not
+/// give a random answer. Clear decisions stop going wrong at about 300, with three players or eight.
+const MIN_ITERS: u32 = 500;
 const MAX_NODES: usize = 6000;
 
 fn options(s: &State, z: &Size, played: bool) -> Vec<Action> {
@@ -300,13 +303,8 @@ impl Multi {
         if self.plain { d } else { tune(k, d) }
     }
 
-    /// Iterations below which answers can be grossly wrong, whatever the clock says.
-    fn floor(&self) -> u32 {
-        tune("min", 150.0) as u32
-    }
-
     fn even(&self) -> Weights {
-        Weights { deal: std::array::from_fn(|d| if d < self.deals { 1.0 / self.deals as f32 } else { 0.0 }), least: self.knob("least", 0.1) }
+        Weights { deal: std::array::from_fn(|d| if d < self.deals { 1.0 / self.deals as f32 } else { 0.0 }), least: self.knob("least", 0.03) }
     }
 
     pub fn blocks(&self) -> usize {
@@ -329,12 +327,11 @@ impl Multi {
         let t0 = Instant::now();
         // Averaging visits the whole tree, so big trees do it less often.
         let every = (self.avg.len() / 100_000).max(8) as u32;
-        let floor = self.floor();
         (0..rayon::current_num_threads()).into_par_iter().for_each(|j| {
             let mut rng = Rng::new(seed ^ (j as u64 + 1) << 32);
             loop {
                 let t = self.iter.fetch_add(1, Relaxed);
-                if t >= max_iters || (t0.elapsed() >= limit && (t >= floor || t0.elapsed() >= limit * 4)) {
+                if t >= max_iters || (t0.elapsed() >= limit && (t >= MIN_ITERS || t0.elapsed() >= limit * 4)) {
                     self.iter.fetch_sub(1, Relaxed);
                     break;
                 }
