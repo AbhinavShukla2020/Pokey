@@ -4,7 +4,7 @@
 //! `flopcheck cmp SPOT SECONDS BUCKETS RIVERS DIR`: solve fast and compare at several times.
 //! `flopcheck base SPOT MINUTES DIR`: the exact solver stopped at the library's 0.6%, compared likewise.
 //! `flopcheck twin SPOT SECONDS`: two fast runs compared with each other.
-//! `flopcheck loss SPOT SECONDS,SECONDS BUCKETS RIVERS MINUTES`: hold one player to the fast flop strategy in
+//! `flopcheck loss SPOT SECONDS,SECONDS MINUTES [SLOW]`: hold one player to the fast flop strategy in
 //! the exact solver, let everything else adapt, and see what that costs.
 //! Set RAYON_NUM_THREADS for the exact solver.
 
@@ -17,15 +17,19 @@ use pokey_engine::Engine;
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
-/// Name, preflop line, seats (out of position first), flop.
-const SPOTS: &[(&str, &str, [usize; 2], &str)] = &[
-    ("4bet-dry", "f f f r2.5 f r11 r24 c", [1, 5], "Kd8c5h"),
-    ("3bet-wet", "f f f r2.5 f r11 c", [1, 5], "Td9h4h"),
-    ("3bet-dry", "f f f r2.5 r10 f c", [0, 5], "Ad7c3d"),
-    ("srp-utg", "r2.5 f f f f c", [1, 2], "Jc9c7h"),
-    ("srp-btn", "f f f r2.5 f c", [1, 5], "Kd8c5h"),
-    ("srp-mono", "f f r2.5 f f c", [1, 4], "9d6d2d"),
-    ("limp", "f f f f c x", [0, 1], "9h6c4h"),
+/// Name, preflop line, seats (out of position first), flop, stack left in bb (0: as the line leaves it),
+/// and the least preflop weight a hand needs, which keeps the exact solve within memory.
+const SPOTS: &[(&str, &str, [usize; 2], &str, i32, f32)] = &[
+    ("srp-utg", "r2.5 f f f f c", [1, 2], "Jc9c7h", 0, 0.06),
+    ("srp-btn", "f f f r2.5 f c", [1, 5], "Kd8c5h", 0, 0.3),
+    ("srp-mono", "f f r2.5 f f c", [1, 4], "9d6d2d", 0, 0.3),
+    ("srp-deep", "r2.5 f f f f c", [1, 2], "Ad8d5c", 197, 0.06),
+    ("srp-short", "f f f r2.5 f c", [1, 5], "QhJd4c", 22, 0.3),
+    ("limp", "f f f f c x", [0, 1], "9h6c4h", 0, 0.5),
+    ("3bet-wet", "f f f r2.5 f r11 c", [1, 5], "Td9h4h", 0, 0.06),
+    ("3bet-dry", "f f f r2.5 r10 f c", [0, 5], "Ad7c3d", 0, 0.06),
+    ("3bet-pair", "f f r2.5 r7.5 f f c", [4, 5], "9c9d4h", 0, 0.06),
+    ("4bet-dry", "f f f r2.5 f r11 r24 c", [1, 5], "Kd8c5h", 0, 0.06),
 ];
 
 /// Seconds of processor time used by this thread; the wall clock says little on a busy machine.
@@ -48,11 +52,12 @@ fn spot(name: &str) -> (Spot, Sizes) {
     let line: Vec<&str> = s.1.split(' ').collect();
     let v: Value = serde_json::from_str(&e.call(&json!({"op": "preflop", "line": line}).to_string())).unwrap();
     let range = |p: usize| -> Vec<f32> {
-        (0..NC).map(|c| v["seats"][p]["reach"][CLASS[c] as usize].as_f64().unwrap() as f32).map(|x| if x < 0.06 { 0.0 } else { x }).collect()
+        (0..NC).map(|c| v["seats"][p]["reach"][CLASS[c] as usize].as_f64().unwrap() as f32).map(|x| if x < s.5 { 0.0 } else { x }).collect()
     };
     let ch = |x: &Value| (x.as_f64().unwrap() * 100.0).round() as i32;
     let pot = ch(&v["pot"]);
     let stack = ch(&v["seats"][s.2[0]]["stack"]).min(ch(&v["seats"][s.2[1]]["stack"]));
+    let stack = if s.4 > 0 { s.4 * 100 } else { stack };
     let sizes = pokey_engine::flop_sizes(stack as f32 / pot as f32);
     let spot = Spot { board: parse_cards(s.3).unwrap(), pot, stacks: [stack; 2], bets: [0; 2], to_act: 0, raises: 0, ranges: [range(s.2[0]), range(s.2[1])], rake: Rake::MICRO };
     (spot, sizes)
@@ -222,41 +227,50 @@ fn main() {
             }
         }
         _ => {
+            // On this machine WebAssembly runs at about SLOW times the native cost.
+            let slow = num(5, 1.25);
             let times: Vec<f64> = a[3].split(',').filter_map(|x| x.parse().ok()).collect();
-            let mut f = fast();
+            let mut f = LiveSolver::new(sp.clone(), &sizes, &[], Config::default()).unwrap();
+            println!("{}: {} pots behind, hands {:?}, fast solver {:.0} MB", a[2], sp.stacks[0] / sp.pot, [0, 1].map(|p: usize| sp.ranges[p].iter().filter(|&&x| x > 0.0).count()), f.memory() as f32 / 1e6);
             let mut spent = 0.0;
-            // plays[time][player]: strategies at every flop decision of the player.
-            let plays: Vec<Vec<Node>> = times.iter().map(|&t| {
+            // Everything the fast solver says at each time.
+            let plays: Vec<(u32, f32, [f32; 2], Vec<Node>)> = times.iter().map(|&t| {
                 while spent < t {
                     let c = cpu();
-                    f.solve(4, Duration::MAX);
-                    spent += cpu() - c;
+                    f.solve(1, Duration::MAX);
+                    spent += (cpu() - c) * slow;
                 }
-                println!("fast: {spent:.0} s of processor time, {} iterations, gap {:.3}%", f.iters, f.gap() * 100.0);
-                street_paths(&f.root).into_iter().filter_map(|p| f.probe(&p).map(|x| (p, x))).collect()
+                let nodes = street_paths(&f.root).into_iter().filter_map(|p| f.probe(&p).map(|x| (p, x))).collect();
+                (f.iters, f.gap(), [f.ev(0), f.ev(1)], nodes)
             }).collect();
-            let run = |lock: Option<(usize, usize)>| {
+            let mut s = Solver::new(sp.clone(), &sizes, &[]).unwrap();
+            println!("  exact solver {:.2} GB", s.memory() as f32 / 1e9);
+            let settle = |s: &mut Solver, target: f32, most: u32, minutes: f64| {
                 let t0 = Instant::now();
-                let mut s = Solver::new(sp.clone(), &sizes, &[]).unwrap();
-                if let Some((t, p)) = lock {
-                    for (path, x) in plays[t].iter().filter(|x| x.1.player == p) {
+                let (mut ex, n) = (1.0, s.iters);
+                while ex > target && s.iters < n + most && t0.elapsed().as_secs_f64() < minutes * 60.0 {
+                    ex = s.solve(15, Duration::from_secs(3600), 0.0);
+                }
+                (ex, [s.ev(0), s.ev(1)], s.iters - n, t0.elapsed().as_secs_f32())
+            };
+            let (ex, base, n, secs) = settle(&mut s, 0.001, 400, num(4, 12.0));
+            println!("  exact: ev {:.1} {:.1}, solved to {:.3}% of the pot, {n} iterations, {secs:.0} s", base[0], base[1], ex * 100.0);
+            let exact: Vec<Node> = street_paths(&s.root).into_iter().filter_map(|p| {
+                s.probe(&p.iter().map(|&i| Step::Act(i)).collect::<Vec<_>>()).map(|x| (p, x))
+            }).collect();
+            for (&t, (iters, gap, ev, nodes)) in times.iter().zip(&plays) {
+                let cost = [0, 1].map(|p: usize| {
+                    s.restart();
+                    for (path, x) in nodes.iter().filter(|x| x.1.player == p) {
                         let at: std::collections::HashMap<usize, &Vec<f32>> = x.hands.iter().map(|h| (h.combo, &h.strategy)).collect();
                         s.lock(path, |c, i| at.get(&c).map_or(0.0, |v| v[i]));
                     }
-                }
-                let mut ex = 1.0;
-                while t0.elapsed().as_secs_f64() < num(6, 5.0) * 60.0 && ex > 0.001 {
-                    ex = s.solve(50, Duration::from_secs(3600), 0.0);
-                }
-                println!("  held {lock:?}: ev {:.2} {:.2}, solved to {:.3}% of the pot, {} iterations, {:.0} s", s.ev(0), s.ev(1), ex * 100.0, s.iters, t0.elapsed().as_secs_f32());
-                [s.ev(0), s.ev(1)]
-            };
-            let base = run(None);
-            for t in 0..times.len() {
-                for p in 0..2 {
-                    let e = run(Some((t, p)));
-                    println!("{}: after {} s, holding player {p} to the fast flop strategy costs them {:.3}% of the pot", a[2], times[t], (base[p] - e[p]) / pot * 100.0);
-                }
+                    let (ex, e, ..) = settle(&mut s, 0.001, 120, num(4, 12.0));
+                    ((base[p] - e[p]) / pot * 100.0, ex * 100.0)
+                });
+                println!("{} {t} s: {iters} iterations, gap {:.3}%, shown {:.2}% | a best response takes {:.3}% and {:.3}% of the pot, mean {:.3}% (re-solved to {:.3}% {:.3}%) | value off {:.2}% {:.2}%",
+                    a[2], gap * 100.0, pokey_engine::distance(*gap) * 100.0, cost[0].0, cost[1].0, (cost[0].0 + cost[1].0) / 2.0, cost[0].1, cost[1].1, (ev[0] - base[0]) / pot * 100.0, (ev[1] - base[1]) / pot * 100.0);
+                compare(&exact, &|p| nodes.iter().find(|x| x.0 == p).map(|x| Probe { player: x.1.player, acts: x.1.acts.clone(), put: x.1.put, before: 0, hands: x.1.hands.iter().map(|h| ProbeHand { combo: h.combo, reach: h.reach, strategy: h.strategy.clone(), values: h.values.clone() }).collect() }), pot, false);
             }
         }
     }

@@ -98,6 +98,11 @@ pub fn limper(class: usize) -> f32 {
     if p < 0.35 { 0.0 } else if p < 0.94 { 1.0 } else { 0.33 }
 }
 
+/// Distance from perfect play of a live flop solution, as a share of the pot, from [`LiveSolver::gap`].
+pub fn distance(gap: f32) -> f32 {
+    2.0 * gap + 0.001
+}
+
 /// Bet sizes for a flop, by how many pots are left behind. The stored library uses the same ones.
 pub fn flop_sizes(spr: f32) -> Sizes {
     if spr > 6.0 {
@@ -318,7 +323,7 @@ impl Engine {
             let gap = s.solve(num(v, "iters", 25.0) as u32, time(v, 5000.0));
             // The measured gap leaves out what is lost on later streets. Set against true best responses
             // (`flopcheck loss`), this comes out near the truth, or a little above it.
-            self.exploit = 2.0 * gap + 0.001;
+            self.exploit = distance(gap);
             return Ok(json!({"iters": s.iters, "exploit": self.exploit, "estimate": true, "ev": [round(s.ev(0) / BB as f32, 1e3), round(s.ev(1) / BB as f32, 1e3)]}));
         }
         let s = self.solver.as_mut().ok_or("nothing is being solved")?;
