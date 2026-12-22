@@ -28,6 +28,9 @@ pub enum Part {
     Limped,
     /// Pots first raised from UTG, UTG1 or LJ, which is UTG with six players, and those raises.
     Early,
+    /// Pots without limpers opened to more than 3.3 big blinds, the usual size at live tables, and
+    /// those opens except the small blind's.
+    Big,
 }
 
 pub struct Config {
@@ -253,8 +256,10 @@ impl Walker<'_> {
         let st = self.st;
         let ghost = phantom(s, &m);
         let trap = ghost.is_some() && self.trap >> who & 1 == 1;
-        if self.part == Some(Part::Early) && s.street == 0 && s.raises == 0 && !Part::Early.has(key(s, &m)) {
-            return [0.0; HANDS]; // no early raise in this pot
+        // Parts about pots that open with a raise.
+        let raised = self.part.filter(|&x| x != Part::Limped);
+        if raised.is_some_and(|x| s.street == 0 && s.raises == 0 && !x.has(key(s, &m)) && (x == Part::Early || s.pf_limpers > 0)) {
+            return [0.0; HANDS]; // no such raise in this pot
         }
         if self.part == Some(Part::Limped) && s.street == 0 && s.raises == 0 && s.pf_limpers == 0 && !trap {
             // Nobody is in yet, and all that counts is what happens after a limp.
@@ -268,8 +273,7 @@ impl Walker<'_> {
         }
         let ghost = ghost.filter(|_| !trap);
         let at = st.block(key(s, &m) | if trap { TRAP } else { 0 }, nb * m.n);
-        let early = self.part == Some(Part::Early);
-        let learn = if early { Part::Early.has(key(s, &m)) } else if self.part == Some(Part::Limped) { trap || Self::limped(s) } else { !self.loose || Self::crowded(s) };
+        let learn = if let Some(x) = raised { x.has(key(s, &m)) } else if self.part == Some(Part::Limped) { trap || Self::limped(s) } else { !self.loose || Self::crowded(s) };
         let play = |bucket: u8| {
             let at = at + bucket as usize * m.n;
             let mut sigma = [0.0; MAX_ACTS];
@@ -295,7 +299,7 @@ impl Walker<'_> {
                     // Not an option for us, but whoever does limp needs to know how to go on, and
                     // so do the players who face them. Learn the branch without counting it.
                     skip[a] = [true; HANDS];
-                    if !early && self.rng.f32() < 0.25 {
+                    if raised.is_none() && self.rng.f32() < 0.25 {
                         self.walk(&next(a), p);
                     }
                     continue;
@@ -342,7 +346,7 @@ impl Walker<'_> {
                 }
                 return self.walk(&next(a), p);
             }
-            let limp = if trap || early { 0.0 } else { self.habit(s, class) };
+            let limp = if trap || raised.is_some() { 0.0 } else { self.habit(s, class) };
             let habit = limp > 0.0 && self.rng.f32() < limp;
             let forced = if habit {
                 Some(1) // call
@@ -378,7 +382,7 @@ impl Walker<'_> {
         let mut deck: Vec<u8> = (0..52).collect();
         for _ in 0..deals {
             let n = if self.part == Some(Part::Limped) { self.rng.pick(&TABLES[1..]) + 3 } else if self.part.is_some() { self.rng.pick(&TABLES[4..]) + 6 } else { self.rng.pick(&TABLES) + 2 };
-            self.loose = self.part != Some(Part::Early) && n > 3 && self.rng.below(if self.part == Some(Part::Limped) { 2 } else { 8 }) == 0;
+            self.loose = matches!(self.part, None | Some(Part::Limped)) && n > 3 && self.rng.below(if self.part == Some(Part::Limped) { 2 } else { 8 }) == 0;
             let depth = match self.rng.below(20) {
                 0..=12 => 100,
                 13..=15 => 40,
@@ -401,7 +405,8 @@ impl Walker<'_> {
             (1..HANDS).for_each(|h| self.deal.mine[h] = hand(n + h - 1));
             let mut root = State::new(&[depth * BB; MAXP][..n]);
             root.see(bd);
-            self.big = (0..n).filter(|_| self.rng.below(4) == 0).fold(0, |m, p| m | 1 << p);
+            let all = self.part == Some(Part::Big);
+            self.big = (0..n).filter(|&p| all && p > 1 || self.rng.below(4) == 0).fold(0, |m, p| m | 1 << p);
             self.trap = (0..n)
                 .filter(|_| if self.part == Some(Part::Limped) { self.rng.f32() < trappers() } else { self.part.is_none() && !self.loose && self.rng.below(2) == 0 })
                 .fold(0, |m, p| m | 1 << p);
@@ -442,7 +447,14 @@ impl Part {
         }
         let top = 63 - k.leading_zeros();
         let at = |low: u32, bits: u32| k >> low & ((1 << bits) - 1);
-        at(top - 2, 2) == 0 && at(11, 3) == 0 && (2..=4).contains(&if at(28, 3) == 0 { at(31, 4) } else { at(24, 4) })
+        if at(top - 2, 2) > 0 || at(11, 3) > 0 {
+            return false; // after the flop, or somebody limped
+        }
+        if self == Part::Big {
+            let large = at(top - 7, 5) >> Abs::Large as u32 & 1 == 1;
+            return at(31, 4) < 8 && if at(28, 3) == 0 { large && at(31, 4) > 1 } else { at(3, 1) == 1 };
+        }
+        (2..=4).contains(&if at(28, 3) == 0 { at(31, 4) } else { at(24, 4) })
     }
 }
 
@@ -610,6 +622,8 @@ mod tests {
                 let opener = if s.raises == 0 { s.to_act } else { s.pf_opener } as usize;
                 let early = s.n > 5 && s.pf_limpers == 0 && (2..s.n as usize - 3).contains(&opener);
                 assert_eq!(Part::Early.has(key(&s, &m)), early, "{s:?}");
+                let large = if s.raises > 0 { s.pf_open_to > 330 } else { s.to_act > 1 && m.abs[..m.n].contains(&Abs::Large) };
+                assert_eq!(Part::Big.has(key(&s, &m)), s.n > 2 && s.pf_limpers == 0 && large, "{s:?}");
                 match (Walker::limped(&s), limped_key(key(&s, &m))) {
                     (false, true) => panic!("{s:?}"),
                     (true, true) => both += 1,
