@@ -192,6 +192,8 @@ button.course-hero{cursor:pointer}.course-hero>b{font:800 40px/1 var(--disp)}.co
 .lt-order{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.lt-pick{display:flex;gap:10px;align-items:center;min-height:72px;padding:10px 12px;border:0;border-radius:12px;background:var(--raise);box-shadow:inset 0 0 0 1px var(--line);cursor:pointer}.lt-pick[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink)}.lt-no{width:26px;height:26px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--tint);font:700 16px/1 var(--disp)}.lt-pick[aria-pressed=true] .lt-no{background:var(--key);color:var(--onkey)}.lt-pick .card{--w:32px}
 .lt-hand{display:flex;align-items:center;gap:16px;font-size:18px;font-weight:600;min-height:96px}.lt-hand .card{--w:62px}
 .lt-sorted{display:grid;gap:2px}.lt-sorted>div{display:grid;grid-template-columns:auto minmax(0,1fr) 24px;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.lt-sorted span{line-height:1.3}.lt-sorted small{display:block;font-size:14px;color:var(--soft)}.lt-sorted .card{--w:32px}.lt-mark svg{width:20px;height:20px;stroke-width:3}.lt-sorted .yes .lt-mark{color:var(--ok)}.lt-sorted .no .lt-mark{color:var(--bad)}.lt-sorted b{font:inherit;font-weight:700;color:var(--ink)}
+.lt-row:has(.card:nth-child(5)) .card{--w:26px}
+.lt-bal{display:grid;gap:4px}.lt-bal .lt-who{grid-auto-flow:column;justify-content:start;align-items:center;gap:12px;font-size:15px}.lt-bal .pc-row{grid-template-columns:150px minmax(0,1fr) 104px}.lt-bal .pc-row small{font:400 13px/1 var(--text,inherit)}
 .is-called .pc-row{grid-template-columns:134px minmax(0,1fr) 52px}
 .lt-paint{touch-action:none;user-select:none;-webkit-user-select:none}
 /* proving it */
@@ -199,4 +201,6 @@ button.course-hero{cursor:pointer}.course-hero>b{font:800 40px/1 var(--disp)}.co
 .proof .answers .card{--w:42px}.proof-end{display:grid;justify-items:center;text-align:center;gap:10px;padding-top:20px}.proof-end .medal{--m:132px;margin-bottom:8px}.proof-end p{max-width:46ch;margin:0;font-size:18px;line-height:1.45}.proof-more{justify-content:center}
 .lt-sorted .near .lt-mark{color:var(--warn)}
 @media(max-width:980px){.ln-ask{padding-inline:16px}}
+@media(max-width:760px){.lt-row:has(.card:nth-child(4)) .card{--w:22px}.lt-row:has(.card:nth-child(5)) .card{--w:26px}.lt-row:has(.card:nth-child(5)){grid-template-columns:minmax(0,1fr) 84px}.lt-row:has(.card:nth-child(5)) .lt-who{grid-column:1/-1}}
+@media(max-width:560px){.lt-bal .pc-row{grid-template-columns:92px minmax(0,1fr) 108px;font-size:14px}}
 @media(max-width:760px){.stop{flex-wrap:wrap}.stop>button:first-child{flex:1 1 100%}.stop-prove{margin:-4px 0 4px 82px}.gl>div{grid-template-columns:minmax(0,1fr)}.lt-row{grid-template-columns:104px minmax(0,1fr) 76px;gap:10px;padding-inline:6px}.lt-who .card{--w:26px}.lt-kinds>div{grid-template-columns:126px minmax(0,1fr)}.lt-row,.lt-open{margin-inline:-4px}.proof-cards .card,.proof-both .card{--w:48px}.proof-spot .check-cards .card{--w:60px}.proof-both{gap:16px}}
