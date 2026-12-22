@@ -1,15 +1,18 @@
 // Study, "Multiway": stored pots with three to eight players. A list by kind of pot, and one pot at a time:
 // everybody's range by seat, what everybody does along the line, each player's equity, and how exact it all is.
-import { h, fill, pct, draw as pickBy } from "./util.js";
-import { CLASS, COMBOS, className, deckWithout, parse, pretty } from "./cards.js";
+import { h, fill, pct, bb, toast, draw as pickBy } from "./util.js";
+import { CLASS, COMBOS, className, deckWithout, parse, pretty, prettyAll } from "./cards.js";
 import { rangeGrid } from "./grid.js";
 import { icon } from "./app.js";
 import { STREETS } from "./model.js";
 import { cardRow, card } from "./table.js";
-import { actLabel, amount, count, ev2, evs, members, mixLine, num, plain, progressPanel, seg, share, tiles } from "./study-kit.js";
-import { chart, comboTile, filterChips, filterPanel, filtered, handSays, hoverCard, kindsPanel, madeKey, noFilter, viewSays, viewsFor } from "./study-view.js";
+import { actLabel, amount, count, ev2, evs, members, mixLine, num, plain, progressPanel, seg, share, tiles, trail } from "./study-kit.js";
+import { bucketsPanel, chart, comboTile, filterChips, filterPanel, filtered, handSays, hoverCard, kindsPanel, madeKey, noFilter, viewSays, viewsFor } from "./study-view.js";
 import { deckPicker } from "./study-parts.js";
-import { solveStreet } from "./multiway-solve.js";
+import { toolbar, visited } from "./study-saved.js";
+import { CROWD_OFF, DEALS, crowdHands, inPieces } from "./study-multi-equity.js";
+import { cardJob, crowdRunouts, quietWay, stopCards } from "./study-multi-runouts.js";
+import { keptStreets, readKey, solveStreet } from "./multiway-solve.js";
 import { accuracyTag, betShare, checkedTo, exactness, label, margin, multiIndex, openPot, trusted } from "./multiway-lib.js";
 
 /** "bets 33%", "folds": what somebody did. */
@@ -52,34 +55,66 @@ function list(el, ctx, ix) {
 
 /* ---------- one pot ---------- */
 
-/** opt: {id, k, path} or {id, at: the key of a place} */
+/** As far along a key as the streets at hand go, with those kept on the device: {v, left: whether something is missing}. Solves nothing. */
+async function walkTo(pot, text) {
+  const [first, ...rest] = readKey(text);
+  let { k, path } = first;
+  for (const x of rest) {
+    const find = () => pot.after(k, path).find((n) => pot.streets[n].cards.at(-1) === x.card);
+    if (find() === undefined) await keptStreets(pot, k, path, x.card);
+    const n = find();
+    if (n === undefined) return { v: pot.node(k, path.slice(0, -1)) || pot.node(k), left: true };
+    [k, path] = [n, x.path];
+  }
+  return { v: pot.node(k, path) || pot.node(k) || pot.node(0), left: false };
+}
+
+/** opt: {id, k, path} or {id, at: the key of a place}, and hand: the hand looked at */
 async function view(el, opt, ctx, x, ix) {
   const pot = await openPot(x.id);
-  ctx.head({ title: x.title, back: "All multiway pots", onBack: () => ctx.open("multi") });
-  let v = (opt.at && pot.place(opt.at)) || pot.node(opt.k || 0, opt.path || []) || pot.node(0);
+  const slot = h("div.tool-slot");
+  ctx.head({ title: x.title, back: "All multiway pots", onBack: () => ctx.open("multi"), tools: [slot] });
+  const from = opt.at ? await walkTo(pot, opt.at) : { v: pot.node(opt.k || 0, opt.path || []) || pot.node(0), left: false };
+  let v = from.v;
+  let lost = from.left ? opt.at : null; // a place behind a street that was solved here once and is not kept any more
   let who = null; // whose chart is open; null follows whoever acts
   let cards = null; // {k, path, i, list} once an action has ended the street
   let work = null; // the solve under way, to give it up
-  let picked = null; // the hand looked at, kept from one decision to the next
+  let picked = opt.hand ?? null; // the hand looked at, kept from one decision to the next
   let lens = "mix";
   let only = null; // the one action the chart shows
   let tab = "over";
+  let runs = "eq"; // what the board of next cards shows
   let filter = noFilter();
+  const past = trail(v.key);
+  const jump = (key) => {
+    const n = key && pot.place(key);
+    if (n) go(n);
+  };
+  const words = () => pot.trail(v.k, v.path).map((t) => (t.card !== undefined ? `${STREETS[pot.streets[t.k].cards.length - 2]} ${pretty(t.card)}` : `${t.node.name} ${did(t.node, t.i)}`));
+  const bar = toolbar({
+    spot: () => ({ name: `${x.title}, ${prettyAll(pot.cards)}`, sub: words().join(", ") || "First decision", opts: { mode: "multi", id: x.id, at: v.key, hand: picked } }),
+    text: () => spotText(), undo: () => jump(past.undo()), redo: () => jump(past.redo()), can: () => [past.back, past.on], open: (y) => ctx.open(y.mode, y), restart: () => go(pot.node(0)),
+  });
+  fill(slot, bar);
   const go = (n, w = null) => {
     work?.abort();
+    lost = null;
     only = null;
     filter = { ...filter, act: null, ev: null };
+    past.push(n.key);
     v = n;
     who = w;
     cards = null;
     Object.assign(opt, { at: v.key, k: undefined, path: undefined }); // the browser's Back returns to this place
+    bar.update();
     draw();
   };
   const pick = (i) => {
     const to = v.next(i);
     if (to?.node) return go(pot.node(v.k, to.node));
     work?.abort();
-    cards = { i, list: to?.cards || [], end: pot.ending(v.k, [...v.path, i]) };
+    cards = { i, end: pot.ending(v.k, [...v.path, i]) };
     draw();
   };
   /** Solve the next street here, or solve on when it was left too rough. */
@@ -103,16 +138,75 @@ async function view(el, opt, ctx, x, ix) {
     }
   }
 
+  /** Solve again what a saved spot went through, street after street, and go there. */
+  async function resolve() {
+    const text = lost;
+    work?.abort();
+    const mine = (work = new AbortController());
+    const enough = new AbortController();
+    const box = progressPanel("Solving this spot again on your device", "Starting the solver", () => (mine.abort(), go(v)));
+    box.append(h("button.btn.quiet", { type: "button", onclick: (e) => (enough.abort(), (e.currentTarget.disabled = true)) }, "Show it as it is now"));
+    fill(mainEl, box);
+    try {
+      const [first, ...rest] = readKey(text);
+      let { k, path } = first;
+      for (const y of rest) {
+        const stored = pot.after(k, path).find((n) => pot.streets[n].cards.at(-1) === y.card);
+        k = stored ?? (await solveStreet(pot, k, path, y.card, { signal: mine.signal, enough: enough.signal, ms: 120000, onProgress: (p) => box.update({ exploit: p.gain, target: p.limit, ms: p.ms }) }));
+        path = y.path;
+      }
+      if (work === mine && el.isConnected) go(pot.node(k, path) || pot.node(k));
+    } catch (e) {
+      if (work !== mine || e.stopped) return;
+      draw();
+      toast(plain(e));
+    }
+  }
+
+  /** The spot in words, to be pasted somewhere. */
+  function spotText() {
+    const a = picked === null ? null : average(v.reach[v.p], members(picked));
+    const said = (f) => v.acts.map((y, i) => `${label(v, y)} ${share(f[i])}`).join(", ");
+    return [`${x.title}, ${x.players} at the table, ${bb(pot.full)} bb`, `Before the flop: ${pot.before().join(", ")}`, `Board: ${prettyAll(pot.cards)}`, `Action: ${words().join(", ") || "none yet"}`,
+      `${v.name} to act, pot ${bb(v.pot)} bb${v.toCall ? `, ${bb(v.toCall)} to call` : ""}`, `Equity: ${v.live.map((q) => `${pot.names[q]} ${pct(v.eq[q])}`).join(", ")}`, `Solver: ${said(v.mix)}`,
+      a && `${className(picked)}: ${said(a.freq)}`, exactness(v)].filter(Boolean).join("\n");
+  }
+
+  /* Equity by hand for those who are not to act: the stored pots know it for the player to act alone, so it is worked out here. */
+  const dealt = new WeakMap(); // by decision: {by: {player: Map}, job: how to give it up, for: the players}
+  let hearing = null;
+  function askEquity(list) {
+    const d = dealt.get(v) || { by: {}, sure: new Set(), stop: null, want: "" };
+    dealt.set(v, d);
+    const want = list.filter((q) => q !== v.p && !d.sure.has(q));
+    if (d.stop && want.join() === d.want) return;
+    stopEquity();
+    if (!want.length) return;
+    const [mine, f] = [v, facts()];
+    d.want = want.join();
+    d.stop = inPieces(crowdHands(v.reach, v.live, v.board, want), (r, done) => {
+      Object.assign(f.eq.by, r.by);
+      if (done) want.forEach((q) => d.sure.add(q)), (d.stop = null);
+      if (v === mine) hearing?.(done);
+    });
+    stopEquity.of = d;
+  }
+  function stopEquity() {
+    stopEquity.of?.stop?.();
+    if (stopEquity.of) stopEquity.of.stop = null;
+    stopEquity.of = null;
+  }
+
   const trailBar = h("nav.mw-trail", { "aria-label": "The hand so far" });
-  const seats = h("div.mw-seats", { role: "group", "aria-label": "Players" });
+  const seats = h("div.mw-seats", { class: pot.names.length > 5 ? "full" : "", role: "group", "aria-label": "Players" });
   const mainEl = h("div.mw-main");
   const side = h("div.mw-side");
 
-  /** The decision in the form that the heads-up charts and panels read (study-view.js). Equity by hand is known for the player to act alone. */
-  let seen = null;
+  /** The decision in the form that the heads-up charts and panels read (study-view.js). Equity by hand is there for the player to act, and for the others once askEquity has worked it out. */
+  const seen = new WeakMap();
   function facts() {
-    if (seen?.of !== v) seen = { of: v, multi: true, player: v.p, reach: v.reach, board: v.board, acts: v.acts, pot: v.pot, toCall: v.toCall, street: v.street, at: (c) => v.at(c), eq: { by: { [v.p]: new Map([...v.hands].filter(([, y]) => y.eq !== null).map(([c, y]) => [c, y.eq])) } } };
-    return seen;
+    if (!seen.has(v)) seen.set(v, { of: v, multi: true, player: v.p, reach: v.reach, board: v.board, acts: v.acts, pot: v.pot, toCall: v.toCall, street: v.street, at: (c) => v.at(c), eq: { by: { [v.p]: new Map([...v.hands].filter(([, y]) => y.eq !== null).map(([c, y]) => [c, y.eq])) } } });
+    return seen.get(v);
   }
   /** Averages over some hands of the player to act: {n, freq, evs, ev}, or null. */
   function average(reach, combos) {
@@ -130,7 +224,9 @@ async function view(el, opt, ctx, x, ix) {
   const every = COMBOS.map((_, c) => c);
 
   let keys = () => {};
+  let endCards = () => {};
   function draw() {
+    if (v.street === 3 && tab === "cards") tab = "over";
     const q = who ?? v.p;
     // The way here, every step a way back.
     const steps = pot.trail(v.k, v.path);
@@ -149,7 +245,7 @@ async function view(el, opt, ctx, x, ix) {
 
     const acting = q === v.p;
     const f = facts();
-    const views = viewsFor(f, acting).filter(([k]) => k !== "eqr" && (acting || k === "weight"));
+    const views = viewsFor(f, acting).filter(([k]) => k !== "eqr" && (acting || k === "weight" || k === "eq"));
     const view = views.some(([k]) => k === lens) ? lens : views[0][0];
     let peek = null;
     let c;
@@ -168,6 +264,12 @@ async function view(el, opt, ctx, x, ix) {
       grid.mark(k);
       drawTab();
     };
+    const eqOf = (y) => f.eq.by[q]?.get(y) ?? null;
+    hearing = (done) => {
+      if (q !== v.p) redo(), grid.paint();
+      if (done && tab !== "filter" && tab !== "cards") drawTab();
+      else sayReadout();
+    };
     const refilter = (x) => ((filter = x), redo(), grid.paint(), drawTools(), drawTab());
 
     const tools = h("div.lens");
@@ -185,18 +287,39 @@ async function view(el, opt, ctx, x, ix) {
       fill(tools, sel, h("button.btn.mode", { type: "button", "aria-pressed": String(tab === "filter"), "aria-label": n ? `Filter, ${n} in use` : "Filter", onclick: () => ((tab = tab === "filter" ? "over" : "filter"), drawTools(), drawTab()) }, icon("M4 6h16M7 12h10M10 18h4"), h("span", n ? `Filter ${n}` : "Filter")));
     };
     // What the figures can be trusted to: the solve's own error, before the noise of a single hand.
+    const dealtSay = ` Worked out here from ${DEALS.toLocaleString("en-US")} deals, to about ${(CROWD_OFF.hand * 100).toFixed(1)} points.`;
     const off = margin(v.gain * v.start, 0);
     const readout = h("p.soft.small.readout.num");
     const tabs = h("div.wk-tab");
-    const picker = seg([["over", "Overview"], ["hands", "Hands"], ["kinds", "Breakdown"]], tab, (t) => ((tab = t), drawTools(), drawTab()), "What to look at", "tabs");
+    const picker = seg([["over", "Overview"], ["hands", "Hands"], ["kinds", "Breakdown"], v.street < 3 && ["cards", v.street === 1 ? "Turns" : "Rivers"]].filter(Boolean), tab, (t) => ((tab = t), drawTools(), drawTab()), "What to look at", "tabs");
     const chips = h("div");
+    let onCards = null;
+    /** The board of next cards: after the action taken, or as if nobody bet any more. */
+    const nextCards = () => {
+      if (onCards) return onCards;
+      const way = cards ? cards.end && v.mix[cards.i] >= 0.01 && { path: [...v.path, cards.i], end: cards.end, says: [[v, cards.i]] } : quietWay(pot, v);
+      if (cards && !way) return (onCards = h("p.soft.empty", "No card follows this action."));
+      const says = way && (way.says.length > 1 && way.says.every(([n, i]) => n.acts[i].t === "x") ? "everybody checks" : way.says.map(([n, i]) => `${n.name} ${did(n, i)}`).join(", "));
+      const job = way && cardJob(pot, v.k, way.path, way.end);
+      onCards = crowdRunouts({ pot, v, q, job, say: says, look: runs, onLook: (y) => (runs = y), take: way && ((c) => take(c, way.path)) });
+      endCards();
+      endCards = onCards.begin();
+      return onCards;
+    };
+    const sayReadout = () => {
+      const y = picked === null ? null : c.all[picked];
+      fill(readout, picked === null ? [view === "eq" ? (f.eq.by[q] ? "Equity in percent against all the others together." : "Working out the equity of every hand.") : viewSays(view, c, pot.names[q]), view === "eq" && !acting && f.eq.by[q] && dealtSay, view === "weight" && madeKey([q, ...v.live.filter((i) => i !== q)].map((i) => [pot.names[i], v.reach[i]]), v.board), /ev/.test(view) && ` Values can be off by about ${evs(off)}.`]
+        : [h("b", className(picked)), " ", !y ? `is not in ${pot.names[q]}'s range` : [acting && y.freq && v.acts.map((a, i) => [y.freq[i], a]).filter(([z]) => z >= 0.005).map(([z, a]) => `${actLabel(a, { pot: v.pot })} ${share(z)}`).join(", "), acting && y.ev !== null && `EV ${ev2(y.ev)}`, y.eq !== null && `equity ${pct(y.eq)}`, !acting && `${pct(y.weight)} in range`].filter(Boolean).join(", ")]);
+    };
     const drawTab = () => {
       picker.set(tab);
-      const y = picked === null ? null : c.all[picked];
-      fill(readout, picked === null ? [viewSays(view, c, pot.names[q]), view === "weight" && madeKey([q, ...v.live.filter((i) => i !== q)].map((i) => [pot.names[i], v.reach[i]]), v.board), /ev/.test(view) && ` Values can be off by about ${evs(off)}.`]
-        : [h("b", className(picked)), " ", !y ? `is not in ${pot.names[q]}'s range` : [acting && y.freq && v.acts.map((a, i) => [y.freq[i], a]).filter(([z]) => z >= 0.005).map(([z, a]) => `${actLabel(a, { pot: v.pot })} ${share(z)}`).join(", "), acting && y.ev !== null && `EV ${ev2(y.ev)}`, acting && y.eq !== null && `equity ${pct(y.eq)}`, !acting && `${pct(y.weight)} in range`].filter(Boolean).join(", ")]);
+      if (tab !== "cards") endCards(), (endCards = () => {}), (onCards = null);
+      sayReadout();
       fill(chips, filterChips(filter, f, refilter));
-      fill(tabs, { over: () => [everybody(), compare()], hands, kinds: () => kindsPanel({ v: f, p: q, names: pot.names, others: v.live.filter((i) => i !== q), eq: f.eq, filter, refilter }),
+      askEquity(tab === "kinds" ? v.live : [q]);
+      const known = v.live.every((i) => f.eq.by[i]);
+      fill(tabs, { over: () => [everybody(), compare()], hands, cards: nextCards,
+        kinds: () => h("div.stackv", kindsPanel({ v: f, p: q, names: pot.names, others: v.live.filter((i) => i !== q), eq: f.eq, filter, refilter }), known ? bucketsPanel({ v: f, p: q, names: pot.names, eq: f.eq, filter, refilter, who: v.live }) : h("p.soft", "Working out everybody's equity by hand")),
         filter: () => filterPanel(filter, { v: f, acting, span: c.span, change: refilter, p: q }) }[tab]());
       fill(play, playing());
     };
@@ -219,25 +342,28 @@ async function view(el, opt, ctx, x, ix) {
       const list = (alone ? members(picked) : every).filter((y) => alone || c.reach[y] > 0).sort((a, b) => (alone ? (v.reach[q][b] > 0) - (v.reach[q][a] > 0) : c.reach[b] - c.reach[a]));
       const few = list.slice(0, alone ? 12 : 48);
       return h("div.stackv", h("div.wk-say", h("h3", alone ? `${className(picked)} by suits` : "Hands in the filter")),
-        h("div.combo-tiles", few.map((y) => comboTile({ combo: y, board: v.board, w: v.reach[q][y], f: acting ? v.at(y) : null, acts: v.acts, pot: v.pot, eq: acting ? v.at(y)?.eq : null, each: alone, dim: !c.reach[y], onPick: () => !alone && choose(CLASS[y]) }))),
+        h("div.combo-tiles", few.map((y) => comboTile({ combo: y, board: v.board, w: v.reach[q][y], f: acting ? v.at(y) : null, acts: v.acts, pot: v.pot, eq: eqOf(y), each: alone, dim: !c.reach[y], onPick: () => !alone && choose(CLASS[y]) }))),
         list.length > few.length && h("p.soft.small", `The ${few.length} most common of ${list.length}.`));
     };
 
     fill(mainEl, h("div.mw-now", h("h2", acting ? `${v.name} to act` : `${pot.names[q]}'s range`), h("p.soft.num", `${STREETS[v.street]}, ${amount(v.pot)} in the pot${v.toCall ? `, ${num(v.toCall)} to call` : ""}`)), box, tools, readout);
     fill(side, seats, h("p.soft.small", "Percentages are equity: how often each player would win if the rest were dealt out now. Below stand the chips behind."), play,
       cards && next(),
+      lost && h("div.mw-rough", h("p", "This spot goes on with a card that was solved on a device and is not kept on this one. Solving it again can take a minute or two for a turn, a few seconds for a river."), h("button.btn.small", { type: "button", onclick: resolve }, "Solve it again")),
       v.solvedHere && !v.settled && !cards && h("div.mw-rough", h("p", "Not settled yet. Treat this as a first impression: answers are not graded on it."), h("button.btn.small", { type: "button", onclick: () => {
         const s = pot.streets[v.k];
         solve(s.from[0], s.from[1], s.cards.at(-1), true);
       } }, "Keep solving")),
       picker, chips, tabs, h("section.mw-exactly", h("h3", "How exact this is"), h("p", exactness(v)),
-        h("p.soft", `Solved with a few bet sizes and rake of ${pct(x.rake[0])}, at most ${amount(x.rake[1])}. ${x.kind === "limped pot" ? "The limpers are modelled as loose players; the blinds play our own strategy." : "The ranges before the flop are our own strategy's."}${x.old ? " These ranges come from an earlier version of the strategy." : ""}`)));
+        h("p.soft", `Solved with a few bet sizes and rake of ${pct(x.rake[0])}, at most ${amount(x.rake[1])}. ${x.kind === "limped pot" ? "The limpers are modelled as loose players; the blinds play our own strategy." : "The ranges before the flop are our own strategy's."} Equity by hand is the solver's for the player to act; for the others it is worked out on this device from ${DEALS.toLocaleString("en-US")} deals, to about ${(CROWD_OFF.hand * 100).toFixed(1)} points.${x.old ? " These ranges come from an earlier version of the strategy." : ""}`)));
     drawTools();
     drawTab();
+    visited(bar.spot());
 
     keys = (e) => {
       const k = e.key.toLowerCase();
       const to = { s: "mix", e: "ev", q: "eq", r: "weight" }[k];
+      if (bar.key(e)) return e.preventDefault();
       if (/^[1-9]$/.test(k) && acting && v.acts[+k - 1]) pick(+k - 1);
       else if (k === "backspace") {
         if (cards) go(v);
@@ -259,11 +385,12 @@ async function view(el, opt, ctx, x, ix) {
     const a = v.acts[cards.i];
     if (cards.busy) return cards.busy;
     const here = cards.end && v.mix[cards.i] >= 0.01;
-    const ready = cards.list.map((k) => [pot.streets[k].cards.at(-1), k]);
+    const ready = pot.after(v.k, [...v.path, cards.i]).map((k) => [pot.streets[k].cards.at(-1), k]);
     if (here || ready.length) return h("div.mw-deal",
       h("div.mw-next", h("span", v.street === 1 ? "Turn card" : "River card"), ready.map(([c, k]) => h("button.mw-card", { type: "button", "aria-label": `${pretty(c)}, solved`, onclick: () => go(pot.node(k)) }, card(c))),
         here && h("button.btn.small", { type: "button", onclick: () => take(anyCard()) }, "Random card"),
-        here && h("button.btn.small.quiet", { type: "button", "aria-expanded": String(!!cards.deck), onclick: () => ((cards.deck = !cards.deck), draw()) }, "Choose a card")),
+        here && h("button.btn.small.quiet", { type: "button", "aria-expanded": String(!!cards.deck), onclick: () => ((cards.deck = !cards.deck), draw()) }, "Choose a card"),
+        here && h("button.btn.small.quiet", { type: "button", onclick: () => ((tab = "cards"), draw(), side.querySelector(".tabs")?.scrollIntoView({ block: "nearest" })) }, v.street === 1 ? "Every turn" : "Every river")),
       here && h("p.soft", ready.length ? "The cards shown are solved already. Any other card is solved on your device" : "Any card is solved on your device", `, ${v.street === 1 ? "which can take a minute or two for a turn" : "in a few seconds for a river"}.`),
       cards.error && h("p", { role: "alert" }, cards.error),
       cards.deck && deckPicker({ off: v.board, stored: ready.map(([c]) => c), onPick: take }));
@@ -271,9 +398,16 @@ async function view(el, opt, ctx, x, ix) {
     return h("p.mw-end", { role: "status" }, left < 2 ? "That ends the hand." : v.mix[cards.i] < 0.01 ? "The solver almost never does this, so what follows is not stored." : v.street === 3 && a.t !== "b" && a.t !== "r" ? "That ends the betting." : "What follows is not stored for this line.");
   }
 
-  const take = (c) => {
-    const k = cards.list.find((x) => pot.streets[x].cards.at(-1) === c);
-    k === undefined ? solve(v.k, [...v.path, cards.i], c) : go(pot.node(k));
+  const take = (c, path = [...v.path, cards.i]) => {
+    const k = pot.after(v.k, path).find((n) => pot.streets[n].cards.at(-1) === c);
+    if (k !== undefined) return go(pot.node(k));
+    stopCards(pot); // the player waits for this one now
+    if (cards) return solve(v.k, path, c);
+    // Asked for from further up: the panel with the progress stands at the last decision of the street.
+    const [here, line] = [v.k, path.slice(0, -1)];
+    go(pot.node(here, line));
+    pick(path.at(-1));
+    solve(here, path, c);
   };
   /** A card as the deck would deal it: those that the ranges hold come less often. */
   function anyCard() {
@@ -325,6 +459,9 @@ async function view(el, opt, ctx, x, ix) {
   draw();
   return () => {
     work?.abort();
+    endCards();
+    stopEquity();
+    stopCards(pot);
     removeEventListener("keydown", onKey);
   };
 }

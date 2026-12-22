@@ -4,6 +4,7 @@
 //   solveStreet(pot, k, path, card, opt)   the street that follows line `path` of street `k` with this card: its number in pot.streets.
 //     opt: {ms: the longest it may take, signal, enough: a signal to stop early and show what there is, onProgress({ready, gain, iters}), lane: "front" | "back", more: solve on although it is there}
 //     The street has `settled`: whether the engine finds it exact enough to grade answers. The limit lives in crowd.rs only.
+//   keptStreets(pot, k, path, card?)   takes in what an earlier visit has solved and kept, without solving
 //   placeAt(pot, text)   the decision a key names ("0.0.0.0~2s.1"), solving what is missing
 //
 // Streets exact enough to grade by are kept on the device, so that an old hand opens at once.
@@ -69,6 +70,20 @@ async function keep(key, street, data) {
   await shelf("readwrite", (s) => void s.put({ key, street, data, at: Date.now() }));
   const all = await shelf("readonly", (s) => s.index("at").getAllKeys());
   if (all?.length > MOST) await shelf("readwrite", (s) => void all.slice(0, all.length - MOST).forEach((x) => s.delete(x)));
+}
+
+/** Take in the next cards that were solved here on an earlier day, all of them or one. Solves nothing. Returns how many came. */
+export async function keptStreets(pot, k, path, only = null) {
+  const top = keyOf(pot, k, path, 0).slice(0, -2);
+  const keys = ((await shelf("readonly", (s) => s.getAllKeys())) || []).filter((x) => x.startsWith(top) && x.length === top.length + 2);
+  let n = 0;
+  for (const key of keys) {
+    const c = parse(key.slice(-2))[0];
+    if ((only !== null && c !== only) || pot.live(k, path, c) !== undefined) continue;
+    const old = await shelf("readonly", (s) => s.get(key));
+    if (old && pot.live(k, path, c) === undefined) pot.add(k, path, c, old.street, old.data), n++;
+  }
+  return n;
 }
 
 /* ---------- solving ---------- */
