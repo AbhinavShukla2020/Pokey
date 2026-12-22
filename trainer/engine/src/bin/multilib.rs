@@ -1,4 +1,4 @@
-//! `multilib BLUEPRINT.bin CACHE_DIR OUT_DIR [--list] [--sample] [--threads 3] [--effort 1] [--only id,id] [--minutes 6000]`
+//! `multilib BLUEPRINT.bin CACHE_DIR OUT_DIR [--list] [--sample] [--threads 1] [--effort 1] [--only id,id] [--minutes 6000]`
 //!
 //! Solves common pots with three to eight players and stores them for the trainer, one file per flop,
 //! with the most likely turns and rivers after it. Phones are too slow to solve these themselves.
@@ -374,7 +374,7 @@ fn main() {
     let num = |k: &str, d: f64| val(k).map_or(d, |x| x.parse().unwrap());
     let sample = has("--sample");
     let effort = num("--effort", 1.0);
-    let threads = num("--threads", 3.0) as usize;
+    let threads = num("--threads", 1.0) as usize;
     rayon::ThreadPoolBuilder::new().num_threads(threads).build_global().unwrap();
     let pre = Blueprint::load(Path::new(&a[1])).expect("cannot read the preflop strategy").to_bytes();
     // Which strategy, solver and plan a file was made with. The solver's own text is part of it.
