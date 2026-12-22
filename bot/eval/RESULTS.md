@@ -45,10 +45,35 @@ Reproduce: `python3 eval/grade.py eval/key.json eval/answers`. Questions are in 
 - The 14% is a pessimistic figure: the test ranges are not the ones that strategy expects, and spots it
   never trained on count as random play.
 - All postflop answers are only as good as the ranges going in. Those come from the pre-trained
-  preflop strategy, whose distance from equilibrium has **not** been measured.
+  preflop strategy, tested in the next section.
 - With three or more players no solver can promise an equilibrium, or that playing one is unbeatable.
   Multiway flops and turns were not measured directly.
 - No comparison against another poker solver was made.
+
+## How exploitable is the pre-trained strategy?
+
+One seat at a time is trained for nothing but beating the finished 60-minute strategy, which every other
+seat plays unchanged. The gain is what it wins over the strategy's own play, in bb/100 after rake, at 100 bb.
+
+| Seat | Preflop changes only | Same, attacker may not limp in | Changes on every street |
+|---|---|---|---|
+| UTG | 20.6 ± 0.4 | 1.3 ± 0.1 | 27.4 ± 0.6 |
+| HJ | 16.7 ± 0.4 | 0.3 ± 0.3 | 24.1 ± 0.6 |
+| CO | 10.6 ± 0.3 | -0.3 ± 0.3 | 19.4 ± 0.5 |
+| BTN | 3.1 ± 0.3 | -1.1 ± 0.3 | 12.7 ± 0.5 |
+| SB | 0.4 ± 0.2 | not run | 8.3 ± 0.5 |
+| BB | 0.0 ± 0.2 | not applicable | 12.2 ± 0.5 |
+| Heads-up BB | 12.6 ± 0.2 | not run | not run |
+| Heads-up BTN | 1.3 ± 0.1 | not run | not run |
+
+- From UTG, HJ, CO and BTN nearly all of the preflop gain is a trap: limping AA-88, AK and similar, then punishing
+  the raise that follows. The strategy assumes that limpers are weak, as they usually are at low stakes, and raises
+  them too freely. Against raise-or-fold opponents no meaningful preflop gain was found.
+- Before the fix for limped pots, quick runs gained 120-200 from UTG, HJ and CO. The hole is much smaller, not closed.
+- These are lower bounds: the attacker trains for 60-100 s and has only our own bet sizes. The no-limp runs were
+  20-40 s, and below zero means that it found nothing.
+- The heads-up BB gain has not been explained yet.
+- The last column is about the pre-trained strategy alone. Live solving after the flop is not included.
 
 ## Does exploiting opponents help?
 

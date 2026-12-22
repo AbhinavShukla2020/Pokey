@@ -1,9 +1,9 @@
 //! Trains an attacker against the frozen blueprint, one seat at a time.
 //!
-//!   attack BLUEPRINT PLAYERS STACK_BB SECONDS preflop|full [broken]
+//!   attack BLUEPRINT PLAYERS STACK_BB SECONDS preflop|full [broken|nolimp]
 //!
 //! `broken` first spoils the blueprint (it folds to every preflop raise), to show that the method
-//! finds a leak that is really there.
+//! finds a leak that is really there. `nolimp` stops the attacker from limping in.
 
 use pokey_bot::{abstraction::*, attack::*, blueprint::Blueprint, buckets::*, game::*};
 use std::{path::Path, time::Duration};
@@ -29,7 +29,7 @@ fn main() {
     let names: &[&str] = if n == 2 { &["BB", "BTN"] } else { &["SB", "BB", "UTG", "HJ", "CO", "BTN"] };
     let mut sum = (0.0, 0.0);
     for seat in 0..n {
-        let x = Setup { bk: &bk, bp: &bp, players: n, stack, rake: Rake::MICRO, seat, preflop_only: a[4] == "preflop" };
+        let x = Setup { bk: &bk, bp: &bp, players: n, stack, rake: Rake::MICRO, seat, preflop_only: a[4] == "preflop", no_limps: a.get(5).is_some_and(|x| x == "nolimp") };
         let f = attack(&x, secs, secs / 3, 7);
         println!(
             "{:<4} attacker gains {:>6.2} ± {:.2} bb/100   (blueprint makes {:>7.2} here; {:.1}M test hands, {:.2}% unknown spots)",
