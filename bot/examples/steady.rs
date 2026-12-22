@@ -324,16 +324,6 @@ struct Table<'a> { bk: &'a Buckets, bp: &'a Blueprint, missing: AtomicUsize, sti
 /// of the weakest three limps in ten, raise again with what the file does, and call with the rest.
 fn sticky() -> bool { std::env::var("STICKY").is_ok_and(|x| x == "1") }
 
-/// Of the hands that ordinary players limp, the share ranked below this one.
-fn below(class: usize) -> f64 {
-    static T: std::sync::LazyLock<Vec<f64>> = std::sync::LazyLock::new(|| {
-        let w = |c: usize| class_combos(c) as f64 * limper(c) as f64;
-        let all: f64 = (0..169).map(w).sum();
-        (0..169).map(|c| (0..169).filter(|&x| PERCENTILE[x] < PERCENTILE[c]).map(w).sum::<f64>() / all).collect()
-    });
-    T[class]
-}
-
 impl Table<'_> {
     fn pick(&self, s: &State, bucket: usize, r: &mut Rng) -> Action {
         let m = self.bp.menu(s);
@@ -344,7 +334,7 @@ impl Table<'_> {
         };
         let a = r.pick(&p[..m.n]);
         if self.sticky && s.street == 0 && s.raises == 1 && s.pf_role[s.to_act as usize] == PF_LIMP && matches!(m.abs[a], Abs::Fold | Abs::Call) {
-            return if below(bucket) < 0.3 { Action::Fold } else { Action::Call };
+            return if LIMPS_BELOW[bucket] < LIMP_FOLDS { Action::Fold } else { Action::Call };
         }
         m.act[a]
     }
