@@ -1,5 +1,5 @@
 // The shell: navigation, screens and start-up. Each screen is a module with show(el, ctx).
-import { h, fill } from "./util.js";
+import { h, fill, toast } from "./util.js";
 import * as store from "./store.js";
 import { engine } from "./engine.js";
 import { applyTheme } from "./settings.js";
@@ -153,6 +153,13 @@ function shell() {
   };
   draw();
   store.watch(draw);
+  // A phone has no room for that line, and hands that are not being saved must not come as a surprise.
+  let told = "";
+  store.watch(() => {
+    const p = store.status.problem;
+    if (p && p !== told) toast(p);
+    told = p;
+  });
   store.watch(applyTheme);
   fill(document.getElementById("app"),
     h("aside", { id: "rail" },

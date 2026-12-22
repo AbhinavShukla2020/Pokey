@@ -160,6 +160,16 @@ test("full storage is reported when nothing else holds the hands", async () => {
   assert.equal(text(a, "sessions", "s2").length, 400, "usable until the page closes");
 });
 
+test("a browser that saves nothing is not called saved", async () => {
+  const disk = new Storage();
+  disk.setItem = () => { throw new Error("SecurityError"); };
+  const a = await open({ disk });
+  a.store.put("sessions", "s1", { text: "one" });
+  assert.equal(text(a, "sessions", "s1"), "one", "the visit itself goes on");
+  assert.match(a.store.status.problem, /does not let the app save/);
+  assert.equal(a.store.statusText(), "Not saved on this device");
+});
+
 test("full storage with an account: old history makes way, nothing unsent is dropped", async () => {
   const net = new Server();
   const disk = new Storage();
