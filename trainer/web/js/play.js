@@ -255,7 +255,7 @@ function openRoom(root, leave) {
   const log = h("section.playnow");
   const sess = h("section");
   const side = h("aside.playside.split-side", { "aria-label": "Action and session" }, log, sess);
-  fill(root, h("div.playtable.split", h("div.playmain", bar, stage, say, dock), side));
+  fill(root, h("h1.sr-only", "Your table"), h("div.playtable.split", h("div.playmain", bar, stage, say, dock), side));
 
   /* ----- workers ----- */
   function deskCall(req) {

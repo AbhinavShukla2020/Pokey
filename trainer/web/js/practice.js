@@ -386,7 +386,7 @@ function trainer(el, { mode, d: chosen, title, exit }) {
     const s = run.score;
     fill(bar,
       h("button.btn.small.quiet.pr-end", { type: "button", onclick: finish }, run.all.length ? "Finish" : "Back"),
-      h("b.pr-name", title),
+      h("b.pr-name", { role: "heading", "aria-level": "1" }, title),
       h("span.pr-stats.num",
         h("span", { title: "Hands" }, length ? `${run.all.length} of ${length}` : plural(run.all.length, "spot")),
         s !== null && h("span", { title: "Average score" }, h("b", s), h("small", " / 100")),

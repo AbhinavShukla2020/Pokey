@@ -34,6 +34,23 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.waitForTimeout(1500);
   ok((await on()).inMain, "a new screen takes the focus along");
   ok(/^Practice/.test(await p.title()), "the page title names the screen");
+  // Every screen has one main heading, also in the middle of a run.
+  const go = (...x) => p.evaluate(([s, o]) => import("/js/app.js").then((m) => m.go(s, o)), x);
+  const heads = () => p.evaluate(() => [...document.querySelectorAll("h1, [role=heading][aria-level='1'], h2[aria-level='1']")].filter((e) => e.offsetParent).length);
+  for (const [name, opt, wait] of [["tutor", null, ".thead"], ["study", null, ".grid13"], ["play", { n: 6 }, ".playtable"], ["practice", { drill: "vs-3bet" }, ".act"]]) {
+    await go(name, opt);
+    await p.waitForSelector(".screen " + wait + ", .tutor-host " + wait);
+    ok((await heads()) === 1, "one main heading: " + name + " " + (await heads()));
+  }
+  // A phone on its side: the player's own cards are clear of the buttons.
+  await p.setViewportSize({ width: 844, height: 390 });
+  for (const s of ["practice", "home"]) {
+    await go(s, s === "practice" ? { drill: "vs-3bet" } : null);
+    await p.waitForSelector(".act");
+    await p.waitForTimeout(900);
+    const m = await p.evaluate(() => ({ me: Math.max(...[...document.querySelectorAll(".seat.hero, .seat.hero *")].map((e) => e.getBoundingClientRect().bottom)), act: document.querySelector(".act").getBoundingClientRect().top, end: document.querySelector(".act").getBoundingClientRect().bottom, h: innerHeight }));
+    ok(m.me > 0 && m.me <= m.act + 1 && m.end <= m.h + 1, "own cards and buttons in view sideways: " + s + " " + JSON.stringify(m));
+  }
   ok(!errs.length, "no errors " + errs.join("\n"));
   await b.close();
   process.exit(failed ? 1 : 0);
