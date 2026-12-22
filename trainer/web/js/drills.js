@@ -16,7 +16,7 @@ import { Tree, libraryIndex } from "./tree.js";
 import { MATCHUPS, anyBoard, canon, depthOf, entryFor, flopOf, kept, lineFor, lineKey, onHand, openBook, opened, recolour, solveFlop, useLibrary } from "./flop-pool.js";
 import { acting, bigNow, bigTables, blindThreeBet, linesOf, preKey, preOpt, readPreKey, seatsFor } from "./seats.js";
 import { parseRange } from "./theory.js";
-import { ROUGH, clash, clashShare } from "./tutor-facts.js";
+import { ROUGH, clash, disorder } from "./tutor-facts.js";
 import { drillNames, flatten, handKind } from "./leaks.js";
 import * as store from "./store.js";
 import { MULTI_DRILLS, replayMulti, similarMulti } from "./multiway.js";
@@ -172,7 +172,7 @@ async function preflopDeal(what, opt) {
     const stack = pick(stacks || [100, 100, 100, 100, 100, 100, 60, 150]);
     const line = await sizeLine(plan.line, stack, n, what.live);
     const pf = line && (await preflop(line, preOpt(stack, n)));
-    if (!pf || pf.over || !pf.known || !pf.grid || pf.seat !== (plan.hero + 2) % n || clashShare(pf) > ROUGH) continue;
+    if (!pf || pf.over || !pf.known || !pf.grid || pf.seat !== (plan.hero + 2) % n || disorder(pf) > ROUGH) continue;
     const reach = pf.seats[pf.seat].reach;
     const hard = preflopHardness(pf.grid);
     const lv = levelOf(opt);

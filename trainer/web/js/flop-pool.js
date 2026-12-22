@@ -220,7 +220,12 @@ async function printOf(e) {
 /** Resolves once the flops of earlier visits are known. */
 export const opened = (async () => {
   const heads = (await Promise.race([act("readonly", (h) => h.getAll()), new Promise((r) => setTimeout(r, 3000))])) || [];
-  for (const x of heads) have.set(x.key, x);
+  for (const x of heads) {
+    // New charts: what was solved with the old ranges is neither listed nor dealt. A chart that cannot be read now says nothing.
+    const now = await printOf(x.entry).catch(() => x.print);
+    if (now === x.print) have.set(x.key, x);
+    else act("readwrite", (h, f) => (h.delete(x.key), f.delete(x.key)));
+  }
 })().catch(() => {});
 
 /** Flops solved on this device, newest first. */

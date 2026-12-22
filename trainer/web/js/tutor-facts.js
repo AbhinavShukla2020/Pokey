@@ -124,22 +124,34 @@ export function clash(pf, k) {
 }
 
 /**
- * How much of the range at a decision clashes that way, 0 to 1. Lines that training seldom reached, such as an open with
- * four callers, can have an answer for every hand and still be noise as a whole: above ROUGH nobody is graded by them.
+ * How far a whole chart is out of order, 0 to 1: how much more often the solver plays a hand of the same kind with a
+ * worse kicker, on average over the range. Charts that were trained well are at 0.01 to 0.05. Lines that training seldom
+ * reached, such as an open with four callers, have an answer for every hand and are at 0.15 and more: noise as a whole,
+ * though few hands flatly `clash`. Above ROUGH nobody is graded by them. Measured on the charts of December 2026.
  */
-export const ROUGH = 0.15;
+export const ROUGH = 0.1;
 const rough = new WeakMap();
-export function clashShare(pf) {
+export function disorder(pf) {
   if (!rough.has(pf)) {
     const reach = pf.seats[pf.seat].reach;
-    let [all, bad] = [0, 0];
-    pf.grid.forEach((q, k) => {
-      if (!q || !(reach[k] > 0)) return;
+    const f = pf.acts.findIndex((a) => a.t === "f");
+    const ok = (k) => pf.grid[k] && reach[k] >= 0.1;
+    let [all, gaps] = [0, 0];
+    if (f >= 0) pf.grid.forEach((q, k) => {
+      if (!ok(k)) return;
       const w = reach[k] * classSize(k);
       all += w;
-      if (clash(pf, k) !== null) bad += w;
+      const [r, c] = [Math.floor(k / 13), k % 13];
+      const [hi, lo] = [Math.max(r, c), Math.min(r, c)];
+      if (hi === 12 && lo < 12) return; // low aces make straights
+      let gap = 0;
+      for (let x = 0; x < lo; x++) {
+        const j = r === c ? x * 14 : r > c ? hi * 13 + x : x * 13 + hi;
+        if (ok(j)) gap = Math.max(gap, q[f] - pf.grid[j][f]);
+      }
+      gaps += w * gap;
     });
-    rough.set(pf, all ? bad / all : 0);
+    rough.set(pf, all ? gaps / all : 0);
   }
   return rough.get(pf);
 }

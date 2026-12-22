@@ -154,11 +154,11 @@ test("no size in a dealt line is far from what the charts know", async () => {
 });
 
 test("charts that contradict themselves all over are not dealt", async () => {
-  const { ROUGH, clashShare } = await import("../../web/js/tutor-facts.js");
+  const { ROUGH, disorder } = await import("../../web/js/tutor-facts.js");
   const pf = await E.preflop(["f", "f", "f"]);
-  assert.ok(clashShare(pf) < ROUGH, "a common open is clean");
+  assert.ok(disorder(pf) < ROUGH, "a common open is clean");
   // Every second kicker folds what its neighbours play: noise.
   const torn = { ...pf, grid: pf.grid.map((q, k) => (q ? pf.acts.map((_, i) => +(i === (k % 13) % 2)) : q)) };
-  assert.ok(clashShare(torn) > ROUGH);
-  for (const id of ["live-pots", "squeeze"]) if (trained || id === "squeeze") for (const d of await drillAt(id, 8, 10)) assert.ok(clashShare(d.view) <= ROUGH, d.line.join(" "));
+  assert.ok(disorder(torn) > ROUGH);
+  for (const id of ["live-pots", "squeeze"]) if (trained || id === "squeeze") for (const d of await drillAt(id, 8, 10)) assert.ok(disorder(d.view) <= ROUGH, d.line.join(" "));
 });

@@ -51,6 +51,13 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.waitForTimeout(300);
   const study = await p.innerText(".wk.pf");
   ok(/\$12\.50/.test(study) && !/\d bb\b/.test(study.replace(/\d+ bb (deep|stacks)/g, "")), "Study writes its amounts in dollars" + (/\d bb\b/.exec(study) ? `: ${/.{20}\d bb\b.{10}/s.exec(study)}` : ""));
+  const was = p.viewportSize();
+  for (const width of [360, 844, 1000, 1140, 1280]) {
+    await p.setViewportSize({ width, height: width === 844 ? 390 : 800 });
+    const cut = await p.evaluate(() => [...document.querySelectorAll(".study-bar button, .study-bar select")].filter((e) => e.offsetParent && e.tagName !== "SELECT" && e.scrollWidth > e.clientWidth + 1 || (e.offsetParent && e.parentElement.scrollWidth > e.parentElement.clientWidth + 1)).map((e) => e.textContent.slice(0, 20)));
+    ok(!cut.length, `the bar above the chart fits at ${width}` + (cut.length ? `: ${cut}` : ""));
+  }
+  await p.setViewportSize(was);
   await p.go("play", {});
   await p.waitForSelector(".playlobby");
   await p.waitForFunction((x) => document.querySelectorAll(".playsize-pick button").length === x, big ? 4 : 2);

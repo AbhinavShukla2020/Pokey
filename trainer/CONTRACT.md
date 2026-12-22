@@ -41,8 +41,8 @@ but six, `pf|line|stack|players`: always read it with `readPreKey`, never by spl
 Seven and eight seats before the flop appear by themselves (the seat choice in Practice and Play, the drill `live-pots`, specs with
 `seats`) as soon as the charts are trained for them, and stay away while the first two seats of a bigger table play alike. There is no
 switch to set. New charts and the engine that reads them must be put in place together: an old `engine.wasm` refuses a newer
-`preflop.bin`, and then nothing works. `node --test test/eight/*.test.mjs` and `test/eight/screen.test.cjs` run in both states. A line where
-more than `ROUGH` of the range clashes with itself (`clashShare` in `tutor-facts.js`) is not dealt, and Study says so.
+`preflop.bin`, and then nothing works. `node --test test/eight/*.test.mjs` and `test/eight/screen.test.cjs` run in both states. A line whose
+chart is out of order by more than `ROUGH` (`disorder` in `tutor-facts.js`) is not dealt, and Study says so.
 
 ## Modules other modules rely on (exact exports)
 
