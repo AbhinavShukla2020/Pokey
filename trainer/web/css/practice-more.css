@@ -18,3 +18,7 @@
 .pr-work{margin-bottom:24px;display:grid;gap:8px;justify-items:start}.pr-work p{margin:0;font-size:18px}
 @media(max-width:760px){.practice .pr-day{grid-template-columns:auto minmax(0,1fr);padding:16px}.pr-day .btn.main{grid-column:1/-1;width:100%}.pr-day h2{font-size:21px}.pr-day .ring{--ring:52px}
 .pr-with{margin:0}.pr-q{font-size:22px}.pr-dock .pr-opts .btn{min-height:52px;font-size:15px;padding:6px 10px}.pr-dock .pr-opts.four .btn{padding:4px}}
+.pr-two>.pr-tile:last-child:nth-child(odd){grid-column:1/-1}
+/* keys named on a filled button take the colour of its text */
+.pr :is(.btn,.act) kbd{background:none;color:inherit;border-color:currentColor}
+@media(max-width:480px){.pr-menu .pr-set{flex-wrap:wrap}.pr-menu .pr-set>span{flex:1 0 auto}}

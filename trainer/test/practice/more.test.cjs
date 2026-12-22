@@ -30,7 +30,10 @@ async function main() {
   const play = (o) => p.evaluate((x) => import("/js/app.js").then((m) => m.go("practice", x)), o);
   const docs = (k) => p.evaluate((x) => import("/js/store.js").then((m) => m.all(x)), k);
   const set = (k, v) => p.evaluate(([x, y]) => import("/js/settings.js").then((m) => m.setSetting(x, y)), [k, v]);
-  const ready = (q, ms = 90000) => p.waitForSelector(q, { timeout: ms });
+  const ready = (q, ms = 90000) => p.waitForSelector(q, { timeout: ms }).catch(async (e) => {
+    console.log("on screen: " + (await p.innerText("main, body")).replace(/\s+/g, " ").slice(0, 900), errs.slice(0, 3));
+    throw e;
+  });
   const wide = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   const answers = async () => (await docs("sessions")).reduce((x, s) => x + s.hands.length, 0);
   await p.goto(url + "#practice");
@@ -38,7 +41,7 @@ async function main() {
   await set("coach", "ask");
 
   // Today's session.
-  ok(/Today's session/.test(await p.textContent(".pr-day")) && (await p.$$(".pr-whys li")).length === 3, "the list opens with today's session and says why");
+  ok(/Today's session/.test(await p.textContent(".pr-day")) && /come up often/.test(await p.textContent(".pr-whys")), "the list opens with today's session and says why");
   await shot("list");
   await p.click(".pr-day .btn.main");
   let asks = 0;
@@ -50,7 +53,7 @@ async function main() {
       await ready(".pr-next");
       if (asks === 1) await shot("question-done");
     } else {
-      await p.keyboard.press(i % 3 ? "c" : "f");
+      await p.keyboard.press(i % 3 ? "2" : "1");
       await ready(".pr-next");
     }
   };
@@ -63,15 +66,18 @@ async function main() {
   await p.waitForTimeout(300);
   const today = async () => (await docs("meta")).find((m) => m.id === "daily");
   let day = await today();
-  ok(day.done === 6 && day.todo.length === day.size - 6, `leaving keeps what is done (${day.done} of ${day.size})`);
+  ok(day.done > 2 && day.done <= 6 && day.todo.length === day.size - day.done, `leaving keeps what is done (${day.done} of ${day.size})`);
   await play({});
   await ready(".pr-day");
   ok(/Carry on/.test(await p.textContent(".pr-day")), "and offers to carry on");
   await play({ mode: "daily" });
-  for (let i = 6; i < day.size; i++) {
+  // Spots dealt while a flop is being solved come on top of the plan, so go on until the summary.
+  for (let i = 6; i < 60; i++) {
     await one(i);
-    if (i === day.size - 1) ok(/summary/i.test(await p.textContent(".pr-next")), "the last spot leads to the summary");
+    const last = /summary/i.test(await p.textContent(".pr-next"));
+    if (last) ok(true, `the last spot leads to the summary, ${i + 1 - day.size} extra on the way`);
     await p.keyboard.press("Space");
+    if (last) break;
   }
   await ready(".pr-work");
   day = await today();
@@ -126,14 +132,20 @@ async function main() {
   // Answers without sizes.
   await set("simple", true);
   await play({ drill: "cbet-ip" });
-  await ready(".pr-dock .act");
+  for (let i = 0; i < 6; i++) {
+    await ready(".pr-dock .act");
+    if (/Check/.test(await p.textContent(".pr-dock"))) break;
+    await p.keyboard.press("1"); // a decision before the flop while this one is being solved
+    await ready(".pr-next");
+    await p.keyboard.press("Space");
+  }
   ok((await p.$$eval(".pr-dock .act", (l) => l.map((x) => x.firstChild.textContent))).join() === "Check,Bet", "check or bet, no sizes");
   await shot("simple");
   await p.keyboard.press("2");
   await ready(".pr-next");
   ok((await p.$$(".told .tell")).length === 2, "the answer is shown the same way");
   await shot("simple-done");
-  const last = (await docs("sessions")).sort((x, y) => y.start - x.start)[0].hands[0];
+  const last = (await docs("sessions")).sort((x, y) => y.start - x.start)[0].hands.pop();
   ok(last.sm === 1 && last.acts.length > 2, "stored with the full choices");
   await p.click(".pr-bar [aria-label='Practice settings']");
   await shot("menu");
@@ -174,7 +186,7 @@ async function main() {
   await ready(".pr-day");
   await p.click("text=Build a drill");
   await p.fill(".pr-form input[maxlength]", "Short pots");
-  await p.click(".pr-form .seg >> text=Flop");
+  await p.click(".pr-form .seg >> text=\"Flop\"");
   const chip = (t) => p.click(`.pr-form .chip-btn >> text="${t}"`);
   await chip("60 bb");
   await chip("3-bet");
