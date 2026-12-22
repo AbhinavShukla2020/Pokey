@@ -25,6 +25,7 @@ it on a phone and a computer. Plain ES modules, no framework, no build step, no 
 | `js/settings.js` | `settings()`, `setSetting(k, v)` |
 | `js/setup.js` | how the player plays: `setupCard()` on Home, `choose(id)`, `unit()` (a writer of amounts in the player's unit), `plays()` for the tutor, `differ()` where the charts differ from the game |
 | `js/table-money.js` | pure: `blinds(stakes)`, `writer(unit)` with `say`, `num`, `act`, `text`. Stored answers stay in bb; money is only how they are written |
+| `js/seats.js` | tables of seven and eight: `bigTables()` asks the charts themselves whether they are trained for them (`bigNow()` is the answer so far, `BORROWED` the words when they are not), `seatsFor()` how many seats to deal, `linesOf(n)` every situation before the flop, `preKey`/`readPreKey` (from `model.js`), `preOpt(stack, n)` |
 | `js/app.js` | the shell; `go(screen, opts)`, `icon(name)`. Each screen exports `async show(el, opts)` and may return a cleanup function |
 
 `js/worker.js` shares a live flop between up to six workers. The solving worker starts the others itself, from the same
@@ -33,7 +34,15 @@ hosted page cannot set). Where helpers cannot start, or fail, one worker does it
 WebAssembly SIMD: Safari 16.4, Chrome 91, Firefox 89 or later.
 
 Money is in big blinds. Preflop lines are arrays from the first player to act: `["f","f","f","r2.5","f","c"]`
-(`f` fold, `c` call or limp, `x` check, `r2.5` raise to, `a` all-in). 6-max seats: 0 SB, 1 BB, 2 UTG, 3 HJ, 4 CO, 5 BTN.
+(`f` fold, `c` call or limp, `x` check, `r2.5` raise to, `a` all-in). 6-max seats: 0 SB, 1 BB, 2 UTG, 3 HJ, 4 CO, 5 BTN. At eight: 0 SB, 1 BB,
+2 UTG, 3 UTG1, 4 LJ, 5 HJ, 6 CO, 7 BTN; at seven without UTG1. A preflop answer is stored under `pf|line`, `pf|line|stack` or, at any table
+but six, `pf|line|stack|players`: always read it with `readPreKey`, never by splitting.
+
+Seven and eight seats before the flop appear by themselves (the seat choice in Practice and Play, the drill `live-pots`, specs with
+`seats`) as soon as the charts are trained for them, and stay away while the first two seats of a bigger table play alike. There is no
+switch to set. New charts and the engine that reads them must be put in place together: an old `engine.wasm` refuses a newer
+`preflop.bin`, and then nothing works. `node --test test/eight/*.test.mjs` and `test/eight/screen.test.cjs` run in both states. A line where
+more than `ROUGH` of the range clashes with itself (`clashShare` in `tutor-facts.js`) is not dealt, and Study says so.
 
 ## Modules other modules rely on (exact exports)
 

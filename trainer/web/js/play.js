@@ -43,6 +43,10 @@ const typed = (x) => {
   const v = Math.round(x * unit().size * 100) / 100;
   return unit().money && !Number.isInteger(v) ? v.toFixed(2) : String(v);
 };
+/** Chips (hundredths of a bb) in a whole dollar where bets are made in whole dollars, else 0. */
+const dollar = () => (unit().money && unit().size >= 1 ? 100 / unit().size : 0);
+/** Offered sizes come out even: whole dollars at a live table, tenths of a bb otherwise. */
+const even = (x) => (dollar() ? Math.round(Math.round(x / dollar()) * dollar()) : Math.round(x / 10) * 10);
 const told = (h) => bot.told(h).map((t) => unit().text(t));
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -674,14 +678,13 @@ function openRoom(root, leave) {
   function quick(hand, l) {
     const p = hand.total.reduce((a, b) => a + b, 0) + l.toCall;
     const of = (f) => hand.cur + p * f;
-    const ten = (x) => Math.round(x / 10) * 10;
     let list;
     if (hand.street === 0 && hand.raises === 0) {
       const limps = hand.log.filter((e) => e.t === "c").length * 100;
-      list = [2, 2.5, 3, 4].map((x) => [`${amount(x + limps / 100)}`, x * 100 + limps]);
+      list = [2, 2.5, 3, 4].map((x) => [amount(even(x * 100 + limps) / 100), x * 100 + limps]);
     } else if (hand.cur > 0) list = [["2.5x", hand.cur * 2.5], ["3x", hand.cur * 3], ["4x", hand.cur * 4], ["Pot", of(1)]];
     else list = [["33%", of(0.33)], ["50%", of(0.5)], ["75%", of(0.75)], ["Pot", of(1)]];
-    return [...list.map(([t, x]) => [t, ten(x)]).filter(([, x]) => x >= l.minTo && x < l.maxTo * 0.95), ["All-in", l.maxTo]];
+    return [...list.map(([t, x]) => [t, even(x)]).filter(([, x]) => x >= l.minTo && x < l.maxTo * 0.95), ["All-in", l.maxTo]];
   }
 
   let mine = false; // the buttons on screen belong to the decision at hand
@@ -709,7 +712,7 @@ function openRoom(root, leave) {
       onblur: () => set(bet),
       onkeydown: (e) => (e.key === "Enter" || e.key === "Escape") && (e.preventDefault(), e.stopPropagation(), go_.focus()) });
     const go_ = h("button.act", { type: "button", onclick: () => choose(bet) });
-    const snap = (x) => clamp(x >= 2000 ? Math.round(x / 100) * 100 : x >= 300 ? Math.round(x / 50) * 50 : Math.round(x / 10) * 10, l.minTo, l.maxTo);
+    const snap = (x) => clamp(dollar() ? even(x) : x >= 2000 ? Math.round(x / 100) * 100 : x >= 300 ? Math.round(x / 50) * 50 : Math.round(x / 10) * 10, l.minTo, l.maxTo);
     const potNow = hand.total.reduce((a, b) => a + b, 0);
     function set(x, from) {
       bet = clamp(x, l.minTo, l.maxTo);
@@ -724,7 +727,7 @@ function openRoom(root, leave) {
       fill(go_, all ? "All-in" : hand.cur > 0 ? "Raise" : "Bet", h("small", all || hand.cur > 0 ? `${hand.cur > 0 ? "to " : ""}${amount(inBB(bet))}` : `${amount(inBB(bet))}, ${share}%`));
     }
     sizes.forEach(([t, x], i) => row.append(h("button.chip-btn", { type: "button", "data-x": x, title: `${amount(inBB(x))}, key ${i + 1}`, onclick: () => set(x) }, t)));
-    const nudge = (k) => set(snap(bet + k * (bet >= 2000 ? 100 : bet >= 300 ? 50 : 10)));
+    const nudge = (k) => set(snap(bet + k * Math.max(dollar(), bet >= 2000 ? 100 : bet >= 300 ? 50 : 10)));
     const passive = l.toCall ? "c" : "x";
     fill(dock,
       l.canRaise ? row : h("span"),
@@ -739,7 +742,7 @@ function openRoom(root, leave) {
     if (l.canRaise) {
       const limps = hand.log.filter((e) => e.t === "c").length;
       const first = hand.street === 0 ? (hand.raises ? hand.cur * 3 : (g.hero === 0 && hand.n > 2 ? 300 : 250) + 100 * limps) : hand.cur ? hand.cur * 3 : (potNow * 0.5);
-      set(Math.round(first / 10) * 10);
+      set(even(first));
     }
     keys = { f: () => l.canFold && choose("f"), c: () => choose(passive), r: () => l.canRaise && choose(bet), size: (i) => sizes[i] && set(sizes[i][1]), nudge: (k) => l.canRaise && nudge(k) };
   }
