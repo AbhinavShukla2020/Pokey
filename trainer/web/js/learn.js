@@ -168,7 +168,7 @@ function lessonPage(el, l, pg) {
       on.disabled = !old;
       fill(on, old ? "Continue" : "Pick an answer");
       const me = at;
-      fill(page, h("section.ln-ask.land", { "aria-label": s.title }, h("p.soft", s.title), head("h2", s.check.q.replaceAll("6-max", "6\u2011max")), old ? h("p.soft", answers.get(at) === null ? "Skipped." : answers.get(at) ? "You had this one right." : "You missed this one.", " ", s.check.why || "") : question(s.check, at - firstCheck + 1, (ok) => {
+      fill(page, h("section.ln-ask.land", { "aria-label": s.title }, h("p.soft", s.title), head("h2", s.check.q.replace(/(\d)-(max|bet)/g, "$1\u2011$2")), old ? h("p.soft", answers.get(at) === null ? "Skipped." : answers.get(at) ? "You had this one right." : "You missed this one.", " ", s.check.why || "") : question(s.check, at - firstCheck + 1, (ok) => {
         answers.set(me, ok);
         on.disabled = false;
         fill(on, me === last - 1 ? "Finish the lesson" : "Continue", kbd());

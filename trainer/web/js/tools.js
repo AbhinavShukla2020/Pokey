@@ -50,7 +50,7 @@ export function versus(a, x, b, y) {
 export function parts(list) {
   const tot = sum(list.map((x) => x[0])) || 1;
   return h("div.pc-bar", { role: "img", "aria-label": list.map(([, , t]) => t).join(", ") },
-    list.filter((x) => x[0] > 0).map(([n, kind, text]) => h("i", { class: kind, style: { "flex-grow": n / tot } }, n / tot > 0.028 * String(text).length && h("span", text))));
+    list.filter((x) => x[0] > 0).map(([n, kind, text]) => h("i", { class: kind, style: { "flex-grow": n / tot } }, n / tot > 0.0235 * String(text).length && h("span", text))));
 }
 /** A bar with what it says: a big figure, words, and the drawing to scale. */
 const drawn = (big, words, list) => h("div.pc-fig", h("div", h("b.num", big), h("span", words)), parts(list));
