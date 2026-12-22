@@ -63,10 +63,15 @@ chart is out of order by more than `ROUGH` (`disorder` in `tutor-facts.js`) is n
   definition of value, bluff and protection that Study and the tutor also use). Every sentence it can write has a rule in
   `test/tutor/claims.mjs`, which works the numbers out again from the solution; `claims.test.mjs` fails on a false sentence and on one
   without a rule. Larger samples: `claims-sample.mjs`, then `FLOPS=<folder> node trainer/test/tutor/claims.mjs`.
+  Before the flop the reason comes from `js/preflop-why.js` (`meetPre(d)`, awaited there too; `becausePre(d)`), and
+  `test/tutor/pre-rules.mjs` holds the rules (`node trainer/test/tutor/pre-claims.mjs [all | false | KIND] [hands] [lines] [tables]`).
+  Sentences about what a choice earns appear only where `data/worth.json` has the line. After new charts run both checks again.
+  `js/told.js` picks among rules that fit a hand equally well the one read longest ago: `told(d, code, [[id, text]])`.
   `tip` must be true of the decision it stands under: what it advises is what the solver does there, and it names a draw, a pair or an
   all-in only when there is one. `test/tutor/reason-faults.mjs` checks this without using `why.js`; `node trainer/test/tutor/reasons.mjs
-  [per drill] [seed]` deals decisions from every drill and prints their reasons for reading. `chartFamily(d)` and `clash(view, class)`
-  in `tutor-facts.js`: hands of the same kind on the chart, and whether the chart contradicts itself (then nothing is explained or graded).
+  [per drill] [seed]` deals decisions from every drill and prints their reasons for reading. `chartFamily(d)` and
+  `outOfOrder(view, class)` in `tutor-facts.js`: hands of the same kind on the chart, and the neighbour a hand contradicts (then it is
+  called uncertain, not explained, and not dealt in practice).
 * `js/hand.js`: a hand the player brings, as plain data; `follow`, `problem`, `vary`, `assemble`. `js/hand-solve.js` works out each
   decision and always says which part of the solver answered and how exact it is. `go("tutor", {hand})` opens a chat about one.
 * Chats are drawn only through `bubble` and `liveView` in `js/tutor.js`, so anything added there shows everywhere.

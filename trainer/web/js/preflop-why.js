@@ -47,9 +47,11 @@ async function look(d) {
   const alive = d.seats.map((_, s) => s).filter((s) => s !== me && !d.seats[s].folded);
   const m = {
     pre: true, foe: o ? d.seats[o.seat].name : null, seat: o?.seat, raised: !!up, first: !o, raises: log.filter((l) => isAggro(l.a)).length,
-    behind: alive.filter((s) => !did(s)), inn: alive.filter((s) => did(s) && s !== o?.seat), odd: outOfOrder(pf, classOf(...mine)), rough: disorder(pf) > ROUGH,
+    closed: false, behind: alive.filter((s) => !did(s)), inn: alive.filter((s) => did(s) && s !== o?.seat), odd: outOfOrder(pf, classOf(...mine)), rough: disorder(pf) > ROUGH,
     equity: d.eq?.hand ?? null, need: d.toCall > 0 ? price(d).need : null, raise: null, opens: null, answers: null,
   };
+  // A call that ends the betting: whoever is still in is all-in, or the caller is. Then equity and price decide it alone.
+  m.closed = !!up && d.toCall > 0 && !m.behind.length && !m.inn.length && (d.seats[o.seat].stack < 0.01 || d.seats[me].stack - d.toCall < 0.01);
   // The price of a call when nobody has come in yet, as for the small blind: against whoever is left.
   if (!o && m.behind.length === 1) m.equity = (await equity({ a: [[combo(...mine), 1]], b: Array.from(pf.seats[m.behind[0]].reach) })).equity;
   const i = d.acts.map((_, j) => j).filter((j) => isAggro(d.acts[j])).sort((a, b) => d.freq[b] - d.freq[a])[0];
@@ -147,11 +149,19 @@ export function becausePre(d) {
   // Whoever gives up when called loses only the raise. So when folds alone pay for it, folding cannot be right.
   if (kind === "fold" && r && r.fold > r.need + 0.02) return out("folds pay", `Take this answer as uncertain. On these charts ${all === "Everyone" ? "everyone" : all} folds to a raise ${pct(r.fold)} of the time, and the raise needs only ${pct(r.need)}. So a raise should pay, yet the chart folds.`, [["pays", "A raise pays by folds alone when they come more often than its risk divided by risk plus pot."]]);
 
+  if (m.closed && m.equity !== null && (kind === "fold" || kind === "call")) {
+    const ahead = m.equity - m.need;
+    const facts = `A call ends the betting here, so equity and price decide it. You have ${pct(m.equity)} equity against ${m.foe}'s range and need ${pct(m.need)}`;
+    if (kind === "fold" ? ahead > 0.02 : ahead < -0.02) return out("against the price", `Take this answer as uncertain. ${facts}, yet the chart mostly ${kind}s.`, PATTERN.slice(0, 1));
+    return out("all-in", `${facts}.${Math.abs(ahead) <= 0.02 ? " That is close." : ""}`, [["last bet", "When a call ends the betting, compare your equity with the price and do what it says. Nothing after it can change the sum."]]);
+  }
+
   // What only values can show.
   if (d.ev) {
     const rest = d.ev.map((e, j) => [e, j]).filter(([, j]) => kindOf(d.acts[j]) !== kind).sort((a, b) => b[0] - a[0])[0];
     if (rest) {
-      const gap = d.ev[top] - rest[0];
+      // A kind of action is worth what its best size is.
+      const gap = Math.max(...d.ev.filter((_, j) => kindOf(d.acts[j]) === kind)) - rest[0];
       const other = ING[kindOf(d.acts[rest[1]])];
       if (gap < -2 * TELL) return out("noise", `Take this answer as uncertain. The chart prefers ${ING[kind]}, yet ${other} comes out ${two(gap)} bb ahead when the hand is played out many times.`, PATTERN.slice(0, 1));
       if (gap < TELL) return out("same", `${cap(ING[kind])} and ${other} are worth about the same here, ${two(gap)} bb apart when the hand is played out many times.`, [["pre same", "When two choices are worth the same, it does not matter which you took. Save your effort for hands where they differ."]]);
@@ -163,20 +173,21 @@ export function becausePre(d) {
   return calling(d, m, r, out);
 }
 
+const steal = (d, r) => ["steal", `To see whether a raise pays by folds, divide what you risk by risk plus pot. Here that is ${bb(r.risk)} bb out of ${bb(r.risk + d.pot)} bb.`];
+
 function raising(d, m, r, out, all, hand) {
   if (!r || r.eq === null) return null;
   const what = d.acts[r.i].allin ? "Going all-in" : m.first ? "An open" : "A raise";
   const folds = `${all} folds ${pct(r.fold)} of the time`;
   if (r.fold >= r.need) return out("pays", `${folds}, and ${what.toLowerCase()} needs ${pct(r.need)} to pay for itself. So the folds alone pay for it.`, [
-    ["steal", `To see whether a raise pays by folds, divide what you risk by risk plus pot. Here that is ${bb(r.risk)} out of ${bb(r.risk + d.pot)}.`]]);
+    steal(d, r)]);
   if (r.eq >= 0.5) return out("value", `${what} is for value: against the hands that go on, ${hand} has ${pct(r.eq)} equity.`, [
     ["glad", "Raise with hands that are glad to be called: they still win at least half the time against what goes on."],
     ["ask", "Before you raise, ask which hands go on, and whether yours is ahead of them on average."]]);
-  const steal = ["steal", `To see whether a raise pays by folds, divide what you risk by risk plus pot. Here that is ${bb(r.risk)} out of ${bb(r.risk + d.pot)}.`];
   if (r.full < -TELL && d.acts[r.i].allin) return out("short all-in", `Take this answer as uncertain. ${folds}, and against the hands that go on ${hand} has ${pct(r.eq)} equity. Together that does not pay for going all-in, and no more betting can make up for it.`, PATTERN.slice(0, 1));
-  if (r.full <= 0 && !d.acts[r.i].allin) return out("open question", `${folds}, and ${what.toLowerCase()} needs ${pct(r.need)} to pay by folds alone. Against the hands that go on ${hand} has ${pct(r.eq)} equity. Together that is not quite enough, so the rest has to come from the betting after the flop.${d.ev ? "" : " Whether it does, the charts do not say."}`, [steal]);
+  if (r.full <= 0 && !d.acts[r.i].allin) return out("open question", `${folds}, and ${what.toLowerCase()} needs ${pct(r.need)} to pay by folds alone. Against the hands that go on ${hand} has ${pct(r.eq)} equity. Together that is not quite enough, so the rest has to come from the betting after the flop.${d.ev ? "" : " Whether it does, the charts do not say."}`, [steal(d, r)]);
   return out("both", `${what} works in two ways. ${folds}, less than the ${pct(r.need)} that would pay for it alone, and against the hands that go on ${hand} still has ${pct(r.eq)} equity.`, [
-    ["two ways", "A raise can win at once or after a call. With a hand that is behind when called, you need plenty of both."], steal]);
+    ["two ways", "A raise can win at once or after a call. With a hand that is behind when called, you need plenty of both."], steal(d, r)]);
 }
 
 /** What stands against a call that the price would allow: only what can be seen at the table. */
@@ -192,11 +203,11 @@ function folding(d, m, r, out, all) {
   if (m.first) {
     if (!r || r.eq === null) return null;
     return out("no open", `An open would win the pot at once ${pct(r.fold)} of the time, and it needs ${pct(r.need)} to pay by folds alone. When somebody goes on, this hand has ${pct(r.eq)} equity.`, [
-      ["steal", `To see whether a raise pays by folds, divide what you risk by risk plus pot. Here that is ${bb(r.risk)} out of ${bb(r.risk + d.pot)}.`]]);
+      steal(d, r)]);
   }
   if (m.equity === null || m.need === null) return null;
   const facts = `You have ${pct(m.equity)} equity against ${m.foe}'s range, and the price asks for ${pct(m.need)}`;
-  const price = ["price", `Compare your equity with the price. A call of ${bb(d.toCall)} bb for a final pot of ${bb(price_(d))} needs ${pct(m.need)}.`];
+  const price = ["price", `Compare your equity with the price. A call of ${bb(d.toCall)} bb for a final pot of ${bb(price_(d))} bb needs ${pct(m.need)}.`];
   if (m.equity < m.need) return out("price", `${facts}. That is too little for a call by itself.`, [price]);
   const call = d.acts.findIndex((a) => a.t === "c");
   if (d.ev && call >= 0 && d.ev[call] < -TELL) return out("loses", `${facts}. Yet played to the end a call loses ${two(d.ev[call])} bb: with betting still to come, this hand does not win its full share.`, [["share", "Equity is what you would win if nobody bet again. Weak hands that act first win less than that."], price].slice(actsFirst(d, m) ? 0 : 1));
@@ -211,7 +222,7 @@ function calling(d, m, r, out) {
   const who = m.foe || d.seats[m.behind[0]]?.name;
   const facts = `You have ${pct(m.equity)} equity against ${who}'s range, and the price asks for ${pct(m.need)}`;
   const raise = r && r.eq !== null && r.eq < 0.45 && r.fold < r.need && sum(d.freq.filter((_, j) => isAggro(d.acts[j]))) < 0.15 ? ` A raise would leave the better hands in: against those you have ${pct(r.eq)}.` : "";
-  const tips = [["price", `Compare your equity with the price. A call of ${bb(d.toCall)} bb for a final pot of ${bb(price_(d))} needs ${pct(m.need)}.`], raise && ["leave in", "A raise folds out the hands you beat and keeps the ones that beat you. With a hand in the middle, just call."]].filter(Boolean);
+  const tips = [["price", `Compare your equity with the price. A call of ${bb(d.toCall)} bb for a final pot of ${bb(price_(d))} bb needs ${pct(m.need)}.`], raise && ["leave in", "A raise folds out the hands you beat and keeps the ones that beat you. With a hand in the middle, just call."]].filter(Boolean);
   if (m.equity >= m.need) return out("price", `${facts}.${raise}`, raise ? tips.reverse() : tips);
   const call = d.acts.findIndex((a) => a.t === "c");
   if (d.ev && d.ev[call] > TELL) return out("earns", `${facts}. That alone is too little, yet played to the end a call earns ${two(d.ev[call])} bb: this hand wins more after the flop than its equity says.`, [["implied", "Some hands seldom win, but win big pots when they hit. They can call for a little less than the price asks."]]);
@@ -247,6 +258,6 @@ export function ideas(d) {
   if (blinds) out.push(actsFirst(d, m) ? ["blind first", `Against ${m.foe} you act first after the flop.`] : ["blind last", `Against ${m.foe} you act last after the flop.`]);
   else if (m.raises > 1) out.push(["further raise", "Each further raise stands for stronger hands, so fewer of yours go on."]);
   else if (m.answers?.length > 1 && up(m.answers.map((x) => x[1]))) out.push(kind === "fold" ? ["early raiser", "The earlier the raiser's seat, the fewer hands go on."] : ["late raiser", "The later the raiser's seat, the more hands go on."]);
-  if (m.plays !== null) out.push(["goes on", `${seat} goes on with ${pct(m.plays)} of its hands here.`]);
+  if (!out.length && m.plays !== null) out.push(["goes on", `${seat} goes on with ${pct(m.plays)} of its hands here.`]);
   return out;
 }

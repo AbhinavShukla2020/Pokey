@@ -185,7 +185,7 @@ export const LINES = [
 /** The rule to remember: it has to be true of this very hand as well. */
 export const TIPS = [
   ["rule: value, last to act", /^Before the river, acting last, bet the hands .* Yours has (\d+)% then/, (m, t, d, b) => say(!t.river && d.view.player === 1 && !d.toCall && t.does === "r" && near(pc(m[1]), b.eqStay) && b.eqStay > 0.64)],
-  ["rule: slightly ahead, last to act", /^Before the river, a hand that is only a little ahead when called checks at least/, (m, t, d, b) => say(!t.river && d.view.player === 1 && !d.toCall && value(b) && b.eqStay < 0.66)],
+  ["rule: slightly ahead, last to act", /^Before the river, a hand that is only a little ahead when called checks about/, (m, t, d, b) => say(!t.river && d.view.player === 1 && !d.toCall && value(b) && b.eqStay < 0.66)],
   ["rule: the whole range bets", /^When most of your range bets.* Here (\d+)% of it does/, (m, t, d) => say(!t.river && d.view.player === 0 && t.does === "r" && near(pc(m[1]), rangeBets(d)) && rangeBets(d) > 0.49)],
   ["rule: first to act, an exception", /^Acting first before the river.* only (\d+)% of your range/, (m, t, d) => say(!t.river && d.view.player === 0 && t.does === "r" && near(pc(m[1]), rangeBets(d)) && rangeBets(d) < 0.51)],
   ["rule: early raise for value", /^Before the river, (?:raise the hands .* Yours has (\d+)% then|a hand that is only a little ahead when called mostly just calls)/, (m, t, d, b) => say(!t.river && d.toCall > 0 && t.does === "r" && value(b) && (m[1] ? near(pc(m[1]), b.eqStay) && b.eqStay > 0.64 : b.eqStay < 0.66))],

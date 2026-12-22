@@ -13,7 +13,7 @@ globalThis.fetch = async (u) => {
   const row = (x) => Array(169).fill(x);
   return { ok: true, json: async () => ({ [`6|100|${LINE}`]: [row(0), row(80), row(-50)] }) };
 };
-const { judgePre, oddOnes, preSample, preTruth, preVerdicts, showPre } = await import("./pre-claims.mjs");
+const { dice, judgePre, oddOnes, preSample, preTruth, preVerdicts, showPre, valued } = await import("./pre-claims.mjs");
 const { LINES } = await import("./pre-rules.mjs");
 const { told, forget } = await load("told.js");
 const { why } = await load("why.js");
@@ -69,6 +69,20 @@ test("each sentence that needs values says what they say", async () => {
   assert.match((await made("Kh7c", [1, 0, 0], null)).w.lines[0], /charts do not say/);
 });
 
+test("with values for every line, nothing false is said either", async () => {
+  const rnd = dice(3);
+  const kinds = new Set();
+  const bad = [];
+  for await (const { d: real } of preSample({ tables: [2, 6, 8], lines: 1, hands: 2, seed: 9 })) {
+    const d = valued(real, rnd);
+    const { r } = await preVerdicts(d, await preTruth(d));
+    for (const x of r) kinds.add(x.kind), (x.ok === false || x.ok === "unproven") && bad.push(`${x.kind}: ${x.text}\n${showPre(d)}`);
+    assert.doesNotMatch(why(d, 0).lines.join(" "), /charts do not say/);
+  }
+  assert.deepEqual(bad, []);
+  assert.ok(["values against the chart: uncertain", "values: about the same", "values: worth"].every((k) => kinds.has(k)), [...kinds].join(", "));
+});
+
 test("a false sentence is found", async () => {
   const d = await decision("pf|f f f r2.5 f|100|8", "KhTh");
   const t = await preTruth(d);
@@ -101,5 +115,8 @@ test("of rules that fit equally well, the one not read for longest is given", ()
   assert.deepEqual([{}, {}, {}].map((x) => told(x, "x", l)[0]), ["b", "a", "b"]);
   assert.equal(told({}, "x", [l[1]])[0], "b", "a rule is repeated when it is the only one that fits");
   assert.deepEqual(told({}, "x", []), ["", ""]);
+  const e = {};
+  assert.equal(told(e, "x", [l[1]], 3)[1], "", "an addition stays away when it was read a moment ago");
+  assert.equal(told(e, "x", l, 3)[1], "", "and does not come back for the same decision");
   forget();
 });

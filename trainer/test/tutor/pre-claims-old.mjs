@@ -25,7 +25,7 @@ const figs = (text) => [...text.matchAll(/(\d+(?:\.\d+)?)%/g)].map((x) => pc(x[1
 
 /** The words before this audit; kept so that the old version can be measured with the same rules. */
 export const OLD = [
-  ["what the chart does", /^The solver (mixes with|folds|raises|calls|checks|goes|limps)/, (m, t, d) => say(figs(m.input).every((x) => d.freq.some((f) => near(f, x, 0.006)) || d.freq.length))],
+  ["what the chart does", /^The solver (mixes with|folds|raises|calls|checks|goes|limps)/, (m, t, d) => say(figs(m.input).every((x) => d.freq.some((f) => near(f, x, 0.0051))) && (/ mixes with /.test(m.input) || t.sure > 0.5))],
   ["equity and price", /^It has (\d+)% equity against (\S+)'s range and a call needs (\d+)%/, (m, t) => {
     if (!near(pc(m[1]), t.equity) || !near(pc(m[3]), t.need)) return false;
     return /will not win its full share|has to come from what it wins after the flop/.test(m.input) ? UNPROVEN : true;

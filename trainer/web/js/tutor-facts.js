@@ -103,30 +103,10 @@ export function chartFamily(d) {
 }
 
 /**
- * Does the chart contradict itself at class k? True when this hand folds while one with a worse kicker plays, or the
- * other way round. No strategy does that on purpose, except with aces, where the low ones make straights: it is what
- * self-play leaves behind in rare lines, and nothing to teach. Returns the hand it clashes with, or null.
- */
-export function clash(pf, k) {
-  const f = pf.acts.findIndex((a) => a.t === "f");
-  const [r, c] = [Math.floor(k / 13), k % 13];
-  const [hi, lo] = [Math.max(r, c), Math.min(r, c)];
-  if (f < 0 || (hi === 12 && lo < 12) || !pf.grid[k]) return null;
-  const at = (x) => (r === c ? x * 14 : r > c ? hi * 13 + x : x * 13 + hi);
-  const plays = (j) => 1 - pf.grid[j][f];
-  const ok = (j) => pf.grid[j] && (pf.seats[pf.seat].reach[j] || 0) >= 0.1;
-  const me = plays(k);
-  for (let gap = 1; gap < 13; gap++) for (const x of [lo - gap, lo + gap]) {
-    if (x < 0 || x >= (r === c ? 13 : hi) || !ok(at(x))) continue;
-    if (x < lo ? me < 0.3 && plays(at(x)) > 0.7 : me > 0.7 && plays(at(x)) < 0.3) return at(x);
-  }
-  return null;
-}
-
-/**
- * The softer question for explanations: is this hand on the wrong side of the line, next to its own kind? A hand of the
- * same kind with a worse kicker (or the same ranks offsuit) plays while this one folds, or the other way round, by a
- * quarter of the time or more. Returns that hand or null. Such an answer is never explained, only called uncertain.
+ * Does the chart contradict itself at class k? True when this hand mostly folds while one with a worse kicker (or the same
+ * ranks offsuit) mostly plays, or the other way round, at least a quarter of the time apart. Aces are let off where the low
+ * ones make straights. It is what self-play leaves behind in rare lines, and nothing to teach: such an answer is called
+ * uncertain, never explained, and not dealt in practice. Returns the hand it contradicts, or null.
  */
 export function outOfOrder(pf, k, gap = 0.25) {
   const f = pf.acts.findIndex((a) => a.t === "f");
@@ -151,7 +131,7 @@ export function outOfOrder(pf, k, gap = 0.25) {
  * How far a whole chart is out of order, 0 to 1: how much more often the solver plays a hand of the same kind with a
  * worse kicker, on average over the range. Charts that were trained well are at 0.01 to 0.05. Lines that training seldom
  * reached, such as an open with four callers, have an answer for every hand and are at 0.15 and more: noise as a whole,
- * though few hands flatly `clash`. Above ROUGH nobody is graded by them. Measured on the charts of December 2026.
+ * though few hands are flatly `outOfOrder`. Above ROUGH nobody is graded by them. Measured on the charts of December 2026.
  */
 export const ROUGH = 0.1;
 const rough = new WeakMap();

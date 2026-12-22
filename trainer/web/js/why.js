@@ -75,7 +75,7 @@ export function tip(d) {
   const seat = d.seats[d.hero.seat].name;
   if (!d.street) {
     const b = becausePre(d);
-    if (b && ["odd", "rough", "noise", "short all-in", "folds pay", "same"].includes(b.code)) return told(d, b.code, b.tips)[1];
+    if (b && ["odd", "rough", "noise", "short all-in", "against the price", "folds pay", "same"].includes(b.code)) return told(d, b.code, b.tips)[1];
     if (outOfOrder(d.view, classOf(...d.hero.cards)) !== null) return "When a chart breaks its own pattern, trust the pattern. Compare the price with your equity, and give one odd hand no weight.";
     const n = raisesIn(d);
     const line = chartLine(d);
@@ -85,7 +85,8 @@ export function tip(d) {
     const pool = [...(b?.tips || []), ...ideas(d).filter((x) => x[0] !== "goes on")];
     if (!line) return (pool.length && told(d, "pre", pool)[1]) || (n ? "Compare your hand with the hands that raise like this, not with all those that are dealt." : callers ? "With limpers in, expect a call. Raise with hands that do well once they are called." : "First in, count the players still to act before you look at your cards. The more there are, the better the hand has to be.");
     const where = !n ? (callers ? `From ${seat} against ${callers > 1 ? "limpers" : "a limp"}` : `First in from ${seat}`) : `From ${seat} against ${o?.name || "the"}${o ? "'s" : ""} ${n > 1 ? `${n + 1}-bet` : "raise"}`;
-    const idea = told(d, "idea", ideas(d))[1];
+    // The line on the chart is the rule. What is added to it may change, and stays away when it was read a moment ago.
+    const idea = b ? told(d, "idea", ideas(d), 6)[1] : "";
     const whole = `${where}${deep}, ${line}${idea ? ` ${idea}` : ""}`;
     return whole.length > 220 ? `${where}${deep}, ${line}` : whole;
   }
@@ -109,7 +110,7 @@ export function why(d, i) {
   const p = becausePre(d);
   if (p) {
     const same = p.code === "same" || p.code === "noise";
-    const rest = base.filter((t) => !(p.said && /^It has \d+% equity/.test(t)) && !(same && /^This is close|in the same solution/.test(t)));
+    const rest = base.filter((t) => !(p.said && /^It has \d+% equity/.test(t)) && !/in the same solution/.test(t) && !(same && /^This is close/.test(t)));
     return { lines: [p.lead, ...rest, p.extra].filter(Boolean).slice(0, 4), lead: 0, tip: tip(d) };
   }
   // The first line repeats what the action tiles show already, so it leads only when there is nothing else.

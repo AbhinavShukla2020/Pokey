@@ -206,7 +206,7 @@ function first(d, x) {
   const mix = d.view.mix ? sum(d.view.mix.filter((_, i) => isAggro(d.acts[i]))) : 0;
   if (d.toCall > 0) return [["raise early", RAISE_EARLY(b)]];
   if (m.last) return [b.eq >= 0.65 ? ["value last", `Before the river, acting last, bet the hands that stay well ahead when called, with 65% equity or more. Yours has ${pct(b.eq)} then.`]
-    : ["value slight", "Before the river, a hand that is only a little ahead when called checks at least as often as it bets. Bet more freely the further ahead you are."]];
+    : ["value slight", "Before the river, a hand that is only a little ahead when called checks about as often as it bets. Bet more freely the further ahead you are."]];
   return [mix >= 0.5 ? ["value range", `When most of your range bets, your good hands bet with it. Here ${pct(mix)} of it does.`]
     : ["value exception", `Acting first before the river, most hands check, good ones too. Here only ${pct(mix)} of your range bets, so see this bet as the exception.`]];
 }

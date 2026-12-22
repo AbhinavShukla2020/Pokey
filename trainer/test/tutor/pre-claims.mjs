@@ -15,7 +15,7 @@ const kind = (a) => (model.isAggro(a) ? "r" : a.t);
 
 /* ---------- which decisions ---------- */
 
-function dice(seed) {
+export function dice(seed) {
   let s = seed >>> 0;
   return () => ((s = (Math.imul(s ^ (s >>> 15), 2246822507) + 0x9e3779b9) >>> 0) / 2 ** 32);
 }
@@ -25,6 +25,7 @@ export async function* preSample({ tables = [2, 6, 7, 8], lines = 6, hands = 8, 
   for (const n of tables) {
     const by = new Map();
     for (const l of linesOf(n)) by.set(l.spot, [...(by.get(l.spot) || []), l]);
+    by.set("vs_allin", [{ line: ["R", ...Array(n - 2).fill("f"), "R", "R", "a"] }]);
     for (const [spot, list] of by) for (const l of [...list].map((x) => [rnd(), x]).sort((a, b) => a[0] - b[0]).slice(0, lines).map((x) => x[1])) {
       const line = [];
       let pf;
@@ -48,6 +49,12 @@ export async function* preSample({ tables = [2, 6, 7, 8], lines = 6, hands = 8, 
       }
     }
   }
+}
+
+/** The same decision with made-up values, to hear the sentences that wait for data/worth.json. Never shown to anybody. */
+export function valued(d, rnd) {
+  const ev = d.acts.map((a) => (a.t === "f" || (a.t === "x" && rnd() < 0.5) ? 0 : Math.round((rnd() < 0.3 ? 0.1 : 1.6) * (rnd() - 0.5) * 100) / 100));
+  return { ...d, ev, meet: undefined, eq: undefined, told: undefined };
 }
 
 /* ---------- what is so ---------- */
@@ -83,6 +90,8 @@ export async function preTruth(d) {
   const theirs = o ? open(pf.seats[o.seat].reach, mine) : [];
   t.equity = o ? await eq(mine, theirs) : null;
   t.foeShare = o ? over(C.COMBOS.map((_, c) => [c, pf.seats[o.seat].reach[C.CLASS[c]]])) / 1326 : null;
+  // Nobody can bet after a call: no one else is in or to come, and one of the two has no chips left.
+  t.closed = !!up && !t.behind.length && t.inn.length === 1 && Math.min(d.seats[o.seat].stack, d.seats[pf.seat].stack - d.toCall) < 0.01;
   // What the player's favourite raise runs into, seat after seat.
   const best = d.acts.map((_, i) => i).filter((i) => model.isAggro(d.acts[i])).sort((a, b) => d.freq[b] - d.freq[a])[0];
   if (best !== undefined) {
@@ -200,7 +209,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const by = new Map();
   let n = 0;
   const spots = {};
-  for await (const { spot, d } of preSample({ tables: tables.split(",").map(Number), lines: +lines, hands: +hands, seed: +(process.env.SEED || 1) })) {
+  const rnd = dice(7);
+  for await (const { spot, d: real } of preSample({ tables: tables.split(",").map(Number), lines: +lines, hands: +hands, seed: +(process.env.SEED || 1) })) {
+    const d = process.env.VALUES ? valued(real, rnd) : real; // VALUES=1: made-up values
     const t = await preTruth(d);
     const { w, r } = await preVerdicts(d, t);
     n++;
