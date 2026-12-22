@@ -285,7 +285,9 @@ const claude = (opt) => {
     await p.click("text=All topics");
     await p.click(".tnotes summary");
     await p.click(".tnotes li button");
-    assert.equal((await p.docs("meta")).filter((x) => x.kind === "coach-notes").length, 0);
+    // The document stays, so that the note does not come back from another device.
+    const left = (await p.docs("meta")).find((x) => x.kind === "coach-notes");
+    assert.ok(!left.list.length && Object.keys(left.dropped).length === 1);
   });
 
   await test("the hand on Home is coached the same way", {}, async (p) => {

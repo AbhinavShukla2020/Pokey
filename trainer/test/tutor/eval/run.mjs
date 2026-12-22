@@ -28,7 +28,7 @@ if (!has("--requests") && !(has("--live") && has("--yes"))) {
 
 const { playCase, faultsOf, readable, app } = await import("./play.mjs");
 const { real } = await import("./wire.mjs");
-const live = has("--live");
+const live = has("--live") && has("--yes") && !has("--requests");
 const dir = path.resolve((live ? args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--only") : after("--requests")) || "tutor-eval");
 fs.mkdirSync(dir, { recursive: true });
 const sum = { requests: 0, in: 0, wrote: 0, read: 0, out: 0 };
