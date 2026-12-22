@@ -19,6 +19,8 @@ export class TutorError extends Error {
 
 const bad = (m) => new TutorError(400, "bad_request", m);
 const isText = (v) => typeof v === "string" && v.length > 0;
+/** What an answer is taken to have cost for each second it ran, when it was cut off before saying. */
+const TOKENS_PER_SECOND = 100;
 const only = (o, keys) => Object.keys(o).every((k) => keys.includes(k));
 
 // What the app itself can have in a conversation. Files, links and Anthropic's own paid tools are
@@ -47,7 +49,7 @@ export function checkRequest(body) {
   if (!Array.isArray(tools) || tools.length > 16) throw bad("Too many tools.");
   const names = new Set();
   const list = tools.map((t) => {
-    if (!/^[A-Za-z0-9_-]{1,64}$/.test(t?.name) || names.has(t.name) || t.input_schema?.type !== "object") throw bad("A tool is not described properly.");
+    if (!isText(t?.name) || !/^[A-Za-z0-9_-]{1,64}$/.test(t.name) || names.has(t.name) || t.input_schema?.type !== "object") throw bad("A tool is not described properly.");
     names.add(t.name);
     // Tool inputs here are a line or a hand, so the API's own buffering and checking is worth more
     // than streaming them early: `eager_input_streaming` stays off.
@@ -104,11 +106,11 @@ export function tutor(db, cfg, client) {
     const used = db.q("SELECT requests, tokens FROM usage WHERE user = ? AND day = ?").get(user, day) || { requests: 0, tokens: 0 };
     if (used.requests >= cfg.dailyRequests || used.tokens >= cfg.dailyTokens) throw new TutorError(429, "rate_limited", "You have reached today's limit for the tutor. It starts again at midnight UTC.");
     if ((busy.get(user) || 0) >= cfg.concurrent) throw new TutorError(429, "rate_limited", "Wait for the other answer to finish first.");
-    busy.set(user, (busy.get(user) || 0) + 1);
     const count = (requests, tokens) =>
       db.q(`INSERT INTO usage (user, day, requests, tokens) SELECT id, ?, ?, ? FROM users WHERE id = ?
             ON CONFLICT (user, day) DO UPDATE SET requests = requests + excluded.requests, tokens = tokens + excluded.tokens`).run(day, requests, tokens, user);
     count(1, 0);
+    busy.set(user, (busy.get(user) || 0) + 1);
 
     res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no" });
     const send = (event, data) => res.writableEnded || res.destroyed || res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
@@ -124,6 +126,8 @@ export function tutor(db, cfg, client) {
     const limit = setTimeout(() => ((late = true), stop.abort()), cfg.maxMillis);
     let usage = {};
     let chars = 0;
+    let began = 0; // when Claude started to answer
+    let whole = false;
     try {
       const stream = client.beta.messages.stream({
         model: MODEL,
@@ -138,12 +142,16 @@ export function tutor(db, cfg, client) {
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
       }, { signal: stop.signal });
-      stream.on("streamEvent", (_, soFar) => (usage = soFar.usage || usage));
+      stream.on("streamEvent", (_, soFar) => {
+        began ||= Date.now();
+        usage = soFar.usage || usage;
+      });
       stream.on("text", (delta) => {
         chars += delta.length;
         send("text", { text: delta });
       });
       const m = await stream.finalMessage();
+      whole = true;
       switch (m.stop_reason) {
         case "refusal":
           send("done", { content: [], stop_reason: "refusal", model: m.model });
@@ -166,8 +174,12 @@ export function tutor(db, cfg, client) {
       res.off("close", gone);
       const n = busy.get(user) - 1;
       n ? busy.set(user, n) : busy.delete(user);
-      // An interrupted answer never reports its final size, so its text is measured instead.
-      const tokens = Math.max(weigh(usage), weigh({ ...usage, iterations: null, output_tokens: Math.ceil(chars / 4) }));
+      // An interrupted answer never reports its final size. Its text and its time are measured instead:
+      // thinking is paid for but not seen, and leaving early must not make it free.
+      let out = Math.ceil(chars / 4);
+      if (!whole && began) out = Math.max(out, Math.min(cfg.maxTokens, Math.ceil(((Date.now() - began) / 1000) * TOKENS_PER_SECOND)));
+      if (!began && stop.signal.aborted) usage = { input_tokens: Math.ceil(JSON.stringify(ask).length / 4) };
+      const tokens = Math.max(weigh(usage), weigh({ ...usage, iterations: null, output_tokens: out }));
       if (tokens) count(0, tokens);
       res.end();
     }

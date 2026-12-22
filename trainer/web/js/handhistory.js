@@ -4,7 +4,7 @@ import { h, fill, bb, day, pct, signed, toast, uid } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
-import { combo, name, parse, pretty, prettyAll } from "./cards.js";
+import { classOf, combo, name, parse, pretty, prettyAll } from "./cards.js";
 import { GRADES, SEATS, STREETS, actLabel, actSay, grade, isAggro } from "./model.js";
 import { preflop } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
@@ -171,7 +171,8 @@ function preBlock(hand, x, jump) {
     .then((k) => k && fill(drill, h("button.btn.small", { type: "button", title: k.name, onclick: () => go("practice", { drill: k.id }) }, "Practise this")));
   return h("div.stackv.judged", title,
     h("p", h("b", { class: TONE[x.grade.grade] }, GRADES[x.grade.grade].label + ". "), `You ${{ f: "folded", c: "called", x: "checked", r: `raised to ${bb(did.to || 0)}` }[did.t]}. The solver does that ${pct(d.freq[x.chosen])} of the time with this hand.${x.grade.loss >= 0.005 ? ` That costs about ${x.grade.loss.toFixed(2)} bb.` : ""}`),
-    d.openLimp && h("p.soft", "Our solver never limps first from this seat, so a limp counts as never."),
+    d.openLimp && h("p.soft", "Our solver can only raise or fold first in from this seat, so a limp counts as never. It has no value for limping, so the label does not say how much it costs."),
+    d.view.seats[d.view.seat].reach[classOf(...hand.cards)] < 0.02 && h("p.soft", "The solver almost never gets here with this hand, so read this as a guess."),
     mixBars(d.acts, d.freq, { chosen: x.chosen, ev: settings().showEv ? d.ev : undefined }),
     x.size && h("p", `Your size was ${bb(x.size.yours)} bb, the closest one in the solver is ${bb(x.size.solver)} bb.`),
     d.toCall > 0 && did.t !== "r" && h("p.soft", `Calling cost ${bb(d.toCall)} bb into ${bb(d.pot)}: ${pct(d.toCall / (d.pot + d.toCall))} equity needed with no more betting.`),

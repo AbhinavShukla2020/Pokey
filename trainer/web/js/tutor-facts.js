@@ -157,9 +157,10 @@ export function decisionFacts(d, chosen, extra = []) {
     out.push(`The hand is ${r.label}${back.length ? ", with a " + back.join(" and ") : ""}.`);
   }
   if (cs && d.freq?.length) out.push(`Solver play for this exact hand: ${opts.map((n, i) => `${n} ${share(d.freq[i])}${d.ev ? ` (EV ${signed(d.ev[i])} bb)` : ""}`).join(", ")}.${d.ev ? " EV is counted from this point on, with folding as 0." : " The preflop solver gives frequencies only, no EV."}`);
+  if (cs && isPre(d.view) && d.view.seats[d.view.seat]?.reach?.[classOf(...cs)] < 0.02) out.push("The solver almost never gets here with this hand, so its frequencies here are a guess. Do not explain them as strategy.");
   if (chosen !== undefined && chosen !== null && d.acts[chosen]) {
     const g = grade(d, chosen);
-    out.push(`The player chose: ${opts[chosen]}. Grade: ${GRADES[g.grade].label}${g.loss ? `, giving up ${g.loss.toFixed(2)} bb (${pct(g.share, 1)} of the pot)` : g.loss === 0 ? ", no EV lost" : ""}.`);
+    out.push(`The player chose: ${opts[chosen]}. Grade: ${GRADES[g.grade].label}${g.loss ? `, giving up ${g.loss.toFixed(2)} bb (${pct(g.loss / d.pot, 1)} of the pot)` : g.loss === 0 ? ", no EV lost" : ""}.`);
   } else out.push("The player is looking at this spot and has not chosen an action.");
   return out.concat(extra);
 }
@@ -216,10 +217,11 @@ Being exact:
 - Why the solver does something is your reading of it. Say so when it is not certain ("probably", "this looks like").
 - If tools are available, use them for "what if" questions, for other hands and for what the opponent holds, before you answer. Two or three lookups are usually enough. If a lookup fails, say what you could not check.
 - If the solver mixes between actions, or the EVs are within a few hundredths of a bb, say the choice is close and do not call it a mistake.
+- Never teach these as rules, since solvers contradict them: always defend at MDF, bet big for protection, c-bet because you raised, never lead into the raiser, always bluff missed flush draws.
 - Postflop solutions use a few fixed bet sizes, and preflop frequencies come from self-play training and are noisy for rare lines. Mention that only when it matters to the answer.
 
 Playing real opponents:
-- When it would help, add how to deviate against typical players at these stakes (for example, they call too much and rarely bluff big rivers). Start that part with "Against typical opponents at your stakes:" and make clear it is a judgement, not GTO.
+- When it would help, add how to deviate against typical players at these stakes (coaches commonly say that many call too much and rarely bluff big rivers; no good measurement exists for the smallest games). Start that part with "Against typical opponents at your stakes:" and make clear it is a judgement, not GTO.
 
 Stay on poker and this app. The facts always win over what the player remembers.`;
 

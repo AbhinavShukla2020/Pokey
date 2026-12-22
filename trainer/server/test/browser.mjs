@@ -191,6 +191,13 @@ try {
     const p = await a.panel();
     await p.getByText("Your sign-in as ben@example.com has ended").waitFor();
     await a.shot("5-ended-phone");
+    // The account might be gone for good, so leaving it asks before removing the copy here.
+    await p.getByRole("button", { name: "Use another account" }).click();
+    await p.getByText("This removes the history on this device.").waitFor();
+    await a.page.waitForTimeout(100);
+    await a.shot("10-only-copy-phone");
+    await p.getByRole("button", { name: "Keep it" }).click();
+    assert.equal(await a.run((s) => !!s.get("sessions", "late")), true);
     await p.getByLabel("Email").fill("ana@example.com");
     await p.getByLabel("Password", { exact: true }).fill(PW);
     await p.locator("form button[type=submit]").click();
@@ -253,6 +260,16 @@ try {
     await p.getByRole("button", { name: "Sign in" }).first().waitFor();
     assert.equal(await a.run((s) => s.all("sessions").length), 0);
     assert.equal(app.db.q("SELECT count(*) n FROM users").get().n, 1);
+  });
+
+  await step("text from storage or Claude never becomes HTML", async () => {
+    const made = await a.page.evaluate(async () => {
+      const { h, markdown } = await import("./js/util.js");
+      const bad = '<img src="data:,"><script>1</script>';
+      const all = [h("p", { innerHTML: [bad] }), h("p", bad), markdown(`# ${bad}\n**${bad}** \`${bad}\` *${bad}*\n- ${bad}\n| ${bad} | [x](javascript:1) |`)];
+      return all.map((el) => el.querySelectorAll("img, script, a").length);
+    });
+    assert.deepEqual(made, [0, 0, 0]);
   });
 
   await step("install steps, and the panel on claude.ai", async () => {

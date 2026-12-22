@@ -20,7 +20,12 @@ export function docs(db, { maxDocBytes, maxUserBytes, maxUserDocs, syncPageBytes
       if (typeof id !== "string" || !ID.test(id)) throw new DocError(400, "That id is not allowed.", "bad_id");
       if (!doc || typeof doc !== "object" || Array.isArray(doc)) throw new DocError(400, "The document is missing.", "bad_doc");
       if (!Number.isSafeInteger(doc.at) || doc.at < 0 || doc.at > LATEST) throw new DocError(400, "The document has no valid time.", "bad_doc");
-      const body = JSON.stringify(doc.gone ? { gone: true, at: doc.at } : doc);
+      let body;
+      try {
+        body = JSON.stringify(doc.gone ? { gone: true, at: doc.at } : doc);
+      } catch {
+        throw new DocError(400, "The document is nested too deeply.", "bad_doc");
+      }
       const size = Buffer.byteLength(body);
       if (size > maxDocBytes) throw new DocError(413, "That document is too large.", "doc_too_large");
       return db.tx(() => {

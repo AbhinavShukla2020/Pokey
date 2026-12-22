@@ -1,0 +1,1074 @@
+// Where practice spots come from: the popular drills, custom drills, full hands against the solver,
+// the adaptive mix, look-alike spots for review, and rebuilding an old answer.
+//
+// Decision keys (stored in every attempt as `k`), always read together with the hero's cards:
+//   "pf|f f r2.5"             a preflop line, 6-max, 100 bb each. "pf|f f r2.5|40" is the same with 40 bb.
+//   "btn-bb-Kd8c5h|0.1.Th.0"  a flop from the library and the steps after it: action indices and dealt cards.
+// Actions keep their index in the solved tree, so a key means the same hand for as long as the flop is in the
+// library. `replay` turns both kinds back into a full decision.
+import { bb, clamp, draw, pct, pick, sum } from "./util.js";
+import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, name, parse, prettyAll, rank, read, suit } from "./cards.js";
+import { SEATS, STREETS, actLabel, actSay, isAggro, preflopDecision, preflopMix } from "./model.js";
+import { equity, preflop } from "./engine.js";
+import { Tree, libraryIndex, openFlop } from "./tree.js";
+import { parseRange } from "./theory.js";
+import { flatten, handKind } from "./leaks.js";
+import * as store from "./store.js";
+
+const POS = ["UTG", "HJ", "CO", "BTN", "SB", "BB"]; // in the order they act before the flop
+const seatOf = (o) => (o + 2) % 6; // from that order to the engine's seat number
+export const KIND = (a) => (a.t === "f" ? "fold" : a.t === "x" ? "check" : a.t === "c" ? "call" : "raise");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const given = (v) => v !== undefined && v !== null && v !== "";
+
+/** The solved flops, read once when this module loads. Practice falls back to preflop without them. */
+let FLOPS = [];
+try {
+  FLOPS = await Promise.race([libraryIndex(), sleep(8000).then(() => [])]);
+} catch { /* offline: preflop drills still work */ }
+export const flops = () => FLOPS;
+
+/* ---------- picking hands ---------- */
+
+/** How much each kind of hand is dealt, [easy, medium, hard], from gentle to demanding. */
+const LEVELS = { 1: [0.4, 0.9, 0.7], 2: [0.13, 0.5, 1], 3: [0.04, 0.25, 1] };
+const levelOf = (opt) => LEVELS[clamp(Math.round(opt.level || 2), 1, 3)];
+
+/** 0 easy, 1 medium, 2 hard: how near a starting hand is to a change of plan on the chart. */
+function preflopHardness(grid) {
+  const main = grid.map((q) => (q ? q.indexOf(Math.max(...q)) : -1));
+  const near = (k, d) => {
+    const [r, c] = [Math.floor(k / 13), k % 13];
+    for (let y = -d; y <= d; y++) for (let x = -d; x <= d; x++) {
+      if (r + y < 0 || c + x < 0 || r + y > 12 || c + x > 12) continue;
+      const m = main[(r + y) * 13 + c + x];
+      if (m >= 0 && m !== main[k]) return true;
+    }
+    return false;
+  };
+  return grid.map((q, k) => (!q ? 0 : Math.max(...q) < 0.9 || near(k, 1) ? 2 : near(k, 2) ? 1 : 0));
+}
+/** The same after the flop, from how much the second-best kind of action gives up. */
+function postHardness(h, acts, pot) {
+  const best = {};
+  acts.forEach((a, i) => (best[KIND(a)] = Math.max(best[KIND(a)] ?? -1e9, h.ev[i])));
+  const [x, y] = Object.values(best).sort((a, b) => b - a);
+  const gap = y === undefined ? 1 : (x - y) / Math.max(pot, 1);
+  return gap < 0.003 ? 1 : gap < 0.07 ? 2 : gap < 0.2 ? 1 : 0;
+}
+/** Deal more hands where a habit (say, folding too much) would be the wrong answer. */
+const against = (tend, acts, freq) => (!tend || !acts.some((a) => KIND(a) === tend) ? 1 : 0.5 + 2 * (1 - sum(acts.map((a, i) => (KIND(a) === tend ? freq[i] : 0)))));
+
+const cardsText = (cs) => [...cs].sort((a, b) => b - a).map(name).join("");
+const sigOf = (key, cards, street) => `${key}:${street ? cardsText(cards) : className(classOf(...cards))}`;
+
+/* ---------- before the flop ---------- */
+
+const f = (n) => Array(Math.max(0, n)).fill("f");
+const R = "R"; // a raise, sized when the line is built
+/** Every preflop situation: hero and villain in acting order, and the line that leads there. */
+const LINES = (() => {
+  const out = [];
+  const put = (spot, hero, villain, line, w = 1) => out.push({ spot, hero, villain, line, w });
+  for (let i = 0; i < 5; i++) put("rfi", i, null, f(i));
+  for (let i = 0; i < 4; i++) for (let j = i + 1; j < 6; j++) {
+    const open = [...f(i), R, ...f(j - i - 1)];
+    const three = [...open, R, ...f(5 - j)];
+    put("vs_open", j, i, open);
+    put("vs_3bet", i, j, three);
+    put("vs_4bet", j, i, [...three, R]);
+    put("vs_limp", j, i, [...f(i), "c", ...f(j - i - 1)]);
+    for (let k = i + 1; k < j; k++) {
+      put("squeeze", j, i, [...f(i), R, ...f(k - i - 1), "c", ...f(j - k - 1)]);
+      put("vs_limp", j, i, [...f(i), "c", ...f(k - i - 1), "c", ...f(j - k - 1)], 0.35);
+    }
+  }
+  const b = f(4);
+  put("bvb", 4, 5, b, 2);
+  put("bvb", 5, 4, [...b, "c"], 2);
+  put("bvb", 5, 4, [...b, R], 3);
+  put("bvb", 4, 5, [...b, "c", R], 1.5);
+  put("bvb", 4, 5, [...b, R, R], 1.5);
+  put("bvb", 5, 4, [...b, "c", R, R], 0.4);
+  put("bvb", 5, 4, [...b, R, R, R], 0.7);
+  return out;
+})();
+const SPOT_WORDS = { rfi: "opening the pot", vs_open: "facing an open", vs_3bet: "facing a 3-bet", vs_4bet: "facing a 4-bet", squeeze: "squeezing", vs_limp: "playing against limpers", bvb: "blind against blind" };
+
+const optOf = (stack) => (stack === 100 ? {} : { stack });
+/** Give the raises in a line real sizes, near the ones the solver was trained on but not always the same. */
+async function sizeLine(plan, stack) {
+  const line = [];
+  for (const t of plan) {
+    if (t !== R) {
+      line.push(t);
+      continue;
+    }
+    const pf = await preflop([...line], optOf(stack));
+    const a = pf.acts?.find((x) => x.t === "r" && !x.allin);
+    if (!a) {
+      if (!pf.acts?.some((x) => x.allin)) return null;
+      line.push("a");
+      continue;
+    }
+    let to;
+    if (pf.raises === 0 && !line.includes("c")) {
+      to = stack < 60 ? pick([2, 2, 2.2, 2.5]) : line.length === 4 ? pick([2.5, 3, 3, 3.5]) : pick([2, 2.2, 2.5, 2.5, 2.5, 3]);
+    } else to = Math.round(a.to * pick([0.9, 1, 1, 1, 1.12]) * 2) / 2;
+    line.push(to < pf.minTo || to > pf.maxTo * 0.6 ? "r" + a.to : "r" + to);
+  }
+  return line;
+}
+
+/** "BB vs BTN open", worked out from what happened so an old hand gets the same name. */
+function preflopTitle(pf, stack) {
+  const nm = SEATS[pf.seats.length];
+  const me = nm[pf.seat];
+  const up = pf.log.findIndex((l) => l.a.t === "r");
+  const ups = pf.log.filter((l) => l.a.t === "r");
+  const limps = (up < 0 ? pf.log : pf.log.slice(0, up)).filter((l) => l.a.t === "c");
+  const last = ups[ups.length - 1];
+  const callers = last ? pf.log.slice(pf.log.lastIndexOf(last) + 1).filter((l) => l.a.t === "c") : [];
+  let t;
+  if (!last) t = !limps.length ? `${me} first in` : limps.length === 1 ? `${me} vs ${nm[limps[0].seat]} limp` : `${me} vs ${limps.length} limpers`;
+  else {
+    const who = nm[last.seat];
+    if (ups.length === 1) t = limps.some((l) => l.seat === pf.seat) ? `${me} vs ${who} raise after limping` : limps.length ? `${me} vs ${who} raise over a limp` : `${me} vs ${who} open`;
+    else if (ups.length === 2) t = limps.some((l) => l.seat === last.seat) ? `${me} vs ${who} limp and reraise` : `${me} vs ${who} 3-bet`;
+    else t = `${me} vs ${who} ${ups.length + 1}-bet`;
+    if (callers.length) t += ` and ${nm[callers[0].seat]} call`;
+  }
+  return t + (stack === 100 ? "" : `, ${bb(stack)} bb`);
+}
+
+const preflopKey = (line, stack) => "pf|" + line.join(" ") + (stack === 100 ? "" : "|" + stack);
+/** Frequencies for a class, exactly summing to one, or null when the solver knows nothing here. */
+function gridFreq(pf, k) {
+  const q = pf.grid?.[k];
+  const t = q ? sum(q) : 0;
+  // An even split over everything means the hand was never trained here.
+  if (t < 0.97 || q.length < 2 || Math.max(...q) - Math.min(...q) < 0.004) return null;
+  return q.map((x) => x / t);
+}
+function preflopSpot(pf, line, stack, cards, drill) {
+  const freq = gridFreq(pf, classOf(...cards));
+  if (!freq || !pf.known) return null;
+  const key = preflopKey(line, stack);
+  return preflopDecision(pf, line, cards, { key, title: preflopTitle(pf, stack), drill, freq, stackSize: stack, sig: sigOf(key, cards, 0) });
+}
+
+/** Deal a preflop decision from some lines. `hands(cards, board)` can restrict the hand. */
+async function preflopDeal({ id, lines, stacks, hands }, opt) {
+  let reached = false;
+  for (let go = 0; go < 20; go++) {
+    const plan = lines[draw(lines.map((l) => l.w * (opt.pos?.[POS[l.hero]] ?? 1)))];
+    const stack = pick(stacks || [100, 100, 100, 100, 100, 100, 60, 150]);
+    const line = await sizeLine(plan.line, stack);
+    const pf = line && (await preflop(line, optOf(stack)));
+    if (!pf || pf.over || !pf.known || !pf.grid || pf.seat !== seatOf(plan.hero)) continue;
+    const reach = pf.seats[pf.seat].reach;
+    const hard = preflopHardness(pf.grid);
+    const lv = levelOf(opt);
+    const w = pf.grid.map((q, k) => {
+      const fr = reach[k] >= 0.03 && gridFreq(pf, k);
+      if (!fr || (hands && !classCombos(k).some((c) => hands(COMBOS[c], [])))) return 0;
+      reached = true;
+      if (opt.avoid?.has(`${preflopKey(line, stack)}:${className(k)}`)) return 0;
+      return reach[k] * classSize(k) * (hands ? 1 : lv[hard[k]]) * against(opt.tend, pf.acts, fr);
+    });
+    if (!sum(w)) continue;
+    const k = draw(w);
+    const cs = classCombos(k).filter((c) => !hands || hands(COMBOS[c], []));
+    const d = preflopSpot(pf, line, stack, [...COMBOS[pick(cs)]].reverse(), id);
+    if (d) return Object.assign(d, { hard: hard[k] });
+  }
+  throw new Error(hands && !reached ? "None of those hands reach this spot in the solver's strategy. Try other hands." : "No spot came up. Try again.");
+}
+
+/* ---------- after the flop: one queue for the live solver ---------- */
+
+// Only one spot fits in the solver. Background work steps aside whenever the player is waiting for something.
+let urgent = 0;
+let lane = Promise.resolve();
+async function solved(tree, steps, { now, onProgress, signal } = {}) {
+  for (let go = 0; ; go++) {
+    if (signal?.aborted) throw new Error("cancelled");
+    while (!now && urgent > 0) await sleep(60);
+    try {
+      return await tree.node(steps, onProgress);
+    } catch (e) {
+      if (!/stopped/.test(e.message) || go > 8 || signal?.aborted) throw e;
+      await sleep(now ? 30 : 250);
+    }
+  }
+}
+/** Run something the player waits for ahead of any background solving. */
+async function first(fn) {
+  urgent++;
+  try {
+    return await fn();
+  } finally {
+    urgent--;
+  }
+}
+const inLane = (fn) => {
+  const p = lane.then(fn);
+  lane = p.catch(() => {});
+  return p;
+};
+/** Solved streets are large; keep only the latest ones of each flop. */
+function trim(tree) {
+  const live = [...tree.cache].filter(([, v]) => v.source === "live").map(([k]) => k);
+  live.slice(0, -70).forEach((k) => tree.cache.delete(k));
+}
+
+const seatName = (e, p) => SEATS[6][e.seats[p]];
+/** Which side raised last before the flop: 0 out of position, 1 in position, null in a limped pot. */
+function aggressor(e) {
+  const out = new Set();
+  let last = null;
+  let s = 2;
+  for (const t of e.line) {
+    while (out.has(s)) s = (s + 1) % 6;
+    if (t === "f") out.add(s);
+    if (t[0] === "r" || t === "a") last = s;
+    s = (s + 1) % 6;
+  }
+  const p = e.seats.indexOf(last);
+  return p < 0 ? null : p;
+}
+
+/**
+ * The solver hardly studies replies to bets it almost never makes, so answers there can be badly off. Nothing is
+ * dealt after an action taken less often than RARE, or when the opponent gets there with under THIN of their range.
+ */
+const RARE = 0.03;
+const THIN = 0.02;
+const total = (r) => r.reduce((x, y) => x + y, 0);
+
+const subTrees = new Map();
+/**
+ * Walk to `steps` on a library flop for a player `p` holding `hc`. If that hand would never have come this far
+ * in the solver's strategy, the next street is solved again with the hand put into the range, so play can go on.
+ */
+async function walk(entry, steps, p, hc, how) {
+  let tree = await openFlop(entry.id);
+  let local = [];
+  let n = await solved(tree, local, how);
+  const trail = [];
+  const lost = () => new Error("This hand no longer matches the solved flop.");
+  for (let k = 0; k < steps.length; k++) {
+    const i = steps[k];
+    if (typeof i !== "number" || !n.acts[i]) throw lost();
+    trail.push({ street: n.street, p: n.player, a: n.acts[i], pot: n.pot, i, mix: n.mix[i] });
+    if (typeof steps[k + 1] !== "string") {
+      local = [...local, i];
+      n = await solved(tree, local, how);
+      continue;
+    }
+    const c = steps[++k];
+    const card = parse(c)?.[0];
+    if (card === undefined || n.board.includes(card)) throw lost();
+    const r = n.reachAfter(i);
+    const top = Math.max(...r[p]);
+    if (hc === null || (top > 1e-4 && r[p][hc] > top * 0.0105)) local = [...local, i, c];
+    else {
+      const id = [entry.id, steps.slice(0, k + 1).join("."), hc, p].join("|");
+      if (!subTrees.has(id)) {
+        const m = n.after(i);
+        const back = m.bets.map((b, q) => Math.max(0, b - m.bets[1 - q]));
+        const mine = Float32Array.from(top > 1e-4 ? r[p] : n.reach[p]);
+        mine[hc] = Math.max(...mine) || 1;
+        const theirs = Float32Array.from(sum(Array.from(r[1 - p])) > 0.01 ? r[1 - p] : n.reach[1 - p]);
+        const gone = (x) => x.map((w, q) => (COMBOS[q].includes(card) ? 0 : w));
+        const ranges = p === 0 ? [gone(mine), gone(theirs)] : [gone(theirs), gone(mine)];
+        subTrees.set(id, new Tree({ ranges, board: [...n.board, card], pot: m.pot - sum(back), stacks: m.stacks.map((x, q) => x + back[q]), rake: tree.rake }));
+        if (subTrees.size > 6) subTrees.delete(subTrees.keys().next().value);
+      }
+      tree = subTrees.get(id);
+      local = [];
+    }
+    trail.push({ street: n.street + 1, card });
+    n = await solved(tree, local, how);
+  }
+  return { tree, local, node: n, trail };
+}
+
+/** The hand in this node closest to one that never gets here: same kind of holding, nearest ranks. */
+function nearest(n, hc) {
+  const me = read(COMBOS[hc], n.board);
+  const far = (c) => {
+    const x = read(COMBOS[c], n.board);
+    return 20 * Math.abs(x.group - me.group) + (x.cat === me.cat ? 0 : 8) + 6 * Math.abs(x.draws.length - me.draws.length)
+      + Math.abs(rank(COMBOS[c][0]) - rank(COMBOS[hc][0])) + Math.abs(rank(COMBOS[c][1]) - rank(COMBOS[hc][1])) - (CLASS[c] === CLASS[hc] ? 4 : 0);
+  };
+  let best = null;
+  let at = Infinity;
+  for (const c of n.hands.keys()) {
+    const x = far(c);
+    if (x < at) [best, at] = [c, x];
+  }
+  return best;
+}
+
+const streetLine = (street, cards) => `${STREETS[street]} ${prettyAll(cards)}`;
+/**
+ * A decision (model.js) from a place in a solved hand. `tree` and `steps` let the tutor look around. `proxy` is
+ * set when the hand never gets here in the solver's play: the numbers then belong to that nearest hand. `rough`
+ * is set after an action the solver almost never takes, where its answers are not good enough to grade by.
+ */
+async function postDecision(entry, steps, cards, w, extra = {}) {
+  const { node: n, trail, tree, local } = w;
+  const p = n.player;
+  let h = n.at(combo(...cards));
+  let proxy = null;
+  if (!h) {
+    const c = nearest(n, combo(...cards));
+    if (c === null) throw new Error("The solver never gets here.");
+    h = n.at(c);
+    proxy = [...COMBOS[c]].reverse();
+  }
+  const pf = await preflop(entry.line.map(String));
+  const names = SEATS[6];
+  const seats = names.map((nm, i) => {
+    const q = entry.seats.indexOf(i);
+    return { name: nm, stack: q < 0 ? pf.seats[i].stack : n.stacks[q], bet: q < 0 ? 0 : n.bets[q], folded: q < 0, button: i === 5, hero: q === p };
+  });
+  const history = pf.log.map((l) => actSay(names[l.seat], l.a));
+  history.push(streetLine(1, parse(entry.board)));
+  for (const t of trail) history.push(t.card !== undefined ? streetLine(t.street, [t.card]) : actSay(seatName(entry, t.p), t.a));
+  const t = sum(h.freq) || 1;
+  const key = `${entry.id}|${steps.join(".")}`;
+  return {
+    kind: "postflop", key, street: n.street, board: n.board, pot: n.pot, toCall: Math.min(n.toCall, n.stacks[p]),
+    title: `${seatName(entry, p)} vs ${seatName(entry, 1 - p)}, ${entry.pot_type}`, seats, hero: { seat: entry.seats[p], cards }, history,
+    acts: n.acts, freq: h.freq.map((x) => x / t), ev: h.ev, view: n, tree, steps: local, trail, proxy, rough: trail.some((x) => x.a && x.mix < RARE), flop: entry.id, sig: sigOf(key, cards, 1), ...extra,
+  };
+}
+
+/** What has been bet on a street, and who bet last on the one before. */
+function scan(trail, street) {
+  const ups = (s) => trail.filter((x) => x.a && x.street === s && isAggro(x.a));
+  return { ups: ups(street), before: ups(street - 1).pop()?.p ?? null };
+}
+/** Is this the kind of decision the plan is after? */
+function fits(plan, n, trail, hero) {
+  if (n.player !== hero) return false;
+  const { ups, before } = scan(trail, n.street);
+  if (plan.barrel && before !== hero) return false;
+  if (plan.quiet && before !== null) return false;
+  if (plan.facing === "bet") return ups.length === 1 && ups[0].p !== hero;
+  if (plan.facing === "check") return ups.length === 0;
+  if (plan.facing === "raise") return ups.length >= 2 && ups[ups.length - 1].p !== hero;
+  return true;
+}
+/** May this action be taken on the way to the decision we want? */
+function leads(plan, n, a, trail, hero, street) {
+  const me = n.player === hero;
+  const up = isAggro(a);
+  if (a.t === "f" || (a.allin && (me || n.street !== street))) return false;
+  const { ups } = scan(trail, n.street);
+  if (n.street < street) {
+    if (n.street !== street - 1) return true;
+    if (plan.quiet) return !up;
+    if (plan.barrel) return ups.length ? !up : me === up;
+    return true;
+  }
+  if (plan.facing === "bet") return me ? !up : up && !ups.length;
+  if (plan.facing === "check") return !up;
+  if (plan.facing === "raise") return me ? up && !ups.length : ups.length ? up : !up;
+  return true;
+}
+
+/** Deal a postflop decision. `sides`: [{entry, p}] that are allowed. */
+async function postflopDeal({ id, plan, sides, hands }, opt) {
+  let why = "";
+  const how = { signal: opt.signal, now: opt.now };
+  for (let go = 0; go < (hands ? 30 : 18); go++) {
+    if (opt.signal?.aborted) throw new Error("cancelled");
+    // First a matchup, then one of its flops, so a matchup with many flops does not crowd out the rest.
+    const fresh = sides.filter((s) => !opt.flops?.includes(s.entry.id));
+    const from = fresh.length ? fresh : sides;
+    const groups = [...new Set(from.map((s) => s.entry.match + s.p))].map((g) => from.filter((s) => s.entry.match + s.p === g));
+    const { entry, p } = pick(groups[draw(groups.map((g) => opt.pos?.[seatName(g[0].entry, g[0].p)] ?? 1))]);
+    const street = pick(plan.street);
+    try {
+      const tree = await openFlop(entry.id);
+      let steps = [];
+      const trail = [];
+      let n = await solved(tree, steps, how);
+      let found = null;
+      for (let guard = 0; guard < 24; guard++) {
+        if (n.street === street && fits(plan, n, trail, p)) {
+          found = { steps, n };
+          if (plan.facing !== "any" || Math.random() < 0.6) break;
+        }
+        const w = n.acts.map((a, i) => {
+          if (n.mix[i] < RARE || !leads(plan, n, a, trail, p, street)) return 0;
+          const next = n.next(i);
+          if (next === "show" || next === "fold" || (next === "card" && n.street >= street)) return 0;
+          if (n.street === 1 && next === "node" && !tree.has([...steps, i])) return 0;
+          return n.mix[i] ** 0.8;
+        });
+        if (!sum(w)) break;
+        const i = draw(w);
+        trail.push({ street: n.street, p: n.player, a: n.acts[i] });
+        steps = [...steps, i];
+        if (n.next(i) === "card") {
+          const deck = tree.deck(n.board).map(name);
+          const ready = deck.filter((c) => tree.has([...steps, c]));
+          // In a hurry, stay with lines that need no turn solving for as long as there are some.
+          if (opt.fast && n.street === 1 && !ready.length && go < 8) break;
+          steps = [...steps, ready.length && (opt.fast || Math.random() < 0.3) ? pick(ready) : pick(deck)];
+        }
+        n = await solved(tree, steps, how);
+      }
+      if (!found) continue;
+      const v = found.n;
+      if (total(v.reach[1 - p]) < THIN * total(tree.start.reach[1 - p])) continue;
+      const reach = v.reach[p];
+      if (reach.reduce((x, w) => x + (w > 0), 0) < 8) continue; // a handful of combos is a freak line, not a lesson
+      const top = Math.max(...reach);
+      const lv = levelOf(opt);
+      const key = `${entry.id}|${found.steps.join(".")}`;
+      const list = [...v.hands].filter(([c]) => reach[c] > top * 0.06 && (!hands || hands(COMBOS[c], v.board)) && !opt.avoid?.has(`${key}:${cardsText(COMBOS[c])}`));
+      if (!list.length) {
+        why = "hands";
+        continue;
+      }
+      const hard = list.map(([, h]) => postHardness(h, v.acts, v.pot));
+      const j = draw(list.map(([c, h], x) => reach[c] * (hands ? 1 : lv[hard[x]]) * against(opt.tend, v.acts, h.freq)));
+      const d = await postDecision(entry, found.steps, [...COMBOS[list[j][0]]].reverse(), await walk(entry, found.steps, p, list[j][0], how), { drill: id, hard: hard[j] });
+      if (d.proxy || d.rough) continue;
+      trim(tree);
+      return d;
+    } catch (e) {
+      if (opt.signal?.aborted) throw new Error("cancelled");
+      if (go > 5) throw e;
+    }
+  }
+  throw new Error(why === "hands" ? "None of those hands reach this spot in the solver's strategy. Try other hands." : "No spot came up. Try again.");
+}
+
+/* ---------- the drills ---------- */
+
+// `weight` is a rough guide to how often a spot comes up times the size of the pot. The order of the list is the
+// order worth learning them in.
+const pre = (id, nm, weight, blurb, keep, extra = {}) => ({ id, name: nm, group: "Preflop", street: 0, blurb, weight, lines: LINES.filter(keep), ...extra });
+const post = (id, nm, weight, group, street, blurb, plan) => ({ id, name: nm, group, street, blurb, weight, plan });
+
+const ALL = [
+  pre("open", "Opening the pot", 1.4, "Everyone folds to you. Raise or fold; the small blind may also just call.", (l) => l.spot === "rfi"),
+  pre("bb-defend", "Big blind defence", 1.3, "Someone opens and it folds to you in the big blind.", (l) => l.hero === 5 && (l.spot === "vs_open" || (l.spot === "bvb" && l.line.length === 5 && l.line[4] === R))),
+  pre("vs-3bet", "Facing a 3-bet", 1.1, "You opened and got reraised.", (l) => l.spot === "vs_3bet"),
+  pre("vs-open", "Facing an open", 0.9, "A raise in front of you, outside the big blind. 3-bet, call or fold.", (l) => l.spot === "vs_open" && l.hero < 5),
+  post("cbet-ip", "C-bet in position", 1.3, "Flop", 1, "You raised, they called and checked. Bet or check back.", { street: [1], side: "ip", role: "agg", facing: "check", pots: ["raised pot"] }),
+  post("vs-cbet", "Facing a c-bet", 1.3, "Flop", 1, "You called before the flop and the raiser bets.", { street: [1], role: "def", facing: "bet", pots: ["raised pot"] }),
+  post("cbet-oop", "C-bet out of position", 0.9, "Flop", 1, "You raised, got called, and have to act first on the flop.", { street: [1], side: "oop", role: "agg", facing: "check", pots: ["raised pot"] }),
+  post("turn-barrel", "Second barrel", 1.1, "Turn and river", 2, "Your flop bet got called. Fire again or slow down.", { street: [2], facing: "check", barrel: true }),
+  post("turn-defence", "Facing a turn bet", 1, "Turn and river", 2, "They bet the turn. Call, raise or fold.", { street: [2], facing: "bet" }),
+  post("river-call", "River bluff-catching", 1.1, "Turn and river", 3, "They bet the river. Do they bluff often enough?", { street: [3], facing: "bet" }),
+  post("3bet-pots", "3-bet pots", 1, "Big pots", 1, "Bigger pot, shorter stacks, in and out of position.", { street: [1, 1, 2], facing: "any", pots: ["3-bet pot"] }),
+  pre("limpers", "Playing against limpers", 0.8, "One or two players just called the big blind. Raise, call behind or fold.", (l) => l.spot === "vs_limp"),
+  post("river-bet", "River value and bluffs", 1, "Turn and river", 3, "No bet yet on the river. Bet for value, bluff or give up.", { street: [3], facing: "check" }),
+  post("turn-probe", "Turn after a checked flop", 0.7, "Turn and river", 2, "Nobody bet the flop. Choose between betting now and checking again.", { street: [2], facing: "check", quiet: true }),
+  pre("squeeze", "Squeezing", 0.6, "An open and a call in front of you.", (l) => l.spot === "squeeze"),
+  pre("blinds", "Blind against blind", 0.9, "Both sides once it folds to the small blind: limps, raises and reraises.", (l) => l.spot === "bvb"),
+  post("vs-raise", "Facing a check-raise", 0.7, "Flop", 1, "You bet and got raised.", { street: [1, 1, 2], facing: "raise", pots: ["raised pot", "3-bet pot", "limped pot"] }),
+  pre("vs-4bet", "Facing a 4-bet", 0.5, "Your 3-bet got raised. Continue or let it go.", (l) => l.spot === "vs_4bet"),
+  post("4bet-pots", "4-bet pots", 0.35, "Big pots", 1, "Close to all-in already. Every street, both sides.", { street: [1, 1, 2, 3], facing: "any", pots: ["4-bet pot"] }),
+  pre("short", "Short stacks", 0.4, "40 and 20 bb deep: opens, defences and shoves.", (l) => !["squeeze", "vs_4bet", "vs_limp"].includes(l.spot), { stacks: [40, 20] }),
+];
+/** Drills that are easy to confuse; the mix likes to put them next to each other. */
+const ALIKE = [["open", "limpers", "blinds"], ["bb-defend", "vs-open", "squeeze"], ["vs-3bet", "vs-4bet"], ["cbet-ip", "cbet-oop", "3bet-pots"], ["vs-cbet", "vs-raise", "turn-defence"], ["turn-barrel", "turn-probe"], ["river-call", "river-bet"]];
+
+/** Does the solver take this flop the way the plan needs often enough? Judged from the overview in the index. */
+function played(plan, e, p) {
+  const [root, reply] = [e.root?.mix, e.reply?.mix];
+  if (!root || !reply) return true;
+  if (plan.quiet) return root[0] >= RARE && reply[0] >= RARE;
+  if (plan.barrel) return p ? root[0] >= RARE && Math.max(...reply.slice(1)) >= RARE : Math.max(...root.slice(1)) >= RARE;
+  return true;
+}
+/** Seats a postflop plan can use, from the flops in the library. */
+function sidesFor(plan, extra = () => true) {
+  const out = [];
+  for (const e of FLOPS) {
+    if (plan.pots && !plan.pots.includes(e.pot_type)) continue;
+    const agg = aggressor(e);
+    for (const p of [0, 1]) {
+      if (plan.side && plan.side !== (p ? "ip" : "oop")) continue;
+      if (plan.role && (agg === null || (plan.role === "agg") !== (agg === p))) continue;
+      if (played(plan, e, p) && extra(e, p)) out.push({ entry: e, p });
+    }
+  }
+  return out;
+}
+/** Stored flops need no solving, so spots on them can be dealt at any time. */
+const stored = (plan) => plan.street.every((s) => s === 1);
+// What the player waits for goes ahead of the queue; everything else takes its turn.
+const deal = (d, opt) => (stored(d.plan) ? postflopDeal(d, opt) : opt.now ? first(() => postflopDeal(d, opt)) : inLane(() => postflopDeal(d, opt)));
+for (const d of ALL) {
+  if (d.lines) d.make = (opt = {}) => preflopDeal(d, opt);
+  else {
+    d.sides = sidesFor(d.plan);
+    d.make = (opt = {}) => (d.sides.length ? deal(d, opt) : Promise.reject(new Error("The solved flops for this drill are not available yet.")));
+  }
+  d.quick = !!d.lines || stored(d.plan);
+  d.available = (d.lines || d.sides).length > 0;
+}
+/** Drills that can be played now. */
+export const DRILLS = ALL.filter((d) => d.available);
+
+/** Saved custom drills, newest first. */
+export const customDrills = () => store.all("meta").filter((m) => m.kind === "drill" && m.spec && m.id.startsWith("drill-"))
+  .sort((a, b) => (b.created || 0) - (a.created || 0)).map((m) => ({ ...customDrill(m.spec, m.id.slice(6)), by: m.by, uid: m.id.slice(6) }));
+
+/** A drill by id, also "custom-<uid>" for saved ones. Undefined when there is none. */
+export function drill(id) {
+  const d = ALL.find((x) => x.id === id);
+  if (d || !String(id).startsWith("custom-")) return d;
+  const m = store.get("meta", "drill-" + id.slice(7));
+  return m?.spec ? customDrill(m.spec, id.slice(7)) : undefined;
+}
+
+/* ---------- custom drills ---------- */
+
+export const SPEC_HELP = `A drill spec is JSON. Only name is required; omit what does not matter.
+name, blurb: short text.
+street: preflop, flop, turn or river.
+hero, villain: lists of seats UTG HJ CO BTN SB BB. hero is the player.
+Preflop only: spots: rfi, vs_open, vs_3bet, vs_4bet, squeeze, vs_limp, bvb. stacks: 10 to 200 bb, like [40,20].
+After the flop only: pot: raised, 3bet, 4bet, limped. texture: paired, monotone, two_tone, rainbow, ace_high, low, connected. facing: bet, check (no bet yet), raise, any.
+hands: ranges like "77-22", "A5s-A2s", "KQo", or groups: big pairs, middle pairs, small pairs, suited aces, offsuit aces, suited broadways, offsuit broadways, suited connectors; after the flop also strong made hands, top pairs, middle and small pairs, draws, hands that missed.
+difficulty: 1 easy, 2 normal, 3 close decisions.
+Example: {"name":"BB vs steals","street":"preflop","hero":["BB"],"villain":["CO","BTN"],"spots":["vs_open"]}`;
+
+const listOf = (v) => (given(v) ? (Array.isArray(v) ? v : String(v).split(",")).map((x) => (typeof x === "string" ? x.trim() : x)).filter(given) : []);
+const POTS = { raised: "raised pot", srp: "raised pot", single: "raised pot", singleraised: "raised pot", "3bet": "3-bet pot", "4bet": "4-bet pot", limped: "limped pot", limp: "limped pot" };
+const TEXTURES = {
+  paired: (r) => new Set(r).size < 3, monotone: (r, s) => s === 1, two_tone: (r, s) => s === 2, rainbow: (r, s) => s === 3,
+  ace_high: (r) => r[0] === 12, low: (r) => r[0] <= 7, connected: (r) => new Set(r).size === 3 && r[0] - r[2] <= 4,
+};
+const boardIs = (board, t) => {
+  const b = parse(board);
+  return TEXTURES[t](b.map(rank).sort((x, y) => y - x), new Set(b.map(suit)).size);
+};
+const PRE_GROUPS = ["big pairs", "middle pairs", "small pairs", "suited aces", "offsuit aces", "suited broadways", "offsuit broadways", "suited connectors", "offsuit connectors", "suited kings", "offsuit kings", "other suited hands", "other offsuit hands"];
+const POST_GROUPS = ["strong made hands", "top pairs and overpairs", "draws", "middle and small pairs", "hands that missed"];
+const [STRONG, TOP, DRAW, WEAK, MISS] = POST_GROUPS;
+const ALIAS = {
+  pairs: PRE_GROUPS.slice(0, 3), "pocket pairs": PRE_GROUPS.slice(0, 3), broadways: ["suited broadways", "offsuit broadways"], aces: ["suited aces", "offsuit aces"],
+  "top pairs": [TOP], "top pair": [TOP], overpairs: [TOP], "strong hands": [STRONG], "made hands": [STRONG, TOP], "middle pair": [WEAK], "weak pairs": [WEAK],
+  "flush draws": [DRAW], draw: [DRAW], bluffs: [MISS, DRAW], air: [MISS], "no pair": [MISS],
+};
+/** Hand words to a test on cards, or an error in words. */
+function handFilter(list) {
+  const groups = new Set();
+  const classes = new Set();
+  for (const raw of list) {
+    const t = String(raw).toLowerCase().replace(/_/g, " ").trim();
+    const g = Object.hasOwn(ALIAS, t) ? ALIAS[t] : [...PRE_GROUPS, ...POST_GROUPS].filter((x) => x === t);
+    if (g.length) g.forEach((x) => groups.add(x));
+    else try {
+      parseRange(String(raw)).forEach((w, k) => w > 0 && classes.add(k));
+    } catch {
+      return { error: `I do not know the hands "${raw}". Use hands like AKs, 77-22 or A5s-A2s, or a group: ${[...PRE_GROUPS.slice(0, 8), ...POST_GROUPS].join(", ")}.` };
+    }
+  }
+  const byStart = classes.size > 0 || PRE_GROUPS.some((g) => groups.has(g));
+  const byMade = POST_GROUPS.some((g) => groups.has(g));
+  const test = (c, board) => (!byStart || classes.has(classOf(...c)) || groups.has(handKind({ s: 0, c }))) && (!byMade || (board.length > 0 && groups.has(handKind({ s: 1, c, b: board }))));
+  return { test, byMade };
+}
+
+const specLines = (s) => LINES.filter((l) => (!s.spots || s.spots.includes(l.spot)) && (!s.hero || s.hero.includes(POS[l.hero])) && (!s.villain || (l.villain !== null && s.villain.includes(POS[l.villain]))));
+const specSides = (s) => sidesFor({ pots: s.pot?.map((x) => POTS[x]) }, (e, p) => (!s.hero || s.hero.includes(seatName(e, p))) && (!s.villain || s.villain.includes(seatName(e, 1 - p)))
+  && (!s.texture || s.texture.some((t) => boardIs(e.board, t))));
+
+/** Check a drill description and fill in what follows from it. `error` says in words what is wrong. */
+export function validateSpec(input) {
+  try {
+    return { ok: true, error: null, spec: checkSpec(input) };
+  } catch (e) {
+    return { ok: false, error: e.message, spec: null };
+  }
+}
+function checkSpec(input) {
+  const no = (t) => {
+    throw new Error(t);
+  };
+  if (!input || typeof input !== "object" || Array.isArray(input)) no("The drill must be an object with at least a name.");
+  const s = { name: String(input.name ?? "").trim().slice(0, 60) };
+  if (!s.name) no("Give the drill a name.");
+  if (given(input.blurb)) s.blurb = String(input.blurb).trim().slice(0, 200);
+  /** A list where every entry must be in `table` (or a list of allowed words). */
+  const words = (k, allowed, tidy, say) => {
+    const l = [...new Set(listOf(input[k]).map((x) => tidy(String(x))))];
+    const bad = l.find((x) => !allowed.includes(x));
+    if (bad !== undefined) no(`"${bad}" is not ${say}. Use ${allowed.join(", ")}.`);
+    return l;
+  };
+  const low = (x) => x.toLowerCase().replace(/[\s-]+/g, "_");
+  for (const k of ["hero", "villain"]) {
+    const l = words(k, POS, (x) => x.toUpperCase().replace(/^(BU|BUTTON)$/, "BTN").replace(/^(MP|LJ)$/, "HJ"), "a seat");
+    if (l.length) s[k] = l;
+  }
+  const spots = words("spots", Object.keys(SPOT_WORDS), low, "a preflop spot");
+  const pots = words("pot", ["raised", "3bet", "4bet", "limped"], (x) => {
+    const t = x.toLowerCase().replace(/[\s_-]+/g, "").replace(/pots?$/, "");
+    return Object.hasOwn(POTS, t) ? POTS[t].replace(" pot", "").replace("-", "") : x;
+  }, "a kind of pot");
+  const texture = words("texture", Object.keys(TEXTURES), low, "a board type");
+  const facing = given(input.facing) ? String(input.facing).toLowerCase() : null;
+  if (facing && !["bet", "check", "raise", "any"].includes(facing)) no("facing must be bet, check, raise or any.");
+  const hands = listOf(input.hands).map(String);
+  const hf = handFilter(hands);
+  if (hf.error) no(hf.error);
+  const street = given(input.street) ? String(input.street).toLowerCase() : spots.length ? "preflop" : pots.length || texture.length || facing || hf.byMade ? "flop" : "preflop";
+  if (!STREETS.some((x) => x.toLowerCase() === street)) no("The street must be preflop, flop, turn or river.");
+  s.street = street;
+  if (hands.length) s.hands = hands;
+  if (given(input.difficulty)) {
+    s.difficulty = Math.round(+input.difficulty);
+    if (!(s.difficulty >= 1 && s.difficulty <= 3)) no("The difficulty must be 1, 2 or 3.");
+  }
+  const stacks = [...new Set(listOf(input.stacks).map(Number))];
+  if (street === "preflop") {
+    if (hf.byMade) no("Draws and made hands only exist after the flop. Pick starting hands, or choose the flop, turn or river.");
+    if (pots.length || texture.length) no("Pot types and boards only apply after the flop. Choose the flop, turn or river, or leave them out.");
+    if (spots.length) s.spots = spots;
+    if (stacks.some((x) => !(x >= 10 && x <= 200))) no("Stacks must be between 10 and 200 bb.");
+    if (stacks.length) s.stacks = stacks;
+    if (!specLines(s).length) {
+      const what = (s.spots || Object.keys(SPOT_WORDS)).map((x) => SPOT_WORDS[x]).join(" or ");
+      no(`No hand has ${s.hero ? s.hero.join(" or ") : "anyone"} ${what}${s.villain ? ` against ${s.villain.join(" or ")}` : ""}. Before the flop the seats act in the order ${POS.join(", ")}.`);
+    }
+    return s;
+  }
+  if (spots.length) no("Preflop spots cannot be combined with a later street. Use pot, texture and facing instead.");
+  if (stacks.some((x) => x !== 100)) no("After the flop every solved hand starts with 100 bb, so other stacks are not available.");
+  if (pots.length) s.pot = pots;
+  if (texture.length) s.texture = texture;
+  if (facing) s.facing = facing;
+  if (!FLOPS.length) no("The solved flops could not be loaded, so only preflop drills work right now.");
+  if (!specSides(s).length) {
+    if (texture.length && specSides({ ...s, texture: undefined }).length) no(`No solved flop for that is ${texture.join(" or ").replace(/_/g, " ")}. Drop or change the board type.`);
+    no(`There are no solved flops for those seats and pots. Available: ${[...new Set(FLOPS.map((e) => `${e.who} (${e.pot_type})`))].join(", ")}.`);
+  }
+  return s;
+}
+
+/** A drill from a description (see SPEC_HELP). Throws the reason when it cannot work. */
+export function customDrill(input, uid) {
+  const v = validateSpec(input);
+  const id = "custom-" + (uid || "new");
+  const base = { id, group: "Your drills", custom: true, weight: 0, name: String(input?.name || "Custom drill"), blurb: String(input?.blurb || "") };
+  if (!v.ok) {
+    if (!uid) throw new Error(v.error);
+    // A saved drill stays listed even when its flops are gone; playing it says why it cannot start.
+    return { ...base, spec: input, street: 0, available: false, error: v.error, make: () => Promise.reject(new Error(v.error)) };
+  }
+  const s = v.spec;
+  const hands = s.hands && handFilter(s.hands).test;
+  const street = STREETS.findIndex((x) => x.toLowerCase() === s.street);
+  const lv = (opt) => ({ ...opt, level: s.difficulty || opt.level });
+  const all = { ...base, name: s.name, spec: s, street, blurb: s.blurb || describe(s), available: true };
+  if (!street) {
+    const d = { id, lines: specLines(s), stacks: s.stacks || [100], hands };
+    return { ...all, make: (opt = {}) => preflopDeal(d, lv(opt)) };
+  }
+  const d = { id, plan: { street: [street], facing: s.facing || "any" }, sides: specSides(s), hands };
+  return { ...all, make: (opt = {}) => deal(d, lv(opt)) };
+}
+function describe(s) {
+  const who = `${s.hero ? s.hero.join(", ") : "Any seat"}${s.villain ? " against " + s.villain.join(", ") : ""}`;
+  const what = s.street === "preflop" ? (s.spots ? s.spots.map((x) => SPOT_WORDS[x]).join(", ") : "any preflop spot")
+    : `${s.street}${s.facing === "bet" ? " facing a bet" : s.facing === "raise" ? " facing a raise" : ""}${s.pot ? ", " + s.pot.map((x) => x.replace("bet", "-bet")).join(" or ") + " pots" : ""}${s.texture ? ", " + s.texture.join(" or ").replace(/_/g, " ") + " boards" : ""}`;
+  return `${who}: ${what}${s.stacks ? `, ${s.stacks.join(" and ")} bb` : ""}${s.hands ? ", with " + s.hands.join(", ") : ""}.`;
+}
+
+/* ---------- old hands and look-alikes ---------- */
+
+/** Rebuild the decision behind a stored answer from its key and cards. */
+export async function replay(a, how = {}) {
+  const [id, path, size] = String(a?.k || "").split("|");
+  const cards = a?.c;
+  if (!Array.isArray(cards) || cards.length !== 2) throw new Error("This hand was saved without its cards.");
+  if (id === "pf") {
+    const line = path ? path.split(" ") : [];
+    const stack = +size || 100;
+    const pf = await preflop(line, optOf(stack));
+    const d = pf.over ? null : preflopSpot(pf, line, stack, cards, a.d);
+    if (!d) throw new Error("The solver has no answer for this hand any more.");
+    return d;
+  }
+  const entry = FLOPS.find((e) => e.id === id);
+  if (!entry) throw new Error("The flop of this hand is no longer in the library.");
+  const steps = (path || "").split(".").filter(Boolean).map((s) => (/^\d+$/.test(s) ? +s : s));
+  const p = entry.seats.findIndex((s) => SEATS[6][s] === a.p);
+  const run = async (now) => {
+    const w = { ...how, now };
+    // Who acts is known from the stored seat, or failing that from the walk itself.
+    const side = p >= 0 ? p : (await walk(entry, steps, 0, null, w)).node.player;
+    return postDecision(entry, steps, cards, await walk(entry, steps, side, combo(...cards), w), { drill: a.d });
+  };
+  return how.background ? inLane(() => run(false)) : first(() => run(true));
+}
+/** The document id under `cards` for a missed spot. Suits do not matter before the flop. */
+export const cardId = (a) => `${a.k}-${a.s ? cardsText(a.c) : className(classOf(...a.c))}`.replace(/\./g, "p").replace(/[^A-Za-z0-9_-]+/g, "_").slice(0, 120);
+
+/**
+ * A new spot built on the same idea as a stored answer: the same line with new suits or a neighbouring hand,
+ * or the same matchup and kind of hand on another board. Falls back to the very same hand.
+ */
+export async function similar(a, opt = {}) {
+  try {
+    if (String(a.k).startsWith("pf|")) {
+      const was = await replay(a);
+      const pf = was.view;
+      const reach = pf.seats[pf.seat].reach;
+      const k = classOf(...a.c);
+      const want = KIND(was.acts[was.freq.indexOf(Math.max(...was.freq))]);
+      const [r, c] = [Math.floor(k / 13), k % 13];
+      const w = pf.grid.map((q, x) => {
+        const [r2, c2] = [Math.floor(x / 13), x % 13];
+        const far = Math.abs(r - r2) + Math.abs(c - c2);
+        const fr = far <= 2 && Math.sign(r - c) === Math.sign(r2 - c2) && reach[x] >= 0.03 && gridFreq(pf, x);
+        if (!fr || KIND(was.acts[fr.indexOf(Math.max(...fr))]) !== want || opt.avoid?.has(`${was.key}:${className(x)}`)) return 0;
+        return x === k ? 1.2 : 1 / far;
+      });
+      if (!sum(w)) return was;
+      const seen = combo(...a.c);
+      const cs = classCombos(draw(w)).filter((x) => x !== seen);
+      return preflopSpot(pf, was.line, was.stackSize, [...COMBOS[pick(cs)]].reverse(), a.d) || was;
+    }
+    const id = a.k.split("|")[0];
+    const from = FLOPS.find((e) => e.id === id);
+    const p = from ? from.seats.findIndex((s) => SEATS[6][s] === a.p) : -1;
+    if (p < 0) throw new Error("gone");
+    const look = Object.keys(TEXTURES).filter((t) => boardIs(from.board, t));
+    const alike = (e) => look.filter((t) => boardIs(e.board, t)).length;
+    const same = FLOPS.filter((e) => e.match === from.match);
+    const best = same.filter((e) => e.id !== id && alike(e) === Math.max(...same.filter((x) => x.id !== id).map(alike)));
+    const kind = handKind(a);
+    const facing = a.d === "vs-raise" ? "raise" : a.acts.some((x) => x[0] === "f") ? "bet" : "check";
+    return await deal({ id: a.d, plan: { street: [a.s], facing }, sides: [...best, from].map((entry) => ({ entry, p })), hands: (c, b) => handKind({ s: 1, c, b }) === kind }, opt);
+  } catch (e) {
+    if (opt.signal?.aborted) throw e;
+    return replay(a, { background: !opt.now, signal: opt.signal });
+  }
+}
+
+/* ---------- a whole hand against the solver ---------- */
+
+/**
+ * Start a hand on a random solved flop. Returns {entry, hero (0 or 1), state, act(i, onProgress), stop()}.
+ *   state while the player is to act: {decision}
+ *   state at the end: {over: "fold"|"showdown", won 0..1, pot, net, villain: [cards], seat, board, stacks, trail}
+ */
+export async function fullHand(opt = {}) {
+  const fresh = FLOPS.filter((e) => !opt.flops?.includes(e.id));
+  const pool = fresh.length ? fresh : FLOPS;
+  if (!pool.length) throw new Error("The solved flops could not be loaded. Preflop drills still work.");
+  // A matchup first, then one of its flops.
+  const match = pick([...new Set(pool.map((e) => e.match))]);
+  const entry = opt.entry || pick(pool.filter((e) => e.match === match));
+  const p = opt.hero ?? Math.round(Math.random());
+  const tree = await openFlop(entry.id);
+  const root = await solved(tree, [], { now: true });
+  const hc = draw(Array.from(root.reach[p], (w, c) => (COMBOS[c].some((x) => root.board.includes(x)) ? 0 : w)));
+  const mine = [...COMBOS[hc]].reverse();
+  const dead = [...root.board, ...mine];
+  const vc = draw(Array.from(root.reach[1 - p], (w, c) => (COMBOS[c].some((x) => dead.includes(x)) ? 0 : w)));
+  const theirs = [...COMBOS[vc]].reverse();
+  const deck = tree.deck([...dead, ...theirs]);
+  const turn = pick(deck);
+  const run = [turn, pick(deck.filter((c) => c !== turn))];
+  const rolls = Array.from({ length: 40 }, () => Math.random());
+  const abort = new AbortController();
+
+  const finish = async (n, i, trail) => {
+    const m = n.after(i);
+    const back = m.bets.map((b, q) => Math.max(0, b - m.bets[1 - q]));
+    const pot = m.pot - sum(back);
+    const folded = n.acts[i].t === "f";
+    const board = folded ? n.board : [...n.board, ...run.slice(n.board.length - 3)];
+    const won = folded ? +(n.player !== p) : (await equity({ a: [[hc, 1]], b: [[vc, 1]], board: board.map(name).join("") })).equity;
+    const stacks = m.stacks.map((x, q) => x + back[q]);
+    return { over: folded ? "fold" : "showdown", won, pot, net: won * pot - (100 - stacks[p]), villain: theirs, seat: entry.seats[1 - p], board, stacks, trail: [...trail, { street: n.street, p: n.player, a: n.acts[i], pot: n.pot, i }] };
+  };
+  /** Play on from an action until it is the hero's turn or the hand ends. */
+  const onward = async (steps, i, w, how) => {
+    for (;;) {
+      if (i !== null) {
+        const next = w.node.next(i);
+        if (next === "fold" || next === "show") return finish(w.node, i, w.trail);
+        steps = [...steps, i, ...(next === "card" ? [name(run[w.node.street - 1])] : [])];
+      }
+      w = await walk(entry, steps, p, hc, how);
+      if (w.node.player === p) return { decision: await postDecision(entry, steps, mine, w, { drill: "full-hand" }), steps, w };
+      // The opponent leaves out lines the solver almost never takes, since its answers to them are poor.
+      const all = w.node.at(vc)?.freq || w.node.mix;
+      const kept = all.map((x, k) => (w.node.mix[k] < RARE ? 0 : x));
+      const q = sum(kept) > 0 ? kept : w.node.mix;
+      let t = rolls[steps.length % 40] * sum(q);
+      i = q.findIndex((x) => (t -= x) < 0);
+      if (i < 0) i = q.indexOf(Math.max(...q));
+    }
+  };
+  const hand = { entry, hero: p, state: null };
+  let ahead = null;
+  let think = null;
+  const prepare = () => {
+    ahead = null;
+    const at = hand.state;
+    if (!at.decision || abort.signal.aborted) return;
+    // While the player thinks, work out what follows their most likely choice.
+    const top = at.decision.freq.indexOf(Math.max(...at.decision.freq));
+    think = new AbortController();
+    const job = onward(at.steps, top, at.w, { signal: think.signal });
+    job.catch(() => {});
+    ahead = { i: top, job };
+  };
+  hand.act = async (i, onProgress) => {
+    const at = hand.state;
+    const fresh = () => first(() => onward(at.steps, i, at.w, { now: true, onProgress }));
+    if (ahead && ahead.i !== i) think.abort();
+    hand.state = await (ahead?.i === i ? ahead.job.catch(fresh) : fresh());
+    prepare();
+    return hand.state;
+  };
+  hand.stop = () => {
+    abort.abort();
+    think?.abort();
+  };
+  hand.state = await first(() => onward([], null, null, { now: true, onProgress: opt.onProgress }));
+  prepare();
+  return hand;
+}
+
+/* ---------- the adaptive mix ---------- */
+
+/** What the player needs, from the stored sessions and, when it is there, leaks.analyse(). */
+export function profile(sessions, found) {
+  const all = flatten(sessions).slice(-600);
+  const group = (key) => {
+    const m = {};
+    all.forEach((h, i) => {
+      const k = key(h);
+      if (k === undefined || k === null) return;
+      const w = 0.5 ** ((all.length - 1 - i) / 200); // the latest answers count most
+      const e = (m[k] ??= { n: 0, lost: 0 });
+      e.n += w;
+      e.lost += w * h.lost;
+    });
+    // A few imagined average answers keep small samples from swinging the mix.
+    for (const k in m) m[k].need = (m[k].lost + 4 * 0.18) / (m[k].n + 4);
+    return m;
+  };
+  const last = all.slice(-60);
+  const score = last.length ? 100 * (1 - sum(last.map((h) => h.lost)) / last.length) : null;
+  const tend = {};
+  for (const t of found?.tendencies || []) if (t.over) tend[t.id] = t.over;
+  const boost = {};
+  for (const l of found?.leaks || []) if (l.drill) boost[l.drill] = Math.max(boost[l.drill] || 0, Math.min(1, l.weight / 6));
+  return { hands: all.length, score, level: last.length < 15 ? 1.6 : score < 72 ? 1 : score < 88 ? 2 : 3, drills: group((h) => h.d), pos: group((h) => h.p), street: group((h) => h.s), tend, boost };
+}
+/** Pick the next drill: how often it comes up and how big the pot is, times how much the player gets wrong. */
+export function choose(pr, recent = [], from = DRILLS) {
+  const need = (g, k) => g[k]?.need ?? 0.18;
+  const last = recent[recent.length - 1];
+  const alike = ALIKE.filter((g) => g.includes(last)).flat();
+  return from[draw(from.map((d) => {
+    const again = last === d.id ? 0.15 : recent.slice(-3).includes(d.id) ? 0.5 : alike.includes(d.id) ? 1.8 : 1;
+    const unseen = (pr.drills[d.id]?.n || 0) > 8 ? 1 : 1.35;
+    // Even a drill with no mistakes keeps a small share, for variety.
+    return (d.weight || 0.5) * (0.06 + need(pr.drills, d.id)) * (0.6 + 2.2 * need(pr.street, d.street)) * (1 + 1.5 * (pr.boost[d.id] || 0)) * unseen * again;
+  }))];
+}
+/** The options for make() that fit this player. */
+export function tuned(pr, d) {
+  const pos = Object.fromEntries(POS.map((s) => [s, 0.5 + 2.8 * (pr.pos[s]?.need ?? 0.18)]));
+  const place = !d.street ? "pre" : d.plan?.facing === "check" ? "first" : "facing";
+  return { pos, level: pr.level, tend: Math.random() < 0.6 ? pr.tend[place] : undefined };
+}
+
+/* ---------- facts in words ---------- */
+
+const isNode = (v) => !!v && typeof v.at === "function";
+const pairs = (r) => {
+  const out = [];
+  r.forEach((w, c) => w > 0.002 && out.push([c, Math.min(1, Math.round(w * 1e3) / 1e3)]));
+  return out;
+};
+/** Shares of a range: two pair or better, top pair or overpair, draws, weaker pairs, nothing. */
+function makeup(reach, board) {
+  const m = { strong: 0, top: 0, pair: 0, draw: 0, air: 0 };
+  let tot = 0;
+  reach.forEach((w, c) => {
+    if (w < 0.002) return;
+    const r = read(COMBOS[c], board);
+    m[r.group >= 5 ? "strong" : r.group === 4 ? "top" : r.draws.some((x) => x.k !== "backdoor") ? "draw" : r.group >= 2 ? "pair" : "air"] += w;
+    tot += w;
+  });
+  for (const k in m) m[k] /= tot || 1;
+  return m;
+}
+/** Who the hero is up against, with their range: {name, reach (1326 or 169 weights)}, or null. */
+export function villainOf(d) {
+  const v = d.view;
+  if (isNode(v)) return { name: d.seats.find((s, i) => !s.folded && i !== d.hero.seat)?.name || "the opponent", reach: v.reach[1 - v.player] };
+  const log = v?.log || [];
+  const l = [...log].reverse().find((x) => isAggro(x.a) && x.seat !== d.hero.seat) || log.find((x) => x.a.t === "c" && x.seat !== d.hero.seat);
+  return l ? { name: d.seats[l.seat].name, reach: v.seats[l.seat].reach, raised: isAggro(l.a) } : null;
+}
+/**
+ * Equity of the hero's hand and whole range against the villain's range, kept on the decision as `eq`:
+ * {hand, range} or null when there is nobody to measure against.
+ */
+export async function rangeEquity(d) {
+  if (d.eq !== undefined) return d.eq;
+  const o = villainOf(d);
+  if (!o) return (d.eq = null);
+  const hc = combo(...d.hero.cards);
+  try {
+    if (!isNode(d.view)) return (d.eq = { hand: (await equity({ a: [[hc, 1]], b: Array.from(o.reach) })).equity, range: null });
+    const a = pairs(d.view.reach[d.view.player]);
+    if (!a.some(([c]) => c === hc)) a.push([hc, 0.003]);
+    const r = await equity({ a, b: pairs(o.reach), board: d.board.map(name).join(""), combos: true });
+    return (d.eq = { hand: r.combos.find(([c]) => c === hc)?.[1] ?? null, range: r.equity });
+  } catch {
+    return (d.eq = null);
+  }
+}
+
+const and = (a) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]);
+const label = (d, a) => actLabel(a, { pot: d.street ? d.pot : undefined });
+const mainOf = (q) => q.indexOf(Math.max(...q));
+/** Hands next to this one on the chart that mostly do something else: [{hand, act, freq}] */
+export function neighbours(d, most = 4) {
+  const k = classOf(...d.hero.cards);
+  const mine = KIND(d.acts[mainOf(d.freq)]);
+  const [r, c] = [Math.floor(k / 13), k % 13];
+  const out = [];
+  const byClass = isNode(d.view) ? new Map() : null;
+  if (byClass) for (const [x, h] of d.view.hands) {
+    const w = d.view.reach[d.view.player][x];
+    if (w < 0.02) continue;
+    const e = byClass.get(CLASS[x]) || h.freq.map(() => 0);
+    h.freq.forEach((y, i) => (e[i] += w * y));
+    byClass.set(CLASS[x], e);
+  }
+  for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) {
+    const [r2, c2] = [r + y, c + x];
+    // Stay with suited, offsuit or paired hands, whichever this one is.
+    if ((!x && !y) || r2 < 0 || c2 < 0 || r2 > 12 || c2 > 12 || Math.sign(r - c) !== Math.sign(r2 - c2)) continue;
+    const k2 = r2 * 13 + c2;
+    if (!byClass && (d.view.seats[d.view.seat].reach[k2] || 0) < 0.1) continue;
+    const q = byClass ? byClass.get(k2) : d.view.grid?.[k2];
+    const t = q ? sum(q) : 0;
+    if (t < 0.02) continue;
+    const m = mainOf(q);
+    if (KIND(d.acts[m]) !== mine && q[m] / t > 0.6) out.push({ hand: className(k2), act: d.acts[m], freq: q[m] / t, far: Math.abs(x) + Math.abs(y) });
+  }
+  return out.sort((a, b) => a.far - b.far || b.freq - a.freq).slice(0, most);
+}
+
+/** Pot odds, and the share of the range that must continue when facing a bet: {need, mdf} or null. */
+export function odds(d) {
+  if (!(d.toCall > 0) || !d.acts.some((a) => a.t === "c")) return null;
+  const before = d.pot - d.toCall;
+  // Only a plain first bet has a simple minimum defence: what is at risk is exactly the amount to call.
+  const bet = d.street && d.seats[d.hero.seat].bet < 0.01 && before > 0;
+  return { need: d.toCall / (d.pot + d.toCall), mdf: bet ? before / (before + d.toCall) : null };
+}
+
+/** Short computed facts about both ranges here. Average equity is included once rangeEquity() has run. */
+export function rangeSummary(d) {
+  const v = d?.view;
+  if (!v) return [];
+  const out = [];
+  const me = d.seats[d.hero.seat].name;
+  const o = villainOf(d);
+  const mix = isNode(v) ? v.mix : v.grid ? preflopMix(v).mix : null;
+  if (mix) out.push(`${me}'s whole range here: ${and(d.acts.map((a, i) => `${label(d, a).toLowerCase()} ${pct(mix[i], mix[i] > 0 && mix[i] < 0.1 ? 1 : 0)}`))}.`);
+  if (isNode(v)) {
+    if (d.eq?.range) out.push(`Average equity: ${me} ${pct(d.eq.range)}, ${o.name} ${pct(1 - d.eq.range)}.`);
+    const line = (n, m) => `${n}'s range: ${pct(m.strong)} two pair or better, ${pct(m.top)} top pair or overpair, ${pct(m.pair)} weaker pairs, ${d.street < 3 ? `${pct(m.draw)} draws, ` : ""}${pct(m.air)} nothing${d.street < 3 ? " yet" : ""}.`;
+    out.push(line(me, makeup(v.reach[v.player], d.board)), line(o.name, makeup(o.reach, d.board)));
+  } else {
+    const share = (r) => pct(sum(Array.from(r, (w, k) => w * classSize(k))) / 1326);
+    const mine = v.seats[v.seat].reach;
+    if (Math.min(...mine) < 0.99) out.push(`${me} gets here with ${share(mine)} of hands.`);
+    if (o) out.push(`${o.name} gets here with ${share(o.reach)} of hands.`);
+  }
+  const near = neighbours(d);
+  if (near.length) out.push(`Nearby hands that play differently: ${and(near.map((x) => `${x.hand} (${label(d, x.act).toLowerCase()} ${pct(x.freq)})`))}.`);
+  const q = odds(d);
+  if (q) out.push(`Calling ${bb(d.toCall)} to win ${bb(d.pot)} needs ${pct(q.need)} equity.${q.mdf !== null ? ` Continuing with ${pct(q.mdf)} of the range stops a bet with nothing from making money on its own.` : ""}`);
+  return out;
+}
+
+const ING = { f: "folding", x: "checking", c: "calling", b: "betting", r: "raising" };
+const VERB = { f: "folds", x: "checks", c: "calls", b: "bets", r: "raises" };
+/** "raises to 11", "bets 33%", "goes all-in" */
+const says = (d, a) => (a.allin ? "goes all-in" : a.t === "r" ? `raises to ${bb(a.to)}` : a.t === "b" ? `bets ${label(d, a).slice(4)}` : VERB[a.t]);
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+const two = (x) => (Math.abs(x) < 0.005 ? "0" : x.toFixed(2).replace("-", "\u2212"));
+
+/** What the solver does and one reason, only from numbers we have. Call rangeEquity(d) first for the equity. */
+export function explain(d, i) {
+  const top = mainOf(d.freq);
+  const best = d.acts[top];
+  const L = (a) => label(d, a).toLowerCase();
+  const o = villainOf(d);
+  const made = d.board.length ? read(d.proxy || d.hero.cards, d.board) : null;
+  const eq = d.eq?.hand ?? null;
+  const q = odds(d);
+  const out = [];
+  if (d.ev) {
+    const other = d.ev.map((e, j) => [e, j]).filter(([, j]) => KIND(d.acts[j]) !== KIND(best)).sort((a, b) => b[0] - a[0])[0];
+    const gap = other ? d.ev[top] - other[0] : null;
+    const same = ING[d.acts[i].t] === ING[best.t];
+    if (i !== top && d.ev[top] - d.ev[i] > 0.005 * Math.max(1, d.pot)) out.push(`${same ? cap(L(best)) : cap(ING[best.t])} is worth ${two(d.ev[top])} bb, ${same ? L(d.acts[i]) : ING[d.acts[i].t]} ${two(d.ev[i])}.`);
+    else if (gap !== null && gap < 0.005 * Math.max(1, d.pot)) out.push(`This is close: ${ING[best.t]} is worth ${two(d.ev[top])} bb and ${ING[d.acts[other[1]].t]} ${two(other[0])}.`);
+    else if (gap !== null) out.push(`${cap(ING[best.t])} is worth ${Math.abs(other[0]) < 0.005 ? `${two(gap)} bb` : `${two(d.ev[top])} bb, ${two(gap)}`} more than ${ING[d.acts[other[1]].t]}.`);
+  } else {
+    const run = d.freq.map((x, j) => [x, j]).filter(([x, j]) => x >= 0.1 && j !== top).sort((a, b) => b[0] - a[0])[0];
+    const hand = className(classOf(...d.hero.cards));
+    out.push(run ? `The solver mixes with ${hand}: ${L(best)} ${pct(d.freq[top])}, ${L(d.acts[run[1]])} ${pct(run[0])}.` : `The solver ${says(d, best)} with ${hand} ${d.freq[top] > 0.985 ? "every time" : pct(d.freq[top]) + " of the time"}.`);
+  }
+  if (made) {
+    const have = `You have ${made.label}`;
+    if (eq === null) out.push(have + ".");
+    else out.push(`${have}, with ${pct(eq)} equity against ${o.name}'s range${q ? `. A call needs ${pct(q.need)}` : d.eq.range ? `; your whole range has ${pct(d.eq.range)}` : ""}.`);
+  } else if (q && o?.raised && eq !== null) {
+    out.push(`It has ${pct(eq)} equity against ${o.name}'s range and a call needs ${pct(q.need)}${eq > q.need + 0.01 && best.t === "f" ? ", but with betting still to come it will not win its full share" : ""}.`);
+  }
+  return out;
+}
+
+/** What would change the answer: another bet size when the solver has one, or else a nearby hand. */
+export async function flips(d) {
+  const mine = KIND(d.acts[mainOf(d.freq)]);
+  const last = d.trail?.[d.trail.length - 1];
+  const o = villainOf(d);
+  if (last?.a && isAggro(last.a) && d.steps?.length && !d.proxy) {
+    const up = d.steps.slice(0, -1);
+    try {
+      const before = d.tree.has(up) && (await d.tree.node(up));
+      for (let i = 0; before && i < before.acts.length; i++) {
+        if (i === last.i || !isAggro(before.acts[i]) || !d.tree.has([...up, i])) continue;
+        const n = await d.tree.node([...up, i]);
+        const h = n.at(combo(...d.hero.cards));
+        if (!h || before.mix[i] < 0.01) continue;
+        const m = mainOf(h.freq);
+        if (KIND(n.acts[m]) !== mine && h.freq[m] > 0.6) return `Against ${o.name} ${last.a.t === "b" ? "betting " + actLabel(before.acts[i], { pot: before.pot }).replace(/^Bet /, "").toLowerCase() : "raising to " + bb(before.acts[i].to)} instead, this hand mostly ${VERB[n.acts[m].t]}.`;
+      }
+    } catch { /* the neighbours below still say something */ }
+  }
+  const near = neighbours(d, 2);
+  if (!near.length) return null;
+  return near.length === 2 && near[0].act.t === near[1].act.t ? `${near[0].hand} and ${near[1].hand} would mostly be a ${KIND(near[0].act) === "raise" && near[0].act.t === "b" ? "bet" : KIND(near[0].act)} here.` : `${near[0].hand} would mostly be a ${near[0].act.t === "b" ? "bet" : KIND(near[0].act)} here.`;
+}

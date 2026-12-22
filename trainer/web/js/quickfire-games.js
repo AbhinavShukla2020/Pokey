@@ -347,7 +347,7 @@ async function oddsGame(level, env) {
     return {
       ...base, ...percentChoices(rng, m, [n, b, 1 - n, m / 2], gap), ask: "How much of your range must continue?", note: `The pot is ${bb(pot)} bb. They bet ${bb(bet)} bb. Defend just enough that bluffing any two cards does not profit (MDF).`,
       why: `Minimum defence = pot / (pot + bet) = ${bb(pot)} / ${bb(pot + bet)} = ${p1(m * 100)}.`,
-      tip: `It is what is left after the break-even bluff frequency: 100% − ${p1(b * 100)}. The bet is ${size}.`, exact: m,
+      tip: `It is what is left after the break-even bluff frequency: 100% − ${p1(b * 100)}. The bet is ${size}. A guide for rivers: flop bluffs have equity, so folding more there can be right.`, exact: m,
     };
   }
   if (kind === "bluff") {

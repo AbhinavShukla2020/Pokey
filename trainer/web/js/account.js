@@ -111,9 +111,10 @@ function leaving(view) {
       const r = await store.signOut({ force });
       if (r.ok) return toast("Signed out");
       fill(box,
-        h("p", `${s(r.left, "change")} ${r.left === 1 ? "has" : "have"} not reached your account. If you sign out now, ${r.left === 1 ? "it is" : "they are"} deleted from this device and lost.`),
+        r.only && h("p", "This removes the history on this device. What reached your account comes back when you sign in to it again. If the server has lost that account, this copy is the only one."),
+        r.left > 0 && h("p", `${s(r.left, "change")} ${r.left === 1 ? "has" : "have"} not reached your account. If you sign out now, ${r.left === 1 ? "it is" : "they are"} deleted from this device and lost.`),
         store.status.problem && h("p.warn", store.status.problem),
-        h("div.wrap", h("button.btn.main", { type: "button", onclick: back }, "Stay signed in"), h("button.btn", { type: "button", style: RED, onclick: () => go(true) }, `Sign out and lose ${r.left === 1 ? "it" : "them"}`)));
+        h("div.wrap", h("button.btn.main", { type: "button", onclick: back }, r.only ? "Keep it" : "Stay signed in"), h("button.btn", { type: "button", style: RED, onclick: () => go(true) }, r.only ? "Remove it" : `Sign out and lose ${r.left === 1 ? "it" : "them"}`)));
     } catch (e) {
       fill(box, h("p.bad", { role: "alert" }, `You are still signed in. ${e.message}`), h("div.wrap", h("button.btn", { type: "button", onclick: back }, "Back")));
     }
