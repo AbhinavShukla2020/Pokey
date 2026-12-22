@@ -249,6 +249,35 @@ test("preflop decisions follow the charts, and odd ones are left ungraded", asyn
   assert.equal((await open("AsAh", "r40", 4000)).state, "none");
 });
 
+test("a raise far from the charts' size grades the choice to raise; after a huge open only clear folds are graded", async () => {
+  const pf = async (line, opt) => call({ op: "preflop", line, ...opt });
+  const spot = async (before, seat, cards, word) => {
+    const holes = Array.from({ length: 6 }, () => [null, null]);
+    holes[seat] = parse(cards);
+    const h = deal(Array(6).fill(15000), { deck: stacked(holes, []) });
+    before.forEach((a) => act(h, a));
+    const g = table(h, seat);
+    const x = bot.note(g, word);
+    act(h, word.length > 1 ? { to: Math.round(parseFloat(word.slice(1)) * 100) } : word);
+    return bot.gradePreflop(g, x, pf);
+  };
+  // $15 at $1/$2, as an open: the big chart raises to about 4.
+  const open = await spot(["f"], 3, "AsAh", "r7.5");
+  assert.equal(open.state, "graded", open.why);
+  assert.equal(open.grade, "best");
+  assert.match(open.why, /raise to 7\.5 bb was graded as 4\.\d bb.*choice to raise, not the size/);
+  assert.ok(["mistake", "blunder", "inaccuracy"].includes((await spot(["f"], 3, "7s2h", "r7.5")).grade));
+  // The same money from somebody else.
+  const fold = await spot(["f", { to: 750 }, "f"], 5, "7s2h", "f");
+  assert.equal(fold.grade, "best", fold.why);
+  assert.ok(["mistake", "blunder"].includes((await spot(["f", { to: 750 }, "f"], 5, "7s2h", "c")).grade));
+  const call99 = await spot(["f", { to: 1200 }, "f"], 5, "QsJs", "c");
+  assert.ok(call99.state === "none" ? /much bigger/.test(call99.why) : call99.d.freq[0] >= 0.85);
+  const aces = await spot(["f", { to: 1200 }, "f"], 5, "AsAh", "f");
+  assert.equal(aces.state, "none");
+  assert.match(aces.why, /much bigger/);
+});
+
 test("a hand saved as JSON carries on exactly where it was", () => {
   const r = seeded(9);
   for (let k = 0; k < 300; k++) {
