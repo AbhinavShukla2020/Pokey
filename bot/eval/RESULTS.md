@@ -70,6 +70,9 @@ Budgets are processor seconds: ten cores for 3 s are 30.
 - The solver's own estimate, `gain`, now sees every hand on the next street and agrees with the exact figure to within about
   0.2% on turns. The older one grouped hands as the solver does and read about ten times too low.
 - On flops `gain` still groups hands on the river, so there it reads too low.
+- **Multiway flops are much less accurate.** After 300 processor seconds (30 s on ten cores) the worst-off player could
+  still win 23% and 30% of the pot in two spots, judged on only 2 of 49 turn cards, which overstates it. About a fifth
+  to a third of that comes from flop play alone. The bot solves the turn again when it comes.
 
 ## How exploitable is the pre-trained strategy?
 
