@@ -9,13 +9,13 @@
 // Whatever none of them can answer stays open and says why. No page in here; tests pass in their own `call`.
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, className, classOf, combo, names as cardNames, name as cardName, prettyAll, read, texture } from "./cards.js";
-import { GRADES, SEATS, STREETS, actLabel, grade, isAggro } from "./model.js";
+import { GRADES, SEATS, STREETS, actLabel, grade, isAggro, price } from "./model.js";
 import { inBB, publicLog, token } from "./dealer.js";
 import { closest, gradeFlop, gradePreflop, libraryRanges, matchFlop, note, walkFlop } from "./playbot.js";
 import { nearest, sizesOf } from "./hhparse.js";
 import { rangeMakeup } from "./tutor-facts.js";
 import { manyway } from "./tutor-why.js";
-import { preflop as askChart, start } from "./engine.js";
+import { preflop as askChart, sizeDoubt, start } from "./engine.js";
 import { NodeView, Tree, libraryIndex, openFlop } from "./tree.js";
 import { actions, follow, money, says, stakesOf } from "./hand.js";
 
@@ -115,7 +115,7 @@ export class HandSolve {
     d.title = this.title(x);
     d.drill = "hand";
     const i = chosen >= 0 ? chosen : null;
-    Object.assign(x, { state: "done", from, d, chosen: i, g: i === null ? null : grade(d, i), ...extra });
+    Object.assign(x, { state: "done", from, d, rough: !!this.guess && x.street > 0, chosen: i, g: i === null ? null : grade(d, i), ...extra });
     this.tell();
   }
   title(x) {
@@ -149,7 +149,9 @@ export class HandSolve {
         const d = x.n.d;
         if (even && hand.stacks[0] !== 100) d.key += "|" + hand.stacks[0];
         if (!even || hand.n !== 6) delete d.line, (d.key = "hand|" + x.at);
-        this.done(x, d, x.n.i, "chart", { why: x.n.why });
+        const doubt = await sizeDoubt(x.n.line, { stacks: hand.stacks }, this.chart).catch(() => null);
+        if (doubt) Object.assign(d, { doubt: doubt.text, lean: doubt.lean });
+        this.done(x, d, x.n.i, "chart", { why: [x.n.why, doubt?.text].filter(Boolean).join(" ") });
       }
       if (this.gone) return;
     }
@@ -232,7 +234,7 @@ export class HandSolve {
     const node = async (path) => {
       for (let go = 0; ; go++) {
         try {
-          return await tree.node(path, (p) => p.exploit !== undefined && this.say(`Solving the ${STREETS[Math.min(3, path.filter((x) => typeof x === "string").length + from)].toLowerCase()}, ${Math.round((p.ms || 0) / 1000)} s`));
+          return await tree.node(path, (p) => p.exploit !== undefined && this.say(`Solving the ${STREETS[Math.min(3, path.filter((x) => typeof x === "string").length + from)].toLowerCase()}, ${Math.round((p.ms || 0) / 1000)} s${from === 1 && !path.some((x) => typeof x === "string") ? " of up to a minute" : ""}`));
         } catch (e) {
           // Practice or Study needed the solver for a moment.
           if (!/stopped/.test(e.message) || go > 12 || this.gone) throw e;
@@ -301,7 +303,7 @@ export class HandSolve {
     const foes = step.seats.map((q, i) => ({ ...q, i })).filter((q) => !q.folded && q.i !== hand.hero);
     const lists = foes.map((q) => [...r[q.i]].map((w, c) => [c, w]).filter(([c, w]) => w > 0.002 && !COMBOS[c].some((y) => dead.includes(y))));
     const equity = lists.every((l) => l.length) ? manyway(hand.cards, lists, step.board, 6000) : null;
-    const need = step.toCall > 0 ? step.toCall / (step.pot + step.toCall) : null;
+    const need = step.toCall > 0 ? price(step).need : null;
     const fold = list.find(([t]) => t === "f")?.[1] / total || 0;
     const doubt = fold > 0.5 && equity !== null && need !== null && equity > need + 0.05;
     const holds = foes.map((q) => `${SEATS[this.hand.n][this.small.keep[q.i]]}: ${rangeMakeup(r[q.i], step.board).list.filter((m) => m.share > 0.06).slice(0, 5).map((m) => `${m.cat} ${pct(m.share)} (${m.eg.split(" ").slice(0, 3).join(" ")})`).join(", ")}`);
@@ -314,6 +316,10 @@ export class HandSolve {
 
 /** How far an answer can be trusted, in one short sentence for the player. */
 export function howSure(x, hand) {
+  const said = exactness(x);
+  return x.rough ? `${said} The charts do not cover how this hand began, so the ranges it starts from are rougher than usual.` : said;
+}
+function exactness(x) {
   if (x.state === "wait") return "Not solved yet.";
   if (x.state === "none") return x.why;
   if (x.from === "chart") return "From the preflop charts. They come from self-play, so read 60% as mostly.";
@@ -366,8 +372,8 @@ export function handFacts(hand, solve, { focus = null, short = false } = {}) {
   solve.spots.forEach((x) => {
     const s = x.step;
     const r = s.board.length ? `, holding ${read(hand.cards, s.board).label} on ${prettyAll(s.board)} (${texture(s.board).join(", ")})` : "";
-    const price = s.toCall > 0 ? ` ${both(s.toCall)} to call, which needs ${pct(s.toCall / (s.pot + s.toCall))} equity on its own.` : "";
-    let line = `Decision at action ${x.at + 1}, ${STREETS[x.street].toLowerCase()}${r}: pot ${both(s.pot)}.${price} The player ${says(hand, s.act)}.`;
+    const cost = s.toCall > 0 ? ` ${both(s.toCall)} to call, which needs ${pct(price(s).need)} equity on its own.` : "";
+    let line = `Decision at action ${x.at + 1}, ${STREETS[x.street].toLowerCase()}${r}: pot ${both(s.pot)}.${cost} The player ${says(hand, s.act)}.`;
     if (x.state === "done") {
       line += ` ${unsure(x) ? "Estimated" : "Solver"} play for this exact hand: ${x.d.acts.map((a, i) => `${optionWord(hand, a)} ${pct(x.d.freq[i])}${x.d.ev ? ` (EV ${x.d.ev[i].toFixed(2)} bb)` : ""}`).join(", ")}.`;
       if (x.g && !unsure(x)) line += ` Grade: ${GRADES[x.g.grade].label}${x.g.loss ? `, ${x.g.loss.toFixed(2)} bb lost` : ""}.`;

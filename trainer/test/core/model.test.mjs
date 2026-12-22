@@ -33,6 +33,26 @@ test("grades: ties, mixes and noise are never held against the player", () => {
   assert.equal(g([0, 1], [-1, -1.02], 0).grade, "good", "negative values");
 });
 
+test("grades: never finer than the solution, and close choices say so", () => {
+  const d = (loss, exploit, freq = [1, 0]) => ({ freq, ev: [5, 5 - loss], pot: 10, street: 1, view: { exploit } });
+  assert.equal(M.grade(d(0.15, 0.002), 1).grade, "inaccuracy");
+  assert.equal(M.grade(d(0.15, 0.02), 1).grade, "good", "1.5% of the pot means nothing at 2% accuracy");
+  assert.equal(M.grade(d(0.35, 0.02), 1).grade, "inaccuracy");
+  assert.equal(M.grade(d(3, 0.02), 1).grade, "blunder");
+  assert.deepEqual([0, 1].map((i) => M.grade(d(0.03, 0), i).close), [true, true]);
+  assert.deepEqual([0, 1].map((i) => M.grade(d(1, 0), i).close), [undefined, undefined]);
+  assert.equal(M.grade({ freq: [0.6, 0.4], ev: null, pot: 4, street: 0 }, 1).close, true);
+  assert.equal(M.attempt({ ...d(0.15, 0.02), acts: [{ t: "x" }, { t: "b", to: 3 }], hero: { seat: 0, cards: [1, 2] }, seats: [{ name: "BB" }], board: [3, 7, 11] }, 1).ac, 0.02);
+});
+
+test("grades without sizes: the kind of action decides", () => {
+  const d = { acts: [{ t: "x" }, { t: "b", to: 3 }, { t: "b", to: 7 }], freq: [0.4, 0.05, 0.55], ev: [2, 1, 3], pot: 10, street: 1 };
+  assert.deepEqual(M.byKind(d).map((x) => [x.kind, x.all, x.i]), [["check", [0], 0], ["raise", [1, 2], 2]]);
+  assert.equal(M.grade(d, 1).score, 0);
+  assert.equal(M.grade(d, 1, { simple: true }).grade, "best");
+  assert.equal(M.grade({ ...d, freq: [0.02, 0.05, 0.93] }, 0, { simple: true }).grade, "blunder");
+});
+
 test("grades: tiny pots are not blown up", () => {
   assert.equal(g([1, 0], [0.1, 0.05], 1, 0.2).share, 0.05);
   assert.equal(g([1, 0], [0.1, 0.02], 1, 1.5, 0).share, 0.08 / 5, "before the flop, against 5 bb at least");
@@ -173,4 +193,25 @@ test("table: the player at the bottom, the next seat to act on their left", () =
   assert.deepEqual(el.all("bet").map((b) => b.textContent), ["0.5", "1", "2.5"]);
   assert.match(el.all("pot")[0].textContent, /^Pot 4$/);
   assert.equal(CLASS.length, 1326);
+});
+
+test("the price of a call leaves out what the caller cannot win", () => {
+  const seat = (stack, bet, hero) => ({ stack, bet, hero });
+  // 20 in the middle, a bet of 60, and 30 behind: 30 wins 50, not 80.
+  const short = { pot: 80, toCall: 30, seats: [seat(30, 0, true), seat(40, 60)], hero: { seat: 0 } };
+  assert.equal(M.price(short).win, 50);
+  assert.equal(M.price(short).need, 0.375);
+  // The same with a side pot between two others.
+  const side = { pot: 140, toCall: 30, seats: [seat(30, 0, true), seat(40, 60), seat(0, 60)], hero: { seat: 0 } };
+  assert.equal(M.price(side).win, 80);
+  // With enough behind nothing changes, and money already put in on this street counts.
+  assert.equal(M.price({ pot: 21, toCall: 7, seats: [seat(90, 3, true), seat(90, 10)], hero: { seat: 0 } }).need, 0.25);
+  assert.equal(M.price({ pot: 9, toCall: 0, seats: [seat(9, 0, true), seat(9, 0)], hero: { seat: 0 } }).need, 0);
+});
+test("a loss is measured against what the player can win, not against chips above their stack", () => {
+  const seat = (stack, bet) => ({ stack, bet, folded: false });
+  // 10 bb in the middle, an all-in of 100 against 10 bb behind: 20 bb can be won, not 110.
+  const d = { street: 3, pot: 110, toCall: 10, hero: { seat: 0 }, seats: [seat(10, 0), seat(0, 100)], freq: [0, 1], ev: [0, 2], acts: [{ t: "f" }, { t: "c" }] };
+  assert.equal(M.grade(d, 0).share, 0.1);
+  assert.equal(M.grade(d, 0).grade, "blunder");
 });

@@ -1,0 +1,126 @@
+// What comes first. Home, Practice, Learn, Tutor and Progress all tell the player what to do next, so they all ask here.
+//
+// The order, decided once:
+//   1. First visit: a two-minute check, which can be skipped.
+//   2. Today's session until it is done. Missed hands that are due and the week's focus are already mixed into it.
+//   3. The next open step of this week's plan. The plan has the one focus of the week; a goal the player sets in Progress becomes it.
+//   4. The course, then endless practice, for as long as there is time.
+// A lesson to read next is the plan's own if it has one, else the course in its order. Nothing here touches the page.
+import { day, sum } from "./util.js";
+import * as store from "./store.js";
+import { LESSONS, lesson } from "./lessons.js";
+import { topic } from "./tutor-topics.js";
+import { SIZE } from "./daily.js";
+import { direction } from "./skills.js";
+import { flatten } from "./leaks.js";
+
+/* ---------- today's session ---------- */
+
+/** {state: "waiting" | "begun" | "done", size, done, left, right, why, work} for today, without making a plan. */
+export function session() {
+  const d = store.get("meta", "daily");
+  if (d?.day !== day() || !Array.isArray(d.todo)) return { state: "waiting", size: SIZE, done: 0, left: SIZE, right: 0, why: [], work: null };
+  const left = d.todo.length;
+  return { state: !left ? "done" : d.done ? "begun" : "waiting", size: d.size || left, done: d.done || 0, left, right: d.right || 0, why: d.why || [], work: d.work || null };
+}
+
+/* ---------- the week's focus ---------- */
+
+const kept = () => {
+  const p = store.get("meta", "plan")?.plan;
+  return p && topic(p.topic) && Array.isArray(p.steps) ? p : null;
+};
+/** The one thing the player is working on this week: {id, name, title, why, drill, lesson} or null while there is no plan. */
+export function focus() {
+  const p = kept();
+  if (!p) return null;
+  const t = topic(p.topic);
+  return { id: t.id, name: t.name, title: p.title, why: p.why, drill: p.steps.find((s) => s.kind === "drill")?.drill || t.drills[0], drills: t.drills, lesson: p.steps.find((s) => s.kind === "lesson")?.lesson || null };
+}
+
+/** The situation the player chose to work on in Progress: {id, name, start, from, unit, place} or null. */
+export function goal() {
+  const g = store.get("meta", "goal");
+  return g?.situation ? { ...g, id: g.situation } : null; // a document may not have fields called id or at: the store uses both
+}
+
+/* ---------- lessons ---------- */
+
+/**
+ * The lesson that comes next: {lesson, prove, planned, unread}. `prove`: it has been read and its questions wait.
+ * `planned`: it is here because of the week's focus. `unread` is the first unread one in the order of the course.
+ */
+export function nextLesson() {
+  const { done = {}, mastery = {} } = store.get("meta", "lessons") || {};
+  const unread = LESSONS.find((l) => !done[l.id]) || null;
+  const own = lesson(focus()?.lesson);
+  if (own && !done[own.id]) return { lesson: own, prove: false, planned: true, unread };
+  // First come first: a lesson read but not proven stands before the next unread one.
+  const l = LESSONS.find((x) => !done[x.id] || (x.prove && !mastery[x.id])) || null;
+  return { lesson: l, prove: !!l && !!done[l.id], planned: false, unread };
+}
+
+/* ---------- the first visit ---------- */
+
+const answers = () => sum(store.all("sessions").map((s) => s.hands?.length || 0));
+/** Hardly anything played, and the starting check neither taken nor skipped. */
+export const firstVisit = () => store.status.state !== "starting" && !store.get("meta", "check") && answers() < 5;
+
+/* ---------- the list ---------- */
+
+const go = (...a) => import("./app.js").then((m) => m.go(...a)); // late, so that this file runs without a page
+const many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const SPOTS = 8;
+/** What a step of the plan asks for, on a button. */
+export const STEP = { lesson: "Read", drill: "Play", study: "Look", quiz: "Answer", review: "Replay" };
+
+/**
+ * Everything worth doing now, in order; the first is the main action. {list, plan, p, focus, session}
+ * An entry: {id: "check" | "session" | "plan" | "lesson" | "endless", title, text, label, open(), and what a picture of it needs}
+ * `open` leads there. `make: false` never writes a plan.
+ */
+export async function nextUp({ make = true } = {}) {
+  const first = firstVisit();
+  let plan = null;
+  let p = null;
+  let openStep = null;
+  if (!first && make) {
+    try {
+      const m = await import("./tutor-plan-view.js");
+      ({ plan, p } = await m.currentPlan());
+      openStep = m.openStep;
+    } catch (e) {
+      console.warn("plan", e); // the rest still stands
+    }
+  }
+  const s = session();
+  const f = focus();
+  const list = [];
+  if (first) list.push({ id: "check", title: "Find your starting point", text: `${SPOTS} spots, about two minutes. They set how hard your first hands are.`, label: "Start the check", open: () => go("home", { check: true }) });
+  if (s.state !== "done") {
+    list.push({ id: "session", session: s, title: s.state === "begun" ? "Carry on with today's session" : "Today's session", label: s.state === "begun" ? "Carry on" : "Start", open: () => go("practice", { mode: "daily" }),
+      text: s.state === "begun" ? `${s.done} of ${s.size} spots done, ${s.left} to go.` : answers() ? `${s.left} spots chosen from your results, about ten minutes.` : `${s.left} mixed spots from every street, about ten minutes.` });
+  }
+  const step = p?.steps.find((x) => !x.done);
+  if (step) list.push({ id: "plan", step, drill: step.drill || null, title: step.text, text: `Step ${p.steps.indexOf(step) + 1} of ${p.of} on this week's focus, ${f?.name || plan.title}.${step.goal > 1 && step.n ? ` ${step.n} of ${step.goal} done.` : ""}`, label: STEP[step.kind] || "Open", open: () => openStep(step) });
+  else if (p) list.push({ id: "plan", done: true, title: "This week's plan is done", text: "Pick the next focus with the tutor.", label: "See the plan", open: () => go("tutor") });
+  const l = nextLesson();
+  if (l.lesson && step?.lesson !== l.lesson.id) list.push({ id: "lesson", lesson: l.lesson, title: l.lesson.name, text: l.prove ? "You have read it. Eight questions show whether it stuck." : "The next lesson of the course.", label: l.prove ? "Prove it" : "Read", open: () => go("learn", { lesson: l.lesson.id, prove: l.prove }) });
+  list.push({ id: "endless", title: "Endless practice", text: "Mixed spots that lean on what you miss most.", label: "Start", open: () => go("practice", { mode: "endless" }) });
+  return { list, plan, p, step, focus: f, session: s };
+}
+
+/* ---------- how it is going, in one line ---------- */
+
+/** {text, tone: "ok" | "", n} from the same comparison Progress makes: like spots with like spots, and chance allowed for. */
+export function going() {
+  const all = flatten(store.all("sessions"));
+  const d = direction(all);
+  if (!all.length) return null;
+  if (d.say === "few") return { n: all.length, tone: "", text: `${many(all.length, "decision")} graded. ${all.length < 80 ? "From 80 on you will see here whether you are improving." : "Too few alike to compare you with your earlier self yet."}` };
+  const [now, was] = [Math.round(d.now), Math.round(d.before)];
+  const base = `Your last ${d.late} decisions score ${now} of 100`;
+  if (d.say === "up") return { n: all.length, tone: "ok", text: `${base}, up from ${was} on spots just as hard. That is more than luck explains.` };
+  if (d.say === "down") return { n: all.length, tone: "", text: `${base}, down from ${was} on spots just as hard. A rest or an easier drill may help.` };
+  return { n: all.length, tone: "", text: `${base}, against ${was} before. A gap that small can be chance, so call it steady.` };
+}

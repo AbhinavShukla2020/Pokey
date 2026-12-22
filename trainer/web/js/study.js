@@ -1,4 +1,4 @@
-// Study: preflop charts, solved flops and the custom solver behind one switch.
+// Study: preflop charts, solved flops, multiway pots and the custom solver behind one switch.
 import { h, fill } from "./util.js";
 import { icon } from "./app.js";
 import { pages } from "./pages.js";
@@ -7,6 +7,7 @@ import { seg } from "./study-kit.js";
 const MODES = {
   preflop: ["Preflop", () => import("./study-preflop.js")],
   flops: ["Solved flops", () => import("./study-flops.js")],
+  multi: ["Multiway", () => import("./multiway-study.js")],
   solver: ["Custom solver", () => import("./study-solver.js")],
 };
 // What each page of the browser's history showed. Modes write their position into their entry,

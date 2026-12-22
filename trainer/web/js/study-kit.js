@@ -1,6 +1,6 @@
 // Pieces shared by the three study modes: the action strip, class summaries, equity, links out.
 import { h, fill, bb, pct } from "./util.js";
-import { CLASS, COMBOS, classCombos, classSize, names, read, GROUPS } from "./cards.js";
+import { CLASS, COMBOS, classCombos, classSize, names, rank, read, texture, GROUPS } from "./cards.js";
 import { actColor, actLabel, order, SEATS } from "./model.js";
 import { equity, preflop } from "./engine.js";
 import { mixFill } from "./grid.js";
@@ -15,11 +15,16 @@ export const ev2 = (x) => (Math.abs(x) < 0.005 ? "0.00" : x.toFixed(2));
 export const count = (n) => `${n < 20 ? bb(Math.round(n * 10) / 10) : n.toFixed(0)} combos`;
 
 /** A row of choices of which exactly one is on. opts: [[value, label]] */
-export function seg(opts, value, onPick, label) {
-  const el = h("div.seg", { role: "group", "aria-label": label });
-  const paint = (v) => [...el.children].forEach((b, i) => b.setAttribute("aria-pressed", String(opts[i][0] === v)));
+export function seg(opts, value, onPick, label, look = "seg") {
+  const el = h("div." + look, { role: "group", "aria-label": label });
+  const paint = (v) => [...el.children].forEach((b, i) => {
+    const on = opts[i][0] === v;
+    b.setAttribute("aria-pressed", String(on));
+    if (on && el.scrollWidth > el.clientWidth) el.scrollLeft = b.offsetLeft - (el.clientWidth - b.offsetWidth) / 2;
+  });
   opts.forEach(([v, t]) => el.append(h("button", { type: "button", onclick: () => { paint(v); onPick(v); } }, t)));
   paint(value);
+  requestAnimationFrame(() => paint(opts.find((_, i) => el.children[i].getAttribute("aria-pressed") === "true")?.[0]));
   el.set = paint;
   return el;
 }
@@ -40,9 +45,9 @@ export function strip(items, keep) {
       const n = x.acts.length + (x.custom ? 1 : 0);
       return h("div.st", { class: `${cls}${n > 2 ? " wide" : ""}${n === 3 ? " three" : n > 4 ? " more" : ""}`, role: "group", "aria-label": x.who },
         h("button.st-head", { type: "button", "aria-current": x.now ? "step" : undefined, "aria-label": `${x.who}, ${x.stack} behind. Look at this decision`, onclick: x.onView }, head(x, x.who, x.stack)),
-        h("div.st-acts", x.acts.map((a, i) => h("button.st-act", { type: "button", "aria-pressed": String(x.chosen === i), "aria-label": `${x.who}: ${actLabel(a, { pot: x.pot })}${x.freq ? ", " + share(x.freq[i]) : ""}`, onclick: () => x.onPick(i) },
-          h("i", { style: { background: actColor(a, x.acts) } }), h("span", actLabel(a, { pot: x.pot }).replace("Raise to", "Raise")), x.freq && h("em.num", x.freq[i] > 0 && x.freq[i] < 0.005 ? "<1%" : pct(x.freq[i])))),
-          x.custom && h("div.st-act", { "aria-current": "true" }, h("i", { style: { background: "var(--bet1)" } }), h("span", x.custom.replace("Raise to", "Raise")))));
+        h("div.st-acts", x.acts.map((a, i) => h("button.st-act", { type: "button", "aria-pressed": String(x.chosen === i), "aria-label": `${x.who}: ${actLabel(a, { pot: x.pot })}${x.freq ? ", " + share(x.freq[i]) : ""}`, style: { "--c": actColor(a, x.acts) }, onclick: () => x.onPick(i) },
+          h("i"), h("span", actLabel(a, { pot: x.pot }).replace("Raise to", "Raise")), x.freq && h("em.num", x.freq[i] > 0 && x.freq[i] < 0.005 ? "<1%" : pct(x.freq[i])))),
+          x.custom && h("div.st-act", { "aria-current": "true", style: { "--c": "var(--bet1)" } }, h("i"), h("span", x.custom.replace("Raise to", "Raise")))));
     }
     const kind = x.wait ? "wait" : x.board ? "dealt" : "end";
     return h("button.st", { type: "button", class: `${kind} ${cls}`, "aria-current": x.now ? "step" : undefined, "aria-label": x.wait ? `${x.wait}. ${x.hint}` : x.board ? `${x.title}. ${x.hint || ""}` : `${x.end}, ${x.sub}`, title: x.hint, onclick: x.onView },
@@ -254,6 +259,20 @@ export async function resolve(pattern, opt) {
   return line;
 }
 
+/** What the engine takes by itself on a flop, by how many pots are left behind: small enough to solve in a minute. */
+export const flopSizes = (pot, stacks) => {
+  const deep = Math.min(...stacks) / pot;
+  return deep > 6 ? { flop: [0.33, 0.75], flopRaise: [0.75], turn: [0.75], river: [0.75] } : deep > 2 ? { flop: [0.33, 0.75], flopRaise: [0.6], turn: [0.5], river: [0.75] } : { flop: [0.25, 0.5], flopRaise: [], turn: [0.5], river: [0.5] };
+};
+/** Every size the engine uses when it is not told, by street (1 to 3), under the engine's names. */
+export function sizesFor(street, pot, stacks) {
+  if (street === 1) {
+    const f = flopSizes(pot, stacks);
+    return { flopBet: f.flop, flopRaise: f.flopRaise, turnBet: f.turn, turnRaise: [], riverBet: f.river, riverRaise: [] };
+  }
+  return street === 2 ? { turnBet: [0.5, 1], turnRaise: [0.75], riverBet: [0.75], riverRaise: [0.75] } : { riverBet: [0.33, 0.75, 1.3], riverRaise: [0.75] };
+}
+
 // Other people's modules may be missing; ask once and hide what cannot work.
 let tutor;
 let drills;
@@ -333,3 +352,27 @@ export const plain = (e) => {
   return m;
 };
 export { fill, bb };
+
+/** A dialog with a title and a way to close it. */
+export function sheet(title, ...kids) {
+  const dlg = h("dialog.sheet.slim", { "aria-label": title }, h("div.spot-head", h("h2", title), h("button.btn.quiet.small", { type: "button", onclick: () => dlg.close() }, "Close")), kids);
+  dlg.addEventListener("close", () => dlg.remove());
+  dlg.addEventListener("click", (e) => e.target === dlg && dlg.close());
+  document.body.append(dlg);
+  dlg.showModal();
+  return dlg;
+}
+
+const highest = (b) => Math.max(...b.map(rank));
+const has = (t) => (b) => texture(b).includes(t);
+/** Ways to sort flops, in groups. Choices within a group add up, groups narrow each other down: [title, [[key, label, test]]] */
+export const FACETS = [
+  ["High card", [["ace", "Ace-high", (b) => highest(b) === 12], ["king", "King-high", (b) => highest(b) === 11], ["mid", "Queen or jack-high", (b) => highest(b) === 10 || highest(b) === 9], ["low", "Ten-high or lower", (b) => highest(b) <= 8]]],
+  ["Suits", [["rainbow", "Rainbow", has("rainbow")], ["two-tone", "Two-tone", has("two-tone")], ["monotone", "Monotone", has("monotone")]]],
+  ["Shape", [["paired", "Paired", has("paired")], ["connected", "Connected", (b) => texture(b).some((t) => t === "connected" || t.startsWith("one card"))], ["dry", "Neither", (b) => !has("paired")(b) && !texture(b).some((t) => t === "connected" || t.startsWith("one card"))]]],
+];
+/** Whether a flop passes the chosen keys. */
+export const fitsFacets = (board, keys) => FACETS.every(([, l]) => {
+  const on = l.filter(([k]) => keys.includes(k));
+  return !on.length || on.some(([, , f]) => f(board));
+});

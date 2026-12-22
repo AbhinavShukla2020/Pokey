@@ -10,6 +10,7 @@
 // A chat lives apart from the panel, so closing the panel does not lose an answer on its way.
 import { h, fill, toast, uid, ago } from "./util.js";
 import { className, classOf } from "./cards.js";
+import { cardRow } from "./table.js";
 import { attempt } from "./model.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
@@ -19,11 +20,15 @@ import { RULES, decisionFacts, gather, holeCards, suggestions, toolSay, toolsFor
 import { plainText } from "./tutor-marks.js";
 import { checkTool, helpFor, render, shownNote, tidy } from "./tutor-show.js";
 import { cameBack } from "./tutor-cards.js";
+import * as more from "./tutor-more.js";
 
 const SEND = "M12 20V5M6 11l6-6 6 6";
 const CLOSE = "M6 6l12 12M18 6L6 18";
 const LIST = "M4 6h16M4 12h16M4 18h10";
-const PLUS = "M12 5v14M5 12h14";
+const STOP = "M8 8h8v8H8z";
+const LATEST = "M12 5v13M6 12.5l6 6 6-6";
+const WARN = "M12 8v5M12 16.2v.2M12 3.5a8.5 8.5 0 100 17 8.5 8.5 0 000-17z";
+const TALK = "M5.5 4.5h13A1.5 1.5 0 0120 6v9a1.5 1.5 0 01-1.5 1.5H12L7.5 20v-3.5h-2A1.5 1.5 0 014 15V6a1.5 1.5 0 011.5-1.5zM8.5 9h7M8.5 12.3h4.5";
 function svg(d) {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   s.setAttribute("viewBox", "0 0 24 24");
@@ -176,7 +181,7 @@ export class Chat {
   }
 
   messages(drill, note) {
-    const head = `${RULES(settings().stakes)}\n\n${this.help || ""}${drillHelp(drill)}\n\n${FIRST}\n\nFacts about ${this.ctx.kind === "topic" ? `the topic "${this.title}"` : "the hand"}:\n${[...this.facts, ...(this.more?.() || []), ...noteLines()].map((f) => "- " + f).join("\n") || "- None given."}`;
+    const head = `${RULES(settings().stakes)}\n\n${this.help || ""}${drillHelp(drill)}\n\n${FIRST}\n\nFacts about ${this.ctx.kind === "topic" ? `the topic "${this.title}"` : "the hand"}:\n${[...this.facts, ...(this.more?.() || []), ...noteLines(), ...more.lines(this)].map((f) => "- " + f).join("\n") || "- None given."}`;
     const out = [{ role: "user", content: head }];
     let cards = null;
     let shown = "";
@@ -185,7 +190,7 @@ export class Chat {
       let content = t.text;
       if (t.role === "user" && cards) content = `[From the app: the drills on screen are ${cards}]\n\n${content}`;
       if (t.role === "user" && shown) content = `${shown}\n\n${content}`;
-      shown = t.role === "assistant" ? shownNote(t) : "";
+      shown = t.role === "assistant" ? [shown, shownNote(t)].filter(Boolean).join("\n") : "";
       cards = t.role === "assistant" && t.drills?.length ? JSON.stringify(t.drills) : t.role === "user" ? null : cards;
       out.push({ role: t.role, content: t.role === "user" ? "The player asks: " + content : content });
     }
@@ -197,6 +202,14 @@ export class Chat {
   async send(text, { note, effort = "medium", lookups = true, lead } = {}) {
     if (this.live || !text.trim()) return;
     this.turns.push({ role: "user", text: text.trim().slice(0, 4000), ...(lead && { lead: true }) }); // lead: asked by the app
+    const own = !note && more.reply(this.turns.at(-1).text, this);
+    if (own) {
+      this.error = null;
+      this.quizOver = !!own.over;
+      this.turns.push({ role: "assistant", text: own.text, shown: {} });
+      this.save();
+      return this.tell();
+    }
     await this.answer({ note, effort, lookups });
   }
   /** Answer the last question again, dropping what came of the first try. */
@@ -243,6 +256,7 @@ export class Chat {
     this.live = null;
     this.dropped = false;
     this.save();
+    more.after(this);
     this.tell();
   }
 }
@@ -250,6 +264,13 @@ export class Chat {
 /* ---------- drawing a chat ---------- */
 
 const flat = (t) => t.replace(/[*_`#|]/g, "").replace(/\s+/g, " ").trim();
+
+/** What stands before a stored chat in a list: the two cards it is about, or a speech bubble. */
+export function chatMark(doc) {
+  const cs = doc.hand?.cards || doc.attempt?.c;
+  const ok = Array.isArray(cs) && cs.length === 2 && cs.every((c) => Number.isInteger(c) && c >= 0 && c < 52);
+  return h("span.tmark", ok ? cardRow(cs, { small: true }) : svg(TALK));
+}
 
 /** `o` goes on to render(): {chat, index, keep, leave} */
 export function bubble(t, onStart, o) {
@@ -264,7 +285,7 @@ export function liveView(chat, onStart, o = {}) {
   const text = render("", at);
   const cards = h("div.stackv");
   const status = h("p.thinking", { role: "status" });
-  const el = h("div.say", text, cards, status);
+  const el = h("div.say.live", text, cards, status);
   let drawn = null;
   let queued = false;
   const paint = () => {
@@ -301,6 +322,8 @@ function build() {
     log, chips, form, said);
   const pin = h("div.ttop");
   log.before(pin);
+  const jump = h("button.btn.small.tjump", { type: "button", hidden: true, onclick: () => ((stick = true), log.scrollTo({ top: log.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })) }, svg(LATEST), "Latest");
+  log.after(h("div.tjump-at", jump));
   const scrim = h("div.tscrim", { hidden: true, onclick: () => close() });
   document.body.append(scrim, el);
 
@@ -327,13 +350,42 @@ function build() {
     input.style.height = "auto";
     input.style.height = Math.min(input.scrollHeight + 2, 140) + "px";
   };
-  const down = (force) => (force || stick) && (log.scrollTop = log.scrollHeight);
-  log.addEventListener("scroll", () => (stick = log.scrollHeight - log.scrollTop - log.clientHeight < 60), { passive: true });
+  const below = () => log.scrollHeight - log.scrollTop - log.clientHeight;
+  const far = () => (jump.hidden = view === "list" || below() < 140 || el.classList.contains("at-front"));
+  /** To the end, but never past the beginning of the newest answer: a long one is read from its top. */
+  const down = (force) => {
+    if (force) log.scrollTop = log.scrollHeight;
+    else if (stick) {
+      const said = [...log.querySelectorAll(":scope>.say")];
+      const asked = said.findLastIndex((x) => x.classList.contains("you"));
+      const from = said[asked + 1] && (said[asked]?.offsetHeight < log.clientHeight / 3 ? said[asked] : said[asked + 1]);
+      const top = from ? from.getBoundingClientRect().top - log.getBoundingClientRect().top + log.scrollTop - 14 : Infinity;
+      log.scrollTop = Math.min(top, log.scrollHeight);
+      const over = chat?.upTo?.isConnected ? log.getBoundingClientRect().top + 12 - chat.upTo.getBoundingClientRect().top : 0; // an answered quiz card stays in view
+      if (over > 0) log.scrollTop -= over;
+    }
+    far();
+  };
+  log.addEventListener("scroll", () => ((stick = below() < 60), far()), { passive: true });
+  let strips = null; // hand-strip.js, which needs the page around it
+  import("./hand-strip.js").then((m) => ((strips = m), chat && view === "chat" && !el.hidden && pinned()), () => {});
+  /** The hand of the chat beside or above the talk: one the player brought, or the spot it began with. */
+  function pinned() {
+    const own = !chat.versions && strips && (chat.ctx.decision || chat.attempt) ? (chat.spot ??= strips.spotStrip(chat)) : null;
+    const strip = chat.strip?.() || own?.el || null;
+    const fresh = pin.firstChild !== strip;
+    if (fresh) fill(pin, strip);
+    el.classList.toggle("has-hand", !!strip);
+    el.classList.toggle("has-spot", !!own);
+    // How it is drawn depends on where it stands.
+    if (own) own.draw();
+    else if (fresh) chat.bar?.draw();
+  }
 
   function submit(text) {
     const t = (text ?? input.value).trim();
     if (chat.live) return text === undefined ? chat.stop() : undefined;
-    if (!t || off) return;
+    if (!t || (off && !more.reply(t, chat))) return;
     if (text === undefined) input.value = "", grow();
     stick = true;
     chat.send(t);
@@ -341,29 +393,32 @@ function build() {
 
   function controls() {
     const busy = !!chat.live;
-    fill(sendBtn, busy ? "Stop" : svg(SEND));
+    fill(sendBtn, svg(busy ? STOP : SEND));
+    sendBtn.classList.toggle("is-stop", busy);
     sendBtn.setAttribute("aria-label", busy ? "Stop the answer" : "Send");
     form.hidden = !!off || view === "list";
     const asked = new Set(chat.turns.map((t) => t.text));
-    const list = busy || off || view === "list" ? [] : (chat.chips?.() || suggestions(chat.ctx.decision || chat.ctx.kind === "topic" ? chat.ctx : {})).filter((s) => !asked.has(s) && (drills || !/drill/i.test(s)));
-    fill(chips, list.slice(0, chat.turns.length ? 3 : 5).map((s) => h("button.chip-btn", { type: "button", onclick: () => submit(s) }, s)));
+    const usual = () => (chat.chips?.() || suggestions(chat.ctx.decision || chat.ctx.kind === "topic" ? chat.ctx : {})).filter((s) => !asked.has(s) && (drills || !/drill/i.test(s)));
+    const list = busy || view === "list" ? [] : more.chips(chat, usual, off);
+    fill(chips, list.slice(0, chat.turns.length ? 3 : 7).map((s) => h("button.chip-btn", { type: "button", onclick: () => submit(s) }, s)));
     chips.hidden = !list.length;
   }
 
   function drawChat() {
     title.textContent = chat.title;
-    const strip = chat.strip?.(); // the hand, pinned above the talk (hand-chat.js)
-    if (pin.firstChild !== (strip || null)) fill(pin, strip);
+    pinned();
     const blank = !chat.turns.length && !chat.live && chat.blank?.(off);
+    el.classList.toggle("at-front", !!blank);
     input.placeholder = chat.placeholder || (chat.ctx.kind === "topic" ? "Ask about this" : "Ask about this hand");
     live = chat.live ? liveView(chat, leaving, { keep, leave }) : null;
     const e = chat.error;
     fill(log,
       chat.facts?.length > 0 && h("details.tfacts", h("summary", "What the tutor has been told"), h("ul", chat.facts.map((f) => h("li", f)))),
-      blank || (!chat.turns.length && !off && h("p.soft", chat.ctx.kind === "topic" ? "Ask anything about this. Pick a question below or write your own." : "Ask anything about this hand. The tutor has the exact spot and can look things up in the solver.")),
+      !blank && chat.before?.(),
+      blank || (!chat.turns.length && !chat.before && !off && h("p.tempty.soft", chat.ctx.kind === "topic" ? "Ask anything about this. Pick a question below or write your own." : "Ask anything about this hand. The tutor has the exact spot and can look things up in the solver.")),
       chat.turns.map((t, index) => bubble(t, leaving, { chat, index, keep, leave })),
       live?.el,
-      e && !e.off && h("div.terr", h("p.soft", { role: "status" }, e.message), e.retry && !off && h("button.btn.small", { type: "button", onclick: () => ((stick = true), chat.retry()) }, "Try again")),
+      e && !e.off && h("div.terr", svg(WARN), h("p", { role: "status" }, e.message), e.retry && !off && h("button.btn.small", { type: "button", onclick: () => ((stick = true), chat.retry()) }, "Try again")),
       off && !blank && h("div.panel", h("p", off)));
     controls();
     blank ? (log.scrollTop = 0) : down();
@@ -372,6 +427,8 @@ function build() {
   function drawList() {
     title.textContent = "Past chats";
     fill(pin);
+    el.classList.remove("has-hand", "has-spot", "at-front");
+    jump.hidden = true;
     live = null;
     const list = store.all("chats").filter((c) => c.turns?.length || c.hand).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 100);
     fill(log, list.length ? h("ul.tpast", list.map((c) => {
@@ -391,7 +448,7 @@ function build() {
           else drawList();
         },
       }, "Delete");
-      return h("li", h("button.tpick", { type: "button", onclick: () => resume(c.id) }, h("b", c.title || "Chat"), h("span.soft", flat(plainText(last?.text || "")).slice(0, 90)), h("small.soft", c.at ? ago(c.at) : "")), del);
+      return h("li", h("button.tpick", { type: "button", onclick: () => resume(c.id) }, chatMark(c), h("b", c.title || "Chat"), h("span.soft", flat(plainText(last?.text || "")).slice(0, 90)), h("small.soft", c.at ? ago(c.at) : "")), del);
     })) : h("p.soft", "Chats you have with the tutor are kept here. Ask about a hand to start one."));
     log.scrollTop = 0;
     controls();

@@ -62,7 +62,7 @@ Order = how often it comes up x pot size, then moved for measured errors and for
 | 24 | Facing a check-raise on the flop or turn | 8% flop raise in pool | yes |
 | 25 | 4-bet pots and all-in decisions, SB vs BB first | 0.22%, 63 bb | BTN vs BB only |
 
-Multiway pots matter at these stakes but our solved flops are heads-up, so they stay a lesson, not a graded drill.
+Multiway pots matter at these stakes. A small library of them (`jobs.sh multi`) feeds four drills, a study view and four lessons; it needs more flops and 3-bet pots.
 
 ## What players do: measured
 

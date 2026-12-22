@@ -226,8 +226,9 @@ const SIZES: [Size; 5] = [
 /// Chance that any hand takes the action we saw, however wrong that is in equilibrium. Without it
 /// nothing would be learned about replying to an unexpected bet.
 const TREMBLE: f32 = 0.02;
-/// Lines less likely than this are followed only now and then.
-const LEAST: f32 = 0.005;
+/// Lines less likely than this are followed only now and then: on a flop, turn and river. With two more
+/// streets to come it pays to see more boards instead.
+const LEAST: [f32; 3] = [0.03, 0.005, 0.005];
 /// Visits to a decision on the next street before its hands, cards and lines are told apart.
 const WAIT: u32 = 1000;
 /// What they then take over from their bucket, as a multiple of what is theirs by rights. More than one,
@@ -346,7 +347,7 @@ impl Multi {
     }
 
     fn even(&self) -> Weights {
-        Weights { deal: [1.0 / DEALS as f32; DEALS], least: LEAST, odds: 1.0 }
+        Weights { deal: [1.0 / DEALS as f32; DEALS], least: LEAST[self.board.len() - 3], odds: 1.0 }
     }
 
     pub fn blocks(&self) -> usize {
@@ -452,7 +453,7 @@ impl Multi {
         for len in root + 1..=5 {
             let row = bk.row(&board[..len]);
             let s = len - root;
-            class[s] = self.class(&board[..len - 1], board[len - 1], s, class[s - 1]);
+            class[s] = public_class(&board[..len - 1], board[len - 1]) as u64;
             let of = |h: &Hand| {
                 let (a, b) = COMBOS[h.combo];
                 row.get(a, b) as u32
@@ -791,7 +792,7 @@ impl Multi {
         let mut board = self.board.clone();
         let mut class = [0; 3];
         for (k, &c) in cards.iter().enumerate() {
-            class[k + 1] = self.class(&board, c, k + 1, class[k]);
+            class[k + 1] = public_class(&board, c) as u64;
             board.push(c);
         }
         let h = self.spot(s, &m);
@@ -807,12 +808,6 @@ impl Multi {
             (0..na).for_each(|a| out[a * w + i] = sig[a]);
         }
         out
-    }
-
-    /// Kind of card `c` that opens street `depth` after the root, and what came before it.
-    fn class(&self, before: &[Card], c: Card, depth: usize, last: u64) -> u64 {
-        let k = public_class(before, c) as u64;
-        if depth == 2 { k + 4 * (1 + last) } else { k }
     }
 
     fn average(&self, id: usize, p: usize, reach: &[f32]) {

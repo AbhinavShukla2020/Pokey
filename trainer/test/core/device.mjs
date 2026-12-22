@@ -104,15 +104,19 @@ export class ClaudeAccount {
   lists = new Map();
   heard = new Set();
   fail = false;
-  silent = false;
+  silent = false; // listeners hear nothing, as while permission is being asked
+  cached = false; // answers come from an earlier visit
+  refuse = null; // (key) -> an error code
   for(id = "u1") {
     const list = (path) => this.lists.get(path) || this.lists.set(path, new Map()).get(path);
-    const snap = (path) => ({ docs: [...list(path)].map(([k, d]) => ({ id: k, data: () => structuredClone(d) })) });
+    const snap = (path) => ({ metadata: { fromCache: this.cached }, docs: [...list(path)].map(([k, d]) => ({ id: k, data: () => structuredClone(d) })) });
     const db = {
       collection: (path) => ({
         doc: (key) => ({
+          get: async () => ({ exists: list(path).has(key), data: () => structuredClone(list(path).get(key)), metadata: { fromCache: this.cached } }),
           set: async (d) => {
             await sleep(2);
+            if (this.refuse?.(key)) throw Object.assign(new Error("no"), { code: this.refuse(key) });
             if (this.fail) throw new Error("write refused");
             list(path).set(key, structuredClone(d));
             this.heard.forEach((l) => l.path === path && setTimeout(() => l.next(snap(path)), 2));

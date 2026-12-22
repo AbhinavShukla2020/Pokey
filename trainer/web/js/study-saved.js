@@ -2,6 +2,8 @@
 import { h, fill, ago, toast, uid } from "./util.js";
 import * as store from "./store.js";
 import { icon } from "./app.js";
+import { sheet } from "./study-kit.js";
+export { sheet };
 
 const RECENT = 12;
 const IDEAS = { undo: "M9 6.5L4.5 11 9 15.5M5 11h9.5a5 5 0 010 10H12", redo: "M15 6.5l4.5 4.5-4.5 4.5M19 11H9.5a5 5 0 000 10H12", keep: "M7 4h10a1 1 0 011 1v15l-6-4.2L6 20V5a1 1 0 011-1z" };
@@ -39,14 +41,8 @@ async function copy(text, host) {
 const KEYS = [["1 to 9", "take that action"], ["Backspace", "one step back"], ["Z, Y", "undo, redo"], ["S, E, Q, R", "chart: strategy, EV, equity, range"], ["P", "the other player's chart"], ["B", "both ranges side by side"], ["F", "filter"], ["Arrows", "move in the chart"], ["Esc", "let go of the hand"], ["K", "save, copy and recent spots"], ["?", "this list"]];
 const keyTable = () => h("dl.keys", KEYS.map(([k, t]) => h("div", h("dt", k.split(", ").map((x) => h("kbd", x))), h("dd", t))));
 
-export function sheet(title, ...kids) {
-  const dlg = h("dialog.sheet.slim", { "aria-label": title }, h("div.spot-head", h("h2", title), h("button.btn.quiet.small", { type: "button", onclick: () => dlg.close() }, "Close")), kids);
-  dlg.addEventListener("close", () => dlg.remove());
-  dlg.addEventListener("click", (e) => e.target === dlg && dlg.close());
-  document.body.append(dlg);
-  dlg.showModal();
-  return dlg;
-}
+/** The dialog that opens a hand at its key decision. Loaded when it is wanted. */
+export const handFinder = (open) => import("./study-hand.js").then((m) => m.openHand(open), () => toast("That could not be loaded. Check the connection."));
 
 /**
  * The buttons for a spot. o: {spot() -> {name, sub, opts}, text() -> string or promise, undo(), redo(), can() -> [undo, redo],
@@ -76,6 +72,7 @@ export function toolbar(o) {
       h("div.wrap", h("button.btn.small", { type: "button", onclick: async () => copy(await o.text(), copied) }, "Copy as text"),
         ...[["Undo", 0, o.undo], ["Redo", 1, o.redo]].map(([t, i, f]) => h("button.btn.small.phone", { type: "button", disabled: !o.can()[i], onclick: () => (dlg.close(), f()) }, t)),
         o.restart && h("button.btn.small.phone", { type: "button", onclick: () => (dlg.close(), o.restart()) }, "Start over"),
+        h("button.btn.small", { type: "button", onclick: () => (dlg.close(), handFinder(o.open)) }, "Open a hand you played"),
         h("button.btn.small.desk", { type: "button", onclick: () => (dlg.close(), sheet("Keyboard", keyTable())) }, "Keyboard")),
       copied, lists);
   }

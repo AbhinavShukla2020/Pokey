@@ -102,3 +102,9 @@ test("a pasted hand, also with eight players", () => {
   assert.equal(stakesOf(hand), "$1/$2 online");
   assert.match(fromHistory({ ...r.hands[0], notes: ["ante"] }).error, /ante/);
 });
+test("answers from guessed starting ranges say so", async () => {
+  const { howSure } = await import("../../web/js/hand-solve.js");
+  const x = { state: "done", from: "solver", exploit: 0.01 };
+  assert.doesNotMatch(howSure(x), /rougher/);
+  assert.match(howSure({ ...x, rough: true }), /charts do not cover how this hand began/);
+});

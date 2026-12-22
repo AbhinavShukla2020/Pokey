@@ -1,6 +1,7 @@
 // More: calculators, the player's own hands, settings, storage, and what the solver can and cannot do.
 import { h, fill, bb, pct, toast } from "./util.js";
 import { go, icon } from "./app.js";
+import { memoryPart } from "./tutor-memory-view.js";
 import * as store from "./store.js";
 import { settings, setSetting } from "./settings.js";
 import { pages } from "./pages.js";
@@ -49,7 +50,7 @@ function stakesRow() {
 }
 const settingsPart = () => [
   group("Look", h("div.mo-row.mo-wide", name("Theme"), seg([["light", "Light"], ["dark", "Dark"], ["device", "Match my device"]], settings().theme, (v) => setSetting("theme", v), "Theme"))),
-  group("Your game", goalRow(), stakesRow()),
+  group("Your game", goalRow(), stakesRow(), h("div.mo-row", name("Starting check", "Eight spots that set how hard your first hands are"), h("button.btn.small", { type: "button", onclick: () => go("home", { check: true }) }, store.get("meta", "check")?.right === undefined ? "Take it" : "Take it again"))),
   group("While you practise",
     h("div.mo-row.mo-wide", name("Time to decide"), seg([[0, "None"], [10, "10 s"], [20, "20 s"], [30, "30 s"]], settings().timer, (v) => setSetting("timer", v), "Time to decide")),
     toggle("autoNext", "Next hand by itself", "After a right answer"),
@@ -58,7 +59,8 @@ const settingsPart = () => [
   ),
   group("The tutor",
     h("div.mo-row.mo-wide", name("Speaks up under answers", "The solver's reasons always show. Claude adds to them, from your allowance."), seg([["all", "Every hand"], ["mistakes", "Mistakes"], ["ask", "When asked"]], settings().coach, (v) => setSetting("coach", v), "When the tutor speaks up")),
-    toggle("socratic", "Question first", "It asks you one question before it explains")),
+    toggle("socratic", "Question first", "It asks you one question before it explains"),
+    memoryPart()),
 ];
 
 /* ---------- data ---------- */
@@ -116,7 +118,7 @@ function solverPage() {
     h("p", "Except from the small blind, the solver itself never limps first. When somebody else does, it assumes a loose, passive player. That range is our model, not a measurement."),
     h("h2", "After the flop"), flops,
     h("p", "Turns and rivers beyond that are solved on your device when you ask. Each tree has two players, a few bet sizes and ranges taken from the preflop charts. Real opponents use other sizes and other ranges, and both change the answer."),
-    h("p", "Flops outside the list cannot be solved here. Pots with three or more players after the flop cannot either."),
+    h("p", "Pots with three or more players take too long for a phone. A small set is solved beforehand, under Multiway in Study. With that many players no solver can promise a perfect answer, so each one says how much a player could still gain, and practice only marks an answer wrong when it costs clearly more than that."),
     h("h2", "Rake"),
     h("p", "The solver subtracts rake of 5% of the pot, up to 4 bb. Your site's rake may be higher or lower, which matters most for weak hands in small pots."),
     h("h2", "How answers are graded"),

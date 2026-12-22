@@ -8,7 +8,7 @@
 //   acts    [{s, p, t, to, allin}]  street, seat, action, total put in on that street
 //   notes   what keeps the solver from judging it: "ante", "straddle", "post", "no small blind"
 import { parse as cards, combo, COMBOS, CLASS, read, rank, suit } from "./cards.js";
-import { SEATS, actSay, preflopDecision, grade, isAggro } from "./model.js";
+import { SEATS, actSay, preflopDecision, grade, isAggro, price } from "./model.js";
 
 const START = /^\W*(?:PokerStars\b.*Hand #|(?:GG)?Poker Hand #)/;
 const MONEY = "[^\\d\\s(]{0,3}\\s?([\\d.,]*\\d)";
@@ -213,6 +213,15 @@ function readHand(lines, most) {
   };
 }
 
+/** The last picture of a hand: what nobody called is back with whoever bet it. */
+export function uncalled(hand, s) {
+  const put = s.seats.map((q, i) => hand.stacks[i] - q.stack);
+  const top = put.indexOf(Math.max(...put));
+  const back = put[top] - Math.max(...put.filter((_, i) => i !== top));
+  if (!(back > 0.005)) return s;
+  return { ...s, pot: r2(s.pot - back), seats: s.seats.map((q, i) => (i === top ? { ...q, stack: r2(q.stack + back), bet: r2(Math.max(0, q.bet - back)) } : q)) };
+}
+
 /** The table before each action and after the last one: what the replayer shows. */
 export function states(hand) {
   const n = hand.n;
@@ -310,7 +319,7 @@ export async function judgePreflop(hand, i, preflop) {
     return {
       decision: d, why: jam ? "The solver was not trained on an all-in this large at this point." : "This line is too rare for the solver to have learned it.",
       // What the hand needed to win when it closes the action, which is still exact.
-      need: jam && pf.acts.length === 2 ? pf.toCall / (pf.pot + pf.toCall) : null,
+      need: jam && pf.acts.length === 2 && pf.seats.every((s, q) => q === pf.seat || s.folded || s.allin || s.bet >= last.to - 0.011) ? price(d).need : null,
     };
   }
   let k = nearest(d.acts, a);
@@ -325,6 +334,15 @@ export async function judgePreflop(hand, i, preflop) {
   if (k < 0) return { why: "The solver has no action like the one you took here." };
   const off = isAggro(a) && !d.acts[k].allin && a.to / d.acts[k].to;
   return { decision: d, chosen: k, grade: grade(d, k), size: off && (off > 1.25 || off < 0.8) ? { yours: a.to, solver: d.acts[k].to } : null };
+}
+
+/** judgePreflop() with the doubt about raise sizes the solver does not know. `ask` is sizeDoubt of engine.js. */
+export async function judgeFairly(hand, i, preflop, ask) {
+  const x = await judgePreflop(hand, i, preflop);
+  const doubt = await ask(lineTo(hand, i), { stacks: hand.stacks }, preflop).catch(() => null);
+  if (!doubt) return x;
+  if (x.grade) x.grade = grade(Object.assign(x.decision, { doubt: doubt.text, lean: doubt.lean }), x.chosen);
+  return { ...x, doubt: doubt.text };
 }
 
 /** "BTN facing a raise from CO" */

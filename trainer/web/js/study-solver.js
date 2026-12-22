@@ -3,12 +3,15 @@ import { h, fill, ago, bb, pct, pick } from "./util.js";
 import { COMBOS, name, parse, pretty, prettyAll } from "./cards.js";
 import { SEATS } from "./model.js";
 import { Tree, libraryIndex } from "./tree.js";
+import { sizeNote } from "./engine.js";
+import { BORROWED, borrowed } from "./study-preflop.js";
 import { card, tableTop } from "./table.js";
-import { combosIn, postSpec, resolve, seg, spread } from "./study-kit.js";
+import { combosIn, flopSizes, postSpec, resolve, seg, spread } from "./study-kit.js";
 import { before } from "./study-columns.js";
 import { compareWith } from "./study-lock.js";
 import { MATCHUPS, editRange, parseRange, presetLine, rangePreview, rangeText } from "./rangepicker.js";
 import { deckPicker, walk } from "./study-walk.js";
+import { handFinder } from "./study-saved.js";
 
 /** How the usual opponents stray from equilibrium: shifts in log-odds (see engine.leanAgainst). */
 export const FOES = {
@@ -28,13 +31,8 @@ const toRange = (r) => (typeof r === "string" ? parseRange(r).range : r?.length 
 /** Fields of a spot and the engine's names for them. Both players share each list. */
 const SIZES = [["flop", "flopBet"], ["flopRaise", "flopRaise"], ["turn", "turnBet"], ["turnRaise", "turnRaise"], ["river", "riverBet"], ["riverRaise", "riverRaise"]];
 const START = { flop: [0.33, 0.75], flopRaise: [0.75], turn: [0.5, 1], turnRaise: [0.75], river: [0.75], riverRaise: [0.75] };
-/** What the engine takes by itself on a flop, by how many pots are left behind: small enough to solve in a minute. */
-const flopSizes = (s) => {
-  const deep = Math.min(...s.stacks) / s.pot;
-  return deep > 6 ? { flop: [0.33, 0.75], flopRaise: [0.75], turn: [0.75], river: [0.75] } : deep > 2 ? { flop: [0.33, 0.75], flopRaise: [0.6], turn: [0.5], river: [0.75] } : { flop: [0.25, 0.5], flopRaise: [], turn: [0.5], river: [0.5] };
-};
 /** Sizes that suit the street, until the player has chosen their own. */
-const suit = (s) => !s.own && Object.assign(s, s.board.length === 3 ? { ...START, turnRaise: [], riverRaise: [], ...flopSizes(s) } : START);
+const suit = (s) => !s.own && Object.assign(s, s.board.length === 3 ? { ...START, turnRaise: [], riverRaise: [], ...flopSizes(s.pot, s.stacks) } : START);
 /** Solves of this session, newest first: {id, s, tree, t}. */
 let solves = [];
 const KEEP = 6;
@@ -220,7 +218,7 @@ export async function show(el, opt, ctx) {
     drawCash();
     fill(el, h("div.setup",
       h("section.set-board", h("h2", "Board"), felt, deck, tools),
-      h("section.set-rest", h("h2", "Who is playing"), from, ranges, cash,
+      h("section.set-rest", h("div.wk-say", h("h2", "Who is playing"), h("button.btn.quiet", { type: "button", onclick: () => handFinder((x) => ctx.open(x.mode, x)) }, "Open a hand you played")), from, ranges, cash,
         h("details.other", { open: innerWidth > 980 && innerHeight > 940 }, tree, h("div.stackv", sizeBox,
           h("p.soft.small", "In percent of the pot, the same for both players. All-in is added when the stacks are short enough. More sizes take longer to solve."),
           seg([[true, "Rake 5%, at most 4 bb"], [false, "No rake"]], s.rake, (v) => { s.rake = v; drawTree(); }, "Rake")))),
@@ -285,18 +283,27 @@ export async function show(el, opt, ctx) {
     fill(el, h("div.foe-row", about, who), box);
     say();
     drawWho();
-    const start = (cols) => (w = walk(box, {
-      before: cols, tree: tree(), names: s.names, title: s.title, pos: opt, drill: (v) => (s.preset === undefined ? null : postSpec(v, s.names, s.title.split(", ")[1])), facts: [s.rake ? "Rake 5%, at most 4 bb." : "No rake."],
+    // Where the ranges come from a preflop line the solver only knows roughly.
+    const doubts = [];
+    const start = async (cols) => {
+      if (s.line && s.conf) {
+        doubts.push(await sizeNote(s.line, s.conf).catch(() => ""), (await borrowed(s.conf.players, s.conf.stack).catch(() => false)) && BORROWED);
+        doubts.splice(0, 2, ...doubts.filter(Boolean));
+        if (leaving || !box.isConnected) return;
+      }
+      w = walk(box, {
+      before: cols, tree: tree(), names: s.names, title: s.title, pos: opt, drill: (v) => (s.preset === undefined ? null : postSpec(v, s.names, s.title.split(", ")[1])), facts: [s.rake ? "Rake 5%, at most 4 bb." : "No rake.", ...doubts],
       open: (x) => ctx.open(x.mode, x), onBoard: () => ((opt.tree = undefined), setup()), tools: (b) => fill(slot, b),
       opts: () => ({ mode: "solver", solve: true, board: s.board.map(name).join(""), pot: s.pot, stacks: s.stacks, ranges: s.ranges.map(rangeText), names: s.names, title: s.title, rake: s.rake, line: s.line, conf: s.conf, sizes: Object.fromEntries(SIZES.map(([k, e]) => [e, s[k]])), foe: opt.foe, hero: opt.hero }),
       shown: note,
       extra: (v, st) => {
         const foe = FOES[opt.foe];
         const x = solves.find((y) => y.id === opt.vs && y.tree !== gto);
-        return [versus, foe && compareWith(gto, w.tree, v, st, v.player === opt.hero ? { title: `Your play against a ${foe.label.toLowerCase()}`, labels: ["GTO", "Adjusted"], note: "GTO's EV is against a perfect opponent, so the change is not all yours to win by adjusting: part of it is the opponent's own mistakes." } : { title: `How the ${foe.label.toLowerCase()} strays`, labels: ["GTO", foe.label] }),
+        return [doubts.map((t) => h("p.notice", t)), versus, foe && compareWith(gto, w.tree, v, st, v.player === opt.hero ? { title: `Your play against a ${foe.label.toLowerCase()}`, labels: ["GTO", "Adjusted"], note: "GTO's EV is against a perfect opponent, so the change is not all yours to win by adjusting: part of it is the opponent's own mistakes." } : { title: `How the ${foe.label.toLowerCase()} strays`, labels: ["GTO", foe.label] }),
           x && compareWith(x.tree, w.tree, v, st, { title: "Next to the other solve", labels: ["Other", "This one"], note: `The other solve: ${inWords(x.s)}.` })];
       },
-    }));
+    });
+    };
     if (!s.line) start([]);
     else before(s.line, s.conf, ctx.open).catch(() => []).then((c) => !leaving && box.isConnected && start(c));
   }

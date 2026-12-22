@@ -53,6 +53,11 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(await flopHere(), at("the round ends in a flop"));
     ok(await p.waitForSelector(".flop-btn", { timeout: 20000 }).then(() => true, () => false), at("solved flops for the line"));
 
+    // A size the strategy does not know is owned up to, before the flop and after it.
+    await open({ mode: "preflop", line: ["f", "f", "f", "r2.5", "f", "r13.5"] });
+    ok(await see(".odd-size", "13\\.5 bb.*as 10"), at("an untrained raise size is owned up to"));
+    await open({ mode: "preflop", line: ["f", "f", "f", "r2.5", "f", "r13.5", "c"] });
+    ok(await flopHere() && await see(".wk-main", "13\\.5 bb.*as 10"), at("and where the ranges are taken to a flop"));
     await open({ mode: "preflop", line: ["f", "f", "f", "r2.5", "f", "r11", "r24", "c"] });
     await p.waitForSelector(".flop-btn");
     await tap(".flop-btn");
@@ -61,13 +66,13 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(await fits(), at("the whole postflop chart is on the first screen"));
     ok((await p.locator(".strip .st").count()) >= 10, at("preflop and postflop share the strip"));
     ok(await p.evaluate(() => { const s = document.querySelector(".strip").getBoundingClientRect(), n = document.querySelector(".st.now").getBoundingClientRect(); return n.left >= s.left - 1 && n.right <= s.right + 1; }), at("the current column is in view"));
-    await tap('.seg button:has-text("Breakdown")');
+    await tap('.tabs button:has-text("Breakdown")');
     ok(await see(".kinds", "Value[\\s\\S]*equity"), at("hand types with equity"));
     const shares = await p.locator(".kind:not(.sub) .kind-top .num").allInnerTexts();
     ok(Math.abs(shares.reduce((t, x) => t + parseFloat(x), 0) - 100) < 2, at("hand types add up to the range"));
     await tap(".kind >> nth=0");
     ok((await p.locator(".fchip").count()) === 2 && (await p.locator(".grid13 .dim").count()) > 5, at("a hand type filters the chart"));
-    await tap('.seg button:has-text("Overview")');
+    await tap('.tabs button:has-text("Overview")');
     ok(await see(".over h3", "filtered hands"), at("the totals follow the filter"));
     await tap(".mode >> nth=0");
     await tap('.suitset button[aria-label="Higher card: Hearts"]');
@@ -90,6 +95,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await tap('.grid13 [data-k="154"]');
     ok((await p.locator(".combo-tiles .combo").count()) === 6, at("a hand shows its suit combinations"));
     ok(await see(".combo-tiles", "Eq"), at("with equity"));
+    ok(await see(".why", "Against calls[\\s\\S]*(For value|As a bluff|For protection)"), at("why the hand is played so"));
+    await tap(".combo-tiles button.combo >> nth=0");
+    ok(await see(".why h3", "K\\S ?K\\S"), at("and for one suit combination"));
     await tap('text="Let go"');
     await tap('.mode[aria-label="Both ranges"]');
     ok((await p.locator(".pair .grid13").count()) === 2, at("both ranges at once"));
@@ -104,12 +112,13 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await tap('.lens .seg button:has-text("BB")');
     ok((await p.getAttribute(".study .grid13", "aria-label")) === "BB's hands", at("the other player's chart"));
     await tap('.lens .seg button:has-text("BTN")');
-    await tap('.seg button:has-text("Cards")');
+    await tap('.tabs button:has-text("Runouts")');
+    await tap('.run-top button:has-text("Equity")');
     ok(await see(".best", "Best for BTN"), at("every next card has a figure"));
-    ok((await p.locator(".deck button small:not(:empty)").count()) === 49, at("49 cards are marked"));
+    ok((await p.locator(".run small:not(:empty)").count()) === 49, at("49 cards are marked"));
     await tap('.st.now .st-act:has-text("Bet 25%")');
     ok(await now("BB"), at("an option in the strip is followed"));
-    await tap('.seg button:has-text("Overview")');
+    await tap('.tabs button:has-text("Overview")');
     if (!phone) {
       await p.keyboard.press("z");
       ok(await now("BTN"), at("undo"));
@@ -122,14 +131,66 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     }
     await tap('.tile:has-text("Call")');
     ok(await see(".wk-main", "Pick the turn card"), at("a call leads to the turn"));
-    await tap(".deck button.stored");
+    await tap(".run.open");
     ok(await p.waitForFunction(() => /to act on the turn/.test(document.querySelector(".study .hush")?.textContent), null, { timeout: 60000 }).then(() => true, () => false), at("a stored turn opens"));
     await tap('.st.dealt:has-text("Turn")').catch(() => {});
     await p.goBack();
     await p.goBack();
     ok(await flopHere(), at("back leaves the flop"));
 
+    // Questions from the spot on screen: the answer is covered until it is given.
+    const covered = () => p.evaluate(() => getComputedStyle(document.querySelector(".board13 .grid13")).visibility === "hidden" && getComputedStyle(document.querySelector(".st.now em")).visibility === "hidden");
+    await open({ mode: "flops", id: "btn-bb4-Kd8c5h", steps: [0] });
+    await p.waitForSelector(".vsbar");
+    await tap('.tabs button:has-text("Quiz")');
+    ok((await p.locator(".quiz .act").count()) === 4 && await covered(), at("a quiz hides the answer"));
+    await tap(".quiz .act >> nth=0");
+    ok(await see(".quiz", "of 1 right") && !(await covered()), at("and shows it afterwards"));
+    await p.waitForTimeout(400);
+    ok(await p.evaluate(() => import("/js/store.js").then((s) => { const d = s.all("sessions").find((x) => x.mode === "quiz"); return d?.hands[0].k === "btn-bb4-Kd8c5h|0" || JSON.stringify(d || {}).includes("btn-bb4-Kd8c5h|0"); })), at("answers count towards progress"));
+    await tap('.quiz .btn:has-text("Why")');
+    ok(await see(".why", "Against"), at("the reason is one tap away"));
+    await open({ mode: "preflop", line: ["f", "f", "f"] });
+    await p.waitForSelector(".quiz-start");
+    await tap(".quiz-start");
+    ok(await see(".quiz", "What do you do") && await covered(), at("a quiz before the flop"));
+    await tap('.btn:has-text("End the quiz")');
+    ok(await p.waitForSelector(".tile").then(() => true, () => false) && !(await covered()), at("ends with the chart back"));
+
+    // A played hand opens at the decision that cost the most.
+    await p.evaluate(async () => {
+      const [{ openHandAt }, { blank }, { parse }, { go }] = await Promise.all(["study-hand", "hand", "cards", "app"].map((f) => import(`/js/${f}.js`)));
+      openHandAt(blank({ n: 6, hero: 5, cards: parse("7h2d"), sb: 1, bb: 2, acts: ["f", "f", "f", "f", "r3", "c"], board: [] }), (x) => go("study", x));
+      window.__open = 1;
+    }).catch((e) => ok(false, at("the hand opener: " + e.message)));
+    ok(await see("dialog .decs", "Preflop"), at("a hand's decisions are listed"));
+    ok(await p.waitForSelector("dialog .dec .btn.main", { timeout: 60000 }).then(() => true, () => false), at("the key one is marked"));
+    await tap("dialog .dec .btn.main").catch(() => {});
+    ok(await see(".study .wk-main, .study .wk-acts", "72o|BB"), at("and opens in Study"));
+
+    // One with a stored flop and a turn solved here.
+    await p.evaluate(async () => {
+      const [{ openHandAt }, { blank }, { parse }, { go }] = await Promise.all(["study-hand", "hand", "cards", "app"].map((f) => import(`/js/${f}.js`)));
+      openHandAt(blank({ n: 6, hero: 5, cards: parse("AhKd"), sb: 1, bb: 2, board: parse("Ks8c5h2s"), acts: ["f", "f", "f", "r2.5", "f", "r11", "r24", "c", "x", "x", "b12", "f"] }), (x) => go("study", x));
+    });
+    ok(await see("dialog", "The turn decision mattered most"), at("the costliest decision is named"));
+    ok((await p.locator("dialog .dec .btn").count()) === 4, at("all four can be opened"));
+    await tap("dialog .dec .btn.main");
+    ok(await p.waitForFunction(() => /BTN to act on the turn/.test(document.querySelector(".study .hush")?.textContent) && document.querySelector(".combo-tiles"), null, { timeout: 60000 }).then(() => true, () => false), at("the turn opens with the hand picked"));
+
     await open({ mode: "solver", board: "Kd8c5h2s7d" });
+    await p.waitForSelector(".range-row");
+    await tap(".range-row >> nth=0");
+    await p.waitForSelector("dialog .range-io");
+    const before = await p.inputValue("dialog textarea");
+    await p.fill('dialog [aria-label^="Strongest"]', "20");
+    ok(await see("dialog", "26[56](\\.\\d)? combos"), at("the strongest fifth of hands"));
+    await tap('dialog .btn:text-is("Undo")');
+    ok((await p.inputValue("dialog textarea")) === before, at("undo in the range editor"));
+    await p.fill('dialog [aria-label="Name of the range"]', "My range");
+    await tap('dialog .btn:text-is("Save")');
+    ok((await p.locator('dialog optgroup[label="Your ranges"] option').count()) === 1, at("a range is kept by name"));
+    await tap('dialog .btn:text-is("Cancel")');
     await p.waitForSelector(".unpick");
     ok((await p.locator(".unpick").count()) === 5, at("five cards on the board"));
     await tap(".unpick >> nth=4");
@@ -165,7 +226,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(await see(".foe-row", "folds far too little"), at("another opponent"));
     await tap(".back");
     ok(await see(".solve-bar", "Solve the river"), at("back to the form, with the spot kept"));
-    ok((await p.locator(".set-done .sp-open").count()) === 1, at("the solve is kept for the session"));
+    ok((await p.locator('.set-done .sp-open:has-text("7♦")').count()) === 1, at("the solve is kept for the session"));
     await p.evaluate(() => document.querySelectorAll(".setup .other").forEach((d) => (d.open = true)));
     await tap('[aria-label^="River bets"] .chip-btn:text-is("33%")');
     await tap(".solve-bar .btn.main");
@@ -173,6 +234,19 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.selectOption(".with", { index: 1 });
     ok(await see(".versus2 table", "no such size"), at("two solves next to each other"));
     await open({ mode: "flops", view: "groups" });
+    // A river runout and one size, both solved here.
+    await open({ mode: "solver", solve: true, board: "Kd8c5h2s", pot: 20, stacks: [90, 90], ranges: ["22+,ATs+,KTs+,AJo+", "22+,A8s+,KTs+,QJs,AJo+"], names: ["BB", "BTN"], title: "Test spot", rake: "none" });
+    await p.waitForSelector(".tabs", { timeout: 60000 });
+    await tap('.tabs button:has-text("Runouts")');
+    await tap('.run-top button:has-text("Strategy")');
+    await tap('.run-tools button:has-text("Solve all")');
+    ok(await p.waitForFunction(() => document.querySelectorAll(".run.filled").length === 48, null, { timeout: 90000 }).then(() => true, () => false), at("every river is solved"));
+    ok(await see(".run-kinds", "Pairs the board") && await see(".runouts", "Each within [\\d.]+% of the pot"), at("grouped, with the accuracy"));
+    await tap('.tabs button:has-text("Simplify")');
+    await tap('.simple button:has-text("Work it out")');
+    ok(await p.waitForSelector(".simple-row.best", { timeout: 100000 }).then(() => true, () => false), at("one size is priced"));
+    await tap('.simple button:has-text("See it") >> nth=0');
+    ok(await p.waitForFunction(() => /one size/.test(document.querySelector(".study h1")?.textContent) && document.querySelector(".study .tabs"), null, { timeout: 30000 }).then(() => true, () => false), at("and opens in the solver"));
     if (w === 1280) {
       // A strategy set on a stored flop is answered by solving that flop live.
       await open({ mode: "flops", id: "btn-bb4-Kd8c5h", steps: [0] });

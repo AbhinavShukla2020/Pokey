@@ -4,21 +4,37 @@ import { fileURLToPath } from "node:url";
 import { Worker as NodeWorker } from "node:worker_threads";
 
 const boot = `
-const { parentPort, workerData } = require("node:worker_threads");
+const { parentPort, workerData, Worker: NodeWorker } = require("node:worker_threads");
 const fs = require("node:fs");
 const { fileURLToPath } = require("node:url");
 globalThis.fetch = async (u) => { const b = fs.readFileSync(fileURLToPath(u)); return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }; };
-globalThis.postMessage = (m) => parentPort.postMessage(m);
+globalThis.postMessage = (m, move) => parentPort.postMessage(m, move);
+// Workers may start helpers of their own, unless a test forbids it.
+globalThis.self = globalThis;
+globalThis.location = { href: workerData.url };
+Object.defineProperty(globalThis, "navigator", { value: { hardwareConcurrency: workerData.cores } });
+if (workerData.helpers) globalThis.Worker = class {
+  constructor(url) {
+    this.w = new NodeWorker(workerData.boot, { eval: true, workerData: { ...workerData, url: workerData.helpers === "broken" ? "file:///nowhere" : String(url) } });
+    this.w.on("message", (data) => this.onmessage?.({ data }));
+    this.w.on("error", (e) => this.onerror?.({ message: e.message }));
+  }
+  postMessage(m) { this.w.postMessage(m); }
+  terminate() { this.w.terminate(); }
+};
 parentPort.on("message", (data) => globalThis.onmessage({ data }));
-require("node:vm").runInThisContext(fs.readFileSync(fileURLToPath(workerData), "utf8"));
+require("node:vm").runInThisContext(fs.readFileSync(fileURLToPath(workerData.url), "utf8"));
 `;
 
 /** Every worker made so far; tests may look at `sent` and must call `stopWorkers()` at the end. */
 export const workers = [];
+/** Whether workers can start helpers, as they can in every current browser ("broken": they start and
+    fail), and how many processors they are told of. */
+export const nested = { helpers: true, cores: 5 };
 export class Worker {
   constructor(url) {
     this.sent = [];
-    this.w = new NodeWorker(boot, { eval: true, workerData: String(url) });
+    this.w = new NodeWorker(boot, { eval: true, workerData: { url: String(url), boot, ...nested } });
     this.w.on("message", (data) => this.onmessage?.({ data }));
     this.w.on("error", (e) => this.onerror?.({ message: e.message }));
     workers.push(this);

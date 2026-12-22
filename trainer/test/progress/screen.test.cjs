@@ -1,0 +1,202 @@
+// Progress and Learn in a real browser.
+//   node trainer/dev.mjs 8123 &   then
+//   NODE_PATH=<folder with playwright>/node_modules APP=http://localhost:8123/ node trainer/test/progress/screen.test.cjs [folder for screenshots]
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+const made = require("./made-up.cjs");
+const APP = process.env.APP || "http://localhost:8123/";
+const only = process.env.ONLY;
+const shots = process.argv[2];
+
+(async () => {
+  const browser = await chromium.launch();
+  let failed = 0;
+  async function open(hash, { size = [1280, 800], dark, hands = 0, meta = {}, settings } = {}) {
+    const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, colorScheme: dark ? "dark" : "light", hasTouch: size[0] < 700, reducedMotion: "reduce" });
+    const p = await ctx.newPage();
+    p.setDefaultTimeout(30000);
+    p.bad = [];
+    p.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && p.bad.push(m.text()));
+    p.on("pageerror", (e) => p.bad.push(String(e.stack || e)));
+    await p.addInitScript(([s, m]) => {
+      if (sessionStorage.done) return;
+      sessionStorage.done = 1;
+      for (const [k, v] of Object.entries(s)) localStorage.setItem("pokey:sessions:" + k, JSON.stringify(v));
+      for (const [k, v] of Object.entries(m)) localStorage.setItem("pokey:meta:" + k, JSON.stringify({ at: Date.now(), ...v }));
+    }, [hands ? made(hands) : {}, { ...(settings && { settings }), ...meta }]);
+    await p.goto(APP + "#" + hash);
+    p.fits = async (what) => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `sideways scroll: ${what}`);
+    p.shot = (n) => shots && p.screenshot({ path: `${shots}/${n}.png` });
+    p.end = async () => (assert.deepEqual(p.bad, []), ctx.close());
+    return p;
+  }
+  async function test(name, run) {
+    if (only && !name.includes(only)) return;
+    try {
+      await run();
+      console.log("ok   " + name);
+    } catch (e) {
+      failed++;
+      console.log("FAIL " + name + "\n" + e.stack);
+    }
+  }
+
+  await test("progress: verdict, map, drill from the map, review", async () => {
+    const p = await open("progress", { hands: 700 });
+    await p.waitForSelector(".pg-lead h2");
+    await p.waitForSelector(".chart .line.hard");
+    assert.ok(await p.locator(".chart .line.easy").count());
+    assert.equal(await p.locator(".sk-row").count() > 2, true);
+    assert.ok(await p.locator(".sk-few").count(), "thin squares say how many hands they have, not a figure");
+    await p.locator(".sk-row button.sk-cell.early, .sk-row button.sk-cell.fair").first().click();
+    await p.waitForSelector(".sk-detail h3");
+    assert.match(await p.locator(".sk-say").innerText(), /bb lost per 100/);
+    assert.match(await p.locator(".sk-thin").innerText(), /Not enough hands yet: .*pot/);
+    await p.locator(".pg-filters select").first().selectOption({ index: 1 });
+    await p.locator(".missrow").first().click();
+    await p.waitForSelector(".missmore .mix");
+    await p.shot("progress-review");
+    await p.end();
+  });
+  await test("progress: practise from the map", async () => {
+    const p = await open("progress", { hands: 700 });
+    await p.locator("button.sk-cell.sure, button.sk-cell.fair").first().click();
+    await p.locator(".sk-do .main").click();
+    await p.waitForFunction(() => location.hash.startsWith("#practice"));
+    await p.end();
+  });
+  await test("progress: with few hands it says so", async () => {
+    const p = await open("progress", { hands: 12 });
+    await p.waitForSelector(".pg-lead");
+    assert.match(await p.locator(".screen").innerText(), /not enough|more hands|first/i);
+    assert.equal(await p.locator(".chart .line").count(), 0);
+    await p.end();
+  });
+  await test("progress: the week is changed in place", async () => {
+    const p = await open("progress", { hands: 200 });
+    await p.locator(".wk-top .btn").click();
+    await p.waitForSelector(".wk-step");
+    const was = await p.locator(".wk-step b").last().innerText();
+    await p.locator(".wk-step .btn").last().click();
+    await p.waitForFunction((w) => (document.querySelector(".wk-step:last-child b")?.textContent ?? w) !== w, was);
+    await p.end();
+  });
+  for (const [size, dark] of [[[1280, 800]], [[1280, 800], true], [[390, 844]], [[390, 844], true], [[360, 740]]])
+    await test(`progress fits ${size[0]}${dark ? " dark" : ""}`, async () => {
+      const p = await open("progress", { size, dark, hands: 700, settings: { theme: dark ? "dark" : "light" } });
+      await p.waitForSelector(".chart .line");
+      await p.locator("button.sk-cell").first().click();
+      await p.fits("progress");
+      await p.shot(`progress-fold-${size[0]}${dark ? "-dark" : ""}`);
+      if (shots) await p.screenshot({ path: `${shots}/progress-${size[0]}${dark ? "-dark" : ""}.png`, fullPage: true });
+      await p.end();
+    });
+
+  const read = { done: { position: 1, ranges: 1 }, right: {}, step: { equity: 2 } };
+  await test("learn: path shows minutes, what for, and what is not proven", async () => {
+    const p = await open("learn", { meta: { lessons: read } });
+    await p.waitForSelector(".stop");
+    assert.equal(await p.locator(".stop").count(), await p.evaluate(async () => (await import("./js/lessons.js")).LESSONS.length));
+    assert.match(await p.locator(".course-hero").innerText(), /Prove it/);
+    assert.match(await p.locator(".stop").first().innerText(), /not proven/);
+    await p.end();
+  });
+  await test("learn: glossary filters, a word opens its note and Escape closes it", async () => {
+    const p = await open("learn");
+    await p.getByRole("button", { name: "Glossary" }).click();
+    await p.getByLabel("Find a word").fill("blocker");
+    assert.equal(await p.locator(".gl dt").first().innerText(), "blocker");
+    await p.locator(".gl-page .back").click();
+    await p.locator(".stop button").nth(1).click();
+    await p.locator(".term").first().click();
+    await p.waitForSelector(".term-note b");
+    await p.keyboard.press("Escape");
+    assert.equal(await p.locator(".term-note").count(), 0);
+    await p.end();
+  });
+  await test("learn: a proof runs to its end and only a pass counts", async () => {
+    const p = await open("learn", { meta: { lessons: read } });
+    await p.locator(".course-hero").click();
+    for (let i = 0; i < 8; i++) {
+      await p.locator(".acts .act, .answers .btn").first().click();
+      await p.waitForSelector(".said");
+      assert.doesNotMatch(await p.locator(".said").innerText(), /undefined|NaN/);
+      if (!i) await p.shot("learn-proof-answer");
+      await p.locator(".ln-dock .main").click();
+    }
+    await p.waitForSelector(".proof-end");
+    const [title, kept] = [await p.locator(".proof-end h2").innerText(), await p.evaluate(() => JSON.parse(localStorage.getItem("pokey:meta:lessons")))];
+    assert.equal(title === "Proven", !!kept.mastery?.position, title);
+    await p.end();
+  });
+  await test("learn: every step of every lesson draws", async () => {
+    const p = await open("learn");
+    await p.waitForSelector(".stop");
+    const ids = await p.evaluate(async () => (await import("./js/lessons.js")).LESSONS.map((l) => l.id));
+    for (const id of ids) {
+      await p.evaluate(async (id) => (await import("./js/app.js")).go("learn", { lesson: id }), id);
+      await p.waitForFunction((id) => document.querySelector(".ln") && document.querySelector(".ln-page h1,.ln-page h2"), id);
+      for (let i = 0; i < 20; i++) {
+        await p.waitForFunction(() => !document.querySelector(".ln-stage [aria-busy=true]"), null, { timeout: 60000 });
+        const t = await p.locator(".ln").innerText();
+        assert.doesNotMatch(t, /could not be (loaded|drawn)|undefined|NaN/, `${id} step ${i + 1}`);
+        await p.fits(`${id} step ${i + 1}`);
+        if (await p.locator(".ln.asks").count()) break;
+        await p.locator(".ln-dock .main").click();
+      }
+      await p.evaluate(async () => (await import("./js/app.js")).go("progress"));
+      await p.waitForSelector(".screen.progress");
+    }
+    await p.end();
+  });
+  await test("learn: sort, order, guess and paint can be played", async () => {
+    const p = await open("learn");
+    await p.waitForSelector(".stop");
+    await p.evaluate(async () => {
+      const { TASKS } = await import("./js/lesson-tasks.js");
+      const { lesson } = await import("./js/lessons.js");
+      document.querySelector("#main").replaceChildren(...["sort", "order"].map((k) => Object.assign(document.createElement("div"), { id: k })), ...["guess", "paint"].map((k) => Object.assign(document.createElement("div"), { id: k })));
+      for (const b of lesson("cbet").body) if (["sort", "order", "guess"].includes(b.live)) document.getElementById(b.live).replaceChildren(TASKS[b.live](b));
+      document.getElementById("paint").replaceChildren(TASKS.paint(lesson("position").body.find((b) => b.live === "paint")));
+    });
+    for (let i = 0; i < 6; i++) await p.locator("#sort .act").first().click();
+    await p.waitForSelector("#sort .lt-sorted");
+    for (let i = 0; i < 5; i++) await p.locator("#order .lt-pick").nth(i).click();
+    await p.waitForSelector("#order .lt-row");
+    await p.locator("#guess .btn.main").click();
+    await p.waitForSelector("#guess .lt-guess");
+    await p.locator("#paint .grid13 button").first().click();
+    await p.locator("#paint .btn.main").click();
+    await p.waitForSelector("#paint .lt-key");
+    assert.match(await p.locator("#paint").innerText(), /You painted 0%|You painted/);
+    if (shots) await p.screenshot({ path: `${shots}/learn-tasks.png`, fullPage: true });
+    await p.end();
+  });
+  for (const [size, dark] of [[[1280, 800]], [[1280, 800], true], [[390, 844]], [[390, 844], true]])
+    await test(`learn looks: ${size[0]}${dark ? " dark" : ""}`, async () => {
+      if (!shots) return;
+      const tag = `${size[0]}${dark ? "-dark" : ""}`;
+      const p = await open("learn", { size, dark, meta: { lessons: read }, settings: { theme: dark ? "dark" : "light" } });
+      await p.waitForSelector(".stop");
+      await p.shot(`learn-${tag}`);
+      const at = async (id, n, name) => {
+        await p.evaluate(async (id) => (await import("./js/app.js")).go("learn", { lesson: id }), id);
+        for (let i = 0; i < n; i++) await p.locator(".ln-dock .main").click();
+        await p.waitForFunction(() => !document.querySelector(".ln-stage [aria-busy=true]"), null, { timeout: 60000 });
+        await p.waitForTimeout(300);
+        await p.shot(`learn-${name}-${tag}`);
+        await p.evaluate(async () => (await import("./js/app.js")).go("progress"));
+      };
+      await at("oop", 1, "rows");
+      await at("cbet", 4, "order");
+      await at("facing", 3, "sort");
+      await at("thinvalue", 1, "called");
+      await at("stacks", 2, "guess");
+      await p.evaluate(async () => (await import("./js/app.js")).go("learn", { lesson: "facing", prove: true }));
+      await p.waitForSelector(".act");
+      await p.shot(`learn-proof-${tag}`);
+      await p.end();
+    });
+  await browser.close();
+  if (failed) process.exit(1);
+})();
