@@ -1,0 +1,204 @@
+// node --test "trainer/test/play/*.test.mjs"   Bots stay legal and honest; the player's decisions get sound grades.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { deal, act, alive, legal, pot, publicLog, fromToken, shuffled, toChips, finalStacks } from "../../web/js/dealer.js";
+import * as bot from "../../web/js/playbot.js";
+import { Tree, NodeView } from "../../web/js/tree.js";
+import { parse, names, COMBOS } from "../../web/js/cards.js";
+import { load, seeded } from "./engine.mjs";
+
+const call = await load();
+const KINDS = ["balanced", "station", "nit", "maniac", "quick"];
+const table = (h, hero = 0, id = "t") => ({ id: id + Math.random(), seed: 7, h, hero, notes: [], spots: [] });
+
+/** A deck that deals these cards: hole cards by seat, then the board. */
+function stacked(holes, board, r = seeded(1)) {
+  const used = [...holes.flat(), ...board].filter((c) => c !== null);
+  const rest = shuffled(r).filter((c) => !used.includes(c));
+  return [...holes.flat(), ...board].map((c) => c ?? rest.pop()).concat(rest);
+}
+
+test("bots only ever make legal moves and never fold for free, whatever happens around them", () => {
+  const r = seeded(21);
+  let moves = 0;
+  for (let k = 0; k < 260; k++) {
+    const n = 2 + Math.floor(r() * 5);
+    const h = deal(Array.from({ length: n }, () => (r() < 0.3 ? 200 + Math.floor(r() * 3000) : 10000 + Math.floor(r() * 12000))), { deck: shuffled(r) });
+    const g = table(h);
+    while (!h.done) {
+      const l = legal(h);
+      if (r() < 0.35) {
+        // Somebody strange at the table, to get bots into odd spots.
+        const x = r();
+        act(h, x < 0.4 && l.canRaise ? { to: l.minTo + Math.floor(r() * r() * (l.maxTo - l.minTo)) } : l.toCall ? (x < 0.6 ? "f" : "c") : "x");
+        continue;
+      }
+      const a = call(bot.askSeat(g, h.toAct, KINDS[Math.floor(r() * KINDS.length)], 15)).act;
+      moves++;
+      if (a === "f") assert.ok(l.canFold, "folded for free");
+      else if (a === "x") assert.equal(l.toCall, 0);
+      else if (a === "c") assert.ok(l.toCall > 0);
+      else {
+        assert.ok(l.canRaise || a === undefined, `${a} when raising is closed: ${publicLog(h)}`);
+        const to = toChips(parseFloat(a.slice(1)));
+        assert.ok(to >= l.minTo && to <= l.maxTo, `${a} outside ${l.minTo}..${l.maxTo}`);
+      }
+      act(h, fromToken(h, a));
+    }
+    assert.equal(finalStacks(h).reduce((a, b) => a + b, 0) + h.result.rake, h.start.reduce((a, b) => a + b, 0));
+  }
+  assert.ok(moves > 700, `${moves} moves`);
+});
+
+test("a bot is told nothing about other hands or cards to come", () => {
+  const r = seeded(4);
+  const h = deal(Array(6).fill(10000), { deck: shuffled(r) });
+  while (h.street < 1 && !h.done) act(h, legal(h).toCall ? "c" : "x");
+  const g = { ...table(h), id: "same" };
+  const seat = h.toAct;
+  const one = JSON.stringify(bot.askSeat(g, seat, "balanced", 20));
+  const other = structuredClone(h);
+  const left = shuffled(r).filter((c) => !h.board.includes(c) && !h.holes[seat].includes(c));
+  other.holes = other.holes.map((x, p) => (p === seat ? x : [left.pop(), left.pop()]));
+  other.deck = [...h.board, left.pop(), left.pop()];
+  assert.equal(JSON.stringify(bot.askSeat({ ...g, h: other }, seat, "balanced", 20)), one);
+});
+
+test("a stored flop is found in other suits, and grades and ranges come out in the real ones", async () => {
+  const dir = new URL("../../web/data/flops/", import.meta.url);
+  const index = JSON.parse(fs.readFileSync(new URL("index.json", dir)));
+  const entry = index[0];
+  const swap = (c) => (c & ~3) | [2, 3, 1, 0][c & 3];
+  const flop = parse(entry.board).map(swap).reverse();
+  const holes = Array.from({ length: 6 }, () => [null, null]);
+  const b = fs.readFileSync(new URL(entry.id + ".bin", dir));
+  const tree = new Tree(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+  const root = await tree.node([]);
+  // Any hand the big blind really gets here with, once per suit pattern.
+  const held = [...root.hands.keys()].find((c) => COMBOS[c][0] % 4 !== COMBOS[c][1] % 4);
+  holes[entry.seats[0]] = COMBOS[held].map(swap);
+  const h = deal(Array(6).fill(10000), { deck: stacked(holes, [...flop, null, null]) });
+  for (const t of entry.line) act(h, fromToken(h, t));
+  assert.equal(h.street, 1);
+  const g = table(h, entry.seats[0]);
+  const m = bot.matchFlop(h, index);
+  assert.equal(m?.entry.id, entry.id);
+  const x = bot.note(g, "x");
+  act(h, "x");
+  act(h, "x");
+  const w = await bot.walkFlop(h, m, tree);
+  bot.gradeFlop(g, x, w, m, NodeView);
+  assert.equal(x.state, "graded");
+  assert.deepEqual(x.d.freq, root.at(held).freq);
+  g.known = bot.libraryRanges(w, m);
+  const sizes = Object.values(g.known).map((v) => v.length);
+  assert.ok(sizes.every((s) => s > 20), String(sizes));
+  // The engine takes those ranges over and the next street is played from them.
+  const a = call(bot.askSeat(g, h.toAct, "balanced", 60));
+  assert.equal(a.from, "solver");
+  // Another preflop line does not match.
+  const o = deal(Array(6).fill(10000), { deck: stacked(holes, [...flop, null, null]) });
+  while (o.street === 0) act(o, legal(o).toCall ? "c" : "x");
+  assert.equal(bot.matchFlop(o, index), null);
+});
+
+/** Button raises, big blind calls, flop checks through, then `turn` and `river` words are played. */
+function toTurn(holes, board) {
+  const h = deal(Array(6).fill(10000), { deck: stacked([[null, null], holes[0], [null, null], [null, null], [null, null], holes[1]].map((x) => [...x]), board) });
+  for (const t of ["f", "f", "f", "r2.5", "f", "c", "x", "x"]) act(h, fromToken(h, t));
+  assert.equal(h.street, 2);
+  return h;
+}
+
+test("turn and river decisions are graded with sensible values", async () => {
+  // The button holds the nuts on the river: folding must cost the whole pot and more.
+  const h = toTurn([parse("7c7d"), parse("AsKs")], parse("QsJsTs2d3c"));
+  const g = table(h, 5);
+  const spots = [];
+  const begin = () => spots.push(bot.startSpot(g, call({ ...bot.publicView(g), do: "ranges" }).ranges));
+  begin();
+  const play = (t, mine) => {
+    if (mine) g.notes.push(bot.note(g, t));
+    act(h, fromToken(h, t));
+  };
+  play("x");
+  play("x", true);
+  begin();
+  play("b4");
+  const before = pot(h) / 100;
+  play("f", true);
+  for (const s of spots) await bot.gradeSpot(g, s, g.notes, async (q) => call({ ...q, ms: 20000 }), NodeView);
+  const [turn, river] = g.notes;
+  assert.equal(turn.state, "graded", turn.why);
+  assert.equal(river.state, "graded", river.why);
+  assert.ok(["mistake", "blunder"].includes(river.grade));
+  assert.equal(river.d.ev[0], 0);
+  assert.ok(river.loss >= before * 0.94 - 0.01, `${river.loss} of ${before}`);
+  // Frequencies add up, the view agrees with the decision, and both ranges are there.
+  for (const x of g.notes) {
+    assert.ok(Math.abs(x.d.freq.reduce((a, b) => a + b, 0) - 1) < 0.01);
+    assert.equal(x.d.freq.length, x.d.acts.length);
+    assert.ok(x.d.view.reach.every((r) => r.some((w) => w > 0)));
+    const a = bot.toAttempt(x, g.id);
+    assert.ok(JSON.stringify(a).length < 900 && a.g === x.grade && a.d === "play");
+  }
+});
+
+test("a call with exactly known odds is priced correctly", async () => {
+  // River, villain all-in, both ranges given: 1 combo that beats us and 1 that loses.
+  const r = call({
+    op: "table", do: "review", board: "2c3d8h9sKd", pot: 10, stacks: [0, 10], bets: [10, 0], toAct: 1, raises: 1, rake: "none",
+    ranges: ["AcAd, 7c6c", "KsQs"], hero: 1, cards: "KsQs", line: ["c"], ms: 500,
+  });
+  const n = r.nodes[0];
+  assert.deepEqual(n.acts.map((a) => a.t), ["f", "c"]);
+  // Pot 20 after the bet, call 10: half the time +20, half -10.
+  assert.ok(Math.abs(n.hands[0][3][1] - 5) < 0.02, String(n.hands[0][3]));
+  assert.ok(n.hands[0][2][1] > 0.99);
+});
+
+test("preflop decisions follow the charts, and odd ones are left ungraded", async () => {
+  const pf = async (line, opt) => call({ op: "preflop", line, ...opt });
+  const open = async (cards, word, size) => {
+    const holes = Array.from({ length: 6 }, () => [null, null]);
+    holes[2] = parse(cards);
+    const h = deal(Array(6).fill(10000), { deck: stacked(holes, []) });
+    const g = table(h, 2);
+    const x = bot.note(g, word);
+    act(h, size ? { to: size } : word);
+    return bot.gradePreflop(g, x, pf);
+  };
+  assert.equal((await open("AsAh", "f")).grade, "blunder");
+  assert.equal((await open("AsAh", "r2.5", 250)).grade, "best");
+  assert.equal((await open("7s2h", "f")).grade, "best");
+  assert.ok(["mistake", "blunder"].includes((await open("AsAh", "c")).grade));
+  assert.equal((await open("AsAh", "r40", 4000)).state, "none");
+});
+
+test("a hand saved as JSON carries on exactly where it was", () => {
+  const r = seeded(9);
+  for (let k = 0; k < 300; k++) {
+    let h = deal(Array(6).fill(10000), { deck: shuffled(r) });
+    const moves = [];
+    const twin = structuredClone(h);
+    while (!h.done) {
+      const l = legal(h);
+      const a = l.canRaise && r() < 0.2 ? { to: l.minTo } : l.toCall ? (r() < 0.3 ? "f" : "c") : "x";
+      moves.push(a);
+      act(h, a);
+      h = JSON.parse(JSON.stringify(h));
+    }
+    moves.forEach((a) => act(twin, a));
+    assert.deepEqual(h.result.net, twin.result.net);
+    assert.ok(alive(h).length >= 1);
+  }
+});
+
+test("bots beat a caller and a random player", async () => {
+  const { match } = await import("./arena.mjs");
+  for (const foe of ["caller", "random"]) {
+    const m = match(call, { foe, hands: 480, players: 6, ms: 10, seed: 3 });
+    assert.ok(m.bb100 > 2 * m.error, `${foe}: ${m.bb100} +- ${m.error}`);
+  }
+});

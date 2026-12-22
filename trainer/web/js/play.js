@@ -344,7 +344,7 @@ function openRoom(root, leave) {
       waiting++;
       queue = queue.then(async () => {
         judge ??= start({});
-        await bot.gradeSpot(g, s, g.notes, (req) => Promise.race([judge.call({ ...req, ms: s.street === 2 ? 9000 : 4000, maxMb: 450 }), pause(40000).then(() => Promise.reject(new Error("too slow")))]), NodeView);
+        await bot.gradeSpot(g, s, g.notes, (req) => Promise.race([judge.call({ ...req, ms: s.street === 2 ? 15000 : 4000, maxMb: 450 }), pause(60000).then(() => Promise.reject(new Error("too slow")))]), NodeView);
       }).catch(() => {}).then(() => {
         waiting--;
         mine.forEach((x) => (x.state === "wait" && Object.assign(x, { state: "none", why: "The solver could not finish this spot." }), T && settled(x, g)));
@@ -505,7 +505,7 @@ function openRoom(root, leave) {
       const all = bet >= l.maxTo;
       const share = Math.round(((bet - hand.cur) / (potNow + l.toCall)) * 100);
       go_.style.setProperty("--c", all ? "var(--jam)" : "var(--bet2)");
-      fill(go_, all ? "All-in" : hand.cur > 0 ? "Raise" : "Bet", h("small", all || !hand.street ? `${hand.cur > 0 ? "to " : ""}${bb(inBB(bet))} bb` : `${bb(inBB(bet))} bb, ${share}%`));
+      fill(go_, all ? "All-in" : hand.cur > 0 ? "Raise" : "Bet", h("small", all || hand.cur > 0 ? `${hand.cur > 0 ? "to " : ""}${bb(inBB(bet))} bb` : `${bb(inBB(bet))} bb, ${share}%`));
     }
     sizes.forEach(([t, x], i) => row.append(h("button.chip-btn", { type: "button", "data-x": x, title: `Key ${i + 1}`, onclick: () => set(x) }, t)));
     const nudge = (k) => set(snap(bet + k * (bet >= 2000 ? 100 : bet >= 300 ? 50 : 10)));

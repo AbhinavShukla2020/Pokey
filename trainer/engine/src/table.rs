@@ -483,6 +483,8 @@ struct Sol {
     /// Most either of two players can put in on this street; bigger bets mean the same thing.
     eff: i32,
     iters: u32,
+    /// Distance from equilibrium as a share of the pot, where it is known.
+    exploit: Option<f32>,
 }
 
 impl Sol {
@@ -909,13 +911,13 @@ impl Table {
             };
             if let Some(mut x) = Solver::new(spot, &sizes, &[]) {
                 if x.memory() < 400_000_000 {
-                    x.solve(400, limit, 0.004);
+                    let mut ex = x.solve(400, limit, 0.004);
                     // However slow the device, never act on a handful of rounds.
                     if x.iters < 12 {
-                        x.solve(12 - x.iters, Duration::from_secs(60), 0.0);
+                        ex = x.solve(12 - x.iters, Duration::from_secs(60), 0.0);
                     }
                     let iters = x.iters;
-                    self.sol = Some(Sol { way: Way::Exact(Box::new(x), vec![]), eff, iters });
+                    self.sol = Some(Sol { way: Way::Exact(Box::new(x), vec![]), eff, iters, exploit: Some(ex) });
                     return;
                 }
             }
@@ -924,7 +926,7 @@ impl Table {
         if let Some(c) = Crowd::new(*s, &self.board, &ranges, self.rake) {
             let mut m = Mem { regret: vec![0.0; c.size], avg: vec![0.0; c.size], later: HashMap::new(), rows: Rows::default(), rng: Rng::new(self.rng.next_u64()) };
             let iters = c.solve(&mut m, limit, 64, 30_000);
-            self.sol = Some(Sol { way: Way::Crowd(Box::new(c), Box::new(m), 0), eff: if live.len() == 2 { eff } else { i32::MAX }, iters });
+            self.sol = Some(Sol { way: Way::Crowd(Box::new(c), Box::new(m), 0), eff: if live.len() == 2 { eff } else { i32::MAX }, iters, exploit: None });
         }
     }
 
@@ -1027,6 +1029,7 @@ pub fn run(t: &mut Option<Table>, bp: Option<&Blueprint>, v: &Value) -> Res<Valu
             out["from"] = json!(from);
             out["ms"] = json!(t0.elapsed().as_secs_f64() * 1000.0);
             out["iters"] = json!(table.sol.as_ref().map(|s| s.iters));
+            out["exploit"] = json!(table.sol.as_ref().and_then(|s| s.exploit));
         }
         "think" => {
             table.think(ms);
