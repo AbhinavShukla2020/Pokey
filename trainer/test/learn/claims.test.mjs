@@ -12,7 +12,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import * as claims from "./claims.mjs";
-import { sentences } from "./sentences.mjs";
+import { advice, sentences } from "./sentences.mjs";
 import { load } from "../tutor/app.mjs";
 
 const { LESSONS } = await load("lessons.js");
@@ -41,6 +41,11 @@ test("every sentence of the course has a kind, and none is left over", () => {
   assert.deepEqual(Object.entries(ledger).flatMap(([l, x]) => Object.keys(x).filter((t) => !now.has(l + t))), [], "no longer in the lessons");
   for (const s of all) for (const k of kinds(s)) assert.match(k, /^(rule|advice|opinion|show|unchecked|sum: .+|data: .+)$/, s.text);
   assert.ok(all.filter((s) => kinds(s).includes("unchecked")).length === 0, "measure it, or say in the lesson that it is general advice");
+});
+
+test("the page marks exactly the advice no solution stands behind", async () => {
+  const { ADVICE } = await load("lesson-advice.js");
+  assert.deepEqual(ADVICE, advice(LESSONS, ledger), "run node trainer/test/learn/sentences.mjs");
 });
 
 test("a figure is always worked out or solved", () => {
