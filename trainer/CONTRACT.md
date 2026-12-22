@@ -253,3 +253,15 @@ Tests: `test/tutor/more.test.mjs`, `test/tutor/situations.test.mjs` (44 teaching
 ## Artwork
 
 * Every picture on the table's cloth takes its colours from the `:is(.felt, ...)` list in `app.css` (`--cloth*`, `--onfelt`) and from `--art-*` (edge, dim, seat, line, alt). Add a new surface to that list; do not colour it by hand.
+
+## On an iPhone
+
+* The room around the camera and the home bar is in `--safe` (below), `--safe-l` and `--safe-r` (at the sides). The page itself keeps
+  clear of the sides; anything `position:fixed` at an edge has to add them.
+* Every `:hover` style stands inside `@media(hover:hover)`: a phone keeps the last thing tapped in its hover state, which looks like a choice.
+* Text in an input is 16 px or more, or Safari zooms in. `touch-action:manipulation` is on the page; drawing areas set `none`.
+* A phone freezes the page, workers too, while another app is in front. Never compare two clock readings to end something: count short
+  steps with a limit each (`stopwatch` and `within` in `js/worker.js`, the clock of a question in `practice.js`, `heard` in `ai.js`).
+* An IndexedDB connection can be cut meanwhile; `act` in `flop-pool.js` opens it again.
+* Tests: `test/phone/*.test.mjs`, and `test/phone/webkit.test.cjs` in WebKit (`ENGINE=chromium` for Chromium), with `TEST_FLOP=1`.
+  WebKit on a computer has no keyboard, no camera strip, no bars that come and go and no shortage of memory.

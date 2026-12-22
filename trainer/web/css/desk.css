@@ -125,7 +125,7 @@ body:not(.tutor-on) .pr{--side:clamp(440px,38vw,640px)}
 .course{gap:24px 56px}.course-hero{min-height:min(400px,calc(100dvh - 260px));border-radius:var(--r)}.course-hero>b{font-size:28px;font-family:var(--body);letter-spacing:-.025em}.course-hero>span{font-size:16px}
 .course-go{min-height:44px;font-size:16px!important}.course-art .medal{--m:min(150px,40cqw);top:32%}
 .path{gap:24px}.path h2{font-size:19px}.path ol{gap:4px}.path section>header{margin-bottom:6px}
-.stop.stop{--x:0px}.stop button{min-height:66px;gap:14px;width:100%;border-radius:33px var(--r2) var(--r2) 33px}.stop .medal{--m:54px;width:54px;height:54px;flex:none}.stop button:hover{background:var(--panel)}.stop button:hover .stop-say{background:none}
+.stop.stop{--x:0px}.stop button{min-height:66px;gap:14px;width:100%;border-radius:33px var(--r2) var(--r2) 33px}.stop .medal{--m:54px;width:54px;height:54px;flex:none}@media(hover:hover){.stop button:hover{background:var(--panel)}}@media(hover:hover){.stop button:hover .stop-say{background:none}}
 .stop-say b{font:700 16px/1.25 var(--body);letter-spacing:-.01em}.stop-say small{font-size:14px}.stop-say{gap:0}
 .ln-lead h1{font-size:30px}.ln-lead h2{font-size:24px}.ln-lead>.soft{font-size:16px}.ln-page .md{font-size:17px;line-height:1.5}.ln-dock .btn{min-height:48px;font-size:16px}.ln-dock{grid-template-columns:48px 1fr}.ln-name{font-size:17px}
 }

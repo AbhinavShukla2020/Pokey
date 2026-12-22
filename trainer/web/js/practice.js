@@ -696,9 +696,14 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     if (secs) {
       const i = h("i", { style: { width: "100%" } });
       dock.prepend(h("div.bar.pr-clock", { "aria-hidden": "true" }, i));
-      const t0 = Date.now();
+      let spent = 0;
+      let last = performance.now();
       clock = setInterval(() => {
-        const left = 1 - (Date.now() - t0) / (secs * 1000);
+        // Time with another app in front does not count: a phone freezes the page then, and one late tick follows.
+        const t = performance.now();
+        if (!document.hidden) spent += Math.min(t - last, 1000);
+        last = t;
+        const left = 1 - spent / (secs * 1000);
         i.style.width = pct(Math.max(0, left));
         // Out of time means what it means at a real table: check, or else fold.
         if (left <= 0) answer(Math.max(0, d.acts.findIndex((a) => a.t === "x" || a.t === "f")), { late: true });
