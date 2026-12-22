@@ -41,8 +41,7 @@ export function proved(m, right, of, now = Date.now()) {
   const due = m && dueAt(m);
   return { ...rest, at: now, right: Math.max(right, m?.right || 0), of, ...(due && due <= now && !miss && { box: (m.box || 0) + 1 }) };
 }
-/** Of two notes on one lesson, from two devices, the one that knows more. */
-export const later = (a, b) => (!a ? b : !b ? a : Math.max(b.at || 0, b.seen || 0) > Math.max(a.at || 0, a.seen || 0) ? b : a);
+export { later } from "./join.js";
 
 /** When it is asked again, in words. */
 export function againSay(m, now = Date.now()) {

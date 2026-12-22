@@ -17,7 +17,7 @@ final class Page: NSObject, WKScriptMessageHandler {
     init(files: URL, data: URL, keys: KeyStore, notes: UserDefaults, endpoint: URL? = nil) throws {
         root = files
         self.notes = notes
-        history = try History(folder: data)
+        history = try History(folder: data, rules: files.appendingPathComponent("js/join.js"))
         let spending = Spending(notes)
         tutor = endpoint.map { Tutor(keys: keys, spending: spending, endpoint: $0) } ?? Tutor(keys: keys, spending: spending)
         api = Api(tutor: tutor) { notes.string(forKey: "server").flatMap(URL.init) }

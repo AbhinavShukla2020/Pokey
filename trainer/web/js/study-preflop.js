@@ -56,8 +56,10 @@ let state = { players: 6, stack: 100, line: ["f", "f", "f"], at: 3, k: null, sea
 export async function show(el, opt, ctx) {
   if (opt.line || opt.players || opt.stack) {
     const players = SPOTS[opt.players] ? opt.players : 6;
-    const line = [...(opt.line || [])];
-    state = { players, stack: STACKS.reduce((a, b) => (Math.abs(b - (opt.stack || 100)) < Math.abs(a - (opt.stack || 100)) ? b : a)), line, at: Math.min(opt.at ?? line.length, line.length), k: opt.k ?? null, seat: null, focus: null, lens: state.lens };
+    // Three to five players are a table of six whose first seats have folded: the solver has the same answers for both.
+    const off = opt.players > 2 && opt.players < players ? players - opt.players : 0;
+    const line = [...Array(off).fill("f"), ...(opt.line || [])];
+    state = { players, stack: Math.round(clamp(opt.stack || 100, 10, 200) * 10) / 10, line, at: Math.min(off + (opt.at ?? line.length), line.length), k: opt.k ?? null, seat: null, focus: null, lens: state.lens };
   }
   else if (own !== settings().seats && SPOTS[settings().seats]) {
     own = settings().seats;
@@ -101,10 +103,12 @@ export async function show(el, opt, ctx) {
     const line = await resolve(state.line.map((t) => (t[0] === "r" ? "R" : t)), conf());
     set({ line, at: Math.min(at, line.length), focus: null });
   };
+  // A hand from Practice or from the player's own table may be of another depth than those on offer.
+  const depths = [...new Set([...STACKS, state.stack])].sort((a, b) => a - b);
   const players = seg(TABLES, state.players, setTable, "Table size");
-  const stacks = seg(STACKS.map((s) => [s, String(s)]), state.stack, setStack, "Stack in big blinds");
+  const stacks = seg(depths.map((s) => [s, String(s)]), state.stack, setStack, "Stack in big blinds");
   // The same two choices in one menu, for a phone.
-  const both = h("select.pf-both", { "aria-label": "Table size and stack" }, TABLES.map(([n, t]) => h("optgroup", { label: t }, STACKS.map((x) => h("option", { value: `${n} ${x}` }, `${t}, ${x} bb`)))));
+  const both = h("select.pf-both", { "aria-label": "Table size and stack" }, TABLES.map(([n, t]) => h("optgroup", { label: t }, depths.map((x) => h("option", { value: `${n} ${x}` }, `${t}, ${x} bb`)))));
   both.addEventListener("change", () => {
     const [n, x] = both.value.split(" ").map(Number);
     if (n !== state.players) {
