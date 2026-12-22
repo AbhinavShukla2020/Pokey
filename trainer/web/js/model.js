@@ -74,15 +74,24 @@ export const worse = (a, b) => ORDER.indexOf(a) - ORDER.indexOf(b);
 
 /**
  * Grade the action at index i. With EVs the loss in bb decides; without them, how often the
- * solver takes the action. An action the solver mixes in is never called wrong.
+ * solver takes the action. An action the solver mixes in is never called wrong. Where the solver read a raise as
+ * another size (`d.lean`, see sizeDoubt in engine.js), straying to the side the real size asks for is no mistake.
  */
 export function grade(d, i) {
+  const g = graded(d, i);
+  const fold = d.acts?.[i]?.t === "f";
+  if (g.score < 60 && ((d.lean === "tight" && fold) || (d.lean === "loose" && !fold))) return { ...g, grade: "inaccuracy", score: 60 };
+  return g;
+}
+function graded(d, i) {
   const f = d.freq[i];
   const top = Math.max(...d.freq);
   if (d.ev) {
     const loss = Math.max(0, Math.max(...d.ev) - d.ev[i]);
     // Preflop pots are tiny next to what is at stake, so mistakes there are measured against 5 bb at least.
-    const share = loss / Math.max(d.pot, d.street ? 1 : 5);
+    // The part of a bet above the player's stack is not at stake for them.
+    const pot = d.toCall > 0 && d.seats ? price(d).win : d.pot;
+    const share = loss / Math.max(pot, d.street ? 1 : 5);
     let g = f >= top - 1e-6 ? "best" : f >= 0.15 || share < 0.005 ? "good" : share < 0.025 ? "inaccuracy" : share < 0.08 ? "mistake" : "blunder";
     if (g === "best" && share > 0.01) g = "good";
     return { grade: g, loss, share, score: GRADES[g].score };
@@ -101,6 +110,17 @@ export function attempt(d, i, extra = {}) {
   };
 }
 export const readAct = (s) => ({ t: s[0], to: s.length > 1 ? parseFloat(s.slice(1)) : undefined, allin: s.endsWith("!") });
+
+/**
+ * The price of a call: {win, need}. `win` is what a caller can win. That is less than the pot when somebody bet more
+ * than the caller has left: the part above their stack is not theirs to win. `need` is the equity that breaks even.
+ * Works on anything with `pot`, `toCall`, `seats` ({stack, bet}) and `hero.seat`.
+ */
+export function price(d) {
+  const most = d.seats[d.hero.seat].bet + d.toCall;
+  const win = d.pot - sum(d.seats.map((s) => Math.max(0, (s.bet || 0) - most)));
+  return { win, need: d.toCall > 0 ? d.toCall / (win + d.toCall) : 0 };
+}
 
 /** Overall frequency of each action across a preflop grid, weighted by the player's range. */
 export function preflopMix(pf, reach = pf.seats[pf.seat].reach) {

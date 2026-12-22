@@ -43,3 +43,4 @@
 .acc input[type=checkbox]{accent-color:var(--brand)}.acc form>div{display:grid;gap:5px}.acc form .btn[type=submit]{flex:1;min-height:52px}
 /* five cards keep clear of the seats beside them on a phone */
 @container (max-width:480px){.hh-stage .board:has(.deal:nth-child(5)) .card{--w:min(10.6cqw,14.2cqh)}}
+.hh-bar .back{white-space:nowrap;flex:none;margin-inline-start:0}

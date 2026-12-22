@@ -3,6 +3,8 @@ import { h, fill, ago, bb, pct, pick } from "./util.js";
 import { COMBOS, name, parse, pretty, prettyAll } from "./cards.js";
 import { SEATS } from "./model.js";
 import { Tree, libraryIndex } from "./tree.js";
+import { sizeNote } from "./engine.js";
+import { BORROWED, borrowed } from "./study-preflop.js";
 import { card, tableTop } from "./table.js";
 import { combosIn, postSpec, resolve, seg, spread } from "./study-kit.js";
 import { before } from "./study-columns.js";
@@ -285,18 +287,27 @@ export async function show(el, opt, ctx) {
     fill(el, h("div.foe-row", about, who), box);
     say();
     drawWho();
-    const start = (cols) => (w = walk(box, {
-      before: cols, tree: tree(), names: s.names, title: s.title, pos: opt, drill: (v) => (s.preset === undefined ? null : postSpec(v, s.names, s.title.split(", ")[1])), facts: [s.rake ? "Rake 5%, at most 4 bb." : "No rake."],
+    // Where the ranges come from a preflop line the solver only knows roughly.
+    const doubts = [];
+    const start = async (cols) => {
+      if (s.line && s.conf) {
+        doubts.push(await sizeNote(s.line, s.conf).catch(() => ""), (await borrowed(s.conf.players, s.conf.stack).catch(() => false)) && BORROWED);
+        doubts.splice(0, 2, ...doubts.filter(Boolean));
+        if (leaving || !box.isConnected) return;
+      }
+      w = walk(box, {
+      before: cols, tree: tree(), names: s.names, title: s.title, pos: opt, drill: (v) => (s.preset === undefined ? null : postSpec(v, s.names, s.title.split(", ")[1])), facts: [s.rake ? "Rake 5%, at most 4 bb." : "No rake.", ...doubts],
       open: (x) => ctx.open(x.mode, x), onBoard: () => ((opt.tree = undefined), setup()), tools: (b) => fill(slot, b),
       opts: () => ({ mode: "solver", solve: true, board: s.board.map(name).join(""), pot: s.pot, stacks: s.stacks, ranges: s.ranges.map(rangeText), names: s.names, title: s.title, rake: s.rake, line: s.line, conf: s.conf, sizes: Object.fromEntries(SIZES.map(([k, e]) => [e, s[k]])), foe: opt.foe, hero: opt.hero }),
       shown: note,
       extra: (v, st) => {
         const foe = FOES[opt.foe];
         const x = solves.find((y) => y.id === opt.vs && y.tree !== gto);
-        return [versus, foe && compareWith(gto, w.tree, v, st, v.player === opt.hero ? { title: `Your play against a ${foe.label.toLowerCase()}`, labels: ["GTO", "Adjusted"], note: "GTO's EV is against a perfect opponent, so the change is not all yours to win by adjusting: part of it is the opponent's own mistakes." } : { title: `How the ${foe.label.toLowerCase()} strays`, labels: ["GTO", foe.label] }),
+        return [doubts.map((t) => h("p.notice", t)), versus, foe && compareWith(gto, w.tree, v, st, v.player === opt.hero ? { title: `Your play against a ${foe.label.toLowerCase()}`, labels: ["GTO", "Adjusted"], note: "GTO's EV is against a perfect opponent, so the change is not all yours to win by adjusting: part of it is the opponent's own mistakes." } : { title: `How the ${foe.label.toLowerCase()} strays`, labels: ["GTO", foe.label] }),
           x && compareWith(x.tree, w.tree, v, st, { title: "Next to the other solve", labels: ["Other", "This one"], note: `The other solve: ${inWords(x.s)}.` })];
       },
-    }));
+    });
+    };
     if (!s.line) start([]);
     else before(s.line, s.conf, ctx.open).catch(() => []).then((c) => !leaving && box.isConnected && start(c));
   }

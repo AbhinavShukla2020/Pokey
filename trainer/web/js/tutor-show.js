@@ -79,6 +79,7 @@ function mount(seg, o) {
     const ctx = await contextOf(chat);
     const x = await build(seg, ctx, env);
     fill(slot, x.el);
+    if (PICTURES[seg.kind] && x.el.matches("figure:not(.is-solve)")) closer(x.el);
     env.note({ say: x.say });
     slot.done = true;
     x.more?.then((say) => env.note({ say }), () => {});
@@ -88,6 +89,55 @@ function mount(seg, o) {
     env.note({ say: `Nothing: ${e instanceof Gone ? e.message : "it could not be drawn."}` });
   });
   return slot;
+}
+
+/* ---------- a closer look ---------- */
+
+const LARGER = "M9.5 4H4v5.5M14.5 4H20v5.5M9.5 20H4v-5.5M14.5 20H20v-5.5";
+const SHUT = "M6 6l12 12M18 6L6 18";
+const line = (d) => {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", class: "ico", "aria-hidden": "true" })) s.setAttribute(k, v);
+  const p = document.createElementNS(s.namespaceURI, "path");
+  p.setAttribute("d", d);
+  s.append(p);
+  return s;
+};
+/** The picture itself moves into a large view and back, so a marked hand or an open tab stays as it was. */
+function enlarge(fig) {
+  const place = h("div", { style: { height: fig.offsetHeight + "px" } });
+  const before = document.activeElement;
+  // Everything behind stays still, also for a keyboard or a screen reader.
+  const behind = [document.getElementById("app"), ...document.querySelectorAll(".tutor")].filter((x) => x && !x.inert);
+  const close = () => {
+    if (!room.isConnected) return;
+    place.replaceWith(fig);
+    room.remove();
+    behind.forEach((x) => (x.inert = false));
+    removeEventListener("hashchange", close);
+    if (before?.isConnected) before.focus({ preventScroll: true });
+  };
+  fig.replaceWith(place);
+  const shut = h("button.btn.quiet.ticon.tv-shut", { type: "button", "aria-label": "Close the large picture", onclick: close }, line(SHUT));
+  const room = h("div.tv-large", { role: "dialog", "aria-modal": "true", "aria-label": fig.getAttribute("aria-label") || "Picture", onclick: (e) => (e.target === room || e.target.closest(".tv-open")) && close() }, h("div.tv-room", shut, h("div.tv-slot", fig)));
+  room.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") e.preventDefault(), close();
+    else if (e.key === "Tab") {
+      const l = [...room.querySelectorAll("button:not([disabled])")].filter((x) => x.offsetParent);
+      const edge = e.shiftKey ? l[0] : l.at(-1);
+      if (document.activeElement === edge) e.preventDefault(), (e.shiftKey ? l.at(-1) : l[0]).focus();
+    }
+    e.stopPropagation();
+  });
+  document.body.append(room);
+  behind.forEach((x) => (x.inert = true));
+  addEventListener("hashchange", close);
+  shut.focus({ preventScroll: true });
+}
+function closer(fig) {
+  const large = () => !fig.closest(".tv-large") && enlarge(fig);
+  fig.querySelector(".tv-head")?.append(h("button.tv-more", { type: "button", "aria-label": `Show large: ${fig.getAttribute("aria-label")}`, title: "Show large", onclick: large }, line(LARGER)));
+  fig.addEventListener("click", (e) => !e.target.closest("button") && large());
 }
 
 /* ---------- an answer ---------- */
