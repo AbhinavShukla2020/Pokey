@@ -94,6 +94,19 @@ test("a device with a fast clock does not freeze a document", async () => {
   await until(() => text(a, "meta", "lessons") === "after it");
 });
 
+test("lessons read on one device and proved on another both count", async () => {
+  const net = new Server();
+  const [a, b] = [await device(net), await device(net)];
+  a.offline = b.offline = true;
+  a.store.put("meta", "lessons", { done: { odds: 1 }, mastery: { odds: { at: 1, right: 8, of: 8 } } });
+  await sleep(10);
+  b.store.put("meta", "lessons", { done: { turn: 2 }, mastery: { turn: { at: 2, right: 7, of: 8 } } });
+  a.offline = b.offline = false;
+  const all = (x) => Object.keys(x.store.get("meta", "lessons")?.mastery || {}).sort().join() === "odds,turn" && Object.keys(x.store.get("meta", "lessons").done).length === 2;
+  await until(() => all(a) && all(b));
+  assert.ok(all(a) && all(b));
+});
+
 test("offline: changes wait, survive a restart, are counted, and go up without help", async () => {
   const net = new Server();
   const disk = new Storage();

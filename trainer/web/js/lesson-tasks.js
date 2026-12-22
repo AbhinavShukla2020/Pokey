@@ -38,7 +38,7 @@ export function handsTable(n) {
  * Solved decisions under one another, to compare; one is open and shows what each kind of hand does.
  * rows: [[label | null, spot, board, node]]. big: "up" bet or raise, "f" fold... names the figure on the right.
  */
-export function rows({ rows: list, intro, count: kind = "up", open = 0, plain }) {
+export function rows({ rows: list, intro, count: kind = "up", open = 0, plain, mdf }) {
   const out = h("div.stackv");
   return h("div.stackv", intro && h("p.pc-say", intro), load(out, async () => {
     const [{ made }, nodes] = await Promise.all([lessonBook(), Promise.all(list.map(([, s, b, n]) => lessonNode(s, b, n)))]);
@@ -49,7 +49,7 @@ export function rows({ rows: list, intro, count: kind = "up", open = 0, plain })
       const v = kind === "on" ? 1 - share(n, "f") : share(n, kind);
       const size = kind === "up" && !n.toCall && betSize(n);
       return h("button.lt-row", { type: "button", onclick: () => pick(i) }, h("span.lt-who", cardRow(n.board, { small: true }), h("span", list[i][0] || boardSay(n.board))), bar(n.mix, n.acts, mixSay(n.acts, n.mix, n.pot)),
-        h("span.lt-fig", h("b.num", pct(v)), h("small", word, size ? `, ${pct(size)} pot on average` : "")));
+        h("span.lt-fig", h("b.num", pct(v)), h("small", word, size ? `, ${pct(size)} pot on average` : "", mdf ? `, MDF allows ${pct(n.toCall / n.pot)}` : "")));
     });
     const pick = (i) => {
       btns.forEach((b, k) => b.setAttribute("aria-pressed", String(k === i)));
@@ -93,7 +93,7 @@ export function guess({ asks, intro }) {
 }
 
 /** Put flops in order, most bet first, then see the solver's order. */
-export function orderBoards({ spot, node, boards, kind = "up", intro }) {
+export function orderBoards({ spot, node, boards, kind = "up", by, intro }) {
   const out = h("div.stackv.lt-task", { "aria-live": "polite" });
   return h("div.stackv", h("p.pc-say", intro), load(out, async () => {
     const nodes = await Promise.all(boards.map((b) => lessonNode(spot, b, node)));
@@ -108,16 +108,16 @@ export function orderBoards({ spot, node, boards, kind = "up", intro }) {
         if (chosen.length === nodes.length) done();
       } }, h("span.lt-no"), cardRow(n.board, { small: true }))));
       const done = () => {
-        const v = (i) => share(nodes[i], kind);
+        const v = (i) => (by === "size" ? betSize(nodes[i]) || 0 : share(nodes[i], kind));
         const right = [...chosen.keys()].sort((a, b) => v(b) - v(a));
         // Flops within eight points of each other may stand either way round: that is about how far a mix can wander.
         const pairs = chosen.flatMap((a, i) => chosen.slice(i + 1).map((b) => [a, b])).filter(([a, b]) => Math.abs(v(a) - v(b)) > 0.08);
         const good = pairs.filter(([a, b]) => v(a) > v(b)).length;
-        fill(out, h("p.pc-say", h("b", good === pairs.length ? "Every pair the right way round. " : `${good} of ${pairs.length} pairs the right way round. `), "The solver, most often first:"),
-          h("div.lt-rows", right.map((i) => h("div.lt-row", h("span.lt-who", cardRow(nodes[i].board, { small: true }), h("span", `You put it ${["1st", "2nd", "3rd", "4th", "5th", "6th"][chosen.indexOf(i)]}`)), bar(nodes[i].mix, nodes[i].acts, mixSay(nodes[i].acts, nodes[i].mix, nodes[i].pot)), h("span.lt-fig", h("b.num", pct(v(i))), h("small", betSize(nodes[i]) ? `${pct(betSize(nodes[i]))} pot` : ""))))),
+        fill(out, h("p.pc-say", h("b", good === pairs.length ? "Every pair the right way round. " : `${good} of ${pairs.length} pairs the right way round. `), by === "size" ? "The solver, biggest average bet first:" : "The solver, most often first:"),
+          h("div.lt-rows", right.map((i) => h("div.lt-row", h("span.lt-who", cardRow(nodes[i].board, { small: true }), h("span", `You put it ${["1st", "2nd", "3rd", "4th", "5th", "6th"][chosen.indexOf(i)]}`)), bar(nodes[i].mix, nodes[i].acts, mixSay(nodes[i].acts, nodes[i].mix, nodes[i].pot)), h("span.lt-fig", h("b.num", pct(v(i))), h("small", by === "size" ? `of the pot, bets ${pct(share(nodes[i], kind))} of the time` : betSize(nodes[i]) ? `${pct(betSize(nodes[i]))} pot` : ""))))),
           actsSay(nodes[0]), h("div", h("button.btn", { type: "button", onclick: start }, "Try again")));
       };
-      fill(out, h("p.soft", "Tap them in order, most often first."), list);
+      fill(out, h("p.soft", `Tap them in order, ${by === "size" ? "biggest" : "most often"} first.`), list);
     };
     start();
   }));
