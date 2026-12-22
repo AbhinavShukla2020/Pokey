@@ -83,12 +83,12 @@ export function mwOrder({ match, seat }) {
     const pair = (v) => byKind(v).pair;
     const say = (v, t) => {
       const p = pair(v);
-      return h("div.mw-face", h("b", v.name), h("span.soft", t), mixLine(v.mix, v.acts, v.pot), h("small.num", p ? `Folds ${pct(foldShare(v))} in all, ${pct(foldShare(v, p.mix))} of its weaker pairs` : `Folds ${pct(foldShare(v))} in all`));
+      return h("div.mw-face", h("b", v.name), h("span.soft", t), mixLine(v.mix, v.acts, v.pot), h("small.num", p ? `Folds ${pct(foldShare(v))} in all, ${pct(foldShare(v, p.mix))} of its smaller pairs and weaker top pairs` : `Folds ${pct(foldShare(v))} in all`));
     };
     const size = (x) => `${Math.round((x.a.to / x.v.pot) * 100)}% of the pot`;
     return [h("p", `${seat} bets ${size(m)}${size(m) === size(s) ? "" : ` (against one opponent, ${size(s)})`}.`),
       h("div.mw-faces", rows.map(([v, back]) => say(v, back.length ? `with ${and(back.map((q) => multi.names[q]))} still to act` : rows.length > 1 ? "last to act, after the others folded" : "last to act")), say(s.next, `alone against ${seat}`)),
-      h("p.soft", "The seats do not hold the same hands, which is part of the difference. The weaker pairs are the fairest thing to compare."), exact(m.next, s.next)];
+      h("p.soft", "The seats do not hold the same hands, which is part of the difference. The smaller pairs and weaker top pairs are the fairest thing to compare."), exact(m.next, s.next)];
   });
 }
 
