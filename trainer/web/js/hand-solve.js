@@ -9,7 +9,7 @@
 // Whatever none of them can answer stays open and says why. No page in here; tests pass in their own `call`.
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, className, classOf, combo, names as cardNames, name as cardName, prettyAll, read, texture } from "./cards.js";
-import { GRADES, SEATS, STREETS, actLabel, grade, isAggro, price } from "./model.js";
+import { GRADES, SEATS, STREETS, actLabel, counts, grade, isAggro, price, toneOf } from "./model.js";
 import { inBB, publicLog, token } from "./dealer.js";
 import { closest, gradeFlop, gradePreflop, libraryRanges, matchFlop, note, walkFlop } from "./playbot.js";
 import { nearest, sizesOf } from "./hhparse.js";
@@ -333,7 +333,7 @@ export const unsure = (x) => x.from === "sampled";
 /** A grade in words. Estimates are never called mistakes. */
 export function verdict(x) {
   if (x.state !== "done" || !x.g) return null;
-  if (!unsure(x)) return { text: GRADES[x.g.grade].label, tone: x.g.score === 100 ? "ok" : x.g.score >= 60 ? "warn" : "bad" };
+  if (!unsure(x)) return { text: GRADES[x.g.grade].label, tone: counts(x.g) ? toneOf(x.g) : "" };
   const f = isAggro(x.d.acts[x.chosen]) ? sum(x.d.freq.filter((_, i) => isAggro(x.d.acts[i]))) : x.d.freq[x.chosen];
   if (x.spread > 0.25 || x.doubt) return { text: "No clear answer", tone: "" };
   return f >= 0.3 ? { text: "Fits the estimate", tone: "ok" } : f < 0.1 ? { text: "The estimate plays it differently", tone: "warn" } : { text: "Close in the estimate", tone: "" };

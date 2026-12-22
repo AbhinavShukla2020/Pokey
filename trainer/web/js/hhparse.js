@@ -9,6 +9,7 @@
 //   notes   what keeps the solver from judging it: "ante", "straddle", "post", "no small blind"
 import { parse as cards, combo, COMBOS, CLASS, read, rank, suit } from "./cards.js";
 import { SEATS, actSay, preflopDecision, grade, isAggro, price } from "./model.js";
+import { weigh } from "./preflop-why.js";
 
 const START = /^\W*(?:PokerStars\b.*Hand #|(?:GG)?Poker Hand #)/;
 const MONEY = "[^\\d\\s(]{0,3}\\s?([\\d.,]*\\d)";
@@ -332,6 +333,7 @@ export async function judgePreflop(hand, i, preflop) {
     d.openLimp = true;
   }
   if (k < 0) return { why: "The solver has no action like the one you took here." };
+  await weigh(d, { stacks: hand.stacks });
   const off = isAggro(a) && !d.acts[k].allin && a.to / d.acts[k].to;
   return { decision: d, chosen: k, grade: grade(d, k), size: off && (off > 1.25 || off < 0.8) ? { yours: a.to, solver: d.acts[k].to } : null };
 }

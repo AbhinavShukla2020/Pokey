@@ -9,7 +9,7 @@
 // sentence says so. test/tutor/claims.mjs works everything out a second time and checks each sentence.
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, combo, listed, name, read } from "./cards.js";
-import { isAggro, kindOf, margin, price } from "./model.js";
+import { mainOf, noisy, isAggro, kindOf, margin, price } from "./model.js";
 import { RAKE, strength } from "./dealer.js";
 import { equity } from "./engine.js";
 import { told } from "./told.js";
@@ -159,13 +159,7 @@ const theBet = (b) => (b.a.allin ? "going all-in" : b.a.t === "b" ? `a bet of ${
 
 /* ---------- the reason ---------- */
 
-/** The kind of action the solver takes most, then its commonest size. */
-export function mainOf(d) {
-  const share = {};
-  d.acts.forEach((a, i) => (share[kindOf(a)] = (share[kindOf(a)] || 0) + d.freq[i]));
-  const k = Object.keys(share).reduce((a, b) => (share[b] > share[a] ? b : a));
-  return d.acts.reduce((m, a, i) => (kindOf(a) === k && (m < 0 || d.freq[i] > d.freq[m]) ? i : m), -1);
-}
+export { mainOf };
 
 const TIP = {
   value: "A bet for value wants a call. Before you bet, name worse hands that call: they should be more than half of what stays in.",
@@ -279,7 +273,7 @@ export function because(d, i) {
       return out("size", `The right idea at another size. ${cap(sized(x))} is worth ${two(d.ev[top] - d.ev[i])} bb more than ${sized(y)}.`, TIP.odd);
     }
   }
-  if (gap < -2 * tell) return out("noise", `The solver plays ${ing(best)} most often, yet ${ing(d.acts[alt])} comes out ${two(gap)} bb ahead in the same solution. So take this answer as uncertain.`, TIP.odd);
+  if (noisy(d, i)) return out("noise", `The solver plays ${ing(best)} most often, yet ${ing(d.acts[alt])} comes out ${two(gap)} bb ahead in the same solution. So take this answer as uncertain.`, TIP.odd);
   if (gap < tell + 0.005) { // values are stored to a hundredth of a big blind
     const tip = m.river ? "When two choices are worth the same, it does not matter which you took. Save your effort for spots where they differ." : TIP.same;
     const b = m.bets[top] || m.bets[alt];

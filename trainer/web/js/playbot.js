@@ -1,6 +1,7 @@
 // Between the rules (dealer.js) and the solver: what a bot is told, and how the player's own
 // decisions are put to the solver and graded. No page in here; `call` is a worker's call function.
 import { bb, sum } from "./util.js";
+import { weigh } from "./preflop-why.js";
 import { COMBOS, combo, classOf, names, parse, pretty } from "./cards.js";
 import { GRADES, SEATS, STREETS, actSay, attempt, grade, preflopDecision } from "./model.js";
 import { Pot } from "./multiway-lib.js";
@@ -250,6 +251,7 @@ export async function gradePreflop(g, x, preflop) {
     i = d.acts.length - 1;
   }
   if (i < 0) return none(x, "The charts have no raise close to the size you chose.");
+  await weigh(d, { stacks: h.start.map(inBB) });
   x.line = line;
   return graded(x, d, i);
 }

@@ -2,7 +2,7 @@
 // told and how decisions are graded in playbot.js. This file is the table on the screen.
 import { h, fill, bb, signed, toast, uid, clamp } from "./util.js";
 import { face, read } from "./cards.js";
-import { SEATS, STREETS, GRADES, actLabel, grade, price as priceOf } from "./model.js";
+import { SEATS, STREETS, GRADES, actLabel, counts, grade, toneOf, price as priceOf } from "./model.js";
 import { preflop, sizeDoubt, start } from "./engine.js";
 import { libraryIndex, openFlop, NodeView } from "./tree.js";
 import { mixBars } from "./grid.js";
@@ -107,7 +107,10 @@ function settled(x, g) {
   if (!T || (T.g !== g && !recent.some((r) => r.g === g))) return; // the player has left that table
   x.counted = true;
   const s = T.stats;
-  if (x.state === "graded") {
+  if (x.state === "graded" && !counts(x.grade)) {
+    s.ungraded++;
+    record((d) => (d.hands.push(bot.toAttempt(x, g.id)), d.play.ungraded++));
+  } else if (x.state === "graded") {
     s.graded++;
     s.by = { ...s.by, [x.grade]: (s.by[x.grade] || 0) + 1 };
     s.evLost += x.loss || 0;
@@ -759,7 +762,7 @@ function openRoom(root, leave) {
 
   /* ----- reviews ----- */
   const gradeTag = (x) => x.state === "wait" ? h("span.tag", "Solving") : x.state === "none" ? h("span.tag", "Not graded")
-    : h("span.tag", { class: GRADES[x.grade].score >= 100 ? "ok" : x.grade === "inaccuracy" ? "warn" : "bad" }, GRADES[x.grade].label, x.loss > 0.005 ? ` \u2212${unit().money ? amount(x.loss) : `${x.loss.toFixed(2)} bb`}` : "");
+    : h("span.tag", { class: toneOf(x.grade) }, GRADES[x.grade].label, x.loss > 0.005 ? ` \u2212${unit().money ? amount(x.loss) : `${x.loss.toFixed(2)} bb`}` : "");
   const wordOf = (x, label = unit().act) => {
     const t = x.did;
     const to = t.length > 1 ? parseFloat(t.slice(1)) : undefined;

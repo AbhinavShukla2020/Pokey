@@ -2,8 +2,9 @@
 // and the graded questions that show a lesson has been mastered. No page here, so it can be tested on its own.
 import { bb, pct, sum } from "./util.js";
 import { CLASS, COMBOS, GROUPS, className, deckWithout, parse, prettyAll, read } from "./cards.js";
-import { SEATS, grade, preflopMix, readAct } from "./model.js";
+import { ROUGH, SEATS, disorder, doubtful, grade, outOfOrder, preflopMix, readAct } from "./model.js";
 import { preflop } from "./engine.js";
+import { weigh } from "./preflop-why.js";
 
 let book;
 /** {made, preflop, spots: [{id, board, line, stack, who, seats, pot, left, nodes: {name: node}}]}; node as packed by lesson-data.mjs. */
@@ -95,6 +96,7 @@ function groupSay(n, cards) {
 }
 function askPost(n, h) {
   const d = decisionOf(n, h);
+  if (d.acts.some((_, i) => doubtful(d, i))) return null; // no question where the solution contradicts itself
   const s = n.spot;
   return {
     d, id: `${n.id}|${CLASS[h.c]}`, kind: h.kind, acts: d.acts, freq: d.freq,
@@ -129,7 +131,7 @@ async function askPre(src, used, rnd, want) {
   const opt = src.stack ? { stack: src.stack } : {};
   const line = await realLine(src.line, opt);
   const pf = await preflop(line, opt);
-  if (!pf.known || pf.over) return null;
+  if (!pf.known || pf.over || disorder(pf) > ROUGH) return null;
   const reach = pf.seats[pf.seat].reach;
   const main = pf.grid.map((q) => (q ? q.indexOf(Math.max(...q)) : -1));
   // Hands beside the edge of a range teach something; 7-2 offsuit does not.
@@ -149,7 +151,7 @@ async function askPre(src, used, rnd, want) {
     }
     return false;
   };
-  const ok = pf.grid.map((q, k) => k).filter((k) => !odd(k)).filter((k) => pf.grid[k] && reach[k] > 0.4 && Math.max(...pf.grid[k]) > 0.88 && edge(k) && !used.has(`${src.line}|${k}`));
+  const ok = pf.grid.map((q, k) => k).filter((k) => !odd(k) && outOfOrder(pf, k) === null).filter((k) => pf.grid[k] && reach[k] > 0.4 && Math.max(...pf.grid[k]) > 0.88 && edge(k) && !used.has(`${src.line}|${k}`));
   const kinds = [...new Set(ok.map((k) => KIND(pf.acts[main[k]])))];
   const kind = kinds.includes(want) ? want : any(kinds, rnd);
   const from = ok.filter((k) => KIND(pf.acts[main[k]]) === kind);
@@ -160,6 +162,8 @@ async function askPre(src, used, rnd, want) {
   const names = SEATS[pf.seats.length];
   const freq = pf.grid[k];
   const d = { kind: "lesson", key: "pf|" + line.join(" "), title: names[pf.seat], street: 0, board: [], pot: pf.pot, toCall: pf.toCall, seats: pf.seats.map((s, i) => ({ name: names[i], stack: s.stack, bet: s.bet, folded: s.folded, button: i === names.length - 1, hero: i === pf.seat })), hero: { seat: pf.seat, cards }, history: [], acts: pf.acts, freq, ev: null, view: pf };
+  await weigh(Object.assign(d, { line }), opt);
+  if (doubtful(d)) return null;
   const done = pf.log.filter((l) => l.a.t !== "f").map((l) => `${names[l.seat]} ${l.a.t === "c" ? "calls" : `raises to ${bb(l.a.to)} bb`}`);
   return {
     d, id: `${src.line}|${k}`, kind, acts: pf.acts, freq,

@@ -1,6 +1,6 @@
 // The shared language of the app: seats, actions, decisions and grades.
 import { bb, sum } from "./util.js";
-import { classOf, combo } from "./cards.js";
+import { classOf, classSize, combo } from "./cards.js";
 
 /** Seats are numbered in postflop order, as in the engine. */
 export const SEATS = { 2: ["BB", "BTN"], 3: ["SB", "BB", "BTN"], 4: ["SB", "BB", "CO", "BTN"], 5: ["SB", "BB", "HJ", "CO", "BTN"], 6: ["SB", "BB", "UTG", "HJ", "CO", "BTN"],
@@ -81,7 +81,17 @@ export const GRADES = {
   inaccuracy: { label: "Inaccuracy", score: 60 },
   mistake: { label: "Mistake", score: 25 },
   blunder: { label: "Blunder", score: 0 },
+  // The app's own answer is in doubt (see doubtful). It counts neither for nor against the player: leaks.flatten() leaves it out.
+  unsure: { label: "Uncertain", score: 100 },
 };
+/** Does a grade say anything about the player? */
+export const counts = (g) => !!g && (g.grade || g) !== "unsure";
+/** The colour and the mark of a grade or its key: an uncertain one is neither right nor wrong. */
+export const toneOf = (g) => {
+  const k = g?.grade || g;
+  return !GRADES[k] ? "" : k === "unsure" ? "soft" : GRADES[k].score === 100 ? "ok" : GRADES[k].score >= 60 ? "warn" : "bad";
+};
+export const markOf = (g) => ({ ok: "check", bad: "cross" })[toneOf(g)] || "near";
 export const worse = (a, b) => ORDER.indexOf(a) - ORDER.indexOf(b);
 
 /** How finely a decision can be graded, as a share of the pot: half a percent, or the solution's own accuracy if that is worse. */
@@ -101,13 +111,118 @@ export function byKind(d) {
 }
 
 /**
+ * Does the chart contradict itself at class k? True when this hand mostly folds while one with a worse kicker (or the same
+ * ranks offsuit) mostly plays, or the other way round, at least a quarter of the time apart. Aces are let off where the low
+ * ones make straights. It is what self-play leaves behind in rare lines, and nothing to teach: such an answer is called
+ * uncertain, never explained, and not dealt in practice. Returns the hand it contradicts, or null.
+ */
+export function outOfOrder(pf, k, gap = 0.25) {
+  const f = pf.acts.findIndex((a) => a.t === "f");
+  if (f < 0 || !pf.grid[k]) return null;
+  const [r, c] = [Math.floor(k / 13), k % 13];
+  const [hi, lo] = [Math.max(r, c), Math.min(r, c)];
+  const ok = (j) => pf.grid[j] && (pf.seats[pf.seat].reach[j] || 0) >= 0.1;
+  const plays = (j) => 1 - pf.grid[j][f];
+  const me = plays(k);
+  const wrong = (j, worse) => ok(j) && (worse ? me < 0.5 && plays(j) >= 0.5 && plays(j) - me >= gap : me >= 0.5 && plays(j) < 0.5 && me - plays(j) >= gap);
+  if (r !== c && wrong(c * 13 + r, r > c)) return c * 13 + r;
+  for (let far = 1; far < 13; far++) for (const x of [lo - far, lo + far]) {
+    if (x < 0 || x >= (r === c ? 13 : hi)) continue;
+    if (r !== c && hi === 12 && (x <= 3 || lo <= 3)) continue; // an ace with a five or lower makes straights
+    const j = r === c ? x * 14 : r > c ? hi * 13 + x : x * 13 + hi;
+    if (wrong(j, x < lo)) return j;
+  }
+  return null;
+}
+
+/**
+ * How far a whole chart is out of order, 0 to 1: how much more often the solver plays a hand of the same kind with a
+ * worse kicker, on average over the range. Charts that were trained well are at 0.01 to 0.05. Lines that training seldom
+ * reached, such as an open with four callers, have an answer for every hand and are at 0.15 and more: noise as a whole,
+ * though few hands are flatly `outOfOrder`. Above ROUGH nobody is graded by them. Measured on the charts of December 2026.
+ */
+export const ROUGH = 0.1;
+const rough = new WeakMap();
+export function disorder(pf) {
+  if (!rough.has(pf)) {
+    const reach = pf.seats[pf.seat].reach;
+    const f = pf.acts.findIndex((a) => a.t === "f");
+    const ok = (k) => pf.grid[k] && reach[k] >= 0.1;
+    let [all, gaps] = [0, 0];
+    if (f >= 0) pf.grid.forEach((q, k) => {
+      if (!ok(k)) return;
+      const w = reach[k] * classSize(k);
+      all += w;
+      const [r, c] = [Math.floor(k / 13), k % 13];
+      const [hi, lo] = [Math.max(r, c), Math.min(r, c)];
+      if (hi === 12 && lo < 12) return; // low aces make straights
+      let gap = 0;
+      for (let x = 0; x < lo; x++) {
+        const j = r === c ? x * 14 : r > c ? hi * 13 + x : x * 13 + hi;
+        if (ok(j)) gap = Math.max(gap, q[f] - pf.grid[j][f]);
+      }
+      gaps += w * gap;
+    });
+    rough.set(pf, all ? gaps / all : 0);
+  }
+  return rough.get(pf);
+}
+
+/** The kind of action the solver takes most, then its commonest size. */
+export function mainOf(d) {
+  const share = {};
+  d.acts.forEach((a, i) => (share[kindOf(a)] = (share[kindOf(a)] || 0) + d.freq[i]));
+  const k = Object.keys(share).reduce((a, b) => (share[b] > share[a] ? b : a));
+  return d.acts.reduce((m, a, i) => (kindOf(a) === k && (m < 0 || d.freq[i] > d.freq[m]) ? i : m), -1);
+}
+
+/** Values before the flop come from playing the hand out many times: gaps up to about this many big blinds are not told apart. */
+export const TELL = 0.06;
+/**
+ * After the flop: the solver takes one action most often, and another comes out ahead in the same solution by more than it can
+ * be off. `i` is what the player did, which the text under an answer compares with (because.js).
+ */
+export function noisy(d, i) {
+  if (!d.street || !d.ev || !d.acts || d.limits) return false;
+  const top = mainOf(d);
+  const stake = Math.max(1, d.toCall > 0 && d.seats ? price(d).win : d.pot);
+  const tell = margin(d) * stake;
+  const kind = kindOf(d.acts[top]);
+  let alt = i;
+  if (!d.acts[i] || kindOf(d.acts[i]) === kind) {
+    if (d.acts[i] && i !== top && d.ev[top] - d.ev[i] > tell) return false; // another size of the right idea
+    alt = d.ev.reduce((m, e, j) => (kindOf(d.acts[j]) !== kind && (m < 0 || e > d.ev[m]) ? j : m), -1);
+  }
+  return alt >= 0 && d.ev[top] - d.ev[alt] < -2 * tell;
+}
+/**
+ * Is the answer itself in doubt? The words under it then say so, and grade() must not say anything else. Before the flop: a hand
+ * out of order with its neighbours, a chart that is rough as a whole, values that contradict the chart, or `d.unsure`, which
+ * weigh() in preflop-why.js finds out before the player answers (it needs other seats' charts or equity).
+ */
+export function doubtful(d, i) {
+  if (d.unsure) return true;
+  if (Array.isArray(d.un)) return d.un.includes(i); // a packed spot (tutor-spotcard.js) brings the answer along
+  if (d.street) return noisy(d, i);
+  const pf = d.view;
+  if (!pf?.grid || !pf.seats?.[pf.seat]?.reach || !d.hero?.cards) return false;
+  if (outOfOrder(pf, classOf(...d.hero.cards)) !== null || disorder(pf) > ROUGH) return true;
+  if (!d.ev || d.sure) return false; // d.sure: exact equity against the price backs the chart, whatever the values say
+  const kind = kindOf(d.acts[mainOf(d)]);
+  const best = (own) => Math.max(...d.ev.filter((_, j) => (kindOf(d.acts[j]) === kind) === own));
+  return best(true) - best(false) < -2 * TELL;
+}
+
+/**
  * Grade the action at index i. With EVs the loss in bb decides; without them, how often the
  * solver takes the action. An action the solver mixes in is never called wrong, and neither is a loss
  * smaller than the solution can tell. `close: true` when another choice is worth as much.
  * With `simple` only the kind of action counts, not the size. Where the solver read a raise as another size
- * (`d.lean`, see sizeDoubt in engine.js), straying to the side the real size asks for is no mistake.
+ * (`d.lean`, see sizeDoubt in engine.js), straying to the side the real size asks for is no mistake. Where the answer itself
+ * is in doubt there is no grade but "unsure".
  */
 export function grade(d, i, opt = {}) {
+  if (doubtful(d, i)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score };
   const g = graded(d, i, opt);
   const fold = d.acts?.[i]?.t === "f";
   if (g.score < 60 && ((d.lean === "tight" && fold) || (d.lean === "loose" && !fold))) return { ...g, grade: "inaccuracy", score: 60 };

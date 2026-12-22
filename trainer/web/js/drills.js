@@ -10,9 +10,9 @@
 // library. `replay` turns both kinds back into a full decision.
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
-import { SEATS, STREETS, actLabel, actSay, isAggro, kindOf, margin, preflopDecision, preflopMix, price } from "./model.js";
+import { SEATS, STREETS, actLabel, actSay, doubtful, isAggro, kindOf, margin, preflopDecision, preflopMix, price } from "./model.js";
 import { mainOf as mainPlay, meet } from "./because.js";
-import { TELL, meetPre } from "./preflop-why.js";
+import { TELL, meetPre, weigh } from "./preflop-why.js";
 import { equity, preflop, sizeDoubt, sizeNote, stopSolve } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { MATCHUPS, anyBoard, canon, depthOf, entryFor, flopOf, kept, lineFor, lineKey, onHand, openBook, opened, recolour, solveFlop, useLibrary } from "./flop-pool.js";
@@ -144,8 +144,9 @@ async function preflopSpot(pf, line, stack, cards, drill, stacks) {
   if (!freq || !pf.known) return null;
   const n = pf.seats.length;
   const key = preKey(line, stacks || stack, n);
-  const doubt = await sizeDoubt(line, stacks ? { stacks } : preOpt(stack, n)).catch(() => null);
-  return preflopDecision(pf, line, cards, { key, title: preflopTitle(pf, stack), drill, freq, stackSize: stack, wide: blindThreeBet(line, n) || undefined, sig: sigOf(key, cards), ...(doubt && { doubt: doubt.text, lean: doubt.lean }) });
+  const opt = stacks ? { stacks } : preOpt(stack, n);
+  const doubt = await sizeDoubt(line, opt).catch(() => null);
+  return weigh(preflopDecision(pf, line, cards, { key, title: preflopTitle(pf, stack), drill, freq, stackSize: stack, wide: blindThreeBet(line, n) || undefined, sig: sigOf(key, cards), ...(doubt && { doubt: doubt.text, lean: doubt.lean }) }), opt);
 }
 
 /** The lines of a drill at a table of n: its own list for six, or all that fit its rule. */
@@ -191,7 +192,7 @@ async function preflopDeal(what, opt) {
     const k = draw(w);
     const cs = classCombos(k).filter((c) => !hands || hands(COMBOS[c], []));
     const d = await preflopSpot(pf, line, stack, [...COMBOS[pick(cs)]].reverse(), id);
-    if (d) return Object.assign(d, { hard: hard[k] });
+    if (d && (go > 12 || !doubtful(d))) return Object.assign(d, { hard: hard[k] }); // nobody learns from an uncertain answer
   }
   throw new Error(hands && !reached ? "None of those hands reach this spot in the solver's strategy. Try other hands." : "No spot came up. Try again.");
 }

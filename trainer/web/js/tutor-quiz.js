@@ -6,6 +6,7 @@
 //   quizCard(args, ctx, env)   draws the marker (tutor-show.js)
 //   startQuiz(topicId)    a new chat with a first question
 import { h, fill, sum, uid } from "./util.js";
+import { counts } from "./model.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { TOPICS, topic, topicOf, topicOfSpot } from "./tutor-topics.js";
@@ -25,7 +26,9 @@ const mark = (id) => `[[quiz topic="${id}"]]`;
 
 /** Every quiz question of a chat, oldest first: {q, a, level, right} */
 export const rounds = (chat) => (chat?.turns || []).flatMap((t) => (t.role === "assistant" ? Object.entries(t.shown || {}).filter(([k]) => /^quiz\b/.test(k)).map(([, x]) => x) : [])).filter((x) => sound(x?.q))
-  .map((x) => ({ ...x, right: Number.isInteger(x.a) && x.q.acts[x.a] ? gradeOf(x.q, x.a).score === 100 : null }));
+  .map((x) => ({ ...x, right: Number.isInteger(x.a) && x.q.acts[x.a] ? right(gradeOf(x.q, x.a)) : null }));
+/** Right or wrong; nothing where the solver's own answer is in doubt. */
+const right = (g) => (counts(g) ? g.score === 100 : null);
 const lastTopic = (chat) => {
   for (const t of [...(chat?.turns || [])].reverse()) {
     const m = t.role === "assistant" && /\[\[quiz topic="?([a-z0-9-]+)"?/.exec(t.text);
@@ -62,7 +65,7 @@ const topicFor = (chat) => (chat?.ctx?.decision ? topicOfSpot(chat.ctx.decision)
 
 export function quizChips(chat) {
   if (!running(chat) || !rounds(chat).length) return null;
-  return rounds(chat).at(-1).right === null ? ["End the quiz"] : ["Next question", "End the quiz"];
+  return !Number.isInteger(rounds(chat).at(-1).a) ? ["End the quiz"] : ["Next question", "End the quiz"];
 }
 export const scoreWords = (l) => {
   const ok = l.filter((x) => x.right).length;
@@ -190,7 +193,7 @@ export async function quizCard(a, ctx, env) {
     finish();
     const d0 = live.get(q.t);
     if (!d0?.rough) keep(chat, answered(q, i), id).catch((e) => console.warn("quiz", e));
-    if (topic(id)) {
+    if (topic(id) && counts(g)) {
       if (g.score < 60) noteStruggle(id);
       else if (rounds(chat).slice(-3).filter((x) => x.right).length === 3) noteMastered(id);
     }
