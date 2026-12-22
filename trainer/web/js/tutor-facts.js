@@ -3,6 +3,8 @@
 import { bb, pct, signed, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classFrom, className, classOf, classSize, combo, listed, name, parse, prettyAll, read, texture } from "./cards.js";
 import { ROUGH, disorder, outOfOrder, STREETS, SEATS, actLabel, actSay, counts, doubtful, grade, mainOf, GRADES, isAggro, order, preflopMix, price, readPreKey } from "./model.js";
+import { crowdFacts, crowdView, replies } from "./tutor-crowd.js";
+import { neighbour } from "./tutor-contrast.js";
 
 const r1 = (x) => Math.round(x * 10) / 10;
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -228,7 +230,10 @@ export async function gather(d, chosen) {
     const m = await import("./tutor-why.js");
     why = (await within(m.reasons(d, chosen))).lines;
   } catch { /* the plain facts below do */ }
-  const said = (l) => !why.length || /whole range here|gets here with/.test(l);
+  if (d.multi) why = crowdFacts(d, chosen);
+  // The line on exactness holds these words already.
+  const exact = d.multi ? exactness(d) : "";
+  const said = (l) => (d.multi ? !exact.includes(l) && !/^Calling .* needs/.test(l) : !why.length || /whole range here|gets here with/.test(l));
   const told = () => out.some((l) => /whole range here/.test(l)); // drills.js says it too
   const parts = [
     async () => {
@@ -264,32 +269,44 @@ export const RULES = (stakes) => `You are the poker tutor inside Pokey, a no-lim
 
 How to answer:
 - Answer the question in the first sentence, with the reason. Then the one or two numbers that decide it.
-- 60 to 100 words unless the player asks for more, fewer for an easy hand. Short paragraphs, or a short list when comparing. No headings.
-- Plain words. Explain a term like range advantage, blocker or SPR in a few words when you first use it.
+- If the player claims something that is wrong, say so in that first sentence, kindly, and give the fact against it. If part of it is right, say which part. When they repeat an idea back to you, tell them whether they have it, and correct only what is off.
+- 60 to 90 words unless the player asks for more, fewer for an easy hand. Short paragraphs, or a short list when comparing. No headings.
+- Plain words. Explain a term like range advantage, blocker or SPR in a few words when you first use it. If the player still does not follow, do not say the same again: use a new example with real cards.
 - Teach one idea per answer, not three, and end with it for the table: something the player can check or do in similar spots. Followed in this very hand, it must lead to what the solver does. If the facts list exceptions, fit them or say "usually". Leave it out when there is none worth having.
+- A vague question gets the most likely reading and an answer to it, then one short question that would narrow it down.
 - Talk to the player as "you". Never use em dashes. No emoji.
 
 Being exact:
 - The facts were computed from the solution. Trust them over general poker wisdom and over what the player remembers, and take the reason from them: what a bet makes fold, what continues, the margin, what the next cards do, which close hands do something else.
+- They are about one hand or topic only. When the player moves on to another hand, seat or table, start afresh: look that up and carry no figure over.
 - When the facts say something is not a reason (blockers, protection), do not offer it as one.
 - The folds a bluff with no equity needs are only a yardstick. A hand with equity when called needs fewer, so never say a bet fails for missing that number alone: compare the EVs, or say what checking or calling keeps.
-- Never invent a frequency, EV, equity, pot size or how another hand plays, and do not work out new figures from those you are given. Without a number, do without.
+- Never invent a frequency, EV, equity, pot size or how another hand plays, and do not work out new figures from those you are given. Without a number, do without. The one exception is amounts: turn bb into the player's money when they count in it.
 - Do not explain a single odd hand on the chart. Name the line that most hands follow.
 - A reason of your own that the facts do not show needs "probably".
 - When the margin is close or the solver mixes, say so first and do not call either choice a mistake. When the player got it right, say why it works instead of looking for faults.
-- If tools are available, look things up before answering "what if" questions or questions about other hands and what the opponent holds. Two or three lookups are usually enough. If a lookup fails, say what you could not check.
+- Judge a decision by what the player could know when they made it. Cards shown later, or who won the pot, do not make it right or wrong. Say so when they argue from the result.
+- If tools are available, look things up before answering "what if" questions, questions about other hands or what an opponent holds, and anything about the player's own habits. Two or three lookups are usually enough. If a lookup fails, say what you could not check.
 - "How exact" in the facts says what is solved and what is an estimate. Mention it only when it changes the answer, but never present an estimate as solved.
 - Solvers contradict these rules, so never teach them: always defend at MDF, bet big for protection, c-bet because you raised, never lead into the raiser, always bluff missed flush draws.
 
-Without a solution (three or more players, or a hand told in words):
+Three or more players:
+- With a stored solution in the facts, use its EVs as you would with two players. It is rougher, so a gap under the size the facts name is no gap.
+- Compare the hand with an equal share of the pot, not with half. A bluff needs everybody to fold, and whoever is still to act can raise.
+- What works against one opponent need not work here, so do not bring heads-up habits in without a fact or lookup for this pot.
+
+Without a solution (general questions, or a hand that no tool could solve):
 - Give a clear recommendation and call it judgement or an estimate once. Compare the price with the equity when both are known, and say so when it is close.
 - If something that could change the answer is missing, say what you assumed, answer, and ask for that one thing.
 
 Real opponents:
 - When it would change the play, add one sentence starting "Against typical opponents at your stakes:". Coaches commonly say many call too much and rarely bluff the river. Word it as an opinion ("many seem to", "I would"), not as a measured fact, and still end with the idea for the table.
+- The charts open to about 2.5 bb and assume players who fold and raise well. Where the player's table differs, give the solver's answer first and then which way to lean.
 
 Stay on poker and this app.`;
 
+/** "calls", "bets": what the solver mostly does with the player's hand, or nothing when it has no main play. */
+const kindWord = (d, top) => (d.freq[top] < 0.6 ? "" : isAggro(d.acts[top]) ? (d.acts[top].t === "b" ? "bets" : "raises") : { f: "folds", x: "checks", c: "calls" }[d.acts[top].t]);
 /** Questions worth asking about this spot, most useful first. */
 export function suggestions(ctx) {
   if (ctx.kind === "topic") return [ctx.opener, "Give me an example hand", "What mistakes do players at my stakes make here?", "Make me a drill for this", "Give me a rule of thumb I can remember"].filter(Boolean);
@@ -301,17 +318,27 @@ export function suggestions(ctx) {
   const c = ctx.chosen;
   const out = [];
   const g = c !== undefined && c !== null && d.acts[c] ? grade(d, c, { simple: ctx.sm }) : null;
-  if (g && g.score < 100) out.push(top === c ? "What makes this spot close?" : `Why is ${opts[top]} better than ${opts[c]}?`);
+  if (g && g.score < 100) out.push(top === c ? "What makes this spot close?" : d.freq[top] < 0.6 ? `What is wrong with ${opts[c]} here?` : `Why is ${opts[top]} better than ${opts[c]}?`);
   else if (top >= 0 && holeCards(d)) out.push(d.freq[top] < 0.85 ? "Why does the solver mix here?" : `Why is ${opts[top]} right here?`);
+  // What follows names this hand's own cards and seats, so that a tap asks something worth asking here.
+  const cs = holeCards(d);
+  const mine = cs && className(classOf(...cs));
+  const next = cs && neighbour(d);
+  const verb = { up: d.toCall > 0 || !d.street ? "raise" : "bet", fold: "fold", check: "check", call: "call" };
+  if (next && top >= 0) out.push(`Why does ${next.made && next.name[0] === mine[0] ? `${next.name} (${next.made})` : next.name} ${verb[next.kind]} here${kindWord(d, top) ? ` when ${mine} ${kindWord(d, top)}` : ""}?`);
   const opp = opponent(d);
-  if (opp?.reach || opp?.classes) out.push(`Show me ${opp.name}'s range here`);
+  const many = crowdView(d)?.node;
+  if (many) {
+    out.push(d.toCall > 0 ? (many.behind.length ? `How much do the players behind me matter here?` : "What do the others hold here?") : "Who calls if I bet?", "How would this change with only one opponent?");
+  } else if (opp?.reach || opp?.classes) {
+    const bet = d.street && d.toCall > 0;
+    out.push(bet ? `What does ${opp.name} bet with here?` : d.street ? `What does ${opp.name} call with if I bet?` : `Show me ${opp.name}'s range here`);
+  }
+  if (g && g.score < 100) out.push("Make me a drill for spots like this");
   out.push("Show me a similar hand");
-  if (d.street && d.street < 3) out.push(`Pick a ${STREETS[d.street + 1].toLowerCase()} card I can solve`);
+  if (!many && d.street && d.street < 3) out.push(`Pick a ${STREETS[d.street + 1].toLowerCase()} card I can solve`, `Which ${STREETS[d.street + 1].toLowerCase()} cards are good for me?`);
   if (d.toCall > 0 && d.street) out.push("What if the bet was bigger?");
   else if (d.street && d.acts.filter(isAggro).length > 1) out.push("How do I pick a bet size here?");
-  if (d.street && d.street < 3) out.push(`Which ${STREETS[d.street + 1].toLowerCase()} cards are good for me?`);
-  if (!d.street) out.push("Which similar hands play the same way?");
-  if (g && g.score < 100) out.splice(2, 0, "Make me a drill for spots like this");
   out.push("How should I play my whole range here?", "What changes against loose, passive players?", "Make me a drill for spots like this", "Give me a rule of thumb I can remember");
   return [...new Set(out)];
 }
@@ -362,17 +389,27 @@ export function readLine(v) {
 export const lineAct = (a) => (a.allin && isAggro(a) ? "a" : isAggro(a) ? "r" + a.to : a.t);
 
 async function askPreflop(line, { hand, players = 6, stack, stacks } = {}) {
-  const { preflop } = await import("./engine.js");
-  const v = await preflop(line, stacks ? { stacks } : { players, ...(stack && { stack }) });
+  const { preflop, sizeNote } = await import("./engine.js");
+  const how = stacks ? { stacks } : { players, ...(stack && { stack }) };
+  const v = await preflop(line, how);
   const names = SEATS[players] || v.seats.map((_, i) => "seat " + i);
   const said = v.log.map((l) => actSay(names[l.seat], l.a)).join(", ") || "nobody has acted yet";
   if (v.over || !v.grid) return { action: said, result: "Preflop is over after this line.", pot: v.pot, ranges: Object.fromEntries(v.seats.map((s, i) => [names[i], s]).filter(([, s]) => !s.folded).map(([n, s]) => [n, classRange(s.reach)])) };
+  // A line nobody trained has empty cells: silence, not "never plays".
+  if (!v.grid.some((q) => q)) return { action: said, to_act: names[v.seat], pot: v.pot, to_call: v.toCall, result: `The charts hold no answer for this line${players > 6 ? ` with ${players} players. With players: 6 there may be one: the same seat then has fewer players in front of it` : ""}. Call any advice a judgement.` };
   const opts = v.acts.map((a) => actLabel(a));
   const reach = v.seats[v.seat].reach;
   const { mix, combos } = preflopMix(v);
   const out = { action: said, to_act: names[v.seat], pot: v.pot, to_call: v.toCall, whole_range_plays: byAction(opts, mix) };
   if (!v.known) out.note = "Part of this line is something the strategy never does, so ranges are rough.";
   else if (combos < 25) out.note = "This line is rare, so these frequencies are noisy.";
+  const notes = [out.note, await sizeNote(line, how).catch(() => "")];
+  if (players > 6) {
+    const { BORROWED, borrowed } = await import("./seats.js");
+    if (await borrowed(players, stack || 100).catch(() => true)) notes.push(BORROWED);
+  }
+  if (v.log.some((l) => l.a.t === "c" && l.seat > 1 && !v.log.slice(0, v.log.indexOf(l)).some((x) => isAggro(x.a)))) notes.push("The solver never limps from that seat, so the limper's range is the app's guess at a loose, passive player.");
+  if (notes.some(Boolean)) out.note = notes.filter(Boolean).join(" ");
   if (hand) {
     const k = readClass(hand);
     out.hand = { hand: className(k), plays: v.grid[k] ? byAction(opts, v.grid[k]) : "no data", still_in_range: share(reach[k]) };
@@ -398,12 +435,14 @@ const pickAct = (names, text) => {
   return i;
 };
 
-/** The solver tools for a context. Each returns small plain data or throws words Claude can act on. */
-export function toolsFor(ctx) {
+/** The solver tools for a context. `seats`: the table the player sits at. Each returns small plain data or throws words Claude can act on. */
+export function toolsFor(ctx, { seats = 6 } = {}) {
   const d = ctx.kind === "decision" ? ctx.decision : null;
   const v = d?.view;
-  const post = isNode(v);
+  const many = d && crowdView(d);
+  const post = isNode(v) || !!many;
   const pre = isPre(v);
+  const at = many || v; // the solved decision after the flop
   const list = [];
   const txt = (s) => String(s ?? "").trim();
 
@@ -423,7 +462,7 @@ export function toolsFor(ctx) {
           return v.grid[k] ? { hand: className(k), plays: byAction(names, v.grid[k]), still_in_range: share(v.seats[v.seat].reach[k]) } : { hand: className(k), plays: "no data" };
         }
         const { label, test, has } = handTest(t, d.board);
-        const r = play(v, test);
+        const r = play(at, test);
         if (!r.tot) return { hand: label, has, result: `${me} does not get here with this hand in the solver's strategy.` };
         return { hand: label, has, combos_in_range: r1(r.tot), plays: byAction(names, r.mix), ev_bb: byAction(names, r.ev, r2) };
       },
@@ -448,12 +487,13 @@ export function toolsFor(ctx) {
           return { hands: set ? t : "whole range", share_of_all_hands: share(tot / 1326), plays: byAction(names, mix.map((x) => x / tot)), hands_by_main_action: mainly(v, names, (k) => !set || set.has(k)) };
         }
         const { label, test } = handTest(t, d.board);
-        const r = play(v, test);
+        const r = play(at, test);
         if (!r.tot) return { hands: label, result: "None of these hands are in range here." };
         return { hands: label, combos: r1(r.tot), plays: byAction(names, r.mix), ev_bb: byAction(names, r.ev, r2), order_of_options: names.join(" / "), by_hand_type: typeTable(r) };
       },
     });
-    if (opp?.reach || opp?.classes) list.push({
+    if (many) list.push(...crowdTools(d, many));
+    else if (opp?.reach || opp?.classes) list.push({
       name: "opponent_range",
       description: `What ${opp.name} can hold at this point according to the solver${post ? ": share of each kind of hand, with the most common examples" : ", as a range and the share of all hands"}. Use it for questions like "what does the opponent have" or "am I ahead".`,
       inputSchema: { type: "object", properties: {} },
@@ -463,7 +503,7 @@ export function toolsFor(ctx) {
         return { player: opp.name, combos: r1(m.combos), with_a_draw: share(m.draws), hand_types: m.list.slice(0, 12).map((x) => ({ type: x.cat, share: share(x.share), examples: x.eg })) };
       },
     });
-    list.push({
+    if (!many) list.push({
       name: "after_action",
       description: `What the next player does if ${me} takes one of the options here (${names.join(", ")}). Returns the next player's action mix${post ? " and which kinds of hands take each action" : ""}. Use it for "what happens if I bet" and fold equity questions.`,
       inputSchema: { type: "object", properties: { option: { type: "string", description: "One of the options, as written above.", enum: names } }, required: ["option"] },
@@ -488,41 +528,61 @@ export function toolsFor(ctx) {
     });
   }
 
-  const table = pre ? d.seats.length : 6; // a line is read at the table this is about
+  if (post) list.push(otherLine(d, many));
+
+  const table = pre ? d.seats.length : Math.min(8, Math.max(6, seats || 6)); // the table this is about, else the player's own
   list.push({
     name: "preflop_lookup",
-    description: "The solver's preflop strategy at the end of any line, " + (table === 6 ? "6-max" : `with ${table} players`) + ", with 100 bb stacks unless `stack` is given. `line` lists actions from the first player to act: f fold, c call or limp, x check, r2.5 raise to 2.5 bb, a all-in. Seats act in the order " + order(table).map((i) => SEATS[table][i]).join(", ") + ". " + (table === 6 ? "Example: \"f f f r2.5 f\" is BTN raising to 2.5 with BB to act; an empty line is UTG first to act." : "An empty line is the first seat to act.") + " Give `hand` for one hand, or leave it out to see the whole range.",
-    inputSchema: { type: "object", properties: { line: { type: "string" }, hand: HAND, stack: { type: "number", description: "Stack in bb, 5 to 300." } }, required: ["line"] },
-    async execute({ line, hand, stack }) {
+    description: `The solver's preflop strategy at the end of any line, with 100 bb stacks unless \`stack\` is given. \`line\` lists actions from the first player to act: f fold, c call or limp, x check, r2.5 raise to 2.5 bb, a all-in; an empty line is the first seat to act. \`players\` is the table, ${table} unless given (2 to 8). With ${table} the seats act in the order ${order(table).map((i) => SEATS[table][i]).join(", ")}${table === 6 ? "" : "; with 6, " + order(6).map((i) => SEATS[6][i]).join(", ")}. Example with 6: "f f f r2.5 f" is BTN raising to 2.5 with BB to act. Give \`hand\` for one hand, or leave it out to see the whole range. Read \`note\` in the result: it says where the charts are weak.`,
+    inputSchema: { type: "object", properties: { line: { type: "string" }, players: { type: "integer" }, hand: HAND, stack: { type: "number", description: "Stack in bb, 5 to 300." } }, required: ["line"] },
+    async execute({ line, hand, stack, players }) {
       const s = stack === undefined || stack === null ? undefined : Number(stack);
       if (s !== undefined && !(s >= 5 && s <= 300)) throw new Error("The stack must be between 5 and 300 bb.");
-      return { seats_in_order: order(table).map((i) => SEATS[table][i]).join(" "), ...(await askPreflop(readLine(line), { hand: txt(hand) || undefined, stack: s, players: table })) };
+      const n = players === undefined || players === null ? table : Number(players);
+      if (!SEATS[n]) throw new Error("`players` must be between 2 and 8.");
+      return { seats_in_order: order(n).map((i) => SEATS[n][i]).join(" "), ...(await askPreflop(readLine(line), { hand: txt(hand) || undefined, stack: s, players: n })) };
     },
   });
   const known = post || (pre && opponent(d)?.classes);
   list.push({
     name: "equity",
-    description: `Chance to win at showdown for one hand or range against another, on a board or before the flop. Ranges look like QQ+, AKs, KQo; exact hands like AhKd.${known ? ' Write "player_range" or "opponent_range" for the solver ranges at this decision.' : ""}${d?.board.length ? " The board defaults to the current one." : ""}`,
-    inputSchema: { type: "object", properties: { a: { type: "string", description: "First hand or range." }, b: { type: "string", description: "Second hand or range." }, board: { type: "string", description: "0, 3, 4 or 5 cards, like Kd8c5h." } }, required: ["a", "b"] },
-    async execute({ a, b, board }) {
+    description: `Chance to win at showdown for one hand or range against another, on a board or before the flop. For several opponents at once give \`a\` as one hand and the other opponents in \`more\`. Ranges look like QQ+, AKs, KQo, or "any" for any two cards; exact hands like AhKd.${many ? ` Write a seat (${many.node.live.map((q) => many.node.from.names[q]).join(", ")}) for what that player can hold here.` : known ? ' Write "player_range" or "opponent_range" for the solver ranges at this decision.' : ""}${d?.board.length ? " The board defaults to the current one." : ""}`,
+    inputSchema: { type: "object", properties: { a: { type: "string", description: "First hand or range." }, b: { type: "string", description: "Second hand or range." }, more: { type: "array", items: { type: "string" }, description: "Further opponents, up to 6: one hand or range each." }, board: { type: "string", description: "0, 3, 4 or 5 cards, like Kd8c5h." } }, required: ["a", "b"] },
+    async execute({ a, b, board, more }) {
       const bd = board === undefined || board === null ? d?.board || [] : parse(txt(board));
       if (!bd || ![0, 3, 4, 5].includes(bd.length)) throw new Error("The board must have 0, 3, 4 or 5 different cards, like Kd8c5h.");
       const side = (x) => {
         const t = txt(x);
+        const seat = many?.node.live.find((q) => many.node.from.names[q] === t.replace(/[_ ]?range$/i, "").toUpperCase());
+        if (seat !== undefined) return pairs(many.reach[seat]);
+        if (/^(any|any two|any two cards|random)$/i.test(t)) return Array(169).fill(1);
         const who = /^(player|my|hero|opponent|villain)[_ ]?(range)?$/i.exec(t);
         if (who) {
           if (!known) throw new Error("The ranges at this point are not known. Write the range out.");
           const mine = /^(player|my|hero)/i.test(t);
+          if (many && !mine) throw new Error("There are several opponents. Name a seat.");
+          if (many) return pairs(many.reach[many.player]);
           if (post) return pairs(v.reach[mine ? v.player : 1 - v.player]);
           return Array.from(mine ? v.seats[v.seat].reach : opponent(d).classes);
         }
         const cs = t.length === 4 ? parse(t) : null;
         if (cs?.some((c) => bd.includes(c))) throw new Error(`${t} uses a card on the board.`);
         if (cs) return [[combo(...cs), 1]];
+        // "JJ-99, JTs, AhKh": exact hands may stand between the others.
+        const parts = t.split(/[\s,]+/).filter(Boolean);
+        const exact = parts.map((x) => (x.length === 4 ? parse(x) : null));
+        if (exact.some(Boolean)) {
+          const rest = parts.filter((_, i) => !exact[i]).join(", ");
+          const wide = rest ? readRange(rest) : new Set();
+          return COMBOS.map((_, c) => [c, wide.has(CLASS[c]) || exact.some((x) => x && combo(...x) === c) ? 1 : 0]).filter(([c, w]) => w && !COMBOS[c].some((x) => bd.includes(x)));
+        }
         const set = readRange(t);
         if (!set.size) throw new Error("A range is empty.");
         return Array.from({ length: 169 }, (_, k) => (set.has(k) ? 1 : 0));
       };
+      const others = Array.isArray(more) ? more.map(txt).filter(Boolean) : [];
+      if (others.length > 6) throw new Error("At most seven opponents.");
+      if (others.length) return againstAll(txt(a), [b, ...others].map((x) => [txt(x), side(x)]), bd);
       const { equity } = await import("./engine.js");
       const r = await equity({ a: side(a), b: side(b), board: bd.map(name).join("") });
       return { a: txt(a), b: txt(b), board: bd.length ? prettyAll(bd) : "none, before the flop", equity_a: pct(r.equity, 1), equity_b: pct(1 - r.equity, 1) };
@@ -531,12 +591,125 @@ export function toolsFor(ctx) {
   return list;
 }
 
+/** One hand against several opponents at once, by dealing it out many times. */
+async function againstAll(hand, foes, board) {
+  const exact = hand.length === 4 ? parse(hand) : null;
+  const k = exact ? null : readClass(hand);
+  const mine = exact ? [exact] : COMBOS.filter((cs, c) => CLASS[c] === k && !cs.some((x) => board.includes(x)));
+  if (!mine.length || exact?.some((x) => board.includes(x))) throw new Error("That hand uses a card on the board.");
+  const { manyway } = await import("./tutor-why.js");
+  const wide = foes.map(([, w]) => (w.length === 169 && !Array.isArray(w[0]) ? COMBOS.map((_, c) => [c, w[CLASS[c]]]).filter((x) => x[1] > 0) : w));
+  // Suits hardly matter, so a few of the hand's combos stand for all of them.
+  const use = mine.length > 3 ? [mine[0], mine[Math.floor(mine.length / 2)], mine.at(-1)] : mine;
+  const got = use.map((cs) => manyway(cs, wide, board, Math.round(36000 / use.length))).filter((x) => x !== null);
+  if (!got.length) throw new Error("These hands cannot all be dealt at once. Widen a range.");
+  return { hand, against: foes.map(([t]) => t), board: board.length ? prettyAll(board) : "none, before the flop", wins: pct(sum(got) / got.length), equal_share: pct(1 / (foes.length + 1)), note: "By dealing at random, right to about one point. Counts no betting." };
+}
+
+/** What a solved decision is called and how it is asked for, with two players or more. */
+const actWords = (n) => n.acts.map((a) => actLabel(a, { pot: n.pot }) + (a.t === "b" && !a.allin ? ` (${bb(a.to)} bb)` : ""));
+const chips = (a) => (isAggro(a) ? (a.allin ? "all-in" : `${a.t}${a.to}`) : a.t);
+
+function crowdTools(d, many) {
+  const v = many.node;
+  const nm = (q) => v.from.names[q];
+  const names = optionNames(d);
+  return [{
+    name: "opponent_range",
+    description: "What each opponent can still hold at this point according to the solver: share of each kind of hand, with the most common examples. Give `player` for one of them, or leave it out for all.",
+    inputSchema: { type: "object", properties: { player: { type: "string", enum: v.live.filter((q) => q !== v.p).map(nm) } } },
+    execute({ player }) {
+      const l = v.live.filter((q) => q !== v.p && (!player || nm(q) === String(player).toUpperCase()));
+      if (!l.length) throw new Error(`Pick one of: ${v.live.filter((q) => q !== v.p).map(nm).join(", ")}.`);
+      return { players: l.map((q) => {
+        const m = rangeMakeup(v.reach[q], v.board);
+        return { player: nm(q), combos: r1(m.combos), with_a_draw: share(m.draws), still_to_act: v.behind.includes(q), hand_types: m.list.slice(0, l.length > 1 ? 7 : 12).map((x) => ({ type: x.cat, share: share(x.share), examples: x.eg })) };
+      }) };
+    },
+  }, {
+    name: "after_action",
+    description: `What the others do if ${nm(v.p)} takes one of the options here (${names.join(", ")}). For a bet: each opponent's answer in turn, asked while everybody before has folded, and how often all of them fold. Use it for "what happens if I bet" and "who calls".`,
+    inputSchema: { type: "object", properties: { option: { type: "string", description: "One of the options, as written above.", enum: names } }, required: ["option"] },
+    execute({ option }) {
+      const i = pickAct(names, option);
+      if (d.acts[i].t === "f") return { result: "Folding ends the hand for the player." };
+      const one = (n) => {
+        const r = play({ acts: n.acts, hands: n.hands, reach: n.reach, player: n.p, board: n.board }, () => true);
+        return { to_act: n.name, plays: byAction(actWords(n), r.mix), order_of_options: actWords(n).join(" / "), by_hand_type: typeTable(r) };
+      };
+      if (isAggro(d.acts[i])) {
+        const { list, all } = replies(v, i);
+        if (!list.length) return { result: "The answers to this bet are too rare to be stored." };
+        return { if_player_does: names[i], answers: list.map((x) => one(x.node)), everybody_folds: all === null ? "not stored for all of them" : share(all) };
+      }
+      const next = v.next(i);
+      if (next?.node) return { if_player_does: names[i], answers: [one(v.from.node(v.k, next.node))] };
+      return { result: v.street === 3 ? "The betting is over." : "The betting on this street ends, or what follows is too rare to be stored." };
+    },
+  }];
+}
+
+/** The same street with other actions: a bigger bet, a fold in front, a check instead of a bet. */
+function otherLine(d, many) {
+  return {
+    name: "other_line",
+    description: `The same cards and the same street, but the betting went differently: a bigger or smaller bet, somebody who folded or called, an earlier raise. \`line\` is this street's betting from its first action, as a list of x check, f fold, c call, b2.6 bet 2.6 bb, r12 raise to 12 bb, all-in; the nearest stored size is used. An empty line is the start of the street. Returns who is to act then, what they do, and how the player's hand plays when it is their turn.`,
+    inputSchema: { type: "object", properties: { line: { type: "array", items: { type: "string" } }, hand: { type: "string", description: "Another hand to look at in place of the player's." } }, required: ["line"] },
+    async execute({ line, hand }) {
+      const list = (Array.isArray(line) ? line : String(line || "").split(/[\s,]+/)).map((t) => String(t).toLowerCase().trim()).filter(Boolean);
+      if (list.length > 14) throw new Error("That line is too long.");
+      let get;
+      if (many) {
+        const v = many.node;
+        get = async (path) => v.from.node(v.k, path);
+      } else {
+        const { tree, steps } = await treeOf(d);
+        const base = steps.slice(0, steps.findLastIndex((x) => typeof x === "string") + 1);
+        get = async (path) => (tree.has([...base, ...path]) ? tree.node([...base, ...path]) : null);
+      }
+      const who = (n) => (many ? n.name : n.player === d.view.player ? heroName(d) : opponent(d).name);
+      const path = [];
+      const did = [];
+      let n = await get([]);
+      for (const t of list) {
+        const word = { check: "x", fold: "f", call: "c", allin: "all-in", a: "all-in" }[t] || t;
+        const size = /^[br](?:et|aise)?(?:to)?(\d+(?:\.\d+)?)$/.exec(word);
+        const ups = n.acts.map((a, i) => [a, i]).filter(([a]) => isAggro(a));
+        const i = size ? ups.sort((a, b) => Math.abs(Math.log(a[0].to / size[1])) - Math.abs(Math.log(b[0].to / size[1])))[0]?.[1] ?? -1 : word === "all-in" ? n.acts.findIndex((a) => a.allin && isAggro(a)) : n.acts.findIndex((a) => a.t === word);
+        const can = `${who(n)} can do: ${n.acts.map(chips).join(", ")}.`;
+        if (i < 0) throw new Error(`"${t}" is not possible after ${did.join(", ") || "the start"}. ${can}`);
+        did.push(`${who(n)} ${actWords(n)[i].toLowerCase()}`);
+        path.push(i);
+        const next = await get(path);
+        if (!next) return { line: did.join(", "), result: "The betting ends here, or this is too rare to be stored." };
+        n = next;
+      }
+      const view = many ? { acts: n.acts, hands: n.hands, reach: n.reach, player: n.p, board: n.board } : n;
+      const all = play(view, () => true);
+      const words = actWords(n);
+      const turn = who(n) === heroName(d);
+      const out = { line: did.join(", ") || "nobody has acted on this street", to_act: who(n), pot: r2(n.pot), to_call: r2(n.toCall), whole_range_plays: byAction(words, all.mix), order_of_options: words.join(" / "), by_hand_type: typeTable(all) };
+      if (turn || hand) {
+        const { label, test } = handTest(hand || d.hero.cards.map(name).join(""), d.board);
+        const r = play(view, test);
+        out.hand = r.tot ? { hand: label, plays: byAction(words, r.mix), ev_bb: byAction(words, r.ev, r2) } : { hand: label, result: "Does not get here with this hand." };
+      }
+      if (many) out.note = "A stored solution with three or more players at the start: treat small gaps as none.";
+      return out;
+    },
+  };
+}
+
 /** What to show while a tool runs. */
 export const toolSay = (name, input = {}) => ({
   hand_at_this_spot: `Looking up ${String(input.hand || "a hand").slice(0, 12)} in the solver`,
   range_at_this_spot: "Checking how the range plays",
   opponent_range: "Checking what the opponent holds",
   after_action: "Checking the reply to " + String(input.option || "that").slice(0, 24).toLowerCase(),
+  other_line: "Looking at another way it could have gone",
+  my_results: "Looking at your practice results",
+  work_out_hand: "Working out your hand",
+  what_if: "Solving the changed hand",
   preflop_lookup: "Looking up a preflop spot",
   equity: "Working out equity",
   create_drill: "Setting up a drill",

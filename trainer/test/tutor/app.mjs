@@ -51,6 +51,6 @@ export async function prompt(ctx, question, { inline = false } = {}) {
   // The part about pictures and links comes last in the page too (Chat.answer); without it this is not what Claude gets.
   chat.help = await show.helpFor(ctx, chat.place);
   const messages = chat.messages(drill, inline ? SHORT : undefined);
-  const tools = inline ? [] : [...facts.toolsFor(chat.ctx), show.checkTool(chat, chat.turns.length), drill].filter(Boolean).map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
+  const tools = inline ? [] : chat.toolList(drill).map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
   return { messages, tools, facts: chat.facts };
 }

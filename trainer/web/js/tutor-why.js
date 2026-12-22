@@ -350,9 +350,13 @@ async function preflopWhy(d, chosen) {
     }
     // The pot is won at once only when nobody is left, so the price of a bluff is held against all of them together.
     if (n.over) {
+      // The words on screen count the player's own cards out of every hand, so theirs is the figure to repeat.
+      const met = await import("./preflop-why.js").then((m) => m.meetPre(d)).catch(() => null);
+      const r = met?.raise?.i === up ? met.raise : null;
+      if (r) all = r.fold;
       data.steal = all;
       const risk = d.acts[up].to - d.seats[d.hero.seat].bet;
-      lines.push(`If the player goes ${opts[up]}, everyone folds ${pct(all)} of the time. A raise that never wins when called needs ${pct(risk / (risk + d.pot))}, so ${all < risk / (risk + d.pot) ? "the hand also has to win some pots after a call" : "folds alone already pay for it"}.${raised ? ` ${raised}` : ""}${more ? ` Those figures are for ${opp.name} alone.` : ""}`);
+      lines.push(`If the player goes ${opts[up]}, everyone folds ${pct(all)} of the time. A raise that never wins when called needs ${pct(risk / (risk + d.pot))}, so ${all < risk / (risk + d.pot) ? "the hand also has to win some pots after a call" : "folds alone already pay for it"}.${raised ? ` ${raised}` : ""}${more ? ` Those figures are for ${opp.name} alone.` : ""}${r?.eq > 0 && all < 0.99 ? ` Against all the hands that go on, whoever holds them, ${className(cls)} has ${pct(r.eq)} equity.` : ""}`);
     }
   }
   const mixes = d.freq.filter((x) => x >= 0.15).length > 1;

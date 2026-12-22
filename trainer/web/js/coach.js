@@ -1,7 +1,8 @@
 // Coaching under an answer: the reason at once, from solver data, then Claude in the same place, then a talk
 // that needs no other screen.
 //
-//   coachPanel(ctx, {score, auto})  -> {el, stop()}   ctx as for the tutor ({kind: "decision", decision, chosen})
+//   coachPanel(ctx, {score, auto, onMatch})  -> {el, stop()}   ctx as for the tutor ({kind: "decision", decision, chosen});
+//                                      onMatch() deals a spot like this one, and brings "Check that I understood"
 //   sessionPanel(all)               -> {el, stop()}   after a run
 //
 // The player's Claude allowance is theirs: nothing is asked for a spot they leave within two seconds, one request
@@ -17,6 +18,8 @@ import { flips, rangeEquity } from "./drills.js";
 import { quiz, why } from "./why.js";
 import { remember, review, runFacts } from "./coach-notes.js";
 import { suggestions } from "./tutor-facts.js";
+import { SHORT, opening } from "./tutor-lead.js";
+import { understood } from "./tutor-understood.js";
 import { Chat, bubble, chatFor, liveView, open, remember as hold } from "./tutor.js";
 import { icon } from "./app.js";
 
@@ -76,8 +79,6 @@ export function split(raw, live) {
   const next = m[1].split(/\||\n/).map((x) => x.replace(/^[\s\-*\d.)]+/, "").replace(/[*_`]/g, "").trim()).filter((x) => x.length > 5 && x.length < 90).slice(0, 3);
   return { text: raw.slice(0, m.index).trim(), next };
 }
-const ASK = (read, asked) => `[From the app: the player sees this right under the result. Write 60 to 90 words, one or two short paragraphs, no headings or lists. They have already read this, worked out by the app, so build on it instead of repeating it: "${read}"${asked ? ` Before that the app asked "${asked.q}". The player said "${asked.said}"; the answer from the solver is "${asked.right}". Start by reacting to that in half a sentence.` : ""} Explain the one thing that decides this spot, then one idea to reuse that adds to the one above and does not contradict it. End with a last line of exactly this form, with two or three short questions the player could ask next, about this spot: "Follow-ups: question | question | question"]`;
-const SHORT = "[From the app: this chat sits under a practice result. Keep the answer under 90 words unless the player asks for more.]";
 
 /* ---------- the talk itself ---------- */
 
@@ -215,7 +216,7 @@ function talk(chat, { first, key, wants, chips, onOpen }) {
 
 /* ---------- under an answer ---------- */
 
-export function coachPanel(ctx, { score = 100, auto = true } = {}) {
+export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
   const { decision: d, chosen } = ctx;
   const opt = settings();
   const wants = auto && (opt.coach === "all" || (opt.coach === "mistakes" && score < 100));
@@ -244,9 +245,9 @@ export function coachPanel(ctx, { score = 100, auto = true } = {}) {
     };
     part = talk(chat, {
       key: asked ? null : spotKey(ctx), wants, onOpen, chips: () => suggestions(ctx).filter((q) => !/drill/i.test(q)),
-      first: () => ({ text: "Explain this decision to me briefly.", note: ASK([...why(d, chosen).lines, `Remember: ${why(d, chosen).tip}`].join(" "), asked) }),
+      first: () => opening(ctx, asked),
     });
-    fill(body, asked && h("p.co-react", asked.ok ? h("b.ok", "Yes. ") : h("b.warn", "Not quite. "), unit().text(asked.after)), reasons, part.el);
+    fill(body, asked && h("p.co-react", asked.ok ? h("b.ok", "Yes. ") : h("b.warn", "Not quite. "), unit().text(asked.after)), reasons, onMatch && understood(ctx, { onMatch, chat }), part.el);
   }
   rangeEquity(d, () => !gone).then(() => !gone && part && say());
   flips(d).then((t) => t && (flip.textContent = unit().text(t))).catch(() => {});

@@ -65,8 +65,10 @@ export function show(el, opt = {}) {
     c.placeholder = "Ask anything about poker";
     c.chips = () => (c.turns.length ? ["Give me an example hand", "Give me a rule of thumb I can remember", "Make me a drill for this"] : []); // before the first question the front has its own
     c.blank = (off) => front(c, off);
-    // A hand told in a question gets an answer from general knowledge only; the solver needs it on the table.
+    // A hand told in a question is worked out by a tool (tutor-tools.js), or, when Claude did not use it, from the table.
     c.tail = () => {
+      if (c.told) return h("div.panel.tsolve", h("p", h("b", "This hand is worked out."), " Put it on the table to step through every decision."),
+        h("button.btn.small", { type: "button", onclick: () => bring(c.told) }, "Put it on the table"));
       const t = c.turns.find((x) => x.role === "user" && tellsHand(x.text));
       return t && h("div.panel.tsolve", h("p", h("b", "Want numbers for this hand?"), " An answer to typed words is general advice. Put the hand on the table and the solver works through each decision."),
         h("button.btn.small", { type: "button", onclick: () => openText(bring, t.text) }, "Work it out with the solver"));

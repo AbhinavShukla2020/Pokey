@@ -20,7 +20,7 @@ For whoever picks this up, on this machine or another. `CONTRACT.md` has the int
 | Server, accounts, tutor proxy | `server/` | server and its tests written; account panel, service worker, manifest and icons not yet |
 | iPhone app | `ios/` | builds unsigned, inner parts tested on a Mac (`ios/README.md`); not yet run on a phone |
 | Study | `web/js/{study-kit,study-preflop,rangepicker}.js` | part written; no `study.js` screen yet |
-| Tutor and progress | `web/js/{ai,tutor-facts,leaks}.js` | part written; no `tutor.js` or `progress.js` yet |
+| Tutor and progress | `web/js/{ai,tutor*,coach*,leaks,progress}.js` | works against a stand-in; the real model has never been called. With a key, run `node trainer/test/tutor/eval/run.mjs --live --yes DIR` first (CONTRACT.md, "Evaluation set") |
 | Home, Learn, tools | `web/js/{theory,tools,hhparse,pages}.js`, `test/handhistory.test.mjs` | part written; no screens yet |
 | Practice | `web/js/{drills,practice}.js` | not on disk yet |
 | Any-flop solver in the browser | `engine/` | planned, nothing written |
