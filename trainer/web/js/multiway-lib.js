@@ -57,6 +57,13 @@ export class Pot {
     this.cache = new Map();
   }
 
+  /** A hand on its own: one street solved here for the seats `names`, with no pot of the library behind it. */
+  static alone(names, r, buf) {
+    const pot = Object.assign(Object.create(Pot.prototype), { names, streets: [], cache: new Map(), rake: r.rake });
+    pot.open({ ...r.street, live: true, settled: r.settled }, new DataView(buf), 0, r.unit);
+    return pot;
+  }
+
   /** Take in a solved street. Its lists only know the players who were still in when it began; everybody else is added. */
   open(s, data, at0, unit, k = this.streets.length) {
     const cards = parse(s.board);
@@ -73,7 +80,7 @@ export class Pot {
       }
     }
     // Stored streets are named by their number, those solved here by what they follow.
-    s.tag = s.live ? `${[this.streets[s.from[0]].tag, ...s.from[1]].join(".")}~${name(cards.at(-1))}` : String(k);
+    s.tag = s.live && s.from ? `${[this.streets[s.from[0]].tag, ...s.from[1]].join(".")}~${name(cards.at(-1))}` : String(k);
     Object.assign(s, { k, cards, data, at0, unit, first: undefined, pot: s.nodes[0].pot, by: new Map(s.nodes.map((x) => [x.s.join("."), x])) });
     s.found = s.gain?.length && !s.live ? Math.max(...s.gain) : null;
     s.worst = s.live ? s.gain[0] : Math.max(s.found ?? 0, s.ref ?? (cards.length < 5 ? UNSURE : 0));

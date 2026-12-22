@@ -11,7 +11,7 @@
 import { start } from "./engine.js";
 import { name, parse } from "./cards.js";
 
-const SLICE = 400; // ms between looks at whether to stop
+export const SLICE = 400; // ms between looks at whether to stop
 const lanes = {};
 function lane(id) {
   return (lanes[id] ??= { chain: Promise.resolve(), w: null, at: null, idle: 0 });
@@ -88,7 +88,7 @@ export function request(pot, k, path, card) {
   };
 }
 
-const bytes = (t) => {
+export const bytes = (t) => {
   const s = atob(t);
   const out = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);

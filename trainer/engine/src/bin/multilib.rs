@@ -186,7 +186,7 @@ impl Out {
         let worth = m.worth(bk, [12_000, 24_000, 60_000][board.len() - 3], 5);
         let priced = t.elapsed() - solved - checked;
 
-        let (lists, nodes, ends) = keep(&m, &worth, base, board, ranges, self.unit, 4000, &mut self.data);
+        let (lists, nodes, ends) = keep(&m, &worth, base, board, ranges, self.unit, 4000, &[], &mut self.data);
         println!("    {}: {} nodes ({} kept), {} its in {:.0?}, checked in {:.0?}, priced in {:.0?}; one player could gain {} % of the pot (reference {:.2}%), {:.1}% of later play untrained", cards_name(board), m.nodes.len(), nodes.len(), m.iterations(), solved, checked, priced,
             gain.iter().map(|x| format!("{:.2}", x * 100.0)).collect::<Vec<_>>().join(" / "), known * 100.0, gains.iter().map(|g| g.unknown).fold(0.0, f64::max) * 100.0);
         let r5 = |x: f64| (x * 1e5).round() / 1e5;

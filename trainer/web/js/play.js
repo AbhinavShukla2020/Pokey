@@ -308,9 +308,9 @@ function openRoom(root, leave) {
     return Promise.race([desk.call(req), desk.ready.then(() => new Promise(() => {}))]);
   }
   /** Slower devices get more time per solve, up to a few seconds. */
-  function timing(street, iters) {
+  function timing(street, iters, from) {
     if (!iters) return;
-    const enough = street === 1 ? 500 : 24;
+    const enough = street === 1 ? 500 : from === "sampled" ? 300 : 24;
     budget = clamp(iters < enough ? budget * 1.4 : budget * 0.95, 550, 2600);
   }
 
@@ -416,7 +416,7 @@ function openRoom(root, leave) {
     const quick = g.skip || (hand.folded[g.hero] && hand.street === 0);
     if (hand.street > 0 && kind !== "balanced" && !hand.folded[g.hero] && !g.skip) await deskCall({ ...bot.publicView(g), do: "think", ms: budget });
     const r = await deskCall(bot.askSeat(g, seat, quick && kind === "balanced" && hand.street > 0 ? "quick" : kind, budget));
-    if (r.from === "solver" || r.from === "sampled") timing(hand.street, r.iters);
+    if (r.from === "solver" || r.from === "sampled") timing(hand.street, r.iters, r.from);
     return fromToken(hand, r.act);
   }
 
@@ -435,9 +435,10 @@ function openRoom(root, leave) {
       const w = await bot.walkFlop(hand, g.lib.m, g.lib.tree).catch(() => null);
       g.known = bot.libraryRanges(w, g.lib.m) || null;
     }
-    if (bot.canSolve(g) && g.spots.at(-1)?.street !== hand.street) {
+    const many = bot.canCrowd(g);
+    if ((many || bot.canSolve(g)) && g.spots.at(-1)?.street !== hand.street) {
       const r = await deskCall({ ...bot.publicView(g), do: "ranges" });
-      if (g.h.street === hand.street) g.spots.push(bot.startSpot(g, r.ranges));
+      if (g.h.street === hand.street) g.spots.push((many ? bot.startCrowd : bot.startSpot)(g, r.ranges));
     }
   }
 
@@ -471,7 +472,7 @@ function openRoom(root, leave) {
       const fair = grade(Object.assign(x.d, { doubt: doubt.text, lean: doubt.lean }), x.i);
       Object.assign(x, { grade: fair.grade, loss: fair.loss, why: `${x.why} ${doubt.text}`.trim() });
     }).catch(() => Object.assign(x, { state: "none", why: "The charts could not be read." })).then(done);
-    else if (n > 2) bot.markRest([x], () => true), done();
+    else if (n > 2 && !g.spots.some((s) => s.crowd && s.street === x.street && x.at >= s.from)) bot.markRest([x], () => true), done();
     else if (x.street === 1 && !g.lib) bot.markRest([x], () => false), done();
     else if (x.street > 1 && !g.spots.some((s) => s.street === x.street && x.at >= s.from)) bot.markRest([x], () => false), done();
   }
@@ -499,6 +500,7 @@ function openRoom(root, leave) {
       waiting++;
       queue = queue.then(async () => {
         judge ??= start({});
+        if (s.crowd) return bot.gradeCrowd(g, s, g.notes, judge.call, s.street === 2 ? 90000 : 20000);
         await bot.gradeSpot(g, s, g.notes, (req) => Promise.race([judge.call({ ...req, ms: s.street === 2 ? 15000 : 4000, maxMb: 450 }), pause(60000).then(() => Promise.reject(new Error("too slow")))]), NodeView);
       }).catch(() => {}).then(() => {
         waiting--;
@@ -902,7 +904,7 @@ function openRoom(root, leave) {
         h("button.btn", { type: "button", onclick: async () => (toast("Looking at the ranges"), ask({ kind: "topic", title: x.d.title, facts: await spotFacts(x, r.g.h), opener: "How should I think about this decision?" })) }, "Ask the tutor"));
     }
     const d = x.d;
-    const note = d.street === 0 ? (d.ev ? "How often the solver takes each action with this hand, and what each is worth." : "How often the solver takes each action with this hand.") : d.view.source === "library" ? "From the stored flop solution."
+    const note = d.multi ? `${d.multi.exact()} Everybody's range is estimated from the earlier betting.` : d.street === 0 ? (d.ev ? "How often the solver takes each action with this hand, and what each is worth." : "How often the solver takes each action with this hand.") : d.view.source === "library" ? "From the stored flop solution."
       : `Solved for this hand, within ${(d.view.exploit * 100).toFixed(1)}% of the pot. It assumes both sides reached this street with solver-like ranges.`;
     return h("div.panel.stackv", h("div.wrap", gradeTag(x), h("span.soft", d.title)),
       mixBars(d.acts, d.freq, { ev: d.ev, pot: d.street ? d.pot : undefined, chosen: x.i, own: unit() }),

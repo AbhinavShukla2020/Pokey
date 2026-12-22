@@ -4,10 +4,12 @@
 //!   order they act; `stack` is what is behind when the street starts, `in` what a seat has put in so far (an equal
 //!   share of the pot if left out; the rest of the pot is dead money). `agg` is the seat that bet last on the street before,
 //!   `line` what has happened on this street: `[{t: "x"}, {t: "b", to: 5}]`. Its real sizes go into the tree.
+//!   With `over` the line may end the street: then the place it has come to is the last decision.
 //! * `multiMore` `{ms, iters}` solves on, up to `iters` rounds in all, and says how far it is: `{iters, gain, settled, ready, mb}`.
 //! * `multiNode` `{path, ms}` gives one decision (by default the one the line has come to): the strategy, and what every
 //!   action is worth to every hand of the player to act, with its standard error.
-//! * `multiStreet` `{ms}` gives the whole street in the form of a stored pot (`street.rs`), its numbers in base64.
+//! * `multiStreet` `{ms}` gives the whole street in the form of a stored pot (`street.rs`), its numbers in base64. Rare lines are left out, the
+//!   hand's own `line` never.
 //!
 //! Flops are refused: a phone would need hours for a flop worth looking at.
 
@@ -128,7 +130,8 @@ impl Crowd {
             line.push(a);
             s.apply(a);
         }
-        if s.done || s.street != base.street {
+        let ended = s.done || s.street != base.street;
+        if ended && v["over"] != true {
             return Err("the line ends the street".into());
         }
         let rake = crate::rake(v);
@@ -137,6 +140,9 @@ impl Crowd {
         for a in &line {
             let i = m.at(&path).acts.iter().position(|x| x == a).ok_or("the line left the tree")?;
             path.push(i);
+        }
+        if ended {
+            path.pop();
         }
         let live = base.live() as usize;
         Ok(Crowd { bk: Buckets::near(&board), m, base, board, ranges, rake, path, live })
@@ -200,7 +206,7 @@ impl Crowd {
         let samples = num(v, "samples", (self.m.iterations() / 8) as f64).clamp(120.0, 20_000.0) as usize;
         let worth = self.m.worth(&self.bk, samples, 5);
         let mut data = vec![];
-        let (lists, nodes, _) = keep(&self.m, &worth, self.base, &self.board, &self.ranges, unit, num(v, "runs", 800.0) as usize, &mut data);
+        let (lists, nodes, _) = keep(&self.m, &worth, self.base, &self.board, &self.ranges, unit, num(v, "runs", 800.0) as usize, &self.path, &mut data);
         let mut out = self.progress();
         let r = 1e5;
         out["unit"] = json!(unit);
@@ -302,7 +308,11 @@ mod tests {
         assert!(ask(&mut e, q.clone())["error"].as_str().unwrap().contains("more than the pot"));
         q["pot"] = json!(20);
         q["line"] = json!([{"t": "x"}, {"t": "x"}, {"t": "x"}]);
-        assert!(ask(&mut e, q)["error"].as_str().unwrap().contains("ends the street"));
+        assert!(ask(&mut e, q.clone())["error"].as_str().unwrap().contains("ends the street"));
+        q["over"] = json!(true);
+        ask(&mut e, q);
+        ask(&mut e, json!({"op": "multiMore", "iters": 60, "ms": 60000}));
+        assert_eq!(ask(&mut e, json!({"op": "multiNode", "samples": 100, "ms": 60000}))["path"], json!([0, 0]));
         let mut q = spot("Kd9s5h2c");
         q["seats"][0]["stack"] = json!(0);
         q["seats"][1]["stack"] = json!(0);

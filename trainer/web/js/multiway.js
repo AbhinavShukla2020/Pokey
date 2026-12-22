@@ -156,9 +156,11 @@ export function decision(v, cards, extra = {}) {
     title: v.from.title, seats: seatsAt(v), hero: { seat: v.from.seats[v.p], cards }, history: history(v.from, v.k, v.path),
     acts: v.acts, freq: x.freq, ev: x.ev, limits: x.ev.map((_, i) => v.margin(x, i)), eq: null, sig: `${key}:${cardsText(cards)}`, ...extra,
   };
-  d.multi = { node: v, hand: x, why: (i) => why(d, i), hint: () => hint(d), facts: () => facts(d), panel: () => panel(d), exact: () => exactness(v), flips: () => null };
+  d.multi = voice(d, v, x);
   return d;
 }
+/** What the shared screens ask a decision with several players for. */
+export const voice = (d, v, x) => ({ node: v, hand: x, why: (i) => why(d, i), hint: () => hint(d), facts: () => facts(d), panel: () => panel(d), exact: () => exactness(v), flips: () => null });
 
 export async function replayMulti(a, how = {}) {
   const [, id, place] = String(a.k).split("|");

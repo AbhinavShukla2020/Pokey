@@ -103,7 +103,9 @@ pub fn act(a: &Action, s: &State) -> Value {
 
 /// Write down every decision of a street that comes up often enough: ranges and numbers go to `data`, the rest is returned as
 /// (`ranges`, `nodes`) with the lines that go on to another street, most likely first. `unit` is in bb, `runs` the deals behind each equity.
-pub fn keep(m: &Multi, worth: &[Worth], base: State, board: &[Card], ranges: &[Range], unit: f64, runs: usize, data: &mut Vec<u8>) -> (Value, Vec<Value>, Vec<End>) {
+/// The decisions along `line` are kept however rare they are.
+#[allow(clippy::too_many_arguments)]
+pub fn keep(m: &Multi, worth: &[Worth], base: State, board: &[Card], ranges: &[Range], unit: f64, runs: usize, line: &[usize], data: &mut Vec<u8>) -> (Value, Vec<Value>, Vec<End>) {
     let n = base.n as usize;
     let live: Vec<usize> = (0..n).filter(|&p| base.is_live(p)).collect();
     let dead = mask(board);
@@ -132,7 +134,7 @@ pub fn keep(m: &Multi, worth: &[Worth], base: State, board: &[Card], ranges: &[R
         let freq: Vec<Vec<f32>> = hands.iter().map(|&c| m.strategy(&path, c).unwrap()).collect();
         let mine: f32 = hands.iter().map(|&c| reach[p][c]).sum();
         let mix: Vec<f32> = (0..na).map(|a| hands.iter().zip(&freq).map(|(&c, f)| reach[p][c] * f[a]).sum::<f32>() / mine.max(1e-9)).collect();
-        if odds >= RARE {
+        if odds >= RARE || line.starts_with(&path) {
             let now: Vec<usize> = (0..n).filter(|&q| s.is_live(q)).collect();
             let (all, own) = equity(board, &reach, &now, p, &hands, runs, &mut rng);
             let off = data.len();
@@ -162,7 +164,7 @@ pub fn keep(m: &Multi, worth: &[Worth], base: State, board: &[Card], ranges: &[R
             to.push(a);
             let odds = odds * mix[a];
             if m.has(&path, a) {
-                if odds >= RARE {
+                if odds >= RARE || line.starts_with(&to) && live.iter().all(|&q| !t.is_live(q) || r[q].iter().any(|&x| x > 0.0)) {
                     todo.push((to, odds, t, r));
                 }
             } else if !t.done && (t.live() > 2 || live.len() == 2) {
