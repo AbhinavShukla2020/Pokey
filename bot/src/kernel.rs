@@ -335,8 +335,13 @@ pub(crate) fn scatter(tab: &mut [f32], at: &[usize; L], n: usize, show: bool, wo
                 }
             }
         }
-        let half = |h: usize| y.map(|y| [y[h], y[h + 1], y[h + 2], y[h + 3]]);
-        let (lo, hi) = (turn(half(0)), turn(half(4)));
+        // Spelled out: `map` over arrays of arrays is not always inlined, and this is the busiest spot.
+        let (mut lo, mut hi) = ([[0.0; 4]; 4], [[0.0; 4]; 4]);
+        for k in 0..4 {
+            lo[k].copy_from_slice(&y[k][..4]);
+            hi[k].copy_from_slice(&y[k][4..]);
+        }
+        let (lo, hi) = (turn(lo), turn(hi));
         for l in 0..4 {
             s[l][i] = lo[l];
             s[l + 4][i] = hi[l];
