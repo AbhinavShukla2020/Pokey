@@ -22,7 +22,7 @@
 .pg-leak{background:var(--panel);border-radius:16px;padding:20px;display:flex;flex-direction:column;align-items:start}.pg-leaktop{display:flex;gap:12px;align-items:center;margin-bottom:14px}.pg-leaktop p{margin:0}
 .pg-leak h2{font-size:28px;margin-bottom:8px}.pg-leak>.wrap{margin-top:auto;padding-top:14px;width:100%}.pg-leak>.wrap .btn{flex:1 1 auto}
 .pg-today{background:var(--panel);border-radius:16px;padding:14px 18px;display:flex;gap:16px;align-items:center}.pg-today p{margin:2px 0 0;line-height:1.35}
-.ring{position:relative;display:grid;place-items:center;flex:none;width:72px;height:72px}.ring svg{position:absolute;inset:0}.ring circle{fill:none;stroke:var(--track);stroke-width:9}.ring circle.on{stroke:var(--brand);stroke-linecap:round}.ring span{position:relative;display:grid;justify-items:center}.ring b{font:800 26px/1 var(--disp);font-variant-numeric:tabular-nums}
+.progress .ring{position:relative;display:grid;place-items:center;flex:none;width:72px;height:72px}.progress .ring svg{position:absolute;inset:0}.progress .ring circle{fill:none;stroke:var(--track);stroke-width:9}.progress .ring circle.on{stroke:var(--brand);stroke-linecap:round}.progress .ring span{position:relative;display:grid;justify-items:center}.progress .ring b{font:800 26px/1 var(--disp);font-variant-numeric:tabular-nums}
 /* tiles */
 .pg-tiles,.pg-streets,.pg-drills,.miss,.pg-will,.pg-chats{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .pg-tiles{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}.pg-tiles h2+&{margin-top:8px}
