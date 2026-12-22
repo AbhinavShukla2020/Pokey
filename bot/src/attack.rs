@@ -25,6 +25,8 @@ pub struct Setup<'a> {
     pub seat: usize,
     /// Attack with preflop decisions only, playing the blueprint after the flop.
     pub preflop_only: bool,
+    /// Never let the attacker open by limping, to see how much of its gain comes from that.
+    pub no_limps: bool,
 }
 
 pub struct Finding {
@@ -119,10 +121,14 @@ impl Walk<'_> {
         let sum: f32 = sig.iter().sum();
         (0..m.n).for_each(|a| sig[a] = if sum > 0.0 { sig[a] / sum } else { blue[a] });
         let mut v = [0.0; MAX_ACTS];
-        for a in 0..m.n {
+        let banned = self.x.no_limps.then(|| phantom(s, &m)).flatten();
+        for a in (0..m.n).filter(|&a| Some(a) != banned) {
             v[a] = self.train(&next(s, m.act[a]), reach * sig[a]);
         }
         let ev: f32 = (0..m.n).map(|a| sig[a] * v[a]).sum();
+        if let Some(a) = banned {
+            v[a] = ev;
+        }
         for a in 0..m.n {
             add(&self.st.regret[at + a], v[a] - ev);
             add(&self.st.avg[at + a], reach * sig[a]);
