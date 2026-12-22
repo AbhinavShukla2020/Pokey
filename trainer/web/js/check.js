@@ -4,7 +4,6 @@
 // The answers are not hands: they count in no average. drills.profile() uses `level` and `missed` only until there are
 // enough real answers, and tutor-plan.js takes the first plan's subject from `missed`.
 import { h, fill } from "./util.js";
-import { icon } from "./app.js";
 import * as store from "./store.js";
 import { actColor, actLabel } from "./model.js";
 import { pokerTable } from "./table.js";
@@ -40,6 +39,8 @@ export const skipCheck = () => store.put("meta", "check", { ...store.get("meta",
 /** Plays the check in `el`. `done(finished)` is called when the player leaves it. Returns a function that stops it. */
 export function startCheck(el, done) {
   let gone = false;
+  let icon = () => null;
+  import("./app.js").then((m) => (icon = m.icon)); // late, so that the rules above run without a page
   let at = 0;
   let q = null;
   const kinds = {};

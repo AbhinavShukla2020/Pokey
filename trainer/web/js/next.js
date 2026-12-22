@@ -68,6 +68,7 @@ export const firstVisit = () => store.status.state !== "starting" && !store.get(
 
 /* ---------- the list ---------- */
 
+const go = (...a) => import("./app.js").then((m) => m.go(...a)); // late, so that this file runs without a page
 const many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const SPOTS = 8;
 /** What a step of the plan asks for, on a button. */
@@ -79,7 +80,6 @@ export const STEP = { lesson: "Read", drill: "Play", study: "Look", quiz: "Answe
  * `open` leads there. `make: false` never writes a plan.
  */
 export async function nextUp({ make = true } = {}) {
-  const { go } = await import("./app.js");
   const first = firstVisit();
   let plan = null;
   let p = null;

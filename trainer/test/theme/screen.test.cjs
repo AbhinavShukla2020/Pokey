@@ -55,9 +55,13 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       await p.keyboard.press("1");
       await p.waitForSelector(".hm-dock .told");
       ok((await p.locator(".hm-after").isVisible()) && /\S/.test(await p.locator(".hm-after").innerText()), "the quick hand takes a key and explains itself");
-      await p.waitForFunction(() => /1 of 30/.test(document.querySelector(".hm-goal").innerText));
-      ok(true, "an answer counts towards the goal");
+      await p.waitForFunction(() => /1 hand today/.test(document.querySelector(".hm-goal").innerText));
+      ok(true, "an answer counts for today");
     }
+    // A first visit leads with the starting check; past it, today's session.
+    if (w !== 1280) await p.click(".hm-lead .btn.quiet"); // five answers or more would do the same
+    else await p.evaluate(() => import("/js/check.js").then((m) => m.skipCheck()));
+    await p.waitForFunction(() => /today's session/i.test(document.querySelector(".hm-lead h2").textContent));
     await p.click(".hm-lead .btn.main");
     await p.waitForSelector(".pr-stage");
     ok(true, `${w}: the main button starts practice`);

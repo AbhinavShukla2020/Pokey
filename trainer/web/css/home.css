@@ -50,3 +50,4 @@
 .ck-mark{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,currentColor 14%,transparent)}.ck-mark .ico{width:17px;height:17px;stroke-width:2.8}
 body:has(.ck) #main{max-width:none}
 @media(max-width:760px){.ck{margin:-14px -14px 0;height:calc(100dvh - var(--nav) - var(--safe))}.ck-top{padding-inline:16px 4px}.ck-bar{padding:2px 12px 10px 0}.ck-dock{padding:12px 14px 14px;gap:10px}.ck-say{font-size:16px}.ck-end{grid-template-columns:minmax(0,1fr);padding:22px 16px 28px;margin:0;gap:22px}.ck-head h2{font-size:28px}.ck-head{font-size:17px}.ck-head .btn{width:100%}}
+.hm-go .btn.quiet{min-width:0}
