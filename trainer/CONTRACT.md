@@ -37,23 +37,72 @@ Money is in big blinds. Preflop lines are arrays from the first player to act: `
 * `js/ai.js` (tutor): `aiReady() -> Promise<{ok, why}>`, `ask(turns, {onText, signal, tools, effort}) -> Promise<{text}>`.
 * `js/tutor.js` (tutor): `openTutor(ctx)`, `tutorButton(ctx, label) -> Element`, `explainInline(ctx) -> Element`
   (streams a short explanation in place). `ctx` is `{kind:"decision", decision, chosen}` or
-  `{kind:"topic", title, facts: string[], opener}`.
+  `{kind:"topic", title, facts: string[], opener, place?}`.
 * `js/leaks.js` (tutor): `analyse(sessions) -> {hands, score, evLost, byDrill, leaks: [{id, title, detail, drill, weight, n}], trend}`.
   Pure functions, no DOM.
+* `go("practice", {spot})` deals a stored answer's spot unanswered, then others like it.
 
 Import other people's modules lazily (`await import("./tutor.js")`) inside try/catch where they are optional, since they may land later than yours.
+
+## Pictures and links in the tutor's answers
+
+Claude writes a marker on its own line, `[[kind key="value" ...]]`; the app draws it. Claude names what to show, and every
+number comes from the solver, charts or stored trees. Modules: `js/tutor-marks.js` (parsing, and `showHelp`, the text that
+teaches Claude), `js/tutor-spot.js` (lookups, no page elements), `js/tutor-pictures.js`, `js/tutor-cards.js` (links, solve,
+way back), `js/tutor-show.js` (`render`). Styles: `css/tutor-show.css`.
+
+**Drawing an answer** (any screen that shows tutor text should use this, not `markdown()`):
+
+    render(text, {chat, index, live, into, keep, leave}) -> Element
+
+`chat` a `Chat` from tutor.js and `index` the turn in it; `live: true` while text is still arriving, passing the element from
+the last call as `into`; `keep` a Map shared between redraws of one container (never between two containers); `leave()` runs
+before a link opens another screen and returns a function that brings the chat back. `render` is safe on any text.
+A replacement for `Chat` needs `ctx: {decision}`, `place`, `attempt`, `rebuild()`, `shownIn(index)`, `noteShown(index, marker, x)`.
+Outside a decision, a topic context may carry `place`: `{line, stack, players}`, `{flop, steps}` or `{tree, steps, names, title}`.
+
+**Where** (shared by all kinds): nothing = the chat's decision; `then="call; Th; check"` walks on from it; `line="f f f r2.5 f"`
+with `stack=40` a preflop spot; `flop="BTN vs BB, Kd8c5h"` a stored flop. `who=` me, them or a seat. Only heads-up trees
+exist after the flop, so there are no multiway pictures yet.
+
+| marker | shows |
+|---|---|
+| `range` | one 13x13 chart; `hand=` marks a hand or group; `range="22+" label="loose caller"` is Claude's own estimate and marked so |
+| `ranges` | two ranges and their difference, equity; `a=` `b=` |
+| `makeup`, `plays` | ranges by hand type; what each hand type does |
+| `hand` | action mix and EV of one hand, or up to 5 compared |
+| `nextcard` | equity by next card; `what=strategy` for stored cards |
+| `equity`, `odds`, `line` | equity bar; price and MDF as a sum; the hand by street |
+| `example` | real hands: `kind=` opposite, similar, bluff, value, call, fold, close; or `drill=<id>` |
+| `study`, `drill`, `lesson`, `past` | the spot in Study; a drill (`id=` or spec fields); a lesson; an old mistake |
+| `solve` | one-tap turn or river solve; `then="call; 2c"`, or `board pot stack oop ip` with estimated ranges |
+
+A marker that is unknown or never finished vanishes; one that cannot be drawn becomes `p.tv-gone`. At most four per answer.
+A stored turn keeps its text with markers plus `shown: {<marker>: {say, pick?, past?, then?, done?}}`: `say` is told to
+Claude with the next question, the rest redraws the same hands and results.
+
+**Classes**: `.tv-answer` the answer, `.tv-slot` one marker's place, `.tv.is-<kind>` a picture (`.tv-wait` its placeholder,
+`.tv-est` an estimate), `.tv-head .tv-title .tv-sub .tv-open` its top, `.tv-acts .tv-row` the action table, `.tv-kinds .tv-kind`
+hand types, `.tv-deck` next cards, `.tv.tv-link .tv-go` a link, `.tv-hands` example hands, `.tv-back` the bar that leads back.
+Placeholder heights live in `HOLES` in tutor-show.js: change one with the matching CSS height; `show.cjs` checks they agree.
+
+`node trainer/test/tutor/gallery.mjs 8135` serves `/gallery.html` (every marker, drawn, waiting, being written) and
+`/panel.html` (the app with a pretend Claude: `draw: [[range]]` answers with just that). Tests: `trainer/test/tutor/show.cjs`.
 
 ## Stored documents (`store.put(kind, id, doc)`)
 
 * `sessions/<uid>`: `{start, drill, mode, hands: [attempt...]}` one per practice run, written as it goes. At most 100 hands each.
 * `cards/<key+cards>`: spaced repetition of missed spots: `{attempt, box, due, seen}`.
-* `chats/<uid>`: `{title, facts, turns: [{role, text}], attempt?}`.
+* `chats/<uid>`: `{title, facts, turns: [{role, text, shown?}], attempt?, place?}`.
 * `meta/settings`, `meta/profile`, `meta/report-<uid>` (`{text, start, hands}`), `meta/lessons` (`{done: {id: time}}`), `meta/drill-<uid>` (`{kind:"drill", spec, created, by}`).
 Ids may contain only letters, digits, `-` and `_`. Never rename kinds or fields: people's history must keep loading.
 
 ## Look and voice
 
-* Use the tokens and components in `css/app.css` (`.btn`, `.btn.main`, `.seg`, `.chip-btn`, `.panel`, `.tag`, `.cols`, `.head`, `.mix`, `.act`, `.grid13`, `.load`, `.bar`). Add only what is missing to your own css file. Felt green is the brand; fold blue, call green and bet reds are data colours and appear only on actions.
+* Use the tokens and components in `css/app.css` (`.btn`, `.btn.main`, `.seg`, `.chip-btn`, `.panel`, `.tag`, `.cols`, `.head`, `.mix`, `.act`, `.grid13`, `.load`, `.bar`). Add only what is missing to your own css file.
+* The idea is a table at night: warm charcoal (or, by day, pale stone) surfaces and one lit petrol table, the only rich colour. Neutral things stay neutral. Fold blue, call green and bet reds are data colours, appear only on actions, and all carry white text.
+* `.split` with `.split-side` is the full-height desktop layout: a stage on the left, reading matter on the right. `pokerTable` fills whatever box it is given (it measures its own container), so set a height, never a scale. `tableTop()` draws an empty table for artwork, `motif(drill)` (`js/motif.js`) a small drawing of a drill, `.bignums` large figures, `.land` the entrance of an answer.
+* Headings and figures use `--disp`, text `--body`. `.grid13` is a dark board in both themes.
 * Phone first: must work one-handed at 390 px wide (primary buttons reachable at the bottom, 44 px targets, no sideways page scroll at 360 px) and use the width well at 1280 px. Light and dark both. Keyboard shortcuts on desktop.
 * No tracked capitals, eyebrows, emoji, accent bars on cards, gradients for decoration, or boxes inside boxes. Sentence case.
 * Copy is short, plain and exact, for someone who plays NL2-NL50. Say "solver" or "GTO", never invent statistics, users or testimonials. Empty states say what to do next. No em dashes.

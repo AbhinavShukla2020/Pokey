@@ -89,11 +89,7 @@ fn act_json(a: &Act, facing: bool) -> Value {
     }
 }
 
-/// How often a loose player limps a hand, as assumed in training (relative to a typical limp).
-pub fn limper(class: usize) -> f32 {
-    let p = pokey_bot::buckets::PERCENTILE[class];
-    if p < 0.35 { 0.0 } else if p < 0.94 { 1.0 } else { 0.33 }
-}
+pub use pokey_bot::buckets::limper;
 
 impl Engine {
     pub fn load(&mut self, bytes: &[u8]) -> Res<()> {
