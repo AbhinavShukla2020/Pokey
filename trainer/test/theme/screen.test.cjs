@@ -55,7 +55,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       await p.keyboard.press("1");
       await p.waitForSelector(".hm-dock .told");
       ok((await p.locator(".hm-after").isVisible()) && /\S/.test(await p.locator(".hm-after").innerText()), "the quick hand takes a key and explains itself");
-      await p.waitForFunction(() => /1 hand today/.test(document.querySelector(".hm-goal").innerText));
+      await p.waitForFunction(() => /1 spot today/.test(document.querySelector(".hm-goal").innerText));
       ok(true, "an answer counts for today");
     }
     // A first visit leads with the starting check; past it, today's session.

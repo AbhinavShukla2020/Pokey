@@ -863,9 +863,10 @@ function trainer(el, { mode, d: chosen, title, exit, todo }) {
     const wrong = graded.filter((e) => e.g.score < 100);
     const worst = wrong.sort((a, b) => (b.g.loss || 0) - (a.g.loss || 0))[0];
     const say = (e, i) => (e.a.sm && isAggro(e.d.acts[i]) ? (e.d.acts[i].t === "b" ? "bet" : "raise") : lower(actLabel(e.d.acts[i], { pot: potOf(e.d) })));
+    const does = (e, i) => say(e, i).replace(/^all-in/, "go all-in");
     const peak = Math.max(0.25, ...graded.map((e) => e.g.loss || 0));
     fill(fb, h("div.stackv.pr-review", h("h2", worst ? `Most lost on the ${STREETS[worst.d.street].toLowerCase()}` : lost < 0.005 ? "Nothing lost" : "Nothing worth fixing"),
-      h("p", worst ? `You chose ${say(worst, worst.i)}, the solver mostly ${say(worst, worst.d.freq.indexOf(Math.max(...worst.d.freq)))}. That cost ${worst.g.loss.toFixed(2)} of the ${lost.toFixed(2)} bb given up in this hand.` : lost < 0.005 ? "Every decision was as good as the solver's." : `Only small change: ${lost.toFixed(2)} bb over the whole hand, in decisions too close to call wrong.`),
+      h("p", worst ? `You chose to ${does(worst, worst.i)}, the solver mostly chooses to ${does(worst, worst.d.freq.indexOf(Math.max(...worst.d.freq)))}. That cost ${worst.g.loss.toFixed(2)} of the ${lost.toFixed(2)} bb given up in this hand.` : lost < 0.005 ? "Every decision was as good as the solver's." : `Only small change: ${lost.toFixed(2)} bb over the whole hand, in decisions too close to call wrong.`),
       h("p.soft", "The result is luck, this is the part you control. Tap a decision to look at it again."),
       list(mine, (e) => STREETS[e.d.street], (e) => h("i.pr-cost", { "aria-hidden": "true", class: e === worst ? "worst" : "", style: { width: pct(graded.includes(e) ? Math.min(1, (e.g.loss || 0) / peak) : 0) } })),
       h("p.soft", graded.length < mine.length ? "Longer bars cost more. Decisions after a line the solver almost never takes are not graded." : "Longer bars cost more."),
@@ -940,7 +941,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo }) {
     // One verdict is enough when the session above already says that nothing stood out.
     const quiet = mode === "daily" && !wrong.length && length && count >= length;
     fill(fb, lookBack?.el, !quiet && h("div.stackv", h("h2", wrong.length ? "Worth another look" : rows.length > run.all.length ? "Nothing to fix since you carried on" : "Nothing to fix"),
-      wrong.length ? list(wrong.slice(0, 30)) : h("p.soft", "Every answer was one the solver plays. Try a harder drill or the endless mix.")));
+      wrong.length > 10 && h("p.soft", `The ten worst of ${wrong.length}. The others come back in Review mistakes.`),
+      wrong.length ? list(wrong.slice(0, 10)) : h("p.soft", "Every answer was one the solver plays. Try a harder drill or the endless mix.")));
     if (mode === "daily") {
       const more = store.get("meta", "daily")?.todo?.length;
       const on = btn(".main", more ? `Carry on, ${more} left` : "Play on in the endless mix", () => (gone = true, more ? startDaily(el, exit) : start(el, { mode: "endless", title: "Endless", exit })));
