@@ -76,6 +76,8 @@ export async function show(el, opts = {}) {
   const pg = pages("study", (key) => draw(visits.get(key) || root));
   const asked = opts.mode || opts.id || opts.line ? { ...opts, mode: MODES[opts.mode] ? opts.mode : opts.id ? "flops" : "preflop" } : null;
   root = asked || last;
+  // Called for from outside while a deeper page is open: that entry of the history now stands for what was asked.
+  if (asked && visits.has(pg.now())) visits.set(pg.now(), asked);
   await draw(asked || visits.get(pg.now()) || last);
   return () => {
     run++;

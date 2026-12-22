@@ -246,14 +246,16 @@ button.combo[aria-pressed=true]{box-shadow:0 0 0 2px var(--brand)}
 
 /* the Range view: what each hand has made. Strong is dark, weak is pale, draws stand apart in ochre */
 :root{--k-value:#0b4f59;--k-mid:#2a7d8a;--k-draw:#8a6414;--k-air:light-dark(#56616f,#4a5563)}
-.grid13 .pale{--k-air:light-dark(#d3dbe4,#2a323c);color:light-dark(#46515e,#b4bfcb)}.grid13 .pale b{text-shadow:none}
-.made{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px 16px;margin-top:8px}.made>span{display:flex;gap:8px;align-items:baseline}.made i{width:12px;height:12px;border-radius:3px;flex:none;translate:0 1px}.made small{display:block;font-size:13px}
+.grid13 .pale{--k-air:light-dark(#d3dbe4,#2a323c);color:light-dark(#46515e,#b4bfcb);background:light-dark(#edf1f5,#1c222a)}.study .grid13 .pale :is(b,small){text-shadow:none!important}
+/* equity before the flop, in five steps from strong to weak; the last three carry ink */
+:root{--e0:light-dark(#0b4f59,#2a7d8a);--e1:light-dark(#2a7d8a,#1d606b);--e2:light-dark(#a9cbd1,#1b4650);--e3:light-dark(#cddfe3,#20363f);--e4:light-dark(#e3e9ee,#232a33)}
+.made{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:6px 16px;margin-top:8px}.made>span{display:flex;gap:8px;align-items:baseline}.made i{width:12px;height:12px;border-radius:3px;flex:none;translate:0 1px}.made small{display:block;font-size:13px}
 
 /* lines on actions, for players who cannot tell their colours apart (grid.js) */
 :root[data-marks=on]{--flat:repeating-linear-gradient(0deg,#0006 0 2px,#0000 2px 6px);--slant:repeating-linear-gradient(135deg,#0006 0 2px,#0000 2px 6px);--jamm:repeating-linear-gradient(135deg,#fff4 0 2px,#0000 2px 6px)}
 :root[data-marks=on] i[data-m=flat]{background-image:var(--flat)!important}:root[data-marks=on] i[data-m=slant]{background-image:var(--slant)!important}:root[data-marks=on] i[data-m=jam]{background-image:var(--jamm)!important}
 :root[data-marks=on] .st-act i{width:16px;height:14px}:root[data-marks=on] .mixline i{text-shadow:0 1px 2px #000a}:root[data-marks=on] .combo::before{height:12px}
-:root[data-marks=on] .tile[data-m]::after{content:"";position:absolute;top:10px;right:10px;width:24px;height:16px;border-radius:4px;background:var(--m) var(--c);box-shadow:0 0 0 1px #fffa}.tile[data-m=flat]{--m:var(--flat)}.tile[data-m=slant]{--m:var(--slant)}.tile[data-m=jam]{--m:var(--jamm)}
+:root[data-marks=on] .tile[data-m]::after{content:"";position:absolute;top:36px;right:10px;width:24px;height:16px;border-radius:4px;background:var(--m) var(--c);box-shadow:0 0 0 1px #fffa}.tile[data-m=flat]{--m:var(--flat)}.tile[data-m=slant]{--m:var(--slant)}.tile[data-m=jam]{--m:var(--jamm)}
 
 /* the breakdown beside the other players', and hands by strength */
 .kind-foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px}.kind-vs{margin-inline-start:auto;text-align:end}
@@ -262,6 +264,7 @@ button.combo[aria-pressed=true]{box-shadow:0 0 0 2px var(--brand)}
 
 /* a pot with several players: the chart, then everybody and what the one to act does */
 .mw-study{gap:12px 20px}.mw-study .mw-main{gap:10px}.mw-now{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline;justify-content:space-between}.mw-now h2{font-size:19px}.mw-now p{margin:0;font-size:15px}
-.mw-study .mw-side{gap:14px}.mw-study .mw-side>.small{margin-top:-6px}.mw-play{display:grid;gap:8px}.mw-exactly{border-top:1px solid var(--line);padding-top:14px;font-size:15px}.mw-exactly h3{font-size:16px}.mw-study .wk-tab{display:grid;gap:18px}
-@container (min-width:700px){.study .mw-study{--board:clamp(320px,calc(100dvh - 268px),860px);grid-template-columns:minmax(0,min(var(--board),56cqw)) minmax(0,1fr)}.mw-study .mw-trail{grid-column:1/-1}.mw-study .mw-main{position:sticky;top:12px;align-self:start}.mw-study .mw-side{background:var(--panel);box-shadow:var(--sh1);border-radius:var(--r);padding:14px 16px 16px;align-self:start}.mw-study .mw-seat{padding:7px 10px}.mw-study .mw-seats{gap:6px;grid-template-columns:repeat(auto-fit,minmax(88px,1fr))}}
-@media(max-width:760px){.mw-study .mw-seats{gap:6px;grid-template-columns:repeat(auto-fit,minmax(76px,1fr))}.mw-study .grid13{width:calc(100% + 20px);margin-inline:-10px;border-radius:4px}.mw-study .lens select{max-width:none}.bk-head,.bk{grid-template-columns:minmax(100px,1.1fr) 42px 42px minmax(0,1.6fr);gap:8px}}
+.mw-study .mw-side{gap:14px}.mw-study .mw-side>.small{margin-top:-6px}.mw-play{display:grid;gap:8px}.mw-exactly{border-top:1px solid var(--line);padding-top:14px;font-size:15px}.mw-exactly h3{font-size:16px}.mw-study .wk-tab{display:grid;gap:18px}.mw-study .mw-seat.acts b::after{content:none}.mw-study .mw-eq{font-size:17px}.mw-study .combo-tiles{grid-template-columns:repeat(auto-fill,minmax(136px,1fr))}.mw-study .cb-act{font-size:13px;gap:4px}.mw-study .combo>*{padding-inline:7px}
+.mw-pre{flex:none;border:0;background:none;min-height:44px;padding:4px 11px;border-radius:var(--r2);color:var(--brand);font-weight:600;cursor:pointer}.mw-pre:hover{background:var(--tint)}
+@container (min-width:700px){.study .mw-study{--board:clamp(320px,calc(100dvh - 268px),860px);grid-template-columns:minmax(0,min(var(--board),56cqw)) minmax(0,1fr)}.mw-study .mw-trail{grid-column:1/-1}.mw-study .mw-main{position:sticky;top:12px;align-self:start}.mw-study .mw-side{background:var(--panel);box-shadow:var(--sh1);border-radius:var(--r);padding:14px 16px 16px;align-self:start}.mw-study .mw-seat{padding:7px 8px}.mw-study .mw-seats{gap:6px;grid-template-columns:repeat(auto-fit,minmax(70px,1fr))}}
+@media(max-width:760px){.mw-study :is(.mw-play,.mw-deal,.mw-rough){order:-1}.mw-study .mw-seats{gap:6px;grid-template-columns:repeat(auto-fit,minmax(76px,1fr))}.mw-study .mw-seat{padding:8px;gap:0 4px}.mw-study .mw-eq{font-size:15px}.mw-study .grid13{width:calc(100% + 20px);margin-inline:-10px;border-radius:4px}.mw-study .lens select{max-width:none}.bk-head,.bk{grid-template-columns:minmax(100px,1.1fr) 42px 42px minmax(0,1.6fr);gap:8px}}

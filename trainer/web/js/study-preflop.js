@@ -274,7 +274,7 @@ export async function show(el, opt, ctx) {
     if (ranged) strengths(pf, seat, rival).then((x) => {
       eq = x;
       grid.paint();
-      fill(meaning, x ? `The figure and the shade are equity in percent against ${rival.words}: ${names[seat]} has ${pct(x.avg, 1)} on average. The fuller a square, the more of that hand ${names[seat]} still has.` : `The fuller a square, the more of that hand ${names[seat]} still has.`);
+      fill(meaning, x ? `The figure is equity in percent against ${rival.words}: ${names[seat]} has ${pct(x.avg, 1)} on average. The fuller a square, the more of that hand ${names[seat]} still has.` : `The fuller a square, the more of that hand ${names[seat]} still has.`);
     });
     const box = h("div.board13", grid);
     const tip = hoverCard(box, (k) => {
@@ -329,7 +329,12 @@ export async function show(el, opt, ctx) {
       return null;
     }
   }
-  const strengthCell = (eq, k) => (eq ? { fill: shade((eq.by[k] - 0.25) / 0.5), note: String(Math.round(eq.by[k] * 100)) } : { fill: shade(0.4) });
+  const STEPS = [0.6, 0.52, 0.44, 0.36, 0];
+  const strengthCell = (eq, k) => {
+    if (!eq) return { fill: shade(0.4) };
+    const i = STEPS.findIndex((x) => eq.by[k] >= x);
+    return { fill: `linear-gradient(var(--e${i}) 0 0)`, note: String(Math.round(eq.by[k] * 100)), pale: i > 1 };
+  };
 
   /** Limping where the solver never does, and raise sizes of one's own. */
   function other(pf, line) {
@@ -425,7 +430,7 @@ export async function show(el, opt, ctx) {
       if (!x) return;
       eq = x;
       grid.paint();
-      fill(meaning, `The figure and the shade are equity in percent against ${rival.words}.`);
+      fill(meaning, `The figure is equity in percent against ${rival.words}.`);
     });
     lay([h("div.wk-say", h("h2", title), h("span.soft.num", `Pot ${num(pf.pot)}, ${kind}`)),
       !pf.known ? h("p.notice", "Part of this line was not trained, so these ranges are rough.") : null, owned(),

@@ -149,8 +149,8 @@ export function chart(v, p, { lens, filter, eq, only = null }) {
   const reach = on ? v.reach[p].map((x, c) => (x && fits(c) ? x : 0)) : v.reach[p];
   const all = classes({ reach: v.reach[p], board: v.board, node, eq: eq?.by[p] });
   const cls = on ? classes({ reach, board: v.board, node, eq: eq?.by[p] }) : all;
-  const evs = all.filter((x) => x && x.ev !== null).map((x) => x.ev);
-  const span = [Math.min(...evs), Math.max(...evs)];
+  const worth = all.filter((x) => x && x.ev !== null).map((x) => x.ev);
+  const span = [Math.min(...worth), Math.max(...worth)];
   const top = Math.max(...all.map((x) => x?.weight || 0));
   const real = (x) => (x.eq > 0.1 && x.ev !== null ? x.ev / (x.eq * v.pot) : null);
   const made = lens === "weight" ? madeOf(reach, v.board) : null;

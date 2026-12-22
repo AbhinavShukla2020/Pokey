@@ -303,7 +303,7 @@ export function walk(el, o) {
 
     const kinds = () => kindsPanel({ v, p, names, others: [1 - p], eq, filter: pos.filter, refilter });
     const n = [0, 1].map((x) => combosIn(v.reach[x], v.board));
-    const spreadOut = () => h("div.stackv", eq ? [h("p.soft.num", `${names[0]} has ${count(n[0])} here, ${names[1]} ${count(n[1])}.`), equityCurve(names, v.reach, eq), bucketsPanel({ v, p, names, eq, filter: pos.filter, refilter })] : h("p.soft", failed || "Working out equity"));
+    const spreadOut = () => h("div.stackv", eq ? [h("p.soft.num", `${names[0]} has ${count(n[0])} here, ${names[1]} ${count(n[1])}.`), bucketsPanel({ v, p, names, eq, filter: pos.filter, refilter }), h("h3", "From the weakest hand to the strongest"), equityCurve(names, v.reach, eq)] : h("p.soft", failed || "Working out equity"));
 
     drawTab();
     fill(against, versus(names, v, null));

@@ -82,7 +82,7 @@ export function rangeGrid({ cells, onPick, onHover, picked, tips = true, label =
       b.classList.toggle("part", !!x?.weight && x.weight < 0.34 && !x.note);
       bar.style.background = x?.fill || "none";
       bar.style.height = x ? `${Math.round(Math.max(x.weight ?? 1, x.weight ? 0.08 : 0) * 100)}%` : "0";
-      note.textContent = x?.note || "";
+      note.textContent = (x?.weight !== 0 && x?.note) || "";
       b.setAttribute("aria-label", `${className(k)}${x?.title ? ": " + x.title : ""}`);
       if (tips) b.title = x?.title || "";
     }

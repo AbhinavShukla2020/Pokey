@@ -69,6 +69,11 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok((await p.locator(".mw-side .combo").count()) >= 4 && /with/.test(await text(".mw-play h3")), at("multiway: a hand by its suits, with its own numbers"));
     await tap('.mw-side .tabs button:has-text("Breakdown")');
     ok(await see(".mw-side .kinds", "Value[\\s\\S]*(BB|BTN) \\d"), at("multiway: the breakdown beside the others'"));
+    for (const x of ["ev", "eq"]) {
+      await p.selectOption(".mw-study .view", x);
+      ok((await p.locator(".mw-study .grid13 small:not(:empty)").count()) > 10, at(`multiway: the view ${x} is drawn`));
+    }
+    await p.selectOption(".mw-study .view", "mix");
     if (!phone) {
       await p.keyboard.press("1");
       ok((await p.locator(".mw-step").count()) === 3, at("multiway: keys take an action"));
@@ -109,6 +114,10 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(["Strategy", "Strategy + EV", "EV", "Equity", "Equity realised", "Range"].every((x) => views.includes(x)), at("all views of the chart"));
     await p.selectOption(".view", "mixev");
     ok((await p.locator(".grid13 small:not(:empty)").count()) > 10, at("EV is written into the chart"));
+    for (const x of ["ev", "eq", "eqr"]) {
+      await p.selectOption(".view", x);
+      await p.waitForFunction(() => document.querySelectorAll(".grid13 small:not(:empty)").length > 10, null, { timeout: 20000 }).then(() => ok(true, at(`the view ${x} is drawn`)), () => ok(false, at(`the view ${x} is drawn`)));
+    }
     await p.selectOption(".view", "mix");
     if (!phone) {
       await p.hover('.grid13 [data-k="154"]');

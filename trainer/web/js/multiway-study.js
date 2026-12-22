@@ -55,7 +55,7 @@ function list(el, ctx, ix) {
 /** opt: {id, k, path} or {id, at: the key of a place} */
 async function view(el, opt, ctx, x, ix) {
   const pot = await openPot(x.id);
-  ctx.head({ title: x.title, back: "All multiway pots", onBack: () => ctx.open("multi"), tools: h("button.btn.small.desk", { type: "button", onclick: () => ctx.open("preflop", { line: x.line, players: x.players, stack: pot.full }) }, "Before the flop") });
+  ctx.head({ title: x.title, back: "All multiway pots", onBack: () => ctx.open("multi") });
   let v = (opt.at && pot.place(opt.at)) || pot.node(opt.k || 0, opt.path || []) || pot.node(0);
   let who = null; // whose chart is open; null follows whoever acts
   let cards = null; // {k, path, i, list} once an action has ended the street
@@ -135,7 +135,7 @@ async function view(el, opt, ctx, x, ix) {
     // The way here, every step a way back.
     const steps = pot.trail(v.k, v.path);
     const crumb = (kids, on, now) => h("button.mw-step", { type: "button", "aria-current": now ? "step" : undefined, onclick: on }, kids);
-    fill(trailBar, crumb([cardRow(pot.cards, { small: true })], () => go(pot.node(0)), !steps.length),
+    fill(trailBar, h("button.mw-pre", { type: "button", onclick: () => ctx.open("preflop", { line: x.line, players: x.players, stack: pot.full }) }, "Preflop"), crumb([cardRow(pot.cards, { small: true })], () => go(pot.node(0)), !steps.length),
       steps.map((t) => (t.card !== undefined ? crumb([card(t.card, { small: true })], () => go(pot.node(t.k)), false)
         : crumb([h("b", t.node.name), " ", did(t.node, t.i)], () => go(t.node), false))),
       crumb([h("b", v.name), cards ? ` ${did(v, cards.i)}` : " to act"], () => go(v), true));
@@ -145,7 +145,7 @@ async function view(el, opt, ctx, x, ix) {
     fill(seats, pot.names.map((nm, i) => h("button.mw-seat", { type: "button", class: `${v.in[i] ? "" : "out"} ${i === v.p ? "acts" : ""}`, disabled: !v.in[i], "aria-pressed": String(i === q), onclick: () => look(i) },
       h("b", nm), h("span.mw-eq.num", v.in[i] ? pct(v.eq[i]) : ""), h("small", v.in[i] ? "equity" : "folded"),
       h("span.mw-eqbar", { "aria-hidden": "true" }, h("i", { style: { width: v.in[i] ? pct(v.eq[i]) : 0 } })),
-      h("small.num", v.bets[i] > 0 ? `${amount(v.bets[i])} in front` : `${amount(v.stacks[i])} behind`))));
+      h("small.num", v.bets[i] > 0 ? `${amount(v.bets[i])} in front` : amount(v.stacks[i])))));
 
     const acting = q === v.p;
     const f = facts();
@@ -216,7 +216,7 @@ async function view(el, opt, ctx, x, ix) {
     const hands = () => {
       const alone = picked !== null;
       if (!alone && !c.on) return h("p.soft.empty", "Tap a hand in the chart to see each of its suit combinations, or set a filter to list the hands it leaves.");
-      const list = (alone ? members(picked) : every).filter((y) => alone || c.reach[y] > 0).sort((a, b) => (alone ? 0 : c.reach[b] - c.reach[a]));
+      const list = (alone ? members(picked) : every).filter((y) => alone || c.reach[y] > 0).sort((a, b) => (alone ? (v.reach[q][b] > 0) - (v.reach[q][a] > 0) : c.reach[b] - c.reach[a]));
       const few = list.slice(0, alone ? 12 : 48);
       return h("div.stackv", h("div.wk-say", h("h3", alone ? `${className(picked)} by suits` : "Hands in the filter")),
         h("div.combo-tiles", few.map((y) => comboTile({ combo: y, board: v.board, w: v.reach[q][y], f: acting ? v.at(y) : null, acts: v.acts, pot: v.pot, eq: acting ? v.at(y)?.eq : null, each: alone, dim: !c.reach[y], onPick: () => !alone && choose(CLASS[y]) }))),
@@ -224,7 +224,7 @@ async function view(el, opt, ctx, x, ix) {
     };
 
     fill(mainEl, h("div.mw-now", h("h2", acting ? `${v.name} to act` : `${pot.names[q]}'s range`), h("p.soft.num", `${STREETS[v.street]}, ${amount(v.pot)} in the pot${v.toCall ? `, ${num(v.toCall)} to call` : ""}`)), box, tools, readout);
-    fill(side, seats, h("p.soft.small", "Percentages are equity: how often each player would win if the rest were dealt out now."), play,
+    fill(side, seats, h("p.soft.small", "Percentages are equity: how often each player would win if the rest were dealt out now. Below stand the chips behind."), play,
       cards && next(),
       v.solvedHere && !v.settled && !cards && h("div.mw-rough", h("p", "Not settled yet. Treat this as a first impression: answers are not graded on it."), h("button.btn.small", { type: "button", onclick: () => {
         const s = pot.streets[v.k];
