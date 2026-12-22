@@ -248,7 +248,7 @@ const shots = process.argv[2];
     await p.waitForTimeout(600);
     assert.ok((await chats(p))[0].turns[1].shown['solve then="check; check; 2c"'].done.mix.length);
     await ask(p, "draw: ok");
-    assert.match(await p.evaluate(() => window.fakeLog.at(-1).turns.at(-1).content), /Solved K♦ 8♣ 5♥ T♥ 2♣/);
+    assert.match(await p.evaluate(() => window.fakeLog.at(-1).turns.at(-1).content), /Solved K♦ 8♣ 5♥ 10♥ 2♣/);
     await p.reload();
     await p.waitForSelector("#rail");
     await p.evaluate(async () => { const m = await import("/js/tutor.js"); m.openChats(); });

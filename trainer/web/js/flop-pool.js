@@ -244,10 +244,12 @@ async function keep(entry, buf) {
   const key = baseKey(entry);
   const x = { key, entry, print: await printOf(entry), at: Date.now() };
   have.set(key, { ...x, buf }); // memory first, so it can be used even if the disk says no
-  await act("readwrite", (h, f) => (h.put(x), f.put(buf, key)));
+  // The answer is the key when it was written, and null when there was no room or no disk.
+  if (await act("readwrite", (h, f) => (h.put(x), f.put(buf, key)))) have.set(key, { ...have.get(key), filed: true });
   const old = [...have.values()].sort((a, b) => b.at - a.at).slice(MOST);
   for (const y of old) (have.delete(y.key), act("readwrite", (h, f) => (h.delete(y.key), f.delete(y.key))));
-  if (await db()) for (const y of [...have.values()].sort((a, b) => b.at - a.at).slice(6)) delete y.buf;
+  // Only what can be read back from the disk may leave the memory.
+  for (const y of [...have.values()].sort((a, b) => b.at - a.at).slice(6)) if (y.filed) delete y.buf;
 }
 
 /* ---------- opening and solving ---------- */

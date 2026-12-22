@@ -136,12 +136,13 @@ function gridFreq(pf, k) {
   if (t < 0.97 || q.length < 2 || Math.max(...q) - Math.min(...q) < 0.004) return null;
   return q.map((x) => x / t);
 }
-async function preflopSpot(pf, line, stack, cards, drill) {
+/** `stacks`: what every seat began with, where they differ. */
+async function preflopSpot(pf, line, stack, cards, drill, stacks) {
   const freq = gridFreq(pf, classOf(...cards));
   if (!freq || !pf.known) return null;
   const n = pf.seats.length;
-  const key = preKey(line, stack, n);
-  const doubt = await sizeDoubt(line, preOpt(stack, n)).catch(() => null);
+  const key = preKey(line, stacks || stack, n);
+  const doubt = await sizeDoubt(line, stacks ? { stacks } : preOpt(stack, n)).catch(() => null);
   return preflopDecision(pf, line, cards, { key, title: preflopTitle(pf, stack), drill, freq, stackSize: stack, wide: blindThreeBet(line, n) || undefined, sig: sigOf(key, cards), ...(doubt && { doubt: doubt.text, lean: doubt.lean }) });
 }
 
@@ -826,9 +827,9 @@ export async function replay(a, how = {}) {
   if (!Array.isArray(cards) || cards.length !== 2) throw new Error("This hand was saved without its cards.");
   if (id === "mw") return replayMulti(a, how);
   if (id === "pf") {
-    const { line, stack, players } = readPreKey(a.k);
-    const pf = await preflop(line, preOpt(stack, players));
-    const d = pf.over ? null : await preflopSpot(pf, line, stack, cards, a.d);
+    const { line, stack, players, stacks } = readPreKey(a.k);
+    const pf = await preflop(line, stacks ? { stacks } : preOpt(stack, players));
+    const d = pf.over ? null : await preflopSpot(pf, line, stack, cards, a.d, stacks);
     if (!d) throw new Error("The solver has no answer for this hand any more.");
     return d;
   }
@@ -887,7 +888,7 @@ export async function similar(a, opt = {}) {
       if (!sum(w)) return was;
       const seen = combo(...a.c);
       const cs = classCombos(draw(w)).filter((x) => x !== seen);
-      return (await preflopSpot(pf, was.line, was.stackSize, [...COMBOS[pick(cs)]].reverse(), a.d)) || was;
+      return (await preflopSpot(pf, was.line, was.stackSize, [...COMBOS[pick(cs)]].reverse(), a.d, readPreKey(a.k).stacks)) || was;
     }
     await opened;
     const from = await flopOf(a.k.split("|")[0]);

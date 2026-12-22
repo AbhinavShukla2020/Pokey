@@ -24,8 +24,9 @@ export function writer(unit) {
   const $ = (x) => dollars(x * unit);
   const words = (t) => String(t)
     // A rate or a depth is told in big blinds everywhere, so those stay.
+    .replace(/(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?) bb\b(?! (?:per|deep|a hand))/g, (_, a, b) => `${$(+a)}-${$(+b)}`)
     .replace(/(\u2212|-)?(\d+(?:\.\d+)?) bb\b(?! (?:per|deep|a hand))/g, (_, minus, x) => $(minus ? -x : +x))
-    .replace(/\b(raises?|raised|raising|opens?|opening|bets?|betting|all-in)( to)? (\d+(?:\.\d+)?)(?!\d|\.\d|\s*(?:%|times|of|in \d))/gi, (_, verb, to, x) => `${verb}${to || ""} ${$(+x)}`)
+    .replace(/\b(calls?|called|calling|raises?|raised|raising|opens?|opening|bets?|betting|all-in)( to)? (\d+(?:\.\d+)?)(?!\d|\.\d|\s*(?:%|times|of|in \d))/gi, (_, verb, to, x) => `${verb}${to || ""} ${$(+x)}`)
     .replace(/\b(to win|pot of|pot is) (\d+(?:\.\d+)?)(?!\d|\.\d|\s*%)/gi, (_, w, x) => `${w} ${$(+x)}`);
   return {
     money: true, size: unit, num: $, say: $, text: words,
