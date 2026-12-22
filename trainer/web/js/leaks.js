@@ -8,6 +8,7 @@ import { sum } from "./util.js";
 import { className, classOf, prettyAll, read } from "./cards.js";
 import { GRADES, STREETS, readAct, readPreKey } from "./model.js";
 import { moods, patterns } from "./patterns.js";
+import { crowd, crowdFacts, isCrowd } from "./crowd.js";
 
 /** Only the latest answers in each group count, so a leak that has been fixed goes away. */
 const RECENT = 150;
@@ -129,10 +130,31 @@ function leakOf(p) {
   };
 }
 
+/**
+ * One idea is named once: a mistake that comes with three or more players stands in for the wider pattern it was hiding in,
+ * and one that patterns.js has already pinned to such pots gets the comparison with heads-up added.
+ */
+function withCrowd(found, finds) {
+  const list = found.map((p) => ({ p, l: leakOf(p) }));
+  for (const { falls, ...f } of finds) {
+    const same = ({ p, l }) => p.pot === "multi" && !p.area && (p.kinds.includes(f.focus.act) || l.focus.act === f.focus.act);
+    const wide = ({ p }) => (p.pot === "multi" && p.area) || (p.pot !== "multi" && !p.pre && (p.area || (p.act === f.focus.act && p.place === f.focus.place)) && p.falls.filter(isCrowd).length >= 0.6 * p.falls.length);
+    const has = list.find((x) => same(x) && (x.p.sure === "sure" || f.sure === "early"));
+    if (has) {
+      has.l.lesson = f.lesson;
+      if (f.sure === "sure") has.l.detail += ` ${f.versus}`;
+      continue;
+    }
+    for (let i = list.length - 1; i >= 0; i--) if ((wide(list[i]) || same(list[i])) && (f.sure === "sure" || list[i].p.sure === "early")) list.splice(i, 1);
+    list.push({ p: f, l: { ...f, detail: f.detail + (f.sure === "early" ? " That is an early sign: too few spots to be sure." : "") } });
+  }
+  return list.map((x) => x.l).sort((a, b) => (b.sure === "sure") - (a.sure === "sure") || b.weight - a.weight);
+}
+
 /** {leaks: clear weaknesses, signs: what may become one, fixed: what used to be one}, each most costly first. */
-function findLeaks(all) {
+function findLeaks(all, many) {
   const { found, fixed } = patterns(all, drillWeights);
-  const list = found.map(leakOf);
+  const list = withCrowd(found, many.finds);
   const leaks = list.filter((l) => l.sure === "sure");
   const c = confidence(all);
   if (c && c.sure.n >= 30) {
@@ -219,12 +241,14 @@ function worst(all) {
  *   fixed: [{id, title, topic, detail}] what used to be one and clearly is not any more
  *   moods: [{id: "quick" | "late", title, detail, fix}] when the player does clearly worse on spots just as hard
  *   trend: [{from, t, end, n, score, evLost}]  equal steps of hands
+ *   crowd: pots with three or more players by street, against heads-up (crowd.js)
  *   preflop: {class: {n, wrong: {fold, call, raise}}}, mistakes: [attempt...], confidence
  */
 export function analyse(sessions) {
   const all = flatten(sessions);
   const table = (f, name = (k) => k) => [...groupBy(all, f)].map(([id, l]) => ({ id, name: name(id, l), last: l[l.length - 1].t, ...stat(l) })).sort((a, b) => a.score - b.score || b.n - a.n);
-  const { leaks, signs, fixed } = findLeaks(all);
+  const many = crowd(all, drillWeights);
+  const { leaks, signs, fixed } = findLeaks(all, many);
   const last = all.slice(-50);
   const before = all.slice(0, -50);
   return {
@@ -234,7 +258,7 @@ export function analyse(sessions) {
     byPosition: table((h) => h.p || null),
     byStreet: table((h) => h.s, (s) => STREETS[s]).sort((a, b) => a.id - b.id),
     tendencies: tendencies(all, leaks),
-    leaks, signs, fixed, moods: moods(all),
+    leaks, signs, fixed, moods: moods(all), crowd: many,
     trend: trendOf(all),
     preflop: preflopMap(all),
     mistakes: worst(all),
@@ -271,6 +295,7 @@ export function analysisFacts(a) {
   if (a.recent) out.push(`The last ${a.recent.n} spots score ${a.recent.score}, everything before them ${a.recent.before}. That compares unlike spots, so it is no sign of progress or decline by itself.`);
   a.leaks.forEach((l, i) => out.push(`Leak ${i + 1}, by points lost: ${l.title}. ${l.detail}`));
   if (!a.leaks.length) out.push(a.hands < 250 ? "Too few spots to name a weakness. Do not name one." : "No weakness stands out: the mistakes are spread evenly. Do not name one.");
+  out.push(...crowdFacts(a.crowd));
   a.signs.forEach((l) => out.push(`Early sign, not proven, so do not call it a weakness: ${l.title}. ${l.detail}`));
   a.moods.forEach((l) => out.push(`${l.title}: ${l.detail}`));
   a.fixed.forEach((l) => out.push(`Improved: ${l.title}. ${l.detail}`));
@@ -326,6 +351,7 @@ export function suggestDrills(a) {
   };
   for (const l of a.leaks) {
     const f = l.focus;
+    if (f.pot === "multi") continue; // custom drills deal two players; these weaknesses have drills of their own
     const street = STREETS[f.street ?? 0].toLowerCase();
     const plan = f.act && PLAN[`${f.place}-${f.act}`];
     add({

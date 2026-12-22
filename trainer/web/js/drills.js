@@ -1068,7 +1068,7 @@ export function profile(sessions, found) {
     const much = (l.sure === "early" ? 0.5 : 1) * (i ? 0.7 : 1);
     for (const id of l.drills?.length ? l.drills : [l.drill]) if (id) boost[id] = Math.max(boost[id] || 0, much);
   });
-  return { hands: all.length, score, level: last.length < 15 ? began?.level || 1.6 : score < 72 ? 1 : score < 88 ? 2 : 3, drills: group((h) => h.d), pos: group((h) => h.p), street: group((h) => h.s), tend, boost, scores };
+  return { hands: all.length, score, online: store.get("meta", "settings")?.game === "online", level: last.length < 15 ? began?.level || 1.6 : score < 72 ? 1 : score < 88 ? 2 : 3, drills: group((h) => h.d), pos: group((h) => h.p), street: group((h) => h.s), tend, boost, scores };
 }
 /** Pick the next drill: how often it comes up and how big the pot is, times how much the player gets wrong. */
 export function choose(pr, recent = [], from = DRILLS) {

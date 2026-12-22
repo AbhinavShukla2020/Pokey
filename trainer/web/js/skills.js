@@ -8,6 +8,7 @@ import { sum, clamp } from "./util.js";
 import { STREETS } from "./model.js";
 import { MIN_TENDENCY, compare, drillWeights, sureness } from "./leaks.js";
 import { compareSets, patterns } from "./patterns.js";
+import { playersOf } from "./crowd.js";
 
 /** Hands before a situation gets a number at all, and before it can be called sure. */
 export const MIN_SKILL = 20;
@@ -50,8 +51,9 @@ export function situation(h) {
     return { id: "pre-" + spot, street: 0, spot, pot: null, side: null, act: null };
   }
   const title = String(h.n || "");
-  const names = [...new Set(title.match(/\b(SB|BB|UTG\+?1?|LJ|HJ|CO|BTN)\b/g) || [])];
-  const pot = names.length > 2 || /multiway|players|way/i.test(title) ? "multi" : POT.find(([re]) => re.test(title.replace(/^[^,]*,/, "")))?.[1] || "other";
+  const who = playersOf(h);
+  const names = who.seats || [];
+  const pot = who.n > 2 ? "multi" : POT.find(([re]) => re.test(title.replace(/^[^,]*,/, "")))?.[1] || "other";
   const me = ORDER.indexOf(h.p);
   const them = names.filter((n) => n !== h.p).map((n) => ORDER.indexOf(n)).filter((i) => i >= 0);
   const side = me < 0 || !them.length ? null : them.every((i) => i < me) ? "ip" : "oop";
@@ -106,6 +108,7 @@ function skill(s, all, usual) {
 /** Which drill or custom drill trains a situation: {drill} an id from drills.js, or {spec} for custom drills. */
 export function drillFor(s) {
   if (!s.street) return { drill: { open: "open", bb: "bb-defend", vsopen: "vs-open", squeeze: "squeeze", limpers: "limpers", vs3bet: "vs-3bet", vs4bet: "vs-4bet" }[s.spot] };
+  if (s.pot === "multi") return { drill: s.street > 1 ? "mw-late" : s.act === "face" ? "mw-face" : "mw-bet" };
   const pot = { raised: "raised", "3bet": "3bet", "4bet": "4bet", limped: "limped" }[s.pot];
   const back = { bet: ["", "cbet-ip", "turn-barrel", "river-bet"], face: ["", "vs-cbet", "turn-defence", "river-call"] }[s.act][s.street];
   return {

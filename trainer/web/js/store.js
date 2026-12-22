@@ -11,6 +11,8 @@
 //   pokey-dirty...               what still has to go up, named the same two ways
 //   pokey-owner                  the account this browser last opened
 
+import { later } from "./lesson-checks.js";
+
 const KINDS = ["sessions", "cards", "chats", "meta"];
 const data = Object.fromEntries(KINDS.map((k) => [k, new Map()]));
 const watchers = new Set();
@@ -165,6 +167,7 @@ function accept(kind, id, doc) {
     // Lessons finished on two devices at once both count, whichever version is the later one.
     const done = { ...doc.done, ...mine.done };
     const mastery = { ...doc.mastery, ...mine.mastery };
+    for (const x in mastery) mastery[x] = later(doc.mastery?.[x], mine.mastery?.[x]); // a check made on the other device is not asked again here
     const lacks = (d) => Object.keys(done).some((x) => !d.done?.[x]) || Object.keys(mastery).some((x) => !d.mastery?.[x]);
     const newer = at > (mine.at || 0);
     if (lacks(newer ? doc : mine)) return keep(kind, id, { ...doc, ...mine, done, ...(Object.keys(mastery).length && { mastery }), at: Math.max(mine.at || 0, at) + 1 });

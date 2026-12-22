@@ -51,6 +51,13 @@ export function plan(pr, cards, drills, alike, { random = Math.random, size = SI
   const own = pr.focus && ranked.find(([d]) => d.id === pr.focus);
   if (own && !chosen.includes(own)) chosen.splice(chosen.findIndex((x) => x === (own[0].street ? post : pre).at(-1)), 1, own);
   if (own) own[1] = Math.max(own[1], sum(chosen.filter((x) => x !== own).map(([, w]) => w)) / 3);
+  // Pots with three or more players are a subject of their own, so no day goes without them, except for who plays online only.
+  const many = pr.online ? null : ranked.find(([d]) => d.multi);
+  if (many && !chosen.some(([d]) => d.multi)) {
+    const out = chosen.findLastIndex((x) => x !== own && x[0].street > 0);
+    if (out >= 0) chosen.splice(out, 1, many);
+    many[1] = Math.max(many[1], sum(chosen.filter((x) => x !== many).map(([, w]) => w)) / 5); // two or three spots
+  }
   const total = sum(chosen.map(([, w]) => w)) || 1;
   const fresh = chosen.map(([d]) => ({ t: "drill", id: d.id }));
   const count = new Map(chosen.map(([d]) => [d.id, 1]));
@@ -62,7 +69,7 @@ export function plan(pr, cards, drills, alike, { random = Math.random, size = SI
   const why = chosen.sort((a, b) => (b === own) - (a === own) || b[1] - a[1]).slice(0, 3).map(([d]) => {
     const n = Math.round(pr.drills[d.id]?.n || 0);
     const score = pr.scores?.[d.id];
-    return { id: d.id, ...(n < 5 && { fresh: true }), text: (own?.[0] === d ? "This week's focus. " : "") + (n < 5 || score === undefined ? "Comes up often, and you have hardly played it here." : n < 20 ? "Comes up often, and you have played too few here to judge." : score < 90 ? `You score ${score} out of 100, and it comes up often.` : "Comes up often in big pots. Keep it sharp.") };
+    return { id: d.id, ...(n < 5 && { fresh: true }), text: (own?.[0] === d ? "This week's focus. " : d === many?.[0] ? "Many live pots have three or more players. " : "") + (n < 5 || score === undefined ? "Comes up often, and you have hardly played it here." : n < 20 ? "Comes up often, and you have played too few here to judge." : score < 90 ? `You score ${score} out of 100, and it comes up often.` : "Comes up often in big pots. Keep it sharp.") };
   });
   return { todo: arrange([...repeats, ...asks, ...fresh.slice(0, Math.max(0, room))], alike, random), why };
 }

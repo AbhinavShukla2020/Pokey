@@ -10,7 +10,8 @@ import * as store from "./store.js";
 import { go, icon } from "./app.js";
 import { activity, analyse, analysisFacts, flatten, mistakeText, suggestDrills } from "./leaks.js";
 import { MIN_SKILL, direction, drillFor, focusProgress, habits, keyOf, lessonsFor, skillFacts, skillMap, trends } from "./skills.js";
-import { date, habitsView, reviewView, skillMapView, trendChart, weekView } from "./progress-parts.js";
+import { crowdSay } from "./crowd.js";
+import { crowdView, date, habitsView, reviewView, skillMapView, trendChart, weekView } from "./progress-parts.js";
 import { goal as goalDoc, nextUp } from "./next.js";
 import { topicOfSituation } from "./tutor-topics.js";
 import { aiReady, ask } from "./ai.js";
@@ -191,10 +192,11 @@ export async function show(el) {
     const [fit] = spec && !(playable(drill) && c.pot === "raised" && !c.side) ? await checked([spec, { ...spec, pot: undefined }]) : [];
     go("practice", fit ? { spec: fit } : playable(drill) ? { drill } : undefined);
   }
-  const lessonLink = (c, cls = "btn quiet") => {
+  const lessonLink = (c, cls) => lessonNamed(lessonsFor(c), cls);
+  const lessonNamed = (ids, cls = "btn quiet") => {
     const slot = h("span.pg-slot");
     import("./learn.js").then((m) => {
-      const l = m.lessonOf?.(lessonsFor(c));
+      const l = m.lessonOf?.(ids);
       if (l) fill(slot, h("button", { class: cls, type: "button", onclick: () => go("learn", { lesson: l.id }) }, `Lesson: ${l.name}`));
     }).catch(() => {});
     return slot;
@@ -212,7 +214,17 @@ export async function show(el) {
     const shift = d.easier && h("p.soft", `Your recent spots were ${d.easier} than before, so your plain score ${Math.round(Math.abs(d.raw)) < 1 ? "stands still" : d.raw > 0 ? `rose by ${Math.round(d.raw)}` : `fell by ${Math.round(-d.raw)}`}. That part is left out here.`);
     return h("div.pg-lead",
       h("div.pg-top", h("h2", say), h("p", more), shift, [...a.fixed, ...a.moods].map((x) => h("p", h("b", `${x.title}${/^It used/.test(x.detail) ? ", fixed" : ""}. `), x.detail, x.fix && ` ${x.fix}`))),
-      WIDE() && over(steps), WIDE() && cost());
+      WIDE() && over(steps), h("div", a.hands >= ENOUGH && crowdLine(), WIDE() && cost()));
+  }
+  /** Pots with three or more players get a sentence of their own in the verdict; the table behind it is one tap away. */
+  function crowdLine() {
+    return h("p.pg-crowd", h("b", "Three or more players. "), crowdSay(a.crowd), " ", h("button.btn.quiet.small", { type: "button", onclick: () => {
+      seen.tab = "players";
+      const row = body.querySelector("[aria-controls=pg-nums]");
+      if (row?.getAttribute("aria-expanded") === "false") row.click();
+      else drawNumbers();
+      numbers.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth", block: "start" });
+    } }, "See it by street"));
   }
   /** Hard and easy spots over time, and what the numbers cost: beside the verdict where there is room, else under All the numbers. */
   function over(steps = trends(all)) {
@@ -373,6 +385,7 @@ export async function show(el) {
     const tabs = [
       !WIDE() && ["time", "Over time", () => h("section.pg-lead", over(), cost())],
       ["map", "By situation", () => skillMapView(skills, { practise: practiseSkill, goal: setGoal, hands: showHands, lesson: lessonLink, goalId: () => goalDoc()?.id })],
+      ["players", "By players", () => crowdView(a.crowd, { name: (id) => (playable(id) ? known(id).name : null), play: (id) => go("practice", { drill: id }), lesson: (id) => lessonNamed([id]) })],
       ["habits", "Your habits", () => habitsView(habits(all))],
       ["hands", "Missed hands", mistakes],
       ["start", "Starting hands", map],
