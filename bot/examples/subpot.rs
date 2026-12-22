@@ -7,7 +7,8 @@
 //! buckets and bets as the full training but with far more deals. What each hand of the last caller is
 //! worth here can be set beside its exact value and beside the file's own play, both from `deep`.
 //! Variants change one thing: exact cards (exact), the hand before the flop beside the bucket (class),
-//! more about the flop (board), a smaller small bet (small).
+//! more about the flop (board), a smaller small bet (small),
+//! a raiser who holds random hands as often as in the full training (shake).
 //!
 //! With a question mark at the end of a line that stops before the flop, the rest of the hand is
 //! trained from there, that player's answer included, and set beside the file's.
@@ -163,8 +164,8 @@ impl Pot<'_> {
             self.r.partial_shuffle(&mut deck, 5);
             let bd: [u8; 5] = deck[..5].try_into().unwrap();
             let rows = [3, 4, 5].map(|k| self.bk.row(&bd[..k]));
-            let c = own[self.r.below(own.len())];
-            let a = self.hand(c, &bd, mask(&bd), &rows);
+            // No such class: any hand, as often as it gets here.
+            let a = if own.is_empty() { self.deal(0, &bd, mask(&bd), &rows) } else { let c = own[self.r.below(own.len())]; self.hand(c, &bd, mask(&bd), &rows) };
             if !a.live { continue; }
             let b = self.deal(1, &bd, mask(&bd) | a.cards, &rows);
             if !b.live { continue; }
@@ -207,6 +208,8 @@ fn main() {
     let deals = (a[3].parse::<f32>().unwrap() * 1e6) as usize;
     let mut s = State::new(&vec![100 * BB; n]);
     let mut reach = vec![vec![1.0f32; NC]; n];
+    // What training deals with: a random action now and then, on top of the usual one.
+    let mut odd = reach.clone();
     let mut last = s;
     let whole = a[2].ends_with('?');
     for t in a[2].trim_end_matches('?').split_whitespace() {
@@ -218,6 +221,7 @@ fn main() {
         let known = reach[p].iter().any(|&r| r > 0.02);
         for c in 0..NC {
             let q = bp.strategy(&s, &m, CLASS[c] as usize);
+            odd[p][c] *= q.map_or(0.0, |q| q[i]) + 0.02 / m.n as f32;
             // As in `deep`: nobody's hand there gets lost, though it may hardly ever call.
             let f = q.map_or(0.0, |q| q[i]);
             let asked = q.map_or(false, |q| q[0] < 0.98) || ["AA", "KK", "QQ", "JJ", "TT", "99", "AKs", "AKo", "AQs", "AQo"].contains(&class_name(CLASS[c] as usize).as_str());
@@ -234,7 +238,10 @@ fn main() {
     let show: Vec<u8> = ["AA", "KK", "QQ", "JJ", "TT", "99", "AKs", "AKo", "AQs", "AQo"].iter().map(|x| (0..NC).find(|&c| class_name(CLASS[c] as usize) == *x).map(|c| CLASS[c]).unwrap()).collect();
     let paid = last.total[me] as f32 / BB as f32;
     let variants: Vec<String> = a[4..].to_vec();
-    if whole { return replay(&bp, &bk, s, me, foe, held, &reach[me], paid, deals, &variants); }
+    let share = |v: &[f32], w: &[f32]| 100.0 * (1.0 - v.iter().sum::<f32>() / w.iter().sum::<f32>());
+    println!("random actions make up {:.1}% of the raiser's hands in training, {:.1}% of the other's before the answer", share(&reach[foe], &odd[foe]), if whole { share(&reach[me], &odd[me]) } else { 0.0 });
+    let held_odd = [held[0].clone(), sum(&odd[foe], 0.0)];
+    if whole { return replay(&bp, &bk, s, me, foe, held, held_odd, &reach[me], paid, deals, &variants); }
     let out: Vec<String> = variants.par_iter().map(|v| {
         let mut p = Pot { bk: &bk, root: s, foe, me, held: held.clone(), variant: v.clone(), at: HashMap::new(), regret: vec![], avg: vec![], r: Rng::new(7), asked: [0; 2], lost: [0; 2] };
         let t = std::time::Instant::now();
@@ -247,6 +254,8 @@ fn main() {
                 (p.asked, p.lost) = ([0; 2], [0; 2]);
                 o += name;
                 for &c in &show { let (m, e) = p.worth(c, paid, 150_000, Some(&bp), by, None); o += &format!(" {} {m:.2}±{:.2}", class_name(c as usize), 2.0 * e); }
+                let (m, e) = p.worth(u8::MAX, paid, 600_000, Some(&bp), by, None);
+                o += &format!(" whole range {m:.2}±{:.2}", 2.0 * e);
                 if by != [false, false] { o += &format!(" (no answer: raiser {}/{}, caller {}/{})", p.lost[0], p.asked[0], p.lost[1], p.asked[1]); }
                 o += "\n";
             }
@@ -259,7 +268,7 @@ fn main() {
 
 /// Train everything from a decision before the flop on, the ranges so far being the file's.
 #[allow(clippy::too_many_arguments)]
-fn replay(bp: &Blueprint, bk: &Buckets, root: State, me: usize, foe: usize, held: [Vec<f32>; 2], reach: &[f32], paid: f32, deals: usize, variants: &[String]) {
+fn replay(bp: &Blueprint, bk: &Buckets, root: State, me: usize, foe: usize, held: [Vec<f32>; 2], odd: [Vec<f32>; 2], reach: &[f32], paid: f32, deals: usize, variants: &[String]) {
     let mut classes: Vec<(f32, u8)> = vec![];
     for c in (0..NC).filter(|&c| reach[c] > 0.02) {
         match classes.iter_mut().find(|x| x.1 == CLASS[c]) { Some(x) => x.0 += reach[c], None => classes.push((reach[c], CLASS[c])) }
@@ -269,7 +278,9 @@ fn replay(bp: &Blueprint, bk: &Buckets, root: State, me: usize, foe: usize, held
     let out: Vec<String> = variants.par_iter().map(|v| {
         let mut p = Pot { bk, root, foe, me, held: held.clone(), variant: v.clone(), at: HashMap::new(), regret: vec![], avg: vec![], r: Rng::new(7), asked: [0; 2], lost: [0; 2] };
         let t = std::time::Instant::now();
+        if v.contains("shake") { p.held = odd.clone(); }
         p.train(deals);
+        p.held = held.clone();
         let m = p.menu(&root);
         let mut o = format!("{v}: {:.1}M deals, {:.0} s, {} rows. {} to answer {} with {total:.0} combos. Rates by the file, then here; worth of each, then with the other player by the file\n", deals as f32 / 1e6, t.elapsed().as_secs_f32(), p.at.len(), position(root.n as usize, me), position(root.n as usize, foe));
         let (mut lost, mut all) = ([0.0f64; 2], [[0.0f32; MAX_ACTS]; 2]);
