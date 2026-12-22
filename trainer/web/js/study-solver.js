@@ -296,11 +296,12 @@ export async function show(el, opt, ctx) {
       open: (x) => ctx.open(x.mode, x), onBoard: () => ((opt.tree = undefined), setup()), tools: (b) => fill(slot, b),
       opts: () => ({ mode: "solver", solve: true, board: s.board.map(name).join(""), pot: s.pot, stacks: s.stacks, ranges: s.ranges.map(rangeText), names: s.names, title: s.title, rake: s.rake, line: s.line, conf: s.conf, sizes: Object.fromEntries(SIZES.map(([k, e]) => [e, s[k]])), foe: opt.foe, hero: opt.hero }),
       shown: note,
-      extra: (v, st) => {
+      // `now` is the solution on the screen. The first drawing comes before walk() has returned, so `w` may not be there yet.
+      extra: (v, st, _, now) => {
         const foe = FOES[opt.foe];
         const x = solves.find((y) => y.id === opt.vs && y.tree !== gto);
-        return [doubts.map((t) => h("p.notice", t)), versus, foe && compareWith(gto, w.tree, v, st, v.player === opt.hero ? { title: `Your play against a ${foe.label.toLowerCase()}`, labels: ["GTO", "Adjusted"], note: "GTO's EV is against a perfect opponent, so the change is not all yours to win by adjusting: part of it is the opponent's own mistakes." } : { title: `How the ${foe.label.toLowerCase()} strays`, labels: ["GTO", foe.label] }),
-          x && compareWith(x.tree, w.tree, v, st, { title: "Next to the other solve", labels: ["Other", "This one"], note: `The other solve: ${inWords(x.s)}.` })];
+        return [doubts.map((t) => h("p.notice", t)), versus, foe && compareWith(gto, now, v, st, v.player === opt.hero ? { title: `Your play against a ${foe.label.toLowerCase()}`, labels: ["GTO", "Adjusted"], note: "GTO's EV is against a perfect opponent, so the change is not all yours to win by adjusting: part of it is the opponent's own mistakes." } : { title: `How the ${foe.label.toLowerCase()} strays`, labels: ["GTO", foe.label] }),
+          x && compareWith(x.tree, now, v, st, { title: "Next to the other solve", labels: ["Other", "This one"], note: `The other solve: ${inWords(x.s)}.` })];
       },
     });
     };
