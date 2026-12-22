@@ -11,6 +11,9 @@
 //!
 //! With ANSWERS, a file from `subpot`, those answers take the place of the steps: ROUNDS 1 values both.
 //!
+//! Set SAVE to a file to keep every solved flop there. The same command then carries on where it was
+//! stopped; use a new file when anything about the run changes.
+//!
 //! The last lines set the file's own play of the call beside it: a gap there means that the
 //! later streets were learned badly, or that they are played badly now.
 
@@ -140,6 +143,15 @@ fn main() {
     show.extend(classes.iter().filter(|c| !top.contains(&class_name(c.1 as usize).as_str())).take(8).map(|c| c.1));
 
     let sizes = Sizes { bet: [vec![0.25, 0.6], vec![0.6], vec![0.75]], raise: [vec![], vec![], vec![]], allin_spr: 2.3, max_raises: 2 };
+    let save = std::env::var("SAVE").ok();
+    let mut done: std::collections::HashMap<(usize, usize), (f32, Vec<(usize, [f32; 3])>)> = Default::default();
+    for l in save.iter().filter_map(|p| std::fs::read_to_string(p).ok()).flat_map(|t| t.lines().map(String::from).collect::<Vec<_>>()) {
+        // A line cut short by a stop lacks its end mark.
+        let Some(l) = l.strip_suffix(" .") else { continue };
+        let x: Vec<f32> = l.split(' ').map(|x| x.parse().unwrap()).collect();
+        done.insert((x[0] as usize, x[1] as usize), (x[2], x[3..].chunks(4).map(|c| (c[0] as usize, [c[1], c[2], c[3]])).collect()));
+    }
+    let log = save.map(|p| std::sync::Mutex::new(std::fs::OpenOptions::new().create(true).append(true).open(p).unwrap()));
     for round in 0..=rounds {
         let boards = flops(if round == 0 || round == rounds { full } else { few }, 5 + if round == rounds { 0 } else { round as u64 });
         let mut range = [vec![0.0f32; NC], vec![0.0f32; NC]];
@@ -149,7 +161,8 @@ fn main() {
         mine.iter().enumerate().filter(|x| asked(x.0)).for_each(|(i, &c)| range[side][c] = reach[me][c] * f[i][0].max(0.02));
         theirs.iter().for_each(|&c| range[1 - side][c] = reach[foe][c]);
         let t0 = std::time::Instant::now();
-        let solved: Vec<(f32, Vec<(usize, [f32; 3])>)> = boards.par_iter().map(|b| {
+        let solved: Vec<(f32, Vec<(usize, [f32; 3])>)> = boards.par_iter().enumerate().map(|(at, b)| {
+            if let Some(x) = done.get(&(round, at)) { return x.clone(); }
             let spot = Spot { board: b.clone(), pot: (pot * bb).round() as i32, stacks: [(behind * bb).round() as i32; 2], bets: [0; 2], to_act: 0, raises: 0, ranges: range.clone(), rake: RAKE };
             let mut sol = Solver::new(spot, &sizes, &[]).unwrap();
             let ex = sol.solve(400, Duration::from_secs(900), 0.005);
@@ -167,7 +180,12 @@ fn main() {
                     for (x, o) in own.iter().zip(o) { if *x > 0 && *o > 0 { d += p; e += p * if x > o { 1.0 } else if x == o { 0.5 } else { 0.0 }; } }
                 }
                 (c, [w, ev / bb, e / d.max(1e-9)])
-            }).collect();
+            }).collect::<Vec<_>>();
+            if let Some(f) = &log {
+                use std::io::Write;
+                let text: String = rows.iter().map(|(c, v): &(usize, [f32; 3])| format!(" {c} {} {} {}", v[0], v[1], v[2])).collect();
+                f.lock().unwrap().write_all(format!("\n{round} {at} {ex}{text} .\n").as_bytes()).unwrap();
+            }
             (ex, rows)
         }).collect();
         let ex: Vec<f32> = solved.iter().map(|x| x.0).collect();
