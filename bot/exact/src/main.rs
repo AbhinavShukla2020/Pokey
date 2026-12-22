@@ -3,7 +3,7 @@
 //!   pokey-exact rivers [SECONDS,..]   full ranges, three players (and one spot with four)
 //!   pokey-exact turns [SECONDS,..]    narrow ranges, every river dealt
 //!   pokey-exact draws SECONDS SEEDS   draws facing a bet on the turn: folding too often?
-//!   pokey-exact wide turn|flop SECONDS[,..] [CARDS]
+//!   pokey-exact wide turn|flop SECONDS[,..] [CARDS]   (or iterations: 8000i)
 //!                                     ranges of hundreds of hands, judged by a best reply alone; on the
 //!                                     flop from CARDS turn cards (49 = all). AGAIN=turn,river iterations
 //!                                     solves later streets again on arrival (0 = as learned);
@@ -102,8 +102,7 @@ fn main() {
     let all = || vec![OOP.to_string(), TIGHT.into(), IP.into()];
     match a[1].as_str() {
         "wide" => {
-            let secs: Vec<f32> = a[3].split(',').map(|x| x.parse().unwrap()).collect();
-            wide(&bk, a[2] == "flop", &secs, a.get(4).map_or(49, |x| x.parse().unwrap()))
+            wide(&bk, a[2] == "flop", &a[3].split(',').collect::<Vec<_>>(), a.get(4).map_or(49, |x| x.parse().unwrap()))
         }
         "rivers" => {
             let narrow: Vec<String> = ["KK,99,KQs,KJs,QJs,JTs,A5s,T9s", "55,KQs,KTs,ATs,QJs,87s,A9s", "KK,AKs,KTs,QTs,98s,A4s,JTs", "TT,AQs,KJs,QJs,87s,A5s,K9s"].map(String::from).to_vec();
@@ -217,7 +216,7 @@ fn draws(bk: &Buckets, secs: f32, seeds: u64) {
 }
 
 /// Six at the table, three left; wide ranges. Blinds first, so seats 0 and 1 act first after the flop.
-fn wide(bk: &Buckets, flop: bool, secs: &[f32], cards: usize) {
+fn wide(bk: &Buckets, flop: bool, efforts: &[&str], cards: usize) {
     use Action::*;
     const BB_CALL: &str = "22-99,A2s-AJs,K4s+,Q6s+,J7s+,T7s+,96s+,85s+,75s+,64s+,53s+,43s,A5o-AJo,K9o-KQo,Q9o+,J9o+,T8o+,98o,87o";
     const SB_CALL: &str = "22-TT,A2s-AJs,K8s-KQs,Q9s+,J9s+,T8s+,98s,87s,76s,65s,ATo-AQo,KJo+,QJo";
@@ -284,9 +283,12 @@ fn wide(bk: &Buckets, flop: bool, secs: &[f32], cards: usize) {
             deck.truncate(cards);
         }
         println!("\n{what} {b} | pot {pot} stacks {} | {:?} combos | again {again:?}", s.stack[held[0].0], j.hands.each_ref().map(|h| h.w.len()));
-        for &sec in secs {
+        for effort in efforts {
             let m = build();
-            m.solve(bk, u32::MAX, Duration::from_secs_f32(sec), 1);
+            match effort.strip_suffix('i') {
+                Some(x) => m.solve(bk, x.parse().unwrap(), Duration::from_secs(36000), 1),
+                None => m.solve(bk, u32::MAX, Duration::from_secs_f32(effort.parse().unwrap()), 1),
+            }
             let its = m.iterations();
             let est: Vec<f64> = held.iter().map(|h| if std::env::var("EST").is_ok_and(|x| x == "0") { f64::NAN } else { m.gain(bk, h.0, 40_000, 9).total }).collect();
             let c = j.case(&m);
@@ -302,7 +304,7 @@ fn wide(bk: &Buckets, flop: bool, secs: &[f32], cards: usize) {
             let all: Vec<&judge::Dealt> = done.iter().collect();
             let v = c.verdict(&all);
             let of = |f: &dyn Fn(&Verdict) -> f64| pct(&v.iter().map(f).collect::<Vec<_>>(), pot);
-            println!("  {sec:>4} s {its:>7} its, {} nodes, {} ends | worst {:.2}% estimate {:.2}% | gain {} estimate {} | first street alone {} later alone {} | left out at most {} | judged in {:.0?}", m.nodes.len(), c.leaves(), worst(&v.map(|v| v.total)) / pot * 100.0, worst(&est) / pot * 100.0, of(&|v| v.total), pct(&est, pot), of(&|v| v.street), of(&|v| v.later), pct(&c.missed(), pot), t.elapsed());
+            println!("  {effort:>6} {its:>7} its, {} nodes, {} ends | worst {:.2}% estimate {:.2}% | gain {} estimate {} | first street alone {} later alone {} | left out at most {} | judged in {:.0?}", m.nodes.len(), c.leaves(), worst(&v.map(|v| v.total)) / pot * 100.0, worst(&est) / pot * 100.0, of(&|v| v.total), pct(&est, pot), of(&|v| v.street), of(&|v| v.later), pct(&c.missed(), pot), t.elapsed());
             if flop && all.len() < n {
                 println!("       {} of {n} turn cards: standard error {} | picked on one half, paid on the other {}", all.len(), pct(&c.error(&all), pot), pct(&c.split(&all), pot));
             }
