@@ -16,6 +16,7 @@ import { dropNote, dropNotes, notes } from "./coach-notes.js";
 import { openBuilder, openText } from "./hand-builder.js";
 import { spotTable, spotTiles, tiles, toneOf } from "./hand-strip.js";
 import { handChat } from "./hand-chat.js";
+import { front as more } from "./tutor-front.js";
 import { Chat, chatFor, chatMark, drillsReady, open, resume, thePanel } from "./tutor.js";
 
 const PLUS = "M12 5v14M5 12h14";
@@ -98,6 +99,7 @@ export function show(el, opt = {}) {
     const a = analyse(store.all("sessions"));
     const m = a.mistakes[0];
     const stage = m ? mistake(m) : empty();
+    const extra = more({ off });
     const draw = () => {
       const l = a.leaks[0];
       const next = nextLesson();
@@ -113,8 +115,10 @@ export function show(el, opt = {}) {
       fill(box, stage, h("div.tf-side",
         off && h("p.panel", off, " You can still bring a hand: the solver works on it without Claude."),
         m && h("section", h("h3", "Talk about a hand"), h("div.tbring", tapIn(), paste())),
+        extra.slice(0, 2),
         points.length > 0 && h("section", h("h3", m || l ? "From your practice" : "A good place to start"), h("ul.tf-rows", points)),
         recent.length > 0 && h("section", h("h3", "Recent"), h("ul.tf-talks", recent.map((x) => h("li", h("button", { type: "button", onclick: () => resume(x.id).then(() => (last = panel.chat)) }, chatMark(x), h("b", String(x.title || "Chat")), h("small.soft", x.at ? ago(x.at) : "")))))),
+        extra[2],
         !m && h("p.soft", "Once you have practised a little, your own mistakes and habits show up here to talk about."),
         kept.length > 0 && h("details.tnotes", h("summary", `What the tutor remembers about you (${kept.length})`),
           h("ul", kept.map((x) => h("li", h("span", x.text, " ", h("small.soft", ago(x.t))), h("button.btn.small.quiet", { type: "button", "aria-label": `Delete the note: ${x.text}`, onclick: () => (dropNote(x.id), draw()) }, "Delete")))),

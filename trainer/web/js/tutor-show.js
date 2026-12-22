@@ -16,6 +16,7 @@ import { LINKS, readMark, showHelp, split } from "./tutor-marks.js";
 import { Gone, NotSolved } from "./tutor-spot.js";
 import { PICTURES, handList } from "./tutor-pictures.js";
 import { CARDS, leaveFor } from "./tutor-cards.js";
+import { MORE_CARDS } from "./tutor-more.js";
 import { libraryIndex } from "./tree.js";
 import * as store from "./store.js";
 
@@ -30,7 +31,7 @@ const HOLES = {
   plays: (a, post) => [post ? 220 : 308, 76], hand: (a, post, n) => (n > 1 ? [24 + n * 38] : [12, 76]),
   nextcard: () => [164, 22, 22], equity: () => [40, 38], odds: () => [40, 26, 26], line: (a, post, n, street) => [(street + 1) * 45 + street],
   example: (a, post, n, street, fresh) => [...(post ? [40] : []), (a.kind || "opposite") === "opposite" && !a.drill ? 105 : 52],
-  solve: () => [40],
+  solve: () => [40], quiz: () => [56, 80, 48], moment: () => [56, 72], spots: () => [22, 330, 100],
 };
 function skeleton(kind, a, ctx) {
   const d = ctx?.decision;
@@ -50,7 +51,7 @@ async function contextOf(chat) {
   return { decision: chat.ctx.decision || null, place: chat.place || null, attempt: chat.attempt || null, lost: !!chat.attempt && !chat.ctx.decision };
 }
 const build = async (seg, ctx, env) => {
-  const f = PICTURES[seg.kind] || CARDS[seg.kind];
+  const f = PICTURES[seg.kind] || CARDS[seg.kind] || MORE_CARDS[seg.kind];
   try {
     return await f(seg.args, ctx, env);
   } catch (e) {
@@ -68,6 +69,7 @@ function mount(seg, o) {
   fill(slot, skeleton(seg.kind, seg.args, quick));
   if (seg.open) return slot;
   const env = {
+    chat, index,
     memo: () => chat?.shownIn?.(index)?.[seg.src],
     note: (x) => chat?.noteShown?.(index, seg.src, x),
     alive: () => slot.isConnected || Date.now() - born < 4000,
