@@ -53,13 +53,17 @@ const DATA = { "pokey:sessions:r1": run };
     await ctx.close();
   }
   const kept = (p, kind) => p.evaluate((k) => Object.keys(localStorage).filter((x) => x.startsWith(`pokey:${k}:`)).map((x) => ({ id: x.split(":")[2], ...JSON.parse(localStorage[x]) })), kind);
+  const topics = async (p) => {
+    await p.locator(".morerow", { hasText: "All topics" }).click();
+    await p.waitForSelector(".tm-steps li");
+  };
   const calls = (p) => p.evaluate(() => window.fakeLog?.length || 0);
   const idle = (p) => p.waitForFunction(() => document.querySelector(".tsend")?.getAttribute("aria-label") === "Send");
 
   for (const [name, size, dark] of [["phone light", PHONE, false], ["phone dark", PHONE, true], ["wide light", [1280, 800], false], ["wide dark", [1280, 800], true]]) {
     const tag = name.replace(" ", "-");
     await test(`plan ${name}`, { size, dark, data: DATA, at: "#tutor", claude: { exact: 1 } }, async (p) => {
-      await p.waitForSelector(".tm-steps li");
+      await topics(p);
       const n = await p.locator(".tm-steps li").count();
       assert.ok(n >= 3 && n <= 5, n + " steps");
       await p.waitForTimeout(700);
@@ -77,7 +81,7 @@ const DATA = { "pokey:sessions:r1": run };
       assert.ok(plan.ticked.study, "looking at the spot ticks it off");
     });
     await test(`quiz ${name}`, { size, dark, data: { ...DATA, "pokey:meta:settings": { coach: "all" } }, at: "#tutor" }, async (p) => {
-      await p.waitForSelector(".tm-steps li");
+      await topics(p);
       await p.locator(".tm-quizzes .chip-btn", { hasText: "C-betting" }).click();
       await p.waitForSelector(".tm-card .act", { timeout: 30000 });
       const before = await calls(p);
@@ -100,7 +104,8 @@ const DATA = { "pokey:sessions:r1": run };
       assert.match(await p.locator(".tm-card .tv-title").nth(1).innerText(), /Question 2/);
     });
     await test(`review ${name}`, { size, dark, data: DATA, at: "#tutor" }, async (p) => {
-      await p.locator(".tf-row", { hasText: "costliest decisions of your last run" }).click();
+      await topics(p);
+    await p.locator(".tf-row", { hasText: "costliest decisions of your last run" }).click();
       await p.waitForFunction(() => document.querySelectorAll(".tm-card.is-moment").length === 3);
       await p.waitForFunction(() => window.fakeLog.some((x) => /Talk me through these/.test(JSON.stringify(x.turns))));
       await idle(p);
@@ -141,7 +146,7 @@ const DATA = { "pokey:sessions:r1": run };
   }
 
   await test("without Claude everything but the talk works", { size: PHONE, claude: { none: true }, data: DATA, at: "#tutor" }, async (p) => {
-    await p.waitForSelector(".tm-steps li");
+    await topics(p);
     await p.locator(".tm-quizzes .chip-btn", { hasText: "Big blind defence" }).click();
     await p.waitForSelector(".tm-card .act", { timeout: 30000 });
     await p.locator(".tm-card .act").nth(1).click();
@@ -151,7 +156,7 @@ const DATA = { "pokey:sessions:r1": run };
     await p.shot("quiz-off-phone");
   });
   await test("setting: only when asked", { data: { ...DATA, "pokey:meta:settings": { coach: "ask" } }, at: "#tutor" }, async (p) => {
-    await p.waitForSelector(".tm-steps li");
+    await topics(p);
     await p.locator(".tm-quizzes .chip-btn", { hasText: "Big blind defence" }).click();
     await p.waitForSelector(".tm-card .act", { timeout: 30000 });
     await p.locator(".tm-card .act").first().click();
@@ -160,14 +165,15 @@ const DATA = { "pokey:sessions:r1": run };
     assert.equal(await calls(p), 0);
   });
   await test("a stored quiz draws again after a reload", { data: DATA, at: "#tutor" }, async (p) => {
-    await p.waitForSelector(".tm-steps li");
+    await topics(p);
     await p.locator(".tm-quizzes .chip-btn", { hasText: "Big blind defence" }).click();
     await p.waitForSelector(".tm-card .act", { timeout: 30000 });
     const hand = await p.locator(".tm-card .cards").first().getAttribute("aria-label");
     await p.waitForTimeout(800);
     await p.reload();
-    await p.waitForSelector(".tm-steps li");
-    await p.locator(".tf-talks button", { hasText: "Quiz: big blind defence" }).click();
+    await topics(p);
+    await p.click("[aria-label='Past chats']");
+    await p.locator(".tpast button", { hasText: /quiz: big blind defence/i }).first().click();
     await p.waitForSelector(".tm-card .act");
     assert.equal(await p.locator(".tm-card .cards").first().getAttribute("aria-label"), hand);
     await p.locator(".tm-card .act").first().click();

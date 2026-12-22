@@ -121,7 +121,8 @@ async function sizeLine(plan, stack) {
     }
     let to;
     if (pf.raises === 0 && !line.includes("c")) {
-      to = stack < 60 ? pick([2, 2, 2.2, 2.5]) : line.length === 4 ? pick([2.5, 3, 3, 3.5]) : pick([2, 2.2, 2.5, 2.5, 2.5, 3]);
+      const big = stack >= 100 && !plan.includes("c") && store.get("meta", "settings")?.opens; // the size usual at the player's table; without callers only, where the charts are steady
+      to = big ? pick(big === 5 ? [5] : [4, 4, 5]) : stack < 60 ? pick([2, 2, 2.2, 2.5]) : line.length === 4 ? pick([2.5, 3, 3, 3.5]) : pick([2, 2.2, 2.5, 2.5, 2.5, 3]);
     } else to = Math.round(a.to * pick([0.9, 1, 1, 1, 1.12]) * 2) / 2;
     line.push(to < pf.minTo || to > pf.maxTo * 0.6 ? "r" + a.to : "r" + to);
   }

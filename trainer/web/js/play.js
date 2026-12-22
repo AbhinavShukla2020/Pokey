@@ -1,7 +1,7 @@
 // Play: a cash table against bots that never ends. The rules are in dealer.js, what the bots are
 // told and how decisions are graded in playbot.js. This file is the table on the screen.
 import { h, fill, bb, signed, toast, uid, clamp } from "./util.js";
-import { read } from "./cards.js";
+import { face, read } from "./cards.js";
 import { SEATS, STREETS, GRADES, actLabel, grade, price as priceOf } from "./model.js";
 import { preflop, sizeDoubt, start } from "./engine.js";
 import { libraryIndex, openFlop, NodeView } from "./tree.js";
@@ -948,5 +948,5 @@ function openRoom(root, leave) {
   };
 }
 
-const cardsText = (cs) => cs.map((c) => "23456789TJQKA"[c >> 2] + "\u2663\u2666\u2665\u2660"[c & 3]).join(" ");
+const cardsText = (cs) => cs.map((c) => face(c) + "\u2663\u2666\u2665\u2660"[c & 3]).join(" ");
 const small = (c) => h("i", { class: "s-" + "cdhs"[c & 3] }, "23456789TJQKA"[c >> 2]);

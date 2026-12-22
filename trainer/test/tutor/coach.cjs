@@ -253,6 +253,7 @@ const claude = (opt) => {
     await done(p, 2);
     assert.match((await p.log()).at(-1).turns[0].content, /earlier practice/);
     await p.click("[aria-label='New chat']");
+    await p.click("text=All topics");
     await p.click(".tnotes summary");
     await p.click(".tnotes li button");
     assert.equal((await p.docs("meta")).filter((x) => x.kind === "coach-notes").length, 0);
@@ -273,10 +274,11 @@ const claude = (opt) => {
 
   const data = Object.fromEntries(Object.entries(sessions()).map(([k, v]) => ["sessions:" + k, v]));
   await test("the front: own mistakes, leak, lesson; the chat survives leaving", { at: "#tutor", data }, async (p) => {
-    await p.waitForSelector(".tfront .tf-row");
-    assert.match(await p.text(".tfront"), /costliest recent mistake[^]*Next lesson/);
+    await p.waitForSelector(".tfront .morerow");
+    assert.equal(await p.locator(".tf-asks").first().locator("li:visible").count(), 3);
+    assert.match(await p.text(".tfront"), /costliest mistake[^]*From your practice/);
     await p.shot("front");
-    await p.click(".tfront .tf-row >> nth=0");
+    await p.locator(".tf-ask", { hasText: "From your practice" }).first().click();
     await done(p);
     assert.match((await p.log())[0].turns[0].content, /Leak 1/);
     await p.evaluate(() => (location.hash = "home"));
@@ -286,11 +288,12 @@ const claude = (opt) => {
     await p.waitForSelector(".docked .say.you");
     await p.click("[aria-label='New chat']");
     await p.waitForSelector(".tfront");
-    assert.match(await p.text(".tfront"), /Recent/);
+    await p.click("[aria-label='Past chats']");
+    await p.waitForSelector(".tpast li");
   });
 
   await test("tapping a hand in: only legal actions, solved, asked about, what if, reopened", { at: "#tutor", claude: { wait: 20 } }, async (p) => {
-    await p.click("text=Tap it in");
+    await p.click(".tf-ask >> text=Tap in a hand");
     await p.waitForSelector(".hb");
     await p.selectOption(".hb select", "1/2").catch(() => {});
     await p.click(".hb-row .seg button:text-is('6')");
@@ -347,14 +350,15 @@ const claude = (opt) => {
     assert.ok(doc.hand && doc.variants.length === 1 && doc.solved.some((x) => x.state === "done"));
     assert.ok(JSON.stringify(doc).length < 20000);
     await p.reload();
-    await p.waitForSelector(".tfront >> text=AKo in BTN");
-    await p.click(".tfront >> text=AKo in BTN");
+    await p.waitForSelector(".tfront");
+    await p.click("[aria-label='Past chats']");
+    await p.click(".tpast >> text=AKo in BTN");
     await p.waitForSelector(".docked .say.you");
     assert.equal(await p.locator(".hs-versions button").count(), 2);
   });
 
   await test("undo takes back cards and actions; the overview steps to a decision", { at: "#tutor", claude: null }, async (p) => {
-    await p.click("text=Tap it in");
+    await p.click(".tf-ask >> text=Tap in a hand");
     const undo = p.locator(".hb-foot .ticon");
     assert.equal(await undo.isDisabled(), true);
     for (const [r, s] of [["A", "hearts"], ["K", "diamonds"]]) {
@@ -379,7 +383,8 @@ const claude = (opt) => {
   await test("words: checked, corrected once, shown back, then used", { at: "#tutor", claude: { wait: 20 } }, async (p) => {
     const hand = { players: 8, stakes: { sb: 1, bb: 2, currency: "$", live: true }, unit: "$", hero: "BTN", cards: "AKs", stacks: { all: 300 }, board: "Kd8c5h", actions: [{ street: "preflop", seat: "HJ", action: "raise", to: 10 }, { street: "preflop", seat: "BTN", action: "call" }, { street: "preflop", seat: "BB", action: "call" }, { street: "flop", seat: "HJ", action: "bet", to: 15 }, { street: "flop", seat: "BTN", action: "call" }], assumed: ["8 players"] };
     await p.evaluate((x) => (window.words = [JSON.stringify({ ...x, hero: "MOON" }), "```json\n" + JSON.stringify(x) + "\n```"]), hand);
-    await p.click("text=Paste or describe");
+    await p.click("text=All topics");
+    await p.click(".tf-ask >> text=Paste or describe");
     await p.fill(".hb textarea", "1/2 live, I call AKs on the button, three ways to K85");
     await p.click("text=Read it");
     await p.waitForSelector(".hb-notes");
@@ -394,7 +399,8 @@ const claude = (opt) => {
   });
 
   await test("words that are no hand, a broken history, no Claude", { at: "#tutor", claude: null }, async (p) => {
-    await p.click("text=Paste or describe");
+    await p.click("text=All topics");
+    await p.click(".tf-ask >> text=Paste or describe");
     await p.fill(".hb textarea", "I had aces");
     await p.click("text=Read it");
     await p.waitForSelector(".hb .bad");
@@ -413,15 +419,17 @@ const claude = (opt) => {
     "meta:coach-notes": { kind: "coach-notes", list: [{ id: "a", t: 1, text: "<img src=x onerror=window.hacked=1>" }, null, { text: 4 }] },
     "meta:coach-answers": { kind: "coach-answers", list: [null, { k: 1 }, { k: "x", t: "<img src=x onerror=window.hacked=1>" }] },
   } }, async (p) => {
-    await p.waitForSelector(".tfront .tf-row");
-    await p.click(".tfront >> text=onerror >> nth=0");
+    await p.waitForSelector(".tfront .morerow");
+    await p.click("[aria-label='Past chats']");
+    await p.click(".tpast >> text=onerror >> nth=0");
     await p.waitForSelector(".docked .say.you");
     await p.evaluate(() => (window.hostile = "<img src=x onerror=window.hacked=1> <script>window.hacked=1</script>"));
     await p.fill(".tform textarea", "x");
     await p.click(".tsend");
     await done(p);
     await p.click("[aria-label='New chat']");
-    await p.click(".tfront >> text=Broken hand");
+    await p.click("[aria-label='Past chats']");
+    await p.click(".tpast >> text=Broken hand");
     await p.waitForSelector(".docked .say.you");
     assert.equal(await p.locator(".hs").count(), 0);
   });
@@ -430,7 +438,7 @@ const claude = (opt) => {
 
   for (const [w, hgt] of [[390, 844], [360, 640], [1280, 800]]) for (const dark of [false, true]) await test(`looks at ${w}${dark ? " dark" : ""}`, { size: [w, hgt], dark, at: "#tutor", data, library: true }, async (p) => {
     const id = `${w}${dark ? "-dark" : ""}`;
-    await p.waitForSelector(".tfront .tf-row");
+    await p.waitForSelector(".tfront .morerow");
     await p.shot(`look-front-${id}`);
     assert.ok((await p.locator("#rail nav a:visible").count()) === (w < 761 ? 6 : 7));
     await p.evaluate(async () => {

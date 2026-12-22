@@ -12,6 +12,7 @@ import { mixFill, rangeGrid } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
 import { count, drillLink, ev2, handsIn, readLine, resolve, sameLine, seg, shade, share, strip, tiles, TOKEN, trail, tutorLink } from "./study-kit.js";
 import { icon } from "./app.js";
+import { settings } from "./settings.js";
 import { rangeText } from "./rangepicker.js";
 
 // "R" stands for the raise size the solver was trained with at that point.
@@ -53,6 +54,7 @@ export function spotName(line, n) {
   return line.some((t) => t === "c") ? `${who} vs a limp` : n === 2 ? `${who} first in` : who === "BB" ? "BB" : `${who} first in`;
 }
 
+let own = 0; // the table size chosen in "How you play", once taken over
 let state = { players: 6, stack: 100, line: ["f", "f", "f"], at: 3, k: null, seat: null, focus: null };
 
 export async function show(el, opt, ctx) {
@@ -60,6 +62,10 @@ export async function show(el, opt, ctx) {
     const players = SPOTS[opt.players] ? opt.players : 6;
     const line = [...(opt.line || [])];
     state = { players, stack: STACKS.reduce((a, b) => (Math.abs(b - (opt.stack || 100)) < Math.abs(a - (opt.stack || 100)) ? b : a)), line, at: Math.min(opt.at ?? line.length, line.length), k: opt.k ?? null, seat: null, focus: null, lens: state.lens };
+  }
+  else if (own !== settings().seats && SPOTS[settings().seats]) {
+    own = settings().seats;
+    if (state.players !== 2) state = { ...state, players: own, line: Array(own - 3).fill("f"), at: own - 3, seat: null, focus: null };
   }
   let run = 0;
   let odd = ""; // a raise size the solver does not know
@@ -286,7 +292,7 @@ export async function show(el, opt, ctx) {
       !ok && seat === me ? h("p.notice", "This rare line was not trained, so there is no strategy to show for it. You can still go on from here, or pick a more common size.") : null,
       !pf.known ? h("p.notice", "An earlier step in this line was not trained, so the ranges from here on are rough.") : null];
     lay([
-      h("div.wk-say", h("h2", spotName(line, state.players)), h("span.soft.num", `Pot ${bb(pf.pot)}, ${pf.toCall > 0 ? (pf.acts?.some((a) => a.t === "c") ? bb(pf.toCall) + " to call" : "raise or fold") : "nothing to call"}`)),
+      h("div.wk-say", h("h2", spotName(line, state.players)), h("span.soft.num", pf.toCall > 0 ? (pf.acts?.some((a) => a.t === "c") ? `${bb(pf.toCall)} bb to call` : "Raise or fold") : "Nothing to call")),
       notes, box,
       h("div.lens", acted.length ? seg([me, ...acted].map((s) => [s, names[s]]), seat, (v) => set({ seat: v, focus: null }), "Whose range") : null, seat === me && ok && [view, lens.startsWith("mix") && only]),
       scale > 1 ? h("p.soft.small", `${names[seat]} almost never gets here, so the bars are drawn ${Math.round(scale)} times taller.`) : null],

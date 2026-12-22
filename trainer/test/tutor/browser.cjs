@@ -245,9 +245,11 @@ const shots = process.argv[2];
 
   await test("no Claude at all: Progress and its drills still work", { claude: null, at: "#progress", data: sessions() }, async (p) => {
     await p.waitForSelector(".find");
+    await p.click(".morerow >> text=Coach report");
     await p.click("text=Make me new drills");
     await p.waitForSelector(".makes .drillcard");
     assert.match(await text(p, ".coach"), /connection to Claude/);
+    await p.click("text=All the numbers");
     await p.click("text=Practise this");
     await p.waitForFunction(() => window.started?.[window.started.spec ? "spec" : "drill"]);
   });
@@ -259,6 +261,7 @@ const shots = process.argv[2];
 
   await test("Progress: report, cards, a mistake opened again", { at: "#progress", data: sessions() }, async (p) => {
     await p.waitForSelector(".find");
+    await p.click(".morerow >> text=Coach report");
     await p.waitForSelector(".coach .btn.main");
     await p.click("text=Write my report");
     await p.waitForSelector(".coach .cardset .drillcard");
@@ -266,6 +269,8 @@ const shots = process.argv[2];
     assert.match(l[0].content, /Leak 1, by points lost/);
     const doc = await p.evaluate(() => JSON.parse(localStorage[Object.keys(localStorage).find((k) => k.includes("meta:report"))]));
     assert.ok(doc.text && doc.start && doc.hands > 200 && doc.drills.length === 2);
+    await p.click("text=All the numbers");
+    await p.click(".pg-tabs >> text=Missed hands");
     await p.click(".missrow >> nth=0");
     await p.waitForSelector(".missmore .mix");
     if (shots) await p.screenshot({ path: `${shots}/progress-wide.png`, fullPage: true });
@@ -281,7 +286,10 @@ const shots = process.argv[2];
   });
 
   for (const [w, hgt, dark] of [[390, 844, false], [390, 844, true], [360, 740, false], [1280, 800, true]]) await test(`looks at ${w}${dark ? " dark" : ""}`, { size: [w, hgt], dark, touch: w < 700, at: "#progress", data: sessions() }, async (p) => {
+    await p.click(".morerow >> text=Coach report");
     await p.waitForSelector(".coach .btn.main");
+    await p.click("text=All the numbers");
+    await p.click(".pg-tabs >> text=Missed hands");
     await p.click(".missrow >> nth=0");
     if (shots) await p.screenshot({ path: `${shots}/progress-${w}${dark ? "-dark" : ""}.png`, fullPage: true });
     assert.ok((await wide(p)) <= 0, "sideways scroll");

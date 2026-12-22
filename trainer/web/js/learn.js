@@ -316,10 +316,12 @@ function proofPage(el, l, pg) {
       store.put("meta", "lessons", { ...old, done: { ...old.done, [l.id]: old.done?.[l.id] || Date.now() }, step, mastery: { ...old.mastery, [l.id]: { at: Date.now(), of: PROOF.of, right: Math.max(right, best?.right || 0) } } });
     }
     const next = nextLesson();
+    const again = () => ((marks.length = 0), Object.keys(kinds).forEach((k) => delete kinds[k]), restart());
     count.textContent = "";
     fill(page, h("section.ln-ask", h("div.proof-end", medal(l, passed ? 1 : right / PROOF.of, passed), h("h2", { tabindex: "-1" }, passed ? "Proven" : `${right} of ${PROOF.of}`), h("p", passed ? `${right} of ${PROOF.of} right. ${stopped("You can " + l.can[0].toLowerCase() + l.can.slice(1))}` : `${PROOF.pass} are needed. The questions are new each time, so another round is real practice. Reading the lesson once more helps too.`)),
-      h("div.wrap.proof-more", h("button.btn", { type: "button", onclick: () => ((marks.length = 0), Object.keys(kinds).forEach((k) => delete kinds[k]), restart()) }, passed ? "Another round" : "Try again"), h("button.btn", { type: "button", onclick: () => pg.open(l.id, true) }, "Read the lesson"))));
-    const go2 = passed && next ? h("button.btn.main", { type: "button", onclick: () => pg.open(next.id, true) }, `Next: ${next.name}`) : h("button.btn.main", { type: "button", onclick: () => pg.close() }, "All lessons");
+      h("div.wrap.proof-more", passed && h("button.btn", { type: "button", onclick: again }, "Another round"), h("button.btn", { type: "button", onclick: () => pg.open(l.id, true) }, "Read the lesson"))));
+    // The next step is the main one: on with the course after a pass, another round after a miss.
+    const go2 = !passed ? h("button.btn.main", { type: "button", onclick: again }, "Try again") : next ? h("button.btn.main", { type: "button", onclick: () => pg.open(next.id, true) }, `Next: ${next.name}`) : h("button.btn.main", { type: "button", onclick: () => pg.close() }, "All lessons");
     fill(dock, go2);
     page.querySelector("h2").focus({ preventScroll: true });
   }

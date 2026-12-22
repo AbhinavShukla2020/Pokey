@@ -9,6 +9,7 @@
 import { h, fill } from "./util.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
+import { unit } from "./setup.js";
 import { aiReady } from "./ai.js";
 import { className, classOf, names } from "./cards.js";
 import { GRADES, actLabel } from "./model.js";
@@ -44,7 +45,7 @@ const answers = new Map();
 /** The cards keep their suits after the flop, where they matter. */
 export const spotKey = (ctx) => {
   const d = ctx.decision;
-  return `${d.key}|${d.street ? names([...d.board, ...[...d.hero.cards].sort((a, b) => b - a)]) : className(classOf(...d.hero.cards))}|${ctx.chosen}|${settings().stakes}`;
+  return `${d.key}|${d.street ? names([...d.board, ...[...d.hero.cards].sort((a, b) => b - a)]) : className(classOf(...d.hero.cards))}|${ctx.chosen}|${settings().stakes}${settings().money ? "|money" : ""}`;
 };
 const stored = () => {
   const l = store.get("meta", DOC)?.list;
@@ -228,8 +229,9 @@ export function coachPanel(ctx, { score = 100, auto = true } = {}) {
 
   const say = () => {
     const w = why(d, chosen);
+    const { text } = unit(); // amounts as the table above writes them
     // The reason that decides it, what to take away, then the rest for whoever reads on.
-    fill(reasons, h("p.co-lead", w.lines[w.lead]), h("p.co-tip", h("b", "Remember: "), w.tip), h("div.co-rest", w.lines.filter((_, k) => k !== w.lead).map((t) => h("p", t)), flip));
+    fill(reasons, h("p.co-lead", text(w.lines[w.lead])), h("p.co-tip", h("b", "Remember: "), text(w.tip)), h("div.co-rest", w.lines.filter((_, k) => k !== w.lead).map((t) => h("p", text(t))), flip));
   };
   function tell() {
     say();
@@ -243,14 +245,14 @@ export function coachPanel(ctx, { score = 100, auto = true } = {}) {
       key: asked ? null : spotKey(ctx), wants, onOpen, chips: () => suggestions(ctx).filter((q) => !/drill/i.test(q)),
       first: () => ({ text: "Explain this decision to me briefly.", note: ASK([...why(d, chosen).lines, `Remember: ${why(d, chosen).tip}`].join(" "), asked) }),
     });
-    fill(body, asked && h("p.co-react", asked.ok ? h("b.ok", "Yes. ") : h("b.warn", "Not quite. "), asked.after), reasons, part.el);
+    fill(body, asked && h("p.co-react", asked.ok ? h("b.ok", "Yes. ") : h("b.warn", "Not quite. "), unit().text(asked.after)), reasons, part.el);
   }
   rangeEquity(d).then(() => !gone && part && say());
-  flips(d).then((t) => t && (flip.textContent = t)).catch(() => {});
+  flips(d).then((t) => t && (flip.textContent = unit().text(t))).catch(() => {});
 
   const q = opt.socratic ? quiz(d) : null;
   if (q) {
-    fill(body, h("div.co-quiz", h("p", h("b", q.q)),
+    fill(body, h("div.co-quiz", h("p", h("b", unit().text(q.q))),
       h("div.co-options", q.options.map((o, k) => h("button.btn", { type: "button", onclick: () => ((asked = { q: q.q, said: o, right: q.options[q.right], ok: k === q.right, after: q.after }), tell()) }, o))),
       h("button.btn.small.quiet", { type: "button", onclick: () => tell() }, "Just tell me")));
   } else tell();

@@ -182,3 +182,6 @@ button.mixrow{cursor:pointer;min-height:44px}button.mixrow:hover{background:var(
 .screen{animation:open .14s ease-out}@keyframes open{from{opacity:0}}}
 .load{display:grid;place-items:center;align-content:center;gap:12px;padding:40px 16px;color:var(--soft);text-align:center}.load p{margin:0;max-width:42ch}.load :is(h2,h3){color:var(--ink)}.bar{height:6px;border-radius:3px;background:var(--track);overflow:hidden;width:min(260px,70vw)}.bar i{display:block;height:100%;background:var(--brand);transition:width .2s}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* a row that opens more: practice, progress, tutor */
+.morerow{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;padding:14px 24px;min-height:76px;text-align:start;border:0;border-radius:20px;background:var(--panel);box-shadow:var(--sh1);cursor:pointer}.morerow:hover{box-shadow:var(--sh2)}.morerow span{display:grid;gap:2px}.morerow b{font-size:18px;line-height:1.25}.morerow small{font-size:15px;color:var(--soft)}.morerow .ico{width:22px;height:22px;flex:none;color:var(--edge);rotate:90deg}.morerow[aria-expanded=true] .ico{rotate:-90deg}
+@media(max-width:760px){.morerow{padding:12px 18px}}

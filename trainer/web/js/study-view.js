@@ -162,7 +162,7 @@ export function chart(v, p, { lens, filter, eq }) {
       if (x.eq !== null) (out.fill = shade(x.eq)), (out.note = Math.round(x.eq * 100)), (out.title = `Equity ${pct(x.eq, 1)}`);
     } else if (lens === "eqr") {
       const r = real(x);
-      if (r !== null) (out.fill = shade(r / 2)), (out.note = Math.round(r * 100)), (out.title = `Realises ${pct(r)} of its equity`);
+      if (r !== null) (out.fill = shade(r / 2)), (out.note = Math.round(r * 100)), (out.title = `Wins ${pct(r)} of its fair share (equity times the pot)`);
     } else (out.fill = shade(0.75)), (out.title = `${pct(x.weight)} in range`);
     return out;
   };
@@ -172,7 +172,7 @@ const short = (x) => x.toFixed(Math.abs(x) < 9.95 ? 1 : 0).replace("-0.0", "0.0"
 
 /** What a view means, in a line. */
 export const viewSays = (lens, c, name) => ({ ev: `Brighter is worth more, from ${bb(c.span[0])} to ${bb(c.span[1])} bb.`, mixev: "The figure is the hand's EV in bb.", eq: "Equity in percent against the other range.",
-  eqr: "EV as a share of equity times the pot: above 100, the hand wins more than its equity.", weight: `How much of each hand ${name} still has.` }[lens] || "")
+  eqr: "How much of its fair share of the pot a hand really wins. 100 is exactly its equity; below, it is often pushed off the hand; above, it wins extra from later bets.", weight: `How much of each hand ${name} still has.` }[lens] || "")
   + (c.top < 0.5 ? ` Heights are relative to the most common hand, here ${share(c.top)} of the time.` : "");
 
 /** A hand's numbers next to the pointer. Returns {show(k, cell), hide()}. */
