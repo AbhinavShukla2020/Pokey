@@ -8,6 +8,7 @@
 //!                                     flop from CARDS turn cards (49 = all). AGAIN=turn,river iterations
 //!                                     solves later streets again on arrival (0 = as learned);
 //!                                     EST=0 skips the solver's own estimate;
+//!                                     KEEP=n leaves n random hands in each range;
 //!                                     MENU=small keeps the flop to one bet size and one raise; NAME= picks a spot
 //!
 //! Gains are the most one player could win by changing only their own play, in % of the pot.
@@ -41,7 +42,7 @@ fn pct(v: &[f64], pot: f64) -> String {
     v.iter().map(|x| format!("{:.2}", x / pot * 100.0)).collect::<Vec<_>>().join("/")
 }
 fn worst(v: &[f64]) -> f64 {
-    v.iter().copied().fold(f64::MIN, f64::max)
+    v.iter().copied().fold(f64::NAN, f64::max)
 }
 fn cb(h: &str) -> usize {
     let c = parse_cards(h).unwrap();
@@ -96,7 +97,7 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     let bk = Buckets::load_or_build(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/cache"));
     let secs: Vec<f32> = a.get(2).filter(|_| a[1] != "wide").map_or("1,5,30", |x| x).split(',').map(|x| x.parse().unwrap()).collect();
-    let solve: f64 = a.get(3).map_or(120.0, |x| x.parse().unwrap());
+    let solve: f64 = a.get(3).filter(|_| a[1] != "wide").map_or(120.0, |x| x.parse().unwrap());
     let only = std::env::var("ONLY").unwrap_or_default();
     let all = || vec![OOP.to_string(), TIGHT.into(), IP.into()];
     match a[1].as_str() {
@@ -247,6 +248,17 @@ fn wide(bk: &Buckets, flop: bool, secs: &[f32], cards: usize) {
         assert_eq!(s.street as usize + 2, board.len());
         let mut ranges = vec![vec![0.0; NC]; 6];
         held.iter().for_each(|&(p, r)| ranges[p] = parse_range(r).unwrap());
+        if let Some(k) = std::env::var("KEEP").ok().map(|x| x.parse::<usize>().unwrap()) {
+            // The same spot with fewer hands, to see what width alone does.
+            for r in &mut ranges {
+                let mut on: Vec<usize> = (0..NC).filter(|&c| r[c] > 0.0 && !board.contains(&COMBOS[c].0) && !board.contains(&COMBOS[c].1)).collect();
+                let mut rng = pokey_bot::rng::Rng::new(5);
+                while on.len() > k {
+                    let i = rng.below(on.len());
+                    r[on.swap_remove(i)] = 0.0;
+                }
+            }
+        }
         let pot = s.pot() as f64;
         let build = || {
             if !small {
