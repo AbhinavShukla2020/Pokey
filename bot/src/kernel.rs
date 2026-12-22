@@ -8,9 +8,9 @@ pub(crate) const L: usize = 8;
 pub(crate) type F = [f32; L];
 pub(crate) const Z: F = [0.0; L];
 
-/// Length of a padded row of `n` hands.
+/// Length of a padded row of `n` hands. Never nothing, even where the board leaves a player no hand.
 pub(crate) fn pad(n: usize) -> usize {
-    n.div_ceil(L) * L
+    n.max(1).div_ceil(L) * L
 }
 
 #[inline(always)]

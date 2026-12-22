@@ -44,3 +44,24 @@ fn agrees_with_the_first_version() {
         }
     }
 }
+
+/// Ranges so small that some turns and rivers leave a player no hand at all.
+#[test]
+fn boards_that_leave_nobody() {
+    let ranges = ["AhAd,KhKs", "QcQd,JhTh"].map(|r| parse_range(r).unwrap());
+    for board in ["Ac7d2s", "Ac7d2sKd", "Ac7d2sKdQs"] {
+        let spot = Spot { board: parse_cards(board).unwrap(), pot: 1000, stacks: [1500; 2], bets: [0; 2], to_act: 0, raises: 0, ranges: ranges.clone(), rake: Rake::NONE };
+        let mut s = Solver::new(spot.clone(), &Sizes::default(), &[]).unwrap();
+        let ex = s.solve(300, Duration::MAX, 0.0);
+        assert!((-1e-6..0.004).contains(&ex), "{board}: {ex}");
+        assert!((s.ev(0) + s.ev(1) - 1000.0).abs() < 1.0, "{board}: {} {}", s.ev(0), s.ev(1));
+        let ev = s.ev(0);
+        s.exploit(1, Lean { fold: 1.0, trust: 0.8, ..Default::default() }, 30, Duration::MAX);
+        assert!(s.ev(0).is_finite());
+        if board.len() == 6 {
+            let mut l = pokey_bot::live::LiveSolver::new(spot, &Sizes::default(), &[], Default::default()).unwrap();
+            let gap = l.solve(300, Duration::MAX);
+            assert!(gap < 0.01 && (l.ev(0) - ev).abs() < 20.0, "{gap}: {} {ev}", l.ev(0));
+        }
+    }
+}
