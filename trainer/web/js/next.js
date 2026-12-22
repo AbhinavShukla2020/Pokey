@@ -114,7 +114,7 @@ export async function nextUp({ make = true } = {}) {
       text: s.state === "begun" ? `${s.done} of ${s.size} spots done, ${s.left} to go.` : answers() ? `${s.left} spots chosen from your results, about ten minutes.` : `${s.left} mixed spots from every street, about ten minutes.` });
   }
   const test = works.find((w) => w.state === "ready");
-  if (test) list.push({ id: "retest", focus: test.id, title: "Re-test: has it got better?", text: `${test.title}. You have worked on this since ${new Date(test.at).toLocaleDateString("en", { day: "numeric", month: "long" })}. ${TEST} spots, about five minutes.`, label: "Take the re-test", open: () => go("practice", { mode: "retest", focus: test.id }) });
+  if (test) list.push({ id: "retest", focus: test.id, title: "Re-test: has it got better?", text: `${test.title}. You have worked on this since ${new Date(test.at).toLocaleDateString("en", { day: "numeric", month: "long" })}. ${TEST} spots, about six minutes.`, label: "Take the re-test", open: () => go("practice", { mode: "retest", focus: test.id }) });
   const step = p?.steps.find((x) => !x.done);
   if (step) list.push({ id: "plan", step, drill: step.drill || null, title: step.text, text: `Step ${p.steps.indexOf(step) + 1} of ${p.of} on this week's focus, ${f?.name || plan.title}.${step.goal > 1 && step.n ? ` ${step.n} of ${step.goal} done.` : ""}`, label: STEP[step.kind] || "Open", open: () => openStep(step) });
   else if (p) list.push({ id: "plan", done: true, title: "This week's plan is done", text: "Pick the next focus with the tutor.", label: "See the plan", open: () => go("tutor", { topics: true }) });

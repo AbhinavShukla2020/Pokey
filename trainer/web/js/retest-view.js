@@ -14,7 +14,7 @@ const lower = (t) => t[0].toLowerCase() + t.slice(1);
 /** How often it went wrong then and now, as two bars on one scale. */
 function bars(r) {
   const row = (name, x, cls) => h("div.gt-bar", h("span", name), h("span.track", { "aria-hidden": "true" }, h("i", { class: cls, style: { width: `${(100 * x.o) / Math.max(1, x.n)}%` } })), h("b.num", `${x.o} of ${x.n}`));
-  return h("div.gt-bars", h("p.soft", "How often it went wrong when it could"), row("Before", r.before, "was"), row("Re-test", r.now, "now"));
+  return h("div.gt-bars", h("p.soft", "How often it went wrong when it could"), row("Before", r.before, "was"), row(r.two ? "2 re-tests" : "Re-test", r.now, "now"));
 }
 const sureOf = () => h("details.gt-how", h("summary", "How this is worked out"),
   h("p", `A re-test is ${SPOTS} spots of the kind you were working on, mostly ones where the old habit is a clear mistake. In a few of them the old habit is right, so doing the opposite every time does not pass.`),
@@ -36,7 +36,7 @@ function row(w) {
     r && bars(r),
     r ? h("p", h("b", `${say.sure} `), say.cost, say.other && ` ${say.other}`) : w.rarer && h("p", h("b", "In your daily spots it has become rarer. "), w.rarer.text),
     w.state === "better" ? h("p.soft", `Re-test on ${date(r.t)}.${w.still ? " It has shown up again since, so it is back among the things to work on." : " Answers from before no longer count against you here."}`)
-      : w.state === "ready" ? h("div.wrap", h("button.btn", { type: "button", onclick: () => go("practice", { mode: "retest", focus: w.id }) }, "Take the re-test"), h("span.soft", `${SPOTS} spots, about five minutes`))
+      : w.state === "ready" ? h("div.wrap", h("button.btn", { type: "button", onclick: () => go("practice", { mode: "retest", focus: w.id }) }, "Take the re-test"), h("span.soft", `${SPOTS} spots, about six minutes`))
       : h("p.soft", wait(w)));
 }
 /** The section in Progress, or false while nothing has been a focus. works: tutor-plan.js. next: the week's focus, {id, title}. */
@@ -63,5 +63,5 @@ export function testView(id) {
   if (!r || Date.now() - r.t > 864e5) return h("div.panel.gt-end", h("h2", "Too few spots for a result"), h("p", "The re-test stays on offer. It takes a few minutes in one go."));
   const say = saysOf(r);
   return h("div.panel.gt-end", h("h2", r.better ? "It has got better" : "Not clear yet"), h("p", f.title), bars(r), h("p", h("b", `${say.sure} `), say.cost, say.other && ` ${say.other}`),
-    h("p.soft", r.better ? "Keep an eye on it: your ordinary spots go on counting." : "Go on with these spots in your daily session. The next re-test comes in about nine days."));
+    h("p.soft", r.better ? "Keep an eye on it: your ordinary spots go on counting." : "Go on with these spots in your daily session. The next re-test comes in about a week."));
 }

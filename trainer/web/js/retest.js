@@ -13,11 +13,11 @@ import { flatten } from "./leaks.js";
 import { clearTrap, costOf, finding, traps, usualRate } from "./patterns.js";
 
 /** Spots in a re-test, and how many of them have the old habit as the right answer. */
-export const SPOTS = 16;
-export const OTHER = 4;
+export const SPOTS = 20;
+export const OTHER = 5;
 const DAY = 864e5;
 /** When it is worth doing: days since the weakness became the focus, chances of that kind since, and days between two. */
-const READY = { days: 7, met: 20, again: 9 };
+const READY = { days: 7, met: 20, again: 7 };
 /** What is compared with: chances to go wrong this way before it was the focus, the latest ones; where they are few, the first ones after that make them up to `fill`. */
 const BEFORE = { most: 150, fill: 30, least: 14 };
 
@@ -87,7 +87,7 @@ export function judge(id, all, at, run, o = BEFORE) {
 }
 
 /** Fewer answers than this are a re-test broken off: it does not count, and stays on offer. */
-export const LEAST = 10;
+export const LEAST = 12;
 /** The re-tests taken of a weakness, oldest first: [{t: when it began, run: its answers}]. */
 export const takenOf = (id, sessions) => (sessions || []).filter((s) => s.mode === "retest" && s.focus === id && s.hands?.length >= LEAST).sort((a, b) => a.start - b.start).map((s) => ({ t: s.start, run: flatten([s]) })).filter((x) => x.run.length);
 
@@ -101,13 +101,19 @@ export function dueFor(f, all, sessions, now) {
 }
 
 /** Standard errors asked for, of the mistakes and of the cost, before a weakness counts as better, and the most it may still cost. Set on simulated players (test/progress/). */
-export const SURE = { z: 2.6, cost: 2, left: 0.7 };
+export const SURE = { z: 2.3, cost: 1.5, left: 0.7 };
 export const isBetter = (r) => !!r && r.z >= SURE.z && r.zCost >= SURE.cost && r.isShare <= SURE.left * r.wasShare;
-/** What every re-test of a weakness said, oldest first: [{...judge(), t, better}]. f: {id, at}. */
-export const resultsOf = (f, all, sessions) => takenOf(f.id, sessions).filter((x) => x.t > f.at).map(({ t, run }) => {
-  const r = judge(f.id, all.filter((h) => h.t <= run.at(-1).t), f.at, run);
+/** Two re-tests this near to each other may speak together where one alone is too short. */
+const PAIR = 30 * DAY;
+/** What every re-test of a weakness said, oldest first: [{...judge(), t, better, two: does it stand on two re-tests}]. f: {id, at}. */
+export const resultsOf = (f, all, sessions) => takenOf(f.id, sessions).filter((x) => x.t > f.at).map(({ t, run }, i, l) => {
+  const known = all.filter((h) => h.t <= run.at(-1).t);
+  const one = judge(f.id, known, f.at, run);
+  const both = !isBetter(one) && i && t - l[i - 1].t < PAIR ? judge(f.id, known, f.at, [...l[i - 1].run, ...run]) : null;
+  const r = isBetter(both) ? { ...both, two: true } : one;
   return r && { ...r, t, better: isBetter(r) };
 }).filter(Boolean);
+
 /**
  * Weaknesses a re-test has shown to be better: Map of id to when. What went wrong that way before no longer counts as a
  * finding (leaks.js), or a player would be told in one breath that it has gone and that it costs the most.
@@ -115,7 +121,11 @@ export const resultsOf = (f, all, sessions) => takenOf(f.id, sessions).filter((x
  */
 export function overcome(all, sessions) {
   const out = new Map();
-  for (const s of sessions || []) if (s.mode === "retest" && typeof s.since === "number") for (const r of resultsOf({ id: s.focus, at: s.since }, all, [s])) if (r.better) out.set(s.focus, Math.max(r.t, out.get(s.focus) || 0));
+  const seen = new Set();
+  for (const s of sessions || []) if (s.mode === "retest" && typeof s.since === "number" && !seen.has(s.focus + s.since)) {
+    seen.add(s.focus + s.since);
+    for (const r of resultsOf({ id: s.focus, at: s.since }, all, sessions.filter((y) => y.since === s.since))) if (r.better) out.set(s.focus, Math.max(r.t, out.get(s.focus) || 0));
+  }
   return out;
 }
 

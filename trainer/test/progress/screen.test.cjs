@@ -45,6 +45,48 @@ const shots = process.argv[2];
     if ((await p.locator(".morerow", { hasText: "All the numbers" }).getAttribute("aria-expanded")) === "false") await p.click("text=All the numbers");
     await p.locator(".pg-tabs button", { hasText: tab }).click();
   };
+  // A focus on opening the pot: so many wrong folds before it, practice since, and perhaps a re-test.
+  const worked = (test) => {
+    const D = 864e5;
+    const from = (ago, l) => l.map((o, i) => ({ t: Date.now() - ago * D + i * 1000, k: "pf|f f f", d: "open", s: 0, c: [48, 45], b: [], p: "BTN", a: o ? 1 : 0, acts: ["f", "r2.5"], f: [1, 99], e: null, hd: 1, g: o ? "best" : "blunder", l: null, pot: 1.5, n: "BTN, first to act" }));
+    const all = (n, bad) => Array.from({ length: n }, (_, i) => i % 10 >= bad);
+    const s = { old: { start: Date.now() - 40 * D, drill: "mixed", mode: "endless", hands: from(40, all(60, 6)) }, since: { start: Date.now() - 20 * D, drill: "mixed", mode: "endless", hands: from(20, all(30, 3)) } };
+    if (test) s.test = { start: Date.now() - 2 * D, drill: "retest", mode: "retest", focus: "pre-open-fold", since: Date.now() - 30 * D, hands: from(2, all(20, 0)) };
+    return { sessions: s, meta: { plan: { kind: "plan", plan: { topic: "opening", title: "Opening", why: "A test.", made: Date.now() - D, base: null, steps: [{ id: "drill", kind: "drill", drill: "open", text: "Play", goal: 20, go: ["practice", { drill: "open" }] }], ticked: {}, past: [], focuses: [{ id: "pre-open-fold", title: "Folding too much when nobody has opened", at: Date.now() - 30 * D }] } } } };
+  };
+  await test("progress: a weakness that went shows before, now and how sure", async () => {
+    for (const size of [[1280, 800], [390, 844]]) {
+      const p = await open("progress", { size, ...worked(true) });
+      await p.waitForSelector(".gt-row.better");
+      const text = await p.locator(".gt").innerText();
+      assert.match(text, /36 of 60/);
+      assert.match(text, /0 of 20/);
+      assert.match(text, /by more than luck explains/);
+      assert.doesNotMatch(text, /bb each/, "before the flop there is no price to quote");
+      await p.fits("the work section");
+      await p.shot(`work-${size[0]}`);
+      await p.end();
+    }
+  });
+  await test("progress: a re-test that is ready is dealt without hints, and one broken off stays on offer", async () => {
+    const p = await open("progress", { size: [390, 844], ...worked(false) });
+    await p.locator(".gt-row.ready button").click();
+    for (let i = 0; i < 3; i++) {
+      await p.waitForSelector(".pr-dock .acts button");
+      assert.equal(await p.locator("text=Give me a hint").count(), 0);
+      await p.waitForTimeout(400); // the second half of a double tap does nothing
+      await p.locator(".pr-dock .acts button").first().click();
+      await p.waitForSelector(".pr-next");
+      assert.equal(await p.locator("text=Similar spot").count(), 0);
+      if (i < 2) await p.waitForTimeout(400), await p.click(".pr-next");
+    }
+    await p.click(".pr-end");
+    assert.match(await p.locator(".gt-end").innerText(), /stays on offer/);
+    await p.fits("the summary of a re-test");
+    await p.locator(".pr-dock .main").click();
+    await p.waitForSelector(".gt-row.ready");
+    await p.end();
+  });
   await test("progress: verdict, map, drill from the map, review", async () => {
     const p = await open("progress", { hands: 700 });
     await p.waitForSelector(".pg-lead h2");
