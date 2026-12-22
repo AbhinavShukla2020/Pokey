@@ -252,7 +252,7 @@ export const LESSONS = [
       "The same raiser, on both kinds of flop.",
       { live: "solved", match: RAISED, best: "dry", views: [["The raiser", ["x"]], ["Big blind first", []]], compare: { line: "f f f R f c", flops: ["Kd8c5h", "9s8s6d", "Ah7h2c"] }, intro: "The raiser after the big blind checks. Change the flop and compare how often it bets:" },
       { h: "Put the flops in order" },
-      "One button range, one big blind range, five flops. The gaps between them are bigger than most players expect.",
+      "One button range, one big blind range, five flops. Before you tap, ask whom each flop helps and who can have trips.",
       { live: "order", spot: "srp", node: "cbet", boards: ["KhKc7s", "Kd8c5h", "9s8s6d", "5h5c3d", "Js6s3s"], intro: "BTN opened, BB called and checks. On which flop does BTN bet most often?" },
       { h: "Which hands to bet" },
       "Strong hands bet for value. Draws can win now or later, even backdoor draws, which need both the turn and the river. Pairs that are behind few hands but fear overcards may bet small. A medium pair on a dry board often prefers a cheap showdown.",

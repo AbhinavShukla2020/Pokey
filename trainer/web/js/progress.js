@@ -207,7 +207,7 @@ export async function show(el) {
     const shift = d.easier && h("p.soft", `Your recent spots were ${d.easier} than before, so your plain score ${Math.round(Math.abs(d.raw)) < 1 ? "stands still" : d.raw > 0 ? `rose by ${Math.round(d.raw)}` : `fell by ${Math.round(-d.raw)}`}. That part is left out here.`);
     return h("div.pg-lead",
       h("div.pg-top", h("h2", say), h("p", more), shift),
-      steps.length > 1 && steps.some((x) => x.hard !== null || x.easy !== null) ? trendChart(steps, WIDE() ? 220 : 190)
+      steps.length > 1 && steps.some((x) => x.hard !== null || x.easy !== null) ? trendChart(steps, WIDE() ? 300 : 190)
         : h("div.pg-first", h("p.pg-count", h("b.num", String(a.hands)), h("span", a.hands === 1 ? " hand graded" : " hands graded")), h("p.soft", "The two lines, one for hard spots and one for easy ones, start after about 40 hands.")),
       h("p.pg-foot", o.sure === "none" ? "" : [h("b", `${o.per100.toFixed(1)} bb`), ` lost per 100 decisions after the flop, likely between ${o.lo.toFixed(1)} and ${o.hi.toFixed(1)}. 100 points is how the solver plays; a hard spot is one where the wrong play looks almost as good.`]));
   }

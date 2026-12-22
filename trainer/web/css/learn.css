@@ -174,7 +174,8 @@ button.course-hero{cursor:pointer}.course-hero>b{font:800 40px/1 var(--disp)}.co
 @media(max-width:400px){.live .boards .card.small{--w:23px}.live .boards .card.small b{font-size:16px}.live .board-btn{padding:4px}}
 
 /* the path says what a lesson is good for, how long it takes, and whether it is proven */
-.stop{display:flex;align-items:center;gap:6px}.stop>button:first-child{flex:0 1 auto;min-width:0}.stop-say .stop-state{font-weight:600;color:var(--ink)}.stop-prove{flex:none}
+.stop{display:flex;align-items:center;gap:6px}.stop>button:first-child{flex:1;min-width:0}.stop-say .stop-state{font-weight:600;color:var(--ink)}.stop-prove{flex:none}
+.ln-top .back{white-space:nowrap}.ln-ask{padding-inline:4px}
 .ln-prove{display:grid;gap:8px;justify-items:start;padding-bottom:18px;margin-bottom:4px;border-bottom:1px solid var(--line)}.ln-prove p{margin:0;line-height:1.4}
 /* words with a meaning */
 .term{border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;cursor:help;text-decoration:underline dotted;text-decoration-color:var(--brand);text-decoration-thickness:2px;text-underline-offset:4px;position:relative}.term::after{content:"";position:absolute;inset:-9px -4px}.term:hover,.term[aria-expanded=true]{text-decoration-style:solid}
@@ -195,4 +196,6 @@ button.course-hero{cursor:pointer}.course-hero>b{font:800 40px/1 var(--disp)}.co
 /* proving it */
 .ln-dock.one{grid-template-columns:minmax(0,1fr)}.proof .ln-top .ln-count{margin:0;font-size:16px}.proof-spot{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:end}.proof-spot .check-cards{text-align:start}.proof-spot .check-cards p{margin:8px 0 0;font-size:15px}.proof-cards .card{--w:56px}.proof-spot .check-cards .card{--w:72px}.proof-both{display:flex;gap:24px}.proof-both>div{display:grid;gap:4px}.proof-both .card{--w:56px}
 .proof .answers .card{--w:42px}.proof-end{display:grid;justify-items:center;text-align:center;gap:10px;padding-top:20px}.proof-end .medal{--m:132px;margin-bottom:8px}.proof-end p{max-width:46ch;margin:0;font-size:18px;line-height:1.45}.proof-more{justify-content:center}
-@media(max-width:760px){.stop-prove{padding-inline:10px}.gl>div{grid-template-columns:minmax(0,1fr)}.lt-row{grid-template-columns:104px minmax(0,1fr) 76px;gap:10px;padding-inline:6px}.lt-who .card{--w:26px}.lt-kinds>div{grid-template-columns:126px minmax(0,1fr)}.lt-row,.lt-open{margin-inline:-4px}.proof-cards .card,.proof-both .card{--w:48px}.proof-spot .check-cards .card{--w:60px}.proof-both{gap:16px}}
+.lt-sorted .near .lt-mark{color:var(--warn)}
+@media(max-width:980px){.ln-ask{padding-inline:16px}}
+@media(max-width:760px){.stop{flex-wrap:wrap}.stop>button:first-child{flex:1 1 100%}.stop-prove{margin:-4px 0 4px 82px}.gl>div{grid-template-columns:minmax(0,1fr)}.lt-row{grid-template-columns:104px minmax(0,1fr) 76px;gap:10px;padding-inline:6px}.lt-who .card{--w:26px}.lt-kinds>div{grid-template-columns:126px minmax(0,1fr)}.lt-row,.lt-open{margin-inline:-4px}.proof-cards .card,.proof-both .card{--w:48px}.proof-spot .check-cards .card{--w:60px}.proof-both{gap:16px}}

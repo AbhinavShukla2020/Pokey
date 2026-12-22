@@ -9,7 +9,7 @@ import { mixFill, rangeGrid } from "./grid.js";
 import { cardRow } from "./table.js";
 import { icon } from "./app.js";
 import { seg, slider } from "./tools.js";
-import { KIND, betSize, clearHands, lessonBook, lessonNode, mixSay, realLine, share, trailSay } from "./lesson-spots.js";
+import { CLEAR, KIND, betSize, clearHands, nearHands, lessonBook, lessonNode, mixSay, realLine, share, trailSay } from "./lesson-spots.js";
 
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
 /** Runs an async drawing and says so in words when it fails. */
@@ -80,7 +80,7 @@ export function guess({ asks, intro }) {
     const go = h("button.btn.main", { type: "button", onclick: () => {
       go.remove();
       s1.querySelector("input").disabled = true;
-      const miss = Math.abs(truth * 100 - mine);
+      const miss = Math.abs(Math.round(truth * 100) - mine);
       off.push(miss);
       fill(said, h("div.lt-guess", { role: "img", "aria-label": `You said ${mine}%, the solver ${pct(truth)}` }, h("i", { style: { width: pct(truth, 1), background: kind === "up" ? "var(--bet2)" : kind === "f" ? "var(--fold)" : "var(--call)" } }), h("u", { style: { left: mine + "%" } })),
         h("p.pc-say", h("b", `${pct(truth)}. `), miss <= 10 ? "Good eye. " : `You were ${Math.round(miss)} points ${mine > truth * 100 ? "high" : "low"}. `, `Here ${n.who} will ${mixSay(n.acts, n.mix, n.pot)}.`),
@@ -110,8 +110,8 @@ export function orderBoards({ spot, node, boards, kind = "up", intro }) {
       const done = () => {
         const v = (i) => share(nodes[i], kind);
         const right = [...chosen.keys()].sort((a, b) => v(b) - v(a));
-        // Flops within five points of each other may stand either way round.
-        const pairs = chosen.flatMap((a, i) => chosen.slice(i + 1).map((b) => [a, b])).filter(([a, b]) => Math.abs(v(a) - v(b)) > 0.05);
+        // Flops within eight points of each other may stand either way round: that is about how far a mix can wander.
+        const pairs = chosen.flatMap((a, i) => chosen.slice(i + 1).map((b) => [a, b])).filter(([a, b]) => Math.abs(v(a) - v(b)) > 0.08);
         const good = pairs.filter(([a, b]) => v(a) > v(b)).length;
         fill(out, h("p.pc-say", h("b", good === pairs.length ? "Every pair the right way round. " : `${good} of ${pairs.length} pairs the right way round. `), "The solver, most often first:"),
           h("div.lt-rows", right.map((i) => h("div.lt-row", h("span.lt-who", cardRow(nodes[i].board, { small: true }), h("span", `You put it ${["1st", "2nd", "3rd", "4th", "5th", "6th"][chosen.indexOf(i)]}`)), bar(nodes[i].mix, nodes[i].acts, mixSay(nodes[i].acts, nodes[i].mix, nodes[i].pot)), h("span.lt-fig", h("b.num", pct(v(i))), h("small", betSize(nodes[i]) ? `${pct(betSize(nodes[i]))} pot` : ""))))),
@@ -132,7 +132,8 @@ export function sortHands({ spot, board, node, intro, many = 6 }) {
     const kinds = [...new Set(n.acts.map(KIND))];
     const color = { f: "var(--fold)", x: "var(--call)", c: "var(--call)", up: "var(--bet2)" };
     const start = () => {
-      const pool = clearHands(n).sort(() => Math.random() - 0.5);
+      // Hands the solver never mixes, but where the other play costs little, fill in when a kind has no clear ones.
+      const pool = [...clearHands(n).sort(() => Math.random() - 0.5), ...nearHands(n).sort(() => Math.random() - 0.5)];
       const take = [];
       // Every kind of play is asked for, so the sorting is not over after one pile.
       while (take.length < many && pool.length) for (const k of kinds) {
@@ -152,11 +153,11 @@ export function sortHands({ spot, board, node, intro, many = 6 }) {
       };
       const result = () => {
         const ok = deck.filter((x, i) => x.kind === mine[i]).length;
-        fill(out, h("p.pc-say", { role: "status" }, h("b", `${ok} of ${deck.length} as the solver plays them. `), ok === deck.length ? "" : "Tap a line to see why it matters."),
+        fill(out, h("p.pc-say", { role: "status" }, h("b", `${ok} of ${deck.length} as the solver plays them. `),deck.some((x, i) => x.kind !== mine[i] && x.gap < CLEAR) ? "Marked with a dot: close, not a mistake." : ""),
           h("div.lt-sorted", deck.map((x, i) => {
             const hole = [...COMBOS[x.c]].reverse();
             const right = x.kind === mine[i];
-            return h("div", { class: right ? "yes" : "no" }, cardRow(hole, { small: true }), h("span", h("b", `${NAME[x.kind]}${right ? "" : `, you said ${NAME[mine[i]].toLowerCase()}`}`), h("small", `${cap(read(hole, n.board).label)}. The solver will ${mixSay(n.acts, x.freq, n.pot)}.${right ? "" : ` Your play gives up about ${bb(Math.max(...x.ev) - Math.max(...x.ev.filter((_, j) => KIND(n.acts[j]) === mine[i])))} bb.`}`)), h("span.lt-mark", icon(right ? "check" : "cross")));
+            return h("div", { class: right ? "yes" : x.gap < CLEAR ? "near" : "no" }, cardRow(hole, { small: true }), h("span", h("b", `${NAME[x.kind]}${right ? "" : `, you said ${NAME[mine[i]].toLowerCase()}`}`), h("small", `${cap(read(hole, n.board).label)}. The solver will ${mixSay(n.acts, x.freq, n.pot)}.${right ? "" : ` Your play gives up about ${bb(Math.max(...x.ev) - Math.max(...x.ev.filter((_, j) => KIND(n.acts[j]) === mine[i])))} bb.`}`)), h("span.lt-mark", icon(right ? "check" : x.gap < CLEAR ? "near" : "cross")));
           })), h("div", h("button.btn", { type: "button", onclick: start }, "Six more")));
       };
       ask();

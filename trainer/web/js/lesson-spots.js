@@ -80,7 +80,9 @@ function clear(acts, ev, pot) {
 }
 /** Close decisions make bad questions: whoever misses one has not made a mistake. */
 export const CLEAR = 0.02;
-export const clearHands = (n) => n.hands.map((h) => ({ ...h, ...clear(n.acts, h.ev, n.pot) })).filter((h) => h.gap >= CLEAR && sum(h.freq.filter((_, i) => KIND(n.acts[i]) === h.kind)) > 0.85);
+const sorted = (n) => n.hands.map((h) => ({ ...h, ...clear(n.acts, h.ev, n.pot) })).filter((h) => sum(h.freq.filter((_, i) => KIND(n.acts[i]) === h.kind)) > 0.85);
+export const clearHands = (n) => sorted(n).filter((h) => h.gap >= CLEAR);
+export const nearHands = (n) => sorted(n).filter((h) => h.gap < CLEAR && h.gap >= 0.003);
 
 const any = (l, rnd) => l[Math.floor(rnd() * l.length)];
 
@@ -132,7 +134,22 @@ async function askPre(src, used, rnd, want) {
   const main = pf.grid.map((q) => (q ? q.indexOf(Math.max(...q)) : -1));
   // Hands beside the edge of a range teach something; 7-2 offsuit does not.
   const edge = (k) => [-1, 1, -13, 13, -14, 14].some((x) => main[k + x] >= 0 && KIND(pf.acts[main[k + x]]) !== KIND(pf.acts[main[k]]));
-  const ok = pf.grid.map((q, k) => k).filter((k) => pf.grid[k] && reach[k] > 0.4 && Math.max(...pf.grid[k]) > 0.88 && edge(k) && !used.has(`${src.line}|${k}`));
+  // The trained strategy has a few loose threads: it may raise a hand and fold the same one with a better kicker.
+  const plays = (k) => (main[k] < 0 ? null : KIND(pf.acts[main[k]]) !== "f");
+  const odd = (k) => {
+    const [r, c] = [Math.floor(k / 13), k % 13];
+    if (r === c) return false;
+    const step = r > c ? 1 : 13; // suited hands sit in rows of their high card, offsuit in columns
+    for (let x = 1; x < 13; x++) for (const y of [k + x * step, k - x * step]) {
+      if (y < 0 || y > 168 || (step === 1 ? Math.floor(y / 13) !== r : y % 13 !== c)) continue;
+      const other = step === 1 ? y % 13 : Math.floor(y / 13);
+      const high = step === 1 ? r : c;
+      if (other >= high || plays(y) === null) continue;
+      if (plays(k) ? y > k && !plays(y) : y < k && plays(y)) return true;
+    }
+    return false;
+  };
+  const ok = pf.grid.map((q, k) => k).filter((k) => !odd(k)).filter((k) => pf.grid[k] && reach[k] > 0.4 && Math.max(...pf.grid[k]) > 0.88 && edge(k) && !used.has(`${src.line}|${k}`));
   const kinds = [...new Set(ok.map((k) => KIND(pf.acts[main[k]])))];
   const kind = kinds.includes(want) ? want : any(kinds, rnd);
   const from = ok.filter((k) => KIND(pf.acts[main[k]]) === kind);
@@ -146,7 +163,7 @@ async function askPre(src, used, rnd, want) {
   const done = pf.log.filter((l) => l.a.t !== "f").map((l) => `${names[l.seat]} ${l.a.t === "c" ? "calls" : `raises to ${bb(l.a.to)} bb`}`);
   return {
     d, id: `${src.line}|${k}`, kind, acts: pf.acts, freq,
-    say: `Before the flop, ${src.stack || 100} bb stacks. ${done.length ? done.join(", ") : "Everyone before you has folded"}. ${names[pf.seat]} to act.`,
+    say: `Before the flop, ${src.stack || 100} bb stacks. ${done.length ? done.join(", ") : (line.length ? "Everyone before you has folded" : "You are first to act")}. ${names[pf.seat]} to act.`,
     answer(i) {
       const right = grade(d, i).score === 100;
       const mix = preflopMix(pf).mix;
