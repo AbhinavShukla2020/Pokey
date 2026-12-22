@@ -286,7 +286,7 @@ test("bad input gives an error and the engine goes on", () => {
     { op: "equity" }, { op: "equity", a: "", b: "KK" }, { op: "equity", a: "AAA", b: "KK" }, { op: "equity", a: "AA:2", b: "KK" }, { op: "equity", a: [[5000, 1]], b: "KK" },
     { op: "equity", a: "AA", b: "KK", board: "KdKd2c" }, { op: "equity", a: "AA", b: "KK", board: "Kd8" }, { op: "equity", a: "é", b: "KK" },
     { op: "more" }, { op: "node", steps: [] }, { op: "exploit" },
-    { ...solve, board: "Kd8c5h" }, { ...solve, pot: 0 }, { ...solve, ranges: null }, { ...solve, ranges: ["", "KK"] }, { ...solve, ranges: ["AhKh", "AhKh"] },
+    { ...solve, board: "Kd8c" }, { ...solve, pot: 0 }, { ...solve, ranges: null }, { ...solve, ranges: ["", "KK"] }, { ...solve, ranges: ["AhKh", "AhKh"] },
   ];
   for (const q of bad) assert.equal(typeof call(q).error, "string", JSON.stringify(q));
   near(call({ op: "equity", a: "AA", b: "KK" }).equity, 0.82, 0.013, "still works");
@@ -369,4 +369,27 @@ test("odd requests give an error or a sane answer, never a crash", () => {
 test("preflop: chips nobody called are not in the final pot", () => {
   const s = call({ op: "preflop", line: ["a", "c"], stacks: [20, 100] });
   assert.deepEqual([s.over, s.pot, s.seats[0].stack + s.seats[1].stack], [true, 40, 80]);
+});
+
+test("solving: a flop, live, close to a known answer", () => {
+  // AA and air against kings on a board that cannot change much: the values must add up to the pot.
+  const flop = { op: "solve", board: "Kd8c5h", pot: 10, stack: 20, ranges: ["AA,KK,QQ,76s", "JJ,TT,99,AKs,KQs"], rake: "none" };
+  const info = call(flop);
+  assert.ok(info.mb > 0 && info.mb < 300);
+  const r = call({ op: "more", iters: 150, ms: 60000 });
+  assert.ok(r.iters === 150 && r.exploit >= 0 && r.exploit < 0.02, JSON.stringify(r));
+  near(r.ev[0] + r.ev[1], 10, 0.1, "values");
+  const n = call({ op: "node", steps: [] });
+  assert.equal(n.player, 0);
+  assert.deepEqual(n.put, [0, 0]);
+  assert.equal(n.acts[0].t, "x");
+  for (const [, w, f, ev] of n.hands) {
+    assert.ok(w > 0 && f.length === n.acts.length && ev.length === n.acts.length);
+    near(f.reduce((a, b) => a + b, 0), 1, 0.004, "frequencies");
+  }
+  assert.equal(call({ op: "node", steps: [0] }).player, 1);
+  for (const steps of [[0, 0], [0, 0, "2s"], ["2s"], [99], [1e18]]) assert.equal(typeof call({ op: "node", steps }).error, "string", JSON.stringify(steps));
+  assert.equal(typeof call({ op: "exploit" }).error, "string");
+  assert.equal(typeof call({ ...flop, maxMb: 1 }).error, "string");
+  assert.ok(!call(solve).error && !call({ op: "more", iters: 1 }).error, "turns still work afterwards");
 });

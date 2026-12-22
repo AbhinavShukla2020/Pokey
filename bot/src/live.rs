@@ -1083,10 +1083,13 @@ impl LiveSolver {
             let dec = &self.flop.decs[d];
             let nh = self.hands[dec.player].len();
             let na = dec.kids.len();
+            if a >= na {
+                return None;
+            }
             let mut s = vec![0.0; na * nh];
             matching(&self.avg[dec.at..dec.at + na * nh], nh, &mut s);
             self.clean(dec, &mut s);
-            mine[dec.player].iter_mut().zip(s.get(a * nh..)?).for_each(|(r, s)| *r *= s);
+            mine[dec.player].iter_mut().zip(&s[a * nh..]).for_each(|(r, s)| *r *= s);
             let (Kid::Node(k), End::Node(e)) = (n.kids.get(a)?, dec.kids[a].1) else { return None };
             (n, d) = (k, e);
         }
