@@ -1,9 +1,9 @@
 // Custom solver: any two ranges on any turn or river, solved here, and how to beat players who stray.
 import { h, fill, bb, pct, signed, pick } from "./util.js";
-import { COMBOS, className, name, parse, prettyAll } from "./cards.js";
+import { COMBOS, className, name, parse, pretty } from "./cards.js";
 import { SEATS, actColor, actLabel } from "./model.js";
 import { Tree, libraryIndex } from "./tree.js";
-import { card } from "./table.js";
+import { card, tableTop } from "./table.js";
 import { classes, combosIn, postSpec, seg, spread } from "./study-kit.js";
 import { MATCHUPS, editRange, parseRange, presetLine, rangePreview } from "./rangepicker.js";
 import { deckPicker, walk } from "./study-walk.js";
@@ -14,6 +14,9 @@ export const FOES = {
   nit: { label: "Nit", lean: { fold: 0.8, bet: -0.5, raise: -0.5 }, blurb: "folds too much and bets or raises only strong hands" },
   maniac: { label: "Maniac", lean: { fold: -0.4, bet: 1.0, raise: 0.8 }, blurb: "bets and raises far too often" },
 };
+/** Whether tree.js can solve a flop from nothing. The form offers three-card boards once this is true. */
+const FLOPS = false;
+const FEWEST = FLOPS ? 3 : 4;
 const TURN = [0.33, 0.5, 0.75, 1, 1.5];
 const RIVER = [0.33, 0.5, 0.75, 1, 1.3, 2];
 const toRange = (r) => (typeof r === "string" ? parseRange(r).range : r?.length === 169 ? spread(r) : r && Float32Array.from(r)) || null;
@@ -59,8 +62,9 @@ export async function show(el, opt, ctx) {
     w = null;
     opt.solve = false;
     kept = s;
-    const board = h("div.stackv");
-    const ranges = h("div.stackv");
+    ctx.head(null);
+    const felt = h("div.wk-felt.pick");
+    const deck = h("div");
     const warn = h("div", { role: "status" });
     const btn = h("button.btn.main", { type: "button", onclick: () => { opt.steps = []; opt.at = 0; opt.k = null; opt.combo = null; opt.foe = "gto"; solve(); } });
 
@@ -68,17 +72,16 @@ export async function show(el, opt, ctx) {
       const n = s.board.length;
       const empty = s.ranges.findIndex((r) => combosIn(r, s.board) < 0.05);
       const money = s.pot > 0 && s.stacks.every((x) => x > 0);
-      btn.disabled = n < 4 || empty >= 0 || !money || !s.turn.length || !s.river.length;
-      btn.textContent = n === 5 ? "Solve the river" : n === 4 ? "Solve the turn" : "Solve";
+      btn.disabled = n < FEWEST || empty >= 0 || !money || !s.turn.length || !s.river.length;
+      btn.textContent = n === 5 ? "Solve the river" : n === 4 ? "Solve the turn" : n === 3 && FLOPS ? "Solve the flop" : "Solve";
       const say = (...x) => fill(warn, h("div.notice", ...x));
-      if (n === 3) {
-        say(h("p", "Flops cannot be solved from scratch in the browser yet. Add a turn card to solve from there, or use a flop from the library."),
-          h("button.btn.small", { type: "button", onclick: () => openLibrary() }, "Open solved flops"));
-      } else if (n < 4) say(h("p", `Pick ${4 - n} more card${n === 3 ? "" : "s"} for a turn, or ${5 - n} for a river.`));
-      else if (empty >= 0) say(h("p", `${s.names[empty]}'s range has no hands left on this board.`));
+      if (n < FEWEST) {
+        say(h("p", n === 3 ? "Add a turn card to solve from there. Whole flops are in the library." : `Pick ${FEWEST - n} more card${FEWEST - n === 1 ? "" : "s"}.`),
+          n === 3 && h("button.btn.small", { type: "button", onclick: () => openLibrary() }, "Open solved flops"));
+      } else if (empty >= 0) say(h("p", `${s.names[empty]}'s range has no hands left on this board.`));
       else if (!money) say(h("p", "The pot and both stacks must be more than zero."));
       else if (!s.turn.length || !s.river.length) say(h("p", "Choose at least one bet size for each street."));
-      else fill(warn);
+      else fill(warn, h("p.soft.small", ["Up to a minute, since every turn and river is worked out too. You see how close it is as it goes.", "Up to 20 seconds. You see how close it is as it goes.", "A few seconds."][n - 3]));
     };
     const openLibrary = async () => {
       const ix = await libraryIndex().catch(() => []);
@@ -95,40 +98,39 @@ export async function show(el, opt, ctx) {
       drawBoard(false);
       typed.focus();
     });
-    const now = h("div");
-    const tools = h("div.tools");
-    const deck = h("div");
+    const flip = (c) => {
+      if (s.board.includes(c)) s.board = s.board.filter((x) => x !== c);
+      else if (s.board.length < 5) s.board = [...s.board, c];
+      else return;
+      drawBoard();
+    };
     const drawBoard = (write = true) => {
       if (write) typed.value = s.board.map(name).join(" ");
-      fill(now, h("div.board-now", [0, 1, 2, 3, 4].map((i) => (s.board[i] === undefined ? h("span.slot", { "aria-hidden": "true" }) : card(s.board[i])))));
-      fill(tools, typed, s.board.length > 0 && h("button.btn", { type: "button", onclick: () => { s.board = []; drawBoard(); } }, "Clear"),
-        h("button.btn", { type: "button", onclick: () => {
-          const n = s.board.length === 5 ? 5 : 4;
-          s.board = [];
-          while (s.board.length < n) s.board.push(pick(Array.from({ length: 52 }, (_, c) => c).filter((c) => !s.board.includes(c))));
-          drawBoard();
-        } }, "Random"));
-      fill(deck, deckPicker({ on: s.board, onPick: (c) => {
-        if (s.board.includes(c)) s.board = s.board.filter((x) => x !== c);
-        else if (s.board.length < 5) s.board = [...s.board, c];
-        else return;
-        drawBoard();
-      } }));
+      fill(felt, tableTop(), h("div.wk-mid", { style: { "--n": 5 } }, h("div.board", [0, 1, 2, 3, 4].map((i) => (s.board[i] === undefined ? h("span.slot", { "aria-hidden": "true" })
+        : h("button.unpick", { type: "button", "aria-label": `Take ${pretty(s.board[i])} off the board`, onclick: () => flip(s.board[i]) }, card(s.board[i])))))));
+      const y = document.activeElement?.closest?.(".deck") && document.activeElement.getAttribute("aria-label");
+      fill(deck, deckPicker({ on: s.board, onPick: flip }));
+      if (y) deck.querySelector(`[aria-label="${y}"]`)?.focus();
       check();
     };
-    fill(board, h("h3", "Board"), now, deck, tools);
+    const tools = h("div.tools", typed, h("button.btn", { type: "button", onclick: () => { s.board = []; drawBoard(); } }, "Clear"),
+      h("button.btn", { type: "button", onclick: () => {
+        const n = Math.max(FEWEST, s.board.length);
+        s.board = [];
+        while (s.board.length < n) s.board.push(pick(Array.from({ length: 52 }, (_, c) => c).filter((c) => !s.board.includes(c))));
+        drawBoard();
+      } }, "Random"));
+    const ranges = h("div.ranges");
 
     const drawRanges = () => {
-      fill(ranges, h("h3", "Ranges"), s.ranges.map((r, p) => {
+      fill(ranges, s.ranges.map((r, p) => {
         const n = combosIn(r, []);
-        return h("div.range-row", rangePreview(r),
-          h("div", h("strong", s.names[p]), h("div.soft.small", p ? "In position, acts last" : "Out of position, acts first"), h("div.soft.small.num", `${n.toFixed(0)} combos, ${pct(n / 1326, 1)} of hands`)),
-          h("button.btn", { type: "button", onclick: async () => {
-            const x = await editRange({ range: r, title: `${s.names[p]}'s range` });
-            if (!x) return;
-            s.ranges = s.ranges.map((y, i) => (i === p ? x : y));
-            drawRanges();
-          } }, "Edit"));
+        return h("button.range-row", { type: "button", "aria-label": `Edit ${s.names[p]}'s range`, onclick: async () => {
+          const x = await editRange({ range: r, title: `${s.names[p]}'s range` });
+          if (!x) return;
+          s.ranges = s.ranges.map((y, i) => (i === p ? x : y));
+          drawRanges();
+        } }, rangePreview(r), h("span", h("b", s.names[p]), h("span.soft", p ? "Acts last" : "Acts first"), h("span.soft.num", `${pct(n / 1326, 1)} of hands`), h("span.edit", "Edit")));
       }));
       check();
     };
@@ -139,7 +141,7 @@ export async function show(el, opt, ctx) {
       return h("label", h("span", label), i);
     };
     const cash = h("div");
-    const drawCash = () => fill(cash, h("h3", "Money, in big blinds"), h("div.fields", money("Pot", () => s.pot, (x) => (s.pot = x)), [0, 1].map((p) => money(`${s.names[p]} stack`, () => s.stacks[p], (x) => (s.stacks = s.stacks.map((y, i) => (i === p ? x : y)))))));
+    const drawCash = () => fill(cash, h("div.fields", money("Pot, bb", () => s.pot, (x) => (s.pot = x)), [0, 1].map((p) => money(`${s.names[p]} stack`, () => s.stacks[p], (x) => (s.stacks = s.stacks.map((y, i) => (i === p ? x : y)))))));
 
     const sizes = (title, all, key, most) => {
       const box = h("div.wrap", { role: "group", "aria-label": title });
@@ -148,10 +150,13 @@ export async function show(el, opt, ctx) {
         else s[key] = [...s[key].slice(-(most - 1)), x].sort((a, b) => a - b);
         draw();
         check();
+        drawTree();
       } }, pct(x))));
       draw();
       return h("div", h("p.small", title), box);
     };
+    const tree = h("summary");
+    const drawTree = () => fill(tree, h("b", "Bet sizes and rake"), h("span.soft.num", `Turn ${s.turn.map((x) => pct(x)).join(", ") || "none"}. River ${s.river.map((x) => pct(x)).join(", ") || "none"}. ${s.rake ? "Rake 5%" : "No rake"}`));
 
     const from = h("select", { "aria-label": "Start from a preflop spot" }, h("option", { value: "" }, "Start from a preflop spot"), MATCHUPS.map(([t], i) => h("option", { value: String(i) }, t)));
     if (s.preset !== undefined) from.value = String(s.preset);
@@ -164,13 +169,14 @@ export async function show(el, opt, ctx) {
     drawBoard();
     drawRanges();
     drawCash();
-    fill(el, h("div.cols",
-      h("section.setup", h("div.stackv", h("h2", "Set up a turn or river"), from), board, warn),
-      h("section.setup", ranges, cash,
-        h("div.stackv", h("h3", "Bet sizes, as a share of the pot"), sizes("Turn, up to three", TURN, "turn", 3), sizes("River, up to three", RIVER, "river", 3),
-          h("p.soft.small", "Raises are 75% of the pot, plus all-in when the stacks are short enough. More sizes take longer to solve, above all on the turn.")),
-        h("div.stackv", h("h3", "Rake"), seg([[true, "5%, at most 4 bb"], [false, "None"]], s.rake, (v) => (s.rake = v), "Rake")))),
-      h("div.solve-bar", btn));
+    drawTree();
+    fill(el, h("div.setup",
+      h("section.set-board", h("h2", "Board"), felt, deck, tools),
+      h("section.set-rest", h("h2", "Who is playing"), from, ranges, cash,
+        h("details.other", { open: innerWidth > 980 }, tree, h("div.stackv", sizes("Turn bets, as a share of the pot, up to three", TURN, "turn", 3), sizes("River bets, up to three", RIVER, "river", 3),
+          h("p.soft.small", "Raises are 75% of the pot, plus all-in when the stacks are short enough. More sizes take longer to solve."),
+          seg([[true, "Rake 5%, at most 4 bb"], [false, "No rake"]], s.rake, (v) => { s.rake = v; drawTree(); }, "Rake")))),
+      h("div.solve-bar", warn, btn)));
   }
 
   function solve() {
@@ -186,25 +192,25 @@ export async function show(el, opt, ctx) {
     const gto = mk();
     let bent = {};
     const tree = () => (opt.foe === "gto" ? gto : (bent[opt.foe] ??= mk({ ...FOES[opt.foe].lean, foe: 1 - opt.hero })));
-    const box = h("div.study-main");
+    const box = h("div");
     const who = h("div");
     const about = h("p.soft.small");
-    const say = () => fill(about, opt.foe === "gto" ? "Both players play perfectly. Pick a type to see how to adjust." : `${s.names[1 - opt.hero]} ${FOES[opt.foe].blurb}. ${s.names[opt.hero]} plays the best answer, while still allowing a 15% chance that the read is wrong.`);
+    const say = () => fill(about, opt.foe === "gto" ? null : `${s.names[1 - opt.hero]} ${FOES[opt.foe].blurb}. ${s.names[opt.hero]} plays the best answer, while still allowing a 15% chance that the read is wrong.${s.board.length === 3 ? " The adjustment starts on the turn." : ""}`);
     const drawWho = () => fill(who, opt.foe === "gto" ? null : seg([0, 1].map((p) => [p, `You are ${s.names[p]}`]), opt.hero, (v) => {
       opt.hero = v;
       bent = {};
       say();
       w.swap(tree());
     }, "Which player you are"));
-    fill(el,
-      h("div.spot-head", h("p", h("strong", s.title), h("span.soft.num", `, ${prettyAll(s.board)}, pot ${bb(s.pot)}, stacks ${s.stacks[0] === s.stacks[1] ? bb(s.stacks[0]) : s.stacks.map(bb).join(" and ")}`)),
-        h("button.btn.small", { type: "button", onclick: setup }, "Change the spot")),
-      h("div.stackv", h("div.wrap", h("strong", "Opponent"), seg([["gto", "GTO"], ...Object.entries(FOES).map(([k, f]) => [k, f.label])], opt.foe, (v) => {
-        opt.foe = v;
-        say();
-        drawWho();
-        w.swap(tree());
-      }, "Opponent type"), who), about), box);
+    const foes = h("select.foe", { "aria-label": "Opponent" }, [["gto", "vs GTO"], ...Object.entries(FOES).map(([k, f]) => [k, `vs ${f.label.toLowerCase()}`])].map(([k, t]) => h("option", { value: k, selected: k === opt.foe }, t)));
+    foes.addEventListener("change", () => {
+      opt.foe = foes.value;
+      say();
+      drawWho();
+      w.swap(tree());
+    });
+    ctx.head({ title: s.title, back: "Change the spot", onBack: setup, tools: foes });
+    fill(el, h("div.foe-row", about, who), box);
     say();
     drawWho();
     w = walk(box, { tree: tree(), names: s.names, title: s.title, pos: opt, drill: (v) => (s.preset === undefined ? null : postSpec(v, s.names, s.title.split(", ")[1])), facts: [s.rake ? "Rake 5%, at most 4 bb." : "No rake."], extra: (v, st) => (opt.foe === "gto" ? null : compare(gto, v, st)) });
@@ -212,7 +218,7 @@ export async function show(el, opt, ctx) {
 
   /** What changes against this opponent, next to equilibrium. */
   function compare(gto, v, st) {
-    const box = h("div.panel.stackv");
+    const box = h("div.stackv.versus");
     const mine = v.player === opt.hero;
     const foe = FOES[opt.foe].label.toLowerCase();
     const draw = async () => {
