@@ -1,7 +1,7 @@
 /* tutor: a side panel on a computer, a sheet on a phone */
 .tutor{position:fixed;inset:0 0 0 auto;width:min(420px,100vw);z-index:30;background:var(--bg);border-inline-start:1px solid var(--line);display:flex;flex-direction:column;overscroll-behavior:contain}
 .tutor[hidden],.tscrim[hidden],.tutor [hidden]{display:none}
-.tscrim{position:fixed;inset:0;z-index:29;background:#06120dba}
+.tscrim{position:fixed;inset:0;z-index:29;background:#0b0908ba}
 .thead{display:flex;align-items:center;gap:2px;padding:12px 8px 10px 16px;border-bottom:1px solid var(--line)}
 .thead h2{font-size:18px}.tsub{font-size:14px;margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ticon{width:44px;padding:0;flex:none}.ticon[aria-pressed=true]{background:var(--panel)}
@@ -10,7 +10,7 @@
 .say{line-height:1.55}.say.you{align-self:flex-end;max-width:88%;background:var(--tint);border-radius:14px 14px 4px 14px;padding:9px 13px;white-space:pre-wrap;overflow-wrap:break-word}
 .thinking{color:var(--soft);margin:0}.md+.thinking,div:not(:empty)+.thinking{margin-top:8px}
 @media(prefers-reduced-motion:no-preference){.thinking{animation:tpulse 1.6s ease-in-out infinite}@keyframes tpulse{50%{opacity:.5}}}
-.tfacts{font-size:14px;color:var(--soft)}.tfacts summary{cursor:pointer;min-height:28px}.tfacts ul{margin:4px 0 0;padding-inline-start:1.2em}.tfacts li{margin:.3em 0;overflow-wrap:break-word}
+.tfacts{font-size:14px;color:var(--soft)}.tfacts ul{margin:4px 0 0;padding-inline-start:1.2em}.tfacts li{margin:.3em 0;overflow-wrap:break-word}
 .terr{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.terr p{margin:0;flex:1 1 180px}
 .tchips{display:flex;flex-wrap:wrap;gap:6px;padding:4px 16px 10px}
 .tchips .chip-btn{white-space:normal;text-align:start;border-radius:18px;line-height:1.3;padding:6px 13px}

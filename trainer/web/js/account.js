@@ -34,7 +34,7 @@ function form(send, main, ...kids) {
     busy = btn.disabled = false;
     btn.textContent = main.text;
   };
-  return h("form.stackv", { onsubmit, method: "post", style: { "max-width": "440px" } }, kids, err, h("div.wrap", btn, main.cancel && h("button.btn", { type: "button", onclick: main.cancel }, "Cancel")));
+  return h("form.stackv", { onsubmit, method: "post", style: { "max-width": "480px" } }, kids, err, h("div.wrap", btn, main.cancel && h("button.btn", { type: "button", onclick: main.cancel }, "Cancel")));
 }
 
 function signedOut(view) {
@@ -96,9 +96,9 @@ function account(view) {
   } }, "Sync now");
   return [
     h("h2", "Your account"),
-    h("div", h("p", "Signed in as ", h("strong", { style: { "overflow-wrap": "anywhere" } }, user.email)), line, problem),
-    h("div.wrap", now, h("button.btn", { type: "button", onclick: () => view.open("leave") }, "Sign out")),
-    h("div.wrap", h("button.btn", { type: "button", onclick: () => view.open("password") }, "Change password"), h("button.btn", { type: "button", onclick: () => view.open("delete") }, "Delete account")),
+    h("div.acc-who", h("span.acc-mark", { "aria-hidden": "true" }, user.email[0]?.toUpperCase()), h("div", h("p", "Signed in as ", h("strong", { style: { "overflow-wrap": "anywhere" } }, user.email)), line, problem)),
+    h("div.acc-acts", now, h("button.btn", { type: "button", onclick: () => view.open("leave") }, "Sign out"),
+      h("button.btn.quiet", { type: "button", onclick: () => view.open("password") }, "Change password"), h("button.btn.quiet", { type: "button", onclick: () => view.open("delete") }, "Delete account")),
   ];
 }
 
@@ -163,7 +163,7 @@ function elsewhere() {
 
 /** An element that keeps itself up to date for as long as it is on the page. */
 export function accountPanel() {
-  const root = h("section.panel.stackv", { "aria-label": "Account" });
+  const root = h("section.panel.stackv.acc", { "aria-label": "Account" });
   let page = null;
   let shown;
   let placed = false;

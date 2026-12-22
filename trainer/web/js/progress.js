@@ -1,13 +1,14 @@
 // Progress: what the stored answers say, with the most useful finding first, and the coach's report.
 import { h, fill, bb, pct, sum, clamp, markdown, day, uid, ago } from "./util.js";
 import { className, prettyAll } from "./cards.js";
-import { actLabel } from "./model.js";
+import { GRADES, STREETS, actLabel } from "./model.js";
 import { rangeGrid, mixBars, mixFill } from "./grid.js";
-import { cardRow } from "./table.js";
+import { cardRow, card, tableTop } from "./table.js";
+import { motif } from "./motif.js";
 import { settings } from "./settings.js";
 import * as store from "./store.js";
-import { go } from "./app.js";
-import { activity, analyse, analysisFacts, mistakeText, suggestDrills, MIN_TENDENCY } from "./leaks.js";
+import { go, icon } from "./app.js";
+import { activity, analyse, analysisFacts, flatten, mistakeText, suggestDrills, MIN_TENDENCY } from "./leaks.js";
 import { aiReady, ask } from "./ai.js";
 import { RULES, decisionFacts, toolSay, toolsFor } from "./tutor-facts.js";
 import { drillCard, drillHelp, drillsReady, drillTool, liveView, openChats, openTutor, resume } from "./tutor.js";
@@ -29,19 +30,21 @@ const S = (tag, a = {}, ...kids) => {
 
 /**
  * One series over equal steps, as a line or columns.
- * points: [{v, name, tip}], ends: words under the first and last point, mark: {v, name} a reference line.
+ * points: [{v, avg?, name, tip}], ends: words under the first and last point, mark: {v, name} a reference line.
+ * With `avg` the line follows the average and each step is a small dot.
  */
-function chart({ type, points, max, ticks, ends, mark, label, unit }) {
+function chart({ type, points, min = 0, max, ticks, ends, mark, label, unit, high = 176 }) {
   const tip = h("div.ctip", { hidden: true });
-  const box = h("div.chart", { tabindex: 0, role: "img", "aria-label": label });
-  const H = 176;
-  const P = { l: 30, r: 34, t: 12, b: 24 };
+  const box = h("div.chart", { tabindex: 0, role: "img", "aria-label": label, style: { height: high + "px" } });
+  const H = high;
+  const P = { l: 30, r: mark ? 58 : 40, t: 12, b: 24 };
   let W = 0;
   let at = -1;
   let hair;
   const n = points.length;
+  const val = (p) => p.avg ?? p.v;
   const x = (i) => (type === "line" ? P.l + ((W - P.l - P.r) * i) / Math.max(1, n - 1) : P.l + ((W - P.l - P.r) * (i + 0.5)) / n);
-  const y = (v) => H - P.b - ((H - P.t - P.b) * v) / max;
+  const y = (v) => H - P.b - ((H - P.t - P.b) * (v - min)) / (max - min);
   const draw = () => {
     const svg = S("svg", { width: W, height: H, "aria-hidden": "true" });
     for (const t of ticks) {
@@ -56,21 +59,23 @@ function chart({ type, points, max, ticks, ends, mark, label, unit }) {
     });
     hair = S("line", { y1: P.t, y2: H - P.b, class: "hair", visibility: "hidden" });
     if (type === "line") {
-      const d = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(p.v).toFixed(1)}`).join("");
-      svg.append(S("path", { d: `${d}L${x(n - 1)} ${y(0)}L${x(0)} ${y(0)}Z`, class: "wash" }), hair, S("path", { d, class: "line" }));
-      svg.append(S("circle", { r: 5, class: "dot", cx: x(n - 1), cy: y(points[n - 1].v) }));
-      const e = S("text", { x: x(n - 1) + 9, y: y(points[n - 1].v) + 4, class: "endlabel" });
-      e.textContent = points[n - 1].v;
+      const d = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(val(p)).toFixed(1)}`).join("");
+      svg.append(S("path", { d: `${d}L${x(n - 1)} ${y(min)}L${x(0)} ${y(min)}Z`, class: "wash" }), hair);
+      if (points[0].avg !== undefined) points.forEach((p, i) => svg.append(S("circle", { r: 2.5, class: "step", cx: x(i), cy: y(p.v) })));
+      svg.append(S("path", { d, class: "line" }), S("circle", { r: 6, class: "dot", cx: x(n - 1), cy: y(val(points[n - 1])) }));
+      const e = S("text", { x: x(n - 1) + 12, y: y(val(points[n - 1])) + 5, class: "endlabel" });
+      e.textContent = Math.round(val(points[n - 1]));
       svg.append(e);
     } else {
       const w = Math.min(24, (W - P.l - P.r) / n - 2);
       points.forEach((p, i) => {
         if (!p.v) return;
         const [l, t, r] = [x(i) - w / 2, y(p.v), Math.min(4, w / 2, y(0) - y(p.v))];
-        svg.append(S("path", { "data-i": i, class: "col", d: `M${l} ${y(0)}V${t + r}Q${l} ${t} ${l + r} ${t}H${l + w - r}Q${l + w} ${t} ${l + w} ${t + r}V${y(0)}Z` }));
+        svg.append(S("path", { "data-i": i, class: i === n - 1 ? "col last" : "col", d: `M${l} ${y(0)}V${t + r}Q${l} ${t} ${l + r} ${t}H${l + w - r}Q${l + w} ${t} ${l + w} ${t + r}V${y(0)}Z` }));
       });
       if (mark && mark.v <= max) {
-        const e = S("text", { x: W - P.r, y: y(mark.v) - 5, "text-anchor": "end", class: "marklabel" });
+        // The words stand in the margin, level with the line and clear of the columns.
+        const e = S("text", { x: W - P.r + 6, y: y(mark.v) + 4, class: "marklabel" });
         e.textContent = `${mark.name} ${mark.v}`;
         svg.append(S("line", { x1: P.l, x2: W - P.r, y1: y(mark.v), y2: y(mark.v), class: "markline" }), e);
       }
@@ -87,7 +92,7 @@ function chart({ type, points, max, ticks, ends, mark, label, unit }) {
     if (type === "line") hair.setAttribute("x1", x(i)), hair.setAttribute("x2", x(i));
     fill(tip, h("b", `${points[i].v} ${unit}`), h("span", points[i].name), points[i].tip && h("span", points[i].tip));
     tip.style.left = clamp(x(i) - tip.offsetWidth / 2, 0, Math.max(0, W - tip.offsetWidth)) + "px";
-    tip.style.top = Math.max(0, y(points[i].v) - tip.offsetHeight - 12) + "px";
+    tip.style.top = Math.max(0, y(Math.max(points[i].v, val(points[i]))) - tip.offsetHeight - 12) + "px";
   };
   const near = (e) => {
     const px = e.clientX - box.getBoundingClientRect().left;
@@ -108,6 +113,15 @@ function chart({ type, points, max, ticks, ends, mark, label, unit }) {
     if (w && w !== W) (W = w), draw();
   }).observe(box);
   return box;
+}
+
+/** A ring filled to a share of one, with words in the middle. */
+function ring(share, big, small, label) {
+  const C = 2 * Math.PI * 42;
+  const on = clamp(share, 0, 1) * C;
+  return h("span.ring", { role: "img", "aria-label": label },
+    S("svg", { viewBox: "0 0 100 100", "aria-hidden": "true" }, S("circle", { cx: 50, cy: 50, r: 42 }), S("circle", { cx: 50, cy: 50, r: 42, class: "on", "stroke-dasharray": `${on} ${C - on}`, transform: "rotate(-90 50 50)", ...(!share && { visibility: "hidden" }) })),
+    h("span", h("b", big), small && h("small", small)));
 }
 
 const table = (heads, rows) => h("details.nums", h("summary", "Show the numbers"), h("div.scroll", h("table", h("tr", heads.map((t) => h("th", t))), rows.map((r) => h("tr", r.map((c) => h("td", c)))))));
@@ -221,13 +235,35 @@ function factsOf(m) {
 
 /* ---------- the screen ---------- */
 
+const mean = (l) => sum(l) / (l.length || 1);
+const WIDE = () => innerWidth > 760;
+
+/**
+ * Is the player getting better? The latest hands against everything before them, and whether
+ * the gap is more than chance would make between two samples of this size.
+ */
+function verdict(all, late) {
+  const now = all.slice(-late).map((x) => x.score);
+  const old = all.slice(0, -late).map((x) => x.score);
+  if (old.length < 30) return { say: "Your first hands", more: "Keep going: the line needs more hands before it says anything about direction." };
+  const [a, b] = [mean(now), mean(old)];
+  const spread = (l, m) => mean(l.map((x) => (x - m) ** 2)) / l.length;
+  const luck = 1.64 * Math.sqrt(spread(now, a) + spread(old, b));
+  const by = Math.round(Math.abs(a - b));
+  const nums = `Your last ${now.length} hands score ${Math.round(a)}, everything before them ${Math.round(b)}.`;
+  if (Math.abs(a - b) > luck && by >= 2) return a > b ? { say: "You are improving", more: nums } : { say: "You have slipped lately", more: nums };
+  return { say: "Holding steady", more: nums + (by ? " A gap that small can be chance." : "") };
+}
+
 export async function show(el) {
   let gone = false;
   let sig = "";
-  let tab = "byDrill";
   let openHand = null;
+  let allMisses = false;
+  let allDrills = false;
   let picked = null;
   let a = null;
+  let all = []; // every answer, oldest first
   let why = null; // why Claude cannot be asked, once known
   let drills = null;
   const body = h("div.prog");
@@ -235,62 +271,141 @@ export async function show(el) {
   const makes = h("section.makes");
   fill(el, h("div.head", h("h1", "Progress"), h("button.btn.small", { type: "button", onclick: () => openChats() }, "Past chats")), body);
 
-  const playable = (id) => {
-    if (!id || !drills) return false;
+  const known = (id) => {
     try {
-      const d = drills.drill?.(id);
-      return !!d && d.available !== false;
+      return (id && drills?.drill?.(id)) || null;
     } catch {
-      return false;
+      return null;
     }
   };
+  const playable = (id) => {
+    const d = known(id);
+    return !!d && d.available !== false;
+  };
   const practise = (id, name, main) => playable(id) && h(main ? "button.btn.main" : "button.btn.small", { type: "button", "aria-label": "Practise " + name, onclick: () => go("practice", { drill: id }) }, main ? "Practise this" : "Practise");
+  /** A small drawing of the spot: the drill's own, or one of the street. */
+  const picture = (id, street) => motif(known(id) || { id, street });
 
   /** The leak did not come from a drill that can be played now, so one is made to fit. */
-  const madeFor = (leak) => drills && h("button.btn.main", {
-    type: "button",
+  const madeFor = (leak, main = true) => drills && h(main ? "button.btn.main" : "button.btn.small", {
+    type: "button", ...(!main && { "aria-label": "Practise " + leak.title }),
     onclick: async () => {
       const [spec] = await checked(suggestDrills({ ...a, leaks: [leak], byStreet: [], byPosition: [] }));
       go("practice", spec && { spec });
     },
-  }, "Practise this");
+  }, main ? "Practise this" : "Practise");
 
-  function finding() {
+  /* am I improving */
+
+  function lead() {
+    const t = a.trend;
+    const lost = a.evHands >= 5 && h("p.pg-lost", h("b", `${(a.evLost / a.evHands).toFixed(2)} bb`), " lost per hand after the flop");
+    if (t.length < 2 || a.hands < ENOUGH) {
+      const slots = Math.max(ENOUGH, a.hands);
+      return h("div.pg-lead", tableTop(),
+        h("div.pg-top", h("div", h("h2", "Your first hands"), h("p", `${a.hands} of ${slots} played. ${a.hands < ENOUGH ? `The line starts after ${ENOUGH}.` : "A few more and the line starts."}`)), h("p.pg-big", h("b", String(a.score)), h("span", "of 100"))),
+        h("div.pg-first", { role: "img", "aria-label": `Your ${a.hands} hands so far, taller is better.` }, Array.from({ length: slots }, (_, i) => h("i", { class: all[i] ? "on" : "", style: all[i] && { "--v": pct(Math.max(0.12, all[i].score / 100)) } }))),
+        h("p.pg-note", "Each bar is one hand. Full height is how the solver plays it."));
+    }
+    const span = Math.min(3, Math.ceil(t.length / 2));
+    const avg = t.map((_, i) => {
+      const l = t.slice(Math.max(0, i - span + 1), i + 1);
+      return sum(l.map((p) => p.score * p.n)) / sum(l.map((p) => p.n));
+    });
+    const late = sum(t.slice(-span).map((p) => p.n));
+    const v = verdict(all, late);
+    const pts = t.map((p, i) => ({ v: p.score, avg: avg[i], name: `Hands ${p.end - p.n + 1} to ${p.end}`, tip: date(p.t) + (p.evHands ? `, ${(p.evLost / p.evHands).toFixed(2)} bb lost per hand` : "") }));
+    const min = clamp(Math.floor((Math.min(...t.map((p) => p.score)) - 6) / 20) * 20, 0, 60);
+    return h("div.pg-lead", tableTop(),
+      h("div.pg-top", h("div", h("h2", v.say), h("p", v.more)), h("p.pg-big", h("b", String(Math.round(avg.at(-1)))), h("span", "of 100"))),
+      chart({ type: "line", points: pts, min, max: 100, ticks: Array.from({ length: (100 - min) / 20 + 1 }, (_, i) => min + i * 20), ends: [date(t[0].from), date(t.at(-1).t)], unit: "of 100", high: WIDE() ? 236 : 190, label: `Score over time, from ${t[0].score} to ${t.at(-1).score} out of 100. Use the arrow keys to read each point.` }),
+      h("div.pg-foot", h("p.pg-note", `100 is how the solver plays. Dots are ${t[0].n} hands each, the line is their average over ${count(late, "hand")}.`), lost));
+  }
+
+  /* what costs me most, what do I do next */
+
+  function leak() {
     const top = a.leaks[0];
-    const r = a.recent;
-    const moved = r && Math.abs(r.score - r.before) >= 4 ? `Your last ${r.n} hands score ${r.score}, ${r.score > r.before ? "up" : "down"} from ${r.before} before that.` : "";
-    const title = top ? top.title : a.hands < ENOUGH ? "A first look" : "No clear leak so far";
-    const detail = top ? top.detail : a.hands < ENOUGH ? `${count(a.hands, "hand")} played. After about ${ENOUGH} the first patterns can show up here.` : `Nothing stands out from ${count(a.hands, "hand")}. Keep the weakest drills below in rotation and play harder spots.`;
+    const title = top ? top.title : a.hands < ENOUGH ? "Too early to tell" : "No clear leak so far";
+    const detail = top ? top.detail : a.hands < ENOUGH ? `The first patterns can show up after about ${ENOUGH} hands. ${count(ENOUGH - a.hands, "hand")} to go.` : `Nothing stands out from ${count(a.hands, "hand")}. Keep your weakest drills in rotation and play harder spots.`;
     const talk = () => {
       const ctx = opened.get(top.id + a.hands) || { kind: "topic", title: top.title, facts: [`The app found this leak in the player's practice: ${top.title}. ${top.detail}`, ...analysisFacts(a)], opener: "Why is this costing me, and how do I fix it?" };
       opened.set(top.id + a.hands, ctx);
       openTutor(ctx);
     };
-    return h("section.find",
-      h("div", top && h("p.soft", "Your biggest leak right now"), h("h2.big", title), h("p", detail), moved && h("p.soft", moved),
-        h("div.wrap", top ? practise(top.drill, top.title, true) || madeFor(top) : h("button.btn.main", { type: "button", onclick: () => go("practice") }, "Practise"), top && h("button.btn", { type: "button", onclick: talk }, "Talk it through"))),
-      h("dl.figs",
-        h("div", h("dt", "Score"), h("dd", String(a.score), h("small", " of 100"))),
-        h("div", h("dt", "Hands"), h("dd", a.hands.toLocaleString("en"))),
-        a.evHands >= 5 && h("div", h("dt", "Lost per hand after the flop"), h("dd", (a.evLost / a.evHands).toFixed(2), h("small", " bb")))));
+    return h("div.pg-leak",
+      h("div.pg-leaktop", top && picture(top.drill, top.focus?.street), h("p.soft", "What costs you most")),
+      h("h2", title), h("p", detail),
+      h("div.wrap", top ? practise(top.drill, top.title, true) || madeFor(top) : h("button.btn.main", { type: "button", onclick: () => go("practice") }, "Practise"), top && h("button.btn", { type: "button", onclick: talk }, "Talk it through")));
+  }
+
+  function today(act) {
+    const goal = Math.max(1, +settings().dailyGoal || 30);
+    const n = act.today;
+    const run = act.streak > 1 ? ` ${act.streak} days in a row.` : "";
+    return h("div.pg-today", ring(n / goal, String(n), null, `${n} of ${goal} hands today`),
+      h("div", h("h3", n >= goal ? "Goal reached today" : "Today"), h("p.soft", (n >= goal ? `${count(n, "hand")}, your goal is ${goal}.` : `${n} of ${goal} hands, ${goal - n} to go.`) + run)));
   }
 
   function others() {
-    const rest = a.leaks.slice(1, 5);
-    return rest.length > 0 && h("section", h("h2", "Also worth fixing"), h("ul.rows", rest.map((l) => h("li", h("div.grow", h("b", l.title), h("p.soft", l.detail)), practise(l.drill, l.title)))));
+    const rest = a.leaks.slice(1, 4);
+    return rest.length > 0 && h("section", h("h2", "Also worth fixing"), h("ul.pg-tiles", { class: "k" + rest.length }, rest.map((l) => h("li.pg-tile",
+      picture(l.drill, l.focus?.street), h("div", h("b", l.title), h("p.soft", l.detail)), practise(l.drill, l.title) || madeFor(l, false)))));
   }
 
-  function trend() {
-    const t = a.trend;
-    if (t.length < 2) return h("section", h("h2", "Score over time"), h("p.soft", "The line starts after about 20 hands."));
-    const pts = t.map((p, i) => ({ v: p.score, name: `Hands ${p.end - p.n + 1} to ${p.end}`, tip: date(p.t) + (p.evHands ? `, ${(p.evLost / p.evHands).toFixed(2)} bb lost per hand` : ""), i }));
-    return h("section", h("h2", "Score over time"), h("p.soft", `Average of each ${t[0].n} hands. 100 is how the solver plays.`),
-      chart({ type: "line", points: pts, max: 100, ticks: [0, 50, 100], ends: [date(t[0].from), date(t.at(-1).t)], unit: "of 100", label: `Score over time, from ${t[0].score} to ${t.at(-1).score} out of 100. Use the arrow keys to read each point.` }),
-      table(["Hands", "Until", "Score", "bb lost per hand"], t.map((p) => [`${p.end - p.n + 1} to ${p.end}`, date(p.t), p.score, p.evHands ? (p.evLost / p.evHands).toFixed(2) : "none"])));
+  /* street by street */
+
+  /** The slip made most often on a street, in words. */
+  function slip(s) {
+    const n = {};
+    const bad = all.filter((x) => x.s === s && x.lost > 0).slice(-150);
+    for (const x of bad) {
+      const best = x.x[x.f.indexOf(Math.max(...x.f))].t;
+      const kind = { f: "fold", x: "check", c: "call", b: "bet", r: "raise" };
+      const did = kind[x.x[x.a].t];
+      const k = did === kind[best] ? `the wrong ${did === "raise" ? "raise" : "bet"} size` : `a ${did} where the solver would ${kind[best]}`;
+      n[k] = (n[k] || 0) + 1;
+    }
+    const [k, v] = Object.entries(n).sort((x, y) => y[1] - x[1])[0] || [];
+    return v >= 5 && v / bad.length >= 0.35 ? `Usual slip: ${k}.` : "";
+  }
+  /** Something to play on this street: the weakest drill there, or any. */
+  function drillOn(s) {
+    const mine = a.byDrill.find((x) => known(x.id)?.street === s && playable(x.id));
+    return mine?.id || drills?.DRILLS?.find((d) => d.street === s && d.available !== false)?.id || null;
+  }
+  function streets() {
+    const by = new Map(a.byStreet.map((x) => [x.id, x]));
+    const enough = a.byStreet.filter((x) => x.n >= 10);
+    const low = enough.length > 1 && [...enough].sort((x, y) => x.score - y.score)[0];
+    return h("section", h("h2", "Street by street"), h("ul.pg-streets", [1, 2, 3, 0].map((s) => {
+      const x = by.get(s);
+      const id = drillOn(s);
+      return h("li", { class: s ? "" : "pre" },
+        ring(x ? x.score / 100 : 0, x ? String(x.score) : "\u2013", null, x ? `${STREETS[s]} score ${x.score} out of 100` : `${STREETS[s]} not played yet`),
+        h("div.pg-st", h("h3", STREETS[s], low?.id === s && h("span.tag", "Weakest")),
+          x ? h("p.soft", count(x.n, "hand") + (x.evHands >= 5 ? `, ${(x.evLost / x.evHands).toFixed(2)} bb lost in each` : "") + (x.n < 20 ? ", few so far" : "") + ".") : h("p.soft", "Not played yet."),
+          x && h("p", slip(s))),
+        id && h("button.btn.small", { type: "button", "aria-label": `Practise the ${STREETS[s].toLowerCase()}`, onclick: () => go("practice", { drill: id }) }, x ? "Practise" : "Start"));
+    })));
   }
 
-  function habit() {
-    const act = activity(store.all("sessions"), day);
+  /* seats: scores where they are earned */
+
+  function seats() {
+    const have = new Map(a.byPosition.map((x) => [x.name, x]));
+    const order = ["SB", "BB", "UTG", "UTG1", "UTG+1", "LJ", "HJ", "CO", "BTN"].filter((n) => have.has(n) || ["SB", "BB", "UTG", "HJ", "CO", "BTN"].includes(n));
+    const low = a.byPosition.filter((x) => x.n >= 12)[0];
+    return h("section", h("h2", "Seat by seat"), h("p.soft", low ? `${low.name} is your weakest seat${low.evHands >= 5 ? `, at ${(low.evLost / low.evHands).toFixed(2)} bb lost per hand after the flop` : ""}.` : "Scores appear as you play from each seat."),
+      h("div.pg-table", tableTop(), order.map((n, i) => {
+        const x = have.get(n);
+        const w = ((i + 1.5) / order.length) * 2 * Math.PI + Math.PI / 2; // the blinds sit left of the bottom, the button right of it
+        return h("div.pg-seat", { class: `${low?.name === n ? "low" : ""} ${x ? "" : "none"}`, style: { left: 50 + 39 * Math.cos(w) + "%", top: 50 + 36 * Math.sin(w) + "%" } },
+          h("span", n, n === "BTN" && h("span.button", { title: "Dealer button" }, "D")), h("b", x ? String(x.score) : "\u2013"), h("small", x ? count(x.n, "hand") : "not yet"));
+      }), h("p", "Score out of 100")));
+  }
+
+  function habit(act) {
     const goal = settings().dailyGoal;
     const days = Array.from({ length: 28 }, (_, i) => {
       const t = new Date();
@@ -299,32 +414,33 @@ export async function show(el) {
     });
     const most = Math.max(...days.map((d) => d.v), goal || 0, 10);
     const step = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2500].find((s) => s * 2 >= most) || most;
-    return h("section", h("h2", act.streak > 1 ? `${act.streak} days in a row` : "Practice days"),
-      h("p.soft", act.today ? `${count(act.today, "hand")} today${goal ? act.today >= goal ? ", goal reached" : `, ${goal - act.today} to go` : ""}.` : act.streak ? "Nothing played today yet. One hand keeps the run going." : "Nothing played today yet."),
-      chart({ type: "bars", points: days, max: step * 2, ticks: [0, step, step * 2], ends: [date(Date.now() - 27 * 864e5), "Today"], unit: "hands", mark: goal ? { v: goal, name: "Daily goal" } : null, label: `Hands practised on each of the last 28 days, ${sum(days.map((d) => d.v))} in all. Use the arrow keys to read each day.` }),
+    return h("section", h("h2", "Practice days"),
+      h("p.soft", `${count(days.filter((d) => d.v).length, "day")} of the last 28, ${count(sum(days.map((d) => d.v)), "hand")}.`),
+      chart({ type: "bars", points: days, max: step * 2, ticks: [0, step, step * 2], ends: [date(Date.now() - 27 * 864e5), "Today"], unit: "hands", high: WIDE() ? 236 : 176, mark: goal ? { v: goal, name: "Goal" } : null, label: `Hands practised on each of the last 28 days, ${sum(days.map((d) => d.v))} in all. Your daily goal is ${goal}. Use the arrow keys to read each day.` }),
       table(["Day", "Hands"], days.filter((d) => d.v).reverse().map((d) => [d.name, d.v])));
   }
 
   function results() {
     const box = h("section");
     const draw = () => {
-      const list = a[tab];
-      fill(box, h("div.head", h("h2", "Results"), h("div.seg", { role: "group", "aria-label": "Group results by" }, [["byDrill", "Drill"], ["byPosition", "Position"], ["byStreet", "Street"]].map(([k, t]) => h("button", { type: "button", "aria-pressed": String(tab === k), onclick: () => ((tab = k), draw()) }, t)))),
-        h("ul.res", list.map((x) => h("li",
-          h("b.resname", x.name),
-          h("span.meter", { role: "img", "aria-label": `Score ${x.score} out of 100` }, h("i", { style: { width: x.score + "%" } })),
-          h("span.num", String(x.score)),
-          h("small.soft", count(x.n, "hand") + (x.evHands >= 5 ? `, ${(x.evLost / x.evHands).toFixed(2)} bb lost per hand` : "") + (x.n < 20 ? ", few so far" : "")),
-          tab === "byDrill" && practise(x.id, x.name)))));
+      const max = allDrills ? 99 : WIDE() ? 9 : 5;
+      fill(box, h("h2", "Every drill you have played"), h("p.soft", "Weakest first. Tap one to play it."),
+        h("ul.pg-drills", a.byDrill.slice(0, max).map((x) => {
+          const inside = [picture(x.id, all.find((y) => y.d === x.id)?.s), h("span", h("b", x.name), h("small", count(x.n, "hand") + (x.evHands >= 5 ? `, ${(x.evLost / x.evHands).toFixed(2)} bb lost in each` : "") + (x.n < 20 ? ", few so far" : ""))),
+            ring(x.score / 100, String(x.score), null, `Score ${x.score} out of 100`)];
+          return h("li", playable(x.id) ? h("button.pg-drill", { type: "button", onclick: () => go("practice", { drill: x.id }) }, inside) : h("div.pg-drill", inside));
+        })),
+        a.byDrill.length > max && h("button.btn", { type: "button", onclick: () => ((allDrills = true), draw()) }, `Show all ${a.byDrill.length}`));
     };
     draw();
     return box;
   }
 
   function tendencies() {
-    const word = (p, k) => ({ fold: "Fold", check: "Check", call: "Call", raise: p === "first" ? "Bet" : p === "facing" ? "Raise" : "Raise" })[k];
+    const word = (p, k) => ({ fold: "Fold", check: "Check", call: "Call", raise: p === "first" ? "Bet" : "Raise" })[k];
     const color = { fold: "var(--fold)", check: "var(--call)", call: "var(--call)", raise: "var(--bet2)" };
-    const list = a.tendencies.filter((t) => t.n >= 10);
+    // After the flop comes first: that is where the big pots are.
+    const list = a.tendencies.filter((t) => t.n >= 10).sort((p, q) => (p.id === "pre") - (q.id === "pre"));
     return list.length > 0 && h("section", h("h2", "You and the solver"), h("p.soft", "The bar is how often you do it, the line is how often the solver would with the same hands."),
       list.map((t) => h("div.tend", h("h3", t.label),
         t.rows.map((r) => h("div.tendrow", { title: `You ${pct(r.you)}, solver ${pct(r.solver)}` }, h("span", word(t.id, r.kind)),
@@ -347,51 +463,58 @@ export async function show(el) {
       return wrongs(e) ? `${className(k)}: ${wrongs(e)} of ${count(e.n, "hand")} played wrong. You ${words(e)} when the solver would not.` : `${className(k)}: ${count(e.n, "hand")}, all fine.`;
     };
     const worst = keys.filter((k) => wrongs(p[k])).sort((x, y) => p[y].lost - p[x].lost).slice(0, 5);
-    const line = h("p", { role: "status" });
-    const write = () => fill(line, picked !== null ? say(picked) : worst.length ? `Costliest so far: ${worst.map((k) => className(+k)).join(", ")}. Tap a hand for details.` : "Every hand you have played so far was fine. Tap a hand for details.");
+    const line = h("p.pg-cell", { role: "status" });
+    const grid = h("div");
+    const paint = () => fill(grid, rangeGrid({
+      label: "Starting hands you misplay", picked, onPick: pickHand,
+      cells(k) {
+        const e = p[k];
+        if (!e) return null;
+        const w = wrongs(e);
+        if (!w) return { fill: "#443c35", weight: 1, title: `${count(e.n, "hand")}, all fine` };
+        return { fill: mixFill([e.wrong.fold / w, e.wrong.call / w, 0, e.wrong.raise / w], acts), weight: Math.max(0.15, w / e.n), title: `${w} of ${e.n} wrong: ${words(e)}` };
+      },
+    }));
+    const write = () => fill(line, picked !== null ? say(picked) : worst.length ? "Tap a hand to see how you played it." : "Every hand you have played so far was fine. Tap a hand for details.");
+    const pickHand = (k) => ((picked = k), write());
     write();
-    return h("section", h("h2", "Starting hands you misplay"),
-      h("div.keys", [["var(--fold)", "Folded"], ["var(--call)", "Called or checked"], ["var(--bet2)", "Raised"], ["var(--tint)", "Played right"]].map(([c, t]) => h("span", h("i", { style: { background: c } }), t))),
+    paint();
+    return h("section", h("h2", "Starting hands you misplay"), h("div.pg-map", grid, h("div",
       h("p.soft", "Colour shows what you did when it was wrong. A fuller cell means it was wrong more often."),
-      rangeGrid({
-        label: "Starting hands you misplay", picked,
-        onPick: (k) => ((picked = k), write()),
-        cells(k) {
-          const e = p[k];
-          if (!e) return null;
-          const w = wrongs(e);
-          if (!w) return { fill: "var(--tint)", weight: 1, title: `${count(e.n, "hand")}, all fine` };
-          return { fill: mixFill([e.wrong.fold / w, e.wrong.call / w, 0, e.wrong.raise / w], acts), weight: Math.max(0.15, w / e.n), title: `${w} of ${e.n} wrong: ${words(e)}` };
-        },
-      }), line);
+      h("div.keys", [["var(--fold)", "Folded"], ["var(--call)", "Called or checked"], ["var(--bet2)", "Raised"], ["#443c35", "Played right"]].map(([c, t]) => h("span", h("i", { style: { background: c } }), t))),
+      line,
+      worst.length > 0 && h("div.pg-worst", h("h3", "Costliest so far"), worst.map((k) => h("button", { type: "button", onclick: () => (pickHand(+k), paint()) }, h("b", className(+k)), h("span", `${wrongs(p[k])} of ${p[k].n} wrong`)))))));
   }
 
   function mistakes() {
     if (!a.mistakes.length) return false;
-    const list = h("ul.miss");
-    const draw = () => fill(list, a.mistakes.slice(0, 8).map((m) => {
-      const id = m.t + m.k;
-      const best = m.f.indexOf(Math.max(...m.f));
-      const pot = m.s ? m.pot : undefined;
-      const low = (i) => actLabel(m.x[i], { pot }).toLowerCase();
-      const on = openHand === id;
-      return h("li", h("button.missrow", { type: "button", "aria-expanded": String(on), onclick: () => ((openHand = on ? null : id), draw()) },
-        m.c?.length === 2 && cardRow(m.c, { small: true }),
-        h("span.grow", h("b", m.n || "A hand"), h("small.soft", `You chose ${low(m.a)}, the solver ${low(best)}`)),
-        h("span.num.soft", m.l ? `${bb(m.l)} bb` : ago(m.t))),
-      on && h("div.missmore",
-        m.b?.length > 0 && h("div.wrap", h("span.soft", "Board"), cardRow(m.b, { small: true })),
-        mixBars(m.x, m.f.map((x) => x / 100), { ev: m.e, pot, chosen: m.a }),
-        h("p.soft", h("small", `${m.p ? `You were in ${m.p}. ` : ""}Your choice is highlighted. Played ${ago(m.t)}.`)),
-        h("div.wrap", h("button.btn.small.main", { type: "button", onclick: (e) => { const b = e.currentTarget; b.disabled = true; askAbout(m).finally(() => (b.disabled = false)); } }, "Ask about this hand"), practise(m.d, m.n || "this spot"))));
-    }));
+    const box = h("section.pg-miss");
+    const draw = () => {
+      const max = allMisses ? 10 : WIDE() ? 6 : 4;
+      fill(box, h("h2", "Costliest recent mistakes"), h("p.soft", "Tap a hand to see what the solver does with it."), h("ul.miss", a.mistakes.slice(0, max).map((m) => {
+        const id = m.t + m.k;
+        const best = m.f.indexOf(Math.max(...m.f));
+        const pot = m.s ? m.pot : undefined;
+        const low = (i) => actLabel(m.x[i], { pot }).toLowerCase();
+        const on = openHand === id;
+        return h("li", { class: on ? "open" : "" }, h("button.missrow", { type: "button", "aria-expanded": String(on), onclick: () => ((openHand = on ? null : id), draw(), box.querySelector(on ? ".missrow" : ".open .missrow")?.focus({ preventScroll: true })) },
+          m.c?.length === 2 && cardRow(m.c, { small: true }),
+          h("span.grow", h("b", m.n || "A hand"), h("small.soft", `You chose ${low(m.a)}, the solver ${low(best)}`)),
+          h("span.misscost", h("b.bad", m.l ? `${bb(m.l)} bb` : GRADES[m.g].label), h("small.soft", ago(m.t)))),
+        on && h("div.missmore",
+          m.b?.length > 0 && h("div.wrap", h("span.soft", "Board"), cardRow(m.b, { small: true })),
+          mixBars(m.x, m.f.map((x) => x / 100), { ev: m.e, pot, chosen: m.a }),
+          h("p.soft", h("small", `${m.p ? `You were in ${m.p}. ` : ""}Your choice is highlighted.`)),
+          h("div.wrap", h("button.btn.small.main", { type: "button", onclick: (e) => { const b = e.currentTarget; b.disabled = true; askAbout(m).finally(() => (b.disabled = false)); } }, "Ask about this hand"), practise(m.d, m.n || "this spot"))));
+      })), a.mistakes.length > max && h("button.btn", { type: "button", onclick: () => ((allMisses = true), draw()) }, `Show ${a.mistakes.length - max} more`));
+    };
     draw();
-    return h("section", h("h2", "Costliest recent mistakes"), h("p.soft", "Tap a hand to see what the solver does with it."), list);
+    return box;
   }
 
   function chatList() {
     const l = store.all("chats").filter((c) => c.turns?.length).sort((x, y) => y.at - x.at).slice(0, 4);
-    return l.length > 0 && h("section", h("h2", "Recent chats"), h("ul.rows", l.map((c) => h("li", h("button.btn.quiet.chatlink", { type: "button", onclick: () => resume(c.id) }, h("span", c.title), h("small.soft", ago(c.at)))))));
+    return l.length > 0 && h("section", h("h2", "Recent chats"), h("ul.pg-chats", l.map((c) => h("li", h("button", { type: "button", onclick: () => resume(c.id) }, h("span", c.title), h("small.soft", ago(c.at)))))));
   }
 
   /* the coach */
@@ -409,29 +532,50 @@ export async function show(el) {
     const e = job?.kind === kind && !job.live && job.error;
     return e && h("div.stackv", job.text && markdown(job.text), h("div.terr", h("p.soft", { role: "status" }, e.message), e.retry && h("button.btn.small", { type: "button", onclick: () => work(kind, a) }, "Try again")));
   };
+  /** The report as a page. The plan's days are numbered from the day it was written, so today can be marked. */
+  function page(r, now) {
+    const el = markdown(r.text);
+    const plan = [...el.querySelectorAll("h4")].find((x) => /\b(7|seven) days/i.test(x.textContent));
+    const list = plan?.nextElementSibling;
+    if (list && /^[ou]l$/.test(list.localName)) {
+      list.classList.add("pg-week");
+      const at = Math.round((new Date(day()) - new Date(day(r.start))) / 864e5);
+      [...list.children].forEach((li, i) => {
+        // Some plans say "Day 1:" themselves.
+        const t = li.firstChild;
+        const n = li.textContent.match(/^\s*Day \d+\s*[:.]?\s*/i)?.[0];
+        if (n && t?.nodeType === 3 && t.data.length >= n.length) t.data = t.data.slice(n.length);
+        else if (n && t?.localName === "strong" && t.textContent.trim().length <= n.trim().length + 1) t.remove();
+        li.prepend(h("b", now && i === at ? "Today" : `Day ${i + 1}`));
+        if (now && i === at) li.classList.add("now");
+      });
+    }
+    return el;
+  }
 
   let coachSig = "";
   function drawCoach() {
     if (gone || !a?.hands) return;
-    const all = reports();
-    const r = all[0];
+    const list = reports();
+    const r = list[0];
     const busy = !!job?.live;
     if (busy && viewOf === job.live) return view.update(); // only the words have grown
-    const now = JSON.stringify([busy, job?.kind, job?.error, r?.id, all.length, a.hands, why, fresh?.specs, !!drills]);
+    const now = JSON.stringify([busy, job?.kind, job?.error, r?.id, list.length, a.hands, why, fresh?.specs, !!drills]);
     if (now === coachSig) return;
     coachSig = now;
     const since = r ? a.hands - r.hands : 0;
     const w = writing("report");
     const start = (label, main) => h(main ? "button.btn.main" : "button.btn", { type: "button", disabled: busy, onclick: () => work("report", a) }, label);
     const need = ENOUGH - a.hands;
-    fill(coach, h("h2", "Coach report"),
+    fill(coach, h("div.pg-sheet", h("div.pg-sheettop", h("div", h("h2", "Coach report"),
+      !w && r && h("p.soft", `Written ${ago(r.start)}, after ${count(r.hands, "hand")}.${since > 0 ? ` You have played ${since} more since.` : ""}`)), !w && r && since >= AGAIN && !why && start("Write a new report")),
       w || trouble("report"),
-      !w && r && h("div", h("p.soft", `Written ${ago(r.start)}, after ${count(r.hands, "hand")}.${since > 0 ? ` You have played ${since} more since.` : ""}`), since >= AGAIN && !why && h("p", start("Write a new report", true)), markdown(r.text), r.other && h("p.soft", h("small", "Another Claude model wrote this one, not Opus 5.6.")),
-        r.drills?.length > 0 && h("div.cardset", r.drills.map((s) => drillCard(s, "coach")))),
-      !w && !r && !job?.error && h("p", need > 0 ? `Play ${count(need, "more hand")} and Claude can write your first report: what costs you most, and a plan for the next seven days.` : "Claude reads all your results and writes what costs you most, how to fix it, and a plan for the next seven days with drills made for you."),
+      !w && r && page(r, true), !w && r?.other && h("p.soft", h("small", "Another Claude model wrote this one, not Opus 5.6.")),
+      !w && !r && !job?.error && h("p.pg-ask", need > 0 ? `Play ${count(need, "more hand")} and Claude can write your first report: what costs you most, and a plan for the next seven days.` : "Claude reads all your results and writes what costs you most, how to fix it, and a plan for the next seven days with drills made for you."),
       !w && !r && need <= 0 && !why && !job?.error?.retry && h("div.wrap", start("Write my report", true)),
-      why && h("p.soft", why),
-      all.length > 1 && h("details", h("summary", "Earlier reports"), all.slice(1, 11).map((x) => h("details.old", h("summary", `${date(x.start)}, after ${count(x.hands, "hand")}`), markdown(x.text)))));
+      why && h("p.soft", why)),
+    !w && r?.drills?.length > 0 && h("div.cardset", r.drills.map((s) => drillCard(s, "coach"))),
+    list.length > 1 && h("details", h("summary", "Earlier reports"), list.slice(1, 11).map((x) => h("details.old", h("summary", `${date(x.start)}, after ${count(x.hands, "hand")}`), page(x)))));
 
     const d = writing("drills");
     fill(makes, h("h2", "Drills made for you"),
@@ -450,24 +594,49 @@ export async function show(el) {
       }, fresh ? "Make me more" : "Make me new drills")));
   }
 
+  /** Nothing played yet: what will be here, and three ways to begin. */
+  function empty() {
+    const begin = (s, name, text) => {
+      const id = drills?.DRILLS?.find((d) => d.street === s && d.available !== false)?.id;
+      return h("li", h("button.pg-drill", { type: "button", onclick: () => go("practice", id && { drill: id }) }, motif({ street: s }), h("span", h("b", name), h("small", text)), icon("M9 5l7 7-7 7")));
+    };
+    const will = (d, t, x) => h("li", icon(d), h("div", h("b", t), h("p.soft", x)));
+    return h("div.empty",
+      h("div.pg-hello", tableTop(), h("span.cards.mine", { "aria-hidden": "true" }, card(46), card(37)),
+        h("div", h("h2", "Your results start with the first hand"), h("p", "Every decision you practise is graded against the solver and kept here."),
+          h("button.btn.main", { type: "button", onclick: () => go("practice") }, "Play your first hands"))),
+      h("section", h("h2", "What this page will tell you"), h("ul.pg-will",
+        will("progress", "If you are improving", `Your score against the solver, as a line, after ${ENOUGH} hands.`),
+        will("leak", "What costs you most", "The habit that loses the most, with a drill for it."),
+        will("learn", "What to do next", "A report from the coach, with a plan for seven days."))),
+      h("section", h("h2", "Or start with one street"), h("ul.pg-drills", begin(1, "Flop", "Bet, check or defend after three cards."), begin(2, "Turn", "Go on or give up when the pot grows."), begin(3, "River", "Value, bluffs and the price of a call."))));
+  }
+
   function draw() {
     if (gone) return;
     const sessions = store.all("sessions");
     const chats = store.all("chats");
-    const now = `${sessions.length}|${sum(sessions.map((s) => s.hands?.length || 0))}|${Math.max(0, ...chats.map((c) => c.at || 0))}|${chats.length}|${settings().dailyGoal}|${!!drills}|${store.status.state === "starting"}`;
+    const starting = store.status.state === "starting";
+    const now = `${sessions.length}|${sum(sessions.map((s) => s.hands?.length || 0))}|${Math.max(0, ...chats.map((c) => c.at || 0))}|${chats.length}|${settings().dailyGoal}|${!!drills}|${starting}|${reports().length > 0}`;
     if (now === sig) return drawCoach();
     sig = now;
     a = analyse(sessions);
+    all = flatten(sessions);
     if (!a.hands) {
-      fill(body, store.status.state === "starting" ? h("div.load", h("p", "Opening your results.")) : h("div.empty", h("h2.big", "Your results start with the first hand"),
-        h("p", "Every decision you practise is graded against the solver and kept here. After about 20 hands you can see where you lose the most, and Claude can write you a report with a plan."),
-        h("button.btn.main", { type: "button", onclick: () => go("practice") }, "Play your first hands")));
+      fill(body, starting ? h("div.pg-lead.wait", { role: "status" }, tableTop(), h("p", "Opening your results.")) : empty());
       return;
     }
     coachSig = "";
     viewOf = null;
-    fill(body, finding(),
-      h("div.pcols", h("div.pcol", coach, makes, mistakes(), map(), chatList()), h("div.pcol", others(), trend(), habit(), results(), tendencies())));
+    const act = activity(sessions, day);
+    const written = reports().length > 0;
+    fill(body,
+      h("section.find", lead(), h("div.pg-next", leak(), today(act))),
+      others(), streets(),
+      h("div.pg-two.uneven", h("div.pg-col", coach, !written && mistakes()), h("div.pg-col", makes, written && tendencies(), !written && habit(act), chatList())),
+      written && mistakes(),
+      h("div.pg-two", seats(), written ? habit(act) : tendencies()),
+      results(), map());
     drawCoach();
   }
 

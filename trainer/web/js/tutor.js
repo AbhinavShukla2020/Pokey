@@ -3,16 +3,21 @@
 //   openTutor(ctx)          opens the panel. The same hand opens the same chat again.
 //   tutorButton(ctx, label) a button that does so
 //   explainInline(ctx)      a short explanation written in place, with a way to carry on in the chat
-//   ctx: {kind: "decision", decision, chosen} or {kind: "topic", title, facts: [string], opener}
+//   ctx: {kind: "decision", decision, chosen} or {kind: "topic", title, facts: [string], opener, place}
+//        place: the spot a topic is about, so pictures can show it: {line, stack, players} before the flop,
+//        {flop, steps} for a stored flop, and {tree, steps, names, title} for one solved here (that is not stored)
 //
 // A chat lives apart from the panel, so closing the panel does not lose an answer on its way.
-import { h, fill, markdown, toast, uid, ago } from "./util.js";
+import { h, fill, toast, uid, ago } from "./util.js";
 import { className, classOf } from "./cards.js";
 import { attempt } from "./model.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { aiReady, ask } from "./ai.js";
 import { RULES, decisionFacts, gather, holeCards, suggestions, toolSay, toolsFor } from "./tutor-facts.js";
+import { plainText } from "./tutor-marks.js";
+import { checkTool, helpFor, render, shownNote, tidy } from "./tutor-show.js";
+import { cameBack } from "./tutor-cards.js";
 
 const SEND = "M12 20V5M6 11l6-6 6 6";
 const CLOSE = "M6 6l12 12M18 6L6 18";
@@ -28,8 +33,6 @@ function svg(d) {
   s.append(p);
   return s;
 }
-/** The house style has no em dashes; answers now and then do. */
-const tidy = (t) => String(t || "").replace(/\s*\u2014\s*/g, ", ");
 const limit = (p, ms, other) => Promise.race([Promise.resolve(p).catch(() => other), new Promise((r) => setTimeout(() => r(other), ms))]);
 
 /* ---------- drills Claude proposes ---------- */
@@ -112,6 +115,7 @@ export class Chat {
     this.watchers = new Set();
     this.ready = null;
     this.quiet = false;
+    this.place = ctx.place || saved?.place || null;
     if (ctx.kind === "topic") {
       this.title ||= ctx.title || "Poker question";
       this.facts ||= (ctx.facts || []).map(String);
@@ -127,15 +131,31 @@ export class Chat {
   prepare() {
     return (this.ready ??= (async () => {
       const d = this.ctx.decision;
-      if (d && !this.facts) this.facts = decisionFacts(d, this.ctx.chosen, await limit(gather(d), 12000, []));
-      else if (!d && this.attempt) {
-        const m = await drillsReady();
-        const back = m?.replay && (await limit(m.replay(this.attempt), 8000, null));
-        if (back?.acts) this.ctx = { kind: "decision", decision: back, chosen: this.attempt.a };
-      }
+      if (d && !this.facts) this.facts = decisionFacts(d, this.ctx.chosen, await limit(gather(d, this.ctx.chosen), 12000, []));
+      else if (!d && this.attempt) await limit(this.rebuild(), 8000, null);
       this.facts ||= [];
       this.tell();
     })());
+  }
+
+  /** Get the hand of a stored chat back from the solver. A turn or river may take longer than an answer can wait. */
+  rebuild() {
+    return (this.back ??= drillsReady().then((m) => m?.replay?.(this.attempt)).then((d) => {
+      if (d?.acts && !this.ctx.decision) this.ctx = { kind: "decision", decision: d, chosen: this.attempt.a };
+    }).catch(() => {}));
+  }
+  /** What came of the markers in one answer: {marker: {say, ...}} */
+  shownIn(i) {
+    return (this.turns[i] || (i === this.turns.length ? this.live : null))?.shown;
+  }
+  noteShown(i, src, x) {
+    const t = this.turns[i] || (i === this.turns.length ? this.live : null);
+    if (!t) return;
+    const was = t.shown?.[src];
+    const now = { ...was, ...x };
+    if (JSON.stringify(was) === JSON.stringify(now)) return;
+    (t.shown ??= {})[src] = now;
+    if (this.turns[i]) clearTimeout(this.later), (this.later = setTimeout(() => this.save(), 400));
   }
 
   watch(f) {
@@ -150,17 +170,21 @@ export class Chat {
     if (this.quiet || !this.turns.some((t) => t.role === "assistant")) return;
     store.put("chats", this.id, {
       title: this.title, facts: this.facts || [], turns: this.turns, ...(this.attempt && { attempt: this.attempt }),
+      ...((this.place?.line || this.place?.flop) && { place: (({ line, stack, players, flop, steps }) => ({ ...(line ? { line, stack, players } : { flop, steps }) }))(this.place) }),
     });
   }
 
   messages(drill, note) {
-    const head = `${RULES(settings().stakes)}${drillHelp(drill)}\n\n${FIRST}\n\nFacts about ${this.ctx.kind === "topic" ? `the topic "${this.title}"` : "the hand"}:\n${this.facts.map((f) => "- " + f).join("\n") || "- None given."}`;
+    const head = `${RULES(settings().stakes)}\n\n${this.help || ""}${drillHelp(drill)}\n\n${FIRST}\n\nFacts about ${this.ctx.kind === "topic" ? `the topic "${this.title}"` : "the hand"}:\n${this.facts.map((f) => "- " + f).join("\n") || "- None given."}`;
     const out = [{ role: "user", content: head }];
     let cards = null;
+    let shown = "";
     for (const t of this.turns) {
       if (t.off) continue;
       let content = t.text;
       if (t.role === "user" && cards) content = `[From the app: the drills on screen are ${cards}]\n\n${content}`;
+      if (t.role === "user" && shown) content = `${shown}\n\n${content}`;
+      shown = t.role === "assistant" ? shownNote(t) : "";
       cards = t.role === "assistant" && t.drills?.length ? JSON.stringify(t.drills) : t.role === "user" ? null : cards;
       out.push({ role: t.role, content: t.role === "user" ? "The player asks: " + content : content });
     }
@@ -188,17 +212,20 @@ export class Chat {
     this.last = { note, effort, lookups };
     this.error = null;
     const control = (this.control = new AbortController());
-    const live = (this.live = { text: "", status: "", drills: [], since: Date.now() });
+    const live = (this.live = { text: "", status: "", drills: [], shown: {}, since: Date.now() });
     this.tell();
     const question = this.turns.at(-1);
     const keep = (text, extra) => {
       const t = tidy(text).trim();
-      if (t || live.drills.length) this.turns.push({ role: "assistant", text: t || "Here is a drill for this.", ...(live.drills.length && { drills: live.drills }), ...extra });
+      // Markers that were only tried out are not on screen.
+      for (const k of Object.keys(live.shown)) if (!t.replace(/\s+/g, " ").includes(k)) delete live.shown[k];
+      if (t || live.drills.length) this.turns.push({ role: "assistant", text: t || "Here is a drill for this.", shown: live.shown, ...(live.drills.length && { drills: live.drills }), ...extra });
     };
     try {
       await Promise.race([this.prepare(), new Promise((r) => control.signal.addEventListener("abort", r, { once: true }))]);
       const drill = lookups ? await drillTool((spec) => { live.drills.push(spec); this.tell(); }) : null;
-      const tools = lookups ? [...toolsFor(this.ctx), drill].filter(Boolean) : [];
+      const tools = lookups ? [...toolsFor(this.ctx), checkTool(this, this.turns.length), drill].filter(Boolean) : [];
+      this.help = await limit(helpFor(this.ctx, this.place), 5000, "");
       const r = await ask(this.messages(drill, note), {
         signal: control.signal, effort, tools,
         onText: (t) => { if (!control.signal.aborted) { live.text = t; live.status = ""; this.tell(); } },
@@ -221,15 +248,17 @@ export class Chat {
 
 const flat = (t) => t.replace(/[*_`#|]/g, "").replace(/\s+/g, " ").trim();
 
-function bubble(t, onStart) {
+/** `o` goes on to render(): {chat, index, keep, leave} */
+function bubble(t, onStart, o) {
   if (t.role === "user") return h("div.say.you", h("p", t.text));
-  return h("div.say", markdown(tidy(t.text)), (t.drills || []).map((s) => drillCard(s, "tutor", onStart)),
+  return h("div.say", render(t.text, o), (t.drills || []).map((s) => drillCard(s, "tutor", onStart)),
     t.other && h("p.soft", h("small", "Another Claude model answered this one, not Opus 5.6.")));
 }
 
 /** A live answer that repaints at most once a frame and says what it is doing before the first word. */
-export function liveView(chat, onStart) {
-  const text = h("div");
+export function liveView(chat, onStart, o = {}) {
+  const at = { chat: chat instanceof Chat ? chat : null, index: chat.turns?.length || 0, ...o, live: true };
+  const text = render("", at);
   const cards = h("div.stackv");
   const status = h("p.thinking", { role: "status" });
   const el = h("div.say", text, cards, status);
@@ -239,7 +268,7 @@ export function liveView(chat, onStart) {
     queued = false;
     const l = chat.live;
     if (!l) return;
-    if (l.text !== drawn) fill(text, markdown(tidy((drawn = l.text))));
+    if (l.text !== drawn) render((drawn = l.text), { ...at, into: text });
     while (cards.children.length < l.drills.length) cards.append(drillCard(l.drills[cards.children.length], "tutor", onStart));
     const words = l.status || (l.text ? "" : Date.now() - l.since > 9000 ? "Thinking. This can take up to a minute" : "Thinking");
     if (status.textContent !== words) status.textContent = words;
@@ -278,7 +307,14 @@ function build() {
   let off = ""; // why the tutor cannot answer at the moment
   let drills = false;
   let stick = true;
+  let keep = new Map(); // the pictures of this chat, handed on when it is drawn anew
   const leaving = () => phone.matches && close();
+  /** Off to another screen from a link in the chat; gives back the way to return to this very place. */
+  const leave = () => {
+    const [c, top] = [chat, log.scrollTop];
+    leaving();
+    return () => (el.hidden || chat !== c) && api.open(c, top);
+  };
 
   const grow = () => {
     input.style.height = "auto";
@@ -310,12 +346,12 @@ function build() {
   function drawChat() {
     title.textContent = chat.title;
     input.placeholder = chat.ctx.kind === "topic" ? "Ask about this" : "Ask about this hand";
-    live = chat.live ? liveView(chat, leaving) : null;
+    live = chat.live ? liveView(chat, leaving, { keep, leave }) : null;
     const e = chat.error;
     fill(log,
       chat.facts?.length > 0 && h("details.tfacts", h("summary", "What the tutor has been told"), h("ul", chat.facts.map((f) => h("li", f)))),
       !chat.turns.length && !off && h("p.soft", chat.ctx.kind === "topic" ? "Ask anything about this. Pick a question below or write your own." : "Ask anything about this hand. The tutor has the exact spot and can look things up in the solver."),
-      chat.turns.map((t) => bubble(t, leaving)),
+      chat.turns.map((t, index) => bubble(t, leaving, { chat, index, keep, leave })),
       live?.el,
       e && !e.off && h("div.terr", h("p.soft", { role: "status" }, e.message), e.retry && !off && h("button.btn.small", { type: "button", onclick: () => ((stick = true), chat.retry()) }, "Try again")),
       off && h("div.panel", h("p", off)));
@@ -343,7 +379,7 @@ function build() {
           else drawList();
         },
       }, "Delete");
-      return h("li", h("button.tpick", { type: "button", onclick: () => resume(c.id) }, h("b", c.title || "Chat"), h("span.soft", flat(last?.text || "").slice(0, 90)), h("small.soft", c.at ? ago(c.at) : "")), del);
+      return h("li", h("button.tpick", { type: "button", onclick: () => resume(c.id) }, h("b", c.title || "Chat"), h("span.soft", flat(plainText(last?.text || "")).slice(0, 90)), h("small.soft", c.at ? ago(c.at) : "")), del);
     })) : h("p.soft", "Chats you have with the tutor are kept here. Ask about a hand to start one."));
     log.scrollTop = 0;
     controls();
@@ -357,6 +393,7 @@ function build() {
 
   function use(c) {
     unwatch?.();
+    if (chat !== c) keep = new Map();
     chat = c;
     if (c.quiet) {
       c.quiet = false;
@@ -417,14 +454,19 @@ function build() {
   });
   input.addEventListener("input", grow);
 
-  return {
-    open(c) {
+  const api = {
+    open(c, top) {
+      cameBack();
       if (el.hidden) before = document.activeElement;
       el.hidden = false;
       use(c);
       shape();
       grow();
       down(true);
+      if (top !== undefined) {
+        stick = false;
+        log.scrollTop = top;
+      }
       if (phone.matches) el.querySelector(".thead button:last-child").focus({ preventScroll: true });
       else input.focus({ preventScroll: true });
       drillsReady().then((m) => ((drills = !!m), chat === c && !c.live && view === "chat" && controls()));
@@ -436,6 +478,7 @@ function build() {
     },
     list: () => show("list"),
   };
+  return api;
 }
 
 const chats = new WeakMap(); // decision or context -> its chat
@@ -487,12 +530,13 @@ export function explainInline(ctx) {
   const el = h("div.explain", { "aria-live": "off" });
   let live;
   let done = false;
+  const keep = new Map();
   const draw = () => {
     // Once the talk goes on in the panel, this stays as it was.
     if (done || (done = chat.turns.filter((x) => x.role === "user").length > 1)) return;
     if (chat.live) {
       if (!live) {
-        live = liveView(chat);
+        live = liveView(chat, undefined, { keep });
         fill(el, live.el, h("div.wrap", h("button.btn.small.quiet", { type: "button", onclick: () => chat.stop() }, "Stop")));
       } else live.update();
       return;
@@ -500,7 +544,7 @@ export function explainInline(ctx) {
     live = null;
     const t = chat.turns.find((x) => x.role === "assistant");
     const e = chat.error;
-    fill(el, t && bubble(t), e && h("p.soft", { role: "status" }, e.message),
+    fill(el, t && bubble(t, undefined, { chat, index: chat.turns.indexOf(t), keep }), e && h("p.soft", { role: "status" }, e.message),
       h("div.wrap",
         t && h("button.btn.small", { type: "button", onclick: () => open(chat) }, "Ask a follow-up"),
         e?.retry && h("button.btn.small", { type: "button", onclick: () => chat.retry() }, "Try again")));

@@ -791,6 +791,7 @@ impl Table {
             Action::RaiseTo(x) if x <= s.cur_bet || x > s.max_to() || (x < s.min_to()) => return Err("illegal size".into()),
             _ => {}
         }
+        let likely = s.street == 0 || self.likely(a);
         if a == Action::Fold {
             // The range of a player who is out no longer matters.
         } else if s.street == 0 {
@@ -800,7 +801,7 @@ impl Table {
         }
         if let Some(sol) = &mut self.sol {
             let on = match sol.near(a) {
-                Some((i, d)) if d < 0.1 => sol.go(i),
+                Some((i, d)) if d < 0.1 && likely => sol.go(i),
                 _ => false,
             };
             if !on {
@@ -815,6 +816,20 @@ impl Table {
         }
         debug_assert!(self.s.stack[p] >= 0);
         Ok(())
+    }
+
+    /// Whether the solution takes this action with a real share of the player's range. If it does not,
+    /// nobody trained the replies either, and the spot is solved afresh from here.
+    fn likely(&self, a: Action) -> bool {
+        let Some((sol, i)) = self.sol.as_ref().and_then(|s| s.near(a).map(|x| (s, x.0))) else { return false };
+        let (mut all, mut did) = (0.0, 0.0);
+        for (c, &w) in self.ranges[self.s.to_act as usize].iter().enumerate().filter(|x| *x.1 > 0.0) {
+            if let Some(p) = sol.strategy(c) {
+                all += w;
+                did += w * p[i];
+            }
+        }
+        did > 0.03 * all
     }
 
     fn read_preflop(&mut self, bp: &Blueprint, a: Action) {
