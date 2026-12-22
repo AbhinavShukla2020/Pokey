@@ -72,9 +72,9 @@ pub struct Multi {
     /// Whose play on the next street is told apart hand by hand and card by card from now on.
     sharpen: [AtomicBool; MAXP],
     iter: AtomicU32,
-    pub deals: usize,
     /// Learn on the street being played only (for finding out where a gain comes from).
     hold: bool,
+    /// Only the attacker of [`Multi::gain`] learns: no averages, and every iteration counts the same.
     plain: bool,
     /// Opponents' later decisions met while measuring, and how many of them nobody had trained.
     met: [std::sync::atomic::AtomicU64; 2],
@@ -95,10 +95,6 @@ pub struct Gain {
     pub unknown: f64,
 }
 
-pub static TUNE: std::sync::LazyLock<HashMap<String, f32>> = std::sync::LazyLock::new(|| {
-    std::env::var("TUNE").unwrap_or_default().split(',').filter_map(|x| x.split_once('=')).map(|(k, v)| (k.to_string(), v.parse().unwrap())).collect()
-});
-pub fn tune(k: &str, d: f32) -> f32 { TUNE.get(k).copied().unwrap_or(d) }
 fn get(a: &AtomicU32) -> f32 {
     f32::from_bits(a.load(Relaxed))
 }
@@ -160,7 +156,7 @@ fn top(reg: &[AtomicU32], width: usize, na: usize, rows: usize) -> Vec<f32> {
 
 /// Deals per iteration. They share a runout; the opponents' hands are drawn afresh for each. Every
 /// extra deal costs little, because the betting is walked once for all of them.
-const DEALS: usize = 16;
+const DEALS: usize = 48;
 
 /// How likely the opponents are to have come this far, deal by deal.
 #[derive(Clone, Copy)]
@@ -178,8 +174,9 @@ struct Run<'a> {
     bk: &'a Buckets,
     board: Vec<Card>,
     p: usize,
-    /// Weight of this iteration in regrets and in the average.
+    /// Weight of this iteration in regrets.
     t: f32,
+    /// The same in averages. Growing slower than `t` steadies them, which matters while a decision has seen few hands.
     g: f32,
     learn: bool,
     /// Per hand that does not clash with the runout: its row on each street from the root, and its weight.
@@ -227,12 +224,19 @@ const SIZES: [Size; 5] = [
 /// Chance that any hand takes the action we saw, however wrong that is in equilibrium. Without it
 /// nothing would be learned about replying to an unexpected bet.
 const TREMBLE: f32 = 0.02;
+/// Lines less likely than this are followed only now and then.
+const LEAST: f32 = 0.005;
+/// Share of the work done before hands and cards are told apart on the next street.
+const ROUGH: f32 = 0.05;
+/// What a decision told apart takes over from its bucket: how much of the regret per hand and card, and how
+/// many iterations' worth of its average.
+const HEAD_START: (f32, f32) = (0.3, 2.0);
 /// Iterations done however little time there is, up to about four times the limit: a busy
 /// machine must not give a random answer. Clear decisions stop going wrong at about 300, with three players or eight.
 const MIN_ITERS: u32 = 500;
 const GRACE: Duration = Duration::from_millis(200);
-/// Most numbers kept for later streets (four bytes each). Beyond it, hands go on sharing buckets.
-const MAX_HELD: usize = 500_000_000;
+/// Most numbers kept for later streets (four bytes each, so one gigabyte). Beyond it, hands go on sharing buckets.
+const MAX_HELD: usize = 250_000_000;
 const MAX_NODES: usize = 8000;
 
 fn options(s: &State, z: &Size, played: bool) -> Vec<Action> {
@@ -333,19 +337,14 @@ impl Multi {
             held: AtomicUsize::new(0),
             sharpen: Default::default(),
             iter: AtomicU32::new(0),
-            deals: tune("deals", 16.0) as usize,
             hold: false,
             plain: false,
             met: Default::default(),
         })
     }
 
-    fn knob(&self, k: &str, d: f32) -> f32 {
-        if self.plain { d } else { tune(k, d) }
-    }
-
     fn even(&self) -> Weights {
-        Weights { deal: std::array::from_fn(|d| if d < self.deals { 1.0 / self.deals as f32 } else { 0.0 }), least: self.knob("least", 0.03), odds: 1.0 }
+        Weights { deal: [1.0 / DEALS as f32; DEALS], least: LEAST, odds: 1.0 }
     }
 
     pub fn blocks(&self) -> usize {
@@ -380,7 +379,7 @@ impl Multi {
                 }
                 if sharpen && !self.sharpen[who[0]].load(Relaxed) {
                     // Buckets learn fast but only so much. Once they have the outline, look closer.
-                    let share = tune("rough", 0.15);
+                    let share = ROUGH;
                     if t as f32 >= max_iters as f32 * share || t0.elapsed() >= limit.mul_f32(share) {
                         who.iter().for_each(|&p| self.sharpen[p].store(true, Relaxed));
                     }
@@ -392,7 +391,7 @@ impl Multi {
                     // Averages are taken over the whole street tree at once, so they carry no
                     // sampling noise. That is slow, hence only now and then.
                     if t % every == every - 1 {
-                        let reach = vec![(t as f32 + 1.0).powf(tune("g", 1.0)); self.hands[p].len()];
+                        let reach = vec![(t as f32 + 1.0).sqrt(); self.hands[p].len()];
                         self.average(0, p, &reach);
                     }
                 }
@@ -438,7 +437,7 @@ impl Multi {
             }
         }
         let full = mask(&board);
-        while deals.len() < self.deals {
+        while deals.len() < DEALS {
             deals.push(self.draw(p, full, rng)?);
         }
         let root = self.board.len();
@@ -484,7 +483,7 @@ impl Multi {
             live.iter().for_each(|&q| st[q] = rank_of(st[q]) as u32);
         }
         let w = mine.iter().map(|x| x.1.w).collect();
-        Some(Run { bk, board, p, t: if self.plain { 1.0 } else { t.powf(self.knob("a", 1.0)) }, g: t.powf(self.knob("g", 1.0)), learn, rows, w, rank, foe, strength, class })
+        Some(Run { bk, board, p, t: if self.plain { 1.0 } else { t }, g: t.sqrt(), learn, rows, w, rank, foe, strength, class })
     }
 
     /// Regret matching over `na` actions for one row.
@@ -722,7 +721,6 @@ impl Multi {
     /// by whom, says a lot about the hands they were made with.
     fn exact_spot(h: u64, s: &State, card: Card) -> u64 {
         let h = Self::with(h, 1 << 40 | (card as u64) << 16 | (s.prev_agg as u64) << 8 | s.agg as u64);
-        if tune("line", 1.0) == 0.0 { return h; }
         s.total[..s.n as usize].iter().fold(h, |h, &x| Self::with(h, x as u64))
     }
 
@@ -777,10 +775,10 @@ impl Multi {
             for a in 0..na {
                 // A bucket has added up all its hands over all cards of a kind, about a dozen.
                 let reg = get(&from.v[a * K + b]) / (12.0 * held[b]);
-                out.v[a * w + i].store((reg * self.knob("seed", 0.3)).to_bits(), Relaxed);
+                out.v[a * w + i].store((reg * HEAD_START.0).to_bits(), Relaxed);
                 if sum > 0.0 {
                     let p = get(&from.v[(na + a) * K + b]) / sum;
-                    out.v[(na + a) * w + i].store((p * r.g * hands[i].w * self.knob("prior", 2.0)).to_bits(), Relaxed);
+                    out.v[(na + a) * w + i].store((p * r.g * hands[i].w * HEAD_START.1).to_bits(), Relaxed);
                 }
             }
         }
@@ -817,7 +815,7 @@ impl Multi {
     /// Kind of card `c` that opens street `depth` after the root, and what came before it.
     fn class(&self, before: &[Card], c: Card, depth: usize, last: u64) -> u64 {
         let k = public_class(before, c) as u64;
-        if depth == 2 && self.knob("hist", 1.0) > 0.0 { k + 4 * (1 + last) } else { k }
+        if depth == 2 { k + 4 * (1 + last) } else { k }
     }
 
     fn average(&self, id: usize, p: usize, reach: &[f32]) {
@@ -950,7 +948,6 @@ impl Multi {
             held: AtomicUsize::new(0),
             sharpen: Default::default(),
             iter: AtomicU32::new(0),
-            deals: 16,
             hold: false,
             plain: true,
             met: Default::default(),
