@@ -32,8 +32,9 @@ h1{font-size:28px}
 .study .wk:not(.pf,.both):not(:has(>.wk-acts)){grid-template-areas:"line line" "main felt" "main more";grid-template-rows:auto auto 1fr}
 .wk-more,.wk-acts{padding:14px 16px 16px;align-self:start}
 }
-.wk-felt.whole{height:216px}.wk-felt{height:116px}.wk-felt .wk-mid{inset-block-end:8px}.wk-mid .card,.wk-mid .slot{--w:clamp(24px,calc((100cqw - 176px)/var(--n) - 4px),44px)}
+.wk-felt.whole{height:216px}.wk-felt:not(.whole,.pick){height:clamp(116px,14.5dvh,160px)}.wk-felt .wk-mid{inset-block-end:8px}.wk-mid .card,.wk-mid .slot{--w:clamp(24px,calc((100cqw - 176px)/var(--n) - 4px),clamp(44px,5.6dvh,60px))}
 .wk-mid{gap:6px}.wk-seat{top:18px}
+.wk-acts>.btn.main{justify-self:start}.st-act i,.pr-key i,.tv-key i{box-shadow:0 0 0 1px light-dark(#0000,#ffffff38)}
 .tile{min-height:78px;padding:9px 12px 16px;border-radius:10px}.tile>b{font-size:24px}.tile>span{font-size:14px}.tile>small{font-size:13px}
 .study .title .back{margin:0 -4px 0 -8px;min-height:36px!important;width:36px}.tabs button{font-size:14px;padding-inline:8px}.wk-tab .stackv{gap:10px}
 .wk-say h2,.wk-say h3{font-size:17px}.wk-say>span{font-size:14px}
@@ -42,8 +43,9 @@ h1{font-size:28px}
 /* Practice: the explanation gets the room and the table what is left. After an answer the eye goes down one column:
    verdict, reason, rule, the range it comes from, then the tutor */
 @media(min-width:981px){
+:is(.pr,.playtable)>.split-side{background:var(--panel)}
 body:not(.tutor-on) .pr{--side:clamp(440px,38vw,640px)}
-.pr-side{padding:20px 24px 24px;background:var(--panel)!important}
+.pr-side{padding:20px 24px 24px}
 .pr-spot{padding-block:0 10px}.pr-spot b{font-size:21px}.pr-spot span{font-size:15px}.pr-bar{min-height:46px}
 .pr-dock{padding:12px 20px 16px}.pr-dock .btn,.pr-dock .act{min-height:60px}.pr-dock .btn{font-size:17px}.pr-dock .pr-on:has(.btn+.btn) .btn.main{min-height:44px}.pr-dock .pr-on .btn.quiet{min-height:32px;font-size:15px;padding-block:2px}
 .pr-grade h3{font-size:26px}.pr-grade .num{font-size:16px}.pr-mark{width:42px;height:42px}
@@ -64,7 +66,7 @@ body:not(.tutor-on) .pr{--side:clamp(440px,38vw,640px)}
 .pr-how h3{font-size:16px;margin-bottom:8px}.pr-streets,.pr-seats li{box-shadow:none!important}.pr-streets{border:1px solid var(--line)}.pr-streets ol li{font-size:16px}.pr-streets>li{padding:11px 14px}
 .pr-seats li{padding:6px 12px}.pr-seats li:not(.fold,.you){background:var(--bg)}
 .pr-run .ring{--ring:52px}
-.tell{min-height:60px;padding:6px 6px 16px}.tell b{font-size:22px}
+.tell{min-height:66px;padding:11px 6px 16px}.tell b{font-size:22px}
 }
 
 /* Tutor: talk and pictures get the wider half, the hand they are about stays in sight */
@@ -82,7 +84,9 @@ body:not(.tutor-on) .pr{--side:clamp(440px,38vw,640px)}
 }
 
 /* a chart in an answer is as large as it is read, not as wide as the column */
-@media(min-width:981px){.docked .tv.is-range{max-width:440px}.plate{justify-content:center}}
+@media(min-width:981px){.docked .tv.is-range{max-width:440px}
+@container(min-width:640px){.docked .tv.is-range{max-width:none;grid-template-columns:440px minmax(0,1fr);column-gap:28px}.docked .is-range>.tv-head{grid-column:1/-1}.docked .is-range>.tv-read{align-self:start}}
+.plate{justify-content:center}}
 
 /* Home: the plan in one look, with the fortnight above the fold */
 @media(min-width:981px){
@@ -125,3 +129,7 @@ body:not(.tutor-on) .pr{--side:clamp(440px,38vw,640px)}
 .stop-say b{font:700 16px/1.25 var(--body);letter-spacing:-.01em}.stop-say small{font-size:14px}.stop-say{gap:0}
 .ln-lead h1{font-size:30px}.ln-lead h2{font-size:24px}.ln-lead>.soft{font-size:16px}.ln-page .md{font-size:17px;line-height:1.5}.ln-dock .btn{min-height:48px;font-size:16px}.ln-dock{grid-template-columns:48px 1fr}.ln-name{font-size:17px}
 }
+/* the first tool has no line above it: the entry before it is on phones only */
+@media(min-width:981px){.mo-tile.phone-only:not(#x)+.mo-tile>span::before{display:none}.mo-tile.mo-tile{min-height:56px;padding-block:8px}.mo-top>.mo-hands{min-height:200px;border-radius:var(--r);box-shadow:var(--sh1)}.mo-hands.mo-hands>b{font-size:24px}.mo-hands.mo-hands>span:last-child{font-size:15px}}
+/* in the dark a card and the buttons on it need two different greys */
+@media(min-width:981px){:is(.pg-lead,.pg-leak,.prog .wk,.sk-detail,.pg-sheet){background:var(--panel)}.dot{stroke:var(--panel)}}
