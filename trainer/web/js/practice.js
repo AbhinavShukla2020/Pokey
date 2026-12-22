@@ -2,13 +2,13 @@
 import { h, fill, bb, day, pct, signed, sum, toast, uid } from "./util.js";
 import { CLASS, classOf, className } from "./cards.js";
 import { GRADES, SEATS, STREETS, actColor, actLabel, actSay, attempt, grade, isAggro } from "./model.js";
-import { card, pokerTable, tableTop } from "./table.js";
-import { motif } from "./motif.js";
-import { mixBars, mixFill, preflopCells, rangeGrid } from "./grid.js";
+import { card, pokerTable, tableTop, toldActs } from "./table.js";
+import { motif, ring } from "./motif.js";
+import { mixFill, preflopCells, rangeGrid } from "./grid.js";
 import { SCREENS, go, icon } from "./app.js";
 import * as store from "./store.js";
 import { setSetting, settings } from "./settings.js";
-import { analyse, flatten } from "./leaks.js";
+import { activity, analyse, flatten } from "./leaks.js";
 import { DRILLS, cardId, choose, customDrill, customDrills, drill, explain, flips, flops, fullHand, profile, rangeEquity, rangeSummary, replay, similar, tuned, validateSpec } from "./drills.js";
 
 const DAY = 864e5;
@@ -263,7 +263,37 @@ function rangeView(d) {
   return h("div.stackv", grid, info, h("div.pr-key", v.acts.map((a) => h("span", h("i", { style: { background: actColor(a, v.acts) } }), actLabel(a, { pot: potOf(d) })))));
 }
 
-/** Everything about one answer. `more` holds the buttons that only make sense while practising. */
+/** How well a drill goes: the average score of its latest answers. A few spots are luck, so those stay grey. */
+const mastery = (scores) => Math.round(sum(scores.slice(-150)) / Math.min(150, scores.length));
+const skillTone = (x, n) => (n < 10 ? "soft" : x >= 85 ? "ok" : x >= 65 ? "warn" : "bad");
+
+/** The action buttons with the solver's shares on them, for the dock under the table. */
+const told = (e) => toldActs(e.d.acts, e.d.freq, { ev: settings().showEv && e.d.ev, pot: potOf(e.d), chosen: e.i });
+
+/** One line of a hand's story as {who, what, fold}, or null for a line that is not an action. */
+function step(t) {
+  const m = /^(\S+) (folds|checks|calls|(?:bets|raises to) (\S+?))(, all-in)?$/.exec(t);
+  return m && { who: m[1], what: m[3] || m[2].replace(/s$/, ""), fold: m[2] === "folds", up: !!m[3], jam: !!m[4] };
+}
+/** How the hand got here: who did what in turn before the flop, and a column for each street after it. */
+function way(d) {
+  const line = (x) => h("li", { class: x.fold ? "fold" : x.up ? "up" : "" }, h("span", x.who), h("b", x.jam ? [x.up && h("span.pr-wide", x.what + " "), "all-in"] : x.what));
+  if (!d.street) {
+    let xs = d.history.map(step).filter(Boolean);
+    if (xs.length > 7) xs = xs.filter((x) => !x.fold).slice(-7);
+    return h("ol.pr-seats", xs.map(line), h("li.you", h("span", d.seats[d.hero.seat].name), h("b", "you")));
+  }
+  const streets = [{ name: "Preflop", cards: "", xs: [] }];
+  for (const t of d.history) {
+    const m = /^(Flop|Turn|River) (.*)$/.exec(t);
+    if (m) streets.push({ name: m[1], cards: m[2], xs: [] });
+    else streets.at(-1).xs.push(step(t) || { who: t, what: "" });
+  }
+  return h("ol.pr-streets", streets.map((x, i) => h("li", h("h4", x.name), x.cards && h("span.pr-dealt", x.cards), i > 0 && h("span.cards.pr-wide", { "aria-hidden": "true" }, (i === 1 ? d.board.slice(0, 3) : d.board.slice(i + 1, i + 2)).map((c) => card(c, { small: true }))),
+    h("ol", x.xs.filter((y) => !y.fold).map(line), i === streets.length - 1 && h("li.you", h("span", d.seats[d.hero.seat].name), h("b", "you"))))));
+}
+
+/** Everything about one answer. The solver's shares are on the action tiles (`told`); under the verdict is room for words. `more` holds the buttons that only make sense while practising. */
 function feedback(e, { onSimilar, onStar, brief } = {}) {
   const { d, i, g } = e;
   const opt = settings();
@@ -275,8 +305,6 @@ function feedback(e, { onSimilar, onStar, brief } = {}) {
   say();
   rangeEquity(d).then(say);
   if (!brief) flips(d).then((t) => t && (flip.textContent = t));
-  const bars = mixBars(d.acts, d.freq, { ev: opt.showEv && d.ev, pot: potOf(d), chosen: i });
-  bars.children[i]?.setAttribute("aria-label", `Your choice: ${actLabel(d.acts[i], { pot: potOf(d) })}, ${pct(d.freq[i])}`);
   const tools = h("div.wrap.pr-tools");
   const extra = h("div");
   if (onSimilar) tools.append(btn(".small", "Similar spot", onSimilar));
@@ -304,7 +332,6 @@ function feedback(e, { onSimilar, onStar, brief } = {}) {
       h("h3", { class: tone(g) }, GRADES[g.grade].label),
       h("span.num", cost)),
     g.score < 100 && h("p.pr-better", "Better: ", h("b", lower(actLabel(d.acts[top], { pot: potOf(d) }))), ". You chose ", lower(actLabel(d.acts[i], { pot: potOf(d) })), "."),
-    bars,
     d.proxy && h("p.soft", "The solver never plays your hand this way, so these numbers belong to the closest hand that gets here: ", h("span.cards", d.proxy.map((c) => card(c, { small: true })))),
     d.rough && !d.proxy && h("p.soft", "The solver almost never takes the line that led here, so these numbers are rough. This answer does not count towards your progress."),
     seg([["answer", "Answer"], ["range", "Range"], ["facts", "Both ranges"], ["hand", "Hand"]], "answer", (t) => fill(body, tabs[t]()), "What to show"),
@@ -321,6 +348,10 @@ function trainer(el, { mode, d: chosen, title, exit }) {
   const run = new Run(mode === "hand" ? "full-hand" : mode === "endless" ? "endless" : mode === "review" ? "review" : chosen.id, mode);
   const length = mode === "review" || mode === "hand" ? 0 : settings().setLength || 0;
   let feed = mode === "hand" ? null : mode === "endless" ? mixFeed() : mode === "review" ? reviewFeed() : drillFeed(chosen);
+  const before = store.all("sessions");
+  const today = activity(before, day).today;
+  const known = new Map(); // earlier answers by drill
+  for (const a of flatten(before)) known.set(a.d, [...(known.get(a.d) || []), a.score]);
   let hand = null;
   let now = null; // {d, at} while waiting for an answer, {d, e} after it
   let gone = false;
@@ -414,14 +445,24 @@ function trainer(el, { mode, d: chosen, title, exit }) {
     const t = a.t === "c" ? `${bb(d.toCall)} bb` : a.t === "b" && !a.allin ? `${bb(a.to)} bb` : "";
     return h("small", t, h("kbd", String(i + 1)));
   };
-  /** While the player thinks: the figures that matter, how it came to this, and how the run is going. */
+  /** While the player thinks: the figures that matter, how it came to this, and how the day is going. */
   const wideHint = (d) => {
-    const steps = d.history.filter((x) => !/ folds$/.test(x));
+    const me = d.seats[d.hero.seat];
+    const deep = Math.min(me.stack, Math.max(0, ...d.seats.filter((x) => x !== me && !x.folded).map((x) => x.stack)));
+    const figures = d.toCall > 0 ? [["To call", bb(d.toCall)], ["Equity you need", pct(d.toCall / (d.pot + d.toCall))], ["Your stack", bb(me.stack)]]
+      : [["Pot", bb(d.pot)], ["Your stack", bb(me.stack)], d.street ? ["Stack to pot", (deep / d.pot).toFixed(1)] : ["Players in", String(d.seats.filter((x) => !x.folded).length)]];
+    const done = today + run.all.length;
+    const mark = [...(known.get(d.drill) || []), ...run.all.filter((e) => e.d.drill === d.drill).map((e) => e.g.score)];
+    const skill = mark.length ? mastery(mark) : null;
+    const goal = settings().dailyGoal || 30;
     return h("div.pr-wait",
-      h("dl.bignums.pr-wide", [["Pot", d.pot], ["To call", d.toCall], ["Your stack", d.seats[d.hero.seat].stack]].map(([t, v]) => h("div", h("dt", t), h("dd", bb(v))))),
-      h("h3", "How you got here"),
-      h("ol.pr-trail", steps.map((t) => h("li", { class: /^(Flop|Turn|River) /.test(t) ? "street" : "" }, t)), !steps.length && h("li", d.history.length ? "Everyone folds to you." : "You are first to act.")),
-      run.all.length > 0 && h("div.pr-run.pr-wide", h("h3", "This run"), h("div.pr-marks", { role: "img", "aria-label": `${run.all.filter((e) => e.g.score === 100).length} right of ${run.all.length}` }, run.all.slice(-24).map((e) => h("i", { class: tone(e.g) })))),
+      h("dl.bignums.pr-figs", figures.map(([t, v]) => h("div", h("dt", t), h("dd", v)))),
+      h("section.pr-how", h("h3", "How you got here"), way(d)),
+      h("div.pr-run.pr-wide", skill === null ? ring(null, "") : ring(skill / 100, String(skill), { cls: skillTone(skill, mark.length), label: `Score ${skill} out of 100` }),
+        h("div", h("h3", nameOf(d.drill)), h("p.soft", mark.length ? `Your score over ${plural(mark.length, "spot")}` : "Your first spot of this kind")),
+        ring(done / goal, String(done), { label: `${done} of ${goal} hands today`, cls: "goal" }),
+        h("div", h("h3", done >= goal ? "Goal reached today" : `${goal - done} to go today`),
+          run.all.length > 0 ? h("div.pr-marks", { role: "img", "aria-label": `${run.all.filter((e) => e.g.score === 100).length} right of ${run.all.length}` }, run.all.slice(-20).map((e) => h("i", { class: tone(e.g) }))) : h("p.soft", "This run starts now."))),
       h("p.pr-wide.pr-keys.soft", "Keys: ", h("kbd", "1"), " to ", h("kbd", String(d.acts.length)), " for an action, or ", h("kbd", "f"), " ", h("kbd", "c"), " ", h("kbd", "r")));
   };
 
@@ -458,7 +499,7 @@ function trainer(el, { mode, d: chosen, title, exit }) {
       now.then = p;
     }
     const last = length && run.all.length >= length;
-    fill(dock, btn(".main.pr-next", [last ? "See the summary" : mode === "hand" ? "Continue" : "Next", h("kbd", "space")], onward));
+    fill(dock, told(e), btn(".main.pr-next", [last ? "See the summary" : mode === "hand" ? "Continue" : "Next", h("kbd", "space")], onward));
     if (settings().autoNext && good && !last) auto = setTimeout(onward, 1100);
   }
   // Reading the feedback stops the automatic step.
@@ -558,7 +599,7 @@ function trainer(el, { mode, d: chosen, title, exit }) {
     root.className = "pr split done";
     fill(stage, h("div.pr-spot", h("b", e.d.title), h("span.soft", story(e.d))), pokerTable(e.d));
     fill(fb, feedback(e, { onStar: e.d.proxy || e.d.rough ? null : () => run.star(e) }));
-    fill(dock, btn(".main.pr-next", ["Back", h("kbd", "space")], (onSpace = () => {
+    fill(dock, told(e), btn(".main.pr-next", ["Back", h("kbd", "space")], (onSpace = () => {
       onSpace = null;
       keep.forEach(([x, kids]) => x.replaceChildren(...kids));
       [root.className, now] = was;
@@ -657,14 +698,13 @@ function picker(el) {
   const today = all.filter((a) => day(a.t) === day()).length;
   const goal = settings().dailyGoal;
 
-  const scoreCls = (s) => (s >= 85 ? "ok" : s >= 65 ? "warn" : "bad");
   const row = (d, extra) => {
-    const l = (by.get(d.id) || []).slice(-150);
-    const s = l.length ? Math.round(sum(l.map((a) => a.score)) / l.length) : null;
+    const l = by.get(d.id) || [];
+    const n = l.length;
+    const s = n ? mastery(l.map((a) => a.score)) : null;
     return h("div.pr-row", h("button", { type: "button", onclick: () => play(d) },
       motif(d), h("span", h("b", d.name), h("small", d.error || d.blurb)),
-      h("span.pr-score.num", s === null ? h("small", "New") : [h("b", { class: scoreCls(s) }, String(s)), h("small", plural((by.get(d.id) || []).length, "spot"))],
-        h("span.pr-level", { class: s === null ? "" : scoreCls(s), "aria-hidden": "true" }, h("i", { style: { width: `${s ?? 0}%` } })))), extra);
+      h("span.pr-score.num", ring(s === null ? null : s / 100, s === null ? "" : String(s), { cls: s === null ? "" : skillTone(s, n), label: s === null ? "Not played yet" : `Score ${s} out of 100` }), h("small", s === null ? "New" : plural(n, "spot")))), extra);
   };
   const weak = found.leaks.filter((l) => l.drill && l.drill !== "full-hand" && drill(l.drill)?.available !== false && drill(l.drill)).slice(0, 3);
   const mine = customDrills();
@@ -673,10 +713,12 @@ function picker(el) {
     const id = saveSpec(spec, "me");
     play(drill("custom-" + id));
   }, () => (fill(form), build.focus()))), form.scrollIntoView({ block: "start" }))));
-  const groups = [...new Set(DRILLS.map((d) => d.group))];
+  // After the flop first: that is where most of the money goes in. Before the flop comes last.
+  const groups = [...new Set(DRILLS.map((d) => d.group))].sort((a, b) => (a === "Preflop") - (b === "Preflop"));
+  const played = (l) => l.filter((d) => by.has(d.id)).length;
 
   fill(el,
-    h("div.head", h("h1", "Practice"), h("span.soft.num", goal > today ? `${today} of ${goal} hands today` : plural(today, "hand") + " today")),
+    h("div.head", h("h1", "Practice"), h("span.pr-today.num", h("span.soft", goal > today ? `${today} of ${goal} hands today` : plural(today, "hand") + " today"), ring(today / Math.max(1, goal), today >= goal ? icon("check") : String(today), { cls: "goal" }))),
     h("div.pr-start",
       h("button.pr-big", { type: "button", onclick: () => start(el, { mode: "endless", title: "Endless", exit: home }) }, h("span.pr-art", { "aria-hidden": "true" }, tableTop(), h("span.cards.mine", card(51), card(46))), h("b", "Endless"), h("span", all.length < 20 ? "Every kind of spot, one after another. It adapts as you play." : weak.length ? `Leans on what you miss most: ${lower(weak[0].title)}.` : "Every kind of spot, weighted to where you lose the most.")),
       h("div.pr-two",
@@ -686,8 +728,8 @@ function picker(el) {
         SCREENS.quickfire && tile("bolt", "Quickfire skill games", () => go("quickfire"))),
       h("div.pr-len", h("span.soft", "Spots per run"), seg([[0, "No limit"], [10, "10"], [25, "25"], [50, "50"]], settings().setLength || 0, (v) => setSetting("setLength", v), "Spots per run"))),
     weak.length > 0 && h("section", h("h2", "Your weak spots"), h("div.pr-rows", weak.map((l) => h("div.pr-row", h("button", { type: "button", onclick: () => play(drill(l.drill)) },
-      motif(drill(l.drill)), h("span", h("b", l.title), h("small", l.detail)), h("span.pr-score", h("small", "Drill it"))))))),
-    h("div.pr-groups", groups.map((g) => h("section", h("h2", g), h("div.pr-rows", DRILLS.filter((d) => d.group === g).map((d) => row(d)))))),
+      motif(drill(l.drill)), h("span", h("b", l.title), h("small", l.detail)), h("span.pr-go", h("span.sr", "Drill it"), icon("next"))))))),
+    h("div.pr-groups", groups.map((g) => [g, DRILLS.filter((d) => d.group === g)]).map(([g, l]) => h("section", h("div.pr-group", h("h2", g), h("span.soft.num", `${played(l)} of ${l.length} tried`)), h("div.pr-rows", l.map((d) => row(d)))))),
     h("section", h("div.head", h("h2", "Your drills"), build), form,
       mine.length ? h("div.pr-rows", mine.map((d) => row(d, remover(d, () => picker(el))))) : h("p.soft", "Build one here, or ask the tutor to make one for you.")));
 }
@@ -777,7 +819,7 @@ async function review(el, a, exit) {
     const d = await replay(a);
     if (!el.isConnected) return;
     const e = { d, i: Math.min(a.a, d.acts.length - 1), a, g: grade(d, Math.min(a.a, d.acts.length - 1)) };
-    fill(el, h("div.pr.split.done", h("div.pr-bar", h("b.pr-name", "Hand from your history")), h("div.pr-stage", h("div.pr-spot", h("b", d.title), h("span.soft", story(d))), pokerTable(d)), h("div.pr-side.split-side", feedback(e)), h("div.pr-dock", btn(".main", "Back to practice", exit))));
+    fill(el, h("div.pr.split.done", h("div.pr-bar", h("b.pr-name", "Hand from your history")), h("div.pr-stage", h("div.pr-spot", h("b", d.title), h("span.soft", story(d))), pokerTable(d)), h("div.pr-side.split-side", feedback(e)), h("div.pr-dock", told(e), btn(".main", "Back to practice", exit))));
   } catch (e) {
     fill(el, h("div.load", h("h2", "This hand cannot be opened"), h("p", e.message), btn("", "Back to practice", exit)));
   }

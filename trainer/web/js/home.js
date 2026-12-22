@@ -6,8 +6,8 @@ import { settings } from "./settings.js";
 import { classCombos, classSize, className, classOf, COMBOS } from "./cards.js";
 import { preflop } from "./engine.js";
 import { GRADES, actColor, actLabel, attempt, grade, preflopDecision } from "./model.js";
-import { pokerTable } from "./table.js";
-import { mixBars } from "./grid.js";
+import { pokerTable, toldActs } from "./table.js";
+import { motif, ring } from "./motif.js";
 import { lineOf } from "./lesson-live.js";
 import { nextLesson, stopped } from "./learn.js";
 
@@ -79,8 +79,8 @@ async function review(a) {
 
 /** The playable hand. Calls `onPlayed()` after each answer. */
 function liveHand(onPlayed) {
-  const el = h("section.now-hand", { "aria-label": "A hand to play" });
-  const after = h("section.now-after", { "aria-label": "What the solver does", hidden: true });
+  const el = h("section.hm-hand", { "aria-label": "A hand to play" });
+  const after = h("section.hm-after", { "aria-label": "What the solver does", hidden: true });
   let cur = null;
   let chosen = null;
   let count = 0;
@@ -117,22 +117,23 @@ function liveHand(onPlayed) {
   function draw() {
     changed = performance.now();
     const { d, spot } = cur;
-    const top = h("div.now-top", h("h1", chosen === null ? "Your turn" : GRADES[grade(d, chosen).grade].label), h("p", chosen === null ? `${spot.title}. ${d.toCall > 0 && d.history.some((x) => /raises/.test(x)) ? `It costs ${bb(d.toCall)} bb to call.` : "100 bb deep, 6 players."}` : `${spot.title}.`));
+    const top = h("div.hm-top", h("h1", chosen === null ? "Your turn" : GRADES[grade(d, chosen).grade].label), h("p", chosen === null ? `${spot.title}. ${d.toCall > 0 && d.history.some((x) => /raises/.test(x)) ? `${bb(d.toCall)} bb to call.` : "100 bb, 6 players."}` : `${spot.title}.`));
+    top.append(goalRing());
     if (chosen !== null) top.firstChild.className = grade(d, chosen).score >= 100 ? "ok" : grade(d, chosen).score >= 60 ? "warn" : "bad";
     top.setAttribute("role", "status");
     const table = cur.table;
     after.hidden = chosen === null;
     if (chosen === null) {
-      fill(el, top, table, h("div.acts", d.acts.map((a, i) => h("button.act", { type: "button", style: { "--c": actColor(a, d.acts) }, onclick: (e) => !quick(e) && answer(i) }, actLabel(a), a.t === "c" && h("small", `${bb(d.toCall)} bb`)))));
+      fill(el, top, table, h("div.hm-dock", h("div.acts", d.acts.map((a, i) => h("button.act", { type: "button", style: { "--c": actColor(a, d.acts) }, onclick: (e) => !quick(e) && answer(i) }, actLabel(a), a.t === "c" && h("small", `${bb(d.toCall)} bb`))))));
       return;
     }
     const tutor = h("span.link-slot");
     import("./tutor.js").then((m) => fill(tutor, m.tutorButton({ kind: "decision", decision: d, chosen }, "Ask the tutor"))).catch(() => {});
     const g = grade(d, chosen);
-    if (g.loss >= 0.005) top.lastChild.append(` Your choice costs about ${g.loss.toFixed(2)} bb.`);
+    if (g.loss >= 0.005) top.children[1].append(` Your choice costs about ${g.loss.toFixed(2)} bb.`);
     top.classList.add("land");
-    fill(el, top, table, h("div.now-next", h("button.btn.main", { type: "button", onclick: (e) => !quick(e) && next() }, "Next hand"), h("button.btn", { type: "button", onclick: (e) => !quick(e) && more() }, count > 2 ? "Keep going in practice" : "Practise this spot")));
-    fill(after, h("div.land", h("p.now-say", solverSay(d)), mixBars(d.acts, d.freq, { chosen, ev: settings().showEv ? d.ev : undefined }), tutor));
+    fill(el, top, table, h("div.hm-dock", toldActs(d.acts, d.freq, { ev: settings().showEv && d.ev, chosen }), h("button.btn.main", { type: "button", onclick: (e) => !quick(e) && next() }, "Next hand")));
+    fill(after, h("div.land", h("p.hm-say", solverSay(d)), h("div.hm-two", h("button.btn", { type: "button", onclick: more }, count > 2 ? "Keep going in practice" : "Practise this spot"), tutor)));
   }
   const keys = (e) => {
     if (!cur || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("input,select,textarea,button,a,[role=dialog]")) return;
@@ -146,14 +147,23 @@ function liveHand(onPlayed) {
   return { el, after, stop: () => ((alive = false), removeEventListener("keydown", keys)) };
 }
 
-const row = (mark, title, text, label, onclick) => h("li", h("span.todo-mark", icon(mark)), h("div", h("b", title), h("p.soft", text)), h("button.btn.small", { type: "button", onclick }, label));
+/** Something to do next: a drawing or a mark, what it is, and where it leads. The whole card is the button. */
+const row = (mark, title, text, label, onclick) => h("li", h("button.hm-card", { type: "button", onclick },
+  mark instanceof Node ? mark : h("span.hm-mark", icon(mark)), h("span", h("b", title), h("span.soft", text), h("span.hm-go", label, icon("next")))));
+
+/** Today's answers against the daily goal, small, for the head of the page on a phone. */
+function goalRing() {
+  const today = store.all("sessions").flatMap((s) => s.hands || []).filter((x) => day(x.t) === day()).length;
+  const goal = Math.max(1, +settings().dailyGoal || 30);
+  return ring(today / goal, today >= goal ? icon("check") : String(today), { cls: "goal", label: `${today} of ${goal} hands today` });
+}
 
 /** Hands per day over two weeks, today last. */
 function fortnight(act) {
   const n = Array.from({ length: 14 }, (_, i) => act.days[act.back(13 - i)] || 0);
   const top = Math.max(...n, 1);
-  return [h("div.fortnight", { role: "img", "aria-label": `Hands per day in the last 14 days: ${n.join(", ")}` }, n.map((x) => h("i", { style: { height: pct(x / top) } }))),
-    h("p.soft", h("span", "Last 14 days"), h("span.num", `${sum(n)} hands`))];
+  return h("div.hm-chart", h("div.hm-days", { role: "img", "aria-label": `Hands per day in the last 14 days: ${n.join(", ")}` }, n.map((x) => h("i", { style: { height: pct(x / top) } }))),
+    h("p.soft", h("span", "Last 14 days"), h("span.num", `${sum(n)} hand${sum(n) === 1 ? "" : "s"}`)));
 }
 
 async function nextUp(el, alive) {
@@ -163,7 +173,7 @@ async function nextUp(el, alive) {
   const learn = lesson && row("learn", lesson.name, `Next lesson. ${stopped(lesson.sum)}`, "Read", () => go("learn", { lesson: lesson.id }));
   if (!answers) {
     fill(el, h("h2", "New here?"), h("p", "Pick what you would do with the hand on the table. You see at once what the solver does with it, and how often."),
-      h("ul.todo", learn, row("practice", "Practice", "Endless hands from one kind of spot, graded as you go.", "Start", () => go("practice")), row("paste", "Your own hands", "Paste hands from PokerStars or GGPoker and compare your play.", "Paste", () => go("more", { page: "hands" }))),
+      h("ul.hm-list", learn, row(motif({ id: "vs-cbet" }), "Practice", "Endless hands from one kind of spot, graded as you go.", "Start", () => go("practice")), row("paste", "Your own hands", "Paste hands from PokerStars or GGPoker and compare your play.", "Paste", () => go("more", { page: "hands" }))),
       h("p.soft", "After a few dozen hands this page shows your progress and your most costly habit."));
     return;
   }
@@ -178,14 +188,13 @@ async function nextUp(el, alive) {
   const before = [...sessions].filter((s) => s.mode !== "home" && s.drill && s.drill !== "home").sort((a, b) => b.start - a.start)[0];
   const resume = before && known(before.drill);
   fill(el,
-    h("h2", today >= goal ? "Goal reached today" : "Today"),
-    h("p.today", h("b.num", String(today)), ` of ${goal} hands`, act?.streak > 1 ? `, ${act.streak} days in a row` : ""),
-    h("div.bar.goal", { role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(goal), "aria-valuenow": String(Math.min(goal, today)), "aria-label": "Hands today" }, h("i", { style: { width: pct(Math.min(1, today / goal)) } })),
+    h("div.hm-today", h("div", { role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(goal), "aria-valuenow": String(Math.min(goal, today)), "aria-label": "Hands today" }, ring(today / goal, String(today), { cls: "goal" })),
+      h("div", h("h2", today >= goal ? "Goal reached today" : "Today"), h("p.soft.num", `${today} of ${goal} hands`), act?.streak > 1 && h("p.soft.num", `${act.streak} days in a row`))),
     act && fortnight(act),
-    h("ul.todo",
+    h("ul.hm-list",
       due > 0 && row("review", due === 1 ? "1 hand to review" : `${due} hands to review`, "Spots you missed, due again now.", "Review", () => go("practice", { mode: "review" })),
-      leak && row("leak", leak.title, leak.detail, known(leak.drill) ? "Work on it" : "See why", () => (known(leak.drill) ? go("practice", { drill: leak.drill }) : go("progress"))),
-      resume && row("play", resume.name, `Your last drill, ${before.hands.length} hand${before.hands.length === 1 ? "" : "s"}.`, "Continue", () => go("practice", { drill: resume.id })),
+      leak && row(known(leak.drill) ? motif(known(leak.drill)) : "leak", leak.title, leak.detail, known(leak.drill) ? "Work on it" : "See why", () => (known(leak.drill) ? go("practice", { drill: leak.drill }) : go("progress"))),
+      resume && resume.id !== leak?.drill && row(motif(resume), resume.name, `Your last drill, ${before.hands.length} hand${before.hands.length === 1 ? "" : "s"}.`, "Continue", () => go("practice", { drill: resume.id })),
       learn),
     !leak && h("p.soft", "No clear leak yet. A few more hands will tell."));
 }
@@ -199,7 +208,7 @@ export function show(el) {
     timer = setTimeout(() => nextUp(side, () => on).catch((e) => console.error(e)), 60);
   };
   const hand = liveHand(refresh);
-  fill(el, h("div.home-cols.split", hand.el, h("div.split-side", hand.after, side)));
+  fill(el, h("div.hm.split", hand.el, h("div.split-side", hand.after, side)));
   nextUp(side, () => on).catch((e) => console.error(e));
   const off = store.watch(refresh);
   return () => {
