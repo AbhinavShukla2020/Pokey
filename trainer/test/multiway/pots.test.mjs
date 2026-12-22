@@ -8,6 +8,7 @@ const L = await load("multiway-lib.js");
 const D = await load("drills.js");
 const M = await load("model.js");
 const W = await load("why.js");
+const MW = await load("multiway.js");
 const C = await load("cards.js");
 const Live = await load("multiway-live.js");
 const { MULTI_LESSONS } = await load("multiway-lessons.js");
@@ -95,6 +96,8 @@ for (const x of D.DRILLS.filter((y) => y.multi)) test(`drill ${x.id} deals sound
       const w = W.why(d, k);
       const said = [...w.lines, w.tip, W.hint(d), ...D.rangeSummary(d)].join("\n");
       assert.ok(!/NaN|undefined|null|Infinity/.test(said), said);
+      const level = { ...d, ev: d.ev.map(() => 1) };
+      assert.ok(!/NaN|undefined|null|Infinity/.test((MW.facts(level)).join(" ")), "all choices worth the same");
       if (d.board.length > 4) assert.ok(!/your outs|cards to come/.test(said), said);
     });
     if (g.some((y) => y.score < 100)) answered++;

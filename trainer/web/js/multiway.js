@@ -240,7 +240,8 @@ export function facts(d) {
     out.push(`${v.from.names[q]}'s range: ${and(kindNames(v.street).map(([k, t]) => `${pct(m[k])} ${lower(t)}`))}.`);
   }
   if (d.toCall > 0) out.push(`Calling ${bb(d.toCall)} to win ${bb(d.pot)} needs ${pct(d.toCall / (d.pot + d.toCall))}. The range folds ${pct(foldShare(v))}.`);
-  out.push(exactness(v), `For this hand, a difference under ${two(Math.min(...d.limits.filter((_, i) => d.ev[i] < Math.max(...d.ev))))} bb cannot be told from none.`);
+  const less = d.limits.filter((_, i) => d.ev[i] < Math.max(...d.ev));
+  out.push(exactness(v), less.length ? `For this hand, a difference under ${two(Math.min(...less))} bb cannot be told from none.` : "For this hand, every choice is worth the same.");
   return out;
 }
 

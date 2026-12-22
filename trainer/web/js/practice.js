@@ -463,7 +463,8 @@ function feedback(e, { onSimilar, onStar, brief } = {}) {
   const value = (x) => Math.max(...x.all.map((j) => d.ev[j]));
   const rival = !g.close ? null : groups.filter((x) => x !== mine).sort((x, y) => (d.ev ? value(y) - value(x) : share(y) - share(x)))[0];
   const cost = g.close ? (d.ev ? `${cap(word(mine))} and ${word(rival)} are worth about the same` : `The solver does both: ${word(mine)} ${pct(share(mine))}, ${word(rival)} ${pct(share(rival))}`)
-    : g.loss === null ? `The solver does this ${share(mine) < 0.005 ? "almost never" : pct(share(mine)) + " of the time"}`
+    : g.loss === null ? g.score === 100 ? `The solver does this ${pct(share(mine))} of the time`
+      : share(mine) < 0.005 ? `${cap(word(mine))} is almost never the solver's play` : `${cap(word(mine))} is the solver's play ${pct(share(mine))} of the time`
     : g.loss < 0.005 ? "Nothing lost"
     : g.score === 100 ? (g.share < margin(d) ? `Too close to matter: ${g.loss.toFixed(2)} bb` : `The solver does this ${pct(share(mine))} of the time, worth ${g.loss.toFixed(2)} bb less`)
     : `Costs ${g.loss.toFixed(2)} bb, ${pct(g.loss / d.pot, g.loss / d.pot < 0.1 ? 1 : 0)} of the pot`;
