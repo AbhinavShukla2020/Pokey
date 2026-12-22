@@ -9,5 +9,6 @@ pub mod exploit;
 pub mod flop;
 pub mod game;
 pub mod mccfr;
+pub mod multi;
 pub mod rng;
 pub mod solver;

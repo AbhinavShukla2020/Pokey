@@ -57,7 +57,7 @@ impl Args {
     fn settings(&self) -> Res<Settings> {
         let d = Settings::default();
         let t = self.num("think", 1.0)?;
-        Ok(Settings { rake: self.rake()?, flop_time: d.flop_time.mul_f32(t), time: d.time.mul_f32(t), ..d })
+        Ok(Settings { rake: self.rake()?, flop_time: d.flop_time.mul_f32(t), time: d.time.mul_f32(t), multi_time: d.multi_time.mul_f32(t), ..d })
     }
     fn data(&self) -> PathBuf {
         self.get("data").map_or_else(

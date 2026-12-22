@@ -51,7 +51,7 @@ struct Run {
 }
 const BLOCKED: u32 = u32::MAX;
 
-fn public_class(before: &[Card], c: Card) -> usize {
+pub(crate) fn public_class(before: &[Card], c: Card) -> usize {
     let suited = before.iter().filter(|&&x| suit(x) == suit(c)).count();
     if suited >= 2 {
         0

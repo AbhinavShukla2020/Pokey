@@ -1,5 +1,5 @@
 //! The player. Follows a hand action by action, keeps a range for every seat, and decides:
-//! preflop and multiway pots from the blueprint, heads-up pots by solving the actual spot.
+//! preflop from the blueprint, after the flop by solving the actual spot, heads-up or multiway.
 
 use crate::abstraction::{menu, menu_for, nearest, Abs, Menu};
 use crate::blueprint::Blueprint;
@@ -9,6 +9,7 @@ use crate::eval::{bit, eval, mask};
 use crate::exploit::{self, Ctx, Sight, Tendency};
 use crate::flop::FlopSolver;
 use crate::game::*;
+use crate::multi::Multi;
 use crate::rng::Rng;
 use crate::solver::{Act, Lean, Line, Sizes, Solver, Spot};
 use std::time::Duration;
@@ -16,8 +17,10 @@ use std::time::Duration;
 #[derive(Clone, Debug)]
 pub struct Settings {
     pub rake: Rake,
-    /// Solve heads-up postflop spots live. Off = blueprint only (fast).
+    /// Solve postflop spots live. Off = blueprint only (fast).
     pub search: bool,
+    /// Thinking time per street with three or more players in.
+    pub multi_time: Duration,
     pub flop_time: Duration,
     pub time: Duration,
     /// Stop a turn/river solve once exploitability is below this fraction of the pot.
@@ -29,6 +32,7 @@ impl Default for Settings {
         Settings {
             rake: Rake::MICRO,
             search: true,
+            multi_time: Duration::from_millis(2500),
             flop_time: Duration::from_millis(1500),
             time: Duration::from_millis(4000),
             target: 0.005,
@@ -89,10 +93,53 @@ impl Search {
     }
 }
 
+/// The same for a street with three or more players in.
+struct Crowd {
+    /// Table and ranges when the street began.
+    base: State,
+    ranges: Vec<Range>,
+    line: Vec<Action>,
+    before: Vec<State>,
+    sol: Option<Multi>,
+    /// Strategies we already acted on: position in `line`, actions, frequencies per combo.
+    played: Vec<(usize, Vec<Action>, Vec<Option<Vec<f32>>>)>,
+}
+
+impl Crowd {
+    /// Child indices for everything that happened on this street, if the solved tree contains it.
+    fn path(&self) -> Option<Vec<usize>> {
+        let sol = self.sol.as_ref()?;
+        let mut path = vec![];
+        for (k, a) in self.line.iter().enumerate() {
+            let i = sol.at(&path).acts.iter().position(|x| x == a)?;
+            if !sol.has(&path, i) {
+                return None;
+            }
+            path.push(i);
+            debug_assert!(path.len() == k + 1);
+        }
+        Some(path)
+    }
+}
+
+/// The listed action closest to a real one, by bet size on a log scale.
+fn near(acts: &[Action], a: &Action) -> Option<usize> {
+    acts.iter().position(|x| x == a).or_else(|| {
+        let Action::RaiseTo(x) = *a else { return None };
+        let d = |y: i32| (y as f32 / x as f32).ln().abs();
+        (0..acts.len())
+            .filter_map(|i| if let Action::RaiseTo(y) = acts[i] { Some((i, d(y))) } else { None })
+            .min_by(|p, q| p.1.total_cmp(&q.1))
+            .map(|p| p.0)
+    })
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
     Blueprint,
     Solver,
+    /// Live solve with three or more players.
+    Multiway,
     /// Untrained spot: pot odds against the estimated ranges.
     Equity,
 }
@@ -115,6 +162,7 @@ pub struct Bot<'a> {
     pub cards: [Card; 2],
     pub ranges: Vec<Range>,
     search: Option<Search>,
+    crowd: Option<Crowd>,
     /// What we know about each seat. None means play GTO against them.
     pub foes: Vec<Option<Tendency>>,
     /// Opponent actions seen this hand, with what GTO would have done, for updating their file.
@@ -155,6 +203,7 @@ impl<'a> Bot<'a> {
             cards: [0, 1],
             ranges: vec![],
             search: None,
+            crowd: None,
             foes: vec![],
             sights: vec![],
         }
@@ -167,6 +216,7 @@ impl<'a> Bot<'a> {
         self.cards = cards;
         self.ranges = vec![vec![1.0; NC]; stacks.len()];
         self.search = None;
+        self.crowd = None;
         self.foes = vec![None; stacks.len()];
         self.sights.clear();
     }
@@ -184,8 +234,18 @@ impl<'a> Bot<'a> {
             Action::Call => Act::Call,
             Action::RaiseTo(x) => Act::To(x),
         };
-        match &mut self.search {
-            Some(se) => {
+        match (&mut self.search, &mut self.crowd) {
+            (_, Some(cr)) => {
+                if who == self.hero {
+                    if let (Some(sol), Some(path)) = (&cr.sol, cr.path()) {
+                        let st = (0..NC).map(|c| sol.strategy(&path, c)).collect();
+                        cr.played.push((cr.line.len(), sol.at(&path).acts.clone(), st));
+                    }
+                }
+                cr.line.push(a);
+                cr.before.push(s);
+            }
+            (Some(se), _) => {
                 if who == self.hero {
                     // Remember what we were doing with every hand, not just the one we hold.
                     if let (Some(sol), Some(path)) = (&se.sol, path_to(se)) {
@@ -196,11 +256,16 @@ impl<'a> Bot<'a> {
                 se.line.push(act);
                 se.before.push(s);
             }
-            None => self.read_from_blueprint(&s, who, a),
+            _ => self.read_from_blueprint(&s, who, a),
         }
         self.state.apply(a);
-        if self.state.street != s.street || self.state.done {
+        let over = self.state.street != s.street || self.state.done;
+        if over {
             self.close_search();
+        }
+        // Once only two are left the exact solver takes over, even in the middle of a street.
+        if over || self.state.live() == 2 {
+            self.close_crowd();
         }
     }
 
@@ -285,7 +350,7 @@ impl<'a> Bot<'a> {
     }
 
     /// Bend a blueprint strategy towards the known leaks of the players it is up against.
-    /// Used where there is no live solve: preflop and in multiway pots.
+    /// Used where the solver does not model opponents itself: preflop and in multiway pots.
     fn adjust(&mut self, mix: &mut [(Action, f32)]) {
         let s = self.state;
         let others: Vec<usize> = (0..s.n as usize).filter(|&p| p != self.hero && s.is_live(p)).collect();
@@ -333,7 +398,12 @@ impl<'a> Bot<'a> {
     /// Enter solver mode when the pot is heads-up after the flop and we are in it.
     fn start_search(&mut self) {
         let s = &self.state;
-        if self.search.is_some() || !self.set.search || s.street == 0 || s.live() != 2 || !s.is_live(self.hero) {
+        if self.search.is_some() || self.crowd.is_some() || !self.set.search || s.street == 0 || !s.is_live(self.hero) {
+            return;
+        }
+        if s.live() > 2 {
+            let ranges = self.ranges.iter().map(trim).collect();
+            self.crowd = Some(Crowd { base: *s, ranges, line: vec![], before: vec![], sol: None, played: vec![] });
             return;
         }
         let v: Vec<usize> = (0..s.n as usize).filter(|&p| s.is_live(p)).collect();
@@ -356,6 +426,64 @@ impl<'a> Bot<'a> {
             sol: None,
             played: vec![],
         });
+    }
+
+    /// Carry what a multiway street showed into every range.
+    fn close_crowd(&mut self) {
+        let Some(cr) = self.crowd.take() else { return };
+        let mut path = Some(vec![]);
+        for (s, a) in cr.before.iter().zip(&cr.line) {
+            let who = s.to_act as usize;
+            let (Some(sol), Some(at)) = (&cr.sol, &mut path) else {
+                // Nothing solved, or the line has left the solved tree.
+                self.read_from_blueprint(s, who, *a);
+                continue;
+            };
+            let acts = &sol.at(at).acts;
+            let Some(i) = near(acts, a) else { return };
+            for (c, w) in self.ranges[who].iter_mut().enumerate().filter(|x| *x.1 > 0.0) {
+                let p = sol.strategy(at, c).map_or(0.0, |s| s[i]);
+                *w *= p * (1.0 - DOUBT) + DOUBT / acts.len() as f32;
+            }
+            if sol.has(at, i) {
+                at.push(i);
+            } else {
+                path = None;
+            }
+        }
+    }
+
+    /// Solve a street with three or more players in.
+    fn solve_crowd(&mut self) -> Option<Vec<(Action, f32)>> {
+        let seed = self.rng.next_u64();
+        let hero = combo(self.cards[0], self.cards[1]);
+        let cr = self.crowd.as_mut()?;
+        if cr.path().is_none() {
+            // Our own cards are certain to us: make sure they are part of our range.
+            let r = &mut cr.ranges[self.hero];
+            r[hero] = r[hero].max(r.iter().copied().fold(0.0, f32::max) * 0.01);
+            let mut m = Multi::new(cr.base, &self.board, &cr.ranges, self.set.rake, &cr.line)?;
+            // What we already did on this street is settled; only the rest is still open.
+            for (k, acts, st) in &cr.played {
+                let mut path = vec![];
+                for a in &cr.line[..*k] {
+                    path.push(m.at(&path).acts.iter().position(|x| x == a)?);
+                }
+                let map: Vec<Option<usize>> = m.at(&path).acts.iter()
+                    .map(|x| if *x == cr.line[*k] { near(acts, x) } else { acts.iter().position(|b| b == x) })
+                    .collect();
+                m.lock(&path, |c, a| match (&st[c], map[a]) {
+                    (Some(v), Some(i)) => v[i],
+                    _ => 0.0,
+                });
+            }
+            m.solve(&self.brain.bk, 400_000, self.set.multi_time, seed);
+            cr.sol = Some(m);
+        }
+        let path = cr.path()?;
+        let sol = cr.sol.as_ref()?;
+        let p = sol.strategy(&path, hero)?;
+        Some(sol.at(&path).acts.iter().zip(p).map(|(a, p)| (self.state.legalize(*a), p)).collect())
     }
 
     /// The street is over: carry the solved strategies forward into both ranges.
@@ -400,11 +528,15 @@ impl<'a> Bot<'a> {
         assert_eq!(self.state.to_act as usize, self.hero, "not our turn");
         assert!(!self.state.done);
         self.start_search();
-        let (mut mix, source) = match self.solve().map(|m| (m, Source::Solver)).or_else(|| self.lookup()) {
+        let solved = match self.crowd {
+            Some(_) => self.solve_crowd().map(|m| (m, Source::Multiway)),
+            None => self.solve().map(|m| (m, Source::Solver)),
+        };
+        let (mut mix, source) = match solved.or_else(|| self.lookup()) {
             Some(x) => x,
             None => (self.by_equity(), Source::Equity),
         };
-        if source == Source::Blueprint && self.foes.iter().any(Option::is_some) {
+        if matches!(source, Source::Blueprint | Source::Multiway) && self.foes.iter().any(Option::is_some) {
             self.adjust(&mut mix);
         }
         // Play out the mix, minus slivers that are more likely noise than strategy.

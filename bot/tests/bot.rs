@@ -15,7 +15,7 @@ static BRAIN: LazyLock<Brain> = LazyLock::new(|| {
 });
 
 fn quick() -> Settings {
-    Settings { flop_time: Duration::from_millis(15), time: Duration::from_millis(15), ..Default::default() }
+    Settings { flop_time: Duration::from_millis(15), multi_time: Duration::from_millis(15), time: Duration::from_millis(15), ..Default::default() }
 }
 
 fn cards(s: &str) -> [u8; 2] {
@@ -160,4 +160,51 @@ fn closing_call_updates_the_range() {
     b.on_action(Action::Call);
     assert_eq!(b.state.street, 2);
     assert_ne!(before, b.ranges[1]);
+}
+
+/// Three or more players: odd bet sizes, a re-solve after our own bet is raised, and the hand-over
+/// to the heads-up solver when somebody folds in the middle of a street.
+#[test]
+fn multiway_pots() {
+    use Action::*;
+    let set = Settings { multi_time: Duration::from_millis(400), flop_time: Duration::from_millis(200), time: Duration::from_millis(200), ..Default::default() };
+    let start = |hole: &str, board: &str| {
+        let mut b = Bot::new(&BRAIN, set.clone(), 3);
+        b.new_hand(&[10000; 6], 5, cards(hole));
+        // Limped four ways: CO, button (us), both blinds.
+        [Fold, Fold, Call, Call, Call, Call].into_iter().for_each(|a| b.on_action(a));
+        b.on_board(&parse_cards(board).unwrap());
+        b
+    };
+    let share = |d: &Decision, f: fn(&Action) -> bool| d.mix.iter().filter(|x| f(&x.0)).map(|x| x.1).sum::<f32>();
+    let set8 = "8c8h";
+    let mut b = start(set8, "8d5c2s");
+    b.on_action(RaiseTo(1137)); // the small blind bets nearly 3x pot
+    b.on_action(Fold);
+    b.on_action(Call);
+    let d = b.decide();
+    assert_eq!(d.source, Source::Multiway);
+    assert!(share(&d, |a| *a == Fold) < 0.01, "top set folds: {d:?}");
+    let mut b = start("4h3d", "KsKd9c");
+    b.on_action(RaiseTo(1137));
+    b.on_action(Call);
+    b.on_action(Call);
+    assert!(share(&b.decide(), |a| *a == Fold) > 0.9, "air calls a huge bet");
+    // We bet, get raised by an odd amount, raise again and one more folds: now it is heads-up.
+    let mut b = start(set8, "8d5c2s");
+    (0..3).for_each(|_| b.on_action(Call));
+    assert_eq!(b.decide().source, Source::Multiway);
+    b.on_action(RaiseTo(217));
+    b.on_action(RaiseTo(911));
+    b.on_action(Call);
+    b.on_action(Fold);
+    let d = b.decide();
+    assert_eq!(d.source, Source::Multiway);
+    assert!(share(&d, |a| *a == Fold) < 0.01, "{d:?}");
+    b.on_action(RaiseTo(2900));
+    b.on_action(Fold);
+    b.on_action(RaiseTo(6100));
+    let d = b.decide();
+    assert_eq!(d.source, Source::Solver);
+    assert!(share(&d, |a| *a == Fold) < 0.01, "{d:?}");
 }
