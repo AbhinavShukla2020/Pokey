@@ -471,6 +471,8 @@ pub struct Solver {
     /// Chance that both ranges deal compatible hands; normalises values to chips per hand.
     norm: f32,
     pub iters: u32,
+    /// Value for each player if worked out since the averages last changed.
+    worth: Mutex<[Option<f32>; 2]>,
     /// The modelled opponent, if any.
     foe: Option<(usize, Lean)>,
     locked: std::collections::HashMap<usize, Vec<f32>>,
@@ -615,6 +617,7 @@ impl Solver {
             perm,
             norm,
             iters: 0,
+            worth: Default::default(),
             foe: None,
             locked: Default::default(),
             real,
@@ -652,12 +655,14 @@ impl Solver {
             (0..na).for_each(|a| v[a * w + j] = if sum > 0.0 { row[a] / sum } else { 1.0 / na as f32 });
         }
         self.locked.insert(at, v);
+        self.worth = Default::default();
     }
 
     /// Drop all locks and start the averages again, keeping what the regrets have learned. Lets a
     /// solved spot be solved again with other locks in a fraction of the time.
     pub fn restart(&mut self) {
         self.locked.clear();
+        self.worth = Default::default();
         for s in self.stores.iter_mut().flatten() {
             s.get_mut().unwrap().avg.fill(0.0);
         }
@@ -722,6 +727,9 @@ impl Solver {
 
     /// Values of the whole spot for each of `p`'s hands, updating the strategies if asked.
     fn run(&self, p: usize, ctx: &Ctx) -> Vec<f32> {
+        if matches!(ctx.mode, Mode::Cfr | Mode::Model) {
+            *self.worth.lock().unwrap() = [None; 2];
+        }
         let mut t = self.table(0);
         let w = self.wide;
         let ones: Vec<f32> = self.hands[1 - p].iter().map(|h| h.w).collect();
@@ -1137,13 +1145,18 @@ impl Solver {
     /// Chips per hand each side could gain by playing perfectly, averaged over both.
     pub fn exploitability(&self) -> f32 {
         let c = |mode| Ctx { mode, pos: 1.0, neg: 1.0, gam: 1.0 };
-        (0..2).map(|p| self.mean(p, &self.run(p, &c(Mode::Best))) - self.mean(p, &self.run(p, &c(Mode::Avg)))).sum::<f32>()
-            / 2.0
+        let best: f32 = (0..2).map(|p| self.mean(p, &self.run(p, &c(Mode::Best)))).sum();
+        (best - self.ev(0) - self.ev(1)) / 2.0
     }
 
     /// Average value of the subgame for a player, in chips.
     pub fn ev(&self, p: usize) -> f32 {
-        self.mean(p, &self.run(p, &Ctx { mode: Mode::Avg, pos: 1.0, neg: 1.0, gam: 1.0 }))
+        let known = self.worth.lock().unwrap()[p];
+        known.unwrap_or_else(|| {
+            let v = self.mean(p, &self.run(p, &Ctx { mode: Mode::Avg, pos: 1.0, neg: 1.0, gam: 1.0 }));
+            self.worth.lock().unwrap()[p] = Some(v);
+            v
+        })
     }
 
     fn mean(&self, p: usize, v: &[f32]) -> f32 {
