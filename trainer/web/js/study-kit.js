@@ -364,7 +364,8 @@ export const plain = (e) => {
   const m = String(e?.message || e);
   if (/would need/.test(m)) return `These ranges are too wide to solve here (${m.match(/\d+ MB/)?.[0]} of memory). Tighten one range, use fewer bet sizes, or start from the river.`;
   if (/empty/.test(m)) return "One of the ranges has no hands left on this board.";
-  return m;
+  // Sentences are meant for the player; anything else is the engine's own language ("unreachable executed").
+  return /^[A-Z].*[.!?]$/s.test(m) ? m : "The solver stopped working on this spot. Go back a step and try again, or use fewer bet sizes.";
 };
 export { fill, bb };
 

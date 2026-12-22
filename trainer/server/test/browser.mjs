@@ -61,6 +61,11 @@ async function device(opt = {}) {
       return page.locator("#test-panel");
     },
     shot: (n) => shots && page.screenshot({ path: path.join(shots, n + ".png") }),
+    /** Do something that loads the page again. */
+    afresh: async (f) => {
+      await Promise.all([page.waitForEvent("load"), f()]);
+      await d.settled();
+    },
     settled: () => d.until((s) => s.status.state !== "starting"),
     synced: () => d.until((s) => s.status.state === "synced" && !s.status.pending),
   };
@@ -170,7 +175,8 @@ try {
 
   await step("a different account on the same device sees nothing", async () => {
     let p = await a.panel();
-    await p.getByRole("button", { name: "Sign out" }).click();
+    await a.afresh(() => p.getByRole("button", { name: "Sign out" }).click()); // nothing of the last person stays in the page
+    p = await a.panel();
     await p.getByRole("heading", { name: "Your account" }).waitFor();
     assert.deepEqual(await a.page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("pokey"))), []);
     await login(a, "ben@example.com", "Create account");
@@ -201,11 +207,12 @@ try {
     assert.equal(await a.run((s) => !!s.get("sessions", "late")), true);
     await p.getByLabel("Email").fill("ana@example.com");
     await p.getByLabel("Password", { exact: true }).fill(PW);
-    await p.locator("form button[type=submit]").click();
-    await p.getByText("Signed in as").waitFor();
+    await a.afresh(() => p.locator("form button[type=submit]").click());
     await a.synced();
     assert.deepEqual(await a.run((s) => [!!s.get("sessions", "three"), !!s.get("sessions", "late"), !!s.get("sessions", "bens")]), [true, false, false]);
     await a.run((s) => s.signOut());
+    await a.page.reload(); // the account panel does this by itself
+    await a.settled();
     await login(a, "ben@example.com");
     await a.synced();
     assert.deepEqual(await a.run((s) => [!!s.get("sessions", "late"), !!s.get("sessions", "bens"), !!s.get("sessions", "three")]), [true, true, false]);
@@ -221,6 +228,8 @@ try {
     };
     await wait("ben@example.com,synced");
     await a.run((s) => s.signOut());
+    await a.page.reload(); // the account panel does this by itself
+    await a.settled();
     await wait(",local");
     await login(a, "ben@example.com");
     await wait("ben@example.com,synced");
@@ -257,8 +266,7 @@ try {
     await p.getByRole("button", { name: "Delete account" }).click();
     await a.shot("8-delete-phone");
     await p.getByLabel("Password", { exact: true }).fill("a brand new one");
-    await p.locator("form button[type=submit]").click();
-    await p.getByRole("button", { name: "Sign in" }).first().waitFor();
+    await a.afresh(() => p.locator("form button[type=submit]").click());
     assert.equal(await a.run((s) => s.all("sessions").length), 0);
     assert.equal(app.db.q("SELECT count(*) n FROM users").get().n, 1);
   });
@@ -274,6 +282,7 @@ try {
   });
 
   await step("install steps, and the panel on claude.ai", async () => {
+    await a.panel();
     await a.page.evaluate(async () => {
       const { installHint } = await import("./js/install.js");
       document.getElementById("test-panel").replaceChildren(installHint());
