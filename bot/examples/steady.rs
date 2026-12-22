@@ -5,11 +5,24 @@
 //!   steady BLUEPRINT PLAYERS line "f f f r2.5 f r11 r24 c"
 //!
 //!   steady BLUEPRINT PLAYERS crowds [DEALS]
+//!   steady BLUEPRINT PLAYERS limpers DEALS [STACK]
+//!   steady BLUEPRINT PLAYERS opens DEALS
+//!   steady BLUEPRINT PLAYERS choice "r2.5 f f f f r12.5" DEALS [HANDS,HANDS]
 //!
 //! The last form gives, for pots with many players, how far on average a hand falls behind weaker
 //! ones of its kind, in percent. With DEALS it also plays every hand out that often, twice, and gives
 //! what the choice between folding and coming in loses, in bb per decision. The file never
-//! limps first, so limpers are given the hands that training makes them limp with. The second form shows what the players hold along one line of play.
+//! limps first, so limpers are given the hands of ordinary ones. The second form shows what the players hold along one line of play.
+//!
+//! `limpers` shows how often each seat raises or limps behind, by who limped first and how many did,
+//! and what it loses against the best of folding, limping behind and raising when the limpers are
+//! ordinary players: see `pokey_bot::buckets::limper`.
+//!
+//! `opens` checks single hands: every first raise, by seat, with what it gains over folding. It names
+//! each hand that opens less than a weaker neighbour, or that clearly plays the losing way.
+//!
+//! `choice` values each way to go on after a line, over folding, for single hands, and adds up what
+//! the strategy loses there against the best of them.
 //!
 //! Compared are neighbours only: a pair and the next smaller pair, the same high card and suitedness
 //! with the next smaller kicker, and suited with offsuit. Small kickers with an ace are left out,
@@ -143,6 +156,118 @@ fn crowds(bp: &Blueprint, n: usize, deals: usize) {
     }
 }
 
+fn limpers(bp: &Blueprint, n: usize, deals: usize, stack: i32) {
+    let bk = Buckets::load_or_build(&Path::new(env!("CARGO_MANIFEST_DIR")).join("data/cache"));
+    let table = Table { bk: &bk, bp, missing: AtomicUsize::new(0) };
+    for k in 1..=(n - 3).min(4) {
+        for first in 2..n {
+            // The limpers sit next to each other, and everyone up to us folds.
+            let mut s = State::new(&vec![stack * BB; n]);
+            let mut b = vec![];
+            let go = |s: &mut State, b: &mut Vec<_>, x| { b.push((*s, x)); s.apply(x); };
+            (2..first).for_each(|_| go(&mut s, &mut b, Action::Fold));
+            if first + k > n { continue; }
+            (0..k).for_each(|_| go(&mut s, &mut b, Action::Call));
+            loop {
+                let hero = s.to_act as usize;
+                let m = bp.menu(&s);
+                let free = s.to_call() == 0;
+                let (mut rate, mut loss, mut var) = ([0.0; 3], 0.0, 0.0);
+                for c in 0..169 {
+                    let w = class_combos(c) as f64 / NC as f64;
+                    let Some(q) = bp.strategy(&s, &m, c) else { continue };
+                    // Fold or check, limp, raise.
+                    let kind = |a: usize| match m.abs[a] { Abs::Fold => 0, Abs::Call => 1, _ => 2 };
+                    (0..m.n).for_each(|a| rate[kind(a)] += w * q[a] as f64);
+                    if deals == 0 { continue; }
+                    let v = |seed: u64| (0..m.n).map(|a| if m.abs[a] == Abs::Fold { (0.0, 0.0) } else { table.worth_of(&s, &b, c, deals, seed + c as u64, Some(a)) }).collect::<Vec<_>>();
+                    let (x, y) = (v(0), v(1000));
+                    let lost = |x: &[(f64, f64)], y: &[(f64, f64)]| {
+                        let best = (0..m.n).max_by(|&a, &b| x[a].0.total_cmp(&x[b].0)).unwrap();
+                        y[best].0 - (0..m.n).map(|a| q[a] as f64 * y[a].0).sum::<f64>()
+                    };
+                    loss += w * (lost(&x, &y) + lost(&y, &x)) / 2.0;
+                    var += w * w * (0..m.n).map(|a| x[a].1.powi(2)).sum::<f64>();
+                }
+                println!(
+                    "{k} from {:<4} {:<4} raises {:>4.1}% {} {:>4.1}% loses {loss:.3} ± {:.3}",
+                    position(n, first), position(n, hero), rate[2] * 100.0, if free { "checks" } else { "limps" }, rate[1] * 100.0, var.sqrt()
+                );
+                if hero == 1 { break; }
+                go(&mut s, &mut b, Action::Fold);
+            }
+        }
+    }
+}
+
+fn choice(bp: &Blueprint, n: usize, text: &str, deals: usize, only: &str) {
+    let bk = Buckets::load_or_build(&Path::new(env!("CARGO_MANIFEST_DIR")).join("data/cache"));
+    let table = Table { bk: &bk, bp, missing: AtomicUsize::new(0) };
+    let mut s = State::new(&vec![100 * BB; n]);
+    let mut b = vec![];
+    for t in text.split_whitespace() {
+        let a = s.legalize(match t { "f" => Action::Fold, "c" => Action::Call, "a" => Action::RaiseTo(s.max_to()), t => Action::RaiseTo((t[1..].parse::<f32>().unwrap() * BB as f32) as i32) });
+        b.push((s, a));
+        s.apply(a);
+    }
+    let me = s.to_act;
+    let m = bp.menu(&s);
+    println!("{} after {text}: {:?}", position(n, me as usize), &m.act[..m.n]);
+    let (mut lost, mut all) = (0.0, 0.0);
+    for c in 0..169 {
+        if !only.is_empty() && !only.split(',').any(|x| x == class_name(c)) { continue; }
+        // How often we hold it here.
+        let held: f64 = b.iter().filter(|x| x.0.to_act == me).map(|(s, a)| { let m = bp.menu_for(s, *a); bp.strategy(s, &m, c).map_or(0.0, |q| q[nearest(s, &m, *a)] as f64) }).product();
+        if only.is_empty() && held < 0.02 { continue; }
+        let Some(q) = bp.strategy(&s, &m, c) else { println!("{} no strategy", class_name(c)); continue };
+        let value = |seed: usize| (0..m.n).map(|a| if m.abs[a] == Abs::Fold { (0.0, 0.0) } else { table.worth_of(&s, &b, c, deals / 2, (seed + c + 1000 * a) as u64, Some(a)) }).collect::<Vec<_>>();
+        let (x, y) = (value(0), value(500_000));
+        // One half says which way is best, the other what it is worth, or noise would look like a loss.
+        let gap = |x: &[(f64, f64)], y: &[(f64, f64)]| {
+            let best = (0..m.n).max_by(|&a, &b| x[a].0.total_cmp(&x[b].0)).unwrap();
+            y[best].0 - (0..m.n).map(|a| q[a] as f64 * y[a].0).sum::<f64>()
+        };
+        let loss = (gap(&x, &y) + gap(&y, &x)) / 2.0;
+        let v: Vec<(f64, f64)> = x.iter().zip(&y).map(|(x, y)| ((x.0 + y.0) / 2.0, (x.1.powi(2) + y.1.powi(2)).sqrt() / 2.0)).collect();
+        let w = held * class_combos(c) as f64;
+        lost += w * loss;
+        all += w;
+        println!("{} held {:.0}%: {} loses {:.2}", class_name(c), held * 100.0, (0..m.n).map(|a| format!("{:.0}% {:+.2}±{:.2}", q[a] * 100.0, v[a].0, v[a].1)).collect::<Vec<_>>().join(" | "), loss);
+    }
+    println!("loses {:.3} bb per decision", lost / all.max(1e-9));
+}
+
+fn opens(bp: &Blueprint, n: usize, deals: usize) {
+    let bk = Buckets::load_or_build(&Path::new(env!("CARGO_MANIFEST_DIR")).join("data/cache"));
+    let table = Table { bk: &bk, bp, missing: AtomicUsize::new(0) };
+    let mut s = State::new(&vec![100 * BB; n]);
+    let mut b = vec![];
+    let pairs = pairs();
+    while s.to_act > 1 {
+        let m = bp.menu(&s);
+        let up = (0..m.n).find(|&a| m.abs[a] == Abs::Small).unwrap();
+        let f: Vec<f64> = (0..169).map(|c| bp.strategy(&s, &m, c).map_or(0.0, |q| q[up] as f64)).collect();
+        // Only hands that are neither always folded nor surrounded by the same choice need a look.
+        let near = |c: usize| pairs.iter().any(|&(x, y)| (x == c || y == c) && (f[x] - f[y]).abs() > 0.1) || f[c] > 0.02 && f[c] < 0.98;
+        let v: Vec<Option<(f64, f64)>> = (0..169).map(|c| near(c).then(|| table.worth_of(&s, &b, c, deals, c as u64, Some(up)))).collect();
+        let show = |c: usize| format!("{} {:.0}% {}", class_name(c), f[c] * 100.0, v[c].map_or("".into(), |(g, e)| format!("{g:+.3}±{e:.3}")));
+        let all: f64 = (0..169).map(|c| class_combos(c) as f64 * f[c]).sum::<f64>() / NC as f64;
+        let mut lost = 0.0;
+        let mut wrong = vec![];
+        for c in 0..169 {
+            let Some((g, e)) = v[c] else { continue };
+            let l = if g > 0.0 { (1.0 - f[c]) * g } else { -f[c] * g };
+            if g.abs() > 2.0 * e && l > 0.01 { wrong.push((l, show(c))); lost += l * class_combos(c) as f64 / NC as f64; }
+        }
+        wrong.sort_by(|a, b| b.0.total_cmp(&a.0));
+        println!("{} opens {:.1}%; clear mistakes cost {:.2} bb/100 of its deals", position(n, s.to_act as usize), all * 100.0, lost * 100.0);
+        println!("  clearly the wrong way: {}", wrong.iter().map(|x| x.1.clone()).collect::<Vec<_>>().join(", "));
+        println!("  out of order: {}", pairs.iter().filter(|&&(x, y)| f[y] > f[x] + 0.2).map(|&(x, y)| format!("{} below {}", show(x), show(y))).collect::<Vec<_>>().join("; "));
+        b.push((s, Action::Fold));
+        s.apply(Action::Fold);
+    }
+}
+
 /// (better, worse) neighbours.
 fn pairs() -> Vec<(usize, usize)> {
     let mut v = vec![];
@@ -202,6 +327,11 @@ impl Table<'_> {
 
     /// Gain in bb of entering the pot over folding, with its standard error.
     fn worth(&self, spot: &State, before: &[(State, Action)], class: usize, deals: usize, seed: u64) -> (f64, f64) {
+        self.worth_of(spot, before, class, deals, seed, None)
+    }
+
+    /// The same for one way in, or the usual one.
+    fn worth_of(&self, spot: &State, before: &[(State, Action)], class: usize, deals: usize, seed: u64, way: Option<usize>) -> (f64, f64) {
         let jobs = 16;
         let hands: Vec<(u8, u8)> = (0..NC).filter(|&c| CLASS[c] as usize == class).map(|c| COMBOS[c]).collect();
         let me = spot.to_act as usize;
@@ -210,15 +340,13 @@ impl Table<'_> {
         let blue = self.bp.strategy(spot, &m, class).unwrap();
         let ghost = phantom(spot, &m);
         // The usual way in, or a raise when the hand always folds.
-        let way = (0..m.n).filter(|&a| m.abs[a] != Abs::Fold && Some(a) != ghost).max_by(|&a, &b| (blue[a], a).partial_cmp(&(blue[b], b)).unwrap()).unwrap();
+        let way = way.unwrap_or_else(|| (0..m.n).filter(|&a| m.abs[a] != Abs::Fold && Some(a) != ghost).max_by(|&a, &b| (blue[a], a).partial_cmp(&(blue[b], b)).unwrap()).unwrap());
         // Running totals over the hands each player still holds after what they did.
-        static LIMPS: std::sync::OnceLock<[f32; 169]> = std::sync::OnceLock::new();
-        let limps = LIMPS.get_or_init(preflop_percentiles);
         let held: Vec<Vec<f32>> = (0..n).map(|p| {
             let mut w = vec![1.0f32; 169];
             for (s, x) in before.iter().filter(|(s, _)| s.to_act as usize == p) {
                 if s.raises == 0 && p > 1 && *x == Action::Call {
-                    (0..169).for_each(|c| w[c] *= (limps[c] > 0.35) as u8 as f32);
+                    (0..169).for_each(|c| w[c] *= limper(c));
                     continue;
                 }
                 let m = self.bp.menu_for(s, *x);
@@ -279,6 +407,15 @@ fn main() {
     let n: usize = a[1].parse().unwrap();
     if a.get(2).is_some_and(|x| x == "line") {
         return line(&bp, n, &a[3]);
+    }
+    if a.get(2).is_some_and(|x| x == "choice") {
+        return choice(&bp, n, &a[3], a.get(4).map_or(20_000, |x| x.parse().unwrap()), a.get(5).map_or("", |x| x));
+    }
+    if a.get(2).is_some_and(|x| x == "opens") {
+        return opens(&bp, n, a.get(3).map_or(100_000, |x| x.parse().unwrap()));
+    }
+    if a.get(2).is_some_and(|x| x == "limpers") {
+        return limpers(&bp, n, a.get(3).map_or(0, |x| x.parse().unwrap()), a.get(4).map_or(100, |x| x.parse().unwrap()));
     }
     if a.get(2).is_some_and(|x| x == "crowds") {
         return crowds(&bp, n, a.get(3).map_or(0, |x| x.parse().unwrap()));
