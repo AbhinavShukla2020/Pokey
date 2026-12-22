@@ -6,8 +6,9 @@
 //! where the pot already in the middle belongs to nobody.
 
 use crate::cards::*;
-use crate::eval::{bit, eval, mask};
+use crate::eval::{bit, mask};
 use crate::game::Rake;
+use crate::kernel::*;
 use rayon::prelude::*;
 use std::sync::Mutex;
 use crate::clock::Instant;
@@ -240,7 +241,8 @@ pub(crate) struct Hand {
     pub w: f32,
 }
 
-/// Regrets and strategy sums for one public board on one street.
+/// Regrets and strategy sums for one public board on one street. On the river only the hands that the
+/// board leaves possible are kept, weakest first.
 #[derive(Default)]
 struct Store {
     regret: Vec<f32>,
@@ -272,9 +274,179 @@ impl Lean {
     }
 }
 
-/// Hands of each player in ascending strength on a complete board.
-struct Showdown {
-    ord: [Vec<(u32, u16)>; 2],
+/// One decision, with its rows in the tables of its street. Rows of reach are numbered separately for
+/// each player being updated: that player's own choices do not change the other's reach, so all
+/// of them share a row.
+struct Dec {
+    player: usize,
+    /// Same as [`Node::at`].
+    key: usize,
+    /// Rows of regrets before this decision, by whose they are.
+    before: [usize; 2],
+    acts: Vec<Act>,
+    /// Pot including all bets.
+    pot: f32,
+    reach: [usize; 2],
+    val: usize,
+    /// First rows of the actions; the others follow. For our own decision all share `reach`.
+    kid_reach: [usize; 2],
+    kid_val: usize,
+}
+
+/// Endings that see the same reach of the opponent, each worth `a * won + b * all`. See [`Board::price`].
+struct Term {
+    reach: usize,
+    show: bool,
+    uses: Vec<(usize, f32, f32)>,
+}
+
+/// Betting is over for the street but not the hand.
+struct Next {
+    reach: [usize; 2],
+    val: usize,
+}
+
+/// Trees worked through together, sharing rows of the tables with other groups.
+struct Group {
+    decs: std::ops::Range<usize>,
+    /// Endings per player updated, those with a showdown first.
+    terms: [Vec<Term>; 2],
+}
+
+/// Everything that can happen on one street, whatever the cards: one root for each way in.
+/// Row `i` of every table belongs to root `i`.
+#[derive(Default)]
+struct Plan {
+    roots: usize,
+    decs: Vec<Dec>,
+    groups: Vec<Group>,
+    /// The `i`-th leads to root `i` of the next street.
+    nexts: Vec<Next>,
+    rows: [usize; 2],
+    reach: usize,
+    val: usize,
+}
+
+/// River trees are taken in groups of about this many rows, to stay within fast memory.
+const GROUP: usize = 48;
+
+#[derive(Clone, Copy)]
+enum Root<'a> {
+    Tree(&'a Node),
+    /// All the money is in; only cards are to come.
+    Show([i32; 2]),
+}
+
+struct Planner<'a> {
+    spot: &'a Spot,
+    river: bool,
+    out: Plan,
+    terms: [Vec<Term>; 2],
+    /// Rows used by the current group.
+    reach: [usize; 2],
+    val: usize,
+    next: Vec<Root<'a>>,
+}
+
+impl<'a> Planner<'a> {
+    fn street(spot: &'a Spot, river: bool, roots: &[Root<'a>]) -> (Plan, Vec<Root<'a>>) {
+        let r = roots.len();
+        let mut s = Planner { spot, river, out: Plan { roots: r, ..Default::default() }, terms: Default::default(), reach: [r; 2], val: r, next: vec![] };
+        let mut first = 0;
+        for (i, x) in roots.iter().enumerate() {
+            match x {
+                Root::Tree(n) => s.grow(n, [i; 2], i),
+                Root::Show(put) => s.leaf(Root::Show(*put), [i; 2], i),
+            }
+            if i + 1 == r || river && s.reach[0].max(s.reach[1]) > r + GROUP {
+                let mut terms = std::mem::take(&mut s.terms);
+                terms.iter_mut().for_each(|t| t.sort_by_key(|t| !t.show));
+                s.out.groups.push(Group { decs: first..s.out.decs.len(), terms });
+                first = s.out.decs.len();
+                (s.reach, s.val) = ([r; 2], r);
+            }
+        }
+        (s.out, s.next)
+    }
+
+    fn term(&mut self, p: usize, reach: usize, show: bool, u: (usize, f32, f32)) {
+        match self.terms[p].iter_mut().rev().find(|t| t.reach == reach) {
+            Some(t) => {
+                t.show |= show;
+                t.uses.push(u);
+            }
+            None => self.terms[p].push(Term { reach, show, uses: vec![u] }),
+        }
+    }
+
+    fn leaf(&mut self, x: Root<'a>, reach: [usize; 2], val: usize) {
+        match x {
+            Root::Show(put) if self.river => {
+                let m = put[0].min(put[1]);
+                let pot = (self.spot.pot + 2 * m) as f32;
+                let half = (pot - self.spot.rake.of(pot)) * 0.5;
+                (0..2).for_each(|p| self.term(p, reach[p], true, (val, half, -m as f32)));
+            }
+            x => {
+                self.next.push(x);
+                self.out.nexts.push(Next { reach, val });
+            }
+        }
+    }
+
+    fn grow(&mut self, n: &'a Node, reach: [usize; 2], val: usize) {
+        let na = n.kids.len();
+        let kid_reach = [0, 1].map(|p| if n.player == p { reach[p] } else { self.reach[p] });
+        self.reach[1 - n.player] += na;
+        let kid_val = self.val;
+        self.val += na;
+        for p in 0..2 {
+            self.out.reach = self.out.reach.max(self.reach[p]);
+        }
+        self.out.val = self.out.val.max(self.val);
+        self.out.decs.push(Dec {
+            player: n.player,
+            key: n.at,
+            before: self.out.rows,
+            acts: n.acts.clone(),
+            pot: (self.spot.pot + n.put[0] + n.put[1]) as f32,
+            reach,
+            val,
+            kid_reach,
+            kid_val,
+        });
+        self.out.rows[n.player] += na;
+        for (a, k) in n.kids.iter().enumerate() {
+            let r = [0, 1].map(|p| if n.player == p { reach[p] } else { kid_reach[p] + a });
+            let v = kid_val + a;
+            match k {
+                Kid::Node(k) => self.grow(k, r, v),
+                Kid::Deal(k, _) => self.leaf(Root::Tree(k), r, v),
+                Kid::Show(put) => self.leaf(Root::Show(*put), r, v),
+                Kid::Fold(f, put) => {
+                    // The folder's unmatched opponent bet comes straight back, so it is not raked.
+                    let m = put[0].min(put[1]);
+                    let pot = (self.spot.pot + 2 * m) as f32;
+                    for p in 0..2 {
+                        let x = if *f == p { -put[p] as f32 } else { pot - self.spot.rake.of(pot) - m as f32 };
+                        self.term(p, r[p], false, (v, 0.0, x));
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Working tables of one street.
+#[derive(Default)]
+struct Tab {
+    reach: Vec<f32>,
+    /// Rows of reach that are not all zero.
+    live: Vec<bool>,
+    val: Vec<f32>,
+    x: Vec<F>,
+    won: Vec<F>,
+    all: Vec<F>,
 }
 
 pub struct Solver {
@@ -286,8 +458,12 @@ pub struct Solver {
     street: usize,
     /// Per street: board slot -> store. The root street has one slot, the next 52, then 52 * 52.
     stores: [Vec<Mutex<Store>>; 3],
-    size: [usize; 3],
-    shows: Vec<Option<Showdown>>,
+    /// From the root street on: what can happen, and working tables to be used again.
+    plans: Vec<Plan>,
+    tabs: [Mutex<Vec<Tab>>; 3],
+    /// Hands per row of the working tables.
+    wide: usize,
+    boards: Vec<Option<Board>>,
     /// Suit pairs that can be swapped at the root without changing anything.
     sym: Vec<(u8, u8)>,
     /// swap[(player, suit pair)] -> hand permutation.
@@ -295,6 +471,8 @@ pub struct Solver {
     /// Chance that both ranges deal compatible hands; normalises values to chips per hand.
     norm: f32,
     pub iters: u32,
+    /// Value for each player if worked out since the averages last changed.
+    worth: Mutex<[Option<f32>; 2]>,
     /// The modelled opponent, if any.
     foe: Option<(usize, Lean)>,
     locked: std::collections::HashMap<usize, Vec<f32>>,
@@ -332,14 +510,15 @@ struct Ctx {
 }
 
 impl Ctx {
-    /// Weights for iteration `i` of DCFR with alpha 1.5, beta 0.5 and gamma 3.
+    /// Weights for iteration `i` of DCFR with alpha 1.5, beta 0 and gamma 5. Against the usual beta of
+    /// 0.5 and gamma of 3 this saves 10 to 25% of the iterations, whatever the accuracy asked for.
     fn cfr(i: u32) -> Ctx {
         let t = i as f32;
         Ctx {
             mode: Mode::Cfr,
             pos: t.powf(1.5) / (t.powf(1.5) + 1.0),
-            neg: t.sqrt() / (t.sqrt() + 1.0),
-            gam: (t / (t + 1.0)).powi(3),
+            neg: 0.5,
+            gam: (t / (t + 1.0)).powi(5),
         }
     }
 }
@@ -386,14 +565,21 @@ impl Solver {
             }
         }
 
-        let width = [[hands[0].len(), hands[1].len()]; 3];
+        let width = [[pad(hands[0].len()), pad(hands[1].len())]; 3];
+        let wide = width[0][0].max(width[0][1]);
         let mut b = Builder { spot: &spot, sizes, line, used: [0; 3], width };
         let root = b.build();
-        let size = b.used;
+        let mut plans = vec![];
+        let mut ways = vec![Root::Tree(&root)];
+        for s in street..=3 {
+            let (plan, next) = Planner::street(&spot, s == 3, &ways);
+            plans.push(plan);
+            ways = next;
+        }
         let real = real_line(&root, &spot, line);
 
         // Hand orderings for every river that can come.
-        let shows: Vec<Option<Showdown>> = {
+        let boards: Vec<Option<Board>> = {
             let slots = [1usize, 52, 52 * 52][3 - street];
             (0..slots)
                 .into_par_iter()
@@ -408,18 +594,7 @@ impl Solver {
                         return None;
                     }
                     let bd = dead | mask(&extra);
-                    Some(Showdown {
-                        ord: [0, 1].map(|p| {
-                            let mut v: Vec<(u32, u16)> = hands[p]
-                                .iter()
-                                .enumerate()
-                                .filter(|(_, h)| bd & (bit(h.a) | bit(h.b)) == 0)
-                                .map(|(i, h)| (eval(bd | bit(h.a) | bit(h.b)), i as u16))
-                                .collect();
-                            v.sort_unstable();
-                            v
-                        }),
-                    })
+                    Some(Board::new(&hands, &same, bd))
                 })
                 .collect()
         };
@@ -434,12 +609,15 @@ impl Solver {
             same,
             street,
             stores,
-            size,
-            shows,
+            plans,
+            tabs: Default::default(),
+            wide,
+            boards,
             sym,
             perm,
             norm,
             iters: 0,
+            worth: Default::default(),
             foe: None,
             locked: Default::default(),
             real,
@@ -449,7 +627,17 @@ impl Solver {
     /// Rough memory needed, in bytes, before anything is allocated.
     pub fn memory(&self) -> usize {
         let boards = |s: usize| [1, 49, 49 * 48][s - self.street];
-        (self.street..=3).map(|s| self.size[s - 1] * boards(s) * 8).sum()
+        let hands = |s: usize, p: usize| self.hands[p].len() as f32 * if s == 3 { self.fits(p) } else { 1.0 };
+        (self.street..=3).map(|s| {
+            let rows = self.plans[s - self.street].rows;
+            (0..2).map(|p| rows[p] as f32 * hands(s, p)).sum::<f32>() as usize * boards(s) * 8
+        }).sum()
+    }
+
+    /// Share of a player's hands that an average river leaves possible.
+    fn fits(&self, p: usize) -> f32 {
+        let n = self.boards.iter().flatten().count() as f32;
+        self.boards.iter().flatten().map(|b| b.n()[p] as f32).sum::<f32>() / n / self.hands[p].len() as f32
     }
 
     /// Fix the strategy at the root-street node reached by child indices `path`.
@@ -457,20 +645,24 @@ impl Solver {
     pub fn lock(&mut self, path: &[usize], strat: impl Fn(usize, usize) -> f32) {
         let n = self.at(path);
         let (at, pl, na) = (n.at, n.player, n.acts.len());
-        let nh = self.hands[pl].len();
-        let mut v = vec![0.0; na * nh];
-        for i in 0..nh {
+        // Rows are padded, and on the river sorted.
+        let w = self.count(self.board(0, 0))[pl];
+        let mut v = vec![1.0 / na as f32; na * w];
+        let order: Vec<usize> = self.board(0, 0).map_or((0..self.hands[pl].len()).collect(), |b| b.ord[pl].iter().map(|&i| i as usize).collect());
+        for (j, &i) in order.iter().enumerate() {
             let row: Vec<f32> = (0..na).map(|a| strat(self.hands[pl][i].combo, a)).collect();
             let sum: f32 = row.iter().sum();
-            (0..na).for_each(|a| v[a * nh + i] = if sum > 0.0 { row[a] / sum } else { 1.0 / na as f32 });
+            (0..na).for_each(|a| v[a * w + j] = if sum > 0.0 { row[a] / sum } else { 1.0 / na as f32 });
         }
         self.locked.insert(at, v);
+        self.worth = Default::default();
     }
 
     /// Drop all locks and start the averages again, keeping what the regrets have learned. Lets a
     /// solved spot be solved again with other locks in a fraction of the time.
     pub fn restart(&mut self) {
         self.locked.clear();
+        self.worth = Default::default();
         for s in self.stores.iter_mut().flatten() {
             s.get_mut().unwrap().avg.fill(0.0);
         }
@@ -533,172 +725,275 @@ impl Solver {
         }
     }
 
+    /// Values of the whole spot for each of `p`'s hands, updating the strategies if asked.
     fn run(&self, p: usize, ctx: &Ctx) -> Vec<f32> {
-        let reach: Vec<f32> = self.hands[1 - p].iter().map(|h| h.w).collect();
-        let mut st = self.stores[self.street - 1][0].lock().unwrap();
-        self.fit(&mut st, self.street);
-        self.walk(&self.root, p, &reach, self.street, 0, ctx, &mut st)
-    }
-
-    fn fit(&self, st: &mut Store, street: usize) {
-        if st.regret.is_empty() {
-            st.regret = vec![0.0; self.size[street - 1]];
-            st.avg = vec![0.0; self.size[street - 1]];
+        if matches!(ctx.mode, Mode::Cfr | Mode::Model) {
+            *self.worth.lock().unwrap() = [None; 2];
         }
-    }
-
-    /// Chips per hand each side could gain by playing perfectly, averaged over both.
-    pub fn exploitability(&self) -> f32 {
-        let c = |mode| Ctx { mode, pos: 1.0, neg: 1.0, gam: 1.0 };
-        (0..2).map(|p| self.mean(p, &self.run(p, &c(Mode::Best))) - self.mean(p, &self.run(p, &c(Mode::Avg)))).sum::<f32>()
-            / 2.0
-    }
-
-    /// Average value of the subgame for a player, in chips.
-    pub fn ev(&self, p: usize) -> f32 {
-        self.mean(p, &self.run(p, &Ctx { mode: Mode::Avg, pos: 1.0, neg: 1.0, gam: 1.0 }))
-    }
-
-    fn mean(&self, p: usize, v: &[f32]) -> f32 {
-        self.hands[p].iter().zip(v).map(|(h, v)| h.w * v).sum::<f32>() / self.norm
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn walk(&self, n: &Node, p: usize, opp: &[f32], street: usize, slot: usize, c: &Ctx, st: &mut Store) -> Vec<f32> {
-        let nh = self.hands[p].len();
-        if opp.iter().all(|&x| x == 0.0) {
-            return vec![0.0; nh]; // the opponent never gets here, so nothing can be won or learned
-        }
-        let na = n.acts.len();
-        let me = n.player == p;
-        let ns = self.hands[n.player].len();
-        let lock = if street == self.street { self.locked.get(&n.at) } else { None };
-        // Current (or average) strategy, stored action-major.
-        let mut sig = vec![0.0f32; na * ns];
-        match lock {
-            Some(l) => sig.copy_from_slice(l),
-            None if me && c.mode == Mode::Best => {}
-            None => {
-                let src = if c.mode == Mode::Cfr { &st.regret } else { &st.avg };
-                normalize(&src[n.at..n.at + na * ns], ns, &mut sig);
-            }
-        }
-        // A modelled opponent follows the model part of the time, whatever the regrets say.
-        if let (Mode::Cfr, Some((f, l)), false) = (c.mode, self.foe, st.model.is_empty()) {
-            if f == n.player && lock.is_none() {
-                let m = &st.model[n.at..n.at + na * ns];
-                sig.iter_mut().zip(m).for_each(|(s, m)| *s = *s * (1.0 - l.trust) + m * l.trust);
-            }
-        }
-        let mut out = vec![0.0f32; nh];
-        if me {
-            let mut vals: Vec<Vec<f32>> = Vec::with_capacity(na);
-            for k in &n.kids {
-                vals.push(self.kid(k, p, opp, street, slot, c, st));
-            }
-            if c.mode == Mode::Best && lock.is_none() {
-                out.copy_from_slice(&vals[0]);
-                for v in &vals[1..] {
-                    out.iter_mut().zip(v).for_each(|(o, &x)| *o = o.max(x));
-                }
-                return out;
-            }
-            for (a, v) in vals.iter().enumerate() {
-                let s = &sig[a * nh..][..nh];
-                for i in 0..nh {
-                    out[i] += s[i] * v[i];
-                }
-            }
-            if let (Mode::Model, Some((f, l))) = (c.mode, self.foe) {
-                if f == p {
-                    if st.model.is_empty() {
-                        st.model = vec![0.0; st.regret.len()];
-                    }
-                    let den = compat(&self.hands[p], &self.hands[1 - p], &self.same[p], opp);
-                    let pot = (self.spot.pot + n.put[0] + n.put[1]) as f32;
-                    let (mut g, mut q, mut o) = (vec![0.0; na], vec![0.0; na], vec![0.0; na]);
-                    for i in 0..nh {
-                        for a in 0..na {
-                            g[a] = sig[a * nh + i];
-                            q[a] = if den[i] > 1e-6 { vals[a][i] / den[i] / pot } else { 0.0 };
-                        }
-                        crate::exploit::model(&g, &q, |a| l.theta(&n.acts, a), &mut o);
-                        (0..na).for_each(|a| st.model[n.at + a * nh + i] = o[a]);
-                    }
-                }
-            }
-            if c.mode == Mode::Cfr && lock.is_none() {
-                for (a, v) in vals.iter().enumerate() {
-                    let r = &mut st.regret[n.at + a * nh..][..nh];
-                    for i in 0..nh {
-                        let x = r[i];
-                        r[i] = x * if x > 0.0 { c.pos } else { c.neg } + v[i] - out[i];
-                    }
-                }
-            }
-        } else {
-            if c.mode == Mode::Cfr && lock.is_none() {
-                // Average the opponent's strategy, weighted by their reach.
-                for a in 0..na {
-                    let g = &mut st.avg[n.at + a * ns..][..ns];
-                    let s = &sig[a * ns..][..ns];
-                    for i in 0..ns {
-                        g[i] = g[i] * c.gam + s[i] * opp[i];
-                    }
-                }
-            }
-            let train = c.mode == Mode::Cfr && street == self.street && lock.is_none();
-            let real = if train { self.real.get(&n.at).copied() } else { None };
-            for (a, k) in n.kids.iter().enumerate() {
-                let r = onward(&sig[a * ns..][..ns], opp, a, real);
-                let v = self.kid(k, p, &r, street, slot, c, st);
-                out.iter_mut().zip(&v).for_each(|(o, x)| *o += x);
-            }
-        }
+        let mut t = self.table(0);
+        let w = self.wide;
+        let ones: Vec<f32> = self.hands[1 - p].iter().map(|h| h.w).collect();
+        t.live.fill(false);
+        t.live[0] = true;
+        self.fill(0, 0, 1 - p, &ones, &mut t.reach[..w]);
+        self.pass(0, 0, p, ctx, &mut t, true, None);
+        let mut out = vec![0.0; self.hands[p].len()];
+        self.spill(0, 0, p, &t.val[..w], &mut out);
+        self.tabs[0].lock().unwrap().push(t);
         out
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn kid(&self, k: &Kid, p: usize, opp: &[f32], street: usize, slot: usize, c: &Ctx, st: &mut Store) -> Vec<f32> {
-        match k {
-            Kid::Node(n) => self.walk(n, p, opp, street, slot, c, st),
-            Kid::Fold(f, put) => {
-                let mut v = compat(&self.hands[p], &self.hands[1 - p], &self.same[p], opp);
-                // The folder's unmatched opponent bet comes straight back, so it is not raked.
-                let m = put[0].min(put[1]);
-                let pot = (self.spot.pot + 2 * m) as f32;
-                let x = if *f == p { -put[p] as f32 } else { pot - self.spot.rake.of(pot) - m as f32 };
-                v.iter_mut().for_each(|v| *v *= x);
-                v
+    fn table(&self, s: usize) -> Tab {
+        self.tabs[s].lock().unwrap().pop().unwrap_or_else(|| {
+            let (pl, w) = (&self.plans[s], self.wide);
+            Tab {
+                reach: vec![0.0; pl.reach.max(pl.roots) * w],
+                live: vec![false; pl.reach.max(pl.roots)],
+                // Lanes without an ending write to the spare rows.
+                val: vec![0.0; (pl.val.max(pl.roots) + L) * w],
+                x: vec![Z; w + 1],
+                won: vec![Z; w],
+                all: vec![Z; w],
             }
-            Kid::Show(put) => self.runout(p, opp, street, slot, *put),
-            Kid::Deal(n, _) => self.chance(p, opp, street, slot, &|slot2, r| {
-                let mut s2 = self.stores[street][slot2].lock().unwrap();
-                self.fit(&mut s2, street + 1);
-                self.walk(n, p, r, street + 1, slot2, c, &mut s2)
-            }),
+        })
+    }
+
+    /// The complete board of a river slot; None on earlier streets.
+    fn board(&self, s: usize, slot: usize) -> Option<&Board> {
+        (s + self.street == 3).then(|| {
+            let i = if s == 2 { (slot / 52).min(slot % 52) * 52 + (slot / 52).max(slot % 52) } else { slot };
+            self.boards[i].as_ref().unwrap()
+        })
+    }
+
+    /// Hands per row of regrets, by player.
+    fn count(&self, b: Option<&Board>) -> [usize; 2] {
+        b.map_or([self.hands[0].len(), self.hands[1].len()], |b| b.n()).map(pad)
+    }
+
+    /// Copy a row by hand into the order used on a street, and back.
+    fn fill(&self, s: usize, slot: usize, p: usize, from: &[f32], to: &mut [f32]) {
+        let n = match self.board(s, slot) {
+            Some(b) => {
+                to.iter_mut().zip(&b.ord[p]).for_each(|(t, &i)| *t = from[i as usize]);
+                b.ord[p].len()
+            }
+            None => {
+                to[..from.len()].copy_from_slice(from);
+                from.len()
+            }
+        };
+        to[n..].fill(0.0);
+    }
+    fn spill(&self, s: usize, slot: usize, p: usize, from: &[f32], to: &mut [f32]) {
+        match self.board(s, slot) {
+            Some(b) => from.iter().zip(&b.ord[p]).for_each(|(&v, &i)| to[i as usize] = v),
+            None => to.copy_from_slice(&from[..to.len()]),
         }
     }
 
-    fn slot_mask(&self, street: usize, slot: usize) -> u64 {
-        match street - self.street {
-            0 => 0,
-            1 => bit(slot as u8),
-            _ => bit((slot / 52) as u8) | bit((slot % 52) as u8),
+    /// Opponent's reach compatible with each hand of `p`, both in the order of the street.
+    fn meet(&self, b: Option<&Board>, p: usize, opp: &[f32]) -> Vec<f32> {
+        let Some(b) = b else { return compat(&self.hands[p], &self.hands[1 - p], &self.same[p], opp) };
+        let mut x: Vec<F> = opp[..b.n()[1 - p]].iter().map(|&x| [x; L]).collect();
+        x.push(Z);
+        let mut all = vec![Z; b.n()[p]];
+        b.price(p, &x, false, &mut [], &mut all);
+        all.iter().map(|x| x[0]).collect()
+    }
+
+    /// Strategy at a decision for the current mode, `n` hands to a row.
+    fn sigma(&self, d: &Dec, at: usize, n: usize, s: usize, c: &Ctx, st: &Store) -> Vec<f32> {
+        if let Some(l) = self.locked.get(&d.key).filter(|_| s == 0) {
+            return l.clone();
+        }
+        let len = d.acts.len() * n;
+        let mut sig = vec![0.0; len];
+        let src = if c.mode == Mode::Cfr { &st.regret } else { &st.avg };
+        normalize(&src[at..at + len], n, &mut sig);
+        // A modelled opponent follows the model part of the time, whatever the regrets say.
+        if let (Mode::Cfr, Some((f, l)), false) = (c.mode, self.foe, st.model.is_empty()) {
+            if f == d.player {
+                let m = &st.model[at..at + len];
+                sig.iter_mut().zip(m).for_each(|(s, m)| *s = *s * (1.0 - l.trust) + m * l.trust);
+            }
+        }
+        sig
+    }
+
+    /// Work through one street on one board for player `p`. The caller fills the reach of the roots
+    /// and finds their values in the same rows; values of rows that are not `live` mean nothing.
+    /// With `from`, only that group is visited, and the opponent's reach is set there instead.
+    #[allow(clippy::too_many_arguments)]
+    fn pass(&self, s: usize, slot: usize, p: usize, c: &Ctx, t: &mut Tab, wide: bool, from: Option<(usize, usize, &[f32])>) {
+        let (pl, w, o) = (&self.plans[s], self.wide, 1 - p);
+        let mut st = self.stores[s + self.street - 1][slot].lock().unwrap();
+        let st = &mut *st;
+        let b = self.board(s, slot);
+        let n = self.count(b);
+        if st.regret.is_empty() {
+            let len = pl.rows[0] * n[0] + pl.rows[1] * n[1];
+            st.regret = vec![0.0; len];
+            st.avg = vec![0.0; len];
+        }
+        let spot = |d: &Dec| d.before[0] * n[0] + d.before[1] * n[1];
+        for (gi, g) in pl.groups.iter().enumerate() {
+            t.live[pl.roots..].fill(false);
+            if let Some((group, row, reach)) = from {
+                if group != gi {
+                    continue;
+                }
+                self.fill(s, slot, o, reach, &mut t.reach[row * w..][..w]);
+                t.live[row] = reach.iter().any(|&x| x != 0.0);
+            }
+            let decs = &pl.decs[g.decs.clone()];
+            for d in decs.iter().filter(|d| d.player != p) {
+                if !t.live[d.reach[p]] {
+                    continue; // the opponent never gets here, so nothing can be won or learned
+                }
+                let (na, at, no) = (d.acts.len(), spot(d), n[o]);
+                let (lo, hi) = t.reach.split_at_mut(d.kid_reach[p] * w);
+                let (from, to) = (&lo[d.reach[p] * w..][..w], &mut hi[..na * w]);
+                let live = &mut t.live[d.kid_reach[p]..][..na];
+                let lock = s == 0 && self.locked.contains_key(&d.key);
+                let real = if s == 0 { self.real.get(&d.key).copied() } else { None };
+                if c.mode == Mode::Cfr && !lock && real.is_none() && self.foe.is_none() && na <= MOST {
+                    spread(&st.regret[at..][..na * no], &mut st.avg[at..][..na * no], no, from, to, w, c.gam, live);
+                    continue;
+                }
+                let sig = self.sigma(d, at, no, s, c, st);
+                let train = c.mode == Mode::Cfr && !lock;
+                if train {
+                    // Average the opponent's strategy, weighted by their reach.
+                    for (g, s) in st.avg[at..][..na * no].chunks_exact_mut(no).zip(sig.chunks_exact(no)) {
+                        for i in 0..no {
+                            g[i] = g[i] * c.gam + s[i] * from[i];
+                        }
+                    }
+                }
+                for (a, to) in to.chunks_exact_mut(w).enumerate() {
+                    let r = onward(&sig[a * no..][..no], &from[..no], a, real.filter(|_| train));
+                    live[a] = r.iter().any(|&x| x != 0.0);
+                    to[..no].copy_from_slice(&r);
+                }
+            }
+            if let Some(b) = b {
+                self.price(b, p, &g.terms[p], t);
+            } else {
+                for e in &g.terms[p] {
+                    if t.live[e.reach] {
+                        let all = self.meet(None, p, &t.reach[e.reach * w..][..self.hands[o].len()]);
+                        for &(v, _, x) in &e.uses {
+                            t.val[v * w..].iter_mut().zip(&all).for_each(|(v, y)| *v = x * y);
+                        }
+                    }
+                }
+                self.deal(s, slot, p, c, t, wide);
+            }
+            for d in decs.iter().rev() {
+                if !t.live[d.reach[p]] {
+                    continue;
+                }
+                let (na, at, nh) = (d.acts.len(), spot(d), n[p]);
+                let (lo, hi) = t.val.split_at_mut(d.kid_val * w);
+                let (out, vals) = (&mut lo[d.val * w..][..w], &hi[..na * w]);
+                if d.player != p {
+                    out.fill(0.0);
+                    for (a, v) in vals.chunks_exact(w).enumerate() {
+                        if t.live[d.kid_reach[p] + a] {
+                            out[..nh].iter_mut().zip(&v[..nh]).for_each(|(o, x)| *o += x);
+                        }
+                    }
+                    continue;
+                }
+                let lock = s == 0 && self.locked.contains_key(&d.key);
+                if c.mode == Mode::Cfr && !lock && self.foe.is_none() && na <= MOST {
+                    settle(na, &mut st.regret[at..][..na * nh], nh, vals, w, &mut out[..nh], c.pos, c.neg);
+                    continue;
+                }
+                if c.mode == Mode::Best && !lock {
+                    out[..nh].copy_from_slice(&vals[..nh]);
+                    for v in vals.chunks_exact(w).skip(1) {
+                        out[..nh].iter_mut().zip(v).for_each(|(o, &x)| *o = o.max(x));
+                    }
+                    continue;
+                }
+                let sig = self.sigma(d, at, nh, s, c, st);
+                out.fill(0.0);
+                for (s, v) in sig.chunks_exact(nh).zip(vals.chunks_exact(w)) {
+                    for i in 0..nh {
+                        out[i] += s[i] * v[i];
+                    }
+                }
+                if let (Mode::Model, Some((f, l))) = (c.mode, self.foe) {
+                    if f == p {
+                        if st.model.is_empty() {
+                            st.model = vec![0.0; st.regret.len()];
+                        }
+                        let real = b.map_or(self.hands[o].len(), |b| b.n()[o]);
+                        let den = self.meet(b, p, &t.reach[d.reach[p] * w..][..real]);
+                        let (mut g, mut q, mut o) = (vec![0.0; na], vec![0.0; na], vec![0.0; na]);
+                        for (i, &den) in den.iter().enumerate() {
+                            for a in 0..na {
+                                g[a] = sig[a * nh + i];
+                                q[a] = if den > 1e-6 { vals[a * w + i] / den / d.pot } else { 0.0 };
+                            }
+                            crate::exploit::model(&g, &q, |a| l.theta(&d.acts, a), &mut o);
+                            (0..na).for_each(|a| st.model[at + a * nh + i] = o[a]);
+                        }
+                    }
+                }
+                if c.mode == Mode::Cfr && !lock {
+                    for (r, v) in st.regret[at..][..na * nh].chunks_exact_mut(nh).zip(vals.chunks_exact(w)) {
+                        for i in 0..nh {
+                            let x = r[i];
+                            r[i] = x * if x > 0.0 { c.pos } else { c.neg } + v[i] - out[i];
+                        }
+                    }
+                }
+            }
         }
     }
 
-    /// Average over the next card. Suits that are interchangeable are solved once and permuted.
-    fn chance(&self, p: usize, opp: &[f32], street: usize, slot: usize, f: &(dyn Fn(usize, &[f32]) -> Vec<f32> + Sync)) -> Vec<f32> {
-        let extra = self.slot_mask(street, slot);
-        let dead = mask(&self.spot.board) | extra;
+    /// Price the endings of a river, several at once.
+    fn price(&self, b: &Board, p: usize, terms: &[Term], t: &mut Tab) {
+        let (w, n) = (self.wide, b.n());
+        let mut todo = terms.iter().filter(|e| t.live[e.reach]);
+        let spare = self.plans[3 - self.street].val.max(self.plans[3 - self.street].roots);
+        loop {
+            let set: [Option<&Term>; L] = std::array::from_fn(|_| todo.next());
+            let Some(first) = set[0] else { break };
+            let at: [usize; L] = std::array::from_fn(|l| set[l].unwrap_or(first).reach * w);
+            gather(&t.reach, &at, pad(n[1 - p]), &mut t.x);
+            t.x[n[1 - p]] = Z;
+            // Endings with a showdown come first.
+            b.price(p, &t.x, first.show, &mut t.won, &mut t.all);
+            for i in n[p]..pad(n[p]) {
+                (t.won[i], t.all[i]) = (Z, Z);
+            }
+            for k in 0..set.iter().flatten().map(|e| e.uses.len()).max().unwrap() {
+                let (mut to, mut x, mut y) = ([0; L], Z, Z);
+                for l in 0..L {
+                    (to[l], x[l], y[l]) = set[l].and_then(|e| e.uses.get(k)).copied().unwrap_or((spare + l, 0.0, 0.0));
+                }
+                scatter(&mut t.val, &to.map(|i| i * w), pad(n[p]), first.show, &t.won, &t.all, &x, &y);
+            }
+        }
+    }
+
+    /// Average over the next card for every line that sees one. Suits that are interchangeable are
+    /// solved once and permuted.
+    fn deal(&self, s: usize, slot: usize, p: usize, c: &Ctx, t: &mut Tab, wide: bool) {
+        let (pl, w) = (&self.plans[s], self.wide);
+        for x in pl.nexts.iter().filter(|x| t.live[x.reach[p]]) {
+            t.val[x.val * w..][..w].fill(0.0);
+        }
+        if !pl.nexts.iter().any(|x| t.live[x.reach[p]]) {
+            return;
+        }
+        let dead = mask(&self.spot.board) | self.slot_mask(s, slot);
         // Symmetries that also fix the cards dealt since the root.
-        let ok: Vec<usize> = (0..self.sym.len())
-            .filter(|&i| street == self.street || {
-                let c = slot as u8;
-                swap(c, self.sym[i]) == c
-            })
-            .collect();
+        let ok: Vec<usize> = (0..self.sym.len()).filter(|&i| s == 0 || swap(slot as u8, self.sym[i]) == slot as u8).collect();
         let mut reps: Vec<(u8, Vec<usize>)> = vec![];
         for c in (0..52u8).filter(|&c| dead & bit(c) == 0) {
             match ok.iter().find(|&&i| swap(c, self.sym[i]) < c) {
@@ -713,96 +1008,180 @@ impl Solver {
                 None => reps.push((c, vec![])),
             }
         }
-        let left = 52 - dead.count_ones() as usize;
         // Each player holds two of the unseen cards.
-        let w = 1.0 / (left - 4) as f32;
-        let nh = self.hands[p].len();
-        let one = |(c, eq): &(u8, Vec<usize>)| {
-            let b = bit(*c);
-            let r: Vec<f32> = opp
-                .iter()
-                .zip(&self.hands[1 - p])
-                .map(|(&x, h)| if b & (bit(h.a) | bit(h.b)) != 0 { 0.0 } else { x })
-                .collect();
-            let s2 = if street == self.street { *c as usize } else { slot * 52 + *c as usize };
-            let v = f(s2, &r);
-            let mut out = vec![0.0f32; nh];
-            for (i, h) in self.hands[p].iter().enumerate() {
-                if b & (bit(h.a) | bit(h.b)) == 0 {
-                    out[i] = v[i] * w;
+        let odds = 1.0 / (52 - dead.count_ones() - 4) as f32;
+        let roots = self.plans[s + 1].roots;
+        // Play one card out in `u`; its first rows then hold the values.
+        let one = |card: u8, t: &Tab, u: &mut Tab| {
+            let next = if s == 0 { card as usize } else { slot * 52 + card as usize };
+            let b = self.board(s + 1, next);
+            u.live.fill(false);
+            for (i, x) in pl.nexts.iter().enumerate().filter(|(_, x)| t.live[x.reach[p]]) {
+                let from = &t.reach[x.reach[p] * w..][..self.hands[1 - p].len()];
+                let to = &mut u.reach[i * w..][..w];
+                self.fill(s + 1, next, 1 - p, from, to);
+                if b.is_none() {
+                    for (r, h) in to.iter_mut().zip(&self.hands[1 - p]) {
+                        if h.a == card || h.b == card {
+                            *r = 0.0;
+                        }
+                    }
                 }
+                u.live[i] = to.iter().any(|&x| x != 0.0);
             }
-            if !eq.is_empty() {
-                let base = out.clone();
+            if u.live[..roots].contains(&true) {
+                self.pass(s + 1, next, p, c, u, false, None);
+            }
+        };
+        let nh = self.hands[p].len();
+        let mut base = vec![0.0f32; nh];
+        let mut add = |card: u8, eq: &[usize], live: &[bool], val: &[f32], to: &mut [f32]| {
+            let next = if s == 0 { card as usize } else { slot * 52 + card as usize };
+            let b = self.board(s + 1, next);
+            for (i, x) in pl.nexts.iter().enumerate().filter(|x| live[x.0]) {
+                let (v, to) = (&val[i * w..][..w], &mut to[x.val * w..][..nh]);
+                if let (Some(b), true) = (b, eq.is_empty()) {
+                    v.iter().zip(&b.ord[p]).for_each(|(&v, &i)| to[i as usize] += v * odds);
+                    continue;
+                }
+                base.fill(0.0);
+                match b {
+                    Some(b) => v.iter().zip(&b.ord[p]).for_each(|(&v, &i)| base[i as usize] = v * odds),
+                    None => {
+                        for ((b, h), v) in base.iter_mut().zip(&self.hands[p]).zip(v) {
+                            *b = if h.a == card || h.b == card { 0.0 } else { v * odds };
+                        }
+                    }
+                }
+                (0..nh).for_each(|i| to[i] += base[i]);
                 for &e in eq {
                     let pm = &self.perm[e][p];
-                    (0..nh).for_each(|i| out[i] += base[pm[i] as usize]);
+                    (0..nh).for_each(|i| to[i] += base[pm[i] as usize]);
                 }
             }
-            out
         };
-        let sum = |mut a: Vec<f32>, b: Vec<f32>| {
-            a.iter_mut().zip(&b).for_each(|(x, y)| *x += y);
-            a
-        };
-        if street == self.street {
-            reps.par_iter().map(one).reduce(|| vec![0.0; nh], sum)
+        if wide && !cfg!(target_arch = "wasm32") && rayon::current_num_threads() > 1 {
+            let all: Vec<_> = reps
+                .par_iter()
+                .map(|(card, _)| {
+                    let mut u = self.table(s + 1);
+                    one(*card, t, &mut u);
+                    let out = (u.live[..roots].to_vec(), u.val[..roots * w].to_vec());
+                    self.tabs[s + 1].lock().unwrap().push(u);
+                    out
+                })
+                .collect();
+            // Added up in a fixed order, so that the answer does not depend on timing.
+            for ((card, eq), (live, val)) in reps.iter().zip(&all) {
+                add(*card, eq, live, val, &mut t.val);
+            }
         } else {
-            reps.iter().map(one).fold(vec![0.0; nh], sum)
+            let mut u = self.table(s + 1);
+            for (card, eq) in &reps {
+                one(*card, t, &mut u);
+                add(*card, eq, &u.live, &u.val, &mut t.val);
+            }
+            self.tabs[s + 1].lock().unwrap().push(u);
         }
     }
 
-    fn runout(&self, p: usize, opp: &[f32], street: usize, slot: usize, put: [i32; 2]) -> Vec<f32> {
-        if street < 3 {
-            // Slots are keyed by deal order, which the recursion keeps consistent.
-            return self.chance(p, opp, street, slot, &|s2, r| self.runout(p, r, street + 1, s2, put));
+    fn slot_mask(&self, s: usize, slot: usize) -> u64 {
+        match s {
+            0 => 0,
+            1 => bit(slot as u8),
+            _ => bit((slot / 52) as u8) | bit((slot % 52) as u8),
         }
-        let i = match 3 - self.street {
-            2 => {
-                let (a, b) = (slot / 52, slot % 52);
-                a.min(b) * 52 + a.max(b)
-            }
-            _ => slot,
-        };
-        let sd = self.shows[i].as_ref().unwrap();
-        let m = put[0].min(put[1]);
-        let pot = (self.spot.pot + 2 * m) as f32;
-        let net = pot - self.spot.rake.of(pot);
-        let (win, lose) = (net - m as f32, -m as f32);
-        let tie = net * 0.5 - m as f32;
-        showdown(&self.hands[p], &self.hands[1 - p], &sd.ord[p], &sd.ord[1 - p], &self.same[p], opp, win, tie, lose)
+    }
+
+    /// Values for `p` of every action at the `i`-th decision of a street, which is theirs, both sides
+    /// playing their averages from there on.
+    fn options(&self, s: usize, slot: usize, i: usize, p: usize, opp: &[f32]) -> Vec<Vec<f32>> {
+        let c = Ctx { mode: Mode::Avg, pos: 1.0, neg: 1.0, gam: 1.0 };
+        let (pl, w) = (&self.plans[s], self.wide);
+        let d = &pl.decs[i];
+        let g = pl.groups.iter().position(|g| g.decs.contains(&i)).unwrap();
+        let mut t = self.table(s);
+        t.live.fill(false);
+        self.pass(s, slot, p, &c, &mut t, true, Some((g, d.reach[p], opp)));
+        let live = t.live[d.reach[p]];
+        let out = (0..d.acts.len())
+            .map(|a| {
+                let mut v = vec![0.0; self.hands[p].len()];
+                if live {
+                    self.spill(s, slot, p, &t.val[(d.kid_val + a) * w..][..w], &mut v);
+                }
+                v
+            })
+            .collect();
+        self.tabs[s].lock().unwrap().push(t);
+        out
+    }
+
+    /// The decision of a street that belongs to a node.
+    fn dec(&self, s: usize, n: &Node) -> usize {
+        self.plans[s].decs.binary_search_by_key(&n.at, |d| d.key).unwrap()
+    }
+
+    /// Average strategy at a decision, by action and then hand; None if it was never solved.
+    /// Hands the board rules out get nothing.
+    fn average(&self, s: usize, slot: usize, n: &Node) -> Option<Vec<f32>> {
+        let d = &self.plans[s].decs[self.dec(s, n)];
+        let b = self.board(s, slot);
+        let c = self.count(b);
+        let (at, w, nh) = (d.before[0] * c[0] + d.before[1] * c[1], c[d.player], self.hands[d.player].len());
+        let st = self.stores[s + self.street - 1][slot].lock().unwrap();
+        let lock = s == 0 && self.locked.contains_key(&d.key);
+        if st.avg.is_empty() && !lock {
+            return None;
+        }
+        let sig = self.sigma(d, at, w, s, &Ctx { mode: Mode::Avg, pos: 1.0, neg: 1.0, gam: 1.0 }, &st);
+        let mut out = vec![0.0; d.acts.len() * nh];
+        for (o, s1) in out.chunks_exact_mut(nh).zip(sig.chunks_exact(w)) {
+            self.spill(s, slot, d.player, s1, o);
+        }
+        Some(out)
+    }
+
+    /// Chips per hand each side could gain by playing perfectly, averaged over both.
+    pub fn exploitability(&self) -> f32 {
+        let c = |mode| Ctx { mode, pos: 1.0, neg: 1.0, gam: 1.0 };
+        let best: f32 = (0..2).map(|p| self.mean(p, &self.run(p, &c(Mode::Best)))).sum();
+        (best - self.ev(0) - self.ev(1)) / 2.0
+    }
+
+    /// Average value of the subgame for a player, in chips.
+    pub fn ev(&self, p: usize) -> f32 {
+        let known = self.worth.lock().unwrap()[p];
+        known.unwrap_or_else(|| {
+            let v = self.mean(p, &self.run(p, &Ctx { mode: Mode::Avg, pos: 1.0, neg: 1.0, gam: 1.0 }));
+            self.worth.lock().unwrap()[p] = Some(v);
+            v
+        })
+    }
+
+    fn mean(&self, p: usize, v: &[f32]) -> f32 {
+        self.hands[p].iter().zip(v).map(|(h, v)| h.w * v).sum::<f32>() / self.norm
     }
 
     /// Average strategy for a combo at a root-street node: one frequency per action.
     pub fn strategy(&self, path: &[usize], combo: usize) -> Option<Vec<f32>> {
-        let n = self.at(path);
-        let nh = self.hands[n.player].len();
-        let i = self.hands[n.player].iter().position(|h| h.combo == combo)?;
-        if let Some(l) = self.locked.get(&n.at) {
-            return Some((0..n.acts.len()).map(|a| l[a * nh + i]).collect());
-        }
-        let st = self.stores[self.street - 1][0].lock().unwrap();
-        let v: Vec<f32> = (0..n.acts.len()).map(|a| st.avg.get(n.at + a * nh + i).copied().unwrap_or(0.0)).collect();
-        let sum: f32 = v.iter().sum();
-        Some(v.iter().map(|x| if sum > 0.0 { x / sum } else { 1.0 / v.len() as f32 }).collect())
+        self.range_strategy(path).into_iter().find(|x| x.0 == combo).map(|x| x.2)
     }
 
     /// Strategy of the whole range at a root-street node: (combo, weight, frequencies).
     pub fn range_strategy(&self, path: &[usize]) -> Vec<(usize, f32, Vec<f32>)> {
-        let p = self.at(path).player;
-        self.hands[p].iter().map(|h| (h.combo, h.w, self.strategy(path, h.combo).unwrap())).collect()
+        let n = self.at(path);
+        let (h, na) = (&self.hands[n.player], n.acts.len());
+        let s = self.average(0, 0, n).unwrap_or_else(|| vec![1.0 / na as f32; na * h.len()]);
+        h.iter().enumerate().map(|(i, x)| (x.combo, x.w, (0..na).map(|a| s[a * h.len() + i]).collect())).collect()
     }
 
     /// Value in chips of each root action for each hand of the player to act at the root.
     pub fn action_values(&self) -> Vec<(usize, Vec<f32>)> {
         let p = self.root.player;
-        let c = Ctx { mode: Mode::Avg, pos: 1.0, neg: 1.0, gam: 1.0 };
         let opp: Vec<f32> = self.hands[1 - p].iter().map(|h| h.w).collect();
         let den = compat(&self.hands[p], &self.hands[1 - p], &self.same[p], &opp);
-        let mut st = self.stores[self.street - 1][0].lock().unwrap();
-        self.fit(&mut st, self.street);
-        let v: Vec<Vec<f32>> =
-            self.root.kids.iter().map(|k| self.kid(k, p, &opp, self.street, 0, &c, &mut st)).collect();
+        let v = self.options(0, 0, 0, p, &opp);
         self.hands[p]
             .iter()
             .enumerate()
@@ -871,21 +1250,11 @@ impl Solver {
 
     /// Like [`Solver::probe`]; without `values` it skips the costly part and leaves them empty.
     pub fn inspect(&self, steps: &[Step], values: bool) -> Option<Probe> {
-        let c = Ctx { mode: Mode::Avg, pos: 1.0, neg: 1.0, gam: 1.0 };
         let mut reach = [0, 1].map(|p: usize| self.hands[p].iter().map(|h| h.w).collect::<Vec<f32>>());
         let (mut n, mut street, mut slot) = (&self.root, self.street, 0);
         let mut deal: Option<&Node> = None;
         let mut before = 0;
-        let sigma = |n: &Node, street: usize, slot: usize| -> Option<Vec<f32>> {
-            let nh = self.hands[n.player].len();
-            if let Some(l) = self.locked.get(&n.at).filter(|_| street == self.street) {
-                return Some(l.clone());
-            }
-            let st = self.stores[street - 1][slot].lock().unwrap();
-            let mut out = vec![0.0; n.acts.len() * nh];
-            normalize(st.avg.get(n.at..n.at + out.len())?, nh, &mut out);
-            Some(out)
-        };
+        let sigma = |n: &Node, street: usize, slot: usize| self.average(street - self.street, slot, n);
         for step in steps {
             match (*step, deal) {
                 (Step::Act(i), None) => {
@@ -905,7 +1274,7 @@ impl Solver {
                     }
                 }
                 (Step::Card(c), Some(k)) => {
-                    if (mask(&self.spot.board) | self.slot_mask(street, slot)) & bit(c) != 0 {
+                    if (mask(&self.spot.board) | self.slot_mask(street - self.street, slot)) & bit(c) != 0 {
                         return None;
                     }
                     slot = if street == self.street { c as usize } else { slot * 52 + c as usize };
@@ -928,13 +1297,8 @@ impl Solver {
         let s = sigma(n, street, slot)?;
         let p = n.player;
         let den = compat(&self.hands[p], &self.hands[1 - p], &self.same[p], &reach[1 - p]);
-        let mut st = self.stores[street - 1][slot].lock().unwrap();
-        let v: Vec<Vec<f32>> = n
-            .kids
-            .iter()
-            .filter(|_| values)
-            .map(|k| self.kid(k, p, &reach[1 - p], street, slot, &c, &mut st))
-            .collect();
+        let from = street - self.street;
+        let v = if values { self.options(from, slot, self.dec(from, n), p, &reach[1 - p]) } else { vec![] };
         let nh = self.hands[p].len();
         let hands = (0..nh)
             .filter(|&i| reach[p][i] > 0.0 && den[i] > 1e-6)
@@ -1047,6 +1411,7 @@ pub(crate) fn showdown(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::eval::eval;
 
     fn spot(board: &str, r0: &str, r1: &str, pot: i32, stack: i32) -> Spot {
         Spot {
