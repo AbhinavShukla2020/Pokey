@@ -24,6 +24,7 @@ pokey-bot: a GTO no-limit hold'em bot for micro and low stakes
                                          [--big FILE: the same for opens to 4 or more big blinds]
                                          [--raised FILE: the same for all pots without limpers]
                                          [--reraised FILE: the same after the flop in 3-bet pots]
+                                         [--whole FILE: --raised and --reraised at once]
 
 Amounts are big blinds. Actions, in order: f fold, x check, c call, r3 bet or raise TO 3bb on this
 street, a all-in. Stacks are listed SB, BB, UTG .. BTN (heads-up: BB, BTN).
@@ -519,7 +520,7 @@ fn run() -> Res<()> {
         "arena" => arena_cmd(&a),
         "play" => play(&a),
         "train" => {
-            a.only(&["minutes", "out", "seed", "limpers", "early", "big", "raised", "reraised"])?;
+            a.only(&["minutes", "out", "seed", "limpers", "early", "big", "raised", "reraised", "whole"])?;
             let bk = Buckets::load_or_build(&a.data().join("cache"));
             let out = a.get("out").map_or_else(|| a.data().join("blueprint.bin"), PathBuf::from);
             let cfg = mccfr::Config {
@@ -527,7 +528,7 @@ fn run() -> Res<()> {
                 rake: a.rake()?,
                 threads: std::thread::available_parallelism().map_or(4, |n| n.get()),
                 seed: a.num("seed", 1.0)? as u64,
-                part: [("limpers", mccfr::Part::Limped), ("early", mccfr::Part::Early), ("big", mccfr::Part::Big), ("raised", mccfr::Part::Raised), ("reraised", mccfr::Part::Reraised)]
+                part: [("limpers", mccfr::Part::Limped), ("early", mccfr::Part::Early), ("big", mccfr::Part::Big), ("raised", mccfr::Part::Raised), ("reraised", mccfr::Part::Reraised), ("whole", mccfr::Part::Whole)]
                     .into_iter()
                     .find_map(|(name, part)| a.get(name).map(|f| (part, f)))
                     .map(|(part, f)| Blueprint::load(std::path::Path::new(f)).map(|b| (part, b)).map_err(|e| format!("cannot load {f}: {e}")))

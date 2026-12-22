@@ -37,6 +37,9 @@ pub enum Part {
     Raised,
     /// Play after the flop between two players in 3-bet pots and bigger.
     Reraised,
+    /// [`Part::Raised`] and [`Part::Reraised`] together: 3-bet ranges and how they are played on
+    /// depend on each other.
+    Whole,
 }
 
 pub struct Config {
@@ -415,9 +418,13 @@ impl Walker<'_> {
     fn run(&mut self, bk: &Buckets, deals: usize) {
         let mut deck: Vec<u8> = (0..52).collect();
         for _ in 0..deals {
-            let n = if matches!(self.part, Some(Part::Limped | Part::Raised | Part::Reraised)) { self.rng.pick(&TABLES[1..]) + 3 } else if self.part.is_some() { self.rng.pick(&TABLES[4..]) + 6 } else { self.rng.pick(&TABLES) + 2 };
+            let n = if matches!(self.part, Some(Part::Limped | Part::Raised | Part::Reraised | Part::Whole)) { self.rng.pick(&TABLES[1..]) + 3 } else if self.part.is_some() { self.rng.pick(&TABLES[4..]) + 6 } else { self.rng.pick(&TABLES) + 2 };
             self.loose = matches!(self.part, None | Some(Part::Limped)) && n > 3 && self.rng.below(if self.part == Some(Part::Limped) { 2 } else { 8 }) == 0;
-            self.steer = self.part == Some(Part::Reraised) && self.rng.below(4) > 0;
+            self.steer = match self.part {
+                Some(Part::Reraised) => self.rng.below(4) > 0,
+                Some(Part::Whole) => self.rng.below(2) == 0,
+                _ => false,
+            };
             let depth = match self.rng.below(20) {
                 0..=12 => 100,
                 13..=15 => 40,
@@ -441,7 +448,7 @@ impl Walker<'_> {
             let mut root = State::new(&[depth * BB; MAXP][..n]);
             root.see(bd);
             let all = self.part == Some(Part::Big);
-            let often = if self.part == Some(Part::Raised) { 0.4 } else { 0.25 };
+            let often = if matches!(self.part, Some(Part::Raised | Part::Whole)) { 0.4 } else { 0.25 };
             self.big = (0..n).filter(|&p| all && p > 1 || self.rng.f32() < often).fold(0, |m, p| m | 1 << p);
             self.trap = (0..n)
                 .filter(|_| if self.part == Some(Part::Limped) { self.rng.f32() < trappers() } else { self.part.is_none() && !self.loose && self.rng.below(2) == 0 })
@@ -483,6 +490,9 @@ impl Part {
         }
         let top = 63 - k.leading_zeros();
         let at = |low: u32, bits: u32| k >> low & ((1 << bits) - 1);
+        if self == Part::Whole {
+            return Part::Raised.has(k) || Part::Reraised.has(k);
+        }
         if self == Part::Reraised {
             return at(top - 2, 2) > 0 && at(22, 3) == 0 && at(10, 2) >= 2;
         }
@@ -518,7 +528,7 @@ fn load(st: &Store, bp: &Blueprint, part: Part) {
         let (regret, avg) = match part {
             _ if !part.has(k) => (1e6, 1e8),
             // Far more goes through these than through a spot before the flop.
-            Part::Reraised => (1.0, 10.0),
+            _ if Part::Reraised.has(k) => (1.0, 10.0),
             _ => (0.1, 0.4),
         };
         for (i, &x) in b.p.iter().enumerate() {
