@@ -24,6 +24,11 @@ it on a phone and a computer. Plain ES modules, no framework, no build step, no 
 | `js/settings.js` | `settings()`, `setSetting(k, v)` |
 | `js/app.js` | the shell; `go(screen, opts)`, `icon(name)`. Each screen exports `async show(el, opts)` and may return a cleanup function |
 
+`js/worker.js` shares a live flop between up to six workers. The solving worker starts the others itself, from the same
+file; each does some of the turn cards, and they only exchange messages (shared memory would need page headers that the
+hosted page cannot set). Where helpers cannot start, or fail, one worker does it all, more slowly. The engine is built for
+WebAssembly SIMD: Safari 16.4, Chrome 91, Firefox 89 or later.
+
 Money is in big blinds. Preflop lines are arrays from the first player to act: `["f","f","f","r2.5","f","c"]`
 (`f` fold, `c` call or limp, `x` check, `r2.5` raise to, `a` all-in). 6-max seats: 0 SB, 1 BB, 2 UTG, 3 HJ, 4 CO, 5 BTN.
 
