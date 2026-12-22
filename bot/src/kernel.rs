@@ -34,7 +34,7 @@ fn rows<const N: usize>(s: &[f32], w: usize, n: usize) -> [&[f32]; N] {
 
 /// Play by regret matching for one vector of hands: the share of each action.
 #[inline(always)]
-fn play<const N: usize>(r: &[F; N]) -> [F; N] {
+pub(crate) fn play<const N: usize>(r: &[F; N]) -> [F; N] {
     let mut p = [Z; N];
     let mut sum = Z;
     for a in 0..N {
@@ -196,6 +196,16 @@ impl Board {
         }
     }
 
+    /// Every hand in the order given, for endings without a showdown on streets with cards to come.
+    pub fn plain(hands: &[Vec<Hand>; 2], same: &[Vec<u16>; 2]) -> Board {
+        Board {
+            ord: [0, 1].map(|p: usize| (0..hands[p].len() as u16).collect()),
+            cards: [0, 1].map(|p: usize| hands[p].iter().map(|h| [h.a, h.b]).collect()),
+            own: [0, 1].map(|p: usize| same[p].iter().map(|&j| if j == u16::MAX { hands[1 - p].len() as u16 } else { j }).collect()),
+            ties: Default::default(),
+        }
+    }
+
     /// Hands possible for each player.
     pub fn n(&self) -> [usize; 2] {
         [self.ord[0].len(), self.ord[1].len()]
@@ -312,15 +322,62 @@ pub(crate) fn scatter(tab: &mut [f32], at: &[usize; L], n: usize, show: bool, wo
     let s: [&mut [Q]; L] = tab.get_disjoint_mut(at.map(|i| i..i + n)).unwrap().map(|r| &mut r.as_chunks_mut().0[..n / 4]);
     let (won, all) = (&won.as_chunks::<4>().0[..n / 4], &all.as_chunks::<4>().0[..n / 4]);
     for i in 0..n / 4 {
-        for h in [0, 4] {
-            let y = turn(std::array::from_fn(|k| {
-                std::array::from_fn(|l| {
-                    let l = h + l;
-                    all[i][k][l] * b[l] + if show { won[i][k][l] * a[l] } else { 0.0 }
-                })
-            }));
-            for l in 0..4 {
-                s[h + l][i] = y[l];
+        let mut y = all[i];
+        for k in 0..4 {
+            for l in 0..L {
+                y[k][l] *= b[l];
+            }
+        }
+        if show {
+            for k in 0..4 {
+                for l in 0..L {
+                    y[k][l] += won[i][k][l] * a[l];
+                }
+            }
+        }
+        let half = |h: usize| y.map(|y| [y[h], y[h + 1], y[h + 2], y[h + 3]]);
+        let (lo, hi) = (turn(half(0)), turn(half(4)));
+        for l in 0..4 {
+            s[l][i] = lo[l];
+            s[l + 4][i] = hi[l];
+        }
+    }
+}
+
+/// Write up to eight lanes to rows of any length.
+pub(crate) fn spill(x: &[F], tab: &mut [f32], at: &[usize]) {
+    for i in (0..x.len()).step_by(4) {
+        if i + 4 <= x.len() {
+            for h in (0..at.len()).step_by(4) {
+                let y = turn(std::array::from_fn(|k| std::array::from_fn(|l| x[i + k][h + l])));
+                for (y, &a) in y.iter().zip(&at[h..]) {
+                    tab[a + i..][..4].copy_from_slice(y);
+                }
+            }
+        } else {
+            for (l, &a) in at.iter().enumerate() {
+                for k in i..x.len() {
+                    tab[a + k] = x[k][l];
+                }
+            }
+        }
+    }
+}
+
+/// Up to eight rows of any length side by side, zeros in the lanes left over.
+pub(crate) fn line_up(tab: &[f32], at: &[usize], x: &mut [F]) {
+    let n = x.len();
+    for i in (0..n).step_by(4) {
+        if i + 4 <= n {
+            for h in [0, 4] {
+                let y = turn(std::array::from_fn(|l| at.get(h + l).map_or([0.0; 4], |&a| tab[a + i..][..4].try_into().unwrap())));
+                for k in 0..4 {
+                    x[i + k][h..h + 4].copy_from_slice(&y[k]);
+                }
+            }
+        } else {
+            for k in i..n {
+                x[k] = std::array::from_fn(|l| at.get(l).map_or(0.0, |&a| tab[a + k]));
             }
         }
     }
