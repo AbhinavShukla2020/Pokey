@@ -12,6 +12,7 @@
 //   kind "paint":  freq: [169] how often each hand is played, need: score that counts
 //   why   one line with the numbers behind the answer; tip a shortcut and how close it gets here
 //   outs, dirty   cards to show with the answer (outs game)
+//   money {pot, bet?, mine?}  chips to draw: the pot before the bets, theirs and yours (odds game)
 // score(question, given) -> {ok, off, ...}
 import { COMBOS, CLASS, RANKS, className, classOf, classSize, pretty, prettyAll, rank, read, suit } from "./cards.js";
 import { SEATS, isAggro, order } from "./model.js";
@@ -335,7 +336,7 @@ async function oddsGame(level, env) {
   }
   const kind = one(rng, level === 1 ? ["need", "need", "mdf", "bluff"] : level < 4 ? ["need", "mdf", "bluff", "call"] : ["need", "mdf", "bluff", "call", "raise"]);
   const [n, m, b] = [needed(pot, bet), mdf(pot, bet), breakEven(pot, bet)];
-  const base = { kind: "choice", key: `${kind} ${pot} ${bet}` };
+  const base = { kind: "choice", key: `${kind} ${pot} ${bet}`, money: kind === "bluff" ? { pot, mine: bet } : { pot, bet } };
   if (kind === "need") {
     return {
       ...base, ...percentChoices(rng, n, [b, m, bet / pot, n / 2], gap), ask: "How much equity do you need to call?", note: `The pot is ${bb(pot)} bb. They bet ${bb(bet)} bb.`,
@@ -364,7 +365,7 @@ async function oddsGame(level, env) {
     const call = to - first;
     const x = call / (now + call);
     return {
-      ...base, key: `raise ${pot} ${first} ${to}`, ...percentChoices(rng, x, [call / now, to / (now + to), needed(pot, to), call / (pot + call)], gap),
+      ...base, key: `raise ${pot} ${first} ${to}`, money: { pot, bet: to, mine: first }, ...percentChoices(rng, x, [call / now, to / (now + to), needed(pot, to), call / (pot + call)], gap),
       ask: "How much equity do you need to call the raise?", note: `The pot was ${bb(pot)} bb. You bet ${bb(first)} and they raise to ${bb(to)}.`,
       why: `You add ${bb(to)} − ${bb(first)} = ${bb(call)} for a final pot of ${bb(now + call)}. ${bb(call)} / ${bb(now + call)} = ${p1(x * 100)}.`,
       tip: "Your first bet is already in the pot, so only the extra chips count as the price.", exact: x,
