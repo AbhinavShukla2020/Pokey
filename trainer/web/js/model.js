@@ -82,7 +82,9 @@ export function grade(d, i) {
   if (d.ev) {
     const loss = Math.max(0, Math.max(...d.ev) - d.ev[i]);
     // Preflop pots are tiny next to what is at stake, so mistakes there are measured against 5 bb at least.
-    const share = loss / Math.max(d.pot, d.street ? 1 : 5);
+    // The part of a bet above the player's stack is not at stake for them.
+    const pot = d.toCall > 0 && d.seats ? price(d).win : d.pot;
+    const share = loss / Math.max(pot, d.street ? 1 : 5);
     let g = f >= top - 1e-6 ? "best" : f >= 0.15 || share < 0.005 ? "good" : share < 0.025 ? "inaccuracy" : share < 0.08 ? "mistake" : "blunder";
     if (g === "best" && share > 0.01) g = "good";
     return { grade: g, loss, share, score: GRADES[g].score };
