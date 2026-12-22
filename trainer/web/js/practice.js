@@ -516,6 +516,9 @@ function feedback(e, { onSimilar, onStar, brief } = {}) {
   }
   const body = h("div");
   const tabs = { range: () => rangeView(d), facts: () => h("ul.pr-facts", rangeSummary(d).map((t) => h("li", unit().text(t)))), hand: () => h("ol.pr-facts", d.history.filter((x) => !/ folds$/.test(x)).map((t) => h("li", unit().text(t)))) };
+  // On a computer there is room for the range beside the reasons (css/desk.css), so it is open from the start.
+  const first = !brief && matchMedia("(min-width:981px)").matches ? "range" : null;
+  if (first) fill(body, tabs[first]());
   return h("div.pr-fb.land",
     h("div.pr-grade", { role: "status" },
       h("span.pr-mark", { class: tone(g) }, icon(g.score === 100 ? "check" : g.score >= 60 ? "near" : "cross")),
@@ -527,7 +530,7 @@ function feedback(e, { onSimilar, onStar, brief } = {}) {
     d.rough && !d.proxy && h("p.soft", "The solver almost never takes the line that led here, so these numbers are rough. This answer does not count towards your progress."),
     d.doubt && h("p.soft", d.doubt),
     coach.el, tools,
-    seg([["range", "Range"], ["facts", d.multi ? "In words" : "Both ranges"], ["hand", "Hand"]], null, (t) => fill(body, tabs[t]()), "More about this spot"),
+    seg([["range", "Range"], ["facts", d.multi ? "In words" : "Both ranges"], ["hand", "Hand"]], first, (t) => fill(body, tabs[t]()), "More about this spot"),
     body,
     !d.street && bigOpen(d),
     !d.street && h("p.soft.pr-exact", "The preflop charts come from self-play. They are rough for borderline hands and rare lines, so read 60% as mostly."),
