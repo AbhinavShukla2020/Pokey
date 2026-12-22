@@ -15,8 +15,8 @@ const MONEY = "[^\\d\\s(]{0,3}\\s?([\\d.,]*\\d)";
 const num = (s) => parseFloat(/^\d+,\d{1,2}$/.test(s) ? s.replace(",", ".") : s.replace(/,/g, ""));
 const r2 = (x) => Math.round(x * 100) / 100;
 
-/** Read any amount of text. Returns {hands, skipped: [{why, id}]}. Never throws. */
-export function readHands(text) {
+/** Read any amount of text, from tables of up to `most` players. Returns {hands, skipped: [{why, id}]}. Never throws. */
+export function readHands(text, most = 6) {
   const blocks = [];
   for (const raw of String(text).replace(/^\uFEFF/, "").split(/\r\n|\r|\n/)) {
     const line = raw.replace(/[\u00A0\u202F]/g, " ").trimEnd();
@@ -31,7 +31,7 @@ export function readHands(text) {
     if (id && seen.has(id)) continue;
     seen.add(id);
     try {
-      hands.push(readHand(b));
+      hands.push(readHand(b, most));
     } catch (e) {
       skipped.push({ id, why: e.plain ? e.message : "The text is damaged or incomplete" });
     }
@@ -43,7 +43,7 @@ const stop = (why) => {
   throw Object.assign(new Error(why), { plain: true });
 };
 
-function readHand(lines) {
+function readHand(lines, most) {
   const top = lines[0];
   if (!/Hold'?em/i.test(top) || !/No Limit/i.test(top)) stop("Not no-limit hold'em");
   const stakes = top.match(new RegExp(`\\(\\s*${MONEY}\\s*/\\s*${MONEY}`));
@@ -159,7 +159,7 @@ function readHand(lines) {
   const ring = [...players.keys()].filter((s) => active.has(s)).sort((a, b) => a - b);
   const n = ring.length;
   if (n < 2) stop("The text is damaged or incomplete");
-  if (n > 6) stop("7 or more players, and the solver knows tables of 2 to 6");
+  if (n > most) stop(`${most + 1} or more players, and the solver knows tables of 2 to ${most}`);
   if (smallSeat === null) notes.add("no small blind");
   if (!ring.includes(button) && n > 2) notes.add("dead button");
   // Seats clockwise from the blinds: small blind first, or the big blind when heads-up.
@@ -378,3 +378,17 @@ export function flopDistance(a, b) {
     (paired(p) !== paired(q) ? 6 : 0) + Math.abs(Math.min(span(p), 6) - Math.min(span(q), 6)) * 0.4 + ((p[0] === 12) !== (q[0] === 12) ? 2 : 0);
 }
 export { combo, read };
+
+/** Real bet sizes as shares of the pot, so the solver's tree contains the bets that were made. */
+export function sizesOf(hand, st, from) {
+  const out = { turnBet: [], riverBet: [], turnRaise: [], riverRaise: [] };
+  const key = { 2: "turn", 3: "river" };
+  st.forEach((s) => {
+    const a = hand.acts[s.act];
+    if (!a || a.s < from || !isAggro(a) || a.allin) return;
+    const f = a.t === "b" ? a.to / s.pot : (a.to - Math.max(...s.seats.map((x) => x.bet))) / (s.pot + s.toCall);
+    out[key[a.s] + (a.t === "b" ? "Bet" : "Raise")].push(Math.round(Math.max(0.1, Math.min(3, f)) * 100) / 100);
+  });
+  const mix = (real, usual) => [...real.slice(0, 2), ...usual.filter((u) => real.every((r) => Math.abs(Math.log(r / u)) > 0.3))].sort((a, b) => a - b).filter((x, i, l) => l.indexOf(x) === i).slice(0, 3);
+  return { turnBet: mix(out.turnBet, [0.5, 1]), riverBet: mix(out.riverBet, from === 3 ? [0.33, 0.75, 1.3] : [0.75]), turnRaise: mix(out.turnRaise, [0.75]).slice(0, 1), riverRaise: mix(out.riverRaise, [0.75]).slice(0, 1) };
+}

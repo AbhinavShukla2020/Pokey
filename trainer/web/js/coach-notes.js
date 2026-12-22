@@ -1,0 +1,96 @@
+// What a run of practice says about the player, and the few short notes the tutor keeps about it.
+// Notes live in one small `meta` document, are written by the app (never by Claude), and the player can delete them.
+import { day, sum } from "./util.js";
+import * as store from "./store.js";
+import { settings } from "./settings.js";
+import { STREETS, isAggro } from "./model.js";
+
+const DOC = "coach-notes";
+const MOST = 12;
+
+/** [{id, t, n, of, text, drill}] newest first. Anything odd in storage is skipped. */
+export const notes = () => (Array.isArray(store.get("meta", DOC)?.list) ? store.get("meta", DOC).list : []).filter((x) => x && typeof x.text === "string" && x.text.length < 300 && x.id);
+const write = (list) => (list.length ? store.put("meta", DOC, { kind: "coach-notes", list: list.slice(0, MOST) }) : store.remove("meta", DOC));
+export const dropNote = (id) => write(notes().filter((x) => x.id !== id));
+export const dropNotes = () => write([]);
+/** For the first message of a chat: what the tutor may know about this player. */
+export const noteLines = () => {
+  const l = notes().slice(0, 6);
+  const first = settings().socratic ? ["The player likes to be asked first. When they bring a decision or a hand, open with one short question that leads to the point (who has more strong hands here, what are they getting paid by), then stop and wait. React to their reply before explaining. Skip this for plain factual questions, when they already answered one, or when the app asks for an explanation."] : [];
+  return [...first, ...(l.length ? [`Notes from this player's earlier practice, to mention only where they bear on the question: ${l.map((x) => `${x.text} (${day(x.t)})`).join("; ")}.`] : [])];
+};
+
+const placeOf = (d) => (!d.street ? "pre" : d.toCall > 0.001 ? "facing" : "first");
+const kind = (a) => (isAggro(a) ? "raise" : a.t);
+const SAY = {
+  "pre-f": ["folding hands worth playing before the flop", "Before folding, ask who raised and what the price is."],
+  "pre-c": ["calling before the flop where the solver folds or raises", "If a call feels comfortable, check whether raising or folding would be cleaner."],
+  "pre-x": ["checking your option where the solver raises", "In the big blind against limpers, raise your good hands."],
+  "pre-raise": ["raising too many hands before the flop", "Count the players behind you before you open or reraise."],
+  "facing-f": ["folding too much against bets", "Work out the price before you look at how weak your hand feels."],
+  "facing-c": ["calling bets you could let go or raise", "Name the worse hands that would bet like this before you call."],
+  "facing-raise": ["raising bets that are better called or folded", "Before you raise, ask which worse hands stay in."],
+  "first-x": ["checking hands the solver bets", "When you check a good hand, have a reason: which worse hands does it keep in?"],
+  "first-raise": ["betting hands the solver checks", "Before you bet, name a worse hand that calls or a better one that folds."],
+  size: ["picking the wrong size", "Settle what the bet is for first, then the size."],
+};
+
+/**
+ * Look back at a run. all: [{d, i, g}]. Returns
+ * {n, good, well: [string], pattern: {id, text, fix, n, of, drill, street} | null, once: bool, drills: [id]}
+ */
+export function review(all) {
+  const list = all.filter((e) => !e.d.rough && !e.d.proxy);
+  const by = new Map();
+  for (const e of list) {
+    const best = e.d.acts[e.d.freq.indexOf(Math.max(...e.d.freq))];
+    const mine = e.d.acts[e.i];
+    const place = placeOf(e.d);
+    const id = kind(best) === kind(mine) ? "size" : `${place}-${kind(mine)}`;
+    if (e.g.score < 100 && SAY[id]) {
+      const x = by.get(id) || { id, es: [], cost: 0 };
+      x.es.push(e);
+      x.cost += 100 - e.g.score;
+      by.set(id, x);
+    }
+  }
+  const worst = [...by.values()].sort((a, b) => b.cost - a.cost)[0];
+  let pattern = null;
+  if (worst) {
+    const place = worst.id.split("-")[0];
+    const of = worst.id === "size" ? list.filter((e) => isAggro(e.d.acts[e.i])).length : list.filter((e) => placeOf(e.d) === place).length;
+    const streets = [...new Set(worst.es.map((e) => e.d.street))];
+    const where = place !== "pre" && streets.length === 1 && streets[0] ? ` on the ${STREETS[streets[0]].toLowerCase()}` : "";
+    const count = new Map();
+    worst.es.forEach((e) => count.set(e.d.drill, (count.get(e.d.drill) || 0) + 1));
+    pattern = { id: worst.id, text: SAY[worst.id][0] + where, fix: SAY[worst.id][1], n: worst.es.length, of, street: streets.length === 1 ? streets[0] : null, drill: [...count].sort((a, b) => b[1] - a[1])[0][0] };
+  }
+  // What went well: a kind of spot answered right, best first.
+  const NAMES = { pre: "Preflop decisions", facing: "Facing bets", first: "Choosing whether to bet" };
+  const well = Object.keys(NAMES).map((p) => {
+    const l = list.filter((e) => placeOf(e.d) === p);
+    return { p, n: l.length, ok: l.filter((e) => e.g.score === 100).length };
+  }).filter((x) => x.n >= 3 && x.ok / x.n >= 0.7).sort((a, b) => b.ok / b.n - a.ok / a.n || b.n - a.n).slice(0, 2).map((x) => `${NAMES[x.p]}: ${x.ok} of ${x.n} right.`);
+  const hard = list.filter((e) => e.g.score === 100 && Math.max(...e.d.freq) < 0.75).length;
+  if (well.length < 2 && hard >= 2) well.push(`${hard} close spots played as the solver plays them.`);
+  return { n: list.length, good: list.filter((e) => e.g.score === 100).length, well, pattern, once: pattern?.n === 1, drills: pattern?.drill ? [pattern.drill] : [] };
+}
+
+/** Keep the pattern of a run for later chats, once it showed up more than once. The same pattern updates its note. */
+export function remember(r, now = Date.now()) {
+  const p = r.pattern;
+  if (!p || p.n < 2 || r.n < 5) return false;
+  const id = p.id + (p.street ?? "");
+  const text = `${p.text[0].toUpperCase()}${p.text.slice(1)}: ${p.n} of ${p.of} spots in one run`;
+  write([{ id, t: now, text, drill: p.drill }, ...notes().filter((x) => x.id !== id)]);
+  return true;
+}
+/** The run in lines for Claude. */
+export function runFacts(all, r) {
+  const lost = sum(all.map((e) => e.g.loss || 0));
+  const out = [`A practice run of ${all.length} spots has just ended: ${all.filter((e) => e.g.score === 100).length} answers were the solver's own play${lost > 0.005 ? `, and the postflop answers gave up ${lost.toFixed(2)} bb in total` : ""}.`];
+  if (r.well.length) out.push(`Went well: ${r.well.join(" ")}`);
+  if (r.pattern) out.push(`Most costly pattern, as counted by the app: ${r.pattern.text} (${r.pattern.n} of ${r.pattern.of} spots).${r.once ? " That is a single hand, so it may be chance." : ""}`);
+  const wrong = all.filter((e) => e.g.score < 100).sort((a, b) => a.g.score - b.g.score).slice(0, 8);
+  return [out, wrong];
+}
