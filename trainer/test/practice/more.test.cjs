@@ -20,12 +20,12 @@ async function main() {
     if (!out) return;
     for (const [w, h] of [[390, 844], [1280, 800]]) for (const t of ["light", "dark"]) {
       await p.setViewportSize({ width: w, height: h });
-      await p.emulateMedia({ colorScheme: t, reducedMotion: "reduce" });
+      await set("theme", t);
       await p.waitForTimeout(150);
       await p.screenshot({ path: `${out}/${n}-${w}-${t}.png` });
     }
     await p.setViewportSize({ width: 390, height: 844 });
-    await p.emulateMedia({ colorScheme: "light" });
+    await set("theme", "light");
   };
   const play = (o) => p.evaluate((x) => import("/js/app.js").then((m) => m.go("practice", x)), o);
   const docs = (k) => p.evaluate((x) => import("/js/store.js").then((m) => m.all(x)), k);
@@ -71,6 +71,8 @@ async function main() {
   await ready(".pr-day");
   ok(/Carry on/.test(await p.textContent(".pr-day")), "and offers to carry on");
   await play({ mode: "daily" });
+  await ready(".pr-dock .act, .pr-opts .btn");
+  ok((await p.textContent(".pr-stats")).includes(`${day.done} of ${day.size}`), "counting on from where it was");
   // Spots dealt while a flop is being solved come on top of the plan, so go on until the summary.
   for (let i = 6; i < 60; i++) {
     await one(i);

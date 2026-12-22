@@ -550,9 +550,10 @@ function trainer(el, { mode, d: chosen, title, exit, todo }) {
   const run = new Run(mode === "hand" ? "full-hand" : mode === "drill" ? chosen.id : mode, mode);
   const length = mode === "daily" ? todo.length : mode === "review" || mode === "hand" ? 0 : settings().setLength || 0;
   const feed = { hand: () => null, endless: mixFeed, review: reviewFeed, ranges: rangeFeed, daily: () => dailyFeed(todo), drill: () => drillFeed(chosen) }[mode]();
+  const earlier = mode === "daily" ? today().done : 0; // done before the session was left and opened again
   let count = 0; // spots so far; the later streets of a hand played on belong to the spot it began with
   const before = store.all("sessions");
-  const today = activity(before, day).today;
+  const doneToday = activity(before, day).today;
   const known = new Map(); // earlier answers by drill
   for (const a of flatten(before)) known.set(a.d, [...(known.get(a.d) || []), a.score]);
   let hand = null;
@@ -576,7 +577,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo }) {
       h("button.btn.small.quiet.pr-end", { type: "button", onclick: finish }, count ? "Finish" : "Back"),
       h("b.pr-name", title),
       h("span.pr-stats.num",
-        h("span", { title: "Hands" }, length ? `${count} of ${length}` : plural(count, "spot")),
+        h("span", { title: "Hands" }, length ? `${count + earlier} of ${length + earlier}` : plural(count, "spot")),
         s !== null && h("span", { title: "Average score" }, h("b", s), h("small", " / 100")),
         run.streak > 2 && h("span", { title: "Right answers in a row" }, `${run.streak} in a row`),
         run.lost > 0.004 && settings().showEv && h("span.pr-lost", { title: "EV lost after the flop" }, `${signed(-run.lost)} bb`)),
@@ -694,7 +695,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo }) {
     const deep = Math.min(me.stack, Math.max(0, ...d.seats.filter((x) => x !== me && !x.folded).map((x) => x.stack)));
     const figures = d.toCall > 0 ? [["To call", bb(d.toCall)], ["Equity you need", pct(d.toCall / (d.pot + d.toCall))], ["Your stack", bb(me.stack)]]
       : [["Pot", bb(d.pot)], ["Your stack", bb(me.stack)], d.street ? ["Stack to pot", (deep / d.pot).toFixed(1)] : ["Players in", String(d.seats.filter((x) => !x.folded).length)]];
-    const done = today + run.all.length;
+    const done = doneToday + run.all.length;
     const mark = [...(known.get(d.drill) || []), ...run.all.filter((e) => e.d.drill === d.drill).map((e) => e.g.score)];
     const skill = mark.length ? mastery(mark) : null;
     const goal = settings().dailyGoal || 30;
