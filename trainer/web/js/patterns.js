@@ -20,9 +20,10 @@ const kindOf = (t) => (t === "f" ? "fold" : t === "x" ? "check" : t === "c" ? "c
 /** Answers looked at: the latest ones, and the same for one kind of trap. */
 const LOOK = 900;
 const RECENT = 180;
-/** Standard errors above the usual rate, and falls, for an early sign and for a clear pattern. */
+/** Standard errors above the usual rate, and falls, for an early sign and for a clear pattern.
+ * 3.4 was chosen over 3.1 on the same 320 simulated players: half as many ever read a wrong claim, narrow habits are named somewhat later. */
 const EARLY = { z: 2.5, falls: 4 };
-const CLEAR = { z: 3.1, falls: 6, met: 14 };
+const CLEAR = { z: 3.4, falls: 6, met: 14 };
 /** A pattern has to be this much above the usual rate to matter, however many answers there are. */
 const MATTERS = 0.08;
 
