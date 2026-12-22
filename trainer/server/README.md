@@ -58,7 +58,7 @@ On a hosting service:
        ANTHROPIC_API_KEY=...            in the host's secret store
 
 Without `PUBLIC_ORIGIN` or `TRUST_PROXY`, sign-in at a domain name is refused. After your own accounts exist,
-`SIGNUPS=closed` is safer still: every account can spend your Claude credit, up to the daily limits below.
+`SIGNUPS=closed` is safer still: every account can spend your Claude credit, up to the daily limits below (one per account, one for all together).
 
 Then open the address on the phone and add it to the home screen: in Safari, Share, then Add to Home Screen; in Chrome,
 the three-dot menu, then Add to home screen or Install app.
@@ -79,6 +79,7 @@ the three-dot menu, then Add to home screen or Install app.
 | `TUTOR` | on | `off` turns the tutor off even when there are credentials. |
 | `TUTOR_DAILY_REQUESTS` | `200` | Per account and UTC day. |
 | `TUTOR_DAILY_TOKENS` | `1000000` | Per account and UTC day, counted as input tokens at full price (output counts five times, cached input a twentieth). At the listed $4 per million that is about $4 a day at most, plus the answer that crosses the line. |
+| `TUTOR_DAILY_TOTAL` | `3000000` | The same count for all accounts together, deleted ones included. Raise it when many people share the server. |
 | `TUTOR_MAX_TOKENS` | `16000` | Longest answer, thinking included. |
 
 `npm start` also reads these from `trainer/server/.env`.
