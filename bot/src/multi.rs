@@ -185,8 +185,8 @@ const SIZES: [Size; 5] = [
     Size { bet: &[0.33, 0.75], raises: 2, spr: 1.5, callers: 9 },
     Size { bet: &[0.5], raises: 2, spr: 1.5, callers: 9 },
     Size { bet: &[0.5], raises: 2, spr: 1.0, callers: 2 },
+    Size { bet: &[0.33, 0.75], raises: 2, spr: 0.0, callers: 1 },
     Size { bet: &[0.6], raises: 2, spr: 0.0, callers: 1 },
-    Size { bet: &[0.6], raises: 1, spr: 0.0, callers: 1 },
 ];
 /// Chance that any hand takes the action we saw, however wrong that is in equilibrium. Without it
 /// nothing would be learned about replying to an unexpected bet.
@@ -195,7 +195,7 @@ const TREMBLE: f32 = 0.02;
 /// machine must not give a random answer. Clear decisions stop going wrong at about 300, with three players or eight.
 const MIN_ITERS: u32 = 500;
 const GRACE: Duration = Duration::from_millis(200);
-const MAX_NODES: usize = 6000;
+const MAX_NODES: usize = 8000;
 
 fn options(s: &State, z: &Size, played: bool) -> Vec<Action> {
     let call = s.to_call();
@@ -207,19 +207,19 @@ fn options(s: &State, z: &Size, played: bool) -> Vec<Action> {
     if s.raises > 0 && callers >= z.callers && !played {
         return v;
     }
-    let raises = if played { z.raises.max(2) } else { z.raises };
+    let spr = if played { 1.5 } else { z.spr };
     let max = eff_behind(s).min(s.max_to());
     let after = (s.pot() + call) as f32;
     let left = (max - s.cur_bet) as f32;
     let mut to = vec![];
-    if left > 0.0 && s.raises <= raises {
-        if s.raises < raises {
+    if left > 0.0 && s.raises <= z.raises {
+        if s.raises < z.raises {
             for &f in if s.raises == 0 { z.bet } else { &[0.75] } {
                 let x = (s.cur_bet + (after * f) as i32).max(s.min_to());
                 to.push(if (x - s.cur_bet) as f32 > 0.67 * left { max } else { x });
             }
         }
-        if left <= z.spr * after {
+        if left <= spr * after {
             to.push(max);
         }
     }
