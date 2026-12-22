@@ -3,10 +3,19 @@ import { h, fill } from "./util.js";
 import * as store from "./store.js";
 import { engine } from "./engine.js";
 
+// One set: 24 px, 1.7 px round strokes, closed shapes so the current page can be filled in.
 const ICONS = {
-  home: "M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10", practice: "M12 3a9 9 0 100 18 9 9 0 000-18zM12 8a4 4 0 100 8 4 4 0 000-8z", study: "M4 4h16v16H4zM4 9.3h16M4 14.6h16M9.3 4v16M14.6 4v16",
-  learn: "M3 6c3-1.6 6-1.6 9 0 3-1.6 6-1.6 9 0v13c-3-1.6-6-1.6-9 0-3-1.6-6-1.6-9 0zM12 6v13", progress: "M4 20V10M10 20V4M16 20v-7M21 20H3",
-  more: "M4 7h16M4 12h16M4 17h16",
+  home: "M4 10.5L12 4l8 6.5V19a1 1 0 01-1 1h-4.5v-5.5h-5V20H5a1 1 0 01-1-1z",
+  practice: "M13.5 8.2l4.7 1.2a1.5 1.5 0 011.1 1.8l-2 8a1.5 1.5 0 01-1.8 1.1l-6.2-1.5M5 3.8h7a1.5 1.5 0 011.5 1.5v11a1.5 1.5 0 01-1.5 1.5H5a1.5 1.5 0 01-1.5-1.5v-11A1.5 1.5 0 015 3.8z",
+  study: "M5.5 4h13A1.5 1.5 0 0120 5.5v13a1.5 1.5 0 01-1.5 1.5h-13A1.5 1.5 0 014 18.5v-13A1.5 1.5 0 015.5 4zM4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16",
+  learn: "M3.5 5.5c3-1.3 5.8-1.2 8.5.6 2.7-1.8 5.5-1.9 8.5-.6v13c-3-1.3-5.8-1.2-8.5.6-2.7-1.8-5.5-1.9-8.5-.6zM12 6.1v13",
+  progress: "M4 20h16M5 15.5l4.5-5 3.5 3L20 6M20 10V6h-4",
+  more: "M4 7h10M18 7h2M4 17h2M10 17h10M16 4.8v4.4M8 14.8v4.4",
+  review: "M4.5 12a7.5 7.5 0 102.3-5.4L4.5 8.8M4.5 4.5v4.3h4.3M12 8v4.3l2.8 1.7",
+  leak: "M12 3.5c3 3.9 5.7 6.9 5.7 10.4a5.7 5.7 0 01-11.4 0C6.3 10.4 9 7.4 12 3.5zM9.3 14.3a2.7 2.7 0 002.3 2.5",
+  play: "M8 5.2v13.6l10.5-6.8z",
+  paste: "M8.5 5h-2A1.5 1.5 0 005 6.5v12A1.5 1.5 0 006.5 20h11a1.5 1.5 0 001.5-1.5v-12A1.5 1.5 0 0017.5 5h-2M9 3.5h6v3H9zM8.5 11h7M8.5 15h5",
+  bolt: "M13 3L5.5 13.5H11L10 21l8-11h-5.5z", check: "M5 12.5l4.5 4.5L19 7.5", cross: "M6.5 6.5l11 11M17.5 6.5l-11 11", near: "M12 5v9M12 18.5v.2",
 };
 export const icon = (k) => {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -73,7 +82,7 @@ function shell() {
   store.watch(draw);
   fill(document.getElementById("app"),
     h("aside", { id: "rail" },
-      h("a.brand", { href: "#home" }, h("span.card.small.s-s", h("b", "P"), h("i", "\u2660")), "Pokey"),
+      h("a.brand", { href: "#home" }, h("span.logo", { "aria-hidden": "true" }, h("i")), "Pokey"),
       h("nav", { "aria-label": "Main" }, Object.entries(SCREENS).filter(([, x]) => !x[2]).map(([k, [t]]) => h("a", { href: "#" + k }, icon(k), h("span", t)))),
       foot),
     h("main", { id: "main" }));
