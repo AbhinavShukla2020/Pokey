@@ -313,3 +313,13 @@ test("the picture of the price leaves out what the player cannot win", async () 
   const { say } = await PICTURES.odds({}, { kind: "decision", decision: d }, {});
   assert.match(say, /calling 30 to win 50 needs 37\.5% equity/);
 });
+
+test("a long quiz keeps every answer: a full session is closed and the next one begins", async () => {
+  const store = await load("store.js");
+  const chat = {};
+  const a = (i) => ({ t: NOW + i, k: "pf|", d: "open", s: 0, c: [51, 47], b: [], p: "UTG", a: 1, acts: ["f", "r2.5"], f: [0, 100], e: null, g: "best", l: null, pot: 1.5, n: "UTG" });
+  for (let i = 0; i < 230; i++) await Q.keep(chat, a(i), "mix");
+  const docs = store.all("sessions").filter((d) => d.mode === "quiz");
+  assert.deepEqual(docs.map((d) => d.hands.length).sort((x, y) => x - y), [30, 100, 100]);
+  assert.equal(new Set(docs.flatMap((d) => d.hands.map((h) => h.t))).size, 230);
+});

@@ -272,7 +272,7 @@ export function reviewView(all, act, state) {
       m.b?.length > 0 && h("div.wrap", h("span.soft", "Board"), cardRow(m.b, { small: true })),
       mixBars(m.x, m.f.map((x) => x / 100), { ev: m.e, pot, chosen: m.a }),
       h("p.soft", h("small", `${m.p ? `You were in ${m.p}. ` : ""}Your choice is highlighted.`)),
-      h("div.wrap", h("button.btn.small.main", { type: "button", onclick: () => act.again(m) }, "Play it again"),
+      h("div.wrap", !/^play/.test(m.k) && h("button.btn.small.main", { type: "button", onclick: () => act.again(m) }, "Play it again"), // hands of the Play table cannot be dealt again
         h("button.btn.small", { type: "button", onclick: (e) => { const b = e.currentTarget; b.disabled = true; act.ask(m).finally(() => (b.disabled = false)); } }, "Ask about this hand"),
         h("button.btn.small.quiet", { type: "button", onclick: () => (act.finish(m), (state.open = null), draw()) }, icon("check"), "Done with it"))));
   }

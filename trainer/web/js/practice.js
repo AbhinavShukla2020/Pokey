@@ -4,13 +4,13 @@ import { CLASS, classOf, className } from "./cards.js";
 import { GRADES, SEATS, STREETS, actColor, actSay, attempt, byKind, grade, isAggro, margin, preflopMix, price } from "./model.js";
 import { card, pokerTable as tableOf, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
-import { mixFill, preflopCells, rangeGrid } from "./grid.js";
+import { mixFill, preflopCells, rangeGrid, markOf } from "./grid.js";
 import { SCREENS, go, icon } from "./app.js";
 import * as store from "./store.js";
 import { setSetting, settings } from "./settings.js";
 import { unit } from "./setup.js";
 import { activity, analyse, flatten } from "./leaks.js";
-import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isWide, leadUp, playOn, profile, rangeSpot, rangeSummary, replay, similar, stock, tuned, validateSpec } from "./drills.js";
+import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isWide, leadUp, playOn, profile, rangeSpot, rangeSummary, replay, similar, stock, tuned, validateSpec, withAnswer } from "./drills.js";
 import { oneThing, plan as planDay } from "./daily.js";
 import { focus, nextUp } from "./next.js";
 import { questionOf, record } from "./range-questions.js";
@@ -356,7 +356,7 @@ function rangeView(d, { picked, who } = {}) {
   };
   const grid = rangeGrid({ cells, picked: k, onPick: say, onHover: (c) => say(c ?? k), label: who ? `${who}'s range here` : "Your range here" });
   say(k);
-  return h("div.stackv", grid, info, h("div.pr-key", v.acts.map((a) => h("span", h("i", { style: { background: actColor(a, v.acts) } }), actLabel(a, { pot: potOf(d) })))));
+  return h("div.stackv", grid, info, h("div.pr-key", v.acts.map((a) => h("span", h("i", { "data-m": markOf(a), style: { background: actColor(a, v.acts) } }), actLabel(a, { pot: potOf(d) })))));
 }
 
 /** How well a drill goes: the average score of its latest answers. A few spots are luck, so those stay grey. */
@@ -682,9 +682,14 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     if (secs) {
       const i = h("i", { style: { width: "100%" } });
       dock.prepend(h("div.bar.pr-clock", { "aria-hidden": "true" }, i));
-      const t0 = Date.now();
+      let spent = 0;
+      let last = performance.now();
       clock = setInterval(() => {
-        const left = 1 - (Date.now() - t0) / (secs * 1000);
+        // Time with another app in front does not count: a phone freezes the page then, and one late tick follows.
+        const t = performance.now();
+        if (!document.hidden) spent += Math.min(t - last, 1000);
+        last = t;
+        const left = 1 - spent / (secs * 1000);
         i.style.width = pct(Math.max(0, left));
         // Out of time means what it means at a real table: check, or else fold.
         if (left <= 0) answer(Math.max(0, d.acts.findIndex((a) => a.t === "x" || a.t === "f")), { late: true });
@@ -1306,9 +1311,9 @@ function builder(onDone, onCancel) {
 async function review(el, a, exit) {
   fill(el, h("div.load", { role: "status" }, h("p", "Opening the hand"), h("div.bar", h("i", { style: { width: "30%" } }))));
   try {
-    const d = await replay(a);
+    const d = withAnswer(await replay(a), a);
     if (!el.isConnected) return;
-    const i = Math.min(a.a, d.acts.length - 1);
+    const i = d.did ?? Math.min(a.a, d.acts.length - 1);
     const e = { d, i, a, g: grade(d, i, { simple: a.sm }) };
     fill(el, h("div.pr.split.done", h("div.pr-bar", h("b.pr-name", "Hand from your history")), h("div.pr-stage", h("div.pr-spot", h("b", d.title), h("span.soft", story(d))), pokerTable(d)), h("div.pr-side.split-side", feedback(e)), h("div.pr-dock", told(e), h("div.pr-on", btn(".main", "Back to practice", exit)))));
   } catch (e) {

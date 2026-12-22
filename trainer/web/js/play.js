@@ -79,9 +79,11 @@ function load() {
     const g = d.g && JSON.parse(d.g);
     // The answers were not saved, so the decisions made before the page was closed are looked up again.
     const notes = g ? bot.renote(g, g.counted) : [];
+    // Answers go into a session of their own from here on: the table may come from another device, and two
+    // devices writing the same session would each wipe out what the other one added.
     const old = g && { ...g, notes, again: notes.length > 0, spots: [] };
     if (old?.over && !recent.length) recent = [{ no: d.no, g: old, net: inBB(old.h.result.net[old.hero]) }];
-    return { cfg: d.cfg, no: d.no, button: d.button, stats: { ...freshStats(), ...d.stats }, run: Array.isArray(d.run) ? d.run : [], sid: d.sid, players: d.players, g: old };
+    return { cfg: d.cfg, no: d.no, button: d.button, stats: { ...freshStats(), ...d.stats }, run: Array.isArray(d.run) ? d.run : [], sid: null, players: d.players, g: old };
   } catch {
     return null;
   }
@@ -297,6 +299,13 @@ function openRoom(root, leave) {
   const stage = h("div.playstage");
   const say = h("div.playsay", { "aria-live": "polite" });
   const dock = h("div.playdock");
+  // The second tap of a double tap lands on whatever has just taken the button's place: it is not a decision.
+  let calm = 0;
+  dock.addEventListener("click", (e) => {
+    if (!e.detail) return; // from the keyboard, or a script
+    if (e.timeStamp < calm) return e.stopPropagation(), e.preventDefault();
+    if (e.target.closest(".act, .btn.main")) calm = e.timeStamp + 350;
+  }, true);
   const log = h("section.playnow");
   const sess = h("section");
   const side = h("aside.playside.split-side", { "aria-label": "Action and session" }, log, sess);
@@ -349,11 +358,8 @@ function openRoom(root, leave) {
       while (live()) {
         const { h: hand } = g;
         if (g.again) {
-          await prepare(g);
+          await relook(g);
           if (!live()) return;
-          g.again = false;
-          g.notes.forEach((x) => judgeNow(g, x));
-          after(g);
         }
         if (hand.done) return finish(g);
         await prepare(g);
@@ -440,6 +446,22 @@ function openRoom(root, leave) {
       const r = await deskCall({ ...bot.publicView(g), do: "ranges" });
       if (g.h.street === hand.street) g.spots.push((many ? bot.startCrowd : bot.startSpot)(g, r.ranges));
     }
+  }
+
+  /** A hand opened again after a reload: play it over so that every street is prepared as it was, then grade it all. */
+  async function relook(g) {
+    if (!g.again) return;
+    const was = { ...g, id: `${g.id}-again`, known: undefined, h: deal(g.h.start, { deck: [...g.h.holes.flat(), ...g.h.deck], rake: g.h.rake }), spots: [], lib: undefined };
+    const from = g.h.log.length;
+    for (const e of [...g.h.log, null]) {
+      if (!was.h.done && was.h.street > 0) await prepare(was);
+      if (e) act(was.h, e.to !== undefined && (e.t === "b" || e.t === "r") ? { to: e.to } : e.t);
+    }
+    if (!g.again || g.h.log.length !== from) return;
+    g.again = false;
+    Object.assign(g, { spots: was.spots, lib: was.lib, known: was.known });
+    g.notes.forEach((x) => judgeNow(g, x));
+    after(g);
   }
 
   /** The player acts. */
@@ -967,7 +989,16 @@ function openRoom(root, leave) {
   addEventListener("keydown", key);
 
   refresh();
-  if (!T.g || T.g.over) dealNext();
+  // The last hand before a reload may still wait for its answers: they come while the next one is played.
+  const last = T.g;
+  if (last?.over && last.again) relook(last).catch((e) => {
+    console.warn("play", e);
+    last.again = false;
+    bot.markRest(last.notes.filter((x) => x.state === "wait"), () => false);
+    last.notes.forEach((x) => settled(x, last));
+    refresh();
+  });
+  if (!last || last.over) dealNext();
   else go();
   return () => {
     on = false;
