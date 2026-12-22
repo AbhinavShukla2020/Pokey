@@ -178,6 +178,54 @@ pub fn menu_near(s: &State, second: bool, rules: u8, [far, shove]: [f32; 2]) -> 
     m
 }
 
+/// How much bigger the bet to answer is than the trained one it stands for, after a re-raise before
+/// the flop. A 3-bet to 8 bb where 7.5 was trained is the same decision, but the next raise can just
+/// miss the limit for a small one, and the entry without that option belongs to much bigger bets.
+/// Exactly 1 along trained lines.
+pub fn over_trained(s: &State, rules: u8) -> f32 {
+    if s.street > 0 || !(2..=3).contains(&s.raises) {
+        return 1.0;
+    }
+    // Times the bet before, for a raise with that many callers in between, closest to the real one.
+    let snap = |times: f32, base: &[f32], each: f32, callers: std::ops::RangeInclusive<usize>| {
+        let all = callers.flat_map(|k| base.iter().map(move |b| b + each * k as f32));
+        times / all.min_by(|a, b| (times / a).ln().abs().total_cmp(&(times / b).ln().abs())).unwrap()
+    };
+    let deep = eff_behind(s) > 5000;
+    let last = s.pf_ratio as f32 / 100.0;
+    let before = s.cur_bet as f32 / last;
+    // Who called the bet before the last raise, or an earlier one, from the chips they put in.
+    let called = |least: f32, most: f32| {
+        (0..s.n as usize).filter(|&q| s.pf_role[q] == PF_CALL && (least..most).contains(&(s.total[q] as f32 * 1.01))).count()
+    };
+    let three_bet = |times: f32, by: u8, callers: std::ops::RangeInclusive<usize>| {
+        let base: &[f32] = match (by > s.pf_opener, deep) {
+            (true, true) => &[3.0],
+            (true, false) => &[2.3, 3.0],
+            (false, _) if by <= 1 && rules >= 3 => if deep { &[4.0, 5.0] } else { &[2.7, 4.0, 5.0] },
+            (false, true) => &[4.0],
+            (false, false) => &[2.7, 4.0],
+        };
+        snap(times, base, 0.9, callers)
+    };
+    let open = s.pf_open_to as f32;
+    let all = called(open, f32::MAX);
+    let sized = match s.raises {
+        2 => {
+            // Whoever has put in the full 3-bet may have called the open as well.
+            let sure = called(open, s.cur_bet as f32);
+            three_bet(last, s.pf_agg, sure..=all)
+        }
+        _ => {
+            let sure = called(open, before);
+            let base: &[f32] = if s.pf_agg > s.pf_prev_agg { &[2.2] } else { &[2.4] };
+            let four = called(before, s.cur_bet as f32);
+            three_bet(before / open, s.pf_prev_agg, sure..=all) * snap(last, base, 0.7, four..=all)
+        }
+    };
+    if (sized - 1.0).abs() < 0.02 { 1.0 } else { sized }
+}
+
 fn class(x: f32, cuts: &[f32]) -> u64 {
     cuts.iter().take_while(|&&c| x > c).count() as u64
 }
@@ -353,6 +401,32 @@ mod tests {
     use super::*;
     use crate::rng::Rng;
     use std::collections::HashMap;
+
+    /// Trained sizes stand for themselves, and a size a little off for its neighbour.
+    #[test]
+    fn real_sizes_stand_for_trained_ones() {
+        let mut r = Rng::new(8);
+        let (mut all, mut off) = (0, 0);
+        for i in 0..60_000 {
+            let stack = [10000, 20000, 4000][i % 3];
+            let mut s = State::new(&vec![stack; 2 + r.below(7)]);
+            while !s.done && s.street == 0 {
+                let m = menu_sized(&s, r.below(4) == 0);
+                if s.raises >= 2 && s.cur_bet < stack {
+                    all += 1;
+                    off += (over_trained(&s, RULES) != 1.0) as usize;
+                }
+                s.apply(m.act[r.below(m.n)]);
+            }
+        }
+        println!("{off} of {all}");
+        assert!(off * 200 < all, "{off} of {all}");
+        let mut s = State::new(&[10000; 6]);
+        [Action::Fold, Action::Fold, Action::RaiseTo(250), Action::RaiseTo(900), Action::Fold, Action::Fold].iter().for_each(|&a| s.apply(a));
+        assert!((over_trained(&s, RULES) - 1.2).abs() < 0.01);
+        s.apply(Action::RaiseTo(2160));
+        assert!((over_trained(&s, RULES) - 1.2).abs() < 0.01);
+    }
 
     /// Every menu action is legal, and the key always determines the menu's shape.
     #[test]

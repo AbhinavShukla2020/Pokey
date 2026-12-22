@@ -7,7 +7,7 @@
 //!   steady BLUEPRINT PLAYERS crowds [DEALS]
 //!   steady BLUEPRINT PLAYERS limpers DEALS [STACK]
 //!   steady BLUEPRINT PLAYERS opens DEALS
-//!   steady BLUEPRINT PLAYERS choice "r2.5 f f f f r12.5" DEALS [HANDS,HANDS]
+//!   steady BLUEPRINT PLAYERS choice "r2.5 f f f f r12.5" DEALS [HANDS,HANDS|all] [STACK]
 //!
 //! The last form gives, for pots with many players, how far on average a hand falls behind weaker
 //! ones of its kind, in percent. With DEALS it also plays every hand out that often, twice, and gives
@@ -200,10 +200,11 @@ fn limpers(bp: &Blueprint, n: usize, deals: usize, stack: i32) {
     }
 }
 
-fn choice(bp: &Blueprint, n: usize, text: &str, deals: usize, only: &str) {
+fn choice(bp: &Blueprint, n: usize, text: &str, deals: usize, only: &str, stack: i32) {
+    let only = if only == "all" { "" } else { only };
     let bk = Buckets::load_or_build(&Path::new(env!("CARGO_MANIFEST_DIR")).join("data/cache"));
     let table = Table { bk: &bk, bp, missing: AtomicUsize::new(0) };
-    let mut s = State::new(&vec![100 * BB; n]);
+    let mut s = State::new(&vec![stack * BB; n]);
     let mut b = vec![];
     for t in text.split_whitespace() {
         let a = s.legalize(match t { "f" => Action::Fold, "c" => Action::Call, "a" => Action::RaiseTo(s.max_to()), t => Action::RaiseTo((t[1..].parse::<f32>().unwrap() * BB as f32) as i32) });
@@ -409,7 +410,7 @@ fn main() {
         return line(&bp, n, &a[3]);
     }
     if a.get(2).is_some_and(|x| x == "choice") {
-        return choice(&bp, n, &a[3], a.get(4).map_or(20_000, |x| x.parse().unwrap()), a.get(5).map_or("", |x| x));
+        return choice(&bp, n, &a[3], a.get(4).map_or(20_000, |x| x.parse().unwrap()), a.get(5).map_or("", |x| x), a.get(6).map_or(100, |x| x.parse().unwrap()));
     }
     if a.get(2).is_some_and(|x| x == "opens") {
         return opens(&bp, n, a.get(3).map_or(100_000, |x| x.parse().unwrap()));
