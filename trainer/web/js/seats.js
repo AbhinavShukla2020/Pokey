@@ -5,6 +5,7 @@
 //   bigTables()         resolves to true once seven and eight seats have answers of their own; `bigNow()` is what is known so far
 //   seatsFor()          how many seats a practice run is dealt: the player's table (setup.js), or what they picked for this visit
 //   linesOf(n)          [{spot, n, hero, villain, line, w}], seats counted in the order they act, "R" for a raise
+//   looseThreeBets()    are 3-bets from the blinds called with too many hands: measured (trainer/threebets.mjs), true until then; `looseNow()`
 //   preKey, readPreKey  the name of a spot before the flop: "pf|f f r2.5", with "|40" for stacks and "|100|8" for a bigger table
 import { preflop } from "./engine.js";
 import { SEATS, order, preKey, readPreKey } from "./model.js";
@@ -137,3 +138,44 @@ export function blindThreeBet(line, n = 6) {
   }
   return false;
 }
+
+/* ---------- are such pots to be trusted ---------- */
+
+/** What the button and the cutoff answer to a 3-bet from each blind, at six and eight seats. ask(line, {players}). */
+export async function blindAnswers(ask = preflop) {
+  const out = [];
+  const size = async (line, players) => {
+    const pf = await ask(line, { players });
+    const list = (pf.acts || []).map((a, i) => [a, sum(pf.grid.map((q) => q?.[i] || 0))]).filter(([a]) => a.t === "r" && !a.allin);
+    return list.length ? "r" + list.sort((a, b) => b[1] - a[1])[0][0].to : null; // the size it uses most
+  };
+  for (const n of [6, 8]) for (const after of [1, 2]) for (const blind of [0, 1]) {
+    const first = Array(n - 2 - after).fill("f");
+    const open = await size(first, n);
+    const line = [...first, open, ...Array(after - 1 + blind).fill("f")];
+    const up = open && (await size(line, n));
+    if (!up) continue;
+    line.push(up, ...Array(1 - blind).fill("f"));
+    const pf = await ask(line, { players: n });
+    if (pf.known && pf.grid) out.push({ pf, line, players: n, blind, short: `${after}${blind}`, name: `${SEATS[n][pf.seat]} vs ${SEATS[n][blind]}, ${n} seats` });
+  }
+  return out;
+}
+const sum = (l) => l.reduce((a, b) => a + b, 0);
+/** A name for these answers, so that a measurement made on other charts is not taken for one of these. */
+export async function printOf(ask = preflop) {
+  let h = 2166136261;
+  for (const { line, pf } of await blindAnswers(ask)) for (const c of `${line.join(" ")}|${pf.grid.map((q) => (q ? q.map((x) => Math.round(x * 100)).join() : "")).join(";")}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+  return h.toString(36);
+}
+let loose = true; // until measured: rather one warning too many
+let asked;
+/** Are pots with a 3-bet from a blind called with too many hands? Measured by trainer/threebets.mjs on these very charts, else taken for true. */
+export const looseThreeBets = () => (asked ??= fetch(new URL("../data/threebets.json", import.meta.url))
+  .then((r) => (r.ok ? r.json() : null))
+  .then(async (m) => (loose = !(m && m.loose === false && m.charts === (await printOf()))))
+  .catch(() => ((asked = undefined), (loose = true))));
+/** What is known of it so far. */
+export const looseNow = () => loose;
+/** Is this a line whose numbers are to be taken loosely? */
+export const loosely = (line, n = 6) => loose && blindThreeBet(line, n);

@@ -3,6 +3,8 @@
 #
 #   trainer/jobs.sh attack                       measure the new strategy; read the result before going on
 #   trainer/jobs.sh swap plan                    make it the app's strategy; see what the flop library will solve
+#   trainer/jobs.sh fit                          are these charts fit to go live? two minutes; stop here if not
+#   trainer/jobs.sh threebets                    are 3-bets from the blinds called with too many hands? sets the mark in Practice
 #   trainer/jobs.sh flops worth lessons multi    everything that is worked out from it
 #   trainer/jobs.sh evidence                     more flops for the tests of the lessons (PART=1/2 and 2/2 side by side)
 #   trainer/jobs.sh test                         the tests that need the real data
@@ -61,6 +63,8 @@ for job in "$@"; do
       fi ;;
     # What the library will hold: each matchup's line, how often it comes up, ranges, memory, and what is left to do.
     plan) native library; "$STORE/native/release/library" "$R/trainer/web/data/preflop.bin" "$FLOPS" --plan ;;
+    fit) node "$R/trainer/test/core/charts.mjs" ;;
+    threebets) free threebets; awake nice -n 15 node "$R/trainer/threebets.mjs" --threads "${THREADS:-8}" ;;
     flops) free flops; native library
       # Most useful flops first. Solved ones are skipped, unless the ranges or bet sizes have changed since.
       awake "$STORE/native/release/library" "$R/trainer/web/data/preflop.bin" "$FLOPS" ${MINUTES:+--minutes "$MINUTES"} ${ONLY:+--only "$ONLY"}

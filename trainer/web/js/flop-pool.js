@@ -36,7 +36,7 @@ const LINES = [
   ["sb-btn3", "f f f R R f c", 0.7], ["bb-btn3", "f f f R f R c", 0.6], ["bb-sb3", "f f f f R R c", 0.45], ["sb-co3", "f f R f R f c", 0.35], ["bb-co3", "f f R f f R c", 0.3],
   ["co-btn4", "f f R R f f R c", 0.12],
 ];
-// Pots with a 3-bet from a blind reach the flop with too many hands for the caller at the moment (`wide`).
+// Pots with a 3-bet from a blind (`wide`) may reach the flop with too many hands for the caller: loosely() in seats.js knows.
 export { blindThreeBet };
 /** Seats left after a line: [out of position, in position]. */
 function seatsOf(line) {

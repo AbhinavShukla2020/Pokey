@@ -3,6 +3,7 @@
 import { bb, sum } from "./util.js";
 import { weigh } from "./preflop-why.js";
 import { COMBOS, combo, classOf, names, parse, pretty } from "./cards.js";
+import { preflopFor } from "./engine.js";
 import { GRADES, SEATS, STREETS, actSay, attempt, grade, preflopDecision } from "./model.js";
 import { Pot } from "./multiway-lib.js";
 import { SLICE, bytes } from "./multiway-solve.js";
@@ -238,7 +239,8 @@ export async function gradePreflop(g, x, preflop) {
   const h = g.h;
   if (oddSize(h, x.at)) return none(x, "An unusual raise size came before this, which the charts do not cover.");
   const line = publicLog(h, x.at);
-  const pf = await preflop(line, { stacks: h.start.map(inBB) });
+  // An open to 4 or 5 bb has a chart of its own.
+  const pf = await preflopFor(line, { stacks: h.start.map(inBB) }, say(x.did).to, preflop);
   const k = classOf(...x.d.hero.cards);
   if (!pf.known || !pf.grid?.[k]) return none(x, "This preflop line is too rare for the charts.");
   const d = preflopDecision(pf, line, x.d.hero.cards, { drill: "play", title: x.d.title });
