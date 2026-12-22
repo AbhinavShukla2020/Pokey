@@ -1,7 +1,7 @@
 // Practice: pick a drill, then answer spot after spot with the solver's view of each choice.
 import { h, fill, bb, day, pct, signed, sum, toast, uid } from "./util.js";
 import { CLASS, classOf, className } from "./cards.js";
-import { GRADES, SEATS, STREETS, actColor, actLabel, actSay, attempt, grade, isAggro } from "./model.js";
+import { GRADES, SEATS, STREETS, actColor, actLabel, actSay, attempt, grade, isAggro, price } from "./model.js";
 import { card, pokerTable, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
 import { mixFill, preflopCells, rangeGrid } from "./grid.js";
@@ -347,6 +347,7 @@ function feedback(e, { onSimilar, onStar, brief } = {}) {
     g.score < 100 && h("p.pr-better", "Better: ", h("b", lower(actLabel(d.acts[top], { pot: potOf(d) }))), ". You chose ", lower(actLabel(d.acts[i], { pot: potOf(d) })), "."),
     d.proxy && h("p.soft", "The solver never plays your hand this way, so these numbers belong to the closest hand that gets here: ", h("span.cards", d.proxy.map((c) => card(c, { small: true })))),
     d.rough && !d.proxy && h("p.soft", "The solver almost never takes the line that led here, so these numbers are rough. This answer does not count towards your progress."),
+    d.doubt && h("p.soft", d.doubt),
     coach.el, tools,
     seg([["range", "Range"], ["facts", "Both ranges"], ["hand", "Hand"]], null, (t) => fill(body, tabs[t]()), "More about this spot"),
     body);
@@ -385,7 +386,7 @@ function trainer(el, { mode, d: chosen, title, exit }) {
     const s = run.score;
     fill(bar,
       h("button.btn.small.quiet.pr-end", { type: "button", onclick: finish }, run.all.length ? "Finish" : "Back"),
-      h("b.pr-name", title),
+      h("b.pr-name", { role: "heading", "aria-level": "1" }, title),
       h("span.pr-stats.num",
         h("span", { title: "Hands" }, length ? `${run.all.length} of ${length}` : plural(run.all.length, "spot")),
         s !== null && h("span", { title: "Average score" }, h("b", s), h("small", " / 100")),
@@ -466,7 +467,7 @@ function trainer(el, { mode, d: chosen, title, exit }) {
   const wideHint = (d) => {
     const me = d.seats[d.hero.seat];
     const deep = Math.min(me.stack, Math.max(0, ...d.seats.filter((x) => x !== me && !x.folded).map((x) => x.stack)));
-    const figures = d.toCall > 0 ? [["To call", bb(d.toCall)], ["Equity you need", pct(d.toCall / (d.pot + d.toCall))], ["Your stack", bb(me.stack)]]
+    const figures = d.toCall > 0 ? [["To call", bb(d.toCall)], ["Equity you need", pct(price(d).need)], ["Your stack", bb(me.stack)]]
       : [["Pot", bb(d.pot)], ["Your stack", bb(me.stack)], d.street ? ["Stack to pot", (deep / d.pot).toFixed(1)] : ["Players in", String(d.seats.filter((x) => !x.folded).length)]];
     const done = today + run.all.length;
     const mark = [...(known.get(d.drill) || []), ...run.all.filter((e) => e.d.drill === d.drill).map((e) => e.g.score)];

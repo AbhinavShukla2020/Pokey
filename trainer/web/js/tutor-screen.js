@@ -46,6 +46,8 @@ export function show(el, opt = {}) {
   ];
   el.className = "screen tutor-host"; // the name of the screen is also the class of the panel
   panel.dock(el, tools);
+  const name = el.querySelector(".thead h2"); // the heading of the whole page here, of a panel elsewhere
+  name?.setAttribute("aria-level", "1");
 
   function start() {
     const c = new Chat({ kind: "topic", title: "Ask anything", facts: [] });

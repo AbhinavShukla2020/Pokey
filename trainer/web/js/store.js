@@ -32,17 +32,17 @@ const buried = new Map();
  * problem a sentence when something cannot be saved, else ""
  */
 export const status = {
-  where: "device", state: "starting", user: null, server: "none", full: false,
+  where: "device", state: "starting", user: null, server: "none", full: false, blocked: false,
   get pending() { return owner ? dirty.size : 0; },
   get problem() {
-    return [...stuck.values()][0] || (this.full ? "This browser's storage is full, so new hands may be lost when you close the app." : "");
+    return [...stuck.values()][0] || (this.blocked ? "This browser does not let the app save anything, so your hands are gone when you close it." : this.full ? "This browser's storage is full, so new hands may be lost when you close the app." : "");
   },
 };
 /** The same in a few words, for the menu. */
 export function statusText() {
   if (status.state === "starting") return "Opening your account";
   if (status.state === "signed-out") return "Signed out, saved on this device";
-  if (status.where === "device") return "Saved on this device";
+  if (status.where === "device") return status.blocked ? "Not saved on this device" : "Saved on this device";
   if (status.state === "offline") return "Offline, will sync later";
   return stuck.size ? "Some changes are not synced" : "Synced to your account";
 }
@@ -105,9 +105,9 @@ function write(at, text) {
   return false;
 }
 function saveLocal(kind, id, doc) {
-  if (write(docKey(kind, id), JSON.stringify(doc))) return void (status.full = false);
+  if (write(docKey(kind, id), JSON.stringify(doc))) return void (status.full = status.blocked = false);
   // An account in reach holds the copy that counts; without one the player has to know.
-  if (status.state !== "synced" && ls.keys().length) status.full = true;
+  if (status.state !== "synced") status[ls.keys().length ? "full" : "blocked"] = true;
 }
 function loadLocal() {
   KINDS.forEach((k) => data[k].clear());
@@ -352,24 +352,54 @@ async function claudeBackend() {
   const id = db && user && (await user.id());
   if (!id) return null;
   const col = (kind) => db.collection(`data/users/${id}/lists/${kind}`);
-  return {
+  // Kinds whose documents on the account are known. Before that a write could cover something newer.
+  const heard = new Set();
+  const b = {
     where: "claude",
     user: { id: "claude-" + String(id).replace(/[^\w-]/g, "_") },
-    put: (kind, key, doc) => col(kind).doc(key).set(JSON.parse(JSON.stringify(doc))).then(() => {}),
+    async put(kind, key, doc) {
+      const at = col(kind).doc(key);
+      try {
+        if (!heard.has(kind)) {
+          const there = await at.get();
+          if (there.metadata?.fromCache) throw new Error("the account has not answered");
+          if (there.exists && (there.data().at || 0) > (doc.at || 0)) return void accept(kind, key, there.data());
+        }
+        await at.set(JSON.parse(JSON.stringify(doc)));
+      } catch (e) {
+        // These two never pass by waiting, so they must not hold up the rest or read as being offline.
+        if (e?.code === "quota_exceeded") throw Object.assign(new Error("Its storage is full."), { status: 413 });
+        if (e?.code === "invalid_argument") throw Object.assign(new Error("Claude did not accept them."), { status: 400 });
+        throw e;
+      }
+    },
     follow() {
       status.state = "synced";
-      for (const kind of KINDS) {
+      const listen = (kind) => {
+        if (b !== backend) return;
         col(kind).onSnapshot(
           (snap) => {
             snap.docs.forEach((d) => accept(kind, d.id, d.data()));
+            if (snap.metadata?.fromCache) return; // a copy from an earlier visit; the account's own answer follows
+            heard.add(kind);
+            if (status.state === "offline" && !dirty.size) (status.state = "synced"), tell();
             pushAll(kind + "/"); // only now, so that nothing old here replaces something newer there
           },
-          () => { status.state = "offline"; tell(); },
+          (e) => {
+            // A listener that ends stays dead, and what other devices do would never arrive.
+            heard.delete(kind);
+            if (b !== backend) return;
+            status.state = "offline";
+            tell();
+            if (e?.code !== "invalid_argument") setTimeout(() => listen(kind), 20000);
+          },
         );
-      }
-      setTimeout(pushAll, 15000);
+      };
+      KINDS.forEach(listen);
+      setTimeout(() => b === backend && pushAll(), 15000);
     },
   };
+  return b;
 }
 
 /** This site's own server, when the app is hosted outside Claude. */
@@ -475,8 +505,9 @@ function look() {
   if (document.visibilityState !== "visible" || !navigator.onLine || connecting) return;
   if (backend?.pull) sync();
   else if (backend) pushAll();
-  else if (!window.claude?.use && (status.server === "unreachable" || status.state === "signed-out")) connect();
+  else if (window.claude?.use ? status.state === "local" && tries++ < 20 : (status.server === "unreachable" || status.state === "signed-out")) connect();
 }
+let tries = 0; // Claude's storage can take longer to open than the app waits for it
 
 /** Another tab changed something. */
 function heard({ key, newValue }) {

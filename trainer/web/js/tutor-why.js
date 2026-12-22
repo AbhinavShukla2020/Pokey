@@ -6,7 +6,7 @@
 // `lines` go to the tutor as facts. `data` holds the same numbers for tests. No page elements here.
 import { bb, pct, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, className, classOf, combo, name, prettyAll, pretty, rank, read, suit, symbol } from "./cards.js";
-import { SEATS, STREETS, actLabel, isAggro, preflopMix } from "./model.js";
+import { SEATS, STREETS, actLabel, isAggro, preflopMix, price } from "./model.js";
 import { strength } from "./dealer.js";
 import { opponent, optionNames, rangeText } from "./tutor-facts.js";
 
@@ -182,10 +182,10 @@ async function postflop(d, chosen) {
   // Facing a bet: the price, and how much of the equity the hand gets to keep.
   const ci = d.acts.findIndex((x) => x.t === "c");
   if (ci >= 0 && d.toCall > 0) {
-    const need = d.toCall / (d.pot + d.toCall);
+    const { need } = price(d);
     const past = theirs.filter(([c]) => ahead.get(c) < 0);
     const under = theirs.filter(([c]) => ahead.get(c) > 0);
-    data.call = { need, equity: data.equity, kept: d.ev ? (d.ev[ci] + d.toCall) / (d.pot + d.toCall) : null };
+    data.call = { need, equity: data.equity, kept: d.ev ? (d.ev[ci] + d.toCall) / (price(d).win + d.toCall) : null };
     lines.push(`${opp}'s betting range: ${pct(w(past) / w(theirs))} is ahead of this hand now, mostly ${kinds(past, board, 4)}${w(under) > 0.03 * w(theirs) ? `; ${pct(w(under) / w(theirs))} is behind it, mostly ${kinds(under, board, 3)}` : "; almost nothing is behind it"}.`);
     if (d.street === 3) {
       const base = sum(open.map(([c, x]) => (mine > strength([...COMBOS[c], ...board]) ? x : 0))) / w(open);
@@ -300,7 +300,7 @@ async function preflopWhy(d, chosen) {
     data.behind = part((q) => q < 0.37);
     data.ahead = part((q) => q > 0.6);
     lines.push(`${className(cls)} has ${pct(data.equity)} equity against ${opp.name}'s range here. It is far behind (under 37%, dominated or against a bigger pair) ${pct(data.behind)} of it and well ahead (over 60%) of ${pct(data.ahead)}.`);
-    if (d.toCall > 0) data.need = d.toCall / (d.pot + d.toCall);
+    if (d.toCall > 0) data.need = price(d).need;
     const n = names.length;
     const spot = n === 2 ? 1 - me > 1 - seat : me > seat;
     lines.push(`After the flop the player would ${spot ? "act last against" : "act first against"} ${opp.name}, ${spot ? "which helps a hand win its share of the pot" : "which makes it harder to win its share of the pot"}.`);
@@ -422,7 +422,7 @@ export async function openFacts(d, table) {
     out.push(`The hand is ${r.label}${back}.`);
   }
   const left = Math.min(mine.stack, Math.max(0, ...foes.map((s) => s.stack)));
-  out.push(`${foes.length + 1} players are in. ${d.board.length ? `Stack-to-pot ratio ${(left / d.pot).toFixed(1)}.` : ""}${d.toCall > 0 ? ` A call needs ${pct(d.toCall / (d.pot + d.toCall))} equity to break even before later streets are counted.` : ""}`.trim());
+  out.push(`${foes.length + 1} players are in. ${d.board.length ? `Stack-to-pot ratio ${(left / d.pot).toFixed(1)}.` : ""}${d.toCall > 0 ? ` A call needs ${pct(price(d).need)} equity to break even before later streets are counted.` : ""}`.trim());
   if (d.board.length) {
     const last = Math.max(...foes.map((s) => s.i)) < d.hero.seat;
     const first = Math.min(...foes.map((s) => s.i)) > d.hero.seat;
@@ -461,7 +461,7 @@ export async function openFacts(d, table) {
     }
     if (words.length === 2) {
       const [x, y] = words;
-      const need = d.toCall / (d.pot + d.toCall);
+      const { need } = price(d);
       const agree = x[0][0] === y[0][0] && Math.min(x[1], y[1]) >= 0.6;
       const doubt = agree && x[0] === "f" && equity > need + 0.05;
       whole = agree && !doubt;

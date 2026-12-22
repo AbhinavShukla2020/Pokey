@@ -136,7 +136,8 @@ function liveHand(onPlayed) {
     fill(after, h("div.land", tutor, h("button.btn", { type: "button", onclick: more }, count > 2 ? "Keep going in practice" : "Practise this spot")));
   }
   const keys = (e) => {
-    if (!cur || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("input,select,textarea,button,a,[role=dialog]")) return;
+    if (!cur || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("input,select,textarea,[role=dialog]")) return;
+    if ((e.key === " " || e.key === "Enter") && e.target.closest?.("button,a,summary")) return;
     const i = +e.key - 1;
     if (chosen === null && i >= 0 && i < cur.d.acts.length) answer(i);
     else if (chosen !== null && (e.key === " " || e.key === "Enter")) next(), e.preventDefault();

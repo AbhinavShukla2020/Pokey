@@ -8,8 +8,8 @@
 // library. `replay` turns both kinds back into a full decision.
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, name, parse, prettyAll, rank, read, suit } from "./cards.js";
-import { SEATS, STREETS, actLabel, actSay, isAggro, preflopDecision, preflopMix } from "./model.js";
-import { equity, preflop } from "./engine.js";
+import { SEATS, STREETS, actLabel, actSay, isAggro, preflopDecision, preflopMix, price } from "./model.js";
+import { equity, preflop, sizeDoubt, sizeNote } from "./engine.js";
 import { Tree, libraryIndex, openFlop } from "./tree.js";
 import { parseRange } from "./theory.js";
 import { flatten, handKind } from "./leaks.js";
@@ -150,11 +150,12 @@ function gridFreq(pf, k) {
   if (t < 0.97 || q.length < 2 || Math.max(...q) - Math.min(...q) < 0.004) return null;
   return q.map((x) => x / t);
 }
-function preflopSpot(pf, line, stack, cards, drill) {
+async function preflopSpot(pf, line, stack, cards, drill) {
   const freq = gridFreq(pf, classOf(...cards));
   if (!freq || !pf.known) return null;
   const key = preflopKey(line, stack);
-  return preflopDecision(pf, line, cards, { key, title: preflopTitle(pf, stack), drill, freq, stackSize: stack, sig: sigOf(key, cards, 0) });
+  const doubt = await sizeDoubt(line, optOf(stack)).catch(() => null);
+  return preflopDecision(pf, line, cards, { key, title: preflopTitle(pf, stack), drill, freq, stackSize: stack, sig: sigOf(key, cards, 0), ...(doubt && { doubt: doubt.text, lean: doubt.lean }) });
 }
 
 /** Deal a preflop decision from some lines. `hands(cards, board)` can restrict the hand. */
@@ -179,7 +180,7 @@ async function preflopDeal({ id, lines, stacks, hands }, opt) {
     if (!sum(w)) continue;
     const k = draw(w);
     const cs = classCombos(k).filter((c) => !hands || hands(COMBOS[c], []));
-    const d = preflopSpot(pf, line, stack, [...COMBOS[pick(cs)]].reverse(), id);
+    const d = await preflopSpot(pf, line, stack, [...COMBOS[pick(cs)]].reverse(), id);
     if (d) return Object.assign(d, { hard: hard[k] });
   }
   throw new Error(hands && !reached ? "None of those hands reach this spot in the solver's strategy. Try other hands." : "No spot came up. Try again.");
@@ -342,7 +343,7 @@ async function postDecision(entry, steps, cards, w, extra = {}) {
   return {
     kind: "postflop", key, street: n.street, board: n.board, pot: n.pot, toCall: Math.min(n.toCall, n.stacks[p]),
     title: `${seatName(entry, p)} vs ${seatName(entry, 1 - p)}, ${entry.pot_type}`, seats, hero: { seat: entry.seats[p], cards }, history,
-    acts: n.acts, freq: h.freq.map((x) => x / t), ev: h.ev, view: n, tree, steps: local, trail, proxy, rough: trail.some((x) => x.a && x.mix < RARE), flop: entry.id, sig: sigOf(key, cards, 1), ...extra,
+    acts: n.acts, freq: h.freq.map((x) => x / t), ev: h.ev, view: n, tree, steps: local, trail, proxy, doubt: await sizeNote(entry.line.map(String)).catch(() => ""), rough: trail.some((x) => x.a && x.mix < RARE), flop: entry.id, sig: sigOf(key, cards, 1), ...extra,
   };
 }
 
@@ -699,7 +700,7 @@ export async function replay(a, how = {}) {
     const line = path ? path.split(" ") : [];
     const stack = +size || 100;
     const pf = await preflop(line, optOf(stack));
-    const d = pf.over ? null : preflopSpot(pf, line, stack, cards, a.d);
+    const d = pf.over ? null : await preflopSpot(pf, line, stack, cards, a.d);
     if (!d) throw new Error("The solver has no answer for this hand any more.");
     return d;
   }
@@ -741,7 +742,7 @@ export async function similar(a, opt = {}) {
       if (!sum(w)) return was;
       const seen = combo(...a.c);
       const cs = classCombos(draw(w)).filter((x) => x !== seen);
-      return preflopSpot(pf, was.line, was.stackSize, [...COMBOS[pick(cs)]].reverse(), a.d) || was;
+      return (await preflopSpot(pf, was.line, was.stackSize, [...COMBOS[pick(cs)]].reverse(), a.d)) || was;
     }
     const id = a.k.split("|")[0];
     const from = FLOPS.find((e) => e.id === id);
@@ -978,10 +979,11 @@ export function neighbours(d, most = 4) {
 /** Pot odds, and the share of the range that must continue when facing a bet: {need, mdf} or null. */
 export function odds(d) {
   if (!(d.toCall > 0) || !d.acts.some((a) => a.t === "c")) return null;
-  const before = d.pot - d.toCall;
+  const { win, need } = price(d);
+  const before = win - d.toCall;
   // Only a plain first bet has a simple minimum defence: what is at risk is exactly the amount to call.
   const bet = d.street && d.seats[d.hero.seat].bet < 0.01 && before > 0;
-  return { need: d.toCall / (d.pot + d.toCall), mdf: bet ? before / (before + d.toCall) : null };
+  return { win, need, mdf: bet ? before / (before + d.toCall) : null };
 }
 
 /** Short computed facts about both ranges here. Average equity is included once rangeEquity() has run. */
@@ -1006,7 +1008,7 @@ export function rangeSummary(d) {
   const near = neighbours(d);
   if (near.length) out.push(`Nearby hands that play differently: ${and(near.map((x) => `${x.hand} (${label(d, x.act).toLowerCase()} ${pct(x.freq)})`))}.`);
   const q = odds(d);
-  if (q) out.push(`Calling ${bb(d.toCall)} to win ${bb(d.pot)} needs ${pct(q.need)} equity.${q.mdf !== null ? ` Continuing with ${pct(q.mdf)} of the range stops a bet with nothing from making money on its own.` : ""}`);
+  if (q) out.push(`Calling ${bb(d.toCall)} to win ${bb(q.win)} needs ${pct(q.need)} equity.${q.mdf !== null ? ` Continuing with ${pct(q.mdf)} of the range stops a bet with nothing from making money on its own.` : ""}`);
   return out;
 }
 
