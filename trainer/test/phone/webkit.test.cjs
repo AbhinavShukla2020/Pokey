@@ -136,7 +136,7 @@ const worker = fs.readFileSync(web + "js/worker.js", "utf8");
 
   /* the phone on its side: the camera's strip stays free and every tab can be reached */
   {
-    const p = await open("iPhone 15 landscape");
+    const p = await open("iPhone 15 landscape", { claude: true });
     await p.setViewportSize({ width: 852, height: 343 });
     ok(await p.evaluate(() => { const t = [...document.styleSheets].filter((s) => s.href?.endsWith("css/app.css")).flatMap((s) => [...s.cssRules]).map((r) => r.cssText).join(""); return /--safe-l: ?env\(safe-area-inset-left/.test(t) && /--safe-r: ?env\(safe-area-inset-right/.test(t); }), "the page knows how wide the strip is");
     await p.addStyleTag({ content: ":root{--safe:21px;--safe-l:59px;--safe-r:59px}" });
@@ -147,6 +147,13 @@ const worker = fs.readFileSync(web + "js/worker.js", "utf8");
       const m = await p.evaluate(() => ({ out: [...document.querySelectorAll("button,a,h1,h2,h3,p,input,textarea,.plate")].filter((e) => { const r = e.getBoundingClientRect(); return !e.closest(".strip,.sr-only,.seg") && !e.matches(".sr-only") && r.width > 1 && r.top < innerHeight && r.bottom > 0 && (r.left < 52 || r.right > innerWidth - 52); }).map((e) => e.className + ":" + e.textContent.slice(0, 20)), tabs: [...document.querySelectorAll("#rail nav a")].filter((e) => e.getBoundingClientRect().bottom > innerHeight).length }));
       ok(!m.out.length && !m.tabs, `on its side, ${s}: ${m.out.slice(0, 4)} ${m.tabs ? m.tabs + " tabs out of view" : ""}`);
     }
+    await go(p, "home");
+    await p.waitForSelector(".hm");
+    await p.evaluate(() => import("/js/tutor.js").then((m) => m.openTutor({ kind: "topic", title: "Bet sizes", facts: [], opener: "Why bet small?" })));
+    await p.waitForSelector(".tchips .chip-btn");
+    await p.waitForTimeout(400);
+    const box = await p.evaluate(() => { const r = document.querySelector(".tform textarea").getBoundingClientRect(); return { bottom: r.bottom, right: r.right, h: innerHeight, w: innerWidth }; });
+    ok(box.bottom <= box.h - 20 && box.right <= box.w - 59, `on its side, the tutor's box is in the window: ${JSON.stringify(box)}`);
     await p.context().close();
   }
 
@@ -180,6 +187,15 @@ const worker = fs.readFileSync(web + "js/worker.js", "utf8");
     }
     await p.evaluate(() => { keyboard(0, 0); });
     ok(await p.evaluate(() => { const r = document.querySelector(".tform").getBoundingClientRect(), n = document.querySelector("#rail").getBoundingClientRect(); return Math.abs(r.bottom - n.top) <= 1; }), "and on the tabs once the keyboard is gone");
+    await p.evaluate(() => { visualViewport.scale = 2; visualViewport.height = innerHeight / 2; visualViewport.dispatchEvent(new Event("resize")); });
+    ok((await p.evaluate(() => document.querySelector(".tutor").style.getPropertyValue("--kb"))) === "0px", "zooming in is not taken for a keyboard");
+    await go(p, "home");
+    await p.waitForSelector(".hm");
+    await p.setViewportSize({ width: 852, height: 343 });
+    await p.evaluate(() => { visualViewport.scale = 1; keyboard(0, 0); return import("/js/tutor.js").then((m) => m.openTutor({ kind: "topic", title: "Bet sizes", facts: [], opener: "Why bet small?" })); });
+    await p.waitForSelector(".tutor:not([hidden]) .tform");
+    await p.evaluate(() => keyboard(160, 0));
+    ok(await p.evaluate(() => document.querySelector(".tform").getBoundingClientRect().bottom <= visualViewport.height + 1), "on its side the box stays above the keyboard too");
     await p.context().close();
   }
 
@@ -193,6 +209,25 @@ const worker = fs.readFileSync(web + "js/worker.js", "utf8");
     await p.waitForTimeout(700);
     ok(await p.evaluate(() => !!document.querySelector(".pr-dock .act") && !document.querySelector(".pr-next")), "the clock of a question stands still while the app is in the background");
     await p.context().close();
+  }
+  /* Safari before 17.5 does not know light-dark(): the colours are written out for it */
+  {
+    const look = async (old, theme) => {
+      const init = old ? [() => { const f = CSS.supports.bind(CSS); CSS.supports = (...a) => !/light-dark/.test(a.join()) && f(...a); }] : [];
+      const p = await open("iPhone 15", { init });
+      await p.evaluate((t) => import("/js/settings.js").then((m) => m.setSetting("theme", t)), theme);
+      await go(p, "practice", { drill: "vs-3bet" });
+      await p.waitForSelector(".act");
+      if (old) await p.waitForFunction(() => document.querySelectorAll("style[data-plain]").length > 5);
+      await p.waitForTimeout(500);
+      const r = await p.evaluate(() => ({ left: [...document.querySelectorAll("style[data-plain]")].filter((s) => s.textContent.includes("light-dark(")).length, seen: ["body", ".act", ".seat.hero .plate", ".pr-dock", "#rail", ".soft"].map((q) => { const c = getComputedStyle(document.querySelector(q)); return [c.color, c.backgroundColor]; }).join(" ") }));
+      await p.context().close();
+      return r;
+    };
+    for (const t of ["light", "dark"]) {
+      const [now, old] = [await look(false, t), await look(true, t)];
+      ok(!old.left && old.seen === now.seen, `an older Safari shows the same colours, ${t}${old.seen === now.seen ? "" : `: ${old.seen} instead of ${now.seen}`}`);
+    }
   }
   ok(!errs.length, "no errors " + errs.join("\n"));
   await b.close();

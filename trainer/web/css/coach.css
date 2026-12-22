@@ -86,7 +86,7 @@
 .at-front .thead{order:-2}.at-front .tform{order:-1;border-top:0;padding-block:14px 2px}.at-front .tf-stage,.tf-wide{display:none}.tfront,.tf-side{gap:16px}}
 @media(min-width:761px){.tf-phone{display:none}.tf-asks>.tf-phone+li{border-top:0}}
 /* entering a hand: the form, and under it the next step within reach of a thumb */
-.hb-over{position:fixed;inset:0;z-index:40;background:var(--veil);display:grid;place-items:center}
+.hb-over{position:fixed;inset:0;z-index:40;background:var(--veil);display:grid;place-items:center;padding-inline:var(--safe-l) var(--safe-r)}
 .hb{background:var(--bg);width:min(620px,100%);max-height:min(860px,94dvh);display:flex;flex-direction:column;border-radius:18px;overflow:hidden;outline:0}
 .hb-head{display:flex;align-items:center;justify-content:space-between;padding:8px 8px 8px 18px;border-bottom:1px solid var(--line)}.hb-head h2{font-size:22px}
 .hb-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 18px 18px;display:grid;gap:18px;align-content:start}.hb-body p{margin:0}.hb-view{display:none}

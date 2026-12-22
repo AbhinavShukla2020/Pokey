@@ -1,5 +1,6 @@
 /* tutor: a side panel on a computer, a sheet on a phone */
-.tutor{position:fixed;inset:0 0 0 auto;width:min(420px,100vw);z-index:30;background:var(--bg);border-inline-start:1px solid var(--line);display:flex;flex-direction:column;overscroll-behavior:contain}
+.tutor{position:fixed;inset:0 0 var(--kb,0px) auto;width:min(420px,100vw);z-index:30;background:var(--bg);border-inline-start:1px solid var(--line);display:flex;flex-direction:column;overscroll-behavior:contain}
+.tutor:not(.docked){padding-inline-end:var(--safe-r)}
 .tutor[hidden],.tscrim[hidden],.tutor [hidden]{display:none!important}
 .tscrim{touch-action:none;position:fixed;inset:0;z-index:29;background:var(--veil)}
 .thead{display:flex;align-items:center;gap:2px;padding:12px 8px 10px 16px;border-bottom:1px solid var(--line)}
@@ -45,3 +46,5 @@
 .tchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.tchips .chip-btn{white-space:nowrap;min-height:44px;border-radius:99px;flex:none}
 }
 @media(max-width:760px) and (prefers-reduced-motion:no-preference){.tutor{animation:tup .2s ease-out}@keyframes tup{from{transform:translateY(24px);opacity:0}}}
+/* a phone on its side: suggestions in one row, or they push the box out of the window */
+@media(max-height:480px){.tchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.tchips .chip-btn{white-space:nowrap;min-height:44px;flex:none}.typing .tchips{display:none}}

@@ -510,8 +510,10 @@ function build() {
     el.setAttribute("aria-modal", over);
     document.body.classList.toggle("tutor-on", open && !docked);
     const v = window.visualViewport;
-    const up = open && phone.matches && v ? Math.max(0, innerHeight - v.height - v.offsetTop) : 0;
+    // Zoomed in with two fingers, less of the page shows too, but that is no keyboard.
+    const up = open && v && !(v.scale > 1.02) ? Math.max(0, innerHeight - v.height - v.offsetTop) : 0;
     el.style.setProperty("--kb", (up > 60 ? up : 0) + "px");
+    el.classList.toggle("typing", up > 60);
     if (over) down();
   }
   phone.addEventListener("change", shape);
