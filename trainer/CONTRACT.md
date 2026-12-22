@@ -126,3 +126,25 @@ Ids may contain only letters, digits, `-` and `_`. Never rename kinds or fields:
 * `node trainer/dev.mjs 8123` serves `trainer/web` at http://localhost:8123 (no caching; start it if it is not running). Test in a real browser: `NODE_PATH=<folder with playwright>/node_modules node script.cjs` with `require("playwright")`, `chromium.launch()`. Put scripts and screenshots in your own folder under the session's scratch directory, look at screenshots at 390x844 and 1280x800, light and dark, and fix what looks wrong. No console errors.
 * The machine may be busy with solver jobs: one browser at a time, close it when done.
 * Do not commit, push, publish or start agents. Do not touch `bot/`.
+
+## The tutor's plan, quizzes, look back, comparison and memory
+
+`js/tutor-more.js` is the only file `tutor.js` and `tutor-show.js` call for these: `reply(text, chat)` (answers the app gives
+without Claude), `lines(chat)` (memory for the first message), `after(chat)`, `chips(chat, usual, off)`, `MORE_CARDS` (markers).
+`js/tutor-front.js` gives `front({off})`, the sections on the Tutor screen.
+
+* `js/tutor-topics.js`: ideas with their words, lesson and drills. `topicOf(text)`, `topicOfDrill(id)`, `topicOfSpot(attempt | decision)`.
+  A new drill or lesson should be added here, otherwise plan and quiz do not know it.
+* `js/tutor-quiz.js`: `[[quiz topic="turn-barrel"]]`. Questions come from `drills.js`, `grade()` decides, answers go into
+  `sessions/<uid>` with `mode: "quiz"` and `topic`; misses go into `cards`. Claude reacts only as `settings().coach` allows.
+* `js/tutor-spotcard.js`: a decision as a card drawn from a stored record alone (`pack`, `unpack`, `spotCard`, `spotSay`).
+* `js/tutor-plan.js` (pure) and `js/tutor-plan-view.js`: `meta/plan` = `{kind: "plan", plan}`. Steps are ticked from stored results.
+* `js/tutor-review.js`: `openReview(attempts, {title, what})`, `judgeImported(hands)`; the marker `[[moment n="1"]]` is the app's own.
+* `js/tutor-compare.js`: `[[spots]]`, two spots side by side. It names the largest measured gap, not a cause.
+* `js/tutor-memory.js` and `js/tutor-memory-view.js`: `meta/tutor-memory` = `{kind, list: [{id, kind, text, t, n, own}], gone, heard}`,
+  written by code rules, never by Claude; `settings().tutorMemory: false` stops both reading and writing.
+* `js/tutor-check.js`: `faults(text, {given, hole, board})`, checks on Claude's words that need no judgement.
+* `exactness(decision)` in `tutor-facts.js` adds one "How exact" line to the facts of every decision.
+
+Tests: `test/tutor/more.test.mjs`, `test/tutor/situations.test.mjs` (24 teaching situations; `situations.mjs --prompts DIR` and
+`--answers DIR` check real answers), `test/tutor/more.cjs` (browser).
