@@ -99,7 +99,7 @@ pub fn distance(gap: f32) -> f32 {
     2.5 * gap + 0.001
 }
 
-/// Bet sizes for a flop, by how many pots are left behind. The stored library uses the same ones.
+/// Bet sizes for a flop solved on the device, by how many pots are left behind.
 pub fn flop_sizes(spr: f32) -> Sizes {
     if spr > 6.0 {
         Sizes { bet: [vec![0.33, 0.75], vec![0.75], vec![0.75]], raise: [vec![0.75], vec![], vec![]], allin_spr: 1.0, max_raises: 2 }
@@ -108,6 +108,11 @@ pub fn flop_sizes(spr: f32) -> Sizes {
     } else {
         Sizes { bet: [vec![0.25, 0.5], vec![0.5], vec![0.5]], raise: [vec![], vec![], vec![]], allin_spr: 3.0, max_raises: 2 }
     }
+}
+
+/// Bet sizes for the stored flops.
+pub fn library_sizes(spr: f32) -> Sizes {
+    flop_sizes(spr)
 }
 
 impl Engine {

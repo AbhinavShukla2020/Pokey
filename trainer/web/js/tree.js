@@ -7,8 +7,19 @@ import { leanAgainst, live, solveSpot, solvedNode } from "./engine.js";
 const NC = 1326;
 const file = (f) => new URL("../data/flops/" + f, import.meta.url).href;
 
+/** Solved flops are stored packed. A server that has already unpacked one is fine too. */
+async function unpack(b) {
+  const [x, y] = new Uint8Array(b, 0, 2);
+  if (x !== 0x1f || y !== 0x8b) return b;
+  if (typeof DecompressionStream !== "function") throw new Error("This browser is too old to open solved flops. Update it to use them.");
+  return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+}
+
 let index;
-/** [{id, match, title, seats, line, board, pot, stack, exploit, root, reply, ev}] */
+/**
+ * [{id, match, who, pot_type, seats, line, board, pot, stack, exploit, root, reply, ev, w, note}], small enough to load at once.
+ * w: how much this flop counts in an average that should stand for every flop; the flops of one line add up to 1.
+ */
 export const libraryIndex = () => (index ??= fetch(file("index.json")).then((r) => r.json()));
 
 const books = new Map();
@@ -17,7 +28,7 @@ export function openFlop(id) {
     const p = fetch(file(id + ".bin")).then((r) => {
       if (!r.ok) throw new Error("That flop could not be loaded.");
       return r.arrayBuffer();
-    }).then((b) => new Tree(b));
+    }).then(unpack).then((b) => new Tree(b));
     books.set(id, p);
     p.catch(() => books.delete(id));
     if (books.size > 6) books.delete(books.keys().next().value);

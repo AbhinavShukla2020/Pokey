@@ -1,8 +1,10 @@
 // Serves the app for testing, on this machine only and with no caching: node trainer/dev.mjs 8123
+// With TEST_FLOP=1 the library also has the sample flop that the browser tests open (test/flops).
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { flopBytes, isFlop } from "./test/flops/sample.mjs";
 
 const root = fileURLToPath(new URL("./web/", import.meta.url));
 const types = {
@@ -19,5 +21,7 @@ http.createServer((q, r) => {
   }
   if (!f.startsWith(root)) return miss();
   if (f === root) f += "index.html";
+  const own = process.env.TEST_FLOP && isFlop(f) && flopBytes(f);
+  if (own) return r.writeHead(200, { "content-type": types[path.extname(f)] || "application/octet-stream", "cache-control": "no-store" }).end(own);
   fs.readFile(f, (e, b) => (e ? miss() : r.writeHead(200, { "content-type": types[path.extname(f)] || "application/octet-stream", "cache-control": "no-store" }).end(b)));
 }).listen(+process.argv[2] || 8123, "127.0.0.1");

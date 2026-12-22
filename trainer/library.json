@@ -1,0 +1,33 @@
+{
+  "note": "What `trainer/jobs.sh flops` solves. R is the raise the strategy before the flop uses most there, L its larger open. Steps are worked through in order: the first `flops` of the list for every matchup named. `turns` is for how many of a matchup's flops the main turns are stored too. The flops come from `node trainer/flop-set.mjs`, which says how they were chosen.",
+  "flops": ["Qh7s3s", "8c6s3h", "AcJsTs", "9c7h7c", "Ah5h2h", "KsJh5c", "KhKd9h", "9s9d4h", "Ah6c5s", "AsQc2c", "Jd8d6d", "8h7d5d", "Kc6s6d", "QcTh8d", "9d7s3s", "As6c3c", "Js3c2d", "KdJc8c", "AcKh8s", "3s3d2d", "6d5c4h", "AsAh9d", "KsTc2h", "AcQc7c"],
+  "turns": 6,
+  "matches": {
+    "btn-bb": "f f f R f c",
+    "co-bb": "f f R f f c",
+    "hj-bb": "f R f f f c",
+    "utg-bb": "R f f f f c",
+    "sb-bb": "f f f f R c",
+    "limp-bb": "f f f f c x",
+    "btn-sb3": "f f f R R f c",
+    "btn-bb3": "f f f R f R c",
+    "co-btn3": "f f R R f f c",
+    "sb-bb3": "f f f f R R c",
+    "co-sb3": "f f R f R f c",
+    "co-bb3": "f f R f f R c",
+    "co-btn": "f f R c f f",
+    "utg-btn": "R f f c f f",
+    "co-btn4": "f f R R f f R c",
+    "btn-bb4": "f f f R f R R c",
+    "btn-bb-big": "f f f L f c",
+    "co-bb-big": "f f L f f c"
+  },
+  "steps": [
+    {"flops": 12, "matches": ["btn-bb", "co-bb", "sb-bb", "hj-bb", "utg-bb"]},
+    {"flops": 12, "matches": ["btn-bb3", "btn-sb3", "limp-bb", "co-btn3"]},
+    {"flops": 24, "matches": ["btn-bb", "co-bb", "sb-bb", "hj-bb", "utg-bb"]},
+    {"flops": 12, "matches": ["utg-btn", "co-btn", "sb-bb3", "co-bb3", "co-sb3"]},
+    {"flops": 6, "matches": ["co-btn4", "btn-bb4"]},
+    {"flops": 12, "matches": ["btn-bb-big", "co-bb-big"]}
+  ]
+}

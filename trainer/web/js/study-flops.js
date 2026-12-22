@@ -56,7 +56,8 @@ async function everyFlop() {
   return [...lib, ...kept().filter((x) => x.root && !seen.has(same(x)) && seen.add(same(x)))].map((x) => ({ ...x, cards: parse(x.board) }));
 }
 const book = (x) => (x.live ? openBook(x).catch(() => { throw new Error("That flop is no longer kept on this device. Solve it again in the custom solver."); }) : openFlop(x.id));
-const deep = (x) => (depthOf(x) === 100 ? "" : `, ${depthOf(x)} bb`);
+/** What sets a line apart from the usual one of its name: stacks, or a bigger open. */
+const deep = (x) => (depthOf(x) === 100 ? "" : `, ${depthOf(x)} bb`) + (x.note ? `, ${x.note}` : "");
 
 export async function show(el, opt, ctx) {
   fill(el, h("div.load", h("p", "Opening the library")));
@@ -72,12 +73,27 @@ export async function show(el, opt, ctx) {
 }
 
 const height = (x) => [...x.cards].map(rank).sort((a, b) => b - a).reduce((t, r) => t * 13 + r, 0);
-const mean = (l, f) => sum(l.map(f)) / l.length;
+/** How much each row counts. The library's flops carry weights that make them stand for every flop; flops solved on this device were dealt at random or picked, so they count only where nothing else is there. */
+const counts = (l) => (l.some((r) => r.x.w > 0) ? l.map((r) => r.x.w || 0) : l.map(() => 1));
+const mean = (l, f) => {
+  const w = counts(l);
+  return sum(l.map((r, i) => (w[i] ? w[i] * f(r) : 0))) / sum(w);
+};
 /** Average size over the bets actually made, so flops that rarely bet hardly count. */
 const meanSize = (l) => {
-  const f = sum(l.map((r) => r.b.freq));
-  return f > 0.005 ? sum(l.map((r) => r.b.freq * (r.b.size ?? 0))) / f : null;
+  const f = mean(l, (r) => r.b.freq);
+  return f > 0.005 ? mean(l, (r) => r.b.freq * (r.b.size ?? 0)) / f : null;
 };
+/** What the averages over these rows can be trusted to say. */
+function averaged(l, all) {
+  const own = l.filter((r) => r.x.w > 0).length;
+  if (!own) return "Plain averages over these, not over every possible flop.";
+  const rest = l.length - own;
+  const extra = rest ? ` ${rest} solved on this device ${rest === 1 ? "is" : "are"} listed but not counted.` : "";
+  const total = all.filter((r) => r.x.w > 0).length;
+  if (l.length < all.length) return `Averages weighted by how many real flops each one stands for.${own < 4 ? " So few are only a rough guide." : ""}${extra}`;
+  return (total < 12 ? "Weighted by how many real flops each one stands for, but with so few this is a rough guide." : "Weighted so that together they stand for all 22,100 flops. An average over every flop would differ a little.") + extra;
+}
 const sizeName = (a, x) => (a.allin || a.to >= x.stack - 0.011 ? "All-in" : `${Math.round((a.to / x.pot) * 100)}%`);
 
 /** opt: {match, side, tex, sort, down, view: "table" | "groups"}. Everything comes from the index, so a new file in the library shows up here by itself. */
@@ -137,7 +153,7 @@ function library(el, opt, ctx, ix) {
     const priced = known.every((r) => r.eq);
     const one = (t, f) => (f(l) === null ? null : h("div", h("dt", t, some && f(known) !== null && h("span", `, all ${f(known)}`)), h("dd", f(l))));
     return h("div.lib-sum", h("dl.bignums", one("bets", (m) => share(mean(m, value("freq")))), one("of the pot when it bets", (m) => (meanSize(m) === null ? null : pct(meanSize(m)))), one("equity", (m) => (priced ? pct(mean(m, value("eq"))) : null)), one("bb EV", (m) => mean(m, value("ev")).toFixed(2))),
-      h("p.soft.small", `${names[p]} on ${some ? `${l.length} of ${known.length}` : `${l.length}`} solved flops. Plain averages over these, not over every possible flop.`));
+      h("p.soft.small", `${names[p]} on ${some ? `${l.length} of ${known.length}` : `${l.length}`} solved flops. ${averaged(l, known)}`));
   }
   function table(l) {
     const order = (s) => (s === "All-in" ? 1e4 : parseFloat(s));
@@ -197,7 +213,7 @@ function library(el, opt, ctx, ix) {
 async function flop(el, opt, ctx, x) {
   fill(el, h("div.load", h("p", `Opening ${prettyAll(x.cards)}`)));
   const tree = await book(x);
-  const title = `${x.who}, ${x.pot_type}`;
+  const title = `${x.who}, ${x.pot_type}${x.note ? `, ${x.note}` : ""}`;
   const depth = depthOf(x);
   const all = (await everyFlop()).filter((y) => lineKey(y) === lineKey(x));
   const conf = { players: 6, stack: depth };

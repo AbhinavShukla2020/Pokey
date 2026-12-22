@@ -1,30 +1,111 @@
-// Lists every solved flop for the app: node index.mjs  (writes web/data/flops/index.json)
+// Lists every solved flop for the app: node trainer/index.mjs [--aside DIR]   (writes web/data/flops/index.json)
+//
+// Only flops solved with the ranges the app has today are listed. With --aside, files left from older ranges or no
+// longer in library.json are moved to DIR, so that nobody downloads them. Names, weights and overviews are worked
+// out here from the files, so a new matchup in library.json needs no change in the app.
 import fs from "node:fs";
-import { Tree } from "./web/js/tree.js";
-const dir = new URL("./web/data/flops/", import.meta.url).pathname;
-const TITLES = {
-  "btn-bb": ["BTN vs BB", "raised pot"], "co-bb": ["CO vs BB", "raised pot"], "utg-bb": ["UTG vs BB", "raised pot"],
-  "hj-bb": ["HJ vs BB", "raised pot"], "utg-btn": ["UTG vs BTN", "raised pot"],
-  "sb-bb": ["SB vs BB", "raised pot"], "limp-bb": ["SB vs BB", "limped pot"], "btn-bb3": ["BTN vs BB", "3-bet pot"],
-  "btn-sb3": ["BTN vs SB", "3-bet pot"], "sb-bb3": ["SB vs BB", "3-bet pot"], "co-sb3": ["CO vs SB", "3-bet pot"], "co-btn3": ["CO vs BTN", "3-bet pot"], "btn-bb4": ["BTN vs BB", "4-bet pot"],
-};
-const order = Object.keys(TITLES);
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
+import { install, stopWorkers } from "./test/core/shim.mjs";
+import { weigh } from "./flop-set.mjs";
+
+install();
+const { Tree } = await import("./web/js/tree.js");
+const { entryFor } = await import("./web/js/flop-pool.js");
+const { preflop } = await import("./web/js/engine.js");
+const { CLASS } = await import("./web/js/cards.js");
+
+const dir = process.env.FLOPS ? path.resolve(process.env.FLOPS) + "/" : fileURLToPath(new URL("./web/data/flops/", import.meta.url));
+const plan = JSON.parse(fs.readFileSync(new URL("./library.json", import.meta.url)));
+const aside = process.argv.includes("--aside") ? process.argv[process.argv.indexOf("--aside") + 1] : null;
+const MB = 1024 * 1024;
+
+/** A line of the plan with the raise sizes of today's strategy, found the way library.rs does. */
+async function sized(plan) {
+  const line = [];
+  for (const t of plan.split(" ")) {
+    if (t !== "R" && t !== "L") {
+      line.push(t);
+      continue;
+    }
+    const pf = await preflop([...line], t === "L" ? { big: true } : {});
+    const use = (a) => pf.grid.reduce((s, q) => s + (q?.[pf.acts.indexOf(a)] || 0), 0);
+    const best = (pf.acts || []).filter((a) => a.t === "r" && !a.allin).sort((a, b) => use(b) - use(a))[0];
+    if (!best) return "";
+    line.push("r" + best.to);
+  }
+  return line.join(" ");
+}
+const lines = {};
+for (const [id, l] of Object.entries(plan.matches)) lines[id] = await sized(l).catch(() => "");
+
+/** Was it solved for the line and with the ranges of the strategy before the flop that the app has now? */
+async function current(h) {
+  if (h.line.join(" ") !== lines[h.match]) return false;
+  const pf = await preflop(h.line);
+  return pf.over && h.seats.every((s, p) => h.hands[p].every((c, i) => Math.abs(pf.seats[s].reach[CLASS[c]] - h.weights[p][i] / 1000) < 0.002));
+}
+
 const out = [];
-for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".bin"))) {
-  const b = fs.readFileSync(dir + f);
+const old = [];
+for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".bin")).sort()) {
+  const raw = fs.readFileSync(dir + f);
+  const b = raw[0] === 0x1f && raw[1] === 0x8b ? gunzipSync(raw) : raw;
   const h = JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0)));
+  if (!(await current(h))) {
+    old.push(f);
+    continue;
+  }
   // Averages come from the same code the app shows them with.
   const t = new Tree(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
   const brief = async (steps) => {
     const n = await t.node(steps);
     return { acts: n.acts, mix: n.mix.map((x) => Math.round(x * 1000) / 1000), ev: Math.round(n.ev * 1000) / 1000 };
   };
+  const e = await entryFor(h.line, 100, h.board);
+  const big = plan.matches[h.match].split(" ").includes("L") && h.line.find((x) => x[0] === "r");
   out.push({
-    id: h.id, match: h.match, who: TITLES[h.match][0], pot_type: TITLES[h.match][1], line: h.line, seats: h.seats, board: h.board,
-    pot: h.pot, stack: h.stack, exploit: Math.round(h.exploit * 1e4) / 1e4, ev: h.ev.map((x) => Math.round(x * 100) / 100), kb: Math.round(b.length / 1024),
+    id: h.id, match: h.match, who: e.who, pot_type: e.pot_type, ...(big && { note: `open to ${big.slice(1)} bb` }), line: h.line, seats: h.seats, board: h.board,
+    pot: h.pot, stack: h.stack, exploit: Math.round(h.exploit * 1e4) / 1e4, ev: h.ev.map((x) => Math.round(x * 100) / 100), kb: Math.round(raw.length / 1024),
     root: await brief([]), reply: await brief([0]),
   });
 }
-out.sort((a, b) => order.indexOf(a.match) - order.indexOf(b.match) || a.board.localeCompare(b.board));
-fs.writeFileSync(dir + "index.json", "[\n" + out.map((x) => JSON.stringify(x)).join(",\n") + "\n]\n");
-console.log(out.length, "flops,", out.reduce((s, x) => s + x.kb, 0), "kB");
+await stopWorkers();
+
+const order = Object.keys(plan.matches);
+const place = (x) => (plan.flops.indexOf(x.board) + 1 || 99);
+out.sort((a, b) => order.indexOf(a.match) - order.indexOf(b.match) || place(a) - place(b));
+for (const m of order) {
+  const l = out.filter((x) => x.match === m);
+  weigh(l.map((x) => x.board)).forEach((w, i) => (l[i].w = Math.round(w * 1e4) / 1e4));
+}
+const tmp = dir + "index.json.tmp";
+fs.writeFileSync(tmp, "[\n" + out.map((x) => JSON.stringify(x)).join(",\n") + "\n]\n");
+fs.renameSync(tmp, dir + "index.json");
+if (aside && old.length) {
+  fs.mkdirSync(aside, { recursive: true });
+  for (const f of old) {
+    fs.copyFileSync(dir + f, path.join(aside, f)); // the folder may be on another disk
+    fs.unlinkSync(dir + f);
+  }
+}
+for (const m of order) {
+  const l = out.filter((x) => x.match === m);
+  if (l.length) console.log(`${m.padEnd(11)} ${String(l.length).padStart(3)} flops, ${(l.reduce((s, x) => s + x.kb, 0) / 1024).toFixed(1)} MB, least exact ${(Math.max(...l.map((x) => x.exploit)) * 100).toFixed(2)}% of the pot`);
+}
+if (old.length) console.log(`${old.length} files were solved with other ranges or are no longer in the plan and are not listed${aside ? `; moved to ${aside}` : ""}: ${old.join(" ")}`);
+console.log(`${out.length} flops, ${(out.reduce((s, x) => s + x.kb, 0) / 1024).toFixed(1)} MB; the index is ${(fs.statSync(dir + "index.json").size / 1024).toFixed(0)} kB`);
+
+// The hosted page takes 32 MB a file and 64 MB in all, and 256 files at a time.
+if (!process.env.FLOPS) {
+  const web = fileURLToPath(new URL("./web/", import.meta.url));
+  const files = fs.readdirSync(web, { recursive: true }).map((f) => path.join(web, f)).filter((f) => fs.statSync(f).isFile()).map((f) => [fs.statSync(f).size, f]);
+  const all = files.reduce((s, [n]) => s + n, 0);
+  const [most, file] = files.sort((a, b) => b[0] - a[0])[0];
+  console.log(`The whole app is ${(all / MB).toFixed(1)} MB in ${files.length} files; the biggest is ${path.basename(file)}, ${(most / MB).toFixed(1)} MB.`);
+  if (all > 56 * MB || most > 28 * MB) {
+    console.error("That is too close to what the hosted page takes (64 MB in all, 32 MB a file). Lower `turns` or the last steps in library.json, or leave out some multiway pots.");
+    process.exitCode = 1;
+  }
+}

@@ -1,12 +1,14 @@
 // node --test "trainer/test/play/*.test.mjs"   Bots stay legal and honest; the player's decisions get sound grades.
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import { deal, act, alive, legal, pot, publicLog, fromToken, shuffled, toChips, finalStacks } from "../../web/js/dealer.js";
 import * as bot from "../../web/js/playbot.js";
-import { Tree, NodeView } from "../../web/js/tree.js";
+import { NodeView, libraryIndex, openFlop } from "../../web/js/tree.js";
 import { parse, names, COMBOS } from "../../web/js/cards.js";
 import { load, seeded } from "./engine.mjs";
+import { install } from "../core/shim.mjs";
+
+install();
 
 const call = await load();
 const KINDS = ["balanced", "station", "nit", "maniac", "quick"];
@@ -66,14 +68,12 @@ test("a bot is told nothing about other hands or cards to come", () => {
 });
 
 test("a stored flop is found in other suits, and grades and ranges come out in the real ones", async () => {
-  const dir = new URL("../../web/data/flops/", import.meta.url);
-  const index = JSON.parse(fs.readFileSync(new URL("index.json", dir)));
+  const index = await libraryIndex();
   const entry = index[0];
   const swap = (c) => (c & ~3) | [2, 3, 1, 0][c & 3];
   const flop = parse(entry.board).map(swap).reverse();
   const holes = Array.from({ length: 6 }, () => [null, null]);
-  const b = fs.readFileSync(new URL(entry.id + ".bin", dir));
-  const tree = new Tree(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+  const tree = await openFlop(entry.id);
   const root = await tree.node([]);
   // Any hand the big blind really gets here with, once per suit pattern.
   const held = [...root.hands.keys()].find((c) => COMBOS[c][0] % 4 !== COMBOS[c][1] % 4);

@@ -1,6 +1,9 @@
 // The real engine and the real flop library for the tests, plus a slow second hand evaluator.
 import fs from "node:fs";
-import { Tree } from "../../web/js/tree.js";
+import { libraryIndex, openFlop } from "../../web/js/tree.js";
+import { install } from "../core/shim.mjs";
+
+install();
 
 const dir = new URL("../../web/data/", import.meta.url);
 const x = (await WebAssembly.instantiate(fs.readFileSync(new URL("engine.wasm", dir)), { env: { now_ms: () => performance.now() } })).instance.exports;
@@ -31,7 +34,6 @@ export function mulberry(a) {
   };
 }
 const lines = new Map();
-const trees = new Map();
 export const env = (seed) => ({
   rng: mulberry(seed),
   equity: async (r) => call({ op: "equity", ...r }),
@@ -40,14 +42,8 @@ export const env = (seed) => ({
     if (!lines.has(k)) lines.set(k, call({ op: "preflop", line, players: 6, stack: 100 }));
     return lines.get(k);
   },
-  flops: async () => JSON.parse(fs.readFileSync(new URL("flops/index.json", dir))),
-  openFlop: async (id) => {
-    if (!trees.has(id)) {
-      const b = fs.readFileSync(new URL(`flops/${id}.bin`, dir));
-      trees.set(id, new Tree(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)));
-    }
-    return trees.get(id);
-  },
+  flops: libraryIndex,
+  openFlop,
 });
 
 // Second evaluator: score every five-card subset by sorting ranks into groups, compare as arrays.
