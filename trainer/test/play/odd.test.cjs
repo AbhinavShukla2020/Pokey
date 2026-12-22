@@ -74,6 +74,29 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     const after = await table();
     ok(after.sid !== cut.sid, "after a reload answers go into a session of their own");
   }
+  // Get up while the last answers are still being worked out: they belong to the session all the same.
+  let left = null;
+  for (let i = 0; i < 300 && !left; i++) {
+    await turn();
+    if (await next.count()) {
+      const t = await table();
+      if (t.streets.includes(3) && t.counted < t.mine) left = t;
+      else await p.waitForTimeout(400), await next.click();
+    } else await p.waitForTimeout(360), await passive();
+    await p.waitForTimeout(30);
+  }
+  ok(left, "another hand ends before its last answers are there");
+  if (left) {
+    await p.click(".playquit");
+    await p.locator(".playends button", { hasText: "Leave the table" }).click();
+    await p.waitForSelector(".playsit");
+    const counted = () => p.evaluate((id) => import("/js/store.js").then((m) => { const s = m.get("sessions", id); return s.hands.length + s.play.ungraded; }), left.sid);
+    const want = left.stats.graded + left.stats.ungraded + left.mine - left.counted;
+    const of = () => p.evaluate(() => import("/js/store.js").then((m) => m.all("sessions").filter((s) => s.mode === "play").reduce((n, s) => n + s.hands.length + s.play.ungraded, 0)));
+    for (let i = 0; i < 90 && (await of()) < want; i++) await p.waitForTimeout(1000);
+    ok((await of()) === want, `answers that come after leaving are kept (${await of()} of ${want}, ${await counted()} in the last session)`);
+    ok(!(await p.evaluate(() => import("/js/store.js").then((m) => m.get("meta", "play")))), "and the table stays left");
+  }
   ok(!errs.length, "no errors" + errs.join("\n"));
   await b.close();
   process.exit(failed ? 1 : 0);

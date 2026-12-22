@@ -90,7 +90,7 @@ function load() {
 }
 
 /** The stored session that answers go into, at most 100 answers each. */
-function session() {
+function session(T) {
   let d = T.sid && store.get("sessions", T.sid);
   if (!d || d.hands.length >= 100) {
     T.sid = "play-" + uid();
@@ -98,17 +98,18 @@ function session() {
   }
   return { ...d, hands: [...d.hands], play: { ...d.play } };
 }
-function record(change) {
-  const d = session();
+function record(change, table = T) {
+  const d = session(table);
   change(d);
-  store.put("sessions", T.sid, d);
+  store.put("sessions", table.sid, d);
 }
 /** A decision has its answer, or never will: count it once. */
 function settled(x, g) {
   if (x.counted || x.state === "wait") return;
-  if (!T || (T.g !== g && !recent.some((r) => r.g === g))) return; // the player has left that table
+  const table = g.table || T; // answers may come after the player has left that table, and still belong to its session
+  if (!table) return;
   x.counted = true;
-  const s = T.stats;
+  const s = table.stats;
   if (x.state === "graded") {
     s.graded++;
     s.by = { ...s.by, [x.grade]: (s.by[x.grade] || 0) + 1 };
@@ -117,12 +118,12 @@ function settled(x, g) {
     record((d) => {
       d.hands.push(bot.toAttempt(x, g.id));
       d.play.evLost = Math.round((d.play.evLost + (x.loss || 0)) * 100) / 100;
-    });
+    }, table);
   } else {
     s.ungraded++;
-    record((d) => d.play.ungraded++);
+    record((d) => d.play.ungraded++, table);
   }
-  if (T.g === g) save(); // so that it is not counted again after a reload
+  if (T?.g === g) save(); // so that it is not counted again after a reload
 }
 
 /* ---------- the screen ---------- */
@@ -136,7 +137,7 @@ function styles() {
 export async function show(el, opts = {}) {
   onScreen = true;
   await styles();
-  T = T || load();
+  if (!T && (T = load()) && T.g) T.g.table = T;
   if (opts.n > 6) await bigTables().catch(() => false); // whether such a table can be offered
   if (opts.n || opts.kind) {
     const cfg = { fast: false, auto: true, speed: "normal", ...T?.cfg, n: tables().some(([v]) => v === opts.n) ? opts.n : opts.n ? 6 : usual(), kind: bot.KINDS[opts.kind] ? opts.kind : "mix" };
@@ -338,7 +339,7 @@ function openRoom(root, leave) {
     const seats = Array.from({ length: n }, (_, s) => at(s));
     T.g = {
       id: uid(), seed: Math.floor(Math.random() * 1e9), h: deal(seats.map((i) => T.players[i].stack)), hero: seats.indexOf(0),
-      kinds: seats.map((i) => T.players[i].kind), who: seats, notes: [], spots: [], over: false,
+      kinds: seats.map((i) => T.players[i].kind), who: seats, notes: [], spots: [], over: false, table: T,
     };
     shown = 0;
     prefold = false;
@@ -526,7 +527,7 @@ function openRoom(root, leave) {
         await bot.gradeSpot(g, s, g.notes, (req) => Promise.race([judge.call({ ...req, ms: s.street === 2 ? 15000 : 4000, maxMb: 450 }), pause(60000).then(() => Promise.reject(new Error("too slow")))]), NodeView);
       }).catch(() => {}).then(() => {
         waiting--;
-        mine.forEach((x) => (x.state === "wait" && Object.assign(x, { state: "none", why: "The solver could not finish this spot." }), T && settled(x, g)));
+        mine.forEach((x) => (x.state === "wait" && Object.assign(x, { state: "none", why: "The solver could not finish this spot." }), settled(x, g)));
         if (T) save();
         if (!onScreen && !waiting) judge?.end(), (judge = null);
         refresh();
