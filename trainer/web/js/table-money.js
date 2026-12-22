@@ -16,6 +16,17 @@ export function dollars(x) {
   return `${v < 0 ? "\u2212" : ""}$${Number.isInteger(n) ? n.toLocaleString("en") : n.toFixed(2)}`;
 }
 /**
+ * How the solver's rake (RAKE in dealer.js: 5% of the pot, up to 4 bb) compares with that of a card room. `unit` is the big blind
+ * in dollars. The room's 10% up to $7 is an example, named as one; the pot where the two are equal follows from it.
+ */
+export function rakeWords(unit) {
+  const cap = 4 * unit;
+  const own = `The solver takes 5% of the pot, up to 4 bb${unit ? ` (${dollars(cap)})` : ""}.`;
+  if (!unit) return own;
+  return `${own} A room that takes, for example, 10% up to $7 takes more than that ${cap < 7 ? "from every pot" : `from pots below ${dollars(140)} and less from bigger ones`}.`;
+}
+
+/**
  * How to write amounts. `unit` is the big blind in dollars, or 0 for big blinds:
  * {size: how much one big blind is, num(x): "5.5" or "$11", say(x): "5.5 bb" or "$11", act(a, {pot}), text(words)}.
  */

@@ -18,6 +18,7 @@ import { manyway } from "./tutor-why.js";
 import { preflop as askChart, sizeDoubt, start } from "./engine.js";
 import { NodeView, Tree, libraryIndex, openFlop } from "./tree.js";
 import { actions, follow, money, says, stakesOf } from "./hand.js";
+import { rakeWords } from "./table-money.js";
 
 const CHART = 6; // the largest table the charts were made for, until a bigger one shows up in them
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -356,7 +357,7 @@ export function handFacts(hand, solve, { focus = null, short = false } = {}) {
     out.push(`Stacks at the start: ${new Set(hand.stacks).size === 1 ? `${both(hand.stacks[0])} each` : hand.stacks.map((x, i) => `${nm[i]} ${both(x)}`).join(", ")}.`);
     if (hand.notes?.length) out.push(`Not said by the player and assumed: ${hand.notes.join("; ")}.`);
     if (hand.cur && Math.abs(hand.sb / hand.bb - 0.5) > 0.03) out.push(`The solver counts the small blind as half a big blind; here it is ${pct(hand.sb / hand.bb)} of one, a small difference.`);
-    if (hand.live) out.push("Live rake and drops are usually larger than what the solver takes (5% up to 4 bb), so marginal calls in small pots are worth a little less than it says.");
+    if (hand.live) out.push(`${rakeWords(hand.cur ? hand.bb : 0)} Rake cannot be set for this. Where the room takes more, marginal calls are worth a little less than the solver says; where it takes less, a little more.`);
   }
   const list = steps.filter((s) => s.act);
   const words = [];
