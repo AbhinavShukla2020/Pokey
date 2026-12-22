@@ -90,10 +90,19 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.keyboard.press("Enter");
   await p.waitForSelector(".pr-menu:not([hidden])");
   ok(/^Spots/.test(await p.textContent(".pr-menu .pr-set")), "the first line of the run's settings has the choice");
-  await pictures(p, "menu", async (w) => ok(await wide(p), `${w} px: the settings fit`));
+  await pictures(p, "menu", async (w) => {
+    const fits = await p.evaluate(() => {
+      const row = document.querySelector(".pr-menu .pr-set");
+      const [r, word, seg] = [row, row.firstChild, row.lastChild].map((e) => e.getBoundingClientRect());
+      const top = document.elementFromPoint(seg.left + 20, seg.top + 20);
+      return word.right <= seg.left && seg.right <= r.right + 1 && r.right <= innerWidth && row.lastChild.scrollWidth <= row.lastChild.clientWidth && row.contains(top);
+    });
+    ok(fits && (await wide(p)), `${w} px: the choice fits in the settings, in one line and in view`);
+  });
+  await p.keyboard.press("Tab"); // on a phone the sheet begins with Done
   await p.keyboard.press("Tab");
   await p.keyboard.press("Tab");
-  ok((await p.evaluate(() => document.activeElement.textContent)) === "Preflop", "two steps with the tab key lead to it");
+  ok((await p.evaluate(() => document.activeElement.textContent)) === "Preflop", "the tab key leads to it");
   await p.keyboard.press("Enter");
   ok((await p.evaluate(() => document.activeElement.textContent)) === "Preflop", "and the focus stays there");
   await p.keyboard.press("Escape");

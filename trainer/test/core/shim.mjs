@@ -44,6 +44,9 @@ export class Worker {
     this.sent.push(m);
     this.w.postMessage(m);
   }
+  terminate() {
+    this.w.terminate();
+  }
 }
 export const stopWorkers = () => Promise.all(workers.splice(0).map((w) => w.w.terminate()));
 
