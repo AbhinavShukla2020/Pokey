@@ -10,20 +10,24 @@
 @media(prefers-reduced-motion:no-preference){.playroom .deal.fresh{animation:deal .18s var(--ease) both;animation-delay:calc(var(--i)*30ms)}}
 /* who acts, who acted, who won */
 .playroom .plate{position:relative}.seat.turn .plate{box-shadow:0 0 0 3px var(--brand)}.seat.won .plate{background:#137046;color:#fff}.seat.won .plate span{color:#fff}
-.did{font-size:13px;font-weight:700;line-height:1;background:var(--ink);color:var(--bg);border-radius:6px;padding:4px 8px;margin-top:-4px;z-index:1}.did.win{font:800 16px/1 var(--disp);font-variant-numeric:tabular-nums}
-.seat.out .did{display:none}
+.plate .did{position:absolute;left:50%;bottom:calc(100% - 4px);translate:-50% 0;font-size:13px;font-weight:700;line-height:1;background:var(--ink);color:var(--bg);border-radius:6px;padding:4px 8px;z-index:1}.seat:is(.out,.hero) .did{display:none}
+/* what a seat won takes the place of its stack */
+.plate .did.win{position:static;translate:none;background:none;color:inherit;padding:0;font:800 1.1em/1.15 var(--disp);font-variant-numeric:tabular-nums}.seat:not(.hero) .plate:has(.win)>span:not(.did){display:none}
+@container (max-height:340px){.seat.top .plate .did:not(.win){bottom:auto;top:calc(100% - 4px)}}
+/* at a showdown the cards outside the winning hand step back */
+.playstage .card.off{opacity:.5}
+.award{position:absolute;z-index:5;--chip:26px;pointer-events:none}
+@media(prefers-reduced-motion:no-preference){.shown .theirs .card:not(.back){animation:flip .18s var(--ease) both}.shown .theirs .card:last-child{animation-delay:.05s}@keyframes flip{from{transform:rotateY(88deg)}}}
 .think{display:flex;gap:4px;padding:6px 8px}.think i{width:5px;height:5px;border-radius:50%;background:currentColor}
 @media(prefers-reduced-motion:no-preference){.think i{animation:playdot 1.1s ease-in-out infinite}.think i:nth-child(2){animation-delay:.16s}.think i:nth-child(3){animation-delay:.32s}@keyframes playdot{0%,60%,100%{opacity:.25}30%{opacity:1}}}
-/* what the seat across did hangs under its plate, so its bet lies lower */
-@container (min-height:341px){.playroom .bet.top{top:max(27%,124px)!important}}
 /* seven seats and more: smaller plates along the top */
 .many .plate{min-width:56px;padding-inline:8px}.many .theirs .card.back{--w:22px}.many .theirs .card:not(.back){--w:29px}.many .theirs .card:not(.back) b{font-size:19px}
 .many .seat.top:not(.out){display:grid}.many .seat.top .button{right:auto;left:-13px}.many .middle:has(.card){inset:36.5% 0 auto;place-content:start center}
 .many.felt>*{--w1:clamp(32px,min(12.4cqw,12cqh),82px)}
-@container (max-width:480px){.many.felt>*,.many .middle{--w1:clamp(32px,min(11.2cqw,12cqh),82px)}.many .plate{min-width:52px;padding-inline:5px;font-size:13px}.many .plate b{font-size:14px}.many .seat.hero .plate{padding-inline:12px}.many .bet{gap:4px;font-size:16px}.many .bet .pile{scale:.8;margin-inline:-3px}}
 @container (max-height:380px){.many .seat.top:not(.out) .theirs{margin-bottom:-14px}.many .seat.top:not(.out){gap:0}.many .theirs .card.back{--w:20px}.many .bet.top{top:24%!important;left:var(--bx)!important}.many .bet.high{top:33%!important}.many .middle:has(.card){inset:39% 0 auto}}
 /* a phone: five cards keep clear of the seats beside them */
-@container (max-width:480px){.felt:not(.many) .board:has(.deal:nth-child(5)) .card{--w:min(10.4cqw,14.2cqh)}.theirs .card:not(.back){--w:31px}.theirs .card:not(.back) b{font-size:20px}}
+@container (max-width:480px){.felt:not(.many) .board:has(.deal:nth-child(5)) .card{--w:min(9.9cqw,14.2cqh)}.theirs .card:not(.back){--w:28px}.theirs .card:not(.back) b{font-size:18px}.plate .did.win{font-size:1em}.felt.felt .seat:has(.theirs .card:not(.back)):not(.hero,.top) .button{bottom:calc(var(--chip)*-.8)}.felt:not(.full) .seat.right:has(.theirs .card:not(.back)):not(.top) .button{right:0}.felt:not(.full) .seat.left:has(.theirs .card:not(.back)):not(.top) .button{left:0}
+.full.full:has(.theirs .card:not(.back)) .seat.left:not(.hero,.top) .button{left:auto;right:-17px;bottom:2px}.full.full:has(.theirs .card:not(.back)) .seat.right:not(.hero,.top) .button{right:auto;left:-17px;bottom:2px}}
 /* what is going on, in words */
 .playsay{min-height:42px;display:flex;flex-wrap:wrap;gap:0 10px;align-items:center;justify-content:center;text-align:center;font-size:16px;line-height:1.25;padding:6px 14px 0;border-top:1px solid var(--line)}.playsay b{font-weight:700}.playsay:has(.playthen){display:grid;gap:1px;align-content:center;justify-items:center}.playthen{font-weight:600}
 .playlooks{list-style:none;margin:0;padding:0 14px;background:var(--panel);border-radius:var(--r)}.playlooks li+li{border-top:1px solid var(--line)}.playlooks button{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;width:100%;min-height:66px;padding:10px 0;border:0;background:none;text-align:start;cursor:pointer}.playlooks button>span:nth-child(2){display:grid;line-height:1.35}@media(hover:hover){.playlooks button:hover>span>b{text-decoration:underline;text-underline-offset:3px}}.playlooks small{font-size:14px;color:var(--soft)}.playlooks .tag{background:none;padding:0}
@@ -70,6 +74,9 @@
 .playreplay{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(280px,1fr);gap:16px 24px;align-items:start}.playreplay .head{margin:0;padding-inline-end:52px;align-items:baseline;grid-column:1/-1;justify-content:start}.playreplay .head b{font:800 23px/1 var(--disp)}.playreplay .felt{aspect-ratio:1.3}.playleft,.playright{display:grid;gap:14px}.playleft{position:sticky;top:0}
 .playright .playnotes{flex-wrap:wrap}.playright .mix{margin-inline:-6px}.playright .mixrow{grid-template-columns:minmax(80px,auto) minmax(0,1fr) 46px auto;gap:8px;font-size:15px}.playright .mixrow.chosen{background:var(--tint)}
 .playline{text-align:center;font-weight:600;font-size:17px;margin:0}.playstep{display:grid;grid-template-columns:56px minmax(0,1fr) 56px;gap:12px;align-items:center}.playstep .btn{padding:0;min-height:52px}
+/* a sum typed with the thumb: the pad takes the place of the slider, the buttons stay */
+.paddone,.playpad[hidden],.playneed{display:none}.playdock.typing{height:auto}.typing .playsizes,.typing .playslide>:not(.playsize,.paddone){display:none}.typing .playslide{grid-template-columns:minmax(0,1fr) 84px}.playslide .paddone{font-size:16px}.typing .paddone{display:inline-flex}.typing .playsize input{border-color:var(--brand);font-size:22px}
+.playpad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.playpad button{min-height:48px;border:0;border-radius:var(--r2);background:var(--panel);font:700 22px/1 var(--disp);display:grid;place-items:center;cursor:pointer}.playpad button:active{background:var(--tint)}
 /* before sitting down */
 .playlobby{display:grid;grid-template-columns:minmax(0,1fr) 440px;min-height:100dvh}.playart{position:sticky;top:0;height:100dvh;align-self:start}.playart .felt{width:100%;height:100%;aspect-ratio:auto;border-radius:0}
 .playform{padding:26px 26px 22px;display:grid;gap:18px;align-content:start}.playform h1{margin-bottom:6px}.playform h3{margin-bottom:8px}.playform p{margin:0}.playform .seg{display:flex}.playform .seg button{flex:1}
@@ -87,21 +94,27 @@
 /* at the table the whole screen belongs to it; Finish leads out */
 body:has(.playroom.on) #rail{display:none}body:has(.playroom.on) #main{padding:0;overflow:clip}.playtable{margin:0}
 .playmain{padding-bottom:var(--safe)}.playbar{padding:2px 4px;min-height:50px}.playbar .btn{padding-inline:11px}.playquit{margin:0}.playsum{gap:0 8px;font-size:14px;flex-wrap:nowrap;white-space:nowrap}.playsum:has(.playlast)>span{display:none}.playsum>b{font-size:18px}
-.playsay{min-height:36px;font-size:15px;padding:4px 10px 0;border:0}.playnet{font-size:22px!important}
+/* what is said has a height of its own: the table above never moves */
+.playsay{height:64px;min-height:0;overflow:hidden;font-size:15px;line-height:1.25;padding:4px 12px 0;border:0}.playsay:not(:has(.playthen)){display:block;align-content:center}.playsay:has(.playthen){grid-template-columns:minmax(0,1fr)}.playthen{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}.playprice{display:none}.playneed{display:inline}.playnet{font-size:22px!important;margin-inline-end:8px}
+.playnotes:not(:has(:nth-child(5))) button{flex:1 1 0;padding-inline:9px}.playnotes:not(:has(:nth-child(5))) .tag{white-space:normal;font-size:13px;line-height:1.2}
 .playdock{height:190px;padding:4px 12px 12px;gap:8px}.playslide{grid-template-columns:44px minmax(0,1fr) 44px 92px}.playsize input{font-size:18px;padding-inline-start:4px}.btn.big{min-height:58px}
 .playlobby{margin:-14px -14px 0}.playart{height:250px}.playart .seat:not(.hero){scale:.82}.playform{padding:18px 16px 0}.playgo{bottom:calc(var(--nav) + var(--safe));margin-inline:-16px;padding:10px 16px}.playkinds{gap:6px}
 .playsheet{padding:0;place-items:end stretch}.playpaper,.playsheet.big .playpaper,.playsheet.big .playpaper:has(.playreplay){width:100%;border-radius:16px 16px 0 0;padding:18px 16px calc(18px + var(--safe));max-height:94dvh}
 .playacted button{min-height:44px}.playreplay .felt{aspect-ratio:1.1;margin-inline:-16px;border-radius:0}.playtotal b{font-size:50px}}
-@media(max-width:760px) and (max-height:700px){.playdock{height:172px;gap:6px;padding-bottom:8px}.playacts .act{min-height:58px}.playbar{min-height:46px}.playsay{min-height:30px}.playnotes button{min-height:74px;padding-block:6px}.btn.big{min-height:54px}.playart{height:210px}}
+@media(max-width:760px) and (max-height:700px){.playdock{height:172px;gap:6px;padding-bottom:8px}.playacts .act{min-height:58px}.playbar{min-height:46px}.playsay{height:60px}.playnotes button{min-height:74px;padding-block:6px}.btn.big{min-height:54px}.playart{height:210px}}
 @media(max-width:380px){.playlast{font-size:13px}.playsize input{font-size:17px}}
 /* full tables on a small phone: the bets need the room under the pot, and the button stands beside the plate */
 @container (max-height:430px){.many .middle small{display:none}}
-@container (max-width:480px){.many .seat.top .button{left:-23px}}
 /* "Not graded" on one line keeps the tiles inside the dock, clear of the sentence above */
 .playnotes button{flex-basis:92px;padding-inline:10px}.playnotes .tag{white-space:nowrap}
 .playsize.money span{right:auto;left:11px}.playsize.money input{padding:6px 10px 6px 22px}
 /* a phone on its side: the table on the left, what to do on the right */
-@media(max-height:480px) and (min-width:600px) and (max-width:980px){.playmain{grid-template:"bar bar" auto "stage say" auto "stage dock" minmax(0,1fr)/minmax(0,1fr) clamp(270px,38%,340px);height:100dvh}
-.playbar{grid-area:bar;min-height:44px}.playstage{grid-area:stage;min-height:0}.playsay{grid-area:say;border:0;padding:8px 12px 0;font-size:15px}.playdock{grid-area:dock;height:auto;padding:4px 12px 10px;gap:8px}.playkeys{display:none}
-.playslide{grid-template-columns:44px minmax(0,1fr) 44px 86px}.playsize input{font-size:17px}.playacts{gap:6px}.playacts .act{min-height:52px;font-size:16px}.playsizes{gap:4px}.playsizes .chip-btn{font-size:14px;padding:4px 2px}}
-@container (max-width:380px) and (min-height:381px){.many .theirs .card.back{--w:19px}.many .bet{font-size:14px;gap:2px}.many .middle{font-size:14px}}
+@media(max-height:480px) and (min-width:600px) and (max-width:980px){.playmain{grid-template:"bar bar" auto "stage say" auto "stage dock" minmax(0,1fr)/minmax(0,480px) minmax(280px,1fr);height:100dvh}
+.playbar{grid-area:bar;min-height:44px}.playstage{grid-area:stage;min-height:0}.playsay{grid-area:say;border:0;padding:4px 12px 0;font-size:15px;height:62px;min-height:0;overflow:hidden;align-content:center}.playprice{display:none}.playneed{display:inline}.playdock.typing{height:auto}.playpad{grid-template-columns:repeat(4,minmax(0,1fr))}.playpad button{min-height:44px}.playmain:has(.typing) .playsay{height:0;padding:0}.playdock{grid-area:dock;height:auto;padding:4px 12px 10px;gap:8px}.playkeys{display:none}
+.playslide{grid-template-columns:minmax(0,1fr) 92px}.playslide>.btn:not(.paddone){display:none}.playsize input{font-size:17px}.playnotes:not(:has(:nth-child(5))) button{flex:1 1 0;padding-inline:7px}.playnotes button>b{font-size:16px}.playnotes:not(:has(:nth-child(5))) .tag{white-space:normal;font-size:13px;line-height:1.2}.playacts{gap:6px}.playacts .act{min-height:52px;font-size:16px}.playsizes{gap:4px}.playsizes .chip-btn{font-size:14px;padding:4px 2px}
+/* before sitting down and in the review of a hand too: the table beside the choices, not above them */
+.playlobby{display:grid;grid-template-columns:minmax(0,44%) minmax(0,1fr)}.playart{position:sticky;top:0;height:100dvh}.playart .seat:not(.hero){scale:none}.playform{padding:16px 16px 0;margin:0;min-width:0}
+.playsheet.big .playpaper:has(.playreplay){width:100%;padding:12px 16px}.playreplay{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:8px 16px}.playreplay{grid-template-rows:auto auto auto 1fr}.playleft{display:contents}.playleft>:not(.felt),.playright{grid-column:2}.playreplay .felt{grid-area:2/1/span 3;position:sticky;top:0;aspect-ratio:auto;height:calc(94dvh - 66px);margin:0;border-radius:12px}}
+@media(max-height:480px) and (min-width:600px) and (max-width:760px){.playart{height:calc(100dvh - var(--nav) - var(--safe))}}
+/* the number pad takes the room of the table on a short phone: the bets go, the pot and the price stay */
+@media(max-width:760px) and (min-height:481px) and (max-height:700px){.playmain:has(.typing) :is(.bet:not(.me),.did){visibility:hidden}}
