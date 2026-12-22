@@ -1,0 +1,205 @@
+// Flops, turns and rivers solved ahead for the lessons (data/lesson-spots.json, made by trainer/lesson-data.mjs),
+// and the graded questions that show a lesson has been mastered. No page here, so it can be tested on its own.
+import { bb, pct, sum } from "./util.js";
+import { CLASS, COMBOS, GROUPS, className, deckWithout, parse, prettyAll, read } from "./cards.js";
+import { SEATS, grade, preflopMix, readAct } from "./model.js";
+import { preflop } from "./engine.js";
+
+let book;
+/** {made, preflop, spots: [{id, board, line, stack, who, seats, pot, left, nodes: {name: node}}]}; node as packed by lesson-data.mjs. */
+export const lessonBook = () => (book ??= fetch(new URL("../data/lesson-spots.json", import.meta.url)).then((r) => {
+  if (!r.ok) throw new Error("The solved examples could not be loaded.");
+  return r.json();
+}).catch((e) => ((book = null), Promise.reject(e))));
+
+/** One solved decision, unpacked: acts as actions, mix 0..1, hands [{c, freq, ev}]. */
+export async function lessonNode(spot, board, node) {
+  const s = (await lessonBook()).spots.find((x) => x.id === spot && x.board === board);
+  if (!s?.nodes[node]) throw new Error(`no solved example ${spot} ${board} ${node}`);
+  return unpack(s, node);
+}
+export const boardsOf = async (spot, node) => (await lessonBook()).spots.filter((x) => x.id === spot && x.nodes[node]).map((x) => x.board);
+export function unpack(s, node) {
+  const n = s.nodes[node];
+  const na = n.acts.length;
+  return { ...n, spot: s, id: `${s.id}|${s.board}|${node}`, acts: n.acts.map(readAct), hands: n.hands.map((x) => ({ c: x[0], freq: x.slice(1, 1 + na).map((f) => f / 100), ev: x.slice(1 + na) })) };
+}
+
+/* ---------- words ---------- */
+
+export const KIND = (a) => (a.t === "b" || a.t === "r" ? "up" : a.t);
+/** "check", "call", "fold", "bet 33% of the pot", "raise to 8.65 bb", "go all-in" */
+export const doSay = (a, pot) => (a.t === "f" ? "fold" : a.t === "x" ? "check" : a.t === "c" ? "call" : a.allin ? "go all-in" : a.t === "b" ? `bet ${Math.round((a.to / pot) * 100)}% of the pot` : `raise to ${bb(a.to)} bb`);
+const DOING = { f: "Folding", x: "Checking", c: "Calling", b: "Betting", r: "Raising" };
+/** "check 51%, bet 33% of the pot 34%" biggest first, leaving out slivers. */
+export const mixSay = (acts, freq, pot) => acts.map((a, i) => [doSay(a, pot), freq[i]]).filter((x) => x[1] >= 0.03).sort((a, b) => b[1] - a[1]).map(([t, f]) => (f > 0.97 ? `${t} nearly always` : `${t} ${pct(f)} of the time`)).join(", ");
+/** Share of the range that bets, raises or calls, as one number. */
+export const share = (n, kind) => sum(n.mix.filter((_, i) => KIND(n.acts[i]) === kind));
+/** Average size of the bets made, as a share of the pot, or null. */
+export function betSize(n) {
+  const w = share(n, "up");
+  return w < 0.02 ? null : sum(n.acts.map((a, i) => (KIND(a) === "up" ? n.mix[i] * (a.to / n.pot) : 0))) / w;
+}
+const ends = { c: "calls", x: "checks" };
+/** What happened on the way to a node: "BB checks, BTN bets 1.81 bb, BB calls, turn 2♠". */
+export function trailSay(n) {
+  const out = [];
+  let p = 0;
+  let cards = 3;
+  for (const t of n.trail) {
+    if (/^[2-9TJQKA][cdhs]$/.test(t)) {
+      out.push(`${cards++ === 3 ? "turn" : "river"} ${prettyAll(parse(t))}`);
+      p = 0;
+      continue;
+    }
+    const a = readAct(t);
+    out.push(`${n.spot.who[p]} ${ends[a.t] || (a.t === "b" ? `bets ${bb(a.to)} bb` : `raises to ${bb(a.to)} bb`)}`);
+    p = 1 - p;
+  }
+  return out.join(", ");
+}
+
+/* ---------- questions the solver grades ---------- */
+
+/** The decision (model.js) behind a packed hand, enough for the table, the grader and the tutor. */
+export function decisionOf(n, h) {
+  const s = n.spot;
+  const cards = [...COMBOS[h.c]].reverse();
+  const seats = SEATS[6].map((name, i) => {
+    const q = s.seats.indexOf(i);
+    return { name, stack: q < 0 ? s.stack : n.stacks[q], bet: q < 0 ? 0 : n.bets[q], folded: q < 0, button: i === 5, hero: q === n.p };
+  });
+  return { kind: "lesson", key: n.id, title: `${s.who[n.p]} vs ${s.who[1 - n.p]}`, street: n.board.length - 2, board: n.board, pot: n.pot, toCall: n.toCall, seats, hero: { seat: s.seats[n.p], cards }, history: [trailSay(n)], acts: n.acts, freq: h.freq, ev: h.ev, view: null };
+}
+/** How clear a hand is: what the second-best kind of play gives up, as a share of the pot, and the best kind. */
+function clear(acts, ev, pot) {
+  const best = {};
+  acts.forEach((a, i) => (best[KIND(a)] = Math.max(best[KIND(a)] ?? -1e9, ev[i])));
+  const l = Object.entries(best).sort((a, b) => b[1] - a[1]);
+  return { kind: l[0][0], gap: l.length > 1 ? (l[0][1] - l[1][1]) / pot : 1 };
+}
+/** Close decisions make bad questions: whoever misses one has not made a mistake. */
+export const CLEAR = 0.025;
+export const clearHands = (n) => n.hands.map((h) => ({ ...h, ...clear(n.acts, h.ev, n.pot) })).filter((h) => h.gap >= CLEAR && sum(h.freq.filter((_, i) => KIND(n.acts[i]) === h.kind)) > 0.85);
+
+const any = (l, rnd) => l[Math.floor(rnd() * l.length)];
+
+/** What kind of hand it is and what the solver does with that kind here. */
+function groupSay(n, cards) {
+  const g = read(cards, n.board).group;
+  const [w, ...f] = n.groups[g];
+  if (w < 0.02) return "";
+  return `${GROUPS[g]} here: ${mixSay(n.acts, f.map((x) => x / 100), n.pot)}.`;
+}
+function askPost(n, h) {
+  const d = decisionOf(n, h);
+  const s = n.spot;
+  return {
+    d, id: `${n.id}|${CLASS[h.c]}`, kind: h.kind, acts: d.acts, freq: d.freq,
+    say: `${s.pot > 15 ? "3-bet pot" : "Raised pot"}, ${s.stack} bb stacks. ${cap(trailSay(n) || `${s.who[0]} acts first`)}. ${s.who[n.p]} to act.`,
+    answer(i) {
+      const g = grade(d, i);
+      const top = d.freq.indexOf(Math.max(...d.freq));
+      const right = g.score === 100;
+      return { right, close: g.grade === "inaccuracy", why: `With ${prettyAll(d.hero.cards)}, ${read(d.hero.cards, d.board).label}, the solver ${/^go/.test(doSay(d.acts[top], n.pot)) ? "goes all-in" : third(doSay(d.acts[top], n.pot))} ${pct(d.freq[top])} of the time.${right ? "" : ` ${DOING[d.acts[i].t]} gives up ${bb(g.loss)} bb in a pot of ${bb(n.pot)}.`} ${groupSay(n, d.hero.cards)}` };
+    },
+  };
+}
+const third = (t) => t.replace(/^(\w+)/, "$1s");
+const cap = (t) => t[0].toUpperCase() + t.slice(1);
+
+/** "f f R" to a real line, each R the size the solver uses there. */
+export async function realLine(pattern, opt = {}) {
+  const line = [];
+  for (const t of pattern.split(" ").filter(Boolean)) {
+    if (t !== "R") line.push(t);
+    else {
+      const pf = await preflop([...line], opt);
+      const a = !pf.over && (pf.acts.find((x) => x.t === "r" && !x.allin) || pf.acts.find((x) => x.t === "r"));
+      if (!a) throw new Error("The solver has no raise here.");
+      line.push(a.allin ? "a" : "r" + a.to);
+    }
+  }
+  return line;
+}
+async function askPre(src, used, rnd, want) {
+  const opt = src.stack ? { stack: src.stack } : {};
+  const line = await realLine(src.line, opt);
+  const pf = await preflop(line, opt);
+  if (!pf.known || pf.over) return null;
+  const reach = pf.seats[pf.seat].reach;
+  const main = pf.grid.map((q) => (q ? q.indexOf(Math.max(...q)) : -1));
+  // Hands beside the edge of a range teach something; 7-2 offsuit does not.
+  const edge = (k) => [-1, 1, -13, 13, -14, 14].some((x) => main[k + x] >= 0 && KIND(pf.acts[main[k + x]]) !== KIND(pf.acts[main[k]]));
+  const ok = pf.grid.map((q, k) => k).filter((k) => pf.grid[k] && reach[k] > 0.4 && Math.max(...pf.grid[k]) > 0.88 && edge(k) && !used.has(`${src.line}|${k}`));
+  const kinds = [...new Set(ok.map((k) => KIND(pf.acts[main[k]])))];
+  const kind = kinds.includes(want) ? want : any(kinds, rnd);
+  const from = ok.filter((k) => KIND(pf.acts[main[k]]) === kind);
+  if (!from.length) return null;
+  const k = any(from, rnd);
+  const list = COMBOS.map((_, c) => c).filter((c) => CLASS[c] === k);
+  const cards = [...COMBOS[any(list, rnd)]].reverse();
+  const names = SEATS[pf.seats.length];
+  const freq = pf.grid[k];
+  const d = { kind: "lesson", key: "pf|" + line.join(" "), title: names[pf.seat], street: 0, board: [], pot: pf.pot, toCall: pf.toCall, seats: pf.seats.map((s, i) => ({ name: names[i], stack: s.stack, bet: s.bet, folded: s.folded, button: i === names.length - 1, hero: i === pf.seat })), hero: { seat: pf.seat, cards }, history: [], acts: pf.acts, freq, ev: null, view: pf };
+  const done = pf.log.filter((l) => l.a.t !== "f").map((l) => `${names[l.seat]} ${l.a.t === "c" ? "calls" : `raises to ${bb(l.a.to)} bb`}`);
+  return {
+    d, id: `${src.line}|${k}`, kind, acts: pf.acts, freq,
+    say: `Before the flop, ${src.stack || 100} bb stacks. ${done.length ? done.join(", ") : "Everyone before you has folded"}. ${names[pf.seat]} to act.`,
+    answer(i) {
+      const right = grade(d, i).score === 100;
+      const mix = preflopMix(pf).mix;
+      return { right, close: false, why: `With ${className(k)} the solver ${third(doSay(pf.acts[main[k]], pf.pot))} ${pct(freq[main[k]])} of the time. Its whole range here: ${mixSay(pf.acts, mix, pf.pot)}.` };
+    },
+  };
+}
+/** Two hands and a flop: what is yours worth? Counted over every turn and river, not estimated. */
+async function askShare(rnd) {
+  const { runouts } = await import("./quickfire-games.js");
+  for (let go = 0; go < 60; go++) {
+    const deck = deckWithout([]);
+    const take = () => deck.splice(Math.floor(rnd() * deck.length), 1)[0];
+    const flop = [take(), take(), take()].sort((a, b) => b - a);
+    const [me, foe] = [[take(), take()].sort((a, b) => b - a), [take(), take()].sort((a, b) => b - a)];
+    const [a, b] = [read(me, flop), read(foe, flop)];
+    if (Math.max(a.group, b.group) < 3 || (a.group < 2 && !a.draws.some((x) => x.k !== "backdoor"))) continue;
+    const e = runouts(me, foe, flop).equity;
+    if (e < 0.08 || e > 0.92) continue;
+    const at = Math.round(e * 20) * 5;
+    const wrong = [at - 45, at - 25, at + 25, at + 45].filter((x) => x >= 5 && x <= 95).sort(() => rnd() - 0.5).slice(0, 2);
+    const list = [at, ...wrong].sort((x, y) => x - y);
+    return {
+      share: { me, foe, flop }, id: `eq|${me}|${flop}`, kind: list.indexOf(at), options: list.map((x) => `About ${x}%`), say: "Both hands are face up and all the money is in. How often do you win?",
+      answer: (i) => ({ right: list[i] === at, ok: list.indexOf(at), why: `Counted over every turn and river it is ${pct(e, 1)}. You have ${a.label}, they have ${b.label}.` }),
+    };
+  }
+  return null;
+}
+
+/**
+ * The next question for a lesson: `prove` is its list of sources, {spot, node, boards?}, {line, stack?} or {share: true}.
+ * `kinds` counts the right answers asked so far by kind, so that always betting or always folding cannot pass.
+ */
+export async function nextQuestion(prove, { used = new Set(), kinds = {}, rnd = Math.random, at = 0 } = {}) {
+  for (let go = 0; go < 30; go++) {
+    const src = prove[(at + go) % prove.length];
+    let q = null;
+    if (src.share) q = await askShare(rnd);
+    else if (src.line !== undefined) {
+      const rare = ["f", "up", "c", "x"].sort((a, b) => (kinds[a] || 0) - (kinds[b] || 0) || rnd() - 0.5)[0];
+      q = await askPre(src, used, rnd, rare);
+    } else {
+      const boards = (await boardsOf(src.spot, src.node)).filter((b) => !src.boards || src.boards.includes(b));
+      if (!boards.length) continue;
+      const n = await lessonNode(src.spot, any(boards, rnd), src.node);
+      const l = clearHands(n).filter((h) => !used.has(`${n.id}|${CLASS[h.c]}`));
+      const has = [...new Set(l.map((h) => h.kind))].sort((a, b) => (kinds[a] || 0) - (kinds[b] || 0) || rnd() - 0.5);
+      if (!has.length) continue;
+      q = askPost(n, any(l.filter((h) => h.kind === has[0]), rnd));
+    }
+    if (q && !used.has(q.id)) return q;
+  }
+  throw new Error("No question came up.");
+}
+/** Eight graded decisions, seven right. Someone who always picks the same action, or guesses, will not get there. */
+export const PROOF = { of: 8, pass: 7 };

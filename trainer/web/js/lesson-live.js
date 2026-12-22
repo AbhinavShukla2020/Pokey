@@ -12,6 +12,7 @@ import { evenSize, mdf } from "./theory.js";
 import { countOuts, runouts } from "./quickfire-games.js";
 import { figures, oddsTool, parts, seg, semiTool, slider, versus } from "./tools.js";
 import { spread } from "./hhparse.js";
+import { TASKS } from "./lesson-tasks.js";
 import { TASTE } from "./lessons.js";
 
 const token = (a) => (a.t === "r" ? (a.allin ? "a" : "r" + a.to) : a.t);
@@ -927,6 +928,7 @@ export function blockers() {
 }
 
 export const LIVE = {
+  ...TASKS,
   charts, opens, advantage, solved, sprs, geometry, crowd, opponents, seats, spot, spotFlop, bySeat, risk, reraise, close, among, shared, dials, kinds, ways, meets, duel, outs, rule, against, implied, blindPrice, plan, turns, backdoor, catcher, blockers,
   odds: (o) => oddsTool({ lesson: true, ...o }), semi: (o) => semiTool({ fixed: true, ...o }),
 };
