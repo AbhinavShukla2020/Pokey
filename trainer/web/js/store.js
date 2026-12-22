@@ -164,9 +164,10 @@ function accept(kind, id, doc) {
   if (k === "meta/lessons" && mine && !doc.gone) {
     // Lessons finished on two devices at once both count, whichever version is the later one.
     const done = { ...doc.done, ...mine.done };
-    const lacks = (d) => Object.keys(done).some((x) => !d.done?.[x]);
+    const mastery = { ...doc.mastery, ...mine.mastery };
+    const lacks = (d) => Object.keys(done).some((x) => !d.done?.[x]) || Object.keys(mastery).some((x) => !d.mastery?.[x]);
     const newer = at > (mine.at || 0);
-    if (lacks(newer ? doc : mine)) return keep(kind, id, { ...doc, ...mine, done, at: Math.max(mine.at || 0, at) + 1 });
+    if (lacks(newer ? doc : mine)) return keep(kind, id, { ...doc, ...mine, done, ...(Object.keys(mastery).length && { mastery }), at: Math.max(mine.at || 0, at) + 1 });
   }
   // Settings made before signing in carry time 1 (see PERSONAL); between two such, the account's stay.
   if (mine && (mine.at || 0) >= at && !(at === 1 && mine.at === 1)) {

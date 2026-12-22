@@ -10,7 +10,7 @@
 .pr-exact{font-size:14px;margin:0}.pr-loose{margin:0}.pr-loose:empty{display:none}
 /* the whole hand looked at again: longer bars cost more */
 .pr-review h2{font-size:28px}.pr-review p{margin:0}
-.pr-cost{display:block;height:4px;border-radius:2px;margin-top:6px;min-width:2px;background:var(--soft)}.pr-cost.worst{background:var(--bad)}
+.pr-cost{display:block;height:4px;border-radius:2px;margin-top:6px;background:var(--soft)}.pr-cost.worst{background:var(--bad)}
 /* questions about whole ranges */
 .pr-q{font-size:28px;line-height:1.15}
 .pr-opts{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}.pr-opts:has(.btn:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}

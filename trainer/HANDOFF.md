@@ -10,6 +10,7 @@ For whoever picks this up, on this machine or another. `CONTRACT.md` has the int
 `bot/data/cache/buckets-v1.bin` (202 MB) is not in git; the bot builds it on first use.
 `trainer/web/data/flops/*.bin` are built with `trainer/engine/src/bin/library.rs`, then `node trainer/index.mjs`.
 `trainer/web/data/multi/` (pots with 3 to 8 players) is rebuilt by `trainer/jobs.sh multi`: it solves what the strategy or the solver has changed, skips the rest and writes its own index. `SAMPLE=1` keeps to a dozen spots.
+`trainer/web/data/lesson-spots.json` (the solved examples and graded questions in Learn) is built with `node trainer/lesson-data.mjs PARTS_DIR`. Run it again with an empty folder after the preflop strategy or the engine changes; the lessons repeat no numbers from it.
 
 ## Parts
 

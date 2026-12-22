@@ -100,6 +100,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       }
       ok(pictures, at(`${id} has a picture from the solver`));
     }
+    await go("learn", { lesson: "multi-order", prove: true });
+    ok(await shown(".proof-spot"), at("the lesson can be proven on multiway hands"));
+    await look("proof");
     ok(!errs.length, at("no errors") + (errs.length ? "\n" + errs.slice(0, 5).join("\n") : ""));
     await ctx.close();
   }

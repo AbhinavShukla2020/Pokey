@@ -5,7 +5,7 @@ const FACTS = ["The multiway figures in this lesson come from stored solutions o
 
 export const MULTI_LESSONS = [
   {
-    id: "multi-bluff", name: "Bluff less in a crowd", sum: "Every extra player is one more who has to fold", drills: ["mw-bet"],
+    id: "multi-bluff", name: "Bluff less in a crowd", sum: "Every extra player is one more who has to fold", can: "Pick the bluffs that still work against two or three players", prove: [{ multi: { facing: "check" } }], drills: ["mw-bet"],
     body: [
       "A bluff wins only when everybody folds. Against one opponent you need one fold. Against two you need both, and a third makes it harder again.",
       { live: "crowd" },
@@ -25,7 +25,7 @@ export const MULTI_LESSONS = [
     facts: ["The chance that independent opponents all fold is the product of their fold chances.", ...FACTS],
   },
   {
-    id: "multi-value", name: "What counts as a value hand", sum: "The bar moves up with every player", drills: ["mw-bet", "mw-limp"],
+    id: "multi-value", name: "What counts as a value hand", sum: "The bar moves up with every player", can: "Tell a value bet from a check when several players can call", prove: [{ multi: { facing: "check", kinds: ["strong", "top", "pair"] } }], drills: ["mw-bet", "mw-limp"],
     body: [
       "A bet for value wants to be called by worse hands more often than by better ones. With more players in the pot it becomes more likely that one of them has the better hand.",
       { live: "mwKinds", ...THREE, only: ["strong", "top", "pair"] },
@@ -43,7 +43,7 @@ export const MULTI_LESSONS = [
     facts: ["An equal share of the pot is 1 divided by the number of players.", ...FACTS],
   },
   {
-    id: "multi-order", name: "Players behind you", sum: "Why the first to face a bet needs more", drills: ["mw-face"],
+    id: "multi-order", name: "Players behind you", sum: "Why the first to face a bet needs more", can: "Count who can still act before you call", prove: [{ multi: { facing: "bet" } }, { multi: { facing: "crowd" } }], drills: ["mw-face"],
     body: [
       "When a bet comes and somebody still has to act behind you, a call does not buy you the next card. The player behind can raise and take your chance away, or call with a better hand.",
       { live: "mwOrder", ...THREE },
@@ -61,7 +61,7 @@ export const MULTI_LESSONS = [
     facts: ["A call closes the betting only when nobody is left to act behind.", ...FACTS],
   },
   {
-    id: "multi-defend", name: "Defending is a shared job", sum: "You do not have to stop every bluff yourself", drills: ["mw-face", "mw-late"],
+    id: "multi-defend", name: "Defending is a shared job", sum: "You do not have to stop every bluff yourself", can: "Fold your weak pairs in a crowd without worrying about bluffs", prove: [{ multi: { facing: "bet", kinds: ["pair", "top", "draw", "air"] } }], drills: ["mw-face", "mw-late"],
     body: [
       "Heads-up, folding too much lets your opponent bluff with anything. With two players facing the bet, the bettor needs both to fold. So each of them can fold more and the bluff still fails often enough.",
       { live: "shared" },

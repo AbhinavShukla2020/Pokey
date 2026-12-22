@@ -136,6 +136,48 @@ export async function similarMulti(a, opt = {}) {
   });
 }
 
+const rounds = new WeakMap(); // the questions asked in a round: its pots
+/**
+ * A question for the proof of a lesson (nextQuestion in lesson-spots.js): a hand whose best kind of action beats every other
+ * kind by more than the solution can be off. `want` lists the kinds of answer, least asked first. The size of a bet is not asked.
+ */
+export async function askMulti(plan, { used, want, rnd }) {
+  const up = (a) => (isAggro(a) ? "up" : a.t);
+  const found = [];
+  // A round keeps to a few pots, so that a phone does not fetch the whole library for eight questions.
+  if (!rounds.has(used)) rounds.set(used, POTS.map((e) => [rnd(), e]).sort((a, b) => a[0] - b[0]).slice(0, 5).map((x) => x[1]));
+  for (const e of rounds.get(used)) {
+    const pot = await openPot(e.id);
+    for (const { v } of places(pot, plan)) for (const [c, x] of v.hands) {
+      if (v.reach[v.p][c] < 0.1 || !sound(v, x) || (plan.kinds && !plan.kinds.includes(kindOf(c, v.board)))) continue;
+      const top = x.ev.indexOf(Math.max(...x.ev));
+      const kind = up(v.acts[top]);
+      const clear = v.acts.every((a, i) => up(a) === kind || x.ev[top] - x.ev[i] > v.margin(x, i));
+      const often = v.acts.reduce((t, a, i) => t + (up(a) === kind ? x.freq[i] : 0), 0);
+      const id = `${pot.id}|${v.key}|${CLASS[c]}`;
+      if (clear && often > 0.85 && !used.has(id)) found.push({ v, c, kind, id, often });
+    }
+  }
+  const kind = want.find((k) => found.some((x) => x.kind === k));
+  if (!kind) return null;
+  const any = (l) => l[Math.floor(rnd() * l.length)];
+  const mine = found.filter((x) => x.kind === kind);
+  const at = any([...new Set(mine.map((x) => x.v))]); // a place first, then a hand, so that big ranges do not crowd out the rest
+  const q = any(mine.filter((x) => x.v === at));
+  const d = decision(q.v, [...COMBOS[q.c]].reverse());
+  const line = d.history.slice(d.history.findLastIndex((t) => /^(Flop|Turn|River) /.test(t)) + 1);
+  const verb = { up: d.toCall ? "raises" : "bets", f: "folds", x: "checks", c: "calls" }[kind];
+  return {
+    d, id: q.id, kind, acts: d.acts, freq: d.freq,
+    say: `${d.title}. ${line.length ? line.join(", ") : `${q.v.name} acts first`}. ${q.v.name} to act${q.v.behind.length ? `, with ${names(d, q.v.behind)} still behind` : ""}.`,
+    answer(i) {
+      const j = judge(d.ev, d.limits, i);
+      const right = up(d.acts[i]) === kind;
+      return { right, why: `With ${read(d.hero.cards, d.board).label} the solver ${verb} ${pct(q.often)} of the time.${right ? "" : ` ${cap(ING[d.acts[i].t])} gives up ${two(j.loss)} bb in a pot of ${bb(d.pot)}, clearly more than this solution can be off.`}` };
+    },
+  };
+}
+
 /* ---------- the drills ---------- */
 
 const make = (id, nm, weight, street, blurb, plan) => ({ id, name: nm, group: "Multiway pots", street, blurb, weight, plan, quick: true, multi: true, make: (opt) => deal({ id, plan }, opt) });

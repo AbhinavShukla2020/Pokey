@@ -25,11 +25,11 @@
 .qf-felt{position:relative;container-type:size;overflow:clip;color:var(--onfelt);background:radial-gradient(ellipse 80% 60% at 50% 100%,var(--spill),#0000),var(--floor)}
 .qf-felt.whole{container-type:normal}.qf-felt.whole .felt{height:100%;aspect-ratio:auto;border-radius:0}
 .qf-lay{position:absolute;inset:3% 4% 11%;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;gap:6px}
-.qf-side{display:grid;justify-items:center;gap:4px}.qf-who{font-size:15px;line-height:1.2;text-shadow:0 1px 2px #0008}.qf-side .card{--w:clamp(30px,min(13cqw,14.5cqh),92px)}.qf-board .card{--w:clamp(34px,min(15.4cqw,17cqh),104px)}.qf-board .cards{gap:clamp(4px,1.2cqw,10px)}
+.qf-side{display:grid;justify-items:center;gap:4px}.qf-who{font-size:15px;line-height:1.2;}.qf-side .card{--w:clamp(30px,min(13cqw,14.5cqh),92px)}.qf-board .card{--w:clamp(34px,min(15.4cqw,17cqh),104px)}.qf-board .cards{gap:clamp(4px,1.2cqw,10px)}
 .qf-lay:has(>:last-child:first-child) .card{--w:clamp(44px,min(16cqw,30cqh),118px)}
 .qf-text{font:800 clamp(24px,9cqmin,44px)/1.05 var(--disp);text-align:center}
 .qf-pot b{font:800 clamp(44px,19cqmin,104px)/.9 var(--disp)}.qf-money{display:flex;align-items:center;gap:10px}.qf-money b{font:800 clamp(28px,10cqmin,52px)/1 var(--disp)}.qf-pot .qf-who,.qf-money+*{font-size:17px}
-.qf-minirow{display:flex;align-items:center;gap:12px}.qf-mini{--c:clamp(6px,min(1.75cqw,1.75cqh),12px);display:grid;grid-template-columns:repeat(13,var(--c));gap:1px;background:#141a2199;padding:3px;border-radius:5px}.qf-mini i{height:var(--c);background:var(--face)}.qf-minirow small{font-size:15px}
+.qf-minirow{display:flex;align-items:center;gap:12px}.qf-mini{--c:clamp(6px,min(1.75cqw,1.75cqh),12px);display:grid;grid-template-columns:repeat(13,var(--c));gap:1px;background:var(--mute);padding:3px;border-radius:5px}.qf-mini i{height:var(--c);background:var(--face)}.qf-minirow small{font-size:15px}
 /* a short window: hands and board side by side */
 @container (max-height:235px){.qf-lay{flex-direction:row;justify-content:center;align-items:center;gap:14px;inset:0 2% 5%}.qf-side .card,.qf-board .card{--w:clamp(26px,min(9.4cqw,27cqh),52px)}.qf-lay>.qf-side:last-child:not(:first-child){order:-1}.qf-lay .cards{gap:2px}.qf-pot b{font-size:54px}.qf-text{font-size:21px;max-width:92px}.qf-minirow{display:grid;gap:3px;justify-items:center}.qf-minirow small{font-size:12px}.qf-side:has(.qf-mini) .qf-who{font-size:13px;text-align:center;max-width:120px}}
 /* the question */
