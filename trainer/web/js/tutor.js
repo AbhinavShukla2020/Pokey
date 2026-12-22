@@ -12,6 +12,7 @@ import { h, fill, toast, uid, ago } from "./util.js";
 import { className, classOf } from "./cards.js";
 import { cardRow } from "./table.js";
 import { attempt } from "./model.js";
+import { plays } from "./setup.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { aiReady, ask } from "./ai.js";
@@ -181,7 +182,7 @@ export class Chat {
   }
 
   messages(drill, note) {
-    const head = `${RULES(settings().stakes)}\n\n${this.help || ""}${drillHelp(drill)}\n\n${FIRST}\n\nFacts about ${this.ctx.kind === "topic" ? `the topic "${this.title}"` : "the hand"}:\n${[...this.facts, ...(this.more?.() || []), ...noteLines(), ...more.lines(this)].map((f) => "- " + f).join("\n") || "- None given."}`;
+    const head = `${RULES(plays())}\n\n${this.help || ""}${drillHelp(drill)}\n\n${FIRST}\n\nFacts about ${this.ctx.kind === "topic" ? `the topic "${this.title}"` : "the hand"}:\n${[...this.facts, ...(this.more?.() || []), ...noteLines(), ...more.lines(this)].map((f) => "- " + f).join("\n") || "- None given."}`;
     const out = [{ role: "user", content: head }];
     let cards = null;
     let shown = "";
@@ -418,6 +419,7 @@ function build() {
       blank || (!chat.turns.length && !chat.before && !off && h("p.tempty.soft", chat.ctx.kind === "topic" ? "Ask anything about this. Pick a question below or write your own." : "Ask anything about this hand. The tutor has the exact spot and can look things up in the solver.")),
       chat.turns.map((t, index) => bubble(t, leaving, { chat, index, keep, leave })),
       live?.el,
+      !blank && chat.tail?.(),
       e && !e.off && h("div.terr", svg(WARN), h("p", { role: "status" }, e.message), e.retry && !off && h("button.btn.small", { type: "button", onclick: () => ((stick = true), chat.retry()) }, "Try again")),
       off && !blank && h("div.panel", h("p", off)));
     controls();

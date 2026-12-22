@@ -155,6 +155,7 @@ function library(el, opt, ctx, ix) {
     return h("div.lib-sum", h("dl.bignums", one("bets", (m) => share(mean(m, value("freq")))), one("of the pot when it bets", (m) => (meanSize(m) === null ? null : pct(meanSize(m)))), one("equity", (m) => (priced ? pct(mean(m, value("eq"))) : null)), one("bb EV", (m) => mean(m, value("ev")).toFixed(2))),
       h("p.soft.small", `${names[p]} on ${some ? `${l.length} of ${known.length}` : `${l.length}`} solved flops. ${averaged(l, known)}`));
   }
+  const REAL = () => h("p.soft.small.wideonly", "Realised is how much of its fair share of the pot the range really wins. 100% is exactly its equity; more means it also wins from later bets.");
   function table(l) {
     const order = (s) => (s === "All-in" ? 1e4 : parseFloat(s));
     const sizes = [...new Set(l.flatMap((r) => Object.keys(r.by)))].sort((a, b) => order(a) - order(b));
@@ -163,7 +164,7 @@ function library(el, opt, ctx, ix) {
       h("thead", h("tr", th("board", "Flop"), h("th", ""), th("freq", "Bets"), sizes.map((s) => th("s" + s, s, "wideonly")), th("size", "Size", "wideonly"), th("eq", "Equity"), th("ev", "EV"), th("eqr", "Realised", "wideonly"))),
       h("tbody", l.map((r) => h("tr", { onclick: () => go(r.x) },
         h("td", h("button.rowlink", { type: "button", "aria-label": `Open ${prettyAll(r.x.cards)}`, onclick: (e) => { e.stopPropagation(); go(r.x); } }, cardRow(r.x.cards, { small: true }), h("span.soft.small.wideonly", texture(r.x.cards).join(", ")))),
-        h("td", stack(r.b.mix, r.b.acts)), h("td", share(r.b.freq)), sizes.map((s) => h("td.wideonly", share(r.by[s] || 0))), h("td.wideonly", r.b.size === null ? "" : pct(r.b.size)), h("td", r.eq ? pct(r.eq) : ""), h("td", r.b.ev.toFixed(2)), h("td.wideonly", r.eq ? pct(value("eqr")(r)) : ""))))));
+        h("td", stack(r.b.mix, r.b.acts)), h("td", share(r.b.freq)), sizes.map((s) => h("td.wideonly", share(r.by[s] || 0))), h("td.wideonly", r.b.size === null ? "" : pct(r.b.size)), h("td", r.eq ? pct(r.eq) : ""), h("td", r.b.ev.toFixed(2)), h("td.wideonly", r.eq ? pct(value("eqr")(r)) : ""))))), REAL());
   }
   /** One row per kind of flop, sorted under what they are kinds of. */
   function grouped(l) {
@@ -173,7 +174,7 @@ function library(el, opt, ctx, ix) {
       FACETS.map(([t, all]) => {
         const kinds = all.map(([k, s, f]) => [k, s, l.filter((r) => f(r.x.cards))]).filter(([, , m]) => m.length);
         return h("tbody", h("tr.sub", h("th", { colspan: 8, scope: "colgroup" }, t)), kinds.map(([k, s, m]) => h("tr", { onclick: () => again({ tex: [k], view: "table" }) }, line(h("button.rowlink", { type: "button", onclick: (e) => { e.stopPropagation(); again({ tex: [k], view: "table" }); } }, s), m))));
-      })));
+      })), REAL());
   }
   /** Every flop as a point: equity across, how often it is bet up. */
   function scatter(l) {

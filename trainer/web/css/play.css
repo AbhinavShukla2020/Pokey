@@ -97,3 +97,5 @@ body:has(.playroom.on) #rail{display:none}body:has(.playroom.on) #main{padding:0
 /* full tables on a small phone: the bets need the room under the pot, and the button stands beside the plate */
 @container (max-height:430px){.many .middle small{display:none}}
 @container (max-width:480px){.many .seat.top .button{left:-23px}}
+/* "Not graded" on one line keeps the tiles inside the dock, clear of the sentence above */
+.playnotes button{flex-basis:92px;padding-inline:10px}.playnotes .tag{white-space:nowrap}

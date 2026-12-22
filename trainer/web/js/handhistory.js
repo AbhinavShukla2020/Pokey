@@ -5,7 +5,7 @@ import { h, fill, bb, day, pct, signed, toast, uid } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
-import { classOf, combo, name, parse, pretty, prettyAll } from "./cards.js";
+import { classOf, combo, face, name, parse, pretty, prettyAll } from "./cards.js";
 import { GRADES, SEATS, STREETS, actLabel, actSay, grade, isAggro, price } from "./model.js";
 import { preflop, sizeDoubt } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
@@ -46,9 +46,9 @@ const worstOf = (v) => v.filter((x) => x.grade).sort((a, b) => rankOf[b.grade.gr
 const stakes = (x) => `${x.cur}${x.sb.toFixed(2)}/${x.cur}${x.bb.toFixed(2)}`;
 const MARK = { ok: "check", warn: "near", bad: "cross" };
 /** A grade as a round mark with its word. */
-const badge = (g) => h("span.hh-badge", { class: TONE[g] }, h("i", icon(MARK[TONE[g]])), GRADES[g].label);
+const badge = (g, on = "") => h("span.hh-badge", { class: TONE[g] }, h("i", icon(MARK[TONE[g]])), on ? on + GRADES[g].label.toLowerCase() : GRADES[g].label);
 const gradeTop = (g, loss) => h("div.hh-grade", { class: TONE[g] }, h("i", icon(MARK[TONE[g]])), h("b", GRADES[g].label), loss >= 0.005 && h("span", `costs about ${loss.toFixed(2)} bb`));
-const tiny = (cs) => h("span.hh-tiny", { role: "img", "aria-label": prettyAll(cs) }, cs.map((c) => h("i", { class: "s-" + "cdhs"[c & 3], "aria-hidden": "true" }, "23456789TJQKA"[c >> 2])));
+const tiny = (cs) => h("span.hh-tiny", { role: "img", "aria-label": prettyAll(cs) }, cs.map((c) => h("i", { class: "s-" + "cdhs"[c & 3], "aria-hidden": "true" }, face(c))));
 const money = (x) => h("span.num", { class: x > 0 ? "ok" : x < 0 ? "bad" : "soft" }, `${signed(x, 1)} bb`);
 
 /** key: the hand to open, or nothing for the list. open(key) and close() move between pages. */
@@ -102,7 +102,7 @@ export function show(root, { key, open, close, exit = close }) {
         last = d;
         return [head, h("li", h("button.hand-row", { type: "button", onclick: () => open(keyOf(x)) }, cardRow(x.cards, { small: true }),
           h("span.grow", h("b", spot), h("span.hh-sub", x.board.length > 0 && tiny(x.board), h("span", `${x.n === 2 ? "Heads-up" : x.n + " players"}, ${stakes(x)}`))),
-          h("span.hand-end", money(x.net), w ? badge(w.grade.grade) : v.length > 0 && h("span.soft", "Not judged"))))];
+          h("span.hand-end", money(x.net), w ? badge(w.grade.grade, "Preflop: ") : v.length > 0 && h("span.soft", "Not judged"))))];
       }), !use.length && h("li.hh-none", h("p", "Every judged hand matches the solver before the flop.")));
       fill(more, use.length > shown && h("button.btn", { type: "button", onclick: () => ((shown += 40), draw()) }, "Show more"));
     }
@@ -114,9 +114,14 @@ export function show(root, { key, open, close, exit = close }) {
     const del = h("button.btn.quiet.small", { type: "button", onclick: ask }, "Delete these hands");
     fill(wipe, del);
     const back = h("button.btn.quiet.small.back", { type: "button", onclick: exit }, icon("M15 5l-7 7 7 7"), "More");
+    const describe = async () => {
+      const [{ openText }, { go }] = await Promise.all([import("./hand-builder.js"), import("./app.js")]);
+      openText((hand) => go("tutor", { hand }));
+    };
     const how = (t, x) => h("li", h("b", t), h("span", x));
     const paste = h("section.hh-paste", { class: hands.length ? "" : "first" },
-      h("div.stackv", h("h2", hands.length ? "Add more hands" : "Paste your hands here"), box, h("div.wrap", h("button.btn.main", { type: "button", onclick: () => take(box.value) }, "Read hands"), h("label.btn", { for: "hh-file" }, "Choose files"), file), !hands.length && said),
+      h("div.stackv", h("h2", hands.length ? "Add more hands" : "Paste your hands here"), box, h("div.wrap", h("button.btn.main", { type: "button", onclick: () => take(box.value) }, "Read hands"), h("label.btn", { for: "hh-file" }, "Choose files"), file),
+        !hands.length && h("p", "Played live? ", h("button.btn.quiet.small", { type: "button", onclick: describe }, "Describe a hand in your own words")), !hands.length && said),
       h("ul.hh-how",
         how("PokerStars", "Open the hand history window and copy the text."),
         how("GGPoker", "Download your hands from PokerCraft, then choose the files here."),

@@ -15,7 +15,7 @@ import { Tree, libraryIndex } from "./tree.js";
 import { MATCHUPS, anyBoard, blindThreeBet, canon, depthOf, entryFor, flopOf, kept, lineFor, lineKey, onHand, openBook, opened, recolour, solveFlop, useLibrary } from "./flop-pool.js";
 import { parseRange } from "./theory.js";
 import { clash } from "./tutor-facts.js";
-import { flatten, handKind } from "./leaks.js";
+import { drillNames, flatten, handKind } from "./leaks.js";
 import * as store from "./store.js";
 import { MULTI_DRILLS, replayMulti, similarMulti } from "./multiway.js";
 
@@ -121,7 +121,8 @@ async function sizeLine(plan, stack) {
     }
     let to;
     if (pf.raises === 0 && !line.includes("c")) {
-      to = stack < 60 ? pick([2, 2, 2.2, 2.5]) : line.length === 4 ? pick([2.5, 3, 3, 3.5]) : pick([2, 2.2, 2.5, 2.5, 2.5, 3]);
+      const big = stack >= 100 && !plan.includes("c") && store.get("meta", "settings")?.opens; // the size usual at the player's table; without callers only, where the charts are steady
+      to = big ? pick(big === 5 ? [5] : [4, 4, 5]) : stack < 60 ? pick([2, 2, 2.2, 2.5]) : line.length === 4 ? pick([2.5, 3, 3, 3.5]) : pick([2, 2.2, 2.5, 2.5, 2.5, 3]);
     } else to = Math.round(a.to * pick([0.9, 1, 1, 1, 1.12]) * 2) / 2;
     line.push(to < pf.minTo || to > pf.maxTo * 0.6 ? "r" + a.to : "r" + to);
   }
@@ -624,6 +625,7 @@ export function leadUp(d) {
 }
 /** Drills that can be played now. */
 export const DRILLS = ALL.filter((d) => d.available);
+for (const d of ALL) drillNames.set(d.id, d.name);
 
 /** Saved custom drills, newest first. */
 export const customDrills = () => store.all("meta").filter((m) => m.kind === "drill" && m.spec && m.id.startsWith("drill-"))
@@ -1133,6 +1135,8 @@ export function neighbours(d, most = 4) {
     const t = q ? sum(q) : 0;
     if (t < 0.02) continue;
     const m = mainOf(q);
+    // A weaker hand that plays while this one folds is noise in the charts, not a lesson.
+    if (!byClass && mine === "fold" && r2 <= r && c2 <= c) continue;
     if (KIND(d.acts[m]) !== mine && q[m] / t > 0.6) out.push({ hand: className(k2), act: d.acts[m], freq: q[m] / t, far: Math.abs(x) + Math.abs(y) });
   }
   return out.sort((a, b) => a.far - b.far || b.freq - a.freq).slice(0, most);

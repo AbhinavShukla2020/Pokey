@@ -29,3 +29,4 @@
 .tm-memory{padding-block:4px;display:grid;gap:14px}.tm-memory h4{margin-bottom:2px}.tm-memory ul{list-style:none;margin:0;padding:0}.tm-memory li{display:flex;align-items:center;gap:4px;min-height:44px;border-bottom:1px solid var(--line)}.tm-memory li>span{flex:1}
 .tm-edit{display:flex;gap:8px;align-items:center;flex:1}.tm-edit input{flex:1}.tm-memory .set-row b{color:var(--ink)}.tm-memory .set-row span span{display:block;font-size:14px;color:var(--soft)}.tm-memory .set-row>span{flex:1 1 0}
 .tm-import p{margin:0}
+.tsolve{display:grid;gap:10px;justify-items:start}

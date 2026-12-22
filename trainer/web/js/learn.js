@@ -209,18 +209,22 @@ function lessonPage(el, l, pg) {
     const first = !doneMap()[l.id];
     if (told.length || first) finish(l.id, right, Math.max(1, told.length));
     const next = nextLesson();
+    // A lesson counts once it is proven, so until then that is the main thing to do next.
+    const owed = l.prove && !mastered(l.id);
     const drill = h("div.ln-drill");
     fill(page, h("section.ln-end", { "aria-label": s.title },
       h("div.ln-prize", tableTop(), h("div", medal(l, 1, !l.prove || mastered(l.id)), h("h2", { tabindex: "-1" }, l.prove ? "Lesson read" : "Lesson finished"), h("p", told.length ? `${right} of ${told.length} right. ` : "", next ? `${lessonsDone()} of ${LESSONS.length} lessons read.` : "That was the last one. You have finished the course."))),
-      h("div.ln-next", l.prove && h("div.ln-prove", h("h3", mastered(l.id) ? "Proven" : "Now show it"), h("p", mastered(l.id) ? "You have proved this lesson. Another round deals new questions." : `${PROOF.of} new decisions, graded by the solver. Get ${PROOF.pass} right and the lesson is yours.`), h("button.btn", { type: "button", onclick: () => pg.open("prove:" + l.id, true) }, mastered(l.id) ? "Prove it again" : "Prove it")), h("h3", "Play it"), drill, tutor)));
+      h("div.ln-next", l.prove && h("div.ln-prove", h("h3", mastered(l.id) ? "Proven" : "Now show it"), h("p", mastered(l.id) ? "You have proved this lesson. Another round deals new questions." : `${PROOF.of} new decisions, graded by the solver. Get ${PROOF.pass} right and the lesson is yours.`), !owed && h("button.btn", { type: "button", onclick: () => pg.open("prove:" + l.id, true) }, "Prove it again")), h("h3", "Play it"), drill, tutor)));
     const link = (make, title, words, act) => h("button.ln-go", { type: "button", onclick: act }, make, h("span", h("b", title), h("small", words)), icon("M9 5l7 7-7 7"));
-    const practise = h("button.btn.main", { type: "button", onclick: () => go("practice") }, "Practise");
+    const main = owed ? "" : ".main";
+    const practise = h("button.btn" + main, { type: "button", onclick: () => go("practice") }, "Practise");
     Promise.all([drillFor(l.drills), import("./motif.js").catch(() => null), l.game && import("./quickfire-games.js").catch(() => null)]).then(([d, m, q]) => {
       const g = q?.GAMES?.find((x) => x.id === l.game);
-      if (d) practise.replaceWith(h("button.btn.main", { type: "button", title: d.name, onclick: () => go("practice", { drill: d.id }) }, "Practise this"));
+      if (d) practise.replaceWith(h("button.btn" + main, { type: "button", title: d.name, onclick: () => go("practice", { drill: d.id }) }, "Practise this"));
       fill(drill, d && link(m?.motif(d), d.name, d.blurb, () => go("practice", { drill: d.id })), g && link(h("span.ln-bolt", icon("bolt")), g.name, `Quickfire. ${g.blurb}`, () => go("quickfire", { game: g.id })));
     });
-    fill(dock, practise, after ? h("button.btn", { type: "button", onclick: () => pg.open(after.id, true) }, `Next: ${after.name}`) : h("button.btn", { type: "button", onclick: () => pg.close() }, "All lessons"));
+    if (owed) fill(dock, practise, h("button.btn.main", { type: "button", onclick: () => pg.open("prove:" + l.id, true) }, "Prove it"));
+    else fill(dock, practise, after ? h("button.btn", { type: "button", onclick: () => pg.open(after.id, true) }, `Next: ${after.name}`) : h("button.btn", { type: "button", onclick: () => pg.close() }, "All lessons"));
   }
   root.onKey = (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector("dialog[open]")) return;
@@ -257,7 +261,7 @@ function proofPage(el, l, pg) {
   };
   const face = (x) => x.length > 0 && h("div.proof-cards", cardRow(x));
   function table() {
-    if (q.d) return h("div.proof-spot", face(q.d.board), h("div.check-cards", cardRow(q.d.hero.cards), h("p.soft", `Pot ${Math.round(q.d.pot * 100) / 100} bb${q.d.toCall ? `, ${Math.round(q.d.toCall * 100) / 100} to call` : ""}`)));
+    if (q.d) return h("div.proof-spot", face(q.d.board), h("div.check-cards", cardRow(q.d.hero.cards), h("p.soft", `Pot ${Math.round(q.d.pot * 100) / 100} bb${q.d.toCall && q.d.acts.some((a) => a.t === "c") ? `, ${Math.round(q.d.toCall * 100) / 100} to call` : ""}`)));
     if (!q.cards) return null;
     return h("div.proof-spot", face(q.cards.board), h("div.proof-both", [["You", q.cards.me], q.cards.foe && ["They", q.cards.foe]].filter(Boolean).map(([w, c]) => h("div", h("small.soft", w), cardRow(c)))));
   }
@@ -312,10 +316,12 @@ function proofPage(el, l, pg) {
       store.put("meta", "lessons", { ...old, done: { ...old.done, [l.id]: old.done?.[l.id] || Date.now() }, step, mastery: { ...old.mastery, [l.id]: { at: Date.now(), of: PROOF.of, right: Math.max(right, best?.right || 0) } } });
     }
     const next = nextLesson();
+    const again = () => ((marks.length = 0), Object.keys(kinds).forEach((k) => delete kinds[k]), restart());
     count.textContent = "";
     fill(page, h("section.ln-ask", h("div.proof-end", medal(l, passed ? 1 : right / PROOF.of, passed), h("h2", { tabindex: "-1" }, passed ? "Proven" : `${right} of ${PROOF.of}`), h("p", passed ? `${right} of ${PROOF.of} right. ${stopped("You can " + l.can[0].toLowerCase() + l.can.slice(1))}` : `${PROOF.pass} are needed. The questions are new each time, so another round is real practice. Reading the lesson once more helps too.`)),
-      h("div.wrap.proof-more", h("button.btn", { type: "button", onclick: () => ((marks.length = 0), Object.keys(kinds).forEach((k) => delete kinds[k]), restart()) }, passed ? "Another round" : "Try again"), h("button.btn", { type: "button", onclick: () => pg.open(l.id, true) }, "Read the lesson"))));
-    const go2 = passed && next ? h("button.btn.main", { type: "button", onclick: () => pg.open(next.id, true) }, `Next: ${next.name}`) : h("button.btn.main", { type: "button", onclick: () => pg.close() }, "All lessons");
+      h("div.wrap.proof-more", passed && h("button.btn", { type: "button", onclick: again }, "Another round"), h("button.btn", { type: "button", onclick: () => pg.open(l.id, true) }, "Read the lesson"))));
+    // The next step is the main one: on with the course after a pass, another round after a miss.
+    const go2 = !passed ? h("button.btn.main", { type: "button", onclick: again }, "Try again") : next ? h("button.btn.main", { type: "button", onclick: () => pg.open(next.id, true) }, `Next: ${next.name}`) : h("button.btn.main", { type: "button", onclick: () => pg.close() }, "All lessons");
     fill(dock, go2);
     page.querySelector("h2").focus({ preventScroll: true });
   }

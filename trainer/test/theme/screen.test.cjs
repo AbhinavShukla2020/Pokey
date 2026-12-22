@@ -45,6 +45,10 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   for (const [w, h] of [[390, 844], [360, 640], [1280, 800]]) {
     p = await open("light", w, h);
     await p.evaluate(() => (location.hash = "#home"));
+    const last = await (await p.waitForSelector(".su-game:last-child")).boundingBox();
+    ok(last.y + last.height < h - (w < 700 ? 64 : 0), `${w}: how you play is asked without scrolling`);
+    await p.click("text=Not sure");
+    await p.click(".su .btn.main");
     await p.waitForSelector(".hm-lead .btn.main");
     await p.waitForSelector(".hm-dock .act");
     ok((await p.locator(".hm .btn.main").count()) === 1, `${w}: one main button`);
@@ -56,7 +60,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       await p.keyboard.press("1");
       await p.waitForSelector(".hm-dock .told");
       ok((await p.locator(".hm-after").isVisible()) && /\S/.test(await p.locator(".hm-after").innerText()), "the quick hand takes a key and explains itself");
-      await p.waitForFunction(() => /1 hand today/.test(document.querySelector(".hm-goal").innerText));
+      await p.waitForFunction(() => /1 spot today/.test(document.querySelector(".hm-goal")?.innerText));
       ok(true, "an answer counts for today");
     }
     // A first visit leads with the starting check; past it, today's session.
