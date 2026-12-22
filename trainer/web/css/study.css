@@ -6,7 +6,7 @@
 .study-body{container-type:inline-size}
 .study select,.sheet select{appearance:none;padding-inline-end:34px;font-weight:600;background:var(--raise) no-repeat right 14px center/10px 6px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%237b8794' stroke-width='1.8'/%3E%3C/svg%3E")}
 .study .title{display:flex;align-items:center;gap:8px;flex:1 1 auto}.study .title h1{font-size:clamp(26px,3vw,34px)}.study .inside h1{font-size:26px}
-.study .title .btn.small,.study .title select{flex:none;width:auto;margin-inline-start:10px}.back{padding:0;width:44px;margin-inline-start:-12px}
+.study .title .btn.small,.study .title select{flex:none;width:auto;margin-inline-start:10px}.study .title .back{padding:0;width:44px;margin-inline-start:-12px}
 .notice{background:color-mix(in srgb,var(--warn) 11%,var(--panel));border-radius:var(--r2);padding:11px 14px;font-size:15px;margin:0}
 .range-text{font-size:14px;line-height:1.6;overflow-wrap:anywhere}
 

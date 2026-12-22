@@ -48,14 +48,41 @@ body:has(.pr-menu:not([hidden])){overflow:hidden}}
 .pr.done .mine .card{--w:40px}.pr.done .board .card{--w:34px}.pr.done .board:has(.deal:nth-child(5)) .card{--w:30px}
 .pr.done .middle{bottom:26%}.pr.done .middle:has(.card){padding-inline-end:36px;display:flex;flex-direction:row-reverse;justify-content:center;align-items:center;gap:8px}.pr.done .middle:has(.deal:nth-child(5)){padding-inline-end:20px;gap:6px}.pr.done .middle:has(.card) .pot{display:grid;justify-items:center;line-height:1.1}
 .pr.done .pot b{font-size:23px}.pr.done .pot small{display:none}}
-@container (min-height:341px) and (max-height:400px) and (max-width:480px){.pr .felt:not(.full) .bet.low{top:58%!important}}
-@container (max-height:240px){.pr.done .felt:not(:has(.board .card)) .bet.top{left:62%!important;top:34%!important}.pr.done .full .bet.long:not(.me){--chip:15px;font-size:15px;gap:3px}}
-/* seven and eight at the table: small backs that stay on the felt and off the chips; names of folded seats stay readable */
-@container (max-width:480px) and (min-height:341px){.pr .full .theirs .card.back{--w:calc(var(--pl)*1.5);width:var(--w);min-height:0!important;margin-block:0;margin-inline-start:0}.pr .full .theirs{margin-bottom:-1px}.pr .full .seat.out .plate{font-size:13px}}
+/* Bets on a phone are laid out from what is around them, not in percent: beside their seat, under the seat across, and above
+   the player's cards, whose top edge is --up from the bottom of the felt. (Play sets its own places: .many) */
+@container (max-width:480px){.felt:not(.many)>*{--up:calc(1.6cqh + 27px + 1.4*var(--w2))}.felt:not(.full,.many) .bet.long:not(.me){--chip:18px;font-size:17px;gap:4px}.felt:not(.many) .seat.out .plate{font-size:13px}.felt:not(.full,.many) .seat:not(.hero,.top) .button{bottom:calc(var(--chip)*-.62)}}
+@container (max-width:480px) and (min-height:261px){
+.felt.felt:not(.full,.many) .bet.me{left:calc(50% + var(--w2) + 9px)!important;top:calc(98.4cqh - 47px)!important;transform:translate(0,-50%)}
+.felt.felt:not(.full,.many) .bet.low{top:min(64.3%,calc(100cqh - var(--up) - 18px))!important}
+.felt.felt:not(.full,.many):not(:has(.board .card)) .bet.high{top:calc(max(24.5%,109px) + 28px)!important}
+.felt.felt:not(.many):not(:has(.board .card)) .bet.top{top:max(24.5%,109px)!important}
+.felt.felt:not(.full,.many):has(.board .card) .bet.low{top:min(70%,calc(100cqh - var(--up) - 20px))!important}
+.felt.felt:not(.many):has(.board .card) .bet.top{left:calc(50% + 44px)!important;top:30px!important;transform:translate(0,-50%)}}
+@container (max-width:480px) and (min-height:261px) and (max-height:340px){
+.felt.felt:not(.full,.many):not(:has(.board .card)) .bet.high{top:calc(26% + 29px)!important}.felt.felt:not(.many):not(:has(.board .card)) .bet.top{top:26%!important}.felt:not(.full,.many):not(:has(.board .card)) .middle{bottom:1%}
+.felt.felt:not(.full,.many):has(.board .card) .bet.top{left:calc(50% + 62px)!important}}
+/* seven and eight at the table: small backs that stay on the felt and off the chips */
+@container (max-width:480px) and (min-height:341px){.pr .full .theirs .card.back{--w:calc(var(--pl)*1.5)}
+.full.full:has(.board .card) .bet.mid{top:63.5%!important}.full.full:has(.board .card) .bet.low{top:72%!important}
+.full.full:has(.board .card) .bet:is(.mid,.low).left{left:21%!important;transform:translate(0,-50%)}.full.full:has(.board .card) .bet:is(.mid,.low).right{left:79%!important;transform:translate(-100%,-50%)}}
 @container (max-width:385px){.pr .full .seat:not(.hero) .plate{padding-inline:6px;min-width:0}.pr:not(.done) .full .mine .card{--w:min(12.6cqw,16cqh)}}
-/* answered: a row of bets across the top, the pot under it, then the player's cards */
-@container (max-width:480px) and (max-height:310px){.pr.done .felt.full:not(:has(.board .card)) .bet.top{left:50%!important;top:24%!important}.pr.done .felt.full:not(:has(.board .card)) .middle{bottom:14%}.pr.done .full .pot{white-space:nowrap}.pr.done .full .seat:not(.hero,.top) .button{top:-6px}}
-@container (max-width:480px) and (max-height:168px){.pr.done .felt.full:not(:has(.board .card)) .middle{bottom:17%}.pr.done .felt.full .pot{display:block}.pr.done .felt.full .pot b{font-size:18px}}
+/* answered, the small table: bets in one row across the top, then the pot, then the player's cards */
+@container (max-width:480px) and (max-height:260px){
+.pr.done .bet.bet:not(.me){--chip:15px;font-size:15px;gap:3px}.pr.done .pot{white-space:nowrap}
+.pr.done .seat:not(.hero) .plate{padding-inline:7px;min-width:0}.pr.done .seat.top:not(.out) .plate{display:flex;gap:.4em;padding-block:1px 2px}.pr.done .full .seat:not(.hero,.top) .button{top:-6px}
+.pr.done .felt:not(.full):has(.hero .button) .bet.me{left:auto!important;right:6px;transform:translate(0,-50%)}
+.pr.done .n8:not(:has(.board .card)) .bet.bet.high.right{left:70%!important}.pr.done .felt:not(.full) .seat.right:not(.top) .button{right:-14px}.pr.done .felt:not(.full) .seat.left:not(.top) .button{left:-14px}.pr.done .felt:not(:has(.board .card)) .bet.bet.top{left:50%!important;top:25%!important}
+.pr.done .felt.felt:not(.full):not(:has(.board .card)) .bet.high{top:25%!important}.pr.done .felt.felt:not(.full):not(:has(.board .card)) .bet.low{top:61%!important}
+.pr.done .felt:not(.full):not(:has(.board .card)) .bet.bet.left{left:21%!important}.pr.done .felt:not(.full):not(:has(.board .card)) .bet.bet.right:not(.me){left:79%!important}
+.pr.done .felt.felt:not(:has(.board .card)) .middle{inset:calc(25% + 10px) 0 calc(1.6cqh + 81px)}.pr.done .felt.felt:not(:has(.board .card)) .pot{display:block}
+/* with a board: bets of the seats at the top beside the seat across, the others under the board */
+.pr.done .felt.felt.felt:has(.board .card) .bet:is(.top,.high):not(.me){top:14px!important;transform:translate(0,-50%)}.pr.done .felt.felt.felt:has(.board .card) .bet:is(.top,.high.right){left:calc(50% + 44px)!important}
+.pr.done .felt.felt.felt:has(.board .card) .bet.high.left{left:calc(50% - 44px)!important;transform:translate(-100%,-50%)}
+.pr.done .felt.felt.felt.n7:has(.board .card) .bet.high{left:50%!important;transform:translate(-50%,-50%)}
+.pr.done .felt.felt.felt:has(.board .card) .bet.mid{top:57%!important}.pr.done .felt.felt.felt:has(.board .card) .bet.low{top:68%!important}
+.pr.done .felt.felt.felt:has(.board .card) .bet:is(.mid,.low).left{left:21%!important;transform:translate(0,-50%)}.pr.done .felt.felt.felt:has(.board .card) .bet:is(.mid,.low).right:not(.me){left:79%!important;transform:translate(-100%,-50%)}}
+@container (max-width:480px) and (max-height:180px){.pr.done .full .middle.middle:has(.card) .pot b{font-size:18px}}
+@container (max-width:480px) and (max-height:168px){.pr.done .felt.felt:not(:has(.board .card)) .middle{inset-block-end:calc(1.6cqh + 75px)}.pr.done .felt:not(:has(.board .card)) .pot b{font-size:18px}}
 @media(max-width:760px) and (min-height:501px) and (max-height:700px){.pr.done{--felt:164px}.pr.done .pr-spot{height:32px}.pr.done .pr-spot:not(:has(.num)) span{display:none}.pr.done .told{padding-top:16px}.pr.done .pr-side{padding-top:10px}}
 @media(max-width:760px) and (max-height:700px),(max-width:980px) and (max-height:500px){
 .pr.done .mine .card{--w:36px}.pr.done .board .card,.pr.done .board:has(.deal:nth-child(4)) .card{--w:29px}.pr.done .middle,.pr.done .middle:has(.card){bottom:36%}.pr.done .pot b{font-size:21px}}

@@ -25,7 +25,7 @@
 .lesson-row .no{width:34px;height:34px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--panel);font-weight:600;font-size:15px}
 .lesson-row .no.done{background:var(--tint);color:var(--ok)}.lesson-row.next .no{background:var(--key);color:var(--onkey)}
 /* one lesson */
-.back{margin:-4px 0 10px -12px;min-height:44px!important}
+:where(.btn.small).back{margin:-4px 0 10px -12px;min-height:44px!important}
 .lesson{max-width:720px;margin-inline:auto}.lesson header{margin-bottom:18px}.lesson header h1{margin-bottom:6px}.lesson>.md p,.lesson>p{font-size:17px;line-height:1.6;margin-bottom:.8em}.lesson>h2{margin:28px 0 8px}
 .link-slot:empty{display:none}
 .boards{gap:6px}.board-btn{border:1px solid var(--line);background:var(--raise);border-radius:9px;padding:5px;cursor:pointer;min-height:44px}.board-btn[aria-pressed=true]{outline:3px solid var(--key);outline-offset:-1px}
