@@ -555,11 +555,13 @@ const planFor = (date) => {
   const t = store.get("meta", "daily");
   return t?.day === date && Array.isArray(t.todo) ? t : date === day() ? today() : null;
 };
+/** Answers of the day too close to call: done, but neither right nor wrong. */
+const unsure = (t) => Object.values(t.ticks || {}).filter((x) => x.right === null).length;
 function tickOff(item, right, date) {
   const t = planFor(date);
   if (!t) return;
   // Each answer is kept by itself, so that a session shared between two devices counts them all (join.js).
-  store.put("meta", "daily", { ...t, todo: without(t.todo, item), ticks: { ...t.ticks, [uid()]: { item, right: !!right } }, done: t.done + 1, right: t.right + (right ? 1 : 0) });
+  store.put("meta", "daily", { ...t, todo: without(t.todo, item), ticks: { ...t.ticks, [uid()]: { item, right: right === null ? null : !!right } }, done: t.done + 1, right: t.right + (right ? 1 : 0) });
 }
 function startDaily(el, exit) {
   const t = today();
@@ -807,7 +809,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
       onMatch: mode !== "hand" ? () => like(e) : null, // after "Check that I understood"
       onStar: d.proxy || d.rough ? null : () => run.star(e),
     }), e.memory === "missed" && h("p.soft", "Saved to your review list. The idea comes back tomorrow."), e.memory === "learned" && h("p.soft", "Learned. This one leaves your review list."), e.memory === "unsure" && h("p.soft", "Right, though you were not sure. It comes back in three days."));
-    if (!later) note(d, good || !counts(e.g)); // an uncertain one is done with, and brings no second try
+    if (!later) note(d, counts(e.g) ? good : null); // an uncertain one is done with, but neither right nor wrong
     if (inHand(d)) goAhead(i);
     // After the flop the same hand can go on. Its turn is worked out while the feedback is read.
     else if (mode !== "hand" && canGoOn(d, i) && playsOn() && mode !== "daily") startHand(d, i);
@@ -1219,7 +1221,7 @@ function dailyPanel(t, begin, home) {
   if (!left) {
     const on = btn(".main", "Endless practice", () => (home(), go("practice", { mode: "endless" })));
     setTimeout(() => upNext(on, () => {}));
-    return h("section.panel.pr-day", mark, h("div", h("h2", "Today's session is done"), h("p", `${t.right} of ${t.done} right. `, t.work ? h("span", h("b", nameOf(t.work.drill)), ": ", t.work.text) : "Nothing stood out."),
+    return h("section.panel.pr-day", mark, h("div", h("h2", "Today's session is done"), h("p", `${t.right} of ${t.done - unsure(t)} right. `, t.work ? h("span", h("b", nameOf(t.work.drill)), ": ", t.work.text) : "Nothing stood out."),
       t.work && drill(t.work.drill) ? btn(".small", "Drill that", () => (home(), go("practice", { drill: t.work.drill }))) : null), on);
   }
   const what = [`${left} spots`, t.repeats && !t.done ? `${plural(t.repeats, "idea")} you missed before` : null].filter(Boolean).join(", ");
