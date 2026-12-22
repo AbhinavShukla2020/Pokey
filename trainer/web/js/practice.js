@@ -807,7 +807,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
       onMatch: mode !== "hand" ? () => like(e) : null, // after "Check that I understood"
       onStar: d.proxy || d.rough ? null : () => run.star(e),
     }), e.memory === "missed" && h("p.soft", "Saved to your review list. The idea comes back tomorrow."), e.memory === "learned" && h("p.soft", "Learned. This one leaves your review list."), e.memory === "unsure" && h("p.soft", "Right, though you were not sure. It comes back in three days."));
-    if (!later && counts(e.g)) note(d, good);
+    if (!later) note(d, good || !counts(e.g)); // an uncertain one is done with, and brings no second try
     if (inHand(d)) goAhead(i);
     // After the flop the same hand can go on. Its turn is worked out while the feedback is read.
     else if (mode !== "hand" && canGoOn(d, i) && playsOn() && mode !== "daily") startHand(d, i);
