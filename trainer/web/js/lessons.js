@@ -9,6 +9,7 @@
 // Solver results are never written into the text. Only arithmetic and reasoning are. Claims about
 // what players at some stake usually do are opinion, and are worded as such.
 import { rank, suit } from "./cards.js";
+import { MULTI_LESSONS } from "./multiway-lessons.js";
 
 const ranks = (b) => b.map(rank);
 const gap = (b) => Math.max(...ranks(b)) - Math.min(...ranks(b));
@@ -401,7 +402,7 @@ export const LESSONS = [
   {
     id: "limped", name: "Limped and multiway pots", sum: "Fewer bluffs, clearer value", drills: ["limpers"],
     body: [
-      "Many low-stakes tables see limps and pots with three or four players. Solver trees are of less help there, so the principles matter more.",
+      "Many low-stakes tables see limps and pots with three or four players. No solver can promise a perfect answer there, so the principles matter more.",
       { h: "Raise the limper" },
       "Raising to play alone against a limper is called an isolation raise. It gives you the lead, often position, and usually a weaker range to play against. The limp has made the pot bigger, so raise more than a normal open.",
       { live: "spot", line: "c f f", hand: "KQo" },
@@ -419,7 +420,7 @@ export const LESSONS = [
       { h: "Small pots are small" },
       "In a limped pot heads-up the ranges are wide and one pair goes up in value. But the pot is tiny. Do not lose 100 bb with a weak two pair in a pot that started at 2.",
       { live: "sprs", lines: [["Limped", "f f f f c x"], ["Raised", "f f f R f c"]] },
-      "The solved trees in this app are for two players after the flop. For multiway flops it can give you principles and preflop charts, not solutions.",
+      "This app has a small library of solved multiway pots, under Multiway in Study. The lessons that follow set them beside the same hands with one opponent.",
     ],
     checks: [
       { q: "Three opponents each fold to your bet 60% of the time. How often do you win at once?", a: ["60%", "36%", "22%"], ok: 2, why: "0.6 x 0.6 x 0.6 = 21.6%." },
@@ -427,8 +428,9 @@ export const LESSONS = [
       { q: "You flop top pair with a weak kicker against three opponents. Compared with a heads-up pot, your hand is", a: ["Worth less", "Worth the same", "Worth more"], ok: 0, why: "With more players in, it is more likely that somebody has a better kicker, two pair or a set." },
       { q: "Your pure bluff bets half the pot into two players. Each folds 50% of the time. Does it profit?", a: ["Yes", "No"], ok: 1, why: "It needs to work 1 / 3 of the time and both fold only 25% of the time." },
     ],
-    facts: ["The chance that independent opponents all fold is the product of their fold chances.", "The app's limper range for UTG to BTN is a model of a loose recreational player, not a solver range.", "Postflop solver trees cover two players only."],
+    facts: ["The chance that independent opponents all fold is the product of their fold chances.", "The app's limper range for UTG to BTN is a model of a loose recreational player, not a solver range.", "Multiway pots are solved beforehand for a small set of flops; anything else after the flop is solved for two players only."],
   },
+  ...MULTI_LESSONS,
   {
     id: "adjust", name: "Adjusting to your opponents", sum: "Stations, nits and maniacs", drills: ["river-call", "river-bet"],
     body: [
@@ -467,5 +469,7 @@ export const PARTS = [
   { name: "Before the flop", ids: ["threebet", "blinds"] },
   { name: "The flop", ids: ["advantage", "cbet", "sizing", "facing", "checkraise"] },
   { name: "Turn and river", ids: ["turn", "river"] },
-  { name: "Bigger pots, more players", ids: ["threebetpots", "limped", "adjust"] },
+  { name: "Bigger pots, more players", ids: ["threebetpots", "limped"] },
+  { name: "Several players in the pot", ids: MULTI_LESSONS.map((l) => l.id) },
+  { name: "Real opponents", ids: ["adjust"] },
 ];

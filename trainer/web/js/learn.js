@@ -5,6 +5,7 @@ import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { pages } from "./pages.js";
 import { LESSONS, PARTS, lesson } from "./lessons.js";
+import { MULTI_ART } from "./multiway-lessons.js";
 import { LIVE, actTiles, cardsOf, liveQuestion } from "./lesson-live.js";
 import { cardRow, tableTop } from "./table.js";
 
@@ -37,6 +38,7 @@ const seat = (a, r = 3.4, c = "ar-seat") => `<circle cx="${32 + 20 * Math.cos(a)
 const ring6 = (n, live) => Array.from({ length: n }, (_, i) => seat(Math.PI / 2 + (i / n) * 2 * Math.PI, live.includes(i) ? 5 : 3, live.includes(i) ? "ar-face" : "ar-seat")).join("");
 /** One small picture per lesson, 64 by 64, on cloth. */
 const ART = {
+  ...MULTI_ART,
   position: ring6(6, [0]) + '<circle cx="42.5" cy="48" r="3" class="ar-line"/>',
   ranges: Array.from({ length: 25 }, (_, i) => `<rect x="${18 + (i % 5) * 5.8}" y="${18 + Math.floor(i / 5) * 5.8}" width="4.8" height="4.8" rx=".8" class="${[0, 1, 2, 3, 5, 6, 7, 10, 12, 18, 24].includes(i) ? "ar-face" : "ar-dim"}"/>`).join(""),
   equity: '<circle cx="32" cy="32" r="14" class="ar-dim"/><path d="M32 32V18A14 14 0 1 1 20 39.2z" class="ar-face"/>',

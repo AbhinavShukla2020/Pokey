@@ -117,6 +117,7 @@ export function tip(d) {
 }
 
 export function why(d, i) {
+  if (d.multi) return d.multi.why(i);
   const base = explain(d, i);
   const more = reasons(d).sort((a, b) => b[0] - a[0]).filter((x) => x[0] >= 2).slice(0, 2).map((x) => x[1]);
   return { lines: [...base, ...more], tip: tip(d) };
@@ -161,6 +162,7 @@ export function quiz(d) {
 /* ---------- before answering ---------- */
 
 export function hint(d) {
+  if (d.multi) return d.multi.hint();
   const o = villainOf(d);
   const p = odds(d);
   if (!d.street) {

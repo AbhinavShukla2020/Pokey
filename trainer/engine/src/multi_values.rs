@@ -31,7 +31,7 @@ impl Multi {
             let kids = n.kids.iter().map(|k| match k { Kid::Node(i) => Kid::Node(*i), Kid::Leave(s) => Kid::Leave(*s) }).collect();
             Node { player: n.player, acts: n.acts.clone(), kids, at: n.at, lock: Some(v), real: None }
         });
-        let mut m = Multi {
+        Multi {
             base: self.base,
             board: self.board.clone(),
             rake: self.rake,
@@ -40,15 +40,15 @@ impl Multi {
             nodes: nodes.collect(),
             regret: vec![],
             avg: vec![],
-            later: self.later.iter().map(|m| RwLock::new(m.read().unwrap().iter().map(|(k, (q, b))| (*k, (*q, settled(b)))).collect())).collect(),
+            later: self.later.iter().map(|m| RwLock::new(m.read().unwrap().iter().map(|(k, b)| (*k, Arc::new(b.settled()))).collect())).collect(),
+            held: AtomicUsize::new(0),
+            sharpen: Default::default(),
             iter: AtomicU32::new(0),
             deals: 16,
             hold: false,
             plain: true,
             met: Default::default(),
-        };
-        m.deals = m.deals.min(DEALS);
-        m
+        }
     }
 
     /// Like `walk`, but writes down what each action earns.
@@ -57,7 +57,7 @@ impl Multi {
         let na = n.acts.len();
         let mut next = |a: usize, wt: &Weights, rng: &mut Rng| match &n.kids[a] {
             Kid::Node(k) => self.tally(*k, r, wt, rng, t, at),
-            Kid::Leave(s) => self.leave(s, r, wt, rng),
+            Kid::Leave(s) => self.leave(s, r, wt, &[], rng),
         };
         if n.player != r.p {
             let mut sig = [[0.0; 16]; DEALS];

@@ -1,5 +1,5 @@
 #!/bin/sh
-# The solver jobs, one step per word: trainer/jobs.sh train attack swap flops worth
+# The solver jobs, one step per word: trainer/jobs.sh train attack swap flops multi worth
 # Run them one after another: each uses every core, and `attack` is timed, so keep the machine free for it.
 set -e
 R="$(cd "$(dirname "$0")/.." && pwd)"
@@ -18,6 +18,12 @@ for job in "$@"; do
       # Skips flops already solved, so it can be stopped and started again.
       ./target/native/release/library ../web/data/preflop.bin ../web/data/flops "${MINUTES:-100}"
       node "$R/trainer/index.mjs" ;;
+    # The multiway pots. One command rebuilds what the strategy or the solver has changed and skips the rest;
+    # stop it and start it again as you like. SAMPLE=1 builds the short list only. ONLY=btn-sb-bb picks spots.
+    multi) cd "$R/trainer/engine"
+      RUSTFLAGS="-C target-cpu=native" cargo build --release --bin multilib --target-dir target/native
+      nice ./target/native/release/multilib ../../bot/data/blueprint.bin ../../bot/data/cache ../web/data/multi \
+        --threads "${THREADS:-3}" --effort "${EFFORT:-1}" ${MINUTES:+--minutes "$MINUTES"} ${SAMPLE:+--sample} ${ONLY:+--only "$ONLY"} ;;
     worth) cd "$R/trainer/engine"
       RUSTFLAGS="-C target-cpu=native" cargo build --release --bin worth --target-dir target/native
       ./target/native/release/worth ../../bot/data/blueprint.bin ../../bot/data/cache ../web/data/worth.json "${SAMPLES:-400000}" ;;

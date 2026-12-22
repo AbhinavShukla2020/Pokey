@@ -231,6 +231,7 @@ function story(d) {
 }
 
 function rangeView(d) {
+  if (d.multi) return d.multi.panel();
   const v = d.view;
   const k = classOf(...d.hero.cards);
   const info = h("p.pr-cell.num", { "aria-live": "polite" });
@@ -328,7 +329,7 @@ function feedback(e, { onSimilar, onStar, brief } = {}) {
   const { d, i, g } = e;
   const opt = settings();
   const top = d.freq.indexOf(Math.max(...d.freq));
-  const cost = g.loss !== null ? (g.loss < 0.005 ? "No EV lost" : g.score === 100 ? (g.share < 0.005 ? `Too close to matter: ${g.loss.toFixed(2)} bb` : `The solver does this ${pct(d.freq[i])} of the time, worth ${g.loss.toFixed(2)} bb less`) : `Costs ${g.loss.toFixed(2)} bb, ${pct(g.loss / d.pot, g.loss / d.pot < 0.1 ? 1 : 0)} of the pot`) : `The solver does this ${d.freq[i] < 0.005 ? "almost never" : pct(d.freq[i]) + " of the time"}`;
+  const cost = g.loss !== null ? (g.loss < 0.005 ? "No EV lost" : g.close ? `Too close to call: ${g.loss.toFixed(2)} bb, less than this solution can tell apart` : g.score === 100 ? (g.share < 0.005 ? `Too close to matter: ${g.loss.toFixed(2)} bb` : `The solver does this ${pct(d.freq[i])} of the time, worth ${g.loss.toFixed(2)} bb less`) : `Costs ${g.loss.toFixed(2)} bb, ${pct(g.loss / d.pot, g.loss / d.pot < 0.1 ? 1 : 0)} of the pot`) : `The solver does this ${d.freq[i] < 0.005 ? "almost never" : pct(d.freq[i]) + " of the time"}`;
   hush();
   const coach = (coaching = coachPanel({ kind: "decision", decision: d, chosen: i }, { score: g.score, auto: !brief }));
   const tools = h("div.wrap.pr-tools");
@@ -348,7 +349,7 @@ function feedback(e, { onSimilar, onStar, brief } = {}) {
     d.proxy && h("p.soft", "The solver never plays your hand this way, so these numbers belong to the closest hand that gets here: ", h("span.cards", d.proxy.map((c) => card(c, { small: true })))),
     d.rough && !d.proxy && h("p.soft", "The solver almost never takes the line that led here, so these numbers are rough. This answer does not count towards your progress."),
     coach.el, tools,
-    seg([["range", "Range"], ["facts", "Both ranges"], ["hand", "Hand"]], null, (t) => fill(body, tabs[t]()), "More about this spot"),
+    seg([["range", "Range"], ["facts", d.multi ? "In words" : "Both ranges"], ["hand", "Hand"]], null, (t) => fill(body, tabs[t]()), "More about this spot"),
     body);
 }
 

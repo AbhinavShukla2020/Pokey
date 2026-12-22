@@ -11,6 +11,7 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed={}", solver.display());
     println!("cargo:rerun-if-changed={}", extra.display());
+    println!("cargo:rerun-if-changed={}", Path::new(&here).join("../../bot/src/flop.rs").display());
     let text = fs::read_to_string(&solver).unwrap();
     let text = text.split("#[cfg(test)]\nmod tests").next().unwrap();
     // `public_class` is private to the bot, so its text comes along.

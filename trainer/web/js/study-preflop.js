@@ -323,7 +323,7 @@ export async function show(el, opt, ctx) {
     const kind = ["limped pot", "raised pot", "3-bet pot", "4-bet pot"][raises] || "5-bet pot";
     const title = `${live.map((i) => names[i]).join(" and ")} ${deep.length > 1 ? "see a flop" : "are all-in"}`;
     const next = h("div.stackv");
-    if (live.length > 2) fill(next, h("p", "Three or more players see this flop. Solved flops and the custom solver cover two players."));
+    if (live.length > 2) fill(next, h("p", "Three or more players see this flop. A small set of such pots is solved beforehand."), h("div", h("button.btn", { type: "button", onclick: () => ctx.open("multi") }, "Multiway pots")));
     else if (deep.length < 2) {
       fill(next, h("p.soft", "Working out equity"));
       equity({ a: pf.seats[live[0]].reach, b: pf.seats[live[1]].reach, board: "" }).then((r) => fill(next, h("h3", "Equity when the money goes in"), h("p.num", `${names[live[0]]} ${pct(r.equity, 1)}, ${names[live[1]]} ${pct(1 - r.equity, 1)}`)), () => fill(next, h("p.soft", "No equity to show: one of the ranges is empty.")));

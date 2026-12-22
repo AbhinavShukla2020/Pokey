@@ -247,17 +247,23 @@ impl Out {
         let m = Multi::new(base, board, ranges, RAKE, &[])?;
         let river = board.len() == 5;
         // Work in iterations, not seconds: a busy machine must not make a worse library.
-        let iters = (effort * if river { 24_000.0 } else { 16_000.0 }) as u32;
+        let iters = (effort * if river { 12_000.0 } else { 6_000.0 }) as u32;
         m.solve(bk, iters, Duration::from_secs(36_000), 1);
         let solved = t.elapsed();
         let pot = base.pot() as f64;
-        let gains: Vec<_> = live.iter().map(|&p| if base.can_act(p) { m.gain(bk, p, if river { 40_000 } else { 30_000 }, 9) } else { Default::default() }).collect();
+        println!("    {} {} its in {solved:.0?}, {} nodes", cards_name(board), m.iterations(), m.nodes.len());
+        // The attacker needs time too: with too little the gain comes out too small and the solve looks too good.
+        let hunt = if river { 20_000 } else { 6_000 };
+        let gains: Vec<_> = live.iter().map(|&p| if base.can_act(p) { m.gain(bk, p, hunt, 9) } else { Default::default() }).collect();
+        let checked = t.elapsed() - solved;
+        println!("    {} solved in {solved:.0?}, checked in {checked:.0?}", cards_name(board));
         // A gain below zero is chance: the attacker found nothing.
-        let gain: Vec<f64> = gains.iter().map(|g| (g.total / pot).max(0.0)).collect();
+        let gain: Vec<f64> = gains.iter().map(|g| (g.total.max(g.shared) / pot).max(0.0)).collect();
         let worst = gain.iter().copied().fold(0.0, f64::max);
         let k = board.len() - 2;
         self.worst[k] = self.worst[k].max(worst);
-        let worth = m.worth(bk, if river { 24_000 } else { 48_000 }, 5);
+        let worth = m.worth(bk, if river { 12_000 } else { 24_000 }, 5);
+        let priced = t.elapsed() - solved - checked;
 
         let dead = mask(board);
         let start: Vec<Range> = ranges.iter().map(|r| r.iter().enumerate().map(|(c, &w)| if dead & (bit(COMBOS[c].0) | bit(COMBOS[c].1)) == 0 { w } else { 0.0 }).collect()).collect();
@@ -325,7 +331,7 @@ impl Out {
         }
         nodes.sort_by(|a, b| b["odds"].as_f64().unwrap().total_cmp(&a["odds"].as_f64().unwrap()));
         ends.sort_by(|a, b| b.chance.total_cmp(&a.chance));
-        println!("    {}: {} nodes ({} kept), {} its in {:.0?} + {:.0?}, one player could gain {} % of the pot, {:.1}% of later play untrained", cards_name(board), m.nodes.len(), nodes.len(), m.iterations(), solved, t.elapsed() - solved,
+        println!("    {}: {} nodes ({} kept), {} its in {:.0?}, checked in {:.0?}, priced in {:.0?}; one player could gain {} % of the pot, {:.1}% of later play untrained", cards_name(board), m.nodes.len(), nodes.len(), m.iterations(), solved, checked, priced,
             gain.iter().map(|x| format!("{:.2}", x * 100.0)).collect::<Vec<_>>().join(" / "), gains.iter().map(|g| g.unknown).fold(0.0, f64::max) * 100.0);
         let r5 = |x: f64| (x * 1e5).round() / 1e5;
         self.streets.push(json!({
