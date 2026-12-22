@@ -29,7 +29,7 @@ export function arrange(items, alike, random = Math.random) {
 }
 
 /**
- * Today's spots. `pr` from drills.profile(), `cards` the missed ideas that are due ({id, attempt}), `drills` what can be
+ * Today's spots. `pr` from drills.profile(), with `focus` the drill of the week's focus if there is one, `cards` the missed ideas that are due ({id, attempt}), `drills` what can be
  * dealt. Returns {todo: [{t: "drill", id} | {t: "card", id: drill, card} | {t: "ask", id: "ranges"}], why: [{id, text}]}.
  */
 export function plan(pr, cards, drills, alike, { random = Math.random, size = SIZE } = {}) {
@@ -47,6 +47,10 @@ export function plan(pr, cards, drills, alike, { random = Math.random, size = SI
   const lead = [...post, ...pre].sort((a, b) => b[1] - a[1])[0];
   const twin = lead && ranked.find(([d]) => ![...post, ...pre].some(([x]) => x === d) && alike.some((g) => g.includes(d.id) && g.includes(lead[0].id)));
   const chosen = [...post, ...pre, ...(twin ? [twin] : [])];
+  // The week's focus (next.js) is in every session, with a quarter of the new spots at least.
+  const own = pr.focus && ranked.find(([d]) => d.id === pr.focus);
+  if (own && !chosen.includes(own)) chosen.splice(chosen.findIndex((x) => x === (own[0].street ? post : pre).at(-1)), 1, own);
+  if (own) own[1] = Math.max(own[1], sum(chosen.filter((x) => x !== own).map(([, w]) => w)) / 3);
   const total = sum(chosen.map(([, w]) => w)) || 1;
   const fresh = chosen.map(([d]) => ({ t: "drill", id: d.id }));
   const count = new Map(chosen.map(([d]) => [d.id, 1]));
@@ -55,10 +59,10 @@ export function plan(pr, cards, drills, alike, { random = Math.random, size = SI
     count.set(next, count.get(next) + 1);
     fresh.push({ t: "drill", id: next });
   }
-  const why = chosen.sort((a, b) => b[1] - a[1]).slice(0, 3).map(([d]) => {
+  const why = chosen.sort((a, b) => (b === own) - (a === own) || b[1] - a[1]).slice(0, 3).map(([d]) => {
     const n = Math.round(pr.drills[d.id]?.n || 0);
     const score = pr.scores?.[d.id];
-    return { id: d.id, ...(n < 5 && { fresh: true }), text: n < 5 || score === undefined ? "Comes up often, and you have hardly played it here." : score < 90 ? `You score ${score} out of 100, and it comes up often.` : "Comes up often in big pots. Keep it sharp." };
+    return { id: d.id, ...(n < 5 && { fresh: true }), text: (own?.[0] === d ? "This week's focus. " : "") + (n < 5 || score === undefined ? "Comes up often, and you have hardly played it here." : score < 90 ? `You score ${score} out of 100, and it comes up often.` : "Comes up often in big pots. Keep it sharp.") };
   });
   return { todo: arrange([...repeats, ...asks, ...fresh.slice(0, Math.max(0, room))], alike, random), why };
 }

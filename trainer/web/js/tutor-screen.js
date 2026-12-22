@@ -8,7 +8,7 @@ import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { setSetting, settings } from "./settings.js";
 import { analyse, analysisFacts, mistakeText } from "./leaks.js";
-import { nextLesson } from "./learn.js";
+import { nextLesson } from "./next.js";
 import { GRADES } from "./model.js";
 import { pokerTable, tableTop } from "./table.js";
 import { motif } from "./motif.js";
@@ -102,7 +102,8 @@ export function show(el, opt = {}) {
     const extra = more({ off });
     const draw = () => {
       const l = a.leaks[0];
-      const next = nextLesson();
+      const { lesson, planned } = nextLesson();
+      const next = !planned && lesson; // the plan above already names its own lesson
       const points = [
         l && row(l.drill ? motif({ id: l.drill, street: l.focus?.street }) : "leak", l.title, l.detail, () => topic(l.title, analysisFacts(a), "What is behind this habit, and how do I fix it?", off)),
         next && row("learn", `Next lesson: ${next.name}`, next.sum, () => (off ? go("learn", { lesson: next.id }) : topic(next.name, next.facts || [], "Explain the main idea of this lesson with one example hand."))),

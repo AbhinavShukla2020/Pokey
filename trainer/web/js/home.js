@@ -9,7 +9,8 @@ import { GRADES, actColor, actLabel, attempt, grade, preflopDecision } from "./m
 import { card, cardRow, pokerTable, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
 import { lineOf } from "./lesson-live.js";
-import { nextLesson, stopped } from "./learn.js";
+import { going, nextUp, session } from "./next.js";
+import { skipCheck } from "./check.js";
 
 /** Common preflop decisions: line (R is the solver's own raise size), what to call it, its drill. */
 const SPOTS = [
@@ -77,8 +78,9 @@ function liveHand(onPlayed) {
   let count = 0;
   let changed = 0;
   // "Next hand" appears where the answers were, so the second half of a double tap must do nothing.
-  const quick = (e) => e.detail > 0 && performance.now() - changed < 300;
-  let session = null;
+  // The first hand has nothing before it to tap twice.
+  const quick = (e) => count > 0 && e.detail > 0 && performance.now() - changed < 300;
+  let kept = null;
   let alive = true;
   let coach = null;
   async function next() {
@@ -99,10 +101,10 @@ function liveHand(onPlayed) {
     chosen = i;
     count++;
     const a = attempt(cur.d, i);
-    session ??= { id: uid(), start: Date.now(), hands: [] };
-    if (session.hands.length >= 100) session = { id: uid(), start: Date.now(), hands: [] };
-    session.hands.push(a);
-    store.put("sessions", session.id, { start: session.start, drill: cur.d.drill, mode: "home", hands: session.hands });
+    kept ??= { id: uid(), start: Date.now(), hands: [] };
+    if (kept.hands.length >= 100) kept = { id: uid(), start: Date.now(), hands: [] };
+    kept.hands.push(a);
+    store.put("sessions", kept.id, { start: kept.start, drill: cur.d.drill, mode: "home", hands: kept.hands });
     if (grade(cur.d, i).score < 60) review(a);
     draw();
     onPlayed();
@@ -152,13 +154,13 @@ const row = ({ art, title, text, go: onclick }) => h("li", h("button.hm-row", { 
   art instanceof Node ? art : h("span.hm-mark", icon(art)), h("span", h("b", title), h("span.soft", text)), icon("next")));
 
 /** The one thing to start with: large, with its own picture and the page's only main button. */
-const lead = ({ art, scene, title, text, label, go: onclick }) => h("section.hm-lead", { "aria-label": "Start here" },
-  h("div", h("h2", title), h("p.soft", text), h("button.btn.main", { type: "button", onclick }, label)),
+const lead = ({ art, scene, title, text, label, go: onclick, skip }) => h("section.hm-lead", { "aria-label": "Start here" },
+  h("div", h("h2", title), h("p.soft", text), h("div.hm-go", h("button.btn.main", { type: "button", onclick }, label), skip && h("button.btn.quiet", { type: "button", onclick: skip }, "Skip"))),
   h("div.hm-art", { "aria-hidden": "true" }, scene || art));
 
 /** The player's end of a table with two cards on it. */
 const ownTable = (cards) => h("span.pr-art", tableTop(), h("span.cards.mine", cards.map((c) => card(c))));
-/** The hands waiting for review, as they lie. */
+/** Hands as they lie: the ones that come back today, or a sample of what is asked. */
 const waiting = (cards) => h("span.hm-due", cards.map((c) => cardRow(c)));
 
 /** Hands per day over two weeks, today last. */
@@ -170,57 +172,61 @@ function fortnight(act) {
 }
 
 const DATE = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" });
-function head(today) {
-  const goal = Math.max(1, +settings().dailyGoal || 30);
-  const left = goal - today;
+/** The ring is today's session, the one thing a day asks for. Hands beyond it are told in words. */
+function head(s, hands) {
+  const done = s.state === "done";
+  const played = `${hands} hand${hands === 1 ? "" : "s"} today`;
   return h("header.hm-head", h("div", h("h1", "Today"), h("p.soft", DATE.format(new Date()))),
-    h("div.hm-goal", { role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(goal), "aria-valuenow": String(Math.min(goal, today)), "aria-label": "Hands today" },
-      h("span.num", h("b", left > 0 ? `${today} of ${goal} hands` : "Goal reached"), h("span.soft", left > 0 ? "Daily goal" : `${today} hands today`)), ring(today / goal, left > 0 ? String(today) : icon("check"), { cls: "goal" })));
+    h("div.hm-goal", { role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(s.size), "aria-valuenow": String(s.done), "aria-label": "Today's session" },
+      h("span.num", h("b", done ? "Session done" : `${s.done} of ${s.size} spots`), h("span.soft", hands ? played : "Today's session")), ring(s.done / Math.max(1, s.size), done ? icon("check") : String(s.done), { cls: "goal" })));
 }
 
-async function plan(el, alive) {
-  const sessions = store.all("sessions");
-  const answers = sum(sessions.map((s) => s.hands?.length || 0));
-  const lesson = nextLesson();
-  const learn = lesson && { art: "learn", title: lesson.name, text: `Next lesson. ${stopped(lesson.sum)}`, label: "Read", go: () => go("learn", { lesson: lesson.id }) };
-  const endless = { art: "practice", scene: ownTable([51, 47]), title: "Start practising", text: "Hands from every street, one after another. You see at once what the solver does, and how often.", label: "Start", go: () => go("practice", { mode: "endless" }) };
-  if (!answers) {
-    const own = { art: "paste", title: "Your own hands", text: "Paste hands from PokerStars or GGPoker and compare your play.", go: () => go("more", { page: "hands" }) };
-    fill(el, head(0), lead(endless), h("ul.hm-list", learn && row(learn), row(own)));
-    return;
-  }
-  const [leaks, drills] = await Promise.all([import("./leaks.js").catch(() => null), import("./drills.js").catch(() => null)]);
+/** What each entry of next.js looks like here. */
+const MARK = { check: "goal", session: "practice", plan: "goal", lesson: "learn", endless: "practice" };
+const STEP_MARK = { lesson: "learn", study: "study", quiz: "tutor", review: "review" };
+function dress(x, find, due) {
+  const d = x.id === "plan" && find(x.drill);
+  const art = d ? motif(d) : x.id === "plan" ? STEP_MARK[x.step?.kind] || "goal" : MARK[x.id];
+  const scene = x.id === "session" && due.length ? waiting(due) : x.id === "check" ? waiting([[50, 45], [34, 33], [23, 18]]) : art instanceof Node ? null : ownTable([51, 47]);
+  return { ...x, art, scene, go: x.open, ...(x.id === "check" && { skip: skipCheck }) };
+}
+
+/** Draws the left side. `quick`: what is known at once, before the week's plan has been looked up. */
+async function plan(el, alive, quick) {
+  const up = await nextUp({ make: !quick });
+  const [leaks, drills] = quick ? [] : await Promise.all([import("./leaks.js").catch(() => null), import("./drills.js").catch(() => null)]);
   if (!alive()) return;
-  const act = leaks?.activity(sessions, day);
-  const known = (id) => drills?.DRILLS?.find((d) => d.id === id);
-  const due = store.all("cards").filter((c) => c.due <= Date.now()).sort((a, b) => a.due - b.due);
-  const leak = leaks?.analyse(sessions).leaks[0];
-  const drill = leak && known(leak.drill);
-  const before = [...sessions].filter((s) => s.mode !== "home" && s.drill && s.drill !== "home").sort((a, b) => b.start - a.start)[0];
-  const resume = before && known(before.drill);
-  // The first that applies leads; the rest follow as rows.
-  const todo = [
-    due.length > 0 && { art: "review", scene: waiting(due.slice(0, 3).map((c) => c.attempt?.c).filter((c) => c?.length === 2)), title: due.length === 1 ? "1 hand to review" : `${due.length} hands to review`, text: "Spots you missed. They come back until you get them right.", label: "Review", go: () => go("practice", { mode: "review" }) },
-    leak && { art: drill ? motif(drill) : "leak", title: leak.title, text: leak.detail, label: drill ? "Work on it" : "See why", go: () => (drill ? go("practice", { drill: leak.drill }) : go("progress")) },
-    resume && resume.id !== leak?.drill && { art: motif(resume), title: resume.name, text: `Your last drill, ${before.hands.length} hand${before.hands.length === 1 ? "" : "s"}.`, label: "Continue", go: () => go("practice", { drill: resume.id }) },
-    { ...endless, title: "Endless practice", text: "Mixed spots that lean on what you miss most." },
-    learn,
-  ].filter(Boolean);
-  fill(el, head(act?.today ?? 0), lead(todo[0]), h("ul.hm-list", todo.slice(1).map(row)), act && fortnight(act));
+  const act = leaks?.activity(store.all("sessions"), day);
+  const cards = store.all("cards").filter((c) => c.due <= Date.now() && c.attempt?.c?.length === 2).sort((a, b) => a.due - b.due).slice(0, 3).map((c) => c.attempt.c);
+  const [first, ...rest] = up.list.map((x) => dress(x, (id) => id && drills?.DRILLS?.find((d) => d.id === id), cards));
+  if (first.id === "session" && first.session.state === "waiting" && up.focus) first.text += ` This week's focus, ${up.focus.name}, is among them.`;
+  // For a first visit the other ways in are named too, but only the check asks for attention.
+  const own = !act?.today && !Object.keys(act?.days || {}).length && { art: "paste", title: "Your own hands", text: "Paste hands from PokerStars or GGPoker and compare your play.", go: () => go("more", { page: "hands" }) };
+  const sign = going();
+  fill(el, head(up.session, act?.today ?? 0), lead(first), h("ul.hm-list", rest.slice(0, 3).map(row), own && row(own)),
+    sign && h("button.hm-going", { type: "button", onclick: () => go("progress") }, icon("progress"), h("span", { class: sign.tone }, sign.text), icon("next")),
+    act && Object.keys(act.days).length > 0 && fortnight(act));
 }
 
-export function show(el) {
+export function show(el, opt = {}) {
+  if (opt.check) return check(el);
   let on = true;
   const today = h("div.hm-plan");
   let timer;
-  const draw = () => plan(today, () => on).catch((e) => console.error(e));
+  let turn = 0;
+  const draw = (quick) => {
+    const mine = ++turn;
+    return plan(today, () => on && mine === turn, quick).catch((e) => console.error(e));
+  };
   const refresh = () => {
     clearTimeout(timer);
     timer = setTimeout(draw, 60);
   };
   const hand = liveHand(refresh);
   fill(el, h("div.hm.split", today, hand.el));
-  draw();
+  // The session leads whatever the plan says, so it can stand there while the plan is being read.
+  if (store.status.state !== "starting" && session().state !== "done") draw(true).then(() => on && draw());
+  else draw();
   const off = store.watch(refresh);
   return () => {
     on = false;
@@ -228,4 +234,12 @@ export function show(el) {
     off();
     hand.stop();
   };
+}
+
+/** The starting check takes the whole screen, then hands over to Home. */
+function check(el) {
+  let stop = null;
+  let gone = false;
+  import("./check.js").then((m) => !gone && (stop = m.startCheck(el, () => go("home"))));
+  return () => ((gone = true), stop?.());
 }

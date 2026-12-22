@@ -6,7 +6,8 @@ import { settings } from "./settings.js";
 import { analyse } from "./leaks.js";
 import { strayFigures } from "./tutor-check.js";
 import { nextPlan, outdated, planFacts, progress, soundPlan } from "./tutor-plan.js";
-import { topic } from "./tutor-topics.js";
+import { topic, topicOfSituation } from "./tutor-topics.js";
+import { goal, session } from "./next.js";
 import { startQuiz } from "./tutor-quiz.js";
 
 const DOC = "plan";
@@ -21,7 +22,10 @@ async function known() {
   const flops = await tree.libraryIndex().catch(() => []);
   const sessions = store.all("sessions");
   const now = Date.now();
-  return { sessions, analysis: analyse(sessions), lessons: store.get("meta", "lessons")?.done || {}, flops, now, due: store.all("cards").filter((c) => c.due <= now && c.attempt).length, drills: dr?.DRILLS ? new Set(dr.DRILLS.filter((d) => d.available !== false).map((d) => d.id)) : null };
+  const g = goal();
+  const about = topicOfSituation(g?.place);
+  const wish = about ? { topic: about.id, at: g.start || 0, name: g.name } : null;
+  return { wish, check: store.get("meta", "check") || null, sessions, analysis: analyse(sessions), lessons: store.get("meta", "lessons")?.done || {}, flops, now, due: store.all("cards").filter((c) => c.due <= now && c.attempt).length, drills: dr?.DRILLS ? new Set(dr.DRILLS.filter((d) => d.available !== false).map((d) => d.id)) : null };
 }
 /** The plan as it stands, made or changed when the results call for it. */
 export async function currentPlan(fresh = false) {
@@ -30,6 +34,14 @@ export async function currentPlan(fresh = false) {
   const reason = plan && !fresh && outdated(plan, x);
   if (!plan || fresh || reason) write((plan = nextPlan(plan, x, reason || "", fresh)));
   return { plan, p: progress(plan, x) };
+}
+
+/** Lead the player to a step of the plan. */
+export function openStep(s) {
+  // Looking at a spot leaves no result behind, so opening it is what counts.
+  const now = read();
+  if (s.kind === "study" && !s.done && now) write({ ...now, ticked: { ...now.ticked, study: Date.now() } });
+  s.kind === "quiz" ? startQuiz(s.topic) : go(...s.go);
 }
 
 /** Claude's wording, once, for a plan the player has just asked for. A plan the app made by itself keeps the app's words. */
@@ -69,11 +81,9 @@ export function planPart({ off }) {
       write({ ...now, ticked });
       draw();
     };
-    const open = (s) => {
-      // Looking at a spot leaves no result behind, so opening it is what counts.
-      if (s.kind === "study" && !s.done) write({ ...read(), ticked: { ...read().ticked, study: Date.now() } });
-      s.kind === "quiz" ? startQuiz(s.topic) : go(...s.go);
-    };
+    // What comes first is decided in next.js: today's session, then the first open step.
+    const today = session();
+    const up = p.steps.find((s) => !s.done);
     const talk = async () => {
       const { Chat, open: show } = await import("./tutor.js");
       const c = new Chat({ kind: "topic", title: `This week: ${plan.title}`, facts: planFacts(plan, p) });
@@ -83,9 +93,10 @@ export function planPart({ off }) {
     fill(box,
       h("div.tm-plan-top", h("div", h("h3", `This week: ${topic(plan.topic).name}`), h("small.soft", `Made ${ago(plan.made)}`)), h("span.num.tm-count", `${p.done} of ${p.of}`)),
       plan.note && h("p.tm-note", { role: "status" }, plan.note), why,
-      h("ol.tm-steps", p.steps.map((s) => h("li", { class: s.done ? "done" : "" },
+      today.state !== "done" && !all && h("button.tm-first", { type: "button", onclick: () => go("practice", { mode: "daily" }) }, h("span", h("b", today.state === "begun" ? "First, carry on with today's session" : "First, today's session"), h("span.soft", `${today.left} spots, some of them on this`)), icon("next")),
+      h("ol.tm-steps", p.steps.map((s) => h("li", { class: s.done ? "done" : s === up ? "up" : "" },
         h("button.tm-tick", { type: "button", role: "checkbox", "aria-checked": String(s.done), "aria-label": s.text, disabled: s.done && !plan.ticked[s.id], onclick: () => tick(s) }, h("i", s.done && icon("check"))),
-        h("button.tm-step", { type: "button", onclick: () => open(s) }, h("b", s.text), h("span.soft", s.sub)),
+        h("button.tm-step", { type: "button", onclick: () => openStep(s) }, h("b", s.text), h("span.soft", s.sub)),
         s.goal > 1 && !s.done && h("span.num.soft.tm-n", `${s.n}/${s.goal}`)))),
       plan.base && p.now && h("p.soft.num", `Score on this: ${plan.base.score} before, ${p.now.score} since, over ${p.now.n} answers.`),
       all && h("p", "All steps done."),

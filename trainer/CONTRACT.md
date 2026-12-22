@@ -61,6 +61,11 @@ Money is in big blinds. Preflop lines are arrays from the first player to act: `
 * `go("practice", {mode})`: `"daily"` (today's session), `"ranges"` (questions about whole ranges), `"endless"`, `"review"`, `"hand"`.
 * `js/flop-pool.js` (practice): flops solved on this device for any seats and stacks, kept in IndexedDB `pokey-flops` (at most 48, dropped when the preflop
   ranges change). Ids look like `f:f-f-f-r2.5-f-c:100:Kd8c5h` (actions before the flop, stack, board) and stand where a library id stands in an answer's `k`.
+* `js/next.js` decides what comes first, for every screen: starting check, today's session, the plan's next step, the course, endless.
+  Home, Practice, Learn, Tutor and Progress ask it (`nextUp`, `session`, `focus`, `nextLesson`, `going`) and never make an order of their own.
+  The week's `focus()` is in every session: `daily.plan(pr)` takes its drill as `pr.focus`.
+* `js/check.js` is the starting check, `go("home", {check: true})`. `meta/check`: `{level: 1 | 2 | 3, right, of, missed: [drill], when}` or `{skipped: true, when}`.
+  Its answers are not hands and count in no average; `drills.profile` uses the level for the first 15 answers and the missed drills for the first 40.
 * `js/daily.js` plans the daily session, `js/range-questions.js` makes and records the questions about ranges. Neither touches the page.
 * Practice settings: `simple` (answers without bet sizes), `playOn` (a flop decision continues to the turn and river).
 
@@ -121,7 +126,7 @@ Placeholder heights live in `HOLES` in tutor-show.js: change one with the matchi
 * `cards/<key+cards>`: spaced repetition of missed spots: `{attempt, box, due, seen}`.
 * `chats/<uid>`: `{title, facts, turns: [{role, text}], attempt?, hand?, variants?, solved?}`. `hand` as in `js/hand.js`; `solved` is a summary for reading, not for grading.
 * `meta/settings`, `meta/profile`, `meta/report-<uid>` (`{text, start, hands}`), `meta/lessons` (`{done: {id: time}, right, step, mastery: {id: {at, right, of}}}`; `done` is read, `mastery` is proved), `meta/drill-<uid>` (`{kind:"drill", spec, created, by}`),
-  `meta/goal` (`{id, name, start, from, unit, at}`, one situation the player chose in Progress), `meta/review` (`{done: [key]}`, costly hands marked as understood); the setting `weekDays` (default 3),
+  `meta/goal` (`{situation, name, start, from, unit, place}`, one situation the player chose in Progress; read it with `next.goal()`. The store overwrites `at` and drops `id`, so no document may use those names), `meta/review` (`{done: [key]}`, costly hands marked as understood); the setting `weekDays` (default 3),
   `meta/coach-notes` (`{kind, list: [{id, t, text, drill}]}`, at most 12, the player can delete them), `meta/coach-answers` (`{kind, list: [{k, t, n}]}`, the last 40 explanations).
 * `chats/<uid>`: `{title, facts, turns: [{role, text, shown?}], attempt?, place?}`.
 * `meta/settings`, `meta/profile`, `meta/report-<uid>` (`{text, start, hands}`), `meta/lessons` (`{done: {id: time}}`), `meta/drill-<uid>` (`{kind:"drill", spec, created, by}`).
@@ -191,3 +196,13 @@ without Claude), `lines(chat)` (memory for the first message), `after(chat)`, `c
 
 Tests: `test/tutor/more.test.mjs`, `test/tutor/situations.test.mjs` (44 teaching situations; `situations.mjs --prompts DIR` and
 `--answers DIR` check real answers), `test/tutor/more.cjs` (browser).
+
+## Play against bots
+
+* `js/playbot.js` holds the words of the table as pure functions: `told(h)` (every action), `since(h, hero)`, `outcome(h, hero, name)`, and `worthALook`, `entered`, `lifetime`.
+* A play session's `play` note is `{n, kind, hands, won, evLost, ungraded, sq}`. `sq` (sum of squared results, bb) is missing in older ones; `lifetime` then assumes 9 bb a hand.
+* `cfg.speed` is `relaxed`, `normal` or `quick`. It changes pauses only, never the solver's thinking time.
+
+## Artwork
+
+* Every picture on the table's cloth takes its colours from the `:is(.felt, ...)` list in `app.css` (`--cloth*`, `--onfelt`) and from `--art-*` (edge, dim, seat, line, alt). Add a new surface to that list; do not colour it by hand.

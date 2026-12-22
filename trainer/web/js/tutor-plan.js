@@ -33,9 +33,10 @@ const LOOK = {
 
 /**
  * A plan. x: {analysis, sessions, lessons: {id: time}, flops: [index entries], due, drills: Set of drill ids that can be
- * played, now, avoid: topic id finished last}
+ * played, now, avoid: topic id finished last, wish: {topic, at, name} a goal the player set in Progress, check: the starting check
+ * (check.js), which stands in while there are few answers}
  */
-export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due = 0, drills = null, now = Date.now(), avoid = null }) {
+export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due = 0, drills = null, now = Date.now(), avoid = null, wish = null, check = null }) {
   const all = flatten(sessions);
   const can = (id) => !drills || drills.has(id);
   const about = (l) => topicOfDrill(l.drill) || topicOfSpot(l.focus && { s: l.focus.street, k: l.focus.key, p: l.focus.pos });
@@ -43,14 +44,25 @@ export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due 
   const pick = list.find((x) => x.t.id !== avoid) || list[0];
   let t = pick?.t;
   let why;
-  if (pick) why = `${pick.l.title}: ${pick.l.detail}`.replace(/\s+/g, " ");
+  const wished = wish && wish.topic !== avoid && topic(wish.topic)?.drills.some(can) ? topic(wish.topic) : null;
+  // Eight answers are a hint at most: enough to choose between lessons, not enough to skip the first ones for a beginner.
+  const hint = !pick && all.length < 30 && check?.level > 1 ? (check.missed || []).map(topicOfDrill).find((x) => x && x.id !== avoid && x.drills.some(can)) : null;
+  const same = wished && list.find((x) => x.t.id === wished.id);
+  if (wished) {
+    t = wished;
+    why = `You chose this as your goal in Progress${wish.name ? `: ${wish.name[0].toLowerCase()}${wish.name.slice(1)}` : ""}.${same ? ` ${same.l.title}: ${same.l.detail}` : ""}`.replace(/\s+/g, " ");
+  } else if (hint) {
+    t = hint;
+    why = `You missed a spot of this kind in the starting check. That is a hint, not proof, so the plan changes once your results say more.`;
+  } else if (pick) why = `${pick.l.title}: ${pick.l.detail}`.replace(/\s+/g, " ");
   else {
     // Nothing stands out: go on with the course.
     t = LESSONS.filter((l) => !lessons[l.id]).map((l) => topicOfLesson(l, can)).find((x) => x && x.id !== avoid) || topic("turn-barrel");
     if (!t.drills.some(can)) t = topic("opening");
     why = all.length < 30 ? `You have ${many(all.length, "answer")} so far, too few to show a habit. This week follows the course, and the plan changes once your results say more.` : "No habit stands out in your results, so this week goes on with the course.";
   }
-  const drill = pick && t.drills.includes(pick.l.drill) && can(pick.l.drill) ? pick.l.drill : t.drills.find(can);
+  const lead = wished ? same : pick;
+  const drill = lead && t.drills.includes(lead.l.drill) && can(lead.l.drill) ? lead.l.drill : t.drills.find(can);
   const steps = [];
   const le = lesson(t.lesson);
   if (le && (!lessons[le.id] || !pick)) {
@@ -71,7 +83,7 @@ export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due 
   if (due >= 3) steps.push({ id: "review", kind: "review", text: `Replay ${Math.min(due, 10)} missed hands`, sub: `${many(due, "hand")} you got wrong ${due === 1 ? "is" : "are"} due again`, goal: Math.min(due, 10), go: ["practice", { mode: "review" }] });
   const recent = mine.slice(-40);
   return {
-    topic: t.id, leak: pick?.l.id || null, weight: pick?.l.weight || 0, title: cap(t.name), why, made: now, answers: all.length,
+    topic: t.id, leak: lead?.l.id || null, weight: lead?.l.weight || 0, ...(wished && { wish: true }), title: cap(t.name), why, made: now, answers: all.length,
     base: recent.length >= 5 ? { score: Math.round(sum(recent.map((h) => h.score)) / recent.length), n: recent.length } : null, steps, ticked: {}, note: "", past: [], words: null,
   };
 }
@@ -105,6 +117,9 @@ export function outdated(plan, x) {
   const p = progress(plan, x);
   if (p.done === p.of) return null;
   if (now - plan.made > WEEK) return `A week has passed: ${p.done} of ${p.of} steps done last time.`;
+  if (x.wish?.at > plan.made && x.wish.topic !== plan.topic) return "You set a goal in Progress, so the plan follows it.";
+  if (x.check?.at > plan.made && x.check.level > 1 && !plan.leak && (a.hands || 0) < 30) return "Your starting check is in, so the plan follows it.";
+  if (plan.wish) return null; // the player's own choice stands until the week is over
   const since = (a.hands || 0) - (plan.answers || 0);
   if (since < 30) return null;
   if (!plan.leak) return a.leaks.length ? "Your results now show something to work on, so the plan has changed." : null;

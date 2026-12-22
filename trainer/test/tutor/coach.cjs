@@ -347,7 +347,7 @@ const claude = (opt) => {
     assert.ok(doc.hand && doc.variants.length === 1 && doc.solved.some((x) => x.state === "done"));
     assert.ok(JSON.stringify(doc).length < 20000);
     await p.reload();
-    await p.waitForSelector(".tfront .tf-row");
+    await p.waitForSelector(".tfront >> text=AKo in BTN");
     await p.click(".tfront >> text=AKo in BTN");
     await p.waitForSelector(".docked .say.you");
     assert.equal(await p.locator(".hs-versions button").count(), 2);

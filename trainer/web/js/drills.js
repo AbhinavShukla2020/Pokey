@@ -1027,8 +1027,11 @@ export function profile(sessions, found) {
     const l = all.filter((h) => h.d === id).slice(-150);
     scores[id] = Math.round(100 * (1 - sum(l.map((h) => h.lost)) / l.length));
   }
+  // Until there are answers enough, the starting check (check.js) says how hard to begin and what to lean on.
+  const began = store.get("meta", "check");
+  if (all.length < 40) for (const id of began?.missed || []) boost[id] = 0.5;
   for (const l of found?.leaks || []) if (l.drill) boost[l.drill] = Math.max(boost[l.drill] || 0, Math.min(1, l.weight / 6));
-  return { hands: all.length, score, level: last.length < 15 ? 1.6 : score < 72 ? 1 : score < 88 ? 2 : 3, drills: group((h) => h.d), pos: group((h) => h.p), street: group((h) => h.s), tend, boost, scores };
+  return { hands: all.length, score, level: last.length < 15 ? began?.level || 1.6 : score < 72 ? 1 : score < 88 ? 2 : 3, drills: group((h) => h.d), pos: group((h) => h.p), street: group((h) => h.s), tend, boost, scores };
 }
 /** Pick the next drill: how often it comes up and how big the pot is, times how much the player gets wrong. */
 export function choose(pr, recent = [], from = DRILLS) {

@@ -17,6 +17,8 @@
 --rail-hi:light-dark(#fff,#343c47);--rail:light-dark(#f4f6f9,#252b34);--rail-lo:light-dark(#d9dfe6,#181c22);--trim:light-dark(#c3ccd6,#46515e);
 --t-hi:light-dark(#e4f1f3,#17525d);--t:light-dark(#d3e6e9,#103f49);--t-lo:light-dark(#c0d9dd,#0a2b33);--t-ink:light-dark(#11161d,#f4f9fa);--t-soft:light-dark(#3c4b57,#b9cbcf);--t-line:light-dark(#0b485333,#ffffff24);
 --plate:light-dark(#fff,#121a22);--plate-ink:light-dark(#11161d,#f4f7fa);--plate-soft:light-dark(#56606d,#bdc8d3);--plate-out:light-dark(#ffffff8c,#0a1a2059);--me:light-dark(#11161d,#fff);--me-ink:light-dark(#fff,#11161d);--me-soft:light-dark(#c3ccd6,#56606d);
+/* drawings on the table's cloth: edge of a white card, a quiet shape, an empty chair, a line */
+--art-edge:light-dark(#0b485366,#0000);--art-dim:light-dark(#0b48532e,#ffffff40);--art-seat:light-dark(#0b485361,#0009);--art-line:light-dark(#0b4853,#f3f6f8);--art-alt:light-dark(#edf4f5,#dfe8ea);
 --felt:var(--cloth);--felt2:var(--cloth-lo);--onfelt:#f4f9fa;
 --face:#fff;--ss:#161a20;--sh:#cf2a24;--sd:#1d60c4;--sc:#13773c;--back:light-dark(#0b6d7a,#24303d);
 --r:14px;--r2:10px;--disp:"Sofia Sans Semi Condensed","Arial Narrow",system-ui,sans-serif;--body:"Sofia Sans",system-ui,sans-serif;--nav:64px;--side:404px;--safe:env(safe-area-inset-bottom,0px);
@@ -100,7 +102,7 @@ kbd{font:600 12px/1.3 var(--body);border:1px solid currentColor;border-radius:5p
 .tt .lip{inset:calc(var(--rw) - 1px);background:var(--trim)}
 .tt .cloth{inset:var(--rw);background:radial-gradient(ellipse 62% 60% at 50% 48%,var(--cloth-hi),var(--cloth) 62%,var(--cloth-lo));box-shadow:inset 0 2px 12px light-dark(#0b485329,#00000038)}
 .tt .mark{inset:var(--mk);border:1px solid var(--t-mark,#ffffff24)}
-:is(.felt,.wk-felt,.qf-felt,.pg-table,.hm-art){--cloth-hi:var(--t-hi);--cloth:var(--t);--cloth-lo:var(--t-lo);--onfelt:var(--t-ink);--t-mark:var(--t-line)}
+:is(.felt,.wk-felt,.qf-felt,.pg-table,.hm-art,.pr-big,.mo-hands,.course-hero,.ln-prize,.ln-art,.qf-mix,.qf-art,.eq-felt,.baize,.ar,.ln-bolt,.tf-mark,.co-tip){--cloth-hi:var(--t-hi);--cloth:var(--t);--cloth-lo:var(--t-lo);--onfelt:var(--t-ink);--t-mark:var(--t-line)}
 .seat{position:absolute;transform:translate(-50%,-50%);display:grid;justify-items:center;z-index:1}
 .plate{display:grid;background:var(--plate);border-radius:8px;padding:.28em .78em .36em;text-align:center;font-size:var(--pl);line-height:1.15;min-width:4.4em;white-space:nowrap;color:var(--plate-ink);box-shadow:0 0 0 1px light-dark(#11161d14,#ffffff1f),0 4px 12px -4px light-dark(#11161d59,#0009)}
 .plate b{font-weight:700;font-size:1.07em}.plate span{color:var(--plate-soft)}
@@ -113,6 +115,8 @@ kbd{font:600 12px/1.3 var(--body);border:1px solid currentColor;border-radius:5p
 .mine{gap:0;margin-bottom:-4px}.mine .card{--w:var(--w2)}.mine .card:first-child{rotate:-3deg;margin-inline-end:-3px}.mine .card:last-child{rotate:3deg}
 .button{position:absolute;right:calc(var(--chip)*-.5);bottom:calc(var(--chip)*-.3);width:var(--chip);height:var(--chip);border-radius:50%;background:#fff;color:#11161d;font:800 calc(var(--chip)*.56)/var(--chip) var(--disp);text-align:center;box-shadow:0 0 0 1px #11161d33,0 3px 6px -1px #11161d80;z-index:3}
 .bet.me{background:var(--plate);border-radius:99px;padding:3px 11px 3px 6px}.seat.hero .button{right:calc(var(--chip)*-1.12);bottom:2px}.seat.left .button{right:auto;left:calc(var(--chip)*-.46)}.full .seat:not(.hero) .button{right:.3em;bottom:calc(var(--chip)*-.75)}.full .seat.left .button{right:auto;left:.3em}
+/* a phone: bets keep to the inside of their seat, however long the number is */
+@container (max-width:480px){.felt:not(.full,.many) .bet.right:not(.me){left:76%!important;transform:translate(-100%,-50%)}.felt:not(.full,.many) .bet.left:not(.me){left:24%!important;transform:translate(0,-50%)}}
 .bet{position:absolute;width:max-content;transform:translate(-50%,-50%);display:flex;gap:7px;align-items:center;font:700 clamp(17px,calc(var(--chip)*.86),32px)/1 var(--disp);z-index:1}
 .bet.top{top:max(24.5%,103px)!important}
 .pile{flex:none;position:relative;display:inline-block;width:var(--chip);height:calc(var(--chip)*.76 + (var(--n) - 1)*var(--chip)*.16)}
@@ -131,9 +135,9 @@ kbd{font:600 12px/1.3 var(--body);border:1px solid currentColor;border-radius:5p
 .full .theirs:has(.back){display:none}.full .seat:not(.hero) .plate{padding-inline:7px;min-width:0}.bet.high.left{left:25%!important}.bet.high.right{left:70%!important}.bet.low.right{left:69%!important}.full .bet.high.left{left:33%!important}.full .bet.high.right{left:67%!important}.full .bet.low.right{left:71.2%!important}.full .bet.high{top:12%!important}.full .bet.mid{top:50%!important}.full .bet.low{top:68%!important}}
 /* shorter still, under a long answer: the seat across keeps only its name, clear of the board */
 @container (max-height:215px){.seat.top .theirs:has(.back){display:none}.seat.top:not(.out) .plate{display:flex;gap:.4em;padding-block:1px 2px}.bet.top{left:62%!important;top:34%!important}.felt:has(.board .card) .bet.top{top:9%!important}.felt:has(.board .card) .bet.low.right{left:74%!important}.felt:has(.board .card) .bet.low.left{left:27%!important;top:64%!important}}
-@media(prefers-reduced-motion:no-preference){.deal:not(.still){display:inline-block;animation:deal .22s var(--ease) both;animation-delay:calc(var(--i)*45ms)}.deal{display:inline-block}@keyframes deal{from{opacity:0;transform:translateY(-26px) scale(1.06)}}
-.fresh .bet .pile{animation:put .24s var(--ease) both .08s}@keyframes put{from{opacity:0;transform:translateY(-12px)}}
-.land{animation:land .2s var(--ease) both}@keyframes land{from{opacity:0;transform:translateY(10px)}}}
+@media(prefers-reduced-motion:no-preference){.deal:not(.still){display:inline-block;animation:deal .18s var(--ease) both;animation-delay:calc(var(--i)*30ms)}.deal{display:inline-block}@keyframes deal{from{opacity:0;transform:translateY(-26px) scale(1.06)}}
+.fresh .bet .pile,.bet.fresh .pile{animation:put .16s var(--ease) both .04s}@keyframes put{from{opacity:0;transform:translateY(-12px)}}
+.land{animation:land .16s var(--ease) both}@keyframes land{from{opacity:0;transform:translateY(6px)}}}
 /* action buttons under the table */
 .acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px}
 .act{border:0;border-radius:12px;min-height:60px;padding:8px;color:#fff;font:700 18px/1.1 var(--body);cursor:pointer;background:var(--c);display:grid;place-content:center;justify-items:center;gap:2px;transition:transform .12s var(--ease),filter .12s}
@@ -143,7 +147,7 @@ kbd{font:600 12px/1.3 var(--body);border:1px solid currentColor;border-radius:5p
 .tell>i{position:absolute;inset:auto 8px 7px;height:6px;border-radius:3px;overflow:hidden;background:color-mix(in srgb,var(--c) 24%,var(--panel))}.tell>i::before{content:"";position:absolute;inset:0;border-radius:3px;background:light-dark(var(--c),color-mix(in srgb,var(--c) 62%,#fff));transform-origin:left;transform:scaleX(var(--f))}
 .tell b{font:700 25px/1.08 var(--body);letter-spacing:-.03em}.tell small{font-size:13px;line-height:1.25;font-weight:500;color:var(--soft)}.tell small.top{font-weight:700;color:var(--ink)}
 .tell.mine{box-shadow:0 0 0 2px var(--ink)}.tell em{position:absolute;top:-11px;left:50%;transform:translateX(-50%);font:700 13px/20px var(--body);padding:0 10px;border-radius:99px;background:var(--ink);color:var(--bg)}
-@media(prefers-reduced-motion:no-preference){.tell>i::before{animation:fillup .3s var(--ease) both .05s}@keyframes fillup{from{transform:scaleX(0)}}}
+@media(prefers-reduced-motion:no-preference){.tell>i::before{animation:fillup .18s var(--ease) both}@keyframes fillup{from{transform:scaleX(0)}}}
 /* rings: a drill's score, the day's goal */
 span.ring{--ring:52px;position:relative;display:inline-grid;place-items:center;width:var(--ring);height:var(--ring);flex:none;color:var(--ink)}
 .ring>svg{position:absolute;inset:0;width:100%;height:100%;rotate:-90deg}.ring>svg>circle{fill:none;stroke-width:4}.ring>svg>.ring-bg{stroke:var(--track);stroke-width:4}.ring>svg>.ring-on{stroke:currentColor;stroke-linecap:round;stroke-width:4}
@@ -165,10 +169,10 @@ span.ring b{font:700 calc(var(--ring)*.4)/1 var(--disp)!important;font-variant-n
 button.mixrow{cursor:pointer;min-height:44px}button.mixrow:hover{background:var(--tint)}.mixrow.chosen{background:var(--tint);font-weight:700}
 .mixbar{height:14px;border-radius:3px;background:var(--track);overflow:hidden}.mixbar i{display:block;height:100%;border-radius:3px}
 .mixpct{text-align:end;font:700 19px/1 var(--disp)}.mixev{text-align:end;color:var(--soft);font-size:15px;min-width:62px}.mixev.top{color:var(--ink);font-weight:700}
-@media(prefers-reduced-motion:no-preference){.land .mixbar i{transform-origin:left;animation:grow .25s var(--ease) both .06s}@keyframes grow{from{transform:scaleX(0)}}}
+@media(prefers-reduced-motion:no-preference){.land .mixbar i{transform-origin:left;animation:grow .18s var(--ease) both}@keyframes grow{from{transform:scaleX(0)}}}
 /* tutor text */
 .md{overflow-wrap:break-word}.md h4{margin:14px 0 6px}.md ul,.md ol{margin:0 0 .7em;padding-inline-start:1.3em}.md li{margin:.2em 0}.md table{border-collapse:collapse;font-size:14px}.md td,.md th{border-bottom:1px solid var(--line);padding:5px 10px;text-align:start}.md code{background:var(--tint);padding:1px 5px;border-radius:5px;font-size:.92em}
-#toast{position:fixed;left:50%;bottom:calc(var(--nav) + var(--safe) + 18px);transform:translate(-50%,20px);background:var(--key);color:var(--onkey);padding:11px 18px;border-radius:12px;box-shadow:var(--sh2);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:50;font-weight:600;max-width:90vw}
+#toast{position:fixed;left:50%;bottom:calc(var(--nav) + var(--safe) + 18px);transform:translate(-50%,20px);background:var(--key);color:var(--onkey);padding:11px 18px;border-radius:12px;box-shadow:var(--sh2);opacity:0;pointer-events:none;transition:opacity .16s,transform .16s;z-index:50;font-weight:600;max-width:90vw}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 /* waiting: a quiet line that moves, unless the screen shows its own progress or has something to say */
 .load:not(:has(.bar,button,h2,h3))::before{content:"";width:96px;height:4px;border-radius:2px;background:linear-gradient(90deg,var(--brand) 0 0) 0/34% 100% no-repeat,var(--track)}
