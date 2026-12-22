@@ -143,6 +143,36 @@ test("a copy goes out and comes back", async (t) => {
   assert.ok((await c.send({ do: "copyIn", text: same }))[0] >= 2);
 });
 
+test("adding a copy joins what both sides did, by the page's own rules", async (t) => {
+  const a = await open(t);
+  const set = `const s = await import("${at("store")}"); const x = (id, t, own) => ({ id, kind: own ? "own" : "explained", text: id, t, own });`;
+  await a.js(`${set}
+    s.put("meta", "lessons", { done: { odds: 5 }, mastery: { odds: { at: 5, right: 4, of: 4 } } });
+    s.put("meta", "quickfire", { best: { odds: { 1: 9, 2: 1 } } });
+    s.put("meta", "review", { done: ["r1"] });
+    s.put("meta", "coach-notes", { kind: "coach-notes", list: [{ id: "n1", t: 1, text: "one" }], dropped: { n2: 9 } });
+    s.put("meta", "tutor-memory", { kind: "tutor-memory", list: [x("e-1", 1), x("o-1", 2, true)], dropped: { "e-2": 9 }, past: {}, heard: { short: 2 } });
+    s.put("meta", "daily", { day: "2026-12-22", size: 4, todo: [{ id: 2 }, { id: 3 }, { id: 4 }], done: 1, right: 1, ticks: { a: { item: { id: 1 }, right: true } }, past: [] });
+    return 1`);
+  // A copy from the web version as it was in December 2026, with the older name for deleted sentences, and later throughout.
+  const late = Date.now() + 6e4;
+  const copy = { app: "pokey", saved: "", sessions: [], cards: [{ id: "dead", at: late, gone: true }], chats: [], meta: [
+    { id: "lessons", at: late, done: { fold: 6 }, mastery: { fold: { at: 6, right: 3, of: 4 } } },
+    { id: "quickfire", at: late, best: { odds: { 1: 3, 2: 8 } } },
+    { id: "review", at: late, done: ["r2"] },
+    { id: "coach-notes", at: late, kind: "coach-notes", list: [{ id: "n2", t: 3, text: "deleted on the phone" }, { id: "n3", t: 4, text: "three" }] },
+    { id: "tutor-memory", at: late, kind: "tutor-memory", list: [{ id: "e-2", kind: "explained", text: "e-2", t: 3 }, { id: "e-3", kind: "explained", text: "e-3", t: 4 }], gone: { "e-1": 8 }, heard: { short: 1 } },
+    { id: "daily", at: late, day: "2026-12-22", size: 4, todo: [{ id: 1 }, { id: 3 }, { id: 4 }], done: 1, right: 0, ticks: { b: { item: { id: 2 }, right: false } }, past: [{ day: "2026-12-21", done: 5, right: 4 }] },
+  ] };
+  assert.deepEqual(await a.send({ do: "copyIn", text: JSON.stringify(copy) }), [6, 1]);
+  assert.deepEqual(await a.send({ do: "copyIn", text: JSON.stringify(copy) }), [0, 7], "adding it again changes nothing");
+  await reload(a);
+  const v = await a.js(`${set} const g = (k) => s.get("meta", k); const ids = (k) => g(k).list.map((x) => x.id).sort().join();
+    return { done: Object.keys(g("lessons").done).sort().join(), proved: Object.keys(g("lessons").mastery).sort().join(), best: g("quickfire").best.odds, review: g("review").done.sort().join(), notes: ids("coach-notes"),
+      memory: ids("tutor-memory"), dropped: g("tutor-memory").dropped, old: "gone" in g("tutor-memory"), heard: g("tutor-memory").heard, day: [g("daily").done, g("daily").right, g("daily").todo.map((x) => x.id).join(), g("daily").past.length], dead: s.get("cards", "dead") ?? null };`);
+  assert.deepEqual(v, { done: "fold,odds", proved: "fold,odds", best: { 1: 9, 2: 8 }, review: "r1,r2", notes: "n1,n3", memory: "e-3,o-1", dropped: { "e-1": 8, "e-2": 9 }, old: false, heard: { short: 2 }, day: [2, 1, "3,4", 1], dead: null });
+});
+
 test("links open outside; a tap on an action is felt; the theme reaches the status bar", async (t) => {
   const a = await open(t);
   await a.js(`const l = document.createElement("a"); l.href = "https://example.com/a"; document.body.append(l); l.click(); const m = document.createElement("a"); m.href = "https://example.com/b"; m.target = "_blank"; document.body.append(m); m.click(); const b = document.createElement("button"); b.className = "act"; document.body.append(b); b.click(); pokeyApp.open(); return 1`);

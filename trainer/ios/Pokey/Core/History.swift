@@ -1,4 +1,5 @@
 import Foundation
+import JavaScriptCore
 import SQLite3
 
 /// Everything the page stores, as names and texts, in one file.
@@ -12,8 +13,11 @@ final class History {
     private var db: OpaquePointer?
     private static let copyText = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
     static let kinds = ["sessions", "cards", "chats", "meta"]
+    private let rules: URL
 
-    init(folder: URL) throws {
+    /// `rules` is the trainer's js/join.js: how two versions of one document become one.
+    init(folder: URL, rules: URL) throws {
+        self.rules = rules
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appendingPathComponent("history.sqlite")
         guard sqlite3_open(file.path, &db) == SQLITE_OK else { throw problem() }
@@ -91,12 +95,35 @@ final class History {
         return Data(("{\"app\":\"pokey\",\"saved\":\"\(saved)\"" + Self.kinds.map { ",\"\($0)\":[" + lists[$0]!.joined(separator: ",") + "]" }.joined() + "}").utf8)
     }
 
-    /// Adds what a copy holds. Whatever is newer here stays; nothing is deleted. All or nothing.
+    /// The page's own rules, so that a copy is added exactly as a second device would be. The file imports nothing, so it runs
+    /// by itself once its exports are plain names. Takes the name, the text here ("" for none) and the text that arrives, and
+    /// gives the text to keep, or null when the one here stays.
+    private func joiner() throws -> (String, String, String) throws -> String? {
+        let broken = Failure(words: "The rules for adding a copy could not be read. Nothing was changed.")
+        guard let js = JSContext(), let text = try? String(contentsOf: rules, encoding: .utf8) else { throw broken }
+        js.evaluateScript("(() => {\n" + text.replacingOccurrences(of: "\nexport ", with: "\n") + """
+        \nglobalThis.arrives = (k, here, there) => {
+            const mine = here ? mend(k, JSON.parse(here)) : null, doc = mend(k, JSON.parse(there));
+            const out = join(k, mine, doc) || (!mine || (doc.at || 0) > (mine.at || 0) ? doc : null);
+            return out && JSON.stringify(out);
+        };
+        })()
+        """)
+        guard js.exception == nil, let f = js.objectForKeyedSubscript("arrives"), !f.isUndefined else { throw broken }
+        return { name, here, there in
+            guard let v = f.call(withArguments: [name, here, there]), js.exception == nil else { throw broken }
+            return v.isNull ? nil : v.toString()
+        }
+    }
+
+    /// Adds what a copy holds. What both sides added to one document counts (join.js); else whatever is newer here stays, and
+    /// nothing is deleted. All or nothing.
     func copyIn(_ data: Data) throws -> (taken: Int, kept: Int) {
         guard let all = try? JSONSerialization.jsonObject(with: data) as? [String: Any], all["app"] as? String == "pokey", Self.kinds.contains(where: { all[$0] is [Any] }) else {
             throw Failure(words: "This is not a copy of Pokey data. It should start with {\"app\":\"pokey\".")
         }
         let side = side
+        let arrives = try joiner()
         var taken = 0, kept = 0
         try run("BEGIN IMMEDIATE")
         do {
@@ -105,10 +132,11 @@ final class History {
                     guard let id = doc.removeValue(forKey: "id") as? String, !id.isEmpty else { continue }
                     let at = (doc["at"] as? NSNumber)?.doubleValue ?? 0
                     let name = "pokey\(side):\(kind):\(id)", mark = "pokey-dirty\(side):\(kind)/\(id)"
-                    let mine = get(name).flatMap(Self.object).map { ($0["at"] as? NSNumber)?.doubleValue ?? 0 }
-                    let deleted = mine == nil ? Double(get(mark) ?? "") ?? 0 : 0
-                    if (mine ?? -1) >= at || deleted > max(at, 1) { kept += 1; continue }
-                    try set(name, String(decoding: JSONSerialization.data(withJSONObject: doc, options: [.sortedKeys, .withoutEscapingSlashes]), as: UTF8.self))
+                    let here = get(name).flatMap { Self.object($0) == nil ? nil : $0 }
+                    let deleted = here == nil ? Double(get(mark) ?? "") ?? 0 : 0
+                    let there = String(decoding: try JSONSerialization.data(withJSONObject: doc, options: [.sortedKeys, .withoutEscapingSlashes]), as: UTF8.self)
+                    guard doc["gone"] as? Bool != true, deleted <= max(at, 1), let new = try arrives("\(kind)/\(id)", here ?? "", there) else { kept += 1; continue }
+                    try set(name, new)
                     try set(mark, "1") // so that a server hears about it too
                     taken += 1
                 }

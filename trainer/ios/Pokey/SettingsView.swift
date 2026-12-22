@@ -62,7 +62,7 @@ struct SettingsView: View {
                 DispatchQueue.main.async { add(Data(texts.joined().utf8)) }
             }
         } header: { Text("Your history") } footer: {
-            Text("It is kept in this app and in your phone's backup. Deleting the app deletes it.\n\nAdding a copy keeps whatever is newer on this phone. To bring your history from the web version, open More there, choose Copy my data, and paste it here or save it as a text file first.")
+            Text("It is kept in this app and in your phone's backup. Deleting the app deletes it.\n\nAdding a copy deletes nothing. Of anything that is on both sides the newer version stays, and best runs, finished lessons, notes and today's session count from both. To bring your history from the web version, open More there, choose Copy my data, and paste it here or save it as a text file first.")
         }
     }
 
