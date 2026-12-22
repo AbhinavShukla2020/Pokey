@@ -6,13 +6,13 @@
 //! them and are never stored, so no seat can profit from another seat's cards.
 //!
 //! Before the flop the blueprint decides. After it: heads-up turns and rivers are solved exactly,
-//! range against range; flops and pots with three or more players by a sampling solver that plays
-//! the current street in full and later streets in a coarse form. Weak player types follow simple
+//! range against range; turns and rivers with three or more players by the bot's multiway solver; flops by a sampling
+//! solver that plays the current street in full and later streets in a coarse form. Weak player types follow simple
 //! rules on equity and price instead.
 
 use pokey_bot::abstraction::{eff_behind, menu, menu_for, nearest, phantom};
 use pokey_bot::blueprint::Blueprint;
-use pokey_bot::buckets::PERCENTILE;
+use pokey_bot::buckets::{Buckets, PERCENTILE};
 use pokey_bot::cards::*;
 use pokey_bot::clock::Instant;
 use pokey_bot::eval::{bit, eval, mask};
@@ -24,6 +24,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
+use crate::multi::Multi;
 use crate::{bb, cards, chips, num, range, round, Res};
 
 /// Share of play put down to noise when reading an action, so ranges never collapse.
@@ -163,18 +164,25 @@ struct Size {
     bet: &'static [f32],
     raises: u8,
     spr: f32,
+    /// A bet may be raised as long as fewer than this many players have called it, so that the first to face it
+    /// always can: a set that may only call goes wrong. The decision being asked about always has its raise.
+    callers: usize,
 }
 const SIZES: [Size; 4] = [
-    Size { bet: &[0.33, 0.75], raises: 2, spr: 1.5 },
-    Size { bet: &[0.5], raises: 2, spr: 1.5 },
-    Size { bet: &[0.5], raises: 1, spr: 1.0 },
-    Size { bet: &[0.6], raises: 1, spr: 0.0 },
+    Size { bet: &[0.33, 0.75], raises: 2, spr: 1.5, callers: 9 },
+    Size { bet: &[0.5], raises: 2, spr: 1.5, callers: 9 },
+    Size { bet: &[0.5], raises: 2, spr: 1.0, callers: 2 },
+    Size { bet: &[0.6], raises: 2, spr: 0.0, callers: 1 },
 ];
 
-fn options(s: &State, z: &Size) -> Vec<Action> {
+fn options(s: &State, z: &Size, asked: bool) -> Vec<Action> {
     let call = s.to_call();
     let mut v = if call > 0 { vec![Action::Fold, Action::Call] } else { vec![Action::Call] };
     if !s.can_raise() {
+        return v;
+    }
+    let callers = (0..s.n as usize).filter(|&q| q as u8 != s.agg && s.is_live(q) && s.bet[q] == s.cur_bet).count();
+    if s.raises > 0 && callers >= z.callers && !asked {
         return v;
     }
     let max = eff_behind(s).min(s.max_to());
@@ -200,7 +208,7 @@ fn options(s: &State, z: &Size) -> Vec<Action> {
 
 /// Options on streets after the one being solved: check, one bet, one raise, or all-in when close.
 fn simple(s: &State) -> Vec<Action> {
-    options(s, &Size { bet: &[0.66], raises: if s.live() > 2 { 1 } else { 2 }, spr: 0.8 })
+    options(s, &Size { bet: &[0.66], raises: if s.live() > 2 { 1 } else { 2 }, spr: 0.8, callers: 9 }, false)
 }
 
 fn matched(reg: &[f32], width: usize, na: usize, row: usize, out: &mut [f32]) {
@@ -246,7 +254,7 @@ impl Crowd {
         }
         let id = self.nodes.len();
         let player = s.to_act as usize;
-        let acts = options(s, z);
+        let acts = options(s, z, id == 0);
         let at = self.size;
         self.size += acts.len() * self.hands[player].len();
         self.nodes.push(Node { player, acts: acts.clone(), kids: vec![], at });
@@ -472,10 +480,45 @@ impl Crowd {
     }
 }
 
+/// Solve for exactly this long. `Multi::solve` alone would insist on 500 rounds, for which nobody at a table waits.
+pub fn in_time(m: &Multi, board: &[Card], limit: Duration, seed: u64) {
+    let t0 = Instant::now();
+    let bk = Buckets::near(board);
+    while t0.elapsed() < limit && m.iterations() < 30_000 {
+        let k = m.iterations();
+        m.solve(&bk, k + 16, limit, seed ^ (k as u64) << 20);
+    }
+}
+
+/// The sampler on its own, for `examples/crowdduel`, which sets it against the bot's solver.
+#[doc(hidden)]
+pub struct Sampler(Crowd, Mem);
+#[doc(hidden)]
+impl Sampler {
+    pub fn new(base: State, board: &[Card], ranges: &[Range], rake: Rake, limit: Duration) -> (Sampler, u32) {
+        let c = Crowd::new(base, board, ranges, rake).unwrap();
+        let mut m = Mem { regret: vec![0.0; c.size], avg: vec![0.0; c.size], later: HashMap::new(), rows: Rows::default(), rng: Rng::new(3) };
+        let k = c.solve(&mut m, limit, 64, u32::MAX);
+        (Sampler(c, m), k)
+    }
+    fn id(&self, path: &[usize]) -> usize {
+        path.iter().fold(0, |n, &i| if let Kid::Node(k) = self.0.nodes[n].kids[i] { k } else { panic!("path leaves the street") })
+    }
+    pub fn acts(&self, path: &[usize]) -> Vec<Action> {
+        self.0.nodes[self.id(path)].acts.clone()
+    }
+    pub fn strategy(&self, path: &[usize], combo: usize) -> Option<Vec<f32>> {
+        self.0.strategy(&self.1, self.id(path), combo)
+    }
+}
+
 /* ---------- a street that has been solved ---------- */
 
 enum Way {
     Exact(Box<Solver>, Vec<usize>),
+    /// Three or more players on a turn or river: the bot's own solver.
+    Multi(Box<Multi>, Vec<usize>),
+    /// Any other flop or crowd: rougher, and far quicker to have something.
     Crowd(Box<Crowd>, Box<Mem>, usize),
 }
 struct Sol {
@@ -500,12 +543,14 @@ impl Sol {
                     Act::To(x) => Action::RaiseTo(x),
                 })
                 .collect(),
+            Way::Multi(m, path) => m.at(path).acts.clone(),
             Way::Crowd(c, _, id) => c.nodes[*id].acts.clone(),
         }
     }
     fn strategy(&self, combo: usize) -> Option<Vec<f32>> {
         match &self.way {
             Way::Exact(s, path) => s.strategy(path, combo),
+            Way::Multi(m, path) => m.strategy(path, combo),
             Way::Crowd(c, m, id) => c.strategy(m, *id, combo),
         }
     }
@@ -523,6 +568,13 @@ impl Sol {
         match &mut self.way {
             Way::Exact(s, path) => {
                 let on = matches!(s.at(path).kids[i], pokey_bot::solver::Kid::Node(_));
+                if on {
+                    path.push(i);
+                }
+                on
+            }
+            Way::Multi(m, path) => {
+                let on = m.has(path, i);
                 if on {
                     path.push(i);
                 }
@@ -810,7 +862,7 @@ impl Table {
         }
         self.s.apply(a);
         // A pot that has become heads-up on the turn or river is worth an exact solution.
-        let crowd = matches!(self.sol, Some(Sol { way: Way::Crowd(..), .. }));
+        let crowd = matches!(self.sol, Some(Sol { way: Way::Crowd(..) | Way::Multi(..), .. }));
         if self.s.street != s.street || self.s.done || (crowd && self.s.live() == 2 && s.live() > 2) {
             self.sol = None;
         }
@@ -938,6 +990,14 @@ impl Table {
             }
         }
         let ranges: Vec<Range> = self.ranges.iter().map(|r| trim(r, 700)).collect();
+        if live.len() > 2 && s.street >= 2 {
+            if let Some(m) = Multi::new(*s, &self.board, &ranges, self.rake, &[]) {
+                in_time(&m, &self.board, limit, self.rng.next_u64());
+                let iters = m.iterations();
+                self.sol = Some(Sol { way: Way::Multi(Box::new(m), vec![]), eff: i32::MAX, iters, exploit: None });
+                return;
+            }
+        }
         if let Some(c) = Crowd::new(*s, &self.board, &ranges, self.rake) {
             let mut m = Mem { regret: vec![0.0; c.size], avg: vec![0.0; c.size], later: HashMap::new(), rows: Rows::default(), rng: Rng::new(self.rng.next_u64()) };
             let iters = c.solve(&mut m, limit, 64, 30_000);

@@ -12,11 +12,8 @@ const BB: &str = "22-66,A2s-A7s,K2s-K9s,Q2s-QTs,J2s-JTs,T2s+,92s+,82s+,72s+,62s+
 const CALL: &str = "22-JJ,A5s-AQs,K9s+,Q9s+,J9s+,T9s,98s,87s,76s,65s,AJo-AQo,KQo";
 const OPEN: &str = "22+,A2s+,K8s+,Q9s+,J9s+,T8s+,98s,87s,76s,65s,ATo+,KJo+,QJo";
 
-fn main() {
-    let a: Vec<String> = std::env::args().collect();
-    let board = parse_cards(&a[2]).unwrap();
-    let n: usize = a[3].parse().unwrap();
-    let limped = a[1] == "limped";
+pub fn spot(kind: &str, board: &[Card], n: usize) -> (State, Vec<Range>) {
+    let limped = kind == "limped";
     let mut s = State::new(&vec![10000; n]);
     if !limped {
         s.apply(Action::RaiseTo(250));
@@ -24,7 +21,15 @@ fn main() {
     while s.street < board.len() as u8 - 2 {
         s.apply(Action::Call);
     }
-    let ranges: Vec<Range> = (0..n).map(|p| parse_range(match (limped, p) { (true, 0) => SB, (true, 1) => BB, (true, _) => LIMP, (_, 2) => OPEN, _ => CALL }).unwrap()).collect();
+    let of = |p| match (limped, p) { (true, 0) => SB, (true, 1) => BB, (true, _) => LIMP, (_, 2) => OPEN, _ => CALL };
+    (s, (0..n).map(|p| parse_range(of(p)).unwrap()).collect())
+}
+
+fn main() {
+    let a: Vec<String> = std::env::args().collect();
+    let board = parse_cards(&a[2]).unwrap();
+    let n: usize = a[3].parse().unwrap();
+    let (s, ranges) = spot(&a[1], &board, n);
     let bk = Buckets::near(&board);
     let m = Multi::new(s, &board, &ranges, Rake::MICRO, &[]).unwrap();
     let hunt = a.get(5).map_or(20_000, |x| x.parse().unwrap());
