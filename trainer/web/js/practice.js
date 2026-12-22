@@ -1114,7 +1114,7 @@ function picker(el) {
     if (!words.length) {
       note.textContent = "";
       const rows = rowsOf(at);
-      return void fill(list, h("h3", at.name), rows.length > 0 && h("ul.pr-lines", rows), at.foot?.());
+      return void fill(list, h("h3.sr", at.name), rows.length > 0 && h("ul.pr-lines", rows), at.foot?.());
     }
     const fits = (...t) => words.every((w) => t.join(" ").toLowerCase().includes(w));
     const hits = groups.filter((g) => g.id !== "weak").flatMap((g) => [
