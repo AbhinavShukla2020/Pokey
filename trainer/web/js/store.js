@@ -153,6 +153,32 @@ export const watch = (f) => (watchers.add(f), () => watchers.delete(f));
 /** Always later than the version or deletion it replaces, even when that came from a device with a fast clock. */
 const nextTime = (kind, id) => Math.max(Date.now(), 1 + Math.max(data[kind].get(id)?.at || 0, buried.get(kind + "/" + id) || 0, +dirty.get(kind + "/" + id) || 0));
 
+/**
+ * Documents that only ever gain: what two devices added at the same time counts from both, whichever version is the later
+ * one. Each gives the newer version with what it lacks from the older one, or null when it lacks nothing.
+ */
+const JOIN = {
+  "meta/lessons"(a, b) {
+    const lacks = (k) => Object.keys(b[k] || {}).some((x) => !a[k]?.[x]);
+    if (!lacks("done") && !lacks("mastery")) return null;
+    return { ...b, ...a, done: { ...b.done, ...a.done }, ...((a.mastery || b.mastery) && { mastery: { ...b.mastery, ...a.mastery } }) };
+  },
+  "meta/quickfire"(a, b) {
+    const best = { ...a.best };
+    let more = false;
+    for (const [game, x] of Object.entries(b.best || {})) for (const [k, v] of Object.entries(x || {})) {
+      if (typeof v === "number" && v > (best[game]?.[k] || 0)) (best[game] = { ...best[game], [k]: v }), (more = true);
+    }
+    return more ? { ...a, best } : null;
+  },
+  "meta/review"(a, b) {
+    if (!Array.isArray(a.done) || !Array.isArray(b.done)) return null;
+    const old = b.done.filter((x) => !a.done.includes(x));
+    // The list has an end (progress.js). Past it the later version stands, or two devices would pass it back and forth.
+    return old.length && old.length + a.done.length <= 400 ? { ...a, done: [...old, ...a.done] } : null;
+  },
+};
+
 /** Take a document from the account if it is newer than ours. */
 function accept(kind, id, doc) {
   if (!data[kind] || !doc) return;
@@ -161,13 +187,10 @@ function accept(kind, id, doc) {
   const at = doc.at || 0;
   const waiting = dirty.get(k);
   if (!mine && +waiting > at) return; // we deleted it later
-  if (k === "meta/lessons" && mine && !doc.gone) {
-    // Lessons finished on two devices at once both count, whichever version is the later one.
-    const done = { ...doc.done, ...mine.done };
-    const mastery = { ...doc.mastery, ...mine.mastery };
-    const lacks = (d) => Object.keys(done).some((x) => !d.done?.[x]) || Object.keys(mastery).some((x) => !d.mastery?.[x]);
-    const newer = at > (mine.at || 0);
-    if (lacks(newer ? doc : mine)) return keep(kind, id, { ...doc, ...mine, done, ...(Object.keys(mastery).length && { mastery }), at: Math.max(mine.at || 0, at) + 1 });
+  if (JOIN[k] && mine && !doc.gone) {
+    const newer = at > (mine.at || 0) ? doc : mine;
+    const joined = JOIN[k](newer, newer === doc ? mine : doc);
+    if (joined) return keep(kind, id, { ...joined, at: Math.max(mine.at || 0, at) + 1 });
   }
   // Settings made before signing in carry time 1 (see PERSONAL); between two such, the account's stay.
   if (mine && (mine.at || 0) >= at && !(at === 1 && mine.at === 1)) {
