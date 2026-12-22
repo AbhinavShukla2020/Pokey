@@ -1,14 +1,15 @@
 // node --test "trainer/test/play/*.test.mjs"   Bots stay legal and honest; the player's decisions get sound grades.
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { deal, act, alive, legal, pot, publicLog, fromToken, shuffled, toChips, finalStacks } from "../../web/js/dealer.js";
 import * as bot from "../../web/js/playbot.js";
 import { NodeView, libraryIndex, openFlop } from "../../web/js/tree.js";
 import { parse, names, COMBOS } from "../../web/js/cards.js";
 import { load, seeded } from "./engine.mjs";
-import { install } from "../core/shim.mjs";
+import { install, stopWorkers } from "../core/shim.mjs";
 
 install();
+after(stopWorkers);
 
 const call = await load();
 const KINDS = ["balanced", "station", "nit", "maniac", "quick"];

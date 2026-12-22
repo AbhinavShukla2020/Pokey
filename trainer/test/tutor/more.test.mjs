@@ -150,7 +150,7 @@ test("look back: known costs first, preflop only fills up, one hand once", () =>
 });
 
 test("memory: habits of asking, struggles, and the player's own hand on it", () => {
-  let m = { list: [], gone: {}, heard: {} };
+  let m = { list: [], dropped: {}, heard: {} };
   m = M.heard(m, "too long, keep it short please", null, NOW);
   assert.match(m.list[0].text, /short answers/);
   m = M.heard(m, "go deeper", null, NOW + 1);
@@ -165,9 +165,9 @@ test("memory: habits of asking, struggles, and the player's own hand on it", () 
   assert.ok(M.memoryLines(m)[0].length < 900);
   m = { ...m, list: m.list.map((x) => (x.id === "e-turn-barrel" ? { ...x, text: "Mine", own: true } : x)) };
   assert.equal(M.explained(m, "turn-barrel", NOW + 5).list.find((x) => x.id === "e-turn-barrel").text, "Mine");
-  assert.equal(M.explained({ ...m, list: [], gone: { "e-turn-barrel": NOW } }, "turn-barrel", NOW + 5).list.length, 0, "deleted stays deleted");
+  assert.equal(M.explained({ ...m, list: [], dropped: { "e-turn-barrel": NOW } }, "turn-barrel", NOW + 5).list.length, 0, "deleted stays deleted");
   assert.ok(!M.mastered(m, "turn-barrel").list.some((x) => x.id === "s-turn-barrel"));
-  assert.deepEqual(M.memoryLines({ list: [], gone: {}, heard: {} }), []);
+  assert.deepEqual(M.memoryLines({ list: [], dropped: {}, heard: {} }), []);
 });
 
 test("compare: other lines, distance and the clearest difference", () => {

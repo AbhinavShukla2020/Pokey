@@ -68,6 +68,7 @@ async function route() {
     console.error(e);
   }
   leave = null;
+  document.querySelectorAll("dialog[open]").forEach((d) => d.close()); // the back button leaves a dialog too, with its screen
   const tab = SCREENS[name][2] || name;
   document.querySelectorAll("#rail nav a").forEach((a) => {
     a.hash === "#" + tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");

@@ -1,5 +1,6 @@
 // Practice: pick a drill, then answer spot after spot with the solver's view of each choice.
 import { h, fill, bb, day, pct, signed, sum, toast, uid } from "./util.js";
+import { without } from "./join.js";
 import { CLASS, classOf, className } from "./cards.js";
 import { GRADES, SEATS, STREETS, actColor, actSay, attempt, byKind, counts, doubtful, grade, isAggro, mainOf, margin, markOf as gradeMark, preflopMix, price, toneOf as tone } from "./model.js";
 import { card, pokerTable as tableOf, tableTop, toldActs } from "./table.js";
@@ -547,7 +548,7 @@ function today() {
   const due = dueCards(found).filter((c) => !isWide(c.attempt));
   const { todo, why } = planDay({ ...profile(sessions, found), focus: focus()?.drill }, due, DRILLS, ALIKE);
   const past = [...(was?.past || []), ...(was?.done ? [{ day: was.day, done: was.done, right: was.right, work: was.work?.drill }] : [])].slice(-60);
-  return { kind: "daily", day: day(), size: todo.length, todo, done: 0, right: 0, why, repeats: todo.filter((x) => x.t === "card").length, past };
+  return { kind: "daily", day: day(), size: todo.length, todo, done: 0, right: 0, ticks: {}, why, repeats: todo.filter((x) => x.t === "card").length, past };
 }
 /** The plan a session was begun with. One that goes on past midnight still belongs to the day it began. */
 const planFor = (date) => {
@@ -557,9 +558,8 @@ const planFor = (date) => {
 function tickOff(item, right, date) {
   const t = planFor(date);
   if (!t) return;
-  const i = t.todo.findIndex((x) => JSON.stringify(x) === JSON.stringify(item));
-  const todo = t.todo.filter((_, j) => j !== (i < 0 ? 0 : i));
-  store.put("meta", "daily", { ...t, todo, done: t.done + 1, right: t.right + (right ? 1 : 0) });
+  // Each answer is kept by itself, so that a session shared between two devices counts them all (join.js).
+  store.put("meta", "daily", { ...t, todo: without(t.todo, item), ticks: { ...t.ticks, [uid()]: { item, right: !!right } }, done: t.done + 1, right: t.right + (right ? 1 : 0) });
 }
 function startDaily(el, exit) {
   const t = today();
@@ -918,8 +918,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     const names = SEATS[6];
     const final = base && { ...base, board: s.board, pot: s.pot, street: s.board.length - 2, toCall: 0, seats: base.seats.map((q, i) => ({ ...q, bet: 0, stack: entry.seats.includes(i) ? s.stacks[entry.seats.indexOf(i)] : q.stack })) };
     const who = names[s.seat];
-    const line = s.over === "fold" ? (s.won ? `${who} folds. You win ${unit().say(s.pot)}.` : `You fold. ${who} had this:`) : s.won === 1 ? `You win ${unit().say(s.pot)} at showdown.` : s.won === 0 ? `${who} wins ${unit().say(s.pot)} at showdown.` : `Split pot, ${unit().say(s.pot / 2)} each.`;
-    fill(stage, h("div.pr-spot", h("b", line), h("span.soft.num", `${gain(s.net, 1)} for the hand`)), final && pokerTable(final, { reveal: { [s.seat]: s.villain } }));
+    const line = s.over === "fold" ? (s.won ? `${who} folds. You win ${unit().say(s.pot - s.rake)}.` : `You fold. ${who} had this:`) : s.won === 1 ? `You win ${unit().say(s.pot - s.rake)} at showdown.` : s.won === 0 ? `${who} wins ${unit().say(s.pot - s.rake)} at showdown.` : `Split pot, ${unit().say((s.pot - s.rake) / 2)} each.`;
+    fill(stage, h("div.pr-spot", h("b", line), h("span.soft.num", `${gain(s.net, 1)} for the hand, after rake of ${unit().say(s.rake)}`)), final && pokerTable(final, { reveal: { [s.seat]: s.villain } }));
     const graded = mine.filter(judged);
     const lost = sum(graded.map((e) => e.g.loss || 0));
     const wrong = graded.filter((e) => e.g.score < 100);

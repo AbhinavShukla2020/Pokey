@@ -9,6 +9,14 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   p.setDefaultTimeout(90000);
   const errs = [];
   p.on("pageerror", (e) => errs.push(e.stack));
+  // With `slow` set, solves for grading take three seconds longer, whatever the machine.
+  await p.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (m, ...more) {
+      if (window.slow && m?.req?.do === "review") return void setTimeout(() => send.call(this, m, ...more), 3000);
+      return send.call(this, m, ...more);
+    };
+  });
   const table = () => p.evaluate(() => import("/js/store.js").then((m) => {
     const d = m.get("meta", "play");
     const g = JSON.parse(d.g);
@@ -68,11 +76,35 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.click(".handsbtn");
     await p.locator(".playsheet .playhands button").last().click();
     await p.click(".playreplay [aria-label=Forward]");
-    const notes = await p.evaluate(() => import("/js/store.js").then((m) => m.all("sessions").flatMap((s) => s.hands).filter((x) => x.d === "play").length));
+    const notes = await p.evaluate(() => Promise.all([import("/js/store.js"), import("/js/model.js")]).then(([m, q]) => m.all("sessions").flatMap((s) => s.hands).filter((x) => x.d === "play" && q.counts(x.g)).length));
     ok(notes === (await table()).stats.graded, "the history holds every graded decision");
     ok(!/still working/.test(await p.locator(".playreplay").innerText()), "nothing waits for ever");
     const after = await table();
     ok(after.sid !== cut.sid, "after a reload answers go into a session of their own");
+  }
+  // Get up while the last answers are still being worked out: they belong to the session all the same.
+  for (let i = 0; i < 3 && (await p.locator(".playsheet").count()); i++) await p.keyboard.press("Escape"), await p.waitForTimeout(500);
+  let left = null;
+  await p.evaluate(() => (window.slow = true));
+  for (let i = 0; i < 300 && !left; i++) {
+    await turn();
+    if (await next.count()) {
+      const t = await table();
+      if (t.streets.includes(3) && t.counted < t.mine) left = t;
+      else await p.waitForTimeout(400), await next.click();
+    } else await p.waitForTimeout(360), await passive();
+    await p.waitForTimeout(30);
+  }
+  ok(left, "another hand ends before its last answers are there");
+  if (left) {
+    await p.click(".playquit");
+    await p.locator(".playends button", { hasText: "Leave the table" }).click();
+    await p.waitForSelector(".playsit");
+    const want = left.stats.graded + left.stats.ungraded + left.mine - left.counted;
+    const of = () => p.evaluate(() => Promise.all([import("/js/store.js"), import("/js/model.js")]).then(([m, q]) => m.all("sessions").filter((s) => s.mode === "play").reduce((n, s) => n + s.hands.filter((x) => q.counts(x.g)).length + s.play.ungraded, 0)));
+    for (let i = 0; i < 90 && (await of()) < want; i++) await p.waitForTimeout(1000);
+    ok((await of()) === want, `answers that come after leaving are kept (${await of()} of ${want})`);
+    ok(!(await p.evaluate(() => import("/js/store.js").then((m) => m.get("meta", "play")))), "and the table stays left");
   }
   ok(!errs.length, "no errors" + errs.join("\n"));
   await b.close();

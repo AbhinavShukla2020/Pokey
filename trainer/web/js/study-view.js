@@ -134,7 +134,7 @@ export function filterChips(f, v, change) {
     [["hi", "Higher"], ["lo", "Lower"]].map(([p, t]) => f[p].length > 0 && off(`${t} card ${f[p].map((s) => SUIT_NAMES[s][1]).join("")}`, { [p]: [] })),
     f.act && v.acts?.[f.act.i] && off(`${actLabel(v.acts[f.act.i], { pot: v.pot })} ${pct(f.act.min)}+`, { act: null }),
     f.ev && off(`EV ${f.ev[0] ?? "any"} to ${f.ev[1] ?? "any"}`, { ev: null }),
-    f.eq && off(BUCKETS.find((b) => b[1] === f.eq[0])?.[2] ?? "Equity", { eq: null }),
+    f.eq && off(BUCKETS.find((b) => b[1] === f.eq[0] && b[3] === f.eq[1])?.[2] ?? (f.eq[1] > 1 ? `${pct(f.eq[0])} equity or more` : `Equity ${pct(Math.max(0, f.eq[0]))} to ${pct(f.eq[1])}`), { eq: null }),
     h("button.fchip.all", { type: "button", onclick: () => change(noFilter()) }, "Clear"));
 }
 
@@ -282,9 +282,17 @@ export function kindsPanel({ v, p, names, others, eq, filter, refilter }) {
 
 /** Hands by their equity against the other range: [name, from, words, to]. */
 export const BUCKETS = [["Best hands", 0.75, "75% equity or more", 1.01], ["Good hands", 0.5, "50 to 75%", 0.75], ["Weak hands", 0.33, "33 to 50%", 0.5], ["Very weak hands", -0.01, "under 33%", 0.33]];
-/** How much of both ranges is strong, how much weak, and how the player to act plays each. Rows filter the chart. */
-export function bucketsPanel({ v, p, names, eq, filter, refilter }) {
-  const both = [0, 1].map((q) => BUCKETS.map(([, from, , to]) => {
+/** The same against several players, where a fair share is less than half: twice that is strong, half of it weak. */
+export function bucketsFor(n) {
+  if (n < 3) return BUCKETS;
+  const f = 1 / n;
+  return [["Best hands", 2 * f, `${pct(2 * f)} equity or more`, 1.01], ["Good hands", f, `${pct(f)} to ${pct(2 * f)}`, 2 * f], ["Weak hands", f / 2, `${pct(f / 2)} to ${pct(f)}`, f], ["Very weak hands", -0.01, `under ${pct(f / 2)}`, f / 2]];
+}
+/** How much of the ranges is strong, how much weak, and how the player to act plays each. Rows filter the chart. who: the players shown. */
+export function bucketsPanel({ v, p, names, eq, filter, refilter, who = [0, 1] }) {
+  const list = bucketsFor(who.length);
+  const many = who.length > 2;
+  const both = who.map((q) => list.map(([, from, , to]) => {
     const o = { n: 0, freq: v.acts.map(() => 0), known: 0 };
     for (const [c, e] of eq.by[q]) {
       if (e < from || e >= to) continue;
@@ -296,12 +304,12 @@ export function bucketsPanel({ v, p, names, eq, filter, refilter }) {
     return o;
   }));
   const tot = both.map((l) => sum(l.map((x) => x.n)) || 1);
-  return h("div.buckets", h("h3", "Strong and weak hands"), h("div.bk-head.soft.num", h("span", "Equity"), h("b", names[0]), h("b", names[1]), h("span", `How ${names[v.player]} plays them`)),
-    BUCKETS.map(([name, from, words, to], i) => {
+  return h("div.buckets", { class: many ? "many" : "", style: { "--n": who.length } }, h("h3", "Strong and weak hands"), many && h("p.soft.small", `A fair share for ${who.length} players is ${pct(1 / who.length)}. The bars show how ${names[v.player]} plays the hands.`), h("div.bk-head.soft.num", h("span", "Equity"), who.map((q) => h("b", names[q])), !many && h("span", `How ${names[v.player]} plays them`)),
+    list.map(([name, from, words, to], i) => {
       const on = filter.eq?.[0] === from;
-      const mine = both[v.player][i];
+      const mine = both[who.indexOf(v.player)][i];
       return h("button.bk", { type: "button", "aria-pressed": String(on), onclick: () => refilter({ ...filter, eq: on ? null : [from, to] }) },
-        h("span", h("b", name), h("small.soft", words)), both.map((l, q) => h("b.num", { class: q === p ? "" : "soft" }, share(l[i].n / tot[q]))),
+        h("span", h("b", name), h("small.soft", words)), both.map((l, j) => h("b.num", { class: who[j] === p ? "" : "soft" }, share(l[i].n / tot[j]))),
         mine.known > 0 ? mixLine(mine.freq.map((x) => x / mine.known), v.acts, v.pot) : h("span"));
     }));
 }
