@@ -226,9 +226,13 @@ export function gradeFlop(g, x, w, m, NodeView) {
   const v = at.v;
   const h = v.at(combo(...x.d.hero.cards.map((c) => swap(c, m.map))));
   if (!h) return none(x, "The solver never gets to this flop with your hand.");
-  const hands = new Map([...v.hands].map(([c, y]) => [combo(swap(COMBOS[c][0], m.back), swap(COMBOS[c][1], m.back)), y]));
-  const view = new NodeView({ ...v, board: x.d.board, reach: v.reach.map((r) => turned(r, m)), hands });
-  const d = { ...x.d, kind: "postflop", drill: "play", key: `play-${m.entry.id}|${at.steps.join(".")}`, acts: v.acts, freq: h.freq, ev: h.ev, view };
+  // The stored pot may be a little smaller or larger than the real one: bets and values are told in the real money.
+  const real = (y) => Math.round(y * w.scale * 100) / 100;
+  const most = Math.min(...m.seats.map((p) => x.d.seats[p].stack + x.d.seats[p].bet));
+  const acts = v.acts.map((a) => (a.to === undefined ? a : { ...a, to: a.allin ? most : real(a.to) }));
+  const hands = new Map([...v.hands].map(([c, y]) => [combo(swap(COMBOS[c][0], m.back), swap(COMBOS[c][1], m.back)), { ...y, ev: y.ev.map(real) }]));
+  const view = new NodeView({ ...v, acts, pot: real(v.pot), stacks: v.stacks.map(real), bets: v.bets.map(real), board: x.d.board, reach: v.reach.map((r) => turned(r, m)), hands });
+  const d = { ...x.d, kind: "postflop", drill: "play", key: `play-${m.entry.id}|${at.steps.join(".")}`, acts, freq: h.freq, ev: h.ev.map(real), view };
   return graded(x, d, at.i);
 }
 

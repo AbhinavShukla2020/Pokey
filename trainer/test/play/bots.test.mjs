@@ -91,6 +91,22 @@ test("a stored flop is found in other suits, and grades and ranges come out in t
   bot.gradeFlop(g, x, w, m, NodeView);
   assert.equal(x.state, "graded");
   assert.deepEqual(x.d.freq, root.at(held).freq);
+  // The same flop after slightly bigger raises: bets and values are told in the money that was really bet.
+  const big = deal(Array(6).fill(10000), { deck: stacked(holes, [...flop, null, null]) });
+  for (const t of entry.line) act(big, fromToken(big, t.length > 1 ? "r" + parseFloat(t.slice(1)) * 1.1 : t));
+  const gb = table(big, entry.seats[0]);
+  const mb = bot.matchFlop(big, index);
+  const xb = bot.note(gb, "x");
+  act(big, "x");
+  act(big, "x");
+  bot.gradeFlop(gb, xb, await bot.walkFlop(big, mb, tree), mb, NodeView);
+  const k = xb.d.pot / root.pot;
+  assert.ok(k > 1.08 && k < 1.12);
+  xb.d.acts.forEach((q, i) => {
+    if (q.to && !q.allin) assert.ok(Math.abs(q.to / xb.d.pot - root.acts[i].to / root.pot) < 0.002);
+    if (q.allin) assert.ok(Math.abs(q.to - xb.d.seats[xb.d.hero.seat].stack) < 0.02);
+    assert.ok(Math.abs(xb.d.ev[i] - root.at(held).ev[i] * k) < 0.02);
+  });
   g.known = bot.libraryRanges(w, m);
   const sizes = Object.values(g.known).map((v) => v.length);
   assert.ok(sizes.every((s) => s > 20), String(sizes));
