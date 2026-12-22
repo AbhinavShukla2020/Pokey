@@ -81,7 +81,8 @@ async function contrast(s, ctx, cs) {
       const then = await wordsTo(s);
       for (const x of list) await tryOne({ flop: x.id, ...(then && { then }) }, x.id);
       // One solved flop for these seats says more than a bigger gap between other seats.
-      found.forEach((x) => near.some((y) => y.id === x.key) && (x.d += 0.15));
+      const kind = ix.find((x) => x.id === s.link?.id)?.pot_type;
+      found.forEach((x) => near.some((y) => y.id === x.key) && (x.d += near.find((y) => y.id === x.key).pot_type === kind ? 0.4 : 0.15));
     }
   }
   return found.sort((x, y) => y.d - x.d)[0]?.o || no("No other solved spot is close enough to compare this with yet.");
@@ -174,10 +175,10 @@ export async function compareCard(a, ctx, env) {
   const side = (x, i) => {
     const pot = x.post ? x.view.pot : undefined;
     const table = actTable(actsOf(x), pot);
-    table.row("All hands", mixOf(x));
-    if (hands[i]) table.row(at[i]?.label || hands[i], at[i]?.freq || null, { say: "not in range" });
+    table.row("All", mixOf(x));
+    if (hands[i]) table.row("Hand", at[i]?.freq || null, { say: "not in range" });
     const grid = !same && rangeBody(x, rangeOf(x, actorOf(x)), { group: at[i]?.cards ? { one: classOf(...at[i].cards), on: new Set([classOf(...at[i].cards)]) } : null })[0];
-    return h("div.tm-side", h("b", heads[i]), h("span.soft", x.post ? texture(x.board.slice(0, 3)).slice(0, 3).join(", ") : low(spotSub(x))), x.post && !same && cardRow(x.board, { small: true }), grid, table);
+    return h("div.tm-side", h("b", heads[i]), h("span.soft", x.post ? [/[^,]+$/.exec(x.title || "")?.[0].trim(), x.board.length > 3 ? spotSub(x) : texture(x.board).slice(0, 2).join(", ")].filter(Boolean).join(", ") : low(spotSub(x))), x.post && !same && cardRow(x.board, { small: true }), grid, table);
   };
   const rows = same ? [] : nums[0].map((x) => [x, nums[1].find((y) => y.id === x.id)]).filter(([, y]) => y);
   const does = (i) => {
@@ -185,12 +186,13 @@ export async function compareCard(a, ctx, env) {
     return k && Object.entries(k).sort((x, y) => y[1] - x[1])[0];
   };
   const [d0, d1] = [does(0), does(1)];
-  const verdict = d0 && d1 && (d0[0] === d1[0] ? `The solver mostly ${DOES[d0[0]]} in both, ${pct(d0[1])} and ${pct(d1[1])}.` : `The solver mostly ${DOES[d0[0]]} in the first (${pct(d0[1])}) and ${DOES[d1[0]]} in the second (${pct(d1[1])}).`);
+  const lead = same || !at[0] ? "The solver" : `With ${at[0].label}${at[1] && at[1].label !== at[0].label ? ` or ${at[1].label}` : ""} the solver`;
+  const verdict = d0 && d1 && (d0[0] === d1[0] ? `${lead} mostly ${DOES[d0[0]]} in both, ${pct(d0[1])} and ${pct(d1[1])}.` : `${lead} mostly ${DOES[d0[0]]} in the first (${pct(d0[1])}) and ${DOES[d1[0]]} in the second (${pct(d1[1])}).`);
   const line = diff ? `${diff.small ? "The measures are close; the largest gap is" : "What differs most is"} ${diff.text}.` : "";
   const made = two.map((x, i) => (at[i]?.cards && x.post ? read(at[i].cards, x.board).label : ""));
   return {
     say: `Two spots side by side. ${two.map((x, i) => `${["First", "Second"][i]}: ${label(x)}${x.post ? `, ${spotSub(x)}` : ""}; ${who[i]}'s whole range ${mixSay(x, mixOf(x))}${at[i]?.freq ? `; ${at[i].label}${made[i] ? ` (${made[i]})` : ""} ${mixSay(x, at[i].freq)}` : ""}${same ? "" : `; ${nums[i].map((n) => `${n.label.toLowerCase()} ${n.text}`).join("; ")}`}`).join(". ")}. ${line} The app only measured these gaps: call one a cause only with "probably".`,
-    el: frame("spots", { title: same ? "Two hands, same spot" : "Two spots compared", sub: verdict || (same ? spotTitle(s) : "Whole ranges"), study: await studyGo(o, env, at[1]?.cards && o.post ? combo(...at[1].cards) : undefined) },
+    el: frame("spots", { title: same ? "Two hands, same spot" : "Two spots compared", sub: spotTitle(s), study: await studyGo(o, env, at[1]?.cards && o.post ? combo(...at[1].cards) : undefined) },
       verdict && h("p.tm-line", verdict), h("div.tm-two", two.map(side)),
       rows.length > 0 && h("table.tm-diff.num", h("tbody", rows.map(([x, y]) => h("tr", { class: diff && x.id === diff.id && !diff.small ? "most" : "" }, h("th", { scope: "row" }, x.label), h("td", x.text), h("td", y.text))))),
       line && h("p.tm-line", line)),

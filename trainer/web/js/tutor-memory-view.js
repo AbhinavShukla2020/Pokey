@@ -1,5 +1,5 @@
 // The tutor's memory in the settings: every line it keeps about the player, to change, delete or add to.
-import { h, fill, day, toast } from "./util.js";
+import { h, fill, ago, toast } from "./util.js";
 import { setSetting } from "./settings.js";
 import { add, drop, edit, forgetAll, memory, remembers } from "./tutor-memory.js";
 import { dropNote, notes } from "./coach-notes.js";
@@ -18,7 +18,7 @@ export function memoryPart() {
       setTimeout(() => input.focus());
       return h("li", h("form.tm-edit", { onsubmit: (e) => (e.preventDefault(), done()) }, input, h("button.btn.small.main", { type: "submit" }, "Save"), h("button.btn.small.quiet", { type: "button", onclick: () => ((open = null), draw()) }, "Cancel")));
     }
-    return h("li", h("span", x.text, " ", h("small.soft", `${day(x.t)}${x.own && x.kind !== "own" ? ", changed by you" : ""}`)),
+    return h("li", h("span", x.text, " ", h("small.soft", `${ago(x.t)}${x.own && x.kind !== "own" ? ", changed by you" : ""}`)),
       x.edit !== false && h("button.btn.small.quiet", { type: "button", "aria-label": `Edit: ${x.text}`, onclick: () => ((open = x.id), draw()) }, "Edit"),
       h("button.btn.small.quiet", { type: "button", "aria-label": `Delete: ${x.text}`, onclick: () => (x.del ? x.del() : drop(x.id), draw()) }, "Delete"));
   };

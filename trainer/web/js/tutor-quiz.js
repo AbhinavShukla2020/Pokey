@@ -195,6 +195,7 @@ export async function quizCard(a, ctx, env) {
       if (g.score < 60) noteStruggle(id);
       else if (rounds(chat).slice(-3).filter((x) => x.right).length === 3) noteMastered(id);
     }
+    chat.upTo = box; // the verdict stays in view while the tutor writes below
     chat.tell(); // the buttons under the chat change
     prepare(id, rounds(chat));
     const { why } = await import("./why.js");
@@ -213,6 +214,7 @@ export async function quizCard(a, ctx, env) {
   const ask = () => fill(box, spotCard(at().q, { title: title(), onPick: pickAct, foot: h("p.tm-exact", exactWords(at().q)) }));
 
   const begin = async () => {
+    chat.upTo = null;
     fill(box, h("figure.tv.tm-card.is-quiz", h("div.tv-head", { role: "status" }, h("div.tv-names", h("b.tv-title", `Dealing a question on ${name}`), h("span.tv-sub", "A turn or river is solved first, which can take some seconds"))), h("div.tv-hole", { style: { height: "150px" } })));
     try {
       const x = await deal(id, others());

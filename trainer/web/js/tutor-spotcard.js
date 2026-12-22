@@ -61,7 +61,8 @@ export function costWords(q, i) {
   const g = gradeOf(q, i);
   if (g.loss === null) return `The solver does this ${q.fr[i] < 0.005 ? "almost never" : pct(q.fr[i]) + " of the time"}`;
   if (g.loss < 0.005) return "No value lost";
-  return g.score === 100 ? `Too close to matter: ${g.loss.toFixed(2)} bb` : `Costs ${g.loss.toFixed(2)} bb, ${pct(g.loss / q.pot, g.loss / q.pot < 0.1 ? 1 : 0)} of the pot`;
+  if (g.score === 100) return g.share < 0.005 ? `Too close to matter: ${g.loss.toFixed(2)} bb` : `The solver plays this too, ${pct(q.fr[i])} of the time. It is worth ${g.loss.toFixed(2)} bb less`;
+  return `Costs ${g.loss.toFixed(2)} bb, ${pct(g.loss / q.pot, g.loss / q.pot < 0.1 ? 1 : 0)} of the pot`;
 }
 /** Everything known about it in one line, for Claude. Without `i` the question is still open and nothing is given away. */
 export function spotSay(q, i) {

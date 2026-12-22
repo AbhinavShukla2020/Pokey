@@ -337,7 +337,12 @@ function build() {
     input.style.height = "auto";
     input.style.height = Math.min(input.scrollHeight + 2, 140) + "px";
   };
-  const down = (force) => (force || stick) && (log.scrollTop = log.scrollHeight);
+  const down = (force) => {
+    if (!force && !stick) return;
+    log.scrollTop = log.scrollHeight;
+    const over = chat?.upTo?.isConnected ? log.getBoundingClientRect().top + 12 - chat.upTo.getBoundingClientRect().top : 0; // an answered quiz card stays in view
+    if (over > 0) log.scrollTop -= over;
+  };
   log.addEventListener("scroll", () => (stick = log.scrollHeight - log.scrollTop - log.clientHeight < 60), { passive: true });
 
   function submit(text) {

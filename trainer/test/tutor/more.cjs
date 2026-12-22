@@ -80,6 +80,7 @@ const DATA = { "pokey:sessions:r1": run };
       await p.waitForSelector(".tm-why", { timeout: 15000 });
       await p.waitForFunction((n) => window.fakeLog.length === n + 1, before, { timeout: 15000 });
       await idle(p);
+      assert.ok(await p.evaluate(() => document.querySelector(".tm-card").getBoundingClientRect().top >= document.querySelector(".tlog").getBoundingClientRect().top - 2), "the verdict stays in view");
       await p.shot("quiz-told-" + tag);
       const said = await p.evaluate(() => window.fakeLog.at(-1).turns.at(-1).content);
       assert.match(said, /only the solver decides/);

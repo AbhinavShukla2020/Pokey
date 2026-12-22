@@ -1,5 +1,5 @@
 // The study plan on the Tutor screen: the focus, its steps with links, and what has been ticked off.
-import { h, fill, day } from "./util.js";
+import { h, fill, ago } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
@@ -45,7 +45,7 @@ async function word(plan, p, then) {
     const r = await ask([{ role: "user", content: `You are the tutor in a poker trainer. The app chose this week's study plan:\n${facts.map((f) => "- " + f).join("\n")}\n\nWrite two sentences to the player, at most 45 words: what goes wrong at the table and what to watch for while doing the steps. Plain words, "you", no greeting, no headings, no em dashes. Use no figure that is not above and promise no result. Do not list the steps; they are on screen.` }], { effort: "low" });
     noted(null);
     const text = String(r.text || "").replace(/\s*\u2014\s*/g, ", ").replace(/[*_#`]/g, "").replace(/\s+/g, " ").trim();
-    if (!text || r.truncated || text.length > 420 || strayFigures(text, facts).length) return;
+    if (!text || r.truncated || /^\s*([-*#]|\d+\.)\s/m.test(r.text) || text.length > 420 || strayFigures(text, facts).length) return;
     const now = read();
     if (now?.made !== plan.made) return;
     write({ ...now, words: text });
@@ -81,7 +81,7 @@ export function planPart({ off }) {
       c.send("Talk me through this week's plan. What should I watch for?", { effort: "low", lookups: false });
     };
     fill(box,
-      h("div.tm-plan-top", h("div", h("h3", `This week: ${topic(plan.topic).name}`), h("small.soft", `Since ${day(plan.made)}`)), h("span.num.tm-count", `${p.done} of ${p.of}`)),
+      h("div.tm-plan-top", h("div", h("h3", `This week: ${topic(plan.topic).name}`), h("small.soft", `Made ${ago(plan.made)}`)), h("span.num.tm-count", `${p.done} of ${p.of}`)),
       plan.note && h("p.tm-note", { role: "status" }, plan.note), why,
       h("ol.tm-steps", p.steps.map((s) => h("li", { class: s.done ? "done" : "" },
         h("button.tm-tick", { type: "button", role: "checkbox", "aria-checked": String(s.done), "aria-label": s.text, disabled: s.done && !plan.ticked[s.id], onclick: () => tick(s) }, h("i", s.done && icon("check"))),
