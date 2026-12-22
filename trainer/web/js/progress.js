@@ -416,7 +416,7 @@ export async function show(el) {
     const step = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2500].find((s) => s * 2 >= most) || most;
     return h("section", h("h2", "Practice days"),
       h("p.soft", `${count(days.filter((d) => d.v).length, "day")} of the last 28, ${count(sum(days.map((d) => d.v)), "hand")}.`),
-      chart({ type: "bars", points: days, max: step * 2, ticks: [0, step, step * 2], ends: [date(Date.now() - 27 * 864e5), "Today"], unit: "hands", mark: goal ? { v: goal, name: "Goal" } : null, label: `Hands practised on each of the last 28 days, ${sum(days.map((d) => d.v))} in all. Your daily goal is ${goal}. Use the arrow keys to read each day.` }),
+      chart({ type: "bars", points: days, max: step * 2, ticks: [0, step, step * 2], ends: [date(Date.now() - 27 * 864e5), "Today"], unit: "hands", high: WIDE() ? 236 : 176, mark: goal ? { v: goal, name: "Goal" } : null, label: `Hands practised on each of the last 28 days, ${sum(days.map((d) => d.v))} in all. Your daily goal is ${goal}. Use the arrow keys to read each day.` }),
       table(["Day", "Hands"], days.filter((d) => d.v).reverse().map((d) => [d.name, d.v])));
   }
 
