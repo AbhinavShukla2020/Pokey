@@ -142,7 +142,9 @@ impl Builder<'_> {
                     to.push(if (t - bet[o]) as f32 > 0.67 * left { max } else { t });
                 }
             }
-            if left <= self.sizes.allin_spr * after || s.raises >= self.sizes.max_raises {
+            // Past the raise cap a shove ends the raising war, unless it would be absurdly big.
+            let capped = s.raises >= self.sizes.max_raises;
+            if left <= self.sizes.allin_spr * after * if capped { 2.0 } else { 1.0 } {
                 to.push(max);
             }
             if let Some(&Act::To(x)) = depth.and_then(|d| self.line.get(d)) {

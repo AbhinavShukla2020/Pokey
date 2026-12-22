@@ -48,7 +48,29 @@ fn in_position(s: &State, q: u8) -> bool {
     s.to_act > q
 }
 
+/// The bot's own options.
 pub fn menu(s: &State) -> Menu {
+    menu_sized(s, false)
+}
+
+/// The options that contain a real action. Big opens belong to a separately trained line, so that
+/// an opponent's 4bb open is read as a sensible opening range rather than as a mistake.
+pub fn menu_for(s: &State, a: Action) -> Menu {
+    menu_sized(s, matches!(a, Action::RaiseTo(x) if is_big_open(s, x)))
+}
+
+fn is_big_open(s: &State, to: i32) -> bool {
+    s.street == 0 && s.raises == 0 && to - 100 * s.pf_limpers as i32 > 330
+}
+
+/// Open-limping is something others do. It is in the menu so it can be recognised and trained
+/// against, but it is never part of our own strategy, except from the small blind.
+pub fn phantom(s: &State, m: &Menu) -> Option<usize> {
+    let first_in = s.street == 0 && s.raises == 0 && s.pf_limpers == 0 && s.n > 2 && s.to_act > 1;
+    (first_in && m.n > 2).then(|| (0..m.n).find(|&i| m.abs[i] == Abs::Call).unwrap())
+}
+
+pub fn menu_sized(s: &State, big_open: bool) -> Menu {
     let mut m = Menu { n: 0, abs: [Abs::Fold; MAX_ACTS], act: [Action::Fold; MAX_ACTS] };
     let call = s.to_call();
     if call > 0 {
@@ -73,9 +95,10 @@ pub fn menu(s: &State) -> Menu {
                 let l = s.pf_limpers as i32;
                 let blind = s.to_act <= 1 && s.n > 2;
                 let std = if short { 210 } else if blind { 300 } else { 250 };
-                raise(&mut m, Abs::Small, std + l * if blind { 120 } else { 100 }, 0.4);
-                if !short {
+                if big_open && !short {
                     raise(&mut m, Abs::Large, 420 + l * 120, 0.4);
+                } else {
+                    raise(&mut m, Abs::Small, std + l * if blind { 120 } else { 100 }, 0.4);
                 }
             }
             1 => {
@@ -156,6 +179,8 @@ pub fn key(s: &State, m: &Menu) -> u64 {
         put(s.pf_role[p] as u64, 2);
         put(s.pf_limpers.min(2) as u64, 2);
         put(s.pf_callers.min(2) as u64, 2);
+        // Position on the last limper: a small blind limp and a button limp are different spots.
+        put((s.raises == 0 && s.pf_limpers > 0 && in_position(s, s.pf_last_limper)) as u64, 1);
         // Seats still to respond behind us, beyond what position already implies.
         let live = (0..s.n as usize).filter(|&q| s.is_live(q) && s.acted >> q & 1 == 0 && q != p).count();
         put(live.min(5) as u64, 3);
@@ -165,7 +190,8 @@ pub fn key(s: &State, m: &Menu) -> u64 {
         put(class(eff, &[2700.0, 6500.0, 14000.0]), 2);
     } else {
         let call = s.to_call() as f32;
-        let pot = s.pot() as f32;
+        // Leave out the part of a bet that we are too short to match.
+        let pot = (s.pot() - (s.cur_bet - s.max_to()).max(0)) as f32;
         put((s.live() - 2).min(2) as u64, 2);
         // Position: opponents still to act behind us in seat order.
         let behind = (p + 1..s.n as usize).filter(|&q| s.can_act(q)).count();
@@ -219,7 +245,7 @@ mod tests {
             let n = 2 + r.below(8);
             let mut s = State::new(&vec![[10000, 4000, 2000, 20000][it % 4]; n]);
             while !s.done {
-                let m = menu(&s);
+                let m = menu_sized(&s, it % 3 == 0);
                 assert!(m.n >= 1);
                 for &a in &m.act[..m.n] {
                     assert_eq!(s.legalize(a), a, "{s:?}");

@@ -101,9 +101,8 @@ pub struct Buckets {
 
 const CL: usize = 8;
 
-/// Preflop equity-ordered split of the 169 classes into 8 opponent clusters of similar size.
-fn opponent_clusters() -> [u8; NC] {
-    // Estimate each class's equity against a random hand by simulation.
+/// Share of all hands ranked below each of the 169 classes, by equity against a random hand.
+pub fn preflop_percentiles() -> [f32; 169] {
     let eq: Vec<f32> = (0..169usize)
         .into_par_iter()
         .map(|cl| {
@@ -124,12 +123,18 @@ fn opponent_clusters() -> [u8; NC] {
         .collect();
     let mut order: Vec<usize> = (0..169).collect();
     order.sort_by(|&a, &b| eq[a].total_cmp(&eq[b]));
-    let mut cl = [0u8; 169];
+    let mut out = [0.0; 169];
     let mut n = 0;
     for c in order {
-        cl[c] = (n * CL / NC) as u8;
+        out[c] = n as f32 / NC as f32;
         n += class_combos(c);
     }
+    out
+}
+
+/// Equity-ordered split of the 169 classes into 8 opponent clusters of similar size.
+fn opponent_clusters() -> [u8; NC] {
+    let cl = preflop_percentiles().map(|p| (p * CL as f32) as u8);
     let mut out = [0; NC];
     (0..NC).for_each(|i| out[i] = cl[CLASS[i] as usize]);
     out

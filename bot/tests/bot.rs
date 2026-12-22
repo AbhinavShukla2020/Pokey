@@ -98,3 +98,66 @@ fn river_extremes() {
     assert!(line("JhTh") < 0.001);
     assert!(line("4c3s") > 0.9);
 }
+
+/// Chance of folding when it is our turn after `acts`.
+fn fold_after(stacks: &[i32], hero: usize, hole: &str, acts: &[Action]) -> f32 {
+    let mut b = Bot::new(&BRAIN, quick(), 1);
+    b.new_hand(stacks, hero, cards(hole));
+    acts.iter().for_each(|&a| b.on_action(a));
+    b.decide().mix.iter().find(|x| x.0 == Action::Fold).map_or(0.0, |x| x.1)
+}
+
+/// Big hands never fold to huge opens or shoves, and junk does not call them.
+#[test]
+fn oversized_preflop_bets() {
+    let full = [10000; 6];
+    for size in [800, 1000, 2500, 10000] {
+        for hole in ["AhAd", "KhKd"] {
+            assert_eq!(fold_after(&full, 3, hole, &[Action::RaiseTo(size)]), 0.0, "{hole} {size}");
+        }
+        assert_eq!(fold_after(&full, 3, "Jh7d", &[Action::RaiseTo(size)]), 1.0, "{size}");
+    }
+}
+
+/// A short stack facing a shove can only win what it can match.
+#[test]
+fn short_stack_calls_are_priced_right() {
+    let stacks = [10000, 2000, 10000, 10000, 10000, 10000];
+    let acts = [Action::Fold, Action::Fold, Action::Fold, Action::RaiseTo(10000), Action::Fold];
+    assert_eq!(fold_after(&stacks, 1, "7h2d", &acts), 1.0);
+    assert_eq!(fold_after(&stacks, 1, "AhQd", &acts), 0.0);
+}
+
+/// Betting a size that was never solved must not wreck the re-solve when we get raised.
+#[test]
+fn own_odd_bet_size_survives_a_raise() {
+    let set = Settings { flop_time: Duration::from_millis(700), ..Default::default() };
+    let mut b = Bot::new(&BRAIN, set, 1);
+    b.new_hand(&[10000; 6], 5, cards("AhKd"));
+    [Action::Fold, Action::Fold, Action::Fold, Action::RaiseTo(250), Action::Fold, Action::Call].iter().for_each(|&a| b.on_action(a));
+    b.on_board(&parse_cards("Ks7h2d").unwrap());
+    b.on_action(Action::Call);
+    b.decide();
+    b.on_action(Action::RaiseTo(410));
+    b.on_action(Action::RaiseTo(1230));
+    let d = b.decide();
+    let p = |a: Action| d.mix.iter().find(|x| x.0 == a).map_or(0.0, |x| x.1);
+    assert!(p(Action::Fold) < 0.05, "{d:?}");
+}
+
+/// A villain who calls while the pot turns heads-up must have their range narrowed.
+#[test]
+fn closing_call_updates_the_range() {
+    let mut b = Bot::new(&BRAIN, quick(), 1);
+    b.new_hand(&[10000; 6], 5, cards("AhKd"));
+    [Action::Fold, Action::Fold, Action::Fold, Action::RaiseTo(250), Action::Call, Action::Call].iter().for_each(|&a| b.on_action(a));
+    b.on_board(&parse_cards("Ks7h2d").unwrap());
+    b.on_action(Action::Call);
+    b.on_action(Action::Call);
+    b.on_action(Action::RaiseTo(400));
+    let before = b.ranges[1].clone();
+    b.on_action(Action::Fold);
+    b.on_action(Action::Call);
+    assert_eq!(b.state.street, 2);
+    assert_ne!(before, b.ranges[1]);
+}

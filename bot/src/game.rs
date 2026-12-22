@@ -67,6 +67,7 @@ pub struct State {
     pub pf_prev_agg: u8,
     pub pf_role: [u8; MAXP],
     pub pf_limpers: u8,
+    pub pf_last_limper: u8,
     pub pf_callers: u8,
     /// Size of the first raise, and of the latest one relative to the bet it raised (x100).
     pub pf_open_to: i32,
@@ -99,6 +100,7 @@ impl State {
             pf_prev_agg: NONE,
             pf_role: [PF_NONE; MAXP],
             pf_limpers: 0,
+            pf_last_limper: NONE,
             pf_callers: 0,
             pf_open_to: 0,
             pf_ratio: 0,
@@ -157,10 +159,11 @@ impl State {
     pub fn min_to(&self) -> i32 {
         (self.cur_bet + self.min_raise).min(self.max_to())
     }
-    /// Whether a raise is possible: chips behind the call and somebody who could respond.
+    /// Whether a raise is possible: chips behind the call, somebody who could respond, and the
+    /// betting still open to us (an all-in for less than a full raise does not reopen it).
     pub fn can_raise(&self) -> bool {
         let p = self.to_act as usize;
-        self.max_to() > self.cur_bet && (0..self.n as usize).any(|q| q != p && self.can_act(q))
+        self.acted >> p & 1 == 0 && self.max_to() > self.cur_bet && (0..self.n as usize).any(|q| q != p && self.can_act(q))
     }
 
     /// Force an action into something legal.
@@ -182,6 +185,7 @@ impl State {
                 if self.street == 0 && self.cur_bet > self.bet[p] {
                     if self.raises == 0 {
                         self.pf_limpers += 1;
+                        self.pf_last_limper = p as u8;
                         self.pf_role[p] = PF_LIMP;
                     } else {
                         self.pf_callers += 1;
@@ -204,12 +208,15 @@ impl State {
                     self.pf_raises += 1;
                     self.pf_callers = 0;
                 }
+                let full = to - self.cur_bet >= self.min_raise || self.raises == 0;
                 self.min_raise = self.min_raise.max(to - self.cur_bet);
                 self.put(p, to - self.bet[p]);
                 self.cur_bet = to;
                 self.raises += 1;
                 self.agg = p as u8;
-                self.acted = 0;
+                if full {
+                    self.acted = 0;
+                }
             }
         }
         self.acted |= 1 << p;
@@ -360,6 +367,19 @@ mod tests {
         assert_eq!(s.to_act, 0); // big blind has the option
         s.apply(Call);
         assert_eq!((s.street, s.to_act), (1, 0));
+    }
+
+    #[test]
+    fn short_all_in_does_not_reopen() {
+        let mut s = State::new(&[10000, 10000, 700]);
+        s.apply(RaiseTo(200)); // button
+        s.apply(RaiseTo(500)); // small blind: a full raise of 300
+        s.apply(Call);
+        s.apply(RaiseTo(700)); // button all-in, only 200 more
+        assert_eq!((s.to_act, s.can_raise()), (0, false));
+        assert_eq!(s.legalize(RaiseTo(3000)), Call);
+        s.apply(Call);
+        assert!(!s.can_raise());
     }
 
     #[test]

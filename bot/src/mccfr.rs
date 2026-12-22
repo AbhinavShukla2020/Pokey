@@ -102,11 +102,23 @@ struct Walker<'a> {
     rng: Rng,
     deal: Deal,
     prune: bool,
+    /// Seats that open to about 4bb instead of 2.5bb this hand.
+    big: u16,
+    limps: &'a [bool; 169],
 }
 
 /// Opponents play a uniformly random action this often. Rare lines (limps, odd sizes) therefore
-/// still get trained, with the wide ranges such lines have in practice at low stakes.
-const TREMBLE: [f32; 4] = [0.03, 0.02, 0.02, 0.02];
+/// still get trained.
+const TREMBLE: [f32; 4] = [0.02, 0.02, 0.02, 0.02];
+/// How often an opponent holding a typical limping hand limps, and what such hands are: the middle
+/// of the deck by raw equity. This is what limped pots look like at low stakes.
+const LIMP: f32 = 0.12;
+
+/// Hands worth more than `lo` and less than `hi` of all hands by equity against a random hand.
+fn limping_hands(lo: f32, hi: f32) -> [bool; 169] {
+    let pct = crate::buckets::preflop_percentiles();
+    std::array::from_fn(|c| pct[c] > lo && pct[c] < hi)
+}
 
 #[inline]
 fn matching(r: &[AtomicU32], out: &mut [f32; MAX_ACTS]) {
@@ -130,7 +142,7 @@ impl Walker<'_> {
         if s.done {
             return s.payoffs(&self.deal.strength, self.rake)[p] / BB as f32;
         }
-        let m = menu(s);
+        let m = menu_sized(s, self.big >> s.to_act & 1 == 1);
         let who = s.to_act as usize;
         if m.n == 1 {
             let mut c = *s;
@@ -143,12 +155,22 @@ impl Walker<'_> {
         let reg = &st.regret[at..at + m.n];
         let mut sigma = [0.0; MAX_ACTS];
         matching(reg, &mut sigma);
+        let ghost = phantom(s, &m);
+        if let Some(g) = ghost {
+            sigma[g] = 0.0;
+            let sum: f32 = sigma.iter().sum();
+            if sum > 0.0 {
+                sigma.iter_mut().for_each(|x| *x /= sum);
+            } else {
+                sigma[0] = 1.0;
+            }
+        }
         if who == p {
             let mut v = [0.0; MAX_ACTS];
             let mut skip = [false; MAX_ACTS];
             let mut ev = 0.0;
             for a in 0..m.n {
-                if self.prune && m.abs[a] != Abs::Fold && get(&reg[a]) < -2000.0 {
+                if Some(a) == ghost || (self.prune && m.abs[a] != Abs::Fold && get(&reg[a]) < -2000.0) {
                     skip[a] = true;
                     continue;
                 }
@@ -169,7 +191,10 @@ impl Walker<'_> {
                     add(x, sigma[a]);
                 }
             }
-            let a = if self.rng.f32() < TREMBLE[s.street as usize] {
+            let limps = s.street == 0 && s.raises == 0 && s.to_call() > 0 && self.limps[self.deal.bucket[who][0] as usize];
+            let a = if limps && self.rng.f32() < LIMP {
+                1 // call
+            } else if self.rng.f32() < TREMBLE[s.street as usize] {
                 self.rng.below(m.n)
             } else {
                 self.rng.pick(&sigma[..m.n])
@@ -201,6 +226,7 @@ impl Walker<'_> {
                 (0..3).for_each(|s| self.deal.bucket[p][s + 1] = rows[s].get(a, b) as u8);
             }
             let root = State::new(&[depth * BB; 6][..n]);
+            self.big = (0..n).filter(|_| self.rng.below(4) == 0).fold(0, |m, p| m | 1 << p);
             for p in 0..n {
                 self.prune = self.rng.below(20) != 0;
                 self.walk(&root, p);
@@ -259,6 +285,7 @@ pub fn rfi(bp: &Blueprint) -> Vec<f32> {
 
 pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
     let st = Store::new(400_000_000);
+    let limps = limping_hands(0.35, 0.94);
     let t0 = Instant::now();
     let total = cfg.minutes * 60.0;
     // Discounted CFR in epochs: epoch e counts e^1.5 towards regrets and e^2 towards the average.
@@ -278,6 +305,8 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
                 rng: Rng::new(cfg.seed ^ ((e as u64) << 20) ^ j as u64),
                 deal: Deal { bucket: [[0; 4]; MAXP], strength: [0; MAXP] },
                 prune: false,
+                big: 0,
+                limps: &limps,
             };
             w.run(bk, per / (cfg.threads * 8));
         });

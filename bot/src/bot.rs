@@ -1,7 +1,7 @@
 //! The player. Follows a hand action by action, keeps a range for every seat, and decides:
 //! preflop and multiway pots from the blueprint, heads-up pots by solving the actual spot.
 
-use crate::abstraction::{menu, nearest};
+use crate::abstraction::{menu, menu_for, nearest};
 use crate::blueprint::Blueprint;
 use crate::buckets::Buckets;
 use crate::cards::*;
@@ -52,6 +52,14 @@ impl Sol {
             Sol::Exact(s) => &s.at(path).acts,
         }
     }
+    /// Whether child `i` of a node is another decision on this street.
+    fn has(&self, path: &[usize], i: usize) -> bool {
+        let n = match self {
+            Sol::Flop(s) => s.at(path),
+            Sol::Exact(s) => s.at(path),
+        };
+        matches!(n.kids[i], crate::solver::Kid::Node(_))
+    }
     fn strategy(&self, path: &[usize], c: usize) -> Option<Vec<f32>> {
         match self {
             Sol::Flop(s) => s.strategy(path, c),
@@ -65,6 +73,8 @@ struct Search {
     seats: [usize; 2],
     spot: Spot,
     line: Line,
+    /// Table state before each action of `line`.
+    before: Vec<State>,
     sol: Option<Sol>,
     /// Strategies we already acted on this street; re-solves must keep them fixed.
     played: Vec<(usize, Vec<Act>, Vec<Option<Vec<f32>>>)>,
@@ -154,6 +164,7 @@ impl<'a> Bot<'a> {
                     }
                 }
                 se.line.push(act);
+                se.before.push(s);
             }
             None => self.read_from_blueprint(&s, who, a),
         }
@@ -178,7 +189,7 @@ impl<'a> Bot<'a> {
 
     /// Bayes update of a seat's range from the blueprint's frequencies for the action it took.
     fn read_from_blueprint(&mut self, s: &State, who: usize, a: Action) {
-        let m = menu(s);
+        let m = menu_for(s, a);
         if m.n < 2 {
             return;
         }
@@ -217,10 +228,11 @@ impl<'a> Bot<'a> {
                 bets,
                 to_act: (s.to_act as usize == seats[1]) as usize,
                 raises: s.raises,
-                ranges: seats.map(|p| self.ranges[p].clone()),
+                ranges: seats.map(|p| trim(&self.ranges[p])),
                 rake: self.set.rake,
             },
             line: vec![],
+            before: vec![],
             sol: None,
             played: vec![],
         });
@@ -229,13 +241,24 @@ impl<'a> Bot<'a> {
     /// The street is over: carry the solved strategies forward into both ranges.
     fn close_search(&mut self) {
         let Some(se) = self.search.take() else { return };
-        let Some(sol) = &se.sol else { return };
+        let Some(sol) = &se.sol else {
+            // We never had to decide after the pot became heads-up, so nothing was solved.
+            for (s, a) in se.before.iter().zip(&se.line) {
+                let a = match *a {
+                    Act::Fold => Action::Fold,
+                    Act::Call => Action::Call,
+                    Act::To(x) => Action::RaiseTo(x),
+                };
+                self.read_from_blueprint(s, s.to_act as usize, a);
+            }
+            return;
+        };
         let mut path = vec![];
         let mut who = se.spot.to_act;
         for (k, a) in se.line.iter().enumerate() {
             let acts = sol.acts(&path);
-            // The villain's closing call is always in the tree; anything else we already re-solved.
-            let Some(i) = find(acts, a, se.eff()) else { return };
+            // Villain sizes were re-solved exactly; our own may differ a little from the tree's.
+            let Some(i) = closest(acts, a, se.eff()) else { return };
             let r = &mut self.ranges[se.seats[who]];
             for (c, w) in r.iter_mut().enumerate() {
                 if *w > 0.0 {
@@ -245,6 +268,9 @@ impl<'a> Bot<'a> {
             }
             who = 1 - who;
             if k + 1 < se.line.len() {
+                if !sol.has(&path, i) {
+                    return;
+                }
                 path.push(i);
             }
         }
@@ -271,7 +297,7 @@ impl<'a> Bot<'a> {
         let b = self.brain.bk.get(&self.board, self.cards[0], self.cards[1]);
         // Facing a size far beyond anything trained, price it properly instead.
         if s.street == 0 && s.raises > 0 && s.to_call() > 0 {
-            let odd = if s.raises == 1 { s.pf_open_to > 700 + 150 * s.pf_limpers as i32 } else { s.pf_ratio > 900 };
+            let odd = if s.raises == 1 { s.pf_open_to > 700 + 150 * s.pf_limpers as i32 } else { s.pf_ratio > 1300 };
             if odd {
                 return None;
             }
@@ -298,7 +324,7 @@ impl<'a> Bot<'a> {
                     bet: [vec![0.33, 0.75], vec![0.75], vec![0.75]],
                     raise: [vec![0.75], vec![0.75], vec![]],
                     allin_spr: 1.5,
-                    max_raises: 2,
+                    max_raises: 3,
                 };
                 let mut f = FlopSolver::new(se.spot.clone(), &sizes, &se.line)?;
                 for (path, get) in replay(&f.root, &se.line, se.eff(), &se.played) {
@@ -347,11 +373,13 @@ impl<'a> Bot<'a> {
         )
     }
 
-    /// Equity of our hand against the live opponents' estimated ranges.
+    /// Equity of our hand against the estimated ranges of the opponents who have matched the bet.
+    /// (With no bet to match, that is everyone still in.)
     pub fn equity(&mut self, samples: usize) -> f32 {
         let s = &self.state;
+        let matched = |p: usize| s.bet[p] >= s.cur_bet || s.allin >> p & 1 == 1;
         let known = mask(&self.board) | bit(self.cards[0]) | bit(self.cards[1]);
-        let opp: Vec<usize> = (0..s.n as usize).filter(|&p| p != self.hero && s.is_live(p)).collect();
+        let opp: Vec<usize> = (0..s.n as usize).filter(|&p| p != self.hero && s.is_live(p) && matched(p)).collect();
         let cum: Vec<Vec<(f32, usize)>> = opp
             .iter()
             .map(|&p| {
@@ -414,18 +442,31 @@ impl<'a> Bot<'a> {
         if call == 0 {
             return vec![(Action::Call, 1.0)];
         }
-        // Only chips the callers can match are at stake.
-        let after = (s.pot() + call) as f32;
+        // Only chips we can match are at stake, so an oversized bet counts up to our stack.
+        let most = s.total[self.hero] + s.stack[self.hero];
+        let after = ((0..s.n as usize).map(|p| s.total[p].min(most)).sum::<i32>() + call) as f32;
         let price = call as f32 / (after - self.set.rake.of(after));
-        // Money behind means not all equity gets realised; when it is all in, all of it does.
+        // Players still to act sometimes wake up with a hand. Money behind means not all equity is
+        // realised either; when it is all in, all of it is.
+        let behind = (0..s.n as usize).filter(|&p| p != self.hero && s.can_act(p) && s.bet[p] < s.cur_bet).count();
+        let eq = eq * (1.0 - 0.04 * behind as f32);
         let closes = s.stack[self.hero] == call || (0..s.n as usize).all(|p| p == self.hero || !s.can_act(p));
         let need = if closes { price } else { price * 1.15 + 0.03 };
-        // Strong enough to play for stacks: get it in rather than call off.
-        if !closes && eq > 0.62 && s.can_raise() && s.live() == 2 && (s.max_to() < 3 * s.cur_bet) {
-            return vec![(Action::RaiseTo(s.max_to()), 1.0)];
+        // Ahead of the hands we are facing: raise, and get it all in when that is close anyway.
+        if !closes && eq > 0.6 && s.can_raise() {
+            let to = s.cur_bet * 14 / 5;
+            let to = if to as f32 > 0.4 * crate::abstraction::eff_behind(s) as f32 { s.max_to() } else { to };
+            return vec![(Action::RaiseTo(to.clamp(s.min_to(), s.max_to())), 1.0)];
         }
         vec![(if eq >= need { Action::Call } else { Action::Fold }, 1.0)]
     }
+}
+
+/// Drop hands that are only in a range because of [`DOUBT`]. They slow a solve down several times
+/// over and barely affect it.
+fn trim(r: &Range) -> Range {
+    let top = r.iter().copied().fold(0.0, f32::max);
+    r.iter().map(|&w| if w < 0.025 * top { 0.0 } else { w }).collect()
 }
 
 /// Locate a real action among a node's actions. A shove for more than the shorter stack is the
@@ -434,6 +475,18 @@ fn find(acts: &[Act], a: &Act, eff: i32) -> Option<usize> {
     acts.iter().position(|x| x == a).or_else(|| match a {
         Act::To(x) if *x > eff => acts.iter().position(|y| *y == Act::To(eff)),
         _ => None,
+    })
+}
+
+/// Like [`find`], but settles for the nearest bet size.
+fn closest(acts: &[Act], a: &Act, eff: i32) -> Option<usize> {
+    find(acts, a, eff).or_else(|| {
+        let Act::To(x) = *a else { return None };
+        let d = |y: i32| (y as f32 / x as f32).ln().abs();
+        (0..acts.len())
+            .filter_map(|i| if let Act::To(y) = acts[i] { Some((i, d(y))) } else { None })
+            .min_by(|p, q| p.1.total_cmp(&q.1))
+            .map(|p| p.0)
     })
 }
 
@@ -456,7 +509,12 @@ fn replay<'a>(root: &crate::solver::Node, line: &[Act], eff: i32, played: &'a [(
     let (mut n, mut path) = (root, vec![]);
     for (k, a) in line.iter().enumerate() {
         if let Some((_, acts, st)) = played.iter().find(|x| x.0 == k) {
-            let map: Vec<Option<usize>> = n.acts.iter().map(|a| acts.iter().position(|b| a == b)).collect();
+            // The bet we really made may not be one we had solved; it stands in for the nearest one.
+            let map: Vec<Option<usize>> = n
+                .acts
+                .iter()
+                .map(|x| if x == a { closest(acts, x, eff) } else { acts.iter().position(|b| x == b) })
+                .collect();
             out.push((
                 path.clone(),
                 Box::new(move |c, a| match (&st[c], map[a]) {
