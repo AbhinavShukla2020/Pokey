@@ -21,6 +21,7 @@ const many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 /** Where Study opens a stored answer, or null when its flop is not stored. */
 export function studyOf(a, flops = []) {
   const [id, ...rest] = String(a?.k || "").split("|");
+  if (id === "pf" && readPreKey(a.k)?.stacks) return null; // Study knows only equal stacks
   if (id === "pf") return { mode: "preflop", ...readPreKey(a.k), ...(a.c?.length === 2 && { k: classOf(...a.c) }) };
   if (id === "mw") {
     const [pot, at = ""] = rest;
@@ -38,12 +39,15 @@ const LOOK = {
   short: ["f f f", "BTN first in with 40 bb", 40], "four-bet": ["f f f r2.5 f r11", "BTN against a BB 3-bet"],
 };
 
+/** The same spot at a bigger table: the seats in front have folded. The first seat stays the first. */
+const atTable = (line, n) => (line.length && !/^c/.test(line[0]) ? [...Array(Math.max(0, n - 6)).fill("f"), ...line] : line.length ? [line[0], ...Array(Math.max(0, n - 6)).fill("f"), ...line.slice(1)] : line);
+
 /**
  * A plan. x: {analysis, sessions, lessons: {id: time}, flops: [index entries], due, drills: Set of drill ids that can be
  * played, now, avoid: topic id finished last, wish: {topic, at, name} a goal the player set in Progress, check: the starting check
- * (check.js), which stands in while there are few answers}
+ * (check.js), which stands in while there are few answers, seats: at the player's table}
  */
-export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due = 0, drills = null, now = Date.now(), avoid = null, wish = null, check = null }) {
+export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due = 0, drills = null, now = Date.now(), avoid = null, wish = null, check = null, seats = 6 }) {
   const all = flatten(sessions);
   const can = (id) => !drills || drills.has(id);
   const about = (l) => topic(l.topic) || topicOfDrill(l.drill) || topicOfSpot(l.focus && { s: l.focus.street, k: l.focus.key, p: l.focus.pos });
@@ -86,7 +90,7 @@ export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due 
     const crowd = t.id === "multiway";
     const f = !p && flops[0];
     if (crowd) steps.push({ id: "study", kind: "study", text: "Look through one pot with several players", sub: "Pick a solved pot and see which hands still bet", goal: 1, go: ["study", { mode: "multi" }] });
-    else if (p || !f) steps.push({ id: "study", kind: "study", text: "Study one chart", sub: (p || LOOK.opening)[1], goal: 1, go: ["study", { mode: "preflop", line: (p || LOOK.opening)[0].split(" ").filter(Boolean), players: 6, stack: p?.[2] || 100 }] });
+    else if (p || !f) steps.push({ id: "study", kind: "study", text: "Study one chart", sub: (p || LOOK.opening)[1], goal: 1, go: ["study", { mode: "preflop", line: atTable((p || LOOK.opening)[0].split(" ").filter(Boolean), seats), players: Math.max(6, seats), stack: p?.[2] || 100 }] });
     else steps.push({ id: "study", kind: "study", text: "Study one solved flop", sub: `${f.who}, ${f.pot_type}, ${f.board}. Tap a few hands and guess before you look`.replace(f.board, boardWords(f.board)), goal: 1, go: ["study", { mode: "flops", id: f.id, steps: [] }] });
   }
   steps.push({ id: "quiz", kind: "quiz", topic: t.id, text: `Answer ${ASKS} quiz questions on ${t.name}`, sub: "In the chat, graded by the solver", goal: ASKS, go: null });
