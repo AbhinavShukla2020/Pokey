@@ -435,3 +435,13 @@ test("ranges and board distance", async () => {
   assert.equal(flopDistance(board, parse("Kh8s5c")), 0);
   assert.ok(flopDistance(board, parse("Kh7s5c")) < flopDistance(board, parse("9s8s6d")));
 });
+
+test("the price of calling a shove: only what can be won, and only when nobody is left to act", async () => {
+  // Player 1 has the button and shoves 100 bb. The big blind has 30.
+  const last = one(made(3, "Ah Qh", ["player4: folds", "player5: folds", "player6: folds", "player1: raises $9.90 to $10 and is all-in", "player2: folds", "player3: calls $2.90 and is all-in"], { 3: 3 }));
+  const j = await judgePreflop(last, mineAt(last), preflop);
+  assert.ok(Math.abs(j.need - 29 / 60.5) < 1e-6, String(j.need));
+  // The small blind still has the big blind behind, who may call as well.
+  const open = one(made(2, "Ah Qh", ["player4: folds", "player5: folds", "player6: folds", "player1: raises $9.90 to $10 and is all-in", "player2: calls $9.95 and is all-in", "player3: folds"]));
+  assert.equal((await judgePreflop(open, mineAt(open), preflop)).need, null);
+});

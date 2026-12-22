@@ -5,7 +5,7 @@ import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { classOf, combo, name, parse, pretty, prettyAll } from "./cards.js";
-import { GRADES, SEATS, STREETS, actLabel, actSay, grade, isAggro } from "./model.js";
+import { GRADES, SEATS, STREETS, actLabel, actSay, grade, isAggro, price } from "./model.js";
 import { preflop } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { mixBars } from "./grid.js";
@@ -222,7 +222,7 @@ function preBlock(hand, x, jump) {
     d.view.seats[d.view.seat].reach[classOf(...hand.cards)] < 0.02 && h("p.soft", "The solver almost never gets here with this hand, so read this as a guess."),
     mixBars(d.acts, d.freq, { chosen: x.chosen, ev: settings().showEv ? d.ev : undefined }),
     x.size && h("p", `Your size was ${bb(x.size.yours)} bb, the closest one in the solver is ${bb(x.size.solver)} bb.`),
-    d.toCall > 0 && did.t !== "r" && h("p.soft", `Calling cost ${bb(d.toCall)} bb into ${bb(d.pot)}: ${pct(d.toCall / (d.pot + d.toCall))} equity needed with no more betting.`),
+    d.toCall > 0 && did.t !== "r" && h("p.soft", `Calling cost ${bb(d.toCall)} bb to win ${bb(price(d).win)}: ${pct(price(d).need)} equity needed with no more betting.`),
     h("div.wrap", see, drill, askTutor(d, x.chosen)));
 }
 

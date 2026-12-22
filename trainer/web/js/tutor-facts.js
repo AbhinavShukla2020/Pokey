@@ -2,7 +2,7 @@
 // No page elements here, so it can be tested on its own.
 import { bb, pct, signed, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classFrom, className, classOf, classSize, combo, name, parse, prettyAll, read, texture } from "./cards.js";
-import { STREETS, SEATS, actLabel, actSay, grade, GRADES, isAggro, order, preflopMix } from "./model.js";
+import { STREETS, SEATS, actLabel, actSay, grade, GRADES, isAggro, order, preflopMix, price } from "./model.js";
 
 const r1 = (x) => Math.round(x * 10) / 10;
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -148,7 +148,7 @@ export function decisionFacts(d, chosen, extra = []) {
   if (d.board.length) out.push(`Board: ${prettyAll(d.board)} (${texture(d.board).join(", ")}).`);
   if (d.history?.length) out.push(`Action so far: ${d.history.join("; ")}.`);
   let pot = `The pot is ${bb(d.pot)} bb including all bets, and the player has ${bb(d.seats[d.hero.seat].stack)} bb behind.`;
-  if (d.toCall > 0) pot += ` It costs ${bb(d.toCall)} bb to call, so a call needs ${pct(d.toCall / (d.pot + d.toCall))} equity to break even before later streets are counted.`;
+  if (d.toCall > 0) pot += ` It costs ${bb(d.toCall)} bb to call, ${price(d).win < d.pot - 0.01 ? `and only ${bb(price(d).win)} bb of the pot can be won, because the bet is larger than the stack, ` : ""}so a call needs ${pct(price(d).need)} equity to break even before later streets are counted.`;
   if (d.street && left > 0.01) pot += ` Stack-to-pot ratio ${(left / d.pot).toFixed(1)}.`;
   out.push(pot);
   if (cs && d.board.length) {

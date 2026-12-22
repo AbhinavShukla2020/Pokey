@@ -8,7 +8,7 @@
 //   acts    [{s, p, t, to, allin}]  street, seat, action, total put in on that street
 //   notes   what keeps the solver from judging it: "ante", "straddle", "post", "no small blind"
 import { parse as cards, combo, COMBOS, CLASS, read, rank, suit } from "./cards.js";
-import { SEATS, actSay, preflopDecision, grade, isAggro } from "./model.js";
+import { SEATS, actSay, preflopDecision, grade, isAggro, price } from "./model.js";
 
 const START = /^\W*(?:PokerStars\b.*Hand #|(?:GG)?Poker Hand #)/;
 const MONEY = "[^\\d\\s(]{0,3}\\s?([\\d.,]*\\d)";
@@ -310,7 +310,7 @@ export async function judgePreflop(hand, i, preflop) {
     return {
       decision: d, why: jam ? "The solver was not trained on an all-in this large at this point." : "This line is too rare for the solver to have learned it.",
       // What the hand needed to win when it closes the action, which is still exact.
-      need: jam && pf.acts.length === 2 ? pf.toCall / (pf.pot + pf.toCall) : null,
+      need: jam && pf.acts.length === 2 && pf.seats.every((s, q) => q === pf.seat || s.folded || s.allin || s.bet >= last.to - 0.011) ? price(d).need : null,
     };
   }
   let k = nearest(d.acts, a);

@@ -102,6 +102,17 @@ export function attempt(d, i, extra = {}) {
 }
 export const readAct = (s) => ({ t: s[0], to: s.length > 1 ? parseFloat(s.slice(1)) : undefined, allin: s.endsWith("!") });
 
+/**
+ * The price of a call: {win, need}. `win` is what a caller can win. That is less than the pot when somebody bet more
+ * than the caller has left: the part above their stack is not theirs to win. `need` is the equity that breaks even.
+ * Works on anything with `pot`, `toCall`, `seats` ({stack, bet}) and `hero.seat`.
+ */
+export function price(d) {
+  const most = d.seats[d.hero.seat].bet + d.toCall;
+  const win = d.pot - sum(d.seats.map((s) => Math.max(0, (s.bet || 0) - most)));
+  return { win, need: d.toCall > 0 ? d.toCall / (win + d.toCall) : 0 };
+}
+
 /** Overall frequency of each action across a preflop grid, weighted by the player's range. */
 export function preflopMix(pf, reach = pf.seats[pf.seat].reach) {
   const mix = pf.acts.map(() => 0);

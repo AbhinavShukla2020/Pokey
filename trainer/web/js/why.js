@@ -136,7 +136,7 @@ export function quiz(d) {
     // The right one is not always in the middle.
     const sets = [[14, 28], [-14, 14], [-28, -14]].filter((l) => x + l[0] > 4);
     const options = [x, ...sets[hash(d.key + x) % sets.length].map((y) => x + y)].sort((a, b) => a - b);
-    pool.push({ q: `It costs ${bb(d.toCall)} bb to win ${bb(d.pot)}. How often must a call win to break even?`, options: options.map((y) => y + "%"), right: options.indexOf(x), after: `${bb(d.toCall)} out of a final pot of ${bb(d.pot + d.toCall)} is ${x}%, before any later betting.` });
+    pool.push({ q: `It costs ${bb(d.toCall)} bb to win ${bb(price.win)}. How often must a call win to break even?`, options: options.map((y) => y + "%"), right: options.indexOf(x), after: `${bb(d.toCall)} out of a final pot of ${bb(price.win + d.toCall)} is ${x}%, before any later betting.` });
   }
   const s = strengths(d);
   if (s && o) {

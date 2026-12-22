@@ -174,3 +174,17 @@ test("table: the player at the bottom, the next seat to act on their left", () =
   assert.match(el.all("pot")[0].textContent, /^Pot 4$/);
   assert.equal(CLASS.length, 1326);
 });
+
+test("the price of a call leaves out what the caller cannot win", () => {
+  const seat = (stack, bet, hero) => ({ stack, bet, hero });
+  // 20 in the middle, a bet of 60, and 30 behind: 30 wins 50, not 80.
+  const short = { pot: 80, toCall: 30, seats: [seat(30, 0, true), seat(40, 60)], hero: { seat: 0 } };
+  assert.equal(M.price(short).win, 50);
+  assert.equal(M.price(short).need, 0.375);
+  // The same with a side pot between two others.
+  const side = { pot: 140, toCall: 30, seats: [seat(30, 0, true), seat(40, 60), seat(0, 60)], hero: { seat: 0 } };
+  assert.equal(M.price(side).win, 80);
+  // With enough behind nothing changes, and money already put in on this street counts.
+  assert.equal(M.price({ pot: 21, toCall: 7, seats: [seat(90, 3, true), seat(90, 10)], hero: { seat: 0 } }).need, 0.25);
+  assert.equal(M.price({ pot: 9, toCall: 0, seats: [seat(9, 0, true), seat(9, 0)], hero: { seat: 0 } }).need, 0);
+});

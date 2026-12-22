@@ -2,14 +2,14 @@
 // told and how decisions are graded in playbot.js. This file is the table on the screen.
 import { h, fill, bb, signed, toast, uid, clamp } from "./util.js";
 import { read } from "./cards.js";
-import { SEATS, STREETS, GRADES, actLabel, actSay } from "./model.js";
+import { SEATS, STREETS, GRADES, actLabel, actSay, price as priceOf } from "./model.js";
 import { preflop, start } from "./engine.js";
 import { libraryIndex, openFlop, NodeView } from "./tree.js";
 import { mixBars } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
 import { go as open, icon } from "./app.js";
 import * as store from "./store.js";
-import { act, alive, deal, finalStacks, fromToken, inBB, legal, publicLog } from "./dealer.js";
+import { act, alive, deal, finalStacks, fromToken, inBB, legal, pot, publicLog } from "./dealer.js";
 import * as bot from "./playbot.js";
 
 const BUYIN = 10000;
@@ -602,7 +602,9 @@ function openRoom(root, leave) {
     const l = legal(hand);
     mine = true;
     const made = hand.street ? read(hand.holes[g.hero], hand.board).label : "";
-    const price = l.toCall ? `${bb(inBB(l.toCall))} bb to call${hand.street ? `, ${Math.round((l.toCall / (hand.total.reduce((a, b) => a + b, 0) + l.toCall)) * 100)}% equity needed` : ""}` : "";
+    const now = priceOf(bot.snapshot(hand, g.hero));
+    const part = now.win < inBB(pot(hand)) - 0.01 ? ` to win ${bb(now.win)}` : ""; // a bet above the player's stack counts only in part
+    const price = l.toCall ? `${bb(inBB(l.toCall))} bb to call${part}${hand.street ? `, ${Math.round(now.need * 100)}% equity needed` : ""}` : "";
     fill(say, made && h("b", `You have ${made}`), price ? h("span.soft", price) : !made && h("b", "Your turn"));
     const sizes = l.canRaise ? quick(hand, l) : [];
     const row = h("div.playsizes", { role: "group", "aria-label": "Bet sizes" });

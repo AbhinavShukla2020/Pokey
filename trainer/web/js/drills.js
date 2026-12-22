@@ -8,7 +8,7 @@
 // library. `replay` turns both kinds back into a full decision.
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, name, parse, prettyAll, rank, read, suit } from "./cards.js";
-import { SEATS, STREETS, actLabel, actSay, isAggro, preflopDecision, preflopMix } from "./model.js";
+import { SEATS, STREETS, actLabel, actSay, isAggro, preflopDecision, preflopMix, price } from "./model.js";
 import { equity, preflop } from "./engine.js";
 import { Tree, libraryIndex, openFlop } from "./tree.js";
 import { parseRange } from "./theory.js";
@@ -978,10 +978,11 @@ export function neighbours(d, most = 4) {
 /** Pot odds, and the share of the range that must continue when facing a bet: {need, mdf} or null. */
 export function odds(d) {
   if (!(d.toCall > 0) || !d.acts.some((a) => a.t === "c")) return null;
-  const before = d.pot - d.toCall;
+  const { win, need } = price(d);
+  const before = win - d.toCall;
   // Only a plain first bet has a simple minimum defence: what is at risk is exactly the amount to call.
   const bet = d.street && d.seats[d.hero.seat].bet < 0.01 && before > 0;
-  return { need: d.toCall / (d.pot + d.toCall), mdf: bet ? before / (before + d.toCall) : null };
+  return { win, need, mdf: bet ? before / (before + d.toCall) : null };
 }
 
 /** Short computed facts about both ranges here. Average equity is included once rangeEquity() has run. */
@@ -1006,7 +1007,7 @@ export function rangeSummary(d) {
   const near = neighbours(d);
   if (near.length) out.push(`Nearby hands that play differently: ${and(near.map((x) => `${x.hand} (${label(d, x.act).toLowerCase()} ${pct(x.freq)})`))}.`);
   const q = odds(d);
-  if (q) out.push(`Calling ${bb(d.toCall)} to win ${bb(d.pot)} needs ${pct(q.need)} equity.${q.mdf !== null ? ` Continuing with ${pct(q.mdf)} of the range stops a bet with nothing from making money on its own.` : ""}`);
+  if (q) out.push(`Calling ${bb(d.toCall)} to win ${bb(q.win)} needs ${pct(q.need)} equity.${q.mdf !== null ? ` Continuing with ${pct(q.mdf)} of the range stops a bet with nothing from making money on its own.` : ""}`);
   return out;
 }
 

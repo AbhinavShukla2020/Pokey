@@ -9,7 +9,7 @@
 // Whatever none of them can answer stays open and says why. No page in here; tests pass in their own `call`.
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, className, classOf, combo, names as cardNames, name as cardName, prettyAll, read, texture } from "./cards.js";
-import { GRADES, SEATS, STREETS, actLabel, grade, isAggro } from "./model.js";
+import { GRADES, SEATS, STREETS, actLabel, grade, isAggro, price } from "./model.js";
 import { inBB, publicLog, token } from "./dealer.js";
 import { closest, gradeFlop, gradePreflop, libraryRanges, matchFlop, note, walkFlop } from "./playbot.js";
 import { nearest, sizesOf } from "./hhparse.js";
@@ -301,7 +301,7 @@ export class HandSolve {
     const foes = step.seats.map((q, i) => ({ ...q, i })).filter((q) => !q.folded && q.i !== hand.hero);
     const lists = foes.map((q) => [...r[q.i]].map((w, c) => [c, w]).filter(([c, w]) => w > 0.002 && !COMBOS[c].some((y) => dead.includes(y))));
     const equity = lists.every((l) => l.length) ? manyway(hand.cards, lists, step.board, 6000) : null;
-    const need = step.toCall > 0 ? step.toCall / (step.pot + step.toCall) : null;
+    const need = step.toCall > 0 ? price(step).need : null;
     const fold = list.find(([t]) => t === "f")?.[1] / total || 0;
     const doubt = fold > 0.5 && equity !== null && need !== null && equity > need + 0.05;
     const holds = foes.map((q) => `${SEATS[this.hand.n][this.small.keep[q.i]]}: ${rangeMakeup(r[q.i], step.board).list.filter((m) => m.share > 0.06).slice(0, 5).map((m) => `${m.cat} ${pct(m.share)} (${m.eg.split(" ").slice(0, 3).join(" ")})`).join(", ")}`);
@@ -366,7 +366,7 @@ export function handFacts(hand, solve, { focus = null, short = false } = {}) {
   solve.spots.forEach((x) => {
     const s = x.step;
     const r = s.board.length ? `, holding ${read(hand.cards, s.board).label} on ${prettyAll(s.board)} (${texture(s.board).join(", ")})` : "";
-    const price = s.toCall > 0 ? ` ${both(s.toCall)} to call, which needs ${pct(s.toCall / (s.pot + s.toCall))} equity on its own.` : "";
+    const price = s.toCall > 0 ? ` ${both(s.toCall)} to call, which needs ${pct(price(s).need)} equity on its own.` : "";
     let line = `Decision at action ${x.at + 1}, ${STREETS[x.street].toLowerCase()}${r}: pot ${both(s.pot)}.${price} The player ${says(hand, s.act)}.`;
     if (x.state === "done") {
       line += ` ${unsure(x) ? "Estimated" : "Solver"} play for this exact hand: ${x.d.acts.map((a, i) => `${optionWord(hand, a)} ${pct(x.d.freq[i])}${x.d.ev ? ` (EV ${x.d.ev[i].toFixed(2)} bb)` : ""}`).join(", ")}.`;
