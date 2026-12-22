@@ -9,7 +9,9 @@ import { SCREENS, go, icon } from "./app.js";
 import * as store from "./store.js";
 import { setSetting, settings } from "./settings.js";
 import { activity, analyse, flatten } from "./leaks.js";
-import { DRILLS, cardId, choose, customDrill, customDrills, drill, explain, flips, flops, fullHand, profile, rangeEquity, rangeSummary, replay, similar, tuned, validateSpec } from "./drills.js";
+import { DRILLS, cardId, choose, customDrill, customDrills, drill, flops, fullHand, profile, rangeSummary, replay, similar, tuned, validateSpec } from "./drills.js";
+import { coachPanel, sessionPanel } from "./coach.js";
+import { hint } from "./why.js";
 
 const DAY = 864e5;
 /** Days until a missed idea comes back, one step further after each right answer. */
@@ -20,8 +22,8 @@ const GEAR = "M4 7h10M18 7h2M4 17h2M10 17h10M16 4.5v5M8 14.5v5";
 const SEAT = "M12 6.5c5 0 9 2.4 9 5.5s-4 5.5-9 5.5-9-2.4-9-5.5 4-5.5 9-5.5zM7.5 4.9a1.6 1.6 0 100-3.2 1.6 1.6 0 000 3.2zM16.5 4.9a1.6 1.6 0 100-3.2 1.6 1.6 0 000 3.2zM12 22.5a1.6 1.6 0 100-3.2 1.6 1.6 0 000 3.2z";
 const STAR = "M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z";
 
-let tutorMod;
-const tutor = () => (tutorMod ??= import("./tutor.js").catch(() => null));
+let coaching = null; // the tutor under the answer on screen
+const hush = () => (coaching?.stop(), (coaching = null));
 const btn = (cls, text, onclick, extra = {}) => h("button.btn" + cls, { type: "button", onclick, ...extra }, text);
 const tile = (mark, text, onclick) => h("button.btn.pr-tile", { type: "button", onclick }, icon(mark), h("span", text));
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -270,27 +272,55 @@ const skillTone = (x, n) => (n < 10 ? "soft" : x >= 85 ? "ok" : x >= 65 ? "warn"
 /** The action buttons with the solver's shares on them, for the dock under the table. */
 const told = (e) => toldActs(e.d.acts, e.d.freq, { ev: settings().showEv && e.d.ev, pot: potOf(e.d), chosen: e.i });
 
-/** One line of a hand's story as {who, what, fold}, or null for a line that is not an action. */
+/** One line of a hand's story as {who, t, to, jam}, or null for a line that is not an action. */
 function step(t) {
-  const m = /^(\S+) (folds|checks|calls|(?:bets|raises to) (\S+?))(, all-in)?$/.exec(t);
-  return m && { who: m[1], what: m[3] || m[2].replace(/s$/, ""), fold: m[2] === "folds", up: !!m[3], jam: !!m[4] };
+  const m = /^(\S+) (folds|checks|calls|bets|raises to)(?: (\S+?))?(, all-in)?$/.exec(t);
+  return m && { who: m[1], t: { folds: "f", checks: "x", calls: "c", bets: "b", "raises to": "r" }[m[2]], to: m[3], jam: !!m[4] };
 }
-/** How the hand got here: who did what in turn before the flop, and a column for each street after it. */
-function way(d) {
-  const line = (x) => h("li", { class: x.fold ? "fold" : x.up ? "up" : "" }, h("span", x.who), h("b", x.jam ? [x.up && h("span.pr-wide", x.what + " "), "all-in"] : x.what));
-  if (!d.street) {
-    let xs = d.history.map(step).filter(Boolean);
-    if (xs.length > 7) xs = xs.filter((x) => !x.fold).slice(-7);
-    return h("ol.pr-seats", xs.map(line), h("li.you", h("span", d.seats[d.hero.seat].name), h("b", "you")));
+/** A street's actions in words: [{who, says, up}], neighbouring folds as one, the player as "You". */
+function inWords(xs, me, pre) {
+  const out = [];
+  let raises = pre ? 1 : 0;
+  for (const x of xs) {
+    const you = x.who === me;
+    const v = (a) => (you ? a : a + "s");
+    if (x.t === "f") {
+      const last = out.at(-1);
+      if (last?.folds) last.folds.push(x.who);
+      else out.push({ folds: [x.who] });
+      continue;
+    }
+    let says;
+    if (x.t === "x") says = v("check");
+    else if (x.t === "c") says = pre && raises === 1 ? v("limp") : v("call");
+    else {
+      raises++;
+      const how = x.t === "b" ? v("bet") : pre && raises > 2 ? `${raises}-${v("bet")} to` : pre && !out.some((y) => y.limp) ? `${v("open")} to` : `${v("raise")} to`;
+      says = `${how} ${x.to} bb`;
+    }
+    if (x.jam) says += ", all-in";
+    out.push({ who: you ? "You" : x.who, says, up: x.t === "b" || x.t === "r", limp: x.t === "c" && pre && raises === 1 });
   }
+  for (const x of out) if (x.folds) Object.assign(x, { who: x.folds.length > 1 ? `${x.folds.slice(0, -1).join(", ")} and ${x.folds.at(-1)}` : x.folds[0], says: x.folds.length > 1 ? "fold" : "folds" });
+  return out;
+}
+/** How the hand got here, in words: before the flop, then street by street. */
+function way(d) {
+  const me = d.seats[d.hero.seat].name;
+  const line = (x) => h("li", { class: x.folds ? "fold" : x.up ? "up" : "" }, h("b", x.who), " ", h("span", x.says));
+  const turn = () => h("li.you", h("b", "Your turn"));
+  if (!d.street) return h("ol.pr-seats", inWords(d.history.map(step).filter(Boolean), me, true).map(line), turn());
   const streets = [{ name: "Preflop", cards: "", xs: [] }];
   for (const t of d.history) {
     const m = /^(Flop|Turn|River) (.*)$/.exec(t);
     if (m) streets.push({ name: m[1], cards: m[2], xs: [] });
-    else streets.at(-1).xs.push(step(t) || { who: t, what: "" });
+    else {
+      const x = step(t);
+      if (x) streets.at(-1).xs.push(x);
+    }
   }
   return h("ol.pr-streets", streets.map((x, i) => h("li", h("h4", x.name), x.cards && h("span.pr-dealt", x.cards), i > 0 && h("span.cards.pr-wide", { "aria-hidden": "true" }, (i === 1 ? d.board.slice(0, 3) : d.board.slice(i + 1, i + 2)).map((c) => card(c, { small: true }))),
-    h("ol", x.xs.filter((y) => !y.fold).map(line), i === streets.length - 1 && h("li.you", h("span", d.seats[d.hero.seat].name), h("b", "you"))))));
+    h("ol", inWords(x.xs, me, i === 0).filter((y) => !y.folds).map(line), i === streets.length - 1 && turn()))));
 }
 
 /** Everything about one answer. The solver's shares are on the action tiles (`told`); under the verdict is room for words. `more` holds the buttons that only make sense while practising. */
@@ -299,33 +329,16 @@ function feedback(e, { onSimilar, onStar, brief } = {}) {
   const opt = settings();
   const top = d.freq.indexOf(Math.max(...d.freq));
   const cost = g.loss !== null ? (g.loss < 0.005 ? "No EV lost" : g.score === 100 ? (g.share < 0.005 ? `Too close to matter: ${g.loss.toFixed(2)} bb` : `The solver does this ${pct(d.freq[i])} of the time, worth ${g.loss.toFixed(2)} bb less`) : `Costs ${g.loss.toFixed(2)} bb, ${pct(g.loss / d.pot, g.loss / d.pot < 0.1 ? 1 : 0)} of the pot`) : `The solver does this ${d.freq[i] < 0.005 ? "almost never" : pct(d.freq[i]) + " of the time"}`;
-  const why = h("div.pr-why");
-  const flip = h("p");
-  const say = () => fill(why, explain(d, i).map((t) => h("p", t)), flip);
-  say();
-  rangeEquity(d).then(say);
-  if (!brief) flips(d).then((t) => t && (flip.textContent = t));
+  hush();
+  const coach = (coaching = coachPanel({ kind: "decision", decision: d, chosen: i }, { score: g.score, auto: !brief }));
   const tools = h("div.wrap.pr-tools");
-  const extra = h("div");
   if (onSimilar) tools.append(btn(".small", "Similar spot", onSimilar));
-  const slot = h("span.pr-slot");
-  tools.append(slot);
-  const ctx = { kind: "decision", decision: d, chosen: i };
-  tutor().then((m) => {
-    if (!m) return;
-    const open = () => fill(extra, m.explainInline(ctx));
-    if (m.explainInline) slot.append(btn(".small", "Explain", (ev) => (ev.currentTarget.remove(), open())));
-    if (m.openTutor) slot.append(btn(".small", "Ask the tutor", () => m.openTutor(ctx)));
-    if (opt.autoExplain && g.score < 60 && m.explainInline) open();
-  });
   if (onStar) {
     const s = h("button.btn.small.quiet.pr-star", { type: "button", "aria-pressed": String(!!e.a.star), "aria-label": "Star this hand", title: "Star this hand", onclick: () => s.setAttribute("aria-pressed", String(onStar())) }, icon(STAR));
     tools.append(s);
   }
   const body = h("div");
-  const answer = h("div.stackv", why, tools, extra);
-  const tabs = { answer: () => answer, range: () => rangeView(d), facts: () => h("ul.pr-facts", rangeSummary(d).map((t) => h("li", t))), hand: () => h("ol.pr-facts", d.history.filter((x) => !/ folds$/.test(x)).map((t) => h("li", t))) };
-  fill(body, answer);
+  const tabs = { range: () => rangeView(d), facts: () => h("ul.pr-facts", rangeSummary(d).map((t) => h("li", t))), hand: () => h("ol.pr-facts", d.history.filter((x) => !/ folds$/.test(x)).map((t) => h("li", t))) };
   return h("div.pr-fb.land",
     h("div.pr-grade", { role: "status" },
       h("span.pr-mark", { class: tone(g) }, icon(g.score === 100 ? "check" : g.score >= 60 ? "near" : "cross")),
@@ -334,7 +347,8 @@ function feedback(e, { onSimilar, onStar, brief } = {}) {
     g.score < 100 && h("p.pr-better", "Better: ", h("b", lower(actLabel(d.acts[top], { pot: potOf(d) }))), ". You chose ", lower(actLabel(d.acts[i], { pot: potOf(d) })), "."),
     d.proxy && h("p.soft", "The solver never plays your hand this way, so these numbers belong to the closest hand that gets here: ", h("span.cards", d.proxy.map((c) => card(c, { small: true })))),
     d.rough && !d.proxy && h("p.soft", "The solver almost never takes the line that led here, so these numbers are rough. This answer does not count towards your progress."),
-    seg([["answer", "Answer"], ["range", "Range"], ["facts", "Both ranges"], ["hand", "Hand"]], "answer", (t) => fill(body, tabs[t]()), "What to show"),
+    coach.el, tools,
+    seg([["range", "Range"], ["facts", "Both ranges"], ["hand", "Hand"]], null, (t) => fill(body, tabs[t]()), "More about this spot"),
     body);
 }
 
@@ -390,11 +404,14 @@ function trainer(el, { mode, d: chosen, title, exit }) {
     const o = settings();
     const row = (t, c) => h("div.pr-set", h("span", t), c);
     const flag = (k, t) => row(t, seg([[false, "Off"], [true, "On"]], !!o[k], (v) => setSetting(k, v), t));
-    fill(menu, flag("autoNext", "Next hand by itself"), flag("askConfidence", "Ask how sure you are"), flag("showEv", "Show values (EV)"),
+    fill(menu, flag("autoNext", "Next hand by itself"), flag("askConfidence", "Ask how sure you are"), flag("showEv", "Show values (EV)"), flag("socratic", "Question first"),
+      row("Tutor speaks up", seg([["all", "Always"], ["mistakes", "Mistakes"], ["ask", "When asked"]], o.coach, (v) => setSetting("coach", v), "When the tutor speaks up")),
       row("Time to decide", seg([[0, "None"], [10, "10 s"], [20, "20 s"], [30, "30 s"]], o.timer || 0, (v) => setSetting("timer", v), "Time to decide")));
   };
 
+  let lookBack = null; // the look back at the end of a run
   const calm = () => {
+    hush();
     clearInterval(clock);
     clearTimeout(auto);
   };
@@ -455,9 +472,11 @@ function trainer(el, { mode, d: chosen, title, exit }) {
     const mark = [...(known.get(d.drill) || []), ...run.all.filter((e) => e.d.drill === d.drill).map((e) => e.g.score)];
     const skill = mark.length ? mastery(mark) : null;
     const goal = settings().dailyGoal || 30;
+    const clue = h("div.pr-clue", btn(".small.quiet", "Give me a hint", () => fill(clue, h("p", { role: "status" }, hint(d)))));
     return h("div.pr-wait",
       h("dl.bignums.pr-figs", figures.map(([t, v]) => h("div", h("dt", t), h("dd", v)))),
       h("section.pr-how", h("h3", "How you got here"), way(d)),
+      clue,
       h("div.pr-run.pr-wide", skill === null ? ring(null, "") : ring(skill / 100, String(skill), { cls: skillTone(skill, mark.length), label: `Score ${skill} out of 100` }),
         h("div", h("h3", nameOf(d.drill)), h("p.soft", mark.length ? `Your score over ${plural(mark.length, "spot")}` : "Your first spot of this kind")),
         ring(done / goal, String(done), { label: `${done} of ${goal} hands today`, cls: "goal" }),
@@ -603,6 +622,7 @@ function trainer(el, { mode, d: chosen, title, exit }) {
       onSpace = null;
       keep.forEach(([x, kids]) => x.replaceChildren(...kids));
       [root.className, now] = was;
+      hush();
       scrollTo(0, at);
     })));
     scrollTo(0, 0);
@@ -629,7 +649,8 @@ function trainer(el, { mode, d: chosen, title, exit }) {
       run.all.some((e) => e.g.loss !== null) && h("div", h("b.num", run.lost.toFixed(2)), h("span", "bb lost after the flop"))),
       by.size > 1 && h("div.stackv", h("h2", "By drill"), h("div.pr-table", [...by].map(([id, es]) => [id, es, sum(es.map((e) => e.g.score)) / es.length]).sort((a, b) => a[2] - b[2])
         .map(([id, es, s]) => h("div", h("span", nameOf(id)), h("span.num.soft", plural(es.length, "spot")), h("b.num", String(Math.round(s))))))));
-    fill(fb, h("div.stackv", h("h2", wrong.length ? "Worth another look" : "Nothing to fix"),
+    lookBack = sessionPanel(run.all, { nameOf, onDrill: (id) => drill(id) && (exit(), go("practice", { drill: id })) });
+    fill(fb, lookBack.el, h("div.stackv", h("h2", wrong.length ? "Worth another look" : "Nothing to fix"),
       wrong.length ? list(wrong.slice(0, 30)) : h("p.soft", "Every answer was one the solver plays. Try a harder drill or the endless mix.")));
     fill(dock, btn(".main", "Go again", () => (gone = true, start(el, { mode, d: chosen, title, exit }))), btn("", "All drills", exit));
     scrollTo(0, 0);
@@ -657,7 +678,7 @@ function trainer(el, { mode, d: chosen, title, exit }) {
   };
   document.addEventListener("keydown", onKey);
   // After a tap or click the space bar goes back to meaning "next".
-  root.addEventListener("click", (ev) => ev.detail > 0 && document.activeElement?.blur?.());
+  root.addEventListener("click", (ev) => ev.detail > 0 && !document.activeElement?.matches("input,textarea") && document.activeElement?.blur?.());
 
   paintBar();
   mode === "hand" ? newHand() : next();
@@ -666,6 +687,7 @@ function trainer(el, { mode, d: chosen, title, exit }) {
       gone = true;
       ticket++;
       calm();
+      lookBack?.stop();
       feed?.stop();
       hand?.stop();
       document.removeEventListener("keydown", onKey);

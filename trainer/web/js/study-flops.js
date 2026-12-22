@@ -80,7 +80,7 @@ const sizeName = (a, x) => (a.allin || a.to >= x.stack - 0.011 ? "All-in" : `${M
 
 /** opt: {match, side, tex, sort, down, view: "tiles" | "table"} */
 function library(el, opt, ctx, ix) {
-  if (!ix.length) return fill(el, h("div.load", h("h2", "No flop is stored yet"), h("p", "Any turn or river can be solved in the custom solver."), h("button.btn.main", { type: "button", onclick: () => ctx.open("solver") }, "Open the custom solver"))), null;
+  if (!ix.length) return fill(el, h("div.load", h("h2", "No flop is stored yet"), h("p", "Any flop, turn or river can be solved in the custom solver."), h("button.btn.main", { type: "button", onclick: () => ctx.open("solver") }, "Open the custom solver"))), null;
   const by = new Map();
   ix.forEach((x) => by.set(x.match, [...(by.get(x.match) || []), x]));
   const all = by.get(opt.match) || by.get((opt.match = ix[0].match));
@@ -185,7 +185,7 @@ async function flop(el, opt, ctx, x) {
   const title = `${x.who}, ${x.pot_type}`;
   const all = (await libraryIndex()).filter((y) => y.match === x.match);
   const conf = { players: 6, stack: 100 };
-  const custom = () => ctx.open("solver", { pot: x.pot, stacks: [x.stack, x.stack], ranges: tree.start.reach, names: seats(x), title, line: x.line, conf });
+  const custom = () => ctx.open("solver", { board: "", pot: x.pot, stacks: [x.stack, x.stack], ranges: tree.start.reach, names: seats(x), title, line: x.line, conf });
   const onBoard = () => {
     const dlg = sheet("Board", h("div.stackv", h("p.soft", all.length > 1 ? `Solved flops for ${title}. Any other board goes to the custom solver, with the same ranges.` : "This is the only solved flop for this line so far. Any other board goes to the custom solver, with the same ranges."),
       h("div.flops", all.map((y) => h("button.flop-btn", { type: "button", "aria-label": prettyAll(parse(y.board)), "aria-pressed": String(y.id === x.id), onclick: () => { dlg.close(); if (y.id !== x.id) ctx.open("flops", { id: y.id, lens: opt.lens }); } }, h("span.baize", cardRow(parse(y.board)))))),

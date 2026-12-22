@@ -62,3 +62,4 @@
 .tv-back button{border:0;background:none;color:inherit;font-weight:600;min-height:44px;padding:0 16px;cursor:pointer}.tv-back .tv-x{font-size:20px;min-width:44px}
 .tv-back :focus-visible{outline-color:var(--onkey);outline-offset:-4px}
 body.tutor-on .tv-back{display:none}
+.is-example :is(.tv-title,.tv-sub,.tv-names b,.tv-act){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.is-example .tv-names{min-width:0}

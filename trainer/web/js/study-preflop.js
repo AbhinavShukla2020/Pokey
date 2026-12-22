@@ -27,9 +27,12 @@ const SPOTS = {
   ],
 };
 const STACKS = [20, 40, 100, 200];
-// Bigger tables appear as soon as the solver knows them: their folds lead to the same spots.
 const TABLES = [[8, "8 seats"], [7, "7 seats"], [6, "6-max"], [2, "Heads-up"]].filter(([n]) => SEATS[n]);
-for (const [n] of TABLES) SPOTS[n] ??= SPOTS[6].map(([g, l]) => [g, l.map(([t, v]) => [t, ("f ".repeat(n - 6) + v).trim()])]);
+// At a bigger table the first seats fold to the same spots; the seat called UTG at six is the lojack there.
+for (const [n] of TABLES) SPOTS[n] ??= SPOTS[6].map(([g, l], i) => [g, [
+  ...(i ? [] : SEATS[n].slice(2, n - 4).map((s, j) => [`${s} open`, Array(j).fill("f").join(" ")])),
+  ...(i === 1 ? [["BB vs UTG open", ["R", ...Array(n - 2).fill("f")].join(" ")]] : []),
+  ...l.map(([t, v]) => [t.replace("UTG", "LJ"), ("f ".repeat(n - 6) + v).trim()])]]);
 const tableName = (n) => TABLES.find(([k]) => k === n)[1];
 
 const BET = ["", "open", "3-bet", "4-bet", "5-bet"];
@@ -310,7 +313,7 @@ export async function show(el, opt, ctx) {
     const kind = ["limped pot", "raised pot", "3-bet pot", "4-bet pot"][raises] || "5-bet pot";
     const title = `${live.map((i) => names[i]).join(" and ")} ${deep.length > 1 ? "see a flop" : "are all-in"}`;
     const next = h("div.stackv");
-    if (live.length > 2) fill(next, h("p", "Three or more players see this flop. Solved flops and the custom solver cover two players so far."));
+    if (live.length > 2) fill(next, h("p", "Three or more players see this flop. Solved flops and the custom solver cover two players."));
     else if (deep.length < 2) {
       fill(next, h("p.soft", "Working out equity"));
       equity({ a: pf.seats[live[0]].reach, b: pf.seats[live[1]].reach, board: "" }).then((r) => fill(next, h("h3", "Equity when the money goes in"), h("p.num", `${names[live[0]]} ${pct(r.equity, 1)}, ${names[live[1]]} ${pct(1 - r.equity, 1)}`)), () => fill(next, h("p.soft", "No equity to show: one of the ranges is empty.")));
@@ -319,7 +322,7 @@ export async function show(el, opt, ctx) {
       const lib = h("div.stackv");
       fill(next, lib,
         h("div.stackv", h("h3", "Any other board"), h("p.soft", "Take these two ranges to a board of your choice and solve it here."),
-          h("button.btn.main", { type: "button", onclick: () => ctx.open("solver", { pot: pf.pot, stacks, ranges: live.map((i) => pf.seats[i].reach), line: state.line, conf: conf(), names: live.map((i) => names[i]), title: `${names[live[0]]} vs ${names[live[1]]}, ${kind}` }) }, "Open in the custom solver")));
+          h("button.btn.main", { type: "button", onclick: () => ctx.open("solver", { board: "", pot: pf.pot, stacks, ranges: live.map((i) => pf.seats[i].reach), line: state.line, conf: conf(), names: live.map((i) => names[i]), title: `${names[live[0]]} vs ${names[live[1]]}, ${kind}` }) }, "Open in the custom solver")));
       libraryIndex().then((ix) => {
         const hits = state.players === 6 && state.stack === 100 ? ix.map((x) => [x, sameLine(state.line, x.line)]).filter((x) => x[1] !== null) : [];
         if (!hits.length) return fill(lib, h("h3", "Solved flops"), h("p.soft", "No solved flop follows this line yet. The library covers common 6-max lines at 100 bb."));

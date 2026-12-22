@@ -7,8 +7,8 @@ import { mixFill, rangeGrid } from "./grid.js";
 import { Tree } from "./tree.js";
 import { classes, families, members, mixLine, plain, seg, share } from "./study-kit.js";
 
-/** Which decisions can be set: the solver can start again from the turn or the river, not yet from a flop. */
-export const canSet = (tree, v) => !tree.lean && v.board.length >= 4;
+/** Whether a decision can be set: not where an opponent's leanings already bend the solution. */
+export const canSet = (tree) => !tree.lean;
 
 /**
  * A tree in which one decision is played as the player says. Everything after it is solved against exactly the
@@ -18,7 +18,7 @@ export const canSet = (tree, v) => !tree.lean && v.board.length >= 4;
 export class SetTree extends Tree {
   constructor(base, steps, hands) {
     super({ board: base.board, pot: base.start.pot, stacks: base.start.stacks, ranges: base.start.reach });
-    const own = { cache: new Map(), busy: new Map(), start: base.start, id: "set" + Math.random(), base, lock: steps };
+    const own = { cache: new Map(), busy: new Map(), start: base.start, id: "set" + Math.random(), origin: base, lock: steps };
     Object.assign(this, base, own);
     const key = steps.join(".");
     const under = key ? key + "." : "";
@@ -44,7 +44,7 @@ export class SetTree extends Tree {
   /** As in Tree, for a spot in the middle of a street: bets are out and it is somebody else's turn. */
   async solveNow(key, steps, from, onProgress, again) {
     if (!from.mid) return super.solveNow(key, steps, from, onProgress, again);
-    const turn = from.board.length === 4;
+    const [flop, turn] = [from.board.length === 3, from.board.length === 4];
     const list = (r) => {
       const top = Math.max(...r);
       return [...r].map((x, c) => [c, Math.round((x / top) * 1e4) / 1e4]).filter(([, x]) => x > 0.01);
@@ -52,6 +52,7 @@ export class SetTree extends Tree {
     const req = {
       board: from.board.map(name).join(""), pot: from.pot - from.bets[0] - from.bets[1], stack: from.stacks, bets: from.bets, ...from.mid, ranges: from.reach.map(list),
       rake: this.rake, sizes: this.sizes || (turn ? { turnBet: [0.5, 1.0] } : undefined), target: turn ? 0.012 : 0.004, maxMs: turn ? 15000 : 4000, maxMb: 700,
+      ...(flop && { target: 0.0014, maxMs: 60000, maxMb: 300 }),
     };
     const id = JSON.stringify(req);
     const info = await solveSpot(id, req, onProgress);

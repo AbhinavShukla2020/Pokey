@@ -467,6 +467,16 @@ impl Solver {
         self.locked.insert(at, v);
     }
 
+    /// Drop all locks and start the averages again, keeping what the regrets have learned. Lets a
+    /// solved spot be solved again with other locks in a fraction of the time.
+    pub fn restart(&mut self) {
+        self.locked.clear();
+        for s in self.stores.iter_mut().flatten() {
+            s.get_mut().unwrap().avg.fill(0.0);
+        }
+        self.iters = 5;
+    }
+
     /// Node on the root street reached by child indices.
     pub fn at(&self, path: &[usize]) -> &Node {
         path.iter().fold(&self.root, |n, &i| match &n.kids[i] {

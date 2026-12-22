@@ -277,8 +277,8 @@ export function walk(el, o) {
         tiles(v.acts, t ? t.freq : null, { ev: v.unpriced || !t ? null : hand ? t.evs : t.taken, combos: t?.n ?? 0, pot: v.pot, chosen: pos.steps[st.length], onPick: follow }),
         !t && h("p.notice", hand ? `${className(pos.k)} is not in ${names[me]}'s range here, or the filter leaves none of it.` : "No hand fits the filter."),
         h("p.soft.small", v.unpriced ? "This strategy was set by you, so it has no EV of its own. Follow an action to see the best answer to it." : hand ? "EV of each action with this hand, counted from here on, so folding is 0." : "EV is the average of the hands that take the action, counted from here on, so folding is 0."),
-        !o.tree.lock ? o.extra?.(v, st, toLine) : v.unpriced ? null : compareWith(o.tree.base, o.tree, v, st, { title: "What changes", labels: ["GTO", "Now"], note: "GTO's EV is against perfect play, so part of the change is the other player's own mistakes." }),
-        h("div.wrap.wk-links", tutorLink(() => topic(v, st, hand ? pos.k : undefined), hand ? `Ask about ${className(pos.k)}` : "Ask the tutor"), o.drill && drillLink(o.drill(v)), canSet(o.tree, v) && !o.tree.lock && h("button.btn.small", { type: "button", onclick: () => setPlay(v, st) }, "Set this strategy")), h("p.soft.small", source(v)));
+        !o.tree.lock ? o.extra?.(v, st, toLine) : v.unpriced ? null : compareWith(o.tree.origin, o.tree, v, st, { title: "What changes", labels: ["GTO", "Now"], note: "GTO's EV is against perfect play, so part of the change is the other player's own mistakes." }),
+        h("div.wrap.wk-links", tutorLink(() => topic(v, st, hand ? pos.k : undefined), hand ? `Ask about ${className(pos.k)}` : "Ask the tutor"), o.drill && drillLink(o.drill(v)), canSet(o.tree) && !o.tree.lock && h("button.btn.small", { type: "button", onclick: () => setPlay(v, st) }, "Set this strategy")), h("p.soft.small", source(v)));
     };
 
     const kinds = () => {
@@ -340,13 +340,13 @@ export function walk(el, o) {
   async function setPlay(v, st, first) {
     const hands = await editStrategy(v, names[v.player], first);
     if (!hands) return;
-    o.tree = new SetTree(o.tree.base || o.tree, st, hands);
+    o.tree = new SetTree(o.tree.origin || o.tree, st, hands);
     toLine(st);
   }
   const locked = () => {
     const l = o.tree.lock;
     if (!l) return null;
-    const { base, set: mine } = o.tree;
+    const { origin: base, set: mine } = o.tree;
     return h("div.notice.locked", h("p", `${names[mine.player]}'s play on the ${STREETS[mine.street].toLowerCase()} is set by you. What follows is the best answer to it; what came before stays GTO.`),
       h("div.wrap", h("button.btn.small", { type: "button", onclick: () => setPlay(base.cache.get(l.join(".")), l, mine) }, "Change"), h("button.btn.small", { type: "button", onclick: () => { o.tree = base; render(); } }, "Remove")));
   };
@@ -385,7 +385,7 @@ export function walk(el, o) {
   }
 
   const source = (v) => v.source === "set" ? "" : (v.source === "library" ? `Solved in advance, to within ${pct(v.exploit, 2)} of the pot of perfect play.`
-    : o.tree.lean ? `Solved here to within ${pct(v.exploit, 2)} of the pot, then adjusted to this opponent.` : `Solved here just now, to within ${pct(v.exploit, 2)} of the pot of perfect play.`)
+    : o.tree.lean ? `Solved here to within ${pct(v.exploit, 2)} of the pot, then adjusted to this opponent.` : `Solved here just now, to within ${v.street === 1 ? "about " : ""}${pct(v.exploit, 2)} of the pot of perfect play.`)
     + (v.source === "live" && v.exploit > 0.02 ? " Time ran out, so this is rough: tighter ranges or fewer bet sizes give a better answer." : "") + " Only the bet sizes shown were considered.";
 
   /** Every suit combination of the hand picked, or of what the filter leaves, as small tiles. */

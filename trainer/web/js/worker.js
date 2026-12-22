@@ -57,8 +57,10 @@ onmessage = async ({ data: m }) => {
       const info = call({ ...q, op: "solve" });
       let r = { exploit: 1, iters: 0 };
       const step = q.board.length > 8 ? 40 : 8;
+      // Flop iterations can be cut anywhere, which keeps slices short on slow phones.
+      const ms = q.board.length > 6 ? 1e7 : 400;
       while (r.exploit > target && performance.now() - t0 < maxMs) {
-        r = call({ op: "more", iters: step, ms: 1e7 });
+        r = call({ op: "more", iters: step, ms });
         postMessage({ id: m.id, progress: { ...r, ms: performance.now() - t0, target } });
         await new Promise((k) => setTimeout(k));
         if (stopped >= m.id) throw new Error("stopped");

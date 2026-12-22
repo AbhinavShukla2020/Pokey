@@ -285,7 +285,21 @@ test("failures are told, and leave the tree usable", async () => {
   await assert.rejects(small.node([0, 0, 0, 0, 0]));
   const u = live({ pot: 15 });
   assert.equal((await u.node([])).pot, 15);
-  await assert.rejects(new T.Tree({ board: parse("Kd8c5h"), ranges: [reach(["AsAh"]), reach(["QsQh"])], pot: 5, stacks: [9, 9] }).node([]), /too rare/);
+});
+
+test("a flop that is not in the library is solved live, and leads on to a live turn", async () => {
+  const hands = [["AsAh", "AdAc", "QsQh", "7s6s", "7h6h"], ["JsJh", "TsTh", "AsKs", "KsQs", "KhQh"]];
+  const t = new T.Tree({ board: parse("Kd8c5h"), ranges: hands.map((x) => reach(...x.map((h) => [h]))), pot: 10, stacks: [20, 20], sizes: { flopBet: [0.5], turnBet: [0.5] } });
+  let told = 0;
+  let v = await t.node([], (p) => (told += p.exploit >= 0));
+  assert.ok(told > 0 && v.source === "live" && v.street === 1);
+  sane(v, t, null, "root");
+  const u = await t.node([0]);
+  sane(u, t, v.reach, "after a check");
+  assert.equal(u.next(0), "card");
+  v = await t.node([0, 0, "2s"]);
+  assert.equal(v.street, 2);
+  sane(v, t, u.reachAfter(0), "turn");
 });
 
 test("classes: reach folded into the chart is an average", () => {

@@ -59,15 +59,6 @@ async function newSpot() {
   throw new Error("No preflop spot could be read.");
 }
 
-/** What the solver does with this hand, in one sentence. */
-function solverSay(d) {
-  const parts = d.acts.map((a, i) => [a, d.freq[i]]).filter((x) => x[1] >= 0.02).sort((x, y) => y[1] - x[1]);
-  const word = (a) => ({ f: "folds", x: "checks", c: "calls", r: a.allin ? "goes all-in" : `raises to ${bb(a.to)}`, b: "bets" })[a.t];
-  const name = className(classOf(...d.hero.cards));
-  if (parts.length === 1 || parts[0][1] > 0.975) return `With ${name} here the solver always ${word(parts[0][0])}.`.replace("always", parts[0][1] > 0.995 ? "always" : "nearly always");
-  return `With ${name} here the solver ${parts.map(([a, f]) => `${word(a)} (${pct(f)})`).join(" or ")}.`;
-}
-
 /** A missed hand comes back in practice tomorrow, filed the way practice does it. */
 async function review(a) {
   const m = await import("./drills.js").catch(() => null);
@@ -89,7 +80,10 @@ function liveHand(onPlayed) {
   const quick = (e) => e.detail > 0 && performance.now() - changed < 300;
   let session = null;
   let alive = true;
+  let coach = null;
   async function next() {
+    coach?.stop();
+    coach = null;
     chosen = null;
     try {
       cur = await newSpot();
@@ -127,13 +121,19 @@ function liveHand(onPlayed) {
       fill(el, top, table, h("div.hm-dock", h("div.acts", d.acts.map((a, i) => h("button.act", { type: "button", style: { "--c": actColor(a, d.acts) }, onclick: (e) => !quick(e) && answer(i) }, actLabel(a), a.t === "c" && h("small", `${bb(d.toCall)} bb`))))));
       return;
     }
+    // The reasons at once, then the tutor, as in practice (coach.js).
     const tutor = h("span.link-slot");
-    import("./tutor.js").then((m) => fill(tutor, m.tutorButton({ kind: "decision", decision: d, chosen }, "Ask the tutor"))).catch(() => {});
+    const mine = cur;
+    import("./coach.js").then((m) => {
+      if (!alive || cur !== mine || chosen === null) return;
+      coach?.stop();
+      fill(tutor, (coach = m.coachPanel({ kind: "decision", decision: d, chosen }, { score: grade(d, chosen).score })).el);
+    }).catch(() => {});
     const g = grade(d, chosen);
     if (g.loss >= 0.005) top.children[1].append(` Your choice costs about ${g.loss.toFixed(2)} bb.`);
     top.classList.add("land");
     fill(el, top, table, h("div.hm-dock", toldActs(d.acts, d.freq, { ev: settings().showEv && d.ev, chosen }), h("button.btn.main", { type: "button", onclick: (e) => !quick(e) && next() }, "Next hand")));
-    fill(after, h("div.land", h("p.hm-say", solverSay(d)), h("div.hm-two", h("button.btn", { type: "button", onclick: more }, count > 2 ? "Keep going in practice" : "Practise this spot"), tutor)));
+    fill(after, h("div.land", tutor, h("button.btn", { type: "button", onclick: more }, count > 2 ? "Keep going in practice" : "Practise this spot")));
   }
   const keys = (e) => {
     if (!cur || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("input,select,textarea,button,a,[role=dialog]")) return;
@@ -144,7 +144,7 @@ function liveHand(onPlayed) {
   addEventListener("keydown", keys);
   fill(el, h("div.load", h("p", "Dealing a hand.")));
   next();
-  return { el, after, stop: () => ((alive = false), removeEventListener("keydown", keys)) };
+  return { el, after, stop: () => ((alive = false), coach?.stop(), removeEventListener("keydown", keys)) };
 }
 
 /** Something to do next: a drawing or a mark, what it is, and where it leads. The whole card is the button. */

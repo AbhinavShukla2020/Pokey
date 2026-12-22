@@ -10,7 +10,7 @@ import { preflop } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { mixBars } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
-import { flopDistance, headsUp, judgePreflop, lineTo, nearest, readHands, shape, spotName, spread, states } from "./hhparse.js";
+import { flopDistance, headsUp, judgePreflop, lineTo, nearest, readHands, shape, sizesOf, spotName, spread, states } from "./hhparse.js";
 import { drillFor } from "./learn.js";
 
 const PER_DOC = 40;
@@ -224,20 +224,6 @@ function preBlock(hand, x, jump) {
     x.size && h("p", `Your size was ${bb(x.size.yours)} bb, the closest one in the solver is ${bb(x.size.solver)} bb.`),
     d.toCall > 0 && did.t !== "r" && h("p.soft", `Calling cost ${bb(d.toCall)} bb into ${bb(d.pot)}: ${pct(d.toCall / (d.pot + d.toCall))} equity needed with no more betting.`),
     h("div.wrap", see, drill, askTutor(d, x.chosen)));
-}
-
-/** Real bet sizes as shares of the pot, so the solver's tree contains the bets that were made. */
-function sizesOf(hand, st, from) {
-  const out = { turnBet: [], riverBet: [], turnRaise: [], riverRaise: [] };
-  const key = { 2: "turn", 3: "river" };
-  st.forEach((s) => {
-    const a = hand.acts[s.act];
-    if (!a || a.s < from || !isAggro(a) || a.allin) return;
-    const f = a.t === "b" ? a.to / s.pot : (a.to - Math.max(...s.seats.map((x) => x.bet))) / (s.pot + s.toCall);
-    out[key[a.s] + (a.t === "b" ? "Bet" : "Raise")].push(Math.round(Math.max(0.1, Math.min(3, f)) * 100) / 100);
-  });
-  const mix = (real, usual) => [...real.slice(0, 2), ...usual.filter((u) => real.every((r) => Math.abs(Math.log(r / u)) > 0.3))].sort((a, b) => a - b).filter((x, i, l) => l.indexOf(x) === i).slice(0, 3);
-  return { turnBet: mix(out.turnBet, [0.5, 1]), riverBet: mix(out.riverBet, from === 3 ? [0.33, 0.75, 1.3] : [0.75]), turnRaise: mix(out.turnRaise, [0.75]).slice(0, 1), riverRaise: mix(out.riverRaise, [0.75]).slice(0, 1) };
 }
 
 function post(hand, st) {

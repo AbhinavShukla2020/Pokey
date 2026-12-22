@@ -6,7 +6,8 @@ let failed = 0;
 const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.log("FAIL " + what)));
 (async () => {
   const b = await chromium.launch();
-  for (const [w, h] of [[360, 640], [390, 844], [1280, 800], [1680, 1000]]) {
+  const only = process.env.ONLY?.split(",");
+  for (const [w, h] of [[360, 640], [390, 844], [1280, 800], [1680, 1000]].filter(([x]) => !only || only.includes(String(x)))) {
     const phone = w < 700;
     const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: phone, isMobile: phone });
     await fake(ctx, url);
@@ -33,6 +34,14 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     const now = (who) => p.waitForFunction((w) => document.querySelector(".st.now .st-head b")?.textContent === w, who, { timeout: 60000 }).then(() => true, () => false);
     ok(await now("SB"), at("a tile follows its action"));
     ok((await p.locator('.st:has(.st-head b:text-is("BTN")) .st-act').count()) === 2 && (await p.locator('.st-act[aria-pressed="true"]').count()) === 4, at("every column lists its options, the taken one marked"));
+    if (!phone) {
+      await tap('.study-bar .seg button:has-text("8 seats")');
+      ok(await now("BTN") && (await p.locator(".strip .st").count()) === 8, at("a table of eight"));
+      await tap('.study-bar .seg button:has-text("6-max")');
+      await now("BTN");
+      await tap('.tile:has-text("Raise")');
+      await now("SB");
+    }
     await tap('.st.wait:has-text("BB")');
     ok(await p.waitForFunction(() => /BB vs BTN open/.test(document.querySelector(".wk-main h2")?.textContent)).then(() => true), at("a waiting seat is folded to"));
     await tap('.grid13 [data-k="116"]');
@@ -123,6 +132,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok((await p.locator(".unpick").count()) === 5, at("five cards on the board"));
     await tap(".unpick >> nth=4");
     ok(await see(".solve-bar", "Solve the turn"), at("four cards make a turn"));
+    await tap(".unpick >> nth=3");
+    ok(await see(".solve-bar", "Solve the flop"), at("three cards make a flop"));
+    await tap('.deck [aria-label="2♠"]');
     await tap('.deck [aria-label="7♦"]');
     await tap(".solve-bar .btn.main");
     ok(await see(".wk-more", "Solved here just now, to within [\\d.]+% of the pot"), at("a river is solved, with its accuracy"));
@@ -159,6 +171,18 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.selectOption(".with", { index: 1 });
     ok(await see(".versus2 table", "no such size"), at("two solves next to each other"));
     await open({ mode: "flops", view: "groups" });
+    if (w === 1280) {
+      // A strategy set on a stored flop is answered by solving that flop live.
+      await open({ mode: "flops", id: "btn-bb4-Kd8c5h", steps: [0] });
+      await p.waitForSelector(".vsbar");
+      await tap('.btn:has-text("Set this strategy")');
+      await tap('dialog .seg button:has-text("Bet 50%")');
+      await tap("dialog .kind >> nth=1");
+      await tap('.btn:has-text("Use this strategy")');
+      await p.waitForSelector(".locked");
+      await tap('.over .tile:has-text("Bet 50%")');
+      ok(await p.waitForSelector(".versus2 table", { timeout: 100000 }).then(() => true, () => false), at("a strategy set on a flop is answered"));
+    }
     ok(await wide(), at("no sideways scroll"));
     ok(!errs.length, at("no errors") + errs.join("\n"));
     await ctx.close();

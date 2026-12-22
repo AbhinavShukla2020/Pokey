@@ -1,4 +1,4 @@
-// Custom solver: any two ranges on any turn or river, solved here, and how to beat players who stray.
+// Custom solver: any two ranges on any flop, turn or river, solved here, and how to beat players who stray.
 import { h, fill, ago, bb, pct, pick } from "./util.js";
 import { COMBOS, name, parse, pretty, prettyAll } from "./cards.js";
 import { SEATS } from "./model.js";
@@ -17,7 +17,7 @@ export const FOES = {
   maniac: { label: "Maniac", lean: { fold: -0.4, bet: 1.0, raise: 0.8 }, blurb: "bets and raises far too often" },
 };
 /** Whether tree.js can solve a flop from nothing. The form offers three-card boards once this is true. */
-const FLOPS = false;
+const FLOPS = true;
 const FEWEST = FLOPS ? 3 : 4;
 const FLOP = [0.25, 0.33, 0.5, 0.75, 1];
 const RAISE = [0.5, 0.75, 1, 1.5];
@@ -28,11 +28,18 @@ const toRange = (r) => (typeof r === "string" ? parseRange(r).range : r?.length 
 /** Fields of a spot and the engine's names for them. Both players share each list. */
 const SIZES = [["flop", "flopBet"], ["flopRaise", "flopRaise"], ["turn", "turnBet"], ["turnRaise", "turnRaise"], ["river", "riverBet"], ["riverRaise", "riverRaise"]];
 const START = { flop: [0.33, 0.75], flopRaise: [0.75], turn: [0.5, 1], turnRaise: [0.75], river: [0.75], riverRaise: [0.75] };
+/** What the engine takes by itself on a flop, by how many pots are left behind: small enough to solve in a minute. */
+const flopSizes = (s) => {
+  const deep = Math.min(...s.stacks) / s.pot;
+  return deep > 6 ? { flop: [0.33, 0.75], flopRaise: [0.75], turn: [0.75], river: [0.75] } : deep > 2 ? { flop: [0.33, 0.75], flopRaise: [0.6], turn: [0.5], river: [0.75] } : { flop: [0.25, 0.5], flopRaise: [], turn: [0.5], river: [0.5] };
+};
+/** Sizes that suit the street, until the player has chosen their own. */
+const suit = (s) => !s.own && Object.assign(s, s.board.length === 3 ? { ...START, turnRaise: [], riverRaise: [], ...flopSizes(s) } : START);
 /** Solves of this session, newest first: {id, s, tree, t}. */
 let solves = [];
 const KEEP = 6;
 const list = (l) => l.map((x) => pct(x)).join(", ") || "none";
-const streets = (s) => ["flop", "turn", "river"].slice(s.board.length - 3);
+const streets = (s) => ["flop", "turn", "river"].slice(Math.max(3, s.board.length) - 3);
 const inWords = (s) => `${prettyAll(s.board)}, pot ${bb(s.pot)}, ${streets(s).map((k) => `${k} ${list(s[k])}`).join(", ")}${s.rake ? "" : ", no rake"}`;
 
 let kept = null; // the last spot set up, for as long as the app is open
@@ -66,7 +73,7 @@ export async function show(el, opt, ctx) {
     if (opt.pot) s.pot = opt.pot;
     if (opt.stacks) s.stacks = [...opt.stacks];
     if (opt.rake !== undefined) s.rake = opt.rake !== "none" && !!opt.rake;
-    for (const [k, e] of SIZES) if (opt.sizes?.[e]) s[k] = opt.sizes[e];
+    for (const [k, e] of SIZES) if (opt.sizes?.[e]) (s[k] = opt.sizes[e]), (s.own = true);
     if (opt.ranges) Object.assign(s, { line: opt.line, conf: opt.conf });
   }
   const s = opt.spot;
@@ -94,7 +101,7 @@ export async function show(el, opt, ctx) {
       btn.textContent = n === 5 ? "Solve the river" : n === 4 ? "Solve the turn" : n === 3 && FLOPS ? "Solve the flop" : "Solve";
       const say = (...x) => fill(warn, h("div.notice", ...x));
       if (n < FEWEST) {
-        say(h("p", n === 3 ? "Add a turn card to solve from there. Whole flops are in the library." : `Pick ${FEWEST - n} more card${FEWEST - n === 1 ? "" : "s"}.`),
+        say(h("p", n === 3 ? "Add a turn card to solve from there." : `Pick ${FEWEST - n} more card${FEWEST - n === 1 ? "" : "s"}.`),
           n === 3 && h("button.btn.small", { type: "button", onclick: () => openLibrary() }, "Open solved flops"));
       } else if (empty >= 0) say(h("p", `${s.names[empty]}'s range has no hands left on this board.`));
       else if (!money) say(h("p", "The pot and both stacks must be more than zero."));
@@ -156,7 +163,7 @@ export async function show(el, opt, ctx) {
 
     const money = (label, get, put) => {
       const i = h("input", { type: "number", inputmode: "decimal", min: "0", step: "0.5", value: String(get()) });
-      i.addEventListener("input", () => (put(Math.min(1000, Math.max(0, parseFloat(i.value) || 0))), check()));
+      i.addEventListener("input", () => (put(Math.min(1000, Math.max(0, parseFloat(i.value) || 0))), check(), drawSizes()));
       return h("label", h("span", label), i);
     };
     const cash = h("div");
@@ -168,6 +175,7 @@ export async function show(el, opt, ctx) {
       const flip = (x) => {
         if (s[key].includes(x)) s[key] = s[key].filter((y) => y !== x);
         else s[key] = [...s[key].slice(-(most - 1)), x].sort((a, b) => a - b);
+        s.own = true;
         draw();
         check();
         drawTree();
@@ -188,10 +196,12 @@ export async function show(el, opt, ctx) {
     let shownFor = 0;
     // Only the streets still to be played have sizes to choose.
     const drawSizes = () => {
+      suit(s);
       drawTree();
-      const from = Math.max(FEWEST, Math.min(5, s.board.length || FEWEST));
-      if (shownFor === from) return;
-      shownFor = from;
+      const from = Math.max(FEWEST, s.board.length);
+      const now = JSON.stringify([from, SIZES.map(([k]) => s[k])]);
+      if (shownFor === now) return;
+      shownFor = now;
       fill(sizeBox, from < 4 && [sizes("Flop bets, up to two", FLOP, "flop", 2), sizes("Flop raises, up to two", RAISE, "flopRaise", 2)],
         from < 5 && [sizes("Turn bets, up to three", TURN, "turn", 3), sizes("Turn raises, up to two", RAISE, "turnRaise", 2)],
         sizes("River bets, up to three", RIVER, "river", 3), sizes("River raises, up to two", RAISE, "riverRaise", 2));
@@ -220,6 +230,7 @@ export async function show(el, opt, ctx) {
 
   function solve() {
     kept = s;
+    suit(s);
     opt.solve = true;
     opt.steps ??= [];
     opt.foe ??= "gto";
