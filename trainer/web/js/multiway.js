@@ -216,7 +216,10 @@ export function why(d, i) {
   else if (isAggro(d.acts[top]) || isAggro(d.acts[i])) out.push(`A bet has to get past ${n} opponents here. Your whole range bets ${pct(betShare(v))} of the time.`);
   else out.push(`Your whole range bets ${pct(betShare(v))} of the time here.`);
   const tip = need !== null
-    ? made.group >= 5 ? "With several players in, strong hands gain from raising while worse hands are still there to pay." : "Against a bet into several players, count who is left behind you before you count your outs."
+    ? made.group >= 5 ? "With several players in, strong hands gain from raising while worse hands are still there to pay."
+      : d.board.length > 4 ? "On the river no more cards come. Compare how often you beat everyone still in with the price of the call."
+      : back.length ? "Against a bet into several players, count who is left behind you before you count your outs."
+      : "When your call ends the betting, the price is exact. Call if you win often enough against everyone still in, counting the cards to come."
     : made.group >= 4 ? "The more players, the stronger the hands that call. Ask which worse hands would pay you, from each of them." : made.draws.some((z) => z.k !== "backdoor") ? "Good multiway bluffs can become the best hand when called. A draw to the best straight or flush can, a draw to a small one may only cost more." : "A bluff needs everybody to fold. With more opponents that happens less often, so weak hands mostly check.";
   return { lines: out, tip };
 }
@@ -237,7 +240,8 @@ export function facts(d) {
     out.push(`${v.from.names[q]}'s range: ${and(kindNames(v.street).map(([k, t]) => `${pct(m[k])} ${lower(t)}`))}.`);
   }
   if (d.toCall > 0) out.push(`Calling ${bb(d.toCall)} to win ${bb(d.pot)} needs ${pct(d.toCall / (d.pot + d.toCall))}. The range folds ${pct(foldShare(v))}.`);
-  out.push(exactness(v), `For this hand, a difference under ${two(Math.min(...d.limits.filter((_, i) => d.ev[i] < Math.max(...d.ev))))} bb cannot be told from none.`);
+  const less = d.limits.filter((_, i) => d.ev[i] < Math.max(...d.ev));
+  out.push(exactness(v), less.length ? `For this hand, a difference under ${two(Math.min(...less))} bb cannot be told from none.` : "For this hand, every choice is worth the same.");
   return out;
 }
 

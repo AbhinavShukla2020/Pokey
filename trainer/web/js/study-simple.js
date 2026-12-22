@@ -3,7 +3,7 @@ import { h, fill, pct, sum } from "./util.js";
 import { COMBOS } from "./cards.js";
 import { STREETS } from "./model.js";
 import { Tree } from "./tree.js";
-import { ev2, mixLine, plain, sizesFor } from "./study-kit.js";
+import { evs, mixLine, plain, sizesFor } from "./study-kit.js";
 import { everyCombo, totals } from "./study-view.js";
 
 const KEYS = ["flopBet", "turnBet", "riverBet"];
@@ -104,17 +104,17 @@ export function simplePanel({ tree, v, st, names, open }) {
     const least = (x) => (x.exploit + job.base.exploit) * x.rootPot;
     const same = done ? job.rows.filter((x) => !tell(x) || x.cost <= 0) : [];
     const plays = totals(v, v.reach[v.player], everyCombo);
-    fill(el, h("h3", done ? (tell(best) && best.cost > 0 ? `One size, ${pct(best.size)}, costs ${me} ${ev2(best.cost)} bb` : `${me} can play this ${street} with one size, ${same.map((x) => pct(x.size)).join(" or ")}`) : `How much are ${job.all.length} bet sizes worth here?`),
-      h("p", done ? (tell(best) && best.cost > 0 ? `That is ${pct(best.cost / best.rootPot, 1)} of the pot each time this ${street} comes up.` : `The difference to playing every size is under ${ev2(Math.max(0.01, least(best)))} bb, less than these solutions can tell apart.`)
+    fill(el, h("h3", done ? (tell(best) && best.cost > 0 ? `One size, ${pct(best.size)}, costs ${me} ${evs(best.cost)}` : `${me} can play this ${street} with one size, ${same.map((x) => pct(x.size)).join(" or ")}`) : `How much are ${job.all.length} bet sizes worth here?`),
+      h("p", done ? (tell(best) && best.cost > 0 ? `That is ${pct(best.cost / best.rootPot, 1)} of the pot each time this ${street} comes up.` : `The difference to playing every size is under ${evs(Math.max(0.01, least(best)))}, less than these solutions can tell apart.`)
         : `Fewer sizes are easier to play well. This solves the ${street} again with one size at a time and compares what the hand is worth to ${me}.`),
       job.rows.length > 0 && h("div.simple-rows", [{ size: null, mix: plays.freq, acts: v.acts, pot: v.pot }, ...job.rows].map((x) => h("div.simple-row", { class: same.includes(x) || (best && x === best) ? "best" : "" },
         h("b", x.size === null ? "Every size" : `Only ${pct(x.size)}`), mixLine(x.mix, x.acts, x.pot),
-        h("span.num", x.size === null ? h("span.soft", job.base ? `worth ${ev2(job.base.ev)} bb` : "") : tell(x) ? `${x.cost > 0 ? "costs" : "gains"} ${ev2(Math.abs(x.cost))} bb` : h("span.soft", `under ${ev2(Math.max(0.01, least(x)))} bb`)),
+        h("span.num", x.size === null ? h("span.soft", job.base ? `worth ${evs(job.base.ev)}` : "") : tell(x) ? `${x.cost > 0 ? "costs" : "gains"} ${evs(Math.abs(x.cost))}` : h("span.soft", `under ${evs(Math.max(0.01, least(x)))}`)),
         x.size !== null && h("button.btn.small", { type: "button", onclick: () => open(x) }, "See it")))),
       job.state === "busy" ? h("p.soft.num", { role: "status" }, job.note)
         : job.state === "new" && h("div.wrap", h("button.btn", { type: "button", onclick: () => job.run() }, job.rows.length ? "Go on" : "Work it out"), h("span.soft.small", v.street === 1 ? "Up to a minute for each size." : v.street === 2 ? "Up to 25 seconds for each size." : "A few seconds.")),
       job.error && h("p.notice", job.error),
-      h("p.soft.small", `${loss < 0.005 ? "Always choosing each hand's favourite action, instead of mixing, costs nothing that can be measured" : `Always choosing each hand's favourite action, instead of mixing, costs ${ev2(loss)} bb a hand`}, as long as ${names[1 - v.player]} does not adjust to it.`),
+      h("p.soft.small", `${loss < 0.005 ? "Always choosing each hand's favourite action, instead of mixing, costs nothing that can be measured" : `Always choosing each hand's favourite action, instead of mixing, costs ${evs(loss)} a hand`}, as long as ${names[1 - v.player]} does not adjust to it.`),
       job.rows.length > 0 && h("p.soft.small", `Both players are held to the one size on the ${street}; all-in stays where stacks allow it. Solved within ${pct(Math.max(job.base?.exploit || 0, ...job.rows.map((x) => x.exploit)), 2)} of the pot.`));
   };
   job.redraw = draw;

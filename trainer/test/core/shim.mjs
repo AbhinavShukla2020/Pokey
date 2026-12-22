@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Worker as NodeWorker } from "node:worker_threads";
+import { flopBytes, isFlop } from "../flops/sample.mjs";
 
 const boot = `
 const { parentPort, workerData, Worker: NodeWorker } = require("node:worker_threads");
@@ -46,11 +47,16 @@ export class Worker {
 }
 export const stopWorkers = () => Promise.all(workers.splice(0).map((w) => w.w.terminate()));
 
-export function install() {
+let bare = false;
+/** `library: "bare"` leaves out the sample flop, so that only what the app really has is there. */
+export function install({ library } = {}) {
+  bare = library === "bare";
   globalThis.Worker = Worker;
   globalThis.fetch = async (u) => {
     try {
-      const b = fs.readFileSync(fileURLToPath(u));
+      const file = fileURLToPath(u);
+      const b = isFlop(file) && !bare ? flopBytes(file) : fs.readFileSync(file);
+      if (!b) throw new Error("no such file");
       return { ok: true, status: 200, json: async () => JSON.parse(b), arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) };
     } catch {
       return { ok: false, status: 404, json: async () => ({}), arrayBuffer: async () => new ArrayBuffer(0) };

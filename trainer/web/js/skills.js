@@ -88,7 +88,7 @@ export function sureOf(e) {
   const width = (e.hi - e.lo) / 2 / Math.max(e.avg, 0.02);
   return e.n >= SURE && width < 0.6 ? "sure" : e.n >= SURE / 2 && width < 1 ? "fair" : "early";
 }
-export const SURE_SAY = { none: "Not enough hands yet", early: "Early sign", fair: "Fairly sure", sure: "Sure" };
+export const SURE_SAY = { none: "Not enough spots yet", early: "Early sign", fair: "Fairly sure", sure: "Sure" };
 
 /** One situation's numbers. per100 is in bb (unit "bb") or in answers off the solver's play (unit "hands"). */
 function skill(s, all, usual) {
@@ -298,8 +298,8 @@ export function skillFacts(all) {
   const d = direction(all);
   const n1 = (x) => (Math.round(x * 10) / 10).toString();
   const out = [];
-  if (d.say !== "few") out.push(`Over the same mix of easy and hard spots the latest ${d.late} hands score ${Math.round(d.now)}, the ones before ${Math.round(d.before)}. ${d.say === "same" ? "That gap can be chance." : d.say === "up" ? "That is more than chance explains." : "That drop is more than chance explains."}${d.easier ? ` The recent spots were ${d.easier} than before.` : ""}`);
-  if (m.overall.n >= MIN_SKILL) out.push(`After the flop the player loses ${n1(m.overall.per100)} bb per 100 decisions (90% range ${n1(m.overall.lo)} to ${n1(m.overall.hi)}).`);
-  for (const c of m.worst.slice(0, 6)) out.push(`${c.name}: ${c.unit === "bb" ? `${n1(c.per100)} bb lost per 100 decisions` : `${Math.round(c.per100)} of 100 answers off the solver's play`}, 90% range ${n1(c.lo)} to ${n1(c.hi)}, ${c.n} hands, ${SURE_SAY[c.sure].toLowerCase()}.`);
+  if (d.say !== "few") out.push(`Over the same mix of easy and hard spots the latest ${d.late} spots score ${Math.round(d.now)}, the ones before ${Math.round(d.before)}. ${d.say === "same" ? "That gap can be chance." : d.say === "up" ? "That is more than chance explains." : "That drop is more than chance explains."}${d.easier ? ` The recent spots were ${d.easier} than before.` : ""}`);
+  if (m.overall.n >= MIN_SKILL) out.push(`After the flop the player loses ${n1(m.overall.per100)} bb per 100 spots (90% range ${n1(m.overall.lo)} to ${n1(m.overall.hi)}).`);
+  for (const c of m.worst.slice(0, 6)) out.push(`${c.name}: ${c.unit === "bb" ? `${n1(c.per100)} bb lost per 100 spots` : `${Math.round(c.per100)} of 100 answers off the solver's play`}, 90% range ${n1(c.lo)} to ${n1(c.hi)}, ${c.n} hands, ${SURE_SAY[c.sure].toLowerCase()}.`);
   return out;
 }

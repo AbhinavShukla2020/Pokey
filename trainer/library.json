@@ -1,0 +1,34 @@
+{
+  "note": "What `trainer/jobs.sh flops` solves. R is the raise the strategy before the flop uses most there, L its larger open. For the first flops of the matchups under `turns`, some turn cards are stored too. Steps are worked through in order: the first `flops` of the list for every matchup named. The flops come from `node trainer/flop-set.mjs`, which says how they were chosen.",
+  "flops": ["Jh7s4s", "8c5s3h", "AcJsTs", "ThTc6c", "As6d2h", "KsJh4c", "9d8h6h", "Qs7h4h", "Kh9s9c", "Qc8c5c", "AcQd2d", "7s3h3d", "Kd6s3s", "Tc9h5d", "QdJs7s", "6s3c2c", "AsAc9d", "Jh5d3c", "KhJs9s", "As6d4d", "9c7h2h", "AhQs8d", "Jh3h3c", "Ts8d7c", "Kd7h6s", "Js7h3h", "8d8c5s", "KhKc8c", "7h6h3h", "QsJh6c", "8d6h3h", "AhJh6h", "Qc7s3s", "As8c4c", "Qh6c2d", "KhQd3d"],
+  "turns": { "flops": 6, "matches": ["btn-bb", "co-bb", "sb-bb", "hj-bb", "utg-bb", "limp-bb", "btn-bb3", "btn-sb3"] },
+  "matches": {
+    "btn-bb": "f f f R f c",
+    "co-bb": "f f R f f c",
+    "hj-bb": "f R f f f c",
+    "utg-bb": "R f f f f c",
+    "sb-bb": "f f f f R c",
+    "limp-bb": "f f f f c x",
+    "btn-sb3": "f f f R R f c",
+    "btn-bb3": "f f f R f R c",
+    "co-btn3": "f f R R f f c",
+    "sb-bb3": "f f f f R R c",
+    "co-sb3": "f f R f R f c",
+    "co-bb3": "f f R f f R c",
+    "co-btn": "f f R c f f",
+    "utg-btn": "R f f c f f",
+    "co-btn4": "f f R R f f R c",
+    "btn-bb4": "f f f R f R R c",
+    "btn-bb-big": "f f f L f c",
+    "co-bb-big": "f f L f f c"
+  },
+  "steps": [
+    {"flops": 12, "matches": ["btn-bb", "co-bb", "sb-bb", "hj-bb", "utg-bb", "limp-bb"]},
+    {"flops": 12, "matches": ["btn-bb3", "btn-sb3", "co-btn3", "utg-btn", "co-btn"]},
+    {"flops": 24, "matches": ["btn-bb", "co-bb", "sb-bb", "hj-bb", "utg-bb", "limp-bb"]},
+    {"flops": 12, "matches": ["sb-bb3", "co-bb3", "co-sb3", "btn-bb-big", "co-bb-big"]},
+    {"flops": 6, "matches": ["co-btn4", "btn-bb4"]},
+    {"flops": 24, "matches": ["btn-bb3", "btn-sb3", "co-btn3", "utg-btn", "co-btn"]},
+    {"flops": 36, "matches": ["btn-bb", "co-bb", "sb-bb", "hj-bb", "utg-bb", "limp-bb"]}
+  ]
+}

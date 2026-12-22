@@ -58,7 +58,7 @@ function cardWords(set, deck) {
     const mine = all.filter((c) => left.has(c));
     if (!mine.length) continue;
     const rest = all.filter((c) => set.includes(c));
-    if (rest.length === all.length) out.push("any " + RANKS[r]);
+    if (rest.length === all.length) out.push("any " + (RANKS[r] === "T" ? "10" : RANKS[r]));
     else out.push(...mine.map(pretty));
   }
   return out.length > 9 ? out.slice(0, 9).join(", ") + " and a few more" : out.join(", ");
@@ -207,7 +207,7 @@ async function postflop(d, chosen) {
       lines.push(`Calling wins ${pct(data.equity)} of the time, half a win for a tie, and needs ${pct(need)}. ${Math.abs(base - data.beats) < 0.02 ? "Blockers are not a reason here: the player's cards change the share of worse hands by less than 2 points." : `Blockers: holding ${prettyAll(cards)} moves the share of hands it beats from ${pct(base)} to ${pct(data.beats)}, which ${data.beats > base ? "helps" : "hurts"} a call.`}`);
     } else if (data.call.kept !== null) {
       const diff = data.call.kept - data.equity;
-      lines.push(`The hand has ${pct(data.equity)} raw equity, but once later betting is counted a call is worth about ${pct(Math.max(0, data.call.kept))} of the pot, against ${pct(need)} needed. ${Math.abs(diff) < 0.03 ? "It gets its fair share" : diff < 0 ? "It realises less than its equity: it often has to fold later, or pays off better hands" : "It realises more than its equity: it wins extra on later streets"}.`);
+      lines.push(`The hand has ${pct(data.equity)} raw equity, but once later betting is counted a call is worth about ${pct(Math.max(0, data.call.kept))} of the pot, against ${pct(need)} needed. ${Math.abs(diff) < 0.03 ? "It gets its fair share" : diff < 0 ? "It ends up with less than its share (it realises less than its equity): it often has to fold later, or pays off better hands" : "It ends up with more than its share (it realises more than its equity): it wins extra on later streets"}.`);
     }
   }
 
@@ -284,7 +284,7 @@ async function preflopWhy(d, chosen) {
   const lines = [];
   const data = {};
   const stack = +String(d.key).split("|")[2] || undefined;
-  const opt = stack ? { stack } : {};
+  const opt = { ...(stack && { stack }), ...(names.length !== 6 && { players: names.length }) };
   const opp = opponent(d);
   const main = top(d.freq);
   const me = v.seat;

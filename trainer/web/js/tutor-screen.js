@@ -1,28 +1,33 @@
 // The Tutor screen: the chat panel of tutor.js, docked in the page. Before the first question it shows one hand to talk
-// about, the player's costliest recent mistake or an empty table to put one on, and beside it questions that fit
-// the player's own results, recent talks, and what the tutor remembers.
+// about, the player's costliest recent mistake or an empty table to put one on, and beside it three ways to begin that fit
+// the player's own results. The plan, quizzes, lessons and notes are behind All topics. On a phone the question box is on top.
 //
+//   show(el, {topics: true})   the front with All topics open
 //   show(el, {hand | id | ctx, ask})   open a hand, a stored chat or a context; `ask` is sent at once
 import { h, fill, ago } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
-import { setSetting, settings } from "./settings.js";
+import { settings } from "./settings.js";
 import { analyse, analysisFacts, mistakeText } from "./leaks.js";
 import { nextLesson } from "./next.js";
 import { GRADES } from "./model.js";
 import { pokerTable, tableTop } from "./table.js";
-import { motif } from "./motif.js";
 import { dropNote, dropNotes, notes } from "./coach-notes.js";
 import { openBuilder, openText } from "./hand-builder.js";
 import { spotTable, spotTiles, tiles, toneOf } from "./hand-strip.js";
 import { handChat } from "./hand-chat.js";
 import { front as more } from "./tutor-front.js";
-import { Chat, chatFor, chatMark, drillsReady, open, resume, thePanel } from "./tutor.js";
+import { Chat, chatFor, drillsReady, open, resume, thePanel } from "./tutor.js";
 
 const PLUS = "M12 5v14M5 12h14";
 const CARDS = "M9.5 4.5h7A1.5 1.5 0 0118 6v11.5a1.5 1.5 0 01-1.5 1.5h-7A1.5 1.5 0 018 17.5V6a1.5 1.5 0 011.5-1.5zM5 7.5v9M13 9v5M10.5 11.5h5";
 
 let last = null; // the chat to come back to during this visit
+
+/** Words that tell of one hand the player held: two exact cards, and something that happened with them. */
+const CARDS_SAID = /\b(?:[2-9TJQKA][shdc]\s?[2-9TJQKA][shdc]|(?:10|[2-9TJQKA])\s?(?:10|[2-9TJQKA])(?:s|o| suited| offsuit)|pocket \w+|([2-9TJQKA])\1)\b/i;
+const TOLD = /\b(flop|turn|river|raises?|raised|calls?|called|bets?|limps?|limped|checks?|shoves?|3-?bets?)\b/gi;
+export const tellsHand = (t) => t.length > 40 && CARDS_SAID.test(t) && new Set((t.match(TOLD) || []).map((x) => x.toLowerCase())).size > 1;
 
 /** Questions to start with: about the player's habits first (leaks.js), then ones every player has. */
 const ABOUT = {
@@ -31,14 +36,19 @@ const ABOUT = {
   "pre-fold": "Which hands should I stop folding before the flop?", "pre-call": "When is raising better than calling before the flop?", "pre-raise": "How many hands should I open from each seat?", "pre-check": "When should I raise limpers from the big blind?",
 };
 const ANY = ["How do I choose between calling and folding?", "When should I bet the flop?", "How do I play against two opponents?"];
+const LIVE = "How do I play against people who limp?";
+/** [{q, l}]: `l` is the habit a question comes from. */
 function starters(a) {
-  const own = a.leaks.map((l) => ABOUT[`${l.focus?.place}-${l.focus?.act}`] || (l.id === "sizing" ? "How do I choose a bet size?" : null)).filter(Boolean);
-  return [...new Set([...own, ...ANY])].slice(0, 3);
+  const own = a.leaks.map((l) => ({ l, q: ABOUT[`${l.focus?.place}-${l.focus?.act}`] || (l.id === "sizing" ? "How do I choose a bet size?" : null) })).filter((x) => x.q);
+  const any = [...(/^live/.test(settings().stakes) ? [LIVE] : []), ...ANY].map((q) => ({ q }));
+  return [...own, ...any].filter((x, i, l) => l.findIndex((y) => y.q === x.q) === i);
 }
+let topicsOpen = false; // all topics stay open until the player folds them away
 
 export function show(el, opt = {}) {
   const panel = thePanel();
   const use = (c) => ((last = c), open(c));
+  if (opt.topics) topicsOpen = true;
   const bring = (hand) => use(handChat(hand, panel.chat?.versions ? null : panel.chat));
   const fresh = () => use(start());
   const tools = [
@@ -53,8 +63,14 @@ export function show(el, opt = {}) {
   function start() {
     const c = new Chat({ kind: "topic", title: "Ask anything", facts: [] });
     c.placeholder = "Ask anything about poker";
-    c.chips = () => (c.turns.length ? ["Give me an example hand", "Give me a rule of thumb I can remember", "Make me a drill for this"] : starters(analyse(store.all("sessions"))));
+    c.chips = () => (c.turns.length ? ["Give me an example hand", "Give me a rule of thumb I can remember", "Make me a drill for this"] : []); // before the first question the front has its own
     c.blank = (off) => front(c, off);
+    // A hand told in a question gets an answer from general knowledge only; the solver needs it on the table.
+    c.tail = () => {
+      const t = c.turns.find((x) => x.role === "user" && tellsHand(x.text));
+      return t && h("div.panel.tsolve", h("p", h("b", "Want numbers for this hand?"), " An answer to typed words is general advice. Put the hand on the table and the solver works through each decision."),
+        h("button.btn.small", { type: "button", onclick: () => openText(bring, t.text) }, "Work it out with the solver"));
+    };
     // Name it after the first question, so it can be found again.
     const watch = c.watch(() => {
       const q = c.turns.find((t) => t.role === "user");
@@ -94,46 +110,47 @@ export function show(el, opt = {}) {
 
   function front(c, off) {
     const box = h("div.tfront");
-    const row = (mark, title, words, onclick) => h("li", h("button.tf-row", { type: "button", onclick }, mark instanceof Node ? mark : h("span.tf-mark", icon(mark)), h("span", h("b", title), h("span.soft", words))));
-    // What the mistake table is built from stays the same while notes are being deleted.
     const a = analyse(store.all("sessions"));
     const m = a.mistakes[0];
     const stage = m ? mistake(m) : empty();
-    const extra = more({ off });
-    const draw = () => {
-      const l = a.leaks[0];
-      const { lesson, planned } = nextLesson();
-      const next = !planned && lesson; // the plan above already names its own lesson
-      const points = [
-        l && row(l.drill ? motif({ id: l.drill, street: l.focus?.street }) : "leak", l.title, l.detail, () => topic(l.title, analysisFacts(a), "What is behind this habit, and how do I fix it?", off)),
-        next && row("learn", `Next lesson: ${next.name}`, next.sum, () => (off ? go("learn", { lesson: next.id }) : topic(next.name, next.facts || [], "Explain the main idea of this lesson with one example hand."))),
-      ].filter(Boolean);
-      const recent = store.all("chats").filter((x) => x.id !== c.id && (x.turns?.length || x.hand)).sort((x, y) => (y.at || 0) - (x.at || 0)).slice(0, 4);
-      const kept = notes();
-      const asks = h("input", { type: "checkbox", role: "switch" });
-      asks.checked = !!settings().socratic;
-      asks.addEventListener("change", () => setSetting("socratic", asks.checked));
-      fill(box, stage, h("div.tf-side",
-        off && h("p.panel", off, " You can still bring a hand: the solver works on it without Claude."),
-        m && h("section", h("h3", "Talk about a hand"), h("div.tbring", tapIn(), paste())),
-        extra.slice(0, 2),
-        points.length > 0 && h("section", h("h3", m || l ? "From your practice" : "A good place to start"), h("ul.tf-rows", points)),
-        recent.length > 0 && h("section", h("h3", "Recent"), h("ul.tf-talks", recent.map((x) => h("li", h("button", { type: "button", onclick: () => resume(x.id).then(() => (last = panel.chat)) }, chatMark(x), h("b", String(x.title || "Chat")), h("small.soft", x.at ? ago(x.at) : "")))))),
-        extra[2],
-        !m && h("p.soft", "Once you have practised a little, your own mistakes and habits show up here to talk about."),
-        kept.length > 0 && h("details.tnotes", h("summary", `What the tutor remembers about you (${kept.length})`),
-          h("ul", kept.map((x) => h("li", h("span", x.text, " ", h("small.soft", ago(x.t))), h("button.btn.small.quiet", { type: "button", "aria-label": `Delete the note: ${x.text}`, onclick: () => (dropNote(x.id), draw()) }, "Delete")))),
-          h("button.btn.small", { type: "button", onclick: () => (dropNotes(), draw()) }, "Delete all")),
-        h("label.set-row", h("span", h("b", "Question first"), h("span", "The tutor asks you one question before it explains")), asks)));
+    const ask = ({ q, l }) => (l ? topic(l.title, analysisFacts(a), q, off) : c.send(q));
+    const line = (title, words, onclick, cls = "") => h("li", { class: cls }, h("button.tf-ask", { type: "button", onclick }, h("span", h("b", title), words && h("span.soft", words)), icon("next")));
+    // Three ways to begin that fit this player now. What the table beside them shows is named here only where there is no table.
+    const asks = off ? [] : starters(a).slice(0, 3).map((x, i) => line(x.q, x.l && `From your practice: ${x.l.title[0].toLowerCase()}${x.l.title.slice(1)}`, () => ask(x), i === (m ? 1 : 2) ? "tf-wide" : ""));
+    const quiz = line("Quiz me on what I miss most", "Real spots, graded by the solver", () => import("./tutor-quiz.js").then((x) => x.startQuiz("mix")));
+    const hand = m && line("Tap in a hand you played", "The solver works through every decision in it", () => openBuilder(null, bring));
+    const mine = m ? line("Talk about your costliest mistake", mistakeText(m).split(":")[0], () => stage.querySelector(".tf-dock .btn.main").click(), "tf-phone") : line("Tap in a hand you played", "The solver works through every decision in it", () => openBuilder(null, bring), "tf-phone");
+    const fits = h("ul.tf-asks", mine, asks[0] || quiz, hand || asks[1], m ? asks[1] : asks[2]);
+    const { lesson, planned } = nextLesson();
+    const next = !planned && lesson; // the plan already names its own lesson
+    const [plan, quizzes, look] = more({ off });
+    const kept = h("div");
+    const notesPart = () => {
+      const l = notes();
+      fill(kept, l.length > 0 && h("details.tnotes", h("summary", `What the tutor remembers about you (${l.length})`),
+        h("ul", l.map((x) => h("li", h("span", x.text, " ", h("small.soft", ago(x.t))), h("button.btn.small.quiet", { type: "button", "aria-label": `Delete the note: ${x.text}`, onclick: () => (dropNote(x.id), notesPart()) }, "Delete")))),
+        h("button.btn.small", { type: "button", onclick: () => (dropNotes(), notesPart()) }, "Delete all")));
     };
-    draw();
+    notesPart();
+    const all = h("div.tf-all", { id: "tf-all", hidden: !topicsOpen },
+      plan, quizzes, look,
+      h("section", h("h3", "More to talk about"), h("ul.tf-asks",
+        line("Paste or describe a hand", "From a site, or in your own words", () => openText(bring), m ? "" : "tf-phone"),
+        next && line(`Next lesson: ${next.name}`, next.sum, () => (off ? go("learn", { lesson: next.id }) : topic(next.name, next.facts || [], "Explain the main idea of this lesson with one example hand."))))),
+      kept);
+    const toggle = h("button.morerow", { type: "button", "aria-expanded": String(topicsOpen), "aria-controls": "tf-all", onclick: () => {
+      topicsOpen = !topicsOpen;
+      toggle.setAttribute("aria-expanded", String(topicsOpen));
+      all.hidden = !topicsOpen;
+    } }, h("span", h("b", "All topics"), h("small", "This week's plan, quizzes and lessons")), icon("next"));
+    fill(box, stage, h("div.tf-side", off && h("p.panel", off, " You can still bring a hand: the solver works on it without Claude."), fits, toggle, all));
     return box;
   }
 
   if (opt.hand) bring(opt.hand);
   else if (opt.id) resume(opt.id).then(() => (last = panel.chat));
   else if (opt.ctx) use(chatFor(opt.ctx));
-  else use(last || start());
+  else use((!opt.topics && last) || start());
   if (opt.ask) panel.chat.send(opt.ask);
   return () => {
     // Opened somewhere else in the meantime: come back to that one.

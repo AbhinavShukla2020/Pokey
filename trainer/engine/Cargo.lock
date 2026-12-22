@@ -99,6 +99,7 @@ dependencies = [
 name = "pokey-engine"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "pokey-bot",
  "rayon",
  "serde_json",

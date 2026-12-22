@@ -141,4 +141,7 @@ if (JOBS.every((j) => fs.existsSync(file(j)))) {
   const spots = JOBS.map((j) => JSON.parse(fs.readFileSync(file(j))));
   fs.writeFileSync(new URL("./web/data/lesson-spots.json", import.meta.url), JSON.stringify({ made: new Date().toISOString().slice(0, 10), preflop: hash, spots }));
   console.log(`wrote ${spots.length} flops`);
-} else console.log("some parts are still missing");
+} else {
+  console.log("some parts are still missing");
+  if (of === 1) process.exitCode = 1;
+}

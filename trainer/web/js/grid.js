@@ -77,15 +77,15 @@ export const preflopCells = (pf) => {
   };
 };
 
-/** Bars showing how often each action is taken: the summary next to every chart. */
-export function mixBars(acts, freq, { ev, pot, chosen, onPick } = {}) {
+/** Bars showing how often each action is taken: the summary next to every chart. `own` writes the amounts (table-money.js). */
+export function mixBars(acts, freq, { ev, pot, chosen, onPick, own } = {}) {
   const best = ev && Math.max(...ev);
   return h("div.mix", acts.map((a, i) => {
     const row = h(onPick ? "button.mixrow" : "div.mixrow", { type: onPick ? "button" : undefined, class: chosen === i ? "chosen" : "", onclick: onPick && (() => onPick(i)) },
-      h("span.mixname", actLabel(a, { pot })),
+      h("span.mixname", own ? own.act(a, { pot }) : actLabel(a, { pot })),
       h("span.mixbar", h("i", { style: { width: pct(freq[i], 1), background: actColor(a, acts) } })),
       h("span.mixpct", pct(freq[i], freq[i] > 0 && freq[i] < 0.1 ? 1 : 0)),
-      ev && h("span.mixev", { class: ev[i] >= best - 0.005 ? "top" : "" }, `${ev[i].toFixed(2)} bb`));
+      ev && h("span.mixev", { class: ev[i] >= best - 0.005 ? "top" : "" }, own?.money ? own.say(ev[i]) : `${ev[i].toFixed(2)} bb`));
     return row;
   }));
 }

@@ -5,8 +5,11 @@
 //!   multiway trio N SECONDS   three or four players on the river: what each could still gain by
 //!                             changing only their own play, next to the same number when
 //!                             everyone plays the blueprint (BLUEPRINT=file)
-//!   multiway field N SECONDS  the same gain on turns and flops with three and four players, after
-//!                             1/16, 1/4 and all of 160,000 iterations; each attack gets SECONDS
+//!   multiway field SPOTS ATTACK_ITERATIONS PLAYERS STREETS EFFORTS
+//!                             the same gain for any number of players and street (3 river, 2 turn, 1 flop):
+//!                             raised, 3-bet, short, limped and uneven stacks in turn. Efforts are
+//!                             iterations, or processor seconds like 50c. The attacker sees every hand
+//!                             and card of the next street; the figure that groups them is shown beside it
 //!   multiway draws N SECONDS  how often draws fold to a flop bet, over N seeds
 //!   multiway floor N         how few iterations still get clear decisions right, over N seeds
 //!   multiway speed            iterations per second in typical spots

@@ -18,11 +18,14 @@ it on a phone and a computer. Plain ES modules, no framework, no build step, no 
 | `js/model.js` | seats, actions, `actLabel`, `actColor`, the **Decision** object, `grade(d, i)`, `GRADES`, `attempt(d, i)`, `preflopDecision`, `preflopMix` |
 | `js/engine.js` | `preflop(line, {players, stack, stacks})`, `equity({a, b, board, combos})` (ranges as text, 169 weights or [combo, weight] pairs), live solving helpers |
 | `js/tree.js` | `libraryIndex()`, `openFlop(id)`, `Tree` and `NodeView`: walk any postflop line; turns, rivers and flops outside the library solve live in a worker; `fine: {target, maxMs}` in `new Tree` asks for more exact turns and rivers |
-| `js/study-*.js` | Study. Reusable: `study-quiz.js` `quizPanel`, `study-hand.js` `openHandAt(hand, open)`, `study-saved.js` `handFinder(open)`, `rangepicker.js` `editRange`, `ownRanges()`. The library lists `data/flops/index.json`: run `node index.mjs` after adding a file. Saved ranges are `meta` docs of kind `range`; quiz answers are `sessions` with mode `quiz` |
+| `js/study-*.js` | Study. Reusable: `study-quiz.js` `quizPanel`, `study-hand.js` `openHandAt(hand, open)`, `study-saved.js` `handFinder(open)`, `rangepicker.js` `editRange`, `ownRanges()`. The library lists `data/flops/index.json`, written by `jobs.sh flops` (or `node index.mjs` alone); each entry has `w`, its weight in an average that stands for all flops, and matchups, flops and order come from `library.json`. Saved ranges are `meta` docs of kind `range`; quiz answers are `sessions` with mode `quiz` |
 | `js/grid.js` | `rangeGrid`, `mixFill`, `preflopCells`, `mixBars` |
 | `js/table.js` | `pokerTable(decision, {reveal})`, `card`, `cardRow` |
 | `js/store.js` | account-synced documents: `all(kind)`, `get`, `put`, `remove`, `watch(fn)`, `status` |
 | `js/settings.js` | `settings()`, `setSetting(k, v)` |
+| `js/setup.js` | how the player plays: `setupCard()` on Home, `choose(id)`, `unit()` (a writer of amounts in the player's unit), `plays()` for the tutor, `differ()` where the charts differ from the game |
+| `js/table-money.js` | pure: `blinds(stakes)`, `writer(unit)` with `say`, `num`, `act`, `text`. Stored answers stay in bb; money is only how they are written |
+| `js/seats.js` | tables of seven and eight: `bigTables()` asks the charts themselves whether they are trained for them (`bigNow()` is the answer so far, `BORROWED` the words when they are not), `seatsFor()` how many seats to deal, `linesOf(n)` every situation before the flop, `preKey`/`readPreKey` (from `model.js`), `preOpt(stack, n)` |
 | `js/app.js` | the shell; `go(screen, opts)`, `icon(name)`. Each screen exports `async show(el, opts)` and may return a cleanup function |
 
 `js/worker.js` shares a live flop between up to six workers. The solving worker starts the others itself, from the same
@@ -31,7 +34,15 @@ hosted page cannot set). Where helpers cannot start, or fail, one worker does it
 WebAssembly SIMD: Safari 16.4, Chrome 91, Firefox 89 or later.
 
 Money is in big blinds. Preflop lines are arrays from the first player to act: `["f","f","f","r2.5","f","c"]`
-(`f` fold, `c` call or limp, `x` check, `r2.5` raise to, `a` all-in). 6-max seats: 0 SB, 1 BB, 2 UTG, 3 HJ, 4 CO, 5 BTN.
+(`f` fold, `c` call or limp, `x` check, `r2.5` raise to, `a` all-in). 6-max seats: 0 SB, 1 BB, 2 UTG, 3 HJ, 4 CO, 5 BTN. At eight: 0 SB, 1 BB,
+2 UTG, 3 UTG1, 4 LJ, 5 HJ, 6 CO, 7 BTN; at seven without UTG1. A preflop answer is stored under `pf|line`, `pf|line|stack` or, at any table
+but six, `pf|line|stack|players`: always read it with `readPreKey`, never by splitting.
+
+Seven and eight seats before the flop appear by themselves (the seat choice in Practice and Play, the drill `live-pots`, specs with
+`seats`) as soon as the charts are trained for them, and stay away while the first two seats of a bigger table play alike. There is no
+switch to set. New charts and the engine that reads them must be put in place together: an old `engine.wasm` refuses a newer
+`preflop.bin`, and then nothing works. `node --test test/eight/*.test.mjs` and `test/eight/screen.test.cjs` run in both states. A line whose
+chart is out of order by more than `ROUGH` (`disorder` in `tutor-facts.js`) is not dealt, and Study says so.
 
 ## Modules other modules rely on (exact exports)
 
@@ -67,6 +78,7 @@ Money is in big blinds. Preflop lines are arrays from the first player to act: `
 * `js/check.js` is the starting check, `go("home", {check: true})`. `meta/check`: `{level: 1 | 2 | 3, right, of, missed: [drill], when}` or `{skipped: true, when}`.
   Its answers are not hands and count in no average; `drills.profile` uses the level for the first 15 answers and the missed drills for the first 40.
 * `js/daily.js` plans the daily session, `js/range-questions.js` makes and records the questions about ranges. Neither touches the page.
+* How the player plays, all optional: `game` ("live12", "live25", "online", "unsure"; missing means not asked yet), `seats` (6 or 8, for Study and hand entry; practice seats six), `money` (true: dollars in Practice and on Home), `opens` (0 for the chart's sizes, 4 or 5 bb: the first raise in practice at 100 bb or more with no caller or limper; the charts were trained on 2.5 and 4.2).
 * Practice settings: `simple` (answers without bet sizes), `playOn` (a flop decision continues to the turn and river).
 
 Import other people's modules lazily (`await import("./tutor.js")`) inside try/catch where they are optional, since they may land later than yours.

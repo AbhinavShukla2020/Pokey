@@ -1,32 +1,90 @@
 #!/bin/sh
-# The solver jobs, one step per word: trainer/jobs.sh train attack swap flops multi worth
-# Run them one after another: each uses every core, and `attack` is timed, so keep the machine free for it.
+# The solver jobs, one word per step, in this order when the strategy before the flop is new:
+#
+#   trainer/jobs.sh attack                       measure the new strategy; read the result before going on
+#   trainer/jobs.sh swap plan                    make it the app's strategy; see what the flop library will solve
+#   trainer/jobs.sh flops worth lessons multi    everything that is worked out from it
+#   trainer/jobs.sh test                         the tests that need the real data
+#
+# Every step can be stopped and given again: flops, lessons and multi go on where they were. They use every core, so
+# run them one after another and nothing heavy beside them. `trainer/HANDOFF.md` says how long each takes.
+#   NEXT=file      the freshly trained strategy (the newest bot/data/cache/night*.bp, else blueprint-next.bin)
+#   MINUTES=120    stop `flops` or `multi` after about that long     ONLY=btn-bb,co-bb   just these matchups
+#   THREADS=4      use fewer threads                               FORCE=1   run although a training is under way
 set -e
 R="$(cd "$(dirname "$0")/.." && pwd)"
-NEXT="$R/bot/data/blueprint-next.bin"
+GIVEN="$NEXT"
+if [ -z "$NEXT" ]; then
+  NEXT="$(ls -t "$R"/bot/data/cache/night*.bp 2>/dev/null | head -1)"
+  [ -n "$NEXT" ] || NEXT="$R/bot/data/blueprint-next.bin"
+fi
+case "$NEXT" in /*) ;; *) NEXT="$PWD/$NEXT" ;; esac
+FLOPS="$R/trainer/web/data/flops"
+STORE="$R/trainer/engine/target"
+mkdir -p "$STORE"
+[ -z "$THREADS" ] || export RAYON_NUM_THREADS="$THREADS"
+
+# Two heavy jobs at once ruin the timing of one and take the memory of both.
+free() {
+  if [ -z "$FORCE" ] && pgrep -f "pokey-bot train" >/dev/null 2>&1; then
+    echo "$1: a training is still running, so this would slow it down. Wait for it, or set FORCE=1."
+    exit 1
+  fi
+}
+# Keep the Mac awake while a long job runs.
+awake() { if command -v caffeinate >/dev/null 2>&1; then caffeinate -i "$@"; else "$@"; fi; }
+native() { (cd "$R/trainer/engine" && RUSTFLAGS="-C target-cpu=native" cargo build --release --bin "$1" --target-dir target/native); }
+
 for job in "$@"; do
+  echo "== $job"
+  case $job in attack|swap) echo "the new strategy is $(ls -l "$NEXT" 2>/dev/null || echo "missing: $NEXT")" ;; esac
   case $job in
-    train) (cd "$R/bot" && cargo run --release -- train --minutes "${MINUTES:-60}" --out "$NEXT") ;;
-    attack) cd "$R/bot"
+    train) free train
+      # A file of its own, so that an earlier night is never written over; the steps after it use this one.
+      [ -n "$GIVEN" ] || NEXT="$R/bot/data/cache/night-$(date +%m%d-%H%M).bp"
+      mkdir -p "$(dirname "$NEXT")"; (cd "$R/bot" && awake cargo run --release -- train --minutes "${MINUTES:-60}" --out "$NEXT") ;;
+    attack) free attack; cd "$R/bot"
       echo "6-max, preflop changes only"; cargo run --release --example attack -- "$NEXT" 6 100 60 preflop
       echo "heads-up, preflop changes only"; cargo run --release --example attack -- "$NEXT" 2 100 60 preflop
       echo "6-max, changes on every street"; cargo run --release --example attack -- "$NEXT" 6 100 100 full ;;
-    # Only once the attack results look right. Then rerun the bot tests and arena matches.
-    swap) mv "$NEXT" "$R/bot/data/blueprint.bin"; "$R/trainer/build.sh" ;;
-    flops) cd "$R/trainer/engine"
-      RUSTFLAGS="-C target-cpu=native" cargo build --release --bin library --target-dir target/native
-      # Skips flops already solved, so it can be stopped and started again.
-      ./target/native/release/library ../web/data/preflop.bin ../web/data/flops "${MINUTES:-100}"
-      node "$R/trainer/index.mjs" ;;
-    # The multiway pots. One command rebuilds what the strategy or the solver has changed and skips the rest;
-    # stop it and start it again as you like. SAMPLE=1 builds the short list only. ONLY=btn-sb-bb picks spots.
-    multi) cd "$R/trainer/engine"
-      RUSTFLAGS="-C target-cpu=native" cargo build --release --bin multilib --target-dir target/native
-      nice -n 15 ./target/native/release/multilib ../../bot/data/blueprint.bin ../../bot/data/cache ../web/data/multi \
-        --threads "${THREADS:-1}" --effort "${EFFORT:-1}" ${MINUTES:+--minutes "$MINUTES"} ${SAMPLE:+--sample} ${ONLY:+--only "$ONLY"} ;;
-    worth) cd "$R/trainer/engine"
-      RUSTFLAGS="-C target-cpu=native" cargo build --release --bin worth --target-dir target/native
-      ./target/native/release/worth ../../bot/data/blueprint.bin ../../bot/data/cache ../web/data/worth.json "${SAMPLES:-400000}" ;;
+    # Only once the attack results look right. The training writes its file as it goes, so never while it runs.
+    swap) free swap
+      [ -f "$NEXT" ] || { echo "there is no new strategy at $NEXT"; exit 1; }
+      BLUEPRINT="$NEXT" "$R/trainer/build.sh"   # stops here, with the strategies as they were, if this program cannot read it
+      if ! cmp -s "$NEXT" "$R/bot/data/blueprint.bin"; then
+        # The copy comes first: NEXT may be the kept file itself, when going back.
+        cp "$NEXT" "$R/bot/data/blueprint.new"
+        cp "$R/bot/data/blueprint.bin" "$STORE/blueprint-before-swap.bin"
+        mv "$R/bot/data/blueprint.new" "$R/bot/data/blueprint.bin"
+        echo "The strategy from before is kept as trainer/engine/target/blueprint-before-swap.bin."
+      fi ;;
+    # What the library will hold: each matchup's line, how often it comes up, ranges, memory, and what is left to do.
+    plan) native library; "$STORE/native/release/library" "$R/trainer/web/data/preflop.bin" "$FLOPS" --plan ;;
+    flops) free flops; native library
+      # Most useful flops first. Solved ones are skipped, unless the ranges or bet sizes have changed since.
+      awake "$STORE/native/release/library" "$R/trainer/web/data/preflop.bin" "$FLOPS" ${MINUTES:+--minutes "$MINUTES"} ${ONLY:+--only "$ONLY"}
+      node "$R/trainer/index.mjs" --aside "$STORE/old-flops" ;;
+    index) node "$R/trainer/index.mjs" --aside "$STORE/old-flops" ;;
+    worth) free worth; native worth
+      cd "$R/trainer/engine"
+      awake ./target/native/release/worth ../../bot/data/blueprint.bin ../../bot/data/cache ../web/data/worth.json "${SAMPLES:-400000}" ;;
+    # The solved examples in Learn. One folder per strategy, so an old one's flops are never mixed in.
+    lessons) free lessons
+      parts="$STORE/lesson-parts/$(cksum < "$R/trainer/web/data/preflop.bin" | cut -d' ' -f1)-$(cksum < "$R/trainer/web/data/engine.wasm" | cut -d' ' -f1)"
+      mkdir -p "$parts"
+      awake node "$R/trainer/lesson-data.mjs" "$parts" ;;
+    # The multiway pots, if this copy has them. One command rebuilds what the strategy or the solver has changed and skips
+    # the rest. SAMPLE=1 builds the short list only.
+    multi) free multi
+      if [ -f "$R/trainer/engine/src/bin/multilib.rs" ]; then
+        native multilib; cd "$R/trainer/engine"
+        awake nice -n 15 ./target/native/release/multilib ../../bot/data/blueprint.bin ../../bot/data/cache ../web/data/multi \
+          --threads "${THREADS:-8}" --effort "${EFFORT:-1}" ${MINUTES:+--minutes "$MINUTES"} ${SAMPLE:+--sample} ${ONLY:+--only "$ONLY"}
+      else echo "this copy has no multiway pots"; fi ;;
+    test) free test
+      (cd "$R/bot" && cargo test --release)
+      # Everything stored is opened and checked: ranges, money, values, and the way on to turns and rivers.
+      cd "$R/trainer"; LIBRARY=full node --test $(find test -name '*.test.mjs' | sort) ;;
     *) echo "unknown job $job"; exit 1 ;;
   esac
 done

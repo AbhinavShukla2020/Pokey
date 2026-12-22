@@ -47,11 +47,32 @@ Reproduce: `python3 eval/grade.py eval/key.json eval/answers`. Questions are in 
 - All postflop answers are only as good as the ranges going in. Those come from the pre-trained
   preflop strategy, tested in the next section.
 - With three or more players no solver can promise an equilibrium, or that playing one is unbeatable.
-  Multiway flops and turns were not measured directly.
+  Multiway turns and flops are measured in the next section.
 - No comparison against another poker solver was made.
 - The multiway solver needs time. Holding the best possible hand against a big bet or raise, it folded more than
   1% of the time in 0 of 24 tries with 1.5 s, 2 of 100 with 0.4 s, 16 of 240 with 0.1 s and 74 of 1,200 with almost
-  no time, sometimes nearly always. The bot normally gives it 2.5 s; a slow or busy machine needs more.
+  no time, sometimes nearly always. The bot now gives a flop up to 30 s, a turn 15 s and a river 6 s, and always does a minimum of work.
+
+### Multiway turns, judged exactly
+
+What the worst-off player could still win by changing only their own play, in % of the pot. Three players, full
+ranges, 100 bb, every river counted, one seed. `pokey-exact wide turn` in `bot/exact`, which groups no hands.
+Budgets are processor seconds: ten cores for 3 s are 30.
+
+| Spot | 2.5 s | 10 s | 30 s | 120 s |
+|---|---|---|---|---|
+| Raise and two callers | 9.1% | 5.5% | 3.3% | 1.1% |
+| Button and both blinds | 11.4% | 7.0% | 5.3% | 1.6% |
+| Limped | 21.3% | 11.1% | 7.2% | 3.7% |
+
+- Nearly all of it sits on rivers as the turn solve pictures them. Changing turn play alone gains 0.1-0.2% after 120 s
+  and 0.1-0.4% after 30 s, and the bot solves each river again when it comes.
+- The solver's own estimate, `gain`, now sees every hand on the next street and agrees with the exact figure to within about
+  0.2% on turns. The older one grouped hands as the solver does and read about ten times too low.
+- On flops `gain` still groups hands on the river, so there it reads too low.
+- **Multiway flops are much less accurate.** After 300 processor seconds (30 s on ten cores) the worst-off player could
+  still win 23% and 30% of the pot in two spots, judged on only 2 of 49 turn cards, which overstates it. About a fifth
+  to a third of that comes from flop play alone. The bot solves the turn again when it comes.
 
 ## How exploitable is the pre-trained strategy?
 

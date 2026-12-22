@@ -1,12 +1,12 @@
 // A hand that was played, opened in Study at the decision that mattered most.
-import { h, fill, bb, day } from "./util.js";
+import { h, fill, day } from "./util.js";
 import { classOf, prettyAll } from "./cards.js";
 import { SEATS, STREETS } from "./model.js";
 import { cardRow } from "./table.js";
 import * as store from "./store.js";
 import { actions, fromHistory, says, titleOf } from "./hand.js";
 import { HandSolve, howSure, verdict } from "./hand-solve.js";
-import { ev2, sheet } from "./study-kit.js";
+import { amount, evs, sheet } from "./study-kit.js";
 
 /** Imported hands (Review my hands), newest first, at most `most` that the solver can follow. */
 export function importedHands(most = 30) {
@@ -97,15 +97,15 @@ function decisions(hand, body, go, tell, back) {
     const row = (x) => {
       const to = studyOpts(x, hand);
       const v = verdict(x);
-      const cost = v && (v.tone === "warn" || v.tone === "bad") && x.from !== "sampled" && x.g.loss > 0.005 ? `, ${ev2(x.g.loss)} bb` : "";
-      return h("div.dec", { class: x === key ? "key" : "" }, h("div", h("b", STREETS[x.street]), h("span", `${SEATS[hand.n][hand.hero]} ${says(hand, x.step.act)}, pot ${bb(x.step.pot)} bb`),
+      const cost = v && (v.tone === "warn" || v.tone === "bad") && x.from !== "sampled" && x.g.loss > 0.005 ? `, ${evs(x.g.loss)}` : "";
+      return h("div.dec", { class: x === key ? "key" : "" }, h("div", h("b", STREETS[x.street]), h("span", `${SEATS[hand.n][hand.hero]} ${says(hand, x.step.act)}, pot ${amount(x.step.pot)}`),
         h("small.soft", x.state === "wait" ? "Waiting for the solver" : howSure(x, hand))),
       v && h("span.dec-says", { class: v.tone }, v.text + cost),
       to ? h(x === key ? "button.btn.main" : "button.btn.small", { type: "button", onclick: () => go(to) }, "Open") : x.state === "done" && h("span.soft.small", x.players > 2 ? `${x.players} players` : "No chart"));
     };
     fill(body, h("div.dec-top", cardRow(hand.cards, { small: true }), h("div", h("b", titleOf(hand)), h("span.soft", hand.board.length ? prettyAll(hand.board) : "Before the flop"))),
       !solve.over && h("p.soft.num", { role: "status" }, solve.busy || "Starting"),
-      solve.over && h("p", !key ? "None of these decisions has an exact answer." : key.g && key.g.score < 100 ? `The ${STREETS[key.street].toLowerCase()} decision mattered most${key.g.loss > 0.005 ? `: it cost ${ev2(key.g.loss)} bb` : ""}.` : "Nothing here was a mistake. The biggest pot is marked."),
+      solve.over && h("p", !key ? "None of these decisions has an exact answer." : key.g && key.g.score < 100 ? `The ${STREETS[key.street].toLowerCase()} decision mattered most${key.g.loss > 0.005 ? `: it cost ${evs(key.g.loss)}` : ""}.` : "Nothing here was a mistake. The biggest pot is marked."),
       h("div.decs", solve.spots.map(row)),
       back && h("div.wrap", h("button.btn", { type: "button", onclick: back }, "Another hand")));
   };

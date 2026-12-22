@@ -2,10 +2,10 @@
 // other range, and whether the price is right. Every figure is read out of the solution on screen.
 import { h, fill, pct, sum } from "./util.js";
 import { COMBOS, names as cardNames } from "./cards.js";
-import { actLabel, isAggro } from "./model.js";
+import { isAggro } from "./model.js";
 import { strength } from "./dealer.js";
 import { equity } from "./engine.js";
-import { ev2, handKinds, mixLine, share } from "./study-kit.js";
+import { actLabel, evs, handKinds, mixLine, share } from "./study-kit.js";
 import { totals } from "./study-view.js";
 
 const clash = (a, b) => COMBOS[a][0] === COMBOS[b][0] || COMBOS[a][0] === COMBOS[b][1] || COMBOS[a][1] === COMBOS[b][0] || COMBOS[a][1] === COMBOS[b][1];
@@ -131,7 +131,7 @@ export function whyPanel({ tree, v, st, names, mine, label }) {
       const [x, y] = [...best.evs.entries()].sort((a, b) => b[1] - a[1]);
       const gap = y ? x[1] - y[1] : 0;
       const tol = Math.max(0.005, v.exploit || 0) * v.pot;
-      if (y && !v.unpriced) said.push(h("p", gap < tol ? `${actLabel(v.acts[x[0]], v)} and ${actLabel(v.acts[y[0]], v).toLowerCase()} are worth the same here, as far as this solution can tell. Either is fine.` : `${actLabel(v.acts[x[0]], v)} is worth ${ev2(gap)} bb more than ${actLabel(v.acts[y[0]], v).toLowerCase()}, the next best.`));
+      if (y && !v.unpriced) said.push(h("p", gap < tol ? `${actLabel(v.acts[x[0]], v)} and ${actLabel(v.acts[y[0]], v).toLowerCase()} are worth the same here, as far as this solution can tell. Either is fine.` : `${actLabel(v.acts[x[0]], v)} is worth ${evs(gap)} more than ${actLabel(v.acts[y[0]], v).toLowerCase()}, the next best.`));
     }
     if (r.eq !== null) said.push(h("p", `Against all of ${foe}'s range it has ${pct(r.eq)} equity.`));
     if (r.price) {

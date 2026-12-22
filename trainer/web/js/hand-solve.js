@@ -160,7 +160,7 @@ export class HandSolve {
       if (!open().length || this.gone) continue;
       const first = this.steps.find((q) => q.street === street);
       if (first.seats.filter((q) => !q.folded).length === 2) {
-        if (street === 1 && hand.n === CHART) await this.library().catch((e) => console.warn("library", e));
+        if (street === 1 && hand.n >= CHART) await this.library().catch((e) => console.warn("library", e));
         if (open().length) await this.exact(street).catch((e) => (this.trouble = String(e?.message || e)));
       }
       for (const x of open()) {

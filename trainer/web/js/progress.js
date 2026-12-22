@@ -5,6 +5,7 @@ import { rangeGrid, mixFill } from "./grid.js";
 import { card } from "./table.js";
 import { motif } from "./motif.js";
 import { setSetting, settings } from "./settings.js";
+import { plays } from "./setup.js";
 import * as store from "./store.js";
 import { go, icon } from "./app.js";
 import { activity, analyse, analysisFacts, flatten, mistakeText, suggestDrills } from "./leaks.js";
@@ -14,7 +15,7 @@ import { goal as goalDoc, nextUp } from "./next.js";
 import { topicOfSituation } from "./tutor-topics.js";
 import { aiReady, ask } from "./ai.js";
 import { RULES, decisionFacts, toolSay, toolsFor } from "./tutor-facts.js";
-import { drillCard, drillHelp, drillsReady, drillTool, liveView, openChats, openTutor, resume } from "./tutor.js";
+import { drillCard, drillHelp, drillsReady, drillTool, liveView, openTutor } from "./tutor.js";
 
 /** Hands needed before the coach has something to say, and before a new report is worth writing. */
 const ENOUGH = 20;
@@ -73,8 +74,8 @@ async function work(kind, a) {
     const drill = await drillTool((s) => (live.drills.push(s), tell()));
     const facts = [...analysisFacts(a), ...skillFacts(flatten(store.all("sessions")))];
     if (m?.DRILLS) facts.push(`Drills in the app: ${m.DRILLS.map((d) => d.name).slice(0, 60).join(", ")}.`);
-    if (kind === "report" && before) facts.push(`Previous report, from ${date(before.start)} after ${count(before.hands, "hand")}:\n${String(before.text).slice(0, 3000)}`);
-    const r = await ask([{ role: "user", content: `${RULES(settings().stakes)}${drillHelp(drill)}\n\nEverything below comes from the app. It sums up all of the player's practice so far.\n${facts.map((f) => "- " + f).join("\n")}\n\n${kind === "report" ? REPORT("2 to 4", !!before) : DRILLS}` }], {
+    if (kind === "report" && before) facts.push(`Previous report, from ${date(before.start)} after ${count(before.hands, "spot")}:\n${String(before.text).slice(0, 3000)}`);
+    const r = await ask([{ role: "user", content: `${RULES(plays())}${drillHelp(drill)}\n\nEverything below comes from the app. It sums up all of the player's practice so far.\n${facts.map((f) => "- " + f).join("\n")}\n\n${kind === "report" ? REPORT("2 to 4", !!before) : DRILLS}` }], {
       signal: control.signal, tools: [drill, ...toolsFor({ kind: "topic" })].filter(Boolean),
       onText: (t) => { if (!control.signal.aborted) { live.text = t; live.status = ""; tell(); } },
       onTool: (n, i) => { live.status = toolSay(n, i); tell(); },
@@ -149,6 +150,8 @@ function factsOf(m) {
 
 /* ---------- the screen ---------- */
 
+// What the player has opened stays open while the page draws itself again, and when they come back.
+const seen = { nums: false, coach: false, tab: null };
 const WIDE = () => innerWidth > 760;
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
 
@@ -166,7 +169,7 @@ export async function show(el) {
   const body = h("div.prog");
   const coach = h("section.coach");
   const makes = h("section.makes");
-  fill(el, h("div.head", h("h1", "Progress"), h("button.btn.small", { type: "button", onclick: () => openChats() }, "Past chats")), body);
+  fill(el, h("div.head", h("h1", "Progress")), body);
 
   const known = (id) => {
     try {
@@ -202,17 +205,23 @@ export async function show(el) {
   function lead() {
     const d = direction(all);
     const steps = trends(all);
-    const o = skills.overall;
     const say = d.say === "few" ? (a.hands < ENOUGH ? "Just getting started" : "Too early to say if you are improving")
       : { up: "You are getting better", down: "Lately it has been harder going", same: "Holding steady" }[d.say];
-    const more = d.say === "few" ? `Comparing you with your earlier self takes about ${d.need} hands. You have ${a.hands}.`
-      : `Over the same mix of easy and hard spots your last ${d.late} hands score ${Math.round(d.now)} of 100, the ones before ${Math.round(d.before)}.${d.say === "same" ? " A gap that small can be chance." : ""}`;
+    const more = d.say === "few" ? `Comparing you with your earlier self takes about ${d.need} spots. You have ${a.hands}.`
+      : `Over the same mix of easy and hard spots your last ${d.late} spots score ${Math.round(d.now)} of 100, the ones before ${Math.round(d.before)}.${d.say === "same" ? " A gap that small can be chance." : ""}`;
     const shift = d.easier && h("p.soft", `Your recent spots were ${d.easier} than before, so your plain score ${Math.round(Math.abs(d.raw)) < 1 ? "stands still" : d.raw > 0 ? `rose by ${Math.round(d.raw)}` : `fell by ${Math.round(-d.raw)}`}. That part is left out here.`);
     return h("div.pg-lead",
       h("div.pg-top", h("h2", say), h("p", more), shift),
-      steps.length > 1 && steps.some((x) => x.hard !== null || x.easy !== null) ? trendChart(steps, WIDE() ? 300 : 190)
-        : h("div.pg-first", h("p.pg-count", h("b.num", String(a.hands)), h("span", a.hands === 1 ? " hand graded" : " hands graded")), h("p.soft", "The two lines, one for hard spots and one for easy ones, start after about 40 hands.")),
-      h("p.pg-foot", o.sure === "none" ? "" : [h("b", `${o.per100.toFixed(1)} bb`), ` lost per 100 decisions after the flop, likely between ${o.lo.toFixed(1)} and ${o.hi.toFixed(1)}. 100 points is how the solver plays; a hard spot is one where the wrong play looks almost as good.`]));
+      WIDE() && over(steps), WIDE() && cost());
+  }
+  /** Hard and easy spots over time, and what the numbers cost: beside the verdict where there is room, else under All the numbers. */
+  function over(steps = trends(all)) {
+    return steps.length > 1 && steps.some((x) => x.hard !== null || x.easy !== null) ? trendChart(steps, WIDE() ? 300 : 190)
+        : h("div.pg-first", h("p.pg-count", h("b.num", String(a.hands)), h("span", a.hands === 1 ? " spot graded" : " spots graded")), h("p.soft", "The two lines, one for hard spots and one for easy ones, start after about 40 hands."));
+  }
+  function cost() {
+    const o = skills.overall;
+    return h("p.pg-foot", o.sure === "none" ? "" : [h("b", `${o.per100.toFixed(1)} bb`), ` lost per 100 spots after the flop, likely between ${o.lo.toFixed(1)} and ${o.hi.toFixed(1)}. 100 points is how the solver plays; a hard spot is one where the wrong play looks almost as good.`]);
   }
 
   /* what costs me most, what do I do next */
@@ -228,17 +237,14 @@ export async function show(el) {
     const first = up?.list[0];
     const is = (c) => !!f && topicOfSituation(c)?.id === f.id;
     const same = skills.worst.find(is);
-    const other = skills.worst.filter((c) => !is(c)).slice(0, 2);
-    const rest = other.length > 0 && h("div.pg-then", h("p.soft", "Also costing you"), other.map((x) => h("button", { type: "button", "aria-label": `Practise ${x.name}`, onclick: () => practiseSkill(x) }, h("span", h("b", x.short), h("small", x.pot ? x.name.split(", ").slice(2).join(", ") : costSay(x))), icon("next"))));
-    if (!up) return h("div.pg-leak", h("p.soft", { role: "status" }, "Looking at your results"), rest);
-    const say = same ? [h("b", cap(costSay(same)) + ". "), `${{ early: "An early sign", fair: "Fairly sure", sure: "Sure" }[same.sure]}, ${rangeSay(same)}.`] : f?.why || `A situation needs ${MIN_SKILL} hands before it gets a number. Mixed practice fills the map fastest.`;
+    if (!up) return h("div.pg-leak", h("p.soft", { role: "status" }, "Looking at your results"));
+    const say = same ? [h("b", cap(costSay(same)) + ". "), `${{ early: "An early sign", fair: "Fairly sure", sure: "Sure" }[same.sure]}, ${rangeSay(same)}.`] : f?.why || `A situation needs ${MIN_SKILL} spots before it gets a number. Mixed practice fills the map fastest.`;
     const has = first.id === "session" && first.session.state === "waiting";
     return h("div.pg-leak", h("p.soft", "This week's focus"), h("h2", f?.title || "Not chosen yet"), h("p", say),
       h("div.wrap", h("button.btn.main", { type: "button", onclick: first.open }, first.id === "session" ? (has ? "Start today's session" : "Carry on with today's session") : first.id === "plan" && !first.done ? `${first.label}: ${{ lesson: "the lesson", drill: "the drill", study: "a spot in Study", quiz: "five questions", review: "missed hands" }[first.step.kind]}` : first.title),
         f && h("button.btn", { type: "button", onclick: () => (playable(f.drill) ? go("practice", { drill: f.drill }) : go("practice")) }, "Practise only this"),
         h("button.btn.quiet", { type: "button", onclick: () => talk(f?.title || "My results", [`This week's focus, chosen by the app from the player's results: ${f?.title}. ${f?.why}`]) }, "Talk it through"),
-        same && lessonLink(same)),
-      rest);
+        same && lessonLink(same)));
   }
   /** What comes first may take a moment to work out, and it changes with every answer. */
   async function look() {
@@ -256,7 +262,7 @@ export async function show(el) {
 
   function thisWeek(act) {
     const g = goalDoc();
-    return weekView(act.days, day, { days: clamp(+settings().weekDays || 3, 1, 7), hands: Math.max(1, +settings().dailyGoal || 30) }, g && { name: g.name, p: focusProgress(all, g) }, {
+    return weekView(act.days, day, { days: clamp(+settings().weekDays || 3, 1, 7), hands: Math.max(1, +settings().dailyGoal || 16) }, g && { name: g.name, p: focusProgress(all, g) }, {
       plan: (k, v) => setSetting(k, v), practise: () => practiseSkill(g.place), clear: () => store.remove("meta", "goal"),
     });
   }
@@ -268,7 +274,7 @@ export async function show(el) {
   function habit(act) {
     const total = sum(Object.values(act.days));
     const days = Object.keys(act.days).length;
-    return h("p.soft.pg-total", `${count(total, "hand")} on ${count(days, "day")} so far.`);
+    return h("p.soft.pg-total", `${count(total, "spot")} on ${count(days, "day")} so far.`);
   }
 
   function results() {
@@ -277,7 +283,7 @@ export async function show(el) {
       const max = allDrills ? 99 : WIDE() ? 9 : 5;
       fill(box, h("h2", "Every drill you have played"), h("p.soft", "Weakest first, scored out of 100. Tap one to play it."),
         h("ul.pg-drills", a.byDrill.slice(0, max).map((x) => {
-          const inside = [picture(x.id, all.find((y) => y.d === x.id)?.s), h("span", h("b", x.name), h("small", count(x.n, "hand") + (x.evHands >= 5 ? `, ${(x.evLost / x.evHands).toFixed(2)} bb lost in each` : "") + (x.n < 20 ? ", few so far" : ""))),
+          const inside = [picture(x.id, all.find((y) => y.d === x.id)?.s), h("span", h("b", x.name), h("small", count(x.n, "spot") + (x.evHands >= 5 ? `, ${(x.evLost / x.evHands).toFixed(2)} bb lost in each` : "") + (x.n < 20 ? ", few so far" : ""))),
             ring(x.score / 100, String(x.score), null, `Score ${x.score} out of 100`)];
           return h("li", playable(x.id) ? h("button.pg-drill", { type: "button", onclick: () => go("practice", { drill: x.id }) }, inside) : h("div.pg-drill", inside));
         })),
@@ -297,7 +303,7 @@ export async function show(el) {
     const say = (k) => {
       const e = p[k];
       if (!e) return `${className(k)}: not played yet.`;
-      return wrongs(e) ? `${className(k)}: ${wrongs(e)} of ${count(e.n, "hand")} played wrong. You ${words(e)} when the solver would not.` : `${className(k)}: ${count(e.n, "hand")}, all fine.`;
+      return wrongs(e) ? `${className(k)}: ${wrongs(e)} of ${count(e.n, "spot")} played wrong. You ${words(e)} when the solver would not.` : `${className(k)}: ${count(e.n, "spot")}, all fine.`;
     };
     const worst = keys.filter((k) => wrongs(p[k])).sort((x, y) => p[y].lost - p[x].lost).slice(0, 5);
     const line = h("p.pg-cell", { role: "status" });
@@ -308,7 +314,7 @@ export async function show(el) {
         const e = p[k];
         if (!e) return null;
         const w = wrongs(e);
-        if (!w) return { fill: "var(--pg-fine)", weight: 1, title: `${count(e.n, "hand")}, all fine` };
+        if (!w) return { fill: "var(--pg-fine)", weight: 1, title: `${count(e.n, "spot")}, all fine` };
         return { fill: mixFill([e.wrong.fold / w, e.wrong.call / w, 0, e.wrong.raise / w], acts), weight: Math.max(0.15, w / e.n), title: `${w} of ${e.n} wrong: ${words(e)}` };
       },
     }));
@@ -338,15 +344,44 @@ export async function show(el) {
   }
   const showHands = (c) => {
     Object.assign(review, { street: undefined, act: undefined, pot: undefined, days: undefined, star: undefined, more: 0, situation: c });
-    const old = reviewEl;
-    const now = mistakes();
-    old?.replaceWith?.(now);
+    seen.tab = "hands";
+    drawNumbers();
+    const now = reviewEl;
     now?.scrollIntoView?.({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth", block: "start" });
   };
 
-  function chatList() {
-    const l = store.all("chats").filter((c) => c.turns?.length).sort((x, y) => y.at - x.at).slice(0, 4);
-    return l.length > 0 && h("section", h("h2", "Recent chats"), h("ul.pg-chats", l.map((c) => h("li", h("button", { type: "button", onclick: () => resume(c.id) }, h("span", c.title), h("small.soft", ago(c.at)))))));
+  /* all the numbers: one table at a time */
+
+  const numbers = h("div.pg-nums", { id: "pg-nums" });
+  const deep = h("div.pg-two.uneven", { id: "pg-coach" }, coach, makes);
+  const fold = (k, box, title, words) => {
+    const b = h("button.morerow", { type: "button", "aria-expanded": String(seen[k]), "aria-controls": box.id, onclick: () => flip(!seen[k]) }, h("span", h("b", title), h("small", words)), icon("next"));
+    const flip = (on) => {
+      seen[k] = on;
+      b.setAttribute("aria-expanded", String(on));
+      box.hidden = !on;
+      if (on && k === "nums") drawNumbers();
+    };
+    box.hidden = !seen[k];
+    return b;
+  };
+  function drawNumbers() {
+    const tabs = [
+      !WIDE() && ["time", "Over time", () => h("section.pg-lead", over(), cost())],
+      ["map", "By situation", () => skillMapView(skills, { practise: practiseSkill, goal: setGoal, hands: showHands, lesson: lessonLink, goalId: () => goalDoc()?.id })],
+      ["habits", "Your habits", () => habitsView(habits(all))],
+      ["hands", "Missed hands", mistakes],
+      ["start", "Starting hands", map],
+      ["drills", "By drill", results],
+    ].filter(Boolean);
+    const at = tabs.find((t) => t[0] === seen.tab) || tabs[0];
+    const pickTab = (id) => {
+      seen.tab = id;
+      drawNumbers();
+      numbers.querySelector("[aria-pressed=true]")?.focus({ preventScroll: true });
+    };
+    fill(numbers, h("div.wrap.pg-tabs", { role: "group", "aria-label": "Which numbers" }, tabs.map(([id, name]) => h("button.chip-btn", { type: "button", "aria-pressed": String(id === at[0]), onclick: () => pickTab(id) }, name))),
+      at[2]() || h("p.soft", "Nothing to show here yet. Play a few more spots first."));
   }
 
   /* the coach */
@@ -400,14 +435,14 @@ export async function show(el) {
     const start = (label, main) => h(main ? "button.btn.main" : "button.btn", { type: "button", disabled: busy, onclick: () => work("report", a) }, label);
     const need = ENOUGH - a.hands;
     fill(coach, h("div.pg-sheet", h("div.pg-sheettop", h("div", h("h2", "Coach report"),
-      !w && r && h("p.soft", `Written ${ago(r.start)}, after ${count(r.hands, "hand")}.${since > 0 ? ` You have played ${since} more since.` : ""}`)), !w && r && since >= AGAIN && !why && start("Write a new report")),
+      !w && r && h("p.soft", `Written ${ago(r.start)}, after ${count(r.hands, "spot")}.${since > 0 ? ` You have played ${since} more since.` : ""}`)), !w && r && since >= AGAIN && !why && start("Write a new report")),
       w || trouble("report"),
       !w && r && page(r, true), !w && r?.other && h("p.soft", h("small", "Another Claude model wrote this one, not Opus 5.6.")),
-      !w && !r && !job?.error && h("p.pg-ask", need > 0 ? `Play ${count(need, "more hand")} and Claude can write your first report: what costs you most, and a plan for the next seven days.` : "Claude reads all your results and writes what costs you most, how to fix it, and a plan for the next seven days with drills made for you."),
+      !w && !r && !job?.error && h("p.pg-ask", need > 0 ? `Play ${count(need, "more spot")} and Claude can write your first report: what costs you most, and a plan for the next seven days.` : "Claude reads all your results and writes what costs you most, how to fix it, and a plan for the next seven days with drills made for you."),
       !w && !r && need <= 0 && !why && !job?.error?.retry && h("div.wrap", start("Write my report", true)),
       why && h("p.soft", why)),
     !w && r?.drills?.length > 0 && h("div.cardset", r.drills.map((s) => drillCard(s, "coach"))),
-    list.length > 1 && h("details", h("summary", "Earlier reports"), list.slice(1, 11).map((x) => h("details.old", h("summary", `${date(x.start)}, after ${count(x.hands, "hand")}`), page(x)))));
+    list.length > 1 && h("details", h("summary", "Earlier reports"), list.slice(1, 11).map((x) => h("details.old", h("summary", `${date(x.start)}, after ${count(x.hands, "spot")}`), page(x)))));
 
     const d = writing("drills");
     fill(makes, h("h2", "Drills made for you"),
@@ -455,6 +490,7 @@ export async function show(el) {
     a = analyse(sessions);
     all = flatten(sessions);
     skills = skillMap(all);
+    if (job?.live) seen.coach = true; // something is being written there
     if (!a.hands) {
       fill(body, starting ? h("div.load", { role: "status" }, h("p", "Opening your results.")) : empty());
       return;
@@ -464,10 +500,11 @@ export async function show(el) {
     const act = activity(sessions, day);
     fill(body,
       h("section.find", lead(), h("div.pg-next", next(), thisWeek(act))),
-      skillMapView(skills, { practise: practiseSkill, goal: setGoal, hands: showHands, lesson: lessonLink, goalId: () => goalDoc()?.id }),
-      habitsView(habits(all)), mistakes(),
-      h("div.pg-two.uneven", coach, h("div.pg-col", makes, chatList())),
-      map(), results(), habit(act));
+      h("div.pg-more",
+        fold("nums", numbers, "All the numbers", "Every situation, your habits, missed hands and drills"), numbers,
+        fold("coach", deep, "Coach report", latest() ? `Written ${ago(latest().start)}` : "Claude reads your results and makes a plan and drills"), deep),
+      habit(act));
+    if (seen.nums) drawNumbers();
     look();
     drawCoach();
   }

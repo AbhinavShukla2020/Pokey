@@ -1,11 +1,13 @@
 // Home: where to start today, with one main action, and a quick hand to play on the side.
-import { h, fill, bb, day, draw as roll, pct, sum, uid } from "./util.js";
+import { h, fill, day, draw as roll, pct, sum, uid } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
+import { asking, setupCard, unit } from "./setup.js";
 import { classCombos, classSize, className, classOf, COMBOS } from "./cards.js";
 import { preflop } from "./engine.js";
-import { GRADES, actColor, actLabel, attempt, grade, preflopDecision } from "./model.js";
+import { preOpt, seatsFor } from "./seats.js";
+import { GRADES, actColor, attempt, grade, preflopDecision } from "./model.js";
 import { card, cardRow, pokerTable, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
 import { lineOf } from "./lesson-live.js";
@@ -25,6 +27,15 @@ const SPOTS = [
   { line: "f f R", title: "BTN against a CO raise", drill: "vs-open" },
   { line: "f f f R f R", title: "BTN facing a 3-bet from BB", drill: "vs-3bet" },
 ];
+/** The same at a bigger table, where the first seats fold to them, and some that only such a table has. */
+const spotsAt = (n) => n === 6 ? SPOTS : [
+  ...SPOTS.map((x) => ({ ...x, line: `${"f ".repeat(n - 6)}${x.line}`.trim(), title: x.title.replace("UTG, first to act", "LJ, folded to you") })),
+  { line: "", title: "UTG, first to act", drill: "open" },
+  ...(n > 7 ? [{ line: "f", title: "UTG1, UTG has folded", drill: "open" }] : []),
+  { line: `R ${"f ".repeat(n - 4)}`.trim(), title: "BTN against a UTG raise", drill: "vs-open" },
+  { line: `c c c ${"f ".repeat(n - 6)}`.trim(), title: "BTN against 3 limpers", drill: "limpers" },
+  { line: `R ${"f ".repeat(n - 5)}c f f`, title: "BB against a UTG raise and a call", drill: "squeeze" },
+];
 
 /** A hand worth thinking about: close decisions come up most, hopeless ones seldom. */
 function dealHand(pf) {
@@ -43,16 +54,19 @@ function dealHand(pf) {
 
 let last = -1;
 async function newSpot() {
+  const seats = await seatsFor();
+  const list = spotsAt(seats);
   // Rare lines may be missing from a strategy file; then another spot takes its place.
   for (let n = 0; n < 8; n++) {
-    let i = Math.floor(Math.random() * SPOTS.length);
-    if (i === last) i = (i + 1) % SPOTS.length;
+    let i = Math.floor(Math.random() * list.length);
+    if (i === last) i = (i + 1) % list.length;
     try {
-      const line = await lineOf(SPOTS[i].line);
-      const pf = await preflop(line);
+      const opt = preOpt(100, seats);
+      const line = await lineOf(list[i].line, opt);
+      const pf = await preflop(line, opt);
       if (pf.over || !pf.known) continue;
       last = i;
-      return { spot: SPOTS[i], d: preflopDecision(pf, line, dealHand(pf), { title: SPOTS[i].title, drill: SPOTS[i].drill }) };
+      return { spot: list[i], d: preflopDecision(pf, line, dealHand(pf), { title: list[i].title, drill: list[i].drill }) };
     } catch (e) {
       if (n > 5) throw e;
     }
@@ -89,7 +103,7 @@ function liveHand(onPlayed) {
     chosen = null;
     try {
       cur = await newSpot();
-      cur.table = pokerTable(cur.d, { deal: true }); // kept for the answer, so nothing on it moves
+      cur.table = pokerTable(cur.d, { deal: true, num: unit().num }); // kept for the answer, so nothing on it moves
       if (alive) draw();
     } catch (e) {
       console.warn(e);
@@ -113,13 +127,13 @@ function liveHand(onPlayed) {
   function draw() {
     changed = performance.now();
     const { d, spot } = cur;
-    const top = h("div.hm-top", h("h2", chosen === null ? "A quick hand" : GRADES[grade(d, chosen).grade].label), h("p", chosen === null ? `${spot.title}. ${d.toCall > 0 && d.history.some((x) => /raises/.test(x)) ? `${bb(d.toCall)} bb to call.` : "100 bb, 6 players."}` : `${spot.title}.`));
+    const top = h("div.hm-top", h("h2", chosen === null ? "A quick hand" : GRADES[grade(d, chosen).grade].label), h("p", chosen === null ? `${spot.title}. ${d.toCall > 0 && d.history.some((x) => /raises/.test(x)) ? `${unit().say(d.toCall)} to call.` : `${unit().say(100)}, ${d.seats.length} players.`}` : `${spot.title}.`));
     if (chosen !== null) top.firstChild.className = grade(d, chosen).score >= 100 ? "ok" : grade(d, chosen).score >= 60 ? "warn" : "bad";
     top.setAttribute("role", "status");
     const table = cur.table;
     after.hidden = chosen === null;
     if (chosen === null) {
-      fill(el, top, table, h("div.hm-dock", h("div.acts", d.acts.map((a, i) => h("button.act", { type: "button", style: { "--c": actColor(a, d.acts) }, onclick: (e) => !quick(e) && answer(i) }, actLabel(a), a.t === "c" && h("small", `${bb(d.toCall)} bb`))))), after);
+      fill(el, top, table, h("div.hm-dock", h("div.acts", d.acts.map((a, i) => h("button.act", { type: "button", style: { "--c": actColor(a, d.acts) }, onclick: (e) => !quick(e) && answer(i) }, unit().act(a), a.t === "c" && h("small", unit().say(d.toCall)))))), after);
       return;
     }
     // The reasons at once, then the tutor, as in practice (coach.js).
@@ -131,9 +145,9 @@ function liveHand(onPlayed) {
       fill(tutor, (coach = m.coachPanel({ kind: "decision", decision: d, chosen }, { score: grade(d, chosen).score })).el);
     }).catch(() => {});
     const g = grade(d, chosen);
-    if (g.loss >= 0.005) top.children[1].append(` Your choice costs about ${g.loss.toFixed(2)} bb.`);
+    if (g.loss >= 0.005) top.children[1].append(` Your choice costs about ${unit().money ? unit().say(g.loss) : `${g.loss.toFixed(2)} bb`}.`);
     top.classList.add("land");
-    fill(el, top, table, h("div.hm-dock", toldActs(d.acts, d.freq, { ev: settings().showEv && d.ev, chosen }), h("button.btn.main", { type: "button", onclick: (e) => !quick(e) && next() }, "Next hand")), after);
+    fill(el, top, table, h("div.hm-dock", toldActs(d.acts, d.freq, { own: unit(), ev: settings().showEv && d.ev, chosen }), h("button.btn.main", { type: "button", onclick: (e) => !quick(e) && next() }, "Next hand")), after);
     fill(after, h("div.land", tutor, h("button.btn", { type: "button", onclick: more }, count > 2 ? "Keep going in practice" : "Practise this spot")));
   }
   const keys = (e) => {
@@ -146,7 +160,15 @@ function liveHand(onPlayed) {
   addEventListener("keydown", keys);
   fill(el, h("div.load", h("p", "Dealing a hand.")));
   next();
-  return { el, stop: () => ((alive = false), coach?.stop(), removeEventListener("keydown", keys)) };
+  /** Amounts in the player's unit, once that has changed. The cards and the question stay. */
+  let said = unit().say(1);
+  const again = () => {
+    if (said === unit().say(1) || !cur || chosen !== null) return;
+    said = unit().say(1);
+    cur.table = pokerTable(cur.d, { num: unit().num });
+    draw();
+  };
+  return { el, again, stop: () => ((alive = false), coach?.stop(), removeEventListener("keydown", keys)) };
 }
 
 /** Something to do next: a drawing or a mark, what it is, and where it leads. The whole row is the button. */
@@ -167,17 +189,18 @@ const waiting = (cards) => h("span.hm-due", cards.map((c) => cardRow(c)));
 function fortnight(act) {
   const n = Array.from({ length: 14 }, (_, i) => act.days[act.back(13 - i)] || 0);
   const top = Math.max(...n, 1);
-  return h("section.hm-chart", h("h2", "Last 14 days"), h("div.hm-days", { role: "img", "aria-label": `Hands per day in the last 14 days: ${n.join(", ")}` }, n.map((x) => h("i", { style: { height: pct(x / top) } }))),
-    h("p.soft.num", `${sum(n)} hand${sum(n) === 1 ? "" : "s"}${act.streak > 1 ? `, ${act.streak} days in a row` : ""}`));
+  return h("section.hm-chart", h("h2", "Last 14 days"), h("div.hm-days", { role: "img", "aria-label": `Spots per day in the last 14 days: ${n.join(", ")}` }, n.map((x) => h("i", { style: { height: pct(x / top) } }))),
+    h("p.soft.num", `${sum(n)} spot${sum(n) === 1 ? "" : "s"}${act.streak > 1 ? `, ${act.streak} days in a row` : ""}`));
 }
 
 const DATE = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" });
 /** The ring is today's session, the one thing a day asks for. Hands beyond it are told in words. */
 function head(s, hands) {
   const done = s.state === "done";
-  const played = `${hands} hand${hands === 1 ? "" : "s"} today`;
+  const played = `${hands} spot${hands === 1 ? "" : "s"} today`;
   return h("header.hm-head", h("div", h("h1", "Today"), h("p.soft", DATE.format(new Date()))),
-    h("div.hm-goal", { role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(s.size), "aria-valuenow": String(s.done), "aria-label": "Today's session" },
+    // Before the session has begun the card below says all there is to say about it.
+    s.state === "waiting" ? hands > 0 && h("div.hm-goal", h("span", h("span.soft", played))) : h("div.hm-goal", { role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(s.size), "aria-valuenow": String(s.done), "aria-label": "Today's session" },
       h("span.num", h("b", done ? "Session done" : `${s.done} of ${s.size} spots`), h("span.soft", hands ? played : "Today's session")), ring(s.done / Math.max(1, s.size), done ? icon("check") : String(s.done), { cls: "goal" })));
 }
 
@@ -192,7 +215,7 @@ function dress(x, find, due) {
 }
 
 /** Draws the left side. `quick`: what is known at once, before the week's plan has been looked up. */
-async function plan(el, alive, quick) {
+async function plan(el, alive, quick, setup) {
   const up = await nextUp({ make: !quick });
   const [leaks, drills] = quick ? [] : await Promise.all([import("./leaks.js").catch(() => null), import("./drills.js").catch(() => null)]);
   if (!alive()) return;
@@ -201,9 +224,12 @@ async function plan(el, alive, quick) {
   const [first, ...rest] = up.list.map((x) => dress(x, (id) => id && drills?.DRILLS?.find((d) => d.id === id), cards));
   if (first.id === "session" && first.session.state === "waiting" && up.focus) first.text += ` This week's focus, ${up.focus.name}, is among them.`;
   // For a first visit the other ways in are named too, but only the check asks for attention.
-  const own = !act?.today && !Object.keys(act?.days || {}).length && { art: "paste", title: "Your own hands", text: "Paste hands from PokerStars or GGPoker and compare your play.", go: () => go("more", { page: "hands" }) };
+  // How the player plays comes before anything else on a first visit; later it is one more card, and the day still leads.
+  const played = store.all("sessions").some((x) => x.hands?.length);
+  if (asking() && !played) return void fill(el, h("header.hm-head", h("div", h("h1", "Welcome"), h("p.soft", "Learn to play well, a few spots a day."))), setup(true));
+  const own = !act?.today && !Object.keys(act?.days || {}).length && { art: "paste", title: "Your own hands", text: "Paste them from PokerStars or GGPoker, or describe a live one.", go: () => go("more", { page: "hands" }) };
   const sign = going();
-  fill(el, head(up.session, act?.today ?? 0), lead(first), h("ul.hm-list", rest.slice(0, 3).map(row), own && row(own)),
+  fill(el, head(up.session, act?.today ?? 0), asking() && setup(false), lead(first), h("ul.hm-list", rest.slice(0, 3).map(row), own && row(own)),
     sign && h("button.hm-going", { type: "button", onclick: () => go("progress") }, icon("progress"), h("span", { class: sign.tone }, sign.text), icon("next")),
     act && Object.keys(act.days).length > 0 && fortnight(act));
 }
@@ -214,9 +240,11 @@ export function show(el, opt = {}) {
   const today = h("div.hm-plan");
   let timer;
   let turn = 0;
+  let card = null; // kept between drawings, so the answer stays where it was read
+  const setup = (alone) => (card ??= setupCard({ alone, done: () => ((card = null), draw().then(() => scrollTo(0, 0))) }));
   const draw = (quick) => {
     const mine = ++turn;
-    return plan(today, () => on && mine === turn, quick).catch((e) => console.error(e));
+    return plan(today, () => on && mine === turn, quick, setup).catch((e) => console.error(e));
   };
   const refresh = () => {
     clearTimeout(timer);
@@ -227,7 +255,7 @@ export function show(el, opt = {}) {
   // The session leads whatever the plan says, so it can stand there while the plan is being read.
   if (store.status.state !== "starting" && session().state !== "done") draw(true).then(() => on && draw());
   else draw();
-  const off = store.watch(refresh);
+  const off = store.watch(() => (refresh(), hand.again()));
   return () => {
     on = false;
     clearTimeout(timer);

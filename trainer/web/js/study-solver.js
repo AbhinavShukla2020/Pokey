@@ -4,7 +4,7 @@ import { COMBOS, name, parse, pretty, prettyAll } from "./cards.js";
 import { SEATS } from "./model.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { sizeNote } from "./engine.js";
-import { BORROWED, borrowed } from "./study-preflop.js";
+import { BORROWED, borrowed } from "./seats.js";
 import { card, tableTop } from "./table.js";
 import { combosIn, flopSizes, postSpec, resolve, seg, spread } from "./study-kit.js";
 import { before } from "./study-columns.js";
