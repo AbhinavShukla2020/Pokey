@@ -1,15 +1,15 @@
 //! The trained strategy: average action frequencies per (public key, card bucket), 8-bit quantised.
 
-use crate::abstraction::{key, old_key, Abs, Menu, MAX_ACTS};
+use crate::abstraction::{key_by, menu_by, second_size, Abs, Menu, MAX_ACTS, RULES};
 use crate::cards::*;
-use crate::game::State;
+use crate::game::{Action, State};
 use flate2::{read::GzDecoder, write::GzEncoder, Compression};
 use std::collections::HashMap;
 use std::io::{Error, ErrorKind, Read, Result, Write};
 use std::path::Path;
 
-/// The last character is the version of the keys: 1 knew tables of two and six, 2 all from two to eight.
-const MAGIC: [&[u8; 8]; 2] = [b"POKEYBP1", b"POKEYBP2"];
+/// Followed by one digit, the version of the sizes and keys: see [`RULES`].
+const MAGIC: &[u8; 7] = b"POKEYBP";
 
 pub struct Block {
     pub na: u8,
@@ -17,11 +17,16 @@ pub struct Block {
     pub p: Vec<u8>,
 }
 
-#[derive(Default)]
 pub struct Blueprint {
     pub blocks: HashMap<u64, Block>,
-    /// Read from a version 1 file, whose entries go by the older keys.
-    pub old: bool,
+    /// The [`RULES`] it was trained by.
+    pub rules: u8,
+}
+
+impl Default for Blueprint {
+    fn default() -> Blueprint {
+        Blueprint { blocks: HashMap::new(), rules: RULES }
+    }
 }
 
 impl Blueprint {
@@ -35,7 +40,8 @@ impl Blueprint {
 
     /// The uncompressed form, as read by [`Blueprint::parse`].
     pub fn to_bytes(&self) -> Vec<u8> {
-        let mut w = MAGIC[!self.old as usize].to_vec();
+        let mut w = MAGIC.to_vec();
+        w.push(b'0' + self.rules);
         w.extend((self.blocks.len() as u32).to_le_bytes());
         let mut keys: Vec<_> = self.blocks.keys().copied().collect();
         keys.sort_unstable();
@@ -64,10 +70,13 @@ impl Blueprint {
             b.get(at - n..at).ok_or_else(bad)
         };
         let magic = take(8)?;
-        let Some(version) = MAGIC.iter().position(|m| *m == magic) else {
-            let text = if magic.starts_with(b"POKEYBP") { "this blueprint was made by a newer pokey-bot: update the program" } else { "not a pokey-bot blueprint" };
-            return Err(Error::new(ErrorKind::InvalidData, text));
-        };
+        let rules = magic[7].wrapping_sub(b'0');
+        if !magic.starts_with(MAGIC) {
+            return Err(bad());
+        }
+        if !(1..=RULES).contains(&rules) {
+            return Err(Error::new(ErrorKind::InvalidData, "this blueprint was made by a newer pokey-bot: update the program"));
+        }
         let n = u32::from_le_bytes(take(4)?.try_into().unwrap());
         let mut blocks = HashMap::with_capacity(n as usize);
         for _ in 0..n {
@@ -84,12 +93,27 @@ impl Blueprint {
             }
             blocks.insert(k, Block { na: na as u8, p });
         }
-        Ok(Blueprint { blocks, old: version == 0 })
+        Ok(Blueprint { blocks, rules })
     }
 
     /// The entry a decision belongs to. Use this, not [`key`], to look into `blocks`.
     pub fn key(&self, s: &State, m: &Menu) -> u64 {
-        if self.old { old_key(s, m) } else { key(s, m) }
+        key_by(s, m, self.rules)
+    }
+
+    /// The options this strategy was trained with.
+    pub fn menu(&self, s: &State) -> Menu {
+        self.menu_sized(s, false)
+    }
+
+    pub fn menu_sized(&self, s: &State, second: bool) -> Menu {
+        menu_by(s, second, self.rules)
+    }
+
+    /// The options that contain a real action. Second sizes belong to separately
+    /// trained lines.
+    pub fn menu_for(&self, s: &State, a: Action) -> Menu {
+        self.menu_sized(s, matches!(a, Action::RaiseTo(x) if second_size(s, x, self.rules)))
     }
 
     /// Action frequencies for a bucket, or None if this spot was never trained. A bucket that was
@@ -119,7 +143,7 @@ impl Blueprint {
 
     /// 13x13 text chart of one action's frequency at a preflop decision, plus the overall frequency.
     pub fn chart(&self, s: &State, want: impl Fn(Abs) -> bool) -> (String, f32) {
-        let m = crate::abstraction::menu(s);
+        let m = self.menu(s);
         let mut txt = String::from("     ");
         (0..13).rev().for_each(|r| txt += &format!("{:>4}", RANKS[r] as char));
         txt.push('\n');
@@ -151,17 +175,22 @@ mod tests {
     fn file_versions() {
         let s = State::new(&[10000; 8]);
         let m = menu(&s);
-        for old in [false, true] {
-            let mut bp = Blueprint { old, ..Default::default() };
+        for rules in 1..=RULES {
+            let mut bp = Blueprint { rules, ..Default::default() };
             let p = (0..169).flat_map(|_| [0, 0, 255]).collect();
             bp.blocks.insert(bp.key(&s, &m), Block { na: 3, p });
             let bp = Blueprint::parse(&bp.to_bytes()).unwrap();
-            assert_eq!(bp.old, old);
+            assert_eq!(bp.rules, rules);
             assert_eq!(bp.strategy(&s, &m, 0).unwrap()[2], 1.0);
         }
         let err = |b: &[u8]| Blueprint::parse(b).err().unwrap().to_string();
         assert!(err(b"POKEYBP9....").contains("newer"));
+        // An older file keeps its own 3-bet size.
+        let mut s = State::new(&[10000; 6]);
+        [Action::Fold, Action::Fold, Action::Fold, Action::RaiseTo(250), Action::Fold].iter().for_each(|&a| s.apply(a));
+        let size = |rules| Blueprint { rules, ..Default::default() }.menu(&s).act[2];
+        assert_eq!((size(1), size(2), size(3)), (Action::RaiseTo(1000), Action::RaiseTo(1000), Action::RaiseTo(1250)));
         assert!(err(b"something else").contains("not a pokey-bot"));
-        assert_ne!(old_key(&s, &m), key(&s, &m));
+        assert_ne!(key_by(&s, &m, 1), key_by(&s, &m, 2));
     }
 }

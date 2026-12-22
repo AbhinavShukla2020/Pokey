@@ -302,7 +302,7 @@ fn chart(a: &Args) -> Res<()> {
         }
     }
     let bp = a.blueprint()?;
-    let m = menu(&s);
+    let m = bp.menu(&s);
     println!("{} to act, {} bb to call", names[s.to_act as usize], bb(s.to_call()));
     for i in 0..m.n {
         let (txt, f) = bp.chart(&s, |x| x == m.abs[i]);

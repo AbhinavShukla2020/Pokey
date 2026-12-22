@@ -1,6 +1,6 @@
 //! `prep BLUEPRINT OUT`: the preflop part of a blueprint for the browser, limited to lines that can
 //! realistically come up, uncompressed.
-use pokey_bot::abstraction::{menu_sized, Abs};
+use pokey_bot::abstraction::Abs;
 use pokey_bot::blueprint::Blueprint;
 use pokey_bot::cards::class_combos;
 use pokey_bot::game::State;
@@ -15,12 +15,12 @@ fn walk(bp: &Blueprint, s: &State, reach: f32, keep: &mut HashMap<u64, f32>) {
     if s.done || s.street > 0 || reach < REACH {
         return;
     }
-    let first_in = s.raises == 0;
+    // Then the second size, where a spot has one: a 4bb open, or a blind's smaller 3-bet.
     for big in [false, true] {
-        if big && !first_in {
+        if big && s.raises > 1 {
             continue;
         }
-        let m = menu_sized(s, big);
+        let m = bp.menu_sized(s, big);
         let k = bp.key(s, &m);
         if !bp.blocks.contains_key(&k) {
             continue;
@@ -52,7 +52,7 @@ fn main() {
     let mut bp = Blueprint::load(Path::new(&a[1])).expect("cannot read the blueprint");
     let mut keep = HashMap::new();
     // A table of eight contains every smaller one but heads-up. Old files know no more than six.
-    for n in [2usize, if bp.old { 6 } else { 8 }] {
+    for n in [2usize, if bp.rules == 1 { 6 } else { 8 }] {
         for st in [2000, 4000, 10000, 20000] {
             walk(&bp, &State::new(&vec![st; n]), 1.0, &mut keep);
         }

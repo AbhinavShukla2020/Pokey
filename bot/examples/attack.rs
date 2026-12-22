@@ -1,11 +1,13 @@
 //! Trains an attacker against the frozen blueprint, one seat at a time.
 //!
-//!   attack BLUEPRINT PLAYERS STACK_BB SECONDS preflop|full [broken|nolimp]
+//!   attack BLUEPRINT PLAYERS STACK_BB SECONDS preflop|full [broken|nolimp] [lines]
+//!
+//! `lines` shows which preflop decisions the gain comes from.
 //!
 //! `broken` first spoils the blueprint (it folds to every preflop raise), to show that the method
 //! finds a leak that is really there. `nolimp` stops the attacker from limping in.
 
-use pokey_bot::{abstraction::*, attack::*, blueprint::Blueprint, buckets::*, game::*};
+use pokey_bot::{abstraction::*, attack::*, blueprint::Blueprint, buckets::*, cards::class_name, game::*};
 use std::{path::Path, time::Duration};
 
 fn main() {
@@ -17,7 +19,7 @@ fn main() {
     let secs = Duration::from_secs_f32(a[3].parse().unwrap());
     if a.get(5).is_some_and(|x| x == "broken") {
         // Fold is the first action of any preflop block that faces a raise.
-        let seat = if bp.old { 3 } else { 4 };
+        let seat = if bp.rules == 1 { 3 } else { 4 };
         for (k, b) in &mut bp.blocks {
             let top = 63 - k.leading_zeros();
             let field = |skip: u32, bits: u32| k >> (top - skip - bits) & ((1 << bits) - 1);
@@ -35,6 +37,16 @@ fn main() {
             "{:<4} attacker gains {:>6.2} ± {:.2} bb/100   (blueprint makes {:>7.2} here; {:.1}M test hands, {:.2}% unknown spots)",
             position(n, seat), f.gain, 1.96 * f.err, f.base, f.deals as f64 / 1e6, f.unknown * 100.0
         );
+        if a.iter().any(|x| x == "lines") {
+            for l in f.lines.iter().take(7).filter(|l| l.gain > 0.1) {
+                let pct = |p: &[f64; MAX_ACTS]| l.menu.iter().zip(p).map(|(m, x)| format!("{m:?} {:.0}", x * 100.0)).collect::<Vec<_>>().join(" ");
+                println!("     after '{}': {:.2}, reached {:.2}%; blueprint {}; attacker {}", l.path, l.gain, l.reach * 100.0, pct(&l.play[0]), pct(&l.play[1]));
+                let mut h: Vec<usize> = (0..K_PRE).collect();
+                h.sort_by(|&x, &y| l.by_hand[y].total_cmp(&l.by_hand[x]));
+                let hands: Vec<String> = h.iter().take(14).map(|&c| format!("{} {:.2}", class_name(c), l.by_hand[c])).collect();
+                println!("        {}", hands.join(", "));
+            }
+        }
         sum = (sum.0 + f.gain, sum.1 + f.err * f.err);
     }
     println!("average over seats: {:.2} ± {:.2} bb/100", sum.0 / n as f64, 1.96 * sum.1.sqrt() / n as f64);

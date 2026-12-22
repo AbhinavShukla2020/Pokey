@@ -10,7 +10,7 @@ pub enum Abs {
     Call,
     /// The standard raise preflop; the small bet postflop.
     Small,
-    /// A big (4bb+) open preflop; the large bet postflop.
+    /// The second size preflop, see [`second_size`]; the large bet postflop.
     Large,
     AllIn,
 }
@@ -48,19 +48,35 @@ fn in_position(s: &State, q: u8) -> bool {
     s.to_act > q
 }
 
-/// The bot's own options.
+/// Version of the bet sizes and keys below. A strategy only means something with the ones it was
+/// trained on, so files carry theirs: go through [`crate::blueprint::Blueprint::menu`] and its
+/// siblings to look into one. Changes so far:
+/// 1. Tables of two and six.
+/// 2. Tables of two to eight.
+/// 3. The blinds 3-bet to 5 times an open when out of position, and 4 times is a line of its own,
+///    told apart at 4.5. Heads-up shares no entry with bigger tables.
+pub const RULES: u8 = 3;
+
+/// The bot's own options, by the latest rules.
 pub fn menu(s: &State) -> Menu {
     menu_sized(s, false)
 }
 
-/// The options that contain a real action. Big opens belong to a separately trained line, so that
-/// an opponent's 4bb open is read as a sensible opening range rather than as a mistake.
-pub fn menu_for(s: &State, a: Action) -> Menu {
-    menu_sized(s, matches!(a, Action::RaiseTo(x) if is_big_open(s, x)))
+/// Whether a raise belongs to the separately trained second size of a spot: a 4bb open, or a blind's
+/// 3-bet to 4 times the open instead of 5. Trained apart, an opponent's odd size is read as a
+/// sensible range rather than as a mistake, and gets an answer of its own.
+pub fn second_size(s: &State, to: i32, rules: u8) -> bool {
+    match (s.street, s.raises) {
+        (0, 0) => to - 100 * s.pf_limpers as i32 > 330,
+        (0, 1) => rules >= 3 && blind_3bet(s) && s.pf_callers == 0 && to < s.cur_bet * 9 / 2,
+        _ => false,
+    }
 }
 
-fn is_big_open(s: &State, to: i32) -> bool {
-    s.street == 0 && s.raises == 0 && to - 100 * s.pf_limpers as i32 > 330
+/// A blind who has yet to put in more, facing a raise, deep and out of position.
+fn blind_3bet(s: &State) -> bool {
+    let p = s.to_act as usize;
+    p <= 1 && s.pf_role[p] == PF_NONE && !in_position(s, s.pf_agg) && eff_behind(s) > 5000
 }
 
 /// Open-limping is something others do. It is in the menu so it can be recognised and trained
@@ -70,7 +86,12 @@ pub fn phantom(s: &State, m: &Menu) -> Option<usize> {
     (first_in && m.n > 2).then(|| (0..m.n).find(|&i| m.abs[i] == Abs::Call).unwrap())
 }
 
-pub fn menu_sized(s: &State, big_open: bool) -> Menu {
+pub fn menu_sized(s: &State, second: bool) -> Menu {
+    menu_by(s, second, RULES)
+}
+
+/// `second` asks for the other size where there are two: see [`second_size`].
+pub fn menu_by(s: &State, second: bool, rules: u8) -> Menu {
     let mut m = Menu { n: 0, abs: [Abs::Fold; MAX_ACTS], act: [Action::Fold; MAX_ACTS] };
     let call = s.to_call();
     if call > 0 {
@@ -95,7 +116,7 @@ pub fn menu_sized(s: &State, big_open: bool) -> Menu {
                 let l = s.pf_limpers as i32;
                 let blind = s.to_act <= 1 && s.n > 2;
                 let std = if short { 210 } else if blind { 300 } else { 250 };
-                if big_open && !short {
+                if second && !short {
                     raise(&mut m, Abs::Large, 420 + l * 120, 0.4);
                 } else {
                     raise(&mut m, Abs::Small, std + l * if blind { 120 } else { 100 }, 0.4);
@@ -109,7 +130,13 @@ pub fn menu_sized(s: &State, big_open: bool) -> Menu {
                     (true, true) => 23,
                     (false, true) => 27,
                 };
-                raise(&mut m, Abs::Small, s.cur_bet * (x + 9 * s.pf_callers as i32) / 10, 0.4);
+                let blind = rules >= 3 && blind_3bet(s);
+                let to = |x: i32| s.cur_bet * (x + 9 * s.pf_callers as i32) / 10;
+                if blind && second && s.pf_callers == 0 {
+                    raise(&mut m, Abs::Large, to(40), 0.4);
+                } else {
+                    raise(&mut m, Abs::Small, to(if blind { 50 } else { x }), 0.4);
+                }
             }
             r => {
                 let x = if in_position(s, s.pf_agg) { 22 } else { 24 };
@@ -151,11 +178,12 @@ fn class(x: f32, cuts: &[f32]) -> u64 {
 /// Seat label: 0 = SB, 1 = BB, then by distance from the button, 2 = UTG at a table of eight up to
 /// 7 = BTN. Once the first seats fold, a big table is the same game as a smaller one, give or take
 /// the cards that the folded hands hold, so both use the same entries: UTG at a table of six is
-/// LJ at a table of eight. Heads-up the button is the small blind, hence a label of its own.
-fn label(s: &State, q: u8) -> u64 {
+/// LJ at a table of eight. Heads-up the button is the small blind and the big blind has nobody else's
+/// chips to win, hence labels of their own.
+fn label(s: &State, q: u8, rules: u8) -> u64 {
     match (s.n, q) {
         (_, NONE) => 15,
-        (2, 0) => 1,
+        (2, 0) => if rules < 3 { 1 } else { 9 },
         (2, _) => 8,
         (_, 0 | 1) => q as u64,
         (n, q) => (q + 8).saturating_sub(n).max(2) as u64,
@@ -163,6 +191,14 @@ fn label(s: &State, q: u8) -> u64 {
 }
 
 pub fn key(s: &State, m: &Menu) -> u64 {
+    key_by(s, m, RULES)
+}
+
+pub fn key_by(s: &State, m: &Menu, rules: u8) -> u64 {
+    if rules < 2 {
+        return old_key(s, m);
+    }
+    let label = |s, q| label(s, q, rules);
     let mut k = 1u64;
     let mut put = |v: u64, bits: u32| {
         debug_assert!(v < 1 << bits);
@@ -188,7 +224,8 @@ pub fn key(s: &State, m: &Menu) -> u64 {
         put(live.min(7) as u64, 3);
         // Price: open size, then 3-bet+ size relative to the raise before it.
         put(if s.raises == 0 { 0 } else { (s.pf_open_to - 100 * s.pf_limpers as i32 > 330) as u64 }, 1);
-        put(if s.raises < 2 { 0 } else { class(s.pf_ratio as f32, &[600.0]) }, 1);
+        let wide = if s.raises == 2 && rules >= 3 { 450.0 } else { 600.0 };
+        put(if s.raises < 2 { 0 } else { class(s.pf_ratio as f32, &[wide]) }, 1);
         put(class(eff, &[2700.0, 6500.0, 14000.0]), 2);
     } else {
         let call = s.to_call() as f32;
@@ -206,7 +243,8 @@ pub fn key(s: &State, m: &Menu) -> u64 {
         put(if s.prev_agg == NONE { 0 } else { 1 + (s.prev_agg as usize != p) as u64 }, 2);
         put(if s.pf_agg == NONE { 0 } else { 1 + (s.pf_agg as usize != p) as u64 }, 2);
         // Opener's range: UTG and UTG1, LJ and HJ, CO and BTN, small or big blind, heads-up button.
-        put(match label(s, s.pf_opener) { 2 | 3 => 1, 4 | 5 => 2, 6 | 7 => 3, 0 | 1 => 4, 8 => 5, _ => 0 }, 3);
+        let hu = s.n == 2 && rules >= 3;
+        put(match label(s, s.pf_opener) { 15 if hu => 6, 9 => 7, 2 | 3 => 1, 4 | 5 => 2, 6 | 7 => 3, 0 | 1 => 4, 8 => 5, _ => 0 }, 3);
     }
     k
 }
@@ -223,7 +261,7 @@ fn old_label(s: &State, q: u8) -> u64 {
 
 /// Keys of strategy files trained before tables of seven and eight were (`POKEYBP1`). Kept so that
 /// such a file still means what it meant.
-pub fn old_key(s: &State, m: &Menu) -> u64 {
+fn old_key(s: &State, m: &Menu) -> u64 {
     let mut k = 1u64;
     let mut put = |v: u64, bits: u32| {
         debug_assert!(v < 1 << bits);
@@ -345,6 +383,46 @@ mod tests {
         // Heads-up the order of the blinds differs, so nothing is shared.
         assert_ne!(after(2, &[]), after(3, &[Fold]));
         assert_ne!(after(2, &[RaiseTo(250)]), after(3, &[Fold, RaiseTo(250)]));
+    }
+
+    /// A 3-bet to 10 and one to 12.5 are different spots for the opener, and real sizes go to the closer.
+    #[test]
+    fn two_blind_3bets() {
+        use Action::*;
+        let open = [Fold, Fold, Fold, RaiseTo(250), Fold];
+        let reply = |x: i32| {
+            let mut l = open.to_vec();
+            l.push(RaiseTo(x));
+            after(6, &l)
+        };
+        assert_ne!(reply(1000), reply(1250));
+        assert_eq!((reply(950), reply(1350)), (reply(1000), reply(1250)));
+        let mut s = State::new(&[10000; 6]);
+        open.iter().for_each(|&a| s.apply(a));
+        assert_eq!(menu_sized(&s, false).act[2], RaiseTo(1250));
+        assert_eq!(menu_sized(&s, true).act[2], RaiseTo(1000));
+        assert!(second_size(&s, 1100, RULES) && !second_size(&s, 1150, RULES) && !second_size(&s, 1000, 2));
+        // In position the usual 3 times stays.
+        let mut s = State::new(&[10000; 6]);
+        s.apply(RaiseTo(250));
+        assert_eq!((menu_sized(&s, false).act[2], menu_sized(&s, true).act[2]), (RaiseTo(750), RaiseTo(750)));
+    }
+
+    /// Heads-up shares no entry with bigger tables, on any street. The big blind used to share its
+    /// reply to a limp with the one at a full table, where limpers are stronger.
+    #[test]
+    fn heads_up_shares_nothing() {
+        let mut r = Rng::new(5);
+        let mut seen: HashMap<u64, bool> = HashMap::new();
+        for it in 0..300_000 {
+            let n = if it % 2 == 0 { 2 } else { 3 + r.below(6) };
+            let mut s = State::new(&vec![[10000, 4000, 2000, 20000][it / 2 % 4]; n]);
+            while !s.done {
+                let m = menu_sized(&s, it % 3 == 0);
+                assert_eq!(*seen.entry(key(&s, &m)).or_insert(n == 2), n == 2, "{s:?}");
+                s.apply(m.act[r.below(m.n)]);
+            }
+        }
     }
 
     /// What matters at a full table is told apart.

@@ -13,6 +13,12 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering::*};
 use crate::clock::Instant;
 
+/// Hands that the learning player holds at once. Which way a walk goes depends on the others' cards
+/// only, so one walk can teach many hands. They meet the same opponents, board and replies, which
+/// also makes hands that play alike share their luck instead of drifting apart.
+const HANDS: usize = 8;
+type Vals = [f32; HANDS];
+
 const SLOTS: usize = 1 << 20;
 
 pub struct Config {
@@ -91,9 +97,12 @@ impl Store {
     }
 }
 
+#[derive(Default)]
 struct Deal {
     bucket: [[u8; 4]; MAXP],
     strength: [u32; MAXP],
+    /// The hands of the player who learns.
+    mine: [([u8; 4], u32); HANDS],
 }
 
 struct Walker<'a> {
@@ -102,9 +111,14 @@ struct Walker<'a> {
     rng: Rng,
     deal: Deal,
     prune: bool,
-    /// Seats that open to about 4bb instead of 2.5bb this hand.
+    /// Seats that use the second size this hand: see [`second_size`].
     big: u16,
     limps: &'a [f32; 169],
+    /// Seats that may limp in this hand if they find it pays. Our own strategy never does, but it
+    /// must have an answer to a player who limps aces to trap. Forced limps alone do not teach that:
+    /// against a fixed mix of hands it pays to raise too freely. These seats learn for themselves
+    /// which hands to limp, so any such habit gets punished until it is gone.
+    trap: u16,
     /// A table where players limp and call far too often. See [`Walker::crowded`].
     loose: bool,
 }
@@ -118,6 +132,8 @@ const TABLES: [f32; 7] = [0.10, 0.06, 0.08, 0.10, 0.20, 0.10, 0.36];
 /// Opponents play a uniformly random action this often. Rare lines (limps, odd sizes) therefore
 /// still get trained.
 const TREMBLE: [f32; 4] = [0.02, 0.02, 0.02, 0.02];
+/// Set in the key where a seat that may limp in decides. See [`Walker::trap`].
+const TRAP: u64 = 1 << 62;
 /// How often an opponent limps by hand, with three or more players: the better two thirds by raw
 /// equity, strong hands as often as middling ones. Real limpers hold fewer strong hands, but a strategy
 /// trained on that raises limpers too freely and loses to anyone who limps aces to trap.
@@ -125,7 +141,7 @@ fn limping() -> [f32; 169] {
     let pct = crate::buckets::preflop_percentiles();
     std::array::from_fn(|c| match pct[c] {
         x if x <= 0.35 => 0.0,
-        _ => 0.12,
+        _ => 0.06,
     })
 }
 
@@ -155,92 +171,114 @@ impl Walker<'_> {
         let l = self.limps[class];
         match (s.n > 2 && s.street == 0 && s.to_call() > 0, s.raises, self.loose) {
             (true, 0, false) => l,
-            (true, 0, true) => 4.0 * l,
-            (true, 1, true) => 2.5 * l,
+            (true, 0, true) => 8.0 * l,
+            (true, 1, true) => 5.0 * l,
             _ => 0.0,
         }
     }
 
-    /// Expected net result for `p`, in big blinds.
-    fn walk(&mut self, s: &State, p: usize) -> f32 {
+    fn end(&mut self, s: &State, p: usize) -> Vals {
+        let bb = BB as f32;
         if !s.is_live(p) {
-            return -s.total[p] as f32 / BB as f32;
+            return [-s.total[p] as f32 / bb; HANDS];
         }
-        if s.done {
-            return s.payoffs(&self.deal.strength, self.rake)[p] / BB as f32;
+        if s.live() == 1 {
+            return [s.payoffs(&self.deal.strength, self.rake)[p] / bb; HANDS];
+        }
+        std::array::from_fn(|h| {
+            self.deal.strength[p] = self.deal.mine[h].1;
+            s.payoffs(&self.deal.strength, self.rake)[p] / bb
+        })
+    }
+
+    /// Expected net result for `p` with each of its hands, in big blinds.
+    fn walk(&mut self, s: &State, p: usize) -> Vals {
+        if s.done || !s.is_live(p) {
+            return self.end(s, p);
         }
         let m = menu_sized(s, self.big >> s.to_act & 1 == 1);
         let who = s.to_act as usize;
-        if m.n == 1 {
+        let next = |a: usize| {
             let mut c = *s;
-            c.apply(m.act[0]);
-            return self.walk(&c, p);
+            c.apply(m.act[a]);
+            c
+        };
+        if m.n == 1 {
+            return self.walk(&next(0), p);
         }
-        let nb = if s.street == 0 { K_PRE } else { K };
+        let street = s.street as usize;
+        let nb = if street == 0 { K_PRE } else { K };
         let st = self.st;
-        let at = st.block(key(s, &m), nb * m.n) + self.deal.bucket[who][s.street as usize] as usize * m.n;
-        let reg = &st.regret[at..at + m.n];
-        let mut sigma = [0.0; MAX_ACTS];
-        matching(reg, &mut sigma);
-        let learn = !self.loose || Self::crowded(s);
         let ghost = phantom(s, &m);
-        if let Some(g) = ghost {
-            sigma[g] = 0.0;
-            let sum: f32 = sigma.iter().sum();
-            if sum > 0.0 {
-                sigma.iter_mut().for_each(|x| *x /= sum);
-            } else {
-                sigma[0] = 1.0;
+        let trap = ghost.is_some() && self.trap >> who & 1 == 1;
+        let ghost = ghost.filter(|_| !trap);
+        let at = st.block(key(s, &m) | if trap { TRAP } else { 0 }, nb * m.n);
+        let learn = !self.loose || Self::crowded(s);
+        let play = |bucket: u8| {
+            let at = at + bucket as usize * m.n;
+            let mut sigma = [0.0; MAX_ACTS];
+            matching(&st.regret[at..at + m.n], &mut sigma);
+            if let Some(g) = ghost {
+                sigma[g] = 0.0;
+                let sum: f32 = sigma.iter().sum();
+                if sum > 0.0 {
+                    sigma.iter_mut().for_each(|x| *x /= sum);
+                } else {
+                    sigma[0] = 1.0;
+                }
             }
-        }
+            (at, sigma)
+        };
         if who == p {
-            let mut v = [0.0; MAX_ACTS];
-            let mut skip = [false; MAX_ACTS];
-            let mut ev = 0.0;
+            let mine: [(usize, [f32; MAX_ACTS]); HANDS] = std::array::from_fn(|h| play(self.deal.mine[h].0[street]));
+            let mut ev = [0.0; HANDS];
+            let mut v = [[0.0; HANDS]; MAX_ACTS];
+            let mut skip = [[false; HANDS]; MAX_ACTS];
             for a in 0..m.n {
                 if Some(a) == ghost {
                     // Not an option for us, but whoever does limp needs to know how to go on, and
                     // so do the players who face them. Learn the branch without counting it.
-                    skip[a] = true;
+                    skip[a] = [true; HANDS];
                     if self.rng.f32() < 0.25 {
-                        let mut c = *s;
-                        c.apply(m.act[a]);
-                        self.walk(&c, p);
+                        self.walk(&next(a), p);
                     }
                     continue;
                 }
-                if self.prune && m.abs[a] != Abs::Fold && get(&reg[a]) < -2000.0 {
-                    skip[a] = true;
-                    continue;
+                if self.prune && m.abs[a] != Abs::Fold {
+                    skip[a] = std::array::from_fn(|h| get(&st.regret[mine[h].0 + a]) < -2000.0);
+                    if skip[a] == [true; HANDS] {
+                        continue;
+                    }
                 }
-                let mut c = *s;
-                c.apply(m.act[a]);
-                v[a] = self.walk(&c, p);
-                ev += sigma[a] * v[a];
+                v[a] = self.walk(&next(a), p);
+                (0..HANDS).for_each(|h| ev[h] += if skip[a][h] { 0.0 } else { mine[h].1[a] * v[a][h] });
             }
-            for a in 0..m.n {
-                if !skip[a] && learn {
-                    add(&reg[a], v[a] - ev);
+            if learn {
+                for a in 0..m.n {
+                    for h in 0..HANDS {
+                        if !skip[a][h] {
+                            add(&st.regret[mine[h].0 + a], v[a][h] - ev[h]);
+                        }
+                    }
                 }
             }
             ev
         } else {
+            let (at, sigma) = play(self.deal.bucket[who][street]);
             for (a, x) in st.avg[at..at + m.n].iter().enumerate() {
                 if sigma[a] > 0.0 && learn {
                     add(x, sigma[a]);
                 }
             }
-            let limp = self.habit(s, self.deal.bucket[who][0] as usize);
+            let limp = if trap { 0.0 } else { self.habit(s, self.deal.bucket[who][0] as usize) };
             let a = if limp > 0.0 && self.rng.f32() < limp {
                 1 // call
-            } else if self.rng.f32() < TREMBLE[s.street as usize] {
+            } else if self.rng.f32() < TREMBLE[street] {
                 self.rng.below(m.n)
             } else {
                 self.rng.pick(&sigma[..m.n])
             };
-            let mut c = *s;
-            c.apply(m.act[a]);
-            self.walk(&c, p)
+            self.walk(&next(a), p)
         }
     }
 
@@ -255,21 +293,29 @@ impl Walker<'_> {
                 16 | 17 => 20,
                 _ => 200,
             };
-            self.rng.partial_shuffle(&mut deck, 5 + 2 * n);
+            // The board, everyone's hand, then more hands for whoever learns.
+            self.rng.partial_shuffle(&mut deck, 5 + 2 * n + 2 * (HANDS - 1));
             let bd = &deck[..5];
             let mask = bd.iter().fold(0, |m, &c| m | bit(c));
             let rows = [bk.row(&bd[..3]), bk.row(&bd[..4]), bk.row(bd)];
+            let hand = |i: usize| {
+                let (a, b) = (deck[5 + 2 * i], deck[6 + 2 * i]);
+                let r = |s: usize| rows[s].get(a, b) as u8;
+                ([CLASS[combo(a, b)], r(0), r(1), r(2)], eval(mask | bit(a) | bit(b)))
+            };
             for p in 0..n {
-                let (a, b) = (deck[5 + 2 * p], deck[6 + 2 * p]);
-                self.deal.strength[p] = eval(mask | bit(a) | bit(b));
-                self.deal.bucket[p][0] = CLASS[combo(a, b)];
-                (0..3).for_each(|s| self.deal.bucket[p][s + 1] = rows[s].get(a, b) as u8);
+                (self.deal.bucket[p], self.deal.strength[p]) = hand(p);
             }
+            (1..HANDS).for_each(|h| self.deal.mine[h] = hand(n + h - 1));
             let root = State::new(&[depth * BB; MAXP][..n]);
             self.big = (0..n).filter(|_| self.rng.below(4) == 0).fold(0, |m, p| m | 1 << p);
+            self.trap = (0..n).filter(|_| !self.loose && self.rng.below(2) == 0).fold(0, |m, p| m | 1 << p);
             for p in 0..n {
                 self.prune = self.rng.below(20) != 0;
+                let own = (self.deal.bucket[p], self.deal.strength[p]);
+                self.deal.mine[0] = own;
                 self.walk(&root, p);
+                self.deal.strength[p] = own.1;
             }
         }
     }
@@ -286,6 +332,9 @@ fn export(st: &Store) -> Blueprint {
         .into_par_iter()
         .filter_map(|i| {
             let (o, k) = used[i];
+            if k & TRAP != 0 {
+                return None; // when to limp in: not part of our strategy
+            }
             let size = used.get(i + 1).map_or(end, |x| x.0) - o;
             // The menu bits sit in the key, right below the two street bits.
             let top = 63 - k.leading_zeros();
@@ -309,7 +358,7 @@ fn export(st: &Store) -> Blueprint {
             any.then_some((k, Block { na: na as u8, p }))
         })
         .collect();
-    Blueprint { blocks, old: false }
+    Blueprint { blocks, rules: RULES }
 }
 
 /// Raise-first-in frequency by seat, first to act up to the small blind, at 100bb: a quick sanity
@@ -344,9 +393,10 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
                 st: &st,
                 rake: cfg.rake,
                 rng: Rng::new(cfg.seed ^ ((e as u64) << 20) ^ j as u64),
-                deal: Deal { bucket: [[0; 4]; MAXP], strength: [0; MAXP] },
+                deal: Deal::default(),
                 prune: false,
                 big: 0,
+                trap: 0,
                 limps: &limps,
                 loose: false,
             };

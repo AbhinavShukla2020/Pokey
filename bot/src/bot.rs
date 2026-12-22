@@ -1,7 +1,7 @@
 //! The player. Follows a hand action by action, keeps a range for every seat, and decides:
 //! preflop from the blueprint, after the flop by solving the actual spot, heads-up or multiway.
 
-use crate::abstraction::{menu, menu_for, nearest, phantom, Abs, Menu};
+use crate::abstraction::{nearest, phantom, Abs, Menu};
 use crate::blueprint::Blueprint;
 use crate::buckets::{limper, Buckets, K, PERCENTILE};
 use crate::cards::*;
@@ -316,7 +316,7 @@ impl<'a> Bot<'a> {
 
     /// Bayes update of a seat's range from the blueprint's frequencies for the action it took.
     fn read_from_blueprint(&mut self, s: &State, who: usize, a: Action) {
-        let m = menu_for(s, a);
+        let m = self.brain.bp.menu_for(s, a);
         if m.n < 2 {
             return;
         }
@@ -348,7 +348,7 @@ impl<'a> Bot<'a> {
 
     /// Log an opponent's action next to what GTO does with their range in the same spot.
     fn note(&mut self, s: &State, who: usize, a: Action) {
-        let m = menu_for(s, a);
+        let m = self.brain.bp.menu_for(s, a);
         if m.n < 2 {
             return;
         }
@@ -625,7 +625,7 @@ impl<'a> Bot<'a> {
 
     fn lookup(&self) -> Option<(Vec<(Action, f32)>, Source)> {
         let s = &self.state;
-        let m = menu(s);
+        let m = self.brain.bp.menu(s);
         let b = self.brain.bk.get(&self.board, self.cards[0], self.cards[1]);
         // Facing a size far beyond anything trained, price it properly instead.
         if s.street == 0 && s.raises > 0 && s.to_call() > 0 {
@@ -818,7 +818,7 @@ impl<'a> Bot<'a> {
                 let to = to.clamp(s.min_to(), s.max_to());
                 let mut t = s;
                 t.apply(Action::RaiseTo(to));
-                let m = menu(&t);
+                let m = self.brain.bp.menu(&t);
                 let mut cache = [f32::NAN; 256];
                 let mut keep = vec![0.0; NC];
                 let mut folds = 0.0;
