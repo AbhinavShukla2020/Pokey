@@ -11,7 +11,7 @@ const pairs = (r, dead) => [...r].map((w, c) => [c, Math.min(1, w)]).filter(([c,
 const total = (l) => l.reduce((s, x) => s + x[1], 0);
 
 test("a bet on a stored flop: folds, equity when called and who is ahead", async () => {
-  const d = await decision("btn-bb4-Kd8c5h|0", "QhJh").catch(() => null) || (await decision("btn-bb4-Kd8c5h|0", "JhJs"));
+  const d = await decision("btn-bb4-Kd8c5h|0", "AcQs");
   const { data, lines } = await reasons(d, 1);
   const foe = pairs(d.view.reach[0], [...d.hero.cards, ...d.board]);
   const mine = best([...d.hero.cards, ...d.board]);
@@ -42,6 +42,43 @@ test("before the flop: equity, the cut-off and no EV claims", async () => {
   near(data.equity, (await engine.equity({ a: [[C.combo(...d.hero.cards), 1]], b: Array.from(d.view.seats[5].reach) })).equity, 0.01, "equity");
   assert.match(lines[0], /offsuit Kx/);
   assert.ok(lines.every((l) => !/NaN|undefined|worth \d/.test(l)));
+});
+
+test("a raise into two players is priced against both folding", async () => {
+  const d = await decision("pf|f r2.5 c f f", "AsKd");
+  const { data, lines } = await reasons(d, 1);
+  assert.ok(data.steal < data.raise.fold - 0.1, `${data.steal} against ${data.raise.fold}`);
+  assert.ok(lines.some((l) => /everyone folds/.test(l)));
+});
+
+test("a line the charts never reached is left out", async () => {
+  const { lines } = await reasons(await decision("pf|f f r2.5 r8 f f", "KhQh"), 0);
+  assert.ok(!lines.some((l) => /folds 0% of the time/.test(l)), lines.join("\n"));
+});
+
+test("behind when called is not called a value bet", async () => {
+  const { lines } = await reasons(await decision("btn-bb4-Kd8c5h|0", "JsJh"), 0);
+  assert.ok(!lines.some((l) => /value bet: it has only/.test(l)) && lines.some((l) => /win the pot now: the hands that fold had \d+% equity/.test(l)), lines.join("\n"));
+});
+
+test("a bet the solver makes is never called useless", async () => {
+  const d = await decision("btn-bb4-Kd8c5h|0.1.1.Qs.0", "AcKc");
+  const { lines } = await reasons(d, 0);
+  assert.ok(d.freq[0] < 0.1 && !lines.some((l) => /of little use/.test(l)), lines.join("\n"));
+});
+
+test("a limper the solver never is gets called an assumption", async () => {
+  const l = (await facts.gather(await decision("pf|c f f", "KsJs"), 2)).join("\n");
+  assert.match(l, /never limps from UTG/);
+  assert.doesNotMatch((await facts.gather(await decision("pf|f f f f c", "KsJs"), 1)).join("\n"), /never limps/);
+});
+
+test("the pot after a call is worked out", async () => {
+  const d = await decision("btn-bb4-Kd8c5h|0", "AcKc");
+  const { lines } = await reasons(d, 1);
+  const n = await d.tree.node([...d.steps, 1]);
+  const c = n.after(n.acts.findIndex((a) => a.t === "c"));
+  assert.ok(lines.some((l) => l.includes(`the pot is ${Math.round(c.pot * 10) / 10} bb with ${Math.round(Math.min(...c.stacks) * 10) / 10} bb behind`)), `${c.pot} ${c.stacks}\n${lines.join("\n")}`);
 });
 
 test("several players: one opponent agrees with the engine, two are harder than one", async () => {

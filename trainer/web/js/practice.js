@@ -11,6 +11,7 @@ import { setSetting, settings } from "./settings.js";
 import { activity, analyse, flatten } from "./leaks.js";
 import { ALIKE, DRILLS, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isWide, leadUp, playOn, profile, rangeSpot, rangeSummary, replay, similar, stock, tuned, validateSpec } from "./drills.js";
 import { oneThing, plan as planDay } from "./daily.js";
+import { focus, nextUp } from "./next.js";
 import { questionOf, record } from "./range-questions.js";
 import { coachPanel, sessionPanel } from "./coach.js";
 import { hint } from "./why.js";
@@ -518,7 +519,7 @@ function today() {
   if (was?.day === day() && Array.isArray(was.todo)) return was;
   const sessions = store.all("sessions");
   const due = dueCards().filter((c) => !isWide(c.attempt));
-  const { todo, why } = planDay(profile(sessions, analyse(sessions)), due, DRILLS, ALIKE);
+  const { todo, why } = planDay({ ...profile(sessions, analyse(sessions)), focus: focus()?.drill }, due, DRILLS, ALIKE);
   const past = [...(was?.past || []), ...(was?.done ? [{ day: was.day, done: was.done, right: was.right, work: was.work?.drill }] : [])].slice(-60);
   return { kind: "daily", day: day(), size: todo.length, todo, done: 0, right: 0, why, repeats: todo.filter((x) => x.t === "card").length, past };
 }
@@ -697,10 +698,12 @@ function trainer(el, { mode, d: chosen, title, exit, todo }) {
     const deep = Math.min(me.stack, Math.max(0, ...d.seats.filter((x) => x !== me && !x.folded).map((x) => x.stack)));
     const figures = d.toCall > 0 ? [["To call", bb(d.toCall)], ["Equity you need", pct(price(d).need)], ["Your stack", bb(me.stack)]]
       : [["Pot", bb(d.pot)], ["Your stack", bb(me.stack)], d.street ? ["Stack to pot", (deep / d.pot).toFixed(1)] : ["Players in", String(d.seats.filter((x) => !x.folded).length)]];
-    const done = doneToday + run.all.length;
+    // In today's session the session is what there is to finish; elsewhere the player's own daily goal.
+    const own = mode === "daily";
+    const done = own ? earlier + count : doneToday + run.all.length;
     const mark = [...(known.get(d.drill) || []), ...run.all.filter((e) => e.d.drill === d.drill).map((e) => e.g.score)];
     const skill = mark.length ? mastery(mark) : null;
-    const goal = settings().dailyGoal || 30;
+    const goal = own ? earlier + length : settings().dailyGoal || 30;
     const clue = h("div.pr-clue", btn(".small.quiet", "Give me a hint", () => fill(clue, h("p", { role: "status" }, hint(d)))));
     return h("div.pr-wait",
       h("dl.bignums.pr-figs", figures.map(([t, v]) => h("div", h("dt", t), h("dd", v)))),
@@ -710,8 +713,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo }) {
       clue,
       h("div.pr-run.pr-wide", skill === null ? ring(null, "") : ring(skill / 100, String(skill), { cls: skillTone(skill, mark.length), label: `Score ${skill} out of 100` }),
         h("div", h("h3", nameOf(d.drill)), h("p.soft", mark.length ? `Your score over ${plural(mark.length, "spot")}` : "Your first spot of this kind")),
-        ring(done / goal, String(done), { label: `${done} of ${goal} hands today`, cls: "goal" }),
-        h("div", h("h3", done >= goal ? "Goal reached today" : `${goal - done} to go today`),
+        ring(done / goal, String(done), { label: `${done} of ${goal} ${own ? "spots" : "hands"} today`, cls: "goal" }),
+        h("div", h("h3", done >= goal ? (own ? "Last one done" : "Goal reached today") : `${goal - done} to go ${own ? "in this session" : "today"}`),
           run.all.length > 0 ? h("div.pr-marks", { role: "img", "aria-label": `${run.all.filter((e) => e.g.score === 100).length} right of ${run.all.length}` }, run.all.slice(-20).map((e) => h("i", { class: tone(e.g) }))) : h("p.soft", "This run starts now."))),
       h("p.pr-wide.pr-keys.soft", "Keys: ", h("kbd", "1"), " to ", h("kbd", String(choices(d).length)), " for an action, or ", h("kbd", "f"), " ", h("kbd", "c"), " ", h("kbd", "r")));
   };
@@ -936,7 +939,9 @@ function trainer(el, { mode, d: chosen, title, exit, todo }) {
       wrong.length ? list(wrong.slice(0, 30)) : h("p.soft", "Every answer was one the solver plays. Try a harder drill or the endless mix.")));
     if (mode === "daily") {
       const more = store.get("meta", "daily")?.todo?.length;
-      fill(dock, btn(".main", more ? `Carry on, ${more} left` : "Play on in the endless mix", () => (gone = true, more ? startDaily(el, exit) : start(el, { mode: "endless", title: "Endless", exit }))), btn("", "All drills", exit));
+      const on = btn(".main", more ? `Carry on, ${more} left` : "Play on in the endless mix", () => (gone = true, more ? startDaily(el, exit) : start(el, { mode: "endless", title: "Endless", exit })));
+      fill(dock, on, btn("", "All drills", exit));
+      if (!more) upNext(on, () => (gone = true));
     } else fill(dock, btn(".main", "Go again", () => (gone = true, start(el, { mode, d: chosen, title, exit }))), btn("", "All drills", exit));
     scrollTo(0, 0);
   }
@@ -1022,7 +1027,6 @@ function picker(el) {
   const kept = cards().length;
   const n0 = all.filter((a) => day(a.t) === day()).length;
   const plan = today();
-  const goal = settings().dailyGoal;
 
   const row = (d, extra) => {
     const l = by.get(d.id) || [];
@@ -1032,7 +1036,8 @@ function picker(el) {
       motif(d), h("span", h("b", d.name), h("small", d.error || d.blurb)),
       h("span.pr-score.num", ring(s === null ? null : s / 100, s === null ? "" : String(s), { cls: s === null ? "" : skillTone(s, n), label: s === null ? "Not played yet" : `Score ${s} out of 100` }), h("small", s === null ? "New" : plural(n, "spot")))), extra);
   };
-  const weak = found.leaks.filter((l) => l.drill && l.drill !== "full-hand" && drill(l.drill)?.available !== false && drill(l.drill)).slice(0, 3);
+  const own = focus();
+  const weak = found.leaks.filter((l) => l.drill && l.drill !== "full-hand" && drill(l.drill)?.available !== false && drill(l.drill)).sort((a, b) => (b.drill === own?.drill) - (a.drill === own?.drill)).slice(0, 3);
   const mine = customDrills();
   const form = h("div");
   const build = btn(".small", "Build a drill", () => (form.firstChild ? fill(form) : (fill(form, builder((spec) => {
@@ -1044,7 +1049,7 @@ function picker(el) {
   const played = (l) => l.filter((d) => by.has(d.id)).length;
 
   fill(el,
-    h("div.head", h("h1", "Practice"), h("span.pr-today.num", h("span.soft", goal > n0 ? `${n0} of ${goal} hands today` : plural(n0, "hand") + " today"), ring(n0 / Math.max(1, goal), n0 >= goal ? icon("check") : String(n0), { cls: "goal" }))),
+    h("div.head", h("h1", "Practice"), h("span.soft.num", `${plural(n0, "hand")} today`)),
     dailyPanel(plan, () => startDaily(el, home), home),
     h("div.pr-start",
       h("button.pr-big", { type: "button", onclick: () => start(el, { mode: "endless", title: "Endless", exit: home }) }, h("span.pr-art", { "aria-hidden": "true" }, tableTop(), h("span.cards.mine", card(51), card(46))), h("b", "Endless"), h("span", all.length < 20 ? "Every kind of spot, one after another. It adapts as you play." : weak.length ? `Leans on what you miss most: ${lower(weak[0].title)}.` : "Every kind of spot, weighted to where you lose the most.")),
@@ -1055,20 +1060,33 @@ function picker(el) {
         tile(GRID, "Think in ranges", () => start(el, { mode: "ranges", title: "Whole ranges", exit: home })),
         SCREENS.quickfire && tile("bolt", "Quickfire skill games", () => go("quickfire"))),
       h("div.pr-len", h("span.soft", "Spots per run"), seg([[0, "No limit"], [10, "10"], [25, "25"], [50, "50"]], settings().setLength || 0, (v) => setSetting("setLength", v), "Spots per run"), h("span.soft.pr-with", "Answer with"), sizesSeg())),
-    weak.length > 0 && h("section", h("h2", "Your weak spots"), h("div.pr-rows", weak.map((l) => h("div.pr-row", h("button", { type: "button", onclick: () => play(drill(l.drill)) },
-      motif(drill(l.drill)), h("span", h("b", l.title), h("small", l.detail)), h("span.pr-go", h("span.sr", "Drill it"), icon("next"))))))),
+    weak.length > 0 && h("section", h("h2", "Your weak spots"), h("div.pr-rows", weak.map((l, i) => h("div.pr-row", h("button", { type: "button", onclick: () => play(drill(l.drill)) },
+      motif(drill(l.drill)), h("span", h("b", l.title), h("small", i === 0 && l.drill === own?.drill ? "This week's focus. " : "", l.detail)), h("span.pr-go", h("span.sr", "Drill it"), icon("next"))))))),
     h("div.pr-groups", groups.map((g) => [g, DRILLS.filter((d) => d.group === g)]).map(([g, l]) => h("section", h("div.pr-group", h("h2", g), h("span.soft.num", `${played(l)} of ${l.length} tried`)), h("div.pr-rows", l.map((d) => row(d)))))),
     h("section", h("div.head", h("h2", "Your drills"), build), form,
       mine.length ? h("div.pr-rows", mine.map((d) => row(d, remover(d, () => picker(el))))) : h("p.soft", "Build one here, or ask the tutor to make one for you.")));
   warm(plan.todo);
 }
 
+/** After the session the next step is the same one Home names (next.js). Until it is known, the endless mix stands there. */
+function upNext(b, leave) {
+  nextUp().then(({ list: [x] }) => {
+    if (!b.isConnected || x.id === "endless" || x.id === "session") return;
+    b.replaceWith(btn(".main", x.done ? x.label : `Next: ${x.title[0].toLowerCase()}${x.title.slice(1)}`, () => (leave(), x.open())));
+  }).catch((e) => console.warn("next", e));
+  return b;
+}
+
 /** Today's session at the top of the list: what is in it and why, or how it went. */
 function dailyPanel(t, begin, home) {
   const left = t.todo.length;
   const mark = h("span.pr-day-ring", ring(t.done / Math.max(1, t.size), left ? String(t.done) : icon("check"), { cls: "goal", label: `${t.done} of ${t.size} spots done today` }));
-  if (!left) return h("section.panel.pr-day", mark, h("div", h("h2", "Today's session is done"), h("p", `${t.right} of ${t.done} right. `, t.work ? h("span", h("b", nameOf(t.work.drill)), ": ", t.work.text) : "Nothing stood out.")),
-    t.work && drill(t.work.drill) ? btn(".main", "Drill it", () => (home(), go("practice", { drill: t.work.drill }))) : null);
+  if (!left) {
+    const on = btn(".main", "Endless practice", () => (home(), go("practice", { mode: "endless" })));
+    setTimeout(() => upNext(on, () => {}));
+    return h("section.panel.pr-day", mark, h("div", h("h2", "Today's session is done"), h("p", `${t.right} of ${t.done} right. `, t.work ? h("span", h("b", nameOf(t.work.drill)), ": ", t.work.text) : "Nothing stood out."),
+      t.work && drill(t.work.drill) ? btn(".small", "Drill that", () => (home(), go("practice", { drill: t.work.drill }))) : null), on);
+  }
   const what = [`${left} spots`, t.repeats && !t.done ? `${plural(t.repeats, "idea")} you missed before` : null].filter(Boolean).join(", ");
   return h("section.panel.pr-day", mark, h("div", h("h2", t.done ? "Carry on with today's session" : "Today's session"), h("p.soft", `${what}. Mixed streets, with a question or two about whole ranges.`),
     t.why?.length && t.why.every((w) => w.fresh) ? h("p.pr-whys", `Starts with spots that come up often: ${t.why.map((w) => lower(nameOf(w.id))).join(", ")}. It follows your results from tomorrow on.`)

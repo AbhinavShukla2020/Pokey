@@ -1,11 +1,12 @@
 // Preflop explorer: walk any action line and see what every seat does with every hand.
 import { h, fill, bb, pct, clamp } from "./util.js";
-import { className, classSize, parse, pretty } from "./cards.js";
+import { CLASS, className, classSize, parse, pretty } from "./cards.js";
 import { actLabel, actSay, preflopDecision, preflopMix, SEATS } from "./model.js";
 import { equity, preflop, sizeNote } from "./engine.js";
 import { columns, states, trained } from "./study-columns.js";
 import { hoverCard } from "./study-view.js";
-import { toolbar, visited } from "./study-saved.js";
+import { handFinder, toolbar, visited } from "./study-saved.js";
+import { comboOf, preDealer, quizPanel } from "./study-quiz.js";
 import { libraryIndex } from "./tree.js";
 import { mixFill, rangeGrid } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
@@ -109,13 +110,14 @@ export async function show(el, opt, ctx) {
       setTable(n);
     } else setStack(x);
   });
-  const top = h("div.study-bar", players, h("div.inline", stacks, h("span", "bb")), both, spots, h("button.btn.again", { type: "button", "aria-label": "Start over", title: "Start over", onclick: () => toLine([]) }, icon("M4.5 12a7.5 7.5 0 102.3-5.4L4.5 8.8M4.5 4.5v4.3h4.3")), bar);
+  const top = h("div.study-bar", players, h("div.inline", stacks, h("span", "bb")), both, spots, h("button.btn.desk", { type: "button", onclick: () => handFinder((x) => ctx.open(x.mode, x)) }, "Open a hand"), h("button.btn.again", { type: "button", "aria-label": "Start over", title: "Start over", onclick: () => toLine([]) }, icon("M4.5 12a7.5 7.5 0 102.3-5.4L4.5 8.8M4.5 4.5v4.3h4.3")), bar);
   const steps = h("div.wk-line");
   const felt = h("div.wk-felt.whole");
   const main = h("div.wk-main");
   const acts = h("div.wk-acts");
   const more = h("div.wk-more");
-  fill(el, top, h("div.wk.pf", steps, felt, main, acts, more));
+  const frame = h("div.wk.pf", steps, felt, main, acts, more);
+  fill(el, top, frame);
   const lay = (m, a, x) => (fill(main, m), fill(acts, a), fill(more, x));
   drawSpots();
 
@@ -158,7 +160,10 @@ export async function show(el, opt, ctx) {
     both.value = `${state.players} ${state.stack}`;
     const pf = (now = pfs[Math.min(state.at, pfs.length - 1)]);
     if (state.line.length) visited(bar.spot());
+    let asked = null;
+    frame.classList.remove("asking", "quizzing");
     keys = (e) => {
+      if (asked?.isConnected && asked.key(e)) return e.preventDefault();
       if (e.key === "Backspace" && state.line.length) toLine(state.line.slice(0, -1));
       else if (/^[1-9]$/.test(e.key) && !pf.over && pf.acts[+e.key - 1]) pick(state.at, TOKEN(pf.acts[+e.key - 1]));
       else if (e.key === "Escape" && state.k !== null) set({ k: null });
@@ -167,7 +172,7 @@ export async function show(el, opt, ctx) {
       e.preventDefault();
     };
     if (pf.over) finish(pf);
-    else decision(pf, state.line.slice(0, state.at), (i) => pick(state.at, TOKEN(pf.acts[i])), pfs[state.at + 1] && TOKEN(pfs[state.at + 1].log[state.at].a));
+    else decision(pf, state.line.slice(0, state.at), (i) => pick(state.at, TOKEN(pf.acts[i])), pfs[state.at + 1] && TOKEN(pfs[state.at + 1].log[state.at].a), (el) => (asked = el));
   }
 
   /** The table as it stands, seen by the seat to act, who has no cards of their own here. */
@@ -179,7 +184,7 @@ export async function show(el, opt, ctx) {
   /** What these answers do not cover, said next to them. */
   const owned = () => [lent && h("p.notice.lent", BORROWED), odd && h("p.notice.odd-size", odd)];
 
-  function decision(pf, line, follow, done) {
+  function decision(pf, line, follow, done, onQuiz) {
     const names = SEATS[state.players];
     const me = pf.seat;
     const ok = trained(pf);
@@ -228,7 +233,22 @@ export async function show(el, opt, ctx) {
             : `${pct(w, w < 0.1 ? 1 : 0)} of it is in range.${pf.worth ? " EV in bb from here on, estimated by playing the hand out many times." : ""}`));
     };
     const ask = h("div.wrap.wk-links");
-    const drawAsk = () => fill(ask, tutorLink(() => topic(pf, line, state.k ?? undefined), state.k === null ? "Ask the tutor" : `Ask about ${className(state.k)}`), drillLink(drillFor(line, state)));
+    const drawAsk = () => fill(ask, tutorLink(() => topic(pf, line, state.k ?? undefined), state.k === null ? "Ask the tutor" : `Ask about ${className(state.k)}`), ok && h("button.btn.small.quiz-start", { type: "button", onclick: quiz }, "Quiz me here"), drillLink(drillFor(line, state)));
+    /** Hands from this range as questions, with the chart covered until each is answered. */
+    const quiz = () => {
+      // Only what Practice can deal again counts: the solver's own sizes, at a table it was trained for.
+      const keep = state.players === 6 && !lent && !odd;
+      if (seat !== me) return (state.seat = null), render().then(() => frame.querySelector(".quiz-start")?.click());
+      choose(null);
+      frame.classList.add("quizzing");
+      const el = quizPanel({
+        deal: preDealer(pf, line, conf(), `${spotName(line, state.players)}, ${tableName(state.players)}, ${state.stack} bb`), keep,
+        onAsk: () => (frame.classList.add("asking"), grid.mark(null)), onTold: (d) => (frame.classList.remove("asking"), grid.mark(CLASS[comboOf(d)])), why: (d) => { state.k = CLASS[comboOf(d)]; render(); },
+      });
+      onQuiz(el);
+      fill(acts, el, h("div.wrap", h("button.btn.small", { type: "button", onclick: render }, "End the quiz")));
+      if (innerWidth <= 760) scrollTo({ top: 0 });
+    };
     const choose = (k) => {
       state.k = k;
       tip.hide();

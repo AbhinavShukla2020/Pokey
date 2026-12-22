@@ -10,6 +10,8 @@ import { go, icon } from "./app.js";
 import { activity, analyse, analysisFacts, flatten, mistakeText, suggestDrills } from "./leaks.js";
 import { MIN_SKILL, direction, drillFor, focusProgress, habits, keyOf, lessonsFor, skillFacts, skillMap, trends } from "./skills.js";
 import { costSay, date, habitsView, rangeSay, reviewView, skillMapView, trendChart, weekView } from "./progress-parts.js";
+import { goal as goalDoc, nextUp } from "./next.js";
+import { topicOfSituation } from "./tutor-topics.js";
 import { aiReady, ask } from "./ai.js";
 import { RULES, decisionFacts, toolSay, toolsFor } from "./tutor-facts.js";
 import { drillCard, drillHelp, drillsReady, drillTool, liveView, openChats, openTutor, resume } from "./tutor.js";
@@ -160,6 +162,7 @@ export async function show(el) {
   let all = []; // every answer, oldest first
   let why = null; // why Claude cannot be asked, once known
   let drills = null;
+  let up = null; // what comes first, from next.js
   const body = h("div.prog");
   const coach = h("section.coach");
   const makes = h("section.makes");
@@ -215,38 +218,51 @@ export async function show(el) {
   /* what costs me most, what do I do next */
 
   function next() {
-    const c = skills.worst[0];
-    const top = c ? null : a.leaks[0];
     const talk = (title, facts) => {
       const ctx = opened.get(title + a.hands) || { kind: "topic", title, facts: [...facts, ...analysisFacts(a), ...skillFacts(all)], opener: "Why is this costing me, and how do I fix it?" };
       opened.set(title + a.hands, ctx);
       openTutor(ctx);
     };
-    const other = skills.worst.slice(1, 3);
-    if (c) return h("div.pg-leak", h("p.soft", "Work on this next"), h("h2", c.short), h("p", h("b", cap(costSay(c)) + ". "), `${{ early: "An early sign", fair: "Fairly sure", sure: "Sure" }[c.sure]}, ${rangeSay(c)}.`, c.pot ? ` ${cap(c.name.split(", ").slice(2).join(", "))}.` : ""),
-      h("div.wrap", h("button.btn.main", { type: "button", onclick: () => practiseSkill(c) }, "Practise this"), h("button.btn", { type: "button", onclick: () => talk(c.name, [`The app finds this the costliest situation for the player: ${c.name}, ${costSay(c)}, ${rangeSay(c)}, ${c.n} hands.`]) }, "Talk it through"), lessonLink(c)),
-      other.length > 0 && h("div.pg-then", h("p.soft", "Then"), other.map((x) => h("button", { type: "button", "aria-label": `Practise ${x.name}`, onclick: () => practiseSkill(x) }, h("span", h("b", x.short), h("small", x.pot ? x.name.split(", ").slice(2).join(", ") : costSay(x))), icon("next")))));
-    return h("div.pg-leak", h("p.soft", "Work on this next"), h("h2", top ? top.title : a.hands < ENOUGH ? "Play a few more hands" : "No clear weak spot yet"),
-      h("p", top ? top.detail : `A situation needs ${MIN_SKILL} hands before it gets a number. Mixed practice fills the map fastest.`),
-      h("div.wrap", h("button.btn.main", { type: "button", onclick: async () => {
-        if (!top) return go("practice");
-        const [spec] = await checked(suggestDrills({ ...a, leaks: [top], byStreet: [], byPosition: [] }));
-        go("practice", spec ? { spec } : playable(top.drill) ? { drill: top.drill } : undefined);
-      } }, top ? "Practise this" : "Practise"), top && h("button.btn", { type: "button", onclick: () => talk(top.title, [`The app found this leak in the player's practice: ${top.title}. ${top.detail}`]) }, "Talk it through")));
+    // One focus a week and one next step, the same on every screen: next.js decides, this page brings the evidence.
+    const f = up?.focus;
+    const first = up?.list[0];
+    const is = (c) => !!f && topicOfSituation(c)?.id === f.id;
+    const same = skills.worst.find(is);
+    const other = skills.worst.filter((c) => !is(c)).slice(0, 2);
+    const rest = other.length > 0 && h("div.pg-then", h("p.soft", "Also costing you"), other.map((x) => h("button", { type: "button", "aria-label": `Practise ${x.name}`, onclick: () => practiseSkill(x) }, h("span", h("b", x.short), h("small", x.pot ? x.name.split(", ").slice(2).join(", ") : costSay(x))), icon("next"))));
+    if (!up) return h("div.pg-leak", h("p.soft", { role: "status" }, "Looking at your results"), rest);
+    const say = same ? [h("b", cap(costSay(same)) + ". "), `${{ early: "An early sign", fair: "Fairly sure", sure: "Sure" }[same.sure]}, ${rangeSay(same)}.`] : f?.why || `A situation needs ${MIN_SKILL} hands before it gets a number. Mixed practice fills the map fastest.`;
+    const has = first.id === "session" && first.session.state === "waiting";
+    return h("div.pg-leak", h("p.soft", "This week's focus"), h("h2", f?.title || "Not chosen yet"), h("p", say),
+      h("div.wrap", h("button.btn.main", { type: "button", onclick: first.open }, first.id === "session" ? (has ? "Start today's session" : "Carry on with today's session") : first.id === "plan" && !first.done ? `${first.label}: ${{ lesson: "the lesson", drill: "the drill", study: "a spot in Study", quiz: "five questions", review: "missed hands" }[first.step.kind]}` : first.title),
+        f && h("button.btn", { type: "button", onclick: () => (playable(f.drill) ? go("practice", { drill: f.drill }) : go("practice")) }, "Practise only this"),
+        h("button.btn.quiet", { type: "button", onclick: () => talk(f?.title || "My results", [`This week's focus, chosen by the app from the player's results: ${f?.title}. ${f?.why}`]) }, "Talk it through"),
+        same && lessonLink(same)),
+      rest);
+  }
+  /** What comes first may take a moment to work out, and it changes with every answer. */
+  async function look() {
+    try {
+      up = await nextUp();
+    } catch (e) {
+      return console.warn("next", e);
+    }
+    if (gone) return;
+    const old = body.querySelector(".pg-leak");
+    old?.replaceWith(next());
   }
 
   /* the week, and one goal the player chose */
 
-  const goalDoc = () => (store.get("meta", "goal")?.id ? store.get("meta", "goal") : null);
   function thisWeek(act) {
     const g = goalDoc();
     return weekView(act.days, day, { days: clamp(+settings().weekDays || 3, 1, 7), hands: Math.max(1, +settings().dailyGoal || 30) }, g && { name: g.name, p: focusProgress(all, g) }, {
-      plan: (k, v) => setSetting(k, v), practise: () => practiseSkill(g.at), clear: () => store.remove("meta", "goal"),
+      plan: (k, v) => setSetting(k, v), practise: () => practiseSkill(g.place), clear: () => store.remove("meta", "goal"),
     });
   }
   const setGoal = (c) => {
-    store.put("meta", "goal", { kind: "goal", id: c.id, name: c.name, start: Date.now(), from: c.per100, unit: c.unit, at: { id: c.id, street: c.street, pot: c.pot, side: c.side, act: c.act, spot: c.spot } });
-    toast("Your goal is set. It shows under this week.");
+    store.put("meta", "goal", { kind: "goal", situation: c.id, name: c.name, start: Date.now(), from: c.per100, unit: c.unit, place: { id: c.id, street: c.street, pot: c.pot, side: c.side, act: c.act, spot: c.spot } });
+    toast("Your goal is set, and this week's plan follows it.");
   };
 
   function habit(act) {
@@ -452,6 +468,7 @@ export async function show(el) {
       habitsView(habits(all)), mistakes(),
       h("div.pg-two.uneven", coach, h("div.pg-col", makes, chatList())),
       map(), results(), habit(act));
+    look();
     drawCoach();
   }
 

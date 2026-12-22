@@ -27,6 +27,13 @@ for (const [name, t] of Object.entries(themes)) {
     for (const s of ["bg", "panel", "raise", "tint"]) for (const x of ["ink", "soft", "brand", "ok", "warn", "bad"]) atLeast(c(x), c(s), 4.5, `${x} on ${s}`);
     atLeast(c("onkey"), c("key"), 4.5, "text on the main button");
   });
+  test(`${name}: text and drawings on the table's cloth`, () => {
+    for (const s of ["t-hi", "t", "t-lo"]) {
+      for (const x of ["t-ink", "t-soft"]) atLeast(c(x), c(s), 4.5, `${x} on ${s}`);
+      atLeast(c("art-line"), c(s), 3, `lines on ${s}`);
+      atLeast(c("key"), c(s), 3, `a main button on ${s}`);
+    }
+  });
   test(`${name}: borders of controls`, () => {
     for (const s of ["bg", "panel", "raise"]) atLeast(c("edge"), c(s), 3, `edge on ${s}`);
   });

@@ -17,7 +17,8 @@ it on a phone and a computer. Plain ES modules, no framework, no build step, no 
 | `js/cards.js` | cards as ints, `parse`, `pretty`, `combo`, `COMBOS`, `CLASS`, `className`, `read(hole, board)` hand reader (made hand, draws, group 0-8), `GROUPS`, `texture(board)` |
 | `js/model.js` | seats, actions, `actLabel`, `actColor`, the **Decision** object, `grade(d, i)`, `GRADES`, `attempt(d, i)`, `preflopDecision`, `preflopMix` |
 | `js/engine.js` | `preflop(line, {players, stack, stacks})`, `equity({a, b, board, combos})` (ranges as text, 169 weights or [combo, weight] pairs), live solving helpers |
-| `js/tree.js` | `libraryIndex()`, `openFlop(id)`, `Tree` and `NodeView`: walk any postflop line; turns, rivers and flops outside the library solve live in a worker |
+| `js/tree.js` | `libraryIndex()`, `openFlop(id)`, `Tree` and `NodeView`: walk any postflop line; turns, rivers and flops outside the library solve live in a worker; `fine: {target, maxMs}` in `new Tree` asks for more exact turns and rivers |
+| `js/study-*.js` | Study. Reusable: `study-quiz.js` `quizPanel`, `study-hand.js` `openHandAt(hand, open)`, `study-saved.js` `handFinder(open)`, `rangepicker.js` `editRange`, `ownRanges()`. The library lists `data/flops/index.json`: run `node index.mjs` after adding a file. Saved ranges are `meta` docs of kind `range`; quiz answers are `sessions` with mode `quiz` |
 | `js/grid.js` | `rangeGrid`, `mixFill`, `preflopCells`, `mixBars` |
 | `js/table.js` | `pokerTable(decision, {reveal})`, `card`, `cardRow` |
 | `js/store.js` | account-synced documents: `all(kind)`, `get`, `put`, `remove`, `watch(fn)`, `status` |
@@ -47,6 +48,10 @@ Money is in big blinds. Preflop lines are arrays from the first player to act: `
   once (`why.js`), Claude after two seconds, a talk in place. Call `stop()` when the spot is left. `sessionPanel(all)` after a run.
   When it speaks up is `settings().coach` (`"all"`, `"mistakes"`, `"ask"`); `settings().socratic` asks a question first.
 * `js/why.js`: `why(d, i) -> {lines, tip, lead}` (`lead`: index of the line that says most), `quiz(d)`, `hint(d)`. No Claude, no page.
+  `tip` must be true of the decision it stands under: what it advises is what the solver does there, and it names a draw, a pair or an
+  all-in only when there is one. `test/tutor/reason-faults.mjs` checks this without using `why.js`; `node trainer/test/tutor/reasons.mjs
+  [per drill] [seed]` deals decisions from every drill and prints their reasons for reading. `chartFamily(d)` and `clash(view, class)`
+  in `tutor-facts.js`: hands of the same kind on the chart, and whether the chart contradicts itself (then nothing is explained or graded).
 * `js/hand.js`: a hand the player brings, as plain data; `follow`, `problem`, `vary`, `assemble`. `js/hand-solve.js` works out each
   decision and always says which part of the solver answered and how exact it is. `go("tutor", {hand})` opens a chat about one.
 * Chats are drawn only through `bubble` and `liveView` in `js/tutor.js`, so anything added there shows everywhere.
@@ -56,6 +61,11 @@ Money is in big blinds. Preflop lines are arrays from the first player to act: `
 * `go("practice", {mode})`: `"daily"` (today's session), `"ranges"` (questions about whole ranges), `"endless"`, `"review"`, `"hand"`.
 * `js/flop-pool.js` (practice): flops solved on this device for any seats and stacks, kept in IndexedDB `pokey-flops` (at most 48, dropped when the preflop
   ranges change). Ids look like `f:f-f-f-r2.5-f-c:100:Kd8c5h` (actions before the flop, stack, board) and stand where a library id stands in an answer's `k`.
+* `js/next.js` decides what comes first, for every screen: starting check, today's session, the plan's next step, the course, endless.
+  Home, Practice, Learn, Tutor and Progress ask it (`nextUp`, `session`, `focus`, `nextLesson`, `going`) and never make an order of their own.
+  The week's `focus()` is in every session: `daily.plan(pr)` takes its drill as `pr.focus`.
+* `js/check.js` is the starting check, `go("home", {check: true})`. `meta/check`: `{level: 1 | 2 | 3, right, of, missed: [drill], when}` or `{skipped: true, when}`.
+  Its answers are not hands and count in no average; `drills.profile` uses the level for the first 15 answers and the missed drills for the first 40.
 * `js/daily.js` plans the daily session, `js/range-questions.js` makes and records the questions about ranges. Neither touches the page.
 * Practice settings: `simple` (answers without bet sizes), `playOn` (a flop decision continues to the turn and river).
 
@@ -121,7 +131,7 @@ Placeholder heights live in `HOLES` in tutor-show.js: change one with the matchi
 * `cards/<key+cards>`: spaced repetition of missed spots: `{attempt, box, due, seen}`.
 * `chats/<uid>`: `{title, facts, turns: [{role, text}], attempt?, hand?, variants?, solved?}`. `hand` as in `js/hand.js`; `solved` is a summary for reading, not for grading.
 * `meta/settings`, `meta/profile`, `meta/report-<uid>` (`{text, start, hands}`), `meta/lessons` (`{done: {id: time}, right, step, mastery: {id: {at, right, of}}}`; `done` is read, `mastery` is proved), `meta/drill-<uid>` (`{kind:"drill", spec, created, by}`),
-  `meta/goal` (`{id, name, start, from, unit, at}`, one situation the player chose in Progress), `meta/review` (`{done: [key]}`, costly hands marked as understood); the setting `weekDays` (default 3),
+  `meta/goal` (`{situation, name, start, from, unit, place}`, one situation the player chose in Progress; read it with `next.goal()`. The store overwrites `at` and drops `id`, so no document may use those names), `meta/review` (`{done: [key]}`, costly hands marked as understood); the setting `weekDays` (default 3),
   `meta/coach-notes` (`{kind, list: [{id, t, text, drill}]}`, at most 12, the player can delete them), `meta/coach-answers` (`{kind, list: [{k, t, n}]}`, the last 40 explanations).
 * `chats/<uid>`: `{title, facts, turns: [{role, text, shown?}], attempt?, place?}`.
 * `meta/settings`, `meta/profile`, `meta/report-<uid>` (`{text, start, hands}`), `meta/lessons` (`{done: {id: time}}`), `meta/drill-<uid>` (`{kind:"drill", spec, created, by}`).
@@ -189,5 +199,15 @@ without Claude), `lines(chat)` (memory for the first message), `after(chat)`, `c
 * `js/tutor-check.js`: `faults(text, {given, hole, board})`, checks on Claude's words that need no judgement.
 * `exactness(decision)` in `tutor-facts.js` adds one "How exact" line to the facts of every decision.
 
-Tests: `test/tutor/more.test.mjs`, `test/tutor/situations.test.mjs` (24 teaching situations; `situations.mjs --prompts DIR` and
+Tests: `test/tutor/more.test.mjs`, `test/tutor/situations.test.mjs` (44 teaching situations; `situations.mjs --prompts DIR` and
 `--answers DIR` check real answers), `test/tutor/more.cjs` (browser).
+
+## Play against bots
+
+* `js/playbot.js` holds the words of the table as pure functions: `told(h)` (every action), `since(h, hero)`, `outcome(h, hero, name)`, and `worthALook`, `entered`, `lifetime`.
+* A play session's `play` note is `{n, kind, hands, won, evLost, ungraded, sq}`. `sq` (sum of squared results, bb) is missing in older ones; `lifetime` then assumes 9 bb a hand.
+* `cfg.speed` is `relaxed`, `normal` or `quick`. It changes pauses only, never the solver's thinking time.
+
+## Artwork
+
+* Every picture on the table's cloth takes its colours from the `:is(.felt, ...)` list in `app.css` (`--cloth*`, `--onfelt`) and from `--art-*` (edge, dim, seat, line, alt). Add a new surface to that list; do not colour it by hand.

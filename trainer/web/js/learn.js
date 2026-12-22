@@ -11,6 +11,7 @@ import { cardRow, tableTop } from "./table.js";
 import { PROOF, nextQuestion } from "./lesson-spots.js";
 import { glossaryPage, linkTerms } from "./glossary.js";
 import { prettyAll } from "./cards.js";
+import { focus, nextLesson as chosen } from "./next.js";
 
 /** A phrase as a sentence. */
 export const stopped = (t) => (/[.?!]$/.test(t) ? t : t + ".");
@@ -337,9 +338,9 @@ function front(el, pg) {
   const { step = {}, mastery = {} } = kept();
   const n = LESSONS.filter((l) => done[l.id] && !proves(l)).length;
   const unread = nextLesson();
-  // First come first: a lesson read but not proven yet stands before the next unread one, with a way past it.
-  const next = LESSONS.find((l) => !done[l.id] || proves(l)) || null;
-  const proof = next && !!done[next.id];
+  // Which lesson leads is decided in next.js, for every screen: the week's focus first, then the course in its order.
+  const { lesson: next, prove: proof, planned } = chosen();
+  const far = LESSONS.find((l) => !done[l.id] || proves(l)) || null;
   const share = (l) => (done[l.id] ? (proves(l) ? 0.8 : 1) : ((step[l.id] || 0) / (steps(l).length - 1)) * 0.8);
   const begun = next && step[next.id] > 0;
   const state = (l) => (mastery[l.id] ? `Proven, ${mastery[l.id].right} of ${mastery[l.id].of}` : done[l.id] ? (l.prove ? "Read, not proven yet" : "Finished") : step[l.id] ? `Step ${step[l.id] + 1} of ${steps(l).length}` : `${minutes(l)} min`);
@@ -360,11 +361,11 @@ function front(el, pg) {
       h("div.head", h("h1", "Learn"), h("p.soft", n === LESSONS.length ? "Course finished" : n ? `${n} of ${LESSONS.length} lessons done` : `${LESSONS.length} short lessons, ${time(LESSONS.reduce((m, l) => m + minutes(l), 0))}. A lesson counts when you have proved it.`)),
       next ? h("button.course-hero", { type: "button", onclick: () => pg.open(proof ? "prove:" + next.id : next.id) },
         h("span.course-art", tableTop(), medal(next, share(next), false)),
-        h("b", next.name), h("span", proof ? `You have read it. ${PROOF.of} questions show whether it stuck.` : stopped(next.can || next.sum)),
-        h("span.course-go", proof ? "Prove it" : begun ? `Continue, step ${step[next.id] + 1}` : lessonsDone() ? `Start, ${minutes(next)} minutes` : "Start the first lesson", icon("M9 5l7 7-7 7")))
+        h("b", next.name), h("span", planned && next !== far ? `Fits this week's focus, ${focus().name}. ` : "", proof ? `You have read it. ${PROOF.of} questions show whether it stuck.` : stopped(next.can || next.sum)),
+        h("span.course-go", proof ? "Prove it" : begun ? `Continue, step ${step[next.id] + 1}` : lessonsDone() ? `Start, ${minutes(next)} minutes` : next === LESSONS[0] ? "Start the first lesson" : `Start, ${minutes(next)} minutes`, icon("M9 5l7 7-7 7")))
         : h("div.course-hero", h("span.course-art", tableTop()), h("b", "Every lesson finished"), h("span", "They stay open to read again. Practice is where it sticks."), h("button.course-go", { type: "button", onclick: () => go("practice") }, "Go to practice", icon("M9 5l7 7-7 7"))),
       h("div.course-sum", h("div.bar", { role: "progressbar", "aria-label": "Lessons finished", "aria-valuemin": "0", "aria-valuemax": String(LESSONS.length), "aria-valuenow": String(n) }, h("i", { style: { width: (n / LESSONS.length) * 100 + "%" } }))),
-      h("div.wrap", proof && unread && h("button.btn", { type: "button", onclick: () => pg.open(unread.id) }, `Next lesson: ${unread.name}`), h("button.btn.quiet", { type: "button", onclick: () => pg.open("glossary") }, "Glossary"))),
+      h("div.wrap", unread && unread !== next && h("button.btn", { type: "button", onclick: () => pg.open(unread.id) }, proof ? `Next lesson: ${unread.name}` : `Next in the course: ${unread.name}`), h("button.btn.quiet", { type: "button", onclick: () => pg.open("glossary") }, "Glossary"))),
     path));
   // The line through the stops: solid as far as the player has come, dashed after that.
   const string = () => {
@@ -379,7 +380,7 @@ function front(el, pg) {
       const [a, b] = list[i - 1];
       return `C${a} ${(b + y) / 2} ${x} ${(b + y) / 2} ${x} ${y}`;
     }).join("");
-    const k = next ? LESSONS.indexOf(next) : pts.length - 1;
+    const k = far ? LESSONS.indexOf(far) : pts.length - 1;
     wire.setAttribute("viewBox", `0 0 ${box.width} ${box.height}`);
     wire.innerHTML = `<path class="todo" d="${curve(pts.slice(k))}"/><path class="done" d="${curve(pts.slice(0, k + 1))}"/>`;
   };

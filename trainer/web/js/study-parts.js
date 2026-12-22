@@ -56,7 +56,7 @@ export function versus(names, v, eq) {
 }
 
 /** Equity of both ranges as one bar, named at its ends. */
-export const equityBar = (names, avg) => h("div.vsbar.num", { role: "img", "aria-label": `Equity: ${names[0]} ${pct(avg[0], 1)}, ${names[1]} ${pct(avg[1], 1)}` }, [0, 1].map((p) => h("i", { class: "p" + p, style: { "flex-grow": Math.max(0.22, avg[p]) } }, h("b", names[p]), ` ${pct(avg[p], 1)}`)));
+export const equityBar = (names, avg) => h("div.vsbar.num", { role: "img", "aria-label": `Equity: ${names[0]} ${pct(avg[0], 1)}, ${names[1]} ${pct(avg[1], 1)}` }, [0, 1].map((p) => h("span", names[p], h("b", pct(avg[p], 1)))), h("div", [0, 1].map((p) => h("i", { class: "p" + p, style: { "flex-grow": avg[p] } }))));
 
 /** Equity at every point of a range, from its worst hand to its best: 101 values. */
 export function quantiles(reach, by) {
