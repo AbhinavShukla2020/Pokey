@@ -1,0 +1,71 @@
+// The sentences web/js/preflop-why.js can write, each with the check that it is so. See pre-claims.mjs.
+import { cards as C, load, model } from "./app.mjs";
+import { UNPROVEN, OLD, OLD_TIPS } from "./pre-claims-old.mjs";
+
+const { disorder } = await load("tutor-facts.js");
+const pc = (x) => +x / 100;
+const near = (a, b, tol = 0.0151) => a !== null && b !== null && a !== undefined && b !== undefined && Math.abs(a - b) <= tol;
+const figs = (text) => [...text.matchAll(/(\d+(?:\.\d+)?)%/g)].map((x) => pc(x[1]));
+const same = (text, ...want) => { const l = figs(text); return want.every((w, i) => near(l[i], w)); };
+/** Equity from ranges with thousands of match-ups is close, not exact, before the flop. */
+const TELL = 0.06;
+const clear = (t) => !t.odd.length; // an answer out of order must not be explained
+const old = (k) => OLD.find((x) => x[0] === k);
+const others = (t, d, text) => t.inn.map((s) => d.seats[s].name).filter((x) => x !== t.foe).every((x) => text.includes(x));
+
+export const LINES = [
+  ["out of order: uncertain", /^Take this answer as uncertain\. The chart mostly (plays|folds) (\S+) and (plays|folds) (\S+), (a better|a weaker|the same)/, (m, t, d) => {
+    const pf = d.view;
+    const f = pf.acts.findIndex((a) => a.t === "f");
+    const plays = (h) => 1 - pf.grid[C.classFrom(h)][f] >= 0.5;
+    const other = m[4].replace(",", "");
+    return t.odd.includes(C.classFrom(other)) && plays(m[2]) === (m[1] === "plays") && plays(other) === (m[3] === "plays") && m[1] !== m[3];
+  }],
+  ["rough chart: uncertain", /^Take this answer as uncertain\. Training seldom/, (m, t, d) => disorder(d.view) > 0.1],
+  ["folds would pay, yet it folds: uncertain", /^Take this answer as uncertain\. On these charts/, (m, t) => t.does === "f" && same(m.input, t.raise.fold, t.raise.need) && t.raise.fold > t.raise.need],
+  ["values against the chart: uncertain", /^Take this answer as uncertain\. The chart prefers/, (m, t) => !!t.ev && t.ev.gap < -TELL],
+  ["values: about the same", /are worth about the same here/, (m, t) => !!t.ev && Math.abs(t.ev.gap) <= 2 * TELL + 0.011],
+  ["values: a call loses", /^You have .* Yet played to the end a call loses ([\d.]+) bb/, (m, t) => clear(t) && !!t.ev && same(m.input, t.equity, t.need) && t.does === "f" && Math.abs(-t.ev.call - m[1]) < 0.011],
+  ["values: a call earns", /^You have .* played to the end a call earns ([\d.]+) bb/, (m, t) => clear(t) && !!t.ev && same(m.input, t.equity, t.need) && t.does === "c" && t.equity < t.need + 0.005 && Math.abs(t.ev.call - m[1]) < 0.011],
+  ["folds pay for a raise", /folds (\d+)% of the time, and (an open|a raise|going all-in) needs \d+% to pay for itself/, (m, t) => clear(t) && t.does === "r" && same(m.input, t.raise.fold, t.raise.need) && t.raise.fold >= t.raise.need - 0.001],
+  ["raise for value", /is for value: against the hands that go on, (\S+) has (\d+)% equity/, (m, t) => clear(t) && t.does === "r" && near(pc(m[2]), t.raise.eq) && t.raise.eq >= 0.495],
+  ["raise: folds and equity", /works in two ways/, (m, t) => clear(t) && t.does === "r" && same(m.input, t.raise.fold, t.raise.need, t.raise.eq) && t.raise.fold < t.raise.need && t.raise.eq < 0.505 && t.raise.full > -0.05],
+  ["raise: neither is enough alone or together", /Together that is not quite enough, so the rest/, (m, t) => clear(t) && t.does === "r" && same(m.input, t.raise.fold, t.raise.need, t.raise.eq) && t.raise.full < 0.05 && (!t.ev) === /do not say/.test(m.input)],
+  ["all-in that does not pay: uncertain", /^Take this answer as uncertain\. .*Together that does not pay for going all-in/, (m, t, d) => t.does === "r" && d.acts[t.raise.i].allin && same(m.input, t.raise.fold, t.raise.eq) && t.raise.full < 0],
+  ["no open", /^An open would win the pot at once/, (m, t) => clear(t) && t.does === "f" && !t.foe && same(m.input, t.raise.fold, t.raise.need, t.raise.eq)],
+  ["price: fold", /^You have .* That is too little for a call by itself/, (m, t) => clear(t) && t.does === "f" && same(m.input, t.equity, t.need) && t.equity < t.need + 0.002],
+  ["price allows, yet it folds", /^You have .* So the price is not the reason to fold/, (m, t, d) => {
+    if (!clear(t) || t.does !== "f" || !same(m.input, t.equity, t.need) || t.equity < t.need - 0.002) return false;
+    const still = /(\S+|\d+ players) can still raise/.exec(m.input);
+    const o = d.seats.findIndex((s) => s.name === t.foe);
+    return (still ? t.behind.length === (+still[1].split(" ")[0] || 1) : !t.behind.length) && (/in as well/.test(m.input) ? others(t, d, m.input) : t.inn.length <= 1) && /act first/.test(m.input) === d.hero.seat < o && (!t.ev) === /do not say/.test(m.input);
+  }],
+  ["price: call", /^You have [^.]*, and the price asks for \d+%\.(?: A raise would leave the better hands in: against those you have \d+%\.)?$/, (m, t) => clear(t) && t.does === "c" && same(m.input, t.priced ?? t.equity, t.need) && (t.priced ?? t.equity) >= t.need - 0.002 && (!/A raise/.test(m.input) || (near(figs(m.input)[2], t.raise.eq) && t.raise.eq < 0.455 && t.share("r") < 0.151))],
+  ["call short of the price", /so a call only pays if the betting after the flop makes up for it/, (m, t) => clear(t) && t.does === "c" && same(m.input, t.priced ?? t.equity, t.need) && (t.priced ?? t.equity) < t.need + 0.002 && (!t.ev) === /do not say/.test(m.input)],
+  ["free check", /^Checking is free here/, (m, t, d) => clear(t) && t.does === "x" && d.toCall < 0.01 && (!/After a raise/.test(m.input) || same(m.input, t.raise.fold, t.raise.eq))],
+  ["your cards block", /^Your own cards help/, (m, t) => t.does === "r" && same(m.input, t.raise.fold, t.raise.fold0) && t.raise.fold - t.raise.fold0 >= 0.019],
+  ["others are in", /(is|are) in as well, so your real chance is lower/, (m, t, d) => t.inn.length > 1 && others(t, d, m.input)],
+  ["a neighbour does the opposite", /^Take this answer as uncertain: a hand next to it/, (m, t) => t.odd.length > 0],
+  ...["what the chart does", "equity and price", "how wide the other player is", "assumed limper", "how many play"].map(old),
+  // Sentences that need values. They must not appear without any, and must fit them.
+  ["values: worth", /^(?:Folding|Calling|Raising|Checking|All-in|Raise to|Call|Fold)\b.*(?:is worth|loses)|^This is close|^The solver .* in the same solution/, (m, t) => !!t.ev],
+];
+const LIST = (n) => OLD_TIPS.find((x) => x[0] === n);
+export const TIPS = [
+  ["rule: does a raise pay by folds", /^To see whether a raise pays by folds.* Here that is (\d[\d.]*) out of (\d+(?:\.\d+)?)/, (m, t) => Math.abs(m[1] / m[2] - t.raise.need) < 0.02],
+  ["rule: pays by folds alone", /^A raise pays by folds alone/, (m, t) => t.raise.fold > t.raise.need],
+  ["rule: raise what is glad of a call", /^Raise with hands that are glad to be called: |^Before you raise, ask which hands go on/, (m, t) => t.does === "r" && t.raise.eq >= 0.495],
+  ["rule: win at once or after a call", /^A raise can win at once or after a call/, (m, t) => t.does === "r" && t.raise.fold < t.raise.need && t.raise.eq < 0.505],
+  ["rule: equity and price", /^Compare your equity with the price\. A call of ([\d.]+) bb for a final pot of ([\d.]+) needs (\d+)%/, (m, t) => near(m[1] / m[2], t.need, 0.02) && near(pc(m[3]), t.need)],
+  ["rule: the price is the least", /^The price is the least a call needs/, (m, t) => t.does === "f" && t.equity >= t.need - 0.002],
+  ["rule: a middle hand just calls", /^A raise folds out the hands you beat/, (m, t) => t.does === "c" && t.raise.eq < 0.455],
+  ["rule: equity is not all won", /^Equity is what you would win/, (m, t, d) => !!t.ev && t.ev.call < 0 && t.equity >= t.need && d.hero.seat < d.seats.findIndex((s) => s.name === t.foe)],
+  ["rule: hands that win big", /^Some hands seldom win/, (m, t) => !!t.ev && t.ev.call > 0 && t.equity < t.need],
+  ["rule: worth the same", /^When two choices are worth the same/, (m, t) => !!t.ev && Math.abs(t.ev.gap) <= 2 * TELL],
+  ["rule: free flop", /^A free flop/, (m, t) => t.does === "x"],
+  ["idea: how many go on", /goes on with (\d+)% of its hands here|still to act, \S+ plays (\d+)% of hands/, async (m, t, d) => near(pc(m[1] || m[2]), t.playShare)],
+  ["idea: blinds, who acts first", /Against (SB|BB) you act (first|last) after the flop/, (m, t) => t.foe === m[1] && t.n > 2 && (m[2] === "last") === (m[1] === "SB")],
+  ["idea: trust the pattern", /^When a chart breaks its own pattern|^One odd entry/, (m, t, d) => t.odd.length > 0 || t.raise?.full < 0 || disorder(d.view) > 0.1 || (t.ev && t.ev.gap < 0)],
+  ["idea: general advice", /^First in, count|^With limpers in, expect a call|^Compare your hand with the hands that raise like this/, () => null],
+  ...OLD_TIPS.filter((x) => !["idea: trust the pattern", "idea: acting last or first"].includes(x[0])),
+];

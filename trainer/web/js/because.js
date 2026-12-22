@@ -12,6 +12,7 @@ import { COMBOS, combo, listed, name, read } from "./cards.js";
 import { isAggro, kindOf, margin, price } from "./model.js";
 import { RAKE, strength } from "./dealer.js";
 import { equity } from "./engine.js";
+import { told } from "./told.js";
 
 const node = (d) => (d.view && typeof d.view.at === "function" && d.view.reach ? d.view : null);
 const W = (l) => sum(l.map((x) => x[1]));
@@ -188,6 +189,56 @@ const TIP = {
   same: "When two choices are worth the same, take the one that leaves you the easier decisions later. Save your effort for spots where they differ.",
   odd: "Not every choice has a simple reason. Keep to the usual rule, and look at how much the difference is worth.",
 };
+/* ---------- the rule to remember ---------- */
+
+const idOf = (t) => t.replace(/[\d.]+/g, "#").slice(0, 60);
+/** The rule that goes with a reason: of those that fit this hand equally well, the one the player has not read for longest. */
+export const ruleFor = (d, x) => !d.meet ? x.tip : told(d, x.code, [...(first(d, x) || [[idOf(x.tip), x.tip]]), ...others(d, x)])[1];
+
+/**
+ * Betting for value before the river needs a rule of its own. Good hands are often checked there, above all by whoever acts
+ * first, so "bet when worse hands call" would be wrong half the time. The shares were counted with test/tutor/carry.mjs.
+ */
+function first(d, x) {
+  const m = d.meet;
+  const b = m?.bets[x.top];
+  if (!["value", "thin", "raise"].includes(x.code) || !b || m.river) return null;
+  const mix = d.view.mix ? sum(d.view.mix.filter((_, i) => isAggro(d.acts[i]))) : 0;
+  if (d.toCall > 0) return [["raise early", RAISE_EARLY(b)]];
+  if (m.last) return [b.eq >= 0.65 ? ["value last", `Before the river, acting last, bet the hands that stay well ahead when called, with 65% equity or more. Yours has ${pct(b.eq)} then.`]
+    : ["value slight", "Before the river, a hand that is only a little ahead when called checks at least as often as it bets. Bet more freely the further ahead you are."]];
+  return [mix >= 0.5 ? ["value range", `When most of your range bets, your good hands bet with it. Here ${pct(mix)} of it does.`]
+    : ["value exception", `Acting first before the river, most hands check, good ones too. Here only ${pct(mix)} of your range bets, so see this bet as the exception.`]];
+}
+
+/** More rules that are as true of this hand, by the reason they belong to. */
+function others(d, x) {
+  const m = d.meet;
+  const b = m?.bets[x.top] || m?.bets[x.alt];
+  const best = d.acts[x.top];
+  const out = [];
+  if (!m) return out;
+  if (m.need && ["price", "rake", "same"].includes(x.code) && !isAggro(best) && !isAggro(d.acts[x.alt] || best)) {
+    const before = price(d).win - d.toCall;
+    if (d.seats[d.hero.seat].bet < 0.01 && before > 0) out.push(["price of a size", `A bet of ${pct(d.toCall / before)} of the pot asks a call to win ${pct(m.need)} of the time. The bigger the bet, the more often you have to win.`]);
+    const r = read(d.hero.cards, d.board);
+    if (best.t === "f" && r.group >= 2 && m.beats < 0.5) out.push(["what they bet", "A made hand is only worth something against the hands that bet. Before you call, name worse hands that would bet like this."]);
+    if (best.t === "c" && m.equity < 0.5 && m.behind.length) out.push(["enough worse", `You do not need the best hand most of the time to call. You need enough worse hands among the bets, here ${pct(m.need)}.`]);
+    if (!m.river && r.draws.some((q) => q.k === "flush draw")) out.push(["flush odds", d.street === 1 ? "From the flop a flush draw gets there about 35% of the time by the river, and 19% on the next card alone." : "With one card to come a flush draw gets there about 20% of the time. Hold that against the price."]);
+  }
+  if (x.code === "same") {
+    if (d.freq.filter((f) => f >= 0.15).length > 1) out.push(["mix", "The solver uses both choices here, because they earn about the same. You may use either."]);
+    if (m.river && m.need && Math.abs(m.equity - m.need) < 0.03 && !isAggro(best) && !isAggro(d.acts[x.alt] || best)) out.push(["at the price", "When you win about as often as the price asks, calling and folding come to the same."]);
+  }
+  if (x.code === "none" && x.gap > 0 && x.gap / x.stake < 0.03) out.push(["small gap", `The difference here is ${pct(x.gap / x.stake, 1)} of the pot. Small gaps matter less than getting the clear spots right.`]);
+  if (x.code === "neither" && m.beats >= 0.3 && m.beats <= 0.7) out.push(["middle", "Hands in the middle check: too good to bluff with, not good enough to be called by worse."]);
+  if (x.code === "callOnly") out.push(["favour", "With a hand in the middle a raise does the other player a favour: worse hands fold and better ones stay."]);
+  if (x.code === "later") out.push(["next bet", "Before the river you often pay more than once. Before you call this bet, ask what you will do against the next one."]);
+  if (x.code === "bluff" && b && best.t === "b") out.push(["name folds", `Before you bluff, name better hands that fold. Here they are ${pct(b.better)} of the folds.`]);
+  return out;
+}
+const RAISE_EARLY = (b) => (b.eq >= 0.65 ? `Before the river, raise the hands that stay well ahead when called, with 65% equity or more. Yours has ${pct(b.eq)} then.` : "Before the river, a hand that is only a little ahead when called mostly just calls. This raise is one of the exceptions.");
+
 const nameSize = (b) => (b.a.allin ? "Going all-in here" : b.a.t === "b" ? `A bet of ${pct(b.size)} of the pot` : `A raise to ${bb(b.a.to)}`);
 const pays = (b) => `When you bluff, compare two numbers: how often they fold and how often they must. ${nameSize(b)} needs folds ${pct(b.need)} of the time if it never wins a call.`;
 const callTip = (m) => (m.equity > m.need + 0.2 ? "Know the price first. When you win far more often than it asks, the only question is whether to raise." : m.equity < 0.5 ? `A call does not have to win most of the time. At this price it has to win ${pct(m.need)}, so ask whether you win that often.` : `Compare how often a call must win with how often you do. Here it must win ${pct(m.need)}, and everything above that is profit.`);

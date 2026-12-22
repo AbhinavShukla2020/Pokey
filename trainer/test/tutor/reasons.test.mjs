@@ -104,7 +104,7 @@ test("a hand where the chart contradicts itself is called uncertain, not explain
   const [jt, j9] = [cards.classOf(...cards.parse("JcTc")), cards.classOf(...cards.parse("Jc9c"))];
   const d = { ...real, freq: all(0), view: { ...real.view, grid: real.view.grid.map((q, k) => (k === jt ? all(0) : k === j9 ? all(1) : q)) } };
   assert.notEqual(clash(d.view, cards.classOf(...d.hero.cards)), null);
-  assert.match(why(d, 0).lines.join(" "), /contradicts itself/);
+  assert.match(why(d, 0).lines.join(" "), /uncertain/);
   const ok = await decision("pf|f f f r2.5 f", "Ad5d");
   assert.equal(clash(ok.view, cards.classOf(...ok.hero.cards)), null);
   assert.ok(chartFamily(ok).list.length > 8);

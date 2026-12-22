@@ -6,9 +6,11 @@
 import { bb, pct, sum } from "./util.js";
 import { className, classOf, classSize, rank, read, texture } from "./cards.js";
 import { isAggro, preflopMix } from "./model.js";
-import { because, mainOf as mainPlay } from "./because.js";
+import { because, mainOf as mainPlay, ruleFor } from "./because.js";
 import { explain, holding, odds, villainOf } from "./drills.js";
-import { chartFamily, clash, modelLimper, rangeMakeup } from "./tutor-facts.js";
+import { chartFamily, modelLimper, outOfOrder, rangeMakeup } from "./tutor-facts.js";
+import { becausePre, ideas } from "./preflop-why.js";
+import { told } from "./told.js";
 
 const node = (d) => (d.view && typeof d.view.at === "function" && d.view.reach ? d.view : null);
 const mainOf = (q) => q.indexOf(Math.max(...q));
@@ -26,26 +28,13 @@ export function strengths(d) {
 const raisesIn = (d) => (d.view?.log || []).filter((l) => isAggro(l.a)).length;
 const seatShare = (r) => sum(Array.from(r, (w, k) => w * classSize(k))) / 1326;
 
-/** Before the flop: whose range it is up against, what the cards block, how many are still to act. After it: because.js. */
+/** Until equity and the raise have been looked into (see preflop-why.js): what the chart itself says about the hand. */
 function reasons(d) {
   if (d.street) return [];
+  const odd = outOfOrder(d.view, classOf(...d.hero.cards));
+  if (odd !== null) return ["Take this answer as uncertain: a hand next to it on the chart does the opposite."];
   const o = villainOf(d);
-  const best = d.acts[mainOf(d.freq)];
-  const out = [];
-  const cards = d.hero.cards;
-  const odd = clash(d.view, classOf(...cards));
-  if (odd !== null) out.push([6, `The chart contradicts itself here: ${className(odd)} does the opposite. Such a gap is noise from training, so take this answer as uncertain.`]);
-  const aces = cards.filter((c) => rank(c) === 12).length;
-  const kings = cards.filter((c) => rank(c) === 11).length;
-  if (o) out.push([3, modelLimper(d, o.name) ? `The solver never limps from ${o.name}, so the app assumes a loose player there: about ${pct(seatShare(o.reach))} of hands, without the best ones.` : `${o.name} gets here with ${pct(seatShare(o.reach))} of hands.`]);
-  if (o?.raised && aces === 1 && !kings && isAggro(best)) out.push([4, "Your ace leaves 3 ways to hold AA instead of 6, and 12 ways to hold AK instead of 16."]);
-  const log = d.view?.log || [];
-  if (!log.some((l) => l.a.t !== "f")) {
-    const left = d.seats.filter((s, i) => !s.folded && i !== d.hero.seat).length;
-    const played = 1 - (preflopMix(d.view).mix[d.acts.findIndex((a) => a.t === "f")] || 0);
-    out.push([3, `With ${left} ${left === 1 ? "player" : "players"} still to act, ${d.seats[d.hero.seat].name} plays ${pct(played)} of hands here.`]);
-  }
-  return out;
+  return o ? [modelLimper(d, o.name) ? `The solver never limps from ${o.name}, so the app assumes a loose player there: about ${pct(seatShare(o.reach))} of hands, without the best ones.` : `${o.name} gets here with ${pct(seatShare(o.reach))} of hands.`] : [];
 }
 
 const HIGH = ["deuce", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "jack", "queen", "king", "ace"];
@@ -85,32 +74,24 @@ export function tip(d) {
   const best = d.acts[main];
   const seat = d.seats[d.hero.seat].name;
   if (!d.street) {
+    const b = becausePre(d);
+    if (b && ["odd", "rough", "noise", "short all-in", "folds pay", "same"].includes(b.code)) return told(d, b.code, b.tips)[1];
+    if (outOfOrder(d.view, classOf(...d.hero.cards)) !== null) return "When a chart breaks its own pattern, trust the pattern. Compare the price with your equity, and give one odd hand no weight.";
     const n = raisesIn(d);
-    const odd = clash(d.view, classOf(...d.hero.cards));
-    if (odd !== null) return "When a chart breaks its own pattern, trust the pattern. Compare the price with your equity, and give one odd hand no weight.";
     const line = chartLine(d);
     const o = villainOf(d);
     const deep = d.stackSize && d.stackSize !== 100 ? ` with ${bb(d.stackSize)} bb` : "";
     const callers = (d.view?.log || []).filter((l) => l.a.t === "c" && l.seat !== d.hero.seat).length;
-    const blinds = o && d.seats.length > 2 && [seat, o.name].every((x) => x === "SB" || x === "BB");
-    const limped = best.t === "c" ? "Against a limp you can also just call: a cheap look at the flop, for hands that would rather not build a pot yet."
-      : `Raise limpers with hands that are glad to be called by worse ones, and ${d.acts.some((a) => a.t === "x") ? "see a free flop with the rest" : "do not get involved with the rest"}.`;
-    if (!line) {
-      if (!n) return callers ? limped : "First in, count the players still to act before you look at your cards. The more there are, the better the hand has to be.";
-      if (n === 1) return blinds ? "Blind against blind, one player acts first on every street. That player needs the better hand to go on." : "Look at the raiser's seat before your cards. The earlier it is, the stronger the hands you are up against.";
-      return `Against a ${n + 1}-bet, compare your hand with the few hands that raise again, not with all those that open. ${best.t === "f" ? "Many fine opening hands become folds." : "What counts is how you do against those."}`;
-    }
+    const pool = [...(b?.tips || []), ...ideas(d).filter((x) => x[0] !== "goes on")];
+    if (!line) return (pool.length && told(d, "pre", pool)[1]) || (n ? "Compare your hand with the hands that raise like this, not with all those that are dealt." : callers ? "With limpers in, expect a call. Raise with hands that do well once they are called." : "First in, count the players still to act before you look at your cards. The more there are, the better the hand has to be.");
     const where = !n ? (callers ? `From ${seat} against ${callers > 1 ? "limpers" : "a limp"}` : `First in from ${seat}`) : `From ${seat} against ${o?.name || "the"}${o ? "'s" : ""} ${n > 1 ? `${n + 1}-bet` : "raise"}`;
-    const idea = !n ? (callers ? (best.t === "c" ? "Playing does not always mean raising: this hand mostly calls." : "Raise with hands that are glad to be called by worse.") : seat === "SB" ? "Only one player is left, but you act first after the flop." : "The later the seat, the more hands you can play.")
-      : n > 1 ? "Each further raise stands for stronger hands, so fewer of yours go on."
-        : blinds ? (seat === "BB" ? (best.t === "f" ? "Acting last after the flop does not make up for cards this weak." : "You act last after the flop, which helps your weaker hands.") : "You act first after the flop, which hurts your weaker hands.")
-          : best.t === "f" || Math.max(...d.freq) < 0.7 ? "The earlier the raiser's seat, the fewer hands go on." : "The later the raiser's seat, the more hands go on.";
-    const whole = `${where}${deep}, ${line} ${idea}`;
+    const idea = told(d, "idea", ideas(d))[1];
+    const whole = `${where}${deep}, ${line}${idea ? ` ${idea}` : ""}`;
     return whole.length > 220 ? `${where}${deep}, ${line}` : whole;
   }
   // After the flop the idea belongs to the reason. Without one (a hand that never gets here), a rule that always holds.
   const b = because(d, main);
-  if (b) return b.tip;
+  if (b) return ruleFor(d, b);
   const q = odds(d);
   return q ? `Start with the price: here a call has to win ${pct(q.need)} of the time.` : "Bet when worse hands call or better hands fold. When neither happens often enough, check.";
 }
@@ -123,12 +104,16 @@ export function why(d, i) {
     // The reason first, then what it is worth, then the hand. Whatever the reason has said already is not said again.
     const said = /price asks for|the price asks/.test(b.lead);
     const rest = base.filter((t) => !(b.code === "noise" && /in the same solution/.test(t))).map((t) => (said ? t.replace(/, with \d+% equity against .*$/, ".") : t));
-    return { lines: [b.lead, ...rest, b.extra].filter(Boolean).slice(0, 4), lead: 0, tip: b.tip };
+    return { lines: [b.lead, ...rest, b.extra].filter(Boolean).slice(0, 4), lead: 0, tip: ruleFor(d, b) };
   }
-  const more = reasons(d).sort((a, b) => b[0] - a[0]).filter((x) => x[0] >= 2).slice(0, 2);
+  const p = becausePre(d);
+  if (p) {
+    const same = p.code === "same" || p.code === "noise";
+    const rest = base.filter((t) => !(p.said && /^It has \d+% equity/.test(t)) && !(same && /^This is close|in the same solution/.test(t)));
+    return { lines: [p.lead, ...rest, p.extra].filter(Boolean).slice(0, 4), lead: 0, tip: tip(d) };
+  }
   // The first line repeats what the action tiles show already, so it leads only when there is nothing else.
-  const lead = more[0]?.[0] >= 4 ? base.length : Math.min(1, base.length - 1);
-  return { lines: [...base, ...more.map((x) => x[1])], lead, tip: tip(d) };
+  return { lines: [...base, ...reasons(d)], lead: Math.min(1, base.length - 1), tip: tip(d) };
 }
 
 /* ---------- a question first ---------- */

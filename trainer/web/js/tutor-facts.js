@@ -124,6 +124,30 @@ export function clash(pf, k) {
 }
 
 /**
+ * The softer question for explanations: is this hand on the wrong side of the line, next to its own kind? A hand of the
+ * same kind with a worse kicker (or the same ranks offsuit) plays while this one folds, or the other way round, by a
+ * quarter of the time or more. Returns that hand or null. Such an answer is never explained, only called uncertain.
+ */
+export function outOfOrder(pf, k, gap = 0.25) {
+  const f = pf.acts.findIndex((a) => a.t === "f");
+  if (f < 0 || !pf.grid[k]) return null;
+  const [r, c] = [Math.floor(k / 13), k % 13];
+  const [hi, lo] = [Math.max(r, c), Math.min(r, c)];
+  const ok = (j) => pf.grid[j] && (pf.seats[pf.seat].reach[j] || 0) >= 0.1;
+  const plays = (j) => 1 - pf.grid[j][f];
+  const me = plays(k);
+  const wrong = (j, worse) => ok(j) && (worse ? me < 0.5 && plays(j) >= 0.5 && plays(j) - me >= gap : me >= 0.5 && plays(j) < 0.5 && me - plays(j) >= gap);
+  if (r !== c && wrong(c * 13 + r, r > c)) return c * 13 + r;
+  for (let far = 1; far < 13; far++) for (const x of [lo - far, lo + far]) {
+    if (x < 0 || x >= (r === c ? 13 : hi)) continue;
+    if (r !== c && hi === 12 && (x <= 3 || lo <= 3)) continue; // an ace with a five or lower makes straights
+    const j = r === c ? x * 14 : r > c ? hi * 13 + x : x * 13 + hi;
+    if (wrong(j, x < lo)) return j;
+  }
+  return null;
+}
+
+/**
  * How far a whole chart is out of order, 0 to 1: how much more often the solver plays a hand of the same kind with a
  * worse kicker, on average over the range. Charts that were trained well are at 0.01 to 0.05. Lines that training seldom
  * reached, such as an open with four callers, have an answer for every hand and are at 0.15 and more: noise as a whole,
@@ -249,8 +273,8 @@ export function decisionFacts(d, chosen, extra = [], { simple } = {}) {
   }
   if (cs && d.freq?.length) out.push(`Solver play for ${d.proxy ? `${prettyAll(d.proxy)}, not the player's hand` : "this exact hand"}: ${opts.map((n, i) => `${n} ${share(d.freq[i])}${d.ev ? ` (EV ${signed(d.ev[i])} bb)` : ""}`).join(", ")}.${d.ev ? " EV is counted from this point on, with folding as 0." : " The preflop solver gives frequencies only, no EV."}`);
   if (cs && isPre(d.view) && d.view.seats[d.view.seat]?.reach?.[classOf(...cs)] < 0.02) out.push("The solver almost never gets here with this hand, so its frequencies here are a guess. Do not explain them as strategy.");
-  const odd = cs && isPre(d.view) ? clash(d.view, classOf(...cs)) : null;
-  if (odd !== null) out.push(`The chart contradicts itself here: ${className(classOf(...cs))} mostly ${d.freq[d.acts.findIndex((a) => a.t === "f")] > 0.5 ? "folds" : "plays"} and ${className(odd)}, ${rankOf(odd) < rankOf(classOf(...cs)) ? "a worse" : "a better"} hand, does the opposite. That is noise from training. Say that the answer for this hand is uncertain, judge by the equity and the price, and do not call the player's choice a mistake.`);
+  const odd = cs && isPre(d.view) ? outOfOrder(d.view, classOf(...cs)) : null;
+  if (odd !== null) out.push(`The chart contradicts itself here: ${className(classOf(...cs))} mostly ${d.freq[d.acts.findIndex((a) => a.t === "f")] > 0.5 ? "folds" : "plays"} and ${className(odd)}, ${betterThan(odd, classOf(...cs)) ? "a better" : "a worse"} hand, does the opposite. That is noise from training. Say that the answer for this hand is uncertain, judge by the equity and the price, and do not call the player's choice a mistake.`);
   if (d.proxy) out.push(`The solver never gets here with the player's hand, so it has no answer for it. The play and EVs above belong to the nearest hand that does get here, ${prettyAll(d.proxy)}. Say so. Advice for the player's own hand is judgement.`);
   if (d.doubt) out.push(d.doubt);
   if (d.rough) out.push("An earlier action in this hand is one the solver almost never takes, so its numbers from there on are rough.");
@@ -263,6 +287,8 @@ export function decisionFacts(d, chosen, extra = [], { simple } = {}) {
 }
 
 const rankOf = (k) => Math.min(Math.floor(k / 13), k % 13);
+/** Of two hands of one kind, or the same ranks suited and offsuit. */
+const betterThan = (a, b) => (rankOf(a) !== rankOf(b) ? rankOf(a) > rankOf(b) : className(a).endsWith("s"));
 const mixText = (d, mix) => optionNames(d).map((n, i) => `${n} ${share(mix[i])}`).join(", ");
 
 /** Slower facts: both ranges and equity. Each part is optional and never holds up the answer for long. */
