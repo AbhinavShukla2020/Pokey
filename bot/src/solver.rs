@@ -1176,6 +1176,15 @@ impl Solver {
         h.iter().enumerate().map(|(i, x)| (x.combo, x.w, (0..na).map(|a| s[a * h.len() + i]).collect())).collect()
     }
 
+    /// Value in chips of every hand of a player at the root, both sides playing the solution:
+    /// (combo, weight, value). Unlike [`Solver::action_values`] also for the player not to act.
+    pub fn hand_values(&self, p: usize) -> Vec<(usize, f32, f32)> {
+        let opp: Vec<f32> = self.hands[1 - p].iter().map(|h| h.w).collect();
+        let den = compat(&self.hands[p], &self.hands[1 - p], &self.same[p], &opp);
+        let v = self.run(p, &Ctx { mode: Mode::Avg, pos: 1.0, neg: 1.0, gam: 1.0 });
+        self.hands[p].iter().enumerate().map(|(i, h)| (h.combo, h.w, v[i] / den[i].max(1e-9))).collect()
+    }
+
     /// Value in chips of each root action for each hand of the player to act at the root.
     pub fn action_values(&self) -> Vec<(usize, Vec<f32>)> {
         let p = self.root.player;
