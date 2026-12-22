@@ -1,9 +1,9 @@
 // Ways to look at one decision after the flop: views of the chart, filters that combine, and a hand's own numbers.
-import { h, fill, bb, pct } from "./util.js";
+import { h, fill, pct } from "./util.js";
 import { COMBOS, SUITS, className, rank, suit } from "./cards.js";
-import { actLabel } from "./model.js";
+
 import { mixFill } from "./grid.js";
-import { DRAWS, FAMILIES, classes, count, ev2, handKinds, mixLine, shade, share } from "./study-kit.js";
+import { actLabel, amount, classes, count, DRAWS, ev2, evIn, evs, evShort, FAMILIES, handKinds, mixLine, num, shade, share } from "./study-kit.js";
 
 const NC = COMBOS.length;
 const SUIT_NAMES = { s: ["Spades", "♠"], h: ["Hearts", "♥"], d: ["Diamonds", "♦"], c: ["Clubs", "♣"] };
@@ -154,10 +154,10 @@ export function chart(v, p, { lens, filter, eq }) {
     const out = { weight: Math.min(1, x.weight / top), dim: !y, fill: shade(0.1) };
     if (lens === "mix" || lens === "mixev") {
       if (x.freq) out.fill = mixFill(x.freq, v.acts);
-      if (lens === "mixev" && x.ev !== null) out.note = short(x.ev);
+      if (lens === "mixev" && x.ev !== null) out.note = evShort(x.ev);
       out.title = x.freq ? v.acts.map((a, i) => `${actLabel(a, { pot: v.pot })} ${share(x.freq[i])}`).join(", ") + (lens === "mixev" ? `, EV ${ev2(x.ev)}` : "") : "not solved";
     } else if (lens === "ev") {
-      if (x.ev !== null) (out.fill = shade((x.ev - span[0]) / (span[1] - span[0] || 1))), (out.note = short(x.ev)), (out.title = `EV ${x.ev.toFixed(2)} bb`);
+      if (x.ev !== null) (out.fill = shade((x.ev - span[0]) / (span[1] - span[0] || 1))), (out.note = evShort(x.ev)), (out.title = `EV ${evs(x.ev)}`);
     } else if (lens === "eq") {
       if (x.eq !== null) (out.fill = shade(x.eq)), (out.note = Math.round(x.eq * 100)), (out.title = `Equity ${pct(x.eq, 1)}`);
     } else if (lens === "eqr") {
@@ -168,10 +168,9 @@ export function chart(v, p, { lens, filter, eq }) {
   };
   return { cells, cls, all, reach, span, top, on, real };
 }
-const short = (x) => x.toFixed(Math.abs(x) < 9.95 ? 1 : 0).replace("-0.0", "0.0");
 
 /** What a view means, in a line. */
-export const viewSays = (lens, c, name) => ({ ev: `Brighter is worth more, from ${bb(c.span[0])} to ${bb(c.span[1])} bb.`, mixev: "The figure is the hand's EV in bb.", eq: "Equity in percent against the other range.",
+export const viewSays = (lens, c, name) => ({ ev: `Brighter is worth more, from ${num(c.span[0])} to ${amount(c.span[1])}.`, mixev: `The figure is the hand's EV in ${evIn()}.`, eq: "Equity in percent against the other range.",
   eqr: "How much of its fair share of the pot a hand really wins. 100 is exactly its equity; below, it is often pushed off the hand; above, it wins extra from later bets.", weight: `How much of each hand ${name} still has.` }[lens] || "")
   + (c.top < 0.5 ? ` Heights are relative to the most common hand, here ${share(c.top)} of the time.` : "");
 

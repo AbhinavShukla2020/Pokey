@@ -1,13 +1,13 @@
 // Solved flops: the library, a comparison of every flop of a matchup, and the explorer.
 import { h, fill, bb, pct, sum } from "./util.js";
 import { parse, prettyAll, rank, texture } from "./cards.js";
-import { SEATS, actLabel } from "./model.js";
+import { SEATS, actLabel as bareLabel } from "./model.js";
 import { libraryIndex, openFlop } from "./tree.js";
 import { mixBars } from "./grid.js";
 import { cardRow } from "./table.js";
 import { equity, preflop, sizeNote } from "./engine.js";
 import { before } from "./study-columns.js";
-import { FACETS, fitsFacets, drillLink, postSpec, readLine, seg, share, spread, stack, svgEl, tutorLink } from "./study-kit.js";
+import { drillLink, FACETS, fitsFacets, num, postSpec, readLine, seg, share, spread, stack, svgEl, tutorLink } from "./study-kit.js";
 import { sheet } from "./study-saved.js";
 import { walk } from "./study-walk.js";
 import { canon, depthOf, kept, lineKey, openBook, opened } from "./flop-pool.js";
@@ -183,9 +183,9 @@ function library(el, opt, ctx, ix) {
   draw();
   Promise.all(rows.map((r) => flopEquity(r.x).then((e) => (r.eq = p ? 1 - e : e)))).then(() => el.isConnected !== false && draw(), () => {});
 
-  const facts = () => ({ kind: "topic", title: `How ${names[p]} bets flops: ${title}`, facts: [`6-max no-limit hold'em, ${depthOf(all[0])} bb. ${title}, pot ${bb(all[0].pot)}. ${names[p]} ${p ? "acts after a check" : "acts first"}.`, ...known.map((r) => `${prettyAll(r.x.cards)} (${texture(r.x.cards).join(", ")}): ${r.b.acts.map((a, i) => `${actLabel(a, { pot: r.x.pot })} ${pct(r.b.mix[i], 1)}`).join(", ")}; EV ${r.b.ev.toFixed(2)}.`)], opener: "What pattern should I learn from these flops?" });
+  const facts = () => ({ kind: "topic", title: `How ${names[p]} bets flops: ${title}`, facts: [`6-max no-limit hold'em, ${depthOf(all[0])} bb. ${title}, pot ${bb(all[0].pot)}. ${names[p]} ${p ? "acts after a check" : "acts first"}.`, ...known.map((r) => `${prettyAll(r.x.cards)} (${texture(r.x.cards).join(", ")}): ${r.b.acts.map((a, i) => `${bareLabel(a, { pot: r.x.pot })} ${pct(r.b.mix[i], 1)}`).join(", ")}; EV ${r.b.ev.toFixed(2)}.`)], opener: "What pattern should I learn from these flops?" });
   fill(el, h("div.lib", { class: by.size > 1 ? "" : "one" }, matches, h("div.lib-main", choose,
-    h("div.wk-say", h("h2", title), h("span.soft.num", `Pot ${bb(all[0].pot)}, ${bb(all[0].stack)} behind`)),
+    h("div.wk-say", h("h2", title), h("span.soft.num", `Pot ${num(all[0].pot)}, ${num(all[0].stack)} behind`)),
     h("div.lib-bar", seg([[0, `${names[0]} first to act`], [1, `${names[1]} after a check`]], p, (v) => again({ side: v }), "Whose bets"),
       known.length > 1 && seg([["table", "Flop by flop"], ["groups", "By texture"]], opt.view, (v) => again({ view: v }), "View")),
     facets, list,

@@ -258,16 +258,22 @@ const PERMS = [];
 for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) for (let c = 0; c < 4; c++) if (new Set([a, b, c]).size === 3) PERMS.push([a, b, c, 6 - a - b - c]);
 const swap = (c, m) => (c & ~3) | m[c & 3];
 
-/** Find a stored flop with the same preflop line and the same board up to a change of suits. */
+/**
+ * Find a stored flop with the same preflop line and the same board up to a change of suits. The library seats six: at a
+ * bigger table it fits once the seats before the lojack have folded, and `seats` are those of the real table.
+ */
 export function matchFlop(h, index) {
-  if (h.n !== 6 || h.board.length < 3 || alive(h).length > 2 && h.street > 1) return null;
-  const pre = h.log.filter((e) => e.street === 0).map(token);
-  const live = [...Array(6).keys()].filter((p) => !h.log.some((e) => e.street === 0 && e.p === p && e.t === "f"));
+  const extra = h.n - 6; // seats that a table of six does not have
+  if (extra < 0 || h.board.length < 3 || alive(h).length > 2 && h.street > 1) return null;
+  const all = h.log.filter((e) => e.street === 0).map(token);
+  if (!all.slice(0, extra).every((t) => t === "f")) return null;
+  const pre = all.slice(extra);
+  const live = [...Array(h.n).keys()].filter((p) => !h.log.some((e) => e.street === 0 && e.p === p && e.t === "f"));
   if (live.length !== 2) return null;
   const put = Math.min(...live.map((p) => h.log.filter((e) => e.street === 0 && e.p === p).at(-1)?.to ?? 100));
   const behind = Math.min(...live.map((p) => h.start[p])) - put;
   for (const e of index) {
-    if (e.seats[0] !== live[0] || e.seats[1] !== live[1] || e.line.length !== pre.length) continue;
+    if (e.seats.some((s, i) => s !== (live[i] < 2 ? live[i] : live[i] - extra)) || e.line.length !== pre.length) continue;
     if (!e.line.every((t, i) => t[0] === pre[i][0] && (t.length === 1 || off(parseFloat(t.slice(1)), parseFloat(pre[i].slice(1))) < 0.13))) continue;
     if (off(e.stack, inBB(behind)) > 0.16) continue;
     const want = parse(e.board);

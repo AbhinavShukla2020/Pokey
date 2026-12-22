@@ -10,13 +10,14 @@ import * as store from "./store.js";
 import { setSetting, settings } from "./settings.js";
 import { unit } from "./setup.js";
 import { activity, analyse, flatten } from "./leaks.js";
-import { ALIKE, DRILLS, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isWide, leadUp, playOn, profile, rangeSpot, rangeSummary, replay, similar, stock, tuned, validateSpec } from "./drills.js";
+import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isWide, leadUp, playOn, profile, rangeSpot, rangeSummary, replay, similar, stock, tuned, validateSpec } from "./drills.js";
 import { oneThing, plan as planDay } from "./daily.js";
 import { focus, nextUp } from "./next.js";
 import { questionOf, record } from "./range-questions.js";
 import { coachPanel, sessionPanel } from "./coach.js";
 import { hint } from "./why.js";
 import { preflop } from "./engine.js";
+import { acting, bigNow, pickSeats, preOpt, wantedSeats } from "./seats.js";
 
 const DAY = 864e5;
 /** Days until a missed idea comes back, one step further after each right answer. */
@@ -143,6 +144,11 @@ class Feed {
       if (x && (this.waiting.length || x.item) && !this.abort.signal.aborted) this.take(x);
     }, () => {});
     return p;
+  }
+  /** Spots before the flop that are still waiting were dealt at another table: let them go. Those of a fixed plan stay. */
+  redeal() {
+    this.ready = this.ready.filter((d) => d.street || d.item || d.card || d.kind === "question");
+    this.pump();
   }
   stop() {
     this.abort.abort();
@@ -335,6 +341,17 @@ function story(d) {
   let from = d.history.length;
   while (from > 0 && !/^(Flop|Turn|River) /.test(d.history[from - 1])) from--;
   const now = d.history.slice(from).filter((x) => !/ folds$/.test(x));
+  if (now.length && !d.street) {
+    // Limpers and callers after one another are told together.
+    const said = [];
+    for (const x of inWords(d.history.map(step).filter(Boolean), d.seats[d.hero.seat].name, true)) {
+      if (x.folds) continue;
+      const last = said.at(-1);
+      if (last?.says === x.says && !x.up && x.who !== "You") last.who.push(x.who);
+      else said.push({ says: x.says, up: x.up, who: [x.who] });
+    }
+    return said.slice(-3).map((x) => (x.who.length > 1 ? `${x.who.slice(0, -1).join(", ")} and ${x.who.at(-1)} ${x.says.replace(/s$/, "")}` : `${x.who[0]} ${x.says}`)).join(", ");
+  }
   if (now.length) return unit().text(now.slice(-3).join(", "));
   if (d.street) return `${STREETS[d.street]}, you act first`;
   return d.history.length ? "Folded to you" : "You act first";
@@ -454,7 +471,7 @@ function way(d, plain) {
 function bigOpen(d) {
   if (!settings().opens || d.line?.some((t) => t !== "f") || d.view?.raises || (d.stackSize || 100) < 100) return null;
   const el = h("p.soft.pr-exact");
-  const opt = d.stackSize && d.stackSize !== 100 ? { stack: d.stackSize } : {};
+  const opt = preOpt(d.stackSize, d.seats.length);
   Promise.all([preflop(d.line, opt), preflop(d.line, { ...opt, big: true })]).then(([a, b]) => {
     const raises = (pf) => sum(preflopMix(pf).mix.filter((_, i) => pf.acts[i].t === "r"));
     const to = (pf) => unit().say(pf.acts.find((x) => x.t === "r").to);
@@ -528,6 +545,16 @@ function rangeAnswer(e) {
     q.after.map((t) => h("p.pr-better", t)),
     rangeView(q.d, { picked: q.picks?.[0], who: q.d.seats[q.d.hero.seat].name }),
     q.d.exploit > 0 && h("p.soft.pr-exact", `From a solution within ${pct(q.d.exploit, 1)} of the pot. Another equally good one could mix a little differently.`));
+}
+/** How many sit at the table before the flop, for this visit. Nothing while the charts know only six. */
+function seatsRow(after) {
+  const el = h("div.pr-seatrow", { hidden: true });
+  bigReady().then((ok) => {
+    if (!ok) return;
+    el.hidden = false;
+    fill(el, h("span", h("b", "Players at the table"), h("small", "Before the flop. Spots after it are dealt with six.")), seg([[6, "6"], [7, "7"], [8, "8"]], wantedSeats(), (n) => (pickSeats(n), after?.(n)), "Players at the table"));
+  });
+  return el;
 }
 /** With or without bet sizes on the buttons. */
 const sizesSeg = (after) => seg([[true, "Action only"], [false, "Exact sizes"]], !!settings().simple, (v) => (setSetting("simple", v), after?.()), "Answer with");
@@ -620,6 +647,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo }) {
     const flag = (k, t) => row(t, seg([[false, "Off"], [true, "On"]], !!o[k], (v) => setSetting(k, v), t));
     fill(menu, row("Answer with", sizesSeg(() => now && !now.e && !now.q && now.pick === undefined && paintActs(now.d))), row("Play the hand on", seg([[false, "Off"], [true, "On"]], playsOn(), (v) => setSetting("playOn", v), "Play the hand on after a flop decision")), flag("autoNext", "Next hand by itself"), flag("askConfidence", "Ask how sure you are"), flag("showEv", "Show values (EV)"), flag("socratic", "Question first"),
       row("Tutor speaks up", seg([["all", "Always"], ["mistakes", "Mistakes"], ["ask", "When asked"]], o.coach, (v) => setSetting("coach", v), "When the tutor speaks up")),
+      bigNow() && row("Players before the flop", seg([[6, "6"], [7, "7"], [8, "8"]], wantedSeats(), (n) => (pickSeats(n), feed?.redeal()), "Players before the flop")),
       row("Time to decide", seg([[0, "None"], [10, "10 s"], [20, "20 s"], [30, "30 s"]], o.timer || 0, (v) => setSetting("timer", v), "Time to decide")));
   };
 
@@ -1141,7 +1169,8 @@ function picker(el) {
       h("button.pr-big", { type: "button", onclick: () => start(el, { mode: "endless", title: "Endless", exit: home }) }, h("span.pr-art", { "aria-hidden": "true" }, tableTop(), h("span.cards.mine", card(51), card(46))), h("b", "Endless"), h("span", all.length < 20 ? "Every kind of spot, one after another. It adapts as you play." : "Mixed spots that lean on what you miss most.")),
       h("button.pr-again", { type: "button", onclick: () => (kept ? start(el, { mode: "review", title: "Review", exit: home }) : toast("Nothing to review yet. Missed spots collect here.")) }, icon("review"),
         h("b", "Review mistakes"), h("span", !kept ? "Nothing yet. Spots you miss come back here." : due ? `${plural(due, "missed idea")} due again.` : "None due today. You can still look at the last ones."))),
-    toggle, panel);
+    seatsRow(), toggle, panel);
+  bigReady().then((ok) => ok && more.open && panel.isConnected && drawMore());
   warm(plan.todo);
 }
 
@@ -1200,7 +1229,8 @@ function builder(onDone, onCancel) {
   const err = h("p.bad", { role: "alert" });
   const loose = h("p.soft.pr-loose", { role: "status" });
   const parts = h("div.stackv");
-  const seats = ["UTG", "HJ", "CO", "BTN", "SB", "BB"].map((x) => [x, x]);
+  const table = () => (s.street === "preflop" && s.seats) || 6;
+  if (bigNow() && wantedSeats() > 6) s.seats = wantedSeats();
   const many = (label, key, opts) => h("div.pr-field", h("span", label), h("div.wrap", opts.map(([v, t]) => {
     const b = h("button.chip-btn", { type: "button", "aria-pressed": String(!!s[key]?.includes(v)), onclick: () => {
       const l = new Set(s[key] || []);
@@ -1213,7 +1243,7 @@ function builder(onDone, onCancel) {
   })));
   const spec = () => {
     const pre = s.street === "preflop";
-    const o = { name: s.name, street: s.street, hero: s.hero, villain: s.villain, hands: s.hands, difficulty: s.difficulty, stacks: s.stacks, ...(pre ? { spots: s.spots } : { pot: s.pot, texture: s.texture, facing: s.facing }) };
+    const o = { name: s.name, street: s.street, hero: s.hero, villain: s.villain, hands: s.hands, difficulty: s.difficulty, stacks: s.stacks, ...(pre ? { spots: s.spots, seats: s.seats > 6 ? s.seats : undefined } : { pot: s.pot, texture: s.texture, facing: s.facing }) };
     return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== "" && v.length !== 0));
   };
   const check = () => {
@@ -1226,10 +1256,15 @@ function builder(onDone, onCancel) {
   };
   const input = (label, key, place, tidy = (x) => x) => h("label.pr-field", h("span", label), h("input", { value: s[key] || "", placeholder: place, oninput: (e) => ((s[key] = tidy(e.target.value)), check()) }));
   const paint = () => {
+    const seats = acting(table()).map((x) => [x, x]);
+    // A seat that this table does not have cannot stay chosen.
+    for (const k of ["hero", "villain"]) if (s[k]) s[k] = s[k].filter((x) => acting(table()).includes(x));
+    if (table() === 6 && s.spots) s.spots = s.spots.filter((x) => x !== "vs_iso");
     fill(parts,
+      s.street === "preflop" && bigNow() && h("div.pr-field", h("span", "Players at the table"), seg([[6, "6"], [7, "7"], [8, "8"]], table(), (v) => ((s.seats = v), paint()), "Players at the table")),
       many("You sit in", "hero", seats), many("Against", "villain", seats),
       s.street === "preflop" ? [
-        many("Situation", "spots", [["rfi", "First in"], ["vs_open", "Facing an open"], ["vs_3bet", "Facing a 3-bet"], ["vs_4bet", "Facing a 4-bet"], ["squeeze", "Squeeze"], ["vs_limp", "Against limpers"], ["bvb", "Blind vs blind"]]),
+        many("Situation", "spots", [["rfi", "First in"], ["vs_open", "Facing an open"], ["vs_3bet", "Facing a 3-bet"], ["vs_4bet", "Facing a 4-bet"], ["squeeze", "Squeeze"], ["vs_limp", "Against limpers"], ...(table() > 6 ? [["vs_iso", "Raise over limpers"]] : []), ["bvb", "Blind vs blind"]]),
       ] : [
         many("Pot", "pot", [["raised", "Raised"], ["3bet", "3-bet"], ["4bet", "4-bet"], ["limped", "Limped"]]),
         many("Flop", "texture", [["ace_high", "Ace-high"], ["low", "Low"], ["paired", "Paired"], ["connected", "Connected"], ["monotone", "One suit"], ["two_tone", "Two suits"], ["rainbow", "Three suits"]]),

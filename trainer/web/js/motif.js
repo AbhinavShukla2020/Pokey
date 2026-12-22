@@ -23,7 +23,7 @@ const SHOWS = {
   "mw-bet": { board: "Kd 8c 5h", bet: 1, crowd: true, pot: 1 }, "mw-face": { board: "Td 9d 4s", they: 2, crowd: true }, "mw-limp": { board: "Jh 7c 3d", bet: 1, crowd: true }, "mw-late": { board: "Qc 8h 5s 2d", they: 3, crowd: true },
   open: { hero: "CO" },
   "bb-defend": { hero: "BB", chips: { BTN: 2, BB: 1 } }, "vs-3bet": { hero: "CO", chips: { CO: 2, BB: 4 } }, "vs-open": { hero: "BTN", chips: { HJ: 2 } },
-  limpers: { hero: "BTN", chips: { UTG: 1, HJ: 1 } }, squeeze: { hero: "BB", chips: { CO: 2, BTN: 2, BB: 1 } }, blinds: { hero: "SB", chips: { SB: 1, BB: 1 } },
+  limpers: { hero: "BTN", chips: { UTG: 1, HJ: 1 } }, "live-pots": { hero: "BTN", chips: { UTG: 1, HJ: 1, CO: 4 } }, squeeze: { hero: "BB", chips: { CO: 2, BTN: 2, BB: 1 } }, blinds: { hero: "SB", chips: { SB: 1, BB: 1 } },
   "vs-4bet": { hero: "BTN", chips: { CO: 5, BTN: 3 } }, short: { hero: "SB", chips: { BTN: 2, SB: 1 }, low: true },
 };
 /** Boards for drills without an entry of their own, picked by the drill's id so that each keeps its own. */

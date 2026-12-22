@@ -3,7 +3,7 @@
 // No page elements. Whatever cannot be found is thrown as an Error whose words fit on screen.
 import { bb, draw, sum } from "./util.js";
 import { CLASS, COMBOS, classCombos, className, classOf, classSize, combo, name, parse, pretty, prettyAll, read, texture } from "./cards.js";
-import { SEATS, STREETS, actLabel, actSay, attempt, isAggro } from "./model.js";
+import { SEATS, STREETS, actLabel, actSay, attempt, isAggro, preKey } from "./model.js";
 import { equity, preflop } from "./engine.js";
 import { Tree, libraryIndex, openFlop } from "./tree.js";
 import { classes, spread } from "./study-kit.js";
@@ -79,7 +79,7 @@ async function base(ctx, a) {
     if (steps.length && !tree.has(steps)) no("This spot has to be solved again before it can be shown.");
     return postSpot({ view: await tree.node(steps), tree: async () => tree, steps, names: x.seats.map((s) => SEATS[6][s]), link: { id, steps }, title: `${x.who}, ${x.pot_type}` });
   };
-  if (a.line !== undefined) return at(readable(() => readLine(a.line === "none" ? "" : a.line), "That preflop line could not be read."), stackOf(a.stack), a.players === "2" ? 2 : 6);
+  if (a.line !== undefined) return at(readable(() => readLine(a.line === "none" ? "" : a.line), "That preflop line could not be read."), stackOf(a.stack), +a.players >= 2 && +a.players <= 8 ? +a.players : isPre(ctx.decision?.view) ? ctx.decision.seats.length : 6);
   if (a.flop) return library((await findFlop(a.flop)).id, []);
   const d = ctx.decision;
   if (isPre(d?.view)) {
@@ -460,7 +460,7 @@ export function findHands(s, kind, mine) {
 export function dealable(s, cards, i, from = "") {
   const acts = actsOf(s);
   const common = { d: from, c: cards, a: i, acts: acts.map((a) => a.t + (a.to ?? "") + (a.allin ? "!" : "")) };
-  if (s.pre) return s.players === 6 ? { ...common, k: "pf|" + s.line.join(" ") + (s.stack === 100 ? "" : "|" + s.stack), s: 0, b: [], p: s.names[s.pf.seat], n: spotTitle(s) } : null;
+  if (s.pre) return s.players >= 6 ? { ...common, k: preKey(s.line, s.stack, s.players), s: 0, b: [], p: s.names[s.pf.seat], n: spotTitle(s) } : null;
   return s.link ? { ...common, k: `${s.link.id}|${s.link.steps.join(".")}`, s: s.board.length - 2, b: s.board, p: s.names[s.view.player], n: s.title } : null;
 }
 export const fromDecision = (d) => {

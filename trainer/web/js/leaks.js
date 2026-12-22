@@ -5,7 +5,7 @@
 // leaks, is the points lost beyond what a strong player also loses, shrunk for small samples.
 import { sum } from "./util.js";
 import { className, classOf, prettyAll, read } from "./cards.js";
-import { GRADES, STREETS, readAct } from "./model.js";
+import { GRADES, STREETS, readAct, readPreKey } from "./model.js";
 
 /** Loss per hand that is normal even for a good player, so it never counts as a leak. */
 const PAR = 0.08;
@@ -352,6 +352,9 @@ const PLAN = {
   "first-raise": ["Find the check", "Nobody has bet yet: spot the hands that should wait"],
 };
 
+/** The table a drill needs when it is not one of six: that of the spot it comes from, or one that has such a seat. */
+const seatsOf = (key, pos) => (key && readPreKey(key)?.players > 6 ? readPreKey(key).players : ["UTG1", "LJ"].includes(pos) ? 8 : null);
+
 /**
  * Up to four drills for the biggest leaks, as specs for drills.js, most useful first. They are
  * proposals: check them with `validateSpec` before starting one.
@@ -370,12 +373,12 @@ export function suggestDrills(a) {
     add({
       name: plan?.[0] || (l.id === "sizing" ? "Pick the right size" : l.title.slice(0, 40)),
       blurb: plan ? plan[1] + "." : "Made from your results: " + l.title[0].toLowerCase() + l.title.slice(1) + ".",
-      street, hero: f.pos && [f.pos], hands: f.hands && [f.hands], spots: f.street === 0 && f.act && spotOf(f.key) ? [spotOf(f.key)] : null,
+      street, seats: seatsOf(f.street === 0 && f.key, f.pos), hero: f.pos && [f.pos], hands: f.hands && [f.hands], spots: f.street === 0 && f.act && spotOf(f.key) ? [spotOf(f.key)] : null,
       facing: f.place === "facing" ? "bet" : f.place === "first" ? "check" : null,
     });
   }
   // Fill up with the weakest streets and seats, once there is something to go on.
   for (const s of a.byStreet.filter((x) => x.n >= MIN_GROUP).sort((x, y) => x.score - y.score)) add({ name: `More ${s.name.toLowerCase()} practice`, blurb: `You score ${s.score} out of 100 on this street.`, street: STREETS[s.id].toLowerCase() });
-  for (const p of a.byPosition.filter((x) => x.n >= MIN_GROUP)) add({ name: `Playing from ${p.name}`, blurb: `You score ${p.score} out of 100 from this seat.`, street: "preflop", hero: [p.name] });
+  for (const p of a.byPosition.filter((x) => x.n >= MIN_GROUP)) add({ name: `Playing from ${p.name}`, blurb: `You score ${p.score} out of 100 from this seat.`, street: "preflop", seats: seatsOf(null, p.name), hero: [p.name] });
   return out.slice(0, 4);
 }

@@ -1,10 +1,10 @@
 // Every card that can come next, as a board of 13 by 4: how it moves the equity, and how the next street is played on it.
 import { h, fill, pct, sum } from "./util.js";
 import { COMBOS, RANKS, SUITS, combo, name, pretty, rank, suit, symbol } from "./cards.js";
-import { STREETS, actLabel } from "./model.js";
+import { STREETS } from "./model.js";
 import { stopSolve } from "./engine.js";
 import { mixFill } from "./grid.js";
-import { ev2, mixLine, plain, seg, share } from "./study-kit.js";
+import { actLabel, ev2, evIn, mixLine, plain, seg, share } from "./study-kit.js";
 import { cardShifts } from "./study-parts.js";
 
 const mean = (l, f) => sum(l.map(f)) / (l.length || 1);
@@ -155,7 +155,7 @@ export function runouts(o) {
     }
     const worst = Math.max(...got.map((x) => x.exploit));
     fill(say, !got.length ? `No ${street} is solved for this line yet. ${o.way.say[0].toUpperCase() + o.way.say.slice(1)}, then each ${street} card gets its own solution.`
-      : `${look === "mix" ? `How often ${names[p]} bets` : `What the spot is worth to ${names[p]}, in bb,`} ${p ? "after a check" : "first to act"} on each ${street}, after ${o.way.say}. Each within ${pct(worst, 1)} of the pot of perfect play.`);
+      : `${look === "mix" ? `How often ${names[p]} bets` : `What the spot is worth to ${names[p]}, in ${evIn()},`} ${p ? "after a check" : "first to act"} on each ${street}, after ${o.way.say}. Each within ${pct(worst, 1)} of the pot of perfect play.`);
     fill(foot, got.length > 3 && kindTable(got, look));
   }
   const tint = (x) => `linear-gradient(color-mix(in oklab,var(--shade) ${Math.round(12 + 76 * x)}%,var(--face)) 0 0)`;

@@ -14,6 +14,7 @@ import { sum } from "./util.js";
 import { CLASS, COMBOS, combo, name, parse } from "./cards.js";
 import { SEATS, isAggro } from "./model.js";
 import { preflop } from "./engine.js";
+import { blindThreeBet } from "./seats.js";
 import { Tree, openFlop } from "./tree.js";
 
 const MOST = 48; // flops kept on the device
@@ -35,19 +36,8 @@ const LINES = [
   ["sb-btn3", "f f f R R f c", 0.7], ["bb-btn3", "f f f R f R c", 0.6], ["bb-sb3", "f f f f R R c", 0.45], ["sb-co3", "f f R f R f c", 0.35], ["bb-co3", "f f R f f R c", 0.3],
   ["co-btn4", "f f R R f f R c", 0.12],
 ];
-/** Does a line have a 3-bet from a blind? Those pots reach the flop with too many hands for the caller at the moment. */
-export function blindThreeBet(line) {
-  const out = new Set();
-  let s = 2;
-  let ups = 0;
-  for (const t of line) {
-    while (out.has(s)) s = (s + 1) % 6;
-    if (t === "f") out.add(s);
-    if (/^(r|a|R)/.test(t) && ++ups === 2) return s < 2;
-    s = (s + 1) % 6;
-  }
-  return false;
-}
+// Pots with a 3-bet from a blind reach the flop with too many hands for the caller at the moment (`wide`).
+export { blindThreeBet };
 /** Seats left after a line: [out of position, in position]. */
 function seatsOf(line) {
   const out = new Set();

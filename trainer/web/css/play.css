@@ -99,3 +99,4 @@ body:has(.playroom.on) #rail{display:none}body:has(.playroom.on) #main{padding:0
 @container (max-width:480px){.many .seat.top .button{left:-23px}}
 /* "Not graded" on one line keeps the tiles inside the dock, clear of the sentence above */
 .playnotes button{flex-basis:92px;padding-inline:10px}.playnotes .tag{white-space:nowrap}
+.playsize.money span{right:auto;left:11px}.playsize.money input{padding:6px 10px 6px 22px}

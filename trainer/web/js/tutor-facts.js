@@ -504,14 +504,15 @@ export function toolsFor(ctx) {
     });
   }
 
+  const table = pre ? d.seats.length : 6; // a line is read at the table this is about
   list.push({
     name: "preflop_lookup",
-    description: "The solver's preflop strategy at the end of any line, 6-max, with 100 bb stacks unless `stack` is given. `line` lists actions from the first player to act: f fold, c call or limp, x check, r2.5 raise to 2.5 bb, a all-in. Seats act in the order UTG, HJ, CO, BTN, SB, BB. Example: \"f f f r2.5 f\" is BTN raising to 2.5 with BB to act; an empty line is UTG first to act. Give `hand` for one hand, or leave it out to see the whole range.",
+    description: "The solver's preflop strategy at the end of any line, " + (table === 6 ? "6-max" : `with ${table} players`) + ", with 100 bb stacks unless `stack` is given. `line` lists actions from the first player to act: f fold, c call or limp, x check, r2.5 raise to 2.5 bb, a all-in. Seats act in the order " + order(table).map((i) => SEATS[table][i]).join(", ") + ". " + (table === 6 ? "Example: \"f f f r2.5 f\" is BTN raising to 2.5 with BB to act; an empty line is UTG first to act." : "An empty line is the first seat to act.") + " Give `hand` for one hand, or leave it out to see the whole range.",
     inputSchema: { type: "object", properties: { line: { type: "string" }, hand: HAND, stack: { type: "number", description: "Stack in bb, 5 to 300." } }, required: ["line"] },
     async execute({ line, hand, stack }) {
       const s = stack === undefined || stack === null ? undefined : Number(stack);
       if (s !== undefined && !(s >= 5 && s <= 300)) throw new Error("The stack must be between 5 and 300 bb.");
-      return { seats_in_order: order(6).map((i) => SEATS[6][i]).join(" "), ...(await askPreflop(readLine(line), { hand: txt(hand) || undefined, stack: s })) };
+      return { seats_in_order: order(table).map((i) => SEATS[table][i]).join(" "), ...(await askPreflop(readLine(line), { hand: txt(hand) || undefined, stack: s, players: table })) };
     },
   });
   const known = post || (pre && opponent(d)?.classes);

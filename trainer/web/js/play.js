@@ -6,6 +6,9 @@ import { SEATS, STREETS, GRADES, actLabel, grade, price as priceOf } from "./mod
 import { preflop, sizeDoubt, start } from "./engine.js";
 import { libraryIndex, openFlop, NodeView } from "./tree.js";
 import { mixBars } from "./grid.js";
+import { bigNow, bigTables } from "./seats.js";
+import { settings } from "./settings.js";
+import { unit } from "./setup.js";
 import { cardRow, pokerTable } from "./table.js";
 import { go as open, icon } from "./app.js";
 import * as store from "./store.js";
@@ -14,8 +17,9 @@ import * as bot from "./playbot.js";
 
 const BUYIN = 10000;
 const HANDS_KEPT = 40;
-/** Table sizes on offer. */
-const SIZES = [[6, "6-max"], [2, "Heads-up"]];
+/** Table sizes on offer: seven and eight once the charts are trained for them. */
+const tables = () => [...(bigNow() ? [[8, "8 seats"], [7, "7 seats"]] : []), [6, "6-max"], [2, "Heads-up"]];
+const usual = () => (bigNow() ? clamp(settings().seats || 6, 6, 8) : 6);
 const RUN_KEPT = 1000;
 const ICON = { list: "M4 6h16M4 12h16M4 18h10", gear: "M4 7h10M18 7h2M4 17h2M10 17h10M16 4.5v5M8 14.5v5", back: "M15 5l-7 7 7 7", fwd: "M9 5l7 7-7 7", close: "M6 6l12 12M18 6L6 18" };
 
@@ -28,7 +32,13 @@ let queue = Promise.resolve();
 let waiting = 0;
 let onScreen = false;
 
+// Amounts are written in the player's own unit, big blinds or money. Rates stay in bb per 100 hands, and so does what the tutor reads.
 const signedBB = (x) => signed(x, Math.abs(x) >= 100 ? 0 : 1);
+const gain = (x) => (unit().money ? (x > 0 ? "+" : "") + unit().num(x) : signedBB(x));
+const gainIn = (x) => (unit().money ? gain(x) : `${signedBB(x)} bb`);
+const num = (x) => unit().num(x);
+const amount = (x) => unit().say(x);
+const told = (h) => bot.told(h).map((t) => unit().text(t));
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -116,8 +126,9 @@ export async function show(el, opts = {}) {
   onScreen = true;
   await styles();
   T = T || load();
+  if (opts.n > 6) await bigTables().catch(() => false); // whether such a table can be offered
   if (opts.n || opts.kind) {
-    const cfg = { fast: false, auto: true, speed: "normal", ...T?.cfg, n: SIZES.some(([v]) => v === opts.n) ? opts.n : 6, kind: bot.KINDS[opts.kind] ? opts.kind : "mix" };
+    const cfg = { fast: false, auto: true, speed: "normal", ...T?.cfg, n: tables().some(([v]) => v === opts.n) ? opts.n : opts.n ? 6 : usual(), kind: bot.KINDS[opts.kind] ? opts.kind : "mix" };
     T = newTable(cfg);
     recent = [];
   }
@@ -126,7 +137,7 @@ export async function show(el, opts = {}) {
   // Sitting at the table, a phone gives the whole screen to it.
   let close = T ? room(root) : lobby(root);
   function lobby(at) {
-    const cfg = { n: 6, kind: "mix", fast: false, auto: true, speed: "normal", ...T?.cfg };
+    const cfg = { n: usual(), kind: "mix", fast: false, auto: true, speed: "normal", ...T?.cfg };
     at.classList.remove("on");
     fill(at, lobbyView(cfg, () => {
       T = newTable({ ...cfg });
@@ -205,26 +216,35 @@ function lobbyView(cfg, sit) {
   const art = h("div.playart", { "aria-hidden": "true" });
   const set = () => {
     const d = { pot: 0, street: 0, board: [], hero: { seat: cfg.n - 1, cards: [51, 46] }, seats: SEATS[cfg.n].map((name, i) => ({ name, stack: 100, bet: 0, button: i === cfg.n - 1 })) };
-    const el = spread(pokerTable(d), d);
+    const el = spread(pokerTable(d, { num }), d);
     el.querySelector(".middle").remove();
     fill(art, el);
   };
   set();
+  let picked = false;
+  const size = h("div.playsize-pick");
+  const drawSizes = () => fill(size, seg(tables(), cfg.n, (v) => ((picked = true), (cfg.n = v), set()), "Table size"));
+  drawSizes();
+  if (bigNow() === undefined) bigTables().then((ok) => {
+    if (!ok || !size.isConnected) return;
+    if (!picked) (cfg.n = usual()), set();
+    drawSizes();
+  }, () => {});
   return h("div.playlobby.split", art, h("div.playform.split-side",
     h("div", h("h1", "Play"), h("p.soft", "A cash table against bots, for as long as you like. Your decisions are checked against the solver where an exact answer exists.")),
-    h("section", h("h3", "Table"), seg(SIZES, cfg.n, (v) => ((cfg.n = v), set()), "Table size")),
+    h("section", h("h3", "Table"), size),
     h("section", h("h3", "Opponents"), kinds),
     h("section", h("h3", "Speed"), pace(cfg, () => {})),
     h("section.playopts", ...options(cfg, () => {})),
     record0(),
     h("div.playgo", h("button.btn.main.playsit", { type: "button", onclick: sit }, "Take a seat")),
-    h("p.soft", h("small", "Play money, 100 bb stacks, topped up after every hand. Rake is 5% up to 4 bb."))));
+    h("p.soft", h("small", `Play money, ${unit().money ? `${amount(100)} stacks (100 bb)` : "100 bb stacks"}, topped up after every hand. Rake is 5% up to ${amount(4)}.`))));
 }
 const pace = (cfg, done) => seg([["relaxed", "Relaxed"], ["normal", "Normal"], ["quick", "Quick"]], cfg.speed || "normal", (v) => ((cfg.speed = v), done()), "Speed");
 /** The result at all tables so far, with what it is worth. */
 function record0() {
   const l = bot.lifetime(store.all("sessions"));
-  return l && h("section.playever", h("h3", "So far"), h("p", h("b", plural(l.hands, "hand")), `, ${signedBB(l.won)} bb. `, h("span.soft", rateNote(l))));
+  return l && h("section.playever", h("h3", "So far"), h("p", h("b", plural(l.hands, "hand")), `, ${gainIn(l.won)}. `, h("span.soft", rateNote(l))));
 }
 const rateNote = (l) => l.hands < 100 ? "Far too few hands to say anything about your play." : Math.abs(l.rate) <= l.swing ? `That is ${signed(l.rate, 0)} bb per 100 hands. Luck alone moves a sample this size by about ${Math.round(l.swing)} either way, so it could still be chance.`
   : `That is ${signed(l.rate, 0)} bb per 100 hands, more than the ${Math.round(l.swing)} that luck alone usually explains.`;
@@ -249,8 +269,8 @@ function runChart(run) {
   const svg = S("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", "aria-hidden": "true" });
   svg.append(S("line", { x1: 0, x2: W, y1: Y(0), y2: Y(0), class: "zero" }), S("path", { d: sums.map((v, i) => `${i ? "L" : "M"}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join(""), class: "run" }));
   const end = sums.at(-1);
-  return h("div.playrun", { role: "img", "aria-label": `Result by hand, from 0 to ${signedBB(end)} bb. Highest ${signedBB(hi)}, lowest ${signedBB(lo)}.` }, svg,
-    h("span.at", { style: { top: (Y(end) / H) * 100 + "%" } }, signedBB(end)), Math.abs(Y(0) - Y(end)) > 18 && h("span.at.nil", { style: { top: (Y(0) / H) * 100 + "%" } }, "0"));
+  return h("div.playrun", { role: "img", "aria-label": `Result by hand, from 0 to ${gainIn(end)}. Highest ${gain(hi)}, lowest ${gain(lo)}.` }, svg,
+    h("span.at", { style: { top: (Y(end) / H) * 100 + "%" } }, gain(end)), Math.abs(Y(0) - Y(end)) > 18 && h("span.at.nil", { style: { top: (Y(0) / H) * 100 + "%" } }, "0"));
 }
 
 function openRoom(root, leave) {
@@ -540,7 +560,7 @@ function openRoom(root, leave) {
     }
     const reveal = res?.showdown ? Object.fromEntries(alive(hand).filter((p) => p !== g.hero).map((p) => [p, hand.holes[p]])) : {};
     const fresh = drawn.g !== g && !hand.log.length;
-    const el = spread(pokerTable(d, { reveal, deal: fresh }), d);
+    const el = spread(pokerTable(d, { num, reveal, deal: fresh }), d);
     if (fresh) el.querySelectorAll(".mine .deal").forEach((c) => c.classList.add("fresh"));
     // Only the chips that have just been put in move.
     const lastIn = hand.log.at(-1);
@@ -553,7 +573,7 @@ function openRoom(root, leave) {
       if (res) {
         const won = res.net[i] > 0;
         s.classList.toggle("won", won);
-        if (won) s.append(h("span.did.win", signedBB(inBB(res.net[i]))));
+        if (won) s.append(h("span.did.win", gain(inBB(res.net[i]))));
         return;
       }
       if (i === hand.toAct) {
@@ -573,7 +593,7 @@ function openRoom(root, leave) {
   function handLog(hand, hero, at, jump) {
     const nm = SEATS[hand.n];
     const list = h("ol.playacted");
-    const words = bot.told(hand);
+    const words = told(hand);
     let street = -1;
     let same = null; // the same plain action by one player after another takes one line
     hand.log.concat(null).forEach((e, i) => {
@@ -583,7 +603,7 @@ function openRoom(root, leave) {
         same = null;
         const cards = street === 0 ? null : street === 1 ? hand.board.slice(0, 3) : hand.board.slice(street + 1, street + 2);
         list.append(h("li.street", h("b", STREETS[street]), cards && cardRow(cards, { small: true })));
-        if (!street) list.append(h("li.off", h("b", "SB, BB"), h("span", "post 0.5 and 1 bb")));
+        if (!street) list.append(h("li.off", h("b", "SB, BB"), h("span", `post ${num(0.5)} and ${amount(1)}`)));
       }
       if (!e) return;
       const text = words[i];
@@ -603,7 +623,7 @@ function openRoom(root, leave) {
     const s = T.stats;
     fill(bar,
       h("button.btn.quiet.small.playquit", { type: "button", onclick: finishSession }, "Finish"),
-      h("div.playsum", h("b", { class: s.won > 0 ? "ok" : s.won < 0 ? "bad" : "" }, `${signedBB(s.won)} bb`), h("span", plural(s.hands, "hand")), lastNote()),
+      h("div.playsum", h("b", { class: s.won > 0 ? "ok" : s.won < 0 ? "bad" : "" }, `${gainIn(s.won)}`), h("span", plural(s.hands, "hand")), lastNote()),
       h("button.btn.quiet.small.handsbtn", { type: "button", "aria-label": "Session and hands", onclick: () => panel(h("div.playlog", h("section.playnow", h("h2", `Hand ${T.no}`), handLog(T.g.h, T.g.hero)), sidePanel())) }, icon(ICON.list)),
       h("button.btn.quiet.small", { type: "button", "aria-label": "Table options", onclick: () => panel(optionsView()) }, icon(ICON.gear)));
   }
@@ -626,7 +646,7 @@ function openRoom(root, leave) {
     const g = T.g;
     const nm = SEATS[hand.n][hand.toAct];
     const last = hand.log.at(-1);
-    const words = last && bot.told(hand).at(-1);
+    const words = last && told(hand).at(-1);
     fill(say, last ? h("span", last.p === g.hero ? `You ${bot.asYou(words)}` : `${SEATS[hand.n][last.p]} ${words}`) : null);
     if (hand.folded[g.hero]) {
       fill(dock, h("p.playthink", "You folded. ", h("b", nm), " to act."), h("button.btn.main.big", { type: "button", onclick: skip }, "Next hand"));
@@ -653,7 +673,7 @@ function openRoom(root, leave) {
     let list;
     if (hand.street === 0 && hand.raises === 0) {
       const limps = hand.log.filter((e) => e.t === "c").length * 100;
-      list = [2, 2.5, 3, 4].map((x) => [`${bb(x + limps / 100)} bb`, x * 100 + limps]);
+      list = [2, 2.5, 3, 4].map((x) => [`${amount(x + limps / 100)}`, x * 100 + limps]);
     } else if (hand.cur > 0) list = [["2.5x", hand.cur * 2.5], ["3x", hand.cur * 3], ["4x", hand.cur * 4], ["Pot", of(1)]];
     else list = [["33%", of(0.33)], ["50%", of(0.5)], ["75%", of(0.75)], ["Pot", of(1)]];
     return [...list.map(([t, x]) => [t, ten(x)]).filter(([, x]) => x >= l.minTo && x < l.maxTo * 0.95), ["All-in", l.maxTo]];
@@ -668,18 +688,18 @@ function openRoom(root, leave) {
     mine = true;
     const made = hand.street ? read(hand.holes[g.hero], hand.board).label : "";
     const now = priceOf(bot.snapshot(hand, g.hero));
-    const part = now.win < inBB(pot(hand)) - 0.01 ? ` to win ${bb(now.win)}` : ""; // a bet above the player's stack counts only in part
-    const price = l.toCall ? `${bb(inBB(l.toCall))} bb to call${part}${hand.street ? `, ${Math.round(now.need * 100)}% equity needed` : ""}` : "";
-    fill(say, h("span.playthen", bot.since(hand, g.hero)), h("span", made && h("b", `You have ${made}`), made && price && ". ", price && h("span.soft", price)));
+    const part = now.win < inBB(pot(hand)) - 0.01 ? ` to win ${num(now.win)}` : ""; // a bet above the player's stack counts only in part
+    const price = l.toCall ? `${amount(inBB(l.toCall))} to call${part}${hand.street ? `, ${Math.round(now.need * 100)}% equity needed` : ""}` : "";
+    fill(say, h("span.playthen", unit().text(bot.since(hand, g.hero))), h("span", made && h("b", `You have ${made}`), made && price && ". ", price && h("span.soft", price)));
     const sizes = l.canRaise ? quick(hand, l) : [];
     const row = h("div.playsizes", { role: "group", "aria-label": "Bet sizes" });
     const range = h("input", { type: "range", min: 0, max: 1000, step: 1, "aria-label": "Bet size", oninput: () => set(snap(l.minTo * (l.maxTo / l.minTo) ** (range.value / 1000)), range) });
     // Any size can be typed; it is brought within the rules when the field is left.
-    const box = h("input", { type: "text", inputmode: "decimal", autocomplete: "off", enterkeyhint: "done", "aria-label": "Bet size in big blinds",
+    const box = h("input", { type: "text", inputmode: "decimal", autocomplete: "off", enterkeyhint: "done", "aria-label": `Bet size in ${unit().money ? "dollars" : "big blinds"}`,
       onfocus: () => box.select(),
       oninput: () => {
         const v = parseFloat(box.value.replace(",", "."));
-        if (v > 0) set(Math.round(v * 100), box);
+        if (v > 0) set(Math.round((v / unit().size) * 100), box);
       },
       onblur: () => set(bet),
       onkeydown: (e) => (e.key === "Enter" || e.key === "Escape") && (e.preventDefault(), e.stopPropagation(), go_.focus()) });
@@ -689,26 +709,26 @@ function openRoom(root, leave) {
     function set(x, from) {
       bet = clamp(x, l.minTo, l.maxTo);
       if (from !== range) range.value = l.maxTo > l.minTo ? (1000 * Math.log(bet / l.minTo)) / Math.log(l.maxTo / l.minTo) : 1000;
-      if (from !== box) box.value = bb(inBB(bet));
+      if (from !== box) box.value = String(Math.round(inBB(bet) * unit().size * 100) / 100);
       range.style.setProperty("--p", range.value / 10 + "%");
-      range.setAttribute("aria-valuetext", `${bb(inBB(bet))} big blinds`);
+      range.setAttribute("aria-valuetext", unit().money ? amount(inBB(bet)) : `${bb(inBB(bet))} big blinds`);
       [...row.children].forEach((b) => b.setAttribute("aria-pressed", +b.dataset.x === bet));
       const all = bet >= l.maxTo;
       const share = Math.round(((bet - hand.cur) / (potNow + l.toCall)) * 100);
       go_.style.setProperty("--c", all ? "var(--jam)" : "var(--bet2)");
-      fill(go_, all ? "All-in" : hand.cur > 0 ? "Raise" : "Bet", h("small", all || hand.cur > 0 ? `${hand.cur > 0 ? "to " : ""}${bb(inBB(bet))} bb` : `${bb(inBB(bet))} bb, ${share}%`));
+      fill(go_, all ? "All-in" : hand.cur > 0 ? "Raise" : "Bet", h("small", all || hand.cur > 0 ? `${hand.cur > 0 ? "to " : ""}${amount(inBB(bet))}` : `${amount(inBB(bet))}, ${share}%`));
     }
-    sizes.forEach(([t, x], i) => row.append(h("button.chip-btn", { type: "button", "data-x": x, title: `${bb(inBB(x))} bb, key ${i + 1}`, onclick: () => set(x) }, t)));
+    sizes.forEach(([t, x], i) => row.append(h("button.chip-btn", { type: "button", "data-x": x, title: `${amount(inBB(x))}, key ${i + 1}`, onclick: () => set(x) }, t)));
     const nudge = (k) => set(snap(bet + k * (bet >= 2000 ? 100 : bet >= 300 ? 50 : 10)));
     const passive = l.toCall ? "c" : "x";
     fill(dock,
       l.canRaise ? row : h("span"),
       l.canRaise && h("div.playslide",
         h("button.btn.small", { type: "button", "aria-label": "Smaller", onclick: () => nudge(-1) }, "\u2212"), range,
-        h("button.btn.small", { type: "button", "aria-label": "Bigger", onclick: () => nudge(1) }, "+"), h("label.playsize", box, h("span", "bb"))),
+        h("button.btn.small", { type: "button", "aria-label": "Bigger", onclick: () => nudge(1) }, "+"), h("label.playsize", { class: unit().money ? "money" : "" }, unit().money && h("span", "$"), box, !unit().money && h("span", "bb"))),
       h("div.playacts",
         l.canFold && h("button.act", { type: "button", style: { "--c": "var(--fold)" }, onclick: () => choose("f") }, "Fold"),
-        h("button.act", { type: "button", style: { "--c": "var(--call)" }, onclick: () => choose(passive) }, l.toCall ? "Call" : "Check", l.toCall ? h("small", `${bb(inBB(l.toCall))} bb${hand.stack[g.hero] <= l.toCall ? ", all-in" : ""}`) : null),
+        h("button.act", { type: "button", style: { "--c": "var(--call)" }, onclick: () => choose(passive) }, l.toCall ? "Call" : "Check", l.toCall ? h("small", `${amount(inBB(l.toCall))}${hand.stack[g.hero] <= l.toCall ? ", all-in" : ""}`) : null),
         l.canRaise && go_),
       h("p.playkeys.soft", "F fold, C check or call, R bet or raise, 1 to 5 sizes, arrows to adjust"));
     if (l.canRaise) {
@@ -723,17 +743,17 @@ function openRoom(root, leave) {
     keys = null;
     const hand = g.h;
     const net = inBB(hand.result.net[g.hero]);
-    fill(say, h("b.playnet", { class: net > 0 ? "ok" : net < 0 ? "bad" : "" }, `${signedBB(net)} bb`), h("span", bot.outcome(hand, g.hero, (p) => read(hand.holes[p], hand.board).text)));
+    fill(say, h("b.playnet", { class: net > 0 ? "ok" : net < 0 ? "bad" : "" }, `${gainIn(net)}`), h("span", bot.outcome(hand, g.hero, (p) => read(hand.holes[p], hand.board).text)));
     fill(dock, h("div.playover", noteList({ g, no: T.no, net })), h("button.btn.main.big.nexthand", { type: "button", onclick: dealNext }, h("span", "Next hand")));
   }
 
   /* ----- reviews ----- */
   const gradeTag = (x) => x.state === "wait" ? h("span.tag", "Solving") : x.state === "none" ? h("span.tag", "Not graded")
-    : h("span.tag", { class: GRADES[x.grade].score >= 100 ? "ok" : x.grade === "inaccuracy" ? "warn" : "bad" }, GRADES[x.grade].label, x.loss > 0.005 ? ` \u2212${x.loss.toFixed(2)} bb` : "");
-  const wordOf = (x) => {
+    : h("span.tag", { class: GRADES[x.grade].score >= 100 ? "ok" : x.grade === "inaccuracy" ? "warn" : "bad" }, GRADES[x.grade].label, x.loss > 0.005 ? ` \u2212${unit().money ? amount(x.loss) : `${x.loss.toFixed(2)} bb`}` : "");
+  const wordOf = (x, label = unit().act) => {
     const t = x.did;
     const to = t.length > 1 ? parseFloat(t.slice(1)) : undefined;
-    return actLabel({ t: t[0], to, allin: to !== undefined && to >= x.d.seats[x.d.hero.seat].stack + x.d.seats[x.d.hero.seat].bet - 0.01 });
+    return label({ t: t[0], to, allin: to !== undefined && to >= x.d.seats[x.d.hero.seat].stack + x.d.seats[x.d.hero.seat].bet - 0.01 });
   };
   function noteList(r) {
     const l = r.g.notes;
@@ -749,8 +769,8 @@ function openRoom(root, leave) {
       h("h2", "This session"),
       T.run.length > 1 && runChart(T.run),
       h("div.playstats",
-        cell(String(s.hands), "hands"), cell(`${signedBB(s.won)}`, "bb won", s.won > 0 ? "ok" : s.won < 0 ? "bad" : ""),
-        cell(s.hands >= 30 ? signed(k.rate, 0) : "\u2013", "bb per 100 hands"), cell(s.evLost.toFixed(1), "bb given up"),
+        cell(String(s.hands), "hands"), cell(`${gain(s.won)}`, unit().money ? "won" : "bb won", s.won > 0 ? "ok" : s.won < 0 ? "bad" : ""),
+        cell(s.hands >= 30 ? signed(k.rate, 0) : "\u2013", "bb per 100 hands"), cell(unit().money ? num(s.evLost) : s.evLost.toFixed(1), unit().money ? "given up" : "bb given up"),
         s.seen > 0 && cell(share(s.vp, s.seen), "of hands played"), s.seen > 0 && cell(share(s.pf, s.seen), "raised before the flop")),
       s.graded > 0 && gradeBar(s),
       k && h("p.soft", h("small", s.hands < 30 ? "Far too few hands for the win rate to mean anything." : `Luck alone can move a sample this size by about ${Math.round(k.swing)} bb per 100 either way.`, " Decisions tell you more than results.")),
@@ -764,7 +784,7 @@ function openRoom(root, leave) {
     const top = x.d.freq.indexOf(Math.max(...x.d.freq));
     return h("li", h("button", { type: "button", onclick: () => openHand(r, x.at) },
       h("span.mini", x.d.hero.cards.map((c) => small(c))),
-      h("span", h("b", `${STREETS[x.street]}: ${wordOf(x)}`), h("small", `${x.d.title}. The solver's main play: ${actLabel(x.d.acts[top]).toLowerCase()}, ${Math.round(x.d.freq[top] * 100)}% of the time.`)),
+      h("span", h("b", `${STREETS[x.street]}: ${wordOf(x)}`), h("small", `${x.d.title}. The solver's main play: ${unit().act(x.d.acts[top]).toLowerCase()}, ${Math.round(x.d.freq[top] * 100)}% of the time.`)),
       gradeTag(x)));
   }));
   const handList = (l) => h("div.playhands", l.map((r) => {
@@ -772,7 +792,7 @@ function openRoom(root, leave) {
     const worst = r.g.notes.filter((x) => x.state === "graded").sort((a, b) => GRADES[a.grade].score - GRADES[b.grade].score)[0];
     return h("button", { type: "button", onclick: () => openHand(r) }, h("span.mini", g.holes[r.g.hero].map((c) => small(c))), h("span.playwho", h("b", SEATS[g.n][r.g.hero]), g.board.length > 0 && h("span.mini.flat", g.board.map((c) => small(c)))),
       worst && GRADES[worst.grade].score < 100 ? h("span.tag", { class: worst.grade === "inaccuracy" ? "warn" : "bad" }, GRADES[worst.grade].label) : h("span"),
-      h("b", { class: r.net > 0 ? "ok" : r.net < 0 ? "bad" : "" }, signedBB(r.net)));
+      h("b", { class: r.net > 0 ? "ok" : r.net < 0 ? "bad" : "" }, gain(r.net)));
   }));
   /** How the graded decisions split, as one strip with its counts underneath. */
   function gradeBar(s) {
@@ -789,11 +809,11 @@ function openRoom(root, leave) {
     const solving = recent.some((r) => r.g.notes.some((x) => x.state === "wait"));
     return h("div.playlog.playsummary",
       h("h2", "Your session"),
-      h("div.playtotal", h("b", { class: s.won > 0 ? "ok" : s.won < 0 ? "bad" : "" }, `${signedBB(s.won)} bb`), h("span", `over ${plural(s.hands, "hand")}`)),
+      h("div.playtotal", h("b", { class: s.won > 0 ? "ok" : s.won < 0 ? "bad" : "" }, `${gainIn(s.won)}`), h("span", `over ${plural(s.hands, "hand")}`)),
       T.run.length > 1 && runChart(T.run),
       h("p.soft", s.hands < 30 ? "A result over so few hands is nearly all luck. Look at the decisions." : `That is ${signed(k.rate, 0)} bb per 100. Luck alone moves a sample this size by about ${Math.round(k.swing)} either way.`),
       s.graded > 0 && gradeBar(s),
-      s.evLost >= 0.05 && h("p", `Your graded decisions gave up ${s.evLost.toFixed(1)} bb against the solver.`),
+      s.evLost >= 0.05 && h("p", `Your graded decisions gave up ${unit().money ? amount(s.evLost) : `${s.evLost.toFixed(1)} bb`} against the solver.`),
       s.seen > 0 && h("p.soft", `You played ${share(s.vp, s.seen)} of your hands and raised ${share(s.pf, s.seen)} before the flop.`),
       look.length > 0 && h("h3", look.length > 1 ? `${["", "", "Two", "Three"][look.length]} decisions worth another look` : "One decision worth another look"),
       look.length > 0 && lookList(look),
@@ -807,7 +827,7 @@ function openRoom(root, leave) {
   function optionsView() {
     return h("div.playlog",
       h("h2", "Table options"),
-      h("p.soft", `${(SIZES.find(([n]) => n === T.cfg.n) || [0, T.cfg.n + " seats"])[1]}, ${bot.KINDS[T.cfg.kind].name.toLowerCase()}. 100 bb stacks, topped up after every hand.`),
+      h("p.soft", `${(tables().find(([n]) => n === T.cfg.n) || [0, T.cfg.n + " seats"])[1]}, ${bot.KINDS[T.cfg.kind].name.toLowerCase()}. 100 bb stacks, topped up after every hand.`),
       h("section", h("h3", "Speed"), pace(T.cfg, save)),
       h("div.playopts", options(T.cfg, save)),
       h("p.soft", "You can close the app at any point. The hand waits for you."),
@@ -839,7 +859,7 @@ function openRoom(root, leave) {
     const body = h("div.playreplay");
     let k = at ?? 0;
     const last = hand.log.length;
-    const words = bot.told(hand);
+    const words = told(hand);
     const paint = () => {
       const deck = [...hand.holes.flat(), ...hand.deck];
       const s = deal(hand.start, { deck, rake: hand.rake });
@@ -848,10 +868,10 @@ function openRoom(root, leave) {
       if (s.done) d.seats.forEach((q) => (q.bet = 0)), (d.pot -= inBB(s.result.back?.amount || 0));
       const show_ = s.done && s.result.showdown ? Object.fromEntries(alive(s).filter((p) => p !== hero).map((p) => [p, s.holes[p]])) : {};
       const x = notes.find((q) => q.at === k);
-      const table = spread(pokerTable(d, { reveal: show_ }), d);
+      const table = spread(pokerTable(d, { num, reveal: show_ }), d);
       const done = k === last;
       fill(body,
-        h("div.head", h("h2", `Hand ${r.no}`), h("b", { class: r.net > 0 ? "ok" : r.net < 0 ? "bad" : "" }, `${signedBB(r.net)} bb`)),
+        h("div.head", h("h2", `Hand ${r.no}`), h("b", { class: r.net > 0 ? "ok" : r.net < 0 ? "bad" : "" }, `${gainIn(r.net)}`)),
         h("div.playleft", table,
           h("p.playline", done ? bot.outcome(s, hero, (p) => read(s.holes[p], s.board).text) : hand.log[k].p === hero ? `You ${bot.asYou(words[k])}` : `${SEATS[hand.n][hand.log[k].p]} ${words[k]}`),
           h("div.playstep",
@@ -877,19 +897,19 @@ function openRoom(root, leave) {
     const note = d.street === 0 ? (d.ev ? "How often the solver takes each action with this hand, and what each is worth." : "How often the solver takes each action with this hand.") : d.view.source === "library" ? "From the stored flop solution."
       : `Solved for this hand, within ${(d.view.exploit * 100).toFixed(1)}% of the pot. It assumes both sides reached this street with solver-like ranges.`;
     return h("div.panel.stackv", h("div.wrap", gradeTag(x), h("span.soft", d.title)),
-      mixBars(d.acts, d.freq, { ev: d.ev, pot: d.street ? d.pot : undefined, chosen: x.i }),
-      x.why && h("p.soft", h("small", x.why)), h("p.soft", h("small", note)),
+      mixBars(d.acts, d.freq, { ev: d.ev, pot: d.street ? d.pot : undefined, chosen: x.i, own: unit() }),
+      x.why && h("p.soft", h("small", unit().text(x.why))), h("p.soft", h("small", note)),
       h("button.btn.main", { type: "button", onclick: () => ask({ kind: "decision", decision: d, chosen: x.i }) }, "Ask the tutor"));
   }
   const spotFacts = async (x, hand) => [
     `Spot: ${x.d.title}. All amounts in big blinds.`, `The player holds ${cardsText(x.d.hero.cards)} in ${x.d.seats[x.d.hero.seat].name}.`,
-    `Action so far: ${x.d.history.join("; ")}.`, `Pot ${bb(x.d.pot)}, ${bb(x.d.toCall)} to call.`, `The player chose: ${wordOf(x)}.`,
+    `Action so far: ${x.d.history.join("; ")}.`, `Pot ${bb(x.d.pot)}, ${bb(x.d.toCall)} to call.`, `The player chose: ${wordOf(x, actLabel)}.`,
     `No solver answer exists for this decision (${x.why}) so any advice here is judgement, not a solution.`,
     ...(await import("./tutor-why.js").then((m) => m.openFacts(x.d, { stacks: hand.start.map(inBB), log: publicLog(hand, x.at) })).catch(() => []))];
   const handFacts = (r) => [
     `A ${r.g.h.n === 2 ? "heads-up" : r.g.h.n + "-handed"} cash hand against bots, 100 bb stacks. The player was ${SEATS[r.g.h.n][r.g.hero]} with ${cardsText(r.g.h.holes[r.g.hero])}. Result: ${signedBB(r.net)} bb.`,
     `Whole hand: ${bot.historyLines(r.g.h).join("; ")}.`,
-    ...r.g.notes.map((x) => `${STREETS[x.street]}: the player chose ${wordOf(x)}. ${x.state === "graded" ? `Grade: ${GRADES[x.grade].label}${x.loss ? `, ${x.loss.toFixed(2)} bb lost` : ""}. Solver: ${x.d.acts.map((a, i) => `${actLabel(a)} ${Math.round(x.d.freq[i] * 100)}%`).join(", ")}.` : "Not graded."}`)];
+    ...r.g.notes.map((x) => `${STREETS[x.street]}: the player chose ${wordOf(x, actLabel)}. ${x.state === "graded" ? `Grade: ${GRADES[x.grade].label}${x.loss ? `, ${x.loss.toFixed(2)} bb lost` : ""}. Solver: ${x.d.acts.map((a, i) => `${actLabel(a)} ${Math.round(x.d.freq[i] * 100)}%`).join(", ")}.` : "Not graded."}`)];
 
   async function ask(ctx) {
     try {
