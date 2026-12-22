@@ -51,6 +51,8 @@ struct Later {
     /// Rows: one for each hand of the player if `sharp`, otherwise one per bucket.
     width: usize,
     sharp: bool,
+    /// Times its owner has learned something here.
+    seen: AtomicU32,
     /// Regrets, then summed strategies, by action and row.
     v: Vec<AtomicU32>,
 }
@@ -107,7 +109,7 @@ fn zeros(n: usize) -> impl Iterator<Item = AtomicU32> {
 
 impl Later {
     fn new(who: usize, acts: usize, width: usize, sharp: bool) -> Later {
-        Later { who, acts, width, sharp, v: zeros(2 * width * acts).collect() }
+        Later { who, acts, width, sharp, seen: AtomicU32::new(0), v: zeros(2 * width * acts).collect() }
     }
 
     /// The average strategy, as regrets with next to no weight behind them: others play it as it is,
@@ -226,11 +228,11 @@ const SIZES: [Size; 5] = [
 const TREMBLE: f32 = 0.02;
 /// Lines less likely than this are followed only now and then.
 const LEAST: f32 = 0.005;
-/// Share of the work done before hands and cards are told apart on the next street.
-const ROUGH: f32 = 0.05;
-/// What a decision told apart takes over from its bucket: how much of the regret per hand and card, and how
-/// many iterations' worth of its average.
-const HEAD_START: (f32, f32) = (0.3, 2.0);
+/// Visits to a decision on the next street before its hands, cards and lines are told apart.
+const WAIT: u32 = 1000;
+/// What they then take over from their bucket, as a multiple of what is theirs by rights. More than one,
+/// because the bucket is the best guess until they have been visited often themselves.
+const HEAD_START: f32 = 4.0;
 /// Iterations done however little time there is, up to about four times the limit: a busy
 /// machine must not give a random answer. Clear decisions stop going wrong at about 300, with three players or eight.
 const MIN_ITERS: u32 = 500;
@@ -360,10 +362,11 @@ impl Multi {
     }
 
     pub fn solve(&self, bk: &Buckets, max_iters: u32, limit: Duration, seed: u64) {
-        self.train(bk, true, &self.actors(), max_iters, limit, seed)
+        self.actors().iter().for_each(|&p| self.sharpen[p].store(true, Relaxed));
+        self.train(bk, &self.actors(), max_iters, limit, seed)
     }
 
-    fn train(&self, bk: &Buckets, sharpen: bool, who: &[usize], max_iters: u32, limit: Duration, seed: u64) {
+    fn train(&self, bk: &Buckets, who: &[usize], max_iters: u32, limit: Duration, seed: u64) {
         // The clock starts with the work: with several solves at once this one may have to wait its turn.
         let start = std::sync::OnceLock::new();
         // Averaging visits the whole tree, so big trees do it less often.
@@ -376,13 +379,6 @@ impl Multi {
                 if t >= max_iters || (t0.elapsed() >= limit && (t >= MIN_ITERS || t0.elapsed() >= limit * 4 + GRACE)) {
                     self.iter.fetch_sub(1, Relaxed);
                     break;
-                }
-                if sharpen && !self.sharpen[who[0]].load(Relaxed) {
-                    // Buckets learn fast but only so much. Once they have the outline, look closer.
-                    let share = ROUGH;
-                    if t as f32 >= max_iters as f32 * share || t0.elapsed() >= limit.mul_f32(share) {
-                        who.iter().for_each(|&p| self.sharpen[p].store(true, Relaxed));
-                    }
                 }
                 for &p in who {
                     if let Some(run) = self.sample(bk, p, t as f32 + 1.0, true, &mut rng) {
@@ -676,6 +672,7 @@ impl Multi {
             vals.push(v);
         }
         if r.learn && !self.hold {
+            block.seen.fetch_add(1, Relaxed);
             for (v, reg) in vals.iter().zip(block.v.chunks_exact(width)) {
                 if block.sharp {
                     out.iter().zip(v).zip(rows).for_each(|((o, v), &b)| add(&reg[b as usize], r.t * (v - o)));
@@ -749,8 +746,12 @@ impl Multi {
                 return b;
             }
             if r.learn && self.sharpen[who].load(Relaxed) && self.held.load(Relaxed) < MAX_HELD {
-                let b = self.split(self.find(rough).as_deref(), who, m.n, r);
-                return self.insert(fine, b);
+                let from = self.find(rough);
+                // Short solves and rare lines keep sharing: told apart too soon, every hand starts from next
+                // to nothing. An attacker in `gain` learns for one player only and always looks closely.
+                if self.plain || from.as_ref().is_some_and(|b| b.seen.load(Relaxed) >= WAIT) {
+                    return self.insert(fine, self.split(from.as_deref(), who, m.n, r));
+                }
             }
         }
         match self.find(rough) {
@@ -771,15 +772,11 @@ impl Multi {
         let mut held = [0.0f32; K];
         bucket.iter().zip(hands).filter(|x| *x.0 < K).for_each(|(&b, h)| held[b] += h.w);
         for (i, &b) in bucket.iter().enumerate().filter(|x| *x.1 < K) {
-            let sum: f32 = (0..na).map(|a| get(&from.v[(na + a) * K + b])).sum();
+            // A bucket has added up all its hands over all cards of a kind, about a dozen.
+            let share = HEAD_START / (12.0 * held[b]);
             for a in 0..na {
-                // A bucket has added up all its hands over all cards of a kind, about a dozen.
-                let reg = get(&from.v[a * K + b]) / (12.0 * held[b]);
-                out.v[a * w + i].store((reg * HEAD_START.0).to_bits(), Relaxed);
-                if sum > 0.0 {
-                    let p = get(&from.v[(na + a) * K + b]) / sum;
-                    out.v[(na + a) * w + i].store((p * r.g * hands[i].w * HEAD_START.1).to_bits(), Relaxed);
-                }
+                out.v[a * w + i].store((get(&from.v[a * K + b]) * share).to_bits(), Relaxed);
+                out.v[(na + a) * w + i].store((get(&from.v[(na + a) * K + b]) * share * hands[i].w).to_bits(), Relaxed);
             }
         }
         out
@@ -967,7 +964,7 @@ impl Multi {
                 n.lock = None;
                 best.regret[n.at..][..n.acts.len() * best.hands[p].len()].iter().for_each(|x| x.store(0, Relaxed));
             }
-            best.train(bk, false, &[p], best.iterations() + iters / if hold { 4 } else { 1 }, Duration::from_secs(3600), seed + hold as u64 + 2 * sharp as u64);
+            best.train(bk, &[p], best.iterations() + iters / if hold { 4 } else { 1 }, Duration::from_secs(3600), seed + hold as u64 + 2 * sharp as u64);
             for &i in &mine {
                 let (at, na, w) = (best.nodes[i].at, best.nodes[i].acts.len(), best.hands[p].len());
                 best.nodes[i].lock = Some(top(&best.regret[at..], w, na, w));
