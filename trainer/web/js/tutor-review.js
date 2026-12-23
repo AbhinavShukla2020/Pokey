@@ -143,7 +143,8 @@ export async function judgeImported(hands, { say = () => {}, stopped = () => fal
   const pot = (x) => Math.max(0, ...x.acts.map((a) => a.to || 0)) + Math.abs(x.net || 0); // a stand-in for size: the largest bet and what changed hands
   const big = hands.filter((x) => x.board?.length >= 3 && x.acts.some((a) => a.p === x.hero && a.s > 0) && safe(() => headsUp(x))).sort((a, b) => pot(b) - pot(a)).slice(0, PLAYS);
   const { fromHistory } = await import("./hand.js");
-  const Solve = solve || (await import("./hand-solve.js")).HandSolve;
+  const { HandSolve, unsure } = await import("./hand-solve.js");
+  const Solve = solve || HandSolve;
   for (const [n, x] of big.entries()) {
     if (stopped()) break;
     const f = fromHistory(x);
@@ -151,7 +152,7 @@ export async function judgeImported(hands, { say = () => {}, stopped = () => fal
     const s = new Solve(f.hand, () => (stopped() ? s.stop() : say(`Solving big pot ${n + 1} of ${big.length} after the flop`)));
     say(`Solving big pot ${n + 1} of ${big.length} after the flop`);
     await s.run();
-    for (const y of s.spots) if (y.street && y.state === "done" && y.g && y.from !== "sampled") take(y.d, y.chosen, x, { src: y.from === "library" ? "library" : "live", x: y.exploit ?? null });
+    for (const y of s.spots) if (y.street && y.state === "done" && y.g && !unsure(y)) take(y.d, y.chosen, x, { src: y.from === "library" ? "library" : "live", x: y.exploit ?? null });
     else if (y.street) skipped++;
   }
   return { list, skipped };

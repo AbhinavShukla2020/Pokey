@@ -5,7 +5,7 @@ import { SEATS, STREETS } from "./model.js";
 import { cardRow } from "./table.js";
 import * as store from "./store.js";
 import { actions, fromHistory, money, says, titleOf } from "./hand.js";
-import { HandSolve, howSure, verdict } from "./hand-solve.js";
+import { HandSolve, howSure, unsure, verdict } from "./hand-solve.js";
 import { sheet } from "./study-kit.js";
 
 /** Imported hands (Review my hands), newest first, at most `most` that the solver can follow. */
@@ -28,7 +28,7 @@ export function importedHands(most = 30) {
  * Only answers exact enough to judge by count. Returns an item of spots, or null.
  */
 export function keySpot(spots) {
-  const known = spots.filter((x) => x.state === "done" && x.from !== "sampled");
+  const known = spots.filter((x) => x.state === "done" && !unsure(x));
   const lost = (x) => (x.g && x.g.score < 100 && x.g.loss > 0.005 ? x.g.loss : 0);
   const worst = [...known].sort((a, b) => lost(b) - lost(a))[0];
   if (worst && lost(worst) > 0) return worst;
@@ -97,7 +97,7 @@ function decisions(hand, body, go, tell, back) {
     const row = (x) => {
       const to = studyOpts(x, hand);
       const v = verdict(x);
-      const cost = v && (v.tone === "warn" || v.tone === "bad") && x.from !== "sampled" && x.g.loss > 0.005 ? `, ${money(hand, x.g.loss)}` : "";
+      const cost = v && (v.tone === "warn" || v.tone === "bad") && !unsure(x) && x.g.loss > 0.005 ? `, ${money(hand, x.g.loss)}` : "";
       return h("div.dec", { class: x === key ? "key" : "" }, h("div", h("b", STREETS[x.street]), h("span", `${SEATS[hand.n][hand.hero]} ${says(hand, x.step.act)}, pot ${money(hand, x.step.pot)}`),
         h("small.soft", x.state === "wait" ? "Waiting for the solver" : howSure(x, hand))),
       v && h("span.dec-says", { class: v.tone }, v.text + cost),

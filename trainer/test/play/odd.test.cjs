@@ -106,6 +106,27 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok((await of()) === want, `answers that come after leaving are kept (${await of()} of ${want})`);
     ok(!(await p.evaluate(() => import("/js/store.js").then((m) => m.get("meta", "play")))), "and the table stays left");
   }
+  // A table saved by an older version, with an answer in its totals that was graded by nothing: it is left out when the table comes back.
+  await p.evaluate(async () => {
+    const s = await import("/js/store.js");
+    const { preKey } = await import("/js/model.js");
+    const a = { d: "play", c: [51, 46], b: [], p: "UTG", acts: ["f", "c", "r12"], a: 0, pot: 9, t: Date.now() };
+    s.put("sessions", "play-old", { start: Date.now() + 1000, drill: "play", mode: "play", play: { n: 6, kind: "station", hands: 40, won: -12, evLost: 6.5, ungraded: 0, sq: 900 }, hands: [
+      { ...a, k: preKey(["c", "f", "f", "f", "r4", "f"]), s: 0, f: [33, 33, 33], g: "best", l: null, n: "UTG", x: { hand: "old1" } },
+      { ...a, k: "play|x", s: 2, b: [45, 24, 13, 0], f: [90, 5, 5], g: "blunder", l: 4, n: "UTG vs BB, raised pot", x: { hand: "old1" } },
+      { ...a, k: "play|y", s: 2, b: [45, 24, 13, 0], f: [90, 5, 5], g: "mistake", l: 2.5, n: "UTG vs BB, raised pot", x: { hand: "old2" } }] });
+    s.put("meta", "play", { v: 1, cfg: { n: 6, kind: "station", fast: false, auto: false, speed: "quick" }, no: 40, button: 0, run: [], sid: null, g: null, players: Array.from({ length: 6 }, (_, i) => ({ kind: i ? "station" : "you", stack: 10000 })),
+      stats: { hands: 40, won: -12, sq: 900, seen: 40, vp: 20, pf: 5, evLost: 6.5, graded: 3, mistakes: 2, ungraded: 0, by: { best: 1, blunder: 1, mistake: 1 } } });
+  });
+  await p.waitForTimeout(800);
+  await p.reload();
+  await p.waitForSelector(".playstage .felt");
+  await p.waitForTimeout(500);
+  await p.locator(".handsbtn").click();
+  const total = async () => (await p.locator(".playsheet .playstats div", { hasText: "given up" }).innerText()).replace(/\s+/g, " ").trim();
+  await p.waitForSelector(".playsheet .playstats");
+  const said = await total();
+  ok(said === "2.5 bb given up", `a graded guess from before is not in the table's total (${said})`);
   ok(!errs.length, "no errors" + errs.join("\n"));
   await b.close();
   process.exit(failed ? 1 : 0);

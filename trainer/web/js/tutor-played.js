@@ -196,7 +196,7 @@ function endCard(e) {
     h("table.tm-diff.tm-steps-table.tm-played", h("thead", h("tr", h("td"), ["You", "Solver, mostly", "Result"].map((t) => h("th", { scope: "col" }, t)))),
       h("tbody", e.rows.map((r) => h("tr", h("th", { scope: "row" }, r.street), h("td", r.did), h("td", r.best || "No answer"), h("td", r.result, num(r.loss) && r.loss >= 0.005 && h("span.num", ` ${worth(soundUnit(e.unit), r.loss)}`)))))),
     e.worst && h("p.tm-line", String(e.worst)),
-    e.rows.some((r) => r.est) && h("p.tm-rough", "An answer that is only an estimate is not graded: with three or more players in, or after betting before the flop that the charts do not know."),
+    e.rows.some((r) => r.est) && h("p.tm-rough", "An answer that is only an estimate is not graded: with three or more players in, after betting before the flop that the charts do not know, or at a table of 7 or 8 where an early seat played."),
     h("p.tm-exact", "How the hand ended says nothing about how well you played: each decision is judged by what you could know then."));
 }
 

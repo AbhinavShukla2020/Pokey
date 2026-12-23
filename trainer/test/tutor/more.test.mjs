@@ -258,6 +258,8 @@ Board [Kd 8c 5h 2s 9d]
   assert.equal(out.list[0].s, 0);
   assert.equal(out.skipped, 2, "the sampled turn and the open river");
   assert.equal(out.list[1].x, 0.004);
+  class Bare extends Fake { constructor() { super(); this.spots[0].bare = true; } }
+  assert.equal((await R.judgeImported(r.hands, { solve: Bare })).list.length, 1, "ranges that are a guess grade nothing after the flop");
 });
 
 test("imported hands: folding to a raise bigger than the charts know is held against the player no harder than on the hand's own page", async () => {
