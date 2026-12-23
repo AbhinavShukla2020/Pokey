@@ -27,6 +27,11 @@ const two = (x) => (Math.abs(x) < 0.005 ? "0" : x.toFixed(2).replace("-", "\u221
 const lower = (t) => t[0].toLowerCase() + t.slice(1);
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
 const STREET = ["", "flop", "turn", "river"];
+/**
+ * How many times its limit an action must lose on a turn or river before the text calls the gap real. Against solves with six times the work, up to
+ * 6% of the losses called real on one river cost nothing, all of them less than twice the limit (at most 1.9 times).
+ */
+const SURE = 2;
 const ING = { f: "folding", x: "checking", c: "calling", b: "betting", r: "raising" };
 
 /* ---------- dealing ---------- */
@@ -375,7 +380,7 @@ export function why(d, i) {
   const near = rival(d, i) < 0 ? -1 : KIND(d.acts[i]) === KIND(d.acts[best]) ? rival(d, i)
     : d.ev.reduce((m, e, k) => (KIND(d.acts[k]) === KIND(d.acts[i]) && d.ev[best] - e <= d.limits[k] && e > d.ev[m] ? k : m), i);
   if (v.doubt === null) out.push(`Uncertain: with ${NUMBERS[v.many].toLowerCase()} players on the ${STREET[v.street]}, our solution is too rough to say which choice is right. It would ${KIND(d.acts[top]) === "raise" && !(d.toCall > 0) ? "bet" : KIND(d.acts[top])} ${pct(d.acts.reduce((t, a, k) => t + (KIND(a) === KIND(d.acts[top]) ? d.freq[k] : 0), 0))} of the time.`);
-  else if (j.sure) out.push(`${cap(say(best))} is worth ${two(d.ev[best])} bb, ${say(i)} ${two(d.ev[i])}. This solution can tell actions apart from about ${two(j.limit)} bb, so ${v.street === 1 ? "this is very likely a mistake, though not a certain one" : "the gap is real"}.`);
+  else if (j.sure) out.push(`${cap(say(best))} is worth ${two(d.ev[best])} bb, ${say(i)} ${two(d.ev[i])}. This solution can tell actions apart from about ${two(j.limit)} bb, so ${v.street === 1 ? "this is very likely a mistake, though not a certain one" : j.loss > SURE * j.limit ? "the gap is real" : "the gap is very likely real, though not for certain"}.`);
   // No limit at all: the action hardly came up while solving, so its number may be far off, and "close" would be a wrong word for it.
   else if (near >= 0 && !(d.limits[near] < 1e3)) out.push(`This solution hardly looked at ${ING[d.acts[near].t]}, so it cannot be judged. Its rough estimate is ${two(d.ev[near])} bb, against ${two(d.ev[best])} for ${ING[d.acts[best].t]}.`);
   else if (near >= 0) out.push(`Too close to call: ${ING[d.acts[best].t]} is worth ${two(d.ev[best])} bb and ${ING[d.acts[near].t]} ${two(d.ev[near])}. With ${NUMBERS[v.many].toLowerCase()} players on the ${STREET[v.street]}, this solution cannot tell differences under ${two(d.limits[near])} bb.`);
