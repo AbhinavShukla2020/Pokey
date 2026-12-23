@@ -10,7 +10,7 @@ import { Tree, libraryIndex, openFlop } from "./tree.js";
 import { classes, spread } from "./study-kit.js";
 import { flatten, handKind } from "./leaks.js";
 import * as store from "./store.js";
-import { crowdRough } from "./tutor-crowd.js";
+import { roughAt } from "./tutor-crowd.js";
 import { askTable, handTest, holeCards, isNode, isPre, lineAct, opponent, pairs, readLine, readRange, rangeText, tableOf } from "./tutor-facts.js";
 
 /** Words for the player. Anything else that goes wrong is a fault and is logged. */
@@ -48,7 +48,7 @@ const crowdSpot = (node, o) => ({
   view: { acts: node.acts, hands: node.hands, reach: node.reach, player: node.p, board: node.board, pot: node.pot, mix: node.mix, toCall: node.toCall, bets: node.bets, stacks: node.stacks },
 });
 /** How rough a picture of such a spot is, or "". */
-export const crowdSay = (s) => (s?.crowd ? crowdRough({ street: s.board.length - 2, many: s.node.many, here: s.node.solvedHere }) : "");
+export const crowdSay = (s) => (s?.crowd ? roughAt(s.node) : "");
 const postSpot = (o) => ({ post: true, path: [], ...o, board: o.view.board, pot: o.view.pot, reach: o.view.reach });
 
 const POTS = { limped: "limped pot", raised: "raised pot", "3bet": "3-bet pot", "3-bet": "3-bet pot", "4bet": "4-bet pot", "4-bet": "4-bet pot" };
@@ -499,7 +499,7 @@ export function findHands(s, kind, mine) {
 }
 /** The same, but a hand is only called a bluff or a value bet when the solution says that is what its bet does. */
 export async function provenHands(s, kind, mine) {
-  if (s.crowd && s.node.doubt === null) no("With this many players the solution is too rough to pick example hands from.");
+  if (s.crowd && s.node.doubt === null) no(s.node.notYet ? `${s.node.notYet} So no example hands are picked from it.` : "With this many players the solution is too rough to pick example hands from.");
   if (s.crowd && ["bluff", "value"].includes(kind)) no("With three or more players it cannot be proven which bets are bluffs and which are for value.");
   if (!s.post || !["bluff", "value"].includes(kind)) return findHands(s, kind, mine);
   const tree = await s.tree();

@@ -12,6 +12,7 @@ import * as store from "./store.js";
 import { setSetting, settings } from "./settings.js";
 import { unit } from "./setup.js";
 import { activity, analyse, flatten } from "./leaks.js";
+import { noLonger } from "./guessed-answers.js";
 import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isSure, isWide, leadUp, offer, playOn, profile, rangeSpot, rangeSummary, replay, similar, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
 import { oneThing, plan as planDay } from "./daily.js";
 import { focus, nextUp } from "./next.js";
@@ -64,8 +65,8 @@ function seg(opts, value, onPick, label) {
 
 /* ---------- missed spots ---------- */
 
-/** Missed spots. Those from pots the solver is not sure of are kept, but wait until it is or the player asks for all. */
-const saved = () => store.all("cards").filter((c) => c.attempt?.k);
+/** Missed spots, without those on streets that are not graded any more. Those from pots the solver is not sure of are kept, but wait until it is or the player asks for all. */
+const saved = () => store.all("cards").filter((c) => c.attempt?.k && !noLonger(c.attempt));
 const cards = () => saved().filter((c) => !onlySure() || isSure(c.attempt));
 /** Why there is nothing to review: no misses at all, or only some that wait. */
 const noReview = () => ((n) => (n ? `${n === 1 ? "One missed spot waits" : `${n} missed spots wait`}: our answers there are rougher. Choose All under Spots to review ${n === 1 ? "it" : "them"}.` : ""))(saved().length);
@@ -191,7 +192,7 @@ function dailyFeed(todo) {
     if (it.t === "ask") return ask1(opt).then((q) => Object.assign(q, { item: it }));
     if (it.t === "card") {
       const c = store.get("cards", it.card);
-      const d = c && (!onlySure() || isSure(c.attempt)) && (await similar(c.attempt, opt).catch(() => null));
+      const d = c && !noLonger(c.attempt) && (!onlySure() || isSure(c.attempt)) && (await similar(c.attempt, opt).catch(() => null));
       if (opt.signal.aborted) return null;
       if (d) return Object.assign(d, { card: it.card, again: true, item: it });
     }
@@ -1479,7 +1480,7 @@ function dailyPanel(t, begin, home) {
   }
   // A plan made with all spots may name some that are not dealt now (trust.js); others take their place.
   const why = (t.why || []).filter((w) => !onlySure() || SURE.has(w.id));
-  const back = t.todo.filter((x) => x.t === "card" && (!onlySure() || isSure(store.get("cards", x.card)?.attempt))).length;
+  const back = t.todo.filter((x) => x.t === "card" && !noLonger(store.get("cards", x.card)?.attempt) && (!onlySure() || isSure(store.get("cards", x.card)?.attempt))).length;
   const what = [`${left} spots`, back && !t.done ? `${plural(back, "idea")} you missed before` : null].filter(Boolean).join(", ");
   return h("section.panel.pr-day", mark, h("div", h("h2", t.done ? "Carry on with today's session" : "Today's session"), h("p.soft", `${what}, about ${Math.max(2, Math.round(left * 0.6))} minutes.`),
     why.length && why.every((w) => w.fresh) ? h("p.pr-whys", "Common spots to begin with. From tomorrow it follows your results.")

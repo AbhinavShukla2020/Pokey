@@ -2,6 +2,8 @@
 //! spot. An answer is marked wrong when its loss is beyond `2 * left + 2 * noise`, `left` at least 2% of the pot (web/js/multiway-lib.js). Counted over all hands and
 //! answers at decisions that come up, weighted by how often: marks for answers that the long solve finds fine (it makes them a tenth of the
 //! time, or finds their loss below 1% of the pot), and how many of the costly answers (over a tenth, or a quarter, of the pot) are marked.
+//! MARKS=file writes every answer graded, for another judge: decision, action, combo, loss and limit in % of the pot, marked or not. SEED=n
+//! (77) deals the short solves. They keep to the memory of a browser, HELD=40 million numbers; the long one has 250.
 
 use pokey_bot::{buckets::Buckets, cards::*, game::*};
 use pokey_engine::{crowd::left, multi::*};
@@ -24,6 +26,7 @@ fn main() {
         let w = m.worth(&bk, samples, seed + 5);
         (m, w)
     };
+    let held: usize = std::env::var("HELD").map_or(40, |x| x.parse().unwrap());
     let long: u32 = a[4].parse().unwrap();
     let (best, truth) = solve(long, 24_000, 1);
     // How often every hand comes to every decision in the long solve.
@@ -50,8 +53,10 @@ fn main() {
     println!("{} {n} players on {}, judged by {long} rounds, {} decisions", a[1], a[2], places.len());
     for x in a[5].split(',') {
         let its: u32 = x.parse().unwrap();
-        let (m, w) = solve(its, (its as usize / 8).max(120), 77);
+        MOST_HELD.store(held * 1_000_000, std::sync::atomic::Ordering::Relaxed);
+        let (m, w) = solve(its, (its as usize / 8).max(120), std::env::var("SEED").map_or(77, |x| x.parse().unwrap()));
         let share = left(s.street, n, its).max(0.02) as f32;
+        let mut list = String::new();
         let (mut marks, mut false_, mut costly, mut hit, mut big, mut big_hit, mut all) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
         for (path, reach, odds, sum) in &places {
             let id = ids[path];
@@ -67,6 +72,8 @@ fn main() {
                     let loss = top(&w[id]) - of(&w[id], a);
                     let real = (top(&truth[id]) - of(&truth[id], a)) / pot;
                     let sure = loss > 2.0 * share * pot + 2.0 * w[id].noise[a * k + i];
+                    let line: String = path.iter().map(|x| format!(".{x}")).collect();
+                    list += &format!("r{line} {a} {c} {:.3} {:.3} {}\n", loss / pot * 100.0, (2.0 * share * pot + 2.0 * w[id].noise[a * k + i]) / pot * 100.0, sure as u8);
                     all += weight;
                     marks += weight * sure as u8 as f32;
                     false_ += weight * (sure && (freq[a] > 0.1 || real < 0.01)) as u8 as f32;
@@ -77,6 +84,9 @@ fn main() {
                 }
             }
         }
-        println!("  {its:>6} rounds, left {:4.1}%: marks {:4.1}% of answers, wrongly {:.3}%; finds {:3.0}% of losses over a tenth of the pot, {:3.0}% over a quarter", share * 100.0, marks / all * 100.0, false_ / all * 100.0, hit / costly * 100.0, big_hit / big * 100.0);
+        if let Ok(f) = std::env::var("MARKS") {
+            std::fs::write(format!("{f}-{its}.txt"), list).unwrap();
+        }
+        println!("  {its:>6} rounds, left {:4.1}%: marks {:4.1}% of answers, wrongly {:.3}%; finds {:3.0}% of losses over a tenth of the pot, {:3.0}% over a quarter; {} nodes, {:.0} MB", share * 100.0, marks / all * 100.0, false_ / all * 100.0, hit / costly * 100.0, big_hit / big * 100.0, m.nodes.len(), m.memory() as f64 / 1e6);
     }
 }
