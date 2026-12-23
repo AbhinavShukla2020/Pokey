@@ -168,6 +168,8 @@ export function solveSpot(key, req, onProgress) {
   chain = me.run.catch(() => {});
   return me.run;
 }
+/** Is a spot with two players being solved right now? */
+export const solving = () => !!latest;
 /** Give up on whatever is being solved; its promise fails with "stopped". */
 export const stopSolve = () => {
   latest = null;

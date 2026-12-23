@@ -11,7 +11,7 @@ import { CLASS, COMBOS, className, classOf, combo, deckWithout, name, read } fro
 import { actColor, actLabel, isAggro, price, rival } from "./model.js";
 import { told } from "./told.js";
 import { and, betShare, byKind, exactness, foldShare, history, judge, kindNames, kindOf, makeup, multiIndex, NUMBERS, openPot, seatsAt } from "./multiway-lib.js";
-import { placeAt, solveStreet } from "./multiway-solve.js";
+import { canGoOn, goOn, placeAt, solveStreet } from "./multiway-solve.js";
 import { mixFill, rangeGrid } from "./grid.js";
 
 let POTS = [];
@@ -64,7 +64,7 @@ function places(pot, plan, only) {
     const st = s.cards.length - 2;
     if (plan.street && !plan.street.includes(st)) continue;
     if (x.in.reduce((t, q) => t + q, 0) < 3 || x.acts.length < 2 || x.odds < 0.01) continue;
-    const v = pot.node(s.k, x.s);
+    const v = pot.node(s.k, x.s)?.priced();
     if (!v || v.doubt === null) continue;
     const { ups, called } = scene(v);
     if (plan.facing === "check" && ups) continue;
@@ -81,6 +81,28 @@ function places(pot, plan, only) {
 /* Turns and rivers solved here while the player thinks about something else: [{pot, k, left: deals still to be made from it}]. */
 const fresh = [];
 const AHEAD = 4; // streets kept ready
+/* Spots dealt from such a street and not answered yet: [{d, pot, k}]. A turn they come from gets better while the player thinks, and while the
+   hand is played up to the decision. The answer is graded by the best solution there is at that moment (`latest`), and that grade stays. */
+const open = [];
+let now = null; // the turn being gone on with: {pot, k, stop}
+const wanted = (x) => [...open, ...fresh].some((y) => y.pot === x.pot && y.k === x.k);
+/** Before an answer is graded: take the better solution, if there is one by now, and give up what only this spot needed. */
+function latest(d) {
+  const i = open.findIndex((x) => x.d === d);
+  if (i >= 0) open.splice(i, 1);
+  if (now && !wanted(now)) now.stop.abort();
+  const old = d.multi.node;
+  const v = old.from.place(old.key)?.priced();
+  const x = v && v.data !== old.data && v.at(combo(...d.hero.cards));
+  if (!x || v.acts.some((a, j) => a.t !== d.acts[j]?.t || a.to !== d.acts[j].to) || v.acts.length !== d.acts.length) return;
+  Object.assign(d, { freq: x.freq, ev: x.ev, limits: x.ev.map((_, j) => v.margin(x, j)), multi: voice(d, v, x) });
+}
+/** The turn that is worth more work now: that of the next spot, then the one just solved, then any that is still to be dealt from. */
+function better() {
+  const can = (x) => x && canGoOn(x.pot, x.k);
+  return open.find(can) || (fresh.length > 1 && can(fresh.at(-1)) && fresh.at(-1)) || (fresh.length >= AHEAD && fresh.find(can)) || null;
+}
+const feeds = new WeakSet();
 let rough = 0; // turns in a row that did not settle in time; after two this device solves rivers only
 /** What follows the flop most often with three or more players left, as [street, path, weight], from streets already solved. */
 function onward(pot, want) {
@@ -99,7 +121,27 @@ function onward(pot, want) {
 /** Solve one more turn or river for practice. False when there are enough, or nothing can be solved here. */
 export async function stockMulti(d, { signal } = {}) {
   const streets = d.plan.street?.filter((x) => x > 1);
-  if (!streets?.length || typeof Worker !== "function" || fresh.length >= AHEAD) return false;
+  if (!streets?.length || typeof Worker !== "function") return false;
+  if (signal && !feeds.has(signal)) {
+    feeds.add(signal);
+    signal.addEventListener("abort", () => (open.length = 0), { once: true }); // a run that is over leaves its spots unanswered
+  }
+  const more = fresh.length ? better() : null;
+  if (more) {
+    now = { ...more, stop: new AbortController() };
+    const quit = () => now?.stop.abort();
+    signal?.addEventListener("abort", quit, { once: true });
+    try {
+      await goOn(more.pot, more.k, { signal: now.stop.signal, lane: "back" });
+    } catch (e) {
+      if (signal?.aborted || !e.stopped) throw e;
+    } finally {
+      signal?.removeEventListener("abort", quit);
+      now = null;
+    }
+    return true;
+  }
+  if (fresh.length >= AHEAD) return false;
   const pots = POTS.filter((x) => !d.plan.kind || x.kind === d.plan.kind);
   if (!pots.length) return false;
   for (let go = 0; go < 6; go++) {
@@ -114,7 +156,7 @@ export async function stockMulti(d, { signal } = {}) {
     const card = pick(deckWithout(pot.streets[k].cards));
     if (pot.live(k, path, card) !== undefined) continue;
     const turn = pot.streets[k].cards.length === 3;
-    const n = await solveStreet(pot, k, path, card, { signal, lane: "back", ms: turn ? 120000 : 30000 });
+    const n = await solveStreet(pot, k, path, card, { signal, lane: "back", spare: true, ms: turn ? 120000 : 30000 });
     if (turn) rough = pot.streets[n].settled ? 0 : rough + 1;
     if (pot.streets[n].settled) fresh.push({ pot, k: n, left: 3 });
     return true;
@@ -151,14 +193,17 @@ async function deal(d, opt = {}) {
     right.forEach((k, i) => (of[k] = (of[k] || 0) + w[i]));
     const j = draw(w.map((x, i) => x / Math.sqrt(of[right[i]] || 1)));
     if (live && --live.left <= 0) fresh.splice(fresh.indexOf(live), 1);
-    return decision(v, [...COMBOS[from[j][0]]].reverse(), { drill: d.id, hard: hard[j] });
+    const got = decision(v, [...COMBOS[from[j][0]]].reverse(), { drill: d.id, hard: hard[j] });
+    if (live) open.push({ d: got, pot, k: v.k });
+    return got;
   }
   throw new Error("No spot came up. Try again.");
 }
 
 /** A decision (model.js) from a place in a stored pot. */
-export function decision(v, cards, extra = {}) {
-  const x = v.at(combo(...cards));
+export function decision(at, cards, extra = {}) {
+  const v = at.priced();
+  const x = v?.at(combo(...cards));
   if (!x) throw new Error("This hand no longer comes this way in the stored solution.");
   const key = `mw|${v.from.id}|${v.key}`;
   const d = {
@@ -170,7 +215,7 @@ export function decision(v, cards, extra = {}) {
   return d;
 }
 /** What the shared screens ask a decision with several players for. */
-export const voice = (d, v, x) => ({ node: v, hand: x, why: (i) => why(d, i), hint: () => hint(d), facts: () => facts(d), panel: () => panel(d), exact: () => exactness(v), flips: () => null });
+export const voice = (d, v, x) => ({ node: v, hand: x, why: (i) => why(d, i), hint: () => hint(d), facts: () => facts(d), panel: () => panel(d), exact: () => exactness(v), flips: () => null, latest: () => latest(d) });
 
 export async function replayMulti(a, how = {}) {
   const [, id, place] = String(a.k).split("|");

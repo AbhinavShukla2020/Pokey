@@ -214,6 +214,7 @@ export class PotNode {
     this.street = this.board.length - 2;
     this.name = pot.names[x.p];
     this.gain = street.worst;
+    this.held = Math.max(street.worst, street.held || 0); // what answers are graded by: more work on this device counts only where that was checked
     this.found = street.found;
     this.ref = street.ref;
     this.solvedHere = !!street.live;
@@ -293,7 +294,17 @@ export class PotNode {
   }
   /** How much an action must lose, in bb, before the solution can be sure that it is worse: see `sure`. */
   margin(h, i) {
-    return this.doubt === null ? NEVER * this.start : margin(Math.max(this.gain, this.doubt / 2) * this.start, h.noise[i]);
+    return this.doubt === null ? NEVER * this.start : margin(Math.max(this.held, this.doubt / 2) * this.start, h.noise[i]);
+  }
+  /**
+   * This decision with values fit to grade by. While a turn gets better, Study may show it with quicker, rougher ones for a while
+   * (`draft` in multiway-solve.js); then this is the place in the solution before. Null when it was too rare there.
+   */
+  priced() {
+    const { full } = this.data;
+    if (!full) return this;
+    const pot = (this.data.before ??= Object.assign(Object.create(this.from), { streets: this.from.streets.map((s, k) => (k === this.k ? full : s)), cache: new Map() }));
+    return pot.node(this.k, this.path);
   }
   /** Players in when this street began: what a solve has to deal with. */
   get many() {
@@ -327,6 +338,10 @@ export const trusted = (found, cards) => (cards < 5 ? Math.max(found, UNSURE) : 
  * - Rivers: nearly exact, but with no floor a river 0.2% from the end marked 5.6% of answers wrongly by a longer solve.
  * - Turns and rivers solved on the device: `gain` is the measured figure for that much work, and always the larger one on turns.
  *   examples/crowdgrade.rs graded answers this way against long solves: at most 0.17% were marked wrongly.
+ *   With three times the work a turn is 6.8% from the end instead of 10%. It is NOT graded by yet: on six turns with 3 players, three of them
+ *   chosen beforehand with a limit of 0.05% (limped Tc6c3dAs, 3-bet Ah9s5cJd, raised 7d6s2hKc), at most 0.017% of all answers were marked wrongly against
+ *   40,000 rounds, and 68 to 79% of the losses over a tenth of the pot were found instead of 41 to 59%. But that check had more memory
+ *   for later streets than a browser has, so it is being repeated, and until then the first figure stays (`held`).
  */
 export const DOUBT = {
   stored: { 1: { 3: 0.2, 4: null }, 2: { 3: 0.05, 4: 0.072 }, 3: { 3: 0.04, 4: 0.04 } },

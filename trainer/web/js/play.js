@@ -72,7 +72,7 @@ function bestFive(cards) {
 }
 
 // `seen` hands have vp and pf counted; tables saved by older versions have hands without them.
-const freshStats = () => ({ hands: 0, won: 0, sq: 0, seen: 0, vp: 0, pf: 0, evLost: 0, graded: 0, mistakes: 0, ungraded: 0, by: {} });
+const freshStats = () => ({ hands: 0, won: 0, sq: 0, seen: 0, vp: 0, pf: 0, evLost: 0, graded: 0, mistakes: 0, ungraded: 0, by: {}, clean: 1 });
 function newTable(cfg) {
   return {
     cfg, no: 0, button: Math.floor(Math.random() * cfg.n), stats: freshStats(), run: [], sid: null, g: null,
@@ -96,7 +96,7 @@ function load() {
     // devices writing the same session would each wipe out what the other one added.
     const old = g && { ...g, notes, again: notes.length > 0, spots: [] };
     if (old?.over && !recent.length) recent = [{ no: d.no, g: old, net: inBB(old.h.result.net[old.hero]) }];
-    return { cfg: d.cfg, no: d.no, button: d.button, stats: { ...freshStats(), ...d.stats }, run: Array.isArray(d.run) ? d.run : [], sid: null, players: d.players, g: old };
+    return { cfg: d.cfg, no: d.no, button: d.button, stats: bot.cleaned({ ...freshStats(), clean: 0, ...d.stats }, store.all("sessions"), d.cfg), run: Array.isArray(d.run) ? d.run : [], sid: null, players: d.players, g: old };
   } catch {
     return null;
   }

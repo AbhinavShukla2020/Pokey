@@ -56,6 +56,26 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok(/today's session/i.test(await lead(p)), "then today's session leads");
   await p.context().close();
 
+  // The solved flops do not load: their spots are left out, the three before the flop are still asked.
+  p = await open("home");
+  await p.route(/lesson-spots\.json/, (r) => r.abort());
+  await p.evaluate(() => import("/js/setup.js").then((m) => m.choose("live12")));
+  await p.evaluate(() => {
+    const el = document.createElement("div");
+    el.id = "alone";
+    document.body.append(el);
+    return import("/js/check.js").then((m) => void m.startCheck(el, () => {}));
+  });
+  let asked = 0;
+  for (; asked < 9; asked++) {
+    await p.waitForFunction(() => document.querySelector("#alone .ck-end") || document.querySelector("#alone .act:not([data-seen])"));
+    if (await p.locator("#alone .ck-end").count()) break;
+    await p.waitForTimeout(350);
+    await p.evaluate(() => (document.querySelectorAll("#alone .act").forEach((x) => (x.dataset.seen = 1)), document.querySelector("#alone .act").click()));
+  }
+  ok(asked === 3 && (await kept(p, "check")).of === 3, `spots that do not load are left out alone, the others are asked (${asked})`);
+  await p.context().close();
+
   // Skipped.
   p = await open("home", { w: 360, h: 640 });
   await p.click("text=Not sure");

@@ -94,3 +94,13 @@ test("the check sets the first hands only until real answers are there", () => {
   const hands = (n) => [{ start: 1, hands: Array.from({ length: n }, () => ({ t: 1.8e12, k: "pf|f f f r2.5 f", d: "bb-defend", s: 0, c: C.parse("Kh7c"), b: [], p: "BB", a: 0, acts: ["f", "c", "r11"], f: [10, 80, 10], g: "blunder", l: null, pot: 4, n: "x" })) }];
   assert.equal(D.profile(hands(20)).level, 1, "answers win over the check");
 });
+
+test("the starting check always finds its spots, whatever was asked before", async () => {
+  const L = await load("lesson-spots.js");
+  let seed = 7;
+  const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  for (const s of K.SPOTS.filter((x) => x.from[0].line)) for (let i = 0; i < 150; i++) {
+    const kinds = Object.fromEntries(["f", "up", "c", "x"].map((k) => [k, Math.floor(rnd() * 3)]));
+    assert.ok(await L.nextQuestion(s.from, { kinds, rnd }), s.drill);
+  }
+});

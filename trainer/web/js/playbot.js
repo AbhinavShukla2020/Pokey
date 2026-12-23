@@ -5,7 +5,8 @@ import { weigh } from "./preflop-why.js";
 import { COMBOS, combo, classOf, names, parse, pretty } from "./cards.js";
 import { guessed } from "./engine.js";
 import { openingChart } from "./seats.js";
-import { GRADES, OPEN_LIMP, SEATS, STREETS, actSay, attempt, grade, potName, preflopDecision } from "./model.js";
+import { GRADES, OPEN_LIMP, SEATS, STREETS, actSay, attempt, counts, grade, potName, preflopDecision } from "./model.js";
+import { guessedIn } from "./guessed-answers.js";
 import { Pot } from "./multiway-lib.js";
 import { SLICE, bytes } from "./multiway-solve.js";
 import { act, alive, deal, inBB, legal, pot, publicLog, token } from "./dealer.js";
@@ -140,8 +141,36 @@ export function lifetime(sessions) {
   const all = sessions.map((s) => s.play).filter((p) => p?.hands > 0);
   if (!all.length) return null;
   // Older sessions did not keep their swings; 9 bb a hand is typical for no-limit.
-  const t = { hands: sum(all.map((p) => p.hands)), won: sum(all.map((p) => p.won || 0)), sq: sum(all.map((p) => p.sq ?? p.hands * 81)), evLost: sum(all.map((p) => p.evLost || 0)) };
+  const guess = guessedIn(sessions);
+  const lost = (s) => Math.max(0, (s.play.evLost || 0) - sum(judged(s).filter(guess).map((a) => a.l || 0)));
+  const t = { hands: sum(all.map((p) => p.hands)), won: sum(all.map((p) => p.won || 0)), sq: sum(all.map((p) => p.sq ?? p.hands * 81)), evLost: sum(sessions.filter((s) => s.play?.hands > 0).map(lost)) };
   return { ...t, ...luck(t) };
+}
+/** The answers of a session that went into its totals. */
+const judged = (s) => (s.hands || []).filter((a) => a?.d === "play" && GRADES[a.g] && counts(a.g));
+/**
+ * The totals of a table saved before the app knew which answers it had graded by a guess (guessed-answers.js), without those answers.
+ * They were added up as they came, so the table's own sessions are looked up again: the newest at such a table, as far back as
+ * its hands and graded decisions reach. Done once: `clean` is kept with the totals.
+ */
+export function cleaned(stats, sessions, cfg) {
+  if (stats.clean) return stats;
+  const guess = guessedIn(sessions);
+  const s = { ...stats, by: { ...stats.by }, clean: 1 };
+  let [hands, answers] = [stats.hands, stats.graded];
+  for (const x of sessions.filter((q) => q.play && q.play.n === cfg.n && q.play.kind === cfg.kind).sort((a, b) => (b.start || 0) - (a.start || 0))) {
+    const l = judged(x);
+    if ((hands -= x.play.hands || 0) < 0 || (answers -= l.length) < 0) break;
+    for (const a of l.filter(guess)) {
+      s.graded--;
+      s.ungraded++;
+      s.evLost = Math.max(0, Math.round((s.evLost - (a.l || 0)) * 1000) / 1000);
+      if (s.by[a.g] > 0) s.by[a.g]--;
+      if (GRADES[a.g].score < 50) s.mistakes = Math.max(0, s.mistakes - 1);
+    }
+  }
+  if (s.evLost < 0.005) s.evLost = 0;
+  return s;
 }
 
 /**

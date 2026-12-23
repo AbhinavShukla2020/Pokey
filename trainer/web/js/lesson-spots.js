@@ -289,7 +289,11 @@ export async function nextQuestion(prove, { used = new Set(), kinds = {}, rnd = 
     else if (src.ways) q = askCombos(rnd);
     else if (src.by) q = await askPair(src, rnd);
     else if (src.multi) q = await (await import("./multiway.js")).askMulti(src.multi, { used, rnd, want: ["f", "up", "c", "x"].sort((a, b) => (kinds[a] || 0) - (kinds[b] || 0) || rnd() - 0.5) });
-    else if (src.line !== undefined) q = await askPre(src, used, rnd, ["f", "up", "c", "x"].sort((a, b) => (kinds[a] || 0) - (kinds[b] || 0) || rnd() - 0.5)[0]);
+    else if (src.line !== undefined) {
+      // The answer asked least so far, unless its hands keep being doubtful (many calls from the big blind are): then any.
+      const want = ["f", "up", "c", "x"].sort((a, b) => (go < 10 ? (kinds[a] || 0) - (kinds[b] || 0) : 0) || rnd() - 0.5)[0];
+      q = await askPre(src, used, rnd, want);
+    }
     if (q && !used.has(q.id)) return q;
   }
   throw new Error("No question came up.");

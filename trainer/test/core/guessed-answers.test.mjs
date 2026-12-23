@@ -37,3 +37,22 @@ test("a limper who called the player's raise: their range was a guess as well", 
 test("only the bot table is meant", () => {
   assert.equal(kept([at("h7", "c f f f r4 f", [33, 33, 33], { d: "limpers" })]).length, 1);
 });
+test("the table's running totals leave the same answers out, once", async () => {
+  const { cleaned, lifetime } = await import("../../web/js/playbot.js");
+  const play = (o) => ({ n: 6, kind: "mix", hands: 10, won: 5, sq: 800, evLost: 0, ungraded: 0, ...o });
+  // Another table before this one, then two sessions of this table; the second holds a guess, its turn (4 bb) and an own mistake (1.5 bb).
+  const other = { start: 1, play: play({ evLost: 9 }), hands: [later("a1", 1, "UTG vs BB, raised pot", { l: 9 })] };
+  const one = { start: 2, play: play({ evLost: 2 }), hands: [later("b1", 1, "UTG vs BB, raised pot", { l: 2, g: "mistake" })] };
+  const two = { start: 3, play: play({ evLost: 5.5 }), hands: [at("c1", "c f f f r4 f", [33, 33, 33], { l: 0, g: "best" }), later("c1", 2, "UTG vs BB, raised pot", { l: 4, g: "blunder" }), later("c2", 2, "UTG vs BB, raised pot", { l: 1.5, g: "mistake" }), later("c1", 3, "UTG vs BB, raised pot", { l: 3, g: "unsure" })] };
+  const sessions = [two, other, one];
+  const was = JSON.stringify(sessions);
+  const stats = { hands: 20, won: 10, evLost: 7.5, graded: 4, mistakes: 3, ungraded: 1, by: { best: 1, mistake: 2, blunder: 1 } };
+  const now = cleaned(stats, sessions, { n: 6, kind: "mix" });
+  assert.deepEqual(now, { ...stats, evLost: 3.5, graded: 2, mistakes: 2, ungraded: 3, by: { best: 0, mistake: 2, blunder: 0 }, clean: 1 });
+  assert.equal(cleaned(now, sessions, { n: 6, kind: "mix" }), now, "not taken off twice");
+  assert.equal(lifetime(sessions).evLost, 12.5, "an answer the app was not sure of never went into the total");
+  assert.equal(JSON.stringify(sessions), was);
+  // A guess at another table is not taken off this one.
+  assert.equal(cleaned({ ...stats, hands: 10, graded: 1, evLost: 2 }, [{ ...one, start: 9 }, two], { n: 6, kind: "mix" }).evLost, 2);
+  assert.equal(cleaned(stats, sessions, { n: 4, kind: "mix" }).evLost, 7.5);
+});

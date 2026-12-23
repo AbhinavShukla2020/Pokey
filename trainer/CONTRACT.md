@@ -162,6 +162,13 @@ eight players, `multiMore` solves on for some time and says how far it is, `mult
 `multiStreet` the whole street in the form of a stored pot. One spot at a time shares the engine with `solve`. Grade an answer only when
 `settled` is true: that is the one place where the limit is kept (`crowd::SETTLED`). Multiway flops are refused; use the stored pots.
 
+**Going on after the first answer** (`goOn` in `js/multiway-solve.js`, `js/spare.js`): a settled turn with three or four players gets up to three times the
+work while nobody waits: in Study as long as the turn is open, in Practice (drills with three or more players) for the spot on the table, while its hand is
+played and the player thinks. The better street replaces the old one at twice and at three times the work. Everything else goes first, and only one
+solve runs at a time. An answer that was given keeps its grade: `d.multi.latest()` is called once, just before grading, and swaps in the best
+solution so far. The margin keeps the share of the pot of the first answer (`held`): the better figure has not been checked with a browser's memory yet. Study shows the first improvement with quicker values (`draft`), which never grade: `priced()` gives the place to grade by. On a computer Study goes on with a slow street until it is settled (`patient`). A phone rests half a minute after the last tap and
+gives a spot 20 s unless it says that it is plugged in, which only Chromium does. A street that something was solved on top of stays as it is.
+
 **Multiway decisions** (`multiway-lib.js`, `multiway.js`): a Decision with `multi` comes from a stored pot with three or more
 players. It has no `view` and `eq` is null. `limits` gives, per action, the bb by which its value can be off; `grade` never calls a
 smaller loss wrong. `multi` answers what screens ask: `why(i)`, `hint()`, `facts()`, `exact()`, `panel()` (all ranges), `flips()`.
@@ -279,7 +286,7 @@ without Claude), `lines(chat)` (memory for the first message), `after(chat)`, `c
   card keeps its data. Estimates are never graded. `openPlayed(hand)` starts it from anywhere, `savedHands()` lists what there is.
 * `js/tutor-walk.js`: `[[walk hand="x" n="1"]]`, a whole hand decided street by street, played by `fullHand()` in `drills.js`. The app does all of it.
   After a clear mistake, or a play the solver almost never makes, the hand goes on with the solver's play and says so. Answers are stored
-  as a session with `mode: "quiz", topic: "walk"`. The steps are kept with the chat, the hand itself only while the page is open.
+  as a session with `mode: "quiz", topic: "walk"`. The steps are kept with the chat. After a reload the hand is solved again from the last one of them and goes on.
 * `js/tutor-lesson.js`: `lessonOf(answers)`, a lesson from the idea that cost most in the latest 200 answers.
 * Every answer may end in a line `Follow-ups: a | b`; `followUps()` in `tutor-marks.js` takes it off and `Chat` keeps it as `next`.
 * Optional fields of a stored turn: `next` (questions to offer), `cut` (broken off), `loose` (figures the app did not find in the facts or lookups,

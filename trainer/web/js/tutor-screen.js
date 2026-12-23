@@ -5,6 +5,7 @@
 //   show(el, {topics: true})   the front with All topics open
 //   show(el, {hand | id | ctx, ask})   open a hand, a stored chat or a context; `ask` is sent at once
 import { PLAYED, openWalk } from "./tutor-played.js";
+import { cutWalk } from "./tutor-walk.js";
 import { h, fill, ago } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
@@ -126,9 +127,10 @@ export function show(el, opt = {}) {
     const mine = m ? line("Talk about your costliest mistake", mistakeText(m).split(":")[0], () => stage.querySelector(".tf-dock .btn.main").click(), "tf-phone") : line("Tap in a hand you played", "The solver works through every decision in it", () => openBuilder(null, bring), "tf-phone");
     const walk = line("Walk through a whole hand", "You decide on every street, the solver answers", () => import("./tutor-walk.js").then((x) => x.startWalk()));
     const own = line("Go through a hand you played", "Your decisions, the solver's beside them", () => c.send(PLAYED));
-    // A walk through an own hand that was cut off, by a reload or another screen, goes on at its decision.
-    const cut = openWalk();
-    const back = cut && line("Go on with your hand", `${cut.title}, decision ${cut.at}`, () => resume(cut.id).then(() => (last = panel.chat)));
+    // A walk that was cut off, through an own hand or one against the solver, by a reload or another screen, goes on at its decision.
+    const [mineCut, whole] = [openWalk(), cutWalk()];
+    const cut = whole && !(mineCut?.when > whole.when) ? whole : mineCut;
+    const back = cut && line("Go on with your hand", cut === mineCut ? `${cut.title}, decision ${cut.at}` : `A whole hand against the solver, step ${cut.n}`, () => resume(cut.id).then(() => (last = panel.chat)));
     const fits = h("ul.tf-asks", back, mine, asks[0] || quiz, walk, asks[1]);
     const { lesson, planned } = nextLesson();
     const next = !planned && lesson; // the plan already names its own lesson

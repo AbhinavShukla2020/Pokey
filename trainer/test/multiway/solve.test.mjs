@@ -90,6 +90,17 @@ test("a turn that was cut short says so, is not graded, and goes on when asked",
   await assert.rejects(S.placeAt(new L.Pot(pot.data.buffer), v.key, { ms: 300 }), new RegExp(S.ROUGH));
 });
 
+test("a computer goes on after its time until the turn is settled, but not while the page is out of sight", async () => {
+  const pot = new L.Pot((await L.openPot(ix.find((x) => x.live === 3).id)).data.buffer);
+  const { path } = ends(pot, 0);
+  let n = 0;
+  let still = 0;
+  const run = S.solveStreet(pot, 0, path, free(pot, 0), { ms: 500, patient: true, onProgress: () => ++n === 4 && ((document.hidden = true), setTimeout(() => ((still = n), (document.hidden = false)), 2000)) });
+  const k = await run;
+  assert.ok(pot.streets[k].settled);
+  assert.equal(still, 4, "nothing was solved for a page nobody sees");
+});
+
 test("a solve can be given up", async () => {
   const pot = new L.Pot((await L.openPot(ix.find((x) => x.live === 3).id)).data.buffer);
   const { path } = ends(pot, 0);
@@ -110,4 +121,113 @@ test("practice deals from what it solved ahead", async () => {
     assert.ok(x.multi.node.settled && x.street > 1);
   }
   assert.ok(live > 0 && live <= 3, `${live} deals from one street`);
+});
+
+/* ---------- going on after the first answer ---------- */
+
+const turnPot = async (many = 3) => {
+  const pot = new L.Pot((await L.openPot(ix.find((x) => x.live === many && x.kind !== "limped pot").id)).data.buffer);
+  const { path } = ends(pot, 0);
+  const card = free(pot, 0);
+  return { pot, path, card, k: await S.solveStreet(pot, 0, path, card, { ms: 240000 }) };
+};
+let one; // a settled turn, used by the tests below one after another
+
+test("a settled turn is gone on with, up to three times the work; the better figure counts for three players once all of it is done", async () => {
+  one = await turnPot();
+  const { pot, k } = one;
+  const v = pot.node(k);
+  assert.ok(v.settled && S.canGoOn(pot, k));
+  const c = [...v.hands.keys()].find((c) => MW.sound(v, v.at(c)));
+  const [open, answered] = [MW.decision(v, C.COMBOS[c]), MW.decision(v, C.COMBOS[c])];
+  const before = JSON.stringify([answered.freq, answered.ev, answered.limits]);
+  const at = [];
+  const helds = [];
+  assert.equal(await S.goOn(pot, k, { onProgress: (x) => at.push(x), onBetter: () => (at.push("better"), helds.push(pot.node(k).held)) }), true);
+  assert.equal(at.filter((x) => x === "better").length, 2);
+  assert.ok(at.at(-2) >= S.FURTHER || at.at(-1) >= S.FURTHER);
+  const w = pot.node(k);
+  assert.ok(w.data !== v.data && w.data.times >= S.FURTHER && w.gain < 0.7 * v.gain, `${v.iters} to ${w.iters} rounds, ${v.gain} to ${w.gain}`); // the first answer runs over by part of a slice
+  assert.deepEqual(helds, [v.gain, v.gain], "the first figure stays");
+  assert.equal(S.canGoOn(pot, k), false);
+  assert.equal(await S.goOn(pot, k), false, "not a second time");
+  // A grade stays, an open question takes the better solution.
+  assert.equal(JSON.stringify([answered.freq, answered.ev, answered.limits]), before);
+  open.multi.latest();
+  assert.equal(open.multi.node, pot.node(k));
+  assert.deepEqual(open.freq, w.at(c).freq);
+});
+
+test("a better solution gives way: to a stop, to another solve, and to a street solved on top of it", async () => {
+  const { pot, path } = one;
+  const card = C.deckWithout(pot.streets[0].cards).filter((c) => !pot.streets.some((s) => s.cards.includes(c)))[3];
+  const k = await S.solveStreet(pot, 0, path, card, { ms: 240000 });
+  const first = pot.streets[k];
+  const stop = new AbortController();
+  let t = 0;
+  const run = S.goOn(pot, k, { signal: stop.signal, onProgress: (x) => x > 1.1 && !t && ((t = performance.now()), stop.abort()) });
+  await assert.rejects(run, { stopped: true });
+  assert.equal(pot.streets[k], first, "nothing was replaced");
+  // Somebody waits for a river: it does not stand in line behind the turn.
+  const again = S.goOn(pot, k, { onProgress: () => (t = performance.now()) });
+  again.catch(() => {});
+  await new Promise((r) => setTimeout(r, 1500));
+  const e = ends(pot, k);
+  const river = await S.solveStreet(pot, k, e.path, free(pot, k));
+  assert.ok(pot.streets[river].settled);
+  await assert.rejects(again, { stopped: true });
+  assert.equal(S.canGoOn(pot, k), false, "its ranges are in use");
+});
+
+test("values shown early are as rough as the first ones, and no answer is graded by them", async () => {
+  const { pot, path } = one;
+  const card = C.deckWithout(pot.streets[0].cards).filter((c) => !pot.streets.some((s) => s.cards.includes(c)))[7];
+  const k = await S.solveStreet(pot, 0, path, card, { ms: 240000 });
+  const v = pot.node(k);
+  const c = [...v.hands.keys()].find((c) => MW.sound(v, v.at(c)));
+  const stop = new AbortController();
+  let seen;
+  await assert.rejects(S.goOn(pot, k, { draft: true, signal: stop.signal, onBetter: () => ((seen = pot.node(k)), stop.abort()) }), { stopped: true });
+  assert.ok(seen.data !== v.data && seen.iters > 1.9 * v.iters && seen.data.full === v.data);
+  const d = MW.decision(seen, C.COMBOS[c]);
+  assert.deepEqual([d.ev, d.freq], [v.at(c).ev, v.at(c).freq]);
+  assert.equal(d.key.split("|")[2], v.key);
+  // Coming back finishes it, with values that count again.
+  assert.equal(await S.goOn(pot, k, { draft: true }), true);
+  const w = pot.node(k);
+  assert.ok(!w.data.full && w.data.times >= S.FURTHER);
+  assert.deepEqual(MW.decision(w, C.COMBOS[c]).ev, w.at(c).ev);
+});
+
+test("practice goes on with the turn on the table, and stops when it is answered", async () => {
+  const late = D.drill("mw-late");
+  // Rooms for turns only, so that the first thing solved is one. What the tests above left ready is used up first.
+  const turns = { ...late, plan: { street: [2] } };
+  const feed = new AbortController();
+  let d;
+  for (let i = 0; i < 6 && !d; i++) {
+    await D.stock(turns, { signal: feed.signal });
+    for (let j = 0; j < 12 && !d; j++) {
+      const x = await late.make({});
+      if (x.key.includes("~") && x.street === 2 && S.canGoOn(x.multi.node.from, x.multi.node.k)) d = x;
+    }
+  }
+  assert.ok(d, "a turn solved here is dealt");
+  const { from, k, iters } = d.multi.node;
+  // Whatever goes first, the turn on the table gets better before long.
+  for (let i = 0; i < 6 && !(from.streets[k].times > 1); i++) assert.equal(await D.stock(turns, { signal: feed.signal }), true);
+  assert.ok(from.streets[k].times > 1 && d.multi.node.iters === iters, "the spot itself waits for its answer");
+  d.multi.latest();
+  assert.ok(d.multi.node.iters > iters);
+  const was = d.multi.node;
+  d.multi.latest();
+  assert.equal(d.multi.node, was);
+  // Leaving ends it at once.
+  const more = D.stock(turns, { signal: feed.signal });
+  more.catch(() => {});
+  await new Promise((r) => setTimeout(r, 700));
+  const t = performance.now();
+  feed.abort();
+  await more.catch(() => {});
+  assert.ok(performance.now() - t < 5000, `stopped after ${performance.now() - t} ms`);
 });

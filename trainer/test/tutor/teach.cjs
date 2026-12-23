@@ -105,6 +105,44 @@ const DATA = { "pokey:sessions:r1": run };
       await p.locator(".tm-steps-table").waitFor();
       assert.equal(await p.locator(".tm-card.is-walk").count(), n + 2, "a stored hand draws again");
     });
+    if (/^(small|desk-light)$/.test(tag)) await test(`walk left by a reload ${tag}`, { size, dark, data: DATA, at: "#tutor" }, async (p) => {
+      const cards = () => p.locator(".tm-card.is-walk");
+      const mine = () => cards().last().locator(".card").evaluateAll((l) => l.slice(0, 2).map((x) => x.getAttribute("aria-label") || x.textContent));
+      const back = p.locator(".tf-ask", { hasText: "Go on with your hand" });
+      await p.locator(".tf-ask", { hasText: "Walk through a whole hand" }).click();
+      await cards().locator(".act").first().waitFor({ timeout: 60000 });
+      const held = await mine();
+      let steps = 0;
+      for (; steps < 12; steps++) {
+        // Left at an open step the first time, at an answered one the second time, and so on.
+        if (steps % 2) await step(p, 1);
+        const acts = steps % 2 ? 0 : await cards().last().locator(".act").count();
+        await p.waitForTimeout(700);
+        await p.reload();
+        await p.waitForSelector(".tfront");
+        assert.match(await back.innerText(), new RegExp(`step ${steps + 1}$`));
+        if (steps < 2) await p.shot(`walk-back${steps + 1}-front-${tag}`);
+        await back.click();
+        if (steps % 2 === 0) {
+          await cards().last().locator(".act").first().waitFor({ timeout: 90000 });
+          assert.equal(await cards().last().locator(".act").count(), acts, "the same choices");
+          await step(p, 1);
+        }
+        assert.equal(await cards().count(), steps + 1);
+        assert.deepEqual(await mine(), held, "the same cards");
+        if (steps < 2) await p.waitForTimeout(250), await p.shot(`walk-back${steps + 1}-${tag}`);
+        await cards().last().locator(".btn.main", { hasText: "Go on" }).click();
+        await p.waitForFunction((k) => { const l = document.querySelectorAll(".tm-card.is-walk"); return l.length === k && l[k - 1].querySelector(".act, .tm-steps-table"); }, steps + 2, { timeout: 90000 });
+        if (await p.locator(".tm-steps-table").count()) break;
+      }
+      assert.equal(await p.locator(".tm-steps-table tbody tr").count(), steps + 1, "every decision is in the table at the end");
+      const kept = await p.evaluate(() => import("/js/store.js").then((s) => s.all("sessions").filter((x) => x.mode === "quiz").flatMap((x) => x.hands).filter((x) => x.d === "full-hand" || x.x?.walk).length));
+      assert.ok(kept <= steps + 1, "nothing is counted twice");
+      await p.waitForTimeout(700);
+      await p.reload();
+      await p.waitForSelector(".tfront");
+      assert.equal(await back.count(), 0, "a hand that is over is not offered");
+    });
     await test(`choices ${tag}`, { size, dark, at: "#home", data: { "pokey:meta:settings": { coach: "all" } } }, async (p) => {
       await p.evaluate(() => import("/js/app.js").then((m) => m.go("practice", { drill: "cbet-ip" })));
       await p.locator(".act").first().waitFor({ timeout: 60000 });

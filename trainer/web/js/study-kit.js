@@ -372,7 +372,7 @@ export function progressPanel(title, note, onStop) {
     path.setAttribute("points", seen.map((q) => at(q).map((v) => v.toFixed(1)).join()).join(" "));
     const [x, y] = at(p);
     for (const [k, v] of [["cx", x], ["cy", y], ["visibility", "visible"]]) dot.setAttribute(k, v);
-    if (s !== said) text.textContent = `${(said = s)} s so far. It stops at the goal, or when its time is up.`;
+    if (s !== said) text.textContent = `${(said = s)} s so far. It stops at the goal${p.patient ? "" : ", or when its time is up"}.`;
   };
   return el;
 }

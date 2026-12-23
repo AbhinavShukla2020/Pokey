@@ -1,4 +1,4 @@
-//! `crowdgain RANGES BOARD PLAYERS ITERS,ITERS.. [HUNT]`: how much one player can still win against a live multiway solve after so many
+//! `crowdgain RANGES(limped, raised or 3bet) BOARD PLAYERS ITERS,ITERS.. [HUNT]`: how much one player can still win against a live multiway solve after so many
 //! rounds, by training that player against the others' fixed play (`Multi::gain`). On rivers that is exact but for the search itself, on turns
 //! it agreed with `bot/exact` to 0.2% of the pot for three players. This is where `crowd::left` for four to eight players comes from.
 
@@ -12,14 +12,21 @@ const BB: &str = "22-66,A2s-A7s,K2s-K9s,Q2s-QTs,J2s-JTs,T2s+,92s+,82s+,72s+,62s+
 const CALL: &str = "22-JJ,A5s-AQs,K9s+,Q9s+,J9s+,T9s,98s,87s,76s,65s,AJo-AQo,KQo";
 const OPEN: &str = "22+,A2s+,K8s+,Q9s+,J9s+,T8s+,98s,87s,76s,65s,ATo+,KJo+,QJo";
 
+/// A 3-bet from the small blind that a player behind and the first raiser call, 11 bb each.
+const THREE: [&str; 3] = ["TT+,A2s-A5s,AJs+,KJs+,QJs,JTs,T9s,AQo+", "99-JJ,AJs-AQs,KQs,QJs,JTs,AQo", "66-QQ,A5s,ATs-AQs,KTs+,QTs+,JTs,T9s,98s,87s,AQo,KQo"];
+
 pub fn spot(kind: &str, board: &[Card], n: usize) -> (State, Vec<Range>) {
     let limped = kind == "limped";
     let mut s = State::new(&vec![10000; n]);
     if !limped {
-        s.apply(Action::RaiseTo(250));
+        s.apply(Action::RaiseTo(if kind == "3bet" { 1100 } else { 250 }));
     }
     while s.street < board.len() as u8 - 2 {
         s.apply(Action::Call);
+    }
+    if kind == "3bet" {
+        assert!(n == 3);
+        return (s, THREE.map(|r| parse_range(r).unwrap()).to_vec());
     }
     let of = |p| match (limped, p) { (true, 0) => SB, (true, 1) => BB, (true, _) => LIMP, (_, 2) => OPEN, _ => CALL };
     (s, (0..n).map(|p| parse_range(of(p)).unwrap()).collect())
