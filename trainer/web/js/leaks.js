@@ -10,6 +10,7 @@ import { GRADES, STREETS, counts, readAct, readPreKey } from "./model.js";
 import { moods, patterns } from "./patterns.js";
 import { crowd, crowdFacts, isCrowd } from "./crowd.js";
 import { overcome } from "./retest.js";
+import { guessedIn } from "./guessed-answers.js";
 
 /** Only the latest answers in each group count, so a leak that has been fixed goes away. */
 const RECENT = 150;
@@ -24,14 +25,17 @@ const kindOf = (t) => (t === "f" ? "fold" : t === "x" ? "check" : t === "c" ? "c
 const pc = (x) => Math.round(x * 100) + "%";
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
-/** Every answer from all sessions in the order given, with a few derived fields. Those the app itself was not sure of stay out, unless `all`. */
+/** Every answer from all sessions in the order given, with a few derived fields. Those the app itself was not sure of stay out, unless `all`,
+ * and so do those it once graded by no answer (guessed-answers.js): they are marked `guess` then. */
 export function flatten(sessions, { all = false } = {}) {
   const out = [];
+  const guess = guessedIn(sessions);
   for (const s of sessions || []) for (const a of s.hands || []) {
     if (!GRADES[a.g] || !Array.isArray(a.acts) || !a.acts[a.a] || !Array.isArray(a.f)) continue;
-    if (!all && !counts(a.g)) continue;
+    const bare = guess(a);
+    if (!all && (bare || !counts(a.g))) continue;
     const acts = a.acts.map(readAct);
-    out.push({ ...a, s: a.s || 0, t: a.t || s.start || 0, d: a.d || s.drill || "other", x: acts, kind: kindOf(acts[a.a].t), score: GRADES[a.g].score, lost: 1 - GRADES[a.g].score / 100 });
+    out.push({ ...a, s: a.s || 0, t: a.t || s.start || 0, d: a.d || s.drill || "other", x: acts, kind: kindOf(acts[a.a].t), score: GRADES[a.g].score, lost: 1 - GRADES[a.g].score / 100, ...(bare && { guess: true }) });
   }
   return out.sort((p, q) => p.t - q.t);
 }

@@ -350,3 +350,45 @@ test("bots beat a caller and a random player", async () => {
     assert.ok(m.bb100 > 2 * m.error, `${foe}: ${m.bb100} +- ${m.error}`);
   }
 });
+
+/** What a balanced bot does with these cards at the end of a line before the flop: {act: share}. */
+function plan(line, hand, kind = "balanced") {
+  const h = deal(Array(6).fill(10000), {});
+  for (const t of line.split(" ")) act(h, /^r/.test(t) ? { to: Math.min(10000, parseFloat(t.slice(1)) * 100) } : t);
+  const seat = legal(h).seat;
+  const v = call({ op: "table", do: "decide", hand: `u-${line}`, seed: 5, stacks: Array(6).fill(100), log: publicLog(h), seat, cards: hand, kind, ms: 5 });
+  const of = (t) => v.mix.filter((x) => x[0][0] === t).reduce((n, x) => n + x[1], 0);
+  return { from: v.from, act: v.act, f: of("f"), c: of("c"), r: of("r"), to: v.mix.filter((x) => x[0][0] === "r").map((x) => parseFloat(x[0].slice(1))) };
+}
+const UNTRAINED = ["c f f f r4 f", "f f c r4 f f", "f c f r4 f f", "c c f f r6 f", "c f f r5 r15 f", "c f f r4 f f r14", "f f c f r4.5 f r14", "f f c r3.5 f f r100", "c f f r4 f f r14 r35", "c f f r12", "r100"];
+test("where nobody trained, a bot never folds a big pair or ace-king, and never raises or calls with nothing", () => {
+  for (const line of UNTRAINED) {
+    for (const hand of ["AsAh", "KsKh", "QsQh", "AsKs", "AsKh"]) {
+      const p = plan(line, hand);
+      assert.notEqual(p.from, "blueprint", `${line} was not trained`);
+      assert.ok(p.f < 0.001 && p.act !== "f", `${hand} after ${line}: folds ${p.f}`);
+    }
+    for (const hand of ["7s2h", "Ts2h", "8s3h", "6s2h"]) {
+      const p = plan(line, hand);
+      assert.ok(p.r < 0.03 && p.f > 0.9 && p.act === "f", `${hand} after ${line}: raises ${p.r}, folds ${p.f}`);
+    }
+  }
+});
+test("there it plays as after the nearest trained line, with a raise as many times the bet", () => {
+  const near = plan("f f f f c r4", "8s8h");
+  const p = plan("c f f f r4 f", "8s8h");
+  assert.equal(p.from, "akin");
+  assert.deepEqual([p.f, p.c, p.r], [near.f, near.c, near.r]);
+  const up = plan("c f f f r5 f", "AsAh");
+  assert.ok(up.to.some((x) => x >= 15 && x <= 25), `a raise to 5 is raised to ${up.to}`);
+});
+test("aces are not folded before the flop anywhere, and a trained line is played as trained", () => {
+  assert.ok(plan("r2.5 r8 r20 r48", "AsAh").f === 0);
+  for (const [line, hand] of [["f f f", "Ks9h"], ["f f f r2.5 f", "7s6s"], ["f f f r2.5 f r10", "AsQh"]]) {
+    const p = plan(line, hand);
+    assert.equal(p.from, "blueprint");
+    const pf = call({ op: "preflop", line: line.split(" "), players: 6, stack: 100 });
+    const q = pf.grid[classOf(...parse(hand))];
+    pf.acts.forEach((a, i) => assert.ok(a.t === "r" || Math.abs(q[i] - p[a.t]) < 0.002, `${line} ${hand}`));
+  }
+});
