@@ -44,6 +44,8 @@ pub enum Part {
 
 pub struct Config {
     pub minutes: f32,
+    /// Stop after this many deals instead, however long they take on a busy machine.
+    pub deals: Option<usize>,
     pub rake: Rake,
     pub threads: usize,
     pub seed: u64,
@@ -619,7 +621,7 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
     let mut deals = 0usize;
     let mut e = 0;
     let mut spent = 0.0;
-    while spent < total {
+    while cfg.deals.map_or(spent < total, |n| deals < n) {
         e += 1;
         let te = Instant::now();
         (0..cfg.threads * 8).into_par_iter().for_each(|j| {
@@ -662,7 +664,7 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
         }
         fade(&st, e, cfg.part.is_some());
         if e <= 6 {
-            let want = per as f32 / dt * total / epochs as f32;
+            let want = cfg.deals.map_or(per as f32 / dt * total / epochs as f32, |n| (n / epochs) as f32);
             per = (per * 4).min(want as usize).max(5_000);
         }
     }
