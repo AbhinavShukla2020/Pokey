@@ -13,6 +13,7 @@
 # run them one after another and nothing heavy beside them. `trainer/HANDOFF.md` says how long each takes.
 #   NEXT=file      the freshly trained strategy (the newest bot/data/cache/night*.bp, else blueprint-next.bin)
 #   MINUTES=120    stop `flops` or `multi` after about that long     ONLY=btn-bb,co-bb   just these matchups
+#   STEPS=1,3      `flops`: just these steps of library.json, as `plan` numbers them
 #   THREADS=4      use fewer threads                               FORCE=1   run although a training is under way
 #   MAX_MB=40      `flops` stops once the flops take that much room
 #   SAMPLE=1       `flops`, `multi`: a small part of it, to try a plan. For `flops` one flop of every matchup, in a folder of its own
@@ -72,7 +73,7 @@ for job in "$@"; do
       # In the order of the steps in library.json. Every flop is kept as soon as it is done, and solved ones are skipped, unless the
       # ranges or bet sizes have changed since. To see how far it is from another window: trainer/jobs.sh plan
       [ -z "$SAMPLE" ] || { mkdir -p "$STORE/sample-flops"; FLOPS="$STORE/sample-flops"; }
-      awake nice -n 15 "$STORE/native/release/library" "$PREFLOP" "$FLOPS" --max-mb "${MAX_MB:-40}" ${SAMPLE:+--sample} ${MINUTES:+--minutes "$MINUTES"} ${ONLY:+--only "$ONLY"}
+      awake nice -n 15 "$STORE/native/release/library" "$PREFLOP" "$FLOPS" --max-mb "${MAX_MB:-40}" ${STEPS:+--steps "$STEPS"} ${SAMPLE:+--sample} ${MINUTES:+--minutes "$MINUTES"} ${ONLY:+--only "$ONLY"}
       if [ -n "$SAMPLE" ]; then echo "The sample is in $FLOPS; the app's own flops are as they were."
       else node "$R/trainer/index.mjs" --aside "$STORE/old-flops"; fi ;;
     index) node "$R/trainer/index.mjs" --aside "$STORE/old-flops" ;;

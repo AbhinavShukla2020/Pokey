@@ -1,4 +1,4 @@
-//! `library PREFLOP.bin OUT_DIR [--plan] [--minutes N] [--only id,id] [--target 0.0025] [--max-gb 6] [--cap 20] [--max-mb 40] [--sample]`
+//! `library PREFLOP.bin OUT_DIR [--plan] [--minutes N] [--only id,id] [--steps 1,3] [--target 0.0025] [--max-gb 6] [--cap 20] [--max-mb 40] [--sample]`
 //!
 //! Solves the flops of `trainer/library.json` exactly, down to the last river, and stores every flop decision for the
 //! trainer. The app solves turns and rivers when they come, from the ranges a flop line ends with. For the first flops
@@ -10,6 +10,7 @@
 //!   command brings everything up to date after the strategy before the flop has changed.
 //! * A flop is written under another name and renamed when complete, so a half-written one is never seen.
 //! * `--plan` solves nothing: it prints each matchup's line, ranges, memory, how often it comes up, and what is left to do.
+//! * `--only` keeps to the matchups named, `--steps` to the steps of those numbers.
 //! * `--minutes` stops starting new flops after that time. `--cap` is the most minutes one flop may take.
 //! * `--max-mb` stops once the plan's flops take that much room. `--sample` solves only the first flop of every matchup.
 //! * RAYON_NUM_THREADS sets the number of threads.
@@ -365,15 +366,16 @@ fn main() {
     let opt = |k: &str| a.iter().position(|x| x == k).map(|i| a.get(i + 1).unwrap_or_else(|| panic!("{k} needs a value")).clone());
     let num = |k: &str, or: f32| opt(k).map_or(or, |x| x.parse().unwrap_or_else(|_| panic!("{k} needs a number")));
     let (Some(preflop), Some(dir)) = (a.first(), a.get(1).map(Path::new)) else {
-        eprintln!("library PREFLOP.bin OUT_DIR [--plan] [--minutes N] [--only id,id] [--target 0.0025] [--max-gb 6] [--cap 20] [--max-mb 40] [--sample]");
+        eprintln!("library PREFLOP.bin OUT_DIR [--plan] [--minutes N] [--only id,id] [--steps 1,3] [--target 0.0025] [--max-gb 6] [--cap 20] [--max-mb 40] [--sample]");
         std::process::exit(1);
     };
     for x in a[2..].iter().filter(|x| x.starts_with("--")) {
-        assert!(["--plan", "--minutes", "--only", "--target", "--max-gb", "--cap", "--sample", "--max-mb"].contains(&x.as_str()), "unknown option {x}");
+        assert!(["--plan", "--minutes", "--only", "--steps", "--target", "--max-gb", "--cap", "--sample", "--max-mb"].contains(&x.as_str()), "unknown option {x}");
     }
     let (minutes, target, cap, max_gb) = (num("--minutes", 1e6), num("--target", 0.0025), num("--cap", 20.0), num("--max-gb", 6.0));
     let max_mb = num("--max-mb", 1e6);
     let only = opt("--only");
+    let steps: Option<Vec<usize>> = opt("--steps").map(|x| x.split(',').map(|y| y.parse().expect("--steps needs numbers")).collect());
     std::fs::create_dir_all(dir).unwrap();
     let plan: Value = serde_json::from_str(PLAN).unwrap();
     let mut e = Engine::default();
@@ -416,6 +418,9 @@ fn main() {
     let mut whats: Vec<&str> = vec![];
     for st in plan["steps"].as_array().unwrap() {
         whats.push(st["what"].as_str().unwrap_or(""));
+        if steps.as_ref().is_some_and(|s| !s.contains(&whats.len())) {
+            continue;
+        }
         let n = if a.iter().any(|x| x == "--sample") { 1 } else { st["flops"].as_u64().unwrap() as usize };
         for (k, flop) in flops.iter().enumerate().take(n) {
             for id in st["matches"].as_array().unwrap().iter().map(|x| x.as_str().unwrap()) {
