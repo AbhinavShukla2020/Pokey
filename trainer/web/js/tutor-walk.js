@@ -145,7 +145,7 @@ function endCard(e) {
   return h("figure.tv.tm-card.is-walk",
     h("div.tv-head", h("div.tv-names", h("b.tv-title", "The whole hand"), h("span.tv-sub", outcome(e)))),
     h("div.tm-hand", h("div", h("small", "You"), cardRow(e.mine, { small: true })), e.villain && h("div", h("small", e.seat), cardRow(e.villain, { small: true })), e.board.length > 0 && h("div", h("small", "Board"), cardRow(e.board, { small: true }))),
-    h("table.tm-diff.tm-steps-table", h("thead", h("tr", h("td"), ["You", "Solver, mostly", "Cost"].map((t) => h("th", { scope: "col" }, t)))),
+    h("table.tm-diff.tm-steps-table", h("thead", h("tr", h("td"), ["You", "Solver, mostly", "Result"].map((t) => h("th", { scope: "col" }, t)))),
       h("tbody", e.rows.map((r) => h("tr", h("th", { scope: "row" }, r.street), h("td", r.did), h("td", r.best), h("td", { class: "num" }, !counts(r.grade) ? "in doubt" : r.loss === null || r.loss === undefined ? low(GRADES[r.grade].label) : r.loss < 0.005 ? "0" : `${Number(r.loss).toFixed(2)} bb`))))),
     e.tip && h("div.tm-why", h("p", h("b", e.slip ? `Keep from the ${e.slip}: ` : "Remember: "), String(e.tip))),
     h("p.tm-exact", "Who won says nothing about how well you played: each decision is judged by what you could know then."));
@@ -157,7 +157,7 @@ export async function walkCard(a, ctx, env) {
   const box = h("div");
   const at = () => env.memo() || {};
   const mine = () => (chat.walk?.id === a.hand ? chat.walk : null);
-  const isNow = () => mine() && String(mine().n) === String(a.n);
+  const isNow = () => !!mine() && String(mine().n) === String(a.n);
   const title = (q) => `Step ${a.n}: ${STREETS[q.s].toLowerCase()}`;
 
   const told = () => {
@@ -178,6 +178,7 @@ export async function walkCard(a, ctx, env) {
     const s = { d, q, a: i, tip: "" };
     w.steps.push(s);
     w.answered = true;
+    w.redraw = told; // without its button, once the next step is there
     let went;
     if (w.now.pre) went = w.pre.shift().go;
     else {
@@ -202,6 +203,7 @@ export async function walkCard(a, ctx, env) {
   const begin = async () => {
     const w = mine();
     chat.upTo = null;
+    w.redraw?.();
     fill(box, h("figure.tv.tm-card.is-walk", h("div.tv-head", { role: "status" }, h("div.tv-names", h("b.tv-title", +a.n === 1 ? "Dealing a hand" : "The hand goes on"), h("span.tv-sub", "A turn or river is solved first, which can take some seconds"))), h("div.tv-hole", { style: { height: "150px" } })));
     try {
       const s = await step(w);

@@ -242,9 +242,10 @@ export class Chat {
   }
 
   /** Ask a question. `note` adds an instruction the player does not see. */
-  async send(text, { note, effort = "high", lookups = true, lead } = {}) {
+  async send(text, { note, effort = "high", lookups = true, lead, app } = {}) {
     if (this.live || !text.trim()) return;
     this.gone = false; // asking on makes it a chat again
+    if (!app) this.upTo = null, this.fresh = true; // a new question of the player's brings the view along; the app speaking up about a card (app) does not
     this.turns.push({ role: "user", text: text.trim().slice(0, 4000), ...(lead && { lead: true }), ...(this.aside && { aside: this.aside }) }); // lead: asked by the app; aside: what happened on the page since
     this.aside = null;
     const own = !note && more.reply(this.turns.at(-1).text, this);
@@ -547,6 +548,7 @@ function build() {
     unwatch = c.watch(() => {
       if (c.error?.off) off = c.error.message;
       if (view === "list") return;
+      if (c.fresh) stick = true, c.fresh = false;
       const now = !!c.live;
       if (now && live) return live.update(), requestAnimationFrame(() => down());
       const at = log.scrollTop;

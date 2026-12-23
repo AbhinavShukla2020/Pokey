@@ -35,8 +35,9 @@ exports.fakeClaude = (opt) => {
     }
     const tried = /try: (\[\[.*?\]\])/.exec(q)?.[1];
     if (tried && has("check_visual")) await use("check_visual", { marker: tried });
-    const exact = /draw: ([^]*)$/.exec(q)?.[1];
+    const exact = window.nextAnswer || /draw: ([^]*)$/.exec(q)?.[1]; // window.nextAnswer: what no question holds
     if (exact) {
+      window.nextAnswer = null;
       await say(exact);
       return { text, truncated: false, modelApplied: o.model };
     }

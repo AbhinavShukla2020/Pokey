@@ -16,6 +16,9 @@ import { frame } from "./tutor-pictures.js";
 const low = (t) => t[0].toLowerCase() + t.slice(1);
 const share = (x) => (x > 0 && x < 0.01 ? "<1%" : pct(x));
 const label = (d, i) => (d.acts[i].allin && isAggro(d.acts[i]) ? "All-in" : actLabel(d.acts[i], { pot: d.street ? d.pot : undefined }));
+/** "calling", "betting 33%", "raising to 11" */
+const doing = (d, i) => (d.acts[i].allin && isAggro(d.acts[i]) ? "going all-in" : low(label(d, i)).replace(/^bet\b/, "betting").replace(/^raise\b/, "raising").replace(/^(fold|check|call)\b/, "$1ing"));
+const cap = (t) => t[0].toUpperCase() + t.slice(1);
 /** What a difference in bb is measured against, as grade() does it. */
 const base = (d) => Math.max(d.toCall > 0 && d.seats ? price(d).win : d.pot, d.street ? 1 : 5);
 
@@ -88,14 +91,14 @@ export async function sideBySide(d, i, j) {
     verdict = "The solver's own answer is in doubt here, so neither of the two is called right or wrong.";
   } else if (!d.ev) {
     close = Math.min(d.freq[i], d.freq[j]) >= 0.15;
-    verdict = close ? `The solver mixes the two, so neither is a mistake. What the difference is worth is not known here.` : `The solver prefers ${low(names[hi])}: ${share(d.freq[two[hi]])} against ${share(d.freq[two[lo]])}. What the other one costs in bb is not known here.`;
+    verdict = close ? `The solver mixes the two, so neither is a mistake. What the difference is worth is not known here.` : `The solver prefers ${doing(d, two[hi])}: ${share(d.freq[two[hi]])} against ${share(d.freq[two[lo]])}. What the other one costs in bb is not known here.`;
   } else {
     const gap = d.ev[two[hi]] - d.ev[two[lo]];
     close = tooClose(d, i, j);
     if (close) verdict = `Too close to call: ${gap.toFixed(2)} bb apart, which is less than the solution can tell. Either is fine.`;
     else {
-      verdict = `${names[hi]} is worth ${gap.toFixed(2)} bb more than ${low(names[lo])}${d.street ? `, ${pct(gap / d.pot, gap / d.pot < 0.1 ? 1 : 0)} of the pot` : ""}.`;
-      if (d.freq[two[lo]] > d.freq[two[hi]]) verdict += ` The solver still takes ${low(names[lo])} more often, so do not read much into the gap.`;
+      verdict = `${cap(doing(d, two[hi]))} is worth ${gap.toFixed(2)} bb more than ${doing(d, two[lo])}${d.street ? `, ${pct(gap / d.pot, gap / d.pot < 0.1 ? 1 : 0)} of the pot` : ""}.`;
+      if (d.freq[two[lo]] > d.freq[two[hi]]) verdict += ` The solver still prefers ${doing(d, two[lo])}, so do not read much into the gap.`;
       else if (d.freq[two[lo]] >= 0.15) verdict += ` The solver plays both, so the lesser one is no mistake.`;
     }
   }
@@ -120,7 +123,9 @@ export async function choicesCard(a, ctx) {
   const s = await sideBySide(d, i, j);
   const mine = d.acts[ctx.chosen] ? ctx.chosen : -1;
   const best = mainOf(d);
-  const tag = (k) => (k === mine ? "Your choice" : k === best ? "The solver's main play" : "The other choice");
+  // A bet can be the main play though each single size is rarer than a check: then the sizes are counted together.
+  const all = d.acts.reduce((n, x, k) => n + (isAggro(x) ? d.freq[k] : 0), 0);
+  const tag = (k) => (k === mine ? "Your choice" : k !== best ? "The other choice" : d.freq[k] < Math.max(...d.freq) ? `All sizes together ${share(all)}` : "The solver's main play");
   const trust = trustWords(d);
   return {
     say: `${s.names[0]} beside ${s.names[1]}. ${s.rows.map((r) => `${r.label}: ${r.cells[0] || "-"} and ${r.cells[1] || "-"}`).join("; ")}. ${s.verdict}${s.what ? " " + s.what : ""} ${trust}`,

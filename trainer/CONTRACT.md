@@ -149,7 +149,7 @@ Outside a decision, a topic context may carry `place`: `{line, stack, players}`,
 
 **Where** (shared by all kinds): nothing = the chat's decision; `then="call; Th; check"` walks on from it; `line="f f f r2.5 f"`
 with `stack=40` a preflop spot; `flop="BTN vs BB, Kd8c5h"` a stored flop. `who=` me, them or a seat. Only heads-up trees
-exist for these markers, so there are no multiway pictures in the tutor yet.
+exist for these markers, so `[[choices]]` is the only multiway picture in the tutor.
 
 **Live multiway solves** (engine requests, `engine/src/crowd.rs`, which describes every field): `multi` sets up a turn or river with three to
 eight players, `multiMore` solves on for some time and says how far it is, `multiNode` gives one decision with the worth of every action,
@@ -263,6 +263,19 @@ without Claude), `lines(chat)` (memory for the first message), `after(chat)`, `c
 * `js/tutor-compare.js`: `[[spots]]`, two spots side by side. It names the largest measured gap, not a cause.
 * `js/tutor-memory.js` and `js/tutor-memory-view.js`: `meta/tutor-memory` = `{kind, list: [{id, kind, text, t, n, own}], gone, heard}`,
   written by code rules, never by Claude; `settings().tutorMemory: false` stops both reading and writing.
+* `js/tutor-choices.js`: `[[choices]]`, two actions of one decision side by side (`sideBySide(d, i, j)`), also under practice answers
+  and with three or more players. A gap the solution cannot tell apart is called too close, never a loss.
+  Its height depends on how many figures the solver has, so the place kept for it is only about right (like `[[spots]]` and `[[quiz]]`, it is not in the gallery).
+* `js/tutor-walk.js`: `[[walk hand="x" n="1"]]`, a whole hand decided street by street, played by `fullHand()` in `drills.js`. The app does all of it.
+  After a clear mistake, or a play the solver almost never makes, the hand goes on with the solver's play and says so. Answers are stored
+  as a session with `mode: "quiz", topic: "walk"`. The steps are kept with the chat, the hand itself only while the page is open.
+* `js/tutor-lesson.js`: `lessonOf(answers)`, a lesson from the idea that cost most in the latest 200 answers.
+* Every answer may end in a line `Follow-ups: a | b`; `followUps()` in `tutor-marks.js` takes it off and `Chat` keeps it as `next`.
+* Optional fields of a stored turn: `next` (questions to offer), `cut` (broken off), `loose` (figures the app did not find in the facts or lookups,
+  `doubts()` in `tutor-check.js`), `misread` (what the hand really is), `about` (the attempt a quiz or walk answer is about). `note`, what the app added
+  to a question, stays in memory so that a talk only grows and can come from the prompt cache; it is not stored.
+* `ai.js` sends the standing instructions as a text block of their own; the server marks that block for the cache (`marked()`).
+* `roughness(decision)` in `tutor-facts.js`: why 3-bet, 4-bet and limped pots are less sure, in words; "" for a plain raised pot.
 * `js/tutor-check.js`: `faults(text, {given, hole, board})`, checks on Claude's words that need no judgement.
 * `exactness(decision)` in `tutor-facts.js` adds one "How exact" line to the facts of every decision.
 * `js/tutor-lead.js`: what the app itself asks for under a practice answer (`opening`, `SHORT`), without a page.
@@ -281,7 +294,7 @@ flop solve). `node trainer/test/tutor/eval/run.mjs` lists them and roughly what 
 requests as text; `--live --yes DIR` asks the real model, checks its answers and has them judged. Only that last one costs money.
 `lookups.test.mjs` holds each lookup against the stored solutions.
 
-Tests: `test/tutor/more.test.mjs`, `test/tutor/situations.test.mjs` (44 teaching situations; `situations.mjs --prompts DIR` and
+Tests: `test/tutor/teach.test.mjs`, `test/tutor/teach.cjs` (browser), `test/tutor/more.test.mjs`, `test/tutor/situations.test.mjs` (44 teaching situations; `situations.mjs --prompts DIR` and
 `--answers DIR` check real answers), `test/tutor/more.cjs` (browser).
 
 ## Play against bots

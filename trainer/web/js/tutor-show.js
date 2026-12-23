@@ -53,7 +53,7 @@ async function contextOf(chat, index) {
   const about = await chat.aboutIn?.(index);
   if (about) return { ...about, place: null, table: chat.table };
   if (!chat.ctx.decision && chat.attempt) await chat.rebuild?.();
-  return { decision: chat.ctx.decision || null, place: chat.place || null, table: chat.table, attempt: chat.attempt || null, lost: !!chat.attempt && !chat.ctx.decision };
+  return { decision: chat.ctx.decision || null, chosen: chat.ctx.chosen, place: chat.place || null, table: chat.table, attempt: chat.attempt || null, lost: !!chat.attempt && !chat.ctx.decision };
 }
 const build = async (seg, ctx, env) => {
   const f = PICTURES[seg.kind] || CARDS[seg.kind] || MORE_CARDS[seg.kind];
