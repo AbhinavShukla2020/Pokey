@@ -41,3 +41,17 @@
 /* a hand the player brought: what they did beside what the solver does */
 .tm-beside{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tm-beside>div{display:grid;align-content:start;gap:1px;padding:9px 12px;border-radius:10px;background:var(--tint);min-width:0}.tm-beside small,.tm-beside span{color:var(--soft);font-size:13px;line-height:1.3}.tm-beside b{font-size:17px;line-height:1.25}
 .tm-result{font-size:15px}.tm-result b{font-size:16px}.tm-played :is(td,th):last-child{white-space:normal}.is-played .tv-hands .cards{flex:none}.is-played .tv-hands b{overflow-wrap:anywhere}
+/* the rest of the hand, one thing changed, one opponent or more (js/tutor-ahead-card.js) */
+.tv .ta-lead{font-size:17px;font-weight:650;line-height:1.35;text-wrap:pretty}
+.ta-list{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:15px;line-height:1.4}.ta-list li{text-wrap:pretty}
+.ta-deck{height:204px}.ta-deck button{position:relative}.ta-deck .bets::after{content:"";position:absolute;inset:auto 22% 3px;height:3px;border-radius:2px;background:currentColor}
+.ta-mark{display:inline-block;width:14px;height:3px;border-radius:2px;background:var(--ink);margin-inline:12px 6px;flex:none}
+.ta-walk{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:4px;align-items:center;min-height:66px}.ta-walk .btn{min-width:44px;min-height:44px;padding:0;font-size:22px}.tv .ta-card{font-size:15px;line-height:21px;text-align:center;text-wrap:pretty}
+.ta-state{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.ta-state[hidden]{display:none}.ta-bar{flex:1 1 110px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}.ta-bar i{display:block;height:100%;background:var(--brand)}
+.ta-row{display:flex;flex-wrap:wrap;gap:8px}.ta-pick{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:22px;background:var(--panel);cursor:pointer;font-size:14px;font-weight:600}.ta-pick[aria-pressed=true]{background:var(--key);border-color:var(--key);color:var(--onkey)}
+.ta-out{display:grid;gap:12px}
+.ta-pairs{display:grid;gap:10px}.ta-pair{display:grid;grid-template-columns:minmax(0,128px) minmax(0,1fr);gap:10px;align-items:center;font-size:14px;line-height:1.25}.ta-pair>div{display:grid;gap:3px}
+.ta-meter{display:flex;align-items:center;gap:6px;height:14px;font-size:13px}.ta-meter i{height:10px;border-radius:3px;min-width:2px;max-width:calc(100% - 42px)}
+.co-plan{display:grid;gap:8px}.co-plan[hidden]{display:none}.ta-top{display:flex;gap:8px 12px;align-items:center;justify-content:space-between}.ta-top h4{margin:0;font-size:15px}.ta-top .btn{min-height:44px}.co-plan .ta-short{margin:0;font-size:15px;line-height:1.4;text-wrap:pretty}.co-plan .ta-short[hidden],.ta-room:empty{display:none}
+.ta-acts{list-style:none;margin:0;padding:0;display:grid;gap:7px;align-content:start}.ta-acts li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;font-size:14px}.ta-acts b{font-weight:500}.ta-acts .top :is(span,b){font-weight:700}.ta-acts i{grid-column:1/-1;height:5px;border-radius:3px;min-width:2px}
+.co-plan .btn.btn,.ta-pick.ta-pick{min-height:44px}
