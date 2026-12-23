@@ -3,7 +3,7 @@ import { h, fill, bb, pct } from "./util.js";
 import { CLASS, COMBOS, classCombos, classSize, names, rank, read, texture, groupName } from "./cards.js";
 import { actColor, actSay as sayAct, order, SEATS } from "./model.js";
 import { equity, preflop } from "./engine.js";
-import { markOf, mixFill } from "./grid.js";
+import { markOf, mixFill, rangeGrid } from "./grid.js";
 import { TURN } from "./tree.js";
 import { unit } from "./setup.js";
 
@@ -97,7 +97,8 @@ export function trail(first) {
  *  onPeek(i | null) is told which one a mouse or the keyboard rests on. */
 export function tiles(acts, freq, { ev, pot, chosen, combos, onPick, onPeek } = {}) {
   const best = ev && Math.max(...ev);
-  return h("div.tiles", acts.map((a, i) => h("button.tile", { type: "button", "data-m": markOf(a), onpointerenter: onPeek && ((e) => e.pointerType === "mouse" && onPeek(i)), onpointerleave: onPeek && ((e) => e.pointerType === "mouse" && onPeek(null)), class: `${chosen === i ? "chosen" : ""} ${!freq || freq[i] < 0.03 ? "rare" : ""}`, "aria-label": `${actLabel(a, { pot })}${freq ? ", " + share(freq[i]) : ""}${ev ? `, EV ${ev2(ev[i])}` : ""}. Follow this action`, style: { "--c": actColor(a, acts), "--f": freq ? pct(freq[i], 1) : "0%" }, onclick: () => onPick(i) },
+  let at = null; // only a mouse that moves peeks: after a click the next decision's tiles come to lie under one that rests
+  return h("div.tiles", acts.map((a, i) => h("button.tile", { type: "button", "data-m": markOf(a), onpointermove: onPeek && ((e) => e.pointerType === "mouse" && at !== i && onPeek((at = i))), onpointerleave: onPeek && (() => at !== null && onPeek((at = null))), class: `${chosen === i ? "chosen" : ""} ${!freq || freq[i] < 0.03 ? "rare" : ""}`, "aria-label": `${actLabel(a, { pot })}${freq ? ", " + share(freq[i]) : ""}${ev ? `, EV ${ev2(ev[i])}` : ""}. Follow this action`, style: { "--c": actColor(a, acts), "--f": freq ? pct(freq[i], 1) : "0%" }, onclick: () => onPick(i) },
     h("span", actLabel(a, { pot })), h("b.num", freq ? share(freq[i]) : ""), (ev || combos === undefined) && h("small.num", { class: ev && combos === undefined && ev[i] >= best - 0.005 ? "top" : "" }, ev && !Number.isNaN(ev[i]) ? `EV ${ev2(ev[i])}` : "\u00a0"), combos !== undefined && h("small.num", freq ? count(combos * freq[i]) : "\u00a0"), h("i"))));
 }
 
@@ -346,6 +347,16 @@ export const svgEl = (tag, at, text) => {
   return e;
 };
 
+/** A solve under way, over the place where its chart will stand, so that nothing moves when the answer comes. */
+export function covered(panel) {
+  const empty = rangeGrid({ cells: () => null, tips: false });
+  empty.inert = true;
+  empty.setAttribute("aria-hidden", "true");
+  return h("div.board13.wait", empty, panel);
+}
+/** The same for the action tiles, with a word on how long it takes. */
+export const tilesToCome = (note) => h("div.stackv", h("p.soft.small", note), h("div.tiles.to-come", { "aria-hidden": "true" }, h("i"), h("i"), h("i")));
+
 /** A solve under way: how far off it still is, falling towards the goal. update({exploit, target, ms} | {lean}) */
 export function progressPanel(title, note, onStop) {
   const [W, H, B] = [320, 110, 18];
@@ -356,13 +367,14 @@ export function progressPanel(title, note, onStop) {
   const goal = svgEl("text", { x: W, y: H - 3, "text-anchor": "end" });
   const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, "aria-hidden": "true" });
   svg.append(svgEl("line", { class: "goal", x1: 0, x2: W, y1: H - B, y2: H - B }), goal, path, dot);
-  const el = h("div.solving", h("h2", { role: "status" }, title), h("p.off", big, h("span", "of the pot away from perfect play")), svg, text, onStop && h("button.btn", { type: "button", onclick: onStop }, "Stop"));
+  const el = h("div.solving.fresh", h("h2", { role: "status" }, title), h("p.off", big, h("span", "of the pot away from perfect play")), svg, text, onStop && h("button.btn", { type: "button", onclick: onStop }, "Stop"));
   const seen = [];
   let said = -9;
   el.update = (p) => {
     if (p.lean) return (text.textContent = "Now adjusting to this opponent");
     if (!p.ms) return;
     seen.push(p);
+    el.classList.remove("fresh");
     const s = Math.floor(p.ms / 1000);
     big.textContent = pct(p.exploit, p.exploit < 0.0995 ? 2 : 0);
     goal.textContent = `Goal ${pct(p.target, 2)}`;
