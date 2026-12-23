@@ -166,7 +166,7 @@ eight players, `multiMore` solves on for some time and says how far it is, `mult
 work while nobody waits: in Study as long as the turn is open, in Practice (drills with three or more players) for the spot on the table, while its hand is
 played and the player thinks. The better street replaces the old one at twice and at three times the work. Everything else goes first, and only one
 solve runs at a time. An answer that was given keeps its grade: `d.multi.latest()` is called once, just before grading, and swaps in the best
-solution so far. The margin follows the better figure only for three players and the full work, where that was checked; else the share of the pot of the first answer stays (`held`). Study shows the first improvement with quicker values (`draft`), which never grade: `priced()` gives the place to grade by. On a computer Study goes on with a slow street until it is settled (`patient`). A phone rests half a minute after the last tap and
+solution so far. The margin keeps the share of the pot of the first answer (`held`): the better figure has not been checked with a browser's memory yet. Study shows the first improvement with quicker values (`draft`), which never grade: `priced()` gives the place to grade by. On a computer Study goes on with a slow street until it is settled (`patient`). A phone rests half a minute after the last tap and
 gives a spot 20 s unless it says that it is plugged in, which only Chromium does. A street that something was solved on top of stays as it is.
 
 **Multiway decisions** (`multiway-lib.js`, `multiway.js`): a Decision with `multi` comes from a stored pot with three or more
