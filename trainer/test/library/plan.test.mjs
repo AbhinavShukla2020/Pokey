@@ -70,3 +70,19 @@ test("a line told at a bigger or a smaller table", () => {
   assert.notEqual(shape(["r5", "f"], 8), shape(["r5", "f"], 7));
   assert.equal(shape(["f", "f", "r5", "c"], 8), shape(["r5", "c"]));
 });
+
+test("drills look through stored flops of six and of eight seats", { timeout: 30000 }, async () => {
+  const stored = await Promise.all(Object.keys(plan.matches).map(async (id) => ({ ...(await entry(id)), id: `${id}-Kd8c5h`, live: undefined, match: id })));
+  const plain = globalThis.fetch;
+  globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+  globalThis.pokeyAllSpots = true;
+  globalThis.fetch = async (u, ...o) => (String(u).endsWith("flops/index.json") ? { ok: true, json: async () => stored } : plain(u, ...o));
+  try {
+    const D = await import("../../web/js/drills.js");
+    while (D.flops().length < stored.length) await new Promise((r) => setTimeout(r, 20));
+    const found = D.DRILLS.filter((d) => d.street && d.plan && D.onHandFor(d)).map((d) => d.id);
+    for (const id of ["cbet-oop", "cbet-ip", "vs-cbet", "3bet-pots"]) assert.ok(found.includes(id), id);
+  } finally {
+    globalThis.fetch = plain;
+  }
+});

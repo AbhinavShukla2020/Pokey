@@ -445,7 +445,7 @@ function matchupsFor(d, opt = {}) {
   return out;
 }
 function suits(plan, e, line, p) {
-  const agg = aggressor({ seats: e.seats, line });
+  const agg = aggressor({ seats: e.seats, players: e.players, line });
   return !(plan.side && plan.side !== (p ? "ip" : "oop")) && !(plan.role && (agg === null || (plan.role === "agg") !== (agg === p)));
 }
 const canSolve = typeof Worker === "function";
