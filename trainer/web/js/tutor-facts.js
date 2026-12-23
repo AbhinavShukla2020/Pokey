@@ -1,5 +1,6 @@
 // What the tutor knows: exact facts about a decision, and tools that ask the real solver.
 // No page elements here, so it can be tested on its own.
+import { worthWords } from "./defend.js";
 import { bb, pct, signed, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classFrom, className, classOf, classSize, combo, listed, name, parse, prettyAll, read, texture } from "./cards.js";
 import { ROUGH, disorder, outOfOrder, STREETS, SEATS, actLabel, actSay, counts, doubtful, grade, mainOf, GRADES, isAggro, order, preflopMix, price, readPreKey } from "./model.js";
@@ -204,6 +205,7 @@ export function decisionFacts(d, chosen, extra = [], { simple } = {}) {
   if (d.proxy) out.push(`The solver never gets here with the player's hand, so it has no answer for it. The play and EVs above belong to the nearest hand that does get here, ${prettyAll(d.proxy)}. Say so. Advice for the player's own hand is judgement.`);
   if (odd === null && doubtful(d, chosen ?? mainOf(d))) out.push(`${d.limits ? "With this many players the solution cannot tell the best choices apart here" : "The solution contradicts itself here"}, so its answer for this hand is uncertain. Say so, judge by the equity and the price, and do not call the player's choice a mistake.`);
   if (d.doubt) out.push(d.doubt);
+  if (d.worth && !doubtful(d, chosen ?? mainOf(d))) out.push(worthWords(d, chosen ?? mainOf(d)));
   if (d.rough) out.push("An earlier action in this hand is one the solver almost never takes, so its numbers from there on are rough.");
   if (chosen !== undefined && chosen !== null && d.acts[chosen]) {
     const g = grade(d, chosen, { simple });

@@ -22,6 +22,7 @@ import { CHOICES, choice, endlessMix, fits } from "./mix.js";
 import { hint } from "./why.js";
 import { pace, playout } from "./playout.js";
 import { SURE, onlySure } from "./trust.js";
+import { worthWords } from "./defend.js";
 import { preflop } from "./engine.js";
 import { acting, bigNow, looseNow, pickSeats, preOpt, wantedSeats } from "./seats.js";
 
@@ -513,6 +514,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
     d.proxy && h("p.soft", "The solver never plays your hand this way, so these numbers belong to the closest hand that gets here: ", h("span.cards", d.proxy.map((c) => card(c, { small: true })))),
     d.rough && !d.proxy && h("p.soft", "The solver almost never takes the line that led here, so these numbers are rough. This answer does not count towards your progress."),
     d.doubt && h("p.soft", d.doubt),
+    d.worth && counts(g) && h("p.soft", worthWords(d, i)),
     d.note && h("p.soft", unit().text(d.note)),
     coach.el, tools,
     seg([["range", "Range"], ["facts", d.multi ? "In words" : "Both ranges"], ["hand", "Hand"]], first, (t) => fill(body, tabs[t]()), "More about this spot"),

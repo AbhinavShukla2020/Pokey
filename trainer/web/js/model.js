@@ -1,5 +1,6 @@
 // The shared language of the app: seats, actions, decisions and grades.
 import { bb, sum } from "./util.js";
+import { judged } from "./defend.js";
 import { classOf, classSize, combo } from "./cards.js";
 
 /** Seats are numbered in postflop order, as in the engine. */
@@ -239,6 +240,7 @@ export function grade(d, i, opt = {}) {
   return g;
 }
 function graded(d, i, { simple } = {}) {
+  const first = i;
   let { freq, ev, limits } = d; // limits: multiway pots know for every action how far, in bb, its value can be trusted
   if (simple) {
     const groups = byKind(d);
@@ -263,8 +265,11 @@ function graded(d, i, { simple } = {}) {
     const close = GRADES[g].score === 100 && share < m && ev.filter((x, k) => (best - x) / base < tell(k)).length > 1;
     return { grade: g, loss, share, score: GRADES[g].score, ...(close && { close }) };
   }
-  const g = f >= top - 1e-6 ? "best" : f >= 0.15 ? "good" : f >= 0.04 ? "inaccuracy" : "mistake"; // how often says nothing about cost, so never a blunder
-  const close = f >= 0.15 && freq.filter((x) => x >= 0.15).length > 1;
+  let g = f >= top - 1e-6 ? "best" : f >= 0.15 ? "good" : f >= 0.04 ? "inaccuracy" : "mistake"; // how often says nothing about cost, so never a blunder
+  // Where the answers were also played out one by one, that decides between a close choice and a mistake (defend.js).
+  const known = judged(d, first);
+  if (known && g !== "best") g = known.fine ? "good" : known.loss <= 2 * known.slack ? "inaccuracy" : "mistake";
+  const close = f >= 0.15 && GRADES[g].score === 100 && freq.filter((x) => x >= 0.15).length > 1;
   return { grade: g, loss: null, share: null, score: GRADES[g].score, ...(close && { close }) };
 }
 
