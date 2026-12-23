@@ -100,7 +100,7 @@ const claude = (opt) => {
     await done(p);
     const l = await p.log();
     assert.match(l[0].turns.at(-1).content, /60 to 90 words/);
-    assert.equal(l[0].effort, "low");
+    assert.equal(l[0].effort, "high");
     await p.waitForSelector(".co-chips button");
     assert.equal(await p.locator(".co-chips button").count(), 3);
     assert.doesNotMatch(await p.text(".co-log"), /Follow-ups/);

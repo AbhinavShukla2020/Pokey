@@ -214,7 +214,7 @@ const shots = process.argv[2];
     await type(p, "Go on");
     await settled(p);
     assert.equal(await p.locator(".tutor .say.you").count(), 2);
-    assert.equal(await p.evaluate(() => window.fakeLog[0].effort), "low");
+    assert.equal(await p.evaluate(() => window.fakeLog[0].effort), "high");
   });
 
   await test("our own server: tool rounds over server-sent events", { claude: null }, async (p) => {

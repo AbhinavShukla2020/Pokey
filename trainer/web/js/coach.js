@@ -156,7 +156,7 @@ function talk(chat, { first, key, wants, chips, onOpen }) {
     if (asked && chat.turns.length) return void chat.retry();
     const { text, note } = first();
     chat.quiet = true;
-    await chat.send(text, { note, effort: "low", lookups: false, lead: true });
+    await chat.send(text, { note, effort: "high", lookups: false, lead: true });
   }
   function ask(q) {
     const t = q.trim();
