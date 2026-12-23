@@ -134,7 +134,7 @@ export function live(who, { pool, app, seed = 1, days = 28, perDay = 30, start =
   const sessions = [];
   const cards = new Map();
   const recent = [];
-  const dealt = []; // {t, d, how: "card" | "daily" | "endless", leak: is this where the habit shows}
+  const dealt = []; // {t, d, how: "card" | "daily" | "endless", here: is this where the habit shows, q: how likely each action was, q0: without the habit}
   let daily = null;
   let test0 = null; // the re-test under way
   let n = 0;
@@ -181,11 +181,12 @@ export function live(who, { pool, app, seed = 1, days = 28, perDay = 30, start =
     const now = { ...who, blur: who.blur * (mood.blur ?? 1), slip: who.slip * (mood.slip ?? 1), lapse: (who.lapse ?? 0) + (mood.lapse ?? 0) };
     let q = chances(p, now);
     const much = habit && (who.much ?? 0.5) * (mood.much ?? 1);
+    const q0 = q; // without the habit
     if (habit && much > 0 && habit.at(p)) q = habit.play(q, p, much);
     const i = drawBy(q, r);
     const [g, l, cl] = p.G[i];
     const a = { t: ctx.t, ...p.a, a: i, g, l, ...(cl && { cl: 1 }) };
-    dealt.push({ t: ctx.t, d: p.a.d, how, here: !!habit?.at(p), day: ctx.day, wrong: g !== "best" && g !== "good" });
+    dealt.push({ t: ctx.t, d: p.a.d, how, here: !!habit?.at(p), day: ctx.day, wrong: g !== "best" && g !== "good", p, q, q0 });
     const score = { best: 100, good: 100, inaccuracy: 60, mistake: 25, blunder: 0 }[g];
     app.remember(cards, how === "retest" ? null : card, a, score, ctx.t, p);
     if (how === "retest") {

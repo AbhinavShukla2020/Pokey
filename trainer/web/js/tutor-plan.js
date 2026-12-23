@@ -32,7 +32,7 @@ export function studyOf(a, flops = []) {
   return { mode: "flops", id, steps: (rest[0] || "").split(".").filter(Boolean).map((s) => (/^\d+$/.test(s) ? +s : s)), ...(a.c?.length === 2 && { combo: combo(...a.c) }) };
 }
 /** Why a finding is the focus: what happens, how sure that is, and one thing to do about it. */
-const saysOf = (l) => (l.sure === "early" ? `This may be a habit, but there are too few spots to be sure: ${l.title[0].toLowerCase()}${l.title.slice(1)}. ${l.detail.replace(/ That is an early sign.*$/, "")} This week's spots will show whether it is real.` : `${l.title}. ${l.detail}${l.fix ? ` ${l.fix}` : ""}`).replace(/\s+/g, " ");
+const saysOf = (l) => (l.sure === "early" ? `Worth watching, but not proven: ${l.title[0].toLowerCase()}${l.title.slice(1)}. ${l.detail.replace(/ That is an early sign.*$/, "")} Early signs often turn out to be chance, and this week's spots will show which it is.` : `${l.title}. ${l.detail}${l.fix ? ` ${l.fix}` : ""}`).replace(/\s+/g, " ");
 /** A spot worth looking at when the player has no mistake of their own on the idea. */
 const LOOK = {
   opening: ["", "UTG first in, then step through the seats"], ranges: ["f f f", "BTN first in"], "bb-defence": ["f f f r2.5 f", "BB against a BTN open"], threebet: ["f f r2.5", "BTN against a CO open"],
@@ -130,6 +130,7 @@ export function progress(plan, { sessions, lessons = {} }) {
   return { steps, done: steps.filter((s) => s.done).length, of: steps.length, now: fresh.length >= 5 ? { score: Math.round(sum(fresh.map((h) => h.score)) / fresh.length), n: fresh.length } : null, compared: compared(plan, { sessions }) };
 }
 
+const PROVEN = "What was only a sign has now shown often enough to call it a weakness.";
 /** Why the plan should change now, as a sentence for the player, or null. A finished one waits for the player. */
 export function outdated(plan, x) {
   const { analysis: a, now = Date.now() } = x;
@@ -147,6 +148,8 @@ export function outdated(plan, x) {
   const clear = a.leaks.filter((l) => l.topic !== plan.topic && topicOfDrill(l.drill)?.id !== plan.topic);
   if (!plan.leak) return clear.length ? "Your results now show something to work on, so the plan has changed." : null;
   const same = (l) => l.id === plan.leak || l.topic === plan.topic;
+  // A sign that has proven real: the plan says so, and the way to its re-test starts (nextPlan).
+  if (plan.early && a.leaks.some((l) => l.id === plan.leak)) return PROVEN;
   const mine = a.leaks.find(same);
   if (mine) return clear[0] && clear[0].weight > mine.weight * 1.8 ? "Newer results show something that costs you more, so the plan has changed." : null;
   // An early sign that did not hold gives way to something clear, or goes once enough spots have spoken against it.
@@ -164,6 +167,8 @@ export const nextPlan = (old, x, note = "", asked = false) => {
   const gone = overcome(flatten(x.sessions), x.sessions);
   const kept = focusesOf(old).filter((f) => plan.made - f.at < 120 * 864e5 && !(!plan.early && f.id === plan.leak && gone.get(f.id) > f.at)).slice(-9);
   const lead = !plan.early && plan.leak && !kept.some((f) => f.id === plan.leak) ? [focusOf(plan)] : [];
+  // The same work goes on: what is done of the week stays done.
+  if (old?.early && note === PROVEN && plan.leak === old.leak && !plan.early) return { ...plan, made: old.made, answers: old.answers, base: old.base, steps: old.steps, ticked: old.ticked, note, focuses: [...kept, ...lead], past: old.past || [] };
   return { ...plan, note, focuses: [...kept, ...lead], past: old ? [{ title: old.title, made: old.made, done: p.done, of: p.of }, ...(old.past || [])].slice(0, 12) : [] };
 };
 const focusOf = (p) => ({ id: p.leak, title: p.leakTitle || p.title, at: p.made });

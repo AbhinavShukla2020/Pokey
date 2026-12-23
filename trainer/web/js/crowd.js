@@ -56,7 +56,8 @@ const KINDS = [
   { place: "first", act: "raise", title: "Betting too much", did: "bet", lesson: "multi-bluff", fix: "Everybody has to fold for a bluff to work. Bet your strong hands and good draws, and check the rest." },
 ];
 const LIST = KINDS.flatMap((k) => ["any", 1, 2, 3].map((s) => ({ ...k, street: s, id: `crowd-${k.place}-${k.act}${s === "any" ? "" : "-" + ["", "flop", "turn", "river"][s]}` })));
-/** Standard errors for an early sign and for a clear weakness, and what else each needs. Set on simulated players, as in patterns.js. */
+/** Standard errors for an early sign and for a clear weakness, and what else each needs. Set on simulated players, as in patterns.js: with
+ * heads-up to compare with, none of 300 was told of one they did not have. */
 const EARLY = { z: 2.5, falls: 4 };
 const CLEAR = { z: 3.4, falls: 6, met: 14 };
 const MATTERS = 0.1;

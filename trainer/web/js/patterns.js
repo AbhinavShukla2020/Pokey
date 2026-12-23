@@ -21,11 +21,16 @@ const kindOf = (t) => (t === "f" ? "fold" : t === "x" ? "check" : t === "c" ? "c
 const LOOK = 900;
 const RECENT = 180;
 /** Standard errors above the usual rate, and falls, for an early sign and for a clear pattern.
- * 3.4 was chosen over 3.1 on the same 320 simulated players: half as many ever read a wrong claim, narrow habits are named somewhat later. */
+ * One simulated player in five used to be told of a weakness they did not have within four weeks. Nearly all of that was chance: dozens of
+ * kinds, looked at every day, held against a usual rate that itself rests on few answers. against() now allows for the last part, which did most,
+ * and the limits for the rest. False ones came from raising too much, bet sizes and mistakes of every kind, seldom from folding or checking too
+ * much, next to never from one kind of pot, so these differ. Chosen on 700 simulated players. Waiting until a pattern had stood for some days,
+ * or on fresh answers alone, cost more and helped less. */
 const EARLY = { z: 2.5, falls: 4 };
-const CLEAR = { z: 3.4, falls: 6, met: 14 };
-/** Up to this many answers the usual rate is mostly our starting guess, so a clear pattern needs more: a third of the wrong claims came this early. */
-const YOUNG = { answers: 300, z: 4 };
+const CLEAR = { z: 4.2, passive: 3.8, pot: 3, falls: 6, met: 14 };
+const clearZ = (x) => (x.pot ? CLEAR.pot : !x.area && x.kinds.every((k) => k === "fold" || k === "check") ? CLEAR.passive : CLEAR.z);
+/** What used to be a pattern, for `fixed`, which no screen shows. */
+const WAS = 3.4;
 /** A pattern has to be this much above the usual rate to matter, however many answers there are. */
 const MATTERS = 0.08;
 
@@ -34,6 +39,8 @@ const MATTERS = 0.08;
 // Prices as a share of the pot (after the flop). Before it, where there is no price: how near the hand is to a change of
 // plan on the chart (`hd`, 2 is nearest; older answers do not have it, and the solver's mix stands in).
 const EDGES = [0.012, 0.025, 0.045, 0.08, 0.15, 0.3];
+/** What the starting rates are worth in answers, so that somebody who plays one kind of spot only can still be told of a habit there. */
+const KNOWN = 30;
 /** How often a learner falls for a trap of each price: only a starting point, which the player's own answers replace. */
 const START = [0.42, 0.34, 0.27, 0.19, 0.1, 0.05, 0.02, 0.34, 0.27, 0.21, 0.14, 0.08, 0.04, 0.02, 0.12, 0.1, 0.07, 0.03, 0.2, 0.12];
 const TWO = EDGES.length + 1; // with only two kinds of action a wrong one is taken more easily than with three
@@ -98,6 +105,7 @@ function usual(all, not = null) {
   const n = all.n.map((x, i) => x - (not ? not.n[i] : 0));
   const o = all.o.map((x, i) => x - (not ? not.o[i] : 0));
   const rate = [];
+  rate.met = n.map((x) => x + KNOWN); // how many decisions each rests on
   // Before the flop, after it, and sizes each have a level of their own.
   for (const [from, to] of [[0, PRE], [PRE, SIZE], [SIZE, START.length]]) {
     let [fell, met] = [3, 3];
@@ -193,13 +201,15 @@ const LIST = [
 /** Falls against what the usual rate would give: {n traps, o falls, e expected, z, more: how far above, per chance}. Free choices add to `z` and `more`. */
 function against(list, rate) {
   let [e, v, o, n, over, free] = [0, 0, 0, 0, 0, 0];
+  const by = new Map();
   for (const t of list) {
     const r = t.free ? t.q : rate[t.c];
     v += r * (1 - r);
     if (t.free) (free++, (over += t.chose - r));
-    else (n++, (e += r), (o += t.fell));
+    else (n++, (e += r), (o += t.fell), by.set(t.c, (by.get(t.c) || 0) + 1));
   }
-  // What to expect is itself only an estimate, which the added parts allow for.
+  // What to expect is itself only an estimate, and a poor one where few other decisions had that price. The added parts allow for it.
+  if (rate.met) for (const [c, k] of by) v += (k ** 2 * rate[c] * (1 - rate[c])) / rate.met[c];
   return { n, o, e, z: (o - e + over - 0.5) / Math.sqrt(v + 0.0006 * n ** 2 + 0.001 * free ** 2 + 0.5), more: (o - e + over) / Math.max(1, list.length) };
 }
 /** The part of a list since the player got better at it, if they clearly did: then the older part no longer counts. */
@@ -253,7 +263,7 @@ export function patterns(all, weights = new Map(), gone = new Map()) {
   for (let round = 0; round < 5; round++) {
     const all = tally(left);
     const tests = LIST.map((x, i) => test(x, i, all)).filter(Boolean);
-    if (!round) for (const t of tests) if (t.then && !t.x.area && t.then.old.z >= CLEAR.z && t.then.z >= 3) fixed.push({ id: t.x.id, title: t.x.title, did: t.x.did, where: t.x.where, topic: t.x.topic, before: { o: t.then.old.o, n: t.then.old.n }, now: { o: t.then.now.o, n: t.then.now.n }, z: t.then.old.z });
+    if (!round) for (const t of tests) if (t.then && !t.x.area && t.then.old.z >= WAS && t.then.z >= 3) fixed.push({ id: t.x.id, title: t.x.title, did: t.x.did, where: t.x.where, topic: t.x.topic, before: { o: t.then.old.o, n: t.then.old.n }, now: { o: t.then.now.o, n: t.then.now.n }, z: t.then.old.z });
     const good = tests.filter((t) => strong(t) >= EARLY.z && t.o >= EARLY.falls && t.more >= MATTERS && t.o > 1.3 * t.e).sort((a, b) => strong(b) - strong(a));
     const t = good[0];
     if (!t) break;
@@ -265,7 +275,7 @@ export function patterns(all, weights = new Map(), gone = new Map()) {
     const seen = spots && { of: spots.length, you: spots.filter((h) => t.x.kinds.includes(h.kind)).length, solver: sum(spots.map((h) => sum(h.x.map((a, i) => (t.x.kinds.includes(kindOf(a.t)) ? h.f[i] || 0 : 0))))) / 100 };
     const each = sum(falls.map(costOf)) / falls.length;
     found.push({
-      ...t.x, has: undefined, sure: strong(t) >= (recent.length < YOUNG.answers ? YOUNG.z : CLEAR.z) && t.o >= CLEAR.falls && t.l.length >= CLEAR.met ? "sure" : "early", n: t.n, o: t.o, e: t.e, z: t.z, falls, seen,
+      ...t.x, has: undefined, sure: strong(t) >= clearZ(t.x) && t.o >= CLEAR.falls && t.l.length >= CLEAR.met ? "sure" : "early", n: t.n, o: t.o, e: t.e, z: t.z, falls, seen,
       priced: falls.filter((h) => h.s && typeof h.l === "number").length, each,
       weight: (100 * more * sum(falls.map((h) => h.lost * share(h)))) / whole,
     });

@@ -112,6 +112,8 @@ function tendencies(hands, leaks) {
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const VERBS = { folded: ["folds", "folds"], called: ["calls", "calls"], checked: ["checks", "checks"], limped: ["limps", "limps"], raised: ["raises", "raises"], bet: ["bets", "bets"], "called or checked": ["calls or checks", "choices"], "bet or raised": ["bets or raises", "bets and raises"], "bet, called or raised": ["puts money in with", "choices"] };
+/** What stands behind a weaker sign. On simulated players more than half of them are nothing (test/progress). */
+const EARLY_SAY = " That is an early sign, and those often turn out to be chance.";
 /** One pattern of patterns.js in the player's words: how often, against what would be usual for them, and what it costs. */
 function sayPattern(p) {
   const cost = p.priced >= 5 && p.priced >= p.falls.length / 2 && p.each >= 0.05 ? `, about ${p.each < 1 ? p.each.toFixed(2) : p.each.toFixed(1)} bb each` : "";
@@ -125,7 +127,7 @@ function leakOf(p) {
   // The drill in which it went wrong most, among those that train it.
   const by = [...groupBy(p.falls.filter((h) => !p.drills || p.drills.includes(h.d)), (h) => h.d)].sort((a, b) => b[1].length - a[1].length)[0]?.[0];
   return {
-    id: p.id, title: p.title, detail: sayPattern(p) + (p.sure === "early" ? " That is an early sign: too few spots to be sure." : ""), fix: p.fix, sure: p.sure, topic: p.topic || null,
+    id: p.id, title: p.title, detail: sayPattern(p) + (p.sure === "early" ? EARLY_SAY : ""), fix: p.fix, sure: p.sure, topic: p.topic || null,
     drill: p.drill || by || p.drills?.[0] || common(p.falls.map((h) => h.d)) || null, drills: p.drills || (p.drill ? [p.drill] : [...new Set(p.falls.map((h) => h.d))].slice(0, 4)),
     weight: Math.round(p.weight * 100) / 100, n: p.n, wrong: p.o, usual: p.e,
     focus: { street: p.street === "any" || p.street === undefined ? common(p.falls.map((h) => h.s)) : p.street, pos: common(p.falls.map((h) => h.p)), act: p.act || null, hands: p.hands || null, key: common(p.falls.map((h) => h.k)), place: p.place || null, pot: p.pot || null, ...(p.spot && { spot: p.spot }) },
@@ -148,7 +150,7 @@ function withCrowd(found, finds) {
       continue;
     }
     for (let i = list.length - 1; i >= 0; i--) if ((wide(list[i]) || same(list[i])) && (f.sure === "sure" || list[i].p.sure === "early")) list.splice(i, 1);
-    list.push({ p: f, l: { ...f, detail: f.detail + (f.sure === "early" ? " That is an early sign: too few spots to be sure." : "") } });
+    list.push({ p: f, l: { ...f, detail: f.detail + (f.sure === "early" ? EARLY_SAY : "") } });
   }
   return list.map((x) => x.l).sort((a, b) => (b.sure === "sure") - (a.sure === "sure") || b.weight - a.weight);
 }

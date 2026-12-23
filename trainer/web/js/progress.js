@@ -266,7 +266,7 @@ export async function show(el) {
         f && h("button.btn", { type: "button", onclick: () => (playable(f.drill) ? go("practice", { drill: f.drill }) : go("practice")) }, "Practise only this"),
         h("button.btn.quiet", { type: "button", onclick: () => talk(f?.title || "My results", [`This week's focus, chosen by the app from the player's results: ${f?.title}. ${f?.why}`]) }, "Talk it through"),
         own?.lesson ? lessonNamed([own.lesson]) : same && lessonLink(same)),
-      f && h("p.pg-why", h("b", own ? `Why this: ${own.title[0].toLowerCase()}${own.title.slice(1)}. ` : "Why this: "), own ? own.detail : say),
+      f && h("p.pg-why", h("b", own ? `${own.sure === "early" ? "Worth watching, not proven" : "Why this"}: ${own.title[0].toLowerCase()}${own.title.slice(1)}. ` : "Why this: "), own ? own.detail : say),
       whenLine(up.works, up.plan?.leak));
   }
   /** What comes first may take a moment to work out, and it changes with every answer. */

@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { stopWorkers } from "../core/shim.mjs";
 import { follow, poolOf } from "./run.mjs";
 import { loadApp } from "./the-app.mjs";
-import { compareSets, moods, traps } from "../../web/js/patterns.js";
+import { compareSets, moods, patterns, traps } from "../../web/js/patterns.js";
+import { flatten } from "../../web/js/leaks.js";
 import { dealer } from "../../web/js/mix.js";
 import { plan as planDay } from "../../web/js/daily.js";
 import { gains, nextPlan } from "../../web/js/tutor-plan.js";
@@ -30,13 +31,19 @@ test("a real habit is found, named exactly, and becomes the plan", () => {
 });
 
 test("mistakes without a pattern are not called a weakness", () => {
-  let days = 0;
-  let claims = 0;
-  for (const name of ["noise, strong", "noise, middling", "noise, weak", "noise, careless"]) for (const r of some(name, 2)) {
-    days += r.looks.length;
-    claims += r.looks.filter((l) => l.leaks.length).length;
-  }
-  assert.ok(claims / days < 0.08, `${claims} of ${days} days`);
+  // About one player in forty is told of one within four weeks (run.mjs). It used to be one in five.
+  const l = ["noise, strong", "noise, middling", "noise, weak", "noise, careless"].flatMap((name) => some(name, 4));
+  const told = l.filter((r) => r.looks.some((x) => x.leaks.length));
+  assert.ok(told.length <= 1, told.map((r) => `${r.name} ${r.seed}: ${r.looks.flatMap((x) => x.leaks.map((k) => k.title))[0]}`).join("; "));
+});
+
+test("a usual rate that rests on few answers proves less", () => {
+  const fold = { s: 1, k: "btn-bb-Kd8c5h|1", d: "vs-cbet", c: [40, 33], b: [46, 24, 13], p: "BB", acts: ["f", "c", "r12"], f: [2, 95, 3], e: [0, 0.3, 0.2], pot: 10, n: "BB vs BTN, raised pot" };
+  const turn = { ...fold, s: 2, d: "turn-defence", b: [46, 24, 13, 2] };
+  const run = (n, h, wrong) => Array.from({ length: n }, (_, i) => ({ ...h, a: i % wrong ? 1 : 0, g: i % wrong ? "best" : "mistake", l: i % wrong ? 0 : 0.3 }));
+  // One in five is about where everybody starts, so only the doubt differs.
+  const z = (other) => patterns(flatten([{ start: 1, hands: [...run(other, turn, 5), ...run(40, fold, 2)].map((h, i) => ({ ...h, t: i + 1 })) }])).found.find((x) => /^facing-fold/.test(x.id))?.z ?? 0;
+  assert.ok(z(200) > z(15) + 0.3, `${z(200)} and ${z(15)}`);
 });
 
 test("standing still is not called progress, and real progress is noticed", () => {

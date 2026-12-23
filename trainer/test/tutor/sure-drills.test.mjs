@@ -70,3 +70,27 @@ test("a weakness in spots that practice holds back is named, not denied", () => 
   assert.equal(p.leak, null, "it is not the week's work");
   assert.doesNotMatch(at([]).why, /point to/);
 });
+
+test("an early sign is something to watch, never a weakness", () => {
+  const l = { id: "facing-fold-river", title: "Folding too much to bets on the river", topic: "river-call", drill: "river-call", weight: 5, sure: "early", detail: "Facing a bet on the river you folded 9 of 12 hands. That is an early sign, and those often turn out to be chance.", fix: "x" };
+  const p = makePlan({ analysis: { ...none, signs: [l] }, sessions: [], drills: list(), byName: byName() });
+  assert.match(p.why, /^Worth watching, but not proven: folding too much/);
+  assert.equal(p.early, true);
+  assert.equal(p.why.match(/chance/g).length, 1, "said once");
+  assert.doesNotMatch(makePlan({ analysis: { ...none, leaks: [{ ...l, sure: "sure", detail: "You folded." }] }, sessions: [], drills: list(), byName: byName() }).why, /watching|chance/);
+});
+
+test("a sign that proves real changes the plan's words, not the week's work", async () => {
+  const { nextPlan, focusesOf } = await load("tutor-plan.js");
+  const l = { id: "facing-fold-river", title: "Folding too much to bets on the river", topic: "river-call", drill: "river-call", weight: 5, sure: "early", detail: "You folded 9 of 12.", fix: "Work out the price." };
+  const at = (o, now) => ({ analysis: { ...none, hands: 100, ...o }, sessions: [], drills: list(), byName: byName(), now });
+  const old = { ...nextPlan(null, at({ signs: [l] }, 1000)), ticked: { study: 5 }, answers: 0 };
+  assert.deepEqual([old.early, focusesOf(old).length], [true, 0]);
+  const x = at({ leaks: [{ ...l, sure: "sure" }] }, 2000);
+  const p = nextPlan(old, x, outdated(old, x));
+  assert.match(p.note, /call it a weakness/);
+  assert.match(p.why, /^Folding too much/);
+  assert.deepEqual([p.early, p.made, p.ticked, p.past], [undefined, 1000, { study: 5 }, []]);
+  assert.deepEqual(focusesOf(p).map((f) => [f.id, f.at]), [["facing-fold-river", 2000]], "the re-test counts from the day it was proven");
+  assert.equal(outdated(p, x), null);
+});
