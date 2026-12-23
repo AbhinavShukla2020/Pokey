@@ -522,6 +522,12 @@ fn keep(mut new: Blueprint, old: Option<&(Part, Blueprint)>) -> Blueprint {
     new
 }
 
+/// What one step (of 255) of a finished frequency counts for, as (regret, average) where
+/// training goes on. What it does in 3-bet pots after the flop is what has to be unlearned: with an
+/// average of 10 the 3-bettor still got too little. A tenth is enough to fill rare rows.
+const CARRIED: (f32, f32) = (0.1, 0.4);
+const CARRIED_LATER: (f32, f32) = (1.0, 0.1);
+
 /// Put a finished strategy into an empty store. Entries of the part to train count like a hundred visits to
 /// each hand and are soon outweighed. The others are not trained and come out as they went in.
 fn load(st: &Store, bp: &Blueprint, part: Part) {
@@ -529,10 +535,8 @@ fn load(st: &Store, bp: &Blueprint, part: Part) {
         let at = st.block(k, b.p.len());
         let (regret, avg) = match part {
             _ if !part.has(k) => (1e6, 1e8),
-            // What a finished strategy does in 3-bet pots is what has to be unlearned: with an average that
-            // counted like 2500 visits the 3-bettor still got too little. This is enough to fill rare rows.
-            _ if Part::Reraised.has(k) => (1.0, 0.1),
-            _ => (0.1, 0.4),
+            _ if Part::Reraised.has(k) => CARRIED_LATER,
+            _ => CARRIED,
         };
         for (i, &x) in b.p.iter().enumerate() {
             st.regret[at + i].store((x as f32 * regret).to_bits(), Relaxed);
@@ -610,6 +614,7 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
             return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "the strategy to start from follows older rules"));
         }
         load(&st, bp, *part);
+        println!("training {part:?}; carried over (regret, average) {CARRIED:?}, in 3-bet pots after the flop {CARRIED_LATER:?}; random actions count {}", odd_weight());
     }
     let t0 = Instant::now();
     let total = cfg.minutes * 60.0;
