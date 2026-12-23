@@ -1,5 +1,7 @@
 // The solver, from the page's side. One worker answers quick questions, the other one solves.
 
+import { classSize } from "./cards.js";
+
 /** `lost()` is told when the worker is gone for good: its script did not load, or the browser ended it. */
 export function start(files, lost) {
   const url = new URL("./worker.js", import.meta.url);
@@ -52,8 +54,11 @@ let prices;
 const worth = () =>
   (prices ??= fetch(new URL("../data/worth.json", import.meta.url)).then((r) => (r.ok ? r.json() : {})).catch(() => ((prices = null), {})));
 
-/** An even split over every action is what training starts from: nobody ever got there with that hand, so it is no answer. */
-export const untaught = (q) => Math.max(...q) - Math.min(...q) < 0.004;
+/**
+ * An even split over every action is what training starts from: nobody ever got there with that hand, so it is no answer. It is
+ * even to the last digit; a hand that was trained and really is a coin toss, such as A2o on the button, reads 0.498 to 0.502.
+ */
+export const untaught = (q) => Math.max(...q) - Math.min(...q) < 0.0005;
 const learned = (pf) => {
   if (!pf.grid) return pf;
   const reach = pf.seats[pf.seat]?.reach || [];
@@ -78,6 +83,27 @@ export function preflop(line, opt = {}) {
     if (memo.size > 400) memo.delete(memo.keys().next().value);
   }
   return memo.get(k);
+}
+
+/**
+ * The seats still in after this line whose range is a guess: they went on where the charts have no answer for a good part of the
+ * hands they hold. Nothing after the flop can be graded against such a range. A limp from a seat where the solver never limps
+ * does not count: for that there is a model of a loose player (limper() in the engine), and the app says so.
+ */
+export async function guessed(line, opt = {}, ask = preflop) {
+  const out = new Set();
+  for (let i = 0; i < line.length; i++) {
+    const pf = await ask(line.slice(0, i), opt);
+    if (pf.over || !pf.grid) break;
+    if (line[i] === "f") out.delete(pf.seat);
+    else if (line[i] !== "c" || pf.raises || pf.acts.some((a) => a.t === "c")) {
+      const reach = pf.seats[pf.seat].reach;
+      let [all, bare] = [0, 0];
+      pf.grid.forEach((q, k) => ((all += reach[k] * classSize(k)), !q && (bare += reach[k] * classSize(k))));
+      if (bare > 0.25 * all || !all) out.add(pf.seat);
+    }
+  }
+  return out;
 }
 
 /**

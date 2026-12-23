@@ -126,6 +126,44 @@ const THREE = story(102, 1, "Ts 9s", [BLINDS, ["d: folds", "e: folds", "me: call
     });
   }
 
+  // A hand at $200/$400: every amount in its own money. Left in the middle and loaded again, the front page leads back to it.
+  await test("money and back", { size: [360, 740] }, async (p) => {
+    await p.evaluate(async () => {
+      const [c, h, t, st] = await Promise.all(["cards", "hand", "tutor-played", "settings"].map((x) => import(`/js/${x}.js`)));
+      st.setSetting("showEv", true);
+      await t.openPlayed(h.blank({ n: 6, hero: 1, cards: c.parse("AhKc"), board: c.parse("Kd8c5h2s7d"), stacks: Array(6).fill(100), acts: "f f f r2.5 f c x x b3 c b8 f".split(" "), sb: 200, bb: 400, cur: "$" }));
+    });
+    const card = (n) => p.locator(".tm-card.is-played:has(.tm-beside)").nth(n);
+    let seen = "";
+    for (let n = 0; n < 4; n++) {
+      await card(n).locator(".tm-exact").last().waitFor({ timeout: 150000 });
+      seen += await card(n).innerText();
+      await p.waitForTimeout(300), await p.shot("money-" + (n + 1));
+      if (n === 2) {
+        assert.equal(await fits(p), 0);
+        await p.waitForTimeout(900);
+        await p.reload();
+        await p.waitForSelector(".tfront");
+        const back = p.locator(".tf-ask", { hasText: "Go on with your hand" });
+        assert.match(await back.innerText(), /decision 3/);
+        await p.shot("money-front");
+        await back.click();
+        await card(2).locator(".tm-exact").last().waitFor({ timeout: 60000 });
+      }
+      await card(n).locator(".btn.main").click();
+    }
+    await p.locator(".tm-played").waitFor();
+    seen += await p.locator(".tm-played").innerText();
+    await p.waitForTimeout(300), await p.shot("money-end");
+    assert.deepEqual(seen.match(/.{0,40}\d bb\b.{0,20}/g), null, "no big blinds beside dollars");
+    assert.deepEqual(seen.match(/.{0,40}\b(raises?|raising|bets?|calls?) (to )?\d[\d.]*(?![\d.%]).{0,20}/gi), null, "nor a bare number");
+    assert.match(seen, /\$/);
+    await p.waitForTimeout(900);
+    await p.reload();
+    await p.waitForSelector(".tfront");
+    assert.equal(await p.locator(".tf-ask", { hasText: "Go on with your hand" }).count(), 0, "a walk that is over is not offered");
+  });
+
   for (const [tag, size, dark] of LOOKS) await test(`3-bet step ${tag}`, { size, dark }, async (p) => {
     // The step of the picture that started this: A6s in the small blind, 3-bet by the big blind.
     await p.evaluate(async () => {
