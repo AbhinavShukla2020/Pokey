@@ -12,7 +12,7 @@
 //! * `--plan` solves nothing: it prints each matchup's line, ranges, memory, how often it comes up, and what is left to do.
 //! * `--only` keeps to the matchups named, `--steps` to the steps of those numbers.
 //! * `--minutes` stops starting new flops after that time. `--cap` is the most minutes one flop may take.
-//! * `--max-mb` stops once the plan's flops take that much room. `--sample` solves only the first flop of every matchup.
+//! * `--max-mb` stops once the flops in OUT_DIR take that much room. `--sample` solves only the first flop of every matchup.
 //! * RAYON_NUM_THREADS sets the number of threads.
 //!
 //! File (gzip): u32 header length, JSON header, then per node `freq[acts][hands]` (u8, 200 = always) and
@@ -436,8 +436,8 @@ fn main() {
         }
     }
     let all = jobs.len();
-    let files: Vec<PathBuf> = jobs.iter().map(|j| j.file.clone()).collect();
-    let room = || files.iter().filter_map(|f| std::fs::metadata(f).ok()).map(|x| x.len()).sum::<u64>() as f32 / 1e6;
+    // Everything stored counts, also what other steps have solved.
+    let room = || std::fs::read_dir(dir).unwrap().flatten().filter(|f| f.path().extension().is_some_and(|x| x == "bin")).filter_map(|f| f.metadata().ok()).map(|x| x.len()).sum::<u64>() as f32 / 1e6;
     let planned: Vec<usize> = jobs.iter().map(|j| j.step).collect();
     jobs.retain(|j| !good(&j.file, &origin(&ms[j.m], &parse_cards(&j.flop).unwrap()).0, target, j.turns));
     println!("{all} flops in the plan, {} solved, {} to do; {:.1} MB stored", all - jobs.len(), jobs.len(), room());
