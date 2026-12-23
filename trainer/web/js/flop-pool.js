@@ -12,7 +12,7 @@
 //   kept()            what is on hand
 import { sum } from "./util.js";
 import { CLASS, COMBOS, combo, name, parse } from "./cards.js";
-import { isAggro, seatsOf as namesOf } from "./model.js";
+import { isAggro, seatedAt, seatsOf as namesOf } from "./model.js";
 import { preflop } from "./engine.js";
 import { blindThreeBet } from "./seats.js";
 import { Tree, openFlop } from "./tree.js";
@@ -121,7 +121,26 @@ function between(a, b) {
 }
 export const depthOf = (e) => e.depth || 100;
 /** The same line and stacks: flops of one kind of hand. */
-export const lineKey = (e) => `${e.line.join(" ")}|${depthOf(e)}${size(e.players)}`;
+export const lineKey = (e) => {
+  // The same hand told at a bigger table, with folds in front, is still the same.
+  let [line, n] = [e.line, e.players || 6];
+  while (n > 6 && line[0] === "f") [line, n] = [line.slice(1), n - 1];
+  return `${line.join(" ")}|${depthOf(e)}${size(n)}`;
+};
+/**
+ * An entry told as a hand at a table of `n` seats, where the first seats have folded: other seats and names, the same ranges and
+ * the same solution. Null when somebody plays who has no seat there. The same entry when it was solved for that table.
+ */
+export function tellAt(e, n) {
+  const own = e.players || 6;
+  if (n === own) return e;
+  const line = seatedAt(e.line, own, n);
+  if (!line) return null;
+  const { players, ...rest } = e;
+  const out = { ...rest, ...(n !== 6 && { players: n }), line, seats: e.seats.map((s) => (s < 2 ? s : s + n - own)) };
+  const old = e.who.split(" vs ").map((w) => namesOf(e).indexOf(w));
+  return { ...out, who: old.map((s) => namesOf(out)[s < 2 ? s : s + n - own]).join(" vs "), id: idOf(line.map(String), depthOf(e), e.board, n), live: true, depth: depthOf(e), base: e.base || e.id };
+}
 const baseKey = (e) => `${lineKey(e)}|${canon(e.board)}`;
 const idOf = (line, depth, board, players) => `f:${line.join("-")}:${depth}${size(players)}:${board}`;
 /** The table of an entry in its names, "x8", left out for six seats. */

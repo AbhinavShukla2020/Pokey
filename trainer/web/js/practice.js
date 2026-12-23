@@ -1491,7 +1491,7 @@ function builder(onDone, onCancel) {
   const err = h("p.bad", { role: "alert" });
   const loose = h("p.soft.pr-loose", { role: "status" });
   const parts = h("div.stackv");
-  const table = () => (s.street === "preflop" && s.seats) || 6;
+  const table = () => s.seats || 6;
   if (bigNow() && wantedSeats() > 6) s.seats = wantedSeats();
   const many = (label, key, opts) => h("div.pr-field", h("span", label), h("div.wrap", opts.map(([v, t]) => {
     const b = h("button.chip-btn", { type: "button", "aria-pressed": String(!!s[key]?.includes(v)), onclick: () => {
@@ -1505,7 +1505,7 @@ function builder(onDone, onCancel) {
   })));
   const spec = () => {
     const pre = s.street === "preflop";
-    const o = { name: s.name, street: s.street, hero: s.hero, villain: s.villain, hands: s.hands, difficulty: s.difficulty, stacks: s.stacks, ...(pre ? { spots: s.spots, seats: s.seats > 6 ? s.seats : undefined } : { pot: s.pot, texture: s.texture, facing: s.facing }) };
+    const o = { name: s.name, street: s.street, hero: s.hero, villain: s.villain, hands: s.hands, difficulty: s.difficulty, stacks: s.stacks, seats: s.seats > 6 ? s.seats : undefined, ...(pre ? { spots: s.spots } : { pot: s.pot, texture: s.texture, facing: s.facing }) };
     return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== "" && v.length !== 0));
   };
   const check = () => {
@@ -1524,7 +1524,7 @@ function builder(onDone, onCancel) {
     for (const k of ["hero", "villain"]) if (s[k]) s[k] = s[k].filter((x) => acting(table()).includes(x));
     if (table() === 6 && s.spots) s.spots = s.spots.filter((x) => x !== "vs_iso");
     fill(parts,
-      s.street === "preflop" && bigNow() && h("div.pr-field", h("span", "Players at the table"), seg([[6, "6"], [7, "7"], [8, "8"]], table(), (v) => ((s.seats = v), paint()), "Players at the table")),
+      bigNow() && h("div.pr-field", h("span", "Players at the table"), seg([[6, "6"], [7, "7"], [8, "8"]], table(), (v) => ((s.seats = v), paint()), "Players at the table")),
       many("You sit in", "hero", seats), many("Against", "villain", seats),
       s.street === "preflop" ? [
         many("Situation", "spots", [["rfi", "First in"], ["vs_open", "Facing an open"], ["vs_3bet", "Facing a 3-bet"], ["vs_4bet", "Facing a 4-bet"], ["squeeze", "Squeeze"], ["vs_limp", "Against limpers"], ...(table() > 6 ? [["vs_iso", "Raise over limpers"]] : []), ["bvb", "Blind vs blind"]]),

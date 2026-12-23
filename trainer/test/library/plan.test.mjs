@@ -86,3 +86,35 @@ test("drills look through stored flops of six and of eight seats", { timeout: 30
     globalThis.fetch = plain;
   }
 });
+
+test("the second seat's pots are dealt at seven and eight seats with that table's names, and never at six", { timeout: 60000 }, async (t) => {
+  const D = await import("../../web/js/drills.js"); // with the stored flops of the test before
+  const S = await import("../../web/js/seats.js");
+  if (!(await S.bigTables())) return t.skip("the charts here do not cover bigger tables");
+  const second = D.flops().filter((e) => e.players === 8);
+  assert.equal(second.length, 5);
+  for (const e of second) {
+    const [seven, eight] = [P.tellAt(e, 7), P.tellAt(e, 8)];
+    assert.equal(P.tellAt(e, 6), null);
+    assert.equal(eight, e);
+    assert.equal(seven.who, e.who.replace("UTG1", "UTG"));
+    assert.deepEqual([seven.line, seven.seats], [e.line.slice(1), e.seats.map((s) => (s < 2 ? s : s - 1))]);
+    assert.equal(P.lineKey(seven), P.lineKey(e), "the same solution serves both");
+    assert.deepEqual((await P.flopOf(seven.id)).seats, seven.seats);
+  }
+  const has = (spec) => D.validateSpec({ name: "x", street: "flop", ...spec });
+  assert.ok(has({ hero: ["UTG1"], villain: ["BTN"], seats: 8 }).ok);
+  assert.ok(has({ hero: ["UTG"], villain: ["BTN"], seats: 7 }).ok, "the same pot at seven seats");
+  assert.ok(has({ hero: ["LJ"], villain: ["BTN"], seats: 8 }).ok, "UTG of six");
+  assert.match(has({ hero: ["UTG"], villain: ["BTN"], seats: 8 }).error, /UTG1 and BTN \(raised pot\)/);
+  assert.equal(has({ hero: ["UTG"], villain: ["BTN"] }).spec.seats, undefined, "six seats need no word");
+  // What each table deals by itself.
+  for (const n of [6, 7, 8]) {
+    S.pickSeats(n);
+    const names = new Set(D.stored("cbet-oop").map((e) => e.who));
+    assert.equal(names.has("UTG1 vs BTN"), n === 8, `UTG1 with ${n} seats`);
+    assert.equal(D.stored("cbet-oop").some((e) => e.players === 7), n === 7);
+    assert.ok(names.has("CO vs BTN"));
+  }
+  S.pickSeats(null);
+});
