@@ -100,6 +100,22 @@ and the multiway pots after it. The program says how long is left after every fl
   pay for themselves. `trainer/jobs.sh threebets` measures that by playing them out on solved flops and writes
   `web/data/threebets.json`. The app takes the mark away by itself when the file says so and was made from these very charts;
   without it, or after new charts, the mark stays (`looseThreeBets` in `js/seats.js`).
+* A dealt flop is one of the 36 stored ones, whatever its suits, 2.4% of the time (12 flops 0.8%, 24 flops 1.7%). So the library is for Practice
+  and Study; more lines in it do not make Play grade many more flops.
+* **Nearly the same pot.** Play also takes a stored flop for a pot with the same ranges and slightly different money, and says so under
+  the grade (`near` in `matchFlop`): any open from 3.6 to 7 bb by one solved at 5 bb, up to twice the stack, and a lone limper from any seat.
+  Measured for BTN against BB on 8c5s3h, AcQd2d and Kh9s9c, with solves to 0.3% of the pot. The table has what a player gives up over the
+  whole flop, in % of the pot, by playing the other solution; the pot's own solution loses about 0.06 by the same sum.
+
+  | the pot | played by | most a player loses | hands whose best action is more than 2% of the pot off |
+  |---|---|---|---|
+  | opens to 4, 6, 7 bb | open to 5 | 0.19, 0.15, 0.24 | up to 0.5%, 0.6%, 1.4% |
+  | open to 7 bb | open to 4.2 | 0.53 | up to 3.4% |
+  | open to 5 bb, 200 bb deep | 100 bb deep | 0.37 | up to 1.9% |
+  | open to 5 bb | open to 2.5, other ranges | 0.59 | up to 4.0% |
+  | HJ opens to 5 bb | BTN opens to 5 bb | 1.13 | up to 10.3% |
+
+  So size and depth may differ a little, the seats may not.
 * The browser suites open a sample flop: start `dev.mjs` with `TEST_FLOP=1` for them.
 
 

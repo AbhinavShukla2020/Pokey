@@ -176,7 +176,7 @@ export class HandSolve {
     const { hand } = this.small;
     const h = follow(hand).h;
     const m = matchFlop({ ...h, board: hand.board }, await libraryIndex());
-    if (!m) return;
+    if (!m || m.near) return; // the pot itself is solved here, which beats one like it
     this.say("Reading the stored flop");
     const w = await walkFlop(h, m, await openFlop(m.entry.id));
     if (!w) return;
