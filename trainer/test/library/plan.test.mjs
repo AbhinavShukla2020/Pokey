@@ -6,7 +6,7 @@ import fs from "node:fs";
 import { install, stopWorkers } from "../core/shim.mjs";
 
 install();
-const { preflop } = await import("../../web/js/engine.js");
+const { preflop, sizeDoubt } = await import("../../web/js/engine.js");
 const { SEATS, seatedAt, seatsOf } = await import("../../web/js/model.js");
 const { shape } = await import("../../web/js/hhparse.js");
 const P = await import("../../web/js/flop-pool.js");
@@ -14,7 +14,7 @@ after(stopWorkers);
 const plan = JSON.parse(fs.readFileSync(new URL("../../library.json", import.meta.url)));
 
 /** A stand-in for the sizes of the charts, which the program and index.mjs read from them. */
-const sized = (l) => l.replace(/ L /, " r5.4 ").replace(/r5 (.*)R/, "r5 $1r20").replace("R", "r2.5").replace("R", "r9").replace("R", "r22");
+const sized = (l) => l.replace(/c(.*) L /, "c$1 r5.4 ").replace("L", "r4.2").replace(/r4.2 (.*)R/, "r4.2 $1r21").replace("R", "r2.5").replace("R", "r9").replace("R", "r22");
 const entry = async (id) => {
   const m = plan.matches[id];
   return P.entryFor(sized(m.line || m).split(" "), 100, "Kd8c5h", m.players);
@@ -34,7 +34,7 @@ test("names say the size of a big raise, the 3-bet after it, and the limper", as
   const say = async (id) => ((e) => [e.who, e.pot_type, e.note])(await entry(id));
   assert.deepEqual(await say("btn-bb"), ["BTN vs BB", "raised pot", undefined]);
   assert.deepEqual(await say("btn-bb5"), ["BTN vs BB", "raised pot", "open to 5 bb"]);
-  assert.deepEqual(await say("btn-bb35"), ["BTN vs BB", "3-bet pot", "open to 5 bb, 3-bet to 20 bb"]);
+  assert.deepEqual(await say("btn-bb34"), ["BTN vs BB", "3-bet pot", "open to 4.2 bb, 3-bet to 21 bb"]);
   assert.deepEqual(await say("utg1-btn5"), ["UTG1 vs BTN", "raised pot", "open to 5 bb"]);
   assert.deepEqual(await say("iso-btn-co"), ["BTN vs CO", "raised pot", "raise to 5.4 bb over a limp"]);
   assert.deepEqual(await say("limper-bb"), ["BB vs BTN", "limped pot", "one limper, from any seat"]);
@@ -60,6 +60,15 @@ test("the same hand told at a table of seven has the very same ranges", async ()
   const seven = await preflop("r5 f f f c f f".split(" "), { players: 7 });
   for (const s of [2, 6]) assert.deepEqual(seven.seats[s].reach, eight.seats[s + 1].reach, SEATS[7][s]);
   assert.equal(seven.pot, eight.pot);
+});
+
+test("a 3-bet after an open to 5 bb is called a rough one, since those answers were trained at 4.2 bb", async (t) => {
+  const big = (await preflop(["f", "f", "f"], { big: true })).acts.find((a) => a.t === "r").to;
+  if (Math.abs(big - 4.2) > 0.01) return t.skip("these charts have another big open");
+  const say = async (l) => (await sizeDoubt(l.split(" ")))?.text || "";
+  assert.match(await say("f f f r5 f r25 c"), /raise to 4\.2 bb, not 5 bb/);
+  assert.match(await say("f f r5 r15 f f"), /raise to 4\.2 bb, not 5 bb/, "the opener's own answer");
+  for (const l of ["f f f r4.2 f r21 c", "f f f r5 f c", "f f f r2.5 f r12.5 c"]) assert.equal(await say(l), "", l);
 });
 
 test("a line told at a bigger or a smaller table", () => {
