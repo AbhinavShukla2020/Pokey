@@ -9,7 +9,7 @@ use crate::eval::{bit, eval};
 use crate::game::*;
 use crate::rng::Rng;
 use rayon::prelude::*;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering::*};
 use crate::clock::Instant;
 
@@ -54,6 +54,10 @@ pub struct Config {
     /// Start from a finished strategy and train only one part of it, before the flop. Everything else
     /// stays as it is.
     pub part: Option<(Part, Blueprint)>,
+    /// Go on from the state that an earlier run with the same settings left here, if there is one.
+    /// The run writes its state there now and then, and once more when a file of the same name
+    /// ending in `.stop` appears: then it ends.
+    pub state: Option<PathBuf>,
 }
 
 pub(crate) struct Store {
@@ -117,6 +121,47 @@ impl Store {
         }
     }
 
+    /// Everything learned so far, to go on from later: see [`Config::resume`].
+    fn dump(&self, path: &Path, head: [f64; 4]) -> std::io::Result<()> {
+        use std::io::Write;
+        let n = self.next.load(Relaxed);
+        let tmp = path.with_extension("state.part");
+        let mut f = std::io::BufWriter::with_capacity(1 << 20, std::fs::File::create(&tmp)?);
+        head.iter().chain(&[n as f64]).try_for_each(|x| f.write_all(&x.to_le_bytes()))?;
+        self.keys.iter().try_for_each(|x| f.write_all(&x.load(Relaxed).to_le_bytes()))?;
+        for v in [&self.off[..], &self.regret[..n], &self.avg[..n]] {
+            v.iter().try_for_each(|x| f.write_all(&x.load(Relaxed).to_le_bytes()))?;
+        }
+        f.into_inner()?.sync_all()?;
+        std::fs::rename(tmp, path)
+    }
+
+    fn restore(&self, path: &Path) -> std::io::Result<[f64; 4]> {
+        use std::io::Read;
+        let mut f = std::io::BufReader::with_capacity(1 << 20, std::fs::File::open(path)?);
+        let mut b = [0; 8];
+        let mut head = [0.0; 5];
+        for x in &mut head {
+            f.read_exact(&mut b)?;
+            *x = f64::from_le_bytes(b);
+        }
+        let n = head[4] as usize;
+        assert!(n <= self.regret.len(), "strategy store is too small");
+        for k in &self.keys {
+            f.read_exact(&mut b)?;
+            k.store(u64::from_le_bytes(b), Relaxed);
+        }
+        let mut b = [0; 4];
+        for v in [&self.off[..], &self.regret[..n], &self.avg[..n]] {
+            for x in v {
+                f.read_exact(&mut b)?;
+                x.store(u32::from_le_bytes(b), Relaxed);
+            }
+        }
+        self.next.store(n, Relaxed);
+        Ok([head[0], head[1], head[2], head[3]])
+    }
+
     pub fn scale(&self, regret: f32, avg: f32) {
         let n = self.next.load(Relaxed);
         for (t, f) in [(&self.regret, regret), (&self.avg, avg)] {
@@ -162,8 +207,10 @@ struct Walker<'a> {
 
 /// The least of [`Walker::own`] that counts, so that rare hands still learn.
 const RARE: f32 = 0.02;
-/// 0: not used, 1: choices before the flop, 2: all choices.
-fn own_mode() -> u8 { static T: std::sync::OnceLock<u8> = std::sync::OnceLock::new(); *T.get_or_init(|| std::env::var("OWN").map_or(1, |x| x.parse().unwrap())) }
+/// How much a hand that gets here this often teaches. Before the flop every hand has a row of its own.
+fn teaches(own: f32, street: usize) -> f32 {
+    if street > 0 { own.max(RARE) } else { 1.0 }
+}
 
 /// Share of deals at tables of 2, 3, .. 8 players. Every seat of a smaller table is also a seat of
 /// the full one after some folds, so the full table alone would teach nearly all of it. But there
@@ -179,7 +226,6 @@ const TREMBLE: [f32; 4] = [0.02, 0.02, 0.02, 0.02];
 /// call and 4-bet far too much. Lines that nobody takes otherwise are still learned, as only the
 /// proportions within one decision matter.
 const ODD: f32 = 0.05;
-fn odd_weight() -> f32 { static T: std::sync::OnceLock<f32> = std::sync::OnceLock::new(); *T.get_or_init(|| std::env::var("ODD").map_or(ODD, |x| x.parse().unwrap())) }
 /// Set in the key where a seat that may limp in decides. See [`Walker::trap`].
 const TRAP: u64 = 1 << 62;
 /// How often an opponent limps by hand, with three or more players: the better two thirds by raw
@@ -211,7 +257,6 @@ fn matching(r: &[AtomicU32], out: &mut [f32; MAX_ACTS]) {
 const ORDINARY: f32 = 0.5;
 /// Share of seats that may trap there.
 const TRAPPERS: f32 = 0.5;
-fn trappers() -> f32 { static T: std::sync::OnceLock<f32> = std::sync::OnceLock::new(); *T.get_or_init(|| std::env::var("TRAPPERS").map_or(TRAPPERS, |x| x.parse().unwrap())) }
 
 impl Walker<'_> {
     /// Somebody other than the small blind came in by limping, at a table of three or more.
@@ -339,9 +384,7 @@ impl Walker<'_> {
                     }
                 }
                 let own = self.own;
-                if street == 0 && own_mode() > 0 || own_mode() > 1 {
-                    (0..HANDS).for_each(|h| self.own[h] *= mine[h].1[a]);
-                }
+                (0..HANDS).for_each(|h| self.own[h] *= mine[h].1[a]);
                 v[a] = self.walk(&next(a), p);
                 self.own = own;
                 (0..HANDS).for_each(|h| ev[h] += if skip[a][h] { 0.0 } else { mine[h].1[a] * v[a][h] });
@@ -350,9 +393,7 @@ impl Walker<'_> {
                 for a in 0..m.n {
                     for h in 0..HANDS {
                         if !skip[a][h] {
-                            // Before the flop every hand has a row of its own.
-                            let own = if street > 0 { self.own[h].max(RARE) } else { 1.0 };
-                            add(&st.regret[mine[h].0 + a], self.weight * own * (v[a][h] - ev[h]));
+                            add(&st.regret[mine[h].0 + a], self.weight * teaches(self.own[h], street) * (v[a][h] - ev[h]));
                         }
                     }
                 }
@@ -429,7 +470,7 @@ impl Walker<'_> {
     /// Walk on behind an action that the opponent would hardly take.
     fn odd(&mut self, s: &State, p: usize) -> Vals {
         let weight = self.weight;
-        self.weight *= odd_weight();
+        self.weight *= ODD;
         let v = self.walk(s, p);
         self.weight = weight;
         v
@@ -472,7 +513,7 @@ impl Walker<'_> {
             let often = if matches!(self.part, Some(Part::Raised | Part::Whole)) { 0.5 } else { 0.25 };
             self.big = (0..n).filter(|&p| all && p > 1 || self.rng.f32() < often).fold(0, |m, p| m | 1 << p);
             self.trap = (0..n)
-                .filter(|_| if self.part == Some(Part::Limped) { self.rng.f32() < trappers() } else { self.part.is_none() && !self.loose && self.rng.below(2) == 0 })
+                .filter(|_| if self.part == Some(Part::Limped) { self.rng.f32() < TRAPPERS } else { self.part.is_none() && !self.loose && self.rng.below(2) == 0 })
                 .fold(0, |m, p| m | 1 << p);
             for p in 0..n {
                 self.prune = self.rng.below(20) != 0;
@@ -630,14 +671,16 @@ pub fn rfi(bp: &Blueprint, players: usize) -> Vec<f32> {
 pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
     let st = Store::new(400_000_000);
     let limps = limping();
+    let resumed = cfg.state.as_ref().is_some_and(|f| f.exists());
     if let Some((part, bp)) = &cfg.part {
         if bp.rules != RULES {
             return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "the strategy to start from follows older rules"));
         }
-        load(&st, bp, *part);
-        println!("training {part:?}; carried over (regret, average) {CARRIED:?}, after the flop {CARRIED_LATER:?}; random actions count {}; own chance counted by rule {}", odd_weight(), own_mode());
+        if !resumed {
+            load(&st, bp, *part);
+        }
+        println!("training {part:?}; carried over (regret, average) {CARRIED:?}, after the flop {CARRIED_LATER:?}; random actions count {}; a hand teaches as much as it is likely to get there, at least {RARE}", ODD);
     }
-    let t0 = Instant::now();
     let total = cfg.minutes * 60.0;
     // Discounted CFR in epochs: epoch e counts e^1.5 towards regrets and e^2 towards the average.
     // Good early-position ranges only emerge once the seats behind play well, so the random early
@@ -647,6 +690,11 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
     let mut deals = 0usize;
     let mut e = 0;
     let mut spent = 0.0;
+    if let Some(f) = cfg.state.as_ref().filter(|_| resumed) {
+        let head = st.restore(f)?;
+        (e, deals, per, spent) = (head[0] as usize, head[1] as usize, head[2] as usize, head[3] as f32);
+        println!("going on after epoch {e}, {:.1}M deals", deals as f32 / 1e6);
+    }
     while cfg.deals.map_or(spent < total, |n| deals < n) {
         e += 1;
         let te = Instant::now();
@@ -672,7 +720,7 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
         let dt = te.elapsed().as_secs_f32();
         // Later epochs are all alike, so one that took far longer was paused (kill -STOP) in between,
         // which does not count: the run goes on for as long as it was meant to.
-        spent = if e > 10 { spent + dt.min(3.0 * spent / (e - 1) as f32) } else { t0.elapsed().as_secs_f32() };
+        spent += if e > 10 { dt.min(3.0 * spent / (e - 1) as f32) } else { dt };
         if e % 10 == 0 || e == 1 {
             let bp = keep(export(&st), cfg.part.as_ref());
             let r: Vec<String> = rfi(&bp, 8).iter().map(|x| format!("{:.1}", x * 100.0)).collect();
@@ -693,6 +741,16 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
         if e <= 6 {
             let want = cfg.deals.map_or(per as f32 / dt * total / epochs as f32, |n| (n / epochs) as f32);
             per = (per * 4).min(want as usize).max(5_000);
+        }
+        if let Some(f) = &cfg.state {
+            let stop = f.with_extension("stop").exists();
+            if stop || e % 10 == 0 {
+                st.dump(f, [e as f64, deals as f64, per as f64, spent as f64])?;
+            }
+            if stop {
+                println!("stopped after epoch {e}, to go on later");
+                return Ok(());
+            }
         }
     }
     keep(export(&st), cfg.part.as_ref()).save(out)
@@ -749,6 +807,53 @@ mod tests {
             }
         }
         assert!(found > 10_000, "{found}");
+    }
+
+    /// On the river, against one opponent: what the first decision learns.
+    fn lesson(own: f32) -> Vec<f32> {
+        let mut s = State::new(&[10000; 3]);
+        [Action::RaiseTo(250), Action::RaiseTo(1000), Action::Fold, Action::Call].into_iter().for_each(|a| s.apply(a));
+        while s.street < 3 {
+            s.apply(Action::Call);
+        }
+        let st = Store::new(1 << 20);
+        let mut w = Walker {
+            st: &st, rake: Rake::NONE, rng: Rng::new(3), deal: Deal::default(), prune: false, big: 0, trap: 0,
+            limps: &[0.0; 169], loose: false, steer: false, part: None, weight: 1.0, own: [own; HANDS],
+        };
+        (0..HANDS).for_each(|h| w.deal.mine[h] = ([h as u8; 4], 10 * h as u32));
+        w.deal.strength = [35; MAXP];
+        let (me, m) = (s.to_act as usize, menu_sized(&s, false));
+        w.walk(&s, me);
+        let at = st.block(key(&s, &m), K * m.n);
+        st.regret[at..at + HANDS * m.n].iter().map(get).collect()
+    }
+
+    /// A hand that surely gets here teaches in full, and one that never does next to nothing.
+    #[test]
+    fn hands_teach_as_often_as_they_get_there() {
+        let (full, half, never) = (lesson(1.0), lesson(0.5), lesson(0.0));
+        assert!(full.iter().filter(|x| x.abs() > 0.1).count() > HANDS, "{full:?}");
+        for ((a, b), c) in full.iter().zip(&half).zip(&never) {
+            assert!((a * 0.5 - b).abs() < 1e-3 && (a * RARE - c).abs() < 1e-3, "{a} {b} {c}");
+        }
+        assert_eq!([teaches(1.0, 3), teaches(0.0, 0), teaches(0.3, 0)], [1.0; 3]);
+    }
+
+    /// A run that goes on from its state has all that it had.
+    #[test]
+    fn state_comes_back() {
+        let f = std::env::temp_dir().join(format!("pokey-{}.state", std::process::id()));
+        let (a, b) = (Store::new(1000), Store::new(1000));
+        let at = a.block(77, 6);
+        a.regret[at + 2].store(1.5f32.to_bits(), Relaxed);
+        a.avg[at + 5].store(2.5f32.to_bits(), Relaxed);
+        a.dump(&f, [3.0, 4.0, 5.0, 6.0]).unwrap();
+        assert_eq!(b.restore(&f).unwrap(), [3.0, 4.0, 5.0, 6.0]);
+        std::fs::remove_file(&f).unwrap();
+        assert_eq!(b.block(77, 6), at);
+        assert_eq!((get(&b.regret[at + 2]), get(&b.avg[at + 5])), (1.5, 2.5));
+        assert_eq!(b.block(78, 6), a.block(78, 6));
     }
 
     /// The answers to a raise over several callers belong to a crowded pot, though the raise clears

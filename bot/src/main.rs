@@ -26,6 +26,7 @@ pokey-bot: a GTO no-limit hold'em bot for micro and low stakes
                                          [--reraised FILE: the same after the flop in 3-bet pots]
                                          [--flops FILE: two players after the flop in any raised pot]
                                          [--whole FILE: --raised and --reraised at once]
+                                         [--state FILE: save progress there and go on from it; FILE with ending .stop ends the run]
                                          [--deals N: stop after N million deals, not by the clock]
 
 Amounts are big blinds. Actions, in order: f fold, x check, c call, r3 bet or raise TO 3bb on this
@@ -522,10 +523,11 @@ fn run() -> Res<()> {
         "arena" => arena_cmd(&a),
         "play" => play(&a),
         "train" => {
-            a.only(&["minutes", "deals", "out", "seed", "limpers", "early", "big", "raised", "reraised", "flops", "whole"])?;
+            a.only(&["minutes", "deals", "out", "seed", "limpers", "early", "big", "raised", "reraised", "flops", "whole", "state"])?;
             let bk = Buckets::load_or_build(&a.data().join("cache"));
             let out = a.get("out").map_or_else(|| a.data().join("blueprint.bin"), PathBuf::from);
             let cfg = mccfr::Config {
+                state: a.get("state").map(PathBuf::from),
                 minutes: a.num("minutes", 60.0)?,
                 deals: a.get("deals").map(|_| a.num("deals", 0.0)).transpose()?.map(|x| (x * 1e6) as usize),
                 rake: a.rake()?,
