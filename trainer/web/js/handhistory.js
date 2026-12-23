@@ -266,7 +266,7 @@ function post(hand, st) {
     h("p.soft", "The solver in Study can work out your exact flop. That takes a minute or more, and both ranges are taken from the preflop charts."),
     h("div", h("button.btn", { type: "button", onclick: (e) => { const b = e.currentTarget; b.disabled = true; setUp().catch(() => ((b.disabled = false), toast("The ranges for this hand could not be read."))); } }, "Set it up in Study"))];
   libraryIndex().then((all) => {
-    const same = all.filter((x) => shape(x.line) === shape(line, hand.n)).map((x) => [flopDistance(flop, parse(x.board)), x]).sort((a, b) => a[0] - b[0]);
+    const same = all.filter((x) => shape(x.line, x.players) === shape(line, hand.n)).map((x) => [flopDistance(flop, parse(x.board)), x]).sort((a, b) => a[0] - b[0]);
     const best = same[0];
     const deep = Math.min(...(hu.start(1)?.stacks || [0]));
     if (!best) return fill(flopPart, h("p", "The library has no solved flop for this preflop line yet."), live());

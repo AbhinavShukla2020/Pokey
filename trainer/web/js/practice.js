@@ -2,7 +2,7 @@
 import { h, fill, bb, day, feel, felt, pct, signed, sum, toast, uid } from "./util.js";
 import { without } from "./join.js";
 import { CLASS, classOf, className } from "./cards.js";
-import { GRADES, SEATS, STREETS, actColor, actSay, attempt, byKind, counts, doubtful, grade, isAggro, mainOf, margin, markOf as gradeMark, preflopMix, price, toneOf as tone } from "./model.js";
+import { GRADES, STREETS, actColor, actSay, attempt, byKind, counts, doubtful, grade, isAggro, mainOf, margin, markOf as gradeMark, preflopMix, price, toneOf as tone, seatsOf } from "./model.js";
 import { card, pokerTable as tableOf, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
 import { mixFill, preflopCells, rangeGrid, markOf } from "./grid.js";
@@ -1114,7 +1114,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const { entry } = hand;
     const mine = run.all.slice(hand.from);
     const base = mine[mine.length - 1]?.d;
-    const names = SEATS[6];
+    const names = seatsOf(entry);
     const final = base && { ...base, board: s.board, pot: s.pot, street: s.board.length - 2, toCall: 0, seats: base.seats.map((q, i) => ({ ...q, bet: 0, stack: entry.seats.includes(i) ? s.stacks[entry.seats.indexOf(i)] : q.stack })) };
     const who = names[s.seat];
     const line = s.over === "fold" ? (s.won ? `${who} folds. You win ${unit().say(s.pot - s.rake)}.` : `You fold. ${who} had this:`) : s.won === 1 ? `You win ${unit().say(s.pot - s.rake)} at showdown.` : s.won === 0 ? `${who} wins ${unit().say(s.pot - s.rake)} at showdown.` : `Split pot, ${unit().say((s.pot - s.rake) / 2)} each.`;

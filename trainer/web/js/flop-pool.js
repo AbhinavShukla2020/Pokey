@@ -12,7 +12,7 @@
 //   kept()            what is on hand
 import { sum } from "./util.js";
 import { CLASS, COMBOS, combo, name, parse } from "./cards.js";
-import { SEATS, isAggro } from "./model.js";
+import { isAggro, seatsOf as namesOf } from "./model.js";
 import { preflop } from "./engine.js";
 import { blindThreeBet } from "./seats.js";
 import { Tree, openFlop } from "./tree.js";
@@ -22,7 +22,9 @@ const MOST = 48; // flops kept on the device
 export const WORST = 0.03;
 const LIMIT = { target: 0.005, maxMs: 60000 };
 const POT = ["limped pot", "raised pot", "3-bet pot", "4-bet pot"];
-const optOf = (depth) => (depth === 100 ? {} : { stack: depth });
+const optOf = (depth, players = 6) => ({ ...(depth !== 100 && { stack: depth }), ...(players !== 6 && { players }) });
+/** Options for preflop() at the table and stacks of an entry. */
+export const optAt = (e) => optOf(depthOf(e), e.players);
 
 /* ---------- who plays whom ---------- */
 
@@ -119,26 +121,41 @@ function between(a, b) {
 }
 export const depthOf = (e) => e.depth || 100;
 /** The same line and stacks: flops of one kind of hand. */
-export const lineKey = (e) => `${e.line.join(" ")}|${depthOf(e)}`;
+export const lineKey = (e) => `${e.line.join(" ")}|${depthOf(e)}${size(e.players)}`;
 const baseKey = (e) => `${lineKey(e)}|${canon(e.board)}`;
-const idOf = (line, depth, board) => `f:${line.join("-")}:${depth}:${board}`;
+const idOf = (line, depth, board, players) => `f:${line.join("-")}:${depth}${size(players)}:${board}`;
+/** The table of an entry in its names, "x8", left out for six seats. */
+const size = (players = 6) => (players === 6 ? "" : `x${players}`);
 const readId = (id) => {
-  const m = /^f:([^:]+):(\d+):((?:[2-9TJQKA][cdhs]){3})$/.exec(String(id));
-  return m && { line: m[1].split("-"), depth: +m[2], board: m[3] };
+  const m = /^f:([^:]+):(\d+)(?:x(\d))?:((?:[2-9TJQKA][cdhs]){3})$/.exec(String(id));
+  return m && { line: m[1].split("-"), depth: +m[2], players: +m[3] || 6, board: m[4] };
 };
 export const isLive = (id) => !!readId(id);
+/** {line, depth, players} of a flop solved on this device, from its id alone, or null. */
+export const lineOf = (id) => readId(id);
+
+/** What sets a pot apart from the usual one of its name: the sizes of live tables, a limper. */
+function noteOf(line, pf) {
+  const ups = pf.log.filter((l) => isAggro(l.a));
+  const limps = line.slice(0, line.findIndex((t) => t[0] === "r") + 1 || line.length).filter((t) => t === "c").length;
+  const alone = pf.seats[0].folded === false; // the small blind's own limp is a pot of its own
+  if (!ups.length) return limps === 1 && !alone ? "one limper, from any seat" : "";
+  if (limps) return alone && line.find((t) => t !== "f") === "c" && line.indexOf("c") === pf.seats.length - 2 ? `raised to ${ups[0].a.to} bb after a limp` : `raise to ${ups[0].a.to} bb over a limp`;
+  return bigOpen(line) ? `open to ${openOf(line)} bb${ups.slice(1).map((l, i) => `, ${i + 3}-bet to ${l.a.to} bb`).join("")}` : "";
+}
 
 /** An entry for any flop, solved or not. */
-export async function entryFor(line, depth, board) {
-  const pf = await preflop(line, optOf(depth));
+export async function entryFor(line, depth, board, players = 6) {
+  const pf = await preflop(line, optOf(depth, players));
   const seats = pf.seats.map((s, i) => (s.folded ? -1 : i)).filter((i) => i >= 0);
   if (!pf.over || seats.length !== 2 || new Set(parse(board)).size !== 3) throw new Error("This hand does not reach a flop with two players.");
   const ups = pf.log.filter((l) => isAggro(l.a)).length;
-  const names = seats.map((s) => SEATS[6][s]);
+  const names = seats.map((s) => namesOf({ players })[s]);
   const opener = pf.log.find((l) => isAggro(l.a))?.seat ?? seats[0];
   const who = opener === seats[1] ? [names[1], names[0]] : names;
+  const note = noteOf(line, pf);
   return {
-    id: idOf(line, depth, board), live: true, depth, match: line.join("-") + ":" + depth, who: who.join(" vs "), pot_type: POT[ups] || "5-bet pot", ...(bigOpen(line) && { note: `open to ${openOf(line)} bb` }),
+    id: idOf(line, depth, board, players), live: true, depth, match: line.join("-") + ":" + depth + size(players), who: who.join(" vs "), pot_type: POT[ups] || "5-bet pot", ...(note && { note }), ...(players !== 6 && { players }),
     line: [...line], seats, board, pot: pf.pot, stack: Math.min(...seats.map((s) => pf.seats[s].stack)),
   };
 }
@@ -237,7 +254,7 @@ async function act(mode, fn, again = true) {
 const have = new Map();
 /** Which ranges a flop was solved with. After the strategy before the flop changes, old flops must go. */
 async function printOf(e) {
-  const pf = await preflop(e.line, optOf(depthOf(e)));
+  const pf = await preflop(e.line, optAt(e));
   return e.seats.map((s) => Math.round(sum(Array.from(pf.seats[s].reach, (w, k) => w * (k + 1))) * 100)).join("-");
 }
 /** Resolves once the flops of earlier visits are known. */
@@ -288,7 +305,7 @@ export async function flopOf(id) {
   if (e) return e;
   const r = readId(id);
   if (!r) throw new Error("The flop of this hand is no longer in the library.");
-  return entryFor(r.line, r.depth, r.board);
+  return entryFor(r.line, r.depth, r.board, r.players);
 }
 /** Can this flop be opened without solving? */
 export const onHand = (e) => !e.live || have.has(baseKey(e)) || !!same(e);
@@ -315,7 +332,7 @@ export function openBook(e) {
 
 /** Solve a flop and keep it. Runs until it is good or time is up; `run(tree, steps)` lets the caller queue the work. */
 export async function solveFlop(e, run = (t, s) => t.node(s)) {
-  const pf = await preflop(e.line, optOf(depthOf(e)));
+  const pf = await preflop(e.line, optAt(e));
   const board = parse(e.board);
   const ranges = e.seats.map((s) => COMBOS.map((c, i) => (board.includes(c[0]) || board.includes(c[1]) ? 0 : pf.seats[s].reach[CLASS[i]])));
   const tree = new Tree({ ranges, board, pot: e.pot, stacks: [e.stack, e.stack], limit: LIMIT });
@@ -332,7 +349,7 @@ export async function solveFlop(e, run = (t, s) => t.node(s)) {
 export function recolour(e, random = Math.random) {
   const p = PERMS[Math.floor(random() * 24)];
   const board = high(parse(e.board).map((c) => swap(p, c))).map(name).join("");
-  return { ...e, id: idOf(e.line.map(String), depthOf(e), board), live: true, depth: depthOf(e), board, base: e.base || e.id };
+  return { ...e, id: idOf(e.line.map(String), depthOf(e), board, e.players), live: true, depth: depthOf(e), board, base: e.base || e.id };
 }
 /** Three cards off the top of a shuffled deck. */
 export function anyBoard(random = Math.random) {

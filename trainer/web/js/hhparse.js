@@ -386,8 +386,8 @@ export const spread = (reach, board) => {
   return Float32Array.from(COMBOS, ([a, b], c) => (dead.has(a) || dead.has(b) ? 0 : reach[CLASS[c]]));
 };
 
-/** The shape of a preflop line without its sizes, seen from the first seat of six. At a bigger table only once the seats before have folded. */
-export const shape = (line, n = 6) => (n > 6 ? (line.slice(0, n - 6).every((x) => x === "f") ? shape(line.slice(n - 6)) : "") : [...Array(Math.max(0, 6 - n)).fill("f"), ...line.map((x) => (x[0] === "a" ? "r" : x[0]))].join(""));
+/** The shape of a preflop line without its sizes, seen from the first seat of six. At a bigger table seats that fold before that one do not count. */
+export const shape = (line, n = 6) => (n > 6 ? (line[0] === "f" ? shape(line.slice(1), n - 1) : `${n}:${shape(line)}`) : [...Array(Math.max(0, 6 - n)).fill("f"), ...line.map((x) => (x[0] === "a" ? "r" : x[0]))].join(""));
 
 /** How alike two flops are for strategy; 0 is the same flop up to suits. */
 export function flopDistance(a, b) {

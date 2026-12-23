@@ -119,7 +119,7 @@ export async function early(m, entry, hero, cards) {
   const out = [];
   for (let i = 0; i < line.length; i++) {
     if (line[i] === "f") continue;
-    const d = await m.replay({ k: preKey(line.slice(0, i)), c: cards, d: "full-hand" }).catch(() => null);
+    const d = await m.replay({ k: preKey(line.slice(0, i), 100, entry.players), c: cards, d: "full-hand" }).catch(() => null);
     if (!d || d.hero.seat !== entry.seats[hero]) continue;
     const want = readAct(line[i]);
     const fit = d.acts.map((a, k) => [a, k]).filter(([a]) => (want.t === "a" ? a.allin : a.t === want.t && !a.allin)).sort(([a], [b]) => Math.abs((a.to || 0) - (want.to || 0)) - Math.abs((b.to || 0) - (want.to || 0)))[0];

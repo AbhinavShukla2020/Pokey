@@ -14,6 +14,8 @@
 #   NEXT=file      the freshly trained strategy (the newest bot/data/cache/night*.bp, else blueprint-next.bin)
 #   MINUTES=120    stop `flops` or `multi` after about that long     ONLY=btn-bb,co-bb   just these matchups
 #   THREADS=4      use fewer threads                               FORCE=1   run although a training is under way
+#   MAX_MB=40      `flops` stops once the flops take that much room
+#   SAMPLE=1       `flops`, `multi`: a small part of it, to try a plan. For `flops` one flop of every matchup, in a folder of its own
 set -e
 R="$(cd "$(dirname "$0")/.." && pwd)"
 GIVEN="$NEXT"
@@ -23,6 +25,7 @@ if [ -z "$NEXT" ]; then
 fi
 case "$NEXT" in /*) ;; *) NEXT="$PWD/$NEXT" ;; esac
 FLOPS="$R/trainer/web/data/flops"
+PREFLOP="${PREFLOP:-$R/trainer/web/data/preflop.bin}"
 STORE="$R/trainer/engine/target"
 mkdir -p "$STORE"
 [ -z "$THREADS" ] || export RAYON_NUM_THREADS="$THREADS"
@@ -62,13 +65,16 @@ for job in "$@"; do
         echo "The strategy from before is kept as trainer/engine/target/blueprint-before-swap.bin."
       fi ;;
     # What the library will hold: each matchup's line, how often it comes up, ranges, memory, and what is left to do.
-    plan) native library; "$STORE/native/release/library" "$R/trainer/web/data/preflop.bin" "$FLOPS" --plan ;;
+    plan) native library; "$STORE/native/release/library" "$PREFLOP" "$FLOPS" --plan ;;
     fit) node "$R/trainer/test/core/charts.mjs" ;;
     threebets) free threebets; awake nice -n 15 node "$R/trainer/threebets.mjs" --threads "${THREADS:-8}" ;;
     flops) free flops; native library
-      # Most useful flops first. Solved ones are skipped, unless the ranges or bet sizes have changed since.
-      awake "$STORE/native/release/library" "$R/trainer/web/data/preflop.bin" "$FLOPS" ${MINUTES:+--minutes "$MINUTES"} ${ONLY:+--only "$ONLY"}
-      node "$R/trainer/index.mjs" --aside "$STORE/old-flops" ;;
+      # In the order of the steps in library.json. Every flop is kept as soon as it is done, and solved ones are skipped, unless the
+      # ranges or bet sizes have changed since. To see how far it is from another window: trainer/jobs.sh plan
+      [ -z "$SAMPLE" ] || { mkdir -p "$STORE/sample-flops"; FLOPS="$STORE/sample-flops"; }
+      awake nice -n 15 "$STORE/native/release/library" "$PREFLOP" "$FLOPS" --max-mb "${MAX_MB:-40}" ${SAMPLE:+--sample} ${MINUTES:+--minutes "$MINUTES"} ${ONLY:+--only "$ONLY"}
+      if [ -n "$SAMPLE" ]; then echo "The sample is in $FLOPS; the app's own flops are as they were."
+      else node "$R/trainer/index.mjs" --aside "$STORE/old-flops"; fi ;;
     index) node "$R/trainer/index.mjs" --aside "$STORE/old-flops" ;;
     worth) free worth; native worth
       cd "$R/trainer/engine"

@@ -1,0 +1,72 @@
+// The plan of the flop library against today's charts: every line leads to a flop with two players, and the app has a name for it.
+//   node --test trainer/test/library/plan.test.mjs
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { install, stopWorkers } from "../core/shim.mjs";
+
+install();
+const { preflop } = await import("../../web/js/engine.js");
+const { SEATS, seatedAt, seatsOf } = await import("../../web/js/model.js");
+const { shape } = await import("../../web/js/hhparse.js");
+const P = await import("../../web/js/flop-pool.js");
+after(stopWorkers);
+const plan = JSON.parse(fs.readFileSync(new URL("../../library.json", import.meta.url)));
+
+/** A stand-in for the sizes of the charts, which the program and index.mjs read from them. */
+const sized = (l) => l.replace(/ L /, " r5.4 ").replace(/r5 (.*)R/, "r5 $1r20").replace("R", "r2.5").replace("R", "r9").replace("R", "r22");
+const entry = async (id) => {
+  const m = plan.matches[id];
+  return P.entryFor(sized(m.line || m).split(" "), 100, "Kd8c5h", m.players);
+};
+
+test("every line of the plan ends in a flop with two players, told apart by name", async () => {
+  const names = new Map();
+  for (const id of Object.keys(plan.matches)) {
+    const e = await entry(id);
+    const name = `${e.who}, ${e.pot_type}, ${e.note || ""}`;
+    assert.ok(!names.has(name), `${id} and ${names.get(name)} are both "${name}"`);
+    names.set(name, id);
+  }
+});
+
+test("names say the size of a big raise, the 3-bet after it, and the limper", async () => {
+  const say = async (id) => ((e) => [e.who, e.pot_type, e.note])(await entry(id));
+  assert.deepEqual(await say("btn-bb"), ["BTN vs BB", "raised pot", undefined]);
+  assert.deepEqual(await say("btn-bb5"), ["BTN vs BB", "raised pot", "open to 5 bb"]);
+  assert.deepEqual(await say("btn-bb35"), ["BTN vs BB", "3-bet pot", "open to 5 bb, 3-bet to 20 bb"]);
+  assert.deepEqual(await say("utg1-btn5"), ["UTG1 vs BTN", "raised pot", "open to 5 bb"]);
+  assert.deepEqual(await say("iso-btn-co"), ["BTN vs CO", "raised pot", "raise to 5.4 bb over a limp"]);
+  assert.deepEqual(await say("limper-bb"), ["BB vs BTN", "limped pot", "one limper, from any seat"]);
+  assert.deepEqual(await say("limp-bb"), ["SB vs BB", "limped pot", undefined]);
+});
+
+test("a flop for eight seats keeps its table: names, options, id and the way back from the id", async () => {
+  const e = await entry("utg1-btn5");
+  assert.equal(e.players, 8);
+  assert.deepEqual(e.seats.map((s) => seatsOf(e)[s]), ["UTG1", "BTN"]);
+  assert.deepEqual(P.optAt(e), { players: 8 });
+  assert.deepEqual(await P.flopOf(e.id), e);
+  assert.equal(P.lineOf(e.id).players, 8);
+  const six = await entry("utg-btn5");
+  assert.equal(six.players, undefined);
+  assert.equal(six.id, "f:r5-f-f-c-f-f:100:Kd8c5h", "names of six seats are as they were");
+  assert.deepEqual(P.optAt(six), {});
+  assert.deepEqual(await P.flopOf(six.id), six);
+});
+
+test("the same hand told at a table of seven has the very same ranges", async () => {
+  const eight = await preflop("f r5 f f f c f f".split(" "), { players: 8 });
+  const seven = await preflop("r5 f f f c f f".split(" "), { players: 7 });
+  for (const s of [2, 6]) assert.deepEqual(seven.seats[s].reach, eight.seats[s + 1].reach, SEATS[7][s]);
+  assert.equal(seven.pot, eight.pot);
+});
+
+test("a line told at a bigger or a smaller table", () => {
+  assert.deepEqual(seatedAt(["f", "r5", "c"], 7, 6), ["r5", "c"]);
+  assert.deepEqual(seatedAt(["r5", "c"], 6, 8), ["f", "f", "r5", "c"]);
+  assert.equal(seatedAt(["r5", "c"], 7, 6), null);
+  assert.equal(shape(["f", "r5", "f"], 8), shape(["r6", "f"], 7));
+  assert.notEqual(shape(["r5", "f"], 8), shape(["r5", "f"], 7));
+  assert.equal(shape(["f", "f", "r5", "c"], 8), shape(["r5", "c"]));
+});

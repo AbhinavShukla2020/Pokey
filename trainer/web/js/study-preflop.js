@@ -1,7 +1,7 @@
 // Preflop explorer: walk any action line and see what every seat does with every hand.
 import { h, fill, bb, pct, clamp } from "./util.js";
 import { CLASS, className, classSize, parse, pretty } from "./cards.js";
-import { potName, preflopDecision, preflopMix, SEATS, actLabel as bareLabel, actSay as bareSay } from "./model.js";
+import { potName, preflopDecision, preflopMix, SEATS, actLabel as bareLabel, actSay as bareSay, seatedAt } from "./model.js";
 import { equity, guessed, preflop, sizeNote } from "./engine.js";
 import { columns, states, trained } from "./study-columns.js";
 import { hoverCard } from "./study-view.js";
@@ -418,11 +418,10 @@ export async function show(el, opt, ctx) {
         h("div.stackv", h("h3", "Any other board"), h("p.soft", "Take these two ranges to a board of your choice and solve it here."),
           h("button.btn.main", { type: "button", onclick: () => ctx.open("solver", { board: "", pot: pf.pot, stacks, ranges: live.map((i) => pf.seats[i].reach), line: state.line, conf: conf(), names: live.map((i) => names[i]), title: `${names[live[0]]} vs ${names[live[1]]}, ${kind}` }) }, "Open in the custom solver")));
       libraryIndex().then((ix) => {
-        // With the first seats folded a bigger table plays on as six.
-        const extra = state.players - 6;
-        const asSix = extra >= 0 && state.line.slice(0, extra).every((t) => t === "f") ? state.line.slice(extra) : null;
-        const hits = asSix && state.stack === 100 ? ix.map((x) => [x, sameLine(asSix, x.line)]).filter((x) => x[1] !== null) : [];
-        if (!hits.length) return fill(lib, h("h3", "Solved flops"), h("p.soft", "No solved flop follows this line yet. The library covers common 6-max lines at 100 bb."));
+        // With the first seats folded a bigger table plays on as a smaller one.
+        const as = (n) => (state.players < 6 ? null : seatedAt(state.line, state.players, n));
+        const hits = state.stack === 100 ? ix.map((x) => [x, as(x.players) && sameLine(as(x.players), x.line)]).filter((x) => x[1] !== null) : [];
+        if (!hits.length) return fill(lib, h("h3", "Solved flops"), h("p.soft", "No solved flop follows this line yet. The library covers common pots at 100 bb."));
         fill(lib, h("h3", "Solved flops for this line"),
           h("div.flops.few", hits.map(([x]) => h("button.flop-btn", { type: "button", "aria-label": parse(x.board).map(pretty).join(" "), onclick: () => ctx.open("flops", { id: x.id }) }, h("span.baize", cardRow(parse(x.board)))))),
           hits[0][1] > 0.001 && h("p.soft.small", `Solved with slightly different raise sizes: pot ${num(hits[0][0].pot)} instead of ${num(pf.pot)}.`));
