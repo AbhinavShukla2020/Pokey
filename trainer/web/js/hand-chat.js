@@ -22,6 +22,7 @@ export class HandChat extends Chat {
     this.versions = [];
     this.view = 0;
     this.placeholder = "Ask about this hand";
+    this.table = hand.n; // lines and charts in this talk are about the table of the hand
     this.push(hand, "");
     for (const v of Array.isArray(saved?.variants) ? saved.variants.slice(0, MOST - 1) : []) if (v?.hand && !problem(v.hand)) this.push(v.hand, String(v.label || "").slice(0, 200));
   }

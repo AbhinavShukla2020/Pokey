@@ -1,12 +1,14 @@
 // Is a file of charts fit to go live? Everything is measured on the charts themselves; no share or size is expected by name.
 //   node trainer/test/core/charts.mjs [PREFLOP.bin] [ENGINE.wasm] [--all]
-// Without files: the ones the app has now. Charts and engine belong together: give the engine built with the charts, else the
+// Without files the ones the app has now are checked, and web/data/bigopens.json is written too, which lets the app judge folds first in
+// by the chart for big opens at tables that play so. Charts and engine belong together: give the engine built with the charts, else the
 // app's own is used. Ends with 0 when fit, 1 when not. --all prints every line of a list. Under two minutes.
 //
 // What stops a file (STOP): the engine cannot read it; seven or eight seats only borrow; a drill that cannot deal or a deal that
 // differs from the engine; no answer in an everyday line or after an action the app itself offers there; AA folding, KK folding
 // below a 4-bet; a hand that is played far less than a clearly worse one in an everyday line; later seats opening fewer hands.
 // What is only told (LOOK): the same in rare lines, which practice never deals or calls uncertain by itself.
+import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { install, rawEngine, rng, stopWorkers } from "./shim.mjs";
@@ -50,6 +52,30 @@ export function gapsIn(pf, least = LOOK_GAP, reached = 0.1) {
     }
     if (top) out.push(top);
   }
+  return out;
+}
+
+/**
+ * What is wrong with the charts for whoever is first in when the raise is a big one, by table size: Map of n to [words]. A table
+ * without any may be judged by them. `lists`: openCharts() of seats.js at each depth.
+ */
+export function openFaults(lists) {
+  const out = new Map();
+  const raises = (pf) => sum(pf.grid.map((q, k) => (q ? (size(k) * sum(pf.acts.map((a, i) => (a.t === "r" ? q[i] : 0)))) / (sum(q) || 1) : 0))) / 1326;
+  for (const list of lists) list.forEach(({ n, line, usual, big }, i) => {
+    const say = (t) => out.get(n).push(`${line.length + 1}. seat to act: ${t}`);
+    out.has(n) || out.set(n, []);
+    if (!big.known || !big.grid || !big.acts.some((a) => a.t === "r" && !a.allin)) return say("no chart");
+    if (usual.known && usual.grid && String(usual.acts.map((a) => a.to)) === String(big.acts.map((a) => a.to))) return say("no big raise of its own");
+    for (const g of gapsIn(big, STOP_GAP)) say(`${nameOf(g.k)} ${pct(g.plays)} under ${nameOf(g.than)} ${pct(g.other)}`);
+    const f = big.acts.findIndex((a) => a.t === "f");
+    if (f >= 0) for (const k of [168, 154]) if (big.grid[k] && big.grid[k][f] / sum(big.grid[k]) > 0.02) say(`${nameOf(k)} folds`);
+    const open = raises(big);
+    if (usual.grid && open > raises(usual) + 0.02) say(`a big raise is made with more hands (${pct(open)}) than a small one (${pct(raises(usual))})`);
+    const before = list[i - 1];
+    // The small blind plays without position and is not compared.
+    if (before?.n === n && line.length < n - 2 && before.big.grid && open < raises(before.big) - 0.02) say("opens fewer hands than the seat before it");
+  });
   return out;
 }
 
@@ -190,6 +216,10 @@ export async function measure({ call, app, deals = 40, seed = 1, say = () => {} 
   }
   notes.push(["Hands raised first in, 100 bb", opens]);
 
+  const big = openFaults(await Promise.all([100, 150].map((stack) => app.openCharts(async (l, o) => ask(l, o.players || 6, stack, o.big)))));
+  notes.push(["First in with a big raise: judged by these charts at tables that open to 4 or 5 bb", [...big].map(([n, l]) => `${n} seats: ${l.length ? `not yet, ${l.length} faults: ${l.slice(0, 4).join("; ")}` : "in order"}`)]);
+  const tables = [...big].filter(([, l]) => !l.length).map(([n]) => n);
+
   // A bigger raise should not be folded to less: where it is, one of the sizes is answered from the wrong training.
   for (const n of [6, 8]) for (const l of linesOf(n).filter((x) => (x.spot === "vs_open" || x.spot === "vs_3bet") && (x.villain ?? 0) >= 0)) {
     const at = l.line.lastIndexOf("R");
@@ -248,7 +278,7 @@ export async function measure({ call, app, deals = 40, seed = 1, say = () => {} 
   }
   notes.push(["Answers to a 3-bet from a blind", [...answersTo, app.loose ? "Practice warns about these pots and leaves them out of the mix: too many calls, or not measured on these charts (trainer/jobs.sh threebets)" : "measured on these charts: the calls pay for themselves, no warning"]]);
   const list = (m) => [...m].map(([t, l]) => [t, l.sort((a, b) => b[0] - a[0]).map((x) => x[1])]);
-  return { stops: list(stops), looks: list(looks), notes };
+  return { stops: list(stops), looks: list(looks), notes, tables };
 }
 
 /** The app's modules on top of the files given. Only once per process: they keep what they have loaded. */
@@ -261,7 +291,7 @@ export async function open({ charts, engine, seed = 1 } = {}) {
   const [D, M, S, C] = await Promise.all(["drills", "model", "seats", "cards"].map((m) => import(`../../web/js/${m}.js`)));
   const trained = await S.bigTables();
   await D.bigReady();
-  return { call, trained, app: { SEATS: M.SEATS, linesOf: S.linesOf, blindAnswers: S.blindAnswers, loose: S.looseNow(), D, M, classOf: C.classOf } };
+  return { call, trained, print: () => S.openPrint(async (line, o) => call({ op: "preflop", line, ...o })), app: { SEATS: M.SEATS, linesOf: S.linesOf, blindAnswers: S.blindAnswers, openCharts: S.openCharts, loose: S.looseNow(), D, M, classOf: C.classOf } };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -272,6 +302,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     const x = await open({ charts: files.find((f) => !f.endsWith(".wasm")), engine: files.find((f) => f.endsWith(".wasm")) });
     out = await measure({ ...x, say: (t) => console.error(t) });
+    // Like the mark on 3-bets, it holds for these very charts only: the app compares their print.
+    if (!files.length) fs.writeFileSync(new URL("../../web/data/bigopens.json", import.meta.url), JSON.stringify({ charts: await x.print(), tables: x.trained ? out.tables : out.tables.filter((n) => n === 6) }) + "\n");
     if (!x.trained) out.stops.unshift(["Seven and eight seats borrow the answers for six", ["the first two seats of a bigger table open exactly alike"]]);
   } catch (e) {
     out = { stops: [["The check could not finish", [e.stack || e.message]]], looks: [], notes: [] };

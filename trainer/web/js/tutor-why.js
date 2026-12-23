@@ -205,7 +205,9 @@ async function postflop(d, chosen) {
       lines.push(`Calling wins ${pct(data.equity)} of the time, half a win for a tie, and needs ${pct(need)}. ${Math.abs(base - data.beats) < WORTH ? "Blockers are not a reason here: the player's cards change the share of worse hands by less than 2 points." : `Blockers: holding ${prettyAll(cards)} moves the share of hands it beats from ${pct(base)} to ${pct(data.beats)}, which ${data.beats > base ? "helps" : "hurts"} a call.`}`);
     } else if (data.call.kept !== null) {
       const diff = data.call.kept - data.equity;
-      lines.push(`The hand has ${pct(data.equity)} raw equity, but once later betting is counted a call is worth about ${pct(Math.max(0, data.call.kept))} of the pot, against ${pct(need)} needed. ${Math.abs(diff) < 0.03 ? "It gets its fair share" : diff < 0 ? "It ends up with less than its share (it realises less than its equity): it often has to fold later, or pays off better hands" : "It ends up with more than its share (it realises more than its equity): it wins extra on later streets"}.`);
+      // With somebody all-in after the call there is no later betting to speak of.
+      const over = Math.min(...d.seats.map((x, q) => (x.folded ? Infinity : q === d.hero.seat ? x.stack - d.toCall : x.stack))) <= 0.01;
+      lines.push(over ? `Calling wins ${pct(data.equity)} of the time and needs ${pct(need)}. No more bets can follow, only cards.` : `The hand has ${pct(data.equity)} raw equity, but once later betting is counted a call is worth about ${pct(Math.max(0, data.call.kept))} of the pot, against ${pct(need)} needed. ${Math.abs(diff) < 0.03 ? "It gets its fair share" : diff < 0 ? "It ends up with less than its share (it realises less than its equity): it often has to fold later, or pays off better hands" : "It ends up with more than its share (it realises more than its equity): it wins extra on later streets"}.`);
     }
   }
 
@@ -244,9 +246,10 @@ async function postflop(d, chosen) {
   const like = [];
   const mix = d.acts.map(() => 0);
   let tot = 0;
+  const most = Math.max(...v.reach[me]);
   for (const [c, h] of v.hands) {
-    const x = v.reach[me][c];
-    if (x < 0.05) continue;
+    const x = v.reach[me][c] / most; // late in a hand even the commonest one gets here rarely
+    if (x < 0.002) continue;
     const r = read(COMBOS[c], board);
     if (r.cat !== self.cat) continue;
     if (real(r) === real(self)) {
@@ -254,7 +257,7 @@ async function postflop(d, chosen) {
       tot += x;
     }
     const j = top(h.freq);
-    if (c !== hc && CLASS[c] !== cls && kind(d.acts[j]) !== kind(d.acts[act]) && h.freq[j] > 0.65) like.push({ c, j, f: h.freq[j], r, far: far(CLASS[c]) + (real(r) === real(self) ? 0 : 0.5) });
+    if (x >= 0.05 && c !== hc && CLASS[c] !== cls && kind(d.acts[j]) !== kind(d.acts[act]) && h.freq[j] > 0.65) like.push({ c, j, f: h.freq[j], r, far: far(CLASS[c]) + (real(r) === real(self) ? 0 : 0.5) });
   }
   if (tot && !d.proxy) {
     const seen = new Set();

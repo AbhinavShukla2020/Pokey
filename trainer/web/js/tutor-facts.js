@@ -388,6 +388,22 @@ export function readLine(v) {
 }
 export const lineAct = (a) => (a.allin && isAggro(a) ? "a" : isAggro(a) ? "r" + a.to : a.t);
 
+/**
+ * The table a line before the flop belongs to when nothing else is said: that of the hand, of the chart the chat is about, else the
+ * player's own (`table`, seats as in their settings), with 100 bb. {players, stack, stacks?: by seat, where they differ}. Lookups, pictures and
+ * links all go by this, so that one answer never mixes two tables.
+ */
+export function tableOf({ decision: d, place: p, table } = {}) {
+  if (isPre(d?.view) && d.seats) {
+    const k = readPreKey(d.key);
+    return { players: d.seats.length, stack: k?.stack || d.stackSize || 100, ...(k?.stacks && { stacks: k.stacks }) };
+  }
+  if (p?.line) return { players: p.players || 6, stack: p.stack || 100 };
+  return { players: Math.min(8, Math.max(6, table || 6)), stack: 100 };
+}
+/** What the engine wants to know of a table. */
+export const askTable = ({ players, stack, stacks }) => (stacks ? { stacks } : { players, ...(stack && stack !== 100 && { stack }) });
+
 async function askPreflop(line, { hand, players = 6, stack, stacks } = {}) {
   const { preflop, sizeNote } = await import("./engine.js");
   const how = stacks ? { stacks } : { players, ...(stack && { stack }) };
@@ -530,17 +546,20 @@ export function toolsFor(ctx, { seats = 6 } = {}) {
 
   if (post) list.push(otherLine(d, many));
 
-  const table = pre ? d.seats.length : Math.min(8, Math.max(6, seats || 6)); // the table this is about, else the player's own
+  const own = tableOf({ decision: d, place: ctx.place, table: seats });
+  const table = own.players;
   list.push({
     name: "preflop_lookup",
-    description: `The solver's preflop strategy at the end of any line, with 100 bb stacks unless \`stack\` is given. \`line\` lists actions from the first player to act: f fold, c call or limp, x check, r2.5 raise to 2.5 bb, a all-in; an empty line is the first seat to act. \`players\` is the table, ${table} unless given (2 to 8). With ${table} the seats act in the order ${order(table).map((i) => SEATS[table][i]).join(", ")}${table === 6 ? "" : "; with 6, " + order(6).map((i) => SEATS[6][i]).join(", ")}. Example with 6: "f f f r2.5 f" is BTN raising to 2.5 with BB to act. Give \`hand\` for one hand, or leave it out to see the whole range. Read \`note\` in the result: it says where the charts are weak.`,
+    description: `The solver's preflop strategy at the end of any line, with ${own.stacks ? "the stacks of this hand" : `${bb(own.stack)} bb stacks`} unless \`stack\` is given. \`line\` lists actions from the first player to act: f fold, c call or limp, x check, r2.5 raise to 2.5 bb, a all-in; an empty line is the first seat to act. \`players\` is the table, ${table} unless given (2 to 8). With ${table} the seats act in the order ${order(table).map((i) => SEATS[table][i]).join(", ")}${table === 6 ? "" : "; with 6, " + order(6).map((i) => SEATS[6][i]).join(", ")}. Example with 6: "f f f r2.5 f" is BTN raising to 2.5 with BB to act. Give \`hand\` for one hand, or leave it out to see the whole range. Read \`note\` in the result: it says where the charts are weak.`,
     inputSchema: { type: "object", properties: { line: { type: "string" }, players: { type: "integer" }, hand: HAND, stack: { type: "number", description: "Stack in bb, 5 to 300." } }, required: ["line"] },
     async execute({ line, hand, stack, players }) {
       const s = stack === undefined || stack === null ? undefined : Number(stack);
       if (s !== undefined && !(s >= 5 && s <= 300)) throw new Error("The stack must be between 5 and 300 bb.");
       const n = players === undefined || players === null ? table : Number(players);
       if (!SEATS[n]) throw new Error("`players` must be between 2 and 8.");
-      return { seats_in_order: order(n).map((i) => SEATS[n][i]).join(" "), ...(await askPreflop(readLine(line), { hand: txt(hand) || undefined, stack: s, players: n })) };
+      const same = s === undefined && n === table; // the very table of the hand, also where its stacks differ
+      const at = s ?? (own.stacks ? 100 : own.stack);
+      return { seats_in_order: order(n).map((i) => SEATS[n][i]).join(" "), ...(!(same && own.stacks) && { stack: `${bb(at)} bb` }), ...(await askPreflop(readLine(line), { hand: txt(hand) || undefined, ...(same && own.stacks ? { stacks: own.stacks, players: n } : { stack: at, players: n }) })) };
     },
   });
   const known = post || (pre && opponent(d)?.classes);

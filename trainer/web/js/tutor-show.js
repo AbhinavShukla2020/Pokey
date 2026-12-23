@@ -15,6 +15,7 @@ import { h, fill, markdown } from "./util.js";
 import { classOf } from "./cards.js";
 import { LINKS, readMark, showHelp, split } from "./tutor-marks.js";
 import { Gone, NotSolved } from "./tutor-spot.js";
+import { tableOf } from "./tutor-facts.js";
 import { PICTURES, handList } from "./tutor-pictures.js";
 import { CARDS, leaveFor } from "./tutor-cards.js";
 import { MORE_CARDS } from "./tutor-more.js";
@@ -49,7 +50,7 @@ function skeleton(kind, a, ctx) {
 async function contextOf(chat) {
   if (!chat) return {};
   if (!chat.ctx.decision && chat.attempt) await chat.rebuild?.();
-  return { decision: chat.ctx.decision || null, place: chat.place || null, attempt: chat.attempt || null, lost: !!chat.attempt && !chat.ctx.decision };
+  return { decision: chat.ctx.decision || null, place: chat.place || null, table: chat.table, attempt: chat.attempt || null, lost: !!chat.attempt && !chat.ctx.decision };
 }
 const build = async (seg, ctx, env) => {
   const f = PICTURES[seg.kind] || CARDS[seg.kind] || MORE_CARDS[seg.kind];
@@ -72,7 +73,7 @@ const gone = (words) => h("p.tv-gone", words);
 function mount(seg, o) {
   const slot = h("div.tv-slot", { "data-kind": seg.kind });
   const { chat, index } = o;
-  const quick = chat && { decision: chat.ctx.decision, place: chat.place };
+  const quick = chat && { decision: chat.ctx.decision, place: chat.place, table: chat.table };
   fill(slot, skeleton(seg.kind, seg.args, quick));
   if (seg.open) return slot;
   const env = {
@@ -191,17 +192,18 @@ export function render(text, o = {}) {
 /* ---------- for Claude ---------- */
 
 /** The part of the first message about markers, fitted to what this chat and this library have. */
-export async function helpFor(ctx, place) {
+export async function helpFor(ctx, place, table) {
   const d = ctx.decision;
   const ix = await libraryIndex().catch(() => []);
-  const [dr, le] = await Promise.all([import("./drills.js").then((m) => m.DRILLS || []).catch(() => []), import("./lessons.js").then((m) => m.LESSONS).catch(() => [])]);
+  const [dr, le] = await Promise.all([import("./drills.js").then((m) => [m.DRILLS, m.byName()]).catch(() => [[], []]), import("./lessons.js").then((m) => m.LESSONS).catch(() => [])]);
   const spot = d ? (d.multi ? "many" : d.street ? "post" : "pre") : place ? (place.line ? "pre" : "post") : null;
   // A few of every matchup are enough to name; the rest is found by seats and looks.
   const by = new Map();
   ix.forEach((x) => by.set(`${x.who}, ${x.pot_type}`, [...(by.get(`${x.who}, ${x.pot_type}`) || []), x.board]));
   return showHelp({
+    table: tableOf({ decision: d, place, table }),
     spot, street: d?.street ?? (place?.steps || []).filter((x) => typeof x === "string").length + 1, facing: d ? d.toCall > 0 : false,
-    drills: dr.map((x) => [x.id, x.name]), lessons: le.map((x) => x.id), past: store.all("sessions").length > 0,
+    drills: dr[0].map((x) => [x.id, x.name]), byName: dr[1].map((x) => [x.id, x.name]), lessons: le.map((x) => x.id), past: store.all("sessions").length > 0,
     flops: [...by].slice(0, 14).map(([k, l]) => `${k}: ${l.slice(0, 4).join(" ")}${l.length > 4 ? ` and ${l.length - 4} more` : ""}`),
   });
 }

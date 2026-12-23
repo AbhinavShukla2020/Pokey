@@ -4,7 +4,7 @@
 //   quiz(d)     one question to think about first: {q, options, right, after}, or null
 //   hint(d)     something to look at before answering; it never names an action
 import { bb, pct, sum } from "./util.js";
-import { className, classOf, classSize, rank, read, texture } from "./cards.js";
+import { COMBOS, className, classOf, classSize, listed, rank, read, texture } from "./cards.js";
 import { isAggro, preflopMix } from "./model.js";
 import { because, mainOf as mainPlay, ruleFor } from "./because.js";
 import { explain, holding, odds, villainOf } from "./drills.js";
@@ -14,6 +14,25 @@ import { told } from "./told.js";
 
 const node = (d) => (d.view && typeof d.view.at === "function" && d.view.reach ? d.view : null);
 const mainOf = (q) => q.indexOf(Math.max(...q));
+
+/** Do the board cards alone make a pair or more? Then what everybody has is left out of "two pair or better". */
+const shares = (board) => new Set(board.map(rank)).size < board.length || texture(board).some((x) => /^(flush|straight) on/.test(x));
+/** Does the other player get here with draws that did not come in? Unknown without a solution. */
+function missedDraws(d) {
+  const v = node(d);
+  if (!v || d.board.length < 5) return false;
+  const [flop, turn] = [d.board.slice(0, 3), d.board.slice(0, 4)];
+  const drew = (c, b) => read(c, b).draws.some((x) => x.k !== "backdoor");
+  let [n, all] = [0, 0];
+  listed(v.reach[1 - v.player]).forEach(([c, w]) => {
+    const cs = COMBOS[c];
+    if (cs.some((x) => d.hero.cards.includes(x))) return;
+    all += w;
+    if (read(cs, d.board).group < 2 && (drew(cs, turn) || drew(cs, flop))) n += w;
+  });
+  return n > 0.02 * all;
+}
+const LOOKS = { "flush draw out there": "open to a flush draw", "flush possible": "one where a flush is possible", "four to a flush": "one card from a flush", "one card to a straight": "one card from a straight", "flush on the board": "a flush by itself", "straight on the board": "a straight by itself", "two pair on the board": "one with two pair on it", "three of a kind on the board": "one with three of a kind on it", "four of a kind on the board": "one with four of a kind on it", "full house on the board": "a full house by itself" };
 
 /** Shares of both ranges that are strong (two pair or better) or good (top pair, overpair), kept on the decision. */
 export function strengths(d) {
@@ -131,13 +150,13 @@ export function quiz(d) {
     // The right one is not always in the middle.
     const sets = [[14, 28], [-14, 14], [-28, -14]].filter((l) => x + l[0] > 4);
     const options = [x, ...sets[hash(d.key + x) % sets.length].map((y) => x + y)].sort((a, b) => a - b);
-    pool.push({ q: `It costs ${bb(d.toCall)} bb to win ${bb(price.win)}. How often must a call win to break even?`, options: options.map((y) => y + "%"), right: options.indexOf(x), after: `${bb(d.toCall)} out of a final pot of ${bb(price.win + d.toCall)} is ${x}%${d.street === 3 || d.seats.some((s) => !s.folded && s.stack < 0.01) ? "" : ", before any later betting"}.` });
+    pool.push({ q: `It costs ${bb(d.toCall)} bb to win ${bb(price.win)}. How often must a call win to break even?`, options: options.map((y) => y + "%"), right: options.indexOf(x), after: `${bb(d.toCall)} bb out of a final pot of ${bb(price.win + d.toCall)} is ${x}%${d.street === 3 || d.seats.some((s) => !s.folded && s.stack < 0.01) ? "" : ", before any later betting"}.` });
   }
   const s = strengths(d);
   if (s && o) {
     const [a, b] = [s[0].strong, s[1].strong];
     const even = Math.max(a, b) < 1.25 * Math.min(a, b) || Math.abs(a - b) < 0.02;
-    pool.push({ q: "Who has more strong hands here, two pair or better?", options: ["You", o.name, "About even"], right: even ? 2 : a > b ? 0 : 1, after: `Two pair or better is ${pct(a)} of your range and ${pct(b)} of ${o.name}'s.` });
+    pool.push({ q: `Who has more strong hands here, two pair or better${shares(d.board) ? " with their own cards" : ""}?`, options: ["You", o.name, "About even"], right: even ? 2 : a > b ? 0 : 1, after: `Two pair or better is ${pct(a)} of your range and ${pct(b)} of ${o.name}'s${shares(d.board) ? ", when what the board gives everybody is left out" : ""}.` });
     if (d.eq?.range) {
       const e = d.eq.range;
       pool.push({ q: "Whose whole range is ahead on average?", options: ["Yours", `${o.name}'s`, "About even"], right: Math.abs(e - 0.5) < 0.02 ? 2 : e > 0.5 ? 0 : 1, after: `Your range has ${pct(e)} equity and ${o.name}'s has ${pct(1 - e)}.` });
@@ -165,9 +184,9 @@ export function hint(d) {
     return `${o && !modelLimper(d, o.name) ? `${o.name} gets here with ${pct(seatShare(o.reach))} of hands. ` : ""}${p ? `A call would need ${pct(p.need)} equity. ` : ""}Does your hand play well against that range, and will you act first or last after the flop?`;
   }
   const s = strengths(d);
-  const t = texture(d.board).filter((x) => x !== "no flush").map((x) => ({ "flush draw out there": "open to a flush draw", "flush possible": "one where a flush is possible" })[x] || x).join(", ");
+  const t = texture(d.board).filter((x) => x !== "no flush").map((x) => LOOKS[x] || x).join(", ");
   const made = read(d.hero.cards, d.board);
   const lead = `The board is ${t}, and you have ${holding(made)}.`;
-  if (p) return `${lead} A call needs ${pct(p.need)} equity. Which ${d.street === 3 ? "weaker hands and missed" : "worse hands and"} draws would ${o.name} bet like this, and which better ones?`;
-  return `${lead} ${s && Math.abs(s[0].strong - s[1].strong) > 0.02 ? `Think about who can hold two pair or better on this board.` : "Neither range has many more strong hands than the other."} If you bet, which worse hands call and which better ones fold?`;
+  if (p) return `${lead} A call needs ${pct(p.need)} equity. Which ${d.street === 3 ? `weaker hands${missedDraws(d) ? " and missed draws" : ""}` : "worse hands and draws"} would ${o.name} bet like this, and which better ones?`;
+  return `${lead} ${s && Math.abs(s[0].strong - s[1].strong) > 0.02 ? `Think about who can hold ${shares(d.board) ? "more than the board gives everybody" : "two pair or better on this board"}.` : "Neither range has many more strong hands than the other."} If you bet, which worse hands call and which better ones fold?`;
 }

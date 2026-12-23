@@ -118,6 +118,8 @@ const LINES = [
     if (t.rough || COUNT[t.many] !== m[5] || ROUND[t.v.board.length - 3] !== m[6]) return false;
     return near(num(m[2]), a, 0.006) && near(num(m[4]), b, 0.006) && near(a, top(d), 1e-9) && d.acts.some((x, i) => ING[x.t] === m[3] && t.x.ev[i] === b && a - b <= t.limits[i] && (m[7] ? near(num(m[7]), t.limits[i], 0.006) : t.limits[i] >= 1e3));
   }],
+  ["hardly looked at", /^This solution hardly looked at (\w+), so it cannot be judged\. Its rough estimate is (\S+) bb, against (\S+) for (\w+)\.$/, (m, t, d) =>
+    near(num(m[2]), worth(d, m[1]), 0.006) && near(num(m[3]), top(d), 0.006) && near(worth(d, m[4]), top(d), 1e-9) && !t.rough && d.acts.some((x, i) => ING[x.t] === m[1] && !Number.isFinite(t.limits[i]))],
   ["too rough", /^Uncertain: with (\w+) players on the (\w+), our solution is too rough to say which choice is right\. It would (\w+) (\d+)% of the time\.$/, (m, t, d) => {
     const does = sum(d.acts.map((a, i) => (says(a) === (m[3] === "bet" ? "raise" : m[3]) ? t.x.freq[i] : 0)));
     return near(+m[4] / 100, does) && !(m[3] === "bet" && t.pay) && t.rough && COUNT[t.many] === m[1] && ROUND[t.v.board.length - 3] === m[2];

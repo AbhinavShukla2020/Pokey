@@ -10,7 +10,7 @@
 import { parse as cards, combo, COMBOS, CLASS, read, rank, suit } from "./cards.js";
 import { SEATS, actSay, preflopDecision, grade, isAggro, price } from "./model.js";
 import { weigh } from "./preflop-why.js";
-import { preflopFor } from "./engine.js";
+import { openingChart } from "./seats.js";
 
 const START = /^\W*(?:PokerStars\b.*Hand #|(?:GG)?Poker Hand #)/;
 const MONEY = "[^\\d\\s(]{0,3}\\s?([\\d.,]*\\d)";
@@ -310,7 +310,7 @@ export async function judgePreflop(hand, i, preflop) {
   let pf;
   try {
     // An open to 4 or 5 bb has a chart of its own.
-    pf = await preflopFor(line, { stacks: hand.stacks }, a.to, preflop);
+    pf = await openingChart(line, { stacks: hand.stacks }, a.to, preflop);
   } catch {
     return { why: "The solver could not follow this line." };
   }

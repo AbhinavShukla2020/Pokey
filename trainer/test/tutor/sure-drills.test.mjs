@@ -1,0 +1,62 @@
+// While practice keeps to the spots the solver is sure of (trust.js), the tutor suggests only those. What the player asks for by name still opens.
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+globalThis.pokeyAllSpots = false;
+const { drills, load, stop } = await import("./app.mjs");
+const { SURE } = await load("trust.js");
+const { helpFor } = await load("tutor-show.js");
+const { CARDS } = await load("tutor-cards.js");
+const { makePlan, outdated } = await load("tutor-plan.js");
+const { lookBack } = await load("tutor-review.js");
+const { TOPICS, topic } = await load("tutor-topics.js");
+const quiz = await load("tutor-quiz.js");
+after(stop);
+
+const list = () => new Set(drills.DRILLS.map((d) => d.id));
+const byName = () => new Set(drills.byName().map((d) => d.id));
+const none = { leaks: [], signs: [], hands: 0, byStreet: [], byPosition: [] };
+
+test("what Claude may suggest is sure; the rest is listed for requests only", async () => {
+  const [a, b] = (await helpFor({ kind: "topic" })).split("never suggest one yourself");
+  for (const id of ["vs-open", "cbet-ip", "river-bet"]) assert.ok(a.includes(`${id} (`), id);
+  for (const id of ["vs-4bet", "3bet-pots", "mw-bet"]) assert.ok(!a.includes(`${id} (`) && b.includes(`${id} (`), id);
+});
+
+test("a drill asked for by name opens", async () => {
+  for (const id of ["vs-4bet", "3bet-pots", "mw-bet"]) {
+    let to;
+    const r = await CARDS.drill({ id }, {}, { go: (...x) => (to = x) });
+    assert.match(r.say, /^A link to the drill/);
+    const d = drills.drill(id);
+    assert.ok(d.available && !SURE.has(id));
+  }
+  const d = await drills.drill("vs-4bet").make({ fast: true });
+  assert.ok(d.key.startsWith("pf|"), d.key);
+});
+
+test("plans and looks back name sure drills, a goal of the player's own is kept", () => {
+  const at = (x) => makePlan({ analysis: none, sessions: [], drills: list(), byName: byName(), ...x });
+  const drill = (p) => p.steps.find((s) => s.kind === "drill")?.drill;
+  assert.ok(SURE.has(drill(at({}))));
+  assert.ok(SURE.has(drill(at({ wish: { topic: "threebet", at: 1, name: "3-betting" } }))));
+  const own = at({ wish: { topic: "four-bet", at: 1, name: "4-bet pots" } });
+  assert.equal(own.topic, "four-bet");
+  assert.equal(drill(own), "vs-4bet");
+  const old = { ...at({}), steps: [{ id: "drill", kind: "drill", drill: "vs-4bet", goal: 10 }] };
+  assert.match(outdated(old, { analysis: none, sessions: [], drills: list(), byName: byName() }) || "", /sure of/);
+  for (const t of TOPICS) {
+    const l = { d: t.drills[0], g: "blunder", a: 0, f: [0, 100], acts: ["f", "c"], s: 0, t: 1, k: "pf|f f f r2.5 f", l: 1, c: [0, 5] };
+    const r = lookBack([l], { drills: list() });
+    assert.ok(!r.drill || SURE.has(r.drill), r.drill);
+  }
+});
+
+test("a quiz on an idea takes its sure drills, and one asked for by name is dealt", async () => {
+  for (let i = 0; i < 4; i++) {
+    const { d } = await quiz.make("threebet", Array.from({ length: i }, () => ({ right: null, q: {} })));
+    assert.equal(d.drill, "vs-open");
+  }
+  assert.ok(!topic("four-bet").drills.some((x) => SURE.has(x)));
+  const { d } = await quiz.make("four-bet", []);
+  assert.ok(["vs-4bet", "4bet-pots"].includes(d.drill), d.drill);
+});

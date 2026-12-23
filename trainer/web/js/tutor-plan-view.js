@@ -25,7 +25,7 @@ async function known() {
   const g = goal();
   const about = topicOfSituation(g?.place);
   const wish = about ? { topic: about.id, at: g.start || 0, name: g.name } : null;
-  return { wish, check: store.get("meta", "check") || null, sessions, analysis: analyse(sessions), lessons: store.get("meta", "lessons")?.done || {}, flops, now, due: store.all("cards").filter((c) => c.due <= now && c.attempt).length, drills: dr?.DRILLS ? new Set(dr.DRILLS.filter((d) => d.available !== false).map((d) => d.id)) : null };
+  return { wish, seats: settings().seats || 6, check: store.get("meta", "check") || null, sessions, analysis: analyse(sessions), lessons: store.get("meta", "lessons")?.done || {}, flops, now, due: store.all("cards").filter((c) => c.due <= now && c.attempt).length, drills: dr?.DRILLS ? new Set(dr.DRILLS.filter((d) => d.available !== false).map((d) => d.id)) : null, byName: dr?.byName ? new Set(dr.byName().map((d) => d.id)) : null };
 }
 /** The plan as it stands, made or changed when the results call for it. */
 export async function currentPlan(fresh = false) {

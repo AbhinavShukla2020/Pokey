@@ -20,11 +20,13 @@ export { TELL };
 /**
  * Two sizes of the first raise have a chart each. What a raise is worth changes little from one to the other, so a hand that one
  * chart plays and the other folds is close, or one of them is badly trained: no grade by either. Gives the two shares, or null.
+ * Once the big chart has passed its check, a hand it folds and the small one plays is what a bigger price should do.
  */
 const HALF = 0.5;
 function sizesDisagree(d) {
   const k = classOf(...d.hero.cards);
   const [a, b] = [d.view, d.view.other].map((pf) => (pf?.grid?.[k] && foldAt(pf) >= 0 ? 1 - pf.grid[k][foldAt(pf)] / (sum(pf.grid[k]) || 1) : null));
+  if (d.view.inOrder && a < b) return null;
   return a !== null && b !== null && Math.abs(a - b) >= HALF ? { here: a, usual: b, to: d.view.other.acts.find((x) => x.t === "r" && !x.allin)?.to } : null;
 }
 const WORTH = 0.02;
@@ -131,7 +133,7 @@ async function look(d, check) {
   // The same table's other charts, for rules about seats: said only when they really go that way.
   const ord = order(n);
   const at = ord.indexOf(me);
-  if (!o && n > 2 && at < n - 1) m.opens = await Promise.all(ord.slice(0, at + 1).map((_, k) => playShare(Array(k).fill("f"), opt)));
+  if (!o && n > 2 && at < n - 1) m.opens = await Promise.all(ord.slice(0, at + 1).map((_, k) => playShare(Array(k).fill("f"), d.view.other ? { ...opt, big: true } : opt)));
   if (up && m.raises === 1 && log.every((l) => l === up || l.a.t === "f") && n > 2) {
     m.answers = (await Promise.all(ord.slice(0, at).map(async (s, k) => {
       const pre = Array(k).fill("f");

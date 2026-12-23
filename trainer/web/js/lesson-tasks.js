@@ -2,7 +2,7 @@
 // Answers come from the examples solved for the lessons (lesson-spots.js) or from the preflop strategy, at the
 // moment they are shown. Every function takes the step from lessons.js and returns an element.
 import { h, fill, pct, sum, bb } from "./util.js";
-import { COMBOS, GROUPS, className, classSize, prettyAll, read, texture } from "./cards.js";
+import { COMBOS, className, classSize, groupName, prettyAll, read, texture } from "./cards.js";
 import { actColor, actLabel, isAggro } from "./model.js";
 import { preflop } from "./engine.js";
 import { mixFill, rangeGrid } from "./grid.js";
@@ -31,7 +31,7 @@ const bar = (mix, acts, say) => h("span.lt-bar", { role: "img", "aria-label": sa
 
 /** One row per kind of hand: how much of the range it is and what it does. */
 export function handsTable(n) {
-  return h("div.lt-kinds", n.groups.map(([w, ...f], g) => [w, f.map((x) => x / 100), GROUPS[g]]).filter(([w]) => w > 0.004).reverse().map(([w, f, name]) =>
+  return h("div.lt-kinds", n.groups.map(([w, ...f], g) => [w, f.map((x) => x / 100), groupName(g, n.board)]).filter(([w]) => w > 0.004).reverse().map(([w, f, name]) =>
     h("div", h("span", name, h("small", `${pct(w)} of the range`)), bar(f, n.acts, `${name}: ${mixSay(n.acts, f, n.pot)}`))));
 }
 const HOPE = { "flush draw": "Flush draw", "straight draw": "Open-ended straight draw", gutshot: "Gutshot", "backdoor flush draw": "Backdoor flush draw", nothing: "No pair, no draw", "missed flush draw": "Missed flush draw", "missed straight draw": "Missed straight draw", "missed gutshot": "Missed gutshot" };

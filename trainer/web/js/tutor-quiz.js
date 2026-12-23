@@ -99,7 +99,7 @@ const hold = (id, d) => {
 };
 let ahead = null; // {key, job, abort}: the next question, made while the player reads
 
-async function make(id, l, signal) {
+export async function make(id, l, signal) {
   const m = await import("./drills.js");
   const done = l.filter((x) => x.right !== null);
   const before = done.at(-1);
@@ -112,6 +112,8 @@ async function make(id, l, signal) {
   const { flatten } = await import("./leaks.js");
   const t = topic(id);
   let from = (t ? t.drills : []).map((x) => m.drill(x)).filter((x) => x && x.available !== false);
+  // Spots the solver is sure of come first. An idea that has none is still asked when the player wants it.
+  if (from.some((x) => m.DRILLS.includes(x))) from = from.filter((x) => m.DRILLS.includes(x));
   const all = flatten(store.all("sessions"));
   if (!from.length) {
     const { analyse } = await import("./leaks.js");

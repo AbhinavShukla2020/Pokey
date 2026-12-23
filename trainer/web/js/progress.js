@@ -8,6 +8,7 @@ import { setSetting, settings } from "./settings.js";
 import { plays } from "./setup.js";
 import * as store from "./store.js";
 import { go, icon } from "./app.js";
+import { SURE, onlySure } from "./trust.js";
 import { activity, analyse, analysisFacts, flatten, mistakeText, suggestDrills } from "./leaks.js";
 import { MIN_SKILL, direction, drillFor, focusProgress, habits, keyOf, lessonsFor, skillFacts, skillMap, trends } from "./skills.js";
 import { crowdSay } from "./crowd.js";
@@ -17,6 +18,9 @@ import { topicOfSituation } from "./tutor-topics.js";
 import { aiReady, ask } from "./ai.js";
 import { RULES, decisionFacts, toolSay, toolsFor } from "./tutor-facts.js";
 import { drillCard, drillHelp, drillsReady, drillTool, liveView, openTutor } from "./tutor.js";
+
+/** Weaknesses practice deals spots for now: see trust.js. */
+const sureOf = (l) => !onlySure() || !l.drill || SURE.has(l.drill);
 
 /** Hands needed before the coach has something to say, and before a new report is worth writing. */
 const ENOUGH = 20;
@@ -94,11 +98,11 @@ async function work(kind, a) {
   text = text.replace(/\s*\u2014\s*/g, ", ").trim();
   mine.live = null;
   if (kind === "report" && !failed && text) {
-    const specs = live.drills.length ? live.drills : (await checked(suggestDrills(a))).slice(0, 3);
+    const specs = live.drills.length ? live.drills : (await checked(suggestDrills(a, sureOf))).slice(0, 3);
     store.put("meta", "report-" + uid(), { text, start: Date.now(), hands: a.hands, drills: specs, ...(other && { other }) });
     job = null;
   } else if (kind === "drills" && (!failed || live.drills.length)) {
-    fresh = live.drills.length ? { specs: live.drills, text, other } : { specs: await checked(suggestDrills(a)), own: true, text: "" };
+    fresh = live.drills.length ? { specs: live.drills, text, other } : { specs: await checked(suggestDrills(a, sureOf)), own: true, text: "" };
     job = failed ? { ...mine, error: failed } : null;
   } else Object.assign(mine, { error: failed, text });
   tell();
@@ -474,7 +478,7 @@ export async function show(el) {
         type: "button", disabled: busy,
         onclick: async () => {
           if (!why) return work("drills", a);
-          fresh = { specs: await checked(suggestDrills(a)), own: true };
+          fresh = { specs: await checked(suggestDrills(a, sureOf)), own: true };
           drawCoach();
         },
       }, fresh ? "Make me more" : "Make me new drills")));

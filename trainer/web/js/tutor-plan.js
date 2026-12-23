@@ -21,6 +21,7 @@ const many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 /** Where Study opens a stored answer, or null when its flop is not stored. */
 export function studyOf(a, flops = []) {
   const [id, ...rest] = String(a?.k || "").split("|");
+  if (id === "pf" && readPreKey(a.k)?.stacks) return null; // Study knows only equal stacks
   if (id === "pf") return { mode: "preflop", ...readPreKey(a.k), ...(a.c?.length === 2 && { k: classOf(...a.c) }) };
   if (id === "mw") {
     const [pot, at = ""] = rest;
@@ -38,21 +39,25 @@ const LOOK = {
   short: ["f f f", "BTN first in with 40 bb", 40], "four-bet": ["f f f r2.5 f r11", "BTN against a BB 3-bet"],
 };
 
+/** The same spot at a bigger table: the seats in front have folded. The first seat stays the first. */
+const atTable = (line, n) => (line.length && !/^c/.test(line[0]) ? [...Array(Math.max(0, n - 6)).fill("f"), ...line] : line.length ? [line[0], ...Array(Math.max(0, n - 6)).fill("f"), ...line.slice(1)] : line);
+
 /**
  * A plan. x: {analysis, sessions, lessons: {id: time}, flops: [index entries], due, drills: Set of drill ids that can be
- * played, now, avoid: topic id finished last, wish: {topic, at, name} a goal the player set in Progress, check: the starting check
- * (check.js), which stands in while there are few answers}
+ * played, byName: those that open only when the player asks for them, now, avoid: topic id finished last, wish: {topic, at, name} a goal the player set in Progress, check: the starting check
+ * (check.js), which stands in while there are few answers, seats: at the player's table}
  */
-export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due = 0, drills = null, now = Date.now(), avoid = null, wish = null, check = null }) {
+export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due = 0, drills = null, byName = null, now = Date.now(), avoid = null, wish = null, check = null, seats = 6 }) {
   const all = flatten(sessions);
   const can = (id) => !drills || drills.has(id);
+  const open = (id) => can(id) || !!byName?.has(id); // a goal of the player's own may lead to drills that are not suggested
   const about = (l) => topic(l.topic) || topicOfDrill(l.drill) || topicOfSpot(l.focus && { s: l.focus.street, k: l.focus.key, p: l.focus.pos });
   // A clear weakness first. Without one, an early sign: playing more such spots is how it is proven or cleared.
   const list = [...a.leaks, ...(a.signs || [])].map((l) => ({ l, t: about(l) })).filter((x) => x.t && x.t.drills.some(can));
   const pick = list.find((x) => x.t.id !== avoid) || list[0];
   let t = pick?.t;
   let why;
-  const wished = wish && wish.topic !== avoid && topic(wish.topic)?.drills.some(can) ? topic(wish.topic) : null;
+  const wished = wish && wish.topic !== avoid && topic(wish.topic)?.drills.some(open) ? topic(wish.topic) : null;
   // Eight answers are a hint at most: enough to choose between lessons, not enough to skip the first ones for a beginner.
   const hint = !pick && all.length < 30 && check?.level > 1 ? (check.missed || []).map(topicOfDrill).find((x) => x && x.id !== avoid && x.drills.some(can)) : null;
   const same = wished && list.find((x) => x.t.id === wished.id);
@@ -70,7 +75,7 @@ export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due 
     why = all.length < 30 ? `You have ${many(all.length, "answer")} so far, too few to show a habit. This week follows the course, and the plan changes once your results say more.` : all.length < 250 ? `No habit stands out in ${many(all.length, "answer")} so far. This week goes on with the course, and the plan changes once your results say more.` : "No habit stands out in your results: your mistakes are spread evenly. So this week goes on with the course.";
   }
   const lead = wished ? same : pick;
-  const drill = lead && t.drills.includes(lead.l.drill) && can(lead.l.drill) ? lead.l.drill : t.drills.find(can);
+  const drill = lead && t.drills.includes(lead.l.drill) && can(lead.l.drill) ? lead.l.drill : t.drills.find(can) || (wished ? t.drills.find(open) : undefined);
   const steps = [];
   const le = lesson(lead?.l.lesson) || lesson(t.lesson); // a mistake with three or more players in has a lesson of its own
   if (le && (!lessons[le.id] || !pick)) {
@@ -86,7 +91,7 @@ export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due 
     const crowd = t.id === "multiway";
     const f = !p && flops[0];
     if (crowd) steps.push({ id: "study", kind: "study", text: "Look through one pot with several players", sub: "Pick a solved pot and see which hands still bet", goal: 1, go: ["study", { mode: "multi" }] });
-    else if (p || !f) steps.push({ id: "study", kind: "study", text: "Study one chart", sub: (p || LOOK.opening)[1], goal: 1, go: ["study", { mode: "preflop", line: (p || LOOK.opening)[0].split(" ").filter(Boolean), players: 6, stack: p?.[2] || 100 }] });
+    else if (p || !f) steps.push({ id: "study", kind: "study", text: "Study one chart", sub: (p || LOOK.opening)[1], goal: 1, go: ["study", { mode: "preflop", line: atTable((p || LOOK.opening)[0].split(" ").filter(Boolean), seats), players: Math.max(6, seats), stack: p?.[2] || 100 }] });
     else steps.push({ id: "study", kind: "study", text: "Study one solved flop", sub: `${f.who}, ${f.pot_type}, ${f.board}. Tap a few hands and guess before you look`.replace(f.board, boardWords(f.board)), goal: 1, go: ["study", { mode: "flops", id: f.id, steps: [] }] });
   }
   steps.push({ id: "quiz", kind: "quiz", topic: t.id, text: `Answer ${ASKS} quiz questions on ${t.name}`, sub: "In the chat, graded by the solver", goal: ASKS, go: null });
@@ -130,6 +135,8 @@ export function outdated(plan, x) {
   if (x.wish?.at > plan.made && x.wish.topic !== plan.topic) return "You set a goal in Progress, so the plan follows it.";
   if (x.check?.at > plan.made && x.check.level > 1 && !plan.leak && (a.hands || 0) < 30) return "Your starting check is in, so the plan follows it.";
   if (plan.wish) return null; // the player's own choice stands until the week is over
+  const drill = plan.steps.find((s) => s.kind === "drill")?.drill;
+  if (drill && x.byName?.has(drill)) return "Practice now keeps to spots the solver is sure of, so the plan has changed.";
   const since = (a.hands || 0) - (plan.answers || 0);
   if (since < 30) return null;
   const clear = a.leaks.filter((l) => l.topic !== plan.topic && topicOfDrill(l.drill)?.id !== plan.topic);

@@ -1,7 +1,7 @@
 // The live parts of the lessons. Every number shown here is asked of the engine at that moment, so
 // it stays right when the strategy or the flop library changes. Nothing is typed in.
 import { h, fill, bb, pct, sum, pick, signed } from "./util.js";
-import { CLASS, COMBOS, GROUPS, RANKS, classFrom, classSize, className, combo, deckWithout, name, names, parse, pretty, prettyAll, rank, read, suit, texture } from "./cards.js";
+import { CLASS, COMBOS, GROUPS, RANKS, classFrom, classSize, className, combo, deckWithout, groupName, name, names, parse, pretty, prettyAll, rank, read, suit, texture } from "./cards.js";
 import { SEATS, actColor, actLabel, isAggro, order, preflopDecision, preflopMix } from "./model.js";
 import { preflop, equity } from "./engine.js";
 import { libraryIndex, openFlop, Tree } from "./tree.js";
@@ -196,7 +196,7 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 /** How each kind of hand plays at a node. */
 function byGroup(v) {
-  const rows = GROUPS.map((g) => ({ g, n: 0, f: v.acts.map(() => 0) }));
+  const rows = GROUPS.map((_, g) => ({ g: groupName(g, v.board), n: 0, f: v.acts.map(() => 0) }));
   for (const [c, x] of v.hands) {
     const w = v.reach[v.player][c];
     if (!w) continue;
