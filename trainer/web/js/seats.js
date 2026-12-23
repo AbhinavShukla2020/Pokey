@@ -6,8 +6,10 @@
 //   seatsFor()          how many seats a practice run is dealt: the player's table (setup.js), or what they picked for this visit
 //   linesOf(n)          [{spot, n, hero, villain, line, w}], seats counted in the order they act, "R" for a raise
 //   looseThreeBets()    are 3-bets from the blinds called with too many hands: measured (trainer/threebets.mjs), true until then; `looseNow()`
+//   openingChart(line, opt, to)  the chart a hand is judged by, in Practice, Play and your own hands alike; bigOpens() says at which
+//                       tables the one for big opens is in order: checked by trainer/jobs.sh fit, none until then
 //   preKey, readPreKey  the name of a spot before the flop: "pf|f f r2.5", with "|40" for stacks and "|100|8" for a bigger table
-import { preflop } from "./engine.js";
+import { preflop, preflopFor } from "./engine.js";
 import { SEATS, order, preKey, readPreKey } from "./model.js";
 import * as store from "./store.js";
 
@@ -179,3 +181,45 @@ export const looseThreeBets = () => (asked ??= fetch(new URL("../data/threebets.
 export const looseNow = () => loose;
 /** Is this a line whose numbers are to be taken loosely? */
 export const loosely = (line, n = 6) => loose && blindThreeBet(line, n);
+
+/* ---------- which chart opens are judged by ---------- */
+
+/** The charts for whoever is first in, with both raise sizes: [{n, line, usual, big}]. */
+export async function openCharts(ask = preflop, stack = 100) {
+  const out = [];
+  for (const n of [6, 7, 8]) for (let i = 0; i < n - 1; i++) {
+    const line = Array(i).fill("f");
+    const [usual, big] = await Promise.all([ask(line, preOpt(stack, n)), ask(line, { ...preOpt(stack, n), big: true })]);
+    out.push({ n, line, usual, big });
+  }
+  return out;
+}
+/** A name for these charts, as printOf() is for the answers to 3-bets. */
+export async function openPrint(ask = preflop) {
+  let h = 2166136261;
+  for (const { n, usual, big } of await openCharts(ask)) for (const pf of [usual, big]) {
+    for (const c of `${n}|${pf.acts?.map((a) => a.t + (a.to ?? "")).join()}|${pf.grid?.map((q) => (q ? q.map((x) => Math.round(x * 100)).join() : "")).join(";")}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+  }
+  return h.toString(36);
+}
+let checked;
+/** Table sizes whose charts for big opens passed the check, on these very charts. Without a check there are none. */
+export const bigOpens = () => (checked ??= fetch(new URL("../data/bigopens.json", import.meta.url))
+  .then((r) => (r.ok ? r.json() : null))
+  .then(async (m) => new Set(m?.tables?.length && m.charts === (await openPrint()) ? m.tables : []))
+  .catch(() => ((checked = undefined), new Set())));
+
+/**
+ * The chart to judge a choice by. `to` is the size of a raise that was made, if one was. Whoever is first in is judged by the
+ * nearer of the two sizes (engine.js); someone who folds or limps at a table where opens are big gave up a big raise, so the big
+ * chart counts there too, as soon as it is in order. Practice, Play and the player's own hands all ask here, so that one hand
+ * never has two answers.
+ */
+export async function openingChart(line, opt = {}, to = 0, ask = preflop) {
+  if (!line.every((t) => t === "f")) return preflopFor(line, opt, to, ask);
+  const n = opt.stacks?.length || opt.players || 6;
+  const fine = (opt.stacks ? Math.min(...opt.stacks) : opt.stack || 100) >= 100 && (await bigOpens()).has(n);
+  const usual = (fine && store.get("meta", "settings")?.opens) || 0;
+  const pf = await preflopFor(line, opt, to || usual, ask);
+  return fine && pf.other ? { ...pf, inOrder: true } : pf;
+}

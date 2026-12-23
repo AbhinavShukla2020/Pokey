@@ -10,7 +10,7 @@ import { Tree, libraryIndex, openFlop } from "./tree.js";
 import { classes, spread } from "./study-kit.js";
 import { flatten, handKind } from "./leaks.js";
 import * as store from "./store.js";
-import { handTest, holeCards, isNode, isPre, lineAct, opponent, pairs, readLine, readRange, rangeText } from "./tutor-facts.js";
+import { askTable, handTest, holeCards, isNode, isPre, lineAct, opponent, pairs, readLine, readRange, rangeText, tableOf } from "./tutor-facts.js";
 
 /** Words for the player. Anything else that goes wrong is a fault and is logged. */
 export class Gone extends Error {}
@@ -33,11 +33,11 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 /**
  * A spot:
- *   pre: true, pf, line, stack, players, names (by seat)
+ *   pre: true, pf, line, stack, players, stacks (by seat, only where they differ), names (by seat)
  *   post: true, view (NodeView, or null while a card is to come), board, pot, reach [oop, ip], names [oop, ip],
  *         tree() -> Promise<Tree>, steps, link {id, steps} | null, path [words], wait {view, i} | undefined
  */
-const preSpot = (pf, line, stack, players) => ({ pre: true, pf, line, stack, players, names: SEATS[players], path: [] });
+const preSpot = (pf, line, table) => ({ pre: true, pf, line, ...table, names: SEATS[table.players], path: [] });
 const postSpot = (o) => ({ post: true, path: [], ...o, board: o.view.board, pot: o.view.pot, reach: o.view.reach });
 
 const POTS = { limped: "limped pot", raised: "raised pot", "3bet": "3-bet pot", "3-bet": "3-bet pot", "4bet": "4-bet pot", "4-bet": "4-bet pot" };
@@ -65,13 +65,14 @@ export async function findFlop(text) {
 }
 
 async function base(ctx, a) {
-  const stackOf = (v) => {
-    const s = parseFloat(v);
-    return s >= 5 && s <= 300 ? s : 100;
-  };
-  const at = async (line, stack, players = 6) => {
-    const pf = await preflop(line, { players, ...(stack !== 100 && { stack }) }).catch(() => no("That line does not exist before the flop."));
-    return preSpot(pf, line, stack, players);
+  const own = tableOf(ctx);
+  const at = async (line, table) => preSpot(await preflop(line, askTable(table)).catch(() => no("That line does not exist before the flop.")), line, table);
+  /** The chat's own table, except for what the marker says itself. */
+  const said = () => {
+    const [n, s] = [+a.players, parseFloat(a.stack)];
+    const players = n >= 2 && n <= 8 ? n : own.players;
+    if (s >= 5 && s <= 300) return { players, stack: s };
+    return players === own.players ? own : { players, stack: own.stacks ? 100 : own.stack };
   };
   const library = async (id, steps) => {
     const x = (await libraryIndex()).find((y) => y.id === id);
@@ -80,13 +81,12 @@ async function base(ctx, a) {
     if (steps.length && !tree.has(steps)) no("This spot has to be solved again before it can be shown.");
     return postSpot({ view: await tree.node(steps), tree: async () => tree, steps, names: x.seats.map((s) => SEATS[6][s]), link: { id, steps }, title: `${x.who}, ${x.pot_type}` });
   };
-  if (a.line !== undefined) return at(readable(() => readLine(a.line === "none" ? "" : a.line), "That preflop line could not be read."), stackOf(a.stack), +a.players >= 2 && +a.players <= 8 ? +a.players : isPre(ctx.decision?.view) ? ctx.decision.seats.length : 6);
+  if (a.line !== undefined) return at(readable(() => readLine(a.line === "none" ? "" : a.line), "That preflop line could not be read."), said());
   if (a.flop) return library((await findFlop(a.flop)).id, []);
   const d = ctx.decision;
   if (isPre(d?.view)) {
-    // The key of a hand that did not start with 100 bb ends in its stack: "pf|f f f|40".
     if (!Array.isArray(d.line)) no("The line of this hand is not known.");
-    return preSpot(d.view, d.line, d.stackSize || +String(d.key).split("|")[2] || 100, d.seats.length);
+    return preSpot(d.view, d.line, own);
   }
   if (isNode(d?.view)) {
     const me = d.seats[d.hero.seat].name;
@@ -98,7 +98,7 @@ async function base(ctx, a) {
     return postSpot({ view: d.view, tree, steps: d.steps || link?.steps || [], names, link, title: d.title });
   }
   const p = ctx.place;
-  if (p?.line) return at(p.line, p.stack || 100, p.players || 6);
+  if (p?.line) return at(p.line, own);
   if (p?.tree) return postSpot({ view: await p.tree.node(p.steps), tree: async () => p.tree, steps: p.steps, names: p.names, link: p.flop ? { id: p.flop, steps: p.steps } : null, title: p.title });
   if (p?.flop) return library(p.flop, p.steps || []);
   return no(ctx.lost ? "The hand this was about is no longer stored." : "There is no hand here to draw.");
@@ -172,7 +172,8 @@ export async function findSpot(ctx, a = {}) {
       if (s.pf.over || !s.pf.acts) no("Betting before the flop is over there.");
       const i = matchAct(t, s.pf.acts, mixOf(s) || s.pf.acts.map(() => 0), s.pf.pot);
       const line = [...s.line, lineAct(s.pf.acts[i])];
-      s = { ...preSpot(await preflop(line, { players: s.players, ...(s.stack !== 100 && { stack: s.stack }) }), line, s.stack, s.players), path: s.path };
+      const table = { players: s.players, stack: s.stack, ...(s.stacks && { stacks: s.stacks }) };
+      s = { ...preSpot(await preflop(line, askTable(table)), line, table), path: s.path };
     }
     return s;
   }
@@ -189,6 +190,8 @@ export async function findSpot(ctx, a = {}) {
 
 /* ---------- what a spot is called ---------- */
 
+/** The table of a chart: "100 bb", with the seats where they are not six. */
+export const depthSay = (s) => `${s.stacks ? "Stacks as in the hand" : `${s.stack} bb`}${s.players === 6 ? "" : `, ${s.players} seats`}`;
 const RAISES = ["", "open", "3-bet", "4-bet", "5-bet"];
 export function spotTitle(s) {
   if (s.post) return s.view ? `${s.names[s.view.player]} to act on the ${STREETS[s.board.length - 2].toLowerCase()}` : `Waiting for the ${STREETS[s.board.length - 1].toLowerCase()}`;
@@ -202,7 +205,7 @@ export function spotTitle(s) {
 export function spotSub(s) {
   if (s.post) return s.path.length ? s.path.slice(-3).join(", ") : s.title || "";
   const said = s.pf.log.filter((l) => l.a.t !== "f").map((l) => actSay(s.names[l.seat], l.a)).slice(-3).join(", ");
-  return `${s.stack} bb${said ? ", " + said : ""}`;
+  return `${depthSay(s)}${said ? ", " + said : ""}`;
 }
 export const actsOf = (s) => (s.pre ? (s.pf.over ? null : s.pf.acts) : s.view?.acts) || null;
 export const actorOf = (s) => (s.pre ? (s.pf.over ? null : s.pf.seat) : s.view ? s.view.player : null);
@@ -481,7 +484,7 @@ export async function provenHands(s, kind, mine) {
 export function dealable(s, cards, i, from = "") {
   const acts = actsOf(s);
   const common = { d: from, c: cards, a: i, acts: acts.map((a) => a.t + (a.to ?? "") + (a.allin ? "!" : "")) };
-  if (s.pre) return s.players >= 6 ? { ...common, k: preKey(s.line, s.stack, s.players), s: 0, b: [], p: s.names[s.pf.seat], n: spotTitle(s) } : null;
+  if (s.pre) return s.players >= 6 ? { ...common, k: preKey(s.line, s.stacks || s.stack, s.players), s: 0, b: [], p: s.names[s.pf.seat], n: spotTitle(s) } : null;
   return s.link ? { ...common, k: `${s.link.id}|${s.link.steps.join(".")}`, s: s.board.length - 2, b: s.board, p: s.names[s.view.player], n: s.title } : null;
 }
 export const fromDecision = (d) => {
@@ -507,6 +510,7 @@ export async function pastMistake(now, want) {
 
 /** Options for go("study", ...) that open this very spot, or null. */
 export async function studyLink(s, c) {
+  if (s.pre && s.stacks) return null; // Study knows only equal stacks
   if (s.pre) return { mode: "preflop", line: s.line, players: s.players, stack: s.stack, ...(c !== undefined && c !== null && { k: CLASS[c] }) };
   const steps = (x) => (s.wait ? [...x, s.wait.i] : x);
   if (s.link) return { mode: "flops", id: s.link.id, steps: steps(s.link.steps), ...(c !== undefined && c !== null && { combo: c }) };

@@ -124,6 +124,7 @@ export class Chat {
     this.ready = null;
     this.quiet = false;
     this.place = ctx.place || saved?.place || null;
+    this.table = saved?.table || (saved?.turns ? 6 : settings().seats || 6); // a chat keeps the table its lines were written for
     if (ctx.kind === "topic") {
       this.title ||= ctx.title || "Poker question";
       this.facts ||= (ctx.facts || []).map(String);
@@ -184,7 +185,7 @@ export class Chat {
     // An explanation under a result is kept only once the player carries on from it.
     if (this.quiet || !this.turns.some((t) => t.role === "assistant")) return;
     store.put("chats", this.id, {
-      title: this.title, facts: this.facts || [], turns: this.turns, ...this.extra?.(), ...(this.attempt && { attempt: this.attempt }),
+      title: this.title, table: this.table, facts: this.facts || [], turns: this.turns, ...this.extra?.(), ...(this.attempt && { attempt: this.attempt }),
       ...((this.place?.line || this.place?.flop) && { place: (({ line, stack, players, flop, steps }) => ({ ...(line ? { line, stack, players } : { flop, steps }) }))(this.place) }),
     });
   }
@@ -195,7 +196,7 @@ export class Chat {
   }
   /** Everything Claude may look up in this chat. `index`: the turn being written. */
   toolList(drill, index = this.turns.length) {
-    return [...toolsFor(this.ctx, { seats: settings().seats }), ...(this.tools?.() || []), ...playerTools(this), checkTool(this, index), drill].filter(Boolean);
+    return [...toolsFor({ ...this.ctx, place: this.place }, { seats: this.table }), ...(this.tools?.() || []), ...playerTools(this), checkTool(this, index), drill].filter(Boolean);
   }
 
   messages(drill, note) {
@@ -260,7 +261,7 @@ export class Chat {
       await Promise.race([this.prepare(), new Promise((r) => control.signal.addEventListener("abort", r, { once: true }))]);
       const drill = lookups ? await drillTool((spec) => { live.drills.push(spec); this.tell(); }) : null;
       const tools = lookups ? this.toolList(drill) : [];
-      this.help = await limit(helpFor(this.ctx, this.place), 5000, "");
+      this.help = await limit(helpFor(this.ctx, this.place, this.table), 5000, "");
       const r = await ask(this.messages(drill, note), {
         signal: control.signal, effort, tools,
         onText: (t) => { if (!control.signal.aborted) { live.text = this.clean ? this.clean(t, true) : t; live.status = ""; this.tell(); } },

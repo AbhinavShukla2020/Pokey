@@ -191,18 +191,22 @@ async function solve(a, ctx, env) {
     fill(box, el);
   };
   async function run() {
+    let halted = false; // a tap before the solver has started has nothing to stop yet
     const bar = h("i", { style: { width: "3%" } });
     const text = h("span.tv-sub", "Starting the solver");
     fill(box, h("figure.tv.is-solve", h("div.tv-head", { role: "status" }, h("div.tv-names", h("b.tv-title", `Solving the ${street}`), text)),
-      h("div.tv-cards", small(board), h("button.btn.small.tv-go", { type: "button", onclick: () => stopSolve() }, "Stop")), h("div.bar.tv-bar", bar)));
+      h("div.tv-cards", small(board), h("button.btn.small.tv-go", { type: "button", onclick: () => ((halted = true), stopSolve()) }, "Stop")), h("div.bar.tv-bar", bar)));
     try {
       const tree = await wait.tree();
+      if (halted) throw new Error("stopped");
       const view = await tree.node(wait.steps, (p) => {
+        if (halted) stopSolve();
         if (!p.exploit) return;
         // The error falls geometrically, so progress runs along its logarithm.
         bar.style.width = pct(Math.min(1, Math.max(0.03, 1 - Math.log(Math.max(p.exploit, p.target) / p.target) / Math.log(1 / p.target))));
         text.textContent = `${pct(p.exploit, 1)} of the pot from perfect play`;
       });
+      if (halted) throw new Error("stopped"); // done in the same moment
       let x = { ...wait, view, pot: view.pot, reach: view.reach };
       // Steps after the card are on the street that has just been solved.
       if (a.then && !wait.estimate) x = await findSpot(ctx, ask).catch(() => x);
@@ -210,7 +214,7 @@ async function solve(a, ctx, env) {
     } catch (e) {
       const t = String(e?.message || e);
       if (!/stopped|would need|empty|rare/.test(t)) console.error(e);
-      offer(t === "stopped" ? "Stopped. Another solve may have taken over" : plain(e));
+      offer(t === "stopped" ? (halted ? "Stopped" : "Stopped. Another solve may have taken over") : plain(e));
     }
   }
   if (!wait) return { el: box, say: await show(s, false) };

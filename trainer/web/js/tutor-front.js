@@ -4,11 +4,14 @@ import { icon } from "./app.js";
 import { quizTopics, startQuiz } from "./tutor-quiz.js";
 import { lastRun, openReview } from "./tutor-review.js";
 import { planPart } from "./tutor-plan-view.js";
+import { topic } from "./tutor-topics.js";
+import { SURE, onlySure } from "./trust.js";
 
 /** Sections of the Tutor screen before the first question. `use(chat)` opens a chat there. */
 export function front({ off }) {
   const run = lastRun();
-  const some = ["turn-barrel", "cbet", "facing-cbet", "bb-defence", "river-call", "limpers"];
+  const sure = (t) => !onlySure() || t.drills.some((id) => SURE.has(id));
+  const some = ["turn-barrel", "cbet", "facing-cbet", "bb-defence", "river-call", "limpers"].filter((id) => sure(topic(id))); // the others wait under "Another idea"
   const pick = h("select", { "aria-label": "Another idea to be quizzed on", onchange: (e) => e.target.value && startQuiz(e.target.value) },
     h("option", { value: "" }, "Another idea"), quizTopics().filter((t) => !some.includes(t.id)).map((t) => h("option", { value: t.id }, cap(t.name))));
   return [

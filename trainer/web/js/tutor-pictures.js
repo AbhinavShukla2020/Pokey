@@ -9,7 +9,7 @@ import { card, cardRow } from "./table.js";
 import { classes, ev2, shade } from "./study-kit.js";
 import { mdf, needToCall } from "./theory.js";
 import { rangeText } from "./tutor-facts.js";
-import { Gone, actorOf, actsOf, equityOf, equitySide, findSpot, groupOf, guessed, handAt, kindPlays, kindShares, mixOf, nextEquities, rangeOf, seatIn, shortAct, sideOf, spotSub, spotTitle, studyLink, toCard } from "./tutor-spot.js";
+import { Gone, actorOf, actsOf, depthSay, equityOf, equitySide, findSpot, groupOf, guessed, handAt, kindPlays, kindShares, mixOf, nextEquities, rangeOf, seatIn, shortAct, sideOf, spotSub, spotTitle, studyLink, toCard } from "./tutor-spot.js";
 
 export const EST = "The tutor's estimate, not the solver";
 const no = (t) => { throw new Gone(t); };
@@ -272,7 +272,7 @@ async function hand(a, ctx, env) {
     const t = actTable(acts, pot);
     t.row("How often", x.freq, { say: "The solver does not get here with it." });
     x.freq && x.ev ? evRow(t, x.ev) : t.row("EV", null, { say: x.freq ? "not known for this spot" : "" });
-    return { say, el: frame("hand", { title: x.cards ? `${prettyAll(x.cards)}${x.made ? ", " + x.made : ""}` : x.label, sub: `${spotTitle(s)}${s.pre ? `, ${s.stack} bb` : ""}`, study: await studyGo(s, env) }, h("div.tv-stack", { style: { background: x.freq ? mixFill(x.freq, acts) : "none" } }), t) };
+    return { say, el: frame("hand", { title: x.cards ? `${prettyAll(x.cards)}${x.made ? ", " + x.made : ""}` : x.label, sub: `${spotTitle(s)}${s.pre ? `, ${depthSay(s)}` : ""}`, study: await studyGo(s, env) }, h("div.tv-stack", { style: { background: x.freq ? mixFill(x.freq, acts) : "none" } }), t) };
   }
   const worth = l.some((x) => x.ev) && acts.length < 5;
   const t = actTable(acts, pot, worth ? "EV" : null);
@@ -280,7 +280,7 @@ async function hand(a, ctx, env) {
     t.row(x.label, x.freq, { say: "not in range here", end: x.ev && x.freq ? ev2(x.freq.reduce((e, f, i) => e + f * x.ev[i], 0)).replace("-", "\u2212") : "" });
     t.append(h("div.tv-stack.thin", { style: { background: x.freq ? mixFill(x.freq, acts) : "none" } }));
   }
-  return { say, el: frame("hand", { title: `${l.length} hands compared`, sub: `${spotTitle(s)}${s.pre ? `, ${s.stack} bb` : ""}`, study: await studyGo(s, env) }, t) };
+  return { say, el: frame("hand", { title: `${l.length} hands compared`, sub: `${spotTitle(s)}${s.pre ? `, ${depthSay(s)}` : ""}`, study: await studyGo(s, env) }, t) };
 }
 
 /* ---------- the next card ---------- */

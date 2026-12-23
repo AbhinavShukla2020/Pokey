@@ -82,6 +82,8 @@ const straightTop = (mask) => {
 /**
  * What a hand has on a board: a strength group, words for it, and any draws.
  * group: 0 nothing .. 8 nuts-like; used to sort and colour hand categories.
+ * What lies on the board belongs to everybody, so a hand that adds only a kicker to it, or nothing, is named as that.
+ * On the river nothing can come any more: no draws and no overcards.
  */
 export function read(hole, board) {
   const all = [...hole, ...board];
@@ -122,6 +124,15 @@ export function read(hole, board) {
   }
   const W = (r) => RANK_WORD[r];
   const pl = (r) => (r === 4 ? "sixes" : W(r) + "s");
+  const river = board.length === 5;
+  /** "two pair on the board and a ten kicker": `on` the board, of which `used` cards count; a hole card may fill up the five. */
+  const shared = (on, used) => {
+    const rest = board.map(rank).filter((r) => !used.includes(r)).sort((p, q) => q - p);
+    const room = 5 - used.reduce((n, r) => n + Math.min(bc[r], 4), 0); // cards beside the pair, trips or whatever it is
+    const plays = !used.includes(x) && (rest.length < room || x > rest[room - 1]);
+    return plays ? `${on} on the board and ${x === 12 || x === 6 ? "an" : "a"} ${W(x)} kicker` : `${on}, all on the board`;
+  };
+  const twice = ranks.filter((r) => bc[r] === 2);
   const done = (group, cat, text) => {
     const strong = group >= 5;
     const dr = strong ? draws.filter((d) => d.k !== "backdoor" && d.k !== "gutshot" && group < 6) : draws;
@@ -134,7 +145,7 @@ export function read(hole, board) {
     const shared = straightTop(board.filter((c) => suit(c) === fs).reduce((m, c) => m | (1 << rank(c)), 0));
     if (own >= 0) return own === shared ? done(own === 12 ? 8 : 2, "straight flush", "the board's straight flush") : done(8, "straight flush", "a straight flush");
   }
-  if (quads >= 0) return done(usesHole(quads) ? 8 : 4, "quads", `four ${pl(quads)}`);
+  if (quads >= 0) return usesHole(quads) ? done(8, "quads", `four ${pl(quads)}`) : done(4, "quads", shared(`four ${pl(quads)}`, [quads]));
   if (trips.length && (pairs.length || trips.length > 1)) {
     const t = Math.max(...trips);
     const p = Math.max(...pairs, ...trips.filter((r) => r !== t));
@@ -154,7 +165,7 @@ export function read(hole, board) {
     const t = Math.max(...trips);
     if (x === y && x === t) return done(6, "set", `a set of ${pl(t)}`);
     if (usesHole(t)) return done(5, "trips", `trip ${pl(t)}`);
-    return done(1, "board trips", `${W(x)}-high with trips on board`);
+    return done(1, "board trips", shared(`three ${pl(t)}`, [t]));
   }
   // Only the two best pairs count: a third one is counterfeited by the board.
   const own = pairs.slice(0, 2).filter((r) => usesHole(r));
@@ -164,7 +175,7 @@ export function read(hole, board) {
     if (!own.length) return done(0, "underpair", `pocket ${pl(x)}, counterfeited by the board`);
     if (x > top) return done(4, "overpair", `an overpair, ${pl(x)}`);
     const below = ranks.filter((r) => r > x).length;
-    return below === 1 ? done(3, "second pair", `pocket ${pl(x)}, under the top card`) : done(2, "underpair", `pocket ${pl(x)}, a small pair`);
+    return below === 1 ? done(3, "second pair", `pocket ${pl(x)}, under the top card`) : done(2, "underpair", `pocket ${pl(x)}, below ${["", "", "two", "three", "four", "five"][below]} of the board cards`);
   }
   if (own.length === 1) {
     const r = own[0];
@@ -180,13 +191,27 @@ export function read(hole, board) {
   }
   const overs = board.length ? [x, y].filter((r) => r > top).length : 0;
   if (!board.length) return done(0, "unpaired", `${W(x)}-high`);
-  if (x === 12) return done(1, "ace high", "ace high");
-  if (overs === 2) return done(1, "two overcards", "two overcards");
-  return done(0, "no pair", `${W(x)} high`);
+  const [group, cat, own1] = x === 12 ? [1, "ace high", "ace high"] : overs === 2 ? (river ? [1, "no pair", `${W(x)} high`] : [1, "two overcards", "two overcards"]) : [0, "no pair", `${W(x)} high`];
+  if (twice.length === 2) return done(group, cat, shared("two pair", twice));
+  if (!river || (x > top && !twice.length)) return done(group, cat, own1);
+  return done(group, cat, twice.length ? shared(`a pair of ${pl(twice[0])}`, twice) : shared(`${W(top)} high`, [top]));
 }
 
 /** Ordered groups for the breakdown tables. */
 export const GROUPS = ["No pair", "Ace high or overs", "Weak pair", "Middle pair", "Top pair or overpair", "Two pair or trips", "Set, straight or flush", "Full house", "The nuts or close"];
+
+/** The name of a group on this very board: what lies there for everybody is no pair of the player's, and the river leaves no overcards. */
+export function groupName(g, board) {
+  const n = Array(13).fill(0);
+  board.forEach((c) => n[rank(c)]++);
+  if (Math.max(...n) === 4 && g === 4) return "Only a kicker";
+  if (n.includes(3) && !n.includes(2) && g === 1) return "Only a kicker";
+  if (g === 2 && board.length === 5) {
+    const m = n.reduce((a, x, r) => (x ? a | (1 << r) : a), 0);
+    if (straightTop(m) >= 0 || (n.includes(3) && n.includes(2)) || board.every((c) => suit(c) === suit(board[0]))) return "Plays the board";
+  }
+  return g === 1 && board.length === 5 ? "Ace high or high cards" : GROUPS[g];
+}
 
 /** Words for how a flop, turn or river looks. */
 export function texture(board) {
@@ -199,7 +224,8 @@ export function texture(board) {
   else if (m === 4) out.push("four to a flush");
   else if (board.length === 3) out.push(m === 3 ? "monotone" : m === 2 ? "two-tone" : "rainbow");
   else out.push(m === 3 ? "flush possible" : m === 2 && board.length === 4 ? "flush draw out there" : "no flush");
-  if (r.length < board.length) out.push("paired");
+  const same = r.map((x) => board.filter((c) => rank(c) === x).length).sort((a, b) => b - a);
+  if (same[0] > 1) out.push(same[0] === 4 ? "four of a kind on the board" : same[0] === 3 ? (same[1] > 1 ? "full house on the board" : "three of a kind on the board") : same[1] > 1 ? "two pair on the board" : "paired");
   out.push(`${RANK_WORD[r[0]]}-high`);
   let close = 0;
   for (let t = 0; t < 10; t++) close = Math.max(close, r.filter((x) => x >= t && x < t + 5).length);

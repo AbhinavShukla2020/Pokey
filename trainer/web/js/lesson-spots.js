@@ -1,7 +1,7 @@
 // Flops, turns and rivers solved ahead for the lessons (data/lesson-spots.json, made by trainer/lesson-data.mjs),
 // and the graded questions that show a lesson has been mastered. No page here, so it can be tested on its own.
 import { bb, pct, sum } from "./util.js";
-import { CLASS, COMBOS, GROUPS, className, deckWithout, parse, prettyAll, read } from "./cards.js";
+import { CLASS, COMBOS, className, deckWithout, groupName, parse, prettyAll, read } from "./cards.js";
 import { ROUGH, SEATS, disorder, doubtful, grade, outOfOrder, preflopMix, readAct } from "./model.js";
 import { preflop } from "./engine.js";
 import { weigh } from "./preflop-why.js";
@@ -103,7 +103,7 @@ function groupSay(n, cards) {
   const g = read(cards, n.board).group;
   const [w, ...f] = n.groups[g];
   if (w < 0.02) return "";
-  return `${GROUPS[g]} here: ${mixSay(n.acts, f.map((x) => x / 100), n.pot)}.`;
+  return `${groupName(g, n.board)} here: ${mixSay(n.acts, f.map((x) => x / 100), n.pot)}.`;
 }
 function askPost(n, h) {
   const d = decisionOf(n, h);

@@ -14,10 +14,10 @@ import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, liste
 import { GRADES, SEATS, STREETS, actLabel, actSay, doubtful, grade, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct } from "./model.js";
 import { mainOf as mainPlay, meet } from "./because.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
-import { equity, preflop, preflopFor, sizeDoubt, sizeNote, stopSolve } from "./engine.js";
+import { equity, preflop, sizeDoubt, sizeNote, stopSolve } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
-import { MATCHUPS, anyBoard, canon, depthOf, entryFor, flopOf, kept, lineFor, lineKey, onHand, openBook, opened, recolour, solveFlop, useLibrary } from "./flop-pool.js";
-import { acting, bigNow, bigTables, linesOf, loosely, looseThreeBets, preKey, preOpt, readPreKey, seatsFor } from "./seats.js";
+import { MATCHUPS, anyBoard, bigOpen, canon, depthOf, entryFor, flopOf, kept, lineFor, lineKey, onHand, openBook, openOf, opened, recolour, solveFlop, useLibrary } from "./flop-pool.js";
+import { acting, bigNow, bigOpens, bigTables, linesOf, loosely, looseThreeBets, openingChart, preKey, preOpt, readPreKey, seatsFor } from "./seats.js";
 import { parseRange } from "./theory.js";
 import { ROUGH, outOfOrder, disorder } from "./tutor-facts.js";
 import { drillNames, drillWeights, flatten, handKind } from "./leaks.js";
@@ -184,7 +184,7 @@ async function preflopDeal(what, opt) {
     const plan = lines[draw(lines.map((l) => ((opt.wide === false && loosely(l.line, n)) || (only && !sureLine(l.line)) ? 0 : l.w * (opt.pos?.[names[l.hero]] ?? 1))))];
     const stack = only ? 100 : pick(stacks || [100, 100, 100, 100, 100, 100, 60, 150]);
     const line = await sizeLine(plan.line, stack, n, what.live);
-    const pf = line && (await preflop(line, preOpt(stack, n)));
+    const pf = line && (await openingChart(line, preOpt(stack, n)));
     if (!pf || pf.over || !pf.known || !pf.grid || pf.seat !== (plan.hero + 2) % n || disorder(pf) > ROUGH) continue;
     const reach = pf.seats[pf.seat].reach;
     const hard = preflopHardness(pf.grid);
@@ -423,6 +423,10 @@ function leads(plan, n, a, trail, hero, street) {
 
 /** How often a matchup comes up, for flops of the library and our own alike. */
 const shareOf = (e) => MATCHUPS.find((m) => m.pot_type === e.pot_type && String(m.seats) === String(e.seats))?.w ?? 0.5;
+/** What others open to at the player's table, for pots after the flop: 0 for the usual size, and where only sure spots are dealt. */
+const liveTo = async (id) => (held(id) || !(await bigOpens()).has(6) ? 0 : store.get("meta", "settings")?.opens || 0);
+/** Flops after the other size of open come up seldom; without an open there is nothing to choose. */
+const sizeFits = (e, to) => !openOf(e.line) || bigOpen(e.line) === to > 0;
 /** Matchups a drill may use, for flops still to be solved: [{m, p}]. */
 function matchupsFor({ id, plan, extra = () => true }, opt = {}) {
   const out = [];
@@ -445,12 +449,13 @@ async function newFlop(d, opt, how) {
   if (!canSolve || !all.length) throw new Error("There are no solved flops for this drill yet.");
   if (failed > 2) throw new Error("This device is too slow to solve flops for practice. Preflop drills still work.");
   const depth = pick(d.plan.stacks || [100]);
-  const n = (m) => kept().filter((e) => e.pot_type === m.pot_type && String(e.seats) === String(m.seats)).length;
+  const to = depth >= 100 ? await liveTo(d.id) : 0;
+  const n = (m) => kept().filter((e) => sizeFits(e, to) && e.pot_type === m.pot_type && String(e.seats) === String(m.seats)).length;
   const from = [...all];
   while (from.length) {
     const i = draw(from.map(({ m }) => (m.w ** 0.7 + 0.05) / (1 + 2 * n(m))));
     const [{ m, p }] = from.splice(i, 1);
-    const line = await lineFor(m, depth);
+    const line = await lineFor(m, depth, m.pot_type === "raised pot" ? to : 0);
     if (!line) continue;
     let board = anyBoard();
     for (let go = 0; d.board && !d.board(board); go++) {
@@ -471,12 +476,16 @@ async function newFlop(d, opt, how) {
 /** Flops on hand that a drill can deal from: [{entry, p}]. */
 const sidesNow = (d, opt = {}) => (d.sides || sidesFor(d.plan, (e, p) => (d.extra?.(e, p) ?? true) && (!d.board || d.board(e.board)) && (d.plan.stacks || [100]).includes(depthOf(e))))
   .filter((x) => (opt.wide !== false || !loosely(x.entry.line)) && (!held(d.id) || sureLine(x.entry.line, { flop: true, stack: depthOf(x.entry) })));
+const enough = async (d, opt, most) => {
+  const to = await liveTo(d.id);
+  return new Set(sidesNow(d, opt).filter((x) => sizeFits(x.entry, to)).map((x) => x.entry.id)).size >= most;
+};
 /** Solve ahead while nothing else is going on. Resolves to false once there are enough flops for this drill. */
 export async function stock(d, opt = {}, most = 5) {
   if (d.multi) return stockMulti(d, opt);
   await opened;
   await looseThreeBets();
-  if (!d.plan || d.sides || !canSolve || failed > 1 || !matchupsFor(d, opt).length || new Set(sidesNow(d, opt).map((x) => x.entry.id)).size >= most) return false;
+  if (!d.plan || d.sides || !canSolve || failed > 1 || !matchupsFor(d, opt).length || (await enough(d, opt, most))) return false;
   await inLane(() => newFlop(d, opt, { signal: opt.signal, onProgress: opt.onProgress }));
   return true;
 }
@@ -490,6 +499,7 @@ async function postflopDeal(d, opt) {
   await opened;
   await looseThreeBets();
   let sides = sidesNow(d, opt);
+  const to = d.sides ? 0 : await liveTo(id);
   const last = hands ? 30 : 18;
   for (let go = 0; go < last; go++) {
     if (opt.signal?.aborted) throw new Error("cancelled");
@@ -502,7 +512,7 @@ async function postflopDeal(d, opt) {
     const fresh = sides.filter((s) => !opt.flops?.includes(s.entry.id));
     const from = fresh.length ? fresh : sides;
     const groups = [...new Set(from.map((s) => s.entry.match + s.p))].map((g) => from.filter((s) => s.entry.match + s.p === g));
-    const it = pick(groups[draw(groups.map((g) => Math.sqrt(shareOf(g[0].entry)) * (opt.pos?.[seatName(g[0].entry, g[0].p)] ?? 1)))]);
+    const it = pick(groups[draw(groups.map((g) => Math.sqrt(shareOf(g[0].entry)) * (d.sides || sizeFits(g[0].entry, to) ? 1 : 0.1) * (opt.pos?.[seatName(g[0].entry, g[0].p)] ?? 1)))]);
     const p = it.p;
     // Dealt in new suits each time: the same problem, so the same solution, but not the same picture.
     const entry = recolour(it.entry);
@@ -657,6 +667,8 @@ export function leadUp(d) {
 let bigToo = false;
 const offered = () => ALL.filter((d) => d.available && (!d.least || bigToo) && (!onlySure() || SURE.has(d.id)));
 export const DRILLS = offered();
+/** Drills that open only when the player asks for one by name: the solver is less sure of their spots (trust.js). */
+export const byName = () => ALL.filter((d) => d.available && (!d.least || bigToo) && !DRILLS.includes(d) && !held(d.id));
 /** After the player has chosen all spots or only sure ones: the list everybody holds is filled again. */
 export const offer = () => void DRILLS.splice(0, DRILLS.length, ...offered());
 /** Resolves to whether seven and eight seats can be practised, once DRILLS is complete. */
@@ -861,7 +873,10 @@ export async function replay(a, how = {}) {
   if (id === "pf") {
     const { line, stack, players, stacks } = readPreKey(a.k);
     const did = Array.isArray(a.acts) && a.acts[a.a] ? readAct(a.acts[a.a]) : null;
-    const pf = await preflopFor(line, stacks ? { stacks } : preOpt(stack, players), did?.t === "r" && !did.allin && did.to);
+    // Of the two charts for the first raise, the one it was graded by: the raise it offered says which, also after a fold.
+    const up = did?.t === "r" && !did.allin ? did : (Array.isArray(a.acts) ? a.acts : []).map(readAct).find((x) => x?.t === "r" && !x.allin);
+    const opt = stacks ? { stacks } : preOpt(stack, players);
+    const pf = await (up ? openingChart(line, opt, up.to) : preflop(line, opt));
     const d = pf.over ? null : await preflopSpot(pf, line, stack, cards, a.d, stacks);
     if (!d) throw new Error("The solver has no answer for this hand any more.");
     return d;
@@ -1250,17 +1265,24 @@ const apart = (d, m, ev, other) => {
 /** Hands next to this one on the chart that mostly do something else: [{hand, act, freq}] */
 export function neighbours(d, most = 4) {
   const k = classOf(...d.hero.cards);
-  const mine = KIND(d.acts[mainOf(d.freq)]);
+  // After the flop several sizes add up to one answer, a bet.
+  const best = (q) => (d.street ? mainPlay({ acts: d.acts, freq: q }) : mainOf(q));
+  const mine = KIND(d.acts[best(d.freq)]);
+  const group = d.street ? read(d.hero.cards, d.board).group : 0;
   const [r, c] = [Math.floor(k / 13), k % 13];
   const out = [];
   const byClass = isNode(d.view) ? new Map() : null;
+  // Shares of the commonest hand: late in a hand even that one gets here rarely.
+  const top = byClass ? Math.max(...d.view.reach[d.view.player]) || 1 : 1;
   if (byClass) for (const [x, h] of d.view.hands) {
-    const w = d.view.reach[d.view.player][x];
-    if (w < 0.02) continue;
-    const e = byClass.get(CLASS[x]) || Object.assign(h.freq.map(() => 0), { w: 0, ev: h.freq.map(() => 0), made: new Set() });
+    const w = d.view.reach[d.view.player][x] / top;
+    if (w < 0.002) continue;
+    const e = byClass.get(CLASS[x]) || Object.assign(h.freq.map(() => 0), { w: 0, g: 0, ev: h.freq.map(() => 0), made: new Set() });
     h.freq.forEach((y, i) => ((e[i] += w * y), (e.ev[i] += w * (h.ev?.[i] ?? NaN))));
     e.w += w;
-    e.made.add(read(COMBOS[x], d.board).text);
+    const has = read(COMBOS[x], d.board);
+    e.g += w * has.group;
+    e.made.add(has.text);
     byClass.set(CLASS[x], e);
   }
   for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) {
@@ -1272,13 +1294,16 @@ export function neighbours(d, most = 4) {
     const q = byClass ? byClass.get(k2) : d.view.grid?.[k2];
     const t = q ? sum(q) : 0;
     if (t < 0.02) continue;
-    const m = mainOf(q);
+    const m = best(q);
+    const often = byClass ? sum(q.filter((_, i) => KIND(d.acts[i]) === KIND(d.acts[m]))) / t : q[m] / t;
+    // Next to each other on the chart is not alike after the flop: a full house says nothing about a hand without a pair.
+    if (byClass && Math.abs(q.g / q.w - group) > 3) continue;
     // A weaker hand that plays while this one folds is noise in the charts, not a lesson.
     if (!byClass && mine === "fold" && r2 <= r && c2 <= c) continue;
-    if (KIND(d.acts[m]) === mine || q[m] / t <= 0.6) continue;
+    if (KIND(d.acts[m]) === mine || often <= 0.6) continue;
     // After the flop another answer is only a lesson when it is worth something, more than the solution can tell.
     if (byClass && !apart(d, m, q.ev.map((e) => e / q.w), mine)) continue;
-    out.push({ hand: className(k2), made: q.made?.size === 1 ? [...q.made][0] : "", act: d.acts[m], freq: q[m] / t, far: Math.abs(x) + Math.abs(y) });
+    out.push({ hand: className(k2), made: q.made?.size === 1 ? [...q.made][0] : "", act: d.acts[m], freq: often, far: Math.abs(x) + Math.abs(y) });
   }
   return out.sort((a, b) => a.far - b.far || b.freq - a.freq).slice(0, most);
 }

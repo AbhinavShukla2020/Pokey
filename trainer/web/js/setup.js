@@ -5,8 +5,9 @@
 import { h, fill } from "./util.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
-import { bigTables } from "./seats.js";
+import { bigOpens, bigTables } from "./seats.js";
 import { blinds, rakeWords, writer } from "./table-money.js";
+import { onlySure } from "./trust.js";
 
 export const GAMES = [
   { id: "live12", name: "Live 1/2", words: "Casino or home game", set: { stakes: "live $1/$2", seats: 8, money: true, opens: 4 } },
@@ -40,14 +41,17 @@ export function plays(s = settings()) {
 /**
  * Where the charts differ from the player's game: [[title, words]]. `borrowed`: the charts for eight seats still take their
  * answers from six (seats.js looks at the charts themselves, so this goes away when they are trained).
+ * `inOrder`: the charts for big opens passed their check at this table size, so the first raise is judged by them too.
+ * `sure`: Practice keeps to the spots the solver is sure of (trust.js), which are six-handed with small opens.
  */
-export function differ(s = settings(), borrowed = true) {
+export function differ(s = settings(), borrowed = true, inOrder = false, sure = onlySure()) {
   const u = blinds(s.stakes);
   const $ = (x) => writer(u?.bb || 0).say(x);
   const out = [];
-  if (s.opens) out.push(["Opens", `The charts know two sizes of open, 2.5 bb and 4.2 bb. Practice now has opens of ${s.opens === 5 ? "5 bb" : "4 or 5 bb"}${isLive(s) ? `, ${s.opens === 5 ? $(5) : `${$(4)} or ${$(5)}`} at your stakes` : ""}, and the solver answers as against 4.2. The other opens stay small: with ${borrowed ? "callers or " : ""}limpers in, and with stacks under 100 bb. When you are first in, the chart you answer from still raises to 2.5 bb.${s.opens === 5 ? " Above about 5 bb there is no chart: continue with fewer hands than you see here." : ""}`]);
+  if (s.opens) out.push(["Opens", `The charts know two sizes of open, 2.5 bb and 4.2 bb. ${sure ? "Practice keeps to its most reliable spots, where others open to 2 to 3 bb. Choose All under Spots in Practice for" : "Practice now has"} opens of ${s.opens === 5 ? "5 bb" : "4 or 5 bb"}${isLive(s) ? `, ${s.opens === 5 ? $(5) : `${$(4)} or ${$(5)}`} at your stakes` : ""}, and the solver answers as against 4.2. The other opens stay small: with ${borrowed ? "callers or " : ""}limpers in, and with stacks under 100 bb. ${inOrder ? "When you are first in, you answer from the chart that raises to 4.2 bb." : "When you are first in, the chart you answer from still raises to 2.5 bb."}${s.opens === 5 ? " Above about 5 bb there is no chart: continue with fewer hands than you see here." : ""}`]);
   if (isLive(s)) out.push(["Limps", "The solver only limps from the small blind. When others limp, it assumes a loose, passive player. That is our model, not a count of real live players."]);
   if (s.seats > 6) out.push(["Table", borrowed ? "There are charts for up to eight seats, so nine-handed the first seat should play tighter still. For now the first two of eight seats borrow the answers of a six-player table, which is too loose for them. Practice and Play seat six, as if the first players had folded."
+    : sure ? `Play seats ${s.seats}. Practice seats six for now, as if the first players had folded: the seat called UTG there is your lojack.`
     : `Practice before the flop, the quick hand on Home and Play seat ${s.seats}.${s.seats === 8 ? " Nine-handed the first seat should play tighter still." : ""} Practice after the flop seats six, as if the first players had folded: the seat called UTG there is your lojack.`]);
   if (s.opens) out.push(["After the flop", "Solved flops start from opens of about 2.5 bb. After a bigger open the pot is larger and the stacks are shorter against it."]);
   if (isLive(s)) out.push(["Rake", `${rakeWords(u?.bb)} Ask what yours takes: where it is more than the solver's, fold the closest calls.`]);
@@ -58,8 +62,8 @@ export function differ(s = settings(), borrowed = true) {
 export const isBorrowed = () => bigTables().then((ok) => !ok, () => true);
 
 export const differList = (el = h("dl.su-differ")) => {
-  const draw = (b) => fill(el, differ(settings(), b).map(([t, x]) => h("div", h("dt", t), h("dd", x))));
-  isBorrowed().then(draw);
+  const draw = ([b, ok]) => fill(el, differ(settings(), b, ok.has(b ? 6 : settings().seats)).map(([t, x]) => h("div", h("dt", t), h("dd", x))));
+  Promise.all([isBorrowed(), bigOpens()]).then(draw);
   return el;
 };
 

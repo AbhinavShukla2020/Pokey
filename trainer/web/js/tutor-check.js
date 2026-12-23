@@ -22,9 +22,9 @@ export function strayFigures(text, given) {
 const CLAIMS = [
   ["nut flush draw", (r) => r.draws.some((d) => d.text === "nut flush draw")], ["backdoor flush draw", (r) => r.draws.some((d) => d.k === "backdoor")], ["flush draw", (r) => r.draws.some((d) => d.k === "flush draw")],
   ["open-ended", (r) => r.draws.some((d) => /open-ended/.test(d.text))], ["straight draw", (r) => r.draws.some((d) => d.k === "straight draw" || d.k === "gutshot")], ["gutshot", (r) => r.draws.some((d) => d.k === "gutshot" || /double gutshot/.test(d.text))],
-  ["full house", (r) => r.cat === "full house"], ["two pair", (r) => r.cat === "two pair" || (r.cat === "full house")], ["top pair", (r) => r.cat === "top pair"],
+  ["full house", (r) => r.cat === "full house"], ["two pair", (r) => r.cat === "two pair" || r.cat === "full house" || /^two pair/.test(r.text)], ["top pair", (r) => r.cat === "top pair"],
   ["second pair", (r) => r.cat === "second pair"], ["middle pair", (r) => r.cat === "second pair"], ["bottom pair", (r) => /bottom pair/.test(r.text)], ["overpair", (r) => r.cat === "overpair"], ["underpair", (r) => r.cat === "underpair" || /under the top card/.test(r.text)],
-  ["overcards", (r) => r.cat === "two overcards" || r.cat === "ace high" || r.cat === "no pair"], ["ace high", (r) => r.cat === "ace high"], ["ace-high", (r) => r.cat === "ace high"],
+  ["overcards", (r, board) => board.length < 5 && (r.cat === "two overcards" || r.cat === "ace high" || r.cat === "no pair")], ["ace high", (r) => r.cat === "ace high"], ["ace-high", (r) => r.cat === "ace high"],
   ["trips", (r) => r.cat === "trips" || r.cat === "set"], ["a set", (r) => r.cat === "set"], ["a straight", (r) => r.cat === "straight"], ["a flush", (r) => r.cat === "flush"], ["the nuts", (r) => r.group >= 8],
 ];
 // Only a plain statement about the player's own hand counts, not "you have more sets" or "if you have a flush".
@@ -43,7 +43,7 @@ export function misread(text, hole, board) {
     for (const [w, ok] of CLAIMS) {
       if (!rest.includes(w)) continue;
       rest = rest.replaceAll(w, "");
-      if (!ok(r)) bad.push(w);
+      if (!ok(r, board)) bad.push(w);
     }
   }
   return [...new Set(bad)];

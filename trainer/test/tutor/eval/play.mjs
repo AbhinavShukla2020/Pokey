@@ -72,6 +72,12 @@ export function faultsOf(x, i, t, d) {
   const given = t.given.map((g) => g.replace(/"(?:ev_bb":\{[^}]*\}|(?:pot|to_call)":[\d.]+)/g, (m) => m.replace(/:(-?\d+(?:\.\d+)?)/g, ': $1 bb')));
   // General advice may use round figures of its own; anything about a hand may not.
   const own = x.topic && !x.bring && !t.used.length;
+  // A figure dealt out by chance comes out a little different every time. The lookup has to be near the exact one, and then either may be said.
+  if (spec.dealt) {
+    const got = [...given.join("\n").matchAll(/"wins":"(\d+(?:\.\d+)?)%"/g)].map((m) => +m[1]);
+    if (got.some((y) => Math.abs(y - spec.dealt.wins) <= spec.dealt.off)) given.push(`${spec.dealt.wins}%`);
+    else out.push(`the lookup is off: ${got.join(", ") || "no figure"}, exactly ${spec.dealt.wins}%`);
+  }
   out.push(...check.faults(words, { given: own ? [...given, words] : given, hole: d?.hero.cards, board: d?.board || [], most: x.bring ? 260 : 125 }));
   return out;
 }

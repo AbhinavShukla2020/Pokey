@@ -154,7 +154,7 @@ export async function compareCard(a, ctx, env) {
   const own = ctx.decision?.hero.cards?.length === 2 && !a.line && !a.flop ? ctx.decision.hero.cards : null;
   const typed = a.hand && a.hand.length === 4 ? parse(a.hand) : null;
   const cs = typed || (a.hand ? null : own);
-  const other = Object.fromEntries(["line", "flop", "then", "stack"].filter((k) => a["other_" + k] !== undefined).map((k) => [k, a["other_" + k]]));
+  const other = Object.fromEntries(["line", "flop", "then", "stack", "players"].filter((k) => a["other_" + k] !== undefined).map((k) => [k, a["other_" + k]]));
   const named = Object.keys(other).length > 0;
   // The spot the app picked stays the same when the chat is drawn again.
   const kept = env.memo()?.other;
@@ -164,7 +164,7 @@ export async function compareCard(a, ctx, env) {
   else if (kept && typeof kept === "object") o = await findSpot({}, kept).catch(() => null);
   o ||= await contrast(s, ctx, cs);
   if (!actsOf(o)) no("Nobody has a decision in the second spot.");
-  if (!named && !a.other_hand) env.note({ other: o.pre ? { line: o.line.join(" ") || "none", stack: String(o.stack) } : undefined });
+  if (!named && !a.other_hand) env.note({ other: o.pre ? { line: o.line.join(" ") || "none", stack: String(o.stack), players: String(o.players) } : undefined });
   const two = [s, o];
   const hands = [a.hand || (cs && (s.pre ? className(classOf(...cs)) : handText(cs))) || "", a.other_hand || a.hand || (cs && (o.pre ? className(classOf(...cs)) : carry(cs, o.board))) || ""];
   const at = two.map((x, i) => { try { return hands[i] ? handAt(x, hands[i]) : null; } catch { return null; } });
