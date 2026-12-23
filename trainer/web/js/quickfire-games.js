@@ -693,7 +693,7 @@ async function rangesGame(level, env) {
     kind: "choice", key: `${seat} ${k}`, seat, cls: k, freq: f[k], either, ask: `${name}: ${seat === 0 ? "play or fold" : "open or fold"} ${className(k)}?`,
     note: seat === 2 ? "6-max, 100 bb. You are first to act." : "6-max, 100 bb. Everyone before you folded.", hands: [{ who: name, cards }],
     options: [{ text: "Fold", key: "f" }, { text: seat === 0 ? "Play" : "Open", key: "o" }], answer: f[k] >= 0.5 ? 1 : 0,
-    why: `${either ? "A mixed hand, so either is fine. " : ""}The solver plays it: ${RFI.map((s, i) => `${SEATS[6][s]} ${p0(freq[i][k])}`).join(", ")}.`,
+    why: `${either ? "A mixed hand, so either is fine. " : ""}${freq.every((x) => x[k] >= 0.995) ? "The solver plays it from every seat." : freq.every((x) => x[k] < 0.005) ? "The solver folds it from every seat." : `The solver plays it: ${RFI.map((s, i) => `${SEATS[6][s]} ${p0(freq[i][k])}`).join(", ")}.`}`,
     tip: `${name} plays ${p1(shareOf(f) * 100)} of all hands here.`,
   };
 }

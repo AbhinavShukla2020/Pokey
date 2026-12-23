@@ -99,3 +99,11 @@
 .pg-sheet{padding:20px 16px 22px}.pg-sheettop h2{font-size:27px}.pg-sheet .md{font-size:16px}.pg-sheet .md>p:first-child{font-size:18px}.md .pg-week li{padding-inline:8px;grid-template-columns:52px minmax(0,1fr)}
 .pg-will{grid-template-columns:minmax(0,1fr)}.pg-drill{grid-template-columns:64px minmax(0,1fr) auto;gap:12px}.missrow{padding-inline:12px;gap:12px}.tendrow{grid-template-columns:48px minmax(0,1fr) 118px;gap:10px}
 .pg-hello{min-height:380px;padding:20px;align-items:end}.pg-hello .mine{right:auto;left:24px;top:24%}.pg-hello .mine .card{--w:84px}.pg-worst button{flex:1 1 90px}}
+
+/* the work so far: one card for each weakness, its state at the right */
+.gt-list{gap:14px}.gt-row{border-top:0;max-width:none;background:var(--bg);border-radius:14px;padding:16px 18px}
+.gt-top{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:start}.gt-state{font-size:14px;font-weight:600;line-height:1.2;padding:4px 10px;border-radius:99px;background:color-mix(in srgb,currentColor 12%,transparent);white-space:nowrap}
+.gt-bar .track{height:12px;border-radius:6px;overflow:hidden}.gt-bar .track i{display:block;height:100%;border-radius:6px}.gt-bars>p.soft{margin:2px 0 0}
+.gt-ready .btn.main{flex:0 0 auto}
+.pg-leak>.wrap{margin-top:0}.pg-leak>.pg-why{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:15px;color:var(--soft);width:100%}.pg-leak>.pg-why b{color:var(--ink)}.pg-leak>.pg-why~p{margin:8px 0 0;font-size:15px}
+@media(max-width:760px){.gt-row{padding:14px}.gt-top h3{font-size:18px}}

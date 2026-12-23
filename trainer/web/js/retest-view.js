@@ -14,7 +14,7 @@ const lower = (t) => t[0].toLowerCase() + t.slice(1);
 /** How often it went wrong then and now, as two bars on one scale. */
 function bars(r) {
   const row = (name, x, cls) => h("div.gt-bar", h("span", name), h("span.track", { "aria-hidden": "true" }, h("i", { class: cls, style: { width: `${(100 * x.o) / Math.max(1, x.n)}%` } })), h("b.num", `${x.o} of ${x.n}`));
-  return h("div.gt-bars", h("p.soft", "How often it went wrong when it could"), row("Before", r.before, "was"), row("Now", r.now, "now"));
+  return h("div.gt-bars", row("Before", r.before, "was"), row("Now", r.now, "now"), h("p.soft", "Mistakes, out of the times you could make this one"));
 }
 const sureOf = () => h("details.gt-how", h("summary", "How this is worked out"),
   h("p", `A re-test is ${SPOTS} spots of the kind you were working on, mostly ones where the old habit is a clear mistake. In a few of them the old habit is right, so doing the opposite every time does not pass. Spots of the same kind from the week before it count too.`),
@@ -23,6 +23,8 @@ const sureOf = () => h("details.gt-how", h("summary", "How this is worked out"),
   h("p", "It only says better when both have fallen by more than luck explains and the cost has at least halved. Checked on simulated players who had not changed at all, it still said better to about one in a hundred within six weeks. It says nothing about other spots."));
 
 const STATE = { better: "Better", ready: "Re-test ready", again: "Not clear yet", training: "In training" };
+/** How far it is to the next re-test, as a bar. */
+const way = (w) => !w.due.held && w.due.need > 0 && h("div.gt-bars", h("div.gt-bar", h("span", "Spots"), h("span.track", { "aria-hidden": "true" }, h("i.now", { style: { width: `${(100 * w.due.met) / w.due.need}%` } })), h("b.num", `${w.due.met} of ${w.due.need}`)));
 /** When the next re-test comes, or what stands in for it. */
 const wait = (w) => {
   if (w.due.held) return "Practice leaves these spots out for now, because the answers there are rougher. With the spots in Practice set to All, a re-test can come.";
@@ -36,9 +38,10 @@ function row(w) {
   return h("li.gt-row", { class: `gt-${w.state}` },
     h("div.gt-top", h("h3", w.title), h("span.gt-state", STATE[w.state])),
     r && bars(r),
+    !r && w.state === "training" && way(w),
     r ? h("p", h("b", `${say.sure} `), say.cost, say.other && ` ${say.other}`) : w.rarer && h("p", h("b", "In your daily spots it has become rarer. "), w.rarer.text),
     w.state === "better" ? h("p.soft", `Re-test on ${date(r.t)}.${w.still ? " It has shown up again since, so it is back among the things to work on." : " Answers from before no longer count against you here."}`)
-      : w.state === "ready" ? h("div.wrap", h("button.btn", { type: "button", onclick: () => go("practice", { mode: "retest", focus: w.id }) }, "Take the re-test"), h("span.soft", `${SPOTS} spots, about six minutes`))
+      : w.state === "ready" ? h("div.wrap", h("button.btn.main", { type: "button", onclick: () => go("practice", { mode: "retest", focus: w.id }) }, "Take the re-test"), h("span.soft", `${SPOTS} spots, about six minutes`))
       : h("p.soft", wait(w)));
 }
 /** When the re-test of the focus of the week comes, for its card, or false. id: the finding behind it. */

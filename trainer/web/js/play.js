@@ -765,7 +765,7 @@ function openRoom(root, leave) {
     const s = T.stats;
     fill(bar,
       h("button.btn.quiet.small.playquit", { type: "button", onclick: finishSession }, "Finish"),
-      h("div.playsum", h("b", { class: s.won > 0 ? "ok" : s.won < 0 ? "bad" : "" }, `${gainIn(s.won)}`), h("span", plural(s.hands, "hand")), lastNote()),
+      h("div.playsum", h("b", { class: s.won > 0 ? "ok" : "" }, `${gainIn(s.won)}`), h("span", plural(s.hands, "hand")), lastNote()),
       h("button.btn.quiet.small.handsbtn", { type: "button", "aria-label": "Session and hands", onclick: () => panel(h("div.playlog", h("section.playnow", h("h2", `Hand ${T.no}`), handLog(T.g.h, T.g.hero)), sidePanel())) }, icon(ICON.list)),
       h("button.btn.quiet.small", { type: "button", "aria-label": "Table options", onclick: () => panel(optionsView()) }, icon(ICON.gear)));
   }
@@ -776,7 +776,7 @@ function openRoom(root, leave) {
   }
   /** The worst mistake of the last finished hand, since answers often arrive a hand later. */
   function lastNote() {
-    const r = recent.find((x) => x.g !== T.g || T.g.over);
+    const r = recent[0]?.g === T.g ? null : recent[0]; // a hand just over has its grades under the table
     if (!r) return null;
     const bad = r.g.notes.filter((x) => x.state === "graded" && GRADES[x.grade].score < 100).sort((a, b) => GRADES[a.grade].score - GRADES[b.grade].score)[0];
     if (!bad) return null;
@@ -925,7 +925,7 @@ function openRoom(root, leave) {
     keys = null;
     const hand = g.h;
     const net = inBB(hand.result.net[g.hero]);
-    fill(say, h("b.playnet", { class: net > 0 ? "ok" : net < 0 ? "bad" : "" }, `${gainIn(net)}`), h("span", bot.outcome(hand, g.hero, (p) => read(hand.holes[p], hand.board).text)));
+    fill(say, h("b.playnet", { class: net > 0 ? "ok" : "" }, `${gainIn(net)}`), h("span", bot.outcome(hand, g.hero, (p) => read(hand.holes[p], hand.board).text)));
     fill(dock, h("div.playover", noteList({ g, no: T.no, net })), h("button.btn.main.big.nexthand", { type: "button", onclick: dealNext }, h("span", "Next hand")));
   }
 
@@ -940,7 +940,7 @@ function openRoom(root, leave) {
   function noteList(r) {
     const l = r.g.notes;
     if (!l.length) return h("p.playthink", "You had no decision to make.");
-    return h("div.playnotes", l.map((x) => h("button", { type: "button", onclick: () => openHand(r, x.at) }, h("span", STREETS[x.street]), h("b", wordOf(x)), gradeTag(x))));
+    return h("div.playnotes", l.map((x) => h("button", { type: "button", class: x.state === "graded" ? `g-${toneOf(x.grade)}` : "", onclick: () => openHand(r, x.at) }, h("span", STREETS[x.street]), h("b", wordOf(x)), gradeTag(x))));
   }
 
   function sidePanel() {
@@ -951,7 +951,7 @@ function openRoom(root, leave) {
       h("h2", "This session"),
       T.run.length > 1 && runChart(T.run),
       h("div.playstats",
-        cell(String(s.hands), "hands"), cell(`${gain(s.won)}`, unit().money ? "won" : "bb won", s.won > 0 ? "ok" : s.won < 0 ? "bad" : ""),
+        cell(String(s.hands), "hands"), cell(`${gain(s.won)}`, unit().money ? "won" : "bb won", s.won > 0 ? "ok" : ""),
         cell(s.hands >= 30 ? signed(k.rate, 0) : "\u2013", "bb per 100 hands"), cell(unit().money ? num(s.evLost) : s.evLost.toFixed(1), unit().money ? "given up" : "bb given up"),
         s.seen > 0 && cell(share(s.vp, s.seen), "of hands played"), s.seen > 0 && cell(share(s.pf, s.seen), "raised before the flop")),
       s.graded > 0 && gradeBar(s),
@@ -974,7 +974,7 @@ function openRoom(root, leave) {
     const worst = r.g.notes.filter((x) => x.state === "graded").sort((a, b) => GRADES[a.grade].score - GRADES[b.grade].score)[0];
     return h("button", { type: "button", onclick: () => openHand(r) }, h("span.mini", g.holes[r.g.hero].map((c) => small(c))), h("span.playwho", h("b", SEATS[g.n][r.g.hero]), g.board.length > 0 && h("span.mini.flat", g.board.map((c) => small(c)))),
       worst && GRADES[worst.grade].score < 100 ? h("span.tag", { class: worst.grade === "inaccuracy" ? "warn" : "bad" }, GRADES[worst.grade].label) : h("span"),
-      h("b", { class: r.net > 0 ? "ok" : r.net < 0 ? "bad" : "" }, gain(r.net)));
+      h("b", { class: r.net > 0 ? "ok" : "" }, gain(r.net)));
   }));
   /** How the graded decisions split, as one strip with its counts underneath. */
   function gradeBar(s) {
@@ -991,7 +991,7 @@ function openRoom(root, leave) {
     const solving = recent.some((r) => r.g.notes.some((x) => x.state === "wait"));
     return h("div.playlog.playsummary",
       h("h2", "Your session"),
-      h("div.playtotal", h("b", { class: s.won > 0 ? "ok" : s.won < 0 ? "bad" : "" }, `${gainIn(s.won)}`), h("span", `over ${plural(s.hands, "hand")}`)),
+      h("div.playtotal", h("b", { class: s.won > 0 ? "ok" : "" }, `${gainIn(s.won)}`), h("span", `over ${plural(s.hands, "hand")}`)),
       T.run.length > 1 && runChart(T.run),
       h("p.soft", s.hands < 30 ? "A result over so few hands is nearly all luck. Look at the decisions." : `That is ${signed(k.rate, 0)} bb per 100. Luck alone moves a sample this size by about ${Math.round(k.swing)} either way.`),
       s.graded > 0 && gradeBar(s),

@@ -106,3 +106,21 @@
 /* which spots are dealt: the question and its two answers on one line, what the answer means below */
 .pr-which small{text-wrap:pretty}
 @media(max-width:760px){.pr-seatrow.pr-which{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;margin:14px 0 12px}.pr-which>span{display:contents}.pr-which b{font-size:17px}.pr-which small{grid-area:2/1/auto/-1}.pr-which .seg button{padding-inline:12px}}
+
+/* a hand being played out: its story fills in beside the table, and Skip is a button where the answers will be */
+.pr.playing>.pr-side>*{visibility:hidden}.pr.playing .pr-how{visibility:visible}.pr.playing .later{visibility:hidden}.pr.playing .pr-how .pr-streets li li:has(+.later)::after{content:none}
+.pr-over{padding-block:0}.pr-over>i{position:absolute;inset:0 0 auto;height:3px;background:var(--brand);transform-origin:left;transform:scaleX(0)}
+.pr-over p{font-size:21px;line-height:1.2;letter-spacing:-.01em}.pr-over .btn{min-width:112px;font-size:17px}
+@media(prefers-reduced-motion:no-preference){.pr-over>i{animation:pr-way var(--all) linear both}@keyframes pr-way{to{transform:none}}.pr.playing .pr-how li{transition:opacity .2s}.pr.playing .later{opacity:0}}
+/* the tile that was chosen carries the verdict */
+.told.g-ok{--mine:var(--ok)}.told.g-warn{--mine:var(--warn)}.told.g-bad{--mine:var(--bad)}
+.told .tell.mine{box-shadow:0 0 0 2.5px var(--mine,var(--ink))}.told .tell.mine em{background:var(--mine,var(--ink))}
+.pr-whys li+li{text-wrap:pretty}
+/* a seat that has just acted is called .acts too, but it is no row of buttons */
+.pr .seat.acts{grid-template-columns:none;gap:0}
+/* on a phone the rule keeps its label on the same line, so that all of it stands above Next */
+@media(max-width:760px){.pr .co-tip>b{display:inline;font:inherit;opacity:.8}}
+/* custom drills under Most reliable: a card in the middle of the page; one calm line with its link at the end */
+.pr-rougher{background:var(--panel);border-radius:18px;box-shadow:var(--sh1);width:min(480px,100%);margin:clamp(24px,16dvh,160px) auto 0;padding:32px 24px}.pr-rougher .wrap{justify-content:center;margin-top:8px}
+.pr-part{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;column-gap:12px;margin:0}.pr-part .btn.small.quiet{padding-inline:0;margin:0}
+@media(max-width:760px){.pr-part{font-size:14px;column-gap:8px}.pr-rougher .btn{flex:1 1 auto}}

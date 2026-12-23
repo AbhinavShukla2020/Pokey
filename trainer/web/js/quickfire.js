@@ -166,9 +166,9 @@ export async function show(el, opts = {}) {
     r.paintTop = (q) => {
       if (count.dataset.n !== String(r.streak)) {
         count.dataset.n = r.streak;
-        fill(count, r.streak > 0 && h("span.qf-pile", { "aria-hidden": "true" }, Array.from({ length: Math.min(6, r.streak) }, (_, i) => h("i", { class: i === Math.min(6, r.streak) - 1 ? "new" : "", style: { "--k": i } }))), r.streak > 1 && h("span", `${r.streak} in a row`));
+        fill(count, r.streak > 1 && h("span.qf-pile", { "aria-hidden": "true" }, Array.from({ length: Math.min(6, r.streak) }, (_, i) => h("i", { class: i === Math.min(6, r.streak) - 1 ? "new" : "", style: { "--k": i } }))), r.streak > 1 && h("span", `${r.streak} in a row`));
       }
-      if (level.dataset.n !== String(q?.level)) (level.dataset.n = q?.level), fill(level, q && pips(q.level));
+      if (level.dataset.n !== String(q?.level)) (level.dataset.n = q?.level), fill(level, q && [h("small", "Level"), pips(q.level)]);
       const left = Math.max(0, SIXTY - r.spent);
       clock.textContent = Math.ceil(left / 1000);
       clock.classList.toggle("low", left < 10000);
@@ -293,11 +293,11 @@ export async function show(el, opts = {}) {
     root.className = "qf over split";
     fill(root,
       h("div.qf-end",
-        h("div.qf-prize", tableTop(), h("div", h("h1", timeUp ? "Time" : "Run over"),
+        h("div.qf-prize", tableTop(), h("div", h("h1", timeUp ? "Time" : "Your run"),
           h("p.qf-big.num", r.sixty ? [h("b", r.points), h("span", r.points === 1 ? "point" : "points")] : [h("b", right), h("span", `of ${a.length} right`)]),
           h("p", { class: fresh ? "qf-new" : "" }, !counts ? "Stopped early, so this one does not count as a best." : fresh ? (before ? `New best. The old one was ${unit(before)}.` : `Your first best: ${unit(value)}.`) : before ? `Your best is ${unit(before)}.` : "Get one right to set a best."))),
         h("div.qf-sum",
-          a.length > 0 && h("div.qf-trail", { role: "img", "aria-label": `Your answers in order: ${a.slice(-60).map((x) => (x.ok ? "right" : "missed")).join(", ")}` }, a.slice(-60).map((x) => h("i", { class: x.ok ? "on" : "" }))),
+          a.length > 1 && h("div.qf-trail", { role: "img", "aria-label": `Your answers in order: ${a.slice(-60).map((x) => (x.ok ? "right" : "missed")).join(", ")}` }, a.slice(-60).map((x) => h("i", { class: x.ok ? "on" : "" }))),
           a.length > 0 && h("dl.bignums.qf-stats",
             r.sixty && row("Right", `${right} of ${a.length}`),
             row("Longest streak", r.top),

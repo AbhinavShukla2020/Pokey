@@ -30,7 +30,7 @@ async function main() {
       window.seen = [];
       new MutationObserver(() => {
         const s = document.querySelector(".pr.playing .pr-over p")?.textContent;
-        if (s && window.seen.at(-1)?.say !== s) window.seen.push({ say: s, cards: document.querySelectorAll(".pr-stage .board .card").length, pot: document.querySelector(".pr-stage .pot b")?.textContent, acts: getComputedStyle(document.querySelector(".pr-dock .acts")).visibility });
+        if (s && window.seen.at(-1)?.say !== s) window.seen.push({ plate: document.querySelector(".pr-stage .hero .plate")?.offsetHeight || 0, told: [...document.querySelectorAll(".pr-how .pr-streets ol>li:not(.you)")].filter((x) => getComputedStyle(x).visibility === "visible" && !x.closest(".later")).length, say: s, cards: document.querySelectorAll(".pr-stage .board .card").length, pot: document.querySelector(".pr-stage .pot b")?.textContent, acts: getComputedStyle(document.querySelector(".pr-dock .acts")).visibility });
       }).observe(document.body, { subtree: true, childList: true, characterData: true });
     });
     await play({ drill: "cbet-ip" });
@@ -49,6 +49,8 @@ async function main() {
     ok(seen.length > 4 && seen.every((x) => x.acts === "hidden") && seen[0].cards === 0, `the hand is played from the blinds to the flop ${at}`);
     ok(seen.some((x) => /open/.test(x.say)) && seen.some((x) => x.say === "Flop"), `each step is said in words ${at}`);
     const late = await places();
+    ok(seen.every((x) => x.plate < 60), `the player's own name plate keeps its size while they act ${at}`);
+    ok(seen.some((x) => x.told) && seen.every((x, i) => !i || x.told >= seen[i - 1].told), `the story fills in as the hand is played ${at}`);
     ok(early.join() === late.join(), `nothing jumps when the question comes ${at}${early.join() === late.join() ? "" : ` ${early} | ${late}`}`);
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && !document.querySelector(".pr-over,.pr-did")), `it fits and leaves nothing behind ${at}`);
     if (out) await p.screenshot({ path: `${out}/${w}-ask.png` });
