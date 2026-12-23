@@ -23,5 +23,7 @@ http.createServer((q, r) => {
   if (f === root) f += "index.html";
   const own = process.env.TEST_FLOP && isFlop(f) && flopBytes(f);
   if (own) return r.writeHead(200, { "content-type": types[path.extname(f)] || "application/octet-stream", "cache-control": "no-store" }).end(own);
+  // The browser tests cover every drill, so they are not kept to the spots the solver is sure of (web/js/trust.js).
+  if (process.env.TEST_FLOP && f === root + "index.html") return r.writeHead(200, { "content-type": types[".html"], "cache-control": "no-store" }).end(fs.readFileSync(f, "utf8").replace("<head>", "<head><script>window.pokeyAllSpots ??= true</script>"));
   fs.readFile(f, (e, b) => (e ? miss() : r.writeHead(200, { "content-type": types[path.extname(f)] || "application/octet-stream", "cache-control": "no-store" }).end(b)));
 }).listen(+process.argv[2] || 8123, "127.0.0.1");

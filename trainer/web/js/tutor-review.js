@@ -92,7 +92,7 @@ export async function openReview(list, { title = "A look back", what = "run", ta
   if (!talk || !r.worst.length) return c;
   const { aiReady } = await import("./ai.js");
   if ((await aiReady()).ok && !c.live && c.turns.length === 1) c.send("Talk me through these.", {
-    effort: "low", lookups: false,
+    effort: "high", lookups: false,
     note: "[From the app: the player sees the decisions with the solver's answers and costs, the habit and a drill link above. In 100 to 140 words: say what the decisions have in common if they do, or that they do not; take the costliest one and give the reason the solver's action is better, using only the facts, with \"probably\" for a reason the facts do not show; end with one question the player can ask themselves at the table. No list of all the hands again, no headings, no markers.]",
   });
   return c;

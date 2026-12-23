@@ -24,7 +24,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
 
   await p.go("practice", {});
   await p.waitForSelector(".pr-big");
-  await p.waitForFunction((x) => !document.querySelector(".pr-seatrow")?.hidden === x, big);
+  await p.waitForFunction((x) => !document.querySelector(".pr-seatrow:not(.pr-which)")?.hidden === x, big);
   ok(true, big ? "the number of players can be chosen" : "no choice of seats that the charts cannot follow");
   await p.click(".morerow");
   await p.click(".pr-goals button:has-text('Before the flop')");

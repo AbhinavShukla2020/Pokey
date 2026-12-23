@@ -6,8 +6,10 @@ import "../core/dom.mjs";
 import { flatten } from "../../web/js/leaks.js";
 import { finding } from "../../web/js/patterns.js";
 import { LEAST, OTHER, SPOTS, dueFor, judge, layout, resultsOf, saysOf, takenOf, worth } from "../../web/js/retest.js";
+import { drill } from "../../web/js/drills.js";
 import { works } from "../../web/js/tutor-plan.js";
 
+globalThis.pokeyAllSpots = true; // see web/js/trust.js
 const DAY = 864e5;
 const spot = { s: 3, k: "btn-bb-Kd8c5h|0", d: "river-call", c: [40, 33], b: [46, 24, 13, 2, 7], p: "BB", acts: ["f", "c", "r9"], f: [5, 90, 5], e: [0, 2, 0.4], pot: 10, n: "BB vs BTN, raised pot" };
 const right = { ...spot, a: 1, g: "best", l: 0 };
@@ -71,6 +73,29 @@ test("when a re-test is offered", () => {
   const broken = { ...taken(5), hands: taken(5).hands.slice(0, LEAST - 1) };
   assert.equal(takenOf(ID, [broken]).length, 0);
   assert.equal(due([old, since(30), broken], 112).ready, true, "one broken off stays on offer");
+});
+
+test("every re-test asks for drills of the street its weakness is on", () => {
+  for (const id of ["pre-fold", "pre-call", "pre-raise", "pre-blinds-call", "pre-open-fold"]) for (const d of layout(id).drills) assert.equal(drill(d).street, 0, `${id}: ${d}`);
+  for (const id of ["facing-fold", "facing-fold-river", "first-check-turn", "bluff-check"]) for (const d of layout(id).drills) assert.ok(drill(d).street > 0, `${id}: ${d}`);
+});
+
+test("no re-test in spots that practice holds back, unless the player has all of them on", () => {
+  const was = globalThis.pokeyAllSpots;
+  try {
+    globalThis.pokeyAllSpots = false;
+    for (const id of ["multi-pair", "area-3bet"]) {
+      assert.ok(finding(id), id);
+      assert.equal(layout(id), null, id);
+      assert.equal(dueFor({ id, at: 0 }, [], [], 100 * DAY).held, true, id);
+    }
+    assert.ok(layout(ID).drills.includes("river-call"));
+    assert.equal(dueFor(focus, flatten([old, since(30)]), [old, since(30)], 108 * DAY).ready, true);
+    globalThis.pokeyAllSpots = true;
+    assert.ok(layout("multi-pair") && layout("area-3bet"));
+  } finally {
+    globalThis.pokeyAllSpots = was;
+  }
 });
 
 test("what Progress is told, and that odd documents do no harm", () => {

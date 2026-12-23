@@ -318,7 +318,7 @@ export function finding(id) {
   }
   const x = LIST.find((y) => y.id === id);
   if (!x) return null;
-  const wide = x.place === "facing" ? ["vs-cbet", "turn-defence", "river-call"] : ["cbet-ip", "turn-barrel", "river-bet"];
+  const wide = x.place === "pre" ? ["open", "vs-open", "bb-defend", "blinds", "vs-3bet"] : x.place === "facing" ? ["vs-cbet", "turn-defence", "river-call"] : ["cbet-ip", "turn-barrel", "river-bet"];
   return { id, kinds: x.kinds, area: !!x.area, has: (h) => x.has(placeOf(h)), drills: x.drills || (x.drill ? [x.drill] : wide) };
 }
 /** Does a trap belong to a weakness that has been overcome since? gone: Map of id to when. */

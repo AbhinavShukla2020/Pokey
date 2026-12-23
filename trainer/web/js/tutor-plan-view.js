@@ -56,7 +56,7 @@ async function word(plan, p, then) {
   if (resting() || !(await aiReady()).ok) return;
   const facts = planFacts(plan, p);
   try {
-    const r = await ask([{ role: "user", content: `You are the tutor in a poker trainer. The app chose this week's study plan:\n${facts.map((f) => "- " + f).join("\n")}\n\nWrite two sentences to the player, at most 45 words: what goes wrong at the table and what to watch for while doing the steps. Plain words, "you", no greeting, no headings, no em dashes. Use no figure that is not above and promise no result. Do not list the steps; they are on screen.` }], { effort: "low" });
+    const r = await ask([{ role: "user", content: `You are the tutor in a poker trainer. The app chose this week's study plan:\n${facts.map((f) => "- " + f).join("\n")}\n\nWrite two sentences to the player, at most 45 words: what goes wrong at the table and what to watch for while doing the steps. Plain words, "you", no greeting, no headings, no em dashes. Use no figure that is not above and promise no result. Do not list the steps; they are on screen.` }], { effort: "high" });
     noted(null);
     const text = String(r.text || "").replace(/\s*\u2014\s*/g, ", ").replace(/[*_#`]/g, "").replace(/\s+/g, " ").trim();
     if (!text || r.truncated || /^\s*([-*#]|\d+\.)\s/m.test(r.text) || text.length > 420 || strayFigures(text, facts).length) return;
@@ -93,7 +93,7 @@ export function planPart({ off }) {
       const { Chat, open: show } = await import("./tutor.js");
       const c = new Chat({ kind: "topic", title: `This week: ${plan.title}`, facts: planFacts(plan, p) });
       show(c);
-      c.send("Talk me through this week's plan. What should I watch for?", { effort: "low", lookups: false });
+      c.send("Talk me through this week's plan. What should I watch for?", { effort: "high", lookups: false });
     };
     fill(box,
       h("div.tm-plan-top", h("div", h("h3", `This week: ${topic(plan.topic).name}`), h("small.soft", `Made ${ago(plan.made)}`)), h("span.num.tm-count", `${p.done} of ${p.of}`)),

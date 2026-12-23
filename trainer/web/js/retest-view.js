@@ -25,6 +25,7 @@ const sureOf = () => h("details.gt-how", h("summary", "How this is worked out"),
 const STATE = { better: "Better", ready: "Re-test ready", again: "Not clear yet", training: "In training" };
 /** When the next re-test comes, or what stands in for it. */
 const wait = (w) => {
+  if (w.due.held) return "Practice leaves these spots out for now, because the answers there are rougher. With the spots in Practice set to All, a re-test can come.";
   const more = w.due.need - w.due.met;
   const need = [more > 0 && many(more, "more spot") + " of this kind", w.due.days > 0 && many(w.due.days, "day")].filter(Boolean).join(" and ");
   return `${w.last ? "The next re-test" : "A re-test"} comes after ${need}.`;
@@ -42,7 +43,7 @@ function row(w) {
 }
 /** When the re-test of the focus of the week comes, for its card, or false. id: the finding behind it. */
 export function whenLine(works, id) {
-  const w = (works || []).find((x) => x.id === id && x.state === "training");
+  const w = (works || []).find((x) => x.id === id && x.state === "training" && !x.due.held);
   return !!w && h("p.soft", `${wait(w)} It shows whether the work is paying off.`);
 }
 /** What has got better, in one line for the top of Progress, or false. */

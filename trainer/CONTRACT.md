@@ -126,7 +126,7 @@ chart is out of order by more than `ROUGH` (`disorder` in `tutor-facts.js`) is n
   Its answers are not hands and count in no average; `drills.profile` uses the level for the first 15 answers and the missed drills for the first 40.
 * `js/daily.js` plans the daily session, `js/range-questions.js` makes and records the questions about ranges. Neither touches the page.
 * How the player plays, all optional: `game` ("live12", "live25", "online", "unsure"; missing means not asked yet), `seats` (6 or 8, for Study and hand entry; practice seats six), `money` (true: dollars in Practice and on Home), `opens` (0 for the chart's sizes, 4 or 5 bb: the first raise in practice at 100 bb or more with no caller or limper; the charts were trained on 2.5 and 4.2).
-* Practice settings: `simple` (answers without bet sizes), `playOn` (a flop decision continues to the turn and river).
+* Practice settings: `simple` (answers without bet sizes), `playOn` (a flop decision continues to the turn and river), `playOut` (false, "fast", or true, which is the default: decisions after the flop are led up to by the hand itself, `js/playout.js`), `allSpots` (false by default: practice deals only the spots the solver is sure of, listed with the reasons in `js/trust.js`; `offer()` in `drills.js` refills `DRILLS` after a change). The tests of the other drills set `globalThis.pokeyAllSpots`; `dev.mjs` does it for browser tests when `TEST_FLOP` is set.
 
 Import other people's modules lazily (`await import("./tutor.js")`) inside try/catch where they are optional, since they may land later than yours.
 

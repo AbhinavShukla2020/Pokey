@@ -58,6 +58,7 @@ let data = {};
  * `data`: other files to use in place of those in web/data, by name: {"preflop.bin": path, "engine.wasm": path}.
  */
 export function install({ library, data: swap = {} } = {}) {
+  globalThis.pokeyAllSpots ??= true; // see web/js/trust.js
   bare = library === "bare";
   data = swap;
   globalThis.Worker = Worker;

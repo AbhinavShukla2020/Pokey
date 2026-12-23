@@ -11,6 +11,7 @@
 import { sum } from "./util.js";
 import { flatten } from "./leaks.js";
 import { clearTrap, costOf, finding, traps, usualRate } from "./patterns.js";
+import { SURE as KNOWN, onlySure } from "./trust.js";
 
 /** Spots in a re-test, and how many of them have the old habit as the right answer. */
 export const SPOTS = 20;
@@ -92,12 +93,16 @@ export const LEAST = 12;
 export const takenOf = (id, sessions) => (sessions || []).filter((s) => s.mode === "retest" && s.focus === id && s.hands?.length >= LEAST).sort((a, b) => a.start - b.start).map((s) => ({ t: s.start, run: flatten([s]) })).filter((x) => x.run.length);
 
 /** Is it time to re-test a weakness? {ready, met: chances since, need, days: until the earliest day} */
+/** The drills of a finding that practice deals from today: only those the solver is sure of, unless the player has all spots on (trust.js). */
+const dealt = (x) => x.drills.filter((id) => !onlySure() || KNOWN.has(id));
+/** held: practice deals no spots of this kind for now, so there is no re-test either. */
 export function dueFor(f, all, sessions, now) {
   const x = finding(f.id);
   const last = takenOf(f.id, sessions).at(-1);
   const met = x ? all.filter((h) => h.t > (last ? last.run.at(-1).t : f.at) && x.has(h) && traps(h).some((t) => x.kinds.includes(t.kind))).length : 0;
   const days = Math.max(0, Math.ceil((last ? last.t + READY.again * DAY : f.at + READY.days * DAY) / DAY - now / DAY));
-  return { ready: !!x && !days && met >= READY.met, met: Math.min(met, READY.met), need: READY.met, days };
+  const held = !!x && !dealt(x).length;
+  return { ready: !!x && !held && !days && met >= READY.met, held, met: Math.min(met, READY.met), need: READY.met, days };
 }
 
 /**
@@ -134,13 +139,13 @@ export function overcome(all, sessions) {
  */
 export function layout(id, random = Math.random) {
   const x = finding(id);
-  if (!x) return null;
+  if (!x || !dealt(x).length) return null;
   const order = Array.from({ length: SPOTS }, (_, i) => (!x.area && i < OTHER ? "other" : "tell"));
   for (let i = order.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
     [order[i], order[j]] = [order[j], order[i]];
   }
-  return { drills: x.drills, order, wants: (kind) => (h) => (kind === "other" ? +worth(x, h).other : worth(x, h).tell) };
+  return { drills: dealt(x), order, wants: (kind) => (h) => (kind === "other" ? +worth(x, h).other : worth(x, h).tell) };
 }
 
 /* ---------- in words ---------- */

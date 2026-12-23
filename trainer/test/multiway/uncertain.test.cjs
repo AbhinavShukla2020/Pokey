@@ -19,6 +19,7 @@ const CASES = [
     await p.waitForSelector(".pr-day");
     const found = await p.evaluate(async ([id, place, dark]) => {
       if (dark) document.documentElement.dataset.theme = "dark";
+      (await import("/js/settings.js")).setSetting("playOut", false);
       const [D, L, W, M, C] = await Promise.all(["drills", "multiway-lib", "multiway", "model", "cards"].map((f) => import(`/js/${f}.js`)));
       const v = (await L.openPot(id)).place(place);
       const top = Math.max(...v.reach[v.p]);
