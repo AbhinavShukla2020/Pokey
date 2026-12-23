@@ -120,7 +120,10 @@ A key on the phone goes before the server's.
 | `Pokey/SettingsView.swift`, `Keychain.swift` | Phone settings |
 | `build.sh` | copies `trainer/web`, with the fonts from `fonts/` instead of Google's |
 
-* In the web files only `ai.js` and `account.js` know about the app, by `window.pokeyApp`.
+* In the web files only `ai.js`, `account.js`, `place.js` and `feel()` in `util.js` know about the app, by `window.pokeyApp`.
+* `web/js/place.js` remembers the screen and what is open on it. iOS ends apps in the background as it likes; within half an hour
+  the app opens there again, later at Home. The place is kept beside the history and is in no copy of it.
+* A swipe from the left edge is the web view's own back gesture, so a page inside a screen has to be a step in the history (`pages.js`).
 * The project file lists no source files: Xcode takes whatever is in the folder `Pokey`. Choosing a team in Xcode writes your team's
   number into it. Do not commit that change.
 * The icon is two plain pictures and there is no storyboard, because Xcode compiles asset catalogs and storyboards only with an

@@ -62,6 +62,7 @@ async function route() {
   const id = location.hash.slice(1);
   const name = SCREENS[id] ? id : "home";
   const opt = args;
+  const from = Date.now();
   args = undefined;
   try {
     leave?.();
@@ -90,7 +91,7 @@ async function route() {
     // Left again while it was opening: nothing may keep running behind the next screen.
     if (el.isConnected) leave = done;
     else return done?.();
-    entered(name, m);
+    entered(name, m, from, opt);
     document.title = name === "home" ? "Pokey" : `${SCREENS[name][0]}, Pokey`;
     // Opened from a button that is gone now: carry on from the top of the new screen.
     if (opened++ && lost()) stand(el.querySelector("h1,h2") || el);

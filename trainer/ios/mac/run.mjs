@@ -198,7 +198,7 @@ test("an answer is felt as right or wrong, and a sum as it changes", async (t) =
 test("ended in the background, it opens where it was; the gesture goes back a step", async (t) => {
   const data = folder();
   let a = await open(t, data);
-  await a.js(`(await import("${at("app")}")).go("practice", { drill: "btn-rfi" }); return 1`);
+  await a.js(`(await import("${at("app")}")).go("practice", { drill: "open" }); return 1`);
   const name = await a.until(`return !!document.querySelector(".pr-dock .act") && document.querySelector(".pr-name").innerText`);
   await pause(500);
   await a.quit();
@@ -219,7 +219,7 @@ test("the screens on a phone, upright and on its side, light and dark", { skip: 
     await a.send({ do: "size", width, height });
     for (const theme of ["light", "dark"]) {
       await a.js(`(await import("${at("settings")}")).setSetting("theme", "${theme}"); return 1`);
-      for (const s of ["home", "practice", "study", "learn", "tutor", "more"]) {
+      for (const s of ["home", "practice", "study", "learn", "tutor", "progress", "play", "quickfire", "more"]) {
         await a.js(`location.hash = "${s}"; return 1`);
         await pause(1500);
         const wide = await a.js(`return document.documentElement.scrollWidth - innerWidth`);

@@ -9,16 +9,16 @@ export const inApp = () => !!window.pokeyApp || navigator.standalone === true ||
 
 let since = Date.now();
 let screen = null; // {name, module}
-/** Called for every screen that has opened. A screen may export place(): what show() needs to come back to where it is. */
-export function entered(name, module) {
-  since = Date.now();
-  screen = { name, module };
+/** Called for every screen that has opened, with the time it was asked for and the options. A screen may export place(): what show() needs to come back to where it is. */
+export function entered(name, module, from, opt) {
+  since = from;
+  screen = { name, module, opt };
   write();
 }
 function options() {
   if (screen.name !== "study") return screen.module.place?.();
   const [last] = store.get("meta", "study")?.recent || []; // what Study lists under "Recent"
-  return last?.t >= since ? last.opts : undefined;
+  return last?.t >= since ? last.opts : screen.opt;
 }
 let was = "";
 function write() {

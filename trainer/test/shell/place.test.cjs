@@ -24,6 +24,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   const again = async (c, p, min = 1) => {
     await p.waitForTimeout(400);
     await p.evaluate((ms) => {
+      dispatchEvent(new Event("pagehide"));
       const x = JSON.parse(localStorage.getItem("pokey-place"));
       if (x) localStorage.setItem("pokey-place", JSON.stringify({ ...x, t: x.t - ms }));
       Storage.prototype.setItem = () => {}; // what the page still writes while it closes would undo that
@@ -36,7 +37,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
 
   const c = await context(true);
   let p = await open(c);
-  await go(p, "practice", { drill: "btn-rfi" });
+  await go(p, "practice", { drill: "open" });
   await p.waitForSelector(".pr-dock .act");
   const drill = await p.locator(".pr-name").innerText();
   p = await again(c, p);
@@ -57,10 +58,14 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok((await at(p)) === "learn" && (await p.evaluate(() => history.state?.page)) === page, `back in Learn, on the same page (${page})`);
 
   await go(p, "study", { mode: "preflop", line: ["f", "f", "f", "r2.5"] });
-  await p.waitForFunction(() => import("/js/store.js").then((s) => s.get("meta", "study")?.recent?.length > 0));
-  const seen = await p.locator(".study-body").innerText();
-  p = await again(c, p);
-  await p.waitForFunction((t) => document.querySelector(".study-body")?.innerText === t, seen, { timeout: 15000 }).then(() => ok(true, "back in Study, at the same spot"), () => ok(false, "back in Study, at the same spot"));
+  for (let n = 0; n < 60 && !(await p.evaluate(async () => (await import("/js/store.js")).get("meta", "study")?.recent?.length)); n++) await p.waitForTimeout(250);
+  const spot = () => p.evaluate(() => import("/js/store.js").then((s) => JSON.stringify(s.get("meta", "study").recent.map((x) => x.name))));
+  const seen = await spot();
+  for (const often of ["", ", twice"]) {
+    p = await again(c, p);
+    const [name, opt] = await p.evaluate(() => { const x = JSON.parse(localStorage.getItem("pokey-place")); return [x.name, JSON.stringify(x.opt?.line)]; });
+    ok(name === "study" && /"f","f","f"/.test(opt) && (await spot()) === seen, `back in Study, at the same spot${often}`);
+  }
 
   p = await again(c, p, 45);
   await p.waitForSelector(".hm-plan, .su-game");

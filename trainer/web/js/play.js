@@ -829,14 +829,21 @@ function openRoom(root, leave) {
     const row = h("div.playsizes", { role: "group", "aria-label": "Bet sizes" });
     const range = h("input", { type: "range", min: 0, max: 1000, step: 1, "aria-label": "Bet size", oninput: () => set(snap(l.minTo * (l.maxTo / l.minTo) ** (range.value / 1000)), range) });
     // Any size can be typed; it is brought within the rules when the field is left.
-    const box = h("input", { type: "text", inputmode: finger.matches ? "none" : "decimal", autocomplete: "off", enterkeyhint: "done", "aria-label": `Bet size in ${unit().money ? "dollars" : "big blinds"}`,
+    const box = h("input", { type: "text", inputmode: finger.matches ? "none" : "decimal", readonly: finger.matches, autocomplete: "off", enterkeyhint: "done", "aria-label": `Bet size in ${unit().money ? "dollars" : "big blinds"}`,
       onfocus: () => (finger.matches ? openPad() : box.select()),
       oninput: () => {
         const v = parseFloat(box.value.replace(",", "."));
         if (v > 0) set(Math.round((v / unit().size) * 100), box);
       },
       onblur: () => !padded() && set(bet),
-      onkeydown: (e) => (e.key === "Enter" || e.key === "Escape") && (e.preventDefault(), e.stopPropagation(), closePad(), go_.focus()) });
+      onkeydown: (e) => {
+        // On a phone the field only shows what the pad says, so that no keyboard comes up. One that is attached still works.
+        const typed = box.readOnly && padded() && (/^[\d.]$/.test(e.key) ? e.key : e.key === "Backspace" ? "del" : null);
+        if (!typed && e.key !== "Enter" && e.key !== "Escape") return;
+        e.preventDefault();
+        e.stopPropagation();
+        typed ? put(typed) : (closePad(), go_.focus());
+      } });
     const go_ = h("button.act", { type: "button", onclick: () => choose(bet) });
     // The number pad: the first digit replaces the old sum, and the button says all along what will be bet.
     let clean = false;
