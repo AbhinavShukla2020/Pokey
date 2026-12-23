@@ -233,6 +233,8 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
     const { text } = unit(); // amounts as the table above writes them
     const lead = w.lead ?? 0; // pots with three or more players give their reasons in order and name none
     // The reason that decides it, what to take away, then the rest for whoever reads on.
+    // On a phone the rule should be in view too, so long words are set a little smaller (phone.css).
+    reasons.classList.toggle("long", w.lines[lead].length + w.tip.length > 230);
     fill(reasons, h("p.co-lead", text(w.lines[lead])), h("p.co-tip", h("b", "Remember: "), text(w.tip)), h("div.co-rest", w.lines.filter((_, k) => k !== lead).map((t) => h("p", text(t))), flip));
   };
   function tell() {
