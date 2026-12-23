@@ -5,7 +5,7 @@
 .find{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(320px,1fr);gap:16px;align-items:stretch}
 .pg-lead,.pg-leak,.wk{background:var(--raise);box-shadow:var(--card);border-radius:16px}
 .pg-lead{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:16px;padding:24px 26px 20px}
-.pg-top h2{font-size:clamp(28px,3.2vw,38px);margin-bottom:8px}.pg-top p{max-width:62ch;font-size:17px;line-height:1.45;margin:0}.pg-top p+p{font-size:15px;margin-top:6px}
+.pg-top h2{font-size:clamp(28px,3.2vw,38px);margin-bottom:8px}.pg-top p{max-width:62ch;font-size:17px;line-height:1.45;margin:0}.pg-top p+p,.pg-won+p{font-size:15px;margin-top:6px}
 .pg-won:empty{display:none}.pg-top .pg-won p{font-size:16px;margin-top:8px}
 .pg-foot{font-size:15px;line-height:1.45;color:var(--soft);margin:0;max-width:74ch}.pg-foot b{color:var(--ink)}.pg-foot:empty{display:none}
 .pg-first{align-self:center;display:grid;gap:4px;padding:20px 0}.pg-count{margin:0;font-size:18px}.pg-count b{font:800 76px/.9 var(--disp)}
