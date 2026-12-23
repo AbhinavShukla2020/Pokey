@@ -55,6 +55,8 @@ The night's training writes `bot/data/cache/night4.bp`; `night.bp` beside it is 
 2. `trainer/jobs.sh swap plan`. Builds the app with the new strategy and prints the table of matchups. Look at it: every
    line has a raise size, `btn-bb` and `limp-bb` are near the top, no range is empty, nothing needs more than 6 GB.
    Then `trainer/jobs.sh fit`: what in the charts must not go live, by seat and line, and `trainer/jobs.sh threebets`.
+   `fit` also writes `web/data/bigopens.json`: the table sizes whose chart for big opens is in order. Commit it with the charts. For
+   those, folds first in are judged by that chart in Practice and Play alike when the player's table opens to 4 or 5 bb.
    Before a swap: `node trainer/test/core/charts.mjs PREFLOP.bin ENGINE.wasm` for files that lie anywhere.
 3. `trainer/jobs.sh flops`. Give it as long as there is; see the table below.
 4. `trainer/jobs.sh worth lessons multi`. What each preflop action is worth, the solved examples in Learn, multiway pots.

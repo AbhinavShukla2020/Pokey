@@ -14,10 +14,10 @@ import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, liste
 import { GRADES, SEATS, STREETS, actLabel, actSay, doubtful, grade, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct } from "./model.js";
 import { mainOf as mainPlay, meet } from "./because.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
-import { equity, preflop, preflopFor, sizeDoubt, sizeNote, stopSolve } from "./engine.js";
+import { equity, preflop, sizeDoubt, sizeNote, stopSolve } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { MATCHUPS, anyBoard, canon, depthOf, entryFor, flopOf, kept, lineFor, lineKey, onHand, openBook, opened, recolour, solveFlop, useLibrary } from "./flop-pool.js";
-import { acting, bigNow, bigTables, linesOf, loosely, looseThreeBets, preKey, preOpt, readPreKey, seatsFor } from "./seats.js";
+import { acting, bigNow, bigTables, linesOf, loosely, looseThreeBets, openingChart, preKey, preOpt, readPreKey, seatsFor } from "./seats.js";
 import { parseRange } from "./theory.js";
 import { ROUGH, outOfOrder, disorder } from "./tutor-facts.js";
 import { drillNames, drillWeights, flatten, handKind } from "./leaks.js";
@@ -177,7 +177,7 @@ async function preflopDeal(what, opt) {
     const plan = lines[draw(lines.map((l) => (opt.wide === false && loosely(l.line, n) ? 0 : l.w * (opt.pos?.[names[l.hero]] ?? 1))))];
     const stack = pick(stacks || [100, 100, 100, 100, 100, 100, 60, 150]);
     const line = await sizeLine(plan.line, stack, n, what.live);
-    const pf = line && (await preflop(line, preOpt(stack, n)));
+    const pf = line && (await openingChart(line, preOpt(stack, n)));
     if (!pf || pf.over || !pf.known || !pf.grid || pf.seat !== (plan.hero + 2) % n || disorder(pf) > ROUGH) continue;
     const reach = pf.seats[pf.seat].reach;
     const hard = preflopHardness(pf.grid);
@@ -842,7 +842,10 @@ export async function replay(a, how = {}) {
   if (id === "pf") {
     const { line, stack, players, stacks } = readPreKey(a.k);
     const did = Array.isArray(a.acts) && a.acts[a.a] ? readAct(a.acts[a.a]) : null;
-    const pf = await preflopFor(line, stacks ? { stacks } : preOpt(stack, players), did?.t === "r" && !did.allin && did.to);
+    // Of the two charts for the first raise, the one it was graded by: the raise it offered says which, also after a fold.
+    const up = did?.t === "r" && !did.allin ? did : (Array.isArray(a.acts) ? a.acts : []).map(readAct).find((x) => x?.t === "r" && !x.allin);
+    const opt = stacks ? { stacks } : preOpt(stack, players);
+    const pf = await (up ? openingChart(line, opt, up.to) : preflop(line, opt));
     const d = pf.over ? null : await preflopSpot(pf, line, stack, cards, a.d, stacks);
     if (!d) throw new Error("The solver has no answer for this hand any more.");
     return d;

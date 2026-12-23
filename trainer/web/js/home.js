@@ -7,7 +7,7 @@ import { asking, setupCard, unit } from "./setup.js";
 import { classCombos, classSize, className, classOf, COMBOS } from "./cards.js";
 import { preflop } from "./engine.js";
 import { weigh } from "./preflop-why.js";
-import { preOpt, seatsFor } from "./seats.js";
+import { openingChart, preOpt, seatsFor } from "./seats.js";
 import { GRADES, actColor, attempt, counts, doubtful, grade, outOfOrder, preflopDecision, toneOf } from "./model.js";
 import { card, cardRow, pokerTable, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
@@ -64,7 +64,7 @@ async function newSpot() {
     try {
       const opt = preOpt(100, seats);
       const line = await lineOf(list[i].line, opt);
-      const pf = await preflop(line, opt);
+      const pf = await openingChart(line, opt);
       if (pf.over || !pf.known) continue;
       const d = await weigh(preflopDecision(pf, line, dealHand(pf), { title: list[i].title, drill: list[i].drill }), opt);
       if (n < 6 && doubtful(d)) continue; // nobody learns from an uncertain answer
