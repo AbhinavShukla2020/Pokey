@@ -4,6 +4,9 @@
 //!
 //!   postflop BLUEPRINT FLOPS.txt [DEALS_PER_FLOP] [PLAYERS] [STACK]
 //!
+//! With ROWS set to a file, that file gets one line per flop, player and hand: board, player, hand,
+//! combos, weight, the blueprint's value, the exact one and the error of the first.
+//!
 //! `eval/flop_values.py` makes FLOPS.txt from the flops solved for the trainer. Values are in bb.
 
 use pokey_bot::{blueprint::Blueprint, buckets::*, cards::*, eval::{bit, eval, mask}, game::*, rng::Rng};
@@ -38,6 +41,8 @@ fn main() {
     }
     let bb = BB as f32;
     let cards = |c: usize| bit(COMBOS[c].0) | bit(COMBOS[c].1);
+    let save = std::env::var("ROWS").ok();
+    let mut lines = String::new();
     // By player and class: weight, blueprint value, exact value; one entry per flop.
     let mut rows = vec![vec![vec![]; 169]; 2];
     for (f, x) in flops.iter().enumerate() {
@@ -70,7 +75,7 @@ fn main() {
                     while !q.done {
                         let h = COMBOS[if q.to_act as usize == who { c } else { y }];
                         let m = bp.menu(&q);
-                        let a = if m.n == 1 { 0 } else { bp.strategy(&q, &m, rows[q.street as usize - 1].get(h.0, h.1)).map_or(0, |p| r.pick(&p[..m.n])) };
+                        let a = if m.n == 1 { 0 } else { bp.strategy_of(&q, &m, CLASS[combo(h.0, h.1)] as usize, rows[q.street as usize - 1].get(h.0, h.1)).map_or(0, |p| r.pick(&p[..m.n])) };
                         q.apply(m.act[a]);
                     }
                     let mut st = [0; 9];
@@ -87,9 +92,17 @@ fn main() {
                 if t[0] < 2.0 || e.is_empty() { continue; }
                 let mean = t[1] / t[0];
                 let n = e.len() as f64;
+                let exact = e.iter().map(|h| h.2 as f64).sum::<f64>() / n;
+                if save.is_some() {
+                    let b: String = x.board.iter().map(|&c| card_name(c)).collect();
+                    lines += &format!("{b} {me} {} {n} {:.4} {mean:.4} {exact:.4} {:.4}\n", class_name(k), e.iter().map(|h| h.1 as f64).sum::<f64>() / n, ((t[2] / t[0] - mean * mean) / t[0]).sqrt());
+                }
                 rows[me][k].push([n, mean, e.iter().map(|h| h.2 as f64).sum::<f64>() / n, e.iter().map(|h| h.1 as f64).sum::<f64>() / n, (t[2] / t[0] - mean * mean) / t[0]]);
             }
         }
+    }
+    if let Some(p) = save {
+        std::fs::write(p, lines).unwrap();
     }
     println!("{} flops, line {}", flops.len(), flops[0].line.join(" "));
     for me in 0..2 {

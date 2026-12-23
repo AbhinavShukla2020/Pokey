@@ -12,11 +12,22 @@
 //!   own     each of the flops keeps rows of its own and only they are dealt, so nothing is shared
 //!   hand    on the flop every hand counts for itself (with own)
 //!   class   the hand before the flop beside the bucket
+//!   best    on turn and river 99 and up, AK, AQ and suited aces each beside the bucket
+//!   kind    on turn and river five sorts of hands beside the bucket
+//!   front   on the flop every hand before the flop beside the bucket
+//!   few     on the flop only the twenty hands of `best` beside the bucket
+//!   later   on turn and river every pair of opener and 3-bettor by itself
+//!   lines   the same on the flop too
+//!   fifth   with every: pots with a second size or another depth teach a fifth; `fifth2` second sizes only
+//!   full    as front on every street; for one line alone, or it takes too much memory
 //!   like    the bets that the exact solutions allow
 //!   mix     deals from every line that shares these entries: blinds against late openers, both sizes
 //!   limp    also pots where a limper raised again, which share the entries too
 //!   every   deals from every way into a 3-bet pot between two at 100 bb, by the file's own play;
 //!           with deep also from the other depths, with squeeze also those with a cold caller
+//!   second  with every also pots with a second size before the flop, half of the deals of a seat
+//!   odd     random actions of opponents teach a twentieth, as in the full training
+//!   overlap no training: which pots share the entries of the line judged (with every beside it)
 //!   prune   bad actions are skipped as in the full training
 //!   shake   opponents act at random now and then, at full weight
 //!   regrets, averages   start from the file's play in place of nothing: as regrets, as averages
@@ -41,8 +52,8 @@ const H: usize = 8;
 
 struct Flop { board: Vec<u8>, hands: [Vec<(usize, f32, f32)>; 2] }
 
-/// A way into the pot: how common, who is in (first to act, then second) and what they hold.
-struct Way { w: f32, depth: i32, plain: bool, root: State, seats: [usize; 2], held: [Vec<f32>; 2] }
+/// A way into the pot: how common (`alone`: if nobody used second sizes), who is in (first to act, then second) and what they hold.
+struct Way { w: f32, depth: i32, plain: bool, other: bool, alone: f32, root: State, seats: [usize; 2], held: [Vec<f32>; 2] }
 
 /// The first way is the one judged. The others share its entries in the full training.
 struct Line { ways: Vec<Way>, found: usize, flops: Vec<Flop>, srp: bool }
@@ -66,10 +77,24 @@ struct Pot<'a> {
 }
 
 #[derive(Clone, Copy, Default)]
-struct Kinds { own: bool, hand: bool, class: bool, noraise: bool, onebet: bool, sizes: bool, mix: bool, limp: bool, prune: bool, shake: bool, regrets: bool, averages: bool, light: bool, late: bool, steer: bool, every: bool, deep: bool, squeeze: bool, any: bool, reach: bool, past: bool }
+struct Kinds { own: bool, hand: bool, class: bool, best: bool, kind: bool, front: bool, full: bool, second: bool, odd: bool, few: bool, fifth: bool, fifth2: bool, later: bool, lines: bool, noraise: bool, onebet: bool, sizes: bool, mix: bool, limp: bool, prune: bool, shake: bool, regrets: bool, averages: bool, light: bool, late: bool, steer: bool, every: bool, deep: bool, squeeze: bool, any: bool, reach: bool, past: bool }
 
 #[derive(Clone, Copy, Default)]
 struct Hand { two: (u8, u8), row: [u64; 4], strength: u32, live: bool, w: f32 }
+
+/// One of the twenty hands that decide most in 3-bet pots, or 0: 99 and up, ace-king, ace-queen and
+/// suited aces.
+fn best(c: usize) -> u64 {
+    let (x, y) = (rank(COMBOS[c].0).max(rank(COMBOS[c].1)) as u64, rank(COMBOS[c].0).min(rank(COMBOS[c].1)) as u64);
+    let suited = suit(COMBOS[c].0) == suit(COMBOS[c].1);
+    if x == y { if x >= 7 { x - 6 } else { 0 } } else if x == 12 && suited { 7 + y } else if x == 12 && y >= 10 { 9 + y } else { 0 }
+}
+
+/// JJ and up, other pairs, ace-king and ace-queen, other aces, the rest.
+fn sort5(c: usize) -> u64 {
+    let (x, y) = (rank(COMBOS[c].0).max(rank(COMBOS[c].1)), rank(COMBOS[c].0).min(rank(COMBOS[c].1)));
+    if x == y { if x >= 9 { 1 } else { 2 } } else if x == 12 { if y >= 10 { 3 } else { 4 } } else { 0 }
+}
 
 impl Pot<'_> {
     fn hand(&self, c: usize, bd: &[u8; 5], used: u64, rows: &[Row; 3]) -> Hand {
@@ -83,6 +108,10 @@ impl Pot<'_> {
                 let (x, y) = (rank(two.0).max(rank(two.1)), rank(two.0).min(rank(two.1)));
                 k += 1000 * if x == y { 1 + x as u64 } else { 20 + (x.max(8) * 13 + y.max(8)) as u64 };
             }
+            if self.v.full || self.v.front && s == 1 { k += 1000 * (1 + CLASS[c] as u64); }
+            if s == 1 && self.v.few { k += 1000 * best(c); }
+            if s > 1 && self.v.best { k += 1000 * best(c); }
+            if s > 1 && self.v.kind { k += 1000 * sort5(c); }
             if self.v.hand && s == 1 { k = 100_000 + c as u64; }
             k + 10_000_000 * self.flop
         });
@@ -111,7 +140,9 @@ impl Pot<'_> {
     }
 
     fn sigma(&mut self, s: &State, m: &Menu, row: u64) -> (usize, [f32; MAX_ACTS]) {
-        let k = key(s, m).wrapping_mul(0x9E3779B97F4A7C15) ^ (row + 1).wrapping_mul(0xD6E8FEB86659FD93).rotate_left(23);
+        // Seats count from the button, so that a table's size does not matter.
+        let apart = if self.v.lines || self.v.later && s.street > 1 { 1 + s.pf_opener as u64 * 16 + s.pf_agg as u64 } else { 0 };
+        let k = (key(s, m) ^ apart.wrapping_mul(0xA24BAED4963EE407)).wrapping_mul(0x9E3779B97F4A7C15) ^ (row + 1).wrapping_mul(0xD6E8FEB86659FD93).rotate_left(23);
         let next = self.regret.len();
         let at = *self.at.entry(k).or_insert(next);
         if at == next { self.regret.extend([0.0; MAX_ACTS]); self.avg.extend([0.0; MAX_ACTS]);
@@ -119,7 +150,7 @@ impl Pot<'_> {
             // in for the regrets as well.
             if self.v.regrets || self.v.averages || self.v.light {
                 if let Some(b) = self.bp.blocks.get(&key(s, m)) {
-                    let p = &b.p[row as usize * m.n..][..m.n];
+                    let p = &b.p[row as usize % 1000 * m.n..][..m.n];
                     for (i, &x) in p.iter().enumerate() {
                         if self.v.regrets { self.regret[at + i] = x as f32; }
                         if self.v.averages || self.v.light { self.avg[at + i] = if self.v.light { 0.1 } else { 10.0 } * x as f32; }
@@ -174,7 +205,7 @@ impl Pot<'_> {
         if who != p {
             let (at, q) = self.sigma(s, &m, other.row[st]);
             (0..m.n).for_each(|a| self.avg[at + a] += self.weight * q[a]);
-            if self.v.shake && self.r.f32() < 0.02 { let a = self.r.below(m.n); self.walk(&next(a), p, mine, other); }
+            if self.v.shake && self.r.f32() < 0.02 { let a = self.r.below(m.n); let w = self.weight; if self.v.odd { self.weight *= 0.05; } self.walk(&next(a), p, mine, other); self.weight = w; }
             let a = self.r.pick(&q[..m.n]);
             return self.walk(&next(a), p, mine, other);
         }
@@ -207,7 +238,7 @@ impl Pot<'_> {
                 // First the line itself, then the eight that `mix` adds, then those that `limp` adds.
                 let ways: Vec<f32> = self.l.ways.iter().enumerate().map(|(i, x)| if i > 8 && !self.v.limp || i > 0 && i < 9 && !self.v.mix { 0.0 } else if i == 0 && !self.v.mix { self.l.ways.iter().skip(1).take(8).map(|x| x.w).sum::<f32>().max(1.0) } else { x.w }).collect();
                 let ways: Vec<f32> = if self.v.every {
-                    self.l.ways.iter().enumerate().map(|(i, x)| if i >= self.l.found && (self.v.deep || x.depth == 100) && (self.v.squeeze || x.plain) { x.w } else { 0.0 }).collect()
+                    self.l.ways.iter().enumerate().map(|(i, x)| if i >= self.l.found && (self.v.deep || x.depth == 100) && (self.v.squeeze || x.plain) && (self.v.second || !x.other) { if self.v.second { x.w } else { x.alone } } else { 0.0 }).collect()
                 } else { ways.into_iter().take(self.l.found).collect() };
                 self.way = if self.v.every || self.v.mix || self.v.limp { self.r.pick(&ways) } else { 0 };
                 let mut s = self.l.ways[self.way].root;
@@ -215,6 +246,8 @@ impl Pot<'_> {
                 for side in 0..2 {
                     self.skip = self.r.below(20) != 0;
                     self.weight = if self.v.steer { [2.0, 0.43][side] } else { 1.0 };
+                    let x = &self.l.ways[self.way];
+                    if (self.v.fifth || self.v.fifth2) && x.other || self.v.fifth && x.depth != 100 { self.weight *= 0.2; }
                     let o = self.deal(1 - side, &bd, mask(&bd), &rows);
                     if !o.live { continue; }
                     let used = mask(&bd) | bit(o.two.0) | bit(o.two.1);
@@ -306,6 +339,53 @@ impl Pot<'_> {
 }
 
 impl Pot<'_> {
+    /// Who else visits the entries of the line judged, by the file's play: the share of every kind of pot
+    /// in all visits there, each entry counting by how much the line itself uses it.
+    fn overlap(&mut self, bp: &Blueprint, deals: usize) -> String {
+        let me = (self.l.ways[0].seats, self.l.ways[0].root.pot());
+        let name = |x: &Way| match (x.depth, x.plain, x.other) { (100, true, false) if (x.seats, x.root.pot()) == me => "itself", (100, true, false) => "other 100 bb lines", (100, true, true) => "100 bb, a second size", (100, false, _) => "100 bb, dead money", (200, ..) => "200 bb", (40, ..) => "40 bb", _ => "20 bb" };
+        let from = self.l.found;
+        let all: Vec<f32> = self.l.ways.iter().enumerate().map(|(i, x)| if i >= from { x.w } else { 0.0 }).collect();
+        type Seen = std::collections::BTreeMap<&'static str, f64>;
+        let mut seen: HashMap<(usize, u64), Seen> = HashMap::new();
+        let mut line: HashMap<(usize, u64), f64> = HashMap::new();
+        let mut deck: Vec<u8> = (0..52).collect();
+        for n in 0..2 * deals {
+            self.way = if n < deals { 0 } else { self.r.pick(&all) };
+            let bd = self.board(&mut deck);
+            let bk = self.bk;
+            let rows = [3, 4, 5].map(|k| bk.row(&bd[..k]));
+            let a = self.deal(0, &bd, mask(&bd), &rows);
+            if !a.live { continue; }
+            let b = self.deal(1, &bd, mask(&bd) | bit(a.two.0) | bit(a.two.1), &rows);
+            if !b.live { continue; }
+            let x = &self.l.ways[self.way];
+            let mut s = x.root;
+            s.see(&bd);
+            while !s.done {
+                let h = if s.to_act as usize == x.seats[1] { &b } else { &a };
+                let (m, st) = (bp.menu(&s), s.street as usize);
+                let i = if m.n == 1 { 0 } else {
+                    let k = (st, key(&s, &m));
+                    if n < deals { *line.entry(k).or_default() += 1.0; } else { *seen.entry(k).or_default().entry(name(x)).or_default() += 1.0; }
+                    bp.strategy(&s, &m, rows[st - 1].get(h.two.0, h.two.1)).map_or(0, |p| self.r.pick(&p[..m.n]))
+                };
+                s.apply(m.act[i]);
+            }
+        }
+        self.way = 0;
+        let mut o = String::new();
+        for st in 1..4 {
+            let mut t = Seen::new();
+            let total: f64 = line.iter().filter(|x| x.0.0 == st).map(|x| x.1).sum();
+            for (k, w) in line.iter().filter(|x| x.0.0 == st) {
+                if let Some(v) = seen.get(k) { let z: f64 = v.values().sum(); for (n, x) in v { *t.entry(n).or_default() += w / total * x / z; } }
+            }
+            o += &format!("{}: {}\n", ["", "flop", "turn", "river"][st], t.iter().map(|(n, x)| format!("{n} {:.0}%", 100.0 * x)).collect::<Vec<_>>().join(", "));
+        }
+        o
+    }
+
     /// By hand before the flop, both sides by the file: on the solved flops how far it is off, with an
     /// error that counts the flops as a sample of all flops, and what it earns over all boards.
     fn classes(&mut self, bp: &Blueprint, deals: usize) -> String {
@@ -459,7 +539,7 @@ impl Tally {
     }
 }
 
-fn ways(bp: &Blueprint, s: &State, reach: Vec<Vec<f32>>, w: f32, depth: i32, out: &mut Vec<Way>) {
+fn ways(bp: &Blueprint, s: &State, reach: Vec<Vec<f32>>, w: f32, depth: i32, (other, times): (bool, f32), crowd: &mut f32, out: &mut Vec<Way>) {
     if s.done || w < 3e-6 { return; }
     if s.street > 0 {
         if s.live() == 2 && s.pf_raises == 2 {
@@ -471,12 +551,18 @@ fn ways(bp: &Blueprint, s: &State, reach: Vec<Vec<f32>>, w: f32, depth: i32, out
             // Dead money from somebody who called and then gave up.
             let dead = (0..6).filter(|&p| p != a && p != b && s.total[p] > BB).count();
             let held = [a, b].map(|p| reach[p].iter().scan(0.0, |t, x| { *t += x; Some(*t) }).collect());
-            out.push(Way { w, depth, plain: plain && dead == 0, root: *s, seats: [a, b], held });
+            out.push(Way { w, depth, plain: plain && dead == 0, other, alone: w * times, root: *s, seats: [a, b], held });
         }
+        if s.live() > 2 && s.pf_raises == 2 { *crowd += w; }
         return;
     }
+    // Every seat uses the second size, where there is one, in half of the deals.
+    let (usual, second) = (bp.menu(s), bp.menu_sized(s, true));
+    let two = second.act[..second.n] != usual.act[..usual.n];
+    let (w, times) = if two { (w / 2.0, 2.0 * times) } else { (w, times) };
+    for (m, half) in [(usual, false), (second, true)] {
+    if half && !two { continue; }
     let p = s.to_act as usize;
-    let m = bp.menu(s);
     let old: f32 = reach[p].iter().sum();
     let q: Vec<Option<[f32; MAX_ACTS]>> = (0..169).map(|k| bp.strategy(s, &m, k)).collect();
     for i in 0..m.n {
@@ -486,8 +572,9 @@ fn ways(bp: &Blueprint, s: &State, reach: Vec<Vec<f32>>, w: f32, depth: i32, out
         if new > 0.0 {
             let mut t = *s;
             t.apply(m.act[i]);
-            ways(bp, &t, r, w * new / old, depth, out);
+            ways(bp, &t, r, w * new / old, depth, (other || half, times), crowd, out);
         }
+    }
     }
 }
 
@@ -504,7 +591,7 @@ fn main() {
                 let mut s = State::new(&[100 * BB; 6]);
                 for t in &w[6..] { s.apply(s.legalize(match *t { "f" => Action::Fold, "c" | "x" => Action::Call, t => Action::RaiseTo((t[1..].parse::<f32>().unwrap() * BB as f32).round() as i32) })); }
                 assert!(s.street == 1);
-                Line { ways: vec![Way { w: 1.0, depth: 100, plain: true, root: s, seats: [4, 5].map(|i| w[i].parse().unwrap()), held: [vec![], vec![]] }], found: 0, flops: vec![], srp: s.pf_raises == 1 }
+                Line { ways: vec![Way { w: 1.0, depth: 100, plain: true, other: false, alone: 1.0, root: s, seats: [4, 5].map(|i| w[i].parse().unwrap()), held: [vec![], vec![]] }], found: 0, flops: vec![], srp: s.pf_raises == 1 }
             });
             l.flops.push(Flop { board, hands: [vec![], vec![]] });
         } else {
@@ -539,7 +626,7 @@ fn main() {
             let seats = [!sb as usize, s.pf_opener as usize];
             let sum = |p: usize| reach[p].iter().sum::<f32>() / NC as f32;
             let w = first * part * sum(seats[0]) * sum(seats[1]);
-            all.push(Way { depth: 100, plain: true, w, root: s, seats, held: seats.map(|p| reach[p].iter().scan(0.0, |t, x| { *t += x; Some(*t) }).collect()) });
+            all.push(Way { depth: 100, plain: true, other: false, alone: 1.0, w, root: s, seats, held: seats.map(|p| reach[p].iter().scan(0.0, |t, x| { *t += x; Some(*t) }).collect()) });
         } } }
         // Somebody limps, a late opener raises, the limper raises again. Limpers are the hands that
         // training makes limp now and then, and players who limp to trap, half of the seats: those with a
@@ -572,7 +659,7 @@ fn main() {
             if s.street != 1 || s.live() != 2 { println!("no such pot after {l}"); continue; }
             let seats = [limper, s.pf_opener as usize];
             let sum = |p: usize| reach[p].iter().sum::<f32>() / NC as f32;
-            all.push(Way { depth: 100, plain: true, w: first * sum(seats[0]) * sum(seats[1]), root: s, seats, held: seats.map(|p| reach[p].iter().scan(0.0, |t, x| { *t += x; Some(*t) }).collect()) });
+            all.push(Way { depth: 100, plain: true, other: false, alone: 1.0, w: first * sum(seats[0]) * sum(seats[1]), root: s, seats, held: seats.map(|p| reach[p].iter().scan(0.0, |t, x| { *t += x; Some(*t) }).collect()) });
         }
         let z: f32 = all.iter().map(|x| x.w).sum();
         for x in &all { println!("way {:?} pot {}: {:.0}% of the deals, {:.0} and {:.0} combos", x.seats, x.root.pot(), 100.0 * x.w / z, x.held[0][NC - 1], x.held[1][NC - 1]); }
@@ -582,12 +669,17 @@ fn main() {
     line.found = line.ways.len();
     if a[3..].iter().any(|x| x.contains("every")) {
         // Every way into a 3-bet pot between two, as the file plays a table of six at all depths.
+        let mut crowd = 0.0;
         for (depth, part) in [(100, 0.65), (40, 0.15), (20, 0.1), (200, 0.1)] {
             let s = State::new(&[depth * BB; 6]);
-            ways(&bp, &s, vec![vec![1.0; NC]; 6], part, depth, &mut line.ways);
+            ways(&bp, &s, vec![vec![1.0; NC]; 6], part, depth, (false, 1.0), &mut crowd, &mut line.ways);
         }
         let all = &line.ways[line.found..];
         let sum = |f: &dyn Fn(&Way) -> bool| 100.0 * all.iter().filter(|x| f(x)).map(|x| x.w).sum::<f32>() / all.iter().map(|x| x.w).sum::<f32>();
+        let mine: Vec<&Way> = all.iter().filter(|x| x.depth == 100 && x.plain && x.seats == line.ways[0].seats).collect();
+        let whole: f32 = all.iter().map(|x| x.w).sum();
+        for x in &mine { println!("pot {}: {:.2}% of the deals{}", x.root.pot(), 100.0 * x.w / whole, if x.root.pot() == line.ways[0].root.pot() { ", the one judged" } else { "" }); }
+        println!("three or more see the flop in {:.1}% of the 3-bet pots; {:.0}% of the pots between two have a second size somewhere", 100.0 * crowd / (crowd + all.iter().map(|x| x.w).sum::<f32>()), sum(&|x| x.other));
         println!("{} ways into such pots: {:.0}% at 100 bb without a cold caller, {:.0}% at 100 with one, {:.0}% at 40, {:.0}% at 20, {:.0}% at 200; the line judged, both sizes, {:.1}%", all.len(),
             sum(&|x| x.depth == 100 && x.plain), sum(&|x| x.depth == 100 && !x.plain), sum(&|x| x.depth == 40), sum(&|x| x.depth == 20), sum(&|x| x.depth == 200), sum(&|x| x.depth == 100 && x.plain && x.seats == line.ways[0].seats));
     }
@@ -595,11 +687,13 @@ fn main() {
     a[3..].par_iter().for_each(|name| {
         let on = |x: &str| name.split('+').any(|k| k == x);
         let like = on("like");
-        let v = Kinds { own: on("own") || on("hand"), hand: on("hand"), class: on("class"), noraise: like || on("noraise"), onebet: like || on("onebet"), sizes: like || on("bets"), mix: on("mix"), limp: on("limp"), prune: on("prune"), shake: on("shake"), regrets: on("regrets"), averages: on("averages"), light: on("light"), late: on("late"), steer: on("steer"), every: on("every"), deep: on("deep"), squeeze: on("squeeze"), any: on("any") || on("reach") || on("past"), reach: on("reach") || on("past"), past: on("past") };
+        let v = Kinds { own: on("own") || on("hand"), hand: on("hand"), class: on("class"), best: on("best"), kind: on("kind"), front: on("front"), full: on("full"), second: on("second"), odd: on("odd"), few: on("few"), fifth: on("fifth"), fifth2: on("fifth2"), later: on("later"), lines: on("lines"), noraise: like || on("noraise"), onebet: like || on("onebet"), sizes: like || on("bets"), mix: on("mix"), limp: on("limp"), prune: on("prune"), shake: on("shake"), regrets: on("regrets"), averages: on("averages"), light: on("light"), late: on("late"), steer: on("steer"), every: on("every"), deep: on("deep"), squeeze: on("squeeze"), any: on("any") || on("reach") || on("past"), reach: on("reach") || on("past"), past: on("past") };
         let mut p = Pot { bk: &bk, bp: &bp, l: &line, v, way: 0, skip: false, weight: 1.0, own: [1.0; H], at: Default::default(), regret: vec![], avg: vec![], r: Rng::new(7 + name.split('+').find_map(|k| k.strip_prefix("seed")?.parse::<u64>().ok()).unwrap_or(0)), flop: 0 };
         let mut o = String::new();
         let (y, x) = ([true; 4], [false; 4]);
-        if name == "classes" {
+        if name == "overlap" {
+            o += &p.overlap(&bp, each);
+        } else if name == "classes" {
             o += &p.classes(&bp, each);
         } else if name == "file" {
             o += &p.play(&bp, [y, y], each).show("the file itself", true);
