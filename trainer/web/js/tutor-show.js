@@ -33,7 +33,7 @@ const HOLES = {
   plays: (a, post) => [post ? 220 : 308, 76], hand: (a, post, n) => (n > 1 ? [24 + n * 38] : [12, 76]),
   nextcard: () => [164, 22, 22], equity: () => [40, 38], odds: () => [40, 26, 26], line: (a, post, n, street) => [(street + 1) * 45 + street],
   example: (a, post, n, street, fresh) => [...(post ? [40] : []), (a.kind || "opposite") === "opposite" && !a.drill ? 105 : 52],
-  solve: () => [40], quiz: () => [56, 80, 48], moment: () => [56, 72], spots: () => [22, 330, 100],
+  solve: () => [40], quiz: () => [56, 80, 48], walk: () => [56, 80, 48], choices: () => [22, 200, 38], moment: () => [56, 72], spots: () => [22, 330, 100],
 };
 function skeleton(kind, a, ctx) {
   const d = ctx?.decision;
@@ -47,8 +47,11 @@ function skeleton(kind, a, ctx) {
 /* ---------- one picture ---------- */
 
 /** What a chat can tell a marker. A stored chat gets its hand back from the solver first, which can take a while. */
-async function contextOf(chat) {
+async function contextOf(chat, index) {
   if (!chat) return {};
+  // An answer about a quiz question or a step of a hand draws that one.
+  const about = await chat.aboutIn?.(index);
+  if (about) return { ...about, place: null, table: chat.table };
   if (!chat.ctx.decision && chat.attempt) await chat.rebuild?.();
   return { decision: chat.ctx.decision || null, place: chat.place || null, table: chat.table, attempt: chat.attempt || null, lost: !!chat.attempt && !chat.ctx.decision };
 }
@@ -86,7 +89,7 @@ function mount(seg, o) {
   const born = Date.now();
   slot.leave = o.leave;
   (async () => {
-    const ctx = await contextOf(chat);
+    const ctx = await contextOf(chat, index);
     const x = await build(seg, ctx, env);
     fill(slot, x.el);
     if (PICTURES[seg.kind] && x.el.matches("figure:not(.is-solve)")) closer(x.el);
@@ -226,7 +229,7 @@ export function checkTool(chat, index) {
       if (!m.kind) throw new Error("There is no such marker. Use one from the list in the first message.");
       const env = { memo: () => chat.shownIn(index)?.[src], note: (x) => chat.noteShown(index, src, x), alive: () => true, go() {} };
       try {
-        const x = await build({ ...m, src }, await contextOf(chat), env);
+        const x = await build({ ...m, src }, await contextOf(chat, index), env);
         return { shows: (x.more ? await x.more : x.say).slice(0, 2500) };
       } catch (e) {
         throw new Error(e instanceof Gone ? `This cannot be shown: ${e.message}` : "This could not be drawn. Do without it.");

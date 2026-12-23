@@ -5,6 +5,7 @@ import { STREETS, actColor, actLabel, attempt, counts, doubtful, GRADES, grade, 
 import { prettyAll, read } from "./cards.js";
 import { cardRow, toldActs } from "./table.js";
 import { settings } from "./settings.js";
+import { roughness } from "./tutor-facts.js";
 
 /** The icons live with the app's frame, which this file must not start by itself (tests draw cards without a page). */
 let app = null;
@@ -53,6 +54,11 @@ export function saying(q, i) {
 }
 /** How exact the numbers are, for the player. */
 export function exactWords(q) {
+  const more = String(q.k).startsWith("mw") ? "" : roughness(q);
+  return plainExact(q) + (more ? ` ${more}` : "");
+}
+function plainExact(q) {
+  if (String(q.k).startsWith("mw")) return "Three or more players: a rougher answer than with two, and no solution is proven best.";
   if (!q.s) return "From the preflop charts, which come from self-play: read 60% as mostly.";
   if (!q.src) return "Two players, solved for a few bet sizes.";
   return `${q.src === "library" ? "A stored solution" : "Solved on this device"} for two players${num(q.x) ? `, within ${pct(q.x, 1)} of the pot of perfect play` : ""} for its bet sizes.`;

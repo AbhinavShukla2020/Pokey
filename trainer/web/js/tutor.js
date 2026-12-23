@@ -18,7 +18,8 @@ import { settings } from "./settings.js";
 import { aiReady, ask } from "./ai.js";
 import { noteLines } from "./coach-notes.js";
 import { RULES, decisionFacts, gather, holeCards, suggestions, toolSay, toolsFor } from "./tutor-facts.js";
-import { plainText } from "./tutor-marks.js";
+import { FOLLOW_HELP, followUps, plainText } from "./tutor-marks.js";
+import { doubts } from "./tutor-check.js";
 import { checkTool, helpFor, render, shownNote, tidy } from "./tutor-show.js";
 import { cameBack } from "./tutor-cards.js";
 import * as more from "./tutor-more.js";
@@ -157,6 +158,22 @@ export class Chat {
   shownIn(i) {
     return (this.turns[i] || (i === this.turns.length ? this.live : null))?.shown;
   }
+  /** The decision one answer is about when it is not the chat's own hand: a quiz question or a step of a hand. */
+  async aboutIn(i) {
+    const a = (this.turns[i] || (i === this.turns.length ? this.live : null))?.about;
+    if (!a?.k) return null;
+    const key = `${a.k} ${a.c} ${a.a}`;
+    const m = (this.abouts ??= new Map());
+    if (!m.has(key)) m.set(key, drillsReady().then((x) => x && x.replay(a).then((d) => x.withAnswer(d, a))).then((d) => (d?.acts ? { decision: d, chosen: d.did ?? a.a } : null)).catch(() => null));
+    return m.get(key);
+  }
+  /** Remember a decision that is at hand, so that nothing has to be solved again. Gives back what is stored with the turn. */
+  about(at) {
+    if (!at?.record) return null;
+    const a = at.record;
+    if (at.decision) (this.abouts ??= new Map()).set(`${a.k} ${a.c} ${a.a}`, Promise.resolve({ decision: at.decision, chosen: at.chosen }));
+    return a;
+  }
   noteShown(i, src, x) {
     const t = this.turns[i] || (i === this.turns.length ? this.live : null);
     if (!t) return;
@@ -185,7 +202,7 @@ export class Chat {
     // An explanation under a result is kept only once the player carries on from it.
     if (this.quiet || !this.turns.some((t) => t.role === "assistant")) return;
     store.put("chats", this.id, {
-      title: this.title, table: this.table, facts: this.facts || [], turns: this.turns, ...this.extra?.(), ...(this.attempt && { attempt: this.attempt }),
+      title: this.title, table: this.table, facts: this.facts || [], turns: this.turns.map(({ note, ...t }) => t), ...this.extra?.(), ...(this.attempt && { attempt: this.attempt }),
       ...((this.place?.line || this.place?.flop) && { place: (({ line, stack, players, flop, steps, k }) => ({ ...(k !== undefined && { k }), ...(line ? { line, stack, players } : { flop, steps }) }))(this.place) }),
     });
   }
@@ -195,13 +212,15 @@ export class Chat {
     return (this.known ??= [...noteLines(), ...more.lines(this)]);
   }
   /** Everything Claude may look up in this chat. `index`: the turn being written. */
-  toolList(drill, index = this.turns.length) {
-    return [...toolsFor({ ...this.ctx, place: this.place }, { seats: this.table }), ...(this.tools?.() || []), ...playerTools(this), checkTool(this, index), drill].filter(Boolean);
+  toolList(drill, index = this.turns.length, at = null) {
+    const own = at?.decision ? { kind: "decision", decision: at.decision, chosen: at.chosen } : { ...this.ctx, place: this.place };
+    return [...toolsFor(own, { seats: this.table }), ...(this.tools?.() || []), ...playerTools(this), checkTool(this, index), drill].filter(Boolean);
   }
 
   messages(drill, note) {
-    const head = `${RULES(plays())}\n\n${this.help || ""}${drillHelp(drill)}\n\n${FIRST}\n\nFacts about ${this.ctx.kind === "topic" ? `the topic "${this.title}"` : "the hand"}:\n${[...this.facts, ...(this.more?.() || []), ...this.lasting()].map((f) => "- " + f).join("\n") || "- None given."}`;
-    const out = [{ role: "user", content: head }];
+    const head = `${RULES(plays())}\n\n${this.help || ""}${drillHelp(drill)}\n\n${FOLLOW_HELP}\n\n${FIRST}\n\nFacts about ${this.ctx.kind === "topic" ? `the topic "${this.title}"` : "the hand"}:\n${[...this.facts, ...(this.more?.() || []), ...this.lasting()].map((f) => "- " + f).join("\n") || "- None given."}`;
+    const rules = RULES(plays()).length;
+    const out = [{ role: "user", content: head, fixed: rules }]; // the part before `fixed` is the same in every chat
     let cards = null;
     let shown = "";
     for (const t of this.turns) {
@@ -212,9 +231,13 @@ export class Chat {
       if (t.role === "user" && shown) content = `${shown}\n\n${content}`;
       shown = t.role === "assistant" ? [shown, shownNote(t)].filter(Boolean).join("\n") : "";
       cards = t.role === "assistant" && t.drills?.length ? JSON.stringify(t.drills) : t.role === "user" ? null : cards;
+      if (t.role === "assistant" && t.next?.length) content += `\n\nFollow-ups: ${t.next.join(" | ")}`; // as it was written, so that the habit stays
+      if (t.role === "assistant" && t.loose?.length) shown += `${shown ? "\n" : ""}[From the app: it did not find these figures of your last answer in the facts or lookups: ${t.loose.join(", ")}. The player was told so. Do not repeat them as facts.]`;
       out.push({ role: t.role, content: t.role === "user" ? "The player asks: " + content : content });
+      // What the app added stays where it was: a talk that only grows can be read from the cache.
+      if (t.role === "user" && t.note) out.push({ role: "user", content: t.note });
     }
-    if (note) out.push({ role: "user", content: note });
+    if (note && note !== this.turns.at(-1)?.note) out.push({ role: "user", content: note });
     return out;
   }
 
@@ -228,11 +251,22 @@ export class Chat {
     if (own) {
       this.error = null;
       this.quizOver = !!own.over;
-      this.turns.push({ role: "assistant", text: own.text, shown: {} });
+      const about = this.about(own.about);
+      this.turns.push({ role: "assistant", text: own.text, shown: own.shown || {}, ...(about && { about }) });
       this.save();
       return this.tell();
     }
     await this.answer({ note, effort, lookups });
+  }
+  /** Figures and claims in an answer that nothing the app knows supports: {loose, misread}, kept with the turn. */
+  check(text, looked, at) {
+    const d = at?.decision || this.ctx.decision;
+    const given = [...(this.facts || []), ...(this.more?.() || []), ...this.lasting(), ...looked];
+    for (const t of this.turns) {
+      if (t.role === "assistant" && t.loose) continue;
+      given.push(t.text, t.note || "", t.aside || "", ...Object.values(t.shown || {}).flatMap((x) => [x?.say, x?.tip, ...(Array.isArray(x?.lines) ? x.lines : [])]).filter((x) => typeof x === "string"));
+    }
+    return doubts(text, { given, looked, hole: d && holeCards(d), board: d?.board });
   }
   /** Answer the last question again, dropping what came of the first try. */
   retry() {
@@ -252,19 +286,32 @@ export class Chat {
     this.tell();
     const question = this.turns.at(-1);
     const keep = (text, extra) => {
-      const t = tidy(this.clean ? this.clean(text) : text).trim();
+      const said = followUps(text);
+      const t = tidy(said.text).trim();
       // Markers that were only tried out are not on screen.
       for (const k of Object.keys(live.shown)) if (!t.replace(/\s+/g, " ").includes(k)) delete live.shown[k];
-      if (t || live.drills.length) this.turns.push({ role: "assistant", text: t || "Here is a drill for this.", shown: live.shown, ...(live.drills.length && { drills: live.drills }), ...extra });
+      if (t || live.drills.length) this.turns.push({ role: "assistant", text: t || "Here is a drill for this.", shown: live.shown, ...(live.drills.length && { drills: live.drills }), ...(said.next.length && { next: said.next.map(tidy) }), ...(live.about && { about: live.about }), ...this.check(t, looked, at), ...extra });
     };
+    const looked = []; // what lookups gave back
+    let at = null; // the quiz question or step of a hand this is about
     try {
       await Promise.race([this.prepare(), new Promise((r) => control.signal.addEventListener("abort", r, { once: true }))]);
+      if (!note && !control.signal.aborted) {
+        at = await limit(more.aside(this), 9000, null);
+        if (at?.note) note = at.note;
+        live.about = this.about(at);
+      }
+      if (note) question.note = note;
       const drill = lookups ? await drillTool((spec) => { live.drills.push(spec); this.tell(); }) : null;
-      const tools = lookups ? this.toolList(drill) : [];
+      const tools = (lookups ? this.toolList(drill, this.turns.length, at) : []).map((t) => ({ ...t, execute: async (input) => {
+        const r = await t.execute(input);
+        looked.push(typeof r === "string" ? r : JSON.stringify(r));
+        return r;
+      } }));
       this.help = await limit(helpFor(this.ctx, this.place, this.table), 5000, "");
       const r = await ask(this.messages(drill, note), {
         signal: control.signal, effort, tools,
-        onText: (t) => { if (!control.signal.aborted) { live.text = this.clean ? this.clean(t, true) : t; live.status = ""; this.tell(); } },
+        onText: (t) => { if (!control.signal.aborted) { live.text = followUps(t, true).text; live.status = ""; this.tell(); } },
         onTool: (name, input) => { live.status = toolSay(name, input); this.tell(); },
       });
       keep(r.text, { ...(r.truncated && { cut: true }), ...(r.model ? {} : { other: true }) });
@@ -298,6 +345,9 @@ export function chatMark(doc) {
 export function bubble(t, onStart, o) {
   if (t.role === "user") return h("div.say.you", h("p", t.text));
   return h("div.say", render(t.text, o), (t.drills || []).map((s) => drillCard(s, "tutor", onStart)),
+    t.misread && h("p.tdoubt", `Careful, the answer names another hand than yours. By the cards you have ${t.misread}.`),
+    t.loose?.length > 0 && h("p.tdoubt", `Not found in the solver's data: ${t.loose.slice(0, 3).join(", ")}${t.loose.length > 3 ? " and more" : ""}. Take ${t.loose.length > 1 ? "these" : "this"} as the tutor's own estimate.`),
+    t.cut && h("p.tdoubt", "This answer was cut off before its end."),
     t.other && h("p.soft", h("small", "Another Claude model answered this one, not Opus 5.6.")));
 }
 
@@ -316,7 +366,7 @@ export function liveView(chat, onStart, o = {}) {
     if (!l) return;
     if (l.text !== drawn) render((drawn = l.text), { ...at, into: text });
     while (cards.children.length < l.drills.length) cards.append(drillCard(l.drills[cards.children.length], "tutor", onStart));
-    const words = l.status || (l.text ? "" : Date.now() - l.since > 9000 ? "Thinking. This can take up to a minute" : "Thinking");
+    const words = l.status || (l.text ? "" : Date.now() - l.since > 60000 ? "Still thinking. You can stop and ask in other words" : Date.now() - l.since > 9000 ? "Thinking. This can take up to a minute" : "Thinking");
     if (status.textContent !== words) status.textContent = words;
     status.hidden = !words;
   };

@@ -119,11 +119,12 @@ export function show(el, opt = {}) {
     const ask = ({ q, l }) => (l ? topic(l.title, analysisFacts(a), q, off) : c.send(q));
     const line = (title, words, onclick, cls = "") => h("li", { class: cls }, h("button.tf-ask", { type: "button", onclick }, h("span", h("b", title), words && h("span.soft", words)), icon("next")));
     // Three ways to begin that fit this player now. What the table beside them shows is named here only where there is no table.
-    const asks = off ? [] : starters(a).slice(0, 3).map((x, i) => line(x.q, x.l && `From your practice: ${x.l.title[0].toLowerCase()}${x.l.title.slice(1)}`, () => ask(x), i === (m ? 1 : 2) ? "tf-wide" : ""));
+    const asks = off ? [] : starters(a).slice(0, 3).map((x, i) => line(x.q, x.l && `From your practice: ${x.l.title[0].toLowerCase()}${x.l.title.slice(1)}`, () => ask(x), i === 1 ? "tf-wide" : ""));
     const quiz = line("Quiz me on what I miss most", "Real spots, graded by the solver", () => import("./tutor-quiz.js").then((x) => x.startQuiz("mix")));
     const hand = m && line("Tap in a hand you played", "The solver works through every decision in it", () => openBuilder(null, bring));
     const mine = m ? line("Talk about your costliest mistake", mistakeText(m).split(":")[0], () => stage.querySelector(".tf-dock .btn.main").click(), "tf-phone") : line("Tap in a hand you played", "The solver works through every decision in it", () => openBuilder(null, bring), "tf-phone");
-    const fits = h("ul.tf-asks", mine, asks[0] || quiz, hand || asks[1], m ? asks[1] : asks[2]);
+    const walk = line("Walk through a whole hand", "You decide on every street, the solver answers", () => import("./tutor-walk.js").then((x) => x.startWalk()));
+    const fits = h("ul.tf-asks", mine, asks[0] || quiz, walk, asks[1]);
     const { lesson, planned } = nextLesson();
     const next = !planned && lesson; // the plan already names its own lesson
     const [plan, quizzes, look] = more({ off });
@@ -138,6 +139,7 @@ export function show(el, opt = {}) {
     const all = h("div.tf-all", { id: "tf-all", hidden: !topicsOpen },
       plan, quizzes, look,
       h("section", h("h3", "More to talk about"), h("ul.tf-asks",
+        hand,
         line("Paste or describe a hand", "From a site, or in your own words", () => openText(bring), m ? "" : "tf-phone"),
         next && line(`Next lesson: ${next.name}`, next.sum, () => (off ? go("learn", { lesson: next.id }) : topic(next.name, next.facts || [], "Explain the main idea of this lesson with one example hand."))))),
       kept);

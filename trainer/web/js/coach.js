@@ -20,6 +20,7 @@ import { remember, review, runFacts } from "./coach-notes.js";
 import { suggestions } from "./tutor-facts.js";
 import { SHORT, opening } from "./tutor-lead.js";
 import { understood } from "./tutor-understood.js";
+import { CHOICES } from "./tutor-more.js";
 import { Chat, bubble, chatFor, liveView, open, remember as hold } from "./tutor.js";
 import { icon } from "./app.js";
 
@@ -71,14 +72,8 @@ function keep(k, text, next) {
 
 /* ---------- what is asked ---------- */
 
-const FOLLOW = /\n+[\s*_#-]*(?:follow[\s-]?ups?|next questions?)\b[\s*_]*:?[\s*_]*([\s\S]*)$/i;
 /** Take the line with follow-up questions off an answer: {text, next}. */
-export function split(raw, live) {
-  const m = FOLLOW.exec(raw);
-  if (!m) return { text: live ? raw.replace(/\n+[\s*_#-]*f(o(l(l(o(w)?)?)?)?)?$/i, "") : raw, next: [] };
-  const next = m[1].split(/\||\n/).map((x) => x.replace(/^[\s\-*\d.)]+/, "").replace(/[*_`]/g, "").trim()).filter((x) => x.length > 5 && x.length < 90).slice(0, 3);
-  return { text: raw.slice(0, m.index).trim(), next };
-}
+export { followUps as split } from "./tutor-marks.js";
 
 /* ---------- the talk itself ---------- */
 
@@ -95,7 +90,8 @@ function talk(chat, { first, key, wants, chips, onOpen }) {
     onOpen && h("button.btn.quiet.co-open", { type: "button", "aria-label": "Open as a chat", title: "Open as a chat", onclick: onOpen }, icon(WIDER)), input, send);
   const el = h("div.co-talk", log, line, row, form);
   const pictures = new Map(); // drawn once, kept when the talk is drawn again
-  let next = [];
+  const talked = () => chat.turns.some((t) => t.role === "assistant" && t.text !== "[[choices]]"); // by Claude
+  const next = () => [...chat.turns].reverse().find((t) => t.role === "assistant" && t.next)?.next || []; // what fits the last answer
   let live = null;
   let gone = false;
   let off = "";
@@ -104,11 +100,6 @@ function talk(chat, { first, key, wants, chips, onOpen }) {
   let own = chat.turns.some((t) => t.role === "user" && !t.lead); // the player has said something here
   let drawn = "";
 
-  chat.clean = (t, on) => {
-    const s = split(t, on);
-    if (!on && s.next.length) next = s.next;
-    return s.text;
-  };
   const stop = () => chat.stop();
   const grow = () => ((input.style.height = "auto"), (input.style.height = Math.min(input.scrollHeight + 2, 120) + "px"));
   input.addEventListener("input", grow);
@@ -131,9 +122,11 @@ function talk(chat, { first, key, wants, chips, onOpen }) {
     const auto = !own;
     fill(line,
       off ? !pace.told && h("p.soft", off) : e && !chat.live && e.code !== "cancelled" && h("p.soft", { role: "status" }, e.message, auto && resting() ? " The reasons above need no connection." : ""),
-      !off && !chat.live && !coming && (!chat.turns.length || (e && e.retry)) && h("button.btn.small", { type: "button", onclick: () => begin(true) }, chat.turns.length || e ? "Try now" : "Explain more"));
+      !off && !chat.live && !coming && (!talked() || (e && e.retry)) && h("button.btn.small", { type: "button", onclick: () => begin(true) }, e ? "Try now" : "Explain more"));
     if (off) pace.told = true;
-    const list = off || chat.live || !chat.turns.some((t) => t.role === "assistant") ? [] : (next.length ? next : chips()).filter((q) => !chat.turns.some((t) => t.text === q)).slice(0, 3);
+    const fresh = (l) => l.filter((q) => !chat.turns.some((t) => t.text === q));
+    const both = chat.ctx.decision ? fresh([CHOICES]) : []; // needs no Claude
+    const list = chat.live ? [] : off || !talked() ? both : [...fresh(next().length ? next() : chips()).slice(0, 3 - both.length), ...both];
     fill(row, list.map((q) => h("button.chip-btn", { type: "button", onclick: () => ask(q) }, q)));
     row.hidden = !list.length;
     form.hidden = !!off;
@@ -146,28 +139,28 @@ function talk(chat, { first, key, wants, chips, onOpen }) {
     if (e?.off) off = e.message;
     noted(e);
     const t = chat.turns[1];
-    if (key && !e && t?.role === "assistant" && !t.cut && chat.turns.length === 2) keep(key, t.text, next);
+    if (key && !e && t?.role === "assistant" && !t.cut && !t.loose && !t.misread && chat.turns.length === 2) keep(key, t.text, t.next || []);
   };
 
   async function begin(asked) {
     clearTimeout(timer);
     coming = false;
     if (gone || chat.live || off) return;
-    if (asked && chat.turns.length) return void chat.retry();
+    if (asked && chat.error) return void chat.retry();
     const { text, note } = first();
     chat.quiet = true;
     await chat.send(text, { note, effort: "high", lookups: false, lead: true });
   }
   function ask(q) {
     const t = q.trim();
-    if (!t || chat.live || off) return;
+    if (!t || chat.live || (off && t !== CHOICES)) return;
+    if (t === CHOICES) return (chat.quiet ||= !chat.turns.length), void chat.send(t); // the app answers this one itself, and Claude may still speak up
     clearTimeout(timer);
     coming = false;
     chat.error = null;
     input.value = "";
     grow();
     own = true;
-    next = [];
     chat.quiet = false;
     hold(chat);
     chat.send(t, { note: SHORT });
@@ -182,9 +175,8 @@ function talk(chat, { first, key, wants, chips, onOpen }) {
   const tick = setInterval(() => live?.update(), 3000);
   const hit = key && !chat.turns.length && recall(key);
   if (hit) {
-    chat.turns.push({ role: "user", text: first().text, lead: true }, { role: "assistant", text: hit.text });
+    chat.turns.push({ role: "user", text: first().text, lead: true }, { role: "assistant", text: hit.text, ...(hit.next.length && { next: hit.next }) });
     chat.quiet = true;
-    next = hit.next;
   }
   coming = !chat.turns.length && wants && !resting();
   draw();
@@ -204,7 +196,6 @@ function talk(chat, { first, key, wants, chips, onOpen }) {
       clearTimeout(check);
       clearInterval(tick);
       unwatch();
-      delete chat.clean;
       if (chat.live) {
         // A half-written explanation nobody asked for is not worth keeping.
         chat.dropped = chat.quiet;

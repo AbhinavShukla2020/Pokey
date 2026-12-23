@@ -12,7 +12,7 @@ export const KINDS = {
   range: ["chart", "grid"], ranges: ["compare_ranges", "versus"], makeup: ["composition"], plays: ["actions", "strategy"], hand: ["hands", "compare"],
   nextcard: ["next_card", "cards", "runout", "runouts"], equity: [], odds: ["pot_odds", "mdf"], line: ["street", "streets", "history"],
   example: ["examples"], study: ["spot"], solve: [], drill: ["practice"], lesson: [], past: ["mistake", "history_hand"],
-  quiz: ["question"], spots: ["two_spots", "compare_spots"], moment: [], // js/tutor-more.js
+  choices: ["why_not", "options", "side_by_side"], quiz: ["question"], walk: [], spots: ["two_spots", "compare_spots"], moment: [], // js/tutor-more.js
 };
 const KIND = new Map(Object.entries(KINDS).flatMap(([k, l]) => [k, ...l].map((x) => [x, k])));
 /** The ones that are a card leading somewhere, not a drawing. */
@@ -107,6 +107,20 @@ function cap(l) {
   let n = 0;
   return l.filter((x) => x.text !== undefined || ++n <= MOST);
 }
+const FOLLOW = /\n+[\s*_#-]*(?:follow[\s-]?ups?|next questions?)\b[\s*_]*:?[\s*_]*([\s\S]*)$/i;
+/** Take the line with follow-up questions off an answer: {text, next}. `live`: it is still being written. */
+export function followUps(raw, live) {
+  const m = FOLLOW.exec(raw);
+  if (!m) return { text: live ? raw.replace(/\n+[\s*_#-]*f(o(l(l(o(w)?)?)?)?)?$/i, "") : raw, next: [] };
+  const next = m[1].split(/\||\n/).map((x) => x.replace(/^[\s\-*\d.)]+/, "").replace(/[*_`]/g, "").trim()).filter((x) => x.length > 5 && x.length < 90).slice(0, 3);
+  return { text: raw.slice(0, m.index).trim(), next };
+}
+/** The request for that line, in the first message of every chat. */
+export const FOLLOW_HELP = `The line below your answer:
+End every answer with one more line of its own, unless a note from the app says otherwise:
+Follow-ups: first | second
+Put in two questions this player would want to ask next about what you just said, in their own words, each under 60 characters, that the facts or a lookup can answer. The app takes the line off and makes buttons of it.`;
+
 /** The words alone, for previews. */
 export const plainText = (t) => split(t).filter((x) => x.text !== undefined).map((x) => x.text.trim()).join("\n\n");
 
@@ -127,14 +141,15 @@ The app looks everything up in the solver and draws it. You choose what to show;
 
 When: use one if the answer is about a whole range, about several hands or cards at once, or if the player should try something. A single frequency or a definition needs only words. One per answer is usual, two at most. The words around it must make sense without it, so never write "as you can see below" and nothing else, and never claim what a picture shows unless the facts or a lookup told you.
 
-Which spot: ${many ? "no picture can be drawn of the current hand, because three or more players are in. Say what matters in words. A marker here has to name another spot with line or flop, and only when that helps. " : here ? "with nothing else, a marker is about the current decision. " : "this chat has no decision of its own, so name the spot with line or flop. "}${post ? `then="${has.facing ? "call; Th; check" : "check; bet 33%; call; Th"}" goes on from there: actions by both players and cards, in order. ` : ""}line="${to(3)} r2.5 f" is any preflop spot, written as in preflop_lookup, ${seats} seats in the order ${order(seats).map((i) => SEATS[seats][i]).join(", ")} (f fold, c call, r2.5 raise to 2.5, a all-in), with ${stacks ? "the stacks of this hand" : `${stack} bb`}; players=${seats === 6 ? 8 : 6} for another table, stack=40 for other stacks. Text and picture must be about the same table, so look up and show the same line, players and stack.${flops ? ` flop="BTN vs BB, Kd8c5h" is the start of a stored flop, and then= goes on from it. Stored: ${has.flops.join("; ")}.` : ""} who= is me, them, or a seat like BTN.
+Which spot: ${many ? "of the current hand only [[choices]] can be drawn, because three or more players are in. Say what matters in words. A marker here has to name another spot with line or flop, and only when that helps. " : here ? "with nothing else, a marker is about the current decision. " : "this chat has no decision of its own, so name the spot with line or flop. "}${post ? `then="${has.facing ? "call; Th; check" : "check; bet 33%; call; Th"}" goes on from there: actions by both players and cards, in order. ` : ""}line="${to(3)} r2.5 f" is any preflop spot, written as in preflop_lookup, ${seats} seats in the order ${order(seats).map((i) => SEATS[seats][i]).join(", ")} (f fold, c call, r2.5 raise to 2.5, a all-in), with ${stacks ? "the stacks of this hand" : `${stack} bb`}; players=${seats === 6 ? 8 : 6} for another table, stack=40 for other stacks. Text and picture must be about the same table, so look up and show the same line, players and stack.${flops ? ` flop="BTN vs BB, Kd8c5h" is the start of a stored flop, and then= goes on from it. Stored: ${has.flops.join("; ")}.` : ""} who= is me, them, or a seat like BTN.
 
 Pictures:
 [[range who=BTN line="${to(3)} r2.5"]] the 13x13 chart of one player: actions if they are to act, otherwise the hands they still have. hand="A5s" marks one hand, hand="QQ+, AKs" a group${post ? ', hand="flush draws" a kind of hand' : ""}.
 [[ranges]] both players' ranges and the difference, for questions about who the board or the spot favours. a= and b= pick seats.
 [[makeup]] both ranges by hand type: strong, medium, draws, nothing. who= for one player.
 [[plays]] which kinds of hands take each action.
-[[hand hand="A5s"]] one hand: how often each action, with its EV. hand="A5s, A4s, KQo" compares up to 5 at the same spot.
+${here || many ? `[[choices]] two actions of the current decision side by side, with how often, worth, folds, equity when called and price for both: use it for "why not the other action?". Alone it sets the player's choice beside the solver's; a="call" b="raise" name two.
+` : ""}[[hand hand="A5s"]] one hand: how often each action, with its EV. hand="A5s, A4s, KQo" compares up to 5 at the same spot.
 ${here || flops ? `[[nextcard]] how equity changes with every next card. what=strategy shows how the next card is bet.
 ` : ""}[[equity a="AhKh" b=them]] who wins how often. a and b: me, them, a hand, or a range; board="Kd8c5h" for another board.
 [[odds]] the price of a call and how much of a range has to continue, as a drawn sum. pot=10 bet=7.5 for an invented example.

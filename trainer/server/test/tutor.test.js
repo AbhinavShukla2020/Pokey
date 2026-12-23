@@ -56,6 +56,18 @@ test("tool calls go out and come back unchanged", async (t) => {
   assert.equal(seen[1].body.output_config.effort, "medium");
 });
 
+test("standing instructions in a block of their own are marked for the cache, and nothing else is", async (t) => {
+  const { ask, seen } = await set(t, (_, res) => streamMessage(res, [{ type: "text", text: "Yes." }], "end_turn"));
+  const text = (x) => ({ type: "text", text: x });
+  const messages = [{ role: "user", content: [text("Rules."), text("This hand.")] }, { role: "assistant", content: "Hm." }, { role: "user", content: [text("a"), text("b")] }];
+  assert.equal((await ask({ messages })).status, 200);
+  const got = seen[0].body.messages;
+  assert.deepEqual(got[0].content, [{ ...text("Rules."), cache_control: { type: "ephemeral" } }, text("This hand.")]);
+  assert.deepEqual(got.slice(1), messages.slice(1));
+  await ask({ messages: [{ role: "user", content: [text("Only one.")] }] });
+  assert.deepEqual(seen[1].body.messages, [{ role: "user", content: [text("Only one.")] }]);
+});
+
 test("refusals and cut answers", async (t) => {
   let how;
   const { ask } = await set(t, (_, res) => streamMessage(res, ...how));

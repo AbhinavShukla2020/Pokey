@@ -162,15 +162,40 @@ export function play(view, test) {
 const typeTable = (r) => Object.fromEntries([...r.by].sort((a, b) => b[1].w - a[1].w).slice(0, 10).map(([c, b]) => [c, { share: share(b.w / r.tot), plays: b.mix.map((x) => share(x / b.w)).join(" / ") }]));
 
 /** How far the numbers of a decision can be trusted, in one line: what is solved, how closely, and what is an estimate. */
+const RAISES = (line) => line.filter((t) => /^[Rra]/.test(String(t))).length;
+/**
+ * Why an answer is rougher than one after a plain raise and call, in words, or "". The reasons are those trust.js lists with
+ * what was measured. Works on a decision and on a packed one (tutor-spotcard.js).
+ */
+export function roughness(d) {
+  const key = String(d.key || d.k || "");
+  const pre = readPreKey(key);
+  const line = pre?.line || d.entry?.line || (key.startsWith("f:") ? key.split(":")[1].split("-") : null);
+  const title = String(d.title || d.n || "");
+  const street = d.street ?? d.s ?? 0;
+  const ups = line ? RAISES(line) : /4-bet pot/.test(title) ? 3 : /3-bet pot/.test(title) ? 2 : /limped pot/.test(title) ? 0 : 1;
+  if (street) {
+    if (ups >= 2) return "Rougher than usual: in 3-bet and 4-bet pots the ranges are less sure, because callers go on with too many hands in the charts.";
+    if (!ups) return "Rougher than usual: in limped pots the ranges are less sure, because the small blind limps far more in the charts than in other solvers.";
+    return "";
+  }
+  if (!line) return "";
+  if (ups >= 2) return "Rougher than usual: after a 3-bet the charts go on with too many hands.";
+  if (line.includes("c")) return "Rougher than usual: lines with limpers or callers are rare in training.";
+  return "";
+}
+
 export function exactness(d) {
   const v = d.view;
+  const rough = d.multi ? "" : roughness(d);
+  const tell = rough ? ` ${rough} Say that the answer is rougher when it matters.` : "";
   const many = d.seats.filter((s) => !s.folded).length > 2;
   if (d.multi) return `How exact: ${d.multi.node.solvedHere ? "solved on this device" : "a stored solution"} for all the players in the pot and a few bet sizes. ${d.multi.exact()} With three or more players no solution is proven best. The preflop ranges come from the app's own charts.`;
   if (isNode(v)) {
     const x = typeof v.exploit === "number" ? v.exploit : null;
-    return `How exact: ${v.source === "library" ? "a stored solution" : v.source === "live" ? "solved on this device" : "a solution"} for these two players and a few bet sizes${x === null ? "" : `, within ${pct(x, 1)} of the pot (${(x * d.pot).toFixed(2)} bb) of perfect play. EV gaps smaller than that are noise`}. Both ranges come from the preflop charts, so real opponents differ. Equities count only this board and no later betting.`;
+    return `How exact: ${v.source === "library" ? "a stored solution" : v.source === "live" ? "solved on this device" : "a solution"} for these two players and a few bet sizes${x === null ? "" : `, within ${pct(x, 1)} of the pot (${(x * d.pot).toFixed(2)} bb) of perfect play. EV gaps smaller than that are noise`}. Both ranges come from the preflop charts, so real opponents differ. Equities count only this board and no later betting.${tell}`;
   }
-  if (isPre(v)) return `How exact: preflop frequencies come from self-play. They are noisy for single hands, so read 60% as "mostly".${d.ev ? " The preflop EVs are estimates from played-out hands." : ""}${many ? " More than two players are still in, and with three or more there is no proven best play after the flop: treat what happens later as judgement." : ""}`;
+  if (isPre(v)) return `How exact: preflop frequencies come from self-play. They are noisy for single hands, so read 60% as "mostly".${d.ev ? " The preflop EVs are estimates from played-out hands." : ""}${many ? " More than two players are still in, and with three or more there is no proven best play after the flop: treat what happens later as judgement." : ""}${tell}`;
   return many ? "How exact: three or more players are in and nothing here is solved. Any advice is an estimate: say so once." : "How exact: nothing here is solved. Any advice is an estimate: say so once.";
 }
 

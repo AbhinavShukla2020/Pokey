@@ -67,6 +67,11 @@ export function quizChips(chat) {
   if (!running(chat) || !rounds(chat).length) return null;
   return !Number.isInteger(rounds(chat).at(-1).a) ? ["End the quiz"] : ["Next question", "End the quiz"];
 }
+/** The question answered last: {decision (while the page is open), chosen, name, record}. */
+export function quizSpot(chat) {
+  const x = running(chat) && rounds(chat).at(-1);
+  return x && Number.isInteger(x.a) ? { decision: live.get(x.q.t) || null, chosen: x.a, name: "the quiz question", record: answered(x.q, x.a, x.q.t) } : null;
+}
 export const scoreWords = (l) => {
   const ok = l.filter((x) => x.right).length;
   const lost = sum(l.map((x) => gradeOf(x.q, x.a).loss || 0));
@@ -251,7 +256,7 @@ async function react(chat, q, i, d, name, lines, tip) {
   if (chat.live || rounds(chat).at(-1)?.q.t !== q.t) return;
   await chat.send(saying(q, i), {
     effort: "high", lookups: false, app: true,
-    note: `[From the app: that is the player's answer to the quiz question on ${name} on screen. The solver has graded it and only the solver decides what is right, so never argue with the grade. These facts are about the quiz question, not about any other hand in this chat:\n${facts.map((f) => "- " + f).join("\n")}\nThe player already reads this under the question, so build on it: "${[...lines, tip].filter(Boolean).join(" ").slice(0, 700)}". Answer in 40 to 70 words, no headings or lists: whether it was right, the one thing that decides it, one idea to reuse. Do not ask a new question; the app deals the next one when the player wants it.]`,
+    note: `[From the app: that is the player's answer to the quiz question on ${name} on screen. The solver has graded it and only the solver decides what is right, so never argue with the grade. These facts are about the quiz question, not about any other hand in this chat:\n${facts.map((f) => "- " + f).join("\n")}\nThe player already reads this under the question, so build on it: "${[...lines, tip].filter(Boolean).join(" ").slice(0, 700)}". Answer in 40 to 70 words, no headings or lists: whether it was right, the one thing that decides it, one idea to reuse. Do not ask a new question; the app deals the next one when the player wants it. No line with follow-ups.]`,
   });
   noted(chat.error);
 }

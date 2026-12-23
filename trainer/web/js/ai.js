@@ -20,6 +20,11 @@ export const MODEL = "claude-opus-5-6";
 const ROUNDS = 6;
 /** Well under the 256 KB the platform reads, so a long chat never fails on size. */
 const MAX_CHARS = 120000;
+/** A chat that got too long is cut back to this share of it at once, so that it is not cut anew, and paid for in full, with every question. */
+const KEEP = 0.6;
+const CUT = "[From the app: the part of this chat after this question was left out, because the chat is long. If the player refers to it, ask.]";
+/** The longest one lookup may take, in ms: a turn to solve on a slow phone fits, a job that hangs does not. */
+export const PATIENCE = 90000;
 
 const SAY = {
   not_granted: "The tutor needs your permission to use Claude. Reload the page and allow it when asked.",
@@ -83,26 +88,43 @@ export async function aiReady() {
 }
 
 /** Same-role neighbours joined, and the middle of a very long chat left out. */
-function tidy(turns) {
+export function tidy(turns) {
   const out = [];
   for (const t of turns) {
     const content = String(t.content ?? "").trim();
     if (!content) continue;
     const last = out[out.length - 1];
     if (last?.role === t.role) last.content += "\n\n" + content;
-    else out.push({ role: t.role, content });
+    else out.push({ role: t.role, content, ...(t.fixed && !out.length && { fixed: t.fixed }) });
   }
   while (out.length && out[out.length - 1].role !== "user") out.pop();
-  let size = out.reduce((n, t) => n + t.content.length, 0);
-  // Leave out the oldest exchanges in pairs (answer, question), so roles keep alternating.
-  while (size > MAX_CHARS && out.length > 3) out.splice(1, 2).forEach((t) => (size -= t.content.length));
+  // Leave out the oldest exchanges in pairs (answer, question), so roles keep alternating. Worked out from the start each
+  // time, so a longer chat is cut at the same place until it is too long again, and what was sent before can come from the cache.
+  const len = (k) => out[k].content.length;
+  let size = len(0);
+  let from = 1;
+  for (let k = 1; k < out.length; k++) {
+    size += len(k);
+    if (size > MAX_CHARS) while (size > MAX_CHARS * KEEP && from + 2 < k + 1 && from + 2 < out.length) size -= len(from) + len(from + 1), (from += 2);
+  }
+  if (from > 1) {
+    out.splice(1, from - 1);
+    out[0].content += "\n\n" + CUT;
+  }
   return out;
 }
 
 /** Tool failures go back to Claude as words, so it can correct itself or say what is missing. */
-async function run(tool, input, onTool) {
+async function run(tool, input, onTool, signal) {
   onTool?.(tool.name, input || {});
-  const out = await tool.execute(input && typeof input === "object" ? input : {});
+  let timer;
+  let quit;
+  // Stop works during a lookup too, and one that never ends does not hold up the answer.
+  const out = await Promise.race([
+    Promise.resolve(tool.execute(input && typeof input === "object" && !Array.isArray(input) ? input : {})),
+    new Promise((_, no) => (timer = setTimeout(() => no(new Error("This lookup took too long and was given up. Answer without it and say what you could not check.")), PATIENCE))),
+    new Promise((_, no) => signal?.addEventListener("abort", (quit = () => no(new Error("Stopped."))), { once: true })),
+  ]).finally(() => (clearTimeout(timer), quit && signal?.removeEventListener("abort", quit)));
   return typeof out === "string" ? out : JSON.stringify(out);
 }
 
@@ -128,7 +150,7 @@ async function viaClaude(sample, turns, { onText, onTool, signal, tools, effort 
   const r = await sample(turns, {
     model: MODEL, modelTier: "complex", effort, cache: false, signal,
     onText: ({ text }) => onText?.(text),
-    ...(list.length && { tools: list.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, execute: (input) => run(t, input, onTool).catch((e) => "Error: " + (e?.message || e)) })) }),
+    ...(list.length && { tools: list.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, execute: (input) => run(t, input, onTool, signal).catch((e) => "Error: " + (e?.message || e)) })) }),
   });
   return { text: r.text, truncated: !!r.truncated, model: r.modelApplied || null };
 }
@@ -172,7 +194,8 @@ async function* events(res) {
 }
 
 async function viaServer(turns, { onText, onTool, signal, tools, effort }) {
-  const messages = turns.map((t) => ({ role: t.role, content: t.content }));
+  // The standing instructions are the same in every chat, so they go in a block of their own that the server lets Claude cache.
+  const messages = turns.map((t) => ({ role: t.role, content: t.fixed && t.fixed < t.content.length ? [{ type: "text", text: t.content.slice(0, t.fixed) }, { type: "text", text: t.content.slice(t.fixed) }] : t.content }));
   const spec = tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema }));
   let text = "";
   for (let round = 0; round < ROUNDS; round++) {
@@ -214,13 +237,16 @@ async function viaServer(turns, { onText, onTool, signal, tools, effort }) {
       const tool = tools.find((t) => t.name === c.name);
       try {
         if (!tool) throw new Error("There is no tool with that name.");
-        return { type: "tool_result", tool_use_id: c.id, content: await run(tool, c.input, onTool) };
+        return { type: "tool_result", tool_use_id: c.id, content: await run(tool, c.input, onTool, signal) };
       } catch (e) {
         return { type: "tool_result", tool_use_id: c.id, content: "Error: " + (e.message || e), is_error: true };
       }
     }));
     if (signal?.aborted) throw new AiError("cancelled", text);
-    messages.push({ role: "assistant", content: done.content }, { role: "user", content: results });
+    // Rather than ending in an error after the last lookup, Claude is told that it was the last.
+    const last = round === ROUNDS - 2 && [{ type: "text", text: "[From the app: that was the last lookup for this question. Answer now with what you have, and say what you could not check.]" }];
+    messages.push({ role: "assistant", content: done.content }, { role: "user", content: [...results, ...(last || [])] });
   }
+  if (text.trim()) return { text, truncated: true, model: MODEL };
   throw new AiError("too_many_steps", text);
 }

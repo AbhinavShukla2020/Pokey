@@ -59,6 +59,14 @@ export function checkRequest(body) {
   return { messages: messages.map(({ role, content }) => ({ role, content })), tools: list, effort };
 }
 
+/** The app sends its standing instructions as a text block of their own in front. They are the same in every chat, so the
+ *  cache may keep them apart from the hand: the next hand then pays in full only for what is new. */
+export function marked(messages) {
+  const [m, ...rest] = messages;
+  if (!Array.isArray(m.content) || m.content.length < 2 || m.content[0].type !== "text") return messages;
+  return [{ ...m, content: [{ ...m.content[0], cache_control: { type: "ephemeral" } }, ...m.content.slice(1)] }, ...rest];
+}
+
 /** Content that is safe to show, act on and send back next round. */
 export function usable(content, stop) {
   let out = content;
@@ -140,7 +148,7 @@ export function tutor(db, cfg, client) {
         thinking: { type: "adaptive" },
         output_config: { effort: ask.effort },
         system: SYSTEM,
-        messages: ask.messages,
+        messages: marked(ask.messages),
         ...(ask.tools.length && { tools: ask.tools }),
         cache_control: { type: "ephemeral" },
         // If a safety check declines a harmless question, another Claude model answers in the same call.

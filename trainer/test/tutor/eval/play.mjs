@@ -33,6 +33,8 @@ export async function begin(x) {
 }
 
 const text = (m) => (typeof m.content === "string" ? m.content : m.content.map((b) => (typeof b.content === "string" ? b.content : b.text || "")).join("\n"));
+/** The answer as Claude wrote it: the chat keeps the line with follow-ups apart, as buttons. */
+const written = (t) => (t?.role !== "assistant" ? "" : t.next?.length ? `${t.text}\n\nFollow-ups: ${t.next.join(" | ")}` : t.text);
 /**
  * Play a case. `client(x)` gives the model; without one a stand-in makes the lookups and gives the answers named in the case.
  * Returns {turns: [{ask, answer, used: [names], results: [text], given}], requests, error}.
@@ -50,7 +52,7 @@ export async function playCase(x, client) {
     const last = mine.at(-1)?.messages || [];
     const blocks = last.flatMap((m) => (Array.isArray(m.content) ? m.content : []));
     turns.push({
-      ask: asks[i].q, answer: chat.turns.at(-1)?.role === "assistant" ? chat.turns.at(-1).text : "", error: chat.error?.message || null,
+      ask: asks[i].q, answer: written(chat.turns.at(-1)), error: chat.error?.message || null,
       used: blocks.filter((b) => b.type === "tool_use").map((b) => b.name), results: blocks.filter((b) => b.type === "tool_result").map((b) => ({ text: text({ content: [b] }), bad: !!b.is_error })),
       given: last.filter((m) => m.role === "user").map(text), effort: mine.at(-1)?.output_config.effort,
     });
