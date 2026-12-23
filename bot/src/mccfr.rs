@@ -37,6 +37,8 @@ pub enum Part {
     Raised,
     /// Play after the flop between two players in 3-bet pots and bigger.
     Reraised,
+    /// The same for every pot with a raise before the flop.
+    Flops,
     /// [`Part::Raised`] and [`Part::Reraised`] together: 3-bet ranges and how they are played on
     /// depend on each other.
     Whole,
@@ -152,7 +154,16 @@ struct Walker<'a> {
     steer: bool,
     /// How much this walk teaches: 1, or less behind an odd action. See [`ODD`].
     weight: f32,
+    /// Chance that the learner gets here with each of its hands, by its own choices. Entries after
+    /// the flop hold many hands at once and forget how each played before. The learner's hands are
+    /// random cards, so without this an entry learns to play hands that never get there.
+    own: [f32; HANDS],
 }
+
+/// The least of [`Walker::own`] that counts, so that rare hands still learn.
+const RARE: f32 = 0.02;
+/// 0: not used, 1: choices before the flop, 2: all choices.
+fn own_mode() -> u8 { static T: std::sync::OnceLock<u8> = std::sync::OnceLock::new(); *T.get_or_init(|| std::env::var("OWN").map_or(1, |x| x.parse().unwrap())) }
 
 /// Share of deals at tables of 2, 3, .. 8 players. Every seat of a smaller table is also a seat of
 /// the full one after some folds, so the full table alone would teach nearly all of it. But there
@@ -271,7 +282,7 @@ impl Walker<'_> {
         let trap = ghost.is_some() && self.trap >> who & 1 == 1;
         // Parts about pots that open with a raise.
         let raised = self.part.filter(|&x| x != Part::Limped);
-        if raised.is_some_and(|x| s.street == 0 && s.raises == 0 && !x.has(key(s, &m)) && (x == Part::Early || s.pf_limpers > 0 && (x != Part::Reraised || Self::limped(s)))) {
+        if raised.is_some_and(|x| s.street == 0 && s.raises == 0 && !x.has(key(s, &m)) && (x == Part::Early || s.pf_limpers > 0 && (!matches!(x, Part::Reraised | Part::Flops) || Self::limped(s)))) {
             return [0.0; HANDS]; // no such raise in this pot
         }
         if self.part == Some(Part::Limped) && s.street == 0 && s.raises == 0 && s.pf_limpers == 0 && !trap {
@@ -327,14 +338,21 @@ impl Walker<'_> {
                         continue;
                     }
                 }
+                let own = self.own;
+                if street == 0 && own_mode() > 0 || own_mode() > 1 {
+                    (0..HANDS).for_each(|h| self.own[h] *= mine[h].1[a]);
+                }
                 v[a] = self.walk(&next(a), p);
+                self.own = own;
                 (0..HANDS).for_each(|h| ev[h] += if skip[a][h] { 0.0 } else { mine[h].1[a] * v[a][h] });
             }
             if learn {
                 for a in 0..m.n {
                     for h in 0..HANDS {
                         if !skip[a][h] {
-                            add(&st.regret[mine[h].0 + a], self.weight * (v[a][h] - ev[h]));
+                            // Before the flop every hand has a row of its own.
+                            let own = if street > 0 { self.own[h].max(RARE) } else { 1.0 };
+                            add(&st.regret[mine[h].0 + a], self.weight * own * (v[a][h] - ev[h]));
                         }
                     }
                 }
@@ -420,11 +438,11 @@ impl Walker<'_> {
     fn run(&mut self, bk: &Buckets, deals: usize) {
         let mut deck: Vec<u8> = (0..52).collect();
         for _ in 0..deals {
-            let n = if matches!(self.part, Some(Part::Limped | Part::Raised | Part::Reraised | Part::Whole)) { self.rng.pick(&TABLES[1..]) + 3 } else if self.part.is_some() { self.rng.pick(&TABLES[4..]) + 6 } else { self.rng.pick(&TABLES) + 2 };
+            let n = if matches!(self.part, Some(Part::Limped | Part::Raised | Part::Reraised | Part::Flops | Part::Whole)) { self.rng.pick(&TABLES[1..]) + 3 } else if self.part.is_some() { self.rng.pick(&TABLES[4..]) + 6 } else { self.rng.pick(&TABLES) + 2 };
             self.loose = matches!(self.part, None | Some(Part::Limped)) && n > 3 && self.rng.below(if self.part == Some(Part::Limped) { 2 } else { 8 }) == 0;
             self.steer = match self.part {
                 Some(Part::Reraised) => self.rng.below(4) > 0,
-                Some(Part::Whole) => self.rng.below(2) == 0,
+                Some(Part::Whole | Part::Flops) => self.rng.below(2) == 0,
                 _ => false,
             };
             let depth = match self.rng.below(20) {
@@ -460,6 +478,7 @@ impl Walker<'_> {
                 self.prune = self.rng.below(20) != 0;
                 let own = (self.deal.bucket[p], self.deal.strength[p]);
                 self.deal.mine[0] = own;
+                self.own = [1.0; HANDS];
                 self.walk(&root, p);
                 self.deal.strength[p] = own.1;
             }
@@ -496,8 +515,9 @@ impl Part {
         if self == Part::Whole {
             return Part::Raised.has(k) || Part::Reraised.has(k);
         }
-        if self == Part::Reraised {
-            return at(top - 2, 2) > 0 && at(22, 3) == 0 && at(10, 2) >= 2;
+        if self == Part::Reraised || self == Part::Flops {
+            // Opener's range 5 and up: tables of two, which share nothing with the others.
+            return at(top - 2, 2) > 0 && at(22, 3) == 0 && at(10, 2) >= if self == Part::Flops { 1 } else { 2 } && at(0, 3) < 5;
         }
         if self == Part::Raised {
             return at(top - 2, 2) == 0 && at(31, 4) < 8 && !limped_key(k) && at(8, 3) < 2 && !(at(28, 3) > 1 && at(4, 3) > 2);
@@ -536,7 +556,7 @@ fn load(st: &Store, bp: &Blueprint, part: Part) {
         let at = st.block(k, b.p.len());
         let (regret, avg) = match part {
             _ if !part.has(k) => (1e6, 1e8),
-            _ if Part::Reraised.has(k) => CARRIED_LATER,
+            _ if Part::Flops.has(k) => CARRIED_LATER,
             _ => CARRIED,
         };
         for (i, &x) in b.p.iter().enumerate() {
@@ -615,7 +635,7 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
             return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "the strategy to start from follows older rules"));
         }
         load(&st, bp, *part);
-        println!("training {part:?}; carried over (regret, average) {CARRIED:?}, in 3-bet pots after the flop {CARRIED_LATER:?}; random actions count {}", odd_weight());
+        println!("training {part:?}; carried over (regret, average) {CARRIED:?}, after the flop {CARRIED_LATER:?}; random actions count {}; own chance counted by rule {}", odd_weight(), own_mode());
     }
     let t0 = Instant::now();
     let total = cfg.minutes * 60.0;
@@ -644,6 +664,7 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
                 steer: false,
                 part: cfg.part.as_ref().map(|x| x.0),
                 weight: 1.0,
+                own: [1.0; HANDS],
             };
             w.run(bk, per / (cfg.threads * 8));
         });
@@ -719,8 +740,10 @@ mod tests {
             let mut s = State::new(&vec![10000; 2 + r.below(5)]);
             while !s.done {
                 let m = menu_sized(&s, r.below(4) == 0);
-                let yes = s.street > 0 && s.live() == 2 && s.pf_raises >= 2;
+                let two = s.street > 0 && s.live() == 2 && s.n > 2;
+                let yes = two && s.pf_raises >= 2;
                 assert_eq!(Part::Reraised.has(key(&s, &m)), yes, "{s:?}");
+                assert_eq!(Part::Flops.has(key(&s, &m)), two && s.pf_raises >= 1, "{s:?}");
                 found += yes as usize;
                 s.apply(m.act[r.below(m.n)]);
             }
