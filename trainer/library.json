@@ -44,7 +44,6 @@
     "iso-sb-btn": "f f f c L f c",
     "iso-bb-sb": "f f f f c L c",
     "btn-bb35": "f f f r5 f R c",
-    "btn-sb35": "f f f r5 R f c",
     "co-btn35": "f f r5 R f f c",
     "hj-btn35": "f r5 f R f f c",
     "utg-btn35": "r5 f f R f f c",
@@ -70,7 +69,7 @@
     {"what": "The seat before the lojack raises to 5 bb, at tables of 7 and 8", "flops": 12, "matches": ["utg1-bb5", "utg1-btn5", "utg1-co5", "utg1-hj5", "utg1-lj5"]},
     {"what": "Raises to 5 bb, called by the small blind", "flops": 12, "matches": ["btn-sb5", "co-sb5", "hj-sb5", "utg-sb5"]},
     {"what": "A raise over one limper, who calls", "flops": 12, "matches": ["iso-btn-co", "iso-btn-hj", "iso-co-hj", "iso-bb-btn", "iso-bb-co", "iso-sb-btn", "iso-bb-sb"]},
-    {"what": "3-bets after a raise to 5 bb", "flops": 12, "matches": ["btn-bb35", "btn-sb35", "co-btn35", "hj-btn35", "utg-btn35", "co-bb35", "hj-co35", "utg-co35", "utg-hj35"]},
+    {"what": "3-bets after a raise to 5 bb", "flops": 12, "matches": ["btn-bb35", "co-btn35", "hj-btn35", "utg-btn35", "co-bb35", "hj-co35", "utg-co35", "utg-hj35"]},
     {"what": "More flops for the first step", "flops": 24, "matches": ["btn-bb", "co-bb", "hj-bb", "utg-bb", "co-btn", "hj-btn", "utg-btn", "hj-co", "utg-co", "utg-hj"]},
     {"what": "3-bets after a raise of the usual size", "flops": 12, "matches": ["btn-bb3", "btn-sb3", "co-btn3"]},
     {"what": "3-bets by the blinds and 4-bets", "flops": 6, "matches": ["sb-bb3", "co-bb3", "co-sb3", "co-btn4", "btn-bb4"]}

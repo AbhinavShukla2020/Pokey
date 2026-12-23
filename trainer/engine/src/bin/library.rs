@@ -33,6 +33,9 @@ const PLAN: &str = include_str!("../../../library.json");
 const SLIVER: f32 = 0.06;
 /// Nothing further than this from perfect play is stored.
 const WORST: f32 = 0.003;
+/// With fewer combos than this on one side a pot is too rare to teach anything and is left out; below `THIN` the plan says so.
+const FEWEST: f32 = 15.0;
+const THIN: f32 = 30.0;
 
 fn ask(e: &mut Engine, line: &[String], players: usize) -> Value {
     serde_json::from_str(&e.call(&json!({"op": "preflop", "line": line, "players": players}).to_string())).unwrap()
@@ -58,6 +61,13 @@ struct Match {
     ranges: [Range; 2],
     /// Chance that a hand at this table gets here (cards of the players taken as independent).
     often: f32,
+}
+
+impl Match {
+    /// Combos of the side that has fewer.
+    fn fewest(&self) -> f32 {
+        self.ranges.iter().map(|r| r.iter().sum::<f32>()).fold(f32::INFINITY, f32::min)
+    }
 }
 
 /// Fill in the raise sizes of a line: `R` is the one the strategy uses most, `L` its second, larger open.
@@ -90,8 +100,11 @@ fn resolve(e: &mut Engine, id: &str, players: usize, plan: &str) -> Result<Match
         id: id.into(), players, seats: [a, b], pot: ch(&v["pot"]), stack: ch(&all[a]["stack"]).min(ch(&all[b]["stack"])),
         ranges: [range(a), range(b)], often: (0..all.len()).map(|p| share(&reach(p))).product(), line,
     };
-    if m.stack < 100 || m.ranges.iter().any(|r| r.iter().sum::<f32>() < 5.0) {
+    if m.stack < 100 {
         return Err(format!("{} leaves nothing to play for", m.line.join(" ")));
+    }
+    if m.fewest() < FEWEST {
+        return Err(format!("after {} one side has only {:.0} combos", m.line.join(" "), m.fewest()));
     }
     Ok(m)
 }
@@ -369,7 +382,12 @@ fn main() {
     for (id, line) in plan["matches"].as_object().unwrap() {
         let (players, line) = planned(line);
         match resolve(&mut e, id, players, line) {
-            Ok(m) => ms.push(m),
+            Ok(m) => {
+                if m.fewest() < THIN {
+                    println!("few hands in {id}: one side has {:.0} combos after {}", m.fewest(), m.line.join(" "));
+                }
+                ms.push(m)
+            }
             Err(why) => println!("left out {id}: {why}"),
         }
     }
