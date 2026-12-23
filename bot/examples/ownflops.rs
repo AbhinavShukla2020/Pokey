@@ -34,11 +34,15 @@ fn main() {
     let bb = BB as f32;
     eprintln!("seats {seats:?}, {:.0} and {:.0} combos, pot {}, behind {}", range[0].iter().sum::<f32>(), range[1].iter().sum::<f32>(), pot as f32 / bb, stack as f32 / bb);
     let sizes = Sizes { bet: [vec![0.33, 0.75], vec![0.5], vec![0.75]], raise: [vec![0.6], vec![], vec![]], allin_spr: 2.0, max_raises: 2 };
+    // TINY=1: only checks and all-ins, a game that is easy to check in another way.
+    let sizes = if std::env::var("TINY").is_ok() { Sizes { bet: [vec![], vec![], vec![]], raise: [vec![], vec![], vec![]], allin_spr: 1000.0, max_raises: 1 } } else { sizes };
+    // How far from exact is near enough, as a share of the pot.
+    let exact = std::env::var("EXACT").map_or(0.0025, |x| x.parse().unwrap());
     for b in &a[4..] {
         let t = std::time::Instant::now();
         let spot = Spot { board: parse_cards(b).unwrap(), pot, stacks: [stack; 2], bets: [0; 2], to_act: 0, raises: 0, ranges: [range[0].clone(), range[1].clone()], rake: Rake::MICRO };
         let mut sol = Solver::new(spot, &sizes, &[]).unwrap();
-        let left = sol.solve(400, Duration::from_secs(1800), 0.0025);
+        let left = sol.solve(400, Duration::from_secs(1800), exact);
         let mut o = format!("board {b} {} {} {first} {second} {}\n", pot as f32 / bb, stack as f32 / bb, a[3]);
         for side in 0..2 {
             for (c, w, v) in sol.hand_values(side) { if w > 0.0 { o += &format!("{side} {c} {w:.3} {:.4}\n", v / bb); } }

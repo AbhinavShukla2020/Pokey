@@ -11,6 +11,9 @@
 //!   base    the buckets, keys and bets of the full training
 //!   own     each of the flops keeps rows of its own and only they are dealt, so nothing is shared
 //!   hand    on the flop every hand counts for itself (with own)
+//!   turn    on the turn every hand and card for itself (with own)
+//!   river   the same on the river
+//!   same    exactly the bets of `ownflops`; tiny: only checks and all-ins, on every street
 //!   class   the hand before the flop beside the bucket
 //!   best    on turn and river 99 and up, AK, AQ and suited aces each beside the bucket
 //!   kind    on turn and river five sorts of hands beside the bucket
@@ -77,7 +80,7 @@ struct Pot<'a> {
 }
 
 #[derive(Clone, Copy, Default)]
-struct Kinds { own: bool, hand: bool, class: bool, best: bool, kind: bool, front: bool, full: bool, second: bool, odd: bool, few: bool, fifth: bool, fifth2: bool, later: bool, lines: bool, noraise: bool, onebet: bool, sizes: bool, mix: bool, limp: bool, prune: bool, shake: bool, regrets: bool, averages: bool, light: bool, late: bool, steer: bool, every: bool, deep: bool, squeeze: bool, any: bool, reach: bool, past: bool }
+struct Kinds { own: bool, hand: bool, class: bool, best: bool, kind: bool, front: bool, full: bool, second: bool, odd: bool, few: bool, turn: bool, river: bool, same: bool, tiny: bool, fifth: bool, fifth2: bool, later: bool, lines: bool, noraise: bool, onebet: bool, sizes: bool, mix: bool, limp: bool, prune: bool, shake: bool, regrets: bool, averages: bool, light: bool, late: bool, steer: bool, every: bool, deep: bool, squeeze: bool, any: bool, reach: bool, past: bool }
 
 #[derive(Clone, Copy, Default)]
 struct Hand { two: (u8, u8), row: [u64; 4], strength: u32, live: bool, w: f32 }
@@ -113,6 +116,9 @@ impl Pot<'_> {
             if s > 1 && self.v.best { k += 1000 * best(c); }
             if s > 1 && self.v.kind { k += 1000 * sort5(c); }
             if self.v.hand && s == 1 { k = 100_000 + c as u64; }
+            if self.v.turn && s == 2 { k = 200_000 + c as u64 + NC as u64 * bd[3] as u64; }
+            // Order of turn and river does not count for the cards, but the pots tell them apart.
+            if self.v.river && s == 3 { k = 1_000_000 + c as u64 + NC as u64 * (bd[3].min(bd[4]) as u64 * 52 + bd[3].max(bd[4]) as u64); }
             k + 10_000_000 * self.flop
         });
         Hand { two, row, strength: eval(cards | mask(bd)), live: true, w: 1.0 }
@@ -177,6 +183,31 @@ impl Pot<'_> {
 
     fn menu(&self, s: &State) -> Menu {
         let m = menu(s);
+        if s.street > 0 && (self.v.same || self.v.tiny) {
+            // The very options of the solver behind `ownflops`; tiny: only checks and all-ins.
+            let (call, max) = (s.to_call(), s.max_to().min(s.cur_bet + s.stack.iter().zip(&s.bet).take(s.n as usize).enumerate().filter(|(q, _)| s.is_live(*q)).map(|(_, (x, b))| x + b - s.cur_bet).min().unwrap()));
+            let mut o = Menu { n: 0, ..m };
+            let mut push = |a: Abs, x: Action| { (o.abs[o.n], o.act[o.n]) = (a, x); o.n += 1; };
+            if call > 0 { push(Abs::Fold, Action::Fold); }
+            push(Abs::Call, Action::Call);
+            if max > s.cur_bet {
+                let (after, left) = ((s.pot() + call) as f32, (max - s.cur_bet) as f32);
+                let mut to = vec![];
+                if self.v.same && s.raises < 2 {
+                    let f: &[f32] = match (s.raises, s.street) { (0, 1) => &[0.33, 0.75], (0, 2) => &[0.5], (0, _) => &[0.75], (_, 1) => &[0.6], _ => &[] };
+                    for &x in f {
+                        let t = (s.cur_bet + (after * x) as i32).max((s.cur_bet + s.min_raise.max(100)).min(max));
+                        to.push(if (t - s.cur_bet) as f32 > 0.67 * left { max } else { t });
+                    }
+                }
+                if if self.v.tiny { s.raises < 1 } else { left <= 2.0 * after * if s.raises >= 2 { 2.0 } else { 1.0 } } { to.push(max); }
+                to.sort_unstable();
+                to.dedup();
+                let mut some = 0;
+                for t in to { push(if t == max { Abs::AllIn } else if some == 0 { some = 1; Abs::Small } else { Abs::Large }, Action::RaiseTo(t)); }
+            }
+            return o;
+        }
         if s.street == 0 || !(self.v.noraise || self.v.onebet || self.v.sizes) { return m; }
         // Built anew in the same order: fold, call, small, large, all-in.
         let pot = (s.pot() + s.to_call()) as f32;
@@ -300,7 +331,7 @@ impl Pot<'_> {
                     let h = &hs[side];
                     let a = if by[side][st] {
                         let m = bp.menu(&s);
-                        let i = if m.n == 1 { 0 } else { bp.strategy(&s, &m, rows[st - 1].get(h.two.0, h.two.1)).map_or(0, |p| self.r.pick(&p[..m.n])) };
+                        let i = if m.n == 1 { 0 } else { bp.strategy_of(&s, &m, CLASS[two[side].0] as usize, rows[st - 1].get(h.two.0, h.two.1)).map_or(0, |p| self.r.pick(&p[..m.n])) };
                         t.act(f, side, &s, m.abs[i], two[side].1);
                         m.act[i]
                     } else {
@@ -687,7 +718,7 @@ fn main() {
     a[3..].par_iter().for_each(|name| {
         let on = |x: &str| name.split('+').any(|k| k == x);
         let like = on("like");
-        let v = Kinds { own: on("own") || on("hand"), hand: on("hand"), class: on("class"), best: on("best"), kind: on("kind"), front: on("front"), full: on("full"), second: on("second"), odd: on("odd"), few: on("few"), fifth: on("fifth"), fifth2: on("fifth2"), later: on("later"), lines: on("lines"), noraise: like || on("noraise"), onebet: like || on("onebet"), sizes: like || on("bets"), mix: on("mix"), limp: on("limp"), prune: on("prune"), shake: on("shake"), regrets: on("regrets"), averages: on("averages"), light: on("light"), late: on("late"), steer: on("steer"), every: on("every"), deep: on("deep"), squeeze: on("squeeze"), any: on("any") || on("reach") || on("past"), reach: on("reach") || on("past"), past: on("past") };
+        let v = Kinds { own: on("own") || on("hand"), hand: on("hand"), class: on("class"), best: on("best"), kind: on("kind"), front: on("front"), full: on("full"), second: on("second"), odd: on("odd"), few: on("few"), turn: on("turn"), river: on("river"), same: on("same"), tiny: on("tiny"), fifth: on("fifth"), fifth2: on("fifth2"), later: on("later"), lines: on("lines"), noraise: like || on("noraise"), onebet: like || on("onebet"), sizes: like || on("bets"), mix: on("mix"), limp: on("limp"), prune: on("prune"), shake: on("shake"), regrets: on("regrets"), averages: on("averages"), light: on("light"), late: on("late"), steer: on("steer"), every: on("every"), deep: on("deep"), squeeze: on("squeeze"), any: on("any") || on("reach") || on("past"), reach: on("reach") || on("past"), past: on("past") };
         let mut p = Pot { bk: &bk, bp: &bp, l: &line, v, way: 0, skip: false, weight: 1.0, own: [1.0; H], at: Default::default(), regret: vec![], avg: vec![], r: Rng::new(7 + name.split('+').find_map(|k| k.strip_prefix("seed")?.parse::<u64>().ok()).unwrap_or(0)), flop: 0 };
         let mut o = String::new();
         let (y, x) = ([true; 4], [false; 4]);
