@@ -40,6 +40,13 @@ export function money(hand, x) {
   const v = tidyMoney(x * hand.bb);
   return hand.cur + (Number.isInteger(v) ? v.toLocaleString("en") : v.toFixed(2));
 }
+/** What something is worth or costs, in the hand's own money. An amount too small for its coins is not called nothing. */
+export function worth(hand, x) {
+  const all = Math.abs(x * hand.bb);
+  if (!hand.cur) return `${x.toFixed(2).replace("-", "\u2212")} bb`;
+  if (all < 0.005) return Math.abs(x) < 0.005 ? `${hand.cur}0` : `under ${hand.cur}0.01`;
+  return (x < 0 ? "\u2212" : "") + money(hand, Math.abs(x));
+}
 export const stakesOf = (hand) => (hand.cur ? `${money({ ...hand, bb: 1 }, hand.sb)}/${money({ ...hand, bb: 1 }, hand.bb)}${hand.live ? " live" : " online"}` : hand.live ? "live" : "online");
 
 /* ---------- following a hand ---------- */

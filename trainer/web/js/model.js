@@ -278,6 +278,9 @@ function graded(d, i, { simple } = {}) {
 
 /** The actions that are fine as far as can be told, where every answer was also played out (defend.js). */
 export const fineOf = (d) => d.acts.map((_, j) => j).filter((j) => judged(d, j)?.fine);
+/** What a pot is called by the number of raises. After a limp the second raise is no 3-bet: the first one opened nothing. */
+export const potName = (raises, limped) => (limped && raises > 1 ? (raises === 2 ? "re-raised pot" : `pot raised ${raises === 3 ? "three" : raises === 4 ? "four" : raises} times`) : ["limped pot", "raised pot", "3-bet pot", "4-bet pot"][raises] || "5-bet pot");
+
 /** Compact record of an answer, as kept in a session document. `sm` marks an answer given without a size. */
 export function attempt(d, i, extra = {}) {
   const g = grade(d, i, { simple: extra.sm });

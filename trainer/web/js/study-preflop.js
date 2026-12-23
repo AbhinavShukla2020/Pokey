@@ -1,8 +1,8 @@
 // Preflop explorer: walk any action line and see what every seat does with every hand.
 import { h, fill, bb, pct, clamp } from "./util.js";
 import { CLASS, className, classSize, parse, pretty } from "./cards.js";
-import { preflopDecision, preflopMix, SEATS, actLabel as bareLabel, actSay as bareSay } from "./model.js";
-import { equity, preflop, sizeNote } from "./engine.js";
+import { potName, preflopDecision, preflopMix, SEATS, actLabel as bareLabel, actSay as bareSay } from "./model.js";
+import { equity, guessed, preflop, sizeNote } from "./engine.js";
 import { columns, states, trained } from "./study-columns.js";
 import { hoverCard } from "./study-view.js";
 import { handFinder, toolbar, visited } from "./study-saved.js";
@@ -395,7 +395,8 @@ export async function show(el, opt, ctx) {
     const reach = pf.seats[seat].reach;
     const top = Math.max(...reach);
     const { raises } = readLine(state.line, state.players);
-    const kind = ["limped pot", "raised pot", "3-bet pot", "4-bet pot"][raises] || "5-bet pot";
+    const up = state.line.findIndex((t) => /^[ra]/i.test(t));
+    const kind = potName(raises, up > 0 && state.line.slice(0, up).includes("c"));
     const title = `${live.map((i) => names[i]).join(", ").replace(/, ([^,]+)$/, " and $1")} ${deep.length > 1 ? "see a flop" : "are all-in"}`;
     const next = h("div.stackv");
     if (live.length > 2) {
@@ -438,8 +439,10 @@ export async function show(el, opt, ctx) {
       grid.paint();
       fill(meaning, `The figure is equity in percent against ${rival.words}.`);
     });
+    const loose = h("div");
+    if (pf.known) guessed(state.line, conf()).then((l) => l.size && fill(loose, h("p.notice.rough", `The charts have no answer for how ${[...l].map((i) => names[i]).join(" and ")} got here, so ${l.size > 1 ? "their ranges are" : "that range is"} a guess.`)), () => {});
     lay([h("div.wk-say", h("h2", title), h("span.soft.num", `Pot ${num(pf.pot)}, ${kind}`)),
-      !pf.known ? h("p.notice", "Part of this line was not trained, so these ranges are rough.") : null, owned(),
+      !pf.known ? h("p.notice", "Part of this line was not trained, so these ranges are rough.") : null, loose, owned(),
       grid,
       h("div.lens", seg(live.map((i) => [i, `${names[i]}'s range`]), seat, (v) => set({ seat: v }), "Whose range"), h("span.soft.num", `${handsIn(reach).toFixed(0)} combos, ${pct(handsIn(reach) / 1326, 1)} of hands`)), meaning],
     h("div.stackv.wide", next));

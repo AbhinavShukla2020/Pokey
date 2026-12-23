@@ -62,6 +62,7 @@ test("a sentence is told in one unit", () => {
   // The second of two values goes without its unit in big blinds, and is an amount all the same.
   assert.equal(text("Checking is worth 3.25 bb, 0.50 more than betting. This happens 1.25 times."), "Checking is worth $6.50, $1 more than betting. This happens 1.25 times.");
   assert.equal(text("Calling is worth 1.50 bb, raising \u22120.50."), "Calling is worth $3, raising \u2212$1.");
+  assert.equal(text("Bet 150% is worth 8.23 bb, bet 50% 7.88."), "Bet 150% is worth $16.46, bet 50% $15.76.");
   assert.equal(text("This is close: betting is worth 2.50 bb and checking 2.00."), "This is close: betting is worth $5 and checking $4.");
   assert.equal(text("Raise to 21 is worth 1.50 bb, a gap of 2.50% of the pot"), "Raise to $42 is worth $3, a gap of 2.50% of the pot");
 });

@@ -3,8 +3,9 @@
 import { bb, sum } from "./util.js";
 import { weigh } from "./preflop-why.js";
 import { COMBOS, combo, classOf, names, parse, pretty } from "./cards.js";
+import { guessed } from "./engine.js";
 import { openingChart } from "./seats.js";
-import { GRADES, OPEN_LIMP, SEATS, STREETS, actSay, attempt, grade, preflopDecision } from "./model.js";
+import { GRADES, OPEN_LIMP, SEATS, STREETS, actSay, attempt, grade, potName, preflopDecision } from "./model.js";
 import { Pot } from "./multiway-lib.js";
 import { SLICE, bytes } from "./multiway-solve.js";
 import { act, alive, deal, inBB, legal, pot, publicLog, token } from "./dealer.js";
@@ -161,12 +162,12 @@ export function snapshot(h, hero) {
   };
 }
 
-const POTS = ["limped pot", "raised pot", "3-bet pot", "4-bet pot"];
 function titleOf(h, hero, upto) {
   const before = h.log.slice(0, upto);
   const pre = before.filter((e) => e.street === 0);
   const raises = pre.filter((e) => e.t === "r").length;
-  const kind = POTS[raises] || "5-bet pot";
+  const up = pre.findIndex((e) => e.t === "r");
+  const kind = potName(raises, up > 0 && pre.slice(0, up).some((e) => e.t === "c"));
   const nm = SEATS[h.n];
   const out = new Set(before.filter((e) => e.t === "f").map((e) => e.p));
   const live = nm.map((_, i) => i).filter((i) => !out.has(i));
@@ -395,6 +396,13 @@ export function gradeFlop(g, x, w, m, NodeView) {
 
 /** Whether a fresh solve can start here: turn or river, two players, the player one of them. */
 export const canSolve = (g) => !g.h.done && g.h.street >= 2 && alive(g.h).length === 2 && !g.h.folded[g.hero];
+
+/** Whether somebody's range after the flop is a guess, since the charts have no answer for how they got there. Such a spot is not graded. */
+export async function guessedPot(h, preflop) {
+  const seats = await guessed(h.log.filter((e) => e.street === 0).map(token), { stacks: h.start.map(inBB) }, preflop).catch(() => new Set());
+  return seats.size > 0;
+}
+export const GUESSED = "The charts have no answer for the betting before the flop in this hand, so the ranges are a guess and this is not graded.";
 
 /** The spot to solve, taken when it begins. `ranges` is the engine's answer to do:"ranges". */
 export function startSpot(g, ranges) {
