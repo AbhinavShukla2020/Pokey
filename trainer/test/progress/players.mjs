@@ -111,6 +111,31 @@ export const HABITS = {
     },
     says: (l) => (l.id.startsWith("sizing") ? 2 : 0), topics: ["sizing", "river-bet", "cbet"], drills: ["cbet-ip", "cbet-oop", "river-bet", "turn-barrel"],
   },
+  "bets too often": {
+    at: (p) => p.a.s > 0 && !p.face && !p.strong, play: (q, p, m) => lean(q, p, ["check"], "raise", m),
+    says: (l) => (act(l, "first", "raise") ? 2 : l.id.startsWith("area-") && l.focus.place === "first" ? 1 : 0), topics: ["cbet", "turn-barrel", "turn-probe", "river-bet"], drills: ["cbet-ip", "cbet-oop", "turn-barrel", "turn-probe", "river-bet"],
+  },
+  "raises bets too often": {
+    at: (p) => p.a.s > 0 && p.face && !p.strong, play: (q, p, m) => lean(q, p, ["fold", "call"], "raise", m),
+    says: (l) => (act(l, "facing", "raise") ? 2 : l.id.startsWith("area-") && l.focus.place === "facing" ? 1 : 0), topics: ["facing-cbet", "turn-defence", "river-call", "checkraise"], drills: ["vs-cbet", "turn-defence", "river-call", "vs-raise"],
+  },
+  "calls down too light": {
+    at: (p) => p.a.s > 1 && p.face && !p.strong, play: (q, p, m) => lean(q, p, ["fold"], "call", m),
+    says: (l) => (act(l, "facing", "call") ? (l.focus.street === 1 ? 1 : 2) : l.id.startsWith("area-") && l.focus.place === "facing" && l.focus.street > 1 ? 1 : 0), topics: ["turn-defence", "river-call"], drills: ["turn-defence", "river-call"],
+  },
+  "cold-calls": {
+    at: (p) => !p.a.s && p.face && p.a.p !== "BB" && p.a.p !== "SB" && p.kinds.includes("call"), play: (q, p, m) => lean(q, p, ["fold", "raise"], "call", m),
+    says: (l) => (act(l, "pre", "call") ? (l.focus.spot === "blinds" ? 0 : 2) : /^area-pre-(vs|limpers)/.test(l.id) ? 1 : 0), topics: ["threebet", "ranges", "facing-threebet", "limpers"], drills: ["vs-open", "squeeze"],
+  },
+  // Only the small blind is offered a limp when nobody is in yet.
+  limps: {
+    at: (p) => !p.a.s && !/\|.*[rca]/.test(p.a.k.replace(/^pf/, "")) && p.kinds.includes("call"), play: (q, p, m) => lean(q, p, ["fold", "raise"], "call", m),
+    says: (l) => (l.id === "pre-open-call" ? 2 : act(l, "pre", "call") || l.id === "area-pre-open" ? 1 : 0), topics: ["blind-battle", "opening", "ranges"], drills: ["blinds", "short"],
+  },
+  "folds to small bets": {
+    at: (p) => p.a.s > 0 && p.face && !p.strong && p.a.tc / (p.a.pot + p.a.tc) <= 0.225, play: (q, p, m) => lean(q, p, ["call", "raise"], "fold", m),
+    says: (l) => (l.id === "facing-fold-small" ? 2 : act(l, "facing", "fold") ? 1 : l.id.startsWith("area-") && l.focus.place === "facing" ? 1 : 0), topics: ["facing-cbet", "turn-defence", "river-call"], drills: ["vs-cbet", "turn-defence", "river-call"],
+  },
   "one pair with many in": {
     at: (p) => p.sit.pot === "multi" && (p.hk === "top pairs and overpairs" || p.hk === "middle and small pairs"), play: (q, p, m) => (p.face ? lean(q, p, ["fold"], "call", m) : lean(q, p, ["check"], "raise", m)),
     says: (l) => (l.focus?.pot === "multi" ? (l.focus.act ? 2 : 1) : drillIn(l, ["mw-bet", "mw-face", "mw-limp", "mw-late"]) || (/^hands-post-(top|middle)/.test(l.id) || act(l, "facing", "call") || act(l, "first", "raise") ? 1 : 0)), topics: ["multiway", "limpers"], drills: ["mw-bet", "mw-face", "mw-limp", "mw-late"],
@@ -185,7 +210,8 @@ export function live(who, { pool, app, seed = 1, days = 28, perDay = 30, start =
     if (habit && much > 0 && habit.at(p)) q = habit.play(q, p, much);
     const i = drawBy(q, r);
     const [g, l, cl] = p.G[i];
-    const a = { t: ctx.t, ...p.a, a: i, g, l, ...(cl && { cl: 1 }) };
+    const right = sum(q.map((x, j) => (p.G[j][0] === "best" || p.G[j][0] === "good" ? x : 0)));
+    const a = { t: ctx.t, ...p.a, a: i, g, l, ...(cl && { cl: 1 }), ...(who.sure && { conf: r() < who.sure(right) ? "sure" : "unsure" }) };
     dealt.push({ t: ctx.t, d: p.a.d, how, here: !!habit?.at(p), day: ctx.day, wrong: g !== "best" && g !== "good", p, q, q0 });
     const score = { best: 100, good: 100, inaccuracy: 60, mistake: 25, blunder: 0 }[g];
     app.remember(cards, how === "retest" ? null : card, a, score, ctx.t, p);
@@ -245,6 +271,9 @@ export { flatten };
 /* ---------- who they are ---------- */
 
 const plain = { blur: 0.03, slip: 0.25, lapse: 0.02 };
+/** How often they say "sure", by how likely they are to be right: somebody who knows it, and somebody who nearly always feels sure. */
+const honest = (right) => Math.min(0.95, Math.max(0.05, (right - 0.6) / 0.3));
+const always = () => 0.92;
 export const WHO = {
   // One habit each, on top of ordinary noise. `much`: how often the habit wins over the player's judgement where it shows.
   "folds rivers": { ...plain, habit: "folds rivers", much: 0.5 },
@@ -252,6 +281,12 @@ export const WHO = {
   "raises from the blinds": { ...plain, habit: "raises from the blinds", much: 0.4 },
   "never bluffs": { ...plain, habit: "never bluffs", much: 0.95 },
   "one bet size": { ...plain, habit: "one bet size", much: 1 },
+  "bets too often": { ...plain, habit: "bets too often", much: 0.4 },
+  "raises bets too often": { ...plain, habit: "raises bets too often", much: 0.25 },
+  "calls down too light": { ...plain, habit: "calls down too light", much: 0.5 },
+  "cold-calls": { ...plain, habit: "cold-calls", much: 0.5 },
+  limps: { ...plain, habit: "limps", much: 0.6 },
+  "folds to small bets": { ...plain, habit: "folds to small bets", much: 0.5 },
   "one pair with many in": { ...plain, habit: "one pair with many in", much: 0.6 },
   "3-bet pots": { ...plain, habit: "3-bet pots", much: 0.6 },
   // No habit. Four levels, one of them making its slips anywhere and not mostly in close spots.
@@ -259,6 +294,13 @@ export const WHO = {
   "noise, middling": { ...plain },
   "noise, weak": { blur: 0.07, slip: 0.5, lapse: 0.06 },
   "noise, careless": { blur: 0.015, slip: 0.2, lapse: 0.15 },
+  // They say how sure they are before each answer.
+  "honest, strong": { blur: 0.012, slip: 0.1, lapse: 0.01, sure: honest },
+  "honest, middling": { ...plain, sure: honest },
+  "honest, weak": { blur: 0.07, slip: 0.5, lapse: 0.06, sure: honest },
+  "always sure, strong": { blur: 0.012, slip: 0.1, lapse: 0.01, sure: always },
+  "always sure, middling": { ...plain, sure: always },
+  "always sure, weak": { blur: 0.07, slip: 0.5, lapse: 0.06, sure: always },
   // Change over time.
   "improves after two weeks": { ...plain, habit: "folds rivers", much: 0.6, mood: ({ day }) => (day < 14 ? {} : { blur: 0.5, slip: 0.5, much: 0.15 }) },
   // The habit goes once it has been worked on for a while; whether it is seen going is the question.

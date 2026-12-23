@@ -198,7 +198,7 @@ Placeholder heights live in `HOLES` in tutor-show.js: change one with the matchi
 ## Stored documents (`store.put(kind, id, doc)`)
 
 * `sessions/<uid>`: `{start, drill, mode, hands: [attempt...]}` one per practice run, written as it goes. At most 100 hands each. A re-test has `mode: "retest"`, `focus` (id of the weakness) and `since` (when that became the focus). One cut short goes on in the same session if it is opened again within half an hour.
-  Optional in an attempt: `ac` (how exact its solution was, share of the pot), `cl` 1 (a close decision), `sm` 1 (answered without a size), `late` 1 (time ran out), `hd` 0 to 2 (how near a change of plan the hand was dealt), `fi` (big blind against an open: which actions are fine by what they are worth, `js/defend.js`; older answers lack it), `ms` (time to answer).
+  Optional in an attempt: `ac` (how exact its solution was, share of the pot), `cl` 1 (a close decision), `sm` 1 (answered without a size), `late` 1 (time ran out), `hd` 0 to 2 (how near a change of plan the hand was dealt), `fi` (big blind against an open: which actions are fine by what they are worth, `js/defend.js`; older answers lack it), `tc` (after the flop: what a call costs in bb, while `pot` has the bet in it; older answers lack it), `ms` (time to answer).
   Optional in a session: `asks: [{t, y, k, p, n, a, r, ok, ms}]`, answers to questions about ranges; they are not hands and no average counts them.
 * `meta/daily`: `{kind, day, size, todo, done, right, why, repeats, work: {drill, text}, past: [{day, done, right, work}]}`.
 * `cards/<key+cards>`: spaced repetition of missed spots: `{attempt, box, due, seen}`.

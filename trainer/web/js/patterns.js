@@ -121,8 +121,10 @@ function usual(all, not = null) {
 function placeOf(h) {
   if (!h.s) {
     const line = readPreKey(h.k)?.line || [];
-    const ups = line.filter((t) => t[0] === "r" || t === "a").length;
-    return { pre: true, place: "pre", street: 0, blind: h.p === "BB" || h.p === "SB", spot: ups > 1 ? "vs3bet" : ups ? "raised" : line.includes("c") ? "limped" : "open" };
+    const up = (t) => t[0] === "r" || t === "a";
+    const ups = line.filter(up).length;
+    const limp = ups > 1 && line.slice(0, line.findIndex(up)).includes("c"); // a limp, a raise and a re-raise: no 3-bet pot, and no drill deals it
+    return { pre: true, place: "pre", street: 0, blind: h.p === "BB" || h.p === "SB", spot: limp ? "relimp" : ups > 1 ? "vs3bet" : ups ? "raised" : line.includes("c") ? "limped" : "open" };
   }
   const n = String(h.n || "");
   const names = new Set(n.match(/\b(SB|BB|UTG\+?1?|LJ|HJ|CO|BTN)\b/g) || []);
