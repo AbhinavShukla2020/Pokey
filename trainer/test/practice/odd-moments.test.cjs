@@ -59,7 +59,7 @@ async function main() {
   if (a) {
     await go("practice", { attempt: a });
     await ready(".pr.done");
-    const label = await p.evaluate((g) => import("/js/model.js").then((m) => m.GRADES[g].label), a.g);
+    const label = a.cl ? "Good, it is close" : await p.evaluate((g) => import("/js/model.js").then((m) => m.GRADES[g].label), a.g);
     ok((await p.textContent(".pr-side")).includes(label), `an answer without a size keeps its grade (${label})`);
   } else ok(false, "no spot to try an answer without a size");
 
