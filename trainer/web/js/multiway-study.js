@@ -158,6 +158,7 @@ async function view(el, opt, ctx, x, ix) {
     tell(1);
     goOn(pot, k, {
       signal: me.stop.signal,
+      draft: true,
       onProgress: (x) => me === further && tell(x),
       onBetter: () => {
         const to = me === further && el.isConnected && !cards && pot.node(k, v.path);

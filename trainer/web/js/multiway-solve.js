@@ -9,7 +9,9 @@
 //   keptStreets(pot, k, path, card?)   takes in what an earlier visit has solved and kept, without solving
 //   placeAt(pot, text)   the decision a key names ("0.0.0.0~2s.1"), solving what is missing
 //   goOn(pot, k, opt)   makes a solved turn with three or four players better while nobody waits for it, up to FURTHER times the
-//     work. opt: {signal, lane, onProgress(times the work so far), onBetter()}. The better street takes the place of the old one.
+//     work. opt: {signal, lane, draft, onProgress(times the work so far), onBetter()}. The better street takes the place of the old one.
+//     With `draft` it is shown once on the way with values as rough as those of the first answer, which takes half as long; answers are
+//     never graded by such values (`priced` in multiway-lib.js).
 //     It gives way to every other solve, and rests when the device should (spare.js).
 //
 // Streets exact enough to grade by are kept on the device, so that an old hand opens at once.
@@ -182,7 +184,7 @@ export const canGoOn = (pot, k) => {
 const covers = (s, old) => old.nodes.every((x) => x.odds < 0.01 || s.nodes.some((y) => y.s.join() === x.s.join() && y.acts.length === x.acts.length));
 
 /** Resolves to whether the street got better. Rejects with `stopped` when it was told to stop or something else needed the worker. */
-export function goOn(pot, k, { signal, lane: id = "front", onProgress, onBetter } = {}) {
+export function goOn(pot, k, { signal, lane: id = "front", draft = false, onProgress, onBetter } = {}) {
   if (!canGoOn(pot, k)) return Promise.resolve(false);
   const l = lane(id);
   const { from: [up, path], cards } = pot.streets[k];
@@ -241,9 +243,10 @@ export function goOn(pot, k, { signal, lane: id = "front", onProgress, onBetter 
       // Whoever comes now does not wait for this, nor does this go on beside them, or on a phone that was put down.
       const watch = setInterval(() => (others(l) || (handheld() && resting())) && me.stop(), 100);
       const t = performance.now();
+      const quick = draft && times >= step && step < FURTHER; // a device that has done its share gets no other chance for good values
       let r;
       try {
-        r = await Promise.race([call({ op: "multiStreet" }), halted]);
+        r = await Promise.race([call({ op: "multiStreet", ...(quick && { samples: Math.round(p.need / 8) }) }), halted]);
       } finally {
         clearInterval(watch);
         ms += performance.now() - t;
@@ -252,10 +255,10 @@ export function goOn(pot, k, { signal, lane: id = "front", onProgress, onBetter 
       const old = pot.streets[k];
       if (!canGoOn(pot, k) || !covers(r.street, old)) break;
       // Answers are graded with the share of the pot of the first solution, kept in `held` (margin in multiway-lib.js).
-      const street = { ...r.street, live: true, settled: r.settled, unit: r.unit, times, held: old.held ?? old.gain[0] };
+      const street = { ...r.street, live: true, settled: r.settled, unit: r.unit, times, held: old.held ?? old.gain[0], ...(quick && { full: old.full || old }) };
       const data = bytes(r.data);
       const kept = { ...street }; // `add` fits the street into its pot
-      await keep(token, kept, data);
+      if (!quick) await keep(token, kept, data);
       if (me.off) throw stopped();
       pot.add(up, path, card, street, data, k);
       better = true;

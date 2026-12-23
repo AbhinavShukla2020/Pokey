@@ -179,6 +179,26 @@ test("a better solution gives way: to a stop, to another solve, and to a street 
   assert.equal(S.canGoOn(pot, k), false, "its ranges are in use");
 });
 
+test("values shown early are as rough as the first ones, and no answer is graded by them", async () => {
+  const { pot, path } = one;
+  const card = C.deckWithout(pot.streets[0].cards).filter((c) => !pot.streets.some((s) => s.cards.includes(c)))[7];
+  const k = await S.solveStreet(pot, 0, path, card, { ms: 240000 });
+  const v = pot.node(k);
+  const c = [...v.hands.keys()].find((c) => MW.sound(v, v.at(c)));
+  const stop = new AbortController();
+  let seen;
+  await assert.rejects(S.goOn(pot, k, { draft: true, signal: stop.signal, onBetter: () => ((seen = pot.node(k)), stop.abort()) }), { stopped: true });
+  assert.ok(seen.data !== v.data && seen.iters > 1.9 * v.iters && seen.data.full === v.data);
+  const d = MW.decision(seen, C.COMBOS[c]);
+  assert.deepEqual([d.ev, d.freq], [v.at(c).ev, v.at(c).freq]);
+  assert.equal(d.key.split("|")[2], v.key);
+  // Coming back finishes it, with values that count again.
+  assert.equal(await S.goOn(pot, k, { draft: true }), true);
+  const w = pot.node(k);
+  assert.ok(!w.data.full && w.data.times >= S.FURTHER);
+  assert.deepEqual(MW.decision(w, C.COMBOS[c]).ev, w.at(c).ev);
+});
+
 test("practice goes on with the turn on the table, and stops when it is answered", async () => {
   const late = D.drill("mw-late");
   // Rooms for turns only, so that the first thing solved is one. What the tests above left ready is used up first.

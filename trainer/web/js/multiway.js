@@ -64,7 +64,7 @@ function places(pot, plan, only) {
     const st = s.cards.length - 2;
     if (plan.street && !plan.street.includes(st)) continue;
     if (x.in.reduce((t, q) => t + q, 0) < 3 || x.acts.length < 2 || x.odds < 0.01) continue;
-    const v = pot.node(s.k, x.s);
+    const v = pot.node(s.k, x.s)?.priced();
     if (!v || v.doubt === null) continue;
     const { ups, called } = scene(v);
     if (plan.facing === "check" && ups) continue;
@@ -92,7 +92,7 @@ function latest(d) {
   if (i >= 0) open.splice(i, 1);
   if (now && !wanted(now)) now.stop.abort();
   const old = d.multi.node;
-  const v = old.from.place(old.key);
+  const v = old.from.place(old.key)?.priced();
   const x = v && v.data !== old.data && v.at(combo(...d.hero.cards));
   if (!x || v.acts.some((a, j) => a.t !== d.acts[j]?.t || a.to !== d.acts[j].to) || v.acts.length !== d.acts.length) return;
   Object.assign(d, { freq: x.freq, ev: x.ev, limits: x.ev.map((_, j) => v.margin(x, j)), multi: voice(d, v, x) });
@@ -201,8 +201,9 @@ async function deal(d, opt = {}) {
 }
 
 /** A decision (model.js) from a place in a stored pot. */
-export function decision(v, cards, extra = {}) {
-  const x = v.at(combo(...cards));
+export function decision(at, cards, extra = {}) {
+  const v = at.priced();
+  const x = v?.at(combo(...cards));
   if (!x) throw new Error("This hand no longer comes this way in the stored solution.");
   const key = `mw|${v.from.id}|${v.key}`;
   const d = {

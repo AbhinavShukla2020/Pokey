@@ -296,6 +296,16 @@ export class PotNode {
   margin(h, i) {
     return this.doubt === null ? NEVER * this.start : margin(Math.max(this.held, this.doubt / 2) * this.start, h.noise[i]);
   }
+  /**
+   * This decision with values fit to grade by. While a turn gets better, Study may show it with quicker, rougher ones for a while
+   * (`draft` in multiway-solve.js); then this is the place in the solution before. Null when it was too rare there.
+   */
+  priced() {
+    const { full } = this.data;
+    if (!full) return this;
+    const pot = (this.data.before ??= Object.assign(Object.create(this.from), { streets: this.from.streets.map((s, k) => (k === this.k ? full : s)), cache: new Map() }));
+    return pot.node(this.k, this.path);
+  }
   /** Players in when this street began: what a solve has to deal with. */
   get many() {
     return sum(this.data.nodes[0].in);
