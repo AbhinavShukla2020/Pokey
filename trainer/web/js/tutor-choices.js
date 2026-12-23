@@ -1,0 +1,143 @@
+// "Why not the other action?": two actions of one decision side by side, with the solver's numbers for both.
+//
+//   [[choices]]                       the player's answer beside the solver's main play (or the next best one)
+//   [[choices a="call" b="raise"]]    two named actions
+//
+//   sideBySide(d, i, j)  -> {rows: [{id, label, cells: [text, text]}], verdict, close, what}   no page elements
+import { h, pct } from "./util.js";
+import { TELL, actLabel, doubtful, isAggro, mainOf, margin, price } from "./model.js";
+import { prettyAll } from "./cards.js";
+import { reasons } from "./tutor-why.js";
+import { replies, roughOf } from "./tutor-crowd.js";
+import { roughness } from "./tutor-facts.js";
+import { notAllWon } from "./realise.js";
+import { Gone, matchAct } from "./tutor-spot.js";
+import { frame } from "./tutor-pictures.js";
+
+const low = (t) => t[0].toLowerCase() + t.slice(1);
+const share = (x) => (x > 0 && x < 0.01 ? "<1%" : pct(x));
+const label = (d, i) => (d.acts[i].allin && isAggro(d.acts[i]) ? "All-in" : actLabel(d.acts[i], { pot: d.street ? d.pot : undefined }));
+/** "calling", "betting 33%", "raising to 11" */
+const doing = (d, i) => (d.acts[i].allin && isAggro(d.acts[i]) ? "going all-in" : low(label(d, i)).replace(/^bet\b/, "betting").replace(/^raise\b/, "raising").replace(/^(fold|check|call)\b/, "$1ing"));
+const cap = (t) => t[0].toUpperCase() + t.slice(1);
+/** What a difference in bb is measured against, as grade() does it. */
+const base = (d) => Math.max(d.toCall > 0 && d.seats ? price(d).win : d.pot, d.street ? 1 : 5);
+
+/** The action to set beside `i`: the solver's main one, or when that is `i` itself, the best of another kind. */
+export function other(d, i) {
+  const m = mainOf(d);
+  if (i !== m && d.acts[i]) return m;
+  const kind = (k) => (isAggro(d.acts[k]) ? "r" : d.acts[k].t);
+  const rest = d.acts.map((_, k) => k).filter((k) => k !== m);
+  const far = rest.filter((k) => kind(k) !== kind(m));
+  const by = d.ev && !d.proxy ? d.ev : d.freq;
+  return (far.length ? far : rest).reduce((x, y) => (x < 0 || by[y] > by[x] ? y : x), -1);
+}
+
+/** Can the solution tell these two apart? With several players every value has its own limit. */
+export function tooClose(d, i, j) {
+  if (!d.ev) return false;
+  const gap = Math.abs(d.ev[i] - d.ev[j]);
+  if (d.limits) return gap <= Math.max(d.limits[i], d.limits[j]);
+  if (!d.street) return gap <= 2 * TELL;
+  return gap / base(d) < margin(d);
+}
+
+export async function sideBySide(d, i, j) {
+  const two = [i, j];
+  const names = two.map((k) => label(d, k));
+  const rows = [];
+  const put = (id, text, cells) => cells.some((x) => x !== null) && rows.push({ id, label: text, cells: cells.map((x) => x ?? "") });
+  put("freq", "The solver does it", two.map((k) => share(d.freq[k])));
+  if (d.ev) put("ev", "Worth, in bb", two.map((k) => d.ev[k].toFixed(2).replace("-", "\u2212")));
+  const facts = [];
+  let what = "";
+  if (d.multi) {
+    const v = d.multi.node;
+    for (const k of two) {
+      const r = isAggro(d.acts[k]) ? replies(v, k) : null;
+      facts.push(r ? { fold: r.all, need: (d.acts[k].to - v.bets[v.p]) / (d.acts[k].to - v.bets[v.p] + v.pot) } : {});
+    }
+    if (d.toCall > 0 && d.multi.hand?.eq != null) facts.call = { need: price(d).need, equity: d.multi.hand.eq };
+  } else {
+    // reasons() works out the bet that matters most and the player's own, so it is asked once for each side.
+    for (const k of two) {
+      const { data } = await reasons(d, k).catch(() => ({ data: {} }));
+      const o = (data.options || []).find((x) => x.i === k) || (!d.street && isAggro(d.acts[k]) && data.raise) || null;
+      facts.push(o ? { fold: o.fold, need: o.need, called: o.equity } : {});
+      if (d.acts[k].t === "x" && data.checkBet) facts.at(-1).bets = data.checkBet.bets;
+      if (data.call) facts.call = data.call;
+      else if (!d.street && d.toCall > 0 && data.need !== undefined) facts.call = { need: data.need, equity: data.equity };
+      if (o?.what && !/^hard to name/.test(o.what) && !d.proxy && (!what || d.freq[k] > d.freq[i])) what = `${label(d, k)} is ${o.what}.`;
+    }
+  }
+  const only = (f, none) => {
+    const l = two.map((k, x) => f(facts[x], d.acts[k]));
+    return l.some((x) => x !== null && x !== undefined) ? l.map((x) => (x === null || x === undefined ? none : share(x))) : [null, null];
+  };
+  put("fold", d.multi ? "Everybody folds" : "They fold", only((f, a) => (isAggro(a) ? f.fold : null), "no bet"));
+  put("need", "Folds a pure bluff needs", only((f, a) => (isAggro(a) ? f.need : null), "no bet"));
+  if (!d.multi) put("called", "Your equity when called", only((f, a) => (isAggro(a) ? f.called : null), "no bet"));
+  put("bets", "They bet after it", only((f) => f.bets, "no check"));
+  if (facts.call && two.some((k) => d.acts[k].t === "c")) {
+    put("price", "Equity the call needs", only((_, a) => (a.t === "c" ? facts.call.need : null), "no call"));
+    put("have", "Equity you have", only((_, a) => (a.t === "c" ? facts.call.equity : null), "no call"));
+  }
+
+  const [hi, lo] = d.ev ? (d.ev[i] >= d.ev[j] ? [0, 1] : [1, 0]) : d.freq[i] >= d.freq[j] ? [0, 1] : [1, 0];
+  let verdict;
+  let close = false;
+  if (two.some((k) => doubtful(d, k))) {
+    close = true;
+    verdict = "The solver's own answer is in doubt here, so neither of the two is called right or wrong.";
+  } else if (!d.ev) {
+    close = Math.min(d.freq[i], d.freq[j]) >= 0.15;
+    verdict = close ? `The solver mixes the two, so neither is a mistake. What the difference is worth is not known here.` : `The solver prefers ${doing(d, two[hi])}: ${share(d.freq[two[hi]])} against ${share(d.freq[two[lo]])}. What the other one costs in bb is not known here.`;
+  } else {
+    const gap = d.ev[two[hi]] - d.ev[two[lo]];
+    close = tooClose(d, i, j);
+    if (close) verdict = `Too close to call: ${gap.toFixed(2)} bb apart, which is less than the solution can tell. Either is fine.`;
+    else {
+      verdict = `${cap(doing(d, two[hi]))} is worth ${gap.toFixed(2)} bb more than ${doing(d, two[lo])}${d.street ? `, ${pct(gap / d.pot, gap / d.pot < 0.1 ? 1 : 0)} of the pot` : ""}.`;
+      if (d.freq[two[lo]] > d.freq[two[hi]]) verdict += ` The solver still prefers ${doing(d, two[lo])}, so do not read much into the gap.`;
+      else if (d.freq[two[lo]] >= 0.15) verdict += ` The solver plays both, so the lesser one is no mistake.`;
+    }
+  }
+  // The two equity rows alone would make every such fold look like a mistake.
+  const reason = facts.call && two.some((k) => d.acts[k].t === "c") ? notAllWon(d) : "";
+  return { rows, verdict, close, what, names, reason };
+}
+
+/** How far the numbers can be trusted, for the player. */
+export const trustWords = (d) => [
+  d.proxy ? `The numbers belong to ${prettyAll(d.proxy)}, the nearest hand the solver gets here with.` : "",
+  d.multi ? roughOf(d) : d.street ? `Two players, a few bet sizes, equity without later betting.` : `From the preflop charts, which come from self-play${d.ev ? "; the values are estimates" : ""}.`,
+  d.multi ? "" : roughness(d),
+].filter(Boolean).join(" ");
+
+export async function choicesCard(a, ctx) {
+  const d = ctx.decision;
+  if (!d?.freq?.length || !d.acts || d.acts.length < 2) throw new Gone("There is no solved decision here to compare.");
+  const one = (t) => matchAct(t, d.acts, d.freq, d.pot);
+  let i = a.a ? one(a.a) : d.acts[ctx.chosen] ? ctx.chosen : mainOf(d);
+  let j = a.b ? one(a.b) : other(d, i);
+  if (!a.a && a.b && i === j) i = other(d, j);
+  if (i === j || j < 0) throw new Gone("Those are the same action here.");
+  const s = await sideBySide(d, i, j);
+  const mine = d.acts[ctx.chosen] ? ctx.chosen : -1;
+  const best = mainOf(d);
+  // A bet can be the main play though each single size is rarer than a check: then the sizes are counted together.
+  const all = d.acts.reduce((n, x, k) => n + (isAggro(x) ? d.freq[k] : 0), 0);
+  const tag = (k) => (k === mine ? "Your choice" : k !== best ? "The other choice" : d.freq[k] < Math.max(...d.freq) ? `All sizes together ${share(all)}` : "The solver's main play");
+  const trust = trustWords(d);
+  return {
+    say: `${s.names[0]} beside ${s.names[1]}. ${s.rows.map((r) => `${r.label}: ${r.cells[0] || "-"} and ${r.cells[1] || "-"}`).join("; ")}. ${s.verdict}${s.what ? " " + s.what : ""}${s.reason ? " " + s.reason : ""} ${trust}`,
+    el: frame("choices", { title: `${s.names[0]} or ${low(s.names[1])}`, sub: d.title || "This decision" },
+      h("p.tm-line", s.verdict),
+      h("table.tm-diff.tm-pick.num", h("thead", h("tr", h("td"), [i, j].map((k, x) => h("th", { scope: "col" }, h("b", s.names[x]), h("span", tag(k)))))),
+        h("tbody", s.rows.map((r) => h("tr", h("th", { scope: "row" }, r.label), r.cells.map((t) => h("td", { class: /^no /.test(t) ? "none" : "" }, t)))))),
+      s.what && h("p.tm-line", s.what),
+      s.reason && h("p.tm-line", s.reason),
+      h("p.tm-exact", trust)),
+  };
+}

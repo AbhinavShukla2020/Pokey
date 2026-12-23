@@ -37,6 +37,9 @@ function form(send, main, ...kids) {
   return h("form.stackv", { onsubmit, method: "post", style: { "max-width": "480px" } }, kids, err, h("div.wrap", btn, main.cancel && h("button.btn", { type: "button", onclick: main.cancel }, "Cancel")));
 }
 
+/** The next person must not find the last one's table or chat still open. */
+const afresh = () => store.status.stale && location.reload();
+
 function signedOut(view) {
   const info = store.server.info;
   const ended = store.status.state === "signed-out" && store.status.user;
@@ -53,6 +56,7 @@ function signedOut(view) {
     const keep = h("input", { type: "checkbox", name: "adopt", checked: true, style: { width: "20px", "min-height": "20px", flex: "none" } });
     fill(body, form(async (v) => {
       await store.signIn(how, { email: v.email, password: v.password || v.next, ...(v.invite && { invite: v.invite }) }, { adopt: !some || !!v.adopt });
+      afresh();
       toast(join ? "Account created" : "Signed in");
     }, join ? { text: "Create account", busy: "Creating" } : { text: "Sign in", busy: "Signing in" },
     email(ended ? ended.email : undefined),
@@ -109,7 +113,7 @@ function leaving(view) {
   const go = async (force) => {
     try {
       const r = await store.signOut({ force });
-      if (r.ok) return toast("Signed out");
+      if (r.ok) return afresh(), toast("Signed out");
       fill(box,
         r.only && h("p", "This removes the history on this device. What reached your account comes back when you sign in to it again. If the server has lost that account, this copy is the only one."),
         r.left > 0 && h("p", `${s(r.left, "change")} ${r.left === 1 ? "has" : "have"} not reached your account. If you sign out now, ${r.left === 1 ? "it is" : "they are"} deleted from this device and lost.`),
@@ -140,6 +144,7 @@ const PAGES = {
     h("p", "This deletes your account and all of its hands, cards, chats and reports from the server and this device. It cannot be undone."),
     form(async (v) => {
       await store.deleteAccount(v.password);
+      afresh();
       toast("Account deleted");
     }, { text: "Delete for good", busy: "Deleting", danger: true, cancel: () => view.open(null) }, oldPassword()),
   ],
@@ -156,10 +161,14 @@ function elsewhere() {
   }
   if (state === "starting") return [title, h("p.soft", "Looking for the server.")];
   if (user) return [h("h2", "Your account"), h("p", `Offline, signed in as ${user.email || "you"}. New hands are kept on this device and sync when the server can be reached.`)];
+  if (window.pokeyApp && server !== "unreachable") return [title, h("p", "Your hands, reviews and chats are kept in this app on your phone, and your phone's backup includes them. Deleting the app deletes them, so save a copy first.")];
   return [title, h("p", server === "unreachable"
     ? "The server cannot be reached right now, so your history is kept in this browser. You can create an account or sign in once it is back."
     : "This copy of the app runs without a server, so your history is kept in this browser only. Clearing the browser's data deletes it.")];
 }
+
+/** In the iPhone app (ios/), the way to its own settings: saving and adding copies, the tutor's key, the server. */
+const phone = () => window.pokeyApp && h("div", h("button.btn", { type: "button", onclick: () => window.pokeyApp.open() }, "Phone settings"), h("p.soft", h("small", "Save or add a copy of your history, give the tutor a Claude key, or use your own server.")));
 
 /** An element that keeps itself up to date for as long as it is on the page. */
 export function accountPanel() {
@@ -185,7 +194,7 @@ export function accountPanel() {
     shown = key;
     view.update = null;
     if (mode === "in") view.tried = true;
-    fill(root, mode === "elsewhere" ? elsewhere() : page ? PAGES[page](view) : mode === "in" ? account(view) : signedOut(view));
+    fill(root, mode === "elsewhere" ? elsewhere() : page ? PAGES[page](view) : mode === "in" ? account(view) : signedOut(view), phone());
   }
   const stop = store.watch(draw);
   draw();

@@ -384,23 +384,17 @@ impl Play for Solved {
 }
 
 /// The fast solver's play: average strategy on its first street, then what it has learned for later ones.
-pub struct Fast {
+pub struct Fast<'a> {
     first: HashMap<usize, Vec<f64>>,
-    /// By node and river.
-    later: HashMap<(usize, usize), Vec<f32>>,
+    m: &'a Multi,
+    bk: &'a Buckets,
 }
 
-impl Fast {
-    pub fn new(x: &Exact, m: &Multi, bk: &Buckets) -> Fast {
-        let mut f = Fast { first: HashMap::new(), later: HashMap::new() };
-        for (id, n) in x.nodes.iter().enumerate() {
+impl Fast<'_> {
+    pub fn new<'a>(x: &Exact, m: &'a Multi, bk: &'a Buckets) -> Fast<'a> {
+        let mut first = HashMap::new();
+        for (id, n) in x.nodes.iter().enumerate().filter(|x| !x.1.later) {
             let Kind::Act { player, acts, .. } = &n.kind else { continue };
-            if n.later {
-                for (k, r) in x.runs.iter().enumerate() {
-                    f.later.insert((id, k), m.later_play(bk, &n.state, &[r.card.unwrap()]));
-                }
-                continue;
-            }
             assert_eq!(&m.at(&n.path).acts, acts, "trees differ");
             let h = &x.hands[*player];
             let mut v = vec![0.0; acts.len() * h.w.len()];
@@ -409,9 +403,9 @@ impl Fast {
                 let sum: f64 = s.iter().map(|&x| x as f64).sum();
                 s.iter().enumerate().for_each(|(a, &y)| v[a * h.w.len() + i] = y as f64 / sum);
             }
-            f.first.insert(id, v);
+            first.insert(id, v);
         }
-        f
+        Fast { first, m, bk }
     }
 
     /// Strategies on the first street, to hold them fixed in [`Exact::solve`].
@@ -420,16 +414,13 @@ impl Fast {
     }
 }
 
-impl Play for Fast {
+impl Play for Fast<'_> {
     fn play(&self, x: &Exact, id: usize, run: usize, out: &mut [f64]) {
         if let Some(f) = self.first.get(&id) {
-            out.copy_from_slice(f);
-            return;
+            return out.copy_from_slice(f);
         }
-        let Kind::Act { player, acts, .. } = &x.nodes[id].kind else { panic!() };
-        let w = x.hands[*player].w.len();
-        let t = &self.later[&(id, run)];
-        assert_eq!(t.len(), acts.len() * w, "hands differ");
-        out.iter_mut().zip(t).for_each(|(o, &x)| *o = x as f64);
+        let t = self.m.later_play(self.bk, &x.nodes[id].state, &[x.runs[run].card.unwrap()]);
+        assert_eq!(t.len(), out.len(), "hands differ");
+        out.iter_mut().zip(t).for_each(|(o, x)| *o = x as f64);
     }
 }

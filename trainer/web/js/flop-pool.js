@@ -14,6 +14,7 @@ import { sum } from "./util.js";
 import { CLASS, COMBOS, combo, name, parse } from "./cards.js";
 import { SEATS, isAggro } from "./model.js";
 import { preflop } from "./engine.js";
+import { blindThreeBet } from "./seats.js";
 import { Tree, openFlop } from "./tree.js";
 
 const MOST = 48; // flops kept on the device
@@ -35,19 +36,8 @@ const LINES = [
   ["sb-btn3", "f f f R R f c", 0.7], ["bb-btn3", "f f f R f R c", 0.6], ["bb-sb3", "f f f f R R c", 0.45], ["sb-co3", "f f R f R f c", 0.35], ["bb-co3", "f f R f f R c", 0.3],
   ["co-btn4", "f f R R f f R c", 0.12],
 ];
-/** Does a line have a 3-bet from a blind? Those pots reach the flop with too many hands for the caller at the moment. */
-export function blindThreeBet(line) {
-  const out = new Set();
-  let s = 2;
-  let ups = 0;
-  for (const t of line) {
-    while (out.has(s)) s = (s + 1) % 6;
-    if (t === "f") out.add(s);
-    if (/^(r|a|R)/.test(t) && ++ups === 2) return s < 2;
-    s = (s + 1) % 6;
-  }
-  return false;
-}
+// Pots with a 3-bet from a blind (`wide`) may reach the flop with too many hands for the caller: loosely() in seats.js knows.
+export { blindThreeBet };
 /** Seats left after a line: [out of position, in position]. */
 function seatsOf(line) {
   const out = new Set();
@@ -65,15 +55,28 @@ export const MATCHUPS = LINES.map(([match, l, w]) => {
 });
 
 const sized = new Map();
-/** The line of a matchup with the raises the solver makes at this depth. Null when the pot cannot come about. */
-export function lineFor(m, depth = 100) {
-  const k = m.match + depth;
+/** The size of the open in a line, 0 where somebody limped or nobody raised. */
+export const openOf = (line) => {
+  const t = line.find((x) => x !== "f") || "";
+  return /^r[\d.]+$/.test(t) ? parseFloat(t.slice(1)) : 0;
+};
+/** Is it one of the big opens of live tables? The charts answer those by a chart of their own. */
+export const bigOpen = (line) => openOf(line) >= 3.6;
+/**
+ * The line of a matchup with the raises the solver makes at this depth, or with an open to `to`. Null when the pot cannot come about.
+ */
+export function lineFor(m, depth = 100, to = 0) {
+  const k = `${m.match}|${depth}|${to}`;
   if (!sized.has(k)) {
     const p = (async () => {
       const line = [];
       for (const t of m.plan) {
         if (t !== "R") {
           line.push(t);
+          continue;
+        }
+        if (to && !line.some((x) => x !== "f")) {
+          line.push("r" + to);
           continue;
         }
         const pf = await preflop([...line], optOf(depth));
@@ -135,7 +138,7 @@ export async function entryFor(line, depth, board) {
   const opener = pf.log.find((l) => isAggro(l.a))?.seat ?? seats[0];
   const who = opener === seats[1] ? [names[1], names[0]] : names;
   return {
-    id: idOf(line, depth, board), live: true, depth, match: line.join("-") + ":" + depth, who: who.join(" vs "), pot_type: POT[ups] || "5-bet pot",
+    id: idOf(line, depth, board), live: true, depth, match: line.join("-") + ":" + depth, who: who.join(" vs "), pot_type: POT[ups] || "5-bet pot", ...(bigOpen(line) && { note: `open to ${openOf(line)} bb` }),
     line: [...line], seats, board, pot: pf.pot, stack: Math.min(...seats.map((s) => pf.seats[s].stack)),
   };
 }
@@ -199,18 +202,28 @@ const db = () => (base ??= new Promise((res) => {
   try {
     const q = indexedDB.open("pokey-flops", 1);
     q.onupgradeneeded = () => (q.result.createObjectStore("heads", { keyPath: "key" }), q.result.createObjectStore("files"));
-    q.onsuccess = () => res(q.result);
+    q.onsuccess = () => {
+      q.result.onclose = () => (base = null);
+      res(q.result);
+    };
     q.onerror = q.onblocked = () => res(null);
   } catch {
     res(null); // a page that may not store anything keeps its flops in memory
   }
 }));
-async function act(mode, fn) {
+async function act(mode, fn, again = true) {
   const d = await db();
   if (!d) return null;
+  let t;
+  try {
+    t = d.transaction(["heads", "files"], mode);
+  } catch {
+    // An iPhone may cut the connection while the app is in the background. Open it once more.
+    base = null;
+    return again ? act(mode, fn, false) : null;
+  }
   return new Promise((res) => {
     try {
-      const t = d.transaction(["heads", "files"], mode);
       const q = fn(t.objectStore("heads"), t.objectStore("files"));
       t.oncomplete = () => res(q?.result ?? null);
       t.onerror = t.onabort = () => res(null);
@@ -230,7 +243,12 @@ async function printOf(e) {
 /** Resolves once the flops of earlier visits are known. */
 export const opened = (async () => {
   const heads = (await Promise.race([act("readonly", (h) => h.getAll()), new Promise((r) => setTimeout(r, 3000))])) || [];
-  for (const x of heads) have.set(x.key, x);
+  for (const x of heads) {
+    // New charts: what was solved with the old ranges is neither listed nor dealt. A chart that cannot be read now says nothing.
+    const now = await printOf(x.entry).catch(() => x.print);
+    if (now === x.print) have.set(x.key, x);
+    else act("readwrite", (h, f) => (h.delete(x.key), f.delete(x.key)));
+  }
 })().catch(() => {});
 
 /** Flops solved on this device, newest first. */
@@ -249,10 +267,12 @@ async function keep(entry, buf) {
   const key = baseKey(entry);
   const x = { key, entry, print: await printOf(entry), at: Date.now() };
   have.set(key, { ...x, buf }); // memory first, so it can be used even if the disk says no
-  await act("readwrite", (h, f) => (h.put(x), f.put(buf, key)));
+  // The answer is the key when it was written, and null when there was no room or no disk.
+  if (await act("readwrite", (h, f) => (h.put(x), f.put(buf, key)))) have.set(key, { ...have.get(key), filed: true });
   const old = [...have.values()].sort((a, b) => b.at - a.at).slice(MOST);
   for (const y of old) (have.delete(y.key), act("readwrite", (h, f) => (h.delete(y.key), f.delete(y.key))));
-  if (await db()) for (const y of [...have.values()].sort((a, b) => b.at - a.at).slice(6)) delete y.buf;
+  // Only what can be read back from the disk may leave the memory.
+  for (const y of [...have.values()].sort((a, b) => b.at - a.at).slice(6)) if (y.filed) delete y.buf;
 }
 
 /* ---------- opening and solving ---------- */

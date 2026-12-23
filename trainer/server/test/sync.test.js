@@ -51,6 +51,15 @@ test("a write with an old clock is still delivered", async (t) => {
   assert.deepEqual((await b.get("sync?since=" + now)).docs.map((d) => d.id), ["k2"]);
 });
 
+test("a document with something else than true under `gone` is not a deletion", async (t) => {
+  const { a, b } = await both(t);
+  const doc = { gone: { "l-short": 5 }, list: ["kept"], at: 7 };
+  await a.doc("meta", "other", doc);
+  // The tutor's memory of older devices gets the new name, so that devices like them do not delete it.
+  await a.doc("meta", "tutor-memory", doc);
+  assert.deepEqual((await b.get("sync?since=0")).docs.map((d) => d.doc), [doc, { list: ["kept"], at: 7, dropped: { "l-short": 5 } }]);
+});
+
 test("deletions travel and hold against older copies", async (t) => {
   const { a, b } = await both(t);
   await a.doc("cards", "k", { at: 1, big: "x".repeat(100) });

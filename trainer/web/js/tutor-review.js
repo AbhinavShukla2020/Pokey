@@ -6,7 +6,7 @@
 //   reviewImported({say, stop}) judges the imported hands first, then opens the same chat
 import { h, sum } from "./util.js";
 import * as store from "./store.js";
-import { GRADES, attempt, readAct } from "./model.js";
+import { GRADES, attempt, counts, readAct } from "./model.js";
 import { flatten } from "./leaks.js";
 import { review as patternOf } from "./coach-notes.js";
 import { topicOfDrill, topicOfSpot } from "./tutor-topics.js";
@@ -37,7 +37,7 @@ export function habit(list) {
 }
 /** Everything the chat needs. `drills`: ids that can be played. */
 export function lookBack(list, { drills = null } = {}) {
-  const ok = list.filter((a) => GRADES[a.g]);
+  const ok = list.filter((a) => GRADES[a.g] && counts(a.g));
   const worst = costliest(ok);
   const p = habit(ok);
   const known = ok.filter((a) => typeof a.l === "number");
@@ -54,7 +54,7 @@ export function reviewText(r, what = "run") {
   s.push(n === 1 ? "This is the one that cost the most:" : `These ${n === 2 ? "two" : "three"} cost the most${r.worst.some((a) => typeof a.l !== "number") ? " (for preflop hands only how often the solver does it is known, not the price)" : ""}:`);
   r.worst.forEach((_, i) => s.push(`[[moment n="${i + 1}"]]`));
   const p = r.pattern;
-  if (p) s.push(p.once ? `The costliest kind of slip was ${p.text}, but only once, which may be chance. ${p.fix}` : `**The pattern:** ${p.text}, in ${p.n} of ${p.of} such spots. ${p.fix}`);
+  if (p) s.push(p.once ? `The costliest kind of slip was ${p.text}, but only once, which may be chance. ${p.fix}` : `${p.n > 3 ? "**The pattern:**" : "**What went wrong most, though a few hands prove no habit:**"} ${p.text}, in ${p.n} of ${p.of} such spots. ${p.fix}`);
   if (r.drill) s.push(`[[drill id="${r.drill}"]]`);
   return s.join("\n\n");
 }
@@ -70,7 +70,7 @@ export function reviewFacts(r, what = "run") {
 /* ---------- the last run ---------- */
 
 export function lastRun() {
-  const s = store.all("sessions").filter((x) => Array.isArray(x.hands) && x.hands.length >= 5 && x.mode !== "quiz").sort((a, b) => (b.start || 0) - (a.start || 0))[0];
+  const s = store.all("sessions").filter((x) => Array.isArray(x.hands) && x.hands.length >= 5 && !["quiz", "play"].includes(x.mode)).sort((a, b) => (b.start || 0) - (a.start || 0))[0];
   if (!s) return null;
   const list = flatten([s]);
   const n = costliest(list).length;
@@ -92,7 +92,7 @@ export async function openReview(list, { title = "A look back", what = "run", ta
   if (!talk || !r.worst.length) return c;
   const { aiReady } = await import("./ai.js");
   if ((await aiReady()).ok && !c.live && c.turns.length === 1) c.send("Talk me through these.", {
-    effort: "low", lookups: false,
+    effort: "high", lookups: false,
     note: "[From the app: the player sees the decisions with the solver's answers and costs, the habit and a drill link above. In 100 to 140 words: say what the decisions have in common if they do, or that they do not; take the costliest one and give the reason the solver's action is better, using only the facts, with \"probably\" for a reason the facts do not show; end with one question the player can ask themselves at the table. No list of all the hands again, no headings, no markers.]",
   });
   return c;
@@ -126,7 +126,7 @@ const PLAYS = 3; // pots solved after the flop; each takes a while
  * ends the work. Gives {list, played, skipped}. Estimates for three or more players are never graded, so they stay out.
  */
 export async function judgeImported(hands, { say = () => {}, stopped = () => false, solve } = {}) {
-  const [{ judgePreflop, headsUp }, { preflop }] = await Promise.all([import("./hhparse.js"), import("./engine.js")]);
+  const [{ judgeFairly, headsUp }, { preflop, sizeDoubt }] = await Promise.all([import("./hhparse.js"), import("./engine.js")]);
   const list = [];
   let skipped = 0;
   const take = (d, i, x, extra) => list.push({ ...attempt(d, i, extra), t: (x.when || 0) + list.length });
@@ -135,7 +135,7 @@ export async function judgeImported(hands, { say = () => {}, stopped = () => fal
     if (n % 10 === 0) say(`Checking hand ${n + 1} of ${hands.length} before the flop`);
     for (const [i, a] of x.acts.entries()) {
       if (a.p !== x.hero || a.s !== 0) continue;
-      const v = await judgePreflop(x, i, preflop).catch(() => null);
+      const v = await judgeFairly(x, i, preflop, sizeDoubt).catch(() => null);
       if (v?.grade) take(v.decision, v.chosen, x, { src: "chart" });
       else skipped++;
     }
@@ -143,7 +143,8 @@ export async function judgeImported(hands, { say = () => {}, stopped = () => fal
   const pot = (x) => Math.max(0, ...x.acts.map((a) => a.to || 0)) + Math.abs(x.net || 0); // a stand-in for size: the largest bet and what changed hands
   const big = hands.filter((x) => x.board?.length >= 3 && x.acts.some((a) => a.p === x.hero && a.s > 0) && safe(() => headsUp(x))).sort((a, b) => pot(b) - pot(a)).slice(0, PLAYS);
   const { fromHistory } = await import("./hand.js");
-  const Solve = solve || (await import("./hand-solve.js")).HandSolve;
+  const { HandSolve, unsure } = await import("./hand-solve.js");
+  const Solve = solve || HandSolve;
   for (const [n, x] of big.entries()) {
     if (stopped()) break;
     const f = fromHistory(x);
@@ -151,7 +152,7 @@ export async function judgeImported(hands, { say = () => {}, stopped = () => fal
     const s = new Solve(f.hand, () => (stopped() ? s.stop() : say(`Solving big pot ${n + 1} of ${big.length} after the flop`)));
     say(`Solving big pot ${n + 1} of ${big.length} after the flop`);
     await s.run();
-    for (const y of s.spots) if (y.street && y.state === "done" && y.g && y.from !== "sampled") take(y.d, y.chosen, x, { src: y.from === "library" ? "library" : "live", x: y.exploit ?? null });
+    for (const y of s.spots) if (y.street && y.state === "done" && y.g && !unsure(y)) take(y.d, y.chosen, x, { src: y.from === "library" ? "library" : "live", x: y.exploit ?? null });
     else if (y.street) skipped++;
   }
   return { list, skipped };

@@ -34,14 +34,19 @@ export function fill(el, ...kids) {
   return add(el, kids);
 }
 
+/** In the app on a phone an answer is felt as well as seen: "right", "near" or "wrong". Nothing happens elsewhere. */
+export const feel = (how) => window.pokeyApp?.feel?.(how);
+export const felt = (score) => feel(score === 100 ? "right" : score < 50 ? "wrong" : "near");
+
 export const sum = (a) => a.reduce((x, y) => x + y, 0);
 export const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 export const pick = (a) => a[Math.floor(Math.random() * a.length)];
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 export const pct = (x, d = 0) => (x * 100).toFixed(d) + "%";
-/** Big blinds without needless zeros: 5.5, 12, 0.25 */
+/** Big blinds as said at a table: 5.5, 12, 1.8. One decimal, but quarters (2.25) and amounts below one (0.25) in full. */
 export const bb = (x) => {
-  const v = Math.abs(x) >= 20 ? Math.round(x * 10) / 10 : Math.round(x * 100) / 100;
+  const fine = Math.abs(x) < 1 || (Math.abs(x) < 20 && Math.abs(x * 4 - Math.round(x * 4)) < 1e-6);
+  const v = fine ? Math.round(x * 100) / 100 : Math.round(x * 10) / 10;
   return (Object.is(v, -0) ? 0 : v).toString();
 };
 export const signed = (x, d = 2) => (x > 0 ? "+" : x < 0 ? "\u2212" : "") + Math.abs(x).toFixed(d);
@@ -85,11 +90,12 @@ export function markdown(text) {
   let table = null;
   for (const raw of text.split("\n")) {
     const line = raw.trimEnd();
-    const li = line.match(/^\s*(?:[-*]|\d+[.)])\s+(.*)/);
+    const li = line.match(/^\s*(?:[-*]|(\d+)[.)])\s+(.*)/);
     if (li) {
-      const kind = /^\s*\d/.test(line) ? "ol" : "ul";
-      if (!list || list.localName !== kind) root.append((list = h(kind)));
-      list.append(inline(h("li"), li[1]));
+      const kind = li[1] ? "ol" : "ul";
+      // A list that was broken off by a gap or by points of its own goes on with the number that was written.
+      if (!list || list.localName !== kind) root.append((list = h(kind, li[1] > 1 && { start: li[1] })));
+      list.append(inline(h("li"), li[2]));
       continue;
     }
     list = null;

@@ -41,7 +41,7 @@ async function main() {
   await set("coach", "ask");
 
   // Today's session.
-  ok(/Today's session/.test(await p.textContent(".pr-day")) && /come up often/.test(await p.textContent(".pr-whys")), "the list opens with today's session and says why");
+  ok(/Today's session/.test(await p.textContent(".pr-day")) && /Common spots to begin with/.test(await p.textContent(".pr-whys")), "the list opens with today's session and says why");
   await shot("list");
   await p.click(".pr-day .btn.main");
   let asks = 0;
@@ -186,7 +186,14 @@ async function main() {
   // A drill of one's own, with stacks after the flop.
   await play({});
   await ready(".pr-day");
-  await p.click("text=Build a drill");
+  // The number of seats is one choice, however many buttons it is made of, and so is what Endless deals.
+  ok((await p.locator(".practice button:visible:not(.pr-seatrow button, .pr-endless .seg button)").count()) <= 5, "the list opens with a handful of choices");
+  await p.click("text=More ways to practise");
+  await p.fill(".pr-find input", "bluff");
+  ok((await p.locator(".pr-line").count()) > 1 && (await p.locator(".pr-line", { hasText: "River bluff-catching" }).count()) === 1, "search finds drills in every subject");
+  await p.fill(".pr-find input", "");
+  await p.click(".pr-goals >> text=Your own drills");
+  await p.click(".pr-found >> text=Build a drill");
   await p.fill(".pr-form input[maxlength]", "Short pots");
   await p.click(".pr-form .seg >> text=\"Flop\"");
   const chip = (t) => p.click(`.pr-form .chip-btn >> text="${t}"`);
@@ -199,11 +206,12 @@ async function main() {
   ok((await p.textContent(".pr-loose")) === "", "which goes away");
   await p.click("text=Save and play");
   await ready(".pr-dock .act", 20000);
-  ok(await p.$("text=still being solved"), "while its first flop is being solved, a decision before the flop is dealt");
+  // On a quick computer the flop can be ready at once: then it is dealt.
+  ok((await p.$("text=still being solved")) || (await p.locator(".board .deal").count()) >= 3, "while its first flop is being solved, a decision before the flop is dealt");
   await shot("lead-up");
   await play({});
   await ready(".pr-day");
-  ok(await p.$("text=Short pots"), "the drill is kept");
+  ok(await p.$(".pr-line >> text=Short pots"), "the drill is kept, and the subject is still open");
   for (const w of [360, 390, 1280]) {
     await p.setViewportSize({ width: w, height: 800 });
     ok(await wide(), `${w} px: no sideways scroll`);

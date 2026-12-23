@@ -17,6 +17,7 @@ mod eval {
 pub mod fast {
     include!(concat!(env!("OUT_DIR"), "/fast.rs"));
 }
+pub mod judge;
 pub mod showdown;
 pub mod tree;
 pub use tree::*;

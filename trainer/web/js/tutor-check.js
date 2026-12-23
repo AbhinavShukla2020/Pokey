@@ -22,9 +22,9 @@ export function strayFigures(text, given) {
 const CLAIMS = [
   ["nut flush draw", (r) => r.draws.some((d) => d.text === "nut flush draw")], ["backdoor flush draw", (r) => r.draws.some((d) => d.k === "backdoor")], ["flush draw", (r) => r.draws.some((d) => d.k === "flush draw")],
   ["open-ended", (r) => r.draws.some((d) => /open-ended/.test(d.text))], ["straight draw", (r) => r.draws.some((d) => d.k === "straight draw" || d.k === "gutshot")], ["gutshot", (r) => r.draws.some((d) => d.k === "gutshot" || /double gutshot/.test(d.text))],
-  ["full house", (r) => r.cat === "full house"], ["two pair", (r) => r.cat === "two pair" || (r.cat === "full house")], ["top pair", (r) => r.cat === "top pair"],
+  ["full house", (r) => r.cat === "full house"], ["two pair", (r) => r.cat === "two pair" || r.cat === "full house" || /^two pair/.test(r.text)], ["top pair", (r) => r.cat === "top pair"],
   ["second pair", (r) => r.cat === "second pair"], ["middle pair", (r) => r.cat === "second pair"], ["bottom pair", (r) => /bottom pair/.test(r.text)], ["overpair", (r) => r.cat === "overpair"], ["underpair", (r) => r.cat === "underpair" || /under the top card/.test(r.text)],
-  ["overcards", (r) => r.cat === "two overcards" || r.cat === "ace high" || r.cat === "no pair"], ["ace high", (r) => r.cat === "ace high"], ["ace-high", (r) => r.cat === "ace high"],
+  ["overcards", (r, board) => board.length < 5 && (r.cat === "two overcards" || r.cat === "ace high" || r.cat === "no pair")], ["ace high", (r) => r.cat === "ace high"], ["ace-high", (r) => r.cat === "ace high"],
   ["trips", (r) => r.cat === "trips" || r.cat === "set"], ["a set", (r) => r.cat === "set"], ["a straight", (r) => r.cat === "straight"], ["a flush", (r) => r.cat === "flush"], ["the nuts", (r) => r.group >= 8],
 ];
 // Only a plain statement about the player's own hand counts, not "you have more sets" or "if you have a flush".
@@ -43,7 +43,7 @@ export function misread(text, hole, board) {
     for (const [w, ok] of CLAIMS) {
       if (!rest.includes(w)) continue;
       rest = rest.replaceAll(w, "");
-      if (!ok(r)) bad.push(w);
+      if (!ok(r, board)) bad.push(w);
     }
   }
   return [...new Set(bad)];
@@ -61,6 +61,60 @@ export function strayTexture(text, board) {
   if (!board || board.length !== 3) return [];
   const t = texture(board);
   return ["monotone", "paired", "rainbow", "two-tone"].filter((w) => new RegExp(`\\b(?:this|the) ${w} (?:board|flop)|\\b(?:board|flop) is ${w}\\b`, "i").test(text) && !t.includes(w));
+}
+
+/* ---------- checks on every answer in a talk ---------- */
+
+const SIZES = [25, 30, 33, 40, 50, 60, 66, 67, 70, 75, 80, 100, 120, 125, 130, 150, 200];
+/** Sums everybody may do in their head: what a bet of a usual size asks of a caller, a bluff and a defender. */
+const SUMS = SIZES.flatMap((s) => { const b = s / 100; return [b / (1 + 2 * b), b / (1 + b), 1 / (1 + b)].map((x) => x * 100); });
+const PRICE = /\b(needs?|needed|price|odds|break(?:s|ing)? even|defend\w*|one in|enough)\b/i;
+/** A sentence that supposes something, or names a round number as an example, claims nothing about the solution. */
+const SUPPOSE = /\b(if|say|suppose|imagine|for example|e\.g|rule of thumb|as a rule|in general|estimat\w*|my guess|I would|hypothetical\w*)\b/i;
+const NEAR = /\b(about|around|roughly|nearly|almost|close to|just (?:over|under)|over|under|more than|less than|at least|up to)\s+$/i;
+/** Amounts that are a size or a stack, not a finding: "bet 33%", "a 75% pot bet", "100 bb deep". */
+const SIZE = [/(?:\b(?:bet(?:s|ting)?|barrel(?:s|ing)?|siz(?:e|es|ing)|rais(?:e|es|ing)(?: to)?|open(?:s|ing)?(?: to)?|lead(?:s|ing)?)\s+(?:of\s+|about\s+|around\s+|for\s+)?)$/i, /^\s*(?:-?\s?(?:of (?:the )?)?pot\b|bets?\b|siz|raise|open|deep|stacks?\b|effective|behind)/i];
+
+/**
+ * `given`: the facts and what else is in the chat; `looked`: what lookups gave back.
+ * What the app cannot stand behind in an answer: {loose: ["43%"], misread: "second pair, ..."}; both left out when there is
+ * nothing. Meant to be quiet when in doubt, since a false alarm teaches the player to ignore it: sizes, supposed cases,
+ * simple pot odds, what is left of 100% and rounding are all let through.
+ */
+export function doubts(text, { given = [], looked = [], hole, board } = {}) {
+  const lists = [].concat(given).filter((t) => typeof t === "string" && t);
+  const words = split(text).filter((x) => x.text !== undefined).map((x) => x.text).join("\n");
+  const bare = (t) => t.replace(/\b(raises? to|bets|all-in|EV|pot is|worth) (-?\d+(?:\.\d+)?)(?![\d.]*\s?(?:%|bb))/gi, "$1 $2 bb");
+  const known = { "%": [0, 50, 100], bb: [] };
+  const made = { "%": [], bb: [] }; // worked out from two of them
+  for (const l of lists.flatMap((t) => t.split("\n"))) {
+    const f = figures(bare(l));
+    const sized = new Set(figures((l.match(/\b(?:bets?|raises?) \d+(?:\.\d+)?%/gi) || []).join(" ")).map((x) => x.x)); // a size is no share to add up
+    for (const u of ["%", "bb"]) {
+      const xs = [...new Set(f.filter((x) => x.unit === u).map((x) => x.x))];
+      known[u].push(...xs);
+      const ys = xs.filter((x) => u === "bb" || !sized.has(x));
+      if (u === "%") known[u].push(...ys.map((x) => 100 - x));
+      // Two numbers of one line may be added or set against each other: both bet sizes together, the gap between two EVs.
+      if (ys.length < 14) for (const a of ys) for (const b of ys) if (a > b) made[u].push(a - b, a + b);
+    }
+  }
+  // What a lookup gives back often leaves the unit out ("ev": 0.73).
+  for (const t of looked) for (const m of String(t).matchAll(/\d+(?:\.\d+)?/g)) known["%"].push(+m[0]), known.bb.push(+m[0]);
+  const loose = [];
+  for (const line of words.split(/(?<=[.!?])\s+|\n+/)) {
+    if (SUPPOSE.test(line)) continue;
+    for (const f of figures(line)) {
+      const at = line.indexOf(f.say);
+      const [front, back] = at < 0 ? ["", ""] : [line.slice(0, at), line.slice(at + f.say.length)];
+      if (SIZE[0].test(front) || SIZE[1].test(back)) continue;
+      const slack = (NEAR.test(front) ? (f.unit === "%" ? 5 : Math.max(0.5, f.x * 0.1)) : 0) + 0.5 * 10 ** -f.places + 1e-9;
+      if (f.unit === "%" && PRICE.test(line) && SUMS.some((k) => Math.abs(k - f.x) <= slack)) continue;
+      if (!known[f.unit].some((k) => Math.abs(k - f.x) <= slack) && !made[f.unit].some((k) => Math.abs(k - f.x) <= slack + (f.unit === "%" ? 0.49 : 0))) loose.push(f.say);
+    }
+  }
+  const wrong = misread(words, hole, board);
+  return { ...(loose.length && { loose: [...new Set(loose)] }), ...(wrong.length && { misread: read(hole, board).label }) };
 }
 
 /** Style and honesty that can be read off the words. `right`: the solver plays the player's choice too, or it is close. */

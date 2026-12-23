@@ -4,6 +4,14 @@ import assert from "node:assert/strict";
 import { install, stopWorkers } from "../core/shim.mjs";
 
 install();
+/** A disk that opens and lists what it has, but is too full to write to. */
+const later = (o, k) => (setTimeout(() => o[k]?.()), o);
+globalThis.indexedDB = {
+  open: () => later({ result: { transaction: (_, mode) => {
+    const t = { objectStore: () => ({ getAll: () => ({ result: [] }), get: () => ({ result: undefined }), put() {}, delete() {} }) };
+    return later(t, mode === "readwrite" ? "onabort" : "oncomplete");
+  } } }, "onsuccess"),
+};
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 const P = await import("../../web/js/flop-pool.js");
 const D = await import("../../web/js/drills.js");
@@ -99,7 +107,11 @@ test("a flop solved here deals decisions, is replayed and played on", { timeout:
   hand.stop();
   assert.equal(new Set([...state.board, ...state.villain, ...d.hero.cards]).size, state.board.length + 4);
   if (state.over === "showdown") assert.equal(state.board.length, 5);
-  assert.ok(Math.abs(state.net) <= 101);
+  assert.ok(state.net >= -100 && state.net <= 101.5); // both blinds folded and are there to be won
+  // The house takes its share, as it does in the solver: 5% of the pot, at most 4 bb.
+  assert.ok(Math.abs(state.rake - Math.min(4, state.pot * 0.05)) < 1e-9 && state.rake > 0);
+  if (state.won === 0) assert.ok(state.net < 0);
+  if (state.won === 0.5) assert.ok(state.net < 1.5, "a split pot does not give back the rake");
 });
 
 test("specs after the flop: any two seats, boards and stacks, and what is not there", () => {
@@ -108,4 +120,24 @@ test("specs after the flop: any two seats, boards and stacks, and what is not th
   assert.equal(ok({ stacks: [100] }).spec.stacks, undefined);
   assert.match(ok({ stacks: [10] }).error, /between 20 and 200/);
   assert.match(ok({ hero: ["SB"], villain: ["UTG"], pot: ["limped"] }).error, /no pot like that/);
+});
+
+test("flops solved in one visit stay when the device refuses to store them", async () => {
+  const [lib] = await T.libraryIndex();
+  const solved = await T.openFlop(lib.id);
+  await solved.node([]);
+  // Every pot gets the answer of the stored flop at once: what counts here is what is kept of it.
+  const quickly = async (tree) => {
+    solved.stored?.forEach((v, k) => tree.stored?.set(k, v));
+    await solved.node([]);
+    solved.cache.forEach((v, k) => tree.cache.set(k, v));
+    return { exploit: 0.004, acts: [], mix: [], ev: 0 };
+  };
+  const depths = [101, 102, 103, 104, 105, 106, 107, 108];
+  const made = [];
+  for (const depth of depths) {
+    const e = { ...(await P.flopOf(P.recolour(lib).id)), depth, id: `f:${lib.line.join("-")}:${depth}:${lib.board}`, board: lib.board, live: true };
+    made.push(await P.solveFlop(e, quickly));
+  }
+  for (const e of made) await P.openBook(e);
 });

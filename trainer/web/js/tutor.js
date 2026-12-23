@@ -3,7 +3,7 @@
 //   openTutor(ctx)          opens the panel. The same hand opens the same chat again.
 //   tutorButton(ctx, label) a button that does so
 //   explainInline(ctx)      a short explanation written in place, with a way to carry on in the chat
-//   ctx: {kind: "decision", decision, chosen} or {kind: "topic", title, facts: [string], opener, place}
+//   ctx: {kind: "decision", decision, chosen, sm: 1 when the answer had no size} or {kind: "topic", title, facts: [string], opener, place}
 //        place: the spot a topic is about, so pictures can show it: {line, stack, players} before the flop,
 //        {flop, steps} for a stored flop, and {tree, steps, names, title} for one solved here (that is not stored)
 //
@@ -12,15 +12,18 @@ import { h, fill, toast, uid, ago } from "./util.js";
 import { className, classOf } from "./cards.js";
 import { cardRow } from "./table.js";
 import { attempt } from "./model.js";
+import { plays } from "./setup.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { aiReady, ask } from "./ai.js";
 import { noteLines } from "./coach-notes.js";
 import { RULES, decisionFacts, gather, holeCards, suggestions, toolSay, toolsFor } from "./tutor-facts.js";
-import { plainText } from "./tutor-marks.js";
+import { FOLLOW_HELP, followUps, plainText } from "./tutor-marks.js";
+import { doubts } from "./tutor-check.js";
 import { checkTool, helpFor, render, shownNote, tidy } from "./tutor-show.js";
 import { cameBack } from "./tutor-cards.js";
 import * as more from "./tutor-more.js";
+import { playerTools } from "./tutor-tools.js";
 
 const SEND = "M12 20V5M6 11l6-6 6 6";
 const CLOSE = "M6 6l12 12M18 6L6 18";
@@ -68,7 +71,8 @@ export async function drillTool(onSpec) {
       if (!v?.ok) throw new Error(`That drill does not work: ${v?.error || "it does not follow the format"} Correct it and call create_drill again.`);
       shown++;
       onSpec(v.spec || raw);
-      return { shown: true, name: (v.spec || raw).name, note: "The player sees a card with Start and Save. It has not started." };
+      const says = m.sureSays?.(m.sureOf(v.spec || raw)) || "";
+      return { shown: true, name: (v.spec || raw).name, note: `The player sees a card with Start and Save. It has not started.${says && ` The card also says, because Practice is set to Most reliable: "${says}" The player can still have all of it dealt.`}` };
     },
   };
 }
@@ -90,10 +94,16 @@ export function drillCard(spec, by = "tutor", onStart) {
       toast("Saved to your drills");
     },
   }, saved ? "Saved" : "Save");
+  const sure = h("p.soft", { hidden: true });
+  drillsReady().then((m) => {
+    const v = m?.validateSpec(spec);
+    const says = v?.ok && m.sureSays?.(m.sureOf(v.spec || spec));
+    if (says) fill(sure, h("small", says)), (sure.hidden = false);
+  });
   return h("div.drillcard",
     h("h4", String(spec.name || "Practice drill")),
     spec.blurb && h("p", String(spec.blurb)),
-    bits.length > 0 && h("p.soft", h("small", bits.join(", ").replace(/^./, (c) => c.toUpperCase()))),
+    bits.length > 0 && h("p.soft", h("small", bits.join(", ").replace(/^./, (c) => c.toUpperCase()))), sure,
     h("div.wrap", h("button.btn.small.main", {
       type: "button",
       async onclick() {
@@ -122,6 +132,7 @@ export class Chat {
     this.ready = null;
     this.quiet = false;
     this.place = ctx.place || saved?.place || null;
+    this.table = saved?.table || (saved?.turns ? 6 : settings().seats || 6); // a chat keeps the table its lines were written for
     if (ctx.kind === "topic") {
       this.title ||= ctx.title || "Poker question";
       this.facts ||= (ctx.facts || []).map(String);
@@ -129,7 +140,7 @@ export class Chat {
       const d = ctx.decision;
       const cs = holeCards(d);
       this.title ||= [cs && className(classOf(...cs)), d.title].filter(Boolean).join(", ") || "A hand";
-      if (!this.attempt && cs && d.acts[ctx.chosen]) this.attempt = attempt(d, ctx.chosen);
+      if (!this.attempt && cs && d.acts[ctx.chosen]) this.attempt = attempt(d, ctx.chosen, ctx.sm ? { sm: 1 } : {});
     }
   }
 
@@ -137,7 +148,7 @@ export class Chat {
   prepare() {
     return (this.ready ??= (async () => {
       const d = this.ctx.decision;
-      if (d && !this.facts) this.facts = decisionFacts(d, this.ctx.chosen, await limit(gather(d, this.ctx.chosen), 12000, []));
+      if (d && !this.facts) this.facts = decisionFacts(d, this.ctx.chosen, await limit(gather(d, this.ctx.chosen), 12000, []), { simple: this.ctx.sm });
       else if (!d && this.attempt) await limit(this.rebuild(), 8000, null);
       this.facts ||= [];
       this.tell();
@@ -146,13 +157,29 @@ export class Chat {
 
   /** Get the hand of a stored chat back from the solver. A turn or river may take longer than an answer can wait. */
   rebuild() {
-    return (this.back ??= drillsReady().then((m) => m?.replay?.(this.attempt)).then((d) => {
-      if (d?.acts && !this.ctx.decision) this.ctx = { kind: "decision", decision: d, chosen: this.attempt.a };
+    return (this.back ??= drillsReady().then((m) => m && m.replay(this.attempt).then((d) => m.withAnswer(d, this.attempt))).then((d) => {
+      if (d?.acts && !this.ctx.decision) this.ctx = { kind: "decision", decision: d, chosen: d.did ?? this.attempt.a, ...(this.attempt.sm && { sm: 1 }) };
     }).catch(() => {}));
   }
   /** What came of the markers in one answer: {marker: {say, ...}} */
   shownIn(i) {
     return (this.turns[i] || (i === this.turns.length ? this.live : null))?.shown;
+  }
+  /** The decision one answer is about when it is not the chat's own hand: a quiz question or a step of a hand. */
+  async aboutIn(i) {
+    const a = (this.turns[i] || (i === this.turns.length ? this.live : null))?.about;
+    if (!a?.k) return null;
+    const key = `${a.k} ${a.c} ${a.a}`;
+    const m = (this.abouts ??= new Map());
+    if (!m.has(key)) m.set(key, drillsReady().then((x) => x && x.replay(a).then((d) => x.withAnswer(d, a))).then((d) => (d?.acts ? { decision: d, chosen: d.did ?? a.a } : null)).catch(() => null));
+    return m.get(key);
+  }
+  /** Remember a decision that is at hand, so that nothing has to be solved again. Gives back what is stored with the turn. */
+  about(at) {
+    if (!at?.record) return null;
+    const a = at.record;
+    if (at.decision) (this.abouts ??= new Map()).set(`${a.k} ${a.c} ${a.a}`, Promise.resolve({ decision: at.decision, chosen: at.chosen }));
+    return a;
   }
   noteShown(i, src, x) {
     const t = this.turns[i] || (i === this.turns.length ? this.live : null);
@@ -171,46 +198,83 @@ export class Chat {
   tell() {
     this.watchers.forEach((f) => f());
   }
+  /** The player deleted it: what is still on its way must not bring it back. */
+  forget() {
+    this.gone = true;
+    clearTimeout(this.later);
+    this.stop();
+  }
   save() {
+    if (this.gone) return;
     // An explanation under a result is kept only once the player carries on from it.
     if (this.quiet || !this.turns.some((t) => t.role === "assistant")) return;
     store.put("chats", this.id, {
-      title: this.title, facts: this.facts || [], turns: this.turns, ...this.extra?.(), ...(this.attempt && { attempt: this.attempt }),
-      ...((this.place?.line || this.place?.flop) && { place: (({ line, stack, players, flop, steps }) => ({ ...(line ? { line, stack, players } : { flop, steps }) }))(this.place) }),
+      title: this.title, table: this.table, facts: this.facts || [], turns: this.turns.map(({ note, ...t }) => t), ...this.extra?.(), ...(this.attempt && { attempt: this.attempt }),
+      ...((this.place?.line || this.place?.flop) && { place: (({ line, stack, players, flop, steps, k }) => ({ ...(k !== undefined && { k }), ...(line ? { line, stack, players } : { flop, steps }) }))(this.place) }),
     });
   }
 
+  /** What is known about the player, as it was when the talk began. It changes with every answer, and a changed first message is read and paid for afresh. */
+  lasting() {
+    return (this.known ??= [...noteLines(), ...more.lines(this)]);
+  }
+  /** Everything Claude may look up in this chat. `index`: the turn being written. */
+  toolList(drill, index = this.turns.length, at = null) {
+    const own = at?.decision ? { kind: "decision", decision: at.decision, chosen: at.chosen } : { ...this.ctx, place: this.place };
+    return [...toolsFor(own, { seats: this.table }), ...(this.tools?.() || []), ...playerTools(this), checkTool(this, index), drill].filter(Boolean);
+  }
+
   messages(drill, note) {
-    const head = `${RULES(settings().stakes)}\n\n${this.help || ""}${drillHelp(drill)}\n\n${FIRST}\n\nFacts about ${this.ctx.kind === "topic" ? `the topic "${this.title}"` : "the hand"}:\n${[...this.facts, ...(this.more?.() || []), ...noteLines(), ...more.lines(this)].map((f) => "- " + f).join("\n") || "- None given."}`;
-    const out = [{ role: "user", content: head }];
+    const head = `${RULES(plays())}\n\n${this.help || ""}${drillHelp(drill)}\n\n${FOLLOW_HELP}\n\n${FIRST}\n\nFacts about ${this.ctx.kind === "topic" ? `the topic "${this.title}"` : "the hand"}:\n${[...this.facts, ...(this.more?.() || []), ...this.lasting()].map((f) => "- " + f).join("\n") || "- None given."}`;
+    const rules = RULES(plays()).length;
+    const out = [{ role: "user", content: head, fixed: rules }]; // the part before `fixed` is the same in every chat
     let cards = null;
     let shown = "";
     for (const t of this.turns) {
       if (t.off) continue;
       let content = t.text;
       if (t.role === "user" && cards) content = `[From the app: the drills on screen are ${cards}]\n\n${content}`;
+      if (t.role === "user" && t.aside) content = `[From the app: ${t.aside}]\n\n${content}`;
       if (t.role === "user" && shown) content = `${shown}\n\n${content}`;
       shown = t.role === "assistant" ? [shown, shownNote(t)].filter(Boolean).join("\n") : "";
       cards = t.role === "assistant" && t.drills?.length ? JSON.stringify(t.drills) : t.role === "user" ? null : cards;
+      if (t.role === "assistant" && t.next?.length) content += `\n\nFollow-ups: ${t.next.join(" | ")}`; // as it was written, so that the habit stays
+      if (t.role === "assistant" && t.loose?.length) shown += `${shown ? "\n" : ""}[From the app: it did not find these figures of your last answer in the facts or lookups: ${t.loose.join(", ")}. The player was told so. Do not repeat them as facts.]`;
       out.push({ role: t.role, content: t.role === "user" ? "The player asks: " + content : content });
+      // What the app added stays where it was: a talk that only grows can be read from the cache.
+      if (t.role === "user" && t.note) out.push({ role: "user", content: t.note });
     }
-    if (note) out.push({ role: "user", content: note });
+    if (note && note !== this.turns.at(-1)?.note) out.push({ role: "user", content: note });
     return out;
   }
 
   /** Ask a question. `note` adds an instruction the player does not see. */
-  async send(text, { note, effort = "medium", lookups = true, lead } = {}) {
+  async send(text, { note, effort = "high", lookups = true, lead, app } = {}) {
     if (this.live || !text.trim()) return;
-    this.turns.push({ role: "user", text: text.trim().slice(0, 4000), ...(lead && { lead: true }) }); // lead: asked by the app
+    this.gone = false; // asking on makes it a chat again
+    if (!app) this.upTo = null, this.fresh = true; // a new question of the player's brings the view along; the app speaking up about a card (app) does not
+    this.turns.push({ role: "user", text: text.trim().slice(0, 4000), ...(lead && { lead: true }), ...(this.aside && { aside: this.aside }) }); // lead: asked by the app; aside: what happened on the page since
+    this.aside = null;
     const own = !note && more.reply(this.turns.at(-1).text, this);
     if (own) {
       this.error = null;
       this.quizOver = !!own.over;
-      this.turns.push({ role: "assistant", text: own.text, shown: {} });
+      const about = this.about(own.about);
+      this.turns.push({ role: "assistant", text: own.text, shown: own.shown || {}, ...(about && { about }) });
       this.save();
       return this.tell();
     }
     await this.answer({ note, effort, lookups });
+  }
+  /** Figures and claims in an answer that nothing the app knows supports: {loose, misread}, kept with the turn. */
+  check(text, looked, at) {
+    const d = at?.decision || this.ctx.decision;
+    const given = [...(this.facts || []), ...(this.more?.() || []), ...this.lasting(), ...looked];
+    for (const t of this.turns) {
+      if (t.role === "assistant" && t.loose) continue;
+      given.push(t.text, t.note || "", t.aside || "", ...Object.values(t.shown || {}).flatMap((x) => [x?.say, x?.tip, ...(Array.isArray(x?.lines) ? x.lines : [])]).filter((x) => typeof x === "string"));
+    }
+    return doubts(text, { given, looked, hole: d && holeCards(d), board: d?.board });
   }
   /** Answer the last question again, dropping what came of the first try. */
   retry() {
@@ -222,7 +286,7 @@ export class Chat {
     this.control?.abort();
   }
 
-  async answer({ note, effort = "medium", lookups = true }) {
+  async answer({ note, effort = "high", lookups = true }) {
     this.last = { note, effort, lookups };
     this.error = null;
     const control = (this.control = new AbortController());
@@ -230,19 +294,32 @@ export class Chat {
     this.tell();
     const question = this.turns.at(-1);
     const keep = (text, extra) => {
-      const t = tidy(this.clean ? this.clean(text) : text).trim();
+      const said = followUps(text);
+      const t = tidy(said.text).trim();
       // Markers that were only tried out are not on screen.
       for (const k of Object.keys(live.shown)) if (!t.replace(/\s+/g, " ").includes(k)) delete live.shown[k];
-      if (t || live.drills.length) this.turns.push({ role: "assistant", text: t || "Here is a drill for this.", shown: live.shown, ...(live.drills.length && { drills: live.drills }), ...extra });
+      if (t || live.drills.length) this.turns.push({ role: "assistant", text: t || "Here is a drill for this.", shown: live.shown, ...(live.drills.length && { drills: live.drills }), ...(said.next.length && { next: said.next.map(tidy) }), ...(live.about && { about: live.about }), ...this.check(t, looked, at), ...extra });
     };
+    const looked = []; // what lookups gave back
+    let at = null; // the quiz question or step of a hand this is about
     try {
       await Promise.race([this.prepare(), new Promise((r) => control.signal.addEventListener("abort", r, { once: true }))]);
+      if (!note && !control.signal.aborted) {
+        at = await limit(more.aside(this), 9000, null);
+        if (at?.note) note = at.note;
+        live.about = this.about(at);
+      }
+      if (note) question.note = note;
       const drill = lookups ? await drillTool((spec) => { live.drills.push(spec); this.tell(); }) : null;
-      const tools = lookups ? [...toolsFor(this.ctx), ...(this.tools?.() || []), checkTool(this, this.turns.length), drill].filter(Boolean) : [];
-      this.help = await limit(helpFor(this.ctx, this.place), 5000, "");
+      const tools = (lookups ? this.toolList(drill, this.turns.length, at) : []).map((t) => ({ ...t, execute: async (input) => {
+        const r = await t.execute(input);
+        looked.push(typeof r === "string" ? r : JSON.stringify(r));
+        return r;
+      } }));
+      this.help = await limit(helpFor(this.ctx, this.place, this.table), 5000, "");
       const r = await ask(this.messages(drill, note), {
         signal: control.signal, effort, tools,
-        onText: (t) => { if (!control.signal.aborted) { live.text = this.clean ? this.clean(t, true) : t; live.status = ""; this.tell(); } },
+        onText: (t) => { if (!control.signal.aborted) { live.text = followUps(t, true).text; live.status = ""; this.tell(); } },
         onTool: (name, input) => { live.status = toolSay(name, input); this.tell(); },
       });
       keep(r.text, { ...(r.truncated && { cut: true }), ...(r.model ? {} : { other: true }) });
@@ -276,6 +353,9 @@ export function chatMark(doc) {
 export function bubble(t, onStart, o) {
   if (t.role === "user") return h("div.say.you", h("p", t.text));
   return h("div.say", render(t.text, o), (t.drills || []).map((s) => drillCard(s, "tutor", onStart)),
+    t.misread && h("p.tdoubt", `Careful, the answer names another hand than yours. By the cards you have ${t.misread}.`),
+    t.loose?.length > 0 && h("p.tdoubt", `Not found in the solver's data: ${t.loose.slice(0, 3).join(", ")}${t.loose.length > 3 ? " and more" : ""}. Take ${t.loose.length > 1 ? "these" : "this"} as the tutor's own estimate.`),
+    t.cut && h("p.tdoubt", "This answer was cut off before its end."),
     t.other && h("p.soft", h("small", "Another Claude model answered this one, not Opus 5.6.")));
 }
 
@@ -294,7 +374,7 @@ export function liveView(chat, onStart, o = {}) {
     if (!l) return;
     if (l.text !== drawn) render((drawn = l.text), { ...at, into: text });
     while (cards.children.length < l.drills.length) cards.append(drillCard(l.drills[cards.children.length], "tutor", onStart));
-    const words = l.status || (l.text ? "" : Date.now() - l.since > 9000 ? "Thinking. This can take up to a minute" : "Thinking");
+    const words = l.status || (l.text ? "" : Date.now() - l.since > 60000 ? "Still thinking. You can stop and ask in other words" : Date.now() - l.since > 9000 ? "Thinking. This can take up to a minute" : "Thinking");
     if (status.textContent !== words) status.textContent = words;
     status.hidden = !words;
   };
@@ -400,7 +480,7 @@ function build() {
     const asked = new Set(chat.turns.map((t) => t.text));
     const usual = () => (chat.chips?.() || suggestions(chat.ctx.decision || chat.ctx.kind === "topic" ? chat.ctx : {})).filter((s) => !asked.has(s) && (drills || !/drill/i.test(s)));
     const list = busy || view === "list" ? [] : more.chips(chat, usual, off);
-    fill(chips, list.slice(0, chat.turns.length ? 3 : 7).map((s) => h("button.chip-btn", { type: "button", onclick: () => submit(s) }, s)));
+    fill(chips, list.slice(0, chat.turns.length ? 3 : 8).map((s) => h("button.chip-btn", { type: "button", onclick: () => submit(s) }, s)));
     chips.hidden = !list.length;
   }
 
@@ -418,6 +498,7 @@ function build() {
       blank || (!chat.turns.length && !chat.before && !off && h("p.tempty.soft", chat.ctx.kind === "topic" ? "Ask anything about this. Pick a question below or write your own." : "Ask anything about this hand. The tutor has the exact spot and can look things up in the solver.")),
       chat.turns.map((t, index) => bubble(t, leaving, { chat, index, keep, leave })),
       live?.el,
+      !blank && chat.tail?.(),
       e && !e.off && h("div.terr", svg(WARN), h("p", { role: "status" }, e.message), e.retry && !off && h("button.btn.small", { type: "button", onclick: () => ((stick = true), chat.retry()) }, "Try again")),
       off && !blank && h("div.panel", h("p", off)));
     controls();
@@ -442,9 +523,11 @@ function build() {
             setTimeout(() => { delete del.dataset.sure; del.textContent = "Delete"; }, 3000);
             return;
           }
+          recent.get(c.id)?.forget();
+          if (chat.id === c.id) chat.forget();
           store.remove("chats", c.id);
           recent.delete(c.id);
-          if (chat.id === c.id && !chat.live) use(new Chat({ kind: "topic", title: "Poker question", facts: [] })), show("list");
+          if (chat.id === c.id) use(new Chat({ kind: "topic", title: "Poker question", facts: [] })), show("list");
           else drawList();
         },
       }, "Delete");
@@ -472,6 +555,7 @@ function build() {
     unwatch = c.watch(() => {
       if (c.error?.off) off = c.error.message;
       if (view === "list") return;
+      if (c.fresh) stick = true, c.fresh = false;
       const now = !!c.live;
       if (now && live) return live.update(), requestAnimationFrame(() => down());
       const at = log.scrollTop;
@@ -498,12 +582,16 @@ function build() {
     el.setAttribute("aria-modal", over);
     document.body.classList.toggle("tutor-on", open && !docked);
     const v = window.visualViewport;
-    const up = open && phone.matches && v ? Math.max(0, innerHeight - v.height - v.offsetTop) : 0;
+    // Zoomed in with two fingers, less of the page shows too, but that is no keyboard.
+    const up = open && v && !(v.scale > 1.02) ? Math.max(0, innerHeight - v.height - v.offsetTop) : 0;
     el.style.setProperty("--kb", (up > 60 ? up : 0) + "px");
+    el.classList.toggle("typing", up > 60);
     if (over) down();
   }
   phone.addEventListener("change", shape);
   window.visualViewport?.addEventListener("resize", shape);
+  // An iPhone also pushes the page up under the keyboard, without changing any size.
+  window.visualViewport?.addEventListener("scroll", () => el.hidden || shape());
 
   function close() {
     if (el.hidden || docked) return;
@@ -655,6 +743,6 @@ export function explainInline(ctx) {
   }, 700);
   const born = Date.now();
   if (chat.turns.length || chat.live) draw();
-  else chat.send(ctx.opener || "Explain this decision to me briefly.", { note: SHORT, effort: "low", lookups: false });
+  else chat.send(ctx.opener || "Explain this decision to me briefly.", { note: SHORT, effort: "high", lookups: false });
   return el;
 }

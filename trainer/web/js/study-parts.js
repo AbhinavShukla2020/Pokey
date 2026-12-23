@@ -1,9 +1,9 @@
 // The pieces of the postflop explorer: the deck, the table strip, and the charts of one range against the other.
-import { h, bb, pct, sum } from "./util.js";
+import { h, pct, sum } from "./util.js";
 import { COMBOS, RANKS, SUITS, combo as comboOf, name, parse, pretty, rank, suit, symbol } from "./cards.js";
 import { equity } from "./engine.js";
 import { card, chips, tableTop } from "./table.js";
-import { equities, ev2, svgEl } from "./study-kit.js";
+import { amount, equities, num, svgEl } from "./study-kit.js";
 
 export const isCard = (x) => typeof x === "string";
 
@@ -35,9 +35,9 @@ export function deckPicker({ on = [], off = [], stored = [], onPick }) {
  *  Tapping a player shows that player's hands. view: 0, 1 or null; toAct likewise. */
 export function tableau({ names, stacks, bets, board, slot, pot, toAct, view, onView }) {
   const plate = (p) => h("button.wk-seat", { type: "button", class: p ? "right" : "left", "aria-pressed": String(view === p), "aria-label": `Show ${names[p]}'s hands${toAct === p ? ", to act" : ""}`, disabled: !onView, onclick: () => onView?.(p) },
-    h("b", names[p]), h("span.num", stacks[p] < 0.01 ? "all-in" : `${bb(stacks[p])} bb`), toAct === p && h("em", "to act"));
-  return [tableTop(), plate(0), h("div.wk-mid", { style: { "--n": board.length + (slot ? 1 : 0) } }, h("div.board", board.map((c) => card(c)), slot && h("span.slot")), h("div.pot", "Pot ", h("b", bb(pot)))),
-    plate(1), [0, 1].map((p) => bets[p] > 0 && h("div.wk-bet", { class: p ? "right" : "left" }, chips(bets[p]), h("b.num", bb(bets[p]))))];
+    h("b", names[p]), h("span.num", stacks[p] < 0.01 ? "all-in" : `${amount(stacks[p])}`), toAct === p && h("em", "to act"));
+  return [tableTop(), plate(0), h("div.wk-mid", { style: { "--n": board.length + (slot ? 1 : 0) } }, h("div.board", board.map((c) => card(c)), slot && h("span.slot")), h("div.pot", "Pot ", h("b", num(pot)))),
+    plate(1), [0, 1].map((p) => bets[p] > 0 && h("div.wk-bet", { class: p ? "right" : "left" }, chips(bets[p]), h("b.num", num(bets[p]))))];
 }
 
 export const cardsText = (c) => h("span.cc", [...COMBOS[c]].reverse().map((x) => h("span", { class: "c-" + SUITS[suit(x)] }, pretty(x))));
@@ -52,11 +52,11 @@ export function versus(names, v, eq) {
     return top / (all || 1);
   });
   return h("div.versus", equityBar(names, eq.avg),
-    h("div.vssub.num", [0, 1].map((p) => h("span", v.player === p && !v.unpriced && v.acts && h("b", `EV ${ev2(v.ev)} bb`), h("span", { title: "Hands with at least 80% equity against the other range" }, `${pct(nuts[p])} have 80%+ equity`)))));
+    h("p.vssub.soft.num", "Hands with 80% equity or more: ", [0, 1].map((p) => [p ? ", " : "", names[p], " ", h("b", pct(nuts[p]))])));
 }
 
 /** Equity of both ranges as one bar, named at its ends. */
-export const equityBar = (names, avg) => h("div.vsbar.num", { role: "img", "aria-label": `Equity: ${names[0]} ${pct(avg[0], 1)}, ${names[1]} ${pct(avg[1], 1)}` }, [0, 1].map((p) => h("span", names[p], h("b", pct(avg[p], 1)))), h("div", [0, 1].map((p) => h("i", { class: "p" + p, style: { "flex-grow": avg[p] } }))));
+export const equityBar = (names, avg) => h("div.vsbar.num", { role: "img", "aria-label": `Equity: ${names[0]} ${pct(avg[0], 1)}, ${names[1]} ${pct(avg[1], 1)}` }, [0, 1].map((p) => h("span", names[p], h("b", pct(avg[p], 1)), p ? null : " equity")), h("div", [0, 1].map((p) => h("i", { class: "p" + p, style: { "flex-grow": avg[p] } }))));
 
 /** Equity at every point of a range, from its worst hand to its best: 101 values. */
 export function quantiles(reach, by) {
@@ -108,7 +108,7 @@ export function equityCurve(names, reach, eq) {
   const far = q[0].reduce((b, v, i) => (i > 8 && i < 85 && Math.abs(v - q[1][i]) > Math.abs(q[0][b] - q[1][b]) ? i : b), 45);
   q.forEach((l, p) => {
     const over = l[far] === q[1 - p][far] ? p === 0 : l[far] > q[1 - p][far];
-    svg.append(s("text", { class: "who", x: X(far) + (over ? -6 : 8), y: Y(l[far]) + (over ? -8 : 18), "text-anchor": over ? "end" : "start", style: `fill:var(--p${p}t)` }, names[p]));
+    svg.append(s("text", { class: "who", x: X(far) + (over ? -6 : 8), y: Y(l[far]) + (over || Y(l[far]) + 18 > H - B ? -8 : 18), "text-anchor": over ? "end" : "start", style: `fill:var(--p${p}t)` }, names[p]));
   });
   return h("div.stackv", { style: { gap: "6px" } }, svg, read);
 }

@@ -248,7 +248,7 @@ const shots = process.argv[2];
     await p.waitForTimeout(600);
     assert.ok((await chats(p))[0].turns[1].shown['solve then="check; check; 2c"'].done.mix.length);
     await ask(p, "draw: ok");
-    assert.match(await p.evaluate(() => window.fakeLog.at(-1).turns.at(-1).content), /Solved K♦ 8♣ 5♥ T♥ 2♣/);
+    assert.match(await p.evaluate(() => window.fakeLog.at(-1).turns.at(-1).content), /Solved K♦ 8♣ 5♥ 10♥ 2♣/);
     await p.reload();
     await p.waitForSelector("#rail");
     await p.evaluate(async () => { const m = await import("/js/tutor.js"); m.openChats(); });
@@ -260,8 +260,13 @@ const shots = process.argv[2];
   await test("solve: stopping it brings the offer back", {}, async (p) => {
     await open(p, "Flop");
     await ask(p, 'draw: [[solve then="call; 2c"]]');
-    await p.click(".is-solve .btn.main");
-    await p.locator(".is-solve button", { hasText: "Stop" }).click({ timeout: 5000 });
+    // Tapped from inside the page: Playwright waits for the page to hold still first, and by then the turn can be solved.
+    await p.evaluate(async () => {
+      document.querySelector(".is-solve .btn.main").click();
+      const stop = () => [...document.querySelectorAll(".is-solve button")].find((x) => x.textContent === "Stop");
+      for (let i = 0; i < 100 && !stop(); i++) await new Promise((r) => setTimeout(r, 10));
+      stop().click();
+    });
     await p.waitForSelector(".is-solve .btn.main", { timeout: 10000 });
     assert.equal(await p.locator(".is-solve .grid13").count(), 0);
     assert.match(await p.locator(".is-solve").innerText(), /Solve this turn/);
@@ -293,7 +298,7 @@ const shots = process.argv[2];
     await open(p, "Flop");
     await p.waitForSelector(".tchips button");
     const t = await p.locator(".tchips").innerText();
-    assert.match(t, /Show me BTN's range here/);
+    assert.match(t, /What does BTN bet with here/);
     assert.match(t, /Show me a similar hand/);
     assert.match(t, /turn card I can solve/);
   });

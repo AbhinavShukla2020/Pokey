@@ -1,0 +1,474 @@
+// Stored solutions for pots with three to eight players (made by engine/src/bin/multilib.rs, format described there).
+// No page elements here: the drill, the study view and the lessons all read pots through this module. Turns and rivers
+// solved on the device join their pot in the same form (multiway-solve.js).
+//
+// A pot is one flop after one preflop line. It holds a few solved streets: the flop, and the likeliest turns and
+// rivers after it. A place in a pot is written "street.i.j": the number of the street, then the actions taken on it.
+import { bb, sum } from "./util.js";
+import { COMBOS, name, parse, prettyAll, read } from "./cards.js";
+import { SEATS, STREETS, actLabel, actSay, isAggro } from "./model.js";
+
+const file = (f) => new URL("../data/multi/" + f, import.meta.url).href;
+const NC = 1326;
+
+let index;
+/** [{id, match, title, kind, solo, players, line, seats, board, pot, stack, streets: [[board, gain]], worst: [flop, turn, river], old}] */
+export const multiIndex = () => (index ??= fetch(file("index.json")).then((r) => (r.ok ? r.json() : [])).then((l) => l.map((x) => ({ ...x, live: x.seats.length, names: x.seats.map((s) => SEATS[x.players][s]) }))));
+
+/** Files are packed, except those of the first library. */
+async function unpack(b) {
+  const at = new Uint8Array(b, 0, 2);
+  if (at[0] !== 0x1f || at[1] !== 0x8b) return b;
+  if (typeof DecompressionStream !== "function") throw new Error("This browser is too old to open multiway pots. Update it to use them.");
+  return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+}
+
+const MOST = 12; // streets solved here that a pot keeps before it is opened afresh
+const books = new Map();
+export function openPot(id, { fresh } = {}) {
+  if (fresh && books.get(id)?.pot?.added > MOST) books.delete(id);
+  if (!books.has(id)) {
+    const p = fetch(file(id + ".bin")).then((r) => {
+      if (!r.ok) throw new Error("That pot could not be loaded.");
+      return r.arrayBuffer();
+    }).then(unpack).then((b) => new Pot(b));
+    books.set(id, p);
+    p.then((x) => (p.pot = x), () => {});
+    p.catch(() => books.delete(id));
+    if (books.size > 8) books.delete(books.keys().next().value);
+  }
+  return books.get(id);
+}
+
+const placeOf = (k, path) => [k, ...path].join(".");
+
+export class Pot {
+  constructor(buf) {
+    this.data = new DataView(buf);
+    const n = this.data.getUint32(0, true);
+    Object.assign(this, JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))));
+    this.names = this.seats.map((s) => SEATS[this.players][s]);
+    this.cards = parse(this.board);
+    this.at0 = 4 + n;
+    this.added = 0;
+    const all = this.streets;
+    this.streets = [];
+    all.forEach((s) => this.open(s, this.data, this.at0, this.unit));
+    this.cache = new Map();
+  }
+
+  /** A hand on its own: one street solved here for the seats `names`, with no pot of the library behind it. */
+  static alone(names, r, buf) {
+    const pot = Object.assign(Object.create(Pot.prototype), { names, streets: [], cache: new Map(), rake: r.rake });
+    pot.open({ ...r.street, live: true, settled: r.settled }, new DataView(buf), 0, r.unit);
+    return pot;
+  }
+
+  /** Take in a solved street. Its lists only know the players who were still in when it began; everybody else is added. */
+  open(s, data, at0, unit, k = this.streets.length) {
+    const cards = parse(s.board);
+    const all = this.names.length;
+    let who = this.names.map((_, q) => q);
+    if (s.from) {
+      const up = this.streets[s.from[0]].by.get(s.from[1].slice(0, -1).join("."));
+      who = who.filter((q) => up.in[q] && !(q === up.p && up.acts[s.from[1].at(-1)].t === "f"));
+      // A solve knows only the seats still in, and perhaps one more for the money of those who left.
+      if (s.live || s.ranges.length < all) {
+        const wide = (l, or) => who.reduce((out, q, i) => ((out[q] = l[i]), out), Array.from({ length: all }, (_, q) => or(q)));
+        s.ranges = wide(s.ranges, () => ({ n: 0, off: 0 }));
+        s.nodes = s.nodes.map((x) => ({ ...x, p: who[x.p], bets: wide(x.bets, () => 0), stacks: wide(x.stacks, (q) => up.stacks[q]), in: wide(x.in, () => 0), eq: wide(x.eq, () => null) }));
+      }
+    }
+    // Stored streets are named by their number, those solved here by what they follow.
+    s.tag = s.live && s.from ? `${[this.streets[s.from[0]].tag, ...s.from[1]].join(".")}~${name(cards.at(-1))}` : String(k);
+    Object.assign(s, { k, cards, data, at0, unit, first: undefined, pot: s.nodes[0].pot, by: new Map(s.nodes.map((x) => [x.s.join("."), x])) });
+    s.found = s.gain?.length && !s.live ? Math.max(...s.gain) : null;
+    s.worst = s.live ? s.gain[0] : Math.max(s.found ?? 0, s.ref ?? (cards.length < 5 ? UNSURE : 0));
+    this.streets[k] = s;
+    return k;
+  }
+
+  /** The number of a street solved here, or undefined. */
+  live(k, path, card) {
+    const t = path.join(".");
+    return this.streets.find((s) => s.live && s.from[0] === k && s.from[1].join(".") === t && s.cards.at(-1) === card)?.k;
+  }
+  /** Add a street solved here, or put a better solution in the place of an earlier one. */
+  add(k, path, card, s, buf, old) {
+    if (old !== undefined) for (const key of this.cache.keys()) if (key.split(".")[0] === String(old)) this.cache.delete(key);
+    if (old === undefined) this.added++;
+    return this.open({ ...s, from: [k, [...path]], chance: 1 }, new DataView(buf), 0, s.unit, old);
+  }
+  /**
+   * How the table looks once a line has ended its street: {who: still in, stacks, put: chips each has in the pot, pot,
+   * reach, agg: which of `who` bet last, or -1}. Null when the line goes on, or ends the hand.
+   */
+  ending(k, path) {
+    const v = path.length && this.node(k, path.slice(0, -1));
+    const i = path.at(-1);
+    if (!v || !v.acts[i] || this.has(k, path) || v.board.length > 4) return null;
+    const a = v.acts[i];
+    if (a.t === "b" || a.t === "r") return null; // too rare to be stored, but somebody still has to answer
+    const add = a.t === "c" ? Math.min(v.toCall, v.stacks[v.p]) : 0;
+    const stacks = v.stacks.map((x, q) => Math.round((q === v.p ? x - add : x) * 100) / 100);
+    const who = v.live.filter((q) => a.t !== "f" || q !== v.p);
+    if (who.length < 2 || who.filter((q) => stacks[q] > 0.005).length < 2) return null;
+    // A line whose next decision was too rare to keep looks finished too: everybody left must have matched the bet, or be all-in.
+    const bets = v.bets.map((x, q) => (q === v.p ? x + add : x));
+    const top = Math.max(...who.map((q) => bets[q]));
+    if (who.some((q) => stacks[q] > 0.005 && bets[q] < top - 0.005)) return null;
+    if (!top && v.behind.length) return null; // checked, with somebody still to speak
+    const up = path.findLastIndex((x, j) => isAggro(this.node(k, path.slice(0, j)).acts[x]));
+    return {
+      who, stacks, put: stacks.map((x) => Math.round((this.full - x) * 100) / 100), pot: Math.round((v.pot + add) * 100) / 100, reach: v.reachAfter(i),
+      agg: up < 0 ? -1 : who.indexOf(this.node(k, path.slice(0, up)).p),
+    };
+  }
+
+  /** Each live player's range at the start of a street: [Float32Array(1326)]. */
+  start(k) {
+    const s = this.streets[k];
+    return (s.first ??= s.ranges.map(({ n, off }) => {
+      const r = new Float32Array(NC);
+      for (let i = 0; i < n; i++) r[s.data.getUint16(s.at0 + off + 2 * i, true)] = s.data.getUint16(s.at0 + off + 2 * (n + i), true) / 65535;
+      return r;
+    }));
+  }
+  combos(k, p) {
+    const s = this.streets[k];
+    const { n, off } = s.ranges[p];
+    return Array.from({ length: n }, (_, i) => s.data.getUint16(s.at0 + off + 2 * i, true));
+  }
+
+  /** The decision a key names ("0.1.2", or "0.0.0~2s.1" after a street solved here), or null when it is not on hand. */
+  place(key) {
+    const s = this.streets.filter((x) => key === x.tag || key.startsWith(x.tag + ".")).sort((a, b) => b.tag.length - a.tag.length)[0];
+    return s ? this.node(s.k, key.slice(s.tag.length + 1).split(".").filter(Boolean).map(Number)) : null;
+  }
+
+  has(k, path) {
+    return !!this.streets[k]?.by.has(path.join("."));
+  }
+
+  /** One decision, or null when it is too rare to be stored. */
+  node(k, path = []) {
+    const key = placeOf(k, path);
+    if (this.cache.has(key)) return this.cache.get(key);
+    const s = this.streets[k];
+    const x = s?.by.get(path.join("."));
+    if (!x) return null;
+    const up = path.length ? this.node(k, path.slice(0, -1)) : null;
+    const reach = up ? up.reachAfter(path[path.length - 1]) : this.start(k);
+    const v = new PotNode(this, s, x, path, reach);
+    this.cache.set(key, v);
+    if (this.cache.size > 160) this.cache.delete(this.cache.keys().next().value);
+    return v;
+  }
+
+  /** The solved streets that follow a line: [street number]. */
+  after(k, path) {
+    const t = path.join(".");
+    return this.streets.filter((s) => s.from && s.from[0] === k && s.from[1].join(".") === t).map((s) => s.k);
+  }
+
+  /** What has happened up to a place: [{k, card?} | {k, path, i, node}], earlier streets included. */
+  trail(k, path) {
+    const from = this.streets[k].from;
+    const out = from ? [...this.trail(from[0], from[1]), { k, card: this.streets[k].cards.at(-1) }] : [];
+    path.forEach((i, j) => out.push({ k, path: path.slice(0, j), i, node: this.node(k, path.slice(0, j)) }));
+    return out;
+  }
+
+  /** What was done before the flop, as lines of text and as chips per seat. */
+  before() {
+    return preflopStory(this.line, this.players);
+  }
+}
+
+/** Preflop tokens to words, for any number of players: ["UTG folds", "BTN raises to 2.5", ...] */
+export function preflopStory(line, n) {
+  const names = SEATS[n];
+  const out = new Set();
+  const says = [];
+  let s = n === 2 ? 1 : 2;
+  for (const t of line) {
+    while (out.has(s)) s = (s + 1) % n;
+    if (t === "f") out.add(s);
+    says.push(actSay(names[s], t[0] === "r" ? { t: "r", to: +t.slice(1) } : { t }));
+    s = (s + 1) % n;
+  }
+  return says;
+}
+
+/**
+ * One decision.
+ *   p, name: who acts (place among the live players, and the seat's name); acts, mix; pot, toCall, bets, stacks, in
+ *   reach: [Float32Array] every live player's range here; eq: [share or null] each player's share of the pot if the
+ *   rest were dealt out; hands: Map(combo -> {freq, ev, noise, eq}); gain: the most any one player could still win
+ *   by changing their own play on this street, as a share of the pot it started with
+ */
+export class PotNode {
+  constructor(pot, street, x, path, reach) {
+    Object.assign(this, { from: pot, k: street.k, path, p: x.p, acts: x.acts, bets: x.bets, stacks: x.stacks, in: x.in.map(Boolean), pot: x.pot, toCall: x.call, mix: x.mix, odds: x.odds, eq: x.eq, reach });
+    this.board = street.cards;
+    this.street = this.board.length - 2;
+    this.name = pot.names[x.p];
+    this.gain = street.worst;
+    this.held = Math.max(street.worst, street.held || 0); // what answers are graded by: more work on this device counts only where that was checked
+    this.found = street.found;
+    this.ref = street.ref;
+    this.solvedHere = !!street.live;
+    this.settled = street.settled !== false;
+    this.iters = street.iters;
+    this.start = street.pot;
+    this.key = [street.tag, ...path].join(".");
+    this.data = street;
+    this.off = x.off;
+  }
+  get hands() {
+    if (this.map) return this.map;
+    const { data, at0, unit } = this.data;
+    const list = this.from.combos(this.k, this.p);
+    const n = list.length;
+    const na = this.acts.length;
+    const at = at0 + this.off;
+    this.map = new Map();
+    list.forEach((c, i) => {
+      if (this.reach[this.p][c] <= 0) return;
+      const freq = [];
+      const ev = [];
+      const noise = [];
+      for (let a = 0; a < na; a++) {
+        freq.push(data.getUint8(at + a * n + i) / 200);
+        const v = data.getInt16(at + na * n + 2 * (a * n + i), true);
+        // A fold is worth nothing by definition; the stored figure carries the chance of its sample.
+        ev.push(this.acts[a].t === "f" ? 0 : v === -32768 ? NaN : v * unit);
+        const e = data.getUint8(at + 3 * na * n + a * n + i);
+        noise.push(e === 255 ? Infinity : e * unit);
+      }
+      if (ev.some(Number.isNaN)) return;
+      const t = sum(freq) || 1;
+      const q = data.getUint8(at + 4 * na * n + i);
+      this.map.set(c, { freq: freq.map((f) => f / t), ev, noise, eq: q === 255 ? null : q / 200 });
+    });
+    return this.map;
+  }
+  at(c) {
+    return this.hands.get(c) || null;
+  }
+  reachAfter(i) {
+    const r = [...this.reach];
+    const { data, at0 } = this.data;
+    const list = this.from.combos(this.k, this.p);
+    const mine = new Float32Array(NC);
+    list.forEach((c, j) => (mine[c] = this.reach[this.p][c] * (data.getUint8(at0 + this.off + i * list.length + j) / 200)));
+    r[this.p] = mine;
+    return r;
+  }
+  /** What follows action i: {node: path} here, {cards: [street]} solved next cards, or null where the store ends. */
+  next(i) {
+    const path = [...this.path, i];
+    if (this.from.has(this.k, path)) return { node: path };
+    const l = this.from.after(this.k, path);
+    return l.length ? { cards: l } : null;
+  }
+  /** Players who still have to act after this one before the betting can close, not counting those all-in. */
+  get behind() {
+    const n = this.in.length;
+    const out = [];
+    const done = new Set();
+    // Everybody who has acted since the last bet is finished, unless somebody bets again.
+    const line = this.path.map((_, j) => this.from.node(this.k, this.path.slice(0, j)));
+    line.forEach((x, j) => {
+      if (isAggro(x.acts[this.path[j]])) done.clear();
+      done.add(x.p);
+    });
+    for (let d = 1; d < n; d++) {
+      const q = (this.p + d) % n;
+      if (this.in[q] && !done.has(q) && this.stacks[q] > 0.005) out.push(q);
+    }
+    return out;
+  }
+  get live() {
+    return this.in.map((x, q) => (x ? q : -1)).filter((q) => q >= 0);
+  }
+  /** How much an action must lose, in bb, before the solution can be sure that it is worse: see `sure`. */
+  margin(h, i) {
+    return this.doubt === null ? NEVER * this.start : margin(Math.max(this.held, this.doubt / 2) * this.start, h.noise[i]);
+  }
+  /**
+   * This decision with values fit to grade by. While a turn gets better, Study may show it with quicker, rougher ones for a while
+   * (`draft` in multiway-solve.js); then this is the place in the solution before. Null when it was too rare there.
+   */
+  priced() {
+    const { full } = this.data;
+    if (!full) return this;
+    const pot = (this.data.before ??= Object.assign(Object.create(this.from), { streets: this.from.streets.map((s, k) => (k === this.k ? full : s)), cache: new Map() }));
+    return pot.node(this.k, this.path);
+  }
+  /** Players in when this street began: what a solve has to deal with. */
+  get many() {
+    return sum(this.data.nodes[0].in);
+  }
+  /** The line of DOUBT for this street, as a share of the pot, or null where nothing is graded. */
+  get doubt() {
+    return doubtOf(this.street, this.many, this.solvedHere);
+  }
+}
+
+/** For files without a figure from the exact checker (`ref`): flops and turns are never taken for better than this share of the pot. */
+const UNSURE = 0.025;
+export const trusted = (found, cards) => (cards < 5 ? Math.max(found, UNSURE) : found);
+/**
+ * THE table for "Uncertain" with three or more players: how much an action must lose, as a share of the pot the street began with, before
+ * the solution can say that it is worse. Rows are streets, columns how many players saw the street. null: no answer is graded, and
+ * no such spot is dealt in Practice. A street whose own check found more (`gain`) gets twice that instead, and the noise of the single
+ * hand comes on top (`margin`). Practice, Play, lessons and the tutor all go by this.
+ *
+ * The other lines are twice what one player could still win by changing all of their play, a stand-in: what single actions are off
+ * by has been measured only where it says so. Where the figures come from:
+ * - Flops, 3 players: PROVISIONAL, 20%. Checked on three flops chosen beforehand (KhKc7s, 9s8s6d, limped Kd8c5h), two judge seeds each, one solve
+ *   seed: 0.1 to 1.3% of the marks were wrong with the player's own play on later streets (the limit set beforehand was 5%), 1.0 to 6.1% with their
+ *   best play there, most in the limped pot. 15% is too low (5.0% on KhKc7s). Only 34 to 61% of the mistakes over a tenth of the pot are found, so
+ *   an answer without a mark is "uncertain", never "right", and the text says "very likely".
+ * - Flops, 4 and more players: NOT GRADED, nothing reliable has been measured.
+ * - Flops solved on the device: 5% and more left after 40,000 rounds. Not graded.
+ * - Turns, 3 players: about 1% by the exact check; 2.5% is kept, since other turns were only checked roughly.
+ * - Turns, 4 and more players, stored: not measured by the exact check. The worst of three such turns with 3 players was 3.6%.
+ * - Rivers: nearly exact, but with no floor a river 0.2% from the end marked 5.6% of answers wrongly by a longer solve.
+ * - Turns and rivers solved on the device: `gain` is the measured figure for that much work, and always the larger one on turns.
+ *   examples/crowdgrade.rs graded answers this way against long solves: at most 0.17% were marked wrongly.
+ *   With three times the work a turn is 6.8% from the end instead of 10%. It is NOT graded by yet: on six turns with 3 players, three of them
+ *   chosen beforehand with a limit of 0.05% (limped Tc6c3dAs, 3-bet Ah9s5cJd, raised 7d6s2hKc), at most 0.017% of all answers were marked wrongly against
+ *   40,000 rounds, and 68 to 79% of the losses over a tenth of the pot were found instead of 41 to 59%. But that check had more memory
+ *   for later streets than a browser has, so it is being repeated, and until then the first figure stays (`held`).
+ */
+export const DOUBT = {
+  stored: { 1: { 3: 0.2, 4: null }, 2: { 3: 0.05, 4: 0.072 }, 3: { 3: 0.04, 4: 0.04 } },
+  device: { 1: { 3: null, 4: null }, 2: { 3: 0.05, 4: 0.05 }, 3: { 3: 0.04, 4: 0.04 } },
+};
+/** The entry for a street; the last column stands for "4 or more", two players use the first. */
+export const doubtOf = (street, many, here) => DOUBT[here ? "device" : "stored"][street][many > 3 ? 4 : 3];
+const NEVER = 99; // times the pot: no action loses that much
+/**
+ * The line between "worse" and "too close to call". The solve leaves each player up to `gain` bb on average, and a
+ * single hand can carry more than its share of that, so twice the gain is allowed for, plus two standard errors of
+ * the measured value. Never under 0.05 bb.
+ */
+export const margin = (gain, noise) => Math.max(0.05, 2 * gain + 2 * noise);
+
+/** What an answer gave up and whether that says anything: {loss, limit, sure}. */
+export function judge(ev, limits, i) {
+  const loss = Math.max(0, Math.max(...ev) - ev[i]);
+  return { loss, limit: limits[i], sure: loss > limits[i] };
+}
+
+/* ---------- counting ---------- */
+
+const KINDS = [["strong", "Two pair or better"], ["top", "Good top pair or overpair"], ["pair", "Smaller pair or weaker top pair"], ["draw", "Straight and flush draws"], ["air", "Nothing yet"]];
+export const kindNames = (street) => KINDS.map(([k, t]) => [k, k === "air" && street === 3 ? "Nothing" : t]).filter(([k]) => k !== "draw" || street < 3);
+const sorts = new Map();
+/** Which of the kinds above every combo is on a board. */
+export function kindOf(c, board) {
+  const key = board.join();
+  if (!sorts.has(key)) {
+    if (sorts.size > 12) sorts.delete(sorts.keys().next().value);
+    sorts.set(key, new Map());
+  }
+  const m = sorts.get(key);
+  if (!m.has(c)) {
+    const r = read(COMBOS[c], board);
+    m.set(c, r.group >= 5 ? "strong" : r.group === 4 ? "top" : r.draws.some((x) => x.k !== "backdoor") ? "draw" : r.group >= 2 ? "pair" : "air");
+  }
+  return m.get(c);
+}
+/** Shares of a range by kind. */
+export function makeup(reach, board) {
+  const m = Object.fromEntries(KINDS.map(([k]) => [k, 0]));
+  let tot = 0;
+  reach.forEach((w, c) => {
+    if (w < 0.002 || COMBOS[c].some((x) => board.includes(x))) return;
+    m[kindOf(c, board)] += w;
+    tot += w;
+  });
+  for (const k in m) m[k] /= tot || 1;
+  return m;
+}
+/** How each kind of hand plays a decision: {kind: {share, mix, eq}} and `all`. */
+export function byKind(v) {
+  const out = {};
+  const put = (k, w, h) => {
+    const e = (out[k] ??= { w: 0, mix: v.acts.map(() => 0), eq: 0, ew: 0 });
+    e.w += w;
+    h.freq.forEach((f, i) => (e.mix[i] += w * f));
+    if (h.eq !== null) (e.eq += w * h.eq), (e.ew += w);
+  };
+  for (const [c, h] of v.hands) {
+    const w = v.reach[v.p][c];
+    if (w < 0.002) continue;
+    put(kindOf(c, v.board), w, h);
+    put("all", w, h);
+  }
+  const tot = out.all?.w || 1;
+  for (const e of Object.values(out)) Object.assign(e, { share: e.w / tot, mix: e.mix.map((x) => x / e.w), eq: e.ew ? e.eq / e.ew : null });
+  return out;
+}
+export const betShare = (v, mix = v.mix) => sum(mix.filter((_, i) => isAggro(v.acts[i])));
+export const foldShare = (v, mix = v.mix) => sum(mix.filter((_, i) => v.acts[i].t === "f"));
+
+/** The decision a seat faces on a street once everybody before it has checked, or null. */
+export function checkedTo(pot, name, k = 0) {
+  let v = pot.node(k);
+  while (v && v.name !== name) {
+    const x = v.acts.findIndex((a) => a.t === "x");
+    v = x < 0 ? null : pot.node(k, [...v.path, x]);
+  }
+  return v;
+}
+/** Follow tokens from a decision: "x" check, "f" fold, "c" call, "b" the most common bet or raise. */
+export function follow(v, tokens) {
+  for (const t of tokens) {
+    if (!v) return null;
+    const list = v.acts.map((a, i) => [a, i]).filter(([a]) => (t === "b" ? isAggro(a) : a.t === t));
+    if (!list.length) return null;
+    const i = list.sort((a, b) => v.mix[b[1]] - v.mix[a[1]])[0][1];
+    v = v.from.node(v.k, [...v.path, i]);
+  }
+  return v;
+}
+
+/* ---------- words ---------- */
+
+export const and = (a) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]);
+export const NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"];
+const one = (x) => (x < 0.1 ? x.toFixed(2) : x.toFixed(1)) + "%";
+/** How exact a street is, in plain words: what was measured, and on what. */
+export function exactness(v) {
+  const cost = v.gain * v.start;
+  const most = `${one(v.gain * 100)} of the pot (${cost < 0.005 ? "under 0.01" : cost.toFixed(2)} bb)`;
+  if (v.solvedHere) return `Solved on this device. After as much work on test spots, a check found that a player could win at most ${most} more by changing only their own play.${v.settled ? "" : " That is too rough to grade answers by, so take it as a first impression."}`;
+  if (v.ref && !(v.found > v.ref)) return v.street === 1
+    ? `On test flops solved with as much work, an exact check found that a player could win up to ${most} more by changing only their flop play. The turns and rivers it expects are rougher still, so read a flop as a guide.${v.live.length > 3 ? " That check covers three players. With more it is probably rougher." : ""}`
+    : `On test spots solved with as much work, a check found that a player could win at most ${most} more by changing only their own play.`;
+  const g = v.gain * 100;
+  const what = g < 0.005 ? "Nobody could win more here by changing only their own play, as far as the check can tell" : `By changing only their own play, no player was found to win more than ${most} extra`;
+  return v.street === 3 || v.ref ? `${what}.` : `${what}. That check sees later streets only roughly, so the true figure can be higher.`;
+}
+export const accuracyTag = (v) => (v.gain * 100 < 0.05 ? "under 0.1% to gain" : `${one(v.gain * 100)} to gain`);
+
+export const label = (v, a) => actLabel(a, { pot: v.pot });
+/** The story of a pot up to a decision, one line of text per action, in the form the table and the coach read. */
+export function history(pot, k, path) {
+  const out = [...pot.before(), `Flop ${prettyAll(pot.cards)}`];
+  for (const t of pot.trail(k, path)) out.push(t.card !== undefined ? `${STREETS[pot.streets[t.k].cards.length - 2]} ${prettyAll([t.card])}` : actSay(t.node.name, t.node.acts[t.i]));
+  return out;
+}
+/** Everybody at the table, for the drawing: folded seats included. */
+export function seatsAt(v, hero = v.p) {
+  const pot = v.from;
+  return SEATS[pot.players].map((name, i) => {
+    const q = pot.seats.indexOf(i);
+    return { name, stack: q < 0 ? pot.full : v.stacks[q], bet: q < 0 ? 0 : v.bets[q], folded: q < 0 || !v.in[q], button: i === pot.players - 1, hero: q === hero };
+  });
+}
+export { bb };

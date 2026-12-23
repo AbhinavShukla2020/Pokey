@@ -9,7 +9,7 @@
 .tv-title{font-size:15px;line-height:21px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tv-sub{color:var(--soft);font-size:13px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tv-est .tv-head .tv-sub{color:var(--warn);font-weight:600}
-.tv-open{border:0;background:none;color:var(--brand);font-weight:600;font-size:14px;min-height:44px;margin-block:-2px;padding:0 2px 0 10px;cursor:pointer;flex:none}.tv-open:hover{text-decoration:underline}
+.tv-open{border:0;background:none;color:var(--brand);font-weight:600;font-size:14px;min-height:44px;margin-block:-2px;padding:0 2px 0 10px;cursor:pointer;flex:none}@media(hover:hover){.tv-open:hover{text-decoration:underline}}
 /* the place kept while a picture loads */
 .tv-hole{border-radius:8px;background:var(--tint)}.tv-hole.sq{aspect-ratio:1}
 @media(prefers-reduced-motion:no-preference){.tv-wait .tv-hole{animation:tvwait 1.6s ease-in-out infinite}@keyframes tvwait{50%{opacity:.55}}}
@@ -24,6 +24,9 @@
 .tv-stack{height:12px;border-radius:4px;background-color:var(--line)}.tv-stack.thin{height:6px;margin-bottom:6px;border-radius:3px}
 /* two players */
 .tv-dot{display:inline-block;width:10px;height:10px;border-radius:3px;flex:none;margin-inline-end:5px}.tv .p0{background:var(--p0)}.tv .p1{background:var(--p1)}
+/* more than two players */
+.tv{--p2:light-dark(#1f7a8c,#5cb8c9);--p3:light-dark(#b5476b,#e58aa6);--p4:light-dark(#5b7a1f,#a8c767);--p5:light-dark(#4a5b8c,#93a5da);--p6:light-dark(#8a4b20,#d08f62);--p7:light-dark(#666,#aaa)}.tv .p2{background:var(--p2)}.tv .p3{background:var(--p3)}.tv .p4{background:var(--p4)}.tv .p5{background:var(--p5)}.tv .p6{background:var(--p6)}.tv .p7{background:var(--p7)}
+.tv-manys{display:grid;gap:4px}.tv-many{display:grid;grid-template-columns:104px minmax(0,1fr);gap:10px;align-items:center;height:22px}.tv-many .tv-meter b{font-size:14px}.tv .tv-many .tv-par{background:var(--soft);opacity:.55}
 .tv-tabs{display:flex;background:var(--tint)}.tv-tabs button{flex:1;padding-inline:6px}.tv-wide{display:none}
 .tv-cap{display:flex;align-items:center;gap:0 4px;height:22px;font-size:13px;color:var(--soft);white-space:nowrap;overflow:hidden}.tv-cap b{color:var(--ink)}.tv-cap span+.tv-dot,.tv-cap .tv-dot:not(:first-child){margin-inline-start:12px}
 .tv-side{display:none;gap:10px}.tv-pair[data-view=a] .a,.tv-pair[data-view=b] .b,.tv-pair[data-view=diff] .diff{display:grid}
@@ -35,7 +38,7 @@
 /* kinds of hands */
 .tv-kinds{display:grid;height:220px}.tv-kinds.k7{height:308px}.tv-kinds.k4{height:220px}
 .tv-kind{border:0;background:none;padding:0 6px;margin-inline:-6px;border-radius:8px;display:grid;grid-template-columns:118px minmax(0,1fr);gap:10px;align-items:center;text-align:start;min-height:44px;cursor:pointer;font-size:14px;line-height:1.2}
-.tv-kind:hover{background:var(--line)}.tv-kind[aria-pressed=true]{background:var(--tint)}.tv-kname small{color:var(--soft)}
+@media(hover:hover){.tv-kind:hover{background:var(--line)}}.tv-kind[aria-pressed=true]{background:var(--tint)}.tv-kname small{color:var(--soft)}
 .tv-bars{display:grid;gap:3px}.tv-meter{display:flex;align-items:center;gap:6px;height:15px;font-size:13px}.tv-meter i{height:12px;border-radius:3px;min-width:2px}
 /* cards to come */
 .tv-deck{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:2px;height:164px;grid-auto-rows:1fr}
@@ -64,10 +67,13 @@
 body.tutor-on .tv-back{display:none}
 .is-example :is(.tv-title,.tv-sub,.tv-names b,.tv-act){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.is-example .tv-names{min-width:0}
 /* a closer look: the picture moves into a room of its own */
-.tv-more{border:0;background:none;color:var(--soft);width:36px;min-height:44px;margin:-2px -8px -2px 0;padding:0;display:grid;place-items:center;cursor:pointer;flex:none;border-radius:8px}.tv-more:hover{color:var(--ink)}.tv-more .ico{width:19px;height:19px}
+.tv-more{border:0;background:none;color:var(--soft);width:36px;min-height:44px;margin:-2px -8px -2px 0;padding:0;display:grid;place-items:center;cursor:pointer;flex:none;border-radius:8px}@media(hover:hover){.tv-more:hover{color:var(--ink)}}.tv-more .ico{width:19px;height:19px}
 .tv:has(.tv-more) .tv-names{cursor:zoom-in}
-.tv-large{position:fixed;inset:0;z-index:45;background:var(--veil);display:grid;place-items:center;padding:12px;overflow-y:auto}
+.tv-large{position:fixed;inset:0;z-index:45;background:var(--veil);display:grid;place-items:center;padding:12px max(12px,var(--safe-r)) 12px max(12px,var(--safe-l));overflow-y:auto}
 .tv-room{position:relative;width:min(100%,680px,calc(100dvh - 190px));min-width:min(100%,340px)}.tv-room:has(.is-ranges){width:min(100%,1000px,calc((100dvh - 250px)*2))}
 .tv-large .tv{padding:16px 18px 20px;font-size:16px}.tv-large .tv-head{padding-inline-end:44px}.tv-large .tv-more{display:none}.tv-large .tv-title{font-size:19px;line-height:25px}.tv-large .tv-sub{font-size:15px;line-height:20px}.tv-large .tv-row{font-size:16px;height:30px}.tv-large .tv-key{font-size:14px}.tv-large .tv-read{height:auto}
 .tv-shut{position:absolute;right:8px;top:12px;z-index:1}
 @media(prefers-reduced-motion:no-preference){.tv-room{animation:land .18s var(--ease) both}}
+
+/* four options and an EV in a narrow chat: the colour stands over the name, so that "Bet 25%" is not cut to "Bet 2" */
+@media(max-width:1500px){.tv:not(.tv-large) .tv-acts:has(.tv-key>span:nth-child(5)) .tv-key{align-items:end;line-height:1.2}.tv:not(.tv-large) .tv-acts:has(.tv-key>span:nth-child(5)) .tv-key i{display:block;margin:0 0 2px auto;width:14px;height:5px}.tv:not(.tv-large) .tv-acts:has(.tv-key>span:nth-child(5)) .tv-row{grid-template-columns:minmax(52px,1fr) repeat(var(--n),minmax(0,1fr))}}

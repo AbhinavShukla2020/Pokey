@@ -1,0 +1,3 @@
+[
+{"id":"btn-bb4-Kd8c5h","match":"btn-bb4","who":"BTN vs BB","pot_type":"4-bet pot","line":["f","f","f","r2.5","f","r11","r24","c"],"seats":[1,5],"board":"Kd8c5h","pot":48.5,"stack":76,"exploit":0.0026,"ev":[3.06,42.81],"kb":43,"root":{"acts":[{"t":"x"},{"t":"b","to":12.12},{"t":"b","to":24.25},{"t":"b","to":76,"allin":true}],"mix":[0.986,0.012,0.001,0],"ev":3.062},"reply":{"acts":[{"t":"x"},{"t":"b","to":12.12},{"t":"b","to":24.25},{"t":"b","to":76,"allin":true}],"mix":[0.004,0.68,0.294,0.022],"ev":43.083}}
+]

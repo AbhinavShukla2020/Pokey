@@ -1,8 +1,8 @@
 // Preflop explorer: walk any action line and see what every seat does with every hand.
 import { h, fill, bb, pct, clamp } from "./util.js";
 import { CLASS, className, classSize, parse, pretty } from "./cards.js";
-import { actLabel, actSay, preflopDecision, preflopMix, SEATS } from "./model.js";
-import { equity, preflop, sizeNote } from "./engine.js";
+import { potName, preflopDecision, preflopMix, SEATS, actLabel as bareLabel, actSay as bareSay } from "./model.js";
+import { equity, guessed, preflop, sizeNote } from "./engine.js";
 import { columns, states, trained } from "./study-columns.js";
 import { hoverCard } from "./study-view.js";
 import { handFinder, toolbar, visited } from "./study-saved.js";
@@ -10,9 +10,13 @@ import { comboOf, preDealer, quizPanel } from "./study-quiz.js";
 import { libraryIndex } from "./tree.js";
 import { mixFill, rangeGrid } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
-import { count, drillLink, ev2, handsIn, readLine, resolve, sameLine, seg, shade, share, strip, tiles, TOKEN, trail, tutorLink } from "./study-kit.js";
+import { actLabel, actSay, amount, bringUp, count, drillLink, ev2, evIn, evs, evShort, handsIn, num, readLine, resolve, sameLine, seg, shade, share, spotName, strip, tiles, TOKEN, trail, tutorLink } from "./study-kit.js";
 import { icon } from "./app.js";
+import { unit } from "./setup.js";
+import { BORROWED, borrowed } from "./seats.js";
+import { settings } from "./settings.js";
 import { rangeText } from "./rangepicker.js";
+import { ROUGH, disorder, roughness } from "./tutor-facts.js";
 
 // "R" stands for the raise size the solver was trained with at that point.
 const SPOTS = {
@@ -34,32 +38,23 @@ for (const [n] of TABLES) SPOTS[n] ??= SPOTS[6].map(([g, l], i) => [g, [
   ...(i ? [] : SEATS[n].slice(2, n - 4).map((s, j) => [`${s} open`, Array(j).fill("f").join(" ")])),
   ...(i === 1 ? [["BB vs UTG open", ["R", ...Array(n - 2).fill("f")].join(" ")]] : []),
   ...l.map(([t, v]) => [t.replace("UTG", "LJ"), ("f ".repeat(n - 6) + v).trim()])]]);
-/** Whether a bigger table only borrows the answers of a smaller one: then its first two seats open exactly alike. */
-export const borrowed = async (n, stack) => {
-  if (n <= 6) return false;
-  const [a, b] = await Promise.all([[], ["f"]].map((l) => preflop(l, { players: n, stack })));
-  return a.grid.every((q, k) => String(q) === String(b.grid[k]));
-};
-export const BORROWED = "The solver was not trained at this table size yet and borrows its 6-max answers. With everyone before the lojack folding they fit; seats before the lojack should play tighter than shown.";
 const tableName = (n) => TABLES.find(([k]) => k === n)[1];
 
-const BET = ["", "open", "3-bet", "4-bet", "5-bet"];
-export function spotName(line, n) {
-  const { last, raises, queue } = readLine(line, n);
-  const names = SEATS[n];
-  const who = names[queue[0]];
-  if (queue[0] === undefined) return "End of the preflop round";
-  if (raises) return `${who} vs ${names[last]} ${BET[raises] || "raise"}`;
-  return line.some((t) => t === "c") ? `${who} vs a limp` : n === 2 ? `${who} first in` : who === "BB" ? "BB" : `${who} first in`;
-}
 
+let own = 0; // the table size chosen in "How you play", once taken over
 let state = { players: 6, stack: 100, line: ["f", "f", "f"], at: 3, k: null, seat: null, focus: null };
 
 export async function show(el, opt, ctx) {
   if (opt.line || opt.players || opt.stack) {
     const players = SPOTS[opt.players] ? opt.players : 6;
-    const line = [...(opt.line || [])];
-    state = { players, stack: STACKS.reduce((a, b) => (Math.abs(b - (opt.stack || 100)) < Math.abs(a - (opt.stack || 100)) ? b : a)), line, at: Math.min(opt.at ?? line.length, line.length), k: opt.k ?? null, seat: null, focus: null, lens: state.lens };
+    // Three to five players are a table of six whose first seats have folded: the solver has the same answers for both.
+    const off = opt.players > 2 && opt.players < players ? players - opt.players : 0;
+    const line = [...Array(off).fill("f"), ...(opt.line || [])];
+    state = { players, stack: Math.round(clamp(opt.stack || 100, 10, 200) * 10) / 10, line, at: Math.min(off + (opt.at ?? line.length), line.length), k: opt.k ?? null, seat: null, focus: null, lens: state.lens };
+  }
+  else if (own !== settings().seats && SPOTS[settings().seats]) {
+    own = settings().seats;
+    if (state.players !== 2) state = { ...state, players: own, line: Array(own - 3).fill("f"), at: own - 3, seat: null, focus: null };
   }
   let run = 0;
   let odd = ""; // a raise size the solver does not know
@@ -80,8 +75,13 @@ export async function show(el, opt, ctx) {
   });
   const toLine = (line, more = {}) => set({ line, at: line.length, seat: null, focus: null, ...more });
 
+  // A phone has no room for a heading over the chart, so there the list names the spot that is open.
+  const here = () => {
+    const line = state.line.slice(0, state.at);
+    return innerWidth <= 760 && readLine(line, state.players).queue[0] !== undefined ? spotName(line, state.players) : "Popular spots";
+  };
   const spots = h("select", { "aria-label": "Popular spots" });
-  const drawSpots = () => fill(spots, h("option", { value: "" }, "Popular spots"), SPOTS[state.players].map(([g, l]) => h("optgroup", { label: g }, l.map(([t, v]) => h("option", { value: v + " " }, t)))));
+  const drawSpots = () => fill(spots, h("option", { value: "" }, here()), SPOTS[state.players].map(([g, l]) => h("optgroup", { label: g }, l.map(([t, v]) => h("option", { value: v + " " }, t)))));
   spots.addEventListener("change", async () => {
     const v = spots.value.trim();
     spots.value = "";
@@ -99,10 +99,12 @@ export async function show(el, opt, ctx) {
     const line = await resolve(state.line.map((t) => (t[0] === "r" ? "R" : t)), conf());
     set({ line, at: Math.min(at, line.length), focus: null });
   };
+  // A hand from Practice or from the player's own table may be of another depth than those on offer.
+  const depths = [...new Set([...STACKS, state.stack])].sort((a, b) => a - b);
   const players = seg(TABLES, state.players, setTable, "Table size");
-  const stacks = seg(STACKS.map((s) => [s, String(s)]), state.stack, setStack, "Stack in big blinds");
+  const stacks = seg(depths.map((s) => [s, String(s)]), state.stack, setStack, "Stack in big blinds");
   // The same two choices in one menu, for a phone.
-  const both = h("select.pf-both", { "aria-label": "Table size and stack" }, TABLES.map(([n, t]) => h("optgroup", { label: t }, STACKS.map((x) => h("option", { value: `${n} ${x}` }, `${t}, ${x} bb`)))));
+  const both = h("select.pf-both", { "aria-label": "Table size and stack" }, TABLES.map(([n, t]) => h("optgroup", { label: t }, depths.map((x) => h("option", { value: `${n} ${x}` }, `${t}, ${x} bb`)))));
   both.addEventListener("change", () => {
     const [n, x] = both.value.split(" ").map(Number);
     if (n !== state.players) {
@@ -129,7 +131,9 @@ export async function show(el, opt, ctx) {
     } catch (e) {
       if (id !== run) return;
       if (state.line.length) return toLine(state.line.slice(0, -1));
-      throw e;
+      both.value = `${state.players} ${state.stack}`;
+      return fill(frame, h("div.load", { role: "alert" }, h("h2", "The solver could not start"), h("p", "Check your connection and reload the page. Your history is safe."),
+        h("button.btn", { type: "button", onclick: () => location.reload() }, "Reload")));
     }
     lent = await borrowed(state.players, state.stack);
     odd = await sizeNote(state.line.slice(0, state.at), conf()).catch(() => "");
@@ -157,6 +161,7 @@ export async function show(el, opt, ctx) {
     fill(steps, strip(items, steps.firstChild?.scrollLeft ?? 0));
     players.set(state.players);
     stacks.set(state.stack);
+    spots.options[0].textContent = here();
     both.value = `${state.players} ${state.stack}`;
     const pf = (now = pfs[Math.min(state.at, pfs.length - 1)]);
     if (state.line.length) visited(bar.spot());
@@ -178,11 +183,14 @@ export async function show(el, opt, ctx) {
   /** The table as it stands, seen by the seat to act, who has no cards of their own here. */
   const seen = (pf, line, seat) => {
     const d = preflopDecision({ grid: [], ...pf, seat }, line, [0, 1]);
-    return pokerTable({ ...d, hero: { seat, cards: [] } });
+    return pokerTable({ ...d, hero: { seat, cards: [] } }, { num });
   };
 
+  /** Why an answer is rougher than others, in the words of the tutor and the walks; "" for the usual lines. */
+  const loose = (line) => roughness({ k: "hand", s: 0, entry: { line } });
+
   /** What these answers do not cover, said next to them. */
-  const owned = () => [lent && h("p.notice.lent", BORROWED), odd && h("p.notice.odd-size", odd)];
+  const owned = () => [now && !now.over && trained(now) && (disorder(now) > ROUGH ? h("p.notice.rough", "Training seldom got here, so parts of this chart contradict each other. Read it as a rough guide.") : loose(state.line.slice(0, state.at)) && h("p.notice.rougher", loose(state.line.slice(0, state.at)))), lent && h("p.notice.lent", BORROWED), odd && (now.over || trained(now)) && h("p.notice.odd-size", odd)];
 
   function decision(pf, line, follow, done, onQuiz) {
     const names = SEATS[state.players];
@@ -197,24 +205,27 @@ export async function show(el, opt, ctx) {
     const priced = seat === me && !!pf.worth;
     const evOf = (k) => (priced && pf.grid[k] ? pf.grid[k].reduce((t, x, i) => t + x * pf.worth[i][k], 0) / 100 : 0);
     const best = priced ? Math.max(0.1, ...reach.map((w, k) => (w > 0.02 ? evOf(k) : 0))) : 1;
-    const short = (x) => (Math.abs(x) < 0.05 ? "0" : x.toFixed(Math.abs(x) < 9.95 ? 1 : 0));
     const views = [["mix", "Strategy"], priced && ["mixev", "Strategy + EV"], priced && ["ev", "EV"], ["weight", "Range"]].filter(Boolean);
     const lens = views.some(([v]) => v === state.lens) ? state.lens : "mix";
+    const rival = facing(pf, seat);
+    let eq = null; // equity of every hand against the rival, once worked out
+    const held = (k, weight) => ({ ...strengthCell(eq, k), weight, title: `${pct(reach[k])} in range${eq ? `, equity ${pct(eq.by[k])}` : ""}` });
+    let peek = null; // the action a mouse rests on
     const cells = (k) => {
       const w = Math.min(1, reach[k] * scale);
       const q = seat === me ? pf.grid[k] : null;
       if (seat === me && !q) return null;
       const weight = w < 0.02 ? 0 : w;
-      if (!q) return { fill: shade(0.75), weight, title: `${pct(reach[k])} in range` };
+      if (!q) return held(k, weight);
       const e = evOf(k);
-      if (lens === "weight") return { fill: shade(0.75), weight, title: `${pct(reach[k])} in range` };
-      if (lens === "ev") return { fill: shade(e / best), weight, note: short(e), title: `EV ${ev2(e)} bb` };
-      const f = state.focus;
+      if (lens === "weight") return held(k, weight);
+      if (lens === "ev") return { fill: shade(e / best), weight, note: evShort(e), title: `EV ${evs(e)}` };
+      const f = peek ?? state.focus;
       if (f !== null && pf.acts[f]) {
         const only = q.map((x, i) => (i === f ? x : 0));
         return { fill: mixFill(only, pf.acts), weight, title: `${actLabel(pf.acts[f])} ${pct(q[f])}`, dim: q[f] < 0.005 };
       }
-      return { fill: mixFill(q, pf.acts), weight, note: lens === "mixev" ? short(e) : "", title: pf.acts.map((a, i) => `${actLabel(a)} ${pct(q[i])}`).join(", ") };
+      return { fill: mixFill(q, pf.acts), weight, note: lens === "mixev" ? evShort(e) : "", title: pf.acts.map((a, i) => `${actLabel(a)} ${pct(q[i])}`).join(", ") };
     };
     fill(felt, seen(pf, line, me));
     const play = h("div.wk-play");
@@ -227,17 +238,17 @@ export async function show(el, opt, ctx) {
       fill(play,
         h("div.wk-say", h("h3", hand ? `${names[me]} with ${className(k)}` : `${names[me]}, whole range`),
           hand && k === state.k ? h("button.btn.quiet.small", { type: "button", onclick: () => choose(null) }, "Whole range") : h("span.soft.num", total && !hand ? `${total.combos.toFixed(0)} combos, ${pct(total.combos / 1326)} of hands` : "")),
-        tiles(pf.acts, hand ? q : total?.mix, { combos: total && !hand ? total.combos : undefined, ev: q && pf.worth ? pf.worth.map((a) => a[k] / 100) : null, chosen: done === undefined ? -1 : pf.acts.findIndex((a) => TOKEN(a) === done), onPick: follow }),
-        h("p.soft.small", !hand ? "Tap an action to follow it, or a hand to see how it is played."
+        tiles(pf.acts, hand ? q : total?.mix, { combos: total && !hand ? total.combos : undefined, ev: q && pf.worth ? pf.worth.map((a) => a[k] / 100) : null, chosen: done === undefined ? -1 : pf.acts.findIndex((a) => TOKEN(a) === done), onPick: follow, onPeek: seat === me && ok && ((i) => { peek = i; grid.paint(); }) }),
+        h("p.soft.small", !hand ? (ok || seat !== me ? "Tap an action to follow it, or a hand to see how it is played." : "Tap an action to follow it.")
           : !q ? "Not trained in this line." : w < 0.02 ? "This hand does not normally get here, so its strategy is a guess at best."
-            : `${pct(w, w < 0.1 ? 1 : 0)} of it is in range.${pf.worth ? " EV in bb from here on, estimated by playing the hand out many times." : ""}`));
+            : `${w > 0.995 ? `Every ${className(k)} gets here.` : `${pct(w, w < 0.1 ? 1 : 0)} of ${names[me]}'s ${className(k)} gets here, the rest was played another way.`}${pf.worth ? ` EV in ${evIn()} from here on, estimated by playing the hand out many times.` : ""}`));
     };
     const ask = h("div.wrap.wk-links");
-    const drawAsk = () => fill(ask, tutorLink(() => topic(pf, line, state.k ?? undefined), state.k === null ? "Ask the tutor" : `Ask about ${className(state.k)}`), ok && h("button.btn.small.quiz-start", { type: "button", onclick: quiz }, "Quiz me here"), drillLink(drillFor(line, state)));
+    const drawAsk = () => fill(ask, tutorLink(() => topic(pf, line, state.k ?? undefined), state.k === null ? "Ask the tutor" : `Ask about ${className(state.k)}`), ok && h("button.btn.small.quiz-start", { type: "button", onclick: quiz }, "Quiz me here"), drillLink(!lent && drillFor(line, state)));
     /** Hands from this range as questions, with the chart covered until each is answered. */
     const quiz = () => {
       // Only what Practice can deal again counts: the solver's own sizes, at a table it was trained for.
-      const keep = state.players === 6 && !lent && !odd;
+      const keep = state.players >= 6 && !lent && !odd;
       if (seat !== me) return (state.seat = null), render().then(() => frame.querySelector(".quiz-start")?.click());
       choose(null);
       frame.classList.add("quizzing");
@@ -255,20 +266,29 @@ export async function show(el, opt, ctx) {
       grid.mark(k);
       drawPlay(k);
       drawAsk();
+      if (k !== null) bringUp(play);
     };
     const grid = rangeGrid({
       cells, picked: state.k ?? undefined, tips: false, label: `${names[seat]}'s hands`,
       onPick: (k) => choose(state.k === k ? null : k),
       onHover: (k) => (k === null || k === state.k ? tip.hide() : tip.show(k, grid.querySelector(`[data-k="${k}"]`))),
     });
-    grid.classList.toggle("noted", lens === "ev" || lens === "mixev");
-    const box = h("div.board13", grid);
+    const ranged = seat !== me || lens === "weight";
+    grid.classList.toggle("noted", ranged || lens === "ev" || lens === "mixev");
+    const meaning = h("p.soft.small.readout.num");
+    if (ranged) strengths(pf, seat, rival).then((x) => {
+      eq = x;
+      grid.paint();
+      fill(meaning, x ? `The figure is equity in percent against ${rival.words}: ${names[seat]} has ${pct(x.avg, 1)} on average. The fuller a square, the more of that hand ${names[seat]} still has.` : `The fuller a square, the more of that hand ${names[seat]} still has.`);
+    });
+    const blank = !ok && seat === me; // nothing to draw: an empty chart would look like a range without hands
+    const box = blank ? h("div.load.pf-none", h("h2", "No answer for this line"), h("p", "It is too rare: the solver was not trained here, so there is no strategy to show. You can still go on from here, or pick a more common size."), line.length > 0 && h("button.btn", { type: "button", onclick: () => toLine(line.slice(0, -1)) }, "One step back")) : h("div.board13", grid);
     const tip = hoverCard(box, (k) => {
       const q = seat === me ? pf.grid[k] : null;
       if (reach[k] < 0.0005 && !q) return null;
       return [h("div.hv-top", h("b", className(k)), h("span.num", count(reach[k] * classSize(k)))),
         q && pf.acts.map((a, i) => h("div.hv-row.num", { class: q[i] < 0.005 ? "soft" : "" }, h("span", actLabel(a)), h("b", share(q[i])))),
-        priced && q && h("div.hv-facts.num", h("span", "EV ", h("b", ev2(evOf(k)))))];
+        (eq || (priced && q)) && h("div.hv-facts.num", priced && q && h("span", "EV ", h("b", ev2(evOf(k)))), eq && h("span", "Equity ", h("b", pct(eq.by[k]))))];
     });
     drawPlay(state.k);
     drawAsk();
@@ -281,12 +301,12 @@ export async function show(el, opt, ctx) {
     const view = h("select.view", { "aria-label": "What the chart shows" }, views.map(([v, t]) => h("option", { value: v, selected: v === lens }, t)));
     view.addEventListener("change", () => set({ lens: view.value, focus: null }));
     const notes = [
-      !ok && seat === me ? h("p.notice", "This rare line was not trained, so there is no strategy to show for it. You can still go on from here, or pick a more common size.") : null,
       !pf.known ? h("p.notice", "An earlier step in this line was not trained, so the ranges from here on are rough.") : null];
     lay([
-      h("div.wk-say", h("h2", spotName(line, state.players)), h("span.soft.num", `Pot ${bb(pf.pot)}, ${pf.toCall > 0 ? bb(pf.toCall) + " to call" : "nothing to call"}`)),
+      h("div.wk-say", h("h2", spotName(line, state.players)), h("span.soft.num", pf.toCall > 0 ? (pf.acts?.some((a) => a.t === "c") ? `${amount(pf.toCall)} to call` : "Raise or fold") : "Nothing to call")),
       notes, box,
       h("div.lens", acted.length ? seg([me, ...acted].map((s) => [s, names[s]]), seat, (v) => set({ seat: v, focus: null }), "Whose range") : null, seat === me && ok && [view, lens.startsWith("mix") && only]),
+      ranged && meaning,
       scale > 1 ? h("p.soft.small", `${names[seat]} almost never gets here, so the bars are drawn ${Math.round(scale)} times taller.`) : null],
     [owned(), play, ask],
     [seat !== me && h("div.stackv", h("h3", `${names[seat]}'s range so far`),
@@ -294,45 +314,74 @@ export async function show(el, opt, ctx) {
       h("p.range-text", rangeText(reach) || "Nothing left.")), other(pf, line)]);
   }
 
+  /** Whom a seat's hands are measured against: the last raiser, for the raiser whoever is to act or still in, and any two cards before anybody is in. */
+  function facing(pf, seat) {
+    const names = SEATS[state.players];
+    const { last } = readLine(state.line.slice(0, state.at), state.players);
+    const rest = pf.seats.map((s, i) => i).filter((i) => i !== seat && !pf.seats[i].folded && pf.log.some((l) => l.seat === i));
+    const foe = last !== null && last !== seat && !pf.seats[last].folded ? last : last === seat && !pf.over && pf.seat !== seat ? pf.seat : rest[0];
+    return foe === undefined ? { reach: Array(169).fill(1), words: "any two cards" } : { reach: pf.seats[foe].reach, words: `${names[foe]}'s range` };
+  }
+  /** Equity of each of the 169 hands against a rival's range, on boards dealt at random: {by, avg}, or null where it cannot be worked out. */
+  async function strengths(pf, seat, rival) {
+    const mine = pf.seats[seat].reach;
+    try {
+      const [every, whole] = await Promise.all([equity({ a: Array(169).fill(1), b: rival.reach, board: "", combos: true }), equity({ a: mine, b: rival.reach, board: "" })]);
+      const by = Array(169).fill(0);
+      for (const [c, e] of every.combos) by[CLASS[c]] += e / classSize(CLASS[c]);
+      return { by, avg: whole.equity };
+    } catch {
+      return null;
+    }
+  }
+  const STEPS = [0.6, 0.52, 0.44, 0.36, 0];
+  const strengthCell = (eq, k) => {
+    if (!eq) return { fill: shade(0.4) };
+    const i = STEPS.findIndex((x) => eq.by[k] >= x);
+    return { fill: `linear-gradient(var(--e${i}) 0 0)`, note: String(Math.round(eq.by[k] * 100)), pale: i > 1 };
+  };
+
   /** Limping where the solver never does, and raise sizes of one's own. */
   function other(pf, line) {
     const limp = !pf.acts.some((a) => a.t === "c" || a.t === "x");
     const raise = pf.acts.some((a) => a.t === "r");
     if (!limp && !raise) return null;
-    const input = h("input", { type: "number", inputmode: "decimal", step: "0.5", min: pf.minTo, max: pf.maxTo, placeholder: bb(pf.minTo), "aria-label": "Raise to, in big blinds" });
+    const input = h("input", { type: "number", inputmode: "decimal", step: "any", min: 0, placeholder: num(pf.minTo).replace("$", ""), "aria-label": `Raise to, in ${unit().money ? "dollars" : "big blinds"}` });
     const send = (e) => {
       e.preventDefault();
-      const v = parseFloat(input.value);
+      const v = parseFloat(input.value) / unit().size;
       if (!(v > 0)) return input.focus();
       const to = clamp(v, pf.minTo, pf.maxTo);
       toLine([...line, to >= pf.maxTo - 0.001 ? "a" : "r" + Math.round(to * 100) / 100]);
     };
     return h("details.other", h("summary", raise ? "Use another raise size" : "Limp instead"),
-      h("form.wrap", { onsubmit: send }, raise && [h("span", "Raise to"), input, h("span", "bb"), h("button.btn.small", { type: "submit" }, "Use")],
+      h("form.wrap", { onsubmit: send }, raise && [h("span", unit().money ? "Raise to $" : "Raise to"), input, !unit().money && h("span", "bb"), h("button.btn.small", { type: "submit" }, "Use")],
         limp && h("button.btn.small", { type: "button", onclick: () => toLine([...line, "c"]) }, "Limp")),
-      h("p.soft.small", `From ${bb(pf.minTo)} to ${bb(pf.maxTo)}. Later seats read it as the closest size the solver was trained on.`));
+      h("p.soft.small", `From ${num(pf.minTo)} to ${num(pf.maxTo)}. Later seats read it as the closest size the solver was trained on.`));
   }
 
   function topic(pf, line, k) {
     const names = SEATS[state.players];
     const title = `${spotName(line, state.players)}, ${tableName(state.players).toLowerCase()}, ${state.stack} bb`;
     const facts = [`No-limit hold'em cash, ${tableName(state.players).toLowerCase()}, ${state.stack} bb stacks, preflop.`,
-      pf.log.length ? "Action so far: " + pf.log.map((l) => actSay(names[l.seat], l.a)).join(", ") + "." : "No action yet.",
+      pf.log.length ? "Action so far: " + pf.log.map((l) => bareSay(names[l.seat], l.a)).join(", ") + "." : "No action yet.",
       `${names[pf.seat]} to act. Pot ${bb(pf.pot)} bb, ${bb(pf.toCall)} bb to call.`];
     if (trained(pf)) {
       const m = preflopMix(pf);
-      facts.push(`Solver, whole range (${m.combos.toFixed(0)} combos): ` + pf.acts.map((a, i) => `${actLabel(a)} ${pct(m.mix[i], 1)}`).join(", ") + ".");
+      facts.push(`Solver, whole range (${m.combos.toFixed(0)} combos): ` + pf.acts.map((a, i) => `${bareLabel(a)} ${pct(m.mix[i], 1)}`).join(", ") + ".");
       pf.acts.forEach((a, i) => {
         const r = rangeText(pf.grid.map((q, c) => (q && q[i] >= 0.6 && pf.seats[pf.seat].reach[c] > 0.05 ? 1 : 0)));
-        if (r && a.t !== "f") facts.push(`Hands that ${actLabel(a).toLowerCase()} at least 60% of the time: ${r}.`);
+        if (r && a.t !== "f") facts.push(`Hands that ${bareLabel(a).toLowerCase()} at least 60% of the time: ${r}.`);
       });
     } else facts.push("This rare line was not trained; the solver has no strategy for it.");
     pf.seats.forEach((s, i) => i !== pf.seat && !s.folded && pf.log.some((l) => l.seat === i) && facts.push(`${names[i]}'s range so far: ${pct(handsIn(s.reach) / 1326, 1)} of hands: ${rangeText(s.reach.map((x) => (x > 0.3 ? 1 : 0)))}.`));
-    if (k !== undefined && pf.grid[k]) facts.push(`The hand in question is ${className(k)}: ` + pf.acts.map((a, i) => `${actLabel(a)} ${pct(pf.grid[k][i])}`).join(", ") + ".");
+    if (k !== undefined && pf.grid[k]) facts.push(`The hand in question is ${className(k)}: ` + pf.acts.map((a, i) => `${bareLabel(a)} ${pct(pf.grid[k][i])}`).join(", ") + ".");
     if (lent) facts.push(BORROWED);
+    if (trained(pf) && disorder(pf) > ROUGH) facts.push("Training seldom got here, so parts of this chart contradict each other. It is a rough guide only.");
+    else if (trained(pf) && loose(line)) facts.push(loose(line));
     if (odd) facts.push(odd);
     facts.push("Preflop frequencies come from self-play training; small differences are noise.");
-    return { kind: "topic", place: { line, stack: state.stack, players: state.players }, title: k === undefined ? title : `${className(k)}: ${title}`, facts, opener: k === undefined ? "What is the idea behind this range?" : `Why is ${className(k)} played this way here?` };
+    return { kind: "topic", place: { line, stack: state.stack, players: state.players, ...(k !== undefined && { k }) }, title: k === undefined ? title : `${className(k)}: ${title}`, facts, opener: k === undefined ? "What is the idea behind this range?" : `Why is ${className(k)} played this way here?` };
   }
 
   function finish(pf) {
@@ -346,10 +395,19 @@ export async function show(el, opt, ctx) {
     const reach = pf.seats[seat].reach;
     const top = Math.max(...reach);
     const { raises } = readLine(state.line, state.players);
-    const kind = ["limped pot", "raised pot", "3-bet pot", "4-bet pot"][raises] || "5-bet pot";
-    const title = `${live.map((i) => names[i]).join(" and ")} ${deep.length > 1 ? "see a flop" : "are all-in"}`;
+    const up = state.line.findIndex((t) => /^[ra]/i.test(t));
+    const kind = potName(raises, up > 0 && state.line.slice(0, up).includes("c"));
+    const title = `${live.map((i) => names[i]).join(", ").replace(/, ([^,]+)$/, " and $1")} ${deep.length > 1 ? "see a flop" : "are all-in"}`;
     const next = h("div.stackv");
-    if (live.length > 2) fill(next, h("p", "Three or more players see this flop. Solved flops and the custom solver cover two players."));
+    if (live.length > 2) {
+      const all = h("div", h("button.btn", { type: "button", onclick: () => ctx.open("multi") }, "All multiway pots"));
+      fill(next, h("p", "Three or more players see this flop. A small set of such pots is solved beforehand."), all);
+      import("./multiway-lib.js").then((m) => m.multiIndex()).then((ix) => {
+        const hits = state.stack === 100 ? ix.filter((x) => x.players === state.players && sameLine(state.line, x.line) !== null) : [];
+        if (hits.length) fill(next, h("h3", "Solved flops for this line"), h("div.flops.few", hits.map((x) => h("button.flop-btn", { type: "button", "aria-label": parse(x.board).map(pretty).join(" "), onclick: () => ctx.open("multi", { id: x.id }) }, h("span.baize", cardRow(parse(x.board)))))),
+          sameLine(state.line, hits[0].line) > 0.001 && h("p.soft.small", `Solved with slightly different raise sizes: pot ${num(hits[0].pot)} instead of ${num(pf.pot)}.`), all);
+      }).catch(() => {});
+    }
     else if (deep.length < 2) {
       fill(next, h("p.soft", "Working out equity"));
       equity({ a: pf.seats[live[0]].reach, b: pf.seats[live[1]].reach, board: "" }).then((r) => fill(next, h("h3", "Equity when the money goes in"), h("p.num", `${names[live[0]]} ${pct(r.equity, 1)}, ${names[live[1]]} ${pct(1 - r.equity, 1)}`)), () => fill(next, h("p.soft", "No equity to show: one of the ranges is empty.")));
@@ -360,17 +418,33 @@ export async function show(el, opt, ctx) {
         h("div.stackv", h("h3", "Any other board"), h("p.soft", "Take these two ranges to a board of your choice and solve it here."),
           h("button.btn.main", { type: "button", onclick: () => ctx.open("solver", { board: "", pot: pf.pot, stacks, ranges: live.map((i) => pf.seats[i].reach), line: state.line, conf: conf(), names: live.map((i) => names[i]), title: `${names[live[0]]} vs ${names[live[1]]}, ${kind}` }) }, "Open in the custom solver")));
       libraryIndex().then((ix) => {
-        const hits = state.players === 6 && state.stack === 100 ? ix.map((x) => [x, sameLine(state.line, x.line)]).filter((x) => x[1] !== null) : [];
+        // With the first seats folded a bigger table plays on as six.
+        const extra = state.players - 6;
+        const asSix = extra >= 0 && state.line.slice(0, extra).every((t) => t === "f") ? state.line.slice(extra) : null;
+        const hits = asSix && state.stack === 100 ? ix.map((x) => [x, sameLine(asSix, x.line)]).filter((x) => x[1] !== null) : [];
         if (!hits.length) return fill(lib, h("h3", "Solved flops"), h("p.soft", "No solved flop follows this line yet. The library covers common 6-max lines at 100 bb."));
         fill(lib, h("h3", "Solved flops for this line"),
           h("div.flops.few", hits.map(([x]) => h("button.flop-btn", { type: "button", "aria-label": parse(x.board).map(pretty).join(" "), onclick: () => ctx.open("flops", { id: x.id }) }, h("span.baize", cardRow(parse(x.board)))))),
-          hits[0][1] > 0.001 && h("p.soft.small", `Solved with slightly different raise sizes: pot ${bb(hits[0][0].pot)} instead of ${bb(pf.pot)}.`));
+          hits[0][1] > 0.001 && h("p.soft.small", `Solved with slightly different raise sizes: pot ${num(hits[0][0].pot)} instead of ${num(pf.pot)}.`));
       }, () => fill(lib, h("p.soft", "The library could not be loaded.")));
     }
-    lay([h("div.wk-say", h("h2", title), h("span.soft.num", `Pot ${bb(pf.pot)}, ${kind}`)),
-      !pf.known ? h("p.notice", "Part of this line was not trained, so these ranges are rough.") : null, owned(),
-      rangeGrid({ cells: (k) => ({ fill: shade(0.75), weight: reach[k] / top < 0.02 ? 0 : reach[k] / (top < 0.25 ? top : 1), title: `${pct(reach[k])} in range` }), label: `${names[seat]}'s range` }),
-      h("div.lens", seg(live.map((i) => [i, `${names[i]}'s range`]), seat, (v) => set({ seat: v }), "Whose range"), h("span.soft.num", `${handsIn(reach).toFixed(0)} combos, ${pct(handsIn(reach) / 1326, 1)} of hands`))],
+    const rival = facing(pf, seat);
+    let eq = null;
+    const grid = rangeGrid({ cells: (k) => ({ ...strengthCell(eq, k), weight: reach[k] / top < 0.02 ? 0 : reach[k] / (top < 0.25 ? top : 1), title: `${pct(reach[k])} in range${eq ? `, equity ${pct(eq.by[k])}` : ""}` }), label: `${names[seat]}'s range` });
+    grid.classList.add("noted");
+    const meaning = h("p.soft.small.readout.num");
+    strengths(pf, seat, rival).then((x) => {
+      if (!x) return;
+      eq = x;
+      grid.paint();
+      fill(meaning, `The figure is equity in percent against ${rival.words}.`);
+    });
+    const loose = h("div");
+    if (pf.known) guessed(state.line, conf()).then((l) => l.size && fill(loose, h("p.notice.rough", `The charts have no answer for how ${[...l].map((i) => names[i]).join(" and ")} got here, so ${l.size > 1 ? "their ranges are" : "that range is"} a guess.`)), () => {});
+    lay([h("div.wk-say", h("h2", title), h("span.soft.num", `Pot ${num(pf.pot)}, ${kind}`)),
+      !pf.known ? h("p.notice", "Part of this line was not trained, so these ranges are rough.") : null, loose, owned(),
+      grid,
+      h("div.lens", seg(live.map((i) => [i, `${names[i]}'s range`]), seat, (v) => set({ seat: v }), "Whose range"), h("span.soft.num", `${handsIn(reach).toFixed(0)} combos, ${pct(handsIn(reach) / 1326, 1)} of hands`)), meaning],
     h("div.stackv.wide", next));
   }
 
@@ -388,15 +462,15 @@ export async function show(el, opt, ctx) {
 function drillFor(line, s) {
   const names = SEATS[s.players];
   const { queue, last, raises } = readLine(line, s.players);
-  if (s.players !== 6 || queue[0] === undefined) return null;
+  if (s.players < 6 || queue[0] === undefined) return null;
   const hero = queue[0];
   const calls = line.filter((t) => t === "c").length;
-  const acted = line.length >= 6 || line.some((t, i) => t !== "f" && [2, 3, 4, 5, 0, 1][i] === hero);
+  const acted = line.length >= s.players || line.some((t, i) => t !== "f" && (i + 2) % s.players === hero);
   const spot = raises === 0 ? (calls ? "vs_limp" : hero === 1 ? null : "rfi")
     : raises === 1 ? (acted ? null : calls ? "squeeze" : "vs_open")
     : acted && !calls ? { 2: "vs_3bet", 3: "vs_4bet" }[raises] : null;
   if (!spot) return null;
-  const spec = { name: `${spotName(line, 6)}${s.stack === 100 ? "" : `, ${s.stack} bb`}`, street: "preflop", hero: [names[hero]], spots: [spot], stacks: [s.stack] };
+  const spec = { name: `${spotName(line, s.players)}${s.players === 6 ? "" : `, ${s.players} seats`}${s.stack === 100 ? "" : `, ${s.stack} bb`}`, street: "preflop", hero: [names[hero]], spots: [spot], stacks: [s.stack], ...(s.players !== 6 && { seats: s.players }) };
   if (last !== null && spot !== "squeeze") spec.villain = [names[last]];
   return spec;
 }

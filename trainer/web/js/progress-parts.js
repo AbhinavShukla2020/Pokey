@@ -5,14 +5,15 @@ import { STREETS, GRADES, actLabel } from "./model.js";
 import { mixBars } from "./grid.js";
 import { cardRow } from "./table.js";
 import { icon } from "./app.js";
+import { MIN_CROWD, crowdSay, streetSay } from "./crowd.js";
 import { MIN_SKILL, SURE_SAY, keyOf, lossOf, reviewList, rowName, situation, week } from "./skills.js";
 
 const count = (n, w) => `${n.toLocaleString("en")} ${w}${n === 1 ? "" : "s"}`;
 export const date = (t, o = { day: "numeric", month: "short" }) => new Date(t).toLocaleDateString("en-GB", o);
 /** 41, 6.4: whole numbers once they are large enough to be read that way. */
 const per = (x) => (x >= 9.95 ? String(Math.round(x)) : x < 0.05 ? "0" : x.toFixed(1));
-/** "35 bb per 100 decisions" or "8 of 100 off the solver's play" */
-export const costSay = (c) => (c.unit === "hands" ? `${Math.round(c.per100)} of 100 decisions off the solver's play` : `${per(c.per100)} bb lost per 100 decisions`);
+/** "35 bb per 100 spots" or "8 of 100 off the solver's play" */
+export const costSay = (c) => (c.unit === "hands" ? `${Math.round(c.per100)} of 100 spots off the solver's play` : `${per(c.per100)} bb lost per 100 spots`);
 export const rangeSay = (c) => `likely between ${per(c.lo)} and ${per(Math.min(c.hi, c.unit === "hands" ? 100 : Infinity))}`;
 
 const S = (tag, a = {}, ...kids) => {
@@ -77,7 +78,7 @@ export function trendChart(steps, high = 210) {
     const s = steps[i];
     hair.setAttribute("x1", x(i));
     hair.setAttribute("x2", x(i));
-    fill(tip, h("b", `${date(s.from)} to ${date(s.t)}`), LINES.map(([k, t]) => h("span", `${t}: ${s[k] === null ? "too few hands" : s[k]} `, h("small", count(s[k === "hard" ? "nHard" : "nEasy"], "hand")))));
+    fill(tip, h("b", `${date(s.from)} to ${date(s.t)}`), LINES.map(([k, t]) => h("span", `${t}: ${s[k] === null ? "too few spots" : s[k]} `, h("small", count(s[k === "hard" ? "nHard" : "nEasy"], "hand")))));
     tip.style.left = clamp(x(i) - tip.offsetWidth / 2, 0, Math.max(0, W - tip.offsetWidth)) + "px";
     tip.style.top = "0px";
   }
@@ -123,7 +124,7 @@ export function skillMapView(m, act, chosen) {
     if (!c) return h("span.sk-cell.empty", { title: `${where}: not played yet` }, h("span.sr-only", `${where}: not played yet`), h("span", { "aria-hidden": "true" }, "\u2013"));
     const none = c.sure === "none";
     const b = h("button.sk-cell", {
-      type: "button", class: `${c.sure} ${c.unit}`, "aria-label": `${where}: ${none ? `not enough hands yet, ${c.n} of ${MIN_SKILL}` : `${costSay(c)}, ${SURE_SAY[c.sure].toLowerCase()}, ${count(c.n, "hand")}`}`,
+      type: "button", class: `${c.sure} ${c.unit}`, "aria-label": `${where}: ${none ? `not enough spots yet, ${c.n} of ${MIN_SKILL}` : `${costSay(c)}, ${SURE_SAY[c.sure].toLowerCase()}, ${count(c.n, "spot")}`}`,
       style: { "--f": none ? 0 : clamp(c.per100 / top, 0, 1).toFixed(3) }, onclick: () => pick(id),
     }, none ? h("span.sk-few", `${c.n} of ${MIN_SKILL}`) : [h("b", c.unit === "hands" ? Math.round(c.per100) + "%" : per(c.per100)), ticks(c.sure)]);
     buttons.set(id, b);
@@ -137,8 +138,8 @@ export function skillMapView(m, act, chosen) {
     const none = c.sure === "none";
     const avg = c.unit === "bb" ? m.overall.per100 : 0;
     fill(detail, h("div.sk-say", h("h3", c.name),
-      none ? h("p", h("b", "Not enough hands yet. "), `${c.n} of the ${MIN_SKILL} it takes before a number means anything.`)
-        : [h("p", h("b", cap(costSay(c)) + ". "), `${SURE_SAY[c.sure]}: ${rangeSay(c)}, from ${count(c.n, "hand")}.`),
+      none ? h("p", h("b", "Not enough spots yet. "), `${c.n} of the ${MIN_SKILL} it takes before a number means anything.`)
+        : [h("p", h("b", cap(costSay(c)) + ". "), `${SURE_SAY[c.sure]}: ${rangeSay(c)}, from ${count(c.n, "spot")}.`),
           c.street > 0 && [rangeLine(c, Math.max(top, c.hi), avg), h("p.soft", h("small", `The dot is your result, the band where the true number probably lies. The mark is your average after the flop, ${per(avg)} bb.`))]]),
     h("div.sk-do", h("button.btn.main", { type: "button", onclick: () => act.practise(c) }, "Practise this"),
       c.missed > 0 && h("button.btn", { type: "button", onclick: () => act.hands(c) }, `See ${count(c.missed, "miss").replace("misss", "misses")}`),
@@ -149,7 +150,7 @@ export function skillMapView(m, act, chosen) {
   const full = m.rows.filter((r) => all(r).some((c) => c.n >= MIN_SKILL / 2));
   const thin = new Map();
   for (const r of m.rows) if (!full.includes(r)) thin.set(rowName(r.pot, r.side)[0], (thin.get(rowName(r.pot, r.side)[0]) || 0) + all(r).reduce((n, c) => n + c.n, 0));
-  const rest = thin.size > 0 && h("p.soft.sk-thin", `Not enough hands yet: ${[...thin].map(([name, n]) => `${name.toLowerCase()} (${count(n, "hand")})`).join(", ")}.`);
+  const rest = thin.size > 0 && h("p.soft.sk-thin", `Not enough spots yet: ${[...thin].map(([name, n]) => `${name.toLowerCase()} (${count(n, "spot")})`).join(", ")}.`);
   const grid = h("div.sk-grid",
     h("div.sk-head", { "aria-hidden": "true" }, h("span"), [1, 2, 3].map((s) => h("b", STREETS[s])), h("span"), COLS.map(([, a]) => h("small", a === "bet" ? "To bet" : "Facing"))),
     full.map(({ pot, side }) => {
@@ -157,14 +158,33 @@ export function skillMapView(m, act, chosen) {
       return h("div.sk-row", { role: "group", "aria-label": `${name}${seat ? ", " + seat : ""}` }, h("p", h("b", name), seat && h("span", seat)),
         COLS.map(([s, a]) => cell([pot, side || "any", s, a].join("-"), `${STREETS[s]}, ${a === "bet" ? "no bet yet" : "facing a bet"}`)));
     }));
-  const pre = m.pre.length > 0 && h("div.sk-pre", h("h3", "Before the flop"), h("p.soft", m.pre.some((c) => c.unit === "bb") ? "In bb lost per 100 decisions where the solver's prices are known, otherwise the share of answers off its play." : "The share of your answers that were off the solver's play. A price in big blinds is not known here yet."),
+  const pre = m.pre.length > 0 && h("div.sk-pre", h("h3", "Before the flop"), h("p.soft", m.pre.some((c) => c.unit === "bb") ? "In bb lost per 100 spots where the solver's prices are known, otherwise the share of answers off its play." : "The share of your answers that were off the solver's play. A price in big blinds is not known here yet."),
     h("div.sk-chips", m.pre.map((c) => h("div", h("span", c.name), cell(c.id, c.name)))));
-  const key = h("p.soft.sk-key", h("span", "Big blinds lost per 100 decisions, fuller is worse."), h("span", ticks("early"), "early sign"), h("span", ticks("fair"), "fairly sure"), h("span", ticks("sure"), "sure"));
+  const key = h("p.soft.sk-key", h("span", "Big blinds lost per 100 spots, fuller is worse."), h("span", ticks("early"), "early sign"), h("span", ticks("fair"), "fairly sure"), h("span", ticks("sure"), "sure"));
   if (on) pick(on);
   return h("section.sk", { id: "skills" }, h("h2", "Where your big blinds go"), key,
     h("div.sk-body", h("div", full.length ? [grid, rest] : m.rows.length ? rest : h("p.sk-none", "Nothing played after the flop yet. That is where the big pots are, so start there."), pre), detail));
 }
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
+
+/* ---------- by number of players ---------- */
+
+/** c: analyse().crowd; act: {name(id) of a drill that can be played or null, play(id), lesson(id) -> Element} */
+export function crowdView(c, act) {
+  const play = (id, main) => act.name(id) && h("button.btn.small", { class: main ? "main" : "", type: "button", "aria-label": `Practise: ${act.name(id)}`, onclick: () => act.play(id) }, main ? `Practise: ${act.name(id)}` : "Practise");
+  const finds = c.finds.slice(0, 2);
+  const sure = finds.some((f) => f.sure === "sure");
+  const cell = (x, where) => h("td", { class: x.enough ? "" : "few" }, h("b", x.enough ? String(x.score) : "\u2013"), h("small", { "aria-label": `${where}: ${count(x.n, "spot")}` }, x.enough ? count(x.n, "spot") : `${x.n} of ${MIN_CROWD}`));
+  return h("section.cw", h("h2", "By number of players"), !sure && h("p.soft", crowdSay(c)),
+    h("div.cw-body",
+      h("div", h("table.cw-grid", h("thead", h("tr", h("td"), [1, 2, 3].map((s) => h("th", { scope: "col" }, STREETS[s])))),
+        h("tbody", c.rows.map((r) => h("tr", h("th", { scope: "row" }, r.name), r.cells.map((x, i) => cell(x, `${r.name}, ${STREETS[i + 1].toLowerCase()}`)))))),
+      h("p.soft", h("small", `Your score out of 100, by how many saw the flop, or are still in for hands from Play. Spots the solver cannot judge are left out${c.open ? `: ${c.open} of your ${c.n} with three or more players` : ""}.`))),
+      h("div.cw-side",
+        finds.map((f) => h("div.cw-find", h("h3", f.title), h("p", f.detail), h("p", h("b", "What to do: "), f.fix), h("div.wrap", play(f.drill, true), act.lesson(f.lesson || "multi-value")))),
+        h("div", h("h3", "Three or more players against heads-up"), h("ul.cw-streets", c.streets.map((x) => h("li", h("div", h("b", STREETS[x.street]), h("span", streetSay(x))), play(x.drill, false))))),
+        !sure && c.judged >= MIN_CROWD && h("p.soft", h("small", "A weakness is only named here when you make a mistake clearly more often than on the same decisions heads-up.")))));
+}
 
 /* ---------- habits against the solver ---------- */
 
@@ -189,12 +209,12 @@ export function habitsView(list, start) {
     const more = x.dir > 0;
     const verb = x.off && word(x.off).toLowerCase();
     return h("div.tend", h("h3", title),
-      !x.enough ? h("p", h("b", "Not enough hands yet. "), `${x.n} of the 25 it takes to compare.`)
+      !x.enough ? h("p", h("b", "Not enough spots yet. "), `${x.n} of the 25 it takes to compare.`)
         : [h("p", x.off ? [h("b", `You ${verb} ${Math.round(Math.abs(row.you - row.solver) * 100)} in 100 times ${more ? "more" : "less"} than the solver. `), FIX[`${place}-${x.off}${x.dir}`]] : [h("b", "Close to the solver. "), "What is left is within chance."]),
           x.rows.map((r) => h("div.tendrow", h("span", word(r.kind)),
             h("span.track", { "aria-hidden": "true" }, h("i", { style: { width: pct(r.you, 1), background: COLOR[r.kind] } }), h("u", { style: { left: pct(r.solver, 1) } })),
             h("span.num", h("b", pct(r.you)), h("small.soft", ` solver ${pct(r.solver)}`)))),
-          h("p.soft", h("small", `${count(x.n, "hand")}, the solver measured on the very same ones.`))]);
+          h("p.soft", h("small", `${count(x.n, "spot")}, the solver measured on the very same ones.`))]);
   };
   const draw = () => {
     const x = list.find((y) => y.street === s);
@@ -252,7 +272,7 @@ export function reviewView(all, act, state) {
       m.b?.length > 0 && h("div.wrap", h("span.soft", "Board"), cardRow(m.b, { small: true })),
       mixBars(m.x, m.f.map((x) => x / 100), { ev: m.e, pot, chosen: m.a }),
       h("p.soft", h("small", `${m.p ? `You were in ${m.p}. ` : ""}Your choice is highlighted.`)),
-      h("div.wrap", h("button.btn.small.main", { type: "button", onclick: () => act.again(m) }, "Play it again"),
+      h("div.wrap", !/^play/.test(m.k) && h("button.btn.small.main", { type: "button", onclick: () => act.again(m) }, "Play it again"), // hands of the Play table cannot be dealt again
         h("button.btn.small", { type: "button", onclick: (e) => { const b = e.currentTarget; b.disabled = true; act.ask(m).finally(() => (b.disabled = false)); } }, "Ask about this hand"),
         h("button.btn.small.quiet", { type: "button", onclick: () => (act.finish(m), (state.open = null), draw()) }, icon("check"), "Done with it"))));
   }
@@ -279,12 +299,12 @@ export function weekView(days, dayOf, plan, goal, act) {
     const met = w.played >= plan.days;
     const p = goal?.p;
     fill(el, h("div.wk-top", h("h3", "Days played"), h("button.btn.small.quiet", { type: "button", "aria-expanded": String(planOpen), onclick: () => ((planOpen = !planOpen), draw()) }, planOpen ? "Done" : "Change")),
-      h("ol.wk-days", w.days.map((d, i) => h("li", { class: `${d.n ? "on" : ""} ${d.today ? "today" : ""} ${d.ahead ? "ahead" : ""}`, "aria-label": `${DAY[i]}: ${count(d.n, "hand")}${d.today ? ", today" : ""}` }, h("i", { "aria-hidden": "true" }, d.n ? String(d.n) : ""), h("small", { "aria-hidden": "true" }, DAY[i])))),
-      h("p", met ? `${count(w.played, "day")} played, your aim for this week is met. Rest counts too.` : w.played ? `${count(w.played, "day")} played of the ${plan.days} you aim for.` : `Your aim is ${count(plan.days, "day")} a week, about ${plan.hands} hands each. Any day is fine.`),
-      planOpen && h("div.wk-plan", step("Days a week", plan.days, 1, 7, 1, (v) => act.plan("weekDays", v)), step("Hands a day", plan.hands, 5, 300, 5, (v) => act.plan("dailyGoal", v))),
+      h("ol.wk-days", w.days.map((d, i) => h("li", { class: `${d.n ? "on" : ""} ${d.today ? "today" : ""} ${d.ahead ? "ahead" : ""}`, "aria-label": `${DAY[i]}: ${count(d.n, "spot")}${d.today ? ", today" : ""}` }, h("i", { "aria-hidden": "true" }, d.n ? String(d.n) : ""), h("small", { "aria-hidden": "true" }, DAY[i])))),
+      h("p", met ? `${count(w.played, "day")} played, your aim for this week is met. Rest counts too.` : w.played ? `${count(w.played, "day")} played of the ${plan.days} you aim for.` : `Your aim is ${count(plan.days, "day")} a week, about ${plan.hands} spots each. Any day is fine.`),
+      planOpen && h("div.wk-plan", step("Days a week", plan.days, 1, 7, 1, (v) => act.plan("weekDays", v)), step("Spots a day", plan.hands, 5, 300, 5, (v) => act.plan("dailyGoal", v))),
       goal && h("div.wk-goal", h("b", `Working on: ${goal.name[0].toLowerCase() + goal.name.slice(1)}`),
-        h("p.soft", p.n < MIN_SKILL ? `${count(p.n, "hand")} since you chose it. After ${MIN_SKILL} you will see how it is going.`
-          : `${per(p.per100)} ${p.unit === "hands" ? "of 100 off the solver's play" : "bb per 100"} over ${count(p.n, "hand")} since you chose it, ${per(p.before)} before.${p.better ? " Good enough to pick the next one." : p.sure === "early" ? " Still an early sign." : ""}`),
+        h("p.soft", p.n < MIN_SKILL ? `${count(p.n, "spot")} since you chose it. After ${MIN_SKILL} you will see how it is going.`
+          : `${per(p.per100)} ${p.unit === "hands" ? "of 100 off the solver's play" : "bb per 100"} over ${count(p.n, "spot")} since you chose it, ${per(p.before)} before.${p.better ? " Good enough to pick the next one." : p.sure === "early" ? " Still an early sign." : ""}`),
         h("div.wrap", h("button.btn.small", { type: "button", onclick: act.practise }, "Practise it"), h("button.btn.small.quiet", { type: "button", onclick: act.clear }, p.better ? "Finish this goal" : "Drop it"))));
   };
   draw();

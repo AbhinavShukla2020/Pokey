@@ -5,21 +5,24 @@ import { h, fill, bb, day, pct, signed, toast, uid } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
-import { classOf, combo, name, parse, pretty, prettyAll } from "./cards.js";
-import { GRADES, SEATS, STREETS, actLabel, actSay, grade, isAggro, price } from "./model.js";
-import { preflop, sizeDoubt } from "./engine.js";
+import { classOf, combo, face, name, parse, pretty, prettyAll } from "./cards.js";
+import { GRADES, OPEN_LIMP, SEATS, STREETS, actLabel, actSay, counts, grade, isAggro, markOf, price, toneOf } from "./model.js";
+import { guessed, preflop, sizeDoubt } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { mixBars } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
 import { flopDistance, headsUp, judgeFairly, lineTo, nearest, readHands, shape, sizesOf, spotName, spread, states, uncalled } from "./hhparse.js";
 import { drillFor } from "./learn.js";
+import { fromHistory } from "./hand.js";
+import { openPlayed } from "./tutor-played.js";
+import { MOST as SEATS_MOST, bigNow, bigTables } from "./seats.js";
 
 const PER_DOC = 40;
 const MOST = 400;
 const docs = () => store.all("meta").filter((d) => d.kind === "hands" && Array.isArray(d.hands));
 const keyOf = (x) => x.site + x.id;
 /** Every kept hand, newest first. */
-const kept = () => {
+export const kept = () => {
   const seen = new Set();
   return docs().flatMap((d) => d.hands).filter((x) => !seen.has(keyOf(x)) && seen.add(keyOf(x))).sort((a, b) => (b.when || 0) - (a.when || 0));
 };
@@ -39,16 +42,14 @@ const judge = (hand) => {
   if (!verdicts.has(k)) verdicts.set(k, Promise.all(mine(hand).map(async (i) => ({ i, ...(await judgeFairly(hand, i, preflop, sizeDoubt)) }))));
   return verdicts.get(k);
 };
-const TONE = { best: "ok", good: "ok", inaccuracy: "warn", mistake: "bad", blunder: "bad" };
-const rankOf = { best: 0, good: 0, inaccuracy: 1, mistake: 2, blunder: 3 };
+const rankOf = { unsure: -1, best: 0, good: 0, inaccuracy: 1, mistake: 2, blunder: 3 };
 const worstOf = (v) => v.filter((x) => x.grade).sort((a, b) => rankOf[b.grade.grade] - rankOf[a.grade.grade])[0];
 
 const stakes = (x) => `${x.cur}${x.sb.toFixed(2)}/${x.cur}${x.bb.toFixed(2)}`;
-const MARK = { ok: "check", warn: "near", bad: "cross" };
 /** A grade as a round mark with its word. */
-const badge = (g) => h("span.hh-badge", { class: TONE[g] }, h("i", icon(MARK[TONE[g]])), GRADES[g].label);
-const gradeTop = (g, loss) => h("div.hh-grade", { class: TONE[g] }, h("i", icon(MARK[TONE[g]])), h("b", GRADES[g].label), loss >= 0.005 && h("span", `costs about ${loss.toFixed(2)} bb`));
-const tiny = (cs) => h("span.hh-tiny", { role: "img", "aria-label": prettyAll(cs) }, cs.map((c) => h("i", { class: "s-" + "cdhs"[c & 3], "aria-hidden": "true" }, "23456789TJQKA"[c >> 2])));
+const badge = (g, on = "") => h("span.hh-badge", { class: toneOf(g) }, h("i", icon(markOf(g))), on ? on + GRADES[g].label.toLowerCase() : GRADES[g].label);
+const gradeTop = (g, loss) => h("div.hh-grade", { class: toneOf(g) }, h("i", icon(markOf(g))), h("b", GRADES[g].label), !counts(g) && h("span", "the solver's own answer is in doubt here"), loss >= 0.005 && h("span", `costs about ${loss.toFixed(2)} bb`));
+const tiny = (cs) => h("span.hh-tiny", { role: "img", "aria-label": prettyAll(cs) }, cs.map((c) => h("i", { class: "s-" + "cdhs"[c & 3], "aria-hidden": "true" }, face(c))));
 const money = (x) => h("span.num", { class: x > 0 ? "ok" : x < 0 ? "bad" : "soft" }, `${signed(x, 1)} bb`);
 
 /** key: the hand to open, or nothing for the list. open(key) and close() move between pages. */
@@ -61,8 +62,10 @@ export function show(root, { key, open, close, exit = close }) {
     const hands = kept();
     const box = h("textarea", { rows: "5", "aria-label": "Hand history text", placeholder: "PokerStars Hand #...", spellcheck: "false" });
     const said = h("div", { role: "status" }, note);
-    const take = (text) => {
-      const r = readHands(text);
+    const seats = () => (bigNow() ? SEATS_MOST : 6); // as many as the charts were trained for
+    const take = async (text) => {
+      await bigTables().catch(() => false);
+      const r = readHands(text, seats());
       const why = new Map();
       r.skipped.forEach((s) => why.set(s.why, (why.get(s.why) || 0) + 1));
       const left = [...why].map(([w, n]) => h("li", `${n} skipped: ${w[0].toLowerCase() + w.slice(1)}.`));
@@ -87,7 +90,7 @@ export function show(root, { key, open, close, exit = close }) {
         if (!alive || !rows.isConnected) return;
         all.push([x, v, worstOf(v)]);
       }
-      const judged = all.filter((x) => x[2]);
+      const judged = all.filter((x) => x[2] && counts(x[2].grade));
       const off = judged.filter((x) => rankOf[x[2].grade.grade] > 0);
       const net = hands.reduce((t, x) => t + x.net, 0);
       const big = (v, t, c = "") => h("div", h("dt", t), h("dd", { class: c }, v));
@@ -102,7 +105,7 @@ export function show(root, { key, open, close, exit = close }) {
         last = d;
         return [head, h("li", h("button.hand-row", { type: "button", onclick: () => open(keyOf(x)) }, cardRow(x.cards, { small: true }),
           h("span.grow", h("b", spot), h("span.hh-sub", x.board.length > 0 && tiny(x.board), h("span", `${x.n === 2 ? "Heads-up" : x.n + " players"}, ${stakes(x)}`))),
-          h("span.hand-end", money(x.net), w ? badge(w.grade.grade) : v.length > 0 && h("span.soft", "Not judged"))))];
+          h("span.hand-end", money(x.net), w ? badge(w.grade.grade, "Preflop: ") : v.length > 0 && h("span.soft", "Not judged"))))];
       }), !use.length && h("li.hh-none", h("p", "Every judged hand matches the solver before the flop.")));
       fill(more, use.length > shown && h("button.btn", { type: "button", onclick: () => ((shown += 40), draw()) }, "Show more"));
     }
@@ -114,9 +117,14 @@ export function show(root, { key, open, close, exit = close }) {
     const del = h("button.btn.quiet.small", { type: "button", onclick: ask }, "Delete these hands");
     fill(wipe, del);
     const back = h("button.btn.quiet.small.back", { type: "button", onclick: exit }, icon("M15 5l-7 7 7 7"), "More");
+    const describe = async () => {
+      const [{ openText }, { go }] = await Promise.all([import("./hand-builder.js"), import("./app.js")]);
+      openText((hand) => go("tutor", { hand }));
+    };
     const how = (t, x) => h("li", h("b", t), h("span", x));
     const paste = h("section.hh-paste", { class: hands.length ? "" : "first" },
-      h("div.stackv", h("h2", hands.length ? "Add more hands" : "Paste your hands here"), box, h("div.wrap", h("button.btn.main", { type: "button", onclick: () => take(box.value) }, "Read hands"), h("label.btn", { for: "hh-file" }, "Choose files"), file), !hands.length && said),
+      h("div.stackv", h("h2", hands.length ? "Add more hands" : "Paste your hands here"), box, h("div.wrap", h("button.btn.main", { type: "button", onclick: () => take(box.value) }, "Read hands"), h("label.btn", { for: "hh-file" }, "Choose files"), file),
+        !hands.length && h("p", "Played live? ", h("button.btn.quiet.small", { type: "button", onclick: describe }, "Describe a hand in your own words")), !hands.length && said),
       h("ul.hh-how",
         how("PokerStars", "Open the hand history window and copy the text."),
         how("GGPoker", "Download your hands from PokerCraft, then choose the files here."),
@@ -135,8 +143,12 @@ export function show(root, { key, open, close, exit = close }) {
       e.currentTarget.setAttribute("aria-expanded", String(!paste.hidden));
       if (!paste.hidden) box.focus();
     } }, "Add hands");
+    const kinds = h("p.soft");
+    const draws = () => fill(kinds, `No-limit hold'em cash hands from PokerStars or GGPoker, 2 to ${seats()} players.`);
+    draws();
+    bigTables().then(draws, () => {});
     if (hands.length) paste.hidden = true, adding.setAttribute("aria-expanded", "false");
-    fill(root, h("div.hh", back, h("div.head", h("div", h("h1", "Review my hands"), h("p.soft", "No-limit hold'em cash hands from PokerStars or GGPoker, 2 to 6 players.")), adding), hands.length > 0 && said, paste,
+    fill(root, h("div.hh", back, h("div.head", h("div", h("h1", "Review my hands"), kinds), adding), hands.length > 0 && said, paste,
       hands.length > 0 && [sum, importedButton(hands), filter, rows, more, wipe]));
     if (hands.length) fill(sum, h("p.soft", "Comparing with the solver.")), draw();
   }
@@ -188,7 +200,7 @@ export function show(root, { key, open, close, exit = close }) {
       h("div.hh-main", h("div.hh-bar", back, h("h1.hand-title", cardRow(hand.cards, { small: true }), "in " + names[hand.hero])),
         table, h("div.hh-dock", say, jumps, h("div.hh-steps", prev, range, next))),
       h("div.split-side.hh-side",
-        h("div.hh-total", h("b", { class: hand.net > 0 ? "ok" : hand.net < 0 ? "bad" : "" }, `${signed(hand.net, 1)} bb`), h("p.soft", `${hand.site}, ${stakes(hand)}, ${bb(hand.stacks[hand.hero])} bb deep`)),
+        walk(hand), h("div.hh-total", h("b", { class: hand.net > 0 ? "ok" : hand.net < 0 ? "bad" : "" }, `${signed(hand.net, 1)} bb`), h("p.soft", `${hand.site}, ${stakes(hand)}, ${bb(hand.stacks[hand.hero])} bb deep`)),
         h("section", h("h2", "Before the flop"), pre), h("section", h("h2", "After the flop"), post(hand, st)))));
     move(at);
   }
@@ -200,6 +212,12 @@ export function show(root, { key, open, close, exit = close }) {
 }
 
 /* ---------- comparing with the solver ---------- */
+
+/** The same hand in the tutor, one own decision after the other. Hands the solver cannot follow have no button. */
+function walk(hand) {
+  const r = fromHistory(hand);
+  return r.hand && h("button.btn.main", { type: "button", onclick: () => openPlayed(r.hand) }, "Walk me through this hand");
+}
 
 function askTutor(decision, chosen) {
   const el = h("span.link-slot");
@@ -219,7 +237,7 @@ function preBlock(hand, x, jump) {
     .then((k) => k && fill(drill, h("button.btn.small", { type: "button", title: k.name, onclick: () => go("practice", { drill: k.id }) }, "Practise this")));
   return h("div.stackv.judged", title,
     gradeTop(x.grade.grade, x.grade.loss), h("p", `You ${{ f: "folded", c: "called", x: "checked", r: `raised to ${bb(did.to || 0)}` }[did.t]}. The solver does that ${pct(d.freq[x.chosen])} of the time with this hand.`),
-    d.openLimp && h("p.soft", "Our solver can only raise or fold first in from this seat, so a limp counts as never. It has no value for limping, so the label does not say how much it costs."),
+    d.openLimp && h("p.soft", OPEN_LIMP),
     d.view.seats[d.view.seat].reach[classOf(...hand.cards)] < 0.02 && h("p.soft", "The solver almost never gets here with this hand, so read this as a guess."),
     mixBars(d.acts, d.freq, { chosen: x.chosen, ev: settings().showEv ? d.ev : undefined }),
     x.doubt && h("p.soft", x.doubt),
@@ -238,6 +256,7 @@ function post(hand, st) {
   // Any flop can be solved in Study; the pot, stacks and both ranges come along.
   const setUp = async () => {
     const pf = await preflop(line, { stacks: hand.stacks });
+    if (!pf.known || (await guessed(line, { stacks: hand.stacks })).size) return toast("The charts have no answer for the betting before the flop in this hand, so there are no ranges to solve it with.");
     const even = hand.stacks.every((x) => x === hand.stacks[0]);
     const { pot, stacks } = hu.start(1);
     const seats = [hu.oop, hu.ip];
@@ -267,7 +286,7 @@ function post(hand, st) {
     h("p.soft", "Both ranges are taken from the solver's preflop play. What the flop betting told about them is not included, so weak hands are somewhat overcounted."),
     h("div", h("button.btn.main", { type: "button", onclick: () => solve().catch((e) => {
       const m = String(e.message || e);
-      fill(later, h("p", /stopped/.test(m) ? "The solver was needed elsewhere. Try again." : /MB/.test(m) ? "These ranges are too wide to solve on this device." : /empty/.test(m) ? "One of the ranges is empty: the solver never gets here with this preflop line." : "This line could not be solved."), h("div", h("button.btn", { type: "button", onclick: () => solve().catch(() => {}) }, "Try again")));
+      fill(later, h("p", /stopped/.test(m) ? "The solver was needed elsewhere. Try again." : /MB/.test(m) ? "These ranges are too wide to solve on this device." : /guessed/.test(m) ? "The charts have no answer for the betting before the flop in this hand, so there are no ranges to solve it with." : /empty/.test(m) ? "One of the ranges is empty: the solver never gets here with this preflop line." : "This line could not be solved."), h("div", h("button.btn", { type: "button", onclick: () => solve().catch(() => {}) }, "Try again")));
       console.warn(m);
     }) }, "Solve it")));
 
@@ -277,6 +296,8 @@ function post(hand, st) {
     const tell = (p) => (bar.textContent = `Solving, ${(p.ms / 1000).toFixed(0)} s. Still off by ${pct(p.exploit, 1)} of the pot.`);
     const pf = await preflop(line, { stacks: hand.stacks });
     if (!pf.known) throw new Error("empty");
+    const loose = await guessed(line, { stacks: hand.stacks });
+    if (loose.has(hu.oop) || loose.has(hu.ip)) throw new Error("guessed ranges");
     const board = hand.board.slice(0, from + 2);
     const ranges = [hu.oop, hu.ip].map((p) => spread(pf.seats[p].reach.map((x) => (x < 0.02 ? 0 : x)), board));
     const me = combo(...hand.cards);

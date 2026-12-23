@@ -340,7 +340,53 @@ fn runout_cdf(board: u64, ids: &BoardIds, hs: &[u8]) -> Vec<Option<[f32; BINS]>>
         .collect()
 }
 
+fn head(f: &[f32; CL + 1]) -> [f32; CL] {
+    std::array::from_fn(|k| f[k])
+}
+
+/// Middles of the river buckets, from the hands of a sample of boards.
+fn river_centres(b5: &[u64], cluster: &[u8; NC]) -> Vec<[f32; CL]> {
+    let sample: Vec<[f32; CL]> = (0..1500usize)
+        .into_par_iter()
+        .flat_map_iter(|i| {
+            let mut r = Rng::new(i as u64);
+            let mut f = vec![[0.0; CL + 1]; NC];
+            river_features(b5[r.below(b5.len())], cluster, &mut f);
+            let ok: Vec<_> = f.iter().filter(|x| x[CL] >= 0.0).map(head).collect();
+            (0..100).map(|_| ok[r.below(ok.len())]).collect::<Vec<_>>()
+        })
+        .collect();
+    kmeans(&sample, |c| c.iter().sum(), 1)
+}
+/// The same, worked out beforehand (f32, little-endian), for devices that cannot hold the whole tables.
+const CENTRES: &[u8] = include_bytes!("river-centres.bin");
+
 impl Buckets {
+    /// The rows needed to solve one turn or river, worked out on the spot: about 60 kB instead of 200 MB.
+    pub fn near(board: &[Card]) -> Buckets {
+        assert!((4..=5).contains(&board.len()), "turn or river only");
+        let mut out = Buckets { ids: Default::default(), tab: Default::default() };
+        if board.len() == 5 {
+            return out;
+        }
+        let x: Vec<f32> = CENTRES.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+        let cen: Vec<[f32; CL]> = x.chunks_exact(CL).map(|c| std::array::from_fn(|k| c[k])).collect();
+        let cl = PERCENTILE.map(|p| (p * CL as f32) as u8);
+        let cluster: [u8; NC] = std::array::from_fn(|i| cl[CLASS[i] as usize]);
+        let mut f = vec![[0.0; CL + 1]; NC];
+        for c in (0..52u8).filter(|c| !board.contains(c)) {
+            let (key, _) = canon(&[board, &[c]].concat());
+            let id = out.ids[2].len() as u32;
+            if out.ids[2].contains_key(&key) {
+                continue;
+            }
+            out.ids[2].insert(key, id);
+            river_features(key, &cluster, &mut f);
+            out.tab[2].extend(f.iter().map(|f| if f[CL] >= 0.0 { nearest(&head(f), &cen) as u8 } else { DEAD }));
+        }
+        out
+    }
+
     pub fn load_or_build(dir: &Path) -> Buckets {
         let f = dir.join("buckets-v1.bin");
         if let Some(b) = Self::load(&f) {
@@ -392,20 +438,9 @@ impl Buckets {
         let [(b3, i3), (b4, i4), (b5, i5)] = Self::board_ids();
         eprintln!("  boards: {} flops, {} turns, {} rivers", b3.len(), b4.len(), b5.len());
         let cluster = opponent_clusters();
-        let head = |f: &[f32; CL + 1]| -> [f32; CL] { std::array::from_fn(|k| f[k]) };
 
         // River: cluster a sample, then assign everything. Overall strength is kept for the turn/flop.
-        let sample: Vec<[f32; CL]> = (0..1500usize)
-            .into_par_iter()
-            .flat_map_iter(|i| {
-                let mut r = Rng::new(i as u64);
-                let mut f = vec![[0.0; CL + 1]; NC];
-                river_features(b5[r.below(b5.len())], &cluster, &mut f);
-                let ok: Vec<_> = f.iter().filter(|x| x[CL] >= 0.0).map(head).collect();
-                (0..100).map(|_| ok[r.below(ok.len())]).collect::<Vec<_>>()
-            })
-            .collect();
-        let cen = kmeans(&sample, |c| c.iter().sum(), 1);
+        let cen = river_centres(&b5, &cluster);
         let mut river = vec![DEAD; b5.len() * NC];
         let mut hs = vec![DEAD; b5.len() * NC];
         river.par_chunks_mut(NC).zip(hs.par_chunks_mut(NC)).zip(&b5).for_each_init(
@@ -500,6 +535,28 @@ mod tests {
     fn board_counts() {
         assert_eq!(boards(3).len(), 1755);
         assert_eq!(boards(4).len(), 16432);
+    }
+    /// Run with WRITE=1 after changing how rivers are grouped.
+    #[test]
+    fn river_centres_are_the_stored_ones() {
+        let c: Vec<u8> = river_centres(&boards(5), &opponent_clusters()).iter().flatten().flat_map(|x| x.to_le_bytes()).collect();
+        if std::env::var("WRITE").is_ok() {
+            std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/src/river-centres.bin"), &c).unwrap();
+        }
+        assert!(c == CENTRES);
+    }
+    #[test]
+    fn rows_worked_out_on_the_spot_are_those_of_the_tables() {
+        let Some(all) = Buckets::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("data/cache/buckets-v1.bin")) else { return };
+        for t in ["Qh8h4c2s", "9s9d5hKc", "AcKcQcJc", "7d7h2d2h"] {
+            let t = parse_cards(t).unwrap();
+            let few = Buckets::near(&t);
+            for c in (0..52u8).filter(|c| !t.contains(c)) {
+                let b = [&t[..], &[c]].concat();
+                let (x, y) = (all.row(&b), few.row(&b));
+                assert!(COMBOS.iter().all(|&(a, d)| x.get(a, d) == y.get(a, d)));
+            }
+        }
     }
     #[test]
     fn river_equity_matches_brute_force() {

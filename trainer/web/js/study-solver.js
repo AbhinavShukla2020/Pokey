@@ -4,7 +4,7 @@ import { COMBOS, name, parse, pretty, prettyAll } from "./cards.js";
 import { SEATS } from "./model.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { sizeNote } from "./engine.js";
-import { BORROWED, borrowed } from "./study-preflop.js";
+import { BORROWED, borrowed } from "./seats.js";
 import { card, tableTop } from "./table.js";
 import { combosIn, flopSizes, postSpec, resolve, seg, spread } from "./study-kit.js";
 import { before } from "./study-columns.js";
@@ -145,13 +145,19 @@ export async function show(el, opt, ctx) {
         drawBoard();
       } }, "Random"));
     const ranges = h("div.ranges");
+    /** Once a range, the pot or a stack is changed, the preflop story no longer leads here, and its name would be wrong. */
+    const own = () => {
+      Object.assign(s, { preset: undefined, line: undefined, conf: undefined, title: `${s.names.join(" vs ")}, your own spot` });
+      from.value = "";
+    };
 
     const drawRanges = () => {
       fill(ranges, s.ranges.map((r, p) => {
         const n = combosIn(r, []);
         return h("button.range-row", { type: "button", "aria-label": `Edit ${s.names[p]}'s range`, onclick: async () => {
           const x = await editRange({ range: r, title: `${s.names[p]}'s range` });
-          if (!x) return;
+          if (!x || x.every((q, i) => Math.abs(q - r[i]) < 1e-6)) return;
+          own();
           s.ranges = s.ranges.map((y, i) => (i === p ? x : y));
           drawRanges();
         } }, rangePreview(r), h("span", h("b", s.names[p]), h("span.soft", p ? "Acts last" : "Acts first"), h("span.soft.num", `${pct(n / 1326, 1)} of hands`), h("span.edit", "Edit")));
@@ -161,7 +167,13 @@ export async function show(el, opt, ctx) {
 
     const money = (label, get, put) => {
       const i = h("input", { type: "number", inputmode: "decimal", min: "0", step: "0.5", value: String(get()) });
-      i.addEventListener("input", () => (put(Math.min(1000, Math.max(0, parseFloat(i.value) || 0))), check(), drawSizes()));
+      i.addEventListener("input", () => {
+        const x = Math.min(1000, Math.max(0, parseFloat(i.value) || 0));
+        if (Math.abs(x - get()) > 1e-6) own();
+        put(x);
+        check();
+        drawSizes();
+      });
       return h("label", h("span", label), i);
     };
     const cash = h("div");
@@ -296,11 +308,12 @@ export async function show(el, opt, ctx) {
       open: (x) => ctx.open(x.mode, x), onBoard: () => ((opt.tree = undefined), setup()), tools: (b) => fill(slot, b),
       opts: () => ({ mode: "solver", solve: true, board: s.board.map(name).join(""), pot: s.pot, stacks: s.stacks, ranges: s.ranges.map(rangeText), names: s.names, title: s.title, rake: s.rake, line: s.line, conf: s.conf, sizes: Object.fromEntries(SIZES.map(([k, e]) => [e, s[k]])), foe: opt.foe, hero: opt.hero }),
       shown: note,
-      extra: (v, st) => {
+      // `now` is the solution on the screen. The first drawing comes before walk() has returned, so `w` may not be there yet.
+      extra: (v, st, _, now) => {
         const foe = FOES[opt.foe];
         const x = solves.find((y) => y.id === opt.vs && y.tree !== gto);
-        return [doubts.map((t) => h("p.notice", t)), versus, foe && compareWith(gto, w.tree, v, st, v.player === opt.hero ? { title: `Your play against a ${foe.label.toLowerCase()}`, labels: ["GTO", "Adjusted"], note: "GTO's EV is against a perfect opponent, so the change is not all yours to win by adjusting: part of it is the opponent's own mistakes." } : { title: `How the ${foe.label.toLowerCase()} strays`, labels: ["GTO", foe.label] }),
-          x && compareWith(x.tree, w.tree, v, st, { title: "Next to the other solve", labels: ["Other", "This one"], note: `The other solve: ${inWords(x.s)}.` })];
+        return [doubts.map((t) => h("p.notice", t)), versus, foe && compareWith(gto, now, v, st, v.player === opt.hero ? { title: `Your play against a ${foe.label.toLowerCase()}`, labels: ["GTO", "Adjusted"], note: "GTO's EV is against a perfect opponent, so the change is not all yours to win by adjusting: part of it is the opponent's own mistakes." } : { title: `How the ${foe.label.toLowerCase()} strays`, labels: ["GTO", foe.label] }),
+          x && compareWith(x.tree, now, v, st, { title: "Next to the other solve", labels: ["Other", "This one"], note: `The other solve: ${inWords(x.s)}.` })];
       },
     });
     };

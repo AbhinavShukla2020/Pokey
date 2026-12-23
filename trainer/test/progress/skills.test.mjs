@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { flatten } from "../../web/js/leaks.js";
 import { parse } from "../../web/js/cards.js";
 import { day } from "../../web/js/util.js";
-import { MIN_SKILL, direction, drillFor, estimate, focusProgress, habits, isHard, lossOf, reviewList, sayWhere, situation, skillMap, sureOf, trends, week } from "../../web/js/skills.js";
+import { MIN_SKILL, direction, drillFor, estimate, focusProgress, habits, isHard, lessonsFor, lossOf, reviewList, sayWhere, situation, skillMap, sureOf, trends, week } from "../../web/js/skills.js";
+import { LESSONS } from "../../web/js/lessons.js";
 import { rng } from "../core/shim.mjs";
 
 let clock = 1e12;
@@ -161,4 +162,12 @@ test("a goal counts only hands played since it was set", () => {
   assert.equal(p.n, 45);
   assert.ok(p.per100 < 15 && p.better);
   assert.equal(focusProgress([], null), null);
+});
+
+test("every situation leads to lessons that exist, and to its own first", () => {
+  const all = [];
+  for (const spot of ["open", "bb", "vsopen", "squeeze", "limpers", "vs3bet", "vs4bet"]) all.push({ street: 0, spot });
+  for (const pot of ["raised", "3bet", "4bet", "limped", "multi", "other"]) for (const street of [1, 2, 3]) for (const act of ["face", "bet"]) for (const side of ["oop", "ip", null]) all.push({ street, pot, act, side });
+  for (const s of all) for (const id of lessonsFor(s) || []) assert.ok(LESSONS.some((l) => l.id === id), `${id} for ${JSON.stringify(s)}`);
+  assert.match(lessonsFor({ street: 1, pot: "multi", act: "face" })[0], /^multi-/);
 });

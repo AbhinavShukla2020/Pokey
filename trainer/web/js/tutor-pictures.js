@@ -2,14 +2,16 @@
 // {el, say}: the element, and one line of plain facts saying what is on it (for Claude and for stored chats).
 // Parts of fixed height keep the place a picture was promised while it loads (see HOLES in tutor-show.js).
 import { h, fill, bb, pct, signed } from "./util.js";
-import { className, name, parse, prettyAll, pretty, RANKS, rank, suit, symbol, SUITS, classOf } from "./cards.js";
-import { STREETS, actColor, actLabel, isAggro } from "./model.js";
+import { className, combo, name, parse, prettyAll, pretty, RANKS, rank, suit, symbol, SUITS, classOf } from "./cards.js";
+import { STREETS, actColor, actLabel, isAggro, price } from "./model.js";
 import { mixFill, rangeGrid } from "./grid.js";
 import { card, cardRow } from "./table.js";
 import { classes, ev2, shade } from "./study-kit.js";
 import { mdf, needToCall } from "./theory.js";
-import { rangeText } from "./tutor-facts.js";
-import { Gone, actorOf, actsOf, equityOf, equitySide, findSpot, groupOf, guessed, handAt, kindPlays, kindShares, mixOf, nextEquities, rangeOf, seatIn, shortAct, sideOf, spotSub, spotTitle, studyLink, toCard } from "./tutor-spot.js";
+import { pairs, rangeText } from "./tutor-facts.js";
+import { and } from "./multiway-lib.js";
+import { manyway } from "./tutor-why.js";
+import { Gone, actorOf, actsOf, depthSay, equityOf, equitySide, findSpot, groupOf, guessed, handAt, kindPlays, kindShares, mixOf, nextEquities, rangeOf, seatIn, shortAct, sideOf, spotSub, spotTitle, studyLink, toCard } from "./tutor-spot.js";
 
 export const EST = "The tutor's estimate, not the solver";
 const no = (t) => { throw new Gone(t); };
@@ -208,6 +210,8 @@ async function ranges(a, ctx, env) {
 
 /* ---------- kinds of hands ---------- */
 
+/** Height of one kind of hand with a bar for each of `n` players. */
+export const crowdRow = (n) => 18 * n + 8;
 const rowTap = (rows, f) => rows.forEach((r) => r.addEventListener("click", () => {
   const on = r.getAttribute("aria-pressed") !== "true";
   rows.forEach((x) => x.setAttribute("aria-pressed", String(on && x === r)));
@@ -217,7 +221,8 @@ const rowTap = (rows, f) => rows.forEach((r) => r.addEventListener("click", () =
 async function makeup(a, ctx, env) {
   const s = await findSpot(ctx, a);
   const board = s.board || [];
-  const who = a.who && !/^(both|all)$/i.test(a.who) ? [seatIn(s, ctx, a.who) ?? no("There is no such seat.")] : [seatIn(s, ctx, "me"), seatIn(s, ctx, "them")];
+  const everyone = !a.who || /^(both|all)$/i.test(a.who);
+  const who = everyone && s.crowd ? [...s.live].sort((x, y) => (y === seatIn(s, ctx, "me")) - (x === seatIn(s, ctx, "me"))) : !everyone ? [seatIn(s, ctx, a.who) ?? no("There is no such seat.")] : [seatIn(s, ctx, "me"), seatIn(s, ctx, "them")];
   const l = who.map((i) => rangeOf(s, i));
   const tone = (p) => (l.length > 1 ? p : +(who[0] !== seatIn(s, ctx, "me")));
   const kinds = l.map((r) => kindShares(r, board));
@@ -229,8 +234,8 @@ async function makeup(a, ctx, env) {
   rowTap(rows, (j) => (line.textContent = j < 0 ? "Tap a kind to see examples." : l.map((r, p) => `${r.name}: ${kinds[p][j].eg || "none"}`).join(". ")));
   return {
     say: `Ranges by kind of hand. ${l.map((r, p) => `${r.name}: ${kinds[p].map((x) => `${x.label.toLowerCase()} ${share(x.share)}`).join(", ")}`).join(". ")}.`,
-    el: frame("makeup", { title: l.length > 1 ? `What ${l[0].name} and ${l[1].name} hold` : `What ${l[0].name} holds`, sub: board.length ? `${prettyAll(board)}. ${spotSub(s)}` : spotSub(s), study: await studyGo(s, env) },
-      h("p.tv-cap", l.map((r, p) => [dot(tone(p)), h("span", r.name)])), h("div.tv-kinds", { class: `k${kinds[0].length} w${l.length}` }, rows), line),
+    el: frame("makeup", { title: l.length > 2 ? `What all ${["", "", "", "three", "four", "five", "six", "seven", "eight"][l.length]} players hold` : l.length > 1 ? `What ${l[0].name} and ${l[1].name} hold` : `What ${l[0].name} holds`, sub: board.length ? `${prettyAll(board)}. ${spotSub(s)}` : spotSub(s), study: await studyGo(s, env) },
+      h("p.tv-cap", l.map((r, p) => [dot(tone(p)), h("span", r.name)])), h("div.tv-kinds", { class: `k${kinds[0].length} w${l.length}`, ...(l.length > 2 && { style: { height: `${kinds[0].length * crowdRow(l.length)}px` } }) }, rows), line),
   };
 }
 
@@ -272,7 +277,7 @@ async function hand(a, ctx, env) {
     const t = actTable(acts, pot);
     t.row("How often", x.freq, { say: "The solver does not get here with it." });
     x.freq && x.ev ? evRow(t, x.ev) : t.row("EV", null, { say: x.freq ? "not known for this spot" : "" });
-    return { say, el: frame("hand", { title: x.cards ? `${prettyAll(x.cards)}${x.made ? ", " + x.made : ""}` : x.label, sub: `${spotTitle(s)}${s.pre ? `, ${s.stack} bb` : ""}`, study: await studyGo(s, env) }, h("div.tv-stack", { style: { background: x.freq ? mixFill(x.freq, acts) : "none" } }), t) };
+    return { say, el: frame("hand", { title: x.cards ? `${prettyAll(x.cards)}${x.made ? ", " + x.made : ""}` : x.label, sub: `${spotTitle(s)}${s.pre ? `, ${depthSay(s)}` : ""}`, study: await studyGo(s, env) }, h("div.tv-stack", { style: { background: x.freq ? mixFill(x.freq, acts) : "none" } }), t) };
   }
   const worth = l.some((x) => x.ev) && acts.length < 5;
   const t = actTable(acts, pot, worth ? "EV" : null);
@@ -280,7 +285,7 @@ async function hand(a, ctx, env) {
     t.row(x.label, x.freq, { say: "not in range here", end: x.ev && x.freq ? ev2(x.freq.reduce((e, f, i) => e + f * x.ev[i], 0)).replace("-", "\u2212") : "" });
     t.append(h("div.tv-stack.thin", { style: { background: x.freq ? mixFill(x.freq, acts) : "none" } }));
   }
-  return { say, el: frame("hand", { title: `${l.length} hands compared`, sub: `${spotTitle(s)}${s.pre ? `, ${s.stack} bb` : ""}`, study: await studyGo(s, env) }, t) };
+  return { say, el: frame("hand", { title: `${l.length} hands compared`, sub: `${spotTitle(s)}${s.pre ? `, ${depthSay(s)}` : ""}`, study: await studyGo(s, env) }, t) };
 }
 
 /* ---------- the next card ---------- */
@@ -302,6 +307,7 @@ async function nextcard(a, ctx, env) {
   if (s.board.length > 4) no("There is no card to come.");
   if (/strat|play|bet|act/i.test(a.what || "")) return nextPlays(s, env);
   const mine = ctx.decision && !a.a && !a.who;
+  if (s.crowd && !a.b) return nextCrowd(s, a, ctx, env);
   const one = equitySide(s, ctx, a.a || a.who || (mine ? "me" : s.names[actorOf(s) ?? 0]), a.label, s.board);
   const two = equitySide(s, ctx, a.b || (a.a || a.who ? s.names[1 - (seatIn(s, ctx, a.a || a.who) ?? seatIn(s, ctx, "me"))] : "them"), a.label, s.board);
   const now = await equityOf(one, two, s.board);
@@ -332,14 +338,70 @@ async function nextcard(a, ctx, env) {
   };
 }
 
+/** The same against everybody at once. The hands are dealt out, since no exact count is quick enough for this many ranges. */
+async function nextCrowd(s, a, ctx, env) {
+  const one = equitySide(s, ctx, a.a || a.who || "me", a.label, s.board);
+  if (!one.cards) no("With three or more players the next card is shown for one hand, not for a whole range.");
+  const foes = foesOf(s, ctx);
+  const lists = foes.map((q) => pairs(s.reach[q]));
+  const now = shareOf(s, one.cards, foes, 12000);
+  if (now === null) no("These hands cannot all be dealt at once.");
+  const par = 1 / (foes.length + 1);
+  const eq = new Map();
+  const line = h("p.tv-line.num", { "aria-live": "polite" }, "Working it out");
+  const deck = cardGrid([...s.board, ...one.cards], (c) => {
+    const x = eq.get(c);
+    line.textContent = x === undefined ? pretty(c) : `${pretty(c)}: about ${pct(x)}, ${signed((x - now) * 100, 0)} points`;
+  });
+  const work = (async () => {
+    for (const c of deck.at.keys()) {
+      if (s.board.includes(c) || one.cards.includes(c)) continue;
+      if (!env.alive()) return "";
+      const x = manyway(one.cards, lists, [...s.board, c], 2500);
+      if (x === null) continue;
+      eq.set(c, x);
+      const d = x - now;
+      deck.at.get(c).style.background = `color-mix(in oklab,var(--p${d > 0 ? 0 : 1}) ${Math.round(Math.min(1, Math.abs(d) / 0.3) * 80)}%,var(--panel))`;
+      await new Promise((r) => setTimeout(r));
+    }
+    const l = [...eq].sort((x, y) => y[1] - x[1]);
+    if (!l.length) return "";
+    line.textContent = `Best: ${l.slice(0, 3).map(([c]) => pretty(c)).join(" ")}. Worst: ${l.slice(-3).reverse().map(([c]) => pretty(c)).join(" ")}.`;
+    return ` Best cards: ${l.slice(0, 5).map(([c, x]) => `${pretty(c)} ${pct(x)}`).join(", ")}. Worst: ${l.slice(-5).reverse().map(([c, x]) => `${pretty(c)} ${pct(x)}`).join(", ")}.`;
+  })();
+  const names = and(foes.map((q) => s.names[q]));
+  const say = `Share of the pot ${prettyAll(one.cards)} wins against ${names} at once by next card, dealt at random and right to about two points, now ${pct(now)}; an equal share is ${pct(par)}.`;
+  return {
+    say, more: work.then((t) => say + t),
+    el: frame("nextcard", { title: `Which ${STREETS[s.board.length - 1].toLowerCase()} cards help ${one.name === "You" ? "you" : one.name}`, sub: `Against ${names}: about ${pct(now)} now` },
+      deck.el, h("p.tv-cap", dot(0), h("span", "better"), dot(1), h("span", "worse"), h("span", { style: { marginInlineStart: "12px" } }, `equal share ${pct(par)}`)), line),
+  };
+}
+const foesOf = (s, ctx) => s.live.filter((q) => q !== seatIn(s, ctx, "me"));
+/** What a hand wins against these seats at once: the stored figure where there is one, otherwise dealt out. */
+function shareOf(s, cs, foes, runs) {
+  const own = s.node && s.view && s.live.length === foes.length + 1 && !foes.includes(s.node.p) ? s.node.at(combo(...cs))?.eq : null;
+  return own ?? manyway(cs, foes.map((q) => pairs(s.reach[q])), s.board, runs);
+}
+
 /** How the next street is opened, for every card that is already solved. */
 async function nextPlays(s, env) {
   s = await toCard(s);
+  if (s.crowd) return crowdPlays(s, env);
   const tree = await s.tree();
   const at = (c) => [...s.steps, s.wait.i, name(c)];
   const ready = tree.deck(s.board).filter((c) => tree.has(at(c)));
   if (!ready.length) no("No next card is solved yet for this line.");
   const views = new Map(await Promise.all(ready.map(async (c) => [c, await tree.node(at(c))])));
+  return playsGrid(s, env, ready, views);
+}
+function crowdPlays(s, env) {
+  const { from } = s.node;
+  const views = new Map(s.wait.cards.map((k) => [from.streets[k].cards.at(-1), from.node(k)]).filter(([, v]) => v));
+  if (!views.size) no("No next card is stored for this line.");
+  return playsGrid(s, env, [...views.keys()], new Map([...views].map(([c, v]) => [c, { acts: v.acts, mix: v.mix, pot: v.pot, player: v.p }])));
+}
+async function playsGrid(s, env, ready, views) {
   const v0 = views.get(ready[0]);
   const who = s.names[v0.player];
   const line = h("p.tv-line.num", { "aria-live": "polite" }, `${ready.length === 1 ? "One card is" : `${ready.length} cards are`} solved for this line. Tap a coloured one.`);
@@ -357,6 +419,7 @@ async function nextPlays(s, env) {
 /* ---------- equity, price, line ---------- */
 
 async function equityBar(a, ctx, env) {
+  if (ctx.decision?.multi && !a.a && !a.b && !a.board && !a.line && !a.flop) return equityCrowd(a, ctx);
   const own = (t) => t === undefined || /^[a-z_ ]+$/i.test(t);
   const s = own(a.a) || own(a.b) || a.then || a.line || a.flop ? await findSpot(ctx, a) : null;
   const board = a.board !== undefined ? parse(a.board) : s?.board || (s ? [] : ctx.decision?.board || []);
@@ -374,6 +437,25 @@ async function equityBar(a, ctx, env) {
   };
 }
 
+/** Against everybody at once, beside what an equal share would be, and against each one alone. */
+async function equityCrowd(a, ctx) {
+  const s = await findSpot(ctx, a);
+  const cs = ctx.decision.hero.cards;
+  const foes = foesOf(s, ctx);
+  const all = shareOf(s, cs, foes, 40000);
+  if (all === null) no("These hands cannot all be dealt at once.");
+  const par = 1 / (foes.length + 1);
+  const alone = await Promise.all(foes.map((q) => equityOf({ combos: [[combo(...cs), 1]] }, equitySide(s, ctx, s.names[q], "", s.board), s.board)));
+  const row = (t, x, cls = "") => h("div.tv-many", h("span", t), h("span.tv-meter", h("i.p0", { class: cls, style: { width: pct(x * 0.8, 1) } }), h("b.num", pct(x))));
+  const names = foes.map((q) => s.names[q]);
+  return {
+    say: `Equity on ${prettyAll(s.board)}: ${prettyAll(cs)} wins ${pct(all)} against ${and(names)} at once; an equal share would be ${pct(par)}. Alone: ${names.map((t, i) => `against ${t} ${pct(alone[i])}`).join(", ")}.`,
+    el: frame("equity", { title: "Who wins how often", sub: "If all cards came with no more betting" },
+      h("div.tv-cards", cardRow(cs, { small: true }), h("span.tv-on", "on"), cardRow(s.board, { small: true })),
+      h("div.tv-manys", foes.length > 1 && row(foes.length === 2 ? "Against both" : `Against all ${foes.length}`, all), foes.length > 1 && row("Equal share", par, "tv-par"), names.map((t, i) => row(foes.length > 1 ? `${t} alone` : `Against ${t}`, alone[i])))),
+  };
+}
+
 async function odds(a, ctx) {
   const typed = a.pot !== undefined || a.bet !== undefined;
   const d = ctx.decision;
@@ -388,7 +470,7 @@ async function odds(a, ctx) {
   } else {
     if (!(d?.toCall > 0)) no("There is no bet to call here.");
     bet = d.toCall;
-    before = d.pot - d.toCall;
+    before = price(d).win - d.toCall; // without the part of a bet above the player's stack
     // Only a plain first bet has a simple minimum defence.
     first = d.street > 0 && d.seats[d.hero.seat].bet < 0.01;
   }

@@ -1,7 +1,7 @@
 // The live parts of the lessons. Every number shown here is asked of the engine at that moment, so
 // it stays right when the strategy or the flop library changes. Nothing is typed in.
 import { h, fill, bb, pct, sum, pick, signed } from "./util.js";
-import { CLASS, COMBOS, GROUPS, RANKS, classFrom, classSize, className, combo, deckWithout, name, names, parse, pretty, prettyAll, rank, read, suit, texture } from "./cards.js";
+import { CLASS, COMBOS, GROUPS, RANKS, classFrom, classSize, className, combo, deckWithout, groupName, name, names, parse, pretty, prettyAll, rank, read, suit, texture } from "./cards.js";
 import { SEATS, actColor, actLabel, isAggro, order, preflopDecision, preflopMix } from "./model.js";
 import { preflop, equity } from "./engine.js";
 import { libraryIndex, openFlop, Tree } from "./tree.js";
@@ -12,19 +12,21 @@ import { evenSize, mdf } from "./theory.js";
 import { countOuts, runouts } from "./quickfire-games.js";
 import { figures, oddsTool, parts, seg, semiTool, slider, versus } from "./tools.js";
 import { spread } from "./hhparse.js";
+import { askKind, lessonNode } from "./lesson-spots.js";
 import { TASKS } from "./lesson-tasks.js";
 import { TASTE } from "./lessons.js";
+import { MULTI_LIVE, multiQuestion } from "./multiway-live.js";
 
 const token = (a) => (a.t === "r" ? (a.allin ? "a" : "r" + a.to) : a.t);
-/** "f f R f R" to a real line: each R is the size the solver itself would use there. */
+/** "f f R f R" to a real line: each R is the size the solver itself would use there, L its larger one, near what live tables open to. */
 export async function lineOf(pattern, opt = {}) {
   const line = [];
   for (const t of pattern.split(" ").filter(Boolean)) {
-    if (t !== "R") {
+    if (t !== "R" && t !== "L") {
       line.push(t);
       continue;
     }
-    const pf = await preflop([...line], opt);
+    const pf = await preflop([...line], { ...opt, ...(t === "L" && { big: true }) });
     const a = !pf.over && (pf.acts.find((x) => x.t === "r" && !x.allin) || pf.acts.find((x) => x.t === "r"));
     if (!a) throw new Error("The solver has no raise here.");
     line.push(token(a));
@@ -194,7 +196,7 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 /** How each kind of hand plays at a node. */
 function byGroup(v) {
-  const rows = GROUPS.map((g) => ({ g, n: 0, f: v.acts.map(() => 0) }));
+  const rows = GROUPS.map((_, g) => ({ g: groupName(g, v.board), n: 0, f: v.acts.map(() => 0) }));
   for (const [c, x] of v.hands) {
     const w = v.reach[v.player][c];
     if (!w) continue;
@@ -928,13 +930,16 @@ export function blockers() {
 }
 
 export const LIVE = {
+  ...MULTI_LIVE,
   ...TASKS,
   charts, opens, advantage, solved, sprs, geometry, crowd, opponents, seats, spot, spotFlop, bySeat, risk, reraise, close, among, shared, dials, kinds, ways, meets, duel, outs, rule, against, implied, blindPrice, plan, turns, backdoor, catcher, blockers,
   odds: (o) => oddsTool({ lesson: true, ...o }), semi: (o) => semiTool({ fixed: true, ...o }),
 };
 
 /** A question whose answer is the solver's own: {options, good: [bool], why}. */
-export async function liveQuestion({ line, hand }) {
+export async function liveQuestion({ line, hand, multi, spot, board, node, kind }) {
+  if (multi) return multiQuestion({ multi, hand });
+  if (spot) return askKind(await lessonNode(spot, board, node), kind);
   const pf = await at(line);
   const k = classFrom(hand);
   const q = pf.grid[k];

@@ -7,7 +7,7 @@ import { cardRow } from "./table.js";
 import { libraryIndex } from "./tree.js";
 import { stopSolve } from "./engine.js";
 import { plain } from "./study-kit.js";
-import { Gone, NotSolved, actorOf, actsOf, customSpot, dealable, dealCard, findHands, findSpot, fromDecision, handAt, mixOf, pastMistake, rangeOf, spotSub, spotTitle, studyLink, toCard } from "./tutor-spot.js";
+import { Gone, NotSolved, actorOf, actsOf, customSpot, dealable, dealCard, provenHands, findSpot, fromDecision, handAt, mixOf, pastMistake, rangeOf, spotSub, spotTitle, studyLink, toCard } from "./tutor-spot.js";
 import { actTable, frame, rangeBody, studyGo } from "./tutor-pictures.js";
 
 const no = (t) => { throw new Gone(t); };
@@ -51,7 +51,7 @@ async function choose(a, ctx) {
   }
   const acts = actsOf(s) || no("Nobody has a decision there.");
   const pot = s.post ? s.view.pot : undefined;
-  const rows = findHands(s, kind, mine).map((x) => ({ cards: x.cards, made: x.made, act: `${actLabel(acts[x.i], { pot })}, ${pct(x.freq)}`, mine: !!x.mine, at: dealable(s, x.cards, x.i, here ? d.drill : "") }));
+  const rows = (await provenHands(s, kind, mine)).map((x) => ({ cards: x.cards, made: x.made, act: `${actLabel(acts[x.i], { pot })}, ${pct(x.freq)}`, mine: !!x.mine, at: dealable(s, x.cards, x.i, here ? d.drill : "") }));
   const title = { opposite: "Same kind of hand, opposite play", similar: "A hand on the same idea", bluff: rows.length > 1 ? "Hands that bluff here" : "A hand that bluffs here", value: "Betting for value here", call: "Clear calls here", fold: "Clear folds here", close: "Close decisions here" }[kind];
   return { title, sub: `${spotTitle(s)}${s.post ? "" : ", " + low(spotSub(s))}`, board: s.board || [], hidden: kind === "similar", rows };
 }
@@ -69,7 +69,7 @@ async function example(a, ctx, env) {
     env.note({ pick: x });
   }
   const ix = await libraryIndex().catch(() => []);
-  const there = (at) => !!at && (String(at.k).startsWith("pf|") || ix.some((f) => f.id === String(at.k).split("|")[0]));
+  const there = (at) => !!at && (/^(pf|mw)\|/.test(String(at.k)) || ix.some((f) => f.id === String(at.k).split("|")[0]));
   if (x.hidden && !there(x.rows[0].at)) no("This example is no longer stored.");
   const row = (r) => {
     const act = h("span.tv-act.num", x.hidden ? h("button.tv-peek", { type: "button", onclick: () => fill(act, r.act) }, "Show the answer") : r.act);
@@ -106,7 +106,7 @@ async function drill(a, ctx, env) {
   spec.name ||= [a.hero, a.villain && `against ${a.villain}`, a.street].filter(Boolean).join(" ") || "Practice drill";
   const v = m.validateSpec(spec);
   if (!v.ok) no("That drill cannot be dealt from the solved spots.");
-  return { say: `A link to a drill made for this: ${JSON.stringify(v.spec)}.`, el: link("drill", { title: v.spec.name, sub: v.spec.blurb || m.customDrill(v.spec).blurb, label: "Start", go: () => env.go("practice", { spec: v.spec, by: "tutor" }) }) };
+  return { say: `A link to a drill made for this: ${JSON.stringify(v.spec)}.${m.sureSays(m.sureOf(v.spec)) && ` Under it the player reads: ${m.sureSays(m.sureOf(v.spec))}`}`, el: link("drill", { title: v.spec.name, sub: [v.spec.blurb || m.customDrill(v.spec).blurb, m.sureSays(m.sureOf(v.spec))].filter(Boolean).join(" "), label: "Start", go: () => env.go("practice", { spec: v.spec, by: "tutor" }) }) };
 }
 
 async function lesson(a, ctx, env) {
@@ -144,6 +144,7 @@ async function solve(a, ctx, env) {
     try {
       s = await findSpot(ctx, ask);
       if (s.pre) no("Only a turn or a river can be solved here.");
+      if (s.crowd) no("A pot with three or more players is solved in Study, not here.");
       if (s.board.length < 4) {
         s = await toCard(s);
         const tree = await s.tree();
@@ -191,18 +192,22 @@ async function solve(a, ctx, env) {
     fill(box, el);
   };
   async function run() {
+    let halted = false; // a tap before the solver has started has nothing to stop yet
     const bar = h("i", { style: { width: "3%" } });
     const text = h("span.tv-sub", "Starting the solver");
     fill(box, h("figure.tv.is-solve", h("div.tv-head", { role: "status" }, h("div.tv-names", h("b.tv-title", `Solving the ${street}`), text)),
-      h("div.tv-cards", small(board), h("button.btn.small.tv-go", { type: "button", onclick: () => stopSolve() }, "Stop")), h("div.bar.tv-bar", bar)));
+      h("div.tv-cards", small(board), h("button.btn.small.tv-go", { type: "button", onclick: () => ((halted = true), stopSolve()) }, "Stop")), h("div.bar.tv-bar", bar)));
     try {
       const tree = await wait.tree();
+      if (halted) throw new Error("stopped");
       const view = await tree.node(wait.steps, (p) => {
+        if (halted) stopSolve();
         if (!p.exploit) return;
         // The error falls geometrically, so progress runs along its logarithm.
         bar.style.width = pct(Math.min(1, Math.max(0.03, 1 - Math.log(Math.max(p.exploit, p.target) / p.target) / Math.log(1 / p.target))));
         text.textContent = `${pct(p.exploit, 1)} of the pot from perfect play`;
       });
+      if (halted) throw new Error("stopped"); // done in the same moment
       let x = { ...wait, view, pot: view.pot, reach: view.reach };
       // Steps after the card are on the street that has just been solved.
       if (a.then && !wait.estimate) x = await findSpot(ctx, ask).catch(() => x);
@@ -210,7 +215,7 @@ async function solve(a, ctx, env) {
     } catch (e) {
       const t = String(e?.message || e);
       if (!/stopped|would need|empty|rare/.test(t)) console.error(e);
-      offer(t === "stopped" ? "Stopped. Another solve may have taken over" : plain(e));
+      offer(t === "stopped" ? (halted ? "Stopped" : "Stopped. Another solve may have taken over") : plain(e));
     }
   }
   if (!wait) return { el: box, say: await show(s, false) };

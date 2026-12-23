@@ -6,17 +6,17 @@
 //! them and are never stored, so no seat can profit from another seat's cards.
 //!
 //! Before the flop the blueprint decides. After it: heads-up turns and rivers are solved exactly,
-//! range against range; flops and pots with three or more players by a sampling solver that plays
-//! the current street in full and later streets in a coarse form. Weak player types follow simple
+//! range against range; turns and rivers with three or more players by the bot's multiway solver; flops by a sampling
+//! solver that plays the current street in full and later streets in a coarse form. Weak player types follow simple
 //! rules on equity and price instead.
 
-use pokey_bot::abstraction::{eff_behind, nearest, phantom};
+use pokey_bot::abstraction::{eff_behind, nearest, phantom, Abs, Menu, MAX_ACTS};
 use pokey_bot::blueprint::Blueprint;
-use pokey_bot::buckets::PERCENTILE;
+use pokey_bot::buckets::{Buckets, PERCENTILE};
 use pokey_bot::cards::*;
 use pokey_bot::clock::Instant;
 use pokey_bot::eval::{bit, eval, mask};
-use pokey_bot::game::{Action, Rake, State, MAXP};
+use pokey_bot::game::{Action, Rake, State, MAXP, PF_LIMP, PF_RAISE};
 use pokey_bot::rng::Rng;
 use pokey_bot::solver::{Act, Sizes, Solver, Spot, Step};
 use serde_json::{json, Value};
@@ -24,6 +24,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
+use crate::multi::Multi;
 use crate::{bb, cards, chips, num, range, round, Res};
 
 /// Share of play put down to noise when reading an action, so ranges never collapse.
@@ -163,18 +164,25 @@ struct Size {
     bet: &'static [f32],
     raises: u8,
     spr: f32,
+    /// A bet may be raised as long as fewer than this many players have called it, so that the first to face it
+    /// always can: a set that may only call goes wrong. The decision being asked about always has its raise.
+    callers: usize,
 }
 const SIZES: [Size; 4] = [
-    Size { bet: &[0.33, 0.75], raises: 2, spr: 1.5 },
-    Size { bet: &[0.5], raises: 2, spr: 1.5 },
-    Size { bet: &[0.5], raises: 1, spr: 1.0 },
-    Size { bet: &[0.6], raises: 1, spr: 0.0 },
+    Size { bet: &[0.33, 0.75], raises: 2, spr: 1.5, callers: 9 },
+    Size { bet: &[0.5], raises: 2, spr: 1.5, callers: 9 },
+    Size { bet: &[0.5], raises: 2, spr: 1.0, callers: 2 },
+    Size { bet: &[0.6], raises: 2, spr: 0.0, callers: 1 },
 ];
 
-fn options(s: &State, z: &Size) -> Vec<Action> {
+fn options(s: &State, z: &Size, asked: bool) -> Vec<Action> {
     let call = s.to_call();
     let mut v = if call > 0 { vec![Action::Fold, Action::Call] } else { vec![Action::Call] };
     if !s.can_raise() {
+        return v;
+    }
+    let callers = (0..s.n as usize).filter(|&q| q as u8 != s.agg && s.is_live(q) && s.bet[q] == s.cur_bet).count();
+    if s.raises > 0 && callers >= z.callers && !asked {
         return v;
     }
     let max = eff_behind(s).min(s.max_to());
@@ -200,7 +208,7 @@ fn options(s: &State, z: &Size) -> Vec<Action> {
 
 /// Options on streets after the one being solved: check, one bet, one raise, or all-in when close.
 fn simple(s: &State) -> Vec<Action> {
-    options(s, &Size { bet: &[0.66], raises: if s.live() > 2 { 1 } else { 2 }, spr: 0.8 })
+    options(s, &Size { bet: &[0.66], raises: if s.live() > 2 { 1 } else { 2 }, spr: 0.8, callers: 9 }, false)
 }
 
 fn matched(reg: &[f32], width: usize, na: usize, row: usize, out: &mut [f32]) {
@@ -246,7 +254,7 @@ impl Crowd {
         }
         let id = self.nodes.len();
         let player = s.to_act as usize;
-        let acts = options(s, z);
+        let acts = options(s, z, id == 0);
         let at = self.size;
         self.size += acts.len() * self.hands[player].len();
         self.nodes.push(Node { player, acts: acts.clone(), kids: vec![], at });
@@ -472,10 +480,48 @@ impl Crowd {
     }
 }
 
+const TURN_ROUNDS: u32 = 500;
+
+/// Solve for this long, or up to three times as long until there are `least` rounds. `Multi::solve` alone would insist on 500 rounds however
+/// long they take, and nobody at a table waits for that.
+pub fn in_time(m: &Multi, board: &[Card], limit: Duration, least: u32, seed: u64) {
+    let t0 = Instant::now();
+    let bk = Buckets::near(board);
+    while m.iterations() < 30_000 && (t0.elapsed() < limit || m.iterations() < least && t0.elapsed() < limit * 3) {
+        let k = m.iterations();
+        m.solve(&bk, k + 16, limit, seed ^ (k as u64) << 20);
+    }
+}
+
+/// The sampler on its own, for `examples/crowdduel`, which sets it against the bot's solver.
+#[doc(hidden)]
+pub struct Sampler(Crowd, Mem);
+#[doc(hidden)]
+impl Sampler {
+    pub fn new(base: State, board: &[Card], ranges: &[Range], rake: Rake, limit: Duration) -> (Sampler, u32) {
+        let c = Crowd::new(base, board, ranges, rake).unwrap();
+        let mut m = Mem { regret: vec![0.0; c.size], avg: vec![0.0; c.size], later: HashMap::new(), rows: Rows::default(), rng: Rng::new(3) };
+        let k = c.solve(&mut m, limit, 64, u32::MAX);
+        (Sampler(c, m), k)
+    }
+    fn id(&self, path: &[usize]) -> usize {
+        path.iter().fold(0, |n, &i| if let Kid::Node(k) = self.0.nodes[n].kids[i] { k } else { panic!("path leaves the street") })
+    }
+    pub fn acts(&self, path: &[usize]) -> Vec<Action> {
+        self.0.nodes[self.id(path)].acts.clone()
+    }
+    pub fn strategy(&self, path: &[usize], combo: usize) -> Option<Vec<f32>> {
+        self.0.strategy(&self.1, self.id(path), combo)
+    }
+}
+
 /* ---------- a street that has been solved ---------- */
 
 enum Way {
     Exact(Box<Solver>, Vec<usize>),
+    /// Three or more players on a turn or river: the bot's own solver.
+    Multi(Box<Multi>, Vec<usize>),
+    /// Any other flop or crowd: rougher, and far quicker to have something.
     Crowd(Box<Crowd>, Box<Mem>, usize),
 }
 struct Sol {
@@ -500,12 +546,14 @@ impl Sol {
                     Act::To(x) => Action::RaiseTo(x),
                 })
                 .collect(),
+            Way::Multi(m, path) => m.at(path).acts.clone(),
             Way::Crowd(c, _, id) => c.nodes[*id].acts.clone(),
         }
     }
     fn strategy(&self, combo: usize) -> Option<Vec<f32>> {
         match &self.way {
             Way::Exact(s, path) => s.strategy(path, combo),
+            Way::Multi(m, path) => m.strategy(path, combo),
             Way::Crowd(c, m, id) => c.strategy(m, *id, combo),
         }
     }
@@ -523,6 +571,13 @@ impl Sol {
         match &mut self.way {
             Way::Exact(s, path) => {
                 let on = matches!(s.at(path).kids[i], pokey_bot::solver::Kid::Node(_));
+                if on {
+                    path.push(i);
+                }
+                on
+            }
+            Way::Multi(m, path) => {
+                let on = m.has(path, i);
                 if on {
                     path.push(i);
                 }
@@ -628,6 +683,78 @@ fn habits(kind: &str, s: &State, q: f32, mix: &mut Vec<(Action, f32)>) {
     if !free {
         mix.push((Action::Fold, (1.0 - r) * fold));
     }
+}
+
+/* ---------- before the flop, where nobody trained ---------- */
+
+/// Training starts every hand from an even split over all actions. Where nobody ever got with a hand the split is still
+/// there to the last digit: that is no answer.
+fn taught(bp: &Blueprint, s: &State, m: &Menu, c: usize) -> Option<[f32; MAX_ACTS]> {
+    bp.strategy(s, m, c).filter(|q| m.n < 2 || q[..m.n].iter().any(|x| (x - q[0]).abs() > 1e-4))
+}
+
+/// The trained line that is most like one that began with a limp from a seat our own strategy never limps from.
+/// A limper who is raised is in the place of the small blind who limped and was raised by the big blind. Whoever
+/// raised the limper and is raised again is in the place of an opener who is 3-bet.
+fn akin(s: &State) -> Option<State> {
+    let p = s.to_act as usize;
+    if s.street > 0 || s.n < 3 || s.pf_limpers == 0 || s.pf_callers > 0 {
+        return None;
+    }
+    let play = |acts: &[Action]| {
+        let mut t = State::new(&[eff_behind(s); 6]);
+        for &a in acts {
+            if t.done || t.legalize(a) != a {
+                return None;
+            }
+            t.apply(a);
+        }
+        (!t.done).then_some(t)
+    };
+    let fold = Action::Fold;
+    if s.raises == 1 && s.pf_role[p] == PF_LIMP && s.pf_limpers == 1 && s.cur_bet <= 600 {
+        return play(&[fold, fold, fold, fold, Action::Call, Action::RaiseTo(s.cur_bet)]);
+    }
+    if s.raises == 2 && s.pf_role[p] == PF_RAISE && s.pf_opener as usize == p && s.pf_ratio <= 600 && p != 1 {
+        // The same seat counted from the button, and the blind who 3-bets it. The size follows the ratio of the two raises.
+        let at = if p == 0 { 6 } else { (p + 6).saturating_sub(s.n as usize).max(2) };
+        let open = if eff_behind(s) <= 2700 { 210 } else if p == 0 { 300 } else { 250 };
+        let mut acts = vec![fold; at - 2];
+        acts.push(Action::RaiseTo(open));
+        acts.extend(vec![fold; if p == 0 { 0 } else { 6 - at }]); // the seats behind, and the small blind
+        acts.push(Action::RaiseTo(open * s.pf_ratio / 100));
+        return play(&acts);
+    }
+    None
+}
+
+/// Pairs from queens up and ace-king: never folded where there is no answer.
+fn premium(c: usize) -> bool {
+    let (a, b) = (c / 13, c % 13);
+    (a == b && a >= 10) || a.min(b) == 11 && a.max(b) == 12
+}
+
+/// Fold, call or check, raise, by strength against the price. `e` is the equity against the ranges still in. More of it is
+/// asked for than the price where money is left to play for, since a weak hand seldom gets to see all five cards,
+/// and the more so the more often it was raised.
+fn by_price(s: &State, c: usize, e: f32) -> [f32; 3] {
+    let call = s.to_call() as f32;
+    let bar = 1.0 / s.live() as f32 - 0.5;
+    let strong = premium(c) || PERCENTILE[c] >= 0.93;
+    let up = if s.can_raise() && strong { rise(e, 0.6 + bar, 0.02) } else { 0.0 };
+    if call == 0.0 {
+        return [0.0, 1.0 - up, up];
+    }
+    let left = eff_behind(s) - s.bet[s.to_act as usize];
+    let margin = if left as f32 <= call * 1.5 { 0.01 } else { 0.05 + 0.03 * s.raises as f32 };
+    let on = if premium(c) { 1.0 } else { rise(e, call / (s.pot() as f32 + call) + margin, 0.015) };
+    [(1.0 - on) * (1.0 - up), on * (1.0 - up), up]
+}
+
+/// Three times the bet, and more over every caller. All-in where that is most of the stack anyway.
+fn by_three(s: &State) -> Action {
+    let to = s.cur_bet * (30 + 9 * s.pf_callers as i32) / 10 + if s.raises == 0 { 100 * s.pf_limpers as i32 } else { 0 };
+    s.legalize(Action::RaiseTo(if to as f32 > 0.4 * eff_behind(s) as f32 { s.max_to() } else { to }))
 }
 
 /* ---------- the hand ---------- */
@@ -810,7 +937,7 @@ impl Table {
         }
         self.s.apply(a);
         // A pot that has become heads-up on the turn or river is worth an exact solution.
-        let crowd = matches!(self.sol, Some(Sol { way: Way::Crowd(..), .. }));
+        let crowd = matches!(self.sol, Some(Sol { way: Way::Crowd(..) | Way::Multi(..), .. }));
         if self.s.street != s.street || self.s.done || (crowd && self.s.live() == 2 && s.live() > 2) {
             self.sol = None;
         }
@@ -841,20 +968,33 @@ impl Table {
         }
         let i = nearest(s, &m, a);
         let limp = phantom(s, &m) == Some(i);
-        let known = (0..169).any(|c| bp.strategy(s, &m, c).is_some());
+        let known = |s: &State, m: &Menu| (0..169).any(|c| taught(bp, s, m, c).is_some());
+        // Where nobody trained, the line most like it says what the action means.
+        let like = if limp || known(s, &m) { Some((*s, m, i)) } else {
+            // A raise many times the last one is another thing than the raise trained there.
+            akin(s).filter(|_| !matches!(a, Action::RaiseTo(x) if x > 6 * s.cur_bet)).and_then(|t| {
+                let b = match a {
+                    Action::RaiseTo(x) => t.legalize(Action::RaiseTo((x as f32 / s.cur_bet as f32 * t.cur_bet as f32) as i32)),
+                    _ => a,
+                };
+                let m = bp.menu_for(&t, b);
+                known(&t, &m).then(|| (t, m, nearest(&t, &m, b)))
+            })
+        };
+        // Failing that, raises mean strong hands and calls decent ones: stronger with every raise, and for a very big one.
+        let big = matches!(a, Action::RaiseTo(x) if x > 2500);
+        let bar = match s.raises { 0 | 1 if !big => 0.85, 0..=2 => 0.93, _ => 0.96 };
         let f: Vec<f32> = (0..169)
             .map(|c| {
                 if limp {
                     return crate::limper(c).max(DOUBT);
                 }
-                let x = match bp.strategy(s, &m, c) {
-                    Some(q) => q[i],
-                    // Never trained: raises mean strong hands, calls decent ones.
-                    None if !known => match a {
-                        Action::RaiseTo(_) => rise(PERCENTILE[c], 0.85, 0.05),
-                        _ => rise(PERCENTILE[c], 0.6, 0.1),
+                let x = match &like {
+                    Some((t, m, i)) => taught(bp, t, m, c).map_or(0.0, |q| q[*i]),
+                    None => match a {
+                        Action::RaiseTo(_) => rise(PERCENTILE[c], bar, (1.0 - bar) / 3.0),
+                        _ => rise(PERCENTILE[c], bar - 0.25, 0.1),
                     },
-                    None => 0.0,
                 };
                 x * (1.0 - DOUBT) + DOUBT / m.n as f32
             })
@@ -938,6 +1078,18 @@ impl Table {
             }
         }
         let ranges: Vec<Range> = self.ranges.iter().map(|r| trim(r, 700)).collect();
+        if live.len() > 2 && s.street >= 2 {
+            if let Some(m) = Multi::new(*s, &self.board, &ranges, self.rake, &[]) {
+                // On a turn it needs some hundred rounds before it beats the sampler: at 260 it still lost to it, at 600 it won
+                // (examples/crowdduel). A slow device takes a little longer, and one that cannot get there uses the sampler.
+                in_time(&m, &self.board, limit, if s.street == 2 { TURN_ROUNDS } else { 0 }, self.rng.next_u64());
+                let iters = m.iterations();
+                if s.street == 3 || iters >= TURN_ROUNDS * 3 / 4 {
+                    self.sol = Some(Sol { way: Way::Multi(Box::new(m), vec![]), eff: i32::MAX, iters, exploit: None });
+                    return;
+                }
+            }
+        }
         if let Some(c) = Crowd::new(*s, &self.board, &ranges, self.rake) {
             let mut m = Mem { regret: vec![0.0; c.size], avg: vec![0.0; c.size], later: HashMap::new(), rows: Rows::default(), rng: Rng::new(self.rng.next_u64()) };
             let iters = c.solve(&mut m, limit, 64, 30_000);
@@ -961,9 +1113,26 @@ impl Table {
                 let odd = s.raises > 0 && if s.raises == 1 { s.pf_open_to > 700 + 150 * s.pf_limpers as i32 } else { s.pf_ratio > 1300 };
                 let m = bp.menu(&s);
                 let ph = phantom(&s, &m);
-                if let Some(q) = bp.strategy(&s, &m, CLASS[c] as usize).filter(|_| !odd) {
+                let k = CLASS[c] as usize;
+                if let Some(q) = taught(bp, &s, &m, k).filter(|_| !odd) {
                     mix = (0..m.n).filter(|&i| Some(i) != ph).map(|i| (m.act[i], q[i])).collect();
                     from = "blueprint";
+                } else if let Some((t, tm, q)) = akin(&s).filter(|_| !odd).and_then(|t| {
+                    let tm = bp.menu(&t);
+                    taught(bp, &t, &tm, k).map(|q| (t, tm, q))
+                }) {
+                    // The raise is as many times the bet as it is there.
+                    mix = (0..tm.n)
+                        .map(|i| match tm.act[i] {
+                            Action::RaiseTo(x) if tm.abs[i] == Abs::AllIn || x >= t.max_to() => (Action::RaiseTo(s.max_to()), q[i]),
+                            Action::RaiseTo(x) => (Action::RaiseTo((x as f32 / t.cur_bet as f32 * s.cur_bet as f32) as i32), q[i]),
+                            a => (a, q[i]),
+                        })
+                        .collect();
+                    if premium(k) {
+                        mix.iter_mut().filter(|x| x.0 == Action::Fold).for_each(|x| x.1 = 0.0);
+                    }
+                    from = "akin";
                 }
             }
         } else if !plain {
@@ -975,18 +1144,16 @@ impl Table {
                 }
             }
         }
+        // A chart that training hardly ever got to can say anything. Folding aces before the flop is wrong in all of them.
+        if s.street == 0 && CLASS[c] == 168 && mix.len() > 1 {
+            mix.retain(|x| x.0 != Action::Fold);
+        }
         if mix.iter().map(|x| x.1).sum::<f32>() < 1e-3 {
             from = "simple";
             let z = style(kind);
             let e = self.equity(p, z.blind)[c];
-            let mut v = simply(&s, &z, e);
-            if s.street == 0 {
-                // Untrained and usually very big: call or shove only with the price or better.
-                v[0] += v[2] * 0.5;
-                v[1] += v[2] * 0.5;
-                v[2] = 0.0;
-            }
-            mix = vec![(Action::Fold, v[0]), (Action::Call, v[1]), (simple_size(&s, &z), v[2])];
+            let v = if s.street == 0 { by_price(&s, CLASS[c] as usize, e) } else { simply(&s, &z, e) };
+            mix = vec![(Action::Fold, v[0]), (Action::Call, v[1]), (if s.street == 0 { by_three(&s) } else { simple_size(&s, &z) }, v[2])];
         }
         mix.iter_mut().for_each(|x| x.0 = s.legalize(x.0));
         // Play out the mix, minus slivers that are more likely noise than strategy.

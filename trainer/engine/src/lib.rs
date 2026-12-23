@@ -12,6 +12,13 @@ use pokey_bot::solver::{Act, Lean, Sizes, Solver, Spot, Step};
 use serde_json::{json, Value};
 use std::time::Duration;
 
+pub mod crowd;
+/// The bot's multiway solver, with prices added by build.rs.
+#[allow(dead_code)]
+pub mod multi {
+    include!(concat!(env!("OUT_DIR"), "/multi.rs"));
+}
+pub mod street;
 pub mod table;
 
 type Res<T> = Result<T, String>;
@@ -22,6 +29,8 @@ pub struct Engine {
     solver: Option<Solver>,
     /// The flop solver; at most one of the two holds a spot.
     flop: Option<LiveSolver>,
+    /// A turn or river with three or more players.
+    crowd: Option<crowd::Crowd>,
     exploit: f32,
     table: Option<table::Table>,
 }
@@ -99,7 +108,10 @@ pub fn distance(gap: f32) -> f32 {
     2.5 * gap + 0.001
 }
 
-/// Bet sizes for a flop, by how many pots are left behind. The stored library uses the same ones.
+/// Bet sizes for a flop, by how many pots are left behind. The stored library uses the same ones. More sizes on the
+/// turn and river cost memory and time and hardly change the flop: on Td9h4h (BTN against BB) an extra 150% bet on the
+/// turn took 1.7 times the memory and 2.5 times the time, and moved the button's bets from 38 to 40%, less than the
+/// solution is exact. When a turn or river is played it is solved again with more sizes, see `start`.
 pub fn flop_sizes(spr: f32) -> Sizes {
     if spr > 6.0 {
         Sizes { bet: [vec![0.33, 0.75], vec![0.75], vec![0.75]], raise: [vec![0.75], vec![], vec![]], allin_spr: 1.0, max_raises: 2 }
@@ -108,6 +120,13 @@ pub fn flop_sizes(spr: f32) -> Sizes {
     } else {
         Sizes { bet: [vec![0.25, 0.5], vec![0.5], vec![0.5]], raise: [vec![], vec![], vec![]], allin_spr: 3.0, max_raises: 2 }
     }
+}
+
+/// Bet sizes for the turns stored with a flop: the ones the app asks for when it solves a turn itself (`TURN` in tree.js).
+/// The 150% bet costs a third more memory and time than half pot and pot alone. After a small bet and a call on Qh7s3s
+/// 2c (BTN against BB) the button then makes it with a third of its range.
+pub fn turn_sizes() -> Sizes {
+    Sizes { bet: [vec![], vec![0.5, 1.0, 1.5], vec![0.75]], raise: [vec![], vec![0.75], vec![0.75]], allin_spr: 1.5, max_raises: 2 }
 }
 
 impl Engine {
@@ -132,6 +151,15 @@ impl Engine {
             "node" => self.node(v),
             "exploit" => self.lean(v),
             "equity" => equity(v),
+            "multi" => {
+                // One spot at a time: a phone has no room for two.
+                (self.solver, self.flop, self.crowd) = (None, None, None);
+                self.crowd = Some(crowd::Crowd::new(v)?);
+                Ok(self.crowd()?.more(&json!({"iters": 0, "ms": 0})))
+            }
+            "multiMore" => Ok(self.crowd()?.more(v)),
+            "multiNode" => self.crowd()?.node(v),
+            "multiStreet" => Ok(self.crowd()?.street(v)),
             "table" => table::run(&mut self.table, self.bp.as_ref(), v),
             "names" => Ok(json!({
                 "classes": (0..169).map(class_name).collect::<Vec<_>>(),
@@ -139,6 +167,10 @@ impl Engine {
             })),
             x => Err(format!("unknown request {x}")),
         }
+    }
+
+    fn crowd(&self) -> Res<&crowd::Crowd> {
+        self.crowd.as_ref().ok_or("nothing is being solved".into())
     }
 
     /// Walk a preflop line and describe the decision at its end, with every seat's range so far.
@@ -242,6 +274,7 @@ impl Engine {
     fn start(&mut self, v: &Value) -> Res<Value> {
         self.solver = None;
         self.flop = None;
+        self.crowd = None;
         self.exploit = 0.0;
         let board = cards(&v["board"])?;
         if !(3..=5).contains(&board.len()) {

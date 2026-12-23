@@ -1,17 +1,31 @@
 // Pieces shared by the three study modes: the action strip, class summaries, equity, links out.
 import { h, fill, bb, pct } from "./util.js";
-import { CLASS, COMBOS, classCombos, classSize, names, rank, read, texture, GROUPS } from "./cards.js";
-import { actColor, actLabel, order, SEATS } from "./model.js";
+import { CLASS, COMBOS, classCombos, classSize, names, rank, read, texture, groupName } from "./cards.js";
+import { actColor, actSay as sayAct, order, SEATS } from "./model.js";
 import { equity, preflop } from "./engine.js";
-import { mixFill } from "./grid.js";
+import { markOf, mixFill } from "./grid.js";
+import { TURN } from "./tree.js";
+import { unit } from "./setup.js";
 
 const NC = 1326;
 export const TOKEN = (a) => (a.t === "r" ? (a.allin ? "a" : "r" + a.to) : a.t);
 /** "12.4%" for small shares, "43%" otherwise, "<0.1%" rather than a false zero. */
 export const share = (x) => (x > 0 && x < 0.001 ? "<0.1%" : pct(x, x > 0 && x < 0.0995 ? 1 : 0));
 
-/** An EV with two decimals and no "-0.00". */
-export const ev2 = (x) => (Math.abs(x) < 0.005 ? "0.00" : x.toFixed(2));
+// Amounts on this screen are written in the player's own unit (table-money.js). Texts for the tutor stay in big blinds.
+export const num = (x) => unit().num(x);
+export const amount = (x) => unit().say(x);
+export const actLabel = (a, o) => unit().act(a, o);
+export const actSay = (who, a) => unit().text(sayAct(who, a));
+/** An EV: "0.35" or "$0.70", with no "-0.00". `evs` names the unit: "0.35 bb". `evIn`: what bare figures count. */
+export const ev2 = (x) => (unit().money ? unit().say(Math.abs(x) < 0.005 ? 0 : x) : Math.abs(x) < 0.005 ? "0.00" : x.toFixed(2));
+export const evs = (x) => (unit().money ? ev2(x) : `${ev2(x)} bb`);
+export const evIn = () => (unit().money ? "dollars" : "bb");
+/** A bare EV that fits a square of the chart. */
+export const evShort = (x) => {
+  const v = x * unit().size;
+  return Math.abs(v) < 0.05 ? "0" : v.toFixed(Math.abs(v) < 9.95 ? 1 : 0);
+};
 export const count = (n) => `${n < 20 ? bb(Math.round(n * 10) / 10) : n.toFixed(0)} combos`;
 
 /** A row of choices of which exactly one is on. opts: [[value, label]] */
@@ -46,7 +60,7 @@ export function strip(items, keep) {
       return h("div.st", { class: `${cls}${n > 2 ? " wide" : ""}${n === 3 ? " three" : n > 4 ? " more" : ""}`, role: "group", "aria-label": x.who },
         h("button.st-head", { type: "button", "aria-current": x.now ? "step" : undefined, "aria-label": `${x.who}, ${x.stack} behind. Look at this decision`, onclick: x.onView }, head(x, x.who, x.stack)),
         h("div.st-acts", x.acts.map((a, i) => h("button.st-act", { type: "button", "aria-pressed": String(x.chosen === i), "aria-label": `${x.who}: ${actLabel(a, { pot: x.pot })}${x.freq ? ", " + share(x.freq[i]) : ""}`, style: { "--c": actColor(a, x.acts) }, onclick: () => x.onPick(i) },
-          h("i"), h("span", actLabel(a, { pot: x.pot }).replace("Raise to", "Raise")), x.freq && h("em.num", x.freq[i] > 0 && x.freq[i] < 0.005 ? "<1%" : pct(x.freq[i])))),
+          h("i", { "data-m": markOf(a) }), h("span", actLabel(a, { pot: x.pot }).replace("Raise to", "Raise")), x.freq && h("em.num", x.freq[i] > 0 && x.freq[i] < 0.005 ? "<1%" : pct(x.freq[i])))),
           x.custom && h("div.st-act", { "aria-current": "true", style: { "--c": "var(--bet1)" } }, h("i"), h("span", x.custom.replace("Raise to", "Raise")))));
     }
     const kind = x.wait ? "wait" : x.board ? "dealt" : "end";
@@ -79,17 +93,21 @@ export function trail(first) {
   };
 }
 
-/** The options as tiles, each filled as far as it is played. ev: bb per action, or null. onPick(i) follows the action. */
-export function tiles(acts, freq, { ev, pot, chosen, combos, onPick } = {}) {
+/** The options as tiles, each filled as far as it is played. ev: bb per action, or null. onPick(i) follows the action;
+ *  onPeek(i | null) is told which one a mouse or the keyboard rests on. */
+export function tiles(acts, freq, { ev, pot, chosen, combos, onPick, onPeek } = {}) {
   const best = ev && Math.max(...ev);
-  return h("div.tiles", acts.map((a, i) => h("button.tile", { type: "button", class: `${chosen === i ? "chosen" : ""} ${!freq || freq[i] < 0.03 ? "rare" : ""}`, "aria-label": `${actLabel(a, { pot })}${freq ? ", " + share(freq[i]) : ""}${ev ? `, EV ${ev2(ev[i])}` : ""}. Follow this action`, style: { "--c": actColor(a, acts), "--f": freq ? pct(freq[i], 1) : "0%" }, onclick: () => onPick(i) },
+  return h("div.tiles", acts.map((a, i) => h("button.tile", { type: "button", "data-m": markOf(a), onpointerenter: onPeek && ((e) => e.pointerType === "mouse" && onPeek(i)), onpointerleave: onPeek && ((e) => e.pointerType === "mouse" && onPeek(null)), class: `${chosen === i ? "chosen" : ""} ${!freq || freq[i] < 0.03 ? "rare" : ""}`, "aria-label": `${actLabel(a, { pot })}${freq ? ", " + share(freq[i]) : ""}${ev ? `, EV ${ev2(ev[i])}` : ""}. Follow this action`, style: { "--c": actColor(a, acts), "--f": freq ? pct(freq[i], 1) : "0%" }, onclick: () => onPick(i) },
     h("span", actLabel(a, { pot })), h("b.num", freq ? share(freq[i]) : ""), (ev || combos === undefined) && h("small.num", { class: ev && combos === undefined && ev[i] >= best - 0.005 ? "top" : "" }, ev && !Number.isNaN(ev[i]) ? `EV ${ev2(ev[i])}` : "\u00a0"), combos !== undefined && h("small.num", freq ? count(combos * freq[i]) : "\u00a0"), h("i"))));
 }
+
+/** On a short phone the tiles lie under the fold. A hand that is tapped brings its numbers up; most of the chart stays. */
+export const bringUp = (el) => innerWidth <= 760 && el.querySelector(".tiles")?.scrollIntoView({ block: "nearest" });
 
 /** A stacked bar with its shares written into it, where they fit. */
 export function mixLine(freq, acts, pot) {
   return h("span.mixline", { role: "img", "aria-label": acts.map((a, i) => `${actLabel(a, { pot })} ${share(freq[i])}`).join(", ") },
-    acts.map((a, i) => [a, freq[i]]).reverse().filter(([, f]) => f >= 0.004).map(([a, f]) => h("i", { style: { "flex-grow": f, background: actColor(a, acts) } },
+    acts.map((a, i) => [a, freq[i]]).reverse().filter(([, f]) => f >= 0.004).map(([a, f]) => h("i", { "data-m": markOf(a), style: { "flex-grow": f, background: actColor(a, acts) } },
       f >= 0.13 ? `${f >= 0.3 ? { f: "Fold ", x: "Check ", c: "Call ", b: "Bet ", r: "Raise " }[a.t] : ""}${pct(f)}` : "")));
 }
 
@@ -137,7 +155,7 @@ export function classes({ reach, board, node, eq }) {
 }
 
 /** What a hand is for. Every combo belongs to exactly one family and, inside it, to one kind. */
-export const FAMILIES = [["value", "Value", "top pair or better"], ["mid", "Middling", "weaker pairs"], ["draw", "Draws", "no pair, but a draw"], ["air", "Air", "no pair, no draw"]];
+export const FAMILIES = [["value", "Value", "good top pair or better"], ["mid", "Middling", "smaller pairs and weaker top pairs"], ["draw", "Draws", "no pair, but a draw"], ["air", "Air", "no pair, no draw"]];
 export const DRAWS = [["flush draw", "Flush draw"], ["straight draw", "Open-ended draw"], ["gutshot", "Gutshot"]];
 const known = new Map();
 /** For every combo on a board: {family, kind, at, draws: ["flush draw", ...]}, or null when the board blocks it. */
@@ -149,7 +167,7 @@ export function handKinds(board) {
       const r = read(c, board);
       const draws = DRAWS.filter(([k]) => r.draws.some((y) => y.k === k)).map(([k]) => k);
       const d = DRAWS.findIndex(([k]) => k === draws[0]);
-      const [family, kind, at] = r.group >= 4 ? ["value", GROUPS[r.group], -r.group] : r.group >= 2 ? ["mid", GROUPS[r.group], -r.group] : d >= 0 ? ["draw", DRAWS[d][1], d] : ["air", GROUPS[r.group], -r.group];
+      const [family, kind, at] = r.group >= 4 ? ["value", groupName(r.group, board), -r.group] : r.group >= 2 ? ["mid", groupName(r.group, board), -r.group] : d >= 0 ? ["draw", DRAWS[d][1], d] : ["air", groupName(r.group, board), -r.group];
       return { family, kind, at, draws };
     }));
     if (known.size > 12) known.delete(known.keys().next().value);
@@ -229,6 +247,20 @@ export function readLine(line, n = 6) {
   }
   return { alive: [...alive].sort((a, b) => a - b), last, raises, queue };
 }
+
+/** "BTN vs CO open": who is to act before the flop, and against what. */
+const BET = ["", "open", "3-bet", "4-bet", "5-bet"];
+export function spotName(line, n) {
+  const { last, raises, queue } = readLine(line, n);
+  const names = SEATS[n];
+  const who = names[queue[0]];
+  if (queue[0] === undefined) return "End of the preflop round";
+  // A raise over a limp opens nothing, and the limper's raise is no 3-bet.
+  const up = line.findIndex((t) => /^[ra]/i.test(t));
+  const bet = up > 0 && line.slice(0, up).includes("c") ? ["", "raise", "re-raise", "third raise"] : BET;
+  if (raises) return `${who} vs ${names[last]} ${bet[raises] || "raise"}`;
+  return line.some((t) => t === "c") ? `${who} vs a limp` : n === 2 ? `${who} first in` : who === "BB" ? "BB" : `${who} first in`;
+}
 export const potType = (raises) => ["Limped pot", "Raised pot", "3-bet pot", "4-bet pot"][raises] || "5-bet pot";
 export const seatNames = (n) => SEATS[n];
 
@@ -270,7 +302,7 @@ export function sizesFor(street, pot, stacks) {
     const f = flopSizes(pot, stacks);
     return { flopBet: f.flop, flopRaise: f.flopRaise, turnBet: f.turn, turnRaise: [], riverBet: f.river, riverRaise: [] };
   }
-  return street === 2 ? { turnBet: [0.5, 1], turnRaise: [0.75], riverBet: [0.75], riverRaise: [0.75] } : { riverBet: [0.33, 0.75, 1.3], riverRaise: [0.75] };
+  return street === 2 ? { ...TURN, turnRaise: [0.75], riverBet: [0.75], riverRaise: [0.75] } : { riverBet: [0.33, 0.75, 1.3], riverRaise: [0.75] };
 }
 
 // Other people's modules may be missing; ask once and hide what cannot work.
@@ -321,7 +353,7 @@ export function progressPanel(title, note, onStop) {
   const text = h("p.soft.num", note || "Starting the solver");
   const path = svgEl("polyline", { class: "ln" });
   const dot = svgEl("circle", { r: 4, visibility: "hidden" });
-  const goal = svgEl("text", { x: W, y: H - B - 6, "text-anchor": "end" });
+  const goal = svgEl("text", { x: W, y: H - 3, "text-anchor": "end" });
   const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, "aria-hidden": "true" });
   svg.append(svgEl("line", { class: "goal", x1: 0, x2: W, y1: H - B, y2: H - B }), goal, path, dot);
   const el = h("div.solving", h("h2", { role: "status" }, title), h("p.off", big, h("span", "of the pot away from perfect play")), svg, text, onStop && h("button.btn", { type: "button", onclick: onStop }, "Stop"));
@@ -340,7 +372,7 @@ export function progressPanel(title, note, onStop) {
     path.setAttribute("points", seen.map((q) => at(q).map((v) => v.toFixed(1)).join()).join(" "));
     const [x, y] = at(p);
     for (const [k, v] of [["cx", x], ["cy", y], ["visibility", "visible"]]) dot.setAttribute(k, v);
-    if (s !== said) text.textContent = `${(said = s)} s so far. It stops at the goal, or when its time is up.`;
+    if (s !== said) text.textContent = `${(said = s)} s so far. It stops at the goal${p.patient ? "" : ", or when its time is up"}.`;
   };
   return el;
 }
@@ -349,7 +381,8 @@ export const plain = (e) => {
   const m = String(e?.message || e);
   if (/would need/.test(m)) return `These ranges are too wide to solve here (${m.match(/\d+ MB/)?.[0]} of memory). Tighten one range, use fewer bet sizes, or start from the river.`;
   if (/empty/.test(m)) return "One of the ranges has no hands left on this board.";
-  return m;
+  // Sentences are meant for the player; anything else is the engine's own language ("unreachable executed").
+  return /^[A-Z].*[.!?]$/s.test(m) ? m : "The solver stopped working on this spot. Go back a step and try again, or use fewer bet sizes.";
 };
 export { fill, bb };
 
@@ -364,12 +397,13 @@ export function sheet(title, ...kids) {
 }
 
 const highest = (b) => Math.max(...b.map(rank));
+const twin = (b) => new Set(b.map(rank)).size < b.length; // a pair or three of a kind
 const has = (t) => (b) => texture(b).includes(t);
 /** Ways to sort flops, in groups. Choices within a group add up, groups narrow each other down: [title, [[key, label, test]]] */
 export const FACETS = [
   ["High card", [["ace", "Ace-high", (b) => highest(b) === 12], ["king", "King-high", (b) => highest(b) === 11], ["mid", "Queen or jack-high", (b) => highest(b) === 10 || highest(b) === 9], ["low", "Ten-high or lower", (b) => highest(b) <= 8]]],
   ["Suits", [["rainbow", "Rainbow", has("rainbow")], ["two-tone", "Two-tone", has("two-tone")], ["monotone", "Monotone", has("monotone")]]],
-  ["Shape", [["paired", "Paired", has("paired")], ["connected", "Connected", (b) => texture(b).some((t) => t === "connected" || t.startsWith("one card"))], ["dry", "Neither", (b) => !has("paired")(b) && !texture(b).some((t) => t === "connected" || t.startsWith("one card"))]]],
+  ["Shape", [["paired", "Paired", twin], ["connected", "Connected", (b) => texture(b).some((t) => t === "connected" || t.startsWith("one card"))], ["dry", "Neither", (b) => !twin(b) && !texture(b).some((t) => t === "connected" || t.startsWith("one card"))]]],
 ];
 /** Whether a flop passes the chosen keys. */
 export const fitsFacets = (board, keys) => FACETS.every(([, l]) => {

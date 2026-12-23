@@ -20,9 +20,15 @@ export function docs(db, { maxDocBytes, maxUserBytes, maxUserDocs, syncPageBytes
       if (typeof id !== "string" || !ID.test(id)) throw new DocError(400, "That id is not allowed.", "bad_id");
       if (!doc || typeof doc !== "object" || Array.isArray(doc)) throw new DocError(400, "The document is missing.", "bad_doc");
       if (!Number.isSafeInteger(doc.at) || doc.at < 0 || doc.at > LATEST) throw new DocError(400, "The document has no valid time.", "bad_doc");
+      // A device from before January 2027 calls what the tutor should not remember `gone`. Others like it would take that for a
+      // deletion, so it gets its new name here too (mend in web/js/join.js).
+      if (kind === "meta" && id === "tutor-memory" && doc.gone && typeof doc.gone === "object") {
+        const { gone, ...rest } = doc;
+        doc = { ...rest, dropped: { ...gone, ...rest.dropped } };
+      }
       let body;
       try {
-        body = JSON.stringify(doc.gone ? { gone: true, at: doc.at } : doc);
+        body = JSON.stringify(doc.gone === true ? { gone: true, at: doc.at } : doc);
       } catch {
         throw new DocError(400, "The document is nested too deeply.", "bad_doc");
       }
@@ -36,7 +42,7 @@ export function docs(db, { maxDocBytes, maxUserBytes, maxUserDocs, syncPageBytes
         const bytes = u.bytes + size - (old?.size || 0);
         const n = u.ndocs + (old ? 0 : 1);
         // Shrinking and deleting always work, so a full account can be tidied.
-        if ((bytes > maxUserBytes && size > (old?.size || 0) && !doc.gone) || (n > maxUserDocs && !old)) throw new DocError(413, "This account is full.", "account_full");
+        if ((bytes > maxUserBytes && size > (old?.size || 0) && doc.gone !== true) || (n > maxUserDocs && !old)) throw new DocError(413, "This account is full.", "account_full");
         const seq = u.seq + 1;
         db.q("UPDATE users SET seq = ?, bytes = ?, ndocs = ? WHERE id = ?").run(seq, bytes, n, user);
         db.q(`INSERT INTO docs (user, kind, id, at, seq, body) VALUES (?,?,?,?,?,?)

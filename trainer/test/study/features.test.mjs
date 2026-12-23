@@ -141,3 +141,43 @@ test("filters of the library: choices in a group add up, groups narrow down", ()
   assert.ok(f("Kd8c5h", []) && f("Kd8c5h", ["king", "ace"]) && f("Kd8c5h", ["king", "rainbow"]));
   assert.ok(!f("Kd8c5h", ["king", "monotone"]) && !f("Kd8c5h", ["paired"]) && f("8d8c5h", ["paired"]));
 });
+
+/* ---------- the chart: what a range has made, strength, lines on actions ---------- */
+test("the range view: what each hand has made, and a filter by equity", async () => {
+  const V = await at("study-view");
+  const board = C.parse("Kd8c5h");
+  const all = Float32Array.from(range("22+,A2s+,A2o+,K2s+,76s", board));
+  const made = V.madeOf(all, board);
+  const says = (t) => made(C.classOf(...C.parse(t))).says;
+  assert.equal(says("KsKh"), "value 100%");
+  assert.equal(says("2s2h"), "middling 100%");
+  assert.equal(says("7s6s"), "draws 100%");
+  assert.ok(made(C.classOf(...C.parse("AsQh"))).pale, "air is pale");
+  const some = made(C.classOf(...C.parse("As8s"))).fill;
+  assert.match(some, /--k-mid\) 0\.0% 100\.0%/);
+  const [x, y] = ["AsAh", "2s2h"].map((t) => C.combo(...C.parse(t)));
+  const fit = V.matcher({ ...V.noFilter(), eq: [0.75, 1.01] }, { board }, null, new Map([[x, 0.8], [y, 0.4]]));
+  assert.ok(fit(x) && !fit(y));
+  assert.equal(V.filtered({ ...V.noFilter(), eq: [0.75, 1.01] }), 1);
+  // Every equity falls into exactly one group.
+  for (const e of [0, 0.32, 0.33, 0.499, 0.5, 0.75, 1]) assert.equal(V.BUCKETS.filter(([, from, , to]) => e >= from && e < to).length, 1);
+});
+test("lines on actions: off by default, and as wide as each share when on", async () => {
+  const G = await at("grid");
+  const acts = [{ t: "f" }, { t: "c" }, { t: "r", to: 10 }];
+  const mix = [0.5, 0.25, 0.25];
+  const plain = G.mixFill(mix, acts);
+  assert.ok(!/repeating/.test(plain));
+  const root = document.documentElement;
+  root.dataset.marks = "on";
+  try {
+    const on = G.mixFill(mix, acts);
+    assert.ok(on.endsWith(plain), "the colours stay as they are");
+    // The raise begins at 0, the call at 25% and is 25% wide: 25 of the 75 that are left over.
+    assert.match(on, /135deg.*? 0\.0% 0\/25\.0% 100% no-repeat/);
+    assert.match(on, /0deg.*? 33\.3% 0\/25\.0% 100% no-repeat/);
+    assert.equal(on.match(/repeating/g).length, 2, "a fold stays plain");
+  } finally {
+    root.dataset.marks = "off";
+  }
+});

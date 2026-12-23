@@ -11,7 +11,7 @@ const shots = process.argv[2];
 (async () => {
   const browser = await chromium.launch();
   let failed = 0;
-  async function open(hash, { size = [1280, 800], dark, hands = 0, meta = {}, settings } = {}) {
+  async function open(hash, { size = [1280, 800], dark, hands = 0, sessions, meta = {}, settings } = {}) {
     const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, colorScheme: dark ? "dark" : "light", hasTouch: size[0] < 700, reducedMotion: "reduce" });
     const p = await ctx.newPage();
     p.setDefaultTimeout(30000);
@@ -23,7 +23,7 @@ const shots = process.argv[2];
       sessionStorage.done = 1;
       for (const [k, v] of Object.entries(s)) localStorage.setItem("pokey:sessions:" + k, JSON.stringify(v));
       for (const [k, v] of Object.entries(m)) localStorage.setItem("pokey:meta:" + k, JSON.stringify({ at: Date.now(), ...v }));
-    }, [hands ? made(hands) : {}, { ...(settings && { settings }), ...meta }]);
+    }, [sessions || (hands ? made(hands) : {}), { ...(settings && { settings }), ...meta }]);
     await p.goto(APP + "#" + hash);
     p.fits = async (what) => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `sideways scroll: ${what}`);
     p.shot = (n) => shots && p.screenshot({ path: `${shots}/${n}.png` });
@@ -41,25 +41,118 @@ const shots = process.argv[2];
     }
   }
 
+  const numbers = async (p, tab = "By situation") => {
+    if ((await p.locator(".morerow", { hasText: "All the numbers" }).getAttribute("aria-expanded")) === "false") await p.click("text=All the numbers");
+    await p.locator(".pg-tabs button", { hasText: tab }).click();
+  };
+  // A focus on opening the pot: so many wrong folds before it, practice since, and perhaps a re-test.
+  const worked = (test) => {
+    const D = 864e5;
+    const from = (ago, l) => l.map((o, i) => ({ t: Date.now() - ago * D + i * 1000, k: "pf|f f f", d: "open", s: 0, c: [48, 45], b: [], p: "BTN", a: o ? 1 : 0, acts: ["f", "r2.5"], f: [1, 99], e: null, hd: 1, g: o ? "best" : "blunder", l: null, pot: 1.5, n: "BTN, first to act" }));
+    const all = (n, bad) => Array.from({ length: n }, (_, i) => i % 10 >= bad);
+    const s = { old: { start: Date.now() - 40 * D, drill: "mixed", mode: "endless", hands: from(40, all(60, 6)) }, since: { start: Date.now() - 20 * D, drill: "mixed", mode: "endless", hands: from(20, all(30, 3)) } };
+    if (test) s.test = { start: Date.now() - 2 * D, drill: "retest", mode: "retest", focus: "pre-open-fold", since: Date.now() - 30 * D, hands: from(2, all(20, 0)) };
+    return { sessions: s, meta: { plan: { kind: "plan", plan: { topic: "opening", title: "Opening", why: "A test.", made: Date.now() - D, base: null, steps: [{ id: "drill", kind: "drill", drill: "open", text: "Play", goal: 20, go: ["practice", { drill: "open" }] }], ticked: {}, past: [], focuses: [{ id: "pre-open-fold", title: "Folding too much when nobody has opened", at: Date.now() - 30 * D }] } } } };
+  };
+  await test("progress: a weakness that went shows before, now and how sure", async () => {
+    for (const size of [[1280, 800], [390, 844]]) {
+      const p = await open("progress", { size, ...worked(true) });
+      await p.waitForSelector(".gt-better");
+      const text = await p.locator(".gt").innerText();
+      assert.match(text, /36 of 60/);
+      assert.match(text, /0 of 20/);
+      assert.match(text, /by more than luck explains/);
+      assert.doesNotMatch(text, /bb each/, "before the flop there is no price to quote");
+      assert.ok((await p.locator(".gt-row").first().boundingBox()).width > 300, "a row has room");
+      await p.fits("the work section");
+      await p.shot(`work-${size[0]}`);
+      await p.end();
+    }
+  });
+  await test("progress: a re-test that is ready is dealt without hints, and one broken off stays on offer", async () => {
+    const p = await open("progress", { size: [390, 844], ...worked(false) });
+    await p.locator(".gt-ready button").click();
+    for (let i = 0; i < 3; i++) {
+      await p.waitForSelector(".pr-dock .acts button");
+      assert.equal(await p.locator("text=Give me a hint").count(), 0);
+      await p.waitForTimeout(400); // the second half of a double tap does nothing
+      await p.locator(".pr-dock .acts button").first().click();
+      await p.waitForSelector(".pr-next");
+      assert.equal(await p.locator("text=Similar spot").count(), 0);
+      if (i < 2) await p.waitForTimeout(400), await p.click(".pr-next");
+    }
+    await p.click(".pr-end");
+    assert.match(await p.locator(".gt-end").innerText(), /stays on offer/);
+    await p.fits("the summary of a re-test");
+    await p.locator(".pr-dock .main").click();
+    await p.waitForSelector(".gt-ready");
+    await p.end();
+  });
   await test("progress: verdict, map, drill from the map, review", async () => {
     const p = await open("progress", { hands: 700 });
     await p.waitForSelector(".pg-lead h2");
     await p.waitForSelector(".chart .line.hard");
     assert.ok(await p.locator(".chart .line.easy").count());
+    assert.equal(await p.locator(".sk, .miss, .pg-map").count(), 0, "maps and tables wait behind All the numbers");
+    await numbers(p);
     assert.equal(await p.locator(".sk-row").count() > 2, true);
     assert.ok(await p.locator(".sk-few").count(), "thin squares say how many hands they have, not a figure");
     await p.locator(".sk-row button.sk-cell.early, .sk-row button.sk-cell.fair").first().click();
     await p.waitForSelector(".sk-detail h3");
     assert.match(await p.locator(".sk-say").innerText(), /bb lost per 100/);
-    assert.match(await p.locator(".sk-thin").innerText(), /Not enough hands yet: .*pot/);
+    assert.match(await p.locator(".sk-thin").innerText(), /Not enough spots yet: .*pot/);
+    await numbers(p, "Missed hands");
     await p.locator(".pg-filters select").first().selectOption({ index: 1 });
     await p.locator(".missrow").first().click();
     await p.waitForSelector(".missmore .mix");
     await p.shot("progress-review");
     await p.end();
   });
+  // Heads-up calls that are fine, and the same calls with three players in that are not.
+  const crowd = (n) => ({ crowd: { start: Date.now() - 36e5, drill: "mixed", mode: "endless", at: 1, hands: Array.from({ length: n }, (_, i) => {
+    const many = i % 3 === 0;
+    const bad = many ? i % 2 : i % 10 === 1;
+    return { t: Date.now() - 36e5 + i * 1000, k: many ? "mw|btn-sb-bb-Kd8c5h|0.1.2" : "btn-bb-Kd8c5h|0.1", d: many ? "mw-face" : "vs-cbet", s: 1, c: [21, 16], b: [46, 24, 1], p: "BB", a: bad ? 1 : 0, acts: ["f", "c", "r9"], f: [95, 5, 0], e: [0, -1, -3], g: bad ? "blunder" : "best", l: bad ? 1 : 0, pot: 8, n: many ? "BTN raises, both blinds call" : "BB vs BTN, raised pot" };
+  }) } });
+  for (const size of [[1280, 800], [390, 844]]) await test(`progress: three or more players are a subject of their own, ${size[0]}`, async () => {
+    const p = await open("progress", { size, sessions: crowd(99) });
+    assert.match(await p.locator(".pg-crowd").innerText(), /Calling too much/);
+    await p.getByRole("button", { name: "See it by street" }).click();
+    await p.waitForSelector(".cw-find");
+    assert.match(await p.locator(".cw-grid").innerText(), /Three players[\s\S]*33 spots/);
+    assert.match(await p.locator(".cw-find").innerText(), /heads-up/i);
+    await p.fits("by players");
+    await p.getByRole("button", { name: /^Practise: Facing a bet/ }).first().click();
+    await p.waitForFunction(() => location.hash.startsWith("#practice"));
+    await p.end();
+  });
+  await test("progress: too few spots with several players are called too few", async () => {
+    const p = await open("progress", { sessions: crowd(30) });
+    assert.match(await p.locator(".pg-crowd").innerText(), /Only 10 spots .* too few/);
+    await p.end();
+  });
+  await test("home: a proven lesson comes back once, as four questions", async () => {
+    const old = Date.now() - 30 * 864e5;
+    const p = await open("home", { hands: 200, settings: { game: "live12" }, meta: { check: { skipped: true, when: 1 }, lessons: { done: { cbet: 1, odds: 1 }, mastery: { cbet: { at: old, right: 7, of: 8 }, odds: { at: old + 9e7, right: 8, of: 8 } } } } });
+    await p.locator(".hm-row", { hasText: "Still know it" }).click();
+    for (let i = 0; i < 4; i++) {
+      await p.locator(".acts .act, .answers .btn").first().click();
+      await p.waitForSelector(".said");
+      await p.locator(".ln-dock .main").click();
+    }
+    await p.waitForSelector(".proof-end");
+    const { mastery } = await p.evaluate(() => JSON.parse(localStorage.getItem("pokey:meta:lessons")));
+    assert.ok(mastery.cbet.seen && mastery.cbet.at === old && mastery.cbet.right === 7, "the proof stays");
+    assert.equal(mastery.odds.seen, undefined);
+    await p.goto(APP + "#home");
+    await p.waitForSelector(".hm-list .hm-row");
+    await p.waitForTimeout(600);
+    assert.equal(await p.locator(".hm-row", { hasText: "Still know it" }).count(), 0, "one a day");
+    await p.end();
+  });
   await test("progress: practise from the map", async () => {
     const p = await open("progress", { hands: 700 });
+    await numbers(p);
     await p.locator("button.sk-cell.sure, button.sk-cell.fair").first().click();
     await p.locator(".sk-do .main").click();
     await p.waitForFunction(() => location.hash.startsWith("#practice"));
@@ -68,7 +161,8 @@ const shots = process.argv[2];
   await test("progress: with few hands it says so", async () => {
     const p = await open("progress", { hands: 12 });
     await p.waitForSelector(".pg-lead");
-    assert.match(await p.locator(".screen").innerText(), /not enough|more hands|first/i);
+    await p.waitForSelector(".pg-leak h2"); // the focus card says "Looking at your results" until the plan is in
+    assert.match(await p.locator(".screen").innerText(), /too few to show a habit/i);
     assert.equal(await p.locator(".chart .line").count(), 0);
     await p.end();
   });
@@ -84,7 +178,10 @@ const shots = process.argv[2];
   for (const [size, dark] of [[[1280, 800]], [[1280, 800], true], [[390, 844]], [[390, 844], true], [[360, 740]]])
     await test(`progress fits ${size[0]}${dark ? " dark" : ""}`, async () => {
       const p = await open("progress", { size, dark, hands: 700, settings: { theme: dark ? "dark" : "light" } });
-      await p.waitForSelector(".chart .line");
+      await p.waitForSelector(".pg-lead h2");
+      if (size[0] < 700) assert.ok((await p.evaluate(() => document.documentElement.scrollHeight)) < 1500, "short on a phone");
+      for (const t of ["Your habits", "Missed hands", "Starting hands", "By drill"]) await numbers(p, t), await p.fits(t);
+      await numbers(p);
       await p.locator("button.sk-cell").first().click();
       await p.fits("progress");
       await p.shot(`progress-fold-${size[0]}${dark ? "-dark" : ""}`);
@@ -114,6 +211,20 @@ const shots = process.argv[2];
     assert.equal(await p.locator(".term-note").count(), 0);
     await p.end();
   });
+  await test("learn: a step says which part of it is general advice", async () => {
+    const p = await open("learn", { size: [390, 844] });
+    await p.evaluate(async () => (await import("./js/app.js")).go("learn", { lesson: "river" }));
+    for (let i = 0; i < 2; i++) await p.click(".ln-dock .btn.main");
+    const text = await p.locator(".ln-lead .md").innerText();
+    assert.equal(text.replace(/\s+/g, " "), await p.evaluate(async () => (await import("./js/lessons.js")).lesson("river").body.filter((b) => typeof b === "string" && b.startsWith("When several"))[0].replaceAll("**", "")));
+    await p.click(".adv-show");
+    assert.equal(await p.getAttribute(".adv-show", "aria-pressed"), "true");
+    assert.ok(await p.locator(".show-adv .adv").count() >= 2);
+    await p.click(".ln-dock .btn.main");
+    assert.equal(await p.locator(".show-adv,.adv-note").count(), 0);
+    await p.end();
+  });
+
   await test("learn: a proof runs to its end and only a pass counts", async () => {
     const p = await open("learn", { meta: { lessons: read } });
     await p.locator(".course-hero").click();
@@ -127,6 +238,7 @@ const shots = process.argv[2];
     await p.waitForSelector(".proof-end");
     const [title, kept] = [await p.locator(".proof-end h2").innerText(), await p.evaluate(() => JSON.parse(localStorage.getItem("pokey:meta:lessons")))];
     assert.equal(title === "Proven", !!kept.mastery?.position, title);
+    assert.match(await p.locator(".ln-dock .main").innerText(), title === "Proven" ? /^Next: / : /^Try again$/);
     await p.end();
   });
   await test("learn: every step of every lesson draws", async () => {

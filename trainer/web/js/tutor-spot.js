@@ -1,15 +1,17 @@
 // Finding what a marker talks about: the spot, a range, a hand, an example. Every number the tutor's pictures show
 // comes from here, and here only from the solver, the charts, the stored trees or plain arithmetic.
 // No page elements. Whatever cannot be found is thrown as an Error whose words fit on screen.
+import { aimAt } from "./because.js";
 import { bb, draw, sum } from "./util.js";
 import { CLASS, COMBOS, classCombos, className, classOf, classSize, combo, name, parse, pretty, prettyAll, read, texture } from "./cards.js";
-import { SEATS, STREETS, actLabel, actSay, attempt, isAggro } from "./model.js";
+import { SEATS, STREETS, actLabel, actSay, attempt, isAggro, preKey } from "./model.js";
 import { equity, preflop } from "./engine.js";
 import { Tree, libraryIndex, openFlop } from "./tree.js";
 import { classes, spread } from "./study-kit.js";
 import { flatten, handKind } from "./leaks.js";
 import * as store from "./store.js";
-import { handTest, holeCards, isNode, isPre, lineAct, opponent, pairs, readLine, readRange, rangeText } from "./tutor-facts.js";
+import { crowdRough } from "./tutor-crowd.js";
+import { askTable, handTest, holeCards, isNode, isPre, lineAct, opponent, pairs, readLine, readRange, rangeText, tableOf } from "./tutor-facts.js";
 
 /** Words for the player. Anything else that goes wrong is a fault and is logged. */
 export class Gone extends Error {}
@@ -32,11 +34,21 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 /**
  * A spot:
- *   pre: true, pf, line, stack, players, names (by seat)
+ *   pre: true, pf, line, stack, players, stacks (by seat, only where they differ), names (by seat)
  *   post: true, view (NodeView, or null while a card is to come), board, pot, reach [oop, ip], names [oop, ip],
  *         tree() -> Promise<Tree>, steps, link {id, steps} | null, path [words], wait {view, i} | undefined
  */
-const preSpot = (pf, line, stack, players) => ({ pre: true, pf, line, stack, players, names: SEATS[players], path: [] });
+const preSpot = (pf, line, table) => ({ pre: true, pf, line, ...table, names: SEATS[table.players], path: [] });
+/**
+ * A place in a pot with three or more players, in the shape the pictures read. `reach` and `names` go by seat, folded ones included;
+ * `live` says who is still in, `node` is the place itself (multiway-lib.js), `id` the stored pot.
+ */
+const crowdSpot = (node, o) => ({
+  post: true, crowd: true, path: [], ...o, node, live: node.live, names: node.from.names, board: node.board, pot: node.pot, reach: node.reach, wait: undefined,
+  view: { acts: node.acts, hands: node.hands, reach: node.reach, player: node.p, board: node.board, pot: node.pot, mix: node.mix, toCall: node.toCall, bets: node.bets, stacks: node.stacks },
+});
+/** How rough a picture of such a spot is, or "". */
+export const crowdSay = (s) => (s?.crowd ? crowdRough({ street: s.board.length - 2, many: s.node.many, here: s.node.solvedHere }) : "");
 const postSpot = (o) => ({ post: true, path: [], ...o, board: o.view.board, pot: o.view.pot, reach: o.view.reach });
 
 const POTS = { limped: "limped pot", raised: "raised pot", "3bet": "3-bet pot", "3-bet": "3-bet pot", "4bet": "4-bet pot", "4-bet": "4-bet pot" };
@@ -64,13 +76,14 @@ export async function findFlop(text) {
 }
 
 async function base(ctx, a) {
-  const stackOf = (v) => {
-    const s = parseFloat(v);
-    return s >= 5 && s <= 300 ? s : 100;
-  };
-  const at = async (line, stack, players = 6) => {
-    const pf = await preflop(line, { players, ...(stack !== 100 && { stack }) }).catch(() => no("That line does not exist before the flop."));
-    return preSpot(pf, line, stack, players);
+  const own = tableOf(ctx);
+  const at = async (line, table) => preSpot(await preflop(line, askTable(table)).catch(() => no("That line does not exist before the flop.")), line, table);
+  /** The chat's own table, except for what the marker says itself. */
+  const said = () => {
+    const [n, s] = [+a.players, parseFloat(a.stack)];
+    const players = n >= 2 && n <= 8 ? n : own.players;
+    if (s >= 5 && s <= 300) return { players, stack: s };
+    return players === own.players ? own : { players, stack: own.stacks ? 100 : own.stack };
   };
   const library = async (id, steps) => {
     const x = (await libraryIndex()).find((y) => y.id === id);
@@ -79,13 +92,13 @@ async function base(ctx, a) {
     if (steps.length && !tree.has(steps)) no("This spot has to be solved again before it can be shown.");
     return postSpot({ view: await tree.node(steps), tree: async () => tree, steps, names: x.seats.map((s) => SEATS[6][s]), link: { id, steps }, title: `${x.who}, ${x.pot_type}` });
   };
-  if (a.line !== undefined) return at(readable(() => readLine(a.line === "none" ? "" : a.line), "That preflop line could not be read."), stackOf(a.stack), a.players === "2" ? 2 : 6);
+  if (a.line !== undefined) return at(readable(() => readLine(a.line === "none" ? "" : a.line), "That preflop line could not be read."), said());
   if (a.flop) return library((await findFlop(a.flop)).id, []);
   const d = ctx.decision;
+  if (d?.multi) return crowdSpot(d.multi.node, { id: String(d.key || "").split("|")[1] || null, title: d.title });
   if (isPre(d?.view)) {
-    // The key of a hand that did not start with 100 bb ends in its stack: "pf|f f f|40".
     if (!Array.isArray(d.line)) no("The line of this hand is not known.");
-    return preSpot(d.view, d.line, d.stackSize || +String(d.key).split("|")[2] || 100, d.seats.length);
+    return preSpot(d.view, d.line, own);
   }
   if (isNode(d?.view)) {
     const me = d.seats[d.hero.seat].name;
@@ -97,7 +110,7 @@ async function base(ctx, a) {
     return postSpot({ view: d.view, tree, steps: d.steps || link?.steps || [], names, link, title: d.title });
   }
   const p = ctx.place;
-  if (p?.line) return at(p.line, p.stack || 100, p.players || 6);
+  if (p?.line) return at(p.line, own);
   if (p?.tree) return postSpot({ view: await p.tree.node(p.steps), tree: async () => p.tree, steps: p.steps, names: p.names, link: p.flop ? { id: p.flop, steps: p.steps } : null, title: p.title });
   if (p?.flop) return library(p.flop, p.steps || []);
   return no(ctx.lost ? "The hand this was about is no longer stored." : "There is no hand here to draw.");
@@ -130,7 +143,17 @@ export function matchAct(text, acts, mix, pot) {
   return Math.abs(acts[near].to - want) <= Math.max(0.35 * want, 0.3) ? near : no(`"${text.slice(0, 30)}" is not a size the solver uses there.`);
 }
 
+function crowdTake(s, i) {
+  const { node: v } = s;
+  const path = [...s.path, actSay(v.name, v.acts[i])];
+  const next = v.next(i);
+  if (next?.node) return crowdSpot(v.from.node(v.k, next.node), { id: s.id, title: s.title, path });
+  const end = v.from.ending(v.k, [...v.path, i]);
+  if (!end) no(v.board.length > 4 || v.live.length - (v.acts[i].t === "f") < 2 ? "The hand is over after that." : "What follows there is not stored for this pot.");
+  return { ...s, view: null, live: end.who, wait: { i, cards: next?.cards || [] }, path, reach: v.reachAfter(i), pot: end.pot };
+}
 async function take(s, i) {
+  if (s.crowd) return crowdTake(s, i);
   const v = s.view;
   const kind = v.next(i);
   const path = [...s.path, actSay(s.names[v.player], v.acts[i])];
@@ -143,7 +166,7 @@ async function take(s, i) {
 }
 /** Close the street the quiet way: call what has been bet, otherwise check. */
 export async function toCard(s) {
-  for (let n = 0; s.view && n < 4; n++) {
+  for (let n = 0; s.view && n < (s.crowd ? 12 : 4); n++) {
     const i = s.view.acts.findIndex((a) => a.t === (s.view.toCall > 0 ? "c" : "x"));
     if (i < 0) no("No card can come here.");
     s = await take(s, i);
@@ -154,6 +177,12 @@ export async function dealCard(s, card) {
   s = await toCard(s);
   if (s.board.includes(card)) no(`${pretty(card)} is already on the board.`);
   if (s.board.length > 4) no("There is no card to come.");
+  if (s.crowd) {
+    const { from } = s.node;
+    const k = s.wait.cards.find((x) => from.streets[x].cards.at(-1) === card);
+    if (k === undefined) no(s.id ? "That card is not stored for this pot. Study can solve it." : "That card is not stored for this pot.");
+    return crowdSpot(from.node(k), { id: s.id, title: s.title, path: [...s.path, `${STREETS[s.board.length - 1]} ${pretty(card)}`] });
+  }
   const tree = await s.tree();
   const steps = [...s.steps, s.wait.i, name(card)];
   const next = { ...s, wait: undefined, steps, link: s.link && { ...s.link, steps: [...s.link.steps, s.wait.i, name(card)] }, path: [...s.path, `${STREETS[s.board.length - 1]} ${pretty(card)}`] };
@@ -171,7 +200,8 @@ export async function findSpot(ctx, a = {}) {
       if (s.pf.over || !s.pf.acts) no("Betting before the flop is over there.");
       const i = matchAct(t, s.pf.acts, mixOf(s) || s.pf.acts.map(() => 0), s.pf.pot);
       const line = [...s.line, lineAct(s.pf.acts[i])];
-      s = { ...preSpot(await preflop(line, { players: s.players, ...(s.stack !== 100 && { stack: s.stack }) }), line, s.stack, s.players), path: s.path };
+      const table = { players: s.players, stack: s.stack, ...(s.stacks && { stacks: s.stacks }) };
+      s = { ...preSpot(await preflop(line, askTable(table)), line, table), path: s.path };
     }
     return s;
   }
@@ -188,6 +218,8 @@ export async function findSpot(ctx, a = {}) {
 
 /* ---------- what a spot is called ---------- */
 
+/** The table of a chart: "100 bb", with the seats where they are not six. */
+export const depthSay = (s) => `${s.stacks ? "Stacks as in the hand" : `${s.stack} bb`}${s.players === 6 ? "" : `, ${s.players} seats`}`;
 const RAISES = ["", "open", "3-bet", "4-bet", "5-bet"];
 export function spotTitle(s) {
   if (s.post) return s.view ? `${s.names[s.view.player]} to act on the ${STREETS[s.board.length - 2].toLowerCase()}` : `Waiting for the ${STREETS[s.board.length - 1].toLowerCase()}`;
@@ -201,7 +233,7 @@ export function spotTitle(s) {
 export function spotSub(s) {
   if (s.post) return s.path.length ? s.path.slice(-3).join(", ") : s.title || "";
   const said = s.pf.log.filter((l) => l.a.t !== "f").map((l) => actSay(s.names[l.seat], l.a)).slice(-3).join(", ");
-  return `${s.stack} bb${said ? ", " + said : ""}`;
+  return `${depthSay(s)}${said ? ", " + said : ""}`;
 }
 export const actsOf = (s) => (s.pre ? (s.pf.over ? null : s.pf.acts) : s.view?.acts) || null;
 export const actorOf = (s) => (s.pre ? (s.pf.over ? null : s.pf.seat) : s.view ? s.view.player : null);
@@ -234,6 +266,11 @@ function averagePre(s, test) {
 const seatWord = (t) => ({ BU: "BTN", BUTTON: "BTN", MP: "HJ", LJ: "HJ" })[t.toUpperCase()] || t.toUpperCase();
 const ME = /^(me|my|mine|my range|you|your|hero|player|player_range)$/i;
 const THEM = /^(them|they|their|their range|villain|opp|opponent|opponent_range)$/i;
+/** Of several opponents, the one to look at first: who bet or raised last, otherwise the first one still in. */
+function leadOf(s, mine) {
+  const did = s.node.from.trail(s.node.k, s.node.path).filter((x) => x.node && isAggro(x.node.acts[x.i])).map((x) => x.node.p);
+  return did.reverse().find((p) => p !== mine && s.live.includes(p)) ?? s.live.find((p) => p !== mine);
+}
 /** Index into s.names, or null when the word is no player. */
 export function seatIn(s, ctx, text) {
   const t = String(text || "").trim();
@@ -242,12 +279,14 @@ export function seatIn(s, ctx, text) {
   const mine = hero >= 0 && (s.post || !s.pf.seats[hero].folded) ? hero : actor;
   if (ME.test(t)) return mine ?? 0;
   if (THEM.test(t)) {
+    if (s.crowd) return leadOf(s, mine);
     if (s.post) return 1 - (mine ?? 0);
     const log = s.pf.log.filter((l) => l.seat !== mine);
     const l = log.filter((x) => isAggro(x.a)).at(-1) || log.filter((x) => x.a.t === "c").at(-1);
     return l ? l.seat : no("Nobody else has put money in yet.");
   }
-  const i = s.names.indexOf(seatWord(t));
+  const own = s.names.indexOf(t.toUpperCase().replace("+", "")); // a lojack, at the tables that have one
+  const i = own >= 0 ? own : s.names.indexOf(seatWord(t));
   return i < 0 ? null : i;
 }
 const labelOf = (t) => {
@@ -258,6 +297,7 @@ const labelOf = (t) => {
 /** A player's range at a spot: {name, i, w (169 weights), reach (1326) | null, acting, combos, act} */
 export function rangeOf(s, i) {
   const name = s.names[i];
+  if (s.crowd && !s.live.includes(i)) no(`${name} has folded there.`);
   if (s.post) {
     const cls = classes({ reach: s.reach[i], board: s.board });
     return { name, i, w: cls.map((x) => x?.weight || 0), reach: s.reach[i], acting: actorOf(s) === i, combos: sum(cls.map((x) => x?.n || 0)) };
@@ -313,12 +353,12 @@ export function handAt(s, text) {
     n += w;
     x.freq.forEach((f, i) => ((freq[i] += w * f), (ev[i] += w * x.ev[i])));
   }
-  return { label: g.label, cards: cs, made: cs ? read(cs, s.board).label : "", n, freq: n > 0.002 ? freq.map((x) => x / n) : null, ev: n > 0.002 ? ev.map((x) => x / n) : null, acts };
+  return { label: g.label, cards: cs, made: cs ? read(cs, s.board).label : "", n, freq: n > 1e-6 ? freq.map((x) => x / n) : null, ev: n > 1e-6 ? ev.map((x) => x / n) : null, acts };
 }
 
 /* ---------- kinds of hands ---------- */
 
-export const MADE = [["strong", "Two pair or better"], ["top", "Top pair or overpair"], ["pair", "Weaker pairs"], ["draw", "Draws"], ["air", "No pair, no draw"]];
+export const MADE = [["strong", "Two pair or better"], ["top", "Good top pair or overpair"], ["pair", "Smaller pair or weaker top pair"], ["draw", "Draws"], ["air", "No pair, no draw"]];
 export const START = [["big", "Big pairs"], ["pairs", "Other pairs"], ["sa", "Suited aces"], ["oa", "Offsuit aces"], ["broad", "Other broadways"], ["conn", "Suited connectors"], ["rest", "Everything else"]];
 const START_OF = { "big pairs": "big", "middle pairs": "pairs", "small pairs": "pairs", "suited aces": "sa", "offsuit aces": "oa", "suited broadways": "broad", "offsuit broadways": "broad", "suited connectors": "conn" };
 export const bucketOf = (c, board) => {
@@ -332,8 +372,9 @@ export function kindShares(r, board) {
   const reach = r.reach || spread(r.w);
   const by = Object.fromEntries(kindsFor(board).map(([id, label]) => [id, { id, label, share: 0, hands: new Map() }]));
   let tot = 0;
+  const most = Math.max(...reach);
   reach.forEach((w, c) => {
-    if (!(w > 0.002) || COMBOS[c].some((x) => board.includes(x))) return;
+    if (!(w > most * 0.002) || COMBOS[c].some((x) => board.includes(x))) return;
     const b = by[bucketOf(c, board)];
     tot += w;
     b.share += w;
@@ -357,7 +398,7 @@ export function kindPlays(s) {
     s.pf.grid.forEach((q, k) => q && reach[k] > 0.002 && put(bucketOf(classCombos(k)[0], []), reach[k] * classSize(k), q));
   } else for (const [c, x] of s.view.hands) {
     const w = s.view.reach[s.view.player][c];
-    if (w > 0.002) put(bucketOf(c, s.board), w, x.freq);
+    if (w > 1e-6) put(bucketOf(c, s.board), w, x.freq);
   }
   if (!tot) no("This range is empty here.");
   return Object.values(by).map((b) => ({ ...b, share: b.n / tot, freq: b.n ? b.freq.map((x) => x / b.n) : null }));
@@ -456,11 +497,32 @@ export function findHands(s, kind, mine) {
   const rest = l.filter((x) => x.k !== a.k);
   return rest.length ? [row(a), row(pickBy(rest, (x) => x.w))] : [row(a)];
 }
+/** The same, but a hand is only called a bluff or a value bet when the solution says that is what its bet does. */
+export async function provenHands(s, kind, mine) {
+  if (s.crowd && s.node.doubt === null) no("With this many players the solution is too rough to pick example hands from.");
+  if (s.crowd && ["bluff", "value"].includes(kind)) no("With three or more players it cannot be proven which bets are bluffs and which are for value.");
+  if (!s.post || !["bluff", "value"].includes(kind)) return findHands(s, kind, mine);
+  const tree = await s.tree();
+  const [out, seen] = [[], new Set()];
+  let known = false;
+  for (let go = 0; go < 12 && out.length < 2; go++) for (const x of findHands(s, kind, mine)) {
+    const k = className(classOf(...x.cards));
+    if (seen.has(k) || out.length > 1) continue;
+    seen.add(k);
+    const aim = await aimAt(tree, s.view, s.steps, x.cards, x.i);
+    known ||= aim !== null;
+    if (aim === kind) out.push(x);
+  }
+  if (!out.length && known) no(kind === "bluff" ? "The solver has no clear bluff here." : "The solver bets no hand clearly for value here.");
+  if (!out.length) no("What these bets run into is not solved here, so it cannot be said what they are for.");
+  return out;
+}
 /** What practice needs to deal this very hand (see replay in drills.js); null when it could not. */
 export function dealable(s, cards, i, from = "") {
   const acts = actsOf(s);
   const common = { d: from, c: cards, a: i, acts: acts.map((a) => a.t + (a.to ?? "") + (a.allin ? "!" : "")) };
-  if (s.pre) return s.players === 6 ? { ...common, k: "pf|" + s.line.join(" ") + (s.stack === 100 ? "" : "|" + s.stack), s: 0, b: [], p: s.names[s.pf.seat], n: spotTitle(s) } : null;
+  if (s.pre) return s.players >= 6 ? { ...common, k: preKey(s.line, s.stacks || s.stack, s.players), s: 0, b: [], p: s.names[s.pf.seat], n: spotTitle(s) } : null;
+  if (s.crowd) return s.id && s.node.doubt !== null ? { ...common, k: `mw|${s.id}|${s.node.key}`, s: s.board.length - 2, b: s.board, p: s.names[s.node.p], n: s.title } : null;
   return s.link ? { ...common, k: `${s.link.id}|${s.link.steps.join(".")}`, s: s.board.length - 2, b: s.board, p: s.names[s.view.player], n: s.title } : null;
 }
 export const fromDecision = (d) => {
@@ -486,7 +548,9 @@ export async function pastMistake(now, want) {
 
 /** Options for go("study", ...) that open this very spot, or null. */
 export async function studyLink(s, c) {
+  if (s.pre && s.stacks) return null; // Study knows only equal stacks
   if (s.pre) return { mode: "preflop", line: s.line, players: s.players, stack: s.stack, ...(c !== undefined && c !== null && { k: CLASS[c] }) };
+  if (s.crowd) return s.id ? { mode: "multi", id: s.id, at: s.node.key, ...(c !== undefined && c !== null && { hand: c }) } : null;
   const steps = (x) => (s.wait ? [...x, s.wait.i] : x);
   if (s.link) return { mode: "flops", id: s.link.id, steps: steps(s.link.steps), ...(c !== undefined && c !== null && { combo: c }) };
   const t = await s.tree().catch(() => null);

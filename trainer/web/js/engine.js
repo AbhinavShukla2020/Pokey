@@ -1,6 +1,9 @@
 // The solver, from the page's side. One worker answers quick questions, the other one solves.
 
-export function start(files) {
+import { classSize } from "./cards.js";
+
+/** `lost()` is told when the worker is gone for good: its script did not load, or the browser ended it. */
+export function start(files, lost) {
   const url = new URL("./worker.js", import.meta.url);
   const w = new Worker(url);
   const wait = new Map();
@@ -22,6 +25,8 @@ export function start(files) {
     up.rej(broken);
     wait.forEach((p) => p.rej(broken));
     wait.clear();
+    w.terminate?.();
+    lost?.();
   };
   const at = (f) => new URL("../data/" + f, import.meta.url).href;
   w.postMessage({ boot: true, wasm: at("engine.wasm"), preflop: files.preflop && at("preflop.bin") });
@@ -40,13 +45,27 @@ export function start(files) {
 
 let quick;
 let heavy;
-export const engine = () => (quick ??= start({ preflop: true }));
-const solver = () => (heavy ??= start({}));
+// A worker that is gone makes room, so that asking again starts another one.
+export const engine = () => (quick ??= start({ preflop: true }, () => (quick = null)));
+const solver = () => (heavy ??= start({}, () => ((heavy = null), (live.info = null))));
 
 /** What each preflop action is worth, for the common lines ("6|100|f f r2.5" -> [act][class], 0.01 bb). */
 let prices;
 const worth = () =>
   (prices ??= fetch(new URL("../data/worth.json", import.meta.url)).then((r) => (r.ok ? r.json() : {})).catch(() => ((prices = null), {})));
+
+/**
+ * An even split over every action is what training starts from: nobody ever got there with that hand, so it is no answer. It is
+ * even to the last digit; a hand that was trained and really is a coin toss, such as A2o on the button, reads 0.498 to 0.502.
+ */
+export const untaught = (q) => Math.max(...q) - Math.min(...q) < 0.0005;
+const learned = (pf) => {
+  if (!pf.grid) return pf;
+  const reach = pf.seats[pf.seat]?.reach || [];
+  pf.flat = 0; // how many hands that get here had no answer
+  pf.grid = pf.grid.map((q, k) => (q && q.length > 1 && untaught(q) ? ((pf.flat += reach[k] >= 1e-3 ? 1 : 0), null) : q));
+  return pf;
+};
 
 const memo = new Map();
 /** Preflop decision at the end of a line. Answers are kept, since charts are asked for often. */
@@ -57,7 +76,7 @@ export function preflop(line, opt = {}) {
       const even = !opt.stacks || opt.stacks.every((x) => x === opt.stacks[0]);
       const v = even && w[`${pf.seats.length}|${opt.stacks?.[0] ?? opt.stack ?? 100}|${line.join(" ")}`];
       if (v && v.length === pf.acts?.length) pf.worth = v;
-      return pf;
+      return learned(pf);
     });
     memo.set(k, p);
     p.catch(() => memo.delete(k));
@@ -66,6 +85,38 @@ export function preflop(line, opt = {}) {
   return memo.get(k);
 }
 
+/**
+ * The seats still in after this line whose range is a guess: they went on where the charts have no answer for a good part of the
+ * hands they hold. Nothing after the flop can be graded against such a range. A limp from a seat where the solver never limps
+ * does not count: for that there is a model of a loose player (limper() in the engine), and the app says so.
+ */
+export async function guessed(line, opt = {}, ask = preflop) {
+  const out = new Set();
+  for (let i = 0; i < line.length; i++) {
+    const pf = await ask(line.slice(0, i), opt);
+    if (pf.over || !pf.grid) break;
+    if (line[i] === "f") out.delete(pf.seat);
+    else if (line[i] !== "c" || pf.raises || pf.acts.some((a) => a.t === "c")) {
+      const reach = pf.seats[pf.seat].reach;
+      let [all, bare] = [0, 0];
+      pf.grid.forEach((q, k) => ((all += reach[k] * classSize(k)), !q && (bare += reach[k] * classSize(k))));
+      if (bare > 0.25 * all || !all) out.add(pf.seat);
+    }
+  }
+  return out;
+}
+
+/**
+ * The chart to hold a raise to `to` against. The first raise was trained in two sizes, a usual one and a big one as at live
+ * tables, each with its own chart: the nearer one counts. Any other action, and any later raise, has one chart only.
+ */
+export async function preflopFor(line, opt, to, ask = preflop) {
+  const pf = await ask(line, opt);
+  if (!to || pf.raises || pf.over || !pf.known) return pf;
+  const big = await ask(line, { ...opt, big: true });
+  const off = (x) => Math.min(...(x.acts || []).filter((a) => a.t === "r" && !a.allin).map((a) => Math.abs(Math.log(a.to / to))), Infinity);
+  return big.known && big.grid && off(big) < off(pf) ? Object.assign(big, { other: pf }) : pf; // `other`: the usual size's chart, to compare with
+}
 /**
  * The strategy knows one raise size at each point (two for an open) and reads any other as the nearest. Where a line has
  * a raise more than a quarter away from what was trained, this gives {text, lean}: a sentence for the player, and which way the answer is off ("tight" when players should really
@@ -117,6 +168,8 @@ export function solveSpot(key, req, onProgress) {
   chain = me.run.catch(() => {});
   return me.run;
 }
+/** Is a spot with two players being solved right now? */
+export const solving = () => !!latest;
 /** Give up on whatever is being solved; its promise fails with "stopped". */
 export const stopSolve = () => {
   latest = null;

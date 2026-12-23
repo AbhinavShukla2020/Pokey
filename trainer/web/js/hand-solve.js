@@ -9,15 +9,16 @@
 // Whatever none of them can answer stays open and says why. No page in here; tests pass in their own `call`.
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, className, classOf, combo, names as cardNames, name as cardName, prettyAll, read, texture } from "./cards.js";
-import { GRADES, SEATS, STREETS, actLabel, grade, isAggro, price } from "./model.js";
+import { GRADES, SEATS, STREETS, actLabel, counts, grade, isAggro, price, toneOf } from "./model.js";
 import { inBB, publicLog, token } from "./dealer.js";
 import { closest, gradeFlop, gradePreflop, libraryRanges, matchFlop, note, walkFlop } from "./playbot.js";
 import { nearest, sizesOf } from "./hhparse.js";
 import { rangeMakeup } from "./tutor-facts.js";
 import { manyway } from "./tutor-why.js";
-import { preflop as askChart, sizeDoubt, start } from "./engine.js";
+import { guessed, preflop as askChart, sizeDoubt, start } from "./engine.js";
 import { NodeView, Tree, libraryIndex, openFlop } from "./tree.js";
 import { actions, follow, money, says, stakesOf } from "./hand.js";
+import { rakeWords } from "./table-money.js";
 
 const CHART = 6; // the largest table the charts were made for, until a bigger one shows up in them
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -115,7 +116,7 @@ export class HandSolve {
     d.title = this.title(x);
     d.drill = "hand";
     const i = chosen >= 0 ? chosen : null;
-    Object.assign(x, { state: "done", from, d, rough: !!this.guess && x.street > 0, chosen: i, g: i === null ? null : grade(d, i), ...extra });
+    Object.assign(x, { state: "done", from, d, rough: !!this.guess && x.street > 0, bare: !!(this.guess || this.bare) && x.street > 0, chosen: i, g: i === null ? null : grade(d, i), ...extra });
     this.tell();
   }
   title(x) {
@@ -131,7 +132,7 @@ export class HandSolve {
     if (s.why) {
       this.small = { hand: this.hand, keep: this.hand.stacks.map((_, i) => i) };
       this.spots.filter((x) => !x.street).forEach((x) => this.none(x, s.why));
-      this.guess = true; // the engine then has to guess the ranges of the early seats
+      this.guess = true; // the ranges then come from a general rule of the engine, so nothing after the flop is graded by them
     } else this.small = s;
     this.note = this.small.note || "";
     const { hand } = this.small;
@@ -155,12 +156,18 @@ export class HandSolve {
       }
       if (this.gone) return;
     }
+    if (!this.guess && this.spots.some((x) => x.street && x.state === "wait")) {
+      const h = follow(hand).h;
+      const line = h.log.filter((e) => e.street === 0).map(token);
+      const loose = await guessed(line, { stacks: hand.stacks }, this.chart).catch(() => new Set());
+      this.bare = loose.size > 0;
+    }
     for (let street = 1; street < 4; street++) {
       const open = () => this.spots.filter((x) => x.street === street && x.state === "wait");
       if (!open().length || this.gone) continue;
       const first = this.steps.find((q) => q.street === street);
       if (first.seats.filter((q) => !q.folded).length === 2) {
-        if (street === 1 && hand.n === CHART) await this.library().catch((e) => console.warn("library", e));
+        if (street === 1 && hand.n >= CHART) await this.library().catch((e) => console.warn("library", e));
         if (open().length) await this.exact(street).catch((e) => (this.trouble = String(e?.message || e)));
       }
       for (const x of open()) {
@@ -175,7 +182,7 @@ export class HandSolve {
     const { hand } = this.small;
     const h = follow(hand).h;
     const m = matchFlop({ ...h, board: hand.board }, await libraryIndex());
-    if (!m) return;
+    if (!m || m.near) return; // the pot itself is solved here, which beats one like it
     this.say("Reading the stored flop");
     const w = await walkFlop(h, m, await openFlop(m.entry.id));
     if (!w) return;
@@ -254,7 +261,8 @@ export class HandSolve {
         const x = this.spots.find((y) => y.at === a.k + this.shift);
         const q = v.at(me);
         if (!q) {
-          if (x.state === "wait") this.none(x, "From here on the solver would not hold this hand, so it has no opinion.");
+          // On a later street the hand is solved afresh from there, with the player's own hand put into the range.
+          if (x.state === "wait" && a.s === from) this.none(x, "From here on the solver would not hold this hand, so it has no opinion.");
           return;
         }
         if (x.state === "wait") {
@@ -297,8 +305,8 @@ export class HandSolve {
     const list = mix.filter(([t]) => !seen.has(t) && seen.add(t));
     const acts = list.map(([t]) => readTok(t, step));
     const d = { ...x.n.d, kind: "postflop", key: "hand|" + x.at, acts, freq: list.map((q) => q[1] / total), ev: null, view: null, estimate: true };
-    // Equity against everyone at once, from the same ranges. This solver plays later streets coarsely and seems to
-    // undervalue draws, so a fold with clearly more equity than the price needs is a doubt, not an answer.
+    // Equity against everyone at once, from the same ranges. This solver plays later streets coarsely,
+    // so a fold with clearly more equity than the price needs is a doubt, not an answer.
     const dead = [...hand.cards, ...step.board];
     const foes = step.seats.map((q, i) => ({ ...q, i })).filter((q) => !q.folded && q.i !== hand.hero);
     const lists = foes.map((q) => [...r[q.i]].map((w, c) => [c, w]).filter(([c, w]) => w > 0.002 && !COMBOS[c].some((y) => dead.includes(y))));
@@ -317,23 +325,27 @@ export class HandSolve {
 /** How far an answer can be trusted, in one short sentence for the player. */
 export function howSure(x, hand) {
   const said = exactness(x);
-  return x.rough ? `${said} The charts do not cover how this hand began, so the ranges it starts from are rougher than usual.` : said;
+  if (!x.rough || x.state !== "done") return said;
+  const began = hand ? `The charts do not cover how this hand began: they know tables of up to ${CHART}, and at this table of ${hand.n} one of the first ${hand.n - CHART} seats played. So the ranges come` : "The charts do not cover how this hand began, so the ranges come";
+  const table = `${began} from a general rule`;
+  return x.from === "sampled" ? `${said} ${table}. This is not graded.` : `An estimate. ${table}. This is not graded.`;
 }
 function exactness(x) {
   if (x.state === "wait") return "Not solved yet.";
   if (x.state === "none") return x.why;
   if (x.from === "chart") return "From the preflop charts. They come from self-play, so read 60% as mostly.";
   if (x.from === "library") return `From a stored flop, within ${pct(x.exploit, 1)} of the pot of perfect play for its bet sizes.`;
+  if (x.bare && x.from !== "sampled") return "An estimate: the charts have no answer for how the betting went before the flop, so the ranges are a guess. This is not graded.";
   if (x.from === "solver") return `Solved for two players, within ${pct(x.exploit ?? 0, 1)} of the pot of perfect play for its bet sizes. Both ranges are worked out from the earlier betting, so they are estimates.`;
   const why = x.players > 2 ? `An estimate: no exact solution exists with ${x.players} players.` : "An estimate: this flop cannot be solved exactly here yet.";
-  if (x.doubt) return `${why} It leans to folding, although your ${pct(x.equity)} equity is more than the ${pct(x.need)} the price needs. It seems to undervalue draws, so treat the spot as close.`;
+  if (x.doubt) return `${why} It leans to folding, although your ${pct(x.equity)} equity is more than the ${pct(x.need)} the price needs. ${x.street < 3 ? "Equity is not all won while more bets can follow, so that can be right, but it can also be an error of the estimate" : "That can be an error of the estimate"}. Treat the spot as close.`;
   return `${why} ${x.spread > 0.25 ? "Two runs disagreed, so treat the spot as open." : x.spread > 0.1 ? "Two runs roughly agreed." : "Two runs agreed."} Bet sizes are the least certain part.`;
 }
-export const unsure = (x) => x.from === "sampled";
+export const unsure = (x) => x.from === "sampled" || !!x.bare;
 /** A grade in words. Estimates are never called mistakes. */
 export function verdict(x) {
   if (x.state !== "done" || !x.g) return null;
-  if (!unsure(x)) return { text: GRADES[x.g.grade].label, tone: x.g.score === 100 ? "ok" : x.g.score >= 60 ? "warn" : "bad" };
+  if (!unsure(x)) return { text: GRADES[x.g.grade].label, tone: counts(x.g) ? toneOf(x.g) : "" };
   const f = isAggro(x.d.acts[x.chosen]) ? sum(x.d.freq.filter((_, i) => isAggro(x.d.acts[i]))) : x.d.freq[x.chosen];
   if (x.spread > 0.25 || x.doubt) return { text: "No clear answer", tone: "" };
   return f >= 0.3 ? { text: "Fits the estimate", tone: "ok" } : f < 0.1 ? { text: "The estimate plays it differently", tone: "warn" } : { text: "Close in the estimate", tone: "" };
@@ -356,7 +368,7 @@ export function handFacts(hand, solve, { focus = null, short = false } = {}) {
     out.push(`Stacks at the start: ${new Set(hand.stacks).size === 1 ? `${both(hand.stacks[0])} each` : hand.stacks.map((x, i) => `${nm[i]} ${both(x)}`).join(", ")}.`);
     if (hand.notes?.length) out.push(`Not said by the player and assumed: ${hand.notes.join("; ")}.`);
     if (hand.cur && Math.abs(hand.sb / hand.bb - 0.5) > 0.03) out.push(`The solver counts the small blind as half a big blind; here it is ${pct(hand.sb / hand.bb)} of one, a small difference.`);
-    if (hand.live) out.push("Live rake and drops are usually larger than what the solver takes (5% up to 4 bb), so marginal calls in small pots are worth a little less than it says.");
+    if (hand.live) out.push(`${rakeWords(hand.cur ? hand.bb : 0)} Rake cannot be set for this. Where the room takes more, marginal calls are worth a little less than the solver says; where it takes less, a little more.`);
   }
   const list = steps.filter((s) => s.act);
   const words = [];
@@ -377,6 +389,8 @@ export function handFacts(hand, solve, { focus = null, short = false } = {}) {
     if (x.state === "done") {
       line += ` ${unsure(x) ? "Estimated" : "Solver"} play for this exact hand: ${x.d.acts.map((a, i) => `${optionWord(hand, a)} ${pct(x.d.freq[i])}${x.d.ev ? ` (EV ${x.d.ev[i].toFixed(2)} bb)` : ""}`).join(", ")}.`;
       if (x.g && !unsure(x)) line += ` Grade: ${GRADES[x.g.grade].label}${x.g.loss ? `, ${x.g.loss.toFixed(2)} bb lost` : ""}.`;
+      // Shares and values of one solution must agree; where they do not, neither is fit to be quoted closely.
+      if (x.d.ev && x.d.freq.some((f, i) => f >= 0.15 && Math.max(...x.d.ev) - x.d.ev[i] > Math.max(3 * (x.exploit || 0), 0.03) * x.d.pot)) line += " The shares and the EVs do not fit together here, so this decision is not settled: say which way it leans, by the EVs, and give no shares.";
       if (x.why) line += ` ${x.why}`;
       line += ` How exact: ${howSure(x, hand)}`;
       if (x.equity !== undefined && x.equity !== null) line += ` Against everyone still in at once the hand has about ${pct(x.equity)} equity; an equal share would be ${pct(1 / x.players)}. Ranges estimated from the betting: ${x.holds.join("; ")}.`;

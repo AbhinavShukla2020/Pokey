@@ -11,6 +11,8 @@
 //   pokey-dirty...               what still has to go up, named the same two ways
 //   pokey-owner                  the account this browser last opened
 
+import { join, mend } from "./join.js";
+
 const KINDS = ["sessions", "cards", "chats", "meta"];
 const data = Object.fromEntries(KINDS.map((k) => [k, new Map()]));
 const watchers = new Set();
@@ -29,10 +31,11 @@ const buried = new Map();
  * user    the account, also while offline or signed out by the server
  * server  "yes", "none" (this copy of the app has no server) or "unreachable"
  * pending how many changes are not on the account yet
+ * stale   the page still holds what somebody else did (the table, the last chat): it has to be loaded afresh
  * problem a sentence when something cannot be saved, else ""
  */
 export const status = {
-  where: "device", state: "starting", user: null, server: "none", full: false, blocked: false,
+  where: "device", state: "starting", user: null, server: "none", full: false, blocked: false, stale: false,
   get pending() { return owner ? dirty.size : 0; },
   get problem() {
     return [...stuck.values()][0] || (this.blocked ? "This browser does not let the app save anything, so your hands are gone when you close it." : this.full ? "This browser's storage is full, so new hands may be lost when you close the app." : "");
@@ -121,7 +124,7 @@ function loadLocal() {
     if (!k.startsWith(docs)) continue;
     const [kind, ...id] = k.slice(docs.length).split(":");
     const doc = data[kind] && parse(ls.get(k));
-    if (doc) data[kind].set(id.join(":"), doc);
+    if (doc) data[kind].set(id.join(":"), mend(kind + "/" + id.join(":"), doc));
   }
 }
 function mark(kind, id, v = "1") {
@@ -158,24 +161,24 @@ function accept(kind, id, doc) {
   if (!data[kind] || !doc) return;
   const k = kind + "/" + id;
   const mine = data[kind].get(id);
+  const sent = doc;
+  doc = mend(k, doc);
   const at = doc.at || 0;
   const waiting = dirty.get(k);
   if (!mine && +waiting > at) return; // we deleted it later
-  if (k === "meta/lessons" && mine && !doc.gone) {
-    // Lessons finished on two devices at once both count, whichever version is the later one.
-    const done = { ...doc.done, ...mine.done };
-    const mastery = { ...doc.mastery, ...mine.mastery };
-    const lacks = (d) => Object.keys(done).some((x) => !d.done?.[x]) || Object.keys(mastery).some((x) => !d.mastery?.[x]);
-    const newer = at > (mine.at || 0);
-    if (lacks(newer ? doc : mine)) return keep(kind, id, { ...doc, ...mine, done, ...(Object.keys(mastery).length && { mastery }), at: Math.max(mine.at || 0, at) + 1 });
-  }
+  const joined = join(k, mine, doc);
+  if (joined) return keep(kind, id, joined);
+  // A deletion always comes later than what it deletes. With the same time it is our own document, which a version of
+  // December 2026 or before took for a deleted one (see mend): the account gets it back.
+  if (mine && at && mine.at === at && doc.gone === true) return keep(kind, id, { ...mine, at: at + 1 });
   // Settings made before signing in carry time 1 (see PERSONAL); between two such, the account's stay.
   if (mine && (mine.at || 0) >= at && !(at === 1 && mine.at === 1)) {
     if (mine.at > at && !waiting) keep(kind, id, mine); // the account was put back to an older copy
     return;
   }
+  if (doc !== sent) return keep(kind, id, { ...doc, at: at + 1 }); // so that the account holds it mended too
   clean(k);
-  if (doc.gone) {
+  if (doc.gone === true) {
     buried.set(k, at);
     data[kind].delete(id);
     ls.drop(docKey(kind, id));
@@ -225,7 +228,7 @@ async function send(k, to) {
   const version = () => data[kind]?.get(id)?.at ?? +dirty.get(k);
   const at = version();
   const doc = data[kind]?.get(id) || { gone: true, at };
-  if (!data[kind] || (doc.gone && !(at > 1))) return clean(k); // a mark left without its document
+  if (!data[kind] || (doc.gone === true && !(at > 1))) return clean(k); // a mark left without its document
   try {
     const r = await to.put(kind, id, doc);
     if (to !== backend) return;
@@ -319,9 +322,12 @@ function leave() {
 
 /** `how` is "login" or "signup". Rejects with a sentence for the player. */
 export async function signIn(how, fields, { adopt = true } = {}) {
+  const was = owner;
+  const other = KINDS.some((k) => data[k].size);
   const r = await server.call(how, fields);
   server.info = { ...server.info, user: r.user };
   become(r.user, adopt);
+  if (was ? was.id !== r.user.id : other && !adopt) status.stale = true;
   attach(serverBackend());
 }
 /**
@@ -335,12 +341,14 @@ export async function signOut({ force = false } = {}) {
   if ((left || only) && !force) return { ok: false, left, only };
   await server.call("logout", {});
   leave();
+  status.stale = true;
   return { ok: true, left: 0 };
 }
 export const changePassword = (current, next) => server.call("password", { current, next }, owner?.id);
 export async function deleteAccount(password) {
   await server.call("delete-account", { password }, owner?.id);
   leave();
+  status.stale = true;
 }
 
 /* The two kinds of account */
@@ -533,7 +541,7 @@ function heard({ key, newValue }) {
     const doc = parse(newValue);
     const mine = data[kind]?.get(id.join(":"));
     if (!doc || !data[kind] || (mine && (mine.at || 0) >= (doc.at || 0))) return;
-    data[kind].set(id.join(":"), doc);
+    data[kind].set(id.join(":"), mend(kind + "/" + id.join(":"), doc));
     tell();
   }
 }

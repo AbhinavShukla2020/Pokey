@@ -54,6 +54,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok(after.filter((c) => c.due > 1).length === 6, "six reviewed ideas got a new date");
   ok(after.length === kept.length, "reviewing adds no new cards");
 
+  await set("playOut", false); // the question at once; playout.test.cjs has the hand that leads up to it
   // The mix, with a mistake, a similar spot and the settings menu.
   await play({ mode: "endless" });
   const seen = new Set();
@@ -129,7 +130,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
         const box = (q) => document.querySelector(q)?.getBoundingClientRect();
         const dock = box(".pr-dock .acts");
         const felt = box(".felt");
-        const nav = box("#rail");
+        const nav = box("#rail")?.height ? box("#rail") : { top: innerHeight }; // a hand on a phone has the screen to itself
         return { wide: document.documentElement.scrollWidth, sees: !dock || (felt.top >= 0 && dock.top >= felt.bottom - 2 && dock.bottom <= (innerWidth > 760 ? innerHeight : nav.top) + 1), y: scrollY };
       });
       ok(m.wide <= w, `${w} px: no sideways scroll ${JSON.stringify(o)}`);

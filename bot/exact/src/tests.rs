@@ -260,3 +260,133 @@ fn three_way_river_settles() {
     println!("{} iterations, {left:.2} chips of 1500 left", x.iter);
     assert!(left < 4.0);
 }
+
+fn buckets() -> pokey_bot::buckets::Buckets {
+    pokey_bot::buckets::Buckets::load_or_build(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/cache"))
+}
+
+/// The one-pass judge against the slower code above, on turns with uneven stacks.
+#[test]
+fn judge_matches_exact_on_turns() {
+    let bk = buckets();
+    let mut r = Rng::new(4);
+    for (k, stacks) in [[3000, 3000, 3000], [4000, 1300, 2500], [900, 4000, 2000]].iter().enumerate() {
+        let mut s = State::new(stacks);
+        s.apply(Action::RaiseTo(500));
+        (0..5).for_each(|_| s.apply(Action::Call));
+        assert_eq!(s.street, 2);
+        let mut deck: Vec<u8> = (0..52).collect();
+        r.partial_shuffle(&mut deck, 30);
+        let board = deck[..4].to_vec();
+        let ranges: Vec<Range> = (0..3).map(|_| random_range(&mut r, &deck[4..22], 60)).collect();
+        let m = fast::Multi::new(s, &board, &ranges, Rake::MICRO, &[]).unwrap();
+        m.solve(&bk, 3000, Duration::from_secs(60), 1);
+        let x = Exact::new(s, &board, &ranges, Rake::MICRO, &|_, p| m.at(p).acts.clone(), &later_menu);
+        let slow = x.gains(&Fast::new(&x, &m, &bk), true);
+        let mut j = judge::Judge::new(s, &board, &ranges, Rake::MICRO, &bk);
+        j.least = 0.0;
+        let c = j.case(&m);
+        let d: Vec<_> = (0..52).filter(|c| !board.contains(c)).map(|card| c.deal(card)).collect();
+        for (p, (a, b)) in c.verdict(&d.iter().collect::<Vec<_>>()).iter().zip(&slow).enumerate() {
+            println!("spot {k} player {p}: {a:.3?} against {b:.3?}");
+            for (a, b) in [(a.ev, b.ev), (a.total, b.total), (a.street, b.street), (a.later, b.later)] {
+                assert!((a - b).abs() < 0.05, "spot {k} player {p}: {a} against {b}");
+            }
+        }
+    }
+}
+
+/// Every deal and runout from the flop, for a few hands each: own play and best reply.
+#[test]
+fn judge_matches_every_deal_on_a_flop() {
+    let bk = buckets();
+    let mut s = State::new(&[1500, 900, 1500]);
+    s.apply(Action::RaiseTo(400));
+    (0..2).for_each(|_| s.apply(Action::Call));
+    assert_eq!(s.street, 1);
+    let board = parse_cards("Kh8h4c").unwrap();
+    let ranges: Vec<Range> = ["KsQs,7h6h,5c5d", "KsQs,AhTh,8c8d", "AsKd,7h6h,JdTd"].iter().map(|x| {
+        let mut r = vec![0.0; NC];
+        x.split(',').enumerate().for_each(|(i, h)| { let c = parse_cards(h).unwrap(); r[combo(c[0], c[1])] = 1.0 - 0.2 * i as f32; });
+        r
+    }).collect();
+    let menu = |s: &State, _: &[Action]| later_menu(s);
+    let m = fast::Multi::with_menu(s, &board, &ranges, Rake::MICRO, 999, &menu).unwrap();
+    m.solve(&bk, 4000, Duration::from_secs(60), 1);
+    let mut j = judge::Judge::new(s, &board, &ranges, Rake::MICRO, &bk);
+    j.least = 0.0;
+    let c = j.case(&m);
+    let d: Vec<_> = (0..52).filter(|c| !board.contains(c)).map(|card| c.deal(card)).collect();
+    let fast = c.verdict(&d.iter().collect::<Vec<_>>());
+
+    struct Slow<'a> { m: &'a fast::Multi, bk: &'a pokey_bot::buckets::Buckets, board: Vec<Card>, hands: Vec<Vec<(usize, f64)>>, p: usize }
+    /// Hand index by player, turn and river, weight.
+    type D = ([usize; 3], [Card; 2], f64);
+    impl Slow<'_> {
+        fn value(&self, s: &State, path: &mut Vec<usize>, new: &[Card], d: &[D], best: bool) -> f64 {
+            if d.is_empty() { return 0.0; }
+            if s.done && (s.live() == 1 || new.len() == 2) {
+                return d.iter().map(|d| {
+                    let full = mask(&self.board) | new.iter().fold(0, |m, &c| m | bit(c));
+                    let st: [u32; MAXP] = std::array::from_fn(|q| if q < 3 && new.len() == 2 { let (a, b) = COMBOS[self.hands[q][d.0[q]].0]; eval(full | bit(a) | bit(b)) } else { 0 });
+                    d.2 * s.payoffs(&st, Rake::MICRO)[self.p] as f64
+                }).sum();
+            }
+            if s.done || new.len() + 3 < s.street as usize + 2 {
+                return (0..52u8).map(|c| {
+                    let k = new.len();
+                    let sub: Vec<D> = d.iter().filter(|d| d.1[k] == c).copied().collect();
+                    let mut n = new.to_vec();
+                    n.push(c);
+                    self.value(s, &mut vec![], &n, &sub, best)
+                }).sum();
+            }
+            let q = s.to_act as usize;
+            let acts = if s.street == 1 { self.m.at(path).acts.clone() } else { later_menu(s) };
+            let w = self.hands[q].len();
+            let sig: Vec<f32> = if s.street == 1 {
+                let v: Vec<Vec<f32>> = self.hands[q].iter().map(|h| self.m.strategy(path, h.0).unwrap()).collect();
+                (0..acts.len() * w).map(|i| v[i % w][i / w]).collect()
+            } else if acts.len() == 1 { vec![1.0; w] } else { self.m.later_play(self.bk, s, new) };
+            let v = (0..acts.len()).map(|a| {
+                let mut t = *s;
+                t.apply(acts[a]);
+                let sub: Vec<D> = d.iter().map(|d| (d.0, d.1, if best && q == self.p { d.2 } else { d.2 * sig[a * w + d.0[q]] as f64 })).collect();
+                path.push(a);
+                let v = self.value(&t, path, new, &sub, best);
+                path.pop();
+                v
+            }).collect::<Vec<_>>();
+            if best && q == self.p { v.into_iter().fold(f64::MIN, f64::max) } else { v.into_iter().sum() }
+        }
+    }
+    for p in 0..3 {
+        // The solver keeps hands in combo order.
+        let hands: Vec<Vec<(usize, f64)>> = ranges.iter().map(|r| r.iter().enumerate().filter(|x| *x.1 > 0.0).map(|(c, &w)| (c, w as f64)).collect()).collect();
+        let slow = Slow { m: &m, bk: &bk, board: board.clone(), hands, p };
+        let mut v = [0.0; 2];
+        let mut n = 0.0;
+        for i in 0..3 {
+            let mut d: Vec<D> = vec![];
+            for a in 0..3 {
+                for b in 0..3 {
+                    let mut id = [0; 3];
+                    (id[p], id[(p + 1) % 3], id[(p + 2) % 3]) = (i, a, b);
+                    let cards: Vec<Card> = (0..3).flat_map(|q| { let c = COMBOS[slow.hands[q][id[q]].0]; [c.0, c.1] }).chain(board.iter().copied()).collect();
+                    if mask(&cards).count_ones() < 9 { continue; }
+                    let w: f64 = (0..3).map(|q| slow.hands[q][id[q]].1).product();
+                    for t in (0..52).filter(|c| !cards.contains(c)) {
+                        for r in (0..52).filter(|c| !cards.contains(c) && *c != t) {
+                            d.push((id, [t, r], w / 43.0 / 42.0));
+                        }
+                    }
+                }
+            }
+            n += d.iter().map(|d| d.2).sum::<f64>();
+            [false, true].iter().zip(&mut v).for_each(|(&best, v)| *v += slow.value(&s, &mut vec![], &[], &d, best));
+        }
+        let (ev, total) = (v[0] / n, (v[1] - v[0]) / n);
+        println!("player {p}: {:.3} {:.3} against {ev:.3} {total:.3}", fast[p].ev, fast[p].total);
+        assert!((fast[p].ev - ev).abs() < 0.05 && (fast[p].total - total).abs() < 0.05);
+    }
+}

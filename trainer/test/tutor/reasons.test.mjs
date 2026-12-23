@@ -20,6 +20,7 @@ const post = async (cards) => {
   const view = await (await openFlop(ix.id)).node([]);
   if (!cards) cards = names(COMBOS[view.hands.map ? view.hands[9][0] : [...view.hands.keys()][9]]);
   const x = view.at(combo(...parse(cards)));
+  if (!x) return post(); // not a hand of this range, in whichever flop the library lists first
   return { key: ix.id + cards, title: "t", street: 1, board: parse(ix.board), pot: view.pot, toCall: 0, history: [], seats: [{ name: "BB", stack: ix.stack, bet: 0 }, { name: "BTN", stack: ix.stack, bet: 0, button: true }], hero: { seat: 0, cards: parse(cards) }, acts: view.acts, view, freq: x.freq, ev: x.ev };
 };
 const spots = [
@@ -50,7 +51,7 @@ for (const [name, make] of spots) test(name, async () => {
 const { reasonFaults } = await import("./reason-faults.mjs");
 const { rangeEquity: eq } = await import("../../web/js/drills.js");
 const { decision, cards, load } = await import("./app.mjs");
-const { clash } = await load("tutor-facts.js");
+const { outOfOrder } = await load("tutor-facts.js");
 const { chartFamily } = await load("tutor-facts.js");
 
 // Lines from every kind of preflop spot, each with hands from the top, the edge and the bottom of the chart.
@@ -97,11 +98,15 @@ test("the checks find an idea that does not fit", async () => {
 });
 
 test("a hand where the chart contradicts itself is called uncertain, not explained", async () => {
-  const d = await decision("pf|r2.5 f f c f", "JcTc");
-  assert.notEqual(clash(d.view, cards.classOf(...d.hero.cards)), null);
-  assert.match(why(d, 0).lines.join(" "), /contradicts itself/);
+  // Made by hand, since better trained charts have fewer of these: jack-ten suited folds while jack-nine suited calls.
+  const real = await decision("pf|r2.5 f f c f", "JcTc");
+  const all = (i) => real.acts.map((_, j) => +(i === j));
+  const [jt, j9] = [cards.classOf(...cards.parse("JcTc")), cards.classOf(...cards.parse("Jc9c"))];
+  const d = { ...real, freq: all(0), view: { ...real.view, grid: real.view.grid.map((q, k) => (k === jt ? all(0) : k === j9 ? all(1) : q)) } };
+  assert.notEqual(outOfOrder(d.view, cards.classOf(...d.hero.cards)), null);
+  assert.match(why(d, 0).lines.join(" "), /uncertain/);
   const ok = await decision("pf|f f f r2.5 f", "Ad5d");
-  assert.equal(clash(ok.view, cards.classOf(...ok.hero.cards)), null);
+  assert.equal(outOfOrder(ok.view, cards.classOf(...ok.hero.cards)), null);
   assert.ok(chartFamily(ok).list.length > 8);
 });
 

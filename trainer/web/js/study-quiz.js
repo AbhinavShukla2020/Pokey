@@ -1,10 +1,11 @@
 // A quick quiz from the spot on screen: hands dealt from the range, answered against the solution that is open.
 import { h, fill, draw as drawn, pct, sum, uid } from "./util.js";
 import { CLASS, COMBOS, className, classCombos, names as cardNames } from "./cards.js";
-import { GRADES, SEATS, actColor, actLabel, attempt, grade, preflopDecision } from "./model.js";
+import { GRADES, SEATS, actColor, attempt, counts, grade, outOfOrder, preKey, preflopDecision } from "./model.js";
+import { weigh } from "./preflop-why.js";
 import { cardRow, toldActs } from "./table.js";
 import * as store from "./store.js";
-import { ev2, readLine } from "./study-kit.js";
+import { actLabel, amount, evs, num, readLine } from "./study-kit.js";
 
 /** Hands with something to decide come up more often: neither trivial nor a coin flip. gap: what the best is worth over the next, in pots. */
 export const interest = (gap) => (gap < 0.003 ? 0.5 : gap < 0.07 ? 1.6 : gap < 0.2 ? 1 : 0.35);
@@ -34,7 +35,7 @@ export function postDealer(v, names, title, id) {
 export function preDealer(pf, line, conf, title) {
   const reach = pf.seats[pf.seat].reach;
   const pool = pf.grid.map((q, k) => {
-    if (!q || reach[k] < 0.02) return 0;
+    if (!q || reach[k] < 0.02 || outOfOrder(pf, k) !== null) return 0;
     const [r, c] = [Math.floor(k / 13), k % 13];
     const n = reach[k] * (r === c ? 6 : r > c ? 4 : 12);
     const top = Math.max(...q);
@@ -45,8 +46,7 @@ export function preDealer(pf, line, conf, title) {
     const k = drawn(pool);
     const cs = classCombos(k);
     const cards = [...COMBOS[cs[Math.floor(Math.random() * cs.length)]]].reverse();
-    const d = preflopDecision(pf, line, cards, { title, drill: preDrill(line, conf.players) });
-    if (conf.stack !== 100) d.key += "|" + conf.stack;
+    const d = preflopDecision(pf, line, cards, { title, drill: preDrill(line, conf.players), key: preKey(line, conf.stack, conf.players) });
     return d;
   };
 }
@@ -82,17 +82,20 @@ export function quizPanel(o) {
   const next = () => {
     d = o.deal();
     told = false;
+    weigh(d);
     o.onAsk?.();
     draw();
   };
-  const answer = (i) => {
+  const answer = async (i) => {
     if (told || !d.acts[i]) return;
     told = true;
+    if (!d.street) await weigh(d); // usually long done
     const g = grade(d, i);
-    done.push(g);
+    if (counts(g)) done.push(g);
     if (o.keep) {
+      if (doc.hands.length >= 100) Object.assign(doc, { id: uid(), start: Date.now(), hands: [] }); // a full session stays as it is
       doc.hands.push(attempt(d, i));
-      store.put("sessions", doc.id, { start: doc.start, drill: d.drill, mode: "quiz", hands: doc.hands.slice(-100) });
+      store.put("sessions", doc.id, { start: doc.start, drill: d.drill, mode: "quiz", hands: [...doc.hands] });
     }
     o.onTold?.(d, i);
     draw(i, g);
@@ -100,15 +103,15 @@ export function quizPanel(o) {
   const score = () => {
     if (!done.length) return "";
     const right = done.filter((g) => g.score === 100).length;
-    const lost = done.every((g) => g.loss !== null) ? `, ${ev2(sum(done.map((g) => g.loss)) / done.length)} bb lost a hand` : "";
+    const lost = done.every((g) => g.loss !== null) ? `, ${evs(sum(done.map((g) => g.loss)) / done.length)} lost a hand` : "";
     return `${right} of ${done.length} right${lost}`;
   };
   function draw(i, g) {
     const k = className(CLASS[comboOf(d)]);
     fill(el, h("div.quiz-top", h("span.quiz-hand", { role: "img", "aria-label": cardNames(d.hero.cards) }, cardRow(d.hero.cards)),
       h("div", h("h3", told ? (g.close ? "Close: more than one answer is fine" : GRADES[g.grade].label) : "What do you do?"),
-        h("p.soft", told ? (g.score === 100 ? (g.loss > 0.005 ? `${ev2(g.loss)} bb behind the best, which is within reason.` : "The solver plays it too.") : g.loss === null ? `The solver does this ${pct(d.freq[i])} of the time.` : `It costs ${ev2(g.loss)} bb.`)
-          : `${d.seats[d.hero.seat].name} with ${k}. ${d.toCall > 0.005 ? `${ev2(d.toCall).replace(/\.?0+$/, "")} bb to call into ${ev2(d.pot).replace(/\.?0+$/, "")}.` : `Pot ${ev2(d.pot).replace(/\.?0+$/, "")} bb.`}`))),
+        h("p.soft", told ? (!counts(g) ? "The solver's own answer is in doubt here, so this does not count." : g.score === 100 ? (g.loss > 0.005 ? `${evs(g.loss)} behind the best, which is within reason.` : "The solver plays it too.") : g.loss === null ? `The solver does this ${pct(d.freq[i])} of the time.` : `It costs ${evs(g.loss)}.`)
+          : `${d.seats[d.hero.seat].name} with ${k}. ${d.toCall > 0.005 ? `${amount(d.toCall)} to call into ${num(d.pot)}.` : `Pot ${amount(d.pot)}.`}`))),
       told ? toldActs(d.acts, d.freq, { ev: d.ev, pot: d.street ? d.pot : undefined, chosen: i })
         : h("div.acts", d.acts.map((a, j) => h("button.act", { type: "button", style: { "--c": actColor(a, d.acts) }, onclick: () => answer(j) }, actLabel(a, { pot: d.street ? d.pot : undefined })))),
       h("div.quiz-foot", h("span.soft.num", { role: "status" }, score()), told && [o.why && h("button.btn", { type: "button", onclick: () => o.why(d) }, "Why"), h("button.btn.main", { type: "button", onclick: next }, "Next hand")]),

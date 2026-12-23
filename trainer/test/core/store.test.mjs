@@ -107,6 +107,161 @@ test("lessons read on one device and proved on another both count", async () => 
   assert.ok(all(a) && all(b));
 });
 
+test("a short check made on one device is kept when the other saves its lessons later", async () => {
+  const net = new Server();
+  const [a, b] = [await device(net), await device(net)];
+  const odds = { at: 1, right: 8, of: 8 };
+  a.offline = b.offline = true;
+  a.store.put("meta", "lessons", { done: { odds: 1 }, mastery: { odds: { ...odds, seen: 50, box: 1 } } });
+  await sleep(10);
+  b.store.put("meta", "lessons", { done: { odds: 1, turn: 2 }, mastery: { odds } });
+  a.offline = b.offline = false;
+  const all = (x) => x.store.get("meta", "lessons")?.mastery.odds.box === 1 && x.store.get("meta", "lessons").done.turn === 2;
+  await until(() => all(a) && all(b));
+  assert.ok(all(a) && all(b));
+});
+
+test("best runs and hands done with count from both devices, and the two do not pass them back and forth", async () => {
+  const net = new Server();
+  const [a, b] = [await device(net), await device(net)];
+  a.offline = b.offline = true;
+  const many = (p) => Array.from({ length: 300 }, (_, i) => p + i);
+  a.store.put("meta", "quickfire", { mode: "sixty", levels: { odds: 4 }, best: { odds: { streak: 20 }, mix: { sixty: 9 } } });
+  a.store.put("meta", "review", { kind: "review", done: ["x", "y"] });
+  a.store.put("meta", "lessons", { done: { odds: 1 } });
+  await sleep(10);
+  b.store.put("meta", "quickfire", { mode: "endless", levels: { odds: 2 }, best: { odds: { streak: 5, sixty: 7 } } });
+  b.store.put("meta", "review", { kind: "review", done: ["y", "z"] });
+  a.offline = b.offline = false;
+  const best = (x) => JSON.stringify(x.store.get("meta", "quickfire")?.best);
+  const good = (x) => x.store.get("meta", "quickfire").best.odds?.streak === 20 && x.store.get("meta", "quickfire").best.mix?.sixty === 9 && x.store.get("meta", "quickfire").best.odds.sixty === 7 && x.store.get("meta", "review").done.length === 3;
+  await until(() => good(a) && good(b));
+  assert.ok(good(a) && good(b), best(a) + best(b));
+  assert.equal(b.store.get("meta", "quickfire").levels.odds, 2, "the later device's level stands");
+  // Lists that are too long together: the later one stands, and it goes quiet.
+  a.offline = b.offline = true;
+  a.store.put("meta", "review", { kind: "review", done: many("a") });
+  await sleep(10);
+  b.store.put("meta", "review", { kind: "review", done: many("b") });
+  a.offline = b.offline = false;
+  await until(() => a.store.get("meta", "review").done[0] === "b0" && b.store.get("meta", "review").done[0] === "b0");
+  const at = b.store.get("meta", "review").at;
+  await sleep(1500);
+  assert.equal(b.store.get("meta", "review").at, at);
+  assert.equal(a.store.get("meta", "review").done.length, 300);
+});
+
+test("notes, memory and today's session made on two devices at once count from both, and then it is quiet", async () => {
+  const net = new Server();
+  const [a, b] = [await device(net), await device(net)];
+  const T = Date.now();
+  const spot = (id) => ({ t: "drill", id });
+  const plan = { kind: "daily", day: "2026-12-22", size: 4, todo: [spot("x"), spot("x"), spot("y"), spot("z")], done: 0, right: 0, ticks: {}, past: [{ day: "2026-12-20", done: 9, right: 5 }] };
+  a.store.put("meta", "daily", plan);
+  a.store.put("meta", "coach-notes", { list: [{ id: "n1", t: T, text: "one" }, { id: "n2", t: T, text: "two" }], dropped: {} });
+  a.store.put("meta", "tutor-memory", { list: [{ id: "s-odds", kind: "struggled", text: "Odds", t: T, n: 1 }, { id: "e-spr", kind: "explained", text: "SPR", t: T, n: 1 }], dropped: {}, past: {}, heard: {} });
+  await until(() => b.store.get("meta", "daily") && b.store.get("meta", "coach-notes") && b.store.get("meta", "tutor-memory"));
+  a.offline = b.offline = true;
+  await sleep(5);
+  const now = Date.now();
+  a.store.put("meta", "daily", { ...plan, todo: [spot("x"), spot("y"), spot("z")], done: 1, right: 1, ticks: { a1: { item: spot("x"), right: true } } });
+  a.store.put("meta", "coach-notes", { list: [{ id: "n3", t: now, text: "three" }, { id: "n2", t: T, text: "two" }], dropped: { n1: now } });
+  a.store.put("meta", "tutor-memory", { list: [{ id: "e-spr", kind: "explained", text: "SPR in my words", t: T, n: 1, own: true, at: now }], dropped: {}, past: { "s-odds": now }, heard: { short: 1 } });
+  await sleep(10);
+  b.store.put("meta", "daily", { ...plan, todo: [spot("x"), spot("z")], done: 2, right: 1, ticks: { b1: { item: spot("x"), right: false }, b2: { item: spot("y"), right: true } } });
+  b.store.put("meta", "coach-notes", { list: [{ id: "n4", t: now + 5, text: "four" }, { id: "n1", t: T, text: "one" }, { id: "n2", t: T, text: "two" }], dropped: {} });
+  b.store.put("meta", "tutor-memory", { list: [{ id: "s-odds", kind: "struggled", text: "Odds", t: T, n: 1 }, { id: "e-spr", kind: "explained", text: "SPR", t: now + 5, n: 2 }], dropped: {}, past: {}, heard: {} });
+  a.offline = b.offline = false;
+  const m = (x, id) => x.store.get("meta", id);
+  const good = (x) => m(x, "daily").done === 3 && m(x, "coach-notes").list.length === 3 && m(x, "tutor-memory").list.length === 1;
+  await until(() => good(a) && good(b));
+  for (const x of [a, b]) {
+    assert.deepEqual([m(x, "daily").right, m(x, "daily").todo], [2, [spot("z")]]);
+    assert.deepEqual(m(x, "coach-notes").list.map((n) => n.id), ["n4", "n3", "n2"], "a deleted note stays deleted");
+    assert.deepEqual(m(x, "tutor-memory").list.map((n) => [n.id, n.text, n.n]), [["e-spr", "SPR in my words", 2]]);
+    assert.deepEqual(m(x, "tutor-memory").heard, { short: 1 });
+  }
+  await sleep(1500);
+  const at = (x) => ["daily", "coach-notes", "tutor-memory"].map((id) => m(x, id).at);
+  const was = at(b);
+  await sleep(1200);
+  assert.deepEqual([at(a), at(b)], [was, was]);
+});
+
+test("only `gone: true` is a deletion: a document with a list under that name reaches the other device", async () => {
+  const net = new Server();
+  const [a, b] = [await device(net), await device(net)];
+  a.store.put("meta", "tutor-memory", { list: [{ id: "o-1", kind: "own", text: "I play live", t: 1 }], gone: { "l-short": 5 } });
+  await until(() => b.store.get("meta", "tutor-memory")?.list.length === 1);
+  a.store.remove("meta", "tutor-memory");
+  await until(() => !b.store.get("meta", "tutor-memory"));
+});
+
+test("a tutor's memory from before the new name keeps what the player deleted, on every device", async () => {
+  const net = new Server();
+  const [a, b] = [await device(net), await device(net)];
+  const x = (id, t) => ({ id, kind: "explained", text: id, t });
+  a.store.put("meta", "tutor-memory", { list: [x("e-1", 1), x("e-2", 2)], dropped: {} });
+  await until(() => b.store.get("meta", "tutor-memory")?.list.length === 2);
+  // A device that has not updated deletes one of them.
+  b.store.put("meta", "tutor-memory", { list: [x("e-2", 2)], gone: { "e-1": 50 }, heard: {} });
+  await until(() => a.store.get("meta", "tutor-memory").list.length === 1 && net.doc("ann", "meta/tutor-memory").dropped);
+  for (const d of [a.store.get("meta", "tutor-memory"), net.doc("ann", "meta/tutor-memory")]) {
+    assert.deepEqual(d.dropped, { "e-1": 50 });
+    assert.equal("gone" in d, false, "older devices would delete it");
+  }
+});
+
+test("a memory that the account took for a deleted one goes up again from the device that still has it", async () => {
+  const net = new Server();
+  const a = await device(net);
+  a.store.put("meta", "tutor-memory", { list: [{ id: "o-1", kind: "own", text: "I play live", t: 1 }], dropped: {} });
+  await until(() => net.doc("ann", "meta/tutor-memory")?.list);
+  const { at } = a.store.get("meta", "tutor-memory");
+  const u = net.users.get("ann");
+  u.docs.set("meta/tutor-memory", { kind: "meta", id: "tutor-memory", doc: { gone: true, at }, seq: ++u.seq }); // what such a server kept
+  await until(() => net.doc("ann", "meta/tutor-memory").list?.length === 1);
+  assert.equal(a.store.get("meta", "tutor-memory").list.length, 1);
+});
+
+test("a join settles: joining its result with either side again changes nothing", async () => {
+  const { JOIN } = await import("../../web/js/join.js");
+  let seed = 7;
+  const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
+  const ids = ["l-short", "l-deep", ...Array.from({ length: 20 }, (_, i) => "e-" + i), ...Array.from({ length: 9 }, (_, i) => "s-" + i)];
+  const kind = (id) => ({ l: "likes", e: "explained", s: "struggled" })[id[0]];
+  const some = () => ids.filter(() => rnd(2)).map((id) => ({ id, kind: kind(id), text: id + rnd(3), t: 1 + rnd(9), n: 1 + rnd(4), ...(rnd(4) || { own: true, at: 1 + rnd(9) }) }));
+  const marks = () => Object.fromEntries(ids.filter(() => !rnd(5)).map((id) => [id, rnd(9)]));
+  const day = () => {
+    const todo = Array.from({ length: 6 }, () => ({ id: rnd(3) }));
+    const ticks = Object.fromEntries(Array.from({ length: rnd(4) }, () => ["k" + rnd(9), { item: { id: rnd(3) }, right: !!rnd(2) }]));
+    return { day: "2026-12-2" + rnd(3), todo, ticks, done: Object.keys(ticks).length + rnd(2), right: Object.values(ticks).filter((x) => x.right).length, past: [{ day: "2026-12-1" + rnd(9), done: 1 + rnd(9), right: 1 }], work: rnd(2) ? { drill: "d" } : null };
+  };
+  const make = { "meta/coach-notes": () => ({ list: some(), dropped: marks() }), "meta/tutor-memory": () => ({ list: some(), dropped: marks(), past: marks(), heard: {} }), "meta/daily": day };
+  for (const [k, f] of Object.entries(make)) for (let i = 0; i < 2000; i++) {
+    const [a, b] = [f(), f()];
+    const j = JOIN[k](a, b) || a;
+    assert.equal(JOIN[k](j, a), null, k);
+    assert.equal(JOIN[k](j, b), null, k);
+    if (k === "meta/daily" && a.day === b.day) assert.ok(j.done >= Math.max(a.done, b.done) && j.right <= j.done);
+  }
+});
+
+test("after signing out or signing in as somebody else the page has to start afresh", async () => {
+  const net = new Server();
+  const a = await device(net);
+  a.store.put("sessions", "s1", { hands: [] });
+  assert.equal(a.store.status.stale, false);
+  await a.store.signOut({ force: true });
+  assert.equal(a.store.status.stale, true, "the screens still hold what the last person did");
+  const b = await open({ net });
+  b.store.put("sessions", "s2", { hands: [] });
+  await b.store.signIn("login", { email: "ben" });
+  assert.equal(b.store.status.stale, false, "what was played before signing in goes along");
+  await b.store.signIn("login", { email: "ann" });
+  assert.equal(b.store.status.stale, true);
+});
+
 test("offline: changes wait, survive a restart, are counted, and go up without help", async () => {
   const net = new Server();
   const disk = new Storage();

@@ -87,7 +87,7 @@ function check(hole, board) {
     else if (mine.length === 1) {
       const over = new Set(board.map(rk).filter((x) => x > mine[0])).size;
       assert.equal(r.cat, ["top pair", "second pair"][over] || "low pair", at);
-    } else assert.ok(r.cat === (hi === 12 ? "ace high" : lo > top ? "two overcards" : "no pair"), at);
+    } else assert.ok(r.cat === (hi === 12 ? "ace high" : lo > top && board.length < 5 ? "two overcards" : "no pair"), at);
   }
   // Nobody holds a strong hand by playing the board, except a royal flush or four of a kind.
   if (plays && !(v[0] === 8 && v[1] === 12) && v[0] !== 7) assert.ok(r.group <= 2, at);

@@ -54,8 +54,11 @@ async function contrast(s, ctx, cs) {
     if (m) found.push({ o, d: apart(mine, m), key });
   };
   if (s.pre) {
-    if (s.players !== 6) no("There is no spot to compare this with yet.");
-    for (const l of otherLines(s.line)) await tryOne({ line: l.join(" ") || "none", stack: String(s.stack) }, l.join());
+    // With the seats before the lojack folded, a bigger table has the same neighbours as one of six.
+    const extra = s.players - 6;
+    const lead = s.line.slice(0, Math.max(0, extra));
+    if (extra < 0 || lead.length < extra || lead.some((t) => t !== "f")) no("There is no spot to compare this with yet.");
+    for (const l of otherLines(s.line.slice(extra))) await tryOne({ line: [...lead, ...l].join(" ") || "none", stack: String(s.stack), players: String(s.players) }, l.join());
   } else {
     const [me, foe] = [s.names[s.view.player], s.names[1 - s.view.player]];
     // Another card on the same street first, then the same street on another stored flop.
@@ -148,10 +151,11 @@ export function clearest(a, b, names = ["", ""]) {
 export async function compareCard(a, ctx, env) {
   const s = await findSpot(ctx, a);
   if (!actsOf(s)) no("Nobody has a decision there.");
+  if (s.crowd) no("Two spots can only be compared in pots with two players.");
   const own = ctx.decision?.hero.cards?.length === 2 && !a.line && !a.flop ? ctx.decision.hero.cards : null;
   const typed = a.hand && a.hand.length === 4 ? parse(a.hand) : null;
   const cs = typed || (a.hand ? null : own);
-  const other = Object.fromEntries(["line", "flop", "then", "stack"].filter((k) => a["other_" + k] !== undefined).map((k) => [k, a["other_" + k]]));
+  const other = Object.fromEntries(["line", "flop", "then", "stack", "players"].filter((k) => a["other_" + k] !== undefined).map((k) => [k, a["other_" + k]]));
   const named = Object.keys(other).length > 0;
   // The spot the app picked stays the same when the chat is drawn again.
   const kept = env.memo()?.other;
@@ -161,7 +165,7 @@ export async function compareCard(a, ctx, env) {
   else if (kept && typeof kept === "object") o = await findSpot({}, kept).catch(() => null);
   o ||= await contrast(s, ctx, cs);
   if (!actsOf(o)) no("Nobody has a decision in the second spot.");
-  if (!named && !a.other_hand) env.note({ other: o.pre ? { line: o.line.join(" ") || "none", stack: String(o.stack) } : undefined });
+  if (!named && !a.other_hand) env.note({ other: o.pre ? { line: o.line.join(" ") || "none", stack: String(o.stack), players: String(o.players) } : undefined });
   const two = [s, o];
   const hands = [a.hand || (cs && (s.pre ? className(classOf(...cs)) : handText(cs))) || "", a.other_hand || a.hand || (cs && (o.pre ? className(classOf(...cs)) : carry(cs, o.board))) || ""];
   const at = two.map((x, i) => { try { return hands[i] ? handAt(x, hands[i]) : null; } catch { return null; } });

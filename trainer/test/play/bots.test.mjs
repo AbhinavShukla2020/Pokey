@@ -1,12 +1,15 @@
 // node --test "trainer/test/play/*.test.mjs"   Bots stay legal and honest; the player's decisions get sound grades.
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import { deal, act, alive, legal, pot, publicLog, fromToken, shuffled, toChips, finalStacks } from "../../web/js/dealer.js";
 import * as bot from "../../web/js/playbot.js";
-import { Tree, NodeView } from "../../web/js/tree.js";
-import { parse, names, COMBOS } from "../../web/js/cards.js";
+import { NodeView, libraryIndex, openFlop } from "../../web/js/tree.js";
+import { parse, names, classOf, COMBOS } from "../../web/js/cards.js";
 import { load, seeded } from "./engine.mjs";
+import { install, stopWorkers } from "../core/shim.mjs";
+
+install();
+after(stopWorkers);
 
 const call = await load();
 const KINDS = ["balanced", "station", "nit", "maniac", "quick"];
@@ -66,14 +69,12 @@ test("a bot is told nothing about other hands or cards to come", () => {
 });
 
 test("a stored flop is found in other suits, and grades and ranges come out in the real ones", async () => {
-  const dir = new URL("../../web/data/flops/", import.meta.url);
-  const index = JSON.parse(fs.readFileSync(new URL("index.json", dir)));
+  const index = await libraryIndex();
   const entry = index[0];
   const swap = (c) => (c & ~3) | [2, 3, 1, 0][c & 3];
   const flop = parse(entry.board).map(swap).reverse();
   const holes = Array.from({ length: 6 }, () => [null, null]);
-  const b = fs.readFileSync(new URL(entry.id + ".bin", dir));
-  const tree = new Tree(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+  const tree = await openFlop(entry.id);
   const root = await tree.node([]);
   // Any hand the big blind really gets here with, once per suit pattern.
   const held = [...root.hands.keys()].find((c) => COMBOS[c][0] % 4 !== COMBOS[c][1] % 4);
@@ -161,6 +162,39 @@ test("turn and river decisions are graded with sensible values", async () => {
   }
 });
 
+test("turns and rivers with several players are graded once they are settled, and not before", async () => {
+  // Limped four ways. On the river the button has the nuts and folds them to a bet and a call.
+  const h = deal(Array(6).fill(10000), { deck: stacked([parse("QdQh"), parse("7c6c"), [null, null], [null, null], parse("8d7d"), parse("AsKs")], parse("QsJsTs2d3c")) });
+  for (const t of ["f", "f", "c", "c", "c", "x", "x", "x", "x", "x"]) act(h, fromToken(h, t));
+  const g = table(h, 5);
+  const many = () => {
+    assert.ok(bot.canCrowd(g));
+    const s = bot.startCrowd(g, call({ ...bot.publicView(g), do: "ranges" }).ranges);
+    assert.equal(s.req.seats.length, 4);
+    g.spots.push(s);
+  };
+  const play = (t) => (h.toAct === 5 && g.notes.push(bot.note(g, t)), act(h, fromToken(h, t)));
+  many();
+  ["x", "x", "x", "x"].forEach(play);
+  many();
+  ["b3", "f", "c", "f"].forEach(play);
+  assert.equal(bot.canCrowd(g), false, "only from the beginning of a street");
+  const ask = async (q) => call(q);
+  await bot.gradeCrowd(g, g.spots[0], g.notes, ask, 1);
+  await bot.gradeCrowd(g, g.spots[1], g.notes, ask, 60000);
+  const [turn, river] = g.notes;
+  assert.equal(turn.state, "none");
+  assert.match(turn.why, /^Not graded: .* did not get far enough/);
+  assert.equal(river.state, "graded", river.why);
+  assert.equal(river.grade, "blunder");
+  assert.equal(river.d.ev[0], 0);
+  assert.ok(river.loss > pot(h) / 100 * 0.9, `${river.loss}`);
+  assert.equal(river.d.limits.length, river.d.acts.length);
+  assert.match(river.d.multi.exact(), /Solved on this device/);
+  assert.doesNotMatch([...river.d.multi.facts(), ...river.d.multi.why(river.i).lines, river.d.multi.hint()].join(" "), /NaN|undefined|Infinity/);
+  assert.ok(JSON.stringify(bot.toAttempt(river, g.id)).length < 900);
+});
+
 test("a call with exactly known odds is priced correctly", async () => {
   // River, villain all-in, both ranges given: 1 combo that beats us and 1 that loses.
   const r = call({
@@ -172,6 +206,29 @@ test("a call with exactly known odds is priced correctly", async () => {
   // Pot 20 after the bet, call 10: half the time +20, half -10.
   assert.ok(Math.abs(n.hands[0][3][1] - 5) < 0.02, String(n.hands[0][3]));
   assert.ok(n.hands[0][2][1] > 0.99);
+});
+
+test("an open to 4 or 5 bb is graded by the chart for big opens, and opens again the same way", async () => {
+  const { replay, withAnswer } = await import("../../web/js/drills.js");
+  const pf = async (line, opt) => call({ op: "preflop", line, ...opt });
+  const line = ["f", "f", "f"];
+  const chart = await pf(line, { players: 6, big: true });
+  const size = chart.acts.find((x) => x.t === "r").to;
+  assert.ok(size > 3.5, "the big size");
+  for (const to of [400, 500]) {
+    const h = deal(Array(6).fill(10000), { deck: stacked([[null, null], [null, null], [null, null], [null, null], [null, null], parse("AhKd")], []) });
+    line.forEach(() => act(h, "f"));
+    const x = bot.note(table(h, 5), `r${to / 100}`);
+    act(h, { to });
+    await bot.gradePreflop(table(h, 5), x, pf);
+    assert.equal(x.state, "graded", `${to}: ${x.why}`);
+    assert.equal(x.d.acts[x.i].to, size);
+    const k = classOf(...parse("AhKd"));
+    assert.ok(Math.abs(x.d.freq[x.i] - chart.grid[k][x.d.acts.findIndex((y) => y.t === "r")]) < 0.01);
+    const a = bot.toAttempt(x, "h");
+    const d = withAnswer(await replay(a), a);
+    assert.deepEqual([d.acts.length, d.acts[d.did].to, d.note, d.then], [x.d.acts.length, size, undefined, undefined], "opened again");
+  }
 });
 
 test("preflop decisions follow the charts, and odd ones are left ungraded", async () => {
@@ -190,6 +247,58 @@ test("preflop decisions follow the charts, and odd ones are left ungraded", asyn
   assert.equal((await open("7s2h", "f")).grade, "best");
   assert.ok(["mistake", "blunder"].includes((await open("AsAh", "c")).grade));
   assert.equal((await open("AsAh", "r40", 4000)).state, "none");
+});
+
+test("a raise far from the charts' size grades the choice to raise; after a huge open only clear folds are graded", async () => {
+  const pf = async (line, opt) => call({ op: "preflop", line, ...opt });
+  const spot = async (before, seat, cards, word) => {
+    const holes = Array.from({ length: 6 }, () => [null, null]);
+    holes[seat] = parse(cards);
+    const h = deal(Array(6).fill(15000), { deck: stacked(holes, []) });
+    before.forEach((a) => act(h, a));
+    const g = table(h, seat);
+    const x = bot.note(g, word);
+    act(h, word.length > 1 ? { to: Math.round(parseFloat(word.slice(1)) * 100) } : word);
+    return bot.gradePreflop(g, x, pf);
+  };
+  // $15 at $1/$2, as an open: the big chart raises to about 4.
+  const open = await spot(["f"], 3, "AsAh", "r7.5");
+  assert.equal(open.state, "graded", open.why);
+  assert.equal(open.grade, "best");
+  assert.match(open.why, /raise to 7\.5 bb was graded as 4\.\d bb.*choice to raise, not the size/);
+  assert.ok(["mistake", "blunder", "inaccuracy"].includes((await spot(["f"], 3, "7s2h", "r7.5")).grade));
+  // The same money from somebody else.
+  const fold = await spot(["f", { to: 750 }, "f"], 5, "7s2h", "f");
+  assert.equal(fold.grade, "best", fold.why);
+  assert.ok(["mistake", "blunder"].includes((await spot(["f", { to: 750 }, "f"], 5, "7s2h", "c")).grade));
+  const call99 = await spot(["f", { to: 1200 }, "f"], 5, "QsJs", "c");
+  assert.ok(call99.state === "none" ? /much bigger/.test(call99.why) : call99.d.freq[0] >= 0.85);
+  const aces = await spot(["f", { to: 1200 }, "f"], 5, "AsAh", "f");
+  assert.equal(aces.state, "none");
+  assert.match(aces.why, /much bigger/);
+});
+
+test("a hand that only one of the two opening charts plays is not graded by either", async () => {
+  const pf = async (line, opt) => call({ op: "preflop", line, ...opt });
+  const k = classOf(...parse("9h9d"));
+  // The charts of the day may agree everywhere, so one is bent for a single hand.
+  const bent = async (line, opt) => {
+    const x = structuredClone(await pf(line, opt));
+    if (opt.big && !line.length) x.grid[k] = x.acts.map((a) => (a.t === "f" ? 1 : 0));
+    else if (!line.length) x.grid[k] = x.acts.map((a) => (a.t === "r" && !a.allin ? 1 : 0));
+    return x;
+  };
+  const open = async (cards) => {
+    const holes = Array.from({ length: 6 }, () => [null, null]);
+    holes[2] = parse(cards);
+    const h = deal(Array(6).fill(10000), { deck: stacked(holes, []) });
+    const g = table(h, 2);
+    const x = bot.note(g, "r5");
+    act(h, { to: 500 });
+    return bot.gradePreflop(g, x, bent);
+  };
+  assert.equal((await open("9h9d")).grade, "unsure");
+  assert.equal((await open("AhAd")).grade, "best");
 });
 
 test("a hand saved as JSON carries on exactly where it was", () => {
@@ -239,5 +348,47 @@ test("bots beat a caller and a random player", async () => {
   for (const [foe, players] of [["caller", 6], ["random", 2]]) {
     const m = match(call, { foe, hands: 960, players, ms: 10, seed: 1 });
     assert.ok(m.bb100 > 2 * m.error, `${foe}: ${m.bb100} +- ${m.error}`);
+  }
+});
+
+/** What a balanced bot does with these cards at the end of a line before the flop: {act: share}. */
+function plan(line, hand, kind = "balanced") {
+  const h = deal(Array(6).fill(10000), {});
+  for (const t of line.split(" ")) act(h, /^r/.test(t) ? { to: Math.min(10000, parseFloat(t.slice(1)) * 100) } : t);
+  const seat = legal(h).seat;
+  const v = call({ op: "table", do: "decide", hand: `u-${line}`, seed: 5, stacks: Array(6).fill(100), log: publicLog(h), seat, cards: hand, kind, ms: 5 });
+  const of = (t) => v.mix.filter((x) => x[0][0] === t).reduce((n, x) => n + x[1], 0);
+  return { from: v.from, act: v.act, f: of("f"), c: of("c"), r: of("r"), to: v.mix.filter((x) => x[0][0] === "r").map((x) => parseFloat(x[0].slice(1))) };
+}
+const UNTRAINED = ["c f f f r4 f", "f f c r4 f f", "f c f r4 f f", "c c f f r6 f", "c f f r5 r15 f", "c f f r4 f f r14", "f f c f r4.5 f r14", "f f c r3.5 f f r100", "c f f r4 f f r14 r35", "c f f r12", "r100"];
+test("where nobody trained, a bot never folds a big pair or ace-king, and never raises or calls with nothing", () => {
+  for (const line of UNTRAINED) {
+    for (const hand of ["AsAh", "KsKh", "QsQh", "AsKs", "AsKh"]) {
+      const p = plan(line, hand);
+      assert.notEqual(p.from, "blueprint", `${line} was not trained`);
+      assert.ok(p.f < 0.001 && p.act !== "f", `${hand} after ${line}: folds ${p.f}`);
+    }
+    for (const hand of ["7s2h", "Ts2h", "8s3h", "6s2h"]) {
+      const p = plan(line, hand);
+      assert.ok(p.r < 0.03 && p.f > 0.9 && p.act === "f", `${hand} after ${line}: raises ${p.r}, folds ${p.f}`);
+    }
+  }
+});
+test("there it plays as after the nearest trained line, with a raise as many times the bet", () => {
+  const near = plan("f f f f c r4", "8s8h");
+  const p = plan("c f f f r4 f", "8s8h");
+  assert.equal(p.from, "akin");
+  assert.deepEqual([p.f, p.c, p.r], [near.f, near.c, near.r]);
+  const up = plan("c f f f r5 f", "AsAh");
+  assert.ok(up.to.some((x) => x >= 15 && x <= 25), `a raise to 5 is raised to ${up.to}`);
+});
+test("aces are not folded before the flop anywhere, and a trained line is played as trained", () => {
+  assert.ok(plan("r2.5 r8 r20 r48", "AsAh").f === 0);
+  for (const [line, hand] of [["f f f", "Ks9h"], ["f f f r2.5 f", "7s6s"], ["f f f r2.5 f r10", "AsQh"]]) {
+    const p = plan(line, hand);
+    assert.equal(p.from, "blueprint");
+    const pf = call({ op: "preflop", line: line.split(" "), players: 6, stack: 100 });
+    const q = pf.grid[classOf(...parse(hand))];
+    pf.acts.forEach((a, i) => assert.ok(a.t === "r" || Math.abs(q[i] - p[a.t]) < 0.002, `${line} ${hand}`));
   }
 });

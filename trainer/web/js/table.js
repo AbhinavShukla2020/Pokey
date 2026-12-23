@@ -28,7 +28,7 @@ const TOP = [50, 10, 50, 24.5];
 const SIX = [ME, [12, 65, 28.7, 64.3], [12, 28, 30, 20.5], TOP, [88, 28, 70, 20.5], [88, 65, 71.3, 64.3]];
 const PLACES = {
   2: [ME, TOP], 3: [ME, SIX[2], SIX[4]], 4: [ME, SIX[2], TOP, SIX[4]], 5: [ME, SIX[1], SIX[2], SIX[4], SIX[5]], 6: SIX,
-  7: [LOW, [13, 72, 28.3, 66.8], [9.5, 43, 26, 56], [27, 9, 44, 12], [73, 9, 56, 12], [90.5, 43, 74, 56], [87, 72, 71.2, 66.8]],
+  7: [LOW, [13, 72, 28.3, 66.8], [9.5, 43, 26, 56], [27, 9, 39, 25], [73, 9, 61, 25], [90.5, 43, 74, 56], [87, 72, 71.2, 66.8]],
   8: [LOW, [13, 73, 28.3, 66.8], [9.5, 47, 27, 56.5], [13, 19.5, 32, 21], TOP, [87, 19.5, 68, 21], [90.5, 47, 73, 56.5], [87, 73, 71.2, 66.8]],
 };
 function place(at, n) {
@@ -42,11 +42,12 @@ function place(at, n) {
  * Draws a decision (see model.js). Options:
  *   reveal: {seatIndex: [a, b]}  cards to show for other seats
  *   deal: true to deal the whole hand in; otherwise only the newest street moves
+ *   num: how to write an amount, big blinds unless told otherwise (see table-money.js)
  */
-export function pokerTable(d, { reveal = {}, deal = false } = {}) {
+export function pokerTable(d, { reveal = {}, deal = false, num = bb } = {}) {
   const n = d.seats.length;
   const me = d.hero.seat;
-  const el = h("div.felt", { class: `n${n}${n > 6 ? " full" : ""}${d.board.length > 4 ? " five" : ""}${deal ? " fresh" : ""}`, role: "img", "aria-label": `Poker table. Pot ${bb(d.pot)} big blinds.` }, tableTop());
+  const el = h("div.felt", { class: `n${n}${n > 6 ? " full" : ""}${d.board.length > 4 ? " five" : ""}${deal ? " fresh" : ""}`, role: "img", "aria-label": `Poker table. Pot ${num(d.pot)}${num === bb ? " big blinds" : ""}.` }, tableTop());
   const back = () => card(0, { back: true, small: true });
   d.seats.forEach((s, i) => {
     // Seats run clockwise from the player, who sits at the bottom.
@@ -56,28 +57,29 @@ export function pokerTable(d, { reveal = {}, deal = false } = {}) {
     el.append(h("div.seat", { class: `${hero ? "hero" : py < 15 ? "top" : ""} ${px > 60 ? "right" : px < 40 ? "left" : ""} ${live ? "" : "out"}`, style: { left: px + "%", top: py + "%" } },
       hero ? h("span.cards.mine", d.hero.cards.map((c, k) => (deal ? h("span.deal", { style: { "--i": k } }, card(c)) : card(c))))
         : live ? h("span.cards.theirs", reveal[i] ? reveal[i].map((c) => card(c, { small: true })) : [back(), back()]) : null,
-      h("span.plate", h("b", s.name), h("span", s.folded ? "folded" : s.stack < 0.01 ? "all-in" : bb(s.stack))),
+      h("span.plate", h("b", s.name), h("span", s.folded ? "folded" : s.stack < 0.01 ? "all-in" : num(s.stack))),
       s.button && h("span.button", { title: "Dealer button" }, "D")));
-    if (s.bet > 0) el.append(h("div.bet", { class: `${hero ? "me" : px === 50 ? "top" : by < 50 ? "high" : by < 60 ? "mid" : "low"} ${bx < 40 ? "left" : bx > 60 ? "right" : ""}`, style: { left: bx + "%", top: by + "%" } }, chips(s.bet), h("b", bb(s.bet))));
+    if (s.bet > 0) el.append(h("div.bet", { class: `${num(s.bet).length > 4 ? "long " : ""}${hero ? "me" : px === 50 ? "top" : by < 50 ? "high" : by < 60 ? "mid" : "low"} ${bx < 40 ? "left" : bx > 60 ? "right" : ""}`, style: { left: bx + "%", top: by + "%" } }, chips(s.bet), h("b", num(s.bet))));
   });
   const bets = d.seats.reduce((x, s) => x + (s.bet || 0), 0);
   const old = deal || d.board.length < 4 ? 0 : d.board.length - 1;
   el.append(h("div.middle",
     h("div.board", d.board.map((c, i) => h("span.deal", { class: i < old ? "still" : "", style: { "--i": Math.max(0, i - old) + (deal ? 2 : 0) } }, card(c)))),
-    h("div.pot", "Pot ", h("b", bb(d.pot)), bets > 0 && d.street > 0 && h("small", ` (${bb(d.pot - bets)} before bets)`))));
+    h("div.pot", "Pot ", h("b", num(d.pot)), bets > 0 && d.street > 0 && h("small", ` (${num(d.pot - bets)} before bets)`))));
   return el;
 }
 
 /**
  * The action buttons after an answer: each filled as high as the solver takes it, with the share, the value and the
- * player's own choice marked. They take the place of the buttons, so the eye does not have to move.
+ * player's own choice marked. `own` writes amounts in the player's unit (setup.js). They take the place of the buttons, so the eye does not have to move.
  */
-export function toldActs(acts, freq, { ev, pot, chosen } = {}) {
+export function toldActs(acts, freq, { ev, pot, chosen, own } = {}) {
+  const label = own?.act || actLabel;
   const best = ev && Math.max(...ev);
   return h("div.acts.told", { role: "list", "aria-label": "How often the solver takes each action" }, acts.map((a, i) => {
     const share = pct(freq[i], freq[i] > 0 && freq[i] < 0.0995 ? 1 : 0);
-    const worth = ev && `${ev[i].toFixed(2)} bb`.replace("-", "\u2212");
-    return h("div.tell", { role: "listitem", class: chosen === i ? "mine" : "", style: { "--c": actColor(a, acts), "--f": freq[i].toFixed(3) }, "aria-label": `${chosen === i ? "Your choice: " : ""}${actLabel(a, { pot })}, ${share}${ev ? `, worth ${worth}` : ""}` },
-      h("i"), h("span", actLabel(a, { pot })), h("b", share), ev && h("small", { class: ev[i] >= best - 0.005 ? "top" : "" }, worth), chosen === i && h("em", "You"));
+    const worth = ev && (own?.money ? own.say(ev[i]) : `${ev[i].toFixed(2)} bb`.replace("-", "\u2212"));
+    return h("div.tell", { role: "listitem", class: chosen === i ? "mine" : "", style: { "--c": actColor(a, acts), "--f": freq[i].toFixed(3) }, "aria-label": `${chosen === i ? "Your choice: " : ""}${label(a, { pot })}, ${share}${ev ? `, worth ${worth}` : ""}` },
+      h("i"), h("span", label(a, { pot })), h("b", share), ev && h("small", { class: ev[i] >= best - 0.005 ? "top" : "" }, worth), chosen === i && h("em", "You"));
   }));
 }

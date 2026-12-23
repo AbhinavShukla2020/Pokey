@@ -34,6 +34,7 @@ export function openDb(file) {
       day TEXT NOT NULL, requests INTEGER NOT NULL DEFAULT 0, tokens INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (user, day)
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS spent (day TEXT PRIMARY KEY, tokens INTEGER NOT NULL DEFAULT 0) STRICT;
   `);
   const cache = new Map();
   /** Prepared statement for this text, made once. */

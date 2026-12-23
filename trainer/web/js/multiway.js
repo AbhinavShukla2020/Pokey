@@ -1,0 +1,469 @@
+// Practice with three or more players: drills dealt from the stored multiway pots, and what is said about an answer.
+// drills.js adds MULTI_DRILLS to its list and hands keys that begin with "mw|" to replayMulti and similarMulti.
+//
+// Key: "mw|btn-sb-bb-Kd8c5h|0.1.2", the pot and the place in it (multiway-lib.js). "0.0.0.0~2s.1" goes on after a street solved on
+// this device (multiway-solve.js); such streets are dealt and graded only once they are `settled`.
+// A decision carries `multi`, with
+// everything the shared screens would otherwise read from a heads-up `view`; and `limits`, the loss in bb under which
+// an action cannot be told from the best one with this solution (DOUBT in multiway-lib.js). model.js calls such an answer uncertain.
+import { h, fill, bb, clamp, draw, pct, pick, sum } from "./util.js";
+import { CLASS, COMBOS, className, classOf, combo, deckWithout, name, read } from "./cards.js";
+import { actColor, actLabel, isAggro, price, rival } from "./model.js";
+import { told } from "./told.js";
+import { and, betShare, byKind, exactness, foldShare, history, judge, kindNames, kindOf, makeup, multiIndex, NUMBERS, openPot, seatsAt } from "./multiway-lib.js";
+import { canGoOn, goOn, placeAt, solveStreet } from "./multiway-solve.js";
+import { mixFill, rangeGrid } from "./grid.js";
+
+let POTS = [];
+try {
+  // Comparison pots with two players belong to the lessons and to Study, not here.
+  POTS = (await Promise.race([multiIndex(), new Promise((r) => setTimeout(() => r([]), 6000))])).filter((x) => x.live > 2);
+} catch { /* the other drills work without them */ }
+
+const KIND = (a) => (a.t === "f" ? "fold" : a.t === "x" ? "check" : a.t === "c" ? "call" : "raise");
+const mainOf = (q) => q.indexOf(Math.max(...q));
+const cardsText = (cs) => [...cs].sort((a, b) => b - a).map(name).join("");
+const two = (x) => (Math.abs(x) < 0.005 ? "0" : x.toFixed(2).replace("-", "\u2212"));
+const lower = (t) => t[0].toLowerCase() + t.slice(1);
+const cap = (t) => t[0].toUpperCase() + t.slice(1);
+const STREET = ["", "flop", "turn", "river"];
+const ING = { f: "folding", x: "checking", c: "calling", b: "betting", r: "raising" };
+
+/* ---------- dealing ---------- */
+
+/** What was bet on this street before a decision. */
+function scene(v) {
+  const done = v.path.map((i, j) => v.from.node(v.k, v.path.slice(0, j)).acts[i]);
+  const ups = done.filter(isAggro).length;
+  const last = done.findLastIndex(isAggro);
+  return { ups, called: last < 0 ? 0 : done.slice(last + 1).filter((a) => a.t === "c").length };
+}
+/** Values too shaky, or at odds with how often the solver takes the action, are not fit to grade by. */
+export function sound(v, x) {
+  const limits = x.ev.map((_, i) => v.margin(x, i));
+  const top = Math.max(...x.ev);
+  if (limits.some((l, i) => !Number.isFinite(l) && x.freq[i] > 0.02)) return false;
+  return x.freq.every((f, i) => f < 0.15 || top - x.ev[i] <= limits[i]) && limits.every((l) => l < 0.25 * v.pot || !Number.isFinite(l));
+}
+/** How clear a decision is: 0 obvious, 1 clear, 2 near the line. */
+function hardness(v, x) {
+  const best = {};
+  v.acts.forEach((a, i) => (best[KIND(a)] = Math.max(best[KIND(a)] ?? -1e9, x.ev[i])));
+  const [a, b] = Object.values(best).sort((p, q) => q - p);
+  const gap = b === undefined ? 1 : (a - b) / v.pot;
+  return gap > 0.35 ? 0 : gap > 0.12 ? 1 : 2;
+}
+const LEVELS = { 1: [0.5, 1, 0.5], 2: [0.2, 1, 0.8], 3: [0.07, 0.8, 1] };
+/** Can an answer be graded, whatever the player does: does the best kind of action beat every other by more than the solution can be off? */
+export const gradable = (v, x) => rival({ acts: v.acts, ev: x.ev, limits: x.ev.map((_, i) => v.margin(x, i)) }, x.ev.indexOf(Math.max(...x.ev))) < 0;
+
+/** Every decision of a pot that a plan can use, with how often it comes up. `only` looks at one street. */
+function places(pot, plan, only) {
+  const out = [];
+  for (const s of pot.streets) if (only === undefined ? !s.live : s.k === only) for (const x of s.nodes) {
+    const st = s.cards.length - 2;
+    if (plan.street && !plan.street.includes(st)) continue;
+    if (x.in.reduce((t, q) => t + q, 0) < 3 || x.acts.length < 2 || x.odds < 0.01) continue;
+    const v = pot.node(s.k, x.s)?.priced();
+    if (!v || v.doubt === null) continue;
+    const { ups, called } = scene(v);
+    if (plan.facing === "check" && ups) continue;
+    if (plan.facing === "bet" && ups !== 1) continue;
+    if (plan.facing === "crowd" && !(ups === 1 && called)) continue;
+    // Turns and rivers are solved better than flops, so they come up more often.
+    // A place after an action the solver hardly ever takes teaches little, and its answers are rough.
+    if (v.path.some((i, j) => pot.node(s.k, v.path.slice(0, j)).mix[i] < 0.04)) continue;
+    out.push({ v, w: Math.sqrt(x.odds) * (st === 1 ? 0.6 : 1) });
+  }
+  return out;
+}
+
+/* Turns and rivers solved here while the player thinks about something else: [{pot, k, left: deals still to be made from it}]. */
+const fresh = [];
+const AHEAD = 4; // streets kept ready
+/* Spots dealt from such a street and not answered yet: [{d, pot, k}]. A turn they come from gets better while the player thinks, and while the
+   hand is played up to the decision. The answer is graded by the best solution there is at that moment (`latest`), and that grade stays. */
+const open = [];
+let now = null; // the turn being gone on with: {pot, k, stop}
+const wanted = (x) => [...open, ...fresh].some((y) => y.pot === x.pot && y.k === x.k);
+/** Before an answer is graded: take the better solution, if there is one by now, and give up what only this spot needed. */
+function latest(d) {
+  const i = open.findIndex((x) => x.d === d);
+  if (i >= 0) open.splice(i, 1);
+  if (now && !wanted(now)) now.stop.abort();
+  const old = d.multi.node;
+  const v = old.from.place(old.key)?.priced();
+  const x = v && v.data !== old.data && v.at(combo(...d.hero.cards));
+  if (!x || v.acts.some((a, j) => a.t !== d.acts[j]?.t || a.to !== d.acts[j].to) || v.acts.length !== d.acts.length) return;
+  Object.assign(d, { freq: x.freq, ev: x.ev, limits: x.ev.map((_, j) => v.margin(x, j)), multi: voice(d, v, x) });
+}
+/** The turn that is worth more work now: that of the next spot, then the one just solved, then any that is still to be dealt from. */
+function better() {
+  const can = (x) => x && canGoOn(x.pot, x.k);
+  return open.find(can) || (fresh.length > 1 && can(fresh.at(-1)) && fresh.at(-1)) || (fresh.length >= AHEAD && fresh.find(can)) || null;
+}
+const feeds = new WeakSet();
+let rough = 0; // turns in a row that did not settle in time; after two this device solves rivers only
+/** What follows the flop most often with three or more players left, as [street, path, weight], from streets already solved. */
+function onward(pot, want) {
+  const out = [];
+  for (const s of pot.streets) {
+    if (s.cards.length > 4 || s.settled === false || !want.includes(s.cards.length - 1)) continue;
+    for (const x of s.nodes) x.acts.forEach((a, i) => {
+      const w = x.odds * x.mix[i];
+      if (w < 0.03 || a.t === "b" || a.t === "r") return;
+      const e = pot.ending(s.k, [...x.s, i]);
+      if (e && e.who.length > 2 && e.who.filter((q) => e.stacks[q] > 0.005).length > 2) out.push([s.k, [...x.s, i], w]);
+    });
+  }
+  return out;
+}
+/** Solve one more turn or river for practice. False when there are enough, or nothing can be solved here. */
+export async function stockMulti(d, { signal } = {}) {
+  const streets = d.plan.street?.filter((x) => x > 1);
+  if (!streets?.length || typeof Worker !== "function") return false;
+  if (signal && !feeds.has(signal)) {
+    feeds.add(signal);
+    signal.addEventListener("abort", () => (open.length = 0), { once: true }); // a run that is over leaves its spots unanswered
+  }
+  const more = fresh.length ? better() : null;
+  if (more) {
+    now = { ...more, stop: new AbortController() };
+    const quit = () => now?.stop.abort();
+    signal?.addEventListener("abort", quit, { once: true });
+    try {
+      await goOn(more.pot, more.k, { signal: now.stop.signal, lane: "back" });
+    } catch (e) {
+      if (signal?.aborted || !e.stopped) throw e;
+    } finally {
+      signal?.removeEventListener("abort", quit);
+      now = null;
+    }
+    return true;
+  }
+  if (fresh.length >= AHEAD) return false;
+  const pots = POTS.filter((x) => !d.plan.kind || x.kind === d.plan.kind);
+  if (!pots.length) return false;
+  for (let go = 0; go < 6; go++) {
+    // A street just solved is gone on from half the time: its river takes seconds.
+    const pot = Math.random() < 0.5 && fresh.length ? pick(fresh).pot : await openPot(pick(pots).id, { fresh: true });
+    const list = onward(pot, rough > 1 ? [3] : streets);
+    if (!list.length) continue;
+    // Rivers come first while nothing is ready, since a turn takes much longer.
+    const quick = fresh.length ? list : list.filter(([k]) => pot.streets[k].cards.length > 3);
+    const from = quick.length ? quick : list;
+    const [k, path] = from[draw(from.map((x) => x[2]))];
+    const card = pick(deckWithout(pot.streets[k].cards));
+    if (pot.live(k, path, card) !== undefined) continue;
+    const turn = pot.streets[k].cards.length === 3;
+    const n = await solveStreet(pot, k, path, card, { signal, lane: "back", spare: true, ms: turn ? 120000 : 30000 });
+    if (turn) rough = pot.streets[n].settled ? 0 : rough + 1;
+    if (pot.streets[n].settled) fresh.push({ pot, k: n, left: 3 });
+    return true;
+  }
+  return false;
+}
+
+async function deal(d, opt = {}) {
+  const pots = POTS.filter((x) => !d.plan.kind || x.kind === d.plan.kind);
+  const lv = LEVELS[clamp(Math.round(opt.level || 2), 1, 3)];
+  for (let go = 0; go < 24; go++) {
+    if (opt.signal?.aborted) throw new Error("cancelled");
+    const own = fresh.filter((x) => pots.some((y) => y.id === x.pot.id) && places(x.pot, d.plan, x.k).length);
+    const live = own.length && Math.random() < 0.7 ? pick(own) : null;
+    const pot = live?.pot || (await openPot(pick(pots).id));
+    const list = places(pot, d.plan, live?.k);
+    if (!list.length) continue;
+    const { v } = list[draw(list.map((x) => x.w * (opt.pos?.[x.v.name] ?? 1)))];
+    const key = `mw|${pot.id}|${v.key}`;
+    const reach = v.reach[v.p];
+    const top = reach.reduce((a, b) => Math.max(a, b), 0);
+    const hands = [...v.hands].filter(([c, x]) => reach[c] > top * 0.1 && sound(v, x) && (!d.hands || d.hands(c, v)) && !opt.avoid?.has(`${key}:${cardsText(COMBOS[c])}`));
+    // Only hands with an answer: one that is "Uncertain" teaches nothing.
+    const from = hands.filter(([, x]) => gradable(v, x));
+    if (from.length < (go < 12 ? 6 : 1)) continue; // look for a place with more of them first
+    const hard = from.map(([, x]) => hardness(v, x));
+    // `opt.tells` asks by the answer a hand would leave behind (retest.js).
+    const want = ([c, x]) => (opt.tells ? opt.tells({ s: v.street, k: key, n: v.from.title, p: v.name, b: v.board, c: [...COMBOS[c]], x: v.acts, f: x.freq.map((q) => 100 * q), e: x.ev, pot: v.pot, ac: Math.max(...x.ev.map((_, i) => v.margin(x, i))) / v.pot }) : 1);
+    const w = from.map((y, i) => reach[y[0]] * lv[hard[i]] * want(y));
+    if (!sum(w)) continue;
+    // Clear hands are mostly folds and checks. The rarer answers come up more often than in play, or the same button would do every time.
+    const right = from.map(([, x]) => KIND(v.acts[x.ev.indexOf(Math.max(...x.ev))]));
+    const of = {};
+    right.forEach((k, i) => (of[k] = (of[k] || 0) + w[i]));
+    const j = draw(w.map((x, i) => x / Math.sqrt(of[right[i]] || 1)));
+    if (live && --live.left <= 0) fresh.splice(fresh.indexOf(live), 1);
+    const got = decision(v, [...COMBOS[from[j][0]]].reverse(), { drill: d.id, hard: hard[j] });
+    if (live) open.push({ d: got, pot, k: v.k });
+    return got;
+  }
+  throw new Error("No spot came up. Try again.");
+}
+
+/** A decision (model.js) from a place in a stored pot. */
+export function decision(at, cards, extra = {}) {
+  const v = at.priced();
+  const x = v?.at(combo(...cards));
+  if (!x) throw new Error("This hand no longer comes this way in the stored solution.");
+  const key = `mw|${v.from.id}|${v.key}`;
+  const d = {
+    kind: "postflop", key, street: v.street, board: v.board, pot: v.pot, toCall: Math.min(v.toCall, v.stacks[v.p]),
+    title: v.from.title, seats: seatsAt(v), hero: { seat: v.from.seats[v.p], cards }, history: history(v.from, v.k, v.path),
+    acts: v.acts, freq: x.freq, ev: x.ev, limits: x.ev.map((_, i) => v.margin(x, i)), eq: null, sig: `${key}:${cardsText(cards)}`, ...extra,
+  };
+  d.multi = voice(d, v, x);
+  return d;
+}
+/** What the shared screens ask a decision with several players for. */
+export const voice = (d, v, x) => ({ node: v, hand: x, why: (i) => why(d, i), hint: () => hint(d), facts: () => facts(d), panel: () => panel(d), exact: () => exactness(v), flips: () => null, latest: () => latest(d) });
+
+export async function replayMulti(a, how = {}) {
+  const [, id, place] = String(a.k).split("|");
+  if (!(await multiIndex()).some((x) => x.id === id)) throw new Error("The pot of this hand is no longer in the library.");
+  const pot = await openPot(id);
+  const v = pot.place(place) || (String(place).includes("~") ? await placeAt(pot, place, { signal: how.signal, onProgress: how.onProgress, lane: how.background ? "back" : "front" }) : null);
+  if (!v || !v.at(combo(...a.c))) throw new Error("This pot has been solved again since, and this hand no longer comes this way.");
+  const was = a.acts?.map((t) => t.replace("!", ""));
+  if (was && was.join() !== v.acts.map((x) => x.t + (x.to ?? "")).join()) throw new Error("This pot has been solved again since, with other bet sizes.");
+  return decision(v, a.c, { drill: a.d });
+}
+/** The same kind of hand in the same kind of place, on another board when there is one. */
+export async function similarMulti(a, opt = {}) {
+  const was = await replayMulti(a, { background: true, signal: opt.signal });
+  const v = was.multi.node;
+  const kind = kindOf(combo(...a.c), v.board);
+  const s = scene(v);
+  const plan = { street: [v.street], facing: !s.ups ? "check" : s.called ? "crowd" : "bet", kind: v.from.kind };
+  const d = MULTI_DRILLS.find((x) => x.id === a.d);
+  return deal({ id: a.d, plan: s.ups > 1 ? d?.plan || plan : plan, hands: (c, n) => kindOf(c, n.board) === kind }, opt).catch((e) => {
+    if (opt.signal?.aborted) throw e;
+    return was;
+  });
+}
+
+const rounds = new WeakMap(); // the questions asked in a round: its pots
+/**
+ * A question for the proof of a lesson (nextQuestion in lesson-spots.js): a hand whose best kind of action beats every other
+ * kind by more than the solution can be off. `want` lists the kinds of answer, least asked first. The size of a bet is not asked.
+ */
+export async function askMulti(plan, { used, want, rnd }) {
+  const up = (a) => (isAggro(a) ? "up" : a.t);
+  const found = [];
+  // A round keeps to a few pots, so that a phone does not fetch the whole library for eight questions.
+  if (!rounds.has(used)) rounds.set(used, POTS.map((e) => [rnd(), e]).sort((a, b) => a[0] - b[0]).slice(0, 5).map((x) => x[1]));
+  for (const e of rounds.get(used)) {
+    const pot = await openPot(e.id);
+    for (const { v } of places(pot, plan)) for (const [c, x] of v.hands) {
+      if (v.reach[v.p][c] < 0.1 || !sound(v, x) || (plan.kinds && !plan.kinds.includes(kindOf(c, v.board)))) continue;
+      const top = x.ev.indexOf(Math.max(...x.ev));
+      const kind = up(v.acts[top]);
+      const clear = v.acts.every((a, i) => up(a) === kind || x.ev[top] - x.ev[i] > v.margin(x, i));
+      const often = v.acts.reduce((t, a, i) => t + (up(a) === kind ? x.freq[i] : 0), 0);
+      const id = `${pot.id}|${v.key}|${CLASS[c]}`;
+      if (clear && often > 0.85 && !used.has(id)) found.push({ v, c, kind, id, often });
+    }
+  }
+  const kind = want.find((k) => found.some((x) => x.kind === k));
+  if (!kind) return null;
+  const any = (l) => l[Math.floor(rnd() * l.length)];
+  const mine = found.filter((x) => x.kind === kind);
+  const at = any([...new Set(mine.map((x) => x.v))]); // a place first, then a hand, so that big ranges do not crowd out the rest
+  const q = any(mine.filter((x) => x.v === at));
+  const d = decision(q.v, [...COMBOS[q.c]].reverse());
+  const line = d.history.slice(d.history.findLastIndex((t) => /^(Flop|Turn|River) /.test(t)) + 1);
+  const verb = { up: d.toCall ? "raises" : "bets", f: "folds", x: "checks", c: "calls" }[kind];
+  return {
+    d, id: q.id, kind, acts: d.acts, freq: d.freq,
+    say: `${d.title}. ${line.length ? line.join(", ") : `${q.v.name} acts first`}. ${q.v.name} to act${q.v.behind.length ? `, with ${names(d, q.v.behind)} still behind` : ""}.`,
+    answer(i) {
+      const j = judge(d.ev, d.limits, i);
+      const right = up(d.acts[i]) === kind;
+      return { right, why: `With ${read(d.hero.cards, d.board).label} the solver ${verb} ${pct(q.often)} of the time.${right ? "" : ` ${cap(ING[d.acts[i].t])} gives up ${two(j.loss)} bb in a pot of ${bb(d.pot)}, clearly more than this solution can be off.`}` };
+    },
+  };
+}
+
+/* ---------- the drills ---------- */
+
+const make = (id, nm, weight, street, blurb, plan) => ({ id, name: nm, group: "Multiway pots", street, blurb, weight, plan, quick: true, multi: true, make: (opt) => deal({ id, plan }, opt) });
+export const MULTI_DRILLS = [
+  make("mw-bet", "Betting into a crowd", 0.9, 1, "Two or more opponents, no bet yet. Bet or check.", { facing: "check" }),
+  make("mw-face", "Facing a bet, others still in", 0.9, 1, "Somebody bets and you are not the only one left. Fold, call or raise.", { facing: "bet" }),
+  make("mw-limp", "Limped pots", 0.7, 1, "Several players see the flop cheaply. Every kind of decision.", { kind: "limped pot" }),
+  make("mw-late", "Multiway turns and rivers", 1.2, 2, "Still three or more players after the flop. While you play, your device solves new ones.", { street: [2, 3] }),
+].map((d) => ({ ...d, available: POTS.some((x) => (!d.plan.kind || x.kind === d.plan.kind) && (!d.plan.street || x.streets.some(([b]) => d.plan.street.includes(b.length / 2 - 2)))) }));
+
+/* ---------- what is said about an answer ---------- */
+
+const others = (d) => d.multi.node.live.filter((q) => q !== d.multi.node.p);
+const names = (d, qs) => and(qs.map((q) => d.multi.node.from.names[q]));
+/** Equity everybody has on average, as one line. */
+const equities = (v) => `If the rest were dealt out now, ${and(v.live.map((q) => `${v.from.names[q]} would win ${pct(v.eq[q])}`))} of the time.`;
+
+/** Does a call end all betting? On the river, or when at most one player would have chips left, with nobody left to act. */
+const ends = (d) => {
+  const v = d.multi.node;
+  return !v.behind.length && (v.street === 3 || v.live.filter((q) => (q === v.p ? v.stacks[q] - d.toCall : v.stacks[q]) > 0.005).length < 2);
+};
+/**
+ * Where the price alone would give the wrong answer: a call that loses with more equity than it asks for, or earns with less.
+ * {loses, by} in bb, or null. Only gaps the solution can tell, and equities that differ by more than they can be off.
+ */
+function against(d) {
+  const { hand: x } = d.multi;
+  const c = d.acts.findIndex((a) => a.t === "c");
+  if (c < 0 || !(d.toCall > 0) || x.eq === null || ends(d) || Math.abs(d.ev[c]) <= d.limits[c]) return null;
+  const spare = x.eq - price(d).need;
+  return Math.abs(spare) < 0.03 || spare > 0 === d.ev[c] > 0 ? null : { loses: d.ev[c] < 0, by: Math.abs(d.ev[c]) };
+}
+const PLURAL = { strong: "hands of two pair or better", top: "good top pairs and overpairs", pair: "smaller pairs and weaker top pairs", draw: "straight and flush draws", air: "hands with nothing" };
+/** What the range does here by kind of hand: {kind: {bet, fold, call, check}}, only kinds it holds often enough to speak of. */
+function habits(v) {
+  const out = {};
+  for (const [k, e] of Object.entries(byKind(v))) {
+    const of = (t) => e.mix.reduce((n, f, i) => n + (KIND(v.acts[i]) === t ? f : 0), 0);
+    if (e.share >= 0.04) out[k] = { up: of("raise"), fold: of("fold"), call: of("call"), check: of("check") };
+  }
+  return out;
+}
+/**
+ * Rules that hold for this very pot and this kind of hand. Those about the range carry its numbers, so they are never a saying that
+ * this solution contradicts; the others are arithmetic. test/tutor/multi-claims.mjs checks each one.
+ */
+function rules(d) {
+  const { node: v } = d.multi;
+  const kind = kindOf(combo(...d.hero.cards), v.board);
+  const all = v.doubt === null ? {} : habits(v); // no rule is drawn from play that is too rough to grade
+  const mine = all[kind];
+  const n = others(d).length;
+  const weak = kind === "pair" || kind === "air";
+  const { up, fold, call, check } = mine || {};
+  if (d.toCall > 0) {
+    const { win, need } = price(d);
+    if (against(d)?.loses) return [["mw price is least", "While others can still bet, the price is only the least a call needs. A hand that wins just a little more often than that can still lose money."]];
+    return [
+      mine && kind === "strong" && up > all.all.up + 0.1 && ["mw strong raise", `With several players in, strong hands raise more than the rest. Here ${PLURAL.strong} raise ${pct(up)} of the time, all your hands together ${pct(all.all.up)}.`],
+      mine && kind === "strong" && call > 0.5 && ["mw strong call", `A strong hand does not have to raise. Here ${PLURAL.strong} just call ${pct(call)} of the time.`],
+      mine && weak && fold > 0.6 && ["mw weak fold", `A bet into several players is a warning. Here ${PLURAL[kind]} fold ${pct(fold)} of the time.`],
+      all.draw && all.pair && (kind === "draw" || kind === "pair") && all.pair.fold > all.draw.fold + 0.1 && ["mw draws go on", `Draws can go on where smaller pairs and weaker top pairs cannot. Here ${PLURAL.draw} fold ${pct(all.draw.fold)} of the time, ${PLURAL.pair} ${pct(all.pair.fold)}.`],
+      ends(d) && ["mw exact price", `When your call ends the betting, the price is exact. Call when you win at least ${pct(need)} of the time.`],
+      v.behind.length && ["mw behind", "With players left behind you, a call can still be raised. Count them before you count " + (v.street === 3 ? "the hands you beat." : "your outs.")],
+      n > 1 && ["mw beat all", "You have to beat every hand still in, not only the one that bet."],
+      scene(v).called > 0 && ["mw crowd price", `Each call before yours makes your price better. Here you pay ${bb(d.toCall)} bb for a final pot of ${bb(win + d.toCall)} bb.`],
+    ].filter(Boolean);
+  }
+  const free = others(d).every((q) => v.stacks[q] > 0.005); // nobody all-in, so everybody can still fold
+  return [
+    mine && (kind === "strong" || kind === "top") && up > all.all.up + 0.1 && ["mw value", `Into several players, bet your strong hands first. Here ${PLURAL[kind]} bet ${pct(up)} of the time, all your hands together ${pct(all.all.up)}.`],
+    mine && (kind === "strong" || kind === "top") && check > 0.5 && ["mw strong check", `Even good hands often check into several players. Here ${PLURAL[kind]} check ${pct(check)} of the time.`],
+    all.draw && all.air && (kind === "draw" || kind === "air") && all.draw.up > all.air.up + 0.08 && ["mw draw bluffs", `When you bet without a made hand, prefer a draw. Here ${PLURAL.draw} bet ${pct(all.draw.up)} of the time, ${PLURAL.air} ${pct(all.air.up)}.`],
+    mine && weak && check > 0.7 && ["mw weak check", `Into several players, most weak hands just check. Here ${PLURAL[kind]} check ${pct(check)} of the time.`],
+    free && n > 1 && (kind === "draw" || kind === "air") && ["mw all fold", `A bluff needs everybody to fold. If each of ${n} opponents folds 60% of the time, all of them fold together only ${pct(0.6 ** n)} of the time.`],
+    n > 1 && ["mw equal share", `Compare your hand with an equal share of the pot, not with half. Against ${n} opponents that is ${pct(1 / (n + 1))}.`],
+  ].filter(Boolean);
+}
+
+export function why(d, i) {
+  const { node: v, hand: x } = d.multi;
+  const top = mainOf(d.freq);
+  const best = d.ev.indexOf(Math.max(...d.ev));
+  const say = (k) => lower(actLabel(d.acts[k], { pot: d.pot }));
+  const out = [];
+  const j = judge(d.ev, d.limits, i);
+  const next = d.ev.map((e, k) => [e, k]).filter(([, k]) => KIND(d.acts[k]) !== KIND(d.acts[best])).sort((a, b) => b[0] - a[0])[0];
+  // The other side of a choice that cannot be told apart: the answer itself, unless it is the kind that came out ahead.
+  const near = rival(d, i) < 0 ? -1 : KIND(d.acts[i]) === KIND(d.acts[best]) ? rival(d, i)
+    : d.ev.reduce((m, e, k) => (KIND(d.acts[k]) === KIND(d.acts[i]) && d.ev[best] - e <= d.limits[k] && e > d.ev[m] ? k : m), i);
+  if (v.doubt === null) out.push(`Uncertain: with ${NUMBERS[v.many].toLowerCase()} players on the ${STREET[v.street]}, our solution is too rough to say which choice is right. It would ${KIND(d.acts[top]) === "raise" && !(d.toCall > 0) ? "bet" : KIND(d.acts[top])} ${pct(d.acts.reduce((t, a, k) => t + (KIND(a) === KIND(d.acts[top]) ? d.freq[k] : 0), 0))} of the time.`);
+  else if (j.sure) out.push(`${cap(say(best))} is worth ${two(d.ev[best])} bb, ${say(i)} ${two(d.ev[i])}. This solution can tell actions apart from about ${two(j.limit)} bb, so ${v.street === 1 ? "this is very likely a mistake, though not a certain one" : "the gap is real"}.`);
+  // No limit at all: the action hardly came up while solving, so its number may be far off, and "close" would be a wrong word for it.
+  else if (near >= 0 && !(d.limits[near] < 1e3)) out.push(`This solution hardly looked at ${ING[d.acts[near].t]}, so it cannot be judged. Its rough estimate is ${two(d.ev[near])} bb, against ${two(d.ev[best])} for ${ING[d.acts[best].t]}.`);
+  else if (near >= 0) out.push(`Too close to call: ${ING[d.acts[best].t]} is worth ${two(d.ev[best])} bb and ${ING[d.acts[near].t]} ${two(d.ev[near])}. With ${NUMBERS[v.many].toLowerCase()} players on the ${STREET[v.street]}, this solution cannot tell differences under ${two(d.limits[near])} bb.`);
+  else if (next) out.push(`${cap(ING[d.acts[best].t])} is worth ${two(d.ev[best])} bb, ${ING[d.acts[next[1]].t]} ${two(next[0])}.`);
+  const made = read(d.hero.cards, d.board);
+  const need = d.toCall > 0 ? price(d).need : null;
+  const n = others(d).length;
+  const foes = `${n} opponent${n === 1 ? "" : "s"}`;
+  if (x.eq !== null) out.push(`You have ${made.label}. Dealt out against ${names(d, others(d))}${n > 1 ? " together" : ""} it wins about ${pct(x.eq)} of the time${need !== null ? `, and the price alone asks for ${pct(need)}` : `; an equal share would be ${pct(1 / (n + 1))}`}.`);
+  const back = v.behind;
+  if (need !== null && back.length) out.push(`${names(d, back)} can still act behind you, so a call does not close the betting.`);
+  else if (need !== null) out.push(ends(d) ? "Your call ends the betting, so you get exactly the price you see." : "Your call closes this street, but more bets can follow on the next one, so the price is only a guide.");
+  else if (isAggro(d.acts[top]) || isAggro(d.acts[i])) out.push(`A bet goes into ${foes} here. Your whole range bets ${pct(betShare(v))} of the time.`);
+  else out.push(`Your whole range bets ${pct(betShare(v))} of the time here.`);
+  const odd = against(d);
+  if (odd) out.push(odd.loses ? `So a call loses ${two(odd.by)} bb here, although the hand wins more often than the price asks.` : `So a call earns ${two(odd.by)} bb here, although the hand wins less often than the price asks.`);
+  return { lines: out, tip: told(d, "mw", rules(d))[1] };
+}
+
+function hint(d) {
+  const v = d.multi.node;
+  const made = read(d.hero.cards, d.board);
+  const back = v.behind.length;
+  if (d.toCall > 0) return `You have ${made.label}. A call costs ${pct(price(d).need)} of the final pot, and ${back ? `${names(d, v.behind)} may still act behind you` : "nobody acts behind you"}. How often is somebody ahead when one player bets into this many?`;
+  return `You have ${made.label} against ${others(d).length} opponents. If you bet, which worse hands call, and from how many of them do you need a fold?`;
+}
+
+export function facts(d) {
+  const v = d.multi.node;
+  const out = [`${v.name}'s whole range here: ${and(v.acts.map((a, i) => `${lower(actLabel(a, { pot: v.pot }))} ${pct(v.mix[i], v.mix[i] > 0 && v.mix[i] < 0.1 ? 1 : 0)}`))}.`, equities(v)];
+  for (const q of v.live) {
+    const m = makeup(v.reach[q], v.board);
+    out.push(`${v.from.names[q]}'s range: ${and(kindNames(v.street).map(([k, t]) => `${pct(m[k])} ${lower(t)}`))}.`);
+  }
+  if (d.toCall > 0) out.push(`Calling ${bb(d.toCall)} to win ${bb(price(d).win)} needs ${pct(price(d).need)} if no more bets follow. The range folds ${pct(foldShare(v))}.`);
+  const less = d.limits.filter((_, i) => d.ev[i] < Math.max(...d.ev));
+  out.push(exactness(v), v.doubt === null ? "This solution is too rough to say which choice is right for a single hand." : less.length ? `For this hand, a difference under ${two(Math.min(...less))} bb cannot be told from none.` : "For this hand, every choice is worth the same.");
+  return out;
+}
+
+/* ---------- ranges ---------- */
+
+/** Chart cells for one player at a decision: what each hand does when it is their turn, or only how much is left. */
+export function cellsFor(v, q) {
+  const size = new Map();
+  const by = new Map();
+  const dead = new Set(v.board);
+  COMBOS.forEach(([a, b], c) => !dead.has(a) && !dead.has(b) && size.set(CLASS[c], (size.get(CLASS[c]) || 0) + 1));
+  v.reach[q].forEach((w, c) => {
+    if (w <= 0 || COMBOS[c].some((x) => dead.has(x))) return;
+    const e = by.get(CLASS[c]) || { w: 0, k: 0, f: v.acts.map(() => 0) };
+    e.w += w;
+    const x = q === v.p && v.at(c);
+    if (x) (e.k += w), x.freq.forEach((f, i) => (e.f[i] += w * f));
+    by.set(CLASS[c], e);
+  });
+  const top = Math.max(1e-9, ...[...by].map(([k, e]) => e.w / size.get(k)));
+  return (k) => {
+    const e = by.get(k);
+    if (!e || e.w < 0.002) return null;
+    const share = e.w / size.get(k) / top;
+    const f = e.k ? e.f.map((x) => x / e.k) : null;
+    return {
+      weight: Math.min(1, share), fill: f ? mixFill(f, v.acts) : "var(--range)",
+      title: f ? v.acts.map((a, i) => `${actLabel(a, { pot: v.pot })} ${pct(f[i])}`).join(", ") : `${bb(Math.round(e.w * 10) / 10)} combos here`,
+    };
+  };
+}
+/** One player's chart with a line under it that names the hand looked at. */
+export function rangeOf(v, q, { mark } = {}) {
+  const cells = cellsFor(v, q);
+  const say = h("p.mw-cell.num", { "aria-live": "polite" });
+  const tell = (k) => fill(say, k === null || k === undefined ? "\u00a0" : `${className(k)}: ${cells(k)?.title || "not in this range"}`);
+  tell(mark);
+  return h("div.mw-chart", rangeGrid({ cells, picked: mark, onPick: tell, onHover: (k) => tell(k ?? mark), label: `${v.from.names[q]}'s range` }), say);
+}
+export const legend = (v) => h("div.mw-key", v.acts.map((a) => h("span", h("i", { style: { background: actColor(a, v.acts) } }), actLabel(a, { pot: v.pot }))));
+
+/** Under "Range" in practice: everybody's range, one at a time. */
+function panel(d) {
+  const v = d.multi.node;
+  const mine = classOf(...d.hero.cards);
+  const body = h("div");
+  const bar = h("div.seg", { role: "group", "aria-label": "Whose range" }, v.live.map((q) => h("button", { type: "button", "aria-pressed": String(q === v.p), onclick: (e) => {
+    [...bar.children].forEach((b) => b.setAttribute("aria-pressed", String(b === e.currentTarget)));
+    show(q);
+  } }, q === v.p ? `You, ${v.name}` : v.from.names[q])));
+  const show = (q) => fill(body, rangeOf(v, q, { mark: q === v.p ? mine : undefined }), q === v.p ? legend(v) : h("p.soft", `What ${v.from.names[q]} still holds. The fuller a square, the more of that hand is left.`));
+  show(v.p);
+  return h("div.stackv", bar, body, h("p.soft", equities(v)), h("p.soft", exactness(v)));
+}

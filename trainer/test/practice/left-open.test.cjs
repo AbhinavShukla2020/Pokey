@@ -1,0 +1,128 @@
+// NODE_PATH=<playwright>/node_modules URL=http://localhost:PORT/ node left-open.test.cjs   Practice left in the middle of a question, by
+// another tab, the back button or a reload: coming back offers the same question and the run it belongs to.
+const { chromium } = require("playwright");
+const { fake } = require("./fake-library.cjs");
+const url = process.env.URL || "http://localhost:8123/";
+let failed = 0;
+const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.log("FAIL " + what)));
+
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, reducedMotion: "reduce" });
+  await fake(ctx, url);
+  const p = await ctx.newPage();
+  const errs = [];
+  p.on("pageerror", (e) => errs.push(e.stack));
+  const go = (name, o) => p.evaluate(([n, x]) => import("/js/app.js").then((m) => m.go(n, x)), [name, o]);
+  const ready = async () => {
+    await p.waitForSelector(".pr-dock .act, .pr-opts .btn", { timeout: 90000 });
+    await p.waitForTimeout(450);
+  };
+  const seen = () => p.evaluate(() => [document.querySelector(".pr-spot b")?.textContent, document.querySelector(".pr-q")?.textContent, ...[...document.querySelectorAll(".pr-stage .hero .card, .pr-stage .cards.mine .card, .pr-opts .btn, .pr-dock .act")].map((x) => x.getAttribute("aria-label") || x.textContent)].join("|"));
+  const count = () => p.textContent(".pr-stats span").then((t) => t.trim());
+  const answer = async () => {
+    await ready();
+    await p.keyboard.press("1");
+    await p.waitForSelector(".pr-next", { timeout: 60000 });
+    await p.waitForTimeout(450);
+  };
+  const onward = async () => (await p.evaluate(() => (document.querySelector(".pr-on .quiet") || document.querySelector(".pr-next")).click()), await ready());
+  const offer = () => p.waitForSelector(".pr-left, .pr-day", { timeout: 20000 }).then(() => p.waitForTimeout(300)).then(() => p.locator(".pr-left").count());
+  const ways = {
+    reload: async () => (await p.reload(), await p.waitForSelector("#rail")),
+    tab: async () => (await go("learn"), await p.waitForTimeout(400), await go("practice", {})),
+    back: async () => void (await p.goBack()),
+  };
+  await p.goto(url + "#practice");
+  await p.waitForSelector(".pr-day");
+  await p.evaluate(() => import("/js/settings.js").then((m) => (m.setSetting("coach", "ask"), m.setSetting("playOut", false), m.setSetting("setLength", 0))));
+  ok((await offer()) === 0, "nothing is offered when nothing was left");
+
+  const run = async (name, open, how) => {
+    await p.goto(url + "#learn");
+    await p.goto(url + "#practice");
+    await p.waitForSelector(".pr-day");
+    await open();
+    await answer();
+    await onward();
+    const [was, n] = [await seen(), await count()];
+    const sum = () => p.evaluate(() => import("/js/store.js").then((m) => m.all("sessions").flatMap((s) => [...(s.hands || []), ...(s.asks || [])]).length));
+    const kept = await sum();
+    // One answer from before the break becomes a mistake, so that the summary has something to show from that part.
+    if (how === "reload") await p.evaluate(() => import("/js/store.js").then((m) => m.all("sessions").filter((s) => s.hands?.length).forEach((s) => m.put("sessions", s.id, { ...s, hands: s.hands.map((x) => ({ ...x, g: "mistake" })) }))));
+    if (how === "reload") await p.waitForTimeout(300);
+    await ways[how]();
+    const there = await offer();
+    ok(there === 1, `${name}, ${how}: it is offered`);
+    if (!there) return;
+    ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".pr-left .btn").offsetHeight >= 44), "and fits a small phone");
+    if (process.env.SHOT) await p.screenshot({ path: `${process.env.SHOT}/left-${how}.png` });
+    await p.click(".pr-left .btn");
+    await ready();
+    ok((await seen()) === was, `the same question ${was.slice(0, 60)} / ${(await seen()).slice(0, 60)}`);
+    ok((await count()) === n, `and the same count: ${n} / ${await count()}`);
+    await answer();
+    ok((await sum()) === kept + 1, "one more answer is stored, none is lost");
+    await p.evaluate(() => document.querySelector(".pr-end").click());
+    await p.waitForSelector(".pr.over");
+    const s = (await p.textContent(".pr-stage")).replace(/\s+/g, " ");
+    ok(/2 ?spots|of 2/.test(s), `the summary has both answers: ${s.slice(0, 80)}`);
+    if (process.env.SHOT) await p.screenshot({ path: `${process.env.SHOT}/left-sum-${how}.png`, fullPage: true });
+    const old = p.locator(".pr-list button");
+    if (how === "reload") {
+      ok((await old.count()) >= 1, "the mistake from before is listed");
+      await old.last().click();
+      await p.waitForSelector(".pr-dock .told", { timeout: 60000 });
+      ok((await p.locator(".pr-stage .pokertable, .pr-stage .felt").count()) > 0, "and opens again on its table");
+    }
+    await go("practice", {});
+    ok((await offer()) === 0, "a run that is finished is not offered again");
+  };
+  await run("a drill", () => go("practice", { drill: "open" }), "reload");
+  await run("the endless mix", () => p.click(".pr-big"), "back");
+  await run("whole ranges", () => go("practice", { mode: "ranges" }), "tab");
+  await run("a drill after the flop", () => go("practice", { drill: "cbet-ip" }), "reload");
+
+  // Today's session: its own button leads back to the question that was open.
+  await go("practice", { mode: "daily" });
+  await ready();
+  const [was, n] = [await seen(), await count()];
+  await ways.reload();
+  await p.waitForSelector(".pr-day");
+  await p.click(".pr-day .btn.main");
+  await ready();
+  ok((await seen()) === was && (await count()) === n, `today's session goes on with the same question (${n})`);
+  await answer();
+  const day = await p.evaluate(() => import("/js/store.js").then((m) => m.get("meta", "daily")));
+  ok(day.done === 1 && day.todo.length === day.size - 1, `and it counts once: ${day.done} done, ${day.todo.length} of ${day.size} left`);
+
+  // An app that the phone ended comes back to where it was, without a question asked.
+  await go("practice", { drill: "open" });
+  await answer();
+  await onward();
+  const q = await seen();
+  const place = await p.evaluate(() => import("/js/practice.js").then((m) => m.place()));
+  await p.reload();
+  await p.waitForSelector("#rail");
+  await go("practice", place);
+  await ready();
+  ok((await seen()) === q && /1/.test(await count()), "the app comes back to the same question");
+
+  // A whole hand: the decision is there again, and a new hand follows where this one cannot go on.
+  await go("practice", { mode: "hand" });
+  await ready();
+  const h = await seen();
+  await ways.reload();
+  await offer();
+  await p.click(".pr-left .btn");
+  await ready();
+  ok((await seen()) === h, "a full hand is at the same decision");
+  await answer();
+  await p.evaluate(() => document.querySelector(".pr-next").click());
+  await p.waitForSelector(".pr-dock .act, .pr-review", { timeout: 90000 });
+  ok(true, "and goes on");
+  ok(!errs.length, `no errors ${errs.slice(0, 2)}`);
+  await b.close();
+  console.log(failed ? `${failed} failed` : "all passed");
+  process.exit(failed ? 1 : 0);
+})().catch((e) => (console.error(e), process.exit(1)));

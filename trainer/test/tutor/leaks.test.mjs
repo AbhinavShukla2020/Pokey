@@ -46,7 +46,8 @@ test("overfolding is found, measured and named", () => {
 test("a handful of hands makes no claim", () => {
   assert.equal(analyse(run(many(5, () => ({ g: "blunder" })))).leaks.length, 0);
   const r = analyse(run(many(10, () => ({ g: "blunder" }))));
-  assert.match(r.leaks[0].detail, /early sign/);
+  assert.equal(r.leaks.length, 0);
+  assert.match(r.signs[0].detail, /early sign/);
 });
 
 test("the costlier leak comes first", () => {
@@ -67,9 +68,13 @@ test("the costlier leak comes first", () => {
 });
 
 test("wrong sizes with the right idea", () => {
-  const r = analyse(run(many(30, (i) => ({ s: 1, b: parse("Kd8c5h"), acts: ["x", "b2", "b6"], f: [10, 85, 5], a: i % 2 ? 1 : 2, g: i % 2 ? "best" : "mistake", l: i % 2 ? 0 : 0.3 }))));
-  const l = r.leaks.find((x) => x.id === "sizing");
-  assert.match(l.detail, /15 of 30 hands.*mostly too big/);
+  const bet = (i) => ({ s: 1, b: parse("Kd8c5h"), acts: ["x", "b2", "b6"], f: [10, 85, 5], a: i % 2 ? 1 : 2, g: i % 2 ? "best" : "mistake", l: i % 2 ? 0 : 0.3 });
+  const right = () => ({ s: 3, b: parse("Kd8c5h2s7d"), acts: ["x", "b2", "b6"], f: [10, 5, 85], a: 2, g: "best", l: 0 }); // bets that should be big, and are
+  const some = (n, m) => analyse(run(many(m, right), many(n, bet)));
+  assert.equal(some(30, 0).signs[0].id, "sizing-big", "with so few answers it stays an early sign");
+  assert.equal(some(60, 0).signs[0].id, "sizing-big", "and with nothing to compare it with");
+  const l = some(60, 40).leaks.find((x) => x.id === "sizing-big");
+  assert.match(l.detail, /big size for 30 of 60 bets that should be smaller/);
 });
 
 test("being sure and wrong", () => {

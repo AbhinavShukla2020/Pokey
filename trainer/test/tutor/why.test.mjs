@@ -15,7 +15,7 @@ test("a bet on a stored flop: folds, equity when called and who is ahead", async
   const { data, lines } = await reasons(d, 1);
   const foe = pairs(d.view.reach[0], [...d.hero.cards, ...d.board]);
   const mine = best([...d.hero.cards, ...d.board]);
-  const beats = total(foe.filter(([c]) => compare(mine, best([...C.COMBOS[c], ...d.board])) > 0)) / total(foe);
+  const beats = total(foe.map(([c, w]) => [c, (w * (1 + Math.sign(compare(mine, best([...C.COMBOS[c], ...d.board]))))) / 2])) / total(foe); // a tie counts half
   near(data.beats, beats, 1e-3, "ahead now");
   for (const o of data.options) {
     const n = await d.tree.node([...d.steps, o.i]);
@@ -58,7 +58,7 @@ test("a line the charts never reached is left out", async () => {
 
 test("behind when called is not called a value bet", async () => {
   const { lines } = await reasons(await decision("btn-bb4-Kd8c5h|0", "JsJh"), 0);
-  assert.ok(!lines.some((l) => /value bet: it has only/.test(l)) && lines.some((l) => /win the pot now: the hands that fold had \d+% equity/.test(l)), lines.join("\n"));
+  assert.ok(!lines.some((l) => /value bet: it has only/.test(l)) && lines.some((l) => /is (mainly protection: .* had \d+% equity|hard to name: \d+% of what continues)/.test(l)), lines.join("\n"));
 });
 
 test("a bet the solver makes is never called useless", async () => {

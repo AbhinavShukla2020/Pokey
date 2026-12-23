@@ -1,14 +1,17 @@
 // Coaching under an answer: the reason at once, from solver data, then Claude in the same place, then a talk
 // that needs no other screen.
 //
-//   coachPanel(ctx, {score, auto})  -> {el, stop()}   ctx as for the tutor ({kind: "decision", decision, chosen})
+//   coachPanel(ctx, {score, auto, onMatch})  -> {el, stop()}   ctx as for the tutor ({kind: "decision", decision, chosen});
+//                                      onMatch() deals a spot like this one, and brings "Check that I understood"
 //   sessionPanel(all)               -> {el, stop()}   after a run
 //
 // The player's Claude allowance is theirs: nothing is asked for a spot they leave within two seconds, one request
 // at a time, the same answer to the same spot is used again, and a limit silences the coach for a while.
+import { isReason } from "./realise.js";
 import { h, fill } from "./util.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
+import { unit } from "./setup.js";
 import { aiReady } from "./ai.js";
 import { className, classOf, names } from "./cards.js";
 import { GRADES, actLabel } from "./model.js";
@@ -16,6 +19,9 @@ import { flips, rangeEquity } from "./drills.js";
 import { quiz, why } from "./why.js";
 import { remember, review, runFacts } from "./coach-notes.js";
 import { suggestions } from "./tutor-facts.js";
+import { SHORT, opening } from "./tutor-lead.js";
+import { understood } from "./tutor-understood.js";
+import { CHOICES } from "./tutor-more.js";
 import { Chat, bubble, chatFor, liveView, open, remember as hold } from "./tutor.js";
 import { icon } from "./app.js";
 
@@ -44,7 +50,7 @@ const answers = new Map();
 /** The cards keep their suits after the flop, where they matter. */
 export const spotKey = (ctx) => {
   const d = ctx.decision;
-  return `${d.key}|${d.street ? names([...d.board, ...[...d.hero.cards].sort((a, b) => b - a)]) : className(classOf(...d.hero.cards))}|${ctx.chosen}|${settings().stakes}`;
+  return `${d.key}|${d.street ? names([...d.board, ...[...d.hero.cards].sort((a, b) => b - a)]) : className(classOf(...d.hero.cards))}|${ctx.chosen}${ctx.sm ? "|sm" : ""}|${settings().stakes}${settings().money ? "|money" : ""}`;
 };
 const stored = () => {
   const l = store.get("meta", DOC)?.list;
@@ -67,16 +73,8 @@ function keep(k, text, next) {
 
 /* ---------- what is asked ---------- */
 
-const FOLLOW = /\n+[\s*_#-]*(?:follow[\s-]?ups?|next questions?)\b[\s*_]*:?[\s*_]*([\s\S]*)$/i;
 /** Take the line with follow-up questions off an answer: {text, next}. */
-export function split(raw, live) {
-  const m = FOLLOW.exec(raw);
-  if (!m) return { text: live ? raw.replace(/\n+[\s*_#-]*f(o(l(l(o(w)?)?)?)?)?$/i, "") : raw, next: [] };
-  const next = m[1].split(/\||\n/).map((x) => x.replace(/^[\s\-*\d.)]+/, "").replace(/[*_`]/g, "").trim()).filter((x) => x.length > 5 && x.length < 90).slice(0, 3);
-  return { text: raw.slice(0, m.index).trim(), next };
-}
-const ASK = (read, asked) => `[From the app: the player sees this right under the result. Write 60 to 90 words, one or two short paragraphs, no headings or lists. They have already read this, worked out by the app, so build on it instead of repeating it: "${read}"${asked ? ` Before that the app asked "${asked.q}". The player said "${asked.said}"; the answer from the solver is "${asked.right}". Start by reacting to that in half a sentence.` : ""} Explain the one thing that decides this spot, then one idea to reuse that adds to the one above and does not contradict it. End with a last line of exactly this form, with two or three short questions the player could ask next, about this spot: "Follow-ups: question | question | question"]`;
-const SHORT = "[From the app: this chat sits under a practice result. Keep the answer under 90 words unless the player asks for more.]";
+export { followUps as split } from "./tutor-marks.js";
 
 /* ---------- the talk itself ---------- */
 
@@ -93,7 +91,8 @@ function talk(chat, { first, key, wants, chips, onOpen }) {
     onOpen && h("button.btn.quiet.co-open", { type: "button", "aria-label": "Open as a chat", title: "Open as a chat", onclick: onOpen }, icon(WIDER)), input, send);
   const el = h("div.co-talk", log, line, row, form);
   const pictures = new Map(); // drawn once, kept when the talk is drawn again
-  let next = [];
+  const talked = () => chat.turns.some((t) => t.role === "assistant" && t.text !== "[[choices]]"); // by Claude
+  const next = () => [...chat.turns].reverse().find((t) => t.role === "assistant" && t.next)?.next || []; // what fits the last answer
   let live = null;
   let gone = false;
   let off = "";
@@ -102,11 +101,6 @@ function talk(chat, { first, key, wants, chips, onOpen }) {
   let own = chat.turns.some((t) => t.role === "user" && !t.lead); // the player has said something here
   let drawn = "";
 
-  chat.clean = (t, on) => {
-    const s = split(t, on);
-    if (!on && s.next.length) next = s.next;
-    return s.text;
-  };
   const stop = () => chat.stop();
   const grow = () => ((input.style.height = "auto"), (input.style.height = Math.min(input.scrollHeight + 2, 120) + "px"));
   input.addEventListener("input", grow);
@@ -129,9 +123,11 @@ function talk(chat, { first, key, wants, chips, onOpen }) {
     const auto = !own;
     fill(line,
       off ? !pace.told && h("p.soft", off) : e && !chat.live && e.code !== "cancelled" && h("p.soft", { role: "status" }, e.message, auto && resting() ? " The reasons above need no connection." : ""),
-      !off && !chat.live && !coming && (!chat.turns.length || (e && e.retry)) && h("button.btn.small", { type: "button", onclick: () => begin(true) }, chat.turns.length || e ? "Try now" : "Explain more"));
+      !off && !chat.live && !coming && (!talked() || (e && e.retry)) && h("button.btn.small", { type: "button", onclick: () => begin(true) }, e ? "Try now" : "Explain more"));
     if (off) pace.told = true;
-    const list = off || chat.live || !chat.turns.some((t) => t.role === "assistant") ? [] : (next.length ? next : chips()).filter((q) => !chat.turns.some((t) => t.text === q)).slice(0, 3);
+    const fresh = (l) => l.filter((q) => !chat.turns.some((t) => t.text === q));
+    const both = chat.ctx.decision ? fresh([CHOICES]) : []; // needs no Claude
+    const list = chat.live ? [] : off || !talked() ? both : [...fresh(next().length ? next() : chips()).slice(0, 3 - both.length), ...both];
     fill(row, list.map((q) => h("button.chip-btn", { type: "button", onclick: () => ask(q) }, q)));
     row.hidden = !list.length;
     form.hidden = !!off;
@@ -144,28 +140,28 @@ function talk(chat, { first, key, wants, chips, onOpen }) {
     if (e?.off) off = e.message;
     noted(e);
     const t = chat.turns[1];
-    if (key && !e && t?.role === "assistant" && !t.cut && chat.turns.length === 2) keep(key, t.text, next);
+    if (key && !e && t?.role === "assistant" && !t.cut && !t.loose && !t.misread && chat.turns.length === 2) keep(key, t.text, t.next || []);
   };
 
   async function begin(asked) {
     clearTimeout(timer);
     coming = false;
     if (gone || chat.live || off) return;
-    if (asked && chat.turns.length) return void chat.retry();
+    if (asked && chat.error) return void chat.retry();
     const { text, note } = first();
     chat.quiet = true;
-    await chat.send(text, { note, effort: "low", lookups: false, lead: true });
+    await chat.send(text, { note, effort: "high", lookups: false, lead: true });
   }
   function ask(q) {
     const t = q.trim();
-    if (!t || chat.live || off) return;
+    if (!t || chat.live || (off && t !== CHOICES)) return;
+    if (t === CHOICES) return (chat.quiet ||= !chat.turns.length), void chat.send(t); // the app answers this one itself, and Claude may still speak up
     clearTimeout(timer);
     coming = false;
     chat.error = null;
     input.value = "";
     grow();
     own = true;
-    next = [];
     chat.quiet = false;
     hold(chat);
     chat.send(t, { note: SHORT });
@@ -180,9 +176,8 @@ function talk(chat, { first, key, wants, chips, onOpen }) {
   const tick = setInterval(() => live?.update(), 3000);
   const hit = key && !chat.turns.length && recall(key);
   if (hit) {
-    chat.turns.push({ role: "user", text: first().text, lead: true }, { role: "assistant", text: hit.text });
+    chat.turns.push({ role: "user", text: first().text, lead: true }, { role: "assistant", text: hit.text, ...(hit.next.length && { next: hit.next }) });
     chat.quiet = true;
-    next = hit.next;
   }
   coming = !chat.turns.length && wants && !resting();
   draw();
@@ -202,7 +197,6 @@ function talk(chat, { first, key, wants, chips, onOpen }) {
       clearTimeout(check);
       clearInterval(tick);
       unwatch();
-      delete chat.clean;
       if (chat.live) {
         // A half-written explanation nobody asked for is not worth keeping.
         chat.dropped = chat.quiet;
@@ -214,7 +208,7 @@ function talk(chat, { first, key, wants, chips, onOpen }) {
 
 /* ---------- under an answer ---------- */
 
-export function coachPanel(ctx, { score = 100, auto = true } = {}) {
+export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
   const { decision: d, chosen } = ctx;
   const opt = settings();
   const wants = auto && (opt.coach === "all" || (opt.coach === "mistakes" && score < 100));
@@ -228,8 +222,16 @@ export function coachPanel(ctx, { score = 100, auto = true } = {}) {
 
   const say = () => {
     const w = why(d, chosen);
+    const { text } = unit(); // amounts as the table above writes them
+    const lead = w.lead ?? 0; // pots with three or more players give their reasons in order and name none
     // The reason that decides it, what to take away, then the rest for whoever reads on.
-    fill(reasons, h("p.co-lead", w.lines[w.lead]), h("p.co-tip", h("b", "To reuse: "), w.tip), h("div.co-rest", w.lines.filter((_, k) => k !== w.lead).map((t) => h("p", t)), flip));
+    // On a phone the rule should be in view too, so long words are set a little smaller (phone.css).
+    const next = isReason(w.lines[lead + 1]) ? lead + 1 : -1; // it takes back what the figures seem to say, so it stands right under them
+    const size = w.lines[lead].length + (w.lines[next]?.length || 0) + w.tip.length;
+    reasons.classList.toggle("long", size > 230);
+    const more = next > 0 && h("p.co-next", text(w.lines[next]));
+    const late = size > 420; // both would push the rule off a phone, so the rule goes first
+    fill(reasons, h("p.co-lead", text(w.lines[lead])), !late && more, h("p.co-tip", h("b", "Remember: "), text(w.tip)), late && more, h("div.co-rest", w.lines.filter((_, k) => k !== lead && k !== next).map((t) => h("p", text(t))), flip));
   };
   function tell() {
     say();
@@ -241,16 +243,16 @@ export function coachPanel(ctx, { score = 100, auto = true } = {}) {
     };
     part = talk(chat, {
       key: asked ? null : spotKey(ctx), wants, onOpen, chips: () => suggestions(ctx).filter((q) => !/drill/i.test(q)),
-      first: () => ({ text: "Explain this decision to me briefly.", note: ASK([...why(d, chosen).lines, `To reuse: ${why(d, chosen).tip}`].join(" "), asked) }),
+      first: () => opening(ctx, asked),
     });
-    fill(body, asked && h("p.co-react", asked.ok ? h("b.ok", "Yes. ") : h("b.warn", "Not quite. "), asked.after), reasons, part.el);
+    fill(body, asked && h("p.co-react", asked.ok ? h("b.ok", "Yes. ") : h("b.warn", "Not quite. "), unit().text(asked.after)), reasons, onMatch && understood(ctx, { onMatch, chat }), part.el);
   }
-  rangeEquity(d).then(() => !gone && part && say());
-  flips(d).then((t) => t && (flip.textContent = t)).catch(() => {});
+  rangeEquity(d, () => !gone).then(() => !gone && part && say());
+  flips(d).then((t) => t && (flip.textContent = unit().text(t))).catch(() => {});
 
   const q = opt.socratic ? quiz(d) : null;
   if (q) {
-    fill(body, h("div.co-quiz", h("p", h("b", q.q)),
+    fill(body, h("div.co-quiz", h("p", h("b", unit().text(q.q))),
       h("div.co-options", q.options.map((o, k) => h("button.btn", { type: "button", onclick: () => ((asked = { q: q.q, said: o, right: q.options[q.right], ok: k === q.right, after: q.after }), tell()) }, o))),
       h("button.btn.small.quiet", { type: "button", onclick: () => tell() }, "Just tell me")));
   } else tell();
@@ -273,7 +275,7 @@ export function sessionPanel(all, { onDrill, nameOf = (x) => x } = {}) {
   });
   const el = h("div.co.co-run", h("h2", "What to take from it"),
     r.well.length > 0 && h("ul.co-well", r.well.map((t) => h("li", icon("check"), h("span", t)))),
-    p ? h("p.co-tip", h("b", "Work on: "), `${p.text} (${p.n} of ${p.of} spots). ${p.fix}${r.once ? " It was only one hand, so it may be chance." : ""}`) : h("p", "No pattern to fix in this run."),
+    p ? h("p.co-tip", h("b", "Work on: "), `${p.text} (${p.n} of ${p.of} spots). ${p.fix}${r.once ? " It was only one hand, so it may be chance." : p.n < 4 ? " A few hands prove no habit yet." : ""}`) : h("p", "No pattern to fix in this run."),
     p && onDrill && r.drills.length > 0 && h("div.wrap", r.drills.map((id) => h("button.btn.small", { type: "button", onclick: () => onDrill(id) }, `Practise ${String(nameOf(id)).toLowerCase()}`))),
     all.some((e) => e.g.score < 100) && h("div.wrap", h("button.btn.small", { type: "button", onclick: () => import("./tutor-review.js").then((m) => m.openReview(m.fromRun(all), { title: "Your last practice run" })) }, "Talk through the costliest")),
     kept && h("p.soft", h("small", "The tutor will remember this. You can delete it on the Tutor screen.")),

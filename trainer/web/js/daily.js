@@ -51,6 +51,28 @@ export function plan(pr, cards, drills, alike, { random = Math.random, size = SI
   const own = pr.focus && ranked.find(([d]) => d.id === pr.focus);
   if (own && !chosen.includes(own)) chosen.splice(chosen.findIndex((x) => x === (own[0].street ? post : pre).at(-1)), 1, own);
   if (own) own[1] = Math.max(own[1], sum(chosen.filter((x) => x !== own).map(([, w]) => w)) / 3);
+  // Pots with three or more players are a subject of their own, so no day goes without them, except for who plays online only.
+  const many = pr.online ? null : ranked.find(([d]) => d.multi);
+  if (many && !chosen.some(([d]) => d.multi)) {
+    const out = chosen.findLastIndex((x) => x !== own && x[0].street > 0);
+    if (out >= 0) chosen.splice(out, 1, many);
+    many[1] = Math.max(many[1], sum(chosen.filter((x) => x !== many).map(([, w]) => w)) / 5); // two or three spots
+  }
+  // The same goes for rivers, and for what the results point to after the flop even when the week is about something else.
+  // 3-bet pots come up in one drill only, so a sign there gets a spot or two whatever stands before it.
+  const keep = new Set([own, many]);
+  for (const [ok, part] of [...(pr.wanted || []).filter((ids, i) => !i || ids[0] === "3bet-pots").map((ids, i) => [(d) => ids.includes(d.id), i ? 7 : 4]), [(d) => d.street === 3, 5]]) {
+    const has = chosen.find(([d]) => ok(d));
+    const x = has || ranked.find(([d]) => ok(d));
+    if (!x) continue;
+    if (!has) {
+      const out = chosen.findLastIndex((y) => !keep.has(y) && y[0].street > 0);
+      if (out >= 0) chosen.splice(out, 1, x);
+      else chosen.push(x);
+    }
+    x[1] = Math.max(x[1], sum(chosen.filter((y) => y !== x).map(([, w]) => w)) / part);
+    keep.add(x);
+  }
   const total = sum(chosen.map(([, w]) => w)) || 1;
   const fresh = chosen.map(([d]) => ({ t: "drill", id: d.id }));
   const count = new Map(chosen.map(([d]) => [d.id, 1]));
@@ -62,7 +84,7 @@ export function plan(pr, cards, drills, alike, { random = Math.random, size = SI
   const why = chosen.sort((a, b) => (b === own) - (a === own) || b[1] - a[1]).slice(0, 3).map(([d]) => {
     const n = Math.round(pr.drills[d.id]?.n || 0);
     const score = pr.scores?.[d.id];
-    return { id: d.id, ...(n < 5 && { fresh: true }), text: (own?.[0] === d ? "This week's focus. " : "") + (n < 5 || score === undefined ? "Comes up often, and you have hardly played it here." : score < 90 ? `You score ${score} out of 100, and it comes up often.` : "Comes up often in big pots. Keep it sharp.") };
+    return { id: d.id, ...(n < 5 && { fresh: true }), text: (own?.[0] === d ? "This week's focus. " : d === many?.[0] ? "Many live pots have three or more players. " : "") + (n < 5 || score === undefined ? "Comes up often, and you have hardly played it here." : n < 20 ? "Comes up often, and you have played too few here to judge." : score < 90 ? `You score ${score} out of 100, and it comes up often.` : "Comes up often in big pots. Keep it sharp.") };
   });
   return { todo: arrange([...repeats, ...asks, ...fresh.slice(0, Math.max(0, room))], alike, random), why };
 }
@@ -91,6 +113,9 @@ export function oneThing(answers, drills) {
   const all = answers.filter((a) => a.d === drill).length;
   const lost = sum(wrong.filter((a) => a.s > 0).map((a) => a.l || 0));
   const what = k === "size" ? "you picked a size the solver rarely uses" : `you ${DO[k[0]]} where the solver mostly ${DOES[k[1]]}`;
-  const text = `${wrong.length} of ${all} went wrong${n === wrong.length && wrong.length > 1 ? ", every time because" : n > 1 ? `, ${n} of them because` : ":"} ${what}.${lost >= 0.05 ? ` Together that cost ${bb(lost)} bb.` : ""}`;
+  // Several misses, each of another kind: naming one of them as the reason would be made up.
+  const mixed = wrong.length > 1 && n === 1;
+  const cap = what[0].toUpperCase() + what.slice(1);
+  const text = all === 1 ? `${cap}.${lost >= 0.05 ? ` That cost ${bb(lost)} bb.` : ""}` : mixed ? `${wrong.length} of ${all} went wrong, each in a different way.${lost >= 0.05 ? ` Together that cost ${bb(lost)} bb.` : ""}` : `${wrong.length} of ${all} went wrong${n === wrong.length && wrong.length > 1 ? ", every time because" : n > 1 ? `, ${n} of them because` : ":"} ${what}.${lost >= 0.05 ? ` Together that cost ${bb(lost)} bb.` : ""}`;
   return { drill, text, n: all, wrong: wrong.length, street: STREETS[wrong[0].s] };
 }

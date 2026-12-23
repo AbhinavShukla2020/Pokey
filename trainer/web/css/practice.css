@@ -5,28 +5,28 @@
 .pr-big>b{font:700 36px/1.05 var(--body);letter-spacing:-.03em}.pr-big>span:last-child{font-size:17px;line-height:1.35;max-width:30ch}
 .pr-art{position:absolute;inset:0;z-index:-1;container-type:size;background:var(--floor)}.pr-art .tt{--rw:13px;--mk:76px;inset:-16% -7% -95% -34%;border-radius:50%}
 .pr-art .mine{position:absolute;right:15%;top:19%;--w2:clamp(72px,24cqh,88px)}.pr-art .mine .card{--w:clamp(62px,34cqh,88px);transition:transform .2s var(--ease)}.pr-art .mine .card:first-child{rotate:-9deg}.pr-art .mine .card:last-child{rotate:7deg;translate:0 8px}
-.pr-big:hover .mine .card{transform:translateY(-5px)}
-.pr-two{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
-.pr-tile{flex-direction:column;align-items:start;justify-content:space-between;text-align:start;padding:16px;min-height:96px;font-size:17px;line-height:1.2;background:var(--panel);border-color:transparent;border-radius:16px;box-shadow:var(--sh1)}.pr-tile .ico{width:26px;height:26px;color:var(--brand)}.pr-tile:hover{border-color:transparent;box-shadow:var(--sh2)}
-.pr-len{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+@media(hover:hover){.pr-big:hover .mine .card{transform:translateY(-5px)}}
+/* what Endless deals: chosen on the card itself */
+.pr-endless{position:relative;display:grid;min-width:0}.pr-endless .pr-big{padding-bottom:86px}.pr-endless .seg{position:absolute;inset-inline-start:22px;bottom:20px;background:var(--panel);max-width:calc(100% - 44px)}@media(min-width:981px){.pr-endless .pr-big{padding-bottom:70px}}.pr-endless .seg button[aria-pressed=true]{background:var(--key);color:var(--onkey);box-shadow:none}
+.pr-again{display:grid;gap:4px;grid-template-rows:1fr auto auto;justify-items:start;text-align:start;padding:22px 24px;border:0;border-radius:20px;background:var(--panel);box-shadow:var(--sh1);cursor:pointer}@media(hover:hover){.pr-again:hover{box-shadow:var(--sh2)}}.pr-again b{font-size:21px;line-height:1.2;letter-spacing:-.02em}.pr-again span{font-size:16px;line-height:1.35;color:var(--soft)}.pr-again .ico{width:30px;height:30px;color:var(--brand)}
+.pr-len{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+/* more ways to practise: subjects on the left, what there is on the right */
+.pr-start+.morerow{margin-top:12px}
+.pr-more-body{display:grid;grid-template-columns:minmax(210px,280px) minmax(0,1fr);gap:18px 28px;margin-top:22px;align-items:start}.pr-more-body[hidden]{display:none}.pr-more-body>.pr-len{justify-self:end}
+.pr-goals{display:grid;gap:2px}.pr-goals button{min-height:44px;padding:9px 14px;border:0;border-radius:12px;background:none;text-align:start;font-size:16px;line-height:1.25;cursor:pointer}@media(hover:hover){.pr-goals button:hover{background:var(--tint)}}.pr-goals button[aria-pressed=true]{background:color-mix(in srgb,var(--brand) 11%,var(--panel));color:var(--brand);font-weight:700}
+.pr-found{display:grid;gap:12px;min-width:0}.pr-found h3{margin:0;font-size:21px}.pr-found p{margin:0}
+.pr-lines{list-style:none;margin:0;padding:0;background:var(--panel);border-radius:20px;box-shadow:var(--sh1);overflow:hidden}.pr-line{display:flex;align-items:center}.pr-line+.pr-line{border-top:1px solid var(--line)}.pr-line>button:first-child{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;min-height:68px;padding:10px 18px;border:0;background:none;text-align:start;cursor:pointer}@media(hover:hover){.pr-line>button:first-child:hover{background:var(--bg)}}.pr-line>button:focus-visible{outline-offset:-3px;border-radius:20px}
+.pr-line b{display:block;font-size:17px;line-height:1.25;overflow-wrap:anywhere}.pr.over .wrap>.btn{max-width:100%;overflow-wrap:anywhere}.pr-line>button>span:first-child small{display:block;margin-top:2px;font-size:15px;line-height:1.35;color:var(--soft)}.pr-line .ico{width:20px;height:20px;color:var(--edge)}.pr-line .ring{--ring:42px}
 .pr-today{display:flex;align-items:center;gap:12px}.pr-today .ring{--ring:48px}
-.pr-group{display:flex;align-items:baseline;gap:12px;margin-bottom:12px}.pr-group span{font-size:15px}
-.pr-rows{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr))}
-/* a drill: its drawing fills the left end of the row, the score ring sits at the right */
-.pr-row{display:flex;align-items:center;background:var(--panel);border-radius:16px;box-shadow:var(--sh1);transition:transform .12s var(--ease),box-shadow .12s}.pr-row:hover{box-shadow:var(--sh2)}.pr-row:active{transform:scale(.99)}
-.pr-row>button:first-child{flex:1;align-self:stretch;display:grid;grid-template-columns:118px minmax(0,1fr) auto;gap:14px;align-items:center;text-align:start;background:none;border:0;border-radius:16px;padding:0 14px 0 0;min-height:96px;cursor:pointer;overflow:hidden}
-.pr-row>button:focus-visible{outline-offset:-3px}
-.pr-row .motif{width:100%;height:100%;min-height:96px;align-self:stretch}.pr-row>button>span:nth-child(2){padding-block:12px}
-.pr-row b{display:block;font-weight:700;font-size:17px;line-height:1.2}.pr-row small{display:block;color:var(--soft);line-height:1.3;font-size:14px;margin-top:3px}
 .pr-score{display:grid;justify-items:center;min-width:56px}.pr-score small{font-size:13px;white-space:nowrap}.pr-go .ico{display:block;color:var(--soft)}
 .pr-form{margin-bottom:16px;max-width:760px}.pr-field{display:grid;gap:6px;color:var(--ink);justify-items:start}.pr-field>span{font-size:14px;color:var(--soft)}.pr-field .wrap{gap:6px}
 .pr-form .bad:empty{display:none}
 /* the trainer: status line, stage and dock on the left, reading matter on the right */
 .pr{display:grid;grid-template-columns:minmax(0,1fr) var(--side);grid-template-rows:auto auto minmax(0,1fr) auto;height:100dvh}
 .pr-bar{grid-area:1/1;display:flex;align-items:center;gap:6px 12px;min-height:52px;padding:4px 12px 0}
-.pr-name{font:700 18px/1.1 var(--disp)}
-.pr-stats{margin-inline-start:auto;display:flex;gap:16px;font-size:15px;white-space:nowrap;align-items:baseline}.pr-stats b{font:800 20px/1 var(--disp)}.pr-stats small{color:var(--soft)}
-.pr-menu{grid-area:2/1;display:grid;gap:8px;margin:4px 16px 10px;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));column-gap:28px}.pr-menu[hidden]{display:none}
+.pr-name{font:700 18px/1.1 var(--disp);min-width:0;overflow-wrap:anywhere;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.pr-bar>:not(.pr-name){flex:none}.pr-stats{margin-inline-start:auto;display:flex;gap:16px;font-size:15px;white-space:nowrap;align-items:baseline}.pr-stats b{font:800 20px/1 var(--disp)}.pr-stats small{color:var(--soft)}
+.pr-menu{grid-area:2/1;display:grid;gap:8px;margin:4px 16px 10px;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));column-gap:28px}.pr-menu[hidden]{display:none!important}.pr-sheet{display:contents}.pr-sheet-top{display:none}
 .pr-set{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:15px}
 .pr-stage{grid-area:3/1;display:grid;grid-template-rows:auto minmax(0,1fr)}.pr-stage>.load,.pr-stage>.pr-sum{grid-row:1/3}.pr-stage .felt{aspect-ratio:auto;border-radius:0;height:100%}
 .pr-dock{grid-area:4/1;display:grid;gap:8px;padding:14px 20px 20px;background:var(--bg);border-top:1px solid var(--line)}.pr-dock>*{width:100%}
@@ -56,7 +56,7 @@
 .pr-cell{font-size:15px;min-height:1.5em;margin:0}.pr-key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px}.pr-key span{display:flex;gap:6px;align-items:center}.pr-key i{width:12px;height:12px;border-radius:3px}
 .pr-list{border-top:1px solid var(--line)}
 .pr-list button{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;text-align:start;background:none;border:0;border-bottom:1px solid var(--line);padding:9px 2px;cursor:pointer}
-.pr-list button:hover{background:var(--panel)}.pr-list small{display:block;color:var(--soft)}.pr-list button>span:last-child{text-align:end;font-weight:700}.pr-list b{font-weight:700}
+@media(hover:hover){.pr-list button:hover{background:var(--panel)}}.pr-list small{display:block;color:var(--soft)}.pr-list button>span:last-child{text-align:end;font-weight:700}.pr-list b{font-weight:700}
 .pr.over .pr-stage{display:block;padding:14px 24px;overflow-y:auto}.pr.over .pr-bar{padding-inline:24px;min-height:70px}
 .pr-spot:has(b:only-child),.pr.done .pr-spot:has(.num){flex-wrap:wrap}.pr-sum{display:flex;flex-wrap:wrap;gap:16px 40px;margin-bottom:28px}.pr-sum b{display:block;font:800 46px/1 var(--disp)}.pr-sum span{color:var(--soft);font-size:15px}.pr-sum>div:first-child b{font-size:84px}.pr-sum{align-items:end}
 .pr-table>div{display:grid;grid-template-columns:minmax(0,1fr) auto 40px;gap:14px;border-bottom:1px solid var(--line);padding:10px 0}.pr-table b{text-align:end}
@@ -76,14 +76,51 @@
 .pr-fb{gap:10px}}
 @media(max-width:760px){.pr{--navh:calc(var(--nav) + var(--safe));margin:-14px -14px calc(-24px - var(--navh));min-height:100dvh;padding-bottom:var(--navh)}
 .pr-dock{bottom:var(--navh)}
-.pr-start{grid-template-columns:minmax(0,1fr)}.pr-big{min-height:186px;padding:18px}.pr-big>b{font-size:34px}.pr-big>span:last-child{font-size:16px}.pr-art .tt{inset:-22% -12% -60% -34%}.pr-art .mine{right:9%;top:15%}
-.pr-tile{min-height:88px;padding:14px;font-size:16px}
-.pr-rows{gap:10px}.pr-row>button:first-child{grid-template-columns:104px minmax(0,1fr) auto;gap:12px;padding:0 10px 0 0}.pr-row .ring{--ring:46px}.pr-score{min-width:50px}.pr-group{justify-content:space-between}
+.pr-start{grid-template-columns:minmax(0,1fr)}.pr-big{min-height:186px;padding:18px}.pr-endless .pr-big{padding-bottom:78px}.pr-endless .pr-big>span:last-child{max-width:calc(100% - 152px)}.pr-endless .pr-art .mine{top:9%}.pr-endless .seg{inset-inline-start:16px;bottom:16px}.pr-big>b{font-size:34px}.pr-big>span:last-child{font-size:16px}.pr-art .tt{inset:-22% -12% -60% -34%}.pr-art .mine{right:9%;top:15%}
+.pr-again{grid-template:auto auto/auto minmax(0,1fr);gap:1px 14px;padding:14px 18px;align-items:center;align-content:center}.pr-again .ico{grid-row:1/3;margin:0;width:26px;height:26px}.pr-again b{font-size:18px}.pr-again span{font-size:15px}
+.pr-more-body{grid-template-columns:minmax(0,1fr);gap:16px}.pr-goals{display:flex;flex-wrap:wrap;gap:8px}.pr-goals button{border-radius:99px;padding:8px 14px;font-size:15px;background:var(--panel);box-shadow:var(--sh1)}.pr-line>button:first-child{padding-inline:16px}.pr-more-body>.pr-len{order:5;justify-self:start}
 .pr-bar{min-height:46px;padding:0 4px;gap:4px}.pr-bar .btn{padding-inline:10px}.pr-name{font-size:16px}.pr-stats{gap:10px;font-size:14px}.pr-stats b{font-size:18px}.pr kbd{display:none}
 .pr-spot{display:block;height:50px;padding:0 14px;text-align:center}.pr-spot b,.pr-spot span{display:block;overflow:hidden;text-overflow:ellipsis}.pr-spot b{font-size:20px;line-height:1.2}.pr-spot span{font-size:15px;line-height:1.35}
 .pr-side{padding:12px 14px}.pr-grade{gap:0 10px}.pr-grade h3{font-size:27px}.pr-grade .num{font-size:15px}.pr-mark{width:42px;height:42px}.pr-better{font-size:16px}
 .pr-dock .btn{min-height:56px}.pr-dock .act{min-height:84px}.pr-dock:has(.told){padding-top:16px;gap:12px}
 .pr .acts{grid-template-columns:repeat(auto-fit,minmax(74px,1fr));gap:6px}.pr .act{font-size:18px;padding:6px 4px;text-wrap:balance}
-.pr.over{padding-top:8px}.pr.over .pr-stage{padding:8px 14px}.pr-sum{gap:14px 26px}.pr-sum>div:first-child b{font-size:64px}.pr-sum b{font-size:34px}}
+.pr.over{padding-top:8px}.pr.over .pr-stage{padding:8px 14px}.pr.over .pr-bar{padding-inline:14px}.pr-sum{gap:14px 26px}.pr-sum>div:first-child b{font-size:64px}.pr-sum b{font-size:34px}}
 @media(max-width:760px) and (max-height:700px){.pr-fb{gap:5px}.pr-grade h3{font-size:23px}.pr-mark{width:36px;height:36px}.pr-dock{gap:7px;padding-block:8px}.pr-dock:has(.told){padding-top:15px;gap:9px}.pr-dock .btn{min-height:50px}.pr-dock .act{min-height:66px}.tell{min-height:62px}.tell b{font-size:22px}.pr-wait:has(.pr-streets) .bignums{display:none}.pr-side{padding-block:8px}}
 @media(max-width:400px){.pr-stats .pr-lost,.pr-stats small{display:none}.pr-stats{gap:8px}}
+/* Text at 200%, or a phone on its side: an answer needs the height, so the buttons scroll with it instead of covering it */
+@media(max-width:980px) and (max-height:500px){.pr-dock:has(.told){position:static}}
+.pr-seatrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 20px;margin:20px 0 14px}.pr-seatrow[hidden]{display:none}.pr-seatrow>span{display:grid;gap:2px}.pr-seatrow small{color:var(--soft)}
+/* while a spot is worked out: the table it will be on, with the cards face down */
+.pr-coming.load{position:relative;padding:0;overflow:hidden}.pr-coming>.felt{position:absolute;inset:0;width:100%;height:100%!important;aspect-ratio:auto}
+.pr-say{position:absolute;inset:auto 12px 34%;z-index:3;display:grid;justify-items:center;gap:10px;width:fit-content;max-width:min(420px,calc(100% - 24px));margin-inline:auto;padding:12px 16px;border-radius:14px;background:var(--panel);box-shadow:var(--sh1);color:var(--ink)}
+.pr-coming .board .back{opacity:.75}
+@media(prefers-reduced-motion:no-preference){.pr-coming .board .back{animation:coming 1.5s ease-in-out infinite}.pr-coming .deal:nth-child(2) .back{animation-delay:.15s}.pr-coming .deal:nth-child(3) .back{animation-delay:.3s}@keyframes coming{50%{opacity:.35}}}
+@media(max-height:480px){.pr-say{inset:8px 12px auto;padding:8px 14px;gap:7px}}
+/* a hand played out before the question: the words and buttons keep their places, hidden, so nothing jumps when it ends */
+.pr.playing>.pr-side>*,.pr.playing>.pr-dock>.acts{visibility:hidden}.pr.playing>.pr-stage{cursor:pointer}
+@media(min-width:981px),(max-height:500px){.pr.pr.playing>.pr-dock{position:relative}}
+.pr-over{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 18px;z-index:2}.pr-over p{margin:0;font-weight:700;font-size:18px}.pr-over .btn{flex:none}
+.plate:has(.pr-did){position:relative}.seat:is(.out,.hero) .pr-did{display:none}
+.pr-did{position:absolute;left:50%;bottom:calc(100% - 4px);translate:-50% 0;font-size:13px;font-weight:700;line-height:1;background:var(--ink);color:var(--bg);border-radius:6px;padding:4px 8px;z-index:3;white-space:nowrap}
+@media(prefers-reduced-motion:no-preference){.pr-did{animation:land .16s var(--ease) both}}
+/* which spots are dealt: the question and its two answers on one line, what the answer means below */
+.pr-which small{text-wrap:pretty}
+@media(max-width:760px){.pr-seatrow.pr-which{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;margin:14px 0 12px}.pr-which>span{display:contents}.pr-which b{font-size:17px}.pr-which small{grid-area:2/1/auto/-1}.pr-which .seg button{padding-inline:12px}}
+
+/* a hand being played out: its story fills in beside the table, and Skip is a button where the answers will be */
+.pr.playing>.pr-side>*{visibility:hidden}.pr.playing .pr-how{visibility:visible}.pr.playing .later{visibility:hidden}.pr.playing .pr-how .pr-streets li li:has(+.later)::after{content:none}
+.pr-over{padding-block:0}.pr-over>i{position:absolute;inset:0 0 auto;height:3px;background:var(--brand);transform-origin:left;transform:scaleX(0)}
+.pr-over p{font-size:21px;line-height:1.2;letter-spacing:-.01em}.pr-over .btn{min-width:112px;font-size:17px}
+@media(prefers-reduced-motion:no-preference){.pr-over>i{animation:pr-way var(--all) linear both}@keyframes pr-way{to{transform:none}}.pr.playing .pr-how li{transition:opacity .2s}.pr.playing .later{opacity:0}}
+/* the tile that was chosen carries the verdict */
+.told.g-ok{--mine:var(--ok)}.told.g-warn{--mine:var(--warn)}.told.g-bad{--mine:var(--bad)}
+.told .tell.mine{box-shadow:0 0 0 2.5px var(--mine,var(--ink))}.told .tell.mine em{background:var(--mine,var(--ink))}
+.pr-whys li+li{text-wrap:pretty}
+/* a seat that has just acted is called .acts too, but it is no row of buttons */
+.pr .seat.acts{grid-template-columns:none;gap:0}
+/* on a phone the rule keeps its label on the same line, so that all of it stands above Next */
+@media(max-width:760px){.pr .co-tip>b{display:inline;font:inherit;opacity:.8}}
+/* custom drills under Most reliable: a card in the middle of the page; one calm line with its link at the end */
+.pr-rougher{background:var(--panel);border-radius:18px;box-shadow:var(--sh1);width:min(480px,100%);margin:clamp(24px,16dvh,160px) auto 0;padding:32px 24px}.pr-rougher .wrap{justify-content:center;margin-top:8px}
+.pr-part{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;column-gap:12px;margin:0}.pr-part .btn.small.quiet{padding-inline:0;margin:0}
+@media(max-width:760px){.pr-part{font-size:14px;column-gap:8px}.pr-rougher .btn{flex:1 1 auto}}

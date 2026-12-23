@@ -1,0 +1,58 @@
+// What the app says about pots with three and more players has to be true: stored pots and one river solved here, sentence by
+// sentence, by the rules of multi-claims.mjs. A sentence without a rule there fails too.
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import { stop } from "./app.mjs";
+import { dice, everyRule, priceTrap, sample, show, truth, verdicts } from "./multi-claims.mjs";
+after(stop);
+
+test("no sentence about a multiway pot is false or unknown", async () => {
+  const rnd = dice(8);
+  const bad = new Set();
+  const kinds = new Set();
+  let [n, own, rules] = [0, 0, 0];
+  for await (const d of sample({ per: 14, seed: 3, live: 1 })) {
+    const t = truth(d, rnd);
+    n++, (own += d.key.includes("~"));
+    const all = await everyRule(d, t);
+    rules += all.length;
+    for (const x of [...verdicts(d, t), ...all]) kinds.add(x.kind), !x.ok && bad.add(`${x.kind}: ${x.text}\n${show(d)}`);
+  }
+  assert.deepEqual([...bad], []);
+  assert.ok(n > 80 && own > 5, `${n} decisions, ${own} solved here`);
+  assert.ok(rules > 1.8 * n, `${rules} rules to choose from for ${n} decisions`);
+  for (const k of ["a real gap", "too close", "equity against all", "exact price", "price as a guide", "rule: weak hands fold"]) assert.ok(kinds.has(k), k);
+});
+
+test("with bets to come, more equity than the price is never given as a reason to call where calling loses", async () => {
+  const { load } = await import("./app.mjs");
+  const { why } = await load("why.js");
+  const drill = (await load("drills.js")).drill("mw-face");
+  const rnd = dice(5);
+  let [open, traps] = [0, 0];
+  // Such hands are rare among those that are graded, so go on until one has come up.
+  for (let n = 0; n < 250 || (!traps && n < 3000); n++) {
+    const d = await drill.make({ level: 3 });
+    const t = truth(d, rnd);
+    const w = why(d, 0);
+    const all = [...w.lines, w.tip].join(" ");
+    if (!t.over) open++, assert.doesNotMatch(all, /exact|ends the betting|win at least/, show(d));
+    if (priceTrap(d, t)) traps++, assert.match(all, /So a call loses .* although the hand wins more often than the price asks/, show(d));
+  }
+  assert.ok(open > 100 && traps > 0, `${traps} of ${open}`);
+});
+
+test("an action the solution hardly looked at is not called close", async () => {
+  const { load } = await import("./app.mjs");
+  const { why } = await load("multiway.js");
+  let n = 0;
+  for await (const d of sample({ per: 4, seed: 5, live: 0 })) {
+    const i = d.acts.findIndex((a, k) => a.t === "r" && !a.allin && d.ev[k] < Math.max(...d.ev) - 0.5);
+    if (i < 0 || d.multi.node.doubt === null) continue;
+    const said = why({ ...d, limits: d.limits.map((l, k) => (d.acts[k].t === "r" ? Infinity : l)) }, i).lines.join(" ");
+    assert.doesNotMatch(said, /Too close to call/);
+    assert.match(said, /^This solution hardly looked at raising, so it cannot be judged\. Its rough estimate is \S+ bb, against \S+ for \w+\./);
+    n++;
+  }
+  assert.ok(n > 0);
+});

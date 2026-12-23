@@ -5,12 +5,14 @@
 //   quizChips(chat)       the buttons under the chat while a quiz runs, or null
 //   quizCard(args, ctx, env)   draws the marker (tutor-show.js)
 //   startQuiz(topicId)    a new chat with a first question
+import { firstLines } from "./realise.js";
 import { h, fill, sum, uid } from "./util.js";
+import { counts } from "./model.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { TOPICS, topic, topicOf, topicOfSpot } from "./tutor-topics.js";
 import { noteMastered, noteStruggle } from "./tutor-memory.js";
-import { answered, exactWords, gradeOf, pack, saying, sound, spotCard, spotSay } from "./tutor-spotcard.js";
+import { answered, exactWords, gradeOf, pack, restWords, roughLine, saying, sound, spotCard, spotSay } from "./tutor-spotcard.js";
 
 /* ---------- what was asked ---------- */
 
@@ -25,7 +27,9 @@ const mark = (id) => `[[quiz topic="${id}"]]`;
 
 /** Every quiz question of a chat, oldest first: {q, a, level, right} */
 export const rounds = (chat) => (chat?.turns || []).flatMap((t) => (t.role === "assistant" ? Object.entries(t.shown || {}).filter(([k]) => /^quiz\b/.test(k)).map(([, x]) => x) : [])).filter((x) => sound(x?.q))
-  .map((x) => ({ ...x, right: Number.isInteger(x.a) && x.q.acts[x.a] ? gradeOf(x.q, x.a).score === 100 : null }));
+  .map((x) => ({ ...x, right: Number.isInteger(x.a) && x.q.acts[x.a] ? right(gradeOf(x.q, x.a)) : null }));
+/** Right or wrong; nothing where the solver's own answer is in doubt. */
+const right = (g) => (counts(g) ? g.score === 100 : null);
 const lastTopic = (chat) => {
   for (const t of [...(chat?.turns || [])].reverse()) {
     const m = t.role === "assistant" && /\[\[quiz topic="?([a-z0-9-]+)"?/.exec(t.text);
@@ -55,14 +59,19 @@ export function quizAsk(text, chat) {
   else if (THIS.test(about)) id = topicFor(chat);
   else id = topicOf(about)?.id || null;
   if (!id) return null; // Claude can say what there is to be quizzed on
-  const note = /multi-?\s?way|(three|four|several|many|more) (players|opponents)/i.test(about) ? "Pots with three or more players after the flop have no exact solution, so nobody can grade them for you. These questions are about limped pots before the flop, where most multiway pots start.\n\n" : "";
+  const note = /multi-?\s?way|(three|four|several|many|more) (players|opponents)/i.test(about) ? "These come from a small set of multiway pots solved beforehand. With three or more players no solution is perfect, so only clearly worse choices are marked wrong.\n\n" : "";
   return { text: note + mark(id) };
 }
 const topicFor = (chat) => (chat?.ctx?.decision ? topicOfSpot(chat.ctx.decision) : chat?.attempt ? topicOfSpot(chat.attempt) : topicOf(chat?.title))?.id || lastTopic(chat) || "mix";
 
 export function quizChips(chat) {
   if (!running(chat) || !rounds(chat).length) return null;
-  return rounds(chat).at(-1).right === null ? ["End the quiz"] : ["Next question", "End the quiz"];
+  return !Number.isInteger(rounds(chat).at(-1).a) ? ["End the quiz"] : ["Next question", "End the quiz"];
+}
+/** The question answered last: {decision (while the page is open), chosen, name, record}. */
+export function quizSpot(chat) {
+  const x = running(chat) && rounds(chat).at(-1);
+  return x && Number.isInteger(x.a) ? { decision: live.get(x.q.t) || null, chosen: x.a, name: "the quiz question", record: answered(x.q, x.a, x.q.t) } : null;
 }
 export const scoreWords = (l) => {
   const ok = l.filter((x) => x.right).length;
@@ -86,7 +95,6 @@ export function nextLevel(l, past = []) {
   if (!done.at(-1).right) return Math.max(1, at - 1);
   return Math.min(3, at + (done.length > 1 && done.at(-2).right && (done.at(-2).level || 1) === at ? 1 : 0));
 }
-const HOW = { 1: "easier", 2: "medium", 3: "close decision" };
 
 /* ---------- dealing ---------- */
 
@@ -97,7 +105,7 @@ const hold = (id, d) => {
 };
 let ahead = null; // {key, job, abort}: the next question, made while the player reads
 
-async function make(id, l, signal) {
+export async function make(id, l, signal) {
   const m = await import("./drills.js");
   const done = l.filter((x) => x.right !== null);
   const before = done.at(-1);
@@ -110,6 +118,8 @@ async function make(id, l, signal) {
   const { flatten } = await import("./leaks.js");
   const t = topic(id);
   let from = (t ? t.drills : []).map((x) => m.drill(x)).filter((x) => x && x.available !== false);
+  // Spots the solver is sure of come first. An idea that has none is still asked when the player wants it.
+  if (from.some((x) => m.DRILLS.includes(x))) from = from.filter((x) => m.DRILLS.includes(x));
   const all = flatten(store.all("sessions"));
   if (!from.length) {
     const { analyse } = await import("./leaks.js");
@@ -140,11 +150,11 @@ function prepare(id, l) {
 
 /* ---------- keeping the score ---------- */
 
-/** The answer joins the player's other results: one session document per quiz, and the review list for a miss. */
-async function keep(chat, a, topicId) {
-  const id = (chat.quizRun ??= uid());
-  const was = store.get("sessions", id);
-  store.put("sessions", id, { start: was?.start || Date.now(), drill: a.d, mode: "quiz", topic: topicId, hands: [...(was?.hands || []), a].slice(-100) });
+/** The answer joins the player's other results: one session document per quiz (or per 100 answers of it), and the review list for a miss. */
+export async function keep(chat, a, topicId) {
+  let was = store.get("sessions", (chat.quizRun ??= uid()));
+  if (was?.hands?.length >= 100) (chat.quizRun = uid()), (was = null); // a full document stays as it is and the next one begins
+  store.put("sessions", chat.quizRun, { start: was?.start || Date.now(), drill: a.d, mode: "quiz", topic: topicId, hands: [...(was?.hands || []), a] });
   const { GRADES } = await import("./model.js");
   if (GRADES[a.g].score >= 60) return;
   const { cardId } = await import("./drills.js");
@@ -170,7 +180,7 @@ export async function quizCard(a, ctx, env) {
     const k = l.findIndex((x) => x.q.t === at().q?.t);
     return (k < 0 ? l.length : k) + 1;
   };
-  const title = () => `Question ${number()}: ${name}${at().level ? `, ${HOW[at().level]}` : ""}`;
+  const title = () => `Question ${number()}: ${name}`; // no level here: "close decision" would give the answer away, and it is only what the dealer aimed for
 
   const finish = (lines, tip) => {
     const { q, a: i } = at();
@@ -179,7 +189,7 @@ export async function quizCard(a, ctx, env) {
     const done = l.filter((x) => x.right !== null);
     fill(box, spotCard(q, {
       title: title(), chosen: i,
-      more: [lines?.length > 0 && h("div.tm-why", lines.map((t) => h("p", t)), tip && h("p", h("b", "To reuse: "), tip)), h("p.tm-exact", exactWords(q))],
+      rough: roughLine(q), more: [lines?.length > 0 && h("div.tm-why", lines.map((t) => h("p", t)), tip && h("p", h("b", "Remember: "), tip)), restWords(q)],
       foot: h("div.tm-foot", h("span.num", scoreWords(done)), isLast && h("button.btn.small.main", { type: "button", onclick: () => chat.live || chat.send("Next question") }, "Next question")),
     }));
   };
@@ -191,7 +201,7 @@ export async function quizCard(a, ctx, env) {
     finish();
     const d0 = live.get(q.t);
     if (!d0?.rough) keep(chat, answered(q, i), id).catch((e) => console.warn("quiz", e));
-    if (topic(id)) {
+    if (topic(id) && counts(g)) {
       if (g.score < 60) noteStruggle(id);
       else if (rounds(chat).slice(-3).filter((x) => x.right).length === 3) noteMastered(id);
     }
@@ -206,8 +216,8 @@ export async function quizCard(a, ctx, env) {
     if (d) {
       await dr.rangeEquity(d);
       ({ lines, tip } = why(d, i));
-      env.note({ lines: lines.slice(0, 3), tip });
-      finish(lines.slice(0, 3), tip);
+      env.note({ lines: firstLines(lines), tip });
+      finish(firstLines(lines), tip);
     }
     if (speaks(g.score)) react(chat, q, i, d, name, lines, tip);
   };
@@ -246,8 +256,8 @@ async function react(chat, q, i, d, name, lines, tip) {
   const facts = d ? decisionFacts(d, i, slow) : [spotSay(q, i) + "."];
   if (chat.live || rounds(chat).at(-1)?.q.t !== q.t) return;
   await chat.send(saying(q, i), {
-    effort: "low", lookups: false, app: true,
-    note: `[From the app: that is the player's answer to the quiz question on ${name} on screen. The solver has graded it and only the solver decides what is right, so never argue with the grade. These facts are about the quiz question, not about any other hand in this chat:\n${facts.map((f) => "- " + f).join("\n")}\nThe player already reads this under the question, so build on it: "${[...lines, tip].filter(Boolean).join(" ").slice(0, 700)}". Answer in 40 to 70 words, no headings or lists: whether it was right, the one thing that decides it, one idea to reuse. Do not ask a new question; the app deals the next one when the player wants it.]`,
+    effort: "high", lookups: false, app: true,
+    note: `[From the app: that is the player's answer to the quiz question on ${name} on screen. The solver has graded it and only the solver decides what is right, so never argue with the grade. These facts are about the quiz question, not about any other hand in this chat:\n${facts.map((f) => "- " + f).join("\n")}\nThe player already reads this under the question, so build on it: "${[...lines, tip].filter(Boolean).join(" ").slice(0, 700)}". Answer in 40 to 70 words, no headings or lists: whether it was right, the one thing that decides it, one idea to reuse. Do not ask a new question; the app deals the next one when the player wants it. No line with follow-ups.]`,
   });
   noted(chat.error);
 }

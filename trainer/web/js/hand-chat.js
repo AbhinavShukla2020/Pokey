@@ -9,6 +9,7 @@ import { HandSolve, brief, handFacts, unsure, verdict } from "./hand-solve.js";
 import { handStrip, overview } from "./hand-strip.js";
 import { openBuilder } from "./hand-builder.js";
 import { Chat, remember } from "./tutor.js";
+import { PLAYED } from "./tutor-played.js";
 import { toolsFor } from "./tutor-facts.js";
 
 const MOST = 4; // versions of one hand
@@ -22,6 +23,7 @@ export class HandChat extends Chat {
     this.versions = [];
     this.view = 0;
     this.placeholder = "Ask about this hand";
+    this.table = hand.n; // lines and charts in this talk are about the table of the hand
     this.push(hand, "");
     for (const v of Array.isArray(saved?.variants) ? saved.variants.slice(0, MOST - 1) : []) if (v?.hand && !problem(v.hand)) this.push(v.hand, String(v.label || "").slice(0, 200));
   }
@@ -111,6 +113,7 @@ export class HandChat extends Chat {
     this.versions.forEach((v) => v.solve.stop());
     this.versions = [];
     this.view = 0;
+    this.since = this.turns.length; // a walk through the old story ends here
     this.working = null;
     this.moved = false;
     this.push(hand, "");
@@ -148,7 +151,8 @@ export class HandChat extends Chat {
     if (x) out.push(x.state !== "done" ? "How should I think about this decision?" : mark && mark.tone && mark.tone !== "ok" ? "What did I miss here?" : "Why is this right?");
     if (this.versions.length > 1) out.push("What changed between the versions?");
     if (x?.street) out.push(x.step.toCall > 0 ? "What if the bet was half the size?" : "What if I bet bigger?");
-    out.push("Go through the whole hand with me", x?.street && x.street < 3 ? "Which cards change my plan?" : "What does my opponent have here?", "What should I take from this hand?", "Make me a drill for spots like this");
+    out.unshift(PLAYED);
+    out.push( x?.street && x.street < 3 ? "Which cards change my plan?" : "What does my opponent have here?", "What should I take from this hand?", "Make me a drill for spots like this");
     return out;
   }
   tools() {
@@ -222,6 +226,7 @@ export class HandChat extends Chat {
   }
   /** A hand is worth keeping even before the first question. */
   save() {
+    if (this.gone) return;
     if (this.turns.some((t) => t.role === "assistant")) return super.save();
     if (this.versions[0].solve.over) store.put("chats", this.id, { title: this.title, facts: [], turns: this.turns, ...this.extra() });
   }

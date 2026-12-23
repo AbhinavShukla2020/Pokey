@@ -59,6 +59,14 @@ export function checkRequest(body) {
   return { messages: messages.map(({ role, content }) => ({ role, content })), tools: list, effort };
 }
 
+/** The app sends its standing instructions as a text block of their own in front. They are the same in every chat, so the
+ *  cache may keep them apart from the hand: the next hand then pays in full only for what is new. */
+export function marked(messages) {
+  const [m, ...rest] = messages;
+  if (!Array.isArray(m.content) || m.content.length < 2 || m.content[0].type !== "text") return messages;
+  return [{ ...m, content: [{ ...m.content[0], cache_control: { type: "ephemeral" } }, ...m.content.slice(1)] }, ...rest];
+}
+
 /** Content that is safe to show, act on and send back next round. */
 export function usable(content, stop) {
   let out = content;
@@ -105,10 +113,15 @@ export function tutor(db, cfg, client) {
     const day = today();
     const used = db.q("SELECT requests, tokens FROM usage WHERE user = ? AND day = ?").get(user, day) || { requests: 0, tokens: 0 };
     if (used.requests >= cfg.dailyRequests || used.tokens >= cfg.dailyTokens) throw new TutorError(429, "rate_limited", "You have reached today's limit for the tutor. It starts again at midnight UTC.");
+    // Counted apart from the accounts, so that deleting one does not give its share back.
+    const all = db.q("SELECT tokens FROM spent WHERE day = ?").get(day)?.tokens || 0;
+    if (all >= cfg.dailyTotal) throw new TutorError(429, "rate_limited", "The tutor has reached this server's limit for today. It starts again at midnight UTC.");
     if ((busy.get(user) || 0) >= cfg.concurrent) throw new TutorError(429, "rate_limited", "Wait for the other answer to finish first.");
-    const count = (requests, tokens) =>
+    const count = (requests, tokens) => {
+      if (tokens) db.q("INSERT INTO spent (day, tokens) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET tokens = tokens + excluded.tokens").run(day, tokens);
       db.q(`INSERT INTO usage (user, day, requests, tokens) SELECT id, ?, ?, ? FROM users WHERE id = ?
             ON CONFLICT (user, day) DO UPDATE SET requests = requests + excluded.requests, tokens = tokens + excluded.tokens`).run(day, requests, tokens, user);
+    };
     count(1, 0);
     busy.set(user, (busy.get(user) || 0) + 1);
 
@@ -135,7 +148,7 @@ export function tutor(db, cfg, client) {
         thinking: { type: "adaptive" },
         output_config: { effort: ask.effort },
         system: SYSTEM,
-        messages: ask.messages,
+        messages: marked(ask.messages),
         ...(ask.tools.length && { tools: ask.tools }),
         cache_control: { type: "ephemeral" },
         // If a safety check declines a harmless question, another Claude model answers in the same call.

@@ -48,19 +48,53 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(await p.waitForFunction(() => /BB vs BTN open/.test(document.querySelector(".wk-main h2")?.textContent)).then(() => true), at("a waiting seat is folded to"));
     await tap('.grid13 [data-k="116"]');
     ok(/BB with/.test(await text(".wk-say h3")), at("a hand's own numbers stand on the tiles"));
+    const tilesSeen = () => p.evaluate(() => { const t = document.querySelector(".tiles").getBoundingClientRect(), nav = document.querySelector("#rail").getBoundingClientRect(); return t.top >= 0 && t.bottom <= (nav.top > 10 ? nav.top : innerHeight); });
+    ok(await tilesSeen(), at("and are in view"));
     await tap('.tile:has-text("Call")');
     const flopHere = () => p.waitForFunction(() => /see a flop/.test(document.querySelector(".wk-main h2")?.textContent), null, { timeout: 20000 }).then(() => true, () => false);
     ok(await flopHere(), at("the round ends in a flop"));
     ok(await p.waitForSelector(".flop-btn", { timeout: 20000 }).then(() => true, () => false), at("solved flops for the line"));
 
+    // Everybody holds every hand before acting, so the range view shows what each is worth.
+    await open({ mode: "preflop", line: ["f", "f", "f", "r2.5", "f"] });
+    await now("BB");
+    await p.selectOption(".view", "weight");
+    ok(await see(".readout", "against BTN's range"), at("the range before the flop shows equity"));
+    ok((await p.locator(".grid13 small:not(:empty)").count()) === 169, at("for every hand"));
+    await p.selectOption(".view", "mix");
+    // Three players: straight to the solved pots of this line, and a pot reads like one with two.
+    // A hand played four-handed with 60 bb: the seats and the depth stay what they were.
+    await open({ mode: "preflop", line: ["f", "r2.5", "r10"], players: 4, stack: 60, k: 168 });
+    ok(await see(".wk-play h3", "BB with AA"), at("four players keep their seats"));
+    ok(await p.evaluate(() => [...document.querySelectorAll(".study-bar [aria-checked=true], .study-bar [aria-pressed=true]")].some((e) => e.textContent === "60") || document.querySelector(".pf-both").value === "6 60"), at("and their stacks"));
+    await open({ mode: "preflop", line: ["f", "f", "f", "r2.5", "c", "c"] });
+    await tap(".wide .flop-btn >> nth=0");
+    await p.waitForSelector(".mw-study .grid13");
+    const held = await p.evaluate(() => [...document.querySelectorAll(".mw-study .grid13 button:not(.off)")].find((b) => !b.classList.contains("part")).dataset.k);
+    await tap(`.mw-study .grid13 [data-k="${held}"]`);
+    ok((await p.locator(".mw-side .combo").count()) >= 4 && /with/.test(await text(".mw-play h3")), at("multiway: a hand by its suits, with its own numbers"));
+    await tap('.mw-side .tabs button:has-text("Breakdown")');
+    ok(await see(".mw-side .kinds", "Value[\\s\\S]*(BB|BTN) \\d"), at("multiway: the breakdown beside the others'"));
+    for (const x of ["ev", "eq"]) {
+      await p.selectOption(".mw-study .view", x);
+      ok((await p.locator(".mw-study .grid13 small:not(:empty)").count()) > 10, at(`multiway: the view ${x} is drawn`));
+    }
+    await p.selectOption(".mw-study .view", "mix");
+    if (!phone) {
+      await p.keyboard.press("1");
+      ok((await p.locator(".mw-step").count()) === 3, at("multiway: keys take an action"));
+      await p.keyboard.press("Backspace");
+      ok((await p.locator(".mw-step").count()) === 2, at("multiway: and go back"));
+    }
+
     // A size the strategy does not know is owned up to, before the flop and after it.
-    await open({ mode: "preflop", line: ["f", "f", "f", "r2.5", "f", "r13.5"] });
-    ok(await see(".odd-size", "13\\.5 bb.*as 10"), at("an untrained raise size is owned up to"));
-    await open({ mode: "preflop", line: ["f", "f", "f", "r2.5", "f", "r13.5", "c"] });
-    ok(await flopHere() && await see(".wk-main", "13\\.5 bb.*as 10"), at("and where the ranges are taken to a flop"));
+    await open({ mode: "preflop", line: ["f", "f", "f", "r2.5", "f", "r18"] });
+    ok(await see(".odd-size", "18 bb.*as (10|12\\.5)"), at("an untrained raise size is owned up to"));
+    await open({ mode: "preflop", line: ["f", "f", "f", "r2.5", "f", "r18", "c"] });
+    ok(await flopHere() && await see(".wk-main", "18 bb.*as (10|12\\.5)"), at("and where the ranges are taken to a flop"));
     await open({ mode: "preflop", line: ["f", "f", "f", "r2.5", "f", "r11", "r24", "c"] });
-    await p.waitForSelector(".flop-btn");
-    await tap(".flop-btn");
+    // The sample flop (test/flops), not whichever one the library lists first.
+    await tap('.flop-btn[aria-label^="K"][aria-label*=" 8"][aria-label*=" 5"]');
     await now("BTN");
     await p.waitForSelector(".vsbar");
     ok(await fits(), at("the whole postflop chart is on the first screen"));
@@ -86,6 +120,10 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(["Strategy", "Strategy + EV", "EV", "Equity", "Equity realised", "Range"].every((x) => views.includes(x)), at("all views of the chart"));
     await p.selectOption(".view", "mixev");
     ok((await p.locator(".grid13 small:not(:empty)").count()) > 10, at("EV is written into the chart"));
+    for (const x of ["ev", "eq", "eqr"]) {
+      await p.selectOption(".view", x);
+      await p.waitForFunction(() => document.querySelectorAll(".grid13 small:not(:empty)").length > 10, null, { timeout: 20000 }).then(() => ok(true, at(`the view ${x} is drawn`)), () => ok(false, at(`the view ${x} is drawn`)));
+    }
     await p.selectOption(".view", "mix");
     if (!phone) {
       await p.hover('.grid13 [data-k="154"]');
@@ -95,10 +133,15 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await tap('.grid13 [data-k="154"]');
     ok((await p.locator(".combo-tiles .combo").count()) === 6, at("a hand shows its suit combinations"));
     ok(await see(".combo-tiles", "Eq"), at("with equity"));
+    ok(await see(".over h3", "BTN with KK") && (await p.locator(".over .tile small").allInnerTexts()).filter((x) => /EV/.test(x)).length === 4, at("the actions stay beside it, each with the hand's EV"));
+    ok(await tilesSeen(), at("in view without scrolling"));
+    ok(await see(".why-cmp", "EV[\\s\\S]*BB folds[\\s\\S]*Bet 25%"), at("and the actions side by side"));
+    if (phone) ok((await p.locator(".head-board .card").count()) === 3 && await p.locator(".head-board").isVisible(), at("the board stands in the heading"));
+    ok(await wide(), at("nothing runs off the side"));
     ok(await see(".why", "Against calls[\\s\\S]*(For value|As a bluff|For protection)"), at("why the hand is played so"));
     await tap(".combo-tiles button.combo >> nth=0");
     ok(await see(".why h3", "K\\S ?K\\S"), at("and for one suit combination"));
-    await tap('text="Let go"');
+    await tap('.over .btn:has-text("Whole range")');
     await tap('.mode[aria-label="Both ranges"]');
     ok((await p.locator(".pair .grid13").count()) === 2, at("both ranges at once"));
     await tap('.mode[aria-label="Both ranges"]');
@@ -116,8 +159,24 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await tap('.run-top button:has-text("Equity")');
     ok(await see(".best", "Best for BTN"), at("every next card has a figure"));
     ok((await p.locator(".run small:not(:empty)").count()) === 49, at("49 cards are marked"));
+    await tap('.tabs button:has-text("Equity")');
+    ok(await see(".buckets", "Best hands[\\s\\S]*Very weak"), at("strong and weak hands of both players"));
+    const strong = (await p.locator(".bk b.num").allInnerTexts()).map(parseFloat);
+    ok([0, 1].every((q) => Math.abs(strong.filter((_, i) => i % 2 === q).reduce((t, x) => t + x, 0) - 100) < 2), at("they add up to each range"));
+    await tap(".bk >> nth=0");
+    ok((await p.locator(".fchip").count()) === 2 && (await p.locator(".grid13 .dim").count()) > 0, at("and filter the chart"));
+    await tap(".fchip.all");
+    await p.selectOption(".view", "only 1");
+    ok(await p.evaluate(() => { const f = document.querySelector('.grid13 [data-k="154"] i').style.background; return /--bet1/.test(f) && !/--bet2/.test(f); }), at("one action alone"));
+    await p.selectOption(".view", "weight");
+    ok(await see(".made", "Value \\d+%[\\s\\S]*BB \\d"), at("the range view says what each range has made"));
+    await p.selectOption(".view", "mix");
+    ok((await p.locator(".tile").count()) === 4, at("the actions are there on every tab"));
+    await tap('.grid13 [data-k="154"]');
     await tap('.st.now .st-act:has-text("Bet 25%")');
     ok(await now("BB"), at("an option in the strip is followed"));
+    ok(await see(".over", "BB, whole range[\\s\\S]*BB never has KK"), at("a hand the next player cannot have gives way to the whole range"));
+    await tap('.grid13 [data-k="154"]');
     await tap('.tabs button:has-text("Overview")');
     if (!phone) {
       await p.keyboard.press("z");
@@ -178,6 +237,14 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await tap("dialog .dec .btn.main");
     ok(await p.waitForFunction(() => /BTN to act on the turn/.test(document.querySelector(".study .hush")?.textContent) && document.querySelector(".combo-tiles"), null, { timeout: 60000 }).then(() => true, () => false), at("the turn opens with the hand picked"));
 
+    // A preflop spot whose pot is changed is not that spot any more: neither its name nor its preflop actions stay.
+    await open({ mode: "solver", board: "Kd8c5h2s7d" });
+    await p.waitForSelector(".solve-bar .btn.main:not([disabled])");
+    ok((await p.locator(".set-rest > select").inputValue()) === "0", at("the custom solver starts from a preflop spot"));
+    await p.locator(".set-rest .fields input").first().fill("30");
+    ok((await p.locator(".set-rest > select").inputValue()) === "", at("which a changed pot lets go"));
+    await tap(".solve-bar .btn.main");
+    ok(await see(".study h1", "BB vs BTN, your own spot"), at("and the solve has a name of its own"));
     await open({ mode: "solver", board: "Kd8c5h2s7d" });
     await p.waitForSelector(".range-row");
     await tap(".range-row >> nth=0");
@@ -226,7 +293,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(await see(".foe-row", "folds far too little"), at("another opponent"));
     await tap(".back");
     ok(await see(".solve-bar", "Solve the river"), at("back to the form, with the spot kept"));
-    ok((await p.locator('.set-done .sp-open:has-text("7♦")').count()) === 1, at("the solve is kept for the session"));
+    ok((await p.locator('.set-done .sp-open:has-text("7♦"):not(:has-text("your own spot"))').count()) === 1, at("the solve is kept for the session"));
     await p.evaluate(() => document.querySelectorAll(".setup .other").forEach((d) => (d.open = true)));
     await tap('[aria-label^="River bets"] .chip-btn:text-is("33%")');
     await tap(".solve-bar .btn.main");
@@ -259,6 +326,13 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       await tap('.over .tile:has-text("Bet 50%")');
       ok(await p.waitForSelector(".versus2 table", { timeout: 100000 }).then(() => true, () => false), at("a strategy set on a flop is answered"));
     }
+    if (w === 1280) for (const x of [900, 940, 980]) {
+      await p.setViewportSize({ width: x, height: 800 });
+      await open({ mode: "preflop", line: ["f", "f", "f", "r2.5", "f"] });
+      await now("BB");
+      ok(await p.evaluate(() => { const [a, t, g] = [".wk-acts .tile", ".wk-felt", ".board13"].map((s) => document.querySelector(s).getBoundingClientRect()); return a.top < t.top && a.left > g.right; }) && (await wide()), `the answers stand beside the chart and above the table at ${x}`);
+    }
+    if (w === 1280) await p.setViewportSize({ width: w, height: h });
     ok(await wide(), at("no sideways scroll"));
     ok(!errs.length, at("no errors") + errs.join("\n"));
     await ctx.close();

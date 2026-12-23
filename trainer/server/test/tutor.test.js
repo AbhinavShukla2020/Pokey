@@ -56,6 +56,18 @@ test("tool calls go out and come back unchanged", async (t) => {
   assert.equal(seen[1].body.output_config.effort, "medium");
 });
 
+test("standing instructions in a block of their own are marked for the cache, and nothing else is", async (t) => {
+  const { ask, seen } = await set(t, (_, res) => streamMessage(res, [{ type: "text", text: "Yes." }], "end_turn"));
+  const text = (x) => ({ type: "text", text: x });
+  const messages = [{ role: "user", content: [text("Rules."), text("This hand.")] }, { role: "assistant", content: "Hm." }, { role: "user", content: [text("a"), text("b")] }];
+  assert.equal((await ask({ messages })).status, 200);
+  const got = seen[0].body.messages;
+  assert.deepEqual(got[0].content, [{ ...text("Rules."), cache_control: { type: "ephemeral" } }, text("This hand.")]);
+  assert.deepEqual(got.slice(1), messages.slice(1));
+  await ask({ messages: [{ role: "user", content: [text("Only one.")] }] });
+  assert.deepEqual(seen[1].body.messages, [{ role: "user", content: [text("Only one.")] }]);
+});
+
 test("refusals and cut answers", async (t) => {
   let how;
   const { ask } = await set(t, (_, res) => streamMessage(res, ...how));
@@ -103,6 +115,19 @@ test("daily limits", async (t) => {
   assert.equal(seen.length, 2);
   s.db.q("UPDATE usage SET requests = 0, tokens = 1000000").run();
   assert.equal((await ask(Q)).status, 429);
+});
+
+test("all accounts share one daily limit, and deleting an account does not give its part back", async (t) => {
+  const { ask, seen, s, a } = await set(t, (_, res) => streamMessage(res, [{ type: "text", text: "ok" }], "end_turn"), { change: (c) => (c.tutor.dailyTotal = 1) });
+  assert.equal((await ask(Q)).status, 200);
+  await pause(50);
+  assert.equal((await a.post("delete-account", { password: "correct horse battery" })).status, 200);
+  assert.equal(s.db.q("SELECT count(*) AS n FROM usage").get().n, 0);
+  const b = device(s.base);
+  await b.join("b@example.com");
+  const r = await ask(Q, b);
+  assert.deepEqual([r.status, r.code], [429, "rate_limited"]);
+  assert.equal(seen.length, 1);
 });
 
 test("only plain conversations and plain tools get through", async (t) => {

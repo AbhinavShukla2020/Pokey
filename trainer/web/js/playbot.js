@@ -1,8 +1,14 @@
 // Between the rules (dealer.js) and the solver: what a bot is told, and how the player's own
 // decisions are put to the solver and graded. No page in here; `call` is a worker's call function.
 import { bb, sum } from "./util.js";
+import { weigh } from "./preflop-why.js";
 import { COMBOS, combo, classOf, names, parse, pretty } from "./cards.js";
-import { GRADES, SEATS, STREETS, actSay, attempt, grade, preflopDecision } from "./model.js";
+import { guessed } from "./engine.js";
+import { openingChart } from "./seats.js";
+import { GRADES, OPEN_LIMP, SEATS, STREETS, actSay, attempt, counts, grade, potName, preflopDecision } from "./model.js";
+import { guessedIn } from "./guessed-answers.js";
+import { Pot } from "./multiway-lib.js";
+import { SLICE, bytes } from "./multiway-solve.js";
 import { act, alive, deal, inBB, legal, pot, publicLog, token } from "./dealer.js";
 
 /** The kinds of opponent on offer. `mix` seats a different crowd each time. */
@@ -135,8 +141,36 @@ export function lifetime(sessions) {
   const all = sessions.map((s) => s.play).filter((p) => p?.hands > 0);
   if (!all.length) return null;
   // Older sessions did not keep their swings; 9 bb a hand is typical for no-limit.
-  const t = { hands: sum(all.map((p) => p.hands)), won: sum(all.map((p) => p.won || 0)), sq: sum(all.map((p) => p.sq ?? p.hands * 81)), evLost: sum(all.map((p) => p.evLost || 0)) };
+  const guess = guessedIn(sessions);
+  const lost = (s) => Math.max(0, (s.play.evLost || 0) - sum(judged(s).filter(guess).map((a) => a.l || 0)));
+  const t = { hands: sum(all.map((p) => p.hands)), won: sum(all.map((p) => p.won || 0)), sq: sum(all.map((p) => p.sq ?? p.hands * 81)), evLost: sum(sessions.filter((s) => s.play?.hands > 0).map(lost)) };
   return { ...t, ...luck(t) };
+}
+/** The answers of a session that went into its totals. */
+const judged = (s) => (s.hands || []).filter((a) => a?.d === "play" && GRADES[a.g] && counts(a.g));
+/**
+ * The totals of a table saved before the app knew which answers it had graded by a guess (guessed-answers.js), without those answers.
+ * They were added up as they came, so the table's own sessions are looked up again: the newest at such a table, as far back as
+ * its hands and graded decisions reach. Done once: `clean` is kept with the totals.
+ */
+export function cleaned(stats, sessions, cfg) {
+  if (stats.clean) return stats;
+  const guess = guessedIn(sessions);
+  const s = { ...stats, by: { ...stats.by }, clean: 1 };
+  let [hands, answers] = [stats.hands, stats.graded];
+  for (const x of sessions.filter((q) => q.play && q.play.n === cfg.n && q.play.kind === cfg.kind).sort((a, b) => (b.start || 0) - (a.start || 0))) {
+    const l = judged(x);
+    if ((hands -= x.play.hands || 0) < 0 || (answers -= l.length) < 0) break;
+    for (const a of l.filter(guess)) {
+      s.graded--;
+      s.ungraded++;
+      s.evLost = Math.max(0, Math.round((s.evLost - (a.l || 0)) * 1000) / 1000);
+      if (s.by[a.g] > 0) s.by[a.g]--;
+      if (GRADES[a.g].score < 50) s.mistakes = Math.max(0, s.mistakes - 1);
+    }
+  }
+  if (s.evLost < 0.005) s.evLost = 0;
+  return s;
 }
 
 /**
@@ -157,12 +191,12 @@ export function snapshot(h, hero) {
   };
 }
 
-const POTS = ["limped pot", "raised pot", "3-bet pot", "4-bet pot"];
 function titleOf(h, hero, upto) {
   const before = h.log.slice(0, upto);
   const pre = before.filter((e) => e.street === 0);
   const raises = pre.filter((e) => e.t === "r").length;
-  const kind = POTS[raises] || "5-bet pot";
+  const up = pre.findIndex((e) => e.t === "r");
+  const kind = potName(raises, up > 0 && pre.slice(0, up).some((e) => e.t === "c"));
   const nm = SEATS[h.n];
   const out = new Set(before.filter((e) => e.t === "f").map((e) => e.p));
   const live = nm.map((_, i) => i).filter((i) => !out.has(i));
@@ -220,36 +254,53 @@ export function toAttempt(x, id) {
 
 /* ---------- before the flop ---------- */
 
-/** Preflop raise sizes far outside anything trained make the answer worthless. */
+/**
+ * Preflop raise sizes far outside anything trained make the answer worthless ("odd"), except after one very big open ("big"):
+ * a hand that folds to the smaller open the charts know folds to this one too.
+ */
 function oddSize(h, upto) {
   const r = h.log.slice(0, upto).filter((e) => e.street === 0 && e.t === "r").map((e) => e.to);
-  if (!r.length) return false;
+  if (!r.length) return "";
   const first = h.log.findIndex((e) => e.t === "r");
   const limps = h.log.slice(0, first).filter((e) => e.t === "c").length;
-  if (r[0] > 700 + 150 * limps) return true;
-  return r.some((x, i) => i > 0 && x / r[i - 1] > 13);
+  if (r.some((x, i) => i > 0 && x / r[i - 1] > 13)) return "odd";
+  return r[0] <= 700 + 150 * limps ? "" : r.length === 1 ? "big" : "odd";
 }
+/** From this share of folds on, the chart's answer to a smaller open also settles a much bigger one. */
+const SURE_FOLD = 0.85;
+/** The charts have one or two raises at each point. A raise further off than closest() allows still says that the player chose to raise. */
+const RAISES = 0.85;
 
 /** `preflop` is engine.js's function or one like it. */
 export async function gradePreflop(g, x, preflop) {
   const h = g.h;
-  if (oddSize(h, x.at)) return none(x, "An unusual raise size came before this, which the charts do not cover.");
+  const odd = oddSize(h, x.at);
+  if (odd === "odd") return none(x, "An unusual raise size came before this, which the charts do not cover.");
   const line = publicLog(h, x.at);
-  const pf = await preflop(line, { stacks: h.start.map(inBB) });
+  // An open to 4 or 5 bb has a chart of its own.
+  const pf = await openingChart(line, { stacks: h.start.map(inBB) }, say(x.did).to, preflop);
   const k = classOf(...x.d.hero.cards);
   if (!pf.known || !pf.grid?.[k]) return none(x, "This preflop line is too rare for the charts.");
   const d = preflopDecision(pf, line, x.d.hero.cards, { drill: "play", title: x.d.title });
+  if (odd && !(d.freq[d.acts.findIndex((a) => a.t === "f")] >= SURE_FOLD)) return none(x, "That raise is much bigger than the ones the charts know. You need a better hand against it than they show, so this is not graded.");
   let i = closest(d.acts, x.did);
+  const far = i < 0;
+  if (far) i = closest(d.acts, x.did, RAISES);
   if (i < 0 && x.did === "c" && pf.raises === 0) {
     // Open-limping is not in the charts because the solver never does it.
     d.acts = [...d.acts, { t: "c", to: 1 }];
     d.freq = [...d.freq, 0];
     d.ev = null; // its price is unknown, so frequency has to decide
+    d.openLimp = true;
     i = d.acts.length - 1;
   }
   if (i < 0) return none(x, "The charts have no raise close to the size you chose.");
+  await weigh(d, { stacks: h.start.map(inBB) });
   x.line = line;
-  return graded(x, d, i);
+  graded(x, d, i);
+  if (d.openLimp) x.why = OPEN_LIMP;
+  if (far && i >= 0 && x.did !== "c") x.why = `Your raise to ${inWords(say(x.did))} was graded as ${inWords(d.acts[i])}, the nearest the charts know. That grades the choice to raise, not the size.`;
+  return x;
 }
 
 /* ---------- stored flops ---------- */
@@ -258,23 +309,53 @@ const PERMS = [];
 for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) for (let c = 0; c < 4; c++) if (new Set([a, b, c]).size === 3) PERMS.push([a, b, c, 6 - a - b - c]);
 const swap = (c, m) => (c & ~3) | m[c & 3];
 
-/** Find a stored flop with the same preflop line and the same board up to a change of suits. */
+/** From here on the charts answer an open as a big one (4.2 bb, not 2.5). */
+const BIG_OPEN = 3.6;
+/**
+ * Find a stored flop with the same preflop line and the same board up to a change of suits. The library seats six: at a
+ * bigger table it fits once the seats before the lojack have folded, and `seats` are those of the real table.
+ *
+ * Two pots fit that are not quite the same. The charts have one range for a lone limper, from whatever seat, and one for the big
+ * blind behind them. And every open to 3.6 bb or more is read by the chart for big ones, so the ranges stay and only the pot and
+ * the stacks differ; `near` then says so in words. Measured on three flops, opens to 4, 6 and 7 bb by a solution for 5, and
+ * 200 bb by one for 100: see the report in HANDOFF.md, "Nearly the same pot".
+ */
 export function matchFlop(h, index) {
-  if (h.n !== 6 || h.board.length < 3 || alive(h).length > 2 && h.street > 1) return null;
-  const pre = h.log.filter((e) => e.street === 0).map(token);
-  const live = [...Array(6).keys()].filter((p) => !h.log.some((e) => e.street === 0 && e.p === p && e.t === "f"));
+  const extra = h.n - 6; // seats that a table of six does not have
+  if (extra < 0 || h.board.length < 3 || alive(h).length > 2 && h.street > 1) return null;
+  const all = h.log.filter((e) => e.street === 0).map(token);
+  const live = [...Array(h.n).keys()].filter((p) => !h.log.some((e) => e.street === 0 && e.p === p && e.t === "f"));
   if (live.length !== 2) return null;
+  const limped = (l) => l.filter((t) => t !== "f").join() === "c,x" && l.at(-1) === "x";
+  const lone = live[0] === 1 && limped(all);
+  if (!lone && !all.slice(0, extra).every((t) => t === "f")) return null;
+  const pre = all.slice(extra);
   const put = Math.min(...live.map((p) => h.log.filter((e) => e.street === 0 && e.p === p).at(-1)?.to ?? 100));
   const behind = Math.min(...live.map((p) => h.start[p])) - put;
+  let second = null; // the very pot goes first
   for (const e of index) {
-    if (e.seats[0] !== live[0] || e.seats[1] !== live[1] || e.line.length !== pre.length) continue;
-    if (!e.line.every((t, i) => t[0] === pre[i][0] && (t.length === 1 || off(parseFloat(t.slice(1)), parseFloat(pre[i].slice(1))) < 0.13))) continue;
-    if (off(e.stack, inBB(behind)) > 0.16) continue;
+    let near = "";
+    if (!(lone && e.seats[0] === 1 && limped(e.line))) {
+      if (e.seats.some((s, i) => s !== (live[i] < 2 ? live[i] : live[i] - extra)) || e.line.length !== pre.length) continue;
+      const size = (t) => parseFloat(t.slice(1));
+      const ups = e.line.filter((t) => t[0] === "r").length;
+      const wide = (t, u) => ups === 1 && size(t) >= BIG_OPEN && size(u) >= BIG_OPEN && off(size(t), size(u)) < 0.36;
+      if (!e.line.every((t, i) => t[0] === pre[i][0] && (t.length === 1 || off(size(t), size(pre[i])) < 0.13 || wide(t, pre[i])))) continue;
+      const i = e.line.findIndex((t) => t[0] === "r");
+      if (i >= 0 && off(size(e.line[i]), size(pre[i])) >= 0.13) near = `a raise to ${bb(size(e.line[i]))} bb`;
+    }
+    const deep = off(e.stack, inBB(behind)) > 0.16;
+    // Deeper is fine up to twice the stack where the pot is small against it; shorter stacks get all in where these do not.
+    if (deep && !((lone || e.line.some((t) => t[0] === "r" && parseFloat(t.slice(1)) >= BIG_OPEN)) && e.stack / e.pot > 6 && inBB(behind) > e.stack && inBB(behind) < e.stack * 2.1)) continue;
+    if (deep) near = [near, `${bb(Math.round(e.stack))} bb behind`].filter(Boolean).join(" and ");
     const want = parse(e.board);
     const map = PERMS.find((m) => h.board.slice(0, 3).every((c) => want.includes(swap(c, m))));
-    if (map) return { entry: e, map, back: [0, 1, 2, 3].map((s) => map.indexOf(s)), seats: live };
+    if (!map) continue;
+    const m = { entry: e, map, back: [0, 1, 2, 3].map((s) => map.indexOf(s)), seats: live, ...(near && { near }) };
+    if (!near) return m;
+    second ??= m;
   }
-  return null;
+  return second;
 }
 
 /** Follow the real flop betting through a stored tree. Null once a size is too far from any stored one. */
@@ -335,13 +416,22 @@ export function gradeFlop(g, x, w, m, NodeView) {
   const hands = new Map([...v.hands].map(([c, y]) => [combo(swap(COMBOS[c][0], m.back), swap(COMBOS[c][1], m.back)), { ...y, ev: y.ev.map(real) }]));
   const view = new NodeView({ ...v, acts, pot: real(v.pot), stacks: v.stacks.map(real), bets: v.bets.map(real), board: x.d.board, reach: v.reach.map((r) => turned(r, m)), hands });
   const d = { ...x.d, kind: "postflop", drill: "play", key: `play-${m.entry.id}|${at.steps.join(".")}`, acts, freq: h.freq, ev: h.ev.map(real), view };
-  return graded(x, d, at.i);
+  graded(x, d, at.i);
+  if (m.near) x.why = [x.why, `Judged by a flop solved for ${m.near}, with the same ranges. That is close, not exact.`].filter(Boolean).join(" ");
+  return x;
 }
 
 /* ---------- turns and rivers, solved in the background ---------- */
 
 /** Whether a fresh solve can start here: turn or river, two players, the player one of them. */
 export const canSolve = (g) => !g.h.done && g.h.street >= 2 && alive(g.h).length === 2 && !g.h.folded[g.hero];
+
+/** Whether somebody's range after the flop is a guess, since the charts have no answer for how they got there. Such a spot is not graded. */
+export async function guessedPot(h, preflop) {
+  const seats = await guessed(h.log.filter((e) => e.street === 0).map(token), { stacks: h.start.map(inBB) }, preflop).catch(() => new Set());
+  return seats.size > 0;
+}
+export const GUESSED = "The charts have no answer for the betting before the flop in this hand, so the ranges are a guess and this is not graded.";
 
 /** The spot to solve, taken when it begins. `ranges` is the engine's answer to do:"ranges". */
 export function startSpot(g, ranges) {
@@ -394,11 +484,69 @@ export async function gradeSpot(g, spot, notes, solve, NodeView) {
   }
 }
 
+/** The same for three or more players, from the beginning of a turn or river on. */
+export const canCrowd = (g) => !g.h.done && g.h.street >= 2 && alive(g.h).length > 2 && !g.h.folded[g.hero] && !g.h.log.some((e) => e.street === g.h.street) && alive(g.h).filter((p) => g.h.stack[p] > 0).length > 1;
+
+export function startCrowd(g, ranges) {
+  const h = g.h;
+  const seats = alive(h);
+  const last = h.log.findLast((e) => e.street === h.street - 1 && (e.t === "b" || e.t === "r"));
+  const me = combo(...h.holes[g.hero]);
+  // The player's real hand is always in the range, or there would be nothing to say about it.
+  const own = (l) => (l.some(([c, w]) => c === me && w > 0.05) ? l : [...l.filter(([c]) => c !== me), [me, 0.05 * Math.max(...l.map((x) => x[1]), 0) || 1]]);
+  return {
+    crowd: true, street: h.street, from: h.log.length, seats,
+    req: {
+      op: "multi", board: names(h.board), pot: inBB(pot(h)), agg: last && seats.includes(last.p) ? seats.indexOf(last.p) : undefined,
+      seats: seats.map((p) => ({ stack: inBB(h.stack[p]), in: inBB(h.total[p]), range: p === g.hero ? own(ranges[p]) : ranges[p] })),
+    },
+  };
+}
+
+/**
+ * Grade the decisions made in such a spot. `call` asks the engine; `ms` is the longest it may solve. Nothing is graded unless the
+ * engine calls the solve settled (SETTLED in engine/src/crowd.rs).
+ */
+export async function gradeCrowd(g, spot, notes, call, ms) {
+  const mine = notes.filter((x) => x.street === spot.street && x.at >= spot.from && x.state === "wait");
+  if (!mine.length) return;
+  const all = (why) => mine.forEach((x) => none(x, why));
+  const line = g.h.log.slice(spot.from).filter((e) => e.street === spot.street).map(token).map(say);
+  let pot;
+  try {
+    await call({ ...spot.req, line, over: true });
+    const t0 = performance.now();
+    let p;
+    do p = await call({ op: "multiMore", ms: SLICE });
+    while (!p.settled && performance.now() - t0 < ms);
+    if (!p.settled) return all("Not graded: with three or more players in, this device did not get far enough for a fair answer.");
+    const r = await call({ op: "multiStreet" });
+    pot = Pot.alone(spot.seats.map((q) => SEATS[g.h.n][q]), r, bytes(r.data));
+  } catch {
+    return all("The solver could not finish this spot.");
+  }
+  const { sound, voice } = await import("./multiway.js");
+  for (const x of mine) {
+    let v = pot.node(0);
+    const step = (a) => v.acts.findIndex((y) => y.t === a.t && (a.to === undefined || Math.abs(y.to - a.to) < 0.011));
+    for (const a of line.slice(0, x.at - spot.from)) v = v && pot.node(0, [...v.path, step(a)]);
+    const own = v?.at(combo(...x.d.hero.cards));
+    const i = v ? step(line[x.at - spot.from]) : -1;
+    if (!own || i < 0) none(x, "The solver would not get here with your hand, so it has no opinion.");
+    else if (!sound(v, own)) none(x, "Not graded: the values of your choices are too uncertain here.");
+    else {
+      const d = { ...x.d, kind: "postflop", drill: "play", key: `play|${names(x.d.board)}`, acts: v.acts, freq: own.freq, ev: own.ev, limits: own.ev.map((_, k) => v.margin(own, k)), view: null, eq: null };
+      d.multi = voice(d, v, own);
+      graded(x, d, i);
+    }
+  }
+}
+
 /** Mark what no trustworthy answer exists for. */
 export function markRest(notes, wasMulti) {
   for (const x of notes) {
     if (x.state !== "wait") continue;
-    none(x, wasMulti(x) ? "Three or more players were in, and no exact solution exists for that." : x.again && x.street > 1 ? "The page was opened again before this street was solved." : x.street === 1 ? "This flop is not in the solved library." : "Not solved.");
+    none(x, wasMulti(x) ? x.street === 1 ? "Three or more players saw this flop. That takes a computer far too long to solve while you play." : x.again ? "The page was opened again before this street was solved." : "Three or more players were in, and this spot could not be solved." : x.again && x.street > 1 ? "The page was opened again before this street was solved." : x.street === 1 ? "This flop is not in the solved library." : "Not solved.");
   }
 }
 

@@ -2,14 +2,16 @@
 // app (never by Claude) and open to the player to read, change and delete (tutor-memory-view.js).
 //
 //   list: [{id, kind, text, t, n, own}]   kind: "explained" | "struggled" | "likes" | "own"
-//   own: the player wrote or changed it, so the app leaves the words alone.  gone: {id: t} what the player deleted
+//   own: the player wrote or changed it, so the app leaves the words alone.  dropped: {id: t} what the player deleted
+//   past: {id: t} what the app took off by itself, so that another device takes it off too
 import { day } from "./util.js";
+import { MEMORY } from "./join.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { topic, topicOf, topicOfSpot } from "./tutor-topics.js";
 
 const DOC = "tutor-memory";
-const MOST = { explained: 12, struggled: 6, likes: 4, own: 8 };
+const MOST = MEMORY;
 const LONG = 200;
 const REST = 30 * 864e5; // something deleted does not come back by itself for this long
 
@@ -26,12 +28,13 @@ export const LIKES = [
 const LOST = /\b(i (still )?(don'?t|do not) (get|understand|follow)|makes no sense|confus(ed|ing)|i'?m lost|still unsure)\b/i;
 
 const clean = (t) => String(t || "").replace(/\s+/g, " ").trim().slice(0, LONG);
-const fix = (doc) => ({ list: (Array.isArray(doc?.list) ? doc.list : []).filter((x) => x && typeof x.id === "string" && typeof x.text === "string" && MOST[x.kind]), gone: doc?.gone && typeof doc.gone === "object" ? doc.gone : {}, heard: doc?.heard && typeof doc.heard === "object" ? doc.heard : {} });
+const fix = (doc) => ({ list: (Array.isArray(doc?.list) ? doc.list : []).filter((x) => x && typeof x.id === "string" && typeof x.text === "string" && MOST[x.kind]), dropped: [doc?.dropped, doc?.gone].find((x) => x && typeof x === "object") || {}, // "gone" until December 2026, which an account reads as a deleted document
+   past: doc?.past && typeof doc.past === "object" ? doc.past : {}, heard: doc?.heard && typeof doc.heard === "object" ? doc.heard : {} });
 const trim = (list) => Object.keys(MOST).flatMap((k) => list.filter((x) => x.kind === k).sort((a, b) => b.t - a.t).slice(0, MOST[k]));
 
 /** Add a sentence or refresh the one with the same id. */
 function put(m, kind, id, text, now) {
-  if (now - (m.gone[id] || 0) < REST) return m;
+  if (now - (m.dropped[id] || 0) < REST) return m;
   const was = m.list.find((x) => x.id === id);
   const x = { ...was, id, kind, text: was?.own ? was.text : text, t: now, n: (was?.n || 0) + 1 };
   return { ...m, list: trim([x, ...m.list.filter((y) => y.id !== id)]) };
@@ -41,7 +44,7 @@ export function struggled(m, id, now) {
   return topic(id) ? put(m, "struggled", "s-" + id, cap(topic(id).name), now) : m;
 }
 /** Good results take a struggle off the list. */
-export const mastered = (m, id) => ({ ...m, list: m.list.filter((x) => x.id !== "s-" + id || x.own) });
+export const mastered = (m, id, now = Date.now()) => (m.list.some((x) => x.id === "s-" + id && !x.own) ? { ...m, list: m.list.filter((x) => x.id !== "s-" + id), past: { ...m.past, ["s-" + id]: now } } : m);
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 /** What a question of the player's says about how they like to be taught, and what they are stuck on. */
@@ -73,7 +76,7 @@ export function memoryLines(m, about) {
 
 export const remembers = () => settings().tutorMemory !== false;
 export const memory = () => fix(store.get("meta", DOC));
-const write = (m) => store.put("meta", DOC, { kind: DOC, list: m.list, gone: m.gone, heard: m.heard });
+const write = (m) => store.put("meta", DOC, { kind: DOC, list: m.list, dropped: m.dropped, past: m.past, heard: m.heard });
 const change = (f) => {
   if (!remembers()) return;
   const was = memory();
@@ -81,7 +84,7 @@ const change = (f) => {
   if (now !== was) write(now);
 };
 export const noteStruggle = (id) => change((m) => struggled(m, id, Date.now()));
-export const noteMastered = (id) => change((m) => (m.list.some((x) => x.id === "s-" + id) ? mastered(m, id) : m));
+export const noteMastered = (id) => change((m) => mastered(m, id));
 /** After an answer the player asked for. */
 export function noteTalk(chat) {
   const asked = [...chat.turns].reverse().find((t) => t.role === "user")?.text || "";
@@ -97,9 +100,9 @@ export const factsFor = (chat) => (remembers() ? memoryLines(memory(), (chat.ctx
 export const edit = (id, text) => {
   const t = clean(text);
   const m = memory();
-  write(t ? { ...m, list: m.list.map((x) => (x.id === id ? { ...x, text: t, own: true } : x)) } : without(m, id));
+  write(t ? { ...m, list: m.list.map((x) => (x.id === id ? { ...x, text: t, own: true, at: Date.now() } : x)) } : without(m, id));
 };
-const without = (m, id) => ({ ...m, list: m.list.filter((x) => x.id !== id), gone: id.startsWith("o-") ? m.gone : { ...m.gone, [id]: Date.now() } });
+const without = (m, id) => ({ ...m, list: m.list.filter((x) => x.id !== id), dropped: { ...m.dropped, [id]: Date.now() } });
 export const drop = (id) => write(without(memory(), id));
 export function add(text) {
   const t = clean(text);

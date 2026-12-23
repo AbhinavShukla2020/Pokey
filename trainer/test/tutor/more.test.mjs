@@ -26,7 +26,7 @@ test("topics: every drill and lesson named exists, words lead to the right idea"
     assert.ok(!t.lesson || LESSONS.some((l) => l.id === t.lesson), t.lesson);
     t.drills.forEach((d) => assert.ok(drills.drill(d), d));
   }
-  for (const [say, id] of [["turn barrels", "turn-barrel"], ["Defending the big blind", "bb-defence"], ["c-betting", "cbet"], ["calling the river", "river-call"], ["3-bet pots", "threebet-pots"], ["facing a 3-bet", "facing-threebet"], ["multiway pots", "limpers"], ["playing 20 bb stacks", "short"]]) assert.equal(T.topicOf(say)?.id, id, say);
+  for (const [say, id] of [["turn barrels", "turn-barrel"], ["Defending the big blind", "bb-defence"], ["c-betting", "cbet"], ["calling the river", "river-call"], ["3-bet pots", "threebet-pots"], ["facing a 3-bet", "facing-threebet"], ["multiway pots", "multiway"], ["playing 20 bb stacks", "short"]]) assert.equal(T.topicOf(say)?.id, id, say);
   for (const t of T.TOPICS) assert.equal(T.topicOf(t.name)?.id, t.id, t.name);
   assert.equal(T.topicOf("hello there"), null);
 });
@@ -36,7 +36,7 @@ test("quiz: what counts as asking for one", () => {
   assert.match(Q.quizAsk("Quiz me on turn barrels", c).text, /\[\[quiz topic="turn-barrel"\]\]/);
   assert.match(Q.quizAsk("can you quiz me on c-bets please?", c).text, /topic="cbet"/);
   assert.match(Q.quizAsk("quiz me", c).text, /topic="mix"/);
-  assert.match(Q.quizAsk("Test me on multiway pots", c).text, /nobody can grade.*\[\[quiz topic="limpers"/s);
+  assert.match(Q.quizAsk("Test me on multiway pots", c).text, /only clearly worse.*\[\[quiz topic="multiway"/s);
   assert.equal(Q.quizAsk("quiz me on quantum physics", c), null);
   assert.equal(Q.quizAsk("Why does the solver quiz me with folds?", c), null);
   assert.equal(Q.quizAsk("next question", c), null, "no quiz is running");
@@ -130,7 +130,7 @@ test("plan: changes when results change, and says why", () => {
   assert.equal(P.outdated(p, w), null);
   assert.match(P.outdated(p, { ...w, now: NOW + 9 * 864e5 }), /week has passed/);
   const fixed = [...bad, ...Array.from({ length: 160 }, (_, i) => turn({ t: NOW + 2000 + i, a: 1, g: "best", l: 0 }))];
-  assert.match(P.outdated(p, world(fixed)), /no longer stands out/);
+  assert.match(P.outdated(p, world(fixed)), /no longer (stands out|a weak spot)/);
   const n = P.nextPlan(p, world(fixed), "why");
   assert.equal(n.note, "why");
   assert.equal(n.past[0].title, "Turn barrels");
@@ -150,7 +150,7 @@ test("look back: known costs first, preflop only fills up, one hand once", () =>
 });
 
 test("memory: habits of asking, struggles, and the player's own hand on it", () => {
-  let m = { list: [], gone: {}, heard: {} };
+  let m = { list: [], dropped: {}, heard: {} };
   m = M.heard(m, "too long, keep it short please", null, NOW);
   assert.match(m.list[0].text, /short answers/);
   m = M.heard(m, "go deeper", null, NOW + 1);
@@ -165,9 +165,9 @@ test("memory: habits of asking, struggles, and the player's own hand on it", () 
   assert.ok(M.memoryLines(m)[0].length < 900);
   m = { ...m, list: m.list.map((x) => (x.id === "e-turn-barrel" ? { ...x, text: "Mine", own: true } : x)) };
   assert.equal(M.explained(m, "turn-barrel", NOW + 5).list.find((x) => x.id === "e-turn-barrel").text, "Mine");
-  assert.equal(M.explained({ ...m, list: [], gone: { "e-turn-barrel": NOW } }, "turn-barrel", NOW + 5).list.length, 0, "deleted stays deleted");
+  assert.equal(M.explained({ ...m, list: [], dropped: { "e-turn-barrel": NOW } }, "turn-barrel", NOW + 5).list.length, 0, "deleted stays deleted");
   assert.ok(!M.mastered(m, "turn-barrel").list.some((x) => x.id === "s-turn-barrel"));
-  assert.deepEqual(M.memoryLines({ list: [], gone: {}, heard: {} }), []);
+  assert.deepEqual(M.memoryLines({ list: [], dropped: {}, heard: {} }), []);
 });
 
 test("compare: other lines, distance and the clearest difference", () => {
@@ -258,4 +258,88 @@ Board [Kd 8c 5h 2s 9d]
   assert.equal(out.list[0].s, 0);
   assert.equal(out.skipped, 2, "the sampled turn and the open river");
   assert.equal(out.list[1].x, 0.004);
+  class Bare extends Fake { constructor() { super(); this.spots[0].bare = true; } }
+  assert.equal((await R.judgeImported(r.hands, { solve: Bare })).list.length, 1, "ranges that are a guess grade nothing after the flop");
+});
+
+test("imported hands: folding to a raise bigger than the charts know is held against the player no harder than on the hand's own page", async () => {
+  const { readHands } = await load("hhparse.js");
+  const text = (to) => [
+    `PokerStars Hand #77${to * 100}:  Hold'em No Limit ($0.05/$0.10 USD) - 2026/11/05 20:00:00 ET`, "Table 'T' 6-max Seat #1 is the button",
+    ...["a", "b", "c", "d", "e", "f"].map((x, i) => `Seat ${i + 1}: ${x} ($10 in chips)`),
+    "b: posts small blind $0.05", "c: posts big blind $0.10", "*** HOLE CARDS ***", "Dealt to c [Kh Qh]", "d: folds", "e: folds", "f: folds",
+    `a: raises $${(to - 0.1).toFixed(2)} to $${to.toFixed(2)}`, "b: folds", "c: folds", "*** SUMMARY ***", "Total pot $1 | Rake $0",
+  ].join("\n");
+  const grade = async (to) => (await R.judgeImported(readHands(text(to)).hands, {})).list[0].g;
+  assert.equal(await grade(0.4), "mistake");
+  assert.equal(await grade(0.6), "inaccuracy");
+});
+
+test("a deleted chat stays deleted, whatever was still on its way", async () => {
+  const store = await load("store.js");
+  const c = new tutor.Chat({ kind: "topic", title: "Odds", facts: [] });
+  c.turns.push({ role: "user", text: "Hello" }, { role: "assistant", text: "[[table]]" });
+  c.save();
+  assert.ok(store.get("chats", c.id));
+  c.noteShown(1, "table", { ok: true }); // saves in a moment
+  store.remove("chats", c.id);
+  c.forget();
+  await new Promise((r) => setTimeout(r, 500));
+  c.save();
+  assert.equal(store.get("chats", c.id) ?? null, null);
+});
+test("the last practice run is one, not a sitting at the table", async () => {
+  const store = await load("store.js");
+  const hands = Array.from({ length: 6 }, (_, i) => turn({ t: NOW + i }));
+  store.put("sessions", "run", { start: NOW, mode: "drill", drill: "turn-barrel", hands });
+  store.put("sessions", "table", { start: NOW + 9e6, mode: "play", drill: "play", hands: hands.slice(0, 5) });
+  assert.match(R.lastRun().words, /^6 hands/);
+});
+test("a short-stacked hand from the player's own games is opened again as it was", async () => {
+  for (const stacks of [Array(6).fill(40), [100, 37.5, 100, 100, 100, 62]]) {
+    const line = ["f", "f", "f", "r2.5", "f"];
+    const pf = await engine.preflop(line, { stacks });
+    const d = model.preflopDecision(pf, line, C.parse("Kh7c"), { drill: "review", title: "BB vs BTN" });
+    const back = await drills.replay(JSON.parse(JSON.stringify(model.attempt(d, 1))));
+    assert.deepEqual(back.seats.map((s) => s.stack + s.bet), stacks, d.key);
+    assert.deepEqual([back.acts, back.freq], [d.acts, d.freq], d.key);
+    assert.match(drills.cardId(model.attempt(d, 1)), /^[A-Za-z0-9_-]{1,120}$/);
+  }
+});
+
+test("the tutor is told the grade the player saw, also for an answer without a size", async () => {
+  const acts = [{ t: "x" }, { t: "b", to: 2 }, { t: "b", to: 8 }];
+  const d = { ...(await decision("btn-bb4-Kd8c5h|", "AhQh", "BTN").catch(() => decision("pf|f f f", "AhQh"))), street: 1, board: C.parse("Kd8c5h"), acts, freq: [0.1, 0.85, 0.05], ev: [1, 3, 1.5], pot: 5.5, toCall: 0, view: null };
+  assert.equal(model.grade(d, 2, { simple: 1 }).grade, "best");
+  assert.notEqual(model.grade(d, 2).grade, "best");
+  const c = new tutor.Chat({ kind: "decision", decision: d, chosen: 2, sm: 1 });
+  assert.equal(c.attempt.g, "best");
+  const said = facts.decisionFacts(d, 2, [], { simple: 1 }).find((x) => /^The player chose/.test(x));
+  assert.match(said, new RegExp(`Grade: ${model.GRADES.best.label}`));
+  assert.match(said, /without a size/);
+  assert.doesNotMatch(facts.suggestions({ kind: "decision", decision: d, chosen: 2, sm: 1 })[0], /better than/);
+});
+
+test("the picture of the price leaves out what the player cannot win", async () => {
+  const { PICTURES } = await load("tutor-pictures.js");
+  // A bet of 80 into 20, with 30 behind: 30 to win 50.
+  const d = { kind: "postflop", key: "x|", street: 3, board: C.parse("Kd8c5h2s2d"), pot: 100, toCall: 30, seats: [{ name: "BB", stack: 30, bet: 0 }, { name: "BTN", stack: 20, bet: 80 }], hero: { seat: 0, cards: C.parse("Kh7h") }, history: [], acts: [{ t: "f" }, { t: "c", to: 30 }], freq: [0, 1] };
+  assert.equal(model.price(d).need, 0.375);
+  const { say } = await PICTURES.odds({}, { kind: "decision", decision: d }, {});
+  assert.match(say, /calling 30 to win 50 needs 37\.5% equity/);
+});
+
+test("a long quiz keeps every answer: a full session is closed and the next one begins", async () => {
+  const store = await load("store.js");
+  const chat = {};
+  const a = (i) => ({ t: NOW + i, k: "pf|", d: "open", s: 0, c: [51, 47], b: [], p: "UTG", a: 1, acts: ["f", "r2.5"], f: [0, 100], e: null, g: "best", l: null, pot: 1.5, n: "UTG" });
+  for (let i = 0; i < 230; i++) await Q.keep(chat, a(i), "mix");
+  const docs = store.all("sessions").filter((d) => d.mode === "quiz");
+  assert.deepEqual(docs.map((d) => d.hands.length).sort((x, y) => x - y), [30, 100, 100]);
+  assert.equal(new Set(docs.flatMap((d) => d.hands.map((h) => h.t))).size, 230);
+});
+
+test("a straddled hand is not worked out as if the straddle were a raise", async () => {
+  const { handTool } = await load("tutor-tools.js");
+  assert.match(handTool({}).description, /no straddle, ante or bomb pot.*a straddle is not a raise/);
 });

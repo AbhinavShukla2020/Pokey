@@ -3,6 +3,7 @@ import { h, fill, toast } from "./util.js";
 import * as store from "./store.js";
 import { engine } from "./engine.js";
 import { applyTheme } from "./settings.js";
+import { back, entered } from "./place.js";
 
 // One set: 24 px, 1.7 px round strokes, closed shapes so the current page can be filled in.
 const ICONS = {
@@ -61,6 +62,7 @@ async function route() {
   const id = location.hash.slice(1);
   const name = SCREENS[id] ? id : "home";
   const opt = args;
+  const from = Date.now();
   args = undefined;
   try {
     leave?.();
@@ -68,6 +70,7 @@ async function route() {
     console.error(e);
   }
   leave = null;
+  document.querySelectorAll("dialog[open]").forEach((d) => d.close()); // the back button leaves a dialog too, with its screen
   const tab = SCREENS[name][2] || name;
   document.querySelectorAll("#rail nav a").forEach((a) => {
     a.hash === "#" + tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
@@ -88,6 +91,7 @@ async function route() {
     // Left again while it was opening: nothing may keep running behind the next screen.
     if (el.isConnected) leave = done;
     else return done?.();
+    entered(name, m, from, opt);
     document.title = name === "home" ? "Pokey" : `${SCREENS[name][0]}, Pokey`;
     // Opened from a button that is gone now: carry on from the top of the new screen.
     if (opened++ && lost()) stand(el.querySelector("h1,h2") || el);
@@ -176,4 +180,6 @@ engine().ready.catch(() => {});
 export { SCREENS };
 addEventListener("click", follow, true);
 addEventListener("hashchange", route);
+const before = back();
+args = SCREENS[before?.name] && before.opt;
 route();

@@ -1,13 +1,15 @@
 // Lets the browser modules run in Node: a Worker, a fetch for files, and the engine called directly.
 import fs from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker as NodeWorker } from "node:worker_threads";
+import { flopBytes, isFlop } from "../flops/sample.mjs";
 
 const boot = `
 const { parentPort, workerData, Worker: NodeWorker } = require("node:worker_threads");
 const fs = require("node:fs");
 const { fileURLToPath } = require("node:url");
-globalThis.fetch = async (u) => { const b = fs.readFileSync(fileURLToPath(u)); return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }; };
+globalThis.fetch = async (u) => { const file = fileURLToPath(u); const b = fs.readFileSync(workerData.data[file.split(/[\\\\/]/).pop()] || file); return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }; };
 globalThis.postMessage = (m, move) => parentPort.postMessage(m, move);
 // Workers may start helpers of their own, unless a test forbids it.
 globalThis.self = globalThis;
@@ -34,7 +36,7 @@ export const nested = { helpers: true, cores: 5 };
 export class Worker {
   constructor(url) {
     this.sent = [];
-    this.w = new NodeWorker(boot, { eval: true, workerData: { url: String(url), boot, ...nested } });
+    this.w = new NodeWorker(boot, { eval: true, workerData: { url: String(url), boot, data, ...nested } });
     this.w.on("message", (data) => this.onmessage?.({ data }));
     this.w.on("error", (e) => this.onerror?.({ message: e.message }));
     workers.push(this);
@@ -43,14 +45,29 @@ export class Worker {
     this.sent.push(m);
     this.w.postMessage(m);
   }
+  terminate() {
+    this.w.terminate();
+  }
 }
 export const stopWorkers = () => Promise.all(workers.splice(0).map((w) => w.w.terminate()));
 
-export function install() {
+let bare = false;
+let data = {};
+/**
+ * `library: "bare"` leaves out the sample flop, so that only what the app really has is there.
+ * `data`: other files to use in place of those in web/data, by name: {"preflop.bin": path, "engine.wasm": path}.
+ */
+export function install({ library, data: swap = {} } = {}) {
+  globalThis.pokeyAllSpots ??= true; // see web/js/trust.js
+  bare = library === "bare";
+  data = swap;
   globalThis.Worker = Worker;
   globalThis.fetch = async (u) => {
     try {
-      const b = fs.readFileSync(fileURLToPath(u));
+      const own = fileURLToPath(u);
+      const file = data[path.basename(own)] || own;
+      const b = isFlop(file) && !bare ? flopBytes(file) : fs.readFileSync(file);
+      if (!b) throw new Error("no such file");
       return { ok: true, status: 200, json: async () => JSON.parse(b), arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) };
     } catch {
       return { ok: false, status: 404, json: async () => ({}), arrayBuffer: async () => new ArrayBuffer(0) };
@@ -60,7 +77,7 @@ export function install() {
 
 /** A fresh engine called in this thread, the way worker.js calls it. A crash throws. */
 export function rawEngine({ preflop = true } = {}) {
-  const at = (f) => new URL("../../web/data/" + f, import.meta.url);
+  const at = (f) => data[f] || new URL("../../web/data/" + f, import.meta.url);
   const x = new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(at("engine.wasm"))), { env: { now_ms: () => performance.now() } }).exports;
   const put = (b) => {
     const p = x.alloc(b.length);
@@ -69,7 +86,7 @@ export function rawEngine({ preflop = true } = {}) {
   };
   if (preflop) {
     const b = fs.readFileSync(at("preflop.bin"));
-    if (!x.load(put(b), b.length)) throw new Error("preflop data did not load");
+    if (!x.load(put(b), b.length)) throw new Error("the engine cannot read this preflop file");
   }
   return (req) => {
     const b = new TextEncoder().encode(typeof req === "string" ? req : JSON.stringify(req));

@@ -42,6 +42,18 @@ test("the next lesson: the plan's own first, then the course", () => {
   store.put("meta", "lessons", { done: { [LESSONS[5].id]: 1 }, mastery: {} });
   assert.deepEqual([N.nextLesson().lesson.id, N.nextLesson().planned], [LESSONS[0].id, false]);
 });
+test("a proven lesson is checked again after some weeks, one a day, after the plan and before the course", async () => {
+  clear();
+  K.skipCheck();
+  today({ done: 16 });
+  const old = Date.now() - 30 * 864e5;
+  store.put("meta", "lessons", { done: { cbet: 1, facing: 1 }, mastery: { cbet: { at: old, right: 7, of: 8 }, facing: { at: old + 1e6, right: 8, of: 8 } } });
+  assert.deepEqual(await ids(), ["recall", "lesson", "endless"]);
+  assert.equal(N.checkToday().lesson.id, "cbet");
+  const L = store.get("meta", "lessons");
+  store.put("meta", "lessons", { ...L, mastery: { ...L.mastery, cbet: { ...L.mastery.cbet, box: 1, seen: Date.now() } } });
+  assert.deepEqual(await ids(), ["lesson", "endless"]);
+});
 test("a goal from Progress keeps its situation in the store", () => {
   clear();
   store.put("meta", "goal", { kind: "goal", situation: "raised-ip-2-face", name: "Turn", start: 5, place: { pot: "raised", side: "ip", street: 2, act: "face" } });
@@ -81,4 +93,14 @@ test("the check sets the first hands only until real answers are there", () => {
   assert.equal(D.profile([]).level, 3);
   const hands = (n) => [{ start: 1, hands: Array.from({ length: n }, () => ({ t: 1.8e12, k: "pf|f f f r2.5 f", d: "bb-defend", s: 0, c: C.parse("Kh7c"), b: [], p: "BB", a: 0, acts: ["f", "c", "r11"], f: [10, 80, 10], g: "blunder", l: null, pot: 4, n: "x" })) }];
   assert.equal(D.profile(hands(20)).level, 1, "answers win over the check");
+});
+
+test("the starting check always finds its spots, whatever was asked before", async () => {
+  const L = await load("lesson-spots.js");
+  let seed = 7;
+  const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  for (const s of K.SPOTS.filter((x) => x.from[0].line)) for (let i = 0; i < 150; i++) {
+    const kinds = Object.fromEntries(["f", "up", "c", "x"].map((k) => [k, Math.floor(rnd() * 3)]));
+    assert.ok(await L.nextQuestion(s.from, { kinds, rnd }), s.drill);
+  }
 });
