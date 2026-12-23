@@ -8,8 +8,9 @@ import { h, pct } from "./util.js";
 import { TELL, actLabel, doubtful, isAggro, mainOf, margin, price } from "./model.js";
 import { prettyAll } from "./cards.js";
 import { reasons } from "./tutor-why.js";
-import { replies } from "./tutor-crowd.js";
+import { replies, roughOf } from "./tutor-crowd.js";
 import { roughness } from "./tutor-facts.js";
+import { notAllWon } from "./realise.js";
 import { Gone, matchAct } from "./tutor-spot.js";
 import { frame } from "./tutor-pictures.js";
 
@@ -102,13 +103,15 @@ export async function sideBySide(d, i, j) {
       else if (d.freq[two[lo]] >= 0.15) verdict += ` The solver plays both, so the lesser one is no mistake.`;
     }
   }
-  return { rows, verdict, close, what, names };
+  // The two equity rows alone would make every such fold look like a mistake.
+  const reason = facts.call && two.some((k) => d.acts[k].t === "c") ? notAllWon(d) : "";
+  return { rows, verdict, close, what, names, reason };
 }
 
 /** How far the numbers can be trusted, for the player. */
 export const trustWords = (d) => [
   d.proxy ? `The numbers belong to ${prettyAll(d.proxy)}, the nearest hand the solver gets here with.` : "",
-  d.multi ? "Three or more players: a rougher answer than with two, and no solution is proven best." : d.street ? `Two players, a few bet sizes, equity without later betting.` : `From the preflop charts, which come from self-play${d.ev ? "; the values are estimates" : ""}.`,
+  d.multi ? roughOf(d) : d.street ? `Two players, a few bet sizes, equity without later betting.` : `From the preflop charts, which come from self-play${d.ev ? "; the values are estimates" : ""}.`,
   d.multi ? "" : roughness(d),
 ].filter(Boolean).join(" ");
 
@@ -128,12 +131,13 @@ export async function choicesCard(a, ctx) {
   const tag = (k) => (k === mine ? "Your choice" : k !== best ? "The other choice" : d.freq[k] < Math.max(...d.freq) ? `All sizes together ${share(all)}` : "The solver's main play");
   const trust = trustWords(d);
   return {
-    say: `${s.names[0]} beside ${s.names[1]}. ${s.rows.map((r) => `${r.label}: ${r.cells[0] || "-"} and ${r.cells[1] || "-"}`).join("; ")}. ${s.verdict}${s.what ? " " + s.what : ""} ${trust}`,
+    say: `${s.names[0]} beside ${s.names[1]}. ${s.rows.map((r) => `${r.label}: ${r.cells[0] || "-"} and ${r.cells[1] || "-"}`).join("; ")}. ${s.verdict}${s.what ? " " + s.what : ""}${s.reason ? " " + s.reason : ""} ${trust}`,
     el: frame("choices", { title: `${s.names[0]} or ${low(s.names[1])}`, sub: d.title || "This decision" },
       h("p.tm-line", s.verdict),
       h("table.tm-diff.tm-pick.num", h("thead", h("tr", h("td"), [i, j].map((k, x) => h("th", { scope: "col" }, h("b", s.names[x]), h("span", tag(k)))))),
         h("tbody", s.rows.map((r) => h("tr", h("th", { scope: "row" }, r.label), r.cells.map((t) => h("td", { class: /^no /.test(t) ? "none" : "" }, t)))))),
       s.what && h("p.tm-line", s.what),
+      s.reason && h("p.tm-line", s.reason),
       h("p.tm-exact", trust)),
   };
 }

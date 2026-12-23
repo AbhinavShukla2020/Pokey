@@ -8,11 +8,12 @@
 //   startWalk()            a new chat that begins with a hand
 //
 // What a step shows is kept with the chat. The hand itself is not: after a reload the steps so far stay, and a new hand starts.
+import { firstLines } from "./realise.js";
 import { h, bb, fill, pct, uid } from "./util.js";
 import { GRADES, STREETS, counts, grade, mainOf, readAct } from "./model.js";
 import { prettyAll, read } from "./cards.js";
 import { cardRow } from "./table.js";
-import { answered, exactWords, gradeOf, labels, pack, sound, spotCard, spotSay } from "./tutor-spotcard.js";
+import { answered, exactWords, gradeOf, labels, pack, restWords, roughLine, sound, spotCard, spotSay } from "./tutor-spotcard.js";
 import { keep } from "./tutor-quiz.js";
 
 export const WALK = "Walk me through a whole hand";
@@ -166,7 +167,7 @@ export async function walkCard(a, ctx, env) {
     const forced = Number.isInteger(went) && went !== i && l[went];
     fill(box, spotCard(q, {
       kind: "walk", title: title(q), chosen: i,
-      more: [Array.isArray(lines) && lines.length > 0 && h("div.tm-why", eq && h("p", String(eq)), lines.map((t) => h("p", String(t))), tip && h("p", h("b", "Remember: "), String(tip))), h("p.tm-exact", exactWords(q))],
+      rough: roughLine(q), more: [Array.isArray(lines) && lines.length > 0 && h("div.tm-why", eq && h("p", String(eq)), lines.map((t) => h("p", String(t))), tip && h("p", h("b", "Remember: "), String(tip))), restWords(q)],
       foot: h("div.tm-foot", forced && h("span", `The hand goes on with the solver's play: ${low(l[went])}.`), isNow() && !mine().over && h("button.btn.small.main", { type: "button", onclick: () => chat.live || !isNow() || chat.send("Go on") }, "Go on")),
     }));
   };
@@ -195,7 +196,7 @@ export async function walkCard(a, ctx, env) {
     await dr.rangeEquity(d);
     const { lines, tip } = why(d, i);
     s.tip = tip;
-    env.note({ lines: lines.slice(0, 3), tip, eq: equityLine(w, s) });
+    env.note({ lines: firstLines(lines), tip, eq: equityLine(w, s) });
     told();
   };
   const ask = (q) => fill(box, spotCard(q, { kind: "walk", title: title(q), onPick: pick, foot: h("p.tm-exact", isNow() ? exactWords(q) : "The page was loaded anew, so this hand cannot go on.") }));

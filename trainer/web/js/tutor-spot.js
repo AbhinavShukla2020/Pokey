@@ -10,6 +10,7 @@ import { Tree, libraryIndex, openFlop } from "./tree.js";
 import { classes, spread } from "./study-kit.js";
 import { flatten, handKind } from "./leaks.js";
 import * as store from "./store.js";
+import { crowdRough } from "./tutor-crowd.js";
 import { askTable, handTest, holeCards, isNode, isPre, lineAct, opponent, pairs, readLine, readRange, rangeText, tableOf } from "./tutor-facts.js";
 
 /** Words for the player. Anything else that goes wrong is a fault and is logged. */
@@ -38,6 +39,16 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
  *         tree() -> Promise<Tree>, steps, link {id, steps} | null, path [words], wait {view, i} | undefined
  */
 const preSpot = (pf, line, table) => ({ pre: true, pf, line, ...table, names: SEATS[table.players], path: [] });
+/**
+ * A place in a pot with three or more players, in the shape the pictures read. `reach` and `names` go by seat, folded ones included;
+ * `live` says who is still in, `node` is the place itself (multiway-lib.js), `id` the stored pot.
+ */
+const crowdSpot = (node, o) => ({
+  post: true, crowd: true, path: [], ...o, node, live: node.live, names: node.from.names, board: node.board, pot: node.pot, reach: node.reach, wait: undefined,
+  view: { acts: node.acts, hands: node.hands, reach: node.reach, player: node.p, board: node.board, pot: node.pot, mix: node.mix, toCall: node.toCall, bets: node.bets, stacks: node.stacks },
+});
+/** How rough a picture of such a spot is, or "". */
+export const crowdSay = (s) => (s?.crowd ? crowdRough({ street: s.board.length - 2, many: s.node.many, here: s.node.solvedHere }) : "");
 const postSpot = (o) => ({ post: true, path: [], ...o, board: o.view.board, pot: o.view.pot, reach: o.view.reach });
 
 const POTS = { limped: "limped pot", raised: "raised pot", "3bet": "3-bet pot", "3-bet": "3-bet pot", "4bet": "4-bet pot", "4-bet": "4-bet pot" };
@@ -84,6 +95,7 @@ async function base(ctx, a) {
   if (a.line !== undefined) return at(readable(() => readLine(a.line === "none" ? "" : a.line), "That preflop line could not be read."), said());
   if (a.flop) return library((await findFlop(a.flop)).id, []);
   const d = ctx.decision;
+  if (d?.multi) return crowdSpot(d.multi.node, { id: String(d.key || "").split("|")[1] || null, title: d.title });
   if (isPre(d?.view)) {
     if (!Array.isArray(d.line)) no("The line of this hand is not known.");
     return preSpot(d.view, d.line, own);
@@ -131,7 +143,17 @@ export function matchAct(text, acts, mix, pot) {
   return Math.abs(acts[near].to - want) <= Math.max(0.35 * want, 0.3) ? near : no(`"${text.slice(0, 30)}" is not a size the solver uses there.`);
 }
 
+function crowdTake(s, i) {
+  const { node: v } = s;
+  const path = [...s.path, actSay(v.name, v.acts[i])];
+  const next = v.next(i);
+  if (next?.node) return crowdSpot(v.from.node(v.k, next.node), { id: s.id, title: s.title, path });
+  const end = v.from.ending(v.k, [...v.path, i]);
+  if (!end) no(v.board.length > 4 || v.live.length - (v.acts[i].t === "f") < 2 ? "The hand is over after that." : "What follows there is not stored for this pot.");
+  return { ...s, view: null, live: end.who, wait: { i, cards: next?.cards || [] }, path, reach: v.reachAfter(i), pot: end.pot };
+}
 async function take(s, i) {
+  if (s.crowd) return crowdTake(s, i);
   const v = s.view;
   const kind = v.next(i);
   const path = [...s.path, actSay(s.names[v.player], v.acts[i])];
@@ -144,7 +166,7 @@ async function take(s, i) {
 }
 /** Close the street the quiet way: call what has been bet, otherwise check. */
 export async function toCard(s) {
-  for (let n = 0; s.view && n < 4; n++) {
+  for (let n = 0; s.view && n < (s.crowd ? 12 : 4); n++) {
     const i = s.view.acts.findIndex((a) => a.t === (s.view.toCall > 0 ? "c" : "x"));
     if (i < 0) no("No card can come here.");
     s = await take(s, i);
@@ -155,6 +177,12 @@ export async function dealCard(s, card) {
   s = await toCard(s);
   if (s.board.includes(card)) no(`${pretty(card)} is already on the board.`);
   if (s.board.length > 4) no("There is no card to come.");
+  if (s.crowd) {
+    const { from } = s.node;
+    const k = s.wait.cards.find((x) => from.streets[x].cards.at(-1) === card);
+    if (k === undefined) no(s.id ? "That card is not stored for this pot. Study can solve it." : "That card is not stored for this pot.");
+    return crowdSpot(from.node(k), { id: s.id, title: s.title, path: [...s.path, `${STREETS[s.board.length - 1]} ${pretty(card)}`] });
+  }
   const tree = await s.tree();
   const steps = [...s.steps, s.wait.i, name(card)];
   const next = { ...s, wait: undefined, steps, link: s.link && { ...s.link, steps: [...s.link.steps, s.wait.i, name(card)] }, path: [...s.path, `${STREETS[s.board.length - 1]} ${pretty(card)}`] };
@@ -238,6 +266,11 @@ function averagePre(s, test) {
 const seatWord = (t) => ({ BU: "BTN", BUTTON: "BTN", MP: "HJ", LJ: "HJ" })[t.toUpperCase()] || t.toUpperCase();
 const ME = /^(me|my|mine|my range|you|your|hero|player|player_range)$/i;
 const THEM = /^(them|they|their|their range|villain|opp|opponent|opponent_range)$/i;
+/** Of several opponents, the one to look at first: who bet or raised last, otherwise the first one still in. */
+function leadOf(s, mine) {
+  const did = s.node.from.trail(s.node.k, s.node.path).filter((x) => x.node && isAggro(x.node.acts[x.i])).map((x) => x.node.p);
+  return did.reverse().find((p) => p !== mine && s.live.includes(p)) ?? s.live.find((p) => p !== mine);
+}
 /** Index into s.names, or null when the word is no player. */
 export function seatIn(s, ctx, text) {
   const t = String(text || "").trim();
@@ -246,6 +279,7 @@ export function seatIn(s, ctx, text) {
   const mine = hero >= 0 && (s.post || !s.pf.seats[hero].folded) ? hero : actor;
   if (ME.test(t)) return mine ?? 0;
   if (THEM.test(t)) {
+    if (s.crowd) return leadOf(s, mine);
     if (s.post) return 1 - (mine ?? 0);
     const log = s.pf.log.filter((l) => l.seat !== mine);
     const l = log.filter((x) => isAggro(x.a)).at(-1) || log.filter((x) => x.a.t === "c").at(-1);
@@ -263,6 +297,7 @@ const labelOf = (t) => {
 /** A player's range at a spot: {name, i, w (169 weights), reach (1326) | null, acting, combos, act} */
 export function rangeOf(s, i) {
   const name = s.names[i];
+  if (s.crowd && !s.live.includes(i)) no(`${name} has folded there.`);
   if (s.post) {
     const cls = classes({ reach: s.reach[i], board: s.board });
     return { name, i, w: cls.map((x) => x?.weight || 0), reach: s.reach[i], acting: actorOf(s) === i, combos: sum(cls.map((x) => x?.n || 0)) };
@@ -464,6 +499,8 @@ export function findHands(s, kind, mine) {
 }
 /** The same, but a hand is only called a bluff or a value bet when the solution says that is what its bet does. */
 export async function provenHands(s, kind, mine) {
+  if (s.crowd && s.node.doubt === null) no("With this many players the solution is too rough to pick example hands from.");
+  if (s.crowd && ["bluff", "value"].includes(kind)) no("With three or more players it cannot be proven which bets are bluffs and which are for value.");
   if (!s.post || !["bluff", "value"].includes(kind)) return findHands(s, kind, mine);
   const tree = await s.tree();
   const [out, seen] = [[], new Set()];
@@ -485,6 +522,7 @@ export function dealable(s, cards, i, from = "") {
   const acts = actsOf(s);
   const common = { d: from, c: cards, a: i, acts: acts.map((a) => a.t + (a.to ?? "") + (a.allin ? "!" : "")) };
   if (s.pre) return s.players >= 6 ? { ...common, k: preKey(s.line, s.stacks || s.stack, s.players), s: 0, b: [], p: s.names[s.pf.seat], n: spotTitle(s) } : null;
+  if (s.crowd) return s.id && s.node.doubt !== null ? { ...common, k: `mw|${s.id}|${s.node.key}`, s: s.board.length - 2, b: s.board, p: s.names[s.node.p], n: s.title } : null;
   return s.link ? { ...common, k: `${s.link.id}|${s.link.steps.join(".")}`, s: s.board.length - 2, b: s.board, p: s.names[s.view.player], n: s.title } : null;
 }
 export const fromDecision = (d) => {
@@ -512,6 +550,7 @@ export async function pastMistake(now, want) {
 export async function studyLink(s, c) {
   if (s.pre && s.stacks) return null; // Study knows only equal stacks
   if (s.pre) return { mode: "preflop", line: s.line, players: s.players, stack: s.stack, ...(c !== undefined && c !== null && { k: CLASS[c] }) };
+  if (s.crowd) return s.id ? { mode: "multi", id: s.id, at: s.node.key, ...(c !== undefined && c !== null && { hand: c }) } : null;
   const steps = (x) => (s.wait ? [...x, s.wait.i] : x);
   if (s.link) return { mode: "flops", id: s.link.id, steps: steps(s.link.steps), ...(c !== undefined && c !== null && { combo: c }) };
   const t = await s.tree().catch(() => null);

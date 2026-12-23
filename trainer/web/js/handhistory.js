@@ -13,6 +13,8 @@ import { mixBars } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
 import { flopDistance, headsUp, judgeFairly, lineTo, nearest, readHands, shape, sizesOf, spotName, spread, states, uncalled } from "./hhparse.js";
 import { drillFor } from "./learn.js";
+import { fromHistory } from "./hand.js";
+import { openPlayed } from "./tutor-played.js";
 import { MOST as SEATS_MOST, bigNow, bigTables } from "./seats.js";
 
 const PER_DOC = 40;
@@ -20,7 +22,7 @@ const MOST = 400;
 const docs = () => store.all("meta").filter((d) => d.kind === "hands" && Array.isArray(d.hands));
 const keyOf = (x) => x.site + x.id;
 /** Every kept hand, newest first. */
-const kept = () => {
+export const kept = () => {
   const seen = new Set();
   return docs().flatMap((d) => d.hands).filter((x) => !seen.has(keyOf(x)) && seen.add(keyOf(x))).sort((a, b) => (b.when || 0) - (a.when || 0));
 };
@@ -198,7 +200,7 @@ export function show(root, { key, open, close, exit = close }) {
       h("div.hh-main", h("div.hh-bar", back, h("h1.hand-title", cardRow(hand.cards, { small: true }), "in " + names[hand.hero])),
         table, h("div.hh-dock", say, jumps, h("div.hh-steps", prev, range, next))),
       h("div.split-side.hh-side",
-        h("div.hh-total", h("b", { class: hand.net > 0 ? "ok" : hand.net < 0 ? "bad" : "" }, `${signed(hand.net, 1)} bb`), h("p.soft", `${hand.site}, ${stakes(hand)}, ${bb(hand.stacks[hand.hero])} bb deep`)),
+        walk(hand), h("div.hh-total", h("b", { class: hand.net > 0 ? "ok" : hand.net < 0 ? "bad" : "" }, `${signed(hand.net, 1)} bb`), h("p.soft", `${hand.site}, ${stakes(hand)}, ${bb(hand.stacks[hand.hero])} bb deep`)),
         h("section", h("h2", "Before the flop"), pre), h("section", h("h2", "After the flop"), post(hand, st)))));
     move(at);
   }
@@ -210,6 +212,12 @@ export function show(root, { key, open, close, exit = close }) {
 }
 
 /* ---------- comparing with the solver ---------- */
+
+/** The same hand in the tutor, one own decision after the other. Hands the solver cannot follow have no button. */
+function walk(hand) {
+  const r = fromHistory(hand);
+  return r.hand && h("button.btn.main", { type: "button", onclick: () => openPlayed(r.hand) }, "Walk me through this hand");
+}
 
 function askTutor(decision, chosen) {
   const el = h("span.link-slot");

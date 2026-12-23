@@ -4,6 +4,7 @@
 //   openFacts(d, table)     -> [string] for a spot without a solution, three or more players above all
 //
 // `lines` go to the tutor as facts. `data` holds the same numbers for tests. No page elements here.
+import { foldsAnyway, notAllWon } from "./realise.js";
 import { bb, pct, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, className, classOf, combo, listed, name, prettyAll, pretty, rank, read, suit, symbol } from "./cards.js";
 import { SEATS, STREETS, actLabel, isAggro, preflopMix, price, readPreKey } from "./model.js";
@@ -310,6 +311,8 @@ async function preflopWhy(d, chosen) {
     data.ahead = part((q) => q > 0.6);
     lines.push(`${className(cls)} has ${pct(data.equity)} equity against ${opp.name}'s range here. It is far behind (under 37%, dominated or against a bigger pair) ${pct(data.behind)} of it and well ahead (over 60%) of ${pct(data.ahead)}.`);
     if (d.toCall > 0) data.need = price(d).need;
+    const open = foldsAnyway({ ...d, eq: { ...d.eq, hand: data.equity } });
+    if (open) lines.push(`That is well above the ${pct(open.need)} a call needs, and the solver still folds this hand ${pct(open.fold)} of the time. Never say that the price makes it a call. ${notAllWon({ ...d, eq: { ...d.eq, hand: data.equity } })} How much of its equity the hand keeps is not known here, so give no figure for it.`);
     const spot = me > seat; // seats are listed in the order they act after the flop, heads-up too
     lines.push(`After the flop the player would ${spot ? "act last against" : "act first against"} ${opp.name}, ${spot ? "which in general helps a hand win its share of the pot" : "which in general makes it harder to win its share of the pot"}.`);
   }
@@ -493,7 +496,7 @@ export async function openFacts(d, table) {
       whole = agree && !doubt;
       const [k, to] = [x[0][0], parseFloat(x[0].slice(1))];
       if (whole) out.push(`Rough estimate from the app's multiway solver: mostly ${k === "f" ? "fold" : k === "x" ? "check" : k === "c" ? "call" : `${d.toCall > 0 ? "raise to" : "bet"} about ${bb(to)} bb`}. It has not been proven accurate and gives no EV, so present it as an estimate and grade nobody by it.`);
-      else if (doubt) out.push(`The app's rough multiway solver leans to a fold, although ${pct(equity)} equity is more than the ${pct(need)} the price needs. It seems to undervalue draws, so call this decision close, and do not say that either choice is clearly right.`);
+      else if (doubt) out.push(`The app's rough multiway solver leans to a fold, although ${pct(equity)} equity is more than the ${pct(need)} the price needs. ${d.street < 3 ? "That can be right, because more bets can follow and equity is not all won, or it can be an error: the solver seems to undervalue draws. " : "It seems to undervalue such hands, "}${d.street < 3 ? "S" : "s"}o call this decision close, and do not say that either choice is clearly right.`);
       else out.push("The app's multiway solver gave no dependable estimate for this decision.");
     }
   } catch { /* the plain facts above still stand */ }

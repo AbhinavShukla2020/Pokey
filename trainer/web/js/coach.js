@@ -7,6 +7,7 @@
 //
 // The player's Claude allowance is theirs: nothing is asked for a spot they leave within two seconds, one request
 // at a time, the same answer to the same spot is used again, and a limit silences the coach for a while.
+import { isReason } from "./realise.js";
 import { h, fill } from "./util.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
@@ -225,8 +226,9 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
     const lead = w.lead ?? 0; // pots with three or more players give their reasons in order and name none
     // The reason that decides it, what to take away, then the rest for whoever reads on.
     // On a phone the rule should be in view too, so long words are set a little smaller (phone.css).
-    reasons.classList.toggle("long", w.lines[lead].length + w.tip.length > 230);
-    fill(reasons, h("p.co-lead", text(w.lines[lead])), h("p.co-tip", h("b", "Remember: "), text(w.tip)), h("div.co-rest", w.lines.filter((_, k) => k !== lead).map((t) => h("p", text(t))), flip));
+    const next = isReason(w.lines[lead + 1]) ? lead + 1 : -1; // it takes back what the figures seem to say, so it stands right under them
+    reasons.classList.toggle("long", w.lines[lead].length + (w.lines[next]?.length || 0) + w.tip.length > 230);
+    fill(reasons, h("p.co-lead", text(w.lines[lead])), next > 0 && h("p.co-next", text(w.lines[next])), h("p.co-tip", h("b", "Remember: "), text(w.tip)), h("div.co-rest", w.lines.filter((_, k) => k !== lead && k !== next).map((t) => h("p", text(t))), flip));
   };
   function tell() {
     say();

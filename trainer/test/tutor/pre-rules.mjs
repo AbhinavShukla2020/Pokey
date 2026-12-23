@@ -44,6 +44,18 @@ export const LINES = [
   }],
   ["price: call", /^You have [^.]*, and the price asks for \d+%\.(?: A raise would leave the better hands in: against those you have \d+%\.)?$/, (m, t) => clear(t) && t.does === "c" && same(m.input, t.priced ?? t.equity, t.need) && (t.priced ?? t.equity) >= t.need - 0.002 && (!/A raise/.test(m.input) || (near(figs(m.input)[2], t.raise.eq) && t.raise.eq < 0.455 && t.share("r") < 0.151))],
   ["call short of the price", /so a call only pays if the betting after the flop makes up for it/, (m, t) => clear(t) && !t.closed && t.does === "c" && same(m.input, t.priced ?? t.equity, t.need) && (t.priced ?? t.equity) < t.need + 0.002 && (!t.ev) === /do not say/.test(m.input)],
+  // Whoever reads a fold beside more equity than the price asks for is told why, and only with what is so at this table.
+  ["equity is not all won", /^(?:Why fold, then\? Equity|Folding is still normal, (\d+)% of the time: equity|More equity than the price asks for does not settle it: equity) is not all won\. (.*)$/, (m, t, d) => {
+    const live = d.seats.map((s, i) => i).filter((i) => !d.seats[i].folded && i !== d.hero.seat);
+    const behind = t.behind.filter((i) => d.seats[i].stack > 0.01);
+    const still = /^(.*?) can still raise/.exec(m[2])?.[1];
+    const named = !still ? 0 : /^(\d+) players$/.exec(still) ? +still.split(" ")[0] : behind.every((i) => still.split(" and ").includes(d.seats[i].name)) ? still.split(" and ").length : -1;
+    const left = d.seats[d.hero.seat].stack - d.toCall;
+    return !t.closed && left > 0.01 && live.some((i) => d.seats[i].stack > 0.01) && (t.equity ?? t.priced) >= t.need + 0.04 && t.share("f") >= 0.095
+      && (!/^Why/.test(m.input) || t.share("f") >= 0.495) && (!m[1] || near(pc(m[1]), t.share("f")))
+      && /act first/.test(m[2]) === live.every((i) => d.hero.seat < i) && named === behind.length
+      && /more bets follow, and you (may|often) have to give up/i.test(m[2]) && /you may have/.test(m[2]) === left < model.price(d).win + d.toCall;
+  }],
   ["free check", /^Checking is free here/, (m, t, d) => clear(t) && t.does === "x" && d.toCall < 0.01 && (!/After a raise/.test(m.input) || same(m.input, t.raise.fold, t.raise.eq))],
   ["your cards block", /^Your own cards help/, (m, t) => t.does === "r" && same(m.input, t.raise.fold, t.raise.fold0) && t.raise.fold - t.raise.fold0 >= 0.019],
   ["others are in", /(is|are) in as well, so your real chance is lower/, (m, t, d) => t.inn.length > 1 && others(t, d, m.input)],
@@ -63,6 +75,7 @@ export const TIPS = [
   ["rule: raise what is glad of a call", /^Raise with hands that are glad to be called: |^Before you raise, ask which hands go on/, (m, t) => t.does === "r" && t.raise.eq >= 0.495],
   ["rule: win at once or after a call", /^A raise can win at once or after a call/, (m, t) => t.does === "r" && t.raise.fold < t.raise.need && t.raise.eq < 0.505],
   ["rule: equity and price", /^Compare your equity with the price\. A call of ([\d.]+) bb for a final pot of ([\d.]+) bb needs (\d+)%/, (m, t) => near(m[1] / m[2], t.need, 0.02) && near(pc(m[3]), t.need)],
+  ["rule: the least, while bets are to come", /^The price is the least a call needs, not enough by itself/, (m, t) => !t.closed && t.share("f") >= 0.095 && (t.equity ?? t.priced) >= t.need + 0.04],
   ["rule: the price is the least", /^The price is the least a call needs/, (m, t) => t.does === "f" && t.equity >= t.need - 0.002],
   ["rule: a middle hand just calls", /^A raise folds out the hands you beat/, (m, t) => t.does === "c" && t.raise.eq < 0.455],
   ["rule: equity is not all won", /^Equity is what you would win/, (m, t, d) => !!t.ev && t.ev.call < 0 && t.equity >= t.need && d.hero.seat < d.seats.findIndex((s) => s.name === t.foe)],
