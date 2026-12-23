@@ -1,7 +1,7 @@
 //! The solver as one function: a JSON request in, a JSON answer out. Runs in a browser worker as
 //! WebAssembly, and natively in tests and data builders.
 
-use pokey_bot::abstraction::{menu, menu_for, nearest, Abs};
+use pokey_bot::abstraction::{nearest, Abs};
 use pokey_bot::blueprint::Blueprint;
 use pokey_bot::cards::*;
 use pokey_bot::eval::{bit, eval, mask};
@@ -202,7 +202,7 @@ impl Engine {
             };
             let a = s.legalize(a);
             let p = s.to_act as usize;
-            let m = menu_for(&s, a);
+            let m = bp.menu_for(&s, a);
             let i = nearest(&s, &m, a);
             // Our strategy never limps in, so a limper is taken to be a typical recreational player.
             let limp = pokey_bot::abstraction::phantom(&s, &m) == Some(i);
@@ -244,7 +244,7 @@ impl Engine {
             return Ok(out);
         }
         let big = v["big"].as_bool().unwrap_or(false);
-        let m = if big { pokey_bot::abstraction::menu_sized(&s, true) } else { menu(&s) };
+        let m = bp.menu_sized(&s, big);
         let ph = pokey_bot::abstraction::phantom(&s, &m);
         out["seat"] = json!(s.to_act);
         out["toCall"] = json!(bb(s.to_call()));

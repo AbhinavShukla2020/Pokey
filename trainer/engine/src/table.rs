@@ -10,7 +10,7 @@
 //! solver that plays the current street in full and later streets in a coarse form. Weak player types follow simple
 //! rules on equity and price instead.
 
-use pokey_bot::abstraction::{eff_behind, menu, menu_for, nearest, phantom};
+use pokey_bot::abstraction::{eff_behind, nearest, phantom};
 use pokey_bot::blueprint::Blueprint;
 use pokey_bot::buckets::{Buckets, PERCENTILE};
 use pokey_bot::cards::*;
@@ -890,7 +890,7 @@ impl Table {
     fn read_preflop(&mut self, bp: &Blueprint, a: Action) {
         let s = &self.s;
         let p = s.to_act as usize;
-        let m = menu_for(s, a);
+        let m = bp.menu_for(s, a);
         if m.n < 2 {
             return;
         }
@@ -1026,7 +1026,7 @@ impl Table {
             } else {
                 // A raise far beyond anything trained is priced instead.
                 let odd = s.raises > 0 && if s.raises == 1 { s.pf_open_to > 700 + 150 * s.pf_limpers as i32 } else { s.pf_ratio > 1300 };
-                let m = menu(&s);
+                let m = bp.menu(&s);
                 let ph = phantom(&s, &m);
                 if let Some(q) = bp.strategy(&s, &m, CLASS[c] as usize).filter(|_| !odd) {
                     mix = (0..m.n).filter(|&i| Some(i) != ph).map(|i| (m.act[i], q[i])).collect();

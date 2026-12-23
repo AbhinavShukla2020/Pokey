@@ -116,7 +116,8 @@ fn main() {
                 let k = 3 + i % 2;
                 let board = deal(5);
                 let (put, stack) = [(500, 3000), (800, 2500), (300, 4000)][i % 3];
-                let s = table(k, 3, put, stack);
+                let mut s = table(k, 3, put, stack);
+                s.see(&board);
                 let ranges: Vec<Range> = (0..k).map(|p| parse_range([OOP, TIGHT, IP, OOP][p]).unwrap()).collect();
                 let m = Multi::new(s, &board, &ranges, Rake::MICRO, &[]).unwrap();
                 m.solve(&bk, u32::MAX, secs, 1);

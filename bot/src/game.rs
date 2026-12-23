@@ -87,6 +87,9 @@ pub struct State {
     /// Size of the first raise, and of the latest one relative to the bet it raised (x100).
     pub pf_open_to: i32,
     pub pf_ratio: i32,
+    /// Highest card of the flop, for the strategy to look at: 1 up to nine, 2 ten or jack, 3 queen,
+    /// 4 king, 5 ace. 0 before the flop. The game itself deals no cards, so whoever does sets it.
+    pub high: u8,
 }
 
 impl State {
@@ -119,6 +122,7 @@ impl State {
             pf_callers: 0,
             pf_open_to: 0,
             pf_ratio: 0,
+            high: 0,
         };
         s.stack[..n].copy_from_slice(stacks);
         assert!(stacks.iter().all(|&x| x > 0), "stacks must be positive");
@@ -129,6 +133,11 @@ impl State {
             s.advance(s.to_act as usize);
         }
         s
+    }
+
+    /// Tell the strategy what it may know of the board.
+    pub fn see(&mut self, board: &[u8]) {
+        self.high = board.iter().take(3).map(|c| c >> 2).max().map_or(0, |r| match r { 0..=7 => 1, 8 | 9 => 2, r => r - 7 });
     }
 
     #[inline]

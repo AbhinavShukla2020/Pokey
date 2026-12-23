@@ -21,7 +21,7 @@ struct Spot {
 }
 
 fn act(sp: &Spot, bp: &Blueprint, i: usize) -> Spot {
-    let (s, m) = (&sp.s, menu(&sp.s));
+    let (s, m) = (&sp.s, bp.menu(&sp.s));
     let p = s.to_act as usize;
     let limp = phantom(s, &m) == Some(i);
     let mut reach = sp.reach.clone();
@@ -45,7 +45,7 @@ fn collect(sp: Spot, bp: &Blueprint, players: usize, limpers: usize, out: &mut V
     if s.done || s.street > 0 {
         return;
     }
-    let m = menu(s);
+    let m = bp.menu(s);
     if m.n < 2 || bp.strategy(s, &m, 168).is_none() && bp.strategy(s, &m, 100).is_none() {
         return;
     }
@@ -73,7 +73,7 @@ fn collect(sp: Spot, bp: &Blueprint, players: usize, limpers: usize, out: &mut V
 /// Everyone, us included, follows the strategy to the end of the hand.
 fn play(mut s: State, bp: &Blueprint, bucket: &[[usize; 4]; MAXP], strength: &[u32; MAXP], hero: usize, rake: Rake, rng: &mut Rng) -> f32 {
     while !s.done && s.is_live(hero) {
-        let m = menu(&s);
+        let m = bp.menu(&s);
         let p = s.to_act as usize;
         let i = if m.n == 1 { 0 } else {
             match bp.strategy(&s, &m, bucket[p][s.street as usize]) {
@@ -104,7 +104,7 @@ fn settled(sum: &[f64], prod: &[Vec<f64>], n: usize) -> bool {
 
 fn value(sp: &Spot, bk: &Buckets, bp: &Blueprint, samples: usize) -> Value {
     let s = &sp.s;
-    let m = menu(s);
+    let m = bp.menu(s);
     let me = s.to_act as usize;
     let n = s.n as usize;
     let keep: Vec<usize> = (0..m.n).filter(|&i| Some(i) != phantom(s, &m)).collect();
@@ -163,6 +163,7 @@ fn value(sp: &Spot, bk: &Buckets, bp: &Blueprint, samples: usize) -> Value {
                 if m.abs[i] == Abs::Fold { continue; }
                 let mut t = *s;
                 t.apply(m.act[i]);
+                t.see(&bd);
                 got[j] = (play(t, bp, &bucket, &strength, me, Rake::MICRO, &mut rng) + s.total[me] as f32) as f64;
             }
             for j in 0..keep.len() {

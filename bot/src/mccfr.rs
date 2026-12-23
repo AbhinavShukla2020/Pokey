@@ -3,23 +3,61 @@
 
 use crate::abstraction::*;
 use crate::blueprint::{Block, Blueprint};
-use crate::buckets::{Buckets, K, K_PRE};
+use crate::buckets::{limper, Buckets, K, K_PRE, LIMPS_BELOW, LIMP_FOLDS};
 use crate::cards::*;
 use crate::eval::{bit, eval};
 use crate::game::*;
 use crate::rng::Rng;
 use rayon::prelude::*;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering::*};
 use crate::clock::Instant;
 
+/// Hands that the learning player holds at once. Which way a walk goes depends on the others' cards
+/// only, so one walk can teach many hands. They meet the same opponents, board and replies, which
+/// also makes hands that play alike share their luck instead of drifting apart.
+const HANDS: usize = 8;
+type Vals = [f32; HANDS];
+
 const SLOTS: usize = 1 << 20;
+
+/// What can be trained on its own: see [`Config::part`].
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Part {
+    /// Pots that somebody other than the small blind limped into, at tables of three or more.
+    Limped,
+    /// Pots first raised from UTG, UTG1 or LJ, which is UTG with six players, and those raises.
+    Early,
+    /// Pots without limpers opened to more than 3.3 big blinds, the usual size at live tables, and
+    /// those opens except the small blind's.
+    Big,
+    /// Every pot that nobody but the small blind limped into, at tables of three or more, as long as
+    /// at most two others are in or may still come in behind a 3-bet: crowds hardly ever come up
+    /// here and would only gather noise.
+    Raised,
+    /// Play after the flop between two players in 3-bet pots and bigger.
+    Reraised,
+    /// The same for every pot with a raise before the flop.
+    Flops,
+    /// [`Part::Raised`] and [`Part::Reraised`] together: 3-bet ranges and how they are played on
+    /// depend on each other.
+    Whole,
+}
 
 pub struct Config {
     pub minutes: f32,
+    /// Stop after this many deals instead, however long they take on a busy machine.
+    pub deals: Option<usize>,
     pub rake: Rake,
     pub threads: usize,
     pub seed: u64,
+    /// Start from a finished strategy and train only one part of it, before the flop. Everything else
+    /// stays as it is.
+    pub part: Option<(Part, Blueprint)>,
+    /// Go on from the state that an earlier run with the same settings left here, if there is one.
+    /// The run writes its state there now and then, and once more when a file of the same name
+    /// ending in `.stop` appears: then it ends.
+    pub state: Option<PathBuf>,
 }
 
 pub(crate) struct Store {
@@ -83,6 +121,47 @@ impl Store {
         }
     }
 
+    /// Everything learned so far, to go on from later: see [`Config::resume`].
+    fn dump(&self, path: &Path, head: [f64; 4]) -> std::io::Result<()> {
+        use std::io::Write;
+        let n = self.next.load(Relaxed);
+        let tmp = path.with_extension("state.part");
+        let mut f = std::io::BufWriter::with_capacity(1 << 20, std::fs::File::create(&tmp)?);
+        head.iter().chain(&[n as f64]).try_for_each(|x| f.write_all(&x.to_le_bytes()))?;
+        self.keys.iter().try_for_each(|x| f.write_all(&x.load(Relaxed).to_le_bytes()))?;
+        for v in [&self.off[..], &self.regret[..n], &self.avg[..n]] {
+            v.iter().try_for_each(|x| f.write_all(&x.load(Relaxed).to_le_bytes()))?;
+        }
+        f.into_inner()?.sync_all()?;
+        std::fs::rename(tmp, path)
+    }
+
+    fn restore(&self, path: &Path) -> std::io::Result<[f64; 4]> {
+        use std::io::Read;
+        let mut f = std::io::BufReader::with_capacity(1 << 20, std::fs::File::open(path)?);
+        let mut b = [0; 8];
+        let mut head = [0.0; 5];
+        for x in &mut head {
+            f.read_exact(&mut b)?;
+            *x = f64::from_le_bytes(b);
+        }
+        let n = head[4] as usize;
+        assert!(n <= self.regret.len(), "strategy store is too small");
+        for k in &self.keys {
+            f.read_exact(&mut b)?;
+            k.store(u64::from_le_bytes(b), Relaxed);
+        }
+        let mut b = [0; 4];
+        for v in [&self.off[..], &self.regret[..n], &self.avg[..n]] {
+            for x in v {
+                f.read_exact(&mut b)?;
+                x.store(u32::from_le_bytes(b), Relaxed);
+            }
+        }
+        self.next.store(n, Relaxed);
+        Ok([head[0], head[1], head[2], head[3]])
+    }
+
     pub fn scale(&self, regret: f32, avg: f32) {
         let n = self.next.load(Relaxed);
         for (t, f) in [(&self.regret, regret), (&self.avg, avg)] {
@@ -91,9 +170,12 @@ impl Store {
     }
 }
 
+#[derive(Default)]
 struct Deal {
     bucket: [[u8; 4]; MAXP],
     strength: [u32; MAXP],
+    /// The hands of the player who learns.
+    mine: [([u8; 4], u32); HANDS],
 }
 
 struct Walker<'a> {
@@ -102,11 +184,36 @@ struct Walker<'a> {
     rng: Rng,
     deal: Deal,
     prune: bool,
-    /// Seats that open to about 4bb instead of 2.5bb this hand.
+    /// Seats that use the second size this hand: see [`second_size`].
     big: u16,
     limps: &'a [f32; 169],
+    /// Seats that may limp in this hand if they find it pays. Our own strategy never does, but it
+    /// must have an answer to a player who limps aces to trap. Forced limps alone do not teach that:
+    /// against a fixed mix of hands it pays to raise too freely. These seats learn for themselves
+    /// which hands to limp, so any such habit gets punished until it is gone.
+    trap: u16,
     /// A table where players limp and call far too often. See [`Walker::crowded`].
     loose: bool,
+    part: Option<Part>,
+    /// Whether this deal is steered into a 3-bet pot. See [`Part::Reraised`].
+    steer: bool,
+    /// How much this walk teaches: 1, or less behind an odd action. See [`ODD`].
+    weight: f32,
+    /// Chance that the learner gets here with each of its hands, by its own choices. Entries after
+    /// the flop hold many hands at once and forget how each played before. The learner's hands are
+    /// random cards, so without this an entry learns to play hands that never get there.
+    own: [f32; HANDS],
+}
+
+/// Below this regret an action is hardly tried any more, before and after the flop. Deep pots swing by
+/// a hundred big blinds, so in rare lines luck alone goes past -2000: kings that folded to a 3-bet had
+/// no way back, as only one walk in twenty still looked at a call.
+const GIVEN_UP: [f32; 2] = [-50_000.0, -2_000.0];
+/// The least of [`Walker::own`] that counts, so that rare hands still learn.
+const RARE: f32 = 0.02;
+/// How much a hand that gets here this often teaches. Before the flop every hand has a row of its own.
+fn teaches(own: f32, street: usize) -> f32 {
+    if street > 0 { own.max(RARE) } else { 1.0 }
 }
 
 /// Share of deals at tables of 2, 3, .. 8 players. Every seat of a smaller table is also a seat of
@@ -118,6 +225,13 @@ const TABLES: [f32; 7] = [0.10, 0.06, 0.08, 0.10, 0.20, 0.10, 0.36];
 /// Opponents play a uniformly random action this often. Rare lines (limps, odd sizes) therefore
 /// still get trained.
 const TREMBLE: [f32; 4] = [0.02, 0.02, 0.02, 0.02];
+/// What follows a random action teaches this much. In full, it would drown the real thing: the big
+/// blind 3-bets an early raise with 3% of hands, so 1% of random 3-bets on top made the raiser
+/// call and 4-bet far too much. Lines that nobody takes otherwise are still learned, as only the
+/// proportions within one decision matter.
+const ODD: f32 = 0.05;
+/// Set in the key where a seat that may limp in decides. See [`Walker::trap`].
+const TRAP: u64 = 1 << 62;
 /// How often an opponent limps by hand, with three or more players: the better two thirds by raw
 /// equity, strong hands as often as middling ones. Real limpers hold fewer strong hands, but a strategy
 /// trained on that raises limpers too freely and loses to anyone who limps aces to trap.
@@ -125,7 +239,7 @@ fn limping() -> [f32; 169] {
     let pct = crate::buckets::preflop_percentiles();
     std::array::from_fn(|c| match pct[c] {
         x if x <= 0.35 => 0.0,
-        _ => 0.12,
+        _ => 0.06,
     })
 }
 
@@ -142,12 +256,32 @@ fn matching(r: &[AtomicU32], out: &mut [f32; MAX_ACTS]) {
     }
 }
 
+/// Limpers in [`Part::Limped`] are mostly ordinary players: each seat limps a hand this often
+/// times [`limper`], and the rest are the seats that learn to trap.
+const ORDINARY: f32 = 0.5;
+/// Share of seats that may trap there.
+const TRAPPERS: f32 = 0.5;
+
 impl Walker<'_> {
+    /// Somebody other than the small blind came in by limping, at a table of three or more.
+    fn limped(s: &State) -> bool {
+        s.n > 2 && s.street == 0 && s.pf_limpers > 0 && !(s.pf_limpers == 1 && s.pf_last_limper == 0)
+    }
+
     /// Pots with many players hardly ever come up when everyone plays well, yet the strategy must
     /// know them. Loose deals make them common. They teach only these spots, so the habits of a
     /// loose table do not leak into normal ones.
     fn crowded(s: &State) -> bool {
-        if s.street == 0 { s.pf_limpers + s.pf_callers >= 2 } else { s.live() >= 4 }
+        if s.street > 0 {
+            return s.live() >= 4;
+        }
+        s.pf_limpers + s.pf_callers >= 2 || s.raises >= 2 && {
+            // A raise clears the count of callers. That several players came in before it shows in
+            // how many still have to answer: behind one of them only others who are in, behind a
+            // blind also the other blind, the opener, or both.
+            let p = s.to_act as usize;
+            answers(s) >= if s.pf_role[p] > 0 { 2 } else if s.n > 2 && p == 1 { 3 } else { 4 }
+        }
     }
 
     /// Chance that an opponent limps, or calls a single raise, whatever the strategy says.
@@ -155,124 +289,335 @@ impl Walker<'_> {
         let l = self.limps[class];
         match (s.n > 2 && s.street == 0 && s.to_call() > 0, s.raises, self.loose) {
             (true, 0, false) => l,
-            (true, 0, true) => 4.0 * l,
-            (true, 1, true) => 2.5 * l,
+            (true, 0, true) => 8.0 * l,
+            (true, 1, true) => 5.0 * l,
             _ => 0.0,
         }
     }
 
-    /// Expected net result for `p`, in big blinds.
-    fn walk(&mut self, s: &State, p: usize) -> f32 {
+    fn end(&mut self, s: &State, p: usize) -> Vals {
+        let bb = BB as f32;
         if !s.is_live(p) {
-            return -s.total[p] as f32 / BB as f32;
+            return [-s.total[p] as f32 / bb; HANDS];
         }
-        if s.done {
-            return s.payoffs(&self.deal.strength, self.rake)[p] / BB as f32;
+        if s.live() == 1 {
+            return [s.payoffs(&self.deal.strength, self.rake)[p] / bb; HANDS];
+        }
+        std::array::from_fn(|h| {
+            self.deal.strength[p] = self.deal.mine[h].1;
+            s.payoffs(&self.deal.strength, self.rake)[p] / bb
+        })
+    }
+
+    /// Expected net result for `p` with each of its hands, in big blinds.
+    fn walk(&mut self, s: &State, p: usize) -> Vals {
+        if s.done || !s.is_live(p) {
+            return self.end(s, p);
         }
         let m = menu_sized(s, self.big >> s.to_act & 1 == 1);
         let who = s.to_act as usize;
-        if m.n == 1 {
+        let next = |a: usize| {
             let mut c = *s;
-            c.apply(m.act[0]);
-            return self.walk(&c, p);
+            c.apply(m.act[a]);
+            c
+        };
+        if m.n == 1 {
+            return self.walk(&next(0), p);
         }
-        let nb = if s.street == 0 { K_PRE } else { K };
+        let street = s.street as usize;
+        let nb = if street == 0 { K_PRE } else { K };
         let st = self.st;
-        let at = st.block(key(s, &m), nb * m.n) + self.deal.bucket[who][s.street as usize] as usize * m.n;
-        let reg = &st.regret[at..at + m.n];
-        let mut sigma = [0.0; MAX_ACTS];
-        matching(reg, &mut sigma);
-        let learn = !self.loose || Self::crowded(s);
         let ghost = phantom(s, &m);
-        if let Some(g) = ghost {
-            sigma[g] = 0.0;
-            let sum: f32 = sigma.iter().sum();
-            if sum > 0.0 {
-                sigma.iter_mut().for_each(|x| *x /= sum);
-            } else {
-                sigma[0] = 1.0;
+        let trap = ghost.is_some() && self.trap >> who & 1 == 1;
+        // Parts about pots that open with a raise.
+        let raised = self.part.filter(|&x| x != Part::Limped);
+        if raised.is_some_and(|x| s.street == 0 && s.raises == 0 && !x.has(key(s, &m)) && (x == Part::Early || s.pf_limpers > 0 && (!matches!(x, Part::Reraised | Part::Flops) || Self::limped(s)))) {
+            return [0.0; HANDS]; // no such raise in this pot
+        }
+        if self.part == Some(Part::Limped) && s.street == 0 && s.raises == 0 && s.pf_limpers == 0 && !trap {
+            // Nobody is in yet, and all that counts is what happens after a limp.
+            if who == 0 {
+                return [0.0; HANDS];
+            }
+            if who == p || self.rng.f32() < ORDINARY * limper(self.deal.bucket[who][0] as usize) {
+                self.walk(&next(1), p);
+                return [0.0; HANDS];
             }
         }
+        let ghost = ghost.filter(|_| !trap);
+        let at = st.block(key(s, &m) | if trap { TRAP } else { 0 }, nb * m.n);
+        let learn = if let Some(x) = raised { x.has(key(s, &m)) } else if self.part == Some(Part::Limped) { trap || Self::limped(s) } else { !self.loose || Self::crowded(s) };
+        let play = |bucket: u8| {
+            let at = at + bucket as usize * m.n;
+            let mut sigma = [0.0; MAX_ACTS];
+            matching(&st.regret[at..at + m.n], &mut sigma);
+            if let Some(g) = ghost {
+                sigma[g] = 0.0;
+                let sum: f32 = sigma.iter().sum();
+                if sum > 0.0 {
+                    sigma.iter_mut().for_each(|x| *x /= sum);
+                } else {
+                    sigma[0] = 1.0;
+                }
+            }
+            (at, sigma)
+        };
         if who == p {
-            let mut v = [0.0; MAX_ACTS];
-            let mut skip = [false; MAX_ACTS];
-            let mut ev = 0.0;
+            let mine: [(usize, [f32; MAX_ACTS]); HANDS] = std::array::from_fn(|h| play(self.deal.mine[h].0[street]));
+            let mut ev = [0.0; HANDS];
+            let mut v = [[0.0; HANDS]; MAX_ACTS];
+            let mut skip = [[false; HANDS]; MAX_ACTS];
             for a in 0..m.n {
                 if Some(a) == ghost {
                     // Not an option for us, but whoever does limp needs to know how to go on, and
                     // so do the players who face them. Learn the branch without counting it.
-                    skip[a] = true;
-                    if self.rng.f32() < 0.25 {
-                        let mut c = *s;
-                        c.apply(m.act[a]);
-                        self.walk(&c, p);
+                    skip[a] = [true; HANDS];
+                    if raised.is_none() && self.rng.f32() < 0.25 {
+                        self.walk(&next(a), p);
                     }
                     continue;
                 }
-                if self.prune && m.abs[a] != Abs::Fold && get(&reg[a]) < -2000.0 {
-                    skip[a] = true;
+                if !learn && s.street > 0 && mine.iter().all(|x| x.1[a] == 0.0) {
+                    skip[a] = [true; HANDS]; // a finished strategy that never does this, and nothing to learn behind it
                     continue;
                 }
-                let mut c = *s;
-                c.apply(m.act[a]);
-                v[a] = self.walk(&c, p);
-                ev += sigma[a] * v[a];
+                if self.prune && m.abs[a] != Abs::Fold {
+                    skip[a] = std::array::from_fn(|h| get(&st.regret[mine[h].0 + a]) < GIVEN_UP[(street > 0) as usize]);
+                    if skip[a] == [true; HANDS] {
+                        continue;
+                    }
+                }
+                let own = self.own;
+                (0..HANDS).for_each(|h| self.own[h] *= mine[h].1[a]);
+                v[a] = self.walk(&next(a), p);
+                self.own = own;
+                (0..HANDS).for_each(|h| ev[h] += if skip[a][h] { 0.0 } else { mine[h].1[a] * v[a][h] });
             }
-            for a in 0..m.n {
-                if !skip[a] && learn {
-                    add(&reg[a], v[a] - ev);
+            if learn {
+                for a in 0..m.n {
+                    for h in 0..HANDS {
+                        if !skip[a][h] {
+                            add(&st.regret[mine[h].0 + a], self.weight * teaches(self.own[h], street) * (v[a][h] - ev[h]));
+                        }
+                    }
                 }
             }
             ev
         } else {
+            let (at, mut sigma) = play(self.deal.bucket[who][street]);
+            // Our strategy never limps in, so its limpers are there to stand for other people. Those
+            // call raises far more often than is good for them. Only the trappers play well.
+            if self.part == Some(Part::Limped) && self.trap >> who & 1 == 0 && s.street == 0 && s.raises == 1 && s.pf_role[who] == PF_LIMP {
+                let class = self.deal.bucket[who][0] as usize;
+                let [fold, call] = [Abs::Fold, Abs::Call].map(|x| m.abs[..m.n].iter().position(|&a| a == x).unwrap());
+                let passive = sigma[fold] + sigma[call];
+                (sigma[fold], sigma[call]) = if LIMPS_BELOW[class] < LIMP_FOLDS { (passive, 0.0) } else { (0.0, passive) };
+            }
             for (a, x) in st.avg[at..at + m.n].iter().enumerate() {
                 if sigma[a] > 0.0 && learn {
-                    add(x, sigma[a]);
+                    add(x, self.weight * sigma[a]);
                 }
             }
-            let limp = self.habit(s, self.deal.bucket[who][0] as usize);
-            let a = if limp > 0.0 && self.rng.f32() < limp {
-                1 // call
-            } else if self.rng.f32() < TREMBLE[s.street as usize] {
-                self.rng.below(m.n)
+            let class = self.deal.bucket[who][0] as usize;
+            if self.part == Some(Part::Limped) {
+                // Ordinary players limp behind as well, and that is worth counting on.
+                if self.loose && s.street == 0 && s.raises == 0 && s.pf_limpers > 0 && who > 1 && self.rng.f32() < ORDINARY * limper(class) {
+                    return self.walk(&next(1), p);
+                }
+                let a = self.rng.pick(&sigma[..m.n]);
+                if s.street == 0 && s.raises == 0 && s.pf_limpers == 0 && m.abs[a] != Abs::Fold && m.abs[a] != Abs::Call {
+                    return [0.0; HANDS]; // no limper in this pot
+                }
+                if s.street == 0 && Self::limped(s) && self.rng.f32() < TREMBLE[0] {
+                    let a = self.rng.below(m.n);
+                    self.odd(&next(a), p);
+                }
+                return self.walk(&next(a), p);
+            }
+            let limp = if trap || raised.is_some() { 0.0 } else { self.habit(s, class) };
+            let habit = limp > 0.0 && self.rng.f32() < limp;
+            let forced = if habit {
+                Some(1) // call
+            } else if self.rng.f32() < TREMBLE[street] {
+                Some(self.rng.below(m.n))
             } else {
-                self.rng.pick(&sigma[..m.n])
+                None
             };
-            let mut c = *s;
-            c.apply(m.act[a]);
-            self.walk(&c, p)
+            // Learn from the odd action what to do after it, but let earlier decisions count on what
+            // the opponent really plays. Otherwise waiting for their mistakes looks worth something.
+            // At a loose table the odd action is the point, and two walks each time would multiply.
+            if let Some(a) = forced {
+                let v = if habit { self.walk(&next(a), p) } else { self.odd(&next(a), p) };
+                if self.loose {
+                    return v;
+                }
+            }
+            // Steer most deals into 3-bet pots, where each then counts for less by as much as it
+            // comes up more often. Nothing leans either way, but these pots get several times the deals.
+            let up: f32 = (0..m.n).filter(|&a| !matches!(m.abs[a], Abs::Fold | Abs::Call)).map(|a| sigma[a]).sum();
+            if self.steer && s.street == 0 && s.raises == 1 && up > 0.0 && up < 1.0 {
+                let mut q = sigma;
+                (0..m.n).for_each(|a| q[a] = 0.5 * sigma[a] + if !matches!(m.abs[a], Abs::Fold | Abs::Call) { 0.5 * sigma[a] / up } else { 0.0 });
+                let a = self.rng.pick(&q[..m.n]);
+                let k = sigma[a] / q[a].max(1e-9);
+                let weight = self.weight;
+                self.weight *= k;
+                let v = self.walk(&next(a), p);
+                self.weight = weight;
+                return v.map(|x| x * k);
+            }
+            let a = self.rng.pick(&sigma[..m.n]);
+            self.walk(&next(a), p)
         }
+    }
+
+    /// Walk on behind an action that the opponent would hardly take.
+    fn odd(&mut self, s: &State, p: usize) -> Vals {
+        let weight = self.weight;
+        self.weight *= ODD;
+        let v = self.walk(s, p);
+        self.weight = weight;
+        v
     }
 
     fn run(&mut self, bk: &Buckets, deals: usize) {
         let mut deck: Vec<u8> = (0..52).collect();
         for _ in 0..deals {
-            let n = self.rng.pick(&TABLES) + 2;
-            self.loose = n > 3 && self.rng.below(8) == 0;
+            let n = if matches!(self.part, Some(Part::Limped | Part::Raised | Part::Reraised | Part::Flops | Part::Whole)) { self.rng.pick(&TABLES[1..]) + 3 } else if self.part.is_some() { self.rng.pick(&TABLES[4..]) + 6 } else { self.rng.pick(&TABLES) + 2 };
+            self.loose = matches!(self.part, None | Some(Part::Limped)) && n > 3 && self.rng.below(if self.part == Some(Part::Limped) { 2 } else { 8 }) == 0;
+            self.steer = match self.part {
+                Some(Part::Reraised) => self.rng.below(4) > 0,
+                Some(Part::Whole | Part::Flops) => self.rng.below(2) == 0,
+                _ => false,
+            };
             let depth = match self.rng.below(20) {
                 0..=12 => 100,
                 13..=15 => 40,
                 16 | 17 => 20,
                 _ => 200,
             };
-            self.rng.partial_shuffle(&mut deck, 5 + 2 * n);
+            // The board, everyone's hand, then more hands for whoever learns.
+            self.rng.partial_shuffle(&mut deck, 5 + 2 * n + 2 * (HANDS - 1));
             let bd = &deck[..5];
             let mask = bd.iter().fold(0, |m, &c| m | bit(c));
             let rows = [bk.row(&bd[..3]), bk.row(&bd[..4]), bk.row(bd)];
+            let hand = |i: usize| {
+                let (a, b) = (deck[5 + 2 * i], deck[6 + 2 * i]);
+                let r = |s: usize| rows[s].get(a, b) as u8;
+                ([CLASS[combo(a, b)], r(0), r(1), r(2)], eval(mask | bit(a) | bit(b)))
+            };
             for p in 0..n {
-                let (a, b) = (deck[5 + 2 * p], deck[6 + 2 * p]);
-                self.deal.strength[p] = eval(mask | bit(a) | bit(b));
-                self.deal.bucket[p][0] = CLASS[combo(a, b)];
-                (0..3).for_each(|s| self.deal.bucket[p][s + 1] = rows[s].get(a, b) as u8);
+                (self.deal.bucket[p], self.deal.strength[p]) = hand(p);
             }
-            let root = State::new(&[depth * BB; MAXP][..n]);
-            self.big = (0..n).filter(|_| self.rng.below(4) == 0).fold(0, |m, p| m | 1 << p);
+            (1..HANDS).for_each(|h| self.deal.mine[h] = hand(n + h - 1));
+            let mut root = State::new(&[depth * BB; MAXP][..n]);
+            root.see(bd);
+            let all = self.part == Some(Part::Big);
+            // At live tables the big open is the usual one, so there both sizes get equally many deals.
+            let often = if matches!(self.part, Some(Part::Raised | Part::Whole)) { 0.5 } else { 0.25 };
+            self.big = (0..n).filter(|&p| all && p > 1 || self.rng.f32() < often).fold(0, |m, p| m | 1 << p);
+            self.trap = (0..n)
+                .filter(|_| if self.part == Some(Part::Limped) { self.rng.f32() < TRAPPERS } else { self.part.is_none() && !self.loose && self.rng.below(2) == 0 })
+                .fold(0, |m, p| m | 1 << p);
             for p in 0..n {
                 self.prune = self.rng.below(20) != 0;
+                let own = (self.deal.bucket[p], self.deal.strength[p]);
+                self.deal.mine[0] = own;
+                self.own = [1.0; HANDS];
                 self.walk(&root, p);
+                self.deal.strength[p] = own.1;
             }
         }
     }
+}
+
+/// [`Walker::limped`], read from a key. Where the big blind raised a limp and the small blind raised
+/// again, the key does not say who limped: that counts as a limp of the small blind.
+fn limped_key(k: u64) -> bool {
+    let top = 63 - k.leading_zeros();
+    let at = |low: u32, bits: u32| k >> low & ((1 << bits) - 1);
+    if at(top - 2, 2) > 0 || at(11, 3) == 0 || at(31, 4) >= 8 {
+        return false; // after the flop, nobody limped, or heads-up
+    }
+    let small_blind = at(11, 3) == 1
+        && match (at(31, 4), at(28, 3)) {
+            (1, 0) => at(7, 1) == 1,
+            (1, _) => at(24, 4) == 1 && at(20, 4) == 0,
+            (0, 1..) => at(24, 4) == 1 && at(14, 2) > 0,
+            _ => false,
+        };
+    !small_blind
+}
+
+impl Part {
+    /// Whether the entry with this key belongs to it.
+    fn has(self, k: u64) -> bool {
+        if self == Part::Limped {
+            return limped_key(k);
+        }
+        let top = 63 - k.leading_zeros();
+        let at = |low: u32, bits: u32| k >> low & ((1 << bits) - 1);
+        if self == Part::Whole {
+            return Part::Raised.has(k) || Part::Reraised.has(k);
+        }
+        if self == Part::Reraised || self == Part::Flops {
+            // Opener's range 5 and up: tables of two, which share nothing with the others.
+            return at(top - 2, 2) > 0 && at(22, 3) == 0 && at(10, 2) >= if self == Part::Flops { 1 } else { 2 } && at(0, 3) < 5;
+        }
+        if self == Part::Raised {
+            return at(top - 2, 2) == 0 && at(31, 4) < 8 && !limped_key(k) && at(8, 3) < 2 && !(at(28, 3) > 1 && at(4, 3) > 2);
+        }
+        if at(top - 2, 2) > 0 || at(11, 3) > 0 {
+            return false; // after the flop, or somebody limped
+        }
+        if self == Part::Big {
+            let large = at(top - 7, 5) >> Abs::Large as u32 & 1 == 1;
+            return at(31, 4) < 8 && if at(28, 3) == 0 { large && at(31, 4) > 1 } else { at(3, 1) == 1 };
+        }
+        (2..=4).contains(&if at(28, 3) == 0 { at(31, 4) } else { at(24, 4) })
+    }
+}
+
+/// Training from a finished strategy leaves all but the part trained exactly as it was, without
+/// even another rounding.
+fn keep(mut new: Blueprint, old: Option<&(Part, Blueprint)>) -> Blueprint {
+    if let Some((part, old)) = old {
+        new.blocks.retain(|&k, _| part.has(k));
+        new.blocks.extend(old.blocks.iter().filter(|(&k, _)| !part.has(k)).map(|(&k, b)| (k, Block { na: b.na, p: b.p.clone() })));
+    }
+    new
+}
+
+/// What one step (of 255) of a finished frequency counts for, as (regret, average) where
+/// training goes on. What it does in 3-bet pots after the flop is what has to be unlearned: with an
+/// average of 10 the 3-bettor still got too little. A tenth is enough to fill rare rows.
+const CARRIED: (f32, f32) = (0.1, 0.4);
+const CARRIED_LATER: (f32, f32) = (1.0, 0.1);
+
+/// Put a finished strategy into an empty store. Entries of the part to train count like a hundred visits to
+/// each hand and are soon outweighed. The others are not trained and come out as they went in.
+fn load(st: &Store, bp: &Blueprint, part: Part) {
+    for (&k, b) in &bp.blocks {
+        let at = st.block(k, b.p.len());
+        let (regret, avg) = match part {
+            _ if !part.has(k) => (1e6, 1e8),
+            _ if Part::Flops.has(k) => CARRIED_LATER,
+            _ => CARRIED,
+        };
+        for (i, &x) in b.p.iter().enumerate() {
+            st.regret[at + i].store((x as f32 * regret).to_bits(), Relaxed);
+            st.avg[at + i].store((x as f32 * avg).to_bits(), Relaxed);
+        }
+    }
+}
+
+/// Make what was learned up to epoch `e` count less. A finished strategy to start from counts as
+/// `BEFORE` epochs, or it would be gone after a few.
+fn fade(st: &Store, e: usize, finished: bool) {
+    const BEFORE: usize = 100;
+    let e = (e + if finished { BEFORE } else { 0 }) as f32;
+    let d = e / (e + 1.0);
+    st.scale(d.powf(1.5), d * d);
 }
 
 fn export(st: &Store) -> Blueprint {
@@ -286,6 +631,9 @@ fn export(st: &Store) -> Blueprint {
         .into_par_iter()
         .filter_map(|i| {
             let (o, k) = used[i];
+            if k & TRAP != 0 {
+                return None; // when to limp in: not part of our strategy
+            }
             let size = used.get(i + 1).map_or(end, |x| x.0) - o;
             // The menu bits sit in the key, right below the two street bits.
             let top = 63 - k.leading_zeros();
@@ -296,7 +644,7 @@ fn export(st: &Store) -> Blueprint {
             for b in 0..nb {
                 let w: Vec<f32> = (0..na).map(|a| get(&st.avg[o + b * na + a])).collect();
                 let sum: f32 = w.iter().sum();
-                if sum < 5.0 {
+                if sum < 1.0 {
                     continue; // too few visits to mean anything
                 }
                 any = true;
@@ -309,7 +657,7 @@ fn export(st: &Store) -> Blueprint {
             any.then_some((k, Block { na: na as u8, p }))
         })
         .collect();
-    Blueprint { blocks, old: false }
+    Blueprint { blocks, rules: RULES }
 }
 
 /// Raise-first-in frequency by seat, first to act up to the small blind, at 100bb: a quick sanity
@@ -327,7 +675,16 @@ pub fn rfi(bp: &Blueprint, players: usize) -> Vec<f32> {
 pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
     let st = Store::new(400_000_000);
     let limps = limping();
-    let t0 = Instant::now();
+    let resumed = cfg.state.as_ref().is_some_and(|f| f.exists());
+    if let Some((part, bp)) = &cfg.part {
+        if bp.rules != RULES {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "the strategy to start from follows older rules"));
+        }
+        if !resumed {
+            load(&st, bp, *part);
+        }
+        println!("training {part:?}; carried over (regret, average) {CARRIED:?}, after the flop {CARRIED_LATER:?}; random actions count {}; a hand teaches as much as it is likely to get there, at least {RARE}", ODD);
+    }
     let total = cfg.minutes * 60.0;
     // Discounted CFR in epochs: epoch e counts e^1.5 towards regrets and e^2 towards the average.
     // Good early-position ranges only emerge once the seats behind play well, so the random early
@@ -336,7 +693,13 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
     let mut per = 20_000usize;
     let mut deals = 0usize;
     let mut e = 0;
-    while t0.elapsed().as_secs_f32() < total {
+    let mut spent = 0.0;
+    if let Some(f) = cfg.state.as_ref().filter(|_| resumed) {
+        let head = st.restore(f)?;
+        (e, deals, per, spent) = (head[0] as usize, head[1] as usize, head[2] as usize, head[3] as f32);
+        println!("going on after epoch {e}, {:.1}M deals", deals as f32 / 1e6);
+    }
+    while cfg.deals.map_or(spent < total, |n| deals < n) {
         e += 1;
         let te = Instant::now();
         (0..cfg.threads * 8).into_par_iter().for_each(|j| {
@@ -344,38 +707,173 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
                 st: &st,
                 rake: cfg.rake,
                 rng: Rng::new(cfg.seed ^ ((e as u64) << 20) ^ j as u64),
-                deal: Deal { bucket: [[0; 4]; MAXP], strength: [0; MAXP] },
+                deal: Deal::default(),
                 prune: false,
                 big: 0,
+                trap: 0,
                 limps: &limps,
                 loose: false,
+                steer: false,
+                part: cfg.part.as_ref().map(|x| x.0),
+                weight: 1.0,
+                own: [1.0; HANDS],
             };
             w.run(bk, per / (cfg.threads * 8));
         });
         deals += per;
         let dt = te.elapsed().as_secs_f32();
+        // Later epochs are all alike, so one that took far longer was paused (kill -STOP) in between,
+        // which does not count: the run goes on for as long as it was meant to.
+        spent += if e > 10 { dt.min(3.0 * spent / (e - 1) as f32) } else { dt };
         if e % 10 == 0 || e == 1 {
-            let bp = export(&st);
+            let bp = keep(export(&st), cfg.part.as_ref());
             let r: Vec<String> = rfi(&bp, 8).iter().map(|x| format!("{:.1}", x * 100.0)).collect();
             println!(
                 "{:>5.1}m epoch {e} deals {:.1}M ({:.0}k/s) blocks {} floats {}M  RFI% UTG/UTG1/LJ/HJ/CO/BTN/SB {}",
-                t0.elapsed().as_secs_f32() / 60.0,
+                spent / 60.0,
                 deals as f32 / 1e6,
                 per as f32 / dt / 1e3,
                 bp.blocks.len(),
                 st.next.load(Relaxed) / 1_000_000,
                 r.join(" ")
             );
-            if e % 40 == 0 {
-                bp.save(out)?;
+            if e > 1 {
+                bp.save(out)?; // a long run that is cut short still leaves something
             }
         }
-        let d = e as f32 / (e as f32 + 1.0);
-        st.scale(d.powf(1.5), d * d);
+        fade(&st, e, cfg.part.is_some());
         if e <= 6 {
-            let want = per as f32 / dt * total / epochs as f32;
+            let want = cfg.deals.map_or(per as f32 / dt * total / epochs as f32, |n| (n / epochs) as f32);
             per = (per * 4).min(want as usize).max(5_000);
         }
+        if let Some(f) = &cfg.state {
+            let stop = f.with_extension("stop").exists();
+            if stop || e % 10 == 0 {
+                st.dump(f, [e as f64, deals as f64, per as f64, spent as f64])?;
+            }
+            if stop {
+                println!("stopped after epoch {e}, to go on later");
+                return Ok(());
+            }
+        }
     }
-    export(&st).save(out)
+    keep(export(&st), cfg.part.as_ref()).save(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whatever the key calls a limped pot is one: nothing else may change in [`Part::Limped`].
+    #[test]
+    fn limped_pots_by_key() {
+        let mut r = Rng::new(4);
+        let (mut both, mut missed) = (0, 0);
+        for _ in 0..200_000 {
+            let mut s = State::new(&vec![10000; 2 + r.below(7)]);
+            while !s.done && s.street == 0 {
+                let m = menu_sized(&s, r.below(4) == 0);
+                let opener = if s.raises == 0 { s.to_act } else { s.pf_opener } as usize;
+                let early = s.n > 5 && s.pf_limpers == 0 && (2..s.n as usize - 3).contains(&opener);
+                assert_eq!(Part::Early.has(key(&s, &m)), early, "{s:?}");
+                if Part::Raised.has(key(&s, &m)) {
+                    assert!(s.n > 2 && !Walker::limped(&s) || s.raises > 2, "{s:?}");
+                }
+                let large = if s.raises > 0 { s.pf_open_to > 330 } else { s.to_act > 1 && m.abs[..m.n].contains(&Abs::Large) };
+                assert_eq!(Part::Big.has(key(&s, &m)), s.n > 2 && s.pf_limpers == 0 && large, "{s:?}");
+                match (Walker::limped(&s), limped_key(key(&s, &m))) {
+                    (false, true) => panic!("{s:?}"),
+                    (true, true) => both += 1,
+                    (true, false) => missed += 1,
+                    _ => {}
+                }
+                s.apply(m.act[r.below(m.n)]);
+            }
+        }
+        assert!(both > 100_000 && missed * 100 < both, "{both} {missed}");
+    }
+
+    /// Play after the flop between two in a 3-bet pot is read from the key without a mistake.
+    #[test]
+    fn reraised_pots_by_key() {
+        let mut r = Rng::new(5);
+        let mut found = 0;
+        for _ in 0..200_000 {
+            let mut s = State::new(&vec![10000; 2 + r.below(5)]);
+            while !s.done {
+                let m = menu_sized(&s, r.below(4) == 0);
+                let two = s.street > 0 && s.live() == 2 && s.n > 2;
+                let yes = two && s.pf_raises >= 2;
+                assert_eq!(Part::Reraised.has(key(&s, &m)), yes, "{s:?}");
+                assert_eq!(Part::Flops.has(key(&s, &m)), two && s.pf_raises >= 1, "{s:?}");
+                found += yes as usize;
+                s.apply(m.act[r.below(m.n)]);
+            }
+        }
+        assert!(found > 10_000, "{found}");
+    }
+
+    /// On the river, against one opponent: what the first decision learns.
+    fn lesson(own: f32) -> Vec<f32> {
+        let mut s = State::new(&[10000; 3]);
+        [Action::RaiseTo(250), Action::RaiseTo(1000), Action::Fold, Action::Call].into_iter().for_each(|a| s.apply(a));
+        while s.street < 3 {
+            s.apply(Action::Call);
+        }
+        let st = Store::new(1 << 20);
+        let mut w = Walker {
+            st: &st, rake: Rake::NONE, rng: Rng::new(3), deal: Deal::default(), prune: false, big: 0, trap: 0,
+            limps: &[0.0; 169], loose: false, steer: false, part: None, weight: 1.0, own: [own; HANDS],
+        };
+        (0..HANDS).for_each(|h| w.deal.mine[h] = ([h as u8; 4], 10 * h as u32));
+        w.deal.strength = [35; MAXP];
+        let (me, m) = (s.to_act as usize, menu_sized(&s, false));
+        w.walk(&s, me);
+        let at = st.block(key(&s, &m), K * m.n);
+        st.regret[at..at + HANDS * m.n].iter().map(get).collect()
+    }
+
+    /// A hand that surely gets here teaches in full, and one that never does next to nothing.
+    #[test]
+    fn hands_teach_as_often_as_they_get_there() {
+        let (full, half, never) = (lesson(1.0), lesson(0.5), lesson(0.0));
+        assert!(full.iter().filter(|x| x.abs() > 0.1).count() > HANDS, "{full:?}");
+        for ((a, b), c) in full.iter().zip(&half).zip(&never) {
+            assert!((a * 0.5 - b).abs() < 1e-3 && (a * RARE - c).abs() < 1e-3, "{a} {b} {c}");
+        }
+        assert_eq!([teaches(1.0, 3), teaches(0.0, 0), teaches(0.3, 0)], [1.0; 3]);
+    }
+
+    /// A run that goes on from its state has all that it had.
+    #[test]
+    fn state_comes_back() {
+        let f = std::env::temp_dir().join(format!("pokey-{}.state", std::process::id()));
+        let (a, b) = (Store::new(1000), Store::new(1000));
+        let at = a.block(77, 6);
+        a.regret[at + 2].store(1.5f32.to_bits(), Relaxed);
+        a.avg[at + 5].store(2.5f32.to_bits(), Relaxed);
+        a.dump(&f, [3.0, 4.0, 5.0, 6.0]).unwrap();
+        assert_eq!(b.restore(&f).unwrap(), [3.0, 4.0, 5.0, 6.0]);
+        std::fs::remove_file(&f).unwrap();
+        assert_eq!(b.block(77, 6), at);
+        assert_eq!((get(&b.regret[at + 2]), get(&b.avg[at + 5])), (1.5, 2.5));
+        assert_eq!(b.block(78, 6), a.block(78, 6));
+    }
+
+    /// The answers to a raise over several callers belong to a crowded pot, though the raise clears
+    /// the count of callers. Those to a plain 3-bet do not.
+    #[test]
+    fn squeezed_pots_are_crowded() {
+        use Action::{Call, Fold, RaiseTo};
+        let at = |line: &[Action]| {
+            let mut s = State::new(&[10000; 6]);
+            line.iter().for_each(|&a| s.apply(a));
+            Walker::crowded(&s)
+        };
+        assert!(at(&[RaiseTo(250), Call, Call, Call, RaiseTo(1600)]));
+        assert!(at(&[RaiseTo(250), Call, Call, Call, RaiseTo(1600), Fold]));
+        assert!(!at(&[RaiseTo(250), Fold, Fold, Fold, Fold, RaiseTo(1250)]));
+        assert!(!at(&[Fold, Fold, RaiseTo(250), RaiseTo(800)]));
+        assert!(!at(&[Fold, Fold, RaiseTo(250), RaiseTo(800), Fold]));
+    }
 }

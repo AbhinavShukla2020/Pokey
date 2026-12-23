@@ -13,7 +13,7 @@ use crate::mccfr::{add, get, Store};
 use crate::rng::Rng;
 use rayon::prelude::*;
 use crate::clock::Instant;
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 pub struct Setup<'a> {
     pub bk: &'a Buckets,
@@ -38,6 +38,24 @@ pub struct Finding {
     pub deals: usize,
     /// Share of the opponents' decisions the blueprint had no answer for.
     pub unknown: f64,
+    /// Where the gain comes from, largest first. The gains add up to the total.
+    pub lines: Vec<Line>,
+}
+
+/// One preflop decision of the attacker, by the actions before it.
+#[derive(Clone, Default)]
+pub struct Line {
+    /// Preflop actions so far: f fold, c call or check, r raise, R big raise, a all-in.
+    pub path: String,
+    pub menu: Vec<Abs>,
+    /// bb/100 won here by leaving the blueprint, given the attack goes on afterwards.
+    pub gain: f64,
+    /// The same by starting hand.
+    pub by_hand: Vec<f64>,
+    /// How often the blueprint, playing this seat, gets here.
+    pub reach: f64,
+    /// Action frequencies here of the blueprint and of the attacker.
+    pub play: [[f64; MAX_ACTS]; 2],
 }
 
 /// Weight of the starting strategy, in big blinds of regret.
@@ -51,6 +69,8 @@ struct Walk<'a> {
     strength: [u32; MAXP],
     asked: usize,
     missing: usize,
+    path: String,
+    lines: HashMap<String, Line>,
 }
 
 impl Walk<'_> {
@@ -107,7 +127,7 @@ impl Walk<'_> {
         if let Some(v) = self.end(s) {
             return v;
         }
-        let m = menu(s);
+        let m = self.x.bp.menu(s);
         if s.to_act as usize != self.x.seat || m.n == 1 || (self.x.preflop_only && s.street > 0) {
             let t = self.step(s, &m);
             return self.train(&t, reach);
@@ -137,28 +157,70 @@ impl Walk<'_> {
     }
 
     /// Value of the attack and of the blueprint, facing the same cards and the same replies.
-    fn compare(&mut self, s: &State) -> [f32; 2] {
+    /// `reach` is how likely the blueprint's own play gets here.
+    fn compare(&mut self, s: &State, reach: f32) -> [f32; 2] {
         if let Some(v) = self.end(s) {
             return [v; 2];
         }
-        let m = menu(s);
+        let m = self.x.bp.menu(s);
         if s.to_act as usize != self.x.seat || m.n == 1 || (self.x.preflop_only && s.street > 0) {
             let t = self.step(s, &m);
-            return self.compare(&t);
+            let len = self.path.len();
+            self.note(s, &t);
+            let v = self.compare(&t, reach);
+            self.path.truncate(len);
+            return v;
         }
         let blue = self.blueprint(s, &m);
         let at = self.slot(s, &m);
         let w: Vec<f32> = (0..m.n).map(|a| get(&self.st.avg[at + a])).collect();
         let sum: f32 = w.iter().sum();
         let mut out = [0.0; 2];
+        let mut here = 0.0;
+        let mine = |a: usize| if sum > 0.0 { w[a] / sum } else { blue[a] };
         for a in 0..m.n {
-            let p = [if sum > 0.0 { w[a] / sum } else { blue[a] }, blue[a]];
+            let p = [mine(a), blue[a]];
             if p != [0.0; 2] {
-                let v = self.compare(&next(s, m.act[a]));
+                let t = next(s, m.act[a]);
+                let len = self.path.len();
+                self.note(s, &t);
+                let v = self.compare(&t, reach * blue[a]);
+                self.path.truncate(len);
                 (0..2).for_each(|i| out[i] += p[i] * v[i]);
+                here += (p[0] - p[1]) * v[0];
+            }
+        }
+        if s.street == 0 && reach > 0.0 {
+            let hand = self.bucket[self.x.seat][0];
+            let l = self.lines.entry(self.path.clone()).or_insert_with(|| Line {
+                path: self.path.clone(),
+                menu: m.abs[..m.n].to_vec(),
+                by_hand: vec![0.0; K_PRE],
+                ..Default::default()
+            });
+            l.gain += (reach * here) as f64;
+            l.by_hand[hand] += (reach * here) as f64;
+            l.reach += reach as f64;
+            for a in 0..m.n {
+                l.play[0][a] += (reach * blue[a]) as f64;
+                l.play[1][a] += (reach * mine(a)) as f64;
             }
         }
         out
+    }
+
+    /// Add the action that led from `s` to `t` to the path.
+    fn note(&mut self, s: &State, t: &State) {
+        if s.street == 0 {
+            let p = s.to_act as usize;
+            self.path.push(match () {
+                _ if !t.is_live(p) => 'f',
+                _ if t.raises == s.raises || t.street > 0 => 'c',
+                _ if t.stack[p] == 0 => 'a',
+                _ if s.raises == 0 && t.pf_open_to - 100 * t.pf_limpers as i32 > 330 => 'R',
+                _ => 'r',
+            });
+        }
     }
 }
 
@@ -180,6 +242,8 @@ pub fn attack(x: &Setup, train: Duration, test: Duration, seed: u64) -> Finding 
         strength: [0; MAXP],
         asked: 0,
         missing: 0,
+        path: String::new(),
+        lines: HashMap::new(),
     };
     let deck = || (0..52).collect::<Vec<u8>>();
     // Later rounds count more, so the attacker forgets its clumsy start.
@@ -191,7 +255,9 @@ pub fn attack(x: &Setup, train: Duration, test: Duration, seed: u64) -> Finding 
             while t0.elapsed() < train / rounds {
                 for _ in 0..64 {
                     w.deal(&mut d);
-                    w.train(&root, 1.0);
+                    let mut s = root;
+                    s.see(&d[..5]);
+                    w.train(&s, 1.0);
                 }
             }
         });
@@ -199,7 +265,7 @@ pub fn attack(x: &Setup, train: Duration, test: Duration, seed: u64) -> Finding 
         st.scale(d.powf(1.5), d * d);
     }
     let t0 = Instant::now();
-    let parts: Vec<([f64; 3], [usize; 3])> = (0..jobs)
+    let parts: Vec<([f64; 3], [usize; 3], HashMap<String, Line>)> = (0..jobs)
         .into_par_iter()
         .map(|j| {
             let (mut w, mut d) = (walk(j, 1 << 20), deck());
@@ -207,20 +273,43 @@ pub fn attack(x: &Setup, train: Duration, test: Duration, seed: u64) -> Finding 
             while t0.elapsed() < test {
                 for _ in 0..64 {
                     w.deal(&mut d);
-                    let [a, b] = w.compare(&root);
+                    let [a, b] = {
+                        let mut s = root;
+                        s.see(&d[..5]);
+                        w.compare(&s, 1.0)
+                    };
                     let g = (a - b) as f64;
                     t = [t[0] + g, t[1] + g * g, t[2] + b as f64];
                     n += 1;
                 }
             }
-            (t, [n, w.asked, w.missing])
+            (t, [n, w.asked, w.missing], w.lines)
         })
         .collect();
     let (mut t, mut c) = ([0.0; 3], [0; 3]);
-    for (a, b) in parts {
+    let mut all: HashMap<String, Line> = HashMap::new();
+    for (a, b, lines) in parts {
         (0..3).for_each(|i| { t[i] += a[i]; c[i] += b[i]; });
+        for (k, l) in lines {
+            let Some(o) = all.get_mut(&k) else {
+                all.insert(k, l);
+                continue;
+            };
+            o.gain += l.gain;
+            o.reach += l.reach;
+            o.by_hand.iter_mut().zip(&l.by_hand).for_each(|(x, y)| *x += y);
+            (0..2).for_each(|i| (0..MAX_ACTS).for_each(|a| o.play[i][a] += l.play[i][a]));
+        }
     }
     let n = c[0] as f64;
+    let mut lines: Vec<Line> = all.into_values().collect();
+    for l in &mut lines {
+        l.play.iter_mut().flatten().for_each(|x| *x /= l.reach);
+        l.reach /= n;
+        l.gain *= 100.0 / n;
+        l.by_hand.iter_mut().for_each(|x| *x *= 100.0 / n);
+    }
+    lines.sort_by(|a, b| b.gain.total_cmp(&a.gain));
     let mean = t[0] / n;
     Finding {
         gain: mean * 100.0,
@@ -228,5 +317,6 @@ pub fn attack(x: &Setup, train: Duration, test: Duration, seed: u64) -> Finding 
         base: t[2] / n * 100.0,
         deals: c[0],
         unknown: c[2] as f64 / c[1].max(1) as f64,
+        lines,
     }
 }
