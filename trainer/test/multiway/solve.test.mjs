@@ -133,7 +133,7 @@ const turnPot = async (many = 3) => {
 };
 let one; // a settled turn, used by the tests below one after another
 
-test("a settled turn is gone on with, up to three times the work; the better figure does not make grading stricter", async () => {
+test("a settled turn is gone on with, up to three times the work; the better figure counts for three players once all of it is done", async () => {
   one = await turnPot();
   const { pot, k } = one;
   const v = pot.node(k);
@@ -142,13 +142,13 @@ test("a settled turn is gone on with, up to three times the work; the better fig
   const [open, answered] = [MW.decision(v, C.COMBOS[c]), MW.decision(v, C.COMBOS[c])];
   const before = JSON.stringify([answered.freq, answered.ev, answered.limits]);
   const at = [];
-  assert.equal(await S.goOn(pot, k, { onProgress: (x) => at.push(x), onBetter: () => at.push("better") }), true);
+  const helds = [];
+  assert.equal(await S.goOn(pot, k, { onProgress: (x) => at.push(x), onBetter: () => (at.push("better"), helds.push(pot.node(k).held)) }), true);
   assert.equal(at.filter((x) => x === "better").length, 2);
   assert.ok(at.at(-2) >= S.FURTHER || at.at(-1) >= S.FURTHER);
   const w = pot.node(k);
   assert.ok(w.data !== v.data && w.iters >= 2.9 * v.iters && w.gain < v.gain);
-  assert.equal(w.held, v.gain);
-  assert.ok(w.margin({ noise: [0] }, 0) >= v.margin({ noise: [0] }, 0) - 1e-9);
+  assert.deepEqual(helds, [v.gain, w.gain], "on the way the first figure stays");
   assert.equal(S.canGoOn(pot, k), false);
   assert.equal(await S.goOn(pot, k), false, "not a second time");
   // A grade stays, an open question takes the better solution.

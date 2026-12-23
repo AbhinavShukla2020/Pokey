@@ -254,8 +254,10 @@ export function goOn(pot, k, { signal, lane: id = "front", draft = false, onProg
       }
       const old = pot.streets[k];
       if (!canGoOn(pot, k) || !covers(r.street, old)) break;
-      // Answers are graded with the share of the pot of the first solution, kept in `held` (margin in multiway-lib.js).
-      const street = { ...r.street, live: true, settled: r.settled, unit: r.unit, times, held: old.held ?? old.gain[0], ...(quick && { full: old.full || old }) };
+      // Answers are graded with the share of the pot of the first solution, kept in `held`, until the whole work is done and three
+      // players were in: only for that has the better figure been checked (DOUBT in multiway-lib.js).
+      const checked = times >= FURTHER && old.nodes[0].in.reduce((a, b) => a + b, 0) === 3;
+      const street = { ...r.street, live: true, settled: r.settled, unit: r.unit, times, ...(!checked && { held: old.held ?? old.gain[0] }), ...(quick && { full: old.full || old }) };
       const data = bytes(r.data);
       const kept = { ...street }; // `add` fits the street into its pot
       if (!quick) await keep(token, kept, data);
