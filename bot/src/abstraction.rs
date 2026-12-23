@@ -210,7 +210,14 @@ pub fn over_trained(s: &State, rules: u8) -> f32 {
     };
     let open = s.pf_open_to as f32;
     let all = called(open, f32::MAX);
-    let sized = match s.raises {
+    // An open to 3 where 2.5 was trained makes every later bet that much bigger. A smaller one is left
+    // alone: it never takes away an option.
+    let first = match (s.pf_limpers, eff_behind(s) <= 2700, s.pf_open_to > 330) {
+        (0, false, true) => open / 420.0,
+        (0, false, false) => open / if s.pf_opener <= 1 && s.n > 2 { 300.0 } else { 250.0 },
+        _ => 1.0,
+    };
+    let sized = first.max(1.0) * match s.raises {
         2 => {
             // Whoever has put in the full 3-bet may have called the open as well.
             let sure = called(open, s.cur_bet as f32);
@@ -423,6 +430,12 @@ mod tests {
         assert!(off * 200 < all, "{off} of {all}");
         let mut s = State::new(&[10000; 6]);
         [Action::Fold, Action::Fold, Action::RaiseTo(250), Action::RaiseTo(900), Action::Fold, Action::Fold].iter().for_each(|&a| s.apply(a));
+        assert!((over_trained(&s, RULES) - 1.2).abs() < 0.01);
+        s.apply(Action::RaiseTo(2160));
+        assert!((over_trained(&s, RULES) - 1.2).abs() < 0.01);
+        // The same with an open to 3 and everything after it in proportion.
+        let mut s = State::new(&[10000; 6]);
+        [Action::Fold, Action::Fold, Action::RaiseTo(300), Action::RaiseTo(900), Action::Fold, Action::Fold].iter().for_each(|&a| s.apply(a));
         assert!((over_trained(&s, RULES) - 1.2).abs() < 0.01);
         s.apply(Action::RaiseTo(2160));
         assert!((over_trained(&s, RULES) - 1.2).abs() < 0.01);
