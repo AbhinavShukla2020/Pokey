@@ -122,7 +122,7 @@ const turnPot = async (many = 3) => {
 };
 let one; // a settled turn, used by the tests below one after another
 
-test("a settled turn is gone on with, up to three times the work; answers are not graded more strictly by it", async () => {
+test("a settled turn is gone on with, up to three times the work; the better figure does not make grading stricter", async () => {
   one = await turnPot();
   const { pot, k } = one;
   const v = pot.node(k);
@@ -166,4 +166,37 @@ test("a better solution gives way: to a stop, to another solve, and to a street 
   assert.ok(pot.streets[river].settled);
   await assert.rejects(again, { stopped: true });
   assert.equal(S.canGoOn(pot, k), false, "its ranges are in use");
+});
+
+test("practice goes on with the turn on the table, and stops when it is answered", async () => {
+  const late = D.drill("mw-late");
+  // Rooms for turns only, so that the first thing solved is one. What the tests above left ready is used up first.
+  const turns = { ...late, plan: { street: [2] } };
+  const feed = new AbortController();
+  let d;
+  for (let i = 0; i < 6 && !d; i++) {
+    await D.stock(turns, { signal: feed.signal });
+    for (let j = 0; j < 12 && !d; j++) {
+      const x = await late.make({});
+      if (x.key.includes("~") && x.street === 2 && S.canGoOn(x.multi.node.from, x.multi.node.k)) d = x;
+    }
+  }
+  assert.ok(d, "a turn solved here is dealt");
+  const { from, k, iters } = d.multi.node;
+  // Whatever goes first, the turn on the table gets better before long.
+  for (let i = 0; i < 6 && !(from.streets[k].times > 1); i++) assert.equal(await D.stock(turns, { signal: feed.signal }), true);
+  assert.ok(from.streets[k].times > 1 && d.multi.node.iters === iters, "the spot itself waits for its answer");
+  d.multi.latest();
+  assert.ok(d.multi.node.iters > iters);
+  const was = d.multi.node;
+  d.multi.latest();
+  assert.equal(d.multi.node, was);
+  // Leaving ends it at once.
+  const more = D.stock(turns, { signal: feed.signal });
+  more.catch(() => {});
+  await new Promise((r) => setTimeout(r, 700));
+  const t = performance.now();
+  feed.abort();
+  await more.catch(() => {});
+  assert.ok(performance.now() - t < 5000, `stopped after ${performance.now() - t} ms`);
 });

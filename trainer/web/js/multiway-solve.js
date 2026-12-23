@@ -249,7 +249,7 @@ export function goOn(pot, k, { signal, lane: id = "front", onProgress, onBetter 
       }
       const old = pot.streets[k];
       if (!canGoOn(pot, k) || !covers(r.street, old)) break;
-      // Answers are graded no more strictly than by the first solution: `held` keeps its share of the pot (margin in multiway-lib.js).
+      // Answers are graded with the share of the pot of the first solution, kept in `held` (margin in multiway-lib.js).
       const street = { ...r.street, live: true, settled: r.settled, unit: r.unit, times, held: old.held ?? old.gain[0] };
       const data = bytes(r.data);
       const kept = { ...street }; // `add` fits the street into its pot
