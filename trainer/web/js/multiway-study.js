@@ -128,7 +128,7 @@ async function view(el, opt, ctx, x, ix) {
     if (more) fill(mainEl, box);
     else (cards.busy = box), draw(), innerWidth <= 760 && box.scrollIntoView({ block: "nearest" });
     try {
-      const to = await solveStreet(pot, k, path, c, { signal: mine.signal, enough: enough.signal, more, onProgress: (p) => box.update({ exploit: p.gain, target: p.limit, ms: p.ms }) });
+      const to = await solveStreet(pot, k, path, c, { signal: mine.signal, enough: enough.signal, patient: true, more, onProgress: (p) => box.update({ exploit: p.gain, target: p.limit, ms: p.ms, patient: p.patient }) });
       if (work === mine && el.isConnected) go(more ? pot.node(to, v.path) || pot.node(to) : pot.node(to));
     } catch (e) {
       if (work !== mine || e.stopped) return;
@@ -195,7 +195,7 @@ async function view(el, opt, ctx, x, ix) {
       let { k, path } = first;
       for (const y of rest) {
         const stored = pot.after(k, path).find((n) => pot.streets[n].cards.at(-1) === y.card);
-        k = stored ?? (await solveStreet(pot, k, path, y.card, { signal: mine.signal, enough: enough.signal, ms: 120000, onProgress: (p) => box.update({ exploit: p.gain, target: p.limit, ms: p.ms }) }));
+        k = stored ?? (await solveStreet(pot, k, path, y.card, { signal: mine.signal, enough: enough.signal, patient: true, ms: 120000, onProgress: (p) => box.update({ exploit: p.gain, target: p.limit, ms: p.ms, patient: p.patient }) }));
         path = y.path;
       }
       if (work === mine && el.isConnected) go(pot.node(k, path) || pot.node(k));

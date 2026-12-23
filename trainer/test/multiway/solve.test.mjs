@@ -90,6 +90,17 @@ test("a turn that was cut short says so, is not graded, and goes on when asked",
   await assert.rejects(S.placeAt(new L.Pot(pot.data.buffer), v.key, { ms: 300 }), new RegExp(S.ROUGH));
 });
 
+test("a computer goes on after its time until the turn is settled, but not while the page is out of sight", async () => {
+  const pot = new L.Pot((await L.openPot(ix.find((x) => x.live === 3).id)).data.buffer);
+  const { path } = ends(pot, 0);
+  let n = 0;
+  let still = 0;
+  const run = S.solveStreet(pot, 0, path, free(pot, 0), { ms: 500, patient: true, onProgress: () => ++n === 4 && ((document.hidden = true), setTimeout(() => ((still = n), (document.hidden = false)), 2000)) });
+  const k = await run;
+  assert.ok(pot.streets[k].settled);
+  assert.equal(still, 4, "nothing was solved for a page nobody sees");
+});
+
 test("a solve can be given up", async () => {
   const pot = new L.Pot((await L.openPot(ix.find((x) => x.live === 3).id)).data.buffer);
   const { path } = ends(pot, 0);

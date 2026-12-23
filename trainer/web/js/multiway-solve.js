@@ -3,6 +3,7 @@
 //
 //   solveStreet(pot, k, path, card, opt)   the street that follows line `path` of street `k` with this card: its number in pot.streets.
 //     opt: {ms: the longest it may take, signal, enough: a signal to stop early and show what there is, onProgress({ready, gain, iters}), lane: "front" | "back", more: solve on although it is there,
+//     patient: on a computer, go on after `ms` until it is settled, as long as the page is in front,
 //     spare: nobody waits for it, so it lets the front lane go first and rests when the device should}
 //     The street has `settled`: whether the engine finds it exact enough to grade answers. The limit lives in crowd.rs only.
 //   keptStreets(pot, k, path, card?)   takes in what an earlier visit has solved and kept, without solving
@@ -125,7 +126,8 @@ export const bytes = (t) => {
   return out.buffer;
 };
 
-export function solveStreet(pot, k, path, card, { ms = 60000, signal, enough, onProgress, lane: id = "front", more = false, spare = false } = {}) {
+export function solveStreet(pot, k, path, card, { ms = 60000, signal, enough, onProgress, lane: id = "front", more = false, spare = false, patient: calm = false } = {}) {
+  const patient = calm && !handheld();
   const had = pot.live(k, path, card);
   if (had !== undefined && (!more || pot.streets[had].settled)) return Promise.resolve(had);
   const l = lane(id);
@@ -149,7 +151,7 @@ export function solveStreet(pot, k, path, card, { ms = 60000, signal, enough, on
     let t0 = performance.now();
     let p;
     do {
-      while (spare && (resting() || others(l))) {
+      while ((spare && (resting() || others(l))) || (patient && performance.now() - t0 >= ms && resting())) {
         const t = performance.now();
         await sleep(250);
         t0 += performance.now() - t; // resting does not count
@@ -157,8 +159,8 @@ export function solveStreet(pot, k, path, card, { ms = 60000, signal, enough, on
       }
       p = await l.w.call({ op: "multiMore", ms: SLICE });
       check();
-      onProgress?.({ ...p, ms: performance.now() - t0 });
-    } while (!p.settled && !enough?.aborted && performance.now() - t0 < ms);
+      onProgress?.({ ...p, ms: performance.now() - t0, patient });
+    } while (!p.settled && !enough?.aborted && (patient || performance.now() - t0 < ms));
     // The engine deals fewer hands out for the equities of a river. With its own number they were up to 8 points off.
     const river = pot.streets[k].cards.length === 4;
     const r = await l.w.call({ op: "multiStreet", ...(river && { runs: 4000 }) });
