@@ -101,7 +101,8 @@ export function walkChips(chat, off) {
   if (!w) return lost(chat) && /\[\[walk /.test(chat.turns.at(-1)?.text || "") ? [AGAIN] : null;
   if (w.over) return /\[\[walk |^Hand ended/.test(chat.turns.at(-1)?.text || "") ? [AGAIN, !off && w.steps.length > 0 && "What should I take from this hand?"].filter(Boolean) : null;
   if (!w.answered) return [w.hint && !chat.turns.some((t, i) => i > w.at && t.text === HINT) && HINT, "End this hand"].filter(Boolean);
-  return ["Go on", ...(chat.turns.at(-1)?.next || []).slice(0, 1), !chat.turns.slice(w.at).some((t) => /\[\[choices/.test(t.text)) && "Show both choices side by side", "End this hand"].filter(Boolean);
+  const s = w.steps.at(-1);
+  return ["Go on", ...(chat.turns.at(-1)?.next || []).slice(0, 1), !chat.turns.slice(w.at).some((t) => /\[\[choices/.test(t.text)) && "Show both choices side by side", s?.d.street > 0 && s.d.street < 3 && !chat.turns.slice(w.at).some((t) => /\[\[plan/.test(t.text)) && "Plan the rest of this hand", "End this hand"].filter(Boolean);
 }
 export function walkSpot(chat) {
   const w = walkOf(chat);

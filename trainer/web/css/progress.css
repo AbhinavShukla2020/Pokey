@@ -98,7 +98,7 @@
 .pg-filters{display:grid;grid-template-columns:1fr 1fr}.pg-filters select{width:100%}
 .pg-sheet{padding:20px 16px 22px}.pg-sheettop h2{font-size:27px}.pg-sheet .md{font-size:16px}.pg-sheet .md>p:first-child{font-size:18px}.md .pg-week li{padding-inline:8px;grid-template-columns:52px minmax(0,1fr)}
 .pg-will{grid-template-columns:minmax(0,1fr)}.pg-drill{grid-template-columns:64px minmax(0,1fr) auto;gap:12px}.missrow{padding-inline:12px;gap:12px}.tendrow{grid-template-columns:48px minmax(0,1fr) 118px;gap:10px}
-.pg-hello{min-height:380px;padding:20px;align-items:end}.pg-hello .mine{right:auto;left:24px;top:24%}.pg-hello .mine .card{--w:84px}.pg-worst button{flex:1 1 90px}}
+.pg-hello{min-height:404px;padding:20px;align-items:end}.pg-hello .mine{right:auto;left:24px;top:22%}.pg-hello .mine .card{--w:84px}.pg-worst button{flex:1 1 90px}}
 
 /* the work so far: one card for each weakness, its state at the right */
 .gt-list{gap:14px}.gt-row{border-top:0;max-width:none;background:var(--bg);border-radius:14px;padding:16px 18px}

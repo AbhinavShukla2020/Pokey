@@ -187,6 +187,9 @@ Every sentence of `why` has a rule in `test/tutor/multi-claims.mjs`, which deals
 | `example` | real hands: `kind=` opposite, similar, bluff, value, call, fold, close; or `drill=<id>` |
 | `study`, `drill`, `lesson`, `past` | the spot in Study; a drill (`id=` or spec fields); a lesson; an old mistake |
 | `played` | a hand the player brought: `n=2` their second decision beside the solver's, `n=end` all of them, no `n` a list of saved hands (written by the app, `js/tutor-played.js`) |
+| `plan` | the rest of the hand: every turn (or river) card, solved on the device |
+| `whatif` | one thing changed, both sides next to each other: `change=` kicker, suit, size, seat, stack, player |
+| `against` | the pot against one opponent and against more |
 | `solve` | one-tap turn or river solve; `then="call; 2c"`, or `board pot stack oop ip` with estimated ranges |
 
 A marker that is unknown or never finished vanishes; one that cannot be drawn becomes `p.tv-gone`. At most four per answer.
@@ -305,6 +308,23 @@ without Claude), `lines(chat)` (memory for the first message), `after(chat)`, `c
   suggested questions and by `js/tutor-understood.js`, "Check that I understood".
 * The first message of a chat must not change while it goes on (the prompt cache reads from the front). What is known about the player is
   therefore fixed when the talk begins; news from the page goes into `chat.aside`, which travels with the next question.
+
+**The rest of the hand, one thing changed, one opponent against more.** All of it is worked out on the device, without Claude.
+
+* `js/runout-solver.js`: `solveBook(spot, {signal, read, waited})`, a solver with its own worker that waits while a solve the player asked
+  for is running. `js/tutor-ahead.js`: `aheadOf(d)` (null on the river, after a fold, and where the solution is in doubt) with `start`
+  (chances on every card), `solve` (every card solved), `at(card)`, `good`, `bad`, `lines()`. A card is good or bad from 5 points
+  (`MOVES`) in the chance to win; what is done on it comes from the solved card. Pots with three or more players get the chances
+  only, and say why there is no plan for betting.
+* `js/tutor-whatif.js`: `offers(d)`, `change(d, id)` → `{sides, verdict, moved, why, exact}`. The kicker, the suits and the size come
+  out of one solution; the seat and the stack are solved anew; one more player comes from the stored pot. A gap in worth the
+  solution cannot tell apart is never called a change of answer.
+* `js/tutor-versus.js`: `versus(d)`, a stored pot beside the same pot with one opponent. Where there is no such pair the nearest one is
+  used, and `note` names it.
+* `js/tutor-ahead-card.js` draws them (`planStrip` is the coach's), `js/tutor-ahead-facts.js` puts them into what Claude is told and
+  into the lookups `rest_of_hand` and `change_one_thing`.
+* `test/tutor/ahead.test.mjs` recomputes the figures with the ordinary solver. Every sentence these files can say has a line in
+  `ahead-ledger.json` that tells how it is checked: a new sentence needs a new line. `test/tutor/ahead.cjs` is the browser test.
 
 **Evaluation set.** `test/tutor/eval/cases.mjs` holds 25 questions with the lookups they need, what a good answer must and must not say,
 and a reference answer. `eval.test.mjs` builds every request and makes every lookup without a model (`SLOW=1` adds the hand that needs a

@@ -5,7 +5,7 @@ import { STREETS, actLabel as bareLabel, actSay as bareSay } from "./model.js";
 import { stopSolve } from "./engine.js";
 import { rangeGrid } from "./grid.js";
 import { card, cardRow } from "./table.js";
-import { actLabel, amount, bringUp, classes, combosIn, count, drillLink, equities, ev2, evs, families, members, num, plain, progressPanel, seg, share, strip, tiles, trail, tutorLink } from "./study-kit.js";
+import { actLabel, amount, bringUp, classes, combosIn, count, covered, drillLink, equities, ev2, evs, families, members, num, plain, progressPanel, seg, share, strip, tiles, tilesToCome, trail, tutorLink } from "./study-kit.js";
 import { equityBar, equityCurve, isCard, reachAfter, readCombo, tableau, versus } from "./study-parts.js";
 import { runouts } from "./study-runouts.js";
 import { canSimplify, simplePanel, spotOf } from "./study-simple.js";
@@ -60,6 +60,8 @@ export function walk(el, o) {
   const table = (t) => (fill(felt, tableau(t)), fill(board, cardRow(t.board, { small: true })));
   fill(el, frame);
   const lay = (m, x, both = false, a = null) => (frame.classList.toggle("both", both), fill(main, m), fill(acts, a), fill(more, x));
+  /** The chart comes where the card was picked, also when that was further down the page. */
+  const toTop = () => frame.getBoundingClientRect().top < 0 && scrollTo(0, 0);
   const jump = (steps) => steps && set({ steps, at: steps.length, who: null, filter: loose() });
   const bar = toolbar({
     spot: () => ({ name: `${o.title.split(", ").slice(0, 2).join(", ")}, ${prettyAll(o.tree.board)}`, sub: said || "First decision", base: `${o.title} ${o.tree.board}`, opts: { ...o.opts(), steps: pos.steps, at: pos.at, k: pos.k } }),
@@ -143,7 +145,8 @@ export function walk(el, o) {
         busy = spot;
         const n = st.filter(isCard).length + o.tree.board.length;
         panel = progressPanel(`Solving the ${STREETS[n - 2].toLowerCase()}`, null, back);
-        lay(panel, h("p.soft", ["A flop takes up to a minute, because every turn and river is worked out with it.", "A turn takes up to 20 seconds.", "A river takes a few seconds."][n - 3]));
+        lay(covered(panel), null, false, tilesToCome(["A flop takes up to a minute, because every turn and river is worked out with it.", "A turn takes up to 20 seconds.", "A river takes a few seconds."][n - 3]));
+        toTop();
         drawStrip(id);
       }
       panel.update(p);

@@ -7,15 +7,29 @@ import { PLAYED, playedAsk, playedCard, playedChips } from "./tutor-played.js";
 import { LESSON, lessonAsk } from "./tutor-lesson.js";
 import { factsFor, noteTalk } from "./tutor-memory.js";
 import { compareCard } from "./tutor-compare.js";
+import { planCard, versusCard, whatifCard } from "./tutor-ahead-card.js";
 import { momentCard } from "./tutor-review.js";
 
 /** Markers drawn here, for CARDS in tutor-cards.js. */
-export const MORE_CARDS = { quiz: quizCard, spots: compareCard, moment: momentCard, choices: choicesCard, walk: walkCard, played: playedCard };
+export const MORE_CARDS = { quiz: quizCard, spots: compareCard, moment: momentCard, choices: choicesCard, walk: walkCard, played: playedCard, plan: planCard, whatif: whatifCard, against: versusCard };
 
 export const COMPARE = "Compare with a spot that plays differently";
 const WHY = "Why do these two spots differ?";
 /** Two actions side by side. The words are the button's. */
 export const CHOICES = "Show both choices side by side";
+/** The rest of the hand, one thing changed, and one opponent against more. */
+export const PLAN = "Plan the rest of this hand";
+export const WHATIF = "What if one thing were different?";
+export const AGAINST = "How would this change with only one opponent?";
+/** What the app answers without Claude about any decision after the flop. */
+const AFTER = { [PLAN]: "[[plan]]", [WHATIF]: "[[whatif]]", [AGAINST]: "[[against]]" };
+/** Does the app answer these words itself? */
+export const isOwn = (t) => t === CHOICES || Object.hasOwn(AFTER, t);
+/** Those that fit a decision and have not been asked in this chat, the likeliest first. */
+export function ownAsks(d, chat) {
+  if (!d?.street || d.proxy || !d.freq?.length) return [];
+  return [d.multi && AGAINST, d.street < 3 && PLAN, WHATIF].filter((t) => t && !chat.turns.some((x) => x.text === t || (x.role === "assistant" && x.text?.includes(AFTER[t]))));
+}
 /** Asked for when an answer was cut off. */
 export const FINISH = "Go on where you stopped";
 /** The quiz question or the step of a hand that was answered last, when the talk is about it. */
@@ -29,6 +43,10 @@ export function reply(text, chat) {
   if (text === CHOICES) {
     const at = spotOf(chat);
     if (at || chat.ctx.decision || chat.attempt) return { text: "[[choices]]", about: at };
+  }
+  if (Object.hasOwn(AFTER, text)) {
+    const at = spotOf(chat);
+    if (at || chat.ctx.decision || chat.attempt) return { text: AFTER[text], about: at };
   }
   return lessonAsk(text);
 }
@@ -63,12 +81,12 @@ export function chips(chat, usual, off) {
   const last = end?.text || "";
   const said = (t) => chat.turns.some((x) => x.text === t);
   const both = !!(chat.ctx.decision || chat.attempt) && !chat.versions && !chat.turns.some((t) => /\[\[choices/.test(t.text));
-  if (off) return (chat.versions ? [!said(PLAYED) && PLAYED] : chat.ctx.decision ? [both && CHOICES, ...away(chat)] : [both && CHOICES, !said(LESSON) && LESSON, WALK]).filter(Boolean);
+  if (off) return (chat.versions ? [!said(PLAYED) && PLAYED] : chat.ctx.decision ? [both && CHOICES, ...ownAsks(chat.ctx.decision, chat).slice(0, 2), ...away(chat)] : [both && CHOICES, !said(LESSON) && LESSON, WALK]).filter(Boolean);
   if (end?.cut) return [FINISH, ...usual().slice(0, 2)];
   // What fits the last answer comes first, then one thing the app can show.
   const next = (end?.role === "assistant" && end.next) || [];
-  if (next.length) return [...next.filter((t) => !said(t)).slice(0, 2), both ? CHOICES : chat.ctx.decision && !chat.versions && !said(COMPARE) ? COMPARE : usual()[0]].filter(Boolean);
-  if (/\[\[choices/.test(last)) return ["Explain the difference", ...away(chat), ...usual().slice(0, 1)];
+  if (next.length) return [...next.filter((t) => !said(t)).slice(0, 2), both ? CHOICES : ownAsks(chat.versions ? null : chat.ctx.decision, chat)[0] || (chat.ctx.decision && !chat.versions && !said(COMPARE) ? COMPARE : usual()[0])].filter(Boolean);
+  if (/\[\[choices/.test(last)) return ["Explain the difference", ...ownAsks(chat.versions ? null : chat.ctx.decision, chat).slice(0, 1), ...away(chat), ...usual().slice(0, 1)];
   return rest(chat, usual, last);
 }
 const away = (chat) => (chat.ctx.decision && !chat.versions && !chat.turns.some((t) => t.text === COMPARE) ? [COMPARE, "Quiz me on this"] : []);
@@ -76,6 +94,6 @@ function rest(chat, usual, last) {
   if (/\[\[spots/.test(last)) return [WHY, "Quiz me on this", ...usual().slice(0, 1)];
   const asked = new Set(chat.turns.map((t) => t.text));
   const list = usual();
-  const extra = [chat.ctx.decision && !chat.versions && chat.turns.length > 0 && CHOICES, chat.ctx.decision && !chat.versions && COMPARE, (chat.ctx.decision || chat.attempt) && !chat.versions && "Quiz me on this"].filter((x) => x && !asked.has(x));
-  return chat.turns.length ? [...list.slice(0, 1), ...extra, ...list.slice(1)] : [...list.slice(0, 6), ...extra];
+  const extra = [chat.ctx.decision && !chat.versions && chat.turns.length > 0 && CHOICES, ...ownAsks(chat.versions ? null : chat.ctx.decision, chat), chat.ctx.decision && !chat.versions && COMPARE, (chat.ctx.decision || chat.attempt) && !chat.versions && "Quiz me on this"].filter((x) => x && !asked.has(x));
+  return chat.turns.length ? [...list.slice(0, 1), ...extra, ...list.slice(1)] : [...list.slice(0, Math.min(6, 8 - extra.length)), ...extra]; // a new chat shows eight: nothing the app can show itself is cut off
 }
