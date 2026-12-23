@@ -162,6 +162,13 @@ eight players, `multiMore` solves on for some time and says how far it is, `mult
 `multiStreet` the whole street in the form of a stored pot. One spot at a time shares the engine with `solve`. Grade an answer only when
 `settled` is true: that is the one place where the limit is kept (`crowd::SETTLED`). Multiway flops are refused; use the stored pots.
 
+**Going on after the first answer** (`goOn` in `js/multiway-solve.js`, `js/spare.js`): a settled turn with three or four players gets up to three times the
+work while nobody waits: in Study as long as the turn is open, in Practice (drills with three or more players) for the spot on the table, while its hand is
+played and the player thinks. The better street replaces the old one at twice and at three times the work. Everything else goes first, and only one
+solve runs at a time. An answer that was given keeps its grade: `d.multi.latest()` is called once, just before grading, and swaps in the best
+solution so far. The share of the pot in the margin stays that of the first answer (`held`): the better figure does not make grading stricter. A phone rests half a minute after the last tap and
+gives a spot 20 s unless it says that it is plugged in, which only Chromium does. A street that something was solved on top of stays as it is.
+
 **Multiway decisions** (`multiway-lib.js`, `multiway.js`): a Decision with `multi` comes from a stored pot with three or more
 players. It has no `view` and `eq` is null. `limits` gives, per action, the bb by which its value can be off; `grade` never calls a
 smaller loss wrong. `multi` answers what screens ask: `why(i)`, `hint()`, `facts()`, `exact()`, `panel()` (all ranges), `flips()`.

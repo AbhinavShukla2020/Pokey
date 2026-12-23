@@ -2,26 +2,39 @@
 // (multiway-lib.js) and from then on reads like a stored one. Flops are never solved here: a good one takes a computer many minutes.
 //
 //   solveStreet(pot, k, path, card, opt)   the street that follows line `path` of street `k` with this card: its number in pot.streets.
-//     opt: {ms: the longest it may take, signal, enough: a signal to stop early and show what there is, onProgress({ready, gain, iters}), lane: "front" | "back", more: solve on although it is there}
+//     opt: {ms: the longest it may take, signal, enough: a signal to stop early and show what there is, onProgress({ready, gain, iters}), lane: "front" | "back", more: solve on although it is there,
+//     spare: nobody waits for it, so it lets the front lane go first and rests when the device should}
 //     The street has `settled`: whether the engine finds it exact enough to grade answers. The limit lives in crowd.rs only.
 //   keptStreets(pot, k, path, card?)   takes in what an earlier visit has solved and kept, without solving
 //   placeAt(pot, text)   the decision a key names ("0.0.0.0~2s.1"), solving what is missing
+//   goOn(pot, k, opt)   makes a solved turn with three or four players better while nobody waits for it, up to FURTHER times the
+//     work. opt: {signal, lane, onProgress(times the work so far), onBetter()}. The better street takes the place of the old one.
+//     It gives way to every other solve, and rests when the device should (spare.js).
 //
 // Streets exact enough to grade by are kept on the device, so that an old hand opens at once.
 // The two lanes are workers of their own: "front" for what somebody is waiting for, "back" for what may be wanted later.
-import { start } from "./engine.js";
+import { solving, start } from "./engine.js";
 import { name, parse } from "./cards.js";
+import { handheld, resting, spent } from "./spare.js";
 
 export const SLICE = 400; // ms between looks at whether to stop
 const lanes = {};
 function lane(id) {
-  return (lanes[id] ??= { chain: Promise.resolve(), w: null, at: null, idle: 0 });
+  return (lanes[id] ??= { chain: Promise.resolve(), w: null, at: null, idle: 0, jobs: 0 });
 }
+/** Ordinary solves wanted on other lanes, or a flop with two players under way. */
+const others = (l) => solving() || Object.values(lanes).some((x) => x !== l && x.jobs > 0);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const stopped = () => Object.assign(new Error("stopped"), { stopped: true });
 
+let extra = null; // the going on under way: {l, stop()}
 /** Run a job on a lane once the one before it is over. The worker goes when it has had nothing to do for a while. */
-function queue(l, job) {
+function queue(l, job, more = false) {
   clearTimeout(l.idle);
+  if (!more) {
+    l.jobs++;
+    if (extra?.l === l) extra.stop();
+  }
   const run = l.chain.then(async () => {
     clearTimeout(l.idle);
     l.w ??= start({});
@@ -29,6 +42,7 @@ function queue(l, job) {
     return job(l);
   });
   l.chain = run.catch(() => {}).then(() => {
+    if (!more) l.jobs--;
     clearTimeout(l.idle);
     l.idle = setTimeout(() => (l.w?.end(), (l.w = l.at = null)), 90000);
     l.idle?.unref?.();
@@ -111,7 +125,7 @@ export const bytes = (t) => {
   return out.buffer;
 };
 
-export function solveStreet(pot, k, path, card, { ms = 60000, signal, enough, onProgress, lane: id = "front", more = false } = {}) {
+export function solveStreet(pot, k, path, card, { ms = 60000, signal, enough, onProgress, lane: id = "front", more = false, spare = false } = {}) {
   const had = pot.live(k, path, card);
   if (had !== undefined && (!more || pot.streets[had].settled)) return Promise.resolve(had);
   const l = lane(id);
@@ -132,9 +146,15 @@ export function solveStreet(pot, k, path, card, { ms = 60000, signal, enough, on
       await l.w.call(request(pot, k, path, card));
       l.at = token;
     }
-    const t0 = performance.now();
+    let t0 = performance.now();
     let p;
     do {
+      while (spare && (resting() || others(l))) {
+        const t = performance.now();
+        await sleep(250);
+        t0 += performance.now() - t; // resting does not count
+        check();
+      }
       p = await l.w.call({ op: "multiMore", ms: SLICE });
       check();
       onProgress?.({ ...p, ms: performance.now() - t0 });
@@ -147,6 +167,105 @@ export function solveStreet(pot, k, path, card, { ms = 60000, signal, enough, on
     if (street.settled) await keep(token, street, data);
     return pot.add(k, path, card, street, data, again);
   }).catch(fail(l));
+}
+
+export const FURTHER = 3; // times the work of a first answer
+const LOOK = 200; // ms between looks at whether to stop: shorter, since nobody waits for the result
+/** Can more work on this street be of use? Not once something has been solved on top of it: that began with these ranges. */
+export const canGoOn = (pot, k) => {
+  const s = pot.streets[k];
+  return !!s?.live && s.settled && !s.over && (s.times || 1) < FURTHER && s.cards.length === 4 && s.nodes[0].in.reduce((a, b) => a + b, 0) < 5 && !pot.streets.some((x) => x.from?.[0] === k);
+};
+/** A better solution must still know every decision that anybody may be looking at. */
+const covers = (s, old) => old.nodes.every((x) => x.odds < 0.01 || s.nodes.some((y) => y.s.join() === x.s.join() && y.acts.length === x.acts.length));
+
+/** Resolves to whether the street got better. Rejects with `stopped` when it was told to stop or something else needed the worker. */
+export function goOn(pot, k, { signal, lane: id = "front", onProgress, onBetter } = {}) {
+  if (!canGoOn(pot, k)) return Promise.resolve(false);
+  const l = lane(id);
+  const { from: [up, path], cards } = pot.streets[k];
+  const card = cards.at(-1);
+  const token = keyOf(pot, up, path, card);
+  let better = false;
+  const me = { l, off: false, pricing: false };
+  const halted = new Promise((_, rej) => {
+    me.stop = () => {
+      if (me.off) return;
+      me.off = true;
+      // A round of solving ends in a moment. Pricing takes seconds and cannot be interrupted, so the worker goes.
+      if (me.pricing) l.w?.end(), (l.w = l.at = null);
+      rej(stopped());
+    };
+  });
+  halted.catch(() => {});
+  if (signal?.aborted) me.stop();
+  signal?.addEventListener("abort", me.stop, { once: true });
+  return queue(l, async () => {
+    if (me.off) throw stopped();
+    extra = me;
+    const call = async (req) => {
+      const r = await l.w.call(req);
+      if (me.off) throw stopped();
+      return r;
+    };
+    let ms = 0;
+    /** Wait while something else goes first. False once this device has done its share. */
+    const turn = async () => {
+      while (!spent(ms) && (resting() || others(l))) {
+        await sleep(250);
+        if (me.off) throw stopped();
+      }
+      return !spent(ms);
+    };
+    if (!(await turn())) return false;
+    if (l.at !== token) {
+      l.at = null;
+      await call(request(pot, up, path, card));
+      l.at = token;
+    }
+    let p = { iters: 0, need: Infinity };
+    for (let step = Math.floor((pot.streets[k].times || 1) + 1); step <= FURTHER; step++) {
+      while (p.iters < step * p.need) {
+        if (!(await turn())) break;
+        const t = performance.now();
+        p = await call({ op: "multiMore", ms: LOOK });
+        ms += performance.now() - t;
+        onProgress?.(p.iters / p.need);
+      }
+      const times = p.iters / p.need;
+      if (!(times > (pot.streets[k].times || 1) + 0.3)) break; // too little to be worth pricing
+      if (resting() || others(l)) await turn();
+      me.pricing = true;
+      // Whoever comes now does not wait for this, nor does this go on beside them, or on a phone that was put down.
+      const watch = setInterval(() => (others(l) || (handheld() && resting())) && me.stop(), 100);
+      const t = performance.now();
+      let r;
+      try {
+        r = await Promise.race([call({ op: "multiStreet" }), halted]);
+      } finally {
+        clearInterval(watch);
+        ms += performance.now() - t;
+        me.pricing = false;
+      }
+      const old = pot.streets[k];
+      if (!canGoOn(pot, k) || !covers(r.street, old)) break;
+      // Answers are graded with the share of the pot of the first solution, kept in `held` (margin in multiway-lib.js).
+      const street = { ...r.street, live: true, settled: r.settled, unit: r.unit, times, held: old.held ?? old.gain[0] };
+      const data = bytes(r.data);
+      const kept = { ...street }; // `add` fits the street into its pot
+      await keep(token, kept, data);
+      if (me.off) throw stopped();
+      pot.add(up, path, card, street, data, k);
+      better = true;
+      onBetter?.();
+      if (times < step) break; // the device has done its share
+    }
+    pot.streets[k].over = true;
+    return better;
+  }, true).catch(fail(l)).finally(() => {
+    if (extra === me) extra = null;
+    signal?.removeEventListener("abort", me.stop);
+  });
 }
 
 /** "0.0.0.0~2s.1" as [{path: [0, 0, 0, 0]}, {card, path: [1]}]: a stored place, then streets solved here. */

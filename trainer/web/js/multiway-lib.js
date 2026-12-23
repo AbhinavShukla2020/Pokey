@@ -214,6 +214,7 @@ export class PotNode {
     this.street = this.board.length - 2;
     this.name = pot.names[x.p];
     this.gain = street.worst;
+    this.held = Math.max(street.worst, street.held || 0); // what answers are graded by: more work on this device does not make that stricter
     this.found = street.found;
     this.ref = street.ref;
     this.solvedHere = !!street.live;
@@ -293,7 +294,7 @@ export class PotNode {
   }
   /** How much an action must lose, in bb, before the solution can be sure that it is worse: see `sure`. */
   margin(h, i) {
-    return this.doubt === null ? NEVER * this.start : margin(Math.max(this.gain, this.doubt / 2) * this.start, h.noise[i]);
+    return this.doubt === null ? NEVER * this.start : margin(Math.max(this.held, this.doubt / 2) * this.start, h.noise[i]);
   }
   /** Players in when this street began: what a solve has to deal with. */
   get many() {

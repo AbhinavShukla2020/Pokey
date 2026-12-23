@@ -980,6 +980,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const later = inHand(d) && mode !== "hand" && run.all.length > hand.from;
     if (hand && !inHand(d)) dropHand();
     const { late, ...kept } = extra;
+    d.multi?.latest?.(); // the device may have found a better solution while the player was thinking
     const e = run.add(d, i, { ...kept, ...(late && { late: 1 }), ...(settings().simple && byKind(d).length < d.acts.length && { sm: 1 }), ms: Math.round(performance.now() - at) });
     if (!later && (mode !== "daily" || d.item)) count++; // a look-alike asked for on the way is extra
     now = { d, e };

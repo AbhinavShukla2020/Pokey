@@ -12,7 +12,7 @@ import { deckPicker } from "./study-parts.js";
 import { toolbar, visited } from "./study-saved.js";
 import { CROWD_OFF, DEALS, crowdHands, inPieces } from "./study-multi-equity.js";
 import { cardJob, crowdRunouts, quietWay, stopCards } from "./study-multi-runouts.js";
-import { keptStreets, readKey, solveStreet } from "./multiway-solve.js";
+import { FURTHER, canGoOn, goOn, keptStreets, readKey, solveStreet } from "./multiway-solve.js";
 import { accuracyTag, betShare, checkedTo, exactness, label, margin, multiIndex, openPot, trusted } from "./multiway-lib.js";
 
 /** "bets 33%", "folds": what somebody did. */
@@ -136,6 +136,49 @@ async function view(el, opt, ctx, x, ix) {
       Object.assign(cards, { busy: null, error: plain(e) });
       draw();
     }
+  }
+
+  /** A turn that is good enough to look at gets better while it is looked at. Stops as soon as another street is opened. */
+  let further = null; // {k, stop}
+  const pace = h("p.soft", { hidden: true });
+  function improve() {
+    const { k } = v;
+    if (further?.k === k && !cards) return;
+    further?.stop.abort();
+    further = null;
+    const done = () => {
+      pace.textContent = "Your device went on solving, and what you see is the better result.";
+      pace.hidden = !(pot.streets[k].times > 1);
+    };
+    done();
+    if (cards || (work && !work.signal.aborted) || !canGoOn(pot, k)) return;
+    const me = (further = { k, stop: new AbortController() });
+    pace.hidden = false;
+    const tell = (x) => (pace.textContent = `Your device goes on solving this turn while you look at it: ${Math.max(1, x).toFixed(1)} of ${FURTHER} times the work of the first answer.`);
+    tell(1);
+    goOn(pot, k, {
+      signal: me.stop.signal,
+      onProgress: (x) => me === further && tell(x),
+      onBetter: () => {
+        const to = me === further && el.isConnected && !cards && pot.node(k, v.path);
+        if (!to) return;
+        const show = () => {
+          if (me.k !== v.k || cards || !el.isConnected) return;
+          v = pot.node(v.k, v.path) || v;
+          // Everything is drawn anew: whoever moves by keyboard stays where they were.
+          const all = () => [...el.querySelectorAll("button,select,summary")];
+          const [was, i] = [all().length, all().indexOf(document.activeElement)];
+          draw();
+          if (i >= 0 && all().length === was) all()[i].focus({ preventScroll: true });
+        };
+        const open = el.querySelector("select:focus");
+        open ? open.addEventListener("blur", show, { once: true }) : show();
+      },
+    }).catch(() => {}).then(() => {
+      if (further !== me) return;
+      further = null;
+      done();
+    });
   }
 
   /** Solve again what a saved spot went through, street after street, and go there. */
@@ -288,7 +331,7 @@ async function view(el, opt, ctx, x, ix) {
     };
     // What the figures can be trusted to: the solve's own error, before the noise of a single hand.
     const dealtSay = ` Worked out here from ${DEALS.toLocaleString("en-US")} deals, to about ${(CROWD_OFF.hand * 100).toFixed(1)} points.`;
-    const off = margin(v.gain * v.start, 0);
+    const off = margin(v.held * v.start, 0);
     const readout = h("p.soft.small.readout.num");
     const tabs = h("div.wk-tab");
     const picker = seg([["over", "Overview"], ["hands", "Hands"], ["kinds", "Breakdown"], v.street < 3 && ["cards", v.street === 1 ? "Turns" : "Rivers"]].filter(Boolean), tab, (t) => ((tab = t), drawTools(), drawTab()), "What to look at", "tabs");
@@ -354,7 +397,7 @@ async function view(el, opt, ctx, x, ix) {
         const s = pot.streets[v.k];
         solve(s.from[0], s.from[1], s.cards.at(-1), true);
       } }, "Keep solving")),
-      picker, chips, tabs, h("section.mw-exactly", h("h3", "How exact this is"), h("p", exactness(v)),
+      picker, chips, tabs, h("section.mw-exactly", h("h3", "How exact this is"), h("p", exactness(v)), pace,
         h("p.soft", `Solved with a few bet sizes and rake of ${pct(x.rake[0])}, at most ${amount(x.rake[1])}. ${x.kind === "limped pot" ? "The limpers are modelled as loose players; the blinds play our own strategy." : "The ranges before the flop are our own strategy's."} Equity by hand is the solver's for the player to act; for the others it is worked out on this device from ${DEALS.toLocaleString("en-US")} deals, to about ${(CROWD_OFF.hand * 100).toFixed(1)} points.${x.old ? " These ranges come from an earlier version of the strategy." : ""}`)));
     drawTools();
     drawTab();
@@ -378,6 +421,7 @@ async function view(el, opt, ctx, x, ix) {
       else return;
       e.preventDefault();
     };
+    improve();
   }
 
   /** The street is over, or nobody is left: solved next cards, or where the store ends. */
@@ -459,6 +503,7 @@ async function view(el, opt, ctx, x, ix) {
   draw();
   return () => {
     work?.abort();
+    further?.stop.abort();
     endCards();
     stopEquity();
     stopCards(pot);
