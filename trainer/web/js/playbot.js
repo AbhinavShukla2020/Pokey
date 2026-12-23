@@ -5,7 +5,7 @@ import { weigh } from "./preflop-why.js";
 import { COMBOS, combo, classOf, names, parse, pretty } from "./cards.js";
 import { guessed } from "./engine.js";
 import { openingChart } from "./seats.js";
-import { GRADES, OPEN_LIMP, SEATS, STREETS, actSay, attempt, counts, grade, potName, preflopDecision } from "./model.js";
+import { GRADES, OPEN_LIMP, SEATS, STREETS, actSay, attempt, counts, grade, potName, preflopDecision, seatedAt } from "./model.js";
 import { guessedIn } from "./guessed-answers.js";
 import { Pot } from "./multiway-lib.js";
 import { SLICE, bytes } from "./multiway-solve.js";
@@ -311,9 +311,12 @@ const swap = (c, m) => (c & ~3) | m[c & 3];
 
 /** From here on the charts answer an open as a big one (4.2 bb, not 2.5). */
 const BIG_OPEN = 3.6;
+/** The same after a limp, where the two sizes are 3.5 or 4.2 bb and 5.4. */
+const BIG_OVER_LIMP = 4.8;
 /**
- * Find a stored flop with the same preflop line and the same board up to a change of suits. The library seats six: at a
- * bigger table it fits once the seats before the lojack have folded, and `seats` are those of the real table.
+ * Find a stored flop with the same preflop line and the same board up to a change of suits. Most of the library seats six: at a
+ * bigger table it fits once the seats before the lojack have folded, and `seats` are those of the real table. Pots that the
+ * seat before the lojack opened are stored for a table of eight (`players`), and serve one of seven in the same way.
  *
  * Two pots fit that are not quite the same. The charts have one range for a lone limper, from whatever seat, and one for the big
  * blind behind them. And every open to 3.6 bb or more is read by the chart for big ones, so the ranges stay and only the pot and
@@ -321,25 +324,24 @@ const BIG_OPEN = 3.6;
  * 200 bb by one for 100: see the report in HANDOFF.md, "Nearly the same pot".
  */
 export function matchFlop(h, index) {
-  const extra = h.n - 6; // seats that a table of six does not have
-  if (extra < 0 || h.board.length < 3 || alive(h).length > 2 && h.street > 1) return null;
+  if (h.n < 6 || h.board.length < 3 || alive(h).length > 2 && h.street > 1) return null;
   const all = h.log.filter((e) => e.street === 0).map(token);
   const live = [...Array(h.n).keys()].filter((p) => !h.log.some((e) => e.street === 0 && e.p === p && e.t === "f"));
   if (live.length !== 2) return null;
   const limped = (l) => l.filter((t) => t !== "f").join() === "c,x" && l.at(-1) === "x";
   const lone = live[0] === 1 && limped(all);
-  if (!lone && !all.slice(0, extra).every((t) => t === "f")) return null;
-  const pre = all.slice(extra);
   const put = Math.min(...live.map((p) => h.log.filter((e) => e.street === 0 && e.p === p).at(-1)?.to ?? 100));
   const behind = Math.min(...live.map((p) => h.start[p])) - put;
   let second = null; // the very pot goes first
   for (const e of index) {
     let near = "";
+    const pre = seatedAt(all, h.n, e.players);
     if (!(lone && e.seats[0] === 1 && limped(e.line))) {
-      if (e.seats.some((s, i) => s !== (live[i] < 2 ? live[i] : live[i] - extra)) || e.line.length !== pre.length) continue;
+      if (!pre || e.seats.some((s, i) => s !== (live[i] < 2 ? live[i] : live[i] - h.n + (e.players || 6))) || e.line.length !== pre.length) continue;
       const size = (t) => parseFloat(t.slice(1));
       const ups = e.line.filter((t) => t[0] === "r").length;
-      const wide = (t, u) => ups === 1 && size(t) >= BIG_OPEN && size(u) >= BIG_OPEN && off(size(t), size(u)) < 0.36;
+      const big = e.line.find((t) => t !== "f") === "c" ? BIG_OVER_LIMP : BIG_OPEN;
+      const wide = (t, u) => ups === 1 && size(t) >= big && size(u) >= big && off(size(t), size(u)) < 0.36;
       if (!e.line.every((t, i) => t[0] === pre[i][0] && (t.length === 1 || off(size(t), size(pre[i])) < 0.13 || wide(t, pre[i])))) continue;
       const i = e.line.findIndex((t) => t[0] === "r");
       if (i >= 0 && off(size(e.line[i]), size(pre[i])) >= 0.13) near = `a raise to ${bb(size(e.line[i]))} bb`;
@@ -431,7 +433,7 @@ export async function guessedPot(h, preflop) {
   const seats = await guessed(h.log.filter((e) => e.street === 0).map(token), { stacks: h.start.map(inBB) }, preflop).catch(() => new Set());
   return seats.size > 0;
 }
-export const GUESSED = "The charts have no answer for the betting before the flop in this hand, so the ranges are a guess and this is not graded.";
+export const GUESSED = "The charts have no good answer for the betting before the flop in this hand, so the ranges are a guess and this is not graded.";
 
 /** The spot to solve, taken when it begins. `ranges` is the engine's answer to do:"ranges". */
 export function startSpot(g, ranges) {

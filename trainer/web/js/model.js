@@ -6,6 +6,13 @@ import { classOf, classSize, combo } from "./cards.js";
 /** Seats are numbered in postflop order, as in the engine. */
 export const SEATS = { 2: ["BB", "BTN"], 3: ["SB", "BB", "BTN"], 4: ["SB", "BB", "CO", "BTN"], 5: ["SB", "BB", "HJ", "CO", "BTN"], 6: ["SB", "BB", "UTG", "HJ", "CO", "BTN"],
   7: ["SB", "BB", "UTG", "LJ", "HJ", "CO", "BTN"], 8: ["SB", "BB", "UTG", "UTG1", "LJ", "HJ", "CO", "BTN"] };
+/** The seat names of a solved flop's table: six seats, unless it is for a seat that six do not have. */
+export const seatsOf = (e) => SEATS[e.players || 6];
+/**
+ * A line of a table of `n` told as one of `to` seats, which is the same hand once the first seats have folded: those folds
+ * are left out, or put in for a bigger table. Null when somebody there did not fold.
+ */
+export const seatedAt = (line, n, to = 6) => (to >= n ? [...Array(to - n).fill("f"), ...line] : line.slice(0, n - to).every((t) => t === "f") ? line.slice(n - to) : null);
 /** Seats in the order they act preflop. */
 export const order = (n) => (n === 2 ? [1, 0] : [...Array.from({ length: n - 2 }, (_, i) => i + 2), 0, 1]);
 /**

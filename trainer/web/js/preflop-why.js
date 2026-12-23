@@ -13,6 +13,7 @@ import { ROUGH, TELL, disorder, isAggro, kindOf, mainOf, order, outOfOrder, pref
 import { equity, preflop } from "./engine.js";
 import { attachWorth } from "./defend.js";
 import { modelLimper } from "./tutor-facts.js";
+import { tooBig } from "./open-limit.js";
 import { preOpt } from "./seats.js";
 
 const token = (a) => (isAggro(a) ? (a.allin ? "a" : "r" + a.to) : a.t);
@@ -93,6 +94,8 @@ const weighed = new WeakMap();
 const options = new WeakMap(); // the stacks a decision was made with, where its key does not say
 async function weighUp(d) {
   if (d.street || d.unsure !== undefined || !d.view?.grid || !d.view.known || !Array.isArray(d.line) || !d.freq) return d;
+  if ((await tooBig(d.line, { players: d.seats.length, ...optOf(d) }))?.asks) d.unsure = "open too big";
+  if (d.unsure) return d;
   await attachWorth(d);
   if (sizesDisagree(d)) d.unsure = "sizes disagree";
   if (d.unsure) return d;

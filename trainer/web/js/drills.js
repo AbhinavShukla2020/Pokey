@@ -11,13 +11,14 @@
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { RAKE } from "./dealer.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
-import { GRADES, SEATS, STREETS, actLabel, actSay, doubtful, fineOf, grade, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct } from "./model.js";
+import { GRADES, SEATS, STREETS, actLabel, actSay, doubtful, fineOf, grade, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct, seatsOf } from "./model.js";
 import { mainOf as mainPlay, meet } from "./because.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
 import { equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
-import { MATCHUPS, anyBoard, bigOpen, canon, depthOf, entryFor, flopOf, kept, lineFor, lineKey, onHand, openBook, openOf, opened, recolour, solveFlop, useLibrary } from "./flop-pool.js";
-import { acting, bigNow, bigOpens, bigTables, linesOf, loosely, looseThreeBets, openingChart, preKey, preOpt, readPreKey, seatsFor } from "./seats.js";
+import { MATCHUPS, anyBoard, bigOpen, canon, depthOf, entryFor, flopOf, kept, lineFor, lineKey, lineOf, onHand, openBook, openOf, opened, optAt, recolour, solveFlop, tellAt, useLibrary } from "./flop-pool.js";
+import { openLimit } from "./open-limit.js";
+import { acting, bigNow, bigOpens, bigTables, linesOf, loosely, looseThreeBets, openingChart, preKey, preOpt, readPreKey, seatsFor, wantedSeats } from "./seats.js";
 import { parseRange } from "./theory.js";
 import { ROUGH, outOfOrder, disorder } from "./tutor-facts.js";
 import { drillNames, drillWeights, flatten, handKind } from "./leaks.js";
@@ -111,7 +112,8 @@ async function sizeLine(plan, stack, n = 6, live = false) {
     if (pf.raises === 0 && !line.includes("c")) {
       // Charts that borrow their answers for seven and eight seats are steady against big opens only when nobody has called them.
       const big = stack >= 100 && (live || (opens && !onlySure())) && (bigNow() || !plan.includes("c"));
-      to = big ? pick(opens === 5 ? [5] : live ? [4] : [4, 4, 5]) : stack < 60 ? pick([2, 2, 2.2, 2.5]) : line.length === n - 2 ? pick([2.5, 3, 3, 3.5]) : pick([2, 2.2, 2.5, 2.5, 2.5, 3]);
+      const most = plan.filter((x) => x === R).length > 1 ? await openLimit() : Infinity; // no size there that the answers to a 3-bet do not hold for
+      to = big ? pick(most < 5 ? [4] : opens === 5 ? [5] : live ? [4] : [4, 4, 5]) : stack < 60 ? pick([2, 2, 2.2, 2.5]) : line.length === n - 2 ? pick([2.5, 3, 3, 3.5]) : pick([2, 2.2, 2.5, 2.5, 2.5, 3]);
     } else to = Math.round(a.to * pick([0.9, 1, 1, 1, 1.12]) * 2) / 2;
     line.push(to < pf.minTo || to > pf.maxTo * 0.6 ? "r" + a.to : "r" + to);
   }
@@ -266,17 +268,28 @@ async function bookOf(entry, how = {}) {
   });
 }
 
-const seatName = (e, p) => SEATS[6][e.seats[p]];
+const seatName = (e, p) => seatsOf(e)[e.seats[p]];
+/** The table pots after the flop are dealt at: the player's, as far as the charts are known to cover it. */
+const tableNow = () => (bigNow() ? wantedSeats() : 6);
+const tableKnown = async () => wantedSeats() > 6 && (await bigTables().catch(() => false));
+/**
+ * A stored flop as it is dealt at a table of `n`, or null. Pots of six seats are shown at six whatever the table. Those of a seat
+ * that six do not have come up at seven and eight only, told at that table.
+ */
+const dealtAt = (e, n) => (e.players > 6 ? (n > 6 ? tellAt(e, n) : null) : e);
+/** Is the way to this flop one the solver is sure of? Told at six seats where that can be done, since the rule is about those. */
+const sureFlop = (e) => ((x) => sureLine(x.line, { n: x.players, flop: true, stack: depthOf(x) }))(tellAt({ who: "", seats: [], ...e }, 6) || e);
 /** Which side raised last before the flop: 0 out of position, 1 in position, null in a limped pot. */
 function aggressor(e) {
+  const n = e.players || 6;
   const out = new Set();
   let last = null;
   let s = 2;
   for (const t of e.line) {
-    while (out.has(s)) s = (s + 1) % 6;
+    while (out.has(s)) s = (s + 1) % n;
     if (t === "f") out.add(s);
     if (t[0] === "r" || t === "a") last = s;
-    s = (s + 1) % 6;
+    s = (s + 1) % n;
   }
   const p = e.seats.indexOf(last);
   return p < 0 ? null : p;
@@ -373,11 +386,11 @@ async function postDecision(entry, steps, cards, w, extra = {}) {
     h = n.at(c);
     proxy = [...COMBOS[c]].reverse();
   }
-  const pf = await preflop(entry.line.map(String), preOpt(depthOf(entry)));
-  const names = SEATS[6];
+  const pf = await preflop(entry.line.map(String), optAt(entry));
+  const names = seatsOf(entry);
   const seats = names.map((nm, i) => {
     const q = entry.seats.indexOf(i);
-    return { name: nm, stack: q < 0 ? pf.seats[i].stack : n.stacks[q], bet: q < 0 ? 0 : n.bets[q], folded: q < 0, button: i === 5, hero: q === p };
+    return { name: nm, stack: q < 0 ? pf.seats[i].stack : n.stacks[q], bet: q < 0 ? 0 : n.bets[q], folded: q < 0, button: i === names.length - 1, hero: q === p };
   });
   const history = pf.log.map((l) => actSay(names[l.seat], l.a));
   history.push(streetLine(1, parse(entry.board)));
@@ -387,8 +400,8 @@ async function postDecision(entry, steps, cards, w, extra = {}) {
   return {
     kind: "postflop", key, street: n.street, board: n.board, pot: n.pot, toCall: Math.min(n.toCall, n.stacks[p]),
     title: titleOf(entry, p), seats, hero: { seat: entry.seats[p], cards }, history,
-    acts: n.acts, freq: h.freq.map((x) => x / t), ev: h.ev, view: n, tree, steps: local, trail, proxy, doubt: await sizeNote(entry.line.map(String)).catch(() => ""), rough: trail.some((x) => x.a && x.mix < RARE), flop: entry.base || entry.id, sig: sigOf(placeOf(entry, steps), cards),
-    entry, path: steps, exploit: n.exploit, wide: loosely(entry.line) || undefined, ...extra,
+    acts: n.acts, freq: h.freq.map((x) => x / t), ev: h.ev, view: n, tree, steps: local, trail, proxy, doubt: await sizeNote(entry.line.map(String), optAt(entry)).catch(() => ""), rough: trail.some((x) => x.a && x.mix < RARE), flop: entry.base || entry.id, sig: sigOf(placeOf(entry, steps), cards),
+    entry, path: steps, exploit: n.exploit, wide: loosely(entry.line, entry.players) || undefined, ...extra,
   };
 }
 
@@ -427,7 +440,7 @@ function leads(plan, n, a, trail, hero, street) {
 }
 
 /** How often a matchup comes up, for flops of the library and our own alike. */
-const shareOf = (e) => MATCHUPS.find((m) => m.pot_type === e.pot_type && String(m.seats) === String(e.seats))?.w ?? 0.5;
+const shareOf = (e) => ((x) => (x && MATCHUPS.find((m) => m.pot_type === x.pot_type && String(m.seats) === String(x.seats))?.w) ?? 0.5)(tellAt(e, 6));
 /** What others open to at the player's table, for pots after the flop: 0 for the usual size, and where only sure spots are dealt. */
 const liveTo = async (d) => (keeps(d) || !(await bigOpens()).has(6) ? 0 : store.get("meta", "settings")?.opens || 0);
 /** Flops after the other size of open come up seldom; without an open there is nothing to choose. */
@@ -437,14 +450,15 @@ function matchupsFor(d, opt = {}) {
   const { plan, extra = () => true } = d;
   const out = [];
   const only = keeps(d);
+  const n = d.table || 6;
   for (const m of MATCHUPS) {
     if ((plan.pots && !plan.pots.includes(m.pot_type)) || (opt.wide === false && loosely(m.plan)) || (only && !sureLine(m.plan, { flop: true }))) continue;
-    for (const p of [0, 1]) if (suits(plan, m, m.plan.map((t) => t.toLowerCase()), p) && extra(m, p)) out.push({ m, p });
+    for (const p of [0, 1]) if (suits(plan, m, m.plan.map((t) => t.toLowerCase()), p) && extra(n === 6 ? m : { ...m, players: n, seats: m.seats.map((s) => (s < 2 ? s : s + n - 6)) }, p)) out.push({ m, p });
   }
   return out;
 }
 function suits(plan, e, line, p) {
-  const agg = aggressor({ seats: e.seats, line });
+  const agg = aggressor({ seats: e.seats, players: e.players, line });
   return !(plan.side && plan.side !== (p ? "ip" : "oop")) && !(plan.role && (agg === null || (plan.role === "agg") !== (agg === p)));
 }
 const canSolve = typeof Worker === "function";
@@ -456,7 +470,7 @@ async function newFlop(d, opt, how) {
   if (failed > 2) throw new Error("This device is too slow to solve flops for practice. Preflop drills still work.");
   const depth = keeps(d) ? 100 : pick(d.plan.stacks || [100]);
   const to = depth >= 100 ? await liveTo(d) : 0;
-  const n = (m) => kept().filter((e) => sizeFits(e, to) && e.pot_type === m.pot_type && String(e.seats) === String(m.seats)).length;
+  const n = (m) => kept().flatMap((e) => tellAt(e, 6) || []).filter((e) => sizeFits(e, to) && e.pot_type === m.pot_type && String(e.seats) === String(m.seats)).length;
   const from = [...all];
   while (from.length) {
     const i = draw(from.map(({ m }) => (m.w ** 0.7 + 0.05) / (1 + 2 * n(m))));
@@ -471,7 +485,7 @@ async function newFlop(d, opt, how) {
     try {
       const entry = await solveFlop(await entryFor(line, depth, board), (t, steps) => solved(t, steps, how));
       failed = 0;
-      return { entry, p };
+      return { entry: d.table ? tellAt(entry, d.table) : entry, p };
     } catch (e) {
       if (/well enough/.test(e.message)) failed++;
       throw e;
@@ -480,8 +494,8 @@ async function newFlop(d, opt, how) {
   throw new Error(`That pot does not come up with ${bb(depth)} bb stacks in the solver's strategy.`);
 }
 /** Flops on hand that a drill can deal from: [{entry, p}]. */
-const sidesNow = (d, opt = {}) => (d.sides || sidesFor(d.plan, (e, p) => (d.extra?.(e, p) ?? true) && (!d.board || d.board(e.board)) && (d.plan.stacks || [100]).includes(depthOf(e))))
-  .filter((x) => (opt.wide !== false || !loosely(x.entry.line)) && (!keeps(d) || sureLine(x.entry.line, { flop: true, stack: depthOf(x.entry) })));
+const sidesNow = (d, opt = {}) => (d.sides || sidesFor(d.plan, d.table, (e, p) => (d.extra?.(e, p) ?? true) && (!d.board || d.board(e.board)) && (d.plan.stacks || [100]).includes(depthOf(e))))
+  .filter((x) => (opt.wide !== false || !loosely(x.entry.line, x.entry.players)) && (!keeps(d) || sureFlop(x.entry)));
 const enough = async (d, opt, most) => {
   const to = await liveTo(d);
   return new Set(sidesNow(d, opt).filter((x) => sizeFits(x.entry, to)).map((x) => x.entry.id)).size >= most;
@@ -504,6 +518,7 @@ async function postflopDeal(what, opt) {
   const how = { signal: opt.signal, now: opt.now, onProgress: opt.onProgress };
   await opened;
   await looseThreeBets();
+  await tableKnown();
   let sides = sidesNow(what, opt);
   const to = what.sides ? 0 : await liveTo(what);
   const last = hands ? 30 : 18;
@@ -634,15 +649,20 @@ function played(plan, e, p) {
   return true;
 }
 /** Seats a postflop plan can use, from the flops in the library. */
-function sidesFor(plan, extra = () => true) {
+function sidesFor(plan, table, extra = () => true) {
   const out = [];
-  for (const e of flops()) {
+  for (const x of flops()) {
+    // A description that names its table has every pot told at that one.
+    const e = table ? tellAt(x, table) : dealtAt(x, tableNow());
+    if (!e) continue;
     if (plan.pots && !plan.pots.includes(e.pot_type)) continue;
     for (const p of [0, 1]) if (suits(plan, e, e.line, p) && played(plan, e, p) && extra(e, p)) out.push({ entry: e, p });
   }
   return out;
 }
 /** Is there a solved flop for this drill? Its turns and rivers may still need solving. */
+/** The stored flops a drill can deal at the player's table. */
+export const stored = (id) => sidesNow(drill(id)).map((x) => x.entry);
 export const onHandFor = (d, opt) => sidesNow(d, opt).length > 0;
 /** Can a spot be dealt without solving anything first? */
 export const atOnce = (d, opt) => d.plan.street.every((s) => s === 1) && sidesNow(d, opt).length > 0;
@@ -704,7 +724,8 @@ export const SPEC_HELP = `A drill spec is JSON. Only name is required; omit what
 name, blurb: short text.
 street: preflop, flop, turn or river.
 hero, villain: lists of seats UTG HJ CO BTN SB BB. hero is the player.
-Preflop only: spots: rfi, vs_open, vs_3bet, vs_4bet, squeeze, vs_limp, bvb. seats: 6 unless given; 7 (UTG LJ HJ CO BTN SB BB) or 8 (UTG UTG1 LJ HJ CO BTN SB BB) where the charts cover it, and there also the spot vs_iso, a raise over limpers.
+seats: 6 unless given; 7 (UTG LJ HJ CO BTN SB BB) or 8 (UTG UTG1 LJ HJ CO BTN SB BB) where the charts cover it. After the flop the first seat of 8 has no pots.
+Preflop only: spots: rfi, vs_open, vs_3bet, vs_4bet, squeeze, vs_limp, bvb. spot vs_iso, a raise over limpers, only at 7 or 8 seats.
 stacks: 10 to 200 bb, like [40,20]; after the flop 20 to 200.
 After the flop only: pot: raised, 3bet, 4bet, limped. texture: paired, monotone, two_tone, rainbow, ace_high, low, connected. facing: bet, check (no bet yet), raise, any.
 hands: ranges like "77-22", "A5s-A2s", "KQo", or groups: big pairs, middle pairs, small pairs, suited aces, offsuit aces, suited broadways, offsuit broadways, suited connectors; after the flop also strong made hands, top pairs, middle and small pairs, draws, hands that missed.
@@ -754,6 +775,7 @@ const specLines = (s) => {
   return linesOf(s.seats || 6).filter((l) => (!s.spots || s.spots.includes(l.spot)) && (!s.hero || s.hero.includes(names[l.hero])) && (!s.villain || (l.villain !== null && s.villain.includes(names[l.villain]))));
 };
 const specPlan = (s) => ({
+  table: s.seats || 6,
   plan: { street: [STREETS.findIndex((x) => x.toLowerCase() === s.street)], facing: s.facing || "any", pots: s.pot?.map((x) => POTS[x]), stacks: s.stacks },
   extra: (e, p) => (!s.hero || s.hero.includes(seatName(e, p))) && (!s.villain || s.villain.includes(seatName(e, 1 - p))),
   board: s.texture && ((b) => s.texture.some((t) => boardIs(b, t))),
@@ -831,9 +853,8 @@ function checkSpec(input) {
     if (!(s.difficulty >= 1 && s.difficulty <= 3)) no("The difficulty must be 1, 2 or 3.");
   }
   const stacks = [...new Set(listOf(input.stacks).map(Number))];
-  if (street !== "preflop" && seats > 6) no("After the flop, drills seat six for now. Leave seats out.");
+  if (seats > 6) s.seats = seats;
   if (street === "preflop") {
-    if (seats > 6) s.seats = seats;
     if (hf.byMade) no("Draws and made hands only exist after the flop. Pick starting hands, or choose the flop, turn or river.");
     if (pots.length || texture.length) no("Pot types and boards only apply after the flop. Choose the flop, turn or river, or leave them out.");
     if (spots.length) s.spots = spots;
@@ -851,7 +872,7 @@ function checkSpec(input) {
   if (pots.length) s.pot = pots;
   if (texture.length) s.texture = texture;
   if (facing) s.facing = facing;
-  if (!specHas(s)) no(`The solver has no pot like that with two players. Available: ${[...new Set(MATCHUPS.map((m) => `${m.seats.map((x) => SEATS[6][x]).join(" and ")} (${m.pot_type})`))].join(", ")}.`);
+  if (!specHas(s)) no(`The solver has no pot like that with two players. Available: ${[...new Set([...matchupsFor({ plan: {}, table: seats }).map((x) => x.m), ...sidesFor({}, seats).map((x) => x.entry)].map((m) => `${(m.players ? m.seats : m.seats.map((x) => (x < 2 ? x : x + seats - 6))).map((x) => SEATS[seats][x]).join(" and ")} (${m.pot_type})`))].join(", ")}.`);
   return s;
 }
 
@@ -909,7 +930,7 @@ export async function replay(a, how = {}) {
   await opened;
   const entry = await flopOf(id);
   const steps = (path || "").split(".").filter(Boolean).map((s) => (/^\d+$/.test(s) ? +s : s));
-  const p = entry.seats.findIndex((s) => SEATS[6][s] === a.p);
+  const p = entry.seats.findIndex((s) => seatsOf(entry)[s] === a.p);
   const run = async (now) => {
     const w = { ...how, now };
     // Who acts is known from the stored seat, or failing that from the walk itself.
@@ -951,8 +972,8 @@ export function withAnswer(d, a) {
 export function isWide(a) {
   const [id] = String(a?.k || "").split("|");
   if (id === "pf") return loosely(readPreKey(a.k).line, readPreKey(a.k).players);
-  const line = id.startsWith("f:") ? id.split(":")[1].split("-") : FLOPS.find((e) => e.id === id)?.line;
-  return !!line && loosely(line);
+  const e = lineOf(id) || FLOPS.find((x) => x.id === id);
+  return !!e && loosely(e.line, e.players);
 }
 /** Is a stored answer from a spot the solver is sure of (trust.js)? */
 export function isSure(a) {
@@ -963,9 +984,8 @@ export function isSure(a) {
     const x = readPreKey(k);
     return !x.stacks && sureLine(x.line, { n: x.players, stack: x.stack });
   }
-  const e = FLOPS.find((x) => x.id === id) || kept().find((x) => x.id === id);
-  const [, l, depth] = id.split(":");
-  return e ? sureLine(e.line, { flop: true, stack: depthOf(e) }) : id.startsWith("f:") && sureLine(l.split("-"), { flop: true, stack: +depth || 100 });
+  const e = FLOPS.find((x) => x.id === id) || kept().find((x) => x.id === id) || lineOf(id);
+  return !!e && sureFlop(e);
 }
 /** A spot to ask about whole ranges: any decision with a solved flop on hand, or before the flop without one. */
 export async function rangeSpot(opt = {}) {
@@ -1005,12 +1025,12 @@ export async function similar(a, opt = {}) {
     }
     await opened;
     const from = await flopOf(a.k.split("|")[0]);
-    const p = from.seats.findIndex((s) => SEATS[6][s] === a.p);
+    const p = from.seats.findIndex((s) => seatsOf(from)[s] === a.p);
     if (p < 0) throw new Error("gone");
     const look = Object.keys(TEXTURES).filter((t) => boardIs(from.board, t));
     const alike = (e) => look.filter((t) => boardIs(e.board, t)).length;
     // Other flops of the same hand that feel alike, or this very flop in new suits.
-    const others = flops().filter((e) => lineKey(e) === lineKey(from) && canon(e.board) !== canon(from.board) && alike(e) >= Math.max(1, look.length - 1));
+    const others = flops().flatMap((e) => tellAt(e, from.players || 6) || []).filter((e) => lineKey(e) === lineKey(from) && canon(e.board) !== canon(from.board) && alike(e) >= Math.max(1, look.length - 1));
     const best = others.filter((e) => alike(e) === Math.max(...others.map(alike)));
     const kind = handKind(a);
     const facing = a.d === "vs-raise" ? "raise" : a.acts.some((x) => x[0] === "f") ? "bet" : "check";
@@ -1033,8 +1053,9 @@ export async function similar(a, opt = {}) {
  */
 export async function fullHand(opt = {}) {
   await opened;
+  await tableKnown();
   const how = { now: true, onProgress: opt.onProgress };
-  const pool = flops().filter((e) => depthOf(e) === 100 && (opt.entry || !onlySure() || sureLine(e.line, { flop: true })));
+  const pool = flops().flatMap((e) => dealtAt(e, tableNow()) || []).filter((e) => depthOf(e) === 100 && (opt.entry || !onlySure() || sureFlop(e)));
   const fresh = pool.filter((e) => !opt.flops?.includes(e.id));
   // One flop over and over teaches little, so a second and third are solved when there is nothing else.
   const enough = fresh.length || !canSolve ? pool.length : 0;

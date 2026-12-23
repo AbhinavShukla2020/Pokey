@@ -330,13 +330,13 @@ export function drillLink(spec, label = "Practise this") {
   return el;
 }
 /** The drill for a decision after the flop. pot: "raised pot", "3-bet pot", "4-bet pot" or "limped pot". */
-export function postSpec(v, names, pot) {
+export function postSpec(v, names, pot, players = 6) {
   const kind = { raised: "raised", "3-bet": "3bet", "4-bet": "4bet", limped: "limped" }[pot.toLowerCase().split(" ")[0]];
-  if (!kind || !names.every((n) => SEATS[6].includes(n))) return null;
+  if (!kind || !names.every((n) => SEATS[players].includes(n))) return null;
   const street = ["flop", "turn", "river"][v.street - 1];
   const facing = v.toCall > 0 ? (v.bets[v.player] > 0 ? "raise" : "bet") : "check";
   const [hero, villain] = [names[v.player], names[1 - v.player]];
-  return { name: `${hero} vs ${villain}, ${pot}, ${{ bet: `${street} against a bet`, raise: `${street} against a raise`, check: `${street}, no bet yet` }[facing]}`, street, hero: [hero], villain: [villain], pot: kind, facing };
+  return { name: `${hero} vs ${villain}, ${pot}, ${{ bet: `${street} against a bet`, raise: `${street} against a raise`, check: `${street}, no bet yet` }[facing]}`, street, ...(players !== 6 && { seats: players }), hero: [hero], villain: [villain], pot: kind, facing };
 }
 
 const NS = "http://www.w3.org/2000/svg";

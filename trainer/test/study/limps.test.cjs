@@ -44,7 +44,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await to(["c", "f", "f", "r4", "f", "f", "c"]);
   ok(/, raised pot/.test(await pot()), `limp, raise: ${await pot()}`);
   await p.waitForTimeout(300);
-  ok(/no answer for how UTG got here/.test(await p.locator(".wk-main .notice").allInnerTexts().then((l) => l.join(" "))), "and the limper's range is called a guess");
+  ok(/no good answer for how UTG got here/.test(await p.locator(".wk-main .notice").allInnerTexts().then((l) => l.join(" "))), "and the limper's range is called a guess");
   await to(["f", "f", "f", "r2.5", "f", "r11", "c"]);
   await p.waitForTimeout(300);
   ok(!/got here/.test(await p.locator(".wk-main .notice").allInnerTexts().then((l) => l.join(" "))), "a trained line is not");

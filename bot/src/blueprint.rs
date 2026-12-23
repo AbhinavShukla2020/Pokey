@@ -1,6 +1,7 @@
 //! The trained strategy: average action frequencies per (public key, card bucket), 8-bit quantised.
 
 use crate::abstraction::{over_trained, key_by, menu_near, second_size, Abs, Menu, MAX_ACTS, RULES};
+use crate::buckets::{K, K_PRE, NO_PAIR};
 use crate::cards::*;
 use crate::game::{Action, State};
 use flate2::{read::GzDecoder, write::GzEncoder, Compression};
@@ -17,15 +18,29 @@ pub struct Block {
     pub p: Vec<u8>,
 }
 
+/// Flop entries in which every hand before the flop has rows of its own beside its bucket. Such a file
+/// also has the ordinary entry for each of them, the average over hands. This part comes last in the
+/// file, where a program that does not know it reads past it.
+#[derive(Default)]
+pub struct Apart {
+    /// Row by `class * K + bucket`, or [`NO_PAIR`]: see [`crate::buckets::Buckets::flop_pairs`].
+    pub at: Vec<u16>,
+    pub blocks: HashMap<u64, Block>,
+}
+
+/// Starts that part of a file.
+const APART: &[u8; 8] = b"BYHAND01";
+
 pub struct Blueprint {
     pub blocks: HashMap<u64, Block>,
+    pub apart: Option<Apart>,
     /// The [`RULES`] it was trained by.
     pub rules: u8,
 }
 
 impl Default for Blueprint {
     fn default() -> Blueprint {
-        Blueprint { blocks: HashMap::new(), rules: RULES }
+        Blueprint { blocks: HashMap::new(), apart: None, rules: RULES }
     }
 }
 
@@ -51,6 +66,19 @@ impl Blueprint {
             w.extend([b.na, (b.p.len() / b.na as usize) as u8]);
             // Column order compresses better: neighbouring buckets play alike.
             (0..b.na as usize).for_each(|a| w.extend(b.p.iter().skip(a).step_by(b.na as usize)));
+        }
+        if let Some(x) = &self.apart {
+            w.extend(APART);
+            x.at.iter().for_each(|i| w.extend(i.to_le_bytes()));
+            w.extend((x.blocks.len() as u32).to_le_bytes());
+            let mut keys: Vec<_> = x.blocks.keys().copied().collect();
+            keys.sort_unstable();
+            for k in keys {
+                let b = &x.blocks[&k];
+                w.extend(k.to_le_bytes());
+                w.push(b.na);
+                (0..b.na as usize).for_each(|a| w.extend(b.p.iter().skip(a).step_by(b.na as usize)));
+            }
         }
         w
     }
@@ -93,7 +121,30 @@ impl Blueprint {
             }
             blocks.insert(k, Block { na: na as u8, p });
         }
-        Ok(Blueprint { blocks, rules })
+        let mut apart = None;
+        if take(8).is_ok_and(|x| x == APART) {
+            let at: Vec<u16> = take(2 * K_PRE * K)?.chunks(2).map(|x| u16::from_le_bytes([x[0], x[1]])).collect();
+            let nb = at.iter().filter(|&&x| x != NO_PAIR).count();
+            if at.iter().any(|&x| x != NO_PAIR && x as usize >= nb) {
+                return Err(bad());
+            }
+            let mut x = Apart { at, blocks: HashMap::new() };
+            for _ in 0..u32::from_le_bytes(take(4)?.try_into().unwrap()) {
+                let k = u64::from_le_bytes(take(8)?.try_into().unwrap());
+                let na = take(1)?[0] as usize;
+                if na == 0 || na > MAX_ACTS {
+                    return Err(bad());
+                }
+                let cols = take(na * nb)?;
+                let mut p = vec![0; na * nb];
+                for i in 0..nb {
+                    (0..na).for_each(|a| p[i * na + a] = cols[a * nb + i]);
+                }
+                x.blocks.insert(k, Block { na: na as u8, p });
+            }
+            apart = Some(x);
+        }
+        Ok(Blueprint { blocks, apart, rules })
     }
 
     /// The entry a decision belongs to. Use this, not [`key`], to look into `blocks`.
@@ -163,6 +214,25 @@ impl Blueprint {
         self.like(k).find_map(|k| self.row(k, 0, m, bucket))
     }
 
+    /// The same for a hand that is known, by its class before the flop as well: some files keep every
+    /// hand apart on some flops.
+    pub fn strategy_of(&self, s: &State, m: &Menu, class: usize, bucket: usize) -> Option<[f32; MAX_ACTS]> {
+        if let (1, Some(x)) = (s.street, &self.apart) {
+            let at = x.at[class * K + bucket];
+            if let Some(b) = x.blocks.get(&self.key(s, m)).filter(|_| at != NO_PAIR) {
+                debug_assert_eq!(b.na as usize, m.n);
+                let r = &b.p[at as usize * m.n..][..m.n];
+                let sum: u32 = r.iter().map(|&x| x as u32).sum();
+                if sum > 0 {
+                    let mut out = [0.0; MAX_ACTS];
+                    (0..m.n).for_each(|a| out[a] = r[a] as f32 / sum as f32);
+                    return Some(out);
+                }
+            }
+        }
+        self.strategy(s, m, bucket)
+    }
+
     fn row(&self, k: u64, street: u8, m: &Menu, bucket: usize) -> Option<[f32; MAX_ACTS]> {
         let b = self.blocks.get(&k)?;
         let na = b.na as usize;
@@ -214,6 +284,35 @@ mod tests {
     use super::*;
     use crate::abstraction::menu;
     use crate::game::State;
+
+    /// Hands kept apart on the flop come back from a file, a hand that was missed answers like its
+    /// bucket, and the file without its last part is one that older programs know.
+    #[test]
+    fn hands_apart() {
+        let mut s = State::new(&[10000; 6]);
+        [Action::Fold, Action::Fold, Action::Fold, Action::RaiseTo(250), Action::Fold, Action::RaiseTo(1250), Action::Call].iter().for_each(|&a| s.apply(a));
+        assert_eq!(s.street, 1);
+        let m = menu(&s);
+        let row = |a: usize| (0..m.n).map(|i| if i == a { 255 } else { 0 }).collect::<Vec<u8>>();
+        let mut bp = Blueprint::default();
+        let k = bp.key(&s, &m);
+        bp.blocks.insert(k, Block { na: m.n as u8, p: (0..K).flat_map(|_| row(0)).collect() });
+        let plain = bp.to_bytes();
+        let mut at = vec![NO_PAIR; K_PRE * K];
+        (at[5 * K + 7], at[6 * K + 7]) = (0, 1);
+        let p = [row(1), vec![0; m.n]].concat();
+        bp.apart = Some(Apart { at, blocks: HashMap::from([(k, Block { na: m.n as u8, p })]) });
+        let b = bp.to_bytes();
+        assert_eq!(b[..plain.len()], plain);
+        let bp = Blueprint::parse(&b).unwrap();
+        assert_eq!(bp.strategy_of(&s, &m, 5, 7).unwrap()[1], 1.0);
+        for class in [6, 8] {
+            assert_eq!(bp.strategy_of(&s, &m, class, 7).unwrap()[0], 1.0);
+        }
+        assert_eq!(bp.strategy(&s, &m, 7).unwrap()[0], 1.0);
+        assert!(Blueprint::parse(&plain).unwrap().apart.is_none());
+        assert!(Blueprint::parse(&b[..b.len() - 1]).is_err());
+    }
 
     /// Files keep their key version, both versions answer, and anything else is refused with a reason.
     #[test]

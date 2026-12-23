@@ -25,8 +25,11 @@ pokey-bot: a GTO no-limit hold'em bot for micro and low stakes
                                          [--raised FILE: the same for all pots without limpers]
                                          [--reraised FILE: the same after the flop in 3-bet pots]
                                          [--flops FILE: two players after the flop in any raised pot]
+                                         [--pots FILE: --reraised, with every deal in such a pot]
                                          [--whole FILE: --raised and --reraised at once]
                                          [--state FILE: save progress there and go on from it; FILE with ending .stop ends the run]
+                                         [--apart flop: in 3-bet pots every hand by itself on the flop, 1.4 GB more]
+                                         [--draw ranges: with --pots, deal hands from the ranges of FILE, not the whole deck]
                                          [--deals N: stop after N million deals, not by the clock]
 
 Amounts are big blinds. Actions, in order: f fold, x check, c call, r3 bet or raise TO 3bb on this
@@ -523,17 +526,27 @@ fn run() -> Res<()> {
         "arena" => arena_cmd(&a),
         "play" => play(&a),
         "train" => {
-            a.only(&["minutes", "deals", "out", "seed", "limpers", "early", "big", "raised", "reraised", "flops", "whole", "state"])?;
+            a.only(&["minutes", "deals", "out", "seed", "limpers", "early", "big", "raised", "reraised", "pots", "flops", "whole", "state", "apart", "draw"])?;
             let bk = Buckets::load_or_build(&a.data().join("cache"));
             let out = a.get("out").map_or_else(|| a.data().join("blueprint.bin"), PathBuf::from);
             let cfg = mccfr::Config {
                 state: a.get("state").map(PathBuf::from),
+                draw: match a.get("draw") {
+                    None => false,
+                    Some("ranges") if a.get("pots").is_some() => true,
+                    Some(x) => return Err(format!("--draw: only 'ranges' is known, and only with --pots, not '{x}'")),
+                },
+                apart: match a.get("apart") {
+                    None => false,
+                    Some("flop") => true,
+                    Some(x) => return Err(format!("--apart: only 'flop' is known, not '{x}'")),
+                },
                 minutes: a.num("minutes", 60.0)?,
                 deals: a.get("deals").map(|_| a.num("deals", 0.0)).transpose()?.map(|x| (x * 1e6) as usize),
                 rake: a.rake()?,
                 threads: std::thread::available_parallelism().map_or(4, |n| n.get()),
                 seed: a.num("seed", 1.0)? as u64,
-                part: [("limpers", mccfr::Part::Limped), ("early", mccfr::Part::Early), ("big", mccfr::Part::Big), ("raised", mccfr::Part::Raised), ("reraised", mccfr::Part::Reraised), ("flops", mccfr::Part::Flops), ("whole", mccfr::Part::Whole)]
+                part: [("limpers", mccfr::Part::Limped), ("early", mccfr::Part::Early), ("big", mccfr::Part::Big), ("raised", mccfr::Part::Raised), ("reraised", mccfr::Part::Reraised), ("pots", mccfr::Part::Pots), ("flops", mccfr::Part::Flops), ("whole", mccfr::Part::Whole)]
                     .into_iter()
                     .find_map(|(name, part)| a.get(name).map(|f| (part, f)))
                     .map(|(part, f)| Blueprint::load(std::path::Path::new(f)).map(|b| (part, b)).map_err(|e| format!("cannot load {f}: {e}")))

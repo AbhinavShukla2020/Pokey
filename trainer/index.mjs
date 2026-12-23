@@ -22,14 +22,14 @@ const aside = process.argv.includes("--aside") ? process.argv[process.argv.index
 const MB = 1024 * 1024;
 
 /** A line of the plan with the raise sizes of today's strategy, found the way library.rs does. */
-async function sized(plan) {
+async function sized(plan, table) {
   const line = [];
   for (const t of plan.split(" ")) {
     if (t !== "R" && t !== "L") {
       line.push(t);
       continue;
     }
-    const pf = await preflop([...line], t === "L" ? { big: true } : {});
+    const pf = await preflop([...line], { ...table, ...(t === "L" && { big: true }) });
     const use = (a) => pf.grid.reduce((s, q) => s + (q?.[pf.acts.indexOf(a)] || 0), 0);
     const best = (pf.acts || []).filter((a) => a.t === "r" && !a.allin).sort((a, b) => use(b) - use(a))[0];
     if (!best) return "";
@@ -38,12 +38,14 @@ async function sized(plan) {
   return line.join(" ");
 }
 const lines = {};
-for (const [id, l] of Object.entries(plan.matches)) lines[id] = await sized(l).catch(() => "");
+// Six seats, or a table of its own for a seat that six do not have: {"players": 8, "line": ".."}. See library.rs.
+const tableOf = (n) => (n && n !== 6 ? { players: n } : {});
+for (const [id, l] of Object.entries(plan.matches)) lines[id] = await sized(l.line || l, tableOf(l.players)).catch(() => "");
 
 /** Was it solved for the line and with the ranges of the strategy before the flop that the app has now? */
 async function current(h) {
-  if (h.line.join(" ") !== lines[h.match]) return false;
-  const pf = await preflop(h.line);
+  if (h.line.join(" ") !== lines[h.match] || (h.players || 6) !== (plan.matches[h.match].players || 6)) return false;
+  const pf = await preflop(h.line, tableOf(h.players));
   return pf.over && h.seats.every((s, p) => h.hands[p].every((c, i) => Math.abs(pf.seats[s].reach[CLASS[c]] - h.weights[p][i] / 1000) < 0.002));
 }
 
@@ -63,9 +65,9 @@ for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".bin")).sort()) {
     const n = await t.node(steps);
     return { acts: n.acts, mix: n.mix.map((x) => Math.round(x * 1000) / 1000), ev: Math.round(n.ev * 1000) / 1000 };
   };
-  const e = await entryFor(h.line, 100, h.board);
+  const e = await entryFor(h.line, 100, h.board, h.players);
   out.push({
-    id: h.id, match: h.match, who: e.who, pot_type: e.pot_type, ...(e.note && { note: e.note }), line: h.line, seats: h.seats, board: h.board,
+    id: h.id, match: h.match, who: e.who, pot_type: e.pot_type, ...(e.note && { note: e.note }), ...tableOf(h.players), line: h.line, seats: h.seats, board: h.board,
     pot: h.pot, stack: h.stack, exploit: Math.round(h.exploit * 1e4) / 1e4, ev: h.ev.map((x) => Math.round(x * 100) / 100), kb: Math.round(raw.length / 1024),
     root: await brief([]), reply: await brief([0]),
   });

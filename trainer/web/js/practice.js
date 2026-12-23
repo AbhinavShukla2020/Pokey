@@ -2,7 +2,7 @@
 import { h, fill, bb, day, feel, felt, pct, signed, sum, toast, uid } from "./util.js";
 import { without } from "./join.js";
 import { CLASS, classOf, className } from "./cards.js";
-import { GRADES, SEATS, STREETS, actColor, actSay, attempt, byKind, counts, doubtful, grade, isAggro, mainOf, margin, markOf as gradeMark, preflopMix, price, toneOf as tone } from "./model.js";
+import { GRADES, STREETS, actColor, actSay, attempt, byKind, counts, doubtful, grade, isAggro, mainOf, margin, markOf as gradeMark, preflopMix, price, toneOf as tone, seatsOf } from "./model.js";
 import { card, pokerTable as tableOf, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
 import { mixFill, preflopCells, rangeGrid, markOf } from "./grid.js";
@@ -1138,7 +1138,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const { entry } = hand;
     const mine = run.all.slice(hand.from);
     const base = mine[mine.length - 1]?.d;
-    const names = SEATS[6];
+    const names = seatsOf(entry);
     const final = base && { ...base, board: s.board, pot: s.pot, street: s.board.length - 2, toCall: 0, seats: base.seats.map((q, i) => ({ ...q, bet: 0, stack: entry.seats.includes(i) ? s.stacks[entry.seats.indexOf(i)] : q.stack })) };
     const who = names[s.seat];
     const line = s.over === "fold" ? (s.won ? `${who} folds. You win ${unit().say(s.pot - s.rake)}.` : `You fold. ${who} had this:`) : s.won === 1 ? `You win ${unit().say(s.pot - s.rake)} at showdown.` : s.won === 0 ? `${who} wins ${unit().say(s.pot - s.rake)} at showdown.` : `Split pot, ${unit().say((s.pot - s.rake) / 2)} each.`;
@@ -1517,7 +1517,7 @@ function builder(onDone, onCancel) {
   const err = h("p.bad", { role: "alert" });
   const loose = h("p.soft.pr-loose", { role: "status" });
   const parts = h("div.stackv");
-  const table = () => (s.street === "preflop" && s.seats) || 6;
+  const table = () => s.seats || 6;
   if (bigNow() && wantedSeats() > 6) s.seats = wantedSeats();
   const many = (label, key, opts) => h("div.pr-field", h("span", label), h("div.wrap", opts.map(([v, t]) => {
     const b = h("button.chip-btn", { type: "button", "aria-pressed": String(!!s[key]?.includes(v)), onclick: () => {
@@ -1531,7 +1531,7 @@ function builder(onDone, onCancel) {
   })));
   const spec = () => {
     const pre = s.street === "preflop";
-    const o = { name: s.name, street: s.street, hero: s.hero, villain: s.villain, hands: s.hands, difficulty: s.difficulty, stacks: s.stacks, ...(pre ? { spots: s.spots, seats: s.seats > 6 ? s.seats : undefined } : { pot: s.pot, texture: s.texture, facing: s.facing }) };
+    const o = { name: s.name, street: s.street, hero: s.hero, villain: s.villain, hands: s.hands, difficulty: s.difficulty, stacks: s.stacks, seats: s.seats > 6 ? s.seats : undefined, ...(pre ? { spots: s.spots } : { pot: s.pot, texture: s.texture, facing: s.facing }) };
     return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== "" && v.length !== 0));
   };
   const check = () => {
@@ -1550,7 +1550,7 @@ function builder(onDone, onCancel) {
     for (const k of ["hero", "villain"]) if (s[k]) s[k] = s[k].filter((x) => acting(table()).includes(x));
     if (table() === 6 && s.spots) s.spots = s.spots.filter((x) => x !== "vs_iso");
     fill(parts,
-      s.street === "preflop" && bigNow() && h("div.pr-field", h("span", "Players at the table"), seg([[6, "6"], [7, "7"], [8, "8"]], table(), (v) => ((s.seats = v), paint()), "Players at the table")),
+      bigNow() && h("div.pr-field", h("span", "Players at the table"), seg([[6, "6"], [7, "7"], [8, "8"]], table(), (v) => ((s.seats = v), paint()), "Players at the table")),
       many("You sit in", "hero", seats), many("Against", "villain", seats),
       s.street === "preflop" ? [
         many("Situation", "spots", [["rfi", "First in"], ["vs_open", "Facing an open"], ["vs_3bet", "Facing a 3-bet"], ["vs_4bet", "Facing a 4-bet"], ["squeeze", "Squeeze"], ["vs_limp", "Against limpers"], ...(table() > 6 ? [["vs_iso", "Raise over limpers"]] : []), ["bvb", "Blind vs blind"]]),

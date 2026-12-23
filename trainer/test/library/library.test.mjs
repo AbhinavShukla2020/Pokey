@@ -80,7 +80,7 @@ test("the index is small, complete and weighted", { skip: !index.length }, async
 
 test("ranges, pot and stacks of every file are those of the line before the flop", { skip: !index.length }, async () => {
   for (const x of index) {
-    const [t, pf] = [await T.openFlop(x.id), await preflop(x.line)];
+    const [t, pf] = [await T.openFlop(x.id), await preflop(x.line, P.optAt(x))];
     assert.ok(pf.over && pf.known, x.id);
     near(t.start.pot, pf.pot, 0.011, x.id);
     near(t.start.stacks[0], Math.min(...x.seats.map((s) => pf.seats[s].stack)), 0.011, x.id);

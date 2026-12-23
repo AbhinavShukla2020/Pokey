@@ -1,7 +1,7 @@
 // Solved flops: the library, a comparison of every flop of a matchup, and the explorer.
 import { h, fill, bb, pct, sum } from "./util.js";
 import { parse, prettyAll, rank, texture } from "./cards.js";
-import { SEATS, actLabel as bareLabel } from "./model.js";
+import { actLabel as bareLabel, seatsOf } from "./model.js";
 import { libraryIndex, openFlop } from "./tree.js";
 import { mixBars } from "./grid.js";
 import { cardRow } from "./table.js";
@@ -13,10 +13,10 @@ import { walk } from "./study-walk.js";
 import { canon, depthOf, kept, lineKey, openBook, opened } from "./flop-pool.js";
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
-const seats = (x) => x.seats.map((s) => SEATS[6][s]);
+const seats = (x) => x.seats.map((s) => seatsOf(x)[s]);
 /** Who is expected to bet the flop: the last raiser before it, or the player in position in a limped pot. */
 const attacker = (x) => {
-  const { last } = readLine(x.line);
+  const { last } = readLine(x.line, x.players);
   return x.seats[0] === last ? 0 : 1;
 };
 /** Out of position acts first; in position is looked at after a check. */
@@ -37,7 +37,7 @@ const equityOf = new Map();
 /** Equity of the player out of position on a flop, both with the ranges they bring from before it. */
 function flopEquity(x) {
   if (!equityOf.has(x.id)) {
-    const p = preflop(x.line, { players: 6, stack: depthOf(x) }).then((pf) => {
+    const p = preflop(x.line, { players: x.players || 6, stack: depthOf(x) }).then((pf) => {
       const [a, b] = x.seats.map((i) => [...spread(pf.seats[i].reach)].map((w, c) => [c, w]).filter(([, w]) => w >= 0.005));
       return equity({ a, b, board: x.board });
     }).then((r) => r.equity);
@@ -55,6 +55,7 @@ async function everyFlop() {
   const seen = new Set(lib.map(same));
   return [...lib, ...kept().filter((x) => x.root && !seen.has(same(x)) && seen.add(same(x)))].map((x) => ({ ...x, cards: parse(x.board) }));
 }
+const tableSay = (x) => (x.players ? `${x.players} seats` : "6-max");
 const book = (x) => (x.live ? openBook(x).catch(() => { throw new Error("That flop is no longer kept on this device. Solve it again in the custom solver."); }) : openFlop(x.id));
 /** What sets a line apart from the usual one of its name: stacks, or a bigger open. */
 const deep = (x) => (depthOf(x) === 100 ? "" : `, ${depthOf(x)} bb`) + (x.note ? `, ${x.note}` : "");
@@ -205,9 +206,9 @@ function library(el, opt, ctx, ix) {
     h("div.lib-bar", seg([[0, `${names[0]} first to act`], [1, `${names[1]} after a check`]], p, (v) => again({ side: v }), "Whose bets"),
       known.length > 1 && seg([["table", "Flop by flop"], ["groups", "By texture"]], opt.view, (v) => again({ view: v }), "View")),
     facets, list,
-    h("div.wrap", known.length > 0 && tutorLink(facts), drillLink(postSpec({ street: 1, player: p, toCall: 0, bets: [0, 0] }, names, all[0].pot_type)),
+    h("div.wrap", known.length > 0 && tutorLink(facts), drillLink(postSpec({ street: 1, player: p, toCall: 0, bets: [0, 0] }, names, all[0].pot_type, all[0].players)),
       h("button.btn.small", { type: "button", onclick: () => ctx.open("solver") }, "Solve another board")),
-    h("p.soft.small", `Solved for 6-max at ${depthOf(all[0])} bb${all.some((x) => x.live) ? `, ${all.filter((x) => x.live).length} of them on this device while you practised` : ""}, each within ${pct(Math.max(...all.map((x) => x.exploit || 0)), 1)} of the pot of perfect play. EV is ${names[p]}'s average share of the pot, in bb. Realised is EV as a share of equity times the pot.`))));
+    h("p.soft.small", `Solved for ${tableSay(all[0])} at ${depthOf(all[0])} bb${all.some((x) => x.live) ? `, ${all.filter((x) => x.live).length} of them on this device while you practised` : ""}, each within ${pct(Math.max(...all.map((x) => x.exploit || 0)), 1)} of the pot of perfect play. EV is ${names[p]}'s average share of the pot, in bb. Realised is EV as a share of equity times the pot.`))));
   return null;
 }
 
@@ -217,7 +218,7 @@ async function flop(el, opt, ctx, x) {
   const title = `${x.who}, ${x.pot_type}${x.note ? `, ${x.note}` : ""}`;
   const depth = depthOf(x);
   const all = (await everyFlop()).filter((y) => lineKey(y) === lineKey(x));
-  const conf = { players: 6, stack: depth };
+  const conf = { players: x.players || 6, stack: depth };
   const custom = () => ctx.open("solver", { board: "", pot: x.pot, stacks: [x.stack, x.stack], ranges: tree.start.reach, names: seats(x), title, line: x.line, conf });
   const onBoard = () => {
     const dlg = sheet("Board", h("div.stackv", h("p.soft", all.length > 1 ? `Solved flops for ${title}. Any other board goes to the custom solver, with the same ranges.` : "This is the only solved flop for this line so far. Any other board goes to the custom solver, with the same ranges."),
@@ -226,8 +227,8 @@ async function flop(el, opt, ctx, x) {
   };
   const doubt = await sizeNote(x.line, conf).catch(() => "");
   const slot = h("div.tool-slot");
-  ctx.head({ title, back: "All solved flops", onBack: () => ctx.open("flops", { match: x.match }), tools: [all.length > 1 && h("button.btn.small.desk", { type: "button", onclick: () => ctx.open("flops", { report: x.match }) }, "Compare flops"), slot] });
+  ctx.head({ title: x.players ? `${title}, ${tableSay(x)}` : title, back: "All solved flops", onBack: () => ctx.open("flops", { match: x.match }), tools: [all.length > 1 && h("button.btn.small.desk", { type: "button", onclick: () => ctx.open("flops", { report: x.match }) }, "Compare flops"), slot] });
   if (!opt.steps) opt.steps = attacker(x) ? [0] : [];
-  const w = walk(el, { before: await before(x.line, conf, ctx.open), tree, names: seats(x), title: `${title}, 6-max, ${depth} bb`, pos: opt, opts: () => ({ mode: "flops", id: x.id }), quizId: x.id, open: (y) => ctx.open(y.mode, y), onBoard, tools: (b) => fill(slot, b), drill: (v) => postSpec(v, seats(x), x.pot_type), facts: [doubt].filter(Boolean), extra: () => doubt && h("p.notice.odd-size", doubt) });
+  const w = walk(el, { before: await before(x.line, conf, ctx.open), tree, names: seats(x), title: `${title}, ${tableSay(x)}, ${depth} bb`, pos: opt, opts: () => ({ mode: "flops", id: x.id }), quizId: x.id, open: (y) => ctx.open(y.mode, y), onBoard, tools: (b) => fill(slot, b), drill: (v) => postSpec(v, seats(x), x.pot_type, x.players), facts: [doubt].filter(Boolean), extra: () => doubt && h("p.notice.odd-size", doubt) });
   return () => w.stop();
 }
