@@ -65,6 +65,8 @@ pub struct Config {
     /// takes about 1.4 GB more. A file to start from that lacks this gives every hand what its
     /// bucket does; one that has it is always gone on with like that.
     pub apart: bool,
+    /// Hands of [`Part::Pots`] come from the ranges of the file instead of the whole deck.
+    pub draw: bool,
 }
 
 /// The entries with a row for every hand and bucket: see [`Config::apart`].
@@ -232,6 +234,12 @@ struct Walker<'a> {
     /// Opener and 3-bettor of this deal in [`Part::Pots`].
     pair: (u8, u8),
     ways: &'a [Way],
+    /// Hands come from the ranges of the file, not from the whole deck; empty for the latter.
+    draws: &'a [Paths],
+    /// What each of the learner's hands counts, to make up for how it was drawn.
+    count: [f32; HANDS],
+    /// Where to note what is learned, if not where it is read: for tests.
+    note: Option<&'a Store>,
 }
 
 /// One way into a 3-bet pot at a table of eight: opener, 3-bettor, how often such a deal is dealt,
@@ -290,6 +298,85 @@ fn ways(bp: &Blueprint) -> Vec<Way> {
     let mean: f32 = v.iter().map(|x| x.0.weight).sum();
     v.into_iter().map(|(w, _)| Way { weight: if w.dealt > 0.0 { w.weight / mean / w.dealt } else { 0.0 }, ..w }).collect()
 }
+
+/// One size of open and 3-bet on a way into the pot, up to where the opener has to answer.
+struct Road {
+    root: State,
+    /// Chance of this path among those of its deal, summed up.
+    until: f32,
+    /// For opener and 3-bettor: hands as they come here (the opener's only as far as it plays on),
+    /// summed up; the share of all hands that this is; what a learner draws from, summed up; by class,
+    /// how often the hand comes here before the answer, and what it counts for its draw.
+    come: [Vec<f32>; 2],
+    share: [f32; 2],
+    draw: [Vec<f32>; 2],
+    own: [[f32; K_PRE]; 2],
+    count: [[f32; K_PRE]; 2],
+    usual: bool,
+}
+
+/// The paths of a deal: by way, depth and who uses the second sizes. `all` is how often a deal gets to
+/// one of them.
+#[derive(Default)]
+struct Paths {
+    all: f32,
+    paths: Vec<Road>,
+}
+
+const DEPTHS: [i32; 4] = [100, 40, 20, 200];
+
+/// Tables to draw the hands of [`Part::Pots`] from, with the weights that make it teach on average
+/// what random cards teach: a pot counts for how often random cards make it.
+fn draws(bp: &Blueprint, ways: &mut [Way]) -> Vec<Paths> {
+    let sums = |f: &dyn Fn(usize) -> f32| (0..NC).scan(0.0f32, |t, c| { *t += f(CLASS[c] as usize); Some(*t) }).collect::<Vec<f32>>();
+    let mut all: Vec<Paths> = vec![];
+    for w in ways.iter() {
+        for depth in DEPTHS { for big in 0..4 {
+            let mut x = Paths::default();
+            let play = |s: &State, second: bool| {
+                let m = menu_sized(s, second);
+                let q: Vec<[f32; MAX_ACTS]> = (0..K_PRE).map(|c| bp.strategy(s, &m, c).unwrap_or_else(|| { let mut q = [0.0; MAX_ACTS]; (0..m.n).for_each(|a| q[a] = 1.0 / m.n as f32); q })).collect();
+                (m, q)
+            };
+            let mut s = State::new(&[depth * BB; 8]);
+            while s.to_act != w.pair.0 { s.apply(Action::Fold); }
+            let (m, q) = play(&s, big & 1 > 0);
+            for a in (0..m.n).filter(|&a| !matches!(m.abs[a], Abs::Fold | Abs::Call)) {
+                let mut t = s;
+                t.apply(m.act[a]);
+                while !t.done && t.to_act != w.pair.1 { t.apply(Action::Fold); }
+                if t.done { continue; }
+                let (m2, q2) = play(&t, big & 2 > 0);
+                for b in (0..m2.n).filter(|&b| !matches!(m2.abs[b], Abs::Fold | Abs::Call)) {
+                    let mut u = t;
+                    u.apply(m2.act[b]);
+                    while !u.done && u.to_act != w.pair.0 { u.apply(Action::Fold); }
+                    if u.done { continue; }
+                    let (m3, q3) = play(&u, big & 1 > 0);
+                    let fold = (0..m3.n).find(|&i| m3.abs[i] == Abs::Fold);
+                    let own: [[f32; K_PRE]; 2] = [std::array::from_fn(|c| q[c][a]), std::array::from_fn(|c| q2[c][b])];
+                    let come: [[f32; K_PRE]; 2] = [std::array::from_fn(|c| own[0][c] * (1.0 - fold.map_or(0.0, |f| q3[c][f])).max(0.0)), own[1]];
+                    let sum = [0, 1].map(|i| sums(&|c| come[i][c]));
+                    let share = [0, 1].map(|i| sum[i][NC - 1] / NC as f32);
+                    if share[0] <= 0.0 || share[1] <= 0.0 { continue; }
+                    let draw = [0, 1].map(|i| sums(&|c| come[i][c].max(RARE)));
+                    let count = [0, 1].map(|i| std::array::from_fn(|c| draw[i][NC - 1] / NC as f32 / come[i][c].max(RARE)));
+                    x.all += share[0] * share[1];
+                    x.paths.push(Road { root: u, until: x.all, come: sum, share, draw, own, count, usual: depth == 100 && big == 0 });
+                }
+            }
+            all.push(x);
+        } }
+    }
+    // On average a deal counts for one.
+    let odds = |d: usize, big: usize| [0.65, 0.15, 0.1, 0.1][d] * [0.5625, 0.1875, 0.1875, 0.0625][big];
+    let mean: f32 = ways.iter().enumerate().map(|(i, w)| w.dealt * w.weight * (0..16).map(|j| odds(j / 4, j % 4) * all[16 * i + j].all).sum::<f32>()).sum();
+    ways.iter_mut().for_each(|w| w.weight /= mean);
+    all
+}
+
+/// Pots at the usual sizes and 100 big blinds, by way and who learns: for the record.
+static POTS: [[AtomicU64; 2]; 28] = [const { [const { AtomicU64::new(0) }; 2] }; 28];
 
 /// Below this regret an action is hardly tried any more, before and after the flop. Deep pots swing by
 /// a hundred big blinds, so in rare lines luck alone goes past -2000: kings that folded to a 3-bet had
@@ -495,7 +582,7 @@ impl Walker<'_> {
                 for a in 0..m.n {
                     for h in 0..HANDS {
                         if !skip[a][h] {
-                            add(&st.regret[mine[h].0 + a], self.weight * teaches(self.own[h], street) * (v[a][h] - ev[h]));
+                            add(&self.note.unwrap_or(st).regret[mine[h].0 + a], self.weight * self.count[h] * teaches(self.own[h], street) * (v[a][h] - ev[h]));
                         }
                     }
                 }
@@ -511,7 +598,14 @@ impl Walker<'_> {
                 let passive = sigma[fold] + sigma[call];
                 (sigma[fold], sigma[call]) = if LIMPS_BELOW[class] < LIMP_FOLDS { (passive, 0.0) } else { (0.0, passive) };
             }
-            for (a, x) in st.avg[at..at + m.n].iter().enumerate() {
+            // Hands that fold here were not drawn.
+            if s.street == 0 && s.raises == 2 && !self.draws.is_empty() && who as u8 == self.pair.0 {
+                (0..m.n).filter(|&a| m.abs[a] == Abs::Fold).for_each(|a| sigma[a] = 0.0);
+                let sum: f32 = sigma[..m.n].iter().sum();
+                if sum <= 0.0 { return [0.0; HANDS]; }
+                sigma.iter_mut().for_each(|x| *x /= sum);
+            }
+            for (a, x) in self.note.unwrap_or(st).avg[at..at + m.n].iter().enumerate() {
                 if sigma[a] > 0.0 && learn {
                     add(x, self.weight * sigma[a]);
                 }
@@ -623,6 +717,54 @@ impl Walker<'_> {
         v
     }
 
+    /// A deal of [`Part::Pots`] with hands from the ranges. A hand that shares a card with the board or
+    /// the other hand is left out, not drawn again, so that every pair of hands comes up as often as it
+    /// should.
+    fn drawn(&mut self, bk: &Buckets, depth: i32, deck: &[u8]) {
+        let bd = &deck[..5];
+        let mask = bd.iter().fold(0, |m, &c| m | bit(c));
+        let way = self.ways.iter().position(|w| w.pair == self.pair).unwrap();
+        let (o, t) = self.pair;
+        let draws = self.draws;
+        let x = &draws[16 * way + 4 * DEPTHS.iter().position(|&d| d == depth).unwrap() + (self.big >> o & 1 | (self.big >> t & 1) << 1) as usize];
+        if x.paths.is_empty() { return; }
+        let rows = [bk.row(&bd[..3]), bk.row(&bd[..4]), bk.row(bd)];
+        let hand = |c: usize| {
+            let (a, b) = COMBOS[c];
+            let r = |s: usize| rows[s].get(a, b) as u8;
+            ([CLASS[c], r(0), r(1), r(2)], eval(mask | bit(a) | bit(b)))
+        };
+        let cards = |c: usize| bit(COMBOS[c].0) | bit(COMBOS[c].1);
+        let from = |r: &mut Rng, v: &[f32]| { let y = r.f32() * v[NC - 1]; v.partition_point(|&z| z <= y).min(NC - 1) };
+        let whole = self.weight;
+        for me in 0..2 {
+            let y = self.rng.f32() * x.all;
+            let g = &x.paths[x.paths.partition_point(|g| g.until <= y).min(x.paths.len() - 1)];
+            let foe = from(&mut self.rng, &g.come[1 - me]);
+            if cards(foe) & mask != 0 { continue; }
+            let used = mask | cards(foe);
+            let c: [Option<usize>; HANDS] = std::array::from_fn(|_| Some(from(&mut self.rng, &g.draw[me])).filter(|&c| cards(c) & used == 0));
+            let Some(any) = c.iter().flatten().next().copied() else { continue };
+            let seat = [o, t].map(|x| x as usize);
+            (self.deal.bucket[seat[1 - me]], self.deal.strength[seat[1 - me]]) = hand(foe);
+            for h in 0..HANDS {
+                let k = c[h].unwrap_or(any);
+                self.deal.mine[h] = hand(k);
+                self.own[h] = g.own[me][CLASS[k] as usize];
+                self.count[h] = if c[h].is_some() { g.count[me][CLASS[k] as usize] * NC as f32 / 990.0 } else { 0.0 };
+            }
+            self.prune = self.rng.below(20) != 0;
+            // Of all hands, 1081 miss the board, and 990 of them the other hand as well.
+            self.weight = whole * x.all / g.share[me] * NC as f32 / 1081.0;
+            let mut s = g.root;
+            s.see(bd);
+            if g.usual { POTS[way][me].fetch_add(1, Relaxed); }
+            self.walk(&s, seat[me]);
+        }
+        self.weight = whole;
+        self.count = [1.0; HANDS];
+    }
+
     fn run(&mut self, bk: &Buckets, deals: usize) {
         let mut deck: Vec<u8> = (0..52).collect();
         for _ in 0..deals {
@@ -667,6 +809,10 @@ impl Walker<'_> {
                 let odds: Vec<f32> = self.ways.iter().map(|x| x.dealt).collect();
                 let way = self.ways[self.rng.pick(&odds)];
                 (self.pair, self.weight) = (way.pair, way.weight);
+            }
+            if self.part == Some(Part::Pots) && !self.draws.is_empty() {
+                self.drawn(bk, depth, &deck);
+                continue;
             }
             for p in 0..n {
                 if self.part == Some(Part::Pots) && p as u8 != self.pair.0 && p as u8 != self.pair.1 {
@@ -894,7 +1040,9 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
     // Good early-position ranges only emerge once the seats behind play well, so the random early
     // phase has to be forgotten quickly.
     let epochs = 200;
-    let ways = cfg.part.as_ref().filter(|x| x.0 == Part::Pots).map_or(vec![], |x| ways(&x.1));
+    let mut ways = cfg.part.as_ref().filter(|x| x.0 == Part::Pots).map_or(vec![], |x| ways(&x.1));
+    let draws = if !ways.is_empty() && cfg.draw { draws(&cfg.part.as_ref().unwrap().1, &mut ways) } else { vec![] };
+    let ways = ways;
     for w in &ways { println!("{w:?} teaches {:.4}", w.dealt * w.weight); }
     let mut per = 20_000usize;
     let mut deals = 0usize;
@@ -926,6 +1074,9 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
                 own: [1.0; HANDS],
                 pair: (0, 0),
                 ways: &ways,
+                draws: &draws,
+                count: [1.0; HANDS],
+                note: None,
             };
             w.run(bk, per / (cfg.threads * 8));
         });
@@ -948,6 +1099,7 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
             );
             if e > 1 {
                 bp.save(out)?; // a long run that is cut short still leaves something
+                if !draws.is_empty() { println!("usual pots by way: {}", ways.iter().zip(&POTS).map(|(w, x)| format!("{:?} {:.2}M/{:.2}M", w.pair, x[0].load(Relaxed) as f32 / 1e6, x[1].load(Relaxed) as f32 / 1e6)).collect::<Vec<_>>().join(", ")); }
             }
         }
         fade(&st, e, cfg.part.is_some());
@@ -972,6 +1124,7 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashMap;
 
     /// Whatever the key calls a limped pot is one: nothing else may change in [`Part::Limped`].
     #[test]
@@ -1077,7 +1230,7 @@ mod tests {
         let st = Store::new(1 << 20);
         let mut w = Walker {
             st: &st, rake: Rake::NONE, rng: Rng::new(3), deal: Deal::default(), prune: false, big: 0, trap: 0,
-            limps: &[0.0; 169], loose: false, steer: false, part: None, weight: 1.0, own: [own; HANDS], pair: (0, 0), ways: &[], apart: None,
+            limps: &[0.0; 169], loose: false, steer: false, part: None, weight: 1.0, own: [own; HANDS], pair: (0, 0), ways: &[], draws: &[], count: [1.0; HANDS], note: None, apart: None,
         };
         (0..HANDS).for_each(|h| w.deal.mine[h] = ([h as u8; 4], 10 * h as u32));
         w.deal.strength = [35; MAXP];
@@ -1140,6 +1293,89 @@ mod tests {
         let (a, b) = (of(2, 3), of(2, 5));
         assert!((a.dealt / b.dealt - 2.0).abs() < 0.1, "{a:?} {b:?}");
         assert!((a.dealt * a.weight / (b.dealt * b.weight) - 4.0).abs() < 0.2, "{a:?} {b:?}");
+    }
+
+    /// Hands drawn from the ranges teach the same as random cards: what a fixed strategy would learn
+    /// after the flop, by entry and action, agrees within the noise, and so does what counts towards averages.
+    #[test]
+    fn drawn_hands_teach_the_same() {
+        let bk = Buckets::load_or_build(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/cache"));
+        // Hands differ in how often they open, raise again, and fold to that.
+        let mut blocks = std::collections::HashMap::default();
+        let mut r = Rng::new(6);
+        for _ in 0..200_000 {
+            let mut s = State::new(&[DEPTHS[r.below(4)] * BB; 8]);
+            while !s.done && s.street == 0 && s.raises < 4 && s.pf_callers + s.pf_limpers == 0 {
+                let m = menu_sized(&s, r.below(2) == 0);
+                blocks.entry(key(&s, &m)).or_insert_with(|| {
+                    let p = (0..K_PRE).flat_map(|c| {
+                        let w: Vec<u32> = (0..m.n).map(|a| (c as u32 * 7 + a as u32 * 31 + s.raises as u32 * 13) % 11).collect();
+                        let z: u32 = w.iter().sum::<u32>().max(1);
+                        w.into_iter().map(move |x| (x * 255 / z) as u8)
+                    });
+                    Block { na: m.n as u8, p: p.collect() }
+                });
+                s.apply(m.act[r.below(m.n)]);
+            }
+        }
+        let bp = Blueprint { blocks, ..Default::default() };
+        let old = ways(&bp);
+        let mut new = old.clone();
+        let tables = draws(&bp, &mut new);
+        let scale = new[0].weight as f64 / old[0].weight as f64;
+        let st = Store::new(1 << 25);
+        load(&st, &bp, Part::Pots, None);
+        let limps = limping();
+        const TIMES: usize = 24;
+        // By way of drawing and repeat: sums by entry and action, plain and with a sign by row.
+        let mut seen: Vec<HashMap<(u64, usize, usize), f64>> = vec![];
+        for j in 0..2 * TIMES {
+            let note = Store::new(1 << 25);
+            let drawn = j % 2 == 1;
+            (0..8u64).into_par_iter().for_each(|i| {
+                let mut w = Walker {
+                    st: &st, rake: Rake::MICRO, rng: Rng::new(100 * j as u64 + i), deal: Deal::default(), prune: false, big: 0, trap: 0, limps: &limps,
+                    loose: false, steer: false, part: Some(Part::Pots), weight: 1.0, own: [1.0; HANDS], pair: (0, 0), apart: None,
+                    ways: if drawn { &new } else { &old }, draws: if drawn { &tables } else { &[] }, count: [1.0; HANDS], note: Some(&note),
+                };
+                w.run(&bk, if drawn { 400 } else { 4000 });
+            });
+            let mut o = HashMap::new();
+            for i in 0..SLOTS {
+                let k = st.keys[i].load(Relaxed);
+                if k == 0 || !Part::Pots.has(k) { continue; }
+                let at = st.off[i].load(Relaxed) as usize - 1;
+                let na = (((k >> (63 - k.leading_zeros() - 7)) & 31) as u32).count_ones() as usize;
+                let per = if drawn { 3200.0 * scale } else { 32000.0 };
+                for x in 0..K * na {
+                    let (row, a) = (x / na, x % na);
+                    let sign = if row * 37 % 64 < 32 { 1.0 } else { -1.0 };
+                    for (kind, v) in [(0, &note.regret), (2, &note.avg)] {
+                        let v = get(&v[at + x]) as f64 / per;
+                        *o.entry((k, a, kind)).or_default() += v;
+                        *o.entry((k, a, kind + 1)).or_default() += v * sign;
+                    }
+                }
+            }
+            seen.push(o);
+        }
+        let mut z = vec![];
+        for k in seen[0].keys() {
+            let v = [0, 1].map(|d| {
+                let v: Vec<f64> = seen.iter().skip(d).step_by(2).map(|o| o.get(k).copied().unwrap_or(0.0)).collect();
+                let mean = v.iter().sum::<f64>() / v.len() as f64;
+                (mean, v.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (v.len() * (v.len() - 1)) as f64)
+            });
+            let often = seen.iter().skip(1).step_by(2).filter(|o| o.get(k).is_some_and(|x| *x != 0.0)).count() == TIMES && seen.iter().step_by(2).filter(|o| o[k] != 0.0).count() == TIMES;
+            if often { z.push((v[0].0, v[1].0, (v[0].0 - v[1].0) / (v[0].1 + v[1].1).sqrt(), k.2)); }
+        }
+        for kind in 0..4 {
+            let x: Vec<_> = z.iter().filter(|x| x.3 == kind).collect();
+            let far = x.iter().filter(|x| x.2.abs() > 3.0).count();
+            let (a, b, c) = x.iter().fold((0.0, 0.0, 0.0), |t, x| (t.0 + x.0 * x.1, t.1 + x.0 * x.0, t.2 + x.1 * x.1));
+            println!("kind {kind}: {} sums, {far} further apart than 3 errors, mean square {:.2}, mean diff {:+.2}, slope {:.3} {:.3}", x.len(), x.iter().map(|x| x.2 * x.2).sum::<f64>() / x.len() as f64, x.iter().map(|x| x.2).sum::<f64>() / x.len() as f64, a / b, a / c);
+            assert!(x.len() > 100 && far * 50 < x.len(), "{far} of {}", x.len());
+        }
     }
 
     /// The answers to a raise over several callers belong to a crowded pot, though the raise clears
