@@ -14,9 +14,10 @@
 import { h, fill, markdown } from "./util.js";
 import { classOf } from "./cards.js";
 import { LINKS, readMark, showHelp, split } from "./tutor-marks.js";
-import { Gone, NotSolved } from "./tutor-spot.js";
+import { Gone, NotSolved, crowdSay, findSpot } from "./tutor-spot.js";
 import { tableOf } from "./tutor-facts.js";
-import { PICTURES, handList } from "./tutor-pictures.js";
+import { crowdRough } from "./tutor-crowd.js";
+import { PICTURES, crowdRow, handList } from "./tutor-pictures.js";
 import { CARDS, leaveFor } from "./tutor-cards.js";
 import { MORE_CARDS } from "./tutor-more.js";
 import { libraryIndex } from "./tree.js";
@@ -29,16 +30,17 @@ export const tidy = (t) => String(t || "").replace(/\s*\u2014\s*/g, ", ");
 
 // Heights in px of the parts under a picture's title; "sq" is a chart, as high as it is wide.
 const HOLES = {
-  range: () => ["sq", 76], ranges: () => [50, 22, "sq", 22, 38], makeup: (a, post) => [22, a.who && !/both|all/i.test(a.who) ? (post ? 220 : 308) : post ? 220 : 308, 22],
+  range: () => ["sq", 76], ranges: () => [50, 22, "sq", 22, 38], makeup: (a, post, n, street, fresh, live) => [22, live > 2 && (!a.who || /both|all/i.test(a.who)) ? (street > 2 ? 4 : 5) * crowdRow(live) : a.who && !/both|all/i.test(a.who) ? (post ? 220 : 308) : post ? 220 : 308, 22],
   plays: (a, post) => [post ? 220 : 308, 76], hand: (a, post, n) => (n > 1 ? [24 + n * 38] : [12, 76]),
-  nextcard: () => [164, 22, 22], equity: () => [40, 38], odds: () => [40, 26, 26], line: (a, post, n, street) => [(street + 1) * 45 + street],
+  nextcard: () => [164, 22, 22], equity: (a, post, n, street, fresh, live) => [40, live > 2 && !a.a && !a.b && !a.board ? 26 * (live + 1) - 4 : 38], odds: () => [40, 26, 26], line: (a, post, n, street) => [(street + 1) * 45 + street],
   example: (a, post, n, street, fresh) => [...(post ? [40] : []), (a.kind || "opposite") === "opposite" && !a.drill ? 105 : 52],
-  solve: () => [40], quiz: () => [56, 80, 48], walk: () => [56, 80, 48], choices: () => [22, 200, 38], moment: () => [56, 72], spots: () => [22, 330, 100],
+  solve: () => [40], quiz: () => [56, 80, 48], walk: () => [56, 80, 48], played: (a) => (a.n === undefined ? [52, 52, 44] : [56, 90, 48]), choices: () => [22, 200, 38], moment: () => [56, 72], spots: () => [22, 330, 100],
 };
 function skeleton(kind, a, ctx) {
   const d = ctx?.decision;
   const post = !a.line && (!!a.flop || !!d?.street || !!ctx?.place?.flop);
-  const holes = LINKS.has(kind) && !HOLES[kind] ? null : HOLES[kind](a, post, handList(a, ctx || {}).length, d?.street || 0);
+  const holes = LINKS.has(kind) && !HOLES[kind] ? null : HOLES[kind](a, post, handList(a, ctx || {}).length, d?.street || 0, null, d?.multi?.node.live.length || 0);
+  if (d?.multi && ROUGH.has(kind) && holes && !a.line && !a.flop && !a.board && !a.range) holes.push(56);
   if (!holes) return h("div.tv.tv-link.tv-wait", { "aria-hidden": "true" }, h("div.tv-names", h("b.tv-title", "\u00a0"), h("span.tv-sub", "\u00a0")));
   return h("figure.tv.tv-wait", { class: "is-" + kind, "aria-hidden": "true" }, h("div.tv-head", h("div.tv-names", h("b.tv-title", "\u00a0"), h("span.tv-sub", "\u00a0"))),
     holes.map((x) => h("div.tv-hole", { class: x === "sq" ? "sq" : "", style: x === "sq" ? {} : { height: x + "px" } })));
@@ -55,10 +57,21 @@ async function contextOf(chat, index) {
   if (!chat.ctx.decision && chat.attempt) await chat.rebuild?.();
   return { decision: chat.ctx.decision || null, chosen: chat.ctx.chosen, place: chat.place || null, table: chat.table, attempt: chat.attempt || null, lost: !!chat.attempt && !chat.ctx.decision };
 }
+/** The pictures that show a solution or ranges taken from one. The price of a call and the betting so far are exact. */
+const ROUGH = new Set(["range", "ranges", "makeup", "plays", "hand", "nextcard", "equity", "example"]);
+/** Every picture of a pot with three or more players says how rough it is, to the player and to Claude. */
+async function rough(x, a, ctx) {
+  const t = a.board || a.range ? "" : crowdSay(await findSpot(ctx, a).catch(() => null));
+  if (!t) return x;
+  const add = (say) => `${say} How rough: ${t}`;
+  if (x.el.matches("figure")) x.el.append(h("p.tm-rough", t));
+  return { ...x, say: add(x.say), ...(x.more && { more: x.more.then(add) }) };
+}
 const build = async (seg, ctx, env) => {
   const f = PICTURES[seg.kind] || CARDS[seg.kind] || MORE_CARDS[seg.kind];
   try {
-    return await f(seg.args, ctx, env);
+    const x = await f(seg.args, ctx, env);
+    return ROUGH.has(seg.kind) && ctx.decision?.multi ? await rough(x, seg.args, ctx) : x;
   } catch (e) {
     // A picture of a card that is not solved yet becomes the offer to solve it.
     if (e instanceof NotSolved && seg.kind !== "solve") return CARDS.solve({ then: seg.args.then, flop: seg.args.flop }, ctx, env);
@@ -205,7 +218,7 @@ export async function helpFor(ctx, place, table) {
   ix.forEach((x) => by.set(`${x.who}, ${x.pot_type}`, [...(by.get(`${x.who}, ${x.pot_type}`) || []), x.board]));
   return showHelp({
     table: tableOf({ decision: d, place, table }),
-    spot, street: d?.street ?? (place?.steps || []).filter((x) => typeof x === "string").length + 1, facing: d ? d.toCall > 0 : false,
+    spot, ...(d?.multi && { rough: crowdRough({ street: d.multi.node.street, many: d.multi.node.many, here: d.multi.node.solvedHere }), ungraded: d.multi.node.doubt === null }), street: d?.street ?? (place?.steps || []).filter((x) => typeof x === "string").length + 1, facing: d ? d.toCall > 0 : false,
     drills: dr[0].map((x) => [x.id, x.name]), byName: dr[1].map((x) => [x.id, x.name]), lessons: le.map((x) => x.id), past: store.all("sessions").length > 0,
     flops: [...by].slice(0, 14).map(([k, l]) => `${k}: ${l.slice(0, 4).join(" ")}${l.length > 4 ? ` and ${l.length - 4} more` : ""}`),
   });

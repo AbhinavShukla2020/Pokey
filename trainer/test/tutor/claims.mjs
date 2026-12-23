@@ -169,6 +169,12 @@ export const REASONS = [
   ["only choice", /^There is no other choice/, () => T],
 ];
 export const LINES = [
+  // More equity than the price asks for, and folding is still normal: it has to say what a call gets back.
+  ["equity is not all won", /^(?:Why fold, then\?|Folding is still normal, (\d+)% of the time:|More equity than the price asks for does not settle it:) [Ee]quity is not all won\. (You act first and more|More) bets can follow: with those counted, a call gets back about (\d+)% of the pot, and it needs (\d+)%\.$/, (m, t, d) => {
+    const f = d.acts.findIndex((a) => a.t === "f");
+    return say(!t.river && t.equity >= t.need + 0.04 && d.freq[f] >= 0.095 && (!/^Why/.test(m.input) || d.freq[f] >= 0.495) && (!m[1] || near(pc(m[1]), d.freq[f]))
+      && /^You act/.test(m[2]) === (d.view.player === 0) && near(pc(m[3]), Math.max(0, t.call.kept)) && near(pc(m[4]), t.need) && t.call.kept < t.equity);
+  }],
   ["two answers in one solution", /^The solver .* most often, yet (.*) comes out ([\d.]+) bb ahead in the same solution/, (m, t, d) => { const k = { folding: "f", calling: "c", checking: "x", raising: "r", betting: "r" }[m[1]]; return say(Math.max(...d.ev.filter((_, i) => kind(d.acts[i]) === k)) > d.ev[t.at] + 0.004); }],
   ["worth", /^(?:For .*, the closest|(?:Betting|Raising|Calling|Checking|Folding|All-in|Bet|Raise|Call)\b.* (?:is worth|loses)|This is close)/, (m, t) => say(t.gap === null || Math.abs(t.gap) > -1 && (/^This is close/.test(m.input) ? Math.abs(t.gap) <= SAME(t) : t.gap > 0 || !/more than|loses/.test(m.input)))],
   ["the hand and its equity", /^You have (?!more)/, (m, t) => { const x = /with (\d+)% equity/.exec(m.input); const y = /A call needs (\d+)%/.exec(m.input); return say(m.input.includes(t.made.text) && (!x || near(pc(x[1]), t.equity)) && (!y || near(pc(y[1]), t.need))); }],
@@ -187,6 +193,7 @@ export const LINES = [
 ];
 /** The rule to remember: it has to be true of this very hand as well. */
 export const TIPS = [
+  ["rule: the least, while bets are to come", /^The price is the least a call needs, not enough by itself/, (m, t, d) => say(!t.river && t.equity >= t.need + 0.04 && d.freq[d.acts.findIndex((a) => a.t === "f")] >= 0.095)],
   ["rule: value, last to act", /^Before the river, acting last, bet the hands .* Yours has (\d+)% then/, (m, t, d, b) => say(!t.river && d.view.player === 1 && !d.toCall && t.does === "r" && near(pc(m[1]), b.eqStay) && b.eqStay > 0.64)],
   ["rule: slightly ahead, last to act", /^Before the river, a hand that is only a little ahead when called checks about/, (m, t, d, b) => say(!t.river && d.view.player === 1 && !d.toCall && value(b) && b.eqStay < 0.66)],
   ["rule: the whole range bets", /^When most of your range bets.* Here (\d+)% of it does/, (m, t, d) => say(!t.river && d.view.player === 0 && t.does === "r" && near(pc(m[1]), rangeBets(d)) && rangeBets(d) > 0.49)],

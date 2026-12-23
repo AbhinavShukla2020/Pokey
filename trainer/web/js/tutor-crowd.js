@@ -7,8 +7,23 @@
 import { pct, sum } from "./util.js";
 import { combo, read } from "./cards.js";
 import { isAggro, price } from "./model.js";
-import { and, byKind, foldShare, kindNames, kindOf } from "./multiway-lib.js";
+import { and, byKind, doubtOf, foldShare, kindNames, kindOf } from "./multiway-lib.js";
 import { optionNames } from "./tutor-facts.js";
+
+const NAMES = ["", "", "two", "three", "four", "five", "six", "seven", "eight"];
+const STREET = ["", "flop", "turn", "river"];
+/**
+ * How rough an answer with three or more players is, for the player, from the one table that decides what is graded (DOUBT).
+ * `many`: how many saw the street, unknown for answers kept from before it was stored. `here`: solved on this device.
+ */
+export function crowdRough({ street, many, here = false }) {
+  if (!many || !(street > 0)) return "Three or more players: a much rougher answer than with two, and no solution is proven best.";
+  const who = `${NAMES[many][0].toUpperCase()}${NAMES[many].slice(1)} players on the ${STREET[street]}`;
+  const line = doubtOf(street, many, here);
+  if (line === null) return `${who}: too rough to grade. Read this as a first impression, not as the right answer.`;
+  return `${who}: rough. An answer counts as wrong only when it costs more than ${street === 1 ? "a fifth" : pct(line)} of the pot, and no solution is proven best.`;
+}
+export const roughOf = (d) => crowdRough({ street: d.multi.node.street, many: d.multi.node.many, here: d.multi.node.solvedHere });
 
 const views = new WeakMap();
 export function crowdView(d) {

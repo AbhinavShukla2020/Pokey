@@ -328,7 +328,7 @@ function exactness(x) {
   if (x.from === "library") return `From a stored flop, within ${pct(x.exploit, 1)} of the pot of perfect play for its bet sizes.`;
   if (x.from === "solver") return `Solved for two players, within ${pct(x.exploit ?? 0, 1)} of the pot of perfect play for its bet sizes. Both ranges are worked out from the earlier betting, so they are estimates.`;
   const why = x.players > 2 ? `An estimate: no exact solution exists with ${x.players} players.` : "An estimate: this flop cannot be solved exactly here yet.";
-  if (x.doubt) return `${why} It leans to folding, although your ${pct(x.equity)} equity is more than the ${pct(x.need)} the price needs. That can be an error of the estimate, so treat the spot as close.`;
+  if (x.doubt) return `${why} It leans to folding, although your ${pct(x.equity)} equity is more than the ${pct(x.need)} the price needs. ${x.street < 3 ? "Equity is not all won while more bets can follow, so that can be right, but it can also be an error of the estimate" : "That can be an error of the estimate"}. Treat the spot as close.`;
   return `${why} ${x.spread > 0.25 ? "Two runs disagreed, so treat the spot as open." : x.spread > 0.1 ? "Two runs roughly agreed." : "Two runs agreed."} Bet sizes are the least certain part.`;
 }
 export const unsure = (x) => x.from === "sampled";

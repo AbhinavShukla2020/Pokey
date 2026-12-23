@@ -4,7 +4,7 @@ import { worthWords } from "./defend.js";
 import { bb, pct, signed, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classFrom, className, classOf, classSize, combo, listed, name, parse, prettyAll, read, texture } from "./cards.js";
 import { ROUGH, disorder, outOfOrder, STREETS, SEATS, actLabel, actSay, counts, doubtful, grade, mainOf, GRADES, isAggro, order, preflopMix, price, readPreKey } from "./model.js";
-import { crowdFacts, crowdView, replies } from "./tutor-crowd.js";
+import { crowdFacts, crowdView, replies, roughOf } from "./tutor-crowd.js";
 import { neighbour } from "./tutor-contrast.js";
 
 const r1 = (x) => Math.round(x * 10) / 10;
@@ -572,6 +572,11 @@ export function toolsFor(ctx, { seats = 6 } = {}) {
   }
 
   if (post) list.push(otherLine(d, many));
+  // Whatever is looked up in a pot with three or more players comes with how rough it is.
+  if (many) list.forEach((t) => {
+    const { execute } = t;
+    t.execute = async (x) => ({ ...(await execute(x)), how_rough: roughOf(d) });
+  });
 
   const own = tableOf({ decision: d, place: ctx.place, table: seats });
   const table = own.players;

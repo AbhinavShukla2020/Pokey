@@ -151,8 +151,11 @@ A replacement for `Chat` needs `ctx: {decision}`, `place`, `attempt`, `rebuild()
 Outside a decision, a topic context may carry `place`: `{line, stack, players}`, `{flop, steps}` or `{tree, steps, names, title}`.
 
 **Where** (shared by all kinds): nothing = the chat's decision; `then="call; Th; check"` walks on from it; `line="f f f r2.5 f"`
-with `stack=40` a preflop spot; `flop="BTN vs BB, Kd8c5h"` a stored flop. `who=` me, them or a seat. Only heads-up trees
-exist for these markers, so `[[choices]]` is the only multiway picture in the tutor.
+with `stack=40` a preflop spot; `flop="BTN vs BB, Kd8c5h"` a stored flop. `who=` me, them or a seat.
+In a chat about a pot with three or more players a marker without a place means that pot (`findSpot` gives a spot with `crowd: true`,
+`node`, `live`; ranges go by seat). All pictures but `spots` and `solve` work there, and `tutor-show.js` puts `crowdRough()` under each one and
+into what Claude is told; lookups carry the same words as `how_rough`. The words follow the table `DOUBT`: a flop with four or more
+is not graded and gives no examples, one with three only above a fifth of the pot. No hand is called a bluff or a value bet there.
 
 **Live multiway solves** (engine requests, `engine/src/crowd.rs`, which describes every field): `multi` sets up a turn or river with three to
 eight players, `multiMore` solves on for some time and says how far it is, `multiNode` gives one decision with the worth of every action,
@@ -176,6 +179,7 @@ Every sentence of `why` has a rule in `test/tutor/multi-claims.mjs`, which deals
 | `equity`, `odds`, `line` | equity bar; price and MDF as a sum; the hand by street |
 | `example` | real hands: `kind=` opposite, similar, bluff, value, call, fold, close; or `drill=<id>` |
 | `study`, `drill`, `lesson`, `past` | the spot in Study; a drill (`id=` or spec fields); a lesson; an old mistake |
+| `played` | a hand the player brought: `n=2` their second decision beside the solver's, `n=end` all of them, no `n` a list of saved hands (written by the app, `js/tutor-played.js`) |
 | `solve` | one-tap turn or river solve; `then="call; 2c"`, or `board pot stack oop ip` with estimated ranges |
 
 A marker that is unknown or never finished vanishes; one that cannot be drawn becomes `p.tv-gone`. At most four per answer.
@@ -269,6 +273,10 @@ without Claude), `lines(chat)` (memory for the first message), `after(chat)`, `c
 * `js/tutor-choices.js`: `[[choices]]`, two actions of one decision side by side (`sideBySide(d, i, j)`), also under practice answers
   and with three or more players. A gap the solution cannot tell apart is called too close, never a loss.
   Its height depends on how many figures the solver has, so the place kept for it is only about right (like `[[spots]]` and `[[quiz]]`, it is not in the gallery).
+* `js/realise.js`: why folding is normal although equity is above the price (`foldsAnyway(d)`, `notAllWon(d)`). `why()` puts it right behind the two
+  figures through `explained()`; cards that show only the first reasons take them with `firstLines()`. Checked by `test/tutor/realise.test.mjs`.
+* `js/tutor-played.js`: `[[played n="1"]]`, a saved or brought hand gone through at the player's own decisions. The place is read off the turns and every
+  card keeps its data. Estimates are never graded. `openPlayed(hand)` starts it from anywhere, `savedHands()` lists what there is.
 * `js/tutor-walk.js`: `[[walk hand="x" n="1"]]`, a whole hand decided street by street, played by `fullHand()` in `drills.js`. The app does all of it.
   After a clear mistake, or a play the solver almost never makes, the hand goes on with the solver's play and says so. Answers are stored
   as a session with `mode: "quiz", topic: "walk"`. The steps are kept with the chat, the hand itself only while the page is open.

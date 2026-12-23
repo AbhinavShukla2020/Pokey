@@ -11,6 +11,7 @@ import { explain, holding, odds, villainOf } from "./drills.js";
 import { chartFamily, modelLimper, outOfOrder, rangeMakeup } from "./tutor-facts.js";
 import { becausePre, ideas } from "./preflop-why.js";
 import { told } from "./told.js";
+import { explained, fairTip, isReason } from "./realise.js";
 
 const node = (d) => (d.view && typeof d.view.at === "function" && d.view.reach ? d.view : null);
 const mainOf = (q) => q.indexOf(Math.max(...q));
@@ -118,6 +119,12 @@ export function tip(d) {
 
 export function why(d, i) {
   if (d.multi) return d.multi.why(i);
+  const said = reasoned(d, i);
+  // More equity than the price asks for is never left standing as if it settled the matter.
+  const lines = explained(d, said.lines);
+  return { ...said, lines, tip: lines.some(isReason) ? fairTip(said.tip) : said.tip };
+}
+function reasoned(d, i) {
   const base = explain(d, i);
   const b = d.street ? because(d, i) : null;
   if (b) {

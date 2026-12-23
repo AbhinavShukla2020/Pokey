@@ -151,6 +151,7 @@ export function clearest(a, b, names = ["", ""]) {
 export async function compareCard(a, ctx, env) {
   const s = await findSpot(ctx, a);
   if (!actsOf(s)) no("Nobody has a decision there.");
+  if (s.crowd) no("Two spots can only be compared in pots with two players.");
   const own = ctx.decision?.hero.cards?.length === 2 && !a.line && !a.flop ? ctx.decision.hero.cards : null;
   const typed = a.hand && a.hand.length === 4 ? parse(a.hand) : null;
   const cs = typed || (a.hand ? null : own);
