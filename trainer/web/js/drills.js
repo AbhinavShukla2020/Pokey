@@ -16,8 +16,8 @@ import { mainOf as mainPlay, meet } from "./because.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
 import { equity, preflop, sizeDoubt, sizeNote, stopSolve } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
-import { MATCHUPS, anyBoard, canon, depthOf, entryFor, flopOf, kept, lineFor, lineKey, onHand, openBook, opened, recolour, solveFlop, useLibrary } from "./flop-pool.js";
-import { acting, bigNow, bigTables, linesOf, loosely, looseThreeBets, openingChart, preKey, preOpt, readPreKey, seatsFor } from "./seats.js";
+import { MATCHUPS, anyBoard, bigOpen, canon, depthOf, entryFor, flopOf, kept, lineFor, lineKey, onHand, openBook, openOf, opened, recolour, solveFlop, useLibrary } from "./flop-pool.js";
+import { acting, bigNow, bigOpens, bigTables, linesOf, loosely, looseThreeBets, openingChart, preKey, preOpt, readPreKey, seatsFor } from "./seats.js";
 import { parseRange } from "./theory.js";
 import { ROUGH, outOfOrder, disorder } from "./tutor-facts.js";
 import { drillNames, drillWeights, flatten, handKind } from "./leaks.js";
@@ -418,6 +418,10 @@ function leads(plan, n, a, trail, hero, street) {
 
 /** How often a matchup comes up, for flops of the library and our own alike. */
 const shareOf = (e) => MATCHUPS.find((m) => m.pot_type === e.pot_type && String(m.seats) === String(e.seats))?.w ?? 0.5;
+/** What others open to at the player's table, for pots after the flop: 0 for the usual size, and where only sure spots are dealt. */
+const liveTo = async (id) => (held(id) || !(await bigOpens()).has(6) ? 0 : store.get("meta", "settings")?.opens || 0);
+/** Flops after the other size of open come up seldom; without an open there is nothing to choose. */
+const sizeFits = (e, to) => !openOf(e.line) || bigOpen(e.line) === to > 0;
 /** Matchups a drill may use, for flops still to be solved: [{m, p}]. */
 function matchupsFor({ id, plan, extra = () => true }, opt = {}) {
   const out = [];
@@ -440,12 +444,13 @@ async function newFlop(d, opt, how) {
   if (!canSolve || !all.length) throw new Error("There are no solved flops for this drill yet.");
   if (failed > 2) throw new Error("This device is too slow to solve flops for practice. Preflop drills still work.");
   const depth = pick(d.plan.stacks || [100]);
-  const n = (m) => kept().filter((e) => e.pot_type === m.pot_type && String(e.seats) === String(m.seats)).length;
+  const to = depth >= 100 ? await liveTo(d.id) : 0;
+  const n = (m) => kept().filter((e) => sizeFits(e, to) && e.pot_type === m.pot_type && String(e.seats) === String(m.seats)).length;
   const from = [...all];
   while (from.length) {
     const i = draw(from.map(({ m }) => (m.w ** 0.7 + 0.05) / (1 + 2 * n(m))));
     const [{ m, p }] = from.splice(i, 1);
-    const line = await lineFor(m, depth);
+    const line = await lineFor(m, depth, m.pot_type === "raised pot" ? to : 0);
     if (!line) continue;
     let board = anyBoard();
     for (let go = 0; d.board && !d.board(board); go++) {
@@ -466,12 +471,16 @@ async function newFlop(d, opt, how) {
 /** Flops on hand that a drill can deal from: [{entry, p}]. */
 const sidesNow = (d, opt = {}) => (d.sides || sidesFor(d.plan, (e, p) => (d.extra?.(e, p) ?? true) && (!d.board || d.board(e.board)) && (d.plan.stacks || [100]).includes(depthOf(e))))
   .filter((x) => (opt.wide !== false || !loosely(x.entry.line)) && (!held(d.id) || sureLine(x.entry.line, { flop: true, stack: depthOf(x.entry) })));
+const enough = async (d, opt, most) => {
+  const to = await liveTo(d.id);
+  return new Set(sidesNow(d, opt).filter((x) => sizeFits(x.entry, to)).map((x) => x.entry.id)).size >= most;
+};
 /** Solve ahead while nothing else is going on. Resolves to false once there are enough flops for this drill. */
 export async function stock(d, opt = {}, most = 5) {
   if (d.multi) return stockMulti(d, opt);
   await opened;
   await looseThreeBets();
-  if (!d.plan || d.sides || !canSolve || failed > 1 || !matchupsFor(d, opt).length || new Set(sidesNow(d, opt).map((x) => x.entry.id)).size >= most) return false;
+  if (!d.plan || d.sides || !canSolve || failed > 1 || !matchupsFor(d, opt).length || (await enough(d, opt, most))) return false;
   await inLane(() => newFlop(d, opt, { signal: opt.signal, onProgress: opt.onProgress }));
   return true;
 }
@@ -485,6 +494,7 @@ async function postflopDeal(d, opt) {
   await opened;
   await looseThreeBets();
   let sides = sidesNow(d, opt);
+  const to = d.sides ? 0 : await liveTo(id);
   const last = hands ? 30 : 18;
   for (let go = 0; go < last; go++) {
     if (opt.signal?.aborted) throw new Error("cancelled");
@@ -497,7 +507,7 @@ async function postflopDeal(d, opt) {
     const fresh = sides.filter((s) => !opt.flops?.includes(s.entry.id));
     const from = fresh.length ? fresh : sides;
     const groups = [...new Set(from.map((s) => s.entry.match + s.p))].map((g) => from.filter((s) => s.entry.match + s.p === g));
-    const it = pick(groups[draw(groups.map((g) => Math.sqrt(shareOf(g[0].entry)) * (opt.pos?.[seatName(g[0].entry, g[0].p)] ?? 1)))]);
+    const it = pick(groups[draw(groups.map((g) => Math.sqrt(shareOf(g[0].entry)) * (d.sides || sizeFits(g[0].entry, to) ? 1 : 0.1) * (opt.pos?.[seatName(g[0].entry, g[0].p)] ?? 1)))]);
     const p = it.p;
     // Dealt in new suits each time: the same problem, so the same solution, but not the same picture.
     const entry = recolour(it.entry);

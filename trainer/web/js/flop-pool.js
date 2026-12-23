@@ -55,15 +55,28 @@ export const MATCHUPS = LINES.map(([match, l, w]) => {
 });
 
 const sized = new Map();
-/** The line of a matchup with the raises the solver makes at this depth. Null when the pot cannot come about. */
-export function lineFor(m, depth = 100) {
-  const k = m.match + depth;
+/** The size of the open in a line, 0 where somebody limped or nobody raised. */
+export const openOf = (line) => {
+  const t = line.find((x) => x !== "f") || "";
+  return /^r[\d.]+$/.test(t) ? parseFloat(t.slice(1)) : 0;
+};
+/** Is it one of the big opens of live tables? The charts answer those by a chart of their own. */
+export const bigOpen = (line) => openOf(line) >= 3.6;
+/**
+ * The line of a matchup with the raises the solver makes at this depth, or with an open to `to`. Null when the pot cannot come about.
+ */
+export function lineFor(m, depth = 100, to = 0) {
+  const k = `${m.match}|${depth}|${to}`;
   if (!sized.has(k)) {
     const p = (async () => {
       const line = [];
       for (const t of m.plan) {
         if (t !== "R") {
           line.push(t);
+          continue;
+        }
+        if (to && !line.some((x) => x !== "f")) {
+          line.push("r" + to);
           continue;
         }
         const pf = await preflop([...line], optOf(depth));
@@ -125,7 +138,7 @@ export async function entryFor(line, depth, board) {
   const opener = pf.log.find((l) => isAggro(l.a))?.seat ?? seats[0];
   const who = opener === seats[1] ? [names[1], names[0]] : names;
   return {
-    id: idOf(line, depth, board), live: true, depth, match: line.join("-") + ":" + depth, who: who.join(" vs "), pot_type: POT[ups] || "5-bet pot",
+    id: idOf(line, depth, board), live: true, depth, match: line.join("-") + ":" + depth, who: who.join(" vs "), pot_type: POT[ups] || "5-bet pot", ...(bigOpen(line) && { note: `open to ${openOf(line)} bb` }),
     line: [...line], seats, board, pot: pf.pot, stack: Math.min(...seats.map((s) => pf.seats[s].stack)),
   };
 }

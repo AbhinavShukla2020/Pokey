@@ -124,3 +124,27 @@ test("the check names what is wrong with a chart for big opens", () => {
   assert.match(bad.get(7).join(), /more hands/);
   assert.match(bad.get(8).join(), /AA folds/);
 });
+
+test("flops solved for practice start from the opens of the player's table, but only where all spots are dealt", { timeout: 240e3 }, async () => {
+  const P = await import("../../web/js/flop-pool.js");
+  const m = P.MATCHUPS.find((x) => x.match === "btn-bb");
+  assert.deepEqual(await P.lineFor(m, 100, 5), ["f", "f", "f", "r5", "f", "c"]);
+  const e = await P.entryFor(await P.lineFor(m, 100, 5), 100, "Kd8c5h");
+  assert.deepEqual([e.note, e.pot, e.stack], ["open to 5 bb", 10.5, 95]);
+  assert.equal((await P.entryFor(await P.lineFor(m), 100, "Kd8c5h")).note, undefined);
+  assert.deepEqual([["f", "c", "r6"], ["f", "r2.5"], ["r5"], ["f", "a"]].map(P.openOf), [0, 2.5, 5, 0]);
+  const drill = D.DRILLS.find((d) => d.id === "cbet-ip");
+  const solve = async (all) => {
+    globalThis.pokeyAllSpots = all;
+    store.put("meta", "settings", { opens: 5, allSpots: all });
+    const was = new Set(P.kept().map((x) => x.id));
+    assert.equal(await D.stock(drill, {}, 1), true);
+    return P.openOf(P.kept().find((x) => !was.has(x.id)).line);
+  };
+  try {
+    assert.ok((await solve(false)) < 3, "only sure spots");
+    assert.equal(await solve(true), 5);
+  } finally {
+    globalThis.pokeyAllSpots = true;
+  }
+});
