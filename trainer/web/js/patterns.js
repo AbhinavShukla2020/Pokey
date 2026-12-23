@@ -117,6 +117,9 @@ function usual(all, not = null) {
 
 /* ---------- what is looked for ---------- */
 
+/** A small bet, by its price: how often a call has to win. Up to about two fifths of the pot; a third of the pot asks for a fifth. The solved turns
+ * have none, their smallest bet is half the pot. Older answers do not have `tc`. */
+const SMALL = 0.225;
 /** What is true of an answer that a habit can hang on. */
 function placeOf(h) {
   if (!h.s) {
@@ -131,7 +134,7 @@ function placeOf(h) {
   const pot = String(h.k).startsWith("mw|") || names.size > 2 || /multiway|players|way/i.test(n) ? "multi" : /4-?bet/i.test(n) ? "4bet" : /3-?bet/i.test(n) ? "3bet" : /limp/i.test(n) ? "limped" : "raised";
   const r = h.c?.length === 2 ? read(h.c, h.b || []) : null;
   const hand = !r ? null : r.group >= 5 ? "strong" : r.group >= 2 ? "pair" : r.draws.some((x) => x.k !== "backdoor") ? "draw" : "air";
-  return { place: h.x.some((a) => a.t === "f") ? "facing" : "first", street: h.s, pot, hand };
+  return { place: h.x.some((a) => a.t === "f") ? "facing" : "first", street: h.s, pot, hand, small: h.tc > 0 && h.tc / ((h.pot || 0) + h.tc) <= SMALL };
 }
 const ON = ["", "on the flop", "on the turn", "on the river"];
 const NOUN = ["", "flop", "turn", "river"];
@@ -163,6 +166,8 @@ const LIST = [
         fix: "Before you bet, name a worse hand that calls or a better one that folds. If you cannot, check." },
     ];
   }),
+  { id: "facing-fold-small", title: "Folding too much to small bets", kinds: ["fold"], has: (p) => p.place === "facing" && p.small, act: "fold", place: "facing", street: "any", did: "folded", where: "Facing a small bet", drills: ["vs-cbet", "river-call"], topic: "facing-cbet",
+    fix: "A bet of a third of the pot needs you to win only one time in five. Look for a reason to go on before you fold: a pair, a draw, or two high cards on the flop." },
   { id: "bluff-check", title: "Not bluffing enough", kinds: ["check"], has: (p) => p.place === "first" && weak(p), act: "check", place: "first", street: "any", did: "checked", where: "With missed hands and draws, when nobody had bet,", hands: "draws", drills: ["cbet-ip", "turn-barrel", "river-bet"], topic: "turn-barrel",
     fix: "When you miss, do not give up by itself: a draw or a hand with no chance to win by checking is the best one to bet." },
   { id: "value-check", title: "Checking good hands that should bet", kinds: ["check"], has: (p) => p.place === "first" && !weak(p), act: "check", place: "first", street: "any", did: "checked", where: "With a made hand, when nobody had bet,", drills: ["cbet-ip", "river-bet", "turn-barrel"], topic: "river-bet",
@@ -179,7 +184,7 @@ const LIST = [
     const id = k === "pre" ? "pre-" : `pre-${k}-`;
     return [
       { id: id + "fold", title: `Folding too much ${at}`, kinds: ["fold"], has, act: "fold", place: "pre", street: 0, spot: k, did: "folded", where: cap(at), drills, topic, fix: k === "blinds" ? "In the big blind you already have money in. Work out the price before you let a hand go." : "Before you fold, ask who raised and what the price is." },
-      { id: id + "call", title: k === "open" ? "Limping instead of raising or folding" : `Calling too much ${at}`, kinds: ["call", "check"], has, act: "call", place: "pre", street: 0, spot: k, did: k === "limpers" ? "called or checked" : k === "open" ? "limped" : "called", where: cap(at), drills, topic, fix: k === "blinds" ? "Let go of weak hands with no pair, no suit and no connection. You will play them out of position." : "If a hand is not good enough to raise, ask what it wants to hit and how often it does." },
+      { id: id + "call", title: k === "open" ? "Limping instead of raising or folding" : `Calling too much ${at}`, kinds: ["call", "check"], has, act: "call", place: "pre", street: 0, spot: k, did: k === "limpers" ? "called or checked" : k === "open" ? "limped" : "called", where: cap(at), drills, topic, fix: k === "open" ? "When nobody has opened, raise the hands you want to play and fold the rest. Only the small blind has some hands that may limp." : k === "blinds" ? "Let go of weak hands with no pair, no suit and no connection. You will play them out of position." : "If a hand is not good enough to raise, ask what it wants to hit and how often it does." },
       { id: id + "raise", title: `Raising too much ${at}`, kinds: ["raise"], has, act: "raise", place: "pre", street: 0, spot: k, did: "raised", where: cap(at), drills, topic, fix: "Count the players still to act before you raise, and drop the weakest hands first." },
     ];
   }),

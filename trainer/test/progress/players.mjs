@@ -134,7 +134,7 @@ export const HABITS = {
   },
   "folds to small bets": {
     at: (p) => p.a.s > 0 && p.face && !p.strong && p.a.tc / (p.a.pot + p.a.tc) <= 0.225, play: (q, p, m) => lean(q, p, ["call", "raise"], "fold", m),
-    says: (l) => (l.id === "facing-fold-small" ? 2 : act(l, "facing", "fold") ? 1 : l.id.startsWith("area-") && l.focus.place === "facing" ? 1 : 0), topics: ["facing-cbet", "turn-defence", "river-call"], drills: ["vs-cbet", "turn-defence", "river-call"],
+    says: (l) => (l.id === "facing-fold-small" ? 2 : act(l, "facing", "fold") ? 1 : l.id.startsWith("area-") && l.focus.place === "facing" ? 1 : 0), topics: ["facing-cbet", "river-call"], drills: ["vs-cbet", "river-call"],
   },
   "one pair with many in": {
     at: (p) => p.sit.pot === "multi" && (p.hk === "top pairs and overpairs" || p.hk === "middle and small pairs"), play: (q, p, m) => (p.face ? lean(q, p, ["fold"], "call", m) : lean(q, p, ["check"], "raise", m)),
@@ -304,7 +304,7 @@ export const WHO = {
   // Change over time.
   "improves after two weeks": { ...plain, habit: "folds rivers", much: 0.6, mood: ({ day }) => (day < 14 ? {} : { blur: 0.5, slip: 0.5, much: 0.15 }) },
   // The habit goes once it has been worked on for a while; whether it is seen going is the question.
-  ...Object.fromEntries([["folds rivers", 0.6], ["calls from the blinds", 0.5], ["never bluffs", 0.95], ["one pair with many in", 0.6], ["one bet size", 1]].map(([habit, much]) => [`learns: ${habit}`, { ...plain, habit, much, mood: ({ day }) => ({ much: Math.max(0.15, Math.min(1, (28 - day) / 10)) }) }])),
+  ...Object.fromEntries([["folds rivers", 0.6], ["calls from the blinds", 0.5], ["never bluffs", 0.95], ["one pair with many in", 0.6], ["one bet size", 1], ["folds to small bets", 0.5], ["bets too often", 0.4], ["raises bets too often", 0.25], ["calls down too light", 0.5]].map(([habit, much]) => [`learns: ${habit}`, { ...plain, habit, much, mood: ({ day }) => ({ much: Math.max(0.15, Math.min(1, (28 - day) / 10)) }) }])),
   "never changes": { ...plain, habit: "folds rivers", much: 0.4 },
   "worse when quick": { ...plain, quick: (d, r) => r() < 0.4, mood: ({ quick }) => (quick ? { blur: 2.5, slip: 2, lapse: 0.12 } : {}) },
   "worse when late": { ...plain, hour: (d, r) => (r() < 0.4 ? 12 : 3), mood: ({ hour }) => (hour >= 23 || hour < 5 ? { blur: 2.5, slip: 2, lapse: 0.12 } : {}) },

@@ -159,24 +159,7 @@ function withCrowd(found, finds) {
 function findLeaks(all, many, gone) {
   const { found, fixed } = patterns(all, drillWeights, gone);
   const list = withCrowd(found, many.finds);
-  const leaks = list.filter((l) => l.sure === "sure");
-  const c = confidence(all);
-  if (c && c.sure.n >= 30) {
-    const l = all.filter((h) => sureness(h) === "sure").slice(-RECENT);
-    const lost = mean(l, (h) => h.lost);
-    const sd = Math.sqrt(sum(l.map((h) => (h.lost - lost) ** 2)) / l.length / l.length);
-    // Clearly wrong too often for somebody who feels sure, and no better than when unsure.
-    if (lost - 2.6 * sd > 0.2 && !(c.unsure.n >= 10 && c.unsure.score < c.sure.score - 8)) {
-      leaks.push({ id: "confidence", title: "Feeling sure when it is wrong", detail: `When you say you are sure you score ${c.sure.score} out of 100, over ${plural(c.sure.n, "spot")}.`, fix: "When you feel sure, name the one thing that would change your mind before you click.", sure: "sure", topic: null, drill: drillOf(l), drills: [], weight: 0.3, n: l.length,
-        focus: { street: common(l.map((h) => h.s)), pos: null, act: null, hands: null, key: null, place: null, pot: null } });
-    }
-  }
-  return { leaks: leaks.slice(0, 4), signs: list.filter((l) => l.sure === "early").slice(0, 3), fixed: fixed.slice(0, 2).map((f) => ({ id: f.id, title: f.title, topic: f.topic, detail: `It used to go wrong ${f.before.o} times in ${f.before.n} chances. Lately it is ${f.now.o} in ${f.now.n}.` })) };
-}
-/** The drill in which these answers lost the most. */
-function drillOf(l) {
-  const g = [...groupBy(l, (h) => h.d)].map(([d, x]) => [d, sum(x.map((h) => h.lost)) + x.length / 1000]);
-  return g.sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+  return { leaks: list.filter((l) => l.sure === "sure").slice(0, 4), signs: list.filter((l) => l.sure === "early").slice(0, 3), fixed: fixed.slice(0, 2).map((f) => ({ id: f.id, title: f.title, topic: f.topic, detail: `It used to go wrong ${f.before.o} times in ${f.before.n} chances. Lately it is ${f.now.o} in ${f.now.n}.` })) };
 }
 
 /* ---------- confidence ---------- */
@@ -193,6 +176,26 @@ function confidence(all) {
   const l = all.filter((h) => sureness(h)).slice(-RECENT * 2);
   if (l.length < 10) return null;
   return { sure: stat(l.filter((h) => sureness(h) === "sure")), unsure: stat(l.filter((h) => sureness(h) === "unsure")) };
+}
+
+/** When clearly more than this share of the answers somebody felt sure about goes wrong, "sure" means too little. */
+const TRUST = 0.12;
+/**
+ * Feeling sure when it is wrong, in the form of `moods`, or null: too many sure answers go wrong, and no fewer than of the others.
+ * On 150 simulated players none of the 75 who judge themselves well was told so within six weeks, nor a strong one who always feels
+ * sure and is right; nearly all others who always feel sure were, mostly within a week (test/progress).
+ */
+function trusting(all) {
+  const of = (k) => all.filter((h) => sureness(h) === k).slice(-RECENT);
+  const share = (l) => {
+    const p = l.filter((h) => h.lost > 0).length / Math.max(1, l.length);
+    return { n: l.length, o: Math.round(p * l.length), p, v: Math.max(p * (1 - p), 0.05) / Math.max(1, l.length) };
+  };
+  const [sure, not] = [share(of("sure")), share(of("unsure"))];
+  if (sure.n < 40 || sure.p - 2.6 * Math.sqrt(sure.v) <= TRUST) return null;
+  if (not.n >= 15 && (not.p - sure.p) / Math.sqrt(sure.v + not.v) >= 1) return null;
+  return { id: "sure", title: "Feeling sure when it is wrong", fix: "When you feel sure, name the one thing that would change your mind before you choose.",
+    detail: `Of the last ${sure.n} answers you felt sure about, ${sure.o} went wrong.${not.n >= 15 ? ` Of the last ${not.n} you were not sure about, ${not.o} did, so the feeling does not tell you much yet.` : ""}` };
 }
 
 /* ---------- the whole picture ---------- */
@@ -243,7 +246,7 @@ function worst(all) {
  *   leaks: [{id, title, detail, fix, sure, topic, drill, drills, weight, n, wrong, usual, focus}], clear ones only, most costly first
  *   signs: the same for what may turn out to be one: used to deal more such spots, never stated as a fact
  *   fixed: [{id, title, topic, detail}] what used to be one and seems gone. Not shown: simulated players who changed nothing get it nearly as often as those who improved
- *   moods: [{id: "quick" | "late", title, detail, fix}] when the player does clearly worse on spots just as hard
+ *   moods: [{id: "quick" | "late" | "sure", title, detail, fix}] when the player does clearly worse on spots just as hard, or feels sure and is wrong
  *   trend: [{from, t, end, n, score, evLost}]  equal steps of hands
  *   crowd: pots with three or more players by street, against heads-up (crowd.js)
  *   preflop: {class: {n, wrong: {fold, call, raise}}}, mistakes: [attempt...], confidence
@@ -264,7 +267,7 @@ export function analyse(sessions) {
     byPosition: table((h) => h.p || null),
     byStreet: table((h) => h.s, (s) => STREETS[s]).sort((a, b) => a.id - b.id),
     tendencies: tendencies(all, leaks),
-    leaks, signs, fixed, moods: moods(all), crowd: many,
+    leaks, signs, fixed, moods: [...moods(all), trusting(all)].filter(Boolean), crowd: many,
     trend: trendOf(all),
     preflop: preflopMap(all),
     mistakes: worst(all),
