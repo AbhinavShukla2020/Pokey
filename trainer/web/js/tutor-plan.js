@@ -6,6 +6,7 @@
 import { sum } from "./util.js";
 import { flatten } from "./leaks.js";
 import { compareSets, gainOf } from "./patterns.js";
+import { dueFor, overcome, resultsOf } from "./retest.js";
 import { LESSONS, lesson } from "./lessons.js";
 import { topic, topicOfDrill, topicOfSpot } from "./tutor-topics.js";
 import { combo, classOf, className, prettyAll } from "./cards.js";
@@ -135,6 +136,7 @@ export function outdated(plan, x) {
   if (x.wish?.at > plan.made && x.wish.topic !== plan.topic) return "You set a goal in Progress, so the plan follows it.";
   if (x.check?.at > plan.made && x.check.level > 1 && !plan.leak && (a.hands || 0) < 30) return "Your starting check is in, so the plan follows it.";
   if (plan.wish) return null; // the player's own choice stands until the week is over
+  if (plan.leak && overcome(flatten(x.sessions), x.sessions).get(plan.leak) > plan.made && !a.leaks.some((l) => l.id === plan.leak)) return `A re-test shows that this has got better, so the plan has moved on: ${(plan.leakTitle || plan.title).toLowerCase()}.`;
   const drill = plan.steps.find((s) => s.kind === "drill")?.drill;
   if (drill && x.byName?.has(drill)) return "Practice now keeps to spots the solver is sure of, so the plan has changed.";
   const since = (a.hands || 0) - (plan.answers || 0);
@@ -155,23 +157,39 @@ export const nextPlan = (old, x, note = "", asked = false) => {
   const p = old && progress(old, x);
   const plan = makePlan({ ...x, avoid: p && (asked || p.done === p.of) ? old.topic : null });
   // Proven weaknesses that were a focus, each from the first time on, for gains() below. At most ten, for four months.
-  const kept = focusesOf(old).filter((f) => plan.made - f.at < 120 * 864e5 && f.id !== null).slice(-9);
+  // One that comes back after a re-test had shown it gone starts anew.
+  const gone = overcome(flatten(x.sessions), x.sessions);
+  const kept = focusesOf(old).filter((f) => plan.made - f.at < 120 * 864e5 && !(!plan.early && f.id === plan.leak && gone.get(f.id) > f.at)).slice(-9);
   const lead = !plan.early && plan.leak && !kept.some((f) => f.id === plan.leak) ? [focusOf(plan)] : [];
   return { ...plan, note, focuses: [...kept, ...lead], past: old ? [{ title: old.title, made: old.made, done: p.done, of: p.of }, ...(old.past || [])].slice(0, 12) : [] };
 };
 const focusOf = (p) => ({ id: p.leak, title: p.leakTitle || p.title, at: p.made });
-const focusesOf = (p) => (Array.isArray(p?.focuses) ? p.focuses.filter((f) => f && typeof f.id === "string" && typeof f.title === "string" && num(f.at)) : p?.leak && !p.early && num(p.made) ? [focusOf(p)] : []);
+export const focusesOf = (p) => (Array.isArray(p?.focuses) ? p.focuses.filter((f) => f && typeof f.id === "string" && typeof f.title === "string" && num(f.at)) : p?.leak && !p.early && num(p.made) ? [focusOf(p)] : []);
 /**
  * Weaknesses that were a focus and have clearly become rarer since: [{id, title, now: {n, o}, before: {n, o}, still, text}], best proven first.
- * The latest 60 chances to go wrong that way against those before it was a focus. GAIN keeps false praise well below one player in ten over six weeks
- * (simulated players who change nothing, test/progress/run.mjs), at the price of missing many real gains where such spots are rare.
+ * The latest 60 chances to go wrong that way against those before it was a focus. Asked every day, so GAIN is high. With the re-test (retest.js), which
+ * sees most of the gains, five of 220 fresh simulated players who changed nothing were told of one within six weeks (river folders most: 8 of 97 over all runs).
  */
-const GAIN = 2.4;
+const GAIN = 3.3;
 export function gains(plan, { sessions, analysis: a }) {
   const all = flatten(sessions);
   return focusesOf(plan).map((f) => ({ ...f, ...gainOf(f.id, all, f.at), still: [...(a?.leaks || []), ...(a?.signs || [])].some((l) => l.id === f.id) }))
     .filter((g) => g.now && g.now.n >= 25 && g.before.n >= 25 && g.share >= 0.6 && g.z >= GAIN).sort((x, y) => y.z - x.z)
     .map((g) => ({ ...g, text: `Before it was your focus this went wrong ${g.before.o} times in ${g.before.n} chances, lately ${g.now.o} in ${g.now.n}.${g.still ? " It still costs you, so keep at it." : ""}` }));
+}
+/**
+ * How every weakness that was a focus is doing, for Progress and the plan, the newest first:
+ * [{id, title, at, state: "better" | "ready" | "again" | "training", last: what its latest re-test said (retest.js) or null, due, rarer: the entry of gains() or null, still}]
+ */
+export function works(plan, { sessions, analysis: a, now = Date.now() }) {
+  const all = flatten(sessions);
+  const rarer = gains(plan, { sessions, analysis: a });
+  return focusesOf(plan).map((f) => {
+    const tests = resultsOf(f, all, sessions);
+    const won = tests.find((r) => r.better) || null;
+    const due = dueFor(f, all, sessions, now);
+    return { ...f, state: won ? "better" : due.ready ? "ready" : tests.length ? "again" : "training", last: won || tests.at(-1) || null, due, rarer: rarer.find((g) => g.id === f.id) || null, still: [...(a?.leaks || []), ...(a?.signs || [])].some((l) => l.id === f.id) };
+  }).sort((x, y) => y.at - x.at);
 }
 /**
  * Is the idea of a plan going better since it was made? {say: "up" | "down" | "same" | "few", now, before, n}. An idea becomes the
@@ -195,6 +213,7 @@ export function planFacts(plan, p) {
     `This week's focus, chosen by the app from the player's results: ${plan.title}. Reason: ${plan.why}`,
     ...(plan.early ? ["That is an early sign, not a proven weakness. Say so if you mention it."] : []),
     ...(p.compared && p.compared.say !== "few" ? [`On spots just as hard the player scored ${p.compared.before} out of 100 on this before the plan and ${p.compared.now} over ${many(p.compared.n, "answer")} since. ${p.compared.say === "same" ? "That gap can be chance, so do not call it progress." : p.compared.say === "up" ? "That is more than chance explains." : "That drop is more than chance explains."}`] : []),
+    ...(p.works || []).filter((w) => w.last).slice(0, 3).map((w) => `Re-test of an earlier focus, ${w.title}: wrong ${w.last.now.o} times in ${w.last.now.n} chances, before that ${w.last.before.o} in ${w.last.before.n}. ${w.state === "better" ? "That is a proven gain." : "That is not proven to be a gain, so do not call it one."}`),
     `Steps: ${p.steps.map((s, i) => `${i + 1}. ${s.text}${s.done ? " (done)" : s.n ? ` (${s.n} of ${s.goal})` : ""}`).join("; ")}.`,
   ];
 }

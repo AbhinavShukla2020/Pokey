@@ -20,6 +20,8 @@ import { inOrder, nextCard } from "./review-cards.js";
 import { coachPanel, sessionPanel } from "./coach.js";
 import { CHOICES, choice, endlessMix, fits } from "./mix.js";
 import { hint } from "./why.js";
+import { SPOTS, layout } from "./retest.js";
+import { focusOn, testView } from "./retest-view.js";
 import { pace, playout } from "./playout.js";
 import { SURE, onlySure } from "./trust.js";
 import { worthWords } from "./defend.js";
@@ -227,6 +229,25 @@ function dailyFeed(todo) {
     return d ? stock(d, { signal, wide: false }, 1) : false;
   });
 }
+/** A re-test (retest.js): spots of one kind that tell the most, from its drills in turn. One that cannot be dealt is left out. */
+function retestFeed(id) {
+  const { drills, order, wants } = layout(id);
+  const from = drills.map((x) => drill(x)).filter((d) => d && d.available !== false);
+  let i = 0;
+  let misses = 0;
+  return new Feed(async (opt) => {
+    while (i < order.length && from.length) {
+      const d = from[(i + misses) % from.length];
+      const made = await d.make({ ...opt, level: 2, wide: false, tells: wants(order[i]) }).catch((e) => {
+        if (opt.signal?.aborted) throw e;
+        return null;
+      });
+      if (made) return i++, (misses = 0), made;
+      if (++misses > 2 * from.length) i++, (misses = 0);
+    }
+    return null;
+  });
+}
 const canPost = () => DRILLS.some((x) => x.street);
 const pickOf = (l) => l[Math.floor(Math.random() * l.length)];
 /** A question about whole ranges. Not every spot has a good one, so a few are looked at. */
@@ -263,11 +284,12 @@ function reviewFeed() {
 /* ---------- a stored run of answers ---------- */
 
 class Run {
-  constructor(drillId, mode) {
-    Object.assign(this, { drill: drillId, mode, id: uid(), start: Date.now(), hands: [], all: [], asks: [], asked: [], streak: 0 });
+  constructor(drillId, mode, about) {
+    Object.assign(this, { drill: drillId, mode, about, // of a re-test: {id, at} of the weakness
+      id: uid(), start: Date.now(), hands: [], all: [], asks: [], asked: [], streak: 0 });
   }
   save() {
-    store.put("sessions", this.id, { start: this.start, drill: this.drill, mode: this.mode, hands: this.hands, ...(this.asks.length && { asks: this.asks }) });
+    store.put("sessions", this.id, { start: this.start, drill: this.drill, mode: this.mode, hands: this.hands, ...(this.about && { focus: this.about.id, since: this.about.at }), ...(this.asks.length && { asks: this.asks }) });
   }
   /** A question about ranges: kept with the run, but it is not a hand, so it does not count in the averages of hands. */
   answered(q, i, ms) {
@@ -601,13 +623,14 @@ const workOn = (one, exit, full) => (one || full) && h("div.panel.pr-work", h("h
 /* ---------- the trainer ---------- */
 
 /**
- * mode: "drill" | "endless" | "review" | "hand" | "daily" | "ranges". Returns {stop()}. `todo`: the spots left in the session of `date`.
+ * mode: "drill" | "endless" | "review" | "hand" | "daily" | "ranges" | "retest" (of the weakness `about`: {id, title}). Returns {stop()}. `todo`: the spots left in the session of `date`.
  * One screen: status line, table, feedback, and a dock with the buttons at the bottom.
  */
-function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
-  const run = new Run(mode === "hand" ? "full-hand" : mode === "drill" ? chosen.id : mode, mode);
-  const length = mode === "daily" ? todo.length : mode === "review" || mode === "hand" ? 0 : settings().setLength || 0;
-  const feed = { hand: () => null, endless: mixFeed, review: reviewFeed, ranges: rangeFeed, daily: () => dailyFeed(todo), drill: () => drillFeed(chosen) }[mode]();
+function trainer(el, { mode, d: chosen, title, exit, todo, date, about }) {
+  const test = mode === "retest"; // nothing but its own spots: no hints, no look-alikes, no later streets
+  const run = new Run(mode === "hand" ? "full-hand" : mode === "drill" ? chosen.id : mode, mode, about);
+  const length = test ? SPOTS : mode === "daily" ? todo.length : mode === "review" || mode === "hand" ? 0 : settings().setLength || 0;
+  const feed = { hand: () => null, endless: mixFeed, review: reviewFeed, ranges: rangeFeed, daily: () => dailyFeed(todo), drill: () => drillFeed(chosen), retest: () => retestFeed(about.id) }[mode]();
   const earlier = mode === "daily" ? today().done : 0; // done before the session was left and opened again
   let count = 0; // spots so far; the later streets of a hand played on belong to the spot it began with
   const before = store.all("sessions");
@@ -867,7 +890,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
       d.lead && h("p.soft", d.lead === true ? "The next flop is still being solved. Meanwhile, a decision that leads to one." : ""),
       d.again && h("p.soft", "You missed this idea before. Same thinking, new cards."),
       h("section.pr-how", h("h3", "How you got here"), way(d)),
-      clue,
+      !test && clue,
       h("div.pr-run.pr-wide", skill === null ? ring(null, "") : ring(skill / 100, String(skill), { cls: skillTone(skill, mark.length), label: `Score ${skill} out of 100` }),
         h("div", h("h3", nameOf(d.drill)), h("p.soft", mark.length ? `Your score over ${plural(mark.length, "spot")}` : "Your first spot of this kind")),
         ring(done / goal, String(done), { label: `${done} of ${goal} spots today`, cls: "goal" }),
@@ -904,8 +927,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     root.classList.add("done");
     paintBar();
     fill(fb, extra.late && h("p.warn", "Time ran out."), feedback(e, {
-      onSimilar: !good && counts(e.g) && mode !== "hand" ? () => like(e) : null,
-      onMatch: mode !== "hand" ? () => like(e) : null, // after "Check that I understood"
+      onSimilar: !good && counts(e.g) && mode !== "hand" && !test ? () => like(e) : null,
+      onMatch: mode !== "hand" && !test ? () => like(e) : null, // after "Check that I understood"
       onStar: d.proxy || d.rough ? null : () => run.star(e),
     }), e.memory === "missed" && h("p.soft", "Saved to your review list. The idea comes back tomorrow."), e.memory === "learned" && h("p.soft", "Learned. This one leaves your review list."), e.memory === "unsure" && h("p.soft", "Right, though you were not sure. It comes back in three days."));
     if (!later) note(d, counts(e.g) ? good : null); // an uncertain one is done with, but neither right nor wrong
@@ -922,7 +945,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     if (settings().autoNext && good && !last && !hand) auto = setTimeout(onward, 1100);
   }
   const playsOn = () => settings().playOn ?? true;
-  const canGoOn = (d, i) => d.street === 1 && !!d.entry && !d.proxy && !d.rough && !!d.view?.next && !["fold", "show"].includes(d.view.next(i));
+  const canGoOn = (d, i) => !test && d.street === 1 && !!d.entry && !d.proxy && !d.rough && !!d.view?.next && !["fold", "show"].includes(d.view.next(i));
   function startHand(d, i) {
     hand = playOn(d);
     hand.from = run.all.length - 1;
@@ -954,7 +977,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     const me = ++ticket;
     calm();
     dropHand();
-    const w = wait(mode === "drill" && chosen.street && !chosen.own && !chosen.quick ? "Solving a flop on this device. The first one can take a minute, later ones are ready in advance" : "Finding a spot");
+    const w = wait((test && !count) || (mode === "drill" && chosen.street && !chosen.own && !chosen.quick) ? "Solving a flop on this device. The first one can take a minute, later ones are ready in advance" : "Finding a spot");
     if (feed.mix) {
       // Postflop only, and no flop to deal from yet: say so, and leave a way out.
       const hear = (x) => me === ticket && !gone && (x ? w.progress(x) : w.say("Solving a flop on this device. The first one can take a minute, later ones are solved while you play", toBoth()));
@@ -1095,7 +1118,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     rows.forEach((x) => by.set(x[0], [...(by.get(x[0]) || []), x]));
     const [q1, q2] = said.length ? [sum(said.map((x) => x.ok)), said.length] : [right2, asked];
     if (mode === "daily") closeDay(one, run, date);
-    fill(stage, mode === "daily" && workOn(one, exit, length && count >= length), h("div.pr-sum",
+    fill(stage, test && testView(about.id), mode === "daily" && workOn(one, exit, length && count >= length), h("div.pr-sum",
       h("div", h("b.num", mean(rows)), h("span", "score out of 100")),
       h("div", h("b.num", String(rows.length)), h("span", rows.length === 1 ? "spot" : "spots")),
       h("div", h("b.num", String(rows.filter((x) => x[1] === 100).length)), h("span", "right")),
@@ -1114,7 +1137,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
       const on = btn(".main", more ? `Carry on, ${more} left` : "Play on in the endless mix", () => (gone = true, more ? startDaily(el, exit) : start(el, { mode: "endless", title: "Endless", exit })));
       fill(dock, on, btn("", "All drills", exit));
       if (!more) upNext(on, () => (gone = true));
-    } else fill(dock, btn(".main", "Go again", () => (gone = true, start(el, { mode, d: chosen, title, exit }))), btn("", "All drills", exit));
+    } else if (test) fill(dock, btn(".main", "See your progress", () => (gone = true, go("progress"))), btn("", "All drills", exit));
+    else fill(dock, btn(".main", "Go again", () => (gone = true, start(el, { mode, d: chosen, title, exit }))), btn("", "All drills", exit));
     scrollTo(0, 0);
   }
 
@@ -1445,7 +1469,7 @@ async function review(el, a, exit) {
 }
 
 /**
- * opts: {mode: "daily"} for today's session | {mode: "ranges"} | {drill: id} | {spec, by} | {spot: a stored answer without its choice, to be played and then followed by others like it} | {mode: "endless" | "review" | "hand"} | {attempt} | {} for the list.
+ * opts: {mode: "daily"} for today's session | {mode: "ranges"} | {mode: "retest", focus: id of a weakness} | {drill: id} | {spec, by} | {spot: a stored answer without its choice, to be played and then followed by others like it} | {mode: "endless" | "review" | "hand"} | {attempt} | {} for the list.
  */
 export async function show(el, opts = {}) {
   offer(); // the choice may have come from another device
@@ -1472,6 +1496,7 @@ export async function show(el, opts = {}) {
     picker(el);
     toast("Nothing to review yet. Missed spots collect here.");
   } else if (["endless", "review", "hand", "ranges"].includes(opts.mode)) start(el, { mode: opts.mode, title: { endless: "Endless", review: "Review", hand: "Full hand", ranges: "Whole ranges" }[opts.mode], exit });
+  else if (opts.mode === "retest" && layout(opts.focus) && focusOn(opts.focus)) start(el, { mode: "retest", title: "Re-test", exit, about: focusOn(opts.focus) });
   else if (opts.drill || opts.spec) {
     let d;
     let why = "That drill is not there any more.";

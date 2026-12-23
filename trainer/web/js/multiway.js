@@ -6,7 +6,7 @@
 // A decision carries `multi`, with
 // everything the shared screens would otherwise read from a heads-up `view`; and `limits`, the loss in bb under which
 // an action cannot be told from the best one with this solution (DOUBT in multiway-lib.js). model.js calls such an answer uncertain.
-import { h, fill, bb, clamp, draw, pct, pick } from "./util.js";
+import { h, fill, bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { CLASS, COMBOS, className, classOf, combo, deckWithout, name, read } from "./cards.js";
 import { actColor, actLabel, isAggro, price, rival } from "./model.js";
 import { told } from "./told.js";
@@ -141,7 +141,10 @@ async function deal(d, opt = {}) {
     const from = hands.filter(([, x]) => gradable(v, x));
     if (from.length < (go < 12 ? 6 : 1)) continue; // look for a place with more of them first
     const hard = from.map(([, x]) => hardness(v, x));
-    const w = from.map(([c], i) => reach[c] * lv[hard[i]]);
+    // `opt.tells` asks by the answer a hand would leave behind (retest.js).
+    const want = ([c, x]) => (opt.tells ? opt.tells({ s: v.street, k: key, n: v.from.title, p: v.name, b: v.board, c: [...COMBOS[c]], x: v.acts, f: x.freq.map((q) => 100 * q), e: x.ev, pot: v.pot, ac: Math.max(...x.ev.map((_, i) => v.margin(x, i))) / v.pot }) : 1);
+    const w = from.map((y, i) => reach[y[0]] * lv[hard[i]] * want(y));
+    if (!sum(w)) continue;
     // Clear hands are mostly folds and checks. The rarer answers come up more often than in play, or the same button would do every time.
     const right = from.map(([, x]) => KIND(v.acts[x.ev.indexOf(Math.max(...x.ev))]));
     const of = {};

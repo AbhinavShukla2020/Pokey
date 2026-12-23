@@ -214,7 +214,7 @@ function head(s, hands) {
 }
 
 /** What each entry of next.js looks like here. */
-const MARK = { check: "goal", session: "practice", plan: "goal", recall: "review", lesson: "learn", endless: "practice" };
+const MARK = { check: "goal", session: "practice", retest: "progress", plan: "goal", recall: "review", lesson: "learn", endless: "practice" };
 const STEP_MARK = { lesson: "learn", study: "study", quiz: "tutor", review: "review" };
 function dress(x, find, due) {
   const d = x.id === "plan" && find(x.drill);

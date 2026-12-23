@@ -73,6 +73,9 @@ function postHardness(h, acts, pot) {
 /** Deal more hands where a habit (say, folding too much) would be the wrong answer. */
 const against = (tend, acts, freq) => (!tend || !acts.some((a) => KIND(a) === tend) ? 1 : 0.5 + 2 * (1 - sum(acts.map((a, i) => (KIND(a) === tend ? freq[i] : 0)))));
 
+/** How much a hand is wanted, for who asks by the answer it would leave behind (`opt.tells`, see retest.js). */
+const wanted = (tells, x, h) => (tells ? tells({ ...x, c: [...h.cards], x: x.acts, f: h.freq.map((q) => 100 * q), e: h.ev, hd: h.hard }) : 1);
+
 const cardsText = (cs) => [...cs].sort((a, b) => b - a).map(name).join("");
 const sigOf = (key, cards) => `${key}:${className(classOf(...cards))}`;
 /** Names a decision after the flop whatever suits it is dealt in, so it does not come round again in other colours. */
@@ -192,7 +195,8 @@ async function preflopDeal(what, opt) {
       if (!fr || outOfOrder(pf, k) !== null || (hands && !classCombos(k).some((c) => hands(COMBOS[c], [])))) return 0;
       reached = true;
       if (opt.avoid?.has(`${preKey(line, stack, n)}:${className(k)}`)) return 0;
-      return reach[k] * classSize(k) * (hands ? 1 : lv[hard[k]]) * against(opt.tend, pf.acts, fr);
+      const want = wanted(opt.tells, { s: 0, k: preKey(line, stack, n), p: names[plan.hero], acts: pf.acts, b: [] }, { cards: COMBOS[classCombos(k)[0]], freq: fr, ev: null, hard: hard[k] });
+      return reach[k] * classSize(k) * (hands ? 1 : lv[hard[k]]) * against(opt.tend, pf.acts, fr) * want;
     });
     if (!sum(w)) continue;
     const k = draw(w);
@@ -352,6 +356,7 @@ const streetLine = (street, cards) => `${STREETS[street]} ${prettyAll(cards)}`;
  * set when the hand never gets here in the solver's play: the numbers then belong to that nearest hand. `rough`
  * is set after an action the solver almost never takes, where its answers are not good enough to grade by.
  */
+const titleOf = (entry, p) => `${seatName(entry, p)} vs ${seatName(entry, 1 - p)}, ${entry.pot_type}${depthOf(entry) === 100 ? "" : `, ${bb(depthOf(entry))} bb`}`;
 async function postDecision(entry, steps, cards, w, extra = {}) {
   const { node: n, trail, tree, local } = w;
   const p = n.player;
@@ -376,7 +381,7 @@ async function postDecision(entry, steps, cards, w, extra = {}) {
   const key = `${entry.id}|${steps.join(".")}`;
   return {
     kind: "postflop", key, street: n.street, board: n.board, pot: n.pot, toCall: Math.min(n.toCall, n.stacks[p]),
-    title: `${seatName(entry, p)} vs ${seatName(entry, 1 - p)}, ${entry.pot_type}${depthOf(entry) === 100 ? "" : `, ${bb(depthOf(entry))} bb`}`, seats, hero: { seat: entry.seats[p], cards }, history,
+    title: titleOf(entry, p), seats, hero: { seat: entry.seats[p], cards }, history,
     acts: n.acts, freq: h.freq.map((x) => x / t), ev: h.ev, view: n, tree, steps: local, trail, proxy, doubt: await sizeNote(entry.line.map(String)).catch(() => ""), rough: trail.some((x) => x.a && x.mix < RARE), flop: entry.base || entry.id, sig: sigOf(placeOf(entry, steps), cards),
     entry, path: steps, exploit: n.exploit, wide: loosely(entry.line) || undefined, ...extra,
   };
@@ -557,7 +562,10 @@ async function postflopDeal(d, opt) {
         continue;
       }
       const hard = list.map(([, h]) => postHardness(h, v.acts, v.pot));
-      const j = draw(list.map(([c, h], x) => reach[c] * (hands ? 1 : lv[hard[x]]) * against(opt.tend, v.acts, h.freq)));
+      const at = { s: v.street, k: entry.id, n: titleOf(entry, p), p: seatName(entry, p), b: v.board, acts: v.acts, pot: v.pot, ac: v.exploit || 0 };
+      const w = list.map(([c, h], x) => reach[c] * (hands ? 1 : lv[hard[x]]) * against(opt.tend, v.acts, h.freq) * wanted(opt.tells, at, { cards: COMBOS[c], freq: h.freq, ev: h.ev }));
+      if (!sum(w)) continue;
+      const j = draw(w);
       const d = await postDecision(entry, found.steps, [...COMBOS[list[j][0]]].reverse(), await walk(entry, found.steps, p, list[j][0], how), { drill: id, hard: hard[j] });
       if (d.proxy || d.rough) continue;
       if (held(id) && d.acts.some((_, i) => doubtful(d, i))) continue; // the solution contradicts itself for this hand
@@ -1147,7 +1155,11 @@ export function profile(sessions, found) {
     for (const id of l.drills?.length ? l.drills : [l.drill]) if (id) boost[id] = Math.max(boost[id] || 0, much);
   });
   // Findings after the flop, clear ones first: what needs() below sets aside spots for.
-  const wanted = known.filter((l) => l.focus?.street !== 0).map((l) => l.drills?.length ? l.drills : [l.drill]).map((l) => l.filter(Boolean)).filter((l) => l.length).slice(0, 2);
+  const after = known.filter((l) => l.focus?.street !== 0).map((l) => l.drills?.length ? l.drills : [l.drill]).map((l) => l.filter(Boolean)).filter((l) => l.length);
+  const wanted = after.slice(0, 2);
+  // 3-bet pots come up in one drill only, so a sign there would never be settled behind two others.
+  const own = after.slice(2).find((l) => l.length === 1 && l[0] === "3bet-pots");
+  if (own) wanted.push(own);
   return { hands: all.length, score, wanted, online: store.get("meta", "settings")?.game === "online", level: last.length < 15 ? began?.level || 1.6 : score < 72 ? 1 : score < 88 ? 2 : 3, drills: group((h) => h.d), pos: group((h) => h.p), street: group((h) => h.s), tend, boost, scores };
 }
 /**

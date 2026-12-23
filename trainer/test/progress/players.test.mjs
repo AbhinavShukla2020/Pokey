@@ -48,6 +48,13 @@ test("standing still is not called progress, and real progress is noticed", () =
   assert.ok(share(early, (x) => x.dir === "up") < 0.02);
 });
 
+test("a habit that goes is noticed within weeks, one that stays is not praised", () => {
+  // The rates behind this are from run.mjs with 20 players of every kind over 42 days; here only that the re-test works at all.
+  const told = (l) => l.filter((r) => r.looks.some((x) => x.gains.length)).length;
+  assert.ok(told(some("learns: never bluffs", 3, { days: 40, perDay: 40 })) >= 2);
+  assert.equal(told(some("never bluffs", 3, { days: 30, perDay: 40 })), 0);
+});
+
 test("forty answers prove nothing, and the app says so", () => {
   for (const r of [...some("forty answers", 4), ...some("forty answers, no habit", 4)]) {
     assert.equal(last(r).leaks.length, 0);
@@ -126,6 +133,11 @@ test("every day has a river, and what an early sign points to", () => {
   const ids = (p) => planDay(p, [], A.DRILLS, []).todo.map((x) => x.id);
   assert.ok(ids(pr).some((id) => /^river/.test(id)));
   assert.ok(ids({ ...pr, focus: "open", wanted: [["turn-defence"]] }).filter((id) => id === "turn-defence").length >= 2);
+  const three = { ...pr, focus: "open", wanted: [["turn-defence"], ["mw-face"], ["3bet-pots"]] };
+  assert.ok(ids(three).includes("3bet-pots"), "a sign in 3-bet pots is not lost behind two others");
+  assert.ok(shares(three).of((d) => d.id === "3bet-pots") >= 0.1);
+  const leak = (id, drill, street) => ({ id, sure: "early", drill, drills: [drill], focus: { street } });
+  assert.deepEqual(A.profile([], { leaks: [leak("a", "river-call", 3), leak("b", "mw-face", 1)], signs: [leak("area-3bet", "3bet-pots", "any")] }).wanted.map((l) => l[0]), ["river-call", "mw-face", "3bet-pots"]);
 });
 
 test("a focus that has become rarer is said so, one that has not is not", () => {

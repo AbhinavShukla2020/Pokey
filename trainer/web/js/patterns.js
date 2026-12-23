@@ -43,7 +43,7 @@ const SIZE = PRE + 4;
 const PREFLOP = { inaccuracy: 0.08, mistake: 0.25, blunder: 0.5 };
 export const costOf = (h) => (typeof h.l === "number" ? h.l : h.s ? 0 : PREFLOP[h.g] || 0);
 
-/** The traps in an answer: [{h, kind, price class, fell}], and with `free` also its free choices: [{h, kind, q: how often to expect it, chose}]. `kind` is fold, check, call, raise, or "small"/"big" for a wrong bet size. */
+/** The traps in an answer: [{h, kind, price: what it costs as a share of the pot or null, c: price class, fell}], and with `free` also its free choices: [{h, kind, q: how often to expect it, chose}]. `kind` is fold, check, call, raise, or "small"/"big" for a wrong bet size. */
 export function traps(h, free = false) {
   const out = [];
   const pot = Math.max(h.s ? 1 : 5, h.pot || 1);
@@ -64,7 +64,7 @@ export function traps(h, free = false) {
       open.push(k);
       continue;
     }
-    out.push({ h, kind: k, c: ev ? cls(p) + (kinds.length > 2 ? TWO : 0) : PRE + (often(l) >= 4 ? 0 : h.hd !== undefined && h.hd !== null ? 3 - h.hd : top < 97 ? 1 : 2), fell: h.kind === k && h.lost > 0 });
+    out.push({ h, kind: k, price: ev ? p : null, c: ev ? cls(p) + (kinds.length > 2 ? TWO : 0) : PRE + (often(l) >= 4 ? 0 : h.hd !== undefined && h.hd !== null ? 3 - h.hd : top < 97 ? 1 : 2), fell: h.kind === k && h.lost > 0 });
   }
   // Somebody without a lean plays a free choice about as the solver does, or as a coin would: in between is expected.
   if (free && open.length > 1) for (const k of open) out.push({ h, kind: k, free: true, q: (Math.min(1, often(of(k)) / 100) + 1 / open.length) / 2, chose: h.kind === k, fell: false });
@@ -74,7 +74,7 @@ export function traps(h, free = false) {
     const fav = ups.reduce((a, b) => (h.f[b] > h.f[a] ? b : a));
     for (const [kind, l] of [["small", ups.filter((i) => h.x[i].to < h.x[fav].to)], ["big", ups.filter((i) => h.x[i].to > h.x[fav].to)]]) {
       const bad = l.filter((i) => h.f[i] < 15 && (!ev || (best - ev[i]) / pot >= least));
-      if (bad.length) out.push({ h, kind, c: SIZE + (bad.some((i) => (h.f[i] || 0) >= 5) ? 0 : 1), fell: bad.includes(h.a) && h.lost > 0 });
+      if (bad.length) out.push({ h, kind, price: ev ? (best - Math.max(...bad.map((i) => ev[i]))) / pot : null, c: SIZE + (bad.some((i) => (h.f[i] || 0) >= 5) ? 0 : 1), fell: bad.includes(h.a) && h.lost > 0 });
     }
   }
   return out;
@@ -217,14 +217,16 @@ function since(l, rate) {
 
 /**
  * all: flattened answers (leaks.js), oldest first. weights: drill id to how much its spots matter (drills.js).
+ * gone: weaknesses a re-test has shown to be better, id to when (retest.js): older answers of that kind no longer count.
  * Returns {found: [pattern], fixed: [{id, title, before: {o, n}, now: {o, n}}]}. A pattern: {id, title, sure: "early" | "sure", n, o, e, z, weight, bb, each, falls: [answers], ...what LIST says}
  */
-export function patterns(all, weights = new Map()) {
+export function patterns(all, weights = new Map(), gone = new Map()) {
+  const old = outgrown(gone);
   const recent = all.slice(-LOOK);
   const list = [];
   const places = recent.map((h) => [h, placeOf(h)]);
   for (const [h, p] of places) {
-    for (const t of traps(h, true)) list.push({ ...t, p });
+    for (const t of traps(h, true)) if (!old(t)) list.push({ ...t, p });
   }
   const count = new Map();
   recent.forEach((h) => count.set(h.d, (count.get(h.d) || 0) + 1));
@@ -307,13 +309,34 @@ export function compareSets(now, before, only = () => true) {
   return { z: v > 0 ? (Math.sign(gap) * Math.max(0, Math.abs(gap) - 0.5)) / Math.sqrt(v) : 0, now: points(lost), before: points(was), share: met / Math.max(1, all), fell: [now, before].map((_, i) => ({ n: sum([...cell.values()].map((c) => c[i][0])), o: sum([...cell.values()].map((c) => c[i][1])) })) };
 }
 
-/** Is one of the findings, by its id, going better since a moment? Only its own kind of mistake counts, like spots against like. {z, now: {n chances, o mistakes}, before: {n, o}} or null for an unknown one. */
+/** One of the things looked for, by its id: {id, kinds, area, has(answer), drills} or null. Also those of crowd.js. */
+export function finding(id) {
+  const [, place, kind, street] = /^crowd-(facing|first)-(fold|check|call|raise)(?:-(flop|turn|river))?$/.exec(id) || [];
+  if (place) {
+    const s = street && NOUN.indexOf(street);
+    return { id, kinds: [kind], area: false, has: (h) => ((p) => p.pot === "multi" && p.place === place && (!s || p.street === s))(placeOf(h)), drills: s > 1 ? ["mw-late"] : s ? [place === "facing" ? "mw-face" : "mw-bet"] : [place === "facing" ? "mw-face" : "mw-bet", "mw-late"] };
+  }
+  const x = LIST.find((y) => y.id === id);
+  if (!x) return null;
+  const wide = x.place === "pre" ? ["open", "vs-open", "bb-defend", "blinds", "vs-3bet"] : x.place === "facing" ? ["vs-cbet", "turn-defence", "river-call"] : ["cbet-ip", "turn-barrel", "river-bet"];
+  return { id, kinds: x.kinds, area: !!x.area, has: (h) => x.has(placeOf(h)), drills: x.drills || (x.drill ? [x.drill] : wide) };
+}
+/** Does a trap belong to a weakness that has been overcome since? gone: Map of id to when. */
+export function outgrown(gone) {
+  const l = [...gone].map(([id, t]) => [finding(id), t]).filter(([x]) => x);
+  return (t) => l.some(([x, at]) => t.h.t < at && x.kinds.includes(t.kind) && x.has(t.h));
+}
+/** Is a trap one that nobody falls for by a close call? After the flop from 4.5% of the pot on, before it away from the edge of a chart. */
+export const clearTrap = (t) => (t.price === null ? t.c !== PRE && t.c !== SIZE : t.price >= EDGES[2]);
+/** The player's usual rate for traps of each price class, from all answers but without the traps `not` picks. */
+export const usualRate = (all, not) => usual(...((l) => [tally(l), tally(l.filter(not))])(all.slice(-LOOK).flatMap((h) => traps(h))));
+
+/** Is a finding going better since a moment? Only its own kind of mistake counts, like spots against like. {z, now: {n chances, o mistakes}, before: {n, o}} or null for an unknown one. */
 export function gainOf(id, all, at, latest = 60) {
-  const [, place, kind, street] = /^crowd-(facing|first)-(fold|check|call|raise)(?:-(flop|turn|river))?$/.exec(id) || []; // crowd.js
-  const x = place ? { kinds: [kind], has: (p) => p.pot === "multi" && p.place === place && (!street || p.street === NOUN.indexOf(street)) } : LIST.find((y) => y.id === id);
+  const x = finding(id);
   if (!x) return null;
   // Only answers with a chance to go wrong this way, and of those since then the latest: a habit takes weeks to go.
-  const mine = all.filter((h) => x.has(placeOf(h)) && traps(h).some((t) => x.kinds.includes(t.kind)));
+  const mine = all.filter((h) => x.has(h) && traps(h).some((t) => x.kinds.includes(t.kind)));
   const c = compareSets(mine.filter((h) => h.t > at).slice(-latest), mine.filter((h) => h.t <= at).slice(-2 * RECENT), (t) => x.kinds.includes(t.kind));
   return { z: c.z, share: c.share, now: c.fell[0], before: c.fell[1] };
 }
