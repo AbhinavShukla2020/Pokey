@@ -60,3 +60,13 @@ test("a quiz on an idea takes its sure drills, and one asked for by name is deal
   const { d } = await quiz.make("four-bet", []);
   assert.ok(["vs-4bet", "4bet-pots"].includes(d.drill), d.drill);
 });
+
+test("a weakness in spots that practice holds back is named, not denied", () => {
+  const l = { id: "multi-pair", title: "Putting too much money in with one pair when several players are in", topic: "multiway", drill: "mw-bet", weight: 5, sure: "sure", detail: "" };
+  const at = (leaks) => makePlan({ analysis: { ...none, leaks }, sessions: [], drills: list(), byName: byName() });
+  const p = at([l]);
+  assert.match(p.why, /point to putting too much money in with one pair/);
+  assert.match(p.why, /set the spots in Practice to All/);
+  assert.equal(p.leak, null, "it is not the week's work");
+  assert.doesNotMatch(at([]).why, /point to/);
+});
