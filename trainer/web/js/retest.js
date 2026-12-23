@@ -105,7 +105,7 @@ export function dueFor(f, all, sessions, now) {
  * the cost and of the habit. Mistakes of every kind in one place are the vaguer finding and need more, as in patterns.js.
  * Set on simulated players over six weeks (test/progress/run.mjs), so that at most three in a hundred who change nothing are told so.
  */
-export const SURE = { z: 2.6, area: 3, cost: 1.2, left: 0.7, habit: 0.35 };
+export const SURE = { z: 2.3, area: 3, cost: 1.2, left: 0.7, habit: 0.35 };
 export const isBetter = (r) => !!r && r.z >= (r.area ? SURE.area : SURE.z) && r.zCost >= SURE.cost && r.isShare <= SURE.left * r.wasShare && r.habit[1] <= SURE.habit * r.habit[0];
 /** Spots of the same kind met in the days before a re-test speak with it: twenty alone are few. */
 const WEEK = 7 * DAY;

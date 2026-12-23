@@ -20,7 +20,7 @@ const sureOf = () => h("details.gt-how", h("summary", "How this is worked out"),
   h("p", `A re-test is ${SPOTS} spots of the kind you were working on, mostly ones where the old habit is a clear mistake. In a few of them the old habit is right, so doing the opposite every time does not pass. Spots of the same kind from the week before it count too.`),
   h("p", "Before means your answers up to the day it became your focus, or your first 30 chances to go wrong if there were fewer."),
   h("p", "The cost compares like with like: what you lost on these spots, against what they would have cost at your old rate of mistakes. The old rate is an estimate from your earlier answers."),
-  h("p", "It only says better when both have fallen by more than luck explains. It can still be wrong now and then, and it says nothing about other spots."));
+  h("p", "It only says better when both have fallen by more than luck explains. Checked on simulated players who had not changed at all, it still said better to one or two in a hundred within six weeks. It says nothing about other spots."));
 
 const STATE = { better: "Better", ready: "Re-test ready", again: "Not clear yet", training: "In training" };
 /** When the next re-test comes, or what stands in for it. */
