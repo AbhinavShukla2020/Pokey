@@ -10,7 +10,7 @@ import { comboOf, preDealer, quizPanel } from "./study-quiz.js";
 import { libraryIndex } from "./tree.js";
 import { mixFill, rangeGrid } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
-import { actLabel, actSay, amount, count, drillLink, ev2, evIn, evs, evShort, handsIn, num, readLine, resolve, sameLine, seg, shade, share, strip, tiles, TOKEN, trail, tutorLink } from "./study-kit.js";
+import { actLabel, actSay, amount, bringUp, count, drillLink, ev2, evIn, evs, evShort, handsIn, num, readLine, resolve, sameLine, seg, shade, share, strip, tiles, TOKEN, trail, tutorLink } from "./study-kit.js";
 import { icon } from "./app.js";
 import { unit } from "./setup.js";
 import { BORROWED, borrowed } from "./seats.js";
@@ -266,6 +266,7 @@ export async function show(el, opt, ctx) {
       grid.mark(k);
       drawPlay(k);
       drawAsk();
+      if (k !== null) bringUp(play);
     };
     const grid = rangeGrid({
       cells, picked: state.k ?? undefined, tips: false, label: `${names[seat]}'s hands`,

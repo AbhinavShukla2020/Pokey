@@ -48,6 +48,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(await p.waitForFunction(() => /BB vs BTN open/.test(document.querySelector(".wk-main h2")?.textContent)).then(() => true), at("a waiting seat is folded to"));
     await tap('.grid13 [data-k="116"]');
     ok(/BB with/.test(await text(".wk-say h3")), at("a hand's own numbers stand on the tiles"));
+    const tilesSeen = () => p.evaluate(() => { const t = document.querySelector(".tiles").getBoundingClientRect(), nav = document.querySelector("#rail").getBoundingClientRect(); return t.top >= 0 && t.bottom <= (nav.top > 10 ? nav.top : innerHeight); });
+    ok(await tilesSeen(), at("and are in view"));
     await tap('.tile:has-text("Call")');
     const flopHere = () => p.waitForFunction(() => /see a flop/.test(document.querySelector(".wk-main h2")?.textContent), null, { timeout: 20000 }).then(() => true, () => false);
     ok(await flopHere(), at("the round ends in a flop"));
@@ -132,6 +134,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok((await p.locator(".combo-tiles .combo").count()) === 6, at("a hand shows its suit combinations"));
     ok(await see(".combo-tiles", "Eq"), at("with equity"));
     ok(await see(".over h3", "BTN with KK") && (await p.locator(".over .tile small").allInnerTexts()).filter((x) => /EV/.test(x)).length === 4, at("the actions stay beside it, each with the hand's EV"));
+    ok(await tilesSeen(), at("in view without scrolling"));
     ok(await see(".why-cmp", "EV[\\s\\S]*BB folds[\\s\\S]*Bet 25%"), at("and the actions side by side"));
     if (phone) ok((await p.locator(".head-board .card").count()) === 3 && await p.locator(".head-board").isVisible(), at("the board stands in the heading"));
     ok(await wide(), at("nothing runs off the side"));

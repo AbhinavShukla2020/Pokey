@@ -108,7 +108,7 @@ export function equityCurve(names, reach, eq) {
   const far = q[0].reduce((b, v, i) => (i > 8 && i < 85 && Math.abs(v - q[1][i]) > Math.abs(q[0][b] - q[1][b]) ? i : b), 45);
   q.forEach((l, p) => {
     const over = l[far] === q[1 - p][far] ? p === 0 : l[far] > q[1 - p][far];
-    svg.append(s("text", { class: "who", x: X(far) + (over ? -6 : 8), y: Y(l[far]) + (over ? -8 : 18), "text-anchor": over ? "end" : "start", style: `fill:var(--p${p}t)` }, names[p]));
+    svg.append(s("text", { class: "who", x: X(far) + (over ? -6 : 8), y: Y(l[far]) + (over || Y(l[far]) + 18 > H - B ? -8 : 18), "text-anchor": over ? "end" : "start", style: `fill:var(--p${p}t)` }, names[p]));
   });
   return h("div.stackv", { style: { gap: "6px" } }, svg, read);
 }

@@ -5,7 +5,7 @@ import { STREETS, actLabel as bareLabel, actSay as bareSay } from "./model.js";
 import { stopSolve } from "./engine.js";
 import { rangeGrid } from "./grid.js";
 import { card, cardRow } from "./table.js";
-import { actLabel, amount, classes, combosIn, count, drillLink, equities, ev2, evs, families, members, num, plain, progressPanel, seg, share, strip, tiles, trail, tutorLink } from "./study-kit.js";
+import { actLabel, amount, bringUp, classes, combosIn, count, drillLink, equities, ev2, evs, families, members, num, plain, progressPanel, seg, share, strip, tiles, trail, tutorLink } from "./study-kit.js";
 import { equityBar, equityCurve, isCard, reachAfter, readCombo, tableau, versus } from "./study-parts.js";
 import { runouts } from "./study-runouts.js";
 import { canSimplify, simplePanel, spotOf } from "./study-simple.js";
@@ -240,6 +240,7 @@ export function walk(el, o) {
       shown.forEach((s) => (s.grid.mark(k), s.tip.hide()));
       drawTab();
       drawActs();
+      if (k !== null) bringUp(acts);
     };
     const refilter = (f) => {
       pos.filter = f;
