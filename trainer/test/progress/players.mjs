@@ -93,6 +93,10 @@ export const HABITS = {
     at: (p) => !p.a.s && (p.a.p === "BB" || p.a.p === "SB") && p.face, play: (q, p, m) => lean(q, p, ["fold"], "call", m),
     says: (l) => (act(l, "pre", "call") ? (l.focus.blinds || /blind/i.test(l.title) || ["BB", "SB"].includes(l.focus.pos) ? 2 : 1) : drillIn(l, ["bb-defend", "blinds", "vs-open", "squeeze"]) || (/^seat-pre-(BB|SB)/.test(l.id) ? 1 : 0)), topics: ["bb-defence", "blind-battle", "threebet"], drills: ["bb-defend", "blinds", "vs-open", "squeeze", "vs-3bet", "vs-4bet"],
   },
+  "raises from the blinds": {
+    at: (p) => !p.a.s && (p.a.p === "BB" || p.a.p === "SB") && p.face, play: (q, p, m) => lean(q, p, ["fold", "call"], "raise", m),
+    says: (l) => (act(l, "pre", "raise") ? (l.focus.blinds || /blind/i.test(l.title) || ["BB", "SB"].includes(l.focus.pos) ? 2 : 1) : drillIn(l, ["bb-defend", "blinds", "vs-open", "squeeze"]) || (/^seat-pre-(BB|SB)/.test(l.id) ? 1 : 0)), topics: ["bb-defence"], drills: ["bb-defend", "blinds"],
+  },
   "never bluffs": {
     at: (p) => p.a.s > 0 && !p.face && (p.hk === "hands that missed" || p.hk === "draws"), play: (q, p, m) => lean(q, p, ["raise"], "check", m),
     says: (l) => (act(l, "first", "check") ? (/bluff|miss|draw/i.test(l.title + l.detail) ? 2 : 1) : drillIn(l, ["cbet-ip", "cbet-oop", "turn-barrel", "turn-probe", "river-bet", "mw-bet"]) || (/^hands-post-(hands-that-missed|draws)/.test(l.id) ? 1 : 0)), topics: ["cbet", "turn-barrel", "turn-probe", "river-bet"], drills: ["cbet-ip", "cbet-oop", "turn-barrel", "turn-probe", "river-bet"],
@@ -244,6 +248,7 @@ export const WHO = {
   // One habit each, on top of ordinary noise. `much`: how often the habit wins over the player's judgement where it shows.
   "folds rivers": { ...plain, habit: "folds rivers", much: 0.5 },
   "calls from the blinds": { ...plain, habit: "calls from the blinds", much: 0.5 },
+  "raises from the blinds": { ...plain, habit: "raises from the blinds", much: 0.4 },
   "never bluffs": { ...plain, habit: "never bluffs", much: 0.95 },
   "one bet size": { ...plain, habit: "one bet size", much: 1 },
   "one pair with many in": { ...plain, habit: "one pair with many in", much: 0.6 },
