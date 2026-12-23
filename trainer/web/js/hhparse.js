@@ -401,6 +401,22 @@ export function flopDistance(a, b) {
 }
 export { combo, read };
 
+const shareOf = (s, a) => Math.round(Math.max(0.1, Math.min(3, a.t === "b" ? a.to / s.pot : (a.to - Math.max(...s.seats.map((x) => x.bet))) / (s.pot + s.toCall))) * 100) / 100;
+/**
+ * The same for a flop, or null where nobody bet: a bet of half the pot asks for 25%, and the nearest usual size, 75%, for 30%.
+ * A phone has room for two sizes, so the usual one that is least like the real one stays beside it. The usual ones are those the
+ * engine takes by itself (flop_sizes in engine/src/lib.rs).
+ */
+export function flopSizesOf(hand, st) {
+  const mine = (t) => st.filter((s) => { const a = hand.acts[s.act]; return a && a.s === 1 && a.t === t && !a.allin; }).slice(0, 1).map((s) => shareOf(s, hand.acts[s.act]));
+  const [bet, raise] = [mine("b"), mine("r")];
+  if (!bet.length && !raise.length) return null;
+  const s = st.find((x) => x.street === 1);
+  const deep = Math.min(...s.seats.filter((x) => !x.folded).map((x) => x.stack)) / s.pot;
+  const usual = deep > 2 ? [0.33, 0.75] : [0.25, 0.5];
+  const far = (x) => Math.abs(Math.log(x / bet[0]));
+  return { flopBet: bet.length ? [bet[0], usual.sort((x, y) => far(y) - far(x))[0]].sort((x, y) => x - y) : usual, flopRaise: raise.length ? raise : deep > 6 ? [0.75] : deep > 2 ? [0.6] : [] };
+}
 /** Real bet sizes as shares of the pot, so the solver's tree contains the bets that were made. */
 export function sizesOf(hand, st, from) {
   const out = { turnBet: [], riverBet: [], turnRaise: [], riverRaise: [] };

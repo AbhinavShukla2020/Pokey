@@ -12,7 +12,7 @@ import * as store from "./js/store.js";
 const q = new URLSearchParams(location.search);
 
 /** Decisions to talk about, built the way practice builds them. */
-export async function decisions() {
+export async function decisions(all) {
   const pre = async (line, cards, title) => preflopDecision(await preflop(line, { players: 6 }), line, parse(cards), { title, drill: "bb-defend" });
   const ix = (await libraryIndex())[0];
   const tree = await openFlop(ix.id);
@@ -41,6 +41,7 @@ export async function decisions() {
     "Preflop: BB against a BTN open, A5s": await pre(["f", "f", "f", "r2.5", "f"], "Ah5h", "BB facing a BTN raise"),
     "Flop: facing a bet": await post([0, 1], "second pair"),
     "Turn: first to act": await post([0, 1, 1, "Th"], "top pair"),
+    ...(all && { "Flop: checked to": await post([0], "top pair") }),
   };
 }
 
@@ -56,6 +57,8 @@ const EACH = {
   ],
   "Turn: first to act": ['[[range]]', '[[makeup]]', '[[nextcard]]', '[[line]]', '[[solve then="check; check; 2c"]]', '[[solve board="Ah Kd 7c 2s 9h" pot=20 stack=60 oop="22+, ATs+, KTs+, AJo+" ip="77+, A9s+, KJs+, AQo+"]]'],
 };
+/** The button checked to on the stored flop. */
+const ahead1 = async () => (await decisions(true))["Flop: checked to"];
 const BROKEN = ['[[range who=XX]]', '[[hand hand="banana"]]', '[[range flop="Ah Kh Qh"]]', '[[lesson id=nothing]]', '[[range line="z z z"]]', '[[nonsense x=1]]', '[[range who=', '[[range who=<img src=x onerror=alert(1)> hand="<script>alert(1)</script>" range="AA" label="<b>bold</b>"]]'];
 
 if (document.getElementById("all")) {
@@ -90,6 +93,9 @@ if (document.getElementById("all")) {
   const ds = await decisions();
   for (const [name, list] of Object.entries(EACH)) chats.push({ name, list, chat: new Chat({ kind: "decision", decision: ds[name], chosen: 0 }) });
   chats.push({ name: "Cannot be drawn", list: BROKEN, chat: chats[1].chat }, { name: "No hand in the chat", list: ['[[range who=them]]', '[[range line="f f r2.5" who=CO]]', '[[plays flop="king-high" then="check"]]', '[[odds]]'], chat: new Chat({ kind: "topic", title: "A topic", facts: [] }) });
+  // These grow as they are worked out, so their height is not one of those kept beforehand.
+  const ahead = { "Flop: facing a bet": ['[[plan]]', '[[whatif]]', '[[whatif change=size]]', '[[against]]'], "Flop: checked to": ['[[plan]]', '[[whatif change=seat]]', '[[whatif change=stack]]'], "Turn: first to act": ['[[plan]]', '[[whatif change=kicker]]'] };
+  for (const [name, list] of Object.entries(ahead)) chats.push({ name: `Ahead. ${name}`, list, chat: new Chat({ kind: "decision", decision: ds[name] || (await ahead1()), chosen: 0 }) });
   chats.forEach((c) => c.chat.turns.push({ role: "assistant", text: "" }));
   const b = (t, f) => h("button.btn.small", { type: "button", onclick: f }, t);
   fill(document.getElementById("set"), b("Drawn", () => draw()), b("Waiting", () => draw("wait")), b("Being written", () => draw("stream")),

@@ -12,7 +12,8 @@ export const KINDS = {
   range: ["chart", "grid"], ranges: ["compare_ranges", "versus"], makeup: ["composition"], plays: ["actions", "strategy"], hand: ["hands", "compare"],
   nextcard: ["next_card", "cards", "runout", "runouts"], equity: [], odds: ["pot_odds", "mdf"], line: ["street", "streets", "history"],
   example: ["examples"], study: ["spot"], solve: [], drill: ["practice"], lesson: [], past: ["mistake", "history_hand"],
-  choices: ["why_not", "options", "side_by_side"], quiz: ["question"], walk: [], played: [], spots: ["two_spots", "compare_spots"], moment: [], // js/tutor-more.js
+  choices: ["why_not", "options", "side_by_side"], quiz: ["question"], walk: [], played: [], spots: ["two_spots", "compare_spots"], moment: [],
+  plan: ["rest", "ahead", "rest_of_hand"], whatif: ["what_if", "change"], against: ["one_or_more", "multiway"], // js/tutor-more.js
 };
 const KIND = new Map(Object.entries(KINDS).flatMap(([k, l]) => [k, ...l].map((x) => [x, k])));
 /** The ones that are a card leading somewhere, not a drawing. */
@@ -149,6 +150,9 @@ Pictures:
 [[makeup]] ${many ? "the ranges of all players in the pot" : "both ranges"} by hand type: strong, medium, draws, nothing. who= for one player.
 [[plays]] which kinds of hands take each action.
 ${here ? `[[choices]] two actions of the current decision side by side, with how often, worth, folds, equity when called and price for both: use it for "why not the other action?". Alone it sets the player's choice beside the solver's; a="call" b="raise" name two.
+` : ""}${(post || many) && has.street < 3 ? `[[plan]] the rest of the hand after the solver's play: every next card, whether it helps or hurts the hand${many ? "" : ", and once the app has solved them how often the hand is bet on each"}. Use it for "what am I hoping for" and "how many streets".
+` : ""}${post || many ? `[[whatif]] one thing changed, with the answer before and after: change=kicker, suit, size (of the bet faced)${many ? "" : ", seat (acting first or last), stack"} or player (one more or fewer, where it is solved). Alone it lets the player pick.
+[[against]] the same flop with one opponent and with more: bets, bluffs, strong hands and how often draws win.
 ` : ""}[[hand hand="A5s"]] one hand: how often each action, with its EV. hand="A5s, A4s, KQo" compares up to 5 at the same spot.
 ${here || flops ? `[[nextcard]] how equity changes with every next card. what=strategy shows how the next card is bet.
 ` : ""}${many ? `[[equity]] the player's hand against all opponents at once, beside an equal share, and against each one alone.

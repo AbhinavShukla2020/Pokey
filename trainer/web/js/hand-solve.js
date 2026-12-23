@@ -12,7 +12,7 @@ import { COMBOS, className, classOf, combo, names as cardNames, name as cardName
 import { GRADES, SEATS, STREETS, actLabel, counts, grade, isAggro, price, toneOf } from "./model.js";
 import { inBB, publicLog, token } from "./dealer.js";
 import { closest, gradeFlop, gradePreflop, libraryRanges, matchFlop, note, walkFlop } from "./playbot.js";
-import { nearest, sizesOf } from "./hhparse.js";
+import { flopSizesOf, nearest, sizesOf } from "./hhparse.js";
 import { rangeMakeup } from "./tutor-facts.js";
 import { manyway } from "./tutor-why.js";
 import { guessed, preflop as askChart, sizeDoubt, start } from "./engine.js";
@@ -186,6 +186,8 @@ export class HandSolve {
     this.say("Reading the stored flop");
     const w = await walkFlop(h, m, await openFlop(m.entry.id));
     if (!w) return;
+    // A stored bet of 75% is not the half pot that was bet: such a flop is solved here with its own sizes.
+    if (w.seen.some(({ k, v, i }) => isAggro(v.acts[i]) && !v.acts[i].allin && Math.abs(Math.log((v.acts[i].to * w.scale) / inBB(h.log[k].to))) > 0.12)) return;
     for (const x of this.spots.filter((y) => y.street === 1 && y.state === "wait")) {
       gradeFlop({ h, hero: hand.hero }, x.n, w, m, NodeView);
       if (x.n.state === "graded") this.done(x, { ...x.n.d, key: "hand|" + x.at }, x.n.i, "library", { exploit: m.entry.exploit, why: x.n.why });
@@ -233,7 +235,9 @@ export class HandSolve {
     const story = { ...hand, acts: f.h.log.map((e) => ({ s: e.street, p: e.p, t: e.t, to: e.to === undefined ? undefined : inBB(e.to), allin: e.allin })) };
     const shape = st.map((q) => ({ ...q, act: q.act ? q.at : undefined }));
     const tree = new Tree({
-      ranges: live.map((p) => r[p]), board, pot: first.pot, stacks: live.map((p) => first.seats[p].stack), ...(from > 1 && { sizes: sizesOf(story, shape, from) }),
+      ranges: live.map((p) => r[p]), board, pot: first.pot, stacks: live.map((p) => first.seats[p].stack),
+      // Every bet that was made is one the solver may make too, or the answer would go by another price.
+      ...(from > 1 ? { sizes: sizesOf(story, shape, from) } : { sizes: flopSizesOf(story, shape) || undefined, late: { 2: sizesOf(story, shape, 2), 3: sizesOf(story, shape, 3) } }),
     });
     const me = combo(...hand.cards);
     const steps = [];

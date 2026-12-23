@@ -16,7 +16,7 @@ import { classOf } from "./cards.js";
 import { LINKS, readMark, showHelp, split } from "./tutor-marks.js";
 import { Gone, NotSolved, crowdSay, findSpot } from "./tutor-spot.js";
 import { tableOf } from "./tutor-facts.js";
-import { crowdRough } from "./tutor-crowd.js";
+import { roughAt } from "./tutor-crowd.js";
 import { PICTURES, crowdRow, handList } from "./tutor-pictures.js";
 import { CARDS, leaveFor } from "./tutor-cards.js";
 import { MORE_CARDS } from "./tutor-more.js";
@@ -34,7 +34,7 @@ const HOLES = {
   plays: (a, post) => [post ? 220 : 308, 76], hand: (a, post, n) => (n > 1 ? [24 + n * 38] : [12, 76]),
   nextcard: () => [164, 22, 22], equity: (a, post, n, street, fresh, live) => [40, live > 2 && !a.a && !a.b && !a.board ? 26 * (live + 1) - 4 : 38], odds: () => [40, 26, 26], line: (a, post, n, street) => [(street + 1) * 45 + street],
   example: (a, post, n, street, fresh) => [...(post ? [40] : []), (a.kind || "opposite") === "opposite" && !a.drill ? 105 : 52],
-  solve: () => [40], quiz: () => [56, 80, 48], walk: () => [56, 80, 48], played: (a) => (a.n === undefined ? [52, 52, 44] : [56, 90, 48]), choices: () => [22, 200, 38], moment: () => [56, 72], spots: () => [22, 330, 100],
+  solve: () => [40], quiz: () => [56, 80, 48], walk: () => [56, 80, 48], played: (a) => (a.n === undefined ? [52, 52, 44] : [56, 90, 48]), choices: () => [22, 200, 38], plan: () => [22, 164, 22, 44, 110], whatif: () => [96, 44, 190, 170], against: () => [22, 240, 150], moment: () => [56, 72], spots: () => [22, 330, 100],
 };
 function skeleton(kind, a, ctx) {
   const d = ctx?.decision;
@@ -218,7 +218,7 @@ export async function helpFor(ctx, place, table) {
   ix.forEach((x) => by.set(`${x.who}, ${x.pot_type}`, [...(by.get(`${x.who}, ${x.pot_type}`) || []), x.board]));
   return showHelp({
     table: tableOf({ decision: d, place, table }),
-    spot, ...(d?.multi && { rough: crowdRough({ street: d.multi.node.street, many: d.multi.node.many, here: d.multi.node.solvedHere }), ungraded: d.multi.node.doubt === null }), street: d?.street ?? (place?.steps || []).filter((x) => typeof x === "string").length + 1, facing: d ? d.toCall > 0 : false,
+    spot, ...(d?.multi && { rough: roughAt(d.multi.node), ungraded: d.multi.node.doubt === null }), street: d?.street ?? (place?.steps || []).filter((x) => typeof x === "string").length + 1, facing: d ? d.toCall > 0 : false,
     drills: dr[0].map((x) => [x.id, x.name]), byName: dr[1].map((x) => [x.id, x.name]), lessons: le.map((x) => x.id), past: store.all("sessions").length > 0,
     flops: [...by].slice(0, 14).map(([k, l]) => `${k}: ${l.slice(0, 4).join(" ")}${l.length > 4 ? ` and ${l.length - 4} more` : ""}`),
   });

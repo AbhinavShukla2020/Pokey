@@ -12,6 +12,7 @@ import * as store from "./store.js";
 import { setSetting, settings } from "./settings.js";
 import { unit } from "./setup.js";
 import { activity, analyse, flatten } from "./leaks.js";
+import { noLonger } from "./guessed-answers.js";
 import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isSure, isWide, leadUp, offer, playOn, profile, rangeSpot, rangeSummary, replay, similar, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
 import { oneThing, plan as planDay } from "./daily.js";
 import { focus, nextUp } from "./next.js";
@@ -64,8 +65,8 @@ function seg(opts, value, onPick, label) {
 
 /* ---------- missed spots ---------- */
 
-/** Missed spots. Those from pots the solver is not sure of are kept, but wait until it is or the player asks for all. */
-const saved = () => store.all("cards").filter((c) => c.attempt?.k);
+/** Missed spots, without those on streets that are not graded any more. Those from pots the solver is not sure of are kept, but wait until it is or the player asks for all. */
+const saved = () => store.all("cards").filter((c) => c.attempt?.k && !noLonger(c.attempt));
 const cards = () => saved().filter((c) => !onlySure() || isSure(c.attempt));
 /** Why there is nothing to review: no misses at all, or only some that wait. */
 const noReview = () => ((n) => (n ? `${n === 1 ? "One missed spot waits" : `${n} missed spots wait`}: our answers there are rougher. Choose All under Spots to review ${n === 1 ? "it" : "them"}.` : ""))(saved().length);
@@ -191,7 +192,7 @@ function dailyFeed(todo) {
     if (it.t === "ask") return ask1(opt).then((q) => Object.assign(q, { item: it }));
     if (it.t === "card") {
       const c = store.get("cards", it.card);
-      const d = c && (!onlySure() || isSure(c.attempt)) && (await similar(c.attempt, opt).catch(() => null));
+      const d = c && !noLonger(c.attempt) && (!onlySure() || isSure(c.attempt)) && (await similar(c.attempt, opt).catch(() => null));
       if (opt.signal.aborted) return null;
       if (d) return Object.assign(d, { card: it.card, again: true, item: it });
     }
@@ -414,7 +415,18 @@ function told(e) {
   const { d } = e;
   const ev = settings().showEv && d.ev;
   const groups = e.a.sm && byKind(d);
-  const judged = (el) => (el.classList.add("g-" + tone(e.g)), el); // the player's own tile says at once how good it was
+  // The player's own tile says at once how good it was, and the solver's main choice is marked beside it when it was another one.
+  const judged = (el) => {
+    el.classList.add("g-" + tone(e.g));
+    const all = [...el.children];
+    const top = all.reduce((x, y) => (+y.style.getPropertyValue("--f") > +x.style.getPropertyValue("--f") ? y : x));
+    if (counts(e.g) && !e.g.close && e.g.score < 100 && !top.matches(".mine")) {
+      top.classList.add("best");
+      top.setAttribute("aria-label", `The solver's main choice: ${top.getAttribute("aria-label")}`);
+      top.append(h("em", "Best"));
+    }
+    return el;
+  };
   if (!groups || groups.length === d.acts.length) return judged(toldActs(d.acts, d.freq, { own: unit(), ev, pot: potOf(d), chosen: e.i }));
   const el = toldActs(groups.map((g) => d.acts[g.i]), groups.map((g) => sum(g.all.map((j) => d.freq[j]))), { own: unit(), ev: ev && groups.map((g) => Math.max(...g.all.map((j) => d.ev[j]))), pot: potOf(d), chosen: groups.findIndex((g) => g.all.includes(e.i)) });
   // Answered without sizes, so none is named here; the text says which one the solver likes.
@@ -497,6 +509,7 @@ function bigOpen(d) {
 const value2 = (x) => (unit().money ? unit().say(x) : `${x.toFixed(2)} bb`);
 /** The same as a gain or a loss, with its sign. */
 const gain = (x, d = 2) => (unit().money ? (x > 0 ? "+" : "") + unit().say(x) : `${signed(x, d)} bb`);
+let allReasons = false; // whether every reason is open, for this visit
 /** Everything about one answer. The solver's shares are on the action tiles (`told`); under the verdict is room for words. `more` holds the buttons that only make sense while practising. */
 function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
   const { d, i, g } = e;
@@ -522,6 +535,12 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
   const sizes = simple && best.all.length > 1 && isAggro(d.acts[top]) && share(best) > 0.1 ? `When it ${d.acts[top].t === "b" ? "bets" : "raises"}, the solver mostly ${d.acts[top].allin ? "goes all-in" : d.acts[top].t === "b" ? `bets ${actLabel(d.acts[top], { pot: d.pot }).slice(4)} of the pot` : `makes it ${unit().say(d.acts[top].to)}`}.` : null;
   hush();
   const coach = (coaching = coachPanel({ kind: "decision", decision: d, chosen: i, ...(simple && { sm: 1 }) }, { score: g.score, auto: !brief, onMatch }));
+  // Verdict, cost, the reason and the rule come first; the other reasons are one tap away, and stay open once asked for.
+  const rest = h("button.btn.small.quiet.pr-rest", { type: "button", "aria-expanded": String(allReasons), onclick: () => {
+    allReasons = !allReasons;
+    lay();
+  } });
+  const lay = () => (out.classList.toggle("all", allReasons), rest.setAttribute("aria-expanded", String(allReasons)), (rest.textContent = allReasons ? "Fewer reasons" : "More reasons"));
   const tools = h("div.wrap.pr-tools");
   if (onSimilar) tools.append(btn(".small", "Similar spot", onSimilar));
   if (onStar) {
@@ -533,7 +552,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
   // On a computer there is room for the range beside the reasons (css/desk.css), so it is open from the start.
   const first = !brief && matchMedia("(min-width:981px)").matches ? "range" : null;
   if (first) fill(body, tabs[first]());
-  return h("div.pr-fb.land",
+  const out = h("div.pr-fb.land",
     h("div.pr-grade", { role: "status" },
       h("span.pr-mark", { class: tone(g) }, icon(gradeMark(g))),
       h("h3", { class: tone(g) }, label),
@@ -546,12 +565,14 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
     d.rough && !d.proxy && h("p.soft", "The solver almost never takes the line that led here, so these numbers are rough. This answer does not count towards your progress."),
     d.doubt && h("p.soft", d.doubt),
     d.note && h("p.soft", unit().text(d.note)),
-    coach.el, d.worth && counts(g) && h("p.soft", worthWords(d, i)), tools,
+    coach.el, rest, d.worth && counts(g) && h("p.soft", worthWords(d, i)), tools,
     seg([["range", "Range"], ["facts", d.multi ? "In words" : "Both ranges"], ["hand", "Hand"]], first, (t) => fill(body, tabs[t]()), "More about this spot"),
     body,
     !d.street && bigOpen(d),
     !d.street && h("p.soft.pr-exact", "The preflop charts come from self-play. They are rough for borderline hands and rare lines, so read 60% as mostly."),
     d.street > 0 && d.exploit > 0 && h("p.soft.pr-exact", `Solved to within ${pct(d.exploit, 1)} of the pot for these bet sizes. Smaller differences are not held against you.`));
+  lay();
+  return out;
 }
 
 /** The answer to a question about a range, with the chart it comes from. */
@@ -889,7 +910,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   }
   const paintActs = (d) => {
     const list = choices(d);
-    const old = dock.querySelector(".acts");
+    const old = dock.querySelector(".acts:not(.told)");
     const box = h("div.acts", list.map((x, k) => h("button.act", { type: "button", class: k > 0 && actColor(x.a, d.acts) === "var(--bet1)" ? "pale" : "", style: { "--c": x.all?.length > 1 ? "var(--bet2)" : actColor(x.a, d.acts) }, onclick: (ev) => !quick(ev) && pickAct(x.i) },
       x.text, sub(d, x, k))));
     old ? old.replaceWith(box) : fill(dock, box);
@@ -1095,8 +1116,12 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const p = now?.then;
     if (!p) return mode === "hand" ? newHand() : next();
     const me = ++ticket;
+    const shares = dock.querySelector(".told");
     const w = wait("The solver is working out the next card", true);
-    if (mode !== "hand") fill(dock, btn("", length && count >= length ? "See the summary" : "Next spot instead", () => (ticket++, w.stop(), dropHand(), length && count >= length ? finish() : next())));
+    // The answer stays where it is until the card comes: nothing moves while it is still being read.
+    root.classList.toggle("done", !!shares);
+    fill(dock, shares);
+    if (mode !== "hand") fill(dock, shares, btn("", length && count >= length ? "See the summary" : "Next spot instead", () => (ticket++, w.stop(), dropHand(), length && count >= length ? finish() : next())));
     hand.show = w.progress;
     try {
       const s = await p;
@@ -1455,7 +1480,7 @@ function dailyPanel(t, begin, home) {
   }
   // A plan made with all spots may name some that are not dealt now (trust.js); others take their place.
   const why = (t.why || []).filter((w) => !onlySure() || SURE.has(w.id));
-  const back = t.todo.filter((x) => x.t === "card" && (!onlySure() || isSure(store.get("cards", x.card)?.attempt))).length;
+  const back = t.todo.filter((x) => x.t === "card" && !noLonger(store.get("cards", x.card)?.attempt) && (!onlySure() || isSure(store.get("cards", x.card)?.attempt))).length;
   const what = [`${left} spots`, back && !t.done ? `${plural(back, "idea")} you missed before` : null].filter(Boolean).join(", ");
   return h("section.panel.pr-day", mark, h("div", h("h2", t.done ? "Carry on with today's session" : "Today's session"), h("p.soft", `${what}, about ${Math.max(2, Math.round(left * 0.6))} minutes.`),
     why.length && why.every((w) => w.fresh) ? h("p.pr-whys", "Common spots to begin with. From tomorrow it follows your results.")

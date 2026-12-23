@@ -113,7 +113,7 @@ export function canon(board) {
 }
 const names = new Map();
 /** A way to swap suits that turns one board into the other, or null. */
-function between(a, b) {
+export function between(a, b) {
   const want = high(b).join();
   return PERMS.find((p) => high(a.map((c) => swap(p, c))).join() === want) || null;
 }

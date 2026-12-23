@@ -264,7 +264,7 @@ export function because(d, i) {
   if (alt === undefined) return out("only", "There is no other choice here.", TIP.odd);
 
   // Another size of the right idea: say what the size changes.
-  if (i !== top && kindOf(took) === kindOf(best) && d.ev[top] - d.ev[i] > tell) {
+  if (i !== top && kindOf(took) === kindOf(best) && (d.ev[top] - d.ev[i]) / stake >= margin(d)) {
     const [x, y] = [m.bets[top], m.bets[i]];
     if (x && y) {
       const big = y.risk > x.risk;
@@ -277,7 +277,7 @@ export function because(d, i) {
     }
   }
   if (noisy(d, i)) return out("noise", `The solver ${DOES[kindOf(best)] || (best.t === "b" ? "bets" : "raises")} most often, yet ${ing(d.acts[alt])} comes out ${two(gap)} bb ahead in the same solution. So take this answer as uncertain.${figures(m, m.bets[top] || m.bets[alt], o, true)}`, TIP.unsure);
-  if (gap < tell + 0.005) { // values are stored to a hundredth of a big blind
+  if (gap / stake < margin(d)) { // the very line of grade(), or the text would call a choice as good that is marked an inaccuracy
     const tip = m.river ? "When two choices are worth the same, it does not matter which you took. Save your effort for spots where they differ." : TIP.same;
     const b = m.bets[top] || m.bets[alt];
     const facts = figures(m, b, o);

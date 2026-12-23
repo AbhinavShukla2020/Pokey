@@ -17,7 +17,7 @@ it on a phone and a computer. Plain ES modules, no framework, no build step, no 
 | `js/cards.js` | cards as ints, `parse`, `pretty`, `combo`, `COMBOS`, `CLASS`, `className`, `read(hole, board)` hand reader (made hand, draws, group 0-8), `GROUPS`, `texture(board)` |
 | `js/model.js` | seats, actions, `actLabel`, `actColor`, the **Decision** object, `grade(d, i)`, `GRADES`, `attempt(d, i)`, `preflopDecision`, `preflopMix` |
 | `js/engine.js` | `preflop(line, {players, stack, stacks})`, `equity({a, b, board, combos})` (ranges as text, 169 weights or [combo, weight] pairs), live solving helpers |
-| `js/tree.js` | `libraryIndex()`, `openFlop(id)`, `Tree` and `NodeView`: walk any postflop line; turns, rivers and flops outside the library solve live in a worker; `fine: {target, maxMs}` in `new Tree` asks for more exact turns and rivers |
+| `js/tree.js` | `libraryIndex()`, `openFlop(id)`, `Tree` and `NodeView`: walk any postflop line; turns, rivers and flops outside the library solve live in a worker; `fine: {target, maxMs}` in `new Tree` asks for more exact turns and rivers Turns and rivers are solved to `LATE` (0.5% and 0.15% of the pot). `sizes` are the bets a tree may use, `late: {2, 3}` other ones for its turns and rivers; own hands pass the bets that were really made (`flopSizesOf` and `sizesOf` in `js/hhparse.js`) |
 | `js/study-*.js` | Study. Reusable: `study-quiz.js` `quizPanel`, `study-hand.js` `openHandAt(hand, open)`, `study-saved.js` `handFinder(open)`, `rangepicker.js` `editRange`, `ownRanges()`. The library lists `data/flops/index.json`, written by `jobs.sh flops` (or `node index.mjs` alone); each entry has `w`, its weight in an average that stands for all flops, and matchups, flops and order come from `library.json`. Saved ranges are `meta` docs of kind `range`; quiz answers are `sessions` with mode `quiz` |
 | `js/grid.js` | `rangeGrid`, `mixFill`, `preflopCells`, `mixBars` |
 | `js/table.js` | `pokerTable(decision, {reveal})`, `card`, `cardRow` |
@@ -155,7 +155,8 @@ with `stack=40` a preflop spot; `flop="BTN vs BB, Kd8c5h"` a stored flop. `who=`
 In a chat about a pot with three or more players a marker without a place means that pot (`findSpot` gives a spot with `crowd: true`,
 `node`, `live`; ranges go by seat). All pictures but `spots` and `solve` work there, and `tutor-show.js` puts `crowdRough()` under each one and
 into what Claude is told; lookups carry the same words as `how_rough`. The words follow the table `DOUBT`: a flop with four or more
-is not graded and gives no examples, one with three only above a fifth of the pot. No hand is called a bluff or a value bet there.
+is not graded and gives no examples, one with three only above a fifth of the pot, one of a limped pot with three not either until it is checked exactly (`limped` in the table; `noLonger()` in
+`guessed-answers.js` takes back the grades given there earlier). With a place at hand use `roughAt(node)`, which knows the kind of pot. No hand is called a bluff or a value bet there.
 
 **Live multiway solves** (engine requests, `engine/src/crowd.rs`, which describes every field): `multi` sets up a turn or river with three to
 eight players, `multiMore` solves on for some time and says how far it is, `multiNode` gives one decision with the worth of every action,
@@ -187,6 +188,9 @@ Every sentence of `why` has a rule in `test/tutor/multi-claims.mjs`, which deals
 | `example` | real hands: `kind=` opposite, similar, bluff, value, call, fold, close; or `drill=<id>` |
 | `study`, `drill`, `lesson`, `past` | the spot in Study; a drill (`id=` or spec fields); a lesson; an old mistake |
 | `played` | a hand the player brought: `n=2` their second decision beside the solver's, `n=end` all of them, no `n` a list of saved hands (written by the app, `js/tutor-played.js`) |
+| `plan` | the rest of the hand: every turn (or river) card, solved on the device |
+| `whatif` | one thing changed, both sides next to each other: `change=` kicker, suit, size, seat, stack, player |
+| `against` | the pot against one opponent and against more |
 | `solve` | one-tap turn or river solve; `then="call; 2c"`, or `board pot stack oop ip` with estimated ranges |
 
 A marker that is unknown or never finished vanishes; one that cannot be drawn becomes `p.tv-gone`. At most four per answer.
@@ -305,6 +309,23 @@ without Claude), `lines(chat)` (memory for the first message), `after(chat)`, `c
   suggested questions and by `js/tutor-understood.js`, "Check that I understood".
 * The first message of a chat must not change while it goes on (the prompt cache reads from the front). What is known about the player is
   therefore fixed when the talk begins; news from the page goes into `chat.aside`, which travels with the next question.
+
+**The rest of the hand, one thing changed, one opponent against more.** All of it is worked out on the device, without Claude.
+
+* `js/runout-solver.js`: `solveBook(spot, {signal, read, waited})`, a solver with its own worker that waits while a solve the player asked
+  for is running. `js/tutor-ahead.js`: `aheadOf(d)` (null on the river, after a fold, and where the solution is in doubt) with `start`
+  (chances on every card), `solve` (every card solved), `at(card)`, `good`, `bad`, `lines()`. A card is good or bad from 5 points
+  (`MOVES`) in the chance to win; what is done on it comes from the solved card. Pots with three or more players get the chances
+  only, and say why there is no plan for betting.
+* `js/tutor-whatif.js`: `offers(d)`, `change(d, id)` → `{sides, verdict, moved, why, exact}`. The kicker, the suits and the size come
+  out of one solution; the seat and the stack are solved anew; one more player comes from the stored pot. A gap in worth the
+  solution cannot tell apart is never called a change of answer.
+* `js/tutor-versus.js`: `versus(d)`, a stored pot beside the same pot with one opponent. Where there is no such pair the nearest one is
+  used, and `note` names it.
+* `js/tutor-ahead-card.js` draws them (`planStrip` is the coach's), `js/tutor-ahead-facts.js` puts them into what Claude is told and
+  into the lookups `rest_of_hand` and `change_one_thing`.
+* `test/tutor/ahead.test.mjs` recomputes the figures with the ordinary solver. Every sentence these files can say has a line in
+  `ahead-ledger.json` that tells how it is checked: a new sentence needs a new line. `test/tutor/ahead.cjs` is the browser test.
 
 **Evaluation set.** `test/tutor/eval/cases.mjs` holds 25 questions with the lookups they need, what a good answer must and must not say,
 and a reference answer. `eval.test.mjs` builds every request and makes every lookup without a model (`SLOW=1` adds the hand that needs a

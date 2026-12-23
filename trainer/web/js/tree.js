@@ -7,6 +7,12 @@ import { leanAgainst, live, solveSpot, solvedNode } from "./engine.js";
 const NC = 1326;
 /** Bet sizes for a turn, unless a tree brings its own: small, big and an overbet. `turn_sizes` in the engine has the same ones for stored turns. */
 export const TURN = { turnBet: [0.5, 1, 1.5] };
+/**
+ * How near to its end a turn or river is solved here, as a share of the pot, and the longest it may take. With 1.2% and 0.4%, as it was
+ * until December 2026, 3 to 11% of the "mistakes" on a turn and 1 to 8% on a river cost less than 1% of the pot by a solve ten times finer; now it is
+ * less than half of that. These limits take about half as much time again on a turn, and a river stays under a third of a second.
+ */
+export const LATE = { turn: { target: 0.005, maxMs: 15000 }, river: { target: 0.0015, maxMs: 4000 } };
 const file = (f) => new URL("../data/flops/" + f, import.meta.url).href;
 
 /** Solved flops are stored packed. A server that has already unpacked one is fine too. */
@@ -116,6 +122,7 @@ export class NodeView {
 /**
  * Live solving starts here: {ranges, board, pot, stacks} give a tree with nothing stored.
  * A flop gets up to a minute; `quick: true` settles for ten seconds, `limit: {target, maxMs}` sets both.
+ * `sizes` are the bets there may be, `late: {2: sizes, 3: sizes}` other ones for turns and rivers further on.
  * `fine: {target, maxMs}` asks for more exact turns and rivers than usual, to compare two solutions.
  * With `lean` ({foe, bet, fold, raise, trust}, see engine.leanAgainst) every solution is then bent
  * into the best answer to an opponent who strays from equilibrium that way.
@@ -228,7 +235,7 @@ export class Tree {
     };
     const req = {
       board: from.board.map(name).join(""), pot: from.pot, stack: from.stacks, ranges: from.reach.map(list),
-      rake: this.rake, sizes: this.sizes || (turn ? TURN : undefined), target: turn ? 0.012 : 0.004, maxMs: turn ? 15000 : 4000, maxMb: 700,
+      rake: this.rake, sizes: (!flop && this.late?.[from.board.length - 2]) || this.sizes || (turn ? TURN : undefined), ...(turn ? LATE.turn : LATE.river), maxMb: 700,
       ...(flop && { target: this.quick ? 0.005 : 0.0014, maxMs: this.quick ? 10000 : 60000, maxMb: 300, ...this.limit }), ...(!flop && this.fine),
     };
     // Named by its contents, so the same spot asked for by another tree needs no second solve.

@@ -79,7 +79,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.waitForFunction((x) => !/goes on solving/.test(document.querySelector(".mw-exactly").innerText), null, { timeout: 400000 });
     const last = await said();
     const most = (s) => +/at most ([\d.]+)%/.exec(s)[1];
-    ok(/better result/.test(last) ? most(last) < most(first) : phone, at(`it ends better or, on a phone, with its short time over: ${most(first)}% to ${most(last)}% after ${((Date.now() - t) / 1000).toFixed(0)} s more`));
+    // How much better differs from turn to turn, so no better figure is promised than the first answer's.
+    ok((/better result/.test(last) ? /solved further since/.test(last) : phone) && most(last) === most(first), at(`it ends better or, on a phone, with its short time over, and still says ${most(first)}% (${most(last)}%) after ${((Date.now() - t) / 1000).toFixed(0)} s more`));
     ok((await p.locator(".mw-play h3").first().innerText()) === picked, at("the hand looked at stays open"));
     await look("better");
     // Leaving ends the work: another street is asked for, and nothing stands in its way.

@@ -4,7 +4,7 @@
 --p0:light-dark(#7a4fd0,#9a7be6);--p1:light-dark(#c98a12,#d39a3a);--p0t:light-dark(#6a3fc4,#b39bf0);--p1t:light-dark(#8a5700,#e0a243);--t0:#b9a2ee;--t1:#eab960}
 .study .small{font-size:14px}.study .stackv>p,.study .stackv>h3{margin:0}.study .stackv>.seg{justify-self:start}
 .study-body{container-type:inline-size}
-.study select,.sheet select{appearance:none;padding-inline-end:34px;font-weight:600;background:var(--raise) no-repeat right 14px center/10px 6px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%237b8794' stroke-width='1.8'/%3E%3C/svg%3E")}
+.study select,.sheet select,.mo-row select{appearance:none;padding-inline-end:34px;font-weight:600;background:var(--raise) no-repeat right 14px center/10px 6px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%237b8794' stroke-width='1.8'/%3E%3C/svg%3E")}
 .study .title{display:flex;align-items:center;gap:8px;flex:1 1 auto}.study .title h1{font-size:clamp(26px,3vw,34px)}.study .inside h1{font-size:26px}
 .study .title .btn.small,.study .title select{flex:none;width:auto;margin-inline-start:10px}.study .title .back{padding:0;width:44px;margin-inline-start:-12px}
 .notice{background:color-mix(in srgb,var(--warn) 11%,var(--panel));border-radius:var(--r2);padding:11px 14px;font-size:15px;margin:0}
@@ -266,7 +266,7 @@ button.combo[aria-pressed=true]{box-shadow:0 0 0 2px var(--brand)}
 
 /* a pot with several players: the chart, then everybody and what the one to act does */
 .mw-study{gap:12px 20px}.mw-study .mw-main{gap:10px}.mw-now{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline;justify-content:space-between}.mw-now h2{font-size:19px}.mw-now p{margin:0;font-size:15px}
-.mw-study .mw-side{gap:14px}.mw-study .mw-side>.small{margin-top:-6px}.mw-play{display:grid;gap:8px}.mw-exactly{border-top:1px solid var(--line);padding-top:14px;font-size:15px}.mw-exactly h3{font-size:16px}.mw-study .wk-tab{display:grid;gap:18px}.mw-study .mw-seat.acts b::after{content:none}.mw-study .mw-eq{font-size:17px}.mw-study .combo-tiles{grid-template-columns:repeat(auto-fill,minmax(136px,1fr))}.mw-study .cb-act{font-size:13px;gap:4px}.mw-study .combo>*{padding-inline:7px}
+.mw-study .mw-side{gap:14px}.mw-study .mw-side>.small{margin-top:-6px}.mw-play{display:grid;gap:8px}.mw-exactly{border-top:1px solid var(--line);padding-top:14px;font-size:15px}.mw-exactly h3{font-size:16px}.mw-study .wk-tab{display:grid;gap:18px}.mw-study .mw-eq{font-size:17px}.mw-study .combo-tiles{grid-template-columns:repeat(auto-fill,minmax(136px,1fr))}.mw-study .cb-act{font-size:13px;gap:4px}.mw-study .combo>*{padding-inline:7px}
 .mw-pre{flex:none;border:0;background:none;min-height:44px;padding:4px 11px;border-radius:var(--r2);color:var(--brand);font-weight:600;cursor:pointer}@media(hover:hover){.mw-pre:hover{background:var(--tint)}}
 @container (min-width:700px){.study .mw-study{--board:clamp(320px,calc(100dvh - 268px),860px);grid-template-columns:minmax(0,min(var(--board),56cqw)) minmax(0,1fr)}.mw-study .mw-trail{grid-column:1/-1}.mw-study .mw-main{position:sticky;top:12px;align-self:start}.mw-study .mw-side{background:var(--panel);box-shadow:var(--sh1);border-radius:var(--r);padding:14px 16px 16px;align-self:start}.mw-study .mw-seat{padding:7px 8px}.mw-study .mw-seats{gap:6px;grid-template-columns:repeat(auto-fit,minmax(70px,1fr))}}
 @media(max-width:760px){.mw-study :is(.mw-play,.mw-deal,.mw-rough){order:-1}.mw-study .mw-seats{gap:6px;grid-template-columns:repeat(auto-fit,minmax(76px,1fr))}.mw-study .mw-seat{padding:8px;gap:0 4px}.mw-study .mw-eq{font-size:15px}.mw-study .grid13{width:calc(100% + 20px);margin-inline:-10px;border-radius:4px}.mw-study .lens select{max-width:none}.bk-head,.bk{grid-template-columns:minmax(100px,1.1fr) 42px 42px minmax(0,1.6fr);gap:8px}}
@@ -302,13 +302,13 @@ summary.why-top{min-height:44px}
 .wk.post>.wk-acts .tile{padding-inline:9px}.wk.post>.wk-acts .tile>span{font-size:14px;letter-spacing:-.01em}.wk.post>.wk-acts .tile>small{font-size:13px}.wk.post>.wk-acts .tiles:has(.tile:nth-child(4)) .tile>small+small{display:none}.wk.post>.wk-acts .tiles:has(.tile:nth-child(4)) .tile>span{white-space:normal}
 }
 /* the tiles under the chart carry the shares, so the line above it only names the options, in one row; a short phone has no room for the tiles, so it keeps both */
-@media(max-width:760px) and (min-height:700px){.wk.post .st.now.wide:not(.three,.more){min-width:0}.wk.post .st.now.wide:not(.three,.more) .st-acts{grid-template-columns:repeat(4,auto)}.wk.post .st.now.wide:not(.three,.more) .st-act{padding-inline:6px;gap:5px;white-space:nowrap}.wk.post .st.now.wide:not(.three,.more) em{display:none}}
+@media(max-width:760px) and (min-height:501px){.wk.post .st.now.wide:not(.three,.more){min-width:0}.wk.post .st.now.wide:not(.three,.more) .st-acts{grid-template-columns:repeat(4,auto)}.wk.post .st.now.wide:not(.three,.more) .st-act{padding-inline:6px;gap:5px;white-space:nowrap}.wk.post .st.now.wide:not(.three,.more) em{display:none}}
 .wk.post>.wk-acts,.wk.post .over{grid-template-columns:minmax(0,1fr)}.act-foot>p{min-width:0}
 @media(max-width:760px){.tiles{scroll-margin-block:0 calc(var(--nav) + var(--safe) + 10px)}}
 
 /* ---------- a phone: where you are and how you got there, at one glance ---------- */
 /* the tiles carry the names of the options, so the open column of the line keeps only colour and share, and the decisions before it fit beside it */
-@media(max-width:760px) and (min-height:700px){.study .st.now,.study .wk.post .st.now.wide:not(.three,.more){min-width:92px}.study .st.now .st-acts,.study .wk.post .st.now.wide:not(.three,.more) .st-acts{grid-template-columns:repeat(6,auto);justify-content:start;gap:0}
+@media(max-width:760px) and (min-height:501px){.study .st.now,.study .wk.post .st.now.wide:not(.three,.more){min-width:92px}.study .st.now .st-acts,.study .wk.post .st.now.wide:not(.three,.more) .st-acts{grid-template-columns:repeat(6,auto);justify-content:start;gap:0}
 .study .st.now .st-act,.study .wk.post .st.now.wide:not(.three,.more) .st-act{min-width:44px;padding-inline:6px;gap:5px}.study .st.now .st-act:has(em)>span{display:none}.study .wk.post .st.now.wide:not(.three,.more) em,.study .st.now em{display:inline;margin:0;padding:0}}
 /* a line without an answer */
 .pf-none{background:var(--panel);box-shadow:var(--sh1);border-radius:var(--r);padding:36px 20px}.pf-none h2{font-size:21px}.pf-none .btn{margin-top:4px}
@@ -337,3 +337,30 @@ summary.why-top{min-height:44px}
 /* a dark action keeps an edge on a dark page */
 @media(max-width:980px){.st-act i{box-shadow:0 0 0 1px light-dark(#0000,#ffffff38)}}
 @media(max-width:760px){.study .title .foe{margin-inline-end:5px}.study .title:has(.foe) .tool{width:40px}.solving{scroll-margin-block:8px calc(var(--nav) + var(--safe) + 10px)}}
+
+/* ---------- the way through the hand, and waiting for an answer ---------- */
+/* a solve stands over the place of its chart, and the tiles to come hold theirs, so nothing moves when the answer is there */
+.board13.wait{display:grid;grid-template-columns:minmax(0,1fr)}.board13.wait>*{grid-area:1/1}.board13.wait>.grid13{opacity:.5}
+.board13.wait>.solving{place-self:center;z-index:1;display:flex;flex-wrap:wrap;gap:8px;width:min(372px,calc(100% - 24px));padding:16px 18px;border-radius:16px;background:var(--panel);box-shadow:var(--sh2)}
+.board13.wait>.solving>*{width:100%}.board13.wait>.solving>.btn{width:auto;flex:1 1 auto;min-height:44px}.board13.wait>.solving h2{font-size:19px}.board13.wait>.solving .off{display:flex;align-items:baseline;gap:8px;margin:0;font-size:15px;line-height:1.2}.board13.wait>.solving .off b{font-size:36px;min-width:2.4em;flex:none}.board13.wait>.solving p{margin:0}
+.solving>:is(.off,svg){transition:opacity .2s}.solving.fresh>:is(.off,svg){opacity:0}.board13.wait>.fresh>:is(.off,svg){order:1}.board13.wait>.fresh>.btn{order:2}
+.to-come i{height:88px;border-radius:12px;background:var(--track)}
+@media(prefers-reduced-motion:no-preference){.board13.wait>.grid13,.to-come i{animation:to-come 1.6s ease-in-out infinite}@keyframes to-come{50%{opacity:.25}}}
+/* the line of the hand stays in view while the page scrolls */
+.wk-line,.mw-study>.mw-trail{position:sticky;top:0;z-index:4;background:var(--bg)}
+@media(max-width:760px) and (max-height:699px){.wk-line,.mw-study>.mw-trail{position:static}}
+@container (min-width:700px){.wk-main{top:104px}.mw-study .mw-main{top:56px}}
+@media(max-height:699px){.wk-main,.mw-study .mw-main{top:12px}.wk-line{position:static}}
+/* several players: who is in, what they did and whose range is shown stand over the chart */
+.mw-study .mw-seat{gap:1px 8px}.mw-study .mw-eqbar{margin:3px 0}.mw-behind{display:none}
+.mw-trust{color:var(--soft)!important;font-weight:500!important;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px;margin-inline-start:auto!important}
+@media(max-width:760px){.study .mw-study{gap:8px}.mw-next,.mw-end{scroll-margin-block:0 calc(var(--nav) + var(--safe) + 12px)}.mw-now.own h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.mw-study .mw-side>.mw-seats.mw-seats{order:-1}.mw-study>.mw-trail{order:-2;margin-inline:-14px;padding-inline:14px}}
+@media(min-width:761px){@container (max-width:699px){.mw-study .mw-side>.mw-seats.mw-seats{order:-1}.mw-study>.mw-trail{order:-2}}}
+@container (max-width:699px){.mw-study .mw-side>.mw-seats.mw-seats{display:flex;gap:5px}.mw-study .mw-seat.mw-seat{flex:1 1 0;min-width:0;padding:5px 8px 6px}.mw-study .mw-seat>small.num,.mw-study .mw-eqbar{display:none}.mw-study .mw-did{grid-column:1/-1;font-size:13px;line-height:1.25;text-align:start!important}.mw-behind{display:inline}
+.mw-study .mw-seats:has(.mw-seat:nth-child(5)) .mw-seat{grid-template-columns:minmax(0,1fr);justify-items:center;padding:4px 2px 5px;line-height:1.2}.mw-study .mw-seats:has(.mw-seat:nth-child(5)) .mw-did{text-align:center!important;max-width:100%;grid-row:3}
+.mw-study .mw-seats:has(.mw-seat:nth-child(4)) .mw-seat{padding-inline:6px;gap:0 2px}.mw-study .mw-seats:has(.mw-seat:nth-child(4)) :is(b,.mw-eq){font-size:14px}
+.mw-study .mw-side>.mw-seats:has(.mw-seat:nth-child(7)){flex-wrap:wrap}.mw-study .mw-seats:has(.mw-seat:nth-child(7)) .mw-seat{flex-basis:22%}}
+/* a tap is seen at once */
+:is(.st-act,button.st-head,.run,.mw-step,.mw-pre,.mw-pot,.mw-seat,.mw-card,button.mw-row,.combo,.flop-btn,.kind):not([disabled]):active{filter:brightness(.9)}.study .grid13 button:active{filter:brightness(.85)}
+/* a short phone: the chart gives up some height, so that the answers stand on the same screen */
+@media(max-width:760px) and (min-height:501px) and (max-height:699px){.study .board13 .grid13:not(.noted) button{aspect-ratio:1/.82}.mw-study .board13 .grid13:not(.noted) button{aspect-ratio:1/.76}.mw-study .mw-now h2{font-size:17px}.study .mw-study{gap:7px}}
