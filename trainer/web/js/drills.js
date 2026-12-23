@@ -1216,9 +1216,11 @@ export function neighbours(d, most = 4) {
   const [r, c] = [Math.floor(k / 13), k % 13];
   const out = [];
   const byClass = isNode(d.view) ? new Map() : null;
+  // Shares of the commonest hand: late in a hand even that one gets here rarely.
+  const top = byClass ? Math.max(...d.view.reach[d.view.player]) || 1 : 1;
   if (byClass) for (const [x, h] of d.view.hands) {
-    const w = d.view.reach[d.view.player][x];
-    if (w < 0.02) continue;
+    const w = d.view.reach[d.view.player][x] / top;
+    if (w < 0.002) continue;
     const e = byClass.get(CLASS[x]) || Object.assign(h.freq.map(() => 0), { w: 0, g: 0, ev: h.freq.map(() => 0), made: new Set() });
     h.freq.forEach((y, i) => ((e[i] += w * y), (e.ev[i] += w * (h.ev?.[i] ?? NaN))));
     e.w += w;
