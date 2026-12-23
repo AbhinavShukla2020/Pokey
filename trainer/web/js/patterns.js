@@ -26,7 +26,7 @@ const RECENT = 180;
  * and the limits for the rest. False ones came from raising too much, bet sizes and mistakes of every kind, seldom from folding or checking too
  * much, next to never from one kind of pot, so these differ. Chosen on 700 simulated players. Waiting until a pattern had stood for some days,
  * or on fresh answers alone, cost more and helped less. */
-const EARLY = { z: 2.5, falls: 4 };
+const EARLY = { z: 2.5, rare: 1.5, falls: 4 }; // rare: 3-bet pots come up so seldom that a hint has to come soon, or practice never deals enough of them to tell
 const CLEAR = { z: 4.2, passive: 3.8, pot: 3, pair: 3.4, falls: 6, met: 14 };
 const clearZ = (x) => (x.id === "multi-pair" ? CLEAR.pair : x.pot ? CLEAR.pot : !x.area && x.kinds.every((k) => k === "fold" || k === "check") ? CLEAR.passive : CLEAR.z);
 /** What used to be a pattern, for `fixed`, which no screen shows. */
@@ -270,12 +270,13 @@ export function patterns(all, weights = new Map(), gone = new Map()) {
     return { x, i, l: then ? l.slice(-then.k) : l, rate, then, ...at };
   };
   // Mistakes of every kind are the weaker explanation, and spots differ in more ways than the price: they need more proof.
-  const strong = (t) => t.z * (t.x.area ? 0.9 : 1);
+  const strong = (t) => t.z * (t.x.area && t.x.pot !== "3bet" ? 0.9 : 1);
+  const early = (t) => strong(t) >= (t.x.pot === "3bet" ? EARLY.rare : EARLY.z);
   for (let round = 0; round < 5; round++) {
     const all = tally(left);
     const tests = LIST.map((x, i) => test(x, i, all)).filter(Boolean);
     if (!round) for (const t of tests) if (t.then && !t.x.area && t.then.old.z >= WAS && t.then.z >= 3) fixed.push({ id: t.x.id, title: t.x.title, did: t.x.did, where: t.x.where, topic: t.x.topic, before: { o: t.then.old.o, n: t.then.old.n }, now: { o: t.then.now.o, n: t.then.now.n }, z: t.then.old.z });
-    const good = tests.filter((t) => strong(t) >= EARLY.z && t.o >= EARLY.falls && t.more >= MATTERS && t.o > 1.3 * t.e).sort((a, b) => strong(b) - strong(a));
+    const good = tests.filter((t) => early(t) && t.o >= EARLY.falls && t.more >= MATTERS && t.o > 1.3 * t.e).sort((a, b) => strong(b) - strong(a));
     const t = good[0];
     if (!t) break;
     const falls = t.l.filter((y) => y.fell).map((y) => y.h);
