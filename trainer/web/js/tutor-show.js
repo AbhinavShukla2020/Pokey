@@ -34,7 +34,7 @@ const HOLES = {
   plays: (a, post) => [post ? 220 : 308, 76], hand: (a, post, n) => (n > 1 ? [24 + n * 38] : [12, 76]),
   nextcard: () => [164, 22, 22], equity: (a, post, n, street, fresh, live) => [40, live > 2 && !a.a && !a.b && !a.board ? 26 * (live + 1) - 4 : 38], odds: () => [40, 26, 26], line: (a, post, n, street) => [(street + 1) * 45 + street],
   example: (a, post, n, street, fresh) => [...(post ? [40] : []), (a.kind || "opposite") === "opposite" && !a.drill ? 105 : 52],
-  solve: () => [40], quiz: () => [56, 80, 48], walk: () => [56, 80, 48], played: (a) => (a.n === undefined ? [52, 52, 44] : [56, 90, 48]), choices: () => [22, 200, 38], moment: () => [56, 72], spots: () => [22, 330, 100],
+  solve: () => [40], quiz: () => [56, 80, 48], walk: () => [56, 80, 48], played: (a) => (a.n === undefined ? [52, 52, 44] : [56, 90, 48]), choices: () => [22, 200, 38], plan: () => [22, 164, 22, 44, 110], whatif: () => [96, 44, 190, 170], against: () => [22, 240, 150], moment: () => [56, 72], spots: () => [22, 330, 100],
 };
 function skeleton(kind, a, ctx) {
   const d = ctx?.decision;

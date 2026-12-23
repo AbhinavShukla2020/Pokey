@@ -261,6 +261,8 @@ export async function gather(d, chosen) {
     why = (await within(m.reasons(d, chosen))).lines;
   } catch { /* the plain facts below do */ }
   if (d.multi) why = crowdFacts(d, chosen);
+  // What the next cards do, what one change would do, what one opponent less would do: worked out by the app, never by Claude.
+  const rest = !d.street ? [] : await within(import("./tutor-ahead-facts.js").then((m) => m.aheadFacts(d))).catch(() => []);
   // The line on exactness holds these words already.
   const exact = d.multi ? exactness(d) : "";
   const said = (l) => (d.multi ? !exact.includes(l) && !/^Calling .* needs/.test(l) : !why.length || /whole range here|gets here with/.test(l));
@@ -290,7 +292,7 @@ export async function gather(d, chosen) {
     },
   ];
   for (const f of parts) await f().catch(() => {});
-  return [...new Set([...out, ...why])];
+  return [...new Set([...out, ...why, ...rest])];
 }
 
 /* ---------- how the tutor should teach ---------- */
@@ -574,7 +576,7 @@ export function toolsFor(ctx, { seats = 6 } = {}) {
     });
   }
 
-  if (post) list.push(otherLine(d, many));
+  if (post) list.push(otherLine(d, many), ...aheadTools(d));
   // Whatever is looked up in a pot with three or more players comes with how rough it is.
   if (many) list.forEach((t) => {
     const { execute } = t;
@@ -664,6 +666,21 @@ async function againstAll(hand, foes, board) {
 const actWords = (n) => n.acts.map((a) => actLabel(a, { pot: n.pot }) + (a.t === "b" && !a.allin ? ` (${bb(a.to)} bb)` : ""));
 const chips = (a) => (isAggro(a) ? (a.allin ? "all-in" : `${a.t}${a.to}`) : a.t);
 
+/** The cards to come and one thing changed. They are solved when Claude asks for them. */
+function aheadTools(d) {
+  const load = () => import("./tutor-ahead-facts.js");
+  return [d.street < 3 && {
+    name: "rest_of_hand",
+    description: `The plan for the rest of this hand after the solver's play: which ${STREETS[d.street + 1].toLowerCase()} cards help or hurt it${d.multi ? "" : `, how many more bets the solver makes with it on average, for value or not, and on which cards. Solves every card, so it can take a minute`}. Call it before you say how many streets a hand is worth or which cards it wants. \`card\` gives one card alone.`,
+    inputSchema: { type: "object", properties: { card: { type: "string", description: "One next card, like Th. Leave it out for the whole plan." } } },
+    execute: async ({ card } = {}) => (await load()).restOfHand(d, card),
+  }, {
+    name: "change_one_thing",
+    description: `The solver's answer before and after one change to this spot, everything else the same. Call it for "what if". kicker: another side card; suit: the same ranks in other suits; size: another size of the bet faced${d.multi ? "" : "; seat: acting first instead of last or the other way round; stack: half or twice the money behind"}; player: one opponent against more, measured where both are solved.`,
+    inputSchema: { type: "object", properties: { change: { type: "string", enum: ["kicker", "suit", "size", ...(d.multi ? [] : ["seat", "stack"]), "player"] } }, required: ["change"] },
+    execute: async ({ change }) => (await load()).oneChange(d, change),
+  }].filter(Boolean);
+}
 function crowdTools(d, many) {
   const v = many.node;
   const nm = (q) => v.from.names[q];
@@ -764,6 +781,8 @@ export const toolSay = (name, input = {}) => ({
   my_results: "Looking at your practice results",
   work_out_hand: "Working out your hand",
   what_if: "Solving the changed hand",
+  rest_of_hand: "Solving the cards to come",
+  change_one_thing: "Changing one thing in the spot",
   preflop_lookup: "Looking up a preflop spot",
   equity: "Working out equity",
   create_drill: "Setting up a drill",

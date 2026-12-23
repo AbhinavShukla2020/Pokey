@@ -290,7 +290,7 @@ async function hand(a, ctx, env) {
 
 /* ---------- the next card ---------- */
 
-function cardGrid(dead, onPick) {
+export function cardGrid(dead, onPick) {
   const by = new Map();
   const el = h("div.tv-deck", { role: "group", "aria-label": "Next card" }, [3, 2, 1, 0].map((u) => Array.from({ length: 13 }, (_, i) => {
     const c = (12 - i) * 4 + u;

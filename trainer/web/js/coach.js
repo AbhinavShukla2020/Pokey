@@ -21,7 +21,8 @@ import { remember, review, runFacts } from "./coach-notes.js";
 import { suggestions } from "./tutor-facts.js";
 import { SHORT, opening } from "./tutor-lead.js";
 import { understood } from "./tutor-understood.js";
-import { CHOICES } from "./tutor-more.js";
+import { CHOICES, PLAN, isOwn, ownAsks } from "./tutor-more.js";
+import { planStrip } from "./tutor-ahead-card.js";
 import { Chat, bubble, chatFor, liveView, open, remember as hold } from "./tutor.js";
 import { icon } from "./app.js";
 
@@ -126,7 +127,7 @@ function talk(chat, { first, key, wants, chips, onOpen }) {
       !off && !chat.live && !coming && (!talked() || (e && e.retry)) && h("button.btn.small", { type: "button", onclick: () => begin(true) }, e ? "Try now" : "Explain more"));
     if (off) pace.told = true;
     const fresh = (l) => l.filter((q) => !chat.turns.some((t) => t.text === q));
-    const both = chat.ctx.decision ? fresh([CHOICES]) : []; // needs no Claude
+    const both = chat.ctx.decision ? [...fresh([CHOICES]), ...ownAsks(chat.ctx.decision, chat).filter((t) => t !== PLAN)].slice(0, 2) : []; // needs no Claude
     const list = chat.live ? [] : off || !talked() ? both : [...fresh(next().length ? next() : chips()).slice(0, 3 - both.length), ...both];
     fill(row, list.map((q) => h("button.chip-btn", { type: "button", onclick: () => ask(q) }, q)));
     row.hidden = !list.length;
@@ -154,8 +155,8 @@ function talk(chat, { first, key, wants, chips, onOpen }) {
   }
   function ask(q) {
     const t = q.trim();
-    if (!t || chat.live || (off && t !== CHOICES)) return;
-    if (t === CHOICES) return (chat.quiet ||= !chat.turns.length), void chat.send(t); // the app answers this one itself, and Claude may still speak up
+    if (!t || chat.live || (off && !isOwn(t))) return;
+    if (isOwn(t)) return (chat.quiet ||= !chat.turns.length), void chat.send(t); // the app answers this one itself, and Claude may still speak up
     clearTimeout(timer);
     coming = false;
     chat.error = null;
@@ -219,6 +220,7 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
   let part = null;
   let gone = false;
   let asked = null;
+  const plan = planStrip(d); // the rest of the hand, after a flop or a turn
 
   const say = () => {
     const w = why(d, chosen);
@@ -245,7 +247,7 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
       key: asked ? null : spotKey(ctx), wants, onOpen, chips: () => suggestions(ctx).filter((q) => !/drill/i.test(q)),
       first: () => opening(ctx, asked),
     });
-    fill(body, asked && h("p.co-react", asked.ok ? h("b.ok", "Yes. ") : h("b.warn", "Not quite. "), unit().text(asked.after)), reasons, onMatch && understood(ctx, { onMatch, chat }), part.el);
+    fill(body, asked && h("p.co-react", asked.ok ? h("b.ok", "Yes. ") : h("b.warn", "Not quite. "), unit().text(asked.after)), reasons, plan?.el, onMatch && understood(ctx, { onMatch, chat }), part.el);
   }
   rangeEquity(d, () => !gone).then(() => !gone && part && say());
   flips(d).then((t) => t && (flip.textContent = unit().text(t))).catch(() => {});
@@ -256,7 +258,7 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
       h("div.co-options", q.options.map((o, k) => h("button.btn", { type: "button", onclick: () => ((asked = { q: q.q, said: o, right: q.options[q.right], ok: k === q.right, after: q.after }), tell()) }, o))),
       h("button.btn.small.quiet", { type: "button", onclick: () => tell() }, "Just tell me")));
   } else tell();
-  return { el: box, stop: () => ((gone = true), part?.stop()) };
+  return { el: box, stop: () => ((gone = true), plan?.stop(), part?.stop()) };
 }
 
 /* ---------- after a run ---------- */
