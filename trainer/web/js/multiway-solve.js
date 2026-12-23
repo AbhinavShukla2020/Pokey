@@ -15,7 +15,7 @@
 // The two lanes are workers of their own: "front" for what somebody is waiting for, "back" for what may be wanted later.
 import { solving, start } from "./engine.js";
 import { name, parse } from "./cards.js";
-import { resting, spent } from "./spare.js";
+import { handheld, resting, spent } from "./spare.js";
 
 export const SLICE = 400; // ms between looks at whether to stop
 const lanes = {};
@@ -236,8 +236,8 @@ export function goOn(pot, k, { signal, lane: id = "front", onProgress, onBetter 
       if (!(times > (pot.streets[k].times || 1) + 0.3)) break; // too little to be worth pricing
       if (resting() || others(l)) await turn();
       me.pricing = true;
-      // Whoever comes now does not wait for this, nor does this go on beside them.
-      const watch = setInterval(() => others(l) && me.stop(), 100);
+      // Whoever comes now does not wait for this, nor does this go on beside them, or on a phone that was put down.
+      const watch = setInterval(() => (others(l) || (handheld() && resting())) && me.stop(), 100);
       const t = performance.now();
       let r;
       try {

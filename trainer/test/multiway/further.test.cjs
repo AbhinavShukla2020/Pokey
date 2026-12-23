@@ -14,10 +14,11 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: phone, isMobile: phone });
     const p = await ctx.newPage();
     p.setDefaultTimeout(400000);
-    // A phone on its battery, as Chromium on Android would say it.
+    // The battery as Chromium on Android would show it: plugged in at first, taken off later.
     // `hasten` lets the page's clock run ten times as fast from then on, so that nobody has to wait for half a minute to pass.
     await p.addInitScript(() => {
-      navigator.getBattery = async () => ({ charging: false });
+      window.plugged = true;
+      navigator.getBattery = async () => ({ get charging() { return window.plugged; } });
       const real = performance.now.bind(performance);
       let from = Infinity;
       performance.now = () => real() + 9 * Math.max(0, real() - from);
@@ -50,7 +51,13 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.waitForSelector(".mw .tile");
     await tap(p.locator(".mw .tile").nth(line.i));
     await tap('.mw-deal button:has-text("Random card")');
-    await p.waitForFunction(() => /goes on solving/.test(document.querySelector(".mw-exactly")?.innerText || ""));
+    // A busy computer may not settle it in the time Study allows, and then asks.
+    for (let i = 0; i < 6; i++) {
+      await p.waitForFunction(() => document.querySelector(".mw-rough") || /goes on solving/.test(document.querySelector(".mw-exactly")?.innerText || ""));
+      if (!(await p.locator(".mw-rough button").count())) break;
+      await tap(".mw-rough button");
+      await p.waitForSelector(".solving");
+    }
     const first = await said();
     ok(/Solved on this device/.test(first), at("the first answer is there, and the device goes on"));
     await look("going-on");
@@ -65,6 +72,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       const rest = await p.evaluate(() => import("/js/spare.js").then((m) => m.resting()));
       const [x] = [await pace(), await p.waitForTimeout(3000)];
       ok(rest && x === (await pace()), at(`a phone nobody touches rests (${x} times the work)`));
+      await p.evaluate(() => (window.plugged = false));
       await tap(".mw-exactly");
     }
     const t = Date.now();

@@ -146,20 +146,22 @@ async function view(el, opt, ctx, x, ix) {
     if (further?.k === k && !cards) return;
     further?.stop.abort();
     further = null;
-    pace.hidden = true;
+    const done = () => {
+      pace.textContent = "Your device went on solving, and what you see is the better result.";
+      pace.hidden = !(pot.streets[k].times > 1);
+    };
+    done();
     if (cards || (work && !work.signal.aborted) || !canGoOn(pot, k)) return;
     const me = (further = { k, stop: new AbortController() });
     pace.hidden = false;
     const tell = (x) => (pace.textContent = `Your device goes on solving this turn while you look at it: ${Math.max(1, x).toFixed(1)} of ${FURTHER} times the work of the first answer.`);
     tell(1);
-    let better = false;
     goOn(pot, k, {
       signal: me.stop.signal,
       onProgress: (x) => me === further && tell(x),
       onBetter: () => {
         const to = me === further && el.isConnected && !cards && pot.node(k, v.path);
         if (!to) return;
-        better = true;
         const show = () => {
           if (me.k !== v.k || cards || !el.isConnected) return;
           v = pot.node(v.k, v.path) || v;
@@ -175,8 +177,7 @@ async function view(el, opt, ctx, x, ix) {
     }).catch(() => {}).then(() => {
       if (further !== me) return;
       further = null;
-      pace.textContent = "Your device went on solving, and what you see is the better result.";
-      pace.hidden = !better;
+      done();
     });
   }
 
