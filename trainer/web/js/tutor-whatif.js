@@ -15,6 +15,7 @@ import { isNode, roughness, treeOf } from "./tutor-facts.js";
 import { replies, roughOf } from "./tutor-crowd.js";
 import { checkedTo, multiIndex, openPot } from "./multiway-lib.js";
 import { tooClose } from "./tutor-choices.js";
+import { between } from "./flop-pool.js";
 import { Gone } from "./tutor-spot.js";
 
 const no = (t) => { throw new Gone(t); };
@@ -44,7 +45,7 @@ export async function offers(d) {
   if (suited(d).length) out.push("suit");
   if (d.toCall > 0 && (await sizes(d).catch(() => [])).length) out.push("size");
   if (!d.multi && (await streetOf(d).catch(() => null))) out.push("seat", "stack");
-  if (await partner(d)) out.push("player");
+  if (await crowdOf(d).catch(() => null)) out.push("player");
   return out.map((id) => ({ id, label: id === "player" && d.multi ? "One opponent only" : id === "kicker" && !paired(d) ? "Another side card" : NAMES[id] }));
 }
 const paired = (d) => d.hero.cards.some((c) => d.board.some((x) => rank(x) === rank(c)));
@@ -124,6 +125,20 @@ async function partner(d) {
   }
   const [id, steps] = String(d.key || "").split("|");
   return d.street === 1 && !steps?.includes("~") ? ix.find((x) => x.solo && x.solo === (d.flop || id))?.id || null : null;
+}
+
+/** Two cards of the player in the suits a stored pot was solved in: practice deals the same flop in other suits. Null when it is another flop. */
+export function cardsIn(pot, d) {
+  const p = between(d.board.slice(0, 3), pot.cards);
+  return p && d.hero.cards.map((c) => (c & ~3) | p[c & 3]);
+}
+/** This hand with another number of players, checked to, or null. Its cards and its board are in the suits of that pot. */
+async function crowdOf(d) {
+  if (d.toCall > 0) return null; // only the first bet can be compared
+  const id = await partner(d);
+  const pot = id && (await openPot(id));
+  const cards = pot && cardsIn(pot, d);
+  return cards && crowdAt(d, checkedTo(pot, d.seats[d.hero.seat].name), cards);
 }
 
 /** A decision like `d` at another place of a solution with two players. */
@@ -257,18 +272,14 @@ export async function change(d, id, { onProgress } = {}) {
     words = `Same cards, same ranges, same pot. Now there is ${times < 1 ? "half" : "twice"} as much money behind.`;
     same = false;
   } else if (id === "player") {
-    const p = (await partner(d)) || no("This flop has not been solved with another number of players.");
-    const pot = await openPot(p);
-    const name = d.seats[d.hero.seat].name;
-    if (d.toCall > 0 || (d.multi ? d.multi.node.path : d.steps || []).some((i, k) => isAggro((d.multi ? d.multi.node.from.node(d.multi.node.k, d.multi.node.path.slice(0, k)) : d.tree.cache.get((d.steps || []).slice(0, k).join(".")) || d.view).acts[i] || {}))) no("With another number of players only the first bet can be compared.");
-    after = crowdAt(d, checkedTo(pot, name), own) || no("The solver does not get there with this hand after this change.");
+    after = (await crowdOf(d)) || no("This hand has not been solved with another number of players.");
     const n = [d.multi ? d.multi.node.live.length - 1 : 1, after.multi.node.live.length - 1];
     names = n.map((x) => (x === 1 ? "One opponent" : `${["", "", "Two", "Three", "Four"][x]} opponents`));
     words = `Same cards, same flop, same seat, with ${n[1] === 1 ? "one opponent" : `${names[1].toLowerCase()}`} instead of ${names[0].toLowerCase()}. The pot is ${bb(after.pot)} bb instead of ${bb(d.pot)}.`;
     same = false;
   } else no("That cannot be changed here.");
   if (!after) no("The solver does not get there with this hand after this change.");
-  const sides = [d, after].map((x, i) => ({ name: names[i], cards: x.hero.cards, board: x.board, acts: x.acts, freq: x.freq, ev: x.ev, pot: x.pot, d: x }));
+  const sides = [d, after].map((x, i) => ({ name: names[i], cards: id === "player" ? own : x.hero.cards, board: id === "player" ? d.board : x.board, acts: x.acts, freq: x.freq, ev: x.ev, pot: x.pot, d: x }));
   const rows = await Promise.all(sides.map((s) => measure(s.d)));
   sides.forEach((s, i) => (s.rows = rows[i]));
   let why = "";

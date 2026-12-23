@@ -7,6 +7,7 @@
 //   versusFacts(d) -> the same in lines for Claude
 import { pct, sum } from "./util.js";
 import { COMBOS, prettyAll, rank, read, suit } from "./cards.js";
+import { between } from "./flop-pool.js";
 import { STREETS, isAggro } from "./model.js";
 import { and, betShare, byKind, checkedTo, exactness, foldShare, follow, kindOf, multiIndex, openPot } from "./multiway-lib.js";
 
@@ -74,7 +75,7 @@ async function pair(d) {
   }
   // The raiser, checked to: on the same flop if there is such a pair, otherwise on the first there is.
   const board = d?.multi ? d.multi.node.from.board : (d?.board || []).slice(0, 3);
-  const same = (x) => prettyAll(x.board ? cardsOf(x.board) : []) === prettyAll(Array.isArray(board) ? board : cardsOf(board));
+  const same = (x) => !!x.board && between(cardsOf(x.board), Array.isArray(board) ? board : cardsOf(board)) !== null;
   const l = ix.filter(has);
   const x = l.find(same) || l[0];
   if (!x) return null;

@@ -422,6 +422,28 @@ test("one opponent against more: shares counted again from the two stored pots, 
   }
 });
 
+test("a flop dealt in other suits finds the same hand in the stored pot", async () => {
+  const orders = [0, 1, 2, 3].flatMap((a) => [0, 1, 2, 3].flatMap((b) => [0, 1, 2, 3].map((c) => [a, b, c, 6 - a - b - c]))).filter((l) => new Set(l).size === 4);
+  assert.equal(orders.length, 24);
+  const turn = (l, o) => l.map((c) => (c & ~3) | o[c & 3]);
+  // What a hand is on a board, whatever its suits are called: ranks, what it has made, its draws, how many of each suit it shares.
+  const is = (h, b) => { const r = C.read(h, b); return JSON.stringify([h.map(C.rank), r.cat, r.draws.map((x) => x.k), h.map((c) => b.filter((x) => C.suit(x) === C.suit(c)).map(C.rank)), C.suit(h[0]) === C.suit(h[1])]); };
+  let n = 0;
+  for (const x of (await M.multiIndex()).filter((y) => y.solo)) {
+    const pot = await M.openPot(x.id);
+    const v = pot.node(0);
+    for (const o of orders) for (const h of [...v.hands.keys()].filter((c) => v.reach[v.p][c] > 0.01).slice(0, 400).filter((_, i) => i % 7 === 0)) {
+      const own = [...C.COMBOS[h]];
+      const mine = W.cardsIn(pot, { board: turn(pot.cards, o), hero: { cards: turn(own, o) } });
+      assert.ok(!mine.some((c) => pot.cards.includes(c)));
+      assert.equal(is(mine, pot.cards), is(own, pot.cards));
+      n++;
+    }
+    assert.equal(W.cardsIn(pot, { board: C.parse("2c2d2h"), hero: { cards: C.parse("AsKs") } }), null, "another flop");
+  }
+  assert.ok(n > 1000, String(n));
+});
+
 test("with more players the plan gives no number of bets, and one change is never called an answer where nothing is graded", async () => {
   for (const d of await crowd()) {
     const a = A.aheadOf(d);
