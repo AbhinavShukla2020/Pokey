@@ -161,6 +161,7 @@ const shots = process.argv[2];
   await test("progress: with few hands it says so", async () => {
     const p = await open("progress", { hands: 12 });
     await p.waitForSelector(".pg-lead");
+    await p.waitForSelector(".pg-leak h2"); // the focus card says "Looking at your results" until the plan is in
     assert.match(await p.locator(".screen").innerText(), /too few to show a habit/i);
     assert.equal(await p.locator(".chart .line").count(), 0);
     await p.end();
