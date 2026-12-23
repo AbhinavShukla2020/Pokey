@@ -162,6 +162,8 @@ export function play(view, test) {
 const typeTable = (r) => Object.fromEntries([...r.by].sort((a, b) => b[1].w - a[1].w).slice(0, 10).map(([c, b]) => [c, { share: share(b.w / r.tot), plays: b.mix.map((x) => share(x / b.w)).join(" / ") }]));
 
 /** How far the numbers of a decision can be trusted, in one line: what is solved, how closely, and what is an estimate. */
+/** Did somebody just call the big blind before the first raise? */
+const limpedFirst = (line) => !!line && line.slice(0, Math.max(0, line.findIndex((t) => /^[Rra]/.test(String(t))))).includes("c");
 const RAISES = (line) => line.filter((t) => /^[Rra]/.test(String(t))).length;
 /**
  * Why an answer is rougher than one after a plain raise and call, in words, or "". The reasons are those trust.js lists with
@@ -176,6 +178,7 @@ export function roughness(d) {
   const ups = line ? RAISES(line) : /4-bet pot/.test(title) ? 3 : /3-bet pot/.test(title) ? 2 : /limped pot/.test(title) ? 0 : 1;
   if (street) {
     if (ups >= 2) return "Rougher than usual: in 3-bet and 4-bet pots the ranges are less sure, because callers go on with too many hands in the charts.";
+    if (ups && limpedFirst(line)) return "Rougher than usual: somebody limped before the raise, and the charts hardly know such hands.";
     if (!ups) return "Rougher than usual: in limped pots the ranges are less sure, because the small blind limps far more in the charts than in other solvers.";
     return "";
   }

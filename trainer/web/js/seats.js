@@ -9,7 +9,7 @@
 //   openingChart(line, opt, to)  the chart a hand is judged by, in Practice, Play and your own hands alike; bigOpens() says at which
 //                       tables the one for big opens is in order: checked by trainer/jobs.sh fit, none until then
 //   preKey, readPreKey  the name of a spot before the flop: "pf|f f r2.5", with "|40" for stacks and "|100|8" for a bigger table
-import { preflop, preflopFor } from "./engine.js";
+import { preflop, preflopFor, untaught } from "./engine.js";
 import { SEATS, order, preKey, readPreKey } from "./model.js";
 import * as store from "./store.js";
 
@@ -167,7 +167,7 @@ const sum = (l) => l.reduce((a, b) => a + b, 0);
 /** A name for these answers, so that a measurement made on other charts is not taken for one of these. */
 export async function printOf(ask = preflop) {
   let h = 2166136261;
-  for (const { line, pf } of await blindAnswers(ask)) for (const c of `${line.join(" ")}|${pf.grid.map((q) => (q ? q.map((x) => Math.round(x * 100)).join() : "")).join(";")}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+  for (const { line, pf } of await blindAnswers(ask)) for (const c of `${line.join(" ")}|${pf.grid.map((q) => (q && !untaught(q) ? q.map((x) => Math.round(x * 100)).join() : "")).join(";")}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
   return h.toString(36);
 }
 let loose = true; // until measured: rather one warning too many
@@ -198,7 +198,7 @@ export async function openCharts(ask = preflop, stack = 100) {
 export async function openPrint(ask = preflop) {
   let h = 2166136261;
   for (const { n, usual, big } of await openCharts(ask)) for (const pf of [usual, big]) {
-    for (const c of `${n}|${pf.acts?.map((a) => a.t + (a.to ?? "")).join()}|${pf.grid?.map((q) => (q ? q.map((x) => Math.round(x * 100)).join() : "")).join(";")}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+    for (const c of `${n}|${pf.acts?.map((a) => a.t + (a.to ?? "")).join()}|${pf.grid?.map((q) => (q && !untaught(q) ? q.map((x) => Math.round(x * 100)).join() : "")).join(";")}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
   }
   return h.toString(36);
 }

@@ -11,6 +11,7 @@ const { judgePreflop } = await load("hhparse.js");
 const { trained } = await load("study-columns.js");
 const { spotName } = await load("study-kit.js");
 const T = await load("tutor-facts.js");
+const seats = await load("seats.js");
 
 const own = async (acts, hero, cards, n = 6) => {
   const hand = H.blank({ n, hero, cards: C.parse(cards), acts: acts.split(" ") });
@@ -54,4 +55,16 @@ test("the tutor is told that there is no answer, not that a hand is folded a thi
   const tool = T.toolsFor({ kind: "topic" }).find((t) => /preflop/.test(t.name));
   const r = await tool.execute({ line: "c f f f f r4", hand: "AA" });
   assert.doesNotMatch(JSON.stringify(r), /33%/);
+});
+test("after the flop too: a raised pot that began with a limp is called rougher, a plain one is not", async () => {
+  assert.match(T.roughness({ key: "hand|9", street: 1, entry: { line: ["c", "f", "f", "r4", "f", "f", "c"] } }), /limped before the raise/);
+  assert.equal(T.roughness({ key: "hand|9", street: 1, entry: { line: ["f", "f", "f", "r2.5", "f", "c"] } }), "");
+  assert.match(T.roughness({ key: "hand|9", street: 1, entry: { line: ["f", "f", "f", "f", "c", "x"] } }), /limped pots/);
+});
+test("a check made on the engine's own charts fits the ones the app reads", async () => {
+  const { rawEngine } = await import("./shim.mjs");
+  const raw = rawEngine();
+  const ask = async (line, o) => raw({ op: "preflop", line, ...o });
+  assert.equal(await seats.openPrint(), await seats.openPrint(ask));
+  assert.equal(await seats.printOf(), await seats.printOf(ask));
 });
