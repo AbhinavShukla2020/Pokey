@@ -93,7 +93,7 @@ export const LEAST = 12;
 export const takenOf = (id, sessions) => (sessions || []).filter((s) => s.mode === "retest" && s.focus === id && s.hands?.length >= LEAST).sort((a, b) => a.start - b.start).map((s) => ({ t: s.start, run: flatten([s]) })).filter((x) => x.run.length);
 
 /** The drills of a finding that practice deals from today: only those the solver is sure of, unless the player has all spots on (trust.js). */
-const dealt = (x) => x.drills.filter((id) => !onlySure() || KNOWN.has(id));
+const dealt = (x) => (onlySure() && x.rare ? [] : x.drills).filter((id) => !onlySure() || KNOWN.has(id));
 /** Is it time to re-test a weakness? {ready, met: chances since, need, days: until the earliest day}. held: practice deals no spots of this kind for now, so there is no re-test either. */
 export function dueFor(f, all, sessions, now) {
   const x = finding(f.id);

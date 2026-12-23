@@ -12,7 +12,7 @@ import * as store from "./store.js";
 import { setSetting, settings } from "./settings.js";
 import { unit } from "./setup.js";
 import { activity, analyse, flatten } from "./leaks.js";
-import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isSure, isWide, leadUp, offer, playOn, profile, rangeSpot, rangeSummary, replay, similar, stock, tuned, validateSpec, withAnswer } from "./drills.js";
+import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isSure, isWide, leadUp, offer, playOn, profile, rangeSpot, rangeSummary, replay, similar, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
 import { oneThing, plan as planDay } from "./daily.js";
 import { focus, nextUp } from "./next.js";
 import { questionOf, record } from "./range-questions.js";
@@ -64,7 +64,10 @@ function seg(opts, value, onPick, label) {
 /* ---------- missed spots ---------- */
 
 /** Missed spots. Those from pots the solver is not sure of are kept, but wait until it is or the player asks for all. */
-const cards = () => store.all("cards").filter((c) => c.attempt?.k && (!onlySure() || isSure(c.attempt)));
+const saved = () => store.all("cards").filter((c) => c.attempt?.k);
+const cards = () => saved().filter((c) => !onlySure() || isSure(c.attempt));
+/** Why there is nothing to review: no misses at all, or only some that wait. */
+const noReview = () => ((n) => (n ? `${n === 1 ? "One missed spot waits" : `${n} missed spots wait`}: our answers there are rougher. Choose All under Spots to review ${n === 1 ? "it" : "them"}.` : ""))(saved().length);
 /** Missed ideas whose time has come, the most useful first (review-cards.js). `found`: what analyse() said, if it is at hand. */
 const dueCards = (found) => inOrder(cards().filter((c) => (c.due || 0) <= Date.now()), Date.now(), found);
 /** Keep a missed idea for later, or move a known one along. */
@@ -229,9 +232,10 @@ function dailyFeed(todo) {
     return d ? stock(d, { signal, wide: false }, 1) : false;
   });
 }
-/** A re-test (retest.js): spots of one kind that tell the most, from its drills in turn. One that cannot be dealt is left out. */
-function retestFeed(id) {
-  const { drills, order, wants } = layout(id);
+/** A re-test (retest.js): spots of one kind that tell the most, from its drills in turn. One that cannot be dealt is left out. `done`: how many were answered before the app was closed. */
+function retestFeed(id, done = 0) {
+  const { drills, order: all, wants } = layout(id);
+  const order = all.slice(done);
   const from = drills.map((x) => drill(x)).filter((d) => d && d.available !== false);
   let i = 0;
   let misses = 0;
@@ -248,6 +252,8 @@ function retestFeed(id) {
     return null;
   });
 }
+/** A re-test that was cut short a moment ago, by a phone that ended the app or by a slip: it goes on where it was. */
+const cutShort = ({ id, at }) => store.all("sessions").filter((s) => s.mode === "retest" && s.focus === id && s.since === at && s.hands?.length && s.hands.length < SPOTS && Date.now() - s.hands.at(-1).t < 30 * 60000).sort((a, b) => b.start - a.start)[0];
 const canPost = () => DRILLS.some((x) => x.street);
 const pickOf = (l) => l[Math.floor(Math.random() * l.length)];
 /** A question about whole ranges. Not every spot has a good one, so a few are looked at. */
@@ -586,7 +592,7 @@ const sizesSeg = (after) => seg([[true, "Action only"], [false, "Exact sizes"]],
 /** Today's plan, made once a day: {kind, day, size, todo, done, right, why, work?, past}. */
 function today() {
   const was = store.get("meta", "daily");
-  if (was?.day === day() && Array.isArray(was.todo)) return onlySure() && was.why ? { ...was, why: was.why.filter((w) => SURE.has(w.id)) } : was;
+  if (was?.day === day() && Array.isArray(was.todo)) return was;
   const sessions = store.all("sessions");
   const found = analyse(sessions);
   const due = dueCards(found).filter((c) => !isWide(c.attempt));
@@ -631,9 +637,11 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about }) {
   const test = mode === "retest"; // nothing but its own spots: no hints, no look-alikes, no later streets
   const run = new Run(mode === "hand" ? "full-hand" : mode === "drill" ? chosen.id : mode, mode, about);
   const length = test ? SPOTS : mode === "daily" ? todo.length : mode === "review" || mode === "hand" ? 0 : settings().setLength || 0;
-  const feed = { hand: () => null, endless: mixFeed, review: reviewFeed, ranges: rangeFeed, daily: () => dailyFeed(todo), drill: () => drillFeed(chosen), retest: () => retestFeed(about.id) }[mode]();
+  const broken = test && cutShort(about);
+  if (broken) Object.assign(run, { id: broken.id, start: broken.start, hands: [...broken.hands] });
+  const feed = { hand: () => null, endless: mixFeed, review: reviewFeed, ranges: rangeFeed, daily: () => dailyFeed(todo), drill: () => drillFeed(chosen), retest: () => retestFeed(about.id, run.hands.length) }[mode]();
   const earlier = mode === "daily" ? today().done : 0; // done before the session was left and opened again
-  let count = 0; // spots so far; the later streets of a hand played on belong to the spot it began with
+  let count = run.hands.length; // spots so far; the later streets of a hand played on belong to the spot it began with
   const before = store.all("sessions");
   const doneToday = activity(before, day).today;
   const known = new Map(); // earlier answers by drill
@@ -646,6 +654,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about }) {
   let auto = null;
   let ticket = 0;
   let playing = null; // while a hand is played out: ends that without going on
+  let upcoming = null; // and the decision it leads to
   let skip = null; // and goes straight to the decision
   let shown = []; // the history of the last decision shown, so that a hand played on is told only from there
 
@@ -681,9 +690,9 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about }) {
     const o = settings();
     const row = (t, c) => h("div.pr-set", h("span", t), c);
     const flag = (k, t) => row(t, seg([[false, "Off"], [true, "On"]], !!o[k], (v) => setSetting(k, v), t));
-    fill(menu, h("div.pr-sheet", h("div.pr-sheet-top", h("h2", "Practice settings"), btn(".quiet", "Done", (ev) => toggleMenu(ev.detail === 0))), mode === "endless" && row("Spots", streetsSeg(changeStreets)), row("Answer with", sizesSeg(() => now && !now.e && !now.q && now.pick === undefined && paintActs(now.d))), row("Play the hand on", seg([[false, "Off"], [true, "On"]], playsOn(), (v) => setSetting("playOn", v), "Play the hand on after a flop decision")), row("Play out the hand first", seg([[false, "Off"], ["fast", "Fast"], [true, "Normal"]], settings().playOut ?? true, (v) => (setSetting("playOut", v), !v && skip?.()), "Play out the hand first, after the flop")), flag("autoNext", "Next hand by itself"), flag("askConfidence", "Ask how sure you are"), flag("showEv", "Show values (EV)"), flag("socratic", "Question first"),
+    fill(menu, h("div.pr-sheet", h("div.pr-sheet-top", h("h2", "Practice settings"), btn(".quiet", "Done", (ev) => toggleMenu(ev.detail === 0))), mode === "endless" && row("Spots", streetsSeg(changeStreets)), row("Answer with", sizesSeg(() => (upcoming || (now && !now.e && !now.q && now.pick === undefined)) && paintActs(upcoming || now.d))), row("Play the hand on", seg([[false, "Off"], [true, "On"]], playsOn(), (v) => setSetting("playOn", v), "Play the hand on after a flop decision")), row("Play out the hand first", seg([[false, "Off"], ["fast", "Fast"], [true, "Normal"]], settings().playOut ?? true, (v) => (setSetting("playOut", v), !v && skip?.()), "Play out the hand first, after the flop")), flag("autoNext", "Next hand by itself"), flag("askConfidence", "Ask how sure you are"), flag("showEv", "Show values (EV)"), flag("socratic", "Question first"),
       row("Tutor speaks up", seg([["all", "Always"], ["mistakes", "Mistakes"], ["ask", "When asked"]], o.coach, (v) => setSetting("coach", v), "When the tutor speaks up")),
-      bigNow() && row("Players before the flop", seg([[6, "6"], [7, "7"], [8, "8"]], wantedSeats(), (n) => (pickSeats(n), feed?.redeal()), "Players before the flop")),
+      bigNow() && (!onlySure() || (mode === "drill" && !SURE.has(chosen.id))) && row("Players before the flop", seg([[6, "6"], [7, "7"], [8, "8"]], wantedSeats(), (n) => (pickSeats(n), feed?.redeal()), "Players before the flop")),
       row("Time to decide", seg([[0, "None"], [10, "10 s"], [20, "20 s"], [30, "30 s"]], o.timer || 0, (v) => setSetting("timer", v), "Time to decide"))));
   };
 
@@ -692,7 +701,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about }) {
     feed.mix.turn();
     feed.refit();
     paintBar();
-    if (now && !now.e && !hand && !fits(now.d.street)) next();
+    const d = upcoming || (now && !now.e && now.d);
+    if (d && !hand && !fits(d.street)) next();
   }
   const toBoth = () => btn("", "Switch to Both", () => {
     setSetting("endless", "both");
@@ -731,9 +741,12 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about }) {
     const text = /fetch|import|network/i.test(say) ? "Check your connection and try again. Your answers so far are safe." : /^[A-Z]/.test(say) && !/Error/.test(say) ? say : "The solver could not make this one. Try again.";
     fill(stage, h("div.load", { role: "alert" }, h("h2", "No spot this time"), h("p", text)));
     fill(fb);
-    fill(dock, btn(".main", feed && hand ? "Next spot" : "Try again", () => (feed ? next() : newHand())), mode === "endless" && choice() === "post" && toBoth(), btn("", "Choose another drill", finish));
+    fill(dock, btn(".main", feed && hand ? "Next spot" : "Try again", () => (feed ? next() : newHand())), mode === "endless" && choice() === "post" && toBoth(), partly() && btn("", "Deal all of it", dealAll), btn("", "Choose another drill", finish));
   };
 
+  /** A custom drill of which only the reliable part is dealt (trust.js), and the way to the rest. */
+  const partly = () => !!chosen?.sure && !chosen.everything && chosen.sure === "some" && sureSays(chosen.sure);
+  const dealAll = () => (gone = true, start(el, { mode, d: customDrill(chosen.spec, chosen.id.slice(7), { everything: true }), title, exit }));
   const inHand = (d) => !!hand && hand.state?.decision === d;
   function ask(d) {
     if (gone) return;
@@ -756,6 +769,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about }) {
    */
   function playOutHand(d, steps) {
     now = null;
+    upcoming = d;
     root.classList.add("playing");
     const say = h("p", { role: "status" });
     const stays = pace(steps, settings().playOut === "fast");
@@ -780,7 +794,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about }) {
       stage.onclick = null;
       if (how) tell(Infinity);
       root.classList.remove("playing");
-      playing = skip = null;
+      playing = skip = upcoming = null;
     };
     const table = (s, k) => {
       const el = pokerTable(s, { deal: !k && !s.board.length });
@@ -903,6 +917,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about }) {
       h("dl.bignums.pr-figs", figures.map(([t, v]) => h("div", h("dt", t), h("dd", v)))),
       d.lead && h("p.soft", d.lead === true ? "The next flop is still being solved. Meanwhile, a decision that leads to one." : ""),
       d.again && h("p.soft", "You missed this idea before. Same thinking, new cards."),
+      partly() && h("p.soft.pr-part", partly(), " ", h("button.btn.small.quiet", { type: "button", onclick: dealAll }, "Deal all of it")),
       h("section.pr-how", h("h3", "How you got here"), way(d)),
       !test && clue,
       h("div.pr-run.pr-wide", skill === null ? ring(null, "") : ring(skill / 100, String(skill), { cls: skillTone(skill, mark.length), label: `Score ${skill} out of 100` }),
@@ -1106,7 +1121,11 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about }) {
     ticket++;
     feed?.stop();
     hand?.stop();
-    if (!count) return exit();
+    if (!count || !(run.all.length + run.asked.length)) {
+      exit();
+      if (test && !count && feed.done) toast("No spots of this kind could be dealt just now. The re-test stays on offer.");
+      return;
+    }
     over = true;
     now = null;
     root.className = "pr split over";
@@ -1122,8 +1141,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about }) {
       fill(dock, btn(".main", "Go again", () => (gone = true, start(el, { mode, d: chosen, title, exit }))), btn("", "All drills", exit));
       return;
     }
-    // Today's session may have been played in parts: its summary covers all of them.
-    const parts = mode === "daily" ? store.all("sessions").filter((x) => x.mode === "daily" && day(x.start) === date) : [];
+    // Today's session may have been played in parts, and a re-test cut short: the summary covers all of them.
+    const parts = test ? [store.get("sessions", run.id)].filter(Boolean) : mode === "daily" ? store.all("sessions").filter((x) => x.mode === "daily" && day(x.start) === date) : [];
     const part = flatten(parts);
     const said = parts.flatMap((x) => x.asks || []);
     const one = part.length > 0 && oneThing(part, DRILLS);
@@ -1203,7 +1222,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about }) {
   mode === "hand" ? newHand() : next();
   return {
     /** What show() needs to go on with this later. A hand from the tutor or the history has no such name. */
-    place: () => (over || chosen?.own ? null : mode === "drill" ? { drill: chosen.id } : { mode }),
+    place: () => (over || chosen?.own ? null : mode === "drill" ? { drill: chosen.id, ...(chosen.everything && { everything: true }) } : { mode, ...(test && { focus: about.id }) }),
     stop() {
       gone = true;
       ticket++;
@@ -1244,6 +1263,17 @@ function start(el, o) {
   current = trainer(el, o);
 }
 
+/** Start a drill. A custom one with nothing the solver is sure of says so first, and is dealt when the player still wants it. */
+function startDrill(el, d, exit) {
+  const begin = (x) => start(el, { mode: "drill", d: x, title: x.name, exit });
+  if (d.sure !== "none" || d.everything || !sureSays(d.sure)) return begin(d);
+  warming?.abort();
+  current?.stop();
+  current = null;
+  fill(el, h("div.load.pr-rougher", h("h2", d.name), h("p", sureSays(d.sure)), h("p.soft", "Practice is set to Most reliable, so it leaves them out by itself. You can still play them: take close answers loosely."),
+    h("div.wrap", btn(".main", "Deal them anyway", () => begin(customDrill(d.spec, d.id.slice(7), { everything: true }))), btn("", "Back to practice", exit))));
+}
+
 /** Everything else there is to practise, by what the player wants to learn. Kept while this visit lasts. */
 const more = { open: false, goal: null, q: "" };
 const ONLY = (...ids) => (d) => ids.includes(d.id);
@@ -1258,7 +1288,7 @@ const GOALS = [
 function picker(el) {
   const home = () => pg.close();
   const begin = (o) => (pg.open("run"), start(el, { ...o, exit: home }));
-  const play = (d) => (d.available === false ? toast(d.error || "This drill is not available yet.") : begin({ mode: "drill", d, title: d.name }));
+  const play = (d) => (d.available === false ? toast(d.error || "This drill is not available yet.") : (pg.open("run"), startDrill(el, d, home)));
   const sessions = store.all("sessions");
   const all = flatten(sessions);
   const found = analyse(sessions);
@@ -1274,7 +1304,7 @@ function picker(el) {
   const row = (d, extra) => {
     const l = by.get(d.id) || [];
     const s = l.length ? mastery(l.map((a) => a.score)) : null;
-    return line(d.name, d.error || d.blurb, s !== null && h("span.pr-score.num", ring(s / 100, String(s), { cls: skillTone(s, l.length), label: `Score ${s} out of 100` }), h("small", plural(l.length, "spot"))), () => play(d), extra);
+    return line(d.name, d.error || [d.blurb, sureSays(d.sure || "all")].filter(Boolean).join(" "), s !== null && h("span.pr-score.num", ring(s / 100, String(s), { cls: skillTone(s, l.length), label: `Score ${s} out of 100` }), h("small", plural(l.length, "spot"))), () => play(d), extra);
   };
   const ways = () => [
     flops().length > 0 && ["Play a full hand", "From before the flop to the river, one opponent", () => begin({ mode: "hand", title: "Full hand" }), "whole hand streets"],
@@ -1343,8 +1373,8 @@ function picker(el) {
     h("div.pr-start",
       // When the day is done the panel above leads on to more, so Endless is only a quiet way in.
       h("div.pr-endless", h("button.pr-big", { type: "button", onclick: () => begin({ mode: "endless", title: "Endless" }) }, h("span.pr-art", { "aria-hidden": "true" }, tableTop(), h("span.cards.mine", card(51), card(46))), h("b", "Endless"), endlessWords), streetsSeg(sayEndless)),
-      h("button.pr-again", { type: "button", onclick: () => (kept ? begin({ mode: "review", title: "Review" }) : toast("Nothing to review yet. Missed spots collect here.")) }, icon("review"),
-        h("b", "Review mistakes"), h("span", !kept ? "Nothing yet. Spots you miss come back here." : due ? `${plural(due, "missed idea")} due again.` : "None due today. You can still look at the last ones."))),
+      h("button.pr-again", { type: "button", onclick: () => (kept ? begin({ mode: "review", title: "Review" }) : toast(noReview() || "Nothing to review yet. Missed spots collect here.")) }, icon("review"),
+        h("b", "Review mistakes"), h("span", !kept ? noReview() || "Nothing yet. Spots you miss come back here." : due ? `${plural(due, "missed idea")} due again.` : "None due today. You can still look at the last ones."))),
     sureRow(el), !onlySure() && seatsRow(), toggle, panel);
   bigReady().then((ok) => ok && more.open && panel.isConnected && drawMore());
   warm(plan.todo);
@@ -1369,11 +1399,14 @@ function dailyPanel(t, begin, home) {
     return h("section.panel.pr-day", mark, h("div", h("h2", "Today's session is done"), h("p", `${t.right} of ${t.done - unsure(t)} right. `, t.work ? h("span", h("b", nameOf(t.work.drill)), ": ", t.work.text) : "Nothing stood out."),
       t.work && drill(t.work.drill) ? btn(".small", "Drill that", () => (home(), go("practice", { drill: t.work.drill }))) : null), on);
   }
-  const what = [`${left} spots`, t.repeats && !t.done ? `${plural(t.repeats, "idea")} you missed before` : null].filter(Boolean).join(", ");
+  // A plan made with all spots may name some that are not dealt now (trust.js); others take their place.
+  const why = (t.why || []).filter((w) => !onlySure() || SURE.has(w.id));
+  const back = t.todo.filter((x) => x.t === "card" && (!onlySure() || isSure(store.get("cards", x.card)?.attempt))).length;
+  const what = [`${left} spots`, back && !t.done ? `${plural(back, "idea")} you missed before` : null].filter(Boolean).join(", ");
   return h("section.panel.pr-day", mark, h("div", h("h2", t.done ? "Carry on with today's session" : "Today's session"), h("p.soft", `${what}, about ${Math.max(2, Math.round(left * 0.6))} minutes.`),
-    t.why?.length && t.why.every((w) => w.fresh) ? h("p.pr-whys", "Common spots to begin with. From tomorrow it follows your results.")
-      : h("ul.pr-whys", (t.why || []).slice(0, 1).map((w) => h("li", h("b", nameOf(w.id)), " ", h("span.soft", w.text))),
-        t.why?.length > 1 && h("li", h("span.soft", "Also "), t.why.slice(1).map((w, i, l) => [i > 0 && (i === l.length - 1 ? " and " : ", "), lower(nameOf(w.id))])))), btn(".main", t.done ? "Carry on" : "Start", begin));
+    why.length && why.every((w) => w.fresh) ? h("p.pr-whys", "Common spots to begin with. From tomorrow it follows your results.")
+      : why.length > 0 && h("ul.pr-whys", h("li", h("b", nameOf(why[0].id)), " ", h("span.soft", why[0].text)),
+        why.length > 1 && h("li", h("span.soft", "Also "), why.slice(1).map((w, i, l) => [i > 0 && (i === l.length - 1 ? " and " : ", "), lower(nameOf(w.id))])))), btn(".main", t.done ? "Carry on" : "Start", begin));
 }
 
 /** Delete in two taps, since there is no way back. */
@@ -1428,7 +1461,8 @@ function builder(onDone, onCancel) {
     err.textContent = v.ok ? "" : v.error;
     const blind = (l) => !l?.length || l.some((x) => x === "SB" || x === "BB");
     const big = s.street === "preflop" ? s.spots?.includes("vs_3bet") && blind(s.villain) : s.pot?.includes("3bet") && (blind(s.hero) || blind(s.villain));
-    loose.textContent = big && looseNow() ? "3-bets from the blinds are included. Our solver still calls those with too many hands, so take their numbers loosely. The daily session leaves them out." : "";
+    const sure = v.ok ? sureSays(sureOf(v.spec)) : "";
+    loose.textContent = sure ? `${sure} ${/^Only/.test(sure) ? "You can deal the rest too once it starts." : "You can still play them."}` : big && looseNow() ? "3-bets from the blinds are included. Our solver still calls those with too many hands, so take their numbers loosely. The daily session leaves them out." : "";
     return v;
   };
   const input = (label, key, place, tidy = (x) => x) => h("label.pr-field", h("span", label), h("input", { value: s[key] || "", placeholder: place, oninput: (e) => ((s[key] = tidy(e.target.value)), check()) }));
@@ -1484,7 +1518,7 @@ async function review(el, a, exit) {
 }
 
 /**
- * opts: {mode: "daily"} for today's session | {mode: "ranges"} | {mode: "retest", focus: id of a weakness} | {drill: id} | {spec, by} | {spot: a stored answer without its choice, to be played and then followed by others like it} | {mode: "endless" | "review" | "hand"} | {attempt} | {} for the list.
+ * opts: {mode: "daily"} for today's session | {mode: "ranges"} | {mode: "retest", focus: id of a weakness} | {drill: id, everything: of a custom one also what the solver is less sure of} | {spec, by} | {spot: a stored answer without its choice, to be played and then followed by others like it} | {mode: "endless" | "review" | "hand"} | {attempt} | {} for the list.
  */
 export async function show(el, opts = {}) {
   offer(); // the choice may have come from another device
@@ -1509,7 +1543,7 @@ export async function show(el, opts = {}) {
   }
   else if (opts.mode === "review" && !cards().length) {
     picker(el);
-    toast("Nothing to review yet. Missed spots collect here.");
+    toast(noReview() || "Nothing to review yet. Missed spots collect here.");
   } else if (["endless", "review", "hand", "ranges"].includes(opts.mode)) start(el, { mode: opts.mode, title: { endless: "Endless", review: "Review", hand: "Full hand", ranges: "Whole ranges" }[opts.mode], exit });
   else if (opts.mode === "retest" && layout(opts.focus) && focusOn(opts.focus)) start(el, { mode: "retest", title: "Re-test", exit, about: focusOn(opts.focus) });
   else if (opts.drill || opts.spec) {
@@ -1520,7 +1554,8 @@ export async function show(el, opts = {}) {
       if (v.ok) d = customDrill(v.spec, saveSpec(v.spec, opts.by || "me"));
       else why = v.error;
     } else d = drill(opts.drill);
-    if (d && d.available !== false) start(el, { mode: "drill", d, title: d.name, exit });
+    if (opts.everything && d?.custom && d.available) d = customDrill(d.spec, d.id.slice(7), { everything: true });
+    if (d && d.available !== false) startDrill(el, d, exit);
     else {
       picker(el);
       toast(d ? d.error || "The solved flops for this drill are not available yet." : why);
