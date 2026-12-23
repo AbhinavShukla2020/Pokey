@@ -185,6 +185,33 @@ test("links open outside; a tap on an action is felt; the theme reaches the stat
   assert.ok(Math.max(...s.theme) < 100, `ground is ${s.theme}`);
 });
 
+test("an answer is felt as right or wrong, and a sum as it changes", async (t) => {
+  const a = await open(t);
+  await a.until(`return !!document.querySelector(".hm-dock button.act")`);
+  await a.js(`document.querySelector(".hm-dock button.act").click(); await new Promise((r) => setTimeout(r, 50)); return 1`);
+  await a.js(`const r = document.createElement("input"); r.type = "range"; document.body.append(r); for (const v of [10, 10, 20]) { r.value = v; r.dispatchEvent(new Event("input", { bubbles: true })); } return 1`);
+  const s = await a.send({ do: "state" });
+  assert.match(s.felt.join(), /^(right|near|wrong),step,step$/);
+  assert.equal(s.taps, 0, "the press itself is not felt on top of that");
+});
+
+test("ended in the background, it opens where it was; the gesture goes back a step", async (t) => {
+  const data = folder();
+  let a = await open(t, data);
+  await a.js(`(await import("${at("app")}")).go("practice", { drill: "open" }); return 1`);
+  const name = await a.until(`return !!document.querySelector(".pr-dock .act") && document.querySelector(".pr-name").innerText`);
+  await pause(500);
+  await a.quit();
+  a = await open(t, data);
+  assert.equal(await a.until(`return !!document.querySelector(".pr-dock .act") && document.querySelector(".pr-name").innerText`), name);
+  await a.js(`document.querySelector(".pr-end").click(); return 1`);
+  await a.until(`return !!document.querySelector(".pr-big")`);
+  await a.js(`document.querySelector(".pr-big").click(); return 1`);
+  await a.until(`return !!document.querySelector(".pr-end")`);
+  await a.send({ do: "back" });
+  assert.ok(await a.until(`return !!document.querySelector(".pr-big")`));
+});
+
 test("the screens on a phone, upright and on its side, light and dark", { skip: !pictures && "no folder for pictures given" }, async (t) => {
   const a = await open(t);
   // The space the page gets on an iPhone 16: the notch and the sides are kept free by the app.
@@ -192,7 +219,7 @@ test("the screens on a phone, upright and on its side, light and dark", { skip: 
     await a.send({ do: "size", width, height });
     for (const theme of ["light", "dark"]) {
       await a.js(`(await import("${at("settings")}")).setSetting("theme", "${theme}"); return 1`);
-      for (const s of ["home", "practice", "study", "learn", "tutor", "more"]) {
+      for (const s of ["home", "practice", "study", "learn", "tutor", "progress", "play", "quickfire", "more"]) {
         await a.js(`location.hash = "${s}"; return 1`);
         await pause(1500);
         const wide = await a.js(`return document.documentElement.scrollWidth - innerWidth`);

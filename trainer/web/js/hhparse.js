@@ -10,6 +10,7 @@
 import { parse as cards, combo, COMBOS, CLASS, read, rank, suit } from "./cards.js";
 import { SEATS, actSay, preflopDecision, grade, isAggro, price } from "./model.js";
 import { weigh } from "./preflop-why.js";
+import { preflopFor } from "./engine.js";
 
 const START = /^\W*(?:PokerStars\b.*Hand #|(?:GG)?Poker Hand #)/;
 const MONEY = "[^\\d\\s(]{0,3}\\s?([\\d.,]*\\d)";
@@ -308,7 +309,8 @@ export async function judgePreflop(hand, i, preflop) {
   const line = lineTo(hand, i);
   let pf;
   try {
-    pf = await preflop(line, { stacks: hand.stacks });
+    // An open to 4 or 5 bb has a chart of its own.
+    pf = await preflopFor(line, { stacks: hand.stacks }, a.to, preflop);
   } catch {
     return { why: "The solver could not follow this line." };
   }
@@ -384,8 +386,8 @@ export const spread = (reach, board) => {
   return Float32Array.from(COMBOS, ([a, b], c) => (dead.has(a) || dead.has(b) ? 0 : reach[CLASS[c]]));
 };
 
-/** The shape of a preflop line without its sizes, seen from the first seat of six. */
-export const shape = (line, n = 6) => [...Array(Math.max(0, 6 - n)).fill("f"), ...line.map((x) => (x[0] === "a" ? "r" : x[0]))].join("");
+/** The shape of a preflop line without its sizes, seen from the first seat of six. At a bigger table only once the seats before have folded. */
+export const shape = (line, n = 6) => (n > 6 ? (line.slice(0, n - 6).every((x) => x === "f") ? shape(line.slice(n - 6)) : "") : [...Array(Math.max(0, 6 - n)).fill("f"), ...line.map((x) => (x[0] === "a" ? "r" : x[0]))].join(""));
 
 /** How alike two flops are for strategy; 0 is the same flop up to suits. */
 export function flopDistance(a, b) {

@@ -13,6 +13,7 @@ import { mixBars } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
 import { flopDistance, headsUp, judgeFairly, lineTo, nearest, readHands, shape, sizesOf, spotName, spread, states, uncalled } from "./hhparse.js";
 import { drillFor } from "./learn.js";
+import { MOST as SEATS_MOST, bigNow, bigTables } from "./seats.js";
 
 const PER_DOC = 40;
 const MOST = 400;
@@ -59,8 +60,10 @@ export function show(root, { key, open, close, exit = close }) {
     const hands = kept();
     const box = h("textarea", { rows: "5", "aria-label": "Hand history text", placeholder: "PokerStars Hand #...", spellcheck: "false" });
     const said = h("div", { role: "status" }, note);
-    const take = (text) => {
-      const r = readHands(text);
+    const seats = () => (bigNow() ? SEATS_MOST : 6); // as many as the charts were trained for
+    const take = async (text) => {
+      await bigTables().catch(() => false);
+      const r = readHands(text, seats());
       const why = new Map();
       r.skipped.forEach((s) => why.set(s.why, (why.get(s.why) || 0) + 1));
       const left = [...why].map(([w, n]) => h("li", `${n} skipped: ${w[0].toLowerCase() + w.slice(1)}.`));
@@ -138,8 +141,12 @@ export function show(root, { key, open, close, exit = close }) {
       e.currentTarget.setAttribute("aria-expanded", String(!paste.hidden));
       if (!paste.hidden) box.focus();
     } }, "Add hands");
+    const kinds = h("p.soft");
+    const draws = () => fill(kinds, `No-limit hold'em cash hands from PokerStars or GGPoker, 2 to ${seats()} players.`);
+    draws();
+    bigTables().then(draws, () => {});
     if (hands.length) paste.hidden = true, adding.setAttribute("aria-expanded", "false");
-    fill(root, h("div.hh", back, h("div.head", h("div", h("h1", "Review my hands"), h("p.soft", "No-limit hold'em cash hands from PokerStars or GGPoker, 2 to 6 players.")), adding), hands.length > 0 && said, paste,
+    fill(root, h("div.hh", back, h("div.head", h("div", h("h1", "Review my hands"), kinds), adding), hands.length > 0 && said, paste,
       hands.length > 0 && [sum, importedButton(hands), filter, rows, more, wipe]));
     if (hands.length) fill(sum, h("p.soft", "Comparing with the solver.")), draw();
   }

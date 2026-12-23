@@ -559,11 +559,18 @@ function openRoom(root, leave) {
     const x = bot.note(g, t);
     act(hand, typeof word === "number" ? { to: clamp(word, l.minTo, l.maxTo) } : word);
     g.notes.push(x);
+    acted(hand);
     judgeNow(g, x);
     if (word === "f" && T.cfg.fast) g.skip = true;
     after(g);
     save();
     go();
+  }
+
+  /** The decision is made: until the next one or the next player's turn, nothing on the dock can be tapped any more. */
+  function acted(hand) {
+    dock.querySelectorAll("button, input").forEach((b) => (b.disabled = true));
+    fill(say, h("span", `You ${bot.asYou(told(hand).at(-1))}`));
   }
 
   /* ----- grading ----- */
@@ -788,8 +795,13 @@ function openRoom(root, leave) {
       return;
     }
     const thinker = [h("b", nm), " is thinking"];
-    if (dock.querySelector(".prefold")) return void fill(dock.querySelector(".thinker"), thinker);
     const ready = hand.acted[g.hero] === null || hand.bet[g.hero] < hand.cur;
+    const box = dock.querySelector(".prefold");
+    if (box) {
+      box.disabled = !ready;
+      box.setAttribute("aria-pressed", String(prefold));
+      return void fill(dock.querySelector(".thinker"), thinker);
+    }
     fill(dock, h("p.playthink.thinker", thinker),
       h("button.btn.big.prefold", { type: "button", "aria-pressed": String(prefold), disabled: !ready, onclick: (e) => ((prefold = !prefold), e.currentTarget.setAttribute("aria-pressed", String(prefold))) }, h("i"), "Check or fold when it is my turn"));
   }
@@ -807,7 +819,7 @@ function openRoom(root, leave) {
     let list;
     if (hand.street === 0 && hand.raises === 0) {
       const limps = hand.log.filter((e) => e.t === "c").length * 100;
-      list = [2, 2.5, 3, 4].map((x) => [amount(even(x * 100 + limps) / 100), x * 100 + limps]);
+      list = (settings().opens ? [3, 4, 5, 6] : [2, 2.5, 3, 4]).map((x) => [amount(even(x * 100 + limps) / 100), x * 100 + limps]);
     } else if (hand.cur > 0) list = [["2.5x", hand.cur * 2.5], ["3x", hand.cur * 3], ["4x", hand.cur * 4], ["Pot", of(1)]];
     else list = [["33%", of(0.33)], ["50%", of(0.5)], ["75%", of(0.75)], ["Pot", of(1)]];
     return [...list.map(([t, x]) => [t, even(x)]).filter(([, x]) => x >= l.minTo && x < l.maxTo * 0.95), ["All-in", l.maxTo]];
@@ -829,14 +841,21 @@ function openRoom(root, leave) {
     const row = h("div.playsizes", { role: "group", "aria-label": "Bet sizes" });
     const range = h("input", { type: "range", min: 0, max: 1000, step: 1, "aria-label": "Bet size", oninput: () => set(snap(l.minTo * (l.maxTo / l.minTo) ** (range.value / 1000)), range) });
     // Any size can be typed; it is brought within the rules when the field is left.
-    const box = h("input", { type: "text", inputmode: finger.matches ? "none" : "decimal", autocomplete: "off", enterkeyhint: "done", "aria-label": `Bet size in ${unit().money ? "dollars" : "big blinds"}`,
+    const box = h("input", { type: "text", inputmode: finger.matches ? "none" : "decimal", readonly: finger.matches, autocomplete: "off", enterkeyhint: "done", "aria-label": `Bet size in ${unit().money ? "dollars" : "big blinds"}`,
       onfocus: () => (finger.matches ? openPad() : box.select()),
       oninput: () => {
         const v = parseFloat(box.value.replace(",", "."));
         if (v > 0) set(Math.round((v / unit().size) * 100), box);
       },
       onblur: () => !padded() && set(bet),
-      onkeydown: (e) => (e.key === "Enter" || e.key === "Escape") && (e.preventDefault(), e.stopPropagation(), closePad(), go_.focus()) });
+      onkeydown: (e) => {
+        // On a phone the field only shows what the pad says, so that no keyboard comes up. One that is attached still works.
+        const typed = box.readOnly && padded() && (/^[\d.]$/.test(e.key) ? e.key : e.key === "Backspace" ? "del" : null);
+        if (!typed && e.key !== "Enter" && e.key !== "Escape") return;
+        e.preventDefault();
+        e.stopPropagation();
+        typed ? put(typed) : (closePad(), go_.focus());
+      } });
     const go_ = h("button.act", { type: "button", onclick: () => choose(bet) });
     // The number pad: the first digit replaces the old sum, and the button says all along what will be bet.
     let clean = false;
@@ -896,7 +915,7 @@ function openRoom(root, leave) {
       h("p.playkeys.soft", "F fold, C check or call, R bet or raise, 1 to 5 sizes, arrows to adjust"));
     if (l.canRaise) {
       const limps = hand.log.filter((e) => e.t === "c").length;
-      const first = hand.street === 0 ? (hand.raises ? hand.cur * 3 : (g.hero === 0 && hand.n > 2 ? 300 : 250) + 100 * limps) : hand.cur ? hand.cur * 3 : (potNow * 0.5);
+      const first = hand.street === 0 ? (hand.raises ? hand.cur * 3 : (settings().opens * 100 || (g.hero === 0 && hand.n > 2 ? 300 : 250)) + 100 * limps) : hand.cur ? hand.cur * 3 : (potNow * 0.5);
       set(even(first));
     }
     keys = { f: () => l.canFold && choose("f"), c: () => choose(passive), r: () => l.canRaise && choose(bet), size: (i) => sizes[i] && set(sizes[i][1]), nudge: (k) => l.canRaise && nudge(k) };

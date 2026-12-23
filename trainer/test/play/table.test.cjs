@@ -2,7 +2,7 @@
 // at tables of two to eight. Every table drawn on the way, showdowns included, is looked at: nothing on a bet, the pot, the
 // dealer button or a card, nothing cut off, no writing under 13 px, and the page never scrolls sideways.
 // SIZES=390x844 SEATS=6,8 HANDS=5 narrow it down, SHOTS=<folder> takes pictures.
-const { chromium } = require("playwright");
+const pw = require("playwright");
 const { watch, seen } = require("../eight/tables.cjs");
 const { choose } = require("../theme/dark.cjs");
 const { SIZES, SEATS, SHOTS, DARK } = process.env;
@@ -13,7 +13,7 @@ const seats = (SEATS || "2,3,4,5,6,7,8").split(",").map(Number);
 let failed = 0;
 const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.log("FAIL " + what)));
 (async () => {
-  const b = await chromium.launch();
+  const b = await pw[process.env.ENGINE || "chromium"].launch();
   const errs = [];
   for (const [w, h] of sizes) for (const n of seats) {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, reducedMotion: "reduce", hasTouch: true, isMobile: true });

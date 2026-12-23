@@ -1,5 +1,5 @@
 // Quickfire: endless short exercises for spare minutes. The questions come from quickfire-games.js.
-import { h, fill, uid, clamp, pick, pct, sum, bb } from "./util.js";
+import { h, fill, uid, clamp, feel, pick, pct, sum, bb } from "./util.js";
 import { className } from "./cards.js";
 import { rangeGrid, cellClass } from "./grid.js";
 import { card, cardRow, chips, pokerTable, tableTop } from "./table.js";
@@ -234,6 +234,7 @@ export async function show(el, opts = {}) {
     const s = score(q, given);
     r.state = "told";
     r.told = performance.now();
+    feel(s.ok ? "right" : "wrong");
     r.answers.push({ game: q.game, ok: s.ok, off: s.off, ms: Math.round(r.on), pct: q.kind === "slider" });
     r.streak = s.ok ? r.streak + 1 : 0;
     r.top = Math.max(r.top, r.streak);

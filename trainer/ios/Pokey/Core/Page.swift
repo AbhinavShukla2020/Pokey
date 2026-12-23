@@ -12,6 +12,7 @@ final class Page: NSObject, WKScriptMessageHandler {
 
     var onOpen: (() -> Void)?
     var onTap: (() -> Void)?
+    var onFeel: ((String) -> Void)?
     var onProblem: ((String) -> Void)?
 
     init(files: URL, data: URL, keys: KeyStore, notes: UserDefaults, endpoint: URL? = nil) throws {
@@ -62,6 +63,7 @@ final class Page: NSObject, WKScriptMessageHandler {
             else if let name = m["drop"] as? String { try history.drop(name) }
             else if m["open"] != nil { onOpen?() }
             else if m["tap"] != nil { onTap?() }
+            else if let how = m["feel"] as? String { onFeel?(how) }
         } catch { onProblem?("Your last hands could not be saved on the phone. \(error.localizedDescription)") }
     }
 }

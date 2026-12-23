@@ -7,6 +7,7 @@ after(stop);
 const store = await load("store.js");
 const M = await load("table-money.js");
 const D = await load("drills.js");
+const { RAKE } = await load("dealer.js");
 const { prettyAll, parse, className, classFrom } = await load("cards.js");
 store.status.state = "local";
 
@@ -24,6 +25,17 @@ test("amounts and actions in dollars", () => {
   assert.equal(w.act({ t: "r", to: 4 }), "Raise to $20");
   assert.equal(w.act({ t: "b", to: 3 }), "Bet $15");
   assert.equal(w.act({ t: "f" }), "Fold");
+});
+test("the solver's rake against a card room's: more from small pots, less from big ones", () => {
+  assert.match(M.rakeWords(2), /5% of the pot, up to 4 bb \(\$8\).*below \$140 and less from bigger/);
+  assert.match(M.rakeWords(5), /\(\$20\).*below \$140/);
+  assert.match(M.rakeWords(1), /from every pot/);
+  assert.equal(M.rakeWords(0), "The solver takes 5% of the pot, up to 4 bb.");
+  // The sum behind it, with the table's own rake.
+  const own = (pot, big) => Math.min(RAKE.pct * pot, (RAKE.cap / 100) * big);
+  const room = (pot) => Math.min(0.1 * pot, 7);
+  for (const big of [2, 5]) for (const pot of [20, 60, 100, 139]) assert.ok(room(pot) > own(pot, big), `${big} ${pot}`);
+  for (const big of [2, 5]) for (const pot of [141, 200, 500]) assert.ok(room(pot) < own(pot, big), `${big} ${pot}`);
 });
 test("sentences: amounts change, shares, counts, rates and depths do not", () => {
   const w = M.writer(2);

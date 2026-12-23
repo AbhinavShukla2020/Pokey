@@ -42,7 +42,8 @@ export async function launch(data, { size = [390, 797], env = {}, files = web } 
   await send({ do: "open" });
   return {
     pid: p.pid, send, js,
-    picture: (to) => send({ do: "picture", to }),
+    /** On a locked Mac nothing moves, so a screen that fades in would stay at the start of it. */
+    picture: async (to) => (await js("document.getAnimations().forEach((a) => a.effect.getComputedTiming().endTime < Infinity && a.finish()); return 1"), send({ do: "picture", to })),
     /** Wait until some code gives something true. */
     async until(code, ms = 60000) {
       for (const end = Date.now() + ms; ; await new Promise((r) => setTimeout(r, 150))) {
