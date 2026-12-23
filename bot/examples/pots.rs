@@ -24,6 +24,7 @@
 //!   late    fade as slowly as a training from a finished file does
 //!   any     whoever learns holds random cards, as in the full training, also hands that never get here
 //!   reach   the same, but each hand teaches as much as it gets here
+//!   past    the same, counting its own choices after the flop too
 //!   steer   walks weigh as they do in the full training, which draws 3-bets more often than they come:
 //!           2 for those that teach the 3-bettor, 0.43 for the caller's
 //!   seed2   other random numbers: repeats differ by more than the error shown, which is that of measuring
@@ -53,6 +54,8 @@ struct Pot<'a> {
     way: usize,
     skip: bool,
     weight: f32,
+    /// Chance that the learner's own choices after the flop led here, by hand.
+    own: [f32; H],
     at: HashMap<u64, usize, std::hash::BuildHasherDefault<MulHash>>,
     regret: Vec<f32>,
     avg: Vec<f32>,
@@ -62,7 +65,7 @@ struct Pot<'a> {
 }
 
 #[derive(Clone, Copy, Default)]
-struct Kinds { own: bool, hand: bool, class: bool, noraise: bool, onebet: bool, sizes: bool, mix: bool, limp: bool, prune: bool, shake: bool, regrets: bool, averages: bool, light: bool, late: bool, steer: bool, every: bool, deep: bool, squeeze: bool, any: bool, reach: bool }
+struct Kinds { own: bool, hand: bool, class: bool, noraise: bool, onebet: bool, sizes: bool, mix: bool, limp: bool, prune: bool, shake: bool, regrets: bool, averages: bool, light: bool, late: bool, steer: bool, every: bool, deep: bool, squeeze: bool, any: bool, reach: bool, past: bool }
 
 #[derive(Clone, Copy, Default)]
 struct Hand { two: (u8, u8), row: [u64; 4], strength: u32, live: bool, w: f32 }
@@ -182,10 +185,13 @@ impl Pot<'_> {
                 skip[a] = std::array::from_fn(|h| !mine[h].live || self.regret[own[h].0 + a] < -2000.0);
                 if skip[a] == [true; H] { continue; }
             }
+            let past = self.own;
+            if self.v.past { (0..H).for_each(|h| self.own[h] *= own[h].1[a]); }
             v[a] = self.walk(&next(a), p, mine, other);
+            self.own = past;
         }
         let ev: [f32; H] = std::array::from_fn(|h| (0..m.n).map(|a| if skip[a][h] { 0.0 } else { own[h].1[a] * v[a][h] }).sum());
-        for h in (0..H).filter(|&h| mine[h].live) { (0..m.n).filter(|&a| !skip[a][h]).for_each(|a| self.regret[own[h].0 + a] += self.weight * mine[h].w * (v[a][h] - ev[h])); }
+        for h in (0..H).filter(|&h| mine[h].live) { (0..m.n).filter(|&a| !skip[a][h]).for_each(|a| self.regret[own[h].0 + a] += self.weight * (mine[h].w * self.own[h]).max(if self.v.reach { 0.02 } else { 0.0 }) * (v[a][h] - ev[h])); }
         ev
     }
 
@@ -524,8 +530,8 @@ fn main() {
     a[3..].par_iter().for_each(|name| {
         let on = |x: &str| name.split('+').any(|k| k == x);
         let like = on("like");
-        let v = Kinds { own: on("own") || on("hand"), hand: on("hand"), class: on("class"), noraise: like || on("noraise"), onebet: like || on("onebet"), sizes: like || on("bets"), mix: on("mix"), limp: on("limp"), prune: on("prune"), shake: on("shake"), regrets: on("regrets"), averages: on("averages"), light: on("light"), late: on("late"), steer: on("steer"), every: on("every"), deep: on("deep"), squeeze: on("squeeze"), any: on("any") || on("reach"), reach: on("reach") };
-        let mut p = Pot { bk: &bk, bp: &bp, l: &line, v, way: 0, skip: false, weight: 1.0, at: Default::default(), regret: vec![], avg: vec![], r: Rng::new(7 + name.split('+').find_map(|k| k.strip_prefix("seed")?.parse::<u64>().ok()).unwrap_or(0)), flop: 0 };
+        let v = Kinds { own: on("own") || on("hand"), hand: on("hand"), class: on("class"), noraise: like || on("noraise"), onebet: like || on("onebet"), sizes: like || on("bets"), mix: on("mix"), limp: on("limp"), prune: on("prune"), shake: on("shake"), regrets: on("regrets"), averages: on("averages"), light: on("light"), late: on("late"), steer: on("steer"), every: on("every"), deep: on("deep"), squeeze: on("squeeze"), any: on("any") || on("reach") || on("past"), reach: on("reach") || on("past"), past: on("past") };
+        let mut p = Pot { bk: &bk, bp: &bp, l: &line, v, way: 0, skip: false, weight: 1.0, own: [1.0; H], at: Default::default(), regret: vec![], avg: vec![], r: Rng::new(7 + name.split('+').find_map(|k| k.strip_prefix("seed")?.parse::<u64>().ok()).unwrap_or(0)), flop: 0 };
         let mut o = String::new();
         let (y, x) = ([true; 4], [false; 4]);
         if name == "file" {
