@@ -113,10 +113,10 @@ const ROUND = ["flop", "turn", "river"];
 const LINES = [
   ["a real gap", /^(.+) is worth (\S+) bb, (.+) (\S+)\. This solution can tell actions apart from about (\S+) bb, so the gap is real\.$/, (m, t, d, i) =>
     near(num(m[2]), top(d), 0.006) && near(worth(d, m[1]), top(d), 1e-9) && m[3] === label(d, i) && near(num(m[4]), t.x.ev[i], 0.006) && near(num(m[5]), t.limits[i], 0.006) && top(d) - t.x.ev[i] > t.limits[i]],
-  ["too close", /^Too close to call: (\w+) is worth (\S+) bb and (\w+) (\S+)\. With (\w+) players on the (\w+), this solution cannot tell differences under (\S+) bb\.$/, (m, t, d) => {
+  ["too close", /^Too close to call: (\w+) is worth (\S+) bb and (\w+) (\S+)\. With (\w+) players on the (\w+), this solution cannot tell (?:differences under (\S+) bb|such choices apart)\.$/, (m, t, d) => {
     const [a, b] = [worth(d, m[1]), worth(d, m[3])];
     if (t.rough || COUNT[t.many] !== m[5] || ROUND[t.v.board.length - 3] !== m[6]) return false;
-    return near(num(m[2]), a, 0.006) && near(num(m[4]), b, 0.006) && near(a, top(d), 1e-9) && d.acts.some((x, i) => ING[x.t] === m[3] && t.x.ev[i] === b && a - b <= t.limits[i] && near(num(m[7]), t.limits[i], 0.006));
+    return near(num(m[2]), a, 0.006) && near(num(m[4]), b, 0.006) && near(a, top(d), 1e-9) && d.acts.some((x, i) => ING[x.t] === m[3] && t.x.ev[i] === b && a - b <= t.limits[i] && (m[7] ? near(num(m[7]), t.limits[i], 0.006) : t.limits[i] >= 1e3));
   }],
   ["too rough", /^Uncertain: with (\w+) players on the (\w+), our solution is too rough to say which choice is right\. It would (\w+) (\d+)% of the time\.$/, (m, t, d) => {
     const does = sum(d.acts.map((a, i) => (says(a) === (m[3] === "bet" ? "raise" : m[3]) ? t.x.freq[i] : 0)));

@@ -54,6 +54,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok(after.filter((c) => c.due > 1).length === 6, "six reviewed ideas got a new date");
   ok(after.length === kept.length, "reviewing adds no new cards");
 
+  await set("playOut", false); // the question at once; playout.test.cjs has the hand that leads up to it
   // The mix, with a mistake, a similar spot and the settings menu.
   await play({ mode: "endless" });
   const seen = new Set();

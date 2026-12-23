@@ -546,7 +546,7 @@ function seatsRow(after) {
 /** Only what the solver is sure of (trust.js), or everything it has an answer for. */
 function sureRow(el) {
   const say = (all) => (all ? "Everything is dealt, also pots with three or more players and 3-bet pots, where our answers are rougher." : "Common spots before the flop, then pots with two players. The rest comes back when its answers are good enough.");
-  return h("div.pr-seatrow", h("span", h("b", "Spots"), h("small", say(!onlySure()))), seg([[false, "Most reliable"], [true, "All"]], !onlySure(), (v) => {
+  return h("div.pr-seatrow.pr-which", h("span", h("b", "Spots"), h("small", say(!onlySure()))), seg([[false, "Most reliable"], [true, "All"]], !onlySure(), (v) => {
     setSetting("allSpots", v);
     offer();
     picker(el);
