@@ -70,7 +70,8 @@ export async function drillTool(onSpec) {
       if (!v?.ok) throw new Error(`That drill does not work: ${v?.error || "it does not follow the format"} Correct it and call create_drill again.`);
       shown++;
       onSpec(v.spec || raw);
-      return { shown: true, name: (v.spec || raw).name, note: "The player sees a card with Start and Save. It has not started." };
+      const says = m.sureSays?.(m.sureOf(v.spec || raw)) || "";
+      return { shown: true, name: (v.spec || raw).name, note: `The player sees a card with Start and Save. It has not started.${says && ` The card also says, because Practice is set to Most reliable: "${says}" The player can still have all of it dealt.`}` };
     },
   };
 }
@@ -92,10 +93,16 @@ export function drillCard(spec, by = "tutor", onStart) {
       toast("Saved to your drills");
     },
   }, saved ? "Saved" : "Save");
+  const sure = h("p.soft", { hidden: true });
+  drillsReady().then((m) => {
+    const v = m?.validateSpec(spec);
+    const says = v?.ok && m.sureSays?.(m.sureOf(v.spec || spec));
+    if (says) fill(sure, h("small", says)), (sure.hidden = false);
+  });
   return h("div.drillcard",
     h("h4", String(spec.name || "Practice drill")),
     spec.blurb && h("p", String(spec.blurb)),
-    bits.length > 0 && h("p.soft", h("small", bits.join(", ").replace(/^./, (c) => c.toUpperCase()))),
+    bits.length > 0 && h("p.soft", h("small", bits.join(", ").replace(/^./, (c) => c.toUpperCase()))), sure,
     h("div.wrap", h("button.btn.small.main", {
       type: "button",
       async onclick() {

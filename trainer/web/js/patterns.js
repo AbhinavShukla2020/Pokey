@@ -64,6 +64,8 @@ export function traps(h, free = false) {
       open.push(k);
       continue;
     }
+    // As good as the solver's own play, as far as can be told (defend.js): nobody can go wrong with it.
+    if (Array.isArray(h.fi) && l.some((i) => h.fi.includes(i))) continue;
     out.push({ h, kind: k, price: ev ? p : null, c: ev ? cls(p) + (kinds.length > 2 ? TWO : 0) : PRE + (often(l) >= 4 ? 0 : h.hd !== undefined && h.hd !== null ? 3 - h.hd : top < 97 ? 1 : 2), fell: h.kind === k && h.lost > 0 });
   }
   // Somebody without a lean plays a free choice about as the solver does, or as a coin would: in between is expected.
@@ -309,7 +311,9 @@ export function compareSets(now, before, only = () => true) {
   return { z: v > 0 ? (Math.sign(gap) * Math.max(0, Math.abs(gap) - 0.5)) / Math.sqrt(v) : 0, now: points(lost), before: points(was), share: met / Math.max(1, all), fell: [now, before].map((_, i) => ({ n: sum([...cell.values()].map((c) => c[i][0])), o: sum([...cell.values()].map((c) => c[i][1])) })) };
 }
 
-/** One of the things looked for, by its id: {id, kinds, area, has(answer), drills} or null. Also those of crowd.js. */
+/** Habits that show only in spots practice leaves out while it keeps to the reliable ones (trust.js), though their drills are dealt: open limps come from the small blind alone. */
+const RARE = new Set(["pre-open-call", "area-limped"]);
+/** One of the things looked for, by its id: {id, kinds, area, has(answer), drills, rare} or null. Also those of crowd.js. */
 export function finding(id) {
   const [, place, kind, street] = /^crowd-(facing|first)-(fold|check|call|raise)(?:-(flop|turn|river))?$/.exec(id) || [];
   if (place) {
@@ -319,7 +323,7 @@ export function finding(id) {
   const x = LIST.find((y) => y.id === id);
   if (!x) return null;
   const wide = x.place === "pre" ? ["open", "vs-open", "bb-defend", "blinds", "vs-3bet"] : x.place === "facing" ? ["vs-cbet", "turn-defence", "river-call"] : ["cbet-ip", "turn-barrel", "river-bet"];
-  return { id, kinds: x.kinds, area: !!x.area, has: (h) => x.has(placeOf(h)), drills: x.drills || (x.drill ? [x.drill] : wide) };
+  return { id, kinds: x.kinds, area: !!x.area, ...(RARE.has(id) && { rare: true }), has: (h) => x.has(placeOf(h)), drills: x.drills || (x.drill ? [x.drill] : wide) };
 }
 /** Does a trap belong to a weakness that has been overcome since? gone: Map of id to when. */
 export function outgrown(gone) {
