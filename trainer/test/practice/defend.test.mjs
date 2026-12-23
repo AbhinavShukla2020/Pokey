@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { load, stop } from "../tutor/app.mjs";
 const [E, M, C, W, F] = await Promise.all(["engine.js", "model.js", "cards.js", "preflop-why.js", "defend.js"].map(load));
 after(stop);
-const LINES = { HJ: ["f", "r2.5", "f", "f", "f"], CO: ["f", "f", "r2.5", "f", "f"], BTN: ["f", "f", "f", "r2.5", "f"] };
+const LINES = { UTG: ["r2.5", "f", "f", "f", "f"], SB: ["f", "f", "f", "f", "r3"], HJ: ["f", "r2.5", "f", "f", "f"], CO: ["f", "f", "r2.5", "f", "f"], BTN: ["f", "f", "f", "r2.5", "f"] };
 const at = async (line, hand, n = 6) => {
   const pf = await E.preflop(line, { players: n });
   const k = C.CLASS ? [...Array(169).keys()].find((x) => C.className(x) === hand) : -1;
@@ -13,7 +13,7 @@ const at = async (line, hand, n = 6) => {
 };
 const act = (d, t) => d.acts.findIndex((a) => a.t === t && !a.allin);
 
-test("every hand of the three spots has its values, for the chart the app has now", async () => {
+test("every hand of the five spots has its values, for the chart the app has now", async () => {
   for (const line of Object.values(LINES)) for (let k = 0; k < 169; k++) assert.ok((await at(line, C.className(k))).worth, `${line} ${C.className(k)}`);
 });
 test("a close hand counts either way, a clear loss does not", async () => {
@@ -37,10 +37,16 @@ test("the words agree with the grade for every hand and action", async () => {
       const w = F.worthWords(d, i);
       assert.ok(w && !/NaN|undefined|null/.test(w), w);
       if (M.counts(g) && g.grade !== "best") assert.equal(/gives up too much/.test(w), g.score < 100, `${C.className(k)} ${a.t}: ${g.grade}, ${w}`);
-      if (g.grade === "best" && /gives up too much/.test(w)) console.log("chart's own main answer loses:", line.join(" "), C.className(k), a.t, w);
+      assert.ok(!(g.grade === "best" && /gives up too much/.test(w)), w);
     });
   }
 });
 test("nothing is attached where it was not measured", async () => {
-  for (const [l, n] of [[["f", "f", "f", "r4", "f"], 6], [["f", "f", "f", "r2", "f"], 6], [["r2.5", "f", "f", "f", "f"], 6], [["f", "f", "f", "r2.5"], 6], [["f", "f", "f", "f", "f", "r2.5", "f"], 8]]) assert.equal((await at(l, "K9o", n)).worth, undefined, l.join(" "));
+  for (const [l, n] of [[["f", "f", "f", "r4", "f"], 6], [["f", "f", "f", "r2", "f"], 6], [["f", "f", "f", "r2.5"], 6], [["f", "f", "f", "f", "f", "r2.5", "f"], 8]]) assert.equal((await at(l, "K9o", n)).worth, undefined, l.join(" "));
+});
+test("where the chart's main answer clearly loses, nothing is graded; against the usual openers that never happens", async () => {
+  const odd = {};
+  for (const [s, line] of Object.entries(LINES)) for (let k = 0; k < 169; k++) if ((await at(line, C.className(k))).unsure === "loses when played out") (odd[s] ??= []).push(C.className(k));
+  assert.deepEqual(Object.keys(odd), ["SB"]);
+  assert.ok(odd.SB.includes("T8s") && odd.SB.length < 6, odd.SB.join(" "));
 });

@@ -8,7 +8,7 @@ import { className, classOf } from "./cards.js";
 const kind = (a) => (a.t === "f" ? 0 : a.t === "c" ? 1 : 2);
 let data;
 const load = () => (data ??= fetch(new URL("../data/defend.json", import.meta.url)).then((r) => (r.ok ? r.json() : null)).catch(() => ((data = undefined), null)));
-const FROM = { HJ: 1, CO: 2, BTN: 3, SB: 4 };
+const FROM = { UTG: 0, HJ: 1, CO: 2, BTN: 3, SB: 4 };
 
 export async function attachWorth(d) {
   if (d.street || d.worth || !Array.isArray(d.line) || d.seats?.length !== 6 || d.line.length !== 5 || d.hero?.cards?.length !== 2) return d;
@@ -24,8 +24,16 @@ export async function attachWorth(d) {
   d.acts.forEach((a, i) => (now[kind(a)] += d.freq[i]));
   if (now.some((x, i) => Math.abs(x - v[i]) > 0.03)) return d;
   d.worth = d.acts.map((a) => (a.allin && a.t === "r" ? null : [0, v[3], v[4]][kind(a)]));
+  // The chart's own main answer clearly loses: no grade can rest on it.
+  if (d.unsure === undefined && !judged(d, mainAct(d)).fine) d.unsure = "loses when played out";
   return d;
 }
+const mainAct = (d) => {
+  const by = [0, 0, 0];
+  d.acts.forEach((a, i) => d.worth[i] !== null && (by[kind(a)] += d.freq[i]));
+  const k = by.indexOf(Math.max(...by));
+  return d.acts.findIndex((a, i) => d.worth[i] !== null && kind(a) === k);
+};
 
 /** Fold and call are known to about 0.3 bb for a single hand, a 3-bet to about 0.5. */
 const slack = (a, b) => (kind(a) === 2 || kind(b) === 2 ? 0.5 : 0.3);
