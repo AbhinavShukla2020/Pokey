@@ -248,7 +248,7 @@ async function react(chat, q, i, d, name, lines, tip) {
   const facts = d ? decisionFacts(d, i, slow) : [spotSay(q, i) + "."];
   if (chat.live || rounds(chat).at(-1)?.q.t !== q.t) return;
   await chat.send(saying(q, i), {
-    effort: "low", lookups: false, app: true,
+    effort: "high", lookups: false, app: true,
     note: `[From the app: that is the player's answer to the quiz question on ${name} on screen. The solver has graded it and only the solver decides what is right, so never argue with the grade. These facts are about the quiz question, not about any other hand in this chat:\n${facts.map((f) => "- " + f).join("\n")}\nThe player already reads this under the question, so build on it: "${[...lines, tip].filter(Boolean).join(" ").slice(0, 700)}". Answer in 40 to 70 words, no headings or lists: whether it was right, the one thing that decides it, one idea to reuse. Do not ask a new question; the app deals the next one when the player wants it.]`,
   });
   noted(chat.error);

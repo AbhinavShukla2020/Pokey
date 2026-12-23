@@ -1,0 +1,49 @@
+// Practice kept to the spots the solver is sure of (web/js/trust.js): what is let in, and that nothing else is ever dealt.
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+globalThis.pokeyAllSpots = false;
+const { load, stop } = await import("../tutor/app.mjs");
+const T = await load("trust.js");
+const D = await load("drills.js");
+const S = await load("store.js");
+const { isOdd } = { isOdd: (await load("model.js")).doubtful };
+after(stop);
+const yes = (l, o) => assert.ok(T.sureLine(l.split(" ").filter(Boolean), o), l);
+const no = (l, o) => assert.ok(!T.sureLine(l.split(" ").filter(Boolean), o), l || "UTG");
+
+test("opens and one raise faced are in, everything rarer is out", () => {
+  ["", "f", "f f", "f f f", "r2.5", "f f R", "f f f r2.5 f", "R f f f f"].forEach((l) => yes(l));
+  // the small blind, limps, 3-bets, callers in between, big opens, all-ins
+  ["f f f f", "f f f r2.5", "c", "f f c f", "f f f r2.5 f r11", "r2.5 c", "r2.5 f f c f", "f f f r4.2 f", "f f f a f", "f f f f r3"].forEach((l) => no(l));
+  no("f f", { stack: 40 });
+  no("f f", { n: 8 });
+});
+test("after the flop: a raise from any seat but a blind and one caller", () => {
+  ["f f f r2.5 f c", "r2.5 f f c f f", "f f R f f c"].forEach((l) => yes(l, { flop: true }));
+  ["f f f f r3 c", "f f f f c x", "f f f r2.5 c f", "f f f r2.5 f r11 c", "r2.5 f f c f c", "f f f r2.5 f"].forEach((l) => no(l, { flop: true }));
+  no("f f f r2.5 f c", { flop: true, stack: 60 });
+});
+test("the list has only such drills, and all of them deal nothing else", async () => {
+  assert.deepEqual(D.DRILLS.map((d) => d.id).sort(), [...T.SURE].sort());
+  for (const d of D.DRILLS.filter((x) => !x.street)) for (let i = 0; i < 40; i++) {
+    const x = await d.make({ wide: false });
+    assert.ok(T.sureLine(x.line, { n: x.seats.length, stack: x.stackSize }), `${d.id}: ${x.key}`);
+    assert.ok(!isOdd(x), x.key);
+    assert.ok(D.isSure({ k: x.key }), x.key);
+  }
+});
+test("missed spots of other kinds wait", () => {
+  assert.ok(!D.isSure({ k: "mw|abc|1" }));
+  assert.ok(!D.isSure({ k: "pf|f f f r2.5 f r11" }));
+  assert.ok(!D.isSure({ k: "pf|f f|40" }) && !D.isSure({ k: "pf|f f|100|8" }));
+  assert.ok(D.isSure({ k: "f:f-f-f-r2.5-f-c:100:Kd8c5h|0.1" }));
+  assert.ok(!D.isSure({ k: "f:f-f-f-r2.5-f-r11-c:100:Kd8c5h|0.1" }) && !D.isSure({ k: "f:f-f-f-r2.5-f-c:60:Kd8c5h|0.1" }));
+});
+test("with all spots chosen everything is back", () => {
+  S.put("meta", "settings", { allSpots: true });
+  D.offer();
+  assert.ok(D.DRILLS.length > T.SURE.size && D.DRILLS.some((d) => d.multi));
+  S.put("meta", "settings", { allSpots: false });
+  D.offer();
+  assert.equal(D.DRILLS.length, T.SURE.size);
+});

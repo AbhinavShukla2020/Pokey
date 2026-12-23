@@ -17,6 +17,20 @@ after(stop);
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b}`);
 const ix = await L.multiIndex();
 
+const PO = await load("playout.js");
+test("every decision in a stored pot can be led up to by the hand itself", async () => {
+  for (const e of ix) {
+    const pot = await L.openPot(e.id);
+    for (const s of pot.streets) for (const x of s.nodes) {
+      const v = pot.node(s.k, x.s);
+      const d = { street: v.street, board: v.board, pot: v.pot, seats: L.seatsAt(v), history: L.history(pot, v.k, v.path) };
+      const l = PO.playout(d);
+      assert.ok(l, `${e.id} ${v.key}: ${d.history.join("; ")} | ${d.pot}`);
+      l.at(-1).seats.forEach((q, i) => (near(q.stack, d.seats[i].stack, 0.011, v.key), near(q.bet, d.seats[i].bet, 0.06, v.key)));
+    }
+  }
+});
+
 test("every stored pot adds up", async () => {
   for (const e of ix) {
     const pot = await L.openPot(e.id);

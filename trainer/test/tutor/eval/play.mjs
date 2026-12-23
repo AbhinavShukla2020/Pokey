@@ -28,7 +28,7 @@ export async function begin(x) {
   return { chat: new tutor.Chat(ctx), d, asks: x.turns.map((t) => {
     if (t.ask !== null) return { q: t.ask, how: under ? { note: lead.SHORT } : {} };
     const o = lead.opening(ctx);
-    return { q: o.text, how: { note: o.note, effort: "low", lookups: false, lead: true } };
+    return { q: o.text, how: { note: o.note, effort: "high", lookups: false, lead: true } };
   }) };
 }
 

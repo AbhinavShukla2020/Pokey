@@ -106,7 +106,7 @@ async function run(tool, input, onTool) {
   return typeof out === "string" ? out : JSON.stringify(out);
 }
 
-export async function ask(turns, { onText, onTool, signal, tools = [], effort = "medium" } = {}) {
+export async function ask(turns, { onText, onTool, signal, tools = [], effort = "high" } = {}) {
   if (blocked) throw blocked;
   // Stop works while the page is still waiting for the platform.
   const b = await Promise.race([backend(), new Promise((r) => signal?.addEventListener("abort", () => r({}), { once: true }))]);
