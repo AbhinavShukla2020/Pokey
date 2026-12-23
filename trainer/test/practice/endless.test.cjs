@@ -17,6 +17,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.goto(url + "#practice");
     await p.waitForSelector(".pr-endless");
     p.set = (k, v) => p.evaluate(([x, y]) => import("/js/settings.js").then((m) => m.setSetting(x, y)), [k, v]);
+    await p.set("playOut", false); // the question at once; playout.test.cjs has the hand that leads up to it
     p.hands = () => p.evaluate(() => import("/js/store.js").then((m) => m.all("sessions").sort((x, y) => x.start - y.start).flatMap((s) => s.hands)));
     /** Answer n decisions; gives how many cards lay on the table at each. */
     p.answer = async (n) => {

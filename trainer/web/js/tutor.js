@@ -219,7 +219,7 @@ export class Chat {
   }
 
   /** Ask a question. `note` adds an instruction the player does not see. */
-  async send(text, { note, effort = "medium", lookups = true, lead } = {}) {
+  async send(text, { note, effort = "high", lookups = true, lead } = {}) {
     if (this.live || !text.trim()) return;
     this.gone = false; // asking on makes it a chat again
     this.turns.push({ role: "user", text: text.trim().slice(0, 4000), ...(lead && { lead: true }), ...(this.aside && { aside: this.aside }) }); // lead: asked by the app; aside: what happened on the page since
@@ -244,7 +244,7 @@ export class Chat {
     this.control?.abort();
   }
 
-  async answer({ note, effort = "medium", lookups = true }) {
+  async answer({ note, effort = "high", lookups = true }) {
     this.last = { note, effort, lookups };
     this.error = null;
     const control = (this.control = new AbortController());
@@ -684,6 +684,6 @@ export function explainInline(ctx) {
   }, 700);
   const born = Date.now();
   if (chat.turns.length || chat.live) draw();
-  else chat.send(ctx.opener || "Explain this decision to me briefly.", { note: SHORT, effort: "low", lookups: false });
+  else chat.send(ctx.opener || "Explain this decision to me briefly.", { note: SHORT, effort: "high", lookups: false });
   return el;
 }
