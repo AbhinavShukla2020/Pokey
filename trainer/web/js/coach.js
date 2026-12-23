@@ -227,8 +227,11 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
     // The reason that decides it, what to take away, then the rest for whoever reads on.
     // On a phone the rule should be in view too, so long words are set a little smaller (phone.css).
     const next = isReason(w.lines[lead + 1]) ? lead + 1 : -1; // it takes back what the figures seem to say, so it stands right under them
-    reasons.classList.toggle("long", w.lines[lead].length + (w.lines[next]?.length || 0) + w.tip.length > 230);
-    fill(reasons, h("p.co-lead", text(w.lines[lead])), next > 0 && h("p.co-next", text(w.lines[next])), h("p.co-tip", h("b", "Remember: "), text(w.tip)), h("div.co-rest", w.lines.filter((_, k) => k !== lead && k !== next).map((t) => h("p", text(t))), flip));
+    const size = w.lines[lead].length + (w.lines[next]?.length || 0) + w.tip.length;
+    reasons.classList.toggle("long", size > 230);
+    const more = next > 0 && h("p.co-next", text(w.lines[next]));
+    const late = size > 420; // both would push the rule off a phone, so the rule goes first
+    fill(reasons, h("p.co-lead", text(w.lines[lead])), !late && more, h("p.co-tip", h("b", "Remember: "), text(w.tip)), late && more, h("div.co-rest", w.lines.filter((_, k) => k !== lead && k !== next).map((t) => h("p", text(t))), flip));
   };
   function tell() {
     say();
