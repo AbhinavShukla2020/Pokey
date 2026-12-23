@@ -39,6 +39,9 @@ pub enum Part {
     Reraised,
     /// The same for every pot with a raise before the flop.
     Flops,
+    /// The same as [`Part::Reraised`], but every deal gets there: one seat opens, another raises
+    /// again and the others fold, by the ranges of the file. See [`ways`].
+    Pots,
     /// [`Part::Raised`] and [`Part::Reraised`] together: 3-bet ranges and how they are played on
     /// depend on each other.
     Whole,
@@ -203,6 +206,66 @@ struct Walker<'a> {
     /// the flop hold many hands at once and forget how each played before. The learner's hands are
     /// random cards, so without this an entry learns to play hands that never get there.
     own: [f32; HANDS],
+    /// Opener and 3-bettor of this deal in [`Part::Pots`].
+    pair: (u8, u8),
+    ways: &'a [Way],
+}
+
+/// One way into a 3-bet pot at a table of eight: opener, 3-bettor, how often such a deal is dealt,
+/// and what it then teaches for the pots to count as often as they really come.
+#[derive(Clone, Copy, Debug)]
+struct Way {
+    pair: (u8, u8),
+    dealt: f32,
+    weight: f32,
+}
+
+/// All ways into a 3-bet pot between two players, by a finished strategy. Dealt by how often they
+/// come, the rare ones would hardly learn anything, so they are dealt by the root of it.
+fn ways(bp: &Blueprint) -> Vec<Way> {
+    const N: usize = 8;
+    // How often a seat folds here, and how often it raises, over all its hands.
+    let shares = |s: &State| {
+        let m = bp.menu(s);
+        let mut x = [0.0f32; 2];
+        for c in 0..K_PRE {
+            let w = class_combos(c) as f32 / NC as f32;
+            match bp.strategy(s, &m, c) {
+                Some(q) => (0..m.n).for_each(|a| match m.abs[a] {
+                    Abs::Fold => x[0] += w * q[a],
+                    Abs::Call => {}
+                    _ => x[1] += w * q[a],
+                }),
+                None => x[0] += w,
+            }
+        }
+        x
+    };
+    let mut v: Vec<(Way, f32)> = vec![];
+    let mut s = State::new(&[100 * BB; N]);
+    let mut folded = 1.0;
+    while !s.done && s.to_act != 1 {
+        let [fold, open] = shares(&s);
+        let o = s.to_act;
+        let mut c = s;
+        c.apply(Action::RaiseTo(if o == 0 { 300 } else { 250 }));
+        let mut before = folded;
+        while !c.done && c.to_act != o {
+            let [f, up] = shares(&c);
+            let t = c.to_act;
+            // The seats behind the 3-bettor fold nearly always, so they are left out.
+            v.push((Way { pair: (o, t), dealt: 0.0, weight: before }, before * open * up));
+            before *= f;
+            c.apply(Action::Fold);
+        }
+        folded *= fold;
+        s.apply(Action::Fold);
+    }
+    let all: f32 = v.iter().map(|x| x.1.sqrt()).sum();
+    v.iter_mut().for_each(|(w, often)| w.dealt = often.sqrt() / all);
+    // On average over the deals a way teaches what a deal does elsewhere.
+    let mean: f32 = v.iter().map(|x| x.0.weight).sum();
+    v.into_iter().map(|(w, _)| Way { weight: if w.dealt > 0.0 { w.weight / mean / w.dealt } else { 0.0 }, ..w }).collect()
 }
 
 /// Below this regret an action is hardly tried any more, before and after the flop. Deep pots swing by
@@ -323,6 +386,14 @@ impl Walker<'_> {
         };
         if m.n == 1 {
             return self.walk(&next(0), p);
+        }
+        if self.part == Some(Part::Pots) && s.street == 0 {
+            if who as u8 != self.pair.0 && who as u8 != self.pair.1 {
+                return self.walk(&next(0), p); // these fold
+            }
+            if s.raises == 0 || s.raises == 1 && who as u8 == self.pair.1 {
+                return self.come_in(s, &m, p);
+            }
         }
         let street = s.street as usize;
         let nb = if street == 0 { K_PRE } else { K };
@@ -471,6 +542,51 @@ impl Walker<'_> {
         }
     }
 
+    /// The next raise that makes a 3-bet pot. Whoever makes it does so as often as the file has it
+    /// with that hand: that is how much what follows counts, and nothing is learned here.
+    fn come_in(&mut self, s: &State, m: &Menu, p: usize) -> Vals {
+        let who = s.to_act as usize;
+        let at = self.st.block(key(s, m), K_PRE * m.n);
+        let st = self.st;
+        let play = |hand: u8| {
+            let at = at + hand as usize * m.n;
+            let mut sigma = [0.0; MAX_ACTS];
+            matching(&st.regret[at..at + m.n], &mut sigma);
+            sigma
+        };
+        let raise = |a: usize| !matches!(m.abs[a], Abs::Fold | Abs::Call);
+        let on = |a: usize| {
+            let mut c = *s;
+            c.apply(m.act[a]);
+            c
+        };
+        if who == p {
+            let mine: [[f32; MAX_ACTS]; HANDS] = std::array::from_fn(|h| play(self.deal.mine[h].0[0]));
+            for a in (0..m.n).filter(|&a| raise(a)) {
+                if mine.iter().all(|x| x[a] == 0.0) {
+                    continue;
+                }
+                let own = self.own;
+                (0..HANDS).for_each(|h| self.own[h] *= mine[h][a]);
+                self.walk(&on(a), p);
+                self.own = own;
+            }
+        } else {
+            let mut q = play(self.deal.bucket[who][0]);
+            (0..m.n).filter(|&a| !raise(a)).for_each(|a| q[a] = 0.0);
+            let up: f32 = q[..m.n].iter().sum();
+            if up > 0.0 {
+                q.iter_mut().for_each(|x| *x /= up);
+                let a = self.rng.pick(&q[..m.n]);
+                let weight = self.weight;
+                self.weight *= up;
+                self.walk(&on(a), p);
+                self.weight = weight;
+            }
+        }
+        [0.0; HANDS]
+    }
+
     /// Walk on behind an action that the opponent would hardly take.
     fn odd(&mut self, s: &State, p: usize) -> Vals {
         let weight = self.weight;
@@ -483,7 +599,7 @@ impl Walker<'_> {
     fn run(&mut self, bk: &Buckets, deals: usize) {
         let mut deck: Vec<u8> = (0..52).collect();
         for _ in 0..deals {
-            let n = if matches!(self.part, Some(Part::Limped | Part::Raised | Part::Reraised | Part::Flops | Part::Whole)) { self.rng.pick(&TABLES[1..]) + 3 } else if self.part.is_some() { self.rng.pick(&TABLES[4..]) + 6 } else { self.rng.pick(&TABLES) + 2 };
+            let n = if self.part == Some(Part::Pots) { 8 } else if matches!(self.part, Some(Part::Limped | Part::Raised | Part::Reraised | Part::Flops | Part::Whole)) { self.rng.pick(&TABLES[1..]) + 3 } else if self.part.is_some() { self.rng.pick(&TABLES[4..]) + 6 } else { self.rng.pick(&TABLES) + 2 };
             self.loose = matches!(self.part, None | Some(Part::Limped)) && n > 3 && self.rng.below(if self.part == Some(Part::Limped) { 2 } else { 8 }) == 0;
             self.steer = match self.part {
                 Some(Part::Reraised) => self.rng.below(4) > 0,
@@ -519,7 +635,16 @@ impl Walker<'_> {
             self.trap = (0..n)
                 .filter(|_| if self.part == Some(Part::Limped) { self.rng.f32() < TRAPPERS } else { self.part.is_none() && !self.loose && self.rng.below(2) == 0 })
                 .fold(0, |m, p| m | 1 << p);
+            self.weight = 1.0;
+            if self.part == Some(Part::Pots) {
+                let odds: Vec<f32> = self.ways.iter().map(|x| x.dealt).collect();
+                let way = self.ways[self.rng.pick(&odds)];
+                (self.pair, self.weight) = (way.pair, way.weight);
+            }
             for p in 0..n {
+                if self.part == Some(Part::Pots) && p as u8 != self.pair.0 && p as u8 != self.pair.1 {
+                    continue;
+                }
                 self.prune = self.rng.below(20) != 0;
                 let own = (self.deal.bucket[p], self.deal.strength[p]);
                 self.deal.mine[0] = own;
@@ -560,7 +685,7 @@ impl Part {
         if self == Part::Whole {
             return Part::Raised.has(k) || Part::Reraised.has(k);
         }
-        if self == Part::Reraised || self == Part::Flops {
+        if matches!(self, Part::Reraised | Part::Pots | Part::Flops) {
             // Opener's range 5 and up: tables of two, which share nothing with the others.
             return at(top - 2, 2) > 0 && at(22, 3) == 0 && at(10, 2) >= if self == Part::Flops { 1 } else { 2 } && at(0, 3) < 5;
         }
@@ -690,6 +815,7 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
     // Good early-position ranges only emerge once the seats behind play well, so the random early
     // phase has to be forgotten quickly.
     let epochs = 200;
+    let ways = cfg.part.as_ref().filter(|x| x.0 == Part::Pots).map_or(vec![], |x| ways(&x.1));
     let mut per = 20_000usize;
     let mut deals = 0usize;
     let mut e = 0;
@@ -717,6 +843,8 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
                 part: cfg.part.as_ref().map(|x| x.0),
                 weight: 1.0,
                 own: [1.0; HANDS],
+                pair: (0, 0),
+                ways: &ways,
             };
             w.run(bk, per / (cfg.threads * 8));
         });
@@ -823,7 +951,7 @@ mod tests {
         let st = Store::new(1 << 20);
         let mut w = Walker {
             st: &st, rake: Rake::NONE, rng: Rng::new(3), deal: Deal::default(), prune: false, big: 0, trap: 0,
-            limps: &[0.0; 169], loose: false, steer: false, part: None, weight: 1.0, own: [own; HANDS],
+            limps: &[0.0; 169], loose: false, steer: false, part: None, weight: 1.0, own: [own; HANDS], pair: (0, 0), ways: &[],
         };
         (0..HANDS).for_each(|h| w.deal.mine[h] = ([h as u8; 4], 10 * h as u32));
         w.deal.strength = [35; MAXP];
@@ -858,6 +986,34 @@ mod tests {
         assert_eq!(b.block(77, 6), at);
         assert_eq!((get(&b.regret[at + 2]), get(&b.avg[at + 5])), (1.5, 2.5));
         assert_eq!(b.block(78, 6), a.block(78, 6));
+    }
+
+    /// Every deal of [`Part::Pots`] ends in a 3-bet pot between two, and a way that comes four times as
+    /// often is dealt twice as often, while each of its deals counts for half.
+    #[test]
+    fn all_ways_into_a_3bet_pot() {
+        // Every seat raises half its hands and folds the rest; nobody calls.
+        let mut blocks = std::collections::HashMap::default();
+        let mut r = Rng::new(6);
+        for _ in 0..20_000 {
+            let mut s = State::new(&[10000; 8]);
+            while !s.done && s.street == 0 && s.raises < 2 {
+                let m = menu_sized(&s, false);
+                if let Some(up) = (0..m.n).find(|&a| !matches!(m.abs[a], Abs::Fold | Abs::Call)) {
+                    let row = (0..m.n).map(|a| if a == up { 128 } else if m.abs[a] == Abs::Fold { 127 } else { 0 });
+                    blocks.insert(key(&s, &m), Block { na: m.n as u8, p: row.collect::<Vec<u8>>().repeat(K_PRE) });
+                }
+                s.apply(m.act[r.below(m.n)]);
+            }
+        }
+        let v = ways(&Blueprint { blocks, rules: RULES });
+        assert_eq!(v.len(), 28);
+        assert!((v.iter().map(|x| x.dealt).sum::<f32>() - 1.0).abs() < 1e-4);
+        let of = |o, t| v.iter().find(|x| x.pair == (o, t)).unwrap();
+        // UTG and UTG1; LJ behind them comes after one more fold, with half the chance.
+        let (a, b) = (of(2, 3), of(2, 5));
+        assert!((a.dealt / b.dealt - 2.0).abs() < 0.1, "{a:?} {b:?}");
+        assert!((a.dealt * a.weight / (b.dealt * b.weight) - 4.0).abs() < 0.2, "{a:?} {b:?}");
     }
 
     /// The answers to a raise over several callers belong to a crowded pot, though the raise clears
