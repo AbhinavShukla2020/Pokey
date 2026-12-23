@@ -6,7 +6,7 @@ import { cardRow } from "./table.js";
 import * as store from "./store.js";
 import { actions, fromHistory, money, says, titleOf } from "./hand.js";
 import { HandSolve, howSure, unsure, verdict } from "./hand-solve.js";
-import { sheet } from "./study-kit.js";
+import { sheet, sizesFor } from "./study-kit.js";
 
 /** Imported hands (Review my hands), newest first, at most `most` that the solver can follow. */
 export function importedHands(most = 30) {
@@ -49,7 +49,8 @@ export function studyOpts(x, hand) {
   const t = d.tree;
   const names = seatsOf(x);
   const title = `${names[0]} vs ${names[1]}, your hand`;
-  const sizes = t.sizes || {};
+  const { riverBet, riverRaise } = t.late?.[3] || {};
+  const sizes = { ...sizesFor(t.board.length - 2, t.start.pot, t.start.stacks), ...(t.late && { ...t.late[2], riverBet, riverRaise }), ...t.sizes };
   const s = { board: t.board, names, title, pot: t.start.pot, stacks: t.start.stacks, ranges: t.start.reach, rake: true, own: true, flop: sizes.flopBet || [], flopRaise: sizes.flopRaise || [], turn: sizes.turnBet || [], turnRaise: sizes.turnRaise || [], river: sizes.riverBet || [], riverRaise: sizes.riverRaise || [] };
   return { mode: "solver", spot: s, tree: t, solve: true, steps: [...d.steps], at: d.steps.length, k };
 }

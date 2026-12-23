@@ -111,8 +111,10 @@ const COUNT = ["", "", "two", "three", "four", "five", "six", "seven", "eight"];
 const ROUND = ["flop", "turn", "river"];
 /** [kind, pattern, (match, truth, decision, the action explained) -> is it so?] */
 const LINES = [
-  ["a real gap", /^(.+) is worth (\S+) bb, (.+) (\S+)\. This solution can tell actions apart from about (\S+) bb, so (?:the gap is real|this is very likely a mistake, though not a certain one)\.$/, (m, t, d, i) =>
-    near(num(m[2]), top(d), 0.006) && near(worth(d, m[1]), top(d), 1e-9) && m[3] === label(d, i) && near(num(m[4]), t.x.ev[i], 0.006) && near(num(m[5]), t.limits[i], 0.006) && top(d) - t.x.ev[i] > t.limits[i]],
+  ["a real gap", /^(.+) is worth (\S+) bb, (.+) (\S+)\. This solution can tell actions apart from about (\S+) bb, so (the gap is real|the gap is very likely real, though not for certain|this is very likely a mistake, though not a certain one)\.$/, (m, t, d, i) =>
+    near(num(m[2]), top(d), 0.006) && near(worth(d, m[1]), top(d), 1e-9) && m[3] === label(d, i) && near(num(m[4]), t.x.ev[i], 0.006) && near(num(m[5]), t.limits[i], 0.006) && top(d) - t.x.ev[i] > t.limits[i]
+    // Only a loss far over the limit is called real: some of those just over it are none by a longer solve.
+    && (/^the gap is real/.test(m[6]) ? d.street > 1 && top(d) - t.x.ev[i] > 2 * t.limits[i] : /^the gap/.test(m[6]) === d.street > 1)],
   ["too close", /^Too close to call: (\w+) is worth (\S+) bb and (\w+) (\S+)\. With (\w+) players on the (\w+), this solution cannot tell (?:differences under (\S+) bb|such choices apart)\.$/, (m, t, d) => {
     const [a, b] = [worth(d, m[1]), worth(d, m[3])];
     if (t.rough || COUNT[t.many] !== m[5] || ROUND[t.v.board.length - 3] !== m[6]) return false;
