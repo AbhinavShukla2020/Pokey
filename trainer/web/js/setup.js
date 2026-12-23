@@ -6,7 +6,7 @@ import { h, fill } from "./util.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { bigTables } from "./seats.js";
-import { blinds, writer } from "./table-money.js";
+import { blinds, rakeWords, writer } from "./table-money.js";
 
 export const GAMES = [
   { id: "live12", name: "Live 1/2", words: "Casino or home game", set: { stakes: "live $1/$2", seats: 8, money: true, opens: 4 } },
@@ -50,7 +50,7 @@ export function differ(s = settings(), borrowed = true) {
   if (s.seats > 6) out.push(["Table", borrowed ? "There are charts for up to eight seats, so nine-handed the first seat should play tighter still. For now the first two of eight seats borrow the answers of a six-player table, which is too loose for them. Practice and Play seat six, as if the first players had folded."
     : `Practice before the flop, the quick hand on Home and Play seat ${s.seats}.${s.seats === 8 ? " Nine-handed the first seat should play tighter still." : ""} Practice after the flop seats six, as if the first players had folded: the seat called UTG there is your lojack.`]);
   if (s.opens) out.push(["After the flop", "Solved flops start from opens of about 2.5 bb. After a bigger open the pot is larger and the stacks are shorter against it."]);
-  if (isLive(s)) out.push(["Rake", "The solver takes 5% of the pot, up to 4 bb. Ask what your room takes: more rake means folding more weak hands."]);
+  if (isLive(s)) out.push(["Rake", `${rakeWords(u?.bb)} Ask what yours takes: where it is more than the solver's, fold the closest calls.`]);
   if (s.money && u && u.sb * 2 !== u.bb) out.push(["Small blind", `The solver's small blind is half the big one, so the table shows $${(u.bb / 2).toFixed(2)} where yours is $${u.sb}.`]);
   return out;
 }

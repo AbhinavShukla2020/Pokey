@@ -195,7 +195,9 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
     const word = l.bet ? "Raise to" : "Bet";
     const pre = hand.board.length < 3;
     const top = Math.max(...follow(hand).steps.at(-1).seats.map((s) => s.bet));
-    const quick = (pre ? (top > 1 ? [3, 4] : [2.5, 3, 5]).map((x) => [`${m(x * top)}`, x * top]) : [0.33, 0.5, 0.75, 1].map((x) => [`${Math.round(x * 100)}%`, top + x * (l.pot + l.toCall)]))
+    // Live opens are 4 to 6 bb, and one more for every limper.
+    const limps = pre ? hand.acts.filter((t) => t === "c").length : 0;
+    const quick = (pre ? (top > 1 ? [3, 4] : (hand.live ? [4, 5, 6] : [2.5, 3, 5]).map((x) => x + limps)).map((x) => [`${m(x * top)}`, x * top]) : [0.33, 0.5, 0.75, 1].map((x) => [`${Math.round(x * 100)}%`, top + x * (l.pot + l.toCall)]))
       .filter(([, x]) => x >= l.minTo - 0.01 && x < l.maxTo - 0.01);
     const opt = (t, text, f) => btn("", text, f, { style: { "--c": actColor({ t }) } });
     const parts = [h("p.hb-turn", h("b", me ? "Your turn" : `${nm[l.seat]} to act`), h("span.soft", ` Pot ${m(l.pot)}${l.toCall ? `, ${m(l.toCall)} to call` : ""}`))];

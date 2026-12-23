@@ -14,10 +14,10 @@ import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, liste
 import { GRADES, SEATS, STREETS, actLabel, actSay, doubtful, grade, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct } from "./model.js";
 import { mainOf as mainPlay, meet } from "./because.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
-import { equity, preflop, sizeDoubt, sizeNote, stopSolve } from "./engine.js";
+import { equity, preflop, preflopFor, sizeDoubt, sizeNote, stopSolve } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { MATCHUPS, anyBoard, canon, depthOf, entryFor, flopOf, kept, lineFor, lineKey, onHand, openBook, opened, recolour, solveFlop, useLibrary } from "./flop-pool.js";
-import { acting, bigNow, bigTables, blindThreeBet, linesOf, preKey, preOpt, readPreKey, seatsFor } from "./seats.js";
+import { acting, bigNow, bigTables, linesOf, loosely, looseThreeBets, preKey, preOpt, readPreKey, seatsFor } from "./seats.js";
 import { parseRange } from "./theory.js";
 import { ROUGH, outOfOrder, disorder } from "./tutor-facts.js";
 import { drillNames, drillWeights, flatten, handKind } from "./leaks.js";
@@ -147,7 +147,7 @@ async function preflopSpot(pf, line, stack, cards, drill, stacks) {
   const key = preKey(line, stacks || stack, n);
   const opt = stacks ? { stacks } : preOpt(stack, n);
   const doubt = await sizeDoubt(line, opt).catch(() => null);
-  return weigh(preflopDecision(pf, line, cards, { key, title: preflopTitle(pf, stack), drill, freq, stackSize: stack, wide: blindThreeBet(line, n) || undefined, sig: sigOf(key, cards), ...(doubt && { doubt: doubt.text, lean: doubt.lean }) }), opt);
+  return weigh(preflopDecision(pf, line, cards, { key, title: preflopTitle(pf, stack), drill, freq, stackSize: stack, wide: loosely(line, n) || undefined, sig: sigOf(key, cards), ...(doubt && { doubt: doubt.text, lean: doubt.lean }) }), opt);
 }
 
 /** The lines of a drill at a table of n: its own list for six, or all that fit its rule. */
@@ -169,11 +169,12 @@ export const UNTRAINED = "The charts have no answers of their own for seven and 
 async function preflopDeal(what, opt) {
   const { id, stacks, hands } = what;
   const n = await tableOf(what, opt);
+  await looseThreeBets();
   const names = acting(n);
   const lines = linesAt(what, n);
   let reached = false;
   for (let go = 0; go < 20; go++) {
-    const plan = lines[draw(lines.map((l) => (opt.wide === false && blindThreeBet(l.line, n) ? 0 : l.w * (opt.pos?.[names[l.hero]] ?? 1))))];
+    const plan = lines[draw(lines.map((l) => (opt.wide === false && loosely(l.line, n) ? 0 : l.w * (opt.pos?.[names[l.hero]] ?? 1))))];
     const stack = pick(stacks || [100, 100, 100, 100, 100, 100, 60, 150]);
     const line = await sizeLine(plan.line, stack, n, what.live);
     const pf = line && (await preflop(line, preOpt(stack, n)));
@@ -373,7 +374,7 @@ async function postDecision(entry, steps, cards, w, extra = {}) {
     kind: "postflop", key, street: n.street, board: n.board, pot: n.pot, toCall: Math.min(n.toCall, n.stacks[p]),
     title: `${seatName(entry, p)} vs ${seatName(entry, 1 - p)}, ${entry.pot_type}${depthOf(entry) === 100 ? "" : `, ${bb(depthOf(entry))} bb`}`, seats, hero: { seat: entry.seats[p], cards }, history,
     acts: n.acts, freq: h.freq.map((x) => x / t), ev: h.ev, view: n, tree, steps: local, trail, proxy, doubt: await sizeNote(entry.line.map(String)).catch(() => ""), rough: trail.some((x) => x.a && x.mix < RARE), flop: entry.base || entry.id, sig: sigOf(placeOf(entry, steps), cards),
-    entry, path: steps, exploit: n.exploit, wide: blindThreeBet(entry.line) || undefined, ...extra,
+    entry, path: steps, exploit: n.exploit, wide: loosely(entry.line) || undefined, ...extra,
   };
 }
 
@@ -417,7 +418,7 @@ const shareOf = (e) => MATCHUPS.find((m) => m.pot_type === e.pot_type && String(
 function matchupsFor({ plan, extra = () => true }, opt = {}) {
   const out = [];
   for (const m of MATCHUPS) {
-    if ((plan.pots && !plan.pots.includes(m.pot_type)) || (opt.wide === false && m.wide)) continue;
+    if ((plan.pots && !plan.pots.includes(m.pot_type)) || (opt.wide === false && loosely(m.plan))) continue;
     for (const p of [0, 1]) if (suits(plan, m, m.plan.map((t) => t.toLowerCase()), p) && extra(m, p)) out.push({ m, p });
   }
   return out;
@@ -459,11 +460,12 @@ async function newFlop(d, opt, how) {
 }
 /** Flops on hand that a drill can deal from: [{entry, p}]. */
 const sidesNow = (d, opt = {}) => (d.sides || sidesFor(d.plan, (e, p) => (d.extra?.(e, p) ?? true) && (!d.board || d.board(e.board)) && (d.plan.stacks || [100]).includes(depthOf(e))))
-  .filter((x) => opt.wide !== false || !blindThreeBet(x.entry.line));
+  .filter((x) => opt.wide !== false || !loosely(x.entry.line));
 /** Solve ahead while nothing else is going on. Resolves to false once there are enough flops for this drill. */
 export async function stock(d, opt = {}, most = 5) {
   if (d.multi) return stockMulti(d, opt);
   await opened;
+  await looseThreeBets();
   if (!d.plan || d.sides || !canSolve || failed > 1 || !matchupsFor(d, opt).length || new Set(sidesNow(d, opt).map((x) => x.entry.id)).size >= most) return false;
   await inLane(() => newFlop(d, opt, { signal: opt.signal, onProgress: opt.onProgress }));
   return true;
@@ -476,6 +478,7 @@ async function postflopDeal(d, opt) {
   let more = opt.stored ? 0 : 2; // new flops to try when the ones on hand do not have it; `stored`: only what is on hand
   const how = { signal: opt.signal, now: opt.now, onProgress: opt.onProgress };
   await opened;
+  await looseThreeBets();
   let sides = sidesNow(d, opt);
   const last = hands ? 30 : 18;
   for (let go = 0; go < last; go++) {
@@ -628,7 +631,7 @@ export function leadUp(d) {
   const pots = d.plan?.pots || ["raised pot"];
   const mine = (l) => !s.hero || s.hero.includes(POS[l.hero]);
   const big = pots.every((x) => /3|4/.test(x));
-  const l = LINES.filter((x) => mine(x) && (big ? x.spot === "vs_3bet" && !blindThreeBet(x.line, 6) : x.spot === "rfi" || (x.spot === "vs_open" && x.hero === 5)));
+  const l = LINES.filter((x) => mine(x) && (big ? x.spot === "vs_3bet" && !loosely(x.line, 6) : x.spot === "rfi" || (x.spot === "vs_open" && x.hero === 5)));
   const lines = l.length ? l : LINES.filter((x) => x.spot === "rfi");
   return { make: async (opt = {}) => {
     const spot = pick([...new Set(lines.map((x) => x.spot))]);
@@ -639,7 +642,8 @@ export function leadUp(d) {
 /** Drills that can be played now. Those for seven and eight seats join as soon as the charts prove to be trained for them. */
 export const DRILLS = ALL.filter((d) => d.available && !d.least);
 /** Resolves to whether seven and eight seats can be practised, once DRILLS is complete. */
-export const bigReady = () => bigTables().then((ok) => {
+export const bigReady = () => bigTables().then(async (ok) => {
+  await looseThreeBets();
   if (ok) for (const d of ALL) if (d.least && !DRILLS.includes(d)) DRILLS.splice(DRILLS.findIndex((x) => ALL.indexOf(x) > ALL.indexOf(d)), 0, d);
   return ok;
 }, () => false);
@@ -837,7 +841,8 @@ export async function replay(a, how = {}) {
   if (id === "mw") return replayMulti(a, how);
   if (id === "pf") {
     const { line, stack, players, stacks } = readPreKey(a.k);
-    const pf = await preflop(line, stacks ? { stacks } : preOpt(stack, players));
+    const did = Array.isArray(a.acts) && a.acts[a.a] ? readAct(a.acts[a.a]) : null;
+    const pf = await preflopFor(line, stacks ? { stacks } : preOpt(stack, players), did?.t === "r" && !did.allin && did.to);
     const d = pf.over ? null : await preflopSpot(pf, line, stack, cards, a.d, stacks);
     if (!d) throw new Error("The solver has no answer for this hand any more.");
     return d;
@@ -883,12 +888,12 @@ export function withAnswer(d, a) {
   if (GRADES[a.g] && grade(d, d.did, { simple: a.sm }).grade !== a.g) d.then = a.g;
   return d;
 }
-/** Is a stored answer from a pot with a 3-bet from a blind, where the ranges are not trusted yet? */
+/** Is a stored answer from a pot with a 3-bet from a blind, while the ranges there are not trusted? */
 export function isWide(a) {
   const [id] = String(a?.k || "").split("|");
-  if (id === "pf") return blindThreeBet(readPreKey(a.k).line, readPreKey(a.k).players);
+  if (id === "pf") return loosely(readPreKey(a.k).line, readPreKey(a.k).players);
   const line = id.startsWith("f:") ? id.split(":")[1].split("-") : FLOPS.find((e) => e.id === id)?.line;
-  return !!line && blindThreeBet(line);
+  return !!line && loosely(line);
 }
 /** A spot to ask about whole ranges: any decision with a solved flop on hand, or before the flop without one. */
 export async function rangeSpot(opt = {}) {

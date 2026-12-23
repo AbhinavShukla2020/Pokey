@@ -71,6 +71,17 @@ export function preflop(line, opt = {}) {
 }
 
 /**
+ * The chart to hold a raise to `to` against. The first raise was trained in two sizes, a usual one and a big one as at live
+ * tables, each with its own chart: the nearer one counts. Any other action, and any later raise, has one chart only.
+ */
+export async function preflopFor(line, opt, to, ask = preflop) {
+  const pf = await ask(line, opt);
+  if (!to || pf.raises || pf.over || !pf.known) return pf;
+  const big = await ask(line, { ...opt, big: true });
+  const off = (x) => Math.min(...(x.acts || []).filter((a) => a.t === "r" && !a.allin).map((a) => Math.abs(Math.log(a.to / to))), Infinity);
+  return big.known && big.grid && off(big) < off(pf) ? Object.assign(big, { other: pf }) : pf; // `other`: the usual size's chart, to compare with
+}
+/**
  * The strategy knows one raise size at each point (two for an open) and reads any other as the nearest. Where a line has
  * a raise more than a quarter away from what was trained, this gives {text, lean}: a sentence for the player, and which way the answer is off ("tight" when players should really
  * continue with fewer hands, "loose" when with more, else ""). Null when every size was trained.

@@ -3,6 +3,7 @@
 import { bb, sum } from "./util.js";
 import { weigh } from "./preflop-why.js";
 import { COMBOS, combo, classOf, names, parse, pretty } from "./cards.js";
+import { preflopFor } from "./engine.js";
 import { GRADES, SEATS, STREETS, actSay, attempt, grade, preflopDecision } from "./model.js";
 import { Pot } from "./multiway-lib.js";
 import { SLICE, bytes } from "./multiway-solve.js";
@@ -223,26 +224,38 @@ export function toAttempt(x, id) {
 
 /* ---------- before the flop ---------- */
 
-/** Preflop raise sizes far outside anything trained make the answer worthless. */
+/**
+ * Preflop raise sizes far outside anything trained make the answer worthless ("odd"), except after one very big open ("big"):
+ * a hand that folds to the smaller open the charts know folds to this one too.
+ */
 function oddSize(h, upto) {
   const r = h.log.slice(0, upto).filter((e) => e.street === 0 && e.t === "r").map((e) => e.to);
-  if (!r.length) return false;
+  if (!r.length) return "";
   const first = h.log.findIndex((e) => e.t === "r");
   const limps = h.log.slice(0, first).filter((e) => e.t === "c").length;
-  if (r[0] > 700 + 150 * limps) return true;
-  return r.some((x, i) => i > 0 && x / r[i - 1] > 13);
+  if (r.some((x, i) => i > 0 && x / r[i - 1] > 13)) return "odd";
+  return r[0] <= 700 + 150 * limps ? "" : r.length === 1 ? "big" : "odd";
 }
+/** From this share of folds on, the chart's answer to a smaller open also settles a much bigger one. */
+const SURE_FOLD = 0.85;
+/** The charts have one or two raises at each point. A raise further off than closest() allows still says that the player chose to raise. */
+const RAISES = 0.85;
 
 /** `preflop` is engine.js's function or one like it. */
 export async function gradePreflop(g, x, preflop) {
   const h = g.h;
-  if (oddSize(h, x.at)) return none(x, "An unusual raise size came before this, which the charts do not cover.");
+  const odd = oddSize(h, x.at);
+  if (odd === "odd") return none(x, "An unusual raise size came before this, which the charts do not cover.");
   const line = publicLog(h, x.at);
-  const pf = await preflop(line, { stacks: h.start.map(inBB) });
+  // An open to 4 or 5 bb has a chart of its own.
+  const pf = await preflopFor(line, { stacks: h.start.map(inBB) }, say(x.did).to, preflop);
   const k = classOf(...x.d.hero.cards);
   if (!pf.known || !pf.grid?.[k]) return none(x, "This preflop line is too rare for the charts.");
   const d = preflopDecision(pf, line, x.d.hero.cards, { drill: "play", title: x.d.title });
+  if (odd && !(d.freq[d.acts.findIndex((a) => a.t === "f")] >= SURE_FOLD)) return none(x, "That raise is much bigger than the ones the charts know. You need a better hand against it than they show, so this is not graded.");
   let i = closest(d.acts, x.did);
+  const far = i < 0;
+  if (far) i = closest(d.acts, x.did, RAISES);
   if (i < 0 && x.did === "c" && pf.raises === 0) {
     // Open-limping is not in the charts because the solver never does it.
     d.acts = [...d.acts, { t: "c", to: 1 }];
@@ -253,7 +266,9 @@ export async function gradePreflop(g, x, preflop) {
   if (i < 0) return none(x, "The charts have no raise close to the size you chose.");
   await weigh(d, { stacks: h.start.map(inBB) });
   x.line = line;
-  return graded(x, d, i);
+  graded(x, d, i);
+  if (far && i >= 0 && x.did !== "c") x.why = `Your raise to ${inWords(say(x.did))} was graded as ${inWords(d.acts[i])}, the nearest the charts know. That grades the choice to raise, not the size.`;
+  return x;
 }
 
 /* ---------- stored flops ---------- */

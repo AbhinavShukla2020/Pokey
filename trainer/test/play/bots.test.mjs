@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { deal, act, alive, legal, pot, publicLog, fromToken, shuffled, toChips, finalStacks } from "../../web/js/dealer.js";
 import * as bot from "../../web/js/playbot.js";
 import { NodeView, libraryIndex, openFlop } from "../../web/js/tree.js";
-import { parse, names, COMBOS } from "../../web/js/cards.js";
+import { parse, names, classOf, COMBOS } from "../../web/js/cards.js";
 import { load, seeded } from "./engine.mjs";
 import { install, stopWorkers } from "../core/shim.mjs";
 
@@ -208,6 +208,29 @@ test("a call with exactly known odds is priced correctly", async () => {
   assert.ok(n.hands[0][2][1] > 0.99);
 });
 
+test("an open to 4 or 5 bb is graded by the chart for big opens, and opens again the same way", async () => {
+  const { replay, withAnswer } = await import("../../web/js/drills.js");
+  const pf = async (line, opt) => call({ op: "preflop", line, ...opt });
+  const line = ["f", "f", "f"];
+  const chart = await pf(line, { players: 6, big: true });
+  const size = chart.acts.find((x) => x.t === "r").to;
+  assert.ok(size > 3.5, "the big size");
+  for (const to of [400, 500]) {
+    const h = deal(Array(6).fill(10000), { deck: stacked([[null, null], [null, null], [null, null], [null, null], [null, null], parse("AhKd")], []) });
+    line.forEach(() => act(h, "f"));
+    const x = bot.note(table(h, 5), `r${to / 100}`);
+    act(h, { to });
+    await bot.gradePreflop(table(h, 5), x, pf);
+    assert.equal(x.state, "graded", `${to}: ${x.why}`);
+    assert.equal(x.d.acts[x.i].to, size);
+    const k = classOf(...parse("AhKd"));
+    assert.ok(Math.abs(x.d.freq[x.i] - chart.grid[k][x.d.acts.findIndex((y) => y.t === "r")]) < 0.01);
+    const a = bot.toAttempt(x, "h");
+    const d = withAnswer(await replay(a), a);
+    assert.deepEqual([d.acts.length, d.acts[d.did].to, d.note, d.then], [x.d.acts.length, size, undefined, undefined], "opened again");
+  }
+});
+
 test("preflop decisions follow the charts, and odd ones are left ungraded", async () => {
   const pf = async (line, opt) => call({ op: "preflop", line, ...opt });
   const open = async (cards, word, size) => {
@@ -224,6 +247,58 @@ test("preflop decisions follow the charts, and odd ones are left ungraded", asyn
   assert.equal((await open("7s2h", "f")).grade, "best");
   assert.ok(["mistake", "blunder"].includes((await open("AsAh", "c")).grade));
   assert.equal((await open("AsAh", "r40", 4000)).state, "none");
+});
+
+test("a raise far from the charts' size grades the choice to raise; after a huge open only clear folds are graded", async () => {
+  const pf = async (line, opt) => call({ op: "preflop", line, ...opt });
+  const spot = async (before, seat, cards, word) => {
+    const holes = Array.from({ length: 6 }, () => [null, null]);
+    holes[seat] = parse(cards);
+    const h = deal(Array(6).fill(15000), { deck: stacked(holes, []) });
+    before.forEach((a) => act(h, a));
+    const g = table(h, seat);
+    const x = bot.note(g, word);
+    act(h, word.length > 1 ? { to: Math.round(parseFloat(word.slice(1)) * 100) } : word);
+    return bot.gradePreflop(g, x, pf);
+  };
+  // $15 at $1/$2, as an open: the big chart raises to about 4.
+  const open = await spot(["f"], 3, "AsAh", "r7.5");
+  assert.equal(open.state, "graded", open.why);
+  assert.equal(open.grade, "best");
+  assert.match(open.why, /raise to 7\.5 bb was graded as 4\.\d bb.*choice to raise, not the size/);
+  assert.ok(["mistake", "blunder", "inaccuracy"].includes((await spot(["f"], 3, "7s2h", "r7.5")).grade));
+  // The same money from somebody else.
+  const fold = await spot(["f", { to: 750 }, "f"], 5, "7s2h", "f");
+  assert.equal(fold.grade, "best", fold.why);
+  assert.ok(["mistake", "blunder"].includes((await spot(["f", { to: 750 }, "f"], 5, "7s2h", "c")).grade));
+  const call99 = await spot(["f", { to: 1200 }, "f"], 5, "QsJs", "c");
+  assert.ok(call99.state === "none" ? /much bigger/.test(call99.why) : call99.d.freq[0] >= 0.85);
+  const aces = await spot(["f", { to: 1200 }, "f"], 5, "AsAh", "f");
+  assert.equal(aces.state, "none");
+  assert.match(aces.why, /much bigger/);
+});
+
+test("a hand that only one of the two opening charts plays is not graded by either", async () => {
+  const pf = async (line, opt) => call({ op: "preflop", line, ...opt });
+  const k = classOf(...parse("9h9d"));
+  // The charts of the day may agree everywhere, so one is bent for a single hand.
+  const bent = async (line, opt) => {
+    const x = structuredClone(await pf(line, opt));
+    if (opt.big && !line.length) x.grid[k] = x.acts.map((a) => (a.t === "f" ? 1 : 0));
+    else if (!line.length) x.grid[k] = x.acts.map((a) => (a.t === "r" && !a.allin ? 1 : 0));
+    return x;
+  };
+  const open = async (cards) => {
+    const holes = Array.from({ length: 6 }, () => [null, null]);
+    holes[2] = parse(cards);
+    const h = deal(Array(6).fill(10000), { deck: stacked(holes, []) });
+    const g = table(h, 2);
+    const x = bot.note(g, "r5");
+    act(h, { to: 500 });
+    return bot.gradePreflop(g, x, bent);
+  };
+  assert.equal((await open("9h9d")).grade, "unsure");
+  assert.equal((await open("AhAd")).grade, "best");
 });
 
 test("a hand saved as JSON carries on exactly where it was", () => {

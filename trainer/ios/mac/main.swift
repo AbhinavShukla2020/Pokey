@@ -32,7 +32,7 @@ final class Driver: NSObject, WKNavigationDelegate, WKUIDelegate {
     let page: Page, keys = PretendKey(), notes: UserDefaults
     let web: WKWebView, window: NSWindow
     var loaded: (() -> Void)?
-    var log: [String] = [], outside: [String] = [], opened = 0, taps = 0, ended = 0
+    var log: [String] = [], outside: [String] = [], opened = 0, taps = 0, felt: [String] = [], ended = 0
     var most: [Int32: UInt64] = [:]
 
     init(_ a: [String]) throws {
@@ -50,6 +50,7 @@ final class Driver: NSObject, WKNavigationDelegate, WKUIDelegate {
         window.orderBack(nil)
         page.onOpen = { self.opened += 1 }
         page.onTap = { self.taps += 1 }
+        page.onFeel = { self.felt.append($0) }
         page.onProblem = { self.log.append($0) }
         Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in self.weigh() }
     }
@@ -84,6 +85,9 @@ final class Driver: NSObject, WKNavigationDelegate, WKUIDelegate {
         case "open", "reload":
             loaded = { answer(["ok": true]) }
             if c["do"] as? String == "open" { web.load(URLRequest(url: Site.home)) } else { web.reload() }
+        case "back": // what a swipe from the edge does
+            web.goBack()
+            answer(["ok": true])
         case "js":
             web.callAsyncJavaScript(c["code"] as! String, in: nil, in: .page) { r in
                 switch r {
@@ -127,7 +131,7 @@ final class Driver: NSObject, WKNavigationDelegate, WKUIDelegate {
         case "state":
             weigh()
             let c = web.themeColor?.usingColorSpace(.sRGB)
-            answer(["ok": ["log": log, "outside": outside, "opened": opened, "taps": taps, "ended": ended, "mb": Double(now) / 1e6, "mostMb": Double(most.values.max() ?? 0) / 1e6,
+            answer(["ok": ["log": log, "outside": outside, "opened": opened, "taps": taps, "felt": felt, "canGoBack": web.canGoBack, "ended": ended, "mb": Double(now) / 1e6, "mostMb": Double(most.values.max() ?? 0) / 1e6,
                            "theme": c.map { [$0.redComponent, $0.greenComponent, $0.blueComponent].map { Int(($0 * 255).rounded()) } } ?? []] as [String: Any]])
             most = [:]
         default: answer(["error": "unknown command"])

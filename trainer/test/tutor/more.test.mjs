@@ -260,6 +260,19 @@ Board [Kd 8c 5h 2s 9d]
   assert.equal(out.list[1].x, 0.004);
 });
 
+test("imported hands: folding to a raise bigger than the charts know is held against the player no harder than on the hand's own page", async () => {
+  const { readHands } = await load("hhparse.js");
+  const text = (to) => [
+    `PokerStars Hand #77${to * 100}:  Hold'em No Limit ($0.05/$0.10 USD) - 2026/11/05 20:00:00 ET`, "Table 'T' 6-max Seat #1 is the button",
+    ...["a", "b", "c", "d", "e", "f"].map((x, i) => `Seat ${i + 1}: ${x} ($10 in chips)`),
+    "b: posts small blind $0.05", "c: posts big blind $0.10", "*** HOLE CARDS ***", "Dealt to c [Kh Qh]", "d: folds", "e: folds", "f: folds",
+    `a: raises $${(to - 0.1).toFixed(2)} to $${to.toFixed(2)}`, "b: folds", "c: folds", "*** SUMMARY ***", "Total pot $1 | Rake $0",
+  ].join("\n");
+  const grade = async (to) => (await R.judgeImported(readHands(text(to)).hands, {})).list[0].g;
+  assert.equal(await grade(0.4), "mistake");
+  assert.equal(await grade(0.6), "inaccuracy");
+});
+
 test("a deleted chat stays deleted, whatever was still on its way", async () => {
   const store = await load("store.js");
   const c = new tutor.Chat({ kind: "topic", title: "Odds", facts: [] });
@@ -322,4 +335,9 @@ test("a long quiz keeps every answer: a full session is closed and the next one 
   const docs = store.all("sessions").filter((d) => d.mode === "quiz");
   assert.deepEqual(docs.map((d) => d.hands.length).sort((x, y) => x - y), [30, 100, 100]);
   assert.equal(new Set(docs.flatMap((d) => d.hands.map((h) => h.t))).size, 230);
+});
+
+test("a straddled hand is not worked out as if the straddle were a raise", async () => {
+  const { handTool } = await load("tutor-tools.js");
+  assert.match(handTool({}).description, /no straddle, ante or bomb pot.*a straddle is not a raise/);
 });

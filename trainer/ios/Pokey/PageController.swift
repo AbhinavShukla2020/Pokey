@@ -11,13 +11,18 @@ final class PageController: UIViewController, WKNavigationDelegate, WKUIDelegate
     private var afterLoad: String?
     private var dark = false
     private let tap = UIImpactFeedbackGenerator(style: .light)
+    private let verdict = UINotificationFeedbackGenerator()
+    private let step = UISelectionFeedbackGenerator()
     private static let light = UIColor(red: 0xF3 / 255, green: 0xF6 / 255, blue: 0xF8 / 255, alpha: 1)
 
     override var preferredStatusBarStyle: UIStatusBarStyle { dark ? .lightContent : .darkContent }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = Self.light
+        // The ground of last time, so that a dark app does not open with a white flash.
+        if let was = UserDefaults.standard.array(forKey: "ground") as? [Double], was.count == 3 {
+            ground(UIColor(red: was[0], green: was[1], blue: was[2], alpha: 1))
+        } else { view.backgroundColor = Self.light }
         do {
             let folder = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("Pokey")
             guard let files = Bundle.main.url(forResource: "web", withExtension: nil) else { throw History.Failure(words: "The trainer's files are not in the app. Build it again.") }
@@ -25,6 +30,15 @@ final class PageController: UIViewController, WKNavigationDelegate, WKUIDelegate
         } catch { return say("Pokey could not open its history", error.localizedDescription) }
         page.onOpen = { [weak self] in self?.settings() }
         page.onTap = { [weak self] in self?.tap.impactOccurred() }
+        page.onFeel = { [weak self] how in
+            switch how {
+            case "right": self?.verdict.notificationOccurred(.success)
+            case "near": self?.verdict.notificationOccurred(.warning)
+            case "wrong": self?.verdict.notificationOccurred(.error)
+            case "step": self?.step.selectionChanged()
+            default: break
+            }
+        }
         page.onProblem = { [weak self] in self?.warn("Something could not be saved", $0) }
         openPage()
     }
@@ -34,6 +48,7 @@ final class PageController: UIViewController, WKNavigationDelegate, WKUIDelegate
         web.navigationDelegate = self
         web.uiDelegate = self
         web.allowsLinkPreview = false
+        web.allowsBackForwardNavigationGestures = true // a swipe from the edge goes back, as everywhere on the phone
         web.isOpaque = false
         web.backgroundColor = .clear
         web.scrollView.backgroundColor = .clear
@@ -56,13 +71,18 @@ final class PageController: UIViewController, WKNavigationDelegate, WKUIDelegate
         // The page names its ground in <meta name="theme-color"> and changes it with the theme.
         watching = web.observe(\.themeColor, options: [.new]) { [weak self] web, _ in
             guard let self, let c = web.themeColor else { return }
-            view.backgroundColor = c
-            var white: CGFloat = 1
-            c.getWhite(&white, alpha: nil)
-            dark = white < 0.5
-            setNeedsStatusBarAppearanceUpdate()
+            ground(c)
+            var (r, g, b): (CGFloat, CGFloat, CGFloat) = (0, 0, 0)
+            if c.getRed(&r, green: &g, blue: &b, alpha: nil) { UserDefaults.standard.set([r, g, b].map(Double.init), forKey: "ground") }
         }
         web.load(URLRequest(url: Site.home))
+    }
+    private func ground(_ c: UIColor) {
+        view.backgroundColor = c
+        var white: CGFloat = 1
+        c.getWhite(&white, alpha: nil)
+        dark = white < 0.5
+        setNeedsStatusBarAppearanceUpdate()
     }
 
     // MARK: settings

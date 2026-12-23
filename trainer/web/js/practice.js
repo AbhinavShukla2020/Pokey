@@ -1,5 +1,5 @@
 // Practice: pick a drill, then answer spot after spot with the solver's view of each choice.
-import { h, fill, bb, day, pct, signed, sum, toast, uid } from "./util.js";
+import { h, fill, bb, day, feel, felt, pct, signed, sum, toast, uid } from "./util.js";
 import { without } from "./join.js";
 import { CLASS, classOf, className } from "./cards.js";
 import { GRADES, SEATS, STREETS, actColor, actSay, attempt, byKind, counts, doubtful, grade, isAggro, mainOf, margin, markOf as gradeMark, preflopMix, price, toneOf as tone } from "./model.js";
@@ -7,6 +7,7 @@ import { card, pokerTable as tableOf, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
 import { mixFill, preflopCells, rangeGrid, markOf } from "./grid.js";
 import { SCREENS, go, icon } from "./app.js";
+import { pages } from "./pages.js";
 import * as store from "./store.js";
 import { setSetting, settings } from "./settings.js";
 import { unit } from "./setup.js";
@@ -20,7 +21,7 @@ import { coachPanel, sessionPanel } from "./coach.js";
 import { CHOICES, choice, endlessMix, fits } from "./mix.js";
 import { hint } from "./why.js";
 import { preflop } from "./engine.js";
-import { acting, bigNow, pickSeats, preOpt, wantedSeats } from "./seats.js";
+import { acting, bigNow, looseNow, pickSeats, preOpt, wantedSeats } from "./seats.js";
 
 const RUN_MAX = 100; // answers per stored session document
 const AHEAD = 3; // decisions kept ready
@@ -577,7 +578,7 @@ function closeDay(one, run, date) {
   if (t && (one || !t.work)) store.put("meta", "daily", { ...t, work: one ? { drill: one.drill, text: one.text } : null, last: run.id });
 }
 const workOn = (one, exit, full) => (one || full) && h("div.panel.pr-work", h("h2", one ? `${one.wrong > 1 ? "Work on" : "One miss"}: ${lower(nameOf(one.drill))}` : "Nothing stands out"), h("p", one ? one.text : "Every answer was one the solver plays. The next session leans on harder spots."),
-  one && drill(one.drill)?.available !== false && drill(one.drill) && btn("", "Drill it now", () => (exit(), go("practice", { drill: one.drill }))));
+  one && drill(one.drill)?.available !== false && drill(one.drill) && btn("", "Drill it now", () => go("practice", { drill: one.drill })));
 
 /* ---------- the trainer ---------- */
 
@@ -598,6 +599,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
   let hand = null;
   let now = null; // {d, at} while waiting for an answer, {d, e} after it
   let gone = false;
+  let over = false; // the summary is shown
   let clock = null;
   let auto = null;
   let ticket = 0;
@@ -660,16 +662,22 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     clearInterval(clock);
     clearTimeout(auto);
   };
-  const wait = (text) => {
+  /** What is coming takes its place at once: a table with the cards face down, or for the next card the table as it is. */
+  const wait = (text, keep) => {
     root.classList.remove("done");
     now = null;
     const i = h("i", { style: { width: "4%" } });
     const p = h("p", text);
-    const box = h("div.load", { role: "status" }, p, h("div.bar", i));
+    const say = h("div.pr-say", { role: "status" }, p, h("div.bar", i));
+    const box = h("div.load.pr-coming", say);
+    const lay = () => {
+      if (!box.firstElementChild.matches(".felt")) box.prepend((keep && stage.querySelector(".felt")) || coming());
+      fill(stage, box);
+    };
     // Quick spots should not flash a loading message.
-    const t = setTimeout(() => fill(stage, box), 250);
+    const t = setTimeout(lay, 250);
     fill(dock);
-    return { stop: () => clearTimeout(t), say: (x, b) => (clearTimeout(t), (p.textContent = x), fill(stage, box), fill(dock, b)), progress: (x) => x.exploit && (i.style.width = pct(Math.min(1, Math.max(0.04, 1 - Math.log(Math.max(x.exploit, x.target) / x.target) / Math.log(1 / x.target))))) };
+    return { stop: () => clearTimeout(t), say: (x, b) => (clearTimeout(t), (p.textContent = x), box.isConnected || lay(), fill(dock, b)), progress: (x) => x.exploit && (i.style.width = pct(Math.min(1, Math.max(0.04, 1 - Math.log(Math.max(x.exploit, x.target) / x.target) / Math.log(1 / x.target))))) };
   };
   const trouble = (e) => {
     if (gone) return;
@@ -741,6 +749,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     changed = performance.now();
     root.classList.add("done");
     note({ item: q.item }, e.right);
+    feel(e.right ? "right" : "wrong");
     paintBar();
     fill(fb, rangeAnswer(e));
     const last = length && count >= length;
@@ -804,6 +813,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     now = { d, e };
     changed = performance.now();
     const good = counts(e.g) && e.g.score === 100;
+    if (counts(e.g)) felt(e.g.score);
     root.classList.add("done");
     paintBar();
     fill(fb, extra.late && h("p.warn", "Time ran out."), feedback(e, {
@@ -901,7 +911,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     const p = now?.then;
     if (!p) return mode === "hand" ? newHand() : next();
     const me = ++ticket;
-    const w = wait("The solver is working out the next card");
+    const w = wait("The solver is working out the next card", true);
     if (mode !== "hand") fill(dock, btn("", length && count >= length ? "See the summary" : "Next spot instead", () => (ticket++, w.stop(), dropHand(), length && count >= length ? finish() : next())));
     hand.show = w.progress;
     try {
@@ -973,6 +983,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     feed?.stop();
     hand?.stop();
     if (!count) return exit();
+    over = true;
     now = null;
     root.className = "pr split over";
     menu.hidden = true;
@@ -1005,7 +1016,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
       run.all.some((e) => e.g.loss !== null) && h("div", h("b.num", unit().money ? unit().num(sum(rows.map((x) => x[2]))) : sum(rows.map((x) => x[2])).toFixed(2)), h("span", unit().money ? "lost after the flop" : "bb lost after the flop"))),
       by.size > 1 && h("div.stackv", h("h2", "By drill"), h("div.pr-table", [...by].map(([id, es]) => [id, es, sum(es.map((x) => x[1])) / es.length]).sort((a, b) => a[2] - b[2])
         .map(([id, es, s]) => h("div", h("span", nameOf(id)), h("span.num.soft", plural(es.length, "spot")), h("b.num", String(Math.round(s))))))));
-    lookBack = mode === "daily" ? null : sessionPanel(run.all, { nameOf, onDrill: (id) => drill(id) && (exit(), go("practice", { drill: id })) });
+    lookBack = mode === "daily" ? null : sessionPanel(run.all, { nameOf, onDrill: (id) => drill(id) && go("practice", { drill: id }) });
     // One verdict is enough when the session above already says that nothing stood out.
     const quiet = mode === "daily" && !wrong.length && length && count >= length;
     fill(fb, lookBack?.el, !quiet && h("div.stackv", h("h2", wrong.length ? "Worth another look" : rows.length > run.all.length ? "Nothing to fix since you carried on" : "Nothing to fix"),
@@ -1065,6 +1076,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
   paintBar();
   mode === "hand" ? newHand() : next();
   return {
+    /** What show() needs to go on with this later. A hand from the tutor or the history has no such name. */
+    place: () => (over || chosen?.own ? null : mode === "drill" ? { drill: chosen.id } : { mode }),
     stop() {
       gone = true;
       ticket++;
@@ -1077,9 +1090,16 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
   };
 }
 
+const coming = () => {
+  const backs = (n) => Array.from({ length: n }, (_, i) => h("span.deal", { style: { "--i": i } }, card(0, { back: true })));
+  return h("div.felt", { "aria-hidden": "true" }, tableTop(), h("div.middle", h("div.board", backs(3))), h("div.seat.hero", { style: { left: "50%", top: "88%" } }, h("span.cards.mine", card(0, { back: true }), card(0, { back: true }))));
+};
+
 /* ---------- choosing what to practise ---------- */
 
 let current = null;
+export const place = () => current?.place();
+let pg = null; // a run begun from the list is a step the back button undoes
 let warming = null; // solving flops while the player chooses
 /** Have the first flops ready before anyone asks: for today's session, or else the common spots. */
 function warm(todo) {
@@ -1110,12 +1130,9 @@ const GOALS = [
 ];
 
 function picker(el) {
-  const home = () => {
-    current?.stop();
-    current = null;
-    picker(el);
-  };
-  const play = (d) => (d.available === false ? toast(d.error || "This drill is not available yet.") : start(el, { mode: "drill", d, title: d.name, exit: home }));
+  const home = () => pg.close();
+  const begin = (o) => (pg.open("run"), start(el, { ...o, exit: home }));
+  const play = (d) => (d.available === false ? toast(d.error || "This drill is not available yet.") : begin({ mode: "drill", d, title: d.name }));
   const sessions = store.all("sessions");
   const all = flatten(sessions);
   const found = analyse(sessions);
@@ -1134,11 +1151,11 @@ function picker(el) {
     return line(d.name, d.error || d.blurb, s !== null && h("span.pr-score.num", ring(s / 100, String(s), { cls: skillTone(s, l.length), label: `Score ${s} out of 100` }), h("small", plural(l.length, "spot"))), () => play(d), extra);
   };
   const ways = () => [
-    flops().length > 0 && ["Play a full hand", "From before the flop to the river, one opponent", () => start(el, { mode: "hand", title: "Full hand", exit: home }), "whole hand streets"],
+    flops().length > 0 && ["Play a full hand", "From before the flop to the river, one opponent", () => begin({ mode: "hand", title: "Full hand" }), "whole hand streets"],
     SCREENS.play && ["Play against bots", "A cash table for as long as you like", () => go("play"), "table game"],
   ].filter(Boolean);
   const skills = () => [
-    ["Think in ranges", "Questions about everything a player can hold", () => start(el, { mode: "ranges", title: "Whole ranges", exit: home }), "range"],
+    ["Think in ranges", "Questions about everything a player can hold", () => begin({ mode: "ranges", title: "Whole ranges" }), "range"],
     SCREENS.quickfire && ["Quickfire skill games", "Pot odds, outs, reading boards, against the clock", () => go("quickfire"), "odds equity math games"],
   ].filter(Boolean);
 
@@ -1199,8 +1216,8 @@ function picker(el) {
     dailyPanel(plan, () => startDaily(el, home), home),
     h("div.pr-start",
       // When the day is done the panel above leads on to more, so Endless is only a quiet way in.
-      h("div.pr-endless", h("button.pr-big", { type: "button", onclick: () => start(el, { mode: "endless", title: "Endless", exit: home }) }, h("span.pr-art", { "aria-hidden": "true" }, tableTop(), h("span.cards.mine", card(51), card(46))), h("b", "Endless"), endlessWords), streetsSeg(sayEndless)),
-      h("button.pr-again", { type: "button", onclick: () => (kept ? start(el, { mode: "review", title: "Review", exit: home }) : toast("Nothing to review yet. Missed spots collect here.")) }, icon("review"),
+      h("div.pr-endless", h("button.pr-big", { type: "button", onclick: () => begin({ mode: "endless", title: "Endless" }) }, h("span.pr-art", { "aria-hidden": "true" }, tableTop(), h("span.cards.mine", card(51), card(46))), h("b", "Endless"), endlessWords), streetsSeg(sayEndless)),
+      h("button.pr-again", { type: "button", onclick: () => (kept ? begin({ mode: "review", title: "Review" }) : toast("Nothing to review yet. Missed spots collect here.")) }, icon("review"),
         h("b", "Review mistakes"), h("span", !kept ? "Nothing yet. Spots you miss come back here." : due ? `${plural(due, "missed idea")} due again.` : "None due today. You can still look at the last ones."))),
     seatsRow(), toggle, panel);
   bigReady().then((ok) => ok && more.open && panel.isConnected && drawMore());
@@ -1284,7 +1301,7 @@ function builder(onDone, onCancel) {
     err.textContent = v.ok ? "" : v.error;
     const blind = (l) => !l?.length || l.some((x) => x === "SB" || x === "BB");
     const big = s.street === "preflop" ? s.spots?.includes("vs_3bet") && blind(s.villain) : s.pot?.includes("3bet") && (blind(s.hero) || blind(s.villain));
-    loose.textContent = big ? "3-bets from the blinds are included. Our solver still calls those with too many hands, so take their numbers loosely. The daily session leaves them out." : "";
+    loose.textContent = big && looseNow() ? "3-bets from the blinds are included. Our solver still calls those with too many hands, so take their numbers loosely. The daily session leaves them out." : "";
     return v;
   };
   const input = (label, key, place, tidy = (x) => x) => h("label.pr-field", h("span", label), h("input", { value: s[key] || "", placeholder: place, oninput: (e) => ((s[key] = tidy(e.target.value)), check()) }));
@@ -1343,11 +1360,14 @@ async function review(el, a, exit) {
  * opts: {mode: "daily"} for today's session | {mode: "ranges"} | {drill: id} | {spec, by} | {spot: a stored answer without its choice, to be played and then followed by others like it} | {mode: "endless" | "review" | "hand"} | {attempt} | {} for the list.
  */
 export async function show(el, opts = {}) {
-  const exit = () => {
+  pg = pages("practice", (id) => {
+    if (id) return;
     current?.stop();
     current = null;
     picker(el);
-  };
+  });
+  const mine = pg;
+  const exit = () => mine.close();
   if (opts.attempt) review(el, opts.attempt, exit);
   else if (opts.mode === "daily") startDaily(el, exit);
   else if (opts.spot) {
@@ -1378,6 +1398,7 @@ export async function show(el, opts = {}) {
     }
   } else picker(el);
   return () => {
+    mine.stop();
     warming?.abort();
     current?.stop();
     current = null;

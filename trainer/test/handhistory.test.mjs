@@ -297,6 +297,18 @@ test("open-limping is named and marked wrong, not lost", async () => {
   assert.ok(["mistake", "blunder"].includes(j.grade.grade));
 });
 
+test("an open to 5 bb is judged by the chart for big opens", async () => {
+  const h = one(made(6, "As Ah", ["player4: folds", "player5: folds", "player6: raises $0.40 to $0.50", "player1: folds", "player2: folds", "player3: folds"]));
+  const j = await judgePreflop(h, mineAt(h), preflop);
+  assert.ok(j.decision.acts[j.chosen].to > 3.5, JSON.stringify(j.decision.acts));
+  assert.equal(j.size, null);
+});
+
+test("at eight seats a line is compared with the library once the first two have folded", () => {
+  assert.equal(shape(["f", "f", "f", "f", "f", "r2.5", "f", "c"], 8), shape(["f", "f", "f", "r2.5", "f", "c"]));
+  assert.equal(shape(["f", "c", "f", "f", "f", "r2.5", "f", "c"], 8), "");
+});
+
 test("odd sizes are matched and pointed out", async () => {
   const h = one(THREEBET.replace("Hero: raises $0.27 to $0.4", "Hero: raises $0.87 to $1").replace("($0.27) returned", "($0.87) returned"));
   const j = await judgePreflop(h, 3, preflop);

@@ -94,7 +94,7 @@ export function tip(d) {
   const seat = d.seats[d.hero.seat].name;
   if (!d.street) {
     const b = becausePre(d);
-    if (b && ["odd", "rough", "noise", "short all-in", "against the price", "folds pay", "same"].includes(b.code)) return told(d, b.code, b.tips)[1];
+    if (b && ["odd", "rough", "noise", "short all-in", "against the price", "folds pay", "sizes disagree", "same"].includes(b.code)) return told(d, b.code, b.tips)[1];
     if (outOfOrder(d.view, classOf(...d.hero.cards)) !== null) return "When a chart breaks its own pattern, trust the pattern. Compare the price with your equity, and give one odd hand no weight.";
     const n = raisesIn(d);
     const line = chartLine(d);

@@ -9,10 +9,10 @@ import { mixBars } from "./grid.js";
 import { bigNow, bigTables } from "./seats.js";
 import { settings } from "./settings.js";
 import { unit } from "./setup.js";
-import { cardRow, pokerTable } from "./table.js";
+import { cardRow, chips, pokerTable } from "./table.js";
 import { go as open, icon } from "./app.js";
 import * as store from "./store.js";
-import { act, alive, deal, finalStacks, fromToken, inBB, legal, pot, publicLog } from "./dealer.js";
+import { act, alive, deal, finalStacks, fromToken, inBB, legal, pot, publicLog, strength } from "./dealer.js";
 import * as bot from "./playbot.js";
 
 const BUYIN = 10000;
@@ -57,6 +57,19 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const SPEEDS = { relaxed: 1.7, normal: 1, quick: 0.4 };
 const tempo = () => SPEEDS[T?.cfg.speed] ?? 1;
 const still = matchMedia("(prefers-reduced-motion: reduce)");
+/** A finger, not a mouse: sums get a number pad of their own, since the phone's keyboard would cover the buttons. */
+const finger = matchMedia("(pointer: coarse)");
+/** On a phone's narrow table the seats stay where table.js puts them; its styles for phones are made for those places. */
+const roomy = (at) => (at?.clientWidth || innerWidth) > 480;
+/** The five cards that make a hand. */
+function bestFive(cards) {
+  const top = strength(cards);
+  for (let i = 0; i < 6; i++) for (let j = i + 1; j < 7; j++) {
+    const five = cards.filter((_, k) => k !== i && k !== j);
+    if (strength(five) === top) return five;
+  }
+  return cards;
+}
 
 // `seen` hands have vp and pf counted; tables saved by older versions have hands without them.
 const freshStats = () => ({ hands: 0, won: 0, sq: 0, seen: 0, vp: 0, pf: 0, evLost: 0, graded: 0, mistakes: 0, ungraded: 0, by: {} });
@@ -222,6 +235,38 @@ export function spread(el, d) {
   return el;
 }
 
+/**
+ * Little room on a phone, and sums of any length: a bet or the dealer button that touches a plate, a card, the pot or
+ * another bet moves to the nearest free place. Everything else stays where the style sheet puts it.
+ */
+function apart(el) {
+  el.classList.add("still"); // where things come to rest, not where their movement begins
+  const box = (e) => e.getBoundingClientRect();
+  const all = box(el);
+  const taken = [...el.querySelectorAll(".plate, .plate .did, .cards .card, .board .card, .pot b")].map(box).filter((r) => r.width);
+  const hits = (a, b) => a.left < b.right + 1 && b.left < a.right + 1 && a.top < b.bottom + 1 && b.top < a.bottom + 1;
+  const free = (r) => r.left >= all.left && r.right <= all.right && r.top >= all.top && r.bottom <= all.bottom && !taken.some((t) => hits(r, t));
+  for (const e of el.querySelectorAll(".bet, .button")) {
+    const r = box(e);
+    const at = (x, y) => ({ left: r.left + x, right: r.right + x, top: r.top + y, bottom: r.bottom + y });
+    // The button lies on the rim of its own plate, so only the rest counts for it.
+    const own = e.matches(".button") ? e.closest(".seat").querySelector(".plate") : null;
+    const kept = own && taken.findIndex((t) => t.top === box(own).top && t.left === box(own).left);
+    const plate = own && kept >= 0 ? taken.splice(kept, 1)[0] : null;
+    let to = free(at(0, 0)) ? [0, 0] : null;
+    if (!to && plate) taken.push(plate);
+    for (let far = 3; !to && far <= 60; far += 3) for (let k = 0; !to && k < 16; k++) {
+      const [x, y] = [far * Math.cos((k * Math.PI) / 8), far * Math.sin((k * Math.PI) / 8)].map(Math.round);
+      if (free(at(x, y))) to = [x, y];
+    }
+    if (plate && !taken.includes(plate)) taken.push(plate);
+    to ||= [0, 0];
+    if (to[0] || to[1]) own ? (e.style.translate = `${to[0]}px ${to[1]}px`) : ((e.style.marginLeft = `${to[0]}px`), (e.style.marginTop = `${to[1]}px`));
+    taken.push(at(...to));
+  }
+  el.classList.remove("still");
+}
+
 function lobbyView(cfg, sit) {
   const kinds = h("div.playkinds", { role: "radiogroup", "aria-label": "Opponents" });
   const paint = () => [...kinds.children].forEach((b) => b.setAttribute("aria-checked", b.dataset.k === cfg.kind));
@@ -231,7 +276,7 @@ function lobbyView(cfg, sit) {
   const art = h("div.playart", { "aria-hidden": "true" });
   const set = () => {
     const d = { pot: 0, street: 0, board: [], hero: { seat: cfg.n - 1, cards: [51, 46] }, seats: SEATS[cfg.n].map((name, i) => ({ name, stack: 100, bet: 0, button: i === cfg.n - 1 })) };
-    const el = spread(pokerTable(d, { num }), d);
+    const el = roomy() ? spread(pokerTable(d, { num }), d) : pokerTable(d, { num });
     el.querySelector(".middle").remove();
     fill(art, el);
   };
@@ -315,6 +360,11 @@ function openRoom(root, leave) {
   const side = h("aside.playside.split-side", { "aria-label": "Action and session" }, log, sess);
   fill(root, h("h1.sr-only", "Your table"), h("div.playtable.split", h("div.playmain", bar, stage, say, dock), side));
 
+  // Turned on its side, the table is drawn anew: its seats have other places then.
+  const turned = matchMedia("(orientation: portrait)");
+  const redo = () => requestAnimationFrame(() => on && T?.g && !T.g.skip && draw());
+  turned.addEventListener("change", redo);
+
   /* ----- workers ----- */
   function deskCall(req) {
     desk ??= start({ preflop: true });
@@ -384,8 +434,10 @@ function openRoom(root, leave) {
         const t0 = performance.now();
         const did = await botMove(g, seat);
         if (!live()) return;
-        if (!g.skip) await pause(Math.max(0, (hand.street ? 620 : 420) * tempo() * (did === "f" ? 0.7 : 1) - (performance.now() - t0)));
+        // A fold is quickly seen; the pause is for what matters to the player.
+        if (!g.skip) await pause(Math.max(0, (hand.street ? 620 : 420) * tempo() * (did === "f" ? 0.45 : 1) - (performance.now() - t0)));
         if (!live()) return;
+        if (did === "f") muck(g, seat);
         const street = hand.street;
         act(hand, did);
         after(g);
@@ -412,6 +464,30 @@ function openRoom(root, leave) {
       b.animate({ translate: `${to.x + to.width / 2 - at.x - at.width / 2}px ${to.y - at.y}px`, opacity: [1, 0.2] }, { duration: 160, easing: "ease-in", fill: "forwards", composite: "add" });
     });
     await pause(160);
+  }
+
+  const centre = (e) => {
+    const r = e?.getBoundingClientRect();
+    return r && r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null;
+  };
+  /** The pot goes to whoever won it. */
+  function award(from, to) {
+    if (still.matches || document.hidden) return;
+    for (const s of to) {
+      const at = centre(s.querySelector(".plate"));
+      const box = stage.getBoundingClientRect();
+      if (!at) continue;
+      const pile = h("span.award", { "aria-hidden": "true", style: { left: `${from.x - box.x}px`, top: `${from.y - box.y}px` } }, chips(30));
+      stage.append(pile);
+      pile.animate({ translate: ["-50% -50%", `calc(${at.x - from.x}px - 50%) calc(${at.y - from.y}px - 50%)`], opacity: [1, 1, 0] }, { duration: 300, delay: 60, easing: "cubic-bezier(.4,0,.2,1)", fill: "both" }).finished.then(() => pile.remove(), () => {});
+    }
+  }
+  /** Folded cards go to the middle. */
+  function muck(g, seat) {
+    const row = stage.querySelectorAll(".seat")[seat]?.querySelector(".cards");
+    if (g.skip || still.matches || document.hidden || !row) return;
+    const [at, to] = [centre(row), centre(stage.querySelector(".pot"))];
+    if (at && to) row.animate({ translate: `${(to.x - at.x) * 0.45}px ${(to.y - at.y) * 0.45}px`, scale: 0.7, opacity: 0 }, { duration: 150, easing: "ease-in", fill: "forwards" });
   }
 
   async function botMove(g, seat) {
@@ -475,17 +551,26 @@ function openRoom(root, leave) {
     if (!mine || hand.done || hand.toAct !== g.hero) return;
     mine = false;
     keys = null;
+    dock.classList.remove("typing");
+    if (word === "f" && !T.cfg.fast) muck(g, g.hero);
     const l = legal(hand);
     // The words the engine uses: b for a first bet, r for a raise.
     const t = typeof word === "number" ? (hand.cur > 0 ? "r" : "b") + inBB(word) : word;
     const x = bot.note(g, t);
     act(hand, typeof word === "number" ? { to: clamp(word, l.minTo, l.maxTo) } : word);
     g.notes.push(x);
+    acted(hand);
     judgeNow(g, x);
     if (word === "f" && T.cfg.fast) g.skip = true;
     after(g);
     save();
     go();
+  }
+
+  /** The decision is made: until the next one or the next player's turn, nothing on the dock can be tapped any more. */
+  function acted(hand) {
+    dock.querySelectorAll("button, input").forEach((b) => (b.disabled = true));
+    fill(say, h("span", `You ${bot.asYou(told(hand).at(-1))}`));
   }
 
   /* ----- grading ----- */
@@ -567,7 +652,9 @@ function openRoom(root, leave) {
       save();
     }
     if (g.skip) return dealNext();
-    draw();
+    // The last action has drawn the table already: a second time would stop the chips on their way to the winner.
+    if (drawn.g === g && drawn.done) drawBar(), drawLog();
+    else draw();
     over(g);
     if (T.cfg.auto && !sheet) {
       const wait = Math.round((hand.folded[g.hero] ? 1100 : hand.result.showdown ? 4200 : 2200) * Math.max(0.55, tempo()));
@@ -597,30 +684,48 @@ function openRoom(root, leave) {
     }
     const reveal = res?.showdown ? Object.fromEntries(alive(hand).filter((p) => p !== g.hero).map((p) => [p, hand.holes[p]])) : {};
     const fresh = drawn.g !== g && !hand.log.length;
-    const el = spread(pokerTable(d, { num, reveal, deal: fresh }), d);
+    let el = pokerTable(d, { num, reveal, deal: fresh });
+    if (roomy(stage)) el = spread(el, d);
     if (fresh) el.querySelectorAll(".mine .deal").forEach((c) => c.classList.add("fresh"));
     // Only the chips that have just been put in move.
     const lastIn = hand.log.at(-1);
     if (drawn.g === g && drawn.at < hand.log.length && lastIn?.add) [...el.querySelectorAll(".bet")][d.seats.filter((q, i) => q.bet > 0 && i < lastIn.p).length]?.classList.add("fresh");
-    drawn = { g, street: hand.street, at: hand.log.length };
+    const last = drawn;
+    drawn = { g, street: hand.street, at: hand.log.length, done: hand.done };
     el.querySelectorAll(".board .deal").forEach((c, i) => i >= shown && (c.classList.add("fresh"), c.style.setProperty("--i", i - shown)));
     shown = hand.board.length;
     const seats = [...el.querySelectorAll(".seat")];
     seats.forEach((s, i) => {
+      const plate = s.querySelector(".plate"); // what a seat did is written over its hidden cards, so nothing on the table has to make room
       if (res) {
         const won = res.net[i] > 0;
         s.classList.toggle("won", won);
-        if (won) s.append(h("span.did.win", gain(inBB(res.net[i]))));
+        if (won) plate.append(h("span.did.win", gain(inBB(res.net[i]))));
         return;
       }
       if (i === hand.toAct) {
         s.classList.add("turn");
-        if (i !== g.hero) s.append(h("span.did.think", { title: "Thinking" }, h("i"), h("i"), h("i")));
+        if (i !== g.hero) plate.append(h("span.did.think", { title: "Thinking" }, h("i"), h("i"), h("i")));
       }
       const last = [...hand.log].reverse().find((e) => e.p === i && e.street === hand.street);
-      if (last && !(i === hand.toAct)) s.append(h("span.did", last.t === "f" ? "Fold" : last.t === "x" ? "Check" : last.allin ? "All-in" : last.t === "c" ? "Call" : last.t === "b" ? "Bet" : "Raise"));
+      if (last && !(i === hand.toAct)) plate.append(h("span.did", last.t === "f" ? "Fold" : last.t === "x" ? "Check" : last.allin ? "All-in" : last.t === "c" ? "Call" : last.t === "b" ? "Bet" : "Raise"));
     });
+    if (res?.showdown) {
+      // The hand that takes the main pot, card by card: what is not part of it steps back.
+      const top = res.pots[0].winners[0];
+      const five = bestFive([...hand.holes[top], ...hand.board]);
+      const mark = (row, cards) => [...row].forEach((c, k) => c.classList.add(five.includes(cards[k]) ? "in" : "off"));
+      mark(el.querySelectorAll(".board .card"), hand.board);
+      res.pots[0].winners.forEach((p) => {
+        const own = bestFive([...hand.holes[p], ...hand.board]);
+        [...seats[p].querySelectorAll(".cards .card")].forEach((c, k) => c.classList.add(own.includes(hand.holes[p][k]) ? "in" : "off"));
+      });
+    }
+    const paid = res && last.g === g && !last.done ? centre(stage.querySelector(".pot")) : null;
+    if (res) el.classList.toggle("shown", !!paid);
     fill(stage, el);
+    if (!roomy(stage)) apart(el);
+    if (paid) award(paid, seats.filter((_, i) => res.net[i] > 0));
     drawBar();
     drawLog();
   }
@@ -690,8 +795,13 @@ function openRoom(root, leave) {
       return;
     }
     const thinker = [h("b", nm), " is thinking"];
-    if (dock.querySelector(".prefold")) return void fill(dock.querySelector(".thinker"), thinker);
     const ready = hand.acted[g.hero] === null || hand.bet[g.hero] < hand.cur;
+    const box = dock.querySelector(".prefold");
+    if (box) {
+      box.disabled = !ready;
+      box.setAttribute("aria-pressed", String(prefold));
+      return void fill(dock.querySelector(".thinker"), thinker);
+    }
     fill(dock, h("p.playthink.thinker", thinker),
       h("button.btn.big.prefold", { type: "button", "aria-pressed": String(prefold), disabled: !ready, onclick: (e) => ((prefold = !prefold), e.currentTarget.setAttribute("aria-pressed", String(prefold))) }, h("i"), "Check or fold when it is my turn"));
   }
@@ -709,7 +819,7 @@ function openRoom(root, leave) {
     let list;
     if (hand.street === 0 && hand.raises === 0) {
       const limps = hand.log.filter((e) => e.t === "c").length * 100;
-      list = [2, 2.5, 3, 4].map((x) => [amount(even(x * 100 + limps) / 100), x * 100 + limps]);
+      list = (settings().opens ? [3, 4, 5, 6] : [2, 2.5, 3, 4]).map((x) => [amount(even(x * 100 + limps) / 100), x * 100 + limps]);
     } else if (hand.cur > 0) list = [["2.5x", hand.cur * 2.5], ["3x", hand.cur * 3], ["4x", hand.cur * 4], ["Pot", of(1)]];
     else list = [["33%", of(0.33)], ["50%", of(0.5)], ["75%", of(0.75)], ["Pot", of(1)]];
     return [...list.map(([t, x]) => [t, even(x)]).filter(([, x]) => x >= l.minTo && x < l.maxTo * 0.95), ["All-in", l.maxTo]];
@@ -726,24 +836,58 @@ function openRoom(root, leave) {
     const now = priceOf(bot.snapshot(hand, g.hero));
     const part = now.win < inBB(pot(hand)) - 0.01 ? ` to win ${num(now.win)}` : ""; // a bet above the player's stack counts only in part
     const price = l.toCall ? `${amount(inBB(l.toCall))} to call${part}${hand.street ? `, ${Math.round(now.need * 100)}% equity needed` : ""}` : "";
-    fill(say, h("span.playthen", unit().text(bot.since(hand, g.hero))), h("span", made && h("b", `You have ${made}`), made && price && ". ", price && h("span.soft", price)));
+    fill(say, h("span.playthen", unit().text(bot.since(hand, g.hero))), h("span", made && h("b", `You have ${made}`), price && h("span.soft.playprice", `${made ? ". " : ""}${price}`), l.toCall > 0 && hand.street > 0 && h("span.soft.playneed", `${made ? ". " : ""}${Math.round(now.need * 100)}% equity to call`)));
     const sizes = l.canRaise ? quick(hand, l) : [];
     const row = h("div.playsizes", { role: "group", "aria-label": "Bet sizes" });
     const range = h("input", { type: "range", min: 0, max: 1000, step: 1, "aria-label": "Bet size", oninput: () => set(snap(l.minTo * (l.maxTo / l.minTo) ** (range.value / 1000)), range) });
     // Any size can be typed; it is brought within the rules when the field is left.
-    const box = h("input", { type: "text", inputmode: "decimal", autocomplete: "off", enterkeyhint: "done", "aria-label": `Bet size in ${unit().money ? "dollars" : "big blinds"}`,
-      onfocus: () => box.select(),
+    const box = h("input", { type: "text", inputmode: finger.matches ? "none" : "decimal", readonly: finger.matches, autocomplete: "off", enterkeyhint: "done", "aria-label": `Bet size in ${unit().money ? "dollars" : "big blinds"}`,
+      onfocus: () => (finger.matches ? openPad() : box.select()),
       oninput: () => {
         const v = parseFloat(box.value.replace(",", "."));
         if (v > 0) set(Math.round((v / unit().size) * 100), box);
       },
-      onblur: () => set(bet),
-      onkeydown: (e) => (e.key === "Enter" || e.key === "Escape") && (e.preventDefault(), e.stopPropagation(), go_.focus()) });
+      onblur: () => !padded() && set(bet),
+      onkeydown: (e) => {
+        // On a phone the field only shows what the pad says, so that no keyboard comes up. One that is attached still works.
+        const typed = box.readOnly && padded() && (/^[\d.]$/.test(e.key) ? e.key : e.key === "Backspace" ? "del" : null);
+        if (!typed && e.key !== "Enter" && e.key !== "Escape") return;
+        e.preventDefault();
+        e.stopPropagation();
+        typed ? put(typed) : (closePad(), go_.focus());
+      } });
     const go_ = h("button.act", { type: "button", onclick: () => choose(bet) });
+    // The number pad: the first digit replaces the old sum, and the button says all along what will be bet.
+    let clean = false;
+    const padded = () => dock.classList.contains("typing");
+    const put = (t) => {
+      const was = clean ? "" : box.value;
+      clean = false;
+      box.value = t === "del" ? was.slice(0, -1) : t === "." ? (was.includes(".") ? was : `${was || "0"}.`) : /\.\d\d$/.test(was) || was.length > 6 ? was : was + t;
+      box.dispatchEvent(new Event("input"));
+      if (!box.value) set(l.minTo, box);
+    };
+    const pad = h("div.playpad", { role: "group", "aria-label": "Type a size", hidden: true }, [..."123456789", ".", "0", "del"].map((t) =>
+      h("button", { type: "button", "aria-label": t === "del" ? "Delete" : t === "." ? "Point" : null, onpointerdown: (e) => e.preventDefault(), onclick: () => put(t) }, t === "del" ? icon("M9 6h11v12H9l-6-6zM12 10l4 4M16 10l-4 4") : t)));
+    const done_ = h("button.btn.small.paddone", { type: "button", onclick: () => closePad() }, "Done");
+    function openPad() {
+      if (padded()) return;
+      clean = true;
+      pad.hidden = false;
+      dock.classList.add("typing");
+    }
+    function closePad() {
+      if (!padded()) return;
+      dock.classList.remove("typing");
+      pad.hidden = true;
+      set(bet);
+      box.blur();
+    }
     const snap = (x) => clamp(dollar() ? even(x) : x >= 2000 ? Math.round(x / 100) * 100 : x >= 300 ? Math.round(x / 50) * 50 : Math.round(x / 10) * 10, l.minTo, l.maxTo);
     const potNow = hand.total.reduce((a, b) => a + b, 0);
     function set(x, from) {
       bet = clamp(x, l.minTo, l.maxTo);
+      const edge = from !== box ? "" : x < l.minTo - 0.5 ? ", the least" : x > l.maxTo + 0.5 ? ", all you have" : "";
       if (from !== range) range.value = l.maxTo > l.minTo ? (1000 * Math.log(bet / l.minTo)) / Math.log(l.maxTo / l.minTo) : 1000;
       if (from !== box) box.value = typed(inBB(bet));
       range.style.setProperty("--p", range.value / 10 + "%");
@@ -752,16 +896,18 @@ function openRoom(root, leave) {
       const all = bet >= l.maxTo;
       const share = Math.round(((bet - hand.cur) / (potNow + l.toCall)) * 100);
       go_.style.setProperty("--c", all ? "var(--jam)" : "var(--bet2)");
-      fill(go_, all ? "All-in" : hand.cur > 0 ? "Raise" : "Bet", h("small", all || hand.cur > 0 ? `${hand.cur > 0 ? "to " : ""}${amount(inBB(bet))}` : `${amount(inBB(bet))}, ${share}%`));
+      fill(go_, all ? "All-in" : hand.cur > 0 ? "Raise" : "Bet", h("small", all || hand.cur > 0 ? `${hand.cur > 0 ? "to " : ""}${amount(inBB(bet))}${edge}` : `${amount(inBB(bet))}${edge || `, ${share}%`}`));
     }
     sizes.forEach(([t, x], i) => row.append(h("button.chip-btn", { type: "button", "data-x": x, title: `${amount(inBB(x))}, key ${i + 1}`, onclick: () => set(x) }, t)));
     const nudge = (k) => set(snap(bet + k * Math.max(dollar(), bet >= 2000 ? 100 : bet >= 300 ? 50 : 10)));
     const passive = l.toCall ? "c" : "x";
+    dock.classList.remove("typing");
     fill(dock,
       l.canRaise ? row : h("span"),
       l.canRaise && h("div.playslide",
         h("button.btn.small", { type: "button", "aria-label": "Smaller", onclick: () => nudge(-1) }, "\u2212"), range,
-        h("button.btn.small", { type: "button", "aria-label": "Bigger", onclick: () => nudge(1) }, "+"), h("label.playsize", { class: unit().money ? "money" : "" }, unit().money && h("span", "$"), box, !unit().money && h("span", "bb"))),
+        h("button.btn.small", { type: "button", "aria-label": "Bigger", onclick: () => nudge(1) }, "+"), h("label.playsize", { class: unit().money ? "money" : "" }, unit().money && h("span", "$"), box, !unit().money && h("span", "bb")), done_),
+      l.canRaise && pad,
       h("div.playacts",
         l.canFold && h("button.act", { type: "button", style: { "--c": "var(--fold)" }, onclick: () => choose("f") }, "Fold"),
         h("button.act", { type: "button", style: { "--c": "var(--call)" }, onclick: () => choose(passive) }, l.toCall ? "Call" : "Check", l.toCall ? h("small", `${amount(inBB(l.toCall))}${hand.stack[g.hero] <= l.toCall ? ", all-in" : ""}`) : null),
@@ -769,7 +915,7 @@ function openRoom(root, leave) {
       h("p.playkeys.soft", "F fold, C check or call, R bet or raise, 1 to 5 sizes, arrows to adjust"));
     if (l.canRaise) {
       const limps = hand.log.filter((e) => e.t === "c").length;
-      const first = hand.street === 0 ? (hand.raises ? hand.cur * 3 : (g.hero === 0 && hand.n > 2 ? 300 : 250) + 100 * limps) : hand.cur ? hand.cur * 3 : (potNow * 0.5);
+      const first = hand.street === 0 ? (hand.raises ? hand.cur * 3 : (settings().opens * 100 || (g.hero === 0 && hand.n > 2 ? 300 : 250)) + 100 * limps) : hand.cur ? hand.cur * 3 : (potNow * 0.5);
       set(even(first));
     }
     keys = { f: () => l.canFold && choose("f"), c: () => choose(passive), r: () => l.canRaise && choose(bet), size: (i) => sizes[i] && set(sizes[i][1]), nudge: (k) => l.canRaise && nudge(k) };
@@ -904,7 +1050,8 @@ function openRoom(root, leave) {
       if (s.done) d.seats.forEach((q) => (q.bet = 0)), (d.pot -= inBB(s.result.back?.amount || 0));
       const show_ = s.done && s.result.showdown ? Object.fromEntries(alive(s).filter((p) => p !== hero).map((p) => [p, s.holes[p]])) : {};
       const x = notes.find((q) => q.at === k);
-      const table = spread(pokerTable(d, { num, reveal: show_ }), d);
+      let table = pokerTable(d, { num, reveal: show_ });
+      if (innerWidth > 980) table = spread(table, d);
       const done = k === last;
       fill(body,
         h("div.head", h("h2", `Hand ${r.no}`), h("b", { class: r.net > 0 ? "ok" : r.net < 0 ? "bad" : "" }, `${gainIn(r.net)}`)),
@@ -1008,6 +1155,7 @@ function openRoom(root, leave) {
     on = false;
     clearTimeout(timer);
     removeEventListener("keydown", key);
+    turned.removeEventListener("change", redo);
     desk?.end();
     closePanel(true);
   };

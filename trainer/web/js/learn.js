@@ -1,6 +1,6 @@
 // Learn: the course as a drawn path, and one lesson at a time, a step per screen. The words are in
 // lessons.js, the pictures in lesson-live.js.
-import { h, fill, markdown, clamp } from "./util.js";
+import { h, feel, fill, markdown, clamp } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { pages } from "./pages.js";
@@ -319,6 +319,7 @@ function proofPage(el, l, pg, short = false) {
     const answer = (i) => {
       const r = q.answer(i);
       marks.push(r.right);
+      feel(r.right ? "right" : "wrong");
       fill(said, h("div.said.land", { class: r.right ? "yes" : "no" }, h("span.said-mark", icon(r.right ? "check" : "cross")), h("div", h("b", r.right ? "Right. " : "Not this time. "), h("p", r.why))));
       on.disabled = false;
       fill(on, marks.length < GOAL.of ? "Next question" : "See the result");
