@@ -64,6 +64,7 @@
  "By changing only their own play, no player was found to win more than # of the pot (# bb) extra.": "words: how rough stored flops are, from multiway-lib.js",
  "That check sees later streets only roughly, so the true figure can be higher.": "words: how rough stored flops are, from multiway-lib.js",
  "An answer counts as wrong only when it costs more than a fifth of the pot, and no solution is proven best.": "words: how rough stored flops are, from multiway-lib.js",
+ "Raises are the least certain.": "words: how rough stored flops are, from the exact check noted at DOUBT in multiway-lib.js",
  "# players on the flop: rough.": "words: how rough stored flops are, from multiway-lib.js",
  "# players on the flop: too rough to grade.": "words: how rough stored flops are, from multiway-lib.js",
  "Read this as a first impression, not as the right answer.": "words: how rough stored flops are, from multiway-lib.js",
