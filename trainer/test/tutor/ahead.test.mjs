@@ -422,6 +422,19 @@ test("one opponent against more: shares counted again from the two stored pots, 
   }
 });
 
+test("where the solution is in doubt there is neither a plan nor a change to try", async () => {
+  assert.ok(spots.length);
+  for (const d of spots) {
+    if (model.doubtful(d, model.mainOf(d))) assert.deepEqual(await W.offers(d), []);
+    assert.deepEqual(await W.offers({ ...d, rough: true }), []);
+    assert.equal(A.aheadOf({ ...d, rough: true }), null);
+    const bad = { ...d, ev: d.ev.map((v, i) => (i === model.mainOf(d) ? v - 5 * d.pot : v)) }; // the solver's own choice is worth less than another
+    assert.ok(model.doubtful(bad, model.mainOf(bad)));
+    assert.deepEqual(await W.offers(bad), []);
+    assert.equal(A.aheadOf(bad), null);
+  }
+});
+
 test("a flop dealt in other suits finds the same hand in the stored pot", async () => {
   const orders = [0, 1, 2, 3].flatMap((a) => [0, 1, 2, 3].flatMap((b) => [0, 1, 2, 3].map((c) => [a, b, c, 6 - a - b - c]))).filter((l) => new Set(l).size === 4);
   assert.equal(orders.length, 24);
