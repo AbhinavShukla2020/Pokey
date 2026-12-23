@@ -25,6 +25,7 @@
 //!   any     whoever learns holds random cards, as in the full training, also hands that never get here
 //!   reach   the same, but each hand teaches as much as it gets here
 //!   past    the same, counting its own choices after the flop too
+//!   classes no training: how far the file is off for every hand before the flop
 //!   steer   walks weigh as they do in the full training, which draws 3-bets more often than they come:
 //!           2 for those that teach the 3-bettor, 0.43 for the caller's
 //!   seed2   other random numbers: repeats differ by more than the error shown, which is that of measuring
@@ -304,6 +305,70 @@ impl Pot<'_> {
     }
 }
 
+impl Pot<'_> {
+    /// By hand before the flop, both sides by the file: on the solved flops how far it is off, with an
+    /// error that counts the flops as a sample of all flops, and what it earns over all boards.
+    fn classes(&mut self, bp: &Blueprint, deals: usize) -> String {
+        let nf = self.l.flops.len();
+        let mut off = vec![vec![[0.0f64; 2]; nf]; 338];
+        let mut all = vec![[0.0f64; 3]; 338];
+        let mut deck: Vec<u8> = (0..52).collect();
+        for d in 0..2 * deals {
+            let solved = d % 2 == 0;
+            let f = d / 2 % nf;
+            let bd = if solved { self.runout(f) } else { self.r.partial_shuffle(&mut deck, 5); deck[..5].try_into().unwrap() };
+            let bk = self.bk;
+            let rows = [3, 4, 5].map(|k| bk.row(&bd[..k]));
+            let mut c = [0; 2];
+            for x in 0..2 {
+                let h = &self.l.ways[0].held[x];
+                let t = self.r.f32() * h[NC - 1];
+                c[x] = h.partition_point(|&y| y <= t).min(NC - 1);
+            }
+            let a = self.hand(c[0], &bd, mask(&bd), &rows);
+            if !a.live { continue; }
+            let b = self.hand(c[1], &bd, mask(&bd) | bit(a.two.0) | bit(a.two.1), &rows);
+            if !b.live { continue; }
+            let hs = [a, b];
+            let mut s = self.l.ways[0].root;
+            s.see(&bd);
+            while !s.done {
+                let side = (s.to_act as usize == self.l.ways[0].seats[1]) as usize;
+                let m = bp.menu(&s);
+                let row = rows[s.street as usize - 1].get(hs[side].two.0, hs[side].two.1);
+                let i = if m.n == 1 { 0 } else { bp.strategy(&s, &m, row).map_or(0, |p| self.r.pick(&p[..m.n])) };
+                s.apply(m.act[i]);
+            }
+            let mut st = [0; MAXP];
+            (0..2).for_each(|x| st[self.l.ways[0].seats[x]] = hs[x].strength);
+            let v = s.payoffs(&st, RAKE);
+            for x in 0..2 {
+                let p = self.l.ways[0].seats[x];
+                let v = ((v[p] + self.l.ways[0].root.total[p] as f32) / BB as f32) as f64;
+                let k = x * 169 + CLASS[c[x]] as usize;
+                if solved {
+                    let Some(e) = self.l.flops[f].hands[x].iter().find(|h| h.0 == c[x]) else { continue };
+                    let o = &mut off[k][f];
+                    *o = [o[0] + 1.0, o[1] + v - e.2 as f64];
+                } else { let o = &mut all[k]; *o = [o[0] + 1.0, o[1] + v, o[2] + v * v]; }
+            }
+        }
+        let mut out = String::new();
+        for k in 0..338 {
+            let [n, v, q] = all[k];
+            let m: Vec<f64> = off[k].iter().filter(|o| o[0] > 0.0).map(|o| o[1] / o[0]).collect();
+            if n < 100.0 || m.len() < 3 { continue; }
+            let w = m.len() as f64;
+            let mean = m.iter().sum::<f64>() / w;
+            let sd = (m.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (w - 1.0)).sqrt();
+            let h = &self.l.ways[0].held[k / 169];
+            let rate = (0..NC).filter(|&c| CLASS[c] as usize == k % 169).map(|c| h[c] - if c > 0 { h[c - 1] } else { 0.0 }).fold(0.0, f32::max);
+            out += &format!("class {} {} {:.3} {:.4} {:.4} {:.4} {:.4}\n", k / 169, class_name(k % 169), rate, v / n, ((q / n - (v / n).powi(2)) / n).sqrt(), mean, sd / w.sqrt());
+        }
+        out
+    }
+}
+
 const KINDS: [&str; 8] = ["two pair+", "overpair", "top pair", "2nd pair", "low pair", "flush draw", "straight draw", "nothing"];
 
 const SORTS: [&str; 10] = ["AA-QQ", "JJ-99", "88-22", "AK AQ", "A9s-A6s", "K9s-K2s", "suited, low", "suited, high", "offsuit", "A5s-A2s"];
@@ -534,7 +599,9 @@ fn main() {
         let mut p = Pot { bk: &bk, bp: &bp, l: &line, v, way: 0, skip: false, weight: 1.0, own: [1.0; H], at: Default::default(), regret: vec![], avg: vec![], r: Rng::new(7 + name.split('+').find_map(|k| k.strip_prefix("seed")?.parse::<u64>().ok()).unwrap_or(0)), flop: 0 };
         let mut o = String::new();
         let (y, x) = ([true; 4], [false; 4]);
-        if name == "file" {
+        if name == "classes" {
+            o += &p.classes(&bp, each);
+        } else if name == "file" {
             o += &p.play(&bp, [y, y], each).show("the file itself", true);
         } else {
             let t = std::time::Instant::now();
