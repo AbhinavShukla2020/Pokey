@@ -93,6 +93,10 @@ export const HABITS = {
     at: (p) => !p.a.s && (p.a.p === "BB" || p.a.p === "SB") && p.face, play: (q, p, m) => lean(q, p, ["fold"], "call", m),
     says: (l) => (act(l, "pre", "call") ? (l.focus.blinds || /blind/i.test(l.title) || ["BB", "SB"].includes(l.focus.pos) ? 2 : 1) : drillIn(l, ["bb-defend", "blinds", "vs-open", "squeeze"]) || (/^seat-pre-(BB|SB)/.test(l.id) ? 1 : 0)), topics: ["bb-defence", "blind-battle", "threebet"], drills: ["bb-defend", "blinds", "vs-open", "squeeze", "vs-3bet", "vs-4bet"],
   },
+  "raises from the blinds": {
+    at: (p) => !p.a.s && (p.a.p === "BB" || p.a.p === "SB") && p.face, play: (q, p, m) => lean(q, p, ["fold", "call"], "raise", m),
+    says: (l) => (act(l, "pre", "raise") ? (l.focus.blinds || /blind/i.test(l.title) || ["BB", "SB"].includes(l.focus.pos) ? 2 : 1) : drillIn(l, ["bb-defend", "blinds", "vs-open", "squeeze"]) || (/^seat-pre-(BB|SB)/.test(l.id) ? 1 : 0)), topics: ["bb-defence"], drills: ["bb-defend", "blinds"],
+  },
   "never bluffs": {
     at: (p) => p.a.s > 0 && !p.face && (p.hk === "hands that missed" || p.hk === "draws"), play: (q, p, m) => lean(q, p, ["raise"], "check", m),
     says: (l) => (act(l, "first", "check") ? (/bluff|miss|draw/i.test(l.title + l.detail) ? 2 : 1) : drillIn(l, ["cbet-ip", "cbet-oop", "turn-barrel", "turn-probe", "river-bet", "mw-bet"]) || (/^hands-post-(hands-that-missed|draws)/.test(l.id) ? 1 : 0)), topics: ["cbet", "turn-barrel", "turn-probe", "river-bet"], drills: ["cbet-ip", "cbet-oop", "turn-barrel", "turn-probe", "river-bet"],
@@ -122,9 +126,10 @@ export const HABITS = {
 /**
  * who: {name, blur, slip, lapse, habit, much, day0..}. `mood(ctx)`: how far a day or an hour changes them, given
  * {day, hour, quick}: {blur, slip, lapse, much} to be multiplied in. x: {pool, app, seed, days, perDay, start}.
+ * `spots(day)`: "all" or "sure" for a player who switches in Practice; `pool` is then {all, sure}.
  * `app` are the app's own functions (see run.mjs), so the version under test decides what is dealt.
  */
-export function live(who, { pool, app, seed = 1, days = 28, perDay = 30, start = new Date(2026, 8, 7, 12).getTime(), look = () => {}, each = 1, steer = true }) {
+export function live(who, { pool, app, seed = 1, days = 28, perDay = 30, start = new Date(2026, 8, 7, 12).getTime(), look = () => {}, each = 1, steer = true, spots: which = null }) {
   const r = rng(seed);
   const sessions = [];
   const cards = new Map();
@@ -134,8 +139,10 @@ export function live(who, { pool, app, seed = 1, days = 28, perDay = 30, start =
   let test0 = null; // the re-test under way
   let n = 0;
   const habit = HABITS[who.habit];
-  const flops = pool.drills;
-  const drillsOf = app.DRILLS.filter((d) => flops.includes(d.id));
+  const pools = pool;
+  let drillsOf;
+  const open = () => (drillsOf = app.DRILLS.filter((d) => pool.drills.includes(d.id)));
+  if (!which) open();
 
   const pickSpot = (id, pr, like) => {
     const lv = pr.level >= 2.5 ? 3 : pr.level >= 1.5 ? 2 : 1;
@@ -193,6 +200,11 @@ export function live(who, { pool, app, seed = 1, days = 28, perDay = 30, start =
 
   for (let day = 0; day < days; day++) {
     if (who.off?.(day, r)) continue;
+    if (which) {
+      app.allSpots(which(day) === "all");
+      pool = pools[which(day)];
+      open();
+    }
     const hour = who.hour ? who.hour(day, r) : 0;
     let t = start + day * DAY + hour * 36e5 + Math.floor(r() * 36e5);
     const quick = who.quick ? who.quick(day, r) : false;
@@ -236,6 +248,7 @@ export const WHO = {
   // One habit each, on top of ordinary noise. `much`: how often the habit wins over the player's judgement where it shows.
   "folds rivers": { ...plain, habit: "folds rivers", much: 0.5 },
   "calls from the blinds": { ...plain, habit: "calls from the blinds", much: 0.5 },
+  "raises from the blinds": { ...plain, habit: "raises from the blinds", much: 0.4 },
   "never bluffs": { ...plain, habit: "never bluffs", much: 0.95 },
   "one bet size": { ...plain, habit: "one bet size", much: 1 },
   "one pair with many in": { ...plain, habit: "one pair with many in", much: 0.6 },

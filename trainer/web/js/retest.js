@@ -24,7 +24,7 @@ const BEFORE = { most: 150, fill: 30, least: 14 };
 
 const potOf = (h) => Math.max(h.s ? 1 : 5, h.pot || 1);
 const BLIND = 0.05; // of the pot, where the app has no price (before the flop)
-const priceOf = (t) => Math.min(0.5, t.price ?? BLIND);
+const priceOf = (t) => Math.min(0.5, t.usual ?? t.price ?? BLIND);
 /** A spot nobody has answered yet, as the size traps need it: as if the best bet had been made. */
 const asked = (h) => {
   const up = h.x.map((a, i) => (["b", "r", "a"].includes(a.t) ? i : -1)).filter((i) => i >= 0);
@@ -56,6 +56,9 @@ export function judge(id, all, at, run, o = BEFORE) {
   if (!x || !run.length) return null;
   const own = (t) => x.kinds.includes(t.kind) && x.has(t.h);
   const first = run[0].t;
+  // A bet size is in question in few of the answers after the flop. What the others cost says nothing about it.
+  const sizing = x.kinds.some((k) => k === "small" || k === "big");
+  if (sizing) run = run.filter((h) => x.has(h) && traps(h).some(own));
   const met = all.filter((h) => h.t < first && x.has(h)).flatMap((h) => traps(h)).filter(own);
   const n = met.filter((t) => t.h.t <= at).length;
   const old = met.slice(Math.max(0, n - o.most), Math.max(n, o.fill));
@@ -83,7 +86,7 @@ export function judge(id, all, at, run, o = BEFORE) {
   return {
     before: { n: was.n, o: was.o }, now: { n: is.n, o: is.o }, other: { n: new Set(other.map((t) => t.h)).size, o: new Set(other.filter((t) => t.fell).map((t) => t.h)).size },
     z: (was.share - is.share) / Math.sqrt(v + 1e-6), zCost: (cost - sum(lost)) / Math.sqrt(vc + 1e-6), wasShare: cost / run.length, isShare: sum(lost) / run.length,
-    was: priced ? bb / run.length : null, is: priced ? sum(run.map((h) => h.l)) / run.length : null, habit: [was.share, is.share], area: x.area, river: /^facing-fold(-river)?$/.test(id),
+    was: priced ? bb / run.length : null, is: priced ? sum(run.map((h) => h.l)) / run.length : null, habit: [was.share, is.share], area: x.area, river: /^facing-fold(-river)?$/.test(id), pre: run.every((h) => !h.s),
   };
 }
 
@@ -108,11 +111,12 @@ export function dueFor(f, all, sessions, now) {
  * What it takes to be called better: standard errors, of the mistakes and of the cost, and the most that may be left of
  * the cost and of the habit. Mistakes of every kind in one place are the vaguer finding and need more, as in patterns.js.
  * Folding too much on the river is found from few chances, so it looks worse at first than it is, and more of it has to be gone.
+ * Before the flop there are no prices: the cost counts mistakes of every kind there, and those that are not the habit stay.
  * Set on simulated players over six weeks (test/progress/run.mjs), so that at most three in a hundred who change nothing are told so.
  */
-export const SURE = { z: 2.3, area: 4, cost: 1.2, left: 0.5, habit: 0.35, river: 0.25 };
+export const SURE = { z: 2.3, area: 4, cost: 1.2, left: 0.5, pre: 0.7, habit: 0.35, river: 0.25 };
 const most = (r) => (r.river ? SURE.river : SURE.habit) * r.habit[0];
-export const isBetter = (r) => !!r && r.z >= (r.area ? SURE.area : SURE.z) && r.zCost >= SURE.cost && r.isShare <= SURE.left * r.wasShare && r.habit[1] <= most(r);
+export const isBetter = (r) => !!r && r.z >= (r.area ? SURE.area : SURE.z) && r.zCost >= SURE.cost && r.isShare <= (r.pre ? SURE.pre : SURE.left) * r.wasShare && r.habit[1] <= most(r);
 /** Spots of the same kind met in the days before a re-test speak with it: twenty alone are few. */
 const WEEK = 7 * DAY;
 /** What every re-test of a weakness said, oldest first: [{...judge(), t, own: spots of the re-test itself, better}]. f: {id, at}. */

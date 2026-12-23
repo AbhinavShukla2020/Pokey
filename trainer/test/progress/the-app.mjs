@@ -29,14 +29,14 @@ export async function loadApp(where = process.env.WEB || new URL("../../web/js/"
   };
   const next = R ? (was, a, score, now) => R.nextCard(was, a, score, now).card : oldNext;
   const due = (cards, now, x) => {
-    const l = [...cards.values()].filter((c) => c.due <= now);
+    const l = [...cards.values()].filter((c) => c.due <= now && (globalThis.pokeyAllSpots || !D.isSure || D.isSure(c.attempt)));
     return R ? R.inOrder(l, now, x) : l.sort((a, b) => a.due - b.due);
   };
 
   /** One player's app. Everything it keeps is in here. */
   return function app() {
     let plan = null;
-    const known = (x) => ({ analysis: L.analyse(x.sessions), sessions: x.sessions, lessons: x.lessons, now: x.now, due: due(x.cards, x.now).length, drills: new Set(x.drills.map((d) => d.id)) });
+    const known = (x) => ({ analysis: L.analyse(x.sessions), sessions: x.sessions, lessons: x.lessons, now: x.now, due: due(x.cards, x.now).length, drills: new Set(x.drills.map((d) => d.id)), byName: D.byName ? new Set(D.byName().map((d) => d.id)) : null });
     const lessons = {};
     const plans = [];
     const mix = X?.dealer?.();
@@ -57,6 +57,11 @@ export async function loadApp(where = process.env.WEB || new URL("../../web/js/"
         const d = D.choose(pr, recent, Math.random() < a + 1.5 * (a - have) ? post : pre);
         seen.push(d.street > 0);
         return d;
+      },
+      /** The switch in Practice: every spot, or only those the solver is sure of. */
+      allSpots(on) {
+        globalThis.pokeyAllSpots = on;
+        D.offer();
       },
       /** Ids of the weaknesses the app says have got better: by the daily count, or by a re-test. */
       gains(sessions, analysis) {

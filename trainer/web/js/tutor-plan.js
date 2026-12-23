@@ -73,7 +73,10 @@ export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due 
     // Nothing stands out: go on with the course.
     t = LESSONS.filter((l) => !lessons[l.id]).map((l) => topicOfLesson(l, can)).find((x) => x && x.id !== avoid) || topic("turn-barrel");
     if (!t.drills.some(can)) t = topic("opening");
-    why = all.length < 30 ? `You have ${many(all.length, "answer")} so far, too few to show a habit. This week follows the course, and the plan changes once your results say more.` : all.length < 250 ? `No habit stands out in ${many(all.length, "answer")} so far. This week goes on with the course, and the plan changes once your results say more.` : "No habit stands out in your results: your mistakes are spread evenly. So this week goes on with the course.";
+    // What practice holds back for now cannot be the week's work, but it is there, and saying that nothing is would be wrong.
+    const held = a.leaks.find((l) => about(l) && !about(l).drills.some(can));
+    why = held ? `Your results point to ${held.title[0].toLowerCase()}${held.title.slice(1)}. Practice leaves those spots out for now, because the answers there are rougher, so this week goes on with the course. To work on it anyway, set the spots in Practice to All.`
+      : all.length < 30 ? `You have ${many(all.length, "answer")} so far, too few to show a habit. This week follows the course, and the plan changes once your results say more.` : all.length < 250 ? `No habit stands out in ${many(all.length, "answer")} so far. This week goes on with the course, and the plan changes once your results say more.` : "No habit stands out in your results: your mistakes are spread evenly. So this week goes on with the course.";
   }
   const lead = wished ? same : pick;
   const drill = lead && t.drills.includes(lead.l.drill) && can(lead.l.drill) ? lead.l.drill : t.drills.find(can) || (wished ? t.drills.find(open) : undefined);
@@ -168,7 +171,7 @@ export const focusesOf = (p) => (Array.isArray(p?.focuses) ? p.focuses.filter((f
 /**
  * Weaknesses that were a focus and have clearly become rarer since: [{id, title, now: {n, o}, before: {n, o}, still, text}], best proven first.
  * The latest 60 chances to go wrong that way against those before it was a focus. Asked every day, so GAIN is high. With the re-test (retest.js), which
- * sees most of the gains, 7 of 580 fresh simulated players who changed nothing were told of one within six weeks with the spots practice deals from the start, and 4 of 300 who fold rivers with all spots.
+ * sees most of the gains, 6 of 550 fresh simulated players who changed nothing were told of one within six weeks with the spots practice deals from the start, and 3 of 240 with all spots.
  */
 const GAIN = 3.6;
 export function gains(plan, { sessions, analysis: a }) {
