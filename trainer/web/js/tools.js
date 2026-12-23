@@ -1,6 +1,6 @@
 // Calculators, and the small inputs they share with the lessons: choices, sliders, cards, ranges.
 import { h, fill, bb, pct, sum, clamp } from "./util.js";
-import { RANKS, SUITS, CLASS, COMBOS, GROUPS, read, parse, names, pretty, prettyAll, className, classSize, combo } from "./cards.js";
+import { RANKS, SUITS, CLASS, COMBOS, groupName, read, parse, names, pretty, prettyAll, className, classSize, combo } from "./cards.js";
 import { preflop, equity } from "./engine.js";
 import { rangeGrid } from "./grid.js";
 import { card } from "./table.js";
@@ -332,7 +332,7 @@ export function combosTool() {
     if (board.length >= 3) for (let g = 8; g >= 0; g--) {
       const a = n(all.filter((x) => group(x[0]) === g));
       const b = n(left.filter((x) => group(x[0]) === g));
-      if (a) rows.push([GROUPS[g], a, b]);
+      if (a) rows.push([groupName(g, board), a, b]);
     } else {
       const kinds = [["Pairs", (k) => k % 14 === 0], ["Suited", (k) => k % 14 && Math.floor(k / 13) > k % 13], ["Offsuit", (k) => k % 14 && Math.floor(k / 13) < k % 13]];
       for (const [t, f] of kinds) rows.push([t, n(all.filter((x) => f(CLASS[x[0]]))), n(left.filter((x) => f(CLASS[x[0]])))]);

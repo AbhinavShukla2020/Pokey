@@ -1209,17 +1209,22 @@ const apart = (d, m, ev, other) => {
 /** Hands next to this one on the chart that mostly do something else: [{hand, act, freq}] */
 export function neighbours(d, most = 4) {
   const k = classOf(...d.hero.cards);
-  const mine = KIND(d.acts[mainOf(d.freq)]);
+  // After the flop several sizes add up to one answer, a bet.
+  const best = (q) => (d.street ? mainPlay({ acts: d.acts, freq: q }) : mainOf(q));
+  const mine = KIND(d.acts[best(d.freq)]);
+  const group = d.street ? read(d.hero.cards, d.board).group : 0;
   const [r, c] = [Math.floor(k / 13), k % 13];
   const out = [];
   const byClass = isNode(d.view) ? new Map() : null;
   if (byClass) for (const [x, h] of d.view.hands) {
     const w = d.view.reach[d.view.player][x];
     if (w < 0.02) continue;
-    const e = byClass.get(CLASS[x]) || Object.assign(h.freq.map(() => 0), { w: 0, ev: h.freq.map(() => 0), made: new Set() });
+    const e = byClass.get(CLASS[x]) || Object.assign(h.freq.map(() => 0), { w: 0, g: 0, ev: h.freq.map(() => 0), made: new Set() });
     h.freq.forEach((y, i) => ((e[i] += w * y), (e.ev[i] += w * (h.ev?.[i] ?? NaN))));
     e.w += w;
-    e.made.add(read(COMBOS[x], d.board).text);
+    const has = read(COMBOS[x], d.board);
+    e.g += w * has.group;
+    e.made.add(has.text);
     byClass.set(CLASS[x], e);
   }
   for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) {
@@ -1231,13 +1236,16 @@ export function neighbours(d, most = 4) {
     const q = byClass ? byClass.get(k2) : d.view.grid?.[k2];
     const t = q ? sum(q) : 0;
     if (t < 0.02) continue;
-    const m = mainOf(q);
+    const m = best(q);
+    const often = byClass ? sum(q.filter((_, i) => KIND(d.acts[i]) === KIND(d.acts[m]))) / t : q[m] / t;
+    // Next to each other on the chart is not alike after the flop: a full house says nothing about a hand without a pair.
+    if (byClass && Math.abs(q.g / q.w - group) > 3) continue;
     // A weaker hand that plays while this one folds is noise in the charts, not a lesson.
     if (!byClass && mine === "fold" && r2 <= r && c2 <= c) continue;
-    if (KIND(d.acts[m]) === mine || q[m] / t <= 0.6) continue;
+    if (KIND(d.acts[m]) === mine || often <= 0.6) continue;
     // After the flop another answer is only a lesson when it is worth something, more than the solution can tell.
     if (byClass && !apart(d, m, q.ev.map((e) => e / q.w), mine)) continue;
-    out.push({ hand: className(k2), made: q.made?.size === 1 ? [...q.made][0] : "", act: d.acts[m], freq: q[m] / t, far: Math.abs(x) + Math.abs(y) });
+    out.push({ hand: className(k2), made: q.made?.size === 1 ? [...q.made][0] : "", act: d.acts[m], freq: often, far: Math.abs(x) + Math.abs(y) });
   }
   return out.sort((a, b) => a.far - b.far || b.freq - a.freq).slice(0, most);
 }

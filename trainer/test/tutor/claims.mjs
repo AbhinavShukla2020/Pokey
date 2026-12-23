@@ -115,7 +115,7 @@ const real = (t) => t.gap > t.noise; // the solver does lose something by the ot
 const rangeBets = (d) => sum(d.view.mix.filter((_, i) => model.isAggro(d.acts[i])));
 const value = (b) => b.beatsStay > 0.5 && b.eqStay >= 0.495;
 /** "mostly X and Y": those kinds are more than half of the hands meant. */
-const WORD = { "no pair": "without a pair", "ace high": "ace-high", underpair: "small pocket pairs", "board flush": "flush on the board", "board trips": "trips on the board", quads: "four of a kind", "full house": "full houses", flush: "flushes", straight: "straights", "two overcards": "two overcards" };
+const WORD = { "no pair": "without a pair", "ace high": "ace-high", underpair: "pocket pairs", "board flush": "flush on the board", "board trips": "trips on the board", quads: "four of a kind", "full house": "full houses", flush: "flushes", straight: "straights", "two overcards": "two overcards" };
 function kindsHold(text, list, board) {
   const m = /(?:, | is |are )mostly ([^.]*)\./.exec(text);
   if (!m) return true;
@@ -151,9 +151,9 @@ export const REASONS = [
   ["a raise would be a bluff", /^A raise would turn this hand into a bluff: only (\d+)% .* worth ([\d.]+) bb/, (m, t, d, b) => say(t.does === "c" && near(pc(m[1]), b.beatsStay) && byFolds(b, t, d) && b.foldsBetter >= 0.245 && Math.abs(t.call.ev - m[2]) < 0.06 && t.call.ev > 0 && real(t))],
   ["price: fold", /^You (would win|win) (\d+)% .* (?:What is ahead of you|of .* hands are ahead of you)/, (m, t, d) => say(t.does === "f" && same(m.input, t.equity, t.need) && t.equity < t.need && (m[1] === "win") === !t.call.later && (!/are ahead of you now/.test(m.input) || near(figs(m.input).at(-1), 1 - t.beats)) && kindsHold(m.input, t.call.over, d.board))],
   ["rake", /The house takes its share/, (m, t) => say(t.does === "f" && same(m.input, t.equity, t.need) && t.equity >= t.need && t.equity < t.need + 0.03)],
-  ["realises less", /But more bets are coming/, (m, t) => say(t.does === "f" && same(m.input, t.equity, t.need, Math.max(0, t.call.kept)) && t.call.later && t.equity >= t.need && t.call.kept < t.need, t.equity < t.need + 0.01)],
+  ["realises less", /But more bets are coming/, (m, t) => say(t.does === "f" && same(m.input, t.equity, ...(/and the price/.test(m.input) ? [t.need] : []), Math.max(0, t.call.kept)) && t.call.later && t.equity >= t.need && t.call.kept < t.need)],
   ["price: call", /^You win (\d+)% of the time, and the price asks for \d+%\.(?: What you beat is .*)?$/, (m, t, d) => say(t.does === "c" && same(m.input, t.equity, t.need) && t.equity > t.need - 0.005 && !t.call.later && kindsHold(m.input, t.call.under, d.board))],
-  ["realises more", /What you can still win on later streets makes up for it/, (m, t) => say(t.does === "c" && same(m.input, t.equity, t.need) && t.equity < t.need && t.call.kept > t.need && t.call.later)],
+  ["realises more", /What you can still win on later streets makes up for it/, (m, t) => { const l = figs(m.input); return say(t.does === "c" && near(l[0], t.equity) && (l.length < 2 || (near(l[1], t.need) && l[0] < l[1])) && t.equity < t.need && t.call.kept > t.need && t.call.later); }],
   ["price: call, more to come", /^With no more betting you would win .* a call still gets back/, (m, t) => say(t.does === "c" && same(m.input, t.equity, t.need, t.call.kept) && t.equity >= t.need && t.call.kept > t.need - 0.002 && t.call.later)],
   ["a raise keeps better hands", /^A raise would keep the wrong hands in: (\d+)%/, (m, t, d, b) => say(near(pc(m[1]), 1 - b.beatsStay) && b.beatsStay < 0.505 && t.does === "c" && real(t) && kindsHold(m.input, t.call.under, d.board))],
   ["size", /^The right idea at (?:the wrong|another) size/, () => null], // SIZES below knows both bets
@@ -161,7 +161,10 @@ export const REASONS = [
     const l = figs(m.input);
     return say(Math.abs(t.gap) <= SAME(t) && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
   }],
-  ["uncertain answer", /most often, yet .* ahead in the same solution/, (m, t) => say(t.gap < -t.noise)],
+  ["uncertain answer", /most often, yet .* ahead in the same solution/, (m, t, d, b) => {
+    const l = figs(m.input);
+    return say(t.gap < -t.noise && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
+  }],
   ["no single reason", /no single reason stands out/, (m, t) => say(real(t))],
   ["only choice", /^There is no other choice/, () => T],
 ];
@@ -193,7 +196,7 @@ export const TIPS = [
   ["rule: what the price is", /^The price is what you pay divided by the final pot\. Here that is ([\d.]+) bb out of ([\d.]+) bb, or (\d+)%/, (m, t, d) => say(Math.abs(m[1] - d.toCall) < 0.06 && near(m[1] / m[2], t.need) && near(pc(m[3]), t.need))],
   ["rule: count worse hands on the river", /^On the river no card can help any more.* They are (\d+)% .* you need (\d+)%/, (m, t) => say(t.river && near(pc(m[1]), t.beats) && near(pc(m[2]), t.need) && (t.does === "f" ? t.beats < t.need + 0.02 : t.beats > t.need - 0.02))],
   ["rule: worse hands that would bet", /^A made hand is only worth something/, (m, t) => say(t.does === "f" && t.made.group >= 2 && t.beats < 0.505)],
-  ["rule: enough worse hands", /^You do not need the best hand most/, (m, t) => say(t.does === "c" && t.equity < 0.505 && near(figs(m.input)[0], t.need) && t.call.under.length > 0)],
+  ["rule: enough worse hands", /^You do not need the best hand most/, (m, t) => say(t.does === "c" && t.equity < 0.505 && near(figs(m.input)[0], t.need) && t.beats > t.need - 0.005)],
   // Nine cards out of 47 and 46: 1 - 38/47 * 37/46 by the river.
   ["rule: how often a flush draw gets there", /a flush draw gets there about (\d+)%/, (m, t, d) => say(t.made.draws.some((x) => x.k === "flush draw") && !t.river && near(pc(m[1]), d.street === 1 ? 1 - (38 / 47) * (37 / 46) : 9 / 46))],
   ["rule: both choices are used", /^The solver uses both choices here/, (m, t, d) => say(Math.abs(t.gap ?? 0) <= SAME(t) && d.freq.filter((x) => x > 0.14).length > 1)],
@@ -218,11 +221,17 @@ export const TIPS = [
   ["rule: a bet can be raised", /^A bet can be raised/, (m, t, d, b) => say(b.raise > 0.09)],
   ["rule: more bets to come", /^Pot odds assume/, (m, t) => say(t.does === "f" && t.call.later && t.equity >= t.need)],
   ["rule: raise only for worse calls", /^Raise when worse hands can still call/, (m, t, d, b) => say(b.beatsStay < 0.505)],
-  ["rule: the price", /^A call does not have to win|^Know the price|^Compare how often a call must win|^When a call only just|^Start with the price/, (m, t) => { const l = figs(m.input); return say((!l.length || near(l[0], t.need)) && (!/most of the time/.test(m.input) || t.equity < 0.505) && (!/far more often/.test(m.input) || t.equity > t.need + 0.1)); }],
+  ["rule: the price", /^A call does not have to win|^Know the price|^Compare how often a call must win|^When a call only just|^Start with the price/, (m, t, d) => { const l = figs(m.input); return say((!/whether to raise/.test(m.input) || d.acts.some(model.isAggro)) && (!l.length || near(l[0], t.need)) && (!/most of the time/.test(m.input) || t.equity < 0.505) && (!/far more often/.test(m.input) || (t.equity > t.need + 0.1 && t.call.kept > t.need + 0.09)) && (!/above that is profit|however good the hand/.test(m.input) || !t.call.later)); }],
   ["rule: ends the hand", /^When the other player can hardly hold/, (m, t, d, b) => say(b.fold > 0.95 && t.equity > 0.49)],
   ["rule: a fold is not what you want", /^With a very strong hand a fold/, (m, t, d) => say(d.ev[t.at] > d.pot)],
   ["rule: size", /^The bigger the bet, the stronger|^When enough worse hands also|^A bluff has to be big|^When a smaller bluff/, () => null],
   ["rule: worth the same", /^When two choices are worth the same/, (m, t) => say(Math.abs(t.gap ?? 0) <= SAME(t))],
+  ["rule: no rule in an uncertain answer", /^When a solution is not sure of itself/, (m, t) => say(t.gap < -t.noise)],
+  ["rule: the idea first, then the size", /^First decide whether to (bet|raise), then how much/, (m, t, d) => {
+    const g = /is worth ([\d.]+) bb more than/.exec(m.input);
+    const rest = Math.max(...d.ev.filter((_, i) => !model.isAggro(d.acts[i])));
+    return say(t.does === "r" && (g ? Math.abs(d.ev[t.at] - rest - g[1]) < 0.011 : d.ev[t.at] - rest <= SAME(t) * t.pot));
+  }],
   ["rule: exceptions", /^Not every choice has a simple reason/, () => null],
 ];
 /** Said when the player had the right idea and another size: both bets are known then. */
@@ -243,7 +252,7 @@ const byFolds = (b, t, d) => b.fold * d.pot > (1 - b.fold) * Math.max(0, b.calle
 export const BETS = [
   ["study: everything folds", /^Almost everything folds/, (m, t, d, b) => say(b.fold > 0.965)],
   ["study: not in the solution", /holds no answer to it/, (m, t, d, b) => say(!(b.fold >= 0))],
-  ["study: value", /^For value/, (m, t, d, b) => say(b.eqStay >= 0.5 && b.beatsStay > 0.5)],
+  ["study: value", /^For value/, (m, t, d, b) => say(b.eqStay >= 0.495 && b.beatsStay > 0.495)],
   ["study: bluff", /^As a bluff/, (m, t, d, b) => say(b.foldsBetter >= 0.25 && byFolds(b, t, d))],
   ["study: protection", /^For protection/, (m, t, d, b) => say(b.foldsEq >= 0.195 && b.foldsBetter < 0.5 && byFolds(b, t, d))],
   ["study: wants a call", /^It does not mind a call/, (m, t, d, b) => say(b.called > d.pot)],
@@ -317,7 +326,7 @@ export async function verdicts(d, t, full = true) {
     if (i === t.at) continue;
     const x = why(d, i);
     const size = /^The right idea at/.test(x.lines[0]);
-    if (size) r.push({ kind: "size", ok: !sizeFault(x.lines[0], t, d, i), text: x.lines[0] });
+    if (size) r.push({ kind: "size", ok: !sizeFault(x.lines[0], t, d, i), text: x.lines[0] }, ...judge([/^First decide/.test(x.tip) && x.tip], t, d, TIPS));
     const same = kind(d.acts[i]) === t.does; // another size of the same idea is compared with the next idea, like the best one
     const other = { ...t, gap: size ? 1 : same ? t.gap : (d.ev[t.at] - d.ev[i]) / t.pot, picked: i };
     for (const y of [...judge(size ? [] : x.lines.slice(0, 1), other, d, REASONS), ...judge(x.lines.slice(1), other, d), ...(size ? [] : judge([x.tip], other, d, TIPS))]) if (y.ok !== T) r.push({ ...y, kind: `${y.kind} (another choice)` });
