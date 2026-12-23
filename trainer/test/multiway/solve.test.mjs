@@ -111,3 +111,59 @@ test("practice deals from what it solved ahead", async () => {
   }
   assert.ok(live > 0 && live <= 3, `${live} deals from one street`);
 });
+
+/* ---------- going on after the first answer ---------- */
+
+const turnPot = async (many = 3) => {
+  const pot = new L.Pot((await L.openPot(ix.find((x) => x.live === many && x.kind !== "limped pot").id)).data.buffer);
+  const { path } = ends(pot, 0);
+  const card = free(pot, 0);
+  return { pot, path, card, k: await S.solveStreet(pot, 0, path, card, { ms: 240000 }) };
+};
+let one; // a settled turn, used by the tests below one after another
+
+test("a settled turn is gone on with, up to three times the work; answers are not graded more strictly by it", async () => {
+  one = await turnPot();
+  const { pot, k } = one;
+  const v = pot.node(k);
+  assert.ok(v.settled && S.canGoOn(pot, k));
+  const c = [...v.hands.keys()].find((c) => MW.sound(v, v.at(c)));
+  const [open, answered] = [MW.decision(v, C.COMBOS[c]), MW.decision(v, C.COMBOS[c])];
+  const before = JSON.stringify([answered.freq, answered.ev, answered.limits]);
+  const at = [];
+  assert.equal(await S.goOn(pot, k, { onProgress: (x) => at.push(x), onBetter: () => at.push("better") }), true);
+  assert.equal(at.filter((x) => x === "better").length, 2);
+  assert.ok(at.at(-2) >= S.FURTHER || at.at(-1) >= S.FURTHER);
+  const w = pot.node(k);
+  assert.ok(w.data !== v.data && w.iters >= 2.9 * v.iters && w.gain < v.gain);
+  assert.equal(w.held, v.gain);
+  assert.ok(w.margin({ noise: [0] }, 0) >= v.margin({ noise: [0] }, 0) - 1e-9);
+  assert.equal(S.canGoOn(pot, k), false);
+  assert.equal(await S.goOn(pot, k), false, "not a second time");
+  // A grade stays, an open question takes the better solution.
+  assert.equal(JSON.stringify([answered.freq, answered.ev, answered.limits]), before);
+  open.multi.latest();
+  assert.equal(open.multi.node, pot.node(k));
+  assert.deepEqual(open.freq, w.at(c).freq);
+});
+
+test("a better solution gives way: to a stop, to another solve, and to a street solved on top of it", async () => {
+  const { pot, path } = one;
+  const card = C.deckWithout(pot.streets[0].cards).filter((c) => !pot.streets.some((s) => s.cards.includes(c)))[3];
+  const k = await S.solveStreet(pot, 0, path, card, { ms: 240000 });
+  const first = pot.streets[k];
+  const stop = new AbortController();
+  let t = 0;
+  const run = S.goOn(pot, k, { signal: stop.signal, onProgress: (x) => x > 1.1 && !t && ((t = performance.now()), stop.abort()) });
+  await assert.rejects(run, { stopped: true });
+  assert.equal(pot.streets[k], first, "nothing was replaced");
+  // Somebody waits for a river: it does not stand in line behind the turn.
+  const again = S.goOn(pot, k, { onProgress: () => (t = performance.now()) });
+  again.catch(() => {});
+  await new Promise((r) => setTimeout(r, 1500));
+  const e = ends(pot, k);
+  const river = await S.solveStreet(pot, k, e.path, free(pot, k));
+  assert.ok(pot.streets[river].settled);
+  await assert.rejects(again, { stopped: true });
+  assert.equal(S.canGoOn(pot, k), false, "its ranges are in use");
+});
