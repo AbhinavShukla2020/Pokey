@@ -316,8 +316,10 @@ export const trusted = (found, cards) => (cards < 5 ? Math.max(found, UNSURE) : 
  *
  * The other lines are twice what one player could still win by changing all of their play, a stand-in: what single actions are off
  * by has been measured only where it says so. Where the figures come from:
- * - Flops, 3 players: PROVISIONAL. The exact check found 2 to 6% (changing one player's play), so 8% was too close to it; 20% is a cautious line, not a
- *   measured one. A first judge of single actions also spoke for more than 8%, but its own sums did not add up on one flop, so its figures do not count.
+ * - Flops, 3 players: PROVISIONAL, 20%. Checked on three flops chosen beforehand (KhKc7s, 9s8s6d, limped Kd8c5h), two judge seeds each, one solve
+ *   seed: 0.1 to 1.3% of the marks were wrong with the player's own play on later streets (the limit set beforehand was 5%), 1.0 to 6.1% with their
+ *   best play there, most in the limped pot. 15% is too low (5.0% on KhKc7s). Only 34 to 61% of the mistakes over a tenth of the pot are found, so
+ *   an answer without a mark is "uncertain", never "right", and the text says "very likely".
  * - Flops, 4 and more players: NOT GRADED, nothing reliable has been measured.
  * - Flops solved on the device: 5% and more left after 40,000 rounds. Not graded.
  * - Turns, 3 players: about 1% by the exact check; 2.5% is kept, since other turns were only checked roughly.
