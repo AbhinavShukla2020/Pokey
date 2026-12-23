@@ -444,9 +444,12 @@ export const NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Sev
 const one = (x) => (x < 0.1 ? x.toFixed(2) : x.toFixed(1)) + "%";
 /** How exact a street is, in plain words: what was measured, and on what. */
 export function exactness(v) {
-  const cost = v.gain * v.start;
-  const most = `${one(v.gain * 100)} of the pot (${cost < 0.005 ? "under 0.01" : cost.toFixed(2)} bb)`;
-  if (v.solvedHere) return `Solved on this device. After as much work on test spots, a check found that a player could win at most ${most} more by changing only their own play.${v.settled ? "" : " That is too rough to grade answers by, so take it as a first impression."}`;
+  // More work on this device makes a turn better, but by how much differs: a limped one went from 8.2 to only 7.8% of the pot with a browser's
+  // memory, where 6.8% was expected. So the figure of the first answer (`held`) is the one that is said.
+  const far = Math.max(v.gain, v.held || 0);
+  const cost = far * v.start;
+  const most = `${one(far * 100)} of the pot (${cost < 0.005 ? "under 0.01" : cost.toFixed(2)} bb)`;
+  if (v.solvedHere) return `Solved on this device. After as much work on test spots, a check found that a player could win at most ${most} more by changing only their own play.${far > v.gain ? " It has been solved further since, which helps some turns more than others." : ""}${v.settled ? "" : " That is too rough to grade answers by, so take it as a first impression."}`;
   if (v.ref && !(v.found > v.ref)) return v.street === 1
     ? `On test flops solved with as much work, an exact check found that a player could win up to ${most} more by changing only their flop play. The turns and rivers it expects are rougher still, so read a flop as a guide.${v.live.length > 3 ? " That check covers three players. With more it is probably rougher." : ""}`
     : `On test spots solved with as much work, a check found that a player could win at most ${most} more by changing only their own play.`;
@@ -454,7 +457,7 @@ export function exactness(v) {
   const what = g < 0.005 ? "Nobody could win more here by changing only their own play, as far as the check can tell" : `By changing only their own play, no player was found to win more than ${most} extra`;
   return v.street === 3 || v.ref ? `${what}.` : `${what}. That check sees later streets only roughly, so the true figure can be higher.`;
 }
-export const accuracyTag = (v) => (v.gain * 100 < 0.05 ? "under 0.1% to gain" : `${one(v.gain * 100)} to gain`);
+export const accuracyTag = (v) => ((v.held || v.gain) * 100 < 0.05 ? "under 0.1% to gain" : `${one(Math.max(v.gain, v.held || 0) * 100)} to gain`);
 
 export const label = (v, a) => actLabel(a, { pot: v.pot });
 /** The story of a pot up to a decision, one line of text per action, in the form the table and the coach read. */
