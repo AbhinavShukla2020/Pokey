@@ -1,8 +1,10 @@
 // The app's own rules for one player, without a page: what is dealt, what is remembered for later, what the plan says.
+// SURE_ONLY=1 is a player who has not asked for all spots (web/js/trust.js); POOL must then be dealt that way too.
 // WEB=<folder>/web/js/ tests another copy of the app, for a comparison of before and after.
 import "../core/dom.mjs";
 import { install, nested } from "../core/shim.mjs";
 
+globalThis.pokeyAllSpots = !process.env.SURE_ONLY;
 nested.helpers = false;
 install();
 globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} });
@@ -67,7 +69,7 @@ export async function loadApp(where = process.env.WEB || new URL("../../web/js/"
         if (!E || !plan) return null;
         const all = L.flatten(sessions);
         const f = P.focusesOf(plan).find((y) => (process.env.SWEEP || !E.resultsOf(y, all, sessions).some((q) => q.better)) && E.dueFor(y, all, sessions, now).ready);
-        const x = f && Q.finding(f.id);
+        const x = f && { ...Q.finding(f.id), drills: E.layout(f.id).drills };
         return x ? { id: f.id, at: f.at, drills: x.drills, worth: (h) => E.worth(x, h), spots: +process.env.SPOTS || E.SPOTS, other: x.area ? 0 : +process.env.OTHER || E.OTHER } : null;
       },
       L, K, T, P, E, DRILLS: D.DRILLS, drill: D.drill, choose: D.choose, tuned: D.tuned, analyse: L.analyse, plans, due,

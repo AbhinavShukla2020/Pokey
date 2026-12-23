@@ -1,13 +1,15 @@
 // Deals decisions with the app's own drills and writes them down with the grade of every possible answer, so that
 // simulated players (players.mjs) can answer thousands of real spots without solving anything again.
 //
-//   FLOPS=<folder of solved flops> nice -n 15 node trainer/test/progress/deal-pool.mjs OUT.jsonl [per drill and level] [drill,drill]
+//   [SURE_ONLY=1] FLOPS=<folder of solved flops> nice -n 15 node trainer/test/progress/deal-pool.mjs OUT.jsonl [per drill and level] [drill,drill]
 //
 // One line per decision: {a: the stored answer without the choice, G: [[grade, loss, close] per action], h: hard, lv: level it was dealt at}.
 // A drill that finds few such spots gives up after MINUTES (3) a level. FLOPS may hold *.hands.json files too. Runs on one core. A second run adds to the file.
+// SURE_ONLY deals what practice deals unless the player asks for all spots (web/js/trust.js); hands without a clear answer are left out, as there.
 import fs from "node:fs";
 import { nested } from "../core/shim.mjs";
 
+globalThis.pokeyAllSpots = !process.env.SURE_ONLY;
 nested.helpers = false;
 nested.cores = 1;
 const { drills: D, model: M, cards: C, stop } = await import("../tutor/app.mjs");
@@ -62,6 +64,7 @@ for (const d of D.DRILLS.filter((x) => !only || only.split(",").includes(x.id)))
         const x = await d.make({ level: lv, wide: false, now: true, avoid, fast: d.street > 1 });
         avoid.add(x.sig);
         const l = [line(x, lv), ...more(x, lv, d.street > 1 || d.id.includes("pots") ? 5 : 2)];
+        if (process.env.SURE_ONLY) l.splice(0, l.length, ...l.filter((y) => D.isSure(y.a) && !y.G.some((g) => g[0] === "unsure")));
         got += l.length;
         fs.appendFileSync(out, l.map((y) => JSON.stringify(y)).join("\n") + "\n");
       } catch (e) {

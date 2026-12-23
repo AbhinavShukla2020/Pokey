@@ -170,7 +170,7 @@ export const focusesOf = (p) => (Array.isArray(p?.focuses) ? p.focuses.filter((f
  * The latest 60 chances to go wrong that way against those before it was a focus. Asked every day, so GAIN is high. With the re-test (retest.js), which
  * sees most of the gains, five of 220 fresh simulated players who changed nothing were told of one within six weeks (river folders most: 8 of 97 over all runs).
  */
-const GAIN = 3.3;
+const GAIN = 3.6;
 export function gains(plan, { sessions, analysis: a }) {
   const all = flatten(sessions);
   return focusesOf(plan).map((f) => ({ ...f, ...gainOf(f.id, all, f.at), still: [...(a?.leaks || []), ...(a?.signs || [])].some((l) => l.id === f.id) }))

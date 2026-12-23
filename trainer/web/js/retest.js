@@ -83,7 +83,7 @@ export function judge(id, all, at, run, o = BEFORE) {
   return {
     before: { n: was.n, o: was.o }, now: { n: is.n, o: is.o }, other: { n: new Set(other.map((t) => t.h)).size, o: new Set(other.filter((t) => t.fell).map((t) => t.h)).size },
     z: (was.share - is.share) / Math.sqrt(v + 1e-6), zCost: (cost - sum(lost)) / Math.sqrt(vc + 1e-6), wasShare: cost / run.length, isShare: sum(lost) / run.length,
-    was: priced ? bb / run.length : null, is: priced ? sum(run.map((h) => h.l)) / run.length : null, habit: [was.share, is.share], area: x.area,
+    was: priced ? bb / run.length : null, is: priced ? sum(run.map((h) => h.l)) / run.length : null, habit: [was.share, is.share], area: x.area, river: /^facing-fold(-river)?$/.test(id),
   };
 }
 
@@ -92,10 +92,9 @@ export const LEAST = 12;
 /** The re-tests taken of a weakness, oldest first: [{t: when it began, run: its answers}]. */
 export const takenOf = (id, sessions) => (sessions || []).filter((s) => s.mode === "retest" && s.focus === id && s.hands?.length >= LEAST).sort((a, b) => a.start - b.start).map((s) => ({ t: s.start, run: flatten([s]) })).filter((x) => x.run.length);
 
-/** Is it time to re-test a weakness? {ready, met: chances since, need, days: until the earliest day} */
 /** The drills of a finding that practice deals from today: only those the solver is sure of, unless the player has all spots on (trust.js). */
 const dealt = (x) => x.drills.filter((id) => !onlySure() || KNOWN.has(id));
-/** held: practice deals no spots of this kind for now, so there is no re-test either. */
+/** Is it time to re-test a weakness? {ready, met: chances since, need, days: until the earliest day}. held: practice deals no spots of this kind for now, so there is no re-test either. */
 export function dueFor(f, all, sessions, now) {
   const x = finding(f.id);
   const last = takenOf(f.id, sessions).at(-1);
@@ -108,10 +107,12 @@ export function dueFor(f, all, sessions, now) {
 /**
  * What it takes to be called better: standard errors, of the mistakes and of the cost, and the most that may be left of
  * the cost and of the habit. Mistakes of every kind in one place are the vaguer finding and need more, as in patterns.js.
+ * Folding too much on the river is found from few chances, so it looks worse at first than it is, and more of it has to be gone.
  * Set on simulated players over six weeks (test/progress/run.mjs), so that at most three in a hundred who change nothing are told so.
  */
-export const SURE = { z: 2.3, area: 3, cost: 1.2, left: 0.7, habit: 0.35 };
-export const isBetter = (r) => !!r && r.z >= (r.area ? SURE.area : SURE.z) && r.zCost >= SURE.cost && r.isShare <= SURE.left * r.wasShare && r.habit[1] <= SURE.habit * r.habit[0];
+export const SURE = { z: 2.3, area: 4, cost: 1.2, left: 0.5, habit: 0.35, river: 0.25 };
+const most = (r) => (r.river ? SURE.river : SURE.habit) * r.habit[0];
+export const isBetter = (r) => !!r && r.z >= (r.area ? SURE.area : SURE.z) && r.zCost >= SURE.cost && r.isShare <= SURE.left * r.wasShare && r.habit[1] <= most(r);
 /** Spots of the same kind met in the days before a re-test speak with it: twenty alone are few. */
 const WEEK = 7 * DAY;
 /** What every re-test of a weakness said, oldest first: [{...judge(), t, own: spots of the re-test itself, better}]. f: {id, at}. */
@@ -155,8 +156,8 @@ const num = (x) => (x < 0.095 ? x.toFixed(2) : x.toFixed(1)).replace(/^0\.00$/, 
 export function saysOf(r) {
   const cost = r.was === null ? "" : `Played the old way, these spots would have cost about ${num(r.was)} bb each. They cost you ${num(r.is)} bb.${r.better || r.is >= r.was ? "" : " Less, but not by enough to be sure."}`;
   const sure = r.better ? "Fewer mistakes and less lost, by more than luck explains."
-    : r.z >= SURE.z && r.habit[1] > SURE.habit * r.habit[0] ? "Fewer mistakes, but the habit still wins too often to call it gone."
-    : r.z >= SURE.z && r.area ? `Fewer mistakes, but in ${r.now.n} chances that can still be luck.`
+    : r.z >= SURE.z && r.habit[1] > most(r) ? "Fewer mistakes, but the habit still wins too often to call it gone."
+    : r.z >= SURE.z && r.area && r.z < SURE.area ? `Fewer mistakes, but in ${r.now.n} chances that can still be luck.`
     : r.z >= SURE.z ? "Fewer mistakes, but what they cost has not clearly fallen yet."
     : r.z >= 1 ? `Fewer mistakes, but in ${r.now.n} chances that can still be luck.` : r.z > -1.5 ? "About as often as before." : "More often than before. Go back to the lesson and take these spots slowly.";
   const other = r.other.n >= 3 && r.other.o * 2 >= r.other.n ? `Where the old habit was the right play you missed ${r.other.o} of ${r.other.n}, so do not overdo it.` : "";

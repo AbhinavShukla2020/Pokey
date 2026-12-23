@@ -276,7 +276,7 @@ export function because(d, i) {
       return out("size", `The right idea at another size. ${cap(sized(x))} is worth ${two(d.ev[top] - d.ev[i])} bb more than ${sized(y)}.`, sizeTip(d, best, d.ev[top], tell));
     }
   }
-  if (noisy(d, i)) return out("noise", `The solver ${DOES[kindOf(best)] || (best.t === "b" ? "bets" : "raises")} most often, yet ${ing(d.acts[alt])} comes out ${two(gap)} bb ahead in the same solution. So take this answer as uncertain.${figures(m, m.bets[top] || m.bets[alt], o)}`, TIP.unsure);
+  if (noisy(d, i)) return out("noise", `The solver ${DOES[kindOf(best)] || (best.t === "b" ? "bets" : "raises")} most often, yet ${ing(d.acts[alt])} comes out ${two(gap)} bb ahead in the same solution. So take this answer as uncertain.${figures(m, m.bets[top] || m.bets[alt], o, true)}`, TIP.unsure);
   if (gap < tell + 0.005) { // values are stored to a hundredth of a big blind
     const tip = m.river ? "When two choices are worth the same, it does not matter which you took. Save your effort for spots where they differ." : TIP.same;
     const b = m.bets[top] || m.bets[alt];
@@ -290,8 +290,8 @@ export function because(d, i) {
   return calling(d, m, m.bets[alt], out, gap, stake);
 }
 
-/** The figures that go with an answer that is close or uncertain: what a bet meets, or the price and how often the hand wins. */
-const figures = (m, b, o) => b && b.eq !== null ? ` After ${theBet(b)}, ${o} folds ${pct(b.fold)} of the time, and ${pct(b.beats)} of what stays in is worse than your hand.` : m.need ? ` The price asks for ${pct(m.need)}, and your hand ${m.later ? "would win" : "wins"} ${pct(m.equity)} of the time${m.later ? " with no more betting" : ""}.${m.later && m.equity > m.need + 0.05 && Math.abs(m.kept - m.need) < 0.02 ? " The bets still to come take away the difference." : ""}` : "";
+/** The figures that go with an answer that is close or uncertain: what a bet meets, or the price and how often the hand wins. `doubt`: where the answer itself is in doubt, nothing is explained by them. */
+const figures = (m, b, o, doubt) => b && b.eq !== null ? ` After ${theBet(b)}, ${o} folds ${pct(b.fold)} of the time, and ${pct(b.beats)} of what stays in is worse than your hand.` : m.need ? ` The price asks for ${pct(m.need)}, and your hand ${m.later ? "would win" : "wins"} ${pct(m.equity)} of the time${m.later ? " with no more betting" : ""}.${!doubt && m.later && m.equity > m.need + 0.05 && Math.abs(m.kept - m.need) < 0.02 ? " The bets still to come take away the difference." : ""}` : "";
 /** For another size of the right idea: what the idea is worth, next to what the size changes. */
 function sizeTip(d, best, now, tell) {
   const [e, j] = d.ev.map((x, k) => [x, k]).filter(([, k]) => !isAggro(d.acts[k])).sort((a, b) => b[0] - a[0])[0] || [];

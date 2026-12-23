@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import "../core/dom.mjs";
 import { flatten } from "../../web/js/leaks.js";
 import { finding } from "../../web/js/patterns.js";
-import { LEAST, OTHER, SPOTS, dueFor, judge, layout, resultsOf, saysOf, takenOf, worth } from "../../web/js/retest.js";
+import { LEAST, OTHER, SPOTS, dueFor, isBetter, judge, layout, resultsOf, saysOf, takenOf, worth } from "../../web/js/retest.js";
 import { drill } from "../../web/js/drills.js";
 import { works } from "../../web/js/tutor-plan.js";
 
@@ -78,6 +78,18 @@ test("when a re-test is offered", () => {
 test("every re-test asks for drills of the street its weakness is on", () => {
   for (const id of ["pre-fold", "pre-call", "pre-raise", "pre-blinds-call", "pre-open-fold"]) for (const d of layout(id).drills) assert.equal(drill(d).street, 0, `${id}: ${d}`);
   for (const id of ["facing-fold", "facing-fold-river", "first-check-turn", "bluff-check"]) for (const d of layout(id).drills) assert.ok(drill(d).street > 0, `${id}: ${d}`);
+});
+
+test("what is left of a habit: folding rivers has to go further, and vague findings need more", () => {
+  const r = { z: 3, zCost: 2, wasShare: 0.1, isShare: 0.03, habit: [0.6, 0.18], area: false, river: false, now: { n: 40 }, other: { n: 0 }, was: 1, is: 0.3 };
+  assert.ok(isBetter(r));
+  assert.equal(isBetter({ ...r, river: true }), false);
+  assert.match(saysOf({ ...r, river: true }).sure, /habit still wins/);
+  assert.ok(isBetter({ ...r, river: true, habit: [0.6, 0.14] }));
+  assert.equal(isBetter({ ...r, isShare: 0.06 }), false, "cost has not halved");
+  assert.equal(isBetter({ ...r, area: true }), false);
+  assert.match(saysOf({ ...r, area: true }).sure, /luck/);
+  assert.match(saysOf({ ...r, area: true, z: 5, isShare: 0.06 }).sure, /cost/);
 });
 
 test("no re-test in spots that practice holds back, unless the player has all of them on", () => {

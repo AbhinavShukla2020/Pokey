@@ -248,7 +248,7 @@ export const WHO = {
   // Change over time.
   "improves after two weeks": { ...plain, habit: "folds rivers", much: 0.6, mood: ({ day }) => (day < 14 ? {} : { blur: 0.5, slip: 0.5, much: 0.15 }) },
   // The habit goes once it has been worked on for a while; whether it is seen going is the question.
-  ...Object.fromEntries([["folds rivers", 0.6], ["calls from the blinds", 0.5], ["never bluffs", 0.95], ["one pair with many in", 0.6]].map(([habit, much]) => [`learns: ${habit}`, { ...plain, habit, much, mood: ({ day }) => ({ much: Math.max(0.15, Math.min(1, (28 - day) / 10)) }) }])),
+  ...Object.fromEntries([["folds rivers", 0.6], ["calls from the blinds", 0.5], ["never bluffs", 0.95], ["one pair with many in", 0.6], ["one bet size", 1]].map(([habit, much]) => [`learns: ${habit}`, { ...plain, habit, much, mood: ({ day }) => ({ much: Math.max(0.15, Math.min(1, (28 - day) / 10)) }) }])),
   "never changes": { ...plain, habit: "folds rivers", much: 0.4 },
   "worse when quick": { ...plain, quick: (d, r) => r() < 0.4, mood: ({ quick }) => (quick ? { blur: 2.5, slip: 2, lapse: 0.12 } : {}) },
   "worse when late": { ...plain, hour: (d, r) => (r() < 0.4 ? 12 : 3), mood: ({ hour }) => (hour >= 23 || hour < 5 ? { blur: 2.5, slip: 2, lapse: 0.12 } : {}) },
