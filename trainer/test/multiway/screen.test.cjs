@@ -86,7 +86,10 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await tap('.mw-deal button:has-text("Choose a card")');
     ok((await p.locator(".mw-deal .deck button").count()) === 52, at("a card can be chosen"));
     await look("deck");
+    // One card in about fifty is solved already and opens at once, so the deal is fixed here to one that is not.
+    await p.evaluate(() => ((window.dealt = Math.random), (Math.random = () => 0.5)));
     await tap('.mw-deal button:has-text("Random card")');
+    await p.evaluate(() => (Math.random = window.dealt));
     ok(await shown(".solving"), at("the turn is being solved"));
     await p.waitForFunction(() => /of the pot/.test(document.querySelector(".solving")?.innerText || "") && /\d+ s so far/.test(document.querySelector(".solving").innerText));
     await look("solving");
