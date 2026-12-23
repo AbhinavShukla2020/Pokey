@@ -120,3 +120,7 @@
 .pr .seat.acts{grid-template-columns:none;gap:0}
 /* on a phone the rule keeps its label on the same line, so that all of it stands above Next */
 @media(max-width:760px){.pr .co-tip>b{display:inline;font:inherit;opacity:.8}}
+/* custom drills under Most reliable: a card in the middle of the page; one calm line with its link at the end */
+.pr-rougher{background:var(--panel);border-radius:18px;box-shadow:var(--sh1);width:min(480px,100%);margin:clamp(24px,16dvh,160px) auto 0;padding:32px 24px}.pr-rougher .wrap{justify-content:center;margin-top:8px}
+.pr-part{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;column-gap:12px;margin:0}.pr-part .btn.small.quiet{padding-inline:0;margin:0}
+@media(max-width:760px){.pr-part{font-size:14px;column-gap:8px}.pr-rougher .btn{flex:1 1 auto}}
