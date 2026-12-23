@@ -14,6 +14,7 @@ import { motif, ring } from "./motif.js";
 import { lineOf } from "./lesson-live.js";
 import { going, nextUp, session } from "./next.js";
 import { skipCheck } from "./check.js";
+import { onlySure, sureLine } from "./trust.js";
 
 /** Common preflop decisions: line (R is the solver's own raise size), what to call it, its drill. */
 const SPOTS = [
@@ -55,8 +56,9 @@ function dealHand(pf) {
 
 let last = -1;
 async function newSpot() {
-  const seats = await seatsFor();
-  const list = spotsAt(seats);
+  const only = onlySure();
+  const seats = only ? 6 : await seatsFor();
+  const list = spotsAt(seats).filter((x) => !only || sureLine(x.line.split(" ").filter(Boolean)));
   // Rare lines may be missing from a strategy file; then another spot takes its place.
   for (let n = 0; n < 8; n++) {
     let i = Math.floor(Math.random() * list.length);
@@ -67,7 +69,7 @@ async function newSpot() {
       const pf = await openingChart(line, opt);
       if (pf.over || !pf.known) continue;
       const d = await weigh(preflopDecision(pf, line, dealHand(pf), { title: list[i].title, drill: list[i].drill }), opt);
-      if (n < 6 && doubtful(d)) continue; // nobody learns from an uncertain answer
+      if ((n < 6 || only) && doubtful(d)) continue; // nobody learns from an uncertain answer
       last = i;
       return { spot: list[i], d };
     } catch (e) {

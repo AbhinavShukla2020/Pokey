@@ -96,3 +96,10 @@
 .pr-coming .board .back{opacity:.75}
 @media(prefers-reduced-motion:no-preference){.pr-coming .board .back{animation:coming 1.5s ease-in-out infinite}.pr-coming .deal:nth-child(2) .back{animation-delay:.15s}.pr-coming .deal:nth-child(3) .back{animation-delay:.3s}@keyframes coming{50%{opacity:.35}}}
 @media(max-height:480px){.pr-say{inset:8px 12px auto;padding:8px 14px;gap:7px}}
+/* a hand played out before the question: the words and buttons keep their places, hidden, so nothing jumps when it ends */
+.pr.playing>.pr-side>*,.pr.playing>.pr-dock>.acts{visibility:hidden}.pr.playing>.pr-stage{cursor:pointer}
+@media(min-width:981px),(max-height:500px){.pr.pr.playing>.pr-dock{position:relative}}
+.pr-over{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 18px;z-index:2}.pr-over p{margin:0;font-weight:700;font-size:18px}.pr-over .btn{flex:none}
+.plate:has(.pr-did){position:relative}.seat:is(.out,.hero) .pr-did{display:none}
+.pr-did{position:absolute;left:50%;bottom:calc(100% - 4px);translate:-50% 0;font-size:13px;font-weight:700;line-height:1;background:var(--ink);color:var(--bg);border-radius:6px;padding:4px 8px;z-index:3;white-space:nowrap}
+@media(prefers-reduced-motion:no-preference){.pr-did{animation:land .16s var(--ease) both}}
