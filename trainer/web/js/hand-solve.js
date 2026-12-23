@@ -116,7 +116,7 @@ export class HandSolve {
     d.title = this.title(x);
     d.drill = "hand";
     const i = chosen >= 0 ? chosen : null;
-    Object.assign(x, { state: "done", from, d, rough: !!this.guess && x.street > 0, bare: !!this.bare && x.street > 0, chosen: i, g: i === null ? null : grade(d, i), ...extra });
+    Object.assign(x, { state: "done", from, d, rough: !!this.guess && x.street > 0, bare: !!(this.guess || this.bare) && x.street > 0, chosen: i, g: i === null ? null : grade(d, i), ...extra });
     this.tell();
   }
   title(x) {
@@ -132,7 +132,7 @@ export class HandSolve {
     if (s.why) {
       this.small = { hand: this.hand, keep: this.hand.stacks.map((_, i) => i) };
       this.spots.filter((x) => !x.street).forEach((x) => this.none(x, s.why));
-      this.guess = true; // the engine then has to guess the ranges of the early seats
+      this.guess = true; // the ranges then come from a general rule of the engine, so nothing after the flop is graded by them
     } else this.small = s;
     this.note = this.small.note || "";
     const { hand } = this.small;
@@ -325,7 +325,10 @@ export class HandSolve {
 /** How far an answer can be trusted, in one short sentence for the player. */
 export function howSure(x, hand) {
   const said = exactness(x);
-  return x.rough ? `${said} The charts do not cover how this hand began, so the ranges it starts from are rougher than usual.` : said;
+  if (!x.rough || x.state !== "done") return said;
+  const began = hand ? `The charts do not cover how this hand began: they know tables of up to ${CHART}, and at this table of ${hand.n} one of the first ${hand.n - CHART} seats played. So the ranges come` : "The charts do not cover how this hand began, so the ranges come";
+  const table = `${began} from a general rule`;
+  return x.from === "sampled" ? `${said} ${table}. This is not graded.` : `An estimate. ${table}. This is not graded.`;
 }
 function exactness(x) {
   if (x.state === "wait") return "Not solved yet.";

@@ -12,7 +12,7 @@ import { GRADES, SEATS, STREETS, actColor, actLabel, readAct, toneOf } from "./m
 import { card, cardRow, pokerTable, tableTop } from "./table.js";
 import { seg } from "./tools.js";
 import { money, says } from "./hand.js";
-import { howSure, optionWord, verdict } from "./hand-solve.js";
+import { howSure, optionWord, unsure, verdict } from "./hand-solve.js";
 
 const BACK = "M15 5l-7 7 7 7";
 const ON = "M9 5l7 7-7 7";
@@ -111,7 +111,7 @@ export function handStrip(chat, { onEdit, onWhatIf }) {
     const done = x && x.state === "done";
     const next = !x && (solve.spots.find((y) => y.at > v.at) || solve.spots.at(-1));
     // How each street went, once it is known: the worst of the player's decisions there.
-    const went = (k) => solve.spots.filter((y) => y.street === k).map((y) => verdict(y)?.tone).sort((a, b) => ["bad", "warn", "ok"].indexOf(a || "ok") - ["bad", "warn", "ok"].indexOf(b || "ok"))[0];
+    const went = (k) => solve.spots.filter((y) => y.street === k && !unsure(y)).map((y) => verdict(y)?.tone).sort((a, b) => ["bad", "warn", "ok"].indexOf(a || "ok") - ["bad", "warn", "ok"].indexOf(b || "ok"))[0];
     const streets = seg([0, 1, 2, 3].filter((k) => first[k] >= 0).map((k) => [k, STREETS[k]]), s.street, (k) => {
       // The player's own decision on that street, or else its first action.
       const own = solve.spots.find((y) => y.street === k);
@@ -159,14 +159,15 @@ export function overview(chat) {
     const l = solve.spots;
     el.hidden = !l.length;
     const marks = l.map(verdict);
-    const bad = marks.filter((m) => m && (m.tone === "warn" || m.tone === "bad")).length;
-    const known = marks.filter(Boolean).length;
+    const bad = marks.filter((m, i) => m && !unsure(l[i]) && (m.tone === "warn" || m.tone === "bad")).length;
+    const known = l.filter((x, i) => marks[i] && !unsure(x)).length; // an estimate grades nothing
+    const rough = marks.some(Boolean);
     const n = (k) => (k === 1 ? "One decision" : `${k} decisions`);
     fill(el,
-      h("p.ho-sum", !solve.over ? "The solver is going through your hand." : !known ? "The solver has no answer for this hand, but we can still talk it through." : bad ? `${n(bad)}${l.length > 1 ? ` of ${l.length}` : ""} ${bad === 1 ? "is" : "are"} worth a second look.` : known < l.length ? `Nothing wrong in the ${n(known).toLowerCase()} the solver could check.` : l.length === 1 ? "You played it the way the solver does." : `All ${l.length} decisions hold up.`),
+      h("p.ho-sum", !solve.over ? "The solver is going through your hand." : !known ? rough ? "Nothing here can be graded: the answers are only estimates. We can still go through the hand." : "The solver has no answer for this hand, but we can still talk it through." : bad ? `${n(bad)}${l.length > 1 ? ` of ${l.length}` : ""} ${bad === 1 ? "is" : "are"} worth a second look.` : known < l.length ? `Nothing wrong in the ${n(known).toLowerCase()} the solver could check.` : l.length === 1 ? "You played it the way the solver does." : `All ${l.length} decisions hold up.`),
       h("ul", l.map((x, i) => {
         const m = marks[i];
-        const lost = x.g?.loss >= 0.05 ? `${hand.cur ? money(hand, x.g.loss) : bb(x.g.loss) + " bb"} lost` : "";
+        const lost = !unsure(x) && x.g?.loss >= 0.05 ? `${hand.cur ? money(hand, x.g.loss) : bb(x.g.loss) + " bb"} lost` : "";
         return h("li", h("button", { type: "button", onclick: () => chat.step(x.at) }, h("span.soft", STREETS[x.street]), h("b", cap(says(hand, x.step.act).replace(/^(\w+)s\b/, "$1"))),
           h("span.ho-mark", { class: m?.tone || "soft" }, m ? m.text : x.state === "wait" ? "Solving" : "Not solved", lost && h("small.soft", lost))));
       })));

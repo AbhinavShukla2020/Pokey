@@ -279,7 +279,7 @@ without Claude), `lines(chat)` (memory for the first message), `after(chat)`, `c
   card keeps its data. Estimates are never graded. `openPlayed(hand)` starts it from anywhere, `savedHands()` lists what there is.
 * `js/tutor-walk.js`: `[[walk hand="x" n="1"]]`, a whole hand decided street by street, played by `fullHand()` in `drills.js`. The app does all of it.
   After a clear mistake, or a play the solver almost never makes, the hand goes on with the solver's play and says so. Answers are stored
-  as a session with `mode: "quiz", topic: "walk"`. The steps are kept with the chat, the hand itself only while the page is open.
+  as a session with `mode: "quiz", topic: "walk"`. The steps are kept with the chat. After a reload the hand is solved again from the last one of them and goes on.
 * `js/tutor-lesson.js`: `lessonOf(answers)`, a lesson from the idea that cost most in the latest 200 answers.
 * Every answer may end in a line `Follow-ups: a | b`; `followUps()` in `tutor-marks.js` takes it off and `Chat` keeps it as `next`.
 * Optional fields of a stored turn: `next` (questions to offer), `cut` (broken off), `loose` (figures the app did not find in the facts or lookups,

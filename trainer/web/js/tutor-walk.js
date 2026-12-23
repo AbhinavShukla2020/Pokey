@@ -6,8 +6,10 @@
 //   walkCard(args, ctx, env)   draws one step, [[walk hand="x1" n="2"]]
 //   walkSpot(chat)         the step that was answered last: {decision, chosen, name}, for questions about it
 //   startWalk()            a new chat that begins with a hand
+//   cutWalk()              the hand that was left before its end, for the tutor's front page: {id, n, when} or null
 //
-// What a step shows is kept with the chat. The hand itself is not: after a reload the steps so far stay, and a new hand starts.
+// What a step shows is kept with the chat. The hand itself is not: after a reload it is solved again from the last step kept there
+// and goes on. The opponent then gets new cards that fit the betting, which nobody can notice: they were never shown.
 import { firstLines } from "./realise.js";
 import { h, bb, fill, pct, uid } from "./util.js";
 import { GRADES, STREETS, counts, grade, mainOf, readAct } from "./model.js";
@@ -15,6 +17,7 @@ import { prettyAll, read } from "./cards.js";
 import { cardRow } from "./table.js";
 import { answered, exactWords, gradeOf, labels, pack, restWords, roughLine, sound, spotCard, spotSay } from "./tutor-spotcard.js";
 import { keep } from "./tutor-quiz.js";
+import * as store from "./store.js";
 
 export const WALK = "Walk me through a whole hand";
 export const AGAIN = "Walk me through another hand";
@@ -28,19 +31,54 @@ const low = (t) => t[0].toLowerCase() + t.slice(1);
 const mark = (w) => `[[walk hand="${w.id}" n="${w.n}"]]`;
 /** Steps of the hand that is going on. */
 const open = (w) => w && !w.over && !w.answered;
-/** A hand begun before the page was loaded anew. */
-const lost = (chat) => !chat.walk && [...chat.turns].reverse().find((t) => t.role === "assistant" && /\[\[walk /.test(t.text) && !Object.entries(t.shown || {}).some(([k, x]) => /^walk\b/.test(k) && x?.end));
+/** The walk a stored chat ends on, rebuilt from what its cards kept, or null: over, or kept by a version that did not keep enough. */
+function rebuilt(turns) {
+  const at = turns.findLastIndex((t) => t.role === "assistant" && MARK.test(t.text));
+  if (at < 0 || turns.slice(at + 1).some((t) => t.role === "assistant" && /^Hand ended /.test(t.text))) return null;
+  const [, id, n] = MARK.exec(turns[at].text);
+  const memo = (k) => turns.map((t) => t.shown?.[`walk hand="${id}" n="${k}"`]).findLast(Boolean);
+  const now = memo(n) || {};
+  if (now.end) return null;
+  const steps = [];
+  for (let k = 1; k <= +n; k++) {
+    const m = memo(k);
+    const told = sound(m?.q) && m.q.acts[m.a];
+    if (!told && k < +n) return null;
+    if (told) steps.push({ q: m.q, a: m.a, went: Number.isInteger(m.went) && m.q.acts[m.went] ? m.went : m.a, tip: String(m.tip || ""), d: { street: m.q.s, eq: num(m.has) ? { hand: m.has } : null } });
+  }
+  const answered = steps.length === +n;
+  const last = answered ? steps.at(-1).q : sound(now.q) ? now.q : steps.at(-1)?.q;
+  if (!last) return null; // left before the first decision was there: nothing to go on with
+  const flop = memo(1)?.flop;
+  const kept = flop && typeof flop.k === "string" && Array.isArray(flop.c) ? flop : null;
+  if (last.s === 0 && !kept) return null; // which hand it was is only in the later streets
+  return { id, n: +n, steps, seen: [], answered, at, cut: { flop: kept, open: !answered && sound(now.q) ? now.q : null } };
+}
+const MARK = /\[\[walk hand="([\w-]+)" n="(\d+)"\]\]/;
+const num = (x) => typeof x === "number" && Number.isFinite(x);
+/** The walk of a chat; after a reload it is put together again from the stored one. */
+const walkOf = (chat) => (chat.walk ??= rebuilt(chat.turns) || undefined);
+export function cutWalk() {
+  const c = store.all("chats").filter((x) => Array.isArray(x?.turns) && x.turns.some((t) => typeof t?.text === "string" && MARK.test(t.text))).sort((a, b) => (b.updated || b.at || 0) - (a.updated || a.at || 0))[0];
+  const w = c && rebuilt(c.turns.filter((t) => typeof t?.text === "string"));
+  return w ? { id: c.id, n: w.n, when: c.updated || c.at || 0 } : null;
+}
+/** A hand from before that cannot go on. */
+function lost(chat) {
+  const at = chat.walk ? -1 : chat.turns.findLastIndex((t) => t.role === "assistant" && /\[\[walk /.test(t.text));
+  return at >= 0 && !Object.entries(chat.turns[at].shown || {}).some(([k, x]) => /^walk\b/.test(k) && x?.end) && !chat.turns.slice(at + 1).some((t) => /^Hand ended /.test(t.text));
+}
 
 export function walkAsk(text, chat) {
   const t = String(text).trim();
-  const w = chat.walk;
+  const w = walkOf(chat);
   if (ASK.test(t)) {
     w?.hand?.stop();
     chat.walk = { id: uid().slice(0, 6), n: 1, steps: [], seen: [...(w?.seen || [])] };
     return { text: `One hand from start to finish, against the solver. You decide on every street, then you see what the solver does and why.\n\n${mark(chat.walk)}` };
   }
   if (!w || w.over) {
-    if (ON.test(t) && lost(chat)) return { text: "The rest of that hand is gone, because the page was loaded anew since. Your answers so far are kept above. You can start another hand below." };
+    if (ON.test(t) && lost(chat)) return { text: "That hand cannot go on, because the page was loaded anew since and too little of it was kept. Your answers so far are above. You can start another hand below." };
     return null;
   }
   if (STOP.test(t)) {
@@ -59,16 +97,16 @@ export function walkAsk(text, chat) {
 }
 
 export function walkChips(chat, off) {
-  const w = chat.walk;
+  const w = walkOf(chat);
   if (!w) return lost(chat) && /\[\[walk /.test(chat.turns.at(-1)?.text || "") ? [AGAIN] : null;
   if (w.over) return /\[\[walk |^Hand ended/.test(chat.turns.at(-1)?.text || "") ? [AGAIN, !off && w.steps.length > 0 && "What should I take from this hand?"].filter(Boolean) : null;
   if (!w.answered) return [w.hint && !chat.turns.some((t, i) => i > w.at && t.text === HINT) && HINT, "End this hand"].filter(Boolean);
   return ["Go on", ...(chat.turns.at(-1)?.next || []).slice(0, 1), !chat.turns.slice(w.at).some((t) => /\[\[choices/.test(t.text)) && "Show both choices side by side", "End this hand"].filter(Boolean);
 }
 export function walkSpot(chat) {
-  const w = chat.walk;
+  const w = walkOf(chat);
   const s = w?.steps.at(-1);
-  if (!s || (!w.over && !w.answered)) return null;
+  if (!s?.d.acts || (!w.over && !w.answered)) return null;
   return { decision: s.d, chosen: s.a, name: "this step of the hand", record: answered(s.q, s.a, s.q.t), all: w.over ? w.steps.map((x) => spotSay(x.q, x.a) + ".") : null };
 }
 
@@ -95,8 +133,40 @@ export function goesOnWith(d, i) {
   return d.freq[i] < 0.05 || g.score < 60 ? mainOf(d) : i;
 }
 
+/** After a reload: the hand again, solved from the last decision that was kept. */
+async function revive(w, m) {
+  const { cut } = w;
+  const last = w.steps.at(-1);
+  const q = cut.open || last.q;
+  if (q.s === 0) {
+    const d = await m.replay({ ...cut.flop, d: "full-hand" });
+    w.hand = m.playOn(d);
+    if (!w.hand) throw new Error("The solver could not go on with this hand.");
+    w.pre = (await early(m, w.hand.entry, w.hand.hero, d.hero.cards)).slice(w.steps.length - (w.answered ? 1 : 0));
+    if (w.answered) last.d = w.pre.shift()?.d || last.d;
+    else if (cut.open && !w.pre.length) throw new Error("The solver could not go on with this hand.");
+  } else {
+    const d = await m.replay(q);
+    const hand = m.playOn(d);
+    if (!hand) throw new Error("The solver could not go on with this hand.");
+    w.pre = [];
+    if (!cut.open) {
+      last.d = d;
+      w.went = last.went;
+      w.next = hand.act(w.went);
+      w.next.catch(() => {});
+    }
+    w.hand = hand;
+  }
+  w.seen.push(w.hand.entry.id);
+  w.cut = null;
+  if (w.over) w.hand.stop(); // ended meanwhile
+}
+const ready = (w, m) => (w.back ??= revive(w, m).catch((e) => ((w.back = null), Promise.reject(e))));
+
 async function step(w) {
   const m = await import("./drills.js");
+  if (w.cut) await ready(w, m);
   if (!w.hand) {
     w.hand = await m.fullHand({ flops: w.seen });
     w.seen.push(w.hand.entry.id);
@@ -162,6 +232,7 @@ export async function walkCard(a, ctx, env) {
   const title = (q) => `Step ${a.n}: ${STREETS[q.s].toLowerCase()}`;
 
   const told = () => {
+    if (isNow()) mine().redraw = told; // without its button, once the next step is there
     const { q, a: i, went, lines, tip, eq } = at();
     const l = labels(q);
     const forced = Number.isInteger(went) && went !== i && l[went];
@@ -179,7 +250,6 @@ export async function walkCard(a, ctx, env) {
     const s = { d, q, a: i, tip: "" };
     w.steps.push(s);
     w.answered = true;
-    w.redraw = told; // without its button, once the next step is there
     let went;
     if (w.now.pre) went = w.pre.shift().go;
     else {
@@ -189,6 +259,7 @@ export async function walkCard(a, ctx, env) {
     }
     env.note({ a: i, went, say: `Step ${a.n} of a hand walked through with the player, answered. ${spotSay(q, i)}.${went !== i ? ` The hand went on with ${low(labels(q)[went])} instead.` : ""}` });
     told();
+    chat.save?.(); // at once: after a reload this step must not be asked, and counted, again
     if (!d.rough) keep(w, answered(q, i), "walk").catch((e) => console.warn("walk", e));
     chat.upTo = box;
     chat.tell();
@@ -196,10 +267,10 @@ export async function walkCard(a, ctx, env) {
     await dr.rangeEquity(d);
     const { lines, tip } = why(d, i);
     s.tip = tip;
-    env.note({ lines: firstLines(lines), tip, eq: equityLine(w, s) });
+    env.note({ lines: firstLines(lines), tip, eq: equityLine(w, s), ...(num(d.eq?.hand) && { has: d.eq.hand }) });
     told();
   };
-  const ask = (q) => fill(box, spotCard(q, { kind: "walk", title: title(q), onPick: pick, foot: h("p.tm-exact", isNow() ? exactWords(q) : "The page was loaded anew, so this hand cannot go on.") }));
+  const ask = (q) => fill(box, spotCard(q, { kind: "walk", title: title(q), onPick: pick, foot: h("p.tm-exact", isNow() ? exactWords(q) : "This hand was left here.") }));
 
   const begin = async () => {
     const w = mine();
@@ -227,7 +298,8 @@ export async function walkCard(a, ctx, env) {
       w.name = s.d.street ? s.d.seats.find((x, i) => !x.folded && i !== s.d.hero.seat)?.name : w.name;
       w.hint = "";
       const q = pack(s.d);
-      env.note({ q, say: `An open decision, step ${a.n} of a hand walked through with the player: ${spotSay(q)}. The player has not answered. Do not give the answer or a hint unless asked for a hint.` });
+      const first = w.n === 1 && w.hand.state.decision; // what the hand can be found again by before the flop is there
+      env.note({ q, ...(first && { flop: { k: first.key, c: first.hero.cards, p: first.seats[first.hero.seat].name } }), say: `An open decision, step ${a.n} of a hand walked through with the player: ${spotSay(q)}. The player has not answered. Do not give the answer or a hint unless asked for a hint.` });
       ask(q);
       chat.tell();
       const { hint } = await import("./why.js");
@@ -242,8 +314,14 @@ export async function walkCard(a, ctx, env) {
   };
 
   const m = at();
+  walkOf(chat);
   if (soundEnd(m.end)) fill(box, endCard(m.end));
-  else if (sound(m.q)) Number.isInteger(m.a) && m.q.acts[m.a] ? told() : ask(m.q);
+  else if (sound(m.q) && Number.isInteger(m.a) && m.q.acts[m.a]) {
+    told();
+    // Its solution is worked out again at once: for questions about this step, and so that the next one is there sooner.
+    const w = isNow() && mine();
+    if (w?.cut) import("./drills.js").then((x) => ready(w, x)).then(() => chat.tell(), (e) => console.warn("walk", e));
+  } else if (sound(m.q) && !(isNow() && mine().cut)) ask(m.q);
   else if (isNow()) begin();
   else fill(box, h("p.tv-gone", "This hand was not kept."));
   return { el: box, say: at().say || "A hand is being dealt." };
