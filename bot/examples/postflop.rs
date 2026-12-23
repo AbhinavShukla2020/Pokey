@@ -19,6 +19,8 @@ struct Flop {
 }
 
 fn main() {
+    // SEED=2 deals other cards, to see how far a result is luck.
+    let seed: u64 = std::env::var("SEED").map_or(0, |x| x.parse().unwrap());
     let a: Vec<String> = std::env::args().skip(1).collect();
     let bp = Blueprint::load(Path::new(&a[0])).expect("blueprint");
     let bk = Buckets::load_or_build(&Path::new(env!("CARGO_MANIFEST_DIR")).join("data/cache"));
@@ -49,7 +51,7 @@ fn main() {
             let (who, foe) = (x.seats[me], &x.hands[1 - me]);
             let sums: Vec<f32> = foe.iter().scan(0.0, |t, h| { *t += h.1; Some(*t) }).collect();
             let sim = (0..32u64).into_par_iter().map(|j| {
-                let mut r = Rng::new(j ^ (f as u64) << 8 ^ (me as u64) << 40);
+                let mut r = Rng::new(seed << 50 ^ j ^ (f as u64) << 8 ^ (me as u64) << 40);
                 let mut o = vec![[0.0f64; 3]; 169];
                 for _ in 0..deals / 32 {
                     let c = x.hands[me][r.below(x.hands[me].len())].0;
