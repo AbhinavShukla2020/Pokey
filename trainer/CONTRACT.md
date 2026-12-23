@@ -155,7 +155,8 @@ with `stack=40` a preflop spot; `flop="BTN vs BB, Kd8c5h"` a stored flop. `who=`
 In a chat about a pot with three or more players a marker without a place means that pot (`findSpot` gives a spot with `crowd: true`,
 `node`, `live`; ranges go by seat). All pictures but `spots` and `solve` work there, and `tutor-show.js` puts `crowdRough()` under each one and
 into what Claude is told; lookups carry the same words as `how_rough`. The words follow the table `DOUBT`: a flop with four or more
-is not graded and gives no examples, one with three only above a fifth of the pot. No hand is called a bluff or a value bet there.
+is not graded and gives no examples, one with three only above a fifth of the pot, one of a limped pot with three not either until it is checked exactly (`limped` in the table; `noLonger()` in
+`guessed-answers.js` takes back the grades given there earlier). With a place at hand use `roughAt(node)`, which knows the kind of pot. No hand is called a bluff or a value bet there.
 
 **Live multiway solves** (engine requests, `engine/src/crowd.rs`, which describes every field): `multi` sets up a turn or river with three to
 eight players, `multiMore` solves on for some time and says how far it is, `multiNode` gives one decision with the worth of every action,

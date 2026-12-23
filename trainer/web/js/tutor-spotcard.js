@@ -7,6 +7,8 @@ import { cardRow, toldActs } from "./table.js";
 import { settings } from "./settings.js";
 import { roughness } from "./tutor-facts.js";
 import { crowdRough } from "./tutor-crowd.js";
+import { potOf } from "./multiway-lib.js";
+import { UNGRADED, noLonger } from "./guessed-answers.js";
 
 /** The icons live with the app's frame, which this file must not start by itself (tests draw cards without a page). */
 let app = null;
@@ -31,8 +33,8 @@ export function pack(d) {
 }
 /** Enough of a decision for grade() and labels. */
 export const thin = (q) => ({ un: q.un, freq: q.fr, ev: q.ev || null, ...(q.wo && { worth: q.wo }), pot: q.pot, street: q.s, acts: q.acts.map(readAct) });
-/** A stored answer keeps the grade it was given; its rounded shares could tip a close one over. */
-export const gradeOf = (q, i) => (q.was && q.was.a === i && GRADES[q.was.g] ? { grade: q.was.g, loss: q.was.l, share: q.was.l === null ? null : q.was.l / q.pot, score: GRADES[q.was.g].score } : grade(thin(q), i));
+/** A stored answer keeps the grade it was given; its rounded shares could tip a close one over. One from a street that is not graded any more loses it. */
+export const gradeOf = (q, i) => (noLonger(q) ? { ...UNGRADED } : q.was && q.was.a === i && GRADES[q.was.g] ? { grade: q.was.g, loss: q.was.l, share: q.was.l === null ? null : q.was.l / q.pot, score: GRADES[q.was.g].score } : grade(thin(q), i));
 /** A stored answer (model.js attempt) as a card's record. What it never kept, such as the betting, stays unknown. */
 export const unpack = (a) => ({ t: a.t, k: a.k, d: a.d, s: a.s || 0, c: a.c, b: a.b || [], p: a.p, acts: a.acts, f: a.f, e: a.e, fr: (a.f || []).map((x) => x / 100), ev: a.e || null, pot: a.pot, n: a.n || "A hand", was: { a: a.a, g: a.g, l: num(a.l) ? a.l : null }, ...(a.h && { h: a.h }), ...(a.src && { src: a.src, x: a.x ?? null }) });
 /** The stored form of an answer to it, as every other answer is stored. */
@@ -58,7 +60,11 @@ export const roughLine = (q) => {
   const t = crowded(q) ? crowdWords(q) : roughness(q);
   return t ? h("p.tm-rough", t) : null;
 };
-const crowdWords = (q) => crowdRough({ street: q.s, many: q.np, here: !!q.here });
+/** Cards from before the kind of pot or the number of players was kept say both by their key. */
+const crowdWords = (q) => {
+  const { kind, saw } = potOf(q.k);
+  return crowdRough({ street: q.s, many: q.np ?? (q.s === 1 ? saw : undefined), here: !!q.here, kind });
+};
 const crowded = (q) => String(q.k).startsWith("mw") || q.np > 2;
 /** The same without what roughLine() has said already. */
 export const restWords = (q) => (crowded(q) ? null : h("p.tm-exact", plainExact(q)));

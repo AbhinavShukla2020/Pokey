@@ -1,7 +1,18 @@
 // Stored answers from the bot table that were graded by no answer at all. Until the end of 2026 the app took the even split the
 // engine sends for lines nobody trained (somebody limped, somebody raised) for the solver's play, so that every choice counted as
 // right; and turns and rivers after it were graded on ranges built from it. They stay stored, but count for nothing.
-import { SEATS, readPreKey } from "./model.js";
+// The same goes for answers from Practice on streets that were graded once and are not any more (DOUBT in multiway-lib.js).
+import { GRADES, SEATS, readPreKey } from "./model.js";
+import { notYet, potOf } from "./multiway-lib.js";
+
+/** An answer or a card on a flop of a limped pot with three players, while such flops are not graded. Turns and rivers are. */
+export function noLonger(a) {
+  if (a?.s !== 1) return false;
+  const { kind, saw } = potOf(a.k);
+  return !!kind && !!notYet(1, saw || 3, false, kind);
+}
+/** The grade such an answer has now, in the form grade() gives. */
+export const UNGRADED = Object.freeze({ grade: "unsure", loss: null, share: null, score: GRADES.unsure.score });
 
 const list = (s) => (s?.hands || []).filter((a) => a?.d === "play");
 /** The seats that limped before the first raise of a stored line, and whether there was one. The small blind's limp was trained. */
@@ -21,7 +32,7 @@ function own(a) {
   return a.f.length > 2 || (l.up && l.names.length > 0);
 }
 
-/** Which of the answers in these sessions were graded that way: a test for one answer. */
+/** Which of the answers in these sessions were graded that way, or on a street that is not graded any more: a test for one answer. */
 export function guessedIn(sessions) {
   const out = new Set(); // hands with such an answer before the flop
   const limped = new Map(); // hand to who limped in it
@@ -37,5 +48,5 @@ export function guessedIn(sessions) {
     const m = /^\S+ vs (\S+), (?!limped)/.exec(a.n || "");
     return !!m && !!limped.get(a.x.hand)?.has(m[1]);
   };
-  return (a) => a?.d === "play" && (a.s ? a.s > 1 && !!a.x?.hand && (out.has(a.x.hand) || caller(a)) : own(a));
+  return (a) => noLonger(a) || a?.d === "play" && (a.s ? a.s > 1 && !!a.x?.hand && (out.has(a.x.hand) || caller(a)) : own(a));
 }

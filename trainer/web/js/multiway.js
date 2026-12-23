@@ -10,7 +10,7 @@ import { h, fill, bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { CLASS, COMBOS, className, classOf, combo, deckWithout, name, read } from "./cards.js";
 import { actColor, actLabel, isAggro, price, rival } from "./model.js";
 import { told } from "./told.js";
-import { and, betShare, byKind, exactness, foldShare, history, judge, kindNames, kindOf, makeup, multiIndex, NUMBERS, openPot, seatsAt } from "./multiway-lib.js";
+import { and, betShare, byKind, doubtOf, exactness, foldShare, history, judge, kindNames, kindOf, LIMPED, makeup, multiIndex, NUMBERS, openPot, seatsAt } from "./multiway-lib.js";
 import { canGoOn, goOn, placeAt, solveStreet } from "./multiway-solve.js";
 import { mixFill, rangeGrid } from "./grid.js";
 
@@ -286,10 +286,11 @@ export async function askMulti(plan, { used, want, rnd }) {
 /* ---------- the drills ---------- */
 
 const make = (id, nm, weight, street, blurb, plan) => ({ id, name: nm, group: "Multiway pots", street, blurb, weight, plan, quick: true, multi: true, make: (opt) => deal({ id, plan }, opt) });
+const limped = [1, 2, 3].filter((s) => doubtOf(s, 3, false, LIMPED) !== null);
 export const MULTI_DRILLS = [
   make("mw-bet", "Betting into a crowd", 0.9, 1, "Two or more opponents, no bet yet. Bet or check.", { facing: "check" }),
   make("mw-face", "Facing a bet, others still in", 0.9, 1, "Somebody bets and you are not the only one left. Fold, call or raise.", { facing: "bet" }),
-  make("mw-limp", "Limped pots", 0.7, 1, "Several players see the flop cheaply. Every kind of decision.", { kind: "limped pot" }),
+  make("mw-limp", "Limped pots", 0.7, limped[0], `Several players limped in. ${limped[0] > 1 ? "Turns and rivers: flops are not graded yet." : "Every kind of decision."}`, { kind: LIMPED, street: limped }),
   make("mw-late", "Multiway turns and rivers", 1.2, 2, "Still three or more players after the flop. While you play, your device solves new ones.", { street: [2, 3] }),
 ].map((d) => ({ ...d, available: POTS.some((x) => (!d.plan.kind || x.kind === d.plan.kind) && (!d.plan.street || x.streets.some(([b]) => d.plan.street.includes(b.length / 2 - 2)))) }));
 
@@ -374,8 +375,8 @@ export function why(d, i) {
   // The other side of a choice that cannot be told apart: the answer itself, unless it is the kind that came out ahead.
   const near = rival(d, i) < 0 ? -1 : KIND(d.acts[i]) === KIND(d.acts[best]) ? rival(d, i)
     : d.ev.reduce((m, e, k) => (KIND(d.acts[k]) === KIND(d.acts[i]) && d.ev[best] - e <= d.limits[k] && e > d.ev[m] ? k : m), i);
-  if (v.doubt === null) out.push(`Uncertain: with ${NUMBERS[v.many].toLowerCase()} players on the ${STREET[v.street]}, our solution is too rough to say which choice is right. It would ${KIND(d.acts[top]) === "raise" && !(d.toCall > 0) ? "bet" : KIND(d.acts[top])} ${pct(d.acts.reduce((t, a, k) => t + (KIND(a) === KIND(d.acts[top]) ? d.freq[k] : 0), 0))} of the time.`);
-  else if (j.sure) out.push(`${cap(say(best))} is worth ${two(d.ev[best])} bb, ${say(i)} ${two(d.ev[i])}. This solution can tell actions apart from about ${two(j.limit)} bb, so ${v.street === 1 ? "this is very likely a mistake, though not a certain one" : "the gap is real"}.`);
+  if (v.doubt === null) out.push(`Uncertain${v.notYet ? `. ${v.notYet} ` : `: with ${NUMBERS[v.many].toLowerCase()} players on the ${STREET[v.street]}, our solution is too rough to say which choice is right. `}It would ${KIND(d.acts[top]) === "raise" && !(d.toCall > 0) ? "bet" : KIND(d.acts[top])} ${pct(d.acts.reduce((t, a, k) => t + (KIND(a) === KIND(d.acts[top]) ? d.freq[k] : 0), 0))} of the time.`);
+  else if (j.sure) out.push(`${cap(say(best))} is worth ${two(d.ev[best])} bb, ${say(i)} ${two(d.ev[i])}. This solution can tell actions apart from about ${two(j.limit)} bb, so ${v.street === 1 ? (d.acts[i].t === "r" ? "this is probably a mistake; raises are the least certain here" : "this is very likely a mistake, though not a certain one") : "the gap is real"}.`);
   // No limit at all: the action hardly came up while solving, so its number may be far off, and "close" would be a wrong word for it.
   else if (near >= 0 && !(d.limits[near] < 1e3)) out.push(`This solution hardly looked at ${ING[d.acts[near].t]}, so it cannot be judged. Its rough estimate is ${two(d.ev[near])} bb, against ${two(d.ev[best])} for ${ING[d.acts[best].t]}.`);
   else if (near >= 0) out.push(`Too close to call: ${ING[d.acts[best].t]} is worth ${two(d.ev[best])} bb and ${ING[d.acts[near].t]} ${two(d.ev[near])}. With ${NUMBERS[v.many].toLowerCase()} players on the ${STREET[v.street]}, this solution cannot tell differences under ${two(d.limits[near])} bb.`);
@@ -412,7 +413,7 @@ export function facts(d) {
   }
   if (d.toCall > 0) out.push(`Calling ${bb(d.toCall)} to win ${bb(price(d).win)} needs ${pct(price(d).need)} if no more bets follow. The range folds ${pct(foldShare(v))}.`);
   const less = d.limits.filter((_, i) => d.ev[i] < Math.max(...d.ev));
-  out.push(exactness(v), v.doubt === null ? "This solution is too rough to say which choice is right for a single hand." : less.length ? `For this hand, a difference under ${two(Math.min(...less))} bb cannot be told from none.` : "For this hand, every choice is worth the same.");
+  out.push(exactness(v), v.notYet || (v.doubt === null ? "This solution is too rough to say which choice is right for a single hand." : less.length ? `For this hand, a difference under ${two(Math.min(...less))} bb cannot be told from none.` : "For this hand, every choice is worth the same."));
   return out;
 }
 

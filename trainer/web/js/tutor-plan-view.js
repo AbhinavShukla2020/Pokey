@@ -4,6 +4,7 @@ import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { analyse } from "./leaks.js";
+import { noLonger } from "./guessed-answers.js";
 import { strayFigures } from "./tutor-check.js";
 import { gains, nextPlan, outdated, planFacts, progress, soundPlan, works } from "./tutor-plan.js";
 import { topic, topicOfSituation } from "./tutor-topics.js";
@@ -27,7 +28,7 @@ async function known() {
   const g = goal();
   const about = topicOfSituation(g?.place);
   const wish = about ? { topic: about.id, at: g.start || 0, name: g.name } : null;
-  return { wish, seats: settings().seats || 6, check: store.get("meta", "check") || null, sessions, analysis: analyse(sessions), lessons: store.get("meta", "lessons")?.done || {}, flops, now, due: store.all("cards").filter((c) => c.due <= now && c.attempt && (!onlySure() || dr?.isSure(c.attempt))).length, drills: dr?.DRILLS ? new Set(dr.DRILLS.filter((d) => d.available !== false).map((d) => d.id)) : null, byName: dr?.byName ? new Set(dr.byName().map((d) => d.id)) : null };
+  return { wish, seats: settings().seats || 6, check: store.get("meta", "check") || null, sessions, analysis: analyse(sessions), lessons: store.get("meta", "lessons")?.done || {}, flops, now, due: store.all("cards").filter((c) => c.due <= now && c.attempt && !noLonger(c.attempt) && (!onlySure() || dr?.isSure(c.attempt))).length, drills: dr?.DRILLS ? new Set(dr.DRILLS.filter((d) => d.available !== false).map((d) => d.id)) : null, byName: dr?.byName ? new Set(dr.byName().map((d) => d.id)) : null };
 }
 /** The plan as it stands, made or changed when the results call for it. */
 export async function currentPlan(fresh = false) {

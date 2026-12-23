@@ -7,7 +7,7 @@
 import { pct, sum } from "./util.js";
 import { combo, read } from "./cards.js";
 import { isAggro, price } from "./model.js";
-import { and, byKind, doubtOf, foldShare, kindNames, kindOf } from "./multiway-lib.js";
+import { and, byKind, doubtOf, foldShare, kindNames, kindOf, notYet } from "./multiway-lib.js";
 import { optionNames } from "./tutor-facts.js";
 
 const NAMES = ["", "", "two", "three", "four", "five", "six", "seven", "eight"];
@@ -15,15 +15,20 @@ const STREET = ["", "flop", "turn", "river"];
 /**
  * How rough an answer with three or more players is, for the player, from the one table that decides what is graded (DOUBT).
  * `many`: how many saw the street, unknown for answers kept from before it was stored. `here`: solved on this device.
+ * `kind`: the kind of pot, since limped flops are not graded.
  */
-export function crowdRough({ street, many, here = false }) {
+export function crowdRough({ street, many, here = false, kind }) {
+  const wait = street > 0 && notYet(street, many || 3, here, kind);
+  if (wait) return `${wait} Read this as a first impression, not as the right answer.`;
   if (!many || !(street > 0)) return "Three or more players: a much rougher answer than with two, and no solution is proven best.";
   const who = `${NAMES[many][0].toUpperCase()}${NAMES[many].slice(1)} players on the ${STREET[street]}`;
-  const line = doubtOf(street, many, here);
+  const line = doubtOf(street, many, here, kind);
   if (line === null) return `${who}: too rough to grade. Read this as a first impression, not as the right answer.`;
-  return `${who}: rough. An answer counts as wrong only when it costs more than ${street === 1 ? "a fifth" : pct(line)} of the pot, and no solution is proven best.`;
+  return `${who}: rough. An answer counts as wrong only when it costs more than ${street === 1 ? "a fifth" : pct(line)} of the pot, and no solution is proven best.${street === 1 ? " Raises are the least certain." : ""}`;
 }
-export const roughOf = (d) => crowdRough({ street: d.multi.node.street, many: d.multi.node.many, here: d.multi.node.solvedHere });
+/** The same for a place in a pot. */
+export const roughAt = (v) => crowdRough({ street: v.street, many: v.many, here: v.solvedHere, kind: v.from.kind });
+export const roughOf = (d) => roughAt(d.multi.node);
 
 const views = new WeakMap();
 export function crowdView(d) {
