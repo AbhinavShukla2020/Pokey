@@ -75,6 +75,9 @@ export function preflopDecision(pf, line, cards, extra = {}) {
   };
 }
 
+/** What a grade for limping in is worth. */
+export const OPEN_LIMP = "Our solver can only raise or fold first in from this seat, so a limp counts as never. It has no value for limping, so the label does not say how much it costs.";
+
 const ORDER = ["best", "good", "inaccuracy", "mistake", "blunder"];
 export const GRADES = {
   best: { label: "Best", score: 100 },

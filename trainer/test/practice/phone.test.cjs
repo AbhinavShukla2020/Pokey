@@ -87,6 +87,33 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
         return /J6s/.test(document.querySelector(".wk-acts")?.textContent) && t.length && t.every((x) => x.getBoundingClientRect().bottom <= nav);
       }, null, { timeout: 5000 }).then(() => true, () => false), at + "the chosen hand's shares stand above the tabs");
     }
+    // The longest name a drill of one's own can have.
+    await play({ spec: { name: "W".repeat(60), street: "preflop", hero: ["BB"], villain: ["BTN"], spots: ["vs_open"] } });
+    await p.waitForFunction(() => /^W+$/.test(document.querySelector(".pr-name")?.textContent) && document.querySelector(".pr:not(.playing) .pr-dock .act"));
+    ok(await p.evaluate((w) => {
+      const [name, stats, bar] = [".pr-name", ".pr-stats", ".pr-bar"].map((q) => document.querySelector(q).getBoundingClientRect());
+      return name.width > 60 && name.right <= stats.left && stats.right <= bar.right + 1 && stats.right <= w + 1 && name.bottom <= bar.bottom + 1 && [...document.querySelectorAll(".pr-bar > :not(.pr-name)")].every((e) => e.scrollWidth <= e.clientWidth + 1);
+    }, w), at + "a very long name of a drill stays inside its bar");
+    for (let i = 0; i < 2; i++) {
+      await p.waitForSelector(".pr:not(.playing,.done) .pr-dock .act");
+      await p.waitForTimeout(400); // a tap right after the change is taken for a double tap
+      await p.locator(".pr-dock .act").first().tap();
+      await p.waitForSelector(".pr-next");
+      await p.waitForTimeout(400);
+      if (!i) await p.locator(".pr-next").tap();
+    }
+    await p.locator(".pr-bar .pr-end").tap();
+    await p.waitForSelector(".pr.over .pr-sum");
+    await p.waitForTimeout(500);
+    const wide = () => p.evaluate((w) => [...document.querySelectorAll("#main button, #main b")].filter((e) => /w{20}/i.test(e.textContent) && e.offsetWidth && (e.getBoundingClientRect().right > w + 1 || e.scrollWidth > e.clientWidth + 1 && e.clientWidth)).length, w);
+    ok((await wide()) === 0, at + "and inside the summary");
+    await p.evaluate(() => (location.hash = "#home"));
+    await p.waitForTimeout(300);
+    await play({});
+    await p.locator(".morerow").tap();
+    await p.locator(".pr-goals button", { hasText: "Your own drills" }).tap();
+    await p.waitForSelector(".pr-line");
+    ok((await p.locator(".pr-line", { hasText: /W{20}/ }).count()) === 1 && (await wide()) === 0, at + "and in the list of your own drills");
     await ctx.close();
   }
   ok(!errs.length, "no errors " + errs.slice(0, 3));

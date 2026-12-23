@@ -52,6 +52,16 @@ let prices;
 const worth = () =>
   (prices ??= fetch(new URL("../data/worth.json", import.meta.url)).then((r) => (r.ok ? r.json() : {})).catch(() => ((prices = null), {})));
 
+/** An even split over every action is what training starts from: nobody ever got there with that hand, so it is no answer. */
+export const untaught = (q) => Math.max(...q) - Math.min(...q) < 0.004;
+const learned = (pf) => {
+  if (!pf.grid) return pf;
+  const reach = pf.seats[pf.seat]?.reach || [];
+  pf.flat = 0; // how many hands that get here had no answer
+  pf.grid = pf.grid.map((q, k) => (q && q.length > 1 && untaught(q) ? ((pf.flat += reach[k] >= 1e-3 ? 1 : 0), null) : q));
+  return pf;
+};
+
 const memo = new Map();
 /** Preflop decision at the end of a line. Answers are kept, since charts are asked for often. */
 export function preflop(line, opt = {}) {
@@ -61,7 +71,7 @@ export function preflop(line, opt = {}) {
       const even = !opt.stacks || opt.stacks.every((x) => x === opt.stacks[0]);
       const v = even && w[`${pf.seats.length}|${opt.stacks?.[0] ?? opt.stack ?? 100}|${line.join(" ")}`];
       if (v && v.length === pf.acts?.length) pf.worth = v;
-      return pf;
+      return learned(pf);
     });
     memo.set(k, p);
     p.catch(() => memo.delete(k));

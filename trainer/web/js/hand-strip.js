@@ -19,7 +19,8 @@ const ON = "M9 5l7 7-7 7";
 const DOWN = "M6 9.5l6 6 6-6";
 const UP = "M6 14.5l6-6 6 6";
 const wide = matchMedia("(min-width: 981px)");
-const phone = matchMedia("(max-width: 760px)");
+// A phone, upright or on its side: there the hand would leave the talk no room.
+const phone = matchMedia("(max-width: 760px), (max-width: 980px) and (max-height: 500px)");
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
 const btn = (label, d, onclick, disabled) => h("button.btn.quiet.ticon", { type: "button", "aria-label": label, title: label, disabled, onclick }, icon(d));
 const share = (x) => pct(x, x > 0 && x < 0.0995 ? 1 : 0);
@@ -145,7 +146,7 @@ export function handStrip(chat, { onEdit, onWhatIf }) {
     const b = e.target.closest(".hs-step button");
     if (b) draw.key = b.getAttribute("aria-label");
   }, true);
-  wide.addEventListener("change", () => el.isConnected && draw());
+  for (const m of [wide, phone]) m.addEventListener("change", () => el.isConnected && draw());
   draw();
   return { el, draw };
 }
@@ -207,7 +208,7 @@ export function spotStrip(chat) {
       !small && h("div.hs-more", h("div.hs-table", table),
         list.length > 0 && h("div.hs-dock", g && h("div.hs-say", h("p", h("b.hs-mark", { class: toneOf(a.g) }, g.label + ". "), h("small.soft", a.l >= 0.005 ? `It cost ${a.l.toFixed(2)} bb.` : "", a.t ? ` You played this ${ago(a.t)}.` : ""))), tiles(list))));
   }
-  wide.addEventListener("change", () => el.isConnected && draw());
+  for (const m of [wide, phone]) m.addEventListener("change", () => el.isConnected && draw());
   draw();
   return { el, draw };
 }

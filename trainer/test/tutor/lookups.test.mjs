@@ -85,7 +85,7 @@ test("charts: the player's table, what is borrowed, and silence where nothing wa
   const k = C.classOf(...C.parse("8s7s"));
   Object.values(six.hand.plays).forEach((t, i) => assert.ok(Math.abs(num(t) - 100 * v.grid[k][i]) <= 0.6));
   assert.match((await chat.ask("preflop_lookup", { line: "f f f r7.5 f", players: 6 })).note, /not trained on a raise to 7.5/);
-  assert.match((await chat.ask("preflop_lookup", { line: "r12.5 c", players: 6 })).result, /no answer/);
+  assert.match((await chat.ask("preflop_lookup", { line: "r40 c", players: 6 })).result, /no answer/);
   await assert.rejects(chat.ask("preflop_lookup", { line: "", players: 9 }), /between 2 and 8/);
 });
 

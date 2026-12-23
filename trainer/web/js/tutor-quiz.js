@@ -5,13 +5,14 @@
 //   quizChips(chat)       the buttons under the chat while a quiz runs, or null
 //   quizCard(args, ctx, env)   draws the marker (tutor-show.js)
 //   startQuiz(topicId)    a new chat with a first question
+import { firstLines } from "./realise.js";
 import { h, fill, sum, uid } from "./util.js";
 import { counts } from "./model.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { TOPICS, topic, topicOf, topicOfSpot } from "./tutor-topics.js";
 import { noteMastered, noteStruggle } from "./tutor-memory.js";
-import { answered, exactWords, gradeOf, pack, saying, sound, spotCard, spotSay } from "./tutor-spotcard.js";
+import { answered, exactWords, gradeOf, pack, restWords, roughLine, saying, sound, spotCard, spotSay } from "./tutor-spotcard.js";
 
 /* ---------- what was asked ---------- */
 
@@ -188,7 +189,7 @@ export async function quizCard(a, ctx, env) {
     const done = l.filter((x) => x.right !== null);
     fill(box, spotCard(q, {
       title: title(), chosen: i,
-      more: [lines?.length > 0 && h("div.tm-why", lines.map((t) => h("p", t)), tip && h("p", h("b", "Remember: "), tip)), h("p.tm-exact", exactWords(q))],
+      rough: roughLine(q), more: [lines?.length > 0 && h("div.tm-why", lines.map((t) => h("p", t)), tip && h("p", h("b", "Remember: "), tip)), restWords(q)],
       foot: h("div.tm-foot", h("span.num", scoreWords(done)), isLast && h("button.btn.small.main", { type: "button", onclick: () => chat.live || chat.send("Next question") }, "Next question")),
     }));
   };
@@ -215,8 +216,8 @@ export async function quizCard(a, ctx, env) {
     if (d) {
       await dr.rangeEquity(d);
       ({ lines, tip } = why(d, i));
-      env.note({ lines: lines.slice(0, 3), tip });
-      finish(lines.slice(0, 3), tip);
+      env.note({ lines: firstLines(lines), tip });
+      finish(firstLines(lines), tip);
     }
     if (speaks(g.score)) react(chat, q, i, d, name, lines, tip);
   };

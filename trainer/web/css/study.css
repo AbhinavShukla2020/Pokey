@@ -227,7 +227,7 @@ button.combo[aria-pressed=true]{box-shadow:0 0 0 2px var(--brand)}
 .st:not(.now):has(.st-act[aria-pressed=true],div.st-act){min-width:0}.st:not(.now):has(.st-act[aria-pressed=true],div.st-act) .st-act[aria-pressed=false]{display:none}.st:not(.now):has(.st-act[aria-pressed=true],div.st-act) .st-acts{grid-template-columns:auto}.st:not(.now) .st-head{gap:8px}
 .wk .grid13{width:calc(100% + 20px);margin-inline:-10px;border-radius:4px}.study .grid13 b,.sheet .grid13 b{font-size:clamp(10px,3vw,14px)}
 .study .grid13.noted small{bottom:2px;font-size:10px}.study .grid13.noted b:has(+small:not(:empty)){transform:translateY(-5px)}.hover{display:none}
-.lens{flex-wrap:nowrap;gap:6px}.mode{padding:0;width:44px;flex:none}.mode span{display:none}.pair{gap:10px}.lens .seg button{padding-inline:9px;font-size:14px}.lens select{padding-inline:10px 26px;background-position:right 10px center;font-size:16px}
+.lens{flex-wrap:nowrap;gap:6px}.mode{padding:0;width:44px;flex:none}.mode span{display:none}.pair{gap:10px}.lens .seg button{padding-inline:9px;font-size:14px}.lens select{padding-inline:10px 26px;background-position:right 10px center;font-size:16px}.lens>.seg:has(+span){flex:none;max-width:70%}
 .study-bar{gap:6px;margin-bottom:6px}.study-bar>.seg,.study-bar>.inline{display:none}.pf-both{display:block}.study-bar>select{flex:1 1 auto!important;margin:0!important;padding-inline:11px 25px;background-position:right 9px center}.study-bar .again{display:none}
 .solving .off{display:grid;gap:4px}.suit{grid-template-columns:repeat(7,minmax(0,1fr))}.deck{gap:7px}.deck button{min-height:46px}
 .combo-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.wideonly{display:none!important}.tx{grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px}.txbar{grid-area:2/1/3/4}
@@ -299,9 +299,41 @@ summary.why-top::after{content:"";position:absolute;inset-inline-end:4px;top:50%
 .wk.post.quizzing>.wk-main>*{display:none}
 .head-board{display:block;flex:none}.head-board .card.small{--w:25px}.head-board .cards{gap:2px;flex-wrap:nowrap}.study .inside h1{font-size:17px;line-height:1.15;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 summary.why-top{min-height:44px}
-.wk.post>.wk-acts .tile{padding-inline:9px}.wk.post>.wk-acts .tile>span{font-size:14px;letter-spacing:-.01em}.wk.post>.wk-acts .tile>small{font-size:13px}.wk.post>.wk-acts .tiles:has(.tile:nth-child(4)) .tile>small+small{display:none}
+.wk.post>.wk-acts .tile{padding-inline:9px}.wk.post>.wk-acts .tile>span{font-size:14px;letter-spacing:-.01em}.wk.post>.wk-acts .tile>small{font-size:13px}.wk.post>.wk-acts .tiles:has(.tile:nth-child(4)) .tile>small+small{display:none}.wk.post>.wk-acts .tiles:has(.tile:nth-child(4)) .tile>span{white-space:normal}
 }
 /* the tiles under the chart carry the shares, so the line above it only names the options, in one row; a short phone has no room for the tiles, so it keeps both */
 @media(max-width:760px) and (min-height:700px){.wk.post .st.now.wide:not(.three,.more){min-width:0}.wk.post .st.now.wide:not(.three,.more) .st-acts{grid-template-columns:repeat(4,auto)}.wk.post .st.now.wide:not(.three,.more) .st-act{padding-inline:6px;gap:5px;white-space:nowrap}.wk.post .st.now.wide:not(.three,.more) em{display:none}}
 .wk.post>.wk-acts,.wk.post .over{grid-template-columns:minmax(0,1fr)}.act-foot>p{min-width:0}
 @media(max-width:760px){.tiles{scroll-margin-block:0 calc(var(--nav) + var(--safe) + 10px)}}
+
+/* ---------- a phone: where you are and how you got there, at one glance ---------- */
+/* the tiles carry the names of the options, so the open column of the line keeps only colour and share, and the decisions before it fit beside it */
+@media(max-width:760px) and (min-height:700px){.study .st.now,.study .wk.post .st.now.wide:not(.three,.more){min-width:92px}.study .st.now .st-acts,.study .wk.post .st.now.wide:not(.three,.more) .st-acts{grid-template-columns:repeat(6,auto);justify-content:start;gap:0}
+.study .st.now .st-act,.study .wk.post .st.now.wide:not(.three,.more) .st-act{min-width:44px;padding-inline:6px;gap:5px}.study .st.now .st-act:has(em)>span{display:none}.study .wk.post .st.now.wide:not(.three,.more) em,.study .st.now em{display:inline;margin:0;padding:0}}
+/* a line without an answer */
+.pf-none{background:var(--panel);box-shadow:var(--sh1);border-radius:var(--r);padding:36px 20px}.pf-none h2{font-size:21px}.pf-none .btn{margin-top:4px}
+@media(max-width:760px){
+/* the multiway pots read in the same order as those with two players: chart, what to do, what the chart shows, who else is in */
+.study .mw-study{display:flex;flex-direction:column}.mw-study>:is(.mw-main,.mw-side){display:contents}.mw-study .mw-side>*{order:4}.mw-study .mw-side>:is(.mw-play,.mw-deal,.mw-rough,.solving){order:1}.mw-study .mw-main>:is(.lens,.readout){order:2}.mw-study .mw-seats{order:3}.mw-study .mw-seats+.small{order:3;margin-top:-4px}
+/* the solver's name for a spot has room again next to the opponent and the board */
+.study .inside:has(.foe) h1{font-size:16px}.study .title .foe{width:88px;padding-inline:8px 20px;background-position:right 7px center;font-size:16px}
+.study .title:has(.foe) .head-board .card.small{--w:22px}}
+/* a hand that was played: the verdict on top of each decision, how sure it is below in small print, the costliest one marked */
+.dec{grid-template-columns:minmax(0,1fr) auto;padding:12px 0}.dec>div{display:contents}.dec>div>b{grid-area:1/1}.dec>.dec-says{grid-area:1/2;text-align:end}.dec>div>span{grid-area:2/1;font-size:15px}.dec>div>small{grid-area:3/1/4/3;font-size:13px;line-height:1.4}.dec>.btn,.dec>.soft.small{grid-area:2/2;justify-self:end}
+.dec.key{background:color-mix(in srgb,var(--brand) 7%,var(--raise));border-radius:var(--r2);border-top-color:transparent;padding:12px}.dec.key+.dec{border-top-color:transparent}
+/* a tablet held upright: one column too, but the chart comes before the table, no higher than leaves room for the answers under it */
+@media(min-width:761px){
+@container (max-width:699px){
+.study .wk:not(.both){display:flex;flex-direction:column}.wk:not(.both)>.wk-main{display:contents}.wk:not(.both)>.wk-line{order:-1}.wk:not(.both)>.wk-acts{order:1}.wk:not(.both)>.wk-main>:is(.lens,.readout){order:2}.wk:not(.both)>.wk-felt{order:3}.wk:not(.both)>.wk-more{order:4}
+.study .mw-study{display:flex;flex-direction:column}.mw-study>:is(.mw-main,.mw-side){display:contents}.mw-study .mw-side>*{order:4}.mw-study .mw-side>:is(.mw-play,.mw-deal,.mw-rough,.solving){order:1}.mw-study .mw-main>:is(.lens,.readout){order:2}.mw-study .mw-seats,.mw-study .mw-seats+.small{order:3}
+.study :is(.wk:not(.both),.mw-study) .board13{width:min(100%,max(420px,100dvh - 470px));margin-inline:auto}.study .wk.pf .board13{width:min(100%,max(420px,100dvh - 505px))}.study .grid13:not(.noted) b{font-size:14px}.study .grid13.noted b{font-size:12px}.study .grid13.noted small{font-size:11px}
+.report .wideonly{display:none}
+}
+@container (max-width:1020px){.study-bar>.pf-both{flex:none;width:158px}.study-bar>select:not(.pf-both){flex:1 1 0;min-width:0}}
+}
+/* reports on a phone: the filters are one row to swipe, so that the flops themselves are on the first screen */
+@media(max-width:760px){.facets{display:flex;gap:6px;overflow-x:auto;margin-inline:-14px;padding:3px 14px 5px;scrollbar-width:none}.facet,.facet .wrap{display:contents}.facet>span{display:none}.facet .chip-btn{flex:none}.facet+.facet .chip-btn:first-child{margin-inline-start:10px}}
+.report .rowlink>.cards{flex:none}
+/* a dark action keeps an edge on a dark page */
+@media(max-width:980px){.st-act i{box-shadow:0 0 0 1px light-dark(#0000,#ffffff38)}}
+@media(max-width:760px){.study .title .foe{margin-inline-end:5px}.study .title:has(.foe) .tool{width:40px}.solving{scroll-margin-block:8px calc(var(--nav) + var(--safe) + 10px)}}

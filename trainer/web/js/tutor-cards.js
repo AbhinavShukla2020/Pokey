@@ -69,7 +69,7 @@ async function example(a, ctx, env) {
     env.note({ pick: x });
   }
   const ix = await libraryIndex().catch(() => []);
-  const there = (at) => !!at && (String(at.k).startsWith("pf|") || ix.some((f) => f.id === String(at.k).split("|")[0]));
+  const there = (at) => !!at && (/^(pf|mw)\|/.test(String(at.k)) || ix.some((f) => f.id === String(at.k).split("|")[0]));
   if (x.hidden && !there(x.rows[0].at)) no("This example is no longer stored.");
   const row = (r) => {
     const act = h("span.tv-act.num", x.hidden ? h("button.tv-peek", { type: "button", onclick: () => fill(act, r.act) }, "Show the answer") : r.act);
@@ -144,6 +144,7 @@ async function solve(a, ctx, env) {
     try {
       s = await findSpot(ctx, ask);
       if (s.pre) no("Only a turn or a river can be solved here.");
+      if (s.crowd) no("A pot with three or more players is solved in Study, not here.");
       if (s.board.length < 4) {
         s = await toCard(s);
         const tree = await s.tree();

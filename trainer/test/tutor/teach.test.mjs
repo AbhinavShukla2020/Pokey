@@ -120,6 +120,36 @@ test("walk: a whole hand, decision by decision, with the solver's play after a m
   assert.match(card.say, /answered/);
   clearTimeout(c.later);
 });
+test("walk: leaving while the next step is worked out and coming back shows that step, once", async () => {
+  for (let round = 0; round < 3; round++) {
+    const c = new tutor.Chat({ kind: "topic", title: "x", facts: [] });
+    await c.send(W.WALK);
+    const keys = [];
+    for (let n = 0; n < 14; n++) {
+      const index = c.turns.length - 1;
+      const src = /\[\[(.*?)\]\]/.exec(c.turns[index].text)[1];
+      const env = { chat: c, index, memo: () => c.shownIn(index)?.[src], note: (x) => c.noteShown(index, src, x), alive: () => true, go() {} };
+      const draw = () => W.walkCard(M.readMark(src).args, {}, env);
+      await draw(); // left behind
+      await new Promise((r) => setTimeout(r, 5));
+      const card = await draw();
+      const ready = () => (env.memo()?.end ? card.el.all("tm-steps-table").length : card.el.all("act").length);
+      for (let i = 0; i < 1500 && !ready(); i++) await new Promise((r) => setTimeout(r, 40));
+      assert.ok(ready(), "the card on screen is filled");
+      if (env.memo().end) break;
+      await new Promise((r) => setTimeout(r, 30));
+      const { d } = c.walk.now;
+      assert.deepEqual(env.memo().q.c, d.hero.cards, "the hand on the card is the one that is judged");
+      assert.ok(!keys.includes(d.key), `the same decision twice: ${d.key}`);
+      keys.push(d.key);
+      card.el.all("act")[model.mainOf(d)].on.click[0]();
+      for (let i = 0; i < 1500 && !env.memo().lines; i++) await new Promise((r) => setTimeout(r, 40));
+      await c.send("Go on");
+    }
+    assert.ok(c.walk.over);
+    clearTimeout(c.later);
+  }
+});
 test("walk: a hand cut short by a reload says so", () => {
   const c = { ctx: {}, turns: [{ role: "assistant", text: '[[walk hand="ab" n="1"]]', shown: { 'walk hand="ab" n="1"': { q: {} } } }] };
   assert.match(W.walkAsk("Go on", c).text, /loaded anew/);

@@ -10,13 +10,13 @@ import { comboOf, preDealer, quizPanel } from "./study-quiz.js";
 import { libraryIndex } from "./tree.js";
 import { mixFill, rangeGrid } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
-import { actLabel, actSay, amount, bringUp, count, drillLink, ev2, evIn, evs, evShort, handsIn, num, readLine, resolve, sameLine, seg, shade, share, strip, tiles, TOKEN, trail, tutorLink } from "./study-kit.js";
+import { actLabel, actSay, amount, bringUp, count, drillLink, ev2, evIn, evs, evShort, handsIn, num, readLine, resolve, sameLine, seg, shade, share, spotName, strip, tiles, TOKEN, trail, tutorLink } from "./study-kit.js";
 import { icon } from "./app.js";
 import { unit } from "./setup.js";
 import { BORROWED, borrowed } from "./seats.js";
 import { settings } from "./settings.js";
 import { rangeText } from "./rangepicker.js";
-import { ROUGH, disorder } from "./tutor-facts.js";
+import { ROUGH, disorder, roughness } from "./tutor-facts.js";
 
 // "R" stands for the raise size the solver was trained with at that point.
 const SPOTS = {
@@ -40,15 +40,6 @@ for (const [n] of TABLES) SPOTS[n] ??= SPOTS[6].map(([g, l], i) => [g, [
   ...l.map(([t, v]) => [t.replace("UTG", "LJ"), ("f ".repeat(n - 6) + v).trim()])]]);
 const tableName = (n) => TABLES.find(([k]) => k === n)[1];
 
-const BET = ["", "open", "3-bet", "4-bet", "5-bet"];
-export function spotName(line, n) {
-  const { last, raises, queue } = readLine(line, n);
-  const names = SEATS[n];
-  const who = names[queue[0]];
-  if (queue[0] === undefined) return "End of the preflop round";
-  if (raises) return `${who} vs ${names[last]} ${BET[raises] || "raise"}`;
-  return line.some((t) => t === "c") ? `${who} vs a limp` : n === 2 ? `${who} first in` : who === "BB" ? "BB" : `${who} first in`;
-}
 
 let own = 0; // the table size chosen in "How you play", once taken over
 let state = { players: 6, stack: 100, line: ["f", "f", "f"], at: 3, k: null, seat: null, focus: null };
@@ -84,8 +75,13 @@ export async function show(el, opt, ctx) {
   });
   const toLine = (line, more = {}) => set({ line, at: line.length, seat: null, focus: null, ...more });
 
+  // A phone has no room for a heading over the chart, so there the list names the spot that is open.
+  const here = () => {
+    const line = state.line.slice(0, state.at);
+    return innerWidth <= 760 && readLine(line, state.players).queue[0] !== undefined ? spotName(line, state.players) : "Popular spots";
+  };
   const spots = h("select", { "aria-label": "Popular spots" });
-  const drawSpots = () => fill(spots, h("option", { value: "" }, "Popular spots"), SPOTS[state.players].map(([g, l]) => h("optgroup", { label: g }, l.map(([t, v]) => h("option", { value: v + " " }, t)))));
+  const drawSpots = () => fill(spots, h("option", { value: "" }, here()), SPOTS[state.players].map(([g, l]) => h("optgroup", { label: g }, l.map(([t, v]) => h("option", { value: v + " " }, t)))));
   spots.addEventListener("change", async () => {
     const v = spots.value.trim();
     spots.value = "";
@@ -165,6 +161,7 @@ export async function show(el, opt, ctx) {
     fill(steps, strip(items, steps.firstChild?.scrollLeft ?? 0));
     players.set(state.players);
     stacks.set(state.stack);
+    spots.options[0].textContent = here();
     both.value = `${state.players} ${state.stack}`;
     const pf = (now = pfs[Math.min(state.at, pfs.length - 1)]);
     if (state.line.length) visited(bar.spot());
@@ -189,8 +186,11 @@ export async function show(el, opt, ctx) {
     return pokerTable({ ...d, hero: { seat, cards: [] } }, { num });
   };
 
+  /** Why an answer is rougher than others, in the words of the tutor and the walks; "" for the usual lines. */
+  const loose = (line) => roughness({ k: "hand", s: 0, entry: { line } });
+
   /** What these answers do not cover, said next to them. */
-  const owned = () => [now && !now.over && trained(now) && disorder(now) > ROUGH && h("p.notice.rough", "Training seldom got here, so parts of this chart contradict each other. Read it as a rough guide."), lent && h("p.notice.lent", BORROWED), odd && h("p.notice.odd-size", odd)];
+  const owned = () => [now && !now.over && trained(now) && (disorder(now) > ROUGH ? h("p.notice.rough", "Training seldom got here, so parts of this chart contradict each other. Read it as a rough guide.") : loose(state.line.slice(0, state.at)) && h("p.notice.rougher", loose(state.line.slice(0, state.at)))), lent && h("p.notice.lent", BORROWED), odd && (now.over || trained(now)) && h("p.notice.odd-size", odd)];
 
   function decision(pf, line, follow, done, onQuiz) {
     const names = SEATS[state.players];
@@ -239,7 +239,7 @@ export async function show(el, opt, ctx) {
         h("div.wk-say", h("h3", hand ? `${names[me]} with ${className(k)}` : `${names[me]}, whole range`),
           hand && k === state.k ? h("button.btn.quiet.small", { type: "button", onclick: () => choose(null) }, "Whole range") : h("span.soft.num", total && !hand ? `${total.combos.toFixed(0)} combos, ${pct(total.combos / 1326)} of hands` : "")),
         tiles(pf.acts, hand ? q : total?.mix, { combos: total && !hand ? total.combos : undefined, ev: q && pf.worth ? pf.worth.map((a) => a[k] / 100) : null, chosen: done === undefined ? -1 : pf.acts.findIndex((a) => TOKEN(a) === done), onPick: follow, onPeek: seat === me && ok && ((i) => { peek = i; grid.paint(); }) }),
-        h("p.soft.small", !hand ? "Tap an action to follow it, or a hand to see how it is played."
+        h("p.soft.small", !hand ? (ok || seat !== me ? "Tap an action to follow it, or a hand to see how it is played." : "Tap an action to follow it.")
           : !q ? "Not trained in this line." : w < 0.02 ? "This hand does not normally get here, so its strategy is a guess at best."
             : `${w > 0.995 ? `Every ${className(k)} gets here.` : `${pct(w, w < 0.1 ? 1 : 0)} of ${names[me]}'s ${className(k)} gets here, the rest was played another way.`}${pf.worth ? ` EV in ${evIn()} from here on, estimated by playing the hand out many times.` : ""}`));
     };
@@ -281,7 +281,8 @@ export async function show(el, opt, ctx) {
       grid.paint();
       fill(meaning, x ? `The figure is equity in percent against ${rival.words}: ${names[seat]} has ${pct(x.avg, 1)} on average. The fuller a square, the more of that hand ${names[seat]} still has.` : `The fuller a square, the more of that hand ${names[seat]} still has.`);
     });
-    const box = h("div.board13", grid);
+    const blank = !ok && seat === me; // nothing to draw: an empty chart would look like a range without hands
+    const box = blank ? h("div.load.pf-none", h("h2", "No answer for this line"), h("p", "It is too rare: the solver was not trained here, so there is no strategy to show. You can still go on from here, or pick a more common size."), line.length > 0 && h("button.btn", { type: "button", onclick: () => toLine(line.slice(0, -1)) }, "One step back")) : h("div.board13", grid);
     const tip = hoverCard(box, (k) => {
       const q = seat === me ? pf.grid[k] : null;
       if (reach[k] < 0.0005 && !q) return null;
@@ -300,7 +301,6 @@ export async function show(el, opt, ctx) {
     const view = h("select.view", { "aria-label": "What the chart shows" }, views.map(([v, t]) => h("option", { value: v, selected: v === lens }, t)));
     view.addEventListener("change", () => set({ lens: view.value, focus: null }));
     const notes = [
-      !ok && seat === me ? h("p.notice", "This rare line was not trained, so there is no strategy to show for it. You can still go on from here, or pick a more common size.") : null,
       !pf.known ? h("p.notice", "An earlier step in this line was not trained, so the ranges from here on are rough.") : null];
     lay([
       h("div.wk-say", h("h2", spotName(line, state.players)), h("span.soft.num", pf.toCall > 0 ? (pf.acts?.some((a) => a.t === "c") ? `${amount(pf.toCall)} to call` : "Raise or fold") : "Nothing to call")),
@@ -378,6 +378,7 @@ export async function show(el, opt, ctx) {
     if (k !== undefined && pf.grid[k]) facts.push(`The hand in question is ${className(k)}: ` + pf.acts.map((a, i) => `${bareLabel(a)} ${pct(pf.grid[k][i])}`).join(", ") + ".");
     if (lent) facts.push(BORROWED);
     if (trained(pf) && disorder(pf) > ROUGH) facts.push("Training seldom got here, so parts of this chart contradict each other. It is a rough guide only.");
+    else if (trained(pf) && loose(line)) facts.push(loose(line));
     if (odd) facts.push(odd);
     facts.push("Preflop frequencies come from self-play training; small differences are noise.");
     return { kind: "topic", place: { line, stack: state.stack, players: state.players, ...(k !== undefined && { k }) }, title: k === undefined ? title : `${className(k)}: ${title}`, facts, opener: k === undefined ? "What is the idea behind this range?" : `Why is ${className(k)} played this way here?` };
@@ -395,7 +396,7 @@ export async function show(el, opt, ctx) {
     const top = Math.max(...reach);
     const { raises } = readLine(state.line, state.players);
     const kind = ["limped pot", "raised pot", "3-bet pot", "4-bet pot"][raises] || "5-bet pot";
-    const title = `${live.map((i) => names[i]).join(" and ")} ${deep.length > 1 ? "see a flop" : "are all-in"}`;
+    const title = `${live.map((i) => names[i]).join(", ").replace(/, ([^,]+)$/, " and $1")} ${deep.length > 1 ? "see a flop" : "are all-in"}`;
     const next = h("div.stackv");
     if (live.length > 2) {
       const all = h("div", h("button.btn", { type: "button", onclick: () => ctx.open("multi") }, "All multiway pots"));

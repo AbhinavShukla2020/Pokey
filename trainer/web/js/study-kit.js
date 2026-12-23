@@ -247,6 +247,20 @@ export function readLine(line, n = 6) {
   }
   return { alive: [...alive].sort((a, b) => a - b), last, raises, queue };
 }
+
+/** "BTN vs CO open": who is to act before the flop, and against what. */
+const BET = ["", "open", "3-bet", "4-bet", "5-bet"];
+export function spotName(line, n) {
+  const { last, raises, queue } = readLine(line, n);
+  const names = SEATS[n];
+  const who = names[queue[0]];
+  if (queue[0] === undefined) return "End of the preflop round";
+  // A raise over a limp opens nothing, and the limper's raise is no 3-bet.
+  const up = line.findIndex((t) => /^[ra]/i.test(t));
+  const bet = up > 0 && line.slice(0, up).includes("c") ? ["", "raise", "re-raise", "third raise"] : BET;
+  if (raises) return `${who} vs ${names[last]} ${bet[raises] || "raise"}`;
+  return line.some((t) => t === "c") ? `${who} vs a limp` : n === 2 ? `${who} first in` : who === "BB" ? "BB" : `${who} first in`;
+}
 export const potType = (raises) => ["Limped pot", "Raised pot", "3-bet pot", "4-bet pot"][raises] || "5-bet pot";
 export const seatNames = (n) => SEATS[n];
 
@@ -339,7 +353,7 @@ export function progressPanel(title, note, onStop) {
   const text = h("p.soft.num", note || "Starting the solver");
   const path = svgEl("polyline", { class: "ln" });
   const dot = svgEl("circle", { r: 4, visibility: "hidden" });
-  const goal = svgEl("text", { x: W, y: H - B - 6, "text-anchor": "end" });
+  const goal = svgEl("text", { x: W, y: H - 3, "text-anchor": "end" });
   const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, "aria-hidden": "true" });
   svg.append(svgEl("line", { class: "goal", x1: 0, x2: W, y1: H - B, y2: H - B }), goal, path, dot);
   const el = h("div.solving", h("h2", { role: "status" }, title), h("p.off", big, h("span", "of the pot away from perfect play")), svg, text, onStop && h("button.btn", { type: "button", onclick: onStop }, "Stop"));

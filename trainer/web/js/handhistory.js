@@ -6,13 +6,15 @@ import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { classOf, combo, face, name, parse, pretty, prettyAll } from "./cards.js";
-import { GRADES, SEATS, STREETS, actLabel, actSay, counts, grade, isAggro, markOf, price, toneOf } from "./model.js";
+import { GRADES, OPEN_LIMP, SEATS, STREETS, actLabel, actSay, counts, grade, isAggro, markOf, price, toneOf } from "./model.js";
 import { preflop, sizeDoubt } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { mixBars } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
 import { flopDistance, headsUp, judgeFairly, lineTo, nearest, readHands, shape, sizesOf, spotName, spread, states, uncalled } from "./hhparse.js";
 import { drillFor } from "./learn.js";
+import { fromHistory } from "./hand.js";
+import { openPlayed } from "./tutor-played.js";
 import { MOST as SEATS_MOST, bigNow, bigTables } from "./seats.js";
 
 const PER_DOC = 40;
@@ -20,7 +22,7 @@ const MOST = 400;
 const docs = () => store.all("meta").filter((d) => d.kind === "hands" && Array.isArray(d.hands));
 const keyOf = (x) => x.site + x.id;
 /** Every kept hand, newest first. */
-const kept = () => {
+export const kept = () => {
   const seen = new Set();
   return docs().flatMap((d) => d.hands).filter((x) => !seen.has(keyOf(x)) && seen.add(keyOf(x))).sort((a, b) => (b.when || 0) - (a.when || 0));
 };
@@ -198,7 +200,7 @@ export function show(root, { key, open, close, exit = close }) {
       h("div.hh-main", h("div.hh-bar", back, h("h1.hand-title", cardRow(hand.cards, { small: true }), "in " + names[hand.hero])),
         table, h("div.hh-dock", say, jumps, h("div.hh-steps", prev, range, next))),
       h("div.split-side.hh-side",
-        h("div.hh-total", h("b", { class: hand.net > 0 ? "ok" : hand.net < 0 ? "bad" : "" }, `${signed(hand.net, 1)} bb`), h("p.soft", `${hand.site}, ${stakes(hand)}, ${bb(hand.stacks[hand.hero])} bb deep`)),
+        walk(hand), h("div.hh-total", h("b", { class: hand.net > 0 ? "ok" : hand.net < 0 ? "bad" : "" }, `${signed(hand.net, 1)} bb`), h("p.soft", `${hand.site}, ${stakes(hand)}, ${bb(hand.stacks[hand.hero])} bb deep`)),
         h("section", h("h2", "Before the flop"), pre), h("section", h("h2", "After the flop"), post(hand, st)))));
     move(at);
   }
@@ -210,6 +212,12 @@ export function show(root, { key, open, close, exit = close }) {
 }
 
 /* ---------- comparing with the solver ---------- */
+
+/** The same hand in the tutor, one own decision after the other. Hands the solver cannot follow have no button. */
+function walk(hand) {
+  const r = fromHistory(hand);
+  return r.hand && h("button.btn.main", { type: "button", onclick: () => openPlayed(r.hand) }, "Walk me through this hand");
+}
 
 function askTutor(decision, chosen) {
   const el = h("span.link-slot");
@@ -229,7 +237,7 @@ function preBlock(hand, x, jump) {
     .then((k) => k && fill(drill, h("button.btn.small", { type: "button", title: k.name, onclick: () => go("practice", { drill: k.id }) }, "Practise this")));
   return h("div.stackv.judged", title,
     gradeTop(x.grade.grade, x.grade.loss), h("p", `You ${{ f: "folded", c: "called", x: "checked", r: `raised to ${bb(did.to || 0)}` }[did.t]}. The solver does that ${pct(d.freq[x.chosen])} of the time with this hand.`),
-    d.openLimp && h("p.soft", "Our solver can only raise or fold first in from this seat, so a limp counts as never. It has no value for limping, so the label does not say how much it costs."),
+    d.openLimp && h("p.soft", OPEN_LIMP),
     d.view.seats[d.view.seat].reach[classOf(...hand.cards)] < 0.02 && h("p.soft", "The solver almost never gets here with this hand, so read this as a guess."),
     mixBars(d.acts, d.freq, { chosen: x.chosen, ev: settings().showEv ? d.ev : undefined }),
     x.doubt && h("p.soft", x.doubt),
