@@ -450,7 +450,8 @@ impl Walker<'_> {
             let mut root = State::new(&[depth * BB; MAXP][..n]);
             root.see(bd);
             let all = self.part == Some(Part::Big);
-            let often = if matches!(self.part, Some(Part::Raised | Part::Whole)) { 0.4 } else { 0.25 };
+            // At live tables the big open is the usual one, so there both sizes get equally many deals.
+            let often = if matches!(self.part, Some(Part::Raised | Part::Whole)) { 0.5 } else { 0.25 };
             self.big = (0..n).filter(|&p| all && p > 1 || self.rng.f32() < often).fold(0, |m, p| m | 1 << p);
             self.trap = (0..n)
                 .filter(|_| if self.part == Some(Part::Limped) { self.rng.f32() < trappers() } else { self.part.is_none() && !self.loose && self.rng.below(2) == 0 })
