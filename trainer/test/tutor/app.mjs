@@ -6,6 +6,7 @@ import "../core/dom.mjs";
 import { install, stopWorkers } from "../core/shim.mjs";
 
 install();
+globalThis.pokeyAllSpots ??= true; // see web/js/trust.js
 globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} });
 globalThis.addEventListener ??= () => {};
 Object.assign(document, { addEventListener() {}, documentElement: document.body, querySelector: () => null });

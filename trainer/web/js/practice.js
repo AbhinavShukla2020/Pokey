@@ -12,7 +12,7 @@ import * as store from "./store.js";
 import { setSetting, settings } from "./settings.js";
 import { unit } from "./setup.js";
 import { activity, analyse, flatten } from "./leaks.js";
-import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isWide, leadUp, playOn, profile, rangeSpot, rangeSummary, replay, similar, stock, tuned, validateSpec, withAnswer } from "./drills.js";
+import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isSure, isWide, leadUp, offer, playOn, profile, rangeSpot, rangeSummary, replay, similar, stock, tuned, validateSpec, withAnswer } from "./drills.js";
 import { oneThing, plan as planDay } from "./daily.js";
 import { focus, nextUp } from "./next.js";
 import { questionOf, record } from "./range-questions.js";
@@ -21,6 +21,7 @@ import { coachPanel, sessionPanel } from "./coach.js";
 import { CHOICES, choice, endlessMix, fits } from "./mix.js";
 import { hint } from "./why.js";
 import { pace, playout } from "./playout.js";
+import { SURE, onlySure } from "./trust.js";
 import { preflop } from "./engine.js";
 import { acting, bigNow, looseNow, pickSeats, preOpt, wantedSeats } from "./seats.js";
 
@@ -59,7 +60,8 @@ function seg(opts, value, onPick, label) {
 
 /* ---------- missed spots ---------- */
 
-const cards = () => store.all("cards").filter((c) => c.attempt?.k);
+/** Missed spots. Those from pots the solver is not sure of are kept, but wait until it is or the player asks for all. */
+const cards = () => store.all("cards").filter((c) => c.attempt?.k && (!onlySure() || isSure(c.attempt)));
 /** Missed ideas whose time has come, the most useful first (review-cards.js). `found`: what analyse() said, if it is at hand. */
 const dueCards = (found) => inOrder(cards().filter((c) => (c.due || 0) <= Date.now()), Date.now(), found);
 /** Keep a missed idea for later, or move a known one along. */
@@ -182,11 +184,13 @@ function dailyFeed(todo) {
     if (it.t === "ask") return ask1(opt).then((q) => Object.assign(q, { item: it }));
     if (it.t === "card") {
       const c = store.get("cards", it.card);
-      const d = c && (await similar(c.attempt, opt).catch(() => null));
+      const d = c && (!onlySure() || isSure(c.attempt)) && (await similar(c.attempt, opt).catch(() => null));
       if (opt.signal.aborted) return null;
       if (d) return Object.assign(d, { card: it.card, again: true, item: it });
     }
-    const d = drill(it.id) || pickOf(DRILLS.filter((x) => !x.street));
+    // A plan made earlier today may still name a drill that is no longer dealt.
+    const own = drill(it.id);
+    const d = own && (!onlySure() || SURE.has(own.id)) ? own : pickOf(DRILLS.filter((x) => !x.street === !(own?.street && canPost())));
     return Object.assign(await d.make({ ...opt, ...tuned(pr, d), wide: false }), { item: it });
   };
   const ready = (it) => it.t === "ask" || (it.t === "card" ? !store.get("cards", it.card)?.attempt.s : !drill(it.id)?.street || drill(it.id).quick);
@@ -222,6 +226,7 @@ function dailyFeed(todo) {
     return d ? stock(d, { signal, wide: false }, 1) : false;
   });
 }
+const canPost = () => DRILLS.some((x) => x.street);
 const pickOf = (l) => l[Math.floor(Math.random() * l.length)];
 /** A question about whole ranges. Not every spot has a good one, so a few are looked at. */
 async function ask1(opt = {}, type) {
@@ -538,6 +543,16 @@ function seatsRow(after) {
   });
   return el;
 }
+/** Only what the solver is sure of (trust.js), or everything it has an answer for. */
+function sureRow(el) {
+  const say = (all) => (all ? "Everything is dealt, also pots with three or more players and 3-bet pots, where our answers are rougher." : "Common spots before the flop, then pots with two players. The rest comes back when its answers are good enough.");
+  return h("div.pr-seatrow", h("span", h("b", "Spots"), h("small", say(!onlySure()))), seg([[false, "Most reliable"], [true, "All"]], !onlySure(), (v) => {
+    setSetting("allSpots", v);
+    offer();
+    picker(el);
+    el.querySelector('[role=group][aria-label="Which spots are dealt"] [aria-pressed=true]')?.focus({ preventScroll: true });
+  }, "Which spots are dealt"));
+}
 /** With or without bet sizes on the buttons. */
 const sizesSeg = (after) => seg([[true, "Action only"], [false, "Exact sizes"]], !!settings().simple, (v) => (setSetting("simple", v), after?.()), "Answer with");
 
@@ -546,7 +561,7 @@ const sizesSeg = (after) => seg([[true, "Action only"], [false, "Exact sizes"]],
 /** Today's plan, made once a day: {kind, day, size, todo, done, right, why, work?, past}. */
 function today() {
   const was = store.get("meta", "daily");
-  if (was?.day === day() && Array.isArray(was.todo)) return was;
+  if (was?.day === day() && Array.isArray(was.todo)) return onlySure() && was.why ? { ...was, why: was.why.filter((w) => SURE.has(w.id)) } : was;
   const sessions = store.all("sessions");
   const found = analyse(sessions);
   const due = dueCards(found).filter((c) => !isWide(c.attempt));
@@ -1213,7 +1228,7 @@ function picker(el) {
   const kept = cards().length;
   const plan = today();
   const focused = focus();
-  const weak = found.leaks.filter((l) => l.drill && l.drill !== "full-hand" && drill(l.drill)?.available !== false && drill(l.drill)).sort((a, b) => (b.drill === focused?.drill) - (a.drill === focused?.drill)).slice(0, 3);
+  const weak = found.leaks.filter((l) => l.drill && (!onlySure() || SURE.has(l.drill)) && l.drill !== "full-hand" && drill(l.drill)?.available !== false && drill(l.drill)).sort((a, b) => (b.drill === focused?.drill) - (a.drill === focused?.drill)).slice(0, 3);
 
   const line = (title, words, end, onclick, extra) => h("li.pr-line", h("button", { type: "button", onclick }, h("span", h("b", title), h("small", words)), end || icon("next")), extra);
   const row = (d, extra) => {
@@ -1290,7 +1305,7 @@ function picker(el) {
       h("div.pr-endless", h("button.pr-big", { type: "button", onclick: () => begin({ mode: "endless", title: "Endless" }) }, h("span.pr-art", { "aria-hidden": "true" }, tableTop(), h("span.cards.mine", card(51), card(46))), h("b", "Endless"), endlessWords), streetsSeg(sayEndless)),
       h("button.pr-again", { type: "button", onclick: () => (kept ? begin({ mode: "review", title: "Review" }) : toast("Nothing to review yet. Missed spots collect here.")) }, icon("review"),
         h("b", "Review mistakes"), h("span", !kept ? "Nothing yet. Spots you miss come back here." : due ? `${plural(due, "missed idea")} due again.` : "None due today. You can still look at the last ones."))),
-    seatsRow(), toggle, panel);
+    sureRow(el), !onlySure() && seatsRow(), toggle, panel);
   bigReady().then((ok) => ok && more.open && panel.isConnected && drawMore());
   warm(plan.todo);
 }
@@ -1431,6 +1446,7 @@ async function review(el, a, exit) {
  * opts: {mode: "daily"} for today's session | {mode: "ranges"} | {drill: id} | {spec, by} | {spot: a stored answer without its choice, to be played and then followed by others like it} | {mode: "endless" | "review" | "hand"} | {attempt} | {} for the list.
  */
 export async function show(el, opts = {}) {
+  offer(); // the choice may have come from another device
   pg = pages("practice", (id) => {
     if (id) return;
     current?.stop();
