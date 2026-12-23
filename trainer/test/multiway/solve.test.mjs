@@ -148,7 +148,7 @@ test("a settled turn is gone on with, up to three times the work; the better fig
   assert.ok(at.at(-2) >= S.FURTHER || at.at(-1) >= S.FURTHER);
   const w = pot.node(k);
   assert.ok(w.data !== v.data && w.data.times >= S.FURTHER && w.gain < 0.7 * v.gain, `${v.iters} to ${w.iters} rounds, ${v.gain} to ${w.gain}`); // the first answer runs over by part of a slice
-  assert.deepEqual(helds, [v.gain, w.gain], "on the way the first figure stays");
+  assert.deepEqual(helds, [v.gain, v.gain], "the first figure stays");
   assert.equal(S.canGoOn(pot, k), false);
   assert.equal(await S.goOn(pot, k), false, "not a second time");
   // A grade stays, an open question takes the better solution.
