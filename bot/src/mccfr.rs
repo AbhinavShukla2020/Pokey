@@ -2,8 +2,8 @@
 //! game from the blinds to the river, for tables of two to eight at several stack depths, with rake.
 
 use crate::abstraction::*;
-use crate::blueprint::{Block, Blueprint};
-use crate::buckets::{limper, Buckets, K, K_PRE, LIMPS_BELOW, LIMP_FOLDS};
+use crate::blueprint::{Apart, Block, Blueprint};
+use crate::buckets::{limper, Buckets, K, K_PRE, LIMPS_BELOW, LIMP_FOLDS, NO_PAIR};
 use crate::cards::*;
 use crate::eval::{bit, eval};
 use crate::game::*;
@@ -58,7 +58,20 @@ pub struct Config {
     /// The run writes its state there now and then, and once more when a file of the same name
     /// ending in `.stop` appears: then it ends.
     pub state: Option<PathBuf>,
+    /// On the flop of [`Part::Reraised`] keep every hand before the flop apart beside its bucket, which
+    /// takes about 1.4 GB more. A file to start from that lacks this gives every hand what its
+    /// bucket does; one that has it is always gone on with like that.
+    pub apart: bool,
 }
+
+/// The entries with a row for every hand and bucket: see [`Config::apart`].
+fn by_hand(k: u64) -> bool {
+    let top = 63 - k.leading_zeros();
+    k >> (top - 2) & 3 == 1 && Part::Reraised.has(k)
+}
+
+/// Marks a saved state with such entries.
+const BY_HAND: &[u8] = b"BYHAND01";
 
 pub(crate) struct Store {
     keys: Vec<AtomicU64>,
@@ -122,7 +135,7 @@ impl Store {
     }
 
     /// Everything learned so far, to go on from later: see [`Config::resume`].
-    fn dump(&self, path: &Path, head: [f64; 4]) -> std::io::Result<()> {
+    fn dump(&self, path: &Path, head: [f64; 4], apart: bool) -> std::io::Result<()> {
         use std::io::Write;
         let n = self.next.load(Relaxed);
         let tmp = path.with_extension("state.part");
@@ -132,11 +145,14 @@ impl Store {
         for v in [&self.off[..], &self.regret[..n], &self.avg[..n]] {
             v.iter().try_for_each(|x| f.write_all(&x.load(Relaxed).to_le_bytes()))?;
         }
+        if apart {
+            f.write_all(BY_HAND)?;
+        }
         f.into_inner()?.sync_all()?;
         std::fs::rename(tmp, path)
     }
 
-    fn restore(&self, path: &Path) -> std::io::Result<[f64; 4]> {
+    fn restore(&self, path: &Path, apart: bool) -> std::io::Result<[f64; 4]> {
         use std::io::Read;
         let mut f = std::io::BufReader::with_capacity(1 << 20, std::fs::File::open(path)?);
         let mut b = [0; 8];
@@ -157,6 +173,11 @@ impl Store {
                 f.read_exact(&mut b)?;
                 x.store(u32::from_le_bytes(b), Relaxed);
             }
+        }
+        let mut end = vec![];
+        f.read_to_end(&mut end)?;
+        if (end == BY_HAND) != apart {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "the saved state and this run differ in whether hands are kept apart on the flop: start from its strategy file instead"));
         }
         self.next.store(n, Relaxed);
         Ok([head[0], head[1], head[2], head[3]])
@@ -179,6 +200,8 @@ struct Deal {
 }
 
 struct Walker<'a> {
+    /// Rows of the entries that keep hands apart on the flop, and how many there are.
+    apart: Option<&'a (Vec<u16>, usize)>,
     st: &'a Store,
     rake: Rake,
     rng: Rng,
@@ -345,10 +368,14 @@ impl Walker<'_> {
             }
         }
         let ghost = ghost.filter(|_| !trap);
-        let at = st.block(key(s, &m) | if trap { TRAP } else { 0 }, nb * m.n);
+        let k = key(s, &m);
+        let apart = self.apart.filter(|_| street == 1 && by_hand(k));
+        let nb = apart.map_or(nb, |x| x.1);
+        let at = st.block(k | if trap { TRAP } else { 0 }, nb * m.n);
+        let row = |b: &[u8; 4]| apart.map_or(b[street] as usize, |x| x.0[b[0] as usize * K + b[1] as usize] as usize);
         let learn = if let Some(x) = raised { x.has(key(s, &m)) } else if self.part == Some(Part::Limped) { trap || Self::limped(s) } else { !self.loose || Self::crowded(s) };
-        let play = |bucket: u8| {
-            let at = at + bucket as usize * m.n;
+        let play = |row: usize| {
+            let at = at + row * m.n;
             let mut sigma = [0.0; MAX_ACTS];
             matching(&st.regret[at..at + m.n], &mut sigma);
             if let Some(g) = ghost {
@@ -363,7 +390,7 @@ impl Walker<'_> {
             (at, sigma)
         };
         if who == p {
-            let mine: [(usize, [f32; MAX_ACTS]); HANDS] = std::array::from_fn(|h| play(self.deal.mine[h].0[street]));
+            let mine: [(usize, [f32; MAX_ACTS]); HANDS] = std::array::from_fn(|h| play(row(&self.deal.mine[h].0)));
             let mut ev = [0.0; HANDS];
             let mut v = [[0.0; HANDS]; MAX_ACTS];
             let mut skip = [[false; HANDS]; MAX_ACTS];
@@ -404,7 +431,7 @@ impl Walker<'_> {
             }
             ev
         } else {
-            let (at, mut sigma) = play(self.deal.bucket[who][street]);
+            let (at, mut sigma) = play(row(&self.deal.bucket[who]));
             // Our strategy never limps in, so its limpers are there to stand for other people. Those
             // call raises far more often than is good for them. Only the trappers play well.
             if self.part == Some(Part::Limped) && self.trap >> who & 1 == 0 && s.street == 0 && s.raises == 1 && s.pf_role[who] == PF_LIMP {
@@ -582,6 +609,11 @@ impl Part {
 /// even another rounding.
 fn keep(mut new: Blueprint, old: Option<&(Part, Blueprint)>) -> Blueprint {
     if let Some((part, old)) = old {
+        if let Some(x) = &mut new.apart {
+            x.blocks.retain(|&k, _| part.has(k));
+            let old = old.apart.iter().flat_map(|x| &x.blocks);
+            x.blocks.extend(old.filter(|(&k, _)| !part.has(k)).map(|(&k, b)| (k, Block { na: b.na, p: b.p.clone() })));
+        }
         new.blocks.retain(|&k, _| part.has(k));
         new.blocks.extend(old.blocks.iter().filter(|(&k, _)| !part.has(k)).map(|(&k, b)| (k, Block { na: b.na, p: b.p.clone() })));
     }
@@ -596,15 +628,30 @@ const CARRIED_LATER: (f32, f32) = (1.0, 0.1);
 
 /// Put a finished strategy into an empty store. Entries of the part to train count like a hundred visits to
 /// each hand and are soon outweighed. The others are not trained and come out as they went in.
-fn load(st: &Store, bp: &Blueprint, part: Part) {
+///
+/// With hands kept apart on the flop, each starts from its own row there if the file has one, or from
+/// that of its bucket.
+fn load(st: &Store, bp: &Blueprint, part: Part, apart: Option<&(Vec<u16>, usize)>) {
     for (&k, b) in &bp.blocks {
-        let at = st.block(k, b.p.len());
+        let na = b.na as usize;
+        let split = apart.filter(|_| by_hand(k)).map(|(at, n)| {
+            let own = bp.apart.as_ref().and_then(|x| x.blocks.get(&k));
+            let mut p = vec![0; n * na];
+            for (i, &r) in at.iter().enumerate().filter(|x| *x.1 != NO_PAIR) {
+                let r = r as usize * na;
+                let mine = own.map(|x| &x.p[r..][..na]).filter(|x| x.iter().any(|&x| x > 0));
+                p[r..][..na].copy_from_slice(mine.unwrap_or(&b.p[i % K * na..][..na]));
+            }
+            p
+        });
+        let p = split.as_ref().unwrap_or(&b.p);
+        let at = st.block(k, p.len());
         let (regret, avg) = match part {
             _ if !part.has(k) => (1e6, 1e8),
             _ if Part::Flops.has(k) => CARRIED_LATER,
             _ => CARRIED,
         };
-        for (i, &x) in b.p.iter().enumerate() {
+        for (i, &x) in p.iter().enumerate() {
             st.regret[at + i].store((x as f32 * regret).to_bits(), Relaxed);
             st.avg[at + i].store((x as f32 * avg).to_bits(), Relaxed);
         }
@@ -620,14 +667,20 @@ fn fade(st: &Store, e: usize, finished: bool) {
     st.scale(d.powf(1.5), d * d);
 }
 
-fn export(st: &Store) -> Blueprint {
+fn export(st: &Store, apart: Option<&(Vec<u16>, usize)>) -> Blueprint {
+    // The bucket of every row where hands are kept apart.
+    let bucket: Vec<usize> = apart.map_or(vec![], |(at, n)| {
+        let mut o = vec![0; *n];
+        at.iter().enumerate().filter(|x| *x.1 != NO_PAIR).for_each(|(i, &r)| o[r as usize] = i % K);
+        o
+    });
     let mut used: Vec<(usize, u64)> = (0..SLOTS)
         .filter(|&i| st.keys[i].load(Relaxed) != 0)
         .map(|i| (st.off[i].load(Relaxed) as usize - 1, st.keys[i].load(Relaxed)))
         .collect();
     used.sort_unstable();
     let end = st.next.load(Relaxed);
-    let blocks = (0..used.len())
+    let done: Vec<(u64, Block, Option<Block>)> = (0..used.len())
         .into_par_iter()
         .filter_map(|i| {
             let (o, k) = used[i];
@@ -638,26 +691,43 @@ fn export(st: &Store) -> Blueprint {
             // The menu bits sit in the key, right below the two street bits.
             let top = 63 - k.leading_zeros();
             let nb = if (k >> (top - 2)) & 3 == 0 { K_PRE } else { K };
-            let na = size / nb;
-            let mut p = vec![0u8; size];
-            let mut any = false;
-            for b in 0..nb {
-                let w: Vec<f32> = (0..na).map(|a| get(&st.avg[o + b * na + a])).collect();
-                let sum: f32 = w.iter().sum();
-                if sum < 1.0 {
-                    continue; // too few visits to mean anything
+            let rows = |avg: Vec<f32>, na: usize| {
+                let mut p = vec![0u8; avg.len()];
+                let mut any = false;
+                for (w, p) in avg.chunks(na).zip(p.chunks_mut(na)) {
+                    let sum: f32 = w.iter().sum();
+                    if sum < 1.0 {
+                        continue; // too few visits to mean anything
+                    }
+                    any = true;
+                    // Drop sub-1.5% noise left over from early iterations.
+                    for (p, w) in p.iter_mut().zip(w) {
+                        let f = w / sum;
+                        *p = if f < 0.015 { 0 } else { (f * 255.0).round() as u8 };
+                    }
                 }
-                any = true;
-                // Drop sub-1.5% noise left over from early iterations.
-                (0..na).for_each(|a| {
-                    let f = w[a] / sum;
-                    p[b * na + a] = if f < 0.015 { 0 } else { (f * 255.0).round() as u8 };
-                });
+                any.then_some(Block { na: na as u8, p })
+            };
+            let avg: Vec<f32> = st.avg[o..o + size].iter().map(get).collect();
+            if apart.is_none() || !by_hand(k) {
+                return Some((k, rows(avg, size / nb)?, None));
             }
-            any.then_some((k, Block { na: na as u8, p }))
+            let na = size / bucket.len();
+            let mut sum = vec![0.0; K * na];
+            for (w, &b) in avg.chunks(na).zip(&bucket) {
+                (0..na).for_each(|a| sum[b * na + a] += w[a]);
+            }
+            Some((k, rows(sum, na)?, rows(avg, na)))
         })
         .collect();
-    Blueprint { blocks, rules: RULES }
+    let mut bp = Blueprint { apart: apart.map(|x| Apart { at: x.0.clone(), ..Default::default() }), ..Default::default() };
+    for (k, b, own) in done {
+        bp.blocks.insert(k, b);
+        if let (Some(x), Some(b)) = (&mut bp.apart, own) {
+            x.blocks.insert(k, b);
+        }
+    }
+    bp
 }
 
 /// Raise-first-in frequency by seat, first to act up to the small blind, at 100bb: a quick sanity
@@ -675,13 +745,22 @@ pub fn rfi(bp: &Blueprint, players: usize) -> Vec<f32> {
 pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
     let st = Store::new(400_000_000);
     let limps = limping();
+    let old = cfg.part.as_ref().and_then(|x| x.1.apart.as_ref());
+    let apart = (cfg.apart || old.is_some()).then(|| bk.flop_pairs());
+    if old.is_some_and(|x| Some(&x.at) != apart.as_ref().map(|x| &x.0)) {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "the strategy to start from was made with other card buckets"));
+    }
+    let apart = apart.as_ref();
+    if let Some(x) = apart {
+        println!("in 3-bet pots between two every hand is kept apart on the flop: {} rows an entry", x.1);
+    }
     let resumed = cfg.state.as_ref().is_some_and(|f| f.exists());
     if let Some((part, bp)) = &cfg.part {
         if bp.rules != RULES {
             return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "the strategy to start from follows older rules"));
         }
         if !resumed {
-            load(&st, bp, *part);
+            load(&st, bp, *part, apart);
         }
         println!("training {part:?}; carried over (regret, average) {CARRIED:?}, after the flop {CARRIED_LATER:?}; random actions count {}; a hand teaches as much as it is likely to get there, at least {RARE}", ODD);
     }
@@ -695,7 +774,7 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
     let mut e = 0;
     let mut spent = 0.0;
     if let Some(f) = cfg.state.as_ref().filter(|_| resumed) {
-        let head = st.restore(f)?;
+        let head = st.restore(f, apart.is_some())?;
         (e, deals, per, spent) = (head[0] as usize, head[1] as usize, head[2] as usize, head[3] as f32);
         println!("going on after epoch {e}, {:.1}M deals", deals as f32 / 1e6);
     }
@@ -704,6 +783,7 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
         let te = Instant::now();
         (0..cfg.threads * 8).into_par_iter().for_each(|j| {
             let mut w = Walker {
+                apart,
                 st: &st,
                 rake: cfg.rake,
                 rng: Rng::new(cfg.seed ^ ((e as u64) << 20) ^ j as u64),
@@ -726,7 +806,7 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
         // which does not count: the run goes on for as long as it was meant to.
         spent += if e > 10 { dt.min(3.0 * spent / (e - 1) as f32) } else { dt };
         if e % 10 == 0 || e == 1 {
-            let bp = keep(export(&st), cfg.part.as_ref());
+            let bp = keep(export(&st, apart), cfg.part.as_ref());
             let r: Vec<String> = rfi(&bp, 8).iter().map(|x| format!("{:.1}", x * 100.0)).collect();
             println!(
                 "{:>5.1}m epoch {e} deals {:.1}M ({:.0}k/s) blocks {} floats {}M  RFI% UTG/UTG1/LJ/HJ/CO/BTN/SB {}",
@@ -749,7 +829,7 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
         if let Some(f) = &cfg.state {
             let stop = f.with_extension("stop").exists();
             if stop || e % 10 == 0 {
-                st.dump(f, [e as f64, deals as f64, per as f64, spent as f64])?;
+                st.dump(f, [e as f64, deals as f64, per as f64, spent as f64], apart.is_some())?;
             }
             if stop {
                 println!("stopped after epoch {e}, to go on later");
@@ -757,7 +837,7 @@ pub fn train(bk: &Buckets, cfg: &Config, out: &Path) -> std::io::Result<()> {
             }
         }
     }
-    keep(export(&st), cfg.part.as_ref()).save(out)
+    keep(export(&st, apart), cfg.part.as_ref()).save(out)
 }
 
 #[cfg(test)]
@@ -806,11 +886,56 @@ mod tests {
                 let yes = two && s.pf_raises >= 2;
                 assert_eq!(Part::Reraised.has(key(&s, &m)), yes, "{s:?}");
                 assert_eq!(Part::Flops.has(key(&s, &m)), two && s.pf_raises >= 1, "{s:?}");
+                assert_eq!(by_hand(key(&s, &m)), yes && s.street == 1, "{s:?}");
                 found += yes as usize;
                 s.apply(m.act[r.below(m.n)]);
             }
         }
         assert!(found > 10_000, "{found}");
+    }
+
+    /// Hands kept apart on the flop start as their bucket plays in a file without them, keep what they
+    /// have in one with them, and a saved state knows which kind it is.
+    #[test]
+    fn hands_apart() {
+        let mut s = State::new(&[10000; 3]);
+        [Action::RaiseTo(250), Action::RaiseTo(1000), Action::Fold, Action::Call].into_iter().for_each(|a| s.apply(a));
+        let m = menu(&s);
+        let k = key(&s, &m);
+        let row = |a: usize| (0..m.n).map(|i| if i == a { 255 } else { 0 }).collect::<Vec<u8>>();
+        let mut bp = Blueprint::default();
+        bp.blocks.insert(k, Block { na: m.n as u8, p: (0..K).flat_map(|b| row(b % 2)).collect() });
+        let mut pairs = (vec![NO_PAIR; K_PRE * K], 3);
+        for (r, (class, bucket)) in [(4, 10), (5, 10), (5, 11)].into_iter().enumerate() {
+            pairs.0[class * K + bucket] = r as u16;
+        }
+        let st = Store::new(1 << 16);
+        load(&st, &bp, Part::Reraised, Some(&pairs));
+        let play = |bp: &Blueprint, class, bucket| bp.strategy_of(&s, &m, class, bucket).unwrap();
+        let bp = export(&st, Some(&pairs));
+        assert_eq!((play(&bp, 4, 10)[0], play(&bp, 5, 10)[0], play(&bp, 5, 11)[1]), (1.0, 1.0, 1.0));
+        // One hand learns to do the other thing: only that hand, and the bucket halfway.
+        let at = st.block(k, 3 * m.n);
+        st.avg[at].store(0f32.to_bits(), Relaxed);
+        st.avg[at + 1].store(25.5f32.to_bits(), Relaxed);
+        let bp = keep(export(&st, Some(&pairs)), Some(&(Part::Reraised, bp)));
+        let check = |bp: &Blueprint| {
+            assert_eq!((play(bp, 4, 10)[1], play(bp, 5, 10)[0], play(bp, 5, 11)[1]), (1.0, 1.0, 1.0));
+            assert!((bp.strategy(&s, &m, 10).unwrap()[0] - 0.5).abs() < 0.01);
+        };
+        check(&bp);
+        let st = Store::new(1 << 16);
+        load(&st, &bp, Part::Reraised, Some(&pairs));
+        let at = st.block(k, 3 * m.n);
+        assert_eq!((get(&st.avg[at + 1]), get(&st.avg[at + m.n])), (25.5, 25.5));
+        let f = std::env::temp_dir().join(format!("pokey-apart-{}.state", std::process::id()));
+        st.dump(&f, [1.0, 2.0, 3.0, 4.0], true).unwrap();
+        let other = Store::new(1 << 16);
+        assert!(other.restore(&f, false).is_err());
+        assert_eq!(Store::new(1 << 16).restore(&f, true).unwrap(), [1.0, 2.0, 3.0, 4.0]);
+        st.dump(&f, [1.0, 2.0, 3.0, 4.0], false).unwrap();
+        assert!(Store::new(1 << 16).restore(&f, false).is_ok() && Store::new(1 << 16).restore(&f, true).is_err());
+        std::fs::remove_file(f).unwrap();
     }
 
     /// On the river, against one opponent: what the first decision learns.
@@ -822,7 +947,7 @@ mod tests {
         }
         let st = Store::new(1 << 20);
         let mut w = Walker {
-            st: &st, rake: Rake::NONE, rng: Rng::new(3), deal: Deal::default(), prune: false, big: 0, trap: 0,
+            apart: None, st: &st, rake: Rake::NONE, rng: Rng::new(3), deal: Deal::default(), prune: false, big: 0, trap: 0,
             limps: &[0.0; 169], loose: false, steer: false, part: None, weight: 1.0, own: [own; HANDS],
         };
         (0..HANDS).for_each(|h| w.deal.mine[h] = ([h as u8; 4], 10 * h as u32));
@@ -852,8 +977,8 @@ mod tests {
         let at = a.block(77, 6);
         a.regret[at + 2].store(1.5f32.to_bits(), Relaxed);
         a.avg[at + 5].store(2.5f32.to_bits(), Relaxed);
-        a.dump(&f, [3.0, 4.0, 5.0, 6.0]).unwrap();
-        assert_eq!(b.restore(&f).unwrap(), [3.0, 4.0, 5.0, 6.0]);
+        a.dump(&f, [3.0, 4.0, 5.0, 6.0], false).unwrap();
+        assert_eq!(b.restore(&f, false).unwrap(), [3.0, 4.0, 5.0, 6.0]);
         std::fs::remove_file(&f).unwrap();
         assert_eq!(b.block(77, 6), at);
         assert_eq!((get(&b.regret[at + 2]), get(&b.avg[at + 5])), (1.5, 2.5));

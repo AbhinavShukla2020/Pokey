@@ -20,6 +20,8 @@ pub const K: usize = 200;
 /// Preflop buckets are the 169 lossless classes.
 pub const K_PRE: usize = 169;
 const DEAD: u8 = 255;
+/// A hand and a flop bucket that never meet: see [`Buckets::flop_pairs`].
+pub const NO_PAIR: u16 = u16::MAX;
 
 #[derive(Default)]
 pub struct MulHash(u64);
@@ -454,6 +456,23 @@ impl Buckets {
         let s = board.len() - 3;
         let (key, map) = canon(board);
         Row { tab: &self.tab[s][self.ids[s][&key] as usize * NC..][..NC], map }
+    }
+
+    /// Every hand before the flop beside every flop bucket it can come to lie in: a number for each such
+    /// pair, by `class * K + bucket`, or [`NO_PAIR`], and how many there are.
+    pub fn flop_pairs(&self) -> (Vec<u16>, usize) {
+        let mut at = vec![NO_PAIR; K_PRE * K];
+        for row in self.tab[0].chunks(NC) {
+            for (c, &b) in row.iter().enumerate().filter(|x| *x.1 != DEAD) {
+                at[CLASS[c] as usize * K + b as usize] = 0;
+            }
+        }
+        let mut n = 0;
+        for x in at.iter_mut().filter(|x| **x == 0) {
+            *x = n;
+            n += 1;
+        }
+        (at, n as usize)
     }
 
     /// Bucket on the street implied by the board length (0 cards = preflop class).
