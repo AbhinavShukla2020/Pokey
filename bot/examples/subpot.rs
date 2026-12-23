@@ -8,7 +8,8 @@
 //! worth here can be set beside its exact value and beside the file's own play, both from `deep`.
 //! Variants change one thing: exact cards (exact), the hand before the flop beside the bucket (class),
 //! more about the flop (board), a smaller small bet (small),
-//! a raiser who holds random hands as often as in the full training (shake).
+//! a raiser who holds random hands as often as in the full training (shake), a 3-bet to 10 (to10),
+//! other random numbers (seed2 and so on).
 //!
 //! With a question mark at the end of a line that stops before the flop, the rest of the hand is
 //! trained from there, that player's answer included, and set beside the file's.
@@ -103,6 +104,9 @@ impl Pot<'_> {
 
     fn menu(&self, s: &State) -> Menu {
         let mut m = menu(s);
+        if self.variant.contains("to10") && s.street == 0 && s.raises == 1 {
+            if let Some(i) = (0..m.n).find(|&i| m.abs[i] == Abs::Small) { m.act[i] = Action::RaiseTo(10 * BB); }
+        }
         if self.variant.contains("small") && s.raises == 0 {
             // A quarter of the pot beside the usual bets.
             let to = (s.pot() / 4).max(BB);
@@ -243,7 +247,7 @@ fn main() {
     let held_odd = [held[0].clone(), sum(&odd[foe], 0.0)];
     if whole { return replay(&bp, &bk, s, me, foe, held, held_odd, &reach[me], paid, deals, &variants); }
     let out: Vec<String> = variants.par_iter().map(|v| {
-        let mut p = Pot { bk: &bk, root: s, foe, me, held: held.clone(), variant: v.clone(), at: HashMap::new(), regret: vec![], avg: vec![], r: Rng::new(7), asked: [0; 2], lost: [0; 2] };
+        let mut p = Pot { bk: &bk, root: s, foe, me, held: held.clone(), variant: v.clone(), at: HashMap::new(), regret: vec![], avg: vec![], r: Rng::new(7 + v.split_once("seed").map_or(0, |x| x.1.parse().unwrap())), asked: [0; 2], lost: [0; 2] };
         let t = std::time::Instant::now();
         let mut o = String::new();
         for part in [0.1, 1.0] {
@@ -276,7 +280,7 @@ fn replay(bp: &Blueprint, bk: &Buckets, root: State, me: usize, foe: usize, held
     classes.sort_by(|a, b| b.0.total_cmp(&a.0));
     let total: f32 = classes.iter().map(|c| c.0).sum();
     let out: Vec<String> = variants.par_iter().map(|v| {
-        let mut p = Pot { bk, root, foe, me, held: held.clone(), variant: v.clone(), at: HashMap::new(), regret: vec![], avg: vec![], r: Rng::new(7), asked: [0; 2], lost: [0; 2] };
+        let mut p = Pot { bk, root, foe, me, held: held.clone(), variant: v.clone(), at: HashMap::new(), regret: vec![], avg: vec![], r: Rng::new(7 + v.split_once("seed").map_or(0, |x| x.1.parse().unwrap())), asked: [0; 2], lost: [0; 2] };
         let t = std::time::Instant::now();
         if v.contains("shake") { p.held = odd.clone(); }
         p.train(deals);
@@ -290,7 +294,9 @@ fn replay(bp: &Blueprint, bk: &Buckets, root: State, me: usize, foe: usize, held
             let sum: f32 = p.avg[at..at + m.n].iter().sum();
             let here: Vec<f32> = p.avg[at..at + m.n].iter().map(|x| x / sum.max(1e-9)).collect();
             let main = ["AA", "KK", "QQ", "JJ", "TT", "99", "AKs", "AKo", "AQs", "AQo"].contains(&class_name(c as usize).as_str());
-            let k = if main { 100_000 } else { 20_000 };
+            let every: Option<usize> = std::env::var("EVERY").ok().map(|x| x.parse().unwrap());
+            let k = every.unwrap_or(if main { 100_000 } else { 20_000 });
+            let mut full = format!("hand {} {w:.2} {}", class_name(c as usize), file[..m.n].iter().chain(&here).map(|x| format!("{x:.3}")).collect::<Vec<_>>().join(" "));
             let mut line = format!("  {:<4}{w:>5.1}", class_name(c as usize));
             for x in [&file[..m.n], &here[..]] { line += "  |"; for a in 0..m.n { line += &format!(" {:>3.0}", 100.0 * x[a]); } }
             for a in 0..m.n { all[0][a] += w * file[a]; all[1][a] += w * here[a]; }
@@ -299,11 +305,12 @@ fn replay(bp: &Blueprint, bk: &Buckets, root: State, me: usize, foe: usize, held
                 let best = v.iter().map(|x| x.0).fold(f64::MIN, f64::max);
                 let l = best - v.iter().zip(&file).map(|(v, f)| v.0 * *f as f64).sum::<f64>();
                 lost[j] += l * w as f64;
+                for x in &v { full += &format!(" {:.4} {:.4}", x.0, x.1); }
                 line += "  |";
                 for x in &v { line += &format!(" {:>6.2}", x.0); }
                 line += &format!(" ±{:.2} loses {l:.2}", 2.0 * v.iter().map(|x| x.1).fold(0.0, f64::max));
             }
-            if main || w * (1.0 - file[0].min(here[0])) > total * 0.01 { o += &line; o += "\n"; }
+            if every.is_some() { o += &full; o += "\n"; } else if main || w * (1.0 - file[0].min(here[0])) > total * 0.01 { o += &line; o += "\n"; }
         }
         // For `deep`: what each hand answers here, and who calls a shove.
         if let (Ok(to), true) = (std::env::var("ANSWERS"), v == "base") {
