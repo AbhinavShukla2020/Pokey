@@ -278,6 +278,29 @@ test("a raise far from the charts' size grades the choice to raise; after a huge
   assert.match(aces.why, /much bigger/);
 });
 
+test("a hand that only one of the two opening charts plays is not graded by either", async () => {
+  const pf = async (line, opt) => call({ op: "preflop", line, ...opt });
+  const k = classOf(...parse("9h9d"));
+  // The charts of the day may agree everywhere, so one is bent for a single hand.
+  const bent = async (line, opt) => {
+    const x = structuredClone(await pf(line, opt));
+    if (opt.big && !line.length) x.grid[k] = x.acts.map((a) => (a.t === "f" ? 1 : 0));
+    else if (!line.length) x.grid[k] = x.acts.map((a) => (a.t === "r" && !a.allin ? 1 : 0));
+    return x;
+  };
+  const open = async (cards) => {
+    const holes = Array.from({ length: 6 }, () => [null, null]);
+    holes[2] = parse(cards);
+    const h = deal(Array(6).fill(10000), { deck: stacked(holes, []) });
+    const g = table(h, 2);
+    const x = bot.note(g, "r5");
+    act(h, { to: 500 });
+    return bot.gradePreflop(g, x, bent);
+  };
+  assert.equal((await open("9h9d")).grade, "unsure");
+  assert.equal((await open("AhAd")).grade, "best");
+});
+
 test("a hand saved as JSON carries on exactly where it was", () => {
   const r = seeded(9);
   for (let k = 0; k < 300; k++) {

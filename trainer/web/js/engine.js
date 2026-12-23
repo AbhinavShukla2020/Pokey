@@ -79,7 +79,7 @@ export async function preflopFor(line, opt, to, ask = preflop) {
   if (!to || pf.raises || pf.over || !pf.known) return pf;
   const big = await ask(line, { ...opt, big: true });
   const off = (x) => Math.min(...(x.acts || []).filter((a) => a.t === "r" && !a.allin).map((a) => Math.abs(Math.log(a.to / to))), Infinity);
-  return big.known && big.grid && off(big) < off(pf) ? big : pf;
+  return big.known && big.grid && off(big) < off(pf) ? Object.assign(big, { other: pf }) : pf; // `other`: the usual size's chart, to compare with
 }
 /**
  * The strategy knows one raise size at each point (two for an open) and reads any other as the nearest. Where a line has
