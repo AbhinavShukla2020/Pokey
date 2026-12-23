@@ -205,6 +205,10 @@ struct Walker<'a> {
     own: [f32; HANDS],
 }
 
+/// Below this regret an action is hardly tried any more, before and after the flop. Deep pots swing by
+/// a hundred big blinds, so in rare lines luck alone goes past -2000: kings that folded to a 3-bet had
+/// no way back, as only one walk in twenty still looked at a call.
+const GIVEN_UP: [f32; 2] = [-50_000.0, -2_000.0];
 /// The least of [`Walker::own`] that counts, so that rare hands still learn.
 const RARE: f32 = 0.02;
 /// How much a hand that gets here this often teaches. Before the flop every hand has a row of its own.
@@ -378,7 +382,7 @@ impl Walker<'_> {
                     continue;
                 }
                 if self.prune && m.abs[a] != Abs::Fold {
-                    skip[a] = std::array::from_fn(|h| get(&st.regret[mine[h].0 + a]) < -2000.0);
+                    skip[a] = std::array::from_fn(|h| get(&st.regret[mine[h].0 + a]) < GIVEN_UP[(street > 0) as usize]);
                     if skip[a] == [true; HANDS] {
                         continue;
                     }
