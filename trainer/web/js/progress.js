@@ -99,18 +99,18 @@ async function work(kind, a) {
   text = text.replace(/\s*\u2014\s*/g, ", ").trim();
   mine.live = null;
   if (kind === "report" && !failed && text) {
-    const specs = live.drills.length ? live.drills : (await checked(suggestDrills(a, sureOf))).slice(0, 3);
+    const specs = live.drills.length ? live.drills : (await checked(suggestDrills(a, sureOf), true)).slice(0, 3);
     store.put("meta", "report-" + uid(), { text, start: Date.now(), hands: a.hands, drills: specs, ...(other && { other }) });
     job = null;
   } else if (kind === "drills" && (!failed || live.drills.length)) {
-    fresh = live.drills.length ? { specs: live.drills, text, other } : { specs: await checked(suggestDrills(a, sureOf)), own: true, text: "" };
+    fresh = live.drills.length ? { specs: live.drills, text, other } : { specs: await checked(suggestDrills(a, sureOf), true), own: true, text: "" };
     job = failed ? { ...mine, error: failed } : null;
   } else Object.assign(mine, { error: failed, text });
   tell();
 }
 
-/** Only specs the practice screen can run. */
-async function checked(specs) {
+/** Only specs the practice screen can run. `own`: the app's own ideas, which leave out what practice does not deal now (trust.js). */
+async function checked(specs, own) {
   const m = await drillsReady();
   if (!m) return [];
   const out = [];
@@ -119,7 +119,7 @@ async function checked(specs) {
     for (const t of [s, { ...s, hands: undefined }, { ...s, hands: undefined, facing: undefined }, { ...s, hands: undefined, facing: undefined, hero: undefined }]) {
       const v = await Promise.resolve(m.validateSpec(JSON.parse(JSON.stringify(t)))).catch(() => null);
       if (v?.ok) {
-        out.push(v.spec || t);
+        if (!(own && onlySure() && m.sureOf(v.spec) === "none")) out.push(v.spec || t);
         break;
       }
     }
@@ -484,7 +484,7 @@ export async function show(el) {
         type: "button", disabled: busy,
         onclick: async () => {
           if (!why) return work("drills", a);
-          fresh = { specs: await checked(suggestDrills(a, sureOf)), own: true };
+          fresh = { specs: await checked(suggestDrills(a, sureOf), true), own: true };
           drawCoach();
         },
       }, fresh ? "Make me more" : "Make me new drills")));

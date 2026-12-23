@@ -229,7 +229,7 @@ async function plan(el, alive, quick, setup) {
   const [leaks, drills] = quick ? [] : await Promise.all([import("./leaks.js").catch(() => null), import("./drills.js").catch(() => null)]);
   if (!alive()) return;
   const act = leaks?.activity(store.all("sessions"), day);
-  const cards = store.all("cards").filter((c) => c.due <= Date.now() && c.attempt?.c?.length === 2).sort((a, b) => a.due - b.due).slice(0, 3).map((c) => c.attempt.c);
+  const cards = store.all("cards").filter((c) => c.due <= Date.now() && c.attempt?.c?.length === 2 && (!onlySure() || drills?.isSure(c.attempt))).sort((a, b) => a.due - b.due).slice(0, 3).map((c) => c.attempt.c);
   const [first, ...rest] = up.list.map((x) => dress(x, (id) => id && drills?.DRILLS?.find((d) => d.id === id), cards));
   if (first.id === "session" && first.session.state === "waiting" && up.focus) first.text += ` This week's focus, ${up.focus.name}, is among them.`;
   // For a first visit the other ways in are named too, but only the check asks for attention.
