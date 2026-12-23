@@ -291,9 +291,9 @@ button.combo[aria-pressed=true]{box-shadow:0 0 0 2px var(--brand)}
 details.why-row{display:block}details.why-row>*+*{margin-top:6px}summary.why-top{cursor:pointer;min-height:32px;align-items:center;list-style:none;position:relative;padding-inline-end:24px}summary.why-top::-webkit-details-marker{display:none}
 summary.why-top::after{content:"";position:absolute;inset-inline-end:4px;top:50%;width:8px;height:8px;margin-top:-6px;border:solid var(--soft);border-width:0 1.8px 1.8px 0;rotate:45deg;transition:rotate .16s var(--ease)}details[open]>summary.why-top::after{rotate:225deg;margin-top:-1px}
 @container (min-width:700px){.study .wk.post:not(.both){grid-template-areas:"line line" "main felt" "main acts" "main more";grid-template-rows:auto auto auto 1fr}}
-/* both ranges need the width of the page unless it is a very wide one: the charts side by side, all else below them */
-@container (min-width:700px) and (max-width:1299px){.study .wk.post.both{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"line line" "main main" "acts more" "felt more";grid-template-rows:auto auto auto 1fr}.wk.post.both>.wk-main{position:static}.wk.post.both .pair{justify-content:center}}
-@container (min-width:1300px){.study .wk.post.both{grid-template-areas:"line line" "main felt" "main acts" "main more";grid-template-rows:auto auto auto 1fr}}
+/* both ranges: charts and details next to each other while there is room for three columns, else the details below */
+@container (min-width:700px) and (max-width:999px){.study .wk.post.both{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"line line" "main main" "acts more" "felt more";grid-template-rows:auto auto auto 1fr}.wk.post.both>.wk-main{position:static}.wk.post.both .pair{justify-content:center}}
+@container (min-width:1000px){.study .wk.post.both .grid13:not(.noted) b{font-size:clamp(11px,.95cqw,14px)}.study .wk.post.both{grid-template-areas:"line line" "main felt" "main acts" "main more";grid-template-rows:auto auto auto 1fr}}
 @media(max-width:760px){
 .study .wk.post{display:flex;flex-direction:column}.wk.post>.wk-main{display:contents}.wk.post>.wk-line{order:-1}.wk.post>.wk-acts{order:1;margin-top:2px;gap:8px}.wk.post>.wk-main>:is(.lens,.readout){order:2;margin-top:2px}.wk.post>.wk-more{order:3}
 .wk.post.quizzing>.wk-main>*{display:none}
