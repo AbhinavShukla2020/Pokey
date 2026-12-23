@@ -260,8 +260,13 @@ const shots = process.argv[2];
   await test("solve: stopping it brings the offer back", {}, async (p) => {
     await open(p, "Flop");
     await ask(p, 'draw: [[solve then="call; 2c"]]');
-    await p.click(".is-solve .btn.main");
-    await p.locator(".is-solve button", { hasText: "Stop" }).click({ timeout: 5000 });
+    // Tapped from inside the page: Playwright waits for the page to hold still first, and by then the turn can be solved.
+    await p.evaluate(async () => {
+      document.querySelector(".is-solve .btn.main").click();
+      const stop = () => [...document.querySelectorAll(".is-solve button")].find((x) => x.textContent === "Stop");
+      for (let i = 0; i < 100 && !stop(); i++) await new Promise((r) => setTimeout(r, 10));
+      stop().click();
+    });
     await p.waitForSelector(".is-solve .btn.main", { timeout: 10000 });
     assert.equal(await p.locator(".is-solve .grid13").count(), 0);
     assert.match(await p.locator(".is-solve").innerText(), /Solve this turn/);
