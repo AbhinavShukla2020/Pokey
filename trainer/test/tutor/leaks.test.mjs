@@ -86,6 +86,11 @@ test("being sure and wrong", () => {
   assert.equal(r.confidence.unsure.score, 100);
   // The same mistakes appear once, under the heading that says most.
   assert.equal(r.leaks.length, 1);
+  assert.ok(r.moods.every((x) => x.id !== "sure"), "20 are too few to say it");
+  const feel = (sure, unsure) => analyse(run(many(120, (i) => (i % sure ? { conf: "sure", a: 1 } : { conf: "sure", g: "blunder" })), many(40, (i) => (i % unsure ? { conf: "guess", a: 1 } : { conf: "guess", g: "blunder" })))).moods.find((x) => x.id === "sure");
+  assert.match(feel(4, 4).detail, /^Of the last 120 answers you felt sure about, 30 went wrong\. Of the last 40 you were not sure about, 10 did/);
+  assert.equal(feel(4, 2), undefined, "the feeling tells the better answers apart");
+  assert.equal(feel(12, 12), undefined, "sure and mostly right");
 });
 
 test("old mistakes fade once they are fixed", () => {

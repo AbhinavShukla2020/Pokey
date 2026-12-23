@@ -46,6 +46,17 @@ test("a usual rate that rests on few answers proves less", () => {
   assert.ok(z(200) > z(15) + 0.3, `${z(200)} and ${z(15)}`);
 });
 
+test("folding to small bets is named as that, and only where the price is known", () => {
+  const at = (o) => ({ s: 1, k: "btn-bb-Kd8c5h|1", d: "vs-cbet", c: [40, 33], b: [46, 24, 13], p: "BB", acts: ["f", "c", "r12"], f: [2, 95, 3], e: [0, 0.4, 0.1], n: "BB vs BTN, raised pot", ...o });
+  const small = { pot: 7.3, tc: 1.8 };
+  const big = { pot: 10, tc: 4.5 };
+  const run = (o, n, wrong) => Array.from({ length: n }, (_, i) => ({ ...at(o), a: i % wrong ? 1 : 0, g: i % wrong ? "best" : "mistake", l: i % wrong ? 0 : 0.4 }));
+  const names = (l) => patterns(flatten([{ start: 1, hands: l.map((h, i) => ({ ...h, t: i + 1 })) }])).found.map((x) => x.id);
+  assert.equal(names([...run(big, 80, 10), ...run(small, 40, 2)])[0], "facing-fold-small");
+  assert.ok(!names([...run(big, 40, 2), ...run(small, 40, 2)]).includes("facing-fold-small"), "folding to every bet is the wider habit");
+  assert.ok(!names([...run({ pot: 10 }, 80, 10), ...run({ pot: 7.3 }, 40, 2)]).includes("facing-fold-small"), "older answers do not know the price");
+});
+
 test("standing still is not called progress, and real progress is noticed", () => {
   for (const r of [...some("noise, middling", 2), ...some("never changes", 2)]) assert.ok(share(r.looks, (l) => l.dir === "up" || l.dir === "down") < 0.12, `${r.name} ${r.seed}`);
   const l = some("improves after two weeks", 5, { days: 28 }); // four of these five are noticed; the gain is 4 to 7 points

@@ -338,10 +338,10 @@ export const trusted = (found, cards) => (cards < 5 ? Math.max(found, UNSURE) : 
  * - Rivers: nearly exact, but with no floor a river 0.2% from the end marked 5.6% of answers wrongly by a longer solve.
  * - Turns and rivers solved on the device: `gain` is the measured figure for that much work, and always the larger one on turns.
  *   examples/crowdgrade.rs graded answers this way against long solves: at most 0.17% were marked wrongly.
- *   With three times the work a turn is 6.8% from the end instead of 10%. For 3 players that figure is graded by: on six turns, three of them
+ *   With three times the work a turn is 6.8% from the end instead of 10%. It is NOT graded by yet: on six turns with 3 players, three of them
  *   chosen beforehand with a limit of 0.05% (limped Tc6c3dAs, 3-bet Ah9s5cJd, raised 7d6s2hKc), at most 0.017% of all answers were marked wrongly against
- *   40,000 rounds, and 68 to 79% of the losses over a tenth of the pot were found instead of 41 to 59%. With 4 players it has not been checked, and
- *   the first figure stays (`held`).
+ *   40,000 rounds, and 68 to 79% of the losses over a tenth of the pot were found instead of 41 to 59%. But that check had more memory
+ *   for later streets than a browser has, so it is being repeated, and until then the first figure stays (`held`).
  */
 export const DOUBT = {
   stored: { 1: { 3: 0.2, 4: null }, 2: { 3: 0.05, 4: 0.072 }, 3: { 3: 0.04, 4: 0.04 } },

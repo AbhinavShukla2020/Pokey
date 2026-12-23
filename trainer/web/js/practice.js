@@ -1194,6 +1194,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const said = parts.flatMap((x) => x.asks || []);
     const one = part.length > 0 && oneThing(part, DRILLS);
     const rows = part.length ? part.map((a) => [a.d, a.score, a.l || 0]) : run.all.filter((e) => counts(e.g)).map((e) => [e.d.drill, e.g.score, e.g.loss || 0]);
+    const unsure = part.length ? 0 : run.all.length - rows.length;
     const mean = (l) => (l.length ? String(Math.round(sum(l.map((x) => x[1])) / l.length)) : "None");
     rows.forEach((x) => by.set(x[0], [...(by.get(x[0]) || []), x]));
     const [q1, q2] = said.length ? [sum(said.map((x) => x.ok)), said.length] : [right2, asked];
@@ -1204,6 +1205,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       h("div", h("b.num", String(rows.filter((x) => x[1] === 100).length)), h("span", "right")),
       q2 > 0 && h("div", h("b.num", `${q1} of ${q2}`), h("span", "range questions right")),
       run.all.some((e) => e.g.loss !== null) && h("div", h("b.num", unit().money ? unit().num(sum(rows.map((x) => x[2]))) : sum(rows.map((x) => x[2])).toFixed(2)), h("span", unit().money ? "lost after the flop" : "bb lost after the flop"))),
+      unsure > 0 && h("p.soft", `${plural(unsure, "more answer")} ${unsure === 1 ? "is" : "are"} not graded and not counted: the solver is not sure there.`),
       by.size > 1 && h("div.stackv", h("h2", "By drill"), h("div.pr-table", [...by].map(([id, es]) => [id, es, sum(es.map((x) => x[1])) / es.length]).sort((a, b) => a[2] - b[2])
         .map(([id, es, s]) => h("div", h("span", nameOf(id)), h("span.num.soft", plural(es.length, "spot")), h("b.num", String(Math.round(s))))))));
     lookBack = mode === "daily" ? null : sessionPanel(fresh(), { nameOf, onDrill: (id) => drill(id) && go("practice", { drill: id }) });

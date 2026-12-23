@@ -150,6 +150,63 @@ test("walk: leaving while the next step is worked out and coming back shows that
     clearTimeout(c.later);
   }
 });
+test("walk: the hand goes on after a reload, from an open step and from an answered one", async () => {
+  const until = async (f, what) => { for (let i = 0; i < 1500; i++) { if (f()) return; await new Promise((r) => setTimeout(r, 40)); } throw new Error("waited for " + what); };
+  const reload = (c) => (clearTimeout(c.later), c.walk?.hand?.stop(), new tutor.Chat({ kind: "topic" }, { id: c.id, ...JSON.parse(JSON.stringify({ title: "x", facts: [], turns: c.turns })) }));
+  let late = 0;
+  for (let round = 0; round < 4; round++) {
+    let c = new tutor.Chat({ kind: "topic", title: "x", facts: [] });
+    await c.send(W.WALK);
+    const draw = async () => {
+      const index = c.turns.length - 1;
+      const src = /\[\[(.*?)\]\]/.exec(c.turns[index].text)[1];
+      const env = { chat: c, index, memo: () => c.shownIn(index)?.[src], note: (x) => c.noteShown(index, src, x), alive: () => true, go() {} };
+      return { env, card: await W.walkCard(M.readMark(src).args, {}, env) };
+    };
+    const seen = [];
+    for (let n = 0; n < 14; n++) {
+      let { env, card } = await draw();
+      await until(() => env.memo()?.end || card.el.all("act").length, "a card");
+      if (env.memo().end) break;
+      const was = env.memo().q;
+      if ((n + round) % 2) {
+        c = reload(c);
+        assert.deepEqual(W.walkChips(c), ["End this hand"], "an open step");
+        ({ env, card } = await draw());
+        await until(() => card.el.all("act").length && c.walk.now, "the same step again");
+        for (const k of ["k", "c", "b", "acts", "pot", "h"]) assert.deepEqual(env.memo().q[k], was[k], k);
+        late += was.s > 0;
+      }
+      assert.ok(!seen.some((q) => q.k === was.k), "no decision twice");
+      if (seen.length) assert.deepEqual(was.c, seen[0].c, "the same cards to the end");
+      if (seen.length) assert.deepEqual(was.b.slice(0, seen.at(-1).b.length), seen.at(-1).b, "the board grows");
+      seen.push(was);
+      card.el.all("act")[model.mainOf(c.walk.now.d)].on.click[0]();
+      await until(() => env.memo().lines, "the reasons");
+      if ((n + round) % 2 === 0) {
+        c = reload(c);
+        assert.ok(W.walkChips(c).includes("Go on"));
+        ({ env, card } = await draw());
+        await until(() => W.walkSpot(c), "the solution of the answered step");
+        assert.equal(W.walkSpot(c).decision.key, was.k);
+        late += was.s > 0;
+      }
+      await c.send("Go on");
+    }
+    const e = Object.values(c.turns.at(-1).shown)[0].end;
+    assert.ok(e && c.walk.over);
+    assert.equal(e.rows.length, seen.length);
+    if (e.villain) assert.equal(new Set([...e.villain, ...e.mine, ...e.board]).size, 9, "no card twice");
+    assert.equal(W.walkChips(reload(c)), null, "a hand that is over is not taken up again");
+  }
+  assert.ok(late > 0, "it was tried after the flop too");
+});
+test("walk: a hand ended on purpose, or left before its first decision, is not offered again", () => {
+  const src = 'walk hand="ab" n="1"';
+  const store = [{ role: "assistant", text: `[[${src}]]`, shown: { [src]: {} } }];
+  assert.equal(W.walkAsk("Go on", { ctx: {}, turns: [...store, { role: "assistant", text: "Hand ended before a decision, so nothing was counted." }] }), null);
+  assert.match(W.walkAsk("Go on", { ctx: {}, turns: store }).text, /cannot go on/);
+});
 test("walk: a hand cut short by a reload says so", () => {
   const c = { ctx: {}, turns: [{ role: "assistant", text: '[[walk hand="ab" n="1"]]', shown: { 'walk hand="ab" n="1"': { q: {} } } }] };
   assert.match(W.walkAsk("Go on", c).text, /loaded anew/);

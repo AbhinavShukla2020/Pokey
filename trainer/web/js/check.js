@@ -65,14 +65,11 @@ export function startCheck(el, done) {
     bar.setAttribute("aria-valuenow", String(at));
     if (at >= SPOTS.length) return end();
     count.textContent = `${at + 1} of ${SPOTS.length}`;
-    try {
-      q = await coming;
-    } catch (e) {
-      console.warn("check:", e.message || e);
-      q = null;
-    }
+    // A spot that does not come is asked for once more, and then left out alone: the ones after it are still dealt.
+    q = await coming.catch(() => ask(at)).catch((e) => (console.warn("check:", e.message || e), null));
     if (gone) return;
     if (!q) {
+      if (at + 1 < SPOTS.length) (coming = ask(at + 1)).catch(() => {});
       marks.push(null);
       told.push(null);
       return on();

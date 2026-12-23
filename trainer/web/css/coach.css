@@ -61,6 +61,20 @@
 @media(max-width:480px){.hs.small .hs-top{flex-wrap:wrap;gap:4px 7px}.hs.small .hs-pot{display:grid;justify-items:end;gap:1px}.hs.small .hs-pot small{font-size:12px;line-height:1.1}.hs.small .hs-pot b{font-size:18px}}
 /* on its side a phone shows the hand in one line, and the shares stay in the cards of the chat */
 @media(max-width:980px) and (max-height:500px){.hs.small:not(.is-spot){grid-template-columns:auto minmax(0,1fr);align-items:center;padding-block:4px}.hs.small:not(.is-spot)>.hs-versions{grid-column:1/-1}.hs.small:not(.is-spot)>:is(.hs-mini,.hs-short){display:none}}
+/* and the panel's four bars become two, so that the talk gets the height: the hand stands where the title was, the choices beside the box to write in */
+@media(max-width:980px) and (max-height:500px){
+.docked:not(.at-front):not(:has(.hs:not(.small))){display:grid;grid-template:auto minmax(0,1fr) 0 auto/repeat(20,minmax(0,1fr))}
+.docked:not(.at-front):not(:has(.hs:not(.small)))>*{grid-column:1/-1;min-width:0}
+.docked.has-hand:not(.at-front):not(:has(.hs:not(.small)))>.thead{grid-area:1/17/2/-1;justify-content:flex-end;padding:2px 6px 2px 0}
+.docked.has-hand:not(.at-front):not(:has(.hs:not(.small)))>.thead .grow{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.docked.has-hand:not(.at-front):not(:has(.hs:not(.small)))>.ttop{grid-area:1/1/2/17}
+.docked:not(.at-front) .hs.small:not(.is-spot){padding-inline-end:0;column-gap:4px}.docked:not(.at-front) .hs.small:not(.is-spot) .hs-top{gap:4px 8px}.docked:not(.at-front) .hs.small:not(.is-spot) .hs-top .card{--w:28px}
+.docked:not(.at-front) .hs.small:not(.is-spot) .hs-pot{display:grid;justify-items:end}.docked:not(.at-front) .hs.small:not(.is-spot) .hs-pot small{font-size:12px;line-height:1.1}.docked:not(.at-front) .hs.small:not(.is-spot) .hs-pot b{font-size:18px}
+.docked:not(.at-front) .hs.small:not(.is-spot) .hs-step p{font-size:15px;line-height:1.2;text-wrap:balance}
+.docked:not(.at-front):not(:has(.hs:not(.small)))>.tlog{grid-row:2;padding-block:10px 14px}.docked:not(.at-front):not(:has(.hs:not(.small)))>.tjump-at{grid-row:3}
+.docked:not(.at-front):not(:has(.hs:not(.small)))>.tchips{grid-area:4/1/5/13;align-items:center;padding:6px 4px 6px 14px;border-top:1px solid var(--line);mask-image:linear-gradient(90deg,#000 calc(100% - 20px),#0000)}
+.docked:not(.at-front,.typing):not(:has(.hs:not(.small))):has(>.tchips:not(:empty,[hidden]))>.tform{grid-area:4/13/5/-1;padding-block:6px}
+.docked:not(.at-front):not(:has(.hs:not(.small)))>.tform{grid-row:4}}
 /* open, it may take most of the panel but never all of it */
 @media(max-width:980px){.ttop:has(.hs:not(.small)){flex:0 1 auto;overflow-y:auto;overscroll-behavior:contain}.ttop:has(.hs:not(.small))~.tlog{flex:1 1 0;padding-block:0}.ttop:has(.hs:not(.small))~.tjump-at{display:none}.hs-table .bet.top{left:78%!important}}
 @media(max-width:760px){.docked:has(.tform textarea:focus) .hs-more,.tutor:has(.tform textarea:focus) .is-spot .hs-mini{display:none}}

@@ -256,7 +256,7 @@ function post(hand, st) {
   // Any flop can be solved in Study; the pot, stacks and both ranges come along.
   const setUp = async () => {
     const pf = await preflop(line, { stacks: hand.stacks });
-    if ((await guessed(line, { stacks: hand.stacks })).size) return toast("The charts have no answer for the betting before the flop in this hand, so there are no ranges to solve it with.");
+    if (!pf.known || (await guessed(line, { stacks: hand.stacks })).size) return toast("The charts have no answer for the betting before the flop in this hand, so there are no ranges to solve it with.");
     const even = hand.stacks.every((x) => x === hand.stacks[0]);
     const { pot, stacks } = hu.start(1);
     const seats = [hu.oop, hu.ip];

@@ -166,7 +166,7 @@ eight players, `multiMore` solves on for some time and says how far it is, `mult
 work while nobody waits: in Study as long as the turn is open, in Practice (drills with three or more players) for the spot on the table, while its hand is
 played and the player thinks. The better street replaces the old one at twice and at three times the work. Everything else goes first, and only one
 solve runs at a time. An answer that was given keeps its grade: `d.multi.latest()` is called once, just before grading, and swaps in the best
-solution so far. The margin follows the better figure only for three players and the full work, where that was checked; else the share of the pot of the first answer stays (`held`). Study shows the first improvement with quicker values (`draft`), which never grade: `priced()` gives the place to grade by. On a computer Study goes on with a slow street until it is settled (`patient`). A phone rests half a minute after the last tap and
+solution so far. The margin keeps the share of the pot of the first answer (`held`): the better figure has not been checked with a browser's memory yet. Study shows the first improvement with quicker values (`draft`), which never grade: `priced()` gives the place to grade by. On a computer Study goes on with a slow street until it is settled (`patient`). A phone rests half a minute after the last tap and
 gives a spot 20 s unless it says that it is plugged in, which only Chromium does. A street that something was solved on top of stays as it is.
 
 **Multiway decisions** (`multiway-lib.js`, `multiway.js`): a Decision with `multi` comes from a stored pot with three or more
@@ -205,7 +205,7 @@ Placeholder heights live in `HOLES` in tutor-show.js: change one with the matchi
 ## Stored documents (`store.put(kind, id, doc)`)
 
 * `sessions/<uid>`: `{start, drill, mode, hands: [attempt...]}` one per practice run, written as it goes. At most 100 hands each. A re-test has `mode: "retest"`, `focus` (id of the weakness) and `since` (when that became the focus). One cut short goes on in the same session if it is opened again within half an hour.
-  Optional in an attempt: `ac` (how exact its solution was, share of the pot), `cl` 1 (a close decision), `sm` 1 (answered without a size), `late` 1 (time ran out), `hd` 0 to 2 (how near a change of plan the hand was dealt), `fi` (big blind against an open: which actions are fine by what they are worth, `js/defend.js`; older answers lack it), `ms` (time to answer).
+  Optional in an attempt: `ac` (how exact its solution was, share of the pot), `cl` 1 (a close decision), `sm` 1 (answered without a size), `late` 1 (time ran out), `hd` 0 to 2 (how near a change of plan the hand was dealt), `fi` (big blind against an open: which actions are fine by what they are worth, `js/defend.js`; older answers lack it), `tc` (after the flop: what a call costs in bb, while `pot` has the bet in it; older answers lack it), `ms` (time to answer).
   Optional in a session: `asks: [{t, y, k, p, n, a, r, ok, ms}]`, answers to questions about ranges; they are not hands and no average counts them.
 * `meta/daily`: `{kind, day, size, todo, done, right, why, repeats, work: {drill, text}, past: [{day, done, right, work}]}`.
 * `cards/<key+cards>`: spaced repetition of missed spots: `{attempt, box, due, seen}`.
@@ -286,7 +286,7 @@ without Claude), `lines(chat)` (memory for the first message), `after(chat)`, `c
   card keeps its data. Estimates are never graded. `openPlayed(hand)` starts it from anywhere, `savedHands()` lists what there is.
 * `js/tutor-walk.js`: `[[walk hand="x" n="1"]]`, a whole hand decided street by street, played by `fullHand()` in `drills.js`. The app does all of it.
   After a clear mistake, or a play the solver almost never makes, the hand goes on with the solver's play and says so. Answers are stored
-  as a session with `mode: "quiz", topic: "walk"`. The steps are kept with the chat, the hand itself only while the page is open.
+  as a session with `mode: "quiz", topic: "walk"`. The steps are kept with the chat. After a reload the hand is solved again from the last one of them and goes on.
 * `js/tutor-lesson.js`: `lessonOf(answers)`, a lesson from the idea that cost most in the latest 200 answers.
 * Every answer may end in a line `Follow-ups: a | b`; `followUps()` in `tutor-marks.js` takes it off and `Chat` keeps it as `next`.
 * Optional fields of a stored turn: `next` (questions to offer), `cut` (broken off), `loose` (figures the app did not find in the facts or lookups,
