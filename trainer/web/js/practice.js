@@ -20,6 +20,7 @@ import { inOrder, nextCard } from "./review-cards.js";
 import { coachPanel, sessionPanel } from "./coach.js";
 import { CHOICES, choice, endlessMix, fits } from "./mix.js";
 import { hint } from "./why.js";
+import { pace, playout } from "./playout.js";
 import { preflop } from "./engine.js";
 import { acting, bigNow, looseNow, pickSeats, preOpt, wantedSeats } from "./seats.js";
 
@@ -603,6 +604,9 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
   let clock = null;
   let auto = null;
   let ticket = 0;
+  let playing = null; // while a hand is played out: ends that without going on
+  let skip = null; // and goes straight to the decision
+  let shown = []; // the history of the last decision shown, so that a hand played on is told only from there
 
   const bar = h("div.pr-bar");
   const stage = h("div.pr-stage");
@@ -636,7 +640,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     const o = settings();
     const row = (t, c) => h("div.pr-set", h("span", t), c);
     const flag = (k, t) => row(t, seg([[false, "Off"], [true, "On"]], !!o[k], (v) => setSetting(k, v), t));
-    fill(menu, h("div.pr-sheet", h("div.pr-sheet-top", h("h2", "Practice settings"), btn(".quiet", "Done", (ev) => toggleMenu(ev.detail === 0))), mode === "endless" && row("Spots", streetsSeg(changeStreets)), row("Answer with", sizesSeg(() => now && !now.e && !now.q && now.pick === undefined && paintActs(now.d))), row("Play the hand on", seg([[false, "Off"], [true, "On"]], playsOn(), (v) => setSetting("playOn", v), "Play the hand on after a flop decision")), flag("autoNext", "Next hand by itself"), flag("askConfidence", "Ask how sure you are"), flag("showEv", "Show values (EV)"), flag("socratic", "Question first"),
+    fill(menu, h("div.pr-sheet", h("div.pr-sheet-top", h("h2", "Practice settings"), btn(".quiet", "Done", (ev) => toggleMenu(ev.detail === 0))), mode === "endless" && row("Spots", streetsSeg(changeStreets)), row("Answer with", sizesSeg(() => now && !now.e && !now.q && now.pick === undefined && paintActs(now.d))), row("Play the hand on", seg([[false, "Off"], [true, "On"]], playsOn(), (v) => setSetting("playOn", v), "Play the hand on after a flop decision")), row("Play out the hand first", seg([[false, "Off"], ["fast", "Fast"], [true, "Normal"]], settings().playOut ?? true, (v) => (setSetting("playOut", v), !v && skip?.()), "Play out the hand first, after the flop")), flag("autoNext", "Next hand by itself"), flag("askConfidence", "Ask how sure you are"), flag("showEv", "Show values (EV)"), flag("socratic", "Question first"),
       row("Tutor speaks up", seg([["all", "Always"], ["mistakes", "Mistakes"], ["ask", "When asked"]], o.coach, (v) => setSetting("coach", v), "When the tutor speaks up")),
       bigNow() && row("Players before the flop", seg([[6, "6"], [7, "7"], [8, "8"]], wantedSeats(), (n) => (pickSeats(n), feed?.redeal()), "Players before the flop")),
       row("Time to decide", seg([[0, "None"], [10, "10 s"], [20, "20 s"], [30, "30 s"]], o.timer || 0, (v) => setSetting("timer", v), "Time to decide"))));
@@ -661,6 +665,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     hush();
     clearInterval(clock);
     clearTimeout(auto);
+    playing?.();
   };
   /** What is coming takes its place at once: a table with the cards face down, or for the next card the table as it is. */
   const wait = (text, keep) => {
@@ -694,10 +699,75 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     calm();
     root.classList.remove("done");
     if (d.kind === "question") return askRange(d);
-    fill(stage, h("div.pr-spot", h("b", d.title), h("span.soft", story(d))), pokerTable(d, { deal: !inHand(d) || run.all.length === hand.from }));
+    const on = inHand(d) && run.all.length > hand.from;
+    const steps = settings().playOut !== false && playout(d, on && shown.every((t, i) => t === d.history[i]) ? shown.length : 0);
+    shown = d.history;
     fill(fb, wideHint(d));
-    now = { d, at: (changed = performance.now()) };
     paintActs(d);
+    if (steps?.length) return playOutHand(d, steps);
+    fill(stage, spot(d, story(d)), pokerTable(d, { deal: !inHand(d) || run.all.length === hand.from }));
+    begin(d);
+  }
+  const spot = (d, text) => h("div.pr-spot", h("b", d.title), h("span.soft", text));
+  /**
+   * The hand is played on the table up to the decision. Words and buttons already have their places, so nothing jumps at
+   * the end; until then they are hidden, and the button over them, a tap on the table or the space bar goes there at once.
+   */
+  function playOutHand(d, steps) {
+    now = null;
+    root.classList.add("playing");
+    const say = h("p", { role: "status" });
+    const over = h("div.pr-over", say, btn(".quiet", ["Skip", h("kbd", "space")], () => skip?.()));
+    dock.append(over);
+    scrollTo(0, 0);
+    let timer;
+    const stays = pace(steps, settings().playOut === "fast");
+    const end = () => {
+      clearTimeout(timer);
+      over.remove();
+      stage.onclick = null;
+      root.classList.remove("playing");
+      playing = skip = null;
+    };
+    const table = (s, k) => {
+      const el = pokerTable(s, { deal: !k && !s.board.length });
+      const cards = [...el.querySelectorAll(".board .deal")];
+      cards.forEach((c, i) => {
+        const j = i - (cards.length - (s.fresh || 0));
+        c.classList.toggle("still", j < 0);
+        c.style.setProperty("--i", Math.max(0, j) * 2);
+      });
+      return el;
+    };
+    const show = (k) => {
+      const s = steps[k];
+      if (!s) return skip();
+      const el = table(s, k);
+      const seats = el.querySelectorAll(".seat");
+      for (const [i, t] of Object.entries(s.did)) {
+        seats[i].classList.add("acts");
+        seats[i].querySelector(".plate").append(h("span.pr-did", t));
+      }
+      // Before the flop the word for a raise depends on the ones before it, so the last thing said about all of them is taken.
+      const lines = s.street ? s.line : d.history.slice(0, d.history.indexOf(s.line.at(-1)) + 1);
+      const last = inWords(lines.map(step).filter(Boolean), d.seats[d.hero.seat].name, !s.street).at(-1);
+      const words = last ? `${last.who} ${last.says}` : s.line.length ? STREETS[s.street] : "The blinds are in";
+      say.textContent = words;
+      fill(stage, spot(d, words), el);
+      timer = setTimeout(show, stays[k], k + 1);
+    };
+    playing = end;
+    skip = () => {
+      end();
+      fill(stage, spot(d, story(d)), table(d, 1));
+      begin(d);
+    };
+    stage.onclick = () => skip?.();
+    show(0);
+  }
+  /** From here on the player may answer, and the clock runs. */
+  function begin(d) {
+    now = { d, at: (changed = performance.now()) };
     const secs = settings().timer;
     if (secs) {
       const i = h("i", { style: { width: "100%" } });
@@ -1038,6 +1108,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date }) {
     if (ev.key === " " || ev.key === "Enter") {
       // Inside the table or feedback, a focused button keeps its own meaning.
       if (onButton && !dock.contains(onButton)) return;
+      if (skip) return ev.preventDefault(), skip();
       const b = dock.querySelector(".pr-next") || (now?.pick !== undefined && dock.querySelector(".btn.main"));
       if (b) ev.preventDefault(), b.click();
       return;
