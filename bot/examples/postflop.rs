@@ -2,7 +2,7 @@
 //! the same flops for the same ranges. Shows which hands the blueprint plays above or below their
 //! worth, and so where the values its preflop ranges rest on are off.
 //!
-//!   postflop BLUEPRINT FLOPS.txt [DEALS_PER_FLOP]
+//!   postflop BLUEPRINT FLOPS.txt [DEALS_PER_FLOP] [PLAYERS] [STACK]
 //!
 //! `eval/flop_values.py` makes FLOPS.txt from the flops solved for the trainer. Values are in bb.
 
@@ -23,6 +23,8 @@ fn main() {
     let bp = Blueprint::load(Path::new(&a[0])).expect("blueprint");
     let bk = Buckets::load_or_build(&Path::new(env!("CARGO_MANIFEST_DIR")).join("data/cache"));
     let deals: usize = a.get(2).map_or(2_000_000, |x| x.parse().unwrap());
+    let players: usize = a.get(3).map_or(6, |x| x.parse().unwrap());
+    let deep: i32 = a.get(4).map_or(100, |x| x.parse().unwrap());
     let mut flops: Vec<Flop> = vec![];
     for l in std::fs::read_to_string(&a[1]).expect("flops").lines() {
         let w: Vec<&str> = l.split_whitespace().collect();
@@ -37,7 +39,7 @@ fn main() {
     // By player and class: weight, blueprint value, exact value; one entry per flop.
     let mut rows = vec![vec![vec![]; 169]; 2];
     for (f, x) in flops.iter().enumerate() {
-        let mut s = State::new(&[100 * BB; 6]);
+        let mut s = State::new(&vec![deep * BB; players]);
         for t in &x.line {
             s.apply(s.legalize(match t.as_str() { "f" => Action::Fold, "c" | "x" => Action::Call, t => Action::RaiseTo((t[1..].parse::<f32>().unwrap() * bb).round() as i32) }));
         }
@@ -69,7 +71,7 @@ fn main() {
                         let a = if m.n == 1 { 0 } else { bp.strategy(&q, &m, rows[q.street as usize - 1].get(h.0, h.1)).map_or(0, |p| r.pick(&p[..m.n])) };
                         q.apply(m.act[a]);
                     }
-                    let mut st = [0; 6];
+                    let mut st = [0; 9];
                     (st[who], st[x.seats[1 - me]]) = (eval(mask(&bd) | cards(c)), eval(mask(&bd) | cards(y)));
                     let v = if q.is_live(who) { q.payoffs(&st, Rake::MICRO)[who] } else { -(q.total[who] as f32) };
                     let v = ((v + s.total[who] as f32) / bb) as f64;
