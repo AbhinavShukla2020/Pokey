@@ -17,6 +17,16 @@ import { preOpt } from "./seats.js";
 const token = (a) => (isAggro(a) ? (a.allin ? "a" : "r" + a.to) : a.t);
 const foldAt = (pf) => (pf.acts || []).findIndex((a) => a.t === "f");
 export { TELL };
+/**
+ * Two sizes of the first raise have a chart each. What a raise is worth changes little from one to the other, so a hand that one
+ * chart plays and the other folds is close, or one of them is badly trained: no grade by either. Gives the two shares, or null.
+ */
+const HALF = 0.5;
+function sizesDisagree(d) {
+  const k = classOf(...d.hero.cards);
+  const [a, b] = [d.view, d.view.other].map((pf) => (pf?.grid?.[k] && foldAt(pf) >= 0 ? 1 - pf.grid[k][foldAt(pf)] / (sum(pf.grid[k]) || 1) : null));
+  return a !== null && b !== null && Math.abs(a - b) >= HALF ? { here: a, usual: b, to: d.view.other.acts.find((x) => x.t === "r" && !x.allin)?.to } : null;
+}
 const WORTH = 0.02;
 const LEFT = Symbol("left");
 
@@ -80,6 +90,8 @@ const weighed = new WeakMap();
 const options = new WeakMap(); // the stacks a decision was made with, where its key does not say
 async function weighUp(d) {
   if (d.street || d.unsure !== undefined || !d.view?.grid || !d.view.known || !Array.isArray(d.line) || !d.freq) return d;
+  if (sizesDisagree(d)) d.unsure = "sizes disagree";
+  if (d.unsure) return d;
   try {
     const kind = kindOf(d.acts[mainOf(d)]);
     const m = scene(d);
@@ -203,6 +215,8 @@ export function becausePre(d) {
     return out("odd", `Take this answer as uncertain. The chart mostly ${mine ? "plays" : "folds"} ${hand} and ${mine ? "folds" : "plays"} ${className(m.odd)}, ${word}. Training leaves such gaps, and there is nothing to learn from them.`, PATTERN);
   }
   if (m.rough) return out("rough", "Take this answer as uncertain. Training seldom got to this spot, and its chart contradicts itself in many places.", PATTERN.slice(0, 1));
+  const apart = sizesDisagree(d);
+  if (apart) return out("sizes disagree", `Take this answer as uncertain. For a raise of this size the chart plays ${hand} ${pct(apart.here)} of the time, and for a raise to ${bb(apart.to)} bb ${pct(apart.usual)}. The size alone should not change that much, so the hand is close or one of the charts is wrong.`, PATTERN.slice(0, 1));
   const r = m.raise;
   const all = m.first || m.behind.length || m.inn.length ? "Everyone" : m.foe;
   if (foldsPay(kind, r)) return out("folds pay", `Take this answer as uncertain. On these charts ${all === "Everyone" ? "everyone" : all} folds to a raise ${pct(r.fold)} of the time, and the raise needs only ${pct(r.need)}. So a raise should pay, yet the chart folds.`, [["pays", "A raise pays by folds alone when they come more often than its risk divided by risk plus pot."]]);

@@ -126,7 +126,7 @@ const PLAYS = 3; // pots solved after the flop; each takes a while
  * ends the work. Gives {list, played, skipped}. Estimates for three or more players are never graded, so they stay out.
  */
 export async function judgeImported(hands, { say = () => {}, stopped = () => false, solve } = {}) {
-  const [{ judgePreflop, headsUp }, { preflop }] = await Promise.all([import("./hhparse.js"), import("./engine.js")]);
+  const [{ judgeFairly, headsUp }, { preflop, sizeDoubt }] = await Promise.all([import("./hhparse.js"), import("./engine.js")]);
   const list = [];
   let skipped = 0;
   const take = (d, i, x, extra) => list.push({ ...attempt(d, i, extra), t: (x.when || 0) + list.length });
@@ -135,7 +135,7 @@ export async function judgeImported(hands, { say = () => {}, stopped = () => fal
     if (n % 10 === 0) say(`Checking hand ${n + 1} of ${hands.length} before the flop`);
     for (const [i, a] of x.acts.entries()) {
       if (a.p !== x.hero || a.s !== 0) continue;
-      const v = await judgePreflop(x, i, preflop).catch(() => null);
+      const v = await judgeFairly(x, i, preflop, sizeDoubt).catch(() => null);
       if (v?.grade) take(v.decision, v.chosen, x, { src: "chart" });
       else skipped++;
     }
