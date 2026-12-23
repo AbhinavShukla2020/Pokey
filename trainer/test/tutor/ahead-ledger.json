@@ -41,8 +41,6 @@
  "Now it #.": "checked: both mixes, added up again",
  "The solver # before (#) and # now (#), but both are worth about the same each time.": "rare, checked: both mixes, and whether the gap in worth is more than the solution can tell",
  "Do not read much into it.": "rare, checked: both mixes, and whether the gap in worth is more than the solution can tell",
- "Now the two are worth about the same.": "rare, checked: both mixes, and whether the gap in worth is more than the solution can tell",
- "Before, the two were worth about the same.": "rare, checked: both mixes, and whether the gap in worth is more than the solution can tell",
  "What moved most: #, # before and # now.": "checked: the rows of both sides",
  "Both from one solution, within # of the pot of perfect play.": "checked: how far the solutions are from perfect play",
  "The changed spot was solved just now, within # of the pot of perfect play.": "checked: how far the solutions are from perfect play",

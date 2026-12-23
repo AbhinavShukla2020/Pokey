@@ -324,6 +324,7 @@ test("one thing changed: both sides are the solver's, and only one thing differs
     near(f[0], top(m)[1], 0.006, x.verdict);
     near(f[1], top(m)[0] === top(n)[0] ? n[top(m)[0]] : top(n)[1], 0.006, x.verdict);
     assert.equal(/answer changes|worth about the same each/.test(x.verdict), top(m)[0] !== top(n)[0], x.verdict);
+    assert.ok(!(/answer changes/.test(x.verdict) && /about the same/.test(x.verdict)), x.verdict);
     // And the measured rows, by the engine once more.
     for (const s of x.sides) {
       const v = s.d.view;

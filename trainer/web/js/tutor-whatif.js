@@ -209,7 +209,9 @@ export function verdictOf(a, b) {
   if (k !== l) {
     const [e, f] = [even(a, k, l), even(b, k, l)];
     if (e && f) return `The solver ${most(x)} ${how(k, a)} before (${pct(x)}) and ${most(y)} ${how(l, b)} now (${pct(y)}), but both are worth about the same each time. Do not read much into it.`;
-    return `The answer changes. Before, the solver ${most(x)} ${how(k, a)} (${pct(x)}). Now it ${most(y)} ${how(l, b)} (${pct(y)}).${f ? " Now the two are worth about the same." : e ? " Before, the two were worth about the same." : ""}`;
+    // One side a clear choice and the other a toss-up: that is less than a change of answer.
+    if (e || f) return `Before, the solver ${most(x)} ${how(k, a)} (${pct(x)})${e ? ", but the two were worth about the same each time" : ""}. Now it ${most(y)} ${how(l, b)} (${pct(y)})${f ? ", but the two are worth about the same each time" : ""}.`;
+    return `The answer changes. Before, the solver ${most(x)} ${how(k, a)} (${pct(x)}). Now it ${most(y)} ${how(l, b)} (${pct(y)}).`;
   }
   return Math.abs(x - now) < 0.1 ? `The answer stays: the solver ${most(Math.min(x, now))} ${how(k, a)}, ${pct(x)} before and ${pct(now)} now.` : `The solver still ${most(Math.min(x, now))} ${how(k, a)}, but ${now > x ? "more" : "less"} often: ${pct(x)} before, ${pct(now)} now.`;
 }

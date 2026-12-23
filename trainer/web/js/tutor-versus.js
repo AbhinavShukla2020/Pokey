@@ -88,7 +88,7 @@ const cardsOf = (t) => String(t).match(/../g).map((x) => "23456789TJQKA".indexOf
 
 const got = new Map();
 export function versus(d) {
-  const key = d?.multi ? `${d.multi.node.from.id}|${d.multi.node.key}` : `-|${(d?.board || []).slice(0, 3)}`;
+  const key = `${d?.street}|${d?.multi ? `${d.multi.node.from.id}|${d.multi.node.key}` : (d?.board || []).slice(0, 3)}`; // the note names the street
   if (!got.has(key)) {
     const p = work(d);
     got.set(key, p);
