@@ -255,7 +255,8 @@ export class HandSolve {
         const x = this.spots.find((y) => y.at === a.k + this.shift);
         const q = v.at(me);
         if (!q) {
-          if (x.state === "wait") this.none(x, "From here on the solver would not hold this hand, so it has no opinion.");
+          // On a later street the hand is solved afresh from there, with the player's own hand put into the range.
+          if (x.state === "wait" && a.s === from) this.none(x, "From here on the solver would not hold this hand, so it has no opinion.");
           return;
         }
         if (x.state === "wait") {
