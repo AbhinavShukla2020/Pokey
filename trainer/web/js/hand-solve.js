@@ -15,7 +15,7 @@ import { closest, gradeFlop, gradePreflop, libraryRanges, matchFlop, note, walkF
 import { nearest, sizesOf } from "./hhparse.js";
 import { rangeMakeup } from "./tutor-facts.js";
 import { manyway } from "./tutor-why.js";
-import { preflop as askChart, sizeDoubt, start } from "./engine.js";
+import { guessed, preflop as askChart, sizeDoubt, start } from "./engine.js";
 import { NodeView, Tree, libraryIndex, openFlop } from "./tree.js";
 import { actions, follow, money, says, stakesOf } from "./hand.js";
 import { rakeWords } from "./table-money.js";
@@ -116,7 +116,7 @@ export class HandSolve {
     d.title = this.title(x);
     d.drill = "hand";
     const i = chosen >= 0 ? chosen : null;
-    Object.assign(x, { state: "done", from, d, rough: !!this.guess && x.street > 0, chosen: i, g: i === null ? null : grade(d, i), ...extra });
+    Object.assign(x, { state: "done", from, d, rough: !!this.guess && x.street > 0, bare: !!this.bare && x.street > 0, chosen: i, g: i === null ? null : grade(d, i), ...extra });
     this.tell();
   }
   title(x) {
@@ -155,6 +155,12 @@ export class HandSolve {
         this.done(x, d, x.n.i, "chart", { why: [x.n.why, doubt?.text].filter(Boolean).join(" ") });
       }
       if (this.gone) return;
+    }
+    if (!this.guess && this.spots.some((x) => x.street && x.state === "wait")) {
+      const h = follow(hand).h;
+      const line = h.log.filter((e) => e.street === 0).map(token);
+      const loose = await guessed(line, { stacks: hand.stacks }, this.chart).catch(() => new Set());
+      this.bare = loose.size > 0;
     }
     for (let street = 1; street < 4; street++) {
       const open = () => this.spots.filter((x) => x.street === street && x.state === "wait");
@@ -326,12 +332,13 @@ function exactness(x) {
   if (x.state === "none") return x.why;
   if (x.from === "chart") return "From the preflop charts. They come from self-play, so read 60% as mostly.";
   if (x.from === "library") return `From a stored flop, within ${pct(x.exploit, 1)} of the pot of perfect play for its bet sizes.`;
+  if (x.bare && x.from !== "sampled") return "An estimate: the charts have no answer for how the betting went before the flop, so the ranges are a guess. This is not graded.";
   if (x.from === "solver") return `Solved for two players, within ${pct(x.exploit ?? 0, 1)} of the pot of perfect play for its bet sizes. Both ranges are worked out from the earlier betting, so they are estimates.`;
   const why = x.players > 2 ? `An estimate: no exact solution exists with ${x.players} players.` : "An estimate: this flop cannot be solved exactly here yet.";
   if (x.doubt) return `${why} It leans to folding, although your ${pct(x.equity)} equity is more than the ${pct(x.need)} the price needs. ${x.street < 3 ? "Equity is not all won while more bets can follow, so that can be right, but it can also be an error of the estimate" : "That can be an error of the estimate"}. Treat the spot as close.`;
   return `${why} ${x.spread > 0.25 ? "Two runs disagreed, so treat the spot as open." : x.spread > 0.1 ? "Two runs roughly agreed." : "Two runs agreed."} Bet sizes are the least certain part.`;
 }
-export const unsure = (x) => x.from === "sampled";
+export const unsure = (x) => x.from === "sampled" || !!x.bare;
 /** A grade in words. Estimates are never called mistakes. */
 export function verdict(x) {
   if (x.state !== "done" || !x.g) return null;

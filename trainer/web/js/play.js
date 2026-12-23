@@ -610,6 +610,7 @@ function openRoom(root, leave) {
       if (!mine.length) continue;
       waiting++;
       queue = queue.then(async () => {
+        if (await bot.guessedPot(g.h, preflop)) return mine.forEach((x) => Object.assign(x, { state: "none", why: bot.GUESSED }));
         judge ??= start({});
         if (s.crowd) return bot.gradeCrowd(g, s, g.notes, judge.call, s.street === 2 ? 90000 : 20000);
         await bot.gradeSpot(g, s, g.notes, (req) => Promise.race([judge.call({ ...req, ms: s.street === 2 ? 15000 : 4000, maxMb: 450 }), pause(60000).then(() => Promise.reject(new Error("too slow")))]), NodeView);
