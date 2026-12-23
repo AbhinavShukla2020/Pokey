@@ -15,7 +15,8 @@ import { name, prettyAll, read } from "./cards.js";
 import { inBB } from "./dealer.js";
 import { cardRow, toldActs } from "./table.js";
 import { settings } from "./settings.js";
-import { actions, follow, fromHistory, money, problem, says, titleOf } from "./hand.js";
+import { actions, follow, fromHistory, money, problem, says, titleOf, worth } from "./hand.js";
+import { writer } from "./table-money.js";
 import { howSure, optionWord, unsure, verdict } from "./hand-solve.js";
 import { roughness } from "./tutor-facts.js";
 import { crowdRough } from "./tutor-crowd.js";
@@ -123,6 +124,10 @@ async function reasons(x) {
     return { lines: [], tip: "" };
   }
 }
+/** The money of a hand, kept with its cards: a hand in dollars is told in dollars throughout. */
+const unitOf = (hand) => (hand.cur ? { cur: hand.cur, bb: hand.bb } : null);
+const soundUnit = (u) => (u && typeof u.cur === "string" && num(u.bb) && u.bb > 0 ? u : { cur: "", bb: 1 });
+const inMoney = (hand) => writer(hand.cur ? hand.bb : 0, hand.cur && ((x) => worth(hand, x))).text;
 /** What a card shows of a decision and keeps with the chat. */
 export async function stepData(x, hand, n, of) {
   const s = x.step;
@@ -133,11 +138,12 @@ export async function stepData(x, hand, n, of) {
   };
   if (x.state !== "done") return base;
   const { lines, tip } = await reasons(x);
+  const text = inMoney(hand);
   const best = mainOf(x.d);
   const l = x.d.acts.map((a) => cap(optionWord(hand, a)));
   return {
     ...base, acts: x.d.acts.map((a) => a.t + (a.to ?? "") + (a.allin ? "!" : "")), l, fr: x.d.freq.map((f) => Math.round(f * 1e4) / 1e4), ev: unsure(x) || !x.d.ev ? null : x.d.ev.map((e) => Math.round(e * 1e4) / 1e4), a: x.chosen, best,
-    est: unsure(x) ? 1 : 0, v, loss: !unsure(x) && x.g && counts(x.g) && x.g.loss !== null ? x.g.loss : null, lines, tip, note: x.why || "",
+    est: unsure(x) ? 1 : 0, v, loss: !unsure(x) && x.g && counts(x.g) && x.g.loss !== null ? x.g.loss : null, lines: lines.map(text), tip: tip && text(tip), note: text(x.why || ""), ...(hand.cur && { unit: unitOf(hand) }),
   };
 }
 const num = (x) => typeof x === "number" && Number.isFinite(x);
@@ -154,6 +160,7 @@ export const stepSay = (q) => `Decision ${q.n} of ${q.of} of the player's own ha
 
 function stepCard(q, foot) {
   const done = q.state === "done";
+  const unit = soundUnit(q.unit);
   const acts = done && q.acts.map(readAct);
   const share = done && num(q.a) ? q.fr[q.a] : null;
   return h("figure.tv.tm-card.is-played",
@@ -163,8 +170,8 @@ function stepCard(q, foot) {
     story(q), q.rough && h("p.tm-rough", q.rough),
     h("div.tm-beside", h("div", h("small", "You"), h("b", q.did), share !== null && h("span", `${q.est ? "the estimate" : "the solver"} does this ${share > 0 && share < 0.005 ? "<1%" : pct(share)}`)),
       h("div", h("small", q.est ? "Estimate, mostly" : "Solver, mostly"), done ? [h("b", q.l[q.best]), h("span", `${pct(q.fr[q.best])} of the time`)] : h("b.soft", "No answer"))),
-    done && q.v && h("p.tm-result", h("b", { class: q.v.tone }, q.v.text), num(q.loss) && q.loss >= 0.005 ? `, costs ${q.loss.toFixed(2)} bb` : ""),
-    done && toldActs(acts, q.fr, { ev: settings().showEv && q.ev, chosen: q.a, own: { act: (a) => q.l[acts.indexOf(a)] } }),
+    done && q.v && h("p.tm-result", h("b", { class: q.v.tone }, q.v.text), num(q.loss) && q.loss >= 0.005 ? `, costs ${worth(unit, q.loss)}` : ""),
+    done && toldActs(acts, q.fr, { ev: settings().showEv && q.ev, chosen: q.a, own: { act: (a) => q.l[acts.indexOf(a)], money: !!unit.cur, say: (e) => worth(unit, e) } }),
     done && q.lines.length > 0 && h("div.tm-why", q.lines.map((t) => h("p", t)), q.tip && h("p", h("b", "Remember: "), String(q.tip))),
     done && q.note && h("p.tm-exact", String(q.note)), h("p.tm-exact", String(q.sure)), foot);
 }
@@ -179,7 +186,7 @@ export function endData(chat) {
     };
   });
   const cost = rows.filter((r) => r.loss >= 0.005).sort((a, b) => b.loss - a.loss)[0];
-  return { title: titleOf(hand), c: hand.cards, b: hand.board, rows, worst: cost ? `The decision that cost most: the ${cost.street.toLowerCase()}, ${cost.loss.toFixed(2)} bb.` : "" };
+  return { title: titleOf(hand), c: hand.cards, b: hand.board, rows, worst: cost ? `The decision that cost most: the ${cost.street.toLowerCase()}, ${worth(hand, cost.loss)}.` : "", ...(hand.cur && { unit: unitOf(hand) }) };
 }
 const soundEnd = (e) => !!e && cards(e.c, 2) && cards(e.b, 5) && Array.isArray(e.rows) && e.rows.every((r) => r && strings([r.street, r.did, r.best, r.result]));
 function endCard(e) {
@@ -187,12 +194,20 @@ function endCard(e) {
     h("div.tv-head", h("div.tv-names", h("b.tv-title", "Your whole hand"), h("span.tv-sub", String(e.title || "")))),
     h("div.tm-hand", h("div", h("small", "You"), cardRow(e.c, { small: true })), e.b.length > 0 && h("div", h("small", "Board"), cardRow(e.b, { small: true }))),
     h("table.tm-diff.tm-steps-table.tm-played", h("thead", h("tr", h("td"), ["You", "Solver, mostly", "Result"].map((t) => h("th", { scope: "col" }, t)))),
-      h("tbody", e.rows.map((r) => h("tr", h("th", { scope: "row" }, r.street), h("td", r.did), h("td", r.best || "No answer"), h("td", r.result, num(r.loss) && r.loss >= 0.005 && h("span.num", ` ${r.loss.toFixed(2)} bb`)))))),
+      h("tbody", e.rows.map((r) => h("tr", h("th", { scope: "row" }, r.street), h("td", r.did), h("td", r.best || "No answer"), h("td", r.result, num(r.loss) && r.loss >= 0.005 && h("span.num", ` ${worth(soundUnit(e.unit), r.loss)}`)))))),
     e.worst && h("p.tm-line", String(e.worst)),
-    e.rows.some((r) => r.est) && h("p.tm-rough", "Where three or more players were in, the answer is an estimate, so it is not graded."),
+    e.rows.some((r) => r.est) && h("p.tm-rough", "An answer that is only an estimate is not graded: with three or more players in, or after betting before the flop that the charts do not know."),
     h("p.tm-exact", "How the hand ended says nothing about how well you played: each decision is judged by what you could know then."));
 }
 
+/** The walk through an own hand that was left before its end, newest first, from what the chats have stored: {id, title, at, when}, or null. */
+export function openWalk() {
+  const l = store.all("chats").filter((c) => c?.hand && Array.isArray(c.turns)).sort((a, b) => (b.updated || b.at || 0) - (a.updated || a.at || 0));
+  // Only the hand talked about last: an older walk was left on purpose.
+  const c = l[0];
+  const at = c && stands({ turns: c.turns.filter((t) => typeof t?.text === "string"), since: c.since });
+  return typeof at === "number" ? { id: c.id, title: c.title, at, when: c.updated || c.at || 0 } : null;
+}
 /** Hands the player saved: from "Review my hands", and those they talked about with the tutor. Newest first: [{hand, when}] */
 export async function savedHands(most = 6) {
   const { kept } = await import("./handhistory.js");

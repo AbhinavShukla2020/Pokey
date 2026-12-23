@@ -29,13 +29,14 @@ export function rakeWords(unit) {
 /**
  * How to write amounts. `unit` is the big blind in dollars, or 0 for big blinds:
  * {size: how much one big blind is, num(x): "5.5" or "$11", say(x): "5.5 bb" or "$11", act(a, {pot}), text(words)}.
+ * `say` writes the money another way, for a hand with a currency of its own.
  */
-export function writer(unit) {
+export function writer(unit, say) {
   if (!unit) return { money: false, size: 1, num: bb, say: (x) => `${bb(x)} bb`, act: actLabel, text: (t) => t };
-  const $ = (x) => dollars(x * unit);
+  const $ = say || ((x) => dollars(x * unit));
   const words = (t) => String(t)
     // "Checking is worth 0.53 bb, 0.24 more than betting": the second figure is an amount too, said without its unit.
-    .replace(/( worth [\u2212-]?\d+\.\d\d bb(?:,| and)[^%]{0,40}? )([\u2212-]?\d+\.\d\d)(?!\d|\s*(?:%|bb\b))/g, "$1$2 bb")
+    .replace(/( worth [\u2212-]?\d+\.\d\d bb(?:,| and)(?:[^%]|\d%){0,40}? )([\u2212-]?\d+\.\d\d)(?!\d|\s*(?:%|bb\b))/g, "$1$2 bb")
     // A rate or a depth is told in big blinds everywhere, so those stay.
     .replace(/(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?) bb\b(?! (?:per|deep|a hand))/g, (_, a, b) => `${$(+a)}-${$(+b)}`)
     .replace(/(\u2212|-)?(\d+(?:\.\d+)?) bb\b(?! (?:per|deep|a hand))/g, (_, minus, x) => $(minus ? -x : +x))

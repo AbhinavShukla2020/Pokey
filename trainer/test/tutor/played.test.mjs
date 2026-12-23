@@ -6,7 +6,8 @@ import { cards as C, load, stop } from "./app.mjs";
 
 const { PLAYED, STOP_IT, endData, playedAsk, playedChips, stepData, stepSay } = await load("tutor-played.js");
 const { HandSolve } = await load("hand-solve.js");
-const { actions, blank, fromHistory } = await load("hand.js");
+const H = await load("hand.js");
+const { actions, blank, fromHistory } = H;
 const { readHands } = await load("hhparse.js");
 const { readMark } = await load("tutor-marks.js");
 after(stop);
@@ -85,6 +86,25 @@ test("three players on a flop: an estimate, not graded, never a mistake", async 
   assert.match(q.lines[1], /equity is not all won/);
   const e = endData(chatOf(hand, s)).rows.at(-1);
   assert.ok(e.est && e.loss === null && !/mistake|blunder/i.test(e.result));
+});
+
+test("a hand in money is told in its money throughout, one in big blinds in big blinds", async () => {
+  const at = async (cur, bb, acts = ["f", "f", "f", "f", "r3", "r9", "f"]) => {
+    const hand = { ...HAND(), acts, bb, sb: bb / 2, cur };
+    const s = new HandSolve(hand);
+    await s.run();
+    return { hand, s, q: await stepData(s.spots[1], hand, 2, 2) };
+  };
+  const { hand, s, q } = await at("$", 400);
+  assert.deepEqual(q.unit, { cur: "$", bb: 400 });
+  assert.doesNotMatch([...q.lines, q.tip, q.note, ...q.l].join(" "), /\d bb\b|(?:raise|bet)s?(?: to)? \d/i);
+  s.spots[1].g = { grade: "mistake", loss: 0.4, share: 0.1, score: 30 };
+  assert.match(endData(chatOf(hand, s)).worst, /, \$160\.$/);
+  const plain = await at("", 1);
+  assert.equal(plain.q.unit, undefined);
+  assert.equal(H.worth(plain.hand, -0.4), "\u22120.40 bb");
+  assert.equal(H.worth({ cur: "\u20ac", bb: 0.02 }, 0.1), "under \u20ac0.01");
+  assert.equal(H.worth(hand, -1.5), "\u2212$600");
 });
 
 test("a pasted history becomes such a hand", async () => {
