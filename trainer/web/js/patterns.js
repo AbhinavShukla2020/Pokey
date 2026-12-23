@@ -27,8 +27,8 @@ const RECENT = 180;
  * much, next to never from one kind of pot, so these differ. Chosen on 700 simulated players. Waiting until a pattern had stood for some days,
  * or on fresh answers alone, cost more and helped less. */
 const EARLY = { z: 2.5, falls: 4 };
-const CLEAR = { z: 4.2, passive: 3.8, pot: 3, falls: 6, met: 14 };
-const clearZ = (x) => (x.pot ? CLEAR.pot : !x.area && x.kinds.every((k) => k === "fold" || k === "check") ? CLEAR.passive : CLEAR.z);
+const CLEAR = { z: 4.2, passive: 3.8, pot: 3, pair: 3.4, falls: 6, met: 14 };
+const clearZ = (x) => (x.id === "multi-pair" ? CLEAR.pair : x.pot ? CLEAR.pot : !x.area && x.kinds.every((k) => k === "fold" || k === "check") ? CLEAR.passive : CLEAR.z);
 /** What used to be a pattern, for `fixed`, which no screen shows. */
 const WAS = 3.4;
 /** A pattern has to be this much above the usual rate to matter, however many answers there are. */
@@ -205,6 +205,10 @@ const LIST = [
 
 /* ---------- the test ---------- */
 
+/** How much spots of one price class still differ in how hard they are, as a variance. Before the flop there are no prices and the classes are rough, so it
+ * is more there, but no more than half the usual rate: a mistake hardly anybody makes is no harder in one spot than in the next. Weak players were told of
+ * habits before the flop that were only the harder spots. */
+const SPREAD = { post: 0.0006, pre: 0.003, half: 0.5 };
 /** Falls against what the usual rate would give: {n traps, o falls, e expected, z, more: how far above, per chance}. Free choices add to `z` and `more`. */
 function against(list, rate) {
   let [e, v, o, n, over, free] = [0, 0, 0, 0, 0, 0];
@@ -217,7 +221,7 @@ function against(list, rate) {
   }
   // What to expect is itself only an estimate, and a poor one where few other decisions had that price. The added parts allow for it.
   if (rate.met) for (const [c, k] of by) v += (k ** 2 * rate[c] * (1 - rate[c])) / rate.met[c];
-  return { n, o, e, z: (o - e + over - 0.5) / Math.sqrt(v + 0.0006 * n ** 2 + 0.001 * free ** 2 + 0.5), more: (o - e + over) / Math.max(1, list.length) };
+  return { n, o, e, z: (o - e + over - 0.5) / Math.sqrt(v + (list[0]?.h.s ? SPREAD.post * n ** 2 : Math.max(SPREAD.post * n ** 2, Math.min(SPREAD.pre * n ** 2, (SPREAD.half * e) ** 2))) + 0.001 * free ** 2 + 0.5), more: (o - e + over) / Math.max(1, list.length) };
 }
 /** The part of a list since the player got better at it, if they clearly did: then the older part no longer counts. */
 function since(l, rate) {

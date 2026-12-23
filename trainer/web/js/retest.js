@@ -49,7 +49,7 @@ const spread = (list, rate, m) => sum(list.map((t) => ((p) => p * (1 - p))(rate[
 
 /**
  * What a re-test says. all: flattened answers up to its end, at: when the weakness became the focus, run: the answers it goes by (see resultsOf).
- * {before: {n, o}, now: {n, o}, other: {n, o}, z: of the mistakes, zCost: of the cost, was, is: cost per spot in bb (null before the flop), wasShare, isShare: of the pot}
+ * {before: {n, o}, now: {n, o}, other: {n, o}, z: of the mistakes, zCost: of the cost, was, is: cost per spot in bb (null before the flop), wasShare, isShare: of the pot, restShare: the same with the habit gone}
  */
 export function judge(id, all, at, run, o = BEFORE) {
   const x = finding(id);
@@ -70,11 +70,12 @@ export function judge(id, all, at, run, o = BEFORE) {
   const v = spread(old, rate, both.share) / was.room ** 2 + spread(mine, rate, both.share) / is.room ** 2;
   // What these very spots would have cost with the old habit, mistakes of other kinds included.
   const m = was.share;
-  let [cost, bb, vc, lean] = [0, 0, 0, 0];
+  let [cost, bb, vc, lean, rest] = [0, 0, 0, 0, 0];
   for (const t of fresh) {
     const [r, c] = [rate[t.c], priceOf(t)];
     const p = own(t) ? r + m * (1 - r) : r * (1 - m);
     cost += p * c;
+    rest += r * c; // with the habit gone and everything else as it was
     bb += p * c * potOf(t.h);
     vc += p * (1 - p) * c * c;
     if (own(t)) lean += (1 - r) * c;
@@ -85,7 +86,7 @@ export function judge(id, all, at, run, o = BEFORE) {
   const priced = run.every((h) => h.s && typeof h.l === "number");
   return {
     before: { n: was.n, o: was.o }, now: { n: is.n, o: is.o }, other: { n: new Set(other.map((t) => t.h)).size, o: new Set(other.filter((t) => t.fell).map((t) => t.h)).size },
-    z: (was.share - is.share) / Math.sqrt(v + 1e-6), zCost: (cost - sum(lost)) / Math.sqrt(vc + 1e-6), wasShare: cost / run.length, isShare: sum(lost) / run.length,
+    z: (was.share - is.share) / Math.sqrt(v + 1e-6), zCost: (cost - sum(lost)) / Math.sqrt(vc + 1e-6), wasShare: cost / run.length, isShare: sum(lost) / run.length, restShare: rest / run.length,
     was: priced ? bb / run.length : null, is: priced ? sum(run.map((h) => h.l)) / run.length : null, habit: [was.share, is.share], area: x.area, river: /^facing-fold(-river)?$/.test(id), pre: run.every((h) => !h.s),
   };
 }
@@ -112,11 +113,14 @@ export function dueFor(f, all, sessions, now) {
  * the cost and of the habit. Mistakes of every kind in one place are the vaguer finding and need more, as in patterns.js.
  * Folding too much on the river is found from few chances, so it looks worse at first than it is, and more of it has to be gone.
  * Before the flop there are no prices: the cost counts mistakes of every kind there, and those that are not the habit stay.
+ * Some habits cost little beside the ordinary mistakes in the same spots, betting too often above all, and those stay: after the flop it is enough that
+ * `gone` of what the habit itself adds is no longer there. Without this 10 of 43 simulated players who stopped betting too often were told, with it 24.
  * Set on simulated players over six weeks (test/progress/run.mjs), so that at most three in a hundred who change nothing are told so.
  */
-export const SURE = { z: 2.3, area: 4, cost: 1.2, left: 0.5, pre: 0.7, habit: 0.35, river: 0.25 };
+export const SURE = { z: 2.3, area: 4, cost: 1.2, left: 0.5, gone: 0.5, pre: 0.7, habit: 0.35, river: 0.25 };
 const most = (r) => (r.river ? SURE.river : SURE.habit) * r.habit[0];
-export const isBetter = (r) => !!r && r.z >= (r.area ? SURE.area : SURE.z) && r.zCost >= SURE.cost && r.isShare <= (r.pre ? SURE.pre : SURE.left) * r.wasShare && r.habit[1] <= most(r);
+const cheaper = (r) => r.isShare <= (r.pre ? SURE.pre : SURE.left) * r.wasShare || (!r.pre && !r.area && r.wasShare > r.restShare && r.wasShare - r.isShare >= SURE.gone * (r.wasShare - r.restShare));
+export const isBetter = (r) => !!r && r.z >= (r.area ? SURE.area : SURE.z) && r.zCost >= SURE.cost && cheaper(r) && r.habit[1] <= most(r);
 /** Spots of the same kind met in the days before a re-test speak with it: twenty alone are few. */
 const WEEK = 7 * DAY;
 /** What every re-test of a weakness said, oldest first: [{...judge(), t, own: spots of the re-test itself, better}]. f: {id, at}. */
