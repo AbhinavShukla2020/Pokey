@@ -201,15 +201,15 @@ export function spotStrip(chat) {
     const list = a ? spotTiles(a) : chat.ctx.chosen !== undefined && chat.ctx.chosen !== null || !d.drill ? tilesOf(d.acts, d.freq, d.ev, d.street ? d.pot : undefined, chat.ctx.chosen) : [];
     const title = d?.title || a?.n || chat.title;
     const story = (d?.history || []).filter((x) => !/ folds$/.test(x) && !/^(Flop|Turn|River) /.test(x)).slice(-3).join(", ");
-    const now = a && (noLonger(a) ? "unsure" : a.g);
-    const g = GRADES[now];
+    const was = a && (noLonger(a) ? "unsure" : a.g);
+    const g = GRADES[was];
     el.classList.toggle("small", small);
     fill(el,
       h("div.hs-top", cardRow(cards, { small: true }), h("span.hs-seat", d ? d.seats[d.hero.seat].name : a.p || ""), board.length > 0 && cardRow(board, { small: true }), h("span.hs-pot", h("small", "Pot "), h("b", bb(d ? d.pot : a.pot || 0))), foldBtn(small, () => ((open = !open), draw(true)))),
       h("div.hs-step", h("p", h("b", title), h("small", story || (a?.t ? ago(a.t) : "")))),
       small && list.length > 0 && tiles(list.filter((q) => q.f >= 0.02 || q.mine).sort((x, y) => y.f - x.f).slice(0, 3), { small: true }),
       !small && h("div.hs-more", h("div.hs-table", table),
-        list.length > 0 && h("div.hs-dock", g && h("div.hs-say", h("p", h("b.hs-mark", { class: toneOf(now) }, g.label + ". "), h("small.soft", counts(now) && a.l >= 0.005 ? `It cost ${a.l.toFixed(2)} bb.` : "", a.t ? ` You played this ${ago(a.t)}.` : ""))), tiles(list))));
+        list.length > 0 && h("div.hs-dock", g && h("div.hs-say", h("p", h("b.hs-mark", { class: toneOf(was) }, g.label + ". "), h("small.soft", counts(was) && a.l >= 0.005 ? `It cost ${a.l.toFixed(2)} bb.` : "", a.t ? ` You played this ${ago(a.t)}.` : ""))), tiles(list))));
   }
   for (const m of [wide, phone]) m.addEventListener("change", () => el.isConnected && draw());
   draw();
