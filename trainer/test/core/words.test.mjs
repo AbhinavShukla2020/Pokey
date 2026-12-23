@@ -59,6 +59,11 @@ test("a sentence is told in one unit", () => {
   assert.equal(text("Stacks of 40-100 bb"), "Stacks of $80-$200");
   assert.equal(text("Folding costs -2.5 bb, \u22121 bb at best"), "Folding costs \u2212$5, \u2212$2 at best");
   assert.equal(text("calls 2 times in 5, calls 30%"), "calls 2 times in 5, calls 30%");
+  // The second of two values goes without its unit in big blinds, and is an amount all the same.
+  assert.equal(text("Checking is worth 3.25 bb, 0.50 more than betting. This happens 1.25 times."), "Checking is worth $6.50, $1 more than betting. This happens 1.25 times.");
+  assert.equal(text("Calling is worth 1.50 bb, raising \u22120.50."), "Calling is worth $3, raising \u2212$1.");
+  assert.equal(text("This is close: betting is worth 2.50 bb and checking 2.00."), "This is close: betting is worth $5 and checking $4.");
+  assert.equal(text("Raise to 21 is worth 1.50 bb, a gap of 2.50% of the pot"), "Raise to $42 is worth $3, a gap of 2.50% of the pot");
 });
 
 test("a numbered list keeps its numbers", () => {

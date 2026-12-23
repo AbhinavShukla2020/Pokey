@@ -164,7 +164,7 @@ details>summary:not(.ck-list *)::after{content:"";flex:none;width:8px;height:8px
 @media(max-width:760px){
 .course-now .btn.quiet:first-child{margin-inline-start:-16px}
 .progress .wrap:has(>.btn.main+.btn)>.btn{flex:1 1 40%;padding-inline:8px}.progress .wrap:has(>.btn.main+.btn)>.btn.main{flex-basis:100%;min-height:54px;font-size:18px}}
-@media(max-width:375px){.study .head .seg button{font-size:13px;padding-inline:0}.study-bar>select{padding-inline:9px 20px;background-position:right 5px center}.pr-menu .seg button{padding-inline:8px}}
+@media(max-width:375px){.study .head .seg button{font-size:13px;padding-inline:0}.study-bar>select{padding-inline:9px 20px;background-position:right 5px center}.study-bar>.pf-both{flex:0 0 142px!important}.pr-menu .seg button{padding-inline:8px}}
 /* a finger leaves no pointer behind: what was pressed last must not stay lit */
 @media(hover:none){.btn.main:hover{background:var(--key)}.act:hover{filter:none}.act:active{filter:brightness(.9)}:is(.hm-row,.tf-ask,.pr-line>button:first-child):hover{background:none}.btn.quiet:hover{background:none}}
 /* Tutor on its side: the pot beside the board, clear of the player's cards */

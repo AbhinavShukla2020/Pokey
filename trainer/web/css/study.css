@@ -227,7 +227,7 @@ button.combo[aria-pressed=true]{box-shadow:0 0 0 2px var(--brand)}
 .st:not(.now):has(.st-act[aria-pressed=true],div.st-act){min-width:0}.st:not(.now):has(.st-act[aria-pressed=true],div.st-act) .st-act[aria-pressed=false]{display:none}.st:not(.now):has(.st-act[aria-pressed=true],div.st-act) .st-acts{grid-template-columns:auto}.st:not(.now) .st-head{gap:8px}
 .wk .grid13{width:calc(100% + 20px);margin-inline:-10px;border-radius:4px}.study .grid13 b,.sheet .grid13 b{font-size:clamp(10px,3vw,14px)}
 .study .grid13.noted small{bottom:2px;font-size:10px}.study .grid13.noted b:has(+small:not(:empty)){transform:translateY(-5px)}.hover{display:none}
-.lens{flex-wrap:nowrap;gap:6px}.mode{padding:0;width:44px;flex:none}.mode span{display:none}.pair{gap:10px}.lens .seg button{padding-inline:9px;font-size:14px}.lens select{padding-inline:10px 26px;background-position:right 10px center;font-size:16px}
+.lens{flex-wrap:nowrap;gap:6px}.mode{padding:0;width:44px;flex:none}.mode span{display:none}.pair{gap:10px}.lens .seg button{padding-inline:9px;font-size:14px}.lens select{padding-inline:10px 26px;background-position:right 10px center;font-size:16px}.lens>.seg:has(+span){flex:none;max-width:70%}
 .study-bar{gap:6px;margin-bottom:6px}.study-bar>.seg,.study-bar>.inline{display:none}.pf-both{display:block}.study-bar>select{flex:1 1 auto!important;margin:0!important;padding-inline:11px 25px;background-position:right 9px center}.study-bar .again{display:none}
 .solving .off{display:grid;gap:4px}.suit{grid-template-columns:repeat(7,minmax(0,1fr))}.deck{gap:7px}.deck button{min-height:46px}
 .combo-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.wideonly{display:none!important}.tx{grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px}.txbar{grid-area:2/1/3/4}
@@ -299,7 +299,7 @@ summary.why-top::after{content:"";position:absolute;inset-inline-end:4px;top:50%
 .wk.post.quizzing>.wk-main>*{display:none}
 .head-board{display:block;flex:none}.head-board .card.small{--w:25px}.head-board .cards{gap:2px;flex-wrap:nowrap}.study .inside h1{font-size:17px;line-height:1.15;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 summary.why-top{min-height:44px}
-.wk.post>.wk-acts .tile{padding-inline:9px}.wk.post>.wk-acts .tile>span{font-size:14px;letter-spacing:-.01em}.wk.post>.wk-acts .tile>small{font-size:13px}.wk.post>.wk-acts .tiles:has(.tile:nth-child(4)) .tile>small+small{display:none}
+.wk.post>.wk-acts .tile{padding-inline:9px}.wk.post>.wk-acts .tile>span{font-size:14px;letter-spacing:-.01em}.wk.post>.wk-acts .tile>small{font-size:13px}.wk.post>.wk-acts .tiles:has(.tile:nth-child(4)) .tile>small+small{display:none}.wk.post>.wk-acts .tiles:has(.tile:nth-child(4)) .tile>span{white-space:normal}
 }
 /* the tiles under the chart carry the shares, so the line above it only names the options, in one row; a short phone has no room for the tiles, so it keeps both */
 @media(max-width:760px) and (min-height:700px){.wk.post .st.now.wide:not(.three,.more){min-width:0}.wk.post .st.now.wide:not(.three,.more) .st-acts{grid-template-columns:repeat(4,auto)}.wk.post .st.now.wide:not(.three,.more) .st-act{padding-inline:6px;gap:5px;white-space:nowrap}.wk.post .st.now.wide:not(.three,.more) em{display:none}}

@@ -16,7 +16,7 @@ import { unit } from "./setup.js";
 import { BORROWED, borrowed } from "./seats.js";
 import { settings } from "./settings.js";
 import { rangeText } from "./rangepicker.js";
-import { ROUGH, disorder } from "./tutor-facts.js";
+import { ROUGH, disorder, roughness } from "./tutor-facts.js";
 
 // "R" stands for the raise size the solver was trained with at that point.
 const SPOTS = {
@@ -186,8 +186,11 @@ export async function show(el, opt, ctx) {
     return pokerTable({ ...d, hero: { seat, cards: [] } }, { num });
   };
 
+  /** Why an answer is rougher than others, in the words of the tutor and the walks; "" for the usual lines. */
+  const loose = (line) => roughness({ k: "hand", s: 0, entry: { line } });
+
   /** What these answers do not cover, said next to them. */
-  const owned = () => [now && !now.over && trained(now) && disorder(now) > ROUGH && h("p.notice.rough", "Training seldom got here, so parts of this chart contradict each other. Read it as a rough guide."), lent && h("p.notice.lent", BORROWED), odd && (now.over || trained(now)) && h("p.notice.odd-size", odd)];
+  const owned = () => [now && !now.over && trained(now) && (disorder(now) > ROUGH ? h("p.notice.rough", "Training seldom got here, so parts of this chart contradict each other. Read it as a rough guide.") : loose(state.line.slice(0, state.at)) && h("p.notice.rougher", loose(state.line.slice(0, state.at)))), lent && h("p.notice.lent", BORROWED), odd && (now.over || trained(now)) && h("p.notice.odd-size", odd)];
 
   function decision(pf, line, follow, done, onQuiz) {
     const names = SEATS[state.players];
@@ -375,6 +378,7 @@ export async function show(el, opt, ctx) {
     if (k !== undefined && pf.grid[k]) facts.push(`The hand in question is ${className(k)}: ` + pf.acts.map((a, i) => `${bareLabel(a)} ${pct(pf.grid[k][i])}`).join(", ") + ".");
     if (lent) facts.push(BORROWED);
     if (trained(pf) && disorder(pf) > ROUGH) facts.push("Training seldom got here, so parts of this chart contradict each other. It is a rough guide only.");
+    else if (trained(pf) && loose(line)) facts.push(loose(line));
     if (odd) facts.push(odd);
     facts.push("Preflop frequencies come from self-play training; small differences are noise.");
     return { kind: "topic", place: { line, stack: state.stack, players: state.players, ...(k !== undefined && { k }) }, title: k === undefined ? title : `${className(k)}: ${title}`, facts, opener: k === undefined ? "What is the idea behind this range?" : `Why is ${className(k)} played this way here?` };
@@ -392,7 +396,7 @@ export async function show(el, opt, ctx) {
     const top = Math.max(...reach);
     const { raises } = readLine(state.line, state.players);
     const kind = ["limped pot", "raised pot", "3-bet pot", "4-bet pot"][raises] || "5-bet pot";
-    const title = `${live.map((i) => names[i]).join(" and ")} ${deep.length > 1 ? "see a flop" : "are all-in"}`;
+    const title = `${live.map((i) => names[i]).join(", ").replace(/, ([^,]+)$/, " and $1")} ${deep.length > 1 ? "see a flop" : "are all-in"}`;
     const next = h("div.stackv");
     if (live.length > 2) {
       const all = h("div", h("button.btn", { type: "button", onclick: () => ctx.open("multi") }, "All multiway pots"));
