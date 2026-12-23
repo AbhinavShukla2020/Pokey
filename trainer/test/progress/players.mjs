@@ -122,9 +122,10 @@ export const HABITS = {
 /**
  * who: {name, blur, slip, lapse, habit, much, day0..}. `mood(ctx)`: how far a day or an hour changes them, given
  * {day, hour, quick}: {blur, slip, lapse, much} to be multiplied in. x: {pool, app, seed, days, perDay, start}.
+ * `spots(day)`: "all" or "sure" for a player who switches in Practice; `pool` is then {all, sure}.
  * `app` are the app's own functions (see run.mjs), so the version under test decides what is dealt.
  */
-export function live(who, { pool, app, seed = 1, days = 28, perDay = 30, start = new Date(2026, 8, 7, 12).getTime(), look = () => {}, each = 1, steer = true }) {
+export function live(who, { pool, app, seed = 1, days = 28, perDay = 30, start = new Date(2026, 8, 7, 12).getTime(), look = () => {}, each = 1, steer = true, spots: which = null }) {
   const r = rng(seed);
   const sessions = [];
   const cards = new Map();
@@ -134,8 +135,10 @@ export function live(who, { pool, app, seed = 1, days = 28, perDay = 30, start =
   let test0 = null; // the re-test under way
   let n = 0;
   const habit = HABITS[who.habit];
-  const flops = pool.drills;
-  const drillsOf = app.DRILLS.filter((d) => flops.includes(d.id));
+  const pools = pool;
+  let drillsOf;
+  const open = () => (drillsOf = app.DRILLS.filter((d) => pool.drills.includes(d.id)));
+  if (!which) open();
 
   const pickSpot = (id, pr, like) => {
     const lv = pr.level >= 2.5 ? 3 : pr.level >= 1.5 ? 2 : 1;
@@ -193,6 +196,11 @@ export function live(who, { pool, app, seed = 1, days = 28, perDay = 30, start =
 
   for (let day = 0; day < days; day++) {
     if (who.off?.(day, r)) continue;
+    if (which) {
+      app.allSpots(which(day) === "all");
+      pool = pools[which(day)];
+      open();
+    }
     const hour = who.hour ? who.hour(day, r) : 0;
     let t = start + day * DAY + hour * 36e5 + Math.floor(r() * 36e5);
     const quick = who.quick ? who.quick(day, r) : false;

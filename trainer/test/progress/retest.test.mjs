@@ -87,9 +87,26 @@ test("what is left of a habit: folding rivers has to go further, and vague findi
   assert.match(saysOf({ ...r, river: true }).sure, /habit still wins/);
   assert.ok(isBetter({ ...r, river: true, habit: [0.6, 0.14] }));
   assert.equal(isBetter({ ...r, isShare: 0.06 }), false, "cost has not halved");
+  assert.ok(isBetter({ ...r, isShare: 0.06, pre: true }), "before the flop there are no prices, only mistakes");
+  assert.equal(isBetter({ ...r, isShare: 0.08, pre: true }), false);
   assert.equal(isBetter({ ...r, area: true }), false);
   assert.match(saysOf({ ...r, area: true }).sure, /luck/);
   assert.match(saysOf({ ...r, area: true, z: 5, isShare: 0.06 }).sure, /cost/);
+});
+
+test("a bet size is judged by the bets alone, not by what else went wrong that week", () => {
+  const bet = { s: 3, k: "btn-bb-Kd8c5h|1", d: "river-bet", c: [40, 33], b: [46, 24, 13, 2, 7], p: "BTN", acts: ["x", "b3", "b9"], f: [2, 3, 95], e: [0, 1, 3], pot: 10, n: "BTN vs BB, raised pot" };
+  const small = { ...bet, a: 1, g: "mistake", l: 2 };
+  const big = { ...bet, a: 2, g: "best", l: 0 };
+  const run = (hand, n, day, o) => ({ start: day * DAY, drill: "mixed", mode: "daily", hands: Array.from({ length: n }, (_, i) => ({ ...hand, t: day * DAY + i })), ...o });
+  const before = run(small, 30, 90);
+  const test = run(big, 20, 110, { mode: "retest", focus: "sizing-small", since: 100 * DAY });
+  const elsewhere = run(fold, 60, 109);
+  const f = { id: "sizing-small", at: 100 * DAY };
+  const of = (...s) => resultsOf(f, flatten(s), s)[0];
+  assert.equal(of(before, test).better, true);
+  assert.equal(of(before, elsewhere, test).better, true, "folds of the same week do not count here");
+  assert.equal(of(before, elsewhere, { ...test, hands: test.hands.map((h) => ({ ...h, a: 1, g: "mistake", l: 2 })) }).better, false);
 });
 
 test("no re-test in spots that practice holds back, unless the player has all of them on", () => {

@@ -43,7 +43,7 @@ const SIZE = PRE + 4;
 const PREFLOP = { inaccuracy: 0.08, mistake: 0.25, blunder: 0.5 };
 export const costOf = (h) => (typeof h.l === "number" ? h.l : h.s ? 0 : PREFLOP[h.g] || 0);
 
-/** The traps in an answer: [{h, kind, price: what it costs as a share of the pot or null, c: price class, fell}], and with `free` also its free choices: [{h, kind, q: how often to expect it, chose}]. `kind` is fold, check, call, raise, or "small"/"big" for a wrong bet size. */
+/** The traps in an answer: [{h, kind, price: what it costs as a share of the pot or null (of a wrong size the mildest, `usual`: their average), c: price class, fell}], and with `free` also its free choices: [{h, kind, q: how often to expect it, chose}]. `kind` is fold, check, call, raise, or "small"/"big" for a wrong bet size. */
 export function traps(h, free = false) {
   const out = [];
   const pot = Math.max(h.s ? 1 : 5, h.pot || 1);
@@ -74,7 +74,7 @@ export function traps(h, free = false) {
     const fav = ups.reduce((a, b) => (h.f[b] > h.f[a] ? b : a));
     for (const [kind, l] of [["small", ups.filter((i) => h.x[i].to < h.x[fav].to)], ["big", ups.filter((i) => h.x[i].to > h.x[fav].to)]]) {
       const bad = l.filter((i) => h.f[i] < 15 && (!ev || (best - ev[i]) / pot >= least));
-      if (bad.length) out.push({ h, kind, price: ev ? (best - Math.max(...bad.map((i) => ev[i]))) / pot : null, c: SIZE + (bad.some((i) => (h.f[i] || 0) >= 5) ? 0 : 1), fell: bad.includes(h.a) && h.lost > 0 });
+      if (bad.length) out.push({ h, kind, usual: ev && sum(bad.map((i) => best - ev[i])) / bad.length / pot, price: ev ? (best - Math.max(...bad.map((i) => ev[i]))) / pot : null, c: SIZE + (bad.some((i) => (h.f[i] || 0) >= 5) ? 0 : 1), fell: bad.includes(h.a) && h.lost > 0 });
     }
   }
   return out;
