@@ -18,7 +18,7 @@
 .tv-read{height:76px;display:grid;align-content:center;gap:6px}
 /* actions across, hands down */
 .tv-acts{display:grid}.tv-row{display:grid;grid-template-columns:minmax(68px,1.25fr) repeat(var(--n),minmax(0,1fr));gap:0 4px;align-items:center;height:26px;text-align:end;font-size:14px}
-.tv-key{height:24px;color:var(--soft);font-size:12px}.tv-key span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tv-key i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-inline-end:4px}
+.tv-key{min-height:24px;height:auto;color:var(--soft);font-size:12px}.tv-key span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tv-key i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-inline-end:4px}
 .tv-who{text-align:start;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tv-top{font-weight:700}.tv-nil{color:var(--soft)}
 .tv-row .tv-none{grid-column:2/-1;text-align:start;font-size:13px}.tv-none{color:var(--soft)}
 .tv-stack{height:12px;border-radius:4px;background-color:var(--line)}.tv-stack.thin{height:6px;margin-bottom:6px;border-radius:3px}
@@ -71,3 +71,6 @@ body.tutor-on .tv-back{display:none}
 .tv-large .tv{padding:16px 18px 20px;font-size:16px}.tv-large .tv-head{padding-inline-end:44px}.tv-large .tv-more{display:none}.tv-large .tv-title{font-size:19px;line-height:25px}.tv-large .tv-sub{font-size:15px;line-height:20px}.tv-large .tv-row{font-size:16px;height:30px}.tv-large .tv-key{font-size:14px}.tv-large .tv-read{height:auto}
 .tv-shut{position:absolute;right:8px;top:12px;z-index:1}
 @media(prefers-reduced-motion:no-preference){.tv-room{animation:land .18s var(--ease) both}}
+
+/* four options and an EV in a narrow chat: the colour stands over the name, so that "Bet 25%" is not cut to "Bet 2" */
+@media(max-width:1500px){.tv:not(.tv-large) .tv-acts:has(.tv-key>span:nth-child(5)) .tv-key{align-items:end;padding-bottom:2px}.tv:not(.tv-large) .tv-acts:has(.tv-key>span:nth-child(5)) .tv-key i{display:block;margin:0 0 2px auto;width:14px;height:5px}.tv:not(.tv-large) .tv-acts:has(.tv-key>span:nth-child(5)) .tv-row{grid-template-columns:minmax(52px,1fr) repeat(var(--n),minmax(0,1fr))}}

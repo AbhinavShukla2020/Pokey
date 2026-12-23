@@ -131,10 +131,14 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await tap('.grid13 [data-k="154"]');
     ok((await p.locator(".combo-tiles .combo").count()) === 6, at("a hand shows its suit combinations"));
     ok(await see(".combo-tiles", "Eq"), at("with equity"));
+    ok(await see(".over h3", "BTN with KK") && (await p.locator(".over .tile small").allInnerTexts()).filter((x) => /EV/.test(x)).length === 4, at("the actions stay beside it, each with the hand's EV"));
+    ok(await see(".why-cmp", "EV[\\s\\S]*BB folds[\\s\\S]*Bet 25%"), at("and the actions side by side"));
+    if (phone) ok((await p.locator(".head-board .card").count()) === 3 && await p.locator(".head-board").isVisible(), at("the board stands in the heading"));
+    ok(await wide(), at("nothing runs off the side"));
     ok(await see(".why", "Against calls[\\s\\S]*(For value|As a bluff|For protection)"), at("why the hand is played so"));
     await tap(".combo-tiles button.combo >> nth=0");
     ok(await see(".why h3", "K\\S ?K\\S"), at("and for one suit combination"));
-    await tap('text="Let go"');
+    await tap('.over .btn:has-text("Whole range")');
     await tap('.mode[aria-label="Both ranges"]');
     ok((await p.locator(".pair .grid13").count()) === 2, at("both ranges at once"));
     await tap('.mode[aria-label="Both ranges"]');
@@ -164,8 +168,12 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.selectOption(".view", "weight");
     ok(await see(".made", "Value \\d+%[\\s\\S]*BB \\d"), at("the range view says what each range has made"));
     await p.selectOption(".view", "mix");
+    ok((await p.locator(".tile").count()) === 4, at("the actions are there on every tab"));
+    await tap('.grid13 [data-k="154"]');
     await tap('.st.now .st-act:has-text("Bet 25%")');
     ok(await now("BB"), at("an option in the strip is followed"));
+    ok(await see(".over", "BB, whole range[\\s\\S]*BB never has KK"), at("a hand the next player cannot have gives way to the whole range"));
+    await tap('.grid13 [data-k="154"]');
     await tap('.tabs button:has-text("Overview")');
     if (!phone) {
       await p.keyboard.press("z");

@@ -3,7 +3,7 @@ import { h, pct, sum } from "./util.js";
 import { COMBOS, RANKS, SUITS, combo as comboOf, name, parse, pretty, rank, suit, symbol } from "./cards.js";
 import { equity } from "./engine.js";
 import { card, chips, tableTop } from "./table.js";
-import { amount, equities, evs, num, svgEl } from "./study-kit.js";
+import { amount, equities, num, svgEl } from "./study-kit.js";
 
 export const isCard = (x) => typeof x === "string";
 
@@ -52,7 +52,7 @@ export function versus(names, v, eq) {
     return top / (all || 1);
   });
   return h("div.versus", equityBar(names, eq.avg),
-    h("div.vssub.num", [0, 1].map((p) => h("span", v.player === p && !v.unpriced && v.acts && h("b", `EV ${evs(v.ev)}`), h("span", { title: "Hands with at least 80% equity against the other range" }, `${pct(nuts[p])} have 80%+ equity`)))));
+    h("p.vssub.soft.num", "Hands with 80% equity or more: ", [0, 1].map((p) => [p ? ", " : "", names[p], " ", h("b", pct(nuts[p]))])));
 }
 
 /** Equity of both ranges as one bar, named at its ends. */

@@ -241,7 +241,7 @@ export async function show(el, opt, ctx) {
         tiles(pf.acts, hand ? q : total?.mix, { combos: total && !hand ? total.combos : undefined, ev: q && pf.worth ? pf.worth.map((a) => a[k] / 100) : null, chosen: done === undefined ? -1 : pf.acts.findIndex((a) => TOKEN(a) === done), onPick: follow, onPeek: seat === me && ok && ((i) => { peek = i; grid.paint(); }) }),
         h("p.soft.small", !hand ? "Tap an action to follow it, or a hand to see how it is played."
           : !q ? "Not trained in this line." : w < 0.02 ? "This hand does not normally get here, so its strategy is a guess at best."
-            : `${pct(w, w < 0.1 ? 1 : 0)} of it is in range.${pf.worth ? ` EV in ${evIn()} from here on, estimated by playing the hand out many times.` : ""}`));
+            : `${w > 0.995 ? `Every ${className(k)} gets here.` : `${pct(w, w < 0.1 ? 1 : 0)} of ${names[me]}'s ${className(k)} gets here, the rest was played another way.`}${pf.worth ? ` EV in ${evIn()} from here on, estimated by playing the hand out many times.` : ""}`));
     };
     const ask = h("div.wrap.wk-links");
     const drawAsk = () => fill(ask, tutorLink(() => topic(pf, line, state.k ?? undefined), state.k === null ? "Ask the tutor" : `Ask about ${className(state.k)}`), ok && h("button.btn.small.quiz-start", { type: "button", onclick: quiz }, "Quiz me here"), drillLink(!lent && drillFor(line, state)));
@@ -379,7 +379,7 @@ export async function show(el, opt, ctx) {
     if (trained(pf) && disorder(pf) > ROUGH) facts.push("Training seldom got here, so parts of this chart contradict each other. It is a rough guide only.");
     if (odd) facts.push(odd);
     facts.push("Preflop frequencies come from self-play training; small differences are noise.");
-    return { kind: "topic", place: { line, stack: state.stack, players: state.players }, title: k === undefined ? title : `${className(k)}: ${title}`, facts, opener: k === undefined ? "What is the idea behind this range?" : `Why is ${className(k)} played this way here?` };
+    return { kind: "topic", place: { line, stack: state.stack, players: state.players, ...(k !== undefined && { k }) }, title: k === undefined ? title : `${className(k)}: ${title}`, facts, opener: k === undefined ? "What is the idea behind this range?" : `Why is ${className(k)} played this way here?` };
   }
 
   function finish(pf) {

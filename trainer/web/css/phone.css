@@ -172,3 +172,6 @@ details>summary:not(.ck-list *)::after{content:"";flex:none;width:8px;height:8px
 /* a small phone on its side has the tabs below: keep them low */
 @media(max-width:760px) and (max-height:480px){:root{--nav:46px}#rail nav a{gap:0;line-height:1.1}#rail .ico{width:20px;height:20px}}
 @media(max-width:760px) and (max-height:500px) and (orientation:landscape){.pr:not(.over){margin:-14px -14px calc(-24px - var(--nav) - var(--safe))}}
+
+/* ---------- a lesson has the whole screen, as a run of practice does: its own arrow leads back to the course ---------- */
+@media(max-width:760px),(max-width:980px) and (max-height:500px){body:has(.ln) #rail{display:none}body:has(.ln){--nav:0px}}
