@@ -111,7 +111,7 @@ chart is out of order by more than `ROUGH` (`disorder` in `tutor-facts.js`) is n
 * The re-test: `js/retest.js` (pure) and `js/retest-view.js`. `go("practice", {mode: "retest", focus: id})` deals 20 spots of one weakness that was a focus, a few of them with the old habit as the right play. `works(plan, x)` in `tutor-plan.js` tells how each focus stands: training, ready, again or better. What a re-test has shown to be better no longer counts as a finding (`overcome()`, used by `analyse()`). Drills take `opt.tells(answer) -> weight` to choose the hand by the answer it would leave behind.
 * `gains()` in `tutor-plan.js`: weaknesses that were a focus (`plan.focuses`: id, title, since when) and have become clearly rarer. Anything stricter or looser has to be measured first:
   `learns: ...` and the unchanged players in `run.mjs`, 42 days.
-* To measure new charts or flops: `FLOPS=<folder of id.bin and id.json> node trainer/test/progress/deal-pool.mjs POOL.jsonl 500`, then `POOL=POOL.jsonl SEED=<new> node trainer/test/progress/run.mjs 30 28 40`.
+* To measure new charts or flops: `FLOPS=<folder of id.bin and id.json> node trainer/test/progress/deal-pool.mjs POOL.jsonl 500`, then `POOL=POOL.jsonl SEED=<new> node trainer/test/progress/run.mjs 30 28 40`. Both take `SURE_ONLY=1` for a player who has not asked for all spots (`js/trust.js`), which is how everybody begins.
   `paired.mjs` lets two versions judge the same answers, which is what tells a change from chance: twelve players do not.
 * `js/review-cards.js`: `nextCard` (when a missed idea comes back) and `inOrder` (which of those due comes first: what belongs to a weakness, then what cost most).
 * `go("practice", {spot})` deals a stored answer's spot unanswered, then others like it.
