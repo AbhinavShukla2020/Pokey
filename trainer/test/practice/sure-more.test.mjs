@@ -1,0 +1,88 @@
+// What practice kept to its reliable spots (web/js/trust.js) does with what comes from elsewhere: custom drills, look-alikes of
+// stored hands, re-tests of habits that show only in rougher spots, and answers graded by what they are worth (defend.js).
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+globalThis.pokeyAllSpots = false;
+const { load, stop } = await import("../tutor/app.mjs");
+const D = await load("drills.js");
+const S = await load("store.js");
+const M = await load("model.js");
+const T = await load("trust.js");
+const R = await load("retest.js");
+const P = await load("patterns.js");
+const { flatten } = await load("leaks.js");
+after(stop);
+const all = (on) => (S.put("meta", "settings", { allSpots: on }), D.offer());
+const spec = (o) => D.validateSpec({ name: "Mine", ...o }).spec;
+
+test("a custom drill says how much of it is among the reliable spots", () => {
+  const is = (o, x) => assert.equal(D.sureOf(spec(o)), x, JSON.stringify(o));
+  is({ street: "preflop", hero: ["BB"], villain: ["BTN"], spots: ["vs_open"] }, "all");
+  is({ street: "preflop", hero: ["BTN"], spots: ["vs_open"] }, "all");
+  is({ street: "preflop", hero: ["BTN"] }, "some");
+  is({ street: "preflop", hero: ["CO"], spots: ["rfi"], stacks: [100, 40] }, "some");
+  is({ street: "preflop", hero: ["CO"], spots: ["rfi"], stacks: [40] }, "none");
+  is({ street: "preflop", spots: ["vs_3bet"] }, "none");
+  is({ street: "preflop", hero: ["SB"], spots: ["rfi"] }, "none");
+  is({ street: "flop", hero: ["BTN"], villain: ["BB"], pot: ["raised"] }, "all");
+  is({ street: "flop", facing: "bet" }, "some");
+  is({ street: "river", pot: ["3bet"] }, "none");
+  is({ street: "turn", pot: ["raised"], stacks: [60] }, "none");
+});
+test("it deals only those, all of it when asked, and all of it with all spots chosen", async () => {
+  const s = spec({ street: "preflop", hero: ["BTN"], stacks: [100, 40] });
+  const dealt = async (d, n = 40) => (await Promise.all(Array.from({ length: n }, () => d.make({})))).map((x) => D.isSure({ k: x.key }));
+  assert.ok((await dealt(D.customDrill(s, "a"))).every(Boolean));
+  assert.ok((await dealt(D.customDrill(s, "a", { everything: true }))).some((x) => !x));
+  all(true);
+  assert.equal(D.sureSays("none"), "", "nothing to say with all spots");
+  assert.ok((await dealt(D.customDrill(s, "a"))).some((x) => !x));
+  all(false);
+  assert.match(D.sureSays("some"), /Only the most reliable/);
+  // One with nothing reliable in it is dealt as it is: the screen asks first.
+  assert.ok((await dealt(D.customDrill(spec({ spots: ["vs_3bet"], street: "preflop" }), "b"), 5)).every((x) => !x));
+});
+test("a stored hand from a rougher pot has look-alikes, though its drill deals none of that kind", async () => {
+  const f = (await D.replay({ k: "btn-bb4-Kd8c5h|", c: [51, 47], p: "BB", d: "full-hand", s: 1 }));
+  const a = { ...M.attempt(f, 0), t: 1 };
+  assert.ok(!D.isSure(a));
+  const hands = new Set();
+  for (let i = 0; i < 12; i++) hands.add(String((await D.similar(a, { now: true })).hero.cards.map((c) => c >> 2)));
+  assert.ok(hands.size > 1, `the same hand every time: ${[...hands]}`);
+});
+test("no re-test is offered for a habit that cannot come up", () => {
+  for (const id of ["pre-open-call", "area-limped"]) {
+    assert.equal(R.layout(id), null, id);
+    assert.equal(R.dueFor({ id, at: 1 }, [], [], Date.now()).held, true, id);
+    all(true);
+    assert.ok(R.layout(id), id);
+    all(false);
+  }
+  assert.ok(R.layout("pre-open-fold") && R.layout("pre-blinds-raise"));
+});
+test("where an answer is as good as the chart's own, it is no chance to go wrong", async () => {
+  // Nine-five suited from the big blind: the chart hardly ever raises it, played out it is worth about as much.
+  const line = "pf|f f f r2.5 f";
+  let found = 0;
+  for (let k = 0; k < 169 && found < 3; k++) {
+    const { classCombos, COMBOS } = await load("cards.js");
+    const d = await D.replay({ k: line, c: [...COMBOS[classCombos(k)[0]]], p: "BB", d: "bb-defend", s: 0 }).catch(() => null);
+    const up = d?.acts.findIndex((a) => a.t === "r" && !a.allin);
+    if (!d?.worth || M.doubtful(d) || !(d.freq[up] < 0.04) || !M.fineOf(d).includes(up)) continue;
+    found++;
+    const a = M.attempt(d, up);
+    assert.equal(M.GRADES[a.g].score, 100);
+    assert.ok(a.fi.includes(up));
+    const [h] = flatten([{ hands: [{ ...a, t: 1 }] }]);
+    assert.ok(!P.traps(h).some((t) => t.kind === "raise"), "it cannot be a mistake, so it is not counted as one avoided");
+    assert.equal(R.worth(P.finding("pre-blinds-raise"), h).tell, 0);
+  }
+  assert.equal(found, 3);
+  // The re-test of that habit asks only where a raise is a mistake.
+  const { wants } = R.layout("pre-blinds-raise");
+  for (let i = 0; i < 25; i++) {
+    const d = await D.drill("bb-defend").make({ level: 2, wide: false, tells: wants("tell") });
+    const up = d.acts.findIndex((a) => a.t === "r" && !a.allin);
+    assert.ok(!M.fineOf(d).includes(up) || !d.worth, d.key + " " + d.hero.cards);
+  }
+});

@@ -65,6 +65,9 @@ chart is out of order by more than `ROUGH` (`disorder` in `tutor-facts.js`) is n
   `rangeSummary(decision) -> string[]` short factual lines about both ranges at this point (used by the tutor).
   Practice is endless: drills generate new spots until the player stops. Also exports `customDrill(spec)`,
   `validateSpec(spec) -> {ok, error, spec}` and `SPEC_HELP`; `go("practice", {spec})` starts a custom drill.
+  While practice keeps to the most reliable spots, a custom drill deals only its reliable part. `sureOf(spec)` is "all", "some" or
+  "none", `sureSays(it)` the sentence for the player ("" when there is nothing to say). One with none is asked about first.
+  `customDrill(spec, uid, {everything: true})` and `go("practice", {drill, everything: true})` deal all of it.
 * `js/ai.js` (tutor): `aiReady() -> Promise<{ok, why}>`, `ask(turns, {onText, signal, tools, effort}) -> Promise<{text}>`.
 * `js/tutor.js` (tutor): `openTutor(ctx)`, `tutorButton(ctx, label) -> Element`, `explainInline(ctx) -> Element`
   (streams a short explanation in place). `ctx` is `{kind:"decision", decision, chosen}` or
@@ -190,8 +193,8 @@ Placeholder heights live in `HOLES` in tutor-show.js: change one with the matchi
 
 ## Stored documents (`store.put(kind, id, doc)`)
 
-* `sessions/<uid>`: `{start, drill, mode, hands: [attempt...]}` one per practice run, written as it goes. At most 100 hands each. A re-test has `mode: "retest"`, `focus` (id of the weakness) and `since` (when that became the focus).
-  Optional in an attempt: `ac` (how exact its solution was, share of the pot), `cl` 1 (a close decision), `sm` 1 (answered without a size), `late` 1 (time ran out), `hd` 0 to 2 (how near a change of plan the hand was dealt), `ms` (time to answer).
+* `sessions/<uid>`: `{start, drill, mode, hands: [attempt...]}` one per practice run, written as it goes. At most 100 hands each. A re-test has `mode: "retest"`, `focus` (id of the weakness) and `since` (when that became the focus). One cut short goes on in the same session if it is opened again within half an hour.
+  Optional in an attempt: `ac` (how exact its solution was, share of the pot), `cl` 1 (a close decision), `sm` 1 (answered without a size), `late` 1 (time ran out), `hd` 0 to 2 (how near a change of plan the hand was dealt), `fi` (big blind against an open: which actions are fine by what they are worth, `js/defend.js`; older answers lack it), `ms` (time to answer).
   Optional in a session: `asks: [{t, y, k, p, n, a, r, ok, ms}]`, answers to questions about ranges; they are not hands and no average counts them.
 * `meta/daily`: `{kind, day, size, todo, done, right, why, repeats, work: {drill, text}, past: [{day, done, right, work}]}`.
 * `cards/<key+cards>`: spaced repetition of missed spots: `{attempt, box, due, seen}`.

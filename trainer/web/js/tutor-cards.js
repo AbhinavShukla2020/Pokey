@@ -106,7 +106,7 @@ async function drill(a, ctx, env) {
   spec.name ||= [a.hero, a.villain && `against ${a.villain}`, a.street].filter(Boolean).join(" ") || "Practice drill";
   const v = m.validateSpec(spec);
   if (!v.ok) no("That drill cannot be dealt from the solved spots.");
-  return { say: `A link to a drill made for this: ${JSON.stringify(v.spec)}.`, el: link("drill", { title: v.spec.name, sub: v.spec.blurb || m.customDrill(v.spec).blurb, label: "Start", go: () => env.go("practice", { spec: v.spec, by: "tutor" }) }) };
+  return { say: `A link to a drill made for this: ${JSON.stringify(v.spec)}.${m.sureSays(m.sureOf(v.spec)) && ` Under it the player reads: ${m.sureSays(m.sureOf(v.spec))}`}`, el: link("drill", { title: v.spec.name, sub: [v.spec.blurb || m.customDrill(v.spec).blurb, m.sureSays(m.sureOf(v.spec))].filter(Boolean).join(" "), label: "Start", go: () => env.go("practice", { spec: v.spec, by: "tutor" }) }) };
 }
 
 async function lesson(a, ctx, env) {
