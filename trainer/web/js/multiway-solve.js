@@ -3,12 +3,15 @@
 //
 //   solveStreet(pot, k, path, card, opt)   the street that follows line `path` of street `k` with this card: its number in pot.streets.
 //     opt: {ms: the longest it may take, signal, enough: a signal to stop early and show what there is, onProgress({ready, gain, iters}), lane: "front" | "back", more: solve on although it is there,
+//     patient: on a computer, go on after `ms` until it is settled, as long as the page is in front,
 //     spare: nobody waits for it, so it lets the front lane go first and rests when the device should}
 //     The street has `settled`: whether the engine finds it exact enough to grade answers. The limit lives in crowd.rs only.
 //   keptStreets(pot, k, path, card?)   takes in what an earlier visit has solved and kept, without solving
 //   placeAt(pot, text)   the decision a key names ("0.0.0.0~2s.1"), solving what is missing
 //   goOn(pot, k, opt)   makes a solved turn with three or four players better while nobody waits for it, up to FURTHER times the
-//     work. opt: {signal, lane, onProgress(times the work so far), onBetter()}. The better street takes the place of the old one.
+//     work. opt: {signal, lane, draft, onProgress(times the work so far), onBetter()}. The better street takes the place of the old one.
+//     With `draft` it is shown once on the way with values as rough as those of the first answer, which takes half as long; answers are
+//     never graded by such values (`priced` in multiway-lib.js).
 //     It gives way to every other solve, and rests when the device should (spare.js).
 //
 // Streets exact enough to grade by are kept on the device, so that an old hand opens at once.
@@ -125,7 +128,8 @@ export const bytes = (t) => {
   return out.buffer;
 };
 
-export function solveStreet(pot, k, path, card, { ms = 60000, signal, enough, onProgress, lane: id = "front", more = false, spare = false } = {}) {
+export function solveStreet(pot, k, path, card, { ms = 60000, signal, enough, onProgress, lane: id = "front", more = false, spare = false, patient: calm = false } = {}) {
+  const patient = calm && !handheld();
   const had = pot.live(k, path, card);
   if (had !== undefined && (!more || pot.streets[had].settled)) return Promise.resolve(had);
   const l = lane(id);
@@ -149,7 +153,7 @@ export function solveStreet(pot, k, path, card, { ms = 60000, signal, enough, on
     let t0 = performance.now();
     let p;
     do {
-      while (spare && (resting() || others(l))) {
+      while ((spare && (resting() || others(l))) || (patient && performance.now() - t0 >= ms && resting())) {
         const t = performance.now();
         await sleep(250);
         t0 += performance.now() - t; // resting does not count
@@ -157,8 +161,8 @@ export function solveStreet(pot, k, path, card, { ms = 60000, signal, enough, on
       }
       p = await l.w.call({ op: "multiMore", ms: SLICE });
       check();
-      onProgress?.({ ...p, ms: performance.now() - t0 });
-    } while (!p.settled && !enough?.aborted && performance.now() - t0 < ms);
+      onProgress?.({ ...p, ms: performance.now() - t0, patient });
+    } while (!p.settled && !enough?.aborted && (patient || performance.now() - t0 < ms));
     // The engine deals fewer hands out for the equities of a river. With its own number they were up to 8 points off.
     const river = pot.streets[k].cards.length === 4;
     const r = await l.w.call({ op: "multiStreet", ...(river && { runs: 4000 }) });
@@ -180,7 +184,7 @@ export const canGoOn = (pot, k) => {
 const covers = (s, old) => old.nodes.every((x) => x.odds < 0.01 || s.nodes.some((y) => y.s.join() === x.s.join() && y.acts.length === x.acts.length));
 
 /** Resolves to whether the street got better. Rejects with `stopped` when it was told to stop or something else needed the worker. */
-export function goOn(pot, k, { signal, lane: id = "front", onProgress, onBetter } = {}) {
+export function goOn(pot, k, { signal, lane: id = "front", draft = false, onProgress, onBetter } = {}) {
   if (!canGoOn(pot, k)) return Promise.resolve(false);
   const l = lane(id);
   const { from: [up, path], cards } = pot.streets[k];
@@ -239,9 +243,10 @@ export function goOn(pot, k, { signal, lane: id = "front", onProgress, onBetter 
       // Whoever comes now does not wait for this, nor does this go on beside them, or on a phone that was put down.
       const watch = setInterval(() => (others(l) || (handheld() && resting())) && me.stop(), 100);
       const t = performance.now();
+      const quick = draft && times >= step && step < FURTHER; // a device that has done its share gets no other chance for good values
       let r;
       try {
-        r = await Promise.race([call({ op: "multiStreet" }), halted]);
+        r = await Promise.race([call({ op: "multiStreet", ...(quick && { samples: Math.round(p.need / 8) }) }), halted]);
       } finally {
         clearInterval(watch);
         ms += performance.now() - t;
@@ -249,11 +254,13 @@ export function goOn(pot, k, { signal, lane: id = "front", onProgress, onBetter 
       }
       const old = pot.streets[k];
       if (!canGoOn(pot, k) || !covers(r.street, old)) break;
-      // Answers are graded with the share of the pot of the first solution, kept in `held` (margin in multiway-lib.js).
-      const street = { ...r.street, live: true, settled: r.settled, unit: r.unit, times, held: old.held ?? old.gain[0] };
+      // Answers are graded with the share of the pot of the first solution, kept in `held`, until the whole work is done and three
+      // players were in: only for that has the better figure been checked (DOUBT in multiway-lib.js).
+      const checked = times >= FURTHER && old.nodes[0].in.reduce((a, b) => a + b, 0) === 3;
+      const street = { ...r.street, live: true, settled: r.settled, unit: r.unit, times, ...(!checked && { held: old.held ?? old.gain[0] }), ...(quick && { full: old.full || old }) };
       const data = bytes(r.data);
       const kept = { ...street }; // `add` fits the street into its pot
-      await keep(token, kept, data);
+      if (!quick) await keep(token, kept, data);
       if (me.off) throw stopped();
       pot.add(up, path, card, street, data, k);
       better = true;
