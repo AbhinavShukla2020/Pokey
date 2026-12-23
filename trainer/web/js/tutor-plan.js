@@ -44,19 +44,20 @@ const atTable = (line, n) => (line.length && !/^c/.test(line[0]) ? [...Array(Mat
 
 /**
  * A plan. x: {analysis, sessions, lessons: {id: time}, flops: [index entries], due, drills: Set of drill ids that can be
- * played, now, avoid: topic id finished last, wish: {topic, at, name} a goal the player set in Progress, check: the starting check
+ * played, byName: those that open only when the player asks for them, now, avoid: topic id finished last, wish: {topic, at, name} a goal the player set in Progress, check: the starting check
  * (check.js), which stands in while there are few answers, seats: at the player's table}
  */
-export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due = 0, drills = null, now = Date.now(), avoid = null, wish = null, check = null, seats = 6 }) {
+export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due = 0, drills = null, byName = null, now = Date.now(), avoid = null, wish = null, check = null, seats = 6 }) {
   const all = flatten(sessions);
   const can = (id) => !drills || drills.has(id);
+  const open = (id) => can(id) || !!byName?.has(id); // a goal of the player's own may lead to drills that are not suggested
   const about = (l) => topic(l.topic) || topicOfDrill(l.drill) || topicOfSpot(l.focus && { s: l.focus.street, k: l.focus.key, p: l.focus.pos });
   // A clear weakness first. Without one, an early sign: playing more such spots is how it is proven or cleared.
   const list = [...a.leaks, ...(a.signs || [])].map((l) => ({ l, t: about(l) })).filter((x) => x.t && x.t.drills.some(can));
   const pick = list.find((x) => x.t.id !== avoid) || list[0];
   let t = pick?.t;
   let why;
-  const wished = wish && wish.topic !== avoid && topic(wish.topic)?.drills.some(can) ? topic(wish.topic) : null;
+  const wished = wish && wish.topic !== avoid && topic(wish.topic)?.drills.some(open) ? topic(wish.topic) : null;
   // Eight answers are a hint at most: enough to choose between lessons, not enough to skip the first ones for a beginner.
   const hint = !pick && all.length < 30 && check?.level > 1 ? (check.missed || []).map(topicOfDrill).find((x) => x && x.id !== avoid && x.drills.some(can)) : null;
   const same = wished && list.find((x) => x.t.id === wished.id);
@@ -74,7 +75,7 @@ export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due 
     why = all.length < 30 ? `You have ${many(all.length, "answer")} so far, too few to show a habit. This week follows the course, and the plan changes once your results say more.` : all.length < 250 ? `No habit stands out in ${many(all.length, "answer")} so far. This week goes on with the course, and the plan changes once your results say more.` : "No habit stands out in your results: your mistakes are spread evenly. So this week goes on with the course.";
   }
   const lead = wished ? same : pick;
-  const drill = lead && t.drills.includes(lead.l.drill) && can(lead.l.drill) ? lead.l.drill : t.drills.find(can);
+  const drill = lead && t.drills.includes(lead.l.drill) && can(lead.l.drill) ? lead.l.drill : t.drills.find(can) || (wished ? t.drills.find(open) : undefined);
   const steps = [];
   const le = lesson(lead?.l.lesson) || lesson(t.lesson); // a mistake with three or more players in has a lesson of its own
   if (le && (!lessons[le.id] || !pick)) {
@@ -134,6 +135,8 @@ export function outdated(plan, x) {
   if (x.wish?.at > plan.made && x.wish.topic !== plan.topic) return "You set a goal in Progress, so the plan follows it.";
   if (x.check?.at > plan.made && x.check.level > 1 && !plan.leak && (a.hands || 0) < 30) return "Your starting check is in, so the plan follows it.";
   if (plan.wish) return null; // the player's own choice stands until the week is over
+  const drill = plan.steps.find((s) => s.kind === "drill")?.drill;
+  if (drill && x.byName?.has(drill)) return "Practice now keeps to spots the solver is sure of, so the plan has changed.";
   const since = (a.hands || 0) - (plan.answers || 0);
   if (since < 30) return null;
   const clear = a.leaks.filter((l) => l.topic !== plan.topic && topicOfDrill(l.drill)?.id !== plan.topic);

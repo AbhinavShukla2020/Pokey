@@ -341,9 +341,9 @@ const seatsOf = (key, pos) => (key && readPreKey(key)?.players > 6 ? readPreKey(
 
 /**
  * Up to four drills for the biggest leaks, as specs for drills.js, most useful first. They are
- * proposals: check them with `validateSpec` before starting one.
+ * proposals: check them with `validateSpec` before starting one. `wanted(leak)` leaves out what practice does not deal now.
  */
-export function suggestDrills(a) {
+export function suggestDrills(a, wanted = () => true) {
   const out = [];
   const add = (spec) => {
     const clean = Object.fromEntries(Object.entries(spec).filter(([, v]) => v !== null && v !== undefined && v !== ""));
@@ -352,7 +352,7 @@ export function suggestDrills(a) {
   };
   for (const l of a.leaks) {
     const f = l.focus;
-    if (f.pot === "multi") continue; // custom drills deal two players; these weaknesses have drills of their own
+    if (f.pot === "multi" || !wanted(l)) continue; // custom drills deal two players; these weaknesses have drills of their own
     const street = STREETS[f.street ?? 0].toLowerCase();
     const plan = f.act && PLAN[`${f.place}-${f.act}`];
     add({

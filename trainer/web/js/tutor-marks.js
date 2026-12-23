@@ -112,7 +112,7 @@ export const plainText = (t) => split(t).filter((x) => x.text !== undefined).map
 
 /* ---------- what Claude is told ---------- */
 
-/** `has`: {spot: "post" | "pre" | null, street, facing, drills: [[id, name]], lessons: [id], flops: [text], past} */
+/** `has`: {spot: "post" | "pre" | null, street, facing, drills: [[id, name]], byName: [[id, name]] only on request, lessons: [id], flops: [text], past} */
 export function showHelp(has) {
   const { players: seats = 6, stack = 100, stacks } = has.table || {};
   const to = (f) => [...Array(seats - f).fill("f")].join(" "); // folds up to the last f seats
@@ -145,7 +145,7 @@ ${here || flops ? `[[spots]] two spots side by side with both ranges and what di
 ` : ""}
 Links, shown as a card to tap:
 ${here || flops ? `[[example kind=opposite]] real hands the app finds at this spot: opposite (same kind of hand, the solver does the reverse), similar (a new hand on the same idea, answer hidden), bluff, value, call, fold, close.
-` : ""}${has.drills?.length ? `[[example drill=${has.drills[0][0]}]] a fresh hand from a drill to try. [[drill id=${has.drills[0][0]}]] starts one. Drills: ${has.drills.map(([id, n]) => `${id} (${n})`).join(", ")}.
+` : ""}${has.drills?.length ? `[[example drill=${has.drills[0][0]}]] a fresh hand from a drill to try. [[drill id=${has.drills[0][0]}]] starts one. Drills: ${has.drills.map(([id, n]) => `${id} (${n})`).join(", ")}.${has.byName?.length ? ` The solver is less sure of the spots in these, so never suggest one yourself; link it only when the player asks for such spots, and say that the answers are rougher there: ${has.byName.map(([id, n]) => `${id} (${n})`).join(", ")}.` : ""}
 ` : ""}[[study]] opens the same spot in Study. Takes line, flop and then.
 ${post && has.street < 3 || flops ? `[[solve then="${post && has.facing ? "call; Th" : "check; check; Th"}"]] lets the player solve one turn or river card with a tap and see the result in the chat.
 ` : ""}${has.lessons?.length ? `[[lesson id=${has.lessons[0]}]] a lesson. Lessons: ${has.lessons.join(", ")}.

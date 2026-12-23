@@ -188,7 +188,7 @@ export function render(text, o = {}) {
 export async function helpFor(ctx, place, table) {
   const d = ctx.decision;
   const ix = await libraryIndex().catch(() => []);
-  const [dr, le] = await Promise.all([import("./drills.js").then((m) => m.DRILLS || []).catch(() => []), import("./lessons.js").then((m) => m.LESSONS).catch(() => [])]);
+  const [dr, le] = await Promise.all([import("./drills.js").then((m) => [m.DRILLS, m.byName()]).catch(() => [[], []]), import("./lessons.js").then((m) => m.LESSONS).catch(() => [])]);
   const spot = d ? (d.multi ? "many" : d.street ? "post" : "pre") : place ? (place.line ? "pre" : "post") : null;
   // A few of every matchup are enough to name; the rest is found by seats and looks.
   const by = new Map();
@@ -196,7 +196,7 @@ export async function helpFor(ctx, place, table) {
   return showHelp({
     table: tableOf({ decision: d, place, table }),
     spot, street: d?.street ?? (place?.steps || []).filter((x) => typeof x === "string").length + 1, facing: d ? d.toCall > 0 : false,
-    drills: dr.map((x) => [x.id, x.name]), lessons: le.map((x) => x.id), past: store.all("sessions").length > 0,
+    drills: dr[0].map((x) => [x.id, x.name]), byName: dr[1].map((x) => [x.id, x.name]), lessons: le.map((x) => x.id), past: store.all("sessions").length > 0,
     flops: [...by].slice(0, 14).map(([k, l]) => `${k}: ${l.slice(0, 4).join(" ")}${l.length > 4 ? ` and ${l.length - 4} more` : ""}`),
   });
 }

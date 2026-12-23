@@ -22,12 +22,15 @@ import { parseRange } from "./theory.js";
 import { ROUGH, outOfOrder, disorder } from "./tutor-facts.js";
 import { drillNames, drillWeights, flatten, handKind } from "./leaks.js";
 import * as store from "./store.js";
+import { SURE, onlySure, sureLine } from "./trust.js";
 import { MULTI_DRILLS, replayMulti, similarMulti, stockMulti } from "./multiway.js";
 
 const POS = acting(6); // in the order they act before the flop
 const ALL_POS = acting(8);
 export const KIND = kindOf;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Is this drill, or a question about ranges or a whole hand, to be kept to what the solver is sure of (trust.js)? One asked for by name that has nothing of that kind is not. */
+const held = (id) => onlySure() && (SURE.has(id) || id === "ranges" || id === "full-hand");
 const given = (v) => v !== undefined && v !== null && v !== "";
 
 /** The solved flops, read once when this module loads. Practice falls back to preflop without them. */
@@ -102,7 +105,7 @@ async function sizeLine(plan, stack, n = 6, live = false) {
     let to;
     if (pf.raises === 0 && !line.includes("c")) {
       // Charts that borrow their answers for seven and eight seats are steady against big opens only when nobody has called them.
-      const big = stack >= 100 && (live || opens) && (bigNow() || !plan.includes("c"));
+      const big = stack >= 100 && (live || (opens && !onlySure())) && (bigNow() || !plan.includes("c"));
       to = big ? pick(opens === 5 ? [5] : live ? [4] : [4, 4, 5]) : stack < 60 ? pick([2, 2, 2.2, 2.5]) : line.length === n - 2 ? pick([2.5, 3, 3, 3.5]) : pick([2, 2.2, 2.5, 2.5, 2.5, 3]);
     } else to = Math.round(a.to * pick([0.9, 1, 1, 1, 1.12]) * 2) / 2;
     line.push(to < pf.minTo || to > pf.maxTo * 0.6 ? "r" + a.to : "r" + to);
@@ -168,14 +171,15 @@ export const UNTRAINED = "The charts have no answers of their own for seven and 
 /** Deal a preflop decision from some lines. `hands(cards, board)` can restrict the hand. */
 async function preflopDeal(what, opt) {
   const { id, stacks, hands } = what;
-  const n = await tableOf(what, opt);
+  const only = held(id);
+  const n = only ? 6 : await tableOf(what, opt);
   await looseThreeBets();
   const names = acting(n);
   const lines = linesAt(what, n);
   let reached = false;
   for (let go = 0; go < 20; go++) {
-    const plan = lines[draw(lines.map((l) => (opt.wide === false && loosely(l.line, n) ? 0 : l.w * (opt.pos?.[names[l.hero]] ?? 1))))];
-    const stack = pick(stacks || [100, 100, 100, 100, 100, 100, 60, 150]);
+    const plan = lines[draw(lines.map((l) => ((opt.wide === false && loosely(l.line, n)) || (only && !sureLine(l.line)) ? 0 : l.w * (opt.pos?.[names[l.hero]] ?? 1))))];
+    const stack = only ? 100 : pick(stacks || [100, 100, 100, 100, 100, 100, 60, 150]);
     const line = await sizeLine(plan.line, stack, n, what.live);
     const pf = line && (await preflop(line, preOpt(stack, n)));
     if (!pf || pf.over || !pf.known || !pf.grid || pf.seat !== (plan.hero + 2) % n || disorder(pf) > ROUGH) continue;
@@ -194,7 +198,7 @@ async function preflopDeal(what, opt) {
     const k = draw(w);
     const cs = classCombos(k).filter((c) => !hands || hands(COMBOS[c], []));
     const d = await preflopSpot(pf, line, stack, [...COMBOS[pick(cs)]].reverse(), id);
-    if (d && (go > 12 || !doubtful(d))) return Object.assign(d, { hard: hard[k] }); // nobody learns from an uncertain answer
+    if (d && ((go > 12 && !only) || !doubtful(d))) return Object.assign(d, { hard: hard[k] }); // nobody learns from an uncertain answer
   }
   throw new Error(hands && !reached ? "None of those hands reach this spot in the solver's strategy. Try other hands." : "No spot came up. Try again.");
 }
@@ -415,10 +419,11 @@ function leads(plan, n, a, trail, hero, street) {
 /** How often a matchup comes up, for flops of the library and our own alike. */
 const shareOf = (e) => MATCHUPS.find((m) => m.pot_type === e.pot_type && String(m.seats) === String(e.seats))?.w ?? 0.5;
 /** Matchups a drill may use, for flops still to be solved: [{m, p}]. */
-function matchupsFor({ plan, extra = () => true }, opt = {}) {
+function matchupsFor({ id, plan, extra = () => true }, opt = {}) {
   const out = [];
+  const only = held(id);
   for (const m of MATCHUPS) {
-    if ((plan.pots && !plan.pots.includes(m.pot_type)) || (opt.wide === false && loosely(m.plan))) continue;
+    if ((plan.pots && !plan.pots.includes(m.pot_type)) || (opt.wide === false && loosely(m.plan)) || (only && !sureLine(m.plan, { flop: true }))) continue;
     for (const p of [0, 1]) if (suits(plan, m, m.plan.map((t) => t.toLowerCase()), p) && extra(m, p)) out.push({ m, p });
   }
   return out;
@@ -460,7 +465,7 @@ async function newFlop(d, opt, how) {
 }
 /** Flops on hand that a drill can deal from: [{entry, p}]. */
 const sidesNow = (d, opt = {}) => (d.sides || sidesFor(d.plan, (e, p) => (d.extra?.(e, p) ?? true) && (!d.board || d.board(e.board)) && (d.plan.stacks || [100]).includes(depthOf(e))))
-  .filter((x) => opt.wide !== false || !loosely(x.entry.line));
+  .filter((x) => (opt.wide !== false || !loosely(x.entry.line)) && (!held(d.id) || sureLine(x.entry.line, { flop: true, stack: depthOf(x.entry) })));
 /** Solve ahead while nothing else is going on. Resolves to false once there are enough flops for this drill. */
 export async function stock(d, opt = {}, most = 5) {
   if (d.multi) return stockMulti(d, opt);
@@ -545,6 +550,7 @@ async function postflopDeal(d, opt) {
       const j = draw(list.map(([c, h], x) => reach[c] * (hands ? 1 : lv[hard[x]]) * against(opt.tend, v.acts, h.freq)));
       const d = await postDecision(entry, found.steps, [...COMBOS[list[j][0]]].reverse(), await walk(entry, found.steps, p, list[j][0], how), { drill: id, hard: hard[j] });
       if (d.proxy || d.rough) continue;
+      if (held(id) && d.acts.some((_, i) => doubtful(d, i))) continue; // the solution contradicts itself for this hand
       trim(tree);
       return d;
     } catch (e) {
@@ -640,11 +646,18 @@ export function leadUp(d) {
   } };
 }
 /** Drills that can be played now. Those for seven and eight seats join as soon as the charts prove to be trained for them. */
-export const DRILLS = ALL.filter((d) => d.available && !d.least);
+let bigToo = false;
+const offered = () => ALL.filter((d) => d.available && (!d.least || bigToo) && (!onlySure() || SURE.has(d.id)));
+export const DRILLS = offered();
+/** Drills that open only when the player asks for one by name: the solver is less sure of their spots (trust.js). */
+export const byName = () => ALL.filter((d) => d.available && (!d.least || bigToo) && !DRILLS.includes(d) && !held(d.id));
+/** After the player has chosen all spots or only sure ones: the list everybody holds is filled again. */
+export const offer = () => void DRILLS.splice(0, DRILLS.length, ...offered());
 /** Resolves to whether seven and eight seats can be practised, once DRILLS is complete. */
 export const bigReady = () => bigTables().then(async (ok) => {
   await looseThreeBets();
-  if (ok) for (const d of ALL) if (d.least && !DRILLS.includes(d)) DRILLS.splice(DRILLS.findIndex((x) => ALL.indexOf(x) > ALL.indexOf(d)), 0, d);
+  bigToo = !!ok;
+  offer();
   return ok;
 }, () => false);
 for (const d of ALL) drillNames.set(d.id, d.name), drillWeights.set(d.id, d.weight || 0.5);
@@ -895,6 +908,19 @@ export function isWide(a) {
   const line = id.startsWith("f:") ? id.split(":")[1].split("-") : FLOPS.find((e) => e.id === id)?.line;
   return !!line && loosely(line);
 }
+/** Is a stored answer from a spot the solver is sure of (trust.js)? */
+export function isSure(a) {
+  const k = String(a?.k || "");
+  const [id] = k.split("|");
+  if (id === "mw") return false;
+  if (id === "pf") {
+    const x = readPreKey(k);
+    return !x.stacks && sureLine(x.line, { n: x.players, stack: x.stack });
+  }
+  const e = FLOPS.find((x) => x.id === id) || kept().find((x) => x.id === id);
+  const [, l, depth] = id.split(":");
+  return e ? sureLine(e.line, { flop: true, stack: depthOf(e) }) : id.startsWith("f:") && sureLine(l.split("-"), { flop: true, stack: +depth || 100 });
+}
 /** A spot to ask about whole ranges: any decision with a solved flop on hand, or before the flop without one. */
 export async function rangeSpot(opt = {}) {
   await opened;
@@ -961,12 +987,12 @@ export async function similar(a, opt = {}) {
 export async function fullHand(opt = {}) {
   await opened;
   const how = { now: true, onProgress: opt.onProgress };
-  const pool = flops().filter((e) => depthOf(e) === 100);
+  const pool = flops().filter((e) => depthOf(e) === 100 && (opt.entry || !onlySure() || sureLine(e.line, { flop: true })));
   const fresh = pool.filter((e) => !opt.flops?.includes(e.id));
   // One flop over and over teaches little, so a second and third are solved when there is nothing else.
   const enough = fresh.length || !canSolve ? pool.length : 0;
   let base = opt.entry;
-  if (!base && !enough) base = await first(() => newFlop({ plan: { street: [1] } }, {}, how)).then((x) => x.entry, (e) => {
+  if (!base && !enough) base = await first(() => newFlop({ id: "full-hand", plan: { street: [1] } }, {}, how)).then((x) => x.entry, (e) => {
     if (!pool.length) throw e;
   });
   if (!base) {
