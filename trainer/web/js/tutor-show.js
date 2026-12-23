@@ -12,6 +12,7 @@
 // The markers are in tutor-marks.js, the lookups in tutor-spot.js, the pictures in tutor-pictures.js, the links in
 // tutor-cards.js. All text ends up in text nodes.
 import { h, fill, markdown } from "./util.js";
+import { classOf } from "./cards.js";
 import { LINKS, readMark, showHelp, split } from "./tutor-marks.js";
 import { Gone, NotSolved } from "./tutor-spot.js";
 import { tableOf } from "./tutor-facts.js";
@@ -62,6 +63,12 @@ const build = async (seg, ctx, env) => {
   }
 };
 
+/** Study opens on the hand the talk is about, unless the marker leads to another spot. */
+const ownHand = (a, q) => {
+  if (!q || a.line || a.flop || a.then) return {};
+  const k = q.place ? q.place.k : q.decision?.hero.cards?.length === 2 ? classOf(...q.decision.hero.cards) : undefined;
+  return k === undefined ? {} : { k };
+};
 const gone = (words) => h("p.tv-gone", words);
 function mount(seg, o) {
   const slot = h("div.tv-slot", { "data-kind": seg.kind });
@@ -74,7 +81,7 @@ function mount(seg, o) {
     memo: () => chat?.shownIn?.(index)?.[seg.src],
     note: (x) => chat?.noteShown?.(index, seg.src, x),
     alive: () => slot.isConnected || Date.now() - born < 4000,
-    go: (screen, opts) => leaveFor(screen, opts, slot.leave?.()),
+    go: (screen, opts) => leaveFor(screen, screen === "study" && opts?.combo === undefined ? { ...ownHand(seg.args, quick), ...opts } : opts, slot.leave?.()),
   };
   const born = Date.now();
   slot.leave = o.leave;

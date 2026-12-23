@@ -48,3 +48,6 @@
 @media(max-width:760px) and (prefers-reduced-motion:no-preference){.tutor{animation:tup .2s ease-out}@keyframes tup{from{transform:translateY(24px);opacity:0}}}
 /* a phone on its side: suggestions in one row, or they push the box out of the window */
 @media(max-height:480px){.tchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.tchips .chip-btn{white-space:nowrap;min-height:44px;flex:none}.typing .tchips{display:none}}
+
+/* once the talk is under way the questions to pick from take one line, and the answer gets the room */
+@media(min-width:761px){.tutor:has(.say.you)>.tchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}.tutor:has(.say.you)>.tchips .chip-btn{white-space:nowrap;flex:none}}

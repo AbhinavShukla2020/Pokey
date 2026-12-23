@@ -5,7 +5,7 @@ import { COMBOS, names as cardNames } from "./cards.js";
 import { isAggro } from "./model.js";
 import { strength } from "./dealer.js";
 import { equity } from "./engine.js";
-import { actLabel, evs, handKinds, mixLine, share } from "./study-kit.js";
+import { actLabel, ev2, evIn, evs, handKinds, mixLine, share } from "./study-kit.js";
 import { totals } from "./study-view.js";
 import { WORTH, aimOf } from "./because.js";
 
@@ -148,6 +148,7 @@ export function whyPanel({ tree, v, st, names, mine, label }) {
   reasonsFor(tree, v, st, mine).then((r) => {
     const said = [];
     const best = totals(v, v.reach[v.player], mine.map((m) => m[0]));
+    const order = best && !v.unpriced ? [...best.evs.entries()].sort((a, b) => b[1] - a[1]) : [];
     if (best) {
       const [x, y] = [...best.evs.entries()].sort((a, b) => b[1] - a[1]);
       const gap = y ? x[1] - y[1] : 0;
@@ -163,14 +164,22 @@ export function whyPanel({ tree, v, st, names, mine, label }) {
         h("p", Math.abs(d) < WORTH ? "Its cards hardly change that mix." : `Its cards ${d < 0 ? "take away better hands" : "take away worse hands"}: better ones are ${pct(better.with)} instead of ${pct(better.without)}, which makes calling ${d < 0 ? "better" : "worse"}.`)));
     }
     if (r.check) said.push(h("div.why-row", h("div.why-top", h("b", "Checking")), h("p", `${foe} then bets ${share(r.check.bet)} of the time${r.check.eq === null ? "" : `, and it has ${pct(r.check.eq)} equity against those bets`}.`)));
-    for (const b of r.bets) {
+    // Two actions or more next to each other: that is the question most often asked of a hand. The words to each are a tap away.
+    const rows = r.bets.length > 0 && order.length > 1 && order.map(([i, ev]) => {
+      const b = r.bets.find((z) => z.i === i);
+      const eq = b && !b.unknown ? against(b) : null;
+      return h("tr", h("th", { scope: "row" }, actLabel(v.acts[i], v)), h("td", { class: order[0][1] - ev < 0.005 ? "top" : "" }, ev2(ev)), h("td", b && !b.unknown ? share(b.fold.with) : ""), h("td", eq === null ? "" : pct(eq)));
+    });
+    if (rows) said.push(h("table.why-cmp.num", h("caption", "The actions side by side"), h("thead", h("tr", ["", `EV, ${evIn()}`, `${foe} folds`, `Equity if ${foe} stays`].map((t) => h("th", { scope: "col" }, t)))), h("tbody", rows)));
+    const first = order.map(([i]) => r.bets.findIndex((b) => b.i === i)).find((i) => i >= 0) ?? 0;
+    for (const [n, b] of r.bets.entries()) {
       const parts = [["f", b.fold], ["c", b.call], ["r", b.raise]].filter(([, x]) => x.with > 0.0005);
-      said.push(h("div.why-row", h("div.why-top", h("b", actLabel(v.acts[b.i], v)), h("span.num", `a pure bluff needs ${pct(b.need)} folds`)),
+      said.push(h("details.why-row", { open: n === first }, h("summary.why-top", h("b", actLabel(v.acts[b.i], v)), h("span.num", `a pure bluff needs ${pct(b.need)} folds`)),
         parts.length > 0 && mixLine(parts.map(([, x]) => x.with), parts.map(([t]) => ({ t, to: 1 }))),
         h("div.why-eq.num", [["Against calls", b.eqCall], ["Against raises", b.eqRaise]].filter(([, x]) => x !== null).map(([t, x]) => h("span", t + " ", h("b", pct(x))))),
         h("p", purpose(b, v.street === 3)), !b.unknown && h("p", blocks(b, foe)), b.calls.length > 0 && h("p.soft.small", `Calls are mostly ${kindsText(b.calls)}.`)));
     }
-    fill(box, h("h3", `Why ${label} plays this way`), said, h("p.soft.small", `The bars show what ${foe} does against this hand. Read out of the solution above; equity is to the river, with no more betting.`));
+    fill(box, h("h3", `Why ${label} plays this way`), said, h("p.soft.small", `EV counts from here on, so folding is 0. The bars show what ${foe} does against this hand. Read out of the solution above; equity is to the river, with no more betting.`));
   }).catch((e) => fill(box, h("p.soft", /stopped|rare/.test(e.message) ? "The other player's answers are not worked out here." : String(e.message))));
   return box;
 }

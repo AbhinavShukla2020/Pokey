@@ -103,3 +103,6 @@
 .plate:has(.pr-did){position:relative}.seat:is(.out,.hero) .pr-did{display:none}
 .pr-did{position:absolute;left:50%;bottom:calc(100% - 4px);translate:-50% 0;font-size:13px;font-weight:700;line-height:1;background:var(--ink);color:var(--bg);border-radius:6px;padding:4px 8px;z-index:3;white-space:nowrap}
 @media(prefers-reduced-motion:no-preference){.pr-did{animation:land .16s var(--ease) both}}
+/* which spots are dealt: the question and its two answers on one line, what the answer means below */
+.pr-which small{text-wrap:pretty}
+@media(max-width:760px){.pr-seatrow.pr-which{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;margin:14px 0 12px}.pr-which>span{display:contents}.pr-which b{font-size:17px}.pr-which small{grid-area:2/1/auto/-1}.pr-which .seg button{padding-inline:12px}}

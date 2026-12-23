@@ -101,6 +101,9 @@ export function tiles(acts, freq, { ev, pot, chosen, combos, onPick, onPeek } = 
     h("span", actLabel(a, { pot })), h("b.num", freq ? share(freq[i]) : ""), (ev || combos === undefined) && h("small.num", { class: ev && combos === undefined && ev[i] >= best - 0.005 ? "top" : "" }, ev && !Number.isNaN(ev[i]) ? `EV ${ev2(ev[i])}` : "\u00a0"), combos !== undefined && h("small.num", freq ? count(combos * freq[i]) : "\u00a0"), h("i"))));
 }
 
+/** On a short phone the tiles lie under the fold. A hand that is tapped brings its numbers up; most of the chart stays. */
+export const bringUp = (el) => innerWidth <= 760 && el.querySelector(".tiles")?.scrollIntoView({ block: "nearest" });
+
 /** A stacked bar with its shares written into it, where they fit. */
 export function mixLine(freq, acts, pot) {
   return h("span.mixline", { role: "img", "aria-label": acts.map((a, i) => `${actLabel(a, { pot })} ${share(freq[i])}`).join(", ") },

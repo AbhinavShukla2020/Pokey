@@ -186,7 +186,7 @@ export class Chat {
     if (this.quiet || !this.turns.some((t) => t.role === "assistant")) return;
     store.put("chats", this.id, {
       title: this.title, table: this.table, facts: this.facts || [], turns: this.turns, ...this.extra?.(), ...(this.attempt && { attempt: this.attempt }),
-      ...((this.place?.line || this.place?.flop) && { place: (({ line, stack, players, flop, steps }) => ({ ...(line ? { line, stack, players } : { flop, steps }) }))(this.place) }),
+      ...((this.place?.line || this.place?.flop) && { place: (({ line, stack, players, flop, steps, k }) => ({ ...(k !== undefined && { k }), ...(line ? { line, stack, players } : { flop, steps }) }))(this.place) }),
     });
   }
 

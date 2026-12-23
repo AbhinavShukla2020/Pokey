@@ -3,7 +3,7 @@ import { h, pct, sum } from "./util.js";
 import { COMBOS, RANKS, SUITS, combo as comboOf, name, parse, pretty, rank, suit, symbol } from "./cards.js";
 import { equity } from "./engine.js";
 import { card, chips, tableTop } from "./table.js";
-import { amount, equities, evs, num, svgEl } from "./study-kit.js";
+import { amount, equities, num, svgEl } from "./study-kit.js";
 
 export const isCard = (x) => typeof x === "string";
 
@@ -52,7 +52,7 @@ export function versus(names, v, eq) {
     return top / (all || 1);
   });
   return h("div.versus", equityBar(names, eq.avg),
-    h("div.vssub.num", [0, 1].map((p) => h("span", v.player === p && !v.unpriced && v.acts && h("b", `EV ${evs(v.ev)}`), h("span", { title: "Hands with at least 80% equity against the other range" }, `${pct(nuts[p])} have 80%+ equity`)))));
+    h("p.vssub.soft.num", "Hands with 80% equity or more: ", [0, 1].map((p) => [p ? ", " : "", names[p], " ", h("b", pct(nuts[p]))])));
 }
 
 /** Equity of both ranges as one bar, named at its ends. */
@@ -108,7 +108,7 @@ export function equityCurve(names, reach, eq) {
   const far = q[0].reduce((b, v, i) => (i > 8 && i < 85 && Math.abs(v - q[1][i]) > Math.abs(q[0][b] - q[1][b]) ? i : b), 45);
   q.forEach((l, p) => {
     const over = l[far] === q[1 - p][far] ? p === 0 : l[far] > q[1 - p][far];
-    svg.append(s("text", { class: "who", x: X(far) + (over ? -6 : 8), y: Y(l[far]) + (over ? -8 : 18), "text-anchor": over ? "end" : "start", style: `fill:var(--p${p}t)` }, names[p]));
+    svg.append(s("text", { class: "who", x: X(far) + (over ? -6 : 8), y: Y(l[far]) + (over || Y(l[far]) + 18 > H - B ? -8 : 18), "text-anchor": over ? "end" : "start", style: `fill:var(--p${p}t)` }, names[p]));
   });
   return h("div.stackv", { style: { gap: "6px" } }, svg, read);
 }
