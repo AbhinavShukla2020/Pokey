@@ -112,7 +112,7 @@ body:not(.tutor-on) .pr{--side:clamp(440px,38vw,640px)}
 /* Progress: one line leads, the other is context; a square's figure never stands on its own bar */
 @media(min-width:981px){
 .prog h2{font-size:21px}.pg-lead{padding:20px 24px 18px;gap:12px}.pg-top h2{font-size:28px;margin-bottom:4px}.pg-top p{font-size:16px}
-.pg-lead,.pg-leak,.prog .wk,.sk-detail,.pg-sheet{border-radius:var(--r)}
+.pg-lead,.pg-leak,.gt,.prog .wk,.sk-detail,.pg-sheet{border-radius:var(--r)}
 .line.easy{stroke:var(--edge);stroke-width:1.5}.dot.easy{fill:var(--edge)}.line.hard{stroke-width:2.5}
 .pg-next{grid-template-rows:auto auto;align-content:start}.pg-leak h2{font-size:22px}.pg-leak>.wrap{margin-top:0;gap:8px 16px;align-items:center}.pg-foot{font-size:14px}
 .sk-cell{padding-bottom:12px;min-height:58px;border-radius:var(--r2)}.sk-cell.none{padding-bottom:4px}
@@ -132,4 +132,4 @@ body:not(.tutor-on) .pr{--side:clamp(440px,38vw,640px)}
 /* the first tool has no line above it: the entry before it is on phones only */
 @media(min-width:981px){.mo-tile.phone-only:not(#x)+.mo-tile>span::before{display:none}.mo-tile.mo-tile{min-height:56px;padding-block:8px}.mo-top>.mo-hands{min-height:200px;border-radius:var(--r);box-shadow:var(--sh1)}.mo-hands.mo-hands>b{font-size:24px}.mo-hands.mo-hands>span:last-child{font-size:15px}}
 /* in the dark a card and the buttons on it need two different greys */
-@media(min-width:981px){:is(.pg-lead,.pg-leak,.prog .wk,.sk-detail,.pg-sheet){background:var(--panel)}.dot{stroke:var(--panel)}}
+@media(min-width:981px){:is(.pg-lead,.pg-leak,.gt,.prog .wk,.sk-detail,.pg-sheet){background:var(--panel)}.dot{stroke:var(--panel)}}
