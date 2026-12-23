@@ -3,7 +3,7 @@
 import { bb, sum } from "./util.js";
 import { weigh } from "./preflop-why.js";
 import { COMBOS, combo, classOf, names, parse, pretty } from "./cards.js";
-import { preflopFor } from "./engine.js";
+import { openingChart } from "./seats.js";
 import { GRADES, SEATS, STREETS, actSay, attempt, grade, preflopDecision } from "./model.js";
 import { Pot } from "./multiway-lib.js";
 import { SLICE, bytes } from "./multiway-solve.js";
@@ -248,7 +248,7 @@ export async function gradePreflop(g, x, preflop) {
   if (odd === "odd") return none(x, "An unusual raise size came before this, which the charts do not cover.");
   const line = publicLog(h, x.at);
   // An open to 4 or 5 bb has a chart of its own.
-  const pf = await preflopFor(line, { stacks: h.start.map(inBB) }, say(x.did).to, preflop);
+  const pf = await openingChart(line, { stacks: h.start.map(inBB) }, say(x.did).to, preflop);
   const k = classOf(...x.d.hero.cards);
   if (!pf.known || !pf.grid?.[k]) return none(x, "This preflop line is too rare for the charts.");
   const d = preflopDecision(pf, line, x.d.hero.cards, { drill: "play", title: x.d.title });
@@ -277,29 +277,53 @@ const PERMS = [];
 for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) for (let c = 0; c < 4; c++) if (new Set([a, b, c]).size === 3) PERMS.push([a, b, c, 6 - a - b - c]);
 const swap = (c, m) => (c & ~3) | m[c & 3];
 
+/** From here on the charts answer an open as a big one (4.2 bb, not 2.5). */
+const BIG_OPEN = 3.6;
 /**
  * Find a stored flop with the same preflop line and the same board up to a change of suits. The library seats six: at a
  * bigger table it fits once the seats before the lojack have folded, and `seats` are those of the real table.
+ *
+ * Two pots fit that are not quite the same. The charts have one range for a lone limper, from whatever seat, and one for the big
+ * blind behind them. And every open to 3.6 bb or more is read by the chart for big ones, so the ranges stay and only the pot and
+ * the stacks differ; `near` then says so in words. Measured on three flops, opens to 4, 6 and 7 bb by a solution for 5, and
+ * 200 bb by one for 100: see the report in HANDOFF.md, "Nearly the same pot".
  */
 export function matchFlop(h, index) {
   const extra = h.n - 6; // seats that a table of six does not have
   if (extra < 0 || h.board.length < 3 || alive(h).length > 2 && h.street > 1) return null;
   const all = h.log.filter((e) => e.street === 0).map(token);
-  if (!all.slice(0, extra).every((t) => t === "f")) return null;
-  const pre = all.slice(extra);
   const live = [...Array(h.n).keys()].filter((p) => !h.log.some((e) => e.street === 0 && e.p === p && e.t === "f"));
   if (live.length !== 2) return null;
+  const limped = (l) => l.filter((t) => t !== "f").join() === "c,x" && l.at(-1) === "x";
+  const lone = live[0] === 1 && limped(all);
+  if (!lone && !all.slice(0, extra).every((t) => t === "f")) return null;
+  const pre = all.slice(extra);
   const put = Math.min(...live.map((p) => h.log.filter((e) => e.street === 0 && e.p === p).at(-1)?.to ?? 100));
   const behind = Math.min(...live.map((p) => h.start[p])) - put;
+  let second = null; // the very pot goes first
   for (const e of index) {
-    if (e.seats.some((s, i) => s !== (live[i] < 2 ? live[i] : live[i] - extra)) || e.line.length !== pre.length) continue;
-    if (!e.line.every((t, i) => t[0] === pre[i][0] && (t.length === 1 || off(parseFloat(t.slice(1)), parseFloat(pre[i].slice(1))) < 0.13))) continue;
-    if (off(e.stack, inBB(behind)) > 0.16) continue;
+    let near = "";
+    if (!(lone && e.seats[0] === 1 && limped(e.line))) {
+      if (e.seats.some((s, i) => s !== (live[i] < 2 ? live[i] : live[i] - extra)) || e.line.length !== pre.length) continue;
+      const size = (t) => parseFloat(t.slice(1));
+      const ups = e.line.filter((t) => t[0] === "r").length;
+      const wide = (t, u) => ups === 1 && size(t) >= BIG_OPEN && size(u) >= BIG_OPEN && off(size(t), size(u)) < 0.36;
+      if (!e.line.every((t, i) => t[0] === pre[i][0] && (t.length === 1 || off(size(t), size(pre[i])) < 0.13 || wide(t, pre[i])))) continue;
+      const i = e.line.findIndex((t) => t[0] === "r");
+      if (i >= 0 && off(size(e.line[i]), size(pre[i])) >= 0.13) near = `a raise to ${bb(size(e.line[i]))} bb`;
+    }
+    const deep = off(e.stack, inBB(behind)) > 0.16;
+    // Deeper is fine up to twice the stack where the pot is small against it; shorter stacks get all in where these do not.
+    if (deep && !((lone || e.line.some((t) => t[0] === "r" && parseFloat(t.slice(1)) >= BIG_OPEN)) && e.stack / e.pot > 6 && inBB(behind) > e.stack && inBB(behind) < e.stack * 2.1)) continue;
+    if (deep) near = [near, `${bb(Math.round(e.stack))} bb behind`].filter(Boolean).join(" and ");
     const want = parse(e.board);
     const map = PERMS.find((m) => h.board.slice(0, 3).every((c) => want.includes(swap(c, m))));
-    if (map) return { entry: e, map, back: [0, 1, 2, 3].map((s) => map.indexOf(s)), seats: live };
+    if (!map) continue;
+    const m = { entry: e, map, back: [0, 1, 2, 3].map((s) => map.indexOf(s)), seats: live, ...(near && { near }) };
+    if (!near) return m;
+    second ??= m;
   }
-  return null;
+  return second;
 }
 
 /** Follow the real flop betting through a stored tree. Null once a size is too far from any stored one. */
@@ -360,7 +384,9 @@ export function gradeFlop(g, x, w, m, NodeView) {
   const hands = new Map([...v.hands].map(([c, y]) => [combo(swap(COMBOS[c][0], m.back), swap(COMBOS[c][1], m.back)), { ...y, ev: y.ev.map(real) }]));
   const view = new NodeView({ ...v, acts, pot: real(v.pot), stacks: v.stacks.map(real), bets: v.bets.map(real), board: x.d.board, reach: v.reach.map((r) => turned(r, m)), hands });
   const d = { ...x.d, kind: "postflop", drill: "play", key: `play-${m.entry.id}|${at.steps.join(".")}`, acts, freq: h.freq, ev: h.ev.map(real), view };
-  return graded(x, d, at.i);
+  graded(x, d, at.i);
+  if (m.near) x.why = [x.why, `Judged by a flop solved for ${m.near}, with the same ranges. That is close, not exact.`].filter(Boolean).join(" ");
+  return x;
 }
 
 /* ---------- turns and rivers, solved in the background ---------- */
