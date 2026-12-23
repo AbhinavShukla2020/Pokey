@@ -27,8 +27,10 @@ const RECENT = 180;
  * much, next to never from one kind of pot, so these differ. Chosen on 700 simulated players. Waiting until a pattern had stood for some days,
  * or on fresh answers alone, cost more and helped less. */
 const EARLY = { z: 2.5, rare: 1.5, falls: 4 }; // rare: 3-bet pots come up so seldom that a hint has to come soon, or practice never deals enough of them to tell
-const CLEAR = { z: 4.2, passive: 3.8, pot: 3, pair: 3.4, falls: 6, met: 14 };
+const CLEAR = { z: 4.2, passive: 3.8, pot: 3, pair: 3.8, falls: 6, met: 14 };
 const clearZ = (x) => (x.id === "multi-pair" ? CLEAR.pair : x.pot ? CLEAR.pot : !x.area && x.kinds.every((k) => k === "fold" || k === "check") ? CLEAR.passive : CLEAR.z);
+/** While there are fewer answers than this, how somebody usually plays is hardly known, so a clear pattern needs more: `more` at first, less with every answer. A sign is shown all the same. */
+const YOUNG = { of: 320, more: 1.2 };
 /** What used to be a pattern, for `fixed`, which no screen shows. */
 const WAS = 3.4;
 /** A pattern has to be this much above the usual rate to matter, however many answers there are. */
@@ -287,7 +289,7 @@ export function patterns(all, weights = new Map(), gone = new Map()) {
     const seen = spots && { of: spots.length, you: spots.filter((h) => t.x.kinds.includes(h.kind)).length, solver: sum(spots.map((h) => sum(h.x.map((a, i) => (t.x.kinds.includes(kindOf(a.t)) ? h.f[i] || 0 : 0))))) / 100 };
     const each = sum(falls.map(costOf)) / falls.length;
     found.push({
-      ...t.x, has: undefined, sure: strong(t) >= clearZ(t.x) && t.o >= CLEAR.falls && t.l.length >= CLEAR.met ? "sure" : "early", n: t.n, o: t.o, e: t.e, z: t.z, falls, seen,
+      ...t.x, has: undefined, sure: strong(t) >= clearZ(t.x) + YOUNG.more * Math.max(0, 1 - recent.length / YOUNG.of) && t.o >= CLEAR.falls && t.l.length >= CLEAR.met ? "sure" : "early", n: t.n, o: t.o, e: t.e, z: t.z, falls, seen,
       priced: falls.filter((h) => h.s && typeof h.l === "number").length, each,
       weight: (100 * more * sum(falls.map((h) => h.lost * share(h)))) / whole,
     });

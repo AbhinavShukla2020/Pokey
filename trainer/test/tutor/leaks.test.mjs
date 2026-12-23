@@ -34,9 +34,9 @@ test("mixing as the solver does is not a tendency", () => {
 
 test("overfolding is found, measured and named", () => {
   const folds = (n) => analyse(run(many(n, (i) => (i % 3 ? { a: 1 } : { a: 0, g: "blunder" }))));
-  // Before the flop spots differ more in how hard they are, so somebody who only ever played this one is shown a sign first.
+  // Of somebody who only ever played this one spot nothing else is known, so they are shown a sign first.
   assert.equal(folds(60).signs[0].id, "pre-fold");
-  const r = folds(72);
+  const r = folds(240);
   const t = r.tendencies.find((x) => x.id === "pre");
   assert.equal(t.over, "fold");
   const row = t.rows.find((x) => x.kind === "fold");
