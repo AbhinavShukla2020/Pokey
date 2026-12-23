@@ -126,7 +126,7 @@ async function view(el, opt, ctx, x, ix) {
     const box = progressPanel(more ? `Solving the ${street.toLowerCase()} further` : `Solving the ${street.toLowerCase()} on your device`, "Starting the solver", () => (mine.abort(), more ? go(v) : (cards.busy = null, draw())));
     box.append(h("button.btn.quiet", { type: "button", onclick: (e) => (enough.abort(), (e.currentTarget.disabled = true)) }, "Show it as it is now"));
     if (more) fill(mainEl, box);
-    else (cards.busy = box), draw();
+    else (cards.busy = box), draw(), innerWidth <= 760 && box.scrollIntoView({ block: "nearest" });
     try {
       const to = await solveStreet(pot, k, path, c, { signal: mine.signal, enough: enough.signal, more, onProgress: (p) => box.update({ exploit: p.gain, target: p.limit, ms: p.ms }) });
       if (work === mine && el.isConnected) go(more ? pot.node(to, v.path) || pot.node(to) : pot.node(to));

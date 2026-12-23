@@ -314,7 +314,7 @@ summary.why-top{min-height:44px}
 .pf-none{background:var(--panel);box-shadow:var(--sh1);border-radius:var(--r);padding:36px 20px}.pf-none h2{font-size:21px}.pf-none .btn{margin-top:4px}
 @media(max-width:760px){
 /* the multiway pots read in the same order as those with two players: chart, what to do, what the chart shows, who else is in */
-.study .mw-study{display:flex;flex-direction:column}.mw-study>:is(.mw-main,.mw-side){display:contents}.mw-study .mw-side>*{order:4}.mw-study .mw-side>:is(.mw-play,.mw-deal,.mw-rough){order:1}.mw-study .mw-main>:is(.lens,.readout){order:2}.mw-study .mw-seats{order:3}.mw-study .mw-seats+.small{order:3;margin-top:-4px}
+.study .mw-study{display:flex;flex-direction:column}.mw-study>:is(.mw-main,.mw-side){display:contents}.mw-study .mw-side>*{order:4}.mw-study .mw-side>:is(.mw-play,.mw-deal,.mw-rough,.solving){order:1}.mw-study .mw-main>:is(.lens,.readout){order:2}.mw-study .mw-seats{order:3}.mw-study .mw-seats+.small{order:3;margin-top:-4px}
 /* the solver's name for a spot has room again next to the opponent and the board */
 .study .inside:has(.foe) h1{font-size:16px}.study .title .foe{width:88px;padding-inline:8px 20px;background-position:right 7px center;font-size:16px}
 .study .title:has(.foe) .head-board .card.small{--w:22px}}
@@ -325,7 +325,7 @@ summary.why-top{min-height:44px}
 @media(min-width:761px){
 @container (max-width:699px){
 .study .wk:not(.both){display:flex;flex-direction:column}.wk:not(.both)>.wk-main{display:contents}.wk:not(.both)>.wk-line{order:-1}.wk:not(.both)>.wk-acts{order:1}.wk:not(.both)>.wk-main>:is(.lens,.readout){order:2}.wk:not(.both)>.wk-felt{order:3}.wk:not(.both)>.wk-more{order:4}
-.study .mw-study{display:flex;flex-direction:column}.mw-study>:is(.mw-main,.mw-side){display:contents}.mw-study .mw-side>*{order:4}.mw-study .mw-side>:is(.mw-play,.mw-deal,.mw-rough){order:1}.mw-study .mw-main>:is(.lens,.readout){order:2}.mw-study .mw-seats,.mw-study .mw-seats+.small{order:3}
+.study .mw-study{display:flex;flex-direction:column}.mw-study>:is(.mw-main,.mw-side){display:contents}.mw-study .mw-side>*{order:4}.mw-study .mw-side>:is(.mw-play,.mw-deal,.mw-rough,.solving){order:1}.mw-study .mw-main>:is(.lens,.readout){order:2}.mw-study .mw-seats,.mw-study .mw-seats+.small{order:3}
 .study :is(.wk:not(.both),.mw-study) .board13{width:min(100%,max(420px,100dvh - 470px));margin-inline:auto}.study .wk.pf .board13{width:min(100%,max(420px,100dvh - 505px))}.study .grid13:not(.noted) b{font-size:14px}.study .grid13.noted b{font-size:12px}.study .grid13.noted small{font-size:11px}
 .report .wideonly{display:none}
 }
@@ -334,3 +334,6 @@ summary.why-top{min-height:44px}
 /* reports on a phone: the filters are one row to swipe, so that the flops themselves are on the first screen */
 @media(max-width:760px){.facets{display:flex;gap:6px;overflow-x:auto;margin-inline:-14px;padding:3px 14px 5px;scrollbar-width:none}.facet,.facet .wrap{display:contents}.facet>span{display:none}.facet .chip-btn{flex:none}.facet+.facet .chip-btn:first-child{margin-inline-start:10px}}
 .report .rowlink>.cards{flex:none}
+/* a dark action keeps an edge on a dark page */
+@media(max-width:980px){.st-act i{box-shadow:0 0 0 1px light-dark(#0000,#ffffff38)}}
+@media(max-width:760px){.study .title .foe{margin-inline-end:5px}.study .title:has(.foe) .tool{width:40px}.solving{scroll-margin-block:8px calc(var(--nav) + var(--safe) + 10px)}}
