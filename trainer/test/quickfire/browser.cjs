@@ -79,7 +79,7 @@ const page0 = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title
       await answer(page);
       await page.fits(`${name} ${g} answered`);
       const btn = await page.locator(".qf-foot .btn.main").boundingBox();
-      const limit = o.touch === false ? 800 : (o.height || 844) - 60;
+      const limit = o.touch === false ? 800 : o.height || 844; // a run has no tab bar under it
       assert.ok(btn.y + btn.height <= limit, `${name} ${g}: Next is off screen at ${btn.y}`);
       await page.shot(`${name}-${g}-2`);
       for (let i = 0; i < 4; i++) {

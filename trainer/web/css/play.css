@@ -120,3 +120,6 @@ body:has(.playroom.on) #rail{display:none}body:has(.playroom.on) #main{padding:0
 @media(max-height:480px) and (min-width:600px) and (max-width:760px){.playart{height:calc(100dvh - var(--nav) - var(--safe))}}
 /* the number pad takes the room of the table on a short phone: the bets go, the pot and the price stay */
 @media(max-width:760px) and (min-height:481px) and (max-height:700px){.playmain:has(.typing) :is(.bet:not(.me),.did){visibility:hidden}}
+
+/* a hand's decisions: the grade is the line on top, so one look finds the one to open */
+.playnotes button{border-top:3px solid var(--line)}.playnotes .g-ok{border-top-color:var(--ok)}.playnotes .g-warn{border-top-color:var(--warn)}.playnotes .g-bad{border-top-color:var(--bad)}

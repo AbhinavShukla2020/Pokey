@@ -406,7 +406,8 @@ function told(e) {
   const { d } = e;
   const ev = settings().showEv && d.ev;
   const groups = e.a.sm && byKind(d);
-  if (!groups || groups.length === d.acts.length) return toldActs(d.acts, d.freq, { own: unit(), ev, pot: potOf(d), chosen: e.i });
+  const judged = (el) => (el.classList.add("g-" + tone(e.g)), el); // the player's own tile says at once how good it was
+  if (!groups || groups.length === d.acts.length) return judged(toldActs(d.acts, d.freq, { own: unit(), ev, pot: potOf(d), chosen: e.i }));
   const el = toldActs(groups.map((g) => d.acts[g.i]), groups.map((g) => sum(g.all.map((j) => d.freq[j]))), { own: unit(), ev: ev && groups.map((g) => Math.max(...g.all.map((j) => d.ev[j]))), pot: potOf(d), chosen: groups.findIndex((g) => g.all.includes(e.i)) });
   // Answered without sizes, so none is named here; the text says which one the solver likes.
   groups.forEach((g, k) => {
@@ -417,7 +418,7 @@ function told(e) {
     t.querySelector("span").textContent = word;
     t.setAttribute("aria-label", t.getAttribute("aria-label").replace(was, word));
   });
-  return el;
+  return judged(el);
 }
 
 /** One line of a hand's story as {who, t, to, jam}, or null for a line that is not an action. */
@@ -757,15 +758,27 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about }) {
     now = null;
     root.classList.add("playing");
     const say = h("p", { role: "status" });
-    const over = h("div.pr-over", say, btn(".quiet", ["Skip", h("kbd", "space")], () => skip?.()));
+    const stays = pace(steps, settings().playOut === "fast");
+    const over = h("div.pr-over", { style: { "--all": `${stays.reduce((x, y) => x + y, 0)}ms` } }, h("i", { "aria-hidden": "true" }), say, btn("", ["Skip", h("kbd", "space")], () => skip?.()));
     dock.append(over);
     scrollTo(0, 0);
     let timer;
-    const stays = pace(steps, settings().playOut === "fast");
+    // The story beside the table is there from the start, so that nothing moves; its lines show as they happen.
+    const how = fb.querySelector(".pr-how");
+    const rows = (el) => [...el.querySelectorAll(".pr-streets>li")].map((x) => [x, [...x.querySelectorAll("ol>li:not(.you)")]]);
+    const tell = (n) => {
+      const far = rows(way({ ...d, history: d.history.slice(0, n) }));
+      rows(how).forEach(([x, l], i) => {
+        x.classList.toggle("later", !far[i]);
+        l.forEach((y, j) => y.classList.toggle("later", j >= (far[i]?.[1].length || 0)));
+      });
+      how.querySelector(".you")?.classList.toggle("later", n < Infinity);
+    };
     const end = () => {
       clearTimeout(timer);
       over.remove();
       stage.onclick = null;
+      if (how) tell(Infinity);
       root.classList.remove("playing");
       playing = skip = null;
     };
@@ -793,6 +806,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about }) {
       const last = inWords(lines.map(step).filter(Boolean), d.seats[d.hero.seat].name, !s.street).at(-1);
       const words = last ? `${last.who} ${last.says}` : s.line.length ? STREETS[s.street] : "The blinds are in";
       say.textContent = words;
+      if (how) tell(d.history.length - steps.slice(k + 1).reduce((n, x) => n + x.line.length, 0));
       fill(stage, spot(d, words), el);
       timer = setTimeout(show, stays[k], k + 1);
     };
@@ -1358,7 +1372,8 @@ function dailyPanel(t, begin, home) {
   const what = [`${left} spots`, t.repeats && !t.done ? `${plural(t.repeats, "idea")} you missed before` : null].filter(Boolean).join(", ");
   return h("section.panel.pr-day", mark, h("div", h("h2", t.done ? "Carry on with today's session" : "Today's session"), h("p.soft", `${what}, about ${Math.max(2, Math.round(left * 0.6))} minutes.`),
     t.why?.length && t.why.every((w) => w.fresh) ? h("p.pr-whys", "Common spots to begin with. From tomorrow it follows your results.")
-      : h("ul.pr-whys", (t.why || []).map((w) => h("li", h("b", nameOf(w.id)), " ", h("span.soft", w.text))))), btn(".main", t.done ? "Carry on" : "Start", begin));
+      : h("ul.pr-whys", (t.why || []).slice(0, 1).map((w) => h("li", h("b", nameOf(w.id)), " ", h("span.soft", w.text))),
+        t.why?.length > 1 && h("li", h("span.soft", "Also "), t.why.slice(1).map((w, i, l) => [i > 0 && (i === l.length - 1 ? " and " : ", "), lower(nameOf(w.id))])))), btn(".main", t.done ? "Carry on" : "Start", begin));
 }
 
 /** Delete in two taps, since there is no way back. */
