@@ -84,8 +84,13 @@ export async function show(el, opt, ctx) {
   });
   const toLine = (line, more = {}) => set({ line, at: line.length, seat: null, focus: null, ...more });
 
+  // A phone has no room for a heading over the chart, so there the list names the spot that is open.
+  const here = () => {
+    const line = state.line.slice(0, state.at);
+    return innerWidth <= 760 && readLine(line, state.players).queue[0] !== undefined ? spotName(line, state.players) : "Popular spots";
+  };
   const spots = h("select", { "aria-label": "Popular spots" });
-  const drawSpots = () => fill(spots, h("option", { value: "" }, "Popular spots"), SPOTS[state.players].map(([g, l]) => h("optgroup", { label: g }, l.map(([t, v]) => h("option", { value: v + " " }, t)))));
+  const drawSpots = () => fill(spots, h("option", { value: "" }, here()), SPOTS[state.players].map(([g, l]) => h("optgroup", { label: g }, l.map(([t, v]) => h("option", { value: v + " " }, t)))));
   spots.addEventListener("change", async () => {
     const v = spots.value.trim();
     spots.value = "";
@@ -165,6 +170,7 @@ export async function show(el, opt, ctx) {
     fill(steps, strip(items, steps.firstChild?.scrollLeft ?? 0));
     players.set(state.players);
     stacks.set(state.stack);
+    spots.options[0].textContent = here();
     both.value = `${state.players} ${state.stack}`;
     const pf = (now = pfs[Math.min(state.at, pfs.length - 1)]);
     if (state.line.length) visited(bar.spot());
@@ -190,7 +196,7 @@ export async function show(el, opt, ctx) {
   };
 
   /** What these answers do not cover, said next to them. */
-  const owned = () => [now && !now.over && trained(now) && disorder(now) > ROUGH && h("p.notice.rough", "Training seldom got here, so parts of this chart contradict each other. Read it as a rough guide."), lent && h("p.notice.lent", BORROWED), odd && h("p.notice.odd-size", odd)];
+  const owned = () => [now && !now.over && trained(now) && disorder(now) > ROUGH && h("p.notice.rough", "Training seldom got here, so parts of this chart contradict each other. Read it as a rough guide."), lent && h("p.notice.lent", BORROWED), odd && (now.over || trained(now)) && h("p.notice.odd-size", odd)];
 
   function decision(pf, line, follow, done, onQuiz) {
     const names = SEATS[state.players];
@@ -281,7 +287,8 @@ export async function show(el, opt, ctx) {
       grid.paint();
       fill(meaning, x ? `The figure is equity in percent against ${rival.words}: ${names[seat]} has ${pct(x.avg, 1)} on average. The fuller a square, the more of that hand ${names[seat]} still has.` : `The fuller a square, the more of that hand ${names[seat]} still has.`);
     });
-    const box = h("div.board13", grid);
+    const blank = !ok && seat === me; // nothing to draw: an empty chart would look like a range without hands
+    const box = blank ? h("div.load.pf-none", h("h2", "No answer for this line"), h("p", "It is too rare: the solver was not trained here, so there is no strategy to show. You can still go on from here, or pick a more common size."), line.length > 0 && h("button.btn", { type: "button", onclick: () => toLine(line.slice(0, -1)) }, "One step back")) : h("div.board13", grid);
     const tip = hoverCard(box, (k) => {
       const q = seat === me ? pf.grid[k] : null;
       if (reach[k] < 0.0005 && !q) return null;
@@ -300,7 +307,6 @@ export async function show(el, opt, ctx) {
     const view = h("select.view", { "aria-label": "What the chart shows" }, views.map(([v, t]) => h("option", { value: v, selected: v === lens }, t)));
     view.addEventListener("change", () => set({ lens: view.value, focus: null }));
     const notes = [
-      !ok && seat === me ? h("p.notice", "This rare line was not trained, so there is no strategy to show for it. You can still go on from here, or pick a more common size.") : null,
       !pf.known ? h("p.notice", "An earlier step in this line was not trained, so the ranges from here on are rough.") : null];
     lay([
       h("div.wk-say", h("h2", spotName(line, state.players)), h("span.soft.num", pf.toCall > 0 ? (pf.acts?.some((a) => a.t === "c") ? `${amount(pf.toCall)} to call` : "Raise or fold") : "Nothing to call")),

@@ -41,7 +41,7 @@ export async function show(el, opt, ctx) {
 function list(el, ctx, ix) {
   const kinds = [...new Set(ix.map((x) => x.kind))].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
   fill(el, h("div.mw-list",
-    h("p.soft.mw-lead", "Pots with three or more players, solved beforehand. Turns and rivers that are not stored are solved on this device when you get there. With this many players no solver can promise a perfect answer, so each flop says how much of the pot we found one player could still gain by playing differently. The true figure can be higher."),
+    h("p.soft.mw-lead", "Pots with three or more players, solved beforehand. Pick a flop to open it."),
     kinds.map((k) => {
       const mine = ix.filter((x) => x.kind === k);
       return h("section", h("h2", NAMES[k] || cap(k) + "s"), [...new Set(mine.map((x) => x.match))].map((m) => {
@@ -50,7 +50,7 @@ function list(el, ctx, ix) {
           h("div.mw-pots", l.map((x) => h("button.mw-pot", { type: "button", "aria-label": `${x.title}, flop ${x.board}`, onclick: () => ctx.open("multi", { id: x.id }) },
             cardRow(parse(x.board), { small: true }), h("small.num", accuracyTag(worst(x)))))));
       }));
-    })));
+    }), h("p.soft.small.mw-lead", "With this many players no solver can promise a perfect answer, so each flop says how much of the pot we found one player could still gain by playing differently. The true figure can be higher. Turns and rivers that are not stored are solved on this device when you get there.")));
 }
 
 /* ---------- one pot ---------- */
@@ -126,7 +126,7 @@ async function view(el, opt, ctx, x, ix) {
     const box = progressPanel(more ? `Solving the ${street.toLowerCase()} further` : `Solving the ${street.toLowerCase()} on your device`, "Starting the solver", () => (mine.abort(), more ? go(v) : (cards.busy = null, draw())));
     box.append(h("button.btn.quiet", { type: "button", onclick: (e) => (enough.abort(), (e.currentTarget.disabled = true)) }, "Show it as it is now"));
     if (more) fill(mainEl, box);
-    else (cards.busy = box), draw();
+    else (cards.busy = box), draw(), innerWidth <= 760 && box.scrollIntoView({ block: "nearest" });
     try {
       const to = await solveStreet(pot, k, path, c, { signal: mine.signal, enough: enough.signal, more, onProgress: (p) => box.update({ exploit: p.gain, target: p.limit, ms: p.ms }) });
       if (work === mine && el.isConnected) go(more ? pot.node(to, v.path) || pot.node(to) : pot.node(to));
