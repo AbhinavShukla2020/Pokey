@@ -59,3 +59,5 @@ body:has(.ck) #main{max-width:none}
 .su-more{width:100%}.su-more summary{font-weight:600;color:var(--brand)}
 .su-differ{margin:4px 0 8px;display:grid;gap:12px;font-size:16px;line-height:1.45}.su-differ dt{font-weight:700}.su-differ dd{margin:0;color:var(--soft)}
 @media(max-width:760px){.su{padding:20px 18px;border-radius:18px}.su h2{font-size:24px}.su p{font-size:16px}.su .btn.main{width:100%}.su>div:last-child:not(.su-games){width:100%}.su-game{padding:10px 14px}}
+/* the first visit has one question, so it stands in the middle of its side */
+@media(min-width:981px){.hm-plan:has(.su-games){align-content:center}}

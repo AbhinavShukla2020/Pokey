@@ -423,8 +423,8 @@ function front(el, pg) {
         h("b", next.name), h("span", planned && next !== far ? `Fits this week's focus, ${focus().name}. ` : "", proof ? `You have read it. ${PROOF.of} questions show whether it stuck.` : stopped(next.can || next.sum)),
         h("span.course-go", proof ? "Prove it" : begun ? `Continue, step ${step[next.id] + 1}` : lessonsDone() ? `Start, ${minutes(next)} minutes` : next === LESSONS[0] ? "Start the first lesson" : `Start, ${minutes(next)} minutes`, icon("M9 5l7 7-7 7")))
         : h("div.course-hero", h("span.course-art", tableTop()), h("b", "Every lesson finished"), h("span", "They stay open to read again. Practice is where it sticks."), h("button.course-go", { type: "button", onclick: () => go("practice") }, "Go to practice", icon("M9 5l7 7-7 7"))),
-      h("div.course-sum", h("div.bar", { role: "progressbar", "aria-label": "Lessons finished", "aria-valuemin": "0", "aria-valuemax": String(LESSONS.length), "aria-valuenow": String(n) }, h("i", { style: { width: (n / LESSONS.length) * 100 + "%" } }))),
-      h("div.wrap", unread && unread !== next && h("button.btn", { type: "button", onclick: () => pg.open(unread.id) }, proof ? `Next lesson: ${unread.name}` : `Next in the course: ${unread.name}`), h("button.btn.quiet", { type: "button", onclick: () => pg.open("glossary") }, "Glossary"))),
+      n > 0 && h("div.course-sum", h("div.bar", { role: "progressbar", "aria-label": "Lessons finished", "aria-valuemin": "0", "aria-valuemax": String(LESSONS.length), "aria-valuenow": String(n) }, h("i", { style: { width: (n / LESSONS.length) * 100 + "%" } }))),
+      h("div.wrap", unread && unread !== next && h("button.btn", { type: "button", onclick: () => pg.open(unread.id) }, proof ? `Next lesson: ${unread.name}` : `Next in the course: ${unread.name}`), h("button.btn", { type: "button", onclick: () => pg.open("glossary") }, "Glossary"))),
     path));
   // The line through the stops: solid as far as the player has come, dashed after that.
   const string = () => {

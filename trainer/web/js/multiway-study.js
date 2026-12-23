@@ -6,7 +6,7 @@ import { rangeGrid } from "./grid.js";
 import { icon } from "./app.js";
 import { STREETS } from "./model.js";
 import { cardRow, card } from "./table.js";
-import { actLabel, amount, count, ev2, evs, members, mixLine, num, plain, progressPanel, seg, share, tiles, trail } from "./study-kit.js";
+import { actLabel, amount, count, covered, ev2, evs, members, mixLine, num, plain, progressPanel, seg, share, tiles, trail } from "./study-kit.js";
 import { bucketsPanel, chart, comboTile, filterChips, filterPanel, filtered, handSays, hoverCard, kindsPanel, madeKey, noFilter, viewSays, viewsFor } from "./study-view.js";
 import { deckPicker } from "./study-parts.js";
 import { toolbar, visited } from "./study-saved.js";
@@ -116,6 +116,8 @@ async function view(el, opt, ctx, x, ix) {
     work?.abort();
     cards = { i, end: pot.ending(v.k, [...v.path, i]) };
     draw();
+    // On a phone what comes next lies under the tiles.
+    if (innerWidth <= 760) side.querySelector(".mw-next,.mw-end")?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" });
   };
   /** Solve the next street here, or solve on when it was left too rough. */
   async function solve(k, path, c, more = false) {
@@ -125,8 +127,8 @@ async function view(el, opt, ctx, x, ix) {
     const street = STREETS[pot.streets[k].cards.length - 1];
     const box = progressPanel(more ? `Solving the ${street.toLowerCase()} further` : `Solving the ${street.toLowerCase()} on your device`, "Starting the solver", () => (mine.abort(), more ? go(v) : (cards.busy = null, draw())));
     box.append(h("button.btn.quiet", { type: "button", onclick: (e) => (enough.abort(), (e.currentTarget.disabled = true)) }, "Show it as it is now"));
-    if (more) fill(mainEl, box);
-    else (cards.busy = box), draw(), innerWidth <= 760 && box.scrollIntoView({ block: "nearest" });
+    if (more) fill(mainEl, covered(box));
+    else (cards.busy = box), draw(), el.getBoundingClientRect().top < 0 && scrollTo(0, 0);
     try {
       const to = await solveStreet(pot, k, path, c, { signal: mine.signal, enough: enough.signal, patient: true, more, onProgress: (p) => box.update({ exploit: p.gain, target: p.limit, ms: p.ms, patient: p.patient }) });
       if (work === mine && el.isConnected) go(more ? pot.node(to, v.path) || pot.node(to) : pot.node(to));
@@ -190,7 +192,7 @@ async function view(el, opt, ctx, x, ix) {
     const enough = new AbortController();
     const box = progressPanel("Solving this spot again on your device", "Starting the solver", () => (mine.abort(), go(v)));
     box.append(h("button.btn.quiet", { type: "button", onclick: (e) => (enough.abort(), (e.currentTarget.disabled = true)) }, "Show it as it is now"));
-    fill(mainEl, box);
+    fill(mainEl, covered(box));
     try {
       const [first, ...rest] = readKey(text);
       let { k, path } = first;
@@ -282,10 +284,13 @@ async function view(el, opt, ctx, x, ix) {
     trailBar.scrollLeft = trailBar.scrollWidth;
 
     const look = (i) => ((who = i), draw());
+    // What each player has done on this street, so that one glance tells who has acted.
+    const said = {};
+    for (const t of steps) if (t.card === undefined && t.k === v.k) said[t.node.p] = did(t.node, t.i);
+    if (cards) said[v.p] = did(v, cards.i);
     fill(seats, pot.names.map((nm, i) => h("button.mw-seat", { type: "button", class: `${v.in[i] ? "" : "out"} ${i === v.p ? "acts" : ""}`, disabled: !v.in[i], "aria-pressed": String(i === q), onclick: () => look(i) },
-      h("b", nm), h("span.mw-eq.num", v.in[i] ? pct(v.eq[i]) : ""), h("small", v.in[i] ? "equity" : "folded"),
-      h("span.mw-eqbar", { "aria-hidden": "true" }, h("i", { style: { width: v.in[i] ? pct(v.eq[i]) : 0 } })),
-      h("small.num", v.bets[i] > 0 ? `${amount(v.bets[i])} in front` : amount(v.stacks[i])))));
+      h("b", nm), h("span.mw-eq.num", v.in[i] ? pct(v.eq[i]) : ""), h("span.mw-eqbar", { "aria-hidden": "true" }, h("i", { style: { width: v.in[i] ? pct(v.eq[i]) : 0 } })),
+      h("small.mw-did", said[i] || (!v.in[i] ? "folded" : i === v.p ? "to act" : "waits")), h("small.num", v.bets[i] > 0 ? `${amount(v.bets[i])} in front` : amount(v.stacks[i])))));
 
     const acting = q === v.p;
     const f = facts();
@@ -369,12 +374,14 @@ async function view(el, opt, ctx, x, ix) {
     };
     /** The options for the whole range, for what the filter leaves, or for the hand picked. */
     const play = h("div.mw-play");
+    // How far to trust it, beside the answer itself; a tap goes to what the figure means.
+    const trust = h("button.btn.quiet.small.mw-trust", { type: "button", onclick: () => side.querySelector(".mw-exactly")?.scrollIntoView({ block: "center" }) }, v.solvedHere && !v.settled ? "First impression" : accuracyTag(v));
     const playing = () => {
       if (!acting) return h("p.soft", `${v.name} is the one to act.`);
       const hand = picked !== null;
       const t = hand || c.on ? average(c.reach, hand ? members(picked) : every) : null;
       const none = (hand || c.on) && !t;
-      return [h("div.wk-say", h("h3", hand ? `${v.name} with ${className(picked)}` : c.on ? `${v.name}, filtered hands` : `${v.name}, whole range`), hand ? h("button.btn.quiet.small", { type: "button", onclick: () => choose(null) }, "Whole range") : t && h("span.soft.num", count(t.n))),
+      return [h("div.wk-say", h("h3", hand ? `${v.name} with ${className(picked)}` : c.on ? `${v.name}, filtered hands` : `${v.name}, whole range`), hand ? h("button.btn.quiet.small", { type: "button", onclick: () => choose(null) }, "Whole range") : [t && h("span.soft.num", count(t.n)), trust]),
         tiles(v.acts, none ? null : t ? t.freq : v.mix, { pot: v.pot, chosen: cards?.i, onPick: pick, ...(hand && t && { ev: t.evs }), onPeek: (i) => { peek = i; redo(); grid.paint(); } }),
         none && h("p.soft.small", hand ? `${className(picked)} is not in ${v.name}'s range here, or the filter leaves none of it.` : "No hand fits the filter."),
         hand && t && h("p.soft.small", `EV with this hand is counted from here on, so folding is 0. Values can be off by about ${evs(off)}, so smaller gaps say nothing.`)];
@@ -390,8 +397,8 @@ async function view(el, opt, ctx, x, ix) {
         list.length > few.length && h("p.soft.small", `The ${few.length} most common of ${list.length}.`));
     };
 
-    fill(mainEl, h("div.mw-now", h("h2", acting ? `${v.name} to act` : `${pot.names[q]}'s range`), h("p.soft.num", `${STREETS[v.street]}, ${amount(v.pot)} in the pot${v.toCall ? `, ${num(v.toCall)} to call` : ""}`)), box, tools, readout);
-    fill(side, seats, h("p.soft.small", "Percentages are equity: how often each player would win if the rest were dealt out now. Below stand the chips behind."), play,
+    fill(mainEl, h("div.mw-now", { class: acting ? "own" : "" }, h("h2", acting ? `${v.name} to act` : `${pot.names[q]}'s range`), h("p.soft.num", `${STREETS[v.street]}, ${amount(v.pot)} in the pot${v.toCall ? `, ${num(v.toCall)} to call` : ""}`)), cards?.busy ? covered(cards.busy) : box, tools, readout);
+    fill(side, seats, h("p.soft.small", "Percentages are equity: how often each player would win if the rest were dealt out now.", h("span.mw-behind", ` Chips behind: ${v.live.map((i) => `${pot.names[i]} ${num(v.stacks[i])}`).join(", ")}.`)), play,
       cards && next(),
       lost && h("div.mw-rough", h("p", "This spot goes on with a card that was solved on a device and is not kept on this one. Solving it again can take a minute or two for a turn, a few seconds for a river."), h("button.btn.small", { type: "button", onclick: resolve }, "Solve it again")),
       v.solvedHere && !v.settled && !cards && h("div.mw-rough", h("p", "Not settled yet. Treat this as a first impression: answers are not graded on it."), h("button.btn.small", { type: "button", onclick: () => {
@@ -428,7 +435,7 @@ async function view(el, opt, ctx, x, ix) {
   /** The street is over, or nobody is left: solved next cards, or where the store ends. */
   function next() {
     const a = v.acts[cards.i];
-    if (cards.busy) return cards.busy;
+    if (cards.busy) return null; // it stands over the chart
     const here = cards.end && v.mix[cards.i] >= 0.01;
     const ready = pot.after(v.k, [...v.path, cards.i]).map((k) => [pot.streets[k].cards.at(-1), k]);
     if (here || ready.length) return h("div.mw-deal",

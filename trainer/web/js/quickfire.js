@@ -115,7 +115,7 @@ export async function show(el, opts = {}) {
         const b = best[g.id]?.[mode === "sixty" ? "sixty" : "streak"];
         return h("button.qf-game", { type: "button", onclick: () => play(g.id) }, art(g.id),
           h("b", g.name), h("small", g.blurb),
-          h("span.qf-rec.num", b ? [h("strong", b), h("small", mode === "sixty" ? "points, best" : "in a row, best")] : h("small", levels[g.id] ? "No best yet" : "Not played yet")), levels[g.id] ? pips(levels[g.id]) : null);
+          h("span.qf-rec.num", b ? [h("strong", b), h("small", mode === "sixty" ? "points, best" : "in a row, best")] : levels[g.id] && h("small", "No best yet")), levels[g.id] ? pips(levels[g.id]) : null);
       }));
     };
     const about = h("p.soft.qf-about");

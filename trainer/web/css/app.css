@@ -199,3 +199,6 @@ button.mixrow{cursor:pointer;min-height:44px}@media(hover:hover){button.mixrow:h
 /* a row that opens more: practice, progress, tutor */
 .morerow{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;padding:14px 24px;min-height:76px;text-align:start;border:0;border-radius:20px;background:var(--panel);box-shadow:var(--sh1);cursor:pointer}@media(hover:hover){.morerow:hover{box-shadow:var(--sh2)}}.morerow span{display:grid;gap:2px}.morerow b{font-size:18px;line-height:1.25}.morerow small{font-size:15px;color:var(--soft)}.morerow .ico{width:22px;height:22px;flex:none;color:var(--edge);rotate:90deg}.morerow[aria-expanded=true] .ico{rotate:-90deg}
 @media(max-width:760px){.morerow{padding:12px 18px}}
+/* rows that open more show a quiet arrow everywhere, not the browser's triangle */
+details>summary:is(:not([class])):not(.ck-list *){list-style:none;display:flex;align-items:center;gap:10px}details>summary:not(.ck-list *)::-webkit-details-marker{display:none}
+details>summary:not([class]):not(.ck-list *)::after{content:"";flex:none;width:7px;height:7px;margin-inline:2px 6px;border:solid var(--edge);border-width:0 2px 2px 0;rotate:45deg;translate:0 -2px;transition:rotate .16s var(--ease)}details[open]>summary:not([class]):not(.ck-list *)::after{rotate:-135deg;translate:0 2px}
