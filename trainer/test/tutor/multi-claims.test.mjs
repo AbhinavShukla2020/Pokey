@@ -30,7 +30,8 @@ test("with bets to come, more equity than the price is never given as a reason t
   const drill = (await load("drills.js")).drill("mw-face");
   const rnd = dice(5);
   let [open, traps] = [0, 0];
-  for (let n = 0; n < 250; n++) {
+  // Such hands are rare among those that are graded, so go on until one has come up.
+  for (let n = 0; n < 250 || (!traps && n < 3000); n++) {
     const d = await drill.make({ level: 3 });
     const t = truth(d, rnd);
     const w = why(d, 0);

@@ -799,7 +799,8 @@
   "You want to bluff into three players. Which hand is the best one for it? A draw to the best flush. General advice, not a figure from these solutions: it can be called and still win. A small pair often gets called by better, and two low cards have nothing but the folds.": "advice",
   "The chance that independent opponents all fold is the product of their fold chances.": "rule",
   "The multiway figures in this lesson come from stored solutions of BTN raising and both blinds calling, set beside BTN against BB alone on the same flops.": "show",
-  "With three or more players no solver can promise a perfect answer; each solution states how much one player could still gain.": "show"
+  "With three or more players no solver can promise a perfect answer; each solution states how much one player could still gain.": "show",
+  "You bet half the pot as a pure bluff into two opponents. How often must both fold for it to pay? 33%. You risk 0.5 to win 1, so it has to work 0.5 / 1.5 = 33% of the time. For that each of two independent opponents has to fold about 58% of the time, where one alone would need only 33%.": "sum: 0.5 / 1.5 = 33%; (0.5 / 1.5) ^ 0.5 = 58%"
  },
  "multi-value": {
   "A bet for value wants to be called by worse hands more often than by better ones.": "rule",
@@ -833,7 +834,8 @@
   "There are 9 bb in the pot after a bet of 3 bb and one call of 3 bb. You must call 3. How much equity does the call need if nobody can raise? 25%. 3 / (9 + 3) = 25%.": "sum: 3 / 12 = 25%",
   "A call closes the betting only when nobody is left to act behind.": "rule",
   "The multiway figures in this lesson come from stored solutions of BTN raising and both blinds calling, set beside BTN against BB alone on the same flops.": "show",
-  "With three or more players no solver can promise a perfect answer; each solution states how much one player could still gain.": "show"
+  "With three or more players no solver can promise a perfect answer; each solution states how much one player could still gain.": "show",
+  "BTN bets, BB has not acted yet and you are in SB. What can go wrong when you call that could not if BB had folded already? BB can raise, and you may have to fold after paying. BB still has all options. If BB raises, your call is lost unless you can go on. BTN cannot raise its own bet when you only call.": "rule"
  },
  "multi-defend": {
   "Heads-up, folding too much lets your opponent bluff with anything.": "rule",
