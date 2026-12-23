@@ -39,7 +39,7 @@ export const MULTI_LESSONS = [
     checks: [
       { q: "Four players see the flop. What is an equal share of the pot?", a: ["50%", "33%", "25%"], ok: 2, why: "One pot split four ways is 25% each." },
       { q: "Your hand wins 40% of the time against two opponents together. Is that above your share?", a: ["Yes", "No"], ok: 0, why: "An equal share for three players is 33%. It is ahead of that, even though it loses more often than it wins." },
-      { q: "BTN raised and both blinds called. On K\u2666 8\u2663 5\u2665 they check to you with a set. What does the solver do?", solver: { multi: { match: "btn-sb-bb", flop: "Kd8c5h", seat: "BTN" }, hand: "8d8h" } },
+      { q: "BTN raised and both blinds called. On K\u2666 8\u2663 5\u2665 BTN bets and BB has not acted yet. You are in SB with a middling pair. What does the solver do?", solver: { multi: { match: "btn-sb-bb", flop: "Kd8c5h", seat: "SB", facing: "BTN" }, hand: "Ah8h" } },
     ],
     facts: ["An equal share of the pot is 1 divided by the number of players.", ...FACTS],
   },
