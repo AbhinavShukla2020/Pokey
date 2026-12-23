@@ -40,3 +40,18 @@ test("with bets to come, more equity than the price is never given as a reason t
   }
   assert.ok(open > 100 && traps > 0, `${traps} of ${open}`);
 });
+
+test("an action the solution hardly looked at is not called close", async () => {
+  const { load } = await import("./app.mjs");
+  const { why } = await load("multiway.js");
+  let n = 0;
+  for await (const d of sample({ per: 4, seed: 5, live: 0 })) {
+    const i = d.acts.findIndex((a, k) => a.t === "r" && !a.allin && d.ev[k] < Math.max(...d.ev) - 0.5);
+    if (i < 0 || d.multi.node.doubt === null) continue;
+    const said = why({ ...d, limits: d.limits.map((l, k) => (d.acts[k].t === "r" ? Infinity : l)) }, i).lines.join(" ");
+    assert.doesNotMatch(said, /Too close to call/);
+    assert.match(said, /^This solution hardly looked at raising, so it cannot be judged\. Its rough estimate is \S+ bb, against \S+ for \w+\./);
+    n++;
+  }
+  assert.ok(n > 0);
+});
