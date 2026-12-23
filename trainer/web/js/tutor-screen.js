@@ -125,8 +125,8 @@ export function show(el, opt = {}) {
     const hand = m && line("Tap in a hand you played", "The solver works through every decision in it", () => openBuilder(null, bring));
     const mine = m ? line("Talk about your costliest mistake", mistakeText(m).split(":")[0], () => stage.querySelector(".tf-dock .btn.main").click(), "tf-phone") : line("Tap in a hand you played", "The solver works through every decision in it", () => openBuilder(null, bring), "tf-phone");
     const walk = line("Walk through a whole hand", "You decide on every street, the solver answers", () => import("./tutor-walk.js").then((x) => x.startWalk()));
-    const own = line("Go through a hand you played", "Your decisions, the solver's beside them", () => c.send(PLAYED), "tf-own");
-    const fits = h("ul.tf-asks", mine, asks[0] || quiz, walk, own, asks[1]);
+    const own = line("Go through a hand you played", "Your decisions, the solver's beside them", () => c.send(PLAYED));
+    const fits = h("ul.tf-asks", mine, asks[0] || quiz, walk, asks[1]);
     const { lesson, planned } = nextLesson();
     const next = !planned && lesson; // the plan already names its own lesson
     const [plan, quizzes, look] = more({ off });
@@ -141,7 +141,7 @@ export function show(el, opt = {}) {
     const all = h("div.tf-all", { id: "tf-all", hidden: !topicsOpen },
       plan, quizzes, look,
       h("section", h("h3", "More to talk about"), h("ul.tf-asks",
-        hand,
+        own, hand,
         line("Paste or describe a hand", "From a site, or in your own words", () => openText(bring), m ? "" : "tf-phone"),
         next && line(`Next lesson: ${next.name}`, next.sum, () => (off ? go("learn", { lesson: next.id }) : topic(next.name, next.facts || [], "Explain the main idea of this lesson with one example hand."))))),
       kept);

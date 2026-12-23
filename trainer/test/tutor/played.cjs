@@ -48,8 +48,8 @@ const THREE = story(102, 1, "Ts 9s", [BLINDS, ["d: folds", "e: folds", "me: call
   }
   const calls = (p) => p.evaluate(() => window.fakeLog?.length || 0);
   const chip = (p, t) => p.locator(".tchips .chip-btn", { hasText: t });
-  // A row to tap in .tv-kind reaches 6 px past its picture on purpose, with nothing drawn there.
-  const fits = (p) => p.evaluate(() => [...document.querySelectorAll(".tm-card, .tv")].filter((x) => [...x.querySelectorAll("*")].some((y) => !y.closest(".tv-title,.tv-sub,.tv-cap,.grid13,.tv-kind") && y.getBoundingClientRect().right > x.getBoundingClientRect().right + 1)).length);
+  // The tap areas of .tv-kind and .tv-more reach a few px past the picture on purpose, with nothing drawn there.
+  const fits = (p) => p.evaluate(() => [...document.querySelectorAll(".tm-card, .tv")].filter((x) => [...x.querySelectorAll("*")].some((y) => !y.closest(".tv-title,.tv-sub,.tv-cap,.grid13,.tv-kind,.tv-more") && y.getBoundingClientRect().right > x.getBoundingClientRect().right + 1)).length);
   const save = (p, texts) => p.evaluate(async (texts) => {
     const [{ readHands }, store] = await Promise.all([import("/js/hhparse.js"), import("/js/store.js")]);
     const r = readHands(texts.join("\n\n\n"));
@@ -60,6 +60,7 @@ const THREE = story(102, 1, "Ts 9s", [BLINDS, ["d: folds", "e: folds", "me: call
   for (const [tag, size, dark] of LOOKS) {
     await test(`played ${tag}`, { size, dark }, async (p) => {
       assert.equal(await save(p, [TWO, THREE]), 2);
+      await p.locator(".morerow", { hasText: "All topics" }).click();
       await p.locator(".tf-ask", { hasText: "Go through a hand you played" }).click();
       await p.locator(".is-played .tv-hands li").first().waitFor();
       assert.equal(await p.locator(".is-played .tv-hands li").count(), 2);
@@ -163,6 +164,7 @@ const THREE = story(102, 1, "Ts 9s", [BLINDS, ["d: folds", "e: folds", "me: call
   });
 
   await test("no hand saved: words and two ways to enter one", { size: [390, 844], claude: { none: true } }, async (p) => {
+    await p.locator(".morerow", { hasText: "All topics" }).click();
     await p.locator(".tf-ask", { hasText: "Go through a hand you played" }).click();
     await p.locator(".is-played", { hasText: "No hand is saved yet" }).waitFor();
     await p.locator(".is-played .btn", { hasText: "Paste or describe" }).click();

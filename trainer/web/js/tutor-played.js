@@ -29,8 +29,8 @@ const HEAD = "(?:ok(?:ay)?,? |please |now |can you |could you |will you |let'?s 
 const GO = "(?:walk|guide|take|lead|talk) me through|(?:go|run|step|walk) (?:through|over)|look at|review";
 const OWN = "(?:(?:the|a|my|this|that)(?: \\w+)? hand (?:that )?(?:i|we)(?: have|'ve)? (?:just )?played|(?:my|the) (?:last|latest|own|saved|imported) (?:played )?hand)";
 const ASK = new RegExp(`^${HEAD}(?:${GO}) ${OWN}(?: with me| step by step)?[\\s.!?]*$`, "i");
-/** With a hand on the table, "this hand" can only be that one. */
-const THIS = new RegExp(`^${HEAD}(?:${GO}) (?:the|this|my)(?: whole| entire| full)? hand(?: with me| step by step| again)?[\\s.!?]*$`, "i");
+/** With a hand on the table, "this hand" can only be that one. "Go through the whole hand with me" asks for words and stays with Claude. */
+const THIS = new RegExp(`^${HEAD}(?:walk|guide|take|lead) me through (?:the|this|my)(?: whole| entire| full)? hand(?: with me| step by step| again)?[\\s.!?]*$`, "i");
 const ON = /^(?:ok(?:ay)?,? )?(?:show the whole hand|go on|continue|carry on|next(?: street| step| decision)?)[\s.!?]*$/i;
 const STOP = /^(?:stop|end|finish|leave)(?: (?:the|this))? (?:hand|walk)[\s.!?]*$/i;
 const low = (t) => (t ? t[0].toLowerCase() + t.slice(1) : t);

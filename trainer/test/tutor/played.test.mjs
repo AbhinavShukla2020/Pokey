@@ -44,6 +44,7 @@ test("what it understands, with and without a hand on the table", () => {
   const plain = chatOf(null);
   for (const t of [PLAYED, "walk me through my last hand", "Can you go through the hand I just played?", "review my saved hand"]) assert.match(say(plain, t), /\[\[played\]\]/, t);
   for (const t of ["Walk me through a whole hand", "go on", "How should I play this hand?", "walk me through this hand"]) assert.equal(say(chatOf(null), t), null, t);
+  assert.equal(say(chatOf(HAND(), new HandSolve(HAND())), "Go through the whole hand with me"), null, "that one is for Claude to put in words");
   assert.equal(readMark('played n="2"').kind, "played");
 });
 
