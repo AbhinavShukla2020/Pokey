@@ -118,3 +118,5 @@
 .pr-whys li+li{text-wrap:pretty}
 /* a seat that has just acted is called .acts too, but it is no row of buttons */
 .pr .seat.acts{grid-template-columns:none;gap:0}
+/* on a phone the rule keeps its label on the same line, so that all of it stands above Next */
+@media(max-width:760px){.pr .co-tip>b{display:inline;font:inherit;opacity:.8}}
