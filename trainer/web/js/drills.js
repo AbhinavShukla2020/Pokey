@@ -14,7 +14,7 @@ import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, liste
 import { GRADES, SEATS, STREETS, actLabel, actSay, doubtful, fineOf, grade, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct } from "./model.js";
 import { mainOf as mainPlay, meet } from "./because.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
-import { equity, preflop, sizeDoubt, sizeNote, stopSolve } from "./engine.js";
+import { equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { MATCHUPS, anyBoard, bigOpen, canon, depthOf, entryFor, flopOf, kept, lineFor, lineKey, onHand, openBook, openOf, opened, recolour, solveFlop, useLibrary } from "./flop-pool.js";
 import { acting, bigNow, bigOpens, bigTables, linesOf, loosely, looseThreeBets, openingChart, preKey, preOpt, readPreKey, seatsFor } from "./seats.js";
@@ -144,7 +144,7 @@ function gridFreq(pf, k) {
   const q = pf.grid?.[k];
   const t = q ? sum(q) : 0;
   // An even split over everything means the hand was never trained here.
-  if (t < 0.97 || q.length < 2 || Math.max(...q) - Math.min(...q) < 0.004) return null;
+  if (t < 0.97 || q.length < 2 || untaught(q)) return null;
   return q.map((x) => x / t);
 }
 /** `stacks`: what every seat began with, where they differ. */

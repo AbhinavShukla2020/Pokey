@@ -8,8 +8,8 @@ export const states = (line, conf) => Promise.all(Array.from({ length: line.leng
 
 /** Whether the solver has a real answer here: a strategy that is not blank nor untouched. */
 export function trained(pf) {
-  let known = 0;
-  let flat = 0;
+  let known = pf.flat || 0;
+  let flat = known;
   pf.grid.forEach((q, k) => {
     if (!q || pf.seats[pf.seat].reach[k] < 1e-3) return;
     known++;

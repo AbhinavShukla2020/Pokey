@@ -207,8 +207,13 @@ export async function walkCard(a, ctx, env) {
     w.redraw?.();
     fill(box, h("figure.tv.tm-card.is-walk", h("div.tv-head", { role: "status" }, h("div.tv-names", h("b.tv-title", +a.n === 1 ? "Dealing a hand" : "The hand goes on"), h("span.tv-sub", "A turn or river is solved first, which can take some seconds"))), h("div.tv-hole", { style: { height: "150px" } })));
     try {
-      const s = await step(w);
-      if (!isNow() || w.over) return;
+      // The card is drawn again when the player comes back to the chat. The step under way is the same one then.
+      if (w.under?.n !== w.n) w.under = { n: w.n, run: step(w) };
+      const s = await w.under.run;
+      if (soundEnd(at().end)) return fill(box, endCard(at().end));
+      if (w.over) return fill(box, h("p.tv-gone", "The hand was ended here."));
+      if (!isNow()) return;
+      if (w.answered) return told();
       w.at = env.index;
       if (s.end) {
         w.over = true;
@@ -230,6 +235,7 @@ export async function walkCard(a, ctx, env) {
       if (isNow() && !w.answered) chat.tell();
     } catch (e) {
       const t = String(e?.message || "");
+      w.under = null;
       env.note({ say: "The hand could not go on." });
       fill(box, h("figure.tv.tm-card.is-walk", h("p", /^[A-Z].*\.$/.test(t) && !/Error/.test(t) ? t : "The solver could not go on with this hand."), h("div", h("button.btn.small", { type: "button", onclick: begin }, "Try again"))));
     }

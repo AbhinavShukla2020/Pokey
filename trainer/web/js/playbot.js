@@ -4,7 +4,7 @@ import { bb, sum } from "./util.js";
 import { weigh } from "./preflop-why.js";
 import { COMBOS, combo, classOf, names, parse, pretty } from "./cards.js";
 import { openingChart } from "./seats.js";
-import { GRADES, SEATS, STREETS, actSay, attempt, grade, preflopDecision } from "./model.js";
+import { GRADES, OPEN_LIMP, SEATS, STREETS, actSay, attempt, grade, preflopDecision } from "./model.js";
 import { Pot } from "./multiway-lib.js";
 import { SLICE, bytes } from "./multiway-solve.js";
 import { act, alive, deal, inBB, legal, pot, publicLog, token } from "./dealer.js";
@@ -261,12 +261,14 @@ export async function gradePreflop(g, x, preflop) {
     d.acts = [...d.acts, { t: "c", to: 1 }];
     d.freq = [...d.freq, 0];
     d.ev = null; // its price is unknown, so frequency has to decide
+    d.openLimp = true;
     i = d.acts.length - 1;
   }
   if (i < 0) return none(x, "The charts have no raise close to the size you chose.");
   await weigh(d, { stacks: h.start.map(inBB) });
   x.line = line;
   graded(x, d, i);
+  if (d.openLimp) x.why = OPEN_LIMP;
   if (far && i >= 0 && x.did !== "c") x.why = `Your raise to ${inWords(say(x.did))} was graded as ${inWords(d.acts[i])}, the nearest the charts know. That grades the choice to raise, not the size.`;
   return x;
 }

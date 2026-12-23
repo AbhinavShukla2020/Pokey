@@ -6,7 +6,7 @@ import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { classOf, combo, face, name, parse, pretty, prettyAll } from "./cards.js";
-import { GRADES, SEATS, STREETS, actLabel, actSay, counts, grade, isAggro, markOf, price, toneOf } from "./model.js";
+import { GRADES, OPEN_LIMP, SEATS, STREETS, actLabel, actSay, counts, grade, isAggro, markOf, price, toneOf } from "./model.js";
 import { preflop, sizeDoubt } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { mixBars } from "./grid.js";
@@ -237,7 +237,7 @@ function preBlock(hand, x, jump) {
     .then((k) => k && fill(drill, h("button.btn.small", { type: "button", title: k.name, onclick: () => go("practice", { drill: k.id }) }, "Practise this")));
   return h("div.stackv.judged", title,
     gradeTop(x.grade.grade, x.grade.loss), h("p", `You ${{ f: "folded", c: "called", x: "checked", r: `raised to ${bb(did.to || 0)}` }[did.t]}. The solver does that ${pct(d.freq[x.chosen])} of the time with this hand.`),
-    d.openLimp && h("p.soft", "Our solver can only raise or fold first in from this seat, so a limp counts as never. It has no value for limping, so the label does not say how much it costs."),
+    d.openLimp && h("p.soft", OPEN_LIMP),
     d.view.seats[d.view.seat].reach[classOf(...hand.cards)] < 0.02 && h("p.soft", "The solver almost never gets here with this hand, so read this as a guess."),
     mixBars(d.acts, d.freq, { chosen: x.chosen, ev: settings().showEv ? d.ev : undefined }),
     x.doubt && h("p.soft", x.doubt),

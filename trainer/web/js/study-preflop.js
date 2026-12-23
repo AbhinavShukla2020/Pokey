@@ -10,7 +10,7 @@ import { comboOf, preDealer, quizPanel } from "./study-quiz.js";
 import { libraryIndex } from "./tree.js";
 import { mixFill, rangeGrid } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
-import { actLabel, actSay, amount, bringUp, count, drillLink, ev2, evIn, evs, evShort, handsIn, num, readLine, resolve, sameLine, seg, shade, share, strip, tiles, TOKEN, trail, tutorLink } from "./study-kit.js";
+import { actLabel, actSay, amount, bringUp, count, drillLink, ev2, evIn, evs, evShort, handsIn, num, readLine, resolve, sameLine, seg, shade, share, spotName, strip, tiles, TOKEN, trail, tutorLink } from "./study-kit.js";
 import { icon } from "./app.js";
 import { unit } from "./setup.js";
 import { BORROWED, borrowed } from "./seats.js";
@@ -40,15 +40,6 @@ for (const [n] of TABLES) SPOTS[n] ??= SPOTS[6].map(([g, l], i) => [g, [
   ...l.map(([t, v]) => [t.replace("UTG", "LJ"), ("f ".repeat(n - 6) + v).trim()])]]);
 const tableName = (n) => TABLES.find(([k]) => k === n)[1];
 
-const BET = ["", "open", "3-bet", "4-bet", "5-bet"];
-export function spotName(line, n) {
-  const { last, raises, queue } = readLine(line, n);
-  const names = SEATS[n];
-  const who = names[queue[0]];
-  if (queue[0] === undefined) return "End of the preflop round";
-  if (raises) return `${who} vs ${names[last]} ${BET[raises] || "raise"}`;
-  return line.some((t) => t === "c") ? `${who} vs a limp` : n === 2 ? `${who} first in` : who === "BB" ? "BB" : `${who} first in`;
-}
 
 let own = 0; // the table size chosen in "How you play", once taken over
 let state = { players: 6, stack: 100, line: ["f", "f", "f"], at: 3, k: null, seat: null, focus: null };
