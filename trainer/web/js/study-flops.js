@@ -227,7 +227,7 @@ async function flop(el, opt, ctx, x) {
   };
   const doubt = await sizeNote(x.line, conf).catch(() => "");
   const slot = h("div.tool-slot");
-  ctx.head({ title, back: "All solved flops", onBack: () => ctx.open("flops", { match: x.match }), tools: [all.length > 1 && h("button.btn.small.desk", { type: "button", onclick: () => ctx.open("flops", { report: x.match }) }, "Compare flops"), slot] });
+  ctx.head({ title: x.players ? `${title}, ${tableSay(x)}` : title, back: "All solved flops", onBack: () => ctx.open("flops", { match: x.match }), tools: [all.length > 1 && h("button.btn.small.desk", { type: "button", onclick: () => ctx.open("flops", { report: x.match }) }, "Compare flops"), slot] });
   if (!opt.steps) opt.steps = attacker(x) ? [0] : [];
   const w = walk(el, { before: await before(x.line, conf, ctx.open), tree, names: seats(x), title: `${title}, ${tableSay(x)}, ${depth} bb`, pos: opt, opts: () => ({ mode: "flops", id: x.id }), quizId: x.id, open: (y) => ctx.open(y.mode, y), onBoard, tools: (b) => fill(slot, b), drill: (v) => postSpec(v, seats(x), x.pot_type), facts: [doubt].filter(Boolean), extra: () => doubt && h("p.notice.odd-size", doubt) });
   return () => w.stop();
