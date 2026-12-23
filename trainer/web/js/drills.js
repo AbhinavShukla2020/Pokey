@@ -17,6 +17,7 @@ import { TELL, meetPre, weigh } from "./preflop-why.js";
 import { equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { MATCHUPS, anyBoard, bigOpen, canon, depthOf, entryFor, flopOf, kept, lineFor, lineKey, lineOf, onHand, openBook, openOf, opened, optAt, recolour, solveFlop, tellAt, useLibrary } from "./flop-pool.js";
+import { openLimit } from "./open-limit.js";
 import { acting, bigNow, bigOpens, bigTables, linesOf, loosely, looseThreeBets, openingChart, preKey, preOpt, readPreKey, seatsFor, wantedSeats } from "./seats.js";
 import { parseRange } from "./theory.js";
 import { ROUGH, outOfOrder, disorder } from "./tutor-facts.js";
@@ -111,7 +112,8 @@ async function sizeLine(plan, stack, n = 6, live = false) {
     if (pf.raises === 0 && !line.includes("c")) {
       // Charts that borrow their answers for seven and eight seats are steady against big opens only when nobody has called them.
       const big = stack >= 100 && (live || (opens && !onlySure())) && (bigNow() || !plan.includes("c"));
-      to = big ? pick(opens === 5 ? [5] : live ? [4] : [4, 4, 5]) : stack < 60 ? pick([2, 2, 2.2, 2.5]) : line.length === n - 2 ? pick([2.5, 3, 3, 3.5]) : pick([2, 2.2, 2.5, 2.5, 2.5, 3]);
+      const most = plan.filter((x) => x === R).length > 1 ? await openLimit() : Infinity; // no size there that the answers to a 3-bet do not hold for
+      to = big ? pick(most < 5 ? [4] : opens === 5 ? [5] : live ? [4] : [4, 4, 5]) : stack < 60 ? pick([2, 2, 2.2, 2.5]) : line.length === n - 2 ? pick([2.5, 3, 3, 3.5]) : pick([2, 2.2, 2.5, 2.5, 2.5, 3]);
     } else to = Math.round(a.to * pick([0.9, 1, 1, 1, 1.12]) * 2) / 2;
     line.push(to < pf.minTo || to > pf.maxTo * 0.6 ? "r" + a.to : "r" + to);
   }

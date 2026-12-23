@@ -1,6 +1,7 @@
 // The solver, from the page's side. One worker answers quick questions, the other one solves.
 
 import { classSize } from "./cards.js";
+import { tooBig } from "./open-limit.js";
 
 /** `lost()` is told when the worker is gone for good: its script did not load, or the browser ended it. */
 export function start(files, lost) {
@@ -89,6 +90,7 @@ export function preflop(line, opt = {}) {
  * The seats still in after this line whose range is a guess: they went on where the charts have no answer for a good part of the
  * hands they hold. Nothing after the flop can be graded against such a range. A limp from a seat where the solver never limps
  * does not count: for that there is a model of a loose player (limper() in the engine), and the app says so.
+ * An opener who went on against a 3-bet after an open too big for the charts counts too (open-limit.js).
  */
 export async function guessed(line, opt = {}, ask = preflop) {
   const out = new Set();
@@ -103,6 +105,8 @@ export async function guessed(line, opt = {}, ask = preflop) {
       if (bare > 0.25 * all || !all) out.add(pf.seat);
     }
   }
+  const big = await tooBig(line, opt);
+  if (big?.went) out.add(big.seat);
   return out;
 }
 
@@ -119,26 +123,24 @@ export async function preflopFor(line, opt, to, ask = preflop) {
 }
 /**
  * The strategy knows one raise size at each point (two for an open) and reads any other as the nearest. Where a line has
- * a raise more than a quarter away from what was trained, or a 3-bet after an open a tenth away, this gives {text, lean}: a sentence for the player, and which way the answer is off ("tight" when players should really
+ * a raise more than a quarter away from what was trained, or an open too big for the answers to a 3-bet, this gives {text, lean}: a sentence for the player, and which way the answer is off ("tight" when players should really
  * continue with fewer hands, "loose" when with more, else ""). Null when every size was trained.
  */
 export async function sizeDoubt(line, opt = {}, ask = preflop) {
   const out = [];
-  let raises = 0;
-  let open = null; // [size, the size it was read as], for a big open
   for (let i = 0; i < line.length; i++) {
     const to = /^r\d/.test(line[i]) ? parseFloat(line[i].slice(1)) : 0;
     if (!to) continue;
     const at = line.slice(0, i);
     const known = (await Promise.all([ask(at, opt), ask(at, { ...opt, big: true })])).flatMap((pf) => (pf.acts || []).filter((a) => a.t === "r").map((a) => a.to));
     const near = known.sort((a, b) => Math.abs(Math.log(a / to)) - Math.abs(Math.log(b / to)))[0];
-    if (++raises === 1 && line.slice(0, i).every((t) => t === "f") && near >= 3.6) open = [to, near];
     if (near && Math.abs(Math.log(near / to)) > 0.25) out.push([to, near]);
   }
   const n = (x) => Math.round(x * 10) / 10;
-  // Measured with the button and the cutoff: 0.3 to 0.7 bb a decision given up at 5 bb, nothing at the 4.2 bb of the training.
-  if (!out.length && raises > 1 && open && Math.abs(Math.log(open[0] / open[1])) > 0.1) return { lean: "", text: `The answers to a 3-bet were trained after a raise to ${n(open[1])} bb, not ${n(open[0])} bb, and do not fit that size well. Take the opener's range here as a rough one.` };
-  if (!out.length) return null;
+  if (!out.length) {
+    const big = await tooBig(line, opt);
+    return big && (big.asks || big.went) ? { lean: "", text: `The opener's answers to a 3-bet hold for opens up to ${n(big.most)} bb, not for ${n(big.to)} bb, so ${big.asks ? "this answer" : "the opener's range here"} is a rough one.` } : null;
+  }
   const up = out.every(([to, near]) => to > near);
   const down = out.every(([to, near]) => to < near);
   return { lean: up ? "tight" : down ? "loose" : "", text: `The solver was not trained on ${out.length > 1 ? "raises" : "a raise"} to ${out.map(([to]) => n(to)).join(" and ")} bb here and read ${out.length > 1 ? "them" : "it"} as ${out.map(([, near]) => n(near)).join(" and ")}.${up ? " Against the bigger size players should continue with fewer hands than this shows." : down ? " Against the smaller size players should continue with more hands than this shows." : " Read the ranges as a guide."}` };

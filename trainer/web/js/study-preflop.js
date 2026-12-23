@@ -439,7 +439,7 @@ export async function show(el, opt, ctx) {
       fill(meaning, `The figure is equity in percent against ${rival.words}.`);
     });
     const loose = h("div");
-    if (pf.known) guessed(state.line, conf()).then((l) => l.size && fill(loose, h("p.notice.rough", `The charts have no answer for how ${[...l].map((i) => names[i]).join(" and ")} got here, so ${l.size > 1 ? "their ranges are" : "that range is"} a guess.`)), () => {});
+    if (pf.known) guessed(state.line, conf()).then((l) => l.size && fill(loose, h("p.notice.rough", `The charts have no good answer for how ${[...l].map((i) => names[i]).join(" and ")} got here, so ${l.size > 1 ? "their ranges are" : "that range is"} a guess.`)), () => {});
     lay([h("div.wk-say", h("h2", title), h("span.soft.num", `Pot ${num(pf.pot)}, ${kind}`)),
       !pf.known ? h("p.notice", "Part of this line was not trained, so these ranges are rough.") : null, loose, owned(),
       grid,

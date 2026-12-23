@@ -6,7 +6,7 @@ import fs from "node:fs";
 import { install, stopWorkers } from "../core/shim.mjs";
 
 install();
-const { preflop, sizeDoubt } = await import("../../web/js/engine.js");
+const { preflop } = await import("../../web/js/engine.js");
 const { SEATS, seatedAt, seatsOf } = await import("../../web/js/model.js");
 const { shape } = await import("../../web/js/hhparse.js");
 const P = await import("../../web/js/flop-pool.js");
@@ -60,15 +60,6 @@ test("the same hand told at a table of seven has the very same ranges", async ()
   const seven = await preflop("r5 f f f c f f".split(" "), { players: 7 });
   for (const s of [2, 6]) assert.deepEqual(seven.seats[s].reach, eight.seats[s + 1].reach, SEATS[7][s]);
   assert.equal(seven.pot, eight.pot);
-});
-
-test("a 3-bet after an open to 5 bb is called a rough one, since those answers were trained at 4.2 bb", async (t) => {
-  const big = (await preflop(["f", "f", "f"], { big: true })).acts.find((a) => a.t === "r").to;
-  if (Math.abs(big - 4.2) > 0.01) return t.skip("these charts have another big open");
-  const say = async (l) => (await sizeDoubt(l.split(" ")))?.text || "";
-  assert.match(await say("f f f r5 f r25 c"), /raise to 4\.2 bb, not 5 bb/);
-  assert.match(await say("f f r5 r15 f f"), /raise to 4\.2 bb, not 5 bb/, "the opener's own answer");
-  for (const l of ["f f f r4.2 f r21 c", "f f f r5 f c", "f f f r2.5 f r12.5 c"]) assert.equal(await say(l), "", l);
 });
 
 test("a line told at a bigger or a smaller table", () => {

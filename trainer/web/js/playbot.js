@@ -433,7 +433,7 @@ export async function guessedPot(h, preflop) {
   const seats = await guessed(h.log.filter((e) => e.street === 0).map(token), { stacks: h.start.map(inBB) }, preflop).catch(() => new Set());
   return seats.size > 0;
 }
-export const GUESSED = "The charts have no answer for the betting before the flop in this hand, so the ranges are a guess and this is not graded.";
+export const GUESSED = "The charts have no good answer for the betting before the flop in this hand, so the ranges are a guess and this is not graded.";
 
 /** The spot to solve, taken when it begins. `ranges` is the engine's answer to do:"ranges". */
 export function startSpot(g, ranges) {
