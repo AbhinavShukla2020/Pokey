@@ -105,7 +105,8 @@ function groupSay(n, cards) {
   if (w < 0.02) return "";
   return `${groupName(g, n.board)} here: ${mixSay(n.acts, f.map((x) => x / 100), n.pot)}.`;
 }
-function askPost(n, h) {
+/** A question about hand h of a packed decision, or null where the solution contradicts itself. */
+export function askPost(n, h) {
   const d = decisionOf(n, h);
   if (d.acts.some((_, i) => doubtful(d, i))) return null; // no question where the solution contradicts itself
   const s = n.spot;
@@ -272,7 +273,7 @@ async function askShare(rnd) {
 
 /**
  * The next question for a lesson: `prove` is its list of sources, {spot, node, boards?, draws?: only hands with a draw} a solved decision,
- * {multi: {facing, street?, kinds?}} one in a stored multiway pot (multiway.js), {line, stack?} a preflop one, {spot, node, by: "often" | "big"} two flops to compare, {share}, {price} or {ways} a sum.
+ * {multi: {facing, street?, kinds?}} one in a stored multiway pot (multiway.js), {late: {from, at, hands}} one on a turn or river solved for the purpose (late.js), {line, stack?} a preflop one, {spot, node, by: "often" | "big"} two flops to compare, {share}, {price} or {ways} a sum.
  * `kinds` counts the right answers asked so far by kind, so that always betting or always folding cannot pass.
  */
 export async function nextQuestion(prove, { used = new Set(), kinds = {}, rnd = Math.random, at = 0 } = {}) {
@@ -289,6 +290,7 @@ export async function nextQuestion(prove, { used = new Set(), kinds = {}, rnd = 
     else if (src.ways) q = askCombos(rnd);
     else if (src.by) q = await askPair(src, rnd);
     else if (src.multi) q = await (await import("./multiway.js")).askMulti(src.multi, { used, rnd, want: ["f", "up", "c", "x"].sort((a, b) => (kinds[a] || 0) - (kinds[b] || 0) || rnd() - 0.5) });
+    else if (src.late) q = await (await import("./late.js")).askLate(src.late, { used, rnd, want: ["f", "up", "c", "x"].sort((a, b) => (kinds[a] || 0) - (kinds[b] || 0) || rnd() - 0.5) });
     else if (src.line !== undefined) {
       // The answer asked least so far, unless its hands keep being doubtful (many calls from the big blind are): then any.
       const want = ["f", "up", "c", "x"].sort((a, b) => (go < 10 ? (kinds[a] || 0) - (kinds[b] || 0) : 0) || rnd() - 0.5)[0];

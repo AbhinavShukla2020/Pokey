@@ -63,6 +63,11 @@ JOBS.push({ id: "srp", line: SRP, board: "9h6h2c", nodes: [...FLOP] },
 JOBS.push(...["Kd8c5h", "9s8s6d"].flatMap((b) => [0.33, 0.75].map((x) => ({ id: `one${x * 100}`, line: SRP, board: b, sizes: { flopBet: [x] }, nodes: [["first", ""], ["cbet", "x"]] }))));
 more("Td9h4h", [...late("2c", "turn-blank"), ...late("Kc", "turn-king"), ...late("2h", "turn-flush"), ...late("8c", "turn-straight"), ...rivers("2c", ["Kh", "Js", "4s"])]);
 more("Ah7h2c", [...late("9s", "turn-nine"), ...rivers("9s", ["3h", "Kd"])]);
+// For the lessons in late-lessons.js: three turns after one flop, three sizes on a turn and on a river, and the same river after a checked turn.
+const face = (id, path, ...sizes) => sizes.map((x) => [`${id}-${x}`, `${path} b${x}`]);
+JOBS.push({ id: "late", line: SRP, board: "Qh8h3c", nodes: [["high", "x b33 c Kd x"], ["low", "x b33 c 5s x"], ["pair", "x b33 c 8c x"]] },
+  { id: "late", line: SRP, board: "Ks7s4d", nodes: [...face("second", "x b33 c 2c x", 50, 100, 150), ...face("easy", "x b33 c 2c x x 9d x", 33, 75, 130)] },
+  { id: "late", line: SRP, board: "9c4c2d", nodes: [["two", "x b75 c As x b150 c 7h x"], ["one", "x b75 c As x x 7h x"]] });
 
 async function lineOf(pattern, opt) {
   const line = [];

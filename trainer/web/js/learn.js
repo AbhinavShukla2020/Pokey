@@ -6,6 +6,7 @@ import * as store from "./store.js";
 import { pages } from "./pages.js";
 import { BASIC_ART } from "./basics-lessons.js";
 import { MULTI_ART } from "./multiway-lessons.js";
+import { LATE_ART } from "./late-lessons.js";
 import { LESSONS, PARTS, lesson, minutes } from "./lessons.js";
 import { LIVE, actTiles, cardsOf, liveQuestion } from "./lesson-live.js";
 import { cardRow, tableTop } from "./table.js";
@@ -52,6 +53,7 @@ const ring6 = (n, live) => Array.from({ length: n }, (_, i) => seat(Math.PI / 2 
 const ART = {
   ...BASIC_ART,
   ...MULTI_ART,
+  ...LATE_ART,
   position: ring6(6, [0]) + '<circle cx="42.5" cy="48" r="3" class="ar-line"/>',
   ranges: Array.from({ length: 25 }, (_, i) => `<rect x="${18 + (i % 5) * 5.8}" y="${18 + Math.floor(i / 5) * 5.8}" width="4.8" height="4.8" rx=".8" class="${[0, 1, 2, 3, 5, 6, 7, 10, 12, 18, 24].includes(i) ? "ar-face" : "ar-dim"}"/>`).join(""),
   equity: '<circle cx="32" cy="32" r="14" class="ar-dim"/><path d="M32 32V18A14 14 0 1 1 20 39.2z" class="ar-face"/>',
@@ -298,7 +300,7 @@ function proofPage(el, l, pg, short = false) {
   function table() {
     if (q.d) return h("div.proof-spot", face(q.d.board), h("div.check-cards", cardRow(q.d.hero.cards), h("p.soft", `Pot ${Math.round(q.d.pot * 100) / 100} bb${q.d.toCall && q.d.acts.some((a) => a.t === "c") ? `, ${Math.round(q.d.toCall * 100) / 100} to call` : ""}`)));
     if (!q.cards) return null;
-    return h("div.proof-spot", face(q.cards.board), h("div.proof-both", [["You", q.cards.me], q.cards.foe && ["They", q.cards.foe]].filter(Boolean).map(([w, c]) => h("div", h("small.soft", w), cardRow(c)))));
+    return h("div.proof-spot", face(q.cards.board), q.cards.me && h("div.proof-both", [["You", q.cards.me], q.cards.foe && ["They", q.cards.foe]].filter(Boolean).map(([w, c]) => h("div", h("small.soft", w), cardRow(c)))));
   }
   async function ask() {
     paint();

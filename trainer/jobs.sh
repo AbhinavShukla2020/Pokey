@@ -77,7 +77,11 @@ for job in "$@"; do
     lessons) free lessons
       parts="$STORE/lesson-parts/$(cksum < "$R/trainer/web/data/preflop.bin" | cut -d' ' -f1)-$(cksum < "$R/trainer/web/data/engine.wasm" | cut -d' ' -f1)"
       mkdir -p "$parts"
-      awake node "$R/trainer/lesson-data.mjs" "$parts" ;;
+      awake node "$R/trainer/lesson-data.mjs" "$parts"
+      # The pots that the lessons on the turn and the river deal from, and what those lessons say, measured again.
+      mkdir -p "$parts/late"
+      awake node "$R/trainer/late-data.mjs" "$parts/late"
+      awake node "$R/trainer/late-measure.mjs" "$parts/late" ;;
     # More flops than Learn shows, to hold its sentences against. After it: node trainer/test/learn/wide.mjs
     evidence) free evidence
       parts="$STORE/lesson-parts/$(cksum < "$R/trainer/web/data/preflop.bin" | cut -d' ' -f1)-$(cksum < "$R/trainer/web/data/engine.wasm" | cut -d' ' -f1)"
