@@ -96,7 +96,8 @@ export async function nextUp({ make = true } = {}) {
   let better = [];
   let works = [];
   let openStep = null;
-  if (!first && make) {
+  // While the account is still opening, a plan made here would know nothing of the player. One that is here already may be shown.
+  if (!first && make && (store.status.state !== "starting" || store.get("meta", "plan"))) {
     try {
       const m = await import("./tutor-plan-view.js");
       ({ plan, p, better, works } = await m.currentPlan());

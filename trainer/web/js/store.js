@@ -281,8 +281,8 @@ export function remove(kind, id) {
 
 /* Accounts */
 
-/** Written afresh on every device, so the account's version wins over one made before signing in. */
-const PERSONAL = new Set(["meta/settings", "meta/profile"]);
+/** Written afresh on every device (the plan as soon as Home opens), so the account's version wins over one made before signing in. */
+const PERSONAL = new Set(["meta/settings", "meta/profile", "meta/plan"]);
 
 /** Show this account's documents. What was played before signing in moves to it, unless `adopt` is false. */
 function become(user, adopt = true) {

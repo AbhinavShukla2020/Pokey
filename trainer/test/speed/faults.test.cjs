@@ -74,6 +74,15 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       await c.close();
     }
 
+    /* Home is there before the account has answered */
+    c = await b.newContext(view);
+    p = await open(c, () => { window.claude = { use: () => new Promise(() => {}) }; });
+    ok(await comes(p, ".hm-head"), "Home opens while the account is still on its way");
+    await p.waitForTimeout(3000);
+    const early = await p.evaluate(async () => { const s = await import(new URL("js/store.js", document.baseURI).href); return [s.status.state, !!s.get("meta", "plan")]; });
+    ok(early[0] === "starting" && !early[1], `  and makes no plan for a player it does not know yet (${early.join(", ")})`);
+    await c.close();
+
     /* workers are not allowed */
     c = await b.newContext(view);
     p = await open(c, () => { window.Worker = function () { throw new DOMException("denied", "SecurityError"); }; }, "#more");
