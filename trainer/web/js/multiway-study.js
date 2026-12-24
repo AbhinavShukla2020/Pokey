@@ -13,7 +13,8 @@ import { toolbar, visited } from "./study-saved.js";
 import { CROWD_OFF, DEALS, crowdHands, inPieces } from "./study-multi-equity.js";
 import { cardJob, crowdRunouts, quietWay, stopCards } from "./study-multi-runouts.js";
 import { FURTHER, canGoOn, goOn, keptStreets, readKey, solveStreet } from "./multiway-solve.js";
-import { accuracyTag, betShare, checkedTo, exactness, label, margin, multiIndex, openPot, trusted } from "./multiway-lib.js";
+import { betShare, checkedTo, exactness, label, margin, multiIndex, openPot } from "./multiway-lib.js";
+import { howExact } from "./how-exact.js";
 
 /** "bets 33%", "folds": what somebody did. */
 const did = (n, i) => label(n, n.acts[i]).toLowerCase().replace(/^[a-z]+/, "$&s");
@@ -21,7 +22,6 @@ const cap = (t) => t[0].toUpperCase() + t.slice(1);
 const main = (q) => q.indexOf(Math.max(...q));
 const ORDER = ["raised pot", "3-bet pot", "limped pot", "heads-up"];
 const NAMES = { "heads-up": "One opponent, to compare with" };
-const worst = (x) => ({ street: 1, start: x.pot, gain: trusted(x.worst[0], 3) });
 
 export async function show(el, opt, ctx) {
   fill(el, h("div.load", h("p", "Opening the multiway pots")));
@@ -41,16 +41,16 @@ export async function show(el, opt, ctx) {
 function list(el, ctx, ix) {
   const kinds = [...new Set(ix.map((x) => x.kind))].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
   fill(el, h("div.mw-list",
-    h("p.soft.mw-lead", "Pots with three or more players, solved beforehand. Pick a flop to open it."),
+    h("p.soft.mw-lead", "Pots with three or more players, solved beforehand. Pick a flop to open it."), h("p.soft.mw-lead", h("b", "How far to trust them: "), "the flops are a rough guide, because no solver can promise a perfect answer with this many players. Trust what most hands do, not small differences. Turns are a good guide, and rivers are nearly exact."),
     kinds.map((k) => {
       const mine = ix.filter((x) => x.kind === k);
       return h("section", h("h2", NAMES[k] || cap(k) + "s"), [...new Set(mine.map((x) => x.match))].map((m) => {
         const l = mine.filter((x) => x.match === m);
         return h("div.mw-match", h("div.mw-what", h("b", l[0].title), h("span.soft", `${l[0].live} players, ${amount(l[0].pot)} in the pot, ${num(l[0].stack)} behind`)),
           h("div.mw-pots", l.map((x) => h("button.mw-pot", { type: "button", "aria-label": `${x.title}, flop ${x.board}`, onclick: () => ctx.open("multi", { id: x.id }) },
-            cardRow(parse(x.board), { small: true }), h("small.num", accuracyTag(worst(x)))))));
+            cardRow(parse(x.board), { small: true })))));
       }));
-    }), h("p.soft.small.mw-lead", "With this many players no solver can promise a perfect answer, so each flop says how much of the pot we found one player could still gain by playing differently. The true figure can be higher. Turns and rivers that are not stored are solved on this device when you get there.")));
+    }), h("p.soft.small.mw-lead", "Turns and rivers that are not stored are solved on this device when you get there.")));
 }
 
 /* ---------- one pot ---------- */
@@ -372,7 +372,7 @@ async function view(el, opt, ctx, x, ix) {
     /** The options for the whole range, for what the filter leaves, or for the hand picked. */
     const play = h("div.mw-play");
     // How far to trust it, beside the answer itself; a tap goes to what the figure means.
-    const trust = h("button.btn.quiet.small.mw-trust", { type: "button", onclick: () => side.querySelector(".mw-exactly")?.scrollIntoView({ block: "center" }) }, v.solvedHere && !v.settled ? "First impression" : accuracyTag(v));
+    const trust = h("button.btn.quiet.small.mw-trust", { type: "button", onclick: () => side.querySelector(".mw-exactly")?.scrollIntoView({ block: "center" }) }, howExact(v).tag);
     const playing = () => {
       if (!acting) return h("p.soft", `${v.name} is the one to act.`);
       const hand = picked !== null;
@@ -402,7 +402,7 @@ async function view(el, opt, ctx, x, ix) {
         const s = pot.streets[v.k];
         solve(s.from[0], s.from[1], s.cards.at(-1), true);
       } }, "Keep solving")),
-      picker, chips, tabs, h("section.mw-exactly", h("h3", "How exact this is"), h("p", exactness(v)), pace,
+      picker, chips, tabs, h("section.mw-exactly", h("h3", "How exact this is"), h("p", howExact(v).say), h("p.soft.small", exactness(v)), pace,
         h("p.soft", `Solved with a few bet sizes and rake of ${pct(x.rake[0])}, at most ${amount(x.rake[1])}. ${x.kind === "limped pot" ? "The limpers are modelled as loose players; the blinds play our own strategy." : "The ranges before the flop are our own strategy's."} Equity by hand is the solver's for the player to act; for the others it is worked out on this device from ${DEALS.toLocaleString("en-US")} deals, to about ${(CROWD_OFF.hand * 100).toFixed(1)} points.${x.old ? " These ranges come from an earlier version of the strategy." : ""}`)));
     drawTools();
     drawTab();

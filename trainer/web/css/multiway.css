@@ -34,3 +34,4 @@ button.mw-row{cursor:pointer;min-height:44px;border-radius:8px}@media(hover:hove
 .mw-exact summary{font-size:14px;color:var(--soft)}.mw-exact p{font-size:14px}
 /* a street solved on the spot */
 .mw-deal,.mw-rough{display:grid;gap:12px;justify-items:start}.mw-deal>p,.mw-rough p{margin:0}.mw-deal .deck{width:100%}.mw-deal .btn,.mw-rough .btn{min-height:44px}
+.mw-list>.mw-lead+.mw-lead{margin-top:-10px}
