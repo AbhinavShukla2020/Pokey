@@ -20,7 +20,7 @@
     const early = (window.pokeyEarly = { w, mail: [] });
     w.onmessage = (e) => early.mail.push(["message", { data: e.data }]);
     w.onerror = (e) => early.mail.push(["error", { message: e.message }]);
-    w.postMessage({ boot: true, wasm: own("data/engine.wasm"), preflop: own("data/preflop.bin"), ...(kit && { kit: { ...kit, engine: own(kit.engine), charts: kit.charts?.map(own) } }), saving: !!navigator.connection?.saveData });
+    w.postMessage({ boot: true, wasm: own("data/engine.wasm"), preflop: own("data/preflop.bin"), ...(kit && { kit: { ...kit, engine: own(kit.engine), tables: kit.tables?.map(own) } }), saving: !!navigator.connection?.saveData });
   } catch { /* js/engine.js tries again and says what is wrong */ }
 
   /* 2. The modules */

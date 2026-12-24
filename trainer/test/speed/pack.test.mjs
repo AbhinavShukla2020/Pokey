@@ -1,4 +1,4 @@
-// The packed charts: the same to the last byte, and the first part answers everything at 100 bb as the whole file does.
+// The hosted copy's data as plain JSON: the same to the last byte, and the first part answers everything at 100 bb as the whole file does.
 //   node --test trainer/test/speed/pack.test.mjs      CHARTS=<other preflop.bin> ENGINE=<its engine.wasm> checks charts that lie elsewhere
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -7,36 +7,65 @@ import os from "node:os";
 import path from "node:path";
 import vm from "node:vm";
 import zlib from "node:zlib";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { at100, pack, prepare, read, unpacker } from "../../pack.mjs";
+import { at100, pack, packSolved, prepare, read, reader } from "../../pack.mjs";
+import { bytesOf } from "../../web/js/stored.js";
 import { lists, needs, texts } from "../../loads.mjs";
 
 const { limited } = createRequire(import.meta.url)("../phone/limits.cjs");
 const web = fileURLToPath(new URL("../../web/", import.meta.url));
 const raw = fs.readFileSync(process.env.CHARTS || web + "data/preflop.bin");
 const wasm = fs.readFileSync(process.env.ENGINE || web + "data/engine.wasm");
-const app = unpacker();
-const parts = await pack(raw, app);
-const open = await Promise.all(parts.map((p) => app.inflate(p)));
+const app = reader();
+const parts = pack(raw, app).map((t) => Buffer.from(t));
+const open = parts.map((p) => app.tables(p));
+const lines = (text) => text.toString().split("\n");
 
 test("the parts put together are preflop.bin to the last byte", () => {
   const back = Buffer.from(app.build(open));
   assert.equal(back.length, raw.length);
   assert.ok(back.equals(raw));
   assert.ok(Buffer.from(app.build([open[1], open[0]])).equals(raw), "in any order");
-  assert.deepEqual([...app.ORDER].sort((a, b) => a - b), Array.from({ length: 169 }, (_, i) => i));
-  const size = parts.reduce((a, p) => a + p.length, 0);
-  assert.ok(size < 0.8 * zlib.gzipSync(raw, { level: 9 }).length, `smaller than a host would make it: ${size}`);
+  const size = parts.reduce((a, p) => a + zlib.gzipSync(p, { level: 6 }).length, 0);
+  assert.ok(size < zlib.gzipSync(raw, { level: 9 }).length, `as a host sends it, no bigger than the file of bytes: ${size}`);
 });
 test("sums of any kind come back, and damage is noticed", async () => {
   // Rows that add up to 0, 255, 256 and 1020, in a file with one entry of each length.
+  const own4 = (k) => 2 ** 42 + k;
   const entry = (key, na, f) => { const b = Buffer.alloc(10 + na * 169); b.writeBigUInt64LE(BigInt(key)); b[8] = na; b[9] = 169; for (let a = 0; a < na; a++) for (let i = 0; i < 169; i++) b[10 + a * 169 + i] = f(a, i); return b; };
-  const own = Buffer.concat([Buffer.from("POKEYBP4"), Buffer.from([4, 0, 0, 0]), entry(5, 1, () => 255), entry(6, 2, (a, i) => (a ? i : 256 - i) % 256), entry(2 ** 44 + 3, 3, () => 0), entry(2 ** 44 + 6, 4, () => 255)]);
-  assert.ok(await pack(own, app));
-  assert.equal(await pack(Buffer.concat([own, Buffer.from("BYHAND01")]), app), null, "a file with more in it goes out as it is");
+  const own = Buffer.concat([Buffer.from("POKEYBP4"), Buffer.from([4, 0, 0, 0]), entry(own4(5), 1, () => 255), entry(own4(6), 2, (a, i) => (a ? i : 256 - i) % 256), entry(own4(2 ** 41 + 3), 3, () => 0), entry(own4(2 ** 41 + 6), 4, () => 255)]);
+  assert.ok(pack(own, app));
+  assert.throws(() => pack(Buffer.concat([Buffer.from("POKEYBP4"), Buffer.from([1, 0, 0, 0]), entry(5, 1, () => 255)]), app), /does not know/);
+  assert.equal(pack(Buffer.concat([own, Buffer.from("BYHAND01")]), app), null, "a file with more in it is not taken for one of these");
   assert.equal(read(Buffer.from("something else")), null);
-  assert.throws(() => app.build([open[0].slice(0, -1)]), /damaged/);
+  assert.throws(() => app.tables(Buffer.from(lines(parts[0]).toSpliced(5, 1).join("\n"))), /not whole/);
+  assert.throws(() => app.tables(parts[0].subarray(0, 5000)));
+});
+const solved = ["flops", "multi"].flatMap((d) => fs.readdirSync(web + "data/" + d).filter((f) => f.endsWith(".bin")).map((f) => `${web}data/${d}/${f}`));
+solved.push(fileURLToPath(new URL("../flops/btn-bb4-Kd8c5h.bin", import.meta.url)));
+test("every flop and pot comes back to the last byte, and one that is short is noticed", () => {
+  for (const f of solved) {
+    const b = fs.readFileSync(f);
+    const text = packSolved(b, bytesOf);
+    assert.ok(Buffer.from(bytesOf(text)).equals(b[0] === 0x1f ? zlib.gunzipSync(b) : b), f);
+    assert.throws(() => bytesOf(text.slice(0, -100)));
+    const j = JSON.parse(text);
+    j.nodes[0].ev[0].pop();
+    assert.throws(() => bytesOf(`{"about":"",\n"head":${lines(text)[1].slice(7, -1)},\n"ranges":${JSON.stringify(j.ranges || [])},"nodes":${JSON.stringify(j.nodes)}}`), /not whole/);
+  }
+});
+test("what goes out can be read: JSON with a word about it, numbers and one record a line, nothing encoded", () => {
+  for (const text of [...parts.map(String), ...solved.map((f) => packSolved(fs.readFileSync(f), bytesOf))]) {
+    const j = JSON.parse(text);
+    assert.ok(j.about.length > 100);
+    assert.ok(text.length < 16 * 2 ** 20);
+    if (j.charts) assert.equal(lines(text).length, j.charts.length + 2);
+    JSON.parse(text, (k, v) => (k !== "about" && typeof v === "string" && v.length > 60 && assert.fail(`a long string in ${k}`), v));
+  }
+  const { spot, hands, charts } = JSON.parse(parts[0]);
+  assert.ok(charts.every((c) => c.spot.length === spot.length && c.rows.every((r) => r.length === (c.hands || hands).length)));
 });
 
 function engine(charts) {
@@ -83,7 +112,7 @@ function worker(files) {
   let hear;
   const back = new Map();
   const g = {
-    WebAssembly, performance, TextEncoder, TextDecoder, DecompressionStream, Response, Blob, crypto, setTimeout: (f, ms) => setTimeout(f, Math.min(ms, 20)), clearTimeout, navigator: {},
+    WebAssembly, performance, TextEncoder, TextDecoder, Response, crypto, setTimeout: (f, ms) => setTimeout(f, Math.min(ms, 20)), clearTimeout, navigator: {},
     fetch: async (u, how) => {
       asked.push(u + (how?.cache ? " " + how.cache : ""));
       const f = files[u + " " + how?.cache] ?? files[u];
@@ -106,8 +135,10 @@ function worker(files) {
     ask: (req) => new Promise((res) => { back.set(++id, res); g.onmessage({ data: { id, req } }); }),
   };
 }
-const kit = { engine: "wasm", charts: ["first", "rest"], sums: await Promise.all(parts.map(async (p) => Buffer.from(await crypto.subtle.digest("SHA-256", p)).toString("hex"))) };
-const good = { wasm, first: parts[0], rest: parts[1], plain: raw };
+const named = (stem, b) => `https://host/data/${stem}-${createHash("sha256").update(b).digest("hex").slice(0, 12)}.json`;
+const [FIRST, REST] = [named("charts-100", parts[0]), named("charts-rest", parts[1])];
+const kit = { engine: "wasm", tables: [FIRST, REST] };
+const good = { wasm, [FIRST]: parts[0], [REST]: parts[1], plain: raw };
 const truth = engine(raw);
 const at = (stack) => ({ op: "preflop", line: ["f"], stack });
 const same = (m, req) => assert.ok(m.res && JSON.stringify(m.res) === JSON.stringify(JSON.parse(truth(req))), m.error || "other numbers");
@@ -116,10 +147,10 @@ test("the other stacks are fetched when something asks for them", async () => {
   const w = worker({ ...good });
   assert.equal((await w.start(kit)).res, true);
   same(await w.ask(at(100)), at(100));
-  assert.deepEqual(w.asked.sort(), ["first", "wasm"]);
+  assert.deepEqual(w.asked.sort(), [FIRST, "wasm"].sort());
   same(await w.ask(at(40)), at(40));
   same(await w.ask(at(100)), at(100));
-  assert.deepEqual(w.asked, ["first", "wasm", "rest"]);
+  assert.deepEqual(w.asked.sort(), [FIRST, REST, "wasm"].sort());
 });
 test("the charts need little memory, the engine being given them in pieces", { skip: !WebAssembly.Module.exports(new WebAssembly.Module(wasm)).some((e) => e.name === "load_more") && "this engine takes only whole files: run trainer/build.sh" }, async () => {
   const lines = [[], ["f"], ["f", "f", "r2.5"], ["c", "c"], ["r2.5", "c", "f", "r12"], ["r4.2", "f", "f"]];
@@ -132,7 +163,7 @@ test("the charts need little memory, the engine being given them in pieces", { s
     }
     const mixed = { op: "preflop", line: ["f"], stacks: [100, 40, 20, 200, 100, 60] };
     same(await w.ask(mixed), mixed);
-    console.log(`memory after all charts, ${k ? "packed" : "plain"}: ${(w.memory() / 1e6).toFixed(1)} MB`);
+    console.log(`memory after all charts, ${k ? "tables" : "plain"}: ${(w.memory() / 1e6).toFixed(1)} MB`);
   }
 });
 test("a device without room for all of them keeps the charts for 100 bb", async () => {
@@ -146,31 +177,43 @@ test("a device without room for all of them keeps the charts for 100 bb", async 
   }
 });
 test("a sum of equity does not wait for the charts", async () => {
-  const w = worker({ ...good, first: "cut", plain: "cut" });
+  const w = worker({ ...good, [FIRST]: "cut", plain: "cut" });
   w.start(kit);
   const r = await w.ask({ op: "equity", a: "AA", b: "KK", board: "" });
   assert.ok(r.res, r.error);
 });
-for (const [name, bad] of [["missing", { first: 404 }], ["damaged", { first: parts[0].subarray(0, 5000) }], ["of another version", { rest: 404 }], ["with other numbers", { rest: zlib.deflateRawSync(Buffer.from(open[1]).fill(9, 200000, 200100)) }]]) {
-  test(`packed charts that are ${name} make way for the plain ones`, async () => {
-    const w = worker({ ...good, ...bad });
-    await w.start(kit);
-    same(await w.ask(at(100)), at(100));
-    same(await w.ask(at(200)), at(200));
-    assert.ok(w.asked.includes("plain"));
-  });
-}
+test("charts that came damaged are fetched afresh once, and never taken as they are", async () => {
+  const half = parts[0].subarray(0, 5000);
+  const other = Buffer.from(String(parts[1]).replace(/"rows":\[\[\d/, '"rows":[[9'));
+  const w = worker({ ...good, [FIRST]: half, [FIRST + " reload"]: parts[0], [REST]: other, [REST + " reload"]: parts[1] });
+  assert.equal((await w.start(kit)).res, true);
+  same(await w.ask(at(100)), at(100));
+  same(await w.ask(at(200)), at(200));
+  assert.ok(!w.asked.includes("plain"));
+  for (const bad of [half, other, 404]) {
+    const v = worker({ ...good, [FIRST]: bad });
+    assert.match((await v.start(kit)).error, /could not be fetched/);
+    v.files[FIRST] = parts[0];
+    same(await v.ask(at(100)), at(100));
+  }
+});
+test("a page of the last release, which knows only its own packed charts, gets the plain ones from a new script", async () => {
+  const w = worker({ ...good });
+  assert.equal((await w.start({ engine: "wasm", charts: ["first", "rest"] })).res, true);
+  same(await w.ask(at(40)), at(40));
+  assert.deepEqual(w.asked.sort(), ["plain", "wasm"]);
+});
 test("without a connection there is an error, no bigger file is tried, and the next question starts again", async () => {
-  const w = worker({ ...good, first: "cut" });
+  const w = worker({ ...good, [FIRST]: "cut" });
   assert.match((await w.start(kit)).error, /could not be fetched/);
   assert.ok(!w.asked.includes("plain"));
   assert.match((await w.ask(at(100))).error, /could not be fetched/);
-  w.files.first = parts[0];
+  w.files[FIRST] = parts[0];
   same(await w.ask(at(100)), at(100));
-  w.files.rest = "cut";
+  w.files[REST] = "cut";
   assert.match((await w.ask(at(40))).error, /could not be fetched/);
   same(await w.ask(at(100)), at(100));
-  w.files.rest = parts[1];
+  w.files[REST] = parts[1];
   same(await w.ask(at(40)), at(40));
 });
 test("an old plain file beside a new engine is fetched afresh once", async () => {
@@ -190,13 +233,17 @@ test("a copy made ready names files that are there, and other names for other co
   try {
     const names = [];
     for (const more of ["", "\n"]) {
-      for (const d of ["js", "css", "data"]) fs.mkdirSync(path.join(dir, d), { recursive: true });
-      for (const f of ["index.html", "data/preflop.bin", ...["js", "css"].flatMap((d) => fs.readdirSync(web + d).map((x) => d + "/" + x))]) fs.copyFileSync(web + f, path.join(dir, f));
+      for (const d of ["js", "css", "data", "data/flops"]) fs.mkdirSync(path.join(dir, d), { recursive: true });
+      for (const f of ["index.html", "data/preflop.bin", "data/flops/index.json", ...JSON.parse(fs.readFileSync(web + "data/flops/index.json")).map((x) => `data/flops/${x.id}.bin`), ...["js", "css"].flatMap((d) => fs.readdirSync(web + d).map((x) => d + "/" + x))]) fs.copyFileSync(web + f, path.join(dir, f));
       fs.writeFileSync(path.join(dir, "data/engine.wasm"), Buffer.concat([wasm, Buffer.from(more && [0, 1, 0])]));
       await prepare(dir);
       const page = fs.readFileSync(path.join(dir, "index.html"), "utf8");
       const k = JSON.parse(page.match(/<meta name="pokey-data" content='([^']+)'>/)[1]);
-      for (const f of [k.engine, ...k.charts, "data/engine.wasm", "data/preflop.bin"]) assert.ok(fs.existsSync(path.join(dir, f)), f); // the plain ones for pages and scripts of older versions
+      for (const f of [k.engine, ...k.tables, k.flops, "data/engine.wasm"]) assert.ok(fs.existsSync(path.join(dir, f)), f); // the plain engine for pages and scripts of older versions
+      const l = JSON.parse(fs.readFileSync(path.join(dir, k.flops), "utf8"));
+      assert.ok(l.length && l.every((x) => fs.existsSync(path.join(dir, x.file))));
+      assert.ok(page.includes(`href="${k.flops}"`) && !page.includes("data/flops/index.json"), "the list is asked for ahead under its name");
+      assert.ok(!fs.readdirSync(dir, { recursive: true }).some((f) => f.endsWith(".bin")), "no file of raw bytes");
       assert.equal(page.match(/pokey-data" content/g).length, 1);
       assert.ok(page.indexOf('name="pokey-data"') < page.indexOf("window.pokeyData = kit"), "the names stand before the script that reads them");
       assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "files.json"), "utf8")).set, k.set);
@@ -204,7 +251,7 @@ test("a copy made ready names files that are there, and other names for other co
     }
     assert.notEqual(names[0].engine, names[1].engine);
     assert.notEqual(names[0].set, names[1].set);
-    assert.deepEqual(names[0].charts, names[1].charts);
+    assert.deepEqual(names[0].tables, names[1].tables);
   } finally {
     fs.rmSync(dir, { recursive: true });
   }

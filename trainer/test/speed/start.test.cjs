@@ -148,7 +148,7 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
       p = await visit(c, "#study");
       await p.waitForSelector("#main .grid13");
       const log = await call("__log");
-      ok(!log.some((x) => /data\/(engine|charts|preflop)/.test(x.path)), `a second visit loads no engine and no charts again, with ${cache}`);
+      ok(!log.some((x) => /data\/(engine|charts)/.test(x.path)), `a second visit loads no engine and no charts again, with ${cache}`);
       if (cache === "no-cache") ok(log.filter((x) => /^(js|css)\//.test(x.path)).every((x) => x.status === 304), "  and no script or style either, where the host lets them be kept");
       const odd = log.filter((x) => /^(js|css)\//.test(x.path) && x.status !== 304);
       if (cache === "no-cache" && odd.length) console.log("     " + odd.map((x) => `${x.path} ${x.status}`).join(", "));
@@ -195,10 +195,11 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
     /* a browser that cannot unpack */
     c = await context({ serviceWorkers: "block" });
     await set({});
+    await c.addInitScript(() => { delete window.DecompressionStream; });
     await c.route("**/js/worker.js", (r) => r.fulfill({ contentType: "text/javascript", body: "self.DecompressionStream = undefined;" + fs.readFileSync(path.join(web, "js/worker.js"), "utf8") }));
     p = await visit(c, "#study");
-    ok(await p.waitForSelector("#main .grid13", { timeout: 40000 }).then(() => true, () => false), "without DecompressionStream the plain charts are used");
-    ok((await call("__log")).some((x) => x.path === "data/preflop.bin"), "  which are still there");
+    ok(await p.waitForSelector("#main .grid13", { timeout: 40000 }).then(() => true, () => false), "without DecompressionStream the charts are there as well");
+    ok(!(await call("__log")).some((x) => /\.bin$/.test(x.path)), "  and no file of raw bytes is asked for");
     await c.close();
   } finally {
     await b.close();
