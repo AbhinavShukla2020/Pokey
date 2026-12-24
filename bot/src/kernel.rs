@@ -32,6 +32,11 @@ fn rows<const N: usize>(s: &[f32], w: usize, n: usize) -> [&[f32]; N] {
     std::array::from_fn(|a| &s[a * w..][..n])
 }
 
+/// Sums below this count as nothing. One over a smaller sum is infinite, and infinity times a zero is no number: the play of
+/// that hand would be lost for good, unnoticed. Seen after long solves with locked play, where the averages of hands that no
+/// longer arrive fade away.
+const LEAST: f32 = f32::MIN_POSITIVE;
+
 /// Play by regret matching for one vector of hands: the share of each action.
 #[inline(always)]
 pub(crate) fn play<const N: usize>(r: &[F; N]) -> [F; N] {
@@ -45,7 +50,7 @@ pub(crate) fn play<const N: usize>(r: &[F; N]) -> [F; N] {
     }
     let (mut k, mut u) = (Z, Z);
     for l in 0..L {
-        let some = sum[l] > 0.0;
+        let some = sum[l] >= LEAST;
         k[l] = 1.0 / if some { sum[l] } else { 1.0 };
         u[l] = if some { 0.0 } else { 1.0 / N as f32 };
     }
@@ -383,6 +388,22 @@ pub(crate) fn line_up(tab: &[f32], at: &[usize], x: &mut [F]) {
         } else {
             for k in i..n {
                 x[k] = std::array::from_fn(|l| at.get(l).map_or(0.0, |&a| tab[a + k]));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fading_numbers_stay_numbers() {
+        for x in [0.0, f32::from_bits(1), 1e-40, 2.9e-39, f32::MIN_POSITIVE, 1e-30, 1.0, 1e30] {
+            let p = play(&[[x; L], Z, [-1.0; L]]);
+            for l in 0..L {
+                let sum = p[0][l] + p[1][l] + p[2][l];
+                assert!(p.iter().all(|a| (0.0..=1.0).contains(&a[l])) && (sum - 1.0).abs() < 1e-5, "{x:e}: {:?}", p.map(|a| a[l]));
             }
         }
     }
