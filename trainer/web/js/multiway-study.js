@@ -6,7 +6,7 @@ import { rangeGrid } from "./grid.js";
 import { icon } from "./app.js";
 import { STREETS } from "./model.js";
 import { cardRow, card } from "./table.js";
-import { actLabel, amount, count, covered, ev2, evs, members, mixLine, num, plain, progressPanel, seg, share, tiles, trail } from "./study-kit.js";
+import { actLabel, amount, count, covered, ev2, evs, members, mixLine, num, onlyRow, plain, progressPanel, seg, share, tiles, trail } from "./study-kit.js";
 import { bucketsPanel, chart, comboTile, filterChips, filterPanel, filtered, handSays, hoverCard, kindsPanel, madeKey, noFilter, viewSays, viewsFor } from "./study-view.js";
 import { deckPicker } from "./study-parts.js";
 import { toolbar, visited } from "./study-saved.js";
@@ -324,13 +324,10 @@ async function view(el, opt, ctx, x, ix) {
     const tools = h("div.lens");
     const drawTools = () => {
       const n = filtered(filter);
-      const alone = view === "mix" && acting ? only : null;
-      const sel = h("select.view", { "aria-label": "What the chart shows" }, views.map(([k, t]) => h("option", { value: k, selected: alone === null && k === view }, t)),
-        acting && h("optgroup", { label: "One action alone" }, v.acts.map((a, i) => h("option", { value: `only ${i}`, selected: alone === i }, `Only ${label(v, a).toLowerCase()}`))));
+      const sel = h("select.view", { "aria-label": "What the chart shows" }, views.map(([k, t]) => h("option", { value: k, selected: k === view }, t)));
       sel.addEventListener("change", () => {
-        const one = /^only (\d)/.exec(sel.value);
-        only = one ? +one[1] : null;
-        lens = one ? "mix" : sel.value;
+        only = null;
+        lens = sel.value;
         draw();
       });
       fill(tools, sel, h("button.btn.mode", { type: "button", "aria-pressed": String(tab === "filter"), "aria-label": n ? `Filter, ${n} in use` : "Filter", onclick: () => ((tab = tab === "filter" ? "over" : "filter"), drawTools(), drawTab()) }, icon("M4 6h16M7 12h10M10 18h4"), h("span", n ? `Filter ${n}` : "Filter")));
@@ -397,7 +394,7 @@ async function view(el, opt, ctx, x, ix) {
         list.length > few.length && h("p.soft.small", `The ${few.length} most common of ${list.length}.`));
     };
 
-    fill(mainEl, h("div.mw-now", { class: acting ? "own" : "" }, h("h2", acting ? `${v.name} to act` : `${pot.names[q]}'s range`), h("p.soft.num", `${STREETS[v.street]}, ${amount(v.pot)} in the pot${v.toCall ? `, ${num(v.toCall)} to call` : ""}`)), cards?.busy ? covered(cards.busy) : box, tools, readout);
+    fill(mainEl, h("div.mw-now", { class: acting ? "own" : "" }, h("h2", acting ? `${v.name} to act` : `${pot.names[q]}'s range`), h("p.soft.num", `${STREETS[v.street]}, ${amount(v.pot)} in the pot${v.toCall ? `, ${num(v.toCall)} to call` : ""}`)), cards?.busy ? covered(cards.busy) : box, !cards?.busy && view === "mix" && acting && onlyRow(v.acts, { pot: v.pot, value: only, onPick: (i) => ((only = i), redo(), grid.paint()) }), tools, readout);
     fill(side, seats, h("p.soft.small", "Percentages are equity: how often each player would win if the rest were dealt out now.", h("span.mw-behind", ` Chips behind: ${v.live.map((i) => `${pot.names[i]} ${num(v.stacks[i])}`).join(", ")}.`)), play,
       cards && next(),
       lost && h("div.mw-rough", h("p", "This spot goes on with a card that was solved on a device and is not kept on this one. Solving it again can take a minute or two for a turn, a few seconds for a river."), h("button.btn.small", { type: "button", onclick: resolve }, "Solve it again")),

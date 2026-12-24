@@ -5,7 +5,7 @@ import { STREETS, actLabel as bareLabel, actSay as bareSay } from "./model.js";
 import { stopSolve } from "./engine.js";
 import { rangeGrid } from "./grid.js";
 import { card, cardRow } from "./table.js";
-import { actLabel, amount, bringUp, classes, combosIn, count, covered, drillLink, equities, ev2, evs, families, members, num, plain, progressPanel, seg, share, strip, tiles, tilesToCome, trail, tutorLink } from "./study-kit.js";
+import { actLabel, amount, bringUp, classes, combosIn, count, covered, drillLink, equities, ev2, evs, families, members, num, onlyRow, plain, progressPanel, seg, share, strip, tiles, tilesToCome, trail, tutorLink } from "./study-kit.js";
 import { equityBar, equityCurve, isCard, reachAfter, readCombo, tableau, versus } from "./study-parts.js";
 import { runouts } from "./study-runouts.js";
 import { canSimplify, simplePanel, spotOf } from "./study-simple.js";
@@ -96,6 +96,7 @@ export function walk(el, o) {
   async function drawStrip(id) {
     const items = [...(o.before || []), { board: cardRow(o.tree.board, { small: true }), title: STREETS[o.tree.board.length - 2], sub: num(o.tree.start.pot), hint: o.onBoard ? "Choose another board" : "Pot at the start", onView: o.onBoard || (() => goTo(0)) }];
     let missing = false;
+    let open = null; // the decision the line ends in
     for (let j = 0; j <= pos.steps.length; j++) {
       const st = pos.steps.slice(0, j);
       const now = pos.at === j;
@@ -117,6 +118,7 @@ export function walk(el, o) {
       if (id !== run) return;
       if (p.kind === "node") {
         const v = p.node;
+        if (j === pos.steps.length) open = v;
         items.push({
           who: names[v.player], stack: num(v.stacks[v.player]), acts: v.acts, freq: v.mix, pot: v.pot, chosen: pos.steps[j] ?? -1, now, onView: view,
           onPick: (i) => (pos.steps[j] === i ? goTo(j + 1) : toLine([...st, i])),
@@ -126,6 +128,9 @@ export function walk(el, o) {
         items.push({ board: c ? [card(parse(c)[0], { small: true })] : h("span.slot", "?"), title: STREETS[p.prev.street + 1], sub: num(finalPot(p)), hint: "Pick the card", now, onView: view });
       } else items.push({ end: p.kind === "fold" ? "Fold" : p.prev.board.length === 5 ? "Showdown" : "All-in", sub: `Pot ${num(finalPot(p))}`, now, onView: view });
     }
+    // One tap to the next card when nobody bets any more, as the seats still to act are before the flop.
+    const way = open && passive(open, pos.steps);
+    if (way) items.push({ wait: STREETS[open.street + 1], hint: `${way.say[0].toUpperCase()}${way.say.slice(1)}, then pick the card`, onView: () => toLine(way.steps) });
     if (id === run) fill(line, strip(items, line.firstChild?.scrollLeft ?? 0));
     return !missing;
   }
@@ -256,16 +261,15 @@ export function walk(el, o) {
     const tools = h("div.lens");
     const drawTools = () => {
       const n = filtered(pos.filter);
-      const alone = own.mine && own.lens === "mix" ? pos.only ?? null : null;
-      const view = h("select.view", { "aria-label": "What the chart shows" }, own.views.map(([k, t]) => h("option", { value: k, selected: alone === null && k === own.lens }, t)),
-        own.mine && h("optgroup", { label: "One action alone" }, v.acts.map((a, i) => h("option", { value: `only ${i}`, selected: alone === i }, `Only ${actLabel(a, { pot: v.pot }).toLowerCase()}`))));
-      view.addEventListener("change", () => { const one = /^only (\d)/.exec(view.value); pos.only = one ? +one[1] : null; pos.lens = one ? "mix" : view.value; render(); });
+      const view = h("select.view", { "aria-label": "What the chart shows" }, own.views.map(([k, t]) => h("option", { value: k, selected: k === own.lens }, t)));
+      view.addEventListener("change", () => { pos.only = null; pos.lens = view.value; render(); });
       const mode = (on, label, path, f, text = label) => h("button.btn.mode", { type: "button", "aria-pressed": String(!!on), "aria-label": label, title: label, onclick: f }, icon(path), h("span", text));
       fill(tools, seg([0, 1].map((x) => [x, names[x]]), p, look, "Whose range"), view,
         mode(pos.tab === "filter", n ? `Filter, ${n} in use` : "Filter", "M4 6h16M7 12h10M10 18h4", () => { pos.tab = pos.tab === "filter" ? "over" : "filter"; drawTools(); drawTab(); if (innerWidth <= 760 && pos.tab === "filter") tab.scrollIntoView({ block: "start" }); }, n ? `Filter ${n}` : "Filter"),
         mode(pos.both, "Both ranges", "M4 5h6.5v14H4zM13.5 5H20v14h-6.5z", () => { pos.both = !pos.both; render(); }));
     };
     drawTools();
+    const only = shown.some((s) => s.mine && s.lens === "mix") && onlyRow(v.acts, { pot: v.pot, value: pos.only ?? null, onPick: (i) => { pos.only = i; shown.forEach((s) => (s.work(), s.grid.paint())); } });
 
     const against = h("div");
     const chips = h("div");
@@ -298,7 +302,7 @@ export function walk(el, o) {
       const has = hand && (one !== null ? eq?.by[me].get(one) : own.c.all[pos.k]?.eq);
       const worth = (x) => (v.unpriced ? [] : [`EV ${evs(x)}`]);
       fill(acts, h("div.stackv.over",
-        h("div.wk-say", h("h3", hand ? `${names[me]} ${what}` : `${names[me]}, ${what}`), hand ? h("button.btn.quiet.small", { type: "button", onclick: () => choose(null) }, "Whole range") : h("span.soft.num", t ? [count(t.n), ...worth(own.c.on ? t.ev : v.ev)].join(", ") : "")),
+        h("div.wk-say", { class: hand || own.c.on ? "" : "whole" }, h("h3", hand ? `${names[me]} ${what}` : `${names[me]}, ${what}`), hand ? h("button.btn.quiet.small", { type: "button", onclick: () => choose(null) }, "Whole range") : h("span.soft.num", t ? [count(t.n), ...worth(own.c.on ? t.ev : v.ev)].join(", ") : "")),
         tiles(v.acts, t ? t.freq : null, { ev: v.unpriced || !t ? null : hand ? t.evs : t.taken, combos: hand ? undefined : t?.n ?? 0, pot: v.pot, chosen: pos.steps[st.length], onPick: follow, onPeek: own.mine && ((i) => { peek = i; own.work(); own.grid.paint(); }) }),
         !t ? h("p.notice", hand ? `The filter leaves no ${className(pos.k)}.` : "No hand fits the filter.")
           : hand ? h("div.act-foot", h("p.soft.small.num", [has > 0 && `${pct(has)} equity`, ...(v.unpriced ? [] : [`worth ${evs(t.ev)}`])].filter(Boolean).join(", ")), tutorLink(() => topic(v, st, pos.k), `Ask about ${className(pos.k)}`))
@@ -355,7 +359,7 @@ export function walk(el, o) {
       else return;
       e.preventDefault();
     };
-    lay([pos.both ? h("div.pair", shown.map((s) => h("section", h("h3", `${names[s.q]}${s.mine ? ", to act" : ""}`), s.box))) : own.box, tools, readout],
+    lay([pos.both ? h("div.pair", shown.map((s) => h("section", h("h3", `${names[s.q]}${s.mine ? ", to act" : ""}`), s.box))) : own.box, only, tools, readout],
       [h("div.spot-head.hush", h("h2", `${names[me]} to act on the ${STREETS[v.street].toLowerCase()}`)), locked(), against, pickTab, chips, tab], !!pos.both);
     drawActs();
   }

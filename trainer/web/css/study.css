@@ -22,8 +22,8 @@
 .phone{display:none!important}.readout:empty{display:none}.readout b{color:var(--ink)}
 .toolbar,.tool-slot{display:flex;gap:2px;flex:none}.tool{padding:0;width:44px}.tool[disabled]{opacity:.35}
 @media(min-width:900px){.study>.head{margin-bottom:10px}#main:has(.study){padding-top:12px;padding-bottom:24px}}
-@container (min-width:700px){.study .wk{--board:clamp(320px,calc(100dvh - var(--above,300px)),860px);grid-template-columns:minmax(0,min(var(--board),58cqw)) minmax(0,1fr);grid-template-areas:"line line" "main felt" "main acts" "main more";grid-template-rows:auto auto auto 1fr}
-.wk-line{grid-area:line}.wk-main{grid-area:main;position:sticky;top:12px;align-self:start}.wk>.wk-felt{grid-area:felt}.wk-acts{grid-area:acts}.wk-more{grid-area:more}.study .wk.pf{--above:372px}.wk-more,.wk-acts{background:var(--panel);box-shadow:var(--sh1);border-radius:var(--r);padding:16px 18px 18px}
+@container (min-width:700px){.study .wk{--board:clamp(320px,calc(100dvh - var(--above,340px)),860px);grid-template-columns:minmax(0,min(var(--board),58cqw)) minmax(0,1fr);grid-template-areas:"line line" "main felt" "main acts" "main more";grid-template-rows:auto auto auto 1fr}
+.wk-line{grid-area:line}.wk-main{grid-area:main;position:sticky;top:12px;align-self:start}.wk>.wk-felt{grid-area:felt}.wk-acts{grid-area:acts}.wk-more{grid-area:more}.study .wk.pf{--above:412px}.wk-more,.wk-acts{background:var(--panel);box-shadow:var(--sh1);border-radius:var(--r);padding:16px 18px 18px}
 .study .wk.both{grid-template-columns:minmax(0,1fr) minmax(300px,34cqw)}.wk.both .pair{grid-template-columns:repeat(2,minmax(0,min(var(--board),100%)))}}
 .pair{display:grid;gap:12px}.pair section{display:grid;gap:6px;align-content:start}.pair h3{font-size:17px}
 /* the tutor is open beside the page */
@@ -364,3 +364,18 @@ summary.why-top{min-height:44px}
 :is(.st-act,button.st-head,.run,.mw-step,.mw-pre,.mw-pot,.mw-seat,.mw-card,button.mw-row,.combo,.flop-btn,.kind):not([disabled]):active{filter:brightness(.9)}.study .grid13 button:active{filter:brightness(.85)}
 /* a short phone: the chart gives up some height, so that the answers stand on the same screen */
 @media(max-width:760px) and (min-height:501px) and (max-height:699px){.study .board13 .grid13:not(.noted) button{aspect-ratio:1/.82}.mw-study .board13 .grid13:not(.noted) button{aspect-ratio:1/.76}.mw-study .mw-now h2{font-size:17px}.study .mw-study{gap:7px}}
+
+/* the key under a chart: one tap shows an action alone, so two can be compared with two taps */
+.only{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin-inline:-4px}.only button{flex:0 0 auto;min-width:44px;min-height:36px;padding:3px 2px;border:0;background:none;color:var(--soft);cursor:pointer;font:600 14px/1 var(--body)}
+.only button>span{display:flex;align-items:center;justify-content:center;gap:6px;min-height:30px;padding-inline:10px;border-radius:99px;white-space:nowrap}.only i{width:10px;height:10px;border-radius:3px;flex:none;background:var(--c)}:root[data-marks=on] .only i{width:16px;height:14px}
+.only [aria-pressed=true]{color:var(--ink)}.only [aria-pressed=true]>span{background:var(--panel);box-shadow:inset 0 0 0 1.5px var(--ink)}@media(hover:hover){.only [aria-pressed=false]:hover>span{background:var(--tint)}}.only button:focus-visible{outline-offset:-2px}
+.asking .only{visibility:hidden}
+@media(max-width:980px){.only i{box-shadow:0 0 0 1px light-dark(#0000,#ffffff38)}}
+@media(pointer:coarse){.only button{min-height:44px}}
+@media(max-width:760px){.only button{flex:1 0 auto;min-height:44px}.only button>span{padding-inline:8px;min-height:32px}
+/* the strip above names who acts, so over the tiles of a whole range nothing says it again */
+:is(.wk-play,.over)>.wk-say.whole{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.wk-play,.over{position:relative}
+/* the end of the betting: what it is and whose range stands with the chart, not under the flops */
+.study .pf .wk-main>.wk-say.closing{display:flex;flex-wrap:wrap}.study .wk.pf:not(.both)>.wk-main>.lens.near{order:0}
+.study .head .seg button{flex:1 1 auto}
+.lib-sum .bignums{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:4px 10px}.lib-sum .bignums dd{font-size:22px}.lib-sum .bignums dt{font-size:13px;line-height:1.25}}
