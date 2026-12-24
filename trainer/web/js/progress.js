@@ -323,12 +323,12 @@ export async function show(el) {
     paintWork();
   }
   /** Is the work paying off: a card where there is room, else a row that opens by itself when a re-test waits. */
-  const work = h("div.pg-work", { id: "pg-work" });
+  const workBox = h("div.pg-work", { id: "pg-work" });
   let workRow = null;
   function paintWork() {
     const view = up && worksView(up.works, up.focus);
-    fill(work, view);
-    work.hidden = !view;
+    fill(workBox, view);
+    workBox.hidden = !view;
     if (!workRow) return;
     workRow.hidden = !view;
     if (!view) return;
@@ -336,7 +336,7 @@ export async function show(el) {
     workRow.querySelector("small").textContent = by("ready") ? "A re-test is ready" : by("better") ? `${count(by("better"), "weakness").replace("weaknesss", "weaknesses")} got better, shown by a re-test` : "Nothing proven yet";
     const on = seen.work ?? by("ready") > 0;
     workRow.setAttribute("aria-expanded", String(on));
-    work.hidden = !on;
+    workBox.hidden = !on;
   }
 
   /* the week, and one goal the player chose */
@@ -599,14 +599,14 @@ export async function show(el) {
     coachSig = "";
     viewOf = null;
     const act = activity(sessions, day);
-    workRow = ROOM() ? null : fold("work", work, "Is the work paying off?", "");
+    workRow = ROOM() ? null : fold("work", workBox, "Is the work paying off?", "");
     fill(week, !ROOM() && thisWeek(act));
     fill(body, !starting && regraded(sessions),
       h("section.find", lead(), next()),
       !ROOM() && a.moods.length > 0 && h("div.pg-moods", moods()),
-      ROOM() && h("div.pg-mid", work, h("div.pg-side", thisWeek(act), a.hands >= ENOUGH && crowdRow())),
+      ROOM() && h("div.pg-mid", workBox, h("div.pg-side", thisWeek(act), a.hands >= ENOUGH && crowdRow())),
       h("div.pg-more",
-        workRow, !ROOM() && work,
+        workRow, !ROOM() && workBox,
         !ROOM() && [fold("week", week, "Your week", weekSay(act)), week],
         !ROOM() && a.hands >= ENOUGH && crowdRow(),
         fold("nums", numbers, "All the numbers", "Every situation, your habits, missed hands and drills"), numbers,
