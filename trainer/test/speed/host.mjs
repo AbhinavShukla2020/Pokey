@@ -1,7 +1,8 @@
 // A static host behind a phone connection, for the speed tests: node trainer/test/speed/host.mjs 8197
 //
 // All answers share one line of `mbps`, and every request first waits one round trip (`rtt` ms). HTTP/2 over TLS, as at a real host
-// (HTTP/1 would let a browser ask for six files at a time only). It serves web/ as it lies there, texts and wasm compressed.
+// (HTTP/1 would let a browser ask for six files at a time only). PLAIN=1 speaks http instead: Chromium stores nothing of a page whose
+// certificate it was only told to put up with, unless it is named by its key (GET /__key). It serves web/ as it lies there, texts and wasm compressed.
 //
 //   POST /__set {rtt, mbps, cache, zipBin, cut, stall, swap}   changes the rules and empties the list of requests
 //     cache   the Cache-Control to send ("no-store", "no-cache", "max-age=600")
@@ -10,12 +11,13 @@
 //     swap    {path: file on disk}, other files in place of those in web/
 //     root    another copy of the app to serve
 //   GET /__log  every request so far: [{path, at, end, bytes, status}], times in ms since the last /__set
+import http from "node:http";
 import http2 from "node:http2";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
-import { createHash } from "node:crypto";
+import { X509Certificate, createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -50,7 +52,7 @@ function turn() {
     x.r.write(piece);
     x.note.bytes += piece.length;
     x.note.end = now();
-    if (x.sent >= x.stop) x.stop < x.body.length ? x.r.stream.close(http2.constants.NGHTTP2_INTERNAL_ERROR) : x.r.end();
+    if (x.sent >= x.stop) x.stop < x.body.length ? (x.r.stream ? x.r.stream.close(http2.constants.NGHTTP2_INTERNAL_ERROR) : x.r.destroy()) : x.r.end();
     else line.push(x);
     turn();
   };
@@ -70,7 +72,10 @@ execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyo
 const [key, cert] = [fs.readFileSync(dir + "/k"), fs.readFileSync(dir + "/c")];
 fs.rmSync(dir, { recursive: true });
 
-http2.createSecureServer({ key, cert, allowHTTP1: true }, async (q, r) => {
+const print = createHash("sha256").update(new X509Certificate(cert).publicKey.export({ type: "spki", format: "der" })).digest("base64");
+const serve = (f) => (process.env.PLAIN ? http.createServer(f) : http2.createSecureServer({ key, cert, allowHTTP1: true }, f));
+
+serve(async (q, r) => {
   r.on("error", () => {});
   const p = decodeURIComponent(q.url.split("?")[0]).slice(1) || "index.html";
   if (p === "__set") {
@@ -81,6 +86,7 @@ http2.createSecureServer({ key, cert, allowHTTP1: true }, async (q, r) => {
     zero = performance.now();
     return r.end("{}");
   }
+  if (p === "__key") return r.end(JSON.stringify(print));
   if (p === "__log") return r.end(JSON.stringify(log));
   const note = { path: q.url.slice(1) || "index.html", at: now(), end: now(), bytes: 0, status: 200 };
   log.push(note);

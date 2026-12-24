@@ -53,7 +53,7 @@
   const slow = setTimeout(() => !failed && say("first-say", "Still loading. The connection is slow, but it goes on."), 6000);
   const wrong = (e) => {
     const t = e.target;
-    const file = t !== window && (t?.localName === "script" || (t?.localName === "link" && t.rel === "stylesheet" && t.href.startsWith(root)));
+    const file = t !== window && t?.localName === "script";
     // A module that lacks what another one asks for: two versions of the app were mixed.
     const mixed = !file && /export|import|module|Unexpected|SyntaxError/i.test(e.message || "");
     if (failed || (!file && !mixed)) return;
@@ -74,6 +74,15 @@
     document.readyState === "loading" ? document.addEventListener("readystatechange", show, { once: true }) : show();
   };
   addEventListener("error", wrong, true);
+  // A style sheet that broke off: the app works without it, so it is only fetched again, a little later each time.
+  const tries = new Map();
+  addEventListener("error", (e) => {
+    const l = e.target;
+    if (l?.localName !== "link" || l.rel !== "stylesheet" || !l.href.startsWith(root)) return;
+    const n = tries.get(l.href) || 0;
+    tries.set(l.href, n + 1);
+    if (n < 5) setTimeout(() => l.isConnected && l.replaceWith(l.cloneNode()), 700 * 3 ** n);
+  }, true);
   /** The app calls this as soon as its frame is drawn. */
   window.pokeyUp = () => {
     clearTimeout(slow);

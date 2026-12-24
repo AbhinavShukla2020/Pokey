@@ -16,7 +16,7 @@ import { lineOf } from "./lesson-live.js";
 import { going, nextUp, session } from "./next.js";
 import { skipCheck } from "./check.js";
 import { onlySure, sureLine } from "./trust.js";
-import { chartWait, notHere } from "./waiting.js";
+import { chartWait, notHere, waitShape } from "./waiting.js";
 
 /** Common preflop decisions: line (R is the solver's own raise size), what to call it, its drill. */
 const SPOTS = [
@@ -257,13 +257,18 @@ export function show(el, opt = {}) {
   const setup = (alone) => (card ??= setupCard({ alone, done: () => ((card = null), draw().then(() => scrollTo(0, 0))) }));
   const draw = (quick) => {
     const mine = ++turn;
-    return plan(today, () => on && mine === turn, quick, setup).catch((e) => console.error(e));
+    return plan(today, () => on && mine === turn, quick, setup).catch((e) => console.error(e)).then(() => {
+      if (mine === turn || !today.querySelector(".waiting")) hand.el.style.display = "";
+    });
   };
   const refresh = () => {
     clearTimeout(timer);
     timer = setTimeout(draw, 60);
   };
   const hand = liveHand(refresh);
+  // The day comes first on the page. Until it is known its shape stands there, and the hand below waits, so that nothing is pushed down.
+  fill(today, waitShape("Today", "Opening your day"));
+  hand.el.style.display = "none";
   fill(el, h("div.hm.split", today, hand.el));
   // The session leads whatever the plan says, so it can stand there while the plan is being read.
   if (store.status.state !== "starting" && session().state !== "done") draw(true).then(() => on && draw());

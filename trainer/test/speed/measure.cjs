@@ -52,11 +52,12 @@ async function footprint(b) {
 (async () => {
   process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
   const out = {};
+  const key = await call("__key");
   for (let n = 0; n < runs; n++) for (const [name, folder] of copies) {
-    const b = await chromium.launch({ args: [`--host-resolver-rules=MAP fonts.googleapis.com:443 127.0.0.1:${port}, MAP fonts.gstatic.com:443 127.0.0.1:${port}`, "--ignore-certificate-errors"] });
+    const b = await chromium.launch({ args: [`--host-resolver-rules=MAP fonts.googleapis.com:443 127.0.0.1:${port}, MAP fonts.gstatic.com:443 127.0.0.1:${port}`, `--ignore-certificate-errors-spki-list=${key}`] });
     for (const [wait, [hash, sel, click]] of Object.entries(WAITS)) {
       if (only && !wait.includes(only)) continue;
-      const c = await b.newContext({ viewport: { width: 390, height: 844 }, ignoreHTTPSErrors: true, isMobile: true, hasTouch: true });
+      const c = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
       const visit = async () => {
         const p = await c.newPage();
         const cdp = await c.newCDPSession(p);

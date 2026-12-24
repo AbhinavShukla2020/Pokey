@@ -7,7 +7,7 @@ export const waitShape = (name, text) => h("div.waiting", h("h1", name), h("p", 
 
 const mb = (b) => (b / 1048576).toFixed(1);
 /** What the charts still need, in words; "" once they are here. Without a known size it does not guess one. */
-export const chartWords = (c = coming) => (c.here ? "" : c.of ? `Loading the solver and its charts, ${mb(Math.min(c.bytes, c.of))} of ${mb(c.of)} MB. This is needed only once.` : "Loading the solver and its charts.");
+export const chartWords = (c = coming) => (c.here ? "" : c.of ? `Loading the solver and its charts, ${mb(Math.min(c.bytes, c.of))} of ${mb(c.of)} MB` : "Loading the solver and its charts");
 const done = (c = coming) => (c.of ? Math.min(1, c.bytes / c.of) : 0);
 
 /**
