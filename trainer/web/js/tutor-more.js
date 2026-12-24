@@ -90,10 +90,12 @@ export function chips(chat, usual, off) {
   return rest(chat, usual, last);
 }
 const away = (chat) => (chat.ctx.decision && !chat.versions && !chat.turns.some((t) => t.text === COMPARE) ? [COMPARE, "Quiz me on this"] : []);
+/** Replies a new chat shows: six questions, a similar hand and a card to solve among them, and all that the app can show itself. */
+export const FRESH = 11;
 function rest(chat, usual, last) {
   if (/\[\[spots/.test(last)) return [WHY, "Quiz me on this", ...usual().slice(0, 1)];
   const asked = new Set(chat.turns.map((t) => t.text));
   const list = usual();
   const extra = [chat.ctx.decision && !chat.versions && chat.turns.length > 0 && CHOICES, ...ownAsks(chat.versions ? null : chat.ctx.decision, chat), chat.ctx.decision && !chat.versions && COMPARE, (chat.ctx.decision || chat.attempt) && !chat.versions && "Quiz me on this"].filter((x) => x && !asked.has(x));
-  return chat.turns.length ? [...list.slice(0, 1), ...extra, ...list.slice(1)] : [...list.slice(0, Math.min(6, 8 - extra.length)), ...extra]; // a new chat shows eight: nothing the app can show itself is cut off
+  return chat.turns.length ? [...list.slice(0, 1), ...extra, ...list.slice(1)] : [...list.filter((t) => !extra.includes(t)).slice(0, 6), ...extra].slice(0, FRESH);
 }

@@ -142,3 +142,20 @@ test("what is suggested next names this hand", async () => {
     console.log(l.slice(0, 4).join(" | "), "//", question(d)?.name, question(d)?.after);
   }
 });
+
+test("a new chat offers a similar hand, whatever was answered, and all the app can show itself", async () => {
+  const more = await app.load("tutor-more.js");
+  for (const [k, c] of [["btn-bb4-Kd8c5h|0.1", "8d6d"], ["btn-bb4-Kd8c5h|", "AhQh"], [MW, "AsKh"], ["pf|f f f f|100|8", "KcTd"]]) {
+    const d = await app.decision(k, c);
+    for (const chosen of [undefined, ...d.acts.keys()]) for (const drills of [true, false]) {
+      const chat = new app.tutor.Chat({ kind: "decision", decision: d, chosen });
+      const l = more.chips(chat, () => facts.suggestions(chat.ctx).filter((s) => drills || !/drill/i.test(s)), "");
+      const at = `${k} ${chosen}: ${l.join(" | ")}`;
+      assert.ok(l.includes("Show me a similar hand"), at);
+      if (d.street && d.street < 3 && !d.multi) assert.ok(l.some((t) => /card I can solve/.test(t)), at);
+      for (const t of [...more.ownAsks(d, chat), "Quiz me on this"]) assert.ok(l.includes(t), `${t}: ${at}`);
+      assert.equal(new Set(l).size, l.length, at);
+      assert.ok(l.length <= more.FRESH, at);
+    }
+  }
+});
