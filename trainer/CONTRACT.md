@@ -65,9 +65,12 @@ adding a module or an import (`test/speed/pack.test.mjs` fails otherwise; the ap
 stands on a screen meanwhile: `waitShape(name, text)`, `chartWait(text)` (says how far the charts are), `notHere(title, text, again)`. Whatever
 can take more than a second shows its shape at once and says what is coming; what fails offers "Try again" and must really try again, so a
 promise kept for later has to be dropped when it fails.
-**The hosted copy** (`hosted.sh`, `pack.mjs`): the charts go out packed in two parts, what questions at 100 bb need and the other stacks, which
-together give `preflop.bin` to the last byte. They and the engine carry a name made from their content, and the page names the ones it belongs
-to (`<meta name="pokey-data">`), so versions cannot mix. `js/worker.js` keeps them in the browser's cache `pokey-data` and drops older ones.
+**The hosted copy** (`hosted.sh`, `pack.mjs`, `plain.mjs`): that host gives guests on a public link no `.bin` file, so there the charts, flops and
+pots are JSON that anybody can read: numbers in lists, one record a line, `about` says what they mean. Never put encoded bytes there. The charts come in
+two parts, what questions at 100 bb need and the other stacks. `js/worker.js` (charts) and `js/stored.js` (flops, pots) turn the files back into the
+very bytes of the `.bin` files, and `pack.mjs` writes nothing unless they do. All of them and the engine carry a name made from their content. The page names
+the ones it belongs to (`<meta name="pokey-data">`: `tables`, `flops` and `multi`, the two lists, whose entries have a `file`), so versions cannot mix.
+`js/worker.js` keeps charts and engine in the browser's cache `pokey-data` and drops older ones. Without that `<meta>`, as in `web/`, the `.bin` files are read.
 The engine gets the entries in pieces of 256 KB (`load_more`), so that the charts
 are never in its memory both as a file and as tables; an engine built before that takes the whole file and needs twice the room. `web/` itself, our own server and the tests use the plain files. `node trainer/test/speed/measure.cjs` measures the start on a slow phone.
 **Waits in Practice.** The next hand is ready before Next is pressed (`Feed` in `practice.js` keeps three). A hand played on is worked out from the moment its flop is asked:

@@ -63,12 +63,14 @@ The night's training writes `bot/data/cache/night4.bp`; `night.bp` beside it is 
 4. `trainer/jobs.sh worth lessons multi`. What each preflop action is worth, the solved examples in Learn, multiway pots.
 5. `trainer/jobs.sh test`. Every stored flop is opened and checked against the ranges.
 6. Commit `bot/data/blueprint.bin` and `trainer/web/data`, then `trainer/hosted.sh OUT_DIR` (it copies what is
-   committed, and packs the charts in the copy; it stops if they do not come out the same to the last byte). A publish call takes
-   256 files and 64 MB: send the app and `index.json` in the last call and the flops in one or two before it, so that the list never
-   names a flop that is not there yet. `data/charts-*.bin` and `data/engine-*.wasm` have new names whenever their content is new: send them
-   before the call with `index.html`, and take away those of the release before the last one (`remove`), not of the last one, which a
-   page that is still open may ask for. `data/engine.wasm` stays in the copy, as `preflop.bin` does: a browser that still has the page or the
-   scripts of an older version asks for it under that name.
+   committed, and writes charts, flops and pots there as readable JSON in place of the `.bin` files; it stops if they do not come out the same to the
+   last byte). A publish call takes 256 files and 64 MB: send `data/` first and `index.html` with the app in the last call, so that the page never
+   names a file that is not there yet. The files of `data/` with a sum in their name have new names whenever their content is new. Take away
+   those of the release before the last one (`remove`), not of the last one, which a page that is still open may ask for. **The first time after the change to
+   JSON** that means: leave `data/preflop.bin`, `data/charts-*.bin`, `data/flops/*.bin`, `data/multi/*.bin` and both `index.json` at the host although the
+   copy no longer has them (so no `mode: "replace"`), and take them away with the release after it. `data/engine.wasm` stays in the copy: a browser that
+   still has the page or the scripts of an older version asks for it under that name.
+   A flop is about 4.4 times as big as JSON as its `.bin` (1.04 times when the host compresses it), which counts for the room at the host.
 
 To go back: `NEXT=trainer/engine/target/blueprint-before-swap.bin trainer/jobs.sh swap`, then move
 `trainer/engine/target/old-flops/*.bin` back to `web/data/flops` and run `trainer/jobs.sh index`.
