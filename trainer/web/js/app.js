@@ -84,13 +84,15 @@ async function route() {
   scrollTo(0, 0);
   // A slow connection should not look like an empty page: the screen's name and its shape are there at once.
   window.pokeyFetch?.(name);
-  const shape = () => !el.firstChild && fill(el, waitShape(name === "home" ? "Today" : SCREENS[name][0], `Opening ${name === "home" ? "your day" : SCREENS[name][0]}`));
+  let wait;
+  const shape = () => !el.firstChild && fill(el, wait = waitShape(name === "home" ? "Today" : SCREENS[name][0], `Opening ${name === "home" ? "your day" : SCREENS[name][0]}`));
   const slow = opened ? setTimeout(shape, 200) : shape();
   try {
     const m = await SCREENS[name][1]();
     clearTimeout(slow);
     if (!el.isConnected) return;
     const done = await m.show(el, opt || {});
+    wait?.remove(); // a screen may add to its place instead of filling it, as the tutor does
     // Left again while it was opening: nothing may keep running behind the next screen.
     if (el.isConnected) leave = done;
     else return done?.();

@@ -59,8 +59,18 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       const again = p.getByRole("button", { name: "Try again" }).first();
       ok(await again.waitFor({ timeout: 40000 }).then(() => true, () => false), `a solver that does not start: ${hash || "Home"} says so`);
       await set({});
-      await again.click();
+      await again.click({ timeout: 5000 }).catch(() => {}); // Home may have dealt again by itself in the meantime
       ok(await comes(p, sel), '  and "Try again" starts it');
+      await c.close();
+    }
+
+    /* no screen keeps the shape that stood there before it */
+    await set({});
+    for (const hash of ["", "#practice", "#study", "#learn", "#tutor", "#progress", "#play", "#quickfire", "#more"]) {
+      c = await b.newContext(view);
+      p = await open(c, undefined, hash);
+      const gone = await p.waitForFunction(() => { const m = document.querySelector("#main .screen"); return m?.firstChild && !m.querySelector(":scope > .waiting"); }, null, { timeout: 40000 }).then(() => true, () => false);
+      ok(gone, `${hash || "Home"} takes the place of "Opening"`);
       await c.close();
     }
 
