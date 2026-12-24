@@ -26,9 +26,12 @@ const RECENT = 180;
  * and the limits for the rest. False ones came from raising too much, bet sizes and mistakes of every kind, seldom from folding or checking too
  * much, next to never from one kind of pot, so these differ. Chosen on 700 simulated players. Waiting until a pattern had stood for some days,
  * or on fresh answers alone, cost more and helped less. */
-const EARLY = { z: 2.5, rare: 1.5, falls: 4 }; // rare: 3-bet pots come up so seldom that a hint has to come soon, or practice never deals enough of them to tell
-const CLEAR = { z: 4.2, passive: 3.8, pot: 3, pair: 3.8, falls: 6, met: 14 };
-const clearZ = (x) => (x.id === "multi-pair" ? CLEAR.pair : x.pot ? CLEAR.pot : !x.area && x.kinds.every((k) => k === "fold" || k === "check") ? CLEAR.passive : CLEAR.z);
+const EARLY = { z: 2.5, falls: 4, rare: 1.5, few: 3 };
+/** Chances that come up so seldom that a hint has to come soon (`rare`), or practice never deals enough of them to tell: 3-bet pots, and river bets where folding is wrong. The second is a clear mistake, so three falls (`few`) are enough. */
+const RIVER = "facing-fold-river";
+const isRare = (x) => x.pot === "3bet" || x.id === RIVER;
+const CLEAR = { z: 4.2, passive: 3.8, pot: 3, several: 3.8, pair: 4.2, falls: 6, met: 14 };
+const clearZ = (x) => (x.id === "multi-pair" ? CLEAR.pair : x.id === "multi-bluff" || x.id === "area-multi" ? CLEAR.several : x.pot ? CLEAR.pot : !x.area && x.kinds.every((k) => k === "fold" || k === "check") ? CLEAR.passive : CLEAR.z);
 /** While there are fewer answers than this, how somebody usually plays is hardly known, so a clear pattern needs more: `more` at first, less with every answer. A sign is shown all the same. */
 const YOUNG = { of: 320, more: 1.2 };
 /** What used to be a pattern, for `fixed`, which no screen shows. */
@@ -273,12 +276,12 @@ export function patterns(all, weights = new Map(), gone = new Map()) {
   };
   // Mistakes of every kind are the weaker explanation, and spots differ in more ways than the price: they need more proof.
   const strong = (t) => t.z * (t.x.area && t.x.pot !== "3bet" ? 0.9 : 1);
-  const early = (t) => strong(t) >= (t.x.pot === "3bet" ? EARLY.rare : EARLY.z);
+  const early = (t) => strong(t) >= (isRare(t.x) ? EARLY.rare : EARLY.z) && t.o >= (t.x.id === RIVER ? EARLY.few : EARLY.falls);
   for (let round = 0; round < 5; round++) {
     const all = tally(left);
     const tests = LIST.map((x, i) => test(x, i, all)).filter(Boolean);
     if (!round) for (const t of tests) if (t.then && !t.x.area && t.then.old.z >= WAS && t.then.z >= 3) fixed.push({ id: t.x.id, title: t.x.title, did: t.x.did, where: t.x.where, topic: t.x.topic, before: { o: t.then.old.o, n: t.then.old.n }, now: { o: t.then.now.o, n: t.then.now.n }, z: t.then.old.z });
-    const good = tests.filter((t) => early(t) && t.o >= EARLY.falls && t.more >= MATTERS && t.o > 1.3 * t.e).sort((a, b) => strong(b) - strong(a));
+    const good = tests.filter((t) => early(t) && t.more >= MATTERS && t.o > 1.3 * t.e).sort((a, b) => strong(b) - strong(a));
     const t = good[0];
     if (!t) break;
     const falls = t.l.filter((y) => y.fell).map((y) => y.h);
