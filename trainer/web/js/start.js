@@ -115,8 +115,8 @@
   window.pokeyFresh = async () => {
     const seen = (() => { try { return localStorage.getItem("pokey-files"); } catch { return null; } })();
     if (!kit?.set || seen === kit.set || !window.crypto?.subtle) return false;
-    // Only what came out of the store without a question to the host can be old.
-    const kept = new Set(performance.getEntriesByType("resource").filter((r) => r.transferSize === 0 && r.decodedBodySize > 0).map((r) => r.name));
+    // Only what came out of the store can be old. (Safari tells it by a size of 0, and does not say whether the host was asked.)
+    const kept = new Set(performance.getEntriesByType("resource").filter((r) => r.transferSize === 0 || r.encodedBodySize === 0).map((r) => r.name));
     const list = await fetch(own("files.json"), { cache: "no-store" }).then((r) => (r.ok ? r.json() : null));
     if (!list) return false;
     let old = list.set !== kit.set; // the page itself

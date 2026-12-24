@@ -35,6 +35,9 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
     if (!o.open) await c.addInitScript(() => { window.shifts = []; try { new PerformanceObserver((l) => l.getEntries().forEach((e) => window.shifts.push([e.value, e.startTime, e.sources?.map((s) => s.node?.className).join()]))).observe({ type: "layout-shift", buffered: true }); } catch { /* not in this browser */ } });
     return c;
   };
+  /** A browser with a store of its own on the disk, as everybody has it: WebKit's other contexts are private windows, which keep nothing. */
+  let nth = 0;
+  const lasting = () => pw[kind].launchPersistentContext(path.join(tmp, "profile" + nth++), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
   const visit = async (c, hash = "", until = "commit") => {
     const p = await c.newPage();
     p.setDefaultTimeout(60000);
@@ -132,7 +135,7 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
     await c.close();
 
     /* the second visit */
-    c = await context();
+    c = await lasting();
     for (const cache of ["no-store", "no-cache"]) {
       await set({ cache });
       p = await visit(c, "#study");
@@ -160,7 +163,7 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
 
     /* two versions */
     const older = await copy("older", (edit) => edit("js/trust.js", (s) => s.replace("export const onlySure", "export const wasCalledOtherwise = 1;\nconst onlySure")));
-    c = await context();
+    c = await lasting();
     await set({ root: older, cache: "max-age=600" });
     p = await visit(c, "", "load");
     await p.waitForTimeout(1500);
@@ -175,7 +178,7 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
     await c.close();
 
     const same = await copy("same", (edit) => edit("js/trust.js", (s) => s + "\nwindow.oldTrust = true;\n"));
-    c = await context();
+    c = await lasting();
     await set({ root: same, cache: "max-age=600" });
     p = await visit(c);
     await p.waitForSelector(HAND);
