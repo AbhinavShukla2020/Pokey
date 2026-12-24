@@ -336,7 +336,7 @@ async function preflopWhy(d, chosen) {
     const eq = { ...d, eq: { ...d.eq, hand: all?.equity ?? data.equity } };
     const open = foldsAnyway(eq);
     const odd = outOfOrder(v, cls) !== null;
-    if (all && !open && all.equity >= price(d).need && d.freq[d.acts.findIndex((a) => a.t === "f")] >= 0.5) lines.push(`That is hardly more than the ${pct(price(d).need)} a call needs, and equity is not all won while more bets can follow.`);
+    if (all && !open && foldsAnyway({ ...d, eq: { ...d.eq, hand: data.equity } })) lines.push(`That is ${all.equity < price(d).need ? "less" : "hardly more"} than the ${pct(price(d).need)} a call needs, and equity is not all won while more bets can follow. Never say that the price makes it a call.`);
     if (open && odd) lines.push(`That is above the ${pct(open.need)} a call needs. Never say that the price makes it a call, or that the fold is right: neither is shown. ${notAllWon(eq, true).replace(/^.*?settle it: e/, "E")}`);
     else if (open) lines.push(`That is well above the ${pct(open.need)} a call needs, and the solver still folds this hand ${pct(open.fold)} of the time. Never say that the price makes it a call. ${notAllWon(eq)} How much of its equity the hand keeps is not known here, so give no figure for it.`);
     const spot = me > seat; // seats are listed in the order they act after the flop, heads-up too
