@@ -6,8 +6,8 @@
 //   replies(v, i)          what the others do after a bet, each one asked while everybody before has folded
 import { pct, sum } from "./util.js";
 import { combo, read } from "./cards.js";
-import { isAggro, price } from "./model.js";
-import { and, byKind, doubtOf, foldShare, kindNames, kindOf, notYet } from "./multiway-lib.js";
+import { doubtful, isAggro, mainOf, price } from "./model.js";
+import { and, byKind, doubtOf, kindNames, kindOf, notYet } from "./multiway-lib.js";
 import { optionNames } from "./tutor-facts.js";
 
 const NAMES = ["", "", "two", "three", "four", "five", "six", "seven", "eight"];
@@ -72,6 +72,28 @@ export function goesOn(n) {
   return Object.entries(w).map(([k, x]) => [say[k] || "nothing yet", x / t]);
 }
 
+/**
+ * What is plain although the solution cannot rank every choice, or null: {wrong: "fold", eq, need}. Folding a hand that wins far more
+ * often than the price asks, where going on is also worth at least half the pot in the solution, is wrong however rough it is.
+ */
+export function settled(d) {
+  const x = d?.multi?.hand;
+  if (!x || x.eq === null || !(d.toCall > 0) || !d.ev || !doubtful(d, mainOf(d))) return null;
+  const { need } = price(d);
+  return d.acts.some((a) => a.t === "f") && x.eq >= need + 0.25 && Math.max(...d.ev) >= 0.5 * d.pot ? { wrong: "fold", eq: x.eq, need } : null;
+}
+/** Every figure points to a fold, though the gap is one the solution cannot vouch for. */
+const leansFold = (d) => {
+  const x = d.multi.hand;
+  return d.toCall > 0 && x.eq !== null && x.eq < 0.75 * price(d).need && d.acts.every((a, i) => a.t === "f" || d.ev[i] < 0);
+};
+/** The line about the doubt, with what is not in doubt. */
+export function openLine(d) {
+  const s = settled(d);
+  if (s) return `Not in doubt: folding is wrong here. Dealt out, the hand wins ${pct(s.eq)} and a call asks for ${pct(s.need)}, and in the solution going on is worth ${(Math.max(...d.ev)).toFixed(2)} bb against 0 for a fold. In doubt: which of the other choices is best. With this many players the solution cannot rank them, so call none of those better.`;
+  return `With this many players the solution cannot tell the best choices apart here, so its answer for this hand is uncertain. Say so, and do not call the player's choice a mistake.${leansFold(d) ? ` Every figure leans to folding, though: the hand wins ${pct(d.multi.hand.eq)} against everybody, the price asks for ${pct(price(d).need)}, and every other choice loses in the solution. Call that a lean, not a proof.` : ""}`;
+}
+
 export function crowdFacts(d, chosen) {
   const { node: v, hand: x } = d.multi;
   const names = optionNames(d);
@@ -94,6 +116,5 @@ export function crowdFacts(d, chosen) {
     const risk = d.acts[i].to - v.bets[v.p];
     out.push(`${names[i]}: ${r.list.map(({ node: q, fold }, k) => `${k ? "then " : ""}${q.name} folds ${share(fold)} and goes on mostly with ${some(goesOn(q)) || "nothing"}`).join("; ")}.${r.all === null ? "" : ` All of them fold ${share(r.all)} of the time; a bluff that never wins when called needs ${pct(risk / (risk + v.pot))}.`}`);
   }
-  if (d.toCall > 0) out.push(`The player's whole range folds ${share(foldShare(v))} here.`);
   return out;
 }

@@ -36,7 +36,7 @@ export function writer(unit, say) {
   const $ = say || ((x) => dollars(x * unit));
   const words = (t) => String(t)
     // "Checking is worth 0.53 bb, 0.24 more than betting": the second figure is an amount too, said without its unit.
-    .replace(/( worth [\u2212-]?\d+\.\d\d bb(?:,| and)(?:[^%]|\d%){0,40}? )([\u2212-]?\d+\.\d\d)(?!\d|\s*(?:%|bb\b))/g, "$1$2 bb")
+    .replace(/( worth [\u2212-]?\d+(?:\.\d\d)? bb(?:,| and)(?:[^%]|\d%){0,40}? )([\u2212-]?\d+\.\d\d)(?!\d|\s*(?:%|bb\b))/g, "$1$2 bb")
     // A rate or a depth is told in big blinds everywhere, so those stay.
     .replace(/(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?) bb\b(?! (?:per|deep|a hand))/g, (_, a, b) => `${$(+a)}-${$(+b)}`)
     .replace(/(\u2212|-)?(\d+(?:\.\d+)?) bb\b(?! (?:per|deep|a hand))/g, (_, minus, x) => $(minus ? -x : +x))
