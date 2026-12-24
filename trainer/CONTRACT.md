@@ -308,14 +308,18 @@ without Claude), `lines(chat)` (memory for the first message), `after(chat)`, `c
 * `js/tutor-lesson.js`: `lessonOf(answers)`, a lesson from the idea that cost most in the latest 200 answers.
 * Every answer may end in a line `Follow-ups: a | b`; `followUps()` in `tutor-marks.js` takes it off and `Chat` keeps it as `next`.
 * Optional fields of a stored turn: `next` (questions to offer), `cut` (broken off), `loose` (figures the app did not find in the facts or lookups,
-  `doubts()` in `tutor-check.js`), `misread` (what the hand really is), `about` (the attempt a quiz or walk answer is about). `note`, what the app added
+  `doubts()` in `tutor-check.js`), `misread` (what the hand really is), `odds` (the grade on screen, when the first answer judges the
+  player's choice the other way round: `atOdds()`), `about` (the attempt a quiz or walk answer is about). `note`, what the app added
   to a question, stays in memory so that a talk only grows and can come from the prompt cache; it is not stored.
 * `ai.js` sends the standing instructions as a text block of their own; the server marks that block for the cache (`marked()`).
 * `roughness(decision)` in `tutor-facts.js`: why 3-bet, 4-bet and limped pots are less sure, in words; "" for a plain raised pot.
 * `js/tutor-check.js`: `faults(text, {given, hole, board})`, checks on Claude's words that need no judgement.
 * `exactness(decision)` in `tutor-facts.js` adds one "How exact" line to the facts of every decision.
-* `js/tutor-lead.js`: what the app itself asks for under a practice answer (`opening`, `SHORT`), without a page.
+* `js/tutor-lead.js`: what the app itself asks for under a practice answer (`opening`, `SHORT`), without a page. The request follows the grade: right, fine but not
+  the solver's play, close, a small slip, a miss, or not graded. It quotes the words on screen in the amounts on screen.
+* `js/tutor-units.js`: a decision in the player's own terms: `moneyLine` (sizes in dollars) and `seatLine` (UTG of six is the LJ of eight).
 * `js/tutor-crowd.js`: facts for pots with three or more players (`crowdFacts`), and `replies(v, i)`, who folds to a bet, seat by seat.
+  `settled(d)`: what is plain in a pot too rough to grade, or null. Only a fold with far more wins than the price asks counts.
   The lookups in `tutor-facts.js` read those pots too. `other_line` gives any other betting on the same street.
 * `js/tutor-tools.js`: lookups every chat has: `my_results` (leaks.js) and `work_out_hand` (a hand told in words, through hand-solve.js).
   `chat.toolList(drill)` is the whole list, at most 16.

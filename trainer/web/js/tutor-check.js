@@ -1,6 +1,8 @@
 // Checks on words written by Claude that need no judgement: are its figures ones it was given, does it read the
 // hand correctly, do its markers exist. Used before a plan is shown and by the tests. No page, no solver.
 import { name, parse, read, texture } from "./cards.js";
+import { GRADES, grade, kindOf } from "./model.js";
+import { settled } from "./tutor-crowd.js";
 import { split } from "./tutor-marks.js";
 
 const FIG = /(\d+(?:\.\d+)?)\s?(%|percent\b|bb\b|big blinds?\b)/gi;
@@ -75,13 +77,55 @@ const NEAR = /\b(about|around|roughly|nearly|almost|close to|just (?:over|under)
 /** Amounts that are a size or a stack, not a finding: "bet 33%", "a 75% pot bet", "100 bb deep". */
 const SIZE = [/(?:\b(?:bet(?:s|ting)?|barrel(?:s|ing)?|siz(?:e|es|ing)|rais(?:e|es|ing)(?: to)?|open(?:s|ing)?(?: to)?|lead(?:s|ing)?)\s+(?:of\s+|about\s+|around\s+|for\s+)?)$/i, /^\s*(?:-?\s?(?:of (?:the )?)?pot\b|bets?\b|siz|raise|open|deep|stacks?\b|effective|behind)/i];
 
+const CASH = /\$(\d[\d,]*(?:\.\d+)?)/g;
+const cash = (t) => [...String(t).matchAll(CASH)].map((m) => ({ x: +m[1].replace(/,/g, ""), say: m[0].replace(/,$/, ""), at: m.index, places: (m[1].split(".")[1] || "").length }));
+/** Amounts in money that fit neither an amount given in money nor one in big blinds (`bbs`), at `unit` dollars a big blind. */
+function strayCash(words, lists, bbs, unit) {
+  const known = bbs.map((x) => Math.abs(x) * unit);
+  for (const l of lists.flatMap((t) => t.split("\n"))) {
+    const xs = [...new Set(cash(l).map((f) => f.x))];
+    known.push(...xs);
+    if (xs.length < 14) for (const a of xs) for (const b of xs) if (a > b) known.push(a - b, a + b);
+  }
+  const out = [];
+  for (const line of words.split(/(?<=[.!?])\s+|\n+/)) {
+    if (SUPPOSE.test(line)) continue;
+    for (const f of cash(line)) {
+      const front = line.slice(0, f.at);
+      if (SIZE[0].test(front)) continue;
+      // Whole dollars are how people talk: $1.90 is "$2", and $17.40 "$17".
+      const slack = Math.max(f.places ? 0.5 * 10 ** -f.places : 0.5, NEAR.test(front) ? Math.max(1, f.x * 0.1) : 0) + 1e-9;
+      if (!known.some((k) => Math.abs(k - f.x) <= slack)) out.push(f.say);
+    }
+  }
+  return out;
+}
+
+const DID = { fold: "fold(?:ing)?", check: "check(?:ing)?", call: "call(?:ing)?", raise: "(?:bet(?:ting)?|rais(?:e|ing)|3-bet(?:ting)?|open(?:ing)?|all-in|shove)" };
 /**
- * `given`: the facts and what else is in the chat; `looked`: what lookups gave back.
+ * Does an answer judge the player's own choice the other way round from the grade on screen? The name of that grade, or null. Reads
+ * only plain verdicts on that very action ("your call was a mistake", "good fold"), so that it stays quiet when in doubt.
+ */
+export function atOdds(text, d, chosen, how) {
+  if (!d?.acts?.[chosen] || d.proxy || !d.freq?.length) return null;
+  const g = grade(d, chosen, how);
+  if (g.grade === "unsure" && settled(d)) return null; // no grade, yet the facts themselves call one choice wrong
+  const did = `(?:${DID[kindOf(d.acts[chosen])]}|choice|play)`;
+  const lines = split(text).filter((x) => x.text !== undefined).map((x) => x.text).join("\n").split(/(?<=[.!?])\s+|\n+/);
+  const says = (re) => lines.some((l) => re.test(l) && !/\b(?:not|no|never|if|would|could|hardly)\b|n't\b/i.test(l));
+  const bad = new RegExp(`\\b(?:your|this|the) ${did} (?:is|was) (?:an? |the )?(?:\\w+ )?(?:mistakes?|blunder|error|wrong)\\b`, "i");
+  const good = new RegExp(`\\b(?:good|nice|great|correct|perfect) ${did}\\b|\\byour ${did} (?:is|was) (?:\\w+ )?(?:good|great|right|correct|fine|perfect|best)\\b`, "i");
+  const wrong = g.grade !== "unsure" && g.score < 60;
+  return (g.score === 100 && says(bad)) || (wrong && says(good)) ? GRADES[g.grade].label : null;
+}
+
+/**
+ * `given`: the facts and what else is in the chat; `looked`: what lookups gave back. `unit`: dollars a big blind, when the talk is about a hand.
  * What the app cannot stand behind in an answer: {loose: ["43%"], misread: "second pair, ..."}; both left out when there is
  * nothing. Meant to be quiet when in doubt, since a false alarm teaches the player to ignore it: sizes, supposed cases,
  * simple pot odds, what is left of 100% and rounding are all let through.
  */
-export function doubts(text, { given = [], looked = [], hole, board } = {}) {
+export function doubts(text, { given = [], looked = [], hole, board, unit = 0 } = {}) {
   const lists = [].concat(given).filter((t) => typeof t === "string" && t);
   const words = split(text).filter((x) => x.text !== undefined).map((x) => x.text).join("\n");
   const bare = (t) => t.replace(/\b(raises? to|bets|all-in|EV|pot is|worth) (-?\d+(?:\.\d+)?)(?![\d.]*\s?(?:%|bb))/gi, "$1 $2 bb");
@@ -113,6 +157,7 @@ export function doubts(text, { given = [], looked = [], hole, board } = {}) {
       if (!known[f.unit].some((k) => Math.abs(k - f.x) <= slack) && !made[f.unit].some((k) => Math.abs(k - f.x) <= slack + (f.unit === "%" ? 0.49 : 0))) loose.push(f.say);
     }
   }
+  if (unit) loose.push(...strayCash(words, [...lists, ...looked.map(String)], [...known.bb, ...made.bb], unit));
   const wrong = misread(words, hole, board);
   return { ...(loose.length && { loose: [...new Set(loose)] }), ...(wrong.length && { misread: read(hole, board).label }) };
 }

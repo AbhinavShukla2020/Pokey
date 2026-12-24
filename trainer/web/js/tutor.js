@@ -12,14 +12,14 @@ import { h, fill, toast, uid, ago } from "./util.js";
 import { className, classOf } from "./cards.js";
 import { cardRow } from "./table.js";
 import { attempt } from "./model.js";
-import { plays } from "./setup.js";
+import { plays, unit } from "./setup.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { aiReady, ask } from "./ai.js";
 import { noteLines } from "./coach-notes.js";
 import { RULES, decisionFacts, gather, holeCards, suggestions, toolSay, toolsFor } from "./tutor-facts.js";
 import { FOLLOW_HELP, followUps, plainText } from "./tutor-marks.js";
-import { doubts } from "./tutor-check.js";
+import { atOdds, doubts } from "./tutor-check.js";
 import { checkTool, helpFor, render, shownNote, tidy } from "./tutor-show.js";
 import { cameBack } from "./tutor-cards.js";
 import * as more from "./tutor-more.js";
@@ -266,7 +266,7 @@ export class Chat {
     }
     await this.answer({ note, effort, lookups });
   }
-  /** Figures and claims in an answer that nothing the app knows supports: {loose, misread}, kept with the turn. */
+  /** Figures and claims in an answer that nothing the app knows supports: {loose, misread, odds}, kept with the turn. */
   check(text, looked, at) {
     const d = at?.decision || this.ctx.decision;
     const given = [...(this.facts || []), ...(this.more?.() || []), ...this.lasting(), ...looked];
@@ -274,7 +274,10 @@ export class Chat {
       if (t.role === "assistant" && t.loose) continue;
       given.push(t.text, t.note || "", t.aside || "", ...Object.values(t.shown || {}).flatMap((x) => [x?.say, x?.tip, ...(Array.isArray(x?.lines) ? x.lines : [])]).filter((x) => typeof x === "string"));
     }
-    return doubts(text, { given, looked, hole: d && holeCards(d), board: d?.board });
+    const u = this.versions ? this.versions[0].hand.cur && this.versions[0].hand.bb : d && unit().money && unit().size;
+    // Later answers may be about another hand, so only the first is held against the grade.
+    const odds = !at && d && this.turns.length < 2 ? atOdds(text, d, this.ctx.chosen, { simple: this.ctx.sm }) : null;
+    return { ...doubts(text, { given, looked, hole: d && holeCards(d), board: d?.board, unit: u || 0 }), ...(odds && { odds }) };
   }
   /** Answer the last question again, dropping what came of the first try. */
   retry() {
@@ -354,6 +357,7 @@ export function bubble(t, onStart, o) {
   if (t.role === "user") return h("div.say.you", h("p", t.text));
   return h("div.say", render(t.text, o), (t.drills || []).map((s) => drillCard(s, "tutor", onStart)),
     t.misread && h("p.tdoubt", `Careful, the answer names another hand than yours. By the cards you have ${t.misread}.`),
+    t.odds && h("p.tdoubt", `Careful, this does not match the grade. The solver's grade for your choice is ${t.odds}.`),
     t.loose?.length > 0 && h("p.tdoubt", `Not found in the solver's data: ${t.loose.slice(0, 3).join(", ")}${t.loose.length > 3 ? " and more" : ""}. Take ${t.loose.length > 1 ? "these" : "this"} as the tutor's own estimate.`),
     t.cut && h("p.tdoubt", "This answer was cut off before its end."),
     t.other && h("p.soft", h("small", "Another Claude model answered this one, not Opus 5.6.")));
