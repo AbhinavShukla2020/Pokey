@@ -1,4 +1,4 @@
-//! `library PREFLOP.bin OUT_DIR [--plan] [--minutes N] [--only id,id] [--target 0.0025] [--max-gb 6] [--cap 20]`
+//! `library PREFLOP.bin OUT_DIR [--plan] [--minutes N] [--only id,id] [--steps 1,3] [--target 0.0025] [--max-gb 6] [--cap 20] [--max-mb 40] [--sample]`
 //!
 //! Solves the flops of `trainer/library.json` exactly, down to the last river, and stores every flop decision for the
 //! trainer. The app solves turns and rivers when they come, from the ranges a flop line ends with. For the first flops
@@ -10,7 +10,9 @@
 //!   command brings everything up to date after the strategy before the flop has changed.
 //! * A flop is written under another name and renamed when complete, so a half-written one is never seen.
 //! * `--plan` solves nothing: it prints each matchup's line, ranges, memory, how often it comes up, and what is left to do.
+//! * `--only` keeps to the matchups named, `--steps` to the steps of those numbers.
 //! * `--minutes` stops starting new flops after that time. `--cap` is the most minutes one flop may take.
+//! * `--max-mb` stops once the flops in OUT_DIR take that much room. `--sample` solves only the first flop of every matchup.
 //! * RAYON_NUM_THREADS sets the number of threads.
 //!
 //! File (gzip): u32 header length, JSON header, then per node `freq[acts][hands]` (u8, 200 = always) and
@@ -32,39 +34,59 @@ const PLAN: &str = include_str!("../../../library.json");
 const SLIVER: f32 = 0.06;
 /// Nothing further than this from perfect play is stored.
 const WORST: f32 = 0.003;
+/// With fewer combos than this on one side a pot is too rare to teach anything and is left out; below `THIN` the plan says so.
+const FEWEST: f32 = 15.0;
+const THIN: f32 = 30.0;
 
-fn ask(e: &mut Engine, line: &[String]) -> Value {
-    serde_json::from_str(&e.call(&json!({"op": "preflop", "line": line}).to_string())).unwrap()
+fn ask(e: &mut Engine, line: &[String], players: usize) -> Value {
+    serde_json::from_str(&e.call(&json!({"op": "preflop", "line": line, "players": players}).to_string())).unwrap()
+}
+
+/// The size of the table a matchup of the plan is for, and its line: `"R f c .."` at a table of six, or
+/// `{"players": 7, "line": ".."}` where a seat plays that six do not have.
+fn planned(x: &Value) -> (usize, &str) {
+    match x.as_str() {
+        Some(l) => (6, l),
+        None => (x["players"].as_u64().expect("players") as usize, x["line"].as_str().expect("line")),
+    }
 }
 
 /// A pair of ranges on the flop, from the strategy before it.
 struct Match {
     id: String,
+    players: usize,
     line: Vec<String>,
     seats: [usize; 2],
     pot: i32,
     stack: i32,
     ranges: [Range; 2],
-    /// Chance that a hand at a table of six gets here (cards of the players taken as independent).
+    /// Chance that a hand at this table gets here (cards of the players taken as independent).
     often: f32,
 }
 
+impl Match {
+    /// Combos of the side that has fewer.
+    fn fewest(&self) -> f32 {
+        self.ranges.iter().map(|r| r.iter().sum::<f32>()).fold(f32::INFINITY, f32::min)
+    }
+}
+
 /// Fill in the raise sizes of a line: `R` is the one the strategy uses most, `L` its second, larger open.
-fn resolve(e: &mut Engine, id: &str, plan: &str) -> Result<Match, String> {
+fn resolve(e: &mut Engine, id: &str, players: usize, plan: &str) -> Result<Match, String> {
     let mut line: Vec<String> = vec![];
     for t in plan.split(' ') {
         if t != "R" && t != "L" {
             line.push(t.into());
             continue;
         }
-        let v = serde_json::from_str::<Value>(&e.call(&json!({"op": "preflop", "line": line, "big": t == "L"}).to_string())).unwrap();
+        let v = serde_json::from_str::<Value>(&e.call(&json!({"op": "preflop", "line": line, "players": players, "big": t == "L"}).to_string())).unwrap();
         let acts = v["acts"].as_array().ok_or_else(|| format!("no decision after {}: {}", line.join(" "), v["error"]))?;
         let used = |i: usize| v["grid"].as_array().map_or(0.0, |g| g.iter().filter_map(|q| q[i].as_f64()).sum::<f64>());
         let best = (0..acts.len()).filter(|&i| acts[i]["t"] == "r" && acts[i]["allin"] != true).max_by(|&a, &b| used(a).total_cmp(&used(b)));
         let best = best.ok_or_else(|| format!("no raise after {}", line.join(" ")))?;
         line.push(format!("r{}", acts[best]["to"].as_f64().unwrap())); // "r10", as the app writes it, not "r10.0"
     }
-    let v = ask(e, &line);
+    let v = ask(e, &line, players);
     if v["over"] != true || v["known"] != true {
         return Err(format!("{} is not a line this strategy knows", line.join(" ")));
     }
@@ -76,11 +98,14 @@ fn resolve(e: &mut Engine, id: &str, plan: &str) -> Result<Match, String> {
     let range = |p: usize| -> Range { let r = reach(p); (0..NC).map(|c| r[CLASS[c] as usize]).map(|x| if x < SLIVER { 0.0 } else { x }).collect() };
     let ch = |x: &Value| (x.as_f64().unwrap() * 100.0).round() as i32;
     let m = Match {
-        id: id.into(), seats: [a, b], pot: ch(&v["pot"]), stack: ch(&all[a]["stack"]).min(ch(&all[b]["stack"])),
+        id: id.into(), players, seats: [a, b], pot: ch(&v["pot"]), stack: ch(&all[a]["stack"]).min(ch(&all[b]["stack"])),
         ranges: [range(a), range(b)], often: (0..all.len()).map(|p| share(&reach(p))).product(), line,
     };
-    if m.stack < 100 || m.ranges.iter().any(|r| r.iter().sum::<f32>() < 5.0) {
+    if m.stack < 100 {
         return Err(format!("{} leaves nothing to play for", m.line.join(" ")));
+    }
+    if m.fewest() < FEWEST {
+        return Err(format!("after {} one side has only {:.0} combos", m.line.join(" "), m.fewest()));
     }
     Ok(m)
 }
@@ -247,10 +272,15 @@ fn origin(m: &Match, board: &[Card]) -> (Value, [Vec<usize>; 2]) {
     let w = |p: usize| hands[p].iter().map(|&c| (m.ranges[p][c] * 1000.0).round() as i32).collect::<Vec<_>>();
     let z = flop_sizes(m.stack as f32 / m.pot as f32);
     let r = |v: &[Vec<f32>; 3]| v.iter().map(|x| x.iter().map(|y| (*y as f64 * 100.0).round() / 100.0).collect::<Vec<_>>()).collect::<Vec<_>>();
-    (json!({
+    let mut o = json!({
         "line": m.line, "seats": m.seats, "pot": m.pot as f64 / 100.0, "stack": m.stack as f64 / 100.0, "hands": hands, "weights": [w(0), w(1)],
         "betting": {"bet": r(&z.bet), "raise": r(&z.raise), "allin": z.allin_spr, "raises": z.max_raises},
-    }), hands)
+    });
+    // Files for a table of six stay as they always were.
+    if m.players != 6 {
+        o["players"] = json!(m.players);
+    }
+    (o, hands)
 }
 
 fn header(file: &Path) -> Option<Value> {
@@ -263,12 +293,14 @@ fn header(file: &Path) -> Option<Value> {
 /// Solved with these ranges and sizes, and at least as exactly as asked for?
 fn good(file: &Path, want: &Value, target: f32, turns: bool) -> bool {
     header(file).is_some_and(|h| {
-        want.as_object().unwrap().iter().all(|(k, v)| h[k] == *v) && h["target"].as_f64().is_some_and(|t| t <= target as f64 * 1.001)
+        want.as_object().unwrap().iter().all(|(k, v)| h[k] == *v) && h["players"] == want["players"] && h["target"].as_f64().is_some_and(|t| t <= target as f64 * 1.001)
             && (!turns || h["turns"] == true)
     })
 }
 
 struct Job {
+    /// Place of its step in the plan, from 1.
+    step: usize,
     m: usize,
     flop: String,
     file: PathBuf,
@@ -334,22 +366,30 @@ fn main() {
     let opt = |k: &str| a.iter().position(|x| x == k).map(|i| a.get(i + 1).unwrap_or_else(|| panic!("{k} needs a value")).clone());
     let num = |k: &str, or: f32| opt(k).map_or(or, |x| x.parse().unwrap_or_else(|_| panic!("{k} needs a number")));
     let (Some(preflop), Some(dir)) = (a.first(), a.get(1).map(Path::new)) else {
-        eprintln!("library PREFLOP.bin OUT_DIR [--plan] [--minutes N] [--only id,id] [--target 0.0025] [--max-gb 6] [--cap 20]");
+        eprintln!("library PREFLOP.bin OUT_DIR [--plan] [--minutes N] [--only id,id] [--steps 1,3] [--target 0.0025] [--max-gb 6] [--cap 20] [--max-mb 40] [--sample]");
         std::process::exit(1);
     };
     for x in a[2..].iter().filter(|x| x.starts_with("--")) {
-        assert!(["--plan", "--minutes", "--only", "--target", "--max-gb", "--cap"].contains(&x.as_str()), "unknown option {x}");
+        assert!(["--plan", "--minutes", "--only", "--steps", "--target", "--max-gb", "--cap", "--sample", "--max-mb"].contains(&x.as_str()), "unknown option {x}");
     }
     let (minutes, target, cap, max_gb) = (num("--minutes", 1e6), num("--target", 0.0025), num("--cap", 20.0), num("--max-gb", 6.0));
+    let max_mb = num("--max-mb", 1e6);
     let only = opt("--only");
+    let steps: Option<Vec<usize>> = opt("--steps").map(|x| x.split(',').map(|y| y.parse().expect("--steps needs numbers")).collect());
     std::fs::create_dir_all(dir).unwrap();
     let plan: Value = serde_json::from_str(PLAN).unwrap();
     let mut e = Engine::default();
     e.load(&std::fs::read(preflop).expect("cannot read the preflop strategy")).expect("the preflop strategy does not fit this program");
     let mut ms: Vec<Match> = vec![];
     for (id, line) in plan["matches"].as_object().unwrap() {
-        match resolve(&mut e, id, line.as_str().unwrap()) {
-            Ok(m) => ms.push(m),
+        let (players, line) = planned(line);
+        match resolve(&mut e, id, players, line) {
+            Ok(m) => {
+                if m.fewest() < THIN {
+                    println!("few hands in {id}: one side has {:.0} combos after {}", m.fewest(), m.line.join(" "));
+                }
+                ms.push(m)
+            }
             Err(why) => println!("left out {id}: {why}"),
         }
     }
@@ -370,13 +410,18 @@ fn main() {
             let n = |p: usize| m.ranges[p].iter().sum::<f32>();
             println!("{:<11} {:<30} {:>7.1} {:>7.1} {:>6.0} {:>6.0} {gb:>5.1} {done:>6}", m.id, m.line.join(" "), m.often * 1000.0, m.pot as f32 / 100.0, n(0), n(1));
         }
-        println!("oop and ip: combos in each range. in 1000: hands at a table of six.");
+        println!("oop and ip: combos in each range. in 1000: hands at the table the line is for.");
     }
 
     // Every flop once, in the order of the steps.
     let mut jobs: Vec<Job> = vec![];
+    let mut whats: Vec<&str> = vec![];
     for st in plan["steps"].as_array().unwrap() {
-        let n = st["flops"].as_u64().unwrap() as usize;
+        whats.push(st["what"].as_str().unwrap_or(""));
+        if steps.as_ref().is_some_and(|s| !s.contains(&whats.len())) {
+            continue;
+        }
+        let n = if a.iter().any(|x| x == "--sample") { 1 } else { st["flops"].as_u64().unwrap() as usize };
         for (k, flop) in flops.iter().enumerate().take(n) {
             for id in st["matches"].as_array().unwrap().iter().map(|x| x.as_str().unwrap()) {
                 if only.as_ref().is_some_and(|o| !o.split(',').any(|y| y == id)) {
@@ -385,14 +430,23 @@ fn main() {
                 let Some(m) = ms.iter().position(|m| m.id == id) else { continue };
                 let file = dir.join(format!("{id}-{flop}.bin"));
                 if !jobs.iter().any(|j| j.file == file) {
-                    jobs.push(Job { m, flop: flop.to_string(), file, turns: k < deep && with_turns.contains(&id) });
+                    jobs.push(Job { step: whats.len(), m, flop: flop.to_string(), file, turns: k < deep && with_turns.contains(&id) });
                 }
             }
         }
     }
     let all = jobs.len();
+    // Everything stored counts, also what other steps have solved.
+    let room = || std::fs::read_dir(dir).unwrap().flatten().filter(|f| f.path().extension().is_some_and(|x| x == "bin")).filter_map(|f| f.metadata().ok()).map(|x| x.len()).sum::<u64>() as f32 / 1e6;
+    let planned: Vec<usize> = jobs.iter().map(|j| j.step).collect();
     jobs.retain(|j| !good(&j.file, &origin(&ms[j.m], &parse_cards(&j.flop).unwrap()).0, target, j.turns));
-    println!("{all} flops in the plan, {} solved, {} to do", all - jobs.len(), jobs.len());
+    println!("{all} flops in the plan, {} solved, {} to do; {:.1} MB stored", all - jobs.len(), jobs.len(), room());
+    for (i, what) in whats.iter().enumerate() {
+        let [n, left] = [planned.iter().filter(|&&s| s == i + 1).count(), jobs.iter().filter(|j| j.step == i + 1).count()];
+        if n > 0 {
+            println!("  step {:>2}: {:>3} of {n:>3} solved. {what}", i + 1, n - left);
+        }
+    }
     if a.iter().any(|x| x == "--plan") {
         return;
     }
@@ -406,6 +460,10 @@ fn main() {
             println!("Time is up. The same command goes on from here.");
             break;
         }
+        if room() >= max_mb {
+            println!("The flops take {:.1} MB, as much as --max-mb allows. Shorten the plan or give more room.", room());
+            break;
+        }
         let t = Instant::now();
         let say = solve(&ms[j.m], j, target, cap, max_gb).unwrap_or_else(|why| {
             failed += 1;
@@ -414,7 +472,7 @@ fn main() {
         took += t.elapsed().as_secs_f32();
         did += work(j);
         let left = took / did * jobs[k + 1..].iter().map(work).sum::<f32>().abs() / 60.0;
-        println!("[{}/{}] {} {}: {say}; about {left:.0} min left", k + 1, jobs.len(), ms[j.m].id, j.flop);
+        println!("[{}/{}, step {}] {} {}: {say}; about {left:.0} min left, {:.1} MB", k + 1, jobs.len(), j.step, ms[j.m].id, j.flop, room());
     }
     if failed > 0 {
         println!("{failed} flops failed; the same command tries them again.");

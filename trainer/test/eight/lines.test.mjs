@@ -143,7 +143,10 @@ test("a drill of the player's own can name the seats of a bigger table", async (
   const d = await D.customDrill(spec).make({ avoid: new Set() });
   assert.deepEqual([d.seats.length, d.seats[d.hero.seat].name, d.line], [8, "UTG1", ["f"]]);
   assert.match(D.validateSpec({ ...spec, seats: 7 }).error, /UTG1|seat/i);
-  assert.match(D.validateSpec({ ...spec, street: "flop" }).error, /seat/i);
+  // Bigger tables may be named after the flop too. A spot from before it still does not go with that, and where no flop of the
+  // seat is stored, as here, the reason is the missing pot and not the table (with stored flops: library/plan.test.mjs).
+  assert.match(D.validateSpec({ ...spec, street: "flop" }).error, /Preflop spots cannot be combined/);
+  assert.match(D.validateSpec({ ...spec, street: "flop", spots: undefined }).error, /no pot like that.*LJ and BTN \(raised pot\)/);
   const six = D.validateSpec({ ...spec, seats: undefined, hero: ["MP"] }).spec;
   assert.deepEqual([six.seats, six.hero], [undefined, ["HJ"]]);
 });

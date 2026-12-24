@@ -238,13 +238,22 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await tap("dialog .dec .btn.main").catch(() => {});
     ok(await see(".study .wk-main, .study .wk-acts", "72o|BB"), at("and opens in Study"));
 
-    // One with a stored flop and a turn solved here.
+    // One with a stored flop and a turn solved here. The bet on the turn is one the solver hardly ever makes, so the answer to it is not graded.
     await p.evaluate(async () => {
       const [{ openHandAt }, { blank }, { parse }, { go }] = await Promise.all(["study-hand", "hand", "cards", "app"].map((f) => import(`/js/${f}.js`)));
       openHandAt(blank({ n: 6, hero: 5, cards: parse("AhKd"), sb: 1, bb: 2, board: parse("Ks8c5h2s"), acts: ["f", "f", "f", "r2.5", "f", "r11", "r24", "c", "x", "x", "b12", "f"] }), (x) => go("study", x));
     });
-    ok(await see("dialog", "The turn decision mattered most"), at("the costliest decision is named"));
+    ok(await see("dialog", "The flop decision mattered most"), at("a fold after a bet the solver hardly ever makes is not named"));
+    ok(/Uncertain/.test(await p.locator("dialog .dec").last().innerText()), at("it is uncertain"));
     ok((await p.locator("dialog .dec .btn").count()) === 4, at("all four can be opened"));
+    await tap('dialog .btn[aria-label="Close"], dialog button:has-text("Close")');
+    // The same turn along a line the solver does take.
+    await p.evaluate(async () => {
+      const [{ openHandAt }, { blank }, { parse }, { go }] = await Promise.all(["study-hand", "hand", "cards", "app"].map((f) => import(`/js/${f}.js`)));
+      openHandAt(blank({ n: 6, hero: 5, cards: parse("AhKd"), sb: 1, bb: 2, board: parse("Ks8c5h2s"), acts: ["f", "f", "f", "r2.5", "f", "r11", "r24", "c", "x", "x", "x", "b24.25", "r76", "f"] }), (x) => go("study", x));
+    });
+    ok(await see("dialog", "The turn decision mattered most"), at("the costliest decision is named"));
+    ok((await p.locator("dialog .dec .btn").count()) === 5, at("all five can be opened"));
     await tap("dialog .dec .btn.main");
     ok(await p.waitForFunction(() => /BTN to act on the turn/.test(document.querySelector(".study .hush")?.textContent) && document.querySelector(".combo-tiles"), null, { timeout: 60000 }).then(() => true, () => false), at("the turn opens with the hand picked"));
 

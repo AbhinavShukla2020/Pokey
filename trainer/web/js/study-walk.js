@@ -1,7 +1,7 @@
 // Postflop explorer: walk a tree (library or live) with both ranges in view at every decision.
 import { h, fill, bb, pct, pick, sum } from "./util.js";
 import { CLASS, COMBOS, className, name, parse, pretty, prettyAll, texture } from "./cards.js";
-import { STREETS, actLabel as bareLabel, actSay as bareSay } from "./model.js";
+import { RARE_SAYS, STREETS, actLabel as bareLabel, actSay as bareSay, offLine } from "./model.js";
 import { stopSolve } from "./engine.js";
 import { rangeGrid } from "./grid.js";
 import { card, cardRow } from "./table.js";
@@ -304,6 +304,7 @@ export function walk(el, o) {
       fill(acts, h("div.stackv.over",
         h("div.wk-say", { class: hand || own.c.on ? "" : "whole" }, h("h3", hand ? `${names[me]} ${what}` : `${names[me]}, ${what}`), hand ? h("button.btn.quiet.small", { type: "button", onclick: () => choose(null) }, "Whole range") : h("span.soft.num", t ? [count(t.n), ...worth(own.c.on ? t.ev : v.ev)].join(", ") : "")),
         tiles(v.acts, t ? t.freq : null, { ev: v.unpriced || !t ? null : hand ? t.evs : t.taken, combos: hand ? undefined : t?.n ?? 0, pot: v.pot, chosen: pos.steps[st.length], onPick: follow, onPeek: own.mine && ((i) => { peek = i; own.work(); own.grid.paint(); }) }),
+        offLine({ street: v.street, view: v }) && h("p.notice", RARE_SAYS),
         !t ? h("p.notice", hand ? `The filter leaves no ${className(pos.k)}.` : "No hand fits the filter.")
           : hand ? h("div.act-foot", h("p.soft.small.num", [has > 0 && `${pct(has)} equity`, ...(v.unpriced ? [] : [`worth ${evs(t.ev)}`])].filter(Boolean).join(", ")), tutorLink(() => topic(v, st, pos.k), `Ask about ${className(pos.k)}`))
             : picked && h("p.soft.small", `${names[me]} never has ${className(pos.k)} here, so these are the numbers of the whole range.`)));

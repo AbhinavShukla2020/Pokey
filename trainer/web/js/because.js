@@ -9,7 +9,7 @@
 // sentence says so. test/tutor/claims.mjs works everything out a second time and checks each sentence.
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, combo, listed, name, read } from "./cards.js";
-import { mainOf, noisy, isAggro, kindOf, margin, price } from "./model.js";
+import { mainOf, noisy, offLine, isAggro, kindOf, margin, price } from "./model.js";
 import { RAKE, strength } from "./dealer.js";
 import { equity } from "./engine.js";
 import { told } from "./told.js";
@@ -263,6 +263,7 @@ export function because(d, i) {
   const out = (code, lead, tip = TIP[code], extra = "") => ({ code, lead, tip, extra: extra || more(d, m, top, alt, code), top, alt, gap, stake });
   if (alt === undefined) return out("only", "There is no other choice here.", TIP.odd);
 
+  if (offLine(d)) return out("noise", "There is no sure answer here, because the solver seldom takes this line. So take this answer as uncertain." + figures(m, m.bets[top] || m.bets[alt], o, true), TIP.unsure);
   // Another size of the right idea: say what the size changes.
   if (i !== top && kindOf(took) === kindOf(best) && (d.ev[top] - d.ev[i]) / stake >= margin(d)) {
     const [x, y] = [m.bets[top], m.bets[i]];

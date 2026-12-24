@@ -10,6 +10,24 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, reducedMotion: "reduce" });
   await fake(ctx, url);
+  // Which boards the page's solver has finished, written down from the first moment of a page: another solve may follow at once.
+  await ctx.addInitScript(() => {
+    if (typeof Worker !== "function") return;
+    const send = Worker.prototype.postMessage;
+    const [done, open] = [(window.solvedBoards = []), new WeakMap()];
+    Worker.prototype.postMessage = function (m, ...rest) {
+      if (m?.req?.op === "solveTo") {
+        if (!open.has(this)) {
+          open.set(this, new Map());
+          this.addEventListener("message", ({ data: r }) => {
+            if (r?.res && open.get(this).has(r.id)) done.push(open.get(this).get(r.id));
+          });
+        }
+        open.get(this).set(m.id, m.req.board);
+      }
+      return send.call(this, m, ...rest);
+    };
+  });
   const p = await ctx.newPage();
   const errs = [];
   p.on("pageerror", (e) => errs.push(e.stack));
@@ -95,15 +113,15 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await ways.reload();
   await offer();
   const board = await p.evaluate(() => Promise.all([import("/js/store.js"), import("/js/cards.js")]).then(([s, c]) => s.get("meta", "practice-open").q.a.b.map(c.name).join("")));
-  const inside = () => p.evaluate(() => import("/js/engine.js").then((m) => (m.live.info && m.live.key) || ""));
-  for (let i = 0; i < 300 && !(await inside()).includes(`"${board}"`); i++) await p.waitForTimeout(200);
-  const key = await inside();
+  const own = () => p.evaluate((x) => window.solvedBoards.includes(x), board);
+  for (let i = 0; i < 300 && !(await own()); i++) await p.waitForTimeout(200);
+  const solved = await own();
   await p.waitForTimeout(500);
   const tap = Date.now();
   await p.click(".pr-left .btn");
   await p.waitForSelector(".pr-dock .act", { timeout: 60000 });
   ok((await seen()) === turn, `solved while the list was read, it is the same question (${Date.now() - tap} ms after the tap)`);
-  ok(key.includes(`"${board}"`), `and it was its own street that was solved, ${board}`);
+  ok(solved, `and it was its own street that was solved, ${board}`);
   // Tapped at once, and left at once: neither stops the question from coming back.
   await ways.reload();
   await p.click(".pr-left .btn");

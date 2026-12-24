@@ -3,9 +3,9 @@
 import { bb, sum } from "./util.js";
 import { weigh } from "./preflop-why.js";
 import { COMBOS, combo, classOf, names, parse, pretty } from "./cards.js";
-import { guessed } from "./engine.js";
+import { guessed, sizeDoubt } from "./engine.js";
 import { openingChart } from "./seats.js";
-import { GRADES, OPEN_LIMP, SEATS, STREETS, actSay, attempt, counts, grade, potName, preflopDecision } from "./model.js";
+import { GRADES, OPEN_LIMP, RARE_SAYS, SEATS, STREETS, actSay, attempt, counts, grade, offLine, potName, preflopDecision, seatedAt } from "./model.js";
 import { guessedIn } from "./guessed-answers.js";
 import { Pot } from "./multiway-lib.js";
 import { SLICE, bytes } from "./multiway-solve.js";
@@ -241,9 +241,10 @@ export function closest(acts, did, tol = 0.45) {
 }
 function graded(x, d, i) {
   const g = grade(d, i);
+  const rare = offLine(d) ? RARE_SAYS : "";
   const real = say(x.did);
   const near = real.to !== undefined && d.acts[i].to !== undefined && off(real.to, d.acts[i].to) > 0.12;
-  return Object.assign(x, { state: "graded", d, i, grade: g.grade, loss: g.loss, why: near ? `Your size was graded as ${inWords(d.acts[i])}, the nearest one solved.` : "" });
+  return Object.assign(x, { state: "graded", d, i, grade: g.grade, loss: g.loss, why: rare || (near ? `Your size was graded as ${inWords(d.acts[i])}, the nearest one solved.` : "") });
 }
 const inWords = (a) => (a.allin ? "all-in" : `${Math.round(a.to * 10) / 10} bb`);
 
@@ -311,9 +312,12 @@ const swap = (c, m) => (c & ~3) | m[c & 3];
 
 /** From here on the charts answer an open as a big one (4.2 bb, not 2.5). */
 const BIG_OPEN = 3.6;
+/** The same after a limp, where the two sizes are 3.5 or 4.2 bb and 5.4. */
+const BIG_OVER_LIMP = 4.8;
 /**
- * Find a stored flop with the same preflop line and the same board up to a change of suits. The library seats six: at a
- * bigger table it fits once the seats before the lojack have folded, and `seats` are those of the real table.
+ * Find a stored flop with the same preflop line and the same board up to a change of suits. Most of the library seats six: at a
+ * bigger table it fits once the seats before the lojack have folded, and `seats` are those of the real table. Pots that the
+ * seat before the lojack opened are stored for a table of eight (`players`), and serve one of seven in the same way.
  *
  * Two pots fit that are not quite the same. The charts have one range for a lone limper, from whatever seat, and one for the big
  * blind behind them. And every open to 3.6 bb or more is read by the chart for big ones, so the ranges stay and only the pot and
@@ -321,25 +325,24 @@ const BIG_OPEN = 3.6;
  * 200 bb by one for 100: see the report in HANDOFF.md, "Nearly the same pot".
  */
 export function matchFlop(h, index) {
-  const extra = h.n - 6; // seats that a table of six does not have
-  if (extra < 0 || h.board.length < 3 || alive(h).length > 2 && h.street > 1) return null;
+  if (h.n < 6 || h.board.length < 3 || alive(h).length > 2 && h.street > 1) return null;
   const all = h.log.filter((e) => e.street === 0).map(token);
   const live = [...Array(h.n).keys()].filter((p) => !h.log.some((e) => e.street === 0 && e.p === p && e.t === "f"));
   if (live.length !== 2) return null;
   const limped = (l) => l.filter((t) => t !== "f").join() === "c,x" && l.at(-1) === "x";
   const lone = live[0] === 1 && limped(all);
-  if (!lone && !all.slice(0, extra).every((t) => t === "f")) return null;
-  const pre = all.slice(extra);
   const put = Math.min(...live.map((p) => h.log.filter((e) => e.street === 0 && e.p === p).at(-1)?.to ?? 100));
   const behind = Math.min(...live.map((p) => h.start[p])) - put;
   let second = null; // the very pot goes first
   for (const e of index) {
     let near = "";
+    const pre = seatedAt(all, h.n, e.players);
     if (!(lone && e.seats[0] === 1 && limped(e.line))) {
-      if (e.seats.some((s, i) => s !== (live[i] < 2 ? live[i] : live[i] - extra)) || e.line.length !== pre.length) continue;
+      if (!pre || e.seats.some((s, i) => s !== (live[i] < 2 ? live[i] : live[i] - h.n + (e.players || 6))) || e.line.length !== pre.length) continue;
       const size = (t) => parseFloat(t.slice(1));
       const ups = e.line.filter((t) => t[0] === "r").length;
-      const wide = (t, u) => ups === 1 && size(t) >= BIG_OPEN && size(u) >= BIG_OPEN && off(size(t), size(u)) < 0.36;
+      const big = e.line.find((t) => t !== "f") === "c" ? BIG_OVER_LIMP : BIG_OPEN;
+      const wide = (t, u) => ups === 1 && size(t) >= big && size(u) >= big && off(size(t), size(u)) < 0.36;
       if (!e.line.every((t, i) => t[0] === pre[i][0] && (t.length === 1 || off(size(t), size(pre[i])) < 0.13 || wide(t, pre[i])))) continue;
       const i = e.line.findIndex((t) => t[0] === "r");
       if (i >= 0 && off(size(e.line[i]), size(pre[i])) >= 0.13) near = `a raise to ${bb(size(e.line[i]))} bb`;
@@ -431,7 +434,17 @@ export async function guessedPot(h, preflop) {
   const seats = await guessed(h.log.filter((e) => e.street === 0).map(token), { stacks: h.start.map(inBB) }, preflop).catch(() => new Set());
   return seats.size > 0;
 }
-export const GUESSED = "The charts have no answer for the betting before the flop in this hand, so the ranges are a guess and this is not graded.";
+/** The note about raise sizes before the flop that the solver does not know (engine.sizeDoubt). The ranges after the flop come from the same charts, so it goes for every street. */
+export async function sizeStory(h, preflop) {
+  return (await sizeDoubt(h.log.filter((e) => e.street === 0).map(token), { stacks: h.start.map(inBB) }, preflop).catch(() => null))?.text || "";
+}
+/** Say it with a graded decision after the flop too, once. */
+export function withDoubt(x, text) {
+  if (!text || !x.street || x.state !== "graded" || x.d.doubt) return x;
+  x.d.doubt = text;
+  return Object.assign(x, { why: [x.why, text].filter(Boolean).join(" ") });
+}
+export const GUESSED = "The charts have no good answer for the betting before the flop in this hand, so the ranges are a guess and this is not graded.";
 
 /** The spot to solve, taken when it begins. `ranges` is the engine's answer to do:"ranges". */
 export function startSpot(g, ranges) {
@@ -445,6 +458,31 @@ export function startSpot(g, ranges) {
       toAct: seats.indexOf(h.toAct), raises: h.raises, ranges: seats.map((p) => ranges[p]), hero: seats.indexOf(g.hero), cards: names(h.holes[g.hero]),
     },
   };
+}
+
+/**
+ * How seldom the line up to each of the player's decisions is taken: the smallest share of a range that took any action on the way,
+ * as Tree says it with `rare`. `nodes` are the decisions the engine read out, with both ranges as weights.
+ */
+export function rarity(nodes, foe) {
+  const all = (l) => sum(l.map((x) => x[1]));
+  let least = 1;
+  let their = foe;
+  return nodes.map((n, k) => {
+    const last = nodes[k - 1];
+    if (last) least = Math.min(least, sum(last.hands.map(([, w, f]) => w * f[last.chosen])) / (all(last.hands) || 1));
+    if (their) least = Math.min(least, all(n.foe) / (their || 1));
+    their = all(n.foe);
+    return least;
+  });
+}
+/** What the opponent's range weighs when the engine begins with it: without the board's cards and the hands it leaves out (trim() in table.rs). */
+export function weighed(range, board, keep) {
+  const dead = new Set(board);
+  const w = range.filter(([, x]) => x > 0);
+  const top = Math.max(...w.map((x) => x[1]), 0);
+  const cut = Math.max(top * 0.02, Math.min([...w].sort((a, b) => b[1] - a[1])[keep]?.[1] ?? 0, top * 0.12));
+  return sum(w.filter(([c, x]) => x >= cut && !COMBOS[c].some((y) => dead.has(y))).map((x) => x[1]));
 }
 
 /** Grade every decision the player made in a spot. `solve` runs the request. */
@@ -461,6 +499,8 @@ export async function gradeSpot(g, spot, notes, solve, NodeView) {
     return;
   }
   const me = spot.req.hero;
+  const nodes = r.nodes || [];
+  const rare = rarity(nodes, weighed(spot.req.ranges[1 - me], parse(spot.req.board), spot.street === 2 ? 420 : 900));
   for (const x of mine) {
     const n = r.nodes.find((q) => q.at === x.at - spot.from);
     const own = n?.hands.find((q) => q[0] === combo(...x.d.hero.cards));
@@ -476,7 +516,7 @@ export async function gradeSpot(g, spot, notes, solve, NodeView) {
       const acts = n.acts.map((a) => ({ ...a, allin: a.to !== undefined && a.to >= Math.min(bets[0] + stacks[0], bets[1] + stacks[1]) - 0.011 || undefined }));
       const view = new NodeView({
         player: me, street: spot.street, board: x.d.board, pot: x.d.pot, bets, stacks, reach, acts,
-        hands: new Map(n.hands.map(([c, , freq, ev]) => [c, { freq, ev }])), source: "live", exploit: r.exploit,
+        hands: new Map(n.hands.map(([c, , freq, ev]) => [c, { freq, ev }])), source: "live", exploit: r.exploit, rare: rare[nodes.indexOf(n)],
       });
       const d = { ...x.d, kind: "postflop", drill: "play", key: `play|${names(x.d.board)}`, acts, freq: own[2], ev: own[3], view };
       graded(x, d, n.chosen);

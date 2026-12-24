@@ -58,3 +58,32 @@ test("the very pot goes before one like it", () => {
   assert.equal(id(at("f f f r6 f c"), [FIVE, six]), six.id);
   assert.equal(id(at("f f f r5 f c"), [six, FIVE]), FIVE.id);
 });
+
+const EIGHT = { ...entry("f r5 f f f c f f", [3, 7], 11.5, 95), players: 8 }; // UTG1 opens, the button calls
+test("the seat before the lojack has flops of its own, for tables of eight and of seven", () => {
+  for (const [l, n, seats] of [["f r5 f f f c f f", 8, [3, 7]], ["r5 f f f c f f", 7, [2, 6]]]) {
+    const m = bot.matchFlop(at(l, n), [FIVE, EIGHT]);
+    assert.equal(m?.entry, EIGHT, l);
+    assert.deepEqual(m.seats, seats, l);
+    assert.equal(m.near, undefined, l);
+  }
+  assert.match(bot.matchFlop(at("r6 f f f c f f", 7), [EIGHT]).near, /^a raise to 5 bb$/);
+  // Other seats, or somebody before them who did not fold.
+  for (const [l, n] of [["r5 f f c f f", 6], ["f f r5 f f c f f", 8], ["r5 f f f f c f f", 8], ["f r5 f f c f f", 7], ["f r5 f f c f f f", 8]]) assert.equal(id(at(l, n), [EIGHT]), undefined, `${l} with ${n}`);
+});
+
+test("a pot of six matches as before when flops of eight seats are stored too", () => {
+  for (const [l, n] of [["f f f r5 f c", 6], ["f f f f r5 f c", 7], ["f f f f f r5 f c", 8]]) {
+    assert.equal(bot.matchFlop(at(l, n), [EIGHT, FIVE])?.entry, FIVE, l);
+    assert.deepEqual(bot.matchFlop(at(l, n), [EIGHT, FIVE]), bot.matchFlop(at(l, n), [FIVE]), l);
+  }
+});
+
+test("a raise over a limper fits others that the same chart answers", () => {
+  const over = entry("f f c r5.4 f f c", [4, 5], 12.3, 94.6);
+  assert.equal(bot.matchFlop(at("f f c r5.5 f f c"), [over]).near, undefined);
+  for (const to of [5, 5.4, 6]) assert.equal(bot.matchFlop(at(`f f c r${to} f f c`), [over])?.near, undefined, String(to));
+  assert.match(bot.matchFlop(at("f f c r7 f f c"), [over]).near, /^a raise to 5.4 bb$/);
+  assert.equal(id(at("f f c r4 f f c"), [over]), undefined, "the chart for small raises answers it");
+  assert.equal(id(at("f c f r5.4 f f c"), [over]), undefined, "another limper");
+});

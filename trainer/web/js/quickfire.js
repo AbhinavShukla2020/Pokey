@@ -42,7 +42,7 @@ const env = {
   preflop: (line) => preflop(line, { players: 6, stack: 100 }),
   openFlop,
   async flops() {
-    const all = await libraryIndex();
+    const all = (await libraryIndex()).filter((x) => !x.players); // the game seats six
     if (!some || ++used > 12) {
       used = 0;
       some = [...(all.length ? all : [])].sort(() => Math.random() - 0.5).slice(0, 5);

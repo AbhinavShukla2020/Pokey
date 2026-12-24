@@ -117,6 +117,39 @@ the new strategy at eight players, in bb lost per decision:
 
 The opponents here are the new strategy itself, which favours it somewhat.
 
+## Correcting the play before the flop by exact flops: worth too little, not applied
+
+The values that the training learns for 3-bet pots come from hands in 200 groups a street. The idea: solve flops
+exactly, compare each hand's value with what the strategy's own play makes of it (`examples/gap.rs`, no sampling),
+add the difference where a 3-bet is called, and train only the play before the flop on it.
+
+**BTN against a 3-bet from BB**, opens to 2.5 bb, 3-bets to 12.5, 100 bb, 240 flops chosen in equal steps, two halves:
+
+| Correction, judged on the other half | Average gap per hand in bb, BB / BTN | From chance alone |
+|---|---|---|
+| None | 0.72 / 0.66 | 0.12 / 0.12 |
+| Average of the kind of hand | 0.28 / 0.27 | same |
+| Hand by hand | 0.11 / 0.12 | same |
+| Hand by hand, pulled towards its kind | 0.14 / 0.15 | same |
+
+- So the correction itself holds. Applied before the flop it is worth 0.27 ± 0.01 bb per 100 hands at a table of six,
+  both players together, or about 0.045 for one player. The limit set beforehand was 0.3. Against a second run without
+  the correction the gain would be about 0.32, so it is a close call. It also counts on exact play after the flop.
+- 34 of 169 hands of BB and 26 of 94 of BTN moved by over 20 points. Between two runs without it 18 and 15 did.
+- The gap is not a loss: both sides are played by the strategy. How much its play after the flop would lose to a
+  strong opponent was not measured here.
+- One round only. Whether the answers settle over several rounds was not tested.
+
+**BTN against a 3-bet from SB** was stopped after 2 of 240 flops, so there is no result. On 12 flops, with much noise,
+the average gap was 0.75 for SB and 1.06 for BTN.
+
+What to keep in mind for other tests:
+
+- 12 flops are too few to judge single hands: with no error at all they would show 0.24 to 0.63 bb. It takes 220 to 480
+  to bring that under 0.1.
+- Exact solves to 0.5% of the pot in place of 0.25% take 27% less computing and move a hand's value by 0.03 bb.
+- With nothing grouped, the training of a single line agrees with the exact solver (within 0.03 ± 0.04 bb in all).
+
 ## Does exploiting opponents help?
 
 Pre-trained strategy with and without reads, bb/100 after rake, at a 6-max table with five opponents of

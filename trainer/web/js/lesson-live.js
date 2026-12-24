@@ -2,7 +2,7 @@
 // it stays right when the strategy or the flop library changes. Nothing is typed in.
 import { h, fill, bb, pct, sum, pick, signed } from "./util.js";
 import { CLASS, COMBOS, GROUPS, RANKS, classFrom, classSize, className, combo, deckWithout, groupName, name, names, parse, pretty, prettyAll, rank, read, suit, texture } from "./cards.js";
-import { SEATS, actColor, actLabel, isAggro, order, preflopDecision, preflopMix } from "./model.js";
+import { SEATS, actColor, actLabel, isAggro, order, preflopDecision, preflopMix, seatsOf } from "./model.js";
 import { preflop, equity } from "./engine.js";
 import { libraryIndex, openFlop, Tree } from "./tree.js";
 import { mixBars, mixFill, preflopCells, rangeGrid } from "./grid.js";
@@ -281,7 +281,7 @@ export function solved({ match, best, views, instead, compare, intro, only, quie
     const id = match.find((m) => all.some((x) => x.match === m));
     if (id) {
       const list = all.filter((x) => x.match === id).map((x) => [taste(parse(x.board)), x]).sort((a, b) => b[0] - a[0]).map((x) => x[1]).slice(0, 8);
-      return stage({ list, views, names: list[0].who.split(" vs "), seats: list[0].seats, title: `${list[0].who}, ${list[0].pot_type}`, only });
+      return stage({ list, views, names: list[0].who.split(" vs "), seats: list[0].seats.map((s) => seatsOf(list[0])[s]), title: `${list[0].who}, ${list[0].pot_type}`, only });
     }
     if (instead) {
       const r = await flopRanges(instead.line);
@@ -312,7 +312,7 @@ function stage({ list, tree, views, who, seats, title, only }) {
   let open = list?.[0];
   let view = views[0][1];
   const out = h("div.stackv");
-  const say = seats ? seats.map((s) => SEATS[6][s]) : who;
+  const say = seats || who;
   const show = job(out, async (go) => {
     const t = tree || (await openFlop(open.id));
     const progress = h("p.soft.num", { role: "status" }, "Starting the solver");

@@ -256,7 +256,7 @@ function post(hand, st) {
   // Any flop can be solved in Study; the pot, stacks and both ranges come along.
   const setUp = async () => {
     const pf = await preflop(line, { stacks: hand.stacks });
-    if (!pf.known || (await guessed(line, { stacks: hand.stacks })).size) return toast("The charts have no answer for the betting before the flop in this hand, so there are no ranges to solve it with.");
+    if (!pf.known || (await guessed(line, { stacks: hand.stacks })).size) return toast("The charts have no good answer for the betting before the flop in this hand, so there are no ranges to solve it with.");
     const even = hand.stacks.every((x) => x === hand.stacks[0]);
     const { pot, stacks } = hu.start(1);
     const seats = [hu.oop, hu.ip];
@@ -266,7 +266,7 @@ function post(hand, st) {
     h("p.soft", "The solver in Study can work out your exact flop. That takes a minute or more, and both ranges are taken from the preflop charts."),
     h("div", h("button.btn", { type: "button", onclick: (e) => { const b = e.currentTarget; b.disabled = true; setUp().catch(() => ((b.disabled = false), toast("The ranges for this hand could not be read."))); } }, "Set it up in Study"))];
   libraryIndex().then((all) => {
-    const same = all.filter((x) => shape(x.line) === shape(line, hand.n)).map((x) => [flopDistance(flop, parse(x.board)), x]).sort((a, b) => a[0] - b[0]);
+    const same = all.filter((x) => shape(x.line, x.players) === shape(line, hand.n)).map((x) => [flopDistance(flop, parse(x.board)), x]).sort((a, b) => a[0] - b[0]);
     const best = same[0];
     const deep = Math.min(...(hu.start(1)?.stacks || [0]));
     if (!best) return fill(flopPart, h("p", "The library has no solved flop for this preflop line yet."), live());
@@ -286,7 +286,7 @@ function post(hand, st) {
     h("p.soft", "Both ranges are taken from the solver's preflop play. What the flop betting told about them is not included, so weak hands are somewhat overcounted."),
     h("div", h("button.btn.main", { type: "button", onclick: () => solve().catch((e) => {
       const m = String(e.message || e);
-      fill(later, h("p", /stopped/.test(m) ? "The solver was needed elsewhere. Try again." : /MB/.test(m) ? "These ranges are too wide to solve on this device." : /guessed/.test(m) ? "The charts have no answer for the betting before the flop in this hand, so there are no ranges to solve it with." : /empty/.test(m) ? "One of the ranges is empty: the solver never gets here with this preflop line." : "This line could not be solved."), h("div", h("button.btn", { type: "button", onclick: () => solve().catch(() => {}) }, "Try again")));
+      fill(later, h("p", /stopped/.test(m) ? "The solver was needed elsewhere. Try again." : /MB/.test(m) ? "These ranges are too wide to solve on this device." : /guessed/.test(m) ? "The charts have no good answer for the betting before the flop in this hand, so there are no ranges to solve it with." : /empty/.test(m) ? "One of the ranges is empty: the solver never gets here with this preflop line." : "This line could not be solved."), h("div", h("button.btn", { type: "button", onclick: () => solve().catch(() => {}) }, "Try again")));
       console.warn(m);
     }) }, "Solve it")));
 
