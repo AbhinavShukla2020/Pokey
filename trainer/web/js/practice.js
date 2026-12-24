@@ -1523,7 +1523,7 @@ function upNext(b, leave) {
 /** Today's session at the top of the list: what is in it and why, or how it went. */
 function dailyPanel(t, begin, home) {
   const left = t.todo.length;
-  const mark = h("span.pr-day-ring", ring(t.done / Math.max(1, t.size), left ? String(t.done) : icon("check"), { cls: "goal", label: `${t.done} of ${t.size} spots done today` }));
+  const mark = h("span.pr-day-ring", ring(t.done / Math.max(1, t.size), left ? `${t.done}/${t.size}` : icon("check"), { cls: "goal", label: `${t.done} of ${t.size} spots done today` }));
   if (!left) {
     const on = btn(".main", "Endless practice", () => (home(), go("practice", { mode: "endless" })));
     setTimeout(() => upNext(on, () => {}));

@@ -57,6 +57,8 @@ const shots = process.argv[2];
   await test("progress: a weakness that went shows before, now and how sure", async () => {
     for (const size of [[1280, 800], [390, 844]]) {
       const p = await open("progress", { size, ...worked(true) });
+      await p.locator(".gt-better").waitFor({ state: "attached" });
+      if (size[0] < 700) await p.locator(".morerow", { hasText: "Is the work paying off?" }).click();
       await p.waitForSelector(".gt-better");
       const text = await p.locator(".gt").innerText();
       assert.match(text, /36 of 60/);
@@ -138,7 +140,7 @@ const shots = process.argv[2];
   for (const size of [[1280, 800], [390, 844]]) await test(`progress: three or more players are a subject of their own, ${size[0]}`, async () => {
     const p = await open("progress", { size, sessions: crowd(99) });
     assert.match(await p.locator(".pg-crowd").innerText(), /Calling too much/);
-    await p.getByRole("button", { name: "See it by street" }).click();
+    await p.locator(".pg-crowd").click();
     await p.waitForSelector(".cw-find");
     assert.match(await p.locator(".cw-grid").innerText(), /Three players[\s\S]*33 spots/);
     assert.match(await p.locator(".cw-find").innerText(), /heads-up/i);
@@ -185,6 +187,29 @@ const shots = process.argv[2];
     await p.waitForSelector(".pg-leak h2"); // the focus card says "Looking at your results" until the plan is in
     assert.match(await p.locator(".screen").innerText(), /too few to show a habit/i);
     assert.equal(await p.locator(".chart .line").count(), 0);
+    await p.end();
+  });
+  // The first screen of a phone says how it goes, what goes wrong with a hand of one's own, and what to do, above the bar at the bottom.
+  const rivers = { rivers: { start: Date.now() - 36e5, drill: "mixed", mode: "endless", at: 1, hands: Array.from({ length: 330 }, (_, i) => {
+    const s = i % 3 ? 2 : 3; // folding turns now and then, rivers half the time
+    const bad = s === 3 ? i % 2 : i % 6 === 1;
+    return { t: Date.now() - 36e5 + i * 1000, k: "btn-bb-Kd8c5h|0.1.2s.0", off: 5e-4, d: s === 3 ? "river-call" : "turn-defence", s, c: [44, 16], b: [46, 24, 13, 0, ...(s === 3 ? [5] : [])], p: "BB", a: bad ? 0 : 1, acts: ["f", "c", "r30"], f: [2, 95, 3], e: [0, 3, 1], g: bad ? "blunder" : "best", l: bad ? 3 : 0, pot: 18, n: "BB vs BTN, raised pot" };
+  }) } };
+  for (const [size, dark] of [[[390, 844], false], [[390, 844], true], [[1280, 800], false]]) await test(`progress: the first screen answers three questions, ${size[0]}${dark ? " dark" : ""}`, async () => {
+    const p = await open("progress", { size, dark, sessions: rivers, settings: { theme: dark ? "dark" : "light" } });
+    await p.waitForSelector(".pg-leak .btn.main");
+    const text = await p.locator(".pg-leak").innerText();
+    assert.match(text, /Your biggest weakness\s+Folding too much to bets/);
+    assert.match(text, /You let go of hands (on the river )?that are good enough to call/);
+    assert.match(text, /You folded\. The solver calls\./);
+    assert.match(text, /Do this instead: /);
+    assert.equal(await p.locator(".pg-leak .btn:visible").count(), 1, "one button");
+    const y = await p.evaluate(() => { const b = document.querySelector(".pg-leak .btn.main").getBoundingClientRect(); const x = b.left + b.width / 2; return { bottom: b.bottom, clear: document.elementFromPoint(x, b.bottom - 3)?.closest(".btn.main") !== null, scroll: scrollY }; });
+    assert.ok(y.clear && y.scroll === 0 && y.bottom < size[1], JSON.stringify(y));
+    await p.shot(`first-${size[0]}${dark ? "-dark" : ""}`);
+    await p.locator(".pg-ways summary").click();
+    await p.locator(".pg-ways button", { hasText: "Play that hand again" }).waitFor();
+    await p.fits("the first screen");
     await p.end();
   });
   await test("progress: the week is changed in place", async () => {

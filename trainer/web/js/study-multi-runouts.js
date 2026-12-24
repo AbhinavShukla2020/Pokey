@@ -9,6 +9,7 @@ import { actLabel, mixLine, plain, seg, share } from "./study-kit.js";
 import { CARD_KINDS, cardKind, likeSuits } from "./study-runouts.js";
 import { CROWD_OFF, crowdCards, inPieces } from "./study-multi-equity.js";
 import { keptStreets, solveStreet } from "./multiway-solve.js";
+import { howExact, roughest } from "./how-exact.js";
 
 const mean = (l, f) => sum(l.map(f)) / (l.length || 1);
 const LONGEST = { 3: 120000, 4: 30000 }; // ms for one card, by the cards on the board
@@ -21,7 +22,7 @@ export function playedBy(pot, k, q) {
     const to = i < 0 ? null : v.next(i);
     v = to?.node ? pot.node(k, to.node) : null;
   }
-  return v && { acts: v.acts, mix: v.mix, pot: v.pot, bet: sum(v.mix.filter((_, i) => v.acts[i].t === "b")), gain: v.gain, settled: v.settled };
+  return v && { acts: v.acts, mix: v.mix, pot: v.pot, bet: sum(v.mix.filter((_, i) => v.acts[i].t === "b")), gain: v.gain, settled: v.settled, how: howExact(v) };
 }
 
 /** The way from a decision to the next card if nobody bets any more: {path, end, says: [[place, action]]}, or null when that is not known. */
@@ -172,7 +173,7 @@ export function crowdRunouts({ pot, v, q, job, say: line, look: first, onLook, t
     const worst = Math.max(...got.map((x) => x.gain));
     const rough = got.filter((x) => !x.settled).length;
     fill(say, !n ? `No ${street} is solved for ${me} after ${line}. Tap a card to solve it and go there, or solve several here.`
-      : `How often ${me} bets when it is checked to them on the ${street}, after ${line}. ${n === 1 ? "On the one card solved" : `On the roughest of these ${n} cards`} one player could still gain about ${pct(worst, 1)} of the pot.${rough ? ` ${rough === 1 ? "One is" : `${rough} are`} not settled yet: take ${rough === 1 ? "it" : "them"} as a first impression.` : ""}${v.settled ? "" : ` The ranges come from this ${STREETS[board.length - 2].toLowerCase()}, which is not settled itself, so the ${street}s can be no better than that.`}`);
+      : `How often ${me} bets when it is checked to them on the ${street}, after ${line}. ${roughest(got.map((x) => x.how)).tag}${n === 1 ? "" : ` on the roughest of these ${n} cards`}: one player could still gain about ${pct(worst, 1)} of the pot.${rough ? ` ${rough === 1 ? "One is" : `${rough} are`} not settled yet: take ${rough === 1 ? "it" : "them"} as a first impression.` : ""}${v.settled ? "" : ` The ranges come from this ${STREETS[board.length - 2].toLowerCase()}, which is not settled itself, so the ${street}s can be no better than that.`}`);
     const rows = CARD_KINDS.map((t, k) => [t, got.filter((x) => cardKind(x.c, board) === k)]).filter(([, l]) => l.length);
     const same = got.every((x) => x.acts.length === got[0].acts.length);
     fill(foot, n > 1 && [h("div.run-kinds", h("h3", "By kind of card"), rows.map(([t, l]) => h("div.run-kind.short", h("span", t, h("small.soft.num", ` ${l.length} of ${job.deck.filter((c) => cardKind(c, board) === CARD_KINDS.indexOf(t)).length}`)),

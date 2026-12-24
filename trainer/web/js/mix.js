@@ -8,7 +8,7 @@ import { DRILLS, atOnce, choose, onHandFor, owed, profile, similar, stock, tuned
 import { flopOf, onHand } from "./flop-pool.js";
 import { analyse } from "./leaks.js";
 
-export const CHOICES = [["both", "Both"], ["pre", "Preflop"], ["post", "Postflop"]];
+export const CHOICES = [["both", "All streets"], ["pre", "Preflop"], ["post", "Postflop"]];
 /** What the player wants Endless to deal: "both", "pre" or "post". */
 export function choice() {
   const c = store.get("meta", "settings")?.endless;

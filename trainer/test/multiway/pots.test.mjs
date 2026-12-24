@@ -31,6 +31,23 @@ test("every decision in a stored pot can be led up to by the hand itself", async
   }
 });
 
+test("how exact a stored pot is, in the words of its list", async () => {
+  // The list says it once for all of them: flops are a rough guide, turns a good one, rivers nearly exact.
+  const H = await load("how-exact.js");
+  for (const e of ix) {
+    const pot = await L.openPot(e.id);
+    for (const s of pot.streets) {
+      const v = pot.node(s.k, []);
+      assert.equal(H.howExact(v).id, ["", "rough", "good", "near"][v.street], `${e.id} ${s.board} ${v.gain}`);
+      assert.doesNotMatch(H.howExact(v).say, /%|bb/);
+    }
+  }
+  const here = { street: 3, solvedHere: true, settled: false, gain: 0.001 };
+  assert.equal(H.howExact(here).tag, "First impression");
+  assert.equal(H.howExact({ ...here, street: 2, settled: true, held: 0.08 }).id, "rough", "the first figure counts, as in exactness()");
+  assert.equal(H.roughest([H.howExact({ ...here, settled: true }), H.howExact(here)]).id, "first");
+});
+
 test("every stored pot adds up", async () => {
   for (const e of ix) {
     const pot = await L.openPot(e.id);

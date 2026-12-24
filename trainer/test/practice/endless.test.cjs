@@ -56,7 +56,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
 
   const p = await open();
   await p.set("coach", "ask");
-  ok((await pressed(p, ".pr-endless")) === "Both", "Endless begins with both");
+  ok((await pressed(p, ".pr-endless")) === "All streets", "Endless begins with every street");
   await p.click(".pr-endless >> text=Postflop");
   ok((await p.$(".pr-endless")) && /flops, turns and rivers/.test(await p.textContent(".pr-big")), "choosing does not start a run, and the card says what comes");
   await pictures(p, "card", async (w) => {
@@ -68,7 +68,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     });
     ok(m.inside && m.tall && (await wide(p)), `${w} px: the choice sits on the card under its text ${JSON.stringify(m)}`);
   });
-  await p.click(".pr-endless >> text=Both");
+  await p.click(".pr-endless >> text=All streets");
   ok(/Every kind of spot/.test(await p.textContent(".pr-big")), "back to both says so too");
   await pictures(p, "card-both");
   await p.click(".pr-endless >> text=Postflop");

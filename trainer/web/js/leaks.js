@@ -126,15 +126,22 @@ function sayPattern(p) {
   if (p.area) return `${p.where} you went wrong ${p.o} times. At your usual rate of mistakes it would be about ${Math.round(p.e)}.${cost ? ` They cost${cost.replace(",", "")}.` : ""}`;
   return `You ${p.did} ${p.o} of ${p.n} ${p.what}${cost}.`;
 }
-/** A pattern as the rest of the app reads it. */
+/** The one count worth showing beside the words of finding-words.js. */
+function figureOf(p) {
+  if (p.seen && VERBS[p.did]) return `You ${p.did} ${p.seen.of === p.seen.you ? "every one of" : `${p.seen.you} of`} ${plural(p.seen.of, "such hand")}. The solver ${VERBS[p.did][0]} about ${Math.round(p.seen.solver)}.`;
+  if (p.area) return `${plural(p.o, "mistake")} there. At your usual rate it would be about ${Math.round(p.e)}.`;
+  return `You ${p.did} ${p.o} of ${p.n} ${p.what}.`;
+}
+/** A pattern as the rest of the app reads it. `focus.key` is a spot of `focus.pos`: the two are put together in one drill, and no hand has the big blind opening the pot. */
 function leakOf(p) {
   // The drill in which it went wrong most, among those that train it.
+  const pos = common(p.falls.map((h) => h.p));
   const by = [...groupBy(p.falls.filter((h) => !p.drills || p.drills.includes(h.d)), (h) => h.d)].sort((a, b) => b[1].length - a[1].length)[0]?.[0];
   return {
-    id: p.id, title: p.title, detail: sayPattern(p) + (p.sure === "early" ? EARLY_SAY : ""), fix: p.fix, sure: p.sure, topic: p.topic || null,
+    id: p.id, title: p.title, detail: sayPattern(p) + (p.sure === "early" ? EARLY_SAY : ""), fix: p.fix, figure: figureOf(p), sure: p.sure, topic: p.topic || null,
     drill: p.drill || by || p.drills?.[0] || common(p.falls.map((h) => h.d)) || null, drills: p.drills || (p.drill ? [p.drill] : [...new Set(p.falls.map((h) => h.d))].slice(0, 4)),
     weight: Math.round(p.weight * 100) / 100, n: p.n, wrong: p.o, usual: p.e,
-    focus: { street: p.street === "any" || p.street === undefined ? common(p.falls.map((h) => h.s)) : p.street, pos: common(p.falls.map((h) => h.p)), act: p.act || null, hands: p.hands || null, key: common(p.falls.map((h) => h.k)), place: p.place || null, pot: p.pot || null, ...(p.spot && { spot: p.spot }) },
+    focus: { street: p.street === "any" || p.street === undefined ? common(p.falls.map((h) => h.s)) : p.street, pos, act: p.act || null, hands: p.hands || null, key: common(p.falls.filter((h) => !pos || h.p === pos).map((h) => h.k)), place: p.place || null, pot: p.pot || null, ...(p.spot && { spot: p.spot }) },
   };
 }
 
@@ -247,7 +254,7 @@ function worst(all) {
  *   recent {n, score, before}: the last 50 answers against everything earlier, or null
  *   byDrill, byPosition, byStreet: [{id, name, n, score, evLost, evHands, last}], weakest first
  *   tendencies: [{id, label, n, rows: [{kind, you, solver}], over}]
- *   leaks: [{id, title, detail, fix, sure, topic, drill, drills, weight, n, wrong, usual, focus}], clear ones only, most costly first
+ *   leaks: [{id, title, detail, figure, fix, sure, topic, drill, drills, weight, n, wrong, usual, focus}], clear ones only, most costly first
  *   signs: the same for what may turn out to be one: used to deal more such spots, never stated as a fact
  *   fixed: [{id, title, topic, detail}] what used to be one and seems gone. Not shown: simulated players who changed nothing get it nearly as often as those who improved
  *   moods: [{id: "quick" | "late" | "sure", title, detail, fix}] when the player does clearly worse on spots just as hard, or feels sure and is wrong

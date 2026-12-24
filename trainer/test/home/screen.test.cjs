@@ -100,7 +100,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   const focus = (await kept(p, "plan")).plan.title;
   await p.evaluate(() => (location.hash = "#progress"));
   await p.waitForSelector(".pg-leak .btn.main");
-  ok((await p.locator(".pg-leak h2").innerText()) === focus, "Progress: the plan's focus");
+  ok((await p.locator(".pg-focus b").innerText()) === focus, "Progress: the plan's focus");
   ok(/today's session/i.test(await p.locator(".pg-leak .btn.main").innerText()), "Progress: today's session is the main button");
   await p.evaluate(() => (location.hash = "#practice"));
   await p.waitForSelector(".pr-day");
