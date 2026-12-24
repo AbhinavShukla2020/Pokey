@@ -196,7 +196,7 @@ test("a copy made ready names files that are there, and other names for other co
       await prepare(dir);
       const page = fs.readFileSync(path.join(dir, "index.html"), "utf8");
       const k = JSON.parse(page.match(/<meta name="pokey-data" content='([^']+)'>/)[1]);
-      for (const f of [k.engine, ...k.charts]) assert.ok(fs.existsSync(path.join(dir, f)), f);
+      for (const f of [k.engine, ...k.charts, "data/engine.wasm", "data/preflop.bin"]) assert.ok(fs.existsSync(path.join(dir, f)), f); // the plain ones for pages and scripts of older versions
       assert.equal(page.match(/pokey-data" content/g).length, 1);
       assert.ok(page.indexOf('name="pokey-data"') < page.indexOf("window.pokeyData = kit"), "the names stand before the script that reads them");
       assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "files.json"), "utf8")).set, k.set);

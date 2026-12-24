@@ -67,7 +67,8 @@ The night's training writes `bot/data/cache/night4.bp`; `night.bp` beside it is 
    256 files and 64 MB: send the app and `index.json` in the last call and the flops in one or two before it, so that the list never
    names a flop that is not there yet. `data/charts-*.bin` and `data/engine-*.wasm` have new names whenever their content is new: send them
    before the call with `index.html`, and take away those of the release before the last one (`remove`), not of the last one, which a
-   page that is still open may ask for. `data/engine.wasm` is not in the copy any more and can go after the first such release.
+   page that is still open may ask for. `data/engine.wasm` stays in the copy, as `preflop.bin` does: a browser that still has the page or the
+   scripts of an older version asks for it under that name.
 
 To go back: `NEXT=trainer/engine/target/blueprint-before-swap.bin trainer/jobs.sh swap`, then move
 `trainer/engine/target/old-flops/*.bin` back to `web/data/flops` and run `trainer/jobs.sh index`.
