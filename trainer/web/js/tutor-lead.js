@@ -20,6 +20,7 @@ function aim(d, chosen, simple) {
   const g = d.acts?.[chosen] && !d.proxy ? grade(d, chosen, { simple }) : null;
   const sure = d.acts?.[chosen] && (!g || !counts(g)) && settled(d); // with several players one thing can be plain although the best play is not
   if (sure) return kindOf(d.acts[chosen]) === sure.wrong ? `The app gives no grade, because the solution cannot rank the other choices. But the facts are plain that ${ING[sure.wrong]} is wrong here: say that first, then what shows it.` : `The app gives no grade, because the solution cannot rank every choice. Say first what is plain, that ${ING[sure.wrong]} would be wrong, then what stays open.`;
+  if (g?.near) return `The app gives no grade: the player's choice comes out ${g.near.toFixed(2)} bb behind, less than this solution can be off. Say that it is too close to call right or wrong, and which way it leans. Do not call it a mistake.`;
   if (!g || !counts(g)) return "The solver's answer is in doubt here, so do not call the player's choice right or wrong. Say which way the facts lean, if they do.";
   const top = mainOf(d);
   const same = kindOf(d.acts[top]) === kindOf(d.acts[chosen]);

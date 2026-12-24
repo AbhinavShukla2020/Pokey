@@ -21,11 +21,48 @@ test("a choice the text calls about the same is never graded an inaccuracy", () 
     const d = spot([5, Math.round(500 - gap) / 100, 1], undefined, pot, exploit);
     const same = because(d, 1).code === "same";
     const g = M.grade(d, 1);
-    assert.equal(same, g.score === 100, `pot ${pot}, ${gap / 100} bb behind, exploit ${exploit}: ${g.grade}, but the text says ${because(d, 1).lead}`);
+    assert.equal(same, g.score === 100 && M.counts(g), `pot ${pot}, ${gap / 100} bb behind, exploit ${exploit}: ${g.grade}, but the text says ${because(d, 1).lead}`);
     assert.equal(/^This is close/.test(D.explain(d, 1)[0]), same, D.explain(d, 1)[0]);
     n += same;
   }
   assert.ok(n > 20);
+});
+test("after the flop a loss the solution can be off by is neither right nor wrong, in the grade, the text, the record and the card", async () => {
+  const { pack, gradeOf, costWords, answered } = await A.load("tutor-spotcard.js");
+  const seen = { good: 0, unsure: 0, wrong: 0 };
+  for (const [street, exploit] of [[1, 0.0045], [1, 0.02], [2, 0.002], [2, 0.01], [3, 0.0005], [3, 0.0025]]) for (let gap = 1; gap < 160; gap++) {
+    const d = { ...spot([5, Math.round(500 - gap) / 100, 1], undefined, 10, exploit), street, view: { exploit, source: "live" }, history: [], key: "k", drill: "x", title: "t" };
+    d.board = C.parse(["", "Kd8c5h", "Kd8c5h2s", "Kd8c5h2s3c"][street]);
+    const g = M.grade(d, 1);
+    const loss = gap / 100 / 10;
+    const off = [0, 3.5, 7, 7][street] * exploit;
+    if (Math.abs(loss - Math.max(0.005, exploit)) < 1e-9 || Math.abs(loss - Math.max(0.005, off)) < 1e-9) continue; // on the very line rounding decides
+    const want = loss < Math.max(0.005, exploit) ? "good" : loss < off ? "unsure" : "wrong";
+    const say = `street ${street}, exploit ${exploit}, ${gap / 100} bb behind: ${g.grade}, ${because(d, 1).lead}`;
+    assert.equal(g.grade === "unsure" ? "unsure" : g.score === 100 ? "good" : "wrong", want, say);
+    assert.equal(because(d, 1).code === "same", want === "good", say);
+    assert.equal(/take it as a lean/.test(because(d, 1).lead), want === "unsure", say);
+    assert.equal(/^Too close to be sure/.test(D.explain(d, 1)[0]), want === "unsure", D.explain(d, 1)[0]);
+    assert.equal(M.counts(g), want !== "unsure");
+    const card = JSON.parse(JSON.stringify(pack(d)));
+    assert.equal(gradeOf(card, 1).grade, g.grade, "the card says the same: " + say);
+    if (want === "unsure") assert.match(costWords(card, 1), new RegExp(`${(gap / 100).toFixed(2).replace(".", "\\.")} bb behind, less than this solution can be off, so this does not count$`));
+    for (const a of [M.attempt(d, 1), answered(card, 1)]) assert.deepEqual([a.g, a.off, a.l === null], [g.grade, exploit, want === "unsure"]);
+    assert.equal(M.grade(d, 0).score, 100, "the solver's own play stays right");
+    seen[want]++;
+  }
+  assert.ok(Object.values(seen).every((n) => n > 15), JSON.stringify(seen));
+});
+test("old answers after the flop that cost less than their solution could be off count for nothing", async () => {
+  const { noLonger } = await A.load("guessed-answers.js");
+  const old = (o) => ({ s: 2, g: "inaccuracy", l: 0.3, pot: 10, k: "x", d: "turn-probe", ...o });
+  assert.equal(noLonger(old()), true); // 3% of the pot, by a solve to 0.5%
+  assert.equal(noLonger(old({ l: 0.4 })), false);
+  assert.equal(noLonger(old({ s: 3 })), false); // rivers were solved to 0.15%
+  assert.equal(noLonger(old({ s: 3, l: 0.1 })), true);
+  assert.equal(noLonger(old({ l: 0.4, ac: 0.01 })), true); // a device that stopped at 1%
+  assert.equal(noLonger(old({ s: 1, l: 0.1 })), true); // flops were solved to 0.5%, and are off by less for it
+  for (const o of [{ s: 1 }, { off: 0.002 }, { g: "good" }, { g: "best", l: 0 }, { l: null }, { k: "mw|x" }, { np: 3 }]) assert.equal(noLonger(old(o)), false, JSON.stringify(o));
 });
 test("another size that is graded good is not called the wrong size", () => {
   for (let gap = 1; gap < 30; gap++) {
@@ -34,11 +71,11 @@ test("another size that is graded good is not called the wrong size", () => {
     assert.equal(because(d, 2).code === "size", M.grade(d, 2).score < 100, `${gap / 100} bb behind: ${M.grade(d, 2).grade}, ${because(d, 2).lead}`);
   }
 });
-test("turns and rivers are solved to half a percent and to 0.05% of the pot", { timeout: 120000 }, async () => {
+test("turns and rivers are solved to 0.2% and to 0.05% of the pot", { timeout: 120000 }, async () => {
   const range = (...hands) => { const r = new Float32Array(1326); C.COMBOS.forEach((_, c) => hands.includes(C.className(C.CLASS[c])) && (r[c] = 1)); return r; };
   const ranges = [range("AQs", "KQs", "QJs", "JJ", "TT", "99", "87s", "A5s", "KJs"), range("AKo", "AQo", "KQo", "QQ", "AA", "JTs", "98s", "A4s", "T9s")];
   const turn = await new Tree({ ranges, board: C.parse("Qs6s5d2h"), pot: 23, stacks: [89, 89] }).node([]);
-  assert.ok(turn.exploit <= 0.005, `turn ${turn.exploit}`);
+  assert.ok(turn.exploit <= 0.002, `turn ${turn.exploit}`);
   const river = await new Tree({ ranges, board: C.parse("Qs6s5d2hJd"), pot: 23, stacks: [89, 89] }).node([]);
   assert.ok(river.exploit <= 0.0005, `river ${river.exploit}`);
 });

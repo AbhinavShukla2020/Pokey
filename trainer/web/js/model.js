@@ -105,8 +105,29 @@ export const toneOf = (g) => {
 export const markOf = (g) => ({ ok: "check", bad: "cross" })[toneOf(g)] || "near";
 export const worse = (a, b) => ORDER.indexOf(a) - ORDER.indexOf(b);
 
-/** How finely a decision can be graded, as a share of the pot: half a percent, or the solution's own accuracy if that is worse. */
-export const margin = (d) => Math.max(0.005, d.limits ? Math.max(...d.limits) / d.pot : d.exploit ?? d.view?.exploit ?? 0);
+/**
+ * After the flop with two players, by street: one action of one hand can be off by this many times the distance of the whole solution
+ * from perfect play, which is an average over all hands. Each was fitted on half of the flops and tested once on the other half,
+ * against solves far more exact. Of all answers, right ones marked wrong went there from 7.6% to 0.5% on flops (0 to 1.0; 316 questions,
+ * 19 flops), and from 7.4% to 0.4% on turns (0 to 0.8; solved to 0.2% instead of 0.5% as well) and from 2.2% to 1.7% on rivers (0.6 to 2.8),
+ * these two on 32 flops with 489 and 283 questions. About one answer in eight on a flop and one in eleven on a turn is uncertain now, hardly any on a river.
+ * A device that stops sooner has a wider margin: on a turn solved to 0.5% one mistake in nine is called uncertain, at 1% one in three.
+ */
+const SPREAD = [1, 3.5, 7, 7];
+const reached = (d) => d.exploit ?? d.view?.exploit ?? 0;
+/** How finely a decision can be graded, as a share of the pot: half a percent, or as far as its solution can be off if that is more. */
+export const margin = (d) => Math.max(0.005, d.limits ? Math.max(...d.limits) / d.pot : reached(d) * (SPREAD[d.street] || 1));
+/** Below this a loss is called none. From here to margin() it cannot be told whether the answer loses anything: grade() calls it uncertain. */
+export const slight = (d) => (d.limits ? margin(d) : Math.max(0.005, reached(d)));
+/**
+ * A stored answer after the flop from before the margin above, which cost less than its solution can have been off. How far
+ * that one came was kept only (`ac`) where it was over 0.5%; the others reached the goals of that time. Newer answers have `off`.
+ */
+const WAS = [0, 0.005, 0.005, 0.0015];
+export const tooFine = (a) => a?.s > 0 && a.off === undefined && GRADES[a.g]?.score < 100 && a.l > 0 && a.pot > 0 && !(a.np > 2) && !/^mw/.test(a.k)
+  && a.l / a.pot < SPREAD[a.s] * Math.max(WAS[a.s], (a.d !== "play" && a.ac) || 0);
+/** What is said instead of a cost where there is no grade. `say` writes an amount of big blinds. */
+export const unsureSay = (g, say = (x) => `${x.toFixed(2)} bb`) => (g.near ? `It comes out ${say(g.near)} behind, less than this solution can be off, so this` : "The solver's own answer is in doubt here, so this");
 /** fold, check, call or raise (a bet counts as one): what is left of an action without its size. */
 export const kindOf = (a) => (a.t === "f" ? "fold" : a.t === "x" ? "check" : a.t === "c" ? "call" : "raise");
 /** Actions by kind, for answering without sizes: [{kind, all: [indices], i: the size the solver likes best}] */
@@ -250,10 +271,10 @@ export function doubtful(d, i) {
 /**
  * Grade the action at index i. With EVs the loss in bb decides; without them, how often the
  * solver takes the action. An action the solver mixes in is never called wrong, and neither is a loss
- * smaller than the solution can tell. `close: true` when another choice is worth as much.
+ * smaller than the solution can tell (see margin). `close: true` when another choice is worth as much.
  * With `simple` only the kind of action counts, not the size. Where the solver read a raise as another size
  * (`d.lean`, see sizeDoubt in engine.js), straying to the side the real size asks for is no mistake. Where the answer itself
- * is in doubt there is no grade but "unsure".
+ * is in doubt there is no grade but "unsure", and neither is there for a loss smaller than the solution can be off (`near`).
  */
 export function grade(d, i, opt = {}) {
   if (doubtful(d, i)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score };
@@ -283,9 +304,12 @@ function graded(d, i, { simple } = {}) {
     const share = loss / base;
     const tell = (k) => (limits ? (limits[k] + 1e-6) / base : margin(d));
     const m = tell(i);
+    // Behind, but by less than the solution can be off: neither right nor wrong. `near` is what it comes out behind.
+    if (f < Math.min(0.15, top - 1e-6) && share < m && share >= slight(d)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, near: loss };
     let g = f >= top - 1e-6 ? "best" : f >= 0.15 || share < m ? "good" : share < Math.max(0.025, 2 * m) ? "inaccuracy" : share < Math.max(0.08, 3 * m) ? "mistake" : "blunder";
     if (g === "best" && share > Math.max(0.01, m)) g = "good";
-    const close = GRADES[g].score === 100 && share < m && ev.filter((x, k) => (best - x) / base < tell(k)).length > 1;
+    const same = (k) => (limits ? tell(k) : slight(d));
+    const close = GRADES[g].score === 100 && share < same(i) && ev.filter((x, k) => (best - x) / base < same(k)).length > 1;
     return { grade: g, loss, share, score: GRADES[g].score, ...(close && { close }) };
   }
   let g = f >= top - 1e-6 ? "best" : f >= 0.15 ? "good" : f >= 0.04 ? "inaccuracy" : "mistake"; // how often says nothing about cost, so never a blunder
@@ -308,7 +332,7 @@ export function attempt(d, i, extra = {}) {
     t: Date.now(), k: d.key, d: d.drill, s: d.street, c: d.hero.cards, b: d.board, p: d.seats[d.hero.seat].name,
     a: i, acts: d.acts.map((a) => a.t + (a.to ?? "") + (a.allin ? "!" : "")), f: d.freq.map((x) => Math.round(x * 100)), e: d.ev && d.ev.map((x) => Math.round(x * 100) / 100),
     g: g.grade, l: g.loss === null ? null : Math.round(g.loss * 1000) / 1000, pot: d.pot, n: d.title,
-    ...(d.street && margin(d) > 0.005 && { ac: Math.round(margin(d) * 1e4) / 1e4 }), ...(g.close && { cl: 1 }), ...(d.hard !== undefined && { hd: d.hard }), ...(d.worth && { fi: fineOf(d) }), ...(d.street && d.toCall > 0 && { tc: Math.round(d.toCall * 100) / 100 }), ...extra,
+    ...(d.street && margin(d) > 0.005 && { ac: Math.round(margin(d) * 1e4) / 1e4 }), ...(d.street > 0 && !d.limits && { off: Math.round(reached(d) * 1e4) / 1e4 }), ...(g.close && { cl: 1 }), ...(d.hard !== undefined && { hd: d.hard }), ...(d.worth && { fi: fineOf(d) }), ...(d.street && d.toCall > 0 && { tc: Math.round(d.toCall * 100) / 100 }), ...extra,
   };
 }
 export const readAct = (s) => ({ t: s[0], to: s.length > 1 ? parseFloat(s.slice(1)) : undefined, allin: s.endsWith("!") });

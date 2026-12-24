@@ -2,7 +2,7 @@
 import { h, fill, bb, day, feel, felt, pct, signed, sum, toast, uid } from "./util.js";
 import { without } from "./join.js";
 import { CLASS, classOf, className } from "./cards.js";
-import { RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, byKind, counts, doubtful, grade, isAggro, mainOf, margin, markOf as gradeMark, preflopMix, price, toneOf as tone, seatsOf } from "./model.js";
+import { RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, byKind, counts, doubtful, grade, isAggro, mainOf, margin, markOf as gradeMark, preflopMix, price, toneOf as tone, seatsOf, unsureSay, slight } from "./model.js";
 import { card, pokerTable as tableOf, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
 import { mixFill, preflopCells, rangeGrid, markOf } from "./grid.js";
@@ -526,11 +526,11 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
   const base = Math.max(d.pot, d.street ? 1 : 5);
   const value = (x) => Math.max(...x.all.map((j) => d.ev[j]));
   const rival = !g.close ? null : groups.filter((x) => x !== mine).sort((x, y) => (d.ev ? value(y) - value(x) : share(y) - share(x)))[0];
-  const cost = !counts(g) ? "The solver's own answer is in doubt here, so this does not count for or against you" : g.close ? (d.ev ? `${cap(word(mine))} and ${word(rival)} are worth about the same` : `The solver does both: ${word(mine)} ${pct(share(mine))}, ${word(rival)} ${pct(share(rival))}`)
+  const cost = !counts(g) ? `${unsureSay(g, value2)} does not count for or against you` : g.close ? (d.ev ? `${cap(word(mine))} and ${word(rival)} are worth about the same` : `The solver does both: ${word(mine)} ${pct(share(mine))}, ${word(rival)} ${pct(share(rival))}`)
     : g.loss === null ? g.score === 100 ? `The solver does this ${pct(share(mine))} of the time`
       : share(mine) < 0.005 ? `${cap(word(mine))} is almost never the solver's play` : `${cap(word(mine))} is the solver's play ${pct(share(mine))} of the time`
     : g.loss < 0.005 ? share(mine) < 0.3 ? "Worth as much as the solver's usual play" : `The solver does this ${pct(share(mine))} of the time`
-    : g.score === 100 ? (g.share < margin(d) ? `Too close to matter: ${value2(g.loss)}` : `The solver does this ${pct(share(mine))} of the time, worth ${value2(g.loss)} less`)
+    : g.score === 100 ? (g.share < slight(d) ? `Too close to matter: ${value2(g.loss)}` : `The solver does this ${pct(share(mine))} of the time, worth ${value2(g.loss)} less`)
     : `Costs ${value2(g.loss)}, ${pct(g.loss / d.pot, g.loss / d.pot < 0.1 ? 1 : 0)} of the pot`;
   const label = g.close ? "Good, it is close" : GRADES[g.grade].label; // never "close call": that is an action here
   const sizes = simple && best.all.length > 1 && isAggro(d.acts[top]) && share(best) > 0.1 ? `When it ${d.acts[top].t === "b" ? "bets" : "raises"}, the solver mostly ${d.acts[top].allin ? "goes all-in" : d.acts[top].t === "b" ? `bets ${actLabel(d.acts[top], { pot: d.pot }).slice(4)} of the pot` : `makes it ${unit().say(d.acts[top].to)}`}.` : null;

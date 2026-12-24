@@ -111,6 +111,8 @@ function betOf(text, t, d) {
 /** Every figure of a sentence, in order, against the solution. */
 const same = (text, ...want) => { const l = figs(text); return l.length >= want.length && want.every((w, i) => near(l[i], w)); };
 /** Two choices are called equal up to 1% of the pot apart, or twice what the solution itself can tell. */
+/** How far a value can be off, as a share of the pot: written down here again, so that a change of SPREAD in model.js has to be meant. */
+const OFF = (d) => [0, 3.5, 7, 7][d.street] * (d.exploit ?? d.view?.exploit ?? 0);
 const SAME = (t) => 2.05 * t.noise + 0.011 / t.pot;
 /** Was an action on the way here taken by under 5% of the range that had it? Counted from the decisions before this one, not read off `rare`. */
 const seldom = (d) => {
@@ -174,6 +176,10 @@ export const REASONS = [
     const l = figs(m.input);
     return say(Math.abs(t.gap) <= SAME(t) && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
   }],
+  ["a lean", /comes out ([\d.]+) bb ahead of .* here, but this solution can be off by as much\. So take it as a lean, not as a rule\./, (m, t, d, b) => {
+    const l = figs(m.input.replace(m[0], ""));
+    return say(near(Math.abs(t.gap) * t.pot, +m[1], 0.011) && Math.abs(t.gap) >= t.noise - 1e-6 && Math.abs(t.gap) < OFF(d) * (t.gap < 0 ? 2 : 1) + 1e-6 && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
+  }],
   ["uncertain answer", /most often, yet .* ahead in the same solution/, (m, t, d, b) => {
     const l = figs(m.input);
     return say(t.gap < -t.noise && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
@@ -193,7 +199,7 @@ export const LINES = [
       && /^You act/.test(m[2]) === (d.view.player === 0) && near(pc(m[3]), Math.max(0, t.call.kept)) && near(pc(m[4]), t.need) && t.call.kept < t.equity);
   }],
   ["two answers in one solution", /^The solver .* most often, yet (.*) comes out ([\d.]+) bb ahead in the same solution/, (m, t, d) => { const k = { folding: "f", calling: "c", checking: "x", raising: "r", betting: "r" }[m[1]]; return say(Math.max(...d.ev.filter((_, i) => kind(d.acts[i]) === k)) > d.ev[t.at] + 0.004); }],
-  ["worth", /^(?:For .*, the closest|(?:Betting|Raising|Calling|Checking|Folding|All-in|Bet|Raise|Call)\b.* (?:is worth|loses)|This is close)/, (m, t) => say(t.gap === null || Math.abs(t.gap) > -1 && (/^This is close/.test(m.input) ? Math.abs(t.gap) <= SAME(t) : t.gap > 0 || !/more than|loses/.test(m.input)))],
+  ["worth", /^(?:For .*, the closest|(?:Betting|Raising|Calling|Checking|Folding|All-in|Bet|Raise|Call)\b.* (?:is worth|loses)|This is close|Too close to be sure)/, (m, t) => say(t.gap === null || Math.abs(t.gap) > -1 && (/^This is close/.test(m.input) ? Math.abs(t.gap) <= SAME(t) : t.gap > 0 || !/more than|loses/.test(m.input)))],
   ["the hand and its equity", /^You have (?!more)/, (m, t) => { const x = /with (\d+)% equity/.exec(m.input); const y = /A call needs (\d+)%/.exec(m.input); return say(m.input.includes(t.made.text) && (!x || near(pc(x[1]), t.equity)) && (!y || near(pc(y[1]), t.need))); }],
   ["blockers", /^Your own cards (help|hurt)/, (m, t, d, b) => {
     const good = m[1] === "help";
@@ -250,6 +256,7 @@ export const TIPS = [
   ["rule: a fold is not what you want", /^With a very strong hand a fold/, (m, t, d) => say(d.ev[t.at] > d.pot)],
   ["rule: size", /^The bigger the bet, the stronger|^When enough worse hands also|^A bluff has to be big|^When a smaller bluff/, () => null],
   ["rule: worth the same", /^When two choices are worth the same/, (m, t) => say(Math.abs(t.gap ?? 0) <= SAME(t))],
+  ["rule: a lean teaches nothing", /^Where two choices are this close/, (m, t, d) => say(Math.abs(t.gap) >= t.noise - 1e-6 && Math.abs(t.gap) < 2 * OFF(d) + 1e-6)],
   ["rule: no rule in an uncertain answer", /^When a solution is not sure of itself/, (m, t, d) => say(t.gap < -t.noise || seldom(d))],
   ["rule: the idea first, then the size", /^First decide whether to (bet|raise), then how much/, (m, t, d) => {
     const g = /is worth ([\d.]+) bb more than/.exec(m.input);

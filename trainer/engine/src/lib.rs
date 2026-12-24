@@ -32,6 +32,8 @@ pub struct Engine {
     /// A turn or river with three or more players.
     crowd: Option<crowd::Crowd>,
     exploit: f32,
+    /// The solution has been bent against an opponent, see [`Engine::lean`].
+    leant: bool,
     table: Option<table::Table>,
 }
 
@@ -285,6 +287,7 @@ impl Engine {
         self.flop = None;
         self.crowd = None;
         self.exploit = 0.0;
+        self.leant = false;
         let board = cards(&v["board"])?;
         if !(3..=5).contains(&board.len()) {
             return Err("solving needs a flop, turn or river board".into());
@@ -412,6 +415,7 @@ impl Engine {
             raise: num(v, "raise", 0.0) as f32,
             trust: num(v, "trust", 0.85) as f32,
         };
+        self.leant = true;
         s.exploit(num(v, "foe", 1.0) as usize & 1, l, num(v, "iters", 200.0) as u32, time(v, 6000.0));
         Ok(json!({"iters": s.iters, "ev": [round(s.ev(0) / BB as f32, 1e3), round(s.ev(1) / BB as f32, 1e3)]}))
     }
@@ -434,7 +438,10 @@ impl Engine {
             s.probe(&path).ok_or("that line ends the flop")?
         } else {
             let s = self.solver.as_ref().ok_or("nothing is being solved")?;
-            s.probe(&steps).ok_or("that line ends the hand, or leads to a card solved as another suit")?
+            // Grades go by these values, so every action counts for what it is worth when the hand is played well
+            // from there on. Against a player who leans away from the solution both sides show their real play.
+            let pr = if self.leant { s.probe(&steps) } else { s.prospects(&steps) };
+            pr.ok_or("that line ends the hand, or leads to a card solved as another suit")?
         };
         let facing = pr.acts[0] == Act::Fold;
         Ok(json!({

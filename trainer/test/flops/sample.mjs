@@ -6,14 +6,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = fileURLToPath(new URL("./", import.meta.url));
-/** The file to serve for one below data/flops: bytes, or null when there is neither a real nor a sample one. */
+/** The file to serve for one below data/flops: bytes, or null when there is neither a real nor a sample one. The sample comes before a file of the same name that ships with the app. */
 export function flopBytes(file) {
   const own = path.join(here, path.basename(file));
   if (path.basename(file) === "index.json") {
     const list = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : [];
-    const extra = JSON.parse(fs.readFileSync(own)).filter((x) => !list.some((y) => y.id === x.id));
-    return Buffer.from(JSON.stringify([...list, ...extra]));
+    const mine = JSON.parse(fs.readFileSync(own));
+    return Buffer.from(JSON.stringify([...list.filter((x) => !mine.some((y) => y.id === x.id)), ...mine]));
   }
-  return fs.existsSync(file) ? fs.readFileSync(file) : fs.existsSync(own) ? fs.readFileSync(own) : null;
+  return fs.existsSync(own) ? fs.readFileSync(own) : fs.existsSync(file) ? fs.readFileSync(file) : null;
 }
 export const isFlop = (file) => /[\\/]data[\\/]flops[\\/][^\\/]+$/.test(file);

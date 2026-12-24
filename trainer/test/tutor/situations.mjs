@@ -32,7 +32,7 @@ export const SITUATIONS = [
   { id: "limped-pot", k: "pf|c f f", c: "KsJs", chose: "Raise", about: "a player has limped", must: [/more than two players|three or more/i] },
   { id: "limped-many", k: "pf|c c f f f", c: "QhJh", chose: null, ask: "Two players limped. Do I raise or check?", must: [/three or more/i] },
   { id: "squeeze", k: "pf|f r2.5 c f f", c: "AsKd", chose: "Call", about: "a raise and a call before the player", must: [/three or more/i] },
-  { id: "flop-lead", k: `${FLOP}|`, c: "AhKh", chose: null, ask: "Do I bet top pair here?", must: [/within 0\.\d% of the pot/, /EV gaps smaller/] },
+  { id: "flop-lead", k: `${FLOP}|`, c: "AhKh", chose: null, ask: "Do I bet top pair here?", must: [/within 0\.\d% of the pot/, /treat EV gaps under 0\.\d% of the pot/] },
   { id: "flop-pair", k: `${FLOP}|`, c: "QsQd", chose: null, ask: "Is my hand good enough to bet?", must: [/within/] },
   { id: "flop-ip", k: `${FLOP}|0`, c: "AcQs", chose: "Check", about: "ace high after a check", must: [/stored solution/] },
   { id: "flop-faced", k: `${FLOP}|0.1`, c: "AsQh", chose: "Call", about: "ace high against a small bet", must: [/both ranges come from the preflop charts/i] },

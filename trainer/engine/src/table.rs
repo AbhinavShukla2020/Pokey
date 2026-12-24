@@ -1285,7 +1285,8 @@ fn review(v: &Value) -> Res<Value> {
         let on = matches!(n.kids[i], pokey_bot::solver::Kid::Node(_));
         if p == me {
             let steps: Vec<Step> = path.iter().map(|&i| Step::Act(i)).collect();
-            let pr = s.probe(&steps).ok_or("the line left the tree")?;
+            // The values grades go by, see `node` in lib.rs.
+            let pr = s.prospects(&steps).ok_or("the line left the tree")?;
             let facing = pr.acts[0] == Act::Fold;
             nodes.push(json!({
                 "at": k, "chosen": i,

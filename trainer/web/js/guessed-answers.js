@@ -2,11 +2,15 @@
 // engine sends for lines nobody trained (somebody limped, somebody raised) for the solver's play, so that every choice counted as
 // right; and turns and rivers after it were graded on ranges built from it. They stay stored, but count for nothing.
 // The same goes for answers from Practice on streets that were graded once and are not any more (DOUBT in multiway-lib.js).
-import { GRADES, SEATS, readPreKey } from "./model.js";
+import { GRADES, SEATS, readPreKey, tooFine } from "./model.js";
 import { faced, notYet, potOf } from "./multiway-lib.js";
 
-/** An answer or a card on a flop with three players that is not graded any more: in a limped pot, or facing a bet. Turns and rivers are. */
+/**
+ * An answer or a card on a flop with three players that is not graded any more (in a limped pot, or facing a bet; turns and rivers are),
+ * or one after the flop that was called wrong for less than its solution can have been off.
+ */
 export function noLonger(a) {
+  if (tooFine(a)) return true;
   if (a?.s !== 1) return false;
   const { kind, saw } = potOf(a.k);
   return !!(kind || saw) && !!notYet(1, saw || 3, false, kind, faced(a.acts));

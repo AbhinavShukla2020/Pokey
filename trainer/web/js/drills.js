@@ -11,7 +11,7 @@
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { RAKE } from "./dealer.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
-import { GRADES, SEATS, STREETS, actLabel, actSay, doubtful, fineOf, grade, RARE, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct, seatsOf } from "./model.js";
+import { GRADES, SEATS, STREETS, actLabel, actSay, doubtful, fineOf, grade, RARE, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct, seatsOf, slight } from "./model.js";
 import { mainOf as mainPlay, meet } from "./because.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
 import { equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught, worthWaiting } from "./engine.js";
@@ -583,7 +583,7 @@ async function postflopDeal(what, opt) {
         continue;
       }
       const hard = list.map(([, h]) => postHardness(h, v.acts, v.pot));
-      const at = { s: v.street, k: entry.id, n: titleOf(entry, p), p: seatName(entry, p), b: v.board, acts: v.acts, pot: v.pot, ac: v.exploit || 0, tc: Math.min(v.toCall || 0, v.stacks?.[p] ?? Infinity) };
+      const at = { s: v.street, k: entry.id, n: titleOf(entry, p), p: seatName(entry, p), b: v.board, acts: v.acts, pot: v.pot, ac: margin({ street: v.street, exploit: v.exploit }), tc: Math.min(v.toCall || 0, v.stacks?.[p] ?? Infinity) };
       const w = list.map(([c, h], x) => reach[c] * (hands ? 1 : lv[hard[x]]) * against(opt.tend, v.acts, h.freq) * wanted(opt.tells, at, { cards: COMBOS[c], freq: h.freq, ev: h.ev }));
       if (!sum(w)) continue;
       const j = draw(w);
@@ -1436,6 +1436,7 @@ export function explain(d, i) {
     const gap = other ? d.ev[top] - other[0] : null;
     const same = ING[d.acts[i].t] === ING[best.t];
     const tiny = d.street ? margin(d) * Math.max(1, d.toCall > 0 ? price(d).win : d.pot) : TELL;
+    const least = d.street ? tiny * (slight(d) / margin(d)) : 0; // from here on a gap is more than nothing, up to `tiny` less than the solution can be off
     const n = other?.[1];
     const calling = d.acts.findIndex((a) => a.t === "c");
     const say = (x) => {
@@ -1444,8 +1445,9 @@ export function explain(d, i) {
     };
     const versus = (j) => (best.t === "f" ? `${cap(ING[d.acts[j].t])} loses ${two(-d.ev[j])} bb on average, so folding is better.` : `${cap(ING[best.t])} is worth ${Math.abs(d.ev[j]) < 0.005 ? `${two(d.ev[top] - d.ev[j])} bb` : `${two(d.ev[top])} bb, ${two(d.ev[top] - d.ev[j])}`} more than ${ING[d.acts[j].t]}.`);
     if (i !== top && d.ev[top] - d.ev[i] > tiny) say(best.t === "f" ? versus(i) : `${same ? cap(L(best)) : cap(ING[best.t])} is worth ${two(d.ev[top])} bb, ${same ? L(d.acts[i]) : ING[d.acts[i].t]} ${two(d.ev[i])}.`);
+    else if (i !== top && d.street && d.ev[top] - d.ev[i] >= least) say(`Too close to be sure: ${same ? L(best) : ING[best.t]} is worth ${two(d.ev[top])} bb and ${same || d.acts.filter((a) => a.t === d.acts[i].t).length > 1 ? L(d.acts[i]) : ING[d.acts[i].t]} ${two(d.ev[i])}.`);
     else if (gap !== null && gap < -2 * tiny) say(`The solver ${VERB[best.t]} most often, yet ${ING[d.acts[n].t]} comes out ${two(-gap)} bb ahead in the same solution. Treat the two as close.`);
-    else if (gap !== null && gap < tiny) say(`This is close: ${ING[best.t]} is worth ${two(d.ev[top])} bb and ${ING[d.acts[n].t]} ${two(other[0])}.`);
+    else if (gap !== null && gap < tiny) say(`${d.street && Math.abs(gap) >= least ? "Too close to be sure" : "This is close"}: ${ING[best.t]} is worth ${two(d.ev[top])} bb and ${ING[d.acts[n].t]} ${two(other[0])}.`);
     // Whoever folds wants to know about the call, even when a raise would have lost less.
     else if (gap !== null) say(versus(best.t === "f" && calling >= 0 ? calling : n));
   } else {

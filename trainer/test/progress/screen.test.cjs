@@ -69,6 +69,27 @@ const shots = process.argv[2];
       await p.end();
     }
   });
+  await test("progress: older answers that do not count any more are told once, and stay stored", async () => {
+    const at = Date.now() - 864e5;
+    const old = (i, o) => ({ t: at + i, k: "x|1", d: "turn-barrel", s: 2, c: [48, 45], b: [44, 25, 12, 0], p: "BTN", a: 1, acts: ["x", "b5"], f: [97, 3], e: [5, 4.8], g: "inaccuracy", l: 0.2, pot: 10, n: "BTN vs BB, raised pot", ...o });
+    const good = Array.from({ length: 30 }, (_, i) => old(10 + i, { a: 0, g: "best", l: 0 }));
+    const sessions = { old: { start: at, drill: "turn-barrel", mode: "endless", hands: [...good, old(1), old(2), old(3, { l: 0.5, g: "mistake" }), old(4, { off: 0.0005 })] } };
+    for (const [size, dark] of [[[1280, 800], false], [[390, 844], true]]) {
+      const p = await open("progress", { size, dark, sessions });
+      const note = p.locator(".pg-regraded");
+      await note.waitFor();
+      assert.match(await note.innerText(), /^2 older answers no longer count as wrong\. .* Nothing was deleted\.$/);
+      await p.fits("the note");
+      await p.shot(`regraded-${size[0]}`);
+      await p.evaluate(async () => (await import("./js/app.js")).go("home"));
+      await p.waitForFunction(() => !document.querySelector(".prog"));
+      await p.evaluate(async () => (await import("./js/app.js")).go("progress"));
+      await p.waitForSelector(".find");
+      assert.equal(await note.count(), 0, "once is enough");
+      assert.equal(await p.evaluate(async () => (await import("./js/store.js")).get("sessions", "old").hands.filter((x) => x.g === "inaccuracy").length), 3, "nothing is deleted");
+      await p.end();
+    }
+  });
   await test("progress: a re-test that is ready is dealt without hints, and one broken off stays on offer", async () => {
     const p = await open("progress", { size: [390, 844], ...worked(false) });
     await p.locator(".gt-ready button").click();
