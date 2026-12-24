@@ -66,13 +66,13 @@ export async function loadApp(where = process.env.WEB || new URL("../../web/js/"
       /** Ids of the weaknesses the app says have got better: by the daily count, or by a re-test. */
       gains(sessions, analysis) {
         if (!P.gains || !plan) return [];
-        const all = E && L.flatten(sessions, { near: true });
+        const all = E && L.flatten(sessions);
         return [...new Set([...P.gains(plan, { sessions, analysis }).map((g) => g.id), ...(E ? P.focusesOf(plan).filter((f) => E.resultsOf(f, all, sessions).some((r) => r.better)).map((f) => f.id) : [])])];
       },
       /** The re-test on offer: what to deal, or null. */
       retest(sessions, now) {
         if (!E || !plan) return null;
-        const all = L.flatten(sessions, { near: true });
+        const all = L.flatten(sessions);
         const f = P.focusesOf(plan).find((y) => (process.env.SWEEP || !E.resultsOf(y, all, sessions).some((q) => q.better)) && E.dueFor(y, all, sessions, now).ready);
         const x = f && { ...Q.finding(f.id), drills: E.layout(f.id).drills };
         return x ? { id: f.id, at: f.at, drills: x.drills, worth: (h) => E.worth(x, h), spots: +process.env.SPOTS || E.SPOTS, other: x.area ? 0 : +process.env.OTHER || E.OTHER } : null;

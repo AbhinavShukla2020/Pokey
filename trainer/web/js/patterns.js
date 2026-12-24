@@ -34,10 +34,12 @@ const CLEAR = { z: 4.2, passive: 3.8, pot: 3, several: 3.8, pair: 4.2, falls: 6,
 const clearZ = (x) => (x.id === "multi-pair" ? CLEAR.pair : x.id === "multi-bluff" || x.id === "area-multi" ? CLEAR.several : x.pot ? CLEAR.pot : !x.area && x.kinds.every((k) => k === "fold" || k === "check") ? CLEAR.passive : CLEAR.z);
 /** While there are fewer answers than this, how somebody usually plays is hardly known, so a clear pattern needs more: `more` at first, less with every answer. A sign is shown all the same. */
 const YOUNG = { of: 320, more: 1.2 };
-/** Free choices beyond what is expected stand in for some of the falls: at least half have to be falls, and both together this many times what falls alone have to be. */
+/**
+ * Somebody who never bluffs makes the same free choice again and again and meets few spots where only a bet is right. Free choices beyond what is
+ * expected (see traps) stand in for some of the falls: with them 18 of 20 such simulated players were told after 400 answers, without 13.
+ * At least half have to be falls, and both together this many times what falls alone have to be.
+ */
 const LEANS = 1.25;
-/** Findings that go by single answers alone, without those too close to grade: most wrong claims are of these. */
-const SHY = (x) => !!x.area || x.kinds.includes("raise");
 /** What used to be a pattern, for `fixed`, which no screen shows. */
 const WAS = 3.4;
 /** A pattern has to be this much above the usual rate to matter, however many answers there are. */
@@ -68,8 +70,7 @@ export function traps(h, free = false) {
   const often = (l) => sum(l.map((i) => h.f[i] || 0));
   const ev = Array.isArray(h.e) && h.e.length === h.x.length && h.e.every((x) => typeof x === "number") ? h.e : null;
   const best = ev && Math.max(...ev);
-  const alone = Math.max(0.005, h.ac || 0); // what one answer can be off by
-  const least = h.least ?? alone;
+  const least = Math.max(0.005, h.ac || 0);
   const price = (l) => (best - Math.max(...l.map((i) => ev[i]))) / pot;
   const cls = (p) => EDGES.filter((e) => p >= e).length;
   const top = Math.max(...kinds.map((k) => often(of(k))));
@@ -83,7 +84,7 @@ export function traps(h, free = false) {
     }
     // As good as the solver's own play, as far as can be told (defend.js): nobody can go wrong with it.
     if (Array.isArray(h.fi) && l.some((i) => h.fi.includes(i))) continue;
-    out.push({ h, kind: k, price: ev ? p : null, c: ev ? cls(p) + (kinds.length > 2 ? TWO : 0) : PRE + (often(l) >= 4 ? 0 : h.hd !== undefined && h.hd !== null ? 3 - h.hd : top < 97 ? 1 : 2), slim: !!ev && p < alone, fell: h.kind === k && (h.lost > 0 || !!h.near) });
+    out.push({ h, kind: k, price: ev ? p : null, c: ev ? cls(p) + (kinds.length > 2 ? TWO : 0) : PRE + (often(l) >= 4 ? 0 : h.hd !== undefined && h.hd !== null ? 3 - h.hd : top < 97 ? 1 : 2), fell: h.kind === k && h.lost > 0 });
   }
   // Somebody without a lean plays a free choice about as the solver does, or as a coin would: in between is expected.
   if (free && open.length > 1) for (const k of open) out.push({ h, kind: k, free: true, q: (Math.min(1, often(of(k)) / 100) + 1 / open.length) / 2, chose: h.kind === k, fell: false });
@@ -93,7 +94,7 @@ export function traps(h, free = false) {
     const fav = ups.reduce((a, b) => (h.f[b] > h.f[a] ? b : a));
     for (const [kind, l] of [["small", ups.filter((i) => h.x[i].to < h.x[fav].to)], ["big", ups.filter((i) => h.x[i].to > h.x[fav].to)]]) {
       const bad = l.filter((i) => h.f[i] < 15 && (!ev || (best - ev[i]) / pot >= least));
-      if (bad.length) out.push({ h, kind, usual: ev && sum(bad.map((i) => best - ev[i])) / bad.length / pot, price: ev ? (best - Math.max(...bad.map((i) => ev[i]))) / pot : null, c: SIZE + (bad.some((i) => (h.f[i] || 0) >= 5) ? 0 : 1), fell: bad.includes(h.a) && (h.lost > 0 || !!h.near) });
+      if (bad.length) out.push({ h, kind, usual: ev && sum(bad.map((i) => best - ev[i])) / bad.length / pot, price: ev ? (best - Math.max(...bad.map((i) => ev[i]))) / pot : null, c: SIZE + (bad.some((i) => (h.f[i] || 0) >= 5) ? 0 : 1), fell: bad.includes(h.a) && h.lost > 0 });
     }
   }
   return out;
@@ -219,9 +220,7 @@ const LIST = [
  * is more there, but no more than half the usual rate: a mistake hardly anybody makes is no harder in one spot than in the next. Weak players were told of
  * habits before the flop that were only the harder spots. */
 const SPREAD = { post: 0.0006, pre: 0.003, half: 0.5 };
-/** What an uncertain answer weighs beside a mistake, by what it came out behind: 2.5% of the pot is where a mistake begins to count more than an inaccuracy. */
-const cheap = (h) => (h.near ? Math.min(0.4, (0.4 * h.l) / (0.025 * Math.max(1, h.pot || 1))) : 0);
-/** Falls against what the usual rate would give: {n traps, o falls, e expected, z, more: how far above, per chance}. Free choices add to `z` and `more`. */
+/** Falls against what the usual rate would give: {n traps, o falls, e expected, over: free choices beyond what is expected, z, more: how far above, per chance}. Free choices add to `z` and `more`. */
 function against(list, rate) {
   let [e, v, o, n, over, free] = [0, 0, 0, 0, 0, 0];
   const by = new Map();
@@ -273,7 +272,7 @@ export function patterns(all, weights = new Map(), gone = new Map()) {
   for (const t of list) t.of = LIST.map((x) => x.kinds.includes(t.kind) && !(t.free && x.area) && x.has(t.p)); // which of the things looked for it speaks to
   let left = list;
   const test = (x, i, all) => {
-    const mine = left.filter((t) => t.of[i] && !(t.slim && SHY(x)));
+    const mine = left.filter((t) => t.of[i]);
     if (mine.length < 8) return null;
     const l = mine.slice(-RECENT);
     const rate = usual(all, tally(mine));
@@ -283,9 +282,9 @@ export function patterns(all, weights = new Map(), gone = new Map()) {
   };
   // Mistakes of every kind are the weaker explanation, and spots differ in more ways than the price: they need more proof.
   const strong = (t) => t.z * (t.x.area && t.x.pot !== "3bet" ? 0.9 : 1);
-  // Always the same free choice says something too, once there are some falls (after the flop, where values tell which choices are free).
-  const lots = (t, falls) => t.o >= falls || (!t.x.area && t.x.place !== "pre" && t.o >= falls / 2 && t.o + t.over >= falls * LEANS);
-  const early = (t) => strong(t) >= (isRare(t.x) ? EARLY.rare : EARLY.z) && lots(t, t.x.id === RIVER ? EARLY.few : EARLY.falls);
+  // After the flop only: before it there are no values that tell which choices are free.
+  const enough = (t, falls) => t.o >= falls || (!t.x.area && t.x.place !== "pre" && t.o >= falls / 2 && t.o + t.over >= falls * LEANS);
+  const early = (t) => strong(t) >= (isRare(t.x) ? EARLY.rare : EARLY.z) && enough(t, t.x.id === RIVER ? EARLY.few : EARLY.falls);
   for (let round = 0; round < 5; round++) {
     const all = tally(left);
     const tests = LIST.map((x, i) => test(x, i, all)).filter(Boolean);
@@ -301,9 +300,9 @@ export function patterns(all, weights = new Map(), gone = new Map()) {
     const seen = spots && { of: spots.length, you: spots.filter((h) => t.x.kinds.includes(h.kind)).length, solver: sum(spots.map((h) => sum(h.x.map((a, i) => (t.x.kinds.includes(kindOf(a.t)) ? h.f[i] || 0 : 0))))) / 100 };
     const each = sum(falls.map(costOf)) / falls.length;
     found.push({
-      ...t.x, has: undefined, sure: strong(t) >= clearZ(t.x) + YOUNG.more * Math.max(0, 1 - recent.length / YOUNG.of) && lots(t, CLEAR.falls) && t.l.length >= CLEAR.met ? "sure" : "early", n: t.n, o: t.o, e: t.e, z: t.z, falls, seen,
-      unclear: falls.filter((h) => h.near).length, priced: falls.filter((h) => h.s && typeof h.l === "number").length, each,
-      weight: (100 * more * sum(falls.map((h) => (h.lost || cheap(h)) * share(h)))) / whole,
+      ...t.x, has: undefined, sure: strong(t) >= clearZ(t.x) + YOUNG.more * Math.max(0, 1 - recent.length / YOUNG.of) && enough(t, CLEAR.falls) && t.l.length >= CLEAR.met ? "sure" : "early", n: t.n, o: t.o, e: t.e, z: t.z, falls, seen,
+      priced: falls.filter((h) => h.s && typeof h.l === "number").length, each,
+      weight: (100 * more * sum(falls.map((h) => h.lost * share(h)))) / whole,
     });
     left = left.filter((y) => !y.of[t.i]);
   }

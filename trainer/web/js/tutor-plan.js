@@ -140,7 +140,7 @@ export function outdated(plan, x) {
   if (x.wish?.at > plan.made && x.wish.topic !== plan.topic) return "You set a goal in Progress, so the plan follows it.";
   if (x.check?.at > plan.made && x.check.level > 1 && !plan.leak && (a.hands || 0) < 30) return "Your starting check is in, so the plan follows it.";
   if (plan.wish) return null; // the player's own choice stands until the week is over
-  if (plan.leak && overcome(flatten(x.sessions, { near: true }), x.sessions).get(plan.leak) > plan.made && !a.leaks.some((l) => l.id === plan.leak)) return `A re-test shows that this has got better, so the plan has moved on: ${(plan.leakTitle || plan.title).toLowerCase()}.`;
+  if (plan.leak && overcome(flatten(x.sessions), x.sessions).get(plan.leak) > plan.made && !a.leaks.some((l) => l.id === plan.leak)) return `A re-test shows that this has got better, so the plan has moved on: ${(plan.leakTitle || plan.title).toLowerCase()}.`;
   const drill = plan.steps.find((s) => s.kind === "drill")?.drill;
   if (drill && x.byName?.has(drill)) return "Practice now keeps to spots the solver is sure of, so the plan has changed.";
   const since = (a.hands || 0) - (plan.answers || 0);
@@ -164,7 +164,7 @@ export const nextPlan = (old, x, note = "", asked = false) => {
   const plan = makePlan({ ...x, avoid: p && (asked || p.done === p.of) ? old.topic : null });
   // Proven weaknesses that were a focus, each from the first time on, for gains() below. At most ten, for four months.
   // One that comes back after a re-test had shown it gone starts anew.
-  const gone = overcome(flatten(x.sessions, { near: true }), x.sessions);
+  const gone = overcome(flatten(x.sessions), x.sessions);
   const kept = focusesOf(old).filter((f) => plan.made - f.at < 120 * 864e5 && !(!plan.early && f.id === plan.leak && gone.get(f.id) > f.at)).slice(-9);
   const lead = !plan.early && plan.leak && !kept.some((f) => f.id === plan.leak) ? [focusOf(plan)] : [];
   // The same work goes on: what is done of the week stays done.
@@ -180,7 +180,7 @@ export const focusesOf = (p) => (Array.isArray(p?.focuses) ? p.focuses.filter((f
  */
 const GAIN = 3.6;
 export function gains(plan, { sessions, analysis: a }) {
-  const all = flatten(sessions, { near: true });
+  const all = flatten(sessions);
   return focusesOf(plan).map((f) => ({ ...f, ...gainOf(f.id, all, f.at), still: [...(a?.leaks || []), ...(a?.signs || [])].some((l) => l.id === f.id) }))
     .filter((g) => g.now && g.now.n >= 25 && g.before.n >= 25 && g.share >= 0.6 && g.z >= GAIN).sort((x, y) => y.z - x.z)
     .map((g) => ({ ...g, text: `Before it was your focus this went wrong ${g.before.o} times in ${g.before.n} chances, lately ${g.now.o} in ${g.now.n}.${g.still ? " It still costs you, so keep at it." : ""}` }));
@@ -190,7 +190,7 @@ export function gains(plan, { sessions, analysis: a }) {
  * [{id, title, at, state: "better" | "ready" | "again" | "training", last: what its latest re-test said (retest.js) or null, due, rarer: the entry of gains() or null, still}]
  */
 export function works(plan, { sessions, analysis: a, now = Date.now() }) {
-  const all = flatten(sessions, { near: true });
+  const all = flatten(sessions);
   const rarer = gains(plan, { sessions, analysis: a });
   return focusesOf(plan).map((f) => {
     const tests = resultsOf(f, all, sessions);

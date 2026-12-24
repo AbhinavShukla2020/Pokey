@@ -74,7 +74,7 @@ export const focusOn = (id) => focusesOf(store.get("meta", "plan")?.plan).find((
 export function testView(id) {
   const sessions = store.all("sessions");
   const f = focusOn(id);
-  const r = f && resultsOf(f, flatten(sessions, { near: true }), sessions).at(-1);
+  const r = f && resultsOf(f, flatten(sessions), sessions).at(-1);
   if (!r || Date.now() - r.t > 864e5) return h("div.panel.gt-end", h("h2", "Too few spots for a result"), h("p", "The re-test stays on offer. It takes a few minutes in one go."));
   const say = saysOf(r);
   return h("div.panel.gt-end", h("h2", r.better ? "It has got better" : "Not clear yet"), h("p", f.title), bars(r), h("p", h("b", `${say.sure} `), say.cost, say.other && ` ${say.other}`),

@@ -1,7 +1,7 @@
 // Simulated players with known habits, who answer real decisions (deal-pool.mjs) day after day the way the app deals
 // them: today's session first, then endless practice, with missed ideas coming back. What they leave behind are the
 // same documents the app keeps, so everything that reads results can be held against the truth.
-import { flatten, analyse, handKind, nearOf } from "../../web/js/leaks.js";
+import { flatten, analyse, handKind } from "../../web/js/leaks.js";
 import { situation } from "../../web/js/skills.js";
 import { readAct, kindOf } from "../../web/js/model.js";
 import { rng } from "../core/shim.mjs";
@@ -40,6 +40,8 @@ export function readPool(text) {
  * against far finer solves (370 questions on flops, 555 on turns; rivers showed none). `exact` players know better than the app and play by the finer values.
  */
 const LEAN = { 1: { check: 0.0128, raise: 0.0052, call: 0.0073 }, 2: { check: 0.0017, raise: 0.0012, fold: 0.0031 } };
+/** What an action the app calls uncertain comes out behind, in bb, or null where it is in doubt for another reason: the grade keeps no loss then. */
+const nearOf = (a, i) => (a.s > 0 && typeof a.off === "number" && a.f[i] < 15 && Array.isArray(a.e) ? Math.max(...a.e) - a.e[i] : null);
 /** Chance of each kind of action, then of each size, for a player who errs more the closer the choices are. */
 function chances(p, who) {
   const pot = Math.max(1, p.a.pot || 1);

@@ -25,36 +25,17 @@ const kindOf = (t) => (t === "f" ? "fold" : t === "x" ? "check" : t === "c" ? "c
 const pc = (x) => Math.round(x * 100) + "%";
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
-/**
- * How finely answers of a kind can be told apart, as a share of the pot. One value is off by so much that grade() asks for 3.5 times (flop) and 7 times
- * (turn, river) the distance of the solution. Over many answers most of that averages out, but not all. Against far finer solves (32 flops, 370, 555 and 326
- * questions) an action that seemed to give up 0.5% to 1.4% of the pot on a turn solved to 0.2% gave up nearly as much there, checks 0.72% for 0.81%, bets 0.83% for
- * 0.93%, folds, calls and raises about the same. Solved to 0.5% it was only half as much, so the limit goes with the distance. On flops the error leans one
- * way and stays: checks, bets and calls that seemed to give up about 1% gave up 0.3% to 0.7%, while folds were right. There the limit is that of a single answer.
- */
-const LEAN = [1, 3.5, 2.5, 2.5];
-const fineness = (a) => Math.max(0.005, a.s > 0 && typeof a.off === "number" ? a.off * LEAN[a.s] : a.ac || 0);
-/** What an uncertain answer came out behind, in bb, or null where it is in doubt for another reason. `i`: another action of the same spot. */
-export function nearOf(a, i = a.a) {
-  if (!(a.s > 0) || typeof a.off !== "number" || a.d === "play" || (i === a.a && a.g !== "unsure") || !Array.isArray(a.e) || !a.e.every((x) => typeof x === "number") || a.f?.[i] >= 15) return null;
-  const by = Math.max(...a.e) - a.e[i];
-  return by / Math.max(1, a.pot || 1) >= Math.max(0.005, a.off) - 1e-6 ? Math.round(by * 1000) / 1000 : null;
-}
-
 /** Every answer from all sessions in the order given, with a few derived fields. Those the app itself was not sure of stay out, unless `all`,
- * and so do those it once graded by no answer or no longer grades (guessed-answers.js): they are marked `guess` then.
- * `near` is for what looks for habits (patterns.js, retest.js) and for nothing else: it also gives the answers called uncertain because they came out
- * behind by less than one answer can be off, with `near` and what they came out behind as `l`. Such an answer never counts as wrong by itself (`lost` 0). */
-export function flatten(sessions, { all = false, near = false } = {}) {
+ * and so do those it once graded by no answer or no longer grades (guessed-answers.js): they are marked `guess` then. */
+export function flatten(sessions, { all = false } = {}) {
   const out = [];
   const guess = guessedIn(sessions);
   for (const s of sessions || []) for (const a of s.hands || []) {
     if (!GRADES[a.g] || !Array.isArray(a.acts) || !a.acts[a.a] || !Array.isArray(a.f)) continue;
     const bare = guess(a);
-    const l = near && !bare ? nearOf(a) : null;
-    if (!all && l === null && (bare || !counts(a.g))) continue;
+    if (!all && (bare || !counts(a.g))) continue;
     const acts = a.acts.map(readAct);
-    out.push({ ...a, s: a.s || 0, t: a.t || s.start || 0, d: a.d || s.drill || "other", x: acts, kind: kindOf(acts[a.a].t), score: GRADES[a.g].score, lost: 1 - GRADES[a.g].score / 100, ...(bare && { guess: true }), ...(near && { least: fineness(a) }), ...(l !== null && { near: true, l }) });
+    out.push({ ...a, s: a.s || 0, t: a.t || s.start || 0, d: a.d || s.drill || "other", x: acts, kind: kindOf(acts[a.a].t), score: GRADES[a.g].score, lost: 1 - GRADES[a.g].score / 100, ...(bare && { guess: true }) });
   }
   return out.sort((p, q) => p.t - q.t);
 }
@@ -141,7 +122,7 @@ const EARLY_SAY = " That is an early sign, and those often turn out to be chance
 function sayPattern(p) {
   const cost = p.priced >= 5 && p.priced >= p.falls.length / 2 && p.each >= 0.05 ? `, about ${p.each < 1 ? p.each.toFixed(2) : p.each.toFixed(1)} bb each` : "";
   const v = VERBS[p.did];
-  if (p.seen && v) return `${p.where} you ${p.did} ${p.seen.of === p.seen.you ? "every one of" : `${p.seen.you} of`} ${plural(p.seen.of, "hand")}. The solver ${v[0]} about ${Math.round(p.seen.solver)} of them. ${p.o - p.unclear} of your ${v[1]} were mistakes${p.unclear ? `, ${p.unclear} more came out a little behind` : ""}${cost}.`;
+  if (p.seen && v) return `${p.where} you ${p.did} ${p.seen.of === p.seen.you ? "every one of" : `${p.seen.you} of`} ${plural(p.seen.of, "hand")}. The solver ${v[0]} about ${Math.round(p.seen.solver)} of them. ${p.o} of your ${v[1]} were mistakes${cost}.`;
   if (p.area) return `${p.where} you went wrong ${p.o} times. At your usual rate of mistakes it would be about ${Math.round(p.e)}.${cost ? ` They cost${cost.replace(",", "")}.` : ""}`;
   return `You ${p.did} ${p.o} of ${p.n} ${p.what}${cost}.`;
 }
@@ -277,10 +258,9 @@ function worst(all) {
 export function analyse(sessions) {
   const all = flatten(sessions);
   const table = (f, name = (k) => k) => [...groupBy(all, f)].map(([id, l]) => ({ id, name: name(id, l), last: l[l.length - 1].t, ...stat(l) })).sort((a, b) => a.score - b.score || b.n - a.n);
-  const fine = flatten(sessions, { near: true });
-  const gone = overcome(fine, sessions); // by a re-test
+  const gone = overcome(all, sessions); // by a re-test
   const many = crowd(all, drillWeights, gone);
-  const { leaks, signs, fixed } = findLeaks(fine, many, gone);
+  const { leaks, signs, fixed } = findLeaks(all, many, gone);
   many.finds = [...leaks, ...signs].filter((l) => l.focus.pot === "multi"); // what Progress names is what the plan names
   const last = all.slice(-50);
   const before = all.slice(0, -50);
