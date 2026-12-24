@@ -113,7 +113,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await ways.reload();
   await offer();
   const board = await p.evaluate(() => Promise.all([import("/js/store.js"), import("/js/cards.js")]).then(([s, c]) => s.get("meta", "practice-open").q.a.b.map(c.name).join("")));
-  const own = () => p.evaluate((x) => window.solvedBoards.includes(x), board);
+  // The same but for the names of the suits: a stored flop is dealt in any suits and solved on in its own.
+  const shape = (x) => { const suits = []; return x.match(/../g).map(([r, u]) => r + (suits.includes(u) ? suits.indexOf(u) : suits.push(u) - 1)).join(""); };
+  const own = async () => (await p.evaluate(() => window.solvedBoards)).some((x) => shape(x) === shape(board));
   for (let i = 0; i < 300 && !(await own()); i++) await p.waitForTimeout(200);
   const solved = await own();
   await p.waitForTimeout(500);

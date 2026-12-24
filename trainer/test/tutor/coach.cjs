@@ -152,8 +152,8 @@ const claude = (opt) => {
     await p.set("money", true);
     await play(p, { drill: "vs-open" });
     let missed = false;
-    for (let i = 0; i < 25 && !missed; i++) {
-      await answer(p); // folds
+    for (let i = 0; i < 80 && !missed; i++) {
+      await answer(p); // folds, until one is a mistake
       missed = /Mistake|Blunder/.test(await p.text(".pr-grade"));
       if (!missed) await next(p);
     }
