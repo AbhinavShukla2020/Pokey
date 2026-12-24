@@ -140,6 +140,10 @@ export const HABITS = {
     at: (p) => p.sit.pot === "multi" && (p.hk === "top pairs and overpairs" || p.hk === "middle and small pairs"), play: (q, p, m) => (p.face ? lean(q, p, ["fold"], "call", m) : lean(q, p, ["check"], "raise", m)),
     says: (l) => (l.focus?.pot === "multi" ? (l.focus.act ? 2 : 1) : drillIn(l, ["mw-bet", "mw-face", "mw-limp", "mw-late"]) || (/^hands-post-(top|middle)/.test(l.id) || act(l, "facing", "call") || act(l, "first", "raise") ? 1 : 0)), topics: ["multiway", "limpers"], drills: ["mw-bet", "mw-face", "mw-limp", "mw-late"],
   },
+  "bluffs into several players": {
+    at: (p) => p.sit.pot === "multi" && !p.face && !p.strong && !/pairs/.test(p.hk || ""), play: (q, p, m) => lean(q, p, ["check"], "raise", m),
+    says: (l) => (l.id === "multi-bluff" || l.id.startsWith("crowd-first-raise") ? 2 : act(l, "first", "raise") || l.focus?.pot === "multi" ? 1 : 0), topics: ["multiway", "limpers"], drills: ["mw-bet", "mw-late"],
+  },
   "3-bet pots": {
     at: (p) => p.sit.pot === "3bet", play: (q, p, m) => q.map((x, i) => (1 - m) * x + (m * (1 / new Set(p.kinds).size)) / p.kinds.filter((k) => k === p.kinds[i]).length),
     says: (l) => (l.focus?.pot === "3bet" ? 2 : drillIn(l, ["3bet-pots"]) ? 2 : 0), topics: ["threebet-pots"], drills: ["3bet-pots"],
@@ -288,6 +292,7 @@ export const WHO = {
   limps: { ...plain, habit: "limps", much: 0.6 },
   "folds to small bets": { ...plain, habit: "folds to small bets", much: 0.5 },
   "one pair with many in": { ...plain, habit: "one pair with many in", much: 0.6 },
+  "bluffs into several players": { ...plain, habit: "bluffs into several players", much: 0.4 },
   "3-bet pots": { ...plain, habit: "3-bet pots", much: 0.6 },
   // No habit. Four levels, one of them making its slips anywhere and not mostly in close spots.
   "noise, strong": { blur: 0.012, slip: 0.1, lapse: 0.01 },
