@@ -36,7 +36,8 @@ const clearZ = (x) => (x.id === "multi-pair" ? CLEAR.pair : x.id === "multi-bluf
 const YOUNG = { of: 320, more: 1.2 };
 /**
  * Somebody who never bluffs makes the same free choice again and again and meets few spots where only a bet is right. Free choices beyond what is
- * expected (see traps) stand in for some of the falls: with them 18 of 20 such simulated players were told after 400 answers, without 13.
+ * expected (see traps) stand in for some of the falls: with them 16 of 20 fresh simulated players of that kind were told after 400 answers, without 11,
+ * and of 400 weak players without a habit 7 were told of one within four weeks. Set on others.
  * At least half have to be falls, and both together this many times what falls alone have to be.
  */
 const LEANS = 1.25;
