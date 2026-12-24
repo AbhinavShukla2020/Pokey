@@ -8,16 +8,17 @@
 // the pot (`traps` in patterns.js). So somebody who folds too many rivers everywhere has a river problem, not a crowd problem.
 import { sum } from "./util.js";
 import { compareSets, costOf, outgrown, traps } from "./patterns.js";
+import { sawOf } from "./multiway-lib.js";
 
 const SEAT = /\b(SB|BB|UTG\+?1?|LJ|HJ|CO|BTN)\b/g;
 const known = new Map(); // pot of the library to its players
-/** Everybody who saw the flop of a stored pot, from its id ("co-btn-sb-bb-Kd8c5h", "limp4-9s8s6d"; multilib.rs has them all). */
+/** Everybody who saw the flop of a stored pot, from its id. */
 function ofPot(id) {
   if (known.has(id)) return known.get(id);
   const parts = id.toLowerCase().split("-").slice(0, -1);
   const seats = parts.filter((x) => /^(sb|bb|utg1?|lj|hj|co|btn)$/.test(x));
-  const some = id.match(/^(?:limp|raise)(\d)/);
-  const out = some ? { n: +some[1], seats: null } : parts.includes("squeeze") ? { n: 3, seats: null } : { n: seats.length + (parts.includes("limp") ? 1 : 0), seats: parts.includes("limp") ? null : seats.map((x) => x.toUpperCase()) };
+  const n = sawOf(id);
+  const out = { n, seats: seats.length === n ? seats.map((x) => x.toUpperCase()) : null }; // not every id names them all
   known.set(id, out);
   return out;
 }
