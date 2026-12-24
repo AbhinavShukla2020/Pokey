@@ -1060,8 +1060,8 @@ export async function fullHand(opt = {}) {
 }
 /**
  * Go on with the hand of a decision: act(i) with the answer comes next. While the player still thinks about it, `think()` works out what
- * follows the solver's own play, as between the later streets. A turn, a river or a flop
- * more than half done that is being solved for later is finished first. Any other flop begins again afterwards: the answer would have stopped it anyway.
+ * follows the solver's own play, as between the later streets. A turn, a river or a flop more than half done that is being solved for later
+ * is finished first. Any other flop begins again afterwards: the answer would have stopped it anyway.
  */
 export function playOn(d) {
   if (!d.entry || d.proxy || d.street < 1) return null;
