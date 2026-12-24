@@ -44,7 +44,8 @@ chart's own slate there. `test/theme/contrast.test.mjs` checks the labels, and t
 calls carry level lines, bets and raises slanting ones, folds none. `settings.js` puts `data-marks="on"` on `:root`. Every chart gets them from
 `mixFill`; anything else painted in one action's colour needs `"data-m": markOf(action)` (`js/grid.js`) on its `i`, and css/study.css does the rest.
 **Study's charts** (`js/study-view.js`): the Range view is coloured by what a hand has made (`madeOf`, `madeKey`, tokens `--k-value` `--k-mid` `--k-draw`
-`--k-air`); before the flop, where that means nothing, it shows equity against the last raiser. `chart(..., {only: i})` shows one action alone.
+`--k-air`); before the flop, where that means nothing, it shows equity against the last raiser. `chart(..., {only: i})` shows one action alone. The key under a chart that switches it is `onlyRow()` in `study-kit.js`.
+An item `{wait, hint, onView}` in `strip()` is a step still to come: a seat before the flop, the next card after it.
 `kindsPanel`, `comboTile`, `filterPanel` and `chart` also serve pots with several players: `facts()` in `multiway-study.js` gives them the form they read.
 
 Money is in big blinds. Preflop lines are arrays from the first player to act: `["f","f","f","r2.5","f","c"]`
