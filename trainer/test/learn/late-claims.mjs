@@ -66,7 +66,8 @@ export const claimsOf = ({ rules: R }, pots) => {
   "late: raiser's middling pairs check": () => both(most("checkedflop", "raiser: second pair checks more than half", 0.9), most("checkedflop", "raiser: weaker top pair checks more than half", 0.75)),
   "late: a bet drives out nothing": () => both(most("checkedflop", "against the raiser's bet nothing folds more than half", 0.95), most("checkedflop", "against the raiser's bet strong top pair goes on more than half", 0.95)),
   "late: second pair against a first bet": () => both([row(R.checkedflop.facing, "Second pair")[0] < row(R.secondbet, "Second pair")[0] - 0.1, [row(R.checkedflop.facing, "Second pair"), row(R.secondbet, "Second pair")].map((r) => r.map(p))], most("checkedflop", "second pair goes on more than half against half the pot", 0.85), most("checkedflop", "second pair folds more than half against 1.5 pots", 0.55)),
-  "late: nothing folds to the first bet": () => most("checkedflop", "nothing folds more than half against half the pot", 0.9),
+  // "About nine turns in ten": 132 of 143 with turns solved to 0.5%, 92 of 103 to 0.2%, where fewer turns see that size often enough.
+  "late: nothing folds to the first bet": () => { const [a, b] = R.checkedflop.held["nothing folds more than half against half the pot"]; return [b >= 30 && Math.abs(a / b - 0.9) < 0.05, `${a} of ${b}`]; },
   // Bet sizes. These marks were written down and committed before anything was measured, by the words a lesson would use: "mostly", "usually"
   // 70%, "nearly always" 90%. What misses its mark is not said, or said to be no rule. Three missed: one pair smaller than strong hands on a
   // river after two calls (82 of 122), the pot or more on the turn (50 of 72), and a bigger bet on a high turn card (61 of 139).

@@ -64,7 +64,7 @@ export const LATE_LESSONS = [
       "When the raiser bets, hands with nothing mostly fold and strong top pairs mostly stay. So a middling pair that bets drives out much of what it beats. A check often gets it to a cheap showdown. A flush draw is different: it can win at once, or come in later.",
       { live: "sort", spot: "late", board: "KcJc5d", node: "quiet-first", intro: "You called from BB, and both checked the flop. You act first:" },
       { h: "Waiting is not folding" },
-      "Say the big blind bets and you hold second pair. Against half the pot it mostly calls. That is more often than against a second bet, because here nobody has bet before. Against one and a half times the pot it folds more often than it calls. Hands with nothing mostly fold to half the pot already.",
+      "Say the big blind bets and you hold second pair. Against half the pot it mostly calls. That is more often than against a second bet, because here nobody has bet before. Against one and a half times the pot it folds more often than it calls. On about nine turns in ten, hands with nothing fold more than half the time to half the pot already.",
       { live: "measured", rule: "checkedflop", part: "facing", does: "folds", short: ["Half the pot", "The pot", "1.5 pots"], intro: "The raiser checked the flop, and BB bets the turn. Who folds:", held: [["Second pair goes on more than half the time against half the pot", "second pair goes on more than half against half the pot"], ["Second pair folds more than half the time to 1.5 pots", "second pair folds more than half against 1.5 pots"]] },
     ],
     checks: [
