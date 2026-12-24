@@ -5,6 +5,7 @@ import { bb, pct, signed, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classFrom, className, classOf, classSize, combo, listed, name, parse, prettyAll, read, texture } from "./cards.js";
 import { ROUGH, disorder, outOfOrder, STREETS, SEATS, actLabel, actSay, counts, doubtful, grade, mainOf, GRADES, isAggro, order, preflopMix, price, readPreKey } from "./model.js";
 import { crowdFacts, crowdView, openLine, replies, roughOf } from "./tutor-crowd.js";
+import { unit } from "./setup.js";
 import { moneyLine, seatLine } from "./tutor-units.js";
 import { neighbour } from "./tutor-contrast.js";
 
@@ -386,7 +387,7 @@ export function suggestions(ctx) {
   if (d.toCall > 0 && d.street) out.push("What if the bet was bigger?");
   else if (d.street && d.acts.filter(isAggro).length > 1) out.push("How do I pick a bet size here?");
   out.push("How should I play my whole range here?", "What changes against loose, passive players?", "Make me a drill for spots like this", "Give me a rule of thumb I can remember");
-  return [...new Set(out)];
+  return [...new Set(out)].map(unit().text); // in the amounts on the table beside them
 }
 
 /* ---------- tools ---------- */

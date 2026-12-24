@@ -89,6 +89,8 @@ test("amounts and seats in the terms of the player's own table", async () => {
   as(LIVE);
   assert.equal(moneyLine(d, chosen), "In the player's money: pot $36, Bet 33% = $12, Bet 75% = $27, Bet 130% = $47, given up by the player's choice $3.80.");
   const utg = (await at("pf|", "KhJd", "Fold")).decision;
+  const kings = await at("pf|f r2.5", "KcKd", "Fold");
+  assert.match(F.suggestions({ kind: "decision", ...kings })[0], /raising to \$\d+ better than folding/);
   assert.match(seatLine(utg), /table of 8 that is the LJ seat/);
   assert.equal(seatLine(d), "");
   as(ONLINE);
