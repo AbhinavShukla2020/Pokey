@@ -20,7 +20,12 @@ import { Tree, openFlop } from "./tree.js";
 const MOST = 48; // flops kept on the device
 /** A solution further than this from perfect play is thrown away: no answer could be graded fairly by it. */
 export const WORST = 0.03;
-const LIMIT = { target: 0.005, maxMs: 60000 };
+/**
+ * Where a flop solved here stops. The margin of its answers (SPREAD in model.js) was fitted at this target and holds for no other: solved
+ * on to 0.15% with the same factor, 6.9% of all answers were right ones marked wrong, against 1.4% (19 flops, 316 questions), because
+ * the error of a single answer hardly shrinks with the distance reported. Change one only together with the other, measured again.
+ */
+export const LIMIT = { target: 0.005, maxMs: 60000 };
 const POT = ["limped pot", "raised pot", "3-bet pot", "4-bet pot"];
 const optOf = (depth, players = 6) => ({ ...(depth !== 100 && { stack: depth }), ...(players !== 6 && { players }) });
 /** Options for preflop() at the table and stacks of an entry. */

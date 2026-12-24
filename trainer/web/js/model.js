@@ -111,9 +111,10 @@ export const worse = (a, b) => ORDER.indexOf(a) - ORDER.indexOf(b);
  * against solves far more exact. Of all answers, right ones marked wrong went there from 7.6% to 0.5% on flops (0 to 1.0; 316 questions,
  * 19 flops), and from 7.4% to 0.4% on turns (0 to 0.8; solved to 0.2% instead of 0.5% as well) and from 2.2% to 1.7% on rivers (0.6 to 2.8),
  * these two on 32 flops with 489 and 283 questions. About one answer in eight on a flop and one in eleven on a turn is uncertain now, hardly any on a river.
+ * The 3.5 of flops holds only for the small solver stopped at 0.5% (LIMIT in flop-pool.js): solved further it calls right answers wrong.
  * A device that stops sooner has a wider margin: on a turn solved to 0.5% one mistake in nine is called uncertain, at 1% one in three.
  */
-const SPREAD = [1, 3.5, 7, 7];
+export const SPREAD = [1, 3.5, 7, 7];
 const reached = (d) => d.exploit ?? d.view?.exploit ?? 0;
 /**
  * A flop solved on the device counts as this far off at least, also where it was solved on to 0.14%, as in Study and for brought hands.

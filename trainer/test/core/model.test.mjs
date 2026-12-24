@@ -218,3 +218,11 @@ test("a loss is measured against what the player can win, not against chips abov
   assert.equal(M.grade(d, 0).share, 0.1);
   assert.equal(M.grade(d, 0).grade, "blunder");
 });
+
+test("the margin after the flop goes with how far the app solves each street", async () => {
+  const { LIMIT } = await import("../../web/js/flop-pool.js");
+  const { LATE } = await import("../../web/js/tree.js");
+  // Measured in these pairs, against far finer solves. Whoever changes a target or a factor has to measure the other again: a flop solved
+  // on to 0.15% with the factor of 0.5% marks five times as many right answers wrong.
+  assert.deepEqual([[LIMIT.target, M.SPREAD[1]], [LATE.turn.target, M.SPREAD[2]], [LATE.river.target, M.SPREAD[3]]], [[0.005, 3.5], [0.002, 7], [0.0005, 7]]);
+});
