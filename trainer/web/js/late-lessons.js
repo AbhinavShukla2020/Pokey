@@ -14,7 +14,7 @@ export const LATE_LESSONS = [
       "You raised, bet the flop and were called. You still have nothing: no pair and no draw. Look at the turn card. If it is higher than every card on the flop, mostly bet again. If it is not, mostly give up.",
       { live: "measured", rule: "turncard", short: ["Higher", "Lower", "Pair or suit"], intro: "The turn card is higher than the flop, lower, or it pairs the flop or is the third of a suit. Who bets again:", held: [["On higher cards, nothing bets at least half the time", "higher card: nothing bets at least half"], ["On the others, nothing bets less than half the time", "other cards: nothing bets less than half"]] },
       { h: "Why the high card" },
-      "The raiser holds that card more often than the big blind does. And every pair that called the flop now has one more card above it.",
+      "On most flops the raiser holds that card more often than the big blind does. And every pair that called the flop now has one more card above it.",
       { live: "rows", rows: [["King", "late", "Qh8h3c", "high"], ["Five", "late", "Qh8h3c", "low"], ["Another eight", "late", "Qh8h3c", "pair"]], intro: "BTN bet a third of the pot on the flop, BB called and checks. One flop, three turns:" },
       { h: "With something in your hand" },
       "Two pair or better mostly bets again on any card. Draws bet more often than hands with nothing, because they can still win when somebody calls. A strong top pair bets on most high cards and slows down when the turn pairs the flop or is the third of a suit.",
@@ -33,13 +33,13 @@ export const LATE_LESSONS = [
     prove: [{ late: { from: "bet", at: "face", hands: "middling" } }],
     drills: ["turn-defence"], game: "odds",
     body: [
-      "You called the flop and they bet again. Two things decide: which pair you have, and how big the bet is. Low pairs mostly fold, even to half the pot. A strong top pair mostly goes on, even against one and a half times the pot.",
-      { live: "measured", rule: "secondbet", does: "folds", short: ["Half the pot", "The pot", "1.5 pots"], intro: "BB called the flop and faces a second bet. Who folds:", held: [["Low pairs fold more than half the time, at any size", "low pairs fold more than half, any size"], ["Strong top pairs go on at least half the time, at any size", "strong top pair goes on at least half, any size"], ["Second pair goes on more than half the time against half the pot", "second pair goes on more than half against half the pot"], ["Second pair folds more than half the time to 1.5 pots", "second pair folds more than half against 1.5 pots"]] },
+      "You called the flop and they bet again. Two things decide: which pair you have, and how big the bet is. Low pairs mostly fold, even to half the pot. A strong top pair nearly always goes on up to the full pot. Even against one and a half times the pot it goes on more often than it folds.",
+      { live: "measured", rule: "secondbet", does: "folds", short: ["Half the pot", "The pot", "1.5 pots"], intro: "BB called the flop and faces a second bet. Who folds:", held: [["Low pairs fold more than half the time, at any size", "low pairs fold more than half, any size"], ["Strong top pairs go on at least half the time, up to the pot", "strong top pair goes on at least half, up to the pot"], ["The same against 1.5 pots", "strong top pair goes on at least half against 1.5 pots"], ["Second pair goes on more than half the time against half the pot", "second pair goes on more than half against half the pot"], ["Second pair folds more than half the time to 1.5 pots", "second pair folds more than half against 1.5 pots"]] },
       { h: "Second pair watches the size" },
       "In between stands second pair. Against half the pot it calls more often than it folds. Against one and a half times the pot it mostly folds. Against the full pot it is close: it folds more than half the time on about half of our spots.",
       { live: "holds", does: "folds", spot: "late", board: "Ks7s4d", nodes: [["Half", "second-50"], ["Pot", "second-100"], ["1.5 pots", "second-150"]], hands: [["KdJs", "Strong top pair"], ["Qc7c", "Second pair"], ["5h5c", "Low pair"], ["AcTs", "Ace high"]], intro: "One turn, three sizes. BB called the flop. How often each hand folds:" },
       { h: "Draws have one card left" },
-      "Nine outs come in about 20% of the time, four outs about 9%. Half the pot asks for 25%, the full pot for 33%. So gutshots mostly fold to any second bet. A flush draw mostly calls half the pot, and against one and a half times the pot it mostly folds.",
+      "Nine outs come in about 20% of the time, four outs about 9%. Half the pot asks for 25%, the full pot for 33%. So gutshots mostly fold to any second bet. A flush draw mostly calls half the pot, and against one and a half times the pot it folds more often than it calls.",
       { live: "sort", spot: "late", board: "Ks7s4d", node: "second-100", intro: "You called a small bet on the flop. BTN now bets the pot:" },
     ],
     checks: [
@@ -47,7 +47,7 @@ export const LATE_LESSONS = [
       { q: "You have second pair. Which second bet do you call more often than you fold?", a: ["Half the pot", "One and a half times the pot", "Both"], ok: 0, why: "Second pair calls half the pot more often than it folds. To one and a half times the pot it mostly folds." },
       { q: "They bet 6 into 12 on the turn. How much equity does a call need?", a: ["25%", "33%", "50%"], ok: 0, why: "6 / (12 + 6 + 6) = 25%." },
     ],
-    facts: ["The rule of this lesson: against a second bet low pairs mostly fold at any size, a strong top pair mostly goes on at any size, and second pair calls half the pot more often than not, is close against the pot, and mostly folds to one and a half times the pot.", POTS],
+    facts: ["The rule of this lesson: against a second bet low pairs mostly fold at any size, a strong top pair nearly always goes on up to the pot and more often than not beyond it, and second pair calls half the pot more often than not, is close against the pot, and mostly folds to one and a half times the pot.", POTS],
   },
   {
     id: "checkedflop", name: "Who bets after a checked flop", sum: "Draws bet, middling pairs wait",
@@ -81,7 +81,7 @@ export const LATE_LESSONS = [
     drills: ["river-bet"], game: "bets",
     body: [
       "How weak a pair can you still bet for value? Ask how much they have called already. If you both checked the turn, top pair mostly bets the river. After they have called two bets, the same top pair checks much more often, and second pair mostly checks.",
-      { live: "measured", rule: "thin", short: ["Turn checked", "Two calls"], intro: "BB checks the river. The same flops, turns and rivers after a checked turn and after two calls. Who bets:", held: [["Strong top pair bets as often or more after a checked turn", "strong top pair bets as often or more after a checked turn, same cards"], ["Second pair does too", "second pair, the same"], ["After a checked turn, one pair bets smaller than better hands", "after a checked turn pairs bet smaller than better hands"]] },
+      { live: "measured", rule: "thin", short: ["Turn checked", "Two calls"], intro: "BB checks the river. The same flops, turns and rivers after a checked turn and after two calls. Who bets:", held: [["Strong top pair bets as often or more after a checked turn", "strong top pair bets as often or more after a checked turn, same cards"], ["Second pair mostly does too", "second pair, the same"], ["After a checked turn, one pair bets smaller than better hands", "after a checked turn pairs bet smaller than better hands"]] },
       { h: "Why the turn matters" },
       "A second call throws out weak hands. After it fewer worse hands are left to pay you. When the turn was checked, most of them are still there.",
       { live: "holds", does: "bets", spot: "late", board: "9c4c2d", nodes: [["Turn checked", "one"], ["Two calls", "two"]], hands: [["Ac7s", "Two pair"], ["Ac8d", "Top pair"], ["JdJc", "Jacks under the ace"], ["Kh9s", "Second pair"]], intro: "The same river after a checked turn and after a call of one and a half times the pot. How often each hand bets:" },

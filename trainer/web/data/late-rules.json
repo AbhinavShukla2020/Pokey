@@ -159,6 +159,30 @@
      320,
      354
     ],
+    "low pairs fold more than half against half the pot": [
+     96,
+     115
+    ],
+    "strong top pair goes on at least half, up to the pot": [
+     216,
+     218
+    ],
+    "strong top pair goes on at least half against 1.5 pots": [
+     104,
+     136
+    ],
+    "gutshots fold more than half against half the pot": [
+     89,
+     103
+    ],
+    "gutshots fold more than half against the pot": [
+     84,
+     87
+    ],
+    "gutshots fold more than half against 1.5 pots": [
+     118,
+     119
+    ],
     "gutshots fold more than half, any size": [
      291,
      309

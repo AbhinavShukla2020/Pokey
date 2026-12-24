@@ -208,6 +208,12 @@ export function rules(spots) {
       held: {
         "low pairs fold more than half, any size": held([0.5, 1, 1.5].flatMap((z) => facing(turns, z)), (f) => (f.kinds["Low pair"] === undefined ? null : f.kinds["Low pair"] > 0.5)),
         "strong top pair goes on at least half, any size": held([0.5, 1, 1.5].flatMap((z) => facing(turns, z)), (f) => (f.kinds["Overpair or strong top pair"] === undefined ? null : f.kinds["Overpair or strong top pair"] <= 0.5)),
+        "low pairs fold more than half against half the pot": against("Low pair", 0.5, (x) => x > 0.5),
+        "strong top pair goes on at least half, up to the pot": held([0.5, 1].flatMap((z) => facing(turns, z)), (f) => (f.kinds[strong] === undefined ? null : f.kinds[strong] <= 0.5)),
+        "strong top pair goes on at least half against 1.5 pots": against(strong, 1.5, (x) => x <= 0.5),
+        "gutshots fold more than half against half the pot": against("Gutshot", 0.5, (x) => x > 0.5),
+        "gutshots fold more than half against the pot": against("Gutshot", 1, (x) => x > 0.5),
+        "gutshots fold more than half against 1.5 pots": against("Gutshot", 1.5, (x) => x > 0.5),
         "gutshots fold more than half, any size": held([0.5, 1, 1.5].flatMap((z) => facing(turns, z)), (f) => (f.kinds.Gutshot === undefined ? null : f.kinds.Gutshot > 0.5)),
         "second pair goes on more than half against half the pot": against("Second pair", 0.5, (x) => x < 0.5),
         "second pair folds more than half against 1.5 pots": against("Second pair", 1.5, (x) => x > 0.5),

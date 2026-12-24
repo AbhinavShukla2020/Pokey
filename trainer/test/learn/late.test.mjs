@@ -166,6 +166,12 @@ test("the table of rules says what fell, what got weaker and what is new", async
   const l = table({ a: x(true, "40 of 50"), b: x(true, "40 of 50"), c: x(true, "40 of 50") }, { a: x(true, "41 of 50"), b: x(true, "33 of 50"), c: x(false, "20 of 50"), d: x(true, "9 of 9") });
   assert.deepEqual(l.slice(1).map((t) => t.replace(/^.* of \d+ +/, "")), ["yes", "yes, weaker", "NO", "yes"]);
 });
+test("no share has fallen by ten points since somebody read its sentence, and the check for that works", async () => {
+  const { current, unread } = await import("../../late-table.mjs");
+  assert.deepEqual(unread(current()), {}, "node trainer/late-table.mjs names the sentences");
+  const x = (figs) => ({ ok: true, figs });
+  assert.deepEqual(unread({ a: x("64/29, 45 of 50, 40 of 50"), b: x("36 of 50"), c: x("9 of 9"), d: x("9 of 9") }, { a: "64/29, 45 of 50, 45 of 50", b: "40 of 50", c: "9 of 9" }), { a: "64/29, 45 of 50, 45 of 50", d: null });
+});
 test("what is said about hands of the same kind fits the hand: every stored hand, and 200 dealt questions", async () => {
   const S = await import("../../web/js/lesson-spots.js");
   const said = new Set();
