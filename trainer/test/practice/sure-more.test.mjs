@@ -47,7 +47,8 @@ test("a stored hand from a rougher pot has look-alikes, though its drill deals n
   const a = { ...M.attempt(f, 0), t: 1 };
   assert.ok(!D.isSure(a));
   const hands = new Set();
-  for (let i = 0; i < 12; i++) hands.add(String((await D.similar(a, { now: true })).hero.cards.map((c) => c >> 2)));
+  // King-queen is over four fifths of them: a dozen are all the same hand one time in eleven.
+  for (let i = 0; i < 80; i++) hands.add(String((await D.similar(a, { now: true })).hero.cards.map((c) => c >> 2)));
   assert.ok(hands.size > 1, `the same hand every time: ${[...hands]}`);
 });
 test("no re-test is offered for a habit that cannot come up", () => {
