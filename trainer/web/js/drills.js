@@ -583,7 +583,7 @@ async function postflopDeal(what, opt) {
         continue;
       }
       const hard = list.map(([, h]) => postHardness(h, v.acts, v.pot));
-      const at = { s: v.street, k: entry.id, n: titleOf(entry, p), p: seatName(entry, p), b: v.board, acts: v.acts, pot: v.pot, ac: margin({ street: v.street, exploit: v.exploit }), tc: Math.min(v.toCall || 0, v.stacks?.[p] ?? Infinity) };
+      const at = { s: v.street, k: entry.id, n: titleOf(entry, p), p: seatName(entry, p), b: v.board, acts: v.acts, pot: v.pot, ac: margin({ street: v.street, view: v }), tc: Math.min(v.toCall || 0, v.stacks?.[p] ?? Infinity) };
       const w = list.map(([c, h], x) => reach[c] * (hands ? 1 : lv[hard[x]]) * against(opt.tend, v.acts, h.freq) * wanted(opt.tells, at, { cards: COMBOS[c], freq: h.freq, ev: h.ev }));
       if (!sum(w)) continue;
       const j = draw(w);
