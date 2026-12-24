@@ -14,7 +14,7 @@ import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, liste
 import { GRADES, SEATS, STREETS, actLabel, actSay, doubtful, fineOf, grade, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct } from "./model.js";
 import { mainOf as mainPlay, meet } from "./because.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
-import { equity, preflop, sizeDoubt, sizeNote, solving, stopSolve, untaught } from "./engine.js";
+import { equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught, worthWaiting } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { MATCHUPS, anyBoard, bigOpen, canon, depthOf, entryFor, flopOf, kept, lineFor, lineKey, onHand, openBook, openOf, opened, recolour, solveFlop, useLibrary } from "./flop-pool.js";
 import { acting, bigNow, bigOpens, bigTables, linesOf, loosely, looseThreeBets, openingChart, preKey, preOpt, readPreKey, seatsFor } from "./seats.js";
@@ -1060,7 +1060,8 @@ export async function fullHand(opt = {}) {
 }
 /**
  * Go on with the hand of a decision: act(i) with the answer comes next. While the player still thinks about it, `think()` works out what
- * follows the solver's own play, as between the later streets. It never stops a solve that is under way: it waits for that one to end.
+ * follows the solver's own play, as between the later streets. A turn, a river or a flop
+ * more than half done that is being solved for later is finished first. Any other flop begins again afterwards: the answer would have stopped it anyway.
  */
 export function playOn(d) {
   if (!d.entry || d.proxy || d.street < 1) return null;
@@ -1126,7 +1127,7 @@ function playFrom(entry, p, hc, at) {
     const { signal } = think;
     const mine = (ahead = { i: top, asked: !polite });
     mine.job = first(async () => {
-      while (!mine.asked && solving() && !signal.aborted) await sleep(50);
+      while (!mine.asked && worthWaiting() && !signal.aborted) await sleep(50);
       if (signal.aborted) throw new Error("cancelled");
       return onward(at.steps, top, at.w, { now: true, signal, onProgress: (x) => hear?.(x) });
     });

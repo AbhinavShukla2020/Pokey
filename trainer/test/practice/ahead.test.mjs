@@ -1,4 +1,4 @@
-// The next street is worked out while the player still thinks: it costs no solve twice, takes no time from a solve that is under way, and is exactly as good.
+// The next street is worked out while the player still thinks: it costs no solve twice, lets a turn or river that is under way finish, and is exactly as good.
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { install, stopWorkers, workers } from "../core/shim.mjs";
@@ -54,10 +54,25 @@ test("another answer is worked out by itself", async () => {
   assert.fail("no decision with two ways on");
 });
 
-test("a solve under way is left alone while the player thinks", async () => {
+test("a flop solved for later makes room when it has only just begun", async () => {
+  const d = await onFlop();
+  const ranges = [0, 1].map((p) => Array.from({ length: 400 }, (_, i) => [i * 3 + p, 1]));
+  const flop = E.solveSpot("a flop for later", { board: "Ts6d4c", pot: 10, stack: [95, 95], ranges, target: 0.00001, maxMs: 120000, maxMb: 300 }).then(() => "solved", (e) => e.message);
+  assert.equal(E.worthWaiting(), false);
+  const hand = D.playOn(d);
+  hand.think();
+  const s = await hand.act(top(d));
+  assert.ok(s.decision || s.over);
+  hand.stop();
+  E.stopSolve();
+  assert.equal(await flop, "stopped");
+});
+
+test("a turn under way is left alone while the player thinks", async () => {
   const d = await onFlop();
   const ranges = [0, 1].map((p) => Array.from({ length: 400 }, (_, i) => [i * 3 + p, 1]));
   const busy = E.solveSpot("another spot", { board: "Ts6d4c2h", pot: 10, stack: [95, 95], ranges, target: 0.002, maxMs: 60000, maxMb: 300 });
+  assert.equal(E.worthWaiting(), true);
   const hand = D.playOn(d);
   const was = stops();
   hand.think();

@@ -173,11 +173,11 @@ export function solveSpot(key, req, onProgress) {
   solver().stop();
   live.key = key;
   live.info = null;
-  const me = { key, hear: [onProgress] };
+  const me = { key, hear: [onProgress], flop: req.board.length === 6, far: 0 };
   latest = me;
   me.run = chain.then(() => {
     if (latest !== me) throw new Error("stopped"); // overtaken while waiting for its turn
-    return solver().call({ op: "solveTo", ...req }, (p) => me.hear.forEach((f) => f?.(p)));
+    return solver().call({ op: "solveTo", ...req }, (p) => ((me.far = p.target / Math.max(p.exploit, p.target)), me.hear.forEach((f) => f?.(p))));
   }).then((r) => {
     if (latest === me && live.key === key) live.info = r;
     return r;
@@ -189,6 +189,8 @@ export function solveSpot(key, req, onProgress) {
 }
 /** Is a spot with two players being solved right now? */
 export const solving = () => !!latest;
+/** Is it better to let the solve under way end than to begin another one now? A turn or river takes a few seconds; a flop takes long, and is let go in its first half. */
+export const worthWaiting = () => !!latest && (!latest.flop || latest.far > 0.5);
 /** Give up on whatever is being solved; its promise fails with "stopped". */
 export const stopSolve = () => {
   latest = null;
