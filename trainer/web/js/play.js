@@ -4,7 +4,7 @@ import { h, fill, bb, signed, toast, uid, clamp } from "./util.js";
 import { face, read } from "./cards.js";
 import { SEATS, STREETS, GRADES, actLabel, counts, grade, toneOf, price as priceOf } from "./model.js";
 import { preflop, sizeDoubt, start } from "./engine.js";
-import { libraryIndex, openFlop, NodeView } from "./tree.js";
+import { LATE, libraryIndex, openFlop, NodeView } from "./tree.js";
 import { mixBars } from "./grid.js";
 import { bigNow, bigTables } from "./seats.js";
 import { settings } from "./settings.js";
@@ -598,7 +598,8 @@ function openRoom(root, leave) {
         bot.walkFlop(hand, g.lib.m, g.lib.tree).catch(() => null).then(async (w) => {
           // A size far from the stored ones ends the walk; what came before it can still be graded.
           for (const x of mine) bot.gradeFlop(g, x, w || (await bot.walkFlop(hand, g.lib.m, g.lib.tree, x.at + 1).catch(() => null)), g.lib.m, NodeView);
-          mine.forEach((x) => settled(x, g));
+          const doubt = await bot.sizeStory(hand, preflop);
+          mine.forEach((x) => settled(bot.withDoubt(x, doubt), g));
           refresh();
         });
       }
@@ -613,10 +614,10 @@ function openRoom(root, leave) {
         if (await bot.guessedPot(g.h, preflop)) return mine.forEach((x) => Object.assign(x, { state: "none", why: bot.GUESSED }));
         judge ??= start({});
         if (s.crowd) return bot.gradeCrowd(g, s, g.notes, judge.call, s.street === 2 ? 90000 : 20000);
-        await bot.gradeSpot(g, s, g.notes, (req) => Promise.race([judge.call({ ...req, ms: s.street === 2 ? 15000 : 4000, maxMb: 450 }), pause(60000).then(() => Promise.reject(new Error("too slow")))]), NodeView);
-      }).catch(() => {}).then(() => {
+        await bot.gradeSpot(g, s, g.notes, (req) => Promise.race([judge.call({ ...req, target: LATE[s.street === 2 ? "turn" : "river"].target, ms: s.street === 2 ? 15000 : 4000, maxMb: 450 }), pause(60000).then(() => Promise.reject(new Error("too slow")))]), NodeView);
+      }).catch(() => {}).then(() => bot.sizeStory(g.h, preflop)).then((doubt) => {
         waiting--;
-        mine.forEach((x) => (x.state === "wait" && Object.assign(x, { state: "none", why: "The solver could not finish this spot." }), settled(x, g)));
+        mine.forEach((x) => (x.state === "wait" && Object.assign(x, { state: "none", why: "The solver could not finish this spot." }), settled(bot.withDoubt(x, doubt), g)));
         if (T) save();
         if (!onScreen && !waiting) judge?.end(), (judge = null);
         refresh();

@@ -3,7 +3,7 @@
 import { worthWords } from "./defend.js";
 import { bb, pct, signed, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classFrom, className, classOf, classSize, combo, listed, name, parse, prettyAll, read, texture } from "./cards.js";
-import { ROUGH, disorder, outOfOrder, STREETS, SEATS, actLabel, actSay, counts, doubtful, grade, mainOf, GRADES, isAggro, order, preflopMix, price, readPreKey } from "./model.js";
+import { ROUGH, disorder, outOfOrder, STREETS, SEATS, actLabel, actSay, counts, doubtful, offLine, grade, mainOf, GRADES, isAggro, order, preflopMix, price, readPreKey } from "./model.js";
 import { crowdFacts, crowdView, openLine, replies, roughOf } from "./tutor-crowd.js";
 import { unit } from "./setup.js";
 import { moneyLine, seatLine } from "./tutor-units.js";
@@ -233,10 +233,9 @@ export function decisionFacts(d, chosen, extra = [], { simple } = {}) {
   const odd = cs && isPre(d.view) ? outOfOrder(d.view, classOf(...cs)) : null;
   if (odd !== null) out.push(`The chart contradicts itself here: ${className(classOf(...cs))} mostly ${d.freq[d.acts.findIndex((a) => a.t === "f")] > 0.5 ? "folds" : "plays"} and ${className(odd)}, ${betterThan(odd, classOf(...cs)) ? "a better" : "a worse"} hand, does the opposite. That is noise from training. Say that the answer for this hand is uncertain and do not call the player's choice a mistake.${around(d)}`);
   if (d.proxy) out.push(`The solver never gets here with the player's hand, so it has no answer for it. The play and EVs above belong to the nearest hand that does get here, ${prettyAll(d.proxy)}. Say so. Advice for the player's own hand is judgement.`);
-  if (odd === null && doubtful(d, chosen ?? mainOf(d))) out.push(d.multi ? openLine(d) : "The solution contradicts itself here, so its answer for this hand is uncertain. Say so, say which way the facts below lean, and do not call the player's choice a mistake.");
+  if (odd === null && doubtful(d, chosen ?? mainOf(d))) out.push(d.multi ? openLine(d) : `${offLine(d) ? "The solver seldom takes the line that led here, so it has hardly worked out what follows" : "The solution contradicts itself here"}, so its answer for this hand is uncertain. Say so, say which way the facts below lean, and do not call the player's choice a mistake.`);
   if (d.doubt) out.push(d.doubt);
   if (d.worth && !doubtful(d, chosen ?? mainOf(d))) out.push(worthWords(d, chosen ?? mainOf(d)));
-  if (d.rough) out.push("An earlier action in this hand is one the solver almost never takes, so its numbers from there on are rough.");
   if (chosen !== undefined && chosen !== null && d.acts[chosen]) {
     const g = grade(d, chosen, { simple });
     out.push(d.proxy || odd !== null || !counts(g) ? `The player chose: ${opts[chosen]}. This is not graded.` : `The player chose: ${opts[chosen]}. Grade: ${GRADES[g.grade].label}${g.loss ? `, giving up ${g.loss.toFixed(2)} bb (${pct(g.loss / d.pot, 1)} of the pot)` : g.loss === 0 ? ", no EV lost" : ""}.${simple && isAggro(d.acts[chosen]) ? " The player answered without a size, so the size is not theirs and is not graded." : ""}`);

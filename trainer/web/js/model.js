@@ -6,6 +6,13 @@ import { classOf, classSize, combo } from "./cards.js";
 /** Seats are numbered in postflop order, as in the engine. */
 export const SEATS = { 2: ["BB", "BTN"], 3: ["SB", "BB", "BTN"], 4: ["SB", "BB", "CO", "BTN"], 5: ["SB", "BB", "HJ", "CO", "BTN"], 6: ["SB", "BB", "UTG", "HJ", "CO", "BTN"],
   7: ["SB", "BB", "UTG", "LJ", "HJ", "CO", "BTN"], 8: ["SB", "BB", "UTG", "UTG1", "LJ", "HJ", "CO", "BTN"] };
+/** The seat names of a solved flop's table: six seats, unless it is for a seat that six do not have. */
+export const seatsOf = (e) => SEATS[e.players || 6];
+/**
+ * A line of a table of `n` told as one of `to` seats, which is the same hand once the first seats have folded: those folds
+ * are left out, or put in for a bigger table. Null when somebody there did not fold.
+ */
+export const seatedAt = (line, n, to = 6) => (to >= n ? [...Array(to - n).fill("f"), ...line] : line.slice(0, n - to).every((t) => t === "f") ? line.slice(n - to) : null);
 /** Seats in the order they act preflop. */
 export const order = (n) => (n === 2 ? [1, 0] : [...Array.from({ length: n - 2 }, (_, i) => i + 2), 0, 1]);
 /**
@@ -210,12 +217,25 @@ export function rival(d, i) {
   return d.ev.reduce((m, e, j) => (kindOf(d.acts[j]) !== kindOf(d.acts[i]) && near(j) && (m < 0 || e > d.ev[m]) ? j : m), -1);
 }
 /**
- * Is the answer itself in doubt? The words under it then say so, and grade() must not say anything else. Before the flop: a hand
- * out of order with its neighbours, a chart that is rough as a whole, values that contradict the chart, or `d.unsure`, which
+ * After the flop with two players: a line the solver seldom takes. An action below this share of the range that takes it is hardly
+ * worked out, and neither is what follows, so the answers after it are not graded. Measured on 1281 decisions against finer solves
+ * (a mistake that costs under 1% of the pot, or a good answer that costs over 2.5%): with the rarest action on the way under 2%,
+ * 10 to 11% of the marks were wrong, from 2 to 5% 4 to 7%, from 5 to 10% 1 to 3%, above that 1 to 2%. Solving longer does not
+ * cure it, nor does solving again from the decision itself: who holds what after such an action is not settled by the solution.
+ * THE rule for Practice, Play, own hands, Study and the tutor.
+ */
+export const RARE = 0.05;
+/** `d.view.rare` is the smallest share on the way there (tree.js, playbot.js), `d.rough` a rare step that the tree no longer knows (drills.js). */
+export const offLine = (d) => !!d.street && !d.limits && (!!d.rough || d.view?.rare < RARE);
+export const RARE_SAYS = "The solver seldom takes the line that led here, so it has hardly worked out what follows. Take this answer as uncertain.";
+/**
+ * Is the answer itself in doubt? The words under it then say so, and grade() must not say anything else. After the flop:
+ * a line the solver seldom takes (offLine). Before the flop: a hand out of order with its neighbours, a chart that is rough as a
+ * whole, values that contradict the chart, or `d.unsure`, which
  * weigh() in preflop-why.js finds out before the player answers (it needs other seats' charts or equity).
  */
 export function doubtful(d, i) {
-  if (d.unsure) return true;
+  if (d.unsure || offLine(d)) return true;
   if (Array.isArray(d.un)) return d.un.includes(i); // a packed spot (tutor-spotcard.js) brings the answer along
   if (d.street) return d.limits && d.ev && d.acts ? rival(d, i) >= 0 : noisy(d, i);
   const pf = d.view;

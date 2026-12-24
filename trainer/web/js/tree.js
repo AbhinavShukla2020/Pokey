@@ -11,8 +11,10 @@ export const TURN = { turnBet: [0.5, 1, 1.5] };
  * How near to its end a turn or river is solved here, as a share of the pot, and the longest it may take. With 1.2% and 0.4%, as it was
  * until December 2026, 3 to 11% of the "mistakes" on a turn and 1 to 8% on a river cost less than 1% of the pot by a solve ten times finer; now it is
  * less than half of that. These limits take about half as much time again on a turn, and a river stays under a third of a second.
+ * Rivers went from 0.15% to 0.05% after that: of all marks on 12 rivers 1.2% were wrong before and 0.3% are now, for half as much time
+ * again (0.04 s in the middle, 0.21 s at most on one thread).
  */
-export const LATE = { turn: { target: 0.005, maxMs: 15000 }, river: { target: 0.0015, maxMs: 4000 } };
+export const LATE = { turn: { target: 0.005, maxMs: 15000 }, river: { target: 0.0005, maxMs: 4000 } };
 const file = (f) => new URL("../data/flops/" + f, import.meta.url).href;
 
 /** Solved flops are stored packed. A server that has already unpacked one is fine too. */
@@ -52,6 +54,7 @@ const blocked = (c, card) => COMBOS[c][0] === card || COMBOS[c][1] === card;
  *   stacks/bets: [oop, ip] behind / in front on this street
  *   reach: [Float32Array(1326), Float32Array(1326)]  both ranges at this point
  *   at(combo) -> {freq, ev} or null, mix: overall frequency per action, ev: average value
+ *   rare: the smallest share of a range that took any action on the way here (1 at the start)
  *   source: "library" or "live", exploit: distance from equilibrium as a share of the pot
  */
 export class NodeView {
@@ -203,10 +206,19 @@ export class Tree {
     return { player: s.p, acts: s.acts, hands };
   }
 
+  /** The smallest share of a range that took any action on the way to `key`: 1 at the start. model.RARE is the line below which nothing is graded. */
+  rarest(key) {
+    const steps = key ? key.split(".") : [];
+    while (/[cdhs]/.test(steps.at(-1) || "")) steps.pop();
+    if (!steps.length) return 1;
+    const i = +steps.pop();
+    const v = this.cache.get(steps.join("."));
+    return v ? Math.min(v.rare ?? 1, v.mix[i] ?? 1) : 1;
+  }
   keep(key, from, n, extra) {
     const p = n.player;
     const acts = n.acts.map((a) => ({ ...a, allin: a.to !== undefined && a.to >= from.bets[p] + from.stacks[p] - 0.011 || undefined }));
-    const v = new NodeView({ ...from, ...extra, ...n, acts, street: from.board.length - 2 });
+    const v = new NodeView({ ...from, ...extra, ...n, acts, street: from.board.length - 2, rare: this.rarest(key) });
     this.cache.set(key, v);
     return v;
   }

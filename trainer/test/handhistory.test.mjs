@@ -306,7 +306,7 @@ test("an open to 5 bb is judged by the chart for big opens", async () => {
 
 test("at eight seats a line is compared with the library once the first two have folded", () => {
   assert.equal(shape(["f", "f", "f", "f", "f", "r2.5", "f", "c"], 8), shape(["f", "f", "f", "r2.5", "f", "c"]));
-  assert.equal(shape(["f", "c", "f", "f", "f", "r2.5", "f", "c"], 8), "");
+  assert.equal(shape(["f", "c", "f", "f", "f", "r2.5", "f", "c"], 8), "7:cfffrfc", "a line of seven seats, like none of six");
 });
 
 test("odd sizes are matched and pointed out", async () => {

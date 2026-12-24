@@ -4,7 +4,7 @@
 import { aimAt } from "./because.js";
 import { bb, draw, sum } from "./util.js";
 import { CLASS, COMBOS, classCombos, className, classOf, classSize, combo, name, parse, pretty, prettyAll, read, texture } from "./cards.js";
-import { SEATS, STREETS, actLabel, actSay, attempt, isAggro, preKey } from "./model.js";
+import { SEATS, STREETS, actLabel, actSay, attempt, isAggro, preKey, seatsOf } from "./model.js";
 import { equity, preflop } from "./engine.js";
 import { Tree, libraryIndex, openFlop } from "./tree.js";
 import { classes, spread } from "./study-kit.js";
@@ -60,10 +60,10 @@ export async function findFlop(text) {
   if (exact) return exact;
   let list = ix;
   const same = (a, b) => [...a].sort().join() === [...b].sort().join();
-  const seats = /\b(utg|hj|mp|co|btn|bu|sb|bb)\s*(?:vs?\.?|against)\s*(utg|hj|mp|co|btn|bu|sb|bb)\b/i.exec(t);
+  const seats = /\b(utg1?|lj|hj|mp|co|btn|bu|sb|bb)\s*(?:vs?\.?|against)\s*(utg1?|lj|hj|mp|co|btn|bu|sb|bb)\b/i.exec(t);
   if (seats) {
     const two = seats.slice(1).map((x) => x.toUpperCase().replace("BU", "BTN").replace(/^BTNTN$/, "BTN").replace("MP", "HJ"));
-    list = list.filter((x) => same(x.seats.map((s) => SEATS[6][s]), two));
+    list = list.filter((x) => same(x.seats.map((s) => seatsOf(x)[s]), two));
   }
   const cards = t.split(/[\s,;]+/).map((x) => (x.length >= 6 ? parse(x) : null)).find((x) => x?.length === 3) || parse((t.match(/(?:\b[2-9tjqka][cdhs]\b[\s,]*){3}/i) || [""])[0]) || [];
   if (cards.length) list = list.filter((x) => same(parse(x.board), cards));
@@ -90,7 +90,7 @@ async function base(ctx, a) {
     if (!x) no("This flop is no longer stored.");
     const tree = await openFlop(id);
     if (steps.length && !tree.has(steps)) no("This spot has to be solved again before it can be shown.");
-    return postSpot({ view: await tree.node(steps), tree: async () => tree, steps, names: x.seats.map((s) => SEATS[6][s]), link: { id, steps }, title: `${x.who}, ${x.pot_type}` });
+    return postSpot({ view: await tree.node(steps), tree: async () => tree, steps, names: x.seats.map((s) => seatsOf(x)[s]), link: { id, steps }, title: `${x.who}, ${x.pot_type}` });
   };
   if (a.line !== undefined) return at(readable(() => readLine(a.line === "none" ? "" : a.line), "That preflop line could not be read."), said());
   if (a.flop) return library((await findFlop(a.flop)).id, []);

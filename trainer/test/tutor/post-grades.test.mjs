@@ -34,13 +34,13 @@ test("another size that is graded good is not called the wrong size", () => {
     assert.equal(because(d, 2).code === "size", M.grade(d, 2).score < 100, `${gap / 100} bb behind: ${M.grade(d, 2).grade}, ${because(d, 2).lead}`);
   }
 });
-test("turns and rivers are solved to half a percent and to 0.15% of the pot", { timeout: 120000 }, async () => {
+test("turns and rivers are solved to half a percent and to 0.05% of the pot", { timeout: 120000 }, async () => {
   const range = (...hands) => { const r = new Float32Array(1326); C.COMBOS.forEach((_, c) => hands.includes(C.className(C.CLASS[c])) && (r[c] = 1)); return r; };
   const ranges = [range("AQs", "KQs", "QJs", "JJ", "TT", "99", "87s", "A5s", "KJs"), range("AKo", "AQo", "KQo", "QQ", "AA", "JTs", "98s", "A4s", "T9s")];
   const turn = await new Tree({ ranges, board: C.parse("Qs6s5d2h"), pot: 23, stacks: [89, 89] }).node([]);
   assert.ok(turn.exploit <= 0.005, `turn ${turn.exploit}`);
   const river = await new Tree({ ranges, board: C.parse("Qs6s5d2hJd"), pot: 23, stacks: [89, 89] }).node([]);
-  assert.ok(river.exploit <= 0.0015, `river ${river.exploit}`);
+  assert.ok(river.exploit <= 0.0005, `river ${river.exploit}`);
 });
 test("with three or more players a loss just over what the solution can tell is not called certain", async () => {
   const L = await A.load("multiway-lib.js");

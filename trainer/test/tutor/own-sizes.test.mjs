@@ -68,3 +68,30 @@ test("a flop where nobody bet keeps the usual sizes", async (t) => {
   const { trees } = await run(t, btn("Td7c2s", ["x", "x"]));
   assert.equal(trees[0].sizes, undefined);
 });
+
+test("an open of a size the charts do not know is said on every street, once", async (t) => {
+  const { sizeDoubt } = await load("engine.js");
+  const hand = (to) => blank({ n: 6, hero: 1, cards: parse("9h8h"), board: parse("Td7c2s5h"), acts: ["f", "f", "f", "r" + to, "f", "c", "x", "b5", "c", "x", "b9", "c"] });
+  const { text } = await sizeDoubt(["f", "f", "f", "r6", "f"], {});
+  assert.match(text, /not trained on a raise to 6 bb/);
+  const { s } = await run(t, hand(6));
+  assert.ok(s.spots.length > 3);
+  for (const x of s.spots) {
+    assert.equal(x.state, "done", x.why);
+    assert.equal(x.d.doubt, text, `street ${x.street}`);
+    assert.equal(x.why.split(text).length, 2, `street ${x.street}: ${x.why}`);
+  }
+  for (const x of (await run(t, hand(2.5))).s.spots) assert.ok(!x.d.doubt && !/trained/.test(x.why || ""), x.why);
+});
+test("Play says it after the flop too, once, and only under a graded answer", async () => {
+  const bot = await load("playbot.js");
+  const { preflop } = await load("engine.js");
+  const h = (to) => ({ start: Array(6).fill(10000), log: ["f", "f", "f", "r", "f", "c"].map((x, i) => ({ street: 0, t: x, ...(x === "r" && { to }) })) });
+  const text = await bot.sizeStory(h(600), preflop);
+  assert.match(text, /not trained on a raise to 6 bb/);
+  assert.equal(await bot.sizeStory(h(250), preflop), "");
+  const x = { street: 2, state: "graded", why: "", d: {} };
+  assert.equal(bot.withDoubt(bot.withDoubt(x, text), text).why, text);
+  assert.equal(x.d.doubt, text);
+  assert.equal(bot.withDoubt({ street: 2, state: "none", why: "no", d: {} }, text).why, "no");
+});
