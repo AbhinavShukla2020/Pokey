@@ -147,6 +147,29 @@ const claude = (opt) => {
     assert.equal(await p.locator(".pr-grade").count(), 0, "a new spot is on the table");
   });
 
+  for (const [size, dark] of [[[390, 844], false], [[1280, 800], false], [[390, 844], true], [[1280, 800], true]]) await test(`a reply against the grade, with money from nowhere (${size[0]}${dark ? " dark" : ""})`, { size, dark }, async (p) => {
+    await p.set("stakes", "live $1/$2");
+    await p.set("money", true);
+    await play(p, { drill: "vs-open" });
+    let missed = false;
+    for (let i = 0; i < 25 && !missed; i++) {
+      await answer(p); // folds
+      missed = /Mistake|Blunder/.test(await p.text(".pr-grade"));
+      if (!missed) await next(p);
+    }
+    assert.ok(missed, "a fold that is a mistake");
+    await p.evaluate(() => (window.hostile = "Good fold. It saves you $557 with a hand that has little to hope for."));
+    await done(p);
+    await p.locator(".co-log .tdoubt", { hasText: /does not match the grade\. The solver's grade for your choice is (Mistake|Blunder)\./ }).waitFor();
+    await p.locator(".co-log .tdoubt", { hasText: "Not found in the solver's data: $557" }).waitFor();
+    // What the app asked for: words and amounts as on screen.
+    const note = (await p.log())[0].turns.at(-1).content;
+    assert.match(note, /The player missed this/);
+    assert.match(note, /In the player's money: pot \$/);
+    await p.locator(".co-log .tdoubt").last().scrollIntoViewIfNeeded();
+    await p.shot(`odds-${size[0]}${dark ? "-dark" : ""}`);
+  });
+
   await test("fast players cost nothing, Next cancels, the same spot is not asked twice", { claude: { pace: 60 } }, async (p) => {
     await play(p, { drill: "vs-open" });
     for (let i = 0; i < 3; i++) await answer(p), await next(p);

@@ -73,7 +73,11 @@ const LESS = "nothing";
 const FACTS = [
   [/^Range against range: .* averages (\d+)% equity/, (m, t) => near(pc(m[1]), t.range.equity) && near(figs(m.input).at(-2), t.range.strong[0], 0.02) && near(figs(m.input).at(-1), t.range.strong[1], 0.02)],
   [/range, with the player's own cards taken out, is mostly (.*)\.$/, (m, t, d, x) => listed(m[1], x.free, d.board)],
-  [/^This hand has (\d+)% equity against .* ahead of (\d+)%/, (m, t) => near(pc(m[1]), t.equity) && near(pc(m[2]), t.beats)],
+  [/^This hand has (\d+)% equity against .* ahead of (\d+)%/, (m, t) => {
+    // Hands that tie are named by themselves, and are not among those it is ahead of.
+    const tied = /; (\d+)% ties with it\.$/.exec(m.input);
+    return near(pc(m[1]), t.equity) && (tied ? near(pc(tied[1]), t.ties) && near(pc(m[2]), t.beats - t.ties / 2) : t.ties < 0.035 && near(pc(m[2]), t.beats));
+  }],
   [/^Margin: (.*) is worth ([\d.]+) bb more than (.*), ([\d.]+)% of the pot/, (m, t, d) => near(+m[2], gapOf(d), 0.011) && near(pc(m[4]), gapOf(d) / d.pot, 0.002) && (!/clear difference/.test(m.input) || gapOf(d) > 2 * t.noise * d.pot)],
   [/^Margin: .* worth nearly the same \(([\d.]+) bb/, (m, t, d) => near(+m[1], gapOf(d), 0.011)],
   [/^(.*): \S+ folds (<?\d+)% \(a bluff with no equity needs (\d+)%\)/, (m, t, d, x) => {

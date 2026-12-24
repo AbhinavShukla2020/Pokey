@@ -30,4 +30,4 @@ export function applyTheme() {
 function paintBar() {
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", getComputedStyle(document.body).backgroundColor);
 }
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", paintBar);
+globalThis.matchMedia?.("(prefers-color-scheme: dark)").addEventListener("change", paintBar);

@@ -28,17 +28,18 @@ export async function aheadFacts(d) {
     out.push(`The cards to come, ${s.said.toLowerCase()} (the solver's main play here is ${actLabel(d.acts[mainOf(d)], { pot: d.pot })}): the hand wins ${a.many > 2 ? "about " : ""}${pct(a.now)} now. ${a.lines().map((x) => x.text).join(" ")} (${moves}.)${a.solved ? ` ${aheadExact(a)}` : a.many > 2 ? ` How the ${a.street} is played there is not solved card by card, so give no number of streets.` : ` How many more bets the hand is worth has not been worked out yet: ask rest_of_hand first, or do not say it.`}`);
   }
   const l = await offers(d).catch(() => []);
-  for (const id of ["kicker", "suit", "size"]) if (l.some((x) => x.id === id)) {
+  for (const id of ["kicker", "size", "suit"]) if (l.some((x) => x.id === id)) {
     const x = await change(d, id).catch(() => null);
-    if (x) out.push(`What if, ${x.title.toLowerCase()}: ${x.words} ${x.verdict}${x.moved ? ` ${x.moved.text}` : ""}`);
+    // Other suits that change nothing explain nothing, unless there is no other question to ask.
+    if (x && !(id === "suit" && /^The answer stays/.test(x.verdict) && out.some((l) => l.startsWith("What if, ")))) out.push(`What if, ${x.title.toLowerCase()}: ${x.words} ${x.verdict}${x.moved ? ` ${x.moved.text}` : ""}`);
   }
-  if (d.multi) out.push(...(await versusFacts(d)));
+  if (d.multi && (await versus(d).catch(() => null))?.own) out.push(...(await versusFacts(d))); // another pot is for the lookup, where it is asked about
   return out;
 }
 
 export async function restOfHand(d, card) {
   const a = aheadOf(d);
-  if (!a || !(await a.chances())) return { result: "There is no rest of this hand to plan: the solver folds, all the money goes in, or its answer is in doubt. Say so." };
+  if (!a || !(await a.chances())) return { result: "The app has no plan for the later cards of this hand: the solver mostly folds, all the money goes in, its answer is in doubt or the line is not solved further. Give no figures for those cards." };
   const c = card ? parse(String(card).trim())?.[0] : null;
   if (card && (c === undefined || c === null || !a.deck.includes(c))) throw new Error("That is no card that can still come. Write one like Th.");
   await patient(a.solve({ waited: true }));

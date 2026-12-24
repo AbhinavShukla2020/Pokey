@@ -29,6 +29,7 @@ export async function truth(d) {
   const eq = new Map((await engine.equity({ a: theirs.map(([c, w]) => [c, cap(w)]), b: [[hc, 1]], board, combos: true })).combos.map(([c, e]) => [c, 1 - e]));
   const eqOf = (l) => (W(l) ? sum(l.map(([c, w]) => w * (eq.get(c) ?? 0.5))) / W(l) : null);
   const beats = (l) => (W(l) ? sum(l.map(([c, w]) => w * (ahead.get(c) > 0 ? 1 : ahead.get(c) ? 0 : 0.5))) / W(l) : null);
+  const ties = sum(theirs.map(([c, w]) => (ahead.get(c) ? 0 : w))) / W(theirs);
   const pot = Math.max(1, d.toCall > 0 ? model.price(d).win : d.pot);
   const bestOf = {};
   d.acts.forEach((a, i) => (bestOf[kind(a)] === undefined || d.ev[i] > d.ev[bestOf[kind(a)]]) && (bestOf[kind(a)] = i));
@@ -39,7 +40,7 @@ export async function truth(d) {
   const other = Object.keys(bestOf).filter((k) => k !== does).sort((a, b) => d.ev[bestOf[b]] - d.ev[bestOf[a]])[0];
   const t = {
     does, at, gap: other === undefined ? null : (d.ev[at] - d.ev[bestOf[other]]) / pot, other, noise: Math.max(0.005, d.exploit || 0), pot,
-    equity: eqOf(theirs), beats: beats(theirs), need: d.toCall > 0 ? model.price(d).need : null, bets: {}, river: d.street === 3, made: C.read(mine, d.board), sure: share(does),
+    equity: eqOf(theirs), beats: beats(theirs), ties, need: d.toCall > 0 ? model.price(d).need : null, bets: {}, river: d.street === 3, made: C.read(mine, d.board), sure: share(does),
   };
   const st = async (i) => (v.next(i) === "node" && d.tree.has([...d.steps, i]) ? d.tree.node([...d.steps, i]) : null);
   for (const [i, a] of d.acts.entries()) {
