@@ -94,15 +94,16 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok((await p.locator(".pr-stage .board .card").count()) === 4, "a question on the turn is open");
   await ways.reload();
   await offer();
-  const solved = () => p.waitForFunction(() => import("/js/engine.js").then((m) => m.live.info), null, { timeout: 60000 });
-  await solved();
+  const board = await p.evaluate(() => Promise.all([import("/js/store.js"), import("/js/cards.js")]).then(([s, c]) => s.get("meta", "practice-open").q.a.b.map(c.name).join("")));
+  const inside = () => p.evaluate(() => import("/js/engine.js").then((m) => (m.live.info && m.live.key) || ""));
+  for (let i = 0; i < 300 && !(await inside()).includes(`"${board}"`); i++) await p.waitForTimeout(200);
+  const key = await inside();
   await p.waitForTimeout(500);
-  const key = await p.evaluate(() => import("/js/engine.js").then((m) => m.live.key));
   const tap = Date.now();
   await p.click(".pr-left .btn");
   await p.waitForSelector(".pr-dock .act", { timeout: 60000 });
   ok((await seen()) === turn, `solved while the list was read, it is the same question (${Date.now() - tap} ms after the tap)`);
-  ok(key.includes("board"), "and it was that street which was solved");
+  ok(key.includes(`"${board}"`), `and it was its own street that was solved, ${board}`);
   // Tapped at once, and left at once: neither stops the question from coming back.
   await ways.reload();
   await p.click(".pr-left .btn");
