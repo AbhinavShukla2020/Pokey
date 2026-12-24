@@ -222,9 +222,10 @@ export function trends(all, most = 10) {
 
 /* ---------- habits, street by street ---------- */
 
-/** [{street, facing: habit|null, first: habit|null}] with habit {n, rows: [{kind, you, solver, z}], off: kind|null, dir}. */
-export function habits(all) {
-  const clear = patterns(all, drillWeights).found.filter((p) => p.sure === "sure" && p.act);
+/** `fine`: the same answers with the uncertain ones (flatten with `near`), which is what habits are judged by.
+ * [{street, facing: habit|null, first: habit|null}] with habit {n, rows: [{kind, you, solver, z}], off: kind|null, dir}. */
+export function habits(all, fine = all) {
+  const clear = patterns(fine, drillWeights).found.filter((p) => p.sure === "sure" && p.act);
   return [0, 1, 2, 3].map((s) => {
     const l = all.filter((h) => h.s === s);
     const canFold = (h) => h.x.some((a) => a.t === "f");

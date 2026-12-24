@@ -400,7 +400,7 @@ export async function show(el) {
       !WIDE() && ["time", "Over time", () => h("section.pg-lead", over(), cost())],
       ["map", "By situation", () => skillMapView(skills, { practise: practiseSkill, goal: setGoal, hands: showHands, lesson: lessonLink, goalId: () => goalDoc()?.id })],
       ["players", "By players", () => crowdView(a.crowd, { name: (id) => (playable(id) ? known(id).name : null), play: (id) => go("practice", { drill: id }), lesson: (id) => lessonNamed([id]) })],
-      ["habits", "Your habits", () => habitsView(habits(all))],
+      ["habits", "Your habits", () => habitsView(habits(all, flatten(store.all("sessions"), { near: true })))],
       ["hands", "Missed hands", mistakes],
       ["start", "Starting hands", map],
       ["drills", "By drill", results],

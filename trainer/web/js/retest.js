@@ -94,7 +94,7 @@ export function judge(id, all, at, run, o = BEFORE) {
 /** Fewer answers than this are a re-test broken off: it does not count, and stays on offer. */
 export const LEAST = 12;
 /** The re-tests taken of a weakness, oldest first: [{t: when it began, run: its answers}]. */
-export const takenOf = (id, sessions) => (sessions || []).filter((s) => s.mode === "retest" && s.focus === id && s.hands?.length >= LEAST).sort((a, b) => a.start - b.start).map((s) => ({ t: s.start, run: flatten([s]) })).filter((x) => x.run.length);
+export const takenOf = (id, sessions) => (sessions || []).filter((s) => s.mode === "retest" && s.focus === id && s.hands?.length >= LEAST).sort((a, b) => a.start - b.start).map((s) => ({ t: s.start, run: flatten([s], { near: true }) })).filter((x) => x.run.length);
 
 /** The drills of a finding that practice deals from today: only those the solver is sure of, unless the player has all spots on (trust.js). */
 const dealt = (x) => (onlySure() && x.rare ? [] : x.drills).filter((id) => !onlySure() || KNOWN.has(id));
