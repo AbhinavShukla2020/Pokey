@@ -2,17 +2,18 @@
 import { h, fill, toast, sum, clamp, markdown, day, uid, ago } from "./util.js";
 import { className, prettyAll } from "./cards.js";
 import { rangeGrid, mixFill } from "./grid.js";
-import { card } from "./table.js";
+import { card, cardRow } from "./table.js";
 import { motif } from "./motif.js";
 import { setSetting, settings } from "./settings.js";
 import { plays } from "./setup.js";
+import { examples, plainly } from "./finding-words.js";
 import * as store from "./store.js";
 import { go, icon } from "./app.js";
 import { SURE, onlySure } from "./trust.js";
 import { activity, analyse, analysisFacts, flatten, mistakeText, suggestDrills } from "./leaks.js";
-import { MIN_SKILL, direction, drillFor, focusProgress, habits, keyOf, lessonsFor, skillFacts, skillMap, trends } from "./skills.js";
+import { MIN_SKILL, direction, drillFor, focusProgress, habits, keyOf, lessonsFor, skillFacts, skillMap, trends, week as weekOf } from "./skills.js";
 import { crowdSay } from "./crowd.js";
-import { tooFine } from "./model.js";
+import { STREETS, tooFine } from "./model.js";
 import { crowdView, date, habitsView, reviewView, skillMapView, trendChart, weekView } from "./progress-parts.js";
 import { whenLine, wonLine, worksView } from "./retest-view.js";
 import { goal as goalDoc, nextUp } from "./next.js";
@@ -27,6 +28,8 @@ const sureOf = (l) => !onlySure() || !l.drill || SURE.has(l.drill);
 /** Hands needed before the coach has something to say, and before a new report is worth writing. */
 const ENOUGH = 20;
 const AGAIN = 40;
+/** With fewer spots than this and nothing found it is too early to say that nothing stands out: the same number as in analysisFacts(). */
+const MANY = 250;
 const count = (n, w) => `${n.toLocaleString("en")} ${w}${n === 1 ? "" : "s"}`;
 
 /* ---------- drawings ---------- */
@@ -159,8 +162,10 @@ function factsOf(m) {
 /* ---------- the screen ---------- */
 
 // What the player has opened stays open while the page draws itself again, and when they come back.
-const seen = { nums: false, coach: false, tab: null };
+const seen = { nums: false, coach: false, work: null, week: false, more: false, tab: null };
 const WIDE = () => innerWidth > 760;
+/** Room for two columns: the week and the work so far stand open beside each other. On a phone they are rows to open. */
+const ROOM = () => innerWidth > 1000;
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
 
 export async function show(el) {
@@ -209,41 +214,61 @@ export async function show(el) {
     return slot;
   };
 
-  /* am I getting better */
+  /* how am I doing */
 
   function lead() {
     const d = direction(all);
-    const steps = trends(all);
+    const early = a.hands < d.need; // direction() says how many it takes
+    const score = a.hands >= ENOUGH ? ` So far you score ${a.score} of 100. 100 is playing every spot the way the solver does.` : "";
     const say = d.say === "few" ? (a.hands < ENOUGH ? "Just getting started" : "Too early to say if you are improving")
       : { up: "You are getting better", down: "Lately it has been harder going", same: "Holding steady" }[d.say];
-    const more = d.say === "few" ? `Comparing you with your earlier self takes about ${d.need} spots. You have ${a.hands}.`
-      : `Over the same mix of easy and hard spots your last ${d.late} spots score ${Math.round(d.now)} of 100, the ones before ${Math.round(d.before)}.${d.say === "same" ? " A gap that small can be chance." : ""}`;
-    const shift = d.easier && h("p.soft", `Your recent spots were ${d.easier} than before, so your plain score ${Math.round(Math.abs(d.raw)) < 1 ? "stands still" : d.raw > 0 ? `rose by ${Math.round(d.raw)}` : `fell by ${Math.round(-d.raw)}`}. That part is left out here.`);
+    const [now, was] = [Math.round(d.now), Math.round(d.before)];
+    const more = d.say === "few" ? (early ? `You have ${count(a.hands, "spot")}. From about ${d.need} on you will see here if you are getting better.` : "Your latest spots are too unlike the earlier ones to compare them fairly yet.") + score
+      : `Your last ${d.late} spots score ${now} of 100, ${{ up: `up from ${was} on spots just as hard. That is more than luck explains.`, down: `down from ${was} on spots just as hard. A rest or an easier drill may help.`, same: `against ${was} before on spots just as hard. A gap that small can be chance.` }[d.say]}`;
     return h("div.pg-lead",
-      h("div.pg-top", h("h2", say), h("p", more), h("div.pg-won", up && wonLine(up.works)), shift, a.moods.map((x) => h("p", h("b", `${x.title}. `), x.detail, x.fix && ` ${x.fix}`))),
-      WIDE() && over(steps), h("div", a.hands >= ENOUGH && crowdLine(), WIDE() && cost()));
+      h("div.pg-top", h("h2", say), h("p", more), h("div.pg-won", up && wonLine(up.works)), ROOM() && [easier(d), moods()]),
+      ROOM() && over(), ROOM() && cost());
   }
-  /** Pots with three or more players get a sentence of their own in the verdict; the table behind it is one tap away. */
-  function crowdLine() {
-    return h("p.pg-crowd", h("b", "Three or more players. "), crowdSay(a.crowd), " ", h("button.btn.quiet.small", { type: "button", onclick: () => {
+  /** Haste, late hours, trusting a feeling: on a phone they come after the weakness. */
+  const moods = () => a.moods.map((x) => h("p.pg-mood", h("b", `${x.title}. `), x.detail, x.fix && ` ${x.fix}`));
+  /** Why the plain score moved otherwise than the comparison above. */
+  const easier = (d = direction(all)) => d.easier && h("p.soft", `Your recent spots were ${d.easier} than before, so your plain score ${Math.round(Math.abs(d.raw)) < 1 ? "stands still" : d.raw > 0 ? `rose by ${Math.round(d.raw)}` : `fell by ${Math.round(-d.raw)}`}. That part is left out here.`);
+  /** Pots with three or more players have a row of their own; it opens the table by street. */
+  function crowdRow() {
+    return h("button.morerow.pg-crowd", { type: "button", onclick: () => {
       seen.tab = "players";
       const row = body.querySelector("[aria-controls=pg-nums]");
       if (row?.getAttribute("aria-expanded") === "false") row.click();
       else drawNumbers();
       numbers.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth", block: "start" });
-    } }, "See it by street"));
+    } }, h("span", h("b", "Three or more players"), h("small", crowdSay(a.crowd))), icon("next"));
   }
   /** Hard and easy spots over time, and what the numbers cost: beside the verdict where there is room, else under All the numbers. */
   function over(steps = trends(all)) {
-    return steps.length > 1 && steps.some((x) => x.hard !== null || x.easy !== null) ? trendChart(steps, WIDE() ? 300 : 190)
+    return steps.length > 1 && steps.some((x) => x.hard !== null || x.easy !== null) ? trendChart(steps, ROOM() ? 300 : 190)
         : h("div.pg-first", h("p.pg-count", h("b.num", String(a.hands)), h("span", a.hands === 1 ? " spot graded" : " spots graded")), h("p.soft", "The two lines, one for hard spots and one for easy ones, start after about 40 hands."));
   }
   function cost() {
     const o = skills.overall;
-    return h("p.pg-foot", o.sure === "none" ? "" : [h("b", `${o.per100.toFixed(1)} bb`), ` lost per 100 spots after the flop, likely between ${o.lo.toFixed(1)} and ${o.hi.toFixed(1)}. 100 points is how the solver plays; a hard spot is one where the wrong play looks almost as good.`]);
+    return h("p.pg-foot", o.sure === "none" ? "" : [h("b", `${o.per100.toFixed(1)} bb`), ` is what 100 spots after the flop cost you against perfect play, likely between ${o.lo.toFixed(1)} and ${o.hi.toFixed(1)}. A hard spot is one where the wrong play looks almost as good.`]);
   }
 
-  /* what costs me most, what do I do next */
+  /* what costs me most, what does it look like, what do I do next */
+
+  const DID = { fold: ["folded", "folds"], check: ["checked", "checks"], call: ["called", "calls"], raise: ["raised", "raises"], bet: ["bet", "bets"] };
+  const verb = (x) => ({ f: "fold", x: "check", c: "call", b: "bet" })[x.t] || "raise";
+  /** One of the player's own hands: the cards, and what they did against what was right. */
+  function example(m, label) {
+    if (m?.c?.length !== 2) return false;
+    const best = m.f.indexOf(Math.max(...m.f));
+    const [did, right] = [DID[verb(m.x[m.a])], DID[verb(m.x[best])]];
+    const size = did === right && m.x[best].to && m.x[m.a].to; // the same action in another size
+    const often = m.f[best] >= 85 ? "" : m.f[best] > 50 ? "mostly " : "most often ";
+    return h("div.pg-eg", h("p.soft", label), h("div.pg-cards", cardRow(m.c, { small: true }), m.b?.length > 0 && cardRow(m.b, { small: true })),
+      h("p", h("b", size ? `You ${did[0]} ${size > m.x[m.a].to ? "small" : "big"}. The solver ${often}goes ${size > m.x[m.a].to ? "bigger" : "smaller"}.` : `You ${did[0]}. The solver ${often}${right[1]}.`), h("small", `${STREETS[m.s]}${m.n ? `, ${m.n}` : ""}`)));
+  }
+  const firstWords = (first) => (first.id === "session" ? (first.session.state === "waiting" ? "Start today's session" : "Carry on with today's session") : first.id === "retest" ? first.label
+    : first.id === "plan" && !first.done ? `${first.label}: ${{ lesson: "the lesson", drill: "the drill", study: "a spot in Study", quiz: "five questions", review: "missed hands" }[first.step.kind]}` : first.title);
 
   function next() {
     const talk = (title, facts) => {
@@ -252,23 +277,37 @@ export async function show(el) {
       openTutor(ctx);
     };
     // One focus a week and one next step, the same on every screen: next.js decides, this page brings the evidence.
-    const f = up?.focus;
-    const first = up?.list[0];
-    const is = (c) => !!f && topicOfSituation(c)?.id === f.id;
-    const same = skills.worst.find(is);
     if (!up) return h("div.pg-leak", h("p.soft", { role: "status" }, "Looking at your results"));
-    // What happens and what to do about it first; the cost of the situation only where nothing was found in it.
-    const say = f?.why || `A situation needs ${MIN_SKILL} spots before it gets a number. Mixed practice fills the map fastest.`;
-    // Said from today's results; the plan's own words are as old as the plan.
+    const f = up.focus;
+    const first = up.list[0];
+    const same = skills.worst.find((c) => !!f && topicOfSituation(c)?.id === f.id);
+    // Said from today's results; the plan's own words are as old as the plan. A sign is only shown while it is the week's focus.
     const own = f && [...a.leaks, ...a.signs].find((l) => l.topic === f.id);
-    const has = first.id === "session" && first.session.state === "waiting";
-    return h("div.pg-leak", h("p.soft", "This week's focus"), h("h2", f?.title || "Not chosen yet"), own?.fix ? h("p", own.fix) : !f && h("p", say),
-      h("div.wrap", h("button.btn.main", { type: "button", onclick: first.open }, first.id === "session" ? (has ? "Start today's session" : "Carry on with today's session") : first.id === "retest" ? first.label : first.id === "plan" && !first.done ? `${first.label}: ${{ lesson: "the lesson", drill: "the drill", study: "a spot in Study", quiz: "five questions", review: "missed hands" }[first.step.kind]}` : first.title),
-        f && h("button.btn", { type: "button", onclick: () => (playable(f.drill) ? go("practice", { drill: f.drill }) : go("practice")) }, "Practise only this"),
-        h("button.btn.quiet", { type: "button", onclick: () => talk(f?.title || "My results", [`This week's focus, chosen by the app from the player's results: ${f?.title}. ${f?.why}`]) }, "Talk it through"),
+    const l = a.leaks[0] || own;
+    const early = l?.sure === "early";
+    const plain = l && plainly(l.id);
+    const lower = (t) => t[0].toLowerCase() + t.slice(1);
+    const few = a.hands < MANY;
+    const miss = l ? examples(l.id, all)[0] : a.mistakes[0];
+    const rest = a.leaks.filter((x) => x !== l);
+    const more = h("details.pg-ways", { open: seen.more, ontoggle: (e) => (seen.more = e.currentTarget.open) }, h("summary", l ? "The numbers, and more ways to work on it" : "More ways to work on it"),
+      l && h("p.soft", l.detail),
+      h("div.wrap", f && h("button.btn", { type: "button", onclick: () => (playable(f.drill) ? go("practice", { drill: f.drill }) : go("practice")) }, "Practise only this"),
+        miss && !/^play/.test(miss.k) && h("button.btn", { type: "button", onclick: () => go("practice", { spot: miss }) }, "Play that hand again"),
+        h("button.btn.quiet", { type: "button", onclick: () => talk(l?.title || f?.title || "My results", [l ? `Shown to the player as ${early ? "worth watching, not proven" : "their biggest weakness"}: ${l.title}. ${l.detail}` : "No weakness is proven yet.", f && `This week's focus, chosen by the app from the player's results: ${f.title}. ${f.why}`].filter(Boolean)) }, "Talk it through"),
         own?.lesson ? lessonNamed([own.lesson]) : same && lessonLink(same)),
-      f && h("p.pg-why", h("b", own ? `${own.sure === "early" ? "Worth watching, not proven" : "Why this"}: ${own.title[0].toLowerCase()}${own.title.slice(1)}. ` : "Why this: "), own ? own.detail : say),
+      rest.length > 0 && h("div.pg-rest", h("h3", "Also proven"), rest.map((x) => h("p", h("b", `${x.title}. `), plainly(x.id)?.what || x.detail, ` ${x.fix}`))),
       whenLine(up.works, up.plan?.leak));
+    return h("div.pg-leak",
+      h("p.pg-tag", { class: l ? (early ? "early" : "sure") : "" }, early ? "Worth watching, not proven" : "Your biggest weakness"),
+      h("h2", l ? l.title : few ? "Too early to name one" : "Nothing stands out"),
+      l ? [plain ? h("p", early ? `It may be that ${lower(plain.what)}` : plain.what, " ", plain.why) : h("p", l.detail), plain && l.figure && h("p.soft.pg-fig", l.figure, early && " Early signs often turn out to be chance.")]
+        : h("p", few ? `${count(a.hands, "spot")} ${a.hands === 1 ? "is" : "are"} too few to show a habit. It usually takes a few hundred.` : "Your mistakes are spread over many kinds of spots, so there is no one habit to fix."),
+      example(miss, l ? "One of yours" : "Your costliest miss lately"),
+      l && h("p.pg-do", h("b", "Do this instead: "), l.fix),
+      h("button.btn.main", { type: "button", onclick: first.open }, firstWords(first)),
+      h("p.soft.pg-focus", first.id === "session" ? `${first.text} ` : "", f && ["This week's focus: ", h("b", f.title), "."]),
+      more);
   }
   /** What comes first may take a moment to work out, and it changes with every answer. */
   async function look() {
@@ -278,13 +317,26 @@ export async function show(el) {
       return console.warn("next", e);
     }
     if (gone) return;
-    const old = body.querySelector(".pg-leak");
-    old?.replaceWith(next());
+    body.querySelector(".pg-leak")?.replaceWith(next());
     const won = body.querySelector(".pg-won");
     if (won) fill(won, wonLine(up.works));
-    const work = worksView(up.works, up.focus);
-    const place = body.querySelector(".pg-work");
-    if (place) fill(place, work);
+    paintWork();
+  }
+  /** Is the work paying off: a card where there is room, else a row that opens by itself when a re-test waits. */
+  const work = h("div.pg-work", { id: "pg-work" });
+  let workRow = null;
+  function paintWork() {
+    const view = up && worksView(up.works, up.focus);
+    fill(work, view);
+    work.hidden = !view;
+    if (!workRow) return;
+    workRow.hidden = !view;
+    if (!view) return;
+    const by = (s) => up.works.filter((w) => w.state === s).length;
+    workRow.querySelector("small").textContent = by("ready") ? "A re-test is ready" : by("better") ? `${count(by("better"), "weakness").replace("weaknesss", "weaknesses")} got better, shown by a re-test` : "Nothing proven yet";
+    const on = seen.work ?? by("ready") > 0;
+    workRow.setAttribute("aria-expanded", String(on));
+    work.hidden = !on;
   }
 
   /* the week, and one goal the player chose */
@@ -298,6 +350,14 @@ export async function show(el) {
   const setGoal = (c) => {
     store.put("meta", "goal", { kind: "goal", situation: c.id, name: c.name, start: Date.now(), from: c.per100, unit: c.unit, place: { id: c.id, street: c.street, pot: c.pot, side: c.side, act: c.act, spot: c.spot } });
     toast("Your goal is set, and this week's plan follows it.");
+  };
+
+  const week = h("div", { id: "pg-week" });
+  /** The week in a few words, for its row. */
+  const weekSay = (act) => {
+    const n = weekOf(act.days, day).played;
+    const aim = clamp(+settings().weekDays || 3, 1, 7);
+    return n >= aim ? `${count(n, "day")} played, your aim is met` : `${n} of the ${count(aim, "day")} you aim for`;
   };
 
   function habit(act) {
@@ -385,7 +445,7 @@ export async function show(el) {
   const numbers = h("div.pg-nums", { id: "pg-nums" });
   const deep = h("div.pg-two.uneven", { id: "pg-coach" }, coach, makes);
   const fold = (k, box, title, words) => {
-    const b = h("button.morerow", { type: "button", "aria-expanded": String(seen[k]), "aria-controls": box.id, onclick: () => flip(!seen[k]) }, h("span", h("b", title), h("small", words)), icon("next"));
+    const b = h("button.morerow", { type: "button", "aria-expanded": String(!!seen[k]), "aria-controls": box.id, onclick: () => flip(b.getAttribute("aria-expanded") === "false") }, h("span", h("b", title), h("small", words)), icon("next"));
     const flip = (on) => {
       seen[k] = on;
       b.setAttribute("aria-expanded", String(on));
@@ -397,7 +457,7 @@ export async function show(el) {
   };
   function drawNumbers() {
     const tabs = [
-      !WIDE() && ["time", "Over time", () => h("section.pg-lead", over(), cost())],
+      !ROOM() && ["time", "Over time", () => h("section.pg-lead", over(), easier(), cost())],
       ["map", "By situation", () => skillMapView(skills, { practise: practiseSkill, goal: setGoal, hands: showHands, lesson: lessonLink, goalId: () => goalDoc()?.id })],
       ["players", "By players", () => crowdView(a.crowd, { name: (id) => (playable(id) ? known(id).name : null), play: (id) => go("practice", { drill: id }), lesson: (id) => lessonNamed([id]) })],
       ["habits", "Your habits", () => habitsView(habits(all))],
@@ -539,13 +599,20 @@ export async function show(el) {
     coachSig = "";
     viewOf = null;
     const act = activity(sessions, day);
+    workRow = ROOM() ? null : fold("work", work, "Is the work paying off?", "");
+    fill(week, !ROOM() && thisWeek(act));
     fill(body, !starting && regraded(sessions),
-      h("section.find", lead(), h("div.pg-next", next(), thisWeek(act))),
-      h("div.pg-work", up && worksView(up.works, up.focus)),
+      h("section.find", lead(), next()),
+      !ROOM() && a.moods.length > 0 && h("div.pg-moods", moods()),
+      ROOM() && h("div.pg-mid", work, h("div.pg-side", thisWeek(act), a.hands >= ENOUGH && crowdRow())),
       h("div.pg-more",
+        workRow, !ROOM() && work,
+        !ROOM() && [fold("week", week, "Your week", weekSay(act)), week],
+        !ROOM() && a.hands >= ENOUGH && crowdRow(),
         fold("nums", numbers, "All the numbers", "Every situation, your habits, missed hands and drills"), numbers,
         fold("coach", deep, "Coach report", latest() ? `Written ${ago(latest().start)}` : "Claude reads your results and makes a plan and drills"), deep),
       habit(act));
+    paintWork();
     if (seen.nums) drawNumbers();
     look();
     drawCoach();

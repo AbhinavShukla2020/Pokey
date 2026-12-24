@@ -191,7 +191,7 @@ export function crowdView(c, act) {
 const WORD = { fold: "Fold", check: "Check", call: "Call", raise: "Raise" };
 const COLOR = { fold: "var(--fold)", check: "var(--call)", call: "var(--call)", raise: "var(--bet2)" };
 const FIX = {
-  "face-fold1": "Before folding, work out the price. A third of the pot asks for 20%.", "face-fold-1": "You hold on longer than the solver. Look for the weakest calls to drop.",
+  "face-fold1": "Before folding, work out the price. To call a third of the pot you need to win only one time in five.", "face-fold-1": "You hold on longer than the solver. Look for the weakest calls to drop.",
   "face-call1": "Name the bluffs you beat before calling.", "face-call-1": "Some folds or raises here should be calls.",
   "face-raise1": "A raise needs worse hands that stay in, or good ones that fold.", "face-raise-1": "Your strongest hands and good draws can raise more.",
   "first-check1": "You let hands go by that want a bet.", "first-check-1": "Checking more keeps your checks from being weak.",
@@ -210,7 +210,7 @@ export function habitsView(list, start) {
     const verb = x.off && word(x.off).toLowerCase();
     return h("div.tend", h("h3", title),
       !x.enough ? h("p", h("b", "Not enough spots yet. "), `${x.n} of the 25 it takes to compare.`)
-        : [h("p", x.off ? [h("b", `You ${verb} ${Math.round(Math.abs(row.you - row.solver) * 100)} in 100 times ${more ? "more" : "less"} than the solver. `), FIX[`${place}-${x.off}${x.dir}`]] : [h("b", "Close to the solver. "), "What is left is within chance."]),
+        : [h("p", x.off ? [h("b", `You ${verb} ${more ? "more" : "less"} than the solver: ${Math.round(row.you * 100)} times in 100, and it does ${Math.round(row.solver * 100)}. `), FIX[`${place}-${x.off}${x.dir}`]] : [h("b", "Close to the solver. "), "What is left is within chance."]),
           x.rows.map((r) => h("div.tendrow", h("span", word(r.kind)),
             h("span.track", { "aria-hidden": "true" }, h("i", { style: { width: pct(r.you, 1), background: COLOR[r.kind] } }), h("u", { style: { left: pct(r.solver, 1) } })),
             h("span.num", h("b", pct(r.you)), h("small.soft", ` solver ${pct(r.solver)}`)))),
