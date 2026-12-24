@@ -110,12 +110,34 @@ async function acting(tree, v, steps) {
   }
   return out;
 }
+/** Who bets for value with the best of it, who bets with one pair and who has no pair (draws among them). */
+const PARTIES = { strong: (r) => r.group >= 5, pairs: (r) => r.group >= 2 && r.group <= 4, bluffs: (r) => r.group < 2 };
+/**
+ * The sizes the raiser uses here: {sizes: [share of the pot], all, strong, pairs, bluffs: [part of its bets per size], one: what it would lose
+ * per hand, as a share of the pot, with its main size only and everything else as it is}, or null when it seldom bets.
+ */
+function howBig(v) {
+  const l = held(v);
+  const is = v.acts.map((_, i) => i).filter((i) => up(v.acts[i]));
+  const parts = (m) => { const b = share(m, betting(v)); return b > 0.1 ? is.map((i) => r3(share(m, (h) => h.x.freq[i]) / b)) : undefined; };
+  const all = parts(l);
+  if (!all) return null;
+  const main = is[all.indexOf(Math.max(...all))];
+  const x = v.acts.findIndex((a) => a.t === "x");
+  const out = { sizes: is.map((i) => r3(v.acts[i].to / v.pot)), all, one: Math.round(share(l, (h) => Math.max(...h.x.ev) - Math.max(h.x.ev[x], h.x.ev[main])) / v.pot * 1e5) / 1e5 };
+  for (const [k, t] of Object.entries(PARTIES)) { const m = l.filter((h) => t(h.r)); if (total(m) > 0.01 * total(l) && parts(m)) out[k] = parts(m); }
+  return out;
+}
 /** A turn after a flop that both checked: the big blind first (`probe`), then the raiser when the big blind checks again (`late`). */
 async function quietTurn(tree, root, out) {
   out.quiet = cardKind(root.board);
   out.probe = await acting(tree, root, []);
   const x = root.acts.findIndex((a) => a.t === "x");
-  if (root.mix[x] > 0.05) out.late = await acting(tree, await tree.node([x]), [x]);
+  if (root.mix[x] > 0.05) {
+    const v = await tree.node([x]);
+    out.late = await acting(tree, v, [x]);
+    out.how = howBig(v);
+  }
   return out;
 }
 
@@ -131,6 +153,7 @@ export async function measure({ start, card }) {
   const bets = (h) => v.acts.reduce((a, b, i) => a + (up(b) ? h.x.freq[i] : 0), 0);
   const size = (h) => v.acts.reduce((a, b, i) => a + (up(b) ? h.x.freq[i] * (b.to / v.pot) : 0), 0);
   out.bet = { all: r3(share(l, bets)), kinds: byKind(l, bets) };
+  out.how = howBig(v);
   if (v.board.length === 4) out.card = cardKind(v.board);
   else {
     const sized = (is) => { const y = l.filter((h) => is(h.r)); return total(y) && share(y, bets) > 0.1 ? r3(share(y, size) / share(y, bets)) : null; };
@@ -283,6 +306,43 @@ export function rules(spots) {
         },
       };
     })(),
+    howbig: (() => {
+      const main = (w) => w.indexOf(Math.max(...w));
+      const size = (h, k = "all") => h.sizes.reduce((a, z, i) => a + z * h[k][i], 0);
+      const of = (id) => l.filter((s) => s.key.endsWith(" " + id) && s.how);
+      const plainly = (list) => list.filter((s) => !s.extra); // without the cards picked for other rules
+      const [turn, quiet] = [of("bet"), of("quiet")];
+      const [first, waited, two, one] = [turn, quiet, rivers.two.filter((s) => s.how), rivers.one.filter((s) => s.how)].map(plainly);
+      const river = [...two, ...one];
+      const both = (s, a, b) => s.how[a] && s.how[b];
+      const same = (list) => held(list, (s) => (both(s, "strong", "bluffs") ? main(s.how.strong) === main(s.how.bluffs) : null));
+      const thinner = (list) => held(list, (s) => (both(s, "strong", "pairs") ? size(s.how, "pairs") < size(s.how, "strong") : null));
+      const twin = (list, a, b) => list.map((s) => [s, l.find((t) => t.key === s.key.replace(a, b) && t.how)]).filter((x) => x[1]);
+      const bigger = (list) => held(list, ([a, b]) => size(a.how) > size(b.how));
+      const flop = (s) => s.key.split(" ").slice(0, 1) + s.key.split(" ")[1].slice(0, 6);
+      const cards = turn.filter((s) => s.card === "higher").flatMap((a) => turn.filter((b) => b.card === "pair or suit" && flop(a) === flop(b)).map((b) => [a, b]));
+      const cols = [["Turn, flop bet and called", first], ["Turn, flop checked", waited], ["River, two calls", two], ["River, turn checked", one]];
+      return {
+        columns: cols.map(([n, x]) => [n, x.length]),
+        rows: [["Two pair or better", "strong"], ["One pair", "pairs"], ["No pair", "bluffs"]].map(([n, k]) => [n, ...cols.map(([, x]) => { const y = x.filter((s) => s.how[k]); return y.length >= 10 ? r3(mean(y.map((s) => size(s.how, k)))) : null; })]),
+        one: [[...first, ...waited], river].map((x) => Math.round(mean(x.map((s) => s.how.one)) * 1e5) / 1e5),
+        held: {
+          "turn: strong hands and bluffs have the same main size": same([...first, ...waited]),
+          "river: strong hands and bluffs have the same main size": same(river),
+          "turn after a flop bet: one pair bets smaller than strong hands": thinner(first),
+          "river after two calls: one pair bets smaller than strong hands": thinner(two),
+          "river after a checked turn: one pair bets smaller than strong hands": thinner(one),
+          "river: bigger after two calls than after a checked turn, same cards": bigger(twin(two, "bet bet", "bet quiet")),
+          "turn: bigger after a flop bet than after a checked flop, same cards": bigger(twin(turn, " bet", " quiet")),
+          "turn after a flop bet: the main size is the pot or more": held(first, (s) => s.how.sizes[main(s.how.all)] > 0.9),
+          "river after two calls: the main size is the pot or more": held(two, (s) => s.how.sizes[main(s.how.all)] > 0.9),
+          "river after a checked turn: the main size is three quarters of the pot or less": held(one, (s) => s.how.sizes[main(s.how.all)] < 0.85),
+          "turn: bigger on a higher card than when it pairs or suits, same flop": bigger(cards),
+          "turn: one size costs less than 1% of the pot": held([...first, ...waited], (s) => s.how.one < 0.01),
+          "river: one size costs less than 1% of the pot": held(river, (s) => s.how.one < 0.01),
+        },
+      };
+    })(),
     rivercall: {
       ...table([["A third", 0.33], ["Three quarters", 0.75], ["1.3 times", 1.3]].map(([n, z]) => [n, facing(all, z)]), CALLS, true),
       lines: table([["After a checked turn", facing(rivers.one, 0.75)], ["After two bets", facing(rivers.two, 0.75)]], CALLS, true),
@@ -307,7 +367,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const file = path.join(dir, `measured-${createHash("sha256").update(JSON.stringify(from)).digest("hex").slice(0, 12)}.jsonl`);
   fs.mkdirSync(dir, { recursive: true });
   const spots = Object.fromEntries(fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n").filter(Boolean).map((t) => JSON.parse(t)) : []);
-  for (const s of await plan()) if (!spots[s.key]) {
+  // Parts from before the sizes were looked at get only what is missing, so that nothing else in them moves.
+  const sized = (s, x) => x.how !== undefined || (s.extra && s.card !== undefined && parse(s.start.board).length === 4) || (!x.bet && !x.late);
+  for (const s of await plan()) if (spots[s.key] && !sized(s, spots[s.key])) {
+    spots[s.key] = { ...spots[s.key], how: (await measure(s)).how ?? null };
+    fs.appendFileSync(file, JSON.stringify([s.key, spots[s.key]]) + "\n");
+  } else if (!spots[s.key]) {
     spots[s.key] = { ...(await measure(s)), ...(s.extra && { extra: true }) };
     fs.appendFileSync(file, JSON.stringify([s.key, spots[s.key]]) + "\n");
   }
