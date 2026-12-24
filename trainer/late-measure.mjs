@@ -309,7 +309,7 @@ export function rules(spots) {
     howbig: (() => {
       const main = (w) => w.indexOf(Math.max(...w));
       const size = (h, k = "all") => h.sizes.reduce((a, z, i) => a + z * h[k][i], 0);
-      const of = (id) => l.filter((s) => s.key.endsWith(" " + id) && s.how);
+      const of = (id) => l.filter((s) => s.key.split(" ").slice(2).join(" ") === id && s.how);
       const plainly = (list) => list.filter((s) => !s.extra); // without the cards picked for other rules
       const [turn, quiet] = [of("bet"), of("quiet")];
       const [first, waited, two, one] = [turn, quiet, rivers.two.filter((s) => s.how), rivers.one.filter((s) => s.how)].map(plainly);
@@ -319,7 +319,7 @@ export function rules(spots) {
       const thinner = (list) => held(list, (s) => (both(s, "strong", "pairs") ? size(s.how, "pairs") < size(s.how, "strong") : null));
       const twin = (list, a, b) => list.map((s) => [s, l.find((t) => t.key === s.key.replace(a, b) && t.how)]).filter((x) => x[1]);
       const bigger = (list) => held(list, ([a, b]) => size(a.how) > size(b.how));
-      const flop = (s) => s.key.split(" ").slice(0, 1) + s.key.split(" ")[1].slice(0, 6);
+      const flop = (s) => s.key.split(" ")[1].slice(0, 6);
       const cards = turn.filter((s) => s.card === "higher").flatMap((a) => turn.filter((b) => b.card === "pair or suit" && flop(a) === flop(b)).map((b) => [a, b]));
       const cols = [["Turn, flop bet and called", first], ["Turn, flop checked", waited], ["River, two calls", two], ["River, turn checked", one]];
       return {
@@ -333,7 +333,7 @@ export function rules(spots) {
           "river after two calls: one pair bets smaller than strong hands": thinner(two),
           "river after a checked turn: one pair bets smaller than strong hands": thinner(one),
           "river: bigger after two calls than after a checked turn, same cards": bigger(twin(two, "bet bet", "bet quiet")),
-          "turn: bigger after a flop bet than after a checked flop, same cards": bigger(twin(turn, " bet", " quiet")),
+          "turn: bigger after a flop bet than after a checked flop, same cards": bigger(twin(first, " bet", " quiet")),
           "turn after a flop bet: the main size is the pot or more": held(first, (s) => s.how.sizes[main(s.how.all)] > 0.9),
           "river after two calls: the main size is the pot or more": held(two, (s) => s.how.sizes[main(s.how.all)] > 0.9),
           "river after a checked turn: the main size is three quarters of the pot or less": held(one, (s) => s.how.sizes[main(s.how.all)] < 0.85),

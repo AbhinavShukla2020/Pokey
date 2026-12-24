@@ -76,7 +76,17 @@ for (const l of LATE_LESSONS) test(`${l.id}: its questions are new, clear and to
     assert.ok(!used.has(q.id));
     used.add(q.id);
     kinds[q.kind] = (kinds[q.kind] || 0) + 1;
-    if (q.boards) {
+    if (q.size) {
+      seen(q.d.board);
+      const { best, other } = q.size;
+      const [a, b] = [best, other].map((k) => grade(q.d, k));
+      assert.ok(a.score === 100 && b.score < 100 && b.grade !== "unsure", `${q.id}: ${a.grade}, ${b.grade}`);
+      assert.equal(q.d.acts[best].to, q.d.acts[q.n.mix.indexOf(Math.max(...q.n.mix.filter((_, k) => q.d.acts[k].t === "b")))].to, "the size asked for is the main one");
+      assert.ok(q.d.ev[best] - q.d.ev[other] >= 0.02 * q.d.pot);
+      assert.equal(q.options.length, 2);
+      assert.equal(q.options.filter((_, k) => q.answer(k).right).length, 1);
+      assert.match(q.say, /BB checks\. You are \S+ and will bet\.$/);
+    } else if (q.boards) {
       const [a, b] = q.air; // the better bluff and the worse one
       assert.ok(a.on < b.on && a.up > 0.85 && b.up < 0.15);
       for (const h of q.boards) assert.equal(read(h, q.cards.board).group, 0);
@@ -129,6 +139,12 @@ test("the hands drawn next to each other do what the text beside them says", asy
     const bets = (is) => { const l = n.hands.filter((h) => is(read(COMBOS[h.c], n.board))).map((h) => h.freq.reduce((a, f, i) => a + (KIND(n.acts[i]) === "up" ? f : 0), 0)); return l.reduce((a, b) => a + b, 0) / l.length; };
     const [flush, second] = [bets((r) => r.group < 2 && r.draws.some((d) => d.k === "flush draw")), bets((r) => r.cat === "second pair" && !r.draws.some((d) => d.k !== "backdoor"))];
     assert.ok(flush > 0.5 && second < 0.35, `${node}: flush draws ${flush}, second pair ${second}`);
+  }
+  // The river in the lesson on sizes: three quarters or less after a checked turn, the pot or more after two calls.
+  for (const [node, fits] of [["one", (x) => x < 0.85], ["two", (x) => x > 0.9]]) {
+    const n = await lessonNode("late", "9c4c2d", node);
+    const bets = n.acts.map((a, i) => i).filter((i) => KIND(n.acts[i]) === "up");
+    assert.ok(fits(n.acts[bets.reduce((a, b) => (n.mix[b] > n.mix[a] ? b : a))].to / n.pot), node);
   }
   const [two, one] = await at("thinriver");
   assert.ok(Math.min(...two) > 0.9 && one[0] > 0.9 && one[1] < 0.1, JSON.stringify([two, one]));

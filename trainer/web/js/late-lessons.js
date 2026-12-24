@@ -1,4 +1,4 @@
-// Six short lessons on the turn and the river, in the form of lessons.js, which adds them to the course. Each has one rule that was
+// Seven short lessons on the turn and the river, in the form of lessons.js, which adds them to the course. Each has one rule that was
 // measured first on at least thirty solved turns or rivers (trainer/late-measure.mjs, data/late-rules.json), and its questions come
 // from pots that are solved when they are asked (late.js), so that they do not run out.
 const QUIET = "The measured spots and the questions are raised pots at 100 bb: BTN, CO, HJ or UTG opened and BB called. Both checked the flop.";
@@ -144,6 +144,28 @@ export const LATE_LESSONS = [
     ],
     facts: ["The rule of this lesson: against a river bet fold about bet / (pot + bet) of all hands, a little more in our solutions, and keep the better pairs. The same pair calls more often after a checked turn.", POTS],
   },
+  {
+    id: "howbig", name: "How big to bet on the turn and river", sum: "One size for strong hands and bluffs",
+    can: "Choose a size from what happened before, not from your own cards",
+    prove: [{ late: { from: "bet quiet", at: "size" } }, { late: { from: "bet bet", at: "size" } }],
+    drills: ["river-bet", "turn-barrel"], game: "odds",
+    body: [
+      "Choose one size for the whole spot, before you think about your own two cards. On the turn and the river the solver mostly bets its strong hands and its bluffs with the same main size. If your bluffs are small and your strong hands big, the size gives you away.",
+      { live: "measured", rule: "howbig", does: "sizes", short: ["Turn, bet flop", "Turn, checked flop", "River, two calls", "River, checked turn"], intro: "The raiser bets after BB checks. How big its bets are, by what it holds:", held: [["On the turn, strong hands and bluffs have the same main size", "turn: strong hands and bluffs have the same main size"], ["On the river too", "river: strong hands and bluffs have the same main size"]] },
+      { h: "What happened before sets the size" },
+      "After two bets and two calls, the main size on the river is mostly the pot or more. After a checked turn it is mostly three quarters of the pot or less. The turn is alike: after a bet on the flop the raiser usually bets bigger than after a checked flop.",
+      { live: "rows", rows: [["Turn checked", "late", "9c4c2d", "one"], ["Two calls", "late", "9c4c2d", "two"]], intro: "The same river after a checked turn and after two calls. BTN's bets, by size:" },
+      "A checked street costs you strong hands: someone who checked the turn has fewer of them on the river. With fewer strong hands behind it, a smaller bet does the work.",
+      { h: "One size is enough" },
+      "The solver mixes several sizes. With one pair it mostly goes smaller after a checked turn. You can leave that out. With only the main size of each spot, and an opponent who plays on as before, it nearly always loses less than 1% of the pot per hand.",
+    ],
+    checks: [
+      { q: "You bet the flop and the turn and were called twice. Which hands get your big river bet?", a: ["Only the strong ones, bluffs bet small", "Strong hands and bluffs alike"], ok: 1, why: "The same size for both. Then nobody can read your hand from the bet." },
+      { q: "You bet the flop, and both checked the turn. BB checks the river and you want to bet. Which size is mostly right?", a: ["Three quarters of the pot or less", "The pot or more"], ok: 0, why: "After a checked turn the main size is mostly three quarters of the pot or less." },
+      { q: "The pot is 20 on the turn. You bet one and a half times the pot and get called. How big is the pot on the river?", a: ["50", "80", "100"], ok: 1, why: "The bet is 30. 20 + 30 + 30 = 80." },
+    ],
+    facts: ["The rule of this lesson: strong hands and bluffs share one size. It is mostly the pot or more on a river after two calls, and mostly three quarters of the pot or less on a river after a checked turn.", "On the turn after a called flop bet, the main size is the pot or more on more than half of the measured spots, but not on enough of them for a rule.", "Tested and dropped: a turn card higher than the flop does not make the bet bigger more often than not.", "The measured spots and the questions are raised pots at 100 bb: BTN, CO, HJ or UTG opened and BB called. The raiser bets after BB checks."],
+  },
 ];
 
 const face = (x, y, on, w = 7.6) => `<rect x="${x}" y="${y}" width="${w}" height="${w * 1.4}" rx="1.6" class="${on ? "ar-face" : "ar-dim"}"/>`;
@@ -155,5 +177,6 @@ export const LATE_ART = {
   checkedflop: face(16, 20, 0, 12) + face(36, 20, 0, 12) + '<path d="M18 46h8M38 46h8" class="ar-line fat"/>',
   thinriver: '<rect x="14" y="20" width="36" height="7" rx="2" class="ar-dim"/><rect x="14" y="30" width="20" height="7" rx="2" class="ar-face"/><rect x="14" y="40" width="9" height="7" rx="2" class="ar-red"/>',
   betterbluff: face(16, 24, 1, 12) + face(36, 24, 0, 12) + '<path d="M18 48h8" class="ar-line fat"/>',
+  howbig: '<rect x="15" y="38" width="8" height="8" rx="1.5" class="ar-dim"/><rect x="28" y="30" width="8" height="16" rx="1.5" class="ar-face"/><rect x="41" y="18" width="8" height="28" rx="1.5" class="ar-red"/>',
   rivercall: '<circle cx="32" cy="32" r="14" class="ar-dim"/><path d="M32 32V18A14 14 0 0 1 32 46z" class="ar-face"/>',
 };

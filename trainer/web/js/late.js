@@ -3,7 +3,7 @@
 // A card is dealt to one of them and the street is solved here, so there are far more questions than anybody can use up.
 import { COMBOS, GROUPS, deckWithout, name, parse, prettyAll, read } from "./cards.js";
 import { grade } from "./model.js";
-import { pct, sum } from "./util.js";
+import { bb, pct, sum } from "./util.js";
 import { Tree } from "./tree.js";
 import { CLEAR, KIND, askPost, clearHands, hopeOf } from "./lesson-spots.js";
 
@@ -110,6 +110,7 @@ const drawing = (r) => r.draws.some((d) => d.k !== "backdoor");
 export const HANDS = {
   all: () => true,
   value: (r) => r.group >= 2 && r.group <= 5,
+  strong: (r) => r.group >= 5,
   middling: (r) => (r.group >= 2 && r.group <= 4) || drawing(r),
   catchers: (r) => r.group >= 1 && r.group <= 4,
 };
@@ -144,11 +145,12 @@ export async function decision({ from, at }, rnd) {
   return { start, tree, v: bet, steps: [x], n: packed(start, bet, ["x"]) };
 }
 
-/** A question about one hand on a fresh turn or river: src {from, at: "bet" | "face" | "first" | "probe", hands: a name in HANDS}, or about two bluffs with at: "two". */
-export async function askLate(src, { used, rnd, want }) {
+/** A question about one hand on a fresh turn or river: src {from, at: "bet" | "face" | "first" | "probe", hands: a name in HANDS}, or about two bluffs with at: "two", or about the size of a bet with at: "size". */
+export async function askLate(src, { used, rnd, want, kinds = {} }) {
   const got = await decision(src, rnd);
   if (!got) return null;
   if (src.at === "two") return askTwo(got, used, rnd);
+  if (src.at === "size") return askSize(got, HANDS[src.hands || "all"], used, rnd, (kinds[0] || 0) > (kinds[1] || 0) ? 1 : 0);
   const { n } = got;
   const ok = clearHands(n).filter((h) => HANDS[src.hands || "all"](read(COMBOS[h.c], n.board)));
   for (const k of want) for (const h of ok.filter((h) => h.kind === k).sort(() => rnd() - 0.5)) {
@@ -204,6 +206,44 @@ async function askTwo(got, used, rnd) {
     say: qa.say.replace(/ \S+ to act\.$/, ` You are ${n.who} and missed.`), ask: "Which hand is the better bluff?", air: [a, b], n,
     answer: (k) => ({ right: two[k] === a, ok: two.indexOf(a), why: `Against ${prettyAll(hole(a))} the big blind can go on with ${pct(a.on, 1)} of its hands, against ${prettyAll(hole(b))} with ${pct(b.on, 1)}. The solver bets the first ${pct(a.up)} of the time and the second ${pct(b.up)}.` }),
   };
+}
+const PARTS = [[0.33, "A third of the pot"], [0.5, "Half the pot"], [0.75, "Three quarters of the pot"], [1, "The full pot"], [1.3, "1.3 times the pot"], [1.5, "One and a half times the pot"]];
+/** A bet in words, or null for one that has no plain name (all-in). */
+const sizeSay = (a, pot) => (a.allin ? null : PARTS.find(([x]) => Math.abs(a.to / pot / x - 1) < 0.06)?.[1] ?? null);
+/**
+ * A hand that bets here nearly always, the size most of the raiser's bets have, which is also the best one for this hand, and another size
+ * that costs enough to ask about (CLEAR) and that the app grades as an error. `want`: 0 when the smaller one should be right, 1 for the bigger one.
+ */
+function askSize(got, is, used, rnd, want) {
+  const { n } = got;
+  const sizes = n.acts.map((a, i) => i).filter((i) => n.acts[i].t === "b" && sizeSay(n.acts[i], n.pot));
+  const x = n.acts.findIndex((a) => a.t === "x");
+  if (sizes.length < 2) return null;
+  const best = n.acts.map((a, i) => i).filter((i) => KIND(n.acts[i]) === "up").reduce((a, b) => (n.mix[b] > n.mix[a] ? b : a));
+  if (n.mix[best] < RARE || !sizes.includes(best)) return null;
+  const found = [];
+  for (const h of n.hands) {
+    if (!is(read(COMBOS[h.c], n.board)) || sum(sizes.map((i) => h.freq[i])) < 0.85) continue;
+    if (sizes.some((i) => h.ev[i] > h.ev[best]) || h.ev[best] <= h.ev[x]) continue;
+    for (const i of sizes) if ((h.ev[best] - h.ev[i]) / n.pot >= CLEAR) found.push({ h, other: i });
+  }
+  const bigger = (f) => (n.acts[best].to > n.acts[f.other].to ? 1 : 0);
+  for (const { h, other } of found.sort(() => rnd() - 0.5).sort((a, b) => (bigger(b) === want) - (bigger(a) === want))) {
+    const id = `${n.id}|size|${h.c}`;
+    const q = !used.has(id) && askPost(n, { ...h, kind: "up" });
+    if (!q || grade(q.d, best).score < 100 || !(grade(q.d, other).score < 100) || grade(q.d, other).grade === "unsure") continue;
+    const two = [best, other].sort((a, b) => n.acts[a].to - n.acts[b].to);
+    const cards = q.d.hero.cards;
+    return {
+      id, d: q.d, kind: two.indexOf(best), options: two.map((i) => sizeSay(n.acts[i], n.pot)), cards: { me: cards, board: n.board }, size: { best, other }, n,
+      say: `${q.say.replace(/ \S+ to act\.$/, "")} You are ${n.who} and will bet.`, ask: "Which size is better?",
+      answer: (k) => ({
+        right: two[k] === best, ok: two.indexOf(best),
+        why: `With ${prettyAll(cards)}, ${read(cards, n.board).label}, ${sizeSay(n.acts[other], n.pot).toLowerCase()} earns ${bb(h.ev[best] - h.ev[other])} bb less than ${sizeSay(n.acts[best], n.pot).toLowerCase()}, in a pot of ${bb(n.pot)}. The better size is the one ${n.who} bets most often here.`,
+      }),
+    };
+  }
+  return null;
 }
 /** This very river, by the raiser's seat, the flop and turn, how it was played, and the last card: for a picture that always starts the same. */
 export async function riverOf(who, board, from, card) {

@@ -598,6 +598,107 @@
     ]
    }
   },
+  "howbig": {
+   "columns": [
+    [
+     "Turn, flop bet and called",
+     72
+    ],
+    [
+     "Turn, flop checked",
+     72
+    ],
+    [
+     "River, two calls",
+     144
+    ],
+    [
+     "River, turn checked",
+     144
+    ]
+   ],
+   "rows": [
+    [
+     "Two pair or better",
+     1.191,
+     0.855,
+     1.349,
+     0.817
+    ],
+    [
+     "One pair",
+     1.043,
+     0.683,
+     1.246,
+     0.589
+    ],
+    [
+     "No pair",
+     1.156,
+     0.775,
+     1.296,
+     0.709
+    ]
+   ],
+   "one": [
+    0.00054,
+    0.00089
+   ],
+   "held": {
+    "turn: strong hands and bluffs have the same main size": [
+     107,
+     135
+    ],
+    "river: strong hands and bluffs have the same main size": [
+     215,
+     254
+    ],
+    "turn after a flop bet: one pair bets smaller than strong hands": [
+     68,
+     71
+    ],
+    "river after two calls: one pair bets smaller than strong hands": [
+     82,
+     122
+    ],
+    "river after a checked turn: one pair bets smaller than strong hands": [
+     121,
+     128
+    ],
+    "river: bigger after two calls than after a checked turn, same cards": [
+     141,
+     144
+    ],
+    "turn: bigger after a flop bet than after a checked flop, same cards": [
+     63,
+     72
+    ],
+    "turn after a flop bet: the main size is the pot or more": [
+     50,
+     72
+    ],
+    "river after two calls: the main size is the pot or more": [
+     121,
+     144
+    ],
+    "river after a checked turn: the main size is three quarters of the pot or less": [
+     136,
+     144
+    ],
+    "turn: bigger on a higher card than when it pairs or suits, same flop": [
+     61,
+     139
+    ],
+    "turn: one size costs less than 1% of the pot": [
+     144,
+     144
+    ],
+    "river: one size costs less than 1% of the pot": [
+     288,
+     288
+    ]
+   }
+  },
   "rivercall": {
    "columns": [
     [

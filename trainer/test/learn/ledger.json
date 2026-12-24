@@ -1135,5 +1135,37 @@
   ],
   "The measured spots and the questions are raised pots at 100 bb: BTN, CO, HJ or UTG opened and BB called.": "show",
   "Both checked the flop.": "show"
+ },
+ "howbig": {
+  "Choose one size for the whole spot, before you think about your own two cards.": "rule",
+  "On the turn and the river the solver mostly bets its strong hands and its bluffs with the same main size.": "data: late: strong hands and bluffs share a size",
+  "If your bluffs are small and your strong hands big, the size gives you away.": "rule",
+  "The raiser bets after BB checks.": "rule",
+  "How big its bets are, by what it holds:": "show",
+  "After two bets and two calls, the main size on the river is mostly the pot or more.": "data: late: the third bet is the pot or more",
+  "After a checked turn it is mostly three quarters of the pot or less.": "data: late: three quarters or less after a checked turn",
+  "The turn is alike: after a bet on the flop the raiser usually bets bigger than after a checked flop.": "data: late: a bigger turn bet after a flop bet",
+  "The same river after a checked turn and after two calls.": "show",
+  "BTN's bets, by size:": "show",
+  "A checked street costs you strong hands: someone who checked the turn has fewer of them on the river.": "data: late: fewer strong hands after a checked turn",
+  "With fewer strong hands behind it, a smaller bet does the work.": "data: late: a bigger river bet after two calls",
+  "The solver mixes several sizes.": "rule",
+  "With one pair it mostly goes smaller after a checked turn.": [
+   "data: late: one pair bets smaller",
+   "data: late: thin is small"
+  ],
+  "You can leave that out.": "rule",
+  "With only the main size of each spot, and an opponent who plays on as before, it nearly always loses less than 1% of the pot per hand.": "data: late: one size is enough",
+  "You bet the flop and the turn and were called twice. Which hands get your big river bet? Strong hands and bluffs alike. The same size for both. Then nobody can read your hand from the bet.": "data: late: strong hands and bluffs share a size",
+  "You bet the flop, and both checked the turn. BB checks the river and you want to bet. Which size is mostly right? Three quarters of the pot or less. After a checked turn the main size is mostly three quarters of the pot or less.": "data: late: three quarters or less after a checked turn",
+  "The pot is 20 on the turn. You bet one and a half times the pot and get called. How big is the pot on the river? 80. The bet is 30. 20 + 30 + 30 = 80.": "sum: 20 + 30 + 30 = 80",
+  "The rule of this lesson: strong hands and bluffs share one size.": "data: late: strong hands and bluffs share a size",
+  "It is mostly the pot or more on a river after two calls, and mostly three quarters of the pot or less on a river after a checked turn.": [
+   "data: late: the third bet is the pot or more",
+   "data: late: three quarters or less after a checked turn"
+  ],
+  "On the turn after a called flop bet, the main size is the pot or more on more than half of the measured spots, but not on enough of them for a rule.": "data: late: the second bet is the pot or more",
+  "Tested and dropped: a turn card higher than the flop does not make the bet bigger more often than not.": "data: late: no bigger on a high turn",
+  "The measured spots and the questions are raised pots at 100 bb: BTN, CO, HJ or UTG opened and BB called.": "show"
  }
 }

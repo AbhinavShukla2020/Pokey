@@ -21,7 +21,7 @@ function load(out, run) {
 
 /**
  * What each kind of hand does on average over many solved spots, one column at a time: rule names one in late-rules.json, part a table inside it.
- * does: "bets", "folds"; held: [[sentence, its name under `held`]] with how often it was so.
+ * does: "bets", "folds" or "sizes" (then the figures are shares of the pot, drawn against one and a half pots); held: [[sentence, its name under `held`]] with how often it was so.
  */
 export function measured({ rule, part, does = "bets", held = [], intro, short }) {
   const out = h("div.stackv");
@@ -33,17 +33,18 @@ export function measured({ rule, part, does = "bets", held = [], intro, short })
       const [bar, mark, no] = [h("i"), h("u"), h("b.num")];
       return { bar, mark, no, el: h("div.pc-row", h("span", name), h("span.pc-track", bar, mark), no) };
     });
+    const far = does === "sizes" ? 1.5 : 1; // what fills the track
     let last = null;
     const show = (k) => {
       t.rows.forEach(([, ...x], i) => {
         const { bar, mark, no } = rows[i];
-        bar.style.width = pct(x[k] ?? 0, 1);
+        bar.style.width = pct(Math.min(1, (x[k] ?? 0) / far), 1);
         bar.style.background = does === "folds" ? "var(--fold)" : "var(--bet1)";
         mark.hidden = last === null || last === k || x[last] === null;
-        if (!mark.hidden) mark.style.left = pct(x[last], 1);
+        if (!mark.hidden) mark.style.left = pct(Math.min(1, x[last] / far), 1);
         no.textContent = x[k] === null ? "rare" : pct(x[k]);
       });
-      fill(say, `How often each kind ${does.replace(/s$/, "")}s, averaged over ${t.columns[k][1]} spots.${last !== null && last !== k ? ` The thin line: ${short ? short[last].toLowerCase() : t.columns[last][0].toLowerCase()}.` : ""}`);
+      fill(say, `${does === "sizes" ? "The bets of each kind as a share of the pot" : `How often each kind ${does}`}, averaged over ${t.columns[k][1]} spots.${last !== null && last !== k ? ` The thin line: ${short ? short[last].toLowerCase() : t.columns[last][0].toLowerCase()}.` : ""}`);
       last = k;
     };
     const el = [seg(t.columns.map(([n], i) => [i, short ? short[i] : n]), 0, show, "Situation"), h("div.lm-rows", rows.map((r) => r.el)), say,
