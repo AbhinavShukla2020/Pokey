@@ -67,7 +67,8 @@ promise kept for later has to be dropped when it fails.
 **The hosted copy** (`hosted.sh`, `pack.mjs`): the charts go out packed in two parts, what questions at 100 bb need and the other stacks, which
 together give `preflop.bin` to the last byte. They and the engine carry a name made from their content, and the page names the ones it belongs
 to (`<meta name="pokey-data">`), so versions cannot mix. `js/worker.js` keeps them in the browser's cache `pokey-data` and drops older ones.
-`web/` itself, our own server and the tests use the plain files. `node trainer/test/speed/measure.cjs` measures the start on a slow phone.
+The engine gets the entries in pieces of 256 KB (`load_more`), so that the charts
+are never in its memory both as a file and as tables; an engine built before that takes the whole file and needs twice the room. `web/` itself, our own server and the tests use the plain files. `node trainer/test/speed/measure.cjs` measures the start on a slow phone.
 
 ## Modules other modules rely on (exact exports)
 
