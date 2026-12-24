@@ -11,7 +11,7 @@
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { RAKE } from "./dealer.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
-import { GRADES, SEATS, STREETS, actLabel, actSay, doubtful, fineOf, grade, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct, seatsOf } from "./model.js";
+import { GRADES, SEATS, STREETS, actLabel, actSay, doubtful, fineOf, grade, RARE, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct, seatsOf } from "./model.js";
 import { mainOf as mainPlay, meet } from "./because.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
 import { equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught } from "./engine.js";
@@ -297,9 +297,8 @@ function aggressor(e) {
 
 /**
  * The solver hardly studies replies to bets it almost never makes, so answers there can be badly off. Nothing is
- * dealt after an action taken less often than RARE, or when the opponent gets there with under THIN of their range.
+ * dealt after an action taken less often than RARE (model.js), or when the opponent gets there with under THIN of their range.
  */
-const RARE = 0.03;
 const THIN = 0.02;
 const total = (r) => r.reduce((x, y) => x + y, 0);
 

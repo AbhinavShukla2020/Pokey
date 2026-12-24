@@ -15,7 +15,7 @@
 //   money {pot, bet?, mine?}  chips to draw: the pot before the bets, theirs and yours (odds game)
 // score(question, given) -> {ok, off, ...}
 import { COMBOS, CLASS, RANKS, className, classOf, classSize, pretty, prettyAll, rank, read, suit } from "./cards.js";
-import { SEATS, isAggro, order, outOfOrder, seatsOf } from "./model.js";
+import { RARE, SEATS, isAggro, order, outOfOrder, seatsOf } from "./model.js";
 import { bb } from "./util.js";
 
 export const GAMES = [
@@ -765,7 +765,6 @@ export function betPair(node, level, rng) {
   }
   return null;
 }
-const RARE = 0.05;
 async function betNodes(env, id) {
   const t = await env.openFlop(id);
   const out = [];

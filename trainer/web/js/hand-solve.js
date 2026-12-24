@@ -9,7 +9,7 @@
 // Whatever none of them can answer stays open and says why. No page in here; tests pass in their own `call`.
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, className, classOf, combo, names as cardNames, name as cardName, prettyAll, read, texture } from "./cards.js";
-import { GRADES, SEATS, STREETS, actLabel, counts, grade, isAggro, price, toneOf } from "./model.js";
+import { GRADES, RARE_SAYS, SEATS, STREETS, actLabel, counts, grade, isAggro, offLine, price, toneOf } from "./model.js";
 import { inBB, publicLog, token } from "./dealer.js";
 import { closest, gradeFlop, gradePreflop, libraryRanges, matchFlop, note, walkFlop } from "./playbot.js";
 import { flopSizesOf, nearest, sizesOf } from "./hhparse.js";
@@ -116,6 +116,9 @@ export class HandSolve {
     d.title = this.title(x);
     d.drill = "hand";
     const i = chosen >= 0 ? chosen : null;
+    // The ranges after the flop come from the same charts, so a raise size they do not know is said on every street.
+    if (x.street && this.doubt && !d.doubt) Object.assign(d, { doubt: this.doubt }), extra = { ...extra, why: [extra.why, this.doubt].filter(Boolean).join(" ") };
+    if (offLine(d)) extra = { ...extra, why: [extra.why, RARE_SAYS].filter(Boolean).join(" ") };
     Object.assign(x, { state: "done", from, d, rough: !!this.guess && x.street > 0, bare: !!(this.guess || this.bare) && x.street > 0, chosen: i, g: i === null ? null : grade(d, i), ...extra });
     this.tell();
   }
@@ -159,6 +162,7 @@ export class HandSolve {
     if (!this.guess && this.spots.some((x) => x.street && x.state === "wait")) {
       const h = follow(hand).h;
       const line = h.log.filter((e) => e.street === 0).map(token);
+      this.doubt = (await sizeDoubt(line, { stacks: hand.stacks }, this.chart).catch(() => null))?.text || "";
       const loose = await guessed(line, { stacks: hand.stacks }, this.chart).catch(() => new Set());
       this.bare = loose.size > 0;
     }
