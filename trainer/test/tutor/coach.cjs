@@ -95,6 +95,7 @@ const claude = (opt) => {
   await test("coaching: reasons at once, Claude after two seconds, a talk in place", {}, async (p) => {
     await play(p, { drill: "vs-open" });
     await answer(p);
+    await p.waitForSelector(".co-tip"); // the words take a moment to work out
     assert.match(await p.text(".co-why"), /Remember:/);
     assert.equal((await p.log()).length, 0);
     await done(p);
@@ -211,6 +212,7 @@ const claude = (opt) => {
     await answer(p);
     await p.waitForSelector(".co-line .btn");
     assert.match(await p.text(".co-line"), /usage limit/);
+    await p.waitForSelector(".co-tip"); // the words take a moment to work out
     assert.match(await p.text(".co-why"), /Remember/);
     await next(p);
     await answer(p);
@@ -252,6 +254,7 @@ const claude = (opt) => {
   for (const [name, how] of [["no connection to Claude", { claude: null }], ["Claude not in this view", { claude: { none: true } }]]) await test(`coaching with ${name}`, how, async (p) => {
     await play(p, { drill: "vs-open" });
     await answer(p);
+    await p.waitForSelector(".co-tip"); // the words take a moment to work out
     assert.match(await p.text(".co-why"), /Remember/);
     await p.waitForFunction(() => document.querySelector(".co-form").hidden, null, { timeout: 6000 });
     await next(p);
