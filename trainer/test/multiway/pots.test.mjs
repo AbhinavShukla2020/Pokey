@@ -143,14 +143,14 @@ test("limped pots: flops with three players are not graded and not dealt, turns 
   assert.equal(await MW.askMulti({ kind: "x", street: [1] }, { used: new Set(), want: ["f", "up", "c", "x"], rnd: () => 0.5 }).then((q) => q && /^limp/.test(q.id)), false, "no question of a lesson either");
 });
 
-test("the drill on limped pots goes on dealing, at every level", async () => {
-  const x = D.drill("mw-limp");
-  assert.ok(x.available);
+for (const id of ["mw-limp", "mw-face"]) test(`${id} goes on dealing without flops, at every level`, async () => {
+  const x = D.drill(id);
+  assert.ok(x.available && x.street === 2 && /flops are not graded yet/.test(x.blurb), x.blurb);
   for (const level of [1, 2, 3]) {
     const last = []; // practice keeps the latest 60 out
     for (let i = 0; i < 150; i++) {
       const d = await x.make({ level, avoid: new Set(last) });
-      assert.ok(/^mw\|limp/.test(d.key) && d.street > 1, d.key);
+      assert.ok((id === "mw-face" ? d.toCall > 0 : /^mw\|limp/.test(d.key)) && d.street > 1, d.key);
       assert.ok(d.acts.some((_, k) => M.grade(d, k).score === 100 && M.grade(d, k).grade !== "unsure"));
       last.push(d.sig);
       if (last.length > 60) last.shift();
@@ -158,26 +158,43 @@ test("the drill on limped pots goes on dealing, at every level", async () => {
   }
 });
 
-test("on a flop a wrong raise is called a mistake more softly than anything else", async () => {
-  const pot = await L.openPot("btn-sb-bb-Kd8c5h");
-  const seen = new Set();
-  for (const x of pot.streets[0].nodes) {
-    const v = pot.node(0, x.s);
-    if (!v || x.acts.length < 2) continue;
-    for (const [c, h] of v.hands) {
-      const wrong = h.ev.findIndex((e, i) => Math.max(...h.ev) - e > v.margin(h, i));
-      if (wrong < 0) continue;
-      const d = MW.decision(v, [...C.COMBOS[c]].reverse());
-      d.acts.forEach((a, i) => {
-        if (!L.judge(d.ev, d.limits, i).sure) return;
-        const said = W.why(d, i).lines[0];
-        seen.add(a.t);
-        assert.match(said, a.t === "r" ? /this is probably a mistake; raises are the least certain here\.$/ : /this is very likely a mistake, though not a certain one\.$/);
-      });
-      break;
+test("flops with three players: graded with no bet yet, not facing one, and what is shown says so", async () => {
+  let [bets, free, called] = [0, 0, 0];
+  for (const e of ix.filter((x) => x.seats.length === 3 && x.kind !== L.LIMPED)) {
+    const pot = await L.openPot(e.id);
+    for (const s of pot.streets) for (const x of s.nodes) {
+      const v = pot.node(s.k, x.s);
+      if (!v || x.acts.length < 2) continue;
+      const shut = v.street === 1 && v.toCall > 0;
+      assert.equal(v.doubt === null, shut, `${e.id} ${v.key}`);
+      assert.equal(v.notYet, shut ? "Flops with three players are not graded yet when you face a bet: the solution has not been checked closely enough." : "");
+      if (v.street > 1) continue;
+      shut ? bets++ : free++;
+      for (const [c, h] of [...v.hands].slice(0, 40)) {
+        const d = MW.decision(v, [...C.COMBOS[c]].reverse());
+        d.acts.forEach((_, i) => {
+          const said = W.why(d, i).lines[0];
+          if (shut) assert.equal(M.grade(d, i).grade, "unsure"), assert.match(said, /^Uncertain\. Flops with three players are not graded yet when you face a bet: the solution has not been checked closely enough\. It would (fold|call|raise) /);
+          else if (L.judge(h.ev, d.limits, i).sure) called++, assert.match(said, /this is very likely a mistake, though not a certain one\.$/);
+        });
+      }
     }
   }
-  assert.ok(seen.has("r") && seen.size > 1, [...seen].join());
+  assert.ok(bets > 20 && free > 5, `${bets} facing a bet, ${free} not`);
+  const solo = await L.openPot("btn-bb-Kd8c5h");
+  assert.ok(solo.streets[0].nodes.every((x) => solo.node(0, x.s)?.doubt !== null), "two players are not meant");
+});
+
+test("the proofs of the lessons on several players still find their questions, none on an ungraded spot", async () => {
+  const { nextQuestion } = await load("lesson-spots.js");
+  for (const l of MULTI_LESSONS.filter((x) => x.prove?.some((p) => p.multi))) for (let round = 0; round < 5; round++) {
+    const used = new Set();
+    for (let at = 0; at < 8; at++) {
+      const q = await nextQuestion(l.prove, { used, at });
+      used.add(q.id);
+      if (q.d?.multi) assert.notEqual(q.d.multi.node.doubt, null, `${l.id} ${q.id}`);
+    }
+  }
 });
 
 test("lessons: in the course once, and their questions can be answered", async () => {

@@ -7,7 +7,7 @@
 import { pct, sum } from "./util.js";
 import { combo, read } from "./cards.js";
 import { doubtful, isAggro, mainOf, price } from "./model.js";
-import { and, byKind, doubtOf, kindNames, kindOf, notYet } from "./multiway-lib.js";
+import { and, byKind, doubtOf, faced, kindNames, kindOf, notYet } from "./multiway-lib.js";
 import { optionNames } from "./tutor-facts.js";
 
 const NAMES = ["", "", "two", "three", "four", "five", "six", "seven", "eight"];
@@ -15,19 +15,19 @@ const STREET = ["", "flop", "turn", "river"];
 /**
  * How rough an answer with three or more players is, for the player, from the one table that decides what is graded (DOUBT).
  * `many`: how many saw the street, unknown for answers kept from before it was stored. `here`: solved on this device.
- * `kind`: the kind of pot, since limped flops are not graded.
+ * `kind`: the kind of pot, `facing`: is there a bet to answer? On flops neither limped pots nor answers to a bet are graded.
  */
-export function crowdRough({ street, many, here = false, kind }) {
-  const wait = street > 0 && notYet(street, many || 3, here, kind);
+export function crowdRough({ street, many, here = false, kind, facing }) {
+  const wait = street > 0 && notYet(street, many || 3, here, kind, facing);
   if (wait) return `${wait} Read this as a first impression, not as the right answer.`;
   if (!many || !(street > 0)) return "Three or more players: a much rougher answer than with two, and no solution is proven best.";
   const who = `${NAMES[many][0].toUpperCase()}${NAMES[many].slice(1)} players on the ${STREET[street]}`;
-  const line = doubtOf(street, many, here, kind);
+  const line = doubtOf(street, many, here, kind, facing);
   if (line === null) return `${who}: too rough to grade. Read this as a first impression, not as the right answer.`;
-  return `${who}: rough. An answer counts as wrong only when it costs more than ${street === 1 ? "a fifth" : pct(line)} of the pot, and no solution is proven best.${street === 1 ? " Raises are the least certain." : ""}`;
+  return `${who}: rough. An answer counts as wrong only when it costs more than ${street === 1 ? "a fifth" : pct(line)} of the pot, and no solution is proven best.${street === 1 && facing ? " Raises are the least certain." : ""}`;
 }
 /** The same for a place in a pot. */
-export const roughAt = (v) => crowdRough({ street: v.street, many: v.many, here: v.solvedHere, kind: v.from.kind });
+export const roughAt = (v) => crowdRough({ street: v.street, many: v.many, here: v.solvedHere, kind: v.from.kind, facing: faced(v.acts) });
 export const roughOf = (d) => roughAt(d.multi.node);
 
 const views = new WeakMap();

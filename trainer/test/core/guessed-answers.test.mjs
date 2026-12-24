@@ -65,5 +65,9 @@ test("answers on limped flops with three players count no more and are shown as 
   assert.deepEqual(kept(hands).map((a) => a.t), hands.slice(1, 4).map((a) => a.t));
   assert.equal(analyse([{ start: 1, hands }]).hands, 3);
   assert.equal(UNGRADED.grade, "unsure");
+  // Facing a bet no flop with three players is graded; the choices tell it, since the key does not.
+  const bet = { acts: ["f", "c", "r9"] };
+  assert.deepEqual([mw("btn-sb-bb-Kd8c5h", 1, bet), mw("co-btn-bb-4x-Kd8c5h", 1, bet), mw("bb-squeeze-9s8s6d", 1, bet), mw("btn-sb-bb-Kd8c5h", 2, bet), mw("btn-bb-Kd8c5h", 1, bet)].map(noLonger), [true, true, true, false, false]);
+  assert.ok(!noLonger({ s: 1, k: "btn-bb-Kd8c5h|0.1", ...bet }), "two players");
   assert.ok(!noLonger(undefined) && !noLonger({ s: 0, k: "pf|c" }));
 });

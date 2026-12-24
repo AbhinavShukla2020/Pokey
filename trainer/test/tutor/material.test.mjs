@@ -47,8 +47,10 @@ test("several players: what is plain is said, and what is open stays open", asyn
   const l = (await lines(k, c, "Fold")).join("\n");
   assert.match(l, /Not in doubt: folding is wrong here/);
   assert.doesNotMatch(l, /do not call the player's choice a mistake/);
+  // The same on a flop with three, which is not graded facing a bet.
+  assert.match(await note("mw|co-btn-bb-Kd8c5h|0.0.1", "5c5s", "Fold"), /facts are plain that folding is wrong here/);
   // A graded fold keeps its grade, whatever else is open.
-  assert.match(await note("mw|co-btn-bb-Kd8c5h|0.0.1", "5c5s", "Fold"), /The player missed this/);
+  assert.match(await note("mw|co-btn-bb-Kd8c5h|1.0.0.1", "5c5s", "Fold"), /The player missed this/);
   // Ace high with a tenth of the wins: a lean and no more.
   assert.equal(settled((await at("mw|co-btn-bb-Kd8c5h|0.1", "3hAd", "Call")).decision), null);
   assert.match((await lines("mw|co-btn-bb-Kd8c5h|0.1", "3hAd", "Call")).join("\n"), /Every figure leans to folding.*Call that a lean/);

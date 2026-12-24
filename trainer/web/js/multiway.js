@@ -292,9 +292,10 @@ export async function askMulti(plan, { used, want, rnd }) {
 
 const make = (id, nm, weight, street, blurb, plan) => ({ id, name: nm, group: "Multiway pots", street, blurb, weight, plan, quick: true, multi: true, make: (opt) => deal({ id, plan }, opt) });
 const limped = [1, 2, 3].filter((s) => doubtOf(s, 3, false, LIMPED) !== null);
+const answers = [1, 2, 3].filter((s) => doubtOf(s, 3, false, undefined, true) !== null);
 export const MULTI_DRILLS = [
   make("mw-bet", "Betting into a crowd", 0.9, 1, "Two or more opponents, no bet yet. Bet or check.", { facing: "check" }),
-  make("mw-face", "Facing a bet, others still in", 0.9, 1, "Somebody bets and you are not the only one left. Fold, call or raise.", { facing: "bet" }),
+  make("mw-face", "Facing a bet, others still in", 0.9, answers[0], `Somebody bets and you are not the only one left. ${answers[0] > 1 ? "Turns and rivers: flops are not graded yet." : "Fold, call or raise."}`, { facing: "bet", street: answers }),
   make("mw-limp", "Limped pots", 0.7, limped[0], `Several players limped in. ${limped[0] > 1 ? "Turns and rivers: flops are not graded yet." : "Every kind of decision."}`, { kind: LIMPED, street: limped }),
   make("mw-late", "Multiway turns and rivers", 1.2, 2, "Still three or more players after the flop. While you play, your device solves new ones.", { street: [2, 3] }),
 ].map((d) => ({ ...d, available: POTS.some((x) => (!d.plan.kind || x.kind === d.plan.kind) && (!d.plan.street || x.streets.some(([b]) => d.plan.street.includes(b.length / 2 - 2)))) }));
