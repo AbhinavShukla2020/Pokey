@@ -1,6 +1,7 @@
 // How often does the app find what is wrong with a player, and how often does it claim something that is not there?
 //
 //   [POOL=<file from deal-pool.mjs>] [WEB=<other copy>/web/js/] nice -n 15 node trainer/test/progress/run.mjs [players each] [days] [answers a day] ["name;name"] [--json FILE]
+import { GRADES, grade, margin, readAct } from "../../web/js/model.js";
 import fs from "node:fs";
 import zlib from "node:zlib";
 import { rng } from "../core/shim.mjs";
@@ -16,7 +17,25 @@ const mean = (l) => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : NaN);
 const mid = (l) => [...l].sort((a, b) => a - b)[Math.floor(l.length / 2)];
 
 /** The decisions kept with the tests, or a larger file from deal-pool.mjs. */
-export const poolOf = (file = new URL("pool.jsonl.gz", import.meta.url)) => readPool((/gz$/.test(String(file)) ? zlib.gunzipSync(fs.readFileSync(file)) : fs.readFileSync(file)).toString());
+const GOAL = { 1: 0.005, 2: 0.002, 3: 0.0005 }; // how far the app solves each street now (LIMIT in flop-pool.js, LATE in tree.js)
+/**
+ * The spots were dealt when answers after the flop were graded without a margin for what their solution can be off by. Their wrong answers are
+ * graded again here by the app's own rule, as if they had been solved to today's goals. The values themselves are those of that time.
+ */
+export function today(x) {
+  const a = x.a;
+  const far = GOAL[a.s];
+  if (!far || !a.e || /^mw/.test(a.k)) return x;
+  const { ac, ...rest } = a;
+  const d = { street: a.s, freq: a.f.map((f) => f / 100), ev: a.e, pot: a.pot, toCall: a.tc || 0, acts: a.acts.map(readAct), exploit: far };
+  const m = margin(d);
+  return { ...x, a: { ...rest, off: far, ...(m > 0.005 && { ac: m }) }, G: x.G.map((g, i) => {
+    if (GRADES[g[0]].score === 100) return g;
+    const n = grade(d, i);
+    return [n.grade, n.loss === null ? null : Math.round(n.loss * 1000) / 1000, n.close ? 1 : 0];
+  }) };
+}
+export const poolOf = (file = new URL("pool.jsonl.gz", import.meta.url)) => readPool((/gz$/.test(String(file)) ? zlib.gunzipSync(fs.readFileSync(file)) : fs.readFileSync(file)).toString().trim().split("\n").map((l) => JSON.stringify(today(JSON.parse(l)))).join("\n"));
 /** One player's weeks, watched every day. */
 export function follow(name, app, pool, seed, o = {}) {
   const who = WHO[name];

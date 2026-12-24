@@ -19,7 +19,7 @@ const { LESSONS } = await load("lessons.js");
 const NOW = 1.8e12;
 /** A stored answer: big blind against a button open, or a turn bet. */
 const ans = (o = {}) => ({ t: NOW, k: "pf|f f f r2.5 f", d: "bb-defend", s: 0, c: C.parse("Kh7c"), b: [], p: "BB", a: 0, acts: ["f", "c", "r11"], f: [10, 80, 10], e: null, g: "inaccuracy", l: null, pot: 4, n: "BB facing a BTN raise", ...o });
-const turn = (o = {}) => ans({ k: "btn-bb-Kd8c5h|0.1.1.Ts.0", d: "turn-barrel", s: 2, c: C.parse("Ac4c"), b: C.parse("Kd8c5hTs"), p: "BTN", a: 0, acts: ["x", "b5", "b10"], f: [5, 80, 15], e: [1, 1.8, 1.7], g: "mistake", l: 0.8, pot: 10, n: "BTN vs BB", ...o });
+const turn = (o = {}) => ans({ k: "btn-bb-Kd8c5h|0.1.1.Ts.0", d: "turn-barrel", s: 2, c: C.parse("Ac4c"), b: C.parse("Kd8c5hTs"), p: "BTN", a: 0, acts: ["x", "b5", "b10"], f: [5, 80, 15], e: [1, 1.8, 1.7], g: "mistake", l: 0.8, off: 0.002, pot: 10, n: "BTN vs BB", ...o });
 
 test("topics: every drill and lesson named exists, words lead to the right idea", () => {
   for (const t of T.TOPICS) {

@@ -7,7 +7,7 @@ import { notYet, potOf } from "./multiway-lib.js";
 
 /**
  * An answer or a card on a flop of a limped pot with three players, while such flops are not graded (turns and rivers are), or one
- * on a turn or river that was called wrong for less than its solution can have been off.
+ * after the flop that was called wrong for less than its solution can have been off.
  */
 export function noLonger(a) {
   if (tooFine(a)) return true;

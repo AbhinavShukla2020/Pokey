@@ -17,7 +17,7 @@ const bot = await load("playbot.js");
 const card = await load("tutor-spotcard.js");
 after(stop);
 
-const doubts = (d, i) => /take this answer as uncertain/i.test(why(d, i).lines.join(" "));
+const doubts = (d, i) => /take this answer as uncertain|this solution can be off by as much/i.test(why(d, i).lines.join(" "));
 const compare = (d, bad, say) => {
   let n = 0;
   for (const i of d.acts.keys()) {

@@ -21,8 +21,9 @@ const share = (l, f) => l.filter(f).length / l.length;
 
 test("a real habit is found, named exactly, and becomes the plan", () => {
   // Wide habits show within weeks. Narrow ones are named for only about half the players after 800 answers (run.mjs, 20 players each),
-  // because a wrong claim is worse than a late one; more of them have an early sign by then, which already steers the practice.
-  for (const [name, clear, seen, n, days] of [["calls from the blinds", 1, 1, 3, 18], ["never bluffs", 1, 1, 3, 18], ["one bet size", 0.4, 0.6, 5, 28], ["one pair with many in", 0.4, 0.6, 5, 28]]) {
+  // because a wrong claim is worse than a late one. Never bluffing takes longer since answers a solution
+  // cannot tell from right ones do not count (margin in model.js): after 400 answers it was named for 10 of 20 players, 16 before; after 800 for 19.
+  for (const [name, clear, seen, n, days] of [["calls from the blinds", 1, 1, 3, 18], ["never bluffs", 0.8, 1, 5, 28], ["one bet size", 0.4, 0.6, 5, 28], ["one pair with many in", 0.4, 0.6, 5, 28]]) {
     const l = some(name, n, { days });
     const got = `${name}: ${JSON.stringify(l.map((r) => [last(r).leaks.map((x) => x.title), last(r).signTitles]))}`;
     assert.ok(share(l, (r) => last(r).says.includes(2)) >= clear, got);
@@ -69,7 +70,7 @@ test("standing still is not called progress, and real progress is noticed", () =
 test("a habit that goes is noticed within weeks, one that stays is not praised", () => {
   // The rates behind this are from run.mjs with 20 players of every kind over 42 days; here only that the re-test works at all.
   const told = (l) => l.filter((r) => r.looks.some((x) => x.gains.length)).length;
-  assert.ok(told(some("learns: never bluffs", 3, { days: 40, perDay: 40 })) >= 2);
+  assert.ok(told(some("learns: never bluffs", 8, { days: 40, perDay: 40 })) >= 4); // 12 of 20 such players; 19 before answers within the margin stopped counting
   assert.equal(told(some("never bluffs", 3, { days: 30, perDay: 40 })), 0);
 });
 
