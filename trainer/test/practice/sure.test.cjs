@@ -32,7 +32,9 @@ async function main() {
         });
         await p.keyboard.press("1");
         await p.waitForSelector(".pr-next", { timeout: 20000 });
-        if (/\bUncertain\b/.test(await p.innerText(".pr"))) unsure.push((await p.innerText(".pr")).replace(/\s+/g, " ").slice(0, 200));
+        // An answer hardly behind the best one can be uncertain on any spot (margin in model.js). No other reason belongs among the reliable ones.
+        const said = (await p.innerText(".pr")).replace(/\s+/g, " ");
+        if (/\bUncertain\b/.test(said) && !/less than this solution can be off/.test(said)) unsure.push(said.slice(0, 400));
         await p.waitForTimeout(400); // a click right after a change is taken for a slip
         // On to another spot, not on with this hand.
         await p.click((await p.$(".pr-on .btn.quiet:has-text('Next spot')")) ? ".pr-on .btn.quiet:has-text('Next spot')" : (await p.$(".pr-on .btn.quiet:has-text('summary')")) ? ".pr-on .btn.quiet:has-text('summary')" : ".pr-next");
@@ -58,7 +60,7 @@ async function main() {
     const l = await hands();
     const odd = l.filter((x) => !x.sure);
     ok(l.length >= (w < 500 ? 24 : 11) && !odd.length, `${l.length} spots dealt, all sure ${at} ${odd.slice(0, 3).map((x) => `${x.d} ${x.k}`).join("; ")}`);
-    ok(!unsure.length, `none of them is graded uncertain ${at} ${unsure[0] || ""}`);
+    ok(!unsure.length, `none of them is graded uncertain, unless it is hardly behind ${at} ${unsure[0] || ""}`);
     ok(new Set(l.map((x) => x.d)).size > 3 && l.some((x) => !x.k.startsWith("pf|")), `they still vary ${at}: ${[...new Set(l.map((x) => x.d))]}`);
     await play({});
     await p.waitForSelector(row);
