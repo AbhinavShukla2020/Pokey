@@ -1,7 +1,7 @@
 // One decision as a card in a chat, drawn from a small plain record alone, so that a stored chat shows the same
 // hand years later without asking the solver again. Used by quizzes and by the look back at a run.
 import { h, bb, pct } from "./util.js";
-import { STREETS, actColor, actLabel, attempt, counts, doubtful, GRADES, grade, isAggro, markOf, readAct, toneOf } from "./model.js";
+import { STREETS, actColor, actLabel, attempt, counts, doubtful, GRADES, grade, isAggro, markOf, readAct, toneOf, unsureSay } from "./model.js";
 import { prettyAll, read } from "./cards.js";
 import { cardRow, toldActs } from "./table.js";
 import { settings } from "./settings.js";
@@ -32,7 +32,7 @@ export function pack(d) {
   return { ...rest, t, ...(un.length && { un }), fr: d.freq.map(r4), ev: d.ev && d.ev.map(r4), ...(d.worth && { wo: d.worth }), call: d.toCall || 0, st: d.seats[d.hero.seat].stack, h: d.history.filter((x) => !/ folds$/.test(x)).slice(-14), x: d.view?.exploit ?? null, src: d.view?.source || (d.street ? "" : "chart"), ...(d.multi && { np: d.multi.node.many, here: d.multi.node.solvedHere ? 1 : 0 }) };
 }
 /** Enough of a decision for grade() and labels. */
-export const thin = (q) => ({ un: q.un, freq: q.fr, ev: q.ev || null, ...(q.wo && { worth: q.wo }), pot: q.pot, street: q.s, acts: q.acts.map(readAct) });
+export const thin = (q) => ({ un: q.un, freq: q.fr, ev: q.ev || null, ...(q.wo && { worth: q.wo }), pot: q.pot, street: q.s, exploit: (!crowded(q) && q.x) || 0, acts: q.acts.map(readAct) });
 /** A stored answer keeps the grade it was given; its rounded shares could tip a close one over. One from a street that is not graded any more loses it. */
 export const gradeOf = (q, i) => (noLonger(q) ? { ...UNGRADED } : q.was && q.was.a === i && GRADES[q.was.g] ? { grade: q.was.g, loss: q.was.l, share: q.was.l === null ? null : q.was.l / q.pot, score: GRADES[q.was.g].score } : grade(thin(q), i));
 /** A stored answer (model.js attempt) as a card's record. What it never kept, such as the betting, stays unknown. */
@@ -40,7 +40,7 @@ export const unpack = (a) => ({ t: a.t, k: a.k, d: a.d, s: a.s || 0, c: a.c, b: 
 /** The stored form of an answer to it, as every other answer is stored. */
 export function answered(q, i, now = Date.now()) {
   const g = gradeOf(q, i);
-  return { t: now, k: q.k, d: q.d, s: q.s, c: q.c, b: q.b, p: q.p, a: i, acts: q.acts, f: q.f, e: q.e, g: g.grade, l: g.loss === null ? null : Math.round(g.loss * 1000) / 1000, pot: q.pot, n: q.n };
+  return { t: now, k: q.k, d: q.d, s: q.s, c: q.c, b: q.b, p: q.p, a: i, acts: q.acts, f: q.f, e: q.e, g: g.grade, l: g.loss === null ? null : Math.round(g.loss * 1000) / 1000, pot: q.pot, n: q.n, ...(q.ac && { ac: q.ac }), ...(q.off !== undefined && { off: q.off }) };
 }
 const num = (x) => typeof x === "number" && Number.isFinite(x);
 const cards = (l, n) => Array.isArray(l) && l.length <= n && l.every((c) => Number.isInteger(c) && c >= 0 && c < 52);
@@ -82,7 +82,7 @@ function plainExact(q) {
 /** "Mistake. Costs 0.42 bb, 4.1% of the pot" */
 export function costWords(q, i) {
   const g = gradeOf(q, i);
-  if (!counts(g)) return "The solver's own answer is in doubt here, so this does not count";
+  if (!counts(g)) return `${unsureSay(g)} does not count`;
   if (g.loss === null) return `The solver does this ${q.fr[i] < 0.005 ? "almost never" : pct(q.fr[i]) + " of the time"}`;
   if (g.loss < 0.005) return "Nothing lost";
   if (g.score === 100) return g.close || g.share < 0.005 || q.fr[i] < 0.005 ? `Too close to matter: ${g.loss.toFixed(2)} bb` : `The solver plays this too, ${pct(q.fr[i])} of the time. It is worth ${g.loss.toFixed(2)} bb less`;

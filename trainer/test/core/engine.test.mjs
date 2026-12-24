@@ -449,3 +449,31 @@ test("flop: helpers change the time, not the answer, and are not needed", async 
     mix(out[k]).forEach((x, a) => near(x, mix(out.false)[a], 0.05, `${k}: action ${a}`));
   }
 });
+
+test("values count good play after the action, whatever the solution itself does there", () => {
+  const board = C.parse("Kd8c5h2s3d");
+  // Few rounds, so that the solution still plays badly in places, as it does for actions a hand never takes.
+  call({ op: "solve", board: "Kd8c5h2s3d", pot: 10, stack: 30, ranges: ["AK,KQ,88,A8s,QJs,T9s,76s", "AA,KJ,K9s,99,A5s,JTs,64s"], rake: "none" });
+  call({ op: "more", iters: 8, ms: 60000 });
+  const at = (steps) => call({ op: "node", steps });
+  const root = at([]);
+  const foe = at([0]); // after a check the other player checks behind, or bets, and then the hand does its best
+  const after = foe.acts.map((a, k) => (a.t === "x" ? null : new Map(at([0, k]).hands.map(([c, , f, ev]) => [c, { best: Math.max(...ev), own: ev.reduce((s, x, i) => s + x * f[i], 0) }]))));
+  const met = (c, o) => !C.COMBOS[c].some((x) => C.COMBOS[o].includes(x));
+  let apart = 0;
+  for (const [c, , , ev] of root.hands) {
+    let [w, good, own] = [0, 0, 0];
+    for (const [o, r, f] of foe.hands) if (met(c, o)) {
+      w += r;
+      const x = compare(best([...C.COMBOS[c], ...board]), best([...C.COMBOS[o], ...board]));
+      f.forEach((p, k) => {
+        const [a, b] = after[k] ? [after[k].get(c).best, after[k].get(c).own] : Array(2).fill(x > 0 ? 10 : x ? 0 : 5);
+        good += r * p * a;
+        own += r * p * b;
+      });
+    }
+    near(ev[0], good / w, 0.04, `checking ${C.name(C.COMBOS[c][0])}${C.name(C.COMBOS[c][1])}`);
+    apart = Math.max(apart, (good - own) / w);
+  }
+  assert.ok(apart > 0.2, `the solution's own play has to be worse somewhere for this to test anything: ${apart}`);
+});

@@ -9,7 +9,7 @@
 // sentence says so. test/tutor/claims.mjs works everything out a second time and checks each sentence.
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, combo, listed, name, read } from "./cards.js";
-import { mainOf, noisy, offLine, isAggro, kindOf, margin, price } from "./model.js";
+import { mainOf, noisy, offLine, isAggro, kindOf, margin, price, slight } from "./model.js";
 import { RAKE, strength } from "./dealer.js";
 import { equity } from "./engine.js";
 import { told } from "./told.js";
@@ -183,6 +183,7 @@ const TIP = {
   worth: "With a very strong hand a fold is not what you want. Ask which choice lets the other player put in more money.",
   weak: "Good bluff raises are hands that are just too weak to call. Hands that can call make more by calling.",
   same: "When two choices are worth the same, take the one that leaves you the easier decisions later. Save your effort for spots where they differ.",
+  lean: "Where two choices are this close, neither is a mistake you can learn from. Put your effort into spots where one choice is clearly better.",
   unsure: "When a solution is not sure of itself, there is no rule in it to learn. Put your effort into spots where one choice is clearly better.",
   odd: "Not every choice has a simple reason. Keep to the usual rule, and look at how much the difference is worth.",
 };
@@ -278,6 +279,10 @@ export function because(d, i) {
     }
   }
   if (noisy(d, i)) return out("noise", `The solver ${DOES[kindOf(best)] || (best.t === "b" ? "bets" : "raises")} most often, yet ${ing(d.acts[alt])} comes out ${two(gap)} bb ahead in the same solution. So take this answer as uncertain.${figures(m, m.bets[top] || m.bets[alt], o, true)}`, TIP.unsure);
+  if (margin(d) > slight(d) && gap / stake < margin(d) && Math.abs(gap) / stake >= slight(d)) {
+    const [a, b] = gap > 0 ? [best, d.acts[alt]] : [d.acts[alt], best];
+    return out("noise", `${cap(ing(a))} comes out ${two(Math.abs(gap))} bb ahead of ${ing(b)} here, but this solution can be off by as much. So take it as a lean, not as a rule.${figures(m, m.bets[top] || m.bets[alt], o, true)}`, TIP.lean);
+  }
   if (gap / stake < margin(d)) { // the very line of grade(), or the text would call a choice as good that is marked an inaccuracy
     const tip = m.river ? "When two choices are worth the same, it does not matter which you took. Save your effort for spots where they differ." : TIP.same;
     const b = m.bets[top] || m.bets[alt];
@@ -287,7 +292,7 @@ export function because(d, i) {
 
   if (isAggro(best)) return betting(d, m, m.bets[top], out, gap, stake, alt);
   if (best.t === "x") return checking(d, m, m.bets[alt], out, gap, stake);
-  if (best.t === "f") return folding(d, m, m.bets[alt], out, tell);
+  if (best.t === "f") return folding(d, m, m.bets[alt], out, slight(d) * stake);
   return calling(d, m, m.bets[alt], out, gap, stake);
 }
 

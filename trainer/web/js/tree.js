@@ -13,8 +13,11 @@ export const TURN = { turnBet: [0.5, 1, 1.5] };
  * less than half of that. These limits take about half as much time again on a turn, and a river stays under a third of a second.
  * Rivers went from 0.15% to 0.05% after that: of all marks on 12 rivers 1.2% were wrong before and 0.3% are now, for half as much time
  * again (0.04 s in the middle, 0.21 s at most on one thread).
+ * Turns went from 0.5% to 0.2% together with values that count good play after the action (`node` in the engine's lib.rs): of all
+ * answers on 32 flops 24% had another mark by a far finer solve before and 8% have now, for 1.7 times the work (1.5 s in the middle, 5 s at most on one busy
+ * core of a laptop, 39 turns). What an answer must cost to be called wrong follows from how far the solve came: margin() in model.js.
  */
-export const LATE = { turn: { target: 0.005, maxMs: 15000 }, river: { target: 0.0005, maxMs: 4000 } };
+export const LATE = { turn: { target: 0.002, maxMs: 15000 }, river: { target: 0.0005, maxMs: 4000 } };
 const file = (f) => new URL("../data/flops/" + f, import.meta.url).href;
 
 /** Solved flops are stored packed. A server that has already unpacked one is fine too. */
@@ -179,7 +182,7 @@ export class Tree {
       } else from = { ...prev.after(last), reach: prev.reachAfter(last), board: prev.board, frame: prev.frame, frameSteps: prev.frameSteps };
     }
     const s = this.stored.get(key);
-    if (s) return this.keep(key, from, this.unpack(s), { source: "library", exploit: this.exploit });
+    if (s) return this.keep(key, from, this.unpack(s), { source: "library", exploit: (from.board.length > 3 && this.turn_exploit) || this.exploit });
     if (isCard || !steps.length) return this.solve(key, steps, from, onProgress);
     // Same street as a live solution: its nodes were all read out when it finished, unless the
     // solver has moved on or the branch was too rare to keep.

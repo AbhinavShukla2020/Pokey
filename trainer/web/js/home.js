@@ -9,7 +9,7 @@ import { classCombos, classSize, className, classOf, COMBOS } from "./cards.js";
 import { preflop } from "./engine.js";
 import { weigh } from "./preflop-why.js";
 import { openingChart, preOpt, seatsFor } from "./seats.js";
-import { GRADES, actColor, attempt, counts, doubtful, grade, outOfOrder, preflopDecision, toneOf } from "./model.js";
+import { GRADES, actColor, attempt, counts, doubtful, grade, outOfOrder, preflopDecision, toneOf, unsureSay } from "./model.js";
 import { card, cardRow, pokerTable, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
 import { lineOf } from "./lesson-live.js";
@@ -155,7 +155,7 @@ function liveHand(onPlayed) {
       fill(tutor, (coach = m.coachPanel({ kind: "decision", decision: d, chosen }, { score: grade(d, chosen).score })).el);
     }).catch(() => {});
     const g = grade(d, chosen);
-    if (!counts(g)) top.children[1].append(" The solver's own answer is in doubt here, so this does not count.");
+    if (!counts(g)) top.children[1].append(` ${unsureSay(g)} does not count.`);
     if (g.loss >= 0.005) top.children[1].append(` Your choice costs about ${unit().money ? unit().say(g.loss) : `${g.loss.toFixed(2)} bb`}.`);
     top.classList.add("land");
     fill(el, top, table, h("div.hm-dock", toldActs(d.acts, d.freq, { own: unit(), ev: settings().showEv && d.ev, chosen }), h("button.btn.main", { type: "button", onclick: (e) => !quick(e) && next() }, "Next hand")), after);

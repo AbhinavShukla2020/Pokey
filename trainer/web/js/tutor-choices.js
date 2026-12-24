@@ -5,7 +5,7 @@
 //
 //   sideBySide(d, i, j)  -> {rows: [{id, label, cells: [text, text]}], verdict, close, what}   no page elements
 import { h, pct } from "./util.js";
-import { TELL, actLabel, doubtful, isAggro, mainOf, margin, price } from "./model.js";
+import { TELL, actLabel, doubtful, isAggro, mainOf, margin, price, slight } from "./model.js";
 import { prettyAll } from "./cards.js";
 import { reasons } from "./tutor-why.js";
 import { replies, roughOf } from "./tutor-crowd.js";
@@ -96,7 +96,7 @@ export async function sideBySide(d, i, j) {
   } else {
     const gap = d.ev[two[hi]] - d.ev[two[lo]];
     close = tooClose(d, i, j);
-    if (close) verdict = `Too close to call: ${gap.toFixed(2)} bb apart, which is less than the solution can tell. Either is fine.`;
+    if (close) verdict = `Too close to call: ${gap.toFixed(2)} bb apart, which is less than the solution can tell. ${d.limits || !d.street || gap / base(d) < slight(d) ? "Either is fine" : "Neither is called wrong"}.`;
     else {
       verdict = `${cap(doing(d, two[hi]))} is worth ${gap.toFixed(2)} bb more than ${doing(d, two[lo])}${d.street ? `, ${pct(gap / d.pot, gap / d.pot < 0.1 ? 1 : 0)} of the pot` : ""}.`;
       if (d.freq[two[lo]] > d.freq[two[hi]]) verdict += ` The solver still prefers ${doing(d, two[lo])}, so do not read much into the gap.`;
