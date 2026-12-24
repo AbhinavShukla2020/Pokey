@@ -23,7 +23,11 @@ test("how rough: four or more on a flop are not graded, three only above a fifth
   assert.match(crowdRough({ street: 2, many: 3 }), /more than 5% of the pot/);
   assert.match(crowdRough({ street: 3, many: 4 }), /more than 4% of the pot/);
   assert.match(crowdRough({ street: 1 }), /much rougher/);
-  assert.match(crowdRough({ street: 1, many: 3 }), /Raises are the least certain/);
+  // Facing a bet nothing is graded on a flop with three, whatever the pot; later streets and two players are left alone.
+  const FACING = /^Flops with three players are not graded yet when you face a bet: the solution has not been checked closely enough\./;
+  for (const many of [3, undefined]) assert.match(crowdRough({ street: 1, many, facing: true }), FACING);
+  assert.match(crowdRough({ street: 1, many: 4, facing: true }), /too rough to grade/);
+  for (const street of [2, 3]) assert.equal(crowdRough({ street, many: 3, facing: true }), crowdRough({ street, many: 3 }));
   // Limped pots: flops wait for an exact check, with four players they are too rough as well, later streets are graded.
   const kind = "limped pot";
   for (const many of [3, undefined]) assert.match(crowdRough({ street: 1, many, kind }), /^Limped pots on the flop are not graded yet: the solution has not been checked closely enough\./);
@@ -107,6 +111,31 @@ test("a limped flop: every word for the tutor says that it is not graded, also o
   const turn = { ...old, s: 2, b: [...old.b, 0], was: { a: 0, g: "blunder", l: 2 } };
   assert.equal(card.gradeOf(turn, 0).grade, "blunder", "turns keep theirs");
   assert.doesNotMatch(card.exactWords(turn), NOT);
+});
+
+test("facing a bet on a flop with three: not graded in the facts, the pictures and on a card, old or new", async () => {
+  const card = await load("tutor-spotcard.js");
+  const facts = await load("tutor-facts.js");
+  const NOT = /Flops with three players are not graded yet when you face a bet/;
+  const d = await decision("mw|co-btn-bb-Kd8c5h|0.0.1", "5c5s");
+  const s = await S.findSpot(ctx(d));
+  assert.match(S.crowdSay(s), NOT);
+  assert.equal(S.dealable(s, d.hero.cards, 0), null);
+  await assert.rejects(S.provenHands(s, "call", d.hero.cards), NOT);
+  const said = facts.decisionFacts(d, 0, d.multi.facts()).join("\n");
+  assert.match(said, NOT);
+  assert.match(said, /This is not graded/);
+  const q = card.pack(d);
+  const old = { ...q, np: undefined, here: undefined, un: undefined, was: { a: 0, g: "blunder", l: 2 } };
+  for (const x of [q, old]) {
+    x.acts.forEach((_, i) => assert.equal(card.gradeOf(x, i).grade, "unsure"));
+    assert.match(card.exactWords(x), NOT);
+  }
+  const free = { ...card.pack(three), was: { a: 0, g: "blunder", l: 2 } };
+  assert.equal(card.gradeOf(free, 0).grade, "blunder", "with no bet yet a grade stays");
+  assert.doesNotMatch(card.exactWords(free), NOT);
+  const turn = await decision("mw|co-btn-bb-Kd8c5h|1.0.0.1", "5c5s");
+  assert.doesNotMatch(facts.decisionFacts(turn, 0, turn.multi.facts()).join("\n"), /not graded/);
 });
 
 test("the stored share against everybody is what dealing them out gives", async () => {

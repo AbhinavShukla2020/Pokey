@@ -1,6 +1,6 @@
 // NODE_PATH=<playwright>/node_modules APP=http://localhost:PORT/ node uncertain.test.cjs [folder for pictures]
 // Pots with three or more players in Practice: an answer closer than the solution can tell is "Uncertain", the text says why in one
-// sentence, and a flop with four players or in a limped pot is not graded while DOUBT (multiway-lib.js) has no line for it.
+// sentence, and a flop with four players or in a limped pot, or with a bet to answer, is not graded while DOUBT (multiway-lib.js) has no line for it.
 const { chromium } = require("playwright");
 const url = process.env.APP || process.env.URL || "http://localhost:8123/";
 const dir = process.argv[2];
@@ -10,6 +10,7 @@ const CASES = [
   ["three", "btn-sb-bb-Kd8c5h", "0.0.0", 3, /Too close to call: .* With three players on the flop, this solution cannot tell differences under [\d.]+ bb/],
   ["four", "co-btn-sb-bb-Kd8c5h", "0", 4, /Uncertain: with four players on the flop, our solution is too rough to say which choice is right\. It would|With four players on the flop, this solution cannot tell/],
   ["limped", "limp3-Kd8c5h", "0", 3, /Uncertain\. Limped pots on the flop are not graded yet: the solution has not been checked closely enough\. It would/],
+  ["facing", "btn-sb-bb-Kd8c5h", "0.0.0.1", 3, /Uncertain\. Flops with three players are not graded yet when you face a bet: the solution has not been checked closely enough\. It would/],
 ];
 (async () => {
   const b = await chromium.launch();
@@ -41,7 +42,7 @@ const CASES = [
     ok((await p.innerText(".pr-grade h3")) === "Uncertain", `${name} at ${width}: the grade says uncertain`);
     ok(text.test((await p.innerText(".pr-fb")).replace(/\s+/g, " ")), `${name} at ${width}: and why`);
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "nothing sticks out");
-    if (name === "limped") {
+    if (name === "limped" || name === "facing") {
       // An answer from before, when such flops were graded: opened again it is uncertain, and nothing is said about the old grade.
       await p.evaluate(async ([id, place]) => {
         const [L, W, M, C] = await Promise.all(["multiway-lib", "multiway", "model", "cards"].map((f) => import(`/js/${f}.js`)));

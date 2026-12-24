@@ -19,8 +19,9 @@ const app = await loadApp();
 test.after(stopWorkers);
 
 let clock = 1e12;
-const two = { s: 1, k: "btn-bb-Kd8c5h|0.1", d: "vs-cbet", c: parse("7h6h"), b: parse("Kd8c2h"), p: "BB", acts: ["f", "c", "r9"], f: [95, 5, 0], e: [0, -1, -3], a: 0, g: "best", l: 0, pot: 8, n: "BB vs BTN, raised pot" };
-const many = { ...two, k: "mw|btn-sb-bb-Kd8c5h|0.1.2", d: "mw-face", ac: 0.05, n: "BTN raises, both blinds call" };
+// On the turn: flops with three players are not graded facing a bet.
+const two = { s: 2, k: "btn-bb-Kd8c5h|0.1.2s.0", d: "turn-defence", c: parse("7h6h"), b: parse("Kd8c2h4s"), p: "BB", acts: ["f", "c", "r9"], f: [95, 5, 0], e: [0, -1, -3], a: 0, g: "best", l: 0, pot: 8, n: "BB vs BTN, raised pot" };
+const many = { ...two, k: "mw|btn-sb-bb-Kd8c5h|1.0.0.1", d: "mw-late", ac: 0.05, n: "BTN raises, both blinds call" };
 const a = (base, o) => ({ t: (clock += 6e4), ...base, ...o });
 const wrong = { a: 1, g: "blunder", l: 1 };
 const list = (n, f) => Array.from({ length: n }, (_, i) => f(i));
@@ -43,8 +44,15 @@ test("an answer the solver could not judge counts nowhere", () => {
   assert.equal(judged(flat([a(many)])[0]), true);
   const c = crowd(flat([...list(30, () => a(many, { ac: 0.6 })), ...list(5, () => a(many))]));
   assert.deepEqual([c.n, c.judged, c.open], [35, 5, 30]);
-  assert.equal(c.rows.find((r) => r.players === 3).cells[0].enough, false);
+  assert.equal(c.rows.find((r) => r.players === 3).cells[1].enough, false);
   assert.match(crowdSay(c), /^Only 5 spots .* too few/);
+});
+
+test("answers to a bet on a flop with three players count nowhere any more, those with no bet yet do", () => {
+  const flop = { s: 1, k: "mw|btn-sb-bb-Kd8c5h|0.0.0.1", b: parse("Kd8c5h") };
+  assert.equal(flat([a(many, flop), a(many, { ...flop, ...wrong })]).length, 0);
+  assert.equal(flat([a(many, { ...flop, k: "mw|btn-sb-bb-Kd8c5h|0.0", acts: ["x", "b2.6"], f: [70, 30], e: [1, 0], a: 0 })]).length, 1);
+  assert.equal(flat([a(two, { s: 1, b: parse("Kd8c5h") })]).length, 1, "with one opponent they do");
 });
 
 test("a mistake is a crowd weakness only when it is rarer heads-up", () => {
@@ -52,12 +60,12 @@ test("a mistake is a crowd weakness only when it is rarer heads-up", () => {
   const l = only.leaks.find((x) => x.focus.pot === "multi");
   assert.ok(l, JSON.stringify(only.leaks));
   assert.equal(only.leaks.filter((x) => x.focus.act === "call").length, 1, "named once");
-  assert.deepEqual([l.topic, l.drill, l.focus.act], ["multiway", "mw-face", "call"]);
+  assert.deepEqual([l.topic, l.drill, l.focus.act], ["multiway", "mw-late", "call"]);
   assert.match(l.detail, /heads-up/i);
-  assert.equal(only.crowd.streets[0].say, "worse");
+  assert.equal(only.crowd.streets[1].say, "worse");
   const p = makePlan({ analysis: only, sessions: [{ hands: [a(many, wrong)] }], now: clock });
   assert.equal(p.topic, "multiway");
-  assert.ok(p.steps.some((s) => s.drill === "mw-face"));
+  assert.ok(p.steps.some((s) => s.drill === "mw-late"));
   assert.match(p.steps.find((s) => s.kind === "lesson").lesson, /^multi-/);
   assert.equal(p.steps.find((s) => s.kind === "study").go[1].mode, "multi");
   assert.ok(suggestDrills(only).every((s) => !/three or more/.test(s.blurb)));
@@ -65,16 +73,16 @@ test("a mistake is a crowd weakness only when it is rarer heads-up", () => {
 
   const both = analyse([{ start: 1, hands: [...list(80, (i) => a(two, i % 2 ? wrong : {})), ...list(40, (i) => a(many, i % 2 ? wrong : {}))] }]);
   assert.equal(both.crowd.finds.length, 0);
-  assert.equal(both.crowd.streets[0].say, "same");
+  assert.equal(both.crowd.streets[1].say, "same");
 });
 
 test("without heads-up answers nothing is compared", () => {
   const c = crowd(flat(list(60, (i) => a(many, i % 2 ? wrong : {}))));
   assert.equal(c.finds.length, 0);
-  assert.equal(c.streets[0].say, "few");
+  assert.equal(c.streets[1].say, "few");
 });
 
-test("a stored pot opens in Study at its place", () => assert.deepEqual(studyOf(many), { mode: "multi", id: "btn-sb-bb-Kd8c5h", at: "0.1.2" }));
+test("a stored pot opens in Study at its place", () => assert.deepEqual(studyOf(many), { mode: "multi", id: "btn-sb-bb-Kd8c5h", at: "1.0.0.1" }));
 
 test("every day has a pot with three or more players, unless the player plays online only", () => {
   const A = app();
