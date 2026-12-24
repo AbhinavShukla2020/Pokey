@@ -22,7 +22,14 @@ export function start(files, lost) {
   // js/start.js has started the first one already, before any module was here; `mail` is what it has said so far.
   const early = files.preflop && globalThis.pokeyEarly;
   if (early) globalThis.pokeyEarly = null;
-  const w = early?.w || new Worker(new URL("./worker.js", import.meta.url));
+  let w = early?.w;
+  try {
+    w ??= new Worker(new URL("./worker.js", import.meta.url));
+  } catch (e) {
+    // Not allowed here at all. The rest of the app opens all the same, and what needs the solver says that it did not come.
+    w = { postMessage() {}, terminate() {} };
+    queueMicrotask(() => w.onerror(e));
+  }
   const wait = new Map();
   let id = 0;
   let up;
@@ -47,7 +54,8 @@ export function start(files, lost) {
     lost?.();
   };
   // What the page's own script asks for has to be the same (js/start.js).
-  if (early) early.mail.splice(0).forEach(([k, x]) => (k === "error" ? w.onerror(x) : w.onmessage(x)));
+  // The mail is read a moment later: whoever called has to hold this worker before `lost()` can take it away from them.
+  if (early) queueMicrotask(() => early.mail.splice(0).forEach(([k, x]) => (k === "error" ? w.onerror(x) : w.onmessage(x))));
   else w.postMessage({ boot: true, wasm: at("engine.wasm"), preflop: files.preflop && at("preflop.bin"), ...(kit && { kit: { ...kit, engine: own(kit.engine), charts: kit.charts?.map(own) } }), saving: !!globalThis.navigator?.connection?.saveData });
   return {
     ready,
