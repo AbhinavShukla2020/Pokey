@@ -23,7 +23,8 @@ test("a real habit is found, named exactly, and becomes the plan", () => {
   // Wide habits show within weeks. Narrow ones are named for only about half the players after 800 answers (run.mjs, 20 players each),
   // because a wrong claim is worse than a late one. Answers a solution cannot tell from right ones do not count (margin in model.js);
   // never bluffing shows all the same, by free choices (LEANS in patterns.js): after 400 answers it was named for 16 of 20 players, after 800 for 19.
-  // One of the twelve here meets only 17 spots in four weeks where a check is wrong, and is rightly told nothing.
+  // Here twelve of them play, where it used to be five. "Some sign" (the second number) went from all to 90%: one of the twelve meets only 17 spots
+  // in four weeks where a check is wrong and falls for 5, too few to claim anything from, so the app is right to say nothing. The exact name stays at 80%.
   for (const [name, clear, seen, n, days] of [["calls from the blinds", 1, 1, 3, 18], ["never bluffs", 0.8, 0.9, 12, 28], ["one bet size", 0.4, 0.6, 5, 28], ["one pair with many in", 0.4, 0.6, 5, 28]]) {
     const l = some(name, n, { days });
     const got = `${name}: ${JSON.stringify(l.map((r) => [last(r).leaks.map((x) => x.title), last(r).signTitles]))}`;
