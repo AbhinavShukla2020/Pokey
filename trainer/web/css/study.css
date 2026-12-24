@@ -379,3 +379,4 @@ summary.why-top{min-height:44px}
 .study .pf .wk-main>.wk-say.closing{display:flex;flex-wrap:wrap}.study .wk.pf:not(.both)>.wk-main>.lens.near{order:0}
 .study .head .seg button{flex:1 1 auto}
 .lib-sum .bignums{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:4px 10px}.lib-sum .bignums dd{font-size:22px}.lib-sum .bignums dt{font-size:13px;line-height:1.25}}
+@media(max-width:375px){.report .stackbar{width:72px}}
