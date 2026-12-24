@@ -15,6 +15,7 @@ import { icon } from "./app.js";
 import { unit } from "./setup.js";
 import { BORROWED, borrowed } from "./seats.js";
 import { settings } from "./settings.js";
+import { chartShape, notHere } from "./waiting.js";
 import { rangeText } from "./rangepicker.js";
 import { ROUGH, disorder, roughness } from "./tutor-facts.js";
 
@@ -123,6 +124,9 @@ export async function show(el, opt, ctx) {
   const lay = (m, a, x) => (fill(main, m), fill(acts, a), fill(more, x));
   drawSpots();
 
+  /** Until the first chart is here, and for as long as other stacks take on a slow connection, the page says what is coming. */
+  const arriving = () => fill(main, chartShape("Opening the chart"));
+  arriving();
   async function render() {
     const id = ++run;
     let pfs;
@@ -130,10 +134,10 @@ export async function show(el, opt, ctx) {
       pfs = await states(state.line, conf());
     } catch (e) {
       if (id !== run) return;
-      if (state.line.length) return toLine(state.line.slice(0, -1));
+      // A line that cannot be played is shortened. Charts that did not arrive are another matter.
+      if (state.line.length && !/fetch/i.test(e.message)) return toLine(state.line.slice(0, -1));
       both.value = `${state.players} ${state.stack}`;
-      return fill(frame, h("div.load", { role: "alert" }, h("h2", "The solver could not start"), h("p", "Check your connection and reload the page. Your history is safe."),
-        h("button.btn", { type: "button", onclick: () => location.reload() }, "Reload")));
+      return fill(frame, notHere("The charts did not arrive", "Check your connection. Your history is safe.", () => (fill(frame, steps, felt, main, acts, more), arriving(), render())));
     }
     lent = await borrowed(state.players, state.stack);
     odd = await sizeNote(state.line.slice(0, state.at), conf()).catch(() => "");

@@ -4,6 +4,7 @@ import * as store from "./store.js";
 import { engine } from "./engine.js";
 import { applyTheme } from "./settings.js";
 import { back, entered } from "./place.js";
+import { waitShape } from "./waiting.js";
 
 // One set: 24 px, 1.7 px round strokes, closed shapes so the current page can be filled in.
 const ICONS = {
@@ -81,8 +82,10 @@ async function route() {
   fill(main, el);
   main.scrollTop = 0;
   scrollTo(0, 0);
-  // A slow connection should not look like an empty page.
-  const slow = setTimeout(() => !el.firstChild && fill(el, h("div.load", { role: "status" }, h("p", "Opening"))), 400);
+  // A slow connection should not look like an empty page: the screen's name and its shape are there at once.
+  window.pokeyFetch?.(name);
+  const shape = () => !el.firstChild && fill(el, waitShape(name === "home" ? "Today" : SCREENS[name][0], `Opening ${name === "home" ? "your day" : SCREENS[name][0]}`));
+  const slow = opened ? setTimeout(shape, 200) : shape();
   try {
     const m = await SCREENS[name][1]();
     clearTimeout(slow);
@@ -92,6 +95,7 @@ async function route() {
     if (el.isConnected) leave = done;
     else return done?.();
     entered(name, m, from, opt);
+    later();
     document.title = name === "home" ? "Pokey" : `${SCREENS[name][0]}, Pokey`;
     // Opened from a button that is gone now: carry on from the top of the new screen.
     if (opened++ && lost()) stand(el.querySelector("h1,h2") || el);
@@ -99,9 +103,34 @@ async function route() {
     clearTimeout(slow);
     console.error(e);
     if (!el.isConnected) return;
-    const offline = /import|fetch|load/i.test(String(e.message));
-    fill(el, h("div.load", h("h2", "This screen could not open"), h("p", offline ? "Check your connection and reload. Your history is safe." : String(e.message || e)), h("button.btn", { onclick: () => location.reload() }, "Reload")));
+    const say = String(e.message || e);
+    // A module that lacks what another one asks for: an old one is still in the browser's store (js/start.js fetches them afresh).
+    const mixed = e instanceof SyntaxError || /does not provide an export|Importing binding|import .* not found/i.test(say);
+    if (mixed && (await window.pokeyRenew?.())) return;
+    const offline = !mixed && /import|fetch|load/i.test(say);
+    const p = h("p", { role: "alert" }, mixed ? "Its files do not fit together, which happens while a new version arrives. Your history is safe." : offline ? "Part of it did not arrive. Check your connection. Your history is safe." : say);
+    fill(el, h("div.load", h("h2", "This screen could not open"), p, h("button.btn.main", { type: "button", onclick: () => (window.pokeyRetry ? window.pokeyRetry(mixed, (x) => (p.textContent = x)) : location.reload()) }, "Try again")));
   }
+}
+
+/**
+ * While nobody waits: the modules of the other screens, so that they open at once, and then a look whether any script on the page was an
+ * old one. If so the page has to be loaded again: at once if nothing has been touched, otherwise when the player says so.
+ */
+let looked = false;
+let touched = false;
+for (const k of ["pointerdown", "keydown"]) addEventListener(k, () => (touched = true), { capture: true, once: true });
+function later() {
+  if (looked) return;
+  looked = true;
+  const quiet = (f) => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 4000 }) : setTimeout(f, 600));
+  const after = async () => {
+    const old = await window.pokeyFresh?.().catch(() => false);
+    if (old && !touched) return location.reload();
+    if (old) return toast("There is a new version. It opens the next time you load the page.");
+    if (!navigator.connection?.saveData) ["practice", "study", "learn"].forEach((s) => window.pokeyFetch?.(s));
+  };
+  engine().ready.catch(() => {}).then(() => quiet(after));
 }
 
 /* Keyboard and screen reader */
@@ -174,6 +203,7 @@ function shell() {
 }
 
 shell();
+window.pokeyUp?.();
 store.open();
 applyTheme();
 engine().ready.catch(() => {});

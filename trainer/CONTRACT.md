@@ -58,6 +58,18 @@ switch to set. New charts and the engine that reads them must be put in place to
 `preflop.bin`, and then nothing works. `node --test test/eight/*.test.mjs` and `test/eight/screen.test.cjs` run in both states. A line whose
 chart is out of order by more than `ROUGH` (`disorder` in `tutor-facts.js`) is not dealt, and Study says so.
 
+**Starting fast.** `js/start.js` (a plain script in the head) starts the solver's worker before any module is there, `index.html` asks for all
+modules of Home together and `js/loads.js` names those of the other screens. Both lists are written by `node trainer/loads.mjs`: run it after
+adding a module or an import (`test/speed/pack.test.mjs` fails otherwise; the app works all the same, only slower). `js/waiting.js` has what
+stands on a screen meanwhile: `waitShape(name, text)`, `chartWait(text)` (says how far the charts are), `notHere(title, text, again)`. Whatever
+can take more than a second shows its shape at once and says what is coming; what fails offers "Try again" and must really try again, so a
+promise kept for later has to be dropped when it fails.
+**The hosted copy** (`hosted.sh`, `pack.mjs`): the charts go out packed in two parts, what questions at 100 bb need and the other stacks, which
+together give `preflop.bin` to the last byte. They and the engine carry a name made from their content, and the page names the ones it belongs
+to (`<meta name="pokey-data">`), so versions cannot mix. `js/worker.js` keeps them in the browser's cache `pokey-data` and drops older ones.
+The engine gets the entries in pieces of 256 KB (`load_more`), so that the charts
+are never in its memory both as a file and as tables; an engine built before that takes the whole file and needs twice the room. `web/` itself, our own server and the tests use the plain files. `node trainer/test/speed/measure.cjs` measures the start on a slow phone.
+
 ## Modules other modules rely on (exact exports)
 
 * `js/drills.js` (practice): `DRILLS: [{id, name, group, street, blurb, make(opt) -> Promise<Decision>}]`,
@@ -109,6 +121,8 @@ chart is out of order by more than `ROUGH` (`disorder` in `tutor-facts.js`) is n
   could tell right from wrong in it. `crowd(all)` (as `analyse().crowd`) has the scores by players and street, each street against the same decisions heads-up, and the weaknesses that
   come with the crowd; those also stand in `leaks` and `signs` with the topic `multiway`. After a change run `crowd-players.mjs` in `test/progress` next to `run.mjs`.
 * `js/lesson-checks.js`: when a proven lesson is asked again (three weeks, then 7 and 16 more; a week after a miss), one a day at the most. `next.checkToday()`, `go("learn", {lesson, check: true})`.
+* `js/late.js`: turns and rivers solved when asked for, from stored pots (`data/late-spots.json`). A lesson's `prove: [{late: {from, at, hands}}]` deals from it: `from` "bet", "quiet", "bet bet", "bet quiet"; `at` "bet" (the raiser after a check), "face" (the big blind against that bet), "first" (the big blind to act first), "probe" (the raiser against its bet), "two" (which of two hands is the better bluff). Only one solve runs at a time, the next is worked out ahead.
+* `js/late-live.js`: the pictures `measured`, `holds`, `airs` for a lesson's `live` step.
 * Shares of new spots: `needs()`/`owed()` in `drills.js` say what is set aside after the flop (what a finding or an early sign points to 30 and 15%, 3-bet pots 15% when a sign there is third or later, rivers 20%, three or more players 20%);
   `dealer()` in `mix.js` uses them for Endless and `daily.js` has the same floors for today's session.
 * The re-test: `js/retest.js` (pure) and `js/retest-view.js`. `go("practice", {mode: "retest", focus: id})` deals 20 spots of one weakness that was a focus, a few of them with the old habit as the right play. `works(plan, x)` in `tutor-plan.js` tells how each focus stands: training, ready, again or better. What a re-test has shown to be better no longer counts as a finding (`overcome()`, used by `analyse()`). Drills take `opt.tells(answer) -> weight` to choose the hand by the answer it would leave behind.
@@ -272,7 +286,7 @@ without Claude), `lines(chat)` (memory for the first message), `after(chat)`, `c
 `js/tutor-front.js` gives `front({off})`, the sections on the Tutor screen.
 
 * `js/tutor-topics.js`: ideas with their words, lesson and drills. `topicOf(text)`, `topicOfDrill(id)`, `topicOfSpot(attempt | decision)`.
-  A new drill or lesson should be added here, otherwise plan and quiz do not know it.
+  A new drill or lesson should be added here, otherwise plan and quiz do not know it. A lesson that goes on with an idea stands in its `then`; `lessonsOf(topic)` lists them all and a plan gives the first one not read.
 * `js/tutor-quiz.js`: `[[quiz topic="turn-barrel"]]`. Questions come from `drills.js`, `grade()` decides, answers go into
   `sessions/<uid>` with `mode: "quiz"` and `topic`; misses go into `cards`. Claude reacts only as `settings().coach` allows.
 * `js/tutor-spotcard.js`: a decision as a card drawn from a stored record alone (`pack`, `unpack`, `spotCard`, `spotSay`).

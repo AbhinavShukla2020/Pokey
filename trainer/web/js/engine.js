@@ -2,17 +2,35 @@
 
 import { classSize } from "./cards.js";
 
+/** The files this page belongs with, if it was made ready by trainer/pack.mjs (js/start.js reads their names off the page). */
+const kit = globalThis.pokeyData;
+const at = (f) => new URL("../data/" + f, import.meta.url).href;
+const own = (f) => new URL("../" + f, import.meta.url).href;
+
+/* How far the charts are, for a player who waits: {bytes, of} (`of` is 0 when the size is not known), and whether they are here. */
+export const coming = { bytes: 0, of: kit?.charts ? kit.first : 0, here: false };
+const waiting = new Set();
+/** fn() is called as the charts arrive. Returns a function that ends it. */
+export function onComing(fn) {
+  waiting.add(fn);
+  return () => waiting.delete(fn);
+}
+const news = (x) => (Object.assign(coming, x), waiting.forEach((f) => f()));
+
 /** `lost()` is told when the worker is gone for good: its script did not load, or the browser ended it. */
 export function start(files, lost) {
-  const url = new URL("./worker.js", import.meta.url);
-  const w = new Worker(url);
+  // js/start.js has started the first one already, before any module was here; `mail` is what it has said so far.
+  const early = files.preflop && globalThis.pokeyEarly;
+  if (early) globalThis.pokeyEarly = null;
+  const w = early?.w || new Worker(new URL("./worker.js", import.meta.url));
   const wait = new Map();
   let id = 0;
   let up;
   const ready = new Promise((res, rej) => (up = { res, rej }));
   ready.catch(() => {});
   w.onmessage = ({ data: m }) => {
-    if (m.id === 0) return m.error ? up.rej(new Error(m.error)) : up.res();
+    if (m.coming !== undefined) return files.preflop && !coming.here && news({ bytes: m.coming });
+    if (m.id === 0) return files.preflop && !m.error && news({ here: true }), m.error ? up.rej(new Error(m.error)) : up.res();
     const p = wait.get(m.id);
     if (!p) return;
     if (m.progress) return p.onProgress?.(m.progress);
@@ -28,8 +46,9 @@ export function start(files, lost) {
     w.terminate?.();
     lost?.();
   };
-  const at = (f) => new URL("../data/" + f, import.meta.url).href;
-  w.postMessage({ boot: true, wasm: at("engine.wasm"), preflop: files.preflop && at("preflop.bin") });
+  // What the page's own script asks for has to be the same (js/start.js).
+  if (early) early.mail.splice(0).forEach(([k, x]) => (k === "error" ? w.onerror(x) : w.onmessage(x)));
+  else w.postMessage({ boot: true, wasm: at("engine.wasm"), preflop: files.preflop && at("preflop.bin"), ...(kit && { kit: { ...kit, engine: own(kit.engine), charts: kit.charts?.map(own) } }), saving: !!globalThis.navigator?.connection?.saveData });
   return {
     ready,
     call: (req, onProgress) =>

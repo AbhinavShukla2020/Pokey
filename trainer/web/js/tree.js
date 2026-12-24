@@ -28,7 +28,7 @@ let index;
  * [{id, match, who, pot_type, seats, line, board, pot, stack, exploit, root, reply, ev, w, note}], small enough to load at once.
  * w: how much this flop counts in an average that should stand for every flop; the flops of one line add up to 1.
  */
-export const libraryIndex = () => (index ??= fetch(file("index.json")).then((r) => r.json()));
+export const libraryIndex = () => (index ??= fetch(file("index.json")).then((r) => r.json()).catch((e) => ((index = undefined), Promise.reject(e))));
 
 const books = new Map();
 export function openFlop(id) {
