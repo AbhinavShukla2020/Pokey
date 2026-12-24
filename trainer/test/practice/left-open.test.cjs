@@ -86,6 +86,34 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await run("whole ranges", () => go("practice", { mode: "ranges" }), "tab");
   await run("a drill after the flop", () => go("practice", { drill: "cbet-ip" }), "reload");
 
+  // A question on the turn has to be solved again. That begins while the list is read, and the tap finds it done or on its way.
+  await go("practice", { drill: "turn-barrel" });
+  await ready();
+  for (let i = 0; i < 12 && (await p.locator(".pr-stage .board .card").count()) !== 4; i++) await answer(), await onward();
+  const turn = await seen();
+  ok((await p.locator(".pr-stage .board .card").count()) === 4, "a question on the turn is open");
+  await ways.reload();
+  await offer();
+  const board = await p.evaluate(() => Promise.all([import("/js/store.js"), import("/js/cards.js")]).then(([s, c]) => s.get("meta", "practice-open").q.a.b.map(c.name).join("")));
+  const inside = () => p.evaluate(() => import("/js/engine.js").then((m) => (m.live.info && m.live.key) || ""));
+  for (let i = 0; i < 300 && !(await inside()).includes(`"${board}"`); i++) await p.waitForTimeout(200);
+  const key = await inside();
+  await p.waitForTimeout(500);
+  const tap = Date.now();
+  await p.click(".pr-left .btn");
+  await p.waitForSelector(".pr-dock .act", { timeout: 60000 });
+  ok((await seen()) === turn, `solved while the list was read, it is the same question (${Date.now() - tap} ms after the tap)`);
+  ok(key.includes(`"${board}"`), `and it was its own street that was solved, ${board}`);
+  // Tapped at once, and left at once: neither stops the question from coming back.
+  await ways.reload();
+  await p.click(".pr-left .btn");
+  await p.waitForTimeout(100);
+  await ways.tab();
+  await p.click(".pr-left .btn");
+  await p.waitForSelector(".pr-dock .act", { timeout: 90000 });
+  ok((await seen()) === turn, "tapped at once, left and tapped again: still the same question");
+  await p.evaluate(() => document.querySelector(".pr-end").click());
+
   // Today's session: its own button leads back to the question that was open.
   await go("practice", { mode: "daily" });
   await ready();

@@ -3,7 +3,12 @@
 // Start test/speed/host.mjs first (PORT, 8197). Every folder is a copy of web/, e.g. before=/tmp/before after=trainer/web. The copies
 // are measured in turn, so that whatever else the machine does falls on all of them alike, and the middle of the runs is given with the
 // quickest and slowest. A 390 px page, the page's processor four times slower (workers are not slowed: Chromium cannot),
-// 9 Mbit/s and 170 ms a round trip, nothing stored.
+// 9 Mbit/s and 170 ms a round trip, nothing stored. With --again a second visit is measured: everything is stored, the host is only asked
+// whether it is still current, and Practice has flops of its own from the first one.
+//
+// "practice hand" is the hand on the table, "practice answer" the moment it can be answered. Between the two a hand after the flop is
+// played out (js/playout.js, a setting), up to 7 s in which nothing is loaded or solved for it. On a first visit there is no flop yet, so
+// the first hand is one before the flop and both are the same: compare a first visit with a second one by "practice hand" only.
 const { chromium } = require("playwright");
 const { execFileSync } = require("child_process");
 const path = require("path");
@@ -20,12 +25,13 @@ const swap = {};
 if (charts) swap["data/preflop.bin"] = path.resolve(charts);
 if (engine) swap["data/engine.wasm"] = path.resolve(engine);
 
-/** What is waited for: where the app is opened, and what must be on the page. `click` is pressed as soon as it is there. */
+/** What is waited for: where the app is opened, what must be on the page, what is pressed as soon as it is there, and whether to wait for it to be seen or only drawn. */
 const WAITS = {
   "home read": ["home", ".hm-head h1"],
   "home hand": ["home", ".hm-hand button.act"],
   "practice read": ["practice", ".pr-big"],
-  "practice hand": ["practice", ".screen.practice button.act", ".pr-big"],
+  "practice hand": ["practice", ".screen.practice .pr-dock button.act", ".pr-big", "attached"],
+  "practice answer": ["practice", ".screen.practice .pr-dock button.act", ".pr-big"],
   "study chart": ["study", "#main .grid13 button, #main .grid13 .cell, #main .grid13 > *"],
 };
 const mid = (l) => [...l].sort((a, b) => a - b)[l.length >> 1];
@@ -55,7 +61,7 @@ async function footprint(b) {
   const key = await call("__key");
   for (let n = 0; n < runs; n++) for (const [name, folder] of copies) {
     const b = await chromium.launch({ args: [`--host-resolver-rules=MAP fonts.googleapis.com:443 127.0.0.1:${port}, MAP fonts.gstatic.com:443 127.0.0.1:${port}`, `--ignore-certificate-errors-spki-list=${key}`] });
-    for (const [wait, [hash, sel, click]] of Object.entries(WAITS)) {
+    for (const [wait, [hash, sel, click, state]] of Object.entries(WAITS)) {
       if (only && !wait.includes(only)) continue;
       const c = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
       const visit = async () => {
@@ -66,7 +72,7 @@ async function footprint(b) {
         const t0 = Date.now();
         p.goto(base + "#" + hash).catch(() => {});
         if (click) await p.locator(click).first().click({ timeout: 90000 });
-        await p.locator(sel).first().waitFor({ timeout: 90000 });
+        await p.locator(sel).first().waitFor({ timeout: 90000, state: state || "visible" });
         const ms = Date.now() - t0;
         const log = (await call("__log")).filter((x) => !x.path.startsWith("css2"));
         const got = log.filter((x) => x.bytes);
@@ -90,6 +96,6 @@ async function footprint(b) {
   for (const [wait, by] of Object.entries(out)) for (const [name, l] of Object.entries(by)) {
     const of = (k) => mid(l.map((x) => x[k] ?? NaN));
     const s = (x) => (x / 1000).toFixed(1);
-    console.log(`${wait.padEnd(14)} ${name.padEnd(8)} ${s(of("ms"))} s (${s(Math.min(...l.map((x) => x.ms)))} to ${s(Math.max(...l.map((x) => x.ms)))}), first paint ${s(of("paint"))}, ${of("files")} files, ${Math.round(of("kb"))} KB, chain ${of("chain")}${l[0].mb ? `, ${Math.round(of("mb"))} MB` : ""}`);
+    console.log(`${wait.padEnd(15)} ${name.padEnd(8)} ${s(of("ms"))} s (${s(Math.min(...l.map((x) => x.ms)))} to ${s(Math.max(...l.map((x) => x.ms)))}), first paint ${s(of("paint"))}, ${of("files")} files, ${Math.round(of("kb"))} KB, chain ${of("chain")}${l[0].mb ? `, ${Math.round(of("mb"))} MB` : ""}`);
   }
 })();

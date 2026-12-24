@@ -13,7 +13,7 @@ import { setSetting, settings } from "./settings.js";
 import { unit } from "./setup.js";
 import { activity, analyse, flatten } from "./leaks.js";
 import { noLonger } from "./guessed-answers.js";
-import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isSure, isWide, leadUp, offer, playOn, profile, rangeSpot, rangeSummary, replay, similar, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
+import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isSure, isWide, leadUp, offer, onHandFor, playOn, profile, rangeSpot, rangeSummary, replay, similar, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
 import { oneThing, plan as planDay } from "./daily.js";
 import { focus, nextUp } from "./next.js";
 import { questionOf, record } from "./range-questions.js";
@@ -613,12 +613,11 @@ const sizesSeg = (after) => seg([[true, "Action only"], [false, "Exact sizes"]],
 
 /* ---------- the daily session ---------- */
 
-/** Today's plan, made once a day: {kind, day, size, todo, done, right, why, work?, past}. */
-function today() {
+/** Today's plan, made once a day: {kind, day, size, todo, done, right, why, work?, past}. `found`: what analyse(sessions) said, if it is at hand. */
+function today(sessions = store.all("sessions"), found) {
   const was = store.get("meta", "daily");
   if (was?.day === day() && Array.isArray(was.todo)) return was;
-  const sessions = store.all("sessions");
-  const found = analyse(sessions);
+  found ??= analyse(sessions);
   const due = dueCards(found).filter((c) => !isWide(c.attempt));
   const { todo, why } = planDay({ ...profile(sessions, found), focus: focus()?.drill }, due, DRILLS, ALIKE);
   const past = [...(was?.past || []), ...(was?.done ? [{ day: was.day, done: was.done, right: was.right, work: was.work?.drill }] : [])].slice(-60);
@@ -641,9 +640,13 @@ function startDaily(el, exit) {
   const t = today();
   store.put("meta", "daily", t); // the same plan if the session is left and opened again
   if (!t.todo.length) return start(el, { mode: "endless", title: "Endless", exit });
+  const o = dayOpen(t);
+  start(el, { mode: "daily", title: "Today's session", exit, todo: t.todo, date: t.day, from: o && { ...o, ids: [], count: 0 } });
+}
+/** The day's session as it was left with a question of this plan open, or null. */
+function dayOpen(t) {
   const o = openRun("daily");
-  const here = o?.date === t.day && o.q && (!o.q.more.item || without(t.todo, o.q.more.item).length < t.todo.length);
-  start(el, { mode: "daily", title: "Today's session", exit, todo: t.todo, date: t.day, from: here ? { ...o, ids: [], count: 0 } : null });
+  return o?.date === t.day && o.q && (!o.q.more.item || without(t.todo, o.q.more.item).length < t.todo.length) ? o : null;
 }
 /** The run that was left and can go on (practice-open.js), as options for start(), or null. */
 function leftOpen() {
@@ -671,10 +674,10 @@ const NAMES = { endless: "Endless", review: "Review", hand: "Full hand", ranges:
 
 /**
  * mode: "drill" | "endless" | "review" | "hand" | "daily" | "ranges" | "retest" (of the weakness `about`: {id, title}). Returns {stop()}. `todo`: the spots left in the session of `date`.
- * `from`: the run that was left open and goes on here.
+ * `from`: the run that was left open and goes on here, `brought` its question if that is on its way already (warm()).
  * One screen: status line, table, feedback, and a dock with the buttons at the bottom.
  */
-function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: left }) {
+function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: left, brought }) {
   const test = mode === "retest"; // nothing but its own spots: no hints, no look-alikes, no later streets
   const run = new Run(mode === "hand" ? "full-hand" : mode === "drill" ? chosen.id : mode, mode, about);
   const length = test ? SPOTS : mode === "daily" ? todo.length : mode === "review" || mode === "hand" ? 0 : settings().setLength || 0;
@@ -694,6 +697,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   const known = new Map(); // earlier answers by drill
   for (const a of flatten(before)) known.set(a.d, [...(known.get(a.d) || []), a.score]);
   let hand = null;
+  let further = null; // {d, hand}: what may follow the question on screen, worked out while the player thinks
   let now = null; // {d, at} while waiting for an answer, {d, e} after it
   let gone = false;
   let over = false; // the summary is shown
@@ -791,7 +795,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     let on = false;
     const off = charts.here ? () => {} : onComing(news);
     fill(dock);
-    return { stop: () => (clearTimeout(t), off()), say: (x, b) => (clearTimeout(t), off(), (p.textContent = x), box.isConnected || lay(), fill(dock, b)), progress: (x) => x.exploit && (i.style.width = pct(Math.min(1, Math.max(0.04, 1 - Math.log(Math.max(x.exploit, x.target) / x.target) / Math.log(1 / x.target))))) };
+    return { stop: () => (clearTimeout(t), off()), tell: (x) => (off(), (p.textContent = x)), say: (x, b) => (clearTimeout(t), off(), (p.textContent = x), box.isConnected || lay(), fill(dock, b)), progress: (x) => x.exploit && (i.style.width = pct(Math.min(1, Math.max(0.04, 1 - Math.log(Math.max(x.exploit, x.target) / x.target) / Math.log(1 / x.target))))) };
   };
   const trouble = (e) => {
     if (gone) return;
@@ -823,6 +827,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     shown = d.history;
     fill(fb, wideHint(d));
     paintActs(d);
+    lookAhead(d);
     if (steps?.length) return playOutHand(d, steps);
     fill(stage, spot(d, story(d)), pokerTable(d, { deal: !inHand(d) || run.all.length === hand.from }));
     begin(d);
@@ -981,7 +986,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const clue = h("div.pr-clue", btn(".small.quiet", "Give me a hint", () => fill(clue, h("p", { role: "status" }, unit().text(hint(d))))));
     return h("div.pr-wait",
       h("dl.bignums.pr-figs", figures.map(([t, v]) => h("div", h("dt", t), h("dd", v)))),
-      d.lead && h("p.soft", d.lead === true ? "The next flop is still being solved. Meanwhile, a decision that leads to one." : ""),
+      d.lead && h("p.soft", d.lead === true ? "The next spot after the flop is still being solved. Meanwhile, a decision that leads to one." : ""),
       d.again && h("p.soft", "You missed this idea before. Same thinking, new cards."),
       partly() && h("p.soft.pr-part", partly(), " ", h("button.btn.small.quiet", { type: "button", onclick: dealAll }, "Deal all of it")),
       h("section.pr-how", h("h3", "How you got here"), way(d)),
@@ -1032,6 +1037,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     if (inHand(d)) goAhead(i);
     // After the flop the same hand can go on. Its turn is worked out while the feedback is read.
     else if (canGoOn(d, i) && (mode === "hand" || (playsOn() && mode !== "daily"))) startHand(d, i);
+    else dropHand(); // a fold, say: nothing follows
     const last = length && count >= length;
     const forth = last ? "See the summary" : "Next spot";
     const main = (text, f) => btn(".main.pr-next", [text, h("kbd", "space")], (ev) => !quick(ev) && (calm(), f()));
@@ -1043,8 +1049,15 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   }
   const playsOn = () => settings().playOn ?? true;
   const canGoOn = (d, i) => !test && d.street === 1 && !!d.entry && !d.proxy && !d.rough && !!d.view?.next && !["fold", "show"].includes(d.view.next(i));
+  /** Where the hand will be played on, begin with the next street now: for the solver's own play, which is the likeliest answer. Another answer is worked out when it is given. */
+  function lookAhead(d) {
+    if (hand || mode === "daily" || !playsOn() || d.kind === "question" || !canGoOn(d, d.freq.indexOf(Math.max(...d.freq)))) return;
+    further = { d, hand: playOn(d) };
+    further.hand.think();
+  }
   function startHand(d, i) {
-    hand = playOn(d);
+    hand = further?.d === d ? further.hand : playOn(d);
+    further = null;
     hand.from = run.all.length - 1;
     goAhead(i);
   }
@@ -1057,6 +1070,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   function dropHand() {
     hand?.stop();
     hand = null;
+    further?.hand.stop();
+    further = null;
   }
   // Reading the feedback stops the automatic step.
   fb.addEventListener("pointerdown", () => clearTimeout(auto));
@@ -1072,19 +1087,29 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
 
   /** The question that was open when the player left. If it cannot be brought back, the run goes on with another one. */
   async function sameAgain() {
-    const d = await openQuestion(left);
+    const onProgress = (x) => bringing?.(x);
+    if (brought) brought.hear = onProgress;
+    const d = (await brought?.d) || (gone ? null : await openQuestion(left, { onProgress }));
     if (d || gone) return d;
     if (!feed) return null;
     feed.stop();
     feed = deal();
     return feed.next();
   }
+  let bringing = null; // told how the solve goes that the question of an earlier visit needs
+  /** What a drill after the flop waits for: with flops of its kind on hand only a turn, or a turn and a river, is left to solve. */
+  const solves = () => {
+    const last = chosen?.plan && onHandFor(chosen) ? Math.max(...chosen.plan.street) : 0;
+    return last === 1 ? "Finding a spot" : last ? `Solving a turn${last > 2 ? " and a river" : ""} on this device for the next spot` : "Solving a flop on this device. The first one can take a minute, later ones are ready in advance";
+  };
   async function next(given) {
     if (mode === "hand" && !given) return newHand();
     const me = ++ticket;
     calm();
     dropHand();
-    const w = wait(given && given === back ? "Bringing back your question" : (test && !count) || (mode === "drill" && chosen.street && !chosen.own && !chosen.quick) ? "Solving a flop on this device. The first one can take a minute, later ones are ready in advance" : "Finding a spot");
+    const mine = !!given && given === back;
+    const w = wait(mine ? "Bringing back your question" : (test && !count) || (mode === "drill" && chosen.street && !chosen.own && !chosen.quick) ? solves() : "Finding a spot");
+    bringing = !mine ? null : (x) => me === ticket && !gone && (w.tell(`Bringing back your question. ${["", "The flop is", "The turn is", "The turn and the river are"][left.q.a.s] || "It is"} being solved again on this device`), w.progress(x));
     if (feed?.mix) {
       // Postflop only, and no flop to deal from yet: say so, and leave a way out.
       const hear = (x) => me === ticket && !gone && (x ? w.progress(x) : w.say("Solving a flop on this device. The first one can take a minute, later ones are solved while you play", toBoth()));
@@ -1203,7 +1228,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     calm();
     ticket++;
     feed?.stop();
-    hand?.stop();
+    dropHand();
     if (count && !chosen?.own) dropOpen(mode);
     if (!count || !(run.all.length + run.asked.length)) {
       exit();
@@ -1318,7 +1343,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       calm();
       lookBack?.stop();
       feed?.stop();
-      hand?.stop();
+      brought?.stop.abort();
+      dropHand();
       document.removeEventListener("keydown", onKey);
     },
   };
@@ -1335,21 +1361,32 @@ let current = null;
 export const place = () => current?.place();
 let pg = null; // a run begun from the list is a step the back button undoes
 let warming = null; // solving flops while the player chooses
-/** Have the first flops ready before anyone asks: for today's session, or else the common spots. */
-function warm(todo) {
+let reopening = null; // the question that was left open, on its way back meanwhile: {q, d, stop, hear}
+/**
+ * Have ready what the player is likely to ask for: first the question that was left open (a turn or river has to be solved again for it), then flops for
+ * today's session, or else the common spots.
+ */
+function warm(todo, open) {
   warming?.abort();
+  reopening?.stop.abort();
+  const back = (reopening = open?.q ? { q: open.q, d: null, stop: new AbortController(), hear: null } : null);
+  if (back) back.d = new Promise((r) => setTimeout(r, 200)).then(() => (back.stop.signal.aborted ? null : openQuestion(open, { background: true, signal: back.stop.signal, onProgress: (x) => back.hear?.(x) }))).catch(() => null);
   const stop = (warming = new AbortController());
   const list = [...new Set(todo.map((x) => x.id))].map(drill).filter((d) => d?.street);
   setTimeout(async () => {
     try {
+      await back?.d;
       for (const d of list.length ? list : [drill("cbet-ip"), drill("vs-cbet")]) if (!stop.signal.aborted && !d.quick) await stock(d, { signal: stop.signal, wide: false }, 1);
     } catch { /* practice solves them when it needs them */ }
   }, 1200);
 }
 function start(el, o) {
   warming?.abort();
+  const brought = o.from?.q && reopening?.q === o.from.q ? reopening : null;
+  if (!brought) reopening?.stop.abort();
+  reopening = null;
   current?.stop();
-  current = trainer(el, o);
+  current = trainer(el, { ...o, brought });
 }
 
 /** Start a drill. A custom one with nothing the solver is sure of says so first, and is dealt when the player still wants it. */
@@ -1385,7 +1422,7 @@ function picker(el) {
   for (const a of all) by.set(a.d, [...(by.get(a.d) || []), a]);
   const due = dueCards().length;
   const kept = cards().length;
-  const plan = today();
+  const plan = today(sessions, found);
   const left = leftOpen();
   const focused = focus();
   const weak = found.leaks.filter((l) => l.drill && (!onlySure() || SURE.has(l.drill)) && l.drill !== "full-hand" && drill(l.drill)?.available !== false && drill(l.drill)).sort((a, b) => (b.drill === focused?.drill) - (a.drill === focused?.drill)).slice(0, 3);
@@ -1471,7 +1508,7 @@ function picker(el) {
         h("b", "Review mistakes"), h("span", !kept ? noReview() || "Nothing yet. Spots you miss come back here." : due ? `${plural(due, "missed idea")} due again.` : "None due today. You can still look at the last ones."))),
     sureRow(el), !onlySure() && seatsRow(), toggle, panel);
   bigReady().then((ok) => ok && more.open && panel.isConnected && drawMore());
-  warm(plan.todo);
+  warm(plan.todo, [left?.mode !== "retest" && left?.from, plan.todo.length > 0 && dayOpen(plan)].filter((x) => x?.q).sort((a, b) => b.t - a.t)[0]);
 }
 
 /** After the session the next step is the same one Home names (next.js). Until it is known, the endless mix stands there. */
@@ -1659,6 +1696,8 @@ export async function show(el, opts = {}) {
   return () => {
     mine.stop();
     warming?.abort();
+    reopening?.stop.abort();
+    reopening = null;
     current?.stop();
     current = null;
   };

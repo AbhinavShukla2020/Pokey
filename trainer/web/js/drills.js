@@ -14,7 +14,7 @@ import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, liste
 import { GRADES, SEATS, STREETS, actLabel, actSay, doubtful, fineOf, grade, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct } from "./model.js";
 import { mainOf as mainPlay, meet } from "./because.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
-import { equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught } from "./engine.js";
+import { equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught, worthWaiting } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { MATCHUPS, anyBoard, bigOpen, canon, depthOf, entryFor, flopOf, kept, lineFor, lineKey, onHand, openBook, openOf, opened, recolour, solveFlop, useLibrary } from "./flop-pool.js";
 import { acting, bigNow, bigOpens, bigTables, linesOf, loosely, looseThreeBets, openingChart, preKey, preOpt, readPreKey, seatsFor } from "./seats.js";
@@ -1058,7 +1058,11 @@ export async function fullHand(opt = {}) {
   await hand.begin(opt.onProgress);
   return hand;
 }
-/** Go on with the hand of a decision that has just been answered: act(i) with that answer comes next. */
+/**
+ * Go on with the hand of a decision: act(i) with the answer comes next. While the player still thinks about it, `think()` works out what
+ * follows the solver's own play, as between the later streets. A turn, a river or a flop more than half done that is being solved for later
+ * is finished first. Any other flop begins again afterwards: the answer would have stopped it anyway.
+ */
 export function playOn(d) {
   if (!d.entry || d.proxy || d.street < 1) return null;
   const hand = playFrom(d.entry, d.view.player, combo(...d.hero.cards), d.view);
@@ -1111,7 +1115,8 @@ function playFrom(entry, p, hc, at) {
   const hand = { entry, hero: p, state: null };
   let ahead = null;
   let think = null;
-  const prepare = () => {
+  let hear = null; // told how a solve goes that the player has begun to wait for
+  const prepare = (polite) => {
     ahead = null;
     const at = hand.state;
     if (!at.decision || abort.signal.aborted) return;
@@ -1120,15 +1125,23 @@ function playFrom(entry, p, hc, at) {
     think = new AbortController();
     // Flops for later wait meanwhile: with one solver, two background jobs would only keep stopping each other.
     const { signal } = think;
-    const job = first(() => onward(at.steps, top, at.w, { now: true, signal }));
-    job.catch(() => {});
-    ahead = { i: top, job };
+    const mine = (ahead = { i: top, asked: !polite });
+    mine.job = first(async () => {
+      while (!mine.asked && worthWaiting() && !signal.aborted) await sleep(50);
+      if (signal.aborted) throw new Error("cancelled");
+      return onward(at.steps, top, at.w, { now: true, signal, onProgress: (x) => hear?.(x) });
+    });
+    mine.job.catch(() => {});
   };
+  hand.think = () => ahead || prepare(true);
   hand.act = async (i, onProgress) => {
     const at = hand.state;
     const fresh = () => first(() => onward(at.steps, i, at.w, { now: true, onProgress, signal: abort.signal }));
     if (ahead && ahead.i !== i) think.abort();
-    hand.state = await (ahead?.i === i ? ahead.job.catch(fresh) : fresh());
+    if (ahead) ahead.asked = true;
+    hear = onProgress;
+    hand.state = await (ahead?.i === i ? ahead.job.catch((e) => { if (abort.signal.aborted) throw e; return fresh(); }) : fresh());
+    hear = null;
     prepare();
     return hand.state;
   };

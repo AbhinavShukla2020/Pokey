@@ -70,6 +70,10 @@ together give `preflop.bin` to the last byte. They and the engine carry a name m
 to (`<meta name="pokey-data">`), so versions cannot mix. `js/worker.js` keeps them in the browser's cache `pokey-data` and drops older ones.
 The engine gets the entries in pieces of 256 KB (`load_more`), so that the charts
 are never in its memory both as a file and as tables; an engine built before that takes the whole file and needs twice the room. `web/` itself, our own server and the tests use the plain files. `node trainer/test/speed/measure.cjs` measures the start on a slow phone.
+**Waits in Practice.** The next hand is ready before Next is pressed (`Feed` in `practice.js` keeps three). A hand played on is worked out from the moment its flop is asked:
+`think()` of `playOn()` solves what follows the solver's own play, after a turn or river that is under way; a flop solved for later begins again unless it is more than half done (`worthWaiting()` in `engine.js`). Another answer is solved when it is given.
+While the list of drills is read, `warm()` brings back the question that was left open (a turn or river is solved again), then solves flops. None of this changes a goal of a solve.
+A hand after the flop is on the table at once and is then played out for up to 7 s (`playOut`): that is a setting, not a wait. `measure.cjs` gives both times, "practice hand" and "practice answer".
 
 ## Modules other modules rely on (exact exports)
 
