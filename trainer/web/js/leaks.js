@@ -26,7 +26,7 @@ const pc = (x) => Math.round(x * 100) + "%";
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 /** Every answer from all sessions in the order given, with a few derived fields. Those the app itself was not sure of stay out, unless `all`,
- * and so do those it once graded by no answer (guessed-answers.js): they are marked `guess` then. */
+ * and so do those it once graded by no answer or no longer grades (guessed-answers.js): they are marked `guess` then. */
 export function flatten(sessions, { all = false } = {}) {
   const out = [];
   const guess = guessedIn(sessions);

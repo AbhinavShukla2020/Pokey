@@ -312,7 +312,11 @@ export class PotNode {
   }
   /** The line of DOUBT for this street, as a share of the pot, or null where nothing is graded. */
   get doubt() {
-    return doubtOf(this.street, this.many, this.solvedHere);
+    return doubtOf(this.street, this.many, this.solvedHere, this.from.kind);
+  }
+  /** Why nothing is graded here where that is only the kind of pot, or "". */
+  get notYet() {
+    return notYet(this.street, this.many, this.solvedHere, this.from.kind);
   }
 }
 
@@ -327,10 +331,14 @@ export const trusted = (found, cards) => (cards < 5 ? Math.max(found, UNSURE) : 
  *
  * The other lines are twice what one player could still win by changing all of their play, a stand-in: what single actions are off
  * by has been measured only where it says so. Where the figures come from:
- * - Flops, 3 players: PROVISIONAL, 20%. Checked on three flops chosen beforehand (KhKc7s, 9s8s6d, limped Kd8c5h), two judge seeds each, one solve
- *   seed: 0.1 to 1.3% of the marks were wrong with the player's own play on later streets (the limit set beforehand was 5%), 1.0 to 6.1% with their
- *   best play there, most in the limped pot. 15% is too low (5.0% on KhKc7s). Only 34 to 61% of the mistakes over a tenth of the pot are found, so
- *   an answer without a mark is "uncertain", never "right", and the text says "very likely".
+ * - Flops, 3 players: 20%, PROVISIONAL. The exact checker on one raised flop (Qh8h4c, two solve seeds): with the player's own play on later
+ *   streets 1.6% of the marks were wrong under both seeds and 2.7 to 3.4% under a single one, with the best play there 6 to 9%. Checks and folds
+ *   were almost never marked wrongly, calls 4% (own play later) and 7% (best play), raises 3 to 4% and 12 to 16%; so the words under a
+ *   raise are softer. The 0.1 to 1.3% given here earlier came from a judge of our own kind, which finds only a third to a half of the
+ *   wrong marks. 15% is too low. Only 34 to 61% of the mistakes over a tenth of the pot are found, so an answer without a mark is
+ *   "uncertain", never "right".
+ * - Flops of limped pots, 3 players: NOT GRADED until they are checked exactly. They were the weakest in every rougher check. To grade them
+ *   again take `limped` out of the table: practice, words and past answers all follow (`doubtOf`).
  * - Flops, 4 and more players: NOT GRADED, nothing reliable has been measured.
  * - Flops solved on the device: 5% and more left after 40,000 rounds. Not graded.
  * - Turns, 3 players: about 1% by the exact check; 2.5% is kept, since other turns were only checked roughly.
@@ -338,17 +346,29 @@ export const trusted = (found, cards) => (cards < 5 ? Math.max(found, UNSURE) : 
  * - Rivers: nearly exact, but with no floor a river 0.2% from the end marked 5.6% of answers wrongly by a longer solve.
  * - Turns and rivers solved on the device: `gain` is the measured figure for that much work, and always the larger one on turns.
  *   examples/crowdgrade.rs graded answers this way against long solves: at most 0.17% were marked wrongly.
- *   With three times the work a turn is 6.8% from the end instead of 10%. It is NOT graded by yet: on six turns with 3 players, three of them
- *   chosen beforehand with a limit of 0.05% (limped Tc6c3dAs, 3-bet Ah9s5cJd, raised 7d6s2hKc), at most 0.017% of all answers were marked wrongly against
- *   40,000 rounds, and 68 to 79% of the losses over a tenth of the pot were found instead of 41 to 59%. But that check had more memory
- *   for later streets than a browser has, so it is being repeated, and until then the first figure stays (`held`).
+ *   The exact checker on one limped turn with 3 players (Kd7h5s2c, a browser's memory, two solve seeds): at most 0.2% of the marks were wrong
+ *   with the player's own play on the river, 0.7% with the best play there.
+ *   With three times the work a turn measured 6.8% from the end instead of 10%, but only with more memory than a browser has. It is NOT
+ *   graded by (`held` keeps the first figure): on that limped turn 0.8 and 1.4% of the marks were then wrong.
  */
 export const DOUBT = {
-  stored: { 1: { 3: 0.2, 4: null }, 2: { 3: 0.05, 4: 0.072 }, 3: { 3: 0.04, 4: 0.04 } },
+  stored: { 1: { 3: 0.2, 4: null, limped: null }, 2: { 3: 0.05, 4: 0.072 }, 3: { 3: 0.04, 4: 0.04 } },
   device: { 1: { 3: null, 4: null }, 2: { 3: 0.05, 4: 0.05 }, 3: { 3: 0.04, 4: 0.04 } },
 };
-/** The entry for a street; the last column stands for "4 or more", two players use the first. */
-export const doubtOf = (street, many, here) => DOUBT[here ? "device" : "stored"][street][many > 3 ? 4 : 3];
+export const LIMPED = "limped pot";
+/** The entry for a street; the last column stands for "4 or more", two players use the first. `kind`: the pot's, where one has a line of its own. */
+export function doubtOf(street, many, here, kind) {
+  const row = DOUBT[here ? "device" : "stored"][street];
+  return kind === LIMPED && row.limped !== undefined ? row.limped : row[many > 3 ? 4 : 3];
+}
+/** Why nothing is graded where only the kind of pot stands in the way, or "". */
+export const notYet = (street, many, here, kind) => (kind === LIMPED && doubtOf(street, many, here, kind) === null && doubtOf(street, many, here) !== null
+  ? `Limped pots on the ${STREETS[street].toLowerCase()} are not graded yet: the solution has not been checked closely enough.` : "");
+/** What the key of a stored answer or card ("mw|limp3-Kd8c5h|0.0") says about its pot: {kind, saw: how many saw the flop}, both undefined if it does not say. */
+export function potOf(key) {
+  const m = /^mw\|limp(\d*)/.exec(String(key));
+  return m ? { kind: LIMPED, saw: +m[1] || undefined } : {};
+}
 const NEVER = 99; // times the pot: no action loses that much
 /**
  * The line between "worse" and "too close to call". The solve leaves each player up to `gain` bb on average, and a

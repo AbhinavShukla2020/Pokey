@@ -24,6 +24,7 @@ import { ROUGH, outOfOrder, disorder } from "./tutor-facts.js";
 import { drillNames, drillWeights, flatten, handKind } from "./leaks.js";
 import * as store from "./store.js";
 import { SURE, onlySure, sureLine } from "./trust.js";
+import { noLonger } from "./guessed-answers.js";
 import { MULTI_DRILLS, replayMulti, similarMulti, stockMulti } from "./multiway.js";
 
 const POS = acting(6); // in the order they act before the flop
@@ -947,7 +948,7 @@ export async function replay(a, how = {}) {
  *
  * Before the flop the solver has one size for a raise, and new charts may bring another: a 3-bet from a blind went from 4 to
  * 5 times the open. The answer was "raise" all the same, so it goes to the new size, and `d.note` says so. `d.then` is the
- * grade it was given, where today's would be another.
+ * grade it was given, where today's would be another. Not on a street that is not graded any more: nothing is left of the grade there.
  */
 export function withAnswer(d, a) {
   const word = Array.isArray(a?.acts) && a.acts[a.a];
@@ -964,7 +965,7 @@ export function withAnswer(d, a) {
   }
   if (did >= 0) d.did = did;
   else Object.assign(d, { acts: [...d.acts, x], freq: [...d.freq, 0], ev: null, did: d.acts.length });
-  if (GRADES[a.g] && grade(d, d.did, { simple: a.sm }).grade !== a.g) d.then = a.g;
+  if (GRADES[a.g] && !noLonger(a) && grade(d, d.did, { simple: a.sm }).grade !== a.g) d.then = a.g;
   return d;
 }
 /** Is a stored answer from a pot with a 3-bet from a blind, while the ranges there are not trusted? */

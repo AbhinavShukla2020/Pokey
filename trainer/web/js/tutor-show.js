@@ -16,7 +16,7 @@ import { classOf } from "./cards.js";
 import { LINKS, readMark, showHelp, split } from "./tutor-marks.js";
 import { Gone, NotSolved, crowdSay, findSpot } from "./tutor-spot.js";
 import { tableOf } from "./tutor-facts.js";
-import { crowdRough } from "./tutor-crowd.js";
+import { roughAt } from "./tutor-crowd.js";
 import { PICTURES, crowdRow, handList } from "./tutor-pictures.js";
 import { CARDS, leaveFor } from "./tutor-cards.js";
 import { MORE_CARDS } from "./tutor-more.js";
@@ -218,7 +218,7 @@ export async function helpFor(ctx, place, table) {
   ix.forEach((x) => by.set(`${x.who}, ${x.pot_type}`, [...(by.get(`${x.who}, ${x.pot_type}`) || []), x.board]));
   return showHelp({
     table: tableOf({ decision: d, place, table }),
-    spot, ...(d?.multi && { rough: crowdRough({ street: d.multi.node.street, many: d.multi.node.many, here: d.multi.node.solvedHere }), ungraded: d.multi.node.doubt === null }), street: d?.street ?? (place?.steps || []).filter((x) => typeof x === "string").length + 1, facing: d ? d.toCall > 0 : false,
+    spot, ...(d?.multi && { rough: roughAt(d.multi.node), ungraded: d.multi.node.doubt === null }), street: d?.street ?? (place?.steps || []).filter((x) => typeof x === "string").length + 1, facing: d ? d.toCall > 0 : false,
     drills: dr[0].map((x) => [x.id, x.name]), byName: dr[1].map((x) => [x.id, x.name]), lessons: le.map((x) => x.id), past: store.all("sessions").length > 0,
     flops: [...by].slice(0, 14).map(([k, l]) => `${k}: ${l.slice(0, 4).join(" ")}${l.length > 4 ? ` and ${l.length - 4} more` : ""}`),
   });

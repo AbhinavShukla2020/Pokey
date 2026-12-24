@@ -128,6 +128,6 @@
 .pr-fb:not(.all) .co-rest,.pr-fb:not(:has(.co-rest>p:not(:empty))) .pr-rest{display:none}
 .pr-fb .pr-rest{order:1;justify-self:start;padding-inline:0;margin-block:-6px}.pr-fb.pr-fb .co-check{order:2}
 .tell.best em{background:var(--ok)}
-@media(max-width:980px){.pr-fb>.co,.pr-fb .co-body{display:contents}.pr-fb .co-why{order:1}.pr-fb .co-talk{order:3}.pr-fb>.pr-rest~p.soft:not(.pr-exact){order:2}.pr-fb>:is(.pr-tools,.seg,.seg+div,.pr-exact.pr-exact){order:4}}
+@media(max-width:980px){.pr-fb>.co,.pr-fb .co-body{display:contents}.pr-fb .co-why{order:1}.pr-fb .co-plan{order:2}.pr-fb .co-talk{order:3}.pr-fb>.pr-rest~p.soft:not(.pr-exact){order:2}.pr-fb>:is(.pr-tools,.seg,.seg+div,.pr-exact.pr-exact){order:4}}
 /* a tablet upright: side by side the words lay over the cards, so each has the full width */
 @media(min-width:761px) and (max-width:980px){.pr-start{grid-template-columns:minmax(0,1fr)}.pr-start .pr-again{grid-template:auto auto/auto minmax(0,1fr);gap:1px 16px;padding:16px 20px;align-items:center}.pr-start .pr-again .ico{grid-row:1/3}}

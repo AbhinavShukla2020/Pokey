@@ -2,6 +2,7 @@
 import { h, fill, day, draw as roll, felt, pct, sum, uid } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
+import { noLonger } from "./guessed-answers.js";
 import { settings } from "./settings.js";
 import { asking, setupCard, unit } from "./setup.js";
 import { classCombos, classSize, className, classOf, COMBOS } from "./cards.js";
@@ -229,7 +230,7 @@ async function plan(el, alive, quick, setup) {
   const [leaks, drills] = quick ? [] : await Promise.all([import("./leaks.js").catch(() => null), import("./drills.js").catch(() => null)]);
   if (!alive()) return;
   const act = leaks?.activity(store.all("sessions"), day);
-  const cards = store.all("cards").filter((c) => c.due <= Date.now() && c.attempt?.c?.length === 2 && (!onlySure() || drills?.isSure(c.attempt))).sort((a, b) => a.due - b.due).slice(0, 3).map((c) => c.attempt.c);
+  const cards = store.all("cards").filter((c) => c.due <= Date.now() && c.attempt?.c?.length === 2 && !noLonger(c.attempt) && (!onlySure() || drills?.isSure(c.attempt))).sort((a, b) => a.due - b.due).slice(0, 3).map((c) => c.attempt.c);
   const [first, ...rest] = up.list.map((x) => dress(x, (id) => id && drills?.DRILLS?.find((d) => d.id === id), cards));
   if (first.id === "session" && first.session.state === "waiting" && up.focus) first.text += ` This week's focus, ${up.focus.name}, is among them.`;
   // For a first visit the other ways in are named too, but only the check asks for attention.

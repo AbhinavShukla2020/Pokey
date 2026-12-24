@@ -126,6 +126,60 @@ for (const x of D.DRILLS.filter((y) => y.multi)) test(`drill ${x.id} deals sound
   assert.ok(answered >= 15, `only ${answered} of 40 spots have a wrong answer`);
 });
 
+test("limped pots: flops with three players are not graded and not dealt, turns and rivers are", async () => {
+  const pot = await L.openPot("limp3-Kd8c5h");
+  for (const s of pot.streets) {
+    const v = pot.node(s.k, []);
+    assert.equal(v.doubt === null, v.street === 1);
+    assert.equal(v.notYet !== "", v.street === 1);
+  }
+  const raised = (await L.openPot("btn-sb-bb-Kd8c5h")).node(0);
+  assert.equal(raised.doubt, 0.2);
+  const v = pot.node(0);
+  const [c] = [...v.hands].find(([c]) => v.reach[v.p][c] > 0.5);
+  const d = MW.decision(v, [...C.COMBOS[c]].reverse());
+  d.acts.forEach((_, i) => assert.equal(M.grade(d, i).grade, "unsure"));
+  assert.match(W.why(d, 0).lines[0], /^Uncertain\. Limped pots on the flop are not graded yet: the solution has not been checked closely enough\. It would/);
+  assert.equal(await MW.askMulti({ kind: "x", street: [1] }, { used: new Set(), want: ["f", "up", "c", "x"], rnd: () => 0.5 }).then((q) => q && /^limp/.test(q.id)), false, "no question of a lesson either");
+});
+
+test("the drill on limped pots goes on dealing, at every level", async () => {
+  const x = D.drill("mw-limp");
+  assert.ok(x.available);
+  for (const level of [1, 2, 3]) {
+    const last = []; // practice keeps the latest 60 out
+    for (let i = 0; i < 150; i++) {
+      const d = await x.make({ level, avoid: new Set(last) });
+      assert.ok(/^mw\|limp/.test(d.key) && d.street > 1, d.key);
+      assert.ok(d.acts.some((_, k) => M.grade(d, k).score === 100 && M.grade(d, k).grade !== "unsure"));
+      last.push(d.sig);
+      if (last.length > 60) last.shift();
+    }
+  }
+});
+
+test("on a flop a wrong raise is called a mistake more softly than anything else", async () => {
+  const pot = await L.openPot("btn-sb-bb-Kd8c5h");
+  const seen = new Set();
+  for (const x of pot.streets[0].nodes) {
+    const v = pot.node(0, x.s);
+    if (!v || x.acts.length < 2) continue;
+    for (const [c, h] of v.hands) {
+      const wrong = h.ev.findIndex((e, i) => Math.max(...h.ev) - e > v.margin(h, i));
+      if (wrong < 0) continue;
+      const d = MW.decision(v, [...C.COMBOS[c]].reverse());
+      d.acts.forEach((a, i) => {
+        if (!L.judge(d.ev, d.limits, i).sure) return;
+        const said = W.why(d, i).lines[0];
+        seen.add(a.t);
+        assert.match(said, a.t === "r" ? /this is probably a mistake; raises are the least certain here\.$/ : /this is very likely a mistake, though not a certain one\.$/);
+      });
+      break;
+    }
+  }
+  assert.ok(seen.has("r") && seen.size > 1, [...seen].join());
+});
+
 test("lessons: in the course once, and their questions can be answered", async () => {
   assert.equal(new Set(LESSONS.map((l) => l.id)).size, LESSONS.length);
   assert.deepEqual(PARTS.flatMap((p) => p.ids), LESSONS.map((l) => l.id));

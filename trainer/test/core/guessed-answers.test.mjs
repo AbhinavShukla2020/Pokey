@@ -56,3 +56,14 @@ test("the table's running totals leave the same answers out, once", async () => 
   assert.equal(cleaned({ ...stats, hands: 10, graded: 1, evLost: 2 }, [{ ...one, start: 9 }, two], { n: 6, kind: "mix" }).evLost, 2);
   assert.equal(cleaned(stats, sessions, { n: 4, kind: "mix" }).evLost, 7.5);
 });
+
+test("answers on limped flops with three players count no more and are shown as uncertain; turns and other pots stay", async () => {
+  const { UNGRADED, noLonger } = await import("../../web/js/guessed-answers.js");
+  const mw = (id, s, more) => later(undefined, s, "BTN limps, SB calls, BB checks", { d: "mw-limp", k: `mw|${id}|${s - 1}.0`, x: undefined, ...more });
+  const hands = [mw("limp3-Kd8c5h", 1), mw("limp3-Kd8c5h", 2), mw("limp3-Kd8c5h", 3), mw("btn-sb-bb-Kd8c5h", 1), mw("limp3-9s8s6d", 1, { g: "best", l: 0 })];
+  assert.deepEqual(hands.map(noLonger), [true, false, false, false, true]);
+  assert.deepEqual(kept(hands).map((a) => a.t), hands.slice(1, 4).map((a) => a.t));
+  assert.equal(analyse([{ start: 1, hands }]).hands, 3);
+  assert.equal(UNGRADED.grade, "unsure");
+  assert.ok(!noLonger(undefined) && !noLonger({ s: 0, k: "pf|c" }));
+});

@@ -87,6 +87,9 @@ test("what is left of a habit: folding rivers has to go further, and vague findi
   assert.match(saysOf({ ...r, river: true }).sure, /habit still wins/);
   assert.ok(isBetter({ ...r, river: true, habit: [0.6, 0.14] }));
   assert.equal(isBetter({ ...r, isShare: 0.06 }), false, "cost has not halved");
+  assert.ok(isBetter({ ...r, isShare: 0.06, restShare: 0.04 }), "most of it was never the habit: of the 0.06 the habit added 0.04 are gone");
+  assert.equal(isBetter({ ...r, isShare: 0.08, restShare: 0.04 }), false, "only a third of what it added is gone");
+  assert.equal(isBetter({ ...r, isShare: 0.09, restShare: 0.12 }), false, "a habit that added nothing cannot be seen going");
   assert.ok(isBetter({ ...r, isShare: 0.06, pre: true }), "before the flop there are no prices, only mistakes");
   assert.equal(isBetter({ ...r, isShare: 0.08, pre: true }), false);
   assert.equal(isBetter({ ...r, area: true }), false);
