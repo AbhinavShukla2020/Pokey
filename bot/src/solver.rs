@@ -1094,9 +1094,9 @@ impl Solver {
     }
 
     /// Values for `p` of every action at the `i`-th decision of a street, which is theirs, both sides
-    /// playing their averages from there on.
-    fn options(&self, s: usize, slot: usize, i: usize, p: usize, opp: &[f32]) -> Vec<Vec<f32>> {
-        let c = Ctx { mode: Mode::Avg, pos: 1.0, neg: 1.0, gam: 1.0 };
+    /// playing their averages from there on, or `p` the best answer to them with [`Mode::Best`].
+    fn options(&self, s: usize, slot: usize, i: usize, p: usize, opp: &[f32], mode: Mode) -> Vec<Vec<f32>> {
+        let c = Ctx { mode, pos: 1.0, neg: 1.0, gam: 1.0 };
         let (pl, w) = (&self.plans[s], self.wide);
         let d = &pl.decs[i];
         let g = pl.groups.iter().position(|g| g.decs.contains(&i)).unwrap();
@@ -1190,7 +1190,7 @@ impl Solver {
         let p = self.root.player;
         let opp: Vec<f32> = self.hands[1 - p].iter().map(|h| h.w).collect();
         let den = compat(&self.hands[p], &self.hands[1 - p], &self.same[p], &opp);
-        let v = self.options(0, 0, 0, p, &opp);
+        let v = self.options(0, 0, 0, p, &opp, Mode::Avg);
         self.hands[p]
             .iter()
             .enumerate()
@@ -1259,6 +1259,17 @@ impl Solver {
 
     /// Like [`Solver::probe`]; without `values` it skips the costly part and leaves them empty.
     pub fn inspect(&self, steps: &[Step], values: bool) -> Option<Probe> {
+        self.look(steps, values.then_some(Mode::Avg))
+    }
+
+    /// Like [`Solver::probe`], but a hand plays its best after the action, against the solution. That is what an
+    /// action is worth to a hand that never takes it: the solution's own play from there was hardly ever trained,
+    /// so [`Solver::probe`] can put such an action well below its worth.
+    pub fn prospects(&self, steps: &[Step]) -> Option<Probe> {
+        self.look(steps, Some(Mode::Best))
+    }
+
+    fn look(&self, steps: &[Step], values: Option<Mode>) -> Option<Probe> {
         let mut reach = [0, 1].map(|p: usize| self.hands[p].iter().map(|h| h.w).collect::<Vec<f32>>());
         let (mut n, mut street, mut slot) = (&self.root, self.street, 0);
         let mut deal: Option<&Node> = None;
@@ -1307,7 +1318,7 @@ impl Solver {
         let p = n.player;
         let den = compat(&self.hands[p], &self.hands[1 - p], &self.same[p], &reach[1 - p]);
         let from = street - self.street;
-        let v = if values { self.options(from, slot, self.dec(from, n), p, &reach[1 - p]) } else { vec![] };
+        let v = values.map_or(vec![], |m| self.options(from, slot, self.dec(from, n), p, &reach[1 - p], m));
         let nh = self.hands[p].len();
         let hands = (0..nh)
             .filter(|&i| reach[p][i] > 0.0 && den[i] > 1e-6)

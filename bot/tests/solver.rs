@@ -2,6 +2,7 @@
 //! worked through the tree one hand and one ending at a time.
 
 use pokey_bot::cards::*;
+use pokey_bot::eval::{eval, mask};
 use pokey_bot::game::Rake;
 use pokey_bot::solver::*;
 use std::time::Duration;
@@ -63,5 +64,97 @@ fn boards_that_leave_nobody() {
             let gap = l.solve(300, Duration::MAX);
             assert!(gap < 0.01 && (l.ev(0) - ev).abs() < 20.0, "{gap}: {} {ev}", l.ev(0));
         }
+    }
+}
+
+/// Worth of the place `at` (reached by `steps`) to each hand in `mine`, times the hands it can meet, counted out hand by
+/// hand from the rules: the other player keeps to the solution, `p` always does what is best. Shares no code with the
+/// solver but the strategies it is asked about.
+fn worth(s: &Solver, at: &Node, steps: &[Step], p: usize, mine: &[usize], theirs: &[f32]) -> Vec<Vec<f64>> {
+    let pot = s.spot.pot as f64;
+    let seen = s.inspect(steps, false);
+    (0..at.acts.len())
+        .map(|a| {
+            let mut left = theirs.to_vec();
+            if at.player != p {
+                let of: std::collections::HashMap<usize, f32> = seen.iter().flat_map(|x| &x.hands).map(|h| (h.combo, h.strategy[a])).collect();
+                left.iter_mut().enumerate().for_each(|(c, w)| *w *= of.get(&c).copied().unwrap_or(0.0));
+            }
+            let next = [steps, &[Step::Act(a)]].concat();
+            let board: Vec<Card> = s.spot.board.iter().copied().chain(steps.iter().filter_map(|x| if let Step::Card(c) = x { Some(*c) } else { None })).collect();
+            let meet = |h: usize, board: &[Card], f: &dyn Fn(usize) -> f64| -> f64 {
+                let (x, y) = COMBOS[h];
+                (0..NC).filter(|&o| left[o] > 0.0).filter(|&o| { let (u, v) = COMBOS[o]; ![x, y].contains(&u) && ![x, y].contains(&v) && !board.contains(&u) && !board.contains(&v) }).map(|o| left[o] as f64 * f(o)).sum()
+            };
+            let show = |h: usize, o: usize, board: &[Card], put: &[i32; 2]| -> f64 {
+                let of = |c: usize| eval(mask(board) | mask(&[COMBOS[c].0, COMBOS[c].1]));
+                let (win, lose) = (pot + put[1 - p] as f64, -(put[p] as f64));
+                match of(h).cmp(&of(o)) { std::cmp::Ordering::Greater => win, std::cmp::Ordering::Less => lose, _ => (win + lose) / 2.0 }
+            };
+            let free = |h: usize, c: Card| !board.contains(&c) && COMBOS[h].0 != c && COMBOS[h].1 != c;
+            match &at.kids[a] {
+                Kid::Node(k) => best_of(k.player == p, worth(s, k, &next, p, mine, &left)),
+                Kid::Fold(who, put) => mine.iter().map(|&h| meet(h, &board, &|_| if *who == p { -(put[p] as f64) } else { pot + put[1 - p] as f64 })).collect(),
+                Kid::Show(put) if board.len() == 5 => mine.iter().map(|&h| meet(h, &board, &|o| show(h, o, &board, put))).collect(),
+                Kid::Show(put) => mine.iter().map(|&h| (0..52).filter(|&c| free(h, c)).map(|c| { let b = [&board[..], &[c]].concat(); meet(h, &b, &|o| show(h, o, &b, put)) }).sum::<f64>() / 44.0).collect(),
+                Kid::Deal(k, _) => {
+                    let mut sum = vec![0.0; mine.len()];
+                    for c in (0..52).filter(|c| !board.contains(c)) {
+                        let left: Vec<f32> = left.iter().enumerate().map(|(o, &w)| if COMBOS[o].0 == c || COMBOS[o].1 == c { 0.0 } else { w }).collect();
+                        let v = best_of(k.player == p, worth(s, k, &[&next[..], &[Step::Card(c)]].concat(), p, mine, &left));
+                        mine.iter().enumerate().filter(|(_, &h)| free(h, c)).for_each(|(i, _)| sum[i] += v[i] / 44.0);
+                    }
+                    sum
+                }
+            }
+        })
+        .collect()
+}
+fn best_of(own: bool, v: Vec<Vec<f64>>) -> Vec<f64> {
+    (0..v[0].len()).map(|i| if own { v.iter().map(|x| x[i]).fold(f64::MIN, f64::max) } else { v.iter().map(|x| x[i]).sum() }).collect()
+}
+
+/// What an action is worth when the hand is played as well as can be from there on, against every line counted out by hand.
+/// Four different suits on the turn, so that no card is the mirror image of another. Rounds are few on purpose: the worth
+/// of an action must be right for whatever strategy the other player has.
+#[test]
+fn worth_of_an_action_counted_out() {
+    let ranges = ["AA:0.5,KJs,QTs,87s,65s,A5s:0.3", "KK,TT,AQs,J9s,76s"].map(|r| parse_range(r).unwrap());
+    let small = Sizes { bet: [vec![], vec![0.75], vec![0.75]], raise: [vec![], vec![0.75], vec![]], allin_spr: 1.0, max_raises: 1 };
+    for board in ["Th9d4c2s", "Th9d4c2s7h"] {
+        let spot = Spot { board: parse_cards(board).unwrap(), pot: 600, stacks: [1500; 2], bets: [0; 2], to_act: 0, raises: 0, ranges: ranges.clone(), rake: Rake::NONE };
+        let mut s = Solver::new(spot, &small, &[]).unwrap();
+        s.solve(30, Duration::MAX, 0.0);
+        let (mut checked, mut apart) = (0, 0.0f32);
+        for steps in [vec![], vec![Step::Act(0)], vec![Step::Act(1)], vec![Step::Act(0), Step::Act(1)]] {
+            let node = s.at(&steps.iter().map(|x| if let Step::Act(i) = x { *i } else { unreachable!() }).collect::<Vec<_>>());
+            let (own, x) = (s.probe(&steps).unwrap(), s.prospects(&steps).unwrap());
+            let p = x.player;
+            // The other player's hands at this point.
+            let mut theirs: Vec<f32> = s.spot.ranges[1 - p].iter().enumerate().map(|(c, &w)| if s.spot.board.contains(&COMBOS[c].0) || s.spot.board.contains(&COMBOS[c].1) { 0.0 } else { w }).collect();
+            for k in 0..steps.len() {
+                let up = s.inspect(&steps[..k], false).unwrap();
+                let Step::Act(a) = steps[k] else { unreachable!() };
+                if up.player != p {
+                    let of: std::collections::HashMap<usize, f32> = up.hands.iter().map(|h| (h.combo, h.strategy[a])).collect();
+                    theirs.iter_mut().enumerate().for_each(|(c, w)| *w *= of.get(&c).copied().unwrap_or(0.0));
+                }
+            }
+            let mine: Vec<usize> = x.hands.iter().map(|h| h.combo).collect();
+            let real = worth(&s, node, &steps, p, &mine, &theirs);
+            for (i, (h, o)) in x.hands.iter().zip(&own.hands).enumerate() {
+                let (a, b) = COMBOS[h.combo];
+                let met: f64 = (0..NC).filter(|&c| ![COMBOS[c].0, COMBOS[c].1].iter().any(|c| [a, b].contains(c))).map(|c| theirs[c] as f64).sum();
+                for (k, v) in h.values.iter().enumerate() {
+                    let r = (real[k][i] / met) as f32;
+                    assert!((v - r).abs() < 0.3, "{board} {steps:?} action {k} hand {}: {v} counted {r}", h.combo);
+                    assert!(o.values[k] < v + 0.05);
+                    apart = apart.max(v - o.values[k]);
+                    checked += 1;
+                }
+            }
+        }
+        println!("{board}: {checked} values agree; the solution's own play is up to {apart:.0} chips below");
+        assert!(checked > 100 && apart > 5.0);
     }
 }
