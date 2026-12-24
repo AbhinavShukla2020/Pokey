@@ -154,13 +154,16 @@ const RULES = {
 };
 const NOBODY = [["nobody", "When the other player can hardly have anything, bet. You do not need a hand for that."]];
 const AHEAD = [["count worse bets", "Before you fold to a bet, count the worse hands that bet the same way. If there are many, stay in."], ["scared", "A bet is not proof of a strong hand. Ask what else plays like this before you let a good one go."]];
+const DRAW = [["draw price", "A draw does not have to be ahead to call. Ask what it costs, and how many cards help you."], ["draw not sure", "The bigger the bet, the better a draw has to be to call it. Look at the price first, then at your cards."]];
+const CLOSE = [["close easier", "In a close spot take the choice you know how to play on the next street."], ["close effort", "Close spots cost little either way. Save your effort for the ones where one choice is clearly better."]];
 const FIGURE = /\d%|equity|Pot odds/;
 /** One rule without figures that fits the reason: those of because.js that need none, and the ones above. */
 function rule(d, x) {
   const k = { fold: "f", check: "x", call: "c", raise: "r" }[kindOf(d.acts[x.top])];
   const nobody = x.code === "bluff" && d.meet.bets[x.top]?.aim === "folds"; // nobody is left to call, so no hands need naming
   const good = x.code === "price" && k === "c" && d.meet.equity >= 0.55; // no price to think about: the hand is simply ahead
-  const l = [...((nobody ? NOBODY : good ? AHEAD : RULES[x.code]?.[k]) || []), ...(good ? [] : rulesFor(d, x).filter(([, t]) => !FIGURE.test(t)))];
+  const drawing = x.code === "price" && k === "c" && !good && d.street < 3 && d.meet.beats < d.meet.need && draw(read(d.hero.cards, d.board));
+  const l = [...(x.code === "same" || (x.code === "noise" && !/uncertain/.test(x.lead)) ? CLOSE.slice(d.street < 3 ? 0 : 1) : []), ...((drawing ? DRAW : nobody ? NOBODY : good ? AHEAD : RULES[x.code]?.[k]) || []), ...(good || drawing ? [] : rulesFor(d, x).filter(([, t]) => !FIGURE.test(t)))];
   return told(d, `plain ${x.code}`, l.length ? l : [["reason odd", "Not every choice has a simple reason. Keep to the usual rule, and do not make up a story for one hand."]])[1];
 }
 
@@ -191,7 +194,12 @@ function say(d, m, x, o, best, b) {
       if (/seldom takes this line/.test(x.lead)) return "There is no sure answer here. The solver hardly ever plays the hand this way, so it has not worked out well what comes next. Take this one as uncertain.";
       const [a, c] = x.gap > 0 ? [best, alt] : [alt, best];
       if (/uncertain/.test(x.lead)) return `Take this answer as uncertain: the solver mostly goes for ${ing(best)}, yet ${ing(alt)} does better in its own sums. There is no lesson in that.`;
-      return join([`Too close to be sure: ${ing(a)} looks a touch better than ${ing(c)}, by less than our solution can tell.`, either(d, m, b, best, alt)]);
+      const close = told(d, "plain lean", [
+        ["sure", `Too close to be sure: ${ing(a)} looks a touch better than ${ing(c)}, by less than our solution can tell.`],
+        ["either", `${cap(ing(a))} and ${ing(c)} come out so close here that our solution cannot say which is better.`],
+        ["wrong", `You cannot go far wrong between ${ing(a)} and ${ing(c)} here: the difference is smaller than our solution can tell.`],
+      ])[1];
+      return join([close, either(d, m, b, best, alt)]);
     }
     case "same": {
       const [p, q] = [ing(best), ing(alt)];
@@ -207,7 +215,7 @@ function say(d, m, x, o, best, b) {
     }
     case "bluff": {
       if (b.aim === "folds") return `${o} has hardly anything left that can call here. A ${act} takes the pot right away${m.equity > 0.5 ? ", while you are ahead" : ", whatever your own cards are"}.`;
-      const win = m.equity < 0.15 ? `${S} will almost never win if the hand is shown down.` : m.equity < 0.4 ? `${S} will not win often if the hand is shown down.` : stand(d, m);
+      const win = m.equity < 0.15 ? `${S} will almost never win at showdown.` : m.equity < 0.4 ? `${S} will not win often at showdown.` : stand(d, m);
       return join([win, `But a ${act} makes better hands${better(b.folds)} fold, and that is how you win this pot.`, b.eq < 0.15 ? "When you are called you are nearly always beaten, so this is a pure bluff." : ""]);
     }
     case "semi": return join([stand(d, m), `A ${act} can win the pot now, because better hands${better(b.folds)} fold.`, dr ? "And if you get called, you can still hit your draw." : "And if you get called, you still win some of the time."]);
@@ -393,7 +401,7 @@ function pre(d) {
     case "noise": return doubt("The chart says one thing, and playing the hand out many times says another.");
     case "same": return out(`${x.lead.split(" are worth")[0]} are equally good here with ${hand}, as far as we can tell.`, x.tips);
     case "all-in": return out(join([foeRange(d, m), `No more betting can follow, so only the price counts. ${priced(d)}, and with ${hand} you ${kind === "fold" ? "do not" : "do"}.`]), x.tips.map(([id, w]) => [id, w.replace("compare your equity with the price and do what it says", "ask how often you win and hold that against the price")]));
-    case "free": return out(join(["Checking costs nothing, so you see the flop for free.", r && r.eq !== null ? (r.eq < 0.5 ? `A raise would mostly be called by better hands than ${hand}.`.replace("mostly be called by better hands than", "be called by hands that are ahead of") : `${hand} would do fine after a raise too, but the solver takes the free flop.`) : ""]), x.tips);
+    case "free": return out(join(["Checking costs nothing, so you see the flop for free.", r && r.eq !== null ? (r.eq < 0.5 ? `A raise would mostly be called by hands that are ahead of ${hand}.` : `${hand} would do fine after a raise too, but the solver takes the free flop.`) : ""]), x.tips);
   }
   if (kind === "raise") {
     const start = m.first ? (left ? `${left}.` : "") : foeRange(d, m);
