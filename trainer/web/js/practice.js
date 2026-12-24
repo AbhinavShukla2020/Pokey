@@ -27,7 +27,8 @@ import { dropOpen, earlier as answersBefore, keepOpen, openQuestion, openRun, wh
 import { pace, playout } from "./playout.js";
 import { SURE, onlySure } from "./trust.js";
 import { worthWords } from "./defend.js";
-import { preflop } from "./engine.js";
+import { coming as charts, onComing, preflop } from "./engine.js";
+import { chartWords } from "./waiting.js";
 import { acting, bigNow, looseNow, pickSeats, preOpt, wantedSeats } from "./seats.js";
 
 const RUN_MAX = 100; // answers per stored session document
@@ -778,8 +779,19 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     };
     // Quick spots should not flash a loading message.
     const t = setTimeout(lay, 250);
+    // On a first visit the charts may still be on their way: then it says that, and how far they are.
+    const news = () => {
+      if (now || gone || (on && !box.isConnected)) return off();
+      if (charts.here) return off(), (p.textContent = text), void (i.style.width = "4%");
+      if (!box.isConnected) return;
+      on = true;
+      p.textContent = chartWords();
+      if (charts.of) i.style.width = pct(Math.min(1, Math.max(0.04, charts.bytes / charts.of)));
+    };
+    let on = false;
+    const off = charts.here ? () => {} : onComing(news);
     fill(dock);
-    return { stop: () => clearTimeout(t), say: (x, b) => (clearTimeout(t), (p.textContent = x), box.isConnected || lay(), fill(dock, b)), progress: (x) => x.exploit && (i.style.width = pct(Math.min(1, Math.max(0.04, 1 - Math.log(Math.max(x.exploit, x.target) / x.target) / Math.log(1 / x.target))))) };
+    return { stop: () => (clearTimeout(t), off()), say: (x, b) => (clearTimeout(t), off(), (p.textContent = x), box.isConnected || lay(), fill(dock, b)), progress: (x) => x.exploit && (i.style.width = pct(Math.min(1, Math.max(0.04, 1 - Math.log(Math.max(x.exploit, x.target) / x.target) / Math.log(1 / x.target))))) };
   };
   const trouble = (e) => {
     if (gone) return;

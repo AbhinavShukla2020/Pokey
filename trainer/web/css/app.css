@@ -202,3 +202,8 @@ button.mixrow{cursor:pointer;min-height:44px}@media(hover:hover){button.mixrow:h
 /* rows that open more show a quiet arrow everywhere, not the browser's triangle */
 details>summary:is(:not([class])):not(.ck-list *){list-style:none;display:flex;align-items:center;gap:10px}details>summary:not(.ck-list *)::-webkit-details-marker{display:none}
 details>summary:not([class]):not(.ck-list *)::after{content:"";flex:none;width:7px;height:7px;margin-inline:2px 6px;border:solid var(--edge);border-width:0 2px 2px 0;rotate:45deg;translate:0 -2px;transition:rotate .16s var(--ease)}details[open]>summary:not([class]):not(.ck-list *)::after{rotate:-135deg;translate:0 2px}
+/* what is on its way: the shape of a screen, and a line that says what is coming */
+#first,.waiting{padding:2px 0 24px}#first h1,.waiting h1{margin:0}#first p,.waiting>p{margin:6px 0 18px;color:var(--soft)}#first .btn{margin:0 0 20px}
+.shape{display:grid;gap:12px;max-width:680px}.shape i{display:block;height:64px;border-radius:18px;background:var(--panel);box-shadow:var(--sh1)}.shape .tall{height:clamp(180px,34dvh,300px)}#first.failed .shape{display:none}
+.waiting>.waitline{margin:4px 0 16px}.waitline p{margin:0 0 8px;color:var(--soft)}.act.empty{background:var(--track);display:block}
+@media(prefers-reduced-motion:no-preference){.shape i,.act.empty{animation:breathe 1.6s ease-in-out infinite alternate}@keyframes breathe{to{opacity:.55}}}

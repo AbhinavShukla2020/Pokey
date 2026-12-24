@@ -13,7 +13,7 @@ const NC = 1326;
 
 let index;
 /** [{id, match, title, kind, solo, players, line, seats, board, pot, stack, streets: [[board, gain]], worst: [flop, turn, river], old}] */
-export const multiIndex = () => (index ??= fetch(file("index.json")).then((r) => (r.ok ? r.json() : [])).then((l) => l.map((x) => ({ ...x, live: x.seats.length, names: x.seats.map((s) => SEATS[x.players][s]) }))));
+export const multiIndex = () => (index ??= fetch(file("index.json")).then((r) => (r.ok ? r.json() : [])).then((l) => l.map((x) => ({ ...x, live: x.seats.length, names: x.seats.map((s) => SEATS[x.players][s]) }))).catch((e) => ((index = undefined), Promise.reject(e))));
 
 /** Files are packed, except those of the first library. */
 async function unpack(b) {
