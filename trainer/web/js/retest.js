@@ -116,8 +116,11 @@ export function dueFor(f, all, sessions, now) {
  * Some habits cost little beside the ordinary mistakes in the same spots, betting too often above all, and those stay: after the flop it is enough that
  * `gone` of what the habit itself adds is no longer there. Without this 10 of 43 simulated players who stopped betting too often were told, with it 24.
  * Set on simulated players over six weeks (test/progress/run.mjs), so that at most three in a hundred who change nothing are told so.
+ * A weakness is re-tested every week, and every re-test is another chance to pass by luck. On the same fresh players, z 2.6 instead of 2.3 told 8 of 300 who
+ * go on folding rivers of a gain, not 14, and 101 of 120 who stopped never bluffing, not 102. Asking more at each further re-test cost more real gains,
+ * since those mostly show at the second to the fourth.
  */
-export const SURE = { z: 2.3, area: 4, cost: 1.2, left: 0.5, gone: 0.5, pre: 0.7, habit: 0.35, river: 0.25 };
+export const SURE = { z: 2.6, area: 4, cost: 1.2, left: 0.5, gone: 0.5, pre: 0.7, habit: 0.35, river: 0.25 };
 const most = (r) => (r.river ? SURE.river : SURE.habit) * r.habit[0];
 const cheaper = (r) => r.isShare <= (r.pre ? SURE.pre : SURE.left) * r.wasShare || (!r.pre && !r.area && r.wasShare > r.restShare && r.wasShare - r.isShare >= SURE.gone * (r.wasShare - r.restShare));
 export const isBetter = (r) => !!r && r.z >= (r.area ? SURE.area : SURE.z) && r.zCost >= SURE.cost && cheaper(r) && r.habit[1] <= most(r);

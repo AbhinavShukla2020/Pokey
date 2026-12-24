@@ -177,6 +177,7 @@ export const focusesOf = (p) => (Array.isArray(p?.focuses) ? p.focuses.filter((f
  * Weaknesses that were a focus and have clearly become rarer since: [{id, title, now: {n, o}, before: {n, o}, still, text}], best proven first.
  * The latest 60 chances to go wrong that way against those before it was a focus. Asked every day, so GAIN is high. With the re-test (retest.js), which
  * sees most of the gains, 3 of 400 fresh simulated players who changed nothing were told of one within six weeks with the spots practice deals from the start, and 3 of 300 with all spots.
+ * Of 150 who always fold too much on rivers it was 6.
  */
 const GAIN = 3.6;
 export function gains(plan, { sessions, analysis: a }) {

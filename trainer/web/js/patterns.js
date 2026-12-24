@@ -34,6 +34,13 @@ const CLEAR = { z: 4.2, passive: 3.8, pot: 3, several: 3.8, pair: 4.2, falls: 6,
 const clearZ = (x) => (x.id === "multi-pair" ? CLEAR.pair : x.id === "multi-bluff" || x.id === "area-multi" ? CLEAR.several : x.pot ? CLEAR.pot : !x.area && x.kinds.every((k) => k === "fold" || k === "check") ? CLEAR.passive : CLEAR.z);
 /** While there are fewer answers than this, how somebody usually plays is hardly known, so a clear pattern needs more: `more` at first, less with every answer. A sign is shown all the same. */
 const YOUNG = { of: 320, more: 1.2 };
+/**
+ * Somebody who never bluffs makes the same free choice again and again and meets few spots where only a bet is right. Free choices beyond what is
+ * expected (see traps) stand in for some of the falls: with them 16 of 20 fresh simulated players of that kind were told after 400 answers, without 11,
+ * and of 400 weak players without a habit 7 were told of one within four weeks. Set on others.
+ * At least half have to be falls, and both together this many times what falls alone have to be.
+ */
+const LEANS = 1.25;
 /** What used to be a pattern, for `fixed`, which no screen shows. */
 const WAS = 3.4;
 /** A pattern has to be this much above the usual rate to matter, however many answers there are. */
@@ -214,7 +221,7 @@ const LIST = [
  * is more there, but no more than half the usual rate: a mistake hardly anybody makes is no harder in one spot than in the next. Weak players were told of
  * habits before the flop that were only the harder spots. */
 const SPREAD = { post: 0.0006, pre: 0.003, half: 0.5 };
-/** Falls against what the usual rate would give: {n traps, o falls, e expected, z, more: how far above, per chance}. Free choices add to `z` and `more`. */
+/** Falls against what the usual rate would give: {n traps, o falls, e expected, over: free choices beyond what is expected, z, more: how far above, per chance}. Free choices add to `z` and `more`. */
 function against(list, rate) {
   let [e, v, o, n, over, free] = [0, 0, 0, 0, 0, 0];
   const by = new Map();
@@ -226,7 +233,7 @@ function against(list, rate) {
   }
   // What to expect is itself only an estimate, and a poor one where few other decisions had that price. The added parts allow for it.
   if (rate.met) for (const [c, k] of by) v += (k ** 2 * rate[c] * (1 - rate[c])) / rate.met[c];
-  return { n, o, e, z: (o - e + over - 0.5) / Math.sqrt(v + (list[0]?.h.s ? SPREAD.post * n ** 2 : Math.max(SPREAD.post * n ** 2, Math.min(SPREAD.pre * n ** 2, (SPREAD.half * e) ** 2))) + 0.001 * free ** 2 + 0.5), more: (o - e + over) / Math.max(1, list.length) };
+  return { n, o, e, over, z: (o - e + over - 0.5) / Math.sqrt(v + (list[0]?.h.s ? SPREAD.post * n ** 2 : Math.max(SPREAD.post * n ** 2, Math.min(SPREAD.pre * n ** 2, (SPREAD.half * e) ** 2))) + 0.001 * free ** 2 + 0.5), more: (o - e + over) / Math.max(1, list.length) };
 }
 /** The part of a list since the player got better at it, if they clearly did: then the older part no longer counts. */
 function since(l, rate) {
@@ -276,7 +283,9 @@ export function patterns(all, weights = new Map(), gone = new Map()) {
   };
   // Mistakes of every kind are the weaker explanation, and spots differ in more ways than the price: they need more proof.
   const strong = (t) => t.z * (t.x.area && t.x.pot !== "3bet" ? 0.9 : 1);
-  const early = (t) => strong(t) >= (isRare(t.x) ? EARLY.rare : EARLY.z) && t.o >= (t.x.id === RIVER ? EARLY.few : EARLY.falls);
+  // After the flop only: before it there are no values that tell which choices are free.
+  const enough = (t, falls) => t.o >= falls || (!t.x.area && t.x.place !== "pre" && t.o >= falls / 2 && t.o + t.over >= falls * LEANS);
+  const early = (t) => strong(t) >= (isRare(t.x) ? EARLY.rare : EARLY.z) && enough(t, t.x.id === RIVER ? EARLY.few : EARLY.falls);
   for (let round = 0; round < 5; round++) {
     const all = tally(left);
     const tests = LIST.map((x, i) => test(x, i, all)).filter(Boolean);
@@ -292,7 +301,7 @@ export function patterns(all, weights = new Map(), gone = new Map()) {
     const seen = spots && { of: spots.length, you: spots.filter((h) => t.x.kinds.includes(h.kind)).length, solver: sum(spots.map((h) => sum(h.x.map((a, i) => (t.x.kinds.includes(kindOf(a.t)) ? h.f[i] || 0 : 0))))) / 100 };
     const each = sum(falls.map(costOf)) / falls.length;
     found.push({
-      ...t.x, has: undefined, sure: strong(t) >= clearZ(t.x) + YOUNG.more * Math.max(0, 1 - recent.length / YOUNG.of) && t.o >= CLEAR.falls && t.l.length >= CLEAR.met ? "sure" : "early", n: t.n, o: t.o, e: t.e, z: t.z, falls, seen,
+      ...t.x, has: undefined, sure: strong(t) >= clearZ(t.x) + YOUNG.more * Math.max(0, 1 - recent.length / YOUNG.of) && enough(t, CLEAR.falls) && t.l.length >= CLEAR.met ? "sure" : "early", n: t.n, o: t.o, e: t.e, z: t.z, falls, seen,
       priced: falls.filter((h) => h.s && typeof h.l === "number").length, each,
       weight: (100 * more * sum(falls.map((h) => h.lost * share(h)))) / whole,
     });

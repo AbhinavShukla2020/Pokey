@@ -35,15 +35,26 @@ export function readPool(text) {
 
 /* ---------- how a player chooses ---------- */
 
+/**
+ * By how much too dear each kind of action looks in the app's solutions, as a share of the pot, for things that seem to give up less than 4.5%: the mean
+ * against far finer solves (370 questions on flops, 555 on turns; rivers showed none). `exact` players know better than the app and play by the finer values.
+ */
+const LEAN = { 1: { check: 0.0128, raise: 0.0052, call: 0.0073 }, 2: { check: 0.0017, raise: 0.0012, fold: 0.0031 } };
+/** What an action the app calls uncertain comes out behind, in bb, or null where it is in doubt for another reason: the grade keeps no loss then. */
+const nearOf = (a, i) => (a.s > 0 && typeof a.off === "number" && a.f[i] < 15 && Array.isArray(a.e) ? Math.max(...a.e) - a.e[i] : null);
 /** Chance of each kind of action, then of each size, for a player who errs more the closer the choices are. */
 function chances(p, who) {
   const pot = Math.max(1, p.a.pot || 1);
   const kinds = [...new Set(p.kinds)];
   const lapse = who.lapse ?? 0;
   const out = Array(p.x.length).fill(0);
-  if (p.G.every((g) => g[1] !== null)) {
+  // An answer the app calls uncertain has no loss there, but the player feels the same difference as before.
+  if (p.G.every((g, i) => g[1] !== null || nearOf(p.a, i) !== null)) {
     const t = who.blur ?? 0.03;
-    const cost = (i) => p.G[i][1] / pot;
+    const cost = (i) => {
+      const c = (p.G[i][1] ?? nearOf(p.a, i)) / pot;
+      return who.exact && c > 0 && c < 0.045 ? Math.max(0, c - (LEAN[p.a.s]?.[p.kinds[i]] || 0)) : c;
+    };
     const top = kinds.map((k) => Math.min(...p.kinds.map((q, i) => (q === k ? cost(i) : 9))));
     const w = top.map((c) => Math.exp(-c / t));
     const s = sum(w);
@@ -307,6 +318,8 @@ export const WHO = {
   "noise, strong": { blur: 0.012, slip: 0.1, lapse: 0.01 },
   "noise, middling": { ...plain },
   "noise, weak": { blur: 0.07, slip: 0.5, lapse: 0.06 },
+  "noise, weak, exact": { blur: 0.07, slip: 0.5, lapse: 0.06, exact: true },
+  "noise, middling, exact": { ...plain, exact: true },
   "noise, careless": { blur: 0.015, slip: 0.2, lapse: 0.15 },
   // They say how sure they are before each answer.
   "honest, strong": { blur: 0.012, slip: 0.1, lapse: 0.01, sure: honest },
