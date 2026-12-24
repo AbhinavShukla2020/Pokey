@@ -12,8 +12,10 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   const b = await chromium.launch();
   const errs = [];
   // The last number is the strip a phone keeps for its own gestures at the bottom.
-  for (const [w, h, strip] of [[360, 640, 0], [360, 740, 0], [390, 844, 0], [390, 844, 34], [430, 932, 34]]) {
+  // The last size is seen as it is until the font has come.
+  for (const [w, h, strip, plain] of [[360, 640, 0], [360, 740, 0], [390, 844, 0], [390, 844, 34], [430, 932, 34], [390, 844, 34, true]]) {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, reducedMotion: "reduce" });
+    if (plain) await ctx.route(/fonts\.(googleapis|gstatic)/, (r) => r.abort());
     const p = await ctx.newPage();
     p.on("pageerror", (e) => errs.push(e.stack));
     if (strip) await (await ctx.newCDPSession(p)).send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: strip } });
@@ -39,7 +41,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
           if (process.env.SHOTS) await p.locator(".felt").screenshot({ path: `${process.env.SHOTS}/${w}x${h}-${strip}-${money ? "usd" : "bb"}-${done ? "done" : "ask"}-${l[0].replace(/\W+/g, "_")}.png` });
           if (r.out.length || r.small < 13) bad.set(l[1], [...(bad.get(l[1]) || []), `${l[0]} (felt ${r.felt}): ${r.out.join("; ")}${r.small < 13 ? ` writing of ${r.small} px` : ""}`]);
         }
-        for (const n of [2, 6, 7, 8]) if (!only || n === only) ok(!bad.has(n), `${w}x${h}${strip ? " with a strip" : ""}, ${n} seats, ${money ? "dollars" : "big blinds"}, ${done ? "answered" : "asked"}${bad.has(n) ? "\n       " + bad.get(n).join("\n       ") : ""}`);
+        for (const n of [2, 6, 7, 8]) if (!only || n === only) ok(!bad.has(n), `${w}x${h}${strip ? " with a strip" : ""}${plain ? " without the font" : ""}, ${n} seats, ${money ? "dollars" : "big blinds"}, ${done ? "answered" : "asked"}${bad.has(n) ? "\n       " + bad.get(n).join("\n       ") : ""}`);
       }
     }
     await ctx.close();

@@ -65,7 +65,7 @@ async function main() {
 
   // The next hand is still being dealt when another key comes.
   await go("home");
-  await ready(".hm-hand .act");
+  await ready(".hm-hand button.act");
   const n = await p.evaluate(async () => {
     const key = (k) => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
     key("1");
