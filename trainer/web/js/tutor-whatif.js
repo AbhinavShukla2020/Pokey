@@ -7,7 +7,7 @@
 //     side: {name, cards, board, acts, freq, ev, pot, rows: [{id, label, x, text}], d}
 import { bb, pct } from "./util.js";
 import { COMBOS, combo, pretty, prettyAll, rank, read, suit } from "./cards.js";
-import { actLabel, isAggro, mainOf, price } from "./model.js";
+import { actLabel, doubtful, isAggro, mainOf, price } from "./model.js";
 import { because, meet } from "./because.js";
 import { Tree } from "./tree.js";
 import { KIND, byAction } from "./tutor-contrast.js";
@@ -24,7 +24,7 @@ const NAMES = { kicker: "Another kicker", suit: "Other suits", size: "Another be
 const placeOf = (d) => d.multi?.node || d.view;
 const mineOf = (d) => (d.multi ? d.multi.node.p : d.view.player);
 const apart = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].reduce((n, k) => n + Math.abs((a[k] || 0) - (b[k] || 0)), 0) / 2;
-const only = (d) => d?.street > 0 && d.hero?.cards?.length === 2 && d.freq?.length > 1 && !d.proxy && !d.rough && (d.multi || (isNode(d.view) && d.ev));
+const only = (d) => d?.street > 0 && d.hero?.cards?.length === 2 && d.freq?.length > 1 && !d.proxy && !d.rough && (d.multi || (isNode(d.view) && d.ev && !doubtful(d, mainOf(d))));
 
 /* ---------- which changes there are ---------- */
 
