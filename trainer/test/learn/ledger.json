@@ -991,7 +991,7 @@
   "In between stands second pair.": "data: late: second pair by size",
   "Against half the pot it calls more often than it folds.": "data: late: second pair by size",
   "Against one and a half times the pot it mostly folds.": "data: late: second pair by size",
-  "Against the full pot it is close: it folds more than half the time on about half of our spots.": "data: late: second pair is close at the pot",
+  "Against the full pot it is close: it folds more than half the time on about four in ten of our spots.": "data: late: second pair is close at the pot",
   "One turn, three sizes.": "show",
   "BB called the flop.": "show",
   "How often each hand folds:": "show",
