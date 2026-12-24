@@ -30,8 +30,8 @@ const EARLY = { z: 2.5, falls: 4, rare: 1.5, few: 3 };
 /** Chances that come up so seldom that a hint has to come soon (`rare`), or practice never deals enough of them to tell: 3-bet pots, and river bets where folding is wrong. The second is a clear mistake, so three falls (`few`) are enough. */
 const RIVER = "facing-fold-river";
 const isRare = (x) => x.pot === "3bet" || x.id === RIVER;
-const CLEAR = { z: 4.2, passive: 3.8, pot: 3, several: 3.8, falls: 6, met: 14 };
-const clearZ = (x) => (x.id === "multi-pair" || x.id === "multi-bluff" ? CLEAR.several : x.pot ? CLEAR.pot : !x.area && x.kinds.every((k) => k === "fold" || k === "check") ? CLEAR.passive : CLEAR.z);
+const CLEAR = { z: 4.2, passive: 3.8, pot: 3, several: 3.8, pair: 4.2, falls: 6, met: 14 };
+const clearZ = (x) => (x.id === "multi-pair" ? CLEAR.pair : x.id === "multi-bluff" || x.id === "area-multi" ? CLEAR.several : x.pot ? CLEAR.pot : !x.area && x.kinds.every((k) => k === "fold" || k === "check") ? CLEAR.passive : CLEAR.z);
 /** While there are fewer answers than this, how somebody usually plays is hardly known, so a clear pattern needs more: `more` at first, less with every answer. A sign is shown all the same. */
 const YOUNG = { of: 320, more: 1.2 };
 /** What used to be a pattern, for `fixed`, which no screen shows. */
