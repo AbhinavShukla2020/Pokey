@@ -198,7 +198,7 @@ async function deal(d, opt = {}) {
     right.forEach((k, i) => (of[k] = (of[k] || 0) + w[i]));
     // Not so when weak hands are asked for (`tuned` in drills.js): a place and a hand are drawn as ever and any other hand is put back, so each answer is right as often as the solver has it.
     const j = draw(w.map((x, i) => (opt.weak ? x : x / Math.sqrt(of[right[i]] || 1))));
-    if (opt.weak && read(COMBOS[from[j][0]], v.board).group > 1) continue;
+    if (opt.weak && go < 50 && read(COMBOS[from[j][0]], v.board).group > 1) continue;
     if (live && --live.left <= 0) fresh.splice(fresh.indexOf(live), 1);
     const got = decision(v, [...COMBOS[from[j][0]]].reverse(), { drill: d.id, hard: hard[j] });
     if (live) open.push({ d: got, pot, k: v.k });
