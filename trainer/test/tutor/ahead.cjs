@@ -66,7 +66,7 @@ const shots = process.argv[2];
       await p.locator(".act:not([disabled])").first().waitFor({ timeout: 60000 });
       await p.locator(".act").first().click();
       await p.locator(".co-lead").waitFor({ timeout: 20000 });
-      if (await p.locator(".co-plan:not([hidden]) .ta-short").waitFor({ timeout: 2500 }).then(() => true, () => false)) return;
+      if (await p.locator(".co-plan:not([hidden]) .ta-short").waitFor({ timeout: 2500 }).then(() => true, () => false) && (await p.locator(".pr-stage .board .card").count()) === 3) return; // a flop: a hand played on may be on its turn already
       await p.keyboard.press("Enter");
       await p.locator(".co-lead").waitFor({ state: "detached", timeout: 60000 });
     }
