@@ -5,7 +5,7 @@ import { COMBOS, GROUPS, deckWithout, name, parse, prettyAll, read } from "./car
 import { grade } from "./model.js";
 import { pct, sum } from "./util.js";
 import { Tree } from "./tree.js";
-import { CLEAR, KIND, askPost, clearHands } from "./lesson-spots.js";
+import { CLEAR, KIND, askPost, clearHands, hopeOf } from "./lesson-spots.js";
 
 let book;
 /** {made, preflop, spots: [{who, seats, line, flop, exploit, starts: [{id, board, pot, stacks, trail, reach}]}]} */
@@ -36,15 +36,19 @@ export function packed(start, v, more, every = false) {
   const top = Math.max(...all.map((h) => h.w));
   const tot = sum(all.map((h) => h.w));
   const groups = GROUPS.map(() => [0, ...v.acts.map(() => 0)]);
+  const hopes = {};
   for (const h of all) {
-    const g = groups[read(COMBOS[h.c], v.board).group];
-    g[0] += h.w;
-    h.freq.forEach((f, i) => (g[i + 1] += h.w * f));
+    const k = hopeOf(COMBOS[h.c], v.board);
+    for (const g of [groups[read(COMBOS[h.c], v.board).group], ...(k ? [(hopes[k] ??= [0, ...v.acts.map(() => 0)])] : [])]) {
+      g[0] += h.w;
+      h.freq.forEach((f, i) => (g[i + 1] += h.w * f));
+    }
   }
+  const shares = ([w, ...f]) => [w / tot, ...f.map((x) => (x / (w || 1)) * 100)];
   const hands = all.filter((h) => h.w > top * (every ? 0.02 : 0.25));
   return {
     p: v.player, who: spot.who[v.player], board: v.board, pot: v.pot, toCall: v.toCall, stacks: v.stacks, bets: v.bets, exploit: v.exploit, acts: v.acts, mix: v.mix,
-    groups: groups.map(([w, ...f]) => [w / tot, ...f.map((x) => (x / (w || 1)) * 100)]), hands,
+    groups: groups.map(shares), hopes: Object.fromEntries(Object.entries(hopes).map(([k, g]) => [k, shares(g)])), hands,
     trail: [...start.trail, name(v.board.at(-1)), ...more], id: `late|${spot.who[1]}|${names(v.board)}|${start.trail.join(" ")}|${more.join(" ")}`,
     spot: { who: spot.who, seats: spot.seats, pot: 5.5, stack: 100 },
   };
@@ -114,24 +118,33 @@ export function plain(q) {
   return q.acts.every((a, i) => KIND(a) === q.kind || grade(q.d, i).score < 100);
 }
 
-/** The decision a source asks about: the raiser after a check ("bet"), or the big blind against one of the bets ("face"). */
+/**
+ * The decision a source asks about: the raiser after a check ("bet"), the big blind against one of the bets then ("face"), the big
+ * blind who acts first ("first"), or the raiser against one of its bets ("probe").
+ */
 export async function decision({ from, at }, rnd) {
   const got = await street(from, rnd);
   if (at === "two") return raiserOn(got);
   const { start, tree } = got;
   const v = await tree.node([]);
+  /** Against one of the bets that are made often enough on `on`. */
+  const against = async (on, steps, more) => {
+    const sizes = on.acts.map((a, i) => i).filter((i) => on.acts[i].t === "b" && on.mix[i] >= RARE);
+    if (!sizes.length) return null;
+    const i = any(sizes, rnd);
+    const face = await tree.node([...steps, i]);
+    return { start, tree, v: face, steps: [...steps, i], n: packed(start, face, [...more, said(on.acts[i])]) };
+  };
+  if (at === "first") return { start, tree, v, steps: [], n: packed(start, v, []) };
+  if (at === "probe") return against(v, [], []);
   const x = v.acts.findIndex((a) => a.t === "x");
   if (v.mix[x] < RARE) return null;
   const bet = await tree.node([x]);
-  if (at !== "face") return { start, tree, v: bet, steps: [x], n: packed(start, bet, ["x"]) };
-  const sizes = bet.acts.map((a, i) => i).filter((i) => bet.acts[i].t === "b" && bet.mix[i] >= RARE);
-  if (!sizes.length) return null;
-  const i = any(sizes, rnd);
-  const face = await tree.node([x, i]);
-  return { start, tree, v: face, steps: [x, i], n: packed(start, face, ["x", said(bet.acts[i])]) };
+  if (at === "face") return against(bet, [x], ["x"]);
+  return { start, tree, v: bet, steps: [x], n: packed(start, bet, ["x"]) };
 }
 
-/** A question about one hand on a fresh turn or river: src {from, at: "bet" | "face", hands: a name in HANDS}, or about two bluffs with at: "two". */
+/** A question about one hand on a fresh turn or river: src {from, at: "bet" | "face" | "first" | "probe", hands: a name in HANDS}, or about two bluffs with at: "two". */
 export async function askLate(src, { used, rnd, want }) {
   const got = await decision(src, rnd);
   if (!got) return null;

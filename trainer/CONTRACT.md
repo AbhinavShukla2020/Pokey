@@ -109,7 +109,7 @@ chart is out of order by more than `ROUGH` (`disorder` in `tutor-facts.js`) is n
   could tell right from wrong in it. `crowd(all)` (as `analyse().crowd`) has the scores by players and street, each street against the same decisions heads-up, and the weaknesses that
   come with the crowd; those also stand in `leaks` and `signs` with the topic `multiway`. After a change run `crowd-players.mjs` in `test/progress` next to `run.mjs`.
 * `js/lesson-checks.js`: when a proven lesson is asked again (three weeks, then 7 and 16 more; a week after a miss), one a day at the most. `next.checkToday()`, `go("learn", {lesson, check: true})`.
-* `js/late.js`: turns and rivers solved when asked for, from stored pots (`data/late-spots.json`). A lesson's `prove: [{late: {from, at, hands}}]` deals from it: `from` "bet", "quiet", "bet bet", "bet quiet"; `at` "bet", "face", "two" (which of two hands is the better bluff). Only one solve runs at a time, the next is worked out ahead.
+* `js/late.js`: turns and rivers solved when asked for, from stored pots (`data/late-spots.json`). A lesson's `prove: [{late: {from, at, hands}}]` deals from it: `from` "bet", "quiet", "bet bet", "bet quiet"; `at` "bet" (the raiser after a check), "face" (the big blind against that bet), "first" (the big blind to act first), "probe" (the raiser against its bet), "two" (which of two hands is the better bluff). Only one solve runs at a time, the next is worked out ahead.
 * `js/late-live.js`: the pictures `measured`, `holds`, `airs` for a lesson's `live` step.
 * Shares of new spots: `needs()`/`owed()` in `drills.js` say what is set aside after the flop (what a finding or an early sign points to 30 and 15%, 3-bet pots 15% when a sign there is third or later, rivers 20%, three or more players 20%);
   `dealer()` in `mix.js` uses them for Endless and `daily.js` has the same floors for today's session.
@@ -274,7 +274,7 @@ without Claude), `lines(chat)` (memory for the first message), `after(chat)`, `c
 `js/tutor-front.js` gives `front({off})`, the sections on the Tutor screen.
 
 * `js/tutor-topics.js`: ideas with their words, lesson and drills. `topicOf(text)`, `topicOfDrill(id)`, `topicOfSpot(attempt | decision)`.
-  A new drill or lesson should be added here, otherwise plan and quiz do not know it.
+  A new drill or lesson should be added here, otherwise plan and quiz do not know it. A lesson that goes on with an idea stands in its `then`; `lessonsOf(topic)` lists them all and a plan gives the first one not read.
 * `js/tutor-quiz.js`: `[[quiz topic="turn-barrel"]]`. Questions come from `drills.js`, `grade()` decides, answers go into
   `sessions/<uid>` with `mode: "quiz"` and `topic`; misses go into `cards`. Claude reacts only as `settings().coach` allows.
 * `js/tutor-spotcard.js`: a decision as a card drawn from a stored record alone (`pack`, `unpack`, `spotCard`, `spotSay`).

@@ -67,6 +67,8 @@ more("Ah7h2c", [...late("9s", "turn-nine"), ...rivers("9s", ["3h", "Kd"])]);
 const face = (id, path, ...sizes) => sizes.map((x) => [`${id}-${x}`, `${path} b${x}`]);
 JOBS.push({ id: "late", line: SRP, board: "Qh8h3c", nodes: [["high", "x b33 c Kd x"], ["low", "x b33 c 5s x"], ["pair", "x b33 c 8c x"]] },
   { id: "late", line: SRP, board: "Ks7s4d", nodes: [...face("second", "x b33 c 2c x", 50, 100, 150), ...face("easy", "x b33 c 2c x x 9d x", 33, 75, 130)] },
+  // In clubs, since a square of the chart is stored as its first suit: so the flush draws are among the hands.
+  { id: "late", line: SRP, board: "KcJc5d", nodes: [["quiet-first", "x x 8d"], ["quiet-late", "x x 8d x"]] },
   { id: "late", line: SRP, board: "9c4c2d", nodes: [["two", "x b75 c As x b150 c 7h x"], ["one", "x b75 c As x x 7h x"]] });
 
 async function lineOf(pattern, opt) {

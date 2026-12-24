@@ -1,4 +1,4 @@
-// The five lessons on the turn and the river in a real browser: every step draws, the checks can be passed, and questions are dealt.
+// The six lessons on the turn and the river in a real browser: every step draws, the checks can be passed, and questions are dealt.
 //   node trainer/dev.mjs 8123 &   then
 //   NODE_PATH=<folder with playwright>/node_modules APP=http://localhost:8123/ node trainer/test/learn/late.test.cjs [folder for screenshots]
 // ONLY=id for one lesson.
@@ -6,7 +6,7 @@ const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const APP = process.env.APP || "http://localhost:8123/";
 const shots = process.argv[2];
-const IDS = ["turncard", "secondbet", "thinriver", "betterbluff", "rivercall"].filter((x) => !process.env.ONLY || process.env.ONLY === x);
+const IDS = ["turncard", "secondbet", "checkedflop", "thinriver", "betterbluff", "rivercall"].filter((x) => !process.env.ONLY || process.env.ONLY === x);
 const LOOKS = [[390, 844, false], [390, 844, true], [1280, 800, false], [1280, 800, true]];
 
 (async () => {

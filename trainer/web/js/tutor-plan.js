@@ -8,7 +8,7 @@ import { flatten } from "./leaks.js";
 import { compareSets, gainOf } from "./patterns.js";
 import { dueFor, overcome, resultsOf } from "./retest.js";
 import { LESSONS, lesson } from "./lessons.js";
-import { topic, topicOfDrill, topicOfSpot } from "./tutor-topics.js";
+import { lessonsOf, topic, topicOfDrill, topicOfSpot } from "./tutor-topics.js";
 import { combo, classOf, className, prettyAll } from "./cards.js";
 import { STREETS, readPreKey } from "./model.js";
 
@@ -81,7 +81,7 @@ export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due 
   const lead = wished ? same : pick;
   const drill = lead && t.drills.includes(lead.l.drill) && can(lead.l.drill) ? lead.l.drill : t.drills.find(can) || (wished ? t.drills.find(open) : undefined);
   const steps = [];
-  const le = lesson(lead?.l.lesson) || lesson(t.lesson); // a mistake with three or more players in has a lesson of its own
+  const le = lesson(lead?.l.lesson) || lesson(lessonsOf(t).find((id) => !lessons[id]) || t.lesson); // a mistake with three or more players in has a lesson of its own
   if (le && (!lessons[le.id] || !pick)) {
     const x = lessons[le.id] ? LESSONS.find((l) => !lessons[l.id]) : le;
     if (x) steps.push({ id: "lesson", kind: "lesson", lesson: x.id, text: `Read the lesson "${x.name}"`, sub: x.sum, goal: 1, go: ["learn", { lesson: x.id }] });
@@ -108,7 +108,7 @@ export function makePlan({ analysis: a, sessions, lessons = {}, flops = [], due 
 }
 const boardWords = (b) => String(b).match(/../g).map((c) => (c[0] === "T" ? "10" : c[0]) + { c: "\u2663", d: "\u2666", h: "\u2665", s: "\u2660" }[c[1]]).join(" ");
 function topicOfLesson(l, can) {
-  return ["opening", "ranges", "odds", "equity", "threebet", "bb-defence", "advantage", "cbet", "sizing", "facing-cbet", "checkraise", "turn-barrel", "river-call", "threebet-pots", "limpers", "multiway"].map(topic).find((t) => t.lesson === l.id && t.drills.some(can));
+  return ["opening", "ranges", "odds", "equity", "threebet", "bb-defence", "advantage", "cbet", "sizing", "facing-cbet", "checkraise", "turn-barrel", "turn-defence", "turn-probe", "river-bet", "river-call", "threebet-pots", "limpers", "multiway"].map(topic).find((t) => lessonsOf(t).includes(l.id) && t.drills.some(can));
 }
 
 const hands = (sessions, since, ok) => (sessions || []).reduce((n, s) => n + (s.hands || []).filter((a) => (a.t || s.start || 0) > since && ok(a, s)).length, 0);

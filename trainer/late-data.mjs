@@ -13,7 +13,7 @@ install();
 nested.cores = +(process.env.THREADS || 3);
 if (nested.cores < 2) nested.helpers = false;
 const { preflop } = await import("./web/js/engine.js");
-const { Tree } = await import("./web/js/tree.js");
+const { LATE, TURN, Tree } = await import("./web/js/tree.js");
 const { spread } = await import("./web/js/hhparse.js");
 const { COMBOS, names, parse } = await import("./web/js/cards.js");
 const { SEATS } = await import("./web/js/model.js");
@@ -90,8 +90,11 @@ async function run([who, flop, ...turns]) {
   return spot;
 }
 
-const dir = process.argv[2];
-if (!dir) throw new Error("say where to keep the parts");
+if (!process.argv[2]) throw new Error("say where to keep the parts");
+const sha = (f) => createHash("sha256").update(fs.readFileSync(new URL(f, import.meta.url))).digest("hex").slice(0, 12);
+const from = { preflop: sha("./web/data/preflop.bin"), engine: sha("./web/data/engine.wasm") };
+// Flops solved with other charts, another engine or other bets lie in a folder of their own and are not mixed in.
+const dir = path.join(process.argv[2], createHash("sha256").update(JSON.stringify([from, TURN, LATE])).digest("hex").slice(0, 12));
 fs.mkdirSync(dir, { recursive: true });
 const file = (j) => path.join(dir, `${j[0]}-${j[1]}.json`);
 const write = (to, text) => (fs.writeFileSync(`${to}.${process.pid}`, text), fs.renameSync(`${to}.${process.pid}`, to));
@@ -105,8 +108,7 @@ for (const j of JOBS) {
 }
 await stopWorkers();
 const done = JOBS.filter((j) => fs.existsSync(file(j)));
-const hash = createHash("sha256").update(fs.readFileSync(new URL("./web/data/preflop.bin", import.meta.url))).digest("hex").slice(0, 12);
 if (done.length === JOBS.length) {
-  write(new URL("./web/data/late-spots.json", import.meta.url).pathname, JSON.stringify({ made: new Date().toISOString().slice(0, 10), preflop: hash, spots: done.map((j) => JSON.parse(fs.readFileSync(file(j)))) }));
+  write(new URL("./web/data/late-spots.json", import.meta.url).pathname, JSON.stringify({ made: new Date().toLocaleDateString("sv"), ...from, spots: done.map((j) => JSON.parse(fs.readFileSync(file(j)))) }));
   console.log(`wrote ${done.length} flops`);
 } else console.log(`${done.length} of ${JOBS.length} flops are solved`);

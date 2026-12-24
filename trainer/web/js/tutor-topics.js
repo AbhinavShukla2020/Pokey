@@ -3,7 +3,10 @@
 
 import { isCrowd } from "./crowd.js";
 
-/** Most specific first: the first one whose words fit wins. `drills` are ids from drills.js, the best one first. */
+/**
+ * Most specific first: the first one whose words fit wins. `drills` are ids from drills.js, the best one first. `then`: lessons that
+ * go on with the same idea, in order; a plan gives the first one not read yet (lessonsOf).
+ */
 export const TOPICS = [
   { id: "four-bet", name: "4-bet pots", lesson: "threebetpots", drills: ["vs-4bet", "4bet-pots"], words: /\b4-?\s?bet/ },
   { id: "facing-threebet", name: "facing a 3-bet", lesson: "threebetpots", drills: ["vs-3bet"], words: /\b(facing|against|vs\.?|defend\w*|calling|versus)\s+(a |an |the )?(3-?\s?bets?|reraises?)(?!\s*pots?)|got (3-?\s?bet|reraised)/ },
@@ -14,11 +17,16 @@ export const TOPICS = [
   { id: "blind-battle", name: "blind against blind", lesson: "blinds", drills: ["blinds"], words: /blind (vs\.?|against|versus|on) blind|\b(sb|bb) (vs\.?|against|versus) (sb|bb)\b|\bbvb\b/ },
   { id: "bb-defence", name: "big blind defence", lesson: "blinds", drills: ["bb-defend"], words: /big blind|\bbb\b|defend\w* (the |my )?blinds?/ },
   { id: "checkraise", name: "check-raises", lesson: "checkraise", drills: ["vs-raise"], words: /check-?\s?rais/ },
-  { id: "turn-probe", name: "the turn after a checked flop", lesson: "quiet", drills: ["turn-probe"], words: /\bprob(e|es|ing)\b|delayed|checked flop|flop (goes|went|was|is) check|checks? through/ },
-  { id: "turn-defence", name: "facing a turn bet", lesson: "turndefence", drills: ["turn-defence"], words: /\b(facing|against|vs\.?|call\w*|fold\w* to|defend\w*)\b.{0,16}\b(turn|barrels?|second bet)/ },
-  { id: "turn-barrel", name: "turn barrels", lesson: "turn", drills: ["turn-barrel"], words: /barrel|second bet|\bturns?\b(?! out)/ },
-  { id: "river-call", name: "river bluff-catching", lesson: "river", drills: ["river-call"], words: /bluff-?\s?catch|hero call|blockers?\b|\b(facing|call\w*|fold\w*|defend\w*)\b.{0,16}\briver/ },
-  { id: "river-bet", name: "river value and bluffs", lesson: "bluffs", drills: ["river-bet"], words: /\brivers?\b|thin value|value bet/ },
+  { id: "turn-cards", name: "which turn cards to bet again", lesson: "turncard", drills: ["turn-barrel"], words: /\b(which|what|good|bad|high|low|scare)\b.{0,12}\b(turn cards?|turns?\b.{0,12}\bbarrel)|\bscare cards?\b|\bgive up\b.{0,16}\bturn/ },
+  { id: "second-bet", name: "which hands call a second bet", lesson: "secondbet", drills: ["turn-defence"], words: /\bcall\w*\b.{0,16}\b(second bet|second barrel)|\b(second|top|low|bottom|middle) pair\b.{0,24}\bturn/ },
+  { id: "thin-river", name: "thin bets on the river", lesson: "thinriver", drills: ["river-bet"], words: /\bthin(ly)?\b/ },
+  { id: "river-bluffs", name: "choosing river bluffs", lesson: "betterbluff", drills: ["river-bet"], words: /\bbluff(s|ing)?\b(?!-?\s?catch).{0,24}\briver|\briver\b.{0,8}\bbluff(s|ing)?\b(?!-?\s?catch)|\bmissed (flush |straight )?draws?/ },
+  { id: "river-price", name: "calling the river by the price", lesson: "rivercall", drills: ["river-call"], words: /\briver\b.{0,24}\b(price|size)|\b(price|size)\b.{0,24}\briver (call|bet)/ },
+  { id: "turn-probe", name: "the turn after a checked flop", lesson: "quiet", then: ["checkedflop"], drills: ["turn-probe"], words: /\bprob(e|es|ing)\b|delayed|checked flop|flop (goes|went|was|is) check|checks? through/ },
+  { id: "turn-defence", name: "facing a turn bet", lesson: "turndefence", then: ["secondbet"], drills: ["turn-defence"], words: /\b(facing|against|vs\.?|call\w*|fold\w* to|defend\w*)\b.{0,16}\b(turn|barrels?|second bet)/ },
+  { id: "turn-barrel", name: "turn barrels", lesson: "turn", then: ["turncard"], drills: ["turn-barrel"], words: /barrel|second bet|\bturns?\b(?! out)/ },
+  { id: "river-call", name: "river bluff-catching", lesson: "river", then: ["rivercall"], drills: ["river-call"], words: /bluff-?\s?catch|hero call|blockers?\b|\b(facing|call\w*|fold\w*|defend\w*)\b.{0,16}\briver/ },
+  { id: "river-bet", name: "river value and bluffs", lesson: "bluffs", then: ["betterbluff", "thinvalue", "thinriver"], drills: ["river-bet"], words: /\brivers?\b|thin value|value bet/ },
   { id: "sizing", name: "bet sizes", lesson: "sizing", drills: ["cbet-ip", "river-bet"], words: /\bsiz(e|es|ing)\b|how (big|much) (to|should i) bet/ },
   { id: "facing-cbet", name: "facing a c-bet", lesson: "facing", drills: ["vs-cbet"], words: /\b(facing|against|vs\.?|call\w*|fold\w* to|defend\w*)\b.{0,16}\b(c-?\s?bets?|flop|continuation)/ },
   { id: "cbet", name: "c-betting", lesson: "cbet", drills: ["cbet-ip", "cbet-oop"], words: /\bc-?\s?bet|continuation bet|\bflops?\b/ },
@@ -38,7 +46,9 @@ export const topicOf = (text) => {
     .replace(/(\bsb |blind )?\b(vs\.?|against|versus) (the )?(bb|big blind)\b/g, (m, own) => (own ? m : " ")); // the opponent, not the player
   return TOPICS.find((x) => x.words.test(t)) || null;
 };
-const HOME = { "mw-limp": "multiway", "vs-open": "threebet", squeeze: "threebet", "river-bet": "river-bet", "cbet-ip": "cbet", "cbet-oop": "cbet", "vs-cbet": "facing-cbet", "river-call": "river-call", open: "opening", "bb-defend": "bb-defence" };
+/** The lessons on an idea, the first one first. */
+export const lessonsOf = (t) => [t?.lesson, ...(t?.then || [])].filter(Boolean);
+const HOME = { "turn-barrel": "turn-barrel", "turn-defence": "turn-defence", "mw-limp": "multiway", "vs-open": "threebet", squeeze: "threebet", "river-bet": "river-bet", "cbet-ip": "cbet", "cbet-oop": "cbet", "vs-cbet": "facing-cbet", "river-call": "river-call", open: "opening", "bb-defend": "bb-defence" };
 export const topicOfDrill = (id) => topic(HOME[id]) || TOPICS.find((t) => t.drills[0] === id) || TOPICS.find((t) => t.drills.includes(id)) || null;
 
 /** The idea behind a situation of the map in Progress (skills.js), for a goal chosen there. */

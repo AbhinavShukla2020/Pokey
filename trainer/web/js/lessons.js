@@ -650,7 +650,7 @@ export const lesson = (id) => LESSONS.find((l) => l.id === id);
 export const PARTS = [
   { name: "First principles", ids: ["position", "ranges", "equity", "odds"] },
   { name: "The flop", ids: ["advantage", "cbet", "sizing", "facing", "checkraise", "draws", "oop"] },
-  { name: "Turn and river", ids: ["turn", "turncard", "turndefence", "secondbet", "quiet", "thinvalue", "thinriver", "bluffs", "betterbluff", "river", "rivercall"] },
+  { name: "Turn and river", ids: ["turn", "turncard", "turndefence", "secondbet", "quiet", "checkedflop", "thinvalue", "thinriver", "bluffs", "betterbluff", "river", "rivercall"] },
   { name: "Before the flop", ids: ["blinds", "threebet"] },
   { name: "Bigger pots, other stacks", ids: ["liveopens", "stacks", "threebetpots"] },
   { name: "More players in the pot", ids: ["limped", ...MULTI_LESSONS.map((l) => l.id)] },

@@ -21,16 +21,15 @@ const { cardsFor, goesOn, lateBook, streetOf } = await import("./web/js/late.js"
 
 const pickSome = (l, n, r) => { const d = [...l]; return Array.from({ length: Math.min(n, d.length) }, () => d.splice(r.int(d.length), 1)[0]); };
 const seed = (t) => [...t].reduce((a, c) => (Math.imul(a, 31) + c.charCodeAt(0)) | 0, 7);
-/** The same cards every time: three turns at random after each flop, up to two more that are higher than it and up to two that pair it or bring a third card of a suit, three rivers after each turn, the same after a bet and a check there. */
+/** The same cards every time: three turns at random after each flop, bet or checked, up to two more that are higher than it and up to two that pair it or bring a third card of a suit, three rivers after each turn, the same after a bet and a check there. */
 export async function plan() {
   const out = [];
   for (const spot of (await lateBook()).spots) for (const s of spot.starts) {
-    if (s.id === "quiet") continue;
     const deck = cardsFor(s);
     const r = rng(seed(s.board + spot.who[1]));
     const cards = pickSome(deck, 3, r);
     const top = Math.max(...parse(s.board).map(rank));
-    if (s.id === "bet") for (const is of [(c) => rank(c) > top, (c) => cardKind([...parse(s.board), c]) === "pair or suit"]) cards.push(...pickSome(deck.filter((c) => is(c) && !cards.includes(c)), 2, r));
+    if (s.id === "bet" || s.id === "quiet") for (const is of [(c) => rank(c) > top, (c) => cardKind([...parse(s.board), c]) === "pair or suit"]) cards.push(...pickSome(deck.filter((c) => is(c) && !cards.includes(c)), 2, r));
     cards.forEach((card, i) => out.push({ start: { ...s, spot }, card, extra: i > 2, key: `${spot.who[1]} ${s.board}${name(card)} ${s.id}` }));
   }
   return out;
@@ -92,11 +91,38 @@ export function cardKind(board) {
   return rank(c) > Math.max(...f.map(rank)) ? "higher" : "other";
 }
 
+const betting = (v) => (h) => v.acts.reduce((a, b, i) => a + (up(b) ? h.x.freq[i] : 0), 0);
+const sizing = (v) => (h) => v.acts.reduce((a, b, i) => a + (up(b) ? h.x.freq[i] * (b.to / v.pot) : 0), 0);
+/** What the player to act does here, and what the other one folds against each size: {all, size, kinds, sizes, face} */
+async function acting(tree, v, steps) {
+  const l = held(v);
+  const [b, z] = [betting(v), sizing(v)];
+  const by = (is) => { const y = l.filter((h) => is(h.r)); return total(y) > 0.01 * total(l) && share(y, b) > 0.1 ? r3(share(y, z) / share(y, b)) : undefined; };
+  const out = { all: r3(share(l, b)), kinds: byKind(l, b), sizes: Object.fromEntries(Object.entries(KINDS).map(([k, is]) => [k, by(is)]).filter(([, x]) => x)), face: [] };
+  for (const [i, a] of v.acts.entries()) {
+    if (a.t !== "b" || v.mix[i] < 0.03 || a.allin) continue;
+    const y = await tree.node([...steps, i]);
+    const f = y.acts.findIndex((c) => c.t === "f");
+    const m = held(y);
+    out.face.push({ size: r3(a.to / v.pot), fold: r3(share(m, (h) => h.x.freq[f])), kinds: byKind(m, (h) => h.x.freq[f]) });
+  }
+  return out;
+}
+/** A turn after a flop that both checked: the big blind first (`probe`), then the raiser when the big blind checks again (`late`). */
+async function quietTurn(tree, root, out) {
+  out.quiet = cardKind(root.board);
+  out.probe = await acting(tree, root, []);
+  const x = root.acts.findIndex((a) => a.t === "x");
+  if (root.mix[x] > 0.05) out.late = await acting(tree, await tree.node([x]), [x]);
+  return out;
+}
+
 export async function measure({ start, card }) {
   const tree = streetOf(start, card);
   const root = await tree.node([]);
   const x = root.acts.findIndex((a) => a.t === "x");
   const out = { exploit: r3(root.exploit) };
+  if (start.id === "quiet") return quietTurn(tree, root, out);
   if (root.mix[x] < 0.05) return out;
   const v = await tree.node([x]);
   const l = held(v);
@@ -218,6 +244,36 @@ export function rules(spots) {
         "dropped: a missed straight draw bluffs more": held(bl, (s) => s.bluffs.straight && s.bluffs.straight[0] > s.bluffs.straight[1]),
       },
     },
+    checkedflop: (() => {
+      const q = l.filter((s) => s.quiet);
+      const [first, late] = [q.map((s) => s.probe), q.map((s) => s.late).filter(Boolean)];
+      const does = (list, k, t) => held(list, (s) => (s.kinds[k] === undefined ? null : t(s.kinds[k])));
+      const folds = (list, z, k, t) => does(facing(list, z), k, t);
+      const [much, few] = [(x) => x >= 0.5, (x) => x < 0.5];
+      const best = "Two pair or better";
+      return {
+        ...table([["Big blind first", first], ["Raiser, after a check", late]], [best, strong, "Weaker top pair", "Second pair", "Low pair", "Flush draw", "Gutshot", none], true),
+        facing: table([["Half the pot", 0.5], ["The pot", 1], ["1.5 times the pot", 1.5]].map(([n, z]) => [n, facing(first, z)]), [strong, "Weaker top pair", "Second pair", "Low pair", "Flush draw", "Gutshot", none], true),
+        held: {
+          "big blind first: flush draws bet at least half": does(first, "Flush draw", much),
+          "big blind first: second pair checks more than half": does(first, "Second pair", few),
+          "big blind first: weaker top pair checks more than half": does(first, "Weaker top pair", few),
+          "big blind first: nothing checks more than half": does(first, none, few),
+          "raiser: two pair or better bets at least half": does(late, best, much),
+          "raiser: strong top pair bets at least half": does(late, strong, much),
+          "raiser: flush draws bet at least half": does(late, "Flush draw", much),
+          "raiser: second pair checks more than half": does(late, "Second pair", few),
+          "raiser: weaker top pair checks more than half": does(late, "Weaker top pair", few),
+          "with nothing the raiser bets more than the big blind did": held(q.filter((s) => s.late), (s) => (s.probe.kinds[none] === undefined || s.late.kinds[none] === undefined ? null : s.late.kinds[none] > s.probe.kinds[none])),
+          "against the raiser's bet nothing folds more than half": held(late.flatMap((s) => s.face), (f) => (f.kinds[none] === undefined ? null : f.kinds[none] > 0.5)),
+          "against the raiser's bet strong top pair goes on more than half": held(late.flatMap((s) => s.face), (f) => (f.kinds[strong] === undefined ? null : f.kinds[strong] < 0.5)),
+          "second pair goes on more than half against half the pot": folds(first, 0.5, "Second pair", few),
+          "nothing folds more than half against half the pot": folds(first, 0.5, none, (x) => x > 0.5),
+          "second pair folds more than half against 1.5 pots": folds(first, 1.5, "Second pair", (x) => x > 0.5),
+          "low pairs fold more than half against the pot or more": held([...facing(first, 1), ...facing(first, 1.5)], (f) => (f.kinds["Low pair"] === undefined ? null : f.kinds["Low pair"] > 0.5)),
+        },
+      };
+    })(),
     rivercall: {
       ...table([["A third", 0.33], ["Three quarters", 0.75], ["1.3 times", 1.3]].map(([n, z]) => [n, facing(all, z)]), CALLS, true),
       lines: table([["After a checked turn", facing(rivers.one, 0.75)], ["After two bets", facing(rivers.two, 0.75)]], CALLS, true),
@@ -231,13 +287,15 @@ export function rules(spots) {
 }
 
 const sha = (f) => createHash("sha256").update(fs.readFileSync(new URL(f, import.meta.url))).digest("hex").slice(0, 12);
-export const madeFrom = () => ({ preflop: sha("./web/data/preflop.bin"), pots: sha("./web/data/late-spots.json") });
+const { LATE, TURN } = await import("./web/js/tree.js");
+/** The charts, the engine, the bets a turn may have and the pots. A measurement made from others says nothing about the app as it is. */
+export const madeFrom = () => ({ preflop: sha("./web/data/preflop.bin"), engine: sha("./web/data/engine.wasm"), bets: JSON.stringify([TURN, LATE]), pots: sha("./web/data/late-spots.json") });
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dir = process.argv[2];
   if (!dir) throw new Error("say where to keep the parts");
   const from = madeFrom();
-  const file = path.join(dir, `measured-${from.pots}.jsonl`);
+  const file = path.join(dir, `measured-${createHash("sha256").update(JSON.stringify(from)).digest("hex").slice(0, 12)}.jsonl`);
   fs.mkdirSync(dir, { recursive: true });
   const spots = Object.fromEntries(fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n").filter(Boolean).map((t) => JSON.parse(t)) : []);
   for (const s of await plan()) if (!spots[s.key]) {
@@ -247,6 +305,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   await stopWorkers();
   const out = rules(spots);
   fs.writeFileSync(new URL("./test/learn/late-spots-measured.json", import.meta.url), JSON.stringify({ ...from, spots }).replace(/("[A-Z]+ \w+ [a-z ]+":)/g, "\n$1") + "\n");
-  fs.writeFileSync(new URL("./web/data/late-rules.json", import.meta.url), JSON.stringify({ made: new Date().toISOString().slice(0, 10), ...from, rules: out }, null, 1) + "\n");
+  fs.writeFileSync(new URL("./web/data/late-rules.json", import.meta.url), JSON.stringify({ made: new Date().toLocaleDateString("sv"), ...from, rules: out }, null, 1) + "\n");
   console.log(JSON.stringify(out, null, 1));
 }

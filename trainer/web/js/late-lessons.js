@@ -1,6 +1,7 @@
-// Five short lessons on the turn and the river, in the form of lessons.js, which adds them to the course. Each has one rule that was
+// Six short lessons on the turn and the river, in the form of lessons.js, which adds them to the course. Each has one rule that was
 // measured first on at least thirty solved turns or rivers (trainer/late-measure.mjs, data/late-rules.json), and its questions come
 // from pots that are solved when they are asked (late.js), so that they do not run out.
+const QUIET = "The measured spots and the questions are raised pots at 100 bb: BTN, CO, HJ or UTG opened and BB called. Both checked the flop.";
 const POTS = "The measured spots and the questions are raised pots at 100 bb: BTN, CO, HJ or UTG opened and BB called. The flop was bet and called.";
 
 export const LATE_LESSONS = [
@@ -47,6 +48,31 @@ export const LATE_LESSONS = [
       { q: "They bet 6 into 12 on the turn. How much equity does a call need?", a: ["25%", "33%", "50%"], ok: 0, why: "6 / (12 + 6 + 6) = 25%." },
     ],
     facts: ["The rule of this lesson: against a second bet low pairs mostly fold at any size, a strong top pair mostly goes on at any size, and second pair mostly calls half the pot, is close against the pot, and mostly folds to one and a half times the pot.", POTS],
+  },
+  {
+    id: "checkedflop", name: "Who bets after a checked flop", sum: "Draws bet, middling pairs wait",
+    can: "Pick your bets on the turn when nobody bet the flop",
+    prove: [{ late: { from: "quiet", at: "first" } }, { late: { from: "quiet", at: "bet" } }, { late: { from: "quiet", at: "probe", hands: "middling" } }],
+    drills: ["turn-probe"], game: "outs",
+    body: [
+      "Both checked the flop, and the turn comes. The big blind acts first. Flush draws mostly bet now. Second pair and a top pair with a weaker kicker mostly check. The strong hands do some of each.",
+      { live: "measured", rule: "checkedflop", short: ["Big blind first", "Raiser after a check"], intro: "Nobody bet the flop. Who bets the turn:", held: [["Big blind: flush draws bet at least half the time", "big blind first: flush draws bet at least half"], ["Big blind: second pair checks more than half the time", "big blind first: second pair checks more than half"], ["Raiser: second pair checks more than half the time", "raiser: second pair checks more than half"]] },
+      { h: "When the big blind checks again" },
+      "Now the raiser bets two pair or better on nearly every turn, and mostly a strong top pair and a flush draw as well. With nothing the raiser bluffs more often than the big blind did. Second pair still mostly checks.",
+      { live: "sort", spot: "late", board: "KcJc5d", node: "quiet-late", intro: "You opened the button. Both checked the flop, and BB checks the turn as well:" },
+      { h: "Why the middle waits" },
+      "When the raiser bets, hands with nothing mostly fold and strong top pairs mostly stay. So a middling pair that bets drives out much of what it beats. A check often gets it to a cheap showdown. A flush draw is different: it can win at once, or come in later.",
+      { live: "sort", spot: "late", board: "KcJc5d", node: "quiet-first", intro: "You called from BB, and both checked the flop. You act first:" },
+      { h: "Waiting is not folding" },
+      "Say the big blind bets and you hold second pair. Against half the pot it mostly calls. That is more often than against a second bet, because here nobody has bet before. Against one and a half times the pot it folds more often than it calls. Hands with nothing mostly fold to half the pot already.",
+      { live: "measured", rule: "checkedflop", part: "facing", does: "folds", short: ["Half the pot", "The pot", "1.5 pots"], intro: "The raiser checked the flop, and BB bets the turn. Who folds:", held: [["Second pair goes on more than half the time against half the pot", "second pair goes on more than half against half the pot"], ["Second pair folds more than half the time to 1.5 pots", "second pair folds more than half against 1.5 pots"]] },
+    ],
+    checks: [
+      { q: "You called from the big blind and both checked the flop. The turn gives you second pair and no draw. What is mostly right?", a: ["Bet", "Check"], ok: 1, why: "Second pair mostly checks. It can still call a bet of half the pot." },
+      { q: "The same turn, but you hold a flush draw without a pair. What is mostly right?", a: ["Bet", "Check"], ok: 0, why: "Flush draws mostly bet here. They win at once when everybody folds, and they can still come in." },
+      { q: "You checked the flop with second pair, and the big blind bets 5 into 10 on the turn. What is mostly right?", a: ["Call", "Fold"], ok: 0, why: "Second pair mostly calls half the pot here. You need 5 / (10 + 5 + 5) = 25%." },
+    ],
+    facts: ["The rule of this lesson: after a checked flop flush draws mostly bet the turn, and second pair and weaker top pairs mostly check, for both players.", QUIET],
   },
   {
     id: "thinriver", name: "Thin bets on the river", sum: "How much have they called already?",
@@ -126,6 +152,7 @@ const bar = (x, h, on) => `<rect x="${x}" y="${46 - h}" width="9" height="${h}" 
 export const LATE_ART = {
   turncard: [11, 21, 31].map((x) => face(x, 32, 0)).join("") + face(43, 17, 1, 10),
   secondbet: '<path d="M14 46h36" class="ar-line"/>' + bar(16, 9, "ar-face") + bar(28, 17, "ar-face") + bar(40, 27, "ar-red"),
+  checkedflop: face(16, 20, 0, 12) + face(36, 20, 0, 12) + '<path d="M18 46h8M38 46h8" class="ar-line fat"/>',
   thinriver: '<rect x="14" y="20" width="36" height="7" rx="2" class="ar-dim"/><rect x="14" y="30" width="20" height="7" rx="2" class="ar-face"/><rect x="14" y="40" width="9" height="7" rx="2" class="ar-red"/>',
   betterbluff: face(16, 24, 1, 12) + face(36, 24, 0, 12) + '<path d="M18 48h8" class="ar-line fat"/>',
   rivercall: '<circle cx="32" cy="32" r="14" class="ar-dim"/><path d="M32 32V18A14 14 0 0 1 32 46z" class="ar-face"/>',

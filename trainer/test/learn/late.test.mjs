@@ -10,7 +10,7 @@ import { nested, rng, stopWorkers } from "../core/shim.mjs";
 nested.helpers = false;
 const { LATE_LESSONS } = await import("../../web/js/late-lessons.js");
 const { HANDS, airOn, askLate, riverOf, startsOf } = await import("../../web/js/late.js");
-const { parse, read } = await import("../../web/js/cards.js");
+const { COMBOS, parse, read } = await import("../../web/js/cards.js");
 const { grade } = await import("../../web/js/model.js");
 const { KIND, nextQuestion } = await import("../../web/js/lesson-spots.js");
 const json = (f) => JSON.parse(fs.readFileSync(new URL(f, import.meta.url)));
@@ -20,7 +20,9 @@ test.after(() => stopWorkers());
 
 test("the rules were measured with the charts and pots of the app, and the summary is that of the single spots", () => {
   const now = madeFrom();
-  for (const x of [made, single]) assert.deepEqual({ preflop: x.preflop, pots: x.pots }, now, "run node trainer/late-data.mjs and late-measure.mjs");
+  for (const x of [made, single]) assert.deepEqual(Object.fromEntries(Object.keys(now).map((k) => [k, x[k]])), now, "run node trainer/late-data.mjs and late-measure.mjs");
+  const { preflop, engine } = json("../../web/data/late-spots.json");
+  assert.deepEqual({ preflop, engine }, { preflop: now.preflop, engine: now.engine }, "the pots are those of other charts or another engine");
   assert.deepEqual(rules(single.spots), made.rules);
 });
 
@@ -39,10 +41,15 @@ test("every figure a lesson draws stands on thirty spots or more", () => {
 test("spots solved again say what was written down", async () => {
   const list = await plan();
   const turn = list.filter((s) => s.start.id === "bet")[3];
-  const rivers = list.filter((s) => s.start.id !== "bet");
+  const rivers = list.filter((s) => /^bet \w+$/.test(s.start.id));
+  const quiet = list.filter((s) => s.start.id === "quiet")[7];
   assert.equal(Object.keys(single.spots).length, list.length);
-  for (const s of [turn, rivers[5], rivers[100], rivers[201]]) {
+  for (const s of [quiet, turn, rivers[5], rivers[100], rivers[201]]) {
     const [a, b] = [await measure(s), single.spots[s.key]];
+    if (s === quiet) {
+      for (const k of ["probe", "late"]) assert.ok(Math.abs(a[k].all - b[k].all) < 0.05, `${s.key}: ${k} ${a[k].all}, then ${b[k].all}`);
+      continue;
+    }
     assert.ok(Math.abs(a.bet.all - b.bet.all) < 0.05, `${s.key}: bets ${a.bet.all}, then ${b.bet.all}`);
     for (const f of b.face || []) {
       const g = a.face.find((x) => Math.abs(x.size - f.size) < 0.01);
@@ -59,7 +66,7 @@ test("there are more questions than anybody can use up", async () => {
 
 for (const l of LATE_LESSONS) test(`${l.id}: its questions are new, clear and to the point`, async () => {
   const rnd = rng(l.id.length * 77 + 5);
-  const turn = l.prove[0].late.from === "bet";
+  const turn = ["bet", "quiet"].includes(l.prove[0].late.from);
   const used = new Set();
   const kinds = {};
   const boards = new Map(); // board: questions about it
@@ -77,7 +84,7 @@ for (const l of LATE_LESSONS) test(`${l.id}: its questions are new, clear and to
       seen(q.cards.board);
     } else {
       seen(q.d.board);
-      const { hands = "all" } = l.prove.map((x) => x.late).find((x) => (x.at === "face") === q.d.toCall > 0);
+      const { hands = "all" } = l.prove.map((x) => x.late).find((x) => ["face", "probe"].includes(x.at) === q.d.toCall > 0);
       assert.ok(HANDS[hands](read(q.d.hero.cards, q.d.board)), q.id);
       assert.equal(q.d.board.length, turn ? 4 : 5);
       for (const [k, a] of q.acts.entries()) {
@@ -86,7 +93,7 @@ for (const l of LATE_LESSONS) test(`${l.id}: its questions are new, clear and to
         if (KIND(a) !== q.kind) assert.ok(g.score < 100 && !q.answer(k).right, `${q.id}: ${a.t} is graded ${g.grade}`);
       }
       assert.ok(q.acts.some((_, k) => q.answer(k).right));
-      assert.match(q.say, /^Raised pot, 100 bb stacks\. BB checks, \S+ bets .+ to act\.$/);
+      assert.match(q.say, l.id === "checkedflop" ? /^Raised pot, 100 bb stacks\. BB checks, \S+ checks, turn .+ to act\.$/ : /^Raised pot, 100 bb stacks\. BB checks, \S+ bets .+ to act\.$/);
     }
     for (const k of (q.options || q.acts).keys()) assert.doesNotMatch(q.answer(k).why, /undefined|NaN|\u2014/);
   }
@@ -117,8 +124,67 @@ test("the hands drawn next to each other do what the text beside them says", asy
   };
   const [top, second, low] = await at("secondbet");
   assert.ok(Math.max(...top) < 0.1 && second[0] < 0.2 && second[2] > 0.8 && Math.min(...low) > 0.5, JSON.stringify([top, second, low]));
+  for (const node of ["quiet-first", "quiet-late"]) {
+    const n = await lessonNode("late", "KcJc5d", node);
+    const bets = (is) => { const l = n.hands.filter((h) => is(read(COMBOS[h.c], n.board))).map((h) => h.freq.reduce((a, f, i) => a + (KIND(n.acts[i]) === "up" ? f : 0), 0)); return l.reduce((a, b) => a + b, 0) / l.length; };
+    const [flush, second] = [bets((r) => r.group < 2 && r.draws.some((d) => d.k === "flush draw")), bets((r) => r.cat === "second pair" && !r.draws.some((d) => d.k !== "backdoor"))];
+    assert.ok(flush > 0.5 && second < 0.35, `${node}: flush draws ${flush}, second pair ${second}`);
+  }
   const [two, one] = await at("thinriver");
   assert.ok(Math.min(...two) > 0.9 && one[0] > 0.9 && one[1] < 0.1, JSON.stringify([two, one]));
+});
+
+/** What a sentence about "hands like this one" may be said of, by the hand's own words and nothing else. */
+const FITS = [
+  [/^Low pairs here/, /bottom pair|low pair|below (two|three|four) of the board cards/],
+  [/^Weaker top pairs and second pairs here/, /top pair, (middling|weak) kicker|second pair|under the top card/],
+  [/^Strong top pairs and overpairs here/, /top pair, (top|good) kicker|overpair/],
+  [/^Two pair and trips here/, /^two pair, |^trip /],
+  [/^Sets, straights and flushes here/, /^a set|straight(?! draw)|^a flush/],
+  [/^Full houses here/, /full house/],
+  [/^The very best hands here/, /^four |nut flush(?! draw)|straight flush/],
+  [/^Flush draws without a pair here/, /flush draw/],
+  [/^Open-ended straight draws without a pair here/, /open-ended|double gutshot/],
+  [/^Gutshots without a pair here/, /(?<!double )gutshot/],
+  [/^(Hands without a pair|Missed )/, /high|overcards/],
+];
+function like(cards, board, why) {
+  const say = why.split(/(?<=[.%] )(?=[A-Z])/).find((t) => / here: /.test(t));
+  if (!say) return null;
+  const { label } = read(cards, board);
+  const rule = FITS.find(([a]) => a.test(say));
+  assert.ok(rule, `nobody knows this kind: ${say}`);
+  assert.match(label, rule[1], say);
+  if (/pair|overpair|^a set/.test(label) && !/without a pair/.test(say)) assert.doesNotMatch(label, /flush draw|straight draw|double gutshot/, say);
+  if (/without a pair|^Missed/.test(say)) assert.doesNotMatch(label, /pair|trip|set|full/, say);
+  if (/^Hands without a pair (or a draw)/.test(say)) assert.doesNotMatch(label, /draw|gutshot/, say);
+  return say;
+}
+test("what is said about hands of the same kind fits the hand: every stored hand, and 200 dealt questions", async () => {
+  const S = await import("../../web/js/lesson-spots.js");
+  const said = new Set();
+  let n = 0;
+  for (const s of (await S.lessonBook()).spots) for (const k of Object.keys(s.nodes)) {
+    const v = S.unpack(s, k);
+    for (const h of v.hands) {
+      const t = S.groupSay(v, COMBOS[h.c]);
+      if (t) said.add(like(COMBOS[h.c], v.board, t).split(" here")[0]), n++;
+    }
+  }
+  assert.ok(n > 2000 && said.size >= 10, `${n} hands, ${[...said].join("; ")}`);
+  const used = new Set();
+  let [dealt, told] = [0, 0];
+  const rnd = rng(41);
+  while (dealt < 200) {
+    // Mostly rivers, which are quick to solve; every tenth from a turn, where the draws are.
+    const from = dealt % 10 ? ["bet bet", "bet quiet"][dealt % 2] : "bet";
+    const q = await askLate({ from, at: dealt % 3 ? "face" : "bet" }, { used, rnd, want: ["f", "c", "x", "up"].sort(() => rnd() - 0.5) });
+    if (!q) continue;
+    used.add(q.id);
+    dealt++;
+    for (const k of q.acts.keys()) if (like(q.d.hero.cards, q.d.board, q.answer(k).why)) told++;
+  }
+  assert.ok(told > 200, String(told));
 });
 
 test("a picture and the questions do not stop each other's solves", async () => {

@@ -1094,5 +1094,45 @@
   "The same pair calls more often after a checked turn.": "data: late: calls more after a checked turn",
   "The measured spots and the questions are raised pots at 100 bb: BTN, CO, HJ or UTG opened and BB called.": "show",
   "The flop was bet and called.": "show"
+ },
+ "checkedflop": {
+  "Both checked the flop, and the turn comes.": "rule",
+  "The big blind acts first.": "rule",
+  "Flush draws mostly bet now.": "data: late: big blind first after a checked flop",
+  "Second pair and a top pair with a weaker kicker mostly check.": "data: late: big blind first after a checked flop",
+  "The strong hands do some of each.": "data: late: strong hands do some of each",
+  "Nobody bet the flop.": "show",
+  "Who bets the turn:": "show",
+  "Now the raiser bets two pair or better on nearly every turn, and mostly a strong top pair and a flush draw as well.": "data: late: raiser after two checks and one",
+  "With nothing the raiser bluffs more often than the big blind did.": "data: late: raiser after two checks and one",
+  "Second pair still mostly checks.": "data: late: raiser's middling pairs check",
+  "You opened the button.": "show",
+  "Both checked the flop, and BB checks the turn as well:": "show",
+  "When the raiser bets, hands with nothing mostly fold and strong top pairs mostly stay.": "data: late: a bet drives out nothing",
+  "So a middling pair that bets drives out much of what it beats.": "data: late: a bet drives out nothing",
+  "A check often gets it to a cheap showdown.": "advice",
+  "A flush draw is different: it can win at once, or come in later.": "rule",
+  "You called from BB, and both checked the flop.": "show",
+  "You act first:": "show",
+  "Say the big blind bets and you hold second pair.": "rule",
+  "Against half the pot it mostly calls.": "data: late: second pair against a first bet",
+  "That is more often than against a second bet, because here nobody has bet before.": "data: late: second pair against a first bet",
+  "Against one and a half times the pot it folds more often than it calls.": "data: late: second pair against a first bet",
+  "Hands with nothing mostly fold to half the pot already.": "data: late: nothing folds to the first bet",
+  "The raiser checked the flop, and BB bets the turn.": "show",
+  "Who folds:": "show",
+  "You called from the big blind and both checked the flop. The turn gives you second pair and no draw. What is mostly right? Check. Second pair mostly checks. It can still call a bet of half the pot.": "data: late: big blind first after a checked flop",
+  "The same turn, but you hold a flush draw without a pair. What is mostly right? Bet. Flush draws mostly bet here. They win at once when everybody folds, and they can still come in.": "data: late: big blind first after a checked flop",
+  "You checked the flop with second pair, and the big blind bets 5 into 10 on the turn. What is mostly right? Call. Second pair mostly calls half the pot here. You need 5 / (10 + 5 + 5) = 25%.": [
+   "data: late: second pair against a first bet",
+   "sum: 5 / (10 + 5 + 5) = 25%"
+  ],
+  "The rule of this lesson: after a checked flop flush draws mostly bet the turn, and second pair and weaker top pairs mostly check, for both players.": [
+   "data: late: big blind first after a checked flop",
+   "data: late: raiser's middling pairs check",
+   "data: late: raiser after two checks and one"
+  ],
+  "The measured spots and the questions are raised pots at 100 bb: BTN, CO, HJ or UTG opened and BB called.": "show",
+  "Both checked the flop.": "show"
  }
 }

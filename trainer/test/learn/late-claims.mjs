@@ -7,21 +7,22 @@ const C = await load("cards.js");
 const read = (f) => JSON.parse(fs.readFileSync(new URL("../../web/data/" + f, import.meta.url)));
 export const book = read("late-rules.json");
 export const pots = read("late-spots.json");
-const R = book.rules;
 const p = (x) => (x === null ? null : Math.round(x * 100));
 const row = (t, k) => t.rows.find((r) => r[0] === k).slice(1);
-/** Held on at least this part of the spots, and thirty spots at the least. */
-const most = (rule, name, part) => { const [a, b] = R[rule].held[name]; return [b >= 30 && a / b >= part, `${a} of ${b}`]; };
 const both = (...l) => [l.every((x) => x[0]), ...l.map((x) => x[1])];
 const TOP = "Overpair or strong top pair";
 const NONE = "Nothing, no draw";
 
-/** The pots after the same flop and turn: after a bet and call there, and after two checks. */
-const twins = pots.spots.flatMap((s) => s.starts.filter((x) => x.id === "bet bet").map((x) => [x, s.starts.find((y) => y.id === "bet quiet" && y.board === x.board)])).filter((x) => x[1]);
 const weights = (t) => [...Buffer.from(t, "base64")];
 const part = (reach, board, is) => { const b = C.parse(board); let [a, all] = [0, 0]; weights(reach).forEach((w, c) => { if (!w) return; all += w; if (is(C.COMBOS[c], b)) a += w; }); return a / all; };
 
-export const LATE = {
+/** The checks on one measurement: `R` its rules (late-rules.json), `pots` what it began from (late-spots.json). */
+export const claimsOf = ({ rules: R }, pots) => {
+  /** Held on at least this part of the spots, and thirty spots at the least. */
+  const most = (rule, name, part) => { const [a, b] = R[rule].held[name]; return [b >= 30 && a / b >= part, `${a} of ${b}`]; };
+  /** The pots after the same flop and turn: after a bet and call there, and after two checks. */
+  const twins = pots.spots.flatMap((s) => s.starts.filter((x) => x.id === "bet bet").map((x) => [x, s.starts.find((y) => y.id === "bet quiet" && y.board === x.board)])).filter((x) => x[1]);
+  return {
   "late: nothing on a high turn": () => { const r = row(R.turncard, NONE); return both([r[0] > 0.5, r.map(p)], most("turncard", "higher card: nothing bets at least half", 0.7)); },
   "late: nothing on other turns": () => { const r = row(R.turncard, NONE); return both([Math.max(r[1], r[2]) < 0.5, r.map(p)], most("turncard", "other cards: nothing bets less than half", 0.8)); },
   "late: the raiser holds the high card": () => {
@@ -47,6 +48,13 @@ export const LATE = {
   "late: a few points": () => [R.betterbluff.on.every(([a, b]) => b - a > 0.01 && b - a < 0.05) && R.betterbluff.gain < 0.05, R.betterbluff.on, R.betterbluff.gain],
   "late: one card of the suit": () => both([R.betterbluff.suit[0] > R.betterbluff.suit[1] + 0.15, R.betterbluff.suit.map(p)], most("betterbluff", "one card of the suit bluffs more when a flush is possible", 0.75)),
   "late: ideas that did not hold": () => { const l = ["dropped: a ten or higher bluffs more", "dropped: a missed straight draw bluffs more"].map((k) => R.betterbluff.held[k]); return [l.every(([a, b]) => b >= 30 && a / b < 0.5), l]; },
+  "late: big blind first after a checked flop": () => both(most("checkedflop", "big blind first: flush draws bet at least half", 0.8), most("checkedflop", "big blind first: second pair checks more than half", 0.9), most("checkedflop", "big blind first: weaker top pair checks more than half", 0.9)),
+  "late: strong hands do some of each": () => { const l = ["Two pair or better", TOP].map((k) => row(R.checkedflop, k)[0]); return [l.every((x) => x > 0.35 && x < 0.65), l.map(p)]; },
+  "late: raiser after two checks and one": () => both(most("checkedflop", "raiser: two pair or better bets at least half", 0.95), most("checkedflop", "raiser: strong top pair bets at least half", 0.7), most("checkedflop", "raiser: flush draws bet at least half", 0.8), most("checkedflop", "with nothing the raiser bets more than the big blind did", 0.85)),
+  "late: raiser's middling pairs check": () => both(most("checkedflop", "raiser: second pair checks more than half", 0.9), most("checkedflop", "raiser: weaker top pair checks more than half", 0.75)),
+  "late: a bet drives out nothing": () => both(most("checkedflop", "against the raiser's bet nothing folds more than half", 0.95), most("checkedflop", "against the raiser's bet strong top pair goes on more than half", 0.95)),
+  "late: second pair against a first bet": () => both([row(R.checkedflop.facing, "Second pair")[0] < row(R.secondbet, "Second pair")[0] - 0.1, [row(R.checkedflop.facing, "Second pair"), row(R.secondbet, "Second pair")].map((r) => r.map(p))], most("checkedflop", "second pair goes on more than half against half the pot", 0.85), most("checkedflop", "second pair folds more than half against 1.5 pots", 0.55)),
+  "late: nothing folds to the first bet": () => most("checkedflop", "nothing folds more than half against half the pot", 0.9),
   "late: folds by the sum": () => both([row(R.rivercall, "Every hand").every((x, i) => { const s = [1 / 3, 0.75, 1.3][i]; const y = x - s / (1 + s); return y > -0.01 && y < 0.08; }), row(R.rivercall, "Every hand").map(p)], most("rivercall", "all in all folds bet / (pot + bet), to within 8 points", 0.8)),
   "late: better pairs stay": () => { const t = R.rivercall; const l = [TOP, "Second pair", "Low pair", NONE].map((k) => row(t, k)); return both([l.every((r, i) => !i || r.every((x, j) => x >= l[i - 1][j])), l.map((r) => r.map(p))], most("rivercall", "strong top pair goes on more often than second pair", 0.9)); },
   "late: calls more after a checked turn": () => both([[TOP, "Weaker top pair", "Second pair", "Low pair"].every((k) => row(R.rivercall.lines, k)[0] < row(R.rivercall.lines, k)[1] - 0.1), row(R.rivercall.lines, "Second pair").map(p)], most("rivercall", "second pair folds less when the turn was checked, same cards and size", 0.9)),
@@ -56,4 +64,6 @@ export const LATE = {
     const [pairs, ends] = [[TOP, "Weaker top pair", "Second pair", "Low pair"].map(by), ["Two pair or better", NONE].map(by)];
     return [Math.min(...pairs) > Math.max(...ends) && Math.max(...row(R.rivercall, "Two pair or better")) < 0.1, [pairs, ends].map((l) => l.map(p))];
   },
+  };
 };
+export const LATE = claimsOf(book, pots);
