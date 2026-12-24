@@ -43,7 +43,7 @@ for (const x of SITUATIONS) test(x.id, async () => {
   }
   if (s.g?.score === 100) await spoil(" That was a clear mistake.", /calls a fine choice a mistake/);
   if (s.d && !s.d.proxy && s.g?.score < 60) assert.ok((await check("Good call. " + good, s)).some((t) => /praises a mistake/.test(t)));
-  if (s.d && !s.d.proxy && Math.max(...s.d.freq) > 0.99 && !s.g?.close) await spoil(" This is close.", /calls a clear choice close/);
+  if (s.d && !s.d.proxy && Math.max(...s.d.freq) > 0.99 && !s.g?.close && s.g?.near === undefined) await spoil(" This is close.", /calls a clear choice close/);
   await spoil(" word".repeat(130), /\d+ words/);
   if (s.estimate) assert.ok((await check("Always fold.", s)).some((t) => /estimate/.test(t)));
 });

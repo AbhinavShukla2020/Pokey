@@ -310,13 +310,13 @@ export class PotNode {
   get many() {
     return sum(this.data.nodes[0].in);
   }
-  /** The line of DOUBT for this street, as a share of the pot, or null where nothing is graded. */
+  /** The line of DOUBT for this decision, as a share of the pot, or null where nothing is graded. */
   get doubt() {
-    return doubtOf(this.street, this.many, this.solvedHere, this.from.kind);
+    return doubtOf(this.street, this.many, this.solvedHere, this.from.kind, faced(this.acts));
   }
-  /** Why nothing is graded here where that is only the kind of pot, or "". */
+  /** Why nothing is graded here where that is only the kind of pot or the bet to answer, or "". */
   get notYet() {
-    return notYet(this.street, this.many, this.solvedHere, this.from.kind);
+    return notYet(this.street, this.many, this.solvedHere, this.from.kind, faced(this.acts));
   }
 }
 
@@ -331,12 +331,14 @@ export const trusted = (found, cards) => (cards < 5 ? Math.max(found, UNSURE) : 
  *
  * The other lines are twice what one player could still win by changing all of their play, a stand-in: what single actions are off
  * by has been measured only where it says so. Where the figures come from:
- * - Flops, 3 players: 20%, PROVISIONAL. The exact checker on one raised flop (Qh8h4c, two solve seeds): with the player's own play on later
- *   streets 1.6% of the marks were wrong under both seeds and 2.7 to 3.4% under a single one, with the best play there 6 to 9%. Checks and folds
- *   were almost never marked wrongly, calls 4% (own play later) and 7% (best play), raises 3 to 4% and 12 to 16%; so the words under a
- *   raise are softer. The 0.1 to 1.3% given here earlier came from a judge of our own kind, which finds only a third to a half of the
- *   wrong marks. 15% is too low. Only 34 to 61% of the mistakes over a tenth of the pot are found, so an answer without a mark is
- *   "uncertain", never "right".
+ * - Flops, 3 players, nobody has bet yet: 20%, PROVISIONAL. In the checks named in the next entry no bet or check was
+ *   marked wrongly, but few are marked at all. 15% is too low. Only 34 to 61% of the mistakes over a tenth of the pot
+ *   are found, so an answer without a mark is "uncertain", never "right".
+ * - Flops, 3 players, facing a bet: NOT GRADED (`facing`). The limit for wrong marks is 5%. Of the calls marked, 12.8 to 16.2% were wrong
+ *   on KhKc7s, 12.7% on Kd7c2s, 4.6 to 6.1% on Qh8h4c, 2.7% on Js9d4s and about 1% on 9s8s6d, all in raised pots and against a coarse
+ *   setting; a finer one is expected to add 1 to 3 points. Of the raises, by the exact checker on Qh8h4c, 3 to 4% with the player's own play on
+ *   later streets and 12 to 16% with the best play there. Of the folds 0 to 0.3%. Folds alone are not graded either: then only
+ *   spots where folding is wrong could be dealt, and the player would know the answer. To grade them again take `facing` out of the table.
  * - Flops of limped pots, 3 players: NOT GRADED until they are checked exactly. They were the weakest in every rougher check. To grade them
  *   again take `limped` out of the table: practice, words and past answers all follow (`doubtOf`).
  * - Flops, 4 and more players: NOT GRADED, nothing reliable has been measured.
@@ -352,22 +354,39 @@ export const trusted = (found, cards) => (cards < 5 ? Math.max(found, UNSURE) : 
  *   graded by (`held` keeps the first figure): on that limped turn 0.8 and 1.4% of the marks were then wrong.
  */
 export const DOUBT = {
-  stored: { 1: { 3: 0.2, 4: null, limped: null }, 2: { 3: 0.05, 4: 0.072 }, 3: { 3: 0.04, 4: 0.04 } },
+  stored: { 1: { 3: 0.2, 4: null, limped: null, facing: null }, 2: { 3: 0.05, 4: 0.072 }, 3: { 3: 0.04, 4: 0.04 } },
   device: { 1: { 3: null, 4: null }, 2: { 3: 0.05, 4: 0.05 }, 3: { 3: 0.04, 4: 0.04 } },
 };
 export const LIMPED = "limped pot";
-/** The entry for a street; the last column stands for "4 or more", two players use the first. `kind`: the pot's, where one has a line of its own. */
-export function doubtOf(street, many, here, kind) {
+/** Is a bet faced? By the choices, as they are or as they are stored ("f", "c", "r9"): only then is there a fold among them. */
+export const faced = (acts) => !!acts?.some((a) => (a?.t ?? a) === "f");
+/**
+ * The entry for a street; column 4 stands for "4 or more", two players use the first. `kind` of pot and `facing` a bet (with three players or
+ * more) can have lines of their own; where several hold, the most careful one counts.
+ */
+export function doubtOf(street, many, here, kind, facing) {
   const row = DOUBT[here ? "device" : "stored"][street];
-  return kind === LIMPED && row.limped !== undefined ? row.limped : row[many > 3 ? 4 : 3];
+  const all = [row[many > 3 ? 4 : 3], kind === LIMPED ? row.limped : undefined, facing && many !== 2 ? row.facing : undefined].filter((x) => x !== undefined);
+  return all.includes(null) ? null : Math.max(...all);
 }
-/** Why nothing is graded where only the kind of pot stands in the way, or "". */
-export const notYet = (street, many, here, kind) => (kind === LIMPED && doubtOf(street, many, here, kind) === null && doubtOf(street, many, here) !== null
-  ? `Limped pots on the ${STREETS[street].toLowerCase()} are not graded yet: the solution has not been checked closely enough.` : "");
-/** What the key of a stored answer or card ("mw|limp3-Kd8c5h|0.0") says about its pot: {kind, saw: how many saw the flop}, both undefined if it does not say. */
+/** Why nothing is graded where only the kind of pot, or a bet to answer, stands in the way, or "". */
+export function notYet(street, many, here, kind, facing) {
+  if (doubtOf(street, many, here) === null) return "";
+  const what = doubtOf(street, many, here, kind) === null ? `Limped pots on the ${STREETS[street].toLowerCase()} are not graded yet`
+    : doubtOf(street, many, here, kind, facing) === null ? `${STREETS[street]}s with ${NUMBERS[many].toLowerCase()} players are not graded yet when you face a bet` : "";
+  return what && `${what}: the solution has not been checked closely enough.`;
+}
+/** How many players saw the flop of a stored pot, by its id ("co-btn-sb-bb-Kd8c5h", "limp4-9s8s6d"; multilib.rs has them all). 0 if it does not say. */
+export function sawOf(id) {
+  const some = /^(?:limp|raise)(\d)/.exec(id);
+  if (some) return +some[1];
+  const parts = id.toLowerCase().split("-").slice(0, -1);
+  return parts.includes("squeeze") ? 3 : parts.filter((x) => /^(sb|bb|utg1?|lj|hj|co|btn|limp)$/.test(x)).length;
+}
+/** What the key of a stored answer or card ("mw|limp3-Kd8c5h|0.0") says about its pot: {kind, saw: how many saw the flop}, undefined where it does not say. */
 export function potOf(key) {
-  const m = /^mw\|limp(\d*)/.exec(String(key));
-  return m ? { kind: LIMPED, saw: +m[1] || undefined } : {};
+  const [head, id] = String(key).split("|");
+  return head === "mw" && id ? { kind: /^limp/.test(id) ? LIMPED : undefined, saw: sawOf(id) || undefined } : {};
 }
 const NEVER = 99; // times the pot: no action loses that much
 /**

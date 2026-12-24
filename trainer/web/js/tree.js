@@ -14,7 +14,7 @@ export const TURN = { turnBet: [0.5, 1, 1.5] };
  * Rivers went from 0.15% to 0.05% after that: of all marks on 12 rivers 1.2% were wrong before and 0.3% are now, for half as much time
  * again (0.04 s in the middle, 0.21 s at most on one thread).
  * Turns went from 0.5% to 0.2% together with values that count good play after the action (`node` in the engine's lib.rs): of all
- * answers on 32 flops 24% had another mark by a far finer solve before and 8% have now, for 1.7 times the work (1.5 s in the middle, 5 s at most on one busy
+ * answers on 32 flops 24% had another mark by a far finer solve before; now 6% have, and 9% are called uncertain, for 1.7 times the work (1.5 s in the middle, 5 s at most on one busy
  * core of a laptop, 39 turns). What an answer must cost to be called wrong follows from how far the solve came: margin() in model.js.
  */
 export const LATE = { turn: { target: 0.002, maxMs: 15000 }, river: { target: 0.0005, maxMs: 4000 } };

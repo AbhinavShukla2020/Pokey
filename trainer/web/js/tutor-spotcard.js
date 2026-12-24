@@ -7,7 +7,7 @@ import { cardRow, toldActs } from "./table.js";
 import { settings } from "./settings.js";
 import { roughness } from "./tutor-facts.js";
 import { crowdRough } from "./tutor-crowd.js";
-import { potOf } from "./multiway-lib.js";
+import { faced, potOf } from "./multiway-lib.js";
 import { UNGRADED, noLonger } from "./guessed-answers.js";
 
 /** The icons live with the app's frame, which this file must not start by itself (tests draw cards without a page). */
@@ -63,7 +63,7 @@ export const roughLine = (q) => {
 /** Cards from before the kind of pot or the number of players was kept say both by their key. */
 const crowdWords = (q) => {
   const { kind, saw } = potOf(q.k);
-  return crowdRough({ street: q.s, many: q.np ?? (q.s === 1 ? saw : undefined), here: !!q.here, kind });
+  return crowdRough({ street: q.s, many: q.np ?? (q.s === 1 ? saw : undefined), here: !!q.here, kind, facing: faced(q.acts) });
 };
 const crowded = (q) => String(q.k).startsWith("mw") || q.np > 2;
 /** The same without what roughLine() has said already. */

@@ -20,7 +20,7 @@ const SHOWS = {
   "turn-barrel": { board: "Kc 9h 3d 2s", bet: 2, pot: 1, ip: true }, "turn-defence": { board: "Jd 7c 5d Qs", they: 3 }, "turn-probe": { board: "8d 6c 4h As", bet: 1 },
   "river-call": { board: "Qs Th 7d 3c Kh", they: 4 }, "river-bet": { board: "Ad Js 6c 6h 2s", bet: 3, ip: true },
   "3bet-pots": { board: "Qd 7s 5h", pot: 3 }, "4bet-pots": { board: "Ah 8h 3c", pot: 5 },
-  "mw-bet": { board: "Kd 8c 5h", bet: 1, crowd: true, pot: 1 }, "mw-face": { board: "Td 9d 4s", they: 2, crowd: true }, "mw-limp": { board: "Jh 7c 3d 9s", bet: 1, crowd: true }, "mw-late": { board: "Qc 8h 5s 2d", they: 3, crowd: true },
+  "mw-bet": { board: "Kd 8c 5h", bet: 1, crowd: true, pot: 1 }, "mw-face": { board: "Td 9d 4s Jc", they: 2, crowd: true }, "mw-limp": { board: "Jh 7c 3d 9s", bet: 1, crowd: true }, "mw-late": { board: "Qc 8h 5s 2d", they: 3, crowd: true },
   draws: { board: "Th 9h 4s", they: 2 }, "big-opens": { hero: "BB", chips: { CO: 4, BB: 1 } },
   open: { hero: "CO" },
   "bb-defend": { hero: "BB", chips: { BTN: 2, BB: 1 } }, "vs-3bet": { hero: "CO", chips: { CO: 2, BB: 4 } }, "vs-open": { hero: "BTN", chips: { HJ: 2 } },

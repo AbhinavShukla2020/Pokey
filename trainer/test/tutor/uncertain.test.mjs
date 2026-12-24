@@ -17,12 +17,15 @@ const bot = await load("playbot.js");
 const card = await load("tutor-spotcard.js");
 after(stop);
 
-const doubts = (d, i) => /take this answer as uncertain|this solution can be off by as much/i.test(why(d, i).lines.join(" "));
+const doubts = (d, i) => /take this answer as uncertain/i.test(why(d, i).lines.join(" "));
 const compare = (d, bad, say) => {
   let n = 0;
   for (const i of d.acts.keys()) {
     const [text, g] = [doubts(d, i), M.grade(d, i)];
-    if (text !== (g.grade === "unsure")) bad.push(`${text ? "text" : "grade"} alone is unsure (${g.grade}, ${d.unsure}): ${why(d, i).lines[0]}\n${say(d)}`);
+    // Behind by less than the solution can be off: the words name the lean and how far it goes, and an answer is never wrong for it.
+    // Between two sizes of a bet only the grade says so (unsureSay): the reasons are about betting as such.
+    if (g.near !== undefined && M.kindOf(d.acts[i]) !== M.kindOf(d.acts[M.mainOf(d)]) && !/this solution can be off by as much/.test(why(d, i).lines[0])) bad.push(`no lean named (${g.near}): ${why(d, i).lines[0]}\n${say(d)}`);
+    if (text !== (g.grade === "unsure" && g.near === undefined)) bad.push(`${text ? "text" : "grade"} alone is unsure (${g.grade}, ${d.unsure}): ${why(d, i).lines[0]}\n${say(d)}`);
     n += text;
   }
   return n;

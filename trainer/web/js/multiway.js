@@ -172,7 +172,7 @@ export async function stockMulti(d, { signal } = {}) {
 async function deal(d, opt = {}) {
   const pots = POTS.filter((x) => !d.plan.kind || x.kind === d.plan.kind);
   const lv = LEVELS[clamp(Math.round(opt.level || 2), 1, 3)];
-  for (let go = 0; go < 24; go++) {
+  for (let go = 0; go < (opt.weak ? 60 : 24); go++) {
     if (opt.signal?.aborted) throw new Error("cancelled");
     const own = fresh.filter((x) => pots.some((y) => y.id === x.pot.id) && places(x.pot, d.plan, x.k).length);
     const live = own.length && Math.random() < 0.7 ? pick(own) : null;
@@ -196,7 +196,9 @@ async function deal(d, opt = {}) {
     const right = from.map(([, x]) => KIND(v.acts[x.ev.indexOf(Math.max(...x.ev))]));
     const of = {};
     right.forEach((k, i) => (of[k] = (of[k] || 0) + w[i]));
-    const j = draw(w.map((x, i) => x / Math.sqrt(of[right[i]] || 1)));
+    // Not so when weak hands are asked for (`tuned` in drills.js): a place and a hand are drawn as ever and any other hand is put back, so each answer is right as often as the solver has it.
+    const j = draw(w.map((x, i) => (opt.weak ? x : x / Math.sqrt(of[right[i]] || 1))));
+    if (opt.weak && go < 50 && read(COMBOS[from[j][0]], v.board).group > 1) continue;
     if (live && --live.left <= 0) fresh.splice(fresh.indexOf(live), 1);
     const got = decision(v, [...COMBOS[from[j][0]]].reverse(), { drill: d.id, hard: hard[j] });
     if (live) open.push({ d: got, pot, k: v.k });
@@ -292,9 +294,10 @@ export async function askMulti(plan, { used, want, rnd }) {
 
 const make = (id, nm, weight, street, blurb, plan) => ({ id, name: nm, group: "Multiway pots", street, blurb, weight, plan, quick: true, multi: true, make: (opt) => deal({ id, plan }, opt) });
 const limped = [1, 2, 3].filter((s) => doubtOf(s, 3, false, LIMPED) !== null);
+const answers = [1, 2, 3].filter((s) => doubtOf(s, 3, false, undefined, true) !== null);
 export const MULTI_DRILLS = [
   make("mw-bet", "Betting into a crowd", 0.9, 1, "Two or more opponents, no bet yet. Bet or check.", { facing: "check" }),
-  make("mw-face", "Facing a bet, others still in", 0.9, 1, "Somebody bets and you are not the only one left. Fold, call or raise.", { facing: "bet" }),
+  make("mw-face", "Facing a bet, others still in", 0.9, answers[0], `Somebody bets and you are not the only one left. ${answers[0] > 1 ? "Turns and rivers: flops are not graded yet." : "Fold, call or raise."}`, { facing: "bet", street: answers }),
   make("mw-limp", "Limped pots", 0.7, limped[0], `Several players limped in. ${limped[0] > 1 ? "Turns and rivers: flops are not graded yet." : "Every kind of decision."}`, { kind: LIMPED, street: limped }),
   make("mw-late", "Multiway turns and rivers", 1.2, 2, "Still three or more players after the flop. While you play, your device solves new ones.", { street: [2, 3] }),
 ].map((d) => ({ ...d, available: POTS.some((x) => (!d.plan.kind || x.kind === d.plan.kind) && (!d.plan.street || x.streets.some(([b]) => d.plan.street.includes(b.length / 2 - 2)))) }));

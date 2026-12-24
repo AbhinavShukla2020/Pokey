@@ -128,7 +128,7 @@ A hand after the flop is on the table at once and is then played out for up to 7
 * `js/lesson-checks.js`: when a proven lesson is asked again (three weeks, then 7 and 16 more; a week after a miss), one a day at the most. `next.checkToday()`, `go("learn", {lesson, check: true})`.
 * `js/late.js`: turns and rivers solved when asked for, from stored pots (`data/late-spots.json`). A lesson's `prove: [{late: {from, at, hands}}]` deals from it: `from` "bet", "quiet", "bet bet", "bet quiet"; `at` "bet" (the raiser after a check), "face" (the big blind against that bet), "first" (the big blind to act first), "probe" (the raiser against its bet), "two" (which of two hands is the better bluff). Only one solve runs at a time, the next is worked out ahead.
 * `js/late-live.js`: the pictures `measured`, `holds`, `airs` for a lesson's `live` step.
-* Shares of new spots: `needs()`/`owed()` in `drills.js` say what is set aside after the flop (what a finding or an early sign points to 30 and 15%, 3-bet pots 15% when a sign there is third or later, rivers 20%, three or more players 20%);
+* Shares of new spots: `needs()`/`owed()` in `drills.js` say what is set aside after the flop (what a finding or an early sign points to 30 and 15%, 3-bet pots 15% when a sign there is third or later, bets faced on the river 30%, rivers in all 35%, "Betting into a crowd" 12%, three or more players 20%; always kinds of spots, never chosen by the right answer. `tuned()` asks that drill for `weak` hands six times in ten: `deal()` in `multiway.js` then draws as the solver has it and puts other hands back);
   `dealer()` in `mix.js` uses them for Endless and `daily.js` has the same floors for today's session.
 * The re-test: `js/retest.js` (pure) and `js/retest-view.js`. `go("practice", {mode: "retest", focus: id})` deals 20 spots of one weakness that was a focus, a few of them with the old habit as the right play. `works(plan, x)` in `tutor-plan.js` tells how each focus stands: training, ready, again or better. What a re-test has shown to be better no longer counts as a finding (`overcome()`, used by `analyse()`). Drills take `opt.tells(answer) -> weight` to choose the hand by the answer it would leave behind.
 * `gains()` in `tutor-plan.js`: weaknesses that were a focus (`plan.focuses`: id, title, since when) and have become clearly rarer. Anything stricter or looser has to be measured first:
@@ -174,8 +174,9 @@ with `stack=40` a preflop spot; `flop="BTN vs BB, Kd8c5h"` a stored flop. `who=`
 In a chat about a pot with three or more players a marker without a place means that pot (`findSpot` gives a spot with `crowd: true`,
 `node`, `live`; ranges go by seat). All pictures but `spots` and `solve` work there, and `tutor-show.js` puts `crowdRough()` under each one and
 into what Claude is told; lookups carry the same words as `how_rough`. The words follow the table `DOUBT`: a flop with four or more
-is not graded and gives no examples, one with three only above a fifth of the pot, one of a limped pot with three not either until it is checked exactly (`limped` in the table; `noLonger()` in
-`guessed-answers.js` takes back the grades given there earlier). With a place at hand use `roughAt(node)`, which knows the kind of pot. No hand is called a bluff or a value bet there.
+is not graded and gives no examples, one with three only above a fifth of the pot, one of a limped pot with three not either until it is checked exactly (`limped` in the table), nor
+any decision facing a bet on a flop with three (`facing`; `faced(acts)` tells one, also from stored choices; `noLonger()` in
+`guessed-answers.js` takes back the grades given there earlier). With a place at hand use `roughAt(node)`, which knows the kind of pot and whether a bet is faced. No hand is called a bluff or a value bet there.
 
 **Live multiway solves** (engine requests, `engine/src/crowd.rs`, which describes every field): `multi` sets up a turn or river with three to
 eight players, `multiMore` solves on for some time and says how far it is, `multiNode` gives one decision with the worth of every action,
