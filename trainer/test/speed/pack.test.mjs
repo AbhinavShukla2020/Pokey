@@ -8,9 +8,11 @@ import path from "node:path";
 import vm from "node:vm";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import { at100, pack, prepare, read, unpacker } from "../../pack.mjs";
 import { lists, needs, texts } from "../../loads.mjs";
 
+const { limited } = createRequire(import.meta.url)("../phone/limits.cjs");
 const web = fileURLToPath(new URL("../../web/", import.meta.url));
 const raw = fs.readFileSync(process.env.CHARTS || web + "data/preflop.bin");
 const wasm = fs.readFileSync(process.env.ENGINE || web + "data/engine.wasm");
@@ -96,6 +98,7 @@ function worker(files) {
   let id = 0;
   return {
     asked, files,
+    memory: () => vm.runInContext("x.memory.buffer.byteLength", g),
     start: (kit, more) => new Promise((res) => {
       hear = (m) => m.coming === undefined && res(m);
       g.onmessage({ data: { boot: true, wasm: "wasm", preflop: "plain", kit, saving: true, ...more } });
@@ -103,8 +106,7 @@ function worker(files) {
     ask: (req) => new Promise((res) => { back.set(++id, res); g.onmessage({ data: { id, req } }); }),
   };
 }
-const sum = Buffer.from(await crypto.subtle.digest("SHA-256", raw)).toString("hex");
-const kit = { engine: "wasm", charts: ["first", "rest"], bytes: raw.length, sum };
+const kit = { engine: "wasm", charts: ["first", "rest"], sums: await Promise.all(parts.map(async (p) => Buffer.from(await crypto.subtle.digest("SHA-256", p)).toString("hex"))) };
 const good = { wasm, first: parts[0], rest: parts[1], plain: raw };
 const truth = engine(raw);
 const at = (stack) => ({ op: "preflop", line: ["f"], stack });
@@ -118,6 +120,30 @@ test("the other stacks are fetched when something asks for them", async () => {
   same(await w.ask(at(40)), at(40));
   same(await w.ask(at(100)), at(100));
   assert.deepEqual(w.asked, ["first", "wasm", "rest"]);
+});
+test("the charts need little memory, the engine being given them in pieces", { skip: !WebAssembly.Module.exports(new WebAssembly.Module(wasm)).some((e) => e.name === "load_more") && "this engine takes only whole files: run trainer/build.sh" }, async () => {
+  const lines = [[], ["f"], ["f", "f", "r2.5"], ["c", "c"], ["r2.5", "c", "f", "r12"], ["r4.2", "f", "f"]];
+  for (const k of [kit, undefined]) {
+    const w = worker({ ...good, wasm: limited(wasm, 14) });
+    assert.equal((await w.start(k)).res, true);
+    for (const stack of [100, 20, 40, 60, 200]) for (const players of [2, 6, 8]) for (const line of lines.map((l) => (players === 2 ? l.slice(0, 1) : l))) {
+      const req = { op: "preflop", line, stack, players };
+      same(await w.ask(req), req);
+    }
+    const mixed = { op: "preflop", line: ["f"], stacks: [100, 40, 20, 200, 100, 60] };
+    same(await w.ask(mixed), mixed);
+    console.log(`memory after all charts, ${k ? "packed" : "plain"}: ${(w.memory() / 1e6).toFixed(1)} MB`);
+  }
+});
+test("a device without room for all of them keeps the charts for 100 bb", async () => {
+  const small = raw.length > 8e6 ? 9 : 6;
+  for (const k of [kit, undefined]) {
+    const w = worker({ ...good, wasm: limited(wasm, small) });
+    await w.start(k);
+    await w.ask(at(100));
+    assert.match((await w.ask(at(40))).error, /too little memory/);
+    same(await w.ask(at(100)), at(100));
+  }
 });
 test("a sum of equity does not wait for the charts", async () => {
   const w = worker({ ...good, first: "cut", plain: "cut" });

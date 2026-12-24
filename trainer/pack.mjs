@@ -85,7 +85,7 @@ export async function prepare(dir) {
   };
   if (parts) {
     names.charts = parts.map((p, i) => put(i ? "charts-rest" : "charts-100", ".bin", p));
-    Object.assign(names, { sizes: parts.map((p) => p.length), bytes: raw.length, sum: sha(raw) });
+    Object.assign(names, { sizes: parts.map((p) => p.length), sums: parts.map(sha) });
   } else console.error("preflop.bin is of a kind that pack.mjs does not know, so it goes out as it is");
   const engine = fs.readFileSync(at("data/engine.wasm"));
   names.engine = put("engine", ".wasm", engine);
