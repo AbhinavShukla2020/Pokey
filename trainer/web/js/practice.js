@@ -1109,7 +1109,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     dropHand();
     const mine = !!given && given === back;
     const w = wait(mine ? "Bringing back your question" : (test && !count) || (mode === "drill" && chosen.street && !chosen.own && !chosen.quick) ? solves() : "Finding a spot");
-    bringing = !mine ? null : (x) => me === ticket && !gone && (w.tell(`Bringing back your question. Its ${["", "flop", "turn", "turn and river"][left.q.a.s] || "street"} has to be solved again on this device`), w.progress(x));
+    bringing = !mine ? null : (x) => me === ticket && !gone && (w.tell(`Bringing back your question. ${["", "The flop is", "The turn is", "The turn and the river are"][left.q.a.s] || "It is"} being solved again on this device`), w.progress(x));
     if (feed?.mix) {
       // Postflop only, and no flop to deal from yet: say so, and leave a way out.
       const hear = (x) => me === ticket && !gone && (x ? w.progress(x) : w.say("Solving a flop on this device. The first one can take a minute, later ones are solved while you play", toBoth()));
