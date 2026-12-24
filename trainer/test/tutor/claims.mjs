@@ -111,6 +111,18 @@ function betOf(text, t, d) {
 const same = (text, ...want) => { const l = figs(text); return l.length >= want.length && want.every((w, i) => near(l[i], w)); };
 /** Two choices are called equal up to 1% of the pot apart, or twice what the solution itself can tell. */
 const SAME = (t) => 2.05 * t.noise + 0.011 / t.pot;
+/** Was an action on the way here taken by under 5% of the range that had it? Counted from the decisions before this one, not read off `rare`. */
+const seldom = (d) => {
+  let least = 1;
+  d.steps?.forEach((i, k) => {
+    if (typeof i !== "number") return;
+    const v = d.tree.cache.get(d.steps.slice(0, k).join("."));
+    let [all, took] = [0, 0];
+    v.hands.forEach((h, c) => ((all += v.reach[v.player][c]), (took += v.reach[v.player][c] * h.freq[i])));
+    least = Math.min(least, took / all);
+  });
+  return least < 0.05 || !!d.rough;
+};
 const real = (t) => t.gap > t.noise; // the solver does lose something by the other choice
 const rangeBets = (d) => sum(d.view.mix.filter((_, i) => model.isAggro(d.acts[i])));
 const value = (b) => b.beatsStay > 0.5 && b.eqStay >= 0.495;
@@ -164,6 +176,10 @@ export const REASONS = [
   ["uncertain answer", /most often, yet .* ahead in the same solution/, (m, t, d, b) => {
     const l = figs(m.input);
     return say(t.gap < -t.noise && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
+  }],
+  ["uncertain after a rare line", /^There is no sure answer here, because the solver seldom takes this line\. So take this answer as uncertain\./, (m, t, d, b) => {
+    const l = figs(m.input);
+    return say(seldom(d) && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
   }],
   ["no single reason", /no single reason stands out/, (m, t) => say(real(t))],
   ["only choice", /^There is no other choice/, () => T],
@@ -233,7 +249,7 @@ export const TIPS = [
   ["rule: a fold is not what you want", /^With a very strong hand a fold/, (m, t, d) => say(d.ev[t.at] > d.pot)],
   ["rule: size", /^The bigger the bet, the stronger|^When enough worse hands also|^A bluff has to be big|^When a smaller bluff/, () => null],
   ["rule: worth the same", /^When two choices are worth the same/, (m, t) => say(Math.abs(t.gap ?? 0) <= SAME(t))],
-  ["rule: no rule in an uncertain answer", /^When a solution is not sure of itself/, (m, t) => say(t.gap < -t.noise)],
+  ["rule: no rule in an uncertain answer", /^When a solution is not sure of itself/, (m, t, d) => say(t.gap < -t.noise || seldom(d))],
   ["rule: the idea first, then the size", /^First decide whether to (bet|raise), then how much/, (m, t, d) => {
     const g = /is worth ([\d.]+) bb more than/.exec(m.input);
     const rest = Math.max(...d.ev.filter((_, i) => !model.isAggro(d.acts[i])));
