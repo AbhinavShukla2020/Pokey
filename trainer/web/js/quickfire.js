@@ -5,6 +5,7 @@ import { rangeGrid, cellClass } from "./grid.js";
 import { card, cardRow, chips, pokerTable, tableTop } from "./table.js";
 import { SEATS, order } from "./model.js";
 import { equity, preflop } from "./engine.js";
+import { chartWait } from "./waiting.js";
 import { libraryIndex, openFlop } from "./tree.js";
 import * as store from "./store.js";
 import { GAMES, betsReady, make, nextLevel, score } from "./quickfire-games.js";
@@ -196,7 +197,7 @@ export async function show(el, opts = {}) {
   async function ask(r) {
     r.state = "load";
     if (!r.next) prepare(r);
-    const wait = setTimeout(() => r === run && r.state === "load" && (fill(r.dock), fill(r.body, h("div.load", h("p", "Working out a question.")))), 250);
+    const wait = setTimeout(() => r === run && r.state === "load" && (fill(r.dock), fill(r.body, h("div.load", chartWait("Working out a question")))), 250);
     let q;
     try {
       q = await r.next;

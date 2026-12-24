@@ -42,8 +42,9 @@ function tell(u, n) {
   told = performance.now();
   postMessage({ id: 0, coming: Object.values(got).reduce((a, b) => a + b, 0) });
 }
+const lost = (u) => `The ${/engine/.test(u) ? "solver" : "charts"} could not be fetched. Check your connection.`;
 async function bytesOf(r, u) {
-  if (r.ok === false) throw Object.assign(new Error("could not fetch " + u.split("/").pop()), { gone: true });
+  if (r.ok === false) throw Object.assign(new Error(lost(u)), { gone: true });
   if (!r.body?.getReader) return new Uint8Array(await r.arrayBuffer());
   const parts = [];
   let n = 0;
@@ -64,7 +65,7 @@ async function get(u, { keep, ...how } = {}) {
   const box = keep && typeof caches === "object" ? await caches.open(KEPT).catch(() => null) : null;
   const had = await box?.match(u).catch(() => null);
   if (had) return new Uint8Array(await had.arrayBuffer());
-  const ask = (how) => fetch(u, how).then((r) => bytesOf(r, u)).catch((e) => { throw e.gone ? e : new Error("could not fetch " + u.split("/").pop()); });
+  const ask = (how) => fetch(u, how).then((r) => bytesOf(r, u)).catch((e) => { throw e.gone ? e : new Error(lost(u)); });
   const b = await ask(how).catch((e) => { if (e.gone) throw e; return pause(700).then(() => ask({ ...how, cache: "reload" })); });
   if (box) box.put(u, new Response(b)).catch(() => {}); // no room, or not allowed: it is fetched again next time
   return b;

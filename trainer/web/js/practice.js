@@ -28,7 +28,7 @@ import { pace, playout } from "./playout.js";
 import { SURE, onlySure } from "./trust.js";
 import { worthWords } from "./defend.js";
 import { coming as charts, onComing, preflop } from "./engine.js";
-import { chartWords } from "./waiting.js";
+import { tellCharts } from "./waiting.js";
 import { acting, bigNow, looseNow, pickSeats, preOpt, wantedSeats } from "./seats.js";
 
 const RUN_MAX = 100; // answers per stored session document
@@ -785,7 +785,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       if (charts.here) return off(), (p.textContent = text), void (i.style.width = "4%");
       if (!box.isConnected) return;
       on = true;
-      p.textContent = chartWords();
+      tellCharts(p);
       if (charts.of) i.style.width = pct(Math.min(1, Math.max(0.04, charts.bytes / charts.of)));
     };
     let on = false;

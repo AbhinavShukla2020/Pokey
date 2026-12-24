@@ -136,13 +136,13 @@ for (const [name, bad] of [["missing", { first: 404 }], ["damaged", { first: par
 }
 test("without a connection there is an error, no bigger file is tried, and the next question starts again", async () => {
   const w = worker({ ...good, first: "cut" });
-  assert.match((await w.start(kit)).error, /could not fetch/);
+  assert.match((await w.start(kit)).error, /could not be fetched/);
   assert.ok(!w.asked.includes("plain"));
-  assert.match((await w.ask(at(100))).error, /could not fetch/);
+  assert.match((await w.ask(at(100))).error, /could not be fetched/);
   w.files.first = parts[0];
   same(await w.ask(at(100)), at(100));
   w.files.rest = "cut";
-  assert.match((await w.ask(at(40))).error, /could not fetch/);
+  assert.match((await w.ask(at(40))).error, /could not be fetched/);
   same(await w.ask(at(100)), at(100));
   w.files.rest = parts[1];
   same(await w.ask(at(40)), at(40));

@@ -6,8 +6,12 @@ import { coming, onComing } from "./engine.js";
 export const waitShape = (name, text) => h("div.waiting", h("h1", name), h("p", { role: "status" }, text), h("div.shape", { "aria-hidden": "true" }, h("i.tall"), h("i"), h("i"), h("i")));
 
 const mb = (b) => (b / 1048576).toFixed(1);
-/** What the charts still need, in words; "" once they are here. Without a known size it does not guess one. */
-export const chartWords = (c = coming) => (c.here ? "" : c.of ? `Loading the solver and its charts, ${mb(Math.min(c.bytes, c.of))} of ${mb(c.of)} MB` : "Loading the solver and its charts");
+const LOADING = "Loading the solver and its charts";
+/** Says in `p` what the charts still need. Only the figures change, which a screen reader does not read out each time. */
+export function tellCharts(p, c = coming) {
+  if (p.firstChild?.data !== LOADING) p.replaceChildren(LOADING, h("span", { "aria-hidden": "true" }));
+  if (c.of) p.lastChild.textContent = `, ${mb(Math.min(c.bytes, c.of))} of ${mb(c.of)} MB`; // without a known size it does not guess one
+}
 const done = (c = coming) => (c.of ? Math.min(1, c.bytes / c.of) : 0);
 
 /**
@@ -17,16 +21,16 @@ const done = (c = coming) => (c.of ? Math.min(1, c.bytes / c.of) : 0);
 export function chartWait(text) {
   const p = h("p", text);
   const i = h("i");
-  const bar = h("div.bar", { hidden: true }, i);
-  const el = h("div.waitline", { role: "status" }, p, bar);
+  const bar = h("div.bar", i);
+  const el = h("div.waitline", { role: "status" }, p);
   if (coming.here) return el;
   let on = false;
   const draw = () => {
     if (on && !el.isConnected) return stop();
-    if (coming.here) return stop(), (bar.hidden = true), void (p.textContent = text);
+    if (coming.here) return stop(), bar.remove(), void (p.textContent = text);
     if (!on) return;
-    p.textContent = chartWords();
-    bar.hidden = !coming.of;
+    tellCharts(p);
+    if (coming.of && !bar.isConnected) el.append(bar);
     i.style.width = pct(done());
   };
   const stop = onComing(draw);
