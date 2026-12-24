@@ -36,7 +36,7 @@ export const LATE_LESSONS = [
       "You called the flop and they bet again. Two things decide: which pair you have, and how big the bet is. Low pairs mostly fold, even to half the pot. A strong top pair mostly goes on, even against one and a half times the pot.",
       { live: "measured", rule: "secondbet", does: "folds", short: ["Half the pot", "The pot", "1.5 pots"], intro: "BB called the flop and faces a second bet. Who folds:", held: [["Low pairs fold more than half the time, at any size", "low pairs fold more than half, any size"], ["Strong top pairs go on at least half the time, at any size", "strong top pair goes on at least half, any size"], ["Second pair goes on more than half the time against half the pot", "second pair goes on more than half against half the pot"], ["Second pair folds more than half the time to 1.5 pots", "second pair folds more than half against 1.5 pots"]] },
       { h: "Second pair watches the size" },
-      "In between stands second pair. Against half the pot it mostly calls. Against one and a half times the pot it mostly folds. Against the full pot it is close: it folds more than half the time on about half of our spots.",
+      "In between stands second pair. Against half the pot it calls more often than it folds. Against one and a half times the pot it mostly folds. Against the full pot it is close: it folds more than half the time on about half of our spots.",
       { live: "holds", does: "folds", spot: "late", board: "Ks7s4d", nodes: [["Half", "second-50"], ["Pot", "second-100"], ["1.5 pots", "second-150"]], hands: [["KdJs", "Strong top pair"], ["Qc7c", "Second pair"], ["5h5c", "Low pair"], ["AcTs", "Ace high"]], intro: "One turn, three sizes. BB called the flop. How often each hand folds:" },
       { h: "Draws have one card left" },
       "Nine outs come in about 20% of the time, four outs about 9%. Half the pot asks for 25%, the full pot for 33%. So gutshots mostly fold to any second bet. A flush draw mostly calls half the pot, and against one and a half times the pot it mostly folds.",
@@ -44,10 +44,10 @@ export const LATE_LESSONS = [
     ],
     checks: [
       { q: "You called the flop with bottom pair and no draw. They bet half the pot on the turn. What is mostly right?", a: ["Call, it is only half the pot", "Fold"], ok: 1, why: "Low pairs mostly fold to a second bet, even a small one." },
-      { q: "You have second pair. Which second bet can you mostly call?", a: ["Half the pot", "One and a half times the pot", "Both"], ok: 0, why: "Second pair mostly calls half the pot and mostly folds to one and a half times the pot." },
+      { q: "You have second pair. Which second bet do you call more often than you fold?", a: ["Half the pot", "One and a half times the pot", "Both"], ok: 0, why: "Second pair calls half the pot more often than it folds. To one and a half times the pot it mostly folds." },
       { q: "They bet 6 into 12 on the turn. How much equity does a call need?", a: ["25%", "33%", "50%"], ok: 0, why: "6 / (12 + 6 + 6) = 25%." },
     ],
-    facts: ["The rule of this lesson: against a second bet low pairs mostly fold at any size, a strong top pair mostly goes on at any size, and second pair mostly calls half the pot, is close against the pot, and mostly folds to one and a half times the pot.", POTS],
+    facts: ["The rule of this lesson: against a second bet low pairs mostly fold at any size, a strong top pair mostly goes on at any size, and second pair calls half the pot more often than not, is close against the pot, and mostly folds to one and a half times the pot.", POTS],
   },
   {
     id: "checkedflop", name: "Who bets after a checked flop", sum: "Draws bet, middling pairs wait",

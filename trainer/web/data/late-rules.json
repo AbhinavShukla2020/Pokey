@@ -361,8 +361,8 @@
    ],
    "gain": 0.034,
    "suit": [
-    0.478,
-    0.167
+    0.544,
+    0.194
    ],
    "held": {
     "the third that takes most calls away bluffs more than the other end": [
@@ -370,8 +370,8 @@
      241
     ],
     "one card of the suit bluffs more when a flush is possible": [
-     24,
-     30
+     114,
+     134
     ],
     "dropped: a ten or higher bluffs more": [
      34,

@@ -21,7 +21,7 @@ const { cardsFor, goesOn, lateBook, streetOf } = await import("./web/js/late.js"
 
 const pickSome = (l, n, r) => { const d = [...l]; return Array.from({ length: Math.min(n, d.length) }, () => d.splice(r.int(d.length), 1)[0]); };
 const seed = (t) => [...t].reduce((a, c) => (Math.imul(a, 31) + c.charCodeAt(0)) | 0, 7);
-/** The same cards every time: three turns at random after each flop, bet or checked, up to two more that are higher than it and up to two that pair it or bring a third card of a suit, three rivers after each turn, the same after a bet and a check there. */
+/** The same cards every time: three turns at random after each flop, bet or checked, up to two more that are higher than it and up to two that pair it or bring a third card of a suit, three rivers after each turn, the same after a bet and a check there, and up to two more with the third card of a suit. */
 export async function plan() {
   const out = [];
   for (const spot of (await lateBook()).spots) for (const s of spot.starts) {
@@ -30,6 +30,8 @@ export async function plan() {
     const cards = pickSome(deck, 3, r);
     const top = Math.max(...parse(s.board).map(rank));
     if (s.id === "bet" || s.id === "quiet") for (const is of [(c) => rank(c) > top, (c) => cardKind([...parse(s.board), c]) === "pair or suit"]) cards.push(...pickSome(deck.filter((c) => is(c) && !cards.includes(c)), 2, r));
+    // Rivers that bring the third card of a suit, only for the rule about them.
+    if (/^bet \w+$/.test(s.id)) cards.push(...pickSome(deck.filter((c) => !cards.includes(c) && parse(s.board).filter((x) => suit(x) === suit(c)).length === 2), 2, r));
     cards.forEach((card, i) => out.push({ start: { ...s, spot }, card, extra: i > 2, key: `${spot.who[1]} ${s.board}${name(card)} ${s.id}` }));
   }
   return out;
@@ -181,7 +183,8 @@ export function rules(spots) {
   const strong = "Overpair or strong top pair";
   const facing = (list, z) => list.flatMap((s) => (s.face || []).filter((f) => near(f.size, z)));
   const against = (k, z, t) => held(facing(turns, z), (f) => (f.kinds[k] === undefined ? null : t(f.kinds[k])));
-  const rivers = { two: l.filter((s) => / bet bet$/.test(s.key) && s.bet), one: l.filter((s) => / bet quiet$/.test(s.key) && s.bet) };
+  const rivers = { two: l.filter((s) => / bet bet$/.test(s.key) && s.bet && !s.extra), one: l.filter((s) => / bet quiet$/.test(s.key) && s.bet && !s.extra) };
+  const suited = l.filter((s) => s.bluffs?.suit); // these with the rivers picked for it
   const same = rivers.one.map((s) => [s, rivers.two.find((t) => t.key === s.key.replace("bet quiet", "bet bet"))]).filter((x) => x[1]);
   const more = (k) => held(same, ([a, b]) => (a.bet.kinds[k] === undefined || b.bet.kinds[k] === undefined ? null : a.bet.kinds[k] >= b.bet.kinds[k] - 0.03));
   const bl = [...rivers.two, ...rivers.one].filter((s) => s.bluffs);
@@ -236,10 +239,10 @@ export function rules(spots) {
       rows: [["Take most calls away", "few"], ["Take fewest away", "many"]].map(([n, k]) => [n, ...[rivers.two, rivers.one].map((x) => r3(mean(x.filter((s) => s.bluffs).map((s) => s.bluffs[k]))))]),
       on: [rivers.two, rivers.one].map((x) => [0, 1].map((i) => r3(mean(x.filter((s) => s.bluffs).map((s) => s.bluffs.on[i]))))),
       gain: r3(mean(bl.map((s) => s.bluffs.gain))),
-      suit: [r3(mean(bl.filter((s) => s.bluffs.suit).map((s) => s.bluffs.suit[0]))), r3(mean(bl.filter((s) => s.bluffs.suit).map((s) => s.bluffs.suit[1])))],
+      suit: [0, 1].map((i) => r3(mean(suited.map((s) => s.bluffs.suit[i])))),
       held: {
         "the third that takes most calls away bluffs more than the other end": held(bl, (s) => s.bluffs.few > s.bluffs.many),
-        "one card of the suit bluffs more when a flush is possible": held(bl, (s) => s.bluffs.suit && s.bluffs.suit[0] > s.bluffs.suit[1]),
+        "one card of the suit bluffs more when a flush is possible": held(suited, (s) => s.bluffs.suit[0] > s.bluffs.suit[1]),
         "dropped: a ten or higher bluffs more": held(bl, (s) => s.bluffs.high && s.bluffs.high[0] > s.bluffs.high[1]),
         "dropped: a missed straight draw bluffs more": held(bl, (s) => s.bluffs.straight && s.bluffs.straight[0] > s.bluffs.straight[1]),
       },

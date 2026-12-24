@@ -160,6 +160,12 @@ function like(cards, board, why) {
   if (/^Hands without a pair (or a draw)/.test(say)) assert.doesNotMatch(label, /draw|gutshot/, say);
   return say;
 }
+test("the table of rules says what fell, what got weaker and what is new", async () => {
+  const { table } = await import("../../late-table.mjs");
+  const x = (ok, figs) => ({ ok, figs });
+  const l = table({ a: x(true, "40 of 50"), b: x(true, "40 of 50"), c: x(true, "40 of 50") }, { a: x(true, "41 of 50"), b: x(true, "33 of 50"), c: x(false, "20 of 50"), d: x(true, "9 of 9") });
+  assert.deepEqual(l.slice(1).map((t) => t.replace(/^.* of \d+ +/, "")), ["yes", "yes, weaker", "NO", "yes"]);
+});
 test("what is said about hands of the same kind fits the hand: every stored hand, and 200 dealt questions", async () => {
   const S = await import("../../web/js/lesson-spots.js");
   const said = new Set();

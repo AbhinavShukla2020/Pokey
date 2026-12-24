@@ -988,7 +988,7 @@
   "BB called the flop and faces a second bet.": "show",
   "Who folds:": "show",
   "In between stands second pair.": "data: late: second pair by size",
-  "Against half the pot it mostly calls.": "data: late: second pair by size",
+  "Against half the pot it calls more often than it folds.": "data: late: second pair by size",
   "Against one and a half times the pot it mostly folds.": "data: late: second pair by size",
   "Against the full pot it is close: it folds more than half the time on about half of our spots.": "data: late: second pair is close at the pot",
   "One turn, three sizes.": "show",
@@ -1001,9 +1001,9 @@
   "You called a small bet on the flop.": "show",
   "BTN now bets the pot:": "show",
   "You called the flop with bottom pair and no draw. They bet half the pot on the turn. What is mostly right? Fold. Low pairs mostly fold to a second bet, even a small one.": "data: late: low pairs fold the turn",
-  "You have second pair. Which second bet can you mostly call? Half the pot. Second pair mostly calls half the pot and mostly folds to one and a half times the pot.": "data: late: second pair by size",
+  "You have second pair. Which second bet do you call more often than you fold? Half the pot. Second pair calls half the pot more often than it folds. To one and a half times the pot it mostly folds.": "data: late: second pair by size",
   "They bet 6 into 12 on the turn. How much equity does a call need? 25%. 6 / (12 + 6 + 6) = 25%.": "sum: 6 / (12 + 6 + 6) = 25%",
-  "The rule of this lesson: against a second bet low pairs mostly fold at any size, a strong top pair mostly goes on at any size, and second pair mostly calls half the pot, is close against the pot, and mostly folds to one and a half times the pot.": [
+  "The rule of this lesson: against a second bet low pairs mostly fold at any size, a strong top pair mostly goes on at any size, and second pair calls half the pot more often than not, is close against the pot, and mostly folds to one and a half times the pot.": [
    "data: late: low pairs fold the turn",
    "data: late: strong top pair calls the turn",
    "data: late: second pair by size",

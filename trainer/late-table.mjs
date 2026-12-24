@@ -15,12 +15,15 @@ const say = (x) => (Array.isArray(x) ? x.map(say).join(Array.isArray(x[0]) ? " |
 const run = (f) => { try { const [ok, ...figs] = f(); return { ok, figs: figs.map(say).join(", ") }; } catch { return { ok: false, figs: "not measured" }; } };
 const all = (b, p) => (b && p ? Object.fromEntries(Object.entries(claimsOf(b, p)).map(([k, f]) => [k, run(f)])) : {});
 
+/** Did a share of spots ("35 of 47") fall by five points or more? */
+const weaker = (a, b) => { const l = [a, b].map((t) => [...t.matchAll(/(\d+) of (\d+)/g)].map((m) => m[1] / m[2])); return l[0].length === l[1].length && l[0].some((x, i) => x - l[1][i] >= 0.05); };
+/** Lines of the table; "yes, weaker" where the words still hold but a share of spots fell by five points or more. */
 export function table(before, after) {
   const cut = (t, n) => (t.length > n ? t.slice(0, n - 2) + ".." : t.padEnd(n));
   const lines = [`${cut("rule", 44)} ${cut("before", 48)} ${cut("after", 48)} still true?`];
   for (const [k, x] of Object.entries(after)) {
     const old = before[k];
-    lines.push(`${cut(k.replace(/^late: /, ""), 44)} ${cut(old ? old.figs : "-", 48)} ${cut(x.figs, 48)} ${x.ok ? "yes" : old && !old.ok && old.figs !== "not measured" ? "NO, nor before" : "NO"}`);
+    lines.push(`${cut(k.replace(/^late: /, ""), 44)} ${cut(old ? old.figs : "-", 48)} ${cut(x.figs, 48)} ${x.ok ? (old && weaker(old.figs, x.figs) ? "yes, weaker" : "yes") : old && !old.ok && old.figs !== "not measured" ? "NO, nor before" : "NO"}`);
   }
   return lines;
 }
