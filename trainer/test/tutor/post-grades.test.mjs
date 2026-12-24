@@ -35,7 +35,7 @@ test("after the flop a loss the solution can be off by is neither right nor wron
     d.board = C.parse(["", "Kd8c5h", "Kd8c5h2s", "Kd8c5h2s3c"][street]);
     const g = M.grade(d, 1);
     const loss = gap / 100 / 10;
-    const off = [0, 3.5, 7, 7][street] * exploit;
+    const off = [0, 3.5, 7, 7][street] * Math.max(exploit, street === 1 ? 0.005 : 0); // a flop solved here counts as 0.5% off at least
     if (Math.abs(loss - Math.max(0.005, exploit)) < 1e-9 || Math.abs(loss - Math.max(0.005, off)) < 1e-9) continue; // on the very line rounding decides
     const want = loss < Math.max(0.005, exploit) ? "good" : loss < off ? "unsure" : "wrong";
     const say = `street ${street}, exploit ${exploit}, ${gap / 100} bb behind: ${g.grade}, ${because(d, 1).lead}`;
