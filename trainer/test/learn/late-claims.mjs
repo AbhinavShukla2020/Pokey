@@ -44,7 +44,8 @@ export const claimsOf = ({ rules: R }, pots) => {
   "late: strong top pair calls the turn": () => { const r = row(R.secondbet, TOP); return both([Math.max(...r) < 0.35, r.map(p)], most("secondbet", "strong top pair goes on at least half, up to the pot", 0.9), most("secondbet", "strong top pair goes on at least half against 1.5 pots", 0.65)); },
   // The first was 0.6. The charts of 23 December give 58%, and the sentence now says "more often than it folds" and no longer "mostly".
   "late: second pair by size": () => both(most("secondbet", "second pair goes on more than half against half the pot", 0.55), most("secondbet", "second pair folds more than half against 1.5 pots", 0.75), most("secondbet", "second pair folds more to the big bet than to half the pot", 0.9)),
-  "late: second pair is close at the pot": () => { const [a, b] = R.secondbet.held["dropped: second pair folds more than half against the pot"]; return [b >= 30 && a / b > 0.42 && a / b < 0.58, `${a} of ${b}`]; },
+  // "About four in ten": two equally exact solutions of the same turns gave 32 of 74 and 27 of 72. Over all of them it folds 47 to 49% of the time, so "close" stands.
+  "late: second pair is close at the pot": () => { const [a, b] = R.secondbet.held["dropped: second pair folds more than half against the pot"]; return [b >= 30 && a / b > 0.33 && a / b < 0.48, `${a} of ${b}`]; },
   // Was 0.9 for all sizes in one; the charts of 23 December give 89%. "Mostly fold to any second bet" stays, and has to be so at each size by itself.
   "late: gutshots fold the turn": () => { const r = row(R.secondbet, "Gutshot"); return both([Math.min(...r) > 0.7, r.map(p)], most("secondbet", "gutshots fold more than half, any size", 0.85), most("secondbet", "gutshots fold more than half against half the pot", 0.7), most("secondbet", "gutshots fold more than half against the pot", 0.9), most("secondbet", "gutshots fold more than half against 1.5 pots", 0.9)); },
   "late: flush draws by size": () => both(most("secondbet", "flush draws go on more than half against half the pot", 0.8), most("secondbet", "flush draws fold more than half against 1.5 pots", 0.65)),
@@ -66,7 +67,8 @@ export const claimsOf = ({ rules: R }, pots) => {
   "late: raiser's middling pairs check": () => both(most("checkedflop", "raiser: second pair checks more than half", 0.9), most("checkedflop", "raiser: weaker top pair checks more than half", 0.75)),
   "late: a bet drives out nothing": () => both(most("checkedflop", "against the raiser's bet nothing folds more than half", 0.95), most("checkedflop", "against the raiser's bet strong top pair goes on more than half", 0.95)),
   "late: second pair against a first bet": () => both([row(R.checkedflop.facing, "Second pair")[0] < row(R.secondbet, "Second pair")[0] - 0.1, [row(R.checkedflop.facing, "Second pair"), row(R.secondbet, "Second pair")].map((r) => r.map(p))], most("checkedflop", "second pair goes on more than half against half the pot", 0.85), most("checkedflop", "second pair folds more than half against 1.5 pots", 0.55)),
-  "late: nothing folds to the first bet": () => most("checkedflop", "nothing folds more than half against half the pot", 0.9),
+  // "About nine turns in ten": 132 of 143 with turns solved to 0.5%, 92 of 103 to 0.2%, where fewer turns see that size often enough.
+  "late: nothing folds to the first bet": () => { const [a, b] = R.checkedflop.held["nothing folds more than half against half the pot"]; return [b >= 30 && Math.abs(a / b - 0.9) < 0.05, `${a} of ${b}`]; },
   // Bet sizes. These marks were written down and committed before anything was measured, by the words a lesson would use: "mostly", "usually"
   // 70%, "nearly always" 90%. What misses its mark is not said, or said to be no rule. Three missed: one pair smaller than strong hands on a
   // river after two calls (82 of 122), the pot or more on the turn (50 of 72), and a bigger bet on a high turn card (61 of 139).

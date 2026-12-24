@@ -32,7 +32,7 @@ export function pack(d) {
   return { ...rest, t, ...(un.length && { un }), fr: d.freq.map(r4), ev: d.ev && d.ev.map(r4), ...(d.worth && { wo: d.worth }), call: d.toCall || 0, st: d.seats[d.hero.seat].stack, h: d.history.filter((x) => !/ folds$/.test(x)).slice(-14), x: d.view?.exploit ?? null, src: d.view?.source || (d.street ? "" : "chart"), ...(d.multi && { np: d.multi.node.many, here: d.multi.node.solvedHere ? 1 : 0 }) };
 }
 /** Enough of a decision for grade() and labels. */
-export const thin = (q) => ({ un: q.un, freq: q.fr, ev: q.ev || null, ...(q.wo && { worth: q.wo }), pot: q.pot, street: q.s, exploit: (!crowded(q) && q.x) || 0, acts: q.acts.map(readAct) });
+export const thin = (q) => ({ un: q.un, freq: q.fr, ev: q.ev || null, ...(q.wo && { worth: q.wo }), pot: q.pot, street: q.s, exploit: (!crowded(q) && q.x) || 0, view: { source: q.src }, acts: q.acts.map(readAct) });
 /** A stored answer keeps the grade it was given; its rounded shares could tip a close one over. One from a street that is not graded any more loses it. */
 export const gradeOf = (q, i) => (noLonger(q) ? { ...UNGRADED } : q.was && q.was.a === i && GRADES[q.was.g] ? { grade: q.was.g, loss: q.was.l, share: q.was.l === null ? null : q.was.l / q.pot, score: GRADES[q.was.g].score } : grade(thin(q), i));
 /** A stored answer (model.js attempt) as a card's record. What it never kept, such as the betting, stays unknown. */

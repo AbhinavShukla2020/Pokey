@@ -115,8 +115,14 @@ export const worse = (a, b) => ORDER.indexOf(a) - ORDER.indexOf(b);
  */
 const SPREAD = [1, 3.5, 7, 7];
 const reached = (d) => d.exploit ?? d.view?.exploit ?? 0;
+/**
+ * A flop solved on the device counts as this far off at least, also where it was solved on to 0.14%, as in Study and for brought hands.
+ * That distance leaves out turns and rivers, which the small solver plays coarsely, so one answer is hardly surer for it. Flops that ship with the app come from the full solver.
+ */
+const LIVE_FLOP = 0.005;
 /** How finely a decision can be graded, as a share of the pot: half a percent, or as far as its solution can be off if that is more. */
-export const margin = (d) => Math.max(0.005, d.limits ? Math.max(...d.limits) / d.pot : reached(d) * (SPREAD[d.street] || 1));
+export const margin = (d) => Math.max(0.005, d.limits ? Math.max(...d.limits) / d.pot
+  : Math.max(reached(d), d.street === 1 && d.view?.source === "live" ? LIVE_FLOP : 0) * (SPREAD[d.street] || 1));
 /** Below this a loss is called none. From here to margin() it cannot be told whether the answer loses anything: grade() calls it uncertain. */
 export const slight = (d) => (d.limits ? margin(d) : Math.max(0.005, reached(d)));
 /**
