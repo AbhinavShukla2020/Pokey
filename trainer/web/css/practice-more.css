@@ -22,3 +22,4 @@
 /* keys named on a filled button take the colour of its text */
 .pr :is(.btn,.act) kbd{background:none;color:inherit;border-color:currentColor}
 @media(max-width:480px){.pr-menu .pr-set{flex-wrap:wrap}.pr-menu .pr-set>span{flex:1 0 auto}}
+.pr-day span.ring.goal b{font-size:calc(var(--ring)*.27)!important}.pr-day span.ring.goal b:has(.ico){font-size:inherit!important}
