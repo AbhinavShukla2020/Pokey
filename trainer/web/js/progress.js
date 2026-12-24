@@ -12,6 +12,7 @@ import { SURE, onlySure } from "./trust.js";
 import { activity, analyse, analysisFacts, flatten, mistakeText, suggestDrills } from "./leaks.js";
 import { MIN_SKILL, direction, drillFor, focusProgress, habits, keyOf, lessonsFor, skillFacts, skillMap, trends } from "./skills.js";
 import { crowdSay } from "./crowd.js";
+import { tooFine } from "./model.js";
 import { crowdView, date, habitsView, reviewView, skillMapView, trendChart, weekView } from "./progress-parts.js";
 import { whenLine, wonLine, worksView } from "./retest-view.js";
 import { goal as goalDoc, nextUp } from "./next.js";
@@ -509,6 +510,16 @@ export async function show(el) {
       h("section", h("h2", "Or start with one street"), h("ul.pg-drills", begin(1, "Flop", "Bet, check or defend after three cards."), begin(2, "Turn", "Go on or give up when the pot grows."), begin(3, "River", "Value, bluffs and the price of a call."))));
   }
 
+  /** Said on one visit only: older answers that were called wrong and do not count any more (tooFine in model.js). */
+  let changed = 0;
+  function regraded(sessions) {
+    if (!changed && !store.get("meta", "regraded")) {
+      changed = sum(sessions.map((s) => (s.hands || []).filter(tooFine).length));
+      if (changed) store.put("meta", "regraded", { kind: "regraded", n: changed, start: Date.now() });
+    }
+    return changed > 0 && h("p.notice.pg-regraded", { role: "status" }, `${count(changed, "older answer")} no longer ${changed === 1 ? "counts" : "count"} as wrong. What ${changed === 1 ? "it" : "they"} cost is less than the solver could be off by then, so ${changed === 1 ? "it is" : "they are"} left out of your results now. Nothing was deleted.`);
+  }
+
   function draw() {
     if (gone) return;
     const sessions = store.all("sessions");
@@ -528,7 +539,7 @@ export async function show(el) {
     coachSig = "";
     viewOf = null;
     const act = activity(sessions, day);
-    fill(body,
+    fill(body, !starting && regraded(sessions),
       h("section.find", lead(), h("div.pg-next", next(), thisWeek(act))),
       h("div.pg-work", up && worksView(up.works, up.focus)),
       h("div.pg-more",
