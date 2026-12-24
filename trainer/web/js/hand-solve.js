@@ -403,7 +403,7 @@ export function handFacts(hand, solve, { focus = null, short = false } = {}) {
       line += ` How exact: ${howSure(x, hand)}`;
       if (x.equity !== undefined && x.equity !== null) line += ` Against everyone still in at once the hand has about ${pct(x.equity)} equity; an equal share would be ${pct(1 / x.players)}. Ranges estimated from the betting: ${x.holds.join("; ")}.`;
       if (x.forced) line += " The solver would rarely hold this hand here, so it was added to the range.";
-    } else line += ` ${x.state === "wait" ? "Not solved yet" : "NOT SOLVED"}: ${x.state === "wait" ? "still being worked on" : x.why} Give no frequencies or EV for it, and call any advice a judgement.`;
+    } else line += ` ${x.state === "wait" ? "Not solved yet" : "NOT SOLVED"}: ${x.state === "wait" ? "still being worked on." : x.why} Give no frequencies or EV for it, and call any advice a judgement.`;
     if (focus === x.at) line += " This is the decision on the player's screen.";
     out.push(line);
   });

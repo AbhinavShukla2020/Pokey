@@ -141,7 +141,7 @@ function talk(chat, { first, key, wants, chips, onOpen }) {
     if (e?.off) off = e.message;
     noted(e);
     const t = chat.turns[1];
-    if (key && !e && t?.role === "assistant" && !t.cut && !t.loose && !t.misread && chat.turns.length === 2) keep(key, t.text, t.next || []);
+    if (key && !e && t?.role === "assistant" && !t.cut && !t.loose && !t.misread && !t.odds && chat.turns.length === 2) keep(key, t.text, t.next || []);
   };
 
   async function begin(asked) {

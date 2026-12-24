@@ -27,7 +27,7 @@ h1{font-size:28px}
 }
 @media(min-width:981px),(min-height:501px){
 @container (min-width:700px){
-.study .wk{--above:246px}.study .wk.pf{--above:318px}
+.study .wk{--above:286px}.study .wk.pf{--above:358px}
 .study .wk.pf:not(.both){grid-template-areas:"line line" "main acts" "main felt" "main more"}
 .study .wk:not(.pf,.both):not(:has(>.wk-acts)){grid-template-areas:"line line" "main felt" "main more";grid-template-rows:auto auto 1fr}
 .wk-more,.wk-acts{padding:14px 16px 16px;align-self:start}
@@ -50,7 +50,7 @@ body:not(.tutor-on) .pr{--side:clamp(440px,38vw,640px)}
 .pr-dock{padding:12px 20px 16px}.pr-dock .btn,.pr-dock .act{min-height:60px}.pr-dock .btn{font-size:17px}.pr-dock .pr-on:has(.btn+.btn) .btn.main{min-height:44px}.pr-dock .pr-on .btn.quiet{min-height:32px;font-size:15px;padding-block:2px}
 .pr-grade h3{font-size:26px}.pr-grade .num{font-size:16px}.pr-mark{width:42px;height:42px}
 .pr-fb{gap:12px}.pr-fb>.co,.pr-fb .co-body{display:contents}
-.pr-fb>*{order:3}.pr-fb>:is(.pr-grade,.pr-better,.co-react,p:not(.pr-exact)){order:0}.pr-fb .co-react,.pr-fb .co-quiz,.pr-fb .co-why,.pr-fb .co-check{order:1}.pr-fb .co-talk{order:3}.pr-fb>.seg,.pr-fb>.seg+div{order:2}
+.pr-fb>*{order:3}.pr-fb>:is(.pr-grade,.pr-better,.co-react,p:not(.pr-exact)){order:0}.pr-fb .co-react,.pr-fb .co-quiz,.pr-fb .co-why,.pr-fb .co-check{order:1}.pr-fb .co-plan{order:2}.pr-fb .co-talk{order:3}.pr-fb>.seg,.pr-fb>.seg+div{order:2}
 .co-why{gap:10px;font-size:16px}.co-lead{font-size:17px}
 .pr-fb .co-tip{background:none;color:var(--ink);padding:0;border-radius:0;font:600 17px/1.35 var(--body)}.pr-fb .co-tip>b{display:inline;font:inherit;color:var(--brand);opacity:1}
 .co-rest{gap:4px;font-size:15px}

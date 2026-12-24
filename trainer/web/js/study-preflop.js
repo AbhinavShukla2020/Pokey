@@ -10,11 +10,12 @@ import { comboOf, preDealer, quizPanel } from "./study-quiz.js";
 import { libraryIndex } from "./tree.js";
 import { mixFill, rangeGrid } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
-import { actLabel, actSay, amount, bringUp, count, drillLink, ev2, evIn, evs, evShort, handsIn, num, readLine, resolve, sameLine, seg, shade, share, spotName, strip, tiles, TOKEN, trail, tutorLink } from "./study-kit.js";
+import { actLabel, actSay, amount, bringUp, count, drillLink, ev2, evIn, evs, evShort, handsIn, num, onlyRow, readLine, resolve, sameLine, seg, shade, share, spotName, strip, tiles, TOKEN, trail, tutorLink } from "./study-kit.js";
 import { icon } from "./app.js";
 import { unit } from "./setup.js";
 import { BORROWED, borrowed } from "./seats.js";
 import { settings } from "./settings.js";
+import { chartShape, notHere } from "./waiting.js";
 import { rangeText } from "./rangepicker.js";
 import { ROUGH, disorder, roughness } from "./tutor-facts.js";
 
@@ -123,6 +124,9 @@ export async function show(el, opt, ctx) {
   const lay = (m, a, x) => (fill(main, m), fill(acts, a), fill(more, x));
   drawSpots();
 
+  /** Until the first chart is here, and for as long as other stacks take on a slow connection, the page says what is coming. */
+  const arriving = () => fill(main, chartShape("Opening the chart"));
+  arriving();
   async function render() {
     const id = ++run;
     let pfs;
@@ -130,10 +134,10 @@ export async function show(el, opt, ctx) {
       pfs = await states(state.line, conf());
     } catch (e) {
       if (id !== run) return;
-      if (state.line.length) return toLine(state.line.slice(0, -1));
+      // A line that cannot be played is shortened. Charts that did not arrive are another matter.
+      if (state.line.length && !/fetch/i.test(e.message)) return toLine(state.line.slice(0, -1));
       both.value = `${state.players} ${state.stack}`;
-      return fill(frame, h("div.load", { role: "alert" }, h("h2", "The solver could not start"), h("p", "Check your connection and reload the page. Your history is safe."),
-        h("button.btn", { type: "button", onclick: () => location.reload() }, "Reload")));
+      return fill(frame, notHere("The charts did not arrive", "Check your connection. Your history is safe.", () => (fill(frame, steps, felt, main, acts, more), arriving(), render())));
     }
     lent = await borrowed(state.players, state.stack);
     odd = await sizeNote(state.line.slice(0, state.at), conf()).catch(() => "");
@@ -236,7 +240,7 @@ export async function show(el, opt, ctx) {
       const w = k === null ? 0 : reach[k];
       const hand = k !== null && seat === me;
       fill(play,
-        h("div.wk-say", h("h3", hand ? `${names[me]} with ${className(k)}` : `${names[me]}, whole range`),
+        h("div.wk-say", { class: hand || seat !== me || !ok ? "" : "whole" }, h("h3", hand ? `${names[me]} with ${className(k)}` : `${names[me]}, whole range`),
           hand && k === state.k ? h("button.btn.quiet.small", { type: "button", onclick: () => choose(null) }, "Whole range") : h("span.soft.num", total && !hand ? `${total.combos.toFixed(0)} combos, ${pct(total.combos / 1326)} of hands` : "")),
         tiles(pf.acts, hand ? q : total?.mix, { combos: total && !hand ? total.combos : undefined, ev: q && pf.worth ? pf.worth.map((a) => a[k] / 100) : null, chosen: done === undefined ? -1 : pf.acts.findIndex((a) => TOKEN(a) === done), onPick: follow, onPeek: seat === me && ok && ((i) => { peek = i; grid.paint(); }) }),
         h("p.soft.small", !hand ? (ok || seat !== me ? "Tap an action to follow it, or a hand to see how it is played." : "Tap an action to follow it.")
@@ -292,20 +296,15 @@ export async function show(el, opt, ctx) {
     });
     drawPlay(state.k);
     drawAsk();
-    const only = h("select", { "aria-label": "Show one action only" }, h("option", { value: "" }, "All actions"), pf.acts.map((a, i) => h("option", { value: String(i) }, `Only ${actLabel(a).toLowerCase()}`)));
-    only.value = state.focus === null ? "" : String(state.focus);
-    only.addEventListener("change", () => {
-      state.focus = only.value === "" ? null : +only.value;
-      grid.paint();
-    });
+    const only = seat === me && ok && lens.startsWith("mix") && onlyRow(pf.acts, { value: state.focus, onPick: (i) => ((state.focus = i), grid.paint()) });
     const view = h("select.view", { "aria-label": "What the chart shows" }, views.map(([v, t]) => h("option", { value: v, selected: v === lens }, t)));
     view.addEventListener("change", () => set({ lens: view.value, focus: null }));
     const notes = [
       !pf.known ? h("p.notice", "An earlier step in this line was not trained, so the ranges from here on are rough.") : null];
     lay([
       h("div.wk-say", h("h2", spotName(line, state.players)), h("span.soft.num", pf.toCall > 0 ? (pf.acts?.some((a) => a.t === "c") ? `${amount(pf.toCall)} to call` : "Raise or fold") : "Nothing to call")),
-      notes, box,
-      h("div.lens", acted.length ? seg([me, ...acted].map((s) => [s, names[s]]), seat, (v) => set({ seat: v, focus: null }), "Whose range") : null, seat === me && ok && [view, lens.startsWith("mix") && only]),
+      notes, box, only,
+      h("div.lens", acted.length ? seg([me, ...acted].map((s) => [s, names[s]]), seat, (v) => set({ seat: v, focus: null }), "Whose range") : null, seat === me && ok && view),
       ranged && meaning,
       scale > 1 ? h("p.soft.small", `${names[seat]} almost never gets here, so the bars are drawn ${Math.round(scale)} times taller.`) : null],
     [owned(), play, ask],
@@ -440,10 +439,10 @@ export async function show(el, opt, ctx) {
     });
     const loose = h("div");
     if (pf.known) guessed(state.line, conf()).then((l) => l.size && fill(loose, h("p.notice.rough", `The charts have no good answer for how ${[...l].map((i) => names[i]).join(" and ")} got here, so ${l.size > 1 ? "their ranges are" : "that range is"} a guess.`)), () => {});
-    lay([h("div.wk-say", h("h2", title), h("span.soft.num", `Pot ${num(pf.pot)}, ${kind}`)),
+    lay([h("div.wk-say.closing", h("h2", title), h("span.soft.num", `Pot ${num(pf.pot)}, ${kind}`)),
       !pf.known ? h("p.notice", "Part of this line was not trained, so these ranges are rough.") : null, loose, owned(),
       grid,
-      h("div.lens", seg(live.map((i) => [i, `${names[i]}'s range`]), seat, (v) => set({ seat: v }), "Whose range"), h("span.soft.num", `${handsIn(reach).toFixed(0)} combos, ${pct(handsIn(reach) / 1326, 1)} of hands`)), meaning],
+      h("div.lens.near", seg(live.map((i) => [i, `${names[i]}'s range`]), seat, (v) => set({ seat: v }), "Whose range"), h("span.soft.num", `${handsIn(reach).toFixed(0)} combos, ${pct(handsIn(reach) / 1326, 1)} of hands`)), meaning],
     h("div.stackv.wide", next));
   }
 

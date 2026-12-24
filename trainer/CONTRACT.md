@@ -44,7 +44,8 @@ chart's own slate there. `test/theme/contrast.test.mjs` checks the labels, and t
 calls carry level lines, bets and raises slanting ones, folds none. `settings.js` puts `data-marks="on"` on `:root`. Every chart gets them from
 `mixFill`; anything else painted in one action's colour needs `"data-m": markOf(action)` (`js/grid.js`) on its `i`, and css/study.css does the rest.
 **Study's charts** (`js/study-view.js`): the Range view is coloured by what a hand has made (`madeOf`, `madeKey`, tokens `--k-value` `--k-mid` `--k-draw`
-`--k-air`); before the flop, where that means nothing, it shows equity against the last raiser. `chart(..., {only: i})` shows one action alone.
+`--k-air`); before the flop, where that means nothing, it shows equity against the last raiser. `chart(..., {only: i})` shows one action alone. The key under a chart that switches it is `onlyRow()` in `study-kit.js`.
+An item `{wait, hint, onView}` in `strip()` is a step still to come: a seat before the flop, the next card after it.
 `kindsPanel`, `comboTile`, `filterPanel` and `chart` also serve pots with several players: `facts()` in `multiway-study.js` gives them the form they read.
 
 Money is in big blinds. Preflop lines are arrays from the first player to act: `["f","f","f","r2.5","f","c"]`
@@ -57,6 +58,18 @@ Seven and eight seats before the flop appear by themselves (the seat choice in P
 switch to set. New charts and the engine that reads them must be put in place together: an old `engine.wasm` refuses a newer
 `preflop.bin`, and then nothing works. `node --test test/eight/*.test.mjs` and `test/eight/screen.test.cjs` run in both states. A line whose
 chart is out of order by more than `ROUGH` (`disorder` in `tutor-facts.js`) is not dealt, and Study says so.
+
+**Starting fast.** `js/start.js` (a plain script in the head) starts the solver's worker before any module is there, `index.html` asks for all
+modules of Home together and `js/loads.js` names those of the other screens. Both lists are written by `node trainer/loads.mjs`: run it after
+adding a module or an import (`test/speed/pack.test.mjs` fails otherwise; the app works all the same, only slower). `js/waiting.js` has what
+stands on a screen meanwhile: `waitShape(name, text)`, `chartWait(text)` (says how far the charts are), `notHere(title, text, again)`. Whatever
+can take more than a second shows its shape at once and says what is coming; what fails offers "Try again" and must really try again, so a
+promise kept for later has to be dropped when it fails.
+**The hosted copy** (`hosted.sh`, `pack.mjs`): the charts go out packed in two parts, what questions at 100 bb need and the other stacks, which
+together give `preflop.bin` to the last byte. They and the engine carry a name made from their content, and the page names the ones it belongs
+to (`<meta name="pokey-data">`), so versions cannot mix. `js/worker.js` keeps them in the browser's cache `pokey-data` and drops older ones.
+The engine gets the entries in pieces of 256 KB (`load_more`), so that the charts
+are never in its memory both as a file and as tables; an engine built before that takes the whole file and needs twice the room. `web/` itself, our own server and the tests use the plain files. `node trainer/test/speed/measure.cjs` measures the start on a slow phone.
 
 ## Modules other modules rely on (exact exports)
 
@@ -109,6 +122,8 @@ chart is out of order by more than `ROUGH` (`disorder` in `tutor-facts.js`) is n
   could tell right from wrong in it. `crowd(all)` (as `analyse().crowd`) has the scores by players and street, each street against the same decisions heads-up, and the weaknesses that
   come with the crowd; those also stand in `leaks` and `signs` with the topic `multiway`. After a change run `crowd-players.mjs` in `test/progress` next to `run.mjs`.
 * `js/lesson-checks.js`: when a proven lesson is asked again (three weeks, then 7 and 16 more; a week after a miss), one a day at the most. `next.checkToday()`, `go("learn", {lesson, check: true})`.
+* `js/late.js`: turns and rivers solved when asked for, from stored pots (`data/late-spots.json`). A lesson's `prove: [{late: {from, at, hands}}]` deals from it: `from` "bet", "quiet", "bet bet", "bet quiet"; `at` "bet" (the raiser after a check), "face" (the big blind against that bet), "first" (the big blind to act first), "probe" (the raiser against its bet), "two" (which of two hands is the better bluff). Only one solve runs at a time, the next is worked out ahead.
+* `js/late-live.js`: the pictures `measured`, `holds`, `airs` for a lesson's `live` step.
 * Shares of new spots: `needs()`/`owed()` in `drills.js` say what is set aside after the flop (what a finding or an early sign points to 30 and 15%, 3-bet pots 15% when a sign there is third or later, rivers 20%, three or more players 20%);
   `dealer()` in `mix.js` uses them for Endless and `daily.js` has the same floors for today's session.
 * The re-test: `js/retest.js` (pure) and `js/retest-view.js`. `go("practice", {mode: "retest", focus: id})` deals 20 spots of one weakness that was a focus, a few of them with the old habit as the right play. `works(plan, x)` in `tutor-plan.js` tells how each focus stands: training, ready, again or better. What a re-test has shown to be better no longer counts as a finding (`overcome()`, used by `analyse()`). Drills take `opt.tells(answer) -> weight` to choose the hand by the answer it would leave behind.
@@ -272,7 +287,7 @@ without Claude), `lines(chat)` (memory for the first message), `after(chat)`, `c
 `js/tutor-front.js` gives `front({off})`, the sections on the Tutor screen.
 
 * `js/tutor-topics.js`: ideas with their words, lesson and drills. `topicOf(text)`, `topicOfDrill(id)`, `topicOfSpot(attempt | decision)`.
-  A new drill or lesson should be added here, otherwise plan and quiz do not know it.
+  A new drill or lesson should be added here, otherwise plan and quiz do not know it. A lesson that goes on with an idea stands in its `then`; `lessonsOf(topic)` lists them all and a plan gives the first one not read.
 * `js/tutor-quiz.js`: `[[quiz topic="turn-barrel"]]`. Questions come from `drills.js`, `grade()` decides, answers go into
   `sessions/<uid>` with `mode: "quiz"` and `topic`; misses go into `cards`. Claude reacts only as `settings().coach` allows.
 * `js/tutor-spotcard.js`: a decision as a card drawn from a stored record alone (`pack`, `unpack`, `spotCard`, `spotSay`).
@@ -294,14 +309,18 @@ without Claude), `lines(chat)` (memory for the first message), `after(chat)`, `c
 * `js/tutor-lesson.js`: `lessonOf(answers)`, a lesson from the idea that cost most in the latest 200 answers.
 * Every answer may end in a line `Follow-ups: a | b`; `followUps()` in `tutor-marks.js` takes it off and `Chat` keeps it as `next`.
 * Optional fields of a stored turn: `next` (questions to offer), `cut` (broken off), `loose` (figures the app did not find in the facts or lookups,
-  `doubts()` in `tutor-check.js`), `misread` (what the hand really is), `about` (the attempt a quiz or walk answer is about). `note`, what the app added
+  `doubts()` in `tutor-check.js`), `misread` (what the hand really is), `odds` (the grade on screen, when the first answer judges the
+  player's choice the other way round: `atOdds()`), `about` (the attempt a quiz or walk answer is about). `note`, what the app added
   to a question, stays in memory so that a talk only grows and can come from the prompt cache; it is not stored.
 * `ai.js` sends the standing instructions as a text block of their own; the server marks that block for the cache (`marked()`).
 * `roughness(decision)` in `tutor-facts.js`: why 3-bet, 4-bet and limped pots are less sure, in words; "" for a plain raised pot.
 * `js/tutor-check.js`: `faults(text, {given, hole, board})`, checks on Claude's words that need no judgement.
 * `exactness(decision)` in `tutor-facts.js` adds one "How exact" line to the facts of every decision.
-* `js/tutor-lead.js`: what the app itself asks for under a practice answer (`opening`, `SHORT`), without a page.
+* `js/tutor-lead.js`: what the app itself asks for under a practice answer (`opening`, `SHORT`), without a page. The request follows the grade: right, fine but not
+  the solver's play, close, a small slip, a miss, or not graded. It quotes the words on screen in the amounts on screen.
+* `js/tutor-units.js`: a decision in the player's own terms: `moneyLine` (sizes in dollars) and `seatLine` (UTG of six is the LJ of eight).
 * `js/tutor-crowd.js`: facts for pots with three or more players (`crowdFacts`), and `replies(v, i)`, who folds to a bet, seat by seat.
+  `settled(d)`: what is plain in a pot too rough to grade, or null. Only a fold with far more wins than the price asks counts.
   The lookups in `tutor-facts.js` read those pots too. `other_line` gives any other betting on the same street.
 * `js/tutor-tools.js`: lookups every chat has: `my_results` (leaks.js) and `work_out_hand` (a hand told in words, through hand-solve.js).
   `chat.toolList(drill)` is the whole list, at most 16.

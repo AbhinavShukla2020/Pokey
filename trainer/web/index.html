@@ -6,12 +6,90 @@
 <meta name="claude:search" content="A no-limit hold'em trainer with a real GTO solver. Practise common preflop and postflop spots, get every decision graded against the solver, ask an AI tutor about any hand, study ranges and solved boards, and track leaks over time. A light, precise interface around one petrol table. Similar to GTO Wizard.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f3f6f8">
+<link id="fonts" rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Semi+Condensed:wght@600;700;800&family=Sofia+Sans:wght@400;500;600;700;800&display=swap">
+<!-- the modules of Home, by trainer/loads.mjs -->
+<link rel="modulepreload" href="js/app.js">
+<link rel="modulepreload" href="js/basics-lessons.js">
+<link rel="modulepreload" href="js/because.js">
+<link rel="modulepreload" href="js/cards.js">
+<link rel="modulepreload" href="js/check.js">
+<link rel="modulepreload" href="js/crowd.js">
+<link rel="modulepreload" href="js/daily.js">
+<link rel="modulepreload" href="js/dealer.js">
+<link rel="modulepreload" href="js/defend.js">
+<link rel="modulepreload" href="js/drills.js">
+<link rel="modulepreload" href="js/engine.js">
+<link rel="modulepreload" href="js/flop-pool.js">
+<link rel="modulepreload" href="js/grid.js">
+<link rel="modulepreload" href="js/guessed-answers.js">
+<link rel="modulepreload" href="js/hhparse.js">
+<link rel="modulepreload" href="js/home.js">
+<link rel="modulepreload" href="js/join.js">
+<link rel="modulepreload" href="js/late-lessons.js">
+<link rel="modulepreload" href="js/late-live.js">
+<link rel="modulepreload" href="js/late.js">
+<link rel="modulepreload" href="js/leaks.js">
+<link rel="modulepreload" href="js/lesson-checks.js">
+<link rel="modulepreload" href="js/lesson-live.js">
+<link rel="modulepreload" href="js/lesson-spots.js">
+<link rel="modulepreload" href="js/lesson-tasks.js">
+<link rel="modulepreload" href="js/lessons.js">
+<link rel="modulepreload" href="js/model.js">
+<link rel="modulepreload" href="js/motif.js">
+<link rel="modulepreload" href="js/multiway-lessons.js">
+<link rel="modulepreload" href="js/multiway-lib.js">
+<link rel="modulepreload" href="js/multiway-live.js">
+<link rel="modulepreload" href="js/multiway-solve.js">
+<link rel="modulepreload" href="js/multiway.js">
+<link rel="modulepreload" href="js/next.js">
+<link rel="modulepreload" href="js/patterns.js">
+<link rel="modulepreload" href="js/place.js">
+<link rel="modulepreload" href="js/preflop-why.js">
+<link rel="modulepreload" href="js/quickfire-games.js">
+<link rel="modulepreload" href="js/realise.js">
+<link rel="modulepreload" href="js/retest.js">
+<link rel="modulepreload" href="js/seats.js">
+<link rel="modulepreload" href="js/settings.js">
+<link rel="modulepreload" href="js/setup.js">
+<link rel="modulepreload" href="js/skills.js">
+<link rel="modulepreload" href="js/spare.js">
+<link rel="modulepreload" href="js/store.js">
+<link rel="modulepreload" href="js/study-kit.js">
+<link rel="modulepreload" href="js/table-money.js">
+<link rel="modulepreload" href="js/table.js">
+<link rel="modulepreload" href="js/theory.js">
+<link rel="modulepreload" href="js/told.js">
+<link rel="modulepreload" href="js/tools.js">
+<link rel="modulepreload" href="js/tree.js">
+<link rel="modulepreload" href="js/trust.js">
+<link rel="modulepreload" href="js/tutor-check.js">
+<link rel="modulepreload" href="js/tutor-contrast.js">
+<link rel="modulepreload" href="js/tutor-crowd.js">
+<link rel="modulepreload" href="js/tutor-facts.js">
+<link rel="modulepreload" href="js/tutor-marks.js">
+<link rel="modulepreload" href="js/tutor-memory.js">
+<link rel="modulepreload" href="js/tutor-plan-view.js">
+<link rel="modulepreload" href="js/tutor-plan.js">
+<link rel="modulepreload" href="js/tutor-quiz.js">
+<link rel="modulepreload" href="js/tutor-spotcard.js">
+<link rel="modulepreload" href="js/tutor-topics.js">
+<link rel="modulepreload" href="js/tutor-units.js">
+<link rel="modulepreload" href="js/util.js">
+<link rel="modulepreload" href="js/waiting.js">
+<!-- end of modules -->
+<link rel="preload" as="fetch" crossorigin="anonymous" href="data/worth.json">
+<link rel="preload" as="fetch" crossorigin="anonymous" href="data/defend.json">
+<link rel="preload" as="fetch" crossorigin="anonymous" href="data/bigopens.json">
+<link rel="preload" as="fetch" crossorigin="anonymous" href="data/threebets.json">
+<link rel="preload" as="fetch" crossorigin="anonymous" href="data/flops/index.json">
+<link rel="preload" as="fetch" crossorigin="anonymous" href="data/multi/index.json">
 <script src="js/theme.js"></script>
+<script src="js/loads.js"></script>
+<script src="js/start.js"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Pokey">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Semi+Condensed:wght@600;700;800&family=Sofia+Sans:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/practice.css">
 <link rel="stylesheet" href="css/practice-more.css">
@@ -28,7 +106,10 @@
 <link rel="stylesheet" href="css/desk.css" media="(min-width:900px)">
 </head>
 <body>
-<div id="app"><main id="main"><div class="load"><h2>Pokey</h2><p>Opening</p></div></main></div>
+<div id="app"><main id="main"><div id="first">
+<h1 id="first-name">Pokey</h1><p id="first-say" role="status">Opening your trainer</p>
+<div class="shape" aria-hidden="true"><i class="tall"></i><i></i><i></i><i></i></div>
+</div></main></div>
 <script type="module" src="js/app.js"></script>
 <script type="module" src="js/install.js"></script>
 </body>

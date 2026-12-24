@@ -16,6 +16,7 @@ import { askKind, lessonNode } from "./lesson-spots.js";
 import { TASKS } from "./lesson-tasks.js";
 import { TASTE } from "./lessons.js";
 import { MULTI_LIVE, multiQuestion } from "./multiway-live.js";
+import { LATE_LIVE } from "./late-live.js";
 
 const token = (a) => (a.t === "r" ? (a.allin ? "a" : "r" + a.to) : a.t);
 /** "f f R f R" to a real line: each R is the size the solver itself would use there, L its larger one, near what live tables open to. */
@@ -931,6 +932,7 @@ export function blockers() {
 
 export const LIVE = {
   ...MULTI_LIVE,
+  ...LATE_LIVE,
   ...TASKS,
   charts, opens, advantage, solved, sprs, geometry, crowd, opponents, seats, spot, spotFlop, bySeat, risk, reraise, close, among, shared, dials, kinds, ways, meets, duel, outs, rule, against, implied, blindPrice, plan, turns, backdoor, catcher, blockers,
   odds: (o) => oddsTool({ lesson: true, ...o }), semi: (o) => semiTool({ fixed: true, ...o }),

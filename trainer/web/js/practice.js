@@ -27,7 +27,8 @@ import { dropOpen, earlier as answersBefore, keepOpen, openQuestion, openRun, wh
 import { pace, playout } from "./playout.js";
 import { SURE, onlySure } from "./trust.js";
 import { worthWords } from "./defend.js";
-import { preflop } from "./engine.js";
+import { coming as charts, onComing, preflop } from "./engine.js";
+import { tellCharts } from "./waiting.js";
 import { acting, bigNow, looseNow, pickSeats, preOpt, wantedSeats } from "./seats.js";
 
 const RUN_MAX = 100; // answers per stored session document
@@ -528,7 +529,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
   const cost = !counts(g) ? "The solver's own answer is in doubt here, so this does not count for or against you" : g.close ? (d.ev ? `${cap(word(mine))} and ${word(rival)} are worth about the same` : `The solver does both: ${word(mine)} ${pct(share(mine))}, ${word(rival)} ${pct(share(rival))}`)
     : g.loss === null ? g.score === 100 ? `The solver does this ${pct(share(mine))} of the time`
       : share(mine) < 0.005 ? `${cap(word(mine))} is almost never the solver's play` : `${cap(word(mine))} is the solver's play ${pct(share(mine))} of the time`
-    : g.loss < 0.005 ? "Nothing lost"
+    : g.loss < 0.005 ? share(mine) < 0.3 ? "Worth as much as the solver's usual play" : `The solver does this ${pct(share(mine))} of the time`
     : g.score === 100 ? (g.share < margin(d) ? `Too close to matter: ${value2(g.loss)}` : `The solver does this ${pct(share(mine))} of the time, worth ${value2(g.loss)} less`)
     : `Costs ${value2(g.loss)}, ${pct(g.loss / d.pot, g.loss / d.pot < 0.1 ? 1 : 0)} of the pot`;
   const label = g.close ? "Good, it is close" : GRADES[g.grade].label; // never "close call": that is an action here
@@ -778,8 +779,19 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     };
     // Quick spots should not flash a loading message.
     const t = setTimeout(lay, 250);
+    // On a first visit the charts may still be on their way: then it says that, and how far they are.
+    const news = () => {
+      if (now || gone || (on && !box.isConnected)) return off();
+      if (charts.here) return off(), (p.textContent = text), void (i.style.width = "4%");
+      if (!box.isConnected) return;
+      on = true;
+      tellCharts(p);
+      if (charts.of) i.style.width = pct(Math.min(1, Math.max(0.04, charts.bytes / charts.of)));
+    };
+    let on = false;
+    const off = charts.here ? () => {} : onComing(news);
     fill(dock);
-    return { stop: () => clearTimeout(t), say: (x, b) => (clearTimeout(t), (p.textContent = x), box.isConnected || lay(), fill(dock, b)), progress: (x) => x.exploit && (i.style.width = pct(Math.min(1, Math.max(0.04, 1 - Math.log(Math.max(x.exploit, x.target) / x.target) / Math.log(1 / x.target))))) };
+    return { stop: () => (clearTimeout(t), off()), say: (x, b) => (clearTimeout(t), off(), (p.textContent = x), box.isConnected || lay(), fill(dock, b)), progress: (x) => x.exploit && (i.style.width = pct(Math.min(1, Math.max(0.04, 1 - Math.log(Math.max(x.exploit, x.target) / x.target) / Math.log(1 / x.target))))) };
   };
   const trouble = (e) => {
     if (gone) return;
@@ -1384,9 +1396,10 @@ function picker(el) {
     const s = l.length ? mastery(l.map((a) => a.score)) : null;
     return line(d.name, d.error || [d.blurb, sureSays(d.sure || "all")].filter(Boolean).join(" "), s !== null && h("span.pr-score.num", ring(s / 100, String(s), { cls: skillTone(s, l.length), label: `Score ${s} out of 100` }), h("small", plural(l.length, "spot"))), () => play(d), extra);
   };
+  const bots = ["Play against bots", "A cash table for as long as you like", () => go("play"), "table game"];
   const ways = () => [
     flops().length > 0 && ["Play a full hand", "From before the flop to the river, one opponent", () => begin({ mode: "hand", title: "Full hand" }), "whole hand streets"],
-    SCREENS.play && ["Play against bots", "A cash table for as long as you like", () => go("play"), "table game"],
+    SCREENS.play && bots,
   ].filter(Boolean);
   const skills = () => [
     ["Think in ranges", "Questions about everything a player can hold", () => begin({ mode: "ranges", title: "Whole ranges" }), "range"],
@@ -1452,7 +1465,9 @@ function picker(el) {
     h("div.pr-start",
       // When the day is done the panel above leads on to more, so Endless is only a quiet way in.
       h("div.pr-endless", h("button.pr-big", { type: "button", onclick: () => begin({ mode: "endless", title: "Endless" }) }, h("span.pr-art", { "aria-hidden": "true" }, tableTop(), h("span.cards.mine", card(51), card(46))), h("b", "Endless"), endlessWords), streetsSeg(sayEndless)),
-      h("button.pr-again", { type: "button", onclick: () => (kept ? begin({ mode: "review", title: "Review" }) : toast(noReview() || "Nothing to review yet. Missed spots collect here.")) }, icon("review"),
+      // With nothing to review its place goes to the table, which is otherwise three taps away.
+      !kept && !noReview() && SCREENS.play ? h("button.pr-again", { type: "button", onclick: bots[2] }, icon("play"), h("b", bots[0]), h("span", bots[1]))
+      : h("button.pr-again", { type: "button", onclick: () => (kept ? begin({ mode: "review", title: "Review" }) : toast(noReview() || "Nothing to review yet. Missed spots collect here.")) }, icon("review"),
         h("b", "Review mistakes"), h("span", !kept ? noReview() || "Nothing yet. Spots you miss come back here." : due ? `${plural(due, "missed idea")} due again.` : "None due today. You can still look at the last ones."))),
     sureRow(el), !onlySure() && seatsRow(), toggle, panel);
   bigReady().then((ok) => ok && more.open && panel.isConnected && drawMore());

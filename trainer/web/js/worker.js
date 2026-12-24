@@ -27,13 +27,239 @@ function call(req) {
 }
 
 let code; // the engine's bytes, handed on to helpers
-async function boot(m) {
-  const bytes = m.bytes || (code = await (await fetch(m.wasm)).arrayBuffer());
-  x = (await WebAssembly.instantiate(bytes, { env: { now_ms: () => performance.now() } })).instance.exports;
-  if (m.preflop) {
-    const b = new Uint8Array(await (await fetch(m.preflop)).arrayBuffer());
-    if (!x.load(put(b), b.length)) throw new Error("the preflop strategy could not be read");
+
+/* ----- getting the files -----
+   `m.kit`, if the page has one, names the files made by trainer/pack.mjs: {engine, charts: [first part, the rest], bytes, sum}. Their
+   names change with what is in them, so a copy kept here is never out of date and is never fetched twice, whatever the host says
+   about keeping files. Without a kit, or in a browser that cannot unpack, the plain engine.wasm and preflop.bin are loaded. */
+
+const KEPT = "pokey-data";
+let got = {}; // address -> bytes so far, for the player who waits
+let told = 0;
+function tell(u, n) {
+  got[u] = n;
+  if (performance.now() - told < 150) return;
+  told = performance.now();
+  postMessage({ id: 0, coming: Object.values(got).reduce((a, b) => a + b, 0) });
+}
+const lost = (u) => `The ${/engine/.test(u) ? "solver" : "charts"} could not be fetched. Check your connection.`;
+async function bytesOf(r, u) {
+  if (r.ok === false) throw Object.assign(new Error(lost(u)), { gone: true });
+  if (!r.body?.getReader) return new Uint8Array(await r.arrayBuffer());
+  const parts = [];
+  let n = 0;
+  for (const from = r.body.getReader(); ; ) {
+    const { done, value } = await from.read();
+    if (done) break;
+    parts.push(value);
+    tell(u, (n += value.length));
   }
+  const out = new Uint8Array(n);
+  n = 0;
+  for (const p of parts) out.set(p, n), (n += p.length);
+  return out;
+}
+const pause = (ms) => new Promise((k) => setTimeout(k, ms));
+/** One file; a second try for a connection that broke. `keep`: hold on to it for the next visit. */
+async function get(u, { keep, ...how } = {}) {
+  const box = keep && typeof caches === "object" ? await caches.open(KEPT).catch(() => null) : null;
+  const had = await box?.match(u).catch(() => null);
+  if (had) return new Uint8Array(await had.arrayBuffer());
+  const ask = (how) => fetch(u, how).then((r) => bytesOf(r, u)).catch((e) => { throw e.gone ? e : new Error(lost(u)); });
+  const b = await ask(how).catch((e) => { if (e.gone) throw e; return pause(700).then(() => ask({ ...how, cache: "reload" })); });
+  if (box) box.put(u, new Response(b)).catch(() => {}); // no room, or not allowed: it is fetched again next time
+  return b;
+}
+/** Files of earlier versions go. */
+async function tidy(names) {
+  const box = await caches.open(KEPT);
+  for (const k of await box.keys()) if (!names.includes(k.url)) await box.delete(k);
+}
+
+/* ----- the charts, packed -----
+   A part holds some of the entries of preflop.bin (bot/src/blueprint.rs): version, count, then the number of actions of each, the keys
+   (six bytes, lowest first, each byte in a run of its own), every column but the first, and 255 minus each hand's sum, from which the
+   first column follows. Hands go pairs, offsuit, suited. All of it deflated. What comes out is preflop.bin to the last byte. */
+
+const ORDER = (() => {
+  const [pairs, off, suited] = [[], [], []];
+  for (let hi = 0; hi < 13; hi++) {
+    pairs.push(hi * 14);
+    for (let lo = 0; lo < hi; lo++) off.push(lo * 13 + hi), suited.push(hi * 13 + lo);
+  }
+  return Uint8Array.from([...pairs, ...off, ...suited]);
+})();
+const canUnpack = () => {
+  try {
+    return !!new DecompressionStream("deflate-raw");
+  } catch {
+    return false; // Safari before 16.4, Chrome before 103, Firefox before 113
+  }
+};
+const inflate = async (b) => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+
+/** The entries of one unpacked part: where each one's numbers are. */
+function entries(b) {
+  const n = new DataView(b.buffer, b.byteOffset).getUint32(1, true);
+  const acts = b.subarray(5, 5 + n);
+  const key = (i) => { let k = 0; for (let j = 5; j >= 0; j--) k = k * 256 + b[5 + n * (j + 1) + i]; return k; };
+  let at = 5 + n * 7;
+  const list = Array.from(acts, (na, i) => {
+    const e = { b, na, key: key(i), at, sums: 0 };
+    at += (na - 1) * 169;
+    return e;
+  });
+  for (const e of list) (e.sums = at), (at += 169);
+  if (at !== b.length) throw new Error("the charts are damaged");
+  return list;
+}
+/** The entries of preflop.bin itself; null for a file that is not of this kind, which the engine then judges as a whole. */
+function plainEntries(b) {
+  const see = new DataView(b.buffer, b.byteOffset, b.length);
+  const list = [];
+  let o = 12;
+  if (b.length < 12) return null;
+  for (let n = see.getUint32(8, true); n; n--) {
+    if (o + 10 > b.length) return null;
+    const size = 10 + b[o + 8] * b[o + 9];
+    list.push({ raw: b.subarray(o, o + size), size, at100: (b[o] & 3) === 2 });
+    o += size;
+  }
+  return o === b.length ? list : null;
+}
+const sizeOf = (e) => e.size || 10 + e.na * 169;
+/** Writes one entry at `o` the way preflop.bin has it. */
+function write(e, out, see, o) {
+  if (e.raw) return out.set(e.raw, o);
+  const { b, na, key, at, sums } = e;
+  see.setUint32(o, key % 4294967296, true);
+  see.setUint32(o + 4, Math.floor(key / 4294967296), true);
+  out[o + 8] = na;
+  out[o + 9] = 169;
+  o += 10;
+  for (let i = 0; i < 169; i++) {
+    const k = ORDER[i];
+    let left = 255 - b[sums + i];
+    for (let a = 1; a < na; a++) left -= out[o + a * 169 + k] = b[at + (a - 1) * 169 + i];
+    out[o + k] = left; // the lowest byte counts: that is exact for any sum
+  }
+}
+/** A file of these entries. `version` is the last letter of its first eight. `room(bytes)` gives the place to write to. */
+function file(version, list, room = (n) => new Uint8Array(n)) {
+  const out = room(12 + list.reduce((a, e) => a + sizeOf(e), 0));
+  const see = new DataView(out.buffer, out.byteOffset, out.length);
+  out.set(enc.encode("POKEYBP"));
+  out[7] = version;
+  see.setUint32(8, list.length, true);
+  let o = 12;
+  for (const e of list) write(e, out, see, o), (o += sizeOf(e));
+  return out;
+}
+/** Parts put together as preflop.bin has them (trainer/pack.mjs checks with this that they are the same). */
+const build = (parts) => file(parts[0][0], parts.flatMap(entries).sort((x, y) => x.key - y.key));
+
+/* The engine turns a file into tables, and while it does it needs room for both. A phone may give it too little for the whole file twice,
+   so it gets the entries in pieces, each of which is gone before the next one comes. An engine without `load_more` takes one piece. */
+const PIECE = 256 * 1024;
+function* pieces(list) {
+  let from = 0;
+  let size = 0;
+  for (let i = 0; i < list.length; i++) {
+    if (size > PIECE && x.load_more) yield list.slice(from, i), (from = i), (size = 0);
+    size += sizeOf(list[i]);
+  }
+  yield list.slice(from);
+}
+/** Put a piece into the engine's own memory, let it read it, and take it away. */
+function give(how, make) {
+  let p = 0;
+  const n = make((n) => ((p = x.alloc(n)), new Uint8Array(x.memory.buffer, p, n))).length;
+  const ok = x[how](p, n);
+  x.free(p, n);
+  if (!ok) throw new Error(REFUSED);
+}
+/** All of these entries, in place of what the engine has. Without a pause, since a question in between would get wrong answers. */
+function feed(version, list) {
+  let how = "load";
+  for (const some of pieces(list)) give(how, (room) => file(version, some, room)), (how = "load_more");
+}
+const hex = async (b) => (self.crypto?.subtle ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map((v) => v.toString(16).padStart(2, "0")).join("") : "");
+
+/* ----- starting ----- */
+
+const alone100 = (r) => (r.stacks ? r.stacks.every((s) => s === 100) : (r.stack ?? 100) === 100);
+const NO_CHARTS = /^(equity|names|solve|solveTo|more|node|exploit|multi\w*)$/;
+const REFUSED = "the preflop strategy could not be read";
+let up; // {engine, first, all()}: promises of what this start has loaded
+
+/** Starts everything that can be started at once. Resolves when questions at 100 bb can be answered. */
+function boot(m) {
+  const kit = m.kit?.charts && m.preflop && canUnpack() ? m.kit : null;
+  const engine = (async () => {
+    const bytes = m.bytes || (code = await get(m.kit?.engine || m.wasm, { keep: !!m.kit }));
+    x = (await WebAssembly.instantiate(bytes, { env: { now_ms: () => performance.now() } })).instance.exports;
+  })();
+  const me = (up = { engine, first: engine, all: () => me.first });
+  if (!m.preflop) return engine;
+  const plain = async () => {
+    let b = await get(m.preflop);
+    await engine;
+    for (let again = false; ; again = true) {
+      const list = plainEntries(b);
+      try {
+        return list ? feed(b[7], m.cramped ? list.filter((e) => e.at100) : list) : give("load", (room) => { const r = room(b.length); r.set(b); return r; });
+      } catch (e) {
+        if (again || e.message !== REFUSED) throw e;
+      }
+      b = await get(m.preflop, { cache: "reload" }); // an old copy of it beside a new engine, or the other way round
+    }
+  };
+  // Out of memory: the engine is lost with it, so it starts again and keeps to the charts for 100 bb.
+  const cramped = (e) => {
+    if (e instanceof WebAssembly.RuntimeError && up === me && !m.cramped) (ready = boot((from = { ...m, cramped: true }))).catch(() => {});
+    throw e;
+  };
+  const TIGHT = "This device has too little memory for the charts of other stacks. Those for 100 bb work.";
+  if (!kit) {
+    me.first = plain().catch(cramped);
+    if (m.cramped) me.all = () => me.first.then(() => Promise.reject(new Error(TIGHT)));
+    return me.first;
+  }
+  const part = (i) => get(kit.charts[i], { keep: true }).then(async (b) => {
+    if (kit.sums && ![kit.sums[i], ""].includes(await hex(b))) throw new Error("the charts are damaged");
+    return inflate(b);
+  });
+  let whole;
+  /** Packed files that are missing or damaged: the plain one has the same numbers. Not when there is no connection. */
+  const instead = (e) => {
+    if ((/fetch/.test(e.message) && !e.gone) || e instanceof WebAssembly.RuntimeError) throw e;
+    return (whole = plain());
+  };
+  let one = part(0);
+  me.first = Promise.all([one, engine]).then(([a]) => {
+    feed(a[0], entries(a));
+    if (x.load_more) one = null; // not needed any more
+  }).catch(instead).catch(cramped);
+  /** The other stack sizes: with the first question that needs them, or when it is quiet. */
+  me.all = () => m.cramped ? me.first.then(() => Promise.reject(new Error(TIGHT))) : (whole ??= (async () => {
+    await me.first;
+    if (up !== me) return up.all();
+    try {
+      const b = await part(1);
+      if (up !== me) return up.all();
+      if (!x.load_more) return feed(b[0], [...entries(await one), ...entries(b)]);
+      // Questions at 100 bb may come in between: nothing that is added here changes their answers.
+      for (const some of pieces(entries(b))) {
+        if (up !== me) return up.all();
+        give("load_more", (room) => file(b[0], some, room));
+        await pause(0);
+      }
+    } catch (e) {
+      return instead(e);
+    }
+  })().catch((e) => ((whole = null), cramped(e))));
+  me.first.then(() => setTimeout(() => up === me && !m.saving && !m.cramped && me.all().then(() => tidy([kit.engine, ...kit.charts])).catch(() => {}), 2500), () => {});
+  return me.first;
 }
 
 /* ----- a flop shared between workers -----
@@ -201,7 +427,14 @@ onmessage = async ({ data: m }) => {
   }
   try {
     // A start that failed (say, on a bad connection) is tried again for each new question.
-    await ready.catch(() => (ready = boot(from)));
+    // Sums and solves need no chart, and most questions about charts only the first part of them.
+    const enough = () => (m.help || !from.preflop || NO_CHARTS.test(m.req.op) ? up.engine : m.req.op === "preflop" && alone100(m.req) ? up.first : up.first.then(() => up.all()));
+    const was = up;
+    await enough().catch(async () => {
+      // Without the engine or its first charts it starts afresh; when only the rest is missing, that alone is fetched again.
+      if (up === was && !(await was.first.then(() => true, () => false)) && up === was) (ready = boot(from)).catch(() => {});
+      return enough();
+    });
     if (m.help) {
       const res = help(m.help);
       return postMessage({ res }, res.out ? [res.out] : []);

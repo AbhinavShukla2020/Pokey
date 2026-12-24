@@ -99,6 +99,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.waitForSelector(".vsbar");
     ok(await fits(), at("the whole postflop chart is on the first screen"));
     ok((await p.locator(".strip .st").count()) >= 10, at("preflop and postflop share the strip"));
+    ok((await p.locator(".strip .st.wait").count()) === 1, at("the turn waits at the end of the line"));
     ok(await p.evaluate(() => { const s = document.querySelector(".strip").getBoundingClientRect(), n = document.querySelector(".st.now").getBoundingClientRect(); return n.left >= s.left - 1 && n.right <= s.right + 1; }), at("the current column is in view"));
     await tap('.tabs button:has-text("Breakdown")');
     ok(await see(".kinds", "Value[\\s\\S]*equity"), at("hand types with equity"));
@@ -166,8 +167,14 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await tap(".bk >> nth=0");
     ok((await p.locator(".fchip").count()) === 2 && (await p.locator(".grid13 .dim").count()) > 0, at("and filter the chart"));
     await tap(".fchip.all");
-    await p.selectOption(".view", "only 1");
-    ok(await p.evaluate(() => { const f = document.querySelector('.grid13 [data-k="154"] i').style.background; return /--bet1/.test(f) && !/--bet2/.test(f); }), at("one action alone"));
+    const inks = () => p.evaluate(() => { const f = document.querySelector('.grid13 [data-k="154"] i').style.background; return [/--bet1/.test(f), /--bet2/.test(f)].join(); });
+    await tap(".only button >> nth=2");
+    ok((await inks()) === "true,false", at("one action alone"));
+    await tap(".only button >> nth=3");
+    ok((await inks()) === "false,true", at("one more tap compares it with another"));
+    ok(await p.evaluate(() => [...document.querySelectorAll(".only button")].every((b) => b.getBoundingClientRect().height >= (matchMedia("(pointer:coarse)").matches ? 44 : 36))), at("the key is easy to tap"));
+    await tap(".only button >> nth=3");
+    ok((await inks()) === "true,true" && (await p.locator('.only [aria-pressed="true"]').innerText()) === "All", at("a second tap shows them all again"));
     await p.selectOption(".view", "weight");
     ok(await see(".made", "Value \\d+%[\\s\\S]*BB \\d"), at("the range view says what each range has made"));
     await p.selectOption(".view", "mix");
@@ -201,6 +208,10 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     const covered = () => p.evaluate(() => getComputedStyle(document.querySelector(".board13 .grid13")).visibility === "hidden" && getComputedStyle(document.querySelector(".st.now em")).visibility === "hidden");
     await open({ mode: "flops", id: "btn-bb4-Kd8c5h", steps: [0] });
     await p.waitForSelector(".vsbar");
+    await tap('.st.wait:has-text("Turn")');
+    ok(await see(".wk-main", "Pick the turn card") && (await p.locator('.st-act[aria-pressed="true"]:has-text("Check")').count()) === 2, at("one tap checks through to the next card"));
+    await p.keyboard.press("Backspace");
+    await now("BTN");
     await tap('.tabs button:has-text("Quiz")');
     ok((await p.locator(".quiz .act").count()) === 4 && await covered(), at("a quiz hides the answer"));
     await tap(".quiz .act >> nth=0");

@@ -1,7 +1,7 @@
 // Flops, turns and rivers solved ahead for the lessons (data/lesson-spots.json, made by trainer/lesson-data.mjs),
 // and the graded questions that show a lesson has been mastered. No page here, so it can be tested on its own.
 import { bb, pct, sum } from "./util.js";
-import { CLASS, COMBOS, className, deckWithout, groupName, parse, prettyAll, read } from "./cards.js";
+import { CLASS, COMBOS, className, deckWithout, parse, prettyAll, read } from "./cards.js";
 import { ROUGH, SEATS, disorder, doubtful, grade, outOfOrder, preflopMix, readAct } from "./model.js";
 import { preflop } from "./engine.js";
 import { weigh } from "./preflop-why.js";
@@ -98,14 +98,28 @@ export const nearHands = (n) => sorted(n).filter((h) => h.gap < CLEAR && h.gap >
 
 const any = (l, rnd) => l[Math.floor(rnd() * l.length)];
 
-/** What kind of hand it is and what the solver does with that kind here. */
-function groupSay(n, cards) {
-  const g = read(cards, n.board).group;
-  const [w, ...f] = n.groups[g];
-  if (w < 0.02) return "";
-  return `${groupName(g, n.board)} here: ${mixSay(n.acts, f.map((x) => x / 100), n.pot)}.`;
+/** The strength groups of cards.js in words that are true of every hand in them, as part of an answer about one of those hands. */
+const LIKE = [, , "Low pairs", "Weaker top pairs and second pairs", "Strong top pairs and overpairs", "Two pair and trips", "Sets, straights and flushes", "Full houses", "The very best hands"];
+const HOPELIKE = { "flush draw": "Flush draws without a pair", "straight draw": "Open-ended straight draws without a pair", gutshot: "Gutshots without a pair", "backdoor flush draw": "Hands without a pair, with a backdoor flush draw", nothing: "Hands without a pair or a draw", "missed flush draw": "Missed flush draws", "missed straight draw": "Missed straight draws", "missed gutshot": "Missed gutshots" };
+/**
+ * What the solver does with hands of the same kind here, or "" when no kind says it well: a pair with a flush or straight draw is
+ * played for its draw, so it is not held against bare pairs, and what lies on the board for everybody is nobody's own hand.
+ */
+export function groupSay(n, cards) {
+  const r = read(cards, n.board);
+  const say = (name, w, f) => (w < 0.02 ? "" : `${name} here: ${mixSay(n.acts, f.map((x) => x / 100), n.pot)}.`);
+  if (r.group < 2) {
+    if (/on the board|counterfeited/.test(r.text)) return "";
+    const k = hopeOf(cards, n.board);
+    const [w = 0, ...f] = n.hopes?.[k] || [];
+    return say(HOPELIKE[k], w, f);
+  }
+  if (r.draws.some((d) => d.k === "flush draw" || d.k === "straight draw") || /board['\u2019]s|on the board/.test(r.text)) return "";
+  const [w, ...f] = n.groups[r.group];
+  return say(LIKE[r.group], w, f);
 }
-function askPost(n, h) {
+/** A question about hand h of a packed decision, or null where the solution contradicts itself. */
+export function askPost(n, h) {
   const d = decisionOf(n, h);
   if (d.acts.some((_, i) => doubtful(d, i))) return null; // no question where the solution contradicts itself
   const s = n.spot;
@@ -272,7 +286,7 @@ async function askShare(rnd) {
 
 /**
  * The next question for a lesson: `prove` is its list of sources, {spot, node, boards?, draws?: only hands with a draw} a solved decision,
- * {multi: {facing, street?, kinds?}} one in a stored multiway pot (multiway.js), {line, stack?} a preflop one, {spot, node, by: "often" | "big"} two flops to compare, {share}, {price} or {ways} a sum.
+ * {multi: {facing, street?, kinds?}} one in a stored multiway pot (multiway.js), {late: {from, at, hands}} one on a turn or river solved for the purpose (late.js), {line, stack?} a preflop one, {spot, node, by: "often" | "big"} two flops to compare, {share}, {price} or {ways} a sum.
  * `kinds` counts the right answers asked so far by kind, so that always betting or always folding cannot pass.
  */
 export async function nextQuestion(prove, { used = new Set(), kinds = {}, rnd = Math.random, at = 0 } = {}) {
@@ -289,6 +303,7 @@ export async function nextQuestion(prove, { used = new Set(), kinds = {}, rnd = 
     else if (src.ways) q = askCombos(rnd);
     else if (src.by) q = await askPair(src, rnd);
     else if (src.multi) q = await (await import("./multiway.js")).askMulti(src.multi, { used, rnd, want: ["f", "up", "c", "x"].sort((a, b) => (kinds[a] || 0) - (kinds[b] || 0) || rnd() - 0.5) });
+    else if (src.late) q = await (await import("./late.js")).askLate(src.late, { used, rnd, kinds, want: ["f", "up", "c", "x"].sort((a, b) => (kinds[a] || 0) - (kinds[b] || 0) || rnd() - 0.5) });
     else if (src.line !== undefined) {
       // The answer asked least so far, unless its hands keep being doubtful (many calls from the big blind are): then any.
       const want = ["f", "up", "c", "x"].sort((a, b) => (go < 10 ? (kinds[a] || 0) - (kinds[b] || 0) : 0) || rnd() - 0.5)[0];

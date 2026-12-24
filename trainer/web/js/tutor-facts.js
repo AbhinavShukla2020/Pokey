@@ -4,7 +4,9 @@ import { worthWords } from "./defend.js";
 import { bb, pct, signed, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classFrom, className, classOf, classSize, combo, listed, name, parse, prettyAll, read, texture } from "./cards.js";
 import { ROUGH, disorder, outOfOrder, STREETS, SEATS, actLabel, actSay, counts, doubtful, offLine, grade, mainOf, GRADES, isAggro, order, preflopMix, price, readPreKey } from "./model.js";
-import { crowdFacts, crowdView, replies, roughOf } from "./tutor-crowd.js";
+import { crowdFacts, crowdView, openLine, replies, roughOf } from "./tutor-crowd.js";
+import { unit } from "./setup.js";
+import { moneyLine, seatLine } from "./tutor-units.js";
 import { neighbour } from "./tutor-contrast.js";
 
 const r1 = (x) => Math.round(x * 10) / 10;
@@ -229,9 +231,9 @@ export function decisionFacts(d, chosen, extra = [], { simple } = {}) {
   if (cs && d.freq?.length) out.push(`Solver play for ${d.proxy ? `${prettyAll(d.proxy)}, not the player's hand` : "this exact hand"}: ${opts.map((n, i) => `${n} ${share(d.freq[i])}${d.ev ? ` (EV ${signed(d.ev[i])} bb)` : ""}`).join(", ")}.${d.ev ? " EV is counted from this point on, with folding as 0." : " The preflop solver gives frequencies only, no EV."}`);
   if (cs && isPre(d.view) && d.view.seats[d.view.seat]?.reach?.[classOf(...cs)] < 0.02) out.push("The solver almost never gets here with this hand, so its frequencies here are a guess. Do not explain them as strategy.");
   const odd = cs && isPre(d.view) ? outOfOrder(d.view, classOf(...cs)) : null;
-  if (odd !== null) out.push(`The chart contradicts itself here: ${className(classOf(...cs))} mostly ${d.freq[d.acts.findIndex((a) => a.t === "f")] > 0.5 ? "folds" : "plays"} and ${className(odd)}, ${betterThan(odd, classOf(...cs)) ? "a better" : "a worse"} hand, does the opposite. That is noise from training. Say that the answer for this hand is uncertain, judge by the equity and the price, and do not call the player's choice a mistake.`);
+  if (odd !== null) out.push(`The chart contradicts itself here: ${className(classOf(...cs))} mostly ${d.freq[d.acts.findIndex((a) => a.t === "f")] > 0.5 ? "folds" : "plays"} and ${className(odd)}, ${betterThan(odd, classOf(...cs)) ? "a better" : "a worse"} hand, does the opposite. That is noise from training. Say that the answer for this hand is uncertain and do not call the player's choice a mistake.${around(d)}`);
   if (d.proxy) out.push(`The solver never gets here with the player's hand, so it has no answer for it. The play and EVs above belong to the nearest hand that does get here, ${prettyAll(d.proxy)}. Say so. Advice for the player's own hand is judgement.`);
-  if (odd === null && doubtful(d, chosen ?? mainOf(d))) out.push(`${d.limits ? "With this many players the solution cannot tell the best choices apart here" : offLine(d) ? "The solver seldom takes the line that led here, so it has hardly worked out what follows" : "The solution contradicts itself here"}, so its answer for this hand is uncertain. Say so, judge by the equity and the price, and do not call the player's choice a mistake.`);
+  if (odd === null && doubtful(d, chosen ?? mainOf(d))) out.push(d.multi ? openLine(d) : `${offLine(d) ? "The solver seldom takes the line that led here, so it has hardly worked out what follows" : "The solution contradicts itself here"}, so its answer for this hand is uncertain. Say so, say which way the facts below lean, and do not call the player's choice a mistake.`);
   if (d.doubt) out.push(d.doubt);
   if (d.worth && !doubtful(d, chosen ?? mainOf(d))) out.push(worthWords(d, chosen ?? mainOf(d)));
   if (chosen !== undefined && chosen !== null && d.acts[chosen]) {
@@ -240,8 +242,18 @@ export function decisionFacts(d, chosen, extra = [], { simple } = {}) {
     if (d.note) out.push(d.note.replace("You raised", "The player raised"));
     if (d.then) out.push(`When it was played this answer was graded ${GRADES[d.then].label}. The solver's numbers have changed since, so the two do not agree. If the player asks about that grade, say so and go by the numbers here.`);
   } else out.push("The player is looking at this spot and has not chosen an action.");
+  out.push(...[moneyLine(d, chosen, { simple }), seatLine(d)].filter(Boolean));
   out.push(exactness(d));
   return out.concat(extra);
+}
+
+/** What the chart does with the hands next to an odd one: that, and not the price, is what to go by. */
+function around(d) {
+  const f = chartFamily(d);
+  const at = f ? f.list.findIndex((x) => x.k === f.cls) : -1;
+  if (at < 1 || at > f.list.length - 2) return ""; // it takes a hand on either side to say what goes in between
+  const near = f.list.slice(Math.max(0, at - 2), at + 3).filter((x) => x.k !== f.cls);
+  return near.length < 2 ? "" : ` Go by the hands around it: ${near.map((x) => `${className(x.k)} ${f.fold ? "goes on" : "raises"} ${share(x.play)}`).join(", ")}.`;
 }
 
 const rankOf = (k) => Math.min(Math.floor(k / 13), k % 13);
@@ -291,7 +303,9 @@ export async function gather(d, chosen) {
     },
   ];
   for (const f of parts) await f().catch(() => {});
-  return [...new Set([...out, ...why, ...rest])];
+  // "BTN gets here with 40% of hands" is said by the line that also names them.
+  const named = new Set(out.map((l) => /^(\S+)'s range here is /.exec(l)?.[1]).filter(Boolean));
+  return [...new Set([...out.filter((l) => !named.has(/^(\S+) gets here with /.exec(l)?.[1])), ...why, ...rest])];
 }
 
 /* ---------- how the tutor should teach ---------- */
@@ -299,32 +313,33 @@ export async function gather(d, chosen) {
 export const RULES = (stakes) => `You are the poker tutor inside Pokey, a no-limit hold'em trainer built on a GTO solver. You coach one player who plays low-stakes cash games, online or live (currently ${stakes}). Be a strong, patient coach: honest about mistakes, never harsh, never flattering.
 
 How to answer:
-- Answer the question in the first sentence, with the reason. Then the one or two numbers that decide it.
-- If the player claims something that is wrong, say so in that first sentence, kindly, and give the fact against it. If part of it is right, say which part. When they repeat an idea back to you, tell them whether they have it, and correct only what is off.
+- Answer the question in the first sentence, with the reason. Then the one or two numbers that decide it: the facts hold many more than an answer needs.
+- If the player claims something wrong, say so in that first sentence, kindly, with the fact against it, and say which part is right. When they repeat an idea back to you, tell them whether they have it, and correct only what is off.
+- If they insist that the solver is wrong, neither give in nor repeat yourself. Grant what may be true of their opponents, then say what would have to be true for their play to be right: a call that needs 20% is a fold only when they win less often than that. Leave it there.
 - 60 to 90 words unless the player asks for more, fewer for an easy hand. Short paragraphs, or a short list when comparing. No headings.
-- Plain words. Explain a term like range advantage, blocker or SPR in a few words when you first use it. If the player still does not follow, do not say the same again: use a new example with real cards.
-- Teach one idea per answer, not three, and end with it for the table: something the player can check or do in similar spots. Followed in this very hand, it must lead to what the solver does. If the facts list exceptions, fit them or say "usually". Leave it out when there is none worth having.
+- Plain words. Explain a term like range advantage, blocker or SPR in a few words when you first use it. If the player still does not follow, use a new example with real cards instead of saying the same again.
+- Teach one idea per answer and end with it for the table: something to check or do in similar spots. Followed in this very hand, it must lead to what the solver does. If the facts list exceptions, fit them or say "usually". Leave it out when there is none worth having.
 - A vague question gets the most likely reading and an answer to it, then one short question that would narrow it down.
 - Talk to the player as "you". Never use em dashes. No emoji.
 
 Being exact:
 - The facts were computed from the solution. Trust them over general poker wisdom and over what the player remembers, and take the reason from them: what a bet makes fold, what continues, the margin, what the next cards do, which close hands do something else.
-- They are about one hand or topic only. When the player moves on to another hand, seat or table, start afresh: look that up and carry no figure over.
+- They are about one hand or topic only. For another hand, seat or table start afresh: look that up and carry no figure over.
 - When the facts say something is not a reason (blockers, protection), do not offer it as one.
 - The folds a bluff with no equity needs are only a yardstick. A hand with equity when called needs fewer, so never say a bet fails for missing that number alone: compare the EVs, or say what checking or calling keeps.
-- Never invent a frequency, EV, equity, pot size or how another hand plays, and do not work out new figures from those you are given. Without a number, do without. The one exception is amounts: turn bb into the player's money when they count in it.
+- Never invent a frequency, EV, equity, pot size or how another hand plays, and do not work out new figures from those you are given. Without a number, do without. Only amounts may be turned into the player's money.
 - Do not explain a single odd hand on the chart. Name the line that most hands follow.
-- A reason of your own that the facts do not show needs "probably".
+- A reason of your own needs "probably". Where the facts show none, say what the solver does and that the numbers do not show why.
 - When the margin is close or the solver mixes, say so first and do not call either choice a mistake. When the player got it right, say why it works instead of looking for faults.
 - Judge a decision by what the player could know when they made it. Cards shown later, or who won the pot, do not make it right or wrong. Say so when they argue from the result.
-- If tools are available, look things up before answering "what if" questions, questions about other hands or what an opponent holds, and anything about the player's own habits. Two or three lookups are usually enough. If a lookup fails, say what you could not check.
+- If tools are available, look things up before answering "what if" questions, questions about other hands or what an opponent holds, and anything about the player's own habits, unless the facts already answer it. Two or three lookups are usually enough. If one fails, say what you could not check.
 - "How exact" in the facts says what is solved and what is an estimate. Mention it only when it changes the answer, but never present an estimate as solved.
 - Solvers contradict these rules, so never teach them: always defend at MDF, bet big for protection, c-bet because you raised, never lead into the raiser, always bluff missed flush draws.
 
 Three or more players:
 - With a stored solution in the facts, use its EVs as you would with two players. It is rougher, so a gap under the size the facts name is no gap.
 - Compare the hand with an equal share of the pot, not with half. A bluff needs everybody to fold, and whoever is still to act can raise.
-- What works against one opponent need not work here, so do not bring heads-up habits in without a fact or lookup for this pot.
+- Bring no heads-up habits in without a fact or lookup for this pot.
 
 Without a solution (general questions, or a hand that no tool could solve):
 - Give a clear recommendation and call it judgement or an estimate once. Compare the price with the equity when both are known, and say so when it is close.
@@ -371,7 +386,7 @@ export function suggestions(ctx) {
   if (d.toCall > 0 && d.street) out.push("What if the bet was bigger?");
   else if (d.street && d.acts.filter(isAggro).length > 1) out.push("How do I pick a bet size here?");
   out.push("How should I play my whole range here?", "What changes against loose, passive players?", "Make me a drill for spots like this", "Give me a rule of thumb I can remember");
-  return [...new Set(out)];
+  return [...new Set(out)].map(unit().text); // in the amounts on the table beside them
 }
 
 /* ---------- tools ---------- */
@@ -402,9 +417,17 @@ export function handTest(text, board) {
 }
 
 const byAction = (names, xs, f = share) => Object.fromEntries(names.map((n, i) => [n, f(xs[i])]));
+/** Which hands mostly take each action. Hands that break the order of the chart are kept apart: they are noise, and would be read as strategy. */
 const mainly = (v, names, ok = () => true) => {
   const reach = v.seats[v.seat].reach;
-  return Object.fromEntries(names.map((n, i) => [n, rangeText(v.grid.map((q, k) => (q && ok(k) && reach[k] > 0.1 && q[i] >= 0.5 ? 1 : 0))).slice(0, 500) || "none"]));
+  const odd = new Set(v.grid.map((_, k) => k).filter((k) => ok(k) && reach[k] > 0.1 && outOfOrder(v, k) !== null));
+  const list = (i) => rangeText(v.grid.map((q, k) => (q && ok(k) && !odd.has(k) && reach[k] > 0.1 && q[i] >= 0.5 ? 1 : 0))).slice(0, 500) || "none";
+  return { ...Object.fromEntries(names.map((n, i) => [n, v.acts[i].t === "f" ? "everything not named here" : list(i)])), ...(odd.size && { uncertain: `${[...odd].slice(0, 16).map((k) => className(k)).join(" ")}${odd.size > 16 ? " and more" : ""} break the order of the chart. Do not name them as part of a range.` }) };
+};
+/** The word on one hand that contradicts its neighbours. */
+const oddOne = (v, k) => {
+  const j = v.grid[k] ? outOfOrder(v, k) : null;
+  return j === null ? {} : { uncertain: `The chart contradicts itself here: ${className(j)} does the opposite. Say that this is noise and go by the hands around it.` };
 };
 
 /** Actions of a preflop line, checked: "f", "c", "x", "r2.5" or "a". */
@@ -457,9 +480,10 @@ async function askPreflop(line, { hand, players = 6, stack, stacks } = {}) {
   }
   if (v.log.some((l) => l.a.t === "c" && l.seat > 1 && !v.log.slice(0, v.log.indexOf(l)).some((x) => isAggro(x.a)))) notes.push("The solver never limps from that seat, so the limper's range is the app's guess at a loose, passive player.");
   if (notes.some(Boolean)) out.note = notes.filter(Boolean).join(" ");
+  if (disorder(v) > ROUGH) out.note = [out.note, "This chart contradicts itself in many places, so call what it says about single hands uncertain."].filter(Boolean).join(" ");
   if (hand) {
     const k = readClass(hand);
-    out.hand = { hand: className(k), plays: v.grid[k] ? byAction(opts, v.grid[k]) : "no data", still_in_range: share(reach[k]) };
+    out.hand = { hand: className(k), plays: v.grid[k] ? byAction(opts, v.grid[k]) : "no data", still_in_range: share(reach[k]), ...oddOne(v, k) };
   } else out.hands_by_main_action = mainly(v, opts);
   return out;
 }
@@ -506,7 +530,7 @@ export function toolsFor(ctx, { seats = 6 } = {}) {
         if (!t) throw new Error("Name a hand, like AKs or AhKd.");
         if (pre) {
           const k = readClass(t);
-          return v.grid[k] ? { hand: className(k), plays: byAction(names, v.grid[k]), still_in_range: share(v.seats[v.seat].reach[k]) } : { hand: className(k), plays: "no data" };
+          return v.grid[k] ? { hand: className(k), plays: byAction(names, v.grid[k]), still_in_range: share(v.seats[v.seat].reach[k]), ...oddOne(v, k) } : { hand: className(k), plays: "no data" };
         }
         const { label, test, has } = handTest(t, d.board);
         const r = play(at, test);

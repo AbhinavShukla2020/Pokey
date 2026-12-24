@@ -135,6 +135,15 @@ impl Engine {
         Ok(())
     }
 
+    /// Entries on top of those that are loaded, in a file of the same kind. A phone is short of memory: given in pieces, the
+    /// charts are never there twice, once as a file and once as tables.
+    pub fn load_more(&mut self, bytes: &[u8]) -> Res<()> {
+        let more = Blueprint::parse(bytes).map_err(|e| e.to_string())?;
+        let bp = self.bp.as_mut().filter(|b| b.rules == more.rules).ok_or("these charts do not belong together")?;
+        bp.blocks.extend(more.blocks);
+        Ok(())
+    }
+
     pub fn call(&mut self, req: &str) -> String {
         let out = serde_json::from_str::<Value>(req).map_err(|e| e.to_string()).and_then(|v| self.route(&v));
         match out {
@@ -575,6 +584,14 @@ mod web {
     #[no_mangle]
     pub unsafe extern "C" fn load(p: *const u8, n: usize) -> i32 {
         ENGINE.with(|e| e.borrow_mut().load(std::slice::from_raw_parts(p, n)).is_ok() as i32)
+    }
+
+    /// [`Engine::load_more`]; 0 for a failure.
+    /// # Safety
+    /// `p` must point to `n` bytes written by the page.
+    #[no_mangle]
+    pub unsafe extern "C" fn load_more(p: *const u8, n: usize) -> i32 {
+        ENGINE.with(|e| e.borrow_mut().load_more(std::slice::from_raw_parts(p, n)).is_ok() as i32)
     }
 
     /// [`Engine::share`] on raw floats: `n` bytes at `p` in, the result as from [`call`], 0 for a failure.

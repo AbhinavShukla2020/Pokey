@@ -97,14 +97,19 @@ function averaged(l, all) {
 }
 const sizeName = (a, x) => (a.allin || a.to >= x.stack - 0.011 ? "All-in" : `${Math.round((a.to / x.pot) * 100)}%`);
 
+let lastMatch; // the matchup shown last in this visit
 /** opt: {match, side, tex, sort, down, view: "table" | "groups"}. Everything comes from the index, so a new file in the library shows up here by itself. */
 function library(el, opt, ctx, ix) {
   if (!ix.length) return fill(el, h("div.load", h("h2", "No flop is stored yet"), h("p", "Any flop, turn or river can be solved in the custom solver."), h("button.btn.main", { type: "button", onclick: () => ctx.open("solver") }, "Open the custom solver"))), null;
-  const by = new Map();
-  ix.forEach((x) => by.set(lineKey(x), [...(by.get(lineKey(x)) || []), x]));
-  const asked = ix.find((x) => x.match === opt.match);
-  // Without a matchup to show, open the one with the most to learn from.
-  const all = (asked && by.get(lineKey(asked))) || [...by.values()].sort((a, b) => b.length - a.length)[0];
+  // The pots a player meets most stand first; among those of a kind, the matchup with the most flops.
+  const often = (l) => ["raised pot", "3-bet pot", "limped pot", "4-bet pot"].indexOf(l[0].pot_type) + 1 || 9;
+  const lines = new Map();
+  ix.forEach((x) => lines.set(lineKey(x), [...(lines.get(lineKey(x)) || []), x]));
+  const by = new Map([...lines].sort(([, a], [, b]) => often(a) - often(b) || b.length - a.length));
+  // Without a matchup asked for, the one looked at last opens again.
+  const asked = ix.find((x) => x.match === (opt.match ?? lastMatch));
+  const all = (asked && by.get(lineKey(asked))) || [...by.values()][0];
+  lastMatch = all[0].match;
   opt.match = all[0].match;
   const names = seats(all[0]);
   const title = `${all[0].who}, ${all[0].pot_type}${deep(all[0])}`;
