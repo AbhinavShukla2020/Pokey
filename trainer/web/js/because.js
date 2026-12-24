@@ -103,7 +103,7 @@ async function look(d, v) {
       i, a, fold, fold0: W(f0) / (W(f0) + W(s0)), risk, need: risk / (risk + d.pot), pot: d.pot, river: out.river, size: risk / d.pot, beats: beats(stay), eq: eqOf(stay),
       better: W(folds) ? 1 - beats(folds) : 0, foldEq: W(folds) ? 1 - eqOf(folds) : 0, raise: W(raise) / all, eqRaise: eqOf(raise),
       worseFold: W(worse) ? W(part(worse, (q) => q[f] || 0)) / W(worse) : 0, called: fold < 0.99 ? (d.ev[i] - fold * d.pot) / (1 - fold) : null,
-      stay, folds,
+      stay, folds, calls: part(theirs, (q) => sum(n.acts.map((x, j) => (x.t === "c" ? q[j] || 0 : 0)))),
     };
     out.bets[i] = { ...b, aim: aimOf(b) };
   }
@@ -122,6 +122,7 @@ async function look(d, v) {
     out.ahead = theirs.filter(([x]) => lose.get(x) < 0.5);
     out.behind = theirs.filter(([x]) => lose.get(x) > 0.5);
   }
+  out.theirs = theirs;
   out.worse = (l) => l.filter(([x]) => lose.get(x) > 0.5);
   out.over = (l) => l.filter(([x]) => lose.get(x) < 0.5);
   return out;
@@ -191,7 +192,9 @@ const TIP = {
 
 const idOf = (t) => t.replace(/[\d.]+/g, "#").slice(0, 60);
 /** The rule that goes with a reason: of those that fit this hand equally well, the one the player has not read for longest. */
-export const ruleFor = (d, x) => !d.meet ? x.tip : told(d, x.code, [...(first(d, x) || [[idOf(x.tip), x.tip]]), ...others(d, x)])[1];
+export const ruleFor = (d, x) => !d.meet ? x.tip : told(d, x.code, rulesFor(d, x))[1];
+/** All rules that fit this hand: [[id, text]]. plain.js picks among those that need no figures. */
+export const rulesFor = (d, x) => [...(first(d, x) || [[idOf(x.tip), x.tip]]), ...others(d, x)];
 
 /**
  * Betting for value before the river needs a rule of its own. Good hands are often checked there, above all by whoever acts
@@ -237,7 +240,7 @@ function others(d, x) {
   if (x.code === "neither" && m.beats >= 0.3 && m.beats <= 0.7) out.push(["middle", "Hands in the middle check: too good to bluff with, not good enough to be called by worse."]);
   if (x.code === "callOnly") out.push(["favour", "With a hand in the middle a raise does the other player a favour: worse hands fold and better ones stay."]);
   if (x.code === "later") out.push(["next bet", "Before the river you often pay more than once. Before you call this bet, ask what you will do against the next one."]);
-  if (x.code === "bluff" && b && best.t === "b") out.push(["name folds", `Before you bluff, name better hands that fold. Here they are ${pct(b.better)} of the folds.`]);
+  if (x.code === "bluff" && b && best.t === "b" && b.better >= 0.25) out.push(["name folds", `Before you bluff, name better hands that fold. Here they are ${pct(b.better)} of the folds.`]);
   return out;
 }
 const RAISE_EARLY = "Before the river, a hand that is only a little ahead when called mostly just calls. This raise is one of the exceptions.";

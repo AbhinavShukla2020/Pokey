@@ -13,6 +13,7 @@ const clear = (t) => !t.odd.length; // an answer out of order must not be explai
 const old = (k) => OLD.find((x) => x[0] === k);
 const others = (t, d, text) => t.inn.map((s) => d.seats[s].name).filter((x) => x !== t.foe).every((x) => text.includes(x));
 
+export const rough = (d) => disorder(d.view) > 0.1;
 export const LINES = [
   ["out of order: uncertain", /^Take this answer as uncertain\. The chart mostly (plays|folds) (\S+) and (plays|folds) (\S+), (a better|a weaker|the same)/, (m, t, d) => {
     const pf = d.view;

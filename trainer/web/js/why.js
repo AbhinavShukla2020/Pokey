@@ -1,6 +1,7 @@
 // The instant explanation under every answer, worked out on the device from solver data. No Claude, no page.
 //
-//   why(d, i)   {lines, lead, tip}: at most four short reasons, which of them says most, and one idea for other hands
+//   why(d, i)   {lines, lead, tip, plain}: at most four short reasons, which of them says most, and one idea for other hands.
+//               plain: {text, tip}, the same without figures, as a coach would say it (plain.js), or null. It is shown first
 //   quiz(d)     one question to think about first: {q, options, right, after}, or null
 //   hint(d)     something to look at before answering; it never names an action
 import { bb, pct, sum } from "./util.js";
@@ -10,6 +11,7 @@ import { because, mainOf as mainPlay, ruleFor } from "./because.js";
 import { explain, holding, odds, villainOf } from "./drills.js";
 import { chartFamily, modelLimper, outOfOrder, rangeMakeup } from "./tutor-facts.js";
 import { becausePre, ideas } from "./preflop-why.js";
+import { plain } from "./plain.js";
 import { told } from "./told.js";
 import { explained, fairTip, isReason } from "./realise.js";
 
@@ -122,7 +124,7 @@ export function why(d, i) {
   const said = reasoned(d, i);
   // More equity than the price asks for is never left standing as if it settled the matter.
   const lines = explained(d, said.lines);
-  return { ...said, lines, tip: lines.some(isReason) ? fairTip(said.tip) : said.tip };
+  return { ...said, lines, tip: lines.some(isReason) ? fairTip(said.tip) : said.tip, plain: plain(d, i) };
 }
 function reasoned(d, i) {
   const base = explain(d, i);

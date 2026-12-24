@@ -193,7 +193,7 @@ async function raiseInto(d, i, opt, check, foldsOnly) {
   const eq = !foldsOnly && most > 1e-6 ? (await equity({ a: [[combo(...mine), 1]], b: [...on].map(([c, w]) => [c, w / most]).filter((x) => x[1] > 1e-4) })).equity : null;
   // With one caller and no more betting, in bb: what folds and equity are worth together.
   const full = eq === null ? null : fold * d.pot + (1 - fold) * (eq * (d.pot + risk + adds / went) - risk);
-  return { i, risk, need: risk / (risk + d.pot), fold, fold0, eq, full };
+  return { i, risk, need: risk / (risk + d.pot), fold, fold0, eq, full, on: [...on] };
 }
 
 /* ---------- words ---------- */

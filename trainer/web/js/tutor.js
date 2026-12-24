@@ -707,7 +707,7 @@ export function tutorButton(ctx, label = "Ask the tutor") {
   return h("button.btn", { type: "button", onclick: () => openTutor(typeof ctx === "function" ? ctx() : ctx) }, label);
 }
 
-const SHORT = "[From the app: answer in about 90 words, in one or two short paragraphs with no headings or lists. Lead with the reason this hand plays the way it does here, then one idea to reuse. The player sees this under the result and can ask more afterwards.]";
+const SHORT = "[From the app: answer in about 90 words, in one or two short paragraphs with no headings or lists. Lead with the reason this hand plays the way it does here, in words about what each player is likely to hold and what the bet or call does, with at most one number and only if it carries the point. Then one idea to reuse. The player sees this under the result and can ask more afterwards.]";
 
 export function explainInline(ctx) {
   const chat = ctx.kind === "decision" ? chatFor(ctx) : new Chat(ctx);

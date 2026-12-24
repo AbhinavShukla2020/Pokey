@@ -41,15 +41,19 @@ async function main() {
       const due = x.wrong && x.top !== x.mine;
       seen[due ? "marked" : "plain"]++;
       if (x.marks.filter(Boolean).length !== (due ? 1 : 0) || (due && (!x.marks[x.top] || !/^The solver's main choice/.test(x.said[x.top])))) wrong.push(JSON.stringify(x));
-      const rest = p.locator(".pr-fb .pr-rest");
-      if (opened) {
-        if (await rest.isVisible()) ok((await rest.textContent()) === "Fewer reasons", `once open, the reasons stay open ${at}`);
-      } else if (await rest.isVisible()) {
-        const hidden = p.locator(".pr-fb .co-rest").first();
+      // The reason has no percentages in it; they are one tap away, under "The numbers", and stay open once asked for.
+      const nums = p.locator(".pr-fb .co-nums");
+      if (await nums.count()) {
+        const said = await p.locator(".co-lead, .co-tip").allInnerTexts();
+        ok(said.length === 2 && !/\d ?%|equity/.test(said.join(" ")), `the reason is told without percentages ${at}`);
+        const hidden = nums.locator("div > p").first();
         const before = await hidden.isVisible();
-        await rest.click();
-        ok(!before && (await hidden.isVisible()) && (await rest.getAttribute("aria-expanded")) === "true", `the other reasons come with a tap ${at}`);
-        opened = true;
+        if (opened) ok(before, `once open, the numbers stay open ${at}`);
+        else {
+          await nums.locator("summary").click();
+          ok(!before && (await hidden.isVisible()) && /\d/.test(await nums.innerText()), `the numbers come with a tap ${at}`);
+          opened = true;
+        }
       }
       if (kept === null && /Play on/.test(await p.textContent(".pr-next"))) {
         const before = await p.locator(".pr-dock .told").innerText();
@@ -62,7 +66,7 @@ async function main() {
       }
     }
     ok(seen.marked > 0 && seen.plain > 0 && !wrong.length, `the solver's main choice is marked after a wrong answer only ${at} (${seen.marked} with, ${seen.plain} without)${wrong.length ? " " + wrong[0] : ""}`);
-    ok(opened, `there were other reasons to open ${at}`);
+    ok(opened, `there were numbers to open ${at}`);
     ok(kept, `a hand was played on ${at}`);
     ok(!errs.length, `no errors ${at} ${errs.slice(0, 2)}`);
     await ctx.close();

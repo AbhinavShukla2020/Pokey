@@ -209,6 +209,7 @@ function talk(chat, { first, key, wants, chips, onOpen }) {
 
 /* ---------- under an answer ---------- */
 
+let numbers = false; // whether "The numbers" are open, for this visit
 export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
   const { decision: d, chosen } = ctx;
   const opt = settings();
@@ -225,6 +226,13 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
   const say = () => {
     const w = why(d, chosen);
     const { text } = unit(); // amounts as the table above writes them
+    const p = w.plain;
+    if (p) {
+      // First what a coach would say, then the rule. The figures behind it are one tap away and stay open once opened.
+      reasons.classList.toggle("long", p.text.length + p.tip.length > 230);
+      const nums = h("details.co-nums", { open: numbers, ontoggle: () => (numbers = nums.open) }, h("summary", "The numbers"), h("div", w.lines.map((t) => h("p", text(t))), w.tip !== p.tip && h("p", text(w.tip)), flip));
+      return fill(reasons, h("p.co-lead", text(p.text)), h("p.co-tip", h("b", "Remember: "), text(p.tip)), nums);
+    }
     const lead = w.lead ?? 0; // pots with three or more players give their reasons in order and name none
     // The reason that decides it, what to take away, then the rest for whoever reads on.
     // On a phone the rule should be in view too, so long words are set a little smaller (phone.css).

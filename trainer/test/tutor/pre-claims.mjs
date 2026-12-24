@@ -10,6 +10,7 @@ import { reasonFaults } from "./reason-faults.mjs";
 
 const { linesOf, preKey, preOpt } = await load("seats.js");
 const { why } = await load("why.js");
+const { plainPre } = await import("./plain-claims.mjs");
 const sum = (l) => l.reduce((a, b) => a + b, 0);
 const kind = (a) => (model.isAggro(a) ? "r" : a.t);
 
@@ -88,6 +89,8 @@ export async function preTruth(d) {
     limps: log.filter((l, i) => l.a.t === "c" && !log.slice(0, i).some((x) => model.isAggro(x.a))).length,
   };
   const theirs = o ? open(pf.seats[o.seat].reach, mine) : [];
+  t.theirs = theirs;
+  t.seat = o?.seat;
   t.equity = o ? await eq(mine, theirs) : null;
   t.foeShare = o ? over(C.COMBOS.map((_, c) => [c, pf.seats[o.seat].reach[C.CLASS[c]]])) / 1326 : null;
   // Nobody can bet after a call: no one else is in or to come, and one of the two has no chips left.
@@ -106,7 +109,7 @@ export async function preTruth(d) {
       const seen = part(open(x.seats[x.seat].reach, mine));
       const any = part(C.COMBOS.map((_, c) => [c, x.seats[x.seat].reach[C.CLASS[c]]]).filter((y) => y[1] > 1e-4));
       if (seen.f === null) { r.known = false; break; }
-      r.on.push({ seat: x.seat, name: d.seats[x.seat].name, first: r.fold * (1 - seen.f), fold: seen.f, eq: await eq(mine, seen.go) });
+      r.on.push({ seat: x.seat, name: d.seats[x.seat].name, first: r.fold * (1 - seen.f), fold: seen.f, go: seen.go, eq: await eq(mine, seen.go) });
       r.fold *= seen.f;
       r.fold0 *= any.f;
       line = [...line, "f"];
@@ -197,6 +200,7 @@ export async function preVerdicts(d, t) {
       }
       r.push(j);
     }
+    for (const j of plainPre(x.plain, t, d)) if (!heard.has(j.text)) heard.add(j.text), r.push(j);
     // Whatever is out of order must be called uncertain and not be explained.
     if (i === main) r.push({ kind: "out of order is called uncertain", ok: t.odd.length ? /uncertain|contradicts itself/.test(x.lines.join(" ")) : null, text: x.lines[0] });
   }
