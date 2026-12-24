@@ -178,5 +178,3 @@ details>summary:not(.ck-list *)::after{content:"";flex:none;width:8px;height:8px
 @media(max-width:760px){.pr .long .co-lead{font-size:16px;line-height:1.35}.pr .long .co-tip{font-size:16px;line-height:1.35;padding:9px 13px 10px}}
 /* once cards lie on the table, a bet beside them needs the room under the pot: what was in it before stands in the story below */
 @container (max-width:480px){.felt.felt:not(.many):has(.board .card) .pot small{display:none}}
-/* "folded" is wider than an amount: the dealer button hangs a little lower there */
-@container (max-width:480px){.felt:not(.full,.many) .seat.right.out:not(.top) .button{bottom:calc(var(--chip)*-.78)}}
