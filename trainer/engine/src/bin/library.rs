@@ -159,7 +159,7 @@ impl Out {
     /// Store the decision `steps` into the solution `s`, which itself begins after `base`. Returns how often each
     /// action is taken, or None where there is no decision: the hand is over or the next card has to come.
     fn save(&mut self, s: &Solver, base: &[Step], steps: &[Step]) -> Option<Vec<f32>> {
-        let pr = s.probe(steps)?;
+        let pr = s.prospects(steps)?; // what grades go by, see `node` in lib.rs
         let at = [base, steps].concat();
         let (p, na, nh) = (pr.player, pr.acts.len(), self.hands[pr.player].len());
         let facing = pr.acts[0] == Act::Fold;
