@@ -1225,13 +1225,16 @@ export function profile(sessions, found) {
 /**
  * Shares that new spots after the flop should have at the least, most pressing first: [{ok(drill), share}]. What the
  * results point to, proven or not, since more such spots are how a sign gets proven or cleared; then rivers, where the
- * pots are biggest and habits take longest to show; then pots with three or more players, except for who plays online.
+ * pots are biggest and habits take longest to show, bets faced there most of all; then pots with three or more players,
+ * except for who plays online. A share is always of a kind of spot, never of a right answer: who only learned "never fold
+ * a river" from being dealt the exceptions would have learned something wrong.
  */
 export function needs(pr) {
   return [
     ...(pr.wanted || []).map((ids, i) => ({ ok: (d) => ids.includes(d.id), share: i ? 0.15 : 0.3 })),
-    { ok: (d) => d.street === 3, share: 0.2 },
-    ...(pr.online ? [] : [{ ok: (d) => !!d.multi, share: 0.2 }]),
+    { ok: (d) => d.id === "river-call", share: 0.3 },
+    { ok: (d) => d.street === 3, share: 0.35 },
+    ...(pr.online ? [] : [{ ok: (d) => d.id === "mw-bet", share: 0.12 }, { ok: (d) => !!d.multi, share: 0.2 }]),
   ];
 }
 /** The drills to choose the next spot after the flop from: those of a need that is behind its share, or all. `past`: the drills of such spots so far. */
@@ -1260,7 +1263,10 @@ export function choose(pr, recent = [], from = DRILLS) {
 export function tuned(pr, d) {
   const pos = Object.fromEntries(ALL_POS.map((s) => [s, 0.5 + 2.8 * (pr.pos[s]?.need ?? 0.18)]));
   const place = !d.street ? "pre" : d.plan?.facing === "check" ? "first" : "facing";
-  return { pos, level: pr.level, tend: Math.random() < 0.6 ? pr.tend[place] : undefined };
+  // Rivers to a player who folds too much: any hand, not mostly those that should call. They get many of these, and would learn to call them all.
+  const plain = d.id === "river-call" && pr.tend[place] === "fold";
+  // With several players in and no bet yet, most deals are a hand that missed or a draw: that is where bluffing too much shows.
+  return { pos, level: pr.level, tend: !plain && Math.random() < 0.6 ? pr.tend[place] : undefined, ...(d.id === "mw-bet" && Math.random() < 0.6 && { weak: true }) };
 }
 
 /* ---------- facts in words ---------- */

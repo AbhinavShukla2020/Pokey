@@ -30,7 +30,7 @@ function line(d, lv) {
   return { a: rest, G: d.acts.map((_, i) => {
     const r = M.grade(d, i);
     return [r.grade, r.loss === null ? null : Math.round(r.loss * 1000) / 1000, r.close ? 1 : 0];
-  }), h: d.hard ?? null, lv };
+  }), h: d.hard ?? null, lv, ...(weak && { weak: 1 }) };
 }
 /** Other hands the same player may hold here: solving the turn or river is the slow part, so its answer is used more than once. */
 function more(d, lv, n) {
@@ -53,7 +53,9 @@ function more(d, lv, n) {
 }
 
 const began = Date.now();
-for (const d of D.DRILLS.filter((x) => !only || only.split(",").includes(x.id))) {
+// WEAK=1 deals only the weak hands Practice asks for in some drills (`weak` in drills.js), marked as such.
+const weak = !!process.env.WEAK;
+for (const d of D.DRILLS.filter((x) => (!only || only.split(",").includes(x.id)) && (!weak || x.id === "mw-bet"))) {
   for (const lv of [2, 3, 1]) {
     let got = 0;
     let bad = 0;
@@ -61,7 +63,7 @@ for (const d of D.DRILLS.filter((x) => !only || only.split(",").includes(x.id)))
     const t0 = Date.now();
     while (got < +per && bad < 6 && Date.now() - t0 < 6e4 * (+process.env.MINUTES || 3)) {
       try {
-        const x = await d.make({ level: lv, wide: false, now: true, avoid, fast: d.street > 1 });
+        const x = await d.make({ level: lv, wide: false, now: true, avoid, fast: d.street > 1, weak });
         avoid.add(x.sig);
         const l = [line(x, lv), ...more(x, lv, d.street > 1 || d.id.includes("pots") ? 5 : 2)];
         if (process.env.SURE_ONLY) l.splice(0, l.length, ...l.filter((y) => D.isSure(y.a) && !y.G.some((g) => g[0] === "unsure")));

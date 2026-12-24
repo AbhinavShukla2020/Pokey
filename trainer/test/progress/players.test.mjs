@@ -141,6 +141,8 @@ test("Endless: rivers and pots with several players have their share, and a sign
   const all = shares(pr);
   assert.ok(all.post > 0.54 && all.post < 0.7, String(all.post));
   assert.ok(all.of((d) => d.street === 3) >= 0.15 && all.of((d) => d.multi) >= 0.15);
+  assert.ok(all.of((d) => d.id === "river-call") >= 0.22 && all.of((d) => d.id === "mw-bet") >= 0.07, "bets on the river, and nobody has bet yet with several in");
+  assert.ok(all.of((d) => d.street === 1) > 0.2 && all.of((d) => d.street === 2) > 0.06, "flops and turns keep their place");
   const river = shares({ ...pr, wanted: [["river-call"]] });
   assert.ok(river.of((d) => d.id === "river-call") >= 0.22, String(river.of((d) => d.id === "river-call")));
   assert.ok(river.of((d) => d.street === 1) > 0.2, "and the rest does not disappear");

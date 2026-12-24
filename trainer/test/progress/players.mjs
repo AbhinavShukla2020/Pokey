@@ -27,7 +27,7 @@ export function readPool(text) {
   });
   const by = new Map();
   for (const p of all) {
-    const k = p.a.d + p.lv;
+    const k = p.a.d + p.lv + (p.weak ? "weak" : "");
     by.has(k) ? by.get(k).push(p) : by.set(k, [p]);
   }
   return { all, by, drills: [...new Set(all.map((p) => p.a.d))] };
@@ -144,6 +144,11 @@ export const HABITS = {
     at: (p) => p.sit.pot === "multi" && !p.face && !p.strong && !/pairs/.test(p.hk || ""), play: (q, p, m) => lean(q, p, ["check"], "raise", m),
     says: (l) => (l.id === "multi-bluff" || l.id.startsWith("crowd-first-raise") ? 2 : act(l, "first", "raise") || l.focus?.pot === "multi" ? 1 : 0), topics: ["multiway", "limpers"], drills: ["mw-bet", "mw-late"],
   },
+  // Two rules somebody could learn from what is dealt, if the dealing gave the answer away. They always win over judgement.
+  "never folds a river": {
+    at: (p) => p.a.s === 3 && p.face, play: (q, p, m) => lean(q, p, ["fold"], "call", m),
+    says: (l) => (act(l, "facing", "call") ? 2 : l.id.startsWith("area-") && l.focus.place === "facing" ? 1 : 0), topics: ["river-call"], drills: ["river-call"],
+  },
   "3-bet pots": {
     at: (p) => p.sit.pot === "3bet", play: (q, p, m) => q.map((x, i) => (1 - m) * x + (m * (1 / new Set(p.kinds).size)) / p.kinds.filter((k) => k === p.kinds[i]).length),
     says: (l) => (l.focus?.pot === "3bet" ? 2 : drillIn(l, ["3bet-pots"]) ? 2 : 0), topics: ["threebet-pots"], drills: ["3bet-pots"],
@@ -176,13 +181,15 @@ export function live(who, { pool, app, seed = 1, days = 28, perDay = 30, start =
   const pickSpot = (id, pr, like) => {
     const lv = pr.level >= 2.5 ? 3 : pr.level >= 1.5 ? 2 : 1;
     let l = pool.by.get(id + lv) || pool.by.get(id + 2) || [];
+    const d = app.drill(id);
+    const tune = steer ? app.tuned(pr, d) : {};
+    if (d.multi) delete tune.tend; // multiway.js does not look at it
+    if (tune.weak && !like) l = pool.by.get(id + lv + "weak") || l;
     if (like) {
       const m = l.filter((p) => p.hk === like.hk && p.face === like.face && p.a.s === like.a.s && p.kinds[p.best] === like.kinds[like.best] && (p.a.s || p.a.k === like.a.k));
       const wide = m.length ? m : l.filter((p) => p.face === like.face && p.a.s === like.a.s && p.kinds[p.best] === like.kinds[like.best]);
       l = wide.length ? wide : l;
     }
-    const d = app.drill(id);
-    const tune = steer ? app.tuned(pr, d) : {};
     // As in the generator: seats the player needs and hands that go against a habit are dealt more often.
     for (let go = 0; ; go++) {
       const p = l[Math.floor(r() * l.length)];
@@ -294,6 +301,8 @@ export const WHO = {
   "one pair with many in": { ...plain, habit: "one pair with many in", much: 0.6 },
   "bluffs into several players": { ...plain, habit: "bluffs into several players", much: 0.4 },
   "3-bet pots": { ...plain, habit: "3-bet pots", much: 0.6 },
+  "never folds a river": { ...plain, habit: "never folds a river", much: 1 },
+  "always bluffs into several": { ...plain, habit: "bluffs into several players", much: 1 },
   // No habit. Four levels, one of them making its slips anywhere and not mostly in close spots.
   "noise, strong": { blur: 0.012, slip: 0.1, lapse: 0.01 },
   "noise, middling": { ...plain },

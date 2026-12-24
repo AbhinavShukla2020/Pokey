@@ -172,7 +172,7 @@ export async function stockMulti(d, { signal } = {}) {
 async function deal(d, opt = {}) {
   const pots = POTS.filter((x) => !d.plan.kind || x.kind === d.plan.kind);
   const lv = LEVELS[clamp(Math.round(opt.level || 2), 1, 3)];
-  for (let go = 0; go < 24; go++) {
+  for (let go = 0; go < (opt.weak ? 60 : 24); go++) {
     if (opt.signal?.aborted) throw new Error("cancelled");
     const own = fresh.filter((x) => pots.some((y) => y.id === x.pot.id) && places(x.pot, d.plan, x.k).length);
     const live = own.length && Math.random() < 0.7 ? pick(own) : null;
@@ -196,7 +196,9 @@ async function deal(d, opt = {}) {
     const right = from.map(([, x]) => KIND(v.acts[x.ev.indexOf(Math.max(...x.ev))]));
     const of = {};
     right.forEach((k, i) => (of[k] = (of[k] || 0) + w[i]));
-    const j = draw(w.map((x, i) => x / Math.sqrt(of[right[i]] || 1)));
+    // Not so when weak hands are asked for (`tuned` in drills.js): a place and a hand are drawn as ever and any other hand is put back, so each answer is right as often as the solver has it.
+    const j = draw(w.map((x, i) => (opt.weak ? x : x / Math.sqrt(of[right[i]] || 1))));
+    if (opt.weak && go < 50 && read(COMBOS[from[j][0]], v.board).group > 1) continue;
     if (live && --live.left <= 0) fresh.splice(fresh.indexOf(live), 1);
     const got = decision(v, [...COMBOS[from[j][0]]].reverse(), { drill: d.id, hard: hard[j] });
     if (live) open.push({ d: got, pot, k: v.k });
