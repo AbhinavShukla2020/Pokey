@@ -60,12 +60,30 @@ async function bytesOf(r, u) {
   return out;
 }
 const pause = (ms) => new Promise((k) => setTimeout(k, ms));
+/** The browser's cache, or null: a page in a frame may not even be allowed to look at it, and one that never answers is no help. */
+const shelf = async () => {
+  try {
+    return await Promise.race([caches.open(KEPT), pause(3000)]) || null;
+  } catch {
+    return null;
+  }
+};
+/** Is this the file its name promises (`engine-<start of its sum>.wasm`)? A name without a sum promises nothing. */
+const sound = async (b, u) => {
+  const want = /-([0-9a-f]{12})\.\w+$/.exec(u)?.[1];
+  return !want || ["", want].includes((await hex(b)).slice(0, 12));
+};
+const BAD = "the charts are damaged"; // then the plain ones are used
 /** One file; a second try for a connection that broke. `keep`: hold on to it for the next visit. */
 async function get(u, { keep, ...how } = {}) {
-  const box = keep && typeof caches === "object" ? await caches.open(KEPT).catch(() => null) : null;
-  const had = await box?.match(u).catch(() => null);
-  if (had) return new Uint8Array(await had.arrayBuffer());
-  const ask = (how) => fetch(u, how).then((r) => bytesOf(r, u)).catch((e) => { throw e.gone ? e : new Error(lost(u)); });
+  const box = keep ? await shelf() : null;
+  const had = await box?.match(u).then((r) => r?.arrayBuffer()).catch(() => null);
+  if (had) {
+    const b = new Uint8Array(had);
+    if (await sound(b, u)) return b;
+  }
+  // A file that arrived short or as something else (the sign-in page of a hotel's network) must never be kept: it would stay for good.
+  const ask = (how) => fetch(u, how).then((r) => bytesOf(r, u)).then(async (b) => { if (await sound(b, u)) return b; throw Object.assign(new Error(BAD), { bad: true }); }).catch((e) => { throw e.gone || (e.bad && !/engine/.test(u)) ? e : new Error(lost(u)); });
   const b = await ask(how).catch((e) => { if (e.gone) throw e; return pause(700).then(() => ask({ ...how, cache: "reload" })); });
   if (box) box.put(u, new Response(b)).catch(() => {}); // no room, or not allowed: it is fetched again next time
   return b;
@@ -110,7 +128,7 @@ function entries(b) {
     return e;
   });
   for (const e of list) (e.sums = at), (at += 169);
-  if (at !== b.length) throw new Error("the charts are damaged");
+  if (at !== b.length) throw new Error(BAD);
   return list;
 }
 /** The entries of preflop.bin itself; null for a file that is not of this kind, which the engine then judges as a whole. */
@@ -226,7 +244,7 @@ function boot(m) {
     return me.first;
   }
   const part = (i) => get(kit.charts[i], { keep: true }).then(async (b) => {
-    if (kit.sums && ![kit.sums[i], ""].includes(await hex(b))) throw new Error("the charts are damaged");
+    if (kit.sums && ![kit.sums[i], ""].includes(await hex(b))) throw new Error(BAD);
     return inflate(b);
   });
   let whole;
