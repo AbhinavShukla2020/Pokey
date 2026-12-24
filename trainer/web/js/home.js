@@ -16,6 +16,7 @@ import { lineOf } from "./lesson-live.js";
 import { going, nextUp, session } from "./next.js";
 import { skipCheck } from "./check.js";
 import { onlySure, sureLine } from "./trust.js";
+import { chartWait, notHere, waitShape } from "./waiting.js";
 
 /** Common preflop decisions: line (R is the solver's own raise size), what to call it, its drill. */
 const SPOTS = [
@@ -114,7 +115,7 @@ function liveHand(onPlayed) {
       if (alive) draw();
     } catch (e) {
       console.warn(e);
-      if (alive) fill(el, h("div.load", h("h2", "The solver could not start"), h("p", "Check your connection and reload the page. Your history is safe."), h("button.btn", { type: "button", onclick: () => location.reload() }, "Reload")));
+      if (alive) fill(el, notHere("The charts did not arrive", "Check your connection. Your history is safe.", () => (dealing(), next())));
     }
   }
   function answer(i) {
@@ -168,7 +169,9 @@ function liveHand(onPlayed) {
     else if (chosen !== null && (e.key === " " || e.key === "Enter")) next(), e.preventDefault();
   };
   addEventListener("keydown", keys);
-  fill(el, h("div.load", h("p", "Dealing a hand.")));
+  /** The table and the buttons have their places before there is a hand, so nothing moves when it comes. */
+  const dealing = () => fill(el, h("div.hm-top", h("h2", "A quick hand"), chartWait("Dealing a hand")), h("div.felt", tableTop()), h("div.hm-dock", h("div.acts", { "aria-hidden": "true" }, h("i.act.empty"), h("i.act.empty"))));
+  dealing();
   next();
   /** Amounts in the player's unit, once that has changed. The cards and the question stay. */
   let said = unit().say(1);
@@ -254,13 +257,18 @@ export function show(el, opt = {}) {
   const setup = (alone) => (card ??= setupCard({ alone, done: () => ((card = null), draw().then(() => scrollTo(0, 0))) }));
   const draw = (quick) => {
     const mine = ++turn;
-    return plan(today, () => on && mine === turn, quick, setup).catch((e) => console.error(e));
+    return plan(today, () => on && mine === turn, quick, setup).catch((e) => console.error(e)).then(() => {
+      if (mine === turn || !today.querySelector(".waiting")) hand.el.style.display = "";
+    });
   };
   const refresh = () => {
     clearTimeout(timer);
     timer = setTimeout(draw, 60);
   };
   const hand = liveHand(refresh);
+  // The day comes first on the page. Until it is known its shape stands there, and the hand below waits, so that nothing is pushed down.
+  fill(today, waitShape("Today", "Opening your day"));
+  hand.el.style.display = "none";
   fill(el, h("div.hm.split", today, hand.el));
   // The session leads whatever the plan says, so it can stand there while the plan is being read.
   if (store.status.state !== "starting" && session().state !== "done") draw(true).then(() => on && draw());

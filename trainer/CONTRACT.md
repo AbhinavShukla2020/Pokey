@@ -58,6 +58,18 @@ switch to set. New charts and the engine that reads them must be put in place to
 `preflop.bin`, and then nothing works. `node --test test/eight/*.test.mjs` and `test/eight/screen.test.cjs` run in both states. A line whose
 chart is out of order by more than `ROUGH` (`disorder` in `tutor-facts.js`) is not dealt, and Study says so.
 
+**Starting fast.** `js/start.js` (a plain script in the head) starts the solver's worker before any module is there, `index.html` asks for all
+modules of Home together and `js/loads.js` names those of the other screens. Both lists are written by `node trainer/loads.mjs`: run it after
+adding a module or an import (`test/speed/pack.test.mjs` fails otherwise; the app works all the same, only slower). `js/waiting.js` has what
+stands on a screen meanwhile: `waitShape(name, text)`, `chartWait(text)` (says how far the charts are), `notHere(title, text, again)`. Whatever
+can take more than a second shows its shape at once and says what is coming; what fails offers "Try again" and must really try again, so a
+promise kept for later has to be dropped when it fails.
+**The hosted copy** (`hosted.sh`, `pack.mjs`): the charts go out packed in two parts, what questions at 100 bb need and the other stacks, which
+together give `preflop.bin` to the last byte. They and the engine carry a name made from their content, and the page names the ones it belongs
+to (`<meta name="pokey-data">`), so versions cannot mix. `js/worker.js` keeps them in the browser's cache `pokey-data` and drops older ones.
+The engine gets the entries in pieces of 256 KB (`load_more`), so that the charts
+are never in its memory both as a file and as tables; an engine built before that takes the whole file and needs twice the room. `web/` itself, our own server and the tests use the plain files. `node trainer/test/speed/measure.cjs` measures the start on a slow phone.
+
 ## Modules other modules rely on (exact exports)
 
 * `js/drills.js` (practice): `DRILLS: [{id, name, group, street, blurb, make(opt) -> Promise<Decision>}]`,
