@@ -29,6 +29,18 @@ test("topics: every drill and lesson named exists, words lead to the right idea"
   for (const [say, id] of [["turn barrels", "turn-barrel"], ["Defending the big blind", "bb-defence"], ["c-betting", "cbet"], ["calling the river", "river-call"], ["3-bet pots", "threebet-pots"], ["facing a 3-bet", "facing-threebet"], ["multiway pots", "multiway"], ["playing 20 bb stacks", "short"]]) assert.equal(T.topicOf(say)?.id, id, say);
   for (const t of T.TOPICS) assert.equal(T.topicOf(t.name)?.id, t.id, t.name);
   assert.equal(T.topicOf("hello there"), null);
+  for (const [say, id] of [["when should I give up on the turn", "turn-cards"], ["calling a second barrel", "second-bet"], ["thin value on the river", "thin-river"], ["which hands to bluff on the river", "river-bluffs"], ["bluff-catching on the river", "river-call"], ["facing a turn bet", "turn-defence"], ["quiz me on turn barrels", "turn-barrel"], ["playing draws", "draws"], ["river bets", "river-bet"]]) assert.equal(T.topicOf(say)?.id, id, say);
+  // The narrower ideas share their drills with the wide ones, and an answer from a drill still belongs to the wide one.
+  for (const [d, id] of [["turn-barrel", "turn-barrel"], ["turn-defence", "turn-defence"], ["river-bet", "river-bet"], ["river-call", "river-call"], ["turn-probe", "turn-probe"]]) assert.equal(T.topicOfDrill(d).id, id);
+  for (const t of T.TOPICS) for (const l of T.lessonsOf(t)) assert.ok(LESSONS.some((x) => x.id === l), l);
+});
+test("plan: every lesson on the turn and the river can be the week's lesson", async () => {
+  const { PARTS } = await load("lessons.js");
+  const late = PARTS.find((x) => x.name === "Turn and river").ids;
+  assert.deepEqual(late.filter((id) => !T.TOPICS.some((t) => T.lessonsOf(t).includes(id))), []);
+  const step = (lessons) => P.makePlan(world(bad, { lessons })).steps.find((s) => s.kind === "lesson")?.lesson;
+  assert.deepEqual([step({}), step({ turn: 1 })], ["turn", "turncard"]);
+  assert.equal(step({ turn: 1, turncard: 1 }), undefined, "both are read: this week has no lesson");
 });
 
 test("quiz: what counts as asking for one", () => {

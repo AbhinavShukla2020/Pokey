@@ -4,7 +4,7 @@ import { sum } from "./util.js";
 import * as store from "./store.js";
 import { GRADES, counts } from "./model.js";
 import { flatten } from "./leaks.js";
-import { topicOfSpot } from "./tutor-topics.js";
+import { lessonsOf, topicOfSpot } from "./tutor-topics.js";
 import { costliest, lookBack } from "./tutor-review.js";
 import { sound, spotSay, unpack } from "./tutor-spotcard.js";
 
@@ -43,7 +43,9 @@ export function lessonOf(answers, { drills = null } = {}) {
   const p = r.pattern;
   if (p) s.push(`${p.once ? "What went wrong there:" : "**What they have in common:**"} ${p.text}${p.once ? "" : `, in ${p.n} of ${p.of} such spots`}. ${p.fix}`);
   else s.push("The app found no single habit behind them. Look at what the solver does in each one and why.");
-  if (t.lesson) s.push(`[[lesson id="${t.lesson}"]]`);
+  const read = store.get("meta", "lessons")?.done || {};
+  const next = lessonsOf(t).find((id) => !read[id]) || t.lesson;
+  if (next) s.push(`[[lesson id="${next}"]]`);
   s.push("Now one to try:", `[[quiz topic="${t.id}"]]`);
   return { text: s.join("\n\n"), shown: Object.fromEntries(two.map((a, i) => [`moment n="${i + 1}"`, { q: JSON.parse(JSON.stringify(unpack(a))), a: a.a, say: `One of the player's own recent hands on ${t.name}: ${spotSay(unpack(a), a.a)}.` }])) };
 }

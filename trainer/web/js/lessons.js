@@ -13,6 +13,7 @@
 import { rank, suit } from "./cards.js";
 import { BASIC_LESSONS } from "./basics-lessons.js";
 import { MULTI_LESSONS } from "./multiway-lessons.js";
+import { LATE_LESSONS } from "./late-lessons.js";
 
 const ranks = (b) => b.map(rank);
 const gap = (b) => Math.max(...ranks(b)) - Math.min(...ranks(b));
@@ -500,6 +501,7 @@ export const LESSONS = [
   },
   ...BASIC_LESSONS,
   ...MULTI_LESSONS,
+  ...LATE_LESSONS,
   {
     id: "adjust", name: "Adjusting to your opponents", sum: "Stations, nits and maniacs",
     can: "Know which way to lean against three common kinds of player",
@@ -648,7 +650,7 @@ export const lesson = (id) => LESSONS.find((l) => l.id === id);
 export const PARTS = [
   { name: "First principles", ids: ["position", "ranges", "equity", "odds"] },
   { name: "The flop", ids: ["advantage", "cbet", "sizing", "facing", "checkraise", "draws", "oop"] },
-  { name: "Turn and river", ids: ["turn", "turndefence", "quiet", "thinvalue", "bluffs", "river"] },
+  { name: "Turn and river", ids: ["turn", "turncard", "turndefence", "secondbet", "quiet", "checkedflop", "thinvalue", "thinriver", "bluffs", "betterbluff", "river", "rivercall", "howbig"] },
   { name: "Before the flop", ids: ["blinds", "threebet"] },
   { name: "Bigger pots, other stacks", ids: ["liveopens", "stacks", "threebetpots"] },
   { name: "More players in the pot", ids: ["limped", ...MULTI_LESSONS.map((l) => l.id)] },

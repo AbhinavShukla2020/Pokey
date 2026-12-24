@@ -7,6 +7,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { load, stop } from "../tutor/app.mjs";
 
+import { LATE } from "./late-claims.mjs";
+
 const C = await load("cards.js");
 const E = await load("engine.js");
 const { preflopMix, isAggro } = await load("model.js");
@@ -252,6 +254,8 @@ Object.assign(CHECKS, {
   },
   "flush draws on one suit": () => { const [a, b] = ["small", "big"].map((k) => hold(N("srp", "Js6s3s", k), "flush draw", "f")); return [a < 0.05 && b > 0.15 && b < 0.6, [p(a), p(b)]]; },
 });
+
+Object.assign(CHECKS, LATE);
 
 /** The questions of the lessons that the solver answers from a stored spot: is the hand held, is the answer clear? */
 export function asked(lessons) {
