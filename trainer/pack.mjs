@@ -90,7 +90,6 @@ export async function prepare(dir) {
   const engine = fs.readFileSync(at("data/engine.wasm"));
   names.engine = put("engine", ".wasm", engine);
   names.first = engine.length + (parts?.[0].length || 0); // what has to arrive before the first chart can be shown
-  fs.rmSync(at("data/engine.wasm"));
 
   const files = {};
   for (const d of ["js", "css"]) for (const f of fs.readdirSync(at(d)).sort()) files[`${d}/${f}`] = sha(fs.readFileSync(at(`${d}/${f}`))).slice(0, 16);

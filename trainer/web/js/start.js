@@ -55,7 +55,8 @@
     const t = e.target;
     const file = t !== window && t?.localName === "script";
     // A module that lacks what another one asks for: two versions of the app were mixed.
-    const mixed = !file && /export|import|module|Unexpected|SyntaxError/i.test(e.message || "");
+    // Or one of ours stopped while it was starting, which an old file beside new ones can also cause.
+    const mixed = !file && (/export|import|module|Unexpected|SyntaxError/i.test(e.message || "") || !!e.filename?.startsWith(own("js/")));
     if (failed || (!file && !mixed)) return;
     failed = true;
     if (mixed && !again()) return void renew().then(() => location.reload());
@@ -63,7 +64,7 @@
       const box = document.getElementById("first");
       if (!box) return;
       box.classList.add("failed");
-      say("first-say", "Part of the app did not arrive. Check your connection. Your history is safe.");
+      say("first-say", mixed ? "The app could not start. Your history is safe." : "Part of the app did not arrive. Check your connection. Your history is safe.");
       const b = document.createElement("button");
       b.type = "button";
       b.className = "btn main";
@@ -98,9 +99,15 @@
     store.set("pokey-mended", Date.now());
     return store.get("pokey-mended") === null;
   };
-  const loaded = () => [...new Set(performance.getEntriesByType("resource").map((r) => r.name.split("#")[0]).filter((u) => /\/(js|css)\/[\w-]+\.(js|css)$/.test(u) && u.startsWith(root)))];
+  // (Not every browser lists the solver's script among what the page has loaded.)
+  const worker = own("js/worker.js");
+  const loaded = () => [...new Set([worker, ...performance.getEntriesByType("resource").map((r) => r.name.split("#")[0]).filter((u) => /\/(js|css)\/[\w-]+\.(js|css)$/.test(u) && u.startsWith(root))])];
   /** Fetch every script and style again, past the browser's store, which then has the present ones. */
-  const renew = () => Promise.all([location.href.split("#")[0], ...loaded()].map((u) => fetch(u, { cache: "reload" }).then((r) => r.arrayBuffer()).catch(() => {})));
+  const renew = () => Promise.race([
+    Promise.all([location.href.split("#")[0], ...loaded()].map((u) => fetch(u, { cache: "reload" }).then((r) => r.arrayBuffer()).catch(() => {}))),
+    new Promise((r) => setTimeout(r, 15000)), // one that hangs must not hold up the page for good
+  ]);
+  window.pokeyMended = again;
   window.pokeyRenew = async () => !again() && (await renew(), location.reload(), true);
   /** Load the page again, but only when there is a connection: without one the player would be left with nothing. */
   window.pokeyRetry = async (mixed, tell) => {
@@ -120,7 +127,7 @@
     const list = await fetch(own("files.json"), { cache: "no-store" }).then((r) => (r.ok ? r.json() : null));
     if (!list) return false;
     let old = list.set !== kit.set; // the page itself
-    for (const u of loaded().filter((u) => kept.has(u))) {
+    for (const u of loaded().filter((u) => u === worker || kept.has(u))) {
       if (old) break;
       const want = list.files[u.slice(root.length)];
       const b = await fetch(u, { cache: "force-cache" }).then((r) => r.arrayBuffer());
