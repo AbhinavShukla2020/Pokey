@@ -57,7 +57,8 @@ but six, `pf|line|stack|players`: always read it with `readPreKey`, never by spl
 The reliable spots (`js/trust.js`) are dealt at the player's table of 7 or 8, whether or not the charts are trained for it: the extra first
 seats fold (`asSix(line, n)`), and what is left has the same charts, ranges, values and solutions as at six. `test/eight/same.test.mjs` walks
 every line with one opener and at most one caller and compares them number for number (`PREFLOP=`, `ENGINE=` and `FLOPS=` try other charts);
-`test/eight/words.test.mjs` does it for the words. If the first fails after a swap, `sureLine()` has to go back to six seats. The
+`test/eight/words.test.mjs` does it for the words. If the first fails after a swap, `sureLine()` has to go back to six seats. The cards the extra
+seats folded are in no chart; `test/eight/folded.test.mjs` estimates what they matter (equity only, its assumptions at the top). The
 charts know nothing of the cards the extra seats folded, so neither test can say what those are worth. Stored flops keep their six-handed id; one dealt at
 eight is `f:<line>:100x8:<board>` with `base`. Pots with three or more players are dealt with six.
 
