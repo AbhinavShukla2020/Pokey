@@ -97,7 +97,7 @@ test("walk: a whole hand, decision by decision, with the solver's play after a m
     if (d.street) {
       const g = model.grade(d, i);
       assert.equal(e.memo().went, d.freq[i] < 0.05 || g.score < 60 ? best : i);
-      assert.match(e.memo().eq, /Your equity against/);
+      assert.match(e.memo().nums[0], /Your equity against/); // a figure, so it stands with the others
     }
     assert.match(e.memo().say, /Solver: /);
     assert.ok(more.chips(c, () => [], "").includes("Go on"));

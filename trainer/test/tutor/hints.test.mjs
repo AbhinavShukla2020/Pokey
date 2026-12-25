@@ -146,3 +146,12 @@ test("the question before the flop has one right answer, in words, and what stan
   assert.deepEqual(bad, []);
   assert.deepEqual(Object.keys(kinds).sort(), ["count", "price"]);
 });
+
+test("the parts of the app load in any order: whichever of these comes first, nothing is used before it is there", async () => {
+  const { execFileSync } = await import("node:child_process");
+  for (const f of ["multiway.js", "plain-multi.js", "hints.js", "hints-multi.js", "why.js", "drills.js", "tutor-spotcard.js"]) {
+    const url = new URL(`../../web/js/${f}`, import.meta.url).href;
+    const out = execFileSync(process.execPath, ["-e", `import(${JSON.stringify(url)}).then(() => { console.log("ok"); process.exit(0); }, (e) => { console.log(e.message); process.exit(0); })`]).toString();
+    assert.doesNotMatch(out, /before initialization/, f);
+  }
+});

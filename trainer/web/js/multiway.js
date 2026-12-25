@@ -11,7 +11,7 @@ import { CLASS, COMBOS, className, classOf, combo, deckWithout, name, read } fro
 import { actColor, actLabel, isAggro, price, rival } from "./model.js";
 import { told } from "./told.js";
 import { howExact } from "./how-exact.js";
-import { hintMulti } from "./hints.js";
+import { hintMulti } from "./hints-multi.js";
 import { and, betShare, byKind, doubtOf, exactness, foldShare, history, judge, kindNames, kindOf, LIMPED, makeup, multiIndex, NUMBERS, openPot, seatsAt } from "./multiway-lib.js";
 import { canGoOn, goOn, placeAt, solveStreet } from "./multiway-solve.js";
 import { mixFill, rangeGrid } from "./grid.js";
