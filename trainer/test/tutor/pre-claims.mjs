@@ -131,6 +131,10 @@ export async function preTruth(d) {
     const other = Object.keys(bestOf).filter((x) => x !== does).sort((a, b) => d.ev[bestOf[b]] - d.ev[bestOf[a]])[0];
     t.ev = { at: main, other: bestOf[other], gap: d.ev[main] - d.ev[bestOf[other]], call: bestOf.c === undefined ? null : d.ev[bestOf.c], raise: bestOf.r === undefined ? null : d.ev[bestOf.r] };
   }
+  // Against each single hand: the favourite before the flop is counted hand by hand, not from an average.
+  const met = [...new Set([...theirs, ...(t.raise?.on || []).flatMap((x) => x.go)].map(([c]) => c))];
+  const each = met.length ? (await engine.equity({ a: met.map((c) => [c, 1]), b: [[C.combo(...mine), 1]], combos: true })).combos : [];
+  t.wins = new Map(each.map(([c, e]) => [c, 1 - e]));
   t.opens = async (seat) => { const l = Array(seat).fill("f"); return plays(l, opt); };
   t.opt = opt;
   t.playShare = (await plays(d.line, opt))?.play;
@@ -200,7 +204,7 @@ export async function preVerdicts(d, t) {
       }
       r.push(j);
     }
-    for (const j of plainPre(x.plain, t, d)) if (!heard.has(j.text)) heard.add(j.text), r.push(j);
+    for (const j of plainPre(x.plain, t, d, i)) if (!heard.has(j.text)) heard.add(j.text), r.push(j);
     // Whatever is out of order must be called uncertain and not be explained.
     if (i === main) r.push({ kind: "out of order is called uncertain", ok: t.odd.length ? /uncertain|contradicts itself/.test(x.lines.join(" ")) : null, text: x.lines[0] });
   }
