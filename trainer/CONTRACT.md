@@ -426,6 +426,8 @@ Tests: `test/tutor/teach.test.mjs`, `test/tutor/teach.cjs` (browser), `test/tuto
 
 * `js/playbot.js` holds the words of the table as pure functions: `told(h)` (every action), `since(h, hero)`, `outcome(h, hero, name)`, and `worthALook`, `entered`, `lifetime`.
 * A play session's `play` note is `{n, kind, hands, won, evLost, ungraded, sq}`. `sq` (sum of squared results, bb) is missing in older ones; `lifetime` then assumes 9 bb a hand.
+* Answers may come a hand or two after the decision, and belong to the hand and the table they were made at. The document `play` keeps the hand on the table (`g`) and in `late` the earlier
+  ones with an answer still to come, both without their answers but with what is `counted`: after a reload they are looked up again, and each decision counts once (`test/play/odd.test.cjs`).
 * `cfg.speed` is `relaxed`, `normal` or `quick`. It changes pauses only, never the solver's thinking time.
 
 ## Artwork

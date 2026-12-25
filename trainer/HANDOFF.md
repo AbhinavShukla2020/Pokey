@@ -13,40 +13,57 @@ For whoever picks this up, on this machine or another. `CONTRACT.md` has the int
 The seven lessons on the turn and the river (`js/late-lessons.js`) deal from `web/data/late-spots.json` (`late-data.mjs`: 24 flops, what both players hold after the flop or the turn) and draw `web/data/late-rules.json` (`late-measure.mjs`: every rule on 30 to 500 solved spots; each spot is in `test/learn/late-spots-measured.json`). `trainer/jobs.sh lessons` makes both again when the charts, the engine or the bets of a turn have changed, and ends with a table: rule, before (the last commit, or `BEFORE=REV`), after, still true? It fails when a rule does not hold or has fallen by ten points since somebody read its sentences (`node trainer/late-table.mjs`; `--read "RULE"` says they were read, kept in `test/learn/late-read.json`). Under it stand the sentences to change for each rule that fell. Then `test/learn/late.test.mjs` and `claims.test.mjs` say whether the rules still hold; the checks for them are in `test/learn/late-claims.mjs`.
 `trainer/jobs.sh evidence` solves 30 more spots (`lesson-wide.mjs`: ten more flops with turn and river, opens from UTG and CO, 3-bet pots to the river) into `test/learn/wide.json`, which the app never loads. It stops and goes on per spot (Ctrl-C or `MINUTES`), and starts afresh when the charts or the engine change; `PART=1/2` and `PART=2/2` run side by side. Then `node trainer/test/learn/wide.mjs` says how often each sentence held and names those that did not. Run it after `lessons`.
 
+## What the app does
+
+* **Look**: black for everybody who has not chosen light, with an animated Home. A first visit starts with one hand; after that Home says what to do next.
+* **Practice**: an endless run, today's session, drills, a review of missed ideas and re-tests. It deals only the kinds of spot the solver is most reliable
+  in, unless the player asks for every kind of spot (`js/trust.js` lists what is left out and why).
+* **Explanations**: the reason comes first, in plain words, with a rule to remember. The numbers are one tap away. No Claude is needed for this.
+* **Honest verdicts**: a wrong play is called wrong in the first sentence, and nothing is made to sound surer than the solver is. A first-in hand that was measured to be
+  close is called "Close" and counts neither way (`js/close-opens.js`). An answer in doubt is "Uncertain".
+* **Say why first**: a setting. The player gives a reason before the answer is shown, and it is judged apart from the play: right, true but not what decides, wrong, or can't tell.
+* **Play**: a cash table against bots, heads-up or with six, seven or eight seats. Every decision is graded where the solver can, sometimes a hand or two later.
+* **My hands**: hands from a live game tapped in, told in words or imported, graded and explained like the rest. Mistakes that repeat are named as leaks once there are enough hands.
+* **Study, Learn, Progress, Tutor**: ranges and solved flops; 35 lessons, on which work is paused; habits and skills; a chat with Claude where there is access to it.
+
+On their way, on branches of their own: reliable practice at seven and eight players (`eight-reliable`), and quick notes of live hands with a log of
+sessions (`quick-notes`). Merge them before touching `js/trust.js`, `js/drills.js`, the hand builder or My hands.
+
 ## Parts
 
 | part | files | state |
 |---|---|---|
-| Foundation (engine, tree, grid, table, shell) | `engine/`, `web/js/{util,cards,model,engine,worker,tree,store,grid,table,app}.js` | works; independent testing not done |
-| Server, accounts, tutor proxy | `server/` | server and its tests written; account panel, service worker, manifest and icons not yet |
-| iPhone app | `ios/` | builds unsigned, inner parts tested on a Mac (`ios/README.md`); not yet run on a phone |
-| Study | `web/js/{study-kit,study-preflop,rangepicker}.js` | part written; no `study.js` screen yet |
-| Tutor and progress | `web/js/{ai,tutor*,coach*,leaks,progress}.js` | works against a stand-in; the real model has never been called. With a key, run `node trainer/test/tutor/eval/run.mjs --live --yes DIR` first (CONTRACT.md, "Evaluation set") |
-| Home, Learn, tools | `web/js/{theory,tools,hhparse,pages}.js`, `test/handhistory.test.mjs` | part written; no screens yet |
-| Practice | `web/js/{drills,practice}.js` | not on disk yet |
-| Any-flop solver in the browser | `engine/` | planned, nothing written |
-| Play against bots | `web/js/{play,dealer}.js`, `engine/src/table.rs` | planned, nothing written |
-| Quickfire skill games | `web/js/{quickfire,quickfire-games}.js` | planned, nothing written |
-| Research backlog | | planned |
+| Solver, tree, charts | `engine/`, `web/js/{engine,worker,tree,model,seats,grid}.js` | in use. One solved flop is in the library so far (step 3 below); other flops are solved on the device |
+| Shell, Home, look | `web/js/{app,home,home-land,theme,settings}.js` | in use |
+| Practice, reasons, verdicts | `web/js/{practice,drills,trust,think,reasons,plain,honest,why}.js` | in use |
+| Play against bots | `web/js/{play,playbot,dealer}.js`, `engine/src/table.rs` | in use |
+| My hands | `web/js/{hand-builder,hand-results,hand-solve,handhistory,own-hands,hhparse}.js` | in use |
+| Three and more players | `web/js/multiway*.js`, `web/data/multi/` | ten stored pots. Turns and rivers are solved on the device, flops are a rough guide |
+| Study, Learn, Quickfire, Progress | `web/js/{study*,learn,lessons,quickfire*,leaks,patterns,skills,progress*}.js` | in use |
+| Tutor | `web/js/{ai,tutor*,coach*}.js` | tested against a stand-in; answers of the real model have not been checked. With a key, run `node trainer/test/tutor/eval/run.mjs --live --yes DIR` first (CONTRACT.md, "Evaluation set"). It costs money |
+| Hosted copy | `hosted.sh`, `pack.mjs`, `plain.mjs` | in use; see step 6 below |
+| Server, accounts, sync | `server/`, `web/js/{store,account}.js` | tested; see `server/README.md` |
+| iPhone app | `ios/` | builds, inner parts tested on a Mac; no test on a phone is recorded here (`ios/README.md`) |
 
-The user wants: endless adaptive drills, custom drills that the tutor can create, chat with Claude Opus 5.6 about
-every hand, feedback that builds up over time, one account synced across phone and computer, installable on a phone.
+What comes next is in `BACKLOG.md`.
 
-## Next for the app
+## Tests
 
-The work was split between ten parallel workers, one per row above plus a tester for the shared modules
-(tests belong in `trainer/test/core/`). They were stopped part way. Their full briefs are in the chat history,
-in the Agent calls and the messages that followed. The agents themselves did not move, so start new ones and point
-them at the files that exist. `store.js` had just gained deletion times and a safe clock (checked in one browser
-with no server); account switching on one device still has to be handled there.
-After that: join the parts, publish the hosted page, then review poker accuracy, phone use and login security.
+    node --test trainer/test/tutor/*.test.mjs        # the same for core, practice, play and the other folders
+    TEST_FLOP=1 node trainer/dev.mjs 8181            # for the browser tests, in a second window
+    NODE_PATH=PLAYWRIGHT/node_modules URL=http://localhost:8181/ APP=http://localhost:8181/ node trainer/test/play/odd.test.cjs
 
-Browser tests need Playwright: `npm install -g playwright && npx playwright install chromium`.
+* Without `TEST_FLOP=1` some browser tests fail for no real reason: it adds a sample flop and lets every kind of spot be dealt.
+* `test/tutor/show.cjs` needs the gallery instead: `node trainer/test/tutor/gallery.mjs 8135`.
+* Browser tests need Playwright: `npm install -g playwright && npx playwright install chromium`.
+* Every sentence the app says about a hand is held against the solver by `claims.mjs`, `pre-claims.mjs`, `multi-claims.mjs`, `post-claims.mjs` and `reason-verdicts.mjs` in
+  `test/tutor/`. **They end with exit code 0 even when they find something false: read what they print.**
+* Do not run them side by side with solver jobs: tests that wait for a solve then time out.
 
 ## Solver jobs, in order
 
-The night's training writes `bot/data/cache/night4.bp`; `night.bp` beside it is from a training that was broken off.
-`jobs.sh` takes the newest `night*.bp` and says which; `NEXT=file` names another. When it has ended, in this order:
+A training writes `bot/data/cache/night*.bp`.
+`jobs.sh` takes the newest `night*.bp` and says which; `NEXT=file` names another. No new strategy is in the app yet: the charts are those of December 22. When a training has ended, in this order:
 
 0. The strategy file needs the code it was trained with (tables of 2 to 8, 3-bet pots that know the flop's high card,
    branch `worktree-agent-a936e48b2225e5b4d`): that must be merged first, and
@@ -123,7 +140,6 @@ and the multiway pots after it. The program says how long is left after every fl
   | HJ opens to 5 bb | BTN opens to 5 bb | 1.13 | up to 10.3% |
 
   So size and depth may differ a little, the seats may not.
-* The browser suites open a sample flop: start `dev.mjs` with `TEST_FLOP=1` for them.
 
 
 **The multiway pots** (`trainer/jobs.sh multi`), 128 flops in four steps, most useful first. Stop and go on as with the flops.
