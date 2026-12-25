@@ -2,7 +2,8 @@
 // Kept in the player's own store: the question, as an answer would be stored but without one, and which sessions the run's answers are
 // in. Coming back brings the same question and the same count. The day's session has a place of its own, since its plan goes on anyway.
 import * as store from "./store.js";
-import { GRADES, attempt, grade, readAct } from "./model.js";
+import { tooClose } from "./close-opens.js";
+import { GRADES, attempt, counts, grade, readAct } from "./model.js";
 import { UNGRADED, noLonger } from "./guessed-answers.js";
 import { replay, withAnswer } from "./drills.js";
 
@@ -36,7 +37,7 @@ export async function openQuestion(o, how) {
 export function earlier(o) {
   const docs = o.ids.map((id) => [id, store.get("sessions", id)]).filter(([, s]) => s);
   const all = docs.flatMap(([run, s]) => (s.hands || []).filter((a) => GRADES[a?.g] && Array.isArray(a.acts) && a.acts[a.a] && Array.isArray(a.f)).map((a) => ({
-    a, i: a.a, run, old: true, bare: true, g: noLonger(a) ? { ...UNGRADED } : { grade: a.g, loss: a.l ?? null, share: null, score: GRADES[a.g].score, ...(a.cl && { close: true }) },
+    a, i: a.a, run, old: true, bare: true, g: noLonger(a) ? { ...UNGRADED } : !counts(a.g) ? { ...UNGRADED, ...(tooClose(a, a.a) && { tied: true }) } : { grade: a.g, loss: a.l ?? null, share: null, score: GRADES[a.g].score, ...(a.cl && { close: true }) },
     d: { key: a.k, drill: a.d, title: a.n, street: a.s || 0, board: a.b || [], pot: a.pot, acts: a.acts.map(readAct), freq: a.f.map((x) => x / 100), ev: a.e || null, hero: { seat: 0, cards: a.c }, seats: [{ name: a.p }], history: [] },
   })));
   const asked = docs.flatMap(([, s]) => (s.asks || []).map((t) => ({ t, i: t.a, right: !!t.ok, old: true, q: { title: t.n || "A question about a range", after: ["You missed this one before you left."] } })));

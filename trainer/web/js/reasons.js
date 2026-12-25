@@ -324,12 +324,12 @@ export const catalogue = (d, i) => {
 /** Why nothing can be said about a reason here, or "". */
 export function noVerdict(d, i, how) {
   if (d.proxy) return "The solver has no answer for this exact hand.";
-  if (d.rough || !counts(grade(d, i, how))) return "The solver's own answer is uncertain here.";
+  if (d.rough || [grade(d, i, how)].some((g) => !counts(g) && !g.tied)) return "The solver's own answer is uncertain here.";
   if (!d.multi && !d.meet) return "The solver's data for this hand is not detailed enough.";
   return "";
 }
 /** Was the choice right, or at least the right idea at another size? */
-export const fits = (d, i, how) => grade(d, i, how).score === 100 || kindOf(d.acts[i]) === kindOf(d.acts[mainOf(d)]);
+export const fits = (d, i, how) => [grade(d, i, how)].some((g) => g.score === 100 && !g.tied) || kindOf(d.acts[i]) === kindOf(d.acts[mainOf(d)]);
 
 const facts = new WeakMap(); // d -> {i: facts}, thrown away when the numbers under it are replaced
 function at(d, i, vs = "", fit = true) {

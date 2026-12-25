@@ -22,19 +22,35 @@ export const BLUNT = "Be blunt about the play and never about the person: name t
 
 const ING = { fold: "Folding", check: "Checking", call: "Calling", raise: "Raising" };
 /** The verdict and what follows it, without naming the play twice in a row. */
-export const under = (said, more) => (said && more ? `${said} ${more.replace(/^(?:Folding|Checking|Just calling) (throws|is too careful|gives|misses|passes)/, "It $1")}` : said || more || "");
+export const under = (said, more) => (said && more ? `${said} ${more.replace(/^The solver does prefer \w+ here, but we cannot point to one clear reason\./, /, though/.test(said) ? "For that we cannot point to one clear reason." : "$&").replace(/^(?:Folding|Checking|Just calling) (throws|is too careful|gives|misses|passes)/, "It $1")}` : said || more || "");
+const DOES = { fold: "folds", check: "checks", call: "calls" };
+/** Another size would be fine and yet something else is the main play: both in one thought, so that what follows does not seem to take it back. */
+function sizeSay(d, i, top) {
+  const [mine, best] = [kindOf(d.acts[i]), kindOf(d.acts[top])];
+  const noun = d.acts[i].t === "b" ? "bet" : "raise";
+  const often = (k) => d.freq.reduce((n, f, j) => n + (kindOf(d.acts[j]) === k ? f : 0), 0);
+  const but = often(best) > often(mine) ? `the solver ${DOES[best]} more often` : d.ev && d.ev[top] >= Math.max(...d.ev) ? `${ING[best].toLowerCase()} earns a little more` : `the solver ${DOES[best]} too`;
+  const others = d.acts.map((a, j) => [j, grade(d, j)]).filter(([j]) => j !== i && kindOf(d.acts[j]) === mine);
+  const which = (l) => { const side = new Set(l.map(([j]) => (d.acts[j].to > d.acts[i].to ? "bigger" : "smaller"))); return side.size > 1 ? "Another size" : `A ${[...side][0]} ${noun}`; };
+  const fine = others.filter(([, g]) => counts(g) && g.score === 100);
+  const open = others.filter(([, g]) => !counts(g)); // not proven worse, and not proven fine
+  if (!fine.length && open.length) return `This size is a mistake here. ${which(open)} comes too close to ${ING[best].toLowerCase()} to be called wrong.`;
+  if (!fine.length) return often(mine) >= 0.1 ? `This size is a mistake here. The solver does ${noun} this hand now and then, though ${but}.` : "This size is a mistake here.";
+  return `This size is a mistake here. ${which(fine)} is fine, though ${but}.`;
+}
 /** `simple`: sizes are graded as one, as the practice screen can be set to. A wrong size is no wrong play: the words for that are elsewhere. */
 export function verdict(d, i, { simple } = {}) {
   if (d.proxy || !d.acts?.[i]) return "";
   const top = d.multi ? d.ev.indexOf(Math.max(...d.ev)) : mainOf(d);
   const [k, best] = [kindOf(d.acts[i]), kindOf(d.acts[top])];
+  const near = closeness(d, i);
+  if (near?.say && grade(d, i, { simple }).tied) return near.say;
   const [g, whole] = [grade(d, i, { simple }), grade(d, i, { simple: true })];
   // Another size is fine, this one is not. After the flop, where a bet is the best play, plain.js has its own words for that.
-  if ((k !== best || !d.street) && k === "raise" && counts(g) && g.score < 100 && whole.score === 100 && counts(whole)) return `This size is a mistake here, but ${d.acts[i].t === "b" ? "betting" : "raising"} itself is not.`;
+  if ((k !== best || !d.street) && k === "raise" && counts(g) && g.score < 100 && whole.score === 100 && counts(whole)) return k === best ? `This size is a mistake here, but ${d.acts[i].t === "b" ? "betting" : "raising"} itself is not.` : sizeSay(d, i, top);
   if (k === best || [g, whole].some((x) => !counts(x) || x.score === 100)) return "";
   const act = d.acts[i].t === "b" ? "Betting" : ING[k];
-  const near = closeness(d, i);
-  if (near) return near.say || `${act} is probably a mistake here.`;
+  if (near) return `${act} is probably a mistake here.`;
   // Without a value nobody knows what it costs, only how often the solver does it. Where even that is graded mildly, the chart is not sure enough.
   const often = d.freq.reduce((n, f, j) => n + (kindOf(d.acts[j]) === k ? f : 0), 0);
   // The solver calls too much against a 3-bet from a blind: that a call is wrong there is certain all the same, the rest is not.
@@ -51,10 +67,9 @@ export function verdict(d, i, { simple } = {}) {
  */
 export const never = (freq) => freq < 0.001;
 
-/** How the hand was played, before who won it. `lost` in bb, over the decisions whose cost is known; `near`: those of the bad ones that were too close to call. */
+/** How the hand was played, before who won it. `lost` in bb, over the decisions whose cost is known; `near`: how many more were too close to call. */
 export function ruling({ bad, near = 0, judged, lost, won, gone, cost = (x) => `${x.toFixed(2)} bb` }) {
-  if (!judged) return "None of your decisions can be graded, so there is no verdict on this hand.";
-  bad -= near;
+  if (!judged) return "None of your decisions can be graded, so there is no verdict on this hand." + againstChart(near);
   const open = againstChart(near);
   const luck = bad && won ? " Winning the pot does not change that." : !bad && gone ? " Losing the pot does not change that." : "";
   if (!bad) return `No mistakes in ${judged === 1 ? "the one graded decision" : `${judged} graded decisions`}.${open}${luck}`;

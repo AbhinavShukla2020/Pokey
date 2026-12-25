@@ -9,7 +9,7 @@ import { classCombos, classSize, COMBOS } from "./cards.js";
 import { coming } from "./engine.js";
 import { weigh } from "./preflop-why.js";
 import { openingChart, preOpt, seatsFor, wantedSeats } from "./seats.js";
-import { GRADES, actColor, attempt, counts, doubtful, grade, outOfOrder, preflopDecision, toneOf, unsureSay } from "./model.js";
+import { actColor, attempt, counts, doubtful, grade, labelOf, outOfOrder, preflopDecision, toneOf, unsureSay } from "./model.js";
 import { pokerTable, tableTop, toldActs } from "./table.js";
 import { lineOf } from "./lesson-live.js";
 import { onlySure, sureLine } from "./trust.js";
@@ -187,7 +187,7 @@ export function liveHand(onPlayed, { wait, ask } = {}) {
     changed = performance.now();
     const { d, spot } = cur;
     const title = (wait && d.seats.length === 6 && spot.plain) || spot.title;
-    const top = h("div.hm-top", h("h2", chosen === null ? "A quick hand" : GRADES[grade(d, chosen).grade].label), h("p", chosen === null && title !== spot.plain ? `${title}. ${d.toCall > 0 && d.history.some((x) => /raises/.test(x)) ? `${unit().say(d.toCall)} to call.` : `${unit().say(100)}, ${d.seats.length} players.`}` : `${title}.`));
+    const top = h("div.hm-top", h("h2", chosen === null ? "A quick hand" : labelOf(grade(d, chosen))), h("p", chosen === null && title !== spot.plain ? `${title}. ${d.toCall > 0 && d.history.some((x) => /raises/.test(x)) ? `${unit().say(d.toCall)} to call.` : `${unit().say(100)}, ${d.seats.length} players.`}` : `${title}.`));
     if (chosen !== null) top.firstChild.className = toneOf(grade(d, chosen));
     top.setAttribute("role", "status");
     const table = cur.table;

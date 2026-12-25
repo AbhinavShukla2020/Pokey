@@ -25,6 +25,11 @@ const compare = (d, bad, say) => {
     // Behind by less than the solution can be off: the words name the lean and how far it goes, and an answer is never wrong for it.
     // Between two sizes of a bet only the grade says so (unsureSay): the reasons are about betting as such.
     if (g.near !== undefined && M.kindOf(d.acts[i]) !== M.kindOf(d.acts[M.mainOf(d)]) && !/this solution can be off by as much/.test(why(d, i).lines[0])) bad.push(`no lean named (${g.near}): ${why(d, i).lines[0]}\n${say(d)}`);
+    // Too close to call is no doubt about the chart: the first words say it, and only where the hand is on the measured list.
+    if (g.tied) {
+      if (!/^The chart mostly (folds|opens) this hand, but it is close/.test(why(d, i).plain?.text || "") || text) bad.push(`close, and not said: ${say(d)}`);
+      continue;
+    }
     if (text !== (g.grade === "unsure" && g.near === undefined)) bad.push(`${text ? "text" : "grade"} alone is unsure (${g.grade}, ${d.unsure}): ${why(d, i).lines[0]}\n${say(d)}`);
     n += text;
   }

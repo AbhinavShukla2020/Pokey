@@ -1,7 +1,8 @@
 // First in, the grade only says how often the chart opens a hand, not what it costs to do otherwise. For some hands that was measured:
 // opening and folding come out so near each other that nobody can call either a mistake. data/close-opens.json has them, made by
 // trainer/close-opens.mjs, with the name of the charts they hold for: with other charts there are none.
-// It is a reason for caution and nothing else. A hand that is not listed is not proven to be clear, and no grade or count changes.
+// grade() gives such a choice no grade: it counts neither for nor against the player. That is the only use of the list, a reason for caution:
+// a hand that is not listed is not proven to be clear. Answers stored with a grade keep it, and only the words beside it take care.
 //
 //   closeOpens()        loads the list; weigh() in preflop-why.js waits for it, so it is there before an answer is told
 //   closeness(q, i)     {v: "close" | "maybe", say} for a choice against the chart, or null. `q`: a decision, a stored answer or a card's record.
@@ -45,3 +46,5 @@ export function closeness(q, i) {
 export const tooClose = (q, i) => closeness(q, i)?.v === "close";
 /** What a look back says of `n` such choices, after the mistakes. */
 export const againstChart = (n) => (!n ? "" : ` ${n === 1 ? "One choice before the flop was" : `${n} choices before the flop were`} against the chart, but too close to call wrong.`);
+/** The same where a grade is at hand: for a choice left ungraded for that reason, and one graded wrong before that was so. */
+export const nearly = (g, q, i) => (g && (g.tied || (g.grade !== "unsure" && g.score < 100)) ? closeness(q, i) : null);

@@ -1,7 +1,7 @@
 // A quick quiz from the spot on screen: hands dealt from the range, answered against the solution that is open.
 import { h, fill, draw as drawn, pct, sum, uid } from "./util.js";
 import { CLASS, COMBOS, className, classCombos, names as cardNames } from "./cards.js";
-import { GRADES, SEATS, actColor, attempt, counts, grade, outOfOrder, preKey, preflopDecision } from "./model.js";
+import { SEATS, actColor, attempt, counts, grade, labelOf, outOfOrder, preKey, preflopDecision } from "./model.js";
 import { weigh } from "./preflop-why.js";
 import { cardRow, toldActs } from "./table.js";
 import * as store from "./store.js";
@@ -109,8 +109,8 @@ export function quizPanel(o) {
   function draw(i, g) {
     const k = className(CLASS[comboOf(d)]);
     fill(el, h("div.quiz-top", h("span.quiz-hand", { role: "img", "aria-label": cardNames(d.hero.cards) }, cardRow(d.hero.cards)),
-      h("div", h("h3", told ? (g.close ? "Close: more than one answer is fine" : GRADES[g.grade].label) : "What do you do?"),
-        h("p.soft", told ? (!counts(g) ? "The solver's own answer is in doubt here, so this does not count." : g.score === 100 ? (g.loss > 0.005 ? `${evs(g.loss)} behind the best, which is within reason.` : "The solver plays it too.") : g.loss === null ? `The solver does this ${pct(d.freq[i])} of the time.` : `It costs ${evs(g.loss)}.`)
+      h("div", h("h3", told ? (g.close ? "Close: more than one answer is fine" : labelOf(g)) : "What do you do?"),
+        h("p.soft", told ? (g.tied ? `The solver does this ${pct(d.freq[i])} of the time, but it is too close to call wrong. It does not count.` : !counts(g) ? "The solver's own answer is in doubt here, so this does not count." : g.score === 100 ? (g.loss > 0.005 ? `${evs(g.loss)} behind the best, which is within reason.` : "The solver plays it too.") : g.loss === null ? `The solver does this ${pct(d.freq[i])} of the time.` : `It costs ${evs(g.loss)}.`)
           : `${d.seats[d.hero.seat].name} with ${k}. ${d.toCall > 0.005 ? `${amount(d.toCall)} to call into ${num(d.pot)}.` : `Pot ${amount(d.pot)}.`}`))),
       told ? toldActs(d.acts, d.freq, { ev: d.ev, pot: d.street ? d.pot : undefined, chosen: i })
         : h("div.acts", d.acts.map((a, j) => h("button.act", { type: "button", style: { "--c": actColor(a, d.acts) }, onclick: () => answer(j) }, actLabel(a, { pot: d.street ? d.pot : undefined })))),

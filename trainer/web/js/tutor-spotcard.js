@@ -2,9 +2,9 @@
 // hand years later without asking the solver again. Used by quizzes and by the look back at a run.
 import { firstLines } from "./realise.js";
 import { h, bb, pct } from "./util.js";
-import { closeness } from "./close-opens.js";
+import { closeness, nearly } from "./close-opens.js";
 import { never } from "./honest.js";
-import { STREETS, actColor, actLabel, attempt, counts, doubtful, GRADES, grade, isAggro, markOf, readAct, toneOf, unsureSay } from "./model.js";
+import { STREETS, actColor, actLabel, attempt, counts, doubtful, GRADES, grade, labelOf, isAggro, markOf, readAct, toneOf, unsureSay } from "./model.js";
 import { prettyAll, read } from "./cards.js";
 import { cardRow, toldActs } from "./table.js";
 import { settings } from "./settings.js";
@@ -35,11 +35,13 @@ export function pack(d) {
   return { ...rest, t, ...(un.length && { un }), fr: d.freq.map(r4), ev: d.ev && d.ev.map(r4), ...(d.worth && { wo: d.worth }), call: d.toCall || 0, st: d.seats[d.hero.seat].stack, h: d.history.filter((x) => !/ folds$/.test(x)).slice(-14), x: d.view?.exploit ?? null, src: d.view?.source || (d.street ? "" : "chart"), ...(d.multi && { np: d.multi.node.many, here: d.multi.node.solvedHere ? 1 : 0 }) };
 }
 /** Enough of a decision for grade() and labels. */
-export const thin = (q) => ({ un: q.un, freq: q.fr, ev: q.ev || null, ...(q.wo && { worth: q.wo }), pot: q.pot, street: q.s, exploit: (!crowded(q) && q.x) || 0, view: { source: q.src }, acts: q.acts.map(readAct) });
+export const thin = (q) => ({ un: q.un, freq: q.fr, ev: q.ev || null, ...(q.wo && { worth: q.wo }), pot: q.pot, street: q.s, exploit: (!crowded(q) && q.x) || 0, view: { source: q.src }, key: q.k, hero: { cards: q.c }, ...(q.opened && { opened: q.opened }), acts: q.acts.map(readAct) });
 /** A stored answer keeps the grade it was given; its rounded shares could tip a close one over. One from a street that is not graded any more loses it. */
-export const gradeOf = (q, i) => (noLonger(q) ? { ...UNGRADED } : q.was && q.was.a === i && GRADES[q.was.g] ? { grade: q.was.g, loss: q.was.l, share: q.was.l === null ? null : q.was.l / q.pot, score: GRADES[q.was.g].score } : grade(thin(q), i));
+export const gradeOf = (q, i) => (noLonger(q) ? { ...UNGRADED } : q.was && q.was.a === i && GRADES[q.was.g] ? was(q, i) : grade(thin(q), i));
+/** One kept without a grade tells again why. */
+const was = (q, i) => (!counts(q.was.g) && closeness(q, i)?.v === "close" ? { ...UNGRADED, tied: true } : { grade: q.was.g, loss: q.was.l, share: q.was.l === null ? null : q.was.l / q.pot, score: GRADES[q.was.g].score });
 /** A stored answer (model.js attempt) as a card's record. What it never kept, such as the betting, stays unknown. */
-export const unpack = (a) => ({ t: a.t, k: a.k, d: a.d, s: a.s || 0, c: a.c, b: a.b || [], p: a.p, acts: a.acts, f: a.f, e: a.e, fr: (a.f || []).map((x) => x / 100), ev: a.e || null, pot: a.pot, n: a.n || "A hand", was: { a: a.a, g: a.g, l: num(a.l) ? a.l : null }, ...(a.h && { h: a.h }), ...(a.src && { src: a.src, x: a.x ?? null }) });
+export const unpack = (a) => ({ t: a.t, k: a.k, d: a.d, s: a.s || 0, c: a.c, b: a.b || [], p: a.p, acts: a.acts, f: a.f, e: a.e, fr: (a.f || []).map((x) => x / 100), ev: a.e || null, pot: a.pot, n: a.n || "A hand", was: { a: a.a, g: a.g, l: num(a.l) ? a.l : null }, ...(a.opened && { opened: a.opened }), ...(a.h && { h: a.h }), ...(a.src && { src: a.src, x: a.x ?? null }) });
 /** The stored form of an answer to it, as every other answer is stored. */
 export function answered(q, i, now = Date.now()) {
   const g = gradeOf(q, i);
@@ -85,9 +87,9 @@ function plainExact(q) {
 /** "Mistake. Costs 0.42 bb, 4.1% of the pot" */
 export function costWords(q, i) {
   const g = gradeOf(q, i);
+  const near = nearly(g, q, i);
+  if (near) return near.say ? `${near.say}${g.tied ? " It does not count" : ""}` : "Probably wrong: the chart never does this";
   if (!counts(g)) return `${unsureSay(g)} does not count`;
-  const near = g.score < 100 && closeness(q, i);
-  if (near) return near.say || "Probably wrong: the chart never does this";
   if (g.loss === null) return `The solver does this ${q.fr[i] < 0.005 ? "almost never" : pct(q.fr[i]) + " of the time"}`;
   if (g.loss < 0.005) return "Nothing lost";
   if (g.score === 100) return g.close || g.share < 0.005 || q.fr[i] < 0.005 ? `Too close to matter: ${g.loss.toFixed(2)} bb` : `The solver plays this too, ${pct(q.fr[i])} of the time. It is worth ${g.loss.toFixed(2)} bb less`;
@@ -99,8 +101,8 @@ export function spotSay(q, i) {
   const base = `${q.n}, ${STREETS[q.s].toLowerCase()}: the player holds ${prettyAll(q.c)}${q.b.length ? ` on ${prettyAll(q.b)} (${read(q.c, q.b).label})` : ""} in ${q.p}, pot ${bb(q.pot)} bb${q.call > 0 ? `, ${bb(q.call)} to call` : ""}`;
   if (i === undefined || i === null) return `${base}. Options: ${l.join(", ")}`;
   const g = gradeOf(q, i);
-  const near = counts(g) && g.score < 100 && closeness(q, i);
-  return `${base}. The player chose ${low(l[i])}. Solver: ${l.map((x, k) => `${x} ${pct(q.fr[k])}${q.ev ? ` (EV ${q.ev[k].toFixed(2)} bb)` : ""}`).join(", ")}. ${near ? `${near.say || "Probably wrong, though the hand was measured to be close."} The label ${GRADES[g.grade].label} only says how seldom the chart does it` : `Grade: ${GRADES[g.grade].label}`}${g.loss >= 0.005 ? `, ${never(q.fr[i]) ? "about " : ""}${g.loss.toFixed(2)} bb lost` : ""}`;
+  const near = nearly(g, q, i);
+  return `${base}. The player chose ${low(l[i])}. Solver: ${l.map((x, k) => `${x} ${pct(q.fr[k])}${q.ev ? ` (EV ${q.ev[k].toFixed(2)} bb)` : ""}`).join(", ")}. ${near ? (g.tied ? `${near.say} The app shows "Close" and gives no grade` : `${near.say || "Probably wrong, though the hand was measured to be close."} The label ${GRADES[g.grade].label} only says how seldom the chart does it`) : `Grade: ${GRADES[g.grade].label}`}${g.loss >= 0.005 ? `, ${never(q.fr[i]) ? "about " : ""}${g.loss.toFixed(2)} bb lost` : ""}`;
 }
 
 /** What happened, a line per street, in words. */
@@ -140,7 +142,7 @@ export function spotCard(q, { title, chosen = null, onPick, rough, more, foot, k
       h("dl.tm-figs", h("div", h("dt", "Pot"), h("dd", `${bb(q.pot)} bb`)), q.call > 0 ? h("div", h("dt", "To call"), h("dd", `${bb(q.call)} bb`)) : num(q.st) && h("div", h("dt", "Stack"), h("dd", `${bb(q.st)} bb`)))),
     story(q), rough,
     done
-      ? [h("div.tm-verdict", { role: "status", class: tone }, icon(markOf(g)), h("b", GRADES[g.grade].label), h("span", costWords(q, chosen))),
+      ? [h("div.tm-verdict", { role: "status", class: tone }, icon(markOf(g)), h("b", labelOf(g)), h("span", costWords(q, chosen))),
         toldActs(acts, q.fr, { ev: settings().showEv && q.ev, pot: q.s ? q.pot : undefined, chosen }),
         g.score < 100 && chosen !== best && h("p.tm-line", "Better: ", h("b", low(l[best])), ".")]
       : h("div.acts", { role: "group", "aria-label": "Your answer" }, acts.map((a, i) => h("button.act", { type: "button", style: { "--c": actColor(a, acts) }, onclick: () => onPick?.(i) }, l[i], a.t === "c" ? h("small", `${bb(q.call)} bb`) : a.t === "b" && !a.allin ? h("small", `${bb(a.to)} bb`) : null))),

@@ -102,6 +102,7 @@ test("the price of a play the solver never makes is said with \"about\", and sma
   assert.ok(rare > 1 && usual > 0, `${rare} never played, ${usual} sometimes`);
 });
 
+const noted = (d, i) => F.decisionFacts(d, i).join(" ");
 /* ---------- opens that were measured to be close ---------- */
 const HARD = /\b(?:mistakes?|wrong)\b/i;
 /** What is said about a close one may hold "too close to call wrong" and the name of the label, and nothing else of the kind. */
@@ -114,7 +115,7 @@ test("a close open is never called a mistake, in no place", async () => {
     const d = await at(k, c);
     const g = model.grade(d, i);
     assert.equal(Near.closeness(d, i)?.v, "close", k + c);
-    assert.ok(g.score < 100);
+    assert.equal(g.tied, true);
     n++;
     const v = H.verdict(d, i);
     assert.match(v, /^The chart mostly (folds|opens) this hand, but it is close/);
@@ -122,18 +123,24 @@ test("a close open is never called a mistake, in no place", async () => {
     assert.ok(p.startsWith(v), p);
     const a = { ...model.attempt(d, i), t: 1 };
     const e = { d, i, g, a };
-    const all = [e, ...Array.from({ length: 5 }, () => ({ ...e, i: 1 - i, g: { grade: "best", score: 100, loss: null } }))];
+    const old = { ...e, g: { grade: "mistake", score: 25, loss: null } }; // answered before such choices went ungraded
+    const all = [old, ...Array.from({ length: 5 }, () => ({ ...e, i: 1 - i, g: { grade: "best", score: 100, loss: null } }))];
     const r = review(all);
-    const back = R.lookBack([a]);
+    const back = R.lookBack([{ ...a, g: "mistake" }]);
     const own = F.decisionFacts(d, i).find((l) => /The player chose/.test(l));
     const said = {
-      verdict: v, plain: p, note: lead.opening({ decision: d, chosen: i }).note.match(/The label goes by.*?hangs on it\./)[0], facts: own, card: card.costWords(card.unpack(a), i), say: card.spotSay(card.unpack(a), i),
+      verdict: v, plain: p, note: lead.opening({ decision: d, chosen: i }).note.match(/The app shows "Close".*?hangs on it\./)[0], facts: own, card: card.costWords(card.unpack(a), i), say: card.spotSay(card.unpack(a), i),
       run: runFacts(all, r)[0].filter((l) => /against the solver/.test(l)).join(" "), text: R.reviewText(back), look: R.reviewFacts(back).filter((l) => !/Biggest/.test(l)).slice(0, 2).join(" "),
-      head: ["wrong", "minor", "main"].map((x) => think.headline(x, d, i, {})).join(" ").replace(/your reason is wrong/g, ""), whole: H.ruling({ bad: 1, near: 1, judged: 2, lost: 0 }),
+      head: ["wrong", "minor", "main"].map((x) => think.headline(x, d, i, {})).join(" ").replace(/your reason is wrong/g, ""), whole: H.ruling({ bad: 0, near: 1, judged: 2, lost: 0 }),
     };
     for (const [where, t] of Object.entries(said)) assert.doesNotMatch(left(t).replace(/^No (?:clear )?mistakes in/, ""), HARD, `${where}: ${t}`);
     assert.deepEqual(back.worst, []);
-    assert.equal(check.atOdds("Your raise is fine.", d, i), null);
+    assert.equal(check.atOdds(`Your ${i ? "raise" : "fold"} is fine.`, d, i), null);
+    assert.equal(check.atOdds(`Your ${i ? "raise" : "fold"} was a mistake.`, d, i), "Close");
+    assert.equal(R.lookBack([a]).n, 0, "a new answer counts for nothing");
+    assert.equal(card.gradeOf(card.unpack(a), i).tied, true);
+    assert.equal(card.gradeOf(card.unpack({ ...a, g: "mistake" }), i).grade, "mistake", "a stored grade stays");
+    assert.doesNotMatch(noted(d, i), /Mistake|Inaccuracy/);
   }
   assert.equal(n, 6);
 });
@@ -158,4 +165,11 @@ test("in the player's own hands an open is close only at the measured size", asy
   const said = async (to) => { const x = await judgePreflop(hand(to), 2, preflop); await drills.rangeEquity(x.decision); return why(x.decision, x.chosen).plain.text; };
   assert.match(await said(2.5), /^The chart mostly folds this hand, but it is close/);
   assert.match(await said(3), /^Raising is a mistake here\./);
+});
+
+test("a size that is wrong where another would do: both plays in one thought", async () => {
+  const d = await at("co-bb4-Qc8c5h|0", "9s9h").catch(() => null) || { street: 1, acts: [{ t: "x" }, { t: "b", to: 2 }, { t: "b", to: 6 }], freq: [0.6, 0.38, 0.02], ev: [1, 0.99, 0.3], pot: 6, toCall: 0, seats: [{ stack: 90, bet: 0 }], hero: { seat: 0, cards: [1, 2] }, view: {} };
+  let n = 0;
+  for (const i of d.acts.keys()) if (/^This size/.test(H.verdict(d, i))) n++, assert.match(H.verdict(d, i), /^This size is a mistake here\. (A smaller bet|A bigger bet|Another size) is fine, though the solver checks more often\.$/);
+  assert.ok(n, "a wrong size");
 });

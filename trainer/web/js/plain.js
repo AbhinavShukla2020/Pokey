@@ -186,9 +186,10 @@ function post(d, i, opt) {
   const o = m.foe;
   const best = d.acts[x.top];
   const b = isAggro(best) ? m.bets[x.top] : m.bets[x.alt];
-  const main = say(d, m, x, o, best, b);
+  let main = say(d, m, x, o, best, b);
   if (!main) return null;
   const slip = under(["noise", "same"].includes(x.code) ? "" : verdict(d, i, opt), missed(d, i, x, m, b));
+  if (/, though/.test(slip)) main = under(slip, main).slice(slip.length + 1);
   const said = join([slip, main]);
   // One idea about the hand as a whole, where it bears on the reason and there is room for it on a phone.
   const more = idea(d, m, x, b, said);
@@ -528,7 +529,7 @@ function slipPre(d, i, x, m, wrong) {
   if (share(top) <= 0.5 && !wrong) return "This hand is on the edge, and our chart plays it more than one way.";
   if (k === top) return "";
   const ING_ = cap(ing(d.acts[i]));
-  if (!wrong && (share(k) >= 0.3 || (share(k) >= 0.1 && share(top) < 0.6))) return `${ING_} is no mistake: this hand can go more than one way.`;
+  if (!wrong && (share(k) >= 0.3 || (share(k) >= 0.1 && share(top) < 0.6))) return `${ING_} is no mistake, though the chart ${top === "check" ? "checks" : `${top}s`} this hand more often.`;
   if (wrong && share(k) >= 0.1) return ""; // it is wrong mostly, not always, and the verdict has said so
   if (share(k) >= 0.1) return `${ING_} is fine now and then, but mostly this hand ${top}s.`;
   const r = m.raise;
@@ -590,7 +591,7 @@ function pre(d, i, opt) {
   const slip = x.code === "same" ? "" : missedPre(d, i, x, m, opt);
   // The verdict and the reason come before the remark on what the player did, when there is no room for all three on a phone.
   const wrong = slip ? verdict(d, i, opt) : "";
-  const out = (text, rules) => say(join([wrong && slip.length + text.length > (d.wide ? 250 : 340) ? wrong || slip.replace(/^This hand is on the edge.*/, "") : slip, text]), rules);
+  const out = (text0, rules, text = /^Folding is (?:no mistake|fine)/.test(slip) ? text0.replace(", so a fold would give up too much", "") : text0) => say(join([wrong && slip.length + text.length > (d.wide ? 250 : 340) ? wrong || slip.replace(/^This hand is on the edge.*/, "") : slip, text]), rules);
   const doubt = (why) => say(`Take this answer as uncertain. ${why}`, PRE_RULES.odd);
   const all = m.first || m.behind.length || m.inn.length ? "the others" : m.foe;
   switch (x.code) {

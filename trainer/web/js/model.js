@@ -1,5 +1,6 @@
 // The shared language of the app: seats, actions, decisions and grades.
 import { bb, sum } from "./util.js";
+import { closeness } from "./close-opens.js";
 import { judged } from "./defend.js";
 import { classOf, classSize, combo } from "./cards.js";
 
@@ -95,6 +96,8 @@ export const GRADES = {
   // The app's own answer is in doubt (see doubtful). It counts neither for nor against the player: leaks.flatten() leaves it out.
   unsure: { label: "Uncertain", score: 100 },
 };
+/** What the screen calls a grade. `tied`: ungraded because the hand is too close to call, not because the answer is in doubt. */
+export const labelOf = (g) => (g.tied ? "Close" : GRADES[g.grade].label);
 /** Does a grade say anything about the player? */
 export const counts = (g) => !!g && (g.grade || g) !== "unsure";
 /** The colour and the mark of a grade or its key: an uncertain one is neither right nor wrong. */
@@ -134,7 +137,7 @@ const WAS = [0, 0.005, 0.005, 0.0015];
 export const tooFine = (a) => a?.s > 0 && a.off === undefined && GRADES[a.g]?.score < 100 && a.l > 0 && a.pot > 0 && !(a.np > 2) && !/^mw/.test(a.k)
   && a.l / a.pot < SPREAD[a.s] * Math.max(WAS[a.s], (a.d !== "play" && a.ac) || 0);
 /** What is said instead of a cost where there is no grade. `say` writes an amount of big blinds. */
-export const unsureSay = (g, say = (x) => `${x.toFixed(2)} bb`) => (g.near ? `It comes out ${say(g.near)} behind, less than this solution can be off, so this` : "The solver's own answer is in doubt here, so this");
+export const unsureSay = (g, say = (x) => `${x.toFixed(2)} bb`) => (g.tied ? "It is too close to call wrong, so this" : g.near ? `It comes out ${say(g.near)} behind, less than this solution can be off, so this` : "The solver's own answer is in doubt here, so this");
 /** fold, check, call or raise (a bet counts as one): what is left of an action without its size. */
 export const kindOf = (a) => (a.t === "f" ? "fold" : a.t === "x" ? "check" : a.t === "c" ? "call" : "raise");
 /** Actions by kind, for answering without sizes: [{kind, all: [indices], i: the size the solver likes best}] */
@@ -281,11 +284,13 @@ export function doubtful(d, i) {
  * smaller than the solution can tell (see margin). `close: true` when another choice is worth as much.
  * With `simple` only the kind of action counts, not the size. Where the solver read a raise as another size
  * (`d.lean`, see sizeDoubt in engine.js), straying to the side the real size asks for is no mistake. Where the answer itself
- * is in doubt there is no grade but "unsure", and neither is there for a loss smaller than the solution can be off (`near`).
+ * is in doubt there is no grade but "unsure", and neither is there for a loss smaller than the solution can be off (`near`), or for a
+ * choice first in that would be graded wrong only because the chart seldom makes it, where the hand was measured to be close (`tied`).
  */
 export function grade(d, i, opt = {}) {
   if (doubtful(d, i)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score };
   const g = graded(d, i, opt);
+  if (g.score < 100 && closeness(d, i)?.v === "close") return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, tied: true };
   const fold = d.acts?.[i]?.t === "f";
   if (g.score < 60 && ((d.lean === "tight" && fold) || (d.lean === "loose" && !fold))) return { ...g, grade: "inaccuracy", score: 60 };
   return g;

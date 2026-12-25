@@ -1,6 +1,6 @@
 // What the tutor knows: exact facts about a decision, and tools that ask the real solver.
 // No page elements here, so it can be tested on its own.
-import { closeness } from "./close-opens.js";
+import { nearly } from "./close-opens.js";
 import { HONEST, never } from "./honest.js";
 import { worthWords } from "./defend.js";
 import { bb, pct, signed, sum } from "./util.js";
@@ -241,10 +241,10 @@ export function decisionFacts(d, chosen, extra = [], { simple } = {}) {
   if (chosen !== undefined && chosen !== null && d.acts[chosen]) {
     const g = grade(d, chosen, { simple });
     out.push(d.proxy || odd !== null || !counts(g) ? `The player chose: ${opts[chosen]}. This is not graded.${g.near ? ` It comes out ${g.near.toFixed(2)} bb behind (${pct(g.near / d.pot, 1)} of the pot), less than this solution can be off, so call it neither right nor wrong.` : ""}` : `The player chose: ${opts[chosen]}. Grade: ${GRADES[g.grade].label}${g.loss ? `, giving up ${never(d.freq[chosen]) ? "about " : ""}${g.loss.toFixed(2)} bb (${pct(g.loss / d.pot, 1)} of the pot)${never(d.freq[chosen]) ? ". The solver never does this, so its price is only rough: say \"about\", and make nothing of whether the label is Inaccuracy or Mistake" : ""}` : g.loss === 0 ? ", no EV lost" : ""}.${simple && isAggro(d.acts[chosen]) ? " The player answered without a size, so the size is not theirs and is not graded." : ""}`);
-    const near = !d.proxy && odd === null && counts(g) && g.score < 100 && closeness(d, chosen);
-    if (near) out[out.length - 1] = `The player chose: ${opts[chosen]}. The label on the screen is ${GRADES[g.grade].label}, which only says how seldom the chart does this. ${near.say ? `${near.say} So it is too close to call wrong, whatever the label says.` : "Measured by itself the hand came out close, so it is probably wrong and not certainly."}`;
+    const near = !d.proxy && odd === null && nearly(g, d, chosen);
+    if (near) out[out.length - 1] = near.say ? `The player chose: ${opts[chosen]}. The app shows "Close" and gives no grade. ${near.say} It counts neither for nor against the player.` : `The player chose: ${opts[chosen]}. The label on the screen is ${GRADES[g.grade].label}, which only says how seldom the chart does this. ${"Measured by itself the hand came out close, so it is probably wrong and not certainly."}`;
     if (d.note) out.push(d.note.replace("You raised", "The player raised"));
-    if (d.then) out.push(`When it was played this answer was graded ${GRADES[d.then].label}. The solver's numbers have changed since, so the two do not agree. If the player asks about that grade, say so and go by the numbers here.`);
+    if (d.then) out.push(`When it was played this answer was graded ${GRADES[d.then].label}. ${near?.say ? "Since then the hand was measured to be close" : "The solver's numbers have changed since"}, so the two do not agree. If the player asks about that grade, say so and go by the numbers here.`);
   } else out.push("The player is looking at this spot and has not chosen an action.");
   out.push(...[moneyLine(d, chosen, { simple }), seatLine(d)].filter(Boolean));
   out.push(exactness(d));
@@ -372,7 +372,8 @@ export function suggestions(ctx) {
   const c = ctx.chosen;
   const out = [];
   const g = c !== undefined && c !== null && d.acts[c] ? grade(d, c, { simple: ctx.sm }) : null;
-  if (g && g.score < 100) out.push(top === c ? "What makes this spot close?" : d.freq[top] < 0.6 ? `What is wrong with ${opts[c]} here?` : `Why is ${opts[top]} better than ${opts[c]}?`);
+  if (g?.tied) out.push("What makes this hand so close?");
+  else if (g && g.score < 100) out.push(top === c ? "What makes this spot close?" : d.freq[top] < 0.6 ? `What is wrong with ${opts[c]} here?` : `Why is ${opts[top]} better than ${opts[c]}?`);
   else if (top >= 0 && holeCards(d)) out.push(d.freq[top] < 0.85 ? "Why does the solver mix here?" : `Why is ${opts[top]} right here?`);
   // What follows names this hand's own cards and seats, so that a tap asks something worth asking here.
   const cs = holeCards(d);

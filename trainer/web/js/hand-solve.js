@@ -7,10 +7,10 @@
 //   sampled  three or more players (or a flop that cannot be solved here): an estimate, made twice to see if it holds
 //
 // Whatever none of them can answer stays open and says why. No page in here; tests pass in their own `call`.
-import { closeness } from "./close-opens.js";
+import { nearly } from "./close-opens.js";
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, className, classOf, combo, names as cardNames, name as cardName, prettyAll, read, texture } from "./cards.js";
-import { GRADES, RARE_SAYS, SEATS, STREETS, actLabel, counts, grade, isAggro, offLine, price, toneOf } from "./model.js";
+import { GRADES, RARE_SAYS, SEATS, STREETS, actLabel, counts, grade, isAggro, labelOf, offLine, price, toneOf } from "./model.js";
 import { inBB, publicLog, token } from "./dealer.js";
 import { closest, gradeFlop, gradePreflop, libraryRanges, matchFlop, note, walkFlop } from "./playbot.js";
 import { flopSizesOf, nearest, sizesOf } from "./hhparse.js";
@@ -384,7 +384,7 @@ export const unsure = (x) => x.from === "sampled" || !!x.bare;
 /** A grade in words. Estimates are never called mistakes. */
 export function verdict(x) {
   if (x.state !== "done" || !x.g) return null;
-  if (!unsure(x)) return { text: GRADES[x.g.grade].label, tone: counts(x.g) ? toneOf(x.g) : "" };
+  if (!unsure(x)) return { text: labelOf(x.g), tone: counts(x.g) ? toneOf(x.g) : "" };
   const f = isAggro(x.d.acts[x.chosen]) ? sum(x.d.freq.filter((_, i) => isAggro(x.d.acts[i]))) : x.d.freq[x.chosen];
   if (x.spread > 0.25 || x.doubt) return { text: "No clear answer", tone: "" };
   return f >= 0.3 ? { text: "Fits the estimate", tone: "ok" } : f < 0.1 ? { text: "The estimate plays it differently", tone: "warn" } : { text: "Close in the estimate", tone: "" };
@@ -398,8 +398,8 @@ export const optionWord = (hand, a, write = inChipsOf) => ({ f: "fold", x: "chec
 export const brief = (x) => ({ at: x.at, street: x.street, state: x.state, from: x.from, why: x.why || "", ...(x.state === "done" && { acts: x.d.acts, f: x.d.freq.map((q) => Math.round(q * 1000) / 1000), e: x.d.ev && x.d.ev.map((q) => Math.round(q * 100) / 100), pot: x.d.pot, i: x.chosen, exploit: x.exploit ?? null, spread: x.spread ?? null, players: x.players ?? null }) });
 
 const graded = (x) => {
-  const near = counts(x.g) && x.g.score < 100 && closeness(x.d, x.chosen);
-  return near ? ` The label is ${GRADES[x.g.grade].label}, which only says how seldom the chart does this. ${near.say || "The hand was measured to be close, so this is probably wrong and not certainly."}` : ` Grade: ${GRADES[x.g.grade].label}${x.g.loss ? `, ${x.g.loss.toFixed(2)} bb lost` : ""}.`;
+  const near = nearly(x.g, x.d, x.chosen);
+  return x.g.tied ? ` The app shows "Close" and gives no grade. ${near.say}` : near ? ` The label is ${GRADES[x.g.grade].label}, which only says how seldom the chart does this. ${"The hand was measured to be close, so this is probably wrong and not certainly."}` : ` Grade: ${GRADES[x.g.grade].label}${x.g.loss ? `, ${x.g.loss.toFixed(2)} bb lost` : ""}.`;
 };
 /** Lines for Claude about one version of a hand: exactly what is known, and how well. */
 export function handFacts(hand, solve, { focus = null, short = false } = {}) {

@@ -10,10 +10,9 @@
 //
 // What a step shows is kept with the chat. The hand itself is not: after a reload it is solved again from the last step kept there
 // and goes on. The opponent then gets new cards that fit the betting, which nobody can notice: they were never shown.
-import { tooClose } from "./close-opens.js";
 import { ruling } from "./honest.js";
 import { h, bb, fill, pct, uid } from "./util.js";
-import { GRADES, STREETS, counts, grade, mainOf, readAct } from "./model.js";
+import { GRADES, STREETS, counts, grade, labelOf, mainOf, readAct } from "./model.js";
 import { prettyAll, read } from "./cards.js";
 import { cardRow } from "./table.js";
 import { answered, exactWords, gradeOf, labels, pack, reasonBlock, reasonOf, restWords, roughLine, sound, spotCard, spotSay } from "./tutor-spotcard.js";
@@ -197,13 +196,13 @@ export function ending(w, s) {
   const rows = w.steps.map((x) => {
     const g = gradeOf(x.q, x.a);
     const l = labels(x.q);
-    return { street: STREETS[x.q.s], did: l[x.a], best: l[x.q.fr.indexOf(Math.max(...x.q.fr))], grade: g.grade, loss: g.loss };
+    return { street: STREETS[x.q.s], did: l[x.a], best: l[x.q.fr.indexOf(Math.max(...x.q.fr))], grade: g.grade, loss: g.loss, ...(g.tied && { tied: 1 }) };
   });
   const sum = rows.reduce((n, r) => n + (r.loss || 0), 0);
   // The one to keep in mind: the costliest slip, or the last street played well.
   const slip = w.steps.map((x, i) => [x, rows[i]]).filter(([, r]) => counts(r.grade) && GRADES[r.grade].score < 100).sort(([, a], [, b]) => (b.loss ?? 0.01) - (a.loss ?? 0.01))[0]?.[0];
   const bad = rows.filter((r) => counts(r.grade) && GRADES[r.grade].score < 100).length;
-  const near = w.steps.filter((x, i) => counts(rows[i].grade) && GRADES[rows[i].grade].score < 100 && tooClose(x.q, x.a)).length;
+  const near = rows.filter((r) => r.tied).length;
   const judged = rows.filter((r) => counts(r.grade)).length;
   const won = left ? false : s.over === "fold" || s.won > 0.99;
   return {
@@ -225,7 +224,7 @@ function endCard(e) {
     e.verdict && h("p.tm-line", h("b", String(e.verdict))),
     h("div.tm-hand", h("div", h("small", "You"), cardRow(e.mine, { small: true })), e.villain && h("div", h("small", e.seat), cardRow(e.villain, { small: true })), e.board.length > 0 && h("div", h("small", "Board"), cardRow(e.board, { small: true }))),
     h("table.tm-diff.tm-steps-table", h("thead", h("tr", h("td"), ["You", "Solver, mostly", "Result"].map((t) => h("th", { scope: "col" }, t)))),
-      h("tbody", e.rows.map((r) => h("tr", h("th", { scope: "row" }, r.street), h("td", r.did), h("td", r.best), h("td", { class: "num" }, !counts(r.grade) ? "in doubt" : r.loss === null || r.loss === undefined ? low(GRADES[r.grade].label) : r.loss < 0.005 ? "0" : `${Number(r.loss).toFixed(2)} bb`))))),
+      h("tbody", e.rows.map((r) => h("tr", h("th", { scope: "row" }, r.street), h("td", r.did), h("td", r.best), h("td", { class: "num" }, r.tied ? "close" : !counts(r.grade) ? "in doubt" : r.loss === null || r.loss === undefined ? low(GRADES[r.grade].label) : r.loss < 0.005 ? "0" : `${Number(r.loss).toFixed(2)} bb`))))),
     e.tip && h("div.tm-why", h("p", h("b", e.slip ? `Keep from the ${e.slip}: ` : "Remember: "), String(e.tip))),
     h("p.tm-exact", "Who won says nothing about how well you played: each decision is judged by what you could know then."));
 }
@@ -297,7 +296,7 @@ export async function walkCard(a, ctx, env) {
       if (s.end) {
         w.over = true;
         const e = ending(w, s.end);
-        env.note({ end: e, say: `The hand is over. ${outcome(e)} The player's decisions: ${e.rows.map((r) => `${r.street.toLowerCase()} ${low(r.did)} (solver mostly ${low(r.best)}, ${GRADES[r.grade].label.toLowerCase()}${r.loss >= 0.005 ? `, ${r.loss.toFixed(2)} bb lost` : ""})`).join("; ")}.` });
+        env.note({ end: e, say: `The hand is over. ${outcome(e)} The player's decisions: ${e.rows.map((r) => `${r.street.toLowerCase()} ${low(r.did)} (solver mostly ${low(r.best)}, ${labelOf(r).toLowerCase()}${r.loss >= 0.005 ? `, ${r.loss.toFixed(2)} bb lost` : ""})`).join("; ")}.` });
         fill(box, endCard(e));
         return chat.tell();
       }

@@ -1,8 +1,7 @@
 // Checks on words written by Claude that need no judgement: are its figures ones it was given, does it read the
 // hand correctly, do its markers exist. Used before a plan is shown and by the tests. No page, no solver.
-import { closeness } from "./close-opens.js";
 import { name, parse, read, texture } from "./cards.js";
-import { GRADES, grade, kindOf } from "./model.js";
+import { grade, kindOf, labelOf } from "./model.js";
 import { settled } from "./tutor-crowd.js";
 import { split } from "./tutor-marks.js";
 
@@ -110,7 +109,6 @@ const DID = { fold: "fold(?:ing)?", check: "check(?:ing)?", call: "call(?:ing)?"
 export function atOdds(text, d, chosen, how) {
   if (!d?.acts?.[chosen] || d.proxy || !d.freq?.length) return null;
   const g = grade(d, chosen, how);
-  if (g.score < 100 && closeness(d, chosen)) return null; // too close for the label to settle it
   if (g.grade === "unsure" && settled(d)) return null; // no grade, yet the facts themselves call one choice wrong
   const did = `(?:${DID[kindOf(d.acts[chosen])]}|choice|play)`;
   const lines = split(text).filter((x) => x.text !== undefined).map((x) => x.text).join("\n").split(/(?<=[.!?])\s+|\n+/);
@@ -118,7 +116,7 @@ export function atOdds(text, d, chosen, how) {
   const bad = new RegExp(`\\b(?:your|this|the) ${did} (?:is|was) (?:an? |the )?(?:\\w+ )?(?:mistakes?|blunder|error|wrong)\\b`, "i");
   const good = new RegExp(`\\b(?:good|nice|great|correct|perfect) ${did}\\b|\\byour ${did} (?:is|was) (?:\\w+ )?(?:good|great|right|correct|fine|perfect|best)\\b`, "i");
   const wrong = g.grade !== "unsure" && g.score < 60;
-  return (g.score === 100 && says(bad)) || (wrong && says(good)) ? GRADES[g.grade].label : null;
+  return (g.score === 100 && says(bad)) || (wrong && says(good)) ? labelOf(g) : null;
 }
 
 /**

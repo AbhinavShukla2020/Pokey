@@ -3,7 +3,7 @@
 // player. A sentence that fits no kind is "unknown" and counts as false, and so does a percent sign or a word the player may not know.
 // Called by multi-claims.mjs for every choice of every decision.
 import { cards as C, load, model as M } from "./app.mjs";
-import { BANNED, SIZE, WRONG, sizeWrong, calledWrong, sentences, verdictFault } from "./plain-claims.mjs";
+import { BANNED, SIZE, WRONG, sizeWrong, calledWrong, fineFault, sentences, verdictFault } from "./plain-claims.mjs";
 
 const { strength } = await load("dealer.js");
 const sum = (l) => l.reduce((a, b) => a + b, 0);
@@ -280,6 +280,7 @@ export function plainMultiVerdicts(p, d, i, t, rnd) {
   const x = seenNow(d, t, rnd);
   const out = sentences(p.text).map((s) => judged(RULES, s, t, d, i, x));
   if (verdictFault(p, d, i)) out.push({ kind: verdictFault(p, d, i), ok: false, text: p.text });
+  if (fineFault(p, d, i)) out.push({ kind: fineFault(p, d, i), ok: false, text: p.text });
   if (t.rough) for (const y of out) if (y.ok && !ONLY_SEEN.test(y.kind)) y.ok = false;
   // An uncertain or close answer says so in its first words, and a choice that is surely worse is answered.
   if (t.rough && !/^(Take this answer as uncertain|Folding is wrong here)/.test(p.text)) out.push({ kind: "plain: uncertain, and not said", ok: false, text: p.text });

@@ -34,6 +34,8 @@ async function main() {
         await p.waitForSelector(".pr-next", { timeout: 20000 });
         // An answer hardly behind the best one can be uncertain on any spot (margin in model.js). No other reason belongs among the reliable ones.
         const said = (await p.innerText(".pr")).replace(/\s+/g, " ");
+        // A first-in hand that was measured to be close is one more, and it is not called uncertain: "Close", for that reason alone (js/close-opens.js).
+        if (/^Close$/m.test(await p.innerText(".pr-grade h3")) && !/too close to call wrong/.test(said)) unsure.push(said.slice(0, 400));
         if (/\bUncertain\b/.test(said) && !/less than this solution can be off/.test(said)) unsure.push(said.slice(0, 400));
         await p.waitForTimeout(400); // a click right after a change is taken for a slip
         // On to another spot, not on with this hand.

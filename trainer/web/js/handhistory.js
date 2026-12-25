@@ -6,7 +6,7 @@ import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { classOf, combo, face, name, parse, pretty, prettyAll } from "./cards.js";
-import { GRADES, OPEN_LIMP, SEATS, STREETS, actLabel, actSay, counts, grade, isAggro, markOf, price, toneOf } from "./model.js";
+import { GRADES, OPEN_LIMP, SEATS, STREETS, actLabel, actSay, counts, grade, isAggro, labelOf, markOf, price, toneOf } from "./model.js";
 import { guessed, preflop } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { mixBars } from "./grid.js";
@@ -51,7 +51,7 @@ function keep(hands) {
 const stakes = (x) => [x.sb, x.bb].map((v) => x.cur + (x.site === OWN && Number.isInteger(v) ? v : v.toFixed(2))).join("/");
 /** A grade as a round mark with its word. */
 const badge = (g, on = "") => h("span.hh-badge", { class: toneOf(g) }, h("i", icon(markOf(g))), on ? on + GRADES[g].label.toLowerCase() : GRADES[g].label);
-const gradeTop = (g, loss, u = writer(0)) => h("div.hh-grade", { class: toneOf(g) }, h("i", icon(markOf(g))), h("b", GRADES[g].label), !counts(g) && h("span", "the solver's own answer is in doubt here"), loss >= 0.005 && h("span", `costs about ${u.money ? u.say(loss) : `${loss.toFixed(2)} bb`}`));
+const gradeTop = (g, u = writer(0), { loss } = g) => h("div.hh-grade", { class: toneOf(g) }, h("i", icon(markOf(g))), h("b", labelOf(g)), !counts(g) && h("span", g.tied ? "it does not count for or against you" : "the solver's own answer is in doubt here"), loss >= 0.005 && h("span", `costs about ${u.money ? u.say(loss) : `${loss.toFixed(2)} bb`}`));
 const tiny = (cs) => h("span.hh-tiny", { role: "img", "aria-label": prettyAll(cs) }, cs.map((c) => h("i", { class: "s-" + "cdhs"[c & 3], "aria-hidden": "true" }, face(c))));
 const won = (hand) => { const u = unitOf(hand); return u.money ? `${hand.net > 0 ? "+" : ""}${u.say(hand.net)}` : `${signed(hand.net, 1)} bb`; };
 const money = (hand) => hand.net !== null && h("span.num", { class: hand.net > 0 ? "ok" : hand.net < 0 ? "bad" : "soft" }, won(hand));
@@ -245,7 +245,7 @@ export function show(root, { key, open, close, exit = close }) {
     const pre = h("div.stackv", h("p.soft", "Asking the solver."));
     judge(hand).then(async (v) => {
       // Why, in words, as under an answer in Practice.
-      for (const x of v) if (x.grade && counts(x.grade) && x.said === undefined) x.said = await reason(x.decision, x.chosen).catch(() => null);
+      for (const x of v) if (x.grade && (counts(x.grade) || x.grade.tied) && x.said === undefined) x.said = await reason(x.decision, x.chosen).catch(() => null);
       return v;
     }).then((v) => alive && fill(pre, v.length ? v.map((x) => preBlock(hand, x, () => move(x.i))) : h("p", "You had no decision before the flop."))).catch(() => fill(pre, h("p", "The solver could not be asked.")));
     // The solver works on the flop by itself while the rest is read. A hand it cannot follow, with a straddle for one, is only compared by its ranges.
@@ -299,7 +299,7 @@ function preBlock(hand, x, jump) {
   if (rankOf[x.grade.grade] > 0) drillFor([raises === 0 ? (lineTo(hand, x.i).some((t) => t === "c") ? "limpers" : "open") : raises === 1 ? (hand.hero === (hand.n === 2 ? 0 : 1) ? "bb-defend" : "vs-open") : raises === 2 ? "vs-3bet" : "vs-4bet"])
     .then((k) => k && fill(drill, h("button.btn.small", { type: "button", title: k.name, onclick: () => go("practice", { drill: k.id }) }, "Practise this")));
   return h("div.stackv.judged", title,
-    gradeTop(x.grade.grade, x.grade.loss, u), h("p", u.text(`You ${{ f: "folded", c: "called", x: "checked", r: `raised to ${bb(did.to || 0)}` }[did.t]}. The solver ${often(d.freq[x.chosen])} with this hand.`)), because(x.said, u),
+    gradeTop(x.grade, u), h("p", u.text(`You ${{ f: "folded", c: "called", x: "checked", r: `raised to ${bb(did.to || 0)}` }[did.t]}. The solver ${often(d.freq[x.chosen])} with this hand.`)), because(x.said, u),
     d.openLimp && h("p.soft", OPEN_LIMP),
     d.view.seats[d.view.seat].reach[classOf(...hand.cards)] < 0.02 && h("p.soft", "The solver almost never gets here with this hand, so read this as a guess."),
     mixBars(d.acts, d.freq, { own: u, chosen: x.chosen, ev: settings().showEv ? d.ev : undefined }),
@@ -351,7 +351,7 @@ function solved(x, hand, jump) {
     const v = verdict(y);
     const to = studyOpts(y, hand);
     return h("div.stackv.judged", title,
-      rough ? v && h("p", h("b", `${v.text}. `), h("span.soft", "Not graded.")) : y.g && gradeTop(y.g.grade, y.g.loss, u),
+      rough ? v && h("p", h("b", `${v.text}. `), h("span.soft", "Not graded.")) : y.g && gradeTop(y.g, u),
       h("p", `You ${{ f: "folded", x: "checked", c: "called", b: `bet ${u.chips(a.to || 0)}`, r: `raised to ${u.chips(a.to || 0)}` }[a.t]}. ${rough ? "The estimate" : "The solver"} ${y.chosen === null ? "has no action like it." : `${often(d.freq[y.chosen])} with this hand.`}`), !rough && because(y.said, u),
       mixBars(d.acts, d.freq, { own: u, ev: settings().showEv && !rough && d.ev ? d.ev : undefined, chosen: y.chosen ?? undefined, pot: d.toCall ? undefined : d.pot }),
       rough && Number.isFinite(y.equity) && h("p", `You have about ${pct(y.equity)} equity ${y.players > 2 ? `against ${y.players === 3 ? "both" : `all ${y.players - 1}`} of them at once` : "against the range this betting suggests"}${y.need ? `, and a call needs ${pct(y.need)}` : ""}.`),
@@ -450,7 +450,7 @@ function post(hand, st) {
         const d = { kind: "postflop", key: "hh", drill: "review", title: `${SEATS[hand.n][hu.oop]} vs ${SEATS[hand.n][hu.ip]}, your hand`, street: s.street, board: s.board, pot: v.pot, toCall: v.toCall, seats: s.seats, hero: s.hero, history: s.history.map((x) => x.text || `${STREETS[x.street]} ${(x.street === 1 ? hand.board.slice(0, 3) : [hand.board[x.street + 1]]).map(pretty).join(" ")}`), acts: v.acts, freq: q.freq, ev: q.ev, view: v };
         const g = grade(d, i);
         out.push(h("div.stackv.judged", h("h3", `${STREETS[s.street]}: ${v.toCall ? `facing ${u.say(s.toCall)}` : "no bet yet"}`),
-          gradeTop(g.grade, g.loss, u), h("p", `You ${{ f: "folded", x: "checked", c: "called", b: `bet ${u.say(a.to || 0)}`, r: `raised to ${u.say(a.to || 0)}` }[a.t]}${isAggro(a) ? `, compared here with ${actLabel(v.acts[i], { pot: v.toCall ? undefined : v.pot }).toLowerCase()}` : ""}.`),
+          gradeTop(g, u), h("p", `You ${{ f: "folded", x: "checked", c: "called", b: `bet ${u.say(a.to || 0)}`, r: `raised to ${u.say(a.to || 0)}` }[a.t]}${isAggro(a) ? `, compared here with ${actLabel(v.acts[i], { pot: v.toCall ? undefined : v.pot }).toLowerCase()}` : ""}.`),
           mixBars(v.acts, q.freq, { own: u, ev: settings().showEv ? q.ev : undefined, chosen: i, pot: v.toCall ? undefined : v.pot }), h("div", askTutor(d, i))));
       }
       steps.push(i);

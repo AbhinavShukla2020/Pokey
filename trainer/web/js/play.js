@@ -1,9 +1,9 @@
 // Play: a cash table against bots that never ends. The rules are in dealer.js, what the bots are
 // told and how decisions are graded in playbot.js. This file is the table on the screen.
-import { closeness } from "./close-opens.js";
+import { nearly } from "./close-opens.js";
 import { h, fill, bb, signed, toast, uid, clamp } from "./util.js";
 import { face, read } from "./cards.js";
-import { SEATS, STREETS, GRADES, actLabel, counts, grade, toneOf, price as priceOf } from "./model.js";
+import { SEATS, STREETS, GRADES, actLabel, counts, grade, labelOf, toneOf, price as priceOf } from "./model.js";
 import { preflop, sizeDoubt, start } from "./engine.js";
 import { LATE, libraryIndex, openFlop, NodeView } from "./tree.js";
 import { mixBars } from "./grid.js";
@@ -584,7 +584,7 @@ function openRoom(root, leave) {
       const doubt = x.state === "graded" && (await sizeDoubt(x.line, { stacks: g.h.start.map(inBB) }).catch(() => null));
       if (!doubt) return;
       const fair = grade(Object.assign(x.d, { doubt: doubt.text, lean: doubt.lean }), x.i);
-      Object.assign(x, { grade: fair.grade, loss: fair.loss, why: `${x.why} ${doubt.text}`.trim() });
+      Object.assign(x, { grade: fair.grade, loss: fair.loss, tied: fair.tied, why: `${x.why} ${doubt.text}`.trim() });
     }).catch(() => Object.assign(x, { state: "none", why: "The charts could not be read." })).then(done);
     else if (n > 2 && !g.spots.some((s) => s.crowd && s.street === x.street && x.at >= s.from)) bot.markRest([x], () => true), done();
     else if (x.street === 1 && !g.lib) bot.markRest([x], () => false), done();
@@ -936,7 +936,7 @@ function openRoom(root, leave) {
 
   /* ----- reviews ----- */
   const gradeTag = (x) => x.state === "wait" ? h("span.tag", "Solving") : x.state === "none" ? h("span.tag", "Not graded")
-    : h("span.tag", { class: toneOf(x.grade) }, GRADES[x.grade].label, x.loss > 0.005 ? ` \u2212${unit().money ? cost(x.loss) : `${x.loss.toFixed(2)} bb`}` : "");
+    : h("span.tag", { class: toneOf(x.grade) }, labelOf(x), x.loss > 0.005 ? ` \u2212${unit().money ? cost(x.loss) : `${x.loss.toFixed(2)} bb`}` : "");
   const wordOf = (x, label = unit().act) => {
     const t = x.did;
     const to = t.length > 1 ? parseFloat(t.slice(1)) : undefined;
@@ -1097,7 +1097,7 @@ function openRoom(root, leave) {
   const handFacts = (r) => [
     `A ${r.g.h.n === 2 ? "heads-up" : r.g.h.n + "-handed"} cash hand against bots, 100 bb stacks. The player was ${SEATS[r.g.h.n][r.g.hero]} with ${cardsText(r.g.h.holes[r.g.hero])}. Result: ${signedBB(r.net)} bb.`,
     `Whole hand: ${bot.historyLines(r.g.h).join("; ")}.`,
-    ...r.g.notes.map((x) => `${STREETS[x.street]}: the player chose ${wordOf(x, actLabel)}. ${x.state === "graded" ? `Grade: ${GRADES[x.grade].label}${x.loss ? `, ${x.loss.toFixed(2)} bb lost` : ""}${{ close: ", though the hand was measured to be too close to call wrong", maybe: ", probably wrong and not certainly" }[GRADES[x.grade].score < 100 && closeness(x.d, x.i)?.v] || ""}. Solver: ${x.d.acts.map((a, i) => `${actLabel(a)} ${Math.round(x.d.freq[i] * 100)}%`).join(", ")}.` : "Not graded."}`)];
+    ...r.g.notes.map((x) => `${STREETS[x.street]}: the player chose ${wordOf(x, actLabel)}. ${x.state === "graded" ? `Grade: ${labelOf(x)}${x.loss ? `, ${x.loss.toFixed(2)} bb lost` : ""}${{ close: ", too close to call wrong, so not graded", maybe: ", probably wrong and not certainly" }[nearly({ ...x, score: GRADES[x.grade].score }, x.d, x.i)?.v] || ""}. Solver: ${x.d.acts.map((a, i) => `${actLabel(a)} ${Math.round(x.d.freq[i] * 100)}%`).join(", ")}.` : "Not graded."}`)];
 
   async function ask(ctx) {
     try {

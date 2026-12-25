@@ -201,7 +201,7 @@ async function askPre(src, used, rnd, want) {
   const freq = pf.grid[k];
   const d = { kind: "lesson", key: "pf|" + line.join(" "), title: names[pf.seat], street: 0, board: [], pot: pf.pot, toCall: pf.toCall, seats: pf.seats.map((s, i) => ({ name: names[i], stack: s.stack, bet: s.bet, folded: s.folded, button: i === names.length - 1, hero: i === pf.seat })), hero: { seat: pf.seat, cards }, history: [], acts: pf.acts, freq, ev: null, view: pf };
   await weigh(Object.assign(d, { line }), opt);
-  if (doubtful(d)) return null;
+  if (doubtful(d) || d.acts.some((_, i) => grade(d, i).tied)) return null; // nor where nobody can say which is better
   // Played out by itself another answer may be worth as much (defend.js): no question then.
   if (d.worth && d.acts.some((x, i) => KIND(x) !== kind && grade(d, i).score === 100)) return null;
   const done = pf.log.filter((l) => l.a.t !== "f").map((l) => `${names[l.seat]} ${l.a.t === "c" ? "calls" : `raises to ${bb(l.a.to)} bb`}`);
