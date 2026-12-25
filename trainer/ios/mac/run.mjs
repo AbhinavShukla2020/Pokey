@@ -98,8 +98,8 @@ test("a pot with three players, stored and on the screen", async (t) => {
 
 test("an answer is explained with no network and no key", async (t) => {
   const a = await open(t);
-  await a.until(`const b = document.querySelector("#main button.act"); b?.click(); return !!b`);
-  const words = await a.until(`const t = document.querySelector("#main").innerText; return /\\bsolver\\b/i.test(t) && t`);
+  await a.until(`document.querySelector(".ld-play")?.click(); const b = document.querySelector("#main button.act"); b?.click(); return !!b`);
+  const words = await a.until(`const t = document.querySelector("#main .hm-after")?.innerText || ""; return /\\bsolver\\b/i.test(t) && t`);
   t.diagnostic(words.split("\n").filter((x) => /solver|because|equity/i.test(x)).slice(0, 2).join(" / "));
 });
 

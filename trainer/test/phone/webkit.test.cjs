@@ -148,7 +148,7 @@ const worker = fs.readFileSync(web + "js/worker.js", "utf8");
       ok(!m.out.length && !m.tabs, `on its side, ${s}: ${m.out.slice(0, 4)} ${m.tabs ? m.tabs + " tabs out of view" : ""}`);
     }
     await go(p, "home");
-    await p.waitForSelector(".hm");
+    await p.waitForSelector(".hm, .ld");
     await p.evaluate(() => import("/js/tutor.js").then((m) => m.openTutor({ kind: "topic", title: "Bet sizes", facts: [], opener: "Why bet small?" })));
     await p.waitForSelector(".tchips .chip-btn");
     await p.waitForTimeout(400);
@@ -195,7 +195,7 @@ const worker = fs.readFileSync(web + "js/worker.js", "utf8");
     await p.evaluate(() => { visualViewport.scale = 2; visualViewport.height = innerHeight / 2; visualViewport.dispatchEvent(new Event("resize")); });
     ok((await p.evaluate(() => document.querySelector(".tutor").style.getPropertyValue("--kb"))) === "0px", "zooming in is not taken for a keyboard");
     await go(p, "home");
-    await p.waitForSelector(".hm");
+    await p.waitForSelector(".hm, .ld");
     await p.setViewportSize({ width: 852, height: 343 });
     await p.evaluate(() => { visualViewport.scale = 1; keyboard(0, 0); return import("/js/tutor.js").then((m) => m.openTutor({ kind: "topic", title: "Bet sizes", facts: [], opener: "Why bet small?" })); });
     await p.waitForSelector(".tutor:not([hidden]) .tform");

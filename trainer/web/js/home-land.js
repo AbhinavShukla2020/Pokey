@@ -189,7 +189,7 @@ function charts() {
     count(share, preflopMix(seats[i].pf).mix[1]);
     fill(note, "Tap a hand to see how often it raises.");
   }
-  const el = part("lp-charts", "Any spot, the whole chart", "The closer you sit to the button, the more hands you can open. Change the seat and watch the chart grow.",
+  const el = part("lp-charts", "See the whole chart", "The closer you sit to the button, the more hands you can open. Change the seat and watch the chart grow.",
     h("div.ld-seat", pick, h("p", share, " of hands raise")), grid, h("div.ld-under", note, h("button.btn.quiet", { type: "button", onclick: () => go("study") }, "Open Study")));
   el.enter = () => show(0);
   fill(share, pct(preflopMix(seats[0].pf).mix[1]));
