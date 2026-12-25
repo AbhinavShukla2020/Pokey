@@ -4,6 +4,7 @@ import { day, sum } from "./util.js";
 import { NOTES } from "./join.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
+import { reasonFacts } from "./reasons.js";
 import { STREETS, counts, isAggro } from "./model.js";
 
 const DOC = "coach-notes";
@@ -94,6 +95,7 @@ export function runFacts(all, r) {
   const out = [`A practice run of ${all.length} spots has just ended: ${all.filter((e) => e.g.score === 100).length} answers were the solver's own play${lost > 0.005 ? `, and the postflop answers gave up ${lost.toFixed(2)} bb in total` : ""}.`];
   if (r.well.length) out.push(`Went well: ${r.well.join(" ")}`);
   if (r.pattern) out.push(`Most costly pattern, as counted by the app: ${r.pattern.text} (${r.pattern.n} of ${r.pattern.of} spots).${r.once ? " That is a single hand, so it may be chance." : ""}`);
+  out.push(...reasonFacts(all.map((e) => e.a || {})));
   const wrong = all.filter((e) => e.g.score < 100).sort((a, b) => a.g.score - b.g.score).slice(0, 8);
   return [out, wrong];
 }
