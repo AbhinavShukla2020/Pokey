@@ -137,9 +137,9 @@ const LINES = [
     return near(+m[2] / 100, does) && !(m[1] === "bet" && t.pay) && t.limped && t.many === 3 && t.v.board.length === 3;
   }],
   ["two values", /^(\w+) is worth (\S+) bb, (\w+) (\S+)\.$/, (m, t, d) => near(num(m[2]), worth(d, m[1]), 0.006) && near(num(m[4]), worth(d, m[3]), 0.006) && near(worth(d, m[1]), top(d), 1e-9) && m[1].toLowerCase() !== m[3]],
-  ["equity against all", /^You have (.+)\. Dealt out against (.+?)( together)? it wins about (\d+)% of the time(?:, and the price alone asks for (\d+)%|; an equal share would be (\d+)%)\.$/, (m, t, d) =>
+  ["equity against all", /^You have (.+)\. Dealt out against (.+?)( together)? it wins about (\d+)% of the time(?:, and the price alone asks for (\d+)%(, which is about the same)?|; an equal share would be (\d+)%)\.$/, ([m0, ...g], t, d) => { const same = g.splice(5, 1)[0]; const m = [m0, ...g]; const exact = d.board.length === 5 && t.foes.length < 3; return (!m[5] || !same === Math.abs(d.multi.hand.eq - t.need) > (exact ? 0.01 : 0.02)) &&
     m[1] === C.read(d.hero.cards, d.board).label && m[2] === t.names(t.foes) && !!m[3] === t.foes.length > 1 && near(+m[4] / 100, t.eq[0], 0.03 + 4 * t.eq[1] + (d.key.includes("~") ? 0.02 : 0))
-    && (m[5] ? near(+m[5] / 100, t.need, 0.006) : t.need === null && near(+m[6] / 100, 1 / (t.foes.length + 1), 0.006))],
+    && (m[5] ? near(+m[5] / 100, t.need, 0.006) : t.need === null && near(+m[6] / 100, 1 / (t.foes.length + 1), 0.006)); }],
   ["others behind", /^(.+) can still act behind you, so a call does not close the betting\.$/, (m, t) => t.pay > 0 && t.behind.length > 0 && m[1].split(/, | and /).sort().join() === t.behind.map((q) => t.v.from.names[q]).sort().join()],
   ["exact price", /^Your call ends the betting, so you get exactly the price you see\.$/, (m, t) => t.pay > 0 && t.over],
   ["price as a guide", /^Your call closes this street, but more bets can follow on the next one/, (m, t) => t.pay > 0 && !t.behind.length && !t.over && t.v.board.length < 5],

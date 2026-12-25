@@ -4,6 +4,7 @@
 //   crowdFacts(d, chosen)  lines for the first message
 //   crowdView(d)           that place in the shape the tools for two players read ({acts, hands, reach, player, board})
 //   replies(v, i)          what the others do after a bet, each one asked while everybody before has folded
+import { side } from "./multiway.js";
 import { pct, sum } from "./util.js";
 import { combo, read } from "./cards.js";
 import { doubtful, isAggro, mainOf, price } from "./model.js";
@@ -100,7 +101,7 @@ export function crowdFacts(d, chosen) {
   const of = (q) => v.from.names[q];
   const n = v.live.length - 1;
   const out = [];
-  if (x.eq !== null) out.push(`Dealt out against ${n > 1 ? `${n === 2 ? "both" : `all ${n}`} opponents at once` : "the one opponent left"}, this hand wins ${pct(x.eq)} of the time; an equal share would be ${pct(1 / (n + 1))}${d.toCall > 0 ? `, and the price of a call asks for ${pct(price(d).need)}` : ""}. That counts no later betting. The EVs do count it, so where the two disagree, go by the EV.`);
+  if (x.eq !== null) out.push(`Dealt out against ${n > 1 ? `${n === 2 ? "both" : `all ${n}`} opponents at once` : "the one opponent left"}, this hand wins ${pct(x.eq)} of the time; an equal share would be ${pct(1 / (n + 1))}${d.toCall > 0 ? `, and the price of a call asks for ${pct(price(d).need)}${side(d) ? "" : ". That is about the right price: the first figure can be off by two points, so do not say that it is more or less than the price"}` : ""}. That counts no later betting. The EVs do count it, so where the two disagree, go by the EV.`);
   if (v.behind.length) out.push(`Still to act after the player: ${and(v.behind.map(of))}.${d.toCall > 0 ? " So a call can still be raised." : ""}`);
   else if (d.toCall > 0) out.push("Nobody can act after the player's call on this street.");
   const kind = kindOf(combo(...d.hero.cards), v.board);

@@ -317,6 +317,16 @@ export const ends = (d) => {
   return !v.behind.length && (v.street === 3 || v.live.filter((q) => (q === v.p ? v.stacks[q] - d.toCall : v.stacks[q]) > 0.005).length < 2);
 };
 /**
+ * Does the hand win often enough for the price? 1 yes, -1 no, 0 too near to say: dealt figures (turns, flops, rivers with more
+ * players) can be off by two points. null without a price.
+ */
+export function side(d) {
+  const { hand: x } = d.multi;
+  if (!(d.toCall > 0) || x.eq === null) return null;
+  const spare = x.eq - price(d).need;
+  return Math.abs(spare) <= (x.exact ? 0.01 : 0.02) ? 0 : Math.sign(spare);
+}
+/**
  * Where the price alone would give the wrong answer: a call that loses with more equity than it asks for, or earns with less.
  * {loses, by} in bb, or null. Only gaps the solution can tell, and equities that differ by more than they can be off.
  */
@@ -400,7 +410,7 @@ export function why(d, i) {
   const need = d.toCall > 0 ? price(d).need : null;
   const n = others(d).length;
   const foes = `${n} opponent${n === 1 ? "" : "s"}`;
-  if (x.eq !== null) out.push(`You have ${made.label}. Dealt out against ${names(d, others(d))}${n > 1 ? " together" : ""} it wins about ${pct(x.eq)} of the time${need !== null ? `, and the price alone asks for ${pct(need)}` : `; an equal share would be ${pct(1 / (n + 1))}`}.`);
+  if (x.eq !== null) out.push(`You have ${made.label}. Dealt out against ${names(d, others(d))}${n > 1 ? " together" : ""} it wins about ${pct(x.eq)} of the time${need !== null ? `, and the price alone asks for ${pct(need)}${side(d) ? "" : ", which is about the same"}` : `; an equal share would be ${pct(1 / (n + 1))}`}.`);
   const back = v.behind;
   if (need !== null && back.length) out.push(`${names(d, back)} can still act behind you, so a call does not close the betting.`);
   else if (need !== null) out.push(ends(d) ? "Your call ends the betting, so you get exactly the price you see." : "Your call closes this street, but more bets can follow on the next one, so the price is only a guide.");

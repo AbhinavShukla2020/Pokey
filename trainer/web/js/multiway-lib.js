@@ -8,6 +8,7 @@ import { bb, sum } from "./util.js";
 import { COMBOS, name, parse, prettyAll, read } from "./cards.js";
 import { SEATS, STREETS, actLabel, actSay, isAggro } from "./model.js";
 import { listOf, stored } from "./stored.js";
+import { strength } from "./dealer.js";
 
 const NC = 1326;
 
@@ -243,7 +244,34 @@ export class PotNode {
     return this.map;
   }
   at(c) {
-    return this.hands.get(c) || null;
+    const x = this.hands.get(c) || null;
+    // The figure in the file comes from some 1,500 dealt hands on a river, and one in thirty is off by more than two points.
+    if (x && !x.exact && x.eq !== null && this.board.length === 5 && this.live.length <= 3) {
+      const eq = this.wins(c);
+      if (eq !== null) (x.eq = eq), (x.exact = true);
+    }
+    return x;
+  }
+  /** What a hand wins of the pot on a river against the one or two others together: every way they can hold their cards, counted. */
+  wins(c) {
+    this.ranks ??= COMBOS.map((h) => (h.some((y) => this.board.includes(y)) ? 0 : strength([...h, ...this.board])));
+    const out = new Set(COMBOS[c]);
+    const me = this.ranks[c];
+    const lists = this.live.filter((q) => q !== this.p).map((q) => {
+      const l = [];
+      this.reach[q].forEach((w, y) => w > 0 && this.ranks[y] && !COMBOS[y].some((z) => out.has(z)) && l.push([w, this.ranks[y], ...COMBOS[y]]));
+      return l;
+    });
+    let [won, all] = [0, 0];
+    for (const [w, r, s, t] of lists[0]) {
+      if (lists.length === 1) (all += w), (won += r > me ? 0 : r === me ? w / 2 : w);
+      else for (const [w2, r2, s2, t2] of lists[1]) {
+        if (s === s2 || s === t2 || t === s2 || t === t2) continue; // nobody shares a card
+        all += w * w2;
+        if (r <= me && r2 <= me) won += (w * w2) / (1 + (r === me) + (r2 === me));
+      }
+    }
+    return all ? won / all : null;
   }
   reachAfter(i) {
     const r = [...this.reach];
