@@ -188,7 +188,9 @@ function post(d, i, opt) {
   const b = isAggro(best) ? m.bets[x.top] : m.bets[x.alt];
   let main = say(d, m, x, o, best, b);
   if (!main) return null;
-  const slip = under(["noise", "same"].includes(x.code) ? "" : verdict(d, i, opt), missed(d, i, x, m, b));
+  const ruled = ["noise", "same"].includes(x.code) ? "" : verdict(d, i, opt);
+  // Where only the size is wrong, a word against betting or raising itself would take that back, and make it long.
+  const slip = /^This size is a mistake here\. /.test(ruled) ? ruled : under(ruled, missed(d, i, x, m, b));
   if (/, though/.test(slip)) main = under(slip, main).slice(slip.length + 1);
   const said = join([slip, main]);
   // One idea about the hand as a whole, where it bears on the reason and there is room for it on a phone.
@@ -621,7 +623,7 @@ function pre(d, i, opt) {
     return out(join([start, `This raise is a close one: the folds alone do not pay for it, and you win less than half the time when called.`, flop ? `It needs to win something after the flop, and ${flop}.` : "It needs to win something after the flop."]), PRE_RULES.open.slice(m.first ? 0 : 1));
   }
   if (kind === "fold") {
-    if (x.code === "no open") return out(join([left && `${left}.`, against(d, m, goOn, `When ${seats.length > 1 ? "one of them" : seats[0]} goes on`) || (r.fold < r.need ? `Not enough of them fold to make a raise with ${hand} pay.` : ""), kick(goOn, "they hold") || (clumsy(d) ? "It is offsuit with a wide gap, so it seldom makes a straight or a flush." : firstBlind(d, m) ? "And you would play the rest of the hand first to act." : "")]), PRE_RULES.noopen);
+    if (x.code === "no open") return out(join([left && `${left}.`, against(d, m, goOn, `When ${seats.length > 1 ? "one of them" : seats[0]} goes on`) || (r.fold < r.need ? `Not enough of them fold to make a raise with ${hand} pay.` : ""), kick(goOn, "they hold") || (clumsy(d) ? "It is offsuit with a wide gap, so it seldom makes a straight or a flush." : firstBlind(d, m) ? "And you would play the rest of the hand first to act." : "")]), tooClose(d, i) ? PRE_RULES.noopen.slice(0, 1) : PRE_RULES.noopen);
     const l = free(d, d.view.seats[m.seat].reach);
     const k = kick(l, `${m.foe} has`);
     const bad = k || (clumsy(d) ? `${hand} is offsuit with a wide gap, so it seldom makes a straight or a flush.` : "");

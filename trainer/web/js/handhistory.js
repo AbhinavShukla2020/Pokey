@@ -6,7 +6,7 @@ import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { classOf, combo, face, name, parse, pretty, prettyAll } from "./cards.js";
-import { GRADES, OPEN_LIMP, SEATS, STREETS, actLabel, actSay, counts, grade, isAggro, labelOf, markOf, price, toneOf } from "./model.js";
+import { OPEN_LIMP, SEATS, STREETS, actLabel, actSay, counts, grade, isAggro, labelOf, markOf, price, toneOf } from "./model.js";
 import { guessed, preflop } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { mixBars } from "./grid.js";
@@ -50,7 +50,7 @@ function keep(hands) {
 
 const stakes = (x) => [x.sb, x.bb].map((v) => x.cur + (x.site === OWN && Number.isInteger(v) ? v : v.toFixed(2))).join("/");
 /** A grade as a round mark with its word. */
-const badge = (g, on = "") => h("span.hh-badge", { class: toneOf(g) }, h("i", icon(markOf(g))), on ? on + GRADES[g].label.toLowerCase() : GRADES[g].label);
+const badge = (g, on = "") => h("span.hh-badge", { class: toneOf(g) }, h("i", icon(markOf(g))), on ? on + labelOf(g).toLowerCase() : labelOf(g));
 const gradeTop = (g, u = writer(0), { loss } = g) => h("div.hh-grade", { class: toneOf(g) }, h("i", icon(markOf(g))), h("b", labelOf(g)), !counts(g) && h("span", g.tied ? "it does not count for or against you" : "the solver's own answer is in doubt here"), loss >= 0.005 && h("span", `costs about ${u.money ? u.say(loss) : `${loss.toFixed(2)} bb`}`));
 const tiny = (cs) => h("span.hh-tiny", { role: "img", "aria-label": prettyAll(cs) }, cs.map((c) => h("i", { class: "s-" + "cdhs"[c & 3], "aria-hidden": "true" }, face(c))));
 const won = (hand) => { const u = unitOf(hand); return u.money ? `${hand.net > 0 ? "+" : ""}${u.say(hand.net)}` : `${signed(hand.net, 1)} bb`; };
@@ -114,7 +114,7 @@ export function show(root, { key, open, close, exit = close }) {
         last = d;
         return [head, h("li", h("button.hand-row", { type: "button", onclick: () => open(keyOf(x)) }, cardRow(x.cards, { small: true }),
           h("span.grow", h("b", spot), h("span.hh-sub", x.board.length > 0 && tiny(x.board), h("span", `${x.n === 2 ? "Heads-up" : x.n + " players"}, ${stakes(x)}`))),
-          h("span.hand-end", money(x), w ? badge(w.grade, rankOf[w.grade] > 0 || (solvable(x) && !rest?.over) ? `${STREETS[w.street]}: ` : "") : v.length > 0 && h("span.soft", "Not judged"))))];
+          h("span.hand-end", money(x), w ? badge(w, rankOf[w.grade] > 0 || (solvable(x) && !rest?.over) ? `${STREETS[w.street]}: ` : "") : v.length > 0 && h("span.soft", "Not judged"))))];
       }), !use.length && h("li.hh-none", h("p", "Every graded hand matches the solver.")));
       fill(more, use.length > shown && h("button.btn", { type: "button", onclick: () => ((shown += 40), draw()) }, "Show more"));
     }
