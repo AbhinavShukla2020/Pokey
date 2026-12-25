@@ -79,6 +79,7 @@ const short = (f) => side(f.d) < 0 && f.eq < FAR * f.need;
 /** {text, post, pre, multi}: what is tapped, and for each kind of hand {test, main, yes, no, x, mid}. */
 const has = (test, main, yes, no, more) => ({ test, main, yes, no, ...more });
 const never = () => false;
+const always = () => true;
 
 const AHEAD = {
   text: "I am ahead more often than not",
@@ -260,6 +261,9 @@ const REASONS = {
     text: "Too many players are still in",
     multi: has((f) => tri(f.foes >= 3, f.foes <= 1), never, (f) => `${f.foes} opponents are still in`, () => "Only one opponent is left."),
   },
+  // About the players, not the hand. Never offered, for they would hint at a habit instead of a thought, but many type them. See pooled().
+  "pool-calls": { text: "Players at my stakes call too much", pool: true, post: has(always, never), pre: has(always, never), multi: has(always, never) },
+  "pool-bluffs": { text: "Players at my stakes rarely bluff", pool: true, post: has(always, never), pre: has(always, never), multi: has(always, never) },
   // Never offered: they are what decides it now and then, and nobody would tap them.
   wanted: { text: "I do not mind a call", hidden: true, post: has((f) => (!f.b ? null : f.b.aim === "wanted" ? true : null), () => true, () => "with the later betting counted, a call earns you more than a fold", () => "") },
   worth: { text: "It earns more in a pot they stay in", hidden: true, post: has((f) => (f.d.ev[f.i] > 1.03 * f.d.pot && f.b?.fold >= 0.2 ? true : null), (f) => f.k !== "raise" && f.b?.aim === "value", () => "this hand earns more when they stay in than when they fold", () => "") },
@@ -318,7 +322,7 @@ export const catalogue = (d, i) => {
   const all = { post: ["ahead", "behind", "draw", "range", "their-range"], pre: ["ahead", "behind", "position", "act-first"], multi: ["ahead", "behind", "draw", "crowd"] }[MODE(d)];
   const k = kindOf(d.acts[i]);
   const more = Object.values(POOL[MODE(d)][k]({ ...seen(d, i), dr: d.street > 0 && d.street < 3, canRaise: d.acts.some(isAggro) }) || []).filter(Boolean);
-  return [...new Set([...own, ...more, ...all])].filter((id) => REASONS[id][MODE(d)]);
+  return [...new Set([...own, ...more, ...all, "pool-calls", "pool-bluffs"])].filter((id) => REASONS[id][MODE(d)]);
 };
 
 /* ---------- the verdict ---------- */
@@ -352,11 +356,21 @@ export function matters(d, i, how) {
   const id = ids.find((x) => ruled(x, f).test(f) === true && ruled(x, f).main(f));
   return id ? ruled(id, f).yes(f) : "";
 }
+/**
+ * A reason about the players at low stakes: fair as far as it goes, but no part of the solution, which knows no such players (LOW-STAKES.md).
+ * Now and then it speaks against the very play it was given for.
+ */
+function pooled(id, f) {
+  const bluff = f.k === "raise" && (f.b ? (f.mode === "multi" ? f.t.ahead <= 0.44 : f.b.aim === "bluff") : false);
+  const but = id === "pool-calls" ? bluff && "that speaks against this bluff" : f.k === "call" && "that speaks against this call";
+  return `That is often true at low stakes, but ${but || "the solver does not count on it"}.`;
+}
 export function judge(d, i, id, how) {
   const no = noVerdict(d, i, how);
   if (no) return { id, v: "unknown", say: no };
   const fit = fits(d, i, how);
   const f = at(d, i, "", fit);
+  if (REASONS[id]?.pool) return { id, v: "minor", say: pooled(id, f) };
   const r = ruled(id, f);
   const t = r ? r.test(f) : null;
   if (t === null) return { id, v: "unknown", say: r?.mid || "The solver's data does not settle that." };

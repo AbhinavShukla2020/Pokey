@@ -1,0 +1,250 @@
+// "At low stakes": what to do differently with this very hand against the players one usually meets there. A judgement, not a solver result.
+//
+//   await meetLow(d)        looks up what the advice needs (after rangeEquity(d)); kept as d.low, null where there is nothing to go by
+//   lowStakes(d, i, opt)    -> {rule, text, same} or null, for the action i the player took. It never touches the grade.
+//   lowLines(d, i, opt)     the same as facts for Claude, with the assumptions
+//   factsOf(d), adviceOf(f) the hand in figures, and the advice that follows from them: {rule, from, to, say, because, same}
+//
+// The assumptions stand in ../../LOW-STAKES.md with what speaks for each, and with how often each rule pointed the right way when the
+// opponent was held to them (test/tutor/low-measure.mjs). A rule that did not is not in here. Nothing here is a measured fact about
+// real players, so every sentence about them says "often", "usually" or "rarely", and none has a number.
+import { CLASS, COMBOS, className, classOf, combo, read } from "./cards.js";
+import { closeness } from "./close-opens.js";
+import { equity, preflop } from "./engine.js";
+import { counts, doubtful, grade, isAggro, kindOf, mainOf, outOfOrder, readPreKey } from "./model.js";
+import { own } from "./plain.js";
+import { meets, table } from "./plain-multi.js";
+import { preOpt } from "./seats.js";
+import { settings } from "./settings.js";
+import { sum } from "./util.js";
+import { PLAYERS } from "./low-players.js";
+
+export { PLAYERS };
+
+export const JUDGEMENT = "How low-stakes players usually play is a judgement, not a solver result. Your grade does not depend on it.";
+/** How far the assumptions go where a hand is held against them: how many of the folds with a pair or a draw become calls, and of the others, and what is left of bluffs and of light raises. */
+export const LEAN = { folds: 0.5, air: 0.15, bluffs: 0.5, light: 0.4 };
+
+const W = (l) => sum(l.map((x) => x[1]));
+const pc = (x) => (x === null || x === undefined ? null : Math.round(x * 1000) / 1000);
+export const paired = (r) => r.group >= 2 || r.draws.some((x) => x.k !== "backdoor");
+/** Has the player hidden this part? */
+export const isOff = () => settings().lowStakes === false;
+export const isLive = (s = settings()) => /^live /.test(s.stakes || "");
+/** From this share of the pot on a bet on the turn or river is a big one. */
+const BIG = 0.6;
+
+/* ---------- the hand in figures ---------- */
+
+export const factsOf = (d) => (d.multi ? crowdOf(d) : d.street ? postOf(d) : preOf(d));
+
+function postOf(d) {
+  const m = d.meet;
+  if (!m || !d.ev) return null;
+  const r = read(d.hero.cards, d.board);
+  const seen = new Map();
+  const look = (c) => seen.get(c) || (seen.set(c, read(COMBOS[c], d.board)), seen.get(c));
+  const put = d.seats[d.hero.seat].bet;
+  const f = {
+    street: d.street, group: r.group, cat: r.cat, draw: r.draws.find((x) => x.k !== "backdoor")?.k || "", main: mainOf(d), facing: d.toCall > 0, raised: put > 0.01, beats: pc(m.beats), equity: pc(m.equity), pot: d.pot,
+    acts: d.acts.map((a) => ({ k: kindOf(a), t: a.t, size: a.to ? pc((a.to - put) / d.pot) : 0, allin: !!a.allin })), ev: d.ev.map(pc), freq: d.freq.map(pc), mix: d.view.mix.map(pc), own: own(d)[0],
+  };
+  if (f.facing) {
+    f.size = pc(d.toCall / Math.max(d.pot - d.toCall - put, 0.01));
+    const left = f.raised ? (c) => (look(c).group < 5 ? LEAN.light : 1) : (c) => (look(c).group < 2 ? LEAN.bluffs : 1);
+    const l = m.theirs.map(([c, w]) => [c, w * left(c)]);
+    Object.assign(f, { need: pc(m.need), kept: pc(m.kept), later: m.later, beats2: pc(W(m.worse(l)) / W(l)), equity2: pc(m.wins(l)) });
+  }
+  f.bets = m.bets.map((b) => {
+    if (!b || b.eq === null) return null;
+    const more = b.folds.map(([c, w]) => [c, w * (paired(look(c)) ? LEAN.folds : LEAN.air)]);
+    const stay = [...b.stay, ...more];
+    const worse = m.worse(stay);
+    return { i: b.i, size: pc(b.size), aim: b.aim, beats: pc(b.beats), eq: pc(b.eq), fold: pc(b.fold), need: pc(b.need), better: pc(b.better), wide: pc(W(worse) / W(stay)), wideEq: pc(m.wins(stay)), pairs: W(worse.filter(([c]) => look(c).group >= 2)) >= 0.5 * W(worse) };
+  });
+  return f;
+}
+
+function preOf(d) {
+  const m = d.meet;
+  const x = d.low?.pre;
+  if (!m?.pre || !x) return null;
+  const up = (d.line || []).filter((t) => /^[ra]/.test(t));
+  const r = m.raise;
+  return {
+    street: 0, hand: className(classOf(...d.hero.cards)), main: mainOf(d), acts: d.acts.map((a) => ({ k: kindOf(a), t: a.t, allin: !!a.allin })), freq: d.freq.map(pc), ups: up.length, limps: d.line.some((t, j) => t === "c" && !d.line.slice(0, j).some((y) => /^[ra]/.test(y))),
+    first: m.first, need: pc(m.need), called: pc(r?.eq), folds: pc(r?.fold), pays: pc(r?.need), opener: d.line.some((t, j) => /^r/.test(t) && j < d.line.length - d.seats.length + 1), ...x,
+  };
+}
+
+function crowdOf(d) {
+  if (doubtful(d, mainOf(d))) return null; // the solution itself cannot tell the choices apart
+  const t = table(d);
+  const top = d.ev.indexOf(Math.max(...d.ev));
+  const bet = isAggro(d.acts[top]) ? meets(d, top) : null;
+  const r = read(d.hero.cards, d.board);
+  return { multi: true, street: d.street, foes: t.foes.length, ahead: pc(t.ahead), group: r.group, cat: r.cat, main: top, facing: d.toCall > 0, pot: d.pot, size: pc(d.toCall / Math.max(d.pot - d.toCall, 0.01)), acts: d.acts.map((a) => ({ k: kindOf(a), t: a.t })), freq: d.freq.map(pc), ev: d.ev.map(pc), called: pc(bet?.called), worse: pc(bet?.worse), better: pc(bet?.better), own: own(d)[0] };
+}
+
+/* ---------- before the flop: what the charts say about a bigger raise, and what is left against a tight one ---------- */
+
+const RANK = "23456789TJQKA";
+const top = (list) => COMBOS.map((x, c) => [c, x]).filter(([, x]) => list.includes(className(classOf(...x)))).map(([c]) => [c, 1]);
+/** Whom one meets when somebody re-raises rarely, and when somebody re-raises that once more. */
+export const TIGHT = { three: ["AA", "KK", "QQ", "JJ", "AKs", "AKo", "AQs"], four: ["AA", "KK", "QQ", "AKs", "AKo"] };
+export const LARGE = 4.2; // the bigger open the charts were trained on
+
+/** Everything adviceOf() needs that has to be looked up. */
+export async function meetLow(d) {
+  if (d.low !== undefined) return d.low;
+  if (d.street || d.multi || !d.meet?.pre || !Array.isArray(d.line)) return (d.low = d.meet || d.multi ? {} : null);
+  try {
+    const k = classOf(...d.hero.cards);
+    const read_ = readPreKey(d.key) || {};
+    const deep = !read_.stacks && (read_.stack || 100) >= 100;
+    const opt = read_.stacks ? { stacks: read_.stacks } : preOpt(read_.stack || 100, d.seats.length);
+    const ups = d.line.filter((t) => /^[ra]/.test(t));
+    const pre = { live: isLive(), play: null, tight: null };
+    const plays = (pf) => {
+      const f = pf.acts?.findIndex((a) => a.t === "f") ?? -1;
+      const q = pf.grid?.[k];
+      return pf.over || !pf.known || f < 0 || !q || outOfOrder(pf, k) !== null ? null : 1 - q[f] / (sum(q) || 1);
+    };
+    if (deep && d.line.every((t) => t === "f") && !d.view.other) pre.play = pc(plays(await preflop(d.line, { ...opt, big: true })));
+    if (deep && ups.length === 1 && !d.line.includes("c") && parseFloat(ups[0].slice(1)) < 3.6) pre.play = pc(plays(await preflop(d.line.map((t) => (t === ups[0] ? "r" + LARGE : t)), opt)));
+    if (ups.length === 2 || ups.length === 3) {
+      const free = top(TIGHT[ups.length === 2 ? "three" : "four"]).filter(([c]) => !COMBOS[c].some((x) => d.hero.cards.includes(x)));
+      pre.tight = pc((await equity({ a: [[combo(...d.hero.cards), 1]], b: free })).equity);
+    }
+    return (d.low = { pre });
+  } catch {
+    return (d.low = null);
+  }
+}
+
+/* ---------- the advice ---------- */
+
+const STREET = ["", "flop", "turn", "river"];
+const cap = (t) => t[0].toUpperCase() + t.slice(1);
+const best = (f, k) => f.acts.reduce((m, a, j) => (a.k === k && (m < 0 || (f.ev || f.freq)[j] > (f.ev || f.freq)[m]) ? j : m), -1);
+const SAME = "Play it like the solver.";
+
+/**
+ * {rule, from, to, say, because, same}: `from` what the solver mainly does, `to` what is better against them (the same index where nothing
+ * changes), `because` the names of the assumptions it rests on. Null where the hand gives no ground for a word.
+ */
+export const adviceOf = (f) => (!f ? null : f.multi ? crowdAdvice(f) : f.street ? postAdvice(f) : preAdvice(f));
+
+function postAdvice(f) {
+  const main = f.acts[f.main];
+  const is = (rule, to, because, say, more) => ({ rule, from: f.main, to, because, say, ...more });
+  const same = (rule, because, say) => is(rule, f.main, because, `${SAME} ${say}`, { same: true });
+  const known = (b) => b && f.mix[b.i] >= 0.02; // what hardly any hand does has no answer worth the name in the solution
+  const bets = f.bets.filter(known);
+  const mine = f.bets[f.main];
+  const act = f.facing ? "raise" : "bet";
+  const who = (b) => (b.pairs ? "worse pairs" : "worse hands");
+  if (main.k === "raise" && mine) {
+    if (mine.aim === "value" || mine.wide >= 0.6) {
+      // The next size up, as long as enough of what then calls is worse.
+      const up = bets.filter((b) => b.size > mine.size * 1.2 && b.wide >= 0.58).sort((a, b) => a.size - b.size)[0];
+      if (up) return is("bigger", up.i, ["calls"], `${cap(act)} bigger with ${f.own}. Players here often call too much with ${who(up)}, so make them pay.`);
+      return mine.wide >= 0.55 ? same("value", ["calls"], `Players here often call too much with ${who(mine)}, so this ${act} earns even more.`) : null;
+    }
+    if (mine.aim === "bluff" && mine.wideEq < 0.3) {
+      const to = f.facing ? (f.ev[best(f, "call")] > 0 ? best(f, "call") : best(f, "fold")) : best(f, "check");
+      if (to < 0) return null;
+      return f.facing ? is("bluff raise", to, ["calls"], `${f.acts[to].k === "call" ? "Just call" : "Fold"}. This raise is a bluff, and players here often do not fold a pair.`)
+        : is("bluff", to, ["calls"], `${f.street === 3 ? "Check and give up" : "Check more often"}. This bet needs folds, and players here often call with any pair.`, { but: "Keep betting against a tight player who folds too much." });
+    }
+    return null;
+  }
+  if (main.k === "check") {
+    const good = bets.filter((b) => b.wide >= 0.62).sort((a, b) => b.size - a.size)[0];
+    if (good) return is("thin", good.i, ["calls"], `Bet ${f.own} for value. Players here often call too much with ${who(good)}, and a check lets them off.`);
+    if (f.beats < 0.3 && !f.draw && bets.some((b) => b.aim === "bluff")) return same("no bluff", ["calls"], "A bluff works even less against players who often call too much.");
+    return null;
+  }
+  if (!f.facing) return null;
+  const large = f.street >= 2 && f.size >= BIG;
+  const line = f.raised ? `A raise on the ${STREET[f.street]} usually means a strong hand at these stakes.` : `A big ${STREET[f.street]} bet is rarely a bluff at these stakes.`;
+  const why = f.raised ? "strong" : "honest";
+  if (!f.raised && !large) return null;
+  if (main.k === "call") {
+    const room = f.equity2 - f.need;
+    if (f.street === 3 ? room < -0.01 : room < 0.02 && !f.draw) return is(f.raised ? "fold to a raise" : "fold to a big bet", best(f, "fold"), [why], `Fold more often. ${line}`);
+    return f.street === 3 && room > 0.05 ? same("call", [why], `${line} But ${f.own} still wins often enough.`) : null;
+  }
+  if (main.k === "fold") return same("fold", [why], line);
+  return null;
+}
+
+function preAdvice(f) {
+  const main = f.acts[f.main];
+  const is = (rule, to, because, say, more) => ({ rule, from: f.main, to, because, say, ...more });
+  const goes = 1 - sum(f.acts.map((a, j) => (a.k === "fold" ? f.freq[j] : 0)));
+  const fold = best(f, "fold");
+  if (f.limps) return main.k === "raise" && f.called >= 0.5 ? is("raise limpers", f.main, ["calls", "crowd"], "Raise bigger. Players who limp often call anyway, so let them pay with worse hands.", { size: 1 }) : null;
+  if (f.first) {
+    if (main.k !== "raise" || !f.live) return null;
+    if (f.play !== null && f.play < 0.5) return is("open less", fold, ["opens", "crowd"], `Fold ${f.hand} if your table makes you raise big. With a bigger raise our chart lets it go too, and here several players often call.`);
+    return f.called >= 0.5 ? is("open bigger", f.main, ["calls", "opens"], `Raise bigger with ${f.hand}. Bigger opens are normal at live tables, and players there often call with worse hands anyway.`, { size: 1 }) : null;
+  }
+  if (f.ups === 1) {
+    if (main.k === "call" && f.live && f.play !== null && f.play < 0.5) return is("defend less", fold, ["opens"], `Fold ${f.hand} to a bigger raise. Live players usually open bigger than this, and then our chart lets it go too.`);
+    if (main.k !== "raise" || f.called === null) return null;
+    if (f.called >= 0.5) return is("reraise bigger", f.main, ["calls"], `Raise bigger with ${f.hand}. Players here often call a re-raise with worse hands.`, { size: 1 });
+    const to = f.freq[best(f, "call")] >= 0.1 ? best(f, "call") : f.called < 0.42 ? fold : -1;
+    return to < 0 ? null : is("light reraise", to, ["calls"], `${f.acts[to].k === "call" ? "Just call" : "Fold"} with ${f.hand}. As a re-raise it needs folds, and players here often call instead.`);
+  }
+  if (f.tight !== null && (f.ups === 2 || f.ups === 3) && f.need) {
+    const line = f.ups === 2 ? "From such a player it is mostly big pairs and ace-king." : "From such a player it is mostly the very best pairs and ace-king.";
+    if (goes >= 0.5 && f.tight < f.need) return is("fold to a reraise", fold, ["threebets"], `Fold ${f.hand} against anybody who seldom re-raises. ${line}`);
+    if (main.k === "fold") return { ...is("fold", f.main, ["threebets"], `${SAME} Players here re-raise rarely, and then mostly with big pairs and ace-king.`), same: true };
+  }
+  return null;
+}
+
+function crowdAdvice(f) {
+  const main = f.acts[f.main];
+  const is = (rule, to, because, say, more) => ({ rule, from: f.main, to, because, say, ...more });
+  if (main.k === "raise" && f.worse !== null) {
+    if (f.worse >= 0.57 && f.ahead >= 0.56) {
+      return is("crowd value", f.main, ["calls", "crowd"], `${f.facing ? "Raise" : "Bet"} bigger with ${f.own}. With several players in, somebody often calls with a worse hand.`, { size: 1 });
+    }
+    if (!f.facing && f.better >= 0.57 && f.ahead <= 0.44) return is("crowd bluff", best(f, "check"), ["calls", "crowd"], "Check. A bluff has to get past everybody, and somebody here often calls.");
+  }
+  // A call that earns next to nothing already, against a big bet that several players could have.
+  if (main.k === "call" && f.street >= 2 && f.size >= BIG && f.ev[f.main] < 0.1 * f.pot) return is("crowd fold", best(f, "fold"), ["honest", "crowd"], `Fold more often. A big ${STREET[f.street]} bet into several players is rarely a bluff at these stakes.`);
+  return null;
+}
+
+/* ---------- beside the player's own answer ---------- */
+
+const ING = { fold: "Folding", check: "Checking", call: "Calling", raise: "Raising" };
+const AGAINST = { calls: "people who call too much, as many here do", honest: "people who rarely bluff with a big bet, as is usual here", strong: "people who raise only strong hands, as is usual here", opens: "the bigger raises that are usual at live tables", threebets: "people who re-raise only big hands" };
+
+export function lowStakes(d, i, { simple } = {}) {
+  if (d.proxy || d.doubt || !d.acts?.[i] || doubtful(d, i) || !d.low) return null; // no ground to stand on
+  const a = adviceOf(factsOf(d));
+  if (!a) return null;
+  const g = grade(d, i, { simple });
+  const wrong = counts(g) && g.score < 100;
+  const [k, to] = [kindOf(d.acts[i]), kindOf(d.acts[a.to])];
+  const same = (x, y) => Math.abs(d.acts[x].to - d.acts[y].to) < 1e-6; // no other size: how far up it stays good was not looked at
+  const hit = !a.same && !a.size && k === to && (k !== "raise" || simple || (a.rule === "bigger" ? same(i, a.to) : d.acts[i].to <= d.acts[a.to].to + 1e-6));
+  // The play the solver calls wrong and this advice points to: both are said, the mistake first.
+  if (wrong && hit) {
+    const bet = d.acts[i].t === "b" ? "Betting" : ING[k];
+    const near = closeness(d, i)?.v;
+    return { rule: a.rule, same: false, text: `${bet}${a.rule === "bigger" ? " this big" : ""} is ${near ? "probably " : ""}wrong against good players, but fine against ${AGAINST[a.because[0]]}.` };
+  }
+  return { rule: a.rule, same: !!a.same, text: [a.say, a.but].filter(Boolean).join(" ") };
+}
+
+/** For the chat: what is assumed, and what follows from it for this hand. Kept apart from everything the solver says. */
+export function lowLines(d, i, opt) {
+  const x = lowStakes(d, i ?? mainOf(d), opt);
+  const a = x && adviceOf(factsOf(d));
+  return x ? [`At low stakes (a judgement about how such players usually play, not a solver result, and no part of the grade): ${x.text} It rests on this: ${a.because.map((k) => PLAYERS[k]).join(" ")}`] : [];
+}

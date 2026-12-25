@@ -1,6 +1,7 @@
 // What the tutor knows: exact facts about a decision, and tools that ask the real solver.
 // No page elements here, so it can be tested on its own.
 import { nearly } from "./close-opens.js";
+import { PLAYERS } from "./low-players.js";
 import { HONEST, never } from "./honest.js";
 import { worthWords } from "./defend.js";
 import { bb, pct, signed, sum } from "./util.js";
@@ -278,6 +279,13 @@ export async function gather(d, chosen) {
   if (d.multi) why = crowdFacts(d, chosen);
   // What the next cards do, what one change would do, what one opponent less would do: worked out by the app, never by Claude.
   const rest = !d.street ? [] : await within(import("./tutor-ahead-facts.js").then((m) => m.aheadFacts(d))).catch(() => []);
+  // What the app says under "At low stakes": a judgement, in a line of its own that says so.
+  const low = await within(import("./low-stakes.js").then(async (m) => {
+    if (m.isOff()) return [];
+    await Promise.resolve(d.meet === undefined && import("./drills.js").then((x) => x.rangeEquity(d)));
+    await m.meetLow(d);
+    return m.lowLines(d, chosen);
+  })).catch(() => []);
   // The line on exactness holds these words already.
   const exact = d.multi ? exactness(d) : "";
   const said = (l) => (d.multi ? !exact.includes(l) && !/^Calling .* needs/.test(l) : !why.length || /whole range here|gets here with/.test(l));
@@ -309,7 +317,7 @@ export async function gather(d, chosen) {
   for (const f of parts) await f().catch(() => {});
   // "BTN gets here with 40% of hands" is said by the line that also names them.
   const named = new Set(out.map((l) => /^(\S+)'s range here is /.exec(l)?.[1]).filter(Boolean));
-  return [...new Set([...out.filter((l) => !named.has(/^(\S+) gets here with /.exec(l)?.[1])), ...why, ...rest])];
+  return [...new Set([...out.filter((l) => !named.has(/^(\S+) gets here with /.exec(l)?.[1])), ...why, ...rest, ...low])];
 }
 
 /* ---------- how the tutor should teach ---------- */
@@ -354,7 +362,10 @@ Without a solution (general questions, or a hand that no tool could solve):
 - If something that could change the answer is missing, say what you assumed, answer, and ask for that one thing.
 
 Real opponents:
-- When it would change the play, add one sentence starting "Against typical opponents at your stakes:". Coaches commonly say many call too much and rarely bluff the river. Word it as an opinion ("many seem to", "I would"), not as a measured fact, and still end with the idea for the table.
+- What the app takes low-stakes players to be: ${Object.values(PLAYERS).join(" ")} That is a judgement that most coaches share. Nobody has measured it for the player's own game, so say "often" or "usually" and give no figure for it.
+- A line in the facts that starts with "At low stakes" is the app's advice from this for the very hand. It is no solver result: keep the two apart, solver first, and never give it as the reason for what the solver does.
+- When the play should change against such players, add one sentence starting "Against typical opponents at your stakes:", in line with that advice. Without such a line in the facts, say so only when they ask. It excuses no mistake: a play the solver calls wrong stays wrong, and where it is fine against such players, say both.
+- They are not all alike. An older, careful regular often folds too much: against that one bluff more, not less. When the player describes an opponent, go by the description.
 - The charts open to about 2.5 bb and assume players who fold and raise well. Where the player's table differs, give the solver's answer first and then which way to lean.
 
 Stay on poker and this app.`;

@@ -123,6 +123,7 @@ async function look(d, v) {
     out.behind = theirs.filter(([x]) => lose.get(x) > 0.5);
   }
   out.theirs = theirs;
+  out.wins = eqOf; // what the hand wins against part of the range
   out.worse = (l) => l.filter(([x]) => lose.get(x) > 0.5);
   out.over = (l) => l.filter(([x]) => lose.get(x) < 0.5);
   return out;

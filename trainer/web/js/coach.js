@@ -18,6 +18,7 @@ import { actLabel, labelOf } from "./model.js";
 import { flips, rangeEquity } from "./drills.js";
 import { closeness } from "./close-opens.js";
 import { quiz, why } from "./why.js";
+import { JUDGEMENT, isOff, lowStakes, meetLow } from "./low-stakes.js";
 import { remember, FEW, nearWords, review, runFacts } from "./coach-notes.js";
 import { suggestions } from "./tutor-facts.js";
 import { SHORT, opening } from "./tutor-lead.js";
@@ -212,6 +213,7 @@ function talk(chat, { first, ready, key, wants, chips, onOpen }) {
 
 /* ---------- under an answer ---------- */
 
+let said = false; // whether it was said in this visit that the part on low stakes is a judgement
 let numbers = false; // whether "The numbers" are open, for this visit
 export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
   const { decision: d, chosen } = ctx;
@@ -226,6 +228,15 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
   let asked = null;
   let met = false; // whether what the words need has been worked out
   const ready = rangeEquity(d, () => !gone).catch(() => {}).then(() => (met = true));
+  // Against the players one meets at low stakes: a part of its own under the solver's reason, never mixed with it.
+  const low = h("section.co-low", { hidden: true, "aria-label": "At low stakes" });
+  if (!isOff()) ready.then(() => !gone && meetLow(d)).then(() => {
+    const x = !gone && lowStakes(d, chosen, { simple: !!ctx.sm });
+    if (!x) return;
+    low.hidden = false;
+    fill(low, h("h4", "At low stakes"), h("p", unit().text(x.text)), !said && h("p.soft.co-judge", JUDGEMENT));
+    said = true;
+  }).catch(() => {});
   const plan = planStrip(d); // the rest of the hand, after a flop or a turn
 
   const say = () => {
@@ -262,7 +273,7 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
       key: asked ? null : spotKey(ctx), wants, onOpen, chips: () => suggestions(ctx).filter((q) => !/drill/i.test(q)),
       first: () => opening(ctx, asked), ready,
     });
-    fill(body, asked && h("p.co-react", asked.ok ? h("b.ok", "Right. ") : h("b.warn", "Wrong. "), unit().text(asked.after)), reasons, plan?.el, onMatch && understood(ctx, { onMatch, chat }), part.el);
+    fill(body, asked && h("p.co-react", asked.ok ? h("b.ok", "Right. ") : h("b.warn", "Wrong. "), unit().text(asked.after)), reasons, low, plan?.el, onMatch && understood(ctx, { onMatch, chat }), part.el);
   }
   ready.then(() => !gone && part && say());
   flips(d).then((t) => t && (flip.textContent = unit().text(t))).catch(() => {});
