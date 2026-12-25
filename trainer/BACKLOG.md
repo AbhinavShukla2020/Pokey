@@ -8,6 +8,37 @@ must produce every answer the app shows.
 
 Effort: S under a day of ordinary developer work, M a few days, L a week or more. Rough guesses.
 
+## Where it stands, December 25
+
+The list below is the research as it was written. This is what the app has of it:
+
+| # | State |
+|---|---|
+| 1 Flop library | planned in `library.json` (18 matchups, 408 flops), not built: one solved flop is stored |
+| 2 Grade by value | done after the flop. Before it, only the chart's frequency is known; opens measured to be close are "Close" and not graded. The rest waits for `worth.json` (still empty) |
+| 3 Explain a mistake | done: verdict, reason in plain words, a rule, the numbers one tap away, a similar spot |
+| 4 Spaced repeats | done: 1, 3, 7, 16 and 35 days |
+| 5 Mix look-alikes | done in endless practice and today's session |
+| 6 Against this pool | left alone on purpose: the player wants the best play first, not exploits |
+| 7 Limped pots | charts and drills are there but not among the most reliable spots |
+| 8 Priority | the plan weighs habits, cost and due repeats |
+| 9 Honest report | done: leaks and habits are named only when chance is unlikely |
+| 10 Simple sizes | done, a setting |
+| 11 Questions on ranges | done |
+| 12 Sure or unsure | done, optional |
+| 13 Rake switch | open; the app says which rake the solver takes |
+| 14 Two speeds | partly: a timer and Play's speeds |
+| 15 After a big pot | open |
+
+**Next, most useful first**
+
+1. Merge reliable practice at seven and eight players (`eight-reliable`) and quick notes of live hands (`quick-notes`).
+2. New charts before the flop. They decide how many spots can count as reliable: calls against a 3-bet, limped pots and raises faced outside the big blind are left out today.
+3. The flop library, and more deals for the stored flops and turns with three and more players, whose chances are only roughly known.
+4. Check the answers of the real model with the evaluation set. It needs a key and costs money.
+
+Work on the lessons is paused.
+
 ## Ranked improvements
 
 | # | What | Why and evidence | Effort | Solver work |
