@@ -2,7 +2,7 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { load, stop } from "../tutor/app.mjs";
-const [E, M, C, W, F] = await Promise.all(["engine.js", "model.js", "cards.js", "preflop-why.js", "defend.js"].map(load));
+const [E, M, C, W, F, Y, D] = await Promise.all(["engine.js", "model.js", "cards.js", "preflop-why.js", "defend.js", "why.js", "drills.js"].map(load));
 after(stop);
 const LINES = { UTG: ["r2.5", "f", "f", "f", "f"], SB: ["f", "f", "f", "f", "r3"], HJ: ["f", "r2.5", "f", "f", "f"], CO: ["f", "f", "r2.5", "f", "f"], BTN: ["f", "f", "f", "r2.5", "f"] };
 const at = async (line, hand, n = 6) => {
@@ -40,6 +40,22 @@ test("the words agree with the grade for every hand and action", async () => {
       assert.ok(!(g.grade === "best" && /gives up too much/.test(w)), w);
     });
   }
+});
+test("the reason does not call a fold too dear where a fold counts as right, nor a loss unknown that was measured", async () => {
+  let fine = 0;
+  let known = 0;
+  for (const line of Object.values(LINES)) for (let k = 0; k < 169; k += 7) {
+    const d = await at(line, C.className(k));
+    await D.rangeEquity(d);
+    const f = act(d, "f");
+    d.acts.forEach((a, i) => {
+      const w = Y.why(d, i);
+      const said = [w.plain?.text, ...w.lines].join(" ");
+      if (M.grade(d, f).score >= 100) fine++, assert.doesNotMatch(said, /fold would give up too much/, `${C.className(k)} ${line}`);
+      if (/not the reason to fold/.test(said)) known++, assert.doesNotMatch(said, /charts do not say/, `${C.className(k)} ${line}`);
+    });
+  }
+  assert.ok(fine > 30 && known > 5, `${fine} ${known}`);
 });
 test("nothing is attached where it was not measured", async () => {
   for (const [l, n] of [[["f", "f", "f", "r4", "f"], 6], [["f", "f", "f", "r2", "f"], 6], [["f", "f", "f", "r2.5"], 6], [["f", "f", "f", "f", "f", "r2.5", "f"], 8]]) assert.equal((await at(l, "K9o", n)).worth, undefined, l.join(" "));

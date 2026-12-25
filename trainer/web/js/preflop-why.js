@@ -301,7 +301,7 @@ function folding(d, m, r, out, all) {
   if (d.ev && call >= 0 && d.ev[call] < -TELL) return out("loses", `${facts}. Yet played to the end a call loses ${two(d.ev[call])} bb: with betting still to come, this hand does not win its full share.`, [["share", "Equity is what you would win if nobody bet again. Weak hands that act first win less than that."], price].slice(actsFirst(d, m) ? 0 : 1));
   const but = troubles(d, m);
   if (call < 0) return null;
-  return out("price allows", `${facts}. So the price is not the reason to fold.${but.length ? ` What speaks against a call: ${and(but)}.` : ""}${d.ev ? "" : " How much a call would lose, the charts do not say."}`, [m.equity >= m.need + 0.04
+  return out("price allows", `${facts}. So the price is not the reason to fold.${but.length ? ` What speaks against a call: ${and(but)}.` : ""}${d.ev || d.worth?.[call] != null ? "" : " How much a call would lose, the charts do not say."}`, [m.equity >= m.need + 0.04
     ? ["not only price", "The price is the least a call needs, not enough by itself. More bets are still to come."]
     : ["only just", "A call that only just gets its price is a fold while more bets are still to come."]]);
 }

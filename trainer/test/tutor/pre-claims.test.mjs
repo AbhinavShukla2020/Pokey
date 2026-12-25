@@ -50,8 +50,8 @@ test("values are used as soon as the data has them", async () => {
 });
 
 /** A real decision with an answer and values of our own. */
-async function made(hole, freq, ev) {
-  const real = await decision("pf|" + LINE, hole);
+async function made(hole, freq, ev, worth) {
+  const real = Object.assign(await decision("pf|" + LINE, hole), { worth });
   const pad = (l) => real.acts.map((_, i) => l[i] ?? 0);
   const k = C.classOf(...real.hero.cards);
   // The whole family plays the same way, so that nothing is out of order.
@@ -67,6 +67,8 @@ test("each sentence that needs values says what they say", async () => {
   assert.match((await made("7h2c", [0, 1, 0], [0, 0.03, -1])).w.lines[0], /worth about the same here, 0\.03 bb/);
   assert.match((await made("Kh7c", [1, 0, 0], [0, 0.5, -1])).w.lines[0], /uncertain.*calling comes out 0\.50 bb ahead/);
   assert.match((await made("Kh7c", [1, 0, 0], null)).w.lines[0], /charts do not say/);
+  // Played out by itself (defend.js), the loss is known and told below the numbers.
+  assert.doesNotMatch((await made("Kh7c", [1, 0, 0], null, [0, -0.6, -1.5])).w.lines[0], /charts do not say/);
 });
 
 test("with values for every line, nothing false is said either", async () => {

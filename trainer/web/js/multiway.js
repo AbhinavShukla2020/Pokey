@@ -304,7 +304,7 @@ export const MULTI_DRILLS = [
 const others = (d) => d.multi.node.live.filter((q) => q !== d.multi.node.p);
 const names = (d, qs) => and(qs.map((q) => d.multi.node.from.names[q]));
 /** Equity everybody has on average, as one line. */
-const equities = (v) => `If the rest were dealt out now, ${and(v.live.map((q) => `${v.from.names[q]} would win ${pct(v.eq[q])}`))} of the time.`;
+const equities = (v) => `Counting every hand each player can hold, not just yours: if the rest were dealt out now, ${and(v.live.map((q) => `${v.from.names[q]} would win ${pct(v.eq[q])}`))} of the time.`;
 
 const PLURAL = { strong: "hands of two pair or better", top: "good top pairs and overpairs", pair: "smaller pairs and weaker top pairs", draw: "straight and flush draws", air: "hands with nothing" };
 /** What the range does here by kind of hand: {kind: {bet, fold, call, check}}, only kinds it holds often enough to speak of. */

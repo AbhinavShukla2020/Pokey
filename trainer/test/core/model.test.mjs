@@ -226,3 +226,7 @@ test("the margin after the flop goes with how far the app solves each street", a
   // on to 0.15% with the factor of 0.5% marks five times as many right answers wrong.
   assert.deepEqual([[LIMIT.target, M.SPREAD[1]], [LATE.turn.target, M.SPREAD[2]], [LATE.river.target, M.SPREAD[3]]], [[0.005, 3.5], [0.002, 7], [0.0005, 7]]);
 });
+
+test("a label reads right after \"to\"", () => {
+  assert.deepEqual([{ t: "f" }, { t: "r", to: 2.5 }, { t: "r", to: 100, allin: true }].map((a) => M.toDo(M.actLabel(a))), ["fold", "raise to 2.5", "go all-in 100"]);
+});

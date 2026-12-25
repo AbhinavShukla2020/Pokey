@@ -10,7 +10,7 @@ import { tooClose } from "./close-opens.js";
 import { under, verdict } from "./honest.js";
 import { bb, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classOf, className, rank, read, suit } from "./cards.js";
-import { isAggro, kindOf, mainOf, price } from "./model.js";
+import { grade, isAggro, kindOf, mainOf, price } from "./model.js";
 import { because, rulesFor } from "./because.js";
 import { becausePre } from "./preflop-why.js";
 import { modelLimper } from "./tutor-facts.js";
@@ -412,7 +412,7 @@ function folding(d, m, x, o) {
   if (x.code === "later") return join([story(d, m), "For this one bet alone you would win often enough.", `But ${m.last ? "" : "you act first and "}more bets are coming, and ${own(d)[0]} cannot stand many of those.`]);
   if (x.code === "rake") return join([story(d, m), `${priced(d)}. You just about do, but the house takes its cut of the pot, and that makes the call a small loss.`]);
   const far = m.equity < 0.6 * m.need;
-  return join([story(d, m), dr && m.beats < 0.3 ? `${cap(own(d)[0])} would have to improve, and that does not happen often enough for what the call costs.` : `${beatsFew(d, m)}.`, dr && m.beats < 0.3 ? "" : far ? "You would be paying to see a better hand." : `${priced(d)}, and ${m.equity > m.need - 0.03 ? "you fall just short" : "you do not get there"}.`]);
+  return join([story(d, m), dr && m.beats < 0.3 ? `${cap(own(d)[0])} would have to improve, and that does not happen often enough for what the call costs.` : `${beatsFew(d, m)}.`, dr && m.beats < 0.3 ? "" : far ? "You would be paying to see a better hand." : `${priced(d)}, and ${m.equity > m.need - 0.03 ? `you fall just short${m.later && m.kept < m.equity - 0.02 ? ", with more bets still to come" : ""}` : "you do not get there"}.`]);
 }
 function calling(d, m, x, o) {
   if (x.code === "implied") return join([story(d, m), `The price alone is a little short for ${own(d)[0]}. But when you improve you can win more on later streets, and that makes up for it.`]);
@@ -593,7 +593,10 @@ function pre(d, i, opt) {
   const slip = x.code === "same" ? "" : missedPre(d, i, x, m, opt);
   // The verdict and the reason come before the remark on what the player did, when there is no room for all three on a phone.
   const wrong = slip ? verdict(d, i, opt) : "";
-  const out = (text0, rules, text = /^Folding is (?:no mistake|fine)/.test(slip) ? text0.replace(", so a fold would give up too much", "") : text0) => say(join([wrong && slip.length + text.length > (d.wide ? 250 : 340) ? wrong || slip.replace(/^This hand is on the edge.*/, "") : slip, text]), rules);
+  // Where a fold counts as right too, whatever the player did, it does not "give up too much".
+  const fold = d.acts.findIndex((a) => a.t === "f");
+  const foldsToo = fold >= 0 && grade(d, fold).score >= 100;
+  const out = (text0, rules, text = foldsToo ? text0.replace(", so a fold would give up too much", "") : text0) => say(join([wrong && slip.length + text.length > (d.wide ? 250 : 340) ? wrong || slip.replace(/^This hand is on the edge.*/, "") : slip, text]), rules);
   const doubt = (why) => say(`Take this answer as uncertain. ${why}`, PRE_RULES.odd);
   const all = m.first || m.behind.length || m.inn.length ? "the others" : m.foe;
   switch (x.code) {

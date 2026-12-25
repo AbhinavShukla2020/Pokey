@@ -1,7 +1,7 @@
 // The parts of Progress that draw what skills.js finds: the trend, the map of situations, habits against the
 // solver, the hands to look at again, and the week. Each returns an element; what a tap does comes in from progress.js.
 import { h, fill, pct, clamp, ago } from "./util.js";
-import { STREETS, GRADES } from "./model.js";
+import { STREETS, GRADES, toDo } from "./model.js";
 import { mixBars } from "./grid.js";
 import { cardRow } from "./table.js";
 import { icon } from "./app.js";
@@ -262,12 +262,12 @@ export function reviewView(all, act, state) {
     const id = keyOf(m) + m.k;
     const best = m.f.indexOf(Math.max(...m.f));
     const pot = m.s ? m.pot : undefined;
-    const low = (i) => unit().act(m.x[i], { pot }).toLowerCase();
+    const low = (i) => toDo(unit().act(m.x[i], { pot }));
     const on = state.open === id;
     const loss = lossOf(m);
     return h("li", { class: on ? "open" : "" }, h("button.missrow", { type: "button", "aria-expanded": String(on), onclick: () => ((state.open = on ? null : id), draw(on ? ".missrow" : ".open .missrow")) },
       m.c?.length === 2 && cardRow(m.c, { small: true }),
-      h("span.grow", h("b", m.n || "A hand"), h("small.soft", `You chose ${low(m.a)}, the solver ${low(best)}`)),
+      h("span.grow", h("b", m.n || "A hand"), h("small.soft", `You chose to ${low(m.a)}, the solver would ${low(best)}`)),
       h("span.misscost", h("b", { class: m.score < 100 ? "bad" : "" }, loss ? unit().say(loss) : GRADES[m.g].label), h("small.soft", ago(m.t)))),
     on && h("div.missmore",
       m.b?.length > 0 && h("div.wrap", h("span.soft", "Board"), cardRow(m.b, { small: true })),
