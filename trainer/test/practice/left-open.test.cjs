@@ -86,7 +86,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     const s = (await p.textContent(".pr-stage")).replace(/\s+/g, " ");
     // An answer on which the solver is not sure is no spot of the summary, but it says so.
     const spots = await p.evaluate(() => +([...document.querySelectorAll(".pr-sum > div")].find((x) => /^spots?$/.test(x.querySelector("span")?.textContent))?.querySelector("b").textContent || 0));
-    const more = +(/(\d+) more answers? (?:is|are) not graded/.exec(s.replace(/.*?right/, " "))?.[1] || 0) + +(/(\d+) more answers? (?:was|were) Close/.exec(s.replace(/.*?right/, " "))?.[1] || 0);
+    const more = +(/(\d+) more answers? (?:is|are) not graded/.exec(s.replace(/.*?right/, " "))?.[1] || 0);
     ok(spots + more === 2 || /of 2/.test(s) || (spots + more === 1 && /of 1 ?range/.test(s)), `the summary has both answers: ${s.slice(0, 120)}`);
     if (process.env.SHOT) await p.screenshot({ path: `${process.env.SHOT}/left-sum-${how}.png`, fullPage: true });
     const old = p.locator(".pr-list button");

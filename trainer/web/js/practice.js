@@ -1,9 +1,9 @@
 // Practice: pick a drill, then answer spot after spot with the solver's view of each choice.
 import { h, fill, bb, day, feel, felt, pct, signed, sum, toast, uid } from "./util.js";
-import { tooClose } from "./close-opens.js";
 import { without } from "./join.js";
 import { CLASS, classOf, className } from "./cards.js";
 import { never } from "./honest.js";
+import { tooClose } from "./close-opens.js";
 import { RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, byKind, counts, doubtful, grade, isAggro, labelOf, mainOf, margin, markOf as gradeMark, preflopMix, price, toneOf as tone, seatsOf, unsureSay, slight } from "./model.js";
 import { card, pokerTable as tableOf, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
@@ -1233,7 +1233,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       h("p", worst ? `You chose to ${does(worst, worst.i)}, the solver mostly chooses to ${does(worst, worst.d.freq.indexOf(Math.max(...worst.d.freq)))}. That cost about ${value2(worst.g.loss)} of the ${value2(lost)} given up in this hand.` : lost < 0.005 ? "Every decision was as good as the solver's." : `Only small change: ${value2(lost)} over the whole hand, in decisions too close to call wrong.`),
       h("p.soft", "The result is luck, this is the part you control. Tap a decision to look at it again."),
       list(mine, (e) => STREETS[e.d.street], (e) => h("i.pr-cost", { "aria-hidden": "true", class: e === worst ? "worst" : "", style: { width: pct(graded.includes(e) ? Math.min(1, (e.g.loss || 0) / peak) : 0) } })),
-      h("p.soft", graded.length < mine.length ? "Longer bars cost more. Decisions where the solver's own answer is rough or uncertain are not graded." : "Longer bars cost more."),
+      h("p.soft", graded.length < mine.length ? "Longer bars cost more. Decisions that are too close to call, or where the solver's own answer is rough or uncertain, are not graded." : "Longer bars cost more."),
       h("details", h("summary", "The whole hand"), h("ol.pr-facts", [...(base?.history.slice(0, base.history.findIndex((x) => x.startsWith("Flop"))) || []).filter((x) => !/ folds$/.test(x)), ...s.trail.map((t) => (t.a ? `${STREETS[t.street]}: ${actSay(names[entry.seats[t.p]], t.a)}` : null)).filter(Boolean)].map((t) => h("li", unit().text(t)))))));
     const last = length && count >= length;
     fill(dock, btn(".main.pr-next", [mode === "hand" ? "Next hand" : last ? "See the summary" : "Next spot", h("kbd", "space")], mode === "hand" ? newHand : () => (dropHand(), last ? finish() : next())));
@@ -1297,9 +1297,9 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const said = parts.flatMap((x) => x.asks || []);
     const one = part.length > 0 && oneThing(part, DRILLS);
     const rows = part.length ? part.map((a) => [a.d, a.score, a.l || 0]) : run.all.filter((e) => counts(e.g)).map((e) => [e.d.drill, e.g.score, e.g.loss || 0]);
-    // What was not graded is no part of the score, but it was played: it is named, the hands too close to call apart from the others.
-    const near = part.length ? parts.flatMap((x) => x.hands || []).filter((a) => !counts(a.g) && tooClose(a, a.a)).length : run.all.filter((e) => e.g.tied).length;
-    const unsure = (part.length ? sum(parts.map((x) => (x.hands || []).length)) : run.all.length) - rows.length - near;
+    const open = part.length ? parts.flatMap((x) => x.hands).filter((a) => !counts(a.g)).map((a) => tooClose(a, a.a)) : run.all.filter((e) => !counts(e.g)).map((e) => !!e.g.tied);
+    const unsure = open.length;
+    const why = [open.includes(true) && "too close to call wrong", open.includes(false) && "the solver is not sure there"].filter(Boolean).join(", or ");
     const mean = (l) => (l.length ? String(Math.round(sum(l.map((x) => x[1])) / l.length)) : "None");
     rows.forEach((x) => by.set(x[0], [...(by.get(x[0]) || []), x]));
     const [q1, q2] = said.length ? [sum(said.map((x) => x.ok)), said.length] : [right2, asked];
@@ -1310,8 +1310,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       h("div", h("b.num", String(rows.filter((x) => x[1] === 100).length)), h("span", "right")),
       q2 > 0 && h("div", h("b.num", `${q1} of ${q2}`), h("span", "range questions right")),
       run.all.some((e) => e.g.loss !== null) && h("div", h("b.num", unit().money ? unit().say(sum(rows.map((x) => x[2]))) : sum(rows.map((x) => x[2])).toFixed(2)), h("span", unit().money ? "lost after the flop" : "bb lost after the flop"))),
-      near > 0 && h("p.soft", `${plural(near, "more answer")} ${near === 1 ? "was" : "were"} Close: too close to call wrong, so ${near === 1 ? "it does" : "they do"} not count for or against you.`),
-      unsure > 0 && h("p.soft", `${plural(unsure, "more answer")} ${unsure === 1 ? "is" : "are"} not graded and not counted: the solver is not sure there.`),
+      unsure > 0 && h("p.soft", `${plural(unsure, "more answer")} ${unsure === 1 ? "is" : "are"} not graded and not counted: ${why}.`),
       by.size > 1 && h("div.stackv", h("h2", "By drill"), h("div.pr-table", [...by].map(([id, es]) => [id, es, sum(es.map((x) => x[1])) / es.length]).sort((a, b) => a[2] - b[2])
         .map(([id, es, s]) => h("div", h("span", nameOf(id)), h("span.num.soft", plural(es.length, "spot")), h("b.num", String(Math.round(s))))))));
     lookBack = mode === "daily" ? null : sessionPanel(fresh(), { nameOf, onDrill: (id) => drill(id) && go("practice", { drill: id }) });
