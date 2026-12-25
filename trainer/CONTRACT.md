@@ -123,7 +123,7 @@ A hand after the flop is on the table at once and is then played out for up to 7
   player can see: never from frequencies or values, no percentages, no word on what to do. `test/tutor/hints.test.mjs` checks each fact, and that another answer gives the same hint.
 * `js/tutor-spotcard.js`: `reasonOf(why) -> {lines, tip, nums}` and `reasonBlock(that)`: quiz, walk and own-hand cards keep and show the reason in words, with the figures closed under "The numbers".
 * `js/honest.js`: the tutor is blunt about the play, never about the person, and never surer than the solver. `HONEST` opens every talk (in `RULES`), `BLUNT` goes with a request that has no `RULES`;
-  `verdict(d, i, {simple})` is the first sentence under a wrong answer and empty where the grade is uncertain; `ruling({...})` judges a whole hand whoever won it. No prompt asks for praise.
+  `verdict(d, i, {simple})` is the first sentence under a wrong answer and empty where the grade is uncertain; `ruling({...})` judges a whole hand whoever won it. `never(freq)`: a play the solution never makes has only a rough price, which is said with "about", and a small mistake is not told from an ordinary one there. No prompt asks for praise.
   `test/tutor/honest.test.mjs` holds the prompts to it, `verdictFault` in `plain-claims.mjs` every answer. What a real model makes of it needs `eval/run.mjs --live`.
 * `js/why.js`: `why(d, i) -> {lines, tip, lead, plain}` (`lead`: index of the line that says most), `quiz(d)`, `hint(d)`. No Claude, no page.
   `quiz` asks and answers in words ("about one time in four"); its answers have rules in `post-claims.mjs`.
@@ -235,7 +235,7 @@ solution so far. The margin keeps the share of the pot of the first answer (`hel
 gives a spot 20 s unless it says that it is plugged in, which only Chromium does. A street that something was solved on top of stays as it is.
 
 **Shares of the pot in multiway pots** come from dealt hands in the file, so they can be off by two points. On a river against one or two opponents `PotNode.at(c)` counts them exactly (`hand.exact`).
-`side(d)` in `multiway.js` says whether a hand has the price: 1, -1, or 0 where the figure is too near to say, and then no sentence claims a side. `test/multiway/river-share.test.mjs`.
+`side(d)` in `multiway.js` says whether a hand has the price: 1, -1, or 0 where the figure is too near to say, and then no sentence claims a side. `reasons.js` goes by it too: 0 is "Can't tell." `test/multiway/river-share.test.mjs`.
 
 **Multiway decisions** (`multiway-lib.js`, `multiway.js`): a Decision with `multi` comes from a stored pot with three or more
 players. It has no `view` and `eq` is null. `limits` gives, per action, the bb by which its value can be off; `grade` never calls a
