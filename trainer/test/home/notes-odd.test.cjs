@@ -83,6 +83,26 @@ const HOUR = 36e5;
     await ctx.close();
   }
 
+  /* the back button with a note open */
+  {
+    const ctx = await start({ "live-now": running });
+    const p = await tab(ctx);
+    await to(p, "hands");
+    await p.click(".nt-log");
+    await p.waitForSelector(".nt-now");
+    const ticking = () => p.evaluate(() => window.ticking.size);
+    const there = await ticking();
+    await p.click(".nt-now .btn.main");
+    await p.waitForSelector(".qn .ranks");
+    await p.goBack();
+    await p.waitForSelector(".hh-enter", { state: "attached" });
+    await p.waitForTimeout(300);
+    ok(!(await p.locator(".hb-over").count()), "the back button closes the note, not only the page under it");
+    if (await p.locator(".hb-over").count()) await p.click(".hb-over [aria-label=Close]");
+    ok((await ticking()) === there - 1, `the clock of the session stops with its page (${there}, then ${await ticking()})`);
+    ok(!(await p.evaluate(() => document.getElementById("app").inert)), "and the page can be used");
+    await ctx.close();
+  }
   ok(!errs.length, "no errors" + (errs.length ? ": " + errs.join("\n") : ""));
   await b.close();
   process.exit(failed ? 1 : 0);

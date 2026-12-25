@@ -126,6 +126,7 @@ export function show(root, { id, open, close }) {
   }
   function draw() {
     clearInterval(timer);
+    if (!alive) return; // a note was closed by leaving the page
     if (id) return one();
     const list = sessions();
     const open1 = openSession();

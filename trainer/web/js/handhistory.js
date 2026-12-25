@@ -84,6 +84,7 @@ export function show(root, { key, open, close, exit = close }) {
 
   /* ---------- paste and list ---------- */
   function list(note) {
+    if (!alive) return; // a note was closed by leaving the page
     const hands = kept();
     const box = h("textarea", { rows: "5", "aria-label": "Hand history text", placeholder: "PokerStars Hand #...", spellcheck: "false" });
     const said = h("div", { role: "status" }, note);
