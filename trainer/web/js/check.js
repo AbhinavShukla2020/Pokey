@@ -105,7 +105,7 @@ export function startCheck(el, done) {
     skip.remove();
     const [title, text] = LEVEL[r.level];
     fill(page, h("div.ck-end",
-      h("div.ck-head", h("h2", { tabindex: "-1" }, title), h("p", `${r.right} of ${r.of} right. ${text}`), h("p.soft", "Eight spots give a rough idea, no more. After about 15 hands your real answers take over."), h("button.btn.main", { type: "button", onclick: () => done(true) }, "See what comes first")),
+      h("div.ck-head", h("h2", { tabindex: "-1" }, title), h("p", `${r.right} of ${r.of} right. ${text}`), h("p.soft", "Eight spots give a rough idea, no more. After about 15 hands your real answers take over. Tap a spot below to see why it was right or wrong."), h("button.btn.main", { type: "button", onclick: () => done(true) }, "See what comes first")),
       h("ol.ck-list", told.map((t, i) => t && h("li", h("details", h("summary", h("span.ck-mark", { class: marks[i] ? "ok" : "bad" }, icon(marks[i] ? "check" : "cross")), h("span", h("b", SPOTS[i].name), h("small.soft", `${prettyAll(t.d.hero.cards)}${t.d.board.length ? ` on ${prettyAll(t.d.board)}` : ""}. You ${said(t.d.acts[t.i])}.`)), h("span.sr-only", marks[i] ? "Right" : "Missed")), h("p", unit().text(t.why))))))));
     page.querySelector("h2").focus({ preventScroll: true });
   }
