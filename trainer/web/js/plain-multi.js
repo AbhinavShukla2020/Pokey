@@ -18,7 +18,7 @@ import { settled } from "./tutor-crowd.js";
 import { told } from "./told.js";
 
 /** From which share on a word is used: more often than not, less than half the time, seldom, about half. */
-const SAY = { more: 0.56, less: 0.44, seldom: 0.18, calls: 0.57, seen: 0.02, bets: 0.45, spare: 0.03, mostly: 0.6, far: 0.6 };
+const SAY = { sure: 0.88, more: 0.56, less: 0.44, seldom: 0.18, calls: 0.57, seen: 0.02, bets: 0.45, spare: 0.03, mostly: 0.6, far: 0.6 };
 const ING = { f: "folding", x: "checking", c: "calling", b: "betting", r: "raising" };
 const KIND = (a) => (isAggro(a) ? "up" : a.t);
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
@@ -127,6 +127,7 @@ function stand(d, t) {
   const dr = d.street < 3 && draw(read(d.hero.cards, d.board));
   const n = t.foes.length;
   if (dr && t.ahead < SAY.less) return `${s} ${is} usually behind for now, but ${hope(d, dr)}.`;
+  if (t.ahead >= SAY.sure) return now(`${me[0]} ${is} almost always the best hand.`);
   if (t.ahead >= SAY.more) return now(`${me[0]} ${is} ahead of ${crowd(d, t)} more often than not.`);
   // The point of these pots: good enough against one, not good enough against all of them.
   if (n > 1 && t.ahead <= SAY.less && t.each.every((x) => 1 - x.better >= SAY.more)) return `${s} would usually be ahead of any one of them, but with ${them(d, t)} still in, somebody has better more often than not.`;
@@ -203,7 +204,7 @@ function reasons(d, t, best, i) {
   const they = bettor(d);
   // Far from the price there is no need to do the sum.
   if (k === "f") return [first, /no pair/.test(they) ? "" : they, // that they often have nothing would speak for a call
-    x.eq !== null && x.eq < SAY.far * need ? "You win far too seldom to pay for it." : spare < -0.01 ? `${priced(d)}, and against ${them(d, t)} you do not get there.` : odd?.loses ? "The price looks good enough, but more bets are still to come, and with them a call loses money." : "",
+    x.eq !== null && x.eq < SAY.far * need ? "You win far too seldom to pay for it." : spare < -0.01 ? `${priced(d)}, and against ${them(d, t)} you do not get there.` : odd?.loses ? "The price looks good enough, but more bets are still to come, and with them a call loses money." : !ends(d) && spare < 0.04 ? "The price is only just about right, and more bets can still follow." : "",
     behind(d)].filter(Boolean);
   return [first, /no pair/.test(they) && they,
     spare > 0.01 ? `${weak ? `But y${priced(d).slice(1)}` : priced(d)}, and even against ${them(d, t)} you do.`.replace("even against", t.foes.length > 1 ? "even against" : "against") : odd && !odd.loses ? "The price alone is a little short, but the betting still to come makes up for it." : "",
@@ -240,7 +241,7 @@ function rules(d, t, k) {
     k === "c" && kind === "strong" && mine && part(mine, "c") > 0.5 && ["pm strong call", "A strong hand does not have to raise every time."],
     k === "f" && weak && mine && part(mine, "f") > 0.6 && many && ["pm weak fold", "A bet into several players is a warning. Let your weak hands go."],
     k !== "up" && dr && pr && (kind === "draw" || kind === "pair") && part(pr, "f") > part(dr, "f") + 0.1 && ["pm draws", "Against several players, hold on to a draw before you hold on to a small pair."],
-    ends(d) && ["pm exact", "When your call ends the betting, only the price counts."],
+    ends(d) && (v.doubt === null || !isAggro(d.acts[d.ev.indexOf(Math.max(...d.ev))])) && ["pm exact", "When your call ends the betting, only the price counts."],
     v.behind.length && k !== "up" && ["pm behind", "Before you call, look who can still raise behind you."],
     many && ["pm beat all", "You have to beat every hand still in, not only the one that bet."],
     scene(v).called > 0 && k !== "up" && ["pm calls", "Each call before yours makes your price better, but it is also one more hand to beat."],

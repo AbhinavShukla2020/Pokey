@@ -125,6 +125,7 @@ const slip = (t, d, i, chose, best) => sureWorse(t, d, i) && kind(d.acts[i]) ===
 /** [kind, pattern, (match, truth, decision, choice, what is on the table) -> is it so?] */
 const RULES = [
   ["ahead of all of them", /^(?:Right now y|Y)our .* (?:is|are) ahead of (.*) more often than not\.$/, (m, t, d, i, x) => mine(m.input, d) && who(m[1], t) && x.best > 0.56 - E],
+  ["almost always best", /^(?:Right now y|Y)our .* (?:is|are) almost always the best hand\.$/, (m, t, d, i, x) => mine(m.input, d) && x.best > 0.88 - E],
   ["about half the time", /^(?:Right now y|Y)our .* (?:is|are) ahead of (.*) about half the time\.$/, (m, t, d, i, x) => mine(m.input, d) && who(m[1], t) && Math.abs(x.best - 0.5) < 0.06 + E],
   ["seldom ahead", /^(?:Right now y|Y)our .* (?:is|are) seldom ahead of (.*)\.$/, (m, t, d, i, x) => mine(m.input, d) && who(m[1], t) && x.best < 0.18 + E],
   ["seldom ahead", /^(?:Right now y|Y)our .* (?:is|are) seldom the best hand(?: with (\w+) opponents still in)?\.$/, (m, t, d, i, x) => mine(m.input, d) && (m[1] ? NUM[m[1]] : 1) === t.foes.length && x.best < 0.18 + E],
@@ -156,6 +157,7 @@ const RULES = [
   ["the price", /^(?:Y|But y)ou put in ([\d.]+) bb to win ([\d.]+) bb, so you need to win (.*?), and (even )?against (.*) (you do not get there|you do)\.$/, (m, t, d, i, x) =>
     Math.abs(m[1] - t.pay) < 0.06 && Math.abs(m[2] - t.win) < 0.06 && timesOk(m[3], t.need) && who(m[5], t) && (m[6] === "you do" ? does(d) !== "f" && (!/^But/.test(m[0]) || x.best < 0.44 + E) && t.eq[0] > t.need - 4 * t.eq[1] - 0.01 : does(d) === "f" && t.eq[0] < t.need + 4 * t.eq[1] + 0.01)],
   ["price good, call loses", /^The price looks good enough, but more bets are still to come, and with them a call loses money\.$/, (m, t, d) => t.pay > 0 && !t.over && t.eq[0] > t.need && d.ev[d.acts.findIndex((a) => a.t === "c")] < 0],
+  ["price about right", /^The price is only just about right, and more bets can still follow\.$/, (m, t, d) => t.pay > 0 && !t.over && does(d) === "f" && Math.abs(t.eq[0] - t.need) < 0.045 + 3 * t.eq[1]],
   ["price short, call earns", /^The price alone is a little short, but the betting still to come makes up for it\.$/, (m, t, d) => t.pay > 0 && !t.over && t.eq[0] < t.need && d.ev[d.acts.findIndex((a) => a.t === "c")] > 0],
   ["calls before", /^Somebody has called already, so there is more in the pot for the same price\.$/, (m, t) => t.called > 0],
   ["slip: another size", /^(Betting|Raising) is right, but another size does better here\.$/, (m, t, d, i) => sureWorse(t, d, i) && NAMED[m[1]] === d.acts[i].t && does(d) === "r"],
@@ -180,7 +182,7 @@ const TIPS = [
   ["rule: a strong hand may call", /^A strong hand does not have to raise every time\.$/, (t, d) => does(d) === "c" && t.kind === "strong" && t.does.strong.call > 0.49],
   ["rule: weak hands fold", /^A bet into several players is a warning\. Let your weak hands go\.$/, (t, d) => does(d) === "f" && t.foes.length > 1 && ["pair", "air"].includes(t.kind) && t.does[t.kind].fold > 0.59],
   ["rule: draws before small pairs", /^Against several players, hold on to a draw/, (t) => t.pay > 0 && t.v.board.length < 5 && t.does.pair.fold > t.does.draw.fold + 0.09],
-  ["rule: only the price", /^When your call ends the betting, only the price counts\.$/, (t) => t.pay > 0 && t.over],
+  ["rule: only the price", /^When your call ends the betting, only the price counts\.$/, (t, d) => (t.rough || does(d) !== "r") && t.pay > 0 && t.over],
   ["rule: look behind", /^Before you call, look who can still raise behind you\.$/, (t) => t.pay > 0 && t.behind.length > 0],
   ["rule: beat them all", /^You have to beat every hand still in, not only the one that bet\.$/, (t) => t.pay > 0 && t.foes.length > 1],
   ["rule: calls before yours", /^Each call before yours makes your price better, but/, (t) => t.called > 0],
@@ -206,7 +208,7 @@ const judged = (list, text, ...how) => {
   return hit || { kind: "unknown", ok: false, text };
 };
 /** What a solution that can say nothing must not be used for: a reason or a slip. */
-const ONLY_SEEN = /: (uncertain|a fold is wrong all the same|ahead of all of them|about half the time|seldom ahead|behind the only one|good against one, not against all|somebody has better|behind, with a draw|can still raise behind)$/;
+const ONLY_SEEN = /: (uncertain|a fold is wrong all the same|ahead of all of them|almost always best|about half the time|seldom ahead|behind the only one|good against one, not against all|somebody has better|behind, with a draw|can still raise behind)$/;
 export function plainMultiVerdicts(p, d, i, t, rnd) {
   const x = seenNow(d, t, rnd);
   const out = sentences(p.text).map((s) => judged(RULES, s, t, d, i, x));
