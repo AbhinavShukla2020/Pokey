@@ -128,7 +128,11 @@ async function main() {
       await p.keyboard.press("Space");
       await p.waitForSelector(".pr.over");
       await shot("retest-end");
-      ok(/\b20\s*spots/i.test((await p.innerText(".pr-sum")).replace(/\s+/g, " ")), `and its summary has all of them ${at}`);
+      // An open that is too close to call is no part of the score, but the summary names it.
+      const said = (await p.innerText(".pr-stage")).replace(/\s+/g, " ");
+      const [spots, close, unsure] = [/(\d+) spots?\b/i, /(\d+) more answers? (?:was|were) Close/, /(\d+) more answers? (?:is|are) not graded/].map((r) => +(r.exec(said)?.[1] || 0));
+      const kept = await p.evaluate(() => import("/js/store.js").then((S) => S.all("sessions").filter((x) => x.mode === "retest").flatMap((x) => x.hands).filter((a) => a.g === "unsure").length));
+      ok(spots + close + unsure === 20 && close + unsure === kept, `and its summary has all of them ${at}: ${spots} graded, ${close} close, ${unsure} not graded, ${kept} stored without a grade`);
     }
     ok(!errs.length, `no errors ${at} ${errs.slice(0, 2)}`);
     await ctx.close();
