@@ -188,7 +188,9 @@ function post(d, i, opt) {
   const b = isAggro(best) ? m.bets[x.top] : m.bets[x.alt];
   let main = say(d, m, x, o, best, b);
   if (!main) return null;
-  const slip = under(["noise", "same"].includes(x.code) ? "" : verdict(d, i, opt), missed(d, i, x, m, b));
+  const ruled = ["noise", "same"].includes(x.code) ? "" : verdict(d, i, opt);
+  // Where only the size is wrong, a word against betting or raising itself would take that back, and make it long.
+  const slip = /^This size is a mistake here\. /.test(ruled) ? ruled : under(ruled, missed(d, i, x, m, b));
   if (/, though/.test(slip)) main = under(slip, main).slice(slip.length + 1);
   const said = join([slip, main]);
   // One idea about the hand as a whole, where it bears on the reason and there is room for it on a phone.
