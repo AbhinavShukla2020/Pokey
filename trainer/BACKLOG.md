@@ -32,7 +32,7 @@ The list below is the research as it was written. This is what the app has of it
 
 **Next, most useful first**
 
-1. Merge reliable practice at seven and eight players (`eight-reliable`) and quick notes of live hands (`quick-notes`).
+1. Done: reliable practice at seven and eight players, and quick notes of live hands.
 2. New charts before the flop. They decide how many spots can count as reliable: calls against a 3-bet, limped pots and raises faced outside the big blind are left out today.
 3. The flop library, and more deals for the stored flops and turns with three and more players, whose chances are only roughly known.
 4. Check the answers of the real model with the evaluation set. It needs a key and costs money.

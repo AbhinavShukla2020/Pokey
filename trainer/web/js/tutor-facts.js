@@ -111,6 +111,10 @@ export function chartFamily(d) {
 }
 
 export { ROUGH, disorder, outOfOrder };
+/** Said over a chart that answers one raise from outside the big blind: some of its calls lose (trust.js). */
+export const ROUGH_CALLS = "Rough: this chart calls too often with some hands. Learn the raises and clear folds from it, not the calls.";
+/** Is it one? After limpers and callers, and from a 3-bet on, the page has other words of caution (roughness). */
+export const roughCalls = (pf, line) => !pf.over && line.filter((t) => /^[Rra]/.test(t)).length === 1 && !line.includes("c") && SEATS[pf.seats.length][pf.seat] !== "BB" && pf.acts.some((a) => a.t === "c");
 
 /** Postflop reach as [combo, weight] pairs for the equity engine. */
 export const pairs = (reach) => listed(reach);

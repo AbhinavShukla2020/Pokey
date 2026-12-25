@@ -15,6 +15,8 @@
 .study .wk{display:grid;gap:14px 24px;grid-template-columns:minmax(0,1fr);background:none;box-shadow:none;border-radius:0;padding:0}.wk>*{min-width:0}
 .wk-main,.wk-acts,.wk-more{display:grid;gap:12px;align-content:start}.wk-main:empty,.wk-acts:empty,.wk-more:empty{display:none}
 .wk-main>p,.wk-acts p,.wk-more p{margin:0}
+/* hands whose percentages are no rule to learn: one plain grey in the chart, and a line that says what it means */
+.study{--even:light-dark(#66707c,#6a6a6a)}.wk-main>.pf-key{display:flex;gap:8px;align-items:center;font-size:14px;line-height:1.35}.pf-key:empty{display:none!important}.pf-key i{flex:none;width:16px;height:16px;border-radius:4px;background:var(--even)}
 .wk-say{display:flex;align-items:center;justify-content:space-between;gap:4px 14px;min-height:30px}.wk-say h2,.wk-say h3{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wk-say h2{font-size:21px}.wk-say>span{font-size:15px;white-space:nowrap}
 .wk-say .btn{min-height:44px;margin-block:-7px;margin-inline-end:-8px;padding-inline:8px}.wk-say .btn:not(.quiet){margin:0}
 .lens{display:flex;flex-wrap:wrap;gap:8px}.lens select{width:auto;flex:1 1 118px;max-width:190px}.lens>span{align-self:center;font-size:15px}
