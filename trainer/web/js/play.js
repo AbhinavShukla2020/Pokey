@@ -288,11 +288,13 @@ function lobbyView(cfg, sit) {
   set();
   let picked = false;
   const size = h("div.playsize-pick");
-  const drawSizes = () => fill(size, seg(tables(), cfg.n, (v) => ((picked = true), (cfg.n = v), set()), "Table size"));
+  // Whoever plays with seven or eight is told why that table is not here.
+  const fewer = () => bigNow() === false && settings().seats > 6 && h("p.soft.small", `You play with ${settings().seats}. Our charts for that table are not ready, so Play seats six.`);
+  const drawSizes = () => fill(size, seg(tables(), cfg.n, (v) => ((picked = true), (cfg.n = v), set()), "Table size"), fewer());
   drawSizes();
   if (bigNow() === undefined) bigTables().then((ok) => {
-    if (!ok || !size.isConnected) return;
-    if (!picked) (cfg.n = usual()), set();
+    if (!size.isConnected) return;
+    if (ok && !picked) (cfg.n = usual()), set();
     drawSizes();
   }, () => {});
   return h("div.playlobby.split", art, h("div.playform.split-side",

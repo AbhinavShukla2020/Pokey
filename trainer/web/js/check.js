@@ -7,6 +7,7 @@ import { h, fill } from "./util.js";
 import * as store from "./store.js";
 import { actColor } from "./model.js";
 import { unit } from "./setup.js";
+import { settings } from "./settings.js";
 import { pokerTable } from "./table.js";
 import { nextQuestion } from "./lesson-spots.js";
 import { prettyAll } from "./cards.js";
@@ -90,6 +91,7 @@ export function startCheck(el, done) {
     page.pick = pick;
     fill(page, h("div.ck-table", pokerTable(d, { deal: true, num: unit().num })), h("div.ck-dock",
       h("p.ck-say", { role: "status", tabindex: "-1" }, unit().text(q.say.replace(/(\S+) to act\.$/, "Your turn, as $1."))),
+      at === 0 && settings().seats > 6 && h("p.soft.small.ck-six", `These eight spots are dealt six-handed, not at a table of ${settings().seats} like yours.`),
       h("div.acts", d.acts.map((a, i) => h("button.act", { type: "button", style: { "--c": actColor(a, d.acts) }, onclick: (e) => pick(i, e) }, unit().act(a, { pot: d.pot }))))));
   }
   const on = () => (at++, next());
