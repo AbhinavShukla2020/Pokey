@@ -183,7 +183,14 @@ export const priceTrap = (d, t) => {
 export function verdicts(d, t) {
   const out = d.acts.flatMap((_, i) => {
     const w = why(d, i);
-    return [...plainMultiVerdicts(w.plain, d, i, t, t.rnd), ...w.lines.map((x) => judge(x, LINES, t, d, i)), ...(w.tip && i === 0 ? [judge(w.tip, TIPS, t, d, i)] : [])];
+    // Read again and again, the words change: every one of them has to hold, not only the first.
+    const words = new Map([[w.plain.text, w.plain]]);
+    for (let n = 0; n < 5; n++) {
+      delete d.told;
+      const { plain } = why(d, i);
+      words.set(plain.text, plain);
+    }
+    return [...[...words.values()].flatMap((p) => plainMultiVerdicts(p, d, i, t, t.rnd)), ...w.lines.map((x) => judge(x, LINES, t, d, i)), ...(w.tip && i === 0 ? [judge(w.tip, TIPS, t, d, i)] : [])];
   });
   return out;
 }

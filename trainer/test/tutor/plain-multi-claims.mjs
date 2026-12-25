@@ -55,11 +55,11 @@ function now(d, rnd, n = 6000) {
   return { best: best / all, top: top / all, foes };
 }
 /** A bet or raise followed through the stored line, everybody folding in turn: how often all do, and what the first to go on holds. */
-function met(d, i) {
+export function met(d, i) {
   const v = d.multi.node;
   const seen = [...d.hero.cards, ...d.board];
   const me = strength(seen);
-  let [left, less, more, on, n] = [1, 0, 0, 0, 0];
+  let [left, less, more, on, n, over, gone] = [1, 0, 0, 0, 0, 0, 0];
   for (let p = [...v.path, i]; ; n++) {
     const x = v.from.node(v.k, p);
     if (!x || x.p === v.p) break;
@@ -74,13 +74,40 @@ function met(d, i) {
       if (s < me) a += w * (1 - h.freq[f]);
       if (s > me) b += w * (1 - h.freq[f]);
     }
+    for (const [c, h] of x.hands) if (!C.COMBOS[c].some((y) => seen.includes(y)) && strength([...C.COMBOS[c], ...d.board]) > me) (over += (left * x.reach[x.p][c]) / all), (gone += (left * x.reach[x.p][c] * h.freq[f]) / all);
     on += left * (stay / all), (less += left * (a / all)), (more += left * (b / all));
     left *= 1 - stay / all;
     p = [...p, f];
   }
   const foes = v.live.filter((q) => q !== v.p);
-  return { all: n === foes.length ? left : null, less: less / on, more: more / on };
+  return { all: n === foes.length ? left : null, less: less / on, more: more / on, gone: gone / over };
 }
+/** How often somebody goes on after a bet when only these cards of the player's are known. */
+export function goOn(d, i, known) {
+  const v = d.multi.node;
+  let left = 1;
+  for (let p = [...v.path, i]; ;) {
+    const x = v.from.node(v.k, p);
+    if (!x || x.p === v.p) return 1 - left;
+    const f = x.acts.findIndex((a) => a.t === "f");
+    let [all, out] = [0, 0];
+    for (const [c, h] of x.hands) if (!C.COMBOS[c].some((y) => known.includes(y) || d.board.includes(y))) (all += x.reach[x.p][c]), (out += x.reach[x.p][c] * h.freq[f]);
+    left *= out / all;
+    p = [...p, f];
+  }
+}
+/** The hands of whoever bet or raised last on this street. */
+function lastUp(d) {
+  const v = d.multi.node;
+  let last = null;
+  v.path.forEach((a, j) => { const u = v.from.node(v.k, v.path.slice(0, j)); if (M.isAggro(u.acts[a])) last = { name: v.from.names[u.p], q: u.p, t: u.acts[a].t }; });
+  const l = [...v.reach[last.q]].map((w, c) => [c, w]).filter(([c, w]) => w > 0 && !C.COMBOS[c].some((y) => [...d.hero.cards, ...d.board].includes(y)));
+  return { ...last, l };
+}
+const ups = (d) => d.multi.node.path.filter((a, j) => M.isAggro(d.multi.node.from.node(d.multi.node.k, d.multi.node.path.slice(0, j)).acts[a])).length;
+const RANKS = ["deuce", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "jack", "queen", "king", "ace"];
+/** A fold because the hand wins much less often than the price asks. */
+const farOff = (t, d) => t.pay > 0 && does(d) === "f" && t.eq[0] < 0.65 * t.need + 3 * t.eq[1];
 /** How often somebody bets after a check, everybody else checking in turn. */
 function later(d) {
   const v = d.multi.node;
@@ -138,7 +165,32 @@ const RULES = [
     const good = share((g) => g >= 4);
     return v.from.names[last[0]] === m[1] && (last[1] === "b") === (m[2] === "bets") && (/^mostly/.test(m[3]) ? good > 0.59 : /no pair/.test(m[3]) ? share((g) => g < 2) > 0.49 && !!m[4] === d.street < 3 : good > 0.29 && good < 0.61);
   }],
-  ["far from the price", /^You win far too seldom to pay for it\.$/, (m, t, d) => t.pay > 0 && does(d) === "f" && t.eq[0] < 0.65 * t.need + 3 * t.eq[1]],
+  ["far from the price", /^You win far too seldom to pay for it\.$|^Even if nobody bet again, this call would lose money\.$|^You would win too few of these pots to get your chips back\.$/, (m, t, d) => farOff(t, d)],
+  ["far: nothing to pay for", /^You have no pair and no real draw to pay for\.$/, (m, t, d) => farOff(t, d) && d.street < 3 && own(d).group < 2 && !drawOf(d)],
+  ["far: no card to come", /^No card is left to come that could still save it\.$/, (m, t, d) => farOff(t, d) && d.board.length === 5 && own(d).group < 2],
+  ["far: only a set", /^Only two cards in the deck can still turn your (\w+)s into a set\.$/, (m, t, d) => {
+    const left = [...Array(52).keys()].filter((c) => ![...d.hero.cards, ...d.board].includes(c));
+    return farOff(t, d) && d.street < 3 && !drawOf(d) && own(d).group < 5 && d.hero.cards.every((c) => RANKS[C.rank(c)].replace("six", "sixe") === m[1]) && left.filter((c) => C.read(d.hero.cards, [...d.board, c]).cat === "set").length === 2;
+  }],
+  ["far: a bet and a raise", /^There has been a bet and a raise already, so you pay for both at once\.$/, (m, t, d) => farOff(t, d) && ups(d) > 1 && t.v.bets[t.v.p] < 0.01],
+  ["far: worse than what they bet", /^Hardly any of the hands (\S+) (bets|raises) here are worse than yours\.$/, (m, t, d) => {
+    const u = lastUp(d);
+    const me = strength([...d.hero.cards, ...d.board]);
+    return farOff(t, d) && u.name === m[1] && (u.t === "b") === (m[2] === "bets") && W(u.l.filter(([c]) => strength([...C.COMBOS[c], ...d.board]) < me)) < 0.21 * W(u.l);
+  }],
+  ["a call loses", /^Just calling would lose money, so it is a raise or a fold\.$/, (m, t, d) => { const c = d.acts.findIndex((a) => a.t === "c"); return t.pay > 0 && does(d) === "r" && d.ev[c] < -t.limits[c]; }],
+  ["a call earns nothing", /^Just calling earns next to nothing here, and the raise earns more\.$/, (m, t, d) => { const c = d.acts.findIndex((a) => a.t === "c"); return t.pay > 0 && does(d) === "r" && Math.abs(d.ev[c]) <= t.limits[c] && d.ev[bestOf(d)] - d.ev[c] > t.limits[c]; }],
+  ["better hands fold", /^Many of the hands that beat you fold to this (bet|raise)\.$/, (m, t, d, i) => (m[1] === "raise") === d.toCall > 0 && does(d) === "r" && met(d, betOf(d, i)).gone > 0.39],
+  ["the folds pay for most", /^(They all fold|(\S+) folds) often enough to pay for most of this (bet|raise)\.$/, (m, t, d, i) => {
+    const j = betOf(d, i);
+    const { all } = met(d, j);
+    return (m[2] ? who(m[2], t) : t.foes.length > 1) && (m[3] === "raise") === d.toCall > 0 && does(d) === "r" && all * d.pot > 0.58 * (1 - all) * (d.acts[j].to - t.v.bets[t.v.p]);
+  }],
+  ["a card of theirs", /^You hold an? (\w+), which takes away some of the hands they would go on with\.$/, (m, t, d, i) => {
+    const c = d.hero.cards.filter((y) => RANKS[C.rank(y)] === m[1]);
+    const j = betOf(d, i);
+    return does(d) === "r" && c.some((y) => goOn(d, j, d.hero.cards) < 0.91 * goOn(d, j, d.hero.cards.filter((z) => z !== y)));
+  }],
   ["worse hands pay", /^Worse hands that want to stay have to pay for it\.$/, (m, t, d, i, x) => does(d) === "r" && x.best > 0.56 - E],
   ["behind the only one", /^(?:Right now y|Y)our .* (?:is|are) behind (.*) more often than not\.$/, (m, t, d, i, x) => mine(m.input, d) && t.foes.length === 1 && who(m[1], t) && x.best < 0.44 + E],
   ["good against one, not against all", /^Your .* would usually be ahead of any one of them, but with (.*) still in, somebody has better more often than not\.$/, (m, t, d, i, x) => mine(m.input, d) && t.foes.length > 1 && who(m[1], t) && x.best < 0.44 + E && x.foes.every((f) => f.more < 0.45)],
@@ -151,7 +203,8 @@ const RULES = [
   ["who goes on", /^When somebody goes on after a (bet|raise), it is mostly with a (worse|better) hand\.$/, (m, t, d, i) => { const b = met(d, betOf(d, i)); return (m[1] === "raise") === d.toCall > 0 && (m[2] === "worse" ? b.less : b.more) > 0.55; }],
   ["the folds pay", /^(.*?) folds? often enough that the (bet|raise) makes money right there\.$/, (m, t, d, i) => { const j = betOf(d, i); const r = d.acts[j].to - t.v.bets[t.v.p]; return who(m[1], t) && met(d, j).all > r / (r + d.pot); }],
   ["a bluff has to get past them", /^A bluff has to get past (.*?), and (?:that works only (.*)|they hardly ever all fold)\.$/, (m, t, d, i, x) => { const j = betOf(d, i); const r = d.acts[j].to - t.v.bets[t.v.p]; const { all } = met(d, j); return who(m[1], t) && x.best < 0.44 + E && all < r / (r + d.pot) && (m[2] ? timesOk(m[2], all) : all < 0.065); }],
-  ["two ways to win", /^If (they all fold|(\S+) folds), you win right away, and if somebody goes on, you can still improve\.$/, (m, t, d, i) => (m[2] ? who(m[2], t) : t.foes.length > 1) && d.street < 3 && !!drawOf(d) && does(d) === "r" && met(d, betOf(d, i)).all > 0.14],
+  ["two ways to win", /^If (they all fold|(\S+) folds), you win right away, and if somebody goes on, you can still improve\.$/, (m, t, d, i, x) => (m[2] ? who(m[2], t) : t.foes.length > 1) && d.street < 3 && !!drawOf(d) && does(d) === "r" && !d.acts[betOf(d, i)].allin && x.best < 0.56 + E && t.foes.every((q) => t.v.stacks[q] > 0.005)
+    && !((met(d, betOf(d, i))?.all ?? 1) < 0.14)], // known to be seldom, it is no reason; not known, the sentence only says what can happen,
   ["somebody bets behind", /^(.+) can still bet after your check, and often (does|one of them does)\.$/, (m, t, d) => list(m[1]) === list(t.names(t.behind)) && (m[2] === "does") === (t.behind.length === 1) && does(d) === "x" && later(d) > 0.44],
   ["can still raise behind", /^(.+) can still raise behind you, so a call may cost more than it looks\.$/, (m, t) => t.pay > 0 && t.behind.length > 0 && list(m[1]) === list(t.names(t.behind))],
   ["the price", /^(?:Y|But y)ou put in ([\d.]+) bb to win ([\d.]+) bb, so you need to win (.*?), and (even )?against (.*) (you do not get there|you do)\.$/, (m, t, d, i, x) =>
@@ -165,7 +218,15 @@ const RULES = [
   ["slip: a good price passed up", /^A fold feels safe, but it passes up a good price\.$/, (m, t, d, i) => slip(t, d, i, "f") && t.eq[0] > t.need - 4 * t.eq[1]],
   ["slip: folded", /^A fold feels safe, but this hand is good enough to go on\.$/, (m, t, d, i) => slip(t, d, i, "f")],
   ["slip: checked", /^Checking misses the bet that worse hands would pay\.$|^Checking passes up a bet that earns more\.$/, (m, t, d, i, x) => slip(t, d, i, "x", "r") && (!/worse/.test(m[0]) || (x.best > 0.56 - E && met(d, betOf(d, i)).less > 0.3))],
-  ["slip: called", /^A call looks cheap, but (?:you have to beat every one of them, not only the one who bet|this hand does not earn it back)\.$/, (m, t, d, i) => slip(t, d, i, "c", "f") && (!/every one/.test(m[0]) || t.foes.length > 1)],
+  ["slip: called", /^A call looks cheap, but (?:you have to beat every one of them, not only the one who bet|this hand does not earn it back)\.$/, (m, t, d, i) => slip(t, d, i, "c", "f") && t.need < 0.265 && (!/every one/.test(m[0]) || t.foes.length > 1)],
+  ["slip: called", /^To call you have to beat every one of them, not only the one who bet\.$/, (m, t, d, i) => slip(t, d, i, "c", "f") && t.foes.length > 1],
+  ["slip: called", /^A call feels safer than it is: it loses money here\.$|^A call to see one more card costs more than that card is worth here\.$/, (m, t, d, i) => slip(t, d, i, "c", "f") && d.ev[i] < 0 && (!/card/.test(m[0]) || d.street < 3)],
+  ["slip: called, with others behind", /^A call does not even buy you the next card for sure: (.*) can still raise\.$/, (m, t, d, i) => slip(t, d, i, "c", "f") && d.street < 3 && t.behind.length > 0 && list(m[1]) === list(t.names(t.behind))],
+  ["slip: called, after a call", /^The call before yours makes the price look better, but it is one more hand to beat\.$/, (m, t, d, i) => slip(t, d, i, "c", "f") && t.called > 0],
+  ["slip: called, as hands like it fold", /^A pair like yours looks like enough, but with (\w+) others still in it is mostly a fold\.$|^You cannot call just to see what happens: with (\w+) others still in, hands without a pair( or a draw)? mostly fold here\.$/, (m, t, d, i) =>
+    slip(t, d, i, "c", "f") && NUM[m[1] || m[2]] === t.foes.length && t.kind === (m[1] ? "pair" : "air") && (!m[2] || !!m[3] === d.street < 3) && t.does[t.kind].fold > 0.59],
+  ["slip: raised", /^If somebody does not fold, a raise leaves you in a bigger pot with a hand that is usually beaten\.$/, (m, t, d, i, x) => t.pay > 0 && slip(t, d, i, "r", "f") && x.best < 0.44 + E],
+  ["slip: raised", /^A raise only wins at once if (.*) fold, and here that does not happen often enough\.$/, (m, t, d, i) => t.pay > 0 && slip(t, d, i, "r", "f") && who(m[1], t) && t.foes.every((q) => t.v.stacks[q] > 0.005) && d.ev[i] < 0],
   ["slip: only called", /^Just calling lets (.*) in behind you for the same price\.$|^Just calling is too careful with this hand\.$/, (m, t, d, i) => slip(t, d, i, "c", "r") && (!m[1] || list(m[1]) === list(t.names(t.behind)))],
   ["slip: raised", /^A raise puts even more money in with a hand that is better let go\.$|^A raise feels strong, but this hand does better with a call\.$/, (m, t, d, i) => t.pay > 0 && slip(t, d, i, "r", /let go/.test(m[0]) ? "f" : "c")],
   ["slip: bet", /^A bet has to get past (.*), and one good hand among them is enough to spoil it\.$|^A bet feels strong, but this hand does better with a check\.$/, (m, t, d, i) => !t.pay && slip(t, d, i, "r", "x") && (!m[1] || (t.foes.length > 1 && who(m[1], t)))],
