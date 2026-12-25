@@ -59,7 +59,7 @@ function none(lists, is) {
   return Math.min(1, out);
 }
 /** How the others stand to the hand before anything more is bet. */
-function table(d) {
+export function table(d) {
   const { node: v } = d.multi;
   const foes = v.live.filter((q) => q !== v.p);
   const lists = foes.map((q) => holds(d, v.reach[q]));
@@ -74,7 +74,7 @@ function table(d) {
  * solution has not looked closely enough. `all` is null when somebody is all-in and cannot fold, or when the line is not stored to its end.
  * `gone`: how much of what beats the hand folds. `held`: the card of the player's that takes most from the hands that go on, or null.
  */
-function meets(d, i) {
+export function meets(d, i) {
   const v = d.multi.node;
   if (v.mix[i] < SAY.seen) return null;
   const foes = v.live.filter((q) => q !== v.p);
@@ -111,7 +111,7 @@ function meets(d, i) {
   return { all: n === foes.length ? all : null, called: w, worse: part("worse"), better: part("better"), gone: over > 0.05 ? gone / over : 0, held: less[j] >= SAY.blocks ? d.hero.cards[j] : null };
 }
 /** After a check: how often somebody behind bets, or null when it is not stored. */
-function betsBehind(d, i) {
+export function betsBehind(d, i) {
   const v = d.multi.node;
   if (!v.behind.length || v.mix[i] < SAY.seen) return null;
   let [none, path] = [1, [...v.path, i]];
