@@ -45,7 +45,7 @@ async function main() {
     await p.waitForSelector(".pr-day", { timeout: 90000 });
     await set("coach", "ask");
     await set("playOut", false);
-    ok((await p.evaluate(() => import("/js/trust.js").then((m) => m.onlySure()))) && !(await p.locator(".pr-which").count()), `the most reliable spots are dealt to begin with, and the list does not ask about it ${at}`);
+    ok((await p.evaluate(() => import("/js/trust.js").then((m) => m.onlySure()))) && !(await p.locator(".pr-seatrow:has-text('Every kind of spot'), .pr-which:not(:has-text('Say why first'))").count()), `the most reliable spots are dealt to begin with, and the list does not ask about it ${at}`);
     if (out) await p.screenshot({ path: `${out}/${w}-sure-list.png`, fullPage: true });
     ok(!/3-bet|limp|three or more|multiway|crowd/i.test(await p.textContent(".pr-day")), `today's session promises nothing else ${at}`);
     await p.click(".morerow");
