@@ -272,18 +272,19 @@ const claude = () => {
     await p.next();
     await p.waitForTimeout(3000); // the answer would have come by now
     assert.deepEqual((await p.hands())[0].why, { r: [], v: null, t: "felt right" });
-    // Play the solver's choice with reasons until a right play had a wrong one.
+    // Fold, with a reason that the app knows to be wrong, until the fold is right.
+    await p.evaluate(() => ((window.slow = 50), (window.answer = (q, facts) => ({ reasons: facts.filter((x) => x.v === "wrong").slice(0, 1).map((x) => ({ quote: "my reason", id: x.id, verdict: "wrong", view: "" })), missed: "" }))));
     let slip = false;
     for (let k = 0; k < 14 && !slip; k++) {
-      await p.pick(k % 2 ? "last" : "first");
-      await p.locator(".th-chips button").nth(k % 4).click();
-      await p.locator(".th-go .main").click();
+      await p.pick();
+      await p.type("my reason");
       await p.said();
       slip = (await p.hands()).some((a) => a.why?.v === "wrong" && ["best", "good"].includes(a.g));
       if (!slip) await p.next();
     }
     assert.ok(slip, "no right play with a wrong reason in 14 hands");
     await p.waitForTimeout(400);
+    const asked = await p.evaluate(() => window.asked.length);
     await p.locator(".pr-end").click();
     await p.waitForSelector(".th-sum");
     const row = p.locator("details.th-row", { hasText: "Right play, wrong reason" });
@@ -292,7 +293,7 @@ const claude = () => {
     await p.shot("think-summary");
     await row.locator(".pr-list button").first().click();
     assert.match(await p.said(), /Wrong\./);
-    assert.equal(await p.evaluate(() => window.asked.length), 1);
+    assert.equal(await p.evaluate(() => window.asked.length), asked);
   });
 
   await browser.close();
