@@ -26,8 +26,7 @@ The seven lessons on the turn and the river (`js/late-lessons.js`) deal from `we
 * **My hands**: hands from a live game tapped in, told in words or imported, graded and explained like the rest. Mistakes that repeat are named as leaks once there are enough hands.
 * **Study, Learn, Progress, Tutor**: ranges and solved flops; 35 lessons, on which work is paused; habits and skills; a chat with Claude where there is access to it.
 
-On their way, on branches of their own: reliable practice at seven and eight players (`eight-reliable`), and quick notes of live hands with a log of
-sessions (`quick-notes`). Merge them before touching `js/trust.js`, `js/drills.js`, the hand builder or My hands.
+Reliable practice at seven and eight players (`test/eight/same.test.mjs` proves what it rests on) and quick notes of live hands with a log of sessions are in.
 
 ## Parts
 
