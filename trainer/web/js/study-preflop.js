@@ -11,7 +11,7 @@ import { libraryIndex } from "./tree.js";
 import { mixFill, rangeGrid } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
 import { actLabel, actSay, amount, bringUp, count, drillLink, ev2, evIn, evs, evShort, handsIn, num, onlyRow, readLine, resolve, sameLine, seg, shade, share, spotName, strip, tiles, TOKEN, trail, tutorLink } from "./study-kit.js";
-import { icon } from "./app.js";
+import { go, icon } from "./app.js";
 import { unit } from "./setup.js";
 import { BORROWED, beforeLojack, borrowed, tighter } from "./seats.js";
 import { closeOpens, evenHands, evenSay } from "./close-opens.js";
@@ -258,7 +258,10 @@ export async function show(el, opt, ctx) {
             : `${w > 0.995 ? `Every ${className(k)} gets here.` : `${pct(w, w < 0.1 ? 1 : 0)} of ${names[me]}'s ${className(k)} gets here, the rest was played another way.`}${pf.worth ? ` EV in ${evIn()} from here on, estimated by playing the hand out many times.` : ""}`));
     };
     const ask = h("div.wrap.wk-links");
-    const drawAsk = () => fill(ask, tutorLink(() => topic(pf, line, state.k ?? undefined), state.k === null ? "Ask the tutor" : `Ask about ${className(state.k)}`), ok && h("button.btn.small.quiz-start", { type: "button", onclick: quiz }, "Quiz me here"), drillLink(!lent && drillFor(line, state)));
+    const drawAsk = () => fill(ask, tutorLink(() => topic(pf, line, state.k ?? undefined), state.k === null ? "Ask the tutor" : `Ask about ${className(state.k)}`), ok && h("button.btn.small.quiz-start", { type: "button", onclick: quiz }, "Quiz me here"), drillLink(!lent && drillFor(line, state)),
+      onSheet(line) >= 0 && h("button.btn.small", { type: "button", onclick: () => go("opening", { seat: onSheet(line), from: "study" }) }, "Opening hands on one page"));
+    /** Which of the four seats of opening-page.js is to act here, or -1. */
+    function onSheet(l) { return state.players >= 6 && state.stack === 100 && l.length >= state.players - 6 && l.length < state.players - 2 && l.every((t) => t === "f") ? l.length - (state.players - 6) : -1; }
     /** Hands from this range as questions, with the chart covered until each is answered. */
     const quiz = () => {
       // Only what Practice can deal again counts: the solver's own sizes, at a table it was trained for.

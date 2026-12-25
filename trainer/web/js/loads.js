@@ -7,5 +7,6 @@ window.pokeyLoads = {
   progress: ["ai.js","coach-notes.js","finding-words.js","glossary.js","hand-builder.js","hand-results.js","hand-solve.js","hand-strip.js","hand-words.js","hand.js","handhistory.js","learn.js","lesson-advice.js","note-rows.js","own-hands.js","pages.js","plain-multi.js","plain.js","playbot.js","progress-parts.js","progress.js","reasons.js","retest-view.js","runout-solver.js","study-hand.js","study-parts.js","study-runouts.js","tutor-ahead-card.js","tutor-ahead.js","tutor-cards.js","tutor-choices.js","tutor-compare.js","tutor-lesson.js","tutor-more.js","tutor-pictures.js","tutor-played.js","tutor-review.js","tutor-show.js","tutor-spot.js","tutor-tools.js","tutor-versus.js","tutor-walk.js","tutor-whatif.js","tutor-why.js","tutor.js"],
   play: ["play.js","playbot.js"],
   quickfire: ["quickfire.js"],
+  opening: ["opening-page.js","opening.js","rangepicker.js"],
   more: ["coach-notes.js","more.js","pages.js","plain-multi.js","plain.js","reasons.js","tutor-memory-view.js"],
 };

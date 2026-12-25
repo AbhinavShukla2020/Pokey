@@ -27,6 +27,7 @@ it on a phone and a computer. Plain ES modules, no framework, no build step, no 
 | `js/table-money.js` | pure: `blinds(stakes)`, `writer(unit)`: `num`, `chips`, `act` for what lies on a table (whole dollars at a live one), `say` for what something is worth or costs (to the cent), `text` for sentences (two decimals are a value, anything else chips). Stored answers stay in bb; money is only how they are written, and nothing is graded with it |
 | `js/seat-names.js` | pure: what CO or HJ means, shown in Practice for the first few answers |
 | `js/seats.js` | tables of seven and eight: `bigTables()` asks the charts themselves whether they are trained for them (`bigNow()` is the answer so far, `BORROWED` the words when they are not), `seatsFor()` how many seats to deal, `linesOf(n)` every situation before the flop, `preKey`/`readPreKey` (from `model.js`), `preOpt(stack, n)` |
+| `js/opening.js` | `openingSheet(n, names)`: the opening hands of LJ, HJ, CO and BTN as raise, either way or fold, from the chart and `data/close-opens.json`, and the short lists to learn. `js/opening-page.js` (`go("opening", {seat, from})`) is the page, from More and Study, with a print view in `css/opening.css` |
 | `js/app.js` | the shell; `go(screen, opts)`, `icon(name)`. Each screen exports `async show(el, opts)` and may return a cleanup function |
 
 `js/worker.js` shares a live flop between up to six workers. The solving worker starts the others itself, from the same
@@ -36,7 +37,7 @@ WebAssembly SIMD: Safari 16.4, Chrome 91, Firefox 89 or later.
 
 **Wide screens**: `css/desk.css` is linked last with `media="(min-width: 900px)"` and holds everything that is only for a computer: the
 control sizes for a mouse (36 px, `pointer: fine`; a tablet keeps 44), and from 981 px the layouts. Phone rules stay in the screens' own files.
-Screens that load their own stylesheet (`play`, `quickfire`, `more`) come after it, so rules for them there need a stronger selector.
+Screens that load their own stylesheet (`play`, `quickfire`, `more`, `opening`) come after it, so rules for them there need a stronger selector.
 **The chart** (`js/grid.js`): a hand out of the range sinks into the page (`.off`), a hand folded 85% or more is pale (`.folds`; `loud: true` in
 a cell keeps it strong), a hand of which less than a third is left has an ink label (`.part`). Fills mixed with `var(--panel)` get the
 chart's own slate there. `test/theme/contrast.test.mjs` checks the labels, and that red-green and blue-blind players can tell the actions apart.
