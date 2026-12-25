@@ -586,7 +586,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
     body,
     !d.street && bigOpen(d),
     !d.street && h("p.soft.pr-exact", "The preflop charts come from self-play. They are rough for borderline hands and rare lines, so read 60% as mostly."),
-    d.street > 0 && d.exploit > 0 && h("p.soft.pr-exact", `Solved to within ${pct(d.exploit, 1)} of the pot for these bet sizes. Smaller differences are not held against you.`));
+    d.street > 0 && d.exploit > 0 && h("p.soft.pr-exact", `Solved to within ${pct(Math.max(d.exploit, 0.001), 1)} of the pot for these bet sizes, on average. One hand can be off by more, so a gap under ${pct(margin(d), 1)} of the pot is not held against you.`));
   lay();
   return out;
 }
