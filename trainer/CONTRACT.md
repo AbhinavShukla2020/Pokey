@@ -95,6 +95,12 @@ A hand after the flop is on the table at once and is then played out for up to 7
 * `js/hand-results.js`: `follow(hand, key, hear)` works out the decisions of a kept hand in the background, one hand at a time, also after the review is left (then
   anything else that needs the solver goes first). Answers after the flop are kept in meta `hs-<key>` (`kind: "solved"`, short form with the grade given) and are worked
   out again when the charts or the hand changed; the whole solutions stay in memory for Study and the tutor (`adopt(solve)`).
+  A graded answer also keeps `said`, the reason in words (`reason(d, i)`: plain.js, null where it proves nothing). `known(hand, key)` reads what is kept without solving;
+  `catchUp(list, hear)` works out many hands, one behind the other. How exact an answer is stands once under the hand: `howSureAll()` and `doubtSay()` in `hand-solve.js`.
+* `js/own-hands.js`: the kept hands (`kept()`), their grades (`grades(hand)`, `worst()`), and `ownLeaks()`, patterns in them. It turns decisions into answers like those of
+  practice (`answersOf()`) and asks `analyse()`; nothing is stored among the practice answers or counted with them. Left out: estimates, grades in doubt, hands the charts
+  hardly ever have there, and everything from the first guessed bet size on. A pattern has to be proven by `patterns.js` and to have gone wrong in `CASES` different hands.
+  Until then `more` says how many hands it would take: the player's own answers are repeated until the same test is sure. Shown on My hands, with one line on Progress.
 * A hand may carry `suits` (cards whose suit was forgotten; `settleSuits()` keeps them from making a flush) and `straddle` (kept, never graded: no chart has one).
 * More has a short front; settings, account and data are pages: `go("more", {page: "settings" | "account" | "hands" | "solver"})`. `allSpots` is a switch there ("Every kind of spot").
 * `js/tutor-topics.js`: `name` is in plain words, `term` what players call it. Ids and drill ids are stored, names may change; `words` must find a topic by its own name.

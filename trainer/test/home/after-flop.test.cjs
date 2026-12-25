@@ -44,7 +44,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.waitForSelector(".hh-after");
   await done(3);
   const text = await side();
-  ok(/Flop: no bet yet/.test(text) && /River: no bet yet/.test(text) && (text.match(/Solved for two players|From a stored flop/g) || []).length === 3, "flop, turn and river are answered and say how exact they are");
+  ok(/Flop: no bet yet/.test(text) && /River: no bet yet/.test(text) && (text.match(/perfect play/g) || []).length === 1 && !/within 0\.0/.test(text), "flop, turn and river are answered, and how exact that is stands there once");
+  const why = await p.locator(".hh-after .judged .hh-why").allInnerTexts();
+  ok(why.length >= 2 && why.every((t) => t.length > 30 && !/%/.test(t)), `the reason in words, before the bars, on ${why.length} of 3 streets: ` + why.join(" | "));
   ok(!/\d bb\b/.test(text) && !/(?:bet|raised?|call|facing|to) (?:about )?\$\d+\.\d/i.test(text), "bets are in whole dollars: " + (text.match(/(?:bet|raised?|call|facing|to) (?:about )?\$\d+\.\d+/i)?.[0] || ""));
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "it fits");
   await shot("after-done");
@@ -53,6 +55,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   const t0 = Date.now();
   await done(3);
   ok(Date.now() - t0 < 15000 && /River: no bet yet/.test(await side()), `after a reload it is still there (${Date.now() - t0} ms)`);
+  ok((await p.locator(".hh-after .judged .hh-why").allInnerTexts()).join() === why.join(), "with the same reasons");
 
   // Three on the flop, two on the turn.
   await open({ hero: 7, cards: "QhJh", board: "Js7c3d2h9s", acts: ["f", "f", "f", "f", "f", "r5", "c", "c", "x", "x", "b8", "f", "c", "x", "b15", "c", "x", "x"] });
@@ -64,7 +67,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   const flop = all.slice(all.indexOf("Flop: "), all.indexOf("Turn: "));
   const turn = all.slice(all.indexOf("Turn: "), all.indexOf("River: "));
   ok(/Not graded/.test(flop) && /equity/.test(flop) && !/Best|Mistake|Blunder/.test(flop), "the flop is an estimate with what can be said");
-  ok(/Solved for two players/.test(turn) || /not graded/i.test(turn), "the turn with two players is solved: " + turn.replace(/\s+/g, " ").slice(0, 200));
+  ok(/solved for two players/i.test(all) || /not graded/i.test(turn), "the turn with two players is solved: " + turn.replace(/\s+/g, " ").slice(0, 200));
   await shot("after-three");
   ok(!errs.length, "no errors " + errs.join("\n"));
   await b.close();

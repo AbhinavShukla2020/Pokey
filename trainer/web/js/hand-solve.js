@@ -345,12 +345,39 @@ function exactness(x) {
   if (x.state === "wait") return "Not solved yet.";
   if (x.state === "none") return x.why;
   if (x.from === "chart") return "From the preflop charts. They come from self-play, so read 60% as mostly.";
-  if (x.from === "library") return `From a stored flop, within ${pct(x.exploit, 1)} of the pot of perfect play for its bet sizes.`;
+  if (x.from === "library") return `From a stored flop, ${within(x.exploit)} for its bet sizes.`;
   if (x.bare && x.from !== "sampled") return "An estimate: the charts have no good answer for how the betting went before the flop, so the ranges are a guess. This is not graded.";
-  if (x.from === "solver") return `Solved for two players, within ${pct(x.exploit ?? 0, 1)} of the pot of perfect play for its bet sizes. Both ranges are worked out from the earlier betting, so they are estimates.`;
+  if (x.from === "solver") return `Solved for two players, ${within(x.exploit ?? 0)} for its bet sizes. Both ranges are worked out from the earlier betting, so they are estimates.`;
   const why = x.players > 2 ? `An estimate: no exact solution exists with ${x.players} players.` : "An estimate: this flop cannot be solved exactly here yet.";
   if (x.doubt) return `${why} It leans to folding, although your ${pct(x.equity)} equity is more than the ${pct(x.need)} the price needs. ${x.street < 3 ? "Equity is not all won while more bets can follow, so that can be right, but it can also be an error of the estimate" : "That can be an error of the estimate"}. Treat the spot as close.`;
   return `${why} ${x.spread > 0.25 ? "Two runs disagreed, so treat the spot as open." : x.spread > 0.1 ? "Two runs roughly agreed." : "Two runs agreed."} Bet sizes are the least certain part.`;
+}
+/** How far a solution is from perfect play. What rounds to nothing is still not nothing. */
+const within = (x) => (x < 0.0005 ? "less than 0.1% of the pot away from perfect play" : `within ${pct(x, 1)} of the pot of perfect play`);
+/** howSure() for all decisions of a hand after the flop at once: a sentence or a few, each said one time. What only one of them needs is doubtSay(). */
+export function howSureAll(spots, hand) {
+  const done = spots.filter((x) => x.street && x.state === "done");
+  const [exact, est] = [done.filter((x) => !unsure(x)), done.filter(unsure)];
+  const out = [];
+  const names = (l) => ((s) => (s.length > 1 ? `${s.slice(0, -1).join(", ")} and ${s.at(-1)}` : s[0]))([...new Set(l.map((x) => STREETS[x.street].toLowerCase()))]);
+  if (exact.length) {
+    const from = [...new Set(exact.map((x) => x.from))];
+    const start = from.length > 1 ? "Partly from a stored flop and partly solved for two players" : from[0] === "library" ? "From a stored flop" : "Solved for two players";
+    out.push(`${est.length ? `The ${names(exact)}: ${start[0].toLowerCase()}${start.slice(1)}` : start}, ${within(Math.max(...exact.map((x) => x.exploit ?? 0)))} for its bet sizes.${from.includes("solver") ? " Both ranges are worked out from the earlier betting, so they are estimates." : ""}`);
+  }
+  if (est.length) {
+    const many = Math.max(...est.map((x) => x.players || 2));
+    const rough = est.find((x) => x.rough);
+    out.push(rough ? howSure(rough, hand) : est.some((x) => x.from !== "sampled") ? howSure(est.find((x) => x.from !== "sampled"), hand)
+      : `The ${names(est)}: an estimate, because ${many > 2 ? `no exact solution exists with ${many} players` : "this cannot be solved exactly here yet"}. Bet sizes are the least certain part.`);
+  }
+  return out.join(" ");
+}
+/** What makes the estimate of one decision weaker than the others, or "". */
+export function doubtSay(x) {
+  if (x.state !== "done" || x.from !== "sampled") return "";
+  if (x.doubt) return `The estimate leans to folding, although your hand wins often enough for the price.${x.street < 3 ? " That can be right, because more bets can follow." : ""} Treat the spot as close.`;
+  return x.spread > 0.25 ? "Two estimates disagreed, so treat the spot as open." : "";
 }
 export const unsure = (x) => x.from === "sampled" || !!x.bare;
 /** A grade in words. Estimates are never called mistakes. */

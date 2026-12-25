@@ -113,3 +113,5 @@
 @media(max-width:760px){.prog{gap:12px}.find>.pg-lead{padding-block:14px}.pg-top h2{font-size:24px;margin-bottom:4px}.pg-lead{padding:14px 16px}.pg-lead,.pg-leak{gap:8px}.pg-top p{font-size:15px;line-height:1.4}.pg-leak{padding:14px 16px}.pg-leak h2{font-size:24px;line-height:1.15}.pg-leak>p{font-size:15px;line-height:1.4}.pg-more{gap:10px}.pg-more .morerow{min-height:60px}.screen.progress>.head{margin-bottom:8px}.pg-ways .btn{flex:1 1 auto}}
 @media(max-width:760px){.gt-row{padding:14px}.gt-top h3{font-size:18px}}
 .find:has(.pg-ways[open]){align-items:start}.pg-ways>p+.wrap{margin-top:12px}
+/* goes to another page, so its arrow points there */
+.pg-own.morerow .ico{rotate:none}

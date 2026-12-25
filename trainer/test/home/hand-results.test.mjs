@@ -5,7 +5,7 @@ import "../core/shim.mjs";
 const load = (f) => import(new URL(`../../web/js/${f}`, import.meta.url));
 const store = await load("store.js");
 store.status.state = "local";
-const { follow, forget, short } = await load("hand-results.js");
+const { catchUp, catching, follow, forget, known, short, stopCatching } = await load("hand-results.js");
 const { inChips, wholeDollars, writer } = await load("table-money.js");
 const { blank, inChipsOf } = await load("hand.js");
 const { howSure, optionWord, verdict } = await load("hand-solve.js");
@@ -53,6 +53,40 @@ test("a hand is worked out once and remembered, with the same words and grade", 
   assert.ok(solves > m);
   forget(["Entered by you1"]);
   assert.equal(store.get("meta", "hs-Enteredbyyou1"), undefined);
+});
+
+test("many hands are worked out one behind the other, and one that is opened goes first", async (t) => {
+  const { Tree } = await load("tree.js");
+  const { combo } = await load("cards.js");
+  const real = Tree.prototype.node;
+  t.after(() => (Tree.prototype.node = real));
+  Tree.prototype.node = async function () {
+    await new Promise((r) => setTimeout(r, 20));
+    return { street: 1, player: 1, acts: [{ t: "x" }, { t: "b", to: 5.5 }], pot: 10.5, toCall: 0, exploit: 0.001, source: "live", rare: 1, stacks: [95, 95], bets: [0, 0], reach: [[], []], at: () => ({ freq: [0.1, 0.9], ev: [6, 7.5] }) };
+  };
+  const like = (cards) => ({ ...hand, cards: parse(cards) });
+  const list = ["AsKc", "QsQh", "KhQh", "8h8d"].map((c, i) => ({ hand: like(c), key: "many" + i }));
+  const opt = { call: async () => ({ ranges: { 1: [[combo(...parse("JhJd")), 1]], 5: list.map((x) => [combo(...x.hand.cards), 1]) } }) };
+  let heard = 0;
+  catchUp(list, () => heard++, opt);
+  assert.equal(catching().left, 4);
+  await wait(() => known(list[0].hand, "many0")?.over);
+  // The third is opened while the second is on its way: it comes first, and none is lost.
+  const open = follow(list[2].hand, "many2", () => {}, opt);
+  await wait(() => open.solve.over);
+  assert.ok(!known(list[3].hand, "many3"));
+  open.leave();
+  await wait(() => !catching());
+  for (const x of list) assert.deepEqual([known(x.hand, x.key).over, known(x.hand, x.key).length], [true, 1], x.key);
+  assert.ok(heard >= 4);
+  forget(list.map((x) => x.key));
+  const more = list.map((x, i) => ({ hand: { ...x.hand, board: parse("Ts8c5h") }, key: "more" + i })); // not known from before
+  catchUp(more, () => {}, opt);
+  await wait(() => known(more[0].hand, "more0")?.over);
+  stopCatching();
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(catching(), null);
+  assert.ok(!known(more[3].hand, "more3"), "stopped is stopped");
 });
 
 test("an estimate is remembered as one", () => {

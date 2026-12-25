@@ -7,24 +7,26 @@ import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { classOf, combo, face, name, parse, pretty, prettyAll } from "./cards.js";
 import { GRADES, OPEN_LIMP, SEATS, STREETS, actLabel, actSay, counts, grade, isAggro, markOf, price, toneOf } from "./model.js";
-import { guessed, preflop, sizeDoubt } from "./engine.js";
+import { guessed, preflop } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { mixBars } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
-import { flopDistance, headsUp, judgeFairly, lineTo, nearest, readHands, shape, sizesOf, spotName, spread, states, uncalled } from "./hhparse.js";
+import { flopDistance, headsUp, lineTo, nearest, readHands, shape, sizesOf, spotName, spread, states, uncalled } from "./hhparse.js";
 import { drillFor } from "./learn.js";
 import { OWN, fromHistory, toHistory } from "./hand.js";
 import { wholeDollars, writer } from "./table-money.js";
-import { follow, forget } from "./hand-results.js";
-import { howSure, unsure, verdict } from "./hand-solve.js";
+import { catchUp, catching, follow, forget, reason, stopCatching } from "./hand-results.js";
+import { doubtSay, howSureAll, unsure, verdict } from "./hand-solve.js";
+import { CASES, docs, forgetJudged, grades, judge, kept, keyOf, later, mine, ownLeaks, rankOf, solvable, waiting, worst } from "./own-hands.js";
+import { plainly } from "./finding-words.js";
+import { finding } from "./patterns.js";
 import { studyOpts } from "./study-hand.js";
 import { openPlayed } from "./tutor-played.js";
 import { MOST as SEATS_MOST, bigNow, bigTables } from "./seats.js";
 
 const PER_DOC = 40;
 const MOST = 400;
-const docs = () => store.all("meta").filter((d) => d.kind === "hands" && Array.isArray(d.hands));
-const keyOf = (x) => x.site + x.id;
+export { kept };
 /** Amounts as the hand was told: dollars for one the player entered, big blinds for one from a site. */
 const unitOf = (x) => writer(x.site === OWN && x.cur === "$" ? x.bb : 0, null, wholeDollars(x) && x);
 /** Keep a hand the player entered. Returns the key it opens under, or "" when there is no room. */
@@ -38,11 +40,6 @@ export async function enterHand(open, { words = false } = {}) {
   const done = (hand) => ((k) => k && open(k))(keepOwn(hand));
   words ? m.openText(done) : m.openBuilder(null, done, { title: "Enter a hand", use: "Review it" });
 }
-/** Every kept hand, newest first. */
-export const kept = () => {
-  const seen = new Set();
-  return docs().flatMap((d) => d.hands).filter((x) => !seen.has(keyOf(x)) && seen.add(keyOf(x))).sort((a, b) => (b.when || 0) - (a.when || 0));
-};
 function keep(hands) {
   const have = new Set(kept().map(keyOf));
   const fresh = hands.filter((x) => !have.has(keyOf(x)));
@@ -50,17 +47,6 @@ function keep(hands) {
   for (let i = 0; i < Math.min(fresh.length, room); i += PER_DOC) store.put("meta", "hh-" + uid(), { kind: "hands", created: Date.now(), hands: fresh.slice(i, Math.min(i + PER_DOC, room)) });
   return { added: Math.min(fresh.length, room), known: hands.length - fresh.length, full: fresh.length > room };
 }
-
-const mine = (hand) => hand.acts.map((a, i) => (a.p === hand.hero && a.s === 0 ? i : -1)).filter((i) => i >= 0);
-const verdicts = new Map();
-/** All preflop decisions of a hand with the solver's view: [{i, ...judgePreflop}]. */
-const judge = (hand) => {
-  const k = keyOf(hand);
-  if (!verdicts.has(k)) verdicts.set(k, Promise.all(mine(hand).map(async (i) => ({ i, ...(await judgeFairly(hand, i, preflop, sizeDoubt)) }))));
-  return verdicts.get(k);
-};
-const rankOf = { unsure: -1, best: 0, good: 0, inaccuracy: 1, mistake: 2, blunder: 3 };
-const worstOf = (v) => v.filter((x) => x.grade).sort((a, b) => rankOf[b.grade.grade] - rankOf[a.grade.grade])[0];
 
 const stakes = (x) => [x.sb, x.bb].map((v) => x.cur + (x.site === OWN && Number.isInteger(v) ? v : v.toFixed(2))).join("/");
 /** A grade as a round mark with its word. */
@@ -101,38 +87,82 @@ export function show(root, { key, open, close, exit = close }) {
     const sum = h("div.hh-sum", { role: "status" });
     const more = h("div");
     let shown = 40;
+    let picked = null; // a pattern whose hands are shown: {title, hands}
+    let turn = 0;
     async function draw() {
+      const me = ++turn;
       const all = [];
       for (const x of hands) {
-        const v = await judge(x).catch(() => []);
-        if (!alive || !rows.isConnected) return;
-        all.push([x, v, worstOf(v)]);
+        const v = await grades(x);
+        if (!alive || !rows.isConnected || me !== turn) return;
+        all.push([x, v, worst(v)]);
       }
       const judged = all.filter((x) => x[2] && counts(x[2].grade));
-      const off = judged.filter((x) => rankOf[x[2].grade.grade] > 0);
+      const off = judged.filter((x) => rankOf[x[2].grade] > 0);
       const told = hands.filter((x) => x.net !== null); // nobody can say who won when the other cards were not remembered
       const net = told.reduce((t, x) => t + x.net, 0);
       const big = (v, t, c = "") => h("div", h("dt", t), h("dd", { class: c }, v));
-      fill(sum, h("dl.bignums", big(String(hands.length), hands.length === 1 ? "hand" : "hands"), told.length > 0 && big(signed(net, 1), told.length < hands.length ? "bb where the result is known" : "bb overall", net > 0 ? "ok" : net < 0 ? "bad" : ""), big(`${judged.length - off.length} of ${judged.length}`, "like the solver before the flop")));
-      const use = only === "all" ? all : off;
+      fill(sum, h("dl.bignums", big(String(hands.length), hands.length === 1 ? "hand" : "hands"), told.length > 0 && big(signed(net, 1), told.length < hands.length ? "bb where the result is known" : "bb overall", net > 0 ? "ok" : net < 0 ? "bad" : ""), big(`${judged.length - off.length} of ${judged.length}`, judged.length === 1 ? "graded hand like the solver" : "graded hands like the solver")));
+      const use = picked ? picked.hands.flatMap((y) => all.filter((x) => keyOf(x[0]) === y.key).map(([x, v]) => [x, v, y])) : only === "all" ? all : off;
       let last = null;
       fill(rows, use.slice(0, shown).map(([x, v, w]) => {
         const at = mine(x)[0];
-        const spot = w ? spotName(x, w.i) : at === undefined ? "No decision" : spotName(x, at);
+        const spot = at === undefined ? "No decision" : spotName(x, w && !w.street ? w.at : at);
+        const rest = later(x);
         const d = x.when ? day(x.when) : "No date";
-        const head = d !== last && h("li.hh-day", h("h3", x.when ? new Date(x.when).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }) : "No date"));
+        const head = !picked && d !== last && h("li.hh-day", h("h3", x.when ? new Date(x.when).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }) : "No date"));
         last = d;
         return [head, h("li", h("button.hand-row", { type: "button", onclick: () => open(keyOf(x)) }, cardRow(x.cards, { small: true }),
           h("span.grow", h("b", spot), h("span.hh-sub", x.board.length > 0 && tiny(x.board), h("span", `${x.n === 2 ? "Heads-up" : x.n + " players"}, ${stakes(x)}`))),
-          h("span.hand-end", money(x), w ? badge(w.grade.grade, "Preflop: ") : v.length > 0 && h("span.soft", "Not judged"))))];
-      }), !use.length && h("li.hh-none", h("p", "Every judged hand matches the solver before the flop.")));
+          h("span.hand-end", money(x), w ? badge(w.grade, rankOf[w.grade] > 0 || (solvable(x) && !rest?.over) ? `${STREETS[w.street]}: ` : "") : v.length > 0 && h("span.soft", "Not judged"))))];
+      }), !use.length && h("li.hh-none", h("p", "Every graded hand matches the solver.")));
       fill(more, use.length > shown && h("button.btn", { type: "button", onclick: () => ((shown += 40), draw()) }, "Show more"));
     }
     const filter = h("div.seg", { role: "group", "aria-label": "Show" });
-    const paint = () => fill(filter, [["all", "All hands"], ["off", "Differs from the solver"]].map(([k, t]) => h("button", { type: "button", "aria-pressed": String(only === k), onclick: () => ((only = k), paint(), draw()) }, t)));
+    const paint = () => fill(filter, (picked ? [["all", "All hands"]] : [["all", "All hands"], ["off", "Differs from the solver"]]).map(([k, t]) => h("button", { type: "button", "aria-pressed": String(!picked && only === k), onclick: () => ((only = k), (picked = null), paint(), draw()) }, t)),
+      picked && h("button", { type: "button", "aria-pressed": "true" }, picked.name));
+    /** What goes wrong again and again in these hands, or how far that is from being known. */
+    const habits = h("section.hh-habits", { "aria-label": "Patterns in your hands", hidden: true });
+    async function look() {
+      const own = await ownLeaks(hands).catch((e) => console.warn("own hands", e));
+      if (!alive || !rows.isConnected || !own) return;
+      habits.hidden = false;
+      const show = (l) => { picked = { name: `${l.hands.length} ${l.early ? "to look at" : "with this mistake"}`, hands: l.hands }; paint(); draw(); filter.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth", block: "start" }); };
+      const drill = (l) => {
+        const slot = h("span.link-slot");
+        drillFor([l.drill, ...(finding(l.id)?.drills || [])]).then((k) => k && fill(slot, h("button.btn.main", { type: "button", title: k.name, onclick: () => go("practice", { drill: k.id }) }, "Practise this")));
+        return slot;
+      };
+      const see = (l) => h("button.btn", { type: "button", onclick: () => show(l) }, `See ${l.hands.length} hands`);
+      const one = (l, n) => {
+        const p = plainly(l.id);
+        const body = [h("p", p ? `${p.what} ${p.why}` : l.detail), p && l.figure && h("p.soft", l.figure), h("p.hh-do", h("b", "Do this instead: "), l.fix), h("div.wrap", drill(l), see(l))];
+        // The costliest one is what to work on; the others are one tap away.
+        return n ? h("details.hh-habit", h("summary", l.title), body) : h("article.hh-habit", h("h3", l.title), body);
+      };
+      const soon = own.more ? `If it goes on like this, about ${own.more} more hands would show whether there is one.` : "";
+      const first = own.early[0];
+      const none = first ? [h("p", h("b", `${first.title}? `), `That went wrong in ${first.hands.length} hands, which can still be chance. ${own.more ? `About ${own.more} more hands would tell.` : "More hands would tell."}`), h("div.wrap", see({ ...first, early: true }))]
+        : [h("p", !own.n ? "Nothing is graded yet." : own.wrong ? `Nothing goes wrong again and again so far. A pattern needs at least ${CASES} hands with the same mistake, and more of them than chance explains. ${soon}` : `Nothing went wrong in ${own.graded === 1 ? "the graded hand" : `the ${own.graded} graded hands`}, so there is nothing to look for yet.`)];
+      fill(habits, h("h2", own.leaks.length ? "What goes wrong again and again" : "Patterns in your hands"), own.leaks.length ? own.leaks.slice(0, 3).map(one) : none,
+        own.n > 0 && h("p.soft.small", `From ${own.graded} graded ${own.graded === 1 ? "hand" : "hands"} of your own. Practice is counted apart.${own.guessed ? ` ${own.guessed} ${own.guessed === 1 ? "decision is" : "decisions are"} left out, because a bet size was guessed.` : ""}`));
+    }
+    /** Hands nobody opened yet have no answers after the flop. They can be worked out in one go, in the background. */
+    const chores = h("div.hh-chores", { role: "status" });
+    const begun = () => {
+      const now = catching();
+      if (now) {
+        now.listen(heard);
+        return fill(chores, h("p", h("b", `Working out ${now.left === 1 ? "the last hand" : `${now.left} hands`} after the flop. `), h("span.soft", "You can go on, or leave and come back.")), h("button.btn.quiet.small", { type: "button", onclick: () => (stopCatching(), begun()) }, "Stop"));
+      }
+      const open = waiting(hands);
+      chores.hidden = !open.length;
+      fill(chores, open.length > 0 && [h("p", `${open.length} ${open.length === 1 ? "hand has" : "hands have"} no answer after the flop yet. ${open.length === 1 ? "It takes" : "Each takes"} up to a minute, in the background.`), h("button.btn.small", { type: "button", onclick: () => (catchUp(open, heard), begun()) }, open.length === 1 ? "Work it out" : "Work them out")]);
+    };
+    const heard = () => alive && rows.isConnected && (begun(), draw(), look());
     paint();
     const wipe = h("div");
-    const ask = () => fill(wipe, h("p", `Delete all ${hands.length} hands from your account?`), h("div.wrap", h("button.btn", { type: "button", onclick: () => (forget(kept().map(keyOf)), docs().forEach((d) => store.remove("meta", d.id)), verdicts.clear(), toast("Hands deleted"), list()) }, "Delete them"), h("button.btn.quiet", { type: "button", onclick: () => fill(wipe, del) }, "Keep them")));
+    const ask = () => fill(wipe, h("p", `Delete all ${hands.length} hands from your account?`), h("div.wrap", h("button.btn", { type: "button", onclick: () => (forget(kept().map(keyOf)), docs().forEach((d) => store.remove("meta", d.id)), stopCatching(), forgetJudged(), toast("Hands deleted"), list()) }, "Delete them"), h("button.btn.quiet", { type: "button", onclick: () => fill(wipe, del) }, "Keep them")));
     const del = h("button.btn.quiet.small", { type: "button", onclick: ask }, "Delete these hands");
     fill(wipe, del);
     const back = h("button.btn.quiet.small.back", { type: "button", onclick: exit }, icon("M15 5l-7 7 7 7"), "More");
@@ -168,8 +198,8 @@ export function show(root, { key, open, close, exit = close }) {
     bigTables().then(draws, () => {});
     paste.hidden = true;
     fill(root, h("div.hh", back, h("div.head", h("div", h("h1", "My hands"))), first, hands.length > 0 && said,
-      hands.length > 0 && [sum, hands.length > 1 && importedButton(hands), filter, rows, more], adding, paste, hands.length > 0 && wipe));
-    if (hands.length) fill(sum, h("p.soft", "Comparing with the solver.")), draw();
+      hands.length > 0 && [sum, habits, chores, hands.length > 1 && importedButton(hands), filter, rows, more], adding, paste, hands.length > 0 && wipe));
+    if (hands.length) fill(sum, h("p.soft", "Comparing with the solver.")), begun(), draw().then(look);
   }
 
   /* ---------- one hand ---------- */
@@ -213,7 +243,11 @@ export function show(root, { key, open, close, exit = close }) {
     jumps.hidden = jumps.children.length < 2;
     addEventListener("keydown", keys);
     const pre = h("div.stackv", h("p.soft", "Asking the solver."));
-    judge(hand).then((v) => alive && fill(pre, v.length ? v.map((x) => preBlock(hand, x, () => move(x.i))) : h("p", "You had no decision before the flop."))).catch(() => fill(pre, h("p", "The solver could not be asked.")));
+    judge(hand).then(async (v) => {
+      // Why, in words, as under an answer in Practice.
+      for (const x of v) if (x.grade && counts(x.grade) && x.said === undefined) x.said = await reason(x.decision, x.chosen).catch(() => null);
+      return v;
+    }).then((v) => alive && fill(pre, v.length ? v.map((x) => preBlock(hand, x, () => move(x.i))) : h("p", "You had no decision before the flop."))).catch(() => fill(pre, h("p", "The solver could not be asked.")));
     // The solver works on the flop by itself while the rest is read. A hand it cannot follow, with a straddle for one, is only compared by its ranges.
     const own = fromHistory(hand);
     const after = own.hand ? solved(hand, own.hand, (k) => move(k)) : { el: h("div.stackv", h("p", own.error), hand.site !== OWN && post(hand, st)) };
@@ -249,6 +283,10 @@ function askTutor(decision, chosen) {
   return el;
 }
 
+/** The reason in a coach's words, before any number. Nothing where it is not proven. */
+const because = (said, u) => said?.text && [h("p.hh-why", u.text(said.text)), said.tip && h("p.hh-rule", h("b", "Remember: "), u.text(said.tip))];
+const often = (f) => (f >= 0.85 ? "nearly always does that" : f >= 0.55 ? "mostly does that" : f >= 0.3 ? "often does that" : f >= 0.1 ? "sometimes does that" : f >= 0.02 ? "seldom does that" : "does not do that");
+
 function preBlock(hand, x, jump) {
   const did = hand.acts[x.i];
   const title = h("h3", spotName(hand, x.i));
@@ -261,7 +299,7 @@ function preBlock(hand, x, jump) {
   if (rankOf[x.grade.grade] > 0) drillFor([raises === 0 ? (lineTo(hand, x.i).some((t) => t === "c") ? "limpers" : "open") : raises === 1 ? (hand.hero === (hand.n === 2 ? 0 : 1) ? "bb-defend" : "vs-open") : raises === 2 ? "vs-3bet" : "vs-4bet"])
     .then((k) => k && fill(drill, h("button.btn.small", { type: "button", title: k.name, onclick: () => go("practice", { drill: k.id }) }, "Practise this")));
   return h("div.stackv.judged", title,
-    gradeTop(x.grade.grade, x.grade.loss, u), h("p", u.text(`You ${{ f: "folded", c: "called", x: "checked", r: `raised to ${bb(did.to || 0)}` }[did.t]}. The solver does that ${pct(d.freq[x.chosen])} of the time with this hand.`)),
+    gradeTop(x.grade.grade, x.grade.loss, u), h("p", u.text(`You ${{ f: "folded", c: "called", x: "checked", r: `raised to ${bb(did.to || 0)}` }[did.t]}. The solver ${often(d.freq[x.chosen])} with this hand.`)), because(x.said, u),
     d.openLimp && h("p.soft", OPEN_LIMP),
     d.view.seats[d.view.seat].reach[classOf(...hand.cards)] < 0.02 && h("p.soft", "The solver almost never gets here with this hand, so read this as a guess."),
     mixBars(d.acts, d.freq, { own: u, chosen: x.chosen, ev: settings().showEv ? d.ev : undefined }),
@@ -282,6 +320,7 @@ function solved(x, hand, jump) {
   let going = null;
   const live = h("p.hh-busy", { role: "status" });
   const list = h("div.stackv");
+  const sure = h("p.soft.small.hh-sure"); // how exact all this is, said once for the hand
   // One card a decision, drawn again only when its answer comes, so that nothing under a finger moves without need.
   const cards = new Map();
   function draw() {
@@ -292,16 +331,18 @@ function solved(x, hand, jump) {
     if (open.length) fill(live, h("b", `${solve.busy || "Starting the solver"}.`), h("span", " You can go on: step through the hand, or leave and come back. It is kept."));
     for (const y of spots) {
       const was = cards.get(y.at);
-      if (was?.state === y.state) continue;
+      const state = y.thinking ? "wait" : y.state; // the reason follows the answer within a second: both come at once
+      if (was?.state === state) continue;
       const card = answer(y);
       was ? was.el.replaceWith(card) : list.append(card);
-      cards.set(y.at, { state: y.state, el: card });
+      cards.set(y.at, { state, el: card });
     }
+    fill(sure, !open.length && !spots.some((y) => y.thinking) && howSureAll(spots, hand));
   }
   function answer(y) {
     const s = y.step;
     const title = h("h3", `${STREETS[y.street]}: ${s.toCall > 0.005 ? `facing ${u.chips(s.toCall)}` : "no bet yet"}`);
-    if (y.state === "wait") return h("div.stackv.judged.is-wait", title, h("p.soft", "The answer comes here."));
+    if (y.state === "wait" || y.thinking) return h("div.stackv.judged.is-wait", title, h("p.soft", "The answer comes here."));
     const see = h("button.btn.quiet.small", { type: "button", onclick: () => jump(y.at) }, "Show on the table");
     if (y.state !== "done") return h("div.stackv.judged", title, h("p", y.why), see);
     const { d } = y;
@@ -311,15 +352,15 @@ function solved(x, hand, jump) {
     const to = studyOpts(y, hand);
     return h("div.stackv.judged", title,
       rough ? v && h("p", h("b", `${v.text}. `), h("span.soft", "Not graded.")) : y.g && gradeTop(y.g.grade, y.g.loss, u),
-      h("p", `You ${{ f: "folded", x: "checked", c: "called", b: `bet ${u.chips(a.to || 0)}`, r: `raised to ${u.chips(a.to || 0)}` }[a.t]}. ${rough ? "The estimate" : "The solver"} ${y.chosen === null ? "has no action like it." : `does that ${pct(d.freq[y.chosen])} of the time with this hand.`}`),
+      h("p", `You ${{ f: "folded", x: "checked", c: "called", b: `bet ${u.chips(a.to || 0)}`, r: `raised to ${u.chips(a.to || 0)}` }[a.t]}. ${rough ? "The estimate" : "The solver"} ${y.chosen === null ? "has no action like it." : `${often(d.freq[y.chosen])} with this hand.`}`), !rough && because(y.said, u),
       mixBars(d.acts, d.freq, { own: u, ev: settings().showEv && !rough && d.ev ? d.ev : undefined, chosen: y.chosen ?? undefined, pot: d.toCall ? undefined : d.pot }),
       rough && Number.isFinite(y.equity) && h("p", `You have about ${pct(y.equity)} equity ${y.players > 2 ? `against ${y.players === 3 ? "both" : `all ${y.players - 1}`} of them at once` : "against the range this betting suggests"}${y.need ? `, and a call needs ${pct(y.need)}` : ""}.`),
       y.forced && h("p.soft", "The solver would rarely get here with your hand, so it was put into its range."),
-      y.why && h("p.soft", u.text(y.why)), h("p.soft.small", howSure(y, hand)),
+      y.why && h("p.soft", u.text(y.why)), doubtSay(y) && h("p.soft", doubtSay(y)),
       h("div.wrap", see, to && h("button.btn.quiet.small", { type: "button", onclick: () => go("study", to) }, "Open in Study"), !y.kept && askTutor(d, y.chosen)));
   }
   going = follow(hand, keyOf(x), draw);
-  fill(el, many > 2 && x.acts.some((a) => a.s === 1 && a.p === x.hero) && h("p", `${many} players saw the flop. No exact solution exists for that, so the flop is not graded. An estimate shows which way it leans.${[2, 3].some((s) => saw(s) === 2 && x.acts.some((a) => a.s === s && a.p === x.hero)) ? " Once only two are left, the hand is solved and graded again." : ""}`), live, list);
+  fill(el, many > 2 && x.acts.some((a) => a.s === 1 && a.p === x.hero) && h("p", `${many} players saw the flop. No exact solution exists for that, so the flop is not graded. An estimate shows which way it leans.${[2, 3].some((s) => saw(s) === 2 && x.acts.some((a) => a.s === s && a.p === x.hero)) ? " Once only two are left, the hand is solved and graded again." : ""}`), live, list, sure);
   draw();
   return { el, leave: going.leave };
 }
