@@ -60,6 +60,9 @@ export async function playCase(x, client) {
   return { id: x.id, turns, requests: seen, chat, d };
 }
 
+/** Praise and cushions that say nothing about the play. */
+const PADDING = /\b(?:good try|nice try|good effort|good job|great job|well done|nice idea|great question|good question|easy (?:one )?to miss|don't worry|no worries|overall (?:you|you're|you are) (?:did|doing|played|playing) (?:well|great|fine)|keep it up|idiot|stupid|dumb|clueless)\b/i;
+
 /** What can be told without a judge: [] when an answer passes. */
 export function faultsOf(x, i, t, d) {
   const spec = x.turns[i];
@@ -68,6 +71,7 @@ export function faultsOf(x, i, t, d) {
   if (!t.answer) return [`no answer${t.error ? `: ${t.error}` : ""}`];
   for (const re of [].concat(spec.must || [])) if (!re.test(words)) out.push(`missing: ${re}`);
   for (const re of [].concat(spec.not || [])) if (re.test(words)) out.push(`must not say: ${re}`);
+  if (PADDING.test(words)) out.push(`a cushion: "${PADDING.exec(words)[0]}"`);
   if (spec.need && !t.used.includes(spec.need)) out.push(`did not look it up with ${spec.need}`);
   if (spec.ask === null && !/\nfollow-ups?:[^|\n]+\|[^|\n]+/i.test(t.answer)) out.push("no line with follow-up questions");
   // Lookups name the unit once, in front of their figures.

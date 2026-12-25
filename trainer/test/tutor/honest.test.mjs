@@ -1,0 +1,82 @@
+// The tutor is blunt about the play, never about the person, and never surer than the solver: the instructions Claude gets say so everywhere,
+// and what the app says without Claude opens with the verdict. What a real model makes of the instructions is not tested here (eval/run.mjs --live).
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { decision, drills, load, model, stop } from "./app.mjs";
+const [H, F, lead, notes, R, { why }] = await Promise.all(["honest.js", "tutor-facts.js", "tutor-lead.js", "coach-notes.js", "tutor-review.js", "why.js"].map(load));
+after(stop);
+const at = async (k, c) => { const d = await decision(k, c); await drills.rangeEquity(d); return d; };
+
+test("every talk begins with the rules of honesty", () => {
+  const t = F.RULES("live $1/$2");
+  assert.ok(t.includes(H.HONEST));
+  for (const re of [/Verdict first/, /Call a mistake a mistake/, /"Right\." \(true, and what decides this hand\), "True, but not what matters\.", "Wrong\." or "Can't tell\."/, /A better argument or a fact you did not have changes it: then say that you were wrong/, /A bad play that won is still bad/, /start with the biggest problem/, /small sample or a flat result/, /"Can't tell\." is the verdict/, /never makes an unsure answer sound sure/, /never about the person/]) assert.match(t, re);
+  assert.doesNotMatch(t, /kindly|never harsh/);
+});
+
+test("no instruction to Claude asks for something nice first, and each request of its own is blunt too", () => {
+  const dir = new URL("../../web/js/", import.meta.url);
+  const src = (f) => fs.readFileSync(new URL(f, dir), "utf8");
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".js"))) assert.doesNotMatch(src(f), /[Nn]ame what went well|What you do well|Went well:|kindly, with the fact|encourag(?:e|ing) the player/, f);
+  assert.match(src("coach.js"), /Start with the biggest problem, by what it cost/);
+  assert.match(src("tutor-review.js"), /start with the biggest problem: .*No praise and no cushion/);
+  assert.match(src("tutor-quiz.js"), /first whether it was right, wrong or, where the grade is uncertain, impossible to tell/);
+  assert.match(src("tutor-more.js"), /A mistake is called one/);
+  assert.match(src("progress.js"), /starting with the biggest problem and what it costs/);
+  assert.match(src("tutor-plan-view.js"), /\$\{BLUNT\}/);
+  assert.match(lead.SHORT, /Verdict first, with no cushion.*only for a better argument or a new fact/);
+});
+
+test("the request under an answer names the verdict, and leaves an uncertain one open", async () => {
+  const note = (d, i) => lead.opening({ decision: d, chosen: i }).note;
+  const d = await at("pf|f r2.5 r8 f f f", "AhQh");
+  assert.match(note(d, 0), /got this wrong\. The first sentence says it outright, as the app does: "Folding is a mistake here\."/);
+  assert.match(note(await at("pf|f f f", "AhAd"), 1), /got this right: say so in half a sentence, without praise on top/);
+  const u = await at("mw|btn-sb-bb-Kd8c5h|0.0.0.1", "Ts8s");
+  assert.match(note(u, 1), /in doubt here, so do not call the player's choice right or wrong/);
+  assert.equal(H.verdict(u, 1), "");
+});
+
+test("without Claude a wrong answer is called wrong first, a right or uncertain one never", async () => {
+  let [bad, fine] = [0, 0];
+  for (const [k, c] of [["pf|f f f r2.5 f r11", "AhQc"], ["pf|r2.5 f f f f", "Kh7c"], ["pf|f f f", "AhAd"], ["mw|btn-sb-bb-Kd8c5h|0.0.0.1", "Ts8s"], ["btn-bb4-Kd8c5h|0", "AcAh"], ["btn-bb4-Kd8c5h|0.1.1.2s.0.1.1.3h.0.1", "AhKh"]]) {
+    const d = await at(k, c);
+    for (const i of d.acts.keys()) {
+      const text = why(d, i).plain?.text;
+      if (!text) continue;
+      const g = model.grade(d, i);
+      const said = /^(Folding|Checking|Calling|Raising|Betting) is (very likely |probably )?(a (small |big )?mistake|wrong) here/.test(text);
+      if (!model.counts(g) || g.score === 100) assert.ok(!said, text), fine++;
+      else if (model.kindOf(d.acts[i]) !== model.kindOf(d.acts[model.mainOf(d)])) assert.ok(said, text), bad++;
+    }
+  }
+  assert.ok(bad > 3 && fine > 5, `${bad} wrong, ${fine} not`);
+});
+
+test("a whole hand is judged by its decisions, whoever won the pot", () => {
+  assert.equal(H.ruling({ bad: 1, judged: 3, lost: 1.25, won: true }), "1 of 3 graded decisions was wrong, and you gave up 1.25 bb where the cost is known. Winning the pot does not change that.");
+  assert.equal(H.ruling({ bad: 0, judged: 3, lost: 0, gone: true }), "No mistakes in 3 graded decisions. Losing the pot does not change that.");
+  assert.match(H.ruling({ bad: 0, judged: 0, lost: 0, won: true }), /no verdict on this hand/);
+});
+
+test("a short run proves nothing, and says so", () => {
+  const e = (i, score) => ({ i, g: { grade: score === 100 ? "best" : "mistake", score, loss: 0 }, d: { acts: [{ t: "f" }, { t: "c" }], freq: [0, 1], toCall: 1, street: 1, drill: "vs-cbet" } });
+  const few = notes.review([e(1, 100), e(1, 100), e(1, 100)]);
+  assert.deepEqual(few.well, [], "three right answers are no strength");
+  assert.match(notes.runFacts([e(1, 100), e(1, 100), e(1, 100)], few)[0].join(" "), /3 graded spots are too few to prove a habit, good or bad/);
+  assert.deepEqual(notes.review(Array.from({ length: 12 }, () => e(1, 100))).well, ["Facing bets: 12 of 12 right."]);
+  assert.match(R.reviewText({ n: 3, right: 3, lost: 0, worst: [], pattern: null }), /^No mistakes in the 3 decisions of this run\. That is too few to prove/);
+});
+
+test("where the solver itself calls too much, only a wrong call is called wrong outright", async () => {
+  // A 3-bet from the small blind (js/seats.js, loosely()).
+  for (const c of ["8h8d", "Qc8c", "AhQd"]) {
+    const d = await at("pf|f f r2.5 f r11 f", c);
+    assert.equal(d.wide, true);
+    for (const i of d.acts.keys()) {
+      const v = H.verdict(d, i);
+      if (v) assert.equal(/probably/.test(v), !(model.kindOf(d.acts[i]) === "call" && model.kindOf(d.acts[model.mainOf(d)]) === "fold"), v);
+    }
+  }
+});

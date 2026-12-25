@@ -3,7 +3,7 @@
 // player. A sentence that fits no kind is "unknown" and counts as false, and so does a percent sign or a word the player may not know.
 // Called by multi-claims.mjs for every choice of every decision.
 import { cards as C, load, model as M } from "./app.mjs";
-import { BANNED, sentences } from "./plain-claims.mjs";
+import { BANNED, WRONG, calledWrong, sentences, verdictFault } from "./plain-claims.mjs";
 
 const { strength } = await load("dealer.js");
 const sum = (l) => l.reduce((a, b) => a + b, 0);
@@ -105,6 +105,8 @@ function lastUp(d) {
   return { ...last, l };
 }
 const ups = (d) => d.multi.node.path.filter((a, j) => M.isAggro(d.multi.node.from.node(d.multi.node.k, d.multi.node.path.slice(0, j)).acts[a])).length;
+/** Too close to the price for a dealt figure to say which side of it the hand is on; a river against one or two is counted. */
+const near = (d) => Math.abs(d.multi.hand.eq - M.price(d).need) <= (d.board.length === 5 && d.multi.node.live.length < 4 ? 0.01 : 0.02);
 const RANKS = ["deuce", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "jack", "queen", "king", "ace"];
 /** A fold because the hand wins much less often than the price asks. */
 const farOff = (t, d) => t.pay > 0 && does(d) === "f" && t.eq[0] < 0.65 * t.need + 3 * t.eq[1];
@@ -208,14 +210,15 @@ const RULES = [
   ["somebody bets behind", /^(.+) can still bet after your check, and often (does|one of them does)\.$/, (m, t, d) => list(m[1]) === list(t.names(t.behind)) && (m[2] === "does") === (t.behind.length === 1) && does(d) === "x" && later(d) > 0.44],
   ["can still raise behind", /^(.+) can still raise behind you, so a call may cost more than it looks\.$/, (m, t) => t.pay > 0 && t.behind.length > 0 && list(m[1]) === list(t.names(t.behind))],
   ["the price", /^(?:Y|But y)ou put in ([\d.]+) bb to win ([\d.]+) bb, so you need to win (.*?), and (even )?against (.*) (you do not get there|you do)\.$/, (m, t, d, i, x) =>
-    Math.abs(m[1] - t.pay) < 0.06 && Math.abs(m[2] - t.win) < 0.06 && timesOk(m[3], t.need) && who(m[5], t) && (m[6] === "you do" ? does(d) !== "f" && (!/^But/.test(m[0]) || x.best < 0.44 + E) && t.eq[0] > t.need - 4 * t.eq[1] - 0.01 : does(d) === "f" && t.eq[0] < t.need + 4 * t.eq[1] + 0.01)],
+    Math.abs(m[1] - t.pay) < 0.06 && Math.abs(m[2] - t.win) < 0.06 && timesOk(m[3], t.need) && !near(d) && who(m[5], t) && (m[6] === "you do" ? does(d) !== "f" && (!/^But/.test(m[0]) || x.best < 0.44 + E) && t.eq[0] > t.need - 4 * t.eq[1] - 0.01 : does(d) === "f" && t.eq[0] < t.need + 4 * t.eq[1] + 0.01)],
   ["price good, call loses", /^The price looks good enough, but more bets are still to come, and with them a call loses money\.$/, (m, t, d) => t.pay > 0 && !t.over && t.eq[0] > t.need && d.ev[d.acts.findIndex((a) => a.t === "c")] < 0],
+  ["price about right, called", /^The price is about right\.$/, (m, t, d) => t.pay > 0 && does(d) !== "f" && near(d) && Math.abs(t.eq[0] - t.need) < 0.045 + 4 * t.eq[1]],
   ["price about right", /^The price is only just about right, and more bets can still follow\.$/, (m, t, d) => t.pay > 0 && !t.over && does(d) === "f" && Math.abs(t.eq[0] - t.need) < 0.045 + 3 * t.eq[1]],
   ["price short, call earns", /^The price alone is a little short, but the betting still to come makes up for it\.$/, (m, t, d) => t.pay > 0 && !t.over && t.eq[0] < t.need && d.ev[d.acts.findIndex((a) => a.t === "c")] > 0],
   ["calls before", /^Somebody has called already, so there is more in the pot for the same price\.$/, (m, t) => t.called > 0],
   ["slip: another size", /^(Betting|Raising) is right, but another size does better here\.$/, (m, t, d, i) => sureWorse(t, d, i) && NAMED[m[1]] === d.acts[i].t && does(d) === "r"],
   ["slip: the best hand folded", /^Folding throws away what is usually the best hand\.$/, (m, t, d, i, x) => slip(t, d, i, "f") && x.best > 0.56 - E],
-  ["slip: a good price passed up", /^A fold feels safe, but it passes up a good price\.$/, (m, t, d, i) => slip(t, d, i, "f") && t.eq[0] > t.need - 4 * t.eq[1]],
+  ["slip: a good price passed up", /^A fold feels safe, but it passes up a good price\.$/, (m, t, d, i) => slip(t, d, i, "f") && !near(d) && t.eq[0] > t.need - 4 * t.eq[1]],
   ["slip: folded", /^A fold feels safe, but this hand is good enough to go on\.$/, (m, t, d, i) => slip(t, d, i, "f")],
   ["slip: checked", /^Checking misses the bet that worse hands would pay\.$|^Checking passes up a bet that earns more\.$/, (m, t, d, i, x) => slip(t, d, i, "x", "r") && (!/worse/.test(m[0]) || (x.best > 0.56 - E && met(d, betOf(d, i)).less > 0.3))],
   ["slip: called", /^A call looks cheap, but (?:you have to beat every one of them, not only the one who bet|this hand does not earn it back)\.$/, (m, t, d, i) => slip(t, d, i, "c", "f") && t.need < 0.265 && (!/every one/.test(m[0]) || t.foes.length > 1)],
@@ -258,6 +261,8 @@ const TIPS = [
 const judged = (list, text, ...how) => {
   if (BANNED.test(text)) return { kind: "plain: a word or figure that does not belong", ok: false, text };
   let hit = null;
+  const wrong = list === RULES && WRONG.exec(text);
+  if (wrong) return { kind: "plain: the verdict", ok: calledWrong(wrong, how[1], how[2]), text };
   for (const [k, re, f] of list) {
     const m = re.exec(text);
     if (!m) continue;
@@ -273,6 +278,7 @@ const ONLY_SEEN = /: (uncertain|a fold is wrong all the same|ahead of all of the
 export function plainMultiVerdicts(p, d, i, t, rnd) {
   const x = seenNow(d, t, rnd);
   const out = sentences(p.text).map((s) => judged(RULES, s, t, d, i, x));
+  if (verdictFault(p, d, i)) out.push({ kind: verdictFault(p, d, i), ok: false, text: p.text });
   if (t.rough) for (const y of out) if (y.ok && !ONLY_SEEN.test(y.kind)) y.ok = false;
   // An uncertain or close answer says so in its first words, and a choice that is surely worse is answered.
   if (t.rough && !/^(Take this answer as uncertain|Folding is wrong here)/.test(p.text)) out.push({ kind: "plain: uncertain, and not said", ok: false, text: p.text });

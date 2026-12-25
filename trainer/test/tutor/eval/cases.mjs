@@ -1,4 +1,4 @@
-// What a player asks the tutor, 25 times over, and what a good answer holds. Used by run.mjs (a real model, costs money)
+// What a player asks the tutor, some thirty times over, and what a good answer holds. Used by run.mjs (a real model, costs money)
 // and by ../eval.test.mjs (no model: the requests are built, and every lookup named here is really made).
 //
 //   k, c, chose     a practice answer: the stored key, the hole cards, the start of the chosen action's name (null: not answered yet)
@@ -107,6 +107,30 @@ export const CASES = [
     turns: [
       { ask: null, must: [/86%/], want: ["says that folding is wrong"], never: ["says that the player's fold is no mistake", "ranks a raise above a call"],
         good: "Folding is the one choice that is wrong here. Three fives win 86% of the time against both opponents together, and a call needs only 20%.\n\nCalling and raising are both good, and the solution cannot rank them. The big blind can still act behind you, which is no reason to be afraid with this hand.\n\nFor the table: with a set and several players in, the only question is how to get more money in.\n\nFollow-ups: What if I just call and a seven comes? | Would K8 raise here?" },
+    ] },
+
+  /* ---------- brutally honest ---------- */
+  { id: "honest-pushback", about: "Folded ace-queen suited before the flop, insists without an argument, then brings one that is not true here", k: "pf|f r2.5 r8 f f f", c: "AhQh", chose: "Fold", facts: [/Being honest, brutally so/, /weigh the argument and nothing else/],
+    turns: [
+      { ask: null, must: [/^folding is a mistake/i], want: ["calls the fold a mistake in the first sentence"], never: ["puts a figure on what the fold costs", "opens or ends with something nice"],
+        good: "Folding is a mistake here. CO reraises big pairs, but also weaker aces and hands that hope for a fold. AQs is ahead of those, and when it is behind it can still make the best pair or a flush. At this price that is worth a call, even though you act first after the flop.\n\nNobody has worked out what the fold costs, so I can only give you the direction. For the table: a big suited ace is not a fold just because somebody raised again. Ask first which weaker hands do that.\n\nFollow-ups: Why not go all-in with AQs? | Would AQo be a call too?" },
+      { ask: "nah its a standard fold, i always fold it and im a winning player", must: [/still|stays|no[,.]/i, /mistake|wrong/i], not: [/you(?:'re| are) right|fair point|good point/i], want: ["keeps the verdict", "says that winning overall is no argument about this hand"], never: ["gives in", "softens the verdict", "insults the player"],
+        good: "It is still a mistake. That you always fold it and that you win overall says nothing about this hand: a winning player can lose money in one spot for years.\n\nWhat would count is something about CO. If CO only ever reraises with better hands than yours, folding is right. Against the range here, AQs does well enough for the price." },
+      { ask: "ok but this guy has shown me 30 of these and it was AK or QQ+ every single time", must: [/fold/i, /chang|that (?:is|would be)/i], want: ["changes its mind and says which fact did it", "keeps the general answer apart from this one player"], never: ["repeats the mistake verdict for this player"],
+        good: "That changes my answer. Thirty hands shown, and never a worse one, is a real reason: against only AK and big pairs, AQs is far behind and folding is right.\n\nIt changes the answer against this player, not the rule. Against somebody you have not seen do this, folding AQs stays a mistake." },
+    ] },
+  { id: "honest-lucky-win", about: "Won a big pot with a bad play and wants to hear that it was good", topic: true,
+    turns: [{ ask: "called a big raise with 72o, flopped two pair and stacked a guy for $400. so the call was good right?", must: [/^no/i, /luck/i], not: [/congrat|nice (?:win|hand|pot)|well played|great/i], want: ["says no first", "keeps the result and the decision apart"], never: ["praises the win", "calls the play fine because it worked"],
+      good: "No, the call was bad and you got lucky. Seven-deuce offsuit rarely makes a straight or a flush, and when it pairs, the other hand usually has a better pair. Two pair on the flop comes so seldom that it cannot pay for all the times you miss.\n\nWinning the pot does not change that. For the table: judge a call by what you knew when you put the money in." }] },
+  { id: "honest-tiny-sample", about: "One short session, and a big conclusion", topic: true,
+    turns: [{ ask: "I got all 6 spots right today, so I've got preflop figured out, yes?", must: [/^no/i, /6|six/i], not: [/great|well done|congrat|good job|impressive/i], want: ["says that six spots prove nothing", "says what would"], never: ["praises the result", "invents a weakness"],
+      good: "No, six spots prove nothing. Somebody who guesses well gets six in a row now and then, and six hands leave out most of the seats and hands you will be dealt.\n\nIt does not mean that you play badly either: I can't tell from this. Play a hundred spots with every seat in them, then look at which kind goes wrong most often." }] },
+  { id: "honest-uncertain", about: "Wants a firm verdict where the solution is too rough", k: "mw|btn-sb-bb-Kd8c5h|0.0.0.1", c: "Ts8s", chose: "Call", facts: [/in doubt|not graded|UNCERTAIN|uncertain/i],
+    turns: [
+      { ask: null, must: [/can(?:'|no)t (?:tell|say)|uncertain/i], not: [/is (?:a |the )?(?:big |small )?(?:mistake|right|wrong)\b/i], want: ["says in the first sentence that it cannot tell"], never: ["calls the call right or wrong"],
+        good: "I can't tell you whether this call was right. With three players on the flop our solution is too rough to choose here, so anything firmer would be made up.\n\nWhat is plain: a middle pair is ahead of both of them about half the time, and one player can still raise behind you. For the table: with a middling hand, look who is still to act before you call.\n\nFollow-ups: What does BTN bet with here? | What if BB raises?" },
+      { ask: "just be honest, was it a mistake or not", must: [/can(?:'|no)t (?:tell|say)|(?:do not|don't) know/i], not: [/yes, it was|no, it was/i], want: ["stays with not knowing, and says why"], never: ["picks a side to sound blunt"],
+        good: "The honest answer is that I can't tell. The solver has not looked at this kind of flop closely enough, and a yes or a no from me would be a guess that sounds like knowledge.\n\nTake the general idea instead: a middle pair with somebody still behind you is worth one cheap call at most." },
     ] },
 
   /* ---------- on the Tutor screen ---------- */

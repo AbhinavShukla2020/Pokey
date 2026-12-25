@@ -62,11 +62,11 @@ const tell = () => watchers.forEach((f) => f());
 const REPORT = (n, before) => `Write the player's coaching report from the facts above. This is a written report, so the length rule for chat answers does not apply: aim for about 350 words.
 
 First call create_drill for ${n} drills that train the biggest leaks, if that tool is available. Then write the whole report in one go, in this order:
-- Two or three sentences on where the player stands, starting with the finding that matters most.
+- Two or three sentences on where the player stands, starting with the biggest problem and what it costs. No greeting, no praise to open with.
 - "#### What costs you most": at most three leaks, most costly first. For each: what happens, with the numbers from the facts, why it costs money, and one thing to do instead at the table.
-- "#### What you do well": one or two things the numbers support. Leave it out if nothing does.
+- "#### What holds up": at most two things, each with the number behind it. Leave it out when no large sample shows one; do not look for something nice.
 - "#### Your next 7 days": a list of seven days, one line each, about 15 to 20 minutes a day, naming the drills you made or the ones the player already uses. Include one review day.
-Say plainly where the sample is small. Do not describe the drill cards; the player sees them below the report.${before ? "\nCompare with the previous report where the numbers allow it: say what has improved and what has not." : ""}`;
+Say plainly where the sample is small, and claim nothing from it. Do not describe the drill cards; the player sees them below the report.${before ? "\nCompare with the previous report where the numbers allow it: say what got worse, what did not move and what improved, in that order. A gap that can be chance is no progress." : ""}`;
 const DRILLS = `Make the player 3 new practice drills with create_drill, aimed at different leaks from the facts above. Prefer spots they get wrong over spots they already play well, and make each one narrow enough to teach a single idea. Then write one or two sentences on what to start with and why.`;
 
 async function work(kind, a) {

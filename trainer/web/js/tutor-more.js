@@ -62,7 +62,7 @@ export async function aside(chat) {
   const slow = await Promise.race([gather(d, i).catch(() => []), new Promise((r) => setTimeout(() => r([]), 6000))]);
   const facts = decisionFacts(d, i, slow);
   chat.toldOf = key;
-  const note = `[From the app: the player has just answered ${at.name}, shown on screen. The solver has graded it and only the solver decides what is right. If the question is about it, use these facts, which are about that decision and no other. A marker without line or flop is about it too.${at.all ? ` The hand is over. All of the player's decisions in it: ${at.all.join(" ")}` : ""}\n${facts.map((f) => "- " + f).join("\n")}]`;
+  const note = `[From the app: the player has just answered ${at.name}, shown on screen. The solver has graded it and only the solver decides what is right, however sure the player is and whoever won the pot. A mistake is called one. If the question is about it, use these facts, which are about that decision and no other. A marker without line or flop is about it too.${at.all ? ` The hand is over. All of the player's decisions in it: ${at.all.join(" ")}` : ""}\n${facts.map((f) => "- " + f).join("\n")}]`;
   return { ...at, note };
 }
 /** Lines added to the facts of the first message. */

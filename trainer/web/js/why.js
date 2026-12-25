@@ -104,12 +104,12 @@ export function tip(d) {
   return q ? `Start with the price: here a call has to win ${pct(q.need)} of the time.` : "Bet when worse hands call or better hands fold. When neither happens often enough, check.";
 }
 
-export function why(d, i) {
-  if (d.multi) return { ...d.multi.why(i), plain: plainMulti(d, i) };
+export function why(d, i, opt) {
+  if (d.multi) return { ...d.multi.why(i), plain: plainMulti(d, i, opt) };
   const said = reasoned(d, i);
   // More equity than the price asks for is never left standing as if it settled the matter.
   const lines = explained(d, said.lines);
-  return { ...said, lines, tip: lines.some(isReason) ? fairTip(said.tip) : said.tip, plain: plain(d, i) };
+  return { ...said, lines, tip: lines.some(isReason) ? fairTip(said.tip) : said.tip, plain: plain(d, i, opt) };
 }
 function reasoned(d, i) {
   const base = explain(d, i);

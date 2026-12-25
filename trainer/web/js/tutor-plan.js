@@ -184,7 +184,7 @@ export function gains(plan, { sessions, analysis: a }) {
   const all = flatten(sessions);
   return focusesOf(plan).map((f) => ({ ...f, ...gainOf(f.id, all, f.at), still: [...(a?.leaks || []), ...(a?.signs || [])].some((l) => l.id === f.id) }))
     .filter((g) => g.now && g.now.n >= 25 && g.before.n >= 25 && g.share >= 0.6 && g.z >= GAIN).sort((x, y) => y.z - x.z)
-    .map((g) => ({ ...g, text: `Before it was your focus this went wrong ${g.before.o} times in ${g.before.n} chances, lately ${g.now.o} in ${g.now.n}.${g.still ? " It still costs you, so keep at it." : ""}` }));
+    .map((g) => ({ ...g, text: `Before it was your focus this went wrong ${g.before.o} times in ${g.before.n} chances, lately ${g.now.o} in ${g.now.n}.${g.still ? " It still costs you." : ""}` }));
 }
 /**
  * How every weakness that was a focus is doing, for Progress and the plan, the newest first:

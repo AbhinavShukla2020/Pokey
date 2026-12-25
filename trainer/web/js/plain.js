@@ -6,6 +6,7 @@
 //
 // Every sentence is a claim about this very decision, made from the same solution as the figures, and only when it passes the
 // limits in SAY. test/tutor/plain-claims.mjs works each one out again; a sentence it does not know fails.
+import { under, verdict } from "./honest.js";
 import { bb, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classOf, className, rank, read, suit } from "./cards.js";
 import { isAggro, kindOf, mainOf, price } from "./model.js";
@@ -177,7 +178,7 @@ function rule(d, x) {
   return told(d, `plain ${x.code}`, l.length ? l : [["reason odd", "Not every choice has a simple reason. Keep to the usual rule, and do not make up a story for one hand."]])[1];
 }
 
-function post(d, i) {
+function post(d, i, opt) {
   const x = because(d, i);
   if (!x || x.code === "only") return null;
   const m = d.meet;
@@ -186,13 +187,13 @@ function post(d, i) {
   const b = isAggro(best) ? m.bets[x.top] : m.bets[x.alt];
   const main = say(d, m, x, o, best, b);
   if (!main) return null;
-  const slip = missed(d, i, x, m, b);
+  const slip = under(["noise", "same"].includes(x.code) ? "" : verdict(d, i, opt), missed(d, i, x, m, b));
   const said = join([slip, main]);
   // One idea about the hand as a whole, where it bears on the reason and there is room for it on a phone.
   const more = idea(d, m, x, b, said);
   // Who holds the strong hands comes before the reason that rests on it; what to watch for comes after.
   const first = /very strong/.test(more) && !["noise", "same"].includes(x.code);
-  const body = slip.startsWith("Folding throws") ? main.replace(/, so folding would give up .*?\./, ".") : main;
+  const body = /Folding throws|It throws/.test(slip) ? main.replace(/, so folding would give up .*?\./, ".") : main;
   const text = more && slip.length + body.length + more.length < 300 ? join(first ? [slip, more, body] : [slip, body, more]) : join([slip, body]);
   return text ? { text, tip: rule(d, x), code: x.code } : null;
 }
@@ -221,8 +222,8 @@ function missed(d, i, x, m, b) {
   if (top === "call") return x.code === "bluffRaise" || (x.code === "folds" && m.beats < 0.5 && m.callEv > 0) ? "A raise looks strong, but it needs folds, and this hand has a good call." : ["callOnly", "keep"].includes(x.code) && m.beats >= 0.5 ? "Raising a decent hand feels right, but ask who stays in." : "";
   if (["neither", "chase"].includes(x.code) && m.beats >= 0.5) return "Betting a hand that is often ahead feels right, but ask who calls.";
   if (x.code === "trap") return "Your hand is good enough to bet, but it earns more another way.";
-  if (x.code === "folds") return "Bluffing when you are behind is a fair thought, but it only works when they fold.";
-  if (["free", "raised"].includes(x.code) && dr) return "Betting a draw is a fair thought, but here it puts you at risk for too little.";
+  if (x.code === "folds") return "A bluff only works when they fold.";
+  if (["free", "raised"].includes(x.code) && dr) return "Betting this draw puts you at risk for too little.";
   if (x.code === "raised") return "A bet looks harmless here, but it is not.";
   return "";
 }
@@ -515,13 +516,18 @@ function against(d, m, list, when) {
   return t.behind > t.ahead + 0.05 ? `${when}, ${hand} is behind more often than ahead.` : "";
 }
 /** What the player's own choice gives up or runs into before the flop. */
-function missedPre(d, i, x, m) {
+function missedPre(d, i, x, m, opt) {
+  const wrong = verdict(d, i, opt);
+  return under(wrong, slipPre(d, i, x, m, !!wrong));
+}
+function slipPre(d, i, x, m, wrong) {
   const [k, top] = [kindOf(d.acts[i]), kindOf(d.acts[x.top])];
   const share = (q) => sum(d.freq.filter((_, j) => kindOf(d.acts[j]) === q));
   if (share(top) <= 0.5) return "This hand is on the edge, and our chart plays it more than one way.";
   if (k === top) return "";
   const ING_ = cap(ing(d.acts[i]));
-  if (share(k) >= 0.3 || (share(k) >= 0.1 && share(top) < 0.6)) return `${ING_} is no mistake: this hand can go more than one way.`;
+  if (!wrong && (share(k) >= 0.3 || (share(k) >= 0.1 && share(top) < 0.6))) return `${ING_} is no mistake: this hand can go more than one way.`;
+  if (wrong && share(k) >= 0.1) return ""; // it is wrong mostly, not always, and the verdict has said so
   if (share(k) >= 0.1) return `${ING_} is fine now and then, but mostly this hand ${top}s.`;
   const r = m.raise;
   const range = m.foe && m.seat !== undefined ? duel(m, free(d, d.view.seats[m.seat].reach)) : null;
@@ -556,20 +562,20 @@ const PRE_RULES = {
 };
 
 /** The chart has an answer, and what follows a raise was never worked out: say what can be seen and no more. */
-function unknown(d, i, m) {
+function unknown(d, i, m, opt) {
   const kind = kindOf(d.acts[mainOf(d)]);
   const hand = className(classOf(...d.hero.cards));
   const known = m.foe && m.equity !== null;
   const main = sum(d.freq.filter((_, j) => kindOf(d.acts[j]) === kind)) > 0.5 ? "mostly" : "most often";
-  const text = join([missedPre(d, i, { top: mainOf(d) }, m), m.foe ? foeRange(d, m) : "", known && kind === "raise" ? (m.equity >= 0.5 ? `${hand} is ahead of that more often than not, and the chart ${main} raises it.` : `${hand} is a little behind that on average, and still the chart ${main} raises it.`) : `The chart ${main} ${kind}s ${hand} here.`,
+  const text = join([missedPre(d, i, { top: mainOf(d) }, m, opt), m.foe ? foeRange(d, m) : "", known && kind === "raise" ? (m.equity >= 0.5 ? `${hand} is ahead of that more often than not, and the chart ${main} raises it.` : `${hand} is a little behind that on average, and still the chart ${main} raises it.`) : `The chart ${main} ${kind}s ${hand} here.`,
     "How the others answer a raise is not worked out, so this is only part of the reason."]);
   return { text, tip: told(d, "plain unknown", fitting(m, m.first ? PRE_RULES.open.slice(0, 1) : PRE_RULES.fold.slice(0, 1)))[1], code: "unknown" };
 }
 
-function pre(d, i) {
+function pre(d, i, opt) {
   const x = becausePre(d);
   const m = d.meet;
-  if (!x) return m?.pre ? unknown(d, i, m) : null;
+  if (!x) return m?.pre ? unknown(d, i, m, opt) : null;
   const hand = className(classOf(...d.hero.cards));
   const r = m.raise;
   const kind = kindOf(d.acts[x.top]);
@@ -579,8 +585,10 @@ function pre(d, i) {
   const goOn = r && free(d, r.on);
   const kick = (list, who) => kicker(d, who, list);
   const say = (text, rules) => ({ text, tip: told(d, `plain ${x.code}`, fitting(m, rules))[1], code: x.code });
-  const slip = x.code === "same" ? "" : missedPre(d, i, x, m);
-  const out = (text, rules) => say(join([slip, text]), rules);
+  const slip = x.code === "same" ? "" : missedPre(d, i, x, m, opt);
+  // The verdict and the reason come before the remark on what the player did, when there is no room for all three on a phone.
+  const wrong = slip && verdict(d, i, opt);
+  const out = (text, rules) => say(join([wrong && slip.length + text.length > (d.wide ? 250 : 340) ? wrong : slip, text]), rules);
   const doubt = (why) => say(`Take this answer as uncertain. ${why}`, PRE_RULES.odd);
   const all = m.first || m.behind.length || m.inn.length ? "the others" : m.foe;
   switch (x.code) {
@@ -638,7 +646,7 @@ function pre(d, i) {
 const lower = (t) => t[0].toLowerCase() + t.slice(1);
 const firstBlind = (d, m) => m.first && d.seats.length > 2 && m.behind.length === 1;
 
-export function plain(d, i) {
+export function plain(d, i, opt = {}) {
   if (d.multi || d.proxy || !d.meet) return null;
-  return d.street ? post(d, i) : pre(d, i);
+  return d.street ? post(d, i, opt) : pre(d, i, opt);
 }

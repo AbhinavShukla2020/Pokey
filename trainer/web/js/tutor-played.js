@@ -8,6 +8,7 @@
 //   openPlayed(hand)             a chat about this hand that begins with the walk
 //
 // Where a walk stands is read off the turns, and every card keeps what it showed, so both survive a reload.
+import { ruling } from "./honest.js";
 import { h, ago, fill, pct } from "./util.js";
 import { SEATS, STREETS, counts, mainOf, readAct } from "./model.js";
 import { name, prettyAll, read } from "./cards.js";
@@ -195,12 +196,15 @@ export function endData(chat) {
     };
   });
   const cost = rows.filter((r) => r.loss >= 0.005).sort((a, b) => b.loss - a.loss)[0];
-  return { title: titleOf(hand), c: hand.cards, b: hand.board, rows, worst: cost ? `The decision that cost most: the ${cost.street.toLowerCase()}, ${worth(hand, cost.loss)}.` : "", ...(hand.cur && { unit: unitOf(hand) }) };
+  const sure = solve.spots.filter((x) => x.state === "done" && !unsure(x) && x.g && counts(x.g));
+  const said = solve.spots.some((x) => x.state === "wait") ? "" : ruling({ judged: sure.length, bad: sure.filter((x) => x.g.score < 100).length, lost: sure.reduce((n, x) => n + (x.g.loss || 0), 0), cost: (l) => worth(hand, l) });
+  return { verdict: said, title: titleOf(hand), c: hand.cards, b: hand.board, rows, worst: cost ? `The decision that cost most: the ${cost.street.toLowerCase()}, ${worth(hand, cost.loss)}.` : "", ...(hand.cur && { unit: unitOf(hand) }) };
 }
 const soundEnd = (e) => !!e && cards(e.c, 2) && cards(e.b, 5) && Array.isArray(e.rows) && e.rows.every((r) => r && strings([r.street, r.did, r.best, r.result]));
 function endCard(e) {
   return h("figure.tv.tm-card.is-played",
     h("div.tv-head", h("div.tv-names", h("b.tv-title", "Your whole hand"), h("span.tv-sub", String(e.title || "")))),
+    e.verdict && h("p.tm-line", h("b", String(e.verdict))),
     h("div.tm-hand", h("div", h("small", "You"), cardRow(e.c, { small: true })), e.b.length > 0 && h("div", h("small", "Board"), cardRow(e.b, { small: true }))),
     h("table.tm-diff.tm-steps-table.tm-played", h("thead", h("tr", h("td"), ["You", "Solver, mostly", "Result"].map((t) => h("th", { scope: "col" }, t)))),
       h("tbody", e.rows.map((r) => h("tr", h("th", { scope: "row" }, r.street), h("td", r.did), h("td", r.best || "No answer"), h("td", r.result, num(r.loss) && r.loss >= 0.005 && h("span.num", ` ${worth(soundUnit(e.unit), r.loss)}`)))))),

@@ -56,7 +56,7 @@ export function understood(ctx, { onMatch, chat } = {}) {
     // The talk below should know about it when the player asks on.
     if (chat) chat.aside = `the app asked what the solver does with ${q.name} at this same decision. The player said ${q.options[k].toLowerCase()}, which is ${ok ? "right" : "wrong"}. ${q.after}`;
     const next = onMatch && h("button.btn.small", { type: "button", onclick: onMatch }, "Deal me a matching spot");
-    fill(el, h("div.co-checked", { role: "status" }, cardRow(q.cards, { small: true }), h("p", ok ? h("b.ok", "Yes. ") : h("b.warn", "Not quite. "), text(q.after))), next);
+    fill(el, h("div.co-checked", { role: "status" }, cardRow(q.cards, { small: true }), h("p", ok ? h("b.ok", "Right. ") : h("b.warn", "Wrong. "), text(q.after))), next);
     next?.focus({ preventScroll: true });
   };
   const ask = () => {

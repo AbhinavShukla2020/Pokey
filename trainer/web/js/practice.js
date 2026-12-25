@@ -346,7 +346,7 @@ class Run {
 /* ---------- pieces of the trainer ---------- */
 
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
-const WIDE = "Take these numbers loosely. Against a 3-bet from a blind our solver still calls with too many hands, so the caller's range is wider than it should be.";
+const WIDE = "Take this loosely: against a 3-bet from a blind our solver calls with too many hands.";
 /** Does an answer say something about the player? Not where the solver was guessing. */
 const judged = (e) => !e.d.rough && !e.d.proxy && counts(e.g);
 
@@ -582,7 +582,7 @@ function rangeAnswer(e) {
   hush();
   const word = (i) => (q.options[i].cards ? className(classOf(...q.options[i].cards)) : q.options[i].text);
   return h("div.pr-fb.land",
-    h("div.pr-grade", { role: "status" }, h("span.pr-mark", { class: e.right ? "ok" : "bad" }, icon(e.right ? "check" : "cross")), h("h3", { class: e.right ? "ok" : "bad" }, e.right ? "Right" : "Not quite"),
+    h("div.pr-grade", { role: "status" }, h("span.pr-mark", { class: e.right ? "ok" : "bad" }, icon(e.right ? "check" : "cross")), h("h3", { class: e.right ? "ok" : "bad" }, e.right ? "Right" : "Wrong"),
       h("span.num", e.right ? word(e.i) : `Better: ${word(q.right)}`)),
     q.after.map((t) => h("p.pr-better", t)),
     rangeView(q.d, { picked: q.picks?.[0], who: q.d.seats[q.d.hero.seat].name }),

@@ -66,11 +66,11 @@ test("a wrong choice is answered, a right one is not told off", async () => {
   const d = await decision("pf|f f f|100", "AhAd");
   await drills.rangeEquity(d);
   const [f, r] = ["f", "r"].map((k) => d.acts.findIndex((a) => a.t === k));
-  assert.match(why(d, f).plain.text, /^Folding throws away/);
+  assert.match(why(d, f).plain.text, /^Folding is a mistake here\. It throws away/);
   assert.doesNotMatch(why(d, r).plain.text, /Folding|feels safe/);
   let wrong = 0;
   for (const { d, t } of all.filter((x) => !seldom(x.d))) for (const i of d.acts.keys()) {
-    const slip = /^(Folding throws|You are behind right now|A fold (feels|looks)|It is tempting|A call (hopes|looks)|Just calling|Checking (is too|gives)|A check looks|A raise looks|Raising a decent|Betting a (hand|draw)|Your hand is good enough to bet|Bluffing when|A bet looks)/.test(why(d, i).plain?.text);
+    const slip = /(?:^|\. )(It throws|Folding throws|You are behind right now|A fold (feels|looks)|It is tempting|A call (hopes|looks)|Just calling|Checking (is too|gives)|A check looks|A raise looks|Raising a decent|Betting (a hand|this draw)|Your hand is good enough to bet|A bluff only|A bet looks)/.test(why(d, i).plain?.text);
     if (i === t.at) assert.ok(!slip, why(d, i).plain?.text);
     else wrong += slip;
   }

@@ -1,0 +1,47 @@
+// How the tutor judges: bluntly about the play, never about the person, and never surer than the solver is.
+//
+//   HONEST          the rules every talk with Claude begins with (RULES in tutor-facts.js)
+//   BLUNT           the same in short, for a request that goes without RULES
+//   ruling({...})   a whole hand: how many decisions were wrong and what they cost, whoever won the pot
+//   verdict(d, i)   "Folding is a big mistake here.": the first sentence under a wrong answer, "" where there is nothing to call wrong
+import { counts, grade, kindOf, mainOf } from "./model.js";
+
+export const HONEST = `Being honest, brutally so:
+- Verdict first. When the player made or proposes a play, the first sentence says whether it is right, wrong or too close to call. Call a mistake a mistake, say in plain words what it costs, a little or a lot, as far as the facts show it, and then why. No warm-up and no cushion: never "good try", "nice idea", "an easy one to miss" or "but overall you did well".
+- Praise only what the facts show to be right, in half a sentence. When the play is right and the reason for it is wrong, say both.
+- Judge each reason the player gives with one of four verdicts, the same the app uses: "Right." (true, and what decides this hand), "True, but not what matters.", "Wrong." or "Can't tell." (the facts do not settle it). Never let a true remark that changes nothing pass for a good reason.
+- When they push back, weigh the argument and nothing else. Repeating it, being sure of it or having played for years is no argument, so the verdict stays, in new words. A better argument or a fact you did not have changes it: then say that you were wrong and which point changed it.
+- A result proves nothing. A bad play that won is still bad and a good one that lost is still good: say so whenever they argue from who won.
+- On a run or on all their results, start with the biggest problem, by what it costs. Do not dress up a small sample or a flat result: a few hands prove nothing either way, and no change is no progress.
+- Be as honest about what you do not know. Where the facts call the answer uncertain, an estimate or too close, "Can't tell." is the verdict, and flops with three or more players are estimates at best. Being blunt never makes an unsure answer sound sure.
+- Blunt about the play, never about the person: no insults, no sarcasm, no scolding, no guesses at what they were thinking.`;
+
+export const BLUNT = "Be blunt about the play and never about the person: name the problem first, without praise or a cushion, and claim no more than the lines above show.";
+
+const ING = { fold: "Folding", check: "Checking", call: "Calling", raise: "Raising" };
+/** The verdict and what follows it, without naming the play twice in a row. */
+export const under = (said, more) => (said && more ? `${said} ${more.replace(/^(?:Folding|Checking|Just calling) (throws|is too careful|gives|misses|passes)/, "It $1")}` : said || more || "");
+/** `simple`: sizes are graded as one, as the practice screen can be set to. A wrong size is no wrong play: the words for that are elsewhere. */
+export function verdict(d, i, { simple } = {}) {
+  if (d.proxy || !d.acts?.[i]) return "";
+  const top = d.multi ? d.ev.indexOf(Math.max(...d.ev)) : mainOf(d);
+  const [k, best] = [kindOf(d.acts[i]), kindOf(d.acts[top])];
+  const [g, whole] = [grade(d, i, { simple }), grade(d, i, { simple: true })];
+  if (k === best || [g, whole].some((x) => !counts(x) || x.score === 100)) return "";
+  const act = d.acts[i].t === "b" ? "Betting" : ING[k];
+  // Without a value nobody knows what it costs, only how often the solver does it. Where even that is graded mildly, the chart is not sure enough.
+  const often = d.freq.reduce((n, f, j) => n + (kindOf(d.acts[j]) === k ? f : 0), 0);
+  // The solver calls too much against a 3-bet from a blind: that a call is wrong there is certain all the same, the rest is not.
+  const loose = d.wide && !(k === "call" && best === "fold");
+  if (g.loss === null) return loose ? `${act} is probably a mistake here.` : g.grade !== "inaccuracy" ? `${act} is a mistake here.` : often >= 0.15 ? `${act} is probably a small mistake here.` : often >= 0.04 ? `${act} is wrong here most of the time.` : `${act} is probably a mistake here.`;
+  // Flops with three and more players are solved roughly.
+  return `${act} is ${d.multi && d.street === 1 ? "very likely " : loose ? "probably " : ""}a ${{ inaccuracy: "small mistake", mistake: "mistake", blunder: "big mistake" }[g.grade]} here.`;
+}
+
+/** How the hand was played, before who won it. `lost` in bb, over the decisions whose cost is known. */
+export function ruling({ bad, judged, lost, won, gone, cost = (x) => `${x.toFixed(2)} bb` }) {
+  if (!judged) return "None of your decisions can be graded, so there is no verdict on this hand.";
+  const luck = bad && won ? " Winning the pot does not change that." : !bad && gone ? " Losing the pot does not change that." : "";
+  if (!bad) return `No mistakes in ${judged === 1 ? "the one graded decision" : `${judged} graded decisions`}.${luck}`;
+  return `${bad} of ${judged} graded decision${judged === 1 ? "" : "s"} ${bad === 1 ? "was" : "were"} wrong${lost >= 0.005 ? `, and you gave up ${cost(lost)} where the cost is known` : ""}.${luck}`;
+}

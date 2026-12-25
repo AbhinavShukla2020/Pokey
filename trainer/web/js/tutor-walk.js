@@ -10,6 +10,7 @@
 //
 // What a step shows is kept with the chat. The hand itself is not: after a reload it is solved again from the last step kept there
 // and goes on. The opponent then gets new cards that fit the betting, which nobody can notice: they were never shown.
+import { ruling } from "./honest.js";
 import { h, bb, fill, pct, uid } from "./util.js";
 import { GRADES, STREETS, counts, grade, mainOf, readAct } from "./model.js";
 import { prettyAll, read } from "./cards.js";
@@ -200,7 +201,11 @@ export function ending(w, s) {
   const sum = rows.reduce((n, r) => n + (r.loss || 0), 0);
   // The one to keep in mind: the costliest slip, or the last street played well.
   const slip = w.steps.map((x, i) => [x, rows[i]]).filter(([, r]) => counts(r.grade) && GRADES[r.grade].score < 100).sort(([, a], [, b]) => (b.loss ?? 0.01) - (a.loss ?? 0.01))[0]?.[0];
+  const bad = rows.filter((r) => counts(r.grade) && GRADES[r.grade].score < 100).length;
+  const judged = rows.filter((r) => counts(r.grade)).length;
+  const won = left ? false : s.over === "fold" || s.won > 0.99;
   return {
+    verdict: ruling({ bad, judged, lost: sum, won, gone: left || (s.over !== "fold" && s.won < 0.01) }),
     over: s.over, left, won: s.won, pot: s.pot, villain: s.over === "showdown" ? s.villain : null, seat: w.name || "The opponent", board: s.board,
     mine: w.steps[0]?.q.c || [], rows, lost: sum, tip: (slip || w.steps.at(-1))?.tip || "", slip: slip ? STREETS[slip.q.s].toLowerCase() : "",
   };
@@ -215,6 +220,7 @@ const soundEnd = (e) => !!e && Array.isArray(e.rows) && Array.isArray(e.board) &
 function endCard(e) {
   return h("figure.tv.tm-card.is-walk",
     h("div.tv-head", h("div.tv-names", h("b.tv-title", "The whole hand"), h("span.tv-sub", outcome(e)))),
+    e.verdict && h("p.tm-line", h("b", String(e.verdict))),
     h("div.tm-hand", h("div", h("small", "You"), cardRow(e.mine, { small: true })), e.villain && h("div", h("small", e.seat), cardRow(e.villain, { small: true })), e.board.length > 0 && h("div", h("small", "Board"), cardRow(e.board, { small: true }))),
     h("table.tm-diff.tm-steps-table", h("thead", h("tr", h("td"), ["You", "Solver, mostly", "Result"].map((t) => h("th", { scope: "col" }, t)))),
       h("tbody", e.rows.map((r) => h("tr", h("th", { scope: "row" }, r.street), h("td", r.did), h("td", r.best), h("td", { class: "num" }, !counts(r.grade) ? "in doubt" : r.loss === null || r.loss === undefined ? low(GRADES[r.grade].label) : r.loss < 0.005 ? "0" : `${Number(r.loss).toFixed(2)} bb`))))),

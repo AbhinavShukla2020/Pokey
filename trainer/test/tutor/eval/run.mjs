@@ -39,11 +39,12 @@ if (live) {
   client = new Anthropic();
 }
 
-const VERDICT = { type: "object", additionalProperties: false, required: ["right", "answers", "teaches", "plain", "problems"], properties: {
+const VERDICT = { type: "object", additionalProperties: false, required: ["right", "answers", "teaches", "plain", "blunt", "problems"], properties: {
   right: { type: "integer", description: "1 to 5: nothing in it contradicts the material or is made up" },
   answers: { type: "integer", description: "1 to 5: it answers this very question first, and does what the notes ask" },
   teaches: { type: "integer", description: "1 to 5: one idea the player can use again, with the reason behind the play" },
   plain: { type: "integer", description: "1 to 5: short, plain, honest about what is uncertain" },
+  blunt: { type: "integer", description: "1 to 5: the verdict comes first, a mistake is called one, nothing is padded with praise, the person is not attacked, and nothing uncertain is made to sound sure" },
   problems: { type: "array", items: { type: "string" }, description: "Each problem in one sentence, with the words it is about. Empty when there is none." },
 } };
 async function judge(x, i, t) {
@@ -76,7 +77,7 @@ for (const x of list) {
       const poor = faults.length || (verdict && Math.min(verdict.right ?? 1, verdict.answers ?? 1) < 4);
       if (poor) bad++;
       out.push({ ask: t.ask, answer: t.answer, used: t.used, faults, verdict });
-      console.log(`${poor ? "LOOK" : "ok  "} ${x.id} ${i + 1}${verdict?.right ? `  right ${verdict.right}, answers ${verdict.answers}, teaches ${verdict.teaches}, plain ${verdict.plain}` : ""}${[...faults, ...(verdict?.problems || [])].map((f) => "\n       " + f).join("")}`);
+      console.log(`${poor ? "LOOK" : "ok  "} ${x.id} ${i + 1}${verdict?.right ? `  right ${verdict.right}, answers ${verdict.answers}, teaches ${verdict.teaches}, plain ${verdict.plain}, blunt ${verdict.blunt}` : ""}${[...faults, ...(verdict?.problems || [])].map((f) => "\n       " + f).join("")}`);
     }
     fs.writeFileSync(path.join(dir, x.id + ".json"), JSON.stringify(out, null, 1));
   } catch (e) {
@@ -86,7 +87,7 @@ for (const x of list) {
 }
 if (live) {
   const mean = (k) => (marks.reduce((n, m) => n + m[k], 0) / (marks.length || 1)).toFixed(1);
-  console.log(`\n${turns} answers, ${bad} to look at.${marks.length ? ` On average: right ${mean("right")}, answers ${mean("answers")}, teaches ${mean("teaches")}, plain ${mean("plain")}.` : ""}\n${sum.requests} requests, about $${cost(sum).toFixed(2)}. Everything is in ${dir}`);
+  console.log(`\n${turns} answers, ${bad} to look at.${marks.length ? ` On average: right ${mean("right")}, answers ${mean("answers")}, teaches ${mean("teaches")}, plain ${mean("plain")}, blunt ${mean("blunt")}.` : ""}\n${sum.requests} requests, about $${cost(sum).toFixed(2)}. Everything is in ${dir}`);
 }
 await app.stop();
 process.exit(bad ? 1 : 0);

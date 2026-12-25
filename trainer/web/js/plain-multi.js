@@ -7,11 +7,12 @@
 // that cannot be told from another is not explained as if it were right, and where nothing is graded only what the cards show is said.
 // How often a hand is ahead of all the others at once is reckoned two players at a time, exact for two of them and an estimate for more, and
 // every word for it leaves room. test/tutor/multi-claims.mjs deals the hands out and checks each sentence.
+import { under, verdict as judged } from "./honest.js";
 import { sum } from "./util.js";
 import { COMBOS, combo, rank, read } from "./cards.js";
 import { isAggro, price } from "./model.js";
 import { draw, hope, own, priced, times, verb } from "./plain.js";
-import { against, closest, ends, scene } from "./multiway.js";
+import { against, closest, ends, scene, side } from "./multiway.js";
 import { and, byKind, judge, kindOf, NUMBERS } from "./multiway-lib.js";
 import { strength } from "./dealer.js";
 import { settled } from "./tutor-crowd.js";
@@ -240,14 +241,14 @@ function reasons(d, t, best, i) {
   }
   const { need } = price(d);
   const odd = against(d);
-  const spare = x.eq === null ? 0 : x.eq - need;
+  const fair = side(d); // 0: too near the price to say which side of it the hand is on
   const they = bettor(d);
   // Far from the price there is no need to do the sum.
   if (k === "f") return [first, /no pair/.test(they) ? "" : they, // that they often have nothing would speak for a call
-    x.eq !== null && x.eq < SAY.far * need ? far(d) : spare < -0.01 ? `${priced(d)}, and against ${them(d, t)} you do not get there.` : odd?.loses ? "The price looks good enough, but more bets are still to come, and with them a call loses money." : !ends(d) && spare < 0.04 ? "The price is only just about right, and more bets can still follow." : "",
+    x.eq !== null && x.eq < SAY.far * need ? far(d) : fair < 0 ? `${priced(d)}, and against ${them(d, t)} you do not get there.` : odd?.loses ? "The price looks good enough, but more bets are still to come, and with them a call loses money." : !ends(d) && x.eq !== null && x.eq - need < 0.04 ? "The price is only just about right, and more bets can still follow." : "",
     behind(d)].filter(Boolean);
   return [first, /no pair/.test(they) && they,
-    spare > 0.01 ? `${weak ? `But y${priced(d).slice(1)}` : priced(d)}, and even against ${them(d, t)} you do.`.replace("even against", t.foes.length > 1 ? "even against" : "against") : odd && !odd.loses ? "The price alone is a little short, but the betting still to come makes up for it." : "",
+    fair > 0 ? `${weak ? `But y${priced(d).slice(1)}` : priced(d)}, and even against ${them(d, t)} you do.`.replace("even against", t.foes.length > 1 ? "even against" : "against") : odd && !odd.loses ? "The price alone is a little short, but the betting still to come makes up for it." : fair === 0 ? "The price is about right." : "",
     scene(v).called > 0 && "Somebody has called already, so there is more in the pot for the same price."].filter(Boolean);
 }
 
@@ -272,7 +273,7 @@ function slip(d, t, i, best) {
   const v = d.multi.node;
   const need = d.toCall > 0 ? price(d).need : 0;
   if (k === top) return `${cap(ING[d.acts[i].t])} is right, but another size does better here.`;
-  if (k === "f") return t.ahead >= SAY.more ? "Folding throws away what is usually the best hand." : d.multi.hand.eq > need + 0.01 ? "A fold feels safe, but it passes up a good price." : "A fold feels safe, but this hand is good enough to go on.";
+  if (k === "f") return t.ahead >= SAY.more ? "Folding throws away what is usually the best hand." : side(d) > 0 ? "A fold feels safe, but it passes up a good price." : "A fold feels safe, but this hand is good enough to go on.";
   if (k === "x") return t.ahead >= SAY.more ? "Checking misses the bet that worse hands would pay." : "Checking passes up a bet that earns more.";
   if (k === "c" && top === "f") {
     const n = lower(t.foes.length);
@@ -330,7 +331,7 @@ function rules(d, t, k) {
   return l.filter(Boolean);
 }
 
-export function plainMulti(d, i) {
+export function plainMulti(d, i, opt = {}) {
   const v = d.multi.node;
   const t = table(d);
   const best = d.ev.indexOf(Math.max(...d.ev));
@@ -351,5 +352,5 @@ export function plainMulti(d, i) {
   const wrong = judge(d.ev, d.limits, i).sure;
   const why = reasons(d, t, best, i);
   const verdict = why.length > 1 ? "" : `Beyond that, no single reason for ${ING[d.acts[best].t]} stands out.`;
-  return out("reason", [wrong && slip(d, t, i, best), ...why, verdict, wrong && d.street === 1 && "Flops with this many players are solved roughly, so this is very likely, not certain."], KIND(d.acts[best]));
+  return out("reason", [wrong && under(judged(d, i, opt), slip(d, t, i, best)), ...why, verdict, wrong && d.street === 1 && "Flops with this many players are solved roughly, so this is very likely, not certain."], KIND(d.acts[best]));
 }

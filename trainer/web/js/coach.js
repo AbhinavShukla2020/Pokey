@@ -17,7 +17,7 @@ import { className, classOf, names } from "./cards.js";
 import { GRADES, actLabel } from "./model.js";
 import { flips, rangeEquity } from "./drills.js";
 import { quiz, why } from "./why.js";
-import { remember, review, runFacts } from "./coach-notes.js";
+import { remember, FEW, review, runFacts } from "./coach-notes.js";
 import { suggestions } from "./tutor-facts.js";
 import { SHORT, opening } from "./tutor-lead.js";
 import { understood } from "./tutor-understood.js";
@@ -228,7 +228,7 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
   const plan = planStrip(d); // the rest of the hand, after a flop or a turn
 
   const say = () => {
-    const w = why(d, chosen);
+    const w = why(d, chosen, { simple: !!ctx.sm });
     const { text } = unit(); // amounts as the table above writes them
     const p = w.plain;
     if (p) {
@@ -261,7 +261,7 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
       key: asked ? null : spotKey(ctx), wants, onOpen, chips: () => suggestions(ctx).filter((q) => !/drill/i.test(q)),
       first: () => opening(ctx, asked), ready,
     });
-    fill(body, asked && h("p.co-react", asked.ok ? h("b.ok", "Yes. ") : h("b.warn", "Not quite. "), unit().text(asked.after)), reasons, plan?.el, onMatch && understood(ctx, { onMatch, chat }), part.el);
+    fill(body, asked && h("p.co-react", asked.ok ? h("b.ok", "Right. ") : h("b.warn", "Wrong. "), unit().text(asked.after)), reasons, plan?.el, onMatch && understood(ctx, { onMatch, chat }), part.el);
   }
   ready.then(() => !gone && part && say());
   flips(d).then((t) => t && (flip.textContent = unit().text(t))).catch(() => {});
@@ -287,11 +287,12 @@ export function sessionPanel(all, { onDrill, nameOf = (x) => x } = {}) {
   const chat = new Chat({ kind: "topic", title: "Your last practice run", facts: [...facts, ...(wrong.length ? [`Answers that differed: ${wrong.map(spot).join("; ")}.`] : [])] });
   const part = talk(chat, {
     key: null, wants: settings().coach === "all" && all.length >= 5, chips: () => ["Which hand from this run matters most?", "How do I practise this?", "Give me a rule of thumb I can remember"],
-    first: () => ({ text: "What should I take from this run?", note: 'A short look back for the player, right under their score. [From the app: 60 to 90 words, no headings or lists. Name what went well, then the one pattern to fix and how to notice it at the table. A few hands prove little, so say so when the run was short. End with a last line of exactly this form: "Follow-ups: question | question | question"]' }),
+    first: () => ({ text: "What should I take from this run?", note: 'A short look back for the player, right under their score. [From the app: 60 to 90 words, no headings or lists. Start with the biggest problem, by what it cost, and how to notice it at the table. If nothing was wrong, say that in one sentence and stop there. Something that went right gets half a sentence at the end, and only if the facts count it over ten spots or more. With fewer than 20 spots, say that this proves no habit, good or bad. End with a last line of exactly this form: "Follow-ups: question | question | question"]' }),
   });
   const el = h("div.co.co-run", h("h2", "What to take from it"),
+    p ? h("p.co-tip", h("b", "Biggest problem: "), `${p.text} (${p.n} of ${p.of} spots). ${p.fix}${r.once ? " It was only one hand, so it may be chance." : p.n < 4 ? " A few hands prove no habit yet." : ""}`)
+      : h("p", r.good < r.n ? "Some answers were wrong, but they have nothing in common." : `Nothing wrong in this run.${r.n < FEW ? ` ${r.n} ${r.n === 1 ? "spot is" : "spots are"} too few to prove that you play this well.` : ""}`),
     r.well.length > 0 && h("ul.co-well", r.well.map((t) => h("li", icon("check"), h("span", t)))),
-    p ? h("p.co-tip", h("b", "Work on: "), `${p.text} (${p.n} of ${p.of} spots). ${p.fix}${r.once ? " It was only one hand, so it may be chance." : p.n < 4 ? " A few hands prove no habit yet." : ""}`) : h("p", "No pattern to fix in this run."),
     p && onDrill && r.drills.length > 0 && h("div.wrap", r.drills.map((id) => h("button.btn.small", { type: "button", onclick: () => onDrill(id) }, `Practise ${String(nameOf(id)).toLowerCase()}`))),
     all.some((e) => e.g.score < 100) && h("div.wrap", h("button.btn.small", { type: "button", onclick: () => import("./tutor-review.js").then((m) => m.openReview(m.fromRun(all), { title: "Your last practice run" })) }, "Talk through the costliest")),
     kept && h("p.soft", h("small", "The tutor will remember this. You can delete it on the Tutor screen.")),

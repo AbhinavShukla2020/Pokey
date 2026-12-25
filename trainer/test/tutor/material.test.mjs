@@ -31,7 +31,7 @@ test("the note asks for what the grade says", async () => {
   assert.match(await note(RIVER + ".1", "7h7d", "Call"), /mostly prefers folding, and the player's choice of calling costs too little.*Do not praise/);
   assert.match(await note("pf|f f f r2.5 f r11", "AhQc", "Fold"), /Nobody has worked out what it costs, so give no figure/);
   assert.match(await note("btn-bb4-Kd8c5h|0", "AcAh", "Bet 50%"), /close between bet 50% and bet 25%/);
-  assert.match(await note(RIVER, "9hQc", "Bet 75%"), /The player missed this\. Say first what their choice gives up/);
+  assert.match(await note(RIVER, "9hQc", "Bet 75%"), /The player got this wrong\. The first sentence says /);
   assert.match(await note("co-bb-TsTd6c|0.1.1.Qh.0", "JhTc", "Check"), /It costs little: say so/);
   assert.match(await note("pf|f f f", "Ad5d", "Raise"), /got this right/);
 });
@@ -50,7 +50,7 @@ test("several players: what is plain is said, and what is open stays open", asyn
   // The same on a flop with three, which is not graded facing a bet.
   assert.match(await note("mw|co-btn-bb-Kd8c5h|0.0.1", "5c5s", "Fold"), /facts are plain that folding is wrong here/);
   // A graded fold keeps its grade, whatever else is open.
-  assert.match(await note("mw|co-btn-bb-Kd8c5h|1.0.0.1", "5c5s", "Fold"), /The player missed this/);
+  assert.match(await note("mw|co-btn-bb-Kd8c5h|1.0.0.1", "5c5s", "Fold"), /The player got this wrong/);
   // Ace high with a tenth of the wins: a lean and no more.
   assert.equal(settled((await at("mw|co-btn-bb-Kd8c5h|0.1", "3hAd", "Call")).decision), null);
   assert.match((await lines("mw|co-btn-bb-Kd8c5h|0.1", "3hAd", "Call")).join("\n"), /Every figure leans to folding.*Call that a lean/);

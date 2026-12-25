@@ -7,6 +7,8 @@ import { settings } from "./settings.js";
 import { STREETS, counts, isAggro } from "./model.js";
 
 const DOC = "coach-notes";
+/** Fewer spots than this say nothing about how somebody plays. */
+export const FEW = 20;
 
 /** [{id, t, n, of, text, drill}] newest first. Anything odd in storage is skipped. */
 export const notes = () => (Array.isArray(store.get("meta", DOC)?.list) ? store.get("meta", DOC).list : []).filter((x) => x && typeof x.text === "string" && x.text.length < 300 && x.id);
@@ -67,14 +69,14 @@ export function review(all) {
     worst.es.forEach((e) => count.set(e.d.drill, (count.get(e.d.drill) || 0) + 1));
     pattern = { id: worst.id, text: SAY[worst.id][0] + where, fix: SAY[worst.id][1], n: worst.es.length, of, street: streets.length === 1 ? streets[0] : null, drill: [...count].sort((a, b) => b[1] - a[1])[0][0] };
   }
-  // What went well: a kind of spot answered right, best first.
+  // What was right, best first, and only where there are enough spots to say so.
   const NAMES = { pre: "Preflop decisions", facing: "Facing bets", first: "Choosing whether to bet" };
   const well = Object.keys(NAMES).map((p) => {
     const l = list.filter((e) => placeOf(e.d) === p);
     return { p, n: l.length, ok: l.filter((e) => e.g.score === 100).length };
-  }).filter((x) => x.n >= 3 && x.ok / x.n >= 0.7).sort((a, b) => b.ok / b.n - a.ok / a.n || b.n - a.n).slice(0, 2).map((x) => `${NAMES[x.p]}: ${x.ok} of ${x.n} right.`);
+  }).filter((x) => x.n >= 10 && x.ok / x.n >= 0.8).sort((a, b) => b.ok / b.n - a.ok / a.n || b.n - a.n).slice(0, 2).map((x) => `${NAMES[x.p]}: ${x.ok} of ${x.n} right.`);
   const hard = list.filter((e) => e.g.score === 100 && Math.max(...e.d.freq) < 0.75).length;
-  if (well.length < 2 && hard >= 2) well.push(`${hard} close spots played as the solver plays them.`);
+  if (well.length < 2 && hard >= 5) well.push(`${hard} close spots played as the solver plays them.`);
   return { n: list.length, good: list.filter((e) => e.g.score === 100).length, well, pattern, once: pattern?.n === 1, drills: pattern?.drill ? [pattern.drill] : [] };
 }
 
@@ -92,8 +94,9 @@ export function runFacts(all, r) {
   all = all.filter((e) => counts(e.g)); // where the solver itself is in doubt there is nothing to say about the player
   const lost = sum(all.map((e) => e.g.loss || 0));
   const out = [`A practice run of ${all.length} spots has just ended: ${all.filter((e) => e.g.score === 100).length} answers were the solver's own play${lost > 0.005 ? `, and the postflop answers gave up ${lost.toFixed(2)} bb in total` : ""}.`];
-  if (r.well.length) out.push(`Went well: ${r.well.join(" ")}`);
-  if (r.pattern) out.push(`Most costly pattern, as counted by the app: ${r.pattern.text} (${r.pattern.n} of ${r.pattern.of} spots).${r.once ? " That is a single hand, so it may be chance." : ""}`);
+  if (r.pattern) out.push(`Biggest problem, the most costly pattern as counted by the app: ${r.pattern.text} (${r.pattern.n} of ${r.pattern.of} spots).${r.once ? " That is a single hand, so it may be chance." : ""}`);
+  if (r.well.length) out.push(`Right, over ten spots or more: ${r.well.join(" ")}`);
+  if (r.n < FEW) out.push(`${r.n} graded spots are too few to prove a habit, good or bad.`);
   const wrong = all.filter((e) => e.g.score < 100).sort((a, b) => a.g.score - b.g.score).slice(0, 8);
   return [out, wrong];
 }

@@ -154,11 +154,12 @@ test("look back: known costs first, preflop only fills up, one hand once", () =>
   const r = R.lookBack(l);
   assert.equal(r.right, 1);
   const text = R.reviewText(r);
+  assert.match(text, /^\d of \d decisions in this run were wrong\./, "the verdict first");
   assert.equal([...text.matchAll(/\[\[moment/g)].length, 3);
   assert.ok(drills.drill(r.drill));
   assert.match(text, /only how often the solver does it is known/);
   assert.match(R.reviewFacts(r).join(), /cost in bb is not known/);
-  assert.match(R.reviewText(R.lookBack(flatten([{ hands: [turn({ g: "best", l: 0, a: 1 })] }]))), /Nothing here cost you/);
+  assert.match(R.reviewText(R.lookBack(flatten([{ hands: [turn({ g: "best", l: 0, a: 1 })] }]))), /^No mistakes in the one decision of this run\. That is too few to prove/);
 });
 
 test("memory: habits of asking, struggles, and the player's own hand on it", () => {

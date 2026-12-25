@@ -1,4 +1,5 @@
 // The study plan on the Tutor screen: the focus, its steps with links, and what has been ticked off.
+import { BLUNT } from "./honest.js";
 import { h, fill, ago } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
@@ -58,7 +59,7 @@ async function word(plan, p, then) {
   if (resting() || !(await aiReady()).ok) return;
   const facts = planFacts(plan, p);
   try {
-    const r = await ask([{ role: "user", content: `You are the tutor in a poker trainer. The app chose this week's study plan:\n${facts.map((f) => "- " + f).join("\n")}\n\nWrite two sentences to the player, at most 45 words: what goes wrong at the table and what to watch for while doing the steps. Plain words, "you", no greeting, no headings, no em dashes. Use no figure that is not above and promise no result. Do not list the steps; they are on screen.` }], { effort: "high" });
+    const r = await ask([{ role: "user", content: `You are the tutor in a poker trainer. The app chose this week's study plan:\n${facts.map((f) => "- " + f).join("\n")}\n\nWrite two sentences to the player, at most 45 words: what goes wrong at the table and what to watch for while doing the steps. ${BLUNT} Plain words, "you", no greeting, no headings, no em dashes. Use no figure that is not above and promise no result. Do not list the steps; they are on screen.` }], { effort: "high" });
     noted(null);
     const text = String(r.text || "").replace(/\s*\u2014\s*/g, ", ").replace(/[*_#`]/g, "").replace(/\s+/g, " ").trim();
     if (!text || r.truncated || /^\s*([-*#]|\d+\.)\s/m.test(r.text) || text.length > 420 || strayFigures(text, facts).length) return;

@@ -132,7 +132,7 @@ const claude = (opt) => {
     assert.match(await p.text(".co-check"), /Same spot, but you hold .+ What does the solver do\?/);
     await p.shot(`understood-ask-${size[0]}`);
     await p.click(".co-check .co-options button >> nth=0");
-    assert.match(await p.text(".co-check"), /^(Yes|Not quite)\. The solver (folds|calls|raises|bets|checks) it \d+% of the time/m);
+    assert.match(await p.text(".co-check"), /^(Right|Wrong)\. The solver (folds|calls|raises|bets|checks) it \d+% of the time/m);
     await p.locator(".co-check").scrollIntoViewIfNeeded();
     await p.shot(`understood-told-${size[0]}`);
     // Claude hears of it with the next question, once.
@@ -165,7 +165,7 @@ const claude = (opt) => {
     await p.locator(".co-log .tdoubt", { hasText: "Not found in the solver's data: $557" }).waitFor();
     // What the app asked for: words and amounts as on screen.
     const note = (await p.log())[0].turns.at(-1).content;
-    assert.match(note, /The player missed this/);
+    assert.match(note, /The player missed this|The player got this wrong/);
     assert.match(note, /In the player's money: pot \$/);
     await p.locator(".co-log .tdoubt").last().scrollIntoViewIfNeeded();
     await p.shot(`odds-${size[0]}${dark ? "-dark" : ""}`);
@@ -285,7 +285,7 @@ const claude = (opt) => {
     assert.equal(await p.locator(".co-why").count(), 0);
     await p.shot("coach-question");
     await p.click(".co-quiz .btn >> nth=0");
-    assert.match(await p.text(".co-react"), /Yes|Not quite/);
+    assert.match(await p.text(".co-react"), /Right|Wrong/);
     await done(p);
     assert.match((await p.log())[0].turns.at(-1).content, /Before that the app asked/);
   });
@@ -296,7 +296,7 @@ const claude = (opt) => {
     await p.waitForSelector(".act");
     await p.click(".pr-end");
     await p.waitForSelector(".co-run");
-    assert.match(await p.text(".co-run"), /Work on:/);
+    assert.match(await p.text(".co-run"), /Biggest problem:/);
     await done(p);
     await p.shot("run");
     const note = (await p.docs("meta")).find((x) => x.kind === "coach-notes");

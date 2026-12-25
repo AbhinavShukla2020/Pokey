@@ -8,7 +8,7 @@ import { h, sum } from "./util.js";
 import * as store from "./store.js";
 import { GRADES, attempt, counts, readAct } from "./model.js";
 import { flatten } from "./leaks.js";
-import { review as patternOf } from "./coach-notes.js";
+import { review as patternOf, FEW } from "./coach-notes.js";
 import { topicOfDrill, topicOfSpot } from "./tutor-topics.js";
 import { lesson } from "./lessons.js";
 import { Gone } from "./tutor-spot.js";
@@ -48,13 +48,15 @@ export function lookBack(list, { drills = null } = {}) {
 
 /** The app's own words, which stand without Claude. Up to four markers fit in one answer: three hands and the drill. */
 export function reviewText(r, what = "run") {
-  const s = [`${r.right} of ${r.n} decisions in this ${what} were ones the solver plays.${r.lost >= 0.005 ? ` The rest gave up ${r.lost.toFixed(2)} bb where the cost is known.` : ""}`];
-  if (!r.worst.length) return s[0] + " Nothing here cost you anything worth talking about.";
+  const bad = r.n - r.right;
+  if (!r.n) return "Nothing here was graded, so there is nothing to judge.";
+  if (!r.worst.length) return `No mistakes in ${r.n === 1 ? "the one decision" : `the ${r.n} decisions`} of this ${what}.${r.n < FEW ? " That is too few to prove that you play this well." : ""}`;
+  const s = [`${bad} of ${r.n} decisions in this ${what} ${bad === 1 ? "was" : "were"} wrong.${r.lost >= 0.005 ? ` All in all you gave up ${r.lost.toFixed(2)} bb where the cost is known.` : ""}`];
+  const p = r.pattern;
+  if (p) s.push(p.once ? `The costliest kind of mistake was ${p.text}, but only once, which may be chance. ${p.fix}` : `${p.n > 3 ? "**The biggest problem:**" : "**What went wrong most, though a few hands prove no habit:**"} ${p.text}, in ${p.n} of ${p.of} such spots. ${p.fix}`);
   const n = r.worst.length;
   s.push(n === 1 ? "This is the one that cost the most:" : `These ${n === 2 ? "two" : "three"} cost the most${r.worst.some((a) => typeof a.l !== "number") ? " (for preflop hands only how often the solver does it is known, not the price)" : ""}:`);
   r.worst.forEach((_, i) => s.push(`[[moment n="${i + 1}"]]`));
-  const p = r.pattern;
-  if (p) s.push(p.once ? `The costliest kind of slip was ${p.text}, but only once, which may be chance. ${p.fix}` : `${p.n > 3 ? "**The pattern:**" : "**What went wrong most, though a few hands prove no habit:**"} ${p.text}, in ${p.n} of ${p.of} such spots. ${p.fix}`);
   if (r.drill) s.push(`[[drill id="${r.drill}"]]`);
   return s.join("\n\n");
 }
@@ -93,7 +95,7 @@ export async function openReview(list, { title = "A look back", what = "run", ta
   const { aiReady } = await import("./ai.js");
   if ((await aiReady()).ok && !c.live && c.turns.length === 1) c.send("Talk me through these.", {
     effort: "high", lookups: false,
-    note: "[From the app: the player sees the decisions with the solver's answers and costs, the habit and a drill link above. In 100 to 140 words: say what the decisions have in common if they do, or that they do not; take the costliest one and give the reason the solver's action is better, using only the facts, with \"probably\" for a reason the facts do not show; end with one question the player can ask themselves at the table. No list of all the hands again, no headings, no markers.]",
+    note: "[From the app: the player sees the decisions with the solver's answers and costs, the habit and a drill link above. In 100 to 140 words: start with the biggest problem: what the decisions have in common, or that they have nothing in common; then take the costliest one, call it the mistake it is and give the reason the solver's action is better, using only the facts, with \"probably\" for a reason the facts do not show; end with one question the player can ask themselves at the table. No praise and no cushion. Decisions under 20 prove no habit: say so in one clause. No list of all the hands again, no headings, no markers.]",
   });
   return c;
 }
