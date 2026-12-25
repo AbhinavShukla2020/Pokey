@@ -93,11 +93,11 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     /* the solver's script in the browser's store is an old one, which asks for the engine under its plain name */
     c = await pw[kind].launchPersistentContext(path.join(tmp, "profile"), view);
     await set({ cache: "max-age=600", swap: other("js/worker.js", (s) => s.replace("from = m;", "from = m = { ...m, kit: undefined, wasm: m.wasm + '?old' };")), miss: "data/engine\\.wasm" });
-    p = await open(c);
+    p = await open(c, undefined, "", true);
     await p.waitForTimeout(2500);
     await p.close();
     await set({ cache: "max-age=600", miss: "data/engine\\.wasm" });
-    p = await open(c);
+    p = await open(c, undefined, "", true);
     ok(await comes(p, HAND), "an old script of the solver is noticed and replaced");
     ok(p.loads === 2, `  with one more load (${p.loads})`);
     await c.close();
