@@ -11,10 +11,12 @@ after(stop);
 const yes = (l, o) => assert.ok(T.sureLine(l.split(" ").filter(Boolean), o), l);
 const no = (l, o) => assert.ok(!T.sureLine(l.split(" ").filter(Boolean), o), l || "UTG");
 
-test("opens and one raise faced are in, everything rarer is out", () => {
-  ["", "f", "f f", "f f f", "r2.5", "f f R", "f f f r2.5 f", "R f f f f"].forEach((l) => yes(l));
+test("opens and the big blind's answer to one raise are in, everything rarer is out", () => {
+  ["", "f", "f f", "f f f", "f f f r2.5 f", "R f f f f", "f f R f f"].forEach((l) => yes(l));
+  // A raise faced from another seat: what most calls are worth there cannot be told yet.
+  ["r2.5", "f f R", "f f f r2.5", "r2.5 f f"].forEach((l) => no(l));
   // the small blind, limps, 3-bets, callers in between, big opens, all-ins
-  ["f f f f", "f f f r2.5", "c", "f f c f", "f f f r2.5 f r11", "r2.5 c", "r2.5 f f c f", "f f f r4.2 f", "f f f a f", "f f f f r3"].forEach((l) => no(l));
+  ["f f f f", "c", "f f c f", "f f f r2.5 f r11", "r2.5 c", "r2.5 f f c f", "f f f r4.2 f", "f f f a f", "f f f f r3"].forEach((l) => no(l));
   no("f f", { stack: 40 });
   no("f f", { n: 8 });
 });
