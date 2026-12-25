@@ -65,7 +65,8 @@ export function quickNote(start, done) {
     const gone = (r, s) => held.some((c) => c.r === r && c.s === s);
     fill(mine,
       h("div.slots", [0, 1].map((i) => ((c) => (c ? h("button.slot", { type: "button", "aria-label": `Remove ${c.s === undefined ? label(c.r) : pretty(c.r * 4 + c.s)}`, onclick: () => ((held = held.filter((x) => x !== c)), (step = "cards"), draw()) }, c.s === undefined ? h("span.card.bare", h("b", label(c.r))) : card(c.r * 4 + c.s))
-        : h("span.slot.empty", { class: i === held.length ? "next" : "" })))(held[i]))),
+        : h("span.slot.empty", { class: i === held.length ? "next" : "" })))(held[i])),
+        step !== "cards" && x.hand?.[2] && h("span.soft", x.hand[2] === "s" ? "suited" : "offsuit")),
       h("div.pad", step === "cards" && [
         h("div.ranks", { role: "group", "aria-label": "Rank" }, [...RANKS].map((_, k) => 12 - k).map((r) => h("button", { type: "button", "aria-pressed": String(held.some((c) => c.r === r)), onclick: () => tapRank(r) }, label(r))),
           [["s", "Suited"], ["o", "Offsuit"]].map(([k, t]) => h("button.qn-kind", { type: "button", disabled: !two || (pair && k === "s"), onclick: () => tell(k) }, t))),
