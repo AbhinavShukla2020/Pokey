@@ -311,8 +311,8 @@ export const PRE = [
   ["plain: a raise is not needed", /^(\S+) would do fine after a raise too, but the solver takes the free flop\.$/, (m, t, d) => isHand(m[1], d) && t.raise.eq > 0.495 && t.does === "x"],
   ["plain: who is left", /^(?:(Three|Four|Five|Six|Seven) players still have to act behind you|Only (.*) (?:is|are) left to act(, and can have anything)?)\.$/, (m, t, d) => (!m[3] || (t.behind.length === 1 && W(C.COMBOS.map((_, c) => [c, d.view.seats[t.behind[0]].reach[C.CLASS[c]]])) / 1326 > 0.98)) && (m[1] ? t.behind.length === ["Three", "Four", "Five", "Six", "Seven"].indexOf(m[1]) + 3 : m[2].split(" and ").length === t.behind.length && t.behind.every((s) => m[2].split(" and ").includes(d.seats[s].name)))],
   ["plain: a loose limper", /^(\S+) only limped, which we take for a loose player with many weak hands\.$|^We take (\S+) for a loose player here, one who limps many weak hands\.$/, (m, t) => (m[1] || m[2]) === t.foe && !t.raised && t.foeShare > 0.3],
-  ["plain: a loose limper", /^(\S+) only limped, so we expect a loose player(?:: many weak hands, but also many with a (higher card than yours)| who mostly has less than you)\.$/, (m, t, d) => m[1] === t.foe && !t.raised && t.foeShare > 0.3
-    && (m[2] ? part(t.theirs, (x) => x > Math.max(...d.hero.cards.map(C.rank))) > 0.39 : tally(t, t.theirs).ahead > 0.59)],
+  ["plain: a loose limper", /^(\S+) only limped, so we expect (?:many weak hands, but often a (higher card than yours)|a loose player who mostly has less than you)\.$/, (m, t, d) => m[1] === t.foe && !t.raised && t.foeShare > 0.3
+    && (m[2] ? part(t.theirs, (x) => x > Math.max(...d.hero.cards.map(C.rank))) > 0.49 : tally(t, t.theirs).ahead > 0.59)],
   ["plain: what they reraise with", /^A reraise from (\S+) is mostly (.*)\.$|^(\S+) reraised, and that is a small group of hands: mostly (.*)\.$/, (m, t) => (m[1] || m[3]) === t.foe && t.raises > 1 && t.foeShare < 0.12 && WHAT[m[2] || m[4]](t.theirs)],
   ["plain: what they reraise with", /^(\S+) reraises good hands, but some weaker ones too\.$|^(\S+) reraised, so expect good pairs and big cards\.$/, (m, t) => (m[1] || m[2]) === t.foe && t.raises > 1 && (m[1] ? part(t.theirs, (x, y) => x !== y && y < 8) > 0.24 : part(t.theirs, (x, y) => x === y || y >= 8) > 0.73)],
   ["plain: an early raise", /^(\S+) raised with (\S+) players still to act, so (\S+) needs a good hand\.$|^(\S+) plays few hands from this seat, so take the raise seriously\.$/, (m, t, d) => {
@@ -360,11 +360,11 @@ export const PRE = [
   ["plain: first to act", /^And you would play the rest of the hand first to act\.$/, (m, t, d) => d.seats.length > 2 && d.seats[d.hero.seat].name === "SB" && t.behind.length === 1],
   ["plain: does not win enough", /^\S+ does not win often enough against that\.$|^So it does not win often enough for the price\.$/, (m, t) => t.does === "f" && t.equity < t.need + 0.002],
   ["plain: price, and the hand falls short", /^You put in .*, and you do not get there\.$/, (m, t, d) => t.does === "f" && priceSaid(m.input, d) && t.equity < t.need + 0.002],
-  ["plain: not the price", /^(?:On the price alone you could call, but|You get a fair price, but|The price is not the problem:) (.*), so (you will not always get to see who wins|\S+ sees what you do on every street before deciding|there is more than one hand you would have to beat|even a pair may not be enough to win)\.$/, (m, t, d) => {
+  ["plain: not the price", /^(?:On the price alone you could call, but|You get a fair price, but|The price is not the problem:) (.*), so (you will not always get to see who wins|\S+ always sees what you do first|there is more than one hand to beat|even a pair may not win)\.$/, (m, t, d) => {
     const o = d.seats.findIndex((s) => s.name === t.foe);
     const still = /(\d+ players|\S+(?: and \S+)?) can still raise/.exec(m[1]);
     return t.does === "f" && !t.closed && t.equity > t.need - 0.002 && (still ? (/players/.test(still[1]) ? +still[1].split(" ")[0] === t.behind.length : t.behind.every((s) => still[1].split(" and ").includes(d.seats[s].name))) : !t.behind.length) && /somebody else is in/.test(m[1]) === t.inn.length > 1 && /act first/.test(m[1]) === d.hero.seat < o
-      && (!/^\S+ sees/.test(m[2]) || (m[2].startsWith(`${t.foe} `) && d.hero.seat < o)) && (!/^there is/.test(m[2]) || t.inn.length > 1)
+      && (!/^\S+ always sees/.test(m[2]) || (m[2].startsWith(`${t.foe} `) && d.hero.seat < o)) && (!/^there is/.test(m[2]) || t.inn.length > 1)
       && (!/^even a pair/.test(m[2]) || outkicked(t.theirs, d, d.hero.cards.map((c) => RANK[C.rank(c)]).sort((x, y) => RANK.indexOf(y) - RANK.indexOf(x))));
   }],
   ["plain: holds its own", /^(\S+) holds its own against that, so a fold would give up too much\.$/, (m, t, d) => isHand(m[1], d) && t.does === "c" && eqOf(t) > 0.494 && eqOf(t) > t.need],

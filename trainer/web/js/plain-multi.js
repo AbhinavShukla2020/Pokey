@@ -1,0 +1,282 @@
+// The reason under an answer in a pot with three or more players, in the words of a coach (plain.js has those for two players): what the
+// hand is against all of them at once, how likely somebody has more, whom a bet has to get past, who still acts behind. No percentages.
+//
+//   plainMulti(d, i) -> {text, tip, code}
+//
+// These solutions are rougher than those with two players, so the words follow the same limits as the grade does (`rival`, `judge`): a choice
+// that cannot be told from another is not explained as if it were right, and where nothing is graded only what the cards show is said.
+// How often a hand is ahead of all the others at once is reckoned two players at a time, exact for two of them and an estimate for more, and
+// every word for it leaves room. test/tutor/multi-claims.mjs deals the hands out and checks each sentence.
+import { sum } from "./util.js";
+import { COMBOS, combo, read } from "./cards.js";
+import { isAggro, price } from "./model.js";
+import { draw, hope, own, priced, times, verb } from "./plain.js";
+import { against, closest, ends, scene } from "./multiway.js";
+import { and, byKind, judge, kindOf, NUMBERS } from "./multiway-lib.js";
+import { strength } from "./dealer.js";
+import { settled } from "./tutor-crowd.js";
+import { told } from "./told.js";
+
+/** From which share on a word is used: more often than not, less than half the time, seldom, about half. */
+const SAY = { more: 0.56, less: 0.44, seldom: 0.18, calls: 0.57, seen: 0.02, bets: 0.45, spare: 0.03, mostly: 0.6, far: 0.6 };
+const ING = { f: "folding", x: "checking", c: "calling", b: "betting", r: "raising" };
+const KIND = (a) => (isAggro(a) ? "up" : a.t);
+const cap = (t) => t[0].toUpperCase() + t.slice(1);
+const join = (l) => l.filter(Boolean).join(" ");
+const W = (l) => sum(l.map((x) => x[1]));
+const lower = (n) => NUMBERS[n].toLowerCase();
+
+/** What a player can hold here, without the cards in sight: [[combo, weight]]. */
+const holds = (d, reach) => {
+  const out = new Set([...d.hero.cards, ...d.board]);
+  return [...reach].map((w, c) => [c, w]).filter(([c, w]) => w > 5e-4 && !COMBOS[c].some((x) => out.has(x)));
+};
+/** Shares of a list that the player's hand beats now, and that beat it. */
+function duel(d, list) {
+  const me = strength([...d.hero.cards, ...d.board]);
+  let [worse, better] = [0, 0];
+  for (const [c, w] of list) {
+    const s = strength([...COMBOS[c], ...d.board]);
+    s < me ? (worse += w) : s > me && (better += w);
+  }
+  const all = W(list) || 1;
+  return { worse: worse / all, better: better / all };
+}
+/** The weight of two hands from these lists that can be held at the same time: no card twice. */
+function both(a, b) {
+  const by = new Float64Array(52);
+  const at = new Map(b);
+  const all = W(b);
+  for (const [c, w] of b) for (const x of COMBOS[c]) by[x] += w;
+  return sum(a.map(([c, w]) => w * (all - by[COMBOS[c][0]] - by[COMBOS[c][1]] + (at.get(c) || 0))));
+}
+/** How often nobody holds a hand that `is` picks. Similar ranges want the same cards, so what one player holds makes it rarer for the next. */
+function none(lists, is) {
+  const rest = lists.map((l) => l.filter(([c]) => !is(c)));
+  const p = lists.map((l, i) => W(rest[i]) / (W(l) || 1));
+  let out = p.reduce((a, b) => a * b, 1);
+  if (out) for (let i = 0; i < lists.length; i++) for (let j = 0; j < i; j++) out *= both(rest[i], rest[j]) / both(lists[i], lists[j]) / (p[i] * p[j]);
+  return Math.min(1, out);
+}
+/** How the others stand to the hand before anything more is bet. */
+function table(d) {
+  const { node: v } = d.multi;
+  const foes = v.live.filter((q) => q !== v.p);
+  const lists = foes.map((q) => holds(d, v.reach[q]));
+  const me = strength([...d.hero.cards, ...d.board]);
+  return {
+    foes, each: lists.map((l) => duel(d, l)), ahead: none(lists, (c) => strength([...COMBOS[c], ...d.board]) > me),
+    top: 1 - none(lists, (c) => read(COMBOS[c], d.board).group >= 4),
+  };
+}
+/**
+ * What a bet or raise meets, player after player: {all: how often everybody folds, worse, better: of what goes on first}, or null where the
+ * solution has not looked closely enough. `all` is null when somebody is all-in and cannot fold, or when the line is not stored to its end.
+ */
+function meets(d, i) {
+  const v = d.multi.node;
+  if (v.mix[i] < SAY.seen) return null;
+  const foes = v.live.filter((q) => q !== v.p);
+  const go = [];
+  let [all, path, n] = [1, [...v.path, i], 0];
+  for (;; n++) {
+    const x = v.from.node(v.k, path);
+    if (!x || x.p === v.p) break;
+    const f = x.acts.findIndex((a) => a.t === "f");
+    if (f < 0) return null;
+    const l = holds(d, x.reach[x.p]).filter(([c]) => x.at(c));
+    if (!l.length) return null;
+    const stay = l.map(([c, w]) => [c, w * (1 - x.at(c).freq[f])]);
+    const on = W(stay) / W(l);
+    if (on > 0.005) go.push({ w: all * on, ...duel(d, stay.filter((y) => y[1] > 1e-6)) });
+    all *= 1 - on;
+    path = [...path, f];
+  }
+  if (!n) return null;
+  const w = sum(go.map((x) => x.w));
+  const part = (k) => (w ? sum(go.map((x) => x.w * x[k])) / w : 0);
+  return { all: n === foes.length ? all : null, called: w, worse: part("worse"), better: part("better") };
+}
+/** After a check: how often somebody behind bets, or null when it is not stored. */
+function betsBehind(d, i) {
+  const v = d.multi.node;
+  if (!v.behind.length || v.mix[i] < SAY.seen) return null;
+  let [none, path] = [1, [...v.path, i]];
+  for (let n = 0; n < v.behind.length; n++) {
+    const x = v.from.node(v.k, path);
+    const c = x?.acts.findIndex((a) => a.t === "x") ?? -1;
+    if (c < 0) return null;
+    const l = holds(d, x.reach[x.p]).filter(([y]) => x.at(y));
+    none *= l.length ? sum(l.map(([y, w]) => w * x.at(y).freq[c])) / W(l) : x.mix[c];
+    path = [...path, c];
+  }
+  return 1 - none;
+}
+
+const names = (d, l) => and(l.map((q) => d.multi.node.from.names[q]));
+/** "both opponents", "all three opponents", or the name of the only one. */
+const crowd = (d, t) => (t.foes.length === 1 ? names(d, t.foes) : t.foes.length === 2 ? "both opponents" : `all ${lower(t.foes.length)} opponents`);
+const them = (d, t) => (t.foes.length === 1 ? names(d, t.foes) : t.foes.length === 2 ? "both of them" : `all ${lower(t.foes.length)} of them`);
+
+/** Where the hand stands against all of them at once. */
+function stand(d, t) {
+  const me = own(d);
+  const s = cap(me[0]);
+  const is = verb(me, "is", "are");
+  const now = (t) => (d.street < 3 ? `Right now ${t}` : cap(t));
+  const dr = d.street < 3 && draw(read(d.hero.cards, d.board));
+  const n = t.foes.length;
+  if (dr && t.ahead < SAY.less) return `${s} ${is} usually behind for now, but ${hope(d, dr)}.`;
+  if (t.ahead >= SAY.more) return now(`${me[0]} ${is} ahead of ${crowd(d, t)} more often than not.`);
+  // The point of these pots: good enough against one, not good enough against all of them.
+  if (n > 1 && t.ahead <= SAY.less && t.each.every((x) => 1 - x.better >= SAY.more)) return `${s} would usually be ahead of any one of them, but with ${them(d, t)} still in, somebody has better more often than not.`;
+  if (t.ahead <= SAY.seldom) return told(d, "plain multi seldom", [["seldom ahead", now(`${me[0]} ${is} seldom ahead of ${crowd(d, t)}.`)], ["seldom best", now(`${me[0]} ${is} seldom the best hand${n > 1 ? ` with ${lower(n)} opponents still in` : ""}.`)]])[1];
+  if (t.ahead <= SAY.less) return n > 1 ? `With ${lower(n)} opponents, somebody has a better hand than ${me[0]} more often than not.` : now(`${me[0]} ${is} behind ${crowd(d, t)} more often than not.`);
+  return now(`${me[0]} ${is} ahead of ${crowd(d, t)} about half the time.`);
+}
+/** Who goes on after a bet. */
+const calls = (b, raise) => (!b || b.called < 0.05 ? "" : b.worse >= SAY.calls ? `When somebody goes on after a ${raise ? "raise" : "bet"}, it is mostly with a worse hand.` : b.better >= SAY.calls ? `When somebody goes on after a ${raise ? "raise" : "bet"}, it is mostly with a better hand.` : "");
+/** Whether they all fold often enough, for a hand that needs it. */
+function folds(d, t, b, i) {
+  if (!b || b.all === null) return "";
+  const v = d.multi.node;
+  const risk = d.acts[i].to - v.bets[v.p];
+  const need = risk / (risk + d.pot);
+  const raise = d.toCall > 0 ? "raise" : "bet";
+  const who = t.foes.length === 1 ? `${names(d, t.foes)} folds` : `${t.foes.length === 2 ? "Both" : `All ${lower(t.foes.length)}`} of them fold`;
+  if (b.all > need + SAY.spare) return `${who} often enough that the ${raise} makes money right there.`;
+  if (t.foes.length > 1 && b.all < need - SAY.spare) return b.all < 0.06 ? `A bluff has to get past ${them(d, t)}, and they hardly ever all fold.` : `A bluff has to get past ${them(d, t)}, and that works only ${times(b.all)}.`;
+  return "";
+}
+const behind = (d) => {
+  const l = d.multi.node.behind;
+  return l.length && d.toCall > 0 ? `${names(d, l)} can still raise behind you, so a call may cost more than it looks.` : "";
+};
+
+/** What the player who bet or raised last does it with. */
+function bettor(d) {
+  const { node: v } = d.multi;
+  const at = v.path.map((_, j) => v.from.node(v.k, v.path.slice(0, j)));
+  const j = at.findLastIndex((x, y) => isAggro(x.acts[v.path[y]]));
+  if (j < 0) return "";
+  const l = holds(d, v.reach[at[j].p]);
+  const part = (f) => W(l.filter(([c]) => f(read(COMBOS[c], d.board).group))) / (W(l) || 1);
+  const [good, none] = [part((g) => g >= 4), part((g) => g < 2)];
+  const did = `${names(d, [at[j].p])} ${at[j].acts[v.path[j]].t === "b" ? "bets" : "raises"}`;
+  if (good >= SAY.mostly) return `${did} mostly with top pair or better here.`;
+  if (none >= 0.5) return `${did} here with many hands that have no pair${d.street < 3 ? " yet" : ""}.`;
+  return good >= 0.3 ? `${did} good hands here, but weaker ones too.`.replace("raises good", "raises with good") : "";
+}
+
+/** Why the best choice is best, most telling reason first: [sentences]. */
+function reasons(d, t, best, i) {
+  const { node: v, hand: x } = d.multi;
+  const k = KIND(d.acts[best]);
+  const raise = d.toCall > 0;
+  // The bet that is spoken of: the solver's own, the player's, or the best one passed up.
+  const at = k === "up" ? best : isAggro(d.acts[i]) ? i : d.acts.map((_, j) => j).filter((j) => isAggro(d.acts[j])).sort((a, b) => d.ev[b] - d.ev[a])[0];
+  const b = at === undefined ? null : meets(d, at);
+  const weak = t.ahead <= SAY.less;
+  const first = stand(d, t);
+  if (k === "up") {
+    const good = calls(b, raise);
+    const pay = weak ? folds(d, t, b, at) : "";
+    // Two ways to win: they fold, or the draw comes in.
+    const dr = weak && !pay.includes("makes money") && d.street < 3 && !d.acts[at].allin && b?.all >= 0.15 && draw(read(d.hero.cards, d.board));
+    const pays = !weak && !b && "Worse hands that want to stay have to pay for it.";
+    const fits = [pays, dr && `If ${t.foes.length === 1 ? `${names(d, t.foes)} folds` : "they all fold"}, you win right away, and if somebody goes on, you can still improve.`, /worse hand/.test(good) && good, /makes money/.test(pay) && pay].filter(Boolean);
+    return [first, ...fits];
+  }
+  if (k === "x") {
+    const no = weak ? folds(d, t, b, at) : "";
+    const next = betsBehind(d, best);
+    return [first,
+      /works only|hardly ever/.test(no) && no,
+      b?.better >= SAY.calls && calls(b, raise),
+      !weak && next >= SAY.bets && `${names(d, v.behind)} can still bet after your check, and often ${v.behind.length === 1 ? "does" : "one of them does"}.`,
+      weak && t.foes.length > 1 && t.top >= SAY.more && !/somebody/.test(first) && `With ${lower(t.foes.length)} opponents, somebody has top pair or better more often than not.`,
+    ].filter(Boolean);
+  }
+  const { need } = price(d);
+  const odd = against(d);
+  const spare = x.eq === null ? 0 : x.eq - need;
+  const they = bettor(d);
+  // Far from the price there is no need to do the sum.
+  if (k === "f") return [first, /no pair/.test(they) ? "" : they, // that they often have nothing would speak for a call
+    x.eq !== null && x.eq < SAY.far * need ? "You win far too seldom to pay for it." : spare < -0.01 ? `${priced(d)}, and against ${them(d, t)} you do not get there.` : odd?.loses ? "The price looks good enough, but more bets are still to come, and with them a call loses money." : "",
+    behind(d)].filter(Boolean);
+  return [first, /no pair/.test(they) && they,
+    spare > 0.01 ? `${weak ? `But y${priced(d).slice(1)}` : priced(d)}, and even against ${them(d, t)} you do.`.replace("even against", t.foes.length > 1 ? "even against" : "against") : odd && !odd.loses ? "The price alone is a little short, but the betting still to come makes up for it." : "",
+    scene(v).called > 0 && "Somebody has called already, so there is more in the pot for the same price."].filter(Boolean);
+}
+
+/** What the player's own choice gives up or runs into, when it is surely worse. */
+function slip(d, t, i, best) {
+  const [k, top] = [KIND(d.acts[i]), KIND(d.acts[best])];
+  const v = d.multi.node;
+  const need = d.toCall > 0 ? price(d).need : 0;
+  if (k === top) return `${cap(ING[d.acts[i].t])} is right, but another size does better here.`;
+  if (k === "f") return t.ahead >= SAY.more ? "Folding throws away what is usually the best hand." : d.multi.hand.eq > need + 0.01 ? "A fold feels safe, but it passes up a good price." : "A fold feels safe, but this hand is good enough to go on.";
+  if (k === "x") return t.ahead >= SAY.more ? "Checking misses the bet that worse hands would pay." : "Checking passes up a bet that earns more.";
+  if (k === "c") return top === "f" ? (t.foes.length > 1 ? "A call looks cheap, but you have to beat every one of them, not only the one who bet." : "A call looks cheap, but this hand does not earn it back.") : v.behind.length ? `Just calling lets ${names(d, v.behind)} in behind you for the same price.` : "Just calling is too careful with this hand.";
+  if (d.toCall > 0) return top === "f" ? "A raise puts even more money in with a hand that is better let go." : "A raise feels strong, but this hand does better with a call.";
+  return t.foes.length > 1 ? `A bet has to get past ${them(d, t)}, and one good hand among them is enough to spoil it.` : "A bet feels strong, but this hand does better with a check.";
+}
+
+/** Rules without figures. Those about what this kind of hand does hold for this very pot; the others hold in every one. */
+function rules(d, t, k) {
+  const { node: v } = d.multi;
+  const kind = kindOf(combo(...d.hero.cards), v.board);
+  const of = v.doubt === null || k === null ? {} : byKind(v);
+  const part = (e, y) => sum(e.mix.map((f, i) => (KIND(v.acts[i]) === y ? f : 0)));
+  const mine = of[kind]?.share >= 0.04 ? of[kind] : null;
+  const strong = kind === "strong" || kind === "top";
+  const weak = kind === "pair" || kind === "air";
+  const many = t.foes.length > 1;
+  const [dr, pr, air] = ["draw", "pair", "air"].map((y) => (of[y]?.share >= 0.04 ? of[y] : null));
+  const l = d.toCall > 0 ? [
+    against(d)?.loses && ["pm least", "While others can still bet, the price is only the least a call needs."],
+    k === "up" && kind === "strong" && mine && part(mine, "up") > part(of.all, "up") + 0.1 && ["pm strong raise", "With several players in, raise your strong hands. There are more who can pay you."],
+    k === "c" && kind === "strong" && mine && part(mine, "c") > 0.5 && ["pm strong call", "A strong hand does not have to raise every time."],
+    k === "f" && weak && mine && part(mine, "f") > 0.6 && many && ["pm weak fold", "A bet into several players is a warning. Let your weak hands go."],
+    k !== "up" && dr && pr && (kind === "draw" || kind === "pair") && part(pr, "f") > part(dr, "f") + 0.1 && ["pm draws", "Against several players, hold on to a draw before you hold on to a small pair."],
+    ends(d) && ["pm exact", "When your call ends the betting, only the price counts."],
+    v.behind.length && k !== "up" && ["pm behind", "Before you call, look who can still raise behind you."],
+    many && ["pm beat all", "You have to beat every hand still in, not only the one that bet."],
+    scene(v).called > 0 && k !== "up" && ["pm calls", "Each call before yours makes your price better, but it is also one more hand to beat."],
+  ] : [
+    k === "up" && strong && mine && many && part(mine, "up") > part(of.all, "up") + 0.1 && ["pm value", "Into several players, bet your strong hands first."],
+    k === "x" && strong && mine && many && part(mine, "x") > 0.5 && ["pm strong check", "Even good hands often check into several players."],
+    dr && air && (kind === "draw" || kind === "air") && part(dr, "up") > part(air, "up") + 0.08 && ["pm draw bluff", "When you bet without a made hand, prefer one that can still improve."],
+    k === "x" && weak && mine && many && part(mine, "x") > 0.7 && ["pm weak check", "Into several players, most weak hands just check."],
+    k !== "up" && many && (kind === "draw" || kind === "air") && ["pm all fold", "A bluff has to get past everybody. The more players are in, the less often it works."],
+    many && (kind === "pair" || kind === "top") && ["pm one pair", "The more players are in, the less one pair is worth: any one of them can have you beat."],
+    many && k === null && ["pm count", "Before you bet, count the players who still have to fold or call."],
+    many && k !== null && ["pm name", "Before you bet into several players, name the worse hands that would call."],
+  ];
+  return l.filter(Boolean);
+}
+
+export function plainMulti(d, i) {
+  const v = d.multi.node;
+  const t = table(d);
+  const best = d.ev.indexOf(Math.max(...d.ev));
+  const out = (code, l, k) => {
+    // As much as fits on a phone above the button, the most telling first.
+    let text = "";
+    for (const s of l.filter(Boolean)) if (!text || text.length + s.length < 300) text = join([text, s]);
+    return { text, tip: told(d, `plain multi ${code}`, rules(d, t, k))[1], code };
+  };
+  // Facing a bet with far more than the price asks for: that a fold is wrong needs no exact solution.
+  if (v.doubt === null && settled(d)) return out("rough", ["Folding is wrong here, that much is sure. Which of the other choices is best, our solution is too rough to say.", stand(d, t), behind(d)], null);
+  if (v.doubt === null) return out("rough", [`Take this answer as uncertain. ${v.notYet ? "In a spot like this" : "With this many players"} our solution is too rough to say which choice is right.`, stand(d, t), behind(d)], null);
+  const near = closest(d, i);
+  if (near >= 0) {
+    if (!(d.limits[near] < 1e3)) return out("unseen", [`Our solver hardly looked at ${ING[d.acts[near].t]} here, so we cannot say how good it is.`, stand(d, t), behind(d)], null);
+    return out("near", [`${cap(ING[d.acts[best].t])} and ${ING[d.acts[near].t]} are too close here for our solution to tell apart, so neither counts as a mistake.`, stand(d, t), behind(d)], null);
+  }
+  const wrong = judge(d.ev, d.limits, i).sure;
+  const why = reasons(d, t, best, i);
+  const verdict = why.length > 1 ? "" : `Beyond that, no single reason for ${ING[d.acts[best].t]} stands out.`;
+  return out("reason", [wrong && slip(d, t, i, best), ...why, verdict, wrong && d.street === 1 && "Flops with this many players are solved roughly, so this is very likely, not certain."], KIND(d.acts[best]));
+}

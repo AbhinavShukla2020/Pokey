@@ -38,7 +38,7 @@ const ING = { f: "folding", x: "checking", c: "calling", b: "betting", r: "raisi
 /* ---------- dealing ---------- */
 
 /** What was bet on this street before a decision. */
-function scene(v) {
+export function scene(v) {
   const done = v.path.map((i, j) => v.from.node(v.k, v.path.slice(0, j)).acts[i]);
   const ups = done.filter(isAggro).length;
   const last = done.findLastIndex(isAggro);
@@ -311,7 +311,7 @@ const names = (d, qs) => and(qs.map((q) => d.multi.node.from.names[q]));
 const equities = (v) => `If the rest were dealt out now, ${and(v.live.map((q) => `${v.from.names[q]} would win ${pct(v.eq[q])}`))} of the time.`;
 
 /** Does a call end all betting? On the river, or when at most one player would have chips left, with nobody left to act. */
-const ends = (d) => {
+export const ends = (d) => {
   const v = d.multi.node;
   return !v.behind.length && (v.street === 3 || v.live.filter((q) => (q === v.p ? v.stacks[q] - d.toCall : v.stacks[q]) > 0.005).length < 2);
 };
@@ -319,7 +319,7 @@ const ends = (d) => {
  * Where the price alone would give the wrong answer: a call that loses with more equity than it asks for, or earns with less.
  * {loses, by} in bb, or null. Only gaps the solution can tell, and equities that differ by more than they can be off.
  */
-function against(d) {
+export function against(d) {
   const { hand: x } = d.multi;
   const c = d.acts.findIndex((a) => a.t === "c");
   if (c < 0 || !(d.toCall > 0) || x.eq === null || ends(d) || Math.abs(d.ev[c]) <= d.limits[c]) return null;
@@ -373,6 +373,13 @@ function rules(d) {
   ].filter(Boolean);
 }
 
+/** The other side of a choice that cannot be told apart: the answer itself, unless it is the kind that came out ahead. -1 when it can be told. */
+export function closest(d, i) {
+  const best = d.ev.indexOf(Math.max(...d.ev));
+  return rival(d, i) < 0 ? -1 : KIND(d.acts[i]) === KIND(d.acts[best]) ? rival(d, i)
+    : d.ev.reduce((m, e, k) => (KIND(d.acts[k]) === KIND(d.acts[i]) && d.ev[best] - e <= d.limits[k] && e > d.ev[m] ? k : m), i);
+}
+
 export function why(d, i) {
   const { node: v, hand: x } = d.multi;
   const top = mainOf(d.freq);
@@ -381,9 +388,7 @@ export function why(d, i) {
   const out = [];
   const j = judge(d.ev, d.limits, i);
   const next = d.ev.map((e, k) => [e, k]).filter(([, k]) => KIND(d.acts[k]) !== KIND(d.acts[best])).sort((a, b) => b[0] - a[0])[0];
-  // The other side of a choice that cannot be told apart: the answer itself, unless it is the kind that came out ahead.
-  const near = rival(d, i) < 0 ? -1 : KIND(d.acts[i]) === KIND(d.acts[best]) ? rival(d, i)
-    : d.ev.reduce((m, e, k) => (KIND(d.acts[k]) === KIND(d.acts[i]) && d.ev[best] - e <= d.limits[k] && e > d.ev[m] ? k : m), i);
+  const near = closest(d, i);
   if (v.doubt === null) out.push(`Uncertain${v.notYet ? `. ${v.notYet} ` : `: with ${NUMBERS[v.many].toLowerCase()} players on the ${STREET[v.street]}, our solution is too rough to say which choice is right. `}It would ${KIND(d.acts[top]) === "raise" && !(d.toCall > 0) ? "bet" : KIND(d.acts[top])} ${pct(d.acts.reduce((t, a, k) => t + (KIND(a) === KIND(d.acts[top]) ? d.freq[k] : 0), 0))} of the time.`);
   else if (j.sure) out.push(`${cap(say(best))} is worth ${two(d.ev[best])} bb, ${say(i)} ${two(d.ev[i])}. This solution can tell actions apart from about ${two(j.limit)} bb, so ${v.street === 1 ? (d.acts[i].t === "r" ? "this is probably a mistake; raises are the least certain here" : "this is very likely a mistake, though not a certain one") : j.loss > SURE * j.limit ? "the gap is real" : "the gap is very likely real, though not for certain"}.`);
   // No limit at all: the action hardly came up while solving, so its number may be far off, and "close" would be a wrong word for it.

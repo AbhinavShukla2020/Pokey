@@ -12,6 +12,7 @@ import { explain, holding, odds, villainOf } from "./drills.js";
 import { chartFamily, modelLimper, outOfOrder, rangeMakeup } from "./tutor-facts.js";
 import { becausePre, ideas } from "./preflop-why.js";
 import { plain } from "./plain.js";
+import { plainMulti } from "./plain-multi.js";
 import { told } from "./told.js";
 import { explained, fairTip, isReason } from "./realise.js";
 
@@ -120,7 +121,7 @@ export function tip(d) {
 }
 
 export function why(d, i) {
-  if (d.multi) return d.multi.why(i);
+  if (d.multi) return { ...d.multi.why(i), plain: plainMulti(d, i) };
   const said = reasoned(d, i);
   // More equity than the price asks for is never left standing as if it settled the matter.
   const lines = explained(d, said.lines);

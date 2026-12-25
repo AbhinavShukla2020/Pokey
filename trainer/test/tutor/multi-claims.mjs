@@ -10,6 +10,7 @@ const L = await load("multiway-lib.js");
 const { DOUBT } = L;
 const MW = await load("multiway.js");
 const S = await load("multiway-solve.js");
+const { plainMultiVerdicts } = await import("./plain-multi-claims.mjs");
 const { why } = await load("why.js");
 const { strength } = await load("dealer.js");
 const sum = (l) => l.reduce((a, b) => a + b, 0);
@@ -96,7 +97,7 @@ export function truth(d, rnd = dice(1)) {
   return {
     v, x, foes, behind, called, pay, win, need: pay > 0 ? pay / (win + pay) : null, over: !behind.length && (v.board.length === 5 || rich < 2),
     many, rough: line === null, limped, shut, limits: x.noise.map((z) => (line === null ? Infinity : Math.max(0.05, 2 * gain + 2 * z))), kind: KIND(C.combo(...d.hero.cards), v.board), does: doing(v), eq: dealt(v, d.hero.cards, rnd),
-    names: (l) => l.map((q) => pot.names[q]).join(", ").replace(/, ([^,]*)$/, " and $1"),
+    rnd, names: (l) => l.map((q) => pot.names[q]).join(", ").replace(/, ([^,]*)$/, " and $1"),
   };
 }
 
@@ -182,7 +183,7 @@ export const priceTrap = (d, t) => {
 export function verdicts(d, t) {
   const out = d.acts.flatMap((_, i) => {
     const w = why(d, i);
-    return [...w.lines.map((x) => judge(x, LINES, t, d, i)), ...(w.tip && i === 0 ? [judge(w.tip, TIPS, t, d, i)] : [])];
+    return [...plainMultiVerdicts(w.plain, d, i, t, t.rnd), ...w.lines.map((x) => judge(x, LINES, t, d, i)), ...(w.tip && i === 0 ? [judge(w.tip, TIPS, t, d, i)] : [])];
   });
   return out;
 }

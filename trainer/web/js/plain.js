@@ -467,7 +467,7 @@ function foeRange(d, m) {
   const did = !m.raised ? "limps" : m.raises > 1 ? "reraises" : "raises";
   const o = m.foe;
   if (modelLimper(d, o)) return told(d, "plain limper words", [
-    part((x) => x > shape(d).x) >= SAY.half && ["limp higher", `${o} only limped, so we expect a loose player: many weak hands, but also many with a higher card than yours.`],
+    part((x) => x > shape(d).x) >= 0.5 && ["limp higher", `${o} only limped, so we expect many weak hands, but often a higher card than yours.`],
     duel(m, l).ahead >= SAY.most && ["limp behind", `${o} only limped, so we expect a loose player who mostly has less than you.`],
     ["limp loose", `${o} only limped, which we take for a loose player with many weak hands.`],
     ["limp weak", `We take ${o} for a loose player here, one who limps many weak hands.`],
@@ -617,9 +617,9 @@ function pre(d, i) {
     if (x.code === "price") return out(join([foeRange(d, m), bad || `${hand} does not win often enough against that.`, bad ? "So it does not win often enough for the price." : `${priced(d)}, and you do not get there.`]), PRE_RULES.fold);
     const but = [m.behind.length && `${seats.length > 2 ? `${seats.length} players` : seats.join(" and ")} can still raise`, m.inn.length && "somebody else is in as well", firstAfter(d, m) && "you have to act first after the flop"].filter(Boolean);
     return out(join([foeRange(d, m), bad, `${told(d, "plain price words", [["price alone", "On the price alone you could call, but"], ["not the problem", "The price is not the problem:"], ["fair", "You get a fair price, but"]])[1]} ${but.length ? `${but.length > 1 ? `${but.slice(0, -1).join(", ")} and ${but.at(-1)}` : but[0]}` : "the betting goes on after it"}, so ${told(d, "plain price end", [
-      firstAfter(d, m) && ["end first", `${m.foe} sees what you do on every street before deciding`],
-      m.inn.length && ["end more", "there is more than one hand you would have to beat"],
-      k && ["end pair", "even a pair may not be enough to win"],
+      firstAfter(d, m) && ["end first", `${m.foe} always sees what you do first`],
+      m.inn.length && ["end more", "there is more than one hand to beat"],
+      k && ["end pair", "even a pair may not win"],
       ["end showdown", "you will not always get to see who wins"],
     ].filter(Boolean))[1]}.`]), PRE_RULES.fold);
   }

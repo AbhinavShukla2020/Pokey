@@ -1,5 +1,6 @@
 // The evaluation set without a model: every request can be built and holds what its answer needs, every lookup named in a
 // case is really made, and the reference answers pass the same checks a real answer will have to pass.
+import "./eval/sample-only.mjs"; // before anything that opens the library
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { CASES } from "./eval/cases.mjs";

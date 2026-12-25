@@ -97,7 +97,9 @@ A hand after the flop is on the table at once and is then played out for up to 7
   When it speaks up is `settings().coach` (`"all"`, `"mistakes"`, `"ask"`); `settings().socratic` asks a question first.
 * `js/plain.js`: `plain(d, i) -> {text, tip, code}` or null: the reason as a coach says it at the table, without percentages, and the rule that goes with it. `why()`
   hands it on as `plain`, and the panel under an answer shows it first, with `lines` and `tip` closed under "The numbers"; Claude is told what was read there.
-  It is null in pots of three or more after the flop, for a hand that never gets here, and until `meet` is there: then the figures are shown as before.
+  Pots of three or more have `js/plain-multi.js` for it (`plainMulti(d, i)`, checked by `test/tutor/plain-multi-claims.mjs`): what the hand is against all of them at once,
+  whom a bet has to get past, who acts behind. It follows the limits of the grade: what cannot be told apart, or is not graded, is said to be so and not explained.
+  It is null for a hand that never gets here, and until `meet` is there: then the figures are shown as before.
   Which share makes "most" or "hardly ever" stands once, in `SAY`. A choice that was wrong is answered first (`missed`, `missedPre`). Before the flop "ahead" is counted hand by hand (`meet.duel`), and "mostly" is more than half.
   Each sentence has a kind in `test/tutor/plain-claims.mjs`, which works it out again from the solution or
   the charts; `claims.mjs` and `pre-claims.mjs` ask it for every choice of every decision, and a new sentence without a kind fails.
