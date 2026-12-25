@@ -65,3 +65,23 @@ test("nothing is close before the list is there, and then only what was measured
   assert.ok(C.closeness(q("Qc6d", ["f", "f", "f", "f", "f"], 1, 98, 8), 1), "the button of eight");
   assert.ok(C.closeness(q("Ac8d", ["f"], 1, 98, 7), 1), "second of seven, as first of six");
 });
+
+test("a hand of the player's own that was close is called so in the list too", async () => {
+  const [{ grades, worst }, { blank, toHistory }] = await Promise.all(["own-hands.js", "hand.js"].map((f) => import(`../../web/js/${f}`)));
+  const at = async (cards) => worst(await grades(toHistory(blank({ n: 6, hero: 5, cards: parse(cards), acts: ["f", "f", "f", "r2.5", "f", "f"] }), { id: cards })));
+  const w = await at("Qc6d");
+  assert.deepEqual([w.grade, w.tied, M.labelOf(w)], ["unsure", true, "Close"]);
+  assert.equal(M.labelOf(await at("7c2d")), "Mistake");
+});
+
+test("no rule that calls the hand a fold stands beside a close raise", async () => {
+  const [{ judge }, { blank, toHistory }, { reason }] = await Promise.all(["own-hands.js", "hand.js", "hand-results.js"].map((f) => import(`../../web/js/${f}`)));
+  const { classOf } = await import("../../web/js/cards.js");
+  const seen = [];
+  for (let a = 1; a < 52; a++) for (let b = 0; b < a; b++) if (own.marks[2][className(classOf(a, b))] !== undefined) {
+    const [v] = await judge(toHistory(blank({ n: 6, hero: 5, cards: [a, b], acts: ["f", "f", "f", "r2.5", "f", "f"] }), { id: `r${a}-${b}` }));
+    if (v.grade.tied) seen.push((await reason(v.decision, v.chosen)).tip);
+  }
+  assert.ok(seen.length > 10, `${seen.length} close raises`);
+  assert.deepEqual(seen.filter((t) => /is a fold/.test(t)), []);
+});

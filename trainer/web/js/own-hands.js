@@ -52,7 +52,7 @@ export const later = (x) => {
 export const rankOf = { unsure: -1, best: 0, good: 0, inaccuracy: 1, mistake: 2, blunder: 3 };
 /** Every graded decision: [{at, street, grade, loss}]. An estimate is not one. */
 export async function grades(x) {
-  const pre = (await judge(x).catch(() => [])).filter((v) => v.grade).map((v) => ({ at: v.i, street: 0, grade: v.grade.grade, loss: v.grade.loss }));
+  const pre = (await judge(x).catch(() => [])).filter((v) => v.grade).map((v) => ({ at: v.i, street: 0, grade: v.grade.grade, loss: v.grade.loss, ...(v.grade.tied && { tied: true }) }));
   return [...pre, ...(later(x) || []).filter((y) => y.g && !unsure(y)).map((y) => ({ at: y.at, street: y.street, grade: y.g.grade, loss: y.g.loss }))];
 }
 /** The worst one; of two just as bad the dearer one, then the earlier one. */
