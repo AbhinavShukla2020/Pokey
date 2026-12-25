@@ -1312,7 +1312,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     lookBack = mode === "daily" ? null : sessionPanel(fresh(), { nameOf, onDrill: (id) => drill(id) && go("practice", { drill: id }) });
     // One verdict is enough when the session above already says that nothing stood out.
     const quiet = mode === "daily" && !wrong.length && length && count >= length;
-    fill(fb, reasonsPanel(run.all, (es) => list(es)), lookBack?.el, !quiet && h("div.stackv", h("h2", wrong.length ? "Worth another look" : rows.length > run.all.length ? "Nothing to fix since you carried on" : "Nothing to fix"),
+    fill(fb, reasonsPanel(run.all, (es) => list(es)), lookBack?.el, !quiet && h("div.stackv", h("h2", wrong.length ? "Worth another look" : rows.length > run.all.length ? "Nothing to fix since you carried on" : run.all.some((e) => e.a.why?.v === "wrong") ? "No play to fix, but a reason" : "Nothing to fix"),
       wrong.length > 10 && h("p.soft", `The ten worst of ${wrong.length}. The others come back in Review mistakes.`),
       wrong.length ? list(wrong.slice(0, 10)) : h("p.soft", "Every answer was one the solver plays. Try a harder drill or the endless mix.")));
     if (mode === "daily") {

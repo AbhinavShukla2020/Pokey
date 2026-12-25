@@ -287,6 +287,7 @@ const claude = () => {
     const asked = await p.evaluate(() => window.asked.length);
     await p.locator(".pr-end").click();
     await p.waitForSelector(".th-sum");
+    assert.doesNotMatch(await p.innerText("main"), /Nothing to fix/);
     const row = p.locator("details.th-row", { hasText: "Right play, wrong reason" });
     assert.match(await row.innerText(), /\d+ of \d+/);
     await row.locator("summary").click();
