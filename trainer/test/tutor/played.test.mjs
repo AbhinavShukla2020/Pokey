@@ -104,7 +104,7 @@ test("a hand in money is told in its money throughout, one in big blinds in big 
   assert.deepEqual(q.unit, { cur: "$", bb: 400 });
   assert.doesNotMatch([...q.lines, ...q.nums, q.tip, q.note, ...q.l].join(" "), /\d bb\b|(?:raise|bet)s?(?: to)? \d/i);
   s.spots[1].g = { grade: "mistake", loss: 0.4, share: 0.1, score: 30 };
-  assert.match(endData(chatOf(hand, s)).worst, /, \$160\.$/);
+  assert.match(endData(chatOf(hand, s)).worst, /, about \$160\.$/);
   const plain = await at("", 1);
   assert.equal(plain.q.unit, undefined);
   assert.equal(H.worth(plain.hand, -0.4), "\u22120.40 bb");

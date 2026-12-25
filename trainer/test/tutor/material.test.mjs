@@ -32,7 +32,7 @@ test("the note asks for what the grade says", async () => {
   assert.match(await note("pf|f f f r2.5 f r11", "AhQc", "Fold"), /Nobody has worked out what it costs, so give no figure/);
   assert.match(await note("btn-bb4-Kd8c5h|0", "AcAh", "Bet 50%"), /close between bet 50% and bet 25%/);
   assert.match(await note(RIVER, "9hQc", "Bet 75%"), /The player got this wrong\. The first sentence says /);
-  assert.match(await note("co-bb-TsTd6c|0.1.1.Qh.0", "JhTc", "Check"), /It costs little: say so/);
+  assert.match(await note("co-bb-TsTd6c|0.1.1.Qh.0", "JhTc", "Check"), /only roughly known, because the solver never does it: say "about"/);
   assert.match(await note("pf|f f f", "Ad5d", "Raise"), /got this right/);
 });
 
