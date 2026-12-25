@@ -40,7 +40,11 @@ const CASES = [
     await p.keyboard.press("1");
     await p.waitForSelector(".pr-next", { timeout: 60000 });
     ok((await p.innerText(".pr-grade h3")) === "Uncertain", `${name} at ${width}: the grade says uncertain`);
-    ok(text.test((await p.innerText(".pr-fb")).replace(/\s+/g, " ")), `${name} at ${width}: and why`);
+    // In plain words at once, and exactly under "The numbers".
+    await p.waitForSelector(".co-nums");
+    ok(/too rough to say which choice is right|too close here for our solution to tell apart|hardly looked at/.test(await p.innerText(".co-lead")), `${name} at ${width}: and why, in plain words`);
+    await p.click(".co-nums summary");
+    ok(text.test((await p.innerText(".pr-fb")).replace(/\s+/g, " ")), `${name} at ${width}: and exactly why`);
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "nothing sticks out");
     if (name === "limped" || name === "facing") {
       // An answer from before, when such flops were graded: opened again it is uncertain, and nothing is said about the old grade.
