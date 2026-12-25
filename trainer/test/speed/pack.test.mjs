@@ -228,15 +228,16 @@ test("the page asks for all modules of a screen together (else run: node trainer
   for (const l of Object.values(lists())) for (const f of l) assert.ok(fs.existsSync(web + "js/" + f), f);
   assert.ok(needs(web, ["app.js"]).includes("util.js"));
 });
-test("the page asks for its data after every style and script, and no module of the first page waits for data while it loads", () => {
+test("the page asks for its data after every style and script, and no module waits for data while it loads", () => {
   const page = fs.readFileSync(web + "index.html", "utf8");
   const last = Math.max(page.lastIndexOf('rel="stylesheet"'), page.lastIndexOf('rel="modulepreload"'), page.lastIndexOf("<script"));
   assert.ok(page.indexOf('as="fetch"') > last);
   // An await outside every function holds up all that imports the module. As a plain function's body such a text does not parse.
-  const plain = (f) => fs.readFileSync(`${web}js/${f}`, "utf8").replace(/^(import|export)\b[^;(=]*?from "[^"]*";/gm, "").replace(/^export \{[^}]*\};?/gm, "").replace(/^export (default )?/gm, "").replaceAll("import.meta", "({})");
-  const holds = (f) => { try { return void new Function(plain(f)); } catch (e) { return e.message; } };
-  assert.ok(holds("multiway.js"), "the check sees one that does wait");
-  assert.deepEqual(needs(web, ["app.js", "home.js"]).filter(holds), []);
+  const plain = (text) => text.replace(/^(import|export)\b[^;(=]*?from "[^"]*";/gm, "").replace(/^export \{[^}]*\};?/gm, "").replace(/^export (default )?/gm, "").replaceAll("import.meta", "({})");
+  const holds = (text) => { try { return void new Function(plain(text)); } catch (e) { return e.message; } };
+  assert.ok(holds("export const a = 1;\nlet b = await a;"), "the check sees one that does wait");
+  const all = fs.readdirSync(web + "js").filter((f) => f.endsWith(".js"));
+  assert.deepEqual(all.filter((f) => holds(fs.readFileSync(`${web}js/${f}`, "utf8"))), []);
 });
 test("a copy made ready names files that are there, and other names for other content", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pokey-pack-"));

@@ -16,7 +16,7 @@ import { unit } from "./setup.js";
 import { NEW_FOR, seatsSay } from "./seat-names.js";
 import { activity, analyse, flatten } from "./leaks.js";
 import { noLonger } from "./guessed-answers.js";
-import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isSure, isWide, leadUp, offer, onHandFor, playOn, profile, rangeEquity, rangeSpot, rangeSummary, replay, similar, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
+import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isSure, isWide, leadUp, listsIn, noFlops, offer, onHandFor, playOn, profile, rangeEquity, rangeSpot, rangeSummary, replay, similar, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
 import { oneThing, plan as planDay } from "./daily.js";
 import { focus, nextUp } from "./next.js";
 import { questionOf, record } from "./range-questions.js";
@@ -184,7 +184,8 @@ function drillFeed(d) {
     return d.make({ ...opt, ...tuned(pr, d), pos: undefined });
   }, d.street && !d.own ? async (opt, waiting) => {
     // Give the drill itself a moment first; only a real wait is worth filling with something else.
-    await new Promise((r) => setTimeout(r, d.quick ? 6000 : 1200));
+    await new Promise((r) => setTimeout(r, 1200));
+    if (d.quick) await new Promise((r) => setTimeout(r, 4800));
     return waiting() ? leadUp(d).make(opt) : null;
   } : null, (signal) => stock(d, { signal }));
 }
@@ -1480,7 +1481,7 @@ function picker(el) {
   };
   const bots = ["Play against bots", "A cash table for as long as you like", () => go("play"), "table game"];
   const ways = () => [
-    flops().length > 0 && ["Play a full hand", "From before the flop to the river, one opponent", () => begin({ mode: "hand", title: "Full hand" }), "whole hand streets"],
+    !noFlops() && ["Play a full hand", "From before the flop to the river, one opponent", () => begin({ mode: "hand", title: "Full hand" }), "whole hand streets"],
     SCREENS.play && bots,
   ].filter(Boolean);
   const skills = () => [
@@ -1553,6 +1554,7 @@ function picker(el) {
         h("b", "Review mistakes"), h("span", !kept ? noReview() || "Nothing yet. Spots you miss come back here." : due ? `${plural(due, "missed idea")} due again.` : "None due today. You can still look at the last ones."))),
     !onlySure() && seatsRow(), whyRow(), toggle, panel);
   bigReady().then((ok) => ok && more.open && panel.isConnected && drawMore());
+  if (more.open) listsIn.then(() => panel.isConnected && drawMore());
   warm(plan.todo, [left?.mode !== "retest" && left?.from, plan.todo.length > 0 && dayOpen(plan)].filter((x) => x?.q).sort((a, b) => b.t - a.t)[0]);
 }
 

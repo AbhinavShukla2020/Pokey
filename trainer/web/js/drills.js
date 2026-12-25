@@ -17,16 +17,16 @@ import { mainOf as mainPlay, meet } from "./because.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
 import { equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught, worthWaiting } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
-import { MATCHUPS, anyBoard, bigOpen, canon, depthOf, entryFor, flopOf, kept, lineFor, lineKey, lineOf, onHand, openBook, openOf, opened, optAt, recolour, solveFlop, tellAt, useLibrary } from "./flop-pool.js";
+import { MATCHUPS, anyBoard, bigOpen, canon, depthOf, entryFor, flopOf, kept, lineFor, lineKey, lineOf, onHand, openBook, openOf, opened as ownFlops, optAt, recolour, solveFlop, tellAt, useLibrary } from "./flop-pool.js";
 import { openLimit } from "./open-limit.js";
-import { acting, bigNow, bigOpens, bigTables, linesOf, loosely, looseThreeBets, openingChart, preKey, preOpt, readPreKey, seatsFor, wantedSeats } from "./seats.js";
+import { acting, bigNow, bigOpens, bigTables, linesOf, looseNow, loosely, looseThreeBets, openingChart, preKey, preOpt, readPreKey, seatsFor, wantedSeats } from "./seats.js";
 import { parseRange } from "./theory.js";
 import { ROUGH, outOfOrder, disorder } from "./tutor-facts.js";
 import { drillNames, drillWeights, flatten, handKind } from "./leaks.js";
 import * as store from "./store.js";
 import { SURE, onlySure, sureLine } from "./trust.js";
 import { noLonger } from "./guessed-answers.js";
-import { MULTI_DRILLS, replayMulti, similarMulti, stockMulti } from "./multiway.js";
+import { MULTI_DRILLS, pots, potsIn, replayMulti, similarMulti, stockMulti } from "./multiway.js";
 
 const ALL_POS = acting(8); // in the order they act before the flop
 export const KIND = kindOf;
@@ -37,12 +37,22 @@ const held = (id) => onlySure() && (SURE.has(id) || id === "ranges" || id === "f
 const keeps = (d) => (d.only ? d.only() : held(d.id));
 const given = (v) => v !== undefined && v !== null && v !== "";
 
-/** The solved flops, read once when this module loads. Practice falls back to preflop without them. */
+/**
+ * The solved flops. Nothing that loads this module waits for their list: until it is here Practice deals before the flop, and a drill that
+ * needs a flop waits by itself. A list that takes more than 8 seconds counts as missing, and is still taken when it comes after all.
+ */
 let FLOPS = [];
-try {
-  FLOPS = await Promise.race([libraryIndex(), sleep(8000).then(() => [])]);
-} catch { /* offline: preflop drills still work */ }
-useLibrary(FLOPS);
+let known = false; // is it known which flops there are?
+const list = libraryIndex().then((l) => (useLibrary((FLOPS = l)), (known = true), offer()));
+/** Resolves once the list is here, or will not be waited for any longer. */
+export const flopsIn = Promise.race([list, sleep(8000)]).catch(() => {}).then(() => known || ((known = true), offer()));
+/** The same for the list of pots with three or more players as well. */
+export const listsIn = Promise.all([flopsIn, potsIn.then(() => offer())]);
+pots.then(() => offer(), () => {}); // also when it comes later than that
+/** Resolves once all flops on hand are known: the library's and those solved on this device. */
+const opened = Promise.all([ownFlops, flopsIn]);
+/** Is it known that there is no solved flop at all? */
+export const noFlops = () => known && !flops().length;
 /** Every flop that can be dealt from at once: the library, then those solved on this device. */
 export const flops = () => [...FLOPS, ...kept().filter((e) => !FLOPS.some((x) => lineKey(x) === lineKey(e) && canon(x.board) === canon(e.board)))];
 
@@ -673,13 +683,14 @@ export const onHandFor = (d, opt) => sidesNow(d, opt).length > 0;
 /** Can a spot be dealt without solving anything first? */
 export const atOnce = (d, opt) => d.plan.street.every((s) => s === 1) && sidesNow(d, opt).length > 0;
 // What the player waits for goes ahead of the queue; everything else takes its turn.
-const deal = (d, opt) => (atOnce(d, opt) ? postflopDeal(d, opt) : opt.now ? first(() => postflopDeal(d, opt)) : inLane(() => postflopDeal(d, opt)));
+const deal = (d, opt) => flopsIn.then(() => (atOnce(d, opt) ? postflopDeal(d, opt) : opt.now ? first(() => postflopDeal(d, opt)) : inLane(() => postflopDeal(d, opt))));
 for (const d of ALL) {
   if (d.multi) continue; // these bring their own make()
   d.make = d.lines ? (opt = {}) => preflopDeal(d, opt) : (opt = {}) => deal(d, opt);
   Object.defineProperty(d, "quick", { get: () => !!d.lines || atOnce(d), enumerable: true });
   if (d.least) Object.defineProperty(d, "available", { get: () => bigNow() !== false, enumerable: true }); // unknown until the charts have loaded; make() waits for them
-  else d.available = (d.lines || (canSolve ? matchupsFor(d) : sidesNow(d))).length > 0;
+  else if (d.lines || canSolve) d.available = (d.lines || matchupsFor(d)).length > 0;
+  else Object.defineProperty(d, "available", { get: () => !known || sidesNow(d).length > 0, enumerable: true }); // the same: unknown until the list is here
 }
 /** What to deal while the first flops of a drill are being solved: how the hand gets to such a flop. */
 export function leadUp(d) {
@@ -790,7 +801,7 @@ const specPlan = (s) => ({
   extra: (e, p) => (!s.hero || s.hero.includes(seatName(e, p))) && (!s.villain || s.villain.includes(seatName(e, 1 - p))),
   board: s.texture && ((b) => s.texture.some((t) => boardIs(b, t))),
 });
-const specHas = (s) => (canSolve && matchupsFor(specPlan(s)).length > 0) || sidesNow(specPlan(s)).length > 0;
+const specHas = (s) => !known || (canSolve && matchupsFor(specPlan(s)).length > 0) || sidesNow(specPlan(s)).length > 0;
 
 /**
  * How much of a checked description lies among the spots the solver is sure of (trust.js): "all", "some" or "none". While
@@ -980,12 +991,23 @@ export function withAnswer(d, a) {
   if (GRADES[a.g] && !noLonger(a) && grade(d, d.did, { simple: a.sm }).grade !== a.g) d.then = a.g;
   return d;
 }
+/**
+ * The hand that led to a flop of the library, from the flop's name alone ("btn-bb-Kd8c5h"), or null for one that Practice does not know. What
+ * counts as reliable goes by this and not by the list, or it would depend on whether that has come. test/practice/stall.test.mjs compares them.
+ */
+function named(id) {
+  const m = MATCHUPS.find((x) => x.match === id.slice(0, id.lastIndexOf("-")));
+  return m ? { line: m.plan } : null;
+}
+/** Is an entry of the library's list one the solver is sure of? */
+export const sureEntry = (e) => sureFlop(e);
 /** Is a stored answer from a pot with a 3-bet from a blind, while the ranges there are not trusted? */
 export function isWide(a) {
   const [id] = String(a?.k || "").split("|");
   if (id === "pf") return loosely(readPreKey(a.k).line, readPreKey(a.k).players);
-  const e = lineOf(id) || FLOPS.find((x) => x.id === id);
-  return !!e && loosely(e.line, e.players);
+  const e = lineOf(id);
+  // Flops of the library go by their names here too: a 3-bet or 4-bet pot ("btn-bb3", "btn-bb34" after a big open, "btn-bb4") with a blind in it.
+  return e ? loosely(e.line, e.players) : looseNow() && /^(\w+-[sb]b|[sb]b-\w+)(3|4|34)-\w+$/.test(id);
 }
 /** Is a stored answer from a spot the solver is sure of (trust.js)? */
 export function isSure(a) {
@@ -996,12 +1018,12 @@ export function isSure(a) {
     const x = readPreKey(k);
     return !x.stacks && sureLine(x.line, { n: x.players, stack: x.stack });
   }
-  const e = FLOPS.find((x) => x.id === id) || kept().find((x) => x.id === id) || lineOf(id);
+  const e = lineOf(id) || named(id);
   return !!e && sureFlop(e);
 }
 /** A spot to ask about whole ranges: any decision with a solved flop on hand, or before the flop without one. */
 export async function rangeSpot(opt = {}) {
-  await opened;
+  await Promise.race([opened, sleep(400)]); // there is always a question about hands before the flop
   const d = { id: "ranges", plan: { street: [1], facing: pick(["check", "check", "bet"]), pots: ["raised pot", "3-bet pot", "limped pot"] } };
   if (sidesNow(d, opt).length && !(Math.random() < 0.2)) return deal(d, opt);
   return preflopDeal({ id: "ranges", keep: (l) => l.spot === "rfi" || l.spot === "vs_open", stacks: [100] }, opt);
