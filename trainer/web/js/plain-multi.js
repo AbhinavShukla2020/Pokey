@@ -12,7 +12,7 @@ import { sum } from "./util.js";
 import { COMBOS, combo, rank, read } from "./cards.js";
 import { isAggro, price } from "./model.js";
 import { draw, hope, own, priced, times, verb } from "./plain.js";
-import { against, closest, ends, scene, side } from "./multiway.js";
+import { against, closest, ends, scene, side } from "./multiway-read.js";
 import { and, byKind, judge, kindOf, NUMBERS } from "./multiway-lib.js";
 import { strength } from "./dealer.js";
 import { settled } from "./tutor-crowd.js";

@@ -14,7 +14,7 @@ const kind = process.env.ENGINE || "chromium";
 let failed = 0;
 const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.log("FAIL " + what)));
 const call = async (p, body) => (await fetch(base + p, body && { method: "POST", body: JSON.stringify(body) })).json();
-const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "", swap: {} };
+const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "", halt: "", swap: {} };
 
 (async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pokey-start-"));
@@ -77,6 +77,17 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
     await c.close();
 
     /* a first visit: the button deals although the solver is still on its way */
+    // The page may arrive in two pieces. What stands in the first one is asked for first, and a browser that asks for six files at a time only
+    // (HTTP/1) must not have given all six places to files that take long before it has seen the styles, which the app waits for.
+    for (const [halt, where] of [["", "in one piece"], ['<link rel="stylesheet"', "in two pieces, the styles in the second"]]) {
+      c = await context({ fresh: true });
+      await set({ stall: "data/", halt });
+      const from = Date.now();
+      p = await visit(c);
+      const came = await p.waitForSelector(".ld-play", { timeout: 12000 }).then(() => Date.now() - from, () => 0);
+      ok(came > 0 && came < 4000, `no file of data/ arrives, the page ${where}: the button is there all the same (${came ? `${came} ms` : "never"})`);
+      await c.close();
+    }
     c = await context({ fresh: true });
     await set({ stall: "data/" });
     p = await visit(c);
