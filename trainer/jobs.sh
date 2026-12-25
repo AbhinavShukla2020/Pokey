@@ -67,7 +67,7 @@ for job in "$@"; do
       fi ;;
     # What the library will hold: each matchup's line, how often it comes up, ranges, memory, and what is left to do.
     plan) native library; "$STORE/native/release/library" "$PREFLOP" "$FLOPS" --plan ;;
-    fit) node "$R/trainer/test/core/charts.mjs" ;;
+    fit) node "$R/trainer/test/core/charts.mjs" --write ;;
     threebets) free threebets; awake nice -n 15 node "$R/trainer/threebets.mjs" --threads "${THREADS:-8}" ;;
     flops) free flops; native library
       # In the order of the steps in library.json. Every flop is kept as soon as it is done, and solved ones are skipped, unless the
