@@ -60,7 +60,10 @@ let last = -1;
 async function newSpot() {
   const only = onlySure();
   const seats = only ? 6 : await seatsFor();
-  const list = spotsAt(seats).filter((x) => !only || sureLine(x.line.split(" ").filter(Boolean)));
+  const all = spotsAt(seats).filter((x) => !only || sureLine(x.line.split(" ").filter(Boolean)));
+  // The very first hands are ones nobody has raised yet: the easiest question to read off a table one has not seen before.
+  const easy = store.all("sessions").some((s) => s.hands?.length) ? [] : all.filter((x) => !/[rac]/i.test(x.line));
+  const list = easy.length > 1 ? easy : all;
   // Rare lines may be missing from a strategy file; then another spot takes its place.
   for (let n = 0; n < 8; n++) {
     let i = Math.floor(Math.random() * list.length);

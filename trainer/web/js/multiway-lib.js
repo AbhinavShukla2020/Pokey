@@ -7,31 +7,20 @@
 import { bb, sum } from "./util.js";
 import { COMBOS, name, parse, prettyAll, read } from "./cards.js";
 import { SEATS, STREETS, actLabel, actSay, isAggro } from "./model.js";
+import { listOf, stored } from "./stored.js";
 
-const file = (f) => new URL("../data/multi/" + f, import.meta.url).href;
 const NC = 1326;
 
 let index;
 /** [{id, match, title, kind, solo, players, line, seats, board, pot, stack, streets: [[board, gain]], worst: [flop, turn, river], old}] */
-export const multiIndex = () => (index ??= fetch(file("index.json")).then((r) => (r.ok ? r.json() : [])).then((l) => l.map((x) => ({ ...x, live: x.seats.length, names: x.seats.map((s) => SEATS[x.players][s]) }))).catch((e) => ((index = undefined), Promise.reject(e))));
-
-/** Files are packed, except those of the first library. */
-async function unpack(b) {
-  const at = new Uint8Array(b, 0, 2);
-  if (at[0] !== 0x1f || at[1] !== 0x8b) return b;
-  if (typeof DecompressionStream !== "function") throw new Error("This browser is too old to open multiway pots. Update it to use them.");
-  return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
-}
+export const multiIndex = () => (index ??= fetch(listOf("multi")).then((r) => (r.ok ? r.json() : [])).then((l) => l.map((x) => ({ ...x, live: x.seats.length, names: x.seats.map((s) => SEATS[x.players][s]) }))).catch((e) => ((index = undefined), Promise.reject(e))));
 
 const MOST = 12; // streets solved here that a pot keeps before it is opened afresh
 const books = new Map();
 export function openPot(id, { fresh } = {}) {
   if (fresh && books.get(id)?.pot?.added > MOST) books.delete(id);
   if (!books.has(id)) {
-    const p = fetch(file(id + ".bin")).then((r) => {
-      if (!r.ok) throw new Error("That pot could not be loaded.");
-      return r.arrayBuffer();
-    }).then(unpack).then((b) => new Pot(b));
+    const p = stored("multi", id, multiIndex).then((b) => new Pot(b));
     books.set(id, p);
     p.then((x) => (p.pot = x), () => {});
     p.catch(() => books.delete(id));

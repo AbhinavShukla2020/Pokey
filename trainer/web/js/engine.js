@@ -9,7 +9,7 @@ const at = (f) => new URL("../data/" + f, import.meta.url).href;
 const own = (f) => new URL("../" + f, import.meta.url).href;
 
 /* How far the charts are, for a player who waits: {bytes, of} (`of` is 0 when the size is not known), and whether they are here. */
-export const coming = { bytes: 0, of: kit?.charts ? kit.first : 0, here: false };
+export const coming = { bytes: 0, of: kit?.tables ? kit.first : 0, here: false };
 const waiting = new Set();
 /** fn() is called as the charts arrive. Returns a function that ends it. */
 export function onComing(fn) {
@@ -57,7 +57,7 @@ export function start(files, lost) {
   // What the page's own script asks for has to be the same (js/start.js).
   // The mail is read a moment later: whoever called has to hold this worker before `lost()` can take it away from them.
   if (early) queueMicrotask(() => early.mail.splice(0).forEach(([k, x]) => (k === "error" ? w.onerror(x) : w.onmessage(x))));
-  else w.postMessage({ boot: true, wasm: at("engine.wasm"), preflop: files.preflop && at("preflop.bin"), ...(kit && { kit: { ...kit, engine: own(kit.engine), charts: kit.charts?.map(own) } }), saving: !!globalThis.navigator?.connection?.saveData });
+  else w.postMessage({ boot: true, wasm: at("engine.wasm"), preflop: files.preflop && at("preflop.bin"), ...(kit && { kit: { ...kit, engine: own(kit.engine), tables: kit.tables?.map(own) } }), saving: !!globalThis.navigator?.connection?.saveData });
   return {
     ready,
     call: (req, onProgress) =>

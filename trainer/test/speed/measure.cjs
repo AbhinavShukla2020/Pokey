@@ -1,4 +1,4 @@
-// How long a phone waits: node trainer/test/speed/measure.cjs [--runs 5] [--charts OTHER.bin --engine OTHER.wasm] [--zip] NAME=FOLDER...
+// How long a phone waits: node trainer/test/speed/measure.cjs [--runs 5] [--charts OTHER.bin --engine OTHER.wasm] [--zip] [--asis PATTERN] NAME=FOLDER...
 //
 // Start test/speed/host.mjs first (PORT, 8197). Every folder is a copy of web/, e.g. before=/tmp/before after=trainer/web. The copies
 // are measured in turn, so that whatever else the machine does falls on all of them alike, and the middle of the runs is given with the
@@ -16,11 +16,12 @@ const args = process.argv.slice(2);
 const take = (k, d) => { const i = args.indexOf("--" + k); return i < 0 ? d : args.splice(i, 2)[1]; };
 const flag = (k) => { const i = args.indexOf("--" + k); return i >= 0 && !!args.splice(i, 1); };
 const [runs, charts, engine, only] = [+take("runs", 5), take("charts"), take("engine"), take("only")];
+const asIs = take("asis", ""); // files the host does not compress, such as "data/.*json"
 const [zipBin, again, json] = [flag("zip"), flag("again"), flag("json")];
 const copies = args.map((a) => a.split("="));
 const port = process.env.PORT || 8197;
 const base = `https://localhost:${port}/`;
-const NET = { rtt: 170, mbps: 9, cache: again ? "no-cache" : "no-store", zipBin };
+const NET = { rtt: 170, mbps: 9, cache: again ? "no-cache" : "no-store", zipBin, asIs };
 const swap = {};
 if (charts) swap["data/preflop.bin"] = path.resolve(charts);
 if (engine) swap["data/engine.wasm"] = path.resolve(engine);

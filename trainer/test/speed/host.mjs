@@ -7,6 +7,7 @@
 //   POST /__set {rtt, mbps, cache, zipBin, cut, stall, swap}   changes the rules and empties the list of requests
 //     cache   the Cache-Control to send ("no-store", "no-cache", "max-age=600")
 //     zipBin  whether .bin files go out compressed too; many hosts do not do that
+//     asIs    a pattern: these go out uncompressed
 //     cut     a pattern: these files break off half way; `miss`: these are answered with 404; `stall`: these never answer
 //     swap    {path: file on disk}, other files in place of those in web/
 //     root    another copy of the app to serve
@@ -26,7 +27,7 @@ const types = {
   ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".wasm": "application/wasm",
   ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml",
 };
-const EVERYTHING = { rtt: 0, mbps: 0, cache: "no-store", zipBin: false, cut: "", miss: "", stall: "", swap: {}, root: fileURLToPath(new URL("../../web/", import.meta.url)) };
+const EVERYTHING = { rtt: 0, mbps: 0, cache: "no-store", zipBin: false, asIs: "", cut: "", miss: "", stall: "", swap: {}, root: fileURLToPath(new URL("../../web/", import.meta.url)) };
 let rules = { ...EVERYTHING };
 let log = [];
 let zero = performance.now();
@@ -121,7 +122,7 @@ serve(async (q, r) => {
     head(304, { etag });
     return r.end();
   }
-  const zip = /gzip/.test(q.headers["accept-encoding"] || "") && (ext in types ? ext !== ".png" : rules.zipBin);
+  const zip = /gzip/.test(q.headers["accept-encoding"] || "") && !hit(rules.asIs, p) && (ext in types ? ext !== ".png" : rules.zipBin);
   const body = zip ? pack(b, etag) : b;
   head(200, { "content-type": types[ext] || "application/octet-stream", ...(rules.cache !== "no-store" && { etag }), ...(zip && { "content-encoding": "gzip" }) });
   const cut = hit(rules.cut, p);

@@ -116,6 +116,7 @@ function finds(recent, weights, old) {
     out.push({
       id: x.id, title: `${x.title}${at} when three or more players are in`, sure: t.z >= CLEAR.z && t.o >= CLEAR.falls && t.n >= CLEAR.met ? "sure" : "early", fix: x.fix, topic: "multiway", lesson: x.lesson, drill, drills: [drill],
       detail: `With three or more players in${at}, ${x.place === "facing" ? "facing a bet" : "when nobody had bet"}, you ${x.did} ${t.o} of the ${t.n} times it was clearly wrong${cost >= 0.05 ? `, about ${cost < 1 ? cost.toFixed(2) : cost.toFixed(1)} bb each` : ""}. At the rate you do it heads-up, on the same kind of decision, it would be about ${Math.round(t.e)}.`,
+      figure: `You ${x.did} ${t.o} of the ${t.n} times it was clearly wrong. Against one player it would be about ${Math.round(t.e)}.`,
       versus: `Heads-up you do this less: at that rate it would be about ${Math.round(t.e)} times and not ${t.o}, on the same kind of decision.`,
       weight: Math.round((10000 * (1 - t.e / t.o) * sum(falls.map((h) => (h.lost * worth(h.d)) / Math.max(4, count.get(h.d))))) / whole) / 100, n: t.n, wrong: t.o, usual: t.e, z: t.z,
       focus: { street, pos: null, act: x.act, hands: null, key: falls.at(-1)?.k || null, place: x.place, pot: "multi" }, falls,
@@ -175,9 +176,9 @@ export function crowdSay(c) {
   const sure = c.finds.find((f) => f.sure === "sure");
   if (sure) return `${sure.title}.`;
   const worse = c.streets.filter((x) => x.say === "worse").map((x) => STREET[x.street]);
-  if (worse.length) return `On the ${worse.join(" and the ")} you do worse than on the same decisions heads-up, by more than chance explains.`;
-  if (c.streets.every((x) => x.say === "few")) return `${cap(spots)} so far, too few on any one street to compare with heads-up.`;
-  return `Over ${spots} no weakness shows that you do not also have heads-up.`;
+  if (worse.length) return `On the ${worse.join(" and the ")} you do worse than against one player on the same decisions, by more than chance explains.`;
+  if (c.streets.every((x) => x.say === "few")) return `${cap(spots)} so far, too few on any one street to compare with pots against one player.`;
+  return `In ${spots} no weakness shows that you do not also have against one player.`;
 }
 /** For Claude, exact lines. */
 export function crowdFacts(c) {

@@ -42,7 +42,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     /* study */
     await go("study", { mode: "multi" });
     ok(await shown(".mw-pot"), at("the list of pots"));
-    ok(/could still gain/.test(await p.locator(".mw-list").innerText()), at("the list says how exact it is"));
+    ok(/flops are a rough guide[\s\S]*rivers are nearly exact/.test(await p.locator(".mw-list").innerText()), at("the list says how exact it is"));
     await look("list");
     await tap(".mw-pot");
     ok(await shown(".mw .grid13"), at("a pot opens"));

@@ -11,7 +11,7 @@ rm -r "$out/icons" "$out/sw.js" "$out/manifest.webmanifest" "$out/package.json"
 grep -vE 'rel="(manifest|icon|apple-touch-icon)"|apple-mobile-web-app-title|js/install\.js' "$out/index.html" > "$out/index.tmp"
 mv "$out/index.tmp" "$out/index.html"
 if grep -rqaE '/Users/|/home/' "$out"; then echo "a file names a folder on this computer; run build.sh first"; exit 1; fi
-# The charts go out packed, in two parts, and everything big under a name that changes with its content (pack.mjs says why).
+# Charts, flops and pots go out as readable JSON in place of .bin files, under names that change with their content (pack.mjs says why).
 node trainer/loads.mjs "$out"
 node trainer/pack.mjs "$out"
 cd "$out" && find . -type f | sed 's|^\./||' | sort

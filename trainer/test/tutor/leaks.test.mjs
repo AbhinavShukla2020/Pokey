@@ -46,6 +46,19 @@ test("overfolding is found, measured and named", () => {
   assert.match(analysisFacts(r).join("\n"), /fold 33% \(solver 0%\)/);
 });
 
+test("a drill made for a weakness has a spot its seat can be in", () => {
+  // Most of these mistakes were made in the big blind against four different raises, but the single commonest spot is one of the small blind.
+  const vs = ["f f f r2.5 f", "f f r2.5 f f", "f r2.5 f f f", "r2.5 f f f f"];
+  const r = analyse(run(
+    many(200, () => ({ a: 1 })),
+    many(60, (i) => ({ p: "BB", k: `pf|${vs[(i >> 1) % 4]}`, n: "BB vs an open", acts: ["f", "c", "r9"], f: [98, 1, 1], a: i % 2, g: i % 2 ? "blunder" : "best" })),
+    many(28, (i) => ({ p: "SB", k: "pf|f f f f", n: "SB, first to act", acts: ["f", "c", "r3"], f: [98, 1, 1], a: i % 2, g: i % 2 ? "blunder" : "best" }))));
+  const l = [...r.leaks, ...r.signs].find((x) => x.focus.act === "call");
+  assert.equal(l.focus.pos, "BB");
+  assert.match(l.focus.key, /r2\.5/);
+  for (const s of suggestDrills({ ...r, leaks: [l] })) if (s.hero?.[0] === "BB" && s.spots) assert.deepEqual(s.spots, ["vs_open"]);
+});
+
 test("a handful of hands makes no claim", () => {
   assert.equal(analyse(run(many(5, () => ({ g: "blunder" })))).leaks.length, 0);
   const r = analyse(run(many(10, () => ({ g: "blunder" }))));

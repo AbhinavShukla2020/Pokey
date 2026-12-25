@@ -64,7 +64,7 @@ function gamePart() {
       u && h("div.mo-row.mo-wide", name("Amounts", "At every table and chart. Progress and win rates count in bb."), seg([[false, "Big blinds"], [true, "Dollars"]], !!s.money, set("money"), "Amounts")),
       h("div.mo-row.mo-wide", name("Usual opens at your table", "What others open to in Practice"), seg(OPENS, s.opens || 0, set("opens"), "Usual opens at your table"))));
     fill(el,
-      h("div.mo-row.mo-wide", name("How you play", "Sets stakes, seats, amounts and opens"), seg(GAMES.map((g) => [g.id, g.name]), s.game, (id) => (choose(id), draw()), "How you play")),
+      h("div.mo-row.mo-wide", name("How you play", "Sets your stakes, players at the table and raise sizes"), seg(GAMES.map((g) => [g.id, g.name]), s.game, (id) => (choose(id), draw()), "How you play")),
       !live && h("label.mo-row", name("Your stakes", "For the tutor's advice and for amounts in dollars"), pick),
       parts,
       (live || s.opens > 0 || s.seats > 6) && differs);
@@ -144,7 +144,7 @@ function solverPage() {
     h("p", "Except from the small blind, the solver itself never limps first. When somebody else does, it assumes a loose, passive player. That range is our model, not a measurement."),
     h("h2", "After the flop"), flops,
     h("p", "Other flops, and turns and rivers, are solved on your device when they are needed. Each tree has two players, a few bet sizes and ranges taken from the preflop charts. Real opponents use other sizes and other ranges, and both change the answer."),
-    h("p", "Pots with three or more players take too long for a phone. A small set is solved beforehand, under Multiway in Study. With that many players no solver can promise a perfect answer, so each one says how much a player could still gain, and practice only marks an answer wrong when it costs clearly more than that."),
+    h("p", "Pots with three or more players take too long for a phone. A small set is solved beforehand, under Multiway in Study. With that many players no solver can promise a perfect answer, so each one says how far to trust it, from a rough guide to nearly exact, and practice only marks an answer wrong when it costs clearly more than the solution could be off by."),
     h("h2", "Rake"),
     h("p", "The solver subtracts rake of 5% of the pot, up to 4 bb. Your site's rake may be higher or lower, which matters most for weak hands in small pots."),
     h("h2", "How answers are graded"),
@@ -187,7 +187,7 @@ export async function show(el, opt = {}) {
     fill(el, h("div.head", h("h1", "More")),
       h("div.mo-top",
         h("button.mo-hands", { type: "button", onclick: () => pg.open("hands") }, h("span.pr-art", { "aria-hidden": "true" }, tableTop(), h("span.cards.mine", card(34), card(33))), h("b", "Review my hands"), h("span", "Paste hands from PokerStars or GGPoker and compare them with the solver.")),
-        h("div.mo-tiles", h("button.mo-tile.phone-only", { type: "button", onclick: () => go("progress") }, icon("progress"), h("span", h("b", "Progress"), h("small", "Your score, habits and costliest mistakes"))), TOOLS.map((t) => tile(pg, t.id, t.name, t.blurb, t.icon)), tile(pg, "solver", "What the solver is", "Where the answers come from, and their limits", INFO))),
+        h("div.mo-tiles", h("button.mo-tile.phone-only", { type: "button", onclick: () => go("progress") }, icon("progress"), h("span", h("b", "Progress"), h("small", "How it is going and your biggest weakness"))), TOOLS.map((t) => tile(pg, t.id, t.name, t.blurb, t.icon)), tile(pg, "solver", "What the solver is", "Where the answers come from, and their limits", INFO))),
       h("div.mo-cols", h("div", parts.slice(0, -1)), h("div", parts.at(-1), account, data.el, install)));
     leave = store.watch(data.draw);
   }

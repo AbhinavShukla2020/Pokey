@@ -181,7 +181,7 @@ const LIST = [
   { id: "facing-fold-small", title: "Folding too much to small bets", kinds: ["fold"], has: (p) => p.place === "facing" && p.small, act: "fold", place: "facing", street: "any", did: "folded", where: "Facing a small bet", drills: ["vs-cbet", "river-call"], topic: "facing-cbet",
     fix: "A bet of a third of the pot needs you to win only one time in five. Look for a reason to go on before you fold: a pair, a draw, or two high cards on the flop." },
   { id: "bluff-check", title: "Not bluffing enough", kinds: ["check"], has: (p) => p.place === "first" && weak(p), act: "check", place: "first", street: "any", did: "checked", where: "With missed hands and draws, when nobody had bet,", hands: "draws", drills: ["cbet-ip", "turn-barrel", "river-bet"], topic: "turn-barrel",
-    fix: "When you miss, do not give up by itself: a draw or a hand with no chance to win by checking is the best one to bet." },
+    fix: "Do not check only because you missed. A draw, or a hand that cannot win if it is checked down, is the best one to bluff with." },
   { id: "value-check", title: "Checking good hands that should bet", kinds: ["check"], has: (p) => p.place === "first" && !weak(p), act: "check", place: "first", street: "any", did: "checked", where: "With a made hand, when nobody had bet,", drills: ["cbet-ip", "river-bet", "turn-barrel"], topic: "river-bet",
     fix: "With a good hand, ask which worse hands would call. If there are some, bet." },
   { id: "multi-pair", title: "Putting too much money in with one pair when several players are in", kinds: ["call", "raise"], has: (p) => p.pot === "multi" && p.hand === "pair", act: "call", place: "facing", pot: "multi", street: "any", did: "bet, called or raised", where: "With one pair in pots with three or more players", hands: "top pairs and overpairs", drills: ["mw-bet", "mw-face", "mw-late"], topic: "multiway",
@@ -214,6 +214,9 @@ const LIST = [
     ["vs-3bet", "facing a 3-bet or more", (p) => p.spot === "vs3bet", ["vs-3bet", "vs-4bet"], "facing-threebet"], ["limpers", "playing against limpers", (p) => p.spot === "limped", ["limpers"], "limpers"]].map(([k, at, ok, drills, topic]) =>
     ({ id: "area-pre-" + k, title: `Mistakes of every kind ${k === "open" || k === "limpers" ? "when " + at : k === "blinds" ? "in " + at : "when " + at}`, area: true, kinds: ["fold", "check", "call", "raise"], has: (p) => !!p.pre && ok(p), place: "pre", street: 0, spot: k, did: "took", where: k === "blinds" ? "In the blinds against a raise" : cap(at) + ",", drills, topic, fix: "Look at the chart for this spot once in Study, then play it again." })),
 ];
+
+/** Every id a finding can have; crowd.js has more. */
+export const FINDINGS = LIST.map((x) => x.id);
 
 /* ---------- the test ---------- */
 

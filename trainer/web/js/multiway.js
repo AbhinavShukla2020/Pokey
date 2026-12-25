@@ -10,6 +10,7 @@ import { h, fill, bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { CLASS, COMBOS, className, classOf, combo, deckWithout, name, read } from "./cards.js";
 import { actColor, actLabel, isAggro, price, rival } from "./model.js";
 import { told } from "./told.js";
+import { howExact } from "./how-exact.js";
 import { and, betShare, byKind, doubtOf, exactness, foldShare, history, judge, kindNames, kindOf, LIMPED, makeup, multiIndex, NUMBERS, openPot, seatsAt } from "./multiway-lib.js";
 import { canGoOn, goOn, placeAt, solveStreet } from "./multiway-solve.js";
 import { mixFill, rangeGrid } from "./grid.js";
@@ -474,5 +475,5 @@ function panel(d) {
   } }, q === v.p ? `You, ${v.name}` : v.from.names[q])));
   const show = (q) => fill(body, rangeOf(v, q, { mark: q === v.p ? mine : undefined }), q === v.p ? legend(v) : h("p.soft", `What ${v.from.names[q]} still holds. The fuller a square, the more of that hand is left.`));
   show(v.p);
-  return h("div.stackv", bar, body, h("p.soft", equities(v)), h("p.soft", exactness(v)));
+  return h("div.stackv", bar, body, h("p.soft", equities(v)), h("p.soft", howExact(v).say, " ", exactness(v)));
 }

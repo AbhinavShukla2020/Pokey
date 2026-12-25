@@ -1,0 +1,18 @@
+// How far to trust a pot with three or more players, in words: the same four everywhere. The measured figure behind a word is
+// exactness() in multiway-lib.js. What is graded, and from which loss on, is decided there too (DOUBT) and not by these words.
+const LEVEL = {
+  near: ["Nearly exact", "Only choices that are very close to each other could swap places."],
+  good: ["Good guide", "A choice that is clearly ahead is ahead. Two that are close could swap places."],
+  rough: ["Rough guide", "Trust what most hands do. Do not lean on small differences or on one single hand."],
+  first: ["First impression", "It has not been solved for long enough to lean on. Take the main idea from it and no more."],
+};
+/** v: a decision of a stored pot (openPot().node()). {id, tag: two words, say: a sentence with them} */
+export function howExact(v) {
+  const far = Math.max(v.gain, v.held || 0);
+  // Flops are rough whatever their own figure says: the turns and rivers they count on are rougher still.
+  const id = v.solvedHere && !v.settled ? "first" : v.street === 1 || far >= 0.06 ? "rough" : v.street === 3 && far < 0.01 ? "near" : "good";
+  const [tag, say] = LEVEL[id];
+  return { id, tag, say: `${tag}. ${say}` };
+}
+/** Of several answers of howExact(), the one to trust least. */
+export const roughest = (l) => ["first", "rough", "good", "near"].map((id) => l.find((x) => x.id === id)).find(Boolean) || null;

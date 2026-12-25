@@ -1,0 +1,28 @@
+// The plain words for a finding: there are some for everything that can be found, and an example is really one of that kind.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { FINDINGS } from "../../web/js/patterns.js";
+import { examples, plainly } from "../../web/js/finding-words.js";
+import { flatten } from "../../web/js/leaks.js";
+
+const CROWD = ["facing-fold", "facing-call", "facing-raise", "first-check", "first-raise"].flatMap((k) => ["", "-flop", "-turn", "-river"].map((s) => `crowd-${k}${s}`));
+
+test("every finding is said in plain words, with why it costs money", () => {
+  for (const id of [...FINDINGS, ...CROWD]) {
+    const x = plainly(id);
+    assert.ok(x, id);
+    for (const t of [x.what, x.why]) assert.match(t, /^[A-Z][^%]*\.$/, `${id}: ${t}`);
+    assert.doesNotMatch(`${x.what} ${x.why}`, /undefined|equity|range\b|\bEV\b|\d+%|\.\.|  |always|never fold/, id);
+    // How often it happens, and how sure that is, is not for these words to say.
+    assert.doesNotMatch(x.what, /too (much|often|many)|proven/, id);
+  }
+  assert.equal(plainly("something-else"), null);
+});
+
+test("an example of a finding is a mistake of that kind, dearest first", () => {
+  const at = (o) => ({ k: "btn-bb-Kd8c5h|1", d: "river-call", s: 3, c: [44, 16], b: [46, 24, 13, 0, 5], p: "BB", a: 0, acts: ["f", "c", "r30"], f: [2, 95, 3], e: [0, 3, 1], g: "blunder", l: 3, pot: 18, n: "BB vs BTN, raised pot", ...o });
+  const all = flatten([{ start: 1, hands: [at({ t: 1, l: 1 }), at({ t: 2 }), at({ t: 3, a: 1, g: "best", l: 0 }), at({ t: 4, a: 2, l: 2 }), at({ t: 5, s: 2, b: [46, 24, 13, 0], l: 9 })] }]);
+  assert.deepEqual(examples("facing-fold-river", all).map((h) => h.t), [2, 1]);
+  assert.deepEqual(examples("facing-raise-river", all).map((h) => h.t), [4]);
+  assert.deepEqual(examples("nothing", all), []);
+});
