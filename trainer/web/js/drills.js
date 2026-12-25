@@ -28,8 +28,7 @@ import { SURE, onlySure, sureLine } from "./trust.js";
 import { noLonger } from "./guessed-answers.js";
 import { MULTI_DRILLS, replayMulti, similarMulti, stockMulti } from "./multiway.js";
 
-const POS = acting(6); // in the order they act before the flop
-const ALL_POS = acting(8);
+const ALL_POS = acting(8); // in the order they act before the flop
 export const KIND = kindOf;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Is this drill, or a question about ranges or a whole hand, to be kept to what the solver is sure of (trust.js)? One asked for by name that has nothing of that kind is not. */
@@ -167,6 +166,8 @@ const linesAt = (d, n) => (n === 6 && d.lines ? d.lines : linesOf(n).filter(d.ke
 /** How many seats a drill is dealt at. Fixed by the drill, or the player's table as far as the charts are trained for it. */
 async function tableOf(d, opt) {
   if (d.seats === 6 || (d.lines && !d.keep)) return 6;
+  // A reliable spot needs no charts for the extra seats: they have folded, and what is left has the six-handed ones (trust.js).
+  if (keeps(d)) return d.seats || opt.seats || wantedSeats();
   const n = d.seats || opt.seats || (await seatsFor());
   const least = d.least || 6;
   if (Math.max(n, least) > 6 && !(await bigTables())) {
@@ -175,19 +176,21 @@ async function tableOf(d, opt) {
   }
   return n < least ? 8 : n;
 }
-export const UNTRAINED = "The charts have no answers of their own for seven and eight seats yet.";
+export const UNTRAINED = "The charts have no answers of their own for seven and eight seats yet. What can be dealt there: opening from the lojack to the button, the big blind against one of those opens, and pots after such a raise and one call.";
+/** Can only the reliable spots of a description be dealt, because the charts are not trained for its table? */
+const onlyFolded = (s) => s.seats > 6 && bigNow() === false;
 
 /** Deal a preflop decision from some lines. `hands(cards, board)` can restrict the hand. */
 async function preflopDeal(what, opt) {
   const { id, stacks, hands } = what;
   const only = keeps(what);
-  const n = only ? 6 : await tableOf(what, opt);
+  const n = await tableOf(what, opt);
   await looseThreeBets();
   const names = acting(n);
   const lines = linesAt(what, n);
   let reached = false;
   for (let go = 0; go < 20; go++) {
-    const plan = lines[draw(lines.map((l) => ((opt.wide === false && loosely(l.line, n)) || (only && !sureLine(l.line)) ? 0 : l.w * (opt.pos?.[names[l.hero]] ?? 1))))];
+    const plan = lines[draw(lines.map((l) => ((opt.wide === false && loosely(l.line, n)) || (only && !sureLine(l.line, { n })) ? 0 : l.w * (opt.pos?.[names[l.hero]] ?? 1))))];
     const stack = only ? 100 : pick(stacks || [100, 100, 100, 100, 100, 100, 60, 150]);
     const line = await sizeLine(plan.line, stack, n, what.live);
     const pf = line && (await openingChart(line, preOpt(stack, n)));
@@ -271,14 +274,16 @@ async function bookOf(entry, how = {}) {
 }
 
 const seatName = (e, p) => seatsOf(e)[e.seats[p]];
-/** The table pots after the flop are dealt at: the player's, as far as the charts are known to cover it. */
-const tableNow = () => (bigNow() ? wantedSeats() : 6);
+/** The table pots after the flop are dealt at: the player's. With every kind of spot only where the charts are known to cover it, as before the flop. */
+const tableNow = () => (onlySure() || bigNow() ? wantedSeats() : 6);
 const tableKnown = async () => wantedSeats() > 6 && (await bigTables().catch(() => false));
 /**
- * A stored flop as it is dealt at a table of `n`, or null. Pots of six seats are shown at six whatever the table. Those of a seat
- * that six do not have come up at seven and eight only, told at that table.
+ * A flop as it is dealt at a table of `n`, or null: told with the first seats folding, which is the same hand with the same ranges
+ * (test/eight/same.test.mjs). Pots of a seat that a table does not have are not dealt there.
  */
-const dealtAt = (e, n) => (e.players > 6 ? (n > 6 ? tellAt(e, n) : null) : e);
+const dealtAt = (e, n) => tellAt(e, n);
+/** Its name in what was dealt lately (`opt.flops`), the same at every table. */
+const flopName = (e) => e.base || e.id;
 /** Is the way to this flop one the solver is sure of? Told at six seats where that can be done, since the rule is about those. */
 const sureFlop = (e) => ((x) => sureLine(x.line, { n: x.players, flop: true, stack: depthOf(x) }))(tellAt({ who: "", seats: [], ...e }, 6) || e);
 /** Which side raised last before the flop: 0 out of position, 1 in position, null in a limped pot. */
@@ -486,7 +491,7 @@ async function newFlop(d, opt, how) {
     try {
       const entry = await solveFlop(await entryFor(line, depth, board), (t, steps) => solved(t, steps, how));
       failed = 0;
-      return { entry: d.table ? tellAt(entry, d.table) : entry, p };
+      return { entry: tellAt(entry, d.table || tableNow()), p };
     } catch (e) {
       if (/well enough/.test(e.message)) failed++;
       throw e;
@@ -531,7 +536,7 @@ async function postflopDeal(what, opt) {
     }
     if (!sides.length) throw new Error("The solved flops for this drill are not available yet.");
     // First a matchup, then one of its flops, so a matchup with many flops does not crowd out the rest.
-    const fresh = sides.filter((s) => !opt.flops?.includes(s.entry.id));
+    const fresh = sides.filter((s) => !opt.flops?.includes(flopName(s.entry)));
     const from = fresh.length ? fresh : sides;
     const groups = [...new Set(from.map((s) => s.entry.match + s.p))].map((g) => from.filter((s) => s.entry.match + s.p === g));
     const it = pick(groups[draw(groups.map((g) => Math.sqrt(shareOf(g[0].entry)) * (what.sides || sizeFits(g[0].entry, to) ? 1 : 0.1) * (opt.pos?.[seatName(g[0].entry, g[0].p)] ?? 1)))]);
@@ -680,14 +685,18 @@ for (const d of ALL) {
 export function leadUp(d) {
   const s = d.spec || {};
   const pots = d.plan?.pots || ["raised pot"];
-  const mine = (l) => !s.hero || s.hero.includes(POS[l.hero]);
+  const mine = (l) => !s.hero || s.hero.includes(acting(l.n)[l.hero]);
   const big = pots.every((x) => /3|4/.test(x));
-  const l = LINES.filter((x) => mine(x) && (big ? x.spot === "vs_3bet" && !loosely(x.line, 6) : x.spot === "rfi" || (x.spot === "vs_open" && x.hero === 5)));
-  const lines = l.length ? l : LINES.filter((x) => x.spot === "rfi");
+  const at = (n) => {
+    const l = linesOf(n).filter((x) => mine(x) && (big ? x.spot === "vs_3bet" && !loosely(x.line, n) : x.spot === "rfi" || (x.spot === "vs_open" && x.hero === n - 1)));
+    return l.length ? l : linesOf(n).filter((x) => x.spot === "rfi");
+  };
   return { make: async (opt = {}) => {
+    const n = await tableOf({ id: "open", only: d.only, seats: d.table }, opt);
+    const lines = at(n);
     const spot = pick([...new Set(lines.map((x) => x.spot))]);
     const id = { rfi: "open", vs_open: "bb-defend", vs_3bet: "vs-3bet" }[spot];
-    return Object.assign(await preflopDeal({ id, only: d.only, lines: lines.filter((x) => x.spot === spot), stacks: s.stacks || [100] }, opt), { lead: true });
+    return Object.assign(await preflopDeal({ id, only: d.only, seats: n, keep: (x) => x.spot === spot && lines.includes(x), stacks: s.stacks || [100] }, opt), { lead: true });
   } };
 }
 /** Drills that can be played now. Those for seven and eight seats join as soon as the charts prove to be trained for them. */
@@ -793,7 +802,7 @@ export function sureOf(s) {
   let [all, sure] = [0, 0];
   if (s.street === "preflop") {
     const l = specLines(s);
-    [all, sure] = [l.length, (s.seats || 6) === 6 ? l.filter((x) => sureLine(x.line)).length : 0];
+    [all, sure] = [l.length, l.filter((x) => sureLine(x.line, { n: x.n })).length];
   } else [all, sure] = [false, true].map((only) => matchupsFor({ ...specPlan(s), only: () => only }).length);
   return !deep || !sure ? "none" : sure === all && stacks.length === 1 ? "all" : "some";
 }
@@ -826,7 +835,6 @@ function checkSpec(input) {
   const low = (x) => x.toLowerCase().replace(/[\s-]+/g, "_");
   const seats = given(input.seats) ? +input.seats : 6;
   if (![6, 7, 8].includes(seats)) no("seats must be 6, 7 or 8.");
-  if (seats > 6 && bigNow() === false) no(UNTRAINED);
   for (const k of ["hero", "villain"]) {
     const l = words(k, acting(seats), (x) => {
       const t = x.toUpperCase().replace(/^(BU|BUTTON)$/, "BTN").replace(/^UTG ?\+ ?1$/, "UTG1");
@@ -865,6 +873,7 @@ function checkSpec(input) {
       const what = (s.spots || Object.keys(SPOT_WORDS)).map((x) => SPOT_WORDS[x]).join(" or ");
       no(`No hand has ${s.hero ? s.hero.join(" or ") : "anyone"} ${what}${s.villain ? ` against ${s.villain.join(" or ")}` : ""}. Before the flop the seats act in the order ${acting(seats).join(", ")}.`);
     }
+    if (onlyFolded(s) && sureOf(s) === "none") no(UNTRAINED);
     return s;
   }
   if (spots.length) no("Preflop spots cannot be combined with a later street. Use pot, texture and facing instead.");
@@ -874,6 +883,7 @@ function checkSpec(input) {
   if (texture.length) s.texture = texture;
   if (facing) s.facing = facing;
   if (!specHas(s)) no(`The solver has no pot like that with two players. Available: ${[...new Set([...matchupsFor({ plan: {}, table: seats }).map((x) => x.m), ...sidesFor({}, seats).map((x) => x.entry)].map((m) => `${(m.players ? m.seats : m.seats.map((x) => (x < 2 ? x : x + seats - 6))).map((x) => SEATS[seats][x]).join(" and ")} (${m.pot_type})`))].join(", ")}.`);
+  if (onlyFolded(s) && sureOf(s) === "none") no(UNTRAINED);
   return s;
 }
 
@@ -892,8 +902,9 @@ export function customDrill(input, uid, { everything = false } = {}) {
   const street = STREETS.findIndex((x) => x.toLowerCase() === s.street);
   const lv = (opt) => ({ ...opt, level: s.difficulty || opt.level });
   const sure = sureOf(s);
-  const only = () => onlySure() && !everything && sure !== "none";
-  const all = { ...base, name: s.name, spec: s, street, blurb: s.blurb || describe(s), available: true, sure, everything, only };
+  const whole = !onlyFolded(s); // may the player ask for the rest of it?
+  const only = () => !whole || (onlySure() && !everything && sure !== "none");
+  const all = { ...base, name: s.name, spec: s, street, blurb: s.blurb || describe(s), available: true, sure, everything, whole, only };
   if (!street) {
     const d = { id, only, seats: s.seats || 6, keep: s.seats && ((l) => own.has(l)), lines: specLines(s), stacks: s.stacks || [100], hands };
     const own = new Set(d.lines);
@@ -1057,7 +1068,7 @@ export async function fullHand(opt = {}) {
   await tableKnown();
   const how = { now: true, onProgress: opt.onProgress };
   const pool = flops().flatMap((e) => dealtAt(e, tableNow()) || []).filter((e) => depthOf(e) === 100 && (opt.entry || !onlySure() || sureFlop(e)));
-  const fresh = pool.filter((e) => !opt.flops?.includes(e.id));
+  const fresh = pool.filter((e) => !opt.flops?.includes(flopName(e)));
   // One flop over and over teaches little, so a second and third are solved when there is nothing else.
   const enough = fresh.length || !canSolve ? pool.length : 0;
   let base = opt.entry;

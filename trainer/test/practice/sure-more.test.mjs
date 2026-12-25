@@ -42,6 +42,18 @@ test("it deals only those, all of it when asked, and all of it with all spots ch
   // One with nothing reliable in it is dealt as it is: the screen asks first.
   assert.ok((await dealt(D.customDrill(spec({ spots: ["vs_3bet"], street: "preflop" }), "b"), 5)).every((x) => !x));
 });
+test("at a table of eight a drill of one's own deals its reliable part, and one without any is refused while the charts are not trained for it", async () => {
+  const { bigTables } = await load("seats.js");
+  const trained = await bigTables();
+  const s = spec({ street: "preflop", seats: 8, hero: ["LJ", "BB"] });
+  assert.equal(D.sureOf(s), "some");
+  for (const everything of trained ? [false] : [false, true]) for (let i = 0; i < 25; i++) {
+    const d = await D.customDrill(s, "c", { everything }).make({});
+    assert.ok(d.seats.length === 8 && D.isSure({ k: d.key }), d.key);
+  }
+  assert.ok(D.validateSpec({ name: "x", street: "flop", seats: 8, hero: ["BB"], villain: ["LJ"], pot: ["raised"] }).ok);
+  if (!trained) for (const o of [{ street: "preflop", hero: ["UTG1"] }, { street: "preflop", spots: ["vs_iso"] }, { street: "flop", pot: ["3bet"] }]) assert.match(D.validateSpec({ name: "x", seats: 8, ...o }).error, /no answers of their own/);
+});
 test("a stored hand from a rougher pot has look-alikes, though its drill deals none of that kind", async () => {
   const f = (await D.replay({ k: "btn-bb4-Kd8c5h|", c: [51, 47], p: "BB", d: "full-hand", s: 1 }));
   const a = { ...M.attempt(f, 0), t: 1 };

@@ -159,7 +159,7 @@ async function revive(w, m) {
     }
     w.hand = hand;
   }
-  w.seen.push(w.hand.entry.id);
+  w.seen.push(w.hand.entry.base || w.hand.entry.id);
   w.cut = null;
   if (w.over) w.hand.stop(); // ended meanwhile
 }
@@ -170,7 +170,7 @@ async function step(w) {
   if (w.cut) await ready(w, m);
   if (!w.hand) {
     w.hand = await m.fullHand({ flops: w.seen });
-    w.seen.push(w.hand.entry.id);
+    w.seen.push(w.hand.entry.base || w.hand.entry.id);
     w.pre = await early(m, w.hand.entry, w.hand.hero, w.hand.state.decision.hero.cards).catch(() => []);
   }
   if (w.pre.length) return { d: w.pre[0].d, pre: true };

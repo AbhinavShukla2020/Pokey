@@ -84,7 +84,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.context().close();
 
   // Full tables: nothing lies on anything else. The drawing does not depend on the charts, so it is checked in both states.
-  for (const [w, h] of [[360, 740], [390, 844], [430, 932], [844, 390], [1280, 800]]) {
+  for (const [w, h] of [[360, 640], [360, 740], [390, 844], [430, 932], [844, 390], [1280, 800]]) {
     const q = await open(w, h);
     await q.click(".su-game:nth-child(2)");
     for (const money of [true, false]) {
@@ -96,6 +96,16 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
         await put(q, l);
         const r = await clashes(q);
         if (r.out.length || r.small < 13) bad.push(`${l[0]}: ${r.out.join("; ")} ${r.small}`);
+      }
+      // The words above and below the table wrap as the font and the dealt spot have it, and the table takes what is left. So its height is
+      // no fixed one on a phone: every height from the smallest to a tall one.
+      if (w < 480) for (const l of LINES) {
+        await put(q, l);
+        for (let tall = 224; tall <= 600; tall += 3) {
+          await q.evaluate((x) => Object.assign(document.querySelector(".felt").style, { flex: "none", height: `${x}px` }), tall);
+          const r = await clashes(q);
+          if (r.out.length || r.small < 13) bad.push(`${l[0]}, ${tall} px high: ${r.out.join("; ")} ${r.small}`);
+        }
       }
       ok(!bad.length, `full tables at ${w} px in ${money ? "dollars" : "big blinds"}${bad.length ? "\n       " + bad.join("\n       ") : ""}`);
     }
