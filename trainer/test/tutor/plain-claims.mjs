@@ -40,7 +40,7 @@ function named(text, part, all, d, side) {
     return p >= 0.035 * W(part.filter(([c]) => side(c))) && p >= 0.45 * a;
   });
 }
-const TIMES = { "one time in ten": 0.1, "one time in eight": 0.125, "one time in six": 1 / 6, "one time in five": 0.2, "one time in four": 0.25, "three times in ten": 0.3, "one time in three": 1 / 3, "two times in five": 0.4, "half the time": 0.5 };
+const TIMES = { "one time in twenty": 0.05, "one time in ten": 0.1, "one time in eight": 0.125, "one time in six": 1 / 6, "one time in five": 0.2, "one time in four": 0.25, "three times in ten": 0.3, "one time in three": 1 / 3, "two times in five": 0.4, "half the time": 0.5 };
 /** "You put in 5 bb to win 20 bb, so you need to win about one time in five": sum and words. */
 function priceSaid(text, d) {
   const m = /[Yy]ou put in ([\d.]+) bb to win ([\d.]+) bb, so you need to win (about|a little more than|a little less than) (.*?)(?:, and .*)?\.$/.exec(text);
@@ -310,7 +310,9 @@ export const PRE = [
   ["plain: free flop", /^Checking costs nothing, so you see the flop for free\.$/, (m, t, d) => t.does === "x" && d.toCall < 0.01],
   ["plain: a raise is not needed", /^(\S+) would do fine after a raise too, but the solver takes the free flop\.$/, (m, t, d) => isHand(m[1], d) && t.raise.eq > 0.495 && t.does === "x"],
   ["plain: who is left", /^(?:(Three|Four|Five|Six|Seven) players still have to act behind you|Only (.*) (?:is|are) left to act(, and can have anything)?)\.$/, (m, t, d) => (!m[3] || (t.behind.length === 1 && W(C.COMBOS.map((_, c) => [c, d.view.seats[t.behind[0]].reach[C.CLASS[c]]])) / 1326 > 0.98)) && (m[1] ? t.behind.length === ["Three", "Four", "Five", "Six", "Seven"].indexOf(m[1]) + 3 : m[2].split(" and ").length === t.behind.length && t.behind.every((s) => m[2].split(" and ").includes(d.seats[s].name)))],
-  ["plain: a loose limper", /^(\S+) only limped, which we take for a loose player with many weak hands\.$/, (m, t) => m[1] === t.foe && !t.raised && t.foeShare > 0.3],
+  ["plain: a loose limper", /^(\S+) only limped, which we take for a loose player with many weak hands\.$|^We take (\S+) for a loose player here, one who limps many weak hands\.$/, (m, t) => (m[1] || m[2]) === t.foe && !t.raised && t.foeShare > 0.3],
+  ["plain: a loose limper", /^(\S+) only limped, so we expect (?:many weak hands, but often a (higher card than yours)|a loose player who mostly has less than you)\.$/, (m, t, d) => m[1] === t.foe && !t.raised && t.foeShare > 0.3
+    && (m[2] ? part(t.theirs, (x) => x > Math.max(...d.hero.cards.map(C.rank))) > 0.49 : tally(t, t.theirs).ahead > 0.59)],
   ["plain: what they reraise with", /^A reraise from (\S+) is mostly (.*)\.$|^(\S+) reraised, and that is a small group of hands: mostly (.*)\.$/, (m, t) => (m[1] || m[3]) === t.foe && t.raises > 1 && t.foeShare < 0.12 && WHAT[m[2] || m[4]](t.theirs)],
   ["plain: what they reraise with", /^(\S+) reraises good hands, but some weaker ones too\.$|^(\S+) reraised, so expect good pairs and big cards\.$/, (m, t) => (m[1] || m[2]) === t.foe && t.raises > 1 && (m[1] ? part(t.theirs, (x, y) => x !== y && y < 8) > 0.24 : part(t.theirs, (x, y) => x === y || y >= 8) > 0.73)],
   ["plain: an early raise", /^(\S+) raised with (\S+) players still to act, so (\S+) needs a good hand\.$|^(\S+) plays few hands from this seat, so take the raise seriously\.$/, (m, t, d) => {
@@ -358,10 +360,12 @@ export const PRE = [
   ["plain: first to act", /^And you would play the rest of the hand first to act\.$/, (m, t, d) => d.seats.length > 2 && d.seats[d.hero.seat].name === "SB" && t.behind.length === 1],
   ["plain: does not win enough", /^\S+ does not win often enough against that\.$|^So it does not win often enough for the price\.$/, (m, t) => t.does === "f" && t.equity < t.need + 0.002],
   ["plain: price, and the hand falls short", /^You put in .*, and you do not get there\.$/, (m, t, d) => t.does === "f" && priceSaid(m.input, d) && t.equity < t.need + 0.002],
-  ["plain: not the price", /^(?:On the price alone you could call, but|You get a fair price, but|The price is not the problem:) (.*), so you will not always get to see who wins\.$/, (m, t, d) => {
+  ["plain: not the price", /^(?:On the price alone you could call, but|You get a fair price, but|The price is not the problem:) (.*), so (you will not always get to see who wins|\S+ always sees what you do first|there is more than one hand to beat|even a pair may not win)\.$/, (m, t, d) => {
     const o = d.seats.findIndex((s) => s.name === t.foe);
     const still = /(\d+ players|\S+(?: and \S+)?) can still raise/.exec(m[1]);
-    return t.does === "f" && !t.closed && t.equity > t.need - 0.002 && (still ? (/players/.test(still[1]) ? +still[1].split(" ")[0] === t.behind.length : t.behind.every((s) => still[1].split(" and ").includes(d.seats[s].name))) : !t.behind.length) && /somebody else is in/.test(m[1]) === t.inn.length > 1 && /act first/.test(m[1]) === d.hero.seat < o;
+    return t.does === "f" && !t.closed && t.equity > t.need - 0.002 && (still ? (/players/.test(still[1]) ? +still[1].split(" ")[0] === t.behind.length : t.behind.every((s) => still[1].split(" and ").includes(d.seats[s].name))) : !t.behind.length) && /somebody else is in/.test(m[1]) === t.inn.length > 1 && /act first/.test(m[1]) === d.hero.seat < o
+      && (!/^\S+ always sees/.test(m[2]) || (m[2].startsWith(`${t.foe} `) && d.hero.seat < o)) && (!/^there is/.test(m[2]) || t.inn.length > 1)
+      && (!/^even a pair/.test(m[2]) || outkicked(t.theirs, d, d.hero.cards.map((c) => RANK[C.rank(c)]).sort((x, y) => RANK.indexOf(y) - RANK.indexOf(x))));
   }],
   ["plain: holds its own", /^(\S+) holds its own against that, so a fold would give up too much\.$/, (m, t, d) => isHand(m[1], d) && t.does === "c" && eqOf(t) > 0.494 && eqOf(t) > t.need],
   ["plain: price of a call", /^(Your blind is already in, so the call is cheap: y|Y)ou put in .*, and (\S+) does\.$/, (m, t, d) => isHand(m[2], d) && t.does === "c" && priceSaid(m.input, d) && eqOf(t) > t.need - 0.002 && (m[1] === "Y" || (d.seats[d.hero.seat].name === "BB" && t.raises === 1))],
@@ -379,7 +383,6 @@ const OWN_TIPS = [
   ["plain rule: ahead of the bets", /^Before you fold to a bet, count|^A bet is not proof/, (t) => t.does === "c" && t.equity > 0.54 && t.beats > 0.4],
   ["plain rule: a draw and its price", /^A draw does not have to be ahead to call\.|^The bigger the bet, the better a draw has to be/, (t, d) => t.does === "c" && !t.river && !!drawOf(d) && t.beats < t.need],
   ["plain rule: close", /^In a close spot take|^Close spots cost little/, (t, d, b, m) => (!t.river || !/next street/.test(m)) && Math.abs(t.gap) < 2 * OFF(d) + 1e-6],
-  ["plain rule: close, by player", /^When a (call|bluff|bet with a good hand) is this close, /, (t, d, b, m) => Math.abs(t.gap) < 2 * OFF(d) + 1e-6 && (/a call/.test(m) ? d.toCall > 0 : !(d.toCall > 0) && (/a bluff/.test(m) ? t.beats < 0.41 : t.beats > 0.59))],
   ["plain rule: close, last to act", /^When it is close and you act last, a check/, (t, d) => Math.abs(t.gap) < 2 * OFF(d) + 1e-6 && d.view.player === 1 && !t.river && !(d.toCall > 0)],
   ["plain rule: value", /^Before you bet a good hand, name the worse|^Raise a good hand when worse ones/, (t, d, b) => t.does === "r" && b.beatsStay > 0.49],
   ["plain rule: bluff", /^Before you bluff, name the better hands that will fold|^Bluff with hands that can win in two ways/, (t, d, b, m) => t.does === "r" && b.foldsBetter > 0.24 && (!/two ways/.test(m) || (!t.river && b.eqStay > 0.19))],

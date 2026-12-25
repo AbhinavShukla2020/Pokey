@@ -93,6 +93,12 @@ const DATA = { "pokey:sessions:r1": run };
       await idle(p);
       assert.ok(await p.evaluate(() => document.querySelector(".tm-card").getBoundingClientRect().top >= document.querySelector(".tlog").getBoundingClientRect().top - 2), "the verdict stays in view");
       await p.shot("quiz-told-" + tag);
+      // The reason and the rule in words, the figures one tap away.
+      assert.doesNotMatch(await p.locator(".tm-why > p").allInnerTexts().then((l) => l.join(" ")), /%|equity/);
+      assert.equal(await p.locator(".tm-why details").evaluate((e) => e.open), false);
+      await p.locator(".tm-why summary").click();
+      assert.match(await p.locator(".tm-why details > div").innerText(), /%/);
+      await p.locator(".tm-why summary").click();
       const said = await p.evaluate(() => window.fakeLog.at(-1).turns.at(-1).content);
       assert.match(said, /only the solver decides/);
       assert.match(said, /Grade:/);

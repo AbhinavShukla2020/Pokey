@@ -77,6 +77,7 @@ export const TIPS = [
   ["rule: win at once or after a call", /^A raise can win at once or after a call/, (m, t) => t.does === "r" && t.raise.fold < t.raise.need && t.raise.eq < 0.505],
   ["rule: equity and price", /^Compare your equity with the price\. A call of ([\d.]+) bb for a final pot of ([\d.]+) bb needs (\d+)%/, (m, t) => near(m[1] / m[2], t.need, 0.02) && near(pc(m[3]), t.need)],
   ["rule: the least, while bets are to come", /^The price is the least a call needs, not enough by itself/, (m, t) => !t.closed && t.share("f") >= 0.095 && (t.equity ?? t.priced) >= t.need + 0.04],
+  ["rule: only just the price", /^A call that only just gets its price is a fold/, (m, t) => !t.closed && t.does === "f" && t.equity >= t.need - 0.002 && t.equity < t.need + 0.045],
   ["rule: the price is the least", /^The price is the least a call needs/, (m, t) => t.does === "f" && t.equity >= t.need - 0.002],
   ["rule: a middle hand just calls", /^A raise folds out the hands you beat/, (m, t) => t.does === "c" && t.raise.eq < 0.455],
   ["rule: equity is not all won", /^Equity is what you would win/, (m, t, d) => !!t.ev && t.ev.call < 0 && t.equity >= t.need && d.hero.seat < d.seats.findIndex((s) => s.name === t.foe)],

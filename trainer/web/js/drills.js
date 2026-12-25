@@ -8,6 +8,7 @@
 //   "f:f-f-f-r2.5-f-c:100:Kd8c5h|0.1"  the same for a flop solved on this device (flop-pool.js): the id says all.
 // Actions keep their index in the solved tree, so a key means the same hand for as long as the flop is in the
 // library. `replay` turns both kinds back into a full decision.
+import { holding } from "./multiway-lib.js";
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { RAKE } from "./dealer.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
@@ -1419,7 +1420,7 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const two = (x) => (Math.abs(x) < 0.005 ? "0" : x.toFixed(2).replace("-", "\u2212"));
 
 /** "ace high and a gutshot": a hand read (cards.js) as words that fit after "you have". */
-export const holding = (r) => and([r.text, ...r.draws.filter((x) => x.k !== "backdoor").map((x) => (/^open/.test(x.text) ? "an " : x.k === "flush draw" && /^nut/.test(x.text) ? "the " : "a ") + x.text)]);
+export { holding };
 
 /** What the solver does and one reason, only from numbers we have. Call rangeEquity(d) first for the equity. */
 export function explain(d, i) {
