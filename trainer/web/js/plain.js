@@ -412,7 +412,7 @@ function folding(d, m, x, o) {
   if (x.code === "later") return join([story(d, m), "For this one bet alone you would win often enough.", `But ${m.last ? "" : "you act first and "}more bets are coming, and ${own(d)[0]} cannot stand many of those.`]);
   if (x.code === "rake") return join([story(d, m), `${priced(d)}. You just about do, but the house takes its cut of the pot, and that makes the call a small loss.`]);
   const far = m.equity < 0.6 * m.need;
-  return join([story(d, m), dr && m.beats < 0.3 ? `${cap(own(d)[0])} would have to improve, and that does not happen often enough for what the call costs.` : `${beatsFew(d, m)}.`, dr && m.beats < 0.3 ? "" : far ? "You would be paying to see a better hand." : `${priced(d)}, and ${m.equity > m.need - 0.03 ? "you fall just short" : "you do not get there"}.`]);
+  return join([story(d, m), dr && m.beats < 0.3 ? `${cap(own(d)[0])} would have to improve, and that does not happen often enough for what the call costs.` : `${beatsFew(d, m)}.`, dr && m.beats < 0.3 ? "" : far ? "You would be paying to see a better hand." : `${priced(d)}, and ${m.equity > m.need - 0.03 ? `you fall just short${m.later && m.kept < m.equity - 0.02 ? ", with more bets still to come" : ""}` : "you do not get there"}.`]);
 }
 function calling(d, m, x, o) {
   if (x.code === "implied") return join([story(d, m), `The price alone is a little short for ${own(d)[0]}. But when you improve you can win more on later streets, and that makes up for it.`]);
