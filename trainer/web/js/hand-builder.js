@@ -8,7 +8,7 @@ import { cardPicker, seg } from "./tools.js";
 import { settings } from "./settings.js";
 import { blinds } from "./table-money.js";
 import { cardRow } from "./table.js";
-import { blank, fit, follow, inOrder, money, moveSeat, plainSuit, problem, says, settleSuits, suitWords, unsureWords } from "./hand.js";
+import { blank, fit, follow, inChipsOf, inOrder, money, moveSeat, plainSuit, problem, says, settleSuits, suitWords, unsureWords } from "./hand.js";
 import { handTable } from "./hand-strip.js";
 import { isHistory, describe, pasted } from "./hand-words.js";
 import { aiReady } from "./ai.js";
@@ -241,7 +241,7 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
     const quick = (pre ? (top > 1 ? [3, 4] : (hand.live ? [4, 5, 6] : [2.5, 3, 5]).map((x) => x + limps)).map((x) => [m(round(x * top)), round(x * top)]) : [0.33, 0.5, 0.75, 1].map((x) => [`${Math.round(x * 100)}%`, round(top + x * (l.pot + l.toCall))]))
       .filter(([, x]) => x >= l.minTo - 0.01 && x < l.maxTo - 0.01);
     const opt = (t, text, f) => btn("", text, f, { style: { "--c": actColor({ t }) } });
-    const parts = [h("p.hb-turn", h("b", me ? "Your turn" : `${nm[l.seat]} to act`), h("span.soft", ` Pot ${m(l.pot)}${l.toCall ? `, ${m(l.toCall)} to call` : ""}`))];
+    const parts = [h("p.hb-turn", h("b", me ? "Your turn" : `${nm[l.seat]} to act`), h("span.soft", ` Pot ${inChipsOf(hand, l.pot)}${l.toCall ? `, ${inChipsOf(hand, l.toCall)} to call` : ""}`))];
     if (sizing !== null) {
       const unit = hand.cur ? hand.bb : 1;
       const i = h("input", { type: "text", inputmode: "decimal", value: sizing, "aria-label": `${word}, total in ${hand.cur || "bb"}` });
@@ -262,7 +262,7 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
     } else {
       parts.push(h("div.hb-opts",
         l.canFold ? opt("f", "Fold", () => act("f")) : opt("x", "Check", () => act("x")),
-        l.toCall > 0 && opt("c", `Call ${m(l.toCall)}`, () => act("c")),
+        l.toCall > 0 && opt("c", `Call ${inChipsOf(hand, l.toCall)}`, () => act("c")),
         l.canRaise && opt("b", l.bet ? "Raise" : "Bet", () => ((sizing = ""), paint())),
       ));
       // Skipping ahead: everyone up to a seat steps aside, or everyone who is left.

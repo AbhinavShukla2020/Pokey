@@ -4,7 +4,7 @@ import { classOf, prettyAll } from "./cards.js";
 import { SEATS, STREETS } from "./model.js";
 import { cardRow } from "./table.js";
 import * as store from "./store.js";
-import { actions, fromHistory, money, says, titleOf } from "./hand.js";
+import { actions, fromHistory, inChipsOf, money, says, titleOf } from "./hand.js";
 import { HandSolve, howSure, unsure, verdict } from "./hand-solve.js";
 import { adopt } from "./hand-results.js";
 import { sheet, sizesFor } from "./study-kit.js";
@@ -100,7 +100,7 @@ function decisions(hand, body, go, tell, back) {
       const to = studyOpts(x, hand);
       const v = verdict(x);
       const cost = v && (v.tone === "warn" || v.tone === "bad") && !unsure(x) && x.g.loss > 0.005 ? `, ${money(hand, x.g.loss)}` : "";
-      return h("div.dec", { class: x === key ? "key" : "" }, h("div", h("b", STREETS[x.street]), h("span", `${SEATS[hand.n][hand.hero]} ${says(hand, x.step.act)}, pot ${money(hand, x.step.pot)}`),
+      return h("div.dec", { class: x === key ? "key" : "" }, h("div", h("b", STREETS[x.street]), h("span", `${SEATS[hand.n][hand.hero]} ${says(hand, x.step.act)}, pot ${inChipsOf(hand, x.step.pot)}`),
         h("small.soft", x.state === "wait" ? "Waiting for the solver" : howSure(x, hand))),
       v && h("span.dec-says", { class: v.tone }, v.text + cost),
       to ? h(x === key ? "button.btn.main" : "button.btn.small", { type: "button", onclick: () => go(to) }, "Open") : x.state === "done" && h("span.soft.small", x.players > 2 ? `${x.players} players` : "No chart"));

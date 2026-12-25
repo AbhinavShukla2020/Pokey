@@ -50,7 +50,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.waitForSelector(".board13");
   await p.waitForTimeout(300);
   const study = await p.innerText(".wk.pf");
-  ok(/\$12\.50/.test(study) && !/\d bb\b/.test(study.replace(/\d+ bb (deep|stacks)/g, "")), "Study writes its amounts in dollars" + (/\d bb\b/.exec(study) ? `: ${/.{20}\d bb\b.{10}/s.exec(study)}` : ""));
+  ok(/\$13\b/.test(study) && !/(?:Raise to|Pot|to call) \$\d+\.\d/.test(study) && !/\d bb\b/.test(study.replace(/\d+ bb (deep|stacks)/g, "")), "Study writes its amounts in dollars" + (/\d bb\b/.exec(study) ? `: ${/.{20}\d bb\b.{10}/s.exec(study)}` : ""));
   const was = p.viewportSize();
   for (const width of [360, 844, 1000, 1140, 1280]) {
     await p.setViewportSize({ width, height: width === 844 ? 390 : 800 });
@@ -69,7 +69,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   if (await p.locator(".playsize input").count()) {
     // Hands are dealt at random: $20 can be less than the smallest raise allowed.
     await p.fill(".playsize input", "60");
-    ok(/\$60/.test(await p.innerText(".playacts")), "a size typed in dollars is that size");
+    ok(/\$60/.test(await p.innerText(".playacts")), "a size typed in dollars is that size: " + (await p.innerText(".playacts")).replace(/\s+/g, " "));
   }
   // A whole orbit, with whatever happens in it.
   const t0 = Date.now();

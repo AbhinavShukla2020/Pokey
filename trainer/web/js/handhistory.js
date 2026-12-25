@@ -313,7 +313,7 @@ function solved(x, hand, jump) {
       rough ? v && h("p", h("b", `${v.text}. `), h("span.soft", "Not graded.")) : y.g && gradeTop(y.g.grade, y.g.loss, u),
       h("p", `You ${{ f: "folded", x: "checked", c: "called", b: `bet ${u.chips(a.to || 0)}`, r: `raised to ${u.chips(a.to || 0)}` }[a.t]}. ${rough ? "The estimate" : "The solver"} ${y.chosen === null ? "has no action like it." : `does that ${pct(d.freq[y.chosen])} of the time with this hand.`}`),
       mixBars(d.acts, d.freq, { own: u, ev: settings().showEv && !rough && d.ev ? d.ev : undefined, chosen: y.chosen ?? undefined, pot: d.toCall ? undefined : d.pot }),
-      rough && Number.isFinite(y.equity) && h("p", `You have about ${pct(y.equity)} equity ${y.players > 2 ? `against all ${y.players - 1} of them at once` : "against the range this betting suggests"}${y.need ? `, and a call needs ${pct(y.need)}` : ""}.`),
+      rough && Number.isFinite(y.equity) && h("p", `You have about ${pct(y.equity)} equity ${y.players > 2 ? `against ${y.players === 3 ? "both" : `all ${y.players - 1}`} of them at once` : "against the range this betting suggests"}${y.need ? `, and a call needs ${pct(y.need)}` : ""}.`),
       y.forced && h("p.soft", "The solver would rarely get here with your hand, so it was put into its range."),
       y.why && h("p.soft", u.text(y.why)), h("p.soft.small", howSure(y, hand)),
       h("div.wrap", see, to && h("button.btn.quiet.small", { type: "button", onclick: () => go("study", to) }, "Open in Study"), !y.kept && askTutor(d, y.chosen)));

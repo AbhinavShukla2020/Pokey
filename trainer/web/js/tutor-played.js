@@ -15,7 +15,7 @@ import { name, prettyAll, read } from "./cards.js";
 import { inBB } from "./dealer.js";
 import { cardRow, toldActs } from "./table.js";
 import { settings } from "./settings.js";
-import { actions, follow, fromHistory, money, problem, says, titleOf, worth } from "./hand.js";
+import { actions, follow, fromHistory, inChipsOf, money, problem, says, titleOf, worth } from "./hand.js";
 import { wholeDollars, writer } from "./table-money.js";
 import { howSure, optionWord, unsure, verdict } from "./hand-solve.js";
 import { roughness } from "./tutor-facts.js";
@@ -133,7 +133,7 @@ export async function stepData(x, hand, n, of) {
   const s = x.step;
   const v = verdict(x);
   const base = {
-    n, of, s: x.street, b: s.board, c: hand.cards, p: SEATS[hand.n][hand.hero], pot: money(hand, s.pot), call: s.toCall > 0 ? money(hand, s.toCall) : "", h: soFar(hand, x.at), cash: hand.cur ? 1 : 0,
+    n, of, s: x.street, b: s.board, c: hand.cards, p: SEATS[hand.n][hand.hero], pot: inChipsOf(hand, s.pot), call: s.toCall > 0 ? inChipsOf(hand, s.toCall) : "", h: soFar(hand, x.at), cash: hand.cur ? 1 : 0,
     did: cap(did(hand, s.act)), sure: howSure(x, hand), rough: x.state === "done" ? roughWords(x, hand) : "", state: x.state,
   };
   if (x.state !== "done") return base;

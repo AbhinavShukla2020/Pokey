@@ -12,7 +12,7 @@ import { GRADES, SEATS, STREETS, actColor, counts, readAct, toneOf } from "./mod
 import { noLonger } from "./guessed-answers.js";
 import { card, cardRow, pokerTable, tableTop } from "./table.js";
 import { seg } from "./tools.js";
-import { money, says } from "./hand.js";
+import { inChipsOf, money, says } from "./hand.js";
 import { unit } from "./setup.js";
 import { howSure, optionWord, unsure, verdict } from "./hand-solve.js";
 
@@ -50,18 +50,18 @@ function tilesFor(hand, x) {
 
 /** The table at one step, with every amount in the money the player told the hand in. */
 export function handTable(hand, s) {
-  const x = (v) => (hand.cur ? +money(hand, v).replace(/[^\d.]/g, "") : v);
+  const x = (v) => (hand.cur ? +inChipsOf(hand, v).replace(/[^\d.]/g, "") : v);
   const d = { ...s, title: "", acts: [], freq: [], pot: x(s.pot), seats: s.seats.map((q) => ({ ...q, stack: x(q.stack), bet: x(q.bet) })) };
   const el = pokerTable(d);
   if (hand.cur) {
-    const put = (n, v) => n && /^\d/.test(n.textContent) && (n.textContent = money(hand, v));
-    el.setAttribute("aria-label", `Poker table. Pot ${money(hand, s.pot)}.`);
+    const put = (n, v) => n && /^\d/.test(n.textContent) && (n.textContent = inChipsOf(hand, v));
+    el.setAttribute("aria-label", `Poker table. Pot ${inChipsOf(hand, s.pot)}.`);
     el.querySelectorAll(".plate span").forEach((n, i) => put(n, s.seats[i].stack));
     const bets = s.seats.filter((q) => q.bet > 0);
     el.querySelectorAll(".bet b").forEach((n, i) => put(n, bets[i].bet));
     put(el.querySelector(".pot b"), s.pot);
     const small = el.querySelector(".pot small");
-    if (small) small.textContent = ` (${money(hand, s.pot - bets.reduce((a, q) => a + q.bet, 0))} before bets)`;
+    if (small) small.textContent = ` (${inChipsOf(hand, s.pot - bets.reduce((a, q) => a + q.bet, 0))} before bets)`;
   }
   return el;
 }
@@ -123,7 +123,7 @@ export function handStrip(chat, { onEdit, onWhatIf }) {
     el.classList.toggle("small", small);
     fill(el,
       chat.versions.length > 1 && h("div.hs-versions", seg(chat.versions.map((y, k) => [k, k ? `What if ${k}` : "As played"]), chat.view, (k) => chat.look(k), "Version of the hand"), chat.view > 0 && h("p.hs-label", v.label)),
-      h("div.hs-top", cardRow(hand.cards, { small: true }), h("span.hs-seat", nm[hand.hero]), s.board.length > 0 && cardRow(s.board, { small: true }), h("span.hs-pot", h("small", "Pot "), h("b", money(hand, s.pot)))),
+      h("div.hs-top", cardRow(hand.cards, { small: true }), h("span.hs-seat", nm[hand.hero]), s.board.length > 0 && cardRow(s.board, { small: true }), h("span.hs-pot", h("small", "Pot "), h("b", inChipsOf(hand, s.pot)))),
       h("div.hs-step", btn("Step back", BACK, () => to(v.at - 1), v.at === 0), h("p", { "aria-live": "polite" }, h("small", STREETS[s.street] + " "), h("b", said)), btn("Step forward", ON, () => to(v.at + 1), v.at === steps.length - 1),
         foldBtn(small, () => ((folded = !small), draw()))),
       small && (done ? tiles(tilesFor(hand, x).filter((q) => q.f >= 0.02 || q.mine).sort((a, b) => b.f - a.f).slice(0, 3), { small: true }) : x && h("p.hs-short.soft", x.state === "wait" ? (solve.busy || "Waiting for the solver") + "." : x.why)),
