@@ -77,7 +77,7 @@ body:has(.ck) #main{max-width:none}
 .ld .tt{inset:1% 0 6%}
 /* The show has three things to read: the question, the two cards, the answer. Seats, stacks and the pot wait for the hand. */
 .ld-hero:not(.playing) :is(.seat.out,.seat:not(.hero) .plate,.pot,.bet){display:none}.ld-hero:not(.playing) .theirs{opacity:.7}
-@media(min-width:761px){.ld .hm-hand{padding-inline-end:clamp(20px,3vw,56px)}.ld-hero:not(.playing) .hm-hand{grid-template-rows:auto auto;align-content:center}.ld-hero:not(.playing) .felt{height:auto;aspect-ratio:1.2;max-height:calc(100dvh - 200px)}.ld .hm-dock{padding-inline:0}}
+@media(min-width:761px){.ld .hm-hand{padding-inline-end:clamp(20px,3vw,56px)}.ld-hero:not(.playing) .hm-hand{grid-template-rows:auto auto;align-content:center}.ld-hero:not(.playing) .felt{width:100%;height:auto;aspect-ratio:1.2;max-height:calc(100dvh - 200px)}.ld .hm-dock{padding-inline:0}}
 /* before the answer: the choices, without a word about them. Then the solver's own lights up */
 .told.asks .tell{background:none;box-shadow:inset 0 0 0 1px var(--line)}.told.asks .tell :is(b,i){opacity:0;visibility:hidden}.told.asks .tell>i::before{animation:none}
 .told :is(.tell b,.tell i){transition:opacity .2s}.told.lit .tell>i::before{animation:fillup .7s var(--ease) both}.told.lit .best{box-shadow:0 0 0 2px var(--ink)}
@@ -126,7 +126,7 @@ body:has(.ck) #main{max-width:none}
 .ld-hero.playing .felt{height:calc(100dvh - var(--nav) - var(--safe) - 262px - clamp(0px,50dvh - 320px,104px));min-height:236px;margin:0}.ld-hero.playing .hm-dock{min-height:160px;padding-top:12px}.ld-hero.playing .hm-after{padding:2px 18px 24px}
 .ld-why{min-height:380px}.ld-bar>b{font-size:34px}.ld-seat{flex-wrap:wrap}.ld-back li{font-size:17px;min-height:62px}}
 /* a phone on its side */
-@media(max-height:500px) and (min-width:761px){.ld-hero{min-height:320px}.ld-words h1{font-size:38px}.ld-words p{font-size:16px;margin-top:10px}.ld .ld-play.btn{margin-top:14px;min-height:52px}.ld-cap{display:none}.ld .hm-dock{padding-block:8px 10px}.ld-hero:not(.playing) .tell{min-height:54px}.ld-hero.playing .felt{height:calc(100dvh - 84px);min-height:200px}.ld-hero.playing .hm-dock{min-height:0}.ld-hero.playing .hm-top{padding-top:16px}}
+@media(max-height:500px) and (min-width:761px){.ld-hero{min-height:320px}.ld-words h1{font-size:38px}.ld-words p{font-size:16px;margin-top:10px}.ld .ld-play.btn{margin-top:14px;min-height:52px}.ld-cap{display:none}.ld .hm-dock{padding-block:8px 10px}.ld-hero:not(.playing) .tell{min-height:54px}.ld-hero:not(.playing) .felt{max-height:calc(100dvh - 104px)}.ld-hero.playing .felt{height:calc(100dvh - 116px);min-height:200px;margin-top:10px}.ld-hero.playing .hm-dock{min-height:0}.ld-hero.playing .hm-top{padding-top:16px}}
 @media(max-width:760px) and (max-height:700px){.ld-words p{font-size:15px}}
 
 /* today's session as cells of the chart, and the last miss */
@@ -136,3 +136,6 @@ body:has(.ck) #main{max-width:none}
 /* a phone: the session's cells are one thin row, and the last miss comes after the hand */
 @media(max-width:760px){.hm-lead:has(.hm-cells) .hm-art{display:block;order:-1;height:auto;background:none;padding:14px 16px 0}.hm-lead:has(.hm-cells)>div:first-child{padding-top:11px}.hm-cells{width:100%;grid-template-columns:repeat(auto-fit,minmax(6px,1fr));gap:3px}.hm-cells i{aspect-ratio:auto;height:7px;border-radius:2px}.hm-cells .now{box-shadow:inset 0 0 0 1.5px var(--brand)}
 .hm-miss{order:3;padding-inline:14px;gap:12px}.hm-miss+.hm-also{margin-top:6px}}
+/* a small phone on its side: the words beside the table, above the bar */
+@media(max-width:760px) and (max-height:480px){.ld-hero:not(.playing){min-height:250px;grid-template-columns:minmax(0,4fr) minmax(0,6fr);grid-template-rows:minmax(0,1fr) auto auto minmax(0,1fr);column-gap:12px}.ld-hero:not(.playing) .ld-words{grid-area:2/1;padding:0 0 0 18px}.ld-hero:not(.playing) h1{font-size:30px}.ld-words p{font-size:15px}.ld .ld-play.btn{grid-area:3/1;justify-self:start;margin:12px 0 0 18px;min-height:46px;padding-inline:22px;font-size:17px}.ld-hero:not(.playing) .hm-hand{grid-area:1/2/5/3}.ld-hero:not(.playing) .hm-dock{padding:6px 14px 8px 0}.ld .ld-cap{display:none}.ld-hero:not(.playing) .tell{min-height:48px;padding-bottom:9px}.ld-hero:not(.playing) .tell b{font-size:17px}.ld-hero:not(.playing) .tt{inset:0 2% 7% 0}
+.ld-hero.playing .hm-top{padding:8px 18px 4px}.ld-hero.playing .hm-top h2{display:none}.ld-hero.playing .felt{height:calc(100dvh - var(--nav) - var(--safe) - 112px);min-height:160px}.ld-hero.playing .hm-dock{min-height:0;padding-block:8px}.ld-hero.playing .act{min-height:52px}.ld-hero:not(.playing) .tell>i{display:none}.ld-hero.playing .middle{inset:0 0 34%}}
