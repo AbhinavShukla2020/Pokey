@@ -43,7 +43,7 @@ export function plays(s = settings()) {
  * Where the charts differ from the player's game: [[title, words]]. `borrowed`: the charts for eight seats still take their
  * answers from six (seats.js looks at the charts themselves, so this goes away when they are trained).
  * `inOrder`: the charts for big opens passed their check at this table size, so the first raise is judged by them too.
- * `sure`: Practice keeps to the spots the solver is sure of (trust.js), which are six-handed with small opens.
+ * `sure`: Practice keeps to the spots the solver is sure of (trust.js): small opens, and none from a seat that six players do not have.
  */
 export function differ(s = settings(), borrowed = true, inOrder = false, sure = onlySure()) {
   const u = blinds(s.stakes);
@@ -51,9 +51,10 @@ export function differ(s = settings(), borrowed = true, inOrder = false, sure = 
   const out = [];
   if (s.opens) out.push(["Opens", `The charts know two sizes of open, 2.5 bb and 4.2 bb. ${sure ? "Practice keeps to its most reliable spots, where others open to 2 to 3 bb. Turn on Every kind of spot in Settings for" : "Practice now has"} opens of ${s.opens === 5 ? "5 bb" : "4 or 5 bb"}${isLive(s) ? `, ${s.opens === 5 ? $(5) : `${$(4)} or ${$(5)}`} at your stakes` : ""}, and the solver answers as against 4.2. The other opens stay small: with ${borrowed ? "callers or " : ""}limpers in, and with stacks under 100 bb. ${inOrder ? "When you are first in, you answer from the chart that raises to 4.2 bb." : "When you are first in, the chart you answer from still raises to 2.5 bb."}${s.opens === 5 ? " Above about 5 bb there is no chart: continue with fewer hands than you see here." : ""}`]);
   if (isLive(s)) out.push(["Limps", "The solver only limps from the small blind. When others limp, it assumes a loose, passive player. That is our model, not a count of real live players."]);
-  if (s.seats > 6) out.push(["Table", borrowed ? "There are charts for up to eight seats, so nine-handed the first seat should play tighter still. For now the first two of eight seats borrow the answers of a six-player table, which is too loose for them. Practice and Play seat six, as if the first players had folded."
-    : sure ? `Play seats ${s.seats}. Practice seats six for now, as if the first players had folded: the seat called UTG there is your lojack.`
-    : `Practice before the flop, the quick hand on Home and Play seat ${s.seats}.${s.seats === 8 ? " Nine-handed the first seat should play tighter still." : ""} Practice after the flop seats six, as if the first players had folded: the seat called UTG there is your lojack.`]);
+  const two = s.seats > 7;
+  if (s.seats > 6) out.push(["Table", sure ? `Practice and the quick hand on Home seat ${s.seats}, and the first ${two ? "two players" : "player"} always ${two ? "fold" : "folds"}. What is left is a table of six, where our charts are most reliable. They leave one thing out: whoever folds seldom had an ace, so the others hold one a little more often. By our estimate that hardly changes your chances. For the first ${two ? "two seats" : "seat"} they are ${borrowed ? "too loose" : "less reliable"}: when somebody raises from there, continue with fewer hands than against the lojack.${s.seats === 8 ? " Nine-handed the same goes for the first three." : ""} Play seats ${borrowed ? "six" : s.seats}.`
+    : borrowed ? "There are charts for up to eight seats, so nine-handed the first seat should play tighter still. For now the first two of eight seats borrow the answers of a six-player table, which is too loose for them. Practice and Play seat six, as if the first players had folded."
+    : `Practice, the quick hand on Home and Play seat ${s.seats}.${s.seats === 8 ? " Nine-handed the first seat should play tighter still." : ""} Only pots with three or more players after the flop are dealt with six, as if the first players had folded: the seat called UTG there is your lojack.`]);
   if (s.opens) out.push(["After the flop", "Solved flops start from opens of about 2.5 bb. After a bigger open the pot is larger and the stacks are shorter against it."]);
   if (isLive(s)) out.push(["Rake", `${rakeWords(u?.bb)} Ask what yours takes: where it is more than the solver's, fold the closest calls.`]);
   if (s.money && u && u.sb * 2 !== u.bb) out.push(["Small blind", `The solver's small blind is half the big one, so the table shows $${(u.bb / 2).toFixed(2)} where yours is $${u.sb}.`]);

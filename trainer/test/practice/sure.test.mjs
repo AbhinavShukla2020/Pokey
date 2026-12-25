@@ -18,7 +18,11 @@ test("opens and the big blind's answer to one raise are in, everything rarer is 
   // the small blind, limps, 3-bets, callers in between, big opens, all-ins
   ["f f f f", "c", "f f c f", "f f f r2.5 f r11", "r2.5 c", "r2.5 f f c f", "f f f r4.2 f", "f f f a f", "f f f f r3"].forEach((l) => no(l));
   no("f f", { stack: 40 });
-  no("f f", { n: 8 });
+  // Bigger tables: the same lines once the extra seats have folded (test/eight/same.test.mjs), and nothing while one of those is in or to act.
+  yes("f f", { n: 8 });
+  no("f", { n: 8 });
+  no("", { n: 7 });
+  no("r2.5 f f f f f f", { n: 8 });
 });
 test("after the flop: a raise from any seat but a blind and one caller", () => {
   ["f f f r2.5 f c", "r2.5 f f c f f", "f f R f f c"].forEach((l) => yes(l, { flop: true }));
@@ -37,7 +41,7 @@ test("the list has only such drills, and all of them deal nothing else", async (
 test("missed spots of other kinds wait", () => {
   assert.ok(!D.isSure({ k: "mw|abc|1" }));
   assert.ok(!D.isSure({ k: "pf|f f f r2.5 f r11" }));
-  assert.ok(!D.isSure({ k: "pf|f f|40" }) && !D.isSure({ k: "pf|f f|100|8" }));
+  assert.ok(!D.isSure({ k: "pf|f f|40" }) && !D.isSure({ k: "pf|f|100|8" }) && D.isSure({ k: "pf|f f|100|8" }));
   assert.ok(D.isSure({ k: "f:f-f-f-r2.5-f-c:100:Kd8c5h|0.1" }));
   assert.ok(!D.isSure({ k: "f:f-f-f-r2.5-f-r11-c:100:Kd8c5h|0.1" }) && !D.isSure({ k: "f:f-f-f-r2.5-f-c:60:Kd8c5h|0.1" }));
 });

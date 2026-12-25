@@ -58,7 +58,11 @@ test("the reason does not call a fold too dear where a fold counts as right, nor
   assert.ok(fine > 30 && known > 5, `${fine} ${known}`);
 });
 test("nothing is attached where it was not measured", async () => {
-  for (const [l, n] of [[["f", "f", "f", "r4", "f"], 6], [["f", "f", "f", "r2", "f"], 6], [["f", "f", "f", "r2.5"], 6], [["f", "f", "f", "f", "f", "r2.5", "f"], 8]]) assert.equal((await at(l, "K9o", n)).worth, undefined, l.join(" "));
+  for (const [l, n] of [[["f", "f", "f", "r4", "f"], 6], [["f", "f", "f", "r2", "f"], 6], [["f", "f", "f", "r2.5"], 6],
+    [["f", "r2.5", "f", "f", "f", "f", "f"], 8], [["r2.5", "f", "f", "f", "f", "f", "f"], 8], [["r2.5", "f", "f", "f", "f", "f"], 7]]) assert.equal((await at(l, "K9o", n)).worth, undefined, l.join(" "));
+});
+test("once the extra seats of a bigger table have folded it is the same hand, with the same values", async () => {
+  for (const line of Object.values(LINES)) for (const n of [7, 8]) assert.deepEqual((await at([...Array(n - 6).fill("f"), ...line], "K9o", n)).worth, (await at(line, "K9o")).worth);
 });
 test("where the chart's main answer clearly loses, nothing is graded; against the usual openers that never happens", async () => {
   const odd = {};

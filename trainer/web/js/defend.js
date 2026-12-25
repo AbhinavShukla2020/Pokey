@@ -4,6 +4,7 @@
 //   judged(d, i)   -> null | {fine, loss, slack}      worthWords(d, i) -> a sentence or two, or ""
 import { bb } from "./util.js";
 import { className, classOf } from "./cards.js";
+import { asSix } from "./trust.js";
 
 const kind = (a) => (a.t === "f" ? 0 : a.t === "c" ? 1 : 2);
 let data;
@@ -11,15 +12,18 @@ const load = () => (data ??= fetch(new URL("../data/defend.json", import.meta.ur
 const FROM = { UTG: 0, HJ: 1, CO: 2, BTN: 3, SB: 4 };
 
 export async function attachWorth(d) {
-  if (d.street || d.worth || !Array.isArray(d.line) || d.seats?.length !== 6 || d.line.length !== 5 || d.hero?.cards?.length !== 2) return d;
+  if (d.street || d.worth || !Array.isArray(d.line) || d.hero?.cards?.length !== 2) return d;
+  // At seven and eight seats the same hand, once the first ones have folded (trust.js).
+  const line = asSix(d.line, d.seats?.length);
+  if (line?.length !== 5) return d;
   if (d.seats.some((s) => Math.abs((s.start ?? d.stackSize ?? 100) - 100) > 0.5) || (d.stackSize ?? 100) !== 100) return d;
-  const up = d.line.findIndex((t) => t !== "f");
+  const up = line.findIndex((t) => t !== "f");
   const seat = Object.keys(FROM).find((s) => FROM[s] === up);
-  if (!seat || d.line.slice(up + 1).some((t) => t !== "f")) return d;
+  if (!seat || line.slice(up + 1).some((t) => t !== "f")) return d;
   const j = await load();
   const v = j?.spots[seat]?.[className(classOf(...d.hero.cards))];
   // Only for the size it was measured with, and only while the chart still answers as it did then.
-  if (!v || Math.abs(parseFloat(String(d.line[up]).slice(1)) - (j.opens?.[seat] ?? j.open)) > 0.1) return d;
+  if (!v || Math.abs(parseFloat(String(line[up]).slice(1)) - (j.opens?.[seat] ?? j.open)) > 0.1) return d;
   const now = [0, 0, 0];
   d.acts.forEach((a, i) => (now[kind(a)] += d.freq[i]));
   if (now.some((x, i) => Math.abs(x - v[i]) > 0.03)) return d;
