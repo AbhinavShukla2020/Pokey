@@ -72,6 +72,7 @@ test("cards without suits stay without suits, and what stands in for them is no 
     const deck = Array.from({ length: 52 }, (_, c) => c);
     const board = Array.from({ length: [0, 3, 4, 5][i % 4] }, () => deck.splice(Math.floor(Math.random() * deck.length), 1)[0]);
     const c = H.standIn(name, board);
+    if (name === "77" && board.filter((x) => x >> 2 === 5).length > 2) { assert.equal(c, null); continue; } // three on the board: nobody can hold two more
     assert.ok(c, `${name} on ${board}`);
     assert.equal(className(classOf(...c)), name);
     assert.equal(new Set([...c, ...board]).size, board.length + 2);
