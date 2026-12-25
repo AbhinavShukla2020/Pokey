@@ -1,7 +1,8 @@
 // Quick notes of hands and the log of live sessions: what is kept, and what it says in words. No page in here.
 //
 // Both are documents in `meta`, told apart by `kind`, so nothing that counts practice (`sessions`) ever sees them:
-//   meta/note-<uid>  {kind: "note", when, cards: [a, b], seat?, did?, players?, won?, text?, session?, done?}
+//   meta/note-<uid>  {kind: "note", when, cards: [a, b] or hand: "AKs", seat?, did?, players?, won?, text?, session?, done?}
+//     hand     in place of cards when the suits were not said: "AKs", "AKo" or "77"
 //     seat     name of the seat at a table of the size that was asked ("CO"); did one of DID, before the flop
 //     players  how many saw the flop, the player among them: 2, 3, 4, 5 for five or more, 0 for no flop
 //     won      dollars, less than 0 for a loss; done: key of the finished hand (own-hands.js)
@@ -10,18 +11,23 @@
 // Whatever is missing was not said, and nobody may fill it in without asking.
 import * as store from "./store.js";
 import { SEATS } from "./model.js";
+import { prettyAll } from "./cards.js";
 import { settings } from "./settings.js";
 import { dollars } from "./table-money.js";
 import { uid } from "./util.js";
 
-export const DID = [["raise", "Raised"], ["call", "Called a raise"], ["3bet", "3-bet"], ["limp", "Limped pot"]];
+export const DID = [["raise", "Raised"], ["call", "Called a raise"], ["3bet", "3-bet"], ["limp", "Limped pot"], ["allin", "All in"]];
 export const PLAYERS = [[2, "2"], [3, "3"], [4, "4"], [5, "5 or more"], [0, "No flop"]];
 const HOUR = 36e5;
 /** A session still open after that long was forgotten. */
 export const LONG = 18 * HOUR;
 
+const isHand = (t) => /^([2-9TJQKA])(\1|(?!\1)[2-9TJQKA][so])$/.test(t || "");
+const rank = (r) => (r === "T" ? "10" : r);
+/** "A♥ K♦", or "AK suited" where the suits were not said. */
+export const cardsSay = (x) => (x.cards ? prettyAll(x.cards) : `${rank(x.hand[0])}${rank(x.hand[1])}${{ s: " suited", o: " offsuit" }[x.hand[2]] || ""}`);
 const docs = (kind) => store.all("meta").filter((d) => d.kind === kind);
-export const notes = () => docs("note").filter((d) => Array.isArray(d.cards) && d.cards.length === 2).sort((a, b) => b.when - a.when);
+export const notes = () => docs("note").filter((d) => (Array.isArray(d.cards) && d.cards.length === 2) || isHand(d.hand)).sort((a, b) => b.when - a.when);
 export const toFinish = () => notes().filter((x) => !x.done);
 export const noteOf = (key) => notes().find((x) => x.done === key);
 /** Without what was not said. */
@@ -50,15 +56,16 @@ export const stakesSay = (s) => `${dollars(s.sb)}/${dollars(s.bb)}`;
 /** A note in words, one sentence for each thing that was said. */
 export function told(x) {
   return [
+    x.hand && `You had ${cardsSay(x)}.`,
     x.seat && `You were in ${x.seat}.`,
-    { raise: "You raised before the flop.", call: "You called a raise before the flop.", "3bet": "You 3-bet before the flop.", limp: "Nobody raised before the flop." }[x.did],
+    { raise: "You raised before the flop.", call: "You called a raise before the flop.", "3bet": "You 3-bet before the flop.", limp: "Nobody raised before the flop.", allin: "You were all in before the flop." }[x.did],
     x.players === 0 ? "There was no flop." : x.players > 0 && `${x.players === 5 ? "Five or more" : ["", "", "Two", "Three", "Four"][x.players]} players saw the flop.`,
     x.won === 0 ? "You broke even." : x.won && `You ${x.won > 0 ? "won" : "lost"} ${dollars(Math.abs(x.won))}.`,
     x.text && `"${x.text}"`,
   ].filter(Boolean);
 }
 /** The same, short, for a row in a list. */
-export const brief = (x) => [x.seat, x.did && DID.find(([k]) => k === x.did)?.[1].toLowerCase(), x.players === 0 ? "no flop" : x.players && `${x.players === 5 ? "5 or more" : x.players} to the flop`].filter(Boolean).join(", ");
+export const brief = (x) => [x.hand && cardsSay(x), x.seat, x.did && DID.find(([k]) => k === x.did)?.[1].toLowerCase(), x.players === 0 ? "no flop" : x.players && `${x.players === 5 ? "5 or more" : x.players} to the flop`].filter(Boolean).join(", ");
 
 /** What a note knows about the table, and what has to be asked: {n, seat, sb, bb, ask}. Stacks are never in a note. */
 export function tableOf(x, session = x.session && store.get("meta", x.session)) {
@@ -82,9 +89,10 @@ export function differs(x, { acts, n, flop, over, won }) {
     if (a.mine) mine.add(up ? (raises ? "3bet" : "raise") : a.act.t === "c" && raises ? "call" : "");
     if (up) raises++;
     allin ||= !!a.act.allin;
+    if (a.mine && a.act.allin) mine.add("allin");
   }
-  const did = { raise: mine.has("raise") || mine.has("3bet"), call: mine.has("call"), "3bet": mine.has("3bet"), limp: !raises }[x.did];
-  if (did === false) return { raise: "Your note says that you raised before the flop. Here you do not.", call: "Your note says that you called a raise. Here you do not.", "3bet": "Your note says that you 3-bet. Here you do not.", limp: "Your note says that nobody raised before the flop. Here somebody does." }[x.did];
+  const did = { raise: mine.has("raise") || mine.has("3bet"), call: mine.has("call"), "3bet": mine.has("3bet"), limp: !raises, allin: mine.has("allin") }[x.did];
+  if (did === false) return { raise: "Your note says that you raised before the flop. Here you do not.", call: "Your note says that you called a raise. Here you do not.", "3bet": "Your note says that you 3-bet. Here you do not.", limp: "Your note says that nobody raised before the flop. Here somebody does.", allin: "Your note says that you were all in before the flop. Here you are not." }[x.did];
   const saw = flop ? n - pre.filter((a) => a.act.t === "f").length : allin ? null : 0;
   if (x.players !== undefined && saw !== null && Math.min(5, saw) !== x.players) return `Your note says that ${x.players === 0 ? "there was no flop" : `${x.players === 5 ? "five or more" : x.players} players saw the flop`}. Here ${saw ? `it is ${saw}` : "there is none"}.`;
   if (x.won !== undefined && typeof won === "number" && (Math.sign(won) !== Math.sign(x.won) || Math.abs(won - x.won) > Math.max(10, Math.abs(x.won) * 0.25)))
@@ -119,7 +127,7 @@ export function totals(list = sessions()) {
 export function honestly(t) {
   if (!t.n) return "";
   const about = t.swing >= 100 ? Math.round(t.swing / 50) * 50 : Math.max(5, Math.round(t.swing / 5) * 5);
-  const size = `At about ${PACE} hands an hour, luck alone usually moves a total like this by ${dollars(about)} or so, up or down.`;
+  const size = `A rough estimate, for ${PACE} hands an hour: luck alone usually moves a total like this by about ${dollars(about)}, up or down.`;
   return t.hours < 300 ? `${lasted(t.hours)} of poker ${t.hours < 40 ? "says almost nothing" : "still says very little"} about how well you play. ${size}`
     : `${size} Even after 1,000 hours a win rate can be off by about 3 big blinds an hour, so do not read one out of this.`;
 }

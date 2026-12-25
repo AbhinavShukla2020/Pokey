@@ -7,7 +7,7 @@ after(stop);
 const store = await load("store.js");
 const N = await load("notes.js");
 const H = await load("hand.js");
-const { parse } = await load("cards.js");
+const { parse, className, classOf } = await load("cards.js");
 const { analyse, activity, flatten } = await load("leaks.js");
 const { kept, keyOf } = await load("own-hands.js");
 const HOUR = 36e5;
@@ -57,6 +57,27 @@ test("a hand that does not fit its note is pointed out, never changed", () => {
   const folded = { acts: "f f f f f r5 f f".split(" ") };
   assert.equal(see(folded, { did: "raise", players: 0, won: 3 }, 3), "");
   assert.match(see(folded, { won: -40 }, 3), /says \u2212\$40, this hand comes to about \+\$3/);
+});
+test("cards without suits stay without suits, and what stands in for them is no flush and no card of the board", () => {
+  clear();
+  N.saveNote({ when: 9, hand: "AKs", did: "allin" });
+  N.saveNote({ when: 8, hand: "nonsense" });
+  assert.equal(N.notes().length, 1);
+  const [x] = N.notes();
+  assert.equal(x.cards, undefined);
+  assert.deepEqual(N.told(x), ["You had AK suited.", "You were all in before the flop."]);
+  assert.equal(N.cardsSay({ hand: "T9o" }), "109 offsuit");
+  assert.equal(N.cardsSay({ hand: "77" }), "77");
+  for (const name of ["AKs", "AKo", "77", "T9s", "32o"]) for (let i = 0; i < 300; i++) {
+    const deck = Array.from({ length: 52 }, (_, c) => c);
+    const board = Array.from({ length: [0, 3, 4, 5][i % 4] }, () => deck.splice(Math.floor(Math.random() * deck.length), 1)[0]);
+    const c = H.standIn(name, board);
+    assert.ok(c, `${name} on ${board}`);
+    assert.equal(className(classOf(...c)), name);
+    assert.equal(new Set([...c, ...board]).size, board.length + 2);
+    if (name[2] === "s" && board.length === 3) assert.ok(board.filter((b) => (b & 3) === (c[0] & 3)).length <= 1);
+  }
+  assert.equal(H.standIn("KKo".slice(0, 2), parse("KsKhKd")), null);
 });
 test("a finished note is a hand of its session, with its own time, and leaves the list", () => {
   clear();

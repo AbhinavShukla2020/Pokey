@@ -7,7 +7,7 @@ import { prettyAll } from "./cards.js";
 import { cardPicker, seg } from "./tools.js";
 import { settings } from "./settings.js";
 import { cardRow } from "./table.js";
-import { blank, fit, follow, inChipsOf, inOrder, money, moveSeat, plainSuit, problem, says, settleSuits, suitWords, unsureWords } from "./hand.js";
+import { blank, fit, follow, inChipsOf, inOrder, money, moveSeat, plainSuit, problem, says, settleSuits, standIn, suitWords, unsureWords } from "./hand.js";
 import { handTable } from "./hand-strip.js";
 import { isHistory, describe, pasted } from "./hand-words.js";
 import { aiReady } from "./ai.js";
@@ -25,7 +25,7 @@ const btn = (cls, text, onclick, o = {}) => h("button.btn" + cls, { type: "butto
 /**
  * opts: {title, use: label of the button, read: true to show what was assumed, note}. done(hand) is called once.
  * note: a hand that is known only in part (notes.js): {ask: what is still to be said, of "n", "seat", "blinds" and "stacks", seat: the name
- * of the seat, told: [what the player noted, in words], check(hand) -> a sentence where the hand does not fit the note, or ""}. What is asked is never filled in without a word.
+ * of the seat, hand: "AKs", "AKo" or "77" when the suits were not noted, told: [what the player noted, in words], check(hand) -> a sentence where the hand does not fit the note, or ""}. What is asked is never filled in without a word.
  */
 export function openBuilder(start, done, { title = "Enter a hand", use = "Use this hand", read = false, note = null } = {}) {
   let hand = start ? structuredClone(start) : blank({ n: LAST.n, sb: LAST.sb, bb: LAST.bb, live: LAST.live, hero: LAST.n - 1, stakes: undefined });
@@ -47,9 +47,11 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
 
   const past = []; // hands to go back to, the latest last, with what was still to be asked
   let asks = ["n", "seat", "blinds", "stacks"].filter((k) => note?.ask.includes(k));
+  let loose = note?.hand || ""; // the player's cards without their suits: hand.cards only stand in for them
   let doubt = false; // nobody remembers the stacks
-  const change = (next, { keep, now } = {}) => {
-    past.push([hand, asks, doubt]);
+  const change = (next, { keep, now, picked } = {}) => {
+    past.push([hand, asks, doubt, loose]);
+    if (picked) loose = "";
     if (now) asks = asks.filter((k) => k !== now);
     if (past.length > 200) past.shift();
     next = { ...next, unsure: (next.unsure || []).filter((i) => next.acts[i] && (i >= hand.acts.length || next.acts[i] === hand.acts[i])) };
@@ -59,7 +61,7 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
   function undo() {
     if (sizing !== null) sizing = null;
     else if (past.length) {
-      [hand, asks, doubt] = past.pop();
+      [hand, asks, doubt, loose] = past.pop();
       asked = "";
       Object.keys(half).forEach((s) => delete half[s]);
       mine.set(hand.cards || []);
@@ -140,6 +142,13 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
 
   // The pickers are kept between paints: redrawing one would close its pad.
   const taken = (own) => () => [...(own === "hero" ? [] : hand.cards || []), ...hand.board, ...Object.values(hand.shown || {}).flat()];
+  /** The cards nobody else may have. Those that only stand in make room. */
+  const held = () => (loose ? [] : hand.cards || []);
+  const makeRoom = (next) => {
+    const cards = loose && standIn(loose, next.board, [...next.board, ...Object.values(next.shown || {}).flat()]);
+    if (cards) mine.set(cards);
+    return cards ? { ...next, cards } : next;
+  };
   // Suits the player forgot: a usual one is taken, and said wherever the hand is shown.
   const guesses = new Set(hand.suits || []);
   const forgot = { knows: (c) => guesses.delete(c), guess: (rank, gone, half) => {
@@ -148,9 +157,13 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
     return c;
   } };
   const mine = cardPicker({ ...forgot, n: 2, cards: hand.cards || [], used: taken("hero"), label: "Your cards", onChange: (c) => {
-    change({ ...hand, cards: c.length === 2 ? c : null }, { keep: true });
+    // One was taken away to say its suit after all; until the other one is picked too, that one stays a guess.
+    const was = loose;
+    if (was) hand.cards?.forEach((x) => c.includes(x) && guesses.add(x));
+    change({ ...hand, cards: c.length === 2 ? c : null }, { keep: true, picked: true });
   } });
-  fill(cards, h("h3", "Your cards"), mine);
+  const stand = h("p.soft");
+  fill(cards, h("h3", "Your cards"), mine, stand);
   /* Cards the others showed, once the hand is over. Nobody has to remember them. */
   const showing = h("div.hb-part", { hidden: true });
   scroll.append(showing);
@@ -163,13 +176,13 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
     if (key === shownFor) return;
     shownFor = key;
     fill(showing, open && [h("h3", "What did they show?"), h("p.soft", "Leave it empty if you never saw it."), who.map((p) => h("div.hb-line", h("b", SEATS[hand.n][p]), cardPicker({ n: 2, cards: hand.shown?.[p] || [], label: `Cards of ${SEATS[hand.n][p]}`,
-      used: () => [...hand.cards, ...hand.board, ...Object.entries(hand.shown || {}).flatMap(([q, c]) => (+q === p ? [] : c))],
+      used: () => [...held(), ...hand.board, ...Object.entries(hand.shown || {}).flatMap(([q, c]) => (+q === p ? [] : c))],
       onChange: (c) => {
         const { [p]: _, ...rest } = hand.shown || {};
         if (c.length === 1) return; // half a hand counts for nothing
         const next = { ...hand, shown: c.length ? { ...rest, [p]: c } : rest };
         shownFor = `${who}|${next.acts.length}|${JSON.stringify(next.shown)}`; // the picker shows it already
-        change(next, { keep: true });
+        change(makeRoom(next), { keep: true });
       } })))]);
   }
 
@@ -187,13 +200,13 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
   const boards = [1, 2, 3].map((s) => {
     const from = [0, 0, 3, 4][s];
     const n = s === 1 ? 3 : 1;
-    return cardPicker({ ...forgot, n, cards: (on[s] = cut(s)), used: () => [...(hand.cards || []), ...hand.board.filter((_, i) => i < from || i >= from + n)], label: STREETS[s], onChange: (c) => {
+    return cardPicker({ ...forgot, n, cards: (on[s] = cut(s)), used: () => [...held(), ...hand.board.filter((_, i) => i < from || i >= from + n)], label: STREETS[s], onChange: (c) => {
       if (c.length === n) {
         delete half[s];
         const b = [...hand.board];
         b.splice(from, n, ...c);
         on[s] = c;
-        change({ ...hand, board: b });
+        change(makeRoom({ ...hand, board: b }));
       } else half[s] = true, paintFoot();
     } });
   });
@@ -302,7 +315,9 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
 
   /** What is handed on. Cards shown by somebody who folded after a correction are dropped. */
   function finished() {
-    const out = settleSuits({ ...fit(hand).hand, suits: [...guesses] });
+    const own = loose ? hand.cards : [];
+    const set = settleSuits({ ...fit(hand).hand, suits: [...guesses].filter((c) => !own.includes(c)) });
+    const out = { ...set, suits: [...own, ...set.suits] };
     // Amounts typed in after all are no guess any more.
     const stacks = doubt && hand.stacks.every((x) => x === 100) ? [`The stacks, taken as ${m(100)} each`] : [];
     const f = follow(out);
@@ -322,6 +337,8 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
       }, { disabled: !!bad }));
   }
   function paint() {
+    stand.hidden = !loose;
+    stand.textContent = loose ? "You did not note the suits. These stand in and keep clear of a flush. If yours mattered, tap a card and pick the real one." : "";
     paintTable();
     mine.querySelector("[aria-expanded=true]") || mine.refresh();
     paintStory();

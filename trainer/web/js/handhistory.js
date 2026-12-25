@@ -13,7 +13,7 @@ import { mixBars } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
 import { flopDistance, headsUp, lineTo, nearest, readHands, shape, sizesOf, spotName, spread, states, uncalled } from "./hhparse.js";
 import { drillFor } from "./learn.js";
-import { OWN, actions, blank, follow as play, fromHistory, toHistory } from "./hand.js";
+import { OWN, actions, blank, follow as play, fromHistory, standIn, toHistory } from "./hand.js";
 import { wholeDollars, writer } from "./table-money.js";
 import { catchUp, catching, follow, forget, reason, stopCatching } from "./hand-results.js";
 import { doubtSay, howSureAll, unsure, verdict } from "./hand-solve.js";
@@ -54,12 +54,12 @@ export async function finishNote(x, open) {
     const net = toHistory(hand, { id: "" }).net;
     return differs(x, { acts: actions(hand), n: hand.n, flop: f.h.street > 0, over: f.over, won: net === null ? null : net * hand.bb });
   };
-  m.openBuilder(blank({ n, hero: at < 0 ? n - 1 : at, cards: x.cards, live: true, ...(t.bb && { sb: t.sb, bb: t.bb }) }), (hand) => {
+  m.openBuilder(blank({ n, hero: at < 0 ? n - 1 : at, cards: x.cards || standIn(x.hand), live: true, ...(t.bb && { sb: t.sb, bb: t.bb }) }), (hand) => {
     const key = keepOwn(hand, { when: x.when, session: x.session });
     if (!key) return;
     saveNote({ ...x, done: key });
     open(key);
-  }, { title: "Finish the hand", use: "Review it", note: { ask: t.ask, seat: t.seat, told: told(x), check } });
+  }, { title: "Finish the hand", use: "Review it", note: { ask: t.ask, hand: x.cards ? "" : x.hand, seat: t.seat, told: told(x), check } });
 }
 function keep(hands) {
   const have = new Set(kept().map(keyOf));

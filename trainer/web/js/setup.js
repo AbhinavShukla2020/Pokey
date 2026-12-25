@@ -64,7 +64,8 @@ export const isBorrowed = () => bigTables().then((ok) => !ok, () => true);
 
 export const differList = (el = h("dl.su-differ")) => {
   const draw = ([b, ok]) => fill(el, differ(settings(), b, ok.has(b ? 6 : settings().seats)).map(([t, x]) => h("div", h("dt", t), h("dd", x))));
-  Promise.all([isBorrowed(), bigOpens()]).then(draw);
+  fill(el, h("div", h("dd", "Looking at the charts."))); // on a slow start they are not there yet
+  Promise.all([isBorrowed(), bigOpens().catch(() => new Set())]).then(draw);
   return el;
 };
 

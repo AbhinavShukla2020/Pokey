@@ -73,10 +73,10 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     const fits = () => p.evaluate(() => { const q = document.querySelector(".qn"); return q.scrollHeight <= q.clientHeight + 1; });
     ok(await fits(), `the cards fit without scrolling ${at}`);
     await tap('.qn .ranks button:text-is("A")');
-    await tap(".qn .suits [aria-label=hearts]");
     await tap('.qn .ranks button:text-is("K")');
-    ok((await meta("note")).length === 0, `one card is no note ${at}`);
-    await tap(".qn .suits [aria-label=diamonds]");
+    ok((await meta("note")).length === 0 && !(await p.locator(".qn-kind").first().isDisabled()), `two ranks ask for one more tap ${at}`);
+    await shot("note-ranks");
+    await tap(".qn-kind:text-is('Suited')");
     ok((await meta("note")).length === 1 && (await p.innerText(".hb-foot p")) === "Saved", `kept as soon as both cards are there ${at}`);
     await shot("note-seat");
     await sound(".hb", "seat");
@@ -98,9 +98,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await sound(".hb", "a line");
     await tap(".hb-foot .main");
     console.log(`     ${taps} taps, about ${model.toFixed(1)} s for a thumb (estimated); the app's longest pause after a tap: ${Math.round(app)} ms ${at}`);
-    ok(taps <= 13 && model < 12, `everything but the line in ${taps} taps ${at}`);
+    ok(taps === 11 && model < 10, `everything but the line in ${taps} taps ${at}`);
     const [note] = await meta("note");
-    ok(note.seat === "CO" && note.did === "raise" && note.players === 2 && note.won === 45 && note.cards.length === 2 && !("session" in note), `what was tapped is what is kept ${at}`);
+    ok(note.seat === "CO" && note.did === "raise" && note.players === 2 && note.won === 45 && note.hand === "AKs" && !("cards" in note) && !("session" in note), `what was tapped is what is kept ${at}`);
     await p.waitForSelector(".hm-side");
     ok(/1\s*to finish/.test(await p.innerText(".hm-side")), `Home says what waits ${at}`);
 
@@ -109,11 +109,11 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.click(".hm-jot");
     await p.waitForSelector(".qn .ranks");
     ok(!/phones/.test(await p.innerText(".qn")), `the rules are not said twice ${at}`);
-    for (const k of ["7", "s", "7", "c"]) await p.keyboard.press(k);
+    for (const k of ["7", "7"]) await p.keyboard.press(k);
     await p.waitForSelector("text=Your seat");
     await p.keyboard.press("Escape");
     await p.waitForFunction(() => /2/.test(document.querySelector(".hm-side b")?.textContent));
-    ok((await meta("note")).length === 2, `two cards alone are enough, without a connection ${at}`);
+    ok((await meta("note")).some((x) => x.hand === "77" && !x.cards) && (await meta("note")).length === 2, `two cards alone are enough, without a connection ${at}`);
     await ctx.setOffline(false);
     await p.reload();
     await p.waitForSelector(".hm-side");
@@ -126,9 +126,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok((await p.locator(".nt-todo .nt-row").count()) === 2 && (await p.locator(".hh-enter .btn", { hasText: "Quick note" }).count()) === 1, `My hands lists them, and a note is one tap from here ${at}`);
     await shot("hands");
     await sound(".hh", "My hands");
-    await p.locator(".nt-row", { hasText: "CO, raised" }).click();
+    await p.locator(".nt-row", { hasText: "AK suited, CO, raised" }).click();
     await p.waitForSelector("text=How many players were dealt in?");
-    ok(/You were in CO\. You raised before the flop\. Two players saw the flop\. You won \$45\./.test((await p.innerText(".hb-told")).replace(/\s+/g, " ")), `the note stands beside the questions ${at}`);
+    ok(/You had AK suited\. You were in CO\. You raised before the flop\. Two players saw the flop\. You won \$45\./.test((await p.innerText(".hb-told")).replace(/\s+/g, " ")), `the note stands beside the questions ${at}`);
     ok((await p.locator(".hb-foot .main").isDisabled()) && !/\$1|200|8 players/.test(await p.innerText(".hb-body")), `nothing is taken for granted ${at}`);
     await shot("finish-1");
     await sound(".hb", "questions");
@@ -150,11 +150,19 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(/Your note says that you raised before the flop\. Here you do not/.test(await p.innerText(".hb-foot")), `where the two do not fit it says so ${at}`);
     await shot("finish-differs");
     for (let i = 0; i < 3; i++) await p.click("[aria-label=Undo]"); // the check, the folds, the call
+    ok(/did not note the suits/.test(await p.innerText(".hb-body")), `the suits that stand in are called that ${at}`);
+    // The flop brings the very king that stands in: it is free, and another one takes its place.
+    const own = () => p.locator(".hb-body [aria-label='Your cards'] .card").evaluateAll((l) => l.map((e) => e.className.match(/s-(\w)/)[1]));
+    const [before] = await own();
+    const standing = { s: "spades", h: "hearts", d: "diamonds", c: "clubs" }[before];
     await p.click(".hb-opts .btn:has-text('Raise')");
     await p.click(".hb-sizes .btn >> nth=1");
     await p.click(".hb-jump .chip-btn:text-is('BB')");
     await p.click(".hb-opts .btn:has-text('Call')");
-    for (const [r, s] of [["Q", "spades"], ["8", "clubs"], ["5", "hearts"]]) { await p.click(`.hb .ranks button:text-is("${r}")`); await p.click(`.hb .suits [aria-label=${s}]`); }
+    for (const [r, s] of [["K", standing], ["8", "clubs"], ["5", "hearts"]]) { await p.click(`.hb .ranks button:text-is("${r}")`); await p.click(`.hb .suits [aria-label=${s}]`); }
+    const after = await own();
+    ok(after[0] === after[1] && after[0] !== before, `the king that stood in makes room on the flop, and both stay suited ${at} ${before} ${after}`);
+    await shot("finish-stand");
     await p.click(".hb-opts .btn:has-text('Check')");
     await p.click(".hb-opts .btn:has-text('Bet')");
     await p.click(".hb-sizes .btn >> nth=1");
@@ -164,7 +172,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.click(".hb-foot .main");
     await p.waitForSelector(".hh-side .judged");
     const side = await p.innerText(".hh-side");
-    ok(/Your note: You were in CO/.test(side) && /Guessed: The stacks, taken as \$200 each/.test(side), `it is reviewed like any hand, with the note and what was guessed ${at}`);
+    ok(/Your note: You had AK suited\. You were in CO/.test(side) && /Guessed: The stacks, taken as \$200 each; The suit of your A, taken as \w+; The suit of your K/.test(side), `it is reviewed like any hand, with the note and what was guessed ${at} ${side.match(/Guessed.*/)?.[0]}`);
     await shot("review", true);
     ok((await meta("note")).filter((x) => x.done).length === 1 && Math.abs((await meta("hands"))[0].hands[0].when - note.when) < 1, `the hand has the time it was played ${at}`);
     await p.click(".hh-bar .back");
@@ -194,6 +202,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.waitForSelector(".nt-now");
     await p.click(".nt-now .btn.main");
     for (const k of ["Q", "h", "Q", "s"]) await p.keyboard.press(k);
+    ok((await meta("note")).some((x) => x.cards?.length === 2 && !x.hand), `suits can still be said ${at}`);
     await p.click(".qn-big:text-is('UTG')");
     await p.click(".hb-foot .main");
     await p.waitForSelector(".nt-todo .nt-row");
