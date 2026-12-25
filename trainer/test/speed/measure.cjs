@@ -28,8 +28,8 @@ if (engine) swap["data/engine.wasm"] = path.resolve(engine);
 
 /** What is waited for: where the app is opened, what must be on the page, what is pressed as soon as it is there, and whether to wait for it to be seen or only drawn. */
 const WAITS = {
-  "home read": ["home", ".hm-head h1"],
-  "home hand": ["home", ".hm-hand button.act"],
+  "home read": ["home", ".ld-play, .hm-head h1"],
+  "home hand": ["home", ".hm-hand button.act", ".ld-play"],
   "practice read": ["practice", ".pr-big"],
   "practice hand": ["practice", ".screen.practice .pr-dock button.act", ".pr-big", "attached"],
   "practice answer": ["practice", ".screen.practice .pr-dock button.act", ".pr-big"],

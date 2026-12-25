@@ -68,7 +68,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   }
 
   p = await again(c, p, 45);
-  await p.waitForSelector(".hm-plan, .su-game");
+  await p.waitForSelector(".hm-plan, .ld-hero");
   ok((await at(p)) === "", "three quarters of an hour later it begins at Home");
   await p.close();
   await c.close();
@@ -87,7 +87,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.click(".pr-end");
   await p.waitForSelector(".pr-day");
   await p.goBack();
-  await p.waitForSelector(".hm-plan, .su-game");
+  await p.waitForSelector(".hm-plan, .ld-hero");
   ok(true, "and from there Home, without a run in between");
   // A browser tab is no app: it opens where its address says.
   ok((await p.evaluate(() => localStorage.getItem("pokey-place"))) === null, "a browser tab keeps no place");

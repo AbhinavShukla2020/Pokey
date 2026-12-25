@@ -37,7 +37,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.addInitScript(() => document.addEventListener("DOMContentLoaded", () => (window.first = [document.documentElement.dataset.theme, document.querySelector("meta[name=theme-color]").content, document.querySelector("meta[name=color-scheme]").content].join())));
   await p.reload();
   await p.waitForSelector(".mo-group");
-  ok((await p.evaluate(() => window.first)) === "light,#f3f6f8,light" && (await ground(p)).light, "the choice is there before the first paint of the next visit");
+  ok(/^light,(#f3f6f8|rgb\(243, 246, 248\)),light$/.test(await p.evaluate(() => window.first)) && (await ground(p)).light, "the choice is there before the first paint of the next visit");
   await pick(p, "Dark");
   g = await ground(p);
   ok(g.black && g.bar, "black when chosen again");
@@ -106,7 +106,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.click("text=Not sure");
     await p.click(".su .btn.main");
     await p.waitForSelector(".hm-lead .btn.main");
-    await p.waitForSelector(".hm-dock .act");
+    await p.waitForSelector(".hm-dock button.act");
     ok((await p.locator(".hm .btn.main").count()) === 1, `${w}: one main button`);
     // Home draws itself again when the saved hands are in, so the button may just be changing places.
     const box = await (await p.waitForFunction(() => { const r = document.querySelector(".hm-lead .btn.main")?.getBoundingClientRect(); return r?.height ? { y: r.y, height: r.height } : null; })).jsonValue();

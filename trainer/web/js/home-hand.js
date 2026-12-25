@@ -17,12 +17,12 @@ import { chartWait, notHere } from "./waiting.js";
 import { clothOf } from "./chart-cloth.js";
 import { FIRST, chartOf } from "./first-spots.js";
 
-/** Common preflop decisions: line (R is the solver's own raise size), what to call it, its drill. */
+/** Common preflop decisions: line (R is the solver's own raise size), what to call it (`plain` for a first visit), its drill. */
 const SPOTS = [
-  { line: "", title: "UTG, first to act", drill: "open" },
-  { line: "f f", title: "CO, folded to you", drill: "open" },
-  { line: "f f f", title: "BTN, folded to you", drill: "open" },
-  { line: "f f f f", title: "SB, folded to you", drill: "open" },
+  { line: "", title: "UTG, first to act", plain: "You're first to act", drill: "open" },
+  { line: "f f", title: "CO, folded to you", plain: "You're one seat before the button, everyone folded", drill: "open" },
+  { line: "f f f", title: "BTN, folded to you", plain: "You're on the button, everyone folded", drill: "open" },
+  { line: "f f f f", title: "SB, folded to you", plain: "You're in the small blind, everyone folded", drill: "open" },
   { line: "f f f R f", title: "BB against a BTN raise", drill: "bb-defend" },
   { line: "f f R f f", title: "BB against a CO raise", drill: "bb-defend" },
   { line: "f f f f R", title: "BB against an SB raise", drill: "bb-defend" },
@@ -166,7 +166,8 @@ export function liveHand(onPlayed, { wait } = {}) {
   function draw() {
     changed = performance.now();
     const { d, spot } = cur;
-    const top = h("div.hm-top", h("h2", chosen === null ? "A quick hand" : GRADES[grade(d, chosen).grade].label), h("p", chosen === null ? `${spot.title}. ${d.toCall > 0 && d.history.some((x) => /raises/.test(x)) ? `${unit().say(d.toCall)} to call.` : `${unit().say(100)}, ${d.seats.length} players.`}` : `${spot.title}.`));
+    const title = (wait && d.seats.length === 6 && spot.plain) || spot.title;
+    const top = h("div.hm-top", h("h2", chosen === null ? "A quick hand" : GRADES[grade(d, chosen).grade].label), h("p", chosen === null && title !== spot.plain ? `${title}. ${d.toCall > 0 && d.history.some((x) => /raises/.test(x)) ? `${unit().say(d.toCall)} to call.` : `${unit().say(100)}, ${d.seats.length} players.`}` : `${title}.`));
     if (chosen !== null) top.firstChild.className = toneOf(grade(d, chosen));
     top.setAttribute("role", "status");
     const table = cur.table;

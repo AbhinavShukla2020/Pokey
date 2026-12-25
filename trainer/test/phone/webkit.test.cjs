@@ -123,7 +123,7 @@ const worker = fs.readFileSync(web + "js/worker.js", "utf8");
   for (const dev of ["iPhone SE (3rd gen)", "iPhone 15"]) {
     const p = await open(dev, { claude: true });
     const bad = [];
-    for (const [s, o, q] of [["home", null, ".hm"], ["practice", {}, ".pr-day"], ["practice", { drill: "vs-3bet" }, ".act"], ["study", {}, ".grid13"], ["study", { mode: "flops", id: "btn-bb4-Kd8c5h" }, ".grid13"], ["study", { mode: "solver" }, ".solve-bar"], ["learn", {}, "h1"], ["learn", { lesson: "facing" }, ".ln-dock"], ["tutor", {}, ".tform textarea"], ["progress", {}, "h1"], ["more", {}, ".mo-group"], ["more", { page: "hands" }, "textarea"], ["quickfire", { game: "odds" }, ".qf-opt"], ["play", {}, ".playsit"], ["play", { n: 6 }, ".playtable .plate"]]) {
+    for (const [s, o, q] of [["home", null, ".ld"], ["practice", {}, ".pr-day"], ["practice", { drill: "vs-3bet" }, ".act"], ["study", {}, ".grid13"], ["study", { mode: "flops", id: "btn-bb4-Kd8c5h" }, ".grid13"], ["study", { mode: "solver" }, ".solve-bar"], ["learn", {}, "h1"], ["learn", { lesson: "facing" }, ".ln-dock"], ["tutor", {}, ".tform textarea"], ["progress", {}, "h1"], ["more", {}, ".mo-group"], ["more", { page: "hands" }, "textarea"], ["quickfire", { game: "odds" }, ".qf-opt"], ["play", {}, ".playsit"], ["play", { n: 6 }, ".playtable .plate"]]) {
       await go(p, s, o);
       await p.waitForSelector("#main " + q);
       await p.waitForTimeout(500);
@@ -140,7 +140,7 @@ const worker = fs.readFileSync(web + "js/worker.js", "utf8");
     await p.setViewportSize({ width: 852, height: 343 });
     ok(await p.evaluate(() => { const t = [...document.styleSheets].filter((s) => s.href?.endsWith("css/app.css")).flatMap((s) => [...s.cssRules]).map((r) => r.cssText).join(""); return /--safe-l: ?env\(safe-area-inset-left/.test(t) && /--safe-r: ?env\(safe-area-inset-right/.test(t); }), "the page knows how wide the strip is");
     await p.addStyleTag({ content: ":root{--safe:21px;--safe-l:59px;--safe-r:59px}" });
-    for (const [s, o, q] of [["home", null, ".hm"], ["practice", { drill: "vs-3bet" }, ".act"], ["study", {}, ".grid13"], ["play", { n: 6 }, ".playtable .plate"], ["tutor", {}, ".thead"]]) {
+    for (const [s, o, q] of [["home", null, ".ld"], ["practice", { drill: "vs-3bet" }, ".act"], ["study", {}, ".grid13"], ["play", { n: 6 }, ".playtable .plate"], ["tutor", {}, ".thead"]]) {
       await go(p, s, o);
       await p.waitForSelector("#main " + q);
       await p.waitForTimeout(500);

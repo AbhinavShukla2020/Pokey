@@ -52,6 +52,7 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
         await there(".pr-next", "and marks the answer");
       };
       await p.goto(base);
+      await p.click(".ld-play");
       await there(".hm-hand button.act", "Home deals a hand");
       await go("practice", { drill: "vs-3bet" });
       await answer("Practice deals before the flop");

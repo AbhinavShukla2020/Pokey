@@ -17,7 +17,7 @@ import { FIRST, chartOf } from "./first-spots.js";
 
 const HAND = parse("JsTh");
 /** The show: one hand from two seats, because where one sits decides it. */
-const SCENES = [["f f f", "On the button, everyone folded"], ["", "The same hand, first to act"], ["f f f", "On the button, everyone folded"]];
+const SCENES = [["f f f", "You're on the button, everyone folded"], ["", "Same cards, but you're first to act"], ["f f f", "You're on the button, everyone folded"]];
 
 /** Waits that stand still while nobody can see the page or the thing they belong to. */
 function clock(el) {
@@ -77,8 +77,12 @@ function hero(onPlay) {
     const mine = (now = { line, text, lit: false });
     const { d } = spots.get(line);
     const table = pokerTable(d, { deal: moves, num: unit().num });
+    fill(table.querySelector(".seat.hero .plate"), h("b", "You")); // the seats' names can wait until a hand is played
     const told = toldActs(d.acts, d.freq, { own: unit() });
     told.classList.add("asks");
+    // Nothing may give the answer away before it is shown, to a screen reader either.
+    const names = [...told.children].map((e) => e.ariaLabel);
+    d.acts.forEach((a, i) => (told.children[i].ariaLabel = unit().act(a)));
     cloth?.stop();
     fill(hand.el, table, h("div.hm-dock", cap, told));
     fill(cap, text);
@@ -86,6 +90,7 @@ function hero(onPlay) {
     now.light = () => {
       mine.lit = true;
       told.classList.replace("asks", "lit");
+      names.forEach((x, i) => (told.children[i].ariaLabel = x));
       told.children[d.freq.indexOf(Math.max(...d.freq))].classList.add("best");
       told.querySelectorAll("b").forEach((b, i) => count(b, d.freq[i]));
       cloth?.light();

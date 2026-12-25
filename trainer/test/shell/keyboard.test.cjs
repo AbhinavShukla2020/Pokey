@@ -11,8 +11,13 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   p.on("pageerror", (e) => errs.push(e.stack));
   const on = () => p.evaluate(() => { const e = document.activeElement; return { tag: e.tagName, text: e.textContent.trim().slice(0, 40), cls: String(e.className), inMain: !!e.closest("#main") }; });
   await p.goto(url);
-  await p.waitForSelector(".act");
+  await p.waitForSelector(".ld-play");
   ok((await on()).tag === "BODY", "the first screen leaves the focus alone");
+  await p.focus(".ld-play");
+  await p.keyboard.press("Enter");
+  await p.waitForSelector(".act");
+  await p.waitForTimeout(700);
+  ok((await on()).inMain && !/\bact\b/.test((await on()).cls), "the button that deals hands the focus on, not to an action");
   await p.focus(".act");
   await p.keyboard.press("Enter");
   await p.waitForSelector(".hm-dock .btn.main");

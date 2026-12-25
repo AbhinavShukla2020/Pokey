@@ -21,6 +21,7 @@ export function clothOf(table, d) {
   const [r0, q0] = [12 - Math.floor(k0 / 13), 12 - (k0 % 13)];
   let [W, H, began, frame] = [0, 0, null, 0];
   let ink;
+  let calm = []; // per cell, how much of it shows: nothing under or right beside what stands on the table
   /** The tokens as colours the canvas understands: the browser works them out when they colour something. */
   const colours = () => {
     const real = (v) => {
@@ -29,6 +30,23 @@ export function clothOf(table, d) {
     };
     ink = { line: real("var(--t-line)"), text: real("var(--t-ink)"), font: getComputedStyle(at).getPropertyValue("--disp"), acts: d.acts.map((a) => (a.t === "f" ? null : real(actColor(a, d.acts)))) };
   };
+  /** Where seats, bets and the pot stand. Their own places count, not where an animation has them just now. */
+  function clear() {
+    const [x0, y0] = [at.offsetLeft + at.offsetParent.offsetLeft, at.offsetTop + at.offsetParent.offsetTop];
+    const things = [...table.querySelectorAll(".seat, .bet, .pot")].filter((e) => e.offsetWidth).map((e) => {
+      const m = new DOMMatrix(getComputedStyle(e).transform);
+      const on = e.offsetParent === table ? [0, 0] : [e.offsetParent.offsetLeft, e.offsetParent.offsetTop];
+      const [x, y] = [e.offsetLeft + on[0] + m.e - x0, e.offsetTop + on[1] + m.f - y0];
+      return [x, y, x + e.offsetWidth, y + e.offsetHeight];
+    });
+    const [w, y] = [W / 13, H / 13];
+    calm = Array.from({ length: 169 }, (_, i) => {
+      const [r, q] = [Math.floor(i / 13), i % 13];
+      if (r === r0 && q === q0) return 1; // the player's own hand always shows
+      const far = things.map(([l, t, e, b]) => Math.hypot(Math.max(0, l - (q + 1) * w, q * w - e) / w, Math.max(0, t - (r + 1) * y, r * y - b) / y));
+      return Math.min(1, Math.min(...far) / 0.5);
+    });
+  }
   function draw(now) {
     frame = 0;
     if (!W) return;
@@ -45,21 +63,22 @@ export function clothOf(table, d) {
       const a = t < 0 ? 0 : out(Math.min(1, Math.max(0, (t - from) / RISE)));
       if (t >= 0 && t < from + RISE) busy = true;
       const f = d.view.grid[k];
+      const seen = calm[r * 13 + q];
       let x = q * w;
       let plays = 0;
       if (a > 0 && f) for (let i = f.length - 1; i >= 0; i--) {
         if (!ink.acts[i] || f[i] < 0.01) continue;
-        g.globalAlpha = 0.5 * a;
+        g.globalAlpha = 0.54 * a * (0.1 + 0.9 * seen);
         g.fillStyle = ink.acts[i];
         g.fillRect(x + 1, r * y + 1 + (1 - a) * y * 0.5, w * f[i] - 1.5, (y - 1.5) * a);
         x += w * f[i];
         plays += f[i];
       }
-      g.globalAlpha = 0.13 + 0.5 * a * plays;
+      g.globalAlpha = (0.07 + 0.6 * a * plays) * seen ** 2;
       g.fillStyle = ink.text;
       g.fillText(className(k), (q + 0.5) * w, (r + 0.54) * y);
     }
-    g.globalAlpha = 1;
+    g.globalAlpha = 0.6;
     g.strokeStyle = ink.line;
     g.lineWidth = 1;
     g.beginPath();
@@ -68,6 +87,7 @@ export function clothOf(table, d) {
       g.moveTo(0, Math.round(i * y) + 0.5), g.lineTo(W, Math.round(i * y) + 0.5);
     }
     g.stroke();
+    g.globalAlpha = 1;
     if (t >= 0) {
       g.strokeStyle = ink.text;
       g.lineWidth = 2;
@@ -84,6 +104,7 @@ export function clothOf(table, d) {
     c.height = Math.round(H * dpr);
     g.scale(dpr, dpr);
     colours();
+    clear();
     if (began !== null && !frame) began = 0; // a turned phone does not play the wave again
     ask();
   });
