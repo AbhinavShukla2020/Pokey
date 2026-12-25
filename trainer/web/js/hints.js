@@ -103,7 +103,7 @@ export function hintMulti(d) {
     if (drawing && made.group < 2) return say("draw call", [["hint many outs", `${cost(d)}${back} How many cards make your draw, and would you then be ahead of everybody?`]]);
     if (made.group >= 5) return say("strong call", [["hint many pay", `Which worse hands are willing to put in more money here, and is there anybody who could have you beat?`]]);
     return say("call", [
-      ["hint many somebody", `Somebody bets into ${n > 1 ? "several players" : "you"}.${back} Which hands do that, and which of them do you beat?`],
+      ["hint many somebody", `Somebody bets into ${n > 1 ? "several players" : "you"}.${back} Which hands bet like that, and which of them do you beat?`],
       n > 1 && ["hint many all", `${cost(d)}${back} You have to beat every one of them. How often is that so?`],
     ]);
   }
