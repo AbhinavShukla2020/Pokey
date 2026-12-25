@@ -98,7 +98,8 @@ A hand after the flop is on the table at once and is then played out for up to 7
 * `js/plain.js`: `plain(d, i) -> {text, tip, code}` or null: the reason as a coach says it at the table, without percentages, and the rule that goes with it. `why()`
   hands it on as `plain`, and the panel under an answer shows it first, with `lines` and `tip` closed under "The numbers"; Claude is told what was read there.
   It is null in pots of three or more after the flop, for a hand that never gets here, and until `meet` is there: then the figures are shown as before.
-  Which share makes "most" or "hardly ever" stands once, in `SAY`. Each sentence has a kind in `test/tutor/plain-claims.mjs`, which works it out again from the solution or
+  Which share makes "most" or "hardly ever" stands once, in `SAY`. A choice that was wrong is answered first (`missed`, `missedPre`). Before the flop "ahead" is counted hand by hand (`meet.duel`), and "mostly" is more than half.
+  Each sentence has a kind in `test/tutor/plain-claims.mjs`, which works it out again from the solution or
   the charts; `claims.mjs` and `pre-claims.mjs` ask it for every choice of every decision, and a new sentence without a kind fails.
 * `js/why.js`: `why(d, i) -> {lines, tip, lead, plain}` (`lead`: index of the line that says most), `quiz(d)`, `hint(d)`. No Claude, no page.
   After the flop the reason comes from `js/because.js` (`meet(d)`, awaited inside `rangeEquity(d)`; `because(d, i)`; `aimOf(b)`, the one

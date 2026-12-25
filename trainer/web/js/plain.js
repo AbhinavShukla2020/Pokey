@@ -197,7 +197,7 @@ function post(d, i) {
   // Who holds the strong hands comes before the reason that rests on it; what to watch for comes after.
   const first = /very strong/.test(more) && !["noise", "same"].includes(x.code);
   const body = slip.startsWith("Folding throws") ? main.replace(/, so folding would give up .*?\./, ".") : main;
-  const text = more && slip.length + body.length + more.length < 345 ? join(first ? [slip, more, body] : [slip, body, more]) : join([slip, body]);
+  const text = more && slip.length + body.length + more.length < 300 ? join(first ? [slip, more, body] : [slip, body, more]) : join([slip, body]);
   return text ? { text, tip: rule(d, x), code: x.code } : null;
 }
 
