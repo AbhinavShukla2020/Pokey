@@ -500,3 +500,23 @@ test("changes in another tab show up here", async () => {
   assert.equal(text(a, "cards", "k"), "tab two");
   await until(() => told);
 });
+
+test("a note taken without a connection reaches the other device, fields it does not know and all", async () => {
+  const net = new Server();
+  const a = await device(net);
+  const b = await device(net);
+  net.fail = 503;
+  const note = { kind: "note", when: 7, cards: [48, 45], seat: "CO", won: -85, session: "live-1" };
+  a.store.put("meta", "note-1", note);
+  a.store.put("meta", "live-1", { kind: "live", start: 5, sb: 1, bb: 2, n: 8, in: 200 });
+  await sleep(600);
+  assert.equal(b.store.get("meta", "note-1"), undefined);
+  assert.equal(a.store.get("meta", "note-1").won, -85, "kept here meanwhile");
+  net.fail = null;
+  await a.store.syncNow();
+  await b.store.syncNow();
+  const { at, ...got } = b.store.get("meta", "note-1");
+  assert.deepEqual(got, note);
+  assert.equal(b.store.get("meta", "live-1").in, 200);
+  assert.equal(b.store.all("sessions").length, 0);
+});

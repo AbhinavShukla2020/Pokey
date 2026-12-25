@@ -183,7 +183,14 @@ export async function show(el, opt = {}) {
       const at = h("div");
       fill(el, at);
       const m = await import("./handhistory.js");
-      if (me === run) leave = m.show(at, { exit: () => pg.close(), key: id.slice(5), open: (k) => pg.open("hand:" + k), close: () => pg.close() });
+      if (me === run) leave = m.show(at, { exit: () => pg.close(), key: id.slice(5), open: (k, page) => pg.open(page ? k : "hand:" + k), close: () => pg.close() });
+      return;
+    }
+    if (id === "live" || id?.startsWith("live:")) {
+      const at = h("div");
+      fill(el, at);
+      const m = await import("./live-log.js");
+      if (me === run) leave = m.show(at, { id: id.slice(5), open: (k) => pg.open(k), close: () => pg.close() });
       return;
     }
     const m = () => import("./handhistory.js");

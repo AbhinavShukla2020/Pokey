@@ -48,20 +48,25 @@
 <link rel="modulepreload" href="js/multiway-lessons.js">
 <link rel="modulepreload" href="js/multiway-lib.js">
 <link rel="modulepreload" href="js/multiway-live.js">
+<link rel="modulepreload" href="js/multiway-read.js">
 <link rel="modulepreload" href="js/multiway-solve.js">
 <link rel="modulepreload" href="js/multiway.js">
 <link rel="modulepreload" href="js/next.js">
+<link rel="modulepreload" href="js/notes.js">
 <link rel="modulepreload" href="js/open-limit.js">
 <link rel="modulepreload" href="js/patterns.js">
 <link rel="modulepreload" href="js/place.js">
 <link rel="modulepreload" href="js/preflop-why.js">
+<link rel="modulepreload" href="js/quick-note.js">
 <link rel="modulepreload" href="js/quickfire-games.js">
 <link rel="modulepreload" href="js/realise.js">
 <link rel="modulepreload" href="js/retest.js">
 <link rel="modulepreload" href="js/review-cards.js">
+<link rel="modulepreload" href="js/seat-names.js">
 <link rel="modulepreload" href="js/seats.js">
 <link rel="modulepreload" href="js/settings.js">
 <link rel="modulepreload" href="js/setup.js">
+<link rel="modulepreload" href="js/sheet.js">
 <link rel="modulepreload" href="js/skills.js">
 <link rel="modulepreload" href="js/spare.js">
 <link rel="modulepreload" href="js/store.js">
@@ -89,12 +94,6 @@
 <link rel="modulepreload" href="js/util.js">
 <link rel="modulepreload" href="js/waiting.js">
 <!-- end of modules -->
-<link rel="preload" as="fetch" crossorigin="anonymous" href="data/worth.json">
-<link rel="preload" as="fetch" crossorigin="anonymous" href="data/defend.json">
-<link rel="preload" as="fetch" crossorigin="anonymous" href="data/bigopens.json">
-<link rel="preload" as="fetch" crossorigin="anonymous" href="data/threebets.json">
-<link rel="preload" as="fetch" crossorigin="anonymous" href="data/flops/index.json">
-<link rel="preload" as="fetch" crossorigin="anonymous" href="data/multi/index.json">
 <script src="js/theme.js"></script>
 <script src="js/loads.js"></script>
 <script src="js/start.js"></script>
@@ -124,5 +123,12 @@
 </div></main></div>
 <script type="module" src="js/app.js"></script>
 <script type="module" src="js/install.js"></script>
+<!-- Last of all: a browser may ask for six files at a time only, and none of these may keep a style or a script waiting. -->
+<link rel="preload" as="fetch" crossorigin="anonymous" href="data/worth.json">
+<link rel="preload" as="fetch" crossorigin="anonymous" href="data/defend.json">
+<link rel="preload" as="fetch" crossorigin="anonymous" href="data/bigopens.json">
+<link rel="preload" as="fetch" crossorigin="anonymous" href="data/threebets.json">
+<link rel="preload" as="fetch" crossorigin="anonymous" href="data/flops/index.json">
+<link rel="preload" as="fetch" crossorigin="anonymous" href="data/multi/index.json">
 </body>
 </html>

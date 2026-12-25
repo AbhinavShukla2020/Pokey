@@ -9,6 +9,7 @@
 //     zipBin  whether .bin files go out compressed too; many hosts do not do that
 //     asIs    a pattern: these go out uncompressed
 //     cut     a pattern: these files break off half way; `miss`: these are answered with 404; `stall`: these never answer
+//     halt    a piece of text: the page stops right before it for half a second, so the browser acts on what it has until then
 //     swap    {path: file on disk}, other files in place of those in web/
 //     root    another copy of the app to serve
 //   GET /__log  every request so far: [{path, at, end, bytes, status}], times in ms since the last /__set
@@ -27,7 +28,7 @@ const types = {
   ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".wasm": "application/wasm",
   ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml",
 };
-const EVERYTHING = { rtt: 0, mbps: 0, cache: "no-store", zipBin: false, asIs: "", cut: "", miss: "", stall: "", swap: {}, root: fileURLToPath(new URL("../../web/", import.meta.url)) };
+const EVERYTHING = { rtt: 0, mbps: 0, cache: "no-store", zipBin: false, asIs: "", cut: "", miss: "", stall: "", halt: "", swap: {}, root: fileURLToPath(new URL("../../web/", import.meta.url)) };
 let rules = { ...EVERYTHING };
 let log = [];
 let zero = performance.now();
@@ -117,6 +118,15 @@ serve(async (q, r) => {
     return r.end("{}");
   }
   const ext = path.extname(p);
+  const halt = rules.halt && ext === ".html" ? b.indexOf(rules.halt) : -1;
+  if (halt > 0) {
+    head(200, { "content-type": "text/html" });
+    r.write(b.subarray(0, halt));
+    await new Promise((k) => setTimeout(k, 500));
+    note.bytes = b.length;
+    note.end = now();
+    return r.end(b.subarray(halt));
+  }
   const etag = `"${createHash("sha256").update(b).digest("base64url").slice(0, 22)}"`;
   if (q.headers["if-none-match"] === etag && rules.cache !== "no-store") {
     head(304, { etag });

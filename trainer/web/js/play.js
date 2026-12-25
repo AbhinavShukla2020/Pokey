@@ -84,9 +84,11 @@ function newTable(cfg) {
 }
 function save() {
   if (!T) return;
-  // The hand in progress is kept as well. Solver answers are not: they are rebuilt when needed.
-  const g = T.g && { id: T.g.id, seed: T.g.seed, h: T.g.h, hero: T.g.hero, kinds: T.g.kinds, known: T.g.known, over: T.g.over, counted: T.g.notes.filter((x) => x.counted).map((x) => x.at) };
-  store.put("meta", "play", { v: 1, cfg: T.cfg, no: T.no, button: T.button, stats: T.stats, run: T.run, sid: T.sid, players: T.players, g: g ? JSON.stringify(g) : null });
+  // The hand in progress is kept as well, and so are the hands before it with an answer still to come. Solver answers are not: they are rebuilt when needed.
+  const pack = (g) => ({ id: g.id, seed: g.seed, h: g.h, hero: g.hero, kinds: g.kinds, known: g.known, over: g.over, counted: g.notes.filter((x) => x.counted).map((x) => x.at) });
+  const g = T.g && pack(T.g);
+  const late = recent.filter((r) => r.g !== T.g && r.g.table === T && r.g.notes.some((x) => !x.counted)).map((r) => ({ no: r.no, g: pack(r.g) }));
+  store.put("meta", "play", { v: 1, cfg: T.cfg, no: T.no, button: T.button, stats: T.stats, run: T.run, sid: T.sid, players: T.players, g: g ? JSON.stringify(g) : null, ...(late.length && { late: JSON.stringify(late) }) });
 }
 function load() {
   const d = store.get("meta", "play");
@@ -94,11 +96,11 @@ function load() {
   try {
     const g = d.g && JSON.parse(d.g);
     // The answers were not saved, so the decisions made before the page was closed are looked up again.
-    const notes = g ? bot.renote(g, g.counted) : [];
     // Answers go into a session of their own from here on: the table may come from another device, and two
     // devices writing the same session would each wipe out what the other one added.
-    const old = g && { ...g, notes, again: notes.length > 0, spots: [] };
-    if (old?.over && !recent.length) recent = [{ no: d.no, g: old, net: inBB(old.h.result.net[old.hero]) }];
+    const open = (x) => { const notes = bot.renote(x, x.counted); return { ...x, notes, again: notes.length > 0, spots: [] }; };
+    const old = g && open(g);
+    recent = [...(old?.over ? [{ no: d.no, g: old }] : []), ...JSON.parse(d.late || "[]").map((x) => ({ no: x.no, g: open(x.g) }))].map((x) => ({ ...x, net: inBB(x.g.h.result.net[x.g.hero]) }));
     return { cfg: d.cfg, no: d.no, button: d.button, stats: bot.cleaned({ ...freshStats(), clean: 0, ...d.stats }, store.all("sessions"), d.cfg), run: Array.isArray(d.run) ? d.run : [], sid: null, players: d.players, g: old };
   } catch {
     return null;
@@ -142,7 +144,7 @@ function settled(x, g) {
     s.ungraded++;
     record((d) => d.play.ungraded++, table);
   }
-  if (T?.g === g) save(); // so that it is not counted again after a reload
+  if (T === table) save(); // so that it is not counted again after a reload, also when it is about the hand before
 }
 
 /* ---------- the screen ---------- */
@@ -156,7 +158,7 @@ function styles() {
 export async function show(el, opts = {}) {
   onScreen = true;
   await styles();
-  if (!T && (T = load()) && T.g) T.g.table = T;
+  if (!T && (T = load())) [T.g, ...recent.map((r) => r.g)].forEach((g) => g && (g.table ??= T));
   if (opts.n > 6) await bigTables().catch(() => false); // whether such a table can be offered
   if (opts.n || opts.kind) {
     const cfg = { fast: false, auto: true, speed: "normal", ...T?.cfg, n: tables().some(([v]) => v === opts.n) ? opts.n : opts.n ? 6 : usual(), kind: bot.KINDS[opts.kind] ? opts.kind : "mix" };
@@ -1145,15 +1147,18 @@ function openRoom(root, leave) {
   addEventListener("keydown", key);
 
   refresh();
-  // The last hand before a reload may still wait for its answers: they come while the next one is played.
+  // The last hands before a reload may still wait for their answers: they come while the next one is played.
   const last = T.g;
-  if (last?.over && last.again) relook(last).catch((e) => {
-    console.warn("play", e);
-    last.again = false;
-    bot.markRest(last.notes.filter((x) => x.state === "wait"), () => false);
-    last.notes.forEach((x) => settled(x, last));
-    refresh();
-  });
+  (async () => {
+    for (const { g } of recent.filter((r) => r.g.table === T && r.g.over && r.g.again).reverse()) await relook(g).catch((e) => {
+      if (!on) return; // the screen was left meanwhile: looked up again when it comes back
+      console.warn("play", e);
+      g.again = false;
+      bot.markRest(g.notes.filter((x) => x.state === "wait"), () => false);
+      g.notes.forEach((x) => settled(x, g));
+      refresh();
+    });
+  })();
   if (!last || last.over) dealNext();
   else go();
   return () => {

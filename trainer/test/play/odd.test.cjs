@@ -20,7 +20,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   const table = () => p.evaluate(() => import("/js/store.js").then((m) => {
     const d = m.get("meta", "play");
     const g = JSON.parse(d.g);
-    return { no: d.no, sid: d.sid, stats: d.stats, over: g.over, counted: g.counted.length, mine: g.h.log.filter((e) => e.p === g.hero).length, streets: g.h.log.filter((e) => e.p === g.hero).map((e) => e.street) };
+    return { id: g.id, no: d.no, sid: d.sid, stats: d.stats, over: g.over, counted: g.counted.length, mine: g.h.log.filter((e) => e.p === g.hero).length, streets: g.h.log.filter((e) => e.p === g.hero).map((e) => e.street) };
   }));
   const next = p.locator(".playdock .nexthand");
   const turn = () => p.waitForFunction(() => document.querySelector(".playdock .playacts") || document.querySelector(".playdock .nexthand"));
@@ -33,6 +33,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   for (const l of await p.locator(".playopts input").all()) if (await l.isChecked()) await l.uncheck();
   await p.click(".playsit");
 
+  // The decisions of every finished hand, by hand. An answer may come a hand or two later: it is the player's own all the same, and counts once.
+  const made = new Map();
+  const allMade = () => [...made.values()].reduce((a, b) => a + b, 0);
   // Heads-up the player is first to act on every other hand, right where "Next hand" was.
   let taps = 0;
   let acted = 0;
@@ -41,6 +44,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     if (await next.count()) {
       await p.waitForTimeout(400);
       const was = await table();
+      made.set(was.id, was.mine);
       await next.dblclick();
       await p.waitForTimeout(150);
       const now = await table();
@@ -54,25 +58,30 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   }
   ok(taps === 5 && !acted, `a double tap on Next hand deals one hand and decides nothing (${acted} of ${taps} did)`);
 
-  // End a hand with a river decision and reload before its answer is there.
+  // End a hand with a river decision and reload before its answer is there, with an answer to a hand before it still open as well.
   let cut = null;
+  await p.evaluate(() => (window.slow = true));
   for (let i = 0; i < 200 && !cut; i++) {
     await turn();
     if (await next.count()) {
       const t = await table();
-      if (t.streets.includes(3) && t.counted < t.mine) cut = t;
+      made.set(t.id, t.mine);
+      const before = allMade() - t.stats.graded - t.stats.ungraded - (t.mine - t.counted); // still open from the hands before
+      if (t.streets.includes(3) && t.counted < t.mine && before > 0) cut = { ...t, before };
       else await p.waitForTimeout(400), await next.click();
     } else await p.waitForTimeout(360), await passive();
     await p.waitForTimeout(30);
   }
-  ok(cut, "a hand ends before its last answers are there");
+  ok(cut, `a hand ends before its last answers are there, and before one of an earlier hand (${cut?.before})`);
   if (cut) {
     await p.reload();
     await p.waitForSelector(".playdock");
-    const want = cut.stats.graded + cut.stats.ungraded + cut.mine - cut.counted;
+    const want = allMade();
     const seen = () => p.evaluate(() => import("/js/store.js").then((m) => { const s = m.get("meta", "play").stats; return s.graded + s.ungraded; }));
-    for (let i = 0; i < 60 && (await seen()) < want; i++) await p.waitForTimeout(1000);
-    ok((await seen()) === want, `every decision of that hand is counted once after a reload (${await seen()} of ${want})`);
+    for (let i = 0; i < 90 && (await seen()) < want; i++) await p.waitForTimeout(1000);
+    await p.waitForTimeout(2000); // time for one too many
+    const twice = await p.evaluate(() => import("/js/store.js").then((m) => m.all("sessions").flatMap((s) => s.hands).filter((x) => x.d === "play").map((x) => [x.x.hand, x.s, x.x.line, x.x.did].join("|")).filter((x, i, l) => l.indexOf(x) !== i)));
+    ok((await seen()) === want && !twice.length, `after a reload every decision of every hand is counted, and once (${await seen()} of ${want}, ${cut.before} waited from earlier hands, ${cut.mine - cut.counted} from the last; twice: ${twice.join(", ") || "none"})`);
     await p.click(".handsbtn");
     await p.locator(".playsheet .playhands button").last().click();
     await p.click(".playreplay [aria-label=Forward]");
@@ -90,6 +99,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await turn();
     if (await next.count()) {
       const t = await table();
+      made.set(t.id, t.mine);
       if (t.streets.includes(3) && t.counted < t.mine) left = t;
       else await p.waitForTimeout(400), await next.click();
     } else await p.waitForTimeout(360), await passive();
@@ -100,7 +110,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.click(".playquit");
     await p.locator(".playends button", { hasText: "Leave the table" }).click();
     await p.waitForSelector(".playsit");
-    const want = left.stats.graded + left.stats.ungraded + left.mine - left.counted;
+    const want = allMade();
     const of = () => p.evaluate(() => Promise.all([import("/js/store.js"), import("/js/model.js")]).then(([m, q]) => m.all("sessions").filter((s) => s.mode === "play").reduce((n, s) => n + s.hands.filter((x) => q.counts(x.g)).length + s.play.ungraded, 0)));
     for (let i = 0; i < 90 && (await of()) < want; i++) await p.waitForTimeout(1000);
     ok((await of()) === want, `answers that come after leaving are kept (${await of()} of ${want})`);

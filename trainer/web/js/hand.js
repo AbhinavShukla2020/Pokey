@@ -214,6 +214,18 @@ export function plainSuit(rank, beside, taken = (c) => beside.includes(c)) {
   return free.sort((a, b) => n(a) - n(b))[0] ?? null;
 }
 /**
+ * Two cards for a hand of which only "AKs", "AKo" or "77" is known: suits that are free and make the least of a flush on this board, or null
+ * when none are free. They only stand in: whoever shows them says so, and picks again when the board grows.
+ */
+export function standIn(name, board = [], gone = board) {
+  const [a, b] = [...name.slice(0, 2)].map((r) => "23456789TJQKA".indexOf(r));
+  const on = (s) => board.filter((c) => (c & 3) === s).length;
+  const all = [0, 1, 2, 3].flatMap((x) => [0, 1, 2, 3].filter((y) => (name[2] === "s" ? x === y : a === b ? x > y : x !== y)).map((y) => [x, y]))
+    .filter(([x, y]) => !gone.includes(a * 4 + x) && !gone.includes(b * 4 + y));
+  const [best] = all.sort((p, q) => Math.max(on(p[0]), on(p[1])) - Math.max(on(q[0]), on(q[1])) || on(p[0]) + on(p[1]) - on(q[0]) - on(q[1]));
+  return best ? [a * 4 + best[0], b * 4 + best[1]] : null;
+}
+/**
  * The hand with every guessed suit (`hand.suits`, the cards) looked at again now that all cards are known: a flush or a draw to one would
  * have been remembered, so none may come from a guess.
  */

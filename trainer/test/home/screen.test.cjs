@@ -112,6 +112,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok(s.game === "live12" && s.stakes === "live $1/$2" && s.seats === 8 && s.money === true && s.opens === 4, "one tap sets stakes, seats, dollars and opens");
   ok(await p.waitForFunction(() => /\$[0-9]/.test(document.querySelector(".hm-hand .pot")?.textContent), null, { timeout: 15000 }).then(() => true, () => false), "the quick hand turns to dollars");
   await p.click(".su-more summary");
+  await p.waitForFunction(() => document.querySelectorAll(".su-differ dt").length > 0); // the charts are asked first
   ok(/2\.5 bb and 4\.2 bb[^]*only limps from the small blind/.test(await p.locator(".su-differ").innerText()), "it says where the charts differ from a live game");
   await p.click(".su .btn.main");
   await p.waitForSelector(".hm-lead");

@@ -110,6 +110,12 @@ A hand after the flop is on the table at once and is then played out for up to 7
   hardly ever have there, and everything from the first guessed bet size on. A pattern has to be proven by `patterns.js` and to have gone wrong in `CASES` different hands.
   Until then `more` says how many hands it would take: the player's own answers are repeated until the same test is sure. Shown on My hands, with one line on Progress.
 * A hand may carry `suits` (cards whose suit was forgotten; `settleSuits()` keeps them from making a flush) and `straddle` (kept, never graded: no chart has one).
+* **Quick notes and the session log.** `js/notes.js` (no page) keeps both and words them, `js/quick-note.js` is the note (`quickNote(start, done)`, from Home, My hands and a running session), `js/live-log.js` the log
+  (`go("more", {page: "live"})`, one session under `live:<id>`), `js/note-rows.js` the list "To finish", `js/sheet.js` the page over the page that they share with the builder. A note is written with its second card and again
+  with every tap, so nothing waits for Done. `finishNote(note, open)` in `handhistory.js` opens the one builder with `note: {ask, seat, hand, told, check}`: what the note does not know (`tableOf()`: players, seat, blinds, always the stacks)
+  is asked first, one question at a time, and nothing is shown as known before it was said. For cards noted without suits (`hand`) `standIn()` in `hand.js` picks suits, again whenever the board grows, never a card that lies there; they are listed among the guesses. A stack nobody remembers is listed in `unsure`, so those hands stay out of `ownLeaks()`. `differs()` says where the hand does not fit the note; neither is corrected.
+  The finished hand is an ordinary kept hand. Home draws nothing while a sheet is open (`covered()`).
+  Results: `totals()` has money, hours and what luck alone does to such a total; there is no rate per hour anywhere, and none may be added for a small sample.
 * More has a short front; settings, account and data are pages: `go("more", {page: "settings" | "account" | "hands" | "solver"})`. `allSpots` is a switch there ("Every kind of spot").
 * `js/tutor-topics.js`: `name` is in plain words, `term` what players call it. Ids and drill ids are stored, names may change; `words` must find a topic by its own name.
 * `js/ai.js` (tutor): `aiReady() -> Promise<{ok, why}>`, `ask(turns, {onText, signal, tools, effort}) -> Promise<{text}>`.
@@ -248,7 +254,7 @@ solution so far. The margin keeps the share of the pot of the first answer (`hel
 gives a spot 20 s unless it says that it is plugged in, which only Chromium does. A street that something was solved on top of stays as it is.
 
 **Shares of the pot in multiway pots** come from dealt hands in the file, so they can be off by two points. On a river against one or two opponents `PotNode.at(c)` counts them exactly (`hand.exact`).
-`side(d)` in `multiway.js` says whether a hand has the price: 1, -1, or 0 where the figure is too near to say, and then no sentence claims a side. `reasons.js` goes by it too: 0 is "Can't tell." `test/multiway/river-share.test.mjs`.
+`side(d)` in `multiway-read.js` (what can be read off a multiway decision without the list of pots; `multiway.js` waits for that list as it loads, so nothing on the way to Home may import it) says whether a hand has the price: 1, -1, or 0 where the figure is too near to say, and then no sentence claims a side. `reasons.js` goes by it too: 0 is "Can't tell." `test/multiway/river-share.test.mjs`.
 
 **Multiway decisions** (`multiway-lib.js`, `multiway.js`): a Decision with `multi` comes from a stored pot with three or more
 players. It has no `view` and `eq` is null. `limits` gives, per action, the bb by which its value can be off; `grade` never calls a
@@ -299,6 +305,10 @@ Placeholder heights live in `HOLES` in tutor-show.js: change one with the matchi
   `meta/coach-notes` (`{kind, list: [{id, t, text, drill}]}`, at most 12, the player can delete them), `meta/coach-answers` (`{kind, list: [{k, t, n}]}`, the last 40 explanations).
 * `chats/<uid>`: `{title, facts, turns: [{role, text, shown?}], attempt?, place?}`.
 * `meta/settings`, `meta/profile`, `meta/report-<uid>` (`{text, start, hands}`), `meta/lessons` (`{done: {id: time}}`), `meta/drill-<uid>` (`{kind:"drill", spec, created, by}`).
+* `meta/note-<uid>`: a quick note, `{kind: "note", when, cards: [a, b] or hand: "AKs", seat?, did?, players?, won?, text?, session?, done?}`. `seat` is a name ("CO"), `hand` stands in place of `cards` when the suits were not said ("AKs", "AKo", "77"), `did` "raise", "call", "3bet", "limp" or "allin", `players` who saw the flop with the player in it (5 for five or more, 0 for no flop),
+  `won` dollars, `session` the id of a live session, `done` the key of the finished hand. A field that is missing was not said: ask, never assume.
+* `meta/live-<uid>`: a live session at a real table, `{kind: "live", start, end?, sb, bb, n, in, out?}`, `in` all buy-ins together, in dollars. A hand in `meta/hh-<uid>` may carry `session`, the id of the one it was played in.
+  Both are in `meta` and not in `sessions` on purpose: `sessions` are practice, and every one of them counts in Progress, streaks, goals and scores, also in versions of the app that do not know a new `mode`. Readers of `meta` go by `kind` or by the beginning of the id, so older versions pass over these two.
 Ids may contain only letters, digits, `-` and `_`. Never rename kinds or fields: people's history must keep loading.
 
 ## Look and voice
@@ -424,6 +434,8 @@ Tests: `test/tutor/teach.test.mjs`, `test/tutor/teach.cjs` (browser), `test/tuto
 
 * `js/playbot.js` holds the words of the table as pure functions: `told(h)` (every action), `since(h, hero)`, `outcome(h, hero, name)`, and `worthALook`, `entered`, `lifetime`.
 * A play session's `play` note is `{n, kind, hands, won, evLost, ungraded, sq}`. `sq` (sum of squared results, bb) is missing in older ones; `lifetime` then assumes 9 bb a hand.
+* Answers may come a hand or two after the decision, and belong to the hand and the table they were made at. The document `play` keeps the hand on the table (`g`) and in `late` the earlier
+  ones with an answer still to come, both without their answers but with what is `counted`: after a reload they are looked up again, and each decision counts once (`test/play/odd.test.cjs`).
 * `cfg.speed` is `relaxed`, `normal` or `quick`. It changes pauses only, never the solver's thinking time.
 
 ## Artwork
