@@ -9,7 +9,7 @@
 .co-nums{font-size:16px;color:var(--soft)}.co-nums>summary{display:flex;align-items:center;gap:8px;min-height:44px;margin-block:-8px;width:max-content;cursor:pointer;font-size:15px;font-weight:600;list-style:none;color:var(--ink)}.co-nums>summary::-webkit-details-marker{display:none}
 .co-nums>div{display:grid;gap:8px;padding-top:10px}
 .co-react{margin:0;font-size:17px}.co-quiz{display:grid;gap:12px;font-size:19px;line-height:1.35;justify-items:start}.co-quiz p{margin:0}.co-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:8px;width:100%}.co-options .btn{min-height:56px;padding-inline:8px}.co-quiz>.btn{margin-inline-start:-12px}
-.co-talk{display:grid;gap:12px;min-width:0;padding-top:16px;border-top:1px solid var(--line)}.co-log{display:grid;gap:14px}.co-log:empty,.co-line:empty{display:none}.co-log .say.you{justify-self:end}.co-log .say{font-size:16px}
+.co-talk{display:grid;gap:12px;min-width:0;padding-top:16px;border-top:1px solid var(--line)}.co-talk:has(>.co-log:empty):has(>.co-line:empty):has(>.co-chips[hidden]):has(>.co-form[hidden]){display:none}.co-log{display:grid;gap:14px}.co-log:empty,.co-line:empty{display:none}.co-log .say.you{justify-self:end}.co-log .say{font-size:16px}
 .co-line{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.co-line p{margin:0;flex:1 1 200px}
 .co-chips{display:flex;flex-wrap:wrap;gap:6px}.co-chips[hidden]{display:none}
 .co-chips .chip-btn{white-space:normal;text-align:start;border-radius:18px;line-height:1.25;padding:7px 13px;min-height:44px}@media(hover:hover){.co-chips .chip-btn:hover{border-color:var(--soft)}}
