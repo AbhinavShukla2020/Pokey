@@ -152,9 +152,9 @@ class Feed {
     }, () => {});
     return p;
   }
-  /** Spots before the flop that are still waiting were dealt at another table: let them go. Those of a fixed plan stay. */
+  /** Spots with two players that are still waiting were dealt at another table: let them go. Those of a fixed plan stay. */
   redeal() {
-    this.ready = this.ready.filter((d) => d.street || d.item || d.card || d.kind === "question");
+    this.ready = this.ready.filter((d) => d.multi || d.item || d.card || d.kind === "question");
     this.pump();
   }
   /** The player wants other spots from now on: `fits(d)` says which of those that are ready may stay. */
@@ -608,7 +608,7 @@ function seatsRow(after) {
   bigReady().then((ok) => {
     if (!ok) return;
     el.hidden = false;
-    fill(el, h("span", h("b", "Players at the table"), h("small", "Before the flop. Spots after it are dealt with six.")), seg([[6, "6"], [7, "7"], [8, "8"]], wantedSeats(), (n) => (pickSeats(n), after?.(n)), "Players at the table"));
+    fill(el, h("span", h("b", "Players at the table"), h("small", "After the flop, pots with three or more players are dealt with six.")), seg([[6, "6"], [7, "7"], [8, "8"]], wantedSeats(), (n) => (pickSeats(n), after?.(n)), "Players at the table"));
   });
   return el;
 }
@@ -749,7 +749,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const flag = (k, t) => row(t, seg([[false, "Off"], [true, "On"]], !!o[k], (v) => setSetting(k, v), t));
     fill(menu, h("div.pr-sheet", h("div.pr-sheet-top", h("h2", "Practice settings"), btn(".quiet", "Done", (ev) => toggleMenu(ev.detail === 0))), mode === "endless" && row("Spots", streetsSeg(changeStreets)), row("Answer with", sizesSeg(() => (upcoming || (now && !now.e && !now.q && now.pick === undefined)) && paintActs(upcoming || now.d))), row("Play the hand on", seg([[false, "Off"], [true, "On"]], playsOn(), (v) => setSetting("playOn", v), "Play the hand on after a flop decision")), row("Play out the hand first", seg([[false, "Off"], ["fast", "Fast"], [true, "Normal"]], settings().playOut ?? true, (v) => (setSetting("playOut", v), !v && skip?.()), "Play out the hand first, after the flop")), flag("autoNext", "Next hand by itself"), flag("askConfidence", "Ask how sure you are"), flag("thinkFirst", "Say why first"), flag("showEv", "Show values (EV)"), flag("socratic", "Question first"),
       row("Tutor speaks up", seg([["all", "Always"], ["mistakes", "Mistakes"], ["ask", "When asked"]], o.coach, (v) => setSetting("coach", v), "When the tutor speaks up")),
-      bigNow() && (!onlySure() || (mode === "drill" && !SURE.has(chosen.id))) && row("Players before the flop", seg([[6, "6"], [7, "7"], [8, "8"]], wantedSeats(), (n) => (pickSeats(n), feed?.redeal()), "Players before the flop")),
+      (onlySure() || bigNow()) && row("Players at the table", seg([[6, "6"], [7, "7"], [8, "8"]], wantedSeats(), (n) => (pickSeats(n), feed?.redeal()), "Players at the table")),
       row("Time to decide", seg([[0, "None"], [10, "10 s"], [20, "20 s"], [30, "30 s"]], o.timer || 0, (v) => setSetting("timer", v), "Time to decide"))));
   };
 
@@ -1182,7 +1182,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       w.stop();
       hand = x;
       hand.from = run.all.length;
-      past.push(x.entry.id);
+      past.push(x.entry.base || x.entry.id);
       show(x.state);
     } catch (e) {
       w.stop();
