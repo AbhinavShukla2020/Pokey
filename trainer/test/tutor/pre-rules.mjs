@@ -41,7 +41,7 @@ export const LINES = [
     if (!clear(t) || t.closed || t.does !== "f" || !same(m.input, t.equity, t.need) || t.equity < t.need - 0.002) return false;
     const still = /(\S+|\d+ players) can still raise/.exec(m.input);
     const o = d.seats.findIndex((s) => s.name === t.foe);
-    return (still ? t.behind.length === (+still[1].split(" ")[0] || 1) : !t.behind.length) && (/in as well/.test(m.input) ? others(t, d, m.input) : t.inn.length <= 1) && /act first/.test(m.input) === d.hero.seat < o && (!t.ev) === /do not say/.test(m.input);
+    return (still ? t.behind.length === (+still[1].split(" ")[0] || 1) : !t.behind.length) && (/in as well/.test(m.input) ? others(t, d, m.input) : t.inn.length <= 1) && /act first/.test(m.input) === d.hero.seat < o && !(t.ev || d.worth?.[d.acts.findIndex((a) => a.t === "c")] != null) === /do not say/.test(m.input);
   }],
   ["price: call", /^You have [^.]*, and the price asks for \d+%\.(?: A raise would leave the better hands in: against those you have \d+%\.)?$/, (m, t) => clear(t) && t.does === "c" && same(m.input, t.priced ?? t.equity, t.need) && (t.priced ?? t.equity) >= t.need - 0.002 && (!/A raise/.test(m.input) || (near(figs(m.input)[2], t.raise.eq) && t.raise.eq < 0.455 && t.share("r") < 0.151))],
   ["call short of the price", /so a call only pays if the betting after the flop makes up for it/, (m, t) => clear(t) && !t.closed && t.does === "c" && same(m.input, t.priced ?? t.equity, t.need) && (t.priced ?? t.equity) < t.need + 0.002 && (!t.ev) === /do not say/.test(m.input)],
