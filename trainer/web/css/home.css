@@ -147,8 +147,8 @@ body:has(.ck) #main{max-width:none}
 .hm-jot{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:8px 14px}.hm-jot .ico{color:var(--brand)}.hm-jot>span{display:grid;min-width:0}.hm-jot b{font-size:17px}.hm-jot .soft{font-size:14px}
 .hm-side{flex:none;display:grid;align-content:center;padding:8px 14px}.hm-side b{font:800 19px/1.1 var(--disp);font-variant-numeric:tabular-nums}.hm-side span{font-size:13px;color:var(--soft)}
 /* on a phone it takes its room from the date and the table below, so that the first screen still ends with a hand to answer */
-@media(max-width:980px){.hm-note{margin-top:-8px}.hm-note button{min-height:48px;border-radius:14px}.hm-jot{padding:4px 14px}.hm-jot .soft{display:none}.hm-side{grid-auto-flow:column;gap:6px;align-items:baseline;padding:4px 12px}.hm-side b{font-size:18px}.hm-head:has(+.hm-note) p{display:none}}
-@media(max-width:760px) and (min-height:700px){.hm-plan:has(.hm-note)+.hm-hand .felt{height:clamp(300px,calc(46dvh - 34px),440px)}}
+@media(max-width:980px){.hm-note{margin-top:-8px}.hm-note button{min-height:48px;border-radius:14px}.hm-jot{padding:4px 14px}.hm-jot .soft{display:none}.hm-side{grid-auto-flow:column;gap:6px;align-items:baseline;padding:4px 12px}.hm-side b{font-size:18px}.hm-side[aria-label] span{display:none}.hm-jot b{white-space:nowrap}.hm-head:has(+.hm-note) p{display:none}}
+@media(max-width:760px) and (min-height:700px){.hm-plan:has(.hm-note)+.hm-hand .felt{height:clamp(300px,calc(46dvh - 84px),440px)}}
 /* the note itself: the cards and what was said on top, one question with its answers under the thumb */
 .qn{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 14px;display:flex;flex-direction:column;gap:12px}
 .qn .picker{display:contents}.qn .slots{order:1;min-height:72px}.qn .slots .btn{display:none}.qn .slot .card{--w:52px}.qn .slot.empty{width:52px;height:72px;display:grid;place-items:center}
