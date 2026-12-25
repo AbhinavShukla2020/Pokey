@@ -1,35 +1,35 @@
-/* Pokey: a precise, light instrument. A cool near-white ground, white surfaces, ink text, thin lines and one accent, petrol.
-   Light is the default; dark is a choice in settings (js/theme.js sets data-theme before anything is drawn).
-   Action colours (fold blue, call green, bets red) are data, never decoration, and all of them carry white text in both themes.
-   The green leans to blue and the first red to orange so that a red-green colour-blind player can tell a call from a bet
-   (test/theme/contrast.test.mjs works it out). */
-:root{color-scheme:light;
---bg:light-dark(#f3f6f8,#0f1216);--panel:light-dark(#fff,#181c22);--raise:light-dark(#fff,#2a313b);--line:light-dark(#dfe4ea,#2c333d);
---ink:light-dark(#11161d,#eef1f5);--soft:light-dark(#56606d,#a2adba);--key:light-dark(#11161d,#f1f4f7);--onkey:light-dark(#fff,#11161d);
---tint:light-dark(#e8ecf1,#222932);--brand:light-dark(#00717f,#53c3cf);
---fold:#3462b6;--call:#007f66;--bet1:#d1452c;--bet2:#a62a26;--bet3:#7a1a24;--jam:#4d0f2c;
---ok:light-dark(#137046,#74d3a0);--warn:light-dark(#8a5600,#efbd66);--bad:light-dark(#b3261e,#ff9a8f);
+/* Pokey: a black room. The ground is black, surfaces are lifted by small steps of neutral grey and a hairline, text is near white, and there
+   is one accent, a clear petrol. Black is what everybody gets; light is a choice in settings (js/theme.js sets data-theme before anything is drawn).
+   Action colours are data, never decoration, and all of them carry white text in both themes: fold blue, call green, bets from orange over red to
+   crimson as they grow, all-in violet. On black they are told apart by hue, since a darker red would sink into the ground; red-green and blue-blind
+   players can tell them too (test/theme/contrast.test.mjs works it out). */
+:root{color-scheme:dark;
+--bg:light-dark(#f3f6f8,#000);--panel:light-dark(#fff,#0e0e0e);--raise:light-dark(#fff,#1c1c1c);--line:light-dark(#dfe4ea,#262626);
+--ink:light-dark(#11161d,#f5f5f5);--soft:light-dark(#56606d,#a6a6a6);--key:light-dark(#11161d,#fff);--onkey:light-dark(#fff,#000);
+--tint:light-dark(#e8ecf1,#191919);--brand:light-dark(#00717f,#3fcbdb);
+--fold:light-dark(#3462b6,#3c63cc);--call:light-dark(#007f66,#00835f);--bet1:light-dark(#d1452c,#d4410f);--bet2:light-dark(#a62a26,#a8161f);--bet3:light-dark(#7a1a24,#821058);--jam:light-dark(#4d0f2c,#6a2a8c);
+--ok:light-dark(#137046,#5fd6a0);--warn:light-dark(#8a5600,#f0bd5f);--bad:light-dark(#b3261e,#ff9388);
 /* what the first set lacks: borders of controls (3:1), quiet fills in charts, shadows */
---edge:light-dark(#848f9d,#74818f);--mute:light-dark(#b4bdc8,#4a5563);--track:light-dark(#dde2e9,#2d343e);
---sh1:0 0 0 1px light-dark(#11161d0d,#ffffff0a),0 1px 2px light-dark(#11161d0a,#0000);--sh2:0 0 0 1px light-dark(#11161d0f,#ffffff12),0 6px 20px -6px light-dark(#11161d2e,#0009);--veil:light-dark(#11161d70,#05070ab8);
---wash:11%;
-/* the room and the table. --cloth is petrol, for a screen's one coloured surface; --t is the table people sit at, pale by day */
---floor:light-dark(#e6eaef,#0a0c0f);--spill:light-dark(#f7f9fb,#1a1f26);
---cloth-hi:light-dark(#17707e,#17525d);--cloth:light-dark(#0f5a67,#103f49);--cloth-lo:light-dark(#0b4853,#0a2b33);
---rail-hi:light-dark(#fff,#343c47);--rail:light-dark(#f4f6f9,#252b34);--rail-lo:light-dark(#d9dfe6,#181c22);--trim:light-dark(#c3ccd6,#46515e);
---t-hi:light-dark(#e4f1f3,#17525d);--t:light-dark(#d3e6e9,#103f49);--t-lo:light-dark(#c0d9dd,#0a2b33);--t-ink:light-dark(#11161d,#f4f9fa);--t-soft:light-dark(#3c4b57,#b9cbcf);--t-line:light-dark(#0b485333,#ffffff24);
---plate:light-dark(#fff,#121a22);--plate-ink:light-dark(#11161d,#f4f7fa);--plate-soft:light-dark(#56606d,#bdc8d3);--plate-out:light-dark(#ffffff8c,#0a1a2059);--me:light-dark(#11161d,#fff);--me-ink:light-dark(#fff,#11161d);--me-soft:light-dark(#c3ccd6,#56606d);
+--edge:light-dark(#848f9d,#767676);--mute:light-dark(#b4bdc8,#4a4a4a);--track:light-dark(#dde2e9,#2a2a2a);
+--sh1:0 0 0 1px light-dark(#11161d0d,#ffffff17),0 1px 2px light-dark(#11161d0a,#0000);--sh2:0 0 0 1px light-dark(#11161d0f,#ffffff24),0 6px 20px -6px light-dark(#11161d2e,#000);--veil:light-dark(#11161d70,#000000b8);
+--wash:26%;
+/* the room and the table. --cloth is a screen's one lifted surface, petrol by day; --t is the table people sit at: pale by day, by night black with a lit rail */
+--floor:light-dark(#e6eaef,#000);--spill:light-dark(#f7f9fb,#141414);
+--cloth-hi:light-dark(#17707e,#222);--cloth:light-dark(#0f5a67,#171717);--cloth-lo:light-dark(#0b4853,#0f0f0f);
+--rail-hi:light-dark(#fff,#2b2b2b);--rail:light-dark(#f4f6f9,#1d1d1d);--rail-lo:light-dark(#d9dfe6,#101010);--trim:light-dark(#c3ccd6,#4a4a4a);
+--t-hi:light-dark(#e4f1f3,#191919);--t:light-dark(#d3e6e9,#111);--t-lo:light-dark(#c0d9dd,#0a0a0a);--t-ink:light-dark(#11161d,#f5f5f5);--t-soft:light-dark(#3c4b57,#a6a6a6);--t-line:light-dark(#0b485333,#ffffff1c);
+--plate:light-dark(#fff,#1e1e1e);--plate-ink:light-dark(#11161d,#f5f5f5);--plate-soft:light-dark(#56606d,#b4b4b4);--plate-out:light-dark(#ffffff8c,#00000059);--me:light-dark(#11161d,#fff);--me-ink:light-dark(#fff,#000);--me-soft:light-dark(#c3ccd6,#555);
 /* drawings on the table's cloth: edge of a white card, a quiet shape, an empty chair, a line */
---art-edge:light-dark(#0b485366,#0000);--art-dim:light-dark(#0b48532e,#ffffff40);--art-seat:light-dark(#0b485361,#0009);--art-line:light-dark(#0b4853,#f3f6f8);--art-alt:light-dark(#edf4f5,#dfe8ea);
+--art-edge:light-dark(#0b485366,#0000);--art-dim:light-dark(#0b48532e,#ffffff33);--art-seat:light-dark(#0b485361,#ffffff1f);--art-line:light-dark(#0b4853,#f5f5f5);--art-alt:light-dark(#edf4f5,#e6e6e6);
 --felt:var(--cloth);--felt2:var(--cloth-lo);--onfelt:#f4f9fa;
---face:#fff;--ss:#161a20;--sh:#cf2a24;--sd:#1d60c4;--sc:#13773c;--back:light-dark(#0b6d7a,#24303d);
+--face:#fff;--ss:#161a20;--sh:#cf2a24;--sd:#1d60c4;--sc:#13773c;--back:light-dark(#0b6d7a,#0c5b67);
 --r:14px;--r2:10px;--disp:"Sofia Sans Semi Condensed","Arial Narrow",system-ui,sans-serif;--body:"Sofia Sans",system-ui,sans-serif;--nav:64px;--side:404px;--safe:env(safe-area-inset-bottom,0px);--safe-l:env(safe-area-inset-left,0px);--safe-r:env(safe-area-inset-right,0px);
 --ease:cubic-bezier(.2,.8,.2,1);
 --p-s:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.5C9.6 5.2 2.5 9 2.5 14.2c0 2.9 2.1 4.7 4.6 4.7 1.6 0 2.9-.7 3.8-1.9-.2 2.2-1 3.9-2.7 5.5h7.6c-1.7-1.6-2.5-3.3-2.7-5.5.9 1.2 2.2 1.9 3.8 1.9 2.5 0 4.6-1.8 4.6-4.7C21.5 9 14.4 5.2 12 1.5z'/%3E%3C/svg%3E");
 --p-h:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 22C9.8 18.3 2 13.7 2 7.9 2 4.6 4.3 2.5 7 2.5c2.2 0 4.1 1.3 5 3.4.9-2.1 2.8-3.4 5-3.4 2.7 0 5 2.1 5 5.4C22 13.7 14.2 18.3 12 22z'/%3E%3C/svg%3E");
 --p-d:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1c2 4.2 4.9 7.9 8.5 11C16.9 15.1 14 18.8 12 23c-2-4.2-4.9-7.9-8.5-11C7.1 8.9 10 5.2 12 1z'/%3E%3C/svg%3E");
 --p-c:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.5a4.9 4.9 0 0 0-3.9 7.9 4.9 4.9 0 1 0 2.7 7.7c-.2 2.2-1 3.9-2.6 5.4h7.6c-1.6-1.5-2.4-3.2-2.6-5.4a4.9 4.9 0 1 0 2.7-7.7A4.9 4.9 0 0 0 12 1.5z'/%3E%3C/svg%3E")}
-:root[data-theme=dark]{color-scheme:dark;--wash:26%}:root[data-theme=device]{color-scheme:light dark}@media(prefers-color-scheme:dark){:root[data-theme=device]{--wash:26%}}
+:root[data-theme=light]{color-scheme:light;--wash:11%}:root[data-theme=device]{color-scheme:light dark}@media(prefers-color-scheme:light){:root[data-theme=device]{--wash:11%}}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 /* a phone: no larger text of its own when turned, no zoom on two quick taps (pinching still works), nothing under the camera when it lies on its side */
@@ -67,7 +67,7 @@ kbd{font:600 12px/1.3 var(--body);border:1px solid currentColor;border-radius:5p
 #app{display:grid;grid-template-columns:88px minmax(0,1fr);min-height:100%}
 #rail{position:sticky;top:0;height:100vh;height:100dvh;background:var(--panel);border-inline-end:1px solid var(--line);padding:16px 8px;display:flex;flex-direction:column;gap:4px;z-index:5;box-shadow:calc(-1*var(--safe-l)) 0 0 var(--panel)}
 #rail .brand{font:800 17px/1 var(--disp);padding:4px 0 20px;display:grid;gap:7px;justify-items:center;color:inherit;text-decoration:none}
-.logo{position:relative;width:38px;height:38px;border-radius:11px;background:var(--cloth);display:grid;place-items:center}
+.logo{position:relative;width:38px;height:38px;border-radius:11px;background:light-dark(#0f5a67,#0c5b67);display:grid;place-items:center}
 .logo i{position:absolute;left:9px;top:9px;width:12px;height:17px;border-radius:3px;background:#ffffff80;rotate:-10deg}.logo i+i{left:17px;top:11px;background:#fff;rotate:9deg}
 #rail nav{display:grid;gap:4px;overflow-y:auto;scrollbar-width:none}
 #rail nav a{display:grid;justify-items:center;align-content:center;gap:3px;border-radius:var(--r2);color:var(--soft);text-decoration:none;font-weight:600;font-size:13px;line-height:1.2;min-height:58px}
@@ -173,7 +173,7 @@ span.ring b{font:700 calc(var(--ring)*.4)/1 var(--disp)!important;font-variant-n
 .mo-face{fill:var(--face)}rect.mo-face{stroke:#0003;stroke-width:.4}.mo-s{fill:var(--ss)}.mo-h{fill:var(--sh)}.mo-d{fill:var(--sd)}.mo-c{fill:var(--sc)}
 /* chart: hands out of the range sink into the page, hands in it carry a white label on their colours, or ink above them where little of the hand is left.
    A hand that is all but folded goes pale: what is played is what is seen. Fills made with color-mix take --panel and --shade from here */
-.grid13{--panel:light-dark(#6b7787,#3a4552);--shade:light-dark(#00606d,#3f97a4);--range:light-dark(#0b7280,#2a7f8c);--out:light-dark(#edf1f5,#1c222a);--out-ink:light-dark(#5f6a77,#8b97a5);--part:light-dark(#cdd7e2,#3a4552);--part-ink:light-dark(#11161d,#fff);--pale:light-dark(#d5e0f2,#22314a);--pale-ink:light-dark(#35538a,#a9bfe6);display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:1px;background:light-dark(#fff,#11161c);border:0;border-radius:var(--r2);overflow:hidden;width:100%;user-select:none;box-shadow:0 0 0 1px light-dark(#cfd7e0,#2c333d)}
+.grid13{--panel:light-dark(#6b7787,#3d3d3d);--shade:light-dark(#00606d,#1f7f8c);--range:light-dark(#0b7280,#14808e);--out:light-dark(#edf1f5,#121212);--out-ink:light-dark(#5f6a77,#8c8c8c);--part:light-dark(#cdd7e2,#383838);--part-ink:light-dark(#11161d,#fff);--pale:light-dark(#d5e0f2,#141d33);--pale-ink:light-dark(#35538a,#9db5ec);display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:1px;background:light-dark(#fff,#000);border:0;border-radius:var(--r2);overflow:hidden;width:100%;user-select:none;box-shadow:0 0 0 1px light-dark(#cfd7e0,#262626)}
 .grid13 button{position:relative;aspect-ratio:1;border:0;padding:0;background:var(--panel);cursor:pointer;overflow:hidden;display:grid;place-items:center;color:#fff}
 .grid13 i{position:absolute;inset:auto 0 0 0}.grid13 b{position:relative;font:700 clamp(10px,1.12vw,15px)/1 var(--disp);text-shadow:0 1px 2px #0007}
 .grid13 .off{background:var(--out)}.grid13 .part{background:var(--part);color:var(--part-ink)}.grid13 .part b{text-shadow:none}.grid13 .folds{--fold:var(--pale);color:var(--pale-ink)}.grid13 .folds b{text-shadow:none}
