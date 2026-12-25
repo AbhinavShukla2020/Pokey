@@ -123,7 +123,7 @@ const worker = fs.readFileSync(web + "js/worker.js", "utf8");
   for (const dev of ["iPhone SE (3rd gen)", "iPhone 15"]) {
     const p = await open(dev, { claude: true });
     const bad = [];
-    for (const [s, o, q] of [["home", null, ".hm"], ["practice", {}, ".pr-day"], ["practice", { drill: "vs-3bet" }, ".act"], ["study", {}, ".grid13"], ["study", { mode: "flops", id: "btn-bb4-Kd8c5h" }, ".grid13"], ["study", { mode: "solver" }, ".solve-bar"], ["learn", {}, "h1"], ["learn", { lesson: "facing" }, ".ln-dock"], ["tutor", {}, ".tform textarea"], ["progress", {}, "h1"], ["more", {}, ".mo-group"], ["more", { page: "hands" }, "textarea"], ["quickfire", { game: "odds" }, ".qf-opt"], ["play", {}, ".playsit"], ["play", { n: 6 }, ".playtable .plate"]]) {
+    for (const [s, o, q] of [["home", null, ".hm"], ["practice", {}, ".pr-day"], ["practice", { drill: "vs-3bet" }, ".act"], ["study", {}, ".grid13"], ["study", { mode: "flops", id: "btn-bb4-Kd8c5h" }, ".grid13"], ["study", { mode: "solver" }, ".solve-bar"], ["learn", {}, "h1"], ["learn", { lesson: "facing" }, ".ln-dock"], ["tutor", {}, ".tform textarea"], ["progress", {}, "h1"], ["more", {}, ".mo-tiles"], ["more", { page: "settings" }, ".mo-group"], ["more", { page: "hands" }, "textarea"], ["quickfire", { game: "odds" }, ".qf-opt"], ["play", {}, ".playsit"], ["play", { n: 6 }, ".playtable .plate"]]) {
       await go(p, s, o);
       await p.waitForSelector("#main " + q);
       await p.waitForTimeout(500);

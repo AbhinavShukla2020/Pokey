@@ -114,7 +114,7 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
     const seat = h("div.hb-row", h("span.hb-label", "Your seat"), h("div.wrap", seats().map((p) => h("button.chip-btn", { type: "button", "aria-pressed": String(p === hand.hero), "aria-label": `${SEATS[hand.n][p]}${SEAT[SEATS[hand.n][p]] ? `, ${SEAT[SEATS[hand.n][p]]}` : ""}`, onclick: () => change(hand.acts.length ? moveSeat(hand, p) : { ...hand, hero: p }) }, SEATS[hand.n][p]))));
     const ask = !read && !hand.acts.length; // the one thing about the table that is new in every hand
     fill(top, ask && seat, h("details.hb-table", { open: tableOpen, ontoggle: (e) => (tableOpen = e.target.open) },
-      h("summary", h("b", "Table"), h("span.soft", ` ${hand.n} players, ${hand.cur ? `${m(hand.sb / hand.bb)}/${m(1)}, ` : ""}${each ? "different stacks" : `${m(hand.stacks[0])} each`}${ask ? "" : `, you in ${SEATS[hand.n][hand.hero]}`}`)),
+      h("summary", { onclick: (e) => (tableOpen = !e.currentTarget.parentElement.open) }, h("b", "Table"), h("span.soft", ` ${hand.n} players, ${hand.cur ? `${m(hand.sb / hand.bb)}/${m(1)}, ` : ""}${each ? "different stacks" : `${m(hand.stacks[0])} each`}${ask ? "" : `, you in ${SEATS[hand.n][hand.hero]}`}`)),
       h("div.hb-set",
         h("div.hb-row", h("span.hb-label", "Players"), seg([2, 3, 4, 5, 6, 7, 8].map((x) => [x, String(x)]), hand.n, sizeOf, "Players")),
         !ask && seat,
