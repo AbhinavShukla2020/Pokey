@@ -100,7 +100,8 @@ export function show(root, { id, open, close }) {
       const bad = error();
       const go = () => {
         if (!(amount(f.i) > 0)) return void (bad.textContent = "Say how much you added.");
-        saveSession({ ...store.get("meta", s.id), id: s.id, in: s.in + amount(f.i) });
+        const now = store.get("meta", s.id) || s; // another device may have added one too
+        saveSession({ ...now, id: s.id, in: now.in + amount(f.i) });
         draw();
       };
       fill(slot, h("form.nt-more", { onsubmit: (e) => (e.preventDefault(), go()) }, f.el, h("button.btn", { type: "submit" }, "Add"), bad));

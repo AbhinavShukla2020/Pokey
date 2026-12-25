@@ -56,6 +56,26 @@ const HOUR = 36e5;
     await ctx.close();
   }
 
+  /* the same session and the same note in two places */
+  {
+    const ctx = await start({ "live-now": running, "note-one": { kind: "note", when: Date.now() - HOUR, hand: "AKs", session: "live-now" } });
+    const [p, q] = [await tab(ctx), await tab(ctx)];
+    await to(p, "live");
+    await to(q, "live");
+    const buy = async (t, x) => {
+      await t.click("text=Add a buy-in");
+      await t.fill(".nt-more input", x);
+      await t.keyboard.press("Enter");
+    };
+    await buy(p, "300");
+    await q.waitForFunction(() => import("/js/store.js").then((m) => m.get("meta", "live-now").in === 500));
+    await buy(q, "50");
+    const [s] = await meta(q, "live");
+    ok(s.in === 550, `two buy-ins added in two places both count (${s.in})`);
+
+    await ctx.close();
+  }
+
   ok(!errs.length, "no errors" + (errs.length ? ": " + errs.join("\n") : ""));
   await b.close();
   process.exit(failed ? 1 : 0);
