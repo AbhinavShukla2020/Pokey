@@ -13,7 +13,7 @@ import { mixBars } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
 import { flopDistance, headsUp, lineTo, nearest, readHands, shape, sizesOf, spotName, spread, states, uncalled } from "./hhparse.js";
 import { drillFor } from "./learn.js";
-import { OWN, fromHistory, toHistory } from "./hand.js";
+import { OWN, actions, blank, follow as play, fromHistory, toHistory } from "./hand.js";
 import { wholeDollars, writer } from "./table-money.js";
 import { catchUp, catching, follow, forget, reason, stopCatching } from "./hand-results.js";
 import { doubtSay, howSureAll, unsure, verdict } from "./hand-solve.js";
@@ -22,6 +22,9 @@ import { plainly } from "./finding-words.js";
 import { finding } from "./patterns.js";
 import { studyOpts } from "./study-hand.js";
 import { openPlayed } from "./tutor-played.js";
+import { current, differs, dropNote, hours, lasted, noteOf, notes, saveNote, sessions, tableOf, toFinish, told } from "./notes.js";
+import { noteRows } from "./note-rows.js";
+import { quickNote } from "./quick-note.js";
 import { MOST as SEATS_MOST, bigNow, bigTables } from "./seats.js";
 
 const PER_DOC = 40;
@@ -29,9 +32,9 @@ const MOST = 400;
 export { kept };
 /** Amounts as the hand was told: dollars for one the player entered, big blinds for one from a site. */
 const unitOf = (x) => writer(x.site === OWN && x.cur === "$" ? x.bb : 0, null, wholeDollars(x) && x);
-/** Keep a hand the player entered. Returns the key it opens under, or "" when there is no room. */
-export function keepOwn(hand) {
-  const x = toHistory(hand, { id: uid(), when: Date.now() });
+/** Keep a hand the player entered. Returns the key it opens under, or "" when there is no room. `session`: the live session it belongs to. */
+export function keepOwn(hand, { when = Date.now(), session = current()?.id } = {}) {
+  const x = { ...toHistory(hand, { id: uid(), when }), ...(session && { session }) };
   return keep([x]).added ? keyOf(x) : (toast(`Only ${MOST} hands are kept. Delete the old ones to make room.`), "");
 }
 /** The way in from More and from the list: tap a hand in, or tell it in words. open(key) shows it. */
@@ -39,6 +42,24 @@ export async function enterHand(open, { words = false } = {}) {
   const m = await import("./hand-builder.js");
   const done = (hand) => ((k) => k && open(k))(keepOwn(hand));
   words ? m.openText(done) : m.openBuilder(null, done, { title: "Enter a hand", use: "Review it" });
+}
+/** A quick note told to the end: the builder starts with what the note knows and asks for the rest. Then it is a hand like any other. */
+export async function finishNote(x, open) {
+  const m = await import("./hand-builder.js");
+  const t = tableOf(x);
+  const n = t.n || 8;
+  const at = SEATS[n].indexOf(t.seat);
+  const check = (hand) => {
+    const f = play(hand);
+    const net = toHistory(hand, { id: "" }).net;
+    return differs(x, { acts: actions(hand), n: hand.n, flop: f.h.street > 0, over: f.over, won: net === null ? null : net * hand.bb });
+  };
+  m.openBuilder(blank({ n, hero: at < 0 ? n - 1 : at, cards: x.cards, live: true, ...(t.bb && { sb: t.sb, bb: t.bb }) }), (hand) => {
+    const key = keepOwn(hand, { when: x.when, session: x.session });
+    if (!key) return;
+    saveNote({ ...x, done: key });
+    open(key);
+  }, { title: "Finish the hand", use: "Review it", note: { ask: t.ask, seat: t.seat, told: told(x), check } });
 }
 function keep(hands) {
   const have = new Set(kept().map(keyOf));
@@ -162,7 +183,7 @@ export function show(root, { key, open, close, exit = close }) {
     const heard = () => alive && rows.isConnected && (begun(), draw(), look());
     paint();
     const wipe = h("div");
-    const ask = () => fill(wipe, h("p", `Delete all ${hands.length} hands from your account?`), h("div.wrap", h("button.btn", { type: "button", onclick: () => (forget(kept().map(keyOf)), docs().forEach((d) => store.remove("meta", d.id)), stopCatching(), forgetJudged(), toast("Hands deleted"), list()) }, "Delete them"), h("button.btn.quiet", { type: "button", onclick: () => fill(wipe, del) }, "Keep them")));
+    const ask = () => fill(wipe, h("p", `Delete all ${hands.length} hands from your account?`), h("div.wrap", h("button.btn", { type: "button", onclick: () => (forget(kept().map(keyOf)), notes().forEach((x) => x.done && dropNote(x.id)), docs().forEach((d) => store.remove("meta", d.id)), stopCatching(), forgetJudged(), toast("Hands deleted"), list()) }, "Delete them"), h("button.btn.quiet", { type: "button", onclick: () => fill(wipe, del) }, "Keep them")));
     const del = h("button.btn.quiet.small", { type: "button", onclick: ask }, "Delete these hands");
     fill(wipe, del);
     const back = h("button.btn.quiet.small.back", { type: "button", onclick: exit }, icon("M15 5l-7 7 7 7"), "More");
@@ -187,7 +208,11 @@ export function show(root, { key, open, close, exit = close }) {
     });
     // A hand from tonight comes first; pasting is for those who also play online.
     const first = h("section.hh-enter", h("h2", hands.length ? "Another hand?" : "A hand from tonight"), h("p.soft", "Tap it in from memory, about half a minute. What they held and the exact bets can be left out."),
-      h("div.wrap", h("button.btn.main", { type: "button", onclick: enter(false) }, "Enter a hand"), h("button.btn", { type: "button", onclick: enter(true) }, "Tell it in words")));
+      h("div.wrap", h("button.btn.main", { type: "button", onclick: enter(false) }, "Enter a hand"), h("button.btn", { type: "button", onclick: () => quickNote(null, () => list()) }, "Quick note"), h("button.btn", { type: "button", onclick: enter(true) }, "Tell it in words")));
+    const left = toFinish();
+    const unfinished = left.length > 0 && h("section.nt-todo", { "aria-label": "To finish" }, h("h2", "To finish"), h("p.soft", "Tap one to tell the rest. Then it is graded like any other hand."), noteRows(left, { finish: (x) => finishNote(x, open).catch(() => toast("That could not be loaded. Check the connection.")), changed: () => list() }));
+    const now = current();
+    const log = h("button.nt-log", { type: "button", onclick: () => open("live", true) }, h("span", h("b", now ? "Session running" : "Session log"), h("small", now ? `${lasted(hours(now))} so far. Its hands, and ending it` : sessions().length ? "Your live sessions, and starting one" : "Start one before you sit down to play live")), icon("next"));
     const adding = h("button.morerow", {  type: "button", "aria-expanded": "false", onclick: (e) => {
       paste.hidden = !paste.hidden;
       e.currentTarget.setAttribute("aria-expanded", String(!paste.hidden));
@@ -197,7 +222,7 @@ export function show(root, { key, open, close, exit = close }) {
     draws();
     bigTables().then(draws, () => {});
     paste.hidden = true;
-    fill(root, h("div.hh", back, h("div.head", h("div", h("h1", "My hands"))), first, hands.length > 0 && said,
+    fill(root, h("div.hh", back, h("div.head", h("div", h("h1", "My hands"))), first, unfinished, log, hands.length > 0 && said,
       hands.length > 0 && [sum, habits, chores, hands.length > 1 && importedButton(hands), filter, rows, more], adding, paste, hands.length > 0 && wipe));
     if (hands.length) fill(sum, h("p.soft", "Comparing with the solver.")), begun(), draw().then(look);
   }
@@ -250,6 +275,7 @@ export function show(root, { key, open, close, exit = close }) {
     }).then((v) => alive && fill(pre, v.length ? v.map((x) => preBlock(hand, x, () => move(x.i))) : h("p", "You had no decision before the flop."))).catch(() => fill(pre, h("p", "The solver could not be asked.")));
     // The solver works on the flop by itself while the rest is read. A hand it cannot follow, with a straddle for one, is only compared by its ranges.
     const own = fromHistory(hand);
+    const jot = noteOf(keyOf(hand));
     const after = own.hand ? solved(hand, own.hand, (k) => move(k)) : { el: h("div.stackv", h("p", own.error), hand.site !== OWN && post(hand, st)) };
     stop = () => (removeEventListener("keydown", keys), after.leave?.());
     const back = h("button.btn.quiet.small.back", { type: "button", onclick: close }, icon("M15 5l-7 7 7 7"), "All hands");
@@ -257,7 +283,7 @@ export function show(root, { key, open, close, exit = close }) {
       h("div.hh-main", h("div.hh-bar", back, h("h1.hand-title", cardRow(hand.cards, { small: true }), "in " + names[hand.hero])),
         table, h("div.hh-dock", say, jumps, h("div.hh-steps", prev, range, next))),
       h("div.split-side.hh-side",
-        walk(hand), h("div.hh-total", hand.net !== null && h("b", { class: hand.net > 0 ? "ok" : hand.net < 0 ? "bad" : "" }, won(hand)), h("p.soft", `${hand.site}, ${stakes(hand)}, ${u.money ? `${u.chips(hand.stacks[hand.hero])} in front of you` : `${bb(hand.stacks[hand.hero])} bb deep`}`),
+        walk(hand), h("div.hh-total", jot && h("p.soft", h("b", "Your note: "), told(jot).join(" ") || "only your cards."), hand.net !== null && h("b", { class: hand.net > 0 ? "ok" : hand.net < 0 ? "bad" : "" }, won(hand)), h("p.soft", `${hand.site}, ${stakes(hand)}, ${u.money ? `${u.chips(hand.stacks[hand.hero])} in front of you` : `${bb(hand.stacks[hand.hero])} bb deep`}`),
           hand.unsure?.length > 0 && h("p.soft", `Guessed: ${hand.unsure.join("; ")}. ${hand.unsure.some((t) => /^The suit/.test(t)) ? `Suits were chosen so that they make no flush, which you would have remembered.${hand.unsure.some((t) => !/^The suit/.test(t)) ? " Another size could change the answer." : ""}` : "Another size could change the answer."}`)),
         h("section", h("h2", "Before the flop"), pre), h("section", h("h2", "After the flop"), after.el))));
     move(at);

@@ -15,6 +15,9 @@ import { flatten } from "./leaks.js";
 import { keyOf, reviewList } from "./skills.js";
 import { liveHand } from "./home-hand.js";
 import { landing } from "./home-land.js";
+import { PEN, quickNote } from "./quick-note.js";
+import { covered } from "./sheet.js";
+import { current, hours, lasted, notes, sessions, toFinish } from "./notes.js";
 
 /** Something to do next: a drawing or a mark, what it is, and where it leads. The whole row is the button. */
 const row = ({ art, title, text, go: onclick }) => h("li", h("button.hm-row", { type: "button", onclick },
@@ -60,6 +63,16 @@ function head(s, hands) {
       h("span.num", h("b", done ? "Session done" : `${s.done} of ${s.size} spots`), h("span.soft", hands ? played : "Today's session")), ring(s.done / Math.max(1, s.size), done ? icon("check") : String(s.done), { cls: "goal" })));
 }
 
+/** Between two hands at a real table: a note in one tap, and what else tonight needs. `after()` draws the page again. */
+function tonight(after) {
+  const now = current();
+  const left = toFinish().length;
+  const to = (page) => () => go("more", { page });
+  return h("div.hm-note", h("button.hm-jot", { type: "button", onclick: () => quickNote(null, after) }, icon(PEN), h("span", h("b", "Quick note"), h("span.soft", "A hand you just played"))),
+    left > 0 && h("button.hm-side", { type: "button", onclick: to("hands") }, h("b", String(left)), h("span", "to finish")),
+    now && h("button.hm-side", { type: "button", "aria-label": `Session running, ${lasted(hours(now))}`, onclick: to("live") }, h("b", lasted(hours(now))), h("span", "session")));
+}
+
 /** What each entry of next.js looks like here. */
 const MARK = { check: "goal", session: "practice", retest: "progress", plan: "goal", recall: "review", lesson: "learn", endless: "practice" };
 const STEP_MARK = { lesson: "learn", study: "study", quiz: "tutor", review: "review" };
@@ -71,7 +84,7 @@ function dress(x, find) {
 }
 
 /** Draws the day. `quick`: what is known at once, before the week's plan has been looked up. */
-async function plan(el, alive, quick, setup) {
+async function plan(el, alive, quick, setup, after) {
   const up = await nextUp({ make: !quick });
   const [leaks, drills] = quick ? [] : await Promise.all([import("./leaks.js").catch(() => null), import("./drills.js").catch(() => null)]);
   if (!alive()) return;
@@ -80,14 +93,14 @@ async function plan(el, alive, quick, setup) {
   if (first.id === "session" && first.session.state === "waiting" && up.focus) first.text += ` This week's focus, ${up.focus.name}, is among them.`;
   const own = !act?.today && !Object.keys(act?.days || {}).length && { art: "paste", title: "A hand you played", text: "Tap it in from memory and compare it with the solver.", go: () => go("more", { page: "hands" }) };
   const sign = going();
-  fill(el, head(up.session, act?.today ?? 0), asking() && setup(), lead(first), lastMiss(), h("h2.hm-also", "Also today"), h("ul.hm-list", rest.slice(0, 3).map(row), own && row(own)),
+  fill(el, head(up.session, act?.today ?? 0), tonight(after), asking() && setup(), lead(first), lastMiss(), h("h2.hm-also", "Also today"), h("ul.hm-list", rest.slice(0, 3).map(row), own && row(own)),
     sign && h("button.hm-going", { type: "button", onclick: () => go("progress") }, icon("progress"), h("span", { class: sign.tone }, sign.text), icon("next")),
     act && Object.keys(act.days).length > 0 && fortnight(act));
 }
 
 const played = () => store.all("sessions").some((x) => x.hands?.length);
-/** Somebody the app knows: they have played, or said how they play. Everybody else gets the landing page. */
-const known = () => played() || !asking();
+/** Somebody the app knows: they have played, noted a hand of their own, or said how they play. Everybody else gets the landing page. */
+const known = () => played() || !asking() || notes().length > 0 || sessions().length > 0;
 
 export function show(el, opt = {}) {
   if (opt.check) return check(el);
@@ -130,7 +143,7 @@ function today(el) {
   const setup = () => (card ??= setupCard({ alone: false, done: () => ((card = null), draw().then(() => scrollTo(0, 0))) }));
   const draw = (quick) => {
     const mine = ++turn;
-    return plan(today, () => on && mine === turn, quick, setup).catch((e) => console.error(e)).then(() => {
+    return plan(today, () => on && mine === turn, quick, setup, refresh).catch((e) => console.error(e)).then(() => {
       if (mine === turn || !today.querySelector(".waiting")) hand.el.style.display = "";
     });
   };
@@ -146,7 +159,8 @@ function today(el) {
   // The session leads whatever the plan says, so it can stand there while the plan is being read.
   if (store.status.state !== "starting" && session().state !== "done") draw(true).then(() => on && draw());
   else draw();
-  const off = store.watch(() => (refresh(), hand.again()));
+  // Under a note nothing is drawn: every tap of it is kept at once, and the page would do its sums each time. Closing it draws the page.
+  const off = store.watch(() => covered() || (refresh(), hand.again()));
   return () => {
     on = false;
     clearTimeout(timer);

@@ -6,50 +6,28 @@ import { SEATS, STREETS, actColor } from "./model.js";
 import { prettyAll } from "./cards.js";
 import { cardPicker, seg } from "./tools.js";
 import { settings } from "./settings.js";
-import { blinds } from "./table-money.js";
 import { cardRow } from "./table.js";
 import { blank, fit, follow, inChipsOf, inOrder, money, moveSeat, plainSuit, problem, says, settleSuits, suitWords, unsureWords } from "./hand.js";
 import { handTable } from "./hand-strip.js";
 import { isHistory, describe, pasted } from "./hand-words.js";
 import { aiReady } from "./ai.js";
+import { blinds, dollars } from "./table-money.js";
+import { MEANS } from "./seat-names.js";
+import { sheet } from "./sheet.js";
+export { sheet };
 
-const CLOSE = "M6 6l12 12M18 6L6 18";
 const UNDO = "M8.5 5.5L4 10l4.5 4.5M4.5 10H14a5 5 0 010 10h-3";
 const STAKES = [[0.05, 0.1], [0.1, 0.25], [0.5, 1], [1, 2], [1, 3], [2, 5]];
 const LAST = { bb: 2, sb: 1, live: true, n: 8 }; // what the player used last, for the next hand
 const SEAT = { BTN: "the dealer button", CO: "right before the button", SB: "small blind", BB: "big blind", UTG: "first to act" };
 const btn = (cls, text, onclick, o = {}) => h("button.btn" + cls, { type: "button", onclick, ...o }, text);
 
-/** A page over the page. Returns {el, close}. Escape and the back button close it. */
-export function sheet(title, body, onClose) {
-  const before = document.activeElement;
-  const head = h("h2", { id: "hb-title" }, title);
-  const el = h("div.hb-over", h("section.hb", { role: "dialog", "aria-modal": "true", "aria-labelledby": "hb-title", tabindex: -1 },
-    h("header.hb-head", head, h("button.btn.quiet.ticon", { type: "button", "aria-label": "Close", onclick: () => close() }, icon(CLOSE))), body));
-  const app = document.getElementById("app");
-  let open = true;
-  const close = (silent) => {
-    if (!open) return;
-    open = false;
-    el.remove();
-    if (app) app.inert = false;
-    removeEventListener("hashchange", close);
-    if (before?.isConnected) before.focus({ preventScroll: true });
-    if (silent !== true) onClose?.();
-  };
-  el.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") e.preventDefault(), close();
-    e.stopPropagation();
-  });
-  addEventListener("hashchange", close);
-  document.body.append(el);
-  if (app) app.inert = true;
-  el.firstChild.focus({ preventScroll: true });
-  return { el, close, title: (t) => (head.textContent = t) };
-}
-
-/** opts: {title, use: label of the button, notes: true to show what was assumed}. done(hand) is called once. */
-export function openBuilder(start, done, { title = "Enter a hand", use = "Use this hand", read = false } = {}) {
+/**
+ * opts: {title, use: label of the button, read: true to show what was assumed, note}. done(hand) is called once.
+ * note: a hand that is known only in part (notes.js): {ask: what is still to be said, of "n", "seat", "blinds" and "stacks", seat: the name
+ * of the seat, told: [what the player noted, in words], check(hand) -> a sentence where the hand does not fit the note, or ""}. What is asked is never filled in without a word.
+ */
+export function openBuilder(start, done, { title = "Enter a hand", use = "Use this hand", read = false, note = null } = {}) {
   let hand = start ? structuredClone(start) : blank({ n: LAST.n, sb: LAST.sb, bb: LAST.bb, live: LAST.live, hero: LAST.n - 1, stakes: undefined });
   // Until the player has said how they play, a hand starts as most live ones do: $1/$2, eight players.
   const own = (settings().game || settings().stakes !== "NL10") && settings().game !== "unsure" && blinds(settings().stakes);
@@ -67,9 +45,12 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
   let sizing = null; // the amount being typed, in the hand's money
   let tableOpen = false;
 
-  const past = []; // hands to go back to, the latest last
-  const change = (next, { keep } = {}) => {
-    past.push(hand);
+  const past = []; // hands to go back to, the latest last, with what was still to be asked
+  let asks = ["n", "seat", "blinds", "stacks"].filter((k) => note?.ask.includes(k));
+  let doubt = false; // nobody remembers the stacks
+  const change = (next, { keep, now } = {}) => {
+    past.push([hand, asks, doubt]);
+    if (now) asks = asks.filter((k) => k !== now);
     if (past.length > 200) past.shift();
     next = { ...next, unsure: (next.unsure || []).filter((i) => next.acts[i] && (i >= hand.acts.length || next.acts[i] === hand.acts[i])) };
     hand = keep ? next : fit(next).hand;
@@ -78,7 +59,7 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
   function undo() {
     if (sizing !== null) sizing = null;
     else if (past.length) {
-      hand = past.pop();
+      [hand, asks, doubt] = past.pop();
       asked = "";
       Object.keys(half).forEach((s) => delete half[s]);
       mine.set(hand.cards || []);
@@ -89,7 +70,39 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
   box.el.addEventListener("keydown", (e) => (e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !e.target.closest("input") && (e.preventDefault(), undo()));
   const seats = () => inOrder(hand.n);
 
+  /** What a note did not say, one question at a time, where the next action is asked later. */
+  function question() {
+    const chip = (text, onclick, o) => btn("", text, onclick, o);
+    const ask = (title, words, ...rest) => h("div.hb-now", { role: "group", "aria-label": title }, h("p.hb-turn", h("b", title), words && h("span.soft", " " + words)), rest);
+    if (asks[0] === "n") return ask("How many players were dealt in?", "", h("div.hb-choice", [2, 3, 4, 5, 6, 7, 8].map((n) => chip(n === 8 ? "8 or 9" : String(n), () => {
+      const at = note.seat ? SEATS[n].indexOf(note.seat) : -1;
+      const next = { ...hand, n, hero: at < 0 ? n - 1 : at, stacks: Array(n).fill(100) };
+      change(next, { now: "n" });
+      if (note.seat && at < 0) (asks = ["seat", ...asks.filter((k) => k !== "seat")]), paint(); // no such seat at this table
+    }))), h("p.soft", "Of nine, leave out one who folded before the flop: the charts go up to eight."));
+    if (asks[0] === "seat") return ask("Which seat was yours?", "", h("div.hb-choice.four", seats().map((p) => chip(SEATS[hand.n][p], () => change({ ...hand, hero: p }, { now: "seat" }), { "aria-label": `${SEATS[hand.n][p]}, ${MEANS[SEATS[hand.n][p]]}` }))));
+    if (asks[0] === "blinds") {
+      const usual = /^live/.test(settings().stakes) && blinds(settings().stakes);
+      const all = [...(usual ? [[usual.sb, usual.bb]] : []), [1, 2], [1, 3], [2, 5], [5, 10]].filter(([a, b], i, l) => l.findIndex((x) => x[0] === a && x[1] === b) === i);
+      return ask("What were the blinds?", "", h("div.hb-choice.four", all.map(([a, b]) => chip(`${dollars(a)}/${dollars(b)}`, () => change({ ...hand, sb: a, bb: b, cur: "$" }, { now: "blinds" })))));
+    }
+    const say = h("p.bad", { role: "status" });
+    const i = h("input", { type: "text", inputmode: "decimal", "aria-label": "Smaller stack in dollars" });
+    const set = (x, unknown = false) => (change({ ...hand, stacks: hand.stacks.map(() => x) }, { now: "stacks" }), (doubt = unknown));
+    const go = () => {
+      const x = parseFloat(i.value.replace(/[$,\s]/g, "")) / hand.bb;
+      x >= 1 && x <= 2000 ? set(x) : (say.textContent = `Between ${m(1)} and ${m(2000)}.`);
+    };
+    i.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), go()));
+    return ask("How much could you lose?", "Your stack at the start, or theirs if it was smaller.", h("div.hb-choice.four", [50, 100, 150, 200].map((x) => chip(m(x), () => set(x)))),
+      h("div.hb-size", h("span", hand.cur || "$"), i, btn(".main", "OK", go)), say, btn(".hb-skip", `I don't remember, take ${m(100)}`, () => set(100, true)));
+  }
+
   function paintTable() {
+    if (asks.length) {
+      const known = [!asks.includes("n") && `${hand.n} players`, !asks.includes("blinds") && `${m(hand.sb / hand.bb)}/${m(1)}`, (note.seat ? !asks.includes("seat") || asks.includes("n") : !asks.includes("seat")) && `you in ${asks.includes("n") ? note.seat : SEATS[hand.n][hand.hero]}`].filter(Boolean);
+      return void fill(top, h("p", h("b", "Table"), h("span.soft", ` ${known.length ? known.join(", ") : "not said yet"}`)));
+    }
     const field = (label, value, set, o = {}) => {
       const i = h("input", { type: "text", inputmode: "decimal", value, "aria-label": label, ...o });
       i.addEventListener("change", () => set(parseFloat(i.value.replace(",", "."))));
@@ -217,14 +230,15 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
     boards.forEach((b, i) => (half[i + 1] || String(on[i + 1]) === String(cut(i + 1)) ? b.querySelector("[aria-expanded=true]") || b.refresh() : b.set((on[i + 1] = cut(i + 1)))));
     if (f.over) story.append(h("p.soft", "Tap an action to go back to it."));
     const wait = (text) => h("p.hb-turn.hb-todo", h("b", text));
-    fill(pad, !hand.cards ? wait("Pick your two cards") : l ? turn(l, act) : f.need ? wait(`Pick the ${STREETS[f.need].toLowerCase()}`) : wait(f.over ? "The hand is over" : ""));
+    fill(pad, asks.length ? question() : !hand.cards ? wait("Pick your two cards") : l ? turn(l, act) : f.need ? wait(`Pick the ${STREETS[f.need].toLowerCase()}`) : wait(f.over ? "The hand is over" : ""));
     if (!hand.cards && !read) offer(mine, "mine");
     else if (hand.cards && f.need) offer(boards[f.need - 1], `${f.need}:${hand.acts.length}`);
     // The newest action stays in sight above the pad.
     else if (past.length) requestAnimationFrame(() => story.querySelector(".hb-street:last-of-type .hb-act:last-child")?.scrollIntoView({ block: "nearest" }));
     paintShown(f);
     const s = f.steps.at(-1);
-    fill(view, s && handTable(hand, s));
+    fill(view, asks.length ? h("p.soft.hb-later", "The table stands here as soon as it is known who sat where.") : s && handTable(hand, s));
+    story.hidden = asks.length > 0;
   }
 
   function turn(l, act) {
@@ -289,15 +303,18 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
   /** What is handed on. Cards shown by somebody who folded after a correction are dropped. */
   function finished() {
     const out = settleSuits({ ...fit(hand).hand, suits: [...guesses] });
+    // Amounts typed in after all are no guess any more.
+    const stacks = doubt && hand.stacks.every((x) => x === 100) ? [`The stacks, taken as ${m(100)} each`] : [];
     const f = follow(out);
-    return { ...out, notes: [...(out.notes || []).filter((t) => !/, taken as /.test(t)), ...unsureWords(out), ...suitWords(out)], shown: Object.fromEntries(Object.entries(out.shown || {}).filter(([p]) => f.over && !f.h.folded[p])) };
+    return { ...out, notes: [...(out.notes || []).filter((t) => !/, taken as /.test(t)), ...stacks, ...unsureWords(out), ...suitWords(out)], shown: Object.fromEntries(Object.entries(out.shown || {}).filter(([p]) => f.over && !f.h.folded[p])) };
   }
   function paintFoot() {
-    const bad = problem(hand) || (Object.keys(half).length ? "Finish picking the cards." : "");
+    const bad = (asks.length ? "Then the hand itself, action by action." : "") || problem(hand) || (Object.keys(half).length ? "Finish picking the cards." : "");
     const f0 = follow(hand);
     const need = f0.need;
+    const odd = !bad && note?.check?.(hand);
     const acted = follow(hand).steps.some((s) => s.act?.p === hand.hero);
-    fill(foot, h("button.btn.quiet.ticon", { type: "button", "aria-label": "Undo", title: "Undo", disabled: !past.length && sizing === null, onclick: undo }, icon(UNDO)), h("p.soft", { role: "status" }, bad || (need ? `Pick the ${STREETS[need].toLowerCase()} to go on, or stop here.` : acted ? (f0.over ? "" : "You can stop here if you forgot the rest.") : "You have not acted yet. You can still use it to ask what to do.")),
+    fill(foot, h("button.btn.quiet.ticon", { type: "button", "aria-label": "Undo", title: "Undo", disabled: !past.length && sizing === null, onclick: undo }, icon(UNDO)), h("p.soft", { role: "status" }, bad || odd || (need ? `Pick the ${STREETS[need].toLowerCase()} to go on, or stop here.` : acted ? (f0.over ? "" : "You can stop here if you forgot the rest.") : "You have not acted yet. You can still use it to ask what to do.")),
       btn(".main", use, () => {
         Object.assign(LAST, { bb: hand.bb, sb: hand.sb, live: hand.live, n: hand.n, used: true });
         box.close(true);
@@ -310,6 +327,7 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
     paintStory();
     paintFoot();
   }
+  if (note?.told.length) scroll.prepend(h("section.hb-notes.hb-told", { "aria-label": "Your note" }, note.told.map((t) => h("p", t))));
   paint();
   if (read && hand.notes?.length) scroll.prepend(h("div.hb-notes", h("p", "Not in your text, so please check:"), h("ul", hand.notes.map((t) => h("li", t)))));
   if (read) scroll.prepend(h("p", "This is how I read it. Tap anything to correct it."));

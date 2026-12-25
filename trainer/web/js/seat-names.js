@@ -2,7 +2,7 @@
 
 /** How many answered spots the names are explained for. */
 export const NEW_FOR = 6;
-const MEANS = {
+export const MEANS = {
   BTN: "the dealer button, which acts last after the flop", CO: "the seat right before the button", HJ: "two seats before the button", LJ: "three seats before the button",
   UTG: "first to act before the flop", UTG1: "second to act before the flop", SB: "the small blind", BB: "the big blind",
 };

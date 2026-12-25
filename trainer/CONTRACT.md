@@ -102,6 +102,12 @@ A hand after the flop is on the table at once and is then played out for up to 7
   hardly ever have there, and everything from the first guessed bet size on. A pattern has to be proven by `patterns.js` and to have gone wrong in `CASES` different hands.
   Until then `more` says how many hands it would take: the player's own answers are repeated until the same test is sure. Shown on My hands, with one line on Progress.
 * A hand may carry `suits` (cards whose suit was forgotten; `settleSuits()` keeps them from making a flush) and `straddle` (kept, never graded: no chart has one).
+* **Quick notes and the session log.** `js/notes.js` (no page) keeps both and words them, `js/quick-note.js` is the note (`quickNote(start, done)`, from Home, My hands and a running session), `js/live-log.js` the log
+  (`go("more", {page: "live"})`, one session under `live:<id>`), `js/note-rows.js` the list "To finish", `js/sheet.js` the page over the page that they share with the builder. A note is written with its second card and again
+  with every tap, so nothing waits for Done. `finishNote(note, open)` in `handhistory.js` opens the one builder with `note: {ask, seat, told, check}`: what the note does not know (`tableOf()`: players, seat, blinds, always the stacks)
+  is asked first, one question at a time, and nothing is shown as known before it was said. A stack nobody remembers is listed in `unsure`, so those hands stay out of `ownLeaks()`. `differs()` says where the hand does not fit the note; neither is corrected.
+  The finished hand is an ordinary kept hand. Home draws nothing while a sheet is open (`covered()`).
+  Results: `totals()` has money, hours and what luck alone does to such a total; there is no rate per hour anywhere, and none may be added for a small sample.
 * More has a short front; settings, account and data are pages: `go("more", {page: "settings" | "account" | "hands" | "solver"})`. `allSpots` is a switch there ("Every kind of spot").
 * `js/tutor-topics.js`: `name` is in plain words, `term` what players call it. Ids and drill ids are stored, names may change; `words` must find a topic by its own name.
 * `js/ai.js` (tutor): `aiReady() -> Promise<{ok, why}>`, `ask(turns, {onText, signal, tools, effort}) -> Promise<{text}>`.
@@ -291,6 +297,10 @@ Placeholder heights live in `HOLES` in tutor-show.js: change one with the matchi
   `meta/coach-notes` (`{kind, list: [{id, t, text, drill}]}`, at most 12, the player can delete them), `meta/coach-answers` (`{kind, list: [{k, t, n}]}`, the last 40 explanations).
 * `chats/<uid>`: `{title, facts, turns: [{role, text, shown?}], attempt?, place?}`.
 * `meta/settings`, `meta/profile`, `meta/report-<uid>` (`{text, start, hands}`), `meta/lessons` (`{done: {id: time}}`), `meta/drill-<uid>` (`{kind:"drill", spec, created, by}`).
+* `meta/note-<uid>`: a quick note, `{kind: "note", when, cards: [a, b], seat?, did?, players?, won?, text?, session?, done?}`. `seat` is a name ("CO"), `did` "raise", "call", "3bet" or "limp", `players` who saw the flop with the player in it (5 for five or more, 0 for no flop),
+  `won` dollars, `session` the id of a live session, `done` the key of the finished hand. A field that is missing was not said: ask, never assume.
+* `meta/live-<uid>`: a live session at a real table, `{kind: "live", start, end?, sb, bb, n, in, out?}`, `in` all buy-ins together, in dollars. A hand in `meta/hh-<uid>` may carry `session`, the id of the one it was played in.
+  Both are in `meta` and not in `sessions` on purpose: `sessions` are practice, and every one of them counts in Progress, streaks, goals and scores, also in versions of the app that do not know a new `mode`. Readers of `meta` go by `kind` or by the beginning of the id, so older versions pass over these two.
 Ids may contain only letters, digits, `-` and `_`. Never rename kinds or fields: people's history must keep loading.
 
 ## Look and voice
