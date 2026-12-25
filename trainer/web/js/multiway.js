@@ -309,7 +309,7 @@ export const MULTI_DRILLS = [
 const others = (d) => d.multi.node.live.filter((q) => q !== d.multi.node.p);
 const names = (d, qs) => and(qs.map((q) => d.multi.node.from.names[q]));
 /** Equity everybody has on average, as one line. */
-const equities = (v) => `If the rest were dealt out now, ${and(v.live.map((q) => `${v.from.names[q]} would win ${pct(v.eq[q])}`))} of the time.`;
+const equities = (v) => `Counting every hand each player can hold, not just yours: if the rest were dealt out now, ${and(v.live.map((q) => `${v.from.names[q]} would win ${pct(v.eq[q])}`))} of the time.`;
 
 /** Does a call end all betting? On the river, or when at most one player would have chips left, with nobody left to act. */
 export const ends = (d) => {
