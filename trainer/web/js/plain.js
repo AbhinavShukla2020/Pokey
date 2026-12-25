@@ -489,7 +489,9 @@ function missedPre(d, i, x, m) {
   const [k, top] = [kindOf(d.acts[i]), kindOf(d.acts[x.top])];
   if (k === top) return "";
   const ING_ = cap(ing(d.acts[i]));
-  if (sum(d.freq.filter((_, j) => kindOf(d.acts[j]) === k)) >= 0.1) return `${ING_} is fine now and then, but mostly this hand ${top}s.`;
+  const often = (q) => sum(d.freq.filter((_, j) => kindOf(d.acts[j]) === q));
+  if (often(k) >= 0.3 || (often(k) >= 0.1 && often(top) < 0.6)) return `${ING_} is no mistake: this hand can go more than one way.`;
+  if (often(k) >= 0.1) return `${ING_} is fine now and then, but mostly this hand ${top}s.`;
   const r = m.raise;
   const range = m.foe && m.seat !== undefined ? duel(m, free(d, d.view.seats[m.seat].reach)) : null;
   if (k === "fold") {
