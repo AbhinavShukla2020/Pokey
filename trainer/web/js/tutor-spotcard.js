@@ -1,5 +1,6 @@
 // One decision as a card in a chat, drawn from a small plain record alone, so that a stored chat shows the same
 // hand years later without asking the solver again. Used by quizzes and by the look back at a run.
+import { firstLines } from "./realise.js";
 import { h, bb, pct } from "./util.js";
 import { STREETS, actColor, actLabel, attempt, counts, doubtful, GRADES, grade, isAggro, markOf, readAct, toneOf, unsureSay } from "./model.js";
 import { prettyAll, read } from "./cards.js";
@@ -113,6 +114,14 @@ export function story(q) {
  * The card. `chosen` null: the options are buttons and onPick(i) is called; otherwise the solver's shares are shown.
  * `rough` stands above the solver's shares, so that nobody reads those without it. `foot` goes below, `more` between the verdict and the foot.
  */
+/** The words under an answer, ready to keep with the chat: the reason and the rule as a coach says them, and the figures apart in `nums`. */
+export const reasonOf = ({ lines, tip, plain }, more = "") => (plain
+  ? { lines: [plain.text], tip: plain.tip, nums: [more, ...firstLines(lines), tip !== plain.tip && tip].filter(Boolean) }
+  : { lines: [more, ...firstLines(lines)].filter(Boolean), tip, nums: [] });
+/** Draws them. Chats from before the figures stood apart have no `nums`. */
+export const reasonBlock = ({ lines, tip, nums }) => Array.isArray(lines) && lines.length > 0 && h("div.tm-why", lines.map((t) => h("p", String(t))), tip && h("p", h("b", "Remember: "), String(tip)),
+  Array.isArray(nums) && nums.length > 0 && h("details.co-nums", h("summary", "The numbers"), h("div", nums.map((t) => h("p", String(t))))));
+
 export function spotCard(q, { title, chosen = null, onPick, rough, more, foot, kind = "quiz" } = {}) {
   const acts = q.acts.map(readAct);
   const l = labels(q);

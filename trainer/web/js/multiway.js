@@ -11,6 +11,7 @@ import { CLASS, COMBOS, className, classOf, combo, deckWithout, name, read } fro
 import { actColor, actLabel, isAggro, price, rival } from "./model.js";
 import { told } from "./told.js";
 import { howExact } from "./how-exact.js";
+import { hintMulti } from "./hints.js";
 import { and, betShare, byKind, doubtOf, exactness, foldShare, history, judge, kindNames, kindOf, LIMPED, makeup, multiIndex, NUMBERS, openPot, seatsAt } from "./multiway-lib.js";
 import { canGoOn, goOn, placeAt, solveStreet } from "./multiway-solve.js";
 import { mixFill, rangeGrid } from "./grid.js";
@@ -223,7 +224,7 @@ export function decision(at, cards, extra = {}) {
   return d;
 }
 /** What the shared screens ask a decision with several players for. */
-export const voice = (d, v, x) => ({ node: v, hand: x, why: (i) => why(d, i), hint: () => hint(d), facts: () => facts(d), panel: () => panel(d), exact: () => exactness(v), flips: () => null, latest: () => latest(d) });
+export const voice = (d, v, x) => ({ node: v, hand: x, why: (i) => why(d, i), hint: () => hintMulti(d), facts: () => facts(d), panel: () => panel(d), exact: () => exactness(v), flips: () => null, latest: () => latest(d) });
 
 export async function replayMulti(a, how = {}) {
   const [, id, place] = String(a.k).split("|");
@@ -408,14 +409,6 @@ export function why(d, i) {
   const odd = against(d);
   if (odd) out.push(odd.loses ? `So a call loses ${two(odd.by)} bb here, although the hand wins more often than the price asks.` : `So a call earns ${two(odd.by)} bb here, although the hand wins less often than the price asks.`);
   return { lines: out, tip: told(d, "mw", rules(d))[1] };
-}
-
-function hint(d) {
-  const v = d.multi.node;
-  const made = read(d.hero.cards, d.board);
-  const back = v.behind.length;
-  if (d.toCall > 0) return `You have ${made.label}. A call costs ${pct(price(d).need)} of the final pot, and ${back ? `${names(d, v.behind)} may still act behind you` : "nobody acts behind you"}. How often is somebody ahead when one player bets into this many?`;
-  return `You have ${made.label} against ${others(d).length} opponents. If you bet, which worse hands call, and from how many of them do you need a fold?`;
 }
 
 export function facts(d) {

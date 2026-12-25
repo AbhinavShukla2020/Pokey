@@ -10,12 +10,11 @@
 //
 // What a step shows is kept with the chat. The hand itself is not: after a reload it is solved again from the last step kept there
 // and goes on. The opponent then gets new cards that fit the betting, which nobody can notice: they were never shown.
-import { firstLines } from "./realise.js";
 import { h, bb, fill, pct, uid } from "./util.js";
 import { GRADES, STREETS, counts, grade, mainOf, readAct } from "./model.js";
 import { prettyAll, read } from "./cards.js";
 import { cardRow } from "./table.js";
-import { answered, exactWords, gradeOf, labels, pack, restWords, roughLine, sound, spotCard, spotSay } from "./tutor-spotcard.js";
+import { answered, exactWords, gradeOf, labels, pack, reasonBlock, reasonOf, restWords, roughLine, sound, spotCard, spotSay } from "./tutor-spotcard.js";
 import { keep } from "./tutor-quiz.js";
 import * as store from "./store.js";
 
@@ -234,12 +233,12 @@ export async function walkCard(a, ctx, env) {
 
   const told = () => {
     if (isNow()) mine().redraw = told; // without its button, once the next step is there
-    const { q, a: i, went, lines, tip, eq } = at();
+    const { q, a: i, went, lines, tip, nums, eq } = at();
     const l = labels(q);
     const forced = Number.isInteger(went) && went !== i && l[went];
     fill(box, spotCard(q, {
       kind: "walk", title: title(q), chosen: i,
-      rough: roughLine(q), more: [Array.isArray(lines) && lines.length > 0 && h("div.tm-why", eq && h("p", String(eq)), lines.map((t) => h("p", String(t))), tip && h("p", h("b", "Remember: "), String(tip))), restWords(q)],
+      rough: roughLine(q), more: [Array.isArray(lines) && lines.length > 0 && reasonBlock({ lines: eq ? [eq, ...lines] : lines, tip, nums }), restWords(q)],
       foot: h("div.tm-foot", forced && h("span", `The hand goes on with the solver's play: ${low(l[went])}.`), isNow() && !mine().over && h("button.btn.small.main", { type: "button", onclick: () => chat.live || !isNow() || chat.send("Go on") }, "Go on")),
     }));
   };
@@ -266,9 +265,9 @@ export async function walkCard(a, ctx, env) {
     chat.tell();
     const [{ why }, dr] = await Promise.all([import("./why.js"), import("./drills.js")]);
     await dr.rangeEquity(d);
-    const { lines, tip } = why(d, i);
-    s.tip = tip;
-    env.note({ lines: firstLines(lines), tip, eq: equityLine(w, s), ...(num(d.eq?.hand) && { has: d.eq.hand }) });
+    const words = reasonOf(why(d, i), equityLine(w, s));
+    s.tip = words.tip;
+    env.note({ ...words, ...(num(d.eq?.hand) && { has: d.eq.hand }) });
     told();
   };
   const ask = (q) => fill(box, spotCard(q, { kind: "walk", title: title(q), onPick: pick, foot: h("p.tm-exact", isNow() ? exactWords(q) : "This hand was left here.") }));

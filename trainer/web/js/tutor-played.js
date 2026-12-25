@@ -8,7 +8,6 @@
 //   openPlayed(hand)             a chat about this hand that begins with the walk
 //
 // Where a walk stands is read off the turns, and every card keeps what it showed, so both survive a reload.
-import { firstLines } from "./realise.js";
 import { h, ago, fill, pct } from "./util.js";
 import { SEATS, STREETS, counts, mainOf, readAct } from "./model.js";
 import { name, prettyAll, read } from "./cards.js";
@@ -20,7 +19,8 @@ import { writer } from "./table-money.js";
 import { howSure, optionWord, unsure, verdict } from "./hand-solve.js";
 import { roughness } from "./tutor-facts.js";
 import { crowdRough } from "./tutor-crowd.js";
-import { story } from "./tutor-spotcard.js";
+import { reasonBlock, reasonOf, story } from "./tutor-spotcard.js";
+import { times } from "./plain.js";
 import * as store from "./store.js";
 
 export const PLAYED = "Walk me through the hand I played";
@@ -102,26 +102,35 @@ function preflopOf(hand) {
   const n = actions(hand).findIndex((s) => s.street > 0);
   return n < 0 ? hand.acts : hand.acts.slice(0, n);
 }
+/** The rough count of an estimate in words. It says what was counted, never that a choice was right or wrong. */
+export function guess(x, folds) {
+  const crowd = x.players > 2;
+  const lead = `Against ${crowd ? "everyone still in" : "the hands this betting suggests"}, your hand wins ${times(x.equity)} by a rough count.`;
+  if (x.need === null || x.need === undefined) return { lines: [lead], tip: crowd ? "The more players are still in, the better a hand has to be to win at the end." : "" };
+  const gap = x.equity - x.need;
+  const price = `The price asks for ${times(x.need)}`;
+  const next = Math.abs(gap) <= 0.05 ? "so it is close." : gap < 0 ? "and that is more than you have." : x.street < 3 ? `so the price alone would allow a call${folds ? ", but more bets can follow and you often have to give up before the end" : ""}.` : "so the price allows a call.";
+  return { lines: [`${lead} ${price}, ${next}`], tip: "Before you call a bet, ask which worse hands would bet like this." };
+}
 async function reasons(x) {
   const { d } = x;
   const i = x.chosen ?? mainOf(d);
   if (d.estimate) {
-    if (x.equity === null || x.equity === undefined) return { lines: [], tip: "" };
+    if (x.equity === null || x.equity === undefined) return { lines: [], tip: "", nums: [] };
     const all = x.players > 2 ? "against everyone still in at once" : "against the range this betting suggests";
     const price = x.need === null || x.need === undefined ? "" : `, and a call needs ${pct(x.need)}`;
     const fair = x.players > 2 ? ` An equal share would be ${pct(1 / x.players)}.` : "";
     const more = x.need !== null && x.equity > x.need + 0.05 && x.street < 3 && (d.freq[d.acts.findIndex((a) => a.t === "f")] || 0) >= 0.1
       ? "Folding can still be right: equity is not all won, because more bets can follow and you often have to give up before the showdown." : "";
-    return { lines: [`You have about ${pct(x.equity)} equity ${all}${price}.${fair}`, more].filter(Boolean), tip: "" };
+    return { ...guess(x, !!more), nums: [`You have about ${pct(x.equity)} equity ${all}${price}.${fair}`, more].filter(Boolean) };
   }
   try {
     const [{ why }, dr] = await Promise.all([import("./why.js"), import("./drills.js")]);
     await dr.rangeEquity(d);
-    const { lines, tip } = why(d, i);
-    return { lines: firstLines(lines), tip };
+    return reasonOf(why(d, i));
   } catch (e) {
     console.warn("played", e);
-    return { lines: [], tip: "" };
+    return { lines: [], tip: "", nums: [] };
   }
 }
 /** The money of a hand, kept with its cards: a hand in dollars is told in dollars throughout. */
@@ -137,13 +146,13 @@ export async function stepData(x, hand, n, of) {
     did: cap(did(hand, s.act)), sure: howSure(x, hand), rough: x.state === "done" ? roughWords(x, hand) : "", state: x.state,
   };
   if (x.state !== "done") return base;
-  const { lines, tip } = await reasons(x);
+  const { lines, tip, nums } = await reasons(x);
   const text = inMoney(hand);
   const best = mainOf(x.d);
   const l = x.d.acts.map((a) => cap(optionWord(hand, a)));
   return {
     ...base, acts: x.d.acts.map((a) => a.t + (a.to ?? "") + (a.allin ? "!" : "")), l, fr: x.d.freq.map((f) => Math.round(f * 1e4) / 1e4), ev: unsure(x) || !x.d.ev ? null : x.d.ev.map((e) => Math.round(e * 1e4) / 1e4), a: x.chosen, best,
-    est: unsure(x) ? 1 : 0, v, loss: !unsure(x) && x.g && counts(x.g) && x.g.loss !== null ? x.g.loss : null, lines: lines.map(text), tip: tip && text(tip), note: text(x.why || ""), ...(hand.cur && { unit: unitOf(hand) }),
+    est: unsure(x) ? 1 : 0, v, loss: !unsure(x) && x.g && counts(x.g) && x.g.loss !== null ? x.g.loss : null, lines: lines.map(text), tip: tip && text(tip), nums: nums.map(text), note: text(x.why || ""), ...(hand.cur && { unit: unitOf(hand) }),
   };
 }
 const num = (x) => typeof x === "number" && Number.isFinite(x);
@@ -172,7 +181,7 @@ function stepCard(q, foot) {
       h("div", h("small", q.est ? "Estimate, mostly" : "Solver, mostly"), done ? [h("b", q.l[q.best]), h("span", `${pct(q.fr[q.best])} of the time`)] : h("b.soft", "No answer"))),
     done && q.v && h("p.tm-result", h("b", { class: q.v.tone }, q.v.text), num(q.loss) && q.loss >= 0.005 ? `, costs ${worth(unit, q.loss)}` : ""),
     done && toldActs(acts, q.fr, { ev: settings().showEv && q.ev, chosen: q.a, own: { act: (a) => q.l[acts.indexOf(a)], money: !!unit.cur, say: (e) => worth(unit, e) } }),
-    done && q.lines.length > 0 && h("div.tm-why", q.lines.map((t) => h("p", t)), q.tip && h("p", h("b", "Remember: "), String(q.tip))),
+    done && reasonBlock(q),
     done && q.note && h("p.tm-exact", String(q.note)), h("p.tm-exact", String(q.sure)), foot);
 }
 /** The hand in a table. Nothing is added up over estimates. */

@@ -103,7 +103,11 @@ A hand after the flop is on the table at once and is then played out for up to 7
   Which share makes "most" or "hardly ever" stands once, in `SAY`. A choice that was wrong is answered first (`missed`, `missedPre`). Before the flop "ahead" is counted hand by hand (`meet.duel`), and "mostly" is more than half.
   Each sentence has a kind in `test/tutor/plain-claims.mjs`, which works it out again from the solution or
   the charts; `claims.mjs` and `pre-claims.mjs` ask it for every choice of every decision, and a new sentence without a kind fails.
+* `js/hints.js`: `hint(d) -> text`, handed on by `why.js`; `hintMulti(d)` for three or more players. One or two questions to think about, only from what the
+  player can see: never from frequencies or values, no percentages, no word on what to do. `test/tutor/hints.test.mjs` checks each fact, and that another answer gives the same hint.
+* `js/tutor-spotcard.js`: `reasonOf(why) -> {lines, tip, nums}` and `reasonBlock(that)`: quiz, walk and own-hand cards keep and show the reason in words, with the figures closed under "The numbers".
 * `js/why.js`: `why(d, i) -> {lines, tip, lead, plain}` (`lead`: index of the line that says most), `quiz(d)`, `hint(d)`. No Claude, no page.
+  `quiz` asks and answers in words ("about one time in four"); its answers have rules in `post-claims.mjs`.
   After the flop the reason comes from `js/because.js` (`meet(d)`, awaited inside `rangeEquity(d)`; `because(d, i)`; `aimOf(b)`, the one
   definition of value, bluff and protection that Study and the tutor also use). Every sentence it can write has a rule in
   `test/tutor/claims.mjs`, which works the numbers out again from the solution; `claims.test.mjs` fails on a false sentence and on one

@@ -5,14 +5,13 @@
 //   quizChips(chat)       the buttons under the chat while a quiz runs, or null
 //   quizCard(args, ctx, env)   draws the marker (tutor-show.js)
 //   startQuiz(topicId)    a new chat with a first question
-import { firstLines } from "./realise.js";
 import { h, fill, sum, uid } from "./util.js";
 import { counts } from "./model.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { TOPICS, topic, topicOf, topicOfSpot } from "./tutor-topics.js";
 import { noteMastered, noteStruggle } from "./tutor-memory.js";
-import { answered, exactWords, gradeOf, pack, restWords, roughLine, saying, sound, spotCard, spotSay } from "./tutor-spotcard.js";
+import { answered, exactWords, gradeOf, pack, reasonBlock, reasonOf, restWords, roughLine, saying, sound, spotCard, spotSay } from "./tutor-spotcard.js";
 
 /* ---------- what was asked ---------- */
 
@@ -182,14 +181,14 @@ export async function quizCard(a, ctx, env) {
   };
   const title = () => `Question ${number()}: ${name}`; // no level here: "close decision" would give the answer away, and it is only what the dealer aimed for
 
-  const finish = (lines, tip) => {
+  const finish = (words = {}) => {
     const { q, a: i } = at();
     const l = rounds(chat);
     const isLast = l.at(-1)?.q.t === q.t;
     const done = l.filter((x) => x.right !== null);
     fill(box, spotCard(q, {
       title: title(), chosen: i,
-      rough: roughLine(q), more: [lines?.length > 0 && h("div.tm-why", lines.map((t) => h("p", t)), tip && h("p", h("b", "Remember: "), tip)), restWords(q)],
+      rough: roughLine(q), more: [reasonBlock(words), restWords(q)],
       foot: h("div.tm-foot", h("span.num", scoreWords(done)), isLast && h("button.btn.small.main", { type: "button", onclick: () => chat.live || chat.send("Next question") }, "Next question")),
     }));
   };
@@ -211,15 +210,14 @@ export async function quizCard(a, ctx, env) {
     const { why } = await import("./why.js");
     const dr = await import("./drills.js");
     const d = d0 || (await dr.replay({ ...answered(q, i) }).catch(() => null));
-    let lines = [];
-    let tip = "";
+    let words = { lines: [], tip: "", nums: [] };
     if (d) {
       await dr.rangeEquity(d);
-      ({ lines, tip } = why(d, i));
-      env.note({ lines: firstLines(lines), tip });
-      finish(firstLines(lines), tip);
+      words = reasonOf(why(d, i));
+      env.note(words);
+      finish(words);
     }
-    if (speaks(g.score)) react(chat, q, i, d, name, lines, tip);
+    if (speaks(g.score)) react(chat, q, i, d, name, [...words.lines, words.tip, ...words.nums]);
   };
   const ask = () => fill(box, spotCard(at().q, { title: title(), onPick: pickAct, foot: h("p.tm-exact", exactWords(at().q)) }));
 
@@ -241,13 +239,13 @@ export async function quizCard(a, ctx, env) {
   };
   const m = at();
   if (!sound(m.q)) begin();
-  else if (Number.isInteger(m.a) && m.q.acts[m.a]) finish(Array.isArray(m.lines) ? m.lines.map(String) : [], m.tip && String(m.tip));
+  else if (Number.isInteger(m.a) && m.q.acts[m.a]) finish(m);
   else env.note({ a: undefined }), ask();
   return { el: box, say: m.say || `A quiz question on ${name} is being dealt.` };
 }
 
 /** Claude's word on the answer, with the solver's verdict given and settled. */
-async function react(chat, q, i, d, name, lines, tip) {
+async function react(chat, q, i, d, name, read) {
   const { aiReady } = await import("./ai.js");
   const { noted, resting } = await import("./coach.js");
   if (chat.live || resting() || !(await aiReady()).ok || chat.live || rounds(chat).at(-1)?.q.t !== q.t) return;
@@ -257,7 +255,7 @@ async function react(chat, q, i, d, name, lines, tip) {
   if (chat.live || rounds(chat).at(-1)?.q.t !== q.t) return;
   await chat.send(saying(q, i), {
     effort: "high", lookups: false, app: true,
-    note: `[From the app: that is the player's answer to the quiz question on ${name} on screen. The solver has graded it and only the solver decides what is right, so never argue with the grade. These facts are about the quiz question, not about any other hand in this chat:\n${facts.map((f) => "- " + f).join("\n")}\nThe player already reads this under the question, so build on it: "${[...lines, tip].filter(Boolean).join(" ").slice(0, 700)}". Answer in 40 to 70 words, no headings or lists: whether it was right, the one thing that decides it, one idea to reuse. Do not ask a new question; the app deals the next one when the player wants it. No line with follow-ups.]`,
+    note: `[From the app: that is the player's answer to the quiz question on ${name} on screen. The solver has graded it and only the solver decides what is right, so never argue with the grade. These facts are about the quiz question, not about any other hand in this chat:\n${facts.map((f) => "- " + f).join("\n")}\nThe player already reads this under the question, so build on it: "${read.filter(Boolean).join(" ").slice(0, 700)}". Answer in 40 to 70 words, no headings or lists: whether it was right, the one thing that decides it, one idea to reuse. Do not ask a new question; the app deals the next one when the player wants it. No line with follow-ups.]`,
   });
   noted(chat.error);
 }

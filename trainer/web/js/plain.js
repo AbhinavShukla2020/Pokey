@@ -25,10 +25,10 @@ const ING = { fold: "folding", check: "checking", call: "calling", raise: "raisi
 const ing = (a) => (a.t === "b" ? "betting" : ING[kindOf(a)]);
 
 /** "about one time in five": how often a call has to win, as it is said at the table. */
-const TIMES = [[0.1, "one time in ten"], [0.125, "one time in eight"], [1 / 6, "one time in six"], [0.2, "one time in five"], [0.25, "one time in four"], [0.3, "three times in ten"], [1 / 3, "one time in three"], [0.4, "two times in five"], [0.5, "half the time"]];
+export const TIMES = [[0.05, "one time in twenty"], [0.1, "one time in ten"], [0.125, "one time in eight"], [1 / 6, "one time in six"], [0.2, "one time in five"], [0.25, "one time in four"], [0.3, "three times in ten"], [1 / 3, "one time in three"], [0.4, "two times in five"], [0.5, "half the time"], [0.6, "three times in five"], [2 / 3, "two times in three"], [0.75, "three times in four"], [0.8, "four times in five"], [0.9, "nine times in ten"]];
 export function times(x) {
   const [y, word] = TIMES.reduce((a, b) => (Math.abs(b[0] - x) < Math.abs(a[0] - x) ? b : a));
-  return `${Math.abs(x / y - 1) < 0.06 ? "about" : x > y ? "a little more than" : "a little less than"} ${word}`;
+  return `${Math.abs(x / y - 1) < 0.06 ? "about" : x > y ? "a little more than" : x < 0.8 * y ? "less than" : "a little less than"} ${word}`;
 }
 export const priced = (d) => `You put in ${bb(d.toCall)} bb to win ${bb(price(d).win)} bb, so you need to win ${times(price(d).need)}`;
 

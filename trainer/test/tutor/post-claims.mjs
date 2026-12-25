@@ -137,6 +137,31 @@ const gapOf = (d) => {
   return d.ev[at] - Math.max(...d.ev.filter((_, i) => k(d.acts[i]) !== k(d.acts[at])));
 };
 
+const named = (d, n) => d.seats.some((s, i) => s.name === n && !s.folded && i !== d.hero.seat);
+const WORDS = { "one time in twenty": 1 / 20, "one time in ten": 1 / 10, "one time in eight": 1 / 8, "one time in six": 1 / 6, "one time in five": 1 / 5, "one time in four": 1 / 4, "three times in ten": 3 / 10, "one time in three": 1 / 3, "two times in five": 2 / 5, "half the time": 1 / 2, "three times in five": 3 / 5, "two times in three": 2 / 3, "three times in four": 3 / 4, "four times in five": 4 / 5, "nine times in ten": 9 / 10 };
+/** Is "a little more than one time in four" what x is? */
+export function oftenIs(text, x) {
+  const m = /^(about|a little more than|a little less than|less than) (.*)$/.exec(text);
+  const y = m && WORDS[m[2]];
+  if (!y) return false;
+  return m[1] === "about" ? Math.abs(x / y - 1) < 0.07 : m[1] === "a little more than" ? x > y && x < 1.42 * y : m[1] === "a little less than" ? x < y && x > 0.79 * y : x < y;
+}
+/** What is wrong with a question: the answer marked right has to be the one that fits, and by far. */
+export function quizFault(d, q, x, range) {
+  if (q.options.length !== 3 || new Set(q.options).size !== 3 || !q.options[q.right]) return "options";
+  if (/%/.test([q.q, ...q.options, q.after].join(" "))) return "a percentage";
+  const said = q.options.map((o) => WORDS[o[0].toLowerCase() + o.slice(1)]);
+  if (/^It costs/.test(q.q)) {
+    const need = d.toCall / (d.toCall + +/to win ([\d.]+) bb/.exec(q.q)[1]);
+    if (said.some((y) => !y)) return "unknown words";
+    const off = said.map((y) => Math.abs(Math.log(y / need)));
+    return off.every((o, i) => i === q.right || o > off[q.right] + 0.15) ? "" : "two answers fit";
+  }
+  if (/^Who has more strong/.test(q.q)) { const [a, b] = x.strong; return [a > b * 1.2, b > a * 1.2, Math.max(a, b) < 1.27 * Math.min(a, b) || Math.abs(a - b) < 0.022][q.right] ? "" : "wrong answer"; }
+  if (/^Whose whole range/.test(q.q)) return [range > 0.515, range < 0.485, Math.abs(range - 0.5) < 0.025][q.right] ? "" : "wrong answer";
+  return "unknown question";
+}
+
 /** Hint, question and the line under the answer. */
 const PAGE = [
   [/^The board is (.*), and you have /, (m, t, d, x) => {
@@ -154,10 +179,25 @@ const PAGE = [
     const need = /A call needs (\d+)%/.exec(m.input);
     return !need || near(pc(need[1]), t.need);
   }],
-  [/^It costs |^[\d.]+(?: bb)? out of a final pot of/, (m, t) => near(figs(m.input)[0], t.need)],
-  // With a pair or more on the board everybody has some of that: the sentence must say what it leaves out.
-  [/^Two pair or better is (\d+)% of your range and (\d+)%/, (m, t, d, x) => (strength(d.board) < HEAD || /left out/.test(m.input)) && near(pc(m[1]), x.strong[0], 0.02) && near(pc(m[2]), x.strong[1], 0.02)],
-  [/^Your range has (\d+)% equity/, (m, t) => near(pc(m[1]), t.range.equity)],
+  [/^You put in ([\d.]+) bb to win ([\d.]+) bb, so you need to win (.*?)(, before any later betting)?\. The smaller the bet is next to the pot, the less often you have to be right\.$/, (m, t, d) => {
+    const over = d.street === 3 || d.seats.some((s) => !s.folded && s.stack < 0.01);
+    return Math.abs(m[1] - d.toCall) < 0.06 && Math.abs(m[1] / (+m[1] + +m[2]) - t.need) < 0.01 && oftenIs(m[3], t.need) && !m[4] === over;
+  }],
+  // Who has more strong hands, and two of them by name: each at least three times as much of the one range as of the other.
+  [/^You and (\S+) hold such hands about equally often here\.$/, (m, t, d, x) => { const [a, b] = x.strong; return named(d, m[1]) && (Math.max(a, b) < 1.27 * Math.min(a, b) || Math.abs(a - b) < 0.022); }],
+  [/^(?:You hold|(\S+) holds) them clearly more often\.(?: (\w+)(?: and (\w+))? (?:is|are) in (?:your|(\S+)'s) range far more often than in (?:yours|(\S+)'s)\.)?$/, (m, t, d, x) => {
+    const [a, b] = m[1] ? [x.strong[1], x.strong[0]] : x.strong;
+    if (a < 1.23 * b || a - b < 0.018 || [m[1], m[4], m[5]].some((n) => n && !named(d, n)) || (m[2] && !m[1] !== !m[4])) return false;
+    const share = (l, k) => W(l.filter(([c]) => C.className(C.CLASS[c]) === k && C.read(C.COMBOS[c], d.board).group >= 5)) / W(l);
+    const [us, them] = m[1] ? [x.open, x.mine] : [x.mine, x.open];
+    return [m[2], m[3]].filter(Boolean).every((k) => share(us, k) > 0.003 && share(us, k) > 3 * share(them, k));
+  }],
+  [/^Dealt out to the end, (?:your hands and (\S+)'s win about equally often|(?:your|(\S+)'s) hands win (a little|clearly) more often on average)\./, (m, t, d) => {
+    const e = t.range.equity;
+    if (/equally/.test(m[0])) return named(d, m[1]) && Math.abs(e - 0.5) < 0.025;
+    const by = m[2] ? 0.5 - e : e - 0.5;
+    return (!m[2] || named(d, m[2])) && by > 0.015 && (m[3] === "a little" ? by < 0.055 : by > 0.045) && / That is about all hands together, not about the one you hold\.$/.test(m.input);
+  }],
   [/^Against \S+ (betting|raising to) (.*) instead, this hand mostly (\w+)/, async (m, t, d) => {
     const up = d.steps.slice(0, -1);
     const n = await d.tree.node(up);
@@ -214,6 +254,7 @@ export async function said(d, t) {
   for (const l of (await reasons(d, t.at)).lines) out.push({ where: "tutor", kind: l.replace(/\S+\d\S*|\b(UTG|HJ|CO|BTN|SB|BB)\b/g, "#").slice(0, 26), text: l, ok: await by(FACTS, l, t, d, x) });
   const q = whyjs.quiz(d);
   for (const l of [whyjs.hint(d), q?.after, await drills.flips(d)]) if (l) out.push({ where: "page", kind: l.replace(/\S*\d\S*/g, "#").slice(0, 14), text: l, ok: await by(PAGE, l, t, d, x) });
+  if (q) { const bad = quizFault(d, q, x, t.range?.equity); if (bad) out.push({ where: "page", kind: `question: ${bad}`, text: `${q.q} ${q.options.join(" | ")} -> ${q.options[q.right]}`, ok: "false" }); }
   // The words for the hand itself, wherever they stand.
   for (const y of out) {
     const m = /(?:^You have|and you have) (.*?)(?:, with \d+% equity|\. |\.$)/.exec(y.text);

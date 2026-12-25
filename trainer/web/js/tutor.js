@@ -272,7 +272,7 @@ export class Chat {
     const given = [...(this.facts || []), ...(this.more?.() || []), ...this.lasting(), ...looked];
     for (const t of this.turns) {
       if (t.role === "assistant" && t.loose) continue;
-      given.push(t.text, t.note || "", t.aside || "", ...Object.values(t.shown || {}).flatMap((x) => [x?.say, x?.tip, ...(Array.isArray(x?.lines) ? x.lines : [])]).filter((x) => typeof x === "string"));
+      given.push(t.text, t.note || "", t.aside || "", ...Object.values(t.shown || {}).flatMap((x) => [x?.say, x?.tip, ...(Array.isArray(x?.lines) ? x.lines : []), ...(Array.isArray(x?.nums) ? x.nums : [])]).filter((x) => typeof x === "string"));
     }
     const u = this.versions ? this.versions[0].hand.cur && this.versions[0].hand.bb : d && unit().money && unit().size;
     // Later answers may be about another hand, so only the first is held against the grade.

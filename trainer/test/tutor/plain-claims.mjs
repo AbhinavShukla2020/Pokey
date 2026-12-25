@@ -40,7 +40,7 @@ function named(text, part, all, d, side) {
     return p >= 0.035 * W(part.filter(([c]) => side(c))) && p >= 0.45 * a;
   });
 }
-const TIMES = { "one time in ten": 0.1, "one time in eight": 0.125, "one time in six": 1 / 6, "one time in five": 0.2, "one time in four": 0.25, "three times in ten": 0.3, "one time in three": 1 / 3, "two times in five": 0.4, "half the time": 0.5 };
+const TIMES = { "one time in twenty": 0.05, "one time in ten": 0.1, "one time in eight": 0.125, "one time in six": 1 / 6, "one time in five": 0.2, "one time in four": 0.25, "three times in ten": 0.3, "one time in three": 1 / 3, "two times in five": 0.4, "half the time": 0.5 };
 /** "You put in 5 bb to win 20 bb, so you need to win about one time in five": sum and words. */
 function priceSaid(text, d) {
   const m = /[Yy]ou put in ([\d.]+) bb to win ([\d.]+) bb, so you need to win (about|a little more than|a little less than) (.*?)(?:, and .*)?\.$/.exec(text);
