@@ -24,16 +24,16 @@ export async function text() {
     }
     const { grid, seats, ...rest } = pf;
     if (pf.acts.length !== 2) throw new Error(`${line || "first in"} has ${pf.acts.length} actions, not two`);
-    out.push({ line, sure, up: Array.from(grid, (q) => Math.round(q[1] * 1e4)), pf: { ...rest, seats: seats.map(({ reach, ...s }) => s) } });
+    out.push({ line, sure, fold: Array.from(grid, (q) => Math.round(q[0] * 1e5)), up: Array.from(grid, (q) => Math.round(q[1] * 1e5)), pf: { ...rest, seats: seats.map(({ reach, ...s }) => s) } });
   }
-  return `// Written by trainer/first-spots.mjs from the solver's own charts: BEFORE anything else has loaded, Home can deal from these.
-// up: how often each of the 169 hands raises, in ten thousandths. sure: 1 for the hands whose answer is not in doubt.
+  return `// Written by trainer/first-spots.mjs from the solver's own charts: before anything else has loaded, Home can deal from these.
+// fold, up: how often each of the 169 hands folds and raises, in 1 of 100000. sure: 1 for the hands whose answer is not in doubt.
 export const FIRST = [
 ${out.map((x) => `  ${JSON.stringify(x)},\n`).join("")}];
 
 /** The chart as the solver hands it over. Nobody still to act has done anything yet, so they hold every hand; who has folded is out. */
-export const chartOf = ({ pf, up }) => ({ ...pf, grid: up.map((x) => [1 - x / 1e4, x / 1e4]), seats: pf.seats.map((s) => ({ ...s, reach: new Float32Array(169).fill(1) })) });
-`.replace("BEFORE", "before");
+export const chartOf = ({ pf, fold, up }) => ({ ...pf, grid: up.map((x, k) => [Math.fround(fold[k] / 1e5), Math.fround(x / 1e5)]), seats: pf.seats.map((s) => ({ ...s, reach: new Float32Array(169).fill(1) })) });
+`;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

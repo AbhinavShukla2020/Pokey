@@ -61,9 +61,9 @@ const lab = (rgb, m) => {
   const [x, y, z] = [f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505), f(0.2126 * r + 0.7152 * g + 0.0722 * b), f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089)];
   return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
 };
-for (const [who, m] of Object.entries(EYES)) test(`${who}: actions look different`, () => {
-  const c = (k) => channels(themes.light[k]);
-  const pairs = [["fold", "call"], ["fold", "bet1"], ["call", "bet1"], ["call", "bet2"], ["call", "bet3"], ["bet1", "bet2"], ["bet2", "bet3"], ["bet3", "jam"]];
+for (const look of ["light", "dark"]) for (const [who, m] of Object.entries({ ...EYES, everybody: [1, 0, 0, 0, 1, 0, 0, 0, 1] })) test(`${look}, ${who}: actions look different`, () => {
+  const c = (k) => channels(themes[look][k]);
+  const pairs = [["fold", "call"], ["fold", "bet1"], ["call", "bet1"], ["call", "bet2"], ["call", "bet3"], ["bet1", "bet2"], ["bet2", "bet3"], ["bet3", "jam"], ...(look === "dark" ? [["fold", "bet2"], ["fold", "bet3"], ["fold", "jam"], ["call", "jam"], ["bet1", "jam"], ["bet2", "jam"]] : [])];
   for (const [a, b] of pairs) {
     const d = Math.hypot(...lab(c(a), m).map((x, i) => x - lab(c(b), m)[i]));
     // Folding and calling lie side by side in a chart, and so do sizes of one bet; a call taken for a bet would be the worst mistake.
@@ -74,6 +74,16 @@ for (const [who, m] of Object.entries(EYES)) test(`${who}: actions look differen
 
 const chart = {};
 for (const [, name, light, dark] of css.slice(css.indexOf(".grid13{")).split("}")[0].matchAll(/--([\w-]+):light-dark\((#\w+),(#\w+)\)/g)) chart[name] = [light, dark];
+test("dark is black: neutral greys, and every action stands out from the ground", () => {
+  const t = themes.dark;
+  assert.match(t.bg, /^#0{3,6}$/);
+  for (const k of ["panel", "raise", "tint", "line", "track", "t", "floor", "plate"]) {
+    const [r, g, b] = channels(t[k]);
+    assert.ok(Math.max(r, g, b) - Math.min(r, g, b) < 0.012, `${k} ${t[k]} has a tint`);
+  }
+  for (const a of ["fold", "call", "bet1", "bet2", "bet3", "jam"]) assert.ok(contrast(channels(t[a]), channels(t.bg)) >= 1.9, `${a} sinks into the ground`);
+});
+
 test("chart: every label can be read", () => {
   for (const i of [0, 1]) {
     const on = (a, b, min) => assert.ok(contrast(channels(a), channels(b)) >= min, `${["light", "dark"][i]}: ${a} on ${b} is ${contrast(channels(a), channels(b)).toFixed(2)}, needs ${min}`);

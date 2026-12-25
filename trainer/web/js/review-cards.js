@@ -4,7 +4,7 @@ import { speaksTo } from "./patterns.js";
 
 const DAY = 864e5;
 /** Days until a missed idea comes back, one step further after each right answer. */
-const STEPS = [1, 3, 7, 16, 35];
+export const STEPS = [1, 3, 7, 16, 35];
 const next = (box, now) => now + STEPS[box] * DAY - DAY / 6; // a little early, so the same hour next day counts
 
 /**

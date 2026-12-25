@@ -1,0 +1,43 @@
+// node --test: what a first visit shows is the solver's own, and a hand dealt before the solver has arrived is graded as it would be after.
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { stopWorkers } from "../core/shim.mjs";
+import { text } from "../../first-spots.mjs";
+
+const want = await text();
+after(stopWorkers);
+const load = (m) => import(`../../web/js/${m}.js`);
+const [{ FIRST, chartOf }, S, M, W, C] = await Promise.all(["first-spots", "seats", "model", "preflop-why", "cards"].map(load));
+
+test("the charts Home brings along are the solver's (else: node trainer/first-spots.mjs)", () => {
+  assert.equal(fs.readFileSync(new URL("../../web/js/first-spots.js", import.meta.url), "utf8"), want);
+});
+
+test("every hand of them gets the same grade before and after the solver is here", async () => {
+  for (const x of FIRST) {
+    const line = x.line.split(" ").filter(Boolean);
+    const pf = await S.openingChart(line, S.preOpt(100, 6));
+    const own = chartOf(x);
+    for (let k = 0; k < 169; k++) {
+      if (x.sure[k] === "0") continue;
+      const cards = [...C.COMBOS[C.classCombos(k)[0]]].sort((a, b) => b - a);
+      const before = M.preflopDecision(own, line, cards, {});
+      const real = await W.weigh(M.preflopDecision(pf, line, cards, {}), S.preOpt(100, 6));
+      assert.equal(before.key, real.key);
+      assert.deepEqual([before.pot, before.toCall, before.acts, before.history, before.seats], [real.pot, real.toCall, real.acts, real.history, real.seats]);
+      for (const i of [0, 1]) assert.deepEqual([M.grade(before, i).grade, M.attempt(before, i).f], [M.grade(real, i).grade, M.attempt(real, i).f], `${C.className(k)} in ${x.line}`);
+    }
+  }
+});
+
+test("the hand of the first screen: a raise on the button, a fold first to act, and a reason that can be told", async () => {
+  const cards = C.parse("JsTh");
+  const at = async (line) => W.weigh(M.preflopDecision(await S.openingChart(line, {}), line, cards, {}), {});
+  const btn = await at(["f", "f", "f"]);
+  assert.ok(btn.freq[1] > 0.95 && !M.doubtful(btn));
+  const utg = await at([]);
+  assert.ok(utg.freq[0] > 0.95 && !M.doubtful(utg));
+  await W.meetPre(btn);
+  assert.ok(btn.meet.raise.eq > 0 && btn.meet.raise.fold > 0 && W.becausePre(btn).lead);
+});
