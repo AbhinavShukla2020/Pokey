@@ -261,7 +261,9 @@ export const TIPS = [
   ["rule: the idea first, then the size", /^First decide whether to (bet|raise), then how much/, (m, t, d) => {
     const g = /is worth ([\d.]+) bb more than/.exec(m.input);
     const rest = Math.max(...d.ev.filter((_, i) => !model.isAggro(d.acts[i])));
-    return say(t.does === "r" && (g ? Math.abs(d.ev[t.at] - rest - g[1]) < 0.011 : d.ev[t.at] - rest <= SAME(t) * t.pot));
+    const more = d.ev[t.at] - rest;
+    // Without a word about how far apart they are: more than nothing, and less than this solution can be off by.
+    return say(t.does === "r" && (g ? Math.abs(more - g[1]) < 0.011 : /are close anyway/.test(m.input) ? more <= SAME(t) * t.pot : more > 0 && more <= (OFF(d) + 0.001) * t.pot));
   }],
   ["rule: exceptions", /^Not every choice has a simple reason/, () => null],
 ];

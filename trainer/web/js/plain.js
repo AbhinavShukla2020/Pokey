@@ -30,12 +30,12 @@ export function times(x) {
   const [y, word] = TIMES.reduce((a, b) => (Math.abs(b[0] - x) < Math.abs(a[0] - x) ? b : a));
   return `${Math.abs(x / y - 1) < 0.06 ? "about" : x > y ? "a little more than" : "a little less than"} ${word}`;
 }
-const priced = (d) => `You put in ${bb(d.toCall)} bb to win ${bb(price(d).win)} bb, so you need to win ${times(price(d).need)}`;
+export const priced = (d) => `You put in ${bb(d.toCall)} bb to win ${bb(price(d).win)} bb, so you need to win ${times(price(d).need)}`;
 
 /* ---------- hands by name ---------- */
 
 const A = { flush: "a flush", straight: "a straight", set: "a set", "full house": "a full house", quads: "four of a kind", "straight flush": "a straight flush", "flush draw": "a flush draw", "straight draw": "a straight draw", gutshot: "a gutshot" };
-const draw = (r) => r.draws.find((x) => x.k !== "backdoor")?.k;
+export const draw = (r) => r.draws.find((x) => x.k !== "backdoor")?.k;
 /** What a hand is called as an example: "K9", "77", or "a set" where the board makes it. A hand that draws has both names, "K9" and "a flush draw". */
 function called(c, board, better) {
   const r = read(COMBOS[c], board);
@@ -64,7 +64,7 @@ function like(list, from, board, better) {
 }
 
 /** The player's own hand: [words, whether it is a plural]. */
-function own(d) {
+export function own(d) {
   const r = read(d.hero.cards, d.board);
   const dr = draw(r);
   const word = { "flush draw": "flush draw", "straight draw": "straight draw", gutshot: "gutshot" }[dr];
@@ -77,7 +77,7 @@ function own(d) {
   if (r.cat === "low pair") return [`your ${r.text === "bottom pair" ? "bottom pair" : "low pair"}${plus}`, false];
   return [`your ${{ "second pair": "second pair", overpair: "overpair", "two pair": "two pair", trips: "trips", set: "set", straight: "straight", flush: "flush", "full house": "full house" }[r.cat] || "hand"}${plus}`, r.cat === "trips"];
 }
-const verb = ([, many], one, more) => (many ? more : one);
+export const verb = ([, many], one, more) => (many ? more : one);
 
 /* ---------- after the flop ---------- */
 
@@ -88,7 +88,7 @@ function stand(d, m, then = "") {
   const s = cap(me[0]);
   const dr = !m.river && draw(read(d.hero.cards, d.board));
   const hold = d.toCall > 0 ? `the hands ${o} ${raised(d) ? "raises" : "bets"} here` : `${o}'s hands`;
-  if (dr && m.beats < SAY.half) return `${s} ${verb(me, "is", "are")} behind for now, but ${dr === "gutshot" ? "the right card makes a straight" : dr === "flush draw" ? `another ${["club", "diamond", "heart", "spade"][flushSuit(d)]} makes a flush` : "the next card can make a straight"}${then}.`;
+  if (dr && m.beats < SAY.half) return `${s} ${verb(me, "is", "are")} behind for now, but ${hope(d, dr)}${then}.`;
   const b = m.beats;
   if (b >= SAY.nearlyAll) return `${s} ${verb(me, "beats", "beat")} almost all of ${hold}${then}.`;
   if (b >= SAY.most) return `${s} ${verb(me, "is", "are")} ahead of most of ${hold}${then}.`;
@@ -96,6 +96,8 @@ function stand(d, m, then = "") {
   if (b >= SAY.few) return `${s} ${verb(me, "is", "are")} behind most of ${hold}${then}.`;
   return `${s} ${verb(me, "beats", "beat")} almost none of ${hold}${then}.`;
 }
+/** What a draw waits for. */
+export const hope = (d, dr) => (dr === "gutshot" ? "the right card makes a straight" : dr === "flush draw" ? `another ${["club", "diamond", "heart", "spade"][flushSuit(d)]} makes a flush` : "the next card can make a straight");
 const flushSuit = (d) => [0, 1, 2, 3].find((s) => [...d.hero.cards, ...d.board].filter((c) => suit(c) === s).length === 4 && d.hero.cards.some((c) => suit(c) === s));
 const raised = (d) => d.seats[d.hero.seat].bet > 0.01;
 
@@ -161,14 +163,8 @@ const FIGURE = /\d%|equity|Pot odds/;
 /** More for close calls, each for its own kind of spot. */
 function closeRules(d, x) {
   const m = d.meet;
-  const kinds = [x.top, x.alt].map((i) => kindOf(d.acts[i]));
   const l = CLOSE.slice(d.street < 3 ? 0 : 1);
-  if (kinds.includes("call") && kinds.includes("fold")) l.push(["close caller", "When a call is this close, the player decides: call those who bluff too much, and fold to those who hardly ever do."]);
-  if (kinds.includes("raise") && !(d.toCall > 0)) {
-    if (m.beats < 0.4) l.push(["close bluff", "When a bluff is this close, think of the player: bluff those who fold too much, and never those who always call."]);
-    if (m.beats >= 0.6) l.push(["close value", "When a bet with a good hand is this close, think of the player: bet against those who call too much."]);
-    if (m.last && !m.river) l.push(["close last", "When it is close and you act last, a check costs little and shows you the next card."]);
-  }
+  if ([x.top, x.alt].some((i) => isAggro(d.acts[i])) && !(d.toCall > 0) && m.last && !m.river) l.push(["close last", "When it is close and you act last, a check costs little and shows you the next card."]);
   return l;
 }
 /** One rule without figures that fits the reason: those of because.js that need none, and the ones above. */
@@ -470,7 +466,12 @@ function foeRange(d, m) {
   const big = part((x, y) => x === y || y >= 8);
   const did = !m.raised ? "limps" : m.raises > 1 ? "reraises" : "raises";
   const o = m.foe;
-  if (modelLimper(d, o)) return `${o} only limped, which we take for a loose player with many weak hands.`;
+  if (modelLimper(d, o)) return told(d, "plain limper words", [
+    part((x) => x > shape(d).x) >= SAY.half && ["limp higher", `${o} only limped, so we expect a loose player: many weak hands, but also many with a higher card than yours.`],
+    duel(m, l).ahead >= SAY.most && ["limp behind", `${o} only limped, so we expect a loose player who mostly has less than you.`],
+    ["limp loose", `${o} only limped, which we take for a loose player with many weak hands.`],
+    ["limp weak", `We take ${o} for a loose player here, one who limps many weak hands.`],
+  ].filter(Boolean).slice(0, 3))[1];
   // What sets this seat apart: a reraise, how many were still to act, how many hands it plays.
   const weak = part((x, y) => x !== y && y < 8);
   const aces = "big pairs, ace-king and ace-queen";
@@ -615,7 +616,12 @@ function pre(d, i) {
     const bad = k || (clumsy(d) ? `${hand} is offsuit with a wide gap, so it seldom makes a straight or a flush.` : "");
     if (x.code === "price") return out(join([foeRange(d, m), bad || `${hand} does not win often enough against that.`, bad ? "So it does not win often enough for the price." : `${priced(d)}, and you do not get there.`]), PRE_RULES.fold);
     const but = [m.behind.length && `${seats.length > 2 ? `${seats.length} players` : seats.join(" and ")} can still raise`, m.inn.length && "somebody else is in as well", firstAfter(d, m) && "you have to act first after the flop"].filter(Boolean);
-    return out(join([foeRange(d, m), bad, `${told(d, "plain price words", [["price alone", "On the price alone you could call, but"], ["not the problem", "The price is not the problem:"], ["fair", "You get a fair price, but"]])[1]} ${but.length ? `${but.length > 1 ? `${but.slice(0, -1).join(", ")} and ${but.at(-1)}` : but[0]}` : "the betting goes on after it"}, so you will not always get to see who wins.`]), PRE_RULES.fold);
+    return out(join([foeRange(d, m), bad, `${told(d, "plain price words", [["price alone", "On the price alone you could call, but"], ["not the problem", "The price is not the problem:"], ["fair", "You get a fair price, but"]])[1]} ${but.length ? `${but.length > 1 ? `${but.slice(0, -1).join(", ")} and ${but.at(-1)}` : but[0]}` : "the betting goes on after it"}, so ${told(d, "plain price end", [
+      firstAfter(d, m) && ["end first", `${m.foe} sees what you do on every street before deciding`],
+      m.inn.length && ["end more", "there is more than one hand you would have to beat"],
+      k && ["end pair", "even a pair may not be enough to win"],
+      ["end showdown", "you will not always get to see who wins"],
+    ].filter(Boolean))[1]}.`]), PRE_RULES.fold);
   }
   // A call.
   const who = m.foe ? foeRange(d, m) : left && (m.behind.length === 1 ? `${left}, and can have anything.` : `${left}.`);

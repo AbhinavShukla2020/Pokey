@@ -6,5 +6,7 @@ registerHooks({ resolve: (what, ctx, next) => (/^\.\/app\.js$/.test(what) && /\/
 globalThis.window ??= globalThis;
 window.pokeyApp = { tutor: true };
 Object.defineProperty(globalThis, "navigator", { value: { onLine: true, hardwareConcurrency: 5 }, configurable: true });
+// The reference answers hold for the flop that never changes (../../flops/sample.mjs). FLOPS would put another solution of it in its place.
+delete process.env.FLOPS;
 export const app = await import("../app.mjs");
 document.createElementNS ??= (_, t) => document.createElement(t);
