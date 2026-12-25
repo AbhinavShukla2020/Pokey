@@ -1,0 +1,112 @@
+// The reason without figures (web/js/plain.js), beside the checks of every sentence in claims.test.mjs and pre-claims.test.mjs:
+// false sentences are found, a run of thirty does not read like a form, and Claude is told what the player has read.
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+
+const dir = fileURLToPath(new URL("./claims/", import.meta.url));
+process.env.FLOPS = dir;
+const { TIPS, judge, sample, seldom } = await import("./claims.mjs");
+const { BANNED, plainPost, plainPre, sentences } = await import("./plain-claims.mjs");
+const { preTruth } = await import("./pre-claims.mjs");
+const { decision, drills, load, stop } = await import("./app.mjs");
+const { why } = await load("why.js");
+const { forget } = await load("told.js");
+const { times } = await load("plain.js");
+const { opening } = await load("tutor-lead.js");
+after(stop);
+
+const know = { TIPS, judge, seldom };
+const all = [];
+for await (const x of sample(dir, 7)) all.push(x);
+
+test("a false sentence after the flop is found", () => {
+  const { d, t } = all.find((x) => x.t.does === "f" && x.d.street === 3 && x.t.beats < 0.2 && !seldom(x.d));
+  const ok = (text) => plainPost({ text, tip: "Folding is not giving up. It saves your chips for spots where you are the one who is ahead." }, t, d, t.at, know)[0].ok;
+  const foe = d.seats.find((s, i) => !s.folded && i !== d.hero.seat).name;
+  assert.equal(ok(`Your hand beats almost all of the hands ${foe} bets here.`), false);
+  assert.equal(ok("Your hand beats more than half of them."), false);
+  assert.equal(ok("Worse hands like 72 will still pay you, so bet and let them."), false);
+  assert.equal(ok("You put in 1 bb to win 100 bb, so you need to win about one time in three, and you do not get there."), false);
+  assert.equal(ok("You have 34% equity, so fold."), false);
+  assert.equal(ok("The dealer likes you."), false);
+});
+
+test("a hand named as an example must do what is said, and be on the right side", () => {
+  const x = all.find(({ d, t }) => t.does === "r" && / like /.test(why(d, t.at).plain?.text) && why(d, t.at).plain.code === "value");
+  const p = why(x.d, x.t.at).plain;
+  assert.ok(plainPost(p, x.t, x.d, x.t.at, know).every((y) => y.ok !== false), p.text);
+  const wrong = { ...p, text: p.text.replace(/ like .*? will/, " like 32 will") };
+  assert.equal(plainPost(wrong, x.t, x.d, x.t.at, know).some((y) => y.ok === false), true);
+});
+
+test("a false sentence before the flop is found", async () => {
+  const d = await decision("pf|f f f r2.5 f|100|8", "KhTh");
+  await drills.rangeEquity(d);
+  const t = await preTruth(d);
+  const ok = (text) => plainPre({ text, tip: "" }, t, d)[0].ok;
+  assert.equal(ok("BTN raises only its better hands here."), false);
+  assert.equal(ok("When BTN raises here, it is mostly big pairs, ace-king and ace-queen."), false);
+  assert.equal(ok("KTs is offsuit with a wide gap, so it seldom makes a straight or a flush."), false);
+  assert.equal(ok("When BTN has a king or a ten too, the other card is usually better than yours."), false);
+  assert.equal(ok("Suited cards are lucky."), false);
+});
+
+test("before the flop, ahead means the favourite hand by hand, and a small pair is not simply behind", async () => {
+  const d = await decision("pf|f f f f c|100", "2h2d");
+  await drills.rangeEquity(d);
+  const t = await preTruth(d);
+  const i = d.acts.findIndex((a) => a.t === "x");
+  const ok = (text) => plainPre({ text, tip: "" }, t, d, i)[0].ok;
+  assert.equal(ok("If you raise and get called, it is mostly with hands that are ahead of 22."), false);
+  assert.equal(ok("If you raise and get called, 22 is up against two bigger cards, about a coin flip, or a bigger pair, and then you are far behind."), true);
+});
+
+test("a wrong choice is answered, a right one is not told off", async () => {
+  const d = await decision("pf|f f f|100", "AhAd");
+  await drills.rangeEquity(d);
+  const [f, r] = ["f", "r"].map((k) => d.acts.findIndex((a) => a.t === k));
+  assert.match(why(d, f).plain.text, /^Folding throws away/);
+  assert.doesNotMatch(why(d, r).plain.text, /Folding|feels safe/);
+  let wrong = 0;
+  for (const { d, t } of all.filter((x) => !seldom(x.d))) for (const i of d.acts.keys()) {
+    const slip = /^(Folding throws|You are behind right now|A fold (feels|looks)|It is tempting|A call (hopes|looks)|Just calling|Checking (is too|gives)|A check looks|A raise looks|Raising a decent|Betting a (hand|draw)|Your hand is good enough to bet|Bluffing when|A bet looks)/.test(why(d, i).plain?.text);
+    if (i === t.at) assert.ok(!slip, why(d, i).plain?.text);
+    else wrong += slip;
+  }
+  assert.ok(wrong >= 20, `${wrong} wrong choices answered`);
+});
+
+test("a price is said as at the table", () => {
+  assert.equal(times(0.2), "about one time in five");
+  assert.equal(times(0.27), "a little more than one time in four");
+  assert.equal(times(0.31), "about three times in ten");
+  assert.equal(times(0.37), "a little less than two times in five");
+});
+
+test("short, without figures, and not the same words every hand", () => {
+  forget();
+  const run = all.filter(({ d }) => !seldom(d)).slice(0, 30).map(({ d, t }) => why({ ...d, told: undefined }, t.at).plain);
+  assert.equal(run.length, 30);
+  assert.ok(run.every(Boolean));
+  for (const p of run) {
+    assert.doesNotMatch(p.text + p.tip, BANNED);
+    assert.ok(p.text.length <= 400 && sentences(p.text).length <= 6, `${p.text.length}: ${p.text}`);
+  }
+  assert.equal(new Set(run.map((p) => p.text)).size, 30);
+  assert.ok(new Set(run.map((p) => p.text.split(" ").slice(0, 3).join(" "))).size >= 10, "they begin in many ways");
+  assert.ok(new Set(run.map((p) => p.tip)).size >= 10, `${new Set(run.map((p) => p.tip)).size} rules in 30 hands`);
+});
+
+test("an answer in doubt is called that and not explained", () => {
+  const l = all.filter(({ d }) => seldom(d));
+  assert.ok(l.length > 3);
+  for (const { d, t } of l) assert.match(why(d, t.at).plain.text, /^There is no sure answer here\..*uncertain\.$/);
+});
+
+test("Claude is told the words the player has read, and to keep to one number", () => {
+  const { d, t } = all.find((x) => !seldom(x.d));
+  const { note } = opening({ decision: d, chosen: t.at });
+  assert.ok(note.includes(why(d, t.at).plain.text));
+  assert.match(note, /At most one number/);
+});

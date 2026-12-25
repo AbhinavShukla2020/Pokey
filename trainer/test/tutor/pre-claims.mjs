@@ -10,6 +10,7 @@ import { reasonFaults } from "./reason-faults.mjs";
 
 const { linesOf, preKey, preOpt } = await load("seats.js");
 const { why } = await load("why.js");
+const { plainPre } = await import("./plain-claims.mjs");
 const sum = (l) => l.reduce((a, b) => a + b, 0);
 const kind = (a) => (model.isAggro(a) ? "r" : a.t);
 
@@ -88,6 +89,8 @@ export async function preTruth(d) {
     limps: log.filter((l, i) => l.a.t === "c" && !log.slice(0, i).some((x) => model.isAggro(x.a))).length,
   };
   const theirs = o ? open(pf.seats[o.seat].reach, mine) : [];
+  t.theirs = theirs;
+  t.seat = o?.seat;
   t.equity = o ? await eq(mine, theirs) : null;
   t.foeShare = o ? over(C.COMBOS.map((_, c) => [c, pf.seats[o.seat].reach[C.CLASS[c]]])) / 1326 : null;
   // Nobody can bet after a call: no one else is in or to come, and one of the two has no chips left.
@@ -106,7 +109,7 @@ export async function preTruth(d) {
       const seen = part(open(x.seats[x.seat].reach, mine));
       const any = part(C.COMBOS.map((_, c) => [c, x.seats[x.seat].reach[C.CLASS[c]]]).filter((y) => y[1] > 1e-4));
       if (seen.f === null) { r.known = false; break; }
-      r.on.push({ seat: x.seat, name: d.seats[x.seat].name, first: r.fold * (1 - seen.f), fold: seen.f, eq: await eq(mine, seen.go) });
+      r.on.push({ seat: x.seat, name: d.seats[x.seat].name, first: r.fold * (1 - seen.f), fold: seen.f, go: seen.go, eq: await eq(mine, seen.go) });
       r.fold *= seen.f;
       r.fold0 *= any.f;
       line = [...line, "f"];
@@ -128,6 +131,10 @@ export async function preTruth(d) {
     const other = Object.keys(bestOf).filter((x) => x !== does).sort((a, b) => d.ev[bestOf[b]] - d.ev[bestOf[a]])[0];
     t.ev = { at: main, other: bestOf[other], gap: d.ev[main] - d.ev[bestOf[other]], call: bestOf.c === undefined ? null : d.ev[bestOf.c], raise: bestOf.r === undefined ? null : d.ev[bestOf.r] };
   }
+  // Against each single hand: the favourite before the flop is counted hand by hand, not from an average.
+  const met = [...new Set([...theirs, ...(t.raise?.on || []).flatMap((x) => x.go)].map(([c]) => c))];
+  const each = met.length ? (await engine.equity({ a: met.map((c) => [c, 1]), b: [[C.combo(...mine), 1]], combos: true })).combos : [];
+  t.wins = new Map(each.map(([c, e]) => [c, 1 - e]));
   t.opens = async (seat) => { const l = Array(seat).fill("f"); return plays(l, opt); };
   t.opt = opt;
   t.playShare = (await plays(d.line, opt))?.play;
@@ -197,6 +204,7 @@ export async function preVerdicts(d, t) {
       }
       r.push(j);
     }
+    for (const j of plainPre(x.plain, t, d, i)) if (!heard.has(j.text)) heard.add(j.text), r.push(j);
     // Whatever is out of order must be called uncertain and not be explained.
     if (i === main) r.push({ kind: "out of order is called uncertain", ok: t.odd.length ? /uncertain|contradicts itself/.test(x.lines.join(" ")) : null, text: x.lines[0] });
   }

@@ -133,6 +133,13 @@ async function look(d, check) {
   if (!o && m.behind.length === 1) check(), m.equity = (await equity({ a: [[combo(...mine), 1]], b: Array.from(pf.seats[m.behind[0]].reach) })).equity;
   const i = raiseOf(d);
   if (i !== undefined) m.raise = await raiseInto(d, i, opt, check);
+  // How often the player's hand wins against each single hand of the raiser and of what goes on. "Ahead" before the flop is the
+  // favourite hand by hand: 22 has 49% against big cards and is not behind them.
+  const mix = new Map(m.raise?.on || []);
+  if (m.seat !== undefined) COMBOS.forEach((_, c) => { const w = pf.seats[m.seat].reach[CLASS[c]]; if (w > 1e-4) mix.set(c, 1); });
+  const all = [...mix.keys()].filter((c) => !COMBOS[c].some((x) => mine.includes(x)));
+  check();
+  m.duel = all.length ? new Map((await equity({ a: all.map((c) => [c, 1]), b: [[combo(...mine), 1]], combos: true })).combos.map(([c, e]) => [c, 1 - e])) : new Map();
   const f = foldAt(pf);
   m.plays = f < 0 ? null : 1 - preflopMix(pf).mix[f];
   // The same table's other charts, for rules about seats: said only when they really go that way.
@@ -193,7 +200,7 @@ async function raiseInto(d, i, opt, check, foldsOnly) {
   const eq = !foldsOnly && most > 1e-6 ? (await equity({ a: [[combo(...mine), 1]], b: [...on].map(([c, w]) => [c, w / most]).filter((x) => x[1] > 1e-4) })).equity : null;
   // With one caller and no more betting, in bb: what folds and equity are worth together.
   const full = eq === null ? null : fold * d.pot + (1 - fold) * (eq * (d.pot + risk + adds / went) - risk);
-  return { i, risk, need: risk / (risk + d.pot), fold, fold0, eq, full };
+  return { i, risk, need: risk / (risk + d.pot), fold, fold0, eq, full, on: [...on] };
 }
 
 /* ---------- words ---------- */

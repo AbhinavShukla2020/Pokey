@@ -37,6 +37,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       await p.locator(".act").first().tap();
       await p.waitForSelector(".pr-next");
       await p.waitForTimeout(350);
+      await p.waitForSelector(".co-lead"); // the words take a moment to work out
       ok((await see(".pr-grade")).free && (await see(".co-lead")).free, `${at}verdict and the whole reason in view (${drill})`);
       if (h > 800) ok((await see(".co-tip")).free, `${at}and the rule to remember (${drill})`);
       ok(await p.evaluate(() => { const y = (q) => document.querySelector(q)?.getBoundingClientRect(); const [g, l, t, plan] = [".pr-grade", ".co-lead", ".co-tip", ".co-plan:not([hidden])"].map(y); return g.bottom <= l.top && l.bottom <= t.top && (!plan || plan.top >= t.bottom); }), `${at}verdict, reason, rule, and only then the rest of the hand (${drill})`);

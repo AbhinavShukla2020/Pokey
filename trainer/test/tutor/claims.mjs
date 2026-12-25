@@ -40,7 +40,7 @@ export async function truth(d) {
   const other = Object.keys(bestOf).filter((k) => k !== does).sort((a, b) => d.ev[bestOf[b]] - d.ev[bestOf[a]])[0];
   const t = {
     does, at, gap: other === undefined ? null : (d.ev[at] - d.ev[bestOf[other]]) / pot, other, noise: Math.max(0.005, d.exploit || 0), pot,
-    equity: eqOf(theirs), beats: beats(theirs), ties, need: d.toCall > 0 ? model.price(d).need : null, bets: {}, river: d.street === 3, made: C.read(mine, d.board), sure: share(does),
+    theirs, ahead: (c) => ahead.get(c), equity: eqOf(theirs), beats: beats(theirs), ties, need: d.toCall > 0 ? model.price(d).need : null, bets: {}, river: d.street === 3, made: C.read(mine, d.board), sure: share(does),
   };
   const st = async (i) => (v.next(i) === "node" && d.tree.has([...d.steps, i]) ? d.tree.node([...d.steps, i]) : null);
   for (const [i, a] of d.acts.entries()) {
@@ -64,7 +64,7 @@ export async function truth(d) {
       eqCall: eqOf(calls), eqStay: eqOf(stay), eqRaise: eqOf(ups), beatsCall: beats(calls), beatsStay: beats(stay),
       foldsBetter: W(folds) ? 1 - beats(folds) : 0, foldsEq: W(folds) ? 1 - eqOf(folds) : 0,
       worseFold: W(worse) ? W(part(worse, f)) / W(worse) : 0, worseCall: W(worse) ? W(part(worse, (x) => !f(x))) / all : 0,
-      worseStay: stay.filter(([c]) => ahead.get(c) > 0),
+      worseStay: stay.filter(([c]) => ahead.get(c) > 0), folds, stay,
       // Exact, later streets and all: what this bet is worth when it is not folded to, against the pot it wins when it is.
       called: F < 0.995 ? (d.ev[i] - F * d.pot) / (1 - F) : null,
     };
@@ -314,6 +314,7 @@ export const TOLD = [
 ];
 
 /** Verdicts for one text: [{kind, ok, text}] */
+export { SAME, OFF, seldom };
 export function judge(texts, t, d, from = LINES, ...more) {
   return texts.filter(Boolean).map((text) => {
     for (const [k, re, f] of from) {
@@ -345,6 +346,7 @@ export async function* sample(dir, step = 1, only) {
 export const show = (d) => `${d.title} | ${C.prettyAll(d.hero.cards)} on ${C.prettyAll(d.board)} (${C.read(d.hero.cards, d.board).label}) | pot ${d.pot.toFixed(1)}, to call ${d.toCall.toFixed(1)} | ${d.key}\n   ${d.acts.map((a, i) => `${model.actLabel(a, { pot: d.pot })} ${Math.round(d.freq[i] * 100)}% (${d.ev[i].toFixed(2)})`).join(", ")}`;
 
 const { why } = await load("why.js");
+const { plainPost } = await import("./plain-claims.mjs");
 const { reasons } = await load("tutor-why.js");
 const { reasonsFor, purpose, blocks } = await load("study-why.js");
 /** Everything said about one decision, judged: {w: why(), r: [{kind, ok, text}]}. `full` adds Study's and the tutor's sentences. */
@@ -362,6 +364,8 @@ export async function verdicts(d, t, full = true) {
     const other = { ...t, gap: size ? 1 : same ? t.gap : (d.ev[t.at] - d.ev[i]) / t.pot, picked: i };
     for (const y of [...judge(size ? [] : x.lines.slice(0, 1), other, d, REASONS), ...judge(x.lines.slice(1), other, d), ...(size ? [] : judge([x.tip], other, d, TIPS))]) if (y.ok !== T) r.push({ ...y, kind: `${y.kind} (another choice)` });
   }
+  // The same without figures (plain.js): each sentence for each choice, held against the solution by plain-claims.mjs.
+  for (const i of d.acts.keys()) r.push(...plainPost(why(d, i).plain, t, d, i, { TIPS, judge, seldom }));
   if (full) {
     const s = await reasonsFor(d.tree, d.view, d.steps, [[hc, 1]]);
     for (const b of s.bets) r.push(...judge([purpose(b, t.river), blocks(b, "X")], t, d, BETS, t.bets[b.i], b.i));
@@ -390,7 +394,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       if (x.ok === F || x.ok === TRIVIAL) g.eg.push([x, d, t]);
     }
     const hit = what === "why-all" || (what === "false" ? r.some((x) => x.ok === F) : what && r.some((x) => x.kind.includes(what) && x.ok !== T && x.ok !== null));
-    if (hit) console.log(`\n${show(d)}\n${w.lines.map((x, i) => `   ${i === w.lead ? "*" : "-"} ${x}`).join("\n")}\n   = ${w.tip}\n   ${r.filter((x) => x.ok !== T && x.ok !== null).map((x) => `${String(x.ok).toUpperCase()} ${x.kind}: ${x.text}`).join("\n   ")}\n   ${JSON.stringify({ ...t, made: undefined, range: undefined }, (k, x) => (typeof x === "number" ? Math.round(x * 100) / 100 : x))}`);
+    if (hit) console.log(`\n${show(d)}\n${w.lines.map((x, i) => `   ${i === w.lead ? "*" : "-"} ${x}`).join("\n")}\n   = ${w.tip}\n   ${r.filter((x) => x.ok !== T && x.ok !== null).map((x) => `${String(x.ok).toUpperCase()} ${x.kind}: ${x.text}`).join("\n   ")}\n   ${JSON.stringify({ ...t, theirs: undefined, bets: undefined, call: undefined, made: undefined, range: undefined }, (k, x) => (typeof x === "number" ? Math.round(x * 100) / 100 : x))}`);
   }
   console.log(`\n${n} decisions`);
   for (const [k, g] of [...by].sort()) console.log(`${k.padEnd(46)} true ${String(g.true).padStart(4)}  trivial ${String(g.trivial).padStart(4)}  false ${String(g.false).padStart(4)}  unchecked ${String(g.null).padStart(3)}  ${Math.round((100 * g.true) / Math.max(1, g.true + g.false + g.trivial))}%`);

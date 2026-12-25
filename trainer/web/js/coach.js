@@ -80,9 +80,9 @@ export { followUps as split } from "./tutor-marks.js";
 /* ---------- the talk itself ---------- */
 
 /**
- * Answers, follow-ups and an input for one chat, in place. first(): the opening request, {text, note}.
+ * Answers, follow-ups and an input for one chat, in place. first(): the opening request, {text, note}, once `ready`.
  */
-function talk(chat, { first, key, wants, chips, onOpen }) {
+function talk(chat, { first, ready, key, wants, chips, onOpen }) {
   const log = h("div.co-log");
   const line = h("div.co-line");
   const row = h("div.co-chips");
@@ -149,6 +149,8 @@ function talk(chat, { first, key, wants, chips, onOpen }) {
     coming = false;
     if (gone || chat.live || off) return;
     if (asked && chat.error) return void chat.retry();
+    await ready; // Claude is told what the player reads, so that has to be there
+    if (gone || chat.live) return;
     const { text, note } = first();
     chat.quiet = true;
     await chat.send(text, { note, effort: "high", lookups: false, lead: true });
@@ -209,6 +211,7 @@ function talk(chat, { first, key, wants, chips, onOpen }) {
 
 /* ---------- under an answer ---------- */
 
+let numbers = false; // whether "The numbers" are open, for this visit
 export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
   const { decision: d, chosen } = ctx;
   const opt = settings();
@@ -220,11 +223,22 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
   let part = null;
   let gone = false;
   let asked = null;
+  let met = false; // whether what the words need has been worked out
+  const ready = rangeEquity(d, () => !gone).catch(() => {}).then(() => (met = true));
   const plan = planStrip(d); // the rest of the hand, after a flop or a turn
 
   const say = () => {
     const w = why(d, chosen);
     const { text } = unit(); // amounts as the table above writes them
+    const p = w.plain;
+    if (p) {
+      // First what a coach would say, then the rule. The figures behind it are one tap away and stay open once opened.
+      reasons.classList.toggle("long", p.text.length + p.tip.length > 230);
+      const nums = h("details.co-nums", { open: numbers, ontoggle: () => (numbers = nums.open) }, h("summary", "The numbers"), h("div", w.lines.map((t) => h("p", text(t))), w.tip !== p.tip && h("p", text(w.tip)), flip));
+      return fill(reasons, h("p.co-lead", text(p.text)), h("p.co-tip", h("b", "Remember: "), text(p.tip)), nums);
+    }
+    // The words need a moment longer than the figures. Showing the figures first and swapping them would only confuse.
+    if (!met && !d.multi && !d.proxy) return fill(reasons, h("p.soft", { role: "status" }, "Thinking it through..."));
     const lead = w.lead ?? 0; // pots with three or more players give their reasons in order and name none
     // The reason that decides it, what to take away, then the rest for whoever reads on.
     // On a phone the rule should be in view too, so long words are set a little smaller (phone.css).
@@ -245,11 +259,11 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
     };
     part = talk(chat, {
       key: asked ? null : spotKey(ctx), wants, onOpen, chips: () => suggestions(ctx).filter((q) => !/drill/i.test(q)),
-      first: () => opening(ctx, asked),
+      first: () => opening(ctx, asked), ready,
     });
     fill(body, asked && h("p.co-react", asked.ok ? h("b.ok", "Yes. ") : h("b.warn", "Not quite. "), unit().text(asked.after)), reasons, plan?.el, onMatch && understood(ctx, { onMatch, chat }), part.el);
   }
-  rangeEquity(d, () => !gone).then(() => !gone && part && say());
+  ready.then(() => !gone && part && say());
   flips(d).then((t) => t && (flip.textContent = unit().text(t))).catch(() => {});
 
   const q = opt.socratic ? quiz(d) : null;
