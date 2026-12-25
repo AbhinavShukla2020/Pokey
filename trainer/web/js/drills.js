@@ -176,7 +176,9 @@ async function tableOf(d, opt) {
   }
   return n < least ? 8 : n;
 }
-export const UNTRAINED = "The charts have no answers of their own for seven and eight seats yet.";
+export const UNTRAINED = "The charts have no answers of their own for seven and eight seats yet. What can be dealt there: opening from the lojack to the button, the big blind against one of those opens, and pots after such a raise and one call.";
+/** Can only the reliable spots of a description be dealt, because the charts are not trained for its table? */
+const onlyFolded = (s) => s.seats > 6 && bigNow() === false;
 
 /** Deal a preflop decision from some lines. `hands(cards, board)` can restrict the hand. */
 async function preflopDeal(what, opt) {
@@ -833,7 +835,6 @@ function checkSpec(input) {
   const low = (x) => x.toLowerCase().replace(/[\s-]+/g, "_");
   const seats = given(input.seats) ? +input.seats : 6;
   if (![6, 7, 8].includes(seats)) no("seats must be 6, 7 or 8.");
-  if (seats > 6 && bigNow() === false) no(UNTRAINED);
   for (const k of ["hero", "villain"]) {
     const l = words(k, acting(seats), (x) => {
       const t = x.toUpperCase().replace(/^(BU|BUTTON)$/, "BTN").replace(/^UTG ?\+ ?1$/, "UTG1");
@@ -872,6 +873,7 @@ function checkSpec(input) {
       const what = (s.spots || Object.keys(SPOT_WORDS)).map((x) => SPOT_WORDS[x]).join(" or ");
       no(`No hand has ${s.hero ? s.hero.join(" or ") : "anyone"} ${what}${s.villain ? ` against ${s.villain.join(" or ")}` : ""}. Before the flop the seats act in the order ${acting(seats).join(", ")}.`);
     }
+    if (onlyFolded(s) && sureOf(s) === "none") no(UNTRAINED);
     return s;
   }
   if (spots.length) no("Preflop spots cannot be combined with a later street. Use pot, texture and facing instead.");
@@ -881,6 +883,7 @@ function checkSpec(input) {
   if (texture.length) s.texture = texture;
   if (facing) s.facing = facing;
   if (!specHas(s)) no(`The solver has no pot like that with two players. Available: ${[...new Set([...matchupsFor({ plan: {}, table: seats }).map((x) => x.m), ...sidesFor({}, seats).map((x) => x.entry)].map((m) => `${(m.players ? m.seats : m.seats.map((x) => (x < 2 ? x : x + seats - 6))).map((x) => SEATS[seats][x]).join(" and ")} (${m.pot_type})`))].join(", ")}.`);
+  if (onlyFolded(s) && sureOf(s) === "none") no(UNTRAINED);
   return s;
 }
 
@@ -899,8 +902,9 @@ export function customDrill(input, uid, { everything = false } = {}) {
   const street = STREETS.findIndex((x) => x.toLowerCase() === s.street);
   const lv = (opt) => ({ ...opt, level: s.difficulty || opt.level });
   const sure = sureOf(s);
-  const only = () => onlySure() && !everything && sure !== "none";
-  const all = { ...base, name: s.name, spec: s, street, blurb: s.blurb || describe(s), available: true, sure, everything, only };
+  const whole = !onlyFolded(s); // may the player ask for the rest of it?
+  const only = () => !whole || (onlySure() && !everything && sure !== "none");
+  const all = { ...base, name: s.name, spec: s, street, blurb: s.blurb || describe(s), available: true, sure, everything, whole, only };
   if (!street) {
     const d = { id, only, seats: s.seats || 6, keep: s.seats && ((l) => own.has(l)), lines: specLines(s), stacks: s.stacks || [100], hands };
     const own = new Set(d.lines);

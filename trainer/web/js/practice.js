@@ -811,7 +811,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const text = /fetch|import|network/i.test(say) ? "Check your connection and try again. Your answers so far are safe." : /^[A-Z]/.test(say) && !/Error/.test(say) ? say : "The solver could not make this one. Try again.";
     fill(stage, h("div.load", { role: "alert" }, h("h2", "No spot this time"), h("p", text)));
     fill(fb);
-    fill(dock, btn(".main", feed && hand ? "Next spot" : "Try again", () => (feed ? next() : newHand())), mode === "endless" && choice() === "post" && toBoth(), partly() && btn("", "Deal all of it", dealAll), btn("", "Choose another drill", finish));
+    fill(dock, btn(".main", feed && hand ? "Next spot" : "Try again", () => (feed ? next() : newHand())), mode === "endless" && choice() === "post" && toBoth(), partly() && chosen.whole && btn("", "Deal all of it", dealAll), btn("", "Choose another drill", finish));
   };
 
   /** A custom drill of which only the reliable part is dealt (trust.js), and the way to the rest. */
@@ -996,7 +996,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       h("dl.bignums.pr-figs", figures.map(([t, v]) => h("div", h("dt", t), h("dd", v)))),
       d.lead && h("p.soft", d.lead === true ? "The next spot after the flop is still being solved. Meanwhile, a decision that leads to one." : ""),
       d.again && h("p.soft", "You missed this idea before. Same thinking, new cards."),
-      partly() && h("p.soft.pr-part", partly(), " ", h("button.btn.small.quiet", { type: "button", onclick: dealAll }, "Deal all of it")),
+      partly() && h("p.soft.pr-part", partly(), " ", chosen.whole && h("button.btn.small.quiet", { type: "button", onclick: dealAll }, "Deal all of it")),
       h("section.pr-how", h("h3", "How you got here"), way(d)),
       !test && sum([...known.values()].map((l) => l.length)) + run.all.length < NEW_FOR && h("p.soft.pr-seats", seatsSay(d)),
       !test && clue,
@@ -1613,7 +1613,7 @@ function builder(onDone, onCancel) {
   const loose = h("p.soft.pr-loose", { role: "status" });
   const parts = h("div.stackv");
   const table = () => s.seats || 6;
-  if (bigNow() && wantedSeats() > 6) s.seats = wantedSeats();
+  if ((onlySure() || bigNow()) && wantedSeats() > 6) s.seats = wantedSeats();
   const many = (label, key, opts) => h("div.pr-field", h("span", label), h("div.wrap", opts.map(([v, t]) => {
     const b = h("button.chip-btn", { type: "button", "aria-pressed": String(!!s[key]?.includes(v)), onclick: () => {
       const l = new Set(s[key] || []);
@@ -1635,7 +1635,7 @@ function builder(onDone, onCancel) {
     const blind = (l) => !l?.length || l.some((x) => x === "SB" || x === "BB");
     const big = s.street === "preflop" ? s.spots?.includes("vs_3bet") && blind(s.villain) : s.pot?.includes("3bet") && (blind(s.hero) || blind(s.villain));
     const sure = v.ok ? sureSays(sureOf(v.spec)) : "";
-    loose.textContent = sure ? `${sure} ${/^Only/.test(sure) ? "You can deal the rest too once it starts." : "You can still play them."}` : big && looseNow() ? "3-bets from the blinds are included. Our solver still calls those with too many hands, so take their numbers loosely. The daily session leaves them out." : "";
+    loose.textContent = sure ? `${sure} ${/^Only/.test(sure) ? (table() > 6 && !bigNow() ? "" : "You can deal the rest too once it starts.") : "You can still play them."}` : big && looseNow() ? "3-bets from the blinds are included. Our solver still calls those with too many hands, so take their numbers loosely. The daily session leaves them out." : "";
     return v;
   };
   const input = (label, key, place, tidy = (x) => x) => h("label.pr-field", h("span", label), h("input", { value: s[key] || "", placeholder: place, oninput: (e) => ((s[key] = tidy(e.target.value)), check()) }));
@@ -1645,10 +1645,10 @@ function builder(onDone, onCancel) {
     for (const k of ["hero", "villain"]) if (s[k]) s[k] = s[k].filter((x) => acting(table()).includes(x));
     if (table() === 6 && s.spots) s.spots = s.spots.filter((x) => x !== "vs_iso");
     fill(parts,
-      bigNow() && h("div.pr-field", h("span", "Players at the table"), seg([[6, "6"], [7, "7"], [8, "8"]], table(), (v) => ((s.seats = v), paint()), "Players at the table")),
+      (onlySure() || bigNow()) && h("div.pr-field", h("span", "Players at the table"), seg([[6, "6"], [7, "7"], [8, "8"]], table(), (v) => ((s.seats = v), paint()), "Players at the table")),
       many("You sit in", "hero", seats), many("Against", "villain", seats),
       s.street === "preflop" ? [
-        many("Situation", "spots", [["rfi", "First in"], ["vs_open", "Facing an open"], ["vs_3bet", "Facing a 3-bet"], ["vs_4bet", "Facing a 4-bet"], ["squeeze", "Squeeze"], ["vs_limp", "Against limpers"], ...(table() > 6 ? [["vs_iso", "Raise over limpers"]] : []), ["bvb", "Blind vs blind"]]),
+        many("Situation", "spots", [["rfi", "First in"], ["vs_open", "Facing an open"], ["vs_3bet", "Facing a 3-bet"], ["vs_4bet", "Facing a 4-bet"], ["squeeze", "Squeeze"], ["vs_limp", "Against limpers"], ...(table() > 6 && bigNow() ? [["vs_iso", "Raise over limpers"]] : []), ["bvb", "Blind vs blind"]]),
       ] : [
         many("Pot", "pot", [["raised", "Raised"], ["3bet", "3-bet"], ["4bet", "4-bet"], ["limped", "Limped"]]),
         many("Flop", "texture", [["ace_high", "Ace-high"], ["low", "Low"], ["paired", "Paired"], ["connected", "Connected"], ["monotone", "One suit"], ["two_tone", "Two suits"], ["rainbow", "Three suits"]]),
