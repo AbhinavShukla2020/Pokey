@@ -22,7 +22,7 @@ import { plainly } from "./finding-words.js";
 import { finding } from "./patterns.js";
 import { studyOpts } from "./study-hand.js";
 import { openPlayed } from "./tutor-played.js";
-import { current, differs, dropNote, hours, lasted, noteOf, notes, saveNote, sessions, tableOf, toFinish, told } from "./notes.js";
+import { changeNote, current, differs, dropNote, hours, lasted, noteOf, notes, sessions, tableOf, toFinish, told } from "./notes.js";
 import { noteRows } from "./note-rows.js";
 import { quickNote } from "./quick-note.js";
 import { MOST as SEATS_MOST, bigNow, bigTables } from "./seats.js";
@@ -57,7 +57,7 @@ export async function finishNote(x, open) {
   m.openBuilder(blank({ n, hero: at < 0 ? n - 1 : at, cards: x.cards || standIn(x.hand), live: true, ...(t.bb && { sb: t.sb, bb: t.bb }) }), (hand) => {
     const key = keepOwn(hand, { when: x.when, session: x.session || "" });
     if (!key) return;
-    saveNote({ ...x, done: key });
+    changeNote(x.id, { done: key }, x);
     open(key);
   }, { title: "Finish the hand", use: "Review it", note: { ask: t.ask, hand: x.cards ? "" : x.hand, seat: t.seat, told: told(x), check } });
 }

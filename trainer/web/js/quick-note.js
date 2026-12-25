@@ -6,6 +6,7 @@ import { SEATS, order } from "./model.js";
 import { RANKS, SUITS, pretty } from "./cards.js";
 import { card } from "./table.js";
 import { covered, sheet } from "./sheet.js";
+import * as store from "./store.js";
 import { MEANS } from "./seat-names.js";
 import { dollars } from "./table-money.js";
 import { DID, PLAYERS, current, dropNote, notes, saveNote, seatsNow, signedDollars, tableOf } from "./notes.js";
@@ -81,7 +82,7 @@ export function quickNote(start, done) {
 
   /** Kept at once, whatever comes next. */
   function put(more) {
-    x = { ...x, ...more };
+    x = { ...x, ...(x.id && store.get("meta", x.id)), ...more }; // it may have been changed or finished somewhere else meanwhile
     x.id = saveNote(x);
   }
   const said = (k) => (k === "cards" ? !!(x.cards || x.hand) : x[k] !== undefined && x[k] !== "");

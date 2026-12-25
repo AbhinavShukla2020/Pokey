@@ -73,6 +73,13 @@ const HOUR = 36e5;
     const [s] = await meta(q, "live");
     ok(s.in === 550, `two buy-ins added in two places both count (${s.in})`);
 
+    await q.click(".nt-list .ticon"); // the list still shows the note as it was
+    await q.waitForSelector(".qn-tab");
+    await p.evaluate(() => import("/js/notes.js").then((m) => m.saveNote({ ...m.notes()[0], done: "Your handabc" })));
+    await q.waitForFunction(() => import("/js/store.js").then((m) => m.get("meta", "note-one").done));
+    await q.click(".qn-big:text-is('CO')");
+    const [n] = await meta(q, "note");
+    ok(n.done === "Your handabc" && n.seat === "CO", `a note finished in one place stays finished when it is changed in the other (${n.done})`);
     await ctx.close();
   }
 
