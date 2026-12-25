@@ -6,6 +6,7 @@ const path = require("path");
 const { spawn } = require("child_process");
 const pw = require("playwright");
 const web = path.join(__dirname, "../../web");
+process.exitCode = 1; // until the end is reached: a host that does not start would otherwise end this quietly, as if all were well
 const port = process.env.PORT || 8198;
 const base = `http://localhost:${port}/`;
 const HAND = ".hm-hand button.act";
