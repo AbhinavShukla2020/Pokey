@@ -468,6 +468,9 @@ pub struct Solver {
     sym: Vec<(u8, u8)>,
     /// swap[(player, suit pair)] -> hand permutation.
     perm: Vec<[Vec<u16>; 2]>,
+    /// For the root and each turn card, where suits are alike: every hand's first look-alike, by player.
+    /// See [`Solver::even`].
+    twins: Vec<Option<[Vec<u16>; 2]>>,
     /// Chance that both ranges deal compatible hands; normalises values to chips per hand.
     norm: f32,
     pub iters: u32,
@@ -565,6 +568,27 @@ impl Solver {
             }
         }
 
+        let twins = (0..[53, 1, 0][street - 1])
+            .map(|i: usize| {
+                // The root comes first, then the cards that can follow it.
+                let ok = |pr: &(u8, u8)| i == 0 || swap(i as u8 - 1, *pr) == i as u8 - 1;
+                let ps: Vec<&[Vec<u16>; 2]> = sym.iter().zip(&perm).filter(|x| ok(x.0)).map(|x| x.1).collect();
+                (!ps.is_empty()).then(|| {
+                    [0, 1].map(|p| {
+                        let mut first: Vec<u16> = (0..hands[p].len() as u16).collect();
+                        // Three or four suits alike take more than one swap to bring together.
+                        for _ in 0..3 {
+                            for pm in &ps {
+                                for i in 0..first.len() {
+                                    first[i] = first[i].min(first[pm[p][i] as usize]);
+                                }
+                            }
+                        }
+                        first
+                    })
+                })
+            })
+            .collect();
         let width = [[pad(hands[0].len()), pad(hands[1].len())]; 3];
         let wide = width[0][0].max(width[0][1]);
         let mut b = Builder { spot: &spot, sizes, line, used: [0; 3], width };
@@ -615,6 +639,7 @@ impl Solver {
             boards,
             sym,
             perm,
+            twins,
             norm,
             iters: 0,
             worth: Default::default(),
@@ -960,6 +985,37 @@ impl Solver {
                         }
                     }
                 }
+            }
+        }
+        if c.mode == Mode::Cfr && from.is_none() {
+            self.even(s, slot, p, n, st);
+        }
+    }
+
+    /// Give hands that differ only by suits that are alike the very same numbers: their play is the same but for rounding.
+    ///
+    /// Cards that are mirror images are solved once, which counts on this. Left alone, the last digit decides between
+    /// actions worth the same, and one hand of a pair drifts to one and the other to the other.
+    fn even(&self, s: usize, slot: usize, p: usize, n: [usize; 2], st: &mut Store) {
+        if s + self.street == 3 {
+            return;
+        }
+        let Some(first) = self.twins.get(if s == 0 { 0 } else { slot + 1 }).and_then(|x| x.as_ref()) else { return };
+        fn copy<T: Copy>(x: &mut [T], at: usize, na: usize, n: usize, first: &[u16]) {
+            if !x.is_empty() {
+                for row in x[at..][..na * n].chunks_exact_mut(n) {
+                    for (i, &j) in first.iter().enumerate() {
+                        row[i] = row[j as usize];
+                    }
+                }
+            }
+        }
+        for d in &self.plans[s].decs {
+            let (at, na, q) = (d.before[0] * n[0] + d.before[1] * n[1], d.acts.len(), d.player);
+            if q == p {
+                copy(&mut st.regret, at, na, n[q], &first[q]);
+            } else {
+                copy(&mut st.avg, at, na, n[q], &first[q]);
             }
         }
     }
@@ -1506,6 +1562,35 @@ mod tests {
         };
         let (a, b) = (run(false), run(true));
         assert!((a.0 - b.0).abs() < 0.05 && (a.1 - b.1).abs() < 0.05, "{a:?} {b:?}");
+    }
+
+    /// Hands that differ only by suits that are alike play the same, to the last digit, and what an
+    /// action is worth stays between losing the stack and winning everything, also where the other side hardly ever goes.
+    #[test]
+    fn hands_alike_play_alike() {
+            for board in ["AcJsTs", "Jh7s4s", "9d8h6h2h", "Qc8c5c"] {
+                let sp = spot(board, "TT+,AQs,KQs,54s,65s", "77+,A8s+,KQo,AQo", 5550, 7250);
+                let sizes = Sizes { bet: [vec![0.25, 0.5], vec![0.5], vec![0.5]], raise: [vec![], vec![], vec![]], allin_spr: 3.0, max_raises: 2 };
+                let mut s = Solver::new(sp, &sizes, &[]).unwrap();
+                assert!(!s.sym.is_empty());
+                s.solve(if board.len() == 6 { 60 } else { 200 }, LONG, 0.0);
+                let root = s.root.acts.len();
+                for steps in std::iter::once(vec![]).chain((0..root).map(|a| vec![Step::Act(a)])) {
+                    let Some(pr) = s.prospects(&steps) else { continue };
+                    for &sw in &s.sym {
+                        let at: std::collections::HashMap<usize, &ProbeHand> = pr.hands.iter().map(|h| (h.combo, h)).collect();
+                        for h in &pr.hands {
+                            let (a, b) = COMBOS[h.combo];
+                            let cards = |x: &[Card]| x.iter().map(|&c| card_name(c)).collect::<String>();
+                            let twin = at[&combo(swap(a, sw), swap(b, sw))];
+                            let near = |x: &[f32], y: &[f32], by: f32| x.iter().zip(y).all(|(x, y)| (x - y).abs() <= by);
+                            assert!(near(&h.strategy, &twin.strategy, 1e-6), "{board} {steps:?} {} {:?} {:?}", cards(&[a, b]), h.strategy, twin.strategy);
+                            assert!(near(&h.values, &twin.values, 20.0), "{board} {steps:?} {} {:?} {:?}", cards(&[a, b]), h.values, twin.values);
+                            assert!(h.values.iter().all(|&v| (-7260.0..=12810.0).contains(&v)), "{board} {steps:?} {} {:?}", cards(&[a, b]), h.values);
+                        }
+                    }
+                }
+            }
     }
 
     /// All-in equity on the turn agrees with direct enumeration.
