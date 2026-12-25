@@ -43,6 +43,8 @@ export function actLabel(a, { pot, short } = {}) {
   if (a.t === "b") return pot ? `Bet ${Math.round((a.to / pot) * 100)}%` : `Bet ${bb(a.to)}`;
   return `${short ? "" : "Raise "}${short ? "Raise" : "to " + bb(a.to)}`;
 }
+/** An action after "to" or "would", from its label: "raise to $5", "go all-in $200". */
+export const toDo = (label) => label.toLowerCase().replace(/^all-in/, "go all-in");
 /** CSS colour for an action; bigger bets are deeper red. */
 export function actColor(a, acts = [a]) {
   if (a.t === "f") return "var(--fold)";

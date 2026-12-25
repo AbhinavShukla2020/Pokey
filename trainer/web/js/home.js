@@ -3,14 +3,14 @@ import { h, fill, day, pct, sum } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { noLonger } from "./guessed-answers.js";
-import { asking, setupCard } from "./setup.js";
+import { asking, setupCard, unit } from "./setup.js";
 import { card, cardRow, tableTop } from "./table.js";
 import { motif, ring } from "./motif.js";
 import { going, nextUp, session } from "./next.js";
 import { skipCheck } from "./check.js";
 import { onlySure } from "./trust.js";
 import { waitShape } from "./waiting.js";
-import { actLabel } from "./model.js";
+import { toDo } from "./model.js";
 import { flatten } from "./leaks.js";
 import { keyOf, reviewList } from "./skills.js";
 import { liveHand } from "./home-hand.js";
@@ -48,8 +48,8 @@ function lastMiss() {
   const done = store.get("meta", "review")?.done;
   const [m] = reviewList(flatten(store.all("sessions")), { order: "new", hide: new Set(Array.isArray(done) ? done : []) }).filter((x) => x.c?.length === 2 && !/^play/.test(x.k));
   if (!m) return null;
-  const low = (i) => actLabel(m.x[i], { pot: m.s ? m.pot : undefined }).toLowerCase();
-  return h("button.hm-miss", { type: "button", onclick: () => go("practice", { spot: m }) }, cardRow(m.c), h("span", h("b", "Your last miss"), h("span.soft", `${m.n || "A hand"}. You chose ${low(m.a)}, the solver ${low(m.f.indexOf(Math.max(...m.f)))}.`)), h("span.hm-again", "Try again"));
+  const low = (i) => toDo(unit().act(m.x[i], { pot: m.s ? m.pot : undefined }));
+  return h("button.hm-miss", { type: "button", onclick: () => go("practice", { spot: m }) }, cardRow(m.c), h("span", h("b", "Your last miss"), h("span.soft", `${m.n || "A hand"}. You chose to ${low(m.a)}, the solver would ${low(m.f.indexOf(Math.max(...m.f)))}.`)), h("span.hm-again", "Try again"));
 }
 
 const DATE = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" });
