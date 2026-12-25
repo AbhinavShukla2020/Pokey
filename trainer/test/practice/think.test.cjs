@@ -18,7 +18,7 @@ const claude = () => {
       return o.onText?.({ text }), { text, truncated: false };
     }
     window.asked.push(q);
-    await new Promise((r) => setTimeout(r, 250));
+    await new Promise((r) => setTimeout(r, window.slow || 250));
     if (o.signal?.aborted) throw { code: "cancelled" };
     if (window.failWith) throw { code: window.failWith, message: "no" };
     const facts = [...q.matchAll(/^- ([\w-]+): "([^"]+)"\. Checked by the app: (\w+)\. (.*)$/gm)].map(([, id, text, v, say]) => ({ id, text, v, say }));
@@ -59,7 +59,7 @@ const claude = () => {
     p.type = async (text) => { await p.fill(".th-own textarea", text); await p.click(".th-go .main"); };
     p.hands = () => p.evaluate(() => import("/js/store.js").then((m) => m.all("sessions").flatMap((s) => s.hands)));
     p.said = async () => { await p.waitForFunction(() => { const x = document.querySelector(".th-said"); return x && !/Checking your reason|Claude is reading/.test(x.innerText); }); return p.innerText(".th-said"); };
-    p.next = () => p.locator(".pr-next").first().click();
+    p.next = async () => (await p.waitForTimeout(400), p.locator(".pr-next").first().click());
     try {
       await p.goto(url + "#practice");
       await p.waitForSelector(".pr-big");
@@ -265,9 +265,13 @@ const claude = () => {
   await test("leaving while Claude reads stops it, and the summary opens the hands", {}, async (p) => {
     await p.start();
     await p.pick();
-    await p.evaluate(() => (window.answer = () => ({ reasons: [], missed: "" })));
+    await p.evaluate(() => ((window.slow = 2500), (window.answer = () => ({ reasons: [], missed: "" }))));
     await p.type("felt right");
+    await p.waitForFunction(() => window.asked.length === 1);
+    await p.waitForTimeout(500);
     await p.next();
+    await p.waitForTimeout(3000); // the answer would have come by now
+    assert.deepEqual((await p.hands())[0].why, { r: [], v: null, t: "felt right" });
     // Play the solver's choice with reasons until a right play had a wrong one.
     let slip = false;
     for (let k = 0; k < 14 && !slip; k++) {
@@ -279,6 +283,7 @@ const claude = () => {
       if (!slip) await p.next();
     }
     assert.ok(slip, "no right play with a wrong reason in 14 hands");
+    await p.waitForTimeout(400);
     await p.locator(".pr-end").click();
     await p.waitForSelector(".th-sum");
     const row = p.locator("details.th-row", { hasText: "Right play, wrong reason" });
@@ -287,6 +292,7 @@ const claude = () => {
     await p.shot("think-summary");
     await row.locator(".pr-list button").first().click();
     assert.match(await p.said(), /Wrong\./);
+    assert.equal(await p.evaluate(() => window.asked.length), 1);
   });
 
   await browser.close();

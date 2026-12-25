@@ -56,7 +56,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await ctx.addInitScript(() => localStorage.setItem("pokey:meta:settings", JSON.stringify({ at: 1, theme: "light", game: "unsure" })));
     const p = await ctx.newPage();
     await p.goto(url + "#more");
-    await p.waitForSelector(".mo-group");
+    await p.waitForSelector(".mo-tile");
     ok((await ground(p)).light, "whoever chose light before black was the default keeps it");
     await ctx.close();
   }

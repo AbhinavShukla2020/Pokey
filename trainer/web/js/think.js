@@ -143,6 +143,7 @@ export function readReply(reply, d, i, text, how) {
 
 /* ---------- after the answer ---------- */
 
+const NOT = "Your reason was not checked.";
 const LOOK = { main: ["ok", "check"], minor: ["warn", "near"], mixed: ["warn", "near"], wrong: ["bad", "cross"], none: ["bad", "cross"], unknown: ["soft", "near"] };
 const WORD = { main: "Right.", minor: "True, but not what matters.", wrong: "Wrong.", unknown: "Can't tell." };
 /** One line for the play and the reason together. It never reads like a success when one of them was wrong. */
@@ -165,7 +166,7 @@ export function headline(v, d, i, how, items = []) {
 /** As it is kept with the answer. */
 const packed = (items, more) => ({ r: items.map((x) => ({ i: x.id, v: x.v, ...(x.x && { x: x.x }), ...(x.q && { q: x.q }) })), v: sumUp(items), ...more });
 
-export function verdictOf(e, { how, save = () => {} } = {}) {
+export function verdictOf(e, { how, save: keep = () => {} } = {}) {
   const { d, i } = e;
   const old = e.a.why;
   const now = e.think;
@@ -173,15 +174,19 @@ export function verdictOf(e, { how, save = () => {} } = {}) {
   const stop = new AbortController();
   const el = h("div.th-said", { role: "status" });
   const text = now?.text || "";
+  /** Once there is a result, the hand shows that one when it is opened again: nothing is asked twice. */
+  const save = (why) => (delete e.think, keep(why));
   /** What stands there: the verdicts, what does decide it, and a line below for what is still to come or went wrong. */
-  const show = (items, { missed = "", late, after, v = sumUp(items) } = {}) => {
+  const show = (items, { missed = "", late, after, head, v = sumUp(items) } = {}) => {
     const [tone, mark] = LOOK[v];
     el.className = `th-said is-${v}`;
-    const real = v === "main" || v === "unknown" ? "" : matters(d, i, how);
+    const same = (t) => plain(t).replace(/\b(?:a|this) (?=bet|raise)/, "");
+    const what = v === "main" || v === "unknown" ? "" : matters(d, i, how);
+    const real = items.some((x) => same(x.say) === same(what)) ? "" : what; // not the same sentence twice
     const many = items.length > 1 || items.some((x) => x.q);
     const no = noVerdict(d, i, how);
     fill(el, h("span.pr-mark", { class: tone, "aria-hidden": "true" }, icon(mark)),
-      h("div.th-words", h("h3", { class: tone }, late ? "After seeing the answer:" : headline(v, d, i, how, items)),
+      h("div.th-words", h("h3", { class: tone }, late ? "After seeing the answer:" : head || headline(v, d, i, how, items)),
         no ? h("p", no) : v === "none" ? h("p", "It does not say what you expect the others to hold or do.")
           : items.map((x) => h("p", many && h("q", x.q || textOf(x.id)), many && " ", x.q && x.id && h("span.soft", "(checked as: ", textOf(x.id), ") "), h("b", WORD[x.v]), " ", x.say, x.view && h("span.soft", ` Claude's view, not checked: ${x.view}`))),
         real && h("p", h("b", "What matters: "), `${real}.`), missed && h("p.soft", `Claude adds: ${missed}`), after));
@@ -195,7 +200,7 @@ export function verdictOf(e, { how, save = () => {} } = {}) {
     const of = (ids) => ids.filter(known).map((id) => judge(d, i, id, how));
     if (!now) {
       const items = old.r.filter((x) => x && (x.i === null || known(x.i))).map((x) => ({ ...(x.i ? judge(d, i, x.i, how) : { id: null, v: "unknown", say: "The solver's data does not settle that." }), ...(typeof x.q === "string" && { q: x.q }) }));
-      return show(items, { late: old.late && items.length > 0, ...(old.v === null && { v: "unknown", after: line("Your own words got no verdict.") }) });
+      return show(items, { late: old.late && items.length > 0, ...(old.v === null && { v: "unknown", head: NOT, after: line("Your own words got no verdict.") }) });
     }
     const tapped = of(now.ids);
     const no = noVerdict(d, i, how);
@@ -206,6 +211,7 @@ export function verdictOf(e, { how, save = () => {} } = {}) {
     // The tapped reasons need nobody, so they stand at once.
     const pending = (after) => (tapped.length ? show(tapped, { after }) : null);
     pending(line("Claude is reading your own words.")) || (!tapped.length && wait("Claude is reading your reason."));
+    keep(packed(tapped, { t: text, ...(!tapped.length && { v: null }) })); // in case the player goes on before Claude is done
     let got = null;
     let trouble = "";
     try {
@@ -229,7 +235,7 @@ export function verdictOf(e, { how, save = () => {} } = {}) {
     const said = line(`${trouble} So there is no verdict on your own words.`);
     if (tapped.length) return show(tapped, { after: said });
     // A reason picked now was picked with the answer in sight: it is checked, but it does not count.
-    show([], { v: "unknown", after: [said, h("p", "Which of these comes closest?"), h("div.th-chips", { role: "group", "aria-label": "Reasons" }, offered(d, i).map((o) => h("button.chip-btn", { type: "button", onclick: () => {
+    show([], { v: "unknown", head: NOT, after: [said, h("p", "Which of these comes closest?"), h("div.th-chips", { role: "group", "aria-label": "Reasons" }, offered(d, i).map((o) => h("button.chip-btn", { type: "button", onclick: () => {
       const items = of([o.id]);
       save(packed(items, { t: text, late: 1 }));
       show(items, { late: true });
@@ -247,7 +253,7 @@ export function reasonsPanel(all, list) {
   const of = new Map(all.map((e) => [e.a, e]));
   const t = tally([...of.keys()]);
   if (!t.given) return null;
-  const row = (text, l, n) => (l.length ? h("details.th-row", h("summary", h("span", text), h("b.num", n ? `${l.length} of ${n}` : String(l.length)), icon("next")), list(l.map((a) => of.get(a)))) : n > 0 && h("p.th-row", h("span", text), h("b.num", `0 of ${n}`)));
+  const row = (text, l, n) => (l.length ? h("details.th-row", h("summary", h("span", text), h("b.num", n ? `${l.length} of ${n}` : String(l.length))), list(l.map((a) => of.get(a)))) : n > 0 && h("p.th-row", h("span", text), h("b.num", `0 of ${n}`)));
   // A habit takes more than one run, so it is looked for in everything that is stored.
   const ever = tally(flatten(store.all("sessions"))).habit;
   const few = t.habit;
