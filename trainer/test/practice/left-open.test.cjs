@@ -107,7 +107,13 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   // A question on the turn has to be solved again. That begins while the list is read, and the tap finds it done or on its way.
   await go("practice", { drill: "turn-barrel" });
   await ready();
-  for (let i = 0; i < 12 && (await p.locator(".pr-stage .board .card").count()) !== 4; i++) await answer(), await onward();
+  // The library's own flops bring some turns along, and those need no solve (looked at below): only a turn that has to be worked out will do here.
+  const kept = () => p.evaluate(async () => {
+    const [S, P] = await Promise.all(["store", "flop-pool"].map((f) => import(`/js/${f}.js`)));
+    const [id, path] = S.get("meta", "practice-open").q.a.k.split("|");
+    return (await P.openBook(await P.flopOf(id))).stored.has(path);
+  });
+  for (let i = 0; i < 40 && ((await p.locator(".pr-stage .board .card").count()) !== 4 || (await kept())); i++) await answer(), await onward();
   const turn = await seen();
   ok((await p.locator(".pr-stage .board .card").count()) === 4, "a question on the turn is open");
   await ways.reload();
@@ -124,6 +130,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.waitForSelector(".pr-dock .act", { timeout: 60000 });
   ok((await seen()) === turn, `solved while the list was read, it is the same question (${Date.now() - tap} ms after the tap)`);
   ok(solved, `and it was its own street that was solved, ${board}`);
+
   // Tapped at once, and left at once: neither stops the question from coming back.
   await ways.reload();
   await p.click(".pr-left .btn");
@@ -172,6 +179,27 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.evaluate(() => document.querySelector(".pr-next").click());
   await p.waitForSelector(".pr-dock .act, .pr-review", { timeout: 90000 });
   ok(true, "and goes on");
+  // The same question from a turn that came with its flop: it is back at once, and the solver is not asked for its street.
+  await p.goto(url + "#learn");
+  const there = await p.evaluate(async () => {
+    const [S, D, P, O, C] = await Promise.all(["store", "drills", "flop-pool", "practice-open", "cards"].map((f) => import(`/js/${f}.js`)));
+    const e = (await (await fetch("data/flops/index.json")).json()).find((x) => x.id === "btn-bb4-Kd8c5h");
+    const tree = await P.openBook(e);
+    const key = [...tree.stored.keys()].find((k) => /[cdhs]$/.test(k));
+    const path = key.split(".").map((x) => (/^\d+$/.test(x) ? +x : x));
+    const v = await tree.node(path);
+    const c = [...v.hands.keys()].reduce((x, y) => (v.reach[v.player][y] > v.reach[v.player][x] ? y : x));
+    const d = await D.replay({ k: `${e.id}|${key}`, c: [...C.COMBOS[c]], d: "turn-barrel" });
+    O.keepOpen({ mode: "drill", drill: "turn-barrel", title: "Turn", count: 1, streak: 0, ids: [] }, d);
+    await new Promise((r) => setTimeout(r, 400));
+    return S.get("meta", "practice-open").q.a.b.map(C.name).join("");
+  });
+  await p.goto(url + "#practice");
+  await ways.reload();
+  ok((await offer()) === 1, `a turn that is stored with its flop is offered again, ${there}`);
+  await p.click(".pr-left .btn");
+  await p.waitForSelector(".pr-dock .act", { timeout: 60000 });
+  ok((await p.locator(".pr-stage .board .card").count()) === 4 && !(await p.evaluate(() => window.solvedBoards)).includes(there), "and needs no solve");
   ok(!errs.length, `no errors ${errs.slice(0, 2)}`);
   await b.close();
   console.log(failed ? `${failed} failed` : "all passed");
