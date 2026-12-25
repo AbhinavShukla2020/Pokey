@@ -22,6 +22,8 @@ import { betsBehind, meets, table } from "./plain-multi.js";
 import { scene, side } from "./multiway.js";
 
 const W = (l) => sum(l.map((x) => x[1]));
+// bb: what folds and a call are worth together is worked out over all who may go on at once. Player by player it comes out up to about this much different.
+const ROUGH = 0.1;
 const tri = (yes, no) => (yes ? true : no ? false : null);
 /** The same answer for every size there is, or null: a claim about "a bet" that hangs on the size is not settled. */
 const every = (l, f) => { const r = l.map(f); return r.length && r.every((x) => x === r[0]) ? r[0] : null; };
@@ -133,7 +135,7 @@ const REASONS = {
   },
   "two-ways": {
     text: "It can win now, or after a call",
-    pre: has((f) => (!f.r ? null : tri(f.r.full > 0.02 && f.fit, f.r.full < -0.02)), (f) => f.r.fold < f.r.need && f.r.eq < 0.5, () => "folds and winning after a call together pay for the raise", () => "Folds and winning after a call together still fall short of what the raise costs.", { mid: "On paper the two together come out about even or a little better, but only if nobody bets again." }),
+    pre: has((f) => (!f.r ? null : tri(f.r.full > ROUGH && f.fit, f.r.full < -ROUGH)), (f) => f.r.fold < f.r.need && f.r.eq < 0.5, () => "folds and winning after a call together pay for the raise", () => "Folds and winning after a call together still fall short of what the raise costs.", { mid: "On paper the two together come out about even or a little better, but only if nobody bets again." }),
   },
   "few-behind": {
     text: "Few players are left behind me",
