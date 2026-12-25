@@ -9,20 +9,19 @@ final class PageController: UIViewController, WKNavigationDelegate, WKUIDelegate
     private var watching: NSKeyValueObservation?
     private var ends: [Date] = []
     private var afterLoad: String?
-    private var dark = false
+    private var dark = true
     private let tap = UIImpactFeedbackGenerator(style: .light)
     private let verdict = UINotificationFeedbackGenerator()
     private let step = UISelectionFeedbackGenerator()
-    private static let light = UIColor(red: 0xF3 / 255, green: 0xF6 / 255, blue: 0xF8 / 255, alpha: 1)
 
     override var preferredStatusBarStyle: UIStatusBarStyle { dark ? .lightContent : .darkContent }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        // The ground of last time, so that a dark app does not open with a white flash.
+        // The ground of last time, black before there was one, so that the app does not open with a white flash.
         if let was = UserDefaults.standard.array(forKey: "ground") as? [Double], was.count == 3 {
             ground(UIColor(red: was[0], green: was[1], blue: was[2], alpha: 1))
-        } else { view.backgroundColor = Self.light }
+        } else { ground(.black) }
         do {
             let folder = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("Pokey")
             guard let files = Bundle.main.url(forResource: "web", withExtension: nil) else { throw History.Failure(words: "The trainer's files are not in the app. Build it again.") }

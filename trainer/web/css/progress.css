@@ -1,5 +1,5 @@
 /* progress: better or not, what next, then the map of situations and the details under it */
-.prog{--pg-fine:light-dark(#cdd7e2,#3a4552);--card:inset 0 0 0 1px var(--line);display:grid;gap:16px}
+.prog{--pg-fine:light-dark(#cdd7e2,#3d3d3d);--card:inset 0 0 0 1px var(--line);display:grid;gap:16px}
 .prog h2{font-size:26px;margin-bottom:6px}.prog section>p.soft{max-width:70ch;margin-bottom:14px}.prog p{text-wrap:pretty}
 .screen.progress>.head{margin-bottom:14px}
 .find,.pg-mid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:stretch}

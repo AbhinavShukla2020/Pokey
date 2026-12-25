@@ -25,10 +25,87 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   const lead = (p) => p.locator(".hm-lead h2").innerText();
   const wide = (p) => p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
+  // A first visit: the headline, the table and the button are in view, the button works at once, and whatever is dealt fits above the bar.
+  for (const [w, h] of [[360, 640], [390, 844], [768, 1024], [1280, 800], [1680, 1000]]) {
+    const p = await open("home", { w, h });
+    await p.click(".ld-play"); // as soon as it is there
+    await p.waitForSelector(".hm-dock button.act");
+    ok((await p.locator(".ld-hero.playing").count()) === 1, `${w}: the button deals a hand at once`);
+    await p.waitForTimeout(400); // the second half of a double tap is not an answer
+    const low = () => p.evaluate(() => {
+      const bar = document.querySelector("#rail").getBoundingClientRect();
+      const end = bar.width > bar.height ? bar.top : innerHeight;
+      return [...document.querySelectorAll(".ld-words h1, .ld-hero .felt, .ld-play, .hm-dock .act, .hm-dock .tell, .hm-dock .btn")].filter((e) => e.checkVisibility() && (e.getBoundingClientRect().bottom > end + 0.5 || e.getBoundingClientRect().top < 0)).map((e) => e.className || e.localName);
+    });
+    ok(!(await low()).length, `${w}: table and answers are in view ${await low()}`);
+    await p.click(".hm-dock button.act");
+    await p.waitForSelector(".hm-dock .told");
+    ok(!(await low()).length && (await wide(p)) <= 0, `${w}: so is what follows ${await low()}`);
+    await p.waitForTimeout(400);
+    // Before the second hand it asks how they play, in the same place. The first four hands have one clear answer.
+    const clear = [];
+    const share = () => p.evaluate(() => Math.max(...[...document.querySelectorAll(".hm-dock .told .tell b")].map((e) => parseFloat(e.textContent))));
+    clear.push(await share());
+    await p.click(".hm-dock .btn.main");
+    await p.waitForSelector(".asking .su-game");
+    ok(await p.evaluate(() => { const bar = document.querySelector("#rail").getBoundingClientRect(); return document.querySelector(".asking .su-game:last-child").getBoundingClientRect().bottom <= (bar.width > bar.height ? bar.top : innerHeight) && document.querySelectorAll(".su").length === 1; }), `${w}: how they play is asked after the first hand, once, in view`);
+    await p.click(`.asking .su-game:nth-child(${w < 700 ? 1 : 4})`);
+    await p.click(".asking .btn.main");
+    for (let i = 1; i < 4; i++) {
+      await p.waitForSelector(".hm-dock button.act");
+      await p.waitForTimeout(400);
+      await p.click(".hm-dock button.act");
+      await p.waitForSelector(".hm-dock .told");
+      clear.push(await share());
+      if ((await p.locator(".hm-top").innerText()).includes("does not count")) clear.push(0);
+      await p.waitForTimeout(400);
+      await p.click(".hm-dock .btn.main");
+    }
+    ok(clear.every((x) => x >= 95), `${w}: the first four hands are clear-cut: ${clear.join(", ")}`);
+    await p.waitForSelector(".hm-dock button.act");
+    await p.reload();
+    await p.waitForSelector(".hm-lead");
+    ok((await p.locator(".ld").count()) === 0, `${w}: whoever has played gets the day, not the first page`);
+    await p.context().close();
+    const q = await open("home", { w, h });
+    await q.waitForSelector(".told.asks");
+    ok(await q.evaluate(() => { const l = [...document.querySelectorAll(".told.asks .tell")]; return !/%/.test(document.querySelector(".told").innerText) && l.every((e) => getComputedStyle(e).backgroundColor === "rgba(0, 0, 0, 0)" && !e.classList.contains("best") && !/%/.test(e.ariaLabel || "")); }), `${w}: nothing gives the answer away before it is shown`);
+    await q.waitForTimeout(2600);
+    const view = await q.evaluate(() => {
+      const bar = document.querySelector("#rail").getBoundingClientRect();
+      const end = bar.width > bar.height ? bar.top : innerHeight;
+      return [".ld-words h1", ".ld-words p", ".ld-hero .seat.hero", ".hm-dock .told", ".ld-play"].filter((s) => { const r = document.querySelector(s).getBoundingClientRect(); return r.bottom > end + 0.5 || r.top < 0 || r.left < 0 || r.right > innerWidth; });
+    });
+    ok(!view.length && (await wide(q)) <= 0, `${w}: headline, table and button without scrolling ${view}`);
+    ok((await q.locator(".told.lit").count()) === 1, `${w}: the solver's answer lights up`);
+    await q.context().close();
+  }
+  // Without motion: the same page, standing still, with the answer there from the start and every part in view.
+  {
+    const p = await open("home", { motion: "reduce" });
+    await p.waitForSelector(".ld-hero .told.lit");
+    await p.waitForTimeout(300);
+    const s = await p.evaluate(() => ({ runs: document.getAnimations().length, hidden: [...document.querySelectorAll(".ld-part > *, .ld-ask, .ld-pair")].filter((e) => +getComputedStyle(e).opacity < 1).length, best: document.querySelector(".told .best b").textContent }));
+    ok(s.runs === 0 && s.hidden === 0 && s.best === "100%", `reduced motion: a still page with everything on it ${JSON.stringify(s)}`);
+    await p.waitForTimeout(6500);
+    ok(/on the button/.test(await p.innerText(".ld-cap")), "reduced motion: the hand does not change by itself");
+    await p.context().close();
+  }
+  // Out of sight nothing goes on: the show waits.
+  {
+    const p = await open("home");
+    await p.waitForSelector(".told.lit");
+    await p.evaluate(() => document.querySelector(".lp-back").scrollIntoView());
+    await p.waitForTimeout(6000);
+    ok(/on the button/.test(await p.textContent(".ld-cap")), "the show stands still while it is out of sight");
+    ok((await p.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && a.effect.getTiming().iterations === Infinity).length)) === 0, "nothing on the page moves for ever");
+    await p.context().close();
+  }
+
   // The check: eight spots, no verdict in between, a double tap answers once, results at the end.
   let p = await open("home");
-  await p.waitForSelector(".su-game");
-  ok((await p.locator(".su-game").count()) === 4 && (await p.locator(".hm-lead").count()) === 0, "a first visit asks one thing: how you play");
+  await p.waitForSelector(".ld-play");
+  ok((await p.locator(".su-game").count()) === 4 && (await p.locator(".hm-lead").count()) === 0, "a first visit is not asked for more than how you play");
   await p.click("text=Live 1/2");
   await p.waitForSelector(".su .btn.main");
   const s = await kept(p, "settings");

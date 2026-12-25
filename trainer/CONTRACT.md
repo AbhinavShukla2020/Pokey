@@ -148,6 +148,8 @@ A hand after the flop is on the table at once and is then played out for up to 7
   `learns: ...` and the unchanged players in `run.mjs`, 42 days.
 * To measure new charts or flops: `FLOPS=<folder of id.bin and id.json> node trainer/test/progress/deal-pool.mjs POOL.jsonl 500`, then `POOL=POOL.jsonl SEED=<new> node trainer/test/progress/run.mjs 30 28 40`. Both take `SURE_ONLY=1` for a player who has not asked for all spots (`js/trust.js`), which is how everybody begins.
   `paired.mjs` lets two versions judge the same answers, which is what tells a change from chance: twelve players do not.
+* Home for a first visit is `js/home-land.js` (a show of one hand, then what the app does, all with real spots); once a hand was played or the game chosen it is the day in `js/home.js`. Tests get past the first page with `.ld-play` or by storing a `game`. `js/home-hand.js` is the hand on both, `js/chart-cloth.js` the chart in its table: it lights up with the answer, never before, and leaves out the cells under seats, bets and cards.
+* `js/first-spots.js` holds three opening charts so that the first hand needs no solver. `node trainer/first-spots.mjs` writes it: run it after every change of `data/preflop.bin`; `test/home/landing.test.mjs` compares them.
 * `js/review-cards.js`: `nextCard` (when a missed idea comes back) and `inOrder` (which of those due comes first: what belongs to a weakness, then what cost most).
 * `go("practice", {spot})` deals a stored answer's spot unanswered, then others like it.
 * `go("practice", {mode})`: `"daily"` (today's session), `"ranges"` (questions about whole ranges), `"endless"`, `"review"`, `"hand"`.
@@ -257,12 +259,12 @@ Ids may contain only letters, digits, `-` and `_`. Never rename kinds or fields:
 ## Look and voice
 
 * Use the tokens and components in `css/app.css` (`.btn`, `.btn.main`, `.btn.quiet`, `.seg`, `.chip-btn`, `.panel`, `.tag`, `.cols`, `.head`, `.mix`, `.act`, `.grid13`, `.load`, `.bar`). Add only what is missing to your own css file.
-* The idea is a precise, light instrument: cool near-white ground, white surfaces, ink text, thin lines, very soft shadows, one accent (petrol). Light is the default; `settings().theme` is `"light"`, `"dark"` or `"device"`, and `js/theme.js` puts it on `:root[data-theme]` before the first paint. Never use `prefers-color-scheme` for colours: write `light-dark(day, night)` or, better, a token.
+* The idea is a precise instrument on black: black ground, neutral grey surfaces with hairlines, near-white text, one accent (teal: where you are, links, progress). Blue, green, orange, red and violet belong to actions. Dark is the default; `settings().theme` is `"light"`, `"dark"` or `"device"`, only a choice somebody made is stored, and `js/theme.js` puts it on `:root[data-theme]` before the first paint. Never use `prefers-color-scheme` for colours: write `light-dark(day, night)` or, better, a token.
 * **Tokens, never a raw colour.** `test/theme/contrast.test.mjs` checks them: 4.5:1 for text, 3:1 for the borders of controls.
 
   | token | for |
   |---|---|
-  | `--bg`, `--panel`, `--raise`, `--tint` | the ground; a white surface on it; a control on a surface; a quiet fill (chosen row, hover, track of a `.seg`, code) |
+  | `--bg`, `--panel`, `--raise`, `--tint` | the ground; a surface on it; a control on a surface; a quiet fill (chosen row, hover, track of a `.seg`, code) |
   | `--ink`, `--soft` | text; secondary text |
   | `--line`, `--edge` | hairline; border of an input or switch |
   | `--key`, `--onkey` | the one main button of a view: ink by day, white by night |
@@ -272,10 +274,10 @@ Ids may contain only letters, digits, `-` and `_`. Never rename kinds or fields:
   | `--fold` `--call` `--bet1`..`--bet3` `--jam` | actions only, always with white text |
   | `--ok` `--warn` `--bad` | verdicts |
   | `--cloth`, `--onfelt` | petrol, for the one coloured surface a screen may have, and text on it |
-  | `--t`, `--t-ink`, `--t-soft`, `--t-line` | the table people sit at (pale by day, petrol by night), text and lines on it |
+  | `--t`, `--t-ink`, `--t-soft`, `--t-line` | the table people sit at (pale by day, near black by night), text and lines on it |
   | `--plate`, `--plate-ink`, `--plate-soft`; `--me`, `--me-ink`, `--me-soft`; `--plate-out` | name plates: other players; the player; folded seats |
 
-* The table is pale with a white rail; cards, the petrol backs of live hands and the player's ink plate stand out on it. `tableTop()` draws it empty. Inside `.felt`, `.wk-felt`, `.qf-felt`, `.pg-table` and `.hm-art` it takes the pale colours; anywhere else it is petrol artwork for a hero. `pokerTable` fills whatever box it is given (it measures its own container), so set a height, never a scale.
+* The table is near black (pale by day); cards, the backs of live hands and the player's plate stand out on it. `tableTop()` draws it empty. Inside `.felt`, `.wk-felt`, `.qf-felt`, `.pg-table` and `.hm-art` it takes the pale colours; anywhere else it is artwork for a hero. `pokerTable` fills whatever box it is given (it measures its own container), so set a height, never a scale.
 * `.split` with `.split-side` is the full-height desktop layout: a stage on the left, reading matter on the right. `motif(drill)` (`js/motif.js`) is a small drawing of a drill, `.bignums` large figures, `.land` the entrance of an answer.
 * Phones: `css/phone.css` is loaded last and holds what only a phone does, upright (to 760px) and on its side (height to 500px). In Practice a hand has the whole screen, so the tabs are hidden until the summary; an answer is one page that scrolls, with only `.pr-on` (Next) fixed; `.pr-sheet` is a sheet from below. A swipe to the left after an answer is Next. `test/practice/phone.test.cjs` holds this.
 * `toldActs()` is how an answer looks: pale tiles in place of the buttons, each with a gauge as long as the solver takes it.
@@ -289,7 +291,7 @@ Ids may contain only letters, digits, `-` and `_`. Never rename kinds or fields:
 * Text from Claude or from storage is never inserted as HTML: use `h()`/`textContent`/`markdown()`.
 * Be honest about limits: EVs postflop come from solved trees with a few bet sizes; preflop frequencies come from self-play training and are noisy for rare lines.
 
-Tests that want dark must choose it (`choose` in `test/theme/dark.cjs`): the app is light by default and ignores the browser's `colorScheme`.
+Tests that want light must choose it (`choose` in `test/theme/dark.cjs`): the app is black by default and ignores the browser's `colorScheme`.
 
 ## Working rules
 

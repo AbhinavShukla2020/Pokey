@@ -81,7 +81,7 @@ export function setupCard({ alone, done }) {
   const el = h("section.su", { "aria-label": "How you play" });
   const draw = (focus) => {
     if (!answered) {
-      return fill(el, h("h2", "How do you play?"), h("p.soft", "One tap sets your stakes, table and bet sizes. You can change it in More."),
+      return fill(el, h("h2", "How do you play?"), h("p.soft", "One tap sets your stakes, table and bet sizes. You can change it in More, under Settings."),
         h("div.su-games", GAMES.map((g) => h("button.su-game", { type: "button", onclick: () => ((answered = true), choose(g.id), draw(true)) }, h("b", g.name), h("span", g.words)))));
     }
     const s = settings();

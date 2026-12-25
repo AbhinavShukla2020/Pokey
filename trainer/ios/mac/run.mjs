@@ -98,8 +98,8 @@ test("a pot with three players, stored and on the screen", async (t) => {
 
 test("an answer is explained with no network and no key", async (t) => {
   const a = await open(t);
-  await a.until(`const b = document.querySelector("#main button.act"); b?.click(); return !!b`);
-  const words = await a.until(`const t = document.querySelector("#main").innerText; return /\\bsolver\\b/i.test(t) && t`);
+  await a.until(`document.querySelector(".ld-play")?.click(); const b = document.querySelector("#main button.act"); b?.click(); return !!b`);
+  const words = await a.until(`const t = document.querySelector("#main .hm-after")?.innerText || ""; return /\\bsolver\\b/i.test(t) && t`);
   t.diagnostic(words.split("\n").filter((x) => /solver|because|equity/i.test(x)).slice(0, 2).join(" / "));
 });
 
@@ -187,6 +187,8 @@ test("links open outside; a tap on an action is felt; the theme reaches the stat
 
 test("an answer is felt as right or wrong, and a sum as it changes", async (t) => {
   const a = await open(t);
+  await a.until(`return !!document.querySelector(".ld-play")`);
+  await a.js(`document.querySelector(".ld-play").click(); return 1`);
   await a.until(`return !!document.querySelector(".hm-dock button.act")`);
   await a.js(`document.querySelector(".hm-dock button.act").click(); await new Promise((r) => setTimeout(r, 50)); return 1`);
   await a.js(`const r = document.createElement("input"); r.type = "range"; document.body.append(r); for (const v of [10, 10, 20]) { r.value = v; r.dispatchEvent(new Event("input", { bubbles: true })); } return 1`);

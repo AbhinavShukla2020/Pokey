@@ -85,7 +85,7 @@ async function route() {
   // A slow connection should not look like an empty page: the screen's name and its shape are there at once.
   window.pokeyFetch?.(name);
   let wait;
-  const shape = () => !el.firstChild && fill(el, wait = waitShape(name === "home" ? "Today" : SCREENS[name][0], `Opening ${name === "home" ? "your day" : SCREENS[name][0]}`));
+  const shape = () => !el.firstChild && fill(el, wait = name !== "home" ? waitShape(SCREENS[name][0], `Opening ${SCREENS[name][0]}`) : store.get("meta", "settings")?.game || store.all("sessions").length ? waitShape("Today", "Opening your day") : waitShape("Pokey", "Opening your trainer")); // a first visit has no day yet
   const slow = opened ? setTimeout(shape, 200) : shape();
   try {
     const m = await SCREENS[name][1]();

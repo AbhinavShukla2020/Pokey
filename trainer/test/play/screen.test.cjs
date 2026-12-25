@@ -72,7 +72,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       await p.waitForTimeout(300);
     }
     await p.evaluate(() => import("/js/app.js").then((m) => m.go("home")));
-    await p.waitForSelector(".hm");
+    await p.waitForSelector(".hm, .ld");
     await p.waitForTimeout(500);
     ok((await answers()).length + (await saved()).stats.ungraded >= mid.answers + 1, "the later decisions count too");
   }

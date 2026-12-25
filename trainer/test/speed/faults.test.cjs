@@ -9,7 +9,7 @@ const web = path.join(__dirname, "../../web");
 process.exitCode = 1; // until the end is reached: a host that does not start would otherwise end this quietly, as if all were well
 const port = process.env.PORT || 8198;
 const base = `http://localhost:${port}/`;
-const HAND = ".hm-hand button.act";
+const HAND = ".hm-hand button.act, .ld-play"; // the hand on Home, or the button that deals it on a first visit
 let failed = 0;
 const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.log("FAIL " + what)));
 
@@ -24,11 +24,12 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   const b = await pw[kind].launch().catch((e) => (host.kill(), Promise.reject(e)));
   const set = (x) => fetch(base + "__set", { method: "POST", body: JSON.stringify({ root: app, rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "", swap: {}, ...x }) });
   const view = { viewport: { width: 390, height: 844 } };
-  const open = async (c, init, hash = "") => {
+  const open = async (c, init, hash = "", known = false) => {
     const p = await c.newPage();
     p.loads = 0;
     p.on("framenavigated", (f) => f === p.mainFrame() && p.loads++);
     if (init) await p.addInitScript(init);
+    if (known) await p.addInitScript(() => { if (!localStorage.getItem("pokey:meta:settings")) localStorage.setItem("pokey:meta:settings", JSON.stringify({ at: 1, game: "live12", stakes: "live $1/$2", seats: 8, money: true, opens: 4 })); });
     await p.goto(base + hash, { waitUntil: "commit" });
     return p;
   };
@@ -56,7 +57,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     for (const [hash, sel] of [["", HAND], ["#study", "#main .grid13"]]) {
       c = await b.newContext(view);
       await set({ miss: "js/worker\\.js" });
-      p = await open(c, undefined, hash);
+      p = await open(c, undefined, hash, true);
       const again = p.getByRole("button", { name: "Try again" }).first();
       ok(await again.waitFor({ timeout: 40000 }).then(() => true, () => false), `a solver that does not start: ${hash || "Home"} says so`);
       await set({});
@@ -78,7 +79,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     /* Home is there before the account has answered */
     c = await b.newContext(view);
     p = await open(c, () => { window.claude = { use: () => new Promise(() => {}) }; });
-    ok(await comes(p, ".hm-head"), "Home opens while the account is still on its way");
+    ok(await comes(p, ".ld-hero, .hm-head"), "Home opens while the account is still on its way");
     await p.waitForTimeout(3000);
     const early = await p.evaluate(async () => { const s = await import(new URL("js/store.js", document.baseURI).href); return [s.status.state, !!s.get("meta", "plan")]; });
     ok(early[0] === "starting" && !early[1], `  and makes no plan for a player it does not know yet (${early.join(", ")})`);
@@ -93,11 +94,11 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     /* the solver's script in the browser's store is an old one, which asks for the engine under its plain name */
     c = await pw[kind].launchPersistentContext(path.join(tmp, "profile"), view);
     await set({ cache: "max-age=600", swap: other("js/worker.js", (s) => s.replace("from = m;", "from = m = { ...m, kit: undefined, wasm: m.wasm + '?old' };")), miss: "data/engine\\.wasm" });
-    p = await open(c);
+    p = await open(c, undefined, "", true);
     await p.waitForTimeout(2500);
     await p.close();
     await set({ cache: "max-age=600", miss: "data/engine\\.wasm" });
-    p = await open(c);
+    p = await open(c, undefined, "", true);
     ok(await comes(p, HAND), "an old script of the solver is noticed and replaced");
     ok(p.loads === 2, `  with one more load (${p.loads})`);
     await c.close();

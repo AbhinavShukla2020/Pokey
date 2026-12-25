@@ -33,6 +33,8 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
   const set = (x) => call("__set", { root: app, ...CALM, ...x });
   const context = async (o = {}) => {
     const c = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, ...(kind !== "firefox" && { isMobile: true }), reducedMotion: "reduce", ...o });
+    // Somebody who has said how they play: their Home deals from the solver's own charts. A first visit is looked at further down.
+    if (!o.fresh) await c.addInitScript(() => { try { if (!localStorage.getItem("pokey:meta:settings")) localStorage.setItem("pokey:meta:settings", JSON.stringify({ at: 1, game: "live12", stakes: "live $1/$2", seats: 8, money: true, opens: 4 })); } catch { /* a page without storage */ } });
     if (!o.open) await c.addInitScript(() => { window.shifts = []; try { new PerformanceObserver((l) => l.getEntries().forEach((e) => window.shifts.push([e.value, e.startTime, e.sources?.map((s) => s.node?.className).join()]))).observe({ type: "layout-shift", buffered: true }); } catch { /* not in this browser */ } });
     return c;
   };
@@ -48,7 +50,7 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
     return p;
   };
   const shot = (p, name) => process.env.SHOTS && p.screenshot({ path: path.join(process.env.SHOTS, `${kind}-${name}.png`) });
-  const HAND = ".hm-hand button.act";
+  const HAND = ".hm-hand button.act, .ld-play"; // or the button that deals it, on a first visit
   try {
     /* what stands there meanwhile */
     let c = await context();
@@ -72,6 +74,31 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
       ok(sum < 0.1, `little moves on the way (${sum.toFixed(3)}) ${sum < 0.1 ? "" : JSON.stringify(s)}`);
     }
     ok(!p.errs.length, "no errors " + p.errs.join());
+    await c.close();
+
+    /* a first visit: the button deals although the solver is still on its way */
+    c = await context({ fresh: true });
+    await set({ stall: "data/" });
+    p = await visit(c);
+    await p.click(".ld-play");
+    ok(await p.waitForSelector(".hm-hand button.act", { timeout: 5000 }).then(() => true, () => false), "a first visit plays a hand before the solver has arrived");
+    await p.waitForTimeout(400);
+    await p.click(".hm-hand button.act");
+    ok(/working it out/.test(await p.innerText(".hm-after")) && (await p.locator(".told").count()) === 1, "  it is answered and graded, and says that the reasons are on their way");
+    await shot(p, "early-hand");
+    await c.close();
+    c = await context({ fresh: true });
+    await set({ cut: "data/charts-100" });
+    p = await visit(c);
+    await p.click(".ld-play");
+    await p.waitForSelector(".hm-hand button.act");
+    await p.waitForTimeout(400);
+    await p.click(".hm-hand button.act");
+    const more = p.locator(".hm-after").getByRole("button", { name: "Try again" });
+    ok(await more.waitFor({ timeout: 40000 }).then(() => true, () => false), "  without charts it says that the reasons did not arrive");
+    await set({});
+    await more.click();
+    ok(await p.waitForSelector(".hm-after .co-lead", { timeout: 40000 }).then(() => true, () => false), "  and they come once the connection is back");
     await c.close();
 
     for (const [hash, sel, name] of [["#practice", ".pr-big", "Practice"], ["#study", "#main .grid13", "Study"]]) {
@@ -186,7 +213,7 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
     await p.close();
     await set({ cache: "max-age=600" });
     p = await visit(c, "?new");
-    const fresh = await p.waitForFunction(() => window.oldTrust !== true && document.querySelector(".hm-hand button.act"), null, { timeout: 40000, polling: 300 }).then(() => true, () => false);
+    const fresh = await p.waitForFunction(() => window.oldTrust !== true && document.querySelector(".hm-hand button.act, .ld-play"), null, { timeout: 40000, polling: 300 }).then(() => true, () => false);
     ok(fresh, "an old module that still fits is noticed too, and replaced");
     const n = (await call("__log")).filter((x) => /^index|^\?new/.test(x.path)).length;
     await p.waitForTimeout(3000);
