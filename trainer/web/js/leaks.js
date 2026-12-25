@@ -118,17 +118,18 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const VERBS = { folded: ["folds", "folds"], called: ["calls", "calls"], checked: ["checks", "checks"], limped: ["limps", "limps"], raised: ["raises", "raises"], bet: ["bets", "bets"], "called or checked": ["calls or checks", "choices"], "bet or raised": ["bets or raises", "bets and raises"], "bet, called or raised": ["puts money in with", "choices"] };
 /** What stands behind a weaker sign. On simulated players more than half of them are nothing (test/progress). */
 const EARLY_SAY = " That is an early sign, and those often turn out to be chance.";
+const aboutN = (x) => (Math.round(x) ? `about ${Math.round(x)}` : "hardly any");
 /** One pattern of patterns.js in the player's words: how often, against what would be usual for them, and what it costs. */
 function sayPattern(p) {
   const cost = p.priced >= 5 && p.priced >= p.falls.length / 2 && p.each >= 0.05 ? `, about ${p.each < 1 ? p.each.toFixed(2) : p.each.toFixed(1)} bb each` : "";
   const v = VERBS[p.did];
-  if (p.seen && v) return `${p.where} you ${p.did} ${p.seen.of === p.seen.you ? "every one of" : `${p.seen.you} of`} ${plural(p.seen.of, "hand")}. The solver ${v[0]} about ${Math.round(p.seen.solver)} of them. ${p.o} of your ${v[1]} were mistakes${cost}.`;
+  if (p.seen && v) return `${p.where} you ${p.did} ${p.seen.of === p.seen.you ? "every one of" : `${p.seen.you} of`} ${plural(p.seen.of, "hand")}. The solver ${v[0]} ${aboutN(p.seen.solver)} of them. ${p.o} of your ${v[1]} were mistakes${cost}.`;
   if (p.area) return `${p.where} you went wrong ${p.o} times. At your usual rate of mistakes it would be about ${Math.round(p.e)}.${cost ? ` They cost${cost.replace(",", "")}.` : ""}`;
   return `You ${p.did} ${p.o} of ${p.n} ${p.what}${cost}.`;
 }
 /** The one count worth showing beside the words of finding-words.js. */
 function figureOf(p) {
-  if (p.seen && VERBS[p.did]) return `You ${p.did} ${p.seen.of === p.seen.you ? "every one of" : `${p.seen.you} of`} ${plural(p.seen.of, "such hand")}. The solver ${VERBS[p.did][0]} about ${Math.round(p.seen.solver)}.`;
+  if (p.seen && VERBS[p.did]) return `You ${p.did} ${p.seen.of === p.seen.you ? "every one of" : `${p.seen.you} of`} ${plural(p.seen.of, "such hand")}. The solver ${VERBS[p.did][0]} ${aboutN(p.seen.solver)}.`;
   if (p.area) return `${plural(p.o, "mistake")} there. At your usual rate it would be about ${Math.round(p.e)}.`;
   return `You ${p.did} ${p.o} of ${p.n} ${p.what}.`;
 }

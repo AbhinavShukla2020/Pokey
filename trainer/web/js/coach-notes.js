@@ -4,6 +4,7 @@ import { day, sum } from "./util.js";
 import { NOTES } from "./join.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
+import { reasonFacts } from "./reasons.js";
 import { STREETS, counts, isAggro } from "./model.js";
 
 const DOC = "coach-notes";
@@ -97,6 +98,7 @@ export function runFacts(all, r) {
   if (r.pattern) out.push(`Biggest problem, the most costly pattern as counted by the app: ${r.pattern.text} (${r.pattern.n} of ${r.pattern.of} spots).${r.once ? " That is a single hand, so it may be chance." : ""}`);
   if (r.well.length) out.push(`Right, over ten spots or more: ${r.well.join(" ")}`);
   if (r.n < FEW) out.push(`${r.n} graded spots are too few to prove a habit, good or bad.`);
+  out.push(...reasonFacts(all.map((e) => e.a || {})));
   const wrong = all.filter((e) => e.g.score < 100).sort((a, b) => a.g.score - b.g.score).slice(0, 8);
   return [out, wrong];
 }

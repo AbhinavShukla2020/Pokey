@@ -45,8 +45,7 @@ async function main() {
     await p.waitForSelector(".pr-day", { timeout: 90000 });
     await set("coach", "ask");
     await set("playOut", false);
-    const row = '.pr-seatrow:has([aria-label="Which spots are dealt"])';
-    ok(/Most reliable/.test(await p.textContent(row + " [aria-pressed=true]")), `the most reliable spots are the choice to begin with ${at}`);
+    ok((await p.evaluate(() => import("/js/trust.js").then((m) => m.onlySure()))) && !(await p.locator(".pr-which").count()), `the most reliable spots are dealt to begin with, and the list does not ask about it ${at}`);
     if (out) await p.screenshot({ path: `${out}/${w}-sure-list.png`, fullPage: true });
     ok(!/3-bet|limp|three or more|multiway|crowd/i.test(await p.textContent(".pr-day")), `today's session promises nothing else ${at}`);
     await p.click(".morerow");
@@ -63,9 +62,12 @@ async function main() {
     ok(!unsure.length, `none of them is graded uncertain, unless it is hardly behind ${at} ${unsure[0] || ""}`);
     ok(new Set(l.map((x) => x.d)).size > 3 && l.some((x) => !x.k.startsWith("pf|")), `they still vary ${at}: ${[...new Set(l.map((x) => x.d))]}`);
     await play({});
-    await p.waitForSelector(row);
-    await p.click(row + " button:has-text('All')");
-    await p.waitForSelector(row + " [aria-pressed=true]:has-text('All')");
+    await p.waitForSelector(".pr-day");
+    await p.evaluate(() => import("/js/app.js").then((m) => m.go("more", { page: "settings" })));
+    await p.locator(".mo-row", { hasText: "Every kind of spot" }).locator("input").click();
+    await p.waitForTimeout(500);
+    await play({});
+    await p.waitForSelector(".pr-day");
     if (!(await p.isVisible(".pr-goals"))) await p.click(".morerow");
     ok((await names()).includes("Three or more players"), `all of them come back when asked for ${at}`);
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `it fits ${at}`);

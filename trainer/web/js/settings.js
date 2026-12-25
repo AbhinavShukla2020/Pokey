@@ -1,9 +1,10 @@
 // Preferences, kept on the account like everything else.
 import * as store from "./store.js";
-const DEFAULTS = { theme: "light", marks: false, showEv: true, autoNext: false, timer: 0, askConfidence: false, dailyGoal: 16, stakes: "NL10", seats: 6, money: false, opens: 0, coach: "all", socratic: false, tutorMemory: true };
+const DEFAULTS = { theme: "dark", marks: false, showEv: true, autoNext: false, timer: 0, askConfidence: false, thinkFirst: false, dailyGoal: 16, stakes: "NL10", seats: 6, money: false, opens: 0, coach: "all", socratic: false, tutorMemory: true };
 // game, stakes, seats, money, opens: how the player plays, see setup.js.
-// theme: "light", "dark" or "device" (follows the phone or computer).
+// theme: "dark" (black, for whoever has not chosen), "light" or "device" (follows the phone or computer).
 // marks: lines on the actions in charts, for players who cannot tell their colours apart (js/grid.js).
+// thinkFirst: Practice asks for the player's reason before it shows the answer (js/think.js).
 // coach: when the tutor speaks up under an answer. "all", "mistakes" or "ask". socratic: it asks a question first.
 export const settings = () => ({ ...DEFAULTS, ...store.get("meta", "settings") });
 export function setSetting(k, v) {
@@ -20,7 +21,7 @@ export function applyTheme() {
   if (root.dataset.theme !== t) root.dataset.theme = t;
   root.dataset.marks = settings().marks ? "on" : "off";
   try {
-    // No note means light, so signing out leaves nothing behind.
+    // No note means black, so signing out leaves nothing behind.
     if (t === DEFAULTS.theme) localStorage.removeItem("pokey-theme");
     else if (localStorage.getItem("pokey-theme") !== t) localStorage.setItem("pokey-theme", t);
   } catch { /* storage is blocked */ }
@@ -28,6 +29,7 @@ export function applyTheme() {
 }
 /** The phone's status bar takes the page's own ground. */
 function paintBar() {
+  document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", getComputedStyle(document.documentElement).colorScheme.replace("light dark", matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", getComputedStyle(document.body).backgroundColor);
 }
 globalThis.matchMedia?.("(prefers-color-scheme: dark)").addEventListener("change", paintBar);

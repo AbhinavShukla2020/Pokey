@@ -24,7 +24,8 @@ it on a phone and a computer. Plain ES modules, no framework, no build step, no 
 | `js/store.js` | account-synced documents: `all(kind)`, `get`, `put`, `remove`, `watch(fn)`, `status` |
 | `js/settings.js` | `settings()`, `setSetting(k, v)` |
 | `js/setup.js` | how the player plays: `setupCard()` on Home, `choose(id)`, `unit()` (a writer of amounts in the player's unit), `plays()` for the tutor, `differ()` where the charts differ from the game |
-| `js/table-money.js` | pure: `blinds(stakes)`, `writer(unit)` with `say`, `num`, `act`, `text`. Stored answers stay in bb; money is only how they are written |
+| `js/table-money.js` | pure: `blinds(stakes)`, `writer(unit)`: `num`, `chips`, `act` for what lies on a table (whole dollars at a live one), `say` for what something is worth or costs (to the cent), `text` for sentences (two decimals are a value, anything else chips). Stored answers stay in bb; money is only how they are written, and nothing is graded with it |
+| `js/seat-names.js` | pure: what CO or HJ means, shown in Practice for the first few answers |
 | `js/seats.js` | tables of seven and eight: `bigTables()` asks the charts themselves whether they are trained for them (`bigNow()` is the answer so far, `BORROWED` the words when they are not), `seatsFor()` how many seats to deal, `linesOf(n)` every situation before the flop, `preKey`/`readPreKey` (from `model.js`), `preOpt(stack, n)` |
 | `js/app.js` | the shell; `go(screen, opts)`, `icon(name)`. Each screen exports `async show(el, opts)` and may return a cleanup function |
 
@@ -88,6 +89,21 @@ A hand after the flop is on the table at once and is then played out for up to 7
   While practice keeps to the most reliable spots, a custom drill deals only its reliable part. `sureOf(spec)` is "all", "some" or
   "none", `sureSays(it)` the sentence for the player ("" when there is nothing to say). One with none is asked about first.
   `customDrill(spec, uid, {everything: true})` and `go("practice", {drill, everything: true})` deal all of it.
+* A hand from tonight: `enterHand(open, {words})` in `js/handhistory.js` opens the builder (`hand-builder.js`, the only place where a hand is tapped in), keeps the
+  result with `toHistory()` (`hand.js`, the opposite of `fromHistory()`) under the site name `OWN`, and `open(key)` shows it in the same review as imported hands, in
+  dollars. `net` is null while nobody can know who won; `unsure` names the sizes the player did not remember, and they reach the tutor as `notes`.
+* `js/hand-results.js`: `follow(hand, key, hear)` works out the decisions of a kept hand in the background, one hand at a time, also after the review is left (then
+  anything else that needs the solver goes first). Answers after the flop are kept in meta `hs-<key>` (`kind: "solved"`, short form with the grade given) and are worked
+  out again when the charts or the hand changed; the whole solutions stay in memory for Study and the tutor (`adopt(solve)`).
+  A graded answer also keeps `said`, the reason in words (`reason(d, i)`: plain.js, null where it proves nothing). `known(hand, key)` reads what is kept without solving;
+  `catchUp(list, hear)` works out many hands, one behind the other. How exact an answer is stands once under the hand: `howSureAll()` and `doubtSay()` in `hand-solve.js`.
+* `js/own-hands.js`: the kept hands (`kept()`), their grades (`grades(hand)`, `worst()`), and `ownLeaks()`, patterns in them. It turns decisions into answers like those of
+  practice (`answersOf()`) and asks `analyse()`; nothing is stored among the practice answers or counted with them. Left out: estimates, grades in doubt, hands the charts
+  hardly ever have there, and everything from the first guessed bet size on. A pattern has to be proven by `patterns.js` and to have gone wrong in `CASES` different hands.
+  Until then `more` says how many hands it would take: the player's own answers are repeated until the same test is sure. Shown on My hands, with one line on Progress.
+* A hand may carry `suits` (cards whose suit was forgotten; `settleSuits()` keeps them from making a flush) and `straddle` (kept, never graded: no chart has one).
+* More has a short front; settings, account and data are pages: `go("more", {page: "settings" | "account" | "hands" | "solver"})`. `allSpots` is a switch there ("Every kind of spot").
+* `js/tutor-topics.js`: `name` is in plain words, `term` what players call it. Ids and drill ids are stored, names may change; `words` must find a topic by its own name.
 * `js/ai.js` (tutor): `aiReady() -> Promise<{ok, why}>`, `ask(turns, {onText, signal, tools, effort}) -> Promise<{text}>`.
 * `js/tutor.js` (tutor): `openTutor(ctx)`, `tutorButton(ctx, label) -> Element`, `explainInline(ctx) -> Element`
   (streams a short explanation in place). `ctx` is `{kind:"decision", decision, chosen}` or
@@ -157,6 +173,8 @@ A hand after the flop is on the table at once and is then played out for up to 7
   `learns: ...` and the unchanged players in `run.mjs`, 42 days.
 * To measure new charts or flops: `FLOPS=<folder of id.bin and id.json> node trainer/test/progress/deal-pool.mjs POOL.jsonl 500`, then `POOL=POOL.jsonl SEED=<new> node trainer/test/progress/run.mjs 30 28 40`. Both take `SURE_ONLY=1` for a player who has not asked for all spots (`js/trust.js`), which is how everybody begins.
   `paired.mjs` lets two versions judge the same answers, which is what tells a change from chance: twelve players do not.
+* Home for a first visit is `js/home-land.js` (a show of one hand, then what the app does, all with real spots); once a hand was played or the game chosen it is the day in `js/home.js`. Tests get past the first page with `.ld-play` or by storing a `game`. `js/home-hand.js` is the hand on both, `js/chart-cloth.js` the chart in its table: it lights up with the answer, never before, and leaves out the cells under seats, bets and cards.
+* `js/first-spots.js` holds three opening charts so that the first hand needs no solver. `node trainer/first-spots.mjs` writes it: run it after every change of `data/preflop.bin`; `test/home/landing.test.mjs` compares them.
 * `js/review-cards.js`: `nextCard` (when a missed idea comes back) and `inOrder` (which of those due comes first: what belongs to a weakness, then what cost most).
 * `go("practice", {spot})` deals a stored answer's spot unanswered, then others like it.
 * `go("practice", {mode})`: `"daily"` (today's session), `"ranges"` (questions about whole ranges), `"endless"`, `"review"`, `"hand"`.
@@ -170,6 +188,10 @@ A hand after the flop is on the table at once and is then played out for up to 7
   Its answers are not hands and count in no average; `drills.profile` uses the level for the first 15 answers and the missed drills for the first 40.
 * `js/daily.js` plans the daily session, `js/range-questions.js` makes and records the questions about ranges. Neither touches the page.
 * How the player plays, all optional: `game` ("live12", "live25", "online", "unsure"; missing means not asked yet), `seats` (6 or 8, for Study and hand entry; practice seats six), `money` (true: dollars in Practice and on Home), `opens` (0 for the chart's sizes, 4 or 5 bb: the first raise in practice at 100 bb or more with no caller or limper; the charts were trained on 2.5 and 4.2).
+* **Say why first** (`settings().thinkFirst`, off by default; `js/think.js`, `js/reasons.js`): after the action, and before anything about the answer shows, the player taps one or two reasons or types one.
+  `reasons.js` offers them from what the player can see and judges each from the solver's data: `main`, `minor` (true, but not what decides it), `wrong` (only where the data shows it) or `unknown` ("can't tell"; always for uncertain answers).
+  Claude only sorts typed words under those reasons. Where the two differ the data's verdict stands, and what the data cannot settle is shown as Claude's view, not checked. The action's grade never changes.
+  Kept with the answer as `why`: `{r: [{i: reason id or null, v, x?, q?: the player's words}], v: main | minor | wrong | mixed | none | unknown | null, t?: typed text, late?: 1 (picked after the answer, not counted)}`.
 * Practice settings: `simple` (answers without bet sizes), `playOn` (a flop decision continues to the turn and river), `playOut` (false, "fast", or true, which is the default: decisions after the flop are led up to by the hand itself, `js/playout.js`), `allSpots` (false by default: practice deals only the spots the solver is sure of, listed with the reasons in `js/trust.js`; `offer()` in `drills.js` refills `DRILLS` after a change). The tests of the other drills set `globalThis.pokeyAllSpots`; `dev.mjs` does it for browser tests when `TEST_FLOP` is set. `js/defend.js` with `data/defend.json` (made by `trainer/defend.mjs`) says what the big blind's answers to a 2.5 bb open are worth, so close hands count either way; a hand's values are used only while the chart answers as it did when they were measured.
 
 Import other people's modules lazily (`await import("./tutor.js")`) inside try/catch where they are optional, since they may land later than yours.
@@ -269,12 +291,12 @@ Ids may contain only letters, digits, `-` and `_`. Never rename kinds or fields:
 ## Look and voice
 
 * Use the tokens and components in `css/app.css` (`.btn`, `.btn.main`, `.btn.quiet`, `.seg`, `.chip-btn`, `.panel`, `.tag`, `.cols`, `.head`, `.mix`, `.act`, `.grid13`, `.load`, `.bar`). Add only what is missing to your own css file.
-* The idea is a precise, light instrument: cool near-white ground, white surfaces, ink text, thin lines, very soft shadows, one accent (petrol). Light is the default; `settings().theme` is `"light"`, `"dark"` or `"device"`, and `js/theme.js` puts it on `:root[data-theme]` before the first paint. Never use `prefers-color-scheme` for colours: write `light-dark(day, night)` or, better, a token.
+* The idea is a precise instrument on black: black ground, neutral grey surfaces with hairlines, near-white text, one accent (teal: where you are, links, progress). Blue, green, orange, red and violet belong to actions. Dark is the default; `settings().theme` is `"light"`, `"dark"` or `"device"`, only a choice somebody made is stored, and `js/theme.js` puts it on `:root[data-theme]` before the first paint. Never use `prefers-color-scheme` for colours: write `light-dark(day, night)` or, better, a token.
 * **Tokens, never a raw colour.** `test/theme/contrast.test.mjs` checks them: 4.5:1 for text, 3:1 for the borders of controls.
 
   | token | for |
   |---|---|
-  | `--bg`, `--panel`, `--raise`, `--tint` | the ground; a white surface on it; a control on a surface; a quiet fill (chosen row, hover, track of a `.seg`, code) |
+  | `--bg`, `--panel`, `--raise`, `--tint` | the ground; a surface on it; a control on a surface; a quiet fill (chosen row, hover, track of a `.seg`, code) |
   | `--ink`, `--soft` | text; secondary text |
   | `--line`, `--edge` | hairline; border of an input or switch |
   | `--key`, `--onkey` | the one main button of a view: ink by day, white by night |
@@ -284,10 +306,10 @@ Ids may contain only letters, digits, `-` and `_`. Never rename kinds or fields:
   | `--fold` `--call` `--bet1`..`--bet3` `--jam` | actions only, always with white text |
   | `--ok` `--warn` `--bad` | verdicts |
   | `--cloth`, `--onfelt` | petrol, for the one coloured surface a screen may have, and text on it |
-  | `--t`, `--t-ink`, `--t-soft`, `--t-line` | the table people sit at (pale by day, petrol by night), text and lines on it |
+  | `--t`, `--t-ink`, `--t-soft`, `--t-line` | the table people sit at (pale by day, near black by night), text and lines on it |
   | `--plate`, `--plate-ink`, `--plate-soft`; `--me`, `--me-ink`, `--me-soft`; `--plate-out` | name plates: other players; the player; folded seats |
 
-* The table is pale with a white rail; cards, the petrol backs of live hands and the player's ink plate stand out on it. `tableTop()` draws it empty. Inside `.felt`, `.wk-felt`, `.qf-felt`, `.pg-table` and `.hm-art` it takes the pale colours; anywhere else it is petrol artwork for a hero. `pokerTable` fills whatever box it is given (it measures its own container), so set a height, never a scale.
+* The table is near black (pale by day); cards, the backs of live hands and the player's plate stand out on it. `tableTop()` draws it empty. Inside `.felt`, `.wk-felt`, `.qf-felt`, `.pg-table` and `.hm-art` it takes the pale colours; anywhere else it is artwork for a hero. `pokerTable` fills whatever box it is given (it measures its own container), so set a height, never a scale.
 * `.split` with `.split-side` is the full-height desktop layout: a stage on the left, reading matter on the right. `motif(drill)` (`js/motif.js`) is a small drawing of a drill, `.bignums` large figures, `.land` the entrance of an answer.
 * Phones: `css/phone.css` is loaded last and holds what only a phone does, upright (to 760px) and on its side (height to 500px). In Practice a hand has the whole screen, so the tabs are hidden until the summary; an answer is one page that scrolls, with only `.pr-on` (Next) fixed; `.pr-sheet` is a sheet from below. A swipe to the left after an answer is Next. `test/practice/phone.test.cjs` holds this.
 * `toldActs()` is how an answer looks: pale tiles in place of the buttons, each with a gauge as long as the solver takes it.
@@ -301,7 +323,7 @@ Ids may contain only letters, digits, `-` and `_`. Never rename kinds or fields:
 * Text from Claude or from storage is never inserted as HTML: use `h()`/`textContent`/`markdown()`.
 * Be honest about limits: EVs postflop come from solved trees with a few bet sizes; preflop frequencies come from self-play training and are noisy for rare lines.
 
-Tests that want dark must choose it (`choose` in `test/theme/dark.cjs`): the app is light by default and ignores the browser's `colorScheme`.
+Tests that want light must choose it (`choose` in `test/theme/dark.cjs`): the app is black by default and ignores the browser's `colorScheme`.
 
 ## Working rules
 

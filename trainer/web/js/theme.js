@@ -1,9 +1,18 @@
-// Sets light or dark before anything is drawn. A plain script, so that it runs ahead of the first paint.
-// The choice itself lives with the other settings (js/settings.js); this is only the browser's note of it.
-try {
-  const t = localStorage.getItem("pokey-theme");
-  if (/^(light|dark|device)$/.test(t)) document.documentElement.dataset.theme = t;
-} catch { /* storage is blocked: light, until the settings are read */ }
+// Sets black or light before anything is drawn. A plain script, so that it runs ahead of the first paint.
+// Black is what everybody gets who has not chosen. The choice itself lives with the other settings (js/settings.js); this is only the
+// browser's note of it.
+{
+  let t = null;
+  try {
+    t = localStorage.getItem("pokey-theme");
+  } catch { /* storage is blocked: black, until the settings are read */ }
+  if (!/^(light|device)$/.test(t)) t = "dark";
+  document.documentElement.dataset.theme = t;
+  // What the browser paints before the style sheets are here, and the phone's status bar.
+  const day = t === "light" || (t === "device" && !matchMedia("(prefers-color-scheme: dark)").matches);
+  document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", day ? "light" : "dark");
+  if (day) document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#f3f6f8");
+}
 // Every colour is written light-dark(day, night), which Safari knows from 17.5 on. The solver runs from 16.4 on, so for the
 // versions between, the style sheets are read again with the one or the other colour written out.
 if (!CSS.supports("color", "light-dark(#000,#fff)")) {
@@ -30,7 +39,7 @@ if (!CSS.supports("color", "light-dark(#000,#fff)")) {
   const paint = async () => {
     const me = ++turn;
     const t = document.documentElement.dataset.theme;
-    const dark = t === "dark" || (t === "device" && night.matches);
+    const dark = t !== "light" && (t !== "device" || night.matches);
     for (const l of document.querySelectorAll('link[rel="stylesheet"]')) {
       if (new URL(l.href).origin !== location.origin) continue;
       if (!texts.has(l.href)) texts.set(l.href, fetch(l.href).then((r) => r.text()));

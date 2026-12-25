@@ -8,6 +8,7 @@ import { h, sum } from "./util.js";
 import * as store from "./store.js";
 import { GRADES, attempt, counts, readAct } from "./model.js";
 import { flatten } from "./leaks.js";
+import { reasonFacts } from "./reasons.js";
 import { review as patternOf, FEW } from "./coach-notes.js";
 import { topicOfDrill, topicOfSpot } from "./tutor-topics.js";
 import { lesson } from "./lessons.js";
@@ -43,7 +44,7 @@ export function lookBack(list, { drills = null } = {}) {
   const known = ok.filter((a) => typeof a.l === "number");
   const can = (id) => id && (!drills || drills.has(id));
   const t = (p && topicOfDrill(p.drill)) || (worst[0] && topicOfSpot(worst[0]));
-  return { n: ok.length, right: ok.filter((a) => !wrong(a)).length, lost: known.length ? sum(known.map((a) => a.l)) : null, worst, pattern: p, drill: can(p?.drill) ? p.drill : t?.drills.find(can) || null, lesson: t?.lesson || null, topic: t };
+  return { n: ok.length, right: ok.filter((a) => !wrong(a)).length, why: reasonFacts(ok), lost: known.length ? sum(known.map((a) => a.l)) : null, worst, pattern: p, drill: can(p?.drill) ? p.drill : t?.drills.find(can) || null, lesson: t?.lesson || null, topic: t };
 }
 
 /** The app's own words, which stand without Claude. Up to four markers fit in one answer: three hands and the drill. */
@@ -51,7 +52,7 @@ export function reviewText(r, what = "run") {
   const bad = r.n - r.right;
   if (!r.n) return "Nothing here was graded, so there is nothing to judge.";
   if (!r.worst.length) return `No mistakes in ${r.n === 1 ? "the one decision" : `the ${r.n} decisions`} of this ${what}.${r.n < FEW ? " That is too few to prove that you play this well." : ""}`;
-  const s = [`${bad} of ${r.n} decisions in this ${what} ${bad === 1 ? "was" : "were"} wrong.${r.lost >= 0.005 ? ` All in all you gave up ${r.lost.toFixed(2)} bb where the cost is known.` : ""}`];
+  const s = [`${bad} of ${r.n} decisions in this ${what} ${bad === 1 ? "was" : "were"} wrong.${r.lost >= 0.005 ? ` All in all you gave up about ${r.lost.toFixed(2)} bb where the cost is known.` : ""}`];
   const p = r.pattern;
   if (p) s.push(p.once ? `The costliest kind of mistake was ${p.text}, but only once, which may be chance. ${p.fix}` : `${p.n > 3 ? "**The biggest problem:**" : "**What went wrong most, though a few hands prove no habit:**"} ${p.text}, in ${p.n} of ${p.of} such spots. ${p.fix}`);
   const n = r.worst.length;
@@ -65,6 +66,7 @@ export function reviewFacts(r, what = "run") {
     `The player looks back at ${what === "run" ? "a practice run" : "hands they played and imported"}: ${r.n} graded decisions, ${r.right} like the solver${r.lost >= 0.005 ? `, ${r.lost.toFixed(2)} bb given up in total where the cost is known` : ""}.`,
     ...r.worst.map((a, i) => `Decision ${i + 1}: ${spotSay(unpack(a), a.a)}.${typeof a.l === "number" ? "" : " Its cost in bb is not known, only how often the solver does it."}`),
     r.pattern ? `The habit the app counted: ${r.pattern.text}, ${r.pattern.n} of ${r.pattern.of} spots.${r.pattern.once ? " That is one hand, so it may be chance." : ""} General advice for it: ${r.pattern.fix}` : "The app found no repeated habit.",
+    ...(r.why || []),
     "Solver answers after the flop hold for two players and a few bet sizes. Preflop frequencies come from self-play and are noisy for single hands.",
   ];
 }
@@ -189,4 +191,4 @@ export function importedButton(hands) {
   return h("div.stackv.tm-import", h("div.wrap", b), line);
 }
 /** The decisions of a run as practice.js holds them, [{d, i, g}], as stored answers. Stand-ins and rough ones stay out. */
-export const fromRun = (all) => flatten([{ hands: all.filter((e) => !e.d.rough && !e.d.proxy).map((e) => ({ ...attempt(e.d, e.i), h: e.d.history?.filter((x) => !/ folds$/.test(x)).slice(-14), src: e.d.view?.source || (e.d.street ? "" : "chart"), x: e.d.view?.exploit ?? null })) }]);
+export const fromRun = (all) => flatten([{ hands: all.filter((e) => !e.d.rough && !e.d.proxy).map((e) => ({ ...attempt(e.d, e.i), ...(e.a?.why && { why: e.a.why }), h: e.d.history?.filter((x) => !/ folds$/.test(x)).slice(-14), src: e.d.view?.source || (e.d.street ? "" : "chart"), x: e.d.view?.exploit ?? null })) }]);

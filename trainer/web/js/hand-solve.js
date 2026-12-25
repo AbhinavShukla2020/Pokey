@@ -15,9 +15,9 @@ import { closest, gradeFlop, gradePreflop, libraryRanges, matchFlop, note, walkF
 import { flopSizesOf, nearest, sizesOf } from "./hhparse.js";
 import { rangeMakeup } from "./tutor-facts.js";
 import { manyway } from "./tutor-why.js";
-import { guessed, preflop as askChart, sizeDoubt, start } from "./engine.js";
+import { guessed, preflop as askChart, sizeDoubt, solving, start } from "./engine.js";
 import { NodeView, Tree, libraryIndex, openFlop } from "./tree.js";
-import { actions, follow, money, says, stakesOf } from "./hand.js";
+import { actions, follow, inChipsOf, money, says, stakesOf } from "./hand.js";
 import { rakeWords } from "./table-money.js";
 
 const CHART = 6; // the largest table the charts were made for, until a bigger one shows up in them
@@ -130,6 +130,7 @@ export class HandSolve {
 
   async work() {
     if (!this.spots.length) return;
+    if (this.hand.straddle) return this.spots.forEach((x) => this.none(x, "This hand had a straddle, which the solver was not trained on."));
     this.say("Looking at the charts");
     const s = await shrink(this.hand, this.chart);
     if (s.why) {
@@ -248,11 +249,13 @@ export class HandSolve {
     let street = from;
     const node = async (path) => {
       for (let go = 0; ; go++) {
+        // Nobody is looking at this hand just now, so whatever else needs the solver goes first (hand-results.js).
+        while (this.behind && solving() && !this.gone) await nap(500);
         try {
           return await tree.node(path, (p) => p.exploit !== undefined && this.say(`Solving the ${STREETS[Math.min(3, path.filter((x) => typeof x === "string").length + from)].toLowerCase()}, ${Math.round((p.ms || 0) / 1000)} s${from === 1 && !path.some((x) => typeof x === "string") ? " of up to a minute" : ""}`));
         } catch (e) {
           // Practice or Study needed the solver for a moment.
-          if (!/stopped/.test(e.message) || go > 12 || this.gone) throw e;
+          if (!/stopped/.test(e.message) || (go > 12 && !this.behind) || this.gone) throw e;
           await nap(400);
         }
       }
@@ -342,12 +345,39 @@ function exactness(x) {
   if (x.state === "wait") return "Not solved yet.";
   if (x.state === "none") return x.why;
   if (x.from === "chart") return "From the preflop charts. They come from self-play, so read 60% as mostly.";
-  if (x.from === "library") return `From a stored flop, within ${pct(x.exploit, 1)} of the pot of perfect play for its bet sizes.`;
+  if (x.from === "library") return `From a stored flop, ${within(x.exploit)} for its bet sizes.`;
   if (x.bare && x.from !== "sampled") return "An estimate: the charts have no good answer for how the betting went before the flop, so the ranges are a guess. This is not graded.";
-  if (x.from === "solver") return `Solved for two players, within ${pct(x.exploit ?? 0, 1)} of the pot of perfect play for its bet sizes. Both ranges are worked out from the earlier betting, so they are estimates.`;
+  if (x.from === "solver") return `Solved for two players, ${within(x.exploit ?? 0)} for its bet sizes. Both ranges are worked out from the earlier betting, so they are estimates.`;
   const why = x.players > 2 ? `An estimate: no exact solution exists with ${x.players} players.` : "An estimate: this flop cannot be solved exactly here yet.";
   if (x.doubt) return `${why} It leans to folding, although your ${pct(x.equity)} equity is more than the ${pct(x.need)} the price needs. ${x.street < 3 ? "Equity is not all won while more bets can follow, so that can be right, but it can also be an error of the estimate" : "That can be an error of the estimate"}. Treat the spot as close.`;
   return `${why} ${x.spread > 0.25 ? "Two runs disagreed, so treat the spot as open." : x.spread > 0.1 ? "Two runs roughly agreed." : "Two runs agreed."} Bet sizes are the least certain part.`;
+}
+/** How far a solution is from perfect play. What rounds to nothing is still not nothing. */
+const within = (x) => (x < 0.0005 ? "less than 0.1% of the pot away from perfect play" : `within ${pct(x, 1)} of the pot of perfect play`);
+/** howSure() for all decisions of a hand after the flop at once: a sentence or a few, each said one time. What only one of them needs is doubtSay(). */
+export function howSureAll(spots, hand) {
+  const done = spots.filter((x) => x.street && x.state === "done");
+  const [exact, est] = [done.filter((x) => !unsure(x)), done.filter(unsure)];
+  const out = [];
+  const names = (l) => ((s) => (s.length > 1 ? `${s.slice(0, -1).join(", ")} and ${s.at(-1)}` : s[0]))([...new Set(l.map((x) => STREETS[x.street].toLowerCase()))]);
+  if (exact.length) {
+    const from = [...new Set(exact.map((x) => x.from))];
+    const start = from.length > 1 ? "Partly from a stored flop and partly solved for two players" : from[0] === "library" ? "From a stored flop" : "Solved for two players";
+    out.push(`${est.length ? `The ${names(exact)}: ${start[0].toLowerCase()}${start.slice(1)}` : start}, ${within(Math.max(...exact.map((x) => x.exploit ?? 0)))} for its bet sizes.${from.includes("solver") ? " Both ranges are worked out from the earlier betting, so they are estimates." : ""}`);
+  }
+  if (est.length) {
+    const many = Math.max(...est.map((x) => x.players || 2));
+    const rough = est.find((x) => x.rough);
+    out.push(rough ? howSure(rough, hand) : est.some((x) => x.from !== "sampled") ? howSure(est.find((x) => x.from !== "sampled"), hand)
+      : `The ${names(est)}: an estimate, because ${many > 2 ? `no exact solution exists with ${many} players` : "this cannot be solved exactly here yet"}. Bet sizes are the least certain part.`);
+  }
+  return out.join(" ");
+}
+/** What makes the estimate of one decision weaker than the others, or "". */
+export function doubtSay(x) {
+  if (x.state !== "done" || x.from !== "sampled") return "";
+  if (x.doubt) return `The estimate leans to folding, although your hand wins often enough for the price.${x.street < 3 ? " That can be right, because more bets can follow." : ""} Treat the spot as close.`;
+  return x.spread > 0.25 ? "Two estimates disagreed, so treat the spot as open." : "";
 }
 export const unsure = (x) => x.from === "sampled" || !!x.bare;
 /** A grade in words. Estimates are never called mistakes. */
@@ -360,7 +390,8 @@ export function verdict(x) {
 }
 /** "call 78%, raise to $24 22%" */
 export const mixWords = (hand, x) => x.d.acts.map((a, i) => [a, x.d.freq[i]]).filter((q) => q[1] >= 0.02).sort((a, b) => b[1] - a[1]).map(([a, f]) => `${optionWord(hand, a)} ${pct(f)}`).join(", ");
-export const optionWord = (hand, a) => ({ f: "fold", x: "check", c: "call", b: `bet ${money(hand, a.to || 0)}`, r: `raise to ${money(hand, a.to || 0)}` })[a.t].replace(/^(bet|raise to).*/, (t) => (a.allin ? "all-in" : t));
+/** One of the solver's options; `write` is money() for an amount the player told. */
+export const optionWord = (hand, a, write = inChipsOf) => ({ f: "fold", x: "check", c: "call", b: `bet ${write(hand, a.to || 0)}`, r: `raise to ${write(hand, a.to || 0)}` })[a.t].replace(/^(bet|raise to).*/, (t) => (a.allin ? "all-in" : t));
 
 /** What a stored chat keeps of an answer, small enough to sync. */
 export const brief = (x) => ({ at: x.at, street: x.street, state: x.state, from: x.from, why: x.why || "", ...(x.state === "done" && { acts: x.d.acts, f: x.d.freq.map((q) => Math.round(q * 1000) / 1000), e: x.d.ev && x.d.ev.map((q) => Math.round(q * 100) / 100), pot: x.d.pot, i: x.chosen, exploit: x.exploit ?? null, spread: x.spread ?? null, players: x.players ?? null }) });

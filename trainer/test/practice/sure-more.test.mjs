@@ -18,7 +18,7 @@ const spec = (o) => D.validateSpec({ name: "Mine", ...o }).spec;
 test("a custom drill says how much of it is among the reliable spots", () => {
   const is = (o, x) => assert.equal(D.sureOf(spec(o)), x, JSON.stringify(o));
   is({ street: "preflop", hero: ["BB"], villain: ["BTN"], spots: ["vs_open"] }, "all");
-  is({ street: "preflop", hero: ["BTN"], spots: ["vs_open"] }, "all");
+  is({ street: "preflop", hero: ["BTN"], spots: ["vs_open"] }, "none");
   is({ street: "preflop", hero: ["BTN"] }, "some");
   is({ street: "preflop", hero: ["CO"], spots: ["rfi"], stacks: [100, 40] }, "some");
   is({ street: "preflop", hero: ["CO"], spots: ["rfi"], stacks: [40] }, "none");

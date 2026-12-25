@@ -1,5 +1,6 @@
 // The ideas the tutor teaches, in one table: what players call them, the lesson and the drills that go with each.
-// Plan, quiz and memory all speak about these, so "turn barrels" means the same thing everywhere. Pure data.
+// Plan, quiz and memory all speak about these, so an idea has the same name everywhere. `name` is plain words, `term` what poker
+// players call it, shown beside the name where there is room to learn it. Pure data.
 
 import { isCrowd } from "./crowd.js";
 
@@ -8,30 +9,30 @@ import { isCrowd } from "./crowd.js";
  * go on with the same idea, in order; a plan gives the first one not read yet (lessonsOf).
  */
 export const TOPICS = [
-  { id: "four-bet", name: "4-bet pots", lesson: "threebetpots", drills: ["vs-4bet", "4bet-pots"], words: /\b4-?\s?bet/ },
-  { id: "facing-threebet", name: "facing a 3-bet", lesson: "threebetpots", drills: ["vs-3bet"], words: /\b(facing|against|vs\.?|defend\w*|calling|versus)\s+(a |an |the )?(3-?\s?bets?|reraises?)(?!\s*pots?)|got (3-?\s?bet|reraised)/ },
-  { id: "threebet-pots", name: "3-bet pots", lesson: "threebetpots", drills: ["3bet-pots"], words: /\b3-?\s?bet(ted)?\s*pots?/ },
-  { id: "threebet", name: "3-betting", lesson: "threebet", drills: ["vs-open", "squeeze"], words: /\b3-?\s?bet|squeez|reraising|facing an? (open|raise)|cold.?call/ },
+  { id: "four-bet", name: "pots raised three times", term: "4-bet pots", lesson: "threebetpots", drills: ["vs-4bet", "4bet-pots"], words: /\b4-?\s?bet|raised three times/ },
+  { id: "facing-threebet", name: "facing a re-raise", term: "3-bet", lesson: "threebetpots", drills: ["vs-3bet"], words: /\b(facing|against|vs\.?|defend\w*|calling|versus)\s+(a |an |the )?(3-?\s?bets?|re-?raises?)(?!\s*pots?)|got (3-?\s?bet|reraised)/ },
+  { id: "threebet-pots", name: "re-raised pots", term: "3-bet pots", lesson: "threebetpots", drills: ["3bet-pots"], words: /\b(3-?\s?bet(ted)?|re-?raised)\s*pots?/ },
+  { id: "threebet", name: "re-raising before the flop", term: "3-bet", lesson: "threebet", drills: ["vs-open", "squeeze"], words: /\b3-?\s?bet|squeez|re-?raising|facing an? (open|raise)|cold.?call/ },
   { id: "limpers", name: "limpers and limped pots", lesson: "limped", drills: ["limpers", "live-pots", "mw-limp"], words: /\blimp/ },
-  { id: "multiway", name: "multiway pots", lesson: "multi-bluff", drills: ["mw-bet", "mw-face", "mw-late", "mw-limp"], words: /multi-?\s?way|(three|four|several|many|more) (players|opponents)/ },
+  { id: "multiway", name: "three or more players", term: "multiway", lesson: "multi-bluff", drills: ["mw-bet", "mw-face", "mw-late", "mw-limp"], words: /multi-?\s?way|(three|four|several|many|more) (players|opponents)/ },
   { id: "blind-battle", name: "blind against blind", lesson: "blinds", drills: ["blinds"], words: /blind (vs\.?|against|versus|on) blind|\b(sb|bb) (vs\.?|against|versus) (sb|bb)\b|\bbvb\b/ },
   { id: "bb-defence", name: "big blind defence", lesson: "blinds", drills: ["bb-defend"], words: /big blind|\bbb\b|defend\w* (the |my )?blinds?/ },
   { id: "checkraise", name: "check-raises", lesson: "checkraise", drills: ["vs-raise"], words: /check-?\s?rais/ },
   { id: "turn-cards", name: "which turn cards to bet again", lesson: "turncard", drills: ["turn-barrel"], words: /\b(which|what|good|bad|high|low|scare)\b.{0,12}\b(turn cards?|turns?\b.{0,12}\bbarrel)|\bscare cards?\b|\bgive up\b.{0,16}\bturn/ },
   { id: "second-bet", name: "which hands call a second bet", lesson: "secondbet", drills: ["turn-defence"], words: /\bcall\w*\b.{0,16}\b(second bet|second barrel)|\b(second|top|low|bottom|middle) pair\b.{0,24}\bturn/ },
-  { id: "thin-river", name: "thin bets on the river", lesson: "thinriver", drills: ["river-bet"], words: /\bthin(ly)?\b/ },
+  { id: "thin-river", name: "betting medium hands on the river", term: "thin value", lesson: "thinriver", drills: ["river-bet"], words: /\bthin(ly)?\b|medium hands on the river/ },
   { id: "river-bluffs", name: "choosing river bluffs", lesson: "betterbluff", drills: ["river-bet"], words: /\bbluff(s|ing)?\b(?!-?\s?catch).{0,24}\briver|\briver\b.{0,8}\bbluff(s|ing)?\b(?!-?\s?catch)|\bmissed (flush |straight )?draws?/ },
   { id: "late-sizes", name: "bet sizes on the turn and river", lesson: "howbig", drills: ["river-bet", "turn-barrel"], words: /\b(how (big|much)|(what|which) size)\b.{0,30}\bbet\w*\b.{0,20}\b(turn|river)|\bbet siz\w+\b.{0,20}\b(turn|river)|\b(turn|river) bet siz/ },
   { id: "river-price", name: "calling the river by the price", lesson: "rivercall", drills: ["river-call"], words: /\briver\b.{0,24}\b(price|size)|\b(price|size)\b.{0,24}\briver (call|bet)/ },
   { id: "turn-probe", name: "the turn after a checked flop", lesson: "quiet", then: ["checkedflop"], drills: ["turn-probe"], words: /\bprob(e|es|ing)\b|delayed|checked flop|flop (goes|went|was|is) check|checks? through/ },
   { id: "turn-defence", name: "facing a turn bet", lesson: "turndefence", then: ["secondbet"], drills: ["turn-defence"], words: /\b(facing|against|vs\.?|call\w*|fold\w* to|defend\w*)\b.{0,16}\b(turn|barrels?|second bet)/ },
-  { id: "turn-barrel", name: "turn barrels", lesson: "turn", then: ["turncard"], drills: ["turn-barrel"], words: /barrel|second bet|\bturns?\b(?! out)/ },
-  { id: "river-call", name: "river bluff-catching", lesson: "river", then: ["rivercall"], drills: ["river-call"], words: /bluff-?\s?catch|hero call|blockers?\b|\b(facing|call\w*|fold\w*|defend\w*)\b.{0,16}\briver/ },
+  { id: "turn-barrel", name: "betting again on the turn", term: "second barrel", lesson: "turn", then: ["turncard"], drills: ["turn-barrel"], words: /barrel|second bet|\bturns?\b(?! out)/ },
+  { id: "river-call", name: "calling river bets", term: "bluff-catching", lesson: "river", then: ["rivercall"], drills: ["river-call"], words: /bluff-?\s?catch|hero call|blockers?\b|\b(facing|call\w*|fold\w*|defend\w*)\b.{0,16}\briver/ },
   { id: "river-bet", name: "river value and bluffs", lesson: "bluffs", then: ["betterbluff", "thinvalue", "thinriver"], drills: ["river-bet"], words: /\brivers?\b|thin value|value bet/ },
   { id: "sizing", name: "bet sizes", lesson: "sizing", then: ["howbig"], drills: ["cbet-ip", "river-bet"], words: /\bsiz(e|es|ing)\b|how (big|much) (to|should i) bet/ },
-  { id: "facing-cbet", name: "facing a c-bet", lesson: "facing", drills: ["vs-cbet"], words: /\b(facing|against|vs\.?|call\w*|fold\w* to|defend\w*)\b.{0,16}\b(c-?\s?bets?|flop|continuation)/ },
-  { id: "cbet", name: "c-betting", lesson: "cbet", drills: ["cbet-ip", "cbet-oop"], words: /\bc-?\s?bet|continuation bet|\bflops?\b/ },
-  { id: "advantage", name: "range advantage", lesson: "advantage", drills: ["cbet-ip", "cbet-oop"], words: /(range|nut) advantage/ },
+  { id: "facing-cbet", name: "facing a flop bet", term: "c-bet", lesson: "facing", drills: ["vs-cbet"], words: /\b(facing|against|vs\.?|call\w*|fold\w* to|defend\w*)\b.{0,16}\b(c-?\s?bets?|flop|continuation)/ },
+  { id: "cbet", name: "betting the flop after you raised", term: "c-bet", lesson: "cbet", drills: ["cbet-ip", "cbet-oop"], words: /\bc-?\s?bet|continuation bet|\bflops?\b(?! helps)/ },
+  { id: "advantage", name: "whose hands the flop helps", term: "range advantage", lesson: "advantage", drills: ["cbet-ip", "cbet-oop"], words: /(range|nut) advantage|hands the flop helps/ },
   { id: "odds", name: "pot odds", lesson: "odds", drills: ["vs-cbet", "river-call"], words: /\bodds\b|\bmdf\b|\bprice\b|minimum defen/ },
   { id: "draws", name: "playing draws", lesson: "draws", drills: ["draws"], words: /\bdraws?\b|semi-?\s?bluff|gutshot|open-?\s?ended/ },
   { id: "equity", name: "equity and outs", lesson: "equity", drills: ["vs-cbet"], words: /\bequity\b|\bouts\b/ },

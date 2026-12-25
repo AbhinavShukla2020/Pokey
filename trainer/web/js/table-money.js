@@ -26,24 +26,43 @@ export function rakeWords(unit) {
   return `${own} A room that takes, for example, 10% up to $7 takes more than that ${cap < 7 ? "from every pot" : `from pots below ${dollars(140)} and less from bigger ones`}.`;
 }
 
+/** At a live table there are no cents: the smallest chip is a dollar. True for blinds in whole dollars, played live. */
+export const wholeDollars = (g) => !!g?.live && Number.isInteger(g.sb) && Number.isInteger(g.bb) && g.bb >= 1;
 /**
- * How to write amounts. `unit` is the big blind in dollars, or 0 for big blinds:
- * {size: how much one big blind is, num(x): "5.5" or "$11", say(x): "5.5 bb" or "$11", act(a, {pot}), text(words)}.
- * `say` writes the money another way, for a hand with a currency of its own.
+ * An amount in big blinds in chips a live table has, in dollars. The solver's small blind is half the big one, so what is just the
+ * blinds is told as the table posts them. Something is never called nothing. For showing only: nothing is computed or graded with it.
  */
-export function writer(unit, say) {
-  if (!unit) return { money: false, size: 1, num: bb, say: (x) => `${bb(x)} bb`, act: actLabel, text: (t) => t };
+export function inChips(x, { sb, bb: unit }) {
+  const v = Math.abs(x);
+  const at = Math.abs(v - 0.5) < 1e-6 ? sb : Math.abs(v - 1.5) < 1e-6 ? sb + unit : v * unit < 0.005 ? 0 : Math.max(1, Math.round(v * unit));
+  return x < 0 ? -at : at;
+}
+
+/**
+ * How to write amounts. `unit` is the big blind in dollars, or 0 for big blinds. Two kinds of amounts:
+ *   num(x), chips(x), act(a, {pot})  what lies on a table: bets, pots, stacks. "5.5", "5.5 bb"; "$11". Whole dollars with `live`.
+ *   say(x)                           what something is worth or costs, to the cent: "$0.35"
+ * `text(words)` changes the amounts in a sentence: those with two decimals ("0.35 bb") are values, the others chips.
+ * `size` is how much one big blind is. `say` writes the money another way, for a hand with a currency of its own.
+ * `live`: {sb, bb} of a table without cents (wholeDollars).
+ */
+export function writer(unit, say, live) {
+  if (!unit) return { money: false, size: 1, num: bb, say: (x) => `${bb(x)} bb`, chips: (x) => `${bb(x)} bb`, act: actLabel, text: (t) => t };
   const $ = say || ((x) => dollars(x * unit));
+  const chips = live ? (x) => dollars(inChips(x, live)) : $;
+  const VERB = "calls?|called|calling|raises?|raised|raising|opens?|opening|bets?|betting|all-in";
+  // "1.50 bb" is what something is worth; a bet of 2.25 has a verb before it.
+  const worth = (x, before) => /worth [\u2212-]?$/i.test(before) || (/\.\d\d$/.test(x) && !new RegExp(`\\b(?:${VERB})(?: to)? $`, "i").test(before));
   const words = (t) => String(t)
     // "Checking is worth 0.53 bb, 0.24 more than betting": the second figure is an amount too, said without its unit.
     .replace(/( worth [\u2212-]?\d+(?:\.\d\d)? bb(?:,| and)(?:[^%]|\d%){0,40}? )([\u2212-]?\d+\.\d\d)(?!\d|\s*(?:%|bb\b))/g, "$1$2 bb")
     // A rate or a depth is told in big blinds everywhere, so those stay.
-    .replace(/(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?) bb\b(?! (?:per|deep|a hand))/g, (_, a, b) => `${$(+a)}-${$(+b)}`)
-    .replace(/(\u2212|-)?(\d+(?:\.\d+)?) bb\b(?! (?:per|deep|a hand))/g, (_, minus, x) => $(minus ? -x : +x))
-    .replace(/\b(calls?|called|calling|raises?|raised|raising|opens?|opening|bets?|betting|all-in)( to)? (\d+(?:\.\d+)?)(?!\d|\.\d|\s*(?:%|times|of|in \d))/gi, (_, verb, to, x) => `${verb}${to || ""} ${$(+x)}`)
-    .replace(/\b(to win|pot of|pot is) (\d+(?:\.\d+)?)(?!\d|\.\d|\s*%)/gi, (_, w, x) => `${w} ${$(+x)}`);
+    .replace(/(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?) bb\b(?! (?:per|deep|a hand))/g, (_, a, b) => `${chips(+a)}-${chips(+b)}`)
+    .replace(/(\u2212|-)?(\d+(?:\.\d+)?) bb\b(?! (?:per|deep|a hand))/g, (_, minus, x, at, all) => (worth(x, all.slice(Math.max(0, at - 24), at)) ? $ : chips)(minus ? -x : +x))
+    .replace(new RegExp(`\\b(${VERB})( to)? (\\d+(?:\\.\\d+)?)(?!\\d|\\.\\d|\\s*(?:%|times|of|in \\d))`, "gi"), (_, verb, to, x) => `${verb}${to || ""} ${chips(+x)}`)
+    .replace(/\b(to win|pot of|pot is) (\d+(?:\.\d+)?)(?!\d|\.\d|\s*%)/gi, (_, w, x) => `${w} ${chips(+x)}`);
   return {
-    money: true, size: unit, num: $, say: $, text: words,
-    act: (a, o) => (a.allin && !o?.short ? `All-in ${$(a.to)}` : a.t === "r" && !a.allin && !o?.short ? `Raise to ${$(a.to)}` : a.t === "b" && !o?.pot && !a.allin ? `Bet ${$(a.to)}` : actLabel(a, o)),
+    money: true, size: unit, num: chips, say: $, chips, text: words, whole: !!live,
+    act: (a, o) => (a.allin && !o?.short ? `All-in ${chips(a.to)}` : a.t === "r" && !a.allin && !o?.short ? `Raise to ${chips(a.to)}` : a.t === "b" && !o?.pot && !a.allin ? `Bet ${chips(a.to)}` : actLabel(a, o)),
   };
 }

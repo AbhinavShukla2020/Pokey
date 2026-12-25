@@ -99,7 +99,7 @@ export function planPart({ off }) {
       c.send("Talk me through this week's plan. What should I watch for?", { effort: "high", lookups: false });
     };
     fill(box,
-      h("div.tm-plan-top", h("div", h("h3", `This week: ${topic(plan.topic).name}`), h("small.soft", `Made ${ago(plan.made)}`)), h("span.num.tm-count", `${p.done} of ${p.of}`)),
+      h("div.tm-plan-top", h("div", h("h3", `This week: ${topic(plan.topic).name}`), topic(plan.topic).term && h("small.soft", `Players say: ${topic(plan.topic).term}`), h("small.soft", `Made ${ago(plan.made)}`)), h("span.num.tm-count", `${p.done} of ${p.of}`)),
       plan.note && h("p.tm-note", { role: "status" }, plan.note), why,
       today.state !== "done" && !all && h("button.tm-first", { type: "button", onclick: () => go("practice", { mode: "daily" }) }, h("span", h("b", today.state === "begun" ? "First, carry on with today's session" : "First, today's session"), h("span.soft", `${today.left} spots, some of them on this`)), icon("next")),
       focuses.filter((w) => w.state === "ready").slice(0, 1).map((w) => h("button.tm-first", { type: "button", onclick: () => go("practice", { mode: "retest", focus: w.id }) }, h("span", h("b", "Take a re-test"), h("span.soft", `${SPOTS} spots show whether this has got better: ${w.title[0].toLowerCase()}${w.title.slice(1)}`)), icon("next"))),

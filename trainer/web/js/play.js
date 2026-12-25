@@ -37,10 +37,12 @@ const signedBB = (x) => signed(x, Math.abs(x) >= 100 ? 0 : 1);
 const gain = (x) => (unit().money ? (x > 0 ? "+" : "") + unit().num(x) : signedBB(x));
 const gainIn = (x) => (unit().money ? gain(x) : `${signedBB(x)} bb`);
 const num = (x) => unit().num(x);
-const amount = (x) => unit().say(x);
+const amount = (x) => unit().chips(x);
+/** What a decision gave up, to the cent. */
+const cost = (x) => unit().say(x);
 /** A size as it stands in the field where it can be typed: 7.5, 12.50 in dollars. */
 const typed = (x) => {
-  const v = Math.round(x * unit().size * 100) / 100;
+  const v = unit().whole ? Math.round(x * unit().size) : Math.round(x * unit().size * 100) / 100;
   return unit().money && !Number.isInteger(v) ? v.toFixed(2) : String(v);
 };
 /** Chips (hundredths of a bb) in a whole dollar where bets are made in whole dollars, else 0. */
@@ -933,7 +935,7 @@ function openRoom(root, leave) {
 
   /* ----- reviews ----- */
   const gradeTag = (x) => x.state === "wait" ? h("span.tag", "Solving") : x.state === "none" ? h("span.tag", "Not graded")
-    : h("span.tag", { class: toneOf(x.grade) }, GRADES[x.grade].label, x.loss > 0.005 ? ` \u2212${unit().money ? amount(x.loss) : `${x.loss.toFixed(2)} bb`}` : "");
+    : h("span.tag", { class: toneOf(x.grade) }, GRADES[x.grade].label, x.loss > 0.005 ? ` \u2212${unit().money ? cost(x.loss) : `${x.loss.toFixed(2)} bb`}` : "");
   const wordOf = (x, label = unit().act) => {
     const t = x.did;
     const to = t.length > 1 ? parseFloat(t.slice(1)) : undefined;
@@ -954,7 +956,7 @@ function openRoom(root, leave) {
       T.run.length > 1 && runChart(T.run),
       h("div.playstats",
         cell(String(s.hands), "hands"), cell(`${gain(s.won)}`, unit().money ? "won" : "bb won", s.won > 0 ? "ok" : ""),
-        cell(s.hands >= 30 ? signed(k.rate, 0) : "\u2013", "bb per 100 hands"), cell(unit().money ? num(s.evLost) : s.evLost.toFixed(1), unit().money ? "given up" : "bb given up"),
+        cell(s.hands >= 30 ? signed(k.rate, 0) : "\u2013", "bb per 100 hands"), cell(unit().money ? cost(s.evLost) : s.evLost.toFixed(1), unit().money ? "given up" : "bb given up"),
         s.seen > 0 && cell(share(s.vp, s.seen), "of hands played"), s.seen > 0 && cell(share(s.pf, s.seen), "raised before the flop")),
       s.graded > 0 && gradeBar(s),
       k && h("p.soft", h("small", s.hands < 30 ? "Far too few hands for the win rate to mean anything." : `Luck alone can move a sample this size by about ${Math.round(k.swing)} bb per 100 either way.`, " Decisions tell you more than results.")),
@@ -997,7 +999,7 @@ function openRoom(root, leave) {
       T.run.length > 1 && runChart(T.run),
       h("p.soft", s.hands < 30 ? "A result over so few hands is nearly all luck. Look at the decisions." : `That is ${signed(k.rate, 0)} bb per 100. Luck alone moves a sample this size by about ${Math.round(k.swing)} either way.`),
       s.graded > 0 && gradeBar(s),
-      s.evLost >= 0.05 && h("p", `Your graded decisions gave up ${unit().money ? amount(s.evLost) : `${s.evLost.toFixed(1)} bb`} against the solver.`),
+      s.evLost >= 0.05 && h("p", `Your graded decisions gave up ${unit().money ? cost(s.evLost) : `${s.evLost.toFixed(1)} bb`} against the solver.`),
       s.seen > 0 && h("p.soft", `You played ${share(s.vp, s.seen)} of your hands and raised ${share(s.pf, s.seen)} before the flop.`),
       look.length > 0 && h("h3", look.length > 1 ? `${["", "", "Two", "Three"][look.length]} decisions worth another look` : "One decision worth another look"),
       look.length > 0 && lookList(look),

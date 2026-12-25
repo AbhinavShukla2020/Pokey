@@ -18,8 +18,8 @@ const none = { leaks: [], signs: [], hands: 0, byStreet: [], byPosition: [] };
 
 test("what Claude may suggest is sure; the rest is listed for requests only", async () => {
   const [a, b] = (await helpFor({ kind: "topic" })).split("never suggest one yourself");
-  for (const id of ["vs-open", "cbet-ip", "river-bet"]) assert.ok(a.includes(`${id} (`), id);
-  for (const id of ["vs-4bet", "3bet-pots", "mw-bet"]) assert.ok(!a.includes(`${id} (`) && b.includes(`${id} (`), id);
+  for (const id of ["bb-defend", "cbet-ip", "river-bet"]) assert.ok(a.includes(`${id} (`), id);
+  for (const id of ["vs-open", "vs-4bet", "3bet-pots", "mw-bet"]) assert.ok(!a.includes(`${id} (`) && b.includes(`${id} (`), id);
 });
 
 test("a drill asked for by name opens", async () => {
@@ -38,7 +38,7 @@ test("plans and looks back name sure drills, a goal of the player's own is kept"
   const at = (x) => makePlan({ analysis: none, sessions: [], drills: list(), byName: byName(), ...x });
   const drill = (p) => p.steps.find((s) => s.kind === "drill")?.drill;
   assert.ok(SURE.has(drill(at({}))));
-  assert.ok(SURE.has(drill(at({ wish: { topic: "threebet", at: 1, name: "3-betting" } }))));
+  assert.ok(SURE.has(drill(at({ wish: { topic: "bb-defence", at: 1, name: "defending the big blind" } }))));
   const own = at({ wish: { topic: "four-bet", at: 1, name: "4-bet pots" } });
   assert.equal(own.topic, "four-bet");
   assert.equal(drill(own), "vs-4bet");
@@ -53,10 +53,11 @@ test("plans and looks back name sure drills, a goal of the player's own is kept"
 
 test("a quiz on an idea takes its sure drills, and one asked for by name is dealt", async () => {
   for (let i = 0; i < 4; i++) {
-    const { d } = await quiz.make("threebet", Array.from({ length: i }, () => ({ right: null, q: {} })));
-    assert.equal(d.drill, "vs-open");
+    const { d } = await quiz.make("bb-defence", Array.from({ length: i }, () => ({ right: null, q: {} })));
+    assert.equal(d.drill, "bb-defend");
   }
-  assert.ok(!topic("four-bet").drills.some((x) => SURE.has(x)));
+  for (const t of ["threebet", "four-bet"]) assert.ok(!topic(t).drills.some((x) => SURE.has(x)), t);
+  assert.ok(["vs-open", "squeeze"].includes((await quiz.make("threebet", [])).d.drill));
   const { d } = await quiz.make("four-bet", []);
   assert.ok(["vs-4bet", "4bet-pots"].includes(d.drill), d.drill);
 });

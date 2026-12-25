@@ -190,7 +190,7 @@ async function main() {
   ok((await p.locator(".practice button:visible:not(.pr-seatrow button, .pr-endless .seg button)").count()) <= 5, "the list opens with a handful of choices");
   await p.click("text=More ways to practise");
   await p.fill(".pr-find input", "bluff");
-  ok((await p.locator(".pr-line").count()) > 1 && (await p.locator(".pr-line", { hasText: "River bluff-catching" }).count()) === 1, "search finds drills in every subject");
+  ok((await p.locator(".pr-line").count()) > 1 && (await p.locator(".pr-line", { hasText: "Calling a river bet" }).count()) === 1, "search finds drills in every subject");
   await p.fill(".pr-find input", "");
   await p.click(".pr-goals >> text=Your own drills");
   await p.click(".pr-found >> text=Build a drill");

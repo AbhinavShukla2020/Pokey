@@ -7,6 +7,7 @@ const path = require("path");
 const { spawn } = require("child_process");
 const pw = require("playwright");
 const web = path.join(__dirname, "../../web");
+process.exitCode = 1; // until the end is reached: a host that does not start would otherwise end this quietly, as if all were well
 const port = process.env.PORT || 8199;
 const base = `http://localhost:${port}/`;
 const kind = process.env.ENGINE || "chromium";
@@ -52,6 +53,7 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
         await there(".pr-next", "and marks the answer");
       };
       await p.goto(base);
+      await p.click(".ld-play");
       await there(".hm-hand button.act", "Home deals a hand");
       await go("practice", { drill: "vs-3bet" });
       await answer("Practice deals before the flop");

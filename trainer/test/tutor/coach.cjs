@@ -316,20 +316,23 @@ const claude = (opt) => {
     assert.ok(!left.list.length && Object.keys(left.dropped).length === 1);
   });
 
-  await test("the hand on Home is coached the same way", {}, async (p) => {
-    await p.waitForSelector(".home .act");
-    await p.locator(".home .act").first().click();
+  // Somebody who has played before, and a first visit, which opens with a page of its own.
+  const data = Object.fromEntries(Object.entries(sessions()).map(([k, v]) => ["sessions:" + k, v]));
+  for (const [who, opt] of [["who has played before", { data }], ["on a first visit", {}]]) await test(`the hand on Home is coached the same way, for somebody ${who}`, opt, async (p) => {
+    if (!opt.data) await p.click("text=Deal me a hand");
+    await p.waitForSelector(".home .act:visible");
+    await p.locator(".home .act:visible").first().click();
     await p.waitForSelector(".co-tip");
     await done(p);
-    await p.shot("home");
+    await p.shot(opt.data ? "home" : "home-first");
+    if (!opt.data) return;
     await p.waitForTimeout(350);
     await p.click("text=Next hand");
-    await p.waitForSelector(".home .act");
+    await p.waitForSelector(".home .act:visible");
   });
 
   /* ---------- the Tutor screen ---------- */
 
-  const data = Object.fromEntries(Object.entries(sessions()).map(([k, v]) => ["sessions:" + k, v]));
   await test("the front: own mistakes, leak, lesson; the chat survives leaving", { at: "#tutor", data }, async (p) => {
     await p.waitForSelector(".tfront .morerow");
     assert.equal(await p.locator(".tf-asks").first().locator("li:visible").count(), 3);
@@ -352,6 +355,7 @@ const claude = (opt) => {
   await test("tapping a hand in: only legal actions, solved, asked about, what if, reopened", { at: "#tutor", claude: { wait: 20 } }, async (p) => {
     await p.click(".tf-ask >> text=Tap in a hand");
     await p.waitForSelector(".hb");
+    await p.click(".hb-table summary");
     await p.selectOption(".hb select", "1/2").catch(() => {});
     await p.click(".hb-row .seg button:text-is('6')");
     await p.shot("builder");

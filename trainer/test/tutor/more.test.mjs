@@ -145,7 +145,7 @@ test("plan: changes when results change, and says why", () => {
   assert.match(P.outdated(p, world(fixed)), /no longer (stands out|a weak spot)/);
   const n = P.nextPlan(p, world(fixed), "why");
   assert.equal(n.note, "why");
-  assert.equal(n.past[0].title, "Turn barrels");
+  assert.equal(n.past[0].title, "Betting again on the turn");
 });
 
 test("look back: known costs first, preflop only fills up, one hand once", () => {
@@ -173,8 +173,8 @@ test("memory: habits of asking, struggles, and the player's own hand on it", () 
   m = M.heard(m, "I still don't get it", "turn-barrel", NOW);
   m = M.explained(m, "turn-barrel", NOW);
   const say = M.memoryLines(m, "turn-barrel")[0];
-  assert.match(say, /explained before: Turn barrels/);
-  assert.match(say, /found hard: Turn barrels/);
+  assert.match(say, /explained before: Betting again on the turn/);
+  assert.match(say, /found hard: Betting again on the turn/);
   assert.ok(M.memoryLines(m)[0].length < 900);
   m = { ...m, list: m.list.map((x) => (x.id === "e-turn-barrel" ? { ...x, text: "Mine", own: true } : x)) };
   assert.equal(M.explained(m, "turn-barrel", NOW + 5).list.find((x) => x.id === "e-turn-barrel").text, "Mine");

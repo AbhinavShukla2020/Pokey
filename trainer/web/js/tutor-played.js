@@ -15,8 +15,8 @@ import { name, prettyAll, read } from "./cards.js";
 import { inBB } from "./dealer.js";
 import { cardRow, toldActs } from "./table.js";
 import { settings } from "./settings.js";
-import { actions, follow, fromHistory, money, problem, says, titleOf, worth } from "./hand.js";
-import { writer } from "./table-money.js";
+import { actions, follow, fromHistory, inChipsOf, money, problem, says, titleOf, worth } from "./hand.js";
+import { wholeDollars, writer } from "./table-money.js";
 import { howSure, optionWord, unsure, verdict } from "./hand-solve.js";
 import { roughness } from "./tutor-facts.js";
 import { crowdRough } from "./tutor-crowd.js";
@@ -77,7 +77,7 @@ export function playedChips(chat, off) {
 /* ---------- one decision, as plain data ---------- */
 
 /** The dealer counts in chips, the solver in big blinds. */
-const did = (hand, a) => optionWord(hand, { ...a, to: a.to === undefined ? undefined : inBB(a.to) });
+const did = (hand, a) => optionWord(hand, { ...a, to: a.to === undefined ? undefined : inBB(a.to) }, money);
 /** The hand up to this decision, in its own money. */
 function soFar(hand, at) {
   const out = [];
@@ -137,13 +137,13 @@ async function reasons(x) {
 /** The money of a hand, kept with its cards: a hand in dollars is told in dollars throughout. */
 const unitOf = (hand) => (hand.cur ? { cur: hand.cur, bb: hand.bb } : null);
 const soundUnit = (u) => (u && typeof u.cur === "string" && num(u.bb) && u.bb > 0 ? u : { cur: "", bb: 1 });
-const inMoney = (hand) => writer(hand.cur ? hand.bb : 0, hand.cur && ((x) => worth(hand, x))).text;
+const inMoney = (hand) => writer(hand.cur ? hand.bb : 0, hand.cur && ((x) => worth(hand, x)), hand.cur === "$" && wholeDollars(hand) && hand).text;
 /** What a card shows of a decision and keeps with the chat. */
 export async function stepData(x, hand, n, of) {
   const s = x.step;
   const v = verdict(x);
   const base = {
-    n, of, s: x.street, b: s.board, c: hand.cards, p: SEATS[hand.n][hand.hero], pot: money(hand, s.pot), call: s.toCall > 0 ? money(hand, s.toCall) : "", h: soFar(hand, x.at), cash: hand.cur ? 1 : 0,
+    n, of, s: x.street, b: s.board, c: hand.cards, p: SEATS[hand.n][hand.hero], pot: inChipsOf(hand, s.pot), call: s.toCall > 0 ? inChipsOf(hand, s.toCall) : "", h: soFar(hand, x.at), cash: hand.cur ? 1 : 0,
     did: cap(did(hand, s.act)), sure: howSure(x, hand), rough: x.state === "done" ? roughWords(x, hand) : "", state: x.state,
   };
   if (x.state !== "done") return base;

@@ -60,7 +60,8 @@ const SUIT_NAME = { s: "spades", h: "hearts", d: "diamonds", c: "clubs" };
  * Pick up to n cards: rank first, then suit, both big enough for a thumb.
  * `used()` returns cards taken elsewhere. Call .refresh() when those change, .set(cards) to load.
  */
-export function cardPicker({ n, cards = [], used = () => [], onChange, label }) {
+/** `guess(rank, taken)`: a card for somebody who forgot the suit; `knows(card)` is told when a suit was picked after all. */
+export function cardPicker({ n, cards = [], used = () => [], onChange, label, guess, knows }) {
   let mine = [...cards];
   let open = false;
   let r = null;
@@ -88,8 +89,9 @@ export function cardPicker({ n, cards = [], used = () => [], onChange, label }) 
       })),
       h("div.suits", { role: "group", "aria-label": "Suit" }, ["s", "h", "d", "c"].map((s) => {
         const c = r === null ? null : r * 4 + SUITS.indexOf(s);
-        return h("button", { type: "button", class: "s-" + s, disabled: c === null || taken(c), "aria-label": SUIT_NAME[s], onclick: () => change([...mine, c]) }, { s: "\u2660", h: "\u2665", d: "\u2666", c: "\u2663" }[s]);
+        return h("button", { type: "button", class: "s-" + s, disabled: c === null || taken(c), "aria-label": SUIT_NAME[s], onclick: () => (knows?.(c), change([...mine, c])) }, { s: "\u2660", h: "\u2665", d: "\u2666", c: "\u2663" }[s]);
       })),
+      guess && h("button.pad-any", { type: "button", disabled: r === null, onclick: () => ((c) => c !== null && change([...mine, c]))(guess(r, taken, mine)) }, "I don't remember the suit"),
     ]);
   }
   el.refresh = draw;

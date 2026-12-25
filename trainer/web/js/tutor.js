@@ -72,7 +72,7 @@ export async function drillTool(onSpec) {
       shown++;
       onSpec(v.spec || raw);
       const says = m.sureSays?.(m.sureOf(v.spec || raw)) || "";
-      return { shown: true, name: (v.spec || raw).name, note: `The player sees a card with Start and Save. It has not started.${says && ` The card also says, because Practice is set to Most reliable: "${says}" The player can still have all of it dealt.`}` };
+      return { shown: true, name: (v.spec || raw).name, note: `The player sees a card with Start and Save. It has not started.${says && ` The card also says, because the setting Every kind of spot is off: "${says}" The player can still have all of it dealt.`}` };
     },
   };
 }

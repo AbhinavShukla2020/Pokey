@@ -243,6 +243,18 @@ export async function show(el) {
       numbers.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth", block: "start" });
     } }, h("span", h("b", "Three or more players"), h("small", crowdSay(a.crowd))), icon("next"));
   }
+  /** The player's own hands, entered or imported: one line, never mixed into the numbers here. The page of the hands says the rest. */
+  const ownSay = h("small", "Looking at them");
+  const ownRow = h("button.morerow.pg-own", { type: "button", hidden: true, onclick: () => go("more", { page: "hands" }) }, h("span", h("b", "The hands you brought"), ownSay), icon("next"));
+  async function own() {
+    if (!store.all("meta").some((d) => d.kind === "hands" && d.hands?.length)) return void (ownRow.hidden = true);
+    ownRow.hidden = false;
+    const o = await import("./own-hands.js").then((m) => m.ownLeaks()).catch((e) => console.warn("own hands", e));
+    if (gone) return;
+    const n = o && count(o.graded, "graded hand");
+    ownSay.textContent = !o ? "Compare them with the solver" : o.leaks.length ? `${o.leaks[0].title}, in ${o.leaks[0].hands.length} of them` : !o.n ? "None is graded yet" : `No pattern yet in ${n}${o.more ? `. About ${o.more} more would tell` : ""}`;
+  }
+
   /** Hard and easy spots over time, and what the numbers cost: beside the verdict where there is room, else under All the numbers. */
   function over(steps = trends(all)) {
     return steps.length > 1 && steps.some((x) => x.hard !== null || x.easy !== null) ? trendChart(steps, ROOM() ? 300 : 190)
@@ -593,7 +605,8 @@ export async function show(el) {
     skills = skillMap(all);
     if (job?.live) seen.coach = true; // something is being written there
     if (!a.hands) {
-      fill(body, starting ? h("div.load", { role: "status" }, h("p", "Opening your results.")) : empty());
+      fill(body, starting ? h("div.load", { role: "status" }, h("p", "Opening your results.")) : [ownRow, empty()]);
+      own();
       return;
     }
     coachSig = "";
@@ -609,10 +622,12 @@ export async function show(el) {
         workRow, !ROOM() && workBox,
         !ROOM() && [fold("week", week, "Your week", weekSay(act)), week],
         !ROOM() && a.hands >= ENOUGH && crowdRow(),
+        ownRow,
         fold("nums", numbers, "All the numbers", "Every situation, your habits, missed hands and drills"), numbers,
         fold("coach", deep, "Coach report", latest() ? `Written ${ago(latest().start)}` : "Claude reads your results and makes a plan and drills"), deep),
       habit(act));
     paintWork();
+    own();
     if (seen.nums) drawNumbers();
     look();
     drawCoach();
