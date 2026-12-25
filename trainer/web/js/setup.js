@@ -5,7 +5,7 @@
 import { h, fill } from "./util.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
-import { bigOpens, bigTables } from "./seats.js";
+import { bigNow, bigOpens, bigTables } from "./seats.js";
 import { blinds, rakeWords, wholeDollars, writer } from "./table-money.js";
 import { onlySure } from "./trust.js";
 
@@ -70,10 +70,13 @@ export const differList = (el = h("dl.su-differ")) => {
   return el;
 };
 
-/** What a choice has set, in a sentence. */
-export function said(s = settings()) {
+/**
+ * What a choice has set, in a sentence: only what Practice does with it now. With the reliable spots alone it seats the player's
+ * table and others open small; with every kind of spot the table is theirs once the charts are trained for it, and so are the opens.
+ */
+export function said(s = settings(), { sure = onlySure(), trained = bigNow() } = {}) {
   const u = blinds(s.stakes);
-  return [`${s.seats} seats in the charts`, s.money && u ? `amounts in dollars, 1 bb is $${u.bb}` : "amounts in big blinds (bb)", s.opens ? `opens of ${s.opens === 5 ? "5 bb" : "4 to 5 bb"}` : "opens of 2 to 3 bb"].join(", ");
+  return [`Practice deals ${sure || trained ? s.seats : 6} seats`, s.money && u ? `amounts in dollars, 1 bb is $${u.bb}` : "amounts in big blinds (bb)", s.opens && !sure ? `opens of ${s.opens === 5 ? "5 bb" : "4 to 5 bb"}` : "opens of 2 to 3 bb"].join(", ");
 }
 
 // The answer stays on the page until the player has read it, however often Home draws itself.
@@ -90,7 +93,9 @@ export function setupCard({ alone, done }) {
     const s = settings();
     const live = isLive(s);
     const g = GAMES.find((x) => x.id === s.game);
-    fill(el, h("h2", { tabindex: "-1" }, live ? `Set for ${g.name.toLowerCase()}` : s.game === "online" ? "Set for online play" : "Set for six players"), h("p", `${said(s)}.`),
+    const words = h("p", `${said(s)}.`);
+    if (bigNow() === undefined) bigTables().then(() => fill(words, `${said(settings())}.`), () => {});
+    fill(el, h("h2", { tabindex: "-1" }, live ? `Set for ${g.name.toLowerCase()}` : s.game === "online" ? "Set for online play" : "Set for six players"), words,
       live && h("details.su-more", h("summary", "Where the charts differ from your game"), differList()),
       h("div", h("button.btn", { type: "button", class: alone ? "main" : "", onclick: () => ((answered = false), done()) }, alone ? "Continue" : "Got it")));
     if (focus) el.querySelector("h2").focus({ preventScroll: true });

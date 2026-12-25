@@ -25,6 +25,17 @@ export async function borrowed(n, stack = 100, ask = preflop) {
 }
 export const BORROWED = "The solver was not trained at this table size yet and borrows its 6-max answers. With everyone before the lojack folding they fit; seats before the lojack should play tighter than shown.";
 
+/** Did a seat that six players do not have get further than a fold, or is it the one to act? Only there does the borrowed chart not fit. */
+export const beforeLojack = (line, n) => n > 6 && (line.length < n - 6 || line.slice(0, n - 6).some((t) => t !== "f"));
+/** The same said over such a chart. names: the seats, me: who is to act, foe: who raised last, if anybody did. */
+export function tighter(line, names, me, foe) {
+  const say = "Six-handed chart, play tighter here.";
+  const behind = names.length - 1 - line.length;
+  if (line.every((t) => t === "f")) return `${say} It is made for five players behind ${names[me]}, not ${behind}.`;
+  const early = foe != null && foe !== me && order(names.length).indexOf(foe) < names.length - 6;
+  return `${say} ${early ? `At ${names.length === 7 ? "seven" : "eight"} seats ${names[foe]} raises with fewer hands than it assumes.` : "Six players have no seat before the lojack, and here one is in the pot."}`;
+}
+
 let big;
 let now; // undefined until the charts have been asked
 /** Both bigger tables or neither: a chart for eight that is trained and one for seven that is not would be a broken file. */

@@ -523,6 +523,7 @@ function bigOpen(d) {
 const value2 = (x) => (unit().money ? unit().say(x) : `${x.toFixed(2)} bb`);
 /** The same as a gain or a loss, with its sign. */
 const gain = (x, d = 2) => (unit().money ? (x > 0 ? "+" : "") + unit().say(x) : `${signed(x, d)} bb`);
+const sixSaid = {}; // the spots at which it was said that the table is smaller than the player's: one for each reason, for this visit
 let allReasons = false; // whether every reason is open, for this visit
 /** Everything about one answer. The solver's shares are on the action tiles (`told`); under the verdict is room for words. `more` holds the buttons that only make sense while practising. */
 function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
@@ -996,6 +997,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     return h("div.pr-wait",
       h("dl.bignums.pr-figs", figures.map(([t, v]) => h("div", h("dt", t), h("dd", v)))),
       d.lead && h("p.soft", d.lead === true ? "The next spot after the flop is still being solved. Meanwhile, a decision that leads to one." : ""),
+      // Once a visit for each reason: the player asked for a bigger table than this pot can be dealt at.
+      d.seats?.length === 6 && wantedSeats() > 6 && (sixSaid[!!d.multi] ??= d) === d && h("p.soft.pr-six", `${d.multi ? "Pots with three or more players" : "Spots like this one"} are dealt six-handed for now, not at a table of ${wantedSeats()} like yours.`),
       d.again && h("p.soft", "You missed this idea before. Same thinking, new cards."),
       partly() && h("p.soft.pr-part", partly(), " ", chosen.whole && h("button.btn.small.quiet", { type: "button", onclick: dealAll }, "Deal all of it")),
       h("section.pr-how", h("h3", "How you got here"), way(d)),
