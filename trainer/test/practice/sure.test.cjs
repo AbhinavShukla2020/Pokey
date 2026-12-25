@@ -62,9 +62,12 @@ async function main() {
     ok(!unsure.length, `none of them is graded uncertain, unless it is hardly behind ${at} ${unsure[0] || ""}`);
     ok(new Set(l.map((x) => x.d)).size > 3 && l.some((x) => !x.k.startsWith("pf|")), `they still vary ${at}: ${[...new Set(l.map((x) => x.d))]}`);
     await play({});
-    await p.waitForSelector(row);
-    await p.click(row + " button:has-text('All')");
-    await p.waitForSelector(row + " [aria-pressed=true]:has-text('All')");
+    await p.waitForSelector(".pr-day");
+    await p.evaluate(() => import("/js/app.js").then((m) => m.go("more", { page: "settings" })));
+    await p.locator(".mo-row", { hasText: "Every kind of spot" }).locator("input").click();
+    await p.waitForTimeout(500);
+    await play({});
+    await p.waitForSelector(".pr-day");
     if (!(await p.isVisible(".pr-goals"))) await p.click(".morerow");
     ok((await names()).includes("Three or more players"), `all of them come back when asked for ${at}`);
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `it fits ${at}`);

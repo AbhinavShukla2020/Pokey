@@ -611,7 +611,7 @@ const ALL = [
   pre("open", "Opening the pot", 1.4, "Everyone folds to you. Raise or fold; the small blind may also just call.", (l) => l.spot === "rfi"),
   pre("bb-defend", "Big blind defence", 1.3, "Someone opens and it folds to you in the big blind.", (l) => l.hero === l.n - 1 && (l.spot === "vs_open" || (l.spot === "bvb" && l.line.length === l.n - 1 && l.line.at(-1) === R))),
   pre("vs-3bet", "Facing a 3-bet", 1.1, "You opened and got reraised.", (l) => l.spot === "vs_3bet"),
-  pre("vs-open", "Facing an open", 0.9, "A raise in front of you, outside the big blind. 3-bet, call or fold.", (l) => l.spot === "vs_open" && l.hero < l.n - 1),
+  pre("vs-open", "Facing an open", 0.9, "Somebody raised in front of you, and you are not the big blind. Re-raise (a 3-bet), call or fold.", (l) => l.spot === "vs_open" && l.hero < l.n - 1),
   post("cbet-ip", "Flop bet, acting last", 1.3, "Flop", 1, "You raised, they called and checked. Bet (a c-bet) or check back.", { street: [1], side: "ip", role: "agg", facing: "check", pots: ["raised pot"] }),
   post("vs-cbet", "Facing a flop bet", 1.3, "Flop", 1, "You called before the flop and the raiser bets (a c-bet).", { street: [1], role: "def", facing: "bet", pots: ["raised pot"] }),
   post("cbet-oop", "Flop bet, acting first", 0.9, "Flop", 1, "You raised, got called, and act first on the flop. Bet (a c-bet) or check.", { street: [1], side: "oop", role: "agg", facing: "check", pots: ["raised pot"] }),

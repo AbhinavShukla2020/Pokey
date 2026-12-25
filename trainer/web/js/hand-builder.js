@@ -192,13 +192,17 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
       }
       return out;
     };
+    const told = (x) => {
+      const t = x.s.act.p === hand.hero ? says(hand, x.s.act).replace(/^(\w+)s\b/, "$1") : says(hand, x.s.act);
+      return hand.unsure?.includes(x.at) ? t.replace(/^(bets?|raises? to)/, "$1 about") : t;
+    };
     const reach = f.need || (f.h && !f.over ? f.h.street : Math.max(0, ...f.steps.map((s) => s.street), hand.board.length ? hand.board.length - 2 : 0));
     const l = f.legal;
     const nm = SEATS[hand.n];
     fill(story, h("h3", "The hand"), [0, 1, 2, 3].filter((s) => s <= reach).map((s) => h("div.hb-street",
       h("div.hb-line", h("b", STREETS[s]), s > 0 && boards[s - 1]),
       groups[s].length > 0 && h("div.hb-acts", quiet(groups[s]).map((x) => h("button.hb-act", { type: "button", class: x.s?.act.p === hand.hero ? "me" : "", title: "Go back to here", "aria-label": `${x.folds ? x.folds.map((y) => nm[y.act.p]).join(", ") + (x.folds.length > 1 ? " fold" : " folds") : `${nm[x.s.act.p]} ${says(hand, x.s.act)}`}. Tap to change from here.`, onclick: () => upTo(x.at) },
-        x.folds ? `${x.folds.length > 3 ? `${nm[x.folds[0].act.p]} to ${nm[x.folds.at(-1).act.p]}` : x.folds.map((y) => nm[y.act.p]).join(", ")} fold${x.folds.length > 1 ? "" : "s"}` : `${x.s.act.p === hand.hero ? "You" : nm[x.s.act.p]} ${x.s.act.p === hand.hero ? says(hand, x.s.act).replace(/^(\w+)s\b/, "$1") : says(hand, x.s.act)}${hand.unsure?.includes(x.at) ? ", about" : ""}`))),
+        x.folds ? `${x.folds.length > 3 ? `${nm[x.folds[0].act.p]} to ${nm[x.folds.at(-1).act.p]}` : x.folds.map((y) => nm[y.act.p]).join(", ")} fold${x.folds.length > 1 ? "" : "s"}` : `${x.s.act.p === hand.hero ? "You" : nm[x.s.act.p]} ${told(x)}`))),
       )));
     // Going back over a street takes its cards away, also from the picker.
     boards.forEach((b, i) => (half[i + 1] || String(on[i + 1]) === String(cut(i + 1)) ? b.querySelector("[aria-expanded=true]") || b.refresh() : b.set((on[i + 1] = cut(i + 1)))));

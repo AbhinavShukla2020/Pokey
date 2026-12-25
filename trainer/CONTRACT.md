@@ -88,6 +88,11 @@ A hand after the flop is on the table at once and is then played out for up to 7
   While practice keeps to the most reliable spots, a custom drill deals only its reliable part. `sureOf(spec)` is "all", "some" or
   "none", `sureSays(it)` the sentence for the player ("" when there is nothing to say). One with none is asked about first.
   `customDrill(spec, uid, {everything: true})` and `go("practice", {drill, everything: true})` deal all of it.
+* A hand from tonight: `enterHand(open, {words})` in `js/handhistory.js` opens the builder (`hand-builder.js`, the only place where a hand is tapped in), keeps the
+  result with `toHistory()` (`hand.js`, the opposite of `fromHistory()`) under the site name `OWN`, and `open(key)` shows it in the same review as imported hands, in
+  dollars. `net` is null while nobody can know who won; `unsure` names the sizes the player did not remember, and they reach the tutor as `notes`.
+* More has a short front; settings, account and data are pages: `go("more", {page: "settings" | "account" | "hands" | "solver"})`. `allSpots` is a switch there ("Every kind of spot").
+* `js/tutor-topics.js`: `name` is in plain words, `term` what players call it. Ids and drill ids are stored, names may change; `words` must find a topic by its own name.
 * `js/ai.js` (tutor): `aiReady() -> Promise<{ok, why}>`, `ask(turns, {onText, signal, tools, effort}) -> Promise<{text}>`.
 * `js/tutor.js` (tutor): `openTutor(ctx)`, `tutorButton(ctx, label) -> Element`, `explainInline(ctx) -> Element`
   (streams a short explanation in place). `ctx` is `{kind:"decision", decision, chosen}` or

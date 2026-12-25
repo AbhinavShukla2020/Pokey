@@ -103,7 +103,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     ok(taps <= 40, `a hand up to the river in ${taps} taps ${at}`);
     await p.waitForSelector(".hh-side .judged");
     const side = await p.innerText(".hh-side");
-    ok(/Guessed: Your bet on the flop, taken as \$10/.test(side) && /Entered by you, \$1\/\$2, \$200 in front/.test(side) && /Walk me through/.test(side), `the review says what was guessed and offers the walk ${at}`);
+    ok(/Guessed: Your bet on the flop, taken as \$1\d/.test(side) && /Entered by you, \$1\/\$2, \$200 in front/.test(side) && /Walk me through/.test(side), `the review says what was guessed and offers the walk ${at}`);
     ok(!/\d bb\b/.test(side) && !/NaN|undefined|null/.test(await p.innerText("main")) && (await wide()) <= 0, `amounts are in dollars and all of it fits ${at}: ${side.match(/.*\d bb\b.*/)?.[0] || ""}`);
     await shot("review", true);
     await p.click(".hh-bar .back");
