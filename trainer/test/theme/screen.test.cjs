@@ -13,6 +13,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     p.on("pageerror", (e) => errs.push(e.stack));
     p.on("console", (m) => m.type() === "error" && !/404|Failed to load/.test(m.text()) && errs.push(m.text()));
     await p.goto(url + "#more");
+    await p.click(".mo-tile:has-text('Settings')");
     await p.waitForSelector(".mo-group");
     return p;
   };

@@ -82,7 +82,7 @@ const DATA = { "pokey:sessions:r1": run };
     });
     await test(`quiz ${name}`, { size, dark, data: { ...DATA, "pokey:meta:settings": { coach: "all" } }, at: "#tutor" }, async (p) => {
       await topics(p);
-      await p.locator(".tm-quizzes .chip-btn", { hasText: "C-betting" }).click();
+      await p.locator(".tm-quizzes .chip-btn", { hasText: "Betting the flop after you raised" }).click();
       await p.waitForSelector(".tm-card .act", { timeout: 30000 });
       const before = await calls(p);
       await p.shot("quiz-open-" + tag);
@@ -130,7 +130,7 @@ const DATA = { "pokey:sessions:r1": run };
       await p.shot("compare-" + tag);
     });
     await test(`memory ${name}`, { size, dark, at: "#settings", data: { "pokey:meta:tutor-memory": { kind: "tutor-memory", list: [{ id: "l-short", kind: "likes", text: "Prefers short answers", t: NOW, n: 1 }, { id: "s-turn-barrel", kind: "struggled", text: "Turn barrels", t: NOW, n: 1 }, { id: "e-cbet", kind: "explained", text: "C-betting", t: NOW, n: 2 }], gone: {}, heard: {} } } }, async (p) => {
-      if (!(await p.locator(".tm-memory").count())) await p.evaluate(async () => (await import("/js/app.js")).go("more"));
+      if (!(await p.locator(".tm-memory").count())) await p.evaluate(async () => (await import("/js/app.js")).go("more", { page: "settings" }));
       await p.waitForSelector(".tm-memory", { timeout: 8000 });
       await p.locator(".tm-memory").scrollIntoViewIfNeeded();
       await p.evaluate(() => document.querySelector(".tm-memory").scrollIntoView());

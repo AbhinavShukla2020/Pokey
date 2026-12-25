@@ -118,7 +118,7 @@
 .hb .pad{max-width:none}.hb .pad button{min-height:48px;font-size:18px}
 .hb-pad{border-top:1px solid var(--line);background:var(--panel);padding:12px 18px}.hb-pad:empty{display:none}.hb-turn{margin:0;font-size:16px}.hb-turn b{font:800 21px/1.1 var(--disp);margin-inline-end:4px}
 .hb-now{display:grid;gap:10px;min-width:0}.hb-opts{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}.hb-opts .btn{min-height:58px;padding-inline:6px;border:0;border-radius:11px;color:#fff;background:var(--c);font:700 19px/1.1 var(--disp)}@media(hover:hover){.hb-opts .btn:hover{filter:brightness(.92)}}
-.hb-skip{width:100%;min-height:48px}
+.hb-skip{width:100%;min-height:48px}.hb-jump{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:15px}.hb-jump .chip-btn{min-width:50px}
 .hb-sizes{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}.hb-sizes .btn{min-height:58px;padding:4px;display:grid;align-content:center;justify-items:center;gap:1px;font-weight:700;line-height:1.15}.hb-sizes small{color:var(--soft);font-weight:500}
 .hb-size{display:grid;grid-template-columns:auto minmax(70px,1fr) auto auto;gap:8px;align-items:center;font-weight:600}
 .hb-each .hb-field{grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center}.hb-each .hb-stacks .hb-field{display:grid;grid-template-columns:none;gap:4px}

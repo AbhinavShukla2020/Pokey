@@ -70,7 +70,7 @@ function seg(opts, value, onPick, label) {
 const saved = () => store.all("cards").filter((c) => c.attempt?.k && !noLonger(c.attempt));
 const cards = () => saved().filter((c) => !onlySure() || isSure(c.attempt));
 /** Why there is nothing to review: no misses at all, or only some that wait. */
-const noReview = () => ((n) => (n ? `${n === 1 ? "One missed spot waits" : `${n} missed spots wait`}: our answers there are rougher. Choose All under Spots to review ${n === 1 ? "it" : "them"}.` : ""))(saved().length);
+const noReview = () => ((n) => (n ? `${n === 1 ? "One missed spot waits" : `${n} missed spots wait`}: our answers there are rougher. To review ${n === 1 ? "it" : "them"}, turn on Every kind of spot in Settings.` : ""))(saved().length);
 /** Missed ideas whose time has come, the most useful first (review-cards.js). `found`: what analyse() said, if it is at hand. */
 const dueCards = (found) => inOrder(cards().filter((c) => (c.due || 0) <= Date.now()), Date.now(), found);
 /** Keep a missed idea for later, or move a known one along. */
@@ -597,16 +597,6 @@ function seatsRow(after) {
     fill(el, h("span", h("b", "Players at the table"), h("small", "Before the flop. Spots after it are dealt with six.")), seg([[6, "6"], [7, "7"], [8, "8"]], wantedSeats(), (n) => (pickSeats(n), after?.(n)), "Players at the table"));
   });
   return el;
-}
-/** Only what the solver is sure of (trust.js), or everything it has an answer for. */
-function sureRow(el) {
-  const say = (all) => (all ? "Everything is dealt, also pots with three or more players and 3-bet pots, where our answers are rougher." : "Common spots before the flop, then pots with two players. The rest comes back when its answers are good enough.");
-  return h("div.pr-seatrow.pr-which", h("span", h("b", "Spots"), h("small", say(!onlySure()))), seg([[false, "Most reliable"], [true, "All"]], !onlySure(), (v) => {
-    setSetting("allSpots", v);
-    offer();
-    picker(el);
-    el.querySelector('[role=group][aria-label="Which spots are dealt"] [aria-pressed=true]')?.focus({ preventScroll: true });
-  }, "Which spots are dealt"));
 }
 /** With or without bet sizes on the buttons. */
 const sizesSeg = (after) => seg([[true, "Action only"], [false, "Exact sizes"]], !!settings().simple, (v) => (setSetting("simple", v), after?.()), "Answer with");
@@ -1396,7 +1386,7 @@ function startDrill(el, d, exit) {
   warming?.abort();
   current?.stop();
   current = null;
-  fill(el, h("div.load.pr-rougher", h("h2", d.name), h("p", sureSays(d.sure)), h("p.soft", "Practice is set to Most reliable, so it leaves them out by itself. You can still play them: take close answers loosely."),
+  fill(el, h("div.load.pr-rougher", h("h2", d.name), h("p", sureSays(d.sure)), h("p.soft", "Practice leaves them out unless you turn on Every kind of spot in Settings. You can still play them: take close answers loosely."),
     h("div.wrap", btn(".main", "Deal them anyway", () => begin(customDrill(d.spec, d.id.slice(7), { everything: true }))), btn("", "Back to practice", exit))));
 }
 
@@ -1506,7 +1496,7 @@ function picker(el) {
       !kept && !noReview() && SCREENS.play ? h("button.pr-again", { type: "button", onclick: bots[2] }, icon("play"), h("b", bots[0]), h("span", bots[1]))
       : h("button.pr-again", { type: "button", onclick: () => (kept ? begin({ mode: "review", title: "Review" }) : toast(noReview() || "Nothing to review yet. Missed spots collect here.")) }, icon("review"),
         h("b", "Review mistakes"), h("span", !kept ? noReview() || "Nothing yet. Spots you miss come back here." : due ? `${plural(due, "missed idea")} due again.` : "None due today. You can still look at the last ones."))),
-    sureRow(el), !onlySure() && seatsRow(), toggle, panel);
+    !onlySure() && seatsRow(), toggle, panel);
   bigReady().then((ok) => ok && more.open && panel.isConnected && drawMore());
   warm(plan.todo, [left?.mode !== "retest" && left?.from, plan.todo.length > 0 && dayOpen(plan)].filter((x) => x?.q).sort((a, b) => b.t - a.t)[0]);
 }

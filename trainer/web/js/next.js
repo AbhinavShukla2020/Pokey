@@ -39,7 +39,7 @@ export function focus() {
   const p = kept();
   if (!p) return null;
   const t = topic(p.topic);
-  return { id: t.id, name: t.name, title: p.title, why: p.why, drill: p.steps.find((s) => s.kind === "drill")?.drill || t.drills[0], drills: t.drills, lesson: p.steps.find((s) => s.kind === "lesson")?.lesson || null };
+  return { id: t.id, name: t.name, term: t.term, title: t.name[0].toUpperCase() + t.name.slice(1), why: p.why, drill: p.steps.find((s) => s.kind === "drill")?.drill || t.drills[0], drills: t.drills, lesson: p.steps.find((s) => s.kind === "lesson")?.lesson || null };
 }
 
 /** The situation the player chose to work on in Progress: {id, name, start, from, unit, place} or null. */

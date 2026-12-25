@@ -33,7 +33,7 @@ export const unit = () => {
 };
 /** One line about the game for the tutor, in place of the bare stakes. */
 export function plays(s = settings()) {
-  if (!s.game) return s.stakes;
+  if (!s.game) return s.stakes === "NL10" ? "not said yet, so assume no stakes and name amounts in big blinds" : s.stakes;
   const u = s.money && blinds(s.stakes)?.bb;
   return [s.game === "unsure" ? "they are not sure yet which game they will play" : s.stakes, `${s.seats} seats`, s.opens && `opens at their table are usually ${s.opens === 5 ? "5 bb or more" : "about 4 bb"}`, u && `their screen shows amounts in money, 1 bb = $${u}, so name bets and pots in dollars`].filter(Boolean).join(", ");
 }
@@ -48,7 +48,7 @@ export function differ(s = settings(), borrowed = true, inOrder = false, sure = 
   const u = blinds(s.stakes);
   const $ = (x) => writer(u?.bb || 0).say(x);
   const out = [];
-  if (s.opens) out.push(["Opens", `The charts know two sizes of open, 2.5 bb and 4.2 bb. ${sure ? "Practice keeps to its most reliable spots, where others open to 2 to 3 bb. Choose All under Spots in Practice for" : "Practice now has"} opens of ${s.opens === 5 ? "5 bb" : "4 or 5 bb"}${isLive(s) ? `, ${s.opens === 5 ? $(5) : `${$(4)} or ${$(5)}`} at your stakes` : ""}, and the solver answers as against 4.2. The other opens stay small: with ${borrowed ? "callers or " : ""}limpers in, and with stacks under 100 bb. ${inOrder ? "When you are first in, you answer from the chart that raises to 4.2 bb." : "When you are first in, the chart you answer from still raises to 2.5 bb."}${s.opens === 5 ? " Above about 5 bb there is no chart: continue with fewer hands than you see here." : ""}`]);
+  if (s.opens) out.push(["Opens", `The charts know two sizes of open, 2.5 bb and 4.2 bb. ${sure ? "Practice keeps to its most reliable spots, where others open to 2 to 3 bb. Turn on Every kind of spot in Settings for" : "Practice now has"} opens of ${s.opens === 5 ? "5 bb" : "4 or 5 bb"}${isLive(s) ? `, ${s.opens === 5 ? $(5) : `${$(4)} or ${$(5)}`} at your stakes` : ""}, and the solver answers as against 4.2. The other opens stay small: with ${borrowed ? "callers or " : ""}limpers in, and with stacks under 100 bb. ${inOrder ? "When you are first in, you answer from the chart that raises to 4.2 bb." : "When you are first in, the chart you answer from still raises to 2.5 bb."}${s.opens === 5 ? " Above about 5 bb there is no chart: continue with fewer hands than you see here." : ""}`]);
   if (isLive(s)) out.push(["Limps", "The solver only limps from the small blind. When others limp, it assumes a loose, passive player. That is our model, not a count of real live players."]);
   if (s.seats > 6) out.push(["Table", borrowed ? "There are charts for up to eight seats, so nine-handed the first seat should play tighter still. For now the first two of eight seats borrow the answers of a six-player table, which is too loose for them. Practice and Play seat six, as if the first players had folded."
     : sure ? `Play seats ${s.seats}. Practice seats six for now, as if the first players had folded: the seat called UTG there is your lojack.`
