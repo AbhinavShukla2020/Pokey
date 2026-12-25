@@ -123,9 +123,11 @@ const worker = fs.readFileSync(web + "js/worker.js", "utf8");
   for (const dev of ["iPhone SE (3rd gen)", "iPhone 15"]) {
     const p = await open(dev, { claude: true });
     const bad = [];
-    for (const [s, o, q] of [["home", null, ".hm"], ["practice", {}, ".pr-day"], ["practice", { drill: "vs-3bet" }, ".act"], ["study", {}, ".grid13"], ["study", { mode: "flops", id: "btn-bb4-Kd8c5h" }, ".grid13"], ["study", { mode: "solver" }, ".solve-bar"], ["learn", {}, "h1"], ["learn", { lesson: "facing" }, ".ln-dock"], ["tutor", {}, ".tform textarea"], ["progress", {}, "h1"], ["more", {}, ".mo-tiles"], ["more", { page: "settings" }, ".mo-group"], ["more", { page: "hands" }, "textarea"], ["quickfire", { game: "odds" }, ".qf-opt"], ["play", {}, ".playsit"], ["play", { n: 6 }, ".playtable .plate"]]) {
+    for (const [s, o, q] of [["home", null, ".hm"], ["practice", {}, ".pr-day"], ["practice", { drill: "vs-3bet" }, ".act"], ["study", {}, ".grid13"], ["study", { mode: "flops", id: "btn-bb4-Kd8c5h" }, ".grid13"], ["study", { mode: "solver" }, ".solve-bar"], ["learn", {}, "h1"], ["learn", { lesson: "facing" }, ".ln-dock"], ["tutor", {}, ".tform textarea"], ["progress", {}, "h1"], ["more", {}, ".mo-tiles"], ["more", { page: "settings" }, ".mo-group"], ["more", { page: "hands" }, ".hh-enter"], ["quickfire", { game: "odds" }, ".qf-opt"], ["play", {}, ".playsit"], ["play", { n: 6 }, ".playtable .plate"]]) {
       await go(p, s, o);
       await p.waitForSelector("#main " + q);
+      // Pasting hands is folded away; its field has to be open to be measured.
+      if (q === ".hh-enter") await p.click("#main .hh .morerow"), await p.waitForSelector("#main textarea");
       await p.waitForTimeout(500);
       const [i, w] = [await small(p), await wide(p)];
       if (i.length || w > 0) bad.push(`${s} ${JSON.stringify(o)}: ${w} ${i}`);

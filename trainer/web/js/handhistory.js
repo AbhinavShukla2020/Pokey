@@ -165,7 +165,7 @@ export function show(root, { key, open, close, exit = close }) {
     bigTables().then(draws, () => {});
     paste.hidden = true;
     fill(root, h("div.hh", back, h("div.head", h("div", h("h1", "My hands"))), first, hands.length > 0 && said,
-      hands.length > 0 && [sum, importedButton(hands), filter, rows, more], adding, paste, hands.length > 0 && wipe));
+      hands.length > 0 && [sum, hands.length > 1 && importedButton(hands), filter, rows, more], adding, paste, hands.length > 0 && wipe));
     if (hands.length) fill(sum, h("p.soft", "Comparing with the solver.")), draw();
   }
 
