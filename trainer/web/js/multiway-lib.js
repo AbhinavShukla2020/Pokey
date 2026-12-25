@@ -468,6 +468,8 @@ export function follow(v, tokens) {
 /* ---------- words ---------- */
 
 export const and = (a) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]);
+/** "top pair, good kicker and a flush draw", from read() of cards.js. */
+export const holding = (r) => and([r.text, ...r.draws.filter((x) => x.k !== "backdoor").map((x) => (/^open/.test(x.text) ? "an " : x.k === "flush draw" && /^nut/.test(x.text) ? "the " : "a ") + x.text)]);
 export const NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"];
 const one = (x) => (x < 0.1 ? x.toFixed(2) : x.toFixed(1)) + "%";
 /** How exact a street is, in plain words: what was measured, and on what. */

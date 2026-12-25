@@ -10,8 +10,9 @@ import { COMBOS, listed, rank, read, texture } from "./cards.js";
 import { isAggro, price } from "./model.js";
 import { holding, villainOf } from "./drills.js";
 import { modelLimper } from "./tutor-facts.js";
-import { and, NUMBERS } from "./multiway-lib.js";
+import { NUMBERS } from "./multiway-lib.js";
 import { told } from "./told.js";
+import { cost } from "./hints-multi.js";
 
 const node = (d) => (d.view && typeof d.view.at === "function" && d.view.reach ? d.view : null);
 /** Do the board cards alone make a pair or more? Then what everybody has is left out of "two pair or better". */
@@ -34,7 +35,6 @@ function missedDraws(d) {
 const LOOKS = { "flush draw out there": "open to a flush draw", "flush possible": "one where a flush is possible", "four to a flush": "one card from a flush", "one card to a straight": "one card from a straight", "flush on the board": "a flush by itself", "straight on the board": "a straight by itself", "two pair on the board": "one with two pair on it", "three of a kind on the board": "one with three of a kind on it", "four of a kind on the board": "one with four of a kind on it", "full house on the board": "a full house by itself" };
 
 const count = (n) => NUMBERS[n].toLowerCase();
-const cost = (d) => `It costs ${bb(Math.min(d.toCall, d.seats[d.hero.seat].stack))} bb to win ${bb(price(d).win)} bb.`;
 /** Does a call end all betting? On the river with nobody behind, or when only one player would have chips left. */
 const last = (d, behind = 0) => !behind && (d.street === 3 || d.seats.filter((s, i) => !s.folded && (i === d.hero.seat ? s.stack - d.toCall : s.stack) > 0.005).length < 2);
 
@@ -87,32 +87,6 @@ function after(d) {
   ]);
   if (made.group >= 2) return say("pair bet", [["hint two sides", `If money goes in now, is it from worse hands or from better ones? And how does your hand do if nobody bets?`], ["hint middle", `Which worse hands would pay a bet, which better ones would let go, and are there many of either?`]]);
   return say("air bet", [["hint give up", `Which better hands does ${o.name} hold here that would let go of a bet, and which never would?`], ["hint story", `What would ${o.name} think you hold if you put money in here, and would you really play those hands this way?`]]);
-}
-
-/** With three or more players in: what changes is that somebody else is always there. */
-export function hintMulti(d) {
-  const v = d.multi.node;
-  const n = v.live.length - 1;
-  const names = and(v.behind.map((q) => v.from.names[q]));
-  const made = read(d.hero.cards, d.board);
-  const drawing = d.street < 3 && made.group < 5 && made.draws.some((x) => x.k !== "backdoor");
-  const lead = `You have ${holding(made)} against ${count(n)} opponent${n === 1 ? "" : "s"}.`;
-  const say = (key, l) => `${lead} ${told(d, `hint many ${key}`, l)[1]}`;
-  if (d.toCall > 0) {
-    const back = v.behind.length ? ` ${names} can still act behind you.` : "";
-    if (drawing && made.group < 2) return say("draw call", [["hint many outs", `${cost(d)}${back} How many cards make your draw, and would you then be ahead of everybody?`]]);
-    if (made.group >= 5) return say("strong call", [["hint many pay", `Which worse hands are willing to put in more money here, and is there anybody who could have you beat?`]]);
-    return say("call", [
-      ["hint many somebody", `Somebody bets into ${n > 1 ? "several players" : "you"}.${back} Which hands bet like that, and which of them do you beat?`],
-      n > 1 && ["hint many all", `${cost(d)}${back} You have to beat every one of them. How often is that so?`],
-    ]);
-  }
-  const all = n === 1 ? "that player" : n === 2 ? "both of them" : `all ${count(n)} of them`;
-  if (made.group >= 4) return say("good bet", [["hint many worse", `Which worse hands would pay you, and how often does ${n > 1 ? "one of them" : "that player"} hold something better?`]]);
-  if (made.group >= 2) return say("pair bet", [["hint many pair", `How often does nobody hold a better pair, and which worse hands would pay a bet?`], ["hint many stay", `Who would still be in after a bet, and would you want to be in a big pot with them?`]]);
-  // Somebody who is all-in cannot be made to fold.
-  if (v.live.some((q) => q !== v.p && v.stacks[q] <= 0.005)) return say("air allin", [["hint many allin", "Somebody is all-in already and cannot fold. How often does your hand win against what they hold?"]]);
-  return say("air bet", [["hint many fold", `For a bluff to work, ${all} would have to give up. How likely is that on this board?`], drawing && ["hint many draw", `Would ${all} let go of a bet? And if somebody does not, how good is your draw?`]]);
 }
 
 export function hint(d) {
