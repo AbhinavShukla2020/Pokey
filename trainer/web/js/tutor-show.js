@@ -22,6 +22,7 @@ import { CARDS, leaveFor } from "./tutor-cards.js";
 import { MORE_CARDS } from "./tutor-more.js";
 import { libraryIndex } from "./tree.js";
 import * as store from "./store.js";
+import { unit } from "./setup.js";
 
 /** The house style has no em dashes; answers now and then do. */
 export const tidy = (t) => String(t || "").replace(/\s*\u2014\s*/g, ", ");
@@ -86,12 +87,35 @@ const ownHand = (a, q) => {
   return k === undefined ? {} : { k };
 };
 const gone = (words) => h("p.tv-gone", words);
+/**
+ * Cards are drawn in big blinds, which is also what Claude is told about them. A player who counts in dollars reads dollars: the
+ * amounts in a card's text are changed on the page, also when it is drawn anew. A card of a hand in its own money has none left.
+ */
+function inUnit(slot) {
+  if (!unit().money || typeof MutationObserver === "undefined") return;
+  const pass = () => {
+    const { text } = unit();
+    const walk = document.createTreeWalker(slot, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walk.nextNode()); ) {
+      const t = /\d/.test(n.data) ? text(n.data) : n.data;
+      if (t !== n.data) n.data = t;
+    }
+    for (const k of ["aria-label", "title"]) for (const x of slot.querySelectorAll(`[${k}]`)) {
+      const was = x.getAttribute(k);
+      const t = text(was);
+      if (t !== was) x.setAttribute(k, t);
+    }
+  };
+  new MutationObserver(pass).observe(slot, { childList: true, subtree: true, characterData: true });
+  pass();
+}
 function mount(seg, o) {
   const slot = h("div.tv-slot", { "data-kind": seg.kind });
   const { chat, index } = o;
   const quick = chat && { decision: chat.ctx.decision, place: chat.place, table: chat.table };
   fill(slot, skeleton(seg.kind, seg.args, quick));
   if (seg.open) return slot;
+  if (!chat?.versions) inUnit(slot);
   const env = {
     chat, index,
     memo: () => chat?.shownIn?.(index)?.[seg.src],

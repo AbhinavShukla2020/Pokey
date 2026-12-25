@@ -14,7 +14,7 @@ export const share = (x) => (x > 0 && x < 0.001 ? "<0.1%" : pct(x, x > 0 && x < 
 
 // Amounts on this screen are written in the player's own unit (table-money.js). Texts for the tutor stay in big blinds.
 export const num = (x) => unit().num(x);
-export const amount = (x) => unit().say(x);
+export const amount = (x) => unit().chips(x);
 export const actLabel = (a, o) => unit().act(a, o);
 export const actSay = (who, a) => unit().text(sayAct(who, a));
 /** An EV: "0.35" or "$0.70", with no "-0.00". `evs` names the unit: "0.35 bb". `evIn`: what bare figures count. */

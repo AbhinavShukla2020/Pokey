@@ -24,7 +24,8 @@ it on a phone and a computer. Plain ES modules, no framework, no build step, no 
 | `js/store.js` | account-synced documents: `all(kind)`, `get`, `put`, `remove`, `watch(fn)`, `status` |
 | `js/settings.js` | `settings()`, `setSetting(k, v)` |
 | `js/setup.js` | how the player plays: `setupCard()` on Home, `choose(id)`, `unit()` (a writer of amounts in the player's unit), `plays()` for the tutor, `differ()` where the charts differ from the game |
-| `js/table-money.js` | pure: `blinds(stakes)`, `writer(unit)` with `say`, `num`, `act`, `text`. Stored answers stay in bb; money is only how they are written |
+| `js/table-money.js` | pure: `blinds(stakes)`, `writer(unit)`: `num`, `chips`, `act` for what lies on a table (whole dollars at a live one), `say` for what something is worth or costs (to the cent), `text` for sentences (two decimals are a value, anything else chips). Stored answers stay in bb; money is only how they are written, and nothing is graded with it |
+| `js/seat-names.js` | pure: what CO or HJ means, shown in Practice for the first few answers |
 | `js/seats.js` | tables of seven and eight: `bigTables()` asks the charts themselves whether they are trained for them (`bigNow()` is the answer so far, `BORROWED` the words when they are not), `seatsFor()` how many seats to deal, `linesOf(n)` every situation before the flop, `preKey`/`readPreKey` (from `model.js`), `preOpt(stack, n)` |
 | `js/app.js` | the shell; `go(screen, opts)`, `icon(name)`. Each screen exports `async show(el, opts)` and may return a cleanup function |
 
@@ -88,6 +89,15 @@ A hand after the flop is on the table at once and is then played out for up to 7
   While practice keeps to the most reliable spots, a custom drill deals only its reliable part. `sureOf(spec)` is "all", "some" or
   "none", `sureSays(it)` the sentence for the player ("" when there is nothing to say). One with none is asked about first.
   `customDrill(spec, uid, {everything: true})` and `go("practice", {drill, everything: true})` deal all of it.
+* A hand from tonight: `enterHand(open, {words})` in `js/handhistory.js` opens the builder (`hand-builder.js`, the only place where a hand is tapped in), keeps the
+  result with `toHistory()` (`hand.js`, the opposite of `fromHistory()`) under the site name `OWN`, and `open(key)` shows it in the same review as imported hands, in
+  dollars. `net` is null while nobody can know who won; `unsure` names the sizes the player did not remember, and they reach the tutor as `notes`.
+* `js/hand-results.js`: `follow(hand, key, hear)` works out the decisions of a kept hand in the background, one hand at a time, also after the review is left (then
+  anything else that needs the solver goes first). Answers after the flop are kept in meta `hs-<key>` (`kind: "solved"`, short form with the grade given) and are worked
+  out again when the charts or the hand changed; the whole solutions stay in memory for Study and the tutor (`adopt(solve)`).
+* A hand may carry `suits` (cards whose suit was forgotten; `settleSuits()` keeps them from making a flush) and `straddle` (kept, never graded: no chart has one).
+* More has a short front; settings, account and data are pages: `go("more", {page: "settings" | "account" | "hands" | "solver"})`. `allSpots` is a switch there ("Every kind of spot").
+* `js/tutor-topics.js`: `name` is in plain words, `term` what players call it. Ids and drill ids are stored, names may change; `words` must find a topic by its own name.
 * `js/ai.js` (tutor): `aiReady() -> Promise<{ok, why}>`, `ask(turns, {onText, signal, tools, effort}) -> Promise<{text}>`.
 * `js/tutor.js` (tutor): `openTutor(ctx)`, `tutorButton(ctx, label) -> Element`, `explainInline(ctx) -> Element`
   (streams a short explanation in place). `ctx` is `{kind:"decision", decision, chosen}` or

@@ -10,6 +10,7 @@ import { bb as num } from "./util.js";
 import { SEATS, STREETS, order } from "./model.js";
 import { act, deal, inBB, legal, pot, toChips, token } from "./dealer.js";
 import { historyLines } from "./playbot.js";
+import { inChips, wholeDollars } from "./table-money.js";
 import { className, classOf, classCombos, COMBOS, prettyAll } from "./cards.js";
 
 export const MOST = 8;
@@ -40,6 +41,8 @@ export function money(hand, x) {
   const v = tidyMoney(x * hand.bb);
   return hand.cur + (Number.isInteger(v) ? v.toLocaleString("en") : v.toFixed(2));
 }
+/** An amount the solver chose, in chips this table has: "$8" for 4.2 bb at a live $1/$2. What the player told is written by money(). */
+export const inChipsOf = (hand, x) => (hand.cur && wholeDollars(hand) ? hand.cur + inChips(x, hand).toLocaleString("en") : money(hand, x));
 /** What something is worth or costs, in the hand's own money. An amount too small for its coins is not called nothing. */
 export function worth(hand, x) {
   const all = Math.abs(x * hand.bb);
@@ -174,12 +177,61 @@ export function fromHistory(x) {
   const bad = x.notes.find((k) => odd[k]);
   if (bad) return { error: odd[bad] };
   const hand = blank({
-    n: x.n, hero: x.hero, cards: x.cards, stacks: x.stacks, sb: x.sb, bb: x.bb, cur: x.cur || "", live: false, board: x.board, shown: x.shown || {},
-    acts: x.acts.map((a) => (a.t === "b" || a.t === "r" ? (a.allin ? "a" : a.t + a.to) : a.t)), notes: [],
+    n: x.n, hero: x.hero, cards: x.cards, stacks: x.stacks, sb: x.sb, bb: x.bb, cur: x.cur || "", live: x.site === OWN && x.live !== false, board: x.board, shown: x.shown || {},
+    acts: x.acts.map((a) => (a.t === "b" || a.t === "r" ? (a.allin ? "a" : a.t + a.to) : a.t)), notes: [...(x.unsure || [])],
   });
   const error = problem(hand);
   return error ? { error } : { hand };
 }
+
+/** Where a hand came from when the player entered it, in place of a poker site. */
+export const OWN = "Entered by you";
+/** A hand entered here in the form of hhparse.js, so that Review my hands keeps and shows it like any other. `net` is null while nobody can know who won. */
+export function toHistory(hand, { id, when = null } = {}) {
+  const f = follow(hand);
+  const r2 = (x) => Math.round(x * 100) / 100;
+  const done = f.steps.filter((s) => s.act);
+  const live = f.over ? f.h.folded.flatMap((x, p) => (x ? [] : [p])) : [];
+  const known = f.over && (f.h.folded[hand.hero] || live.length === 1 || (hand.board.length === 5 && live.every((p) => p === hand.hero || hand.shown?.[p]?.length === 2)));
+  return {
+    site: OWN, id, when, live: hand.live, sb: hand.sb, bb: hand.bb, cur: hand.cur, n: hand.n, hero: hand.hero, cards: hand.cards, stacks: hand.stacks.map(r2),
+    posts: f.steps[0].seats.flatMap((s, p) => (s.bet > 0 ? [{ p, x: s.bet }] : [])),
+    acts: done.map(({ street, act: a }) => ({ s: street, p: a.p, t: a.t, ...(a.t !== "f" && a.t !== "x" && { to: r2(inBB(a.to)) }), ...(a.allin && { allin: true }) })),
+    board: hand.board, shown: Object.fromEntries(Object.entries(hand.shown || {}).filter(([, c]) => c?.length === 2)), net: known && !hand.straddle ? r2(inBB(f.h.result.net[hand.hero])) : null, notes: hand.straddle ? ["straddle"] : [],
+    ...(hand.notes?.length && { unsure: hand.notes }),
+  };
+}
+/** The sizes the player did not remember: "the size of the button's bet on the flop". `hand.unsure` holds the numbers of those actions. */
+export const unsureWords = (hand) => actions(hand).filter((a) => hand.unsure?.includes(a.at)).map((a) => `${a.mine ? "Your" : `${a.name}'s`} ${a.act.t === "r" ? "raise" : "bet"} ${a.street ? `on the ${STREETS[a.street].toLowerCase()}` : "before the flop"}, taken as ${money(hand, inBB(a.act.to))}`);
+
+/* ---------- suits the player forgot ---------- */
+
+
+/** A suit for a card of this rank (0 is a two) that makes the least of a flush with the cards `beside` it, or null when all four are gone. */
+export function plainSuit(rank, beside, taken = (c) => beside.includes(c)) {
+  const free = [0, 1, 2, 3].map((s) => rank * 4 + s).filter((c) => !taken(c));
+  const n = (c) => beside.filter((x) => (x & 3) === (c & 3)).length;
+  return free.sort((a, b) => n(a) - n(b))[0] ?? null;
+}
+/**
+ * The hand with every guessed suit (`hand.suits`, the cards) looked at again now that all cards are known: a flush or a draw to one would
+ * have been remembered, so none may come from a guess.
+ */
+export function settleSuits(hand) {
+  let out = hand;
+  let suits = (hand.suits || []).filter((c) => [...(hand.cards || []), ...hand.board].includes(c));
+  for (const c of [...suits]) {
+    const near = [...out.cards, ...out.board];
+    if (near.filter((x) => (x & 3) === (c & 3)).length < 3) continue;
+    const all = [...near, ...Object.values(out.shown || {}).flat()];
+    const to = plainSuit(c >> 2, near.filter((x) => x !== c), (x) => x !== c && all.includes(x));
+    const put = (l) => l.map((x) => (x === c ? to : x));
+    out = { ...out, cards: put(out.cards), board: put(out.board) };
+    suits = put(suits);
+  }
+  return { ...out, suits };
+}
+export const suitWords = (hand) => (hand.suits || []).map((c) => `The suit of ${hand.cards.includes(c) ? "your" : "the"} ${"23456789TJQKA"[c >> 2].replace("T", "10")}${hand.cards.includes(c) ? "" : ` on the ${STREETS[Math.max(1, hand.board.indexOf(c) - 1)].toLowerCase()}`}, taken as ${["clubs", "diamonds", "hearts", "spades"][c & 3]}`);
 
 /* ---------- from words, by way of Claude ---------- */
 

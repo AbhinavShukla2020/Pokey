@@ -8,7 +8,7 @@ import { unit } from "./setup.js";
 export function moneyLine(d, chosen, how) {
   const u = unit();
   if (!u.money) return "";
-  const size = (x) => u.say(Math.round(x * 10) / 10); // sizes come from shares of a pot: $12, not $12.02
+  const size = (x) => u.chips(Math.round(x * 10) / 10); // sizes come from shares of a pot: $12, not $12.02
   const out = [`pot ${size(d.pot)}`];
   if (d.toCall > 0 && d.acts?.some((a) => a.t === "c")) out.push(`call ${size(d.toCall)}`);
   for (const a of d.acts || []) if (isAggro(a)) out.push(`${actLabel(a, { pot: d.street ? d.pot : undefined })} = ${size(a.to)}`);

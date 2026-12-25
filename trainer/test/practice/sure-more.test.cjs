@@ -86,10 +86,15 @@ async function main() {
     ok(/4 missed spots wait/.test(await p.innerText(".pr-again")), `missed hands that wait are named ${at}: ${(await p.innerText(".pr-again")).replace(/\s+/g, " ")}`);
     const steps = await p.evaluate(async () => (await (await import("/js/tutor-plan-view.js")).currentPlan(true)).p.steps.map((s) => s.kind));
     ok(!steps.includes("review"), `and the week's plan does not ask to replay them ${at}`);
-    await p.click(".pr-which button:has-text('All')");
-    await p.waitForSelector(".pr-which [aria-pressed=true]:has-text('All')");
+    const every = async () => {
+      await p.evaluate(() => import("/js/app.js").then((m) => m.go("more", { page: "settings" })));
+      await p.locator(".mo-row", { hasText: "Every kind of spot" }).locator("input").click();
+      await play({});
+      await p.waitForSelector(".pr-again");
+    };
+    await every();
     ok(/4 missed ideas due again/.test(await p.innerText(".pr-again")), `with all spots they are back ${at}`);
-    await p.click(".pr-which button:has-text('Most reliable')");
+    await every();
 
     // The answers change their form while the hand is still being played out.
     await play({ drill: "cbet-ip" });

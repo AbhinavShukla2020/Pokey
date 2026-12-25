@@ -355,6 +355,7 @@ const claude = (opt) => {
   await test("tapping a hand in: only legal actions, solved, asked about, what if, reopened", { at: "#tutor", claude: { wait: 20 } }, async (p) => {
     await p.click(".tf-ask >> text=Tap in a hand");
     await p.waitForSelector(".hb");
+    await p.click(".hb-table summary");
     await p.selectOption(".hb select", "1/2").catch(() => {});
     await p.click(".hb-row .seg button:text-is('6')");
     await p.shot("builder");

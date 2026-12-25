@@ -223,7 +223,7 @@ test("lesson: taken from the idea that costs most, with the player's own hands",
   const l = [pre({ a: 0, g: "mistake" }), pre(), miss({ c: C.parse("QcJc") }), miss({ t: NOW + 1, l: 1.2 }), ans(), ans()];
   assert.equal(L.weakest(l).topic.id, "turn-barrel");
   const { text, shown } = L.lessonOf(l);
-  assert.match(text, /Turn barrels.*2 of 4 went wrong, 2\.00 bb given up/s);
+  assert.match(text, /Betting again on the turn.*2 of 4 went wrong, 2\.00 bb given up/s);
   assert.match(text, /few hands prove no habit/);
   assert.deepEqual(M.split(text).filter((x) => x.kind).map((x) => x.kind), ["moment", "moment", "lesson", "quiz"]);
   assert.equal(shown['moment n="1"'].a, 0);

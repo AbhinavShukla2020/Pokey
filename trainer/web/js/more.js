@@ -1,4 +1,5 @@
-// More: calculators, the player's own hands, settings, storage, and what the solver can and cannot do.
+// More: the player's own hands and the calculators in front; settings, account and storage, and what the solver can and cannot do
+// on pages of their own: go("more", {page: "settings" | "account" | "hands" | "solver"}).
 import { h, fill, bb, pct, toast } from "./util.js";
 import { go, icon } from "./app.js";
 import { memoryPart } from "./tutor-memory-view.js";
@@ -18,15 +19,18 @@ export function styles() {
   return new Promise((done) => document.head.append(h("link", { rel: "stylesheet", href: new URL("../css/more.css", import.meta.url).href, onload: done, onerror: done })));
 }
 
+const CARDS = "M13.5 8.2l4.7 1.2a1.5 1.5 0 011.1 1.8l-2 8a1.5 1.5 0 01-1.8 1.1l-6.2-1.5M5 3.8h7a1.5 1.5 0 011.5 1.5v11a1.5 1.5 0 01-1.5 1.5H5a1.5 1.5 0 01-1.5-1.5v-11A1.5 1.5 0 015 3.8z";
+const GEAR = "M4 7h10M18 7h2M4 17h2M10 17h10M16 4.8v4.4M8 14.8v4.4";
+const PERSON = "M12 4a4 4 0 100 8 4 4 0 000-8zM4.5 20c.6-3.8 3.6-5.6 7.5-5.6s6.9 1.8 7.5 5.6";
 const INFO = "M12 3a9 9 0 100 18 9 9 0 000-18zM12 11v5M12 8v.01";
 
 /* ---------- settings ---------- */
 
 const name = (title, words) => h("span", h("b", title), words && h("small", words));
-const toggle = (k, title, words) => {
+const toggle = (k, title, words, then) => {
   const box = h("input", { type: "checkbox", role: "switch" });
   box.checked = !!settings()[k];
-  box.addEventListener("change", () => setSetting(k, box.checked));
+  box.addEventListener("change", () => (setSetting(k, box.checked), then?.()));
   return h("label.mo-row", name(title, words), box);
 };
 const group = (title, ...rows) => h("section", h("h2", title), h("div.panel.mo-group", rows));
@@ -54,18 +58,19 @@ function gamePart() {
     const s = settings();
     const u = blinds(s.stakes);
     const live = s.game === "live12" || s.game === "live25";
+    const known = s.game === "online" || !!s.game && s.stakes !== "NL10"; // stakes nobody chose are not shown as theirs
     const set = (k) => (v) => (setSetting(k, v), draw());
-    const pick = h("select", { "aria-label": "Your stakes", onchange: (e) => set("stakes")(e.target.value) }, (STAKES.includes(s.stakes) ? STAKES : [s.stakes, ...STAKES]).map((v) => h("option", { value: v, selected: v === s.stakes }, v.replace(/^live \$(\d+)\/\$(\d+)$/, "Live $1/$2"))));
+    const pick = h("select", { "aria-label": "Your stakes", onchange: (e) => set("stakes")(e.target.value) }, (STAKES.includes(s.stakes) ? STAKES : [s.stakes, ...STAKES]).map((v) => h("option", { value: v, selected: v === s.stakes }, v.replace(/^live \$(\d+)\/\$(\d+)$/, "Live $1/$2").replace(/^NL.*/, (t) => `${t} ($${(blinds(t).sb).toFixed(2)}/$${blinds(t).bb.toFixed(2)})`))));
     fill(differs, h("summary", h("b", "Where the charts differ from your game")), differList());
     const seatWords = h("span", "For charts in Study and hands you enter.");
     isBorrowed().then((b) => seatWords.append(b ? " Practice seats six." : " Practice before the flop and Play use it too."));
     fill(parts, h("summary", h("b", "Change one part")), h("div",
       h("div.mo-row.mo-wide", name("Seats at your table", seatWords), seg([[6, "6"], [7, "7"], [8, "8 or 9"]], s.seats, set("seats"), "Seats at your table")),
-      u && h("div.mo-row.mo-wide", name("Amounts", "At every table and chart. Progress and win rates count in bb."), seg([[false, "Big blinds"], [true, "Dollars"]], !!s.money, set("money"), "Amounts")),
+      u && (known || live || s.money) && h("div.mo-row.mo-wide", name("Amounts", `At every table and chart. Progress and win rates count in bb.${live ? " Bets are shown in whole dollars; the solver counts exactly." : ""}`), seg([[false, "Big blinds"], [true, "Dollars"]], !!s.money, set("money"), "Amounts")),
       h("div.mo-row.mo-wide", name("Usual opens at your table", "What others open to in Practice"), seg(OPENS, s.opens || 0, set("opens"), "Usual opens at your table"))));
     fill(el,
       h("div.mo-row.mo-wide", name("How you play", "Sets your stakes, players at the table and raise sizes"), seg(GAMES.map((g) => [g.id, g.name]), s.game, (id) => (choose(id), draw()), "How you play")),
-      !live && h("label.mo-row", name("Your stakes", "For the tutor's advice and for amounts in dollars"), pick),
+      !live && known && h("label.mo-row", name("Your stakes", "For the tutor's advice and for amounts in dollars"), pick),
       parts,
       (live || s.opens > 0 || s.seats > 6) && differs);
   };
@@ -73,15 +78,17 @@ function gamePart() {
   return el;
 }
 const settingsPart = () => [
+  group("Your game", gamePart()),
   group("Look", h("div.mo-row.mo-wide", name("Theme"), seg([["light", "Light"], ["dark", "Dark"], ["device", "Match my device"]], settings().theme, (v) => setSetting("theme", v), "Theme")),
     toggle("marks", "Lines on actions", "Level lines on checks and calls, slanting ones on bets and raises, for when the colours look alike")),
-  group("Your game", gamePart()),
   group("Each day", goalRow(), h("div.mo-row", name("Starting check", "Eight spots that set how hard your first hands are"), h("button.btn.small", { type: "button", onclick: () => go("home", { check: true }) }, store.get("meta", "check")?.right === undefined ? "Take it" : "Take it again"))),
   group("While you practise",
     h("div.mo-row.mo-wide", name("Time to decide"), seg([[0, "None"], [10, "10 s"], [20, "20 s"], [30, "30 s"]], settings().timer, (v) => setSetting("timer", v), "Time to decide")),
     toggle("autoNext", "Next hand by itself", "After a right answer"),
-    toggle("showEv", "Show values", "What each action is worth, in bb"),
+    toggle("showEv", "Show values", "What each action is worth"),
     toggle("askConfidence", "Ask how sure you are", "Finds the wrong ideas you trust most"),
+    // Which spots count is decided in trust.js; the list of drills has to follow the answer.
+    toggle("allSpots", "Every kind of spot", "Off: only spots where our answers are most reliable. On: also re-raised pots, limpers and three or more players, where they are rougher.", () => import("./drills.js").then((m) => m.offer())),
   ),
   group("The tutor",
     h("div.mo-row.mo-wide", name("Speaks up under answers", "The solver's reasons always show. Claude adds to them, from your allowance."), seg([["all", "Every hand"], ["mistakes", "Mistakes"], ["ask", "When asked"]], settings().coach, (v) => setSetting("coach", v), "When the tutor speaks up")),
@@ -178,17 +185,25 @@ export async function show(el, opt = {}) {
       if (me === run) leave = m.show(at, { exit: () => pg.close(), key: id.slice(5), open: (k) => pg.open("hand:" + k), close: () => pg.close() });
       return;
     }
+    const m = () => import("./handhistory.js");
+    if (id === "settings") return void fill(el, back(), h("div.head", h("h1", "Settings")), h("div.mo-cols", ((p) => [h("div", p.slice(0, 3)), h("div", p.slice(3))])(settingsPart())));
+    if (id !== "account") {
+      const enter = () => m().then((x) => x.enterHand((k) => pg.open("hand:" + k))).catch(() => toast("That could not be loaded. Check the connection."));
+      return void fill(el, h("div.head", h("h1", "More")),
+        h("div.mo-top",
+          h("button.mo-hands", { type: "button", onclick: enter }, h("span.pr-art", { "aria-hidden": "true" }, tableTop(), h("span.cards.mine", card(34), card(33))), h("b", "Enter a hand from tonight"), h("span", "Tap it in from memory and see what the solver thinks of each decision.")),
+          h("div.mo-tiles", tile(pg, "hands", "My hands", "The ones you entered, or import from a poker site", CARDS),
+            h("button.mo-tile.phone-only", { type: "button", onclick: () => go("progress") }, icon("progress"), h("span", h("b", "Progress"), h("small", "How it is going and your biggest weakness"))),
+            tile(pg, "settings", "Settings", "Your game, light or dark, practice and the tutor", GEAR),
+            tile(pg, "account", "Account and data", "Where your history is kept, and Pokey on your phone", PERSON))),
+        h("h2.mo-also", "Tools"), h("div.mo-tiles.mo-tools", TOOLS.map((t) => tile(pg, t.id, t.name, t.blurb, t.icon)), tile(pg, "solver", "What the solver is", "Where the answers come from, and their limits", INFO)));
+    }
     const data = dataPart();
     const account = h("div");
     const install = h("div");
-    const parts = settingsPart(); // the tutor's group opens the second column
     import("./account.js").then((m) => me === run && fill(account, m.accountPanel())).catch(() => {});
     import("./install.js").then((m) => me === run && m.installHint && fill(install, m.installHint())).catch(() => {});
-    fill(el, h("div.head", h("h1", "More")),
-      h("div.mo-top",
-        h("button.mo-hands", { type: "button", onclick: () => pg.open("hands") }, h("span.pr-art", { "aria-hidden": "true" }, tableTop(), h("span.cards.mine", card(34), card(33))), h("b", "Review my hands"), h("span", "Paste hands from PokerStars or GGPoker and compare them with the solver.")),
-        h("div.mo-tiles", h("button.mo-tile.phone-only", { type: "button", onclick: () => go("progress") }, icon("progress"), h("span", h("b", "Progress"), h("small", "How it is going and your biggest weakness"))), TOOLS.map((t) => tile(pg, t.id, t.name, t.blurb, t.icon)), tile(pg, "solver", "What the solver is", "Where the answers come from, and their limits", INFO))),
-      h("div.mo-cols", h("div", parts.slice(0, -1)), h("div", parts.at(-1), account, data.el, install)));
+    fill(el, back(), h("div.head", h("h1", "Account and data")), h("div.mo-cols", h("div", account, data.el), h("div", install)));
     leave = store.watch(data.draw);
   }
   if (opt.page) pg.open(opt.page);

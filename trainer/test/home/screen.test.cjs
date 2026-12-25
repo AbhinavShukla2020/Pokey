@@ -163,6 +163,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.waitForSelector(".hm-lead");
   ok(/today's session/i.test(await lead(p)), "a skipped check does not come back");
   await p.goto(url + "#more");
+  await p.click(".mo-tile:has-text('Settings')");
   await p.locator(".mo-row", { hasText: "Starting check" }).locator("button").click();
   await p.waitForSelector(".ck .act");
   ok(true, "it can be taken from More");
