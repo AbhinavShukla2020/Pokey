@@ -52,6 +52,31 @@ test("a false sentence before the flop is found", async () => {
   assert.equal(ok("Suited cards are lucky."), false);
 });
 
+test("before the flop, ahead means the favourite hand by hand, and a small pair is not simply behind", async () => {
+  const d = await decision("pf|f f f f c|100", "2h2d");
+  await drills.rangeEquity(d);
+  const t = await preTruth(d);
+  const i = d.acts.findIndex((a) => a.t === "x");
+  const ok = (text) => plainPre({ text, tip: "" }, t, d, i)[0].ok;
+  assert.equal(ok("If you raise and get called, it is mostly with hands that are ahead of 22."), false);
+  assert.equal(ok("If you raise and get called, 22 is up against two bigger cards, about a coin flip, or a bigger pair, and then you are far behind."), true);
+});
+
+test("a wrong choice is answered, a right one is not told off", async () => {
+  const d = await decision("pf|f f f|100", "AhAd");
+  await drills.rangeEquity(d);
+  const [f, r] = ["f", "r"].map((k) => d.acts.findIndex((a) => a.t === k));
+  assert.match(why(d, f).plain.text, /^Folding throws away/);
+  assert.doesNotMatch(why(d, r).plain.text, /Folding|feels safe/);
+  let wrong = 0;
+  for (const { d, t } of all.filter((x) => !seldom(x.d))) for (const i of d.acts.keys()) {
+    const slip = /^(Folding throws|You are behind right now|A fold (feels|looks)|It is tempting|A call (hopes|looks)|Just calling|Checking (is too|gives)|A check looks|A raise looks|Raising a decent|Betting a (hand|draw)|Your hand is good enough to bet|Bluffing when|A bet looks)/.test(why(d, i).plain?.text);
+    if (i === t.at) assert.ok(!slip, why(d, i).plain?.text);
+    else wrong += slip;
+  }
+  assert.ok(wrong >= 20, `${wrong} wrong choices answered`);
+});
+
 test("a price is said as at the table", () => {
   assert.equal(times(0.2), "about one time in five");
   assert.equal(times(0.27), "a little more than one time in four");

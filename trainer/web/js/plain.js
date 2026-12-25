@@ -197,7 +197,7 @@ function missed(d, i, x, m, b) {
   if (x.gap <= 0.02 + pot * 2.2 * Math.max(0.005, d.exploit || 0)) return "";
   const dr = !m.river && draw(read(d.hero.cards, d.board));
   if (k === "fold") {
-    if (top === "raise" && ["bluff", "semi"].includes(x.code)) return "A fold feels safe, but a raise can win this pot.";
+    if (top === "raise" && ["bluff", "semi"].includes(x.code)) return m.beats < 0.5 ? "A fold looks natural while you are behind." : "";
     if (m.beats >= 0.55) return "Folding throws away the better hand more often than not.";
     if (dr && m.beats < 0.5) return "You are behind right now, so a fold looks natural. But it throws away a draw that is worth playing.";
     if (m.equity >= m.need && m.need <= 0.34) return "A fold feels safe, but at this price you do not have to win often.";
@@ -207,14 +207,14 @@ function missed(d, i, x, m, b) {
     if (top === "fold") return dr && m.beats < 0.5 ? "It is tempting to call and hope for your draw, but here it costs too much." : m.beats < 0.4 ? "A call hopes for a bluff, but most of these hands have you beat." : "A call looks close, but it costs more than it wins back.";
     return ["value", "thin", "raise"].includes(x.code) ? "Just calling is too careful with a hand this good." : ["bluff", "semi", "deny"].includes(x.code) ? "Just calling passes up the chance to win this pot now." : "";
   }
-  if (k === "check") return ["value", "thin"].includes(x.code) ? "Checking is too careful with a hand this good." : ["bluff", "semi"].includes(x.code) && m.beats < 0.5 ? "Checking gives up on a pot that a bet can win." : x.code === "deny" && m.last ? "Checking gives away a free card." : "";
+  if (k === "check") return ["value", "thin"].includes(x.code) ? "Checking is too careful with a hand this good." : ["bluff", "semi"].includes(x.code) && m.beats < 0.5 ? (x.code === "semi" ? "A check looks natural while you are behind." : "Checking gives up on a pot that a bet can win.") : x.code === "deny" && m.last ? "Checking gives away a free card." : "";
   if (top === "fold") return b && b.fold < b.need && b.eq < 0.5 ? "A raise looks strong, but it gets too few folds here, and when it is called you are mostly beaten." : "";
   if (top === "call") return x.code === "bluffRaise" || (x.code === "folds" && m.beats < 0.5 && m.callEv > 0) ? "A raise looks strong, but it needs folds, and this hand has a good call." : ["callOnly", "keep"].includes(x.code) && m.beats >= 0.5 ? "Raising a decent hand feels right, but ask who stays in." : "";
   if (["neither", "chase"].includes(x.code) && m.beats >= 0.5) return "Betting a hand that is often ahead feels right, but ask who calls.";
   if (x.code === "trap") return "Your hand is good enough to bet, but it earns more another way.";
   if (x.code === "folds") return "Bluffing when you are behind is a fair thought, but it only works when they fold.";
   if (["free", "raised"].includes(x.code) && dr) return "Betting a draw is a fair thought, but here it puts you at risk for too little.";
-  if (x.code === "raised") return "A bet looks harmless, but it lets them raise.";
+  if (x.code === "raised") return "A bet looks harmless here, but it is not.";
   return "";
 }
 
