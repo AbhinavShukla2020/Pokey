@@ -54,7 +54,15 @@ Money is in big blinds. Preflop lines are arrays from the first player to act: `
 2 UTG, 3 UTG1, 4 LJ, 5 HJ, 6 CO, 7 BTN; at seven without UTG1. A preflop answer is stored under `pf|line`, `pf|line|stack` or, at any table
 but six, `pf|line|stack|players`: always read it with `readPreKey`, never by splitting.
 
-Seven and eight seats before the flop appear by themselves (the seat choice in Practice and Play, the drill `live-pots`, specs with
+The reliable spots (`js/trust.js`) are dealt at the player's table of 7 or 8, whether or not the charts are trained for it: the extra first
+seats fold (`asSix(line, n)`), and what is left has the same charts, ranges, values and solutions as at six. `test/eight/same.test.mjs` walks
+every line with one opener and at most one caller and compares them number for number (`PREFLOP=`, `ENGINE=` and `FLOPS=` try other charts);
+`test/eight/words.test.mjs` does it for the words. If the first fails after a swap, `sureLine()` has to go back to six seats. The cards the extra
+seats folded are in no chart; `test/eight/folded.test.mjs` estimates what they matter (equity only, its assumptions at the top). The
+charts know nothing of the cards the extra seats folded, so neither test can say what those are worth. Stored flops keep their six-handed id; one dealt at
+eight is `f:<line>:100x8:<board>` with `base`. Pots with three or more players are dealt with six.
+
+Everything else at seven and eight seats before the flop appears by itself (the seat choice in Practice and Play, the drill `live-pots`, specs with
 `seats`) as soon as the charts are trained for them, and stay away while the first two seats of a bigger table play alike. There is no
 switch to set. New charts and the engine that reads them must be put in place together: an old `engine.wasm` refuses a newer
 `preflop.bin`, and then nothing works. `node --test test/eight/*.test.mjs` and `test/eight/screen.test.cjs` run in both states. A line whose
@@ -198,7 +206,7 @@ A hand after the flop is on the table at once and is then played out for up to 7
 * `js/check.js` is the starting check, `go("home", {check: true})`. `meta/check`: `{level: 1 | 2 | 3, right, of, missed: [drill], when}` or `{skipped: true, when}`.
   Its answers are not hands and count in no average; `drills.profile` uses the level for the first 15 answers and the missed drills for the first 40.
 * `js/daily.js` plans the daily session, `js/range-questions.js` makes and records the questions about ranges. Neither touches the page.
-* How the player plays, all optional: `game` ("live12", "live25", "online", "unsure"; missing means not asked yet), `seats` (6 or 8, for Study and hand entry; practice seats six), `money` (true: dollars in Practice and on Home), `opens` (0 for the chart's sizes, 4 or 5 bb: the first raise in practice at 100 bb or more with no caller or limper; the charts were trained on 2.5 and 4.2).
+* How the player plays, all optional: `game` ("live12", "live25", "online", "unsure"; missing means not asked yet), `seats` (6, 7 or 8: Study, hand entry, Play and Practice), `money` (true: dollars in Practice and on Home), `opens` (0 for the chart's sizes, 4 or 5 bb: the first raise in practice at 100 bb or more with no caller or limper; the charts were trained on 2.5 and 4.2).
 * **Say why first** (`settings().thinkFirst`, off by default; `js/think.js`, `js/reasons.js`): after the action, and before anything about the answer shows, the player taps one or two reasons or types one.
   `reasons.js` offers them from what the player can see and judges each from the solver's data: `main`, `minor` (true, but not what decides it), `wrong` (only where the data shows it) or `unknown` ("can't tell"; always for uncertain answers).
   Claude only sorts typed words under those reasons. Where the two differ the data's verdict stands, and what the data cannot settle is shown as Claude's view, not checked. The action's grade never changes.

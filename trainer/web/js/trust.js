@@ -8,6 +8,9 @@
 //   three or more players after the flop       2 to 8% of the pot off
 //   stacks other than 100 bb                   not measured
 // What stays: opens before the small blind, the big blind's answer to one raise, and two-player pots after such a raise.
+//
+// At seven and eight seats the same spots count once the extra first seats have folded: what is left has the very same charts and
+// ranges as at six, for all 169 hands (test/eight/same.test.mjs fails when that is no longer so). Pots an extra seat plays stay out.
 import * as store from "./store.js";
 
 /** Drills with such spots in them. They leave out the rest themselves (drills.js). */
@@ -15,13 +18,19 @@ export const SURE = new Set(["open", "bb-defend", "cbet-ip", "vs-cbet", "cbet-oo
 /** Is practice kept to them? Browser and node tests of the other drills set `pokeyAllSpots`. */
 export const onlySure = () => !globalThis.pokeyAllSpots && store.get("meta", "settings")?.allSpots !== true;
 
+/** A line at a table of `n` as six seats see it, or null when a seat that six do not have is still to act or did more than fold. */
+export function asSix(line, n) {
+  const extra = n - 6;
+  if (!(extra >= 0 && extra <= 2) || line.length < extra || line.slice(0, extra).some((t) => t !== "f")) return null;
+  return line.slice(extra);
+}
 /**
  * Is a line one the solver is sure of: tokens as in drills.js ("f", "c", "x", "R" or "r2.5", "a")? Before the flop it ends where the player
  * is to act; with `flop` it is a whole round of betting that led to one.
  */
 export function sureLine(line, { n = 6, stack = 100, flop = false } = {}) {
-  if (n !== 6 || stack !== 100) return false;
-  const l = line.map(String);
+  const l = asSix(line.map(String), n);
+  if (!l || stack !== 100) return false;
   const up = l.findIndex((t) => t !== "f");
   if (up < 0) return !flop && l.length < 4; // folded to a seat before the small blind
   if (up > 3 || !/^(R|r[\d.]+)$/.test(l[up]) || +l[up].slice(1) > 3.5) return false; // one raise of the usual size, not from a blind

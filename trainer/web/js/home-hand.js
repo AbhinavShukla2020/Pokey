@@ -86,8 +86,8 @@ let last = -1;
 async function newSpot() {
   if (!coming.here && usual()) return early(FIRST[Math.floor(Math.random() * FIRST.length)].line);
   const only = onlySure();
-  const seats = only ? 6 : await seatsFor();
-  const all = spotsAt(seats).filter((x) => !only || sureLine(x.line.split(" ").filter(Boolean)));
+  const seats = only ? wantedSeats() : await seatsFor();
+  const all = spotsAt(seats).filter((x) => !only || sureLine(x.line.split(" ").filter(Boolean), { n: seats }));
   // The first few hands are ones nobody has raised yet: the easiest question to read off a table one has not seen before.
   const few = green();
   const easy = !few ? [] : all.filter((x) => !/[rac]/i.test(x.line));
