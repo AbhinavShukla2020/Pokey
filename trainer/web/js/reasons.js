@@ -19,7 +19,7 @@ import { read } from "./cards.js";
 import { counts, grade, isAggro, kindOf, mainOf, price } from "./model.js";
 import { draw } from "./plain.js";
 import { betsBehind, meets, table } from "./plain-multi.js";
-import { scene } from "./multiway.js";
+import { scene, side } from "./multiway.js";
 
 const W = (l) => sum(l.map((x) => x[1]));
 const tri = (yes, no) => (yes ? true : no ? false : null);
@@ -68,6 +68,9 @@ const gains = (f) => f.m.kept > f.eq + 0.01;
 const idle = (f) => !!f.b && f.b.beats < 0.5 && f.b.better < 0.25 && f.m.beats >= 0.3;
 const gone = (f) => { const all = W(f.m.over(f.m.theirs)); return all ? W(f.m.over(f.b.folds)) / all : 0; };
 const enough = (f) => f.eq >= f.need;
+/** With three and more players side() alone says which side of the price a hand is on; so near that it cannot, nobody can tell. */
+const NEAR = { mid: "You win about as often as the price asks for, too near to say which side of it you are on." };
+const short = (f) => side(f.d) < 0 && f.eq < FAR * f.need;
 
 /* ---------- the reasons ---------- */
 
@@ -85,7 +88,7 @@ const BEHIND = {
   text: "I am behind more often than not",
   post: has((f) => tri(f.m.beats <= 0.47, f.m.beats >= 0.55), (f) => f.k === "fold" && f.facing && f.eq < FAR * f.need, (f) => `more of ${f.foe}'s hands beat you than you beat`, (f) => `You beat more of ${f.foe}'s hands than beat you.`, { mid: "It is about even." }),
   pre: has((f) => (f.eq === null || !f.m.foe ? null : tri(f.eq <= 0.47, f.eq >= 0.53)), never, (f) => `you win less than half the time against ${f.foe}'s hands`, (f) => `Against ${f.foe}'s hands you win more than half the time.`, { mid: "It is about even." }),
-  multi: has((f) => tri(f.t.ahead <= 0.44, f.t.ahead >= 0.56), (f) => f.k === "check" || (f.k === "fold" && f.eq !== null && f.eq < FAR * f.need), () => "somebody has a better hand more often than not", () => "You have the best hand more often than not.", { mid: "It is about even." }),
+  multi: has((f) => tri(f.t.ahead <= 0.44, f.t.ahead >= 0.56), (f) => f.k === "check" || (f.k === "fold" && short(f)), () => "somebody has a better hand more often than not", () => "You have the best hand more often than not.", { mid: "It is about even." }),
 };
 const DRAW = {
   text: "My draw can still come in",
@@ -185,7 +188,7 @@ const REASONS = {
     text: "The price alone is good enough",
     post: has((f) => (!f.facing ? null : tri(f.eq >= f.need + 0.005, f.eq <= f.need - 0.01)), (f) => f.next === "fold" || !raiseHurts(f), () => "you win often enough for this price", (f) => (f.m.kept > f.need && f.m.later ? "The price alone is a little too high for how often you win." : "You win too seldom for this price.")),
     pre: has((f) => (f.eq === null || !f.facing ? null : tri(f.eq >= f.need + 0.005, f.eq <= f.need - 0.01)), () => true, () => "you win often enough for this price", () => "The price alone is too high for how often you win."),
-    multi: has((f) => (f.eq === null || !f.facing ? null : tri(f.eq > f.need + 0.01, f.eq < f.need - 0.01)), () => true, () => "you win often enough for this price", () => "You win too seldom for this price."),
+    multi: has((f) => (f.eq === null || !f.facing ? null : tri(side(f.d) > 0, side(f.d) < 0)), () => true, () => "you win often enough for this price", () => "You win too seldom for this price.", NEAR),
   },
   "worse-bets": {
     text: "They bet enough worse hands",
@@ -218,7 +221,7 @@ const REASONS = {
     text: "The price alone is too high",
     post: has((f) => (!f.facing ? null : tri(f.eq <= f.need - 0.005, f.eq >= f.need + 0.03)), () => true, () => "you win too seldom for this price", (f) => (f.m.later && costs(f) ? "The price itself is fine. The bets still to come are the problem." : "You win often enough for this price.")),
     pre: has((f) => (f.eq === null || !f.facing ? null : tri(f.eq <= f.need - 0.005, f.eq >= f.need + 0.02)), () => true, () => "you win too seldom for this price", () => "By the price alone you win often enough."),
-    multi: has((f) => (f.eq === null || !f.facing ? null : tri(f.eq < f.need - 0.01, f.eq > f.need + 0.02)), () => true, () => "you win too seldom for this price", () => "By the price alone you win often enough."),
+    multi: has((f) => (f.eq === null || !f.facing ? null : tri(side(f.d) < 0, side(f.d) > 0)), () => true, () => "you win too seldom for this price", () => "By the price alone you win often enough.", NEAR),
   },
   behind: BEHIND,
   "few-worse": {
@@ -232,7 +235,7 @@ const REASONS = {
   nothing: {
     text: "I have no pair and no draw",
     post: has((f) => f.bare && !f.dr, (f) => f.eq < FAR * f.need, () => "you have no pair and no draw", (f) => (f.bare ? "You do have a draw." : "You do have a pair or better.")),
-    multi: has((f) => f.bare && !f.dr, (f) => f.eq !== null && f.eq < FAR * f.need, () => "you have no pair and no draw", (f) => (f.bare ? "You do have a draw." : "You do have a pair or better.")),
+    multi: has((f) => f.bare && !f.dr, (f) => short(f), () => "you have no pair and no draw", (f) => (f.bare ? "You do have a draw." : "You do have a pair or better.")),
   },
   "their-range": {
     text: "They hold the stronger hands overall",

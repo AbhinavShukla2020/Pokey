@@ -116,6 +116,6 @@ export function oneThing(answers, drills) {
   // Several misses, each of another kind: naming one of them as the reason would be made up.
   const mixed = wrong.length > 1 && n === 1;
   const cap = what[0].toUpperCase() + what.slice(1);
-  const text = all === 1 ? `${cap}.${lost >= 0.05 ? ` That cost ${bb(lost)} bb.` : ""}` : mixed ? `${wrong.length} of ${all} went wrong, each in a different way.${lost >= 0.05 ? ` Together that cost ${bb(lost)} bb.` : ""}` : `${wrong.length} of ${all} went wrong${n === wrong.length && wrong.length > 1 ? ", every time because" : n > 1 ? `, ${n} of them because` : ":"} ${what}.${lost >= 0.05 ? ` Together that cost ${bb(lost)} bb.` : ""}`;
+  const text = all === 1 ? `${cap}.${lost >= 0.05 ? ` That cost about ${bb(lost)} bb.` : ""}` : mixed ? `${wrong.length} of ${all} went wrong, each in a different way.${lost >= 0.05 ? ` Together that cost about ${bb(lost)} bb.` : ""}` : `${wrong.length} of ${all} went wrong${n === wrong.length && wrong.length > 1 ? ", every time because" : n > 1 ? `, ${n} of them because` : ":"} ${what}.${lost >= 0.05 ? ` Together that cost about ${bb(lost)} bb.` : ""}`;
   return { drill, text, n: all, wrong: wrong.length, street: STREETS[wrong[0].s] };
 }

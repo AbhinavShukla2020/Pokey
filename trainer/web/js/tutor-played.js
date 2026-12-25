@@ -180,7 +180,7 @@ function stepCard(q, foot) {
     story(q), q.rough && h("p.tm-rough", q.rough),
     h("div.tm-beside", h("div", h("small", "You"), h("b", q.did), share !== null && h("span", `${q.est ? "the estimate" : "the solver"} does this ${share > 0 && share < 0.005 ? "<1%" : pct(share)}`)),
       h("div", h("small", q.est ? "Estimate, mostly" : "Solver, mostly"), done ? [h("b", q.l[q.best]), h("span", `${pct(q.fr[q.best])} of the time`)] : h("b.soft", "No answer"))),
-    done && q.v && h("p.tm-result", h("b", { class: q.v.tone }, q.v.text), num(q.loss) && q.loss >= 0.005 ? `, costs ${worth(unit, q.loss)}` : ""),
+    done && q.v && h("p.tm-result", h("b", { class: q.v.tone }, q.v.text), num(q.loss) && q.loss >= 0.005 ? `, costs about ${worth(unit, q.loss)}` : ""),
     done && toldActs(acts, q.fr, { ev: settings().showEv && q.ev, chosen: q.a, own: { act: (a) => q.l[acts.indexOf(a)], money: !!unit.cur, say: (e) => worth(unit, e) } }),
     done && reasonBlock(q),
     done && q.note && h("p.tm-exact", String(q.note)), h("p.tm-exact", String(q.sure)), foot);
@@ -198,7 +198,7 @@ export function endData(chat) {
   const cost = rows.filter((r) => r.loss >= 0.005).sort((a, b) => b.loss - a.loss)[0];
   const sure = solve.spots.filter((x) => x.state === "done" && !unsure(x) && x.g && counts(x.g));
   const said = solve.spots.some((x) => x.state === "wait") ? "" : ruling({ judged: sure.length, bad: sure.filter((x) => x.g.score < 100).length, lost: sure.reduce((n, x) => n + (x.g.loss || 0), 0), cost: (l) => worth(hand, l) });
-  return { verdict: said, title: titleOf(hand), c: hand.cards, b: hand.board, rows, worst: cost ? `The decision that cost most: the ${cost.street.toLowerCase()}, ${worth(hand, cost.loss)}.` : "", ...(hand.cur && { unit: unitOf(hand) }) };
+  return { verdict: said, title: titleOf(hand), c: hand.cards, b: hand.board, rows, worst: cost ? `The decision that cost most: the ${cost.street.toLowerCase()}, about ${worth(hand, cost.loss)}.` : "", ...(hand.cur && { unit: unitOf(hand) }) };
 }
 const soundEnd = (e) => !!e && cards(e.c, 2) && cards(e.b, 5) && Array.isArray(e.rows) && e.rows.every((r) => r && strings([r.street, r.did, r.best, r.result]));
 function endCard(e) {

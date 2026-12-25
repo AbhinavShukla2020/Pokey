@@ -55,7 +55,7 @@ test("without Claude a wrong answer is called wrong first, a right or uncertain 
 });
 
 test("a whole hand is judged by its decisions, whoever won the pot", () => {
-  assert.equal(H.ruling({ bad: 1, judged: 3, lost: 1.25, won: true }), "1 of 3 graded decisions was wrong, and you gave up 1.25 bb where the cost is known. Winning the pot does not change that.");
+  assert.equal(H.ruling({ bad: 1, judged: 3, lost: 1.25, won: true }), "1 of 3 graded decisions was wrong, and you gave up about 1.25 bb where the cost is known. Winning the pot does not change that.");
   assert.equal(H.ruling({ bad: 0, judged: 3, lost: 0, gone: true }), "No mistakes in 3 graded decisions. Losing the pot does not change that.");
   assert.match(H.ruling({ bad: 0, judged: 0, lost: 0, won: true }), /no verdict on this hand/);
 });
@@ -79,4 +79,23 @@ test("where the solver itself calls too much, only a wrong call is called wrong 
       if (v) assert.equal(/probably/.test(v), !(model.kindOf(d.acts[i]) === "call" && model.kindOf(d.acts[model.mainOf(d)]) === "fold"), v);
     }
   }
+});
+
+test("the price of a play the solver never makes is said with \"about\", and small is not weighed against ordinary", async () => {
+  let [rare, usual] = [0, 0];
+  for (const [k, c] of ["AcAh", "Tc9c", "Ac8c", "KhQh", "7h7s", "JhTh"].flatMap((c) => ["|0", "|0.1", "|0.0"].map((l) => ["btn-bb4-Kd8c5h" + l, c]))) {
+    const d = await at(k, c).catch(() => null); // not every hand gets everywhere
+    if (!d) continue;
+    for (const i of d.acts.keys()) {
+      const g = model.grade(d, i);
+      if (!model.counts(g) || g.score === 100 || !g.loss) continue;
+      const own = F.decisionFacts(d, i).find((l) => /The player chose/.test(l));
+      if (!/Grade:/.test(own)) continue; // dear and never played: in doubt for another reason
+      const none = d.freq[i] < 0.001;
+      assert.equal(/giving up about/.test(own), none, own);
+      if (none && g.grade !== "blunder") assert.doesNotMatch(lead.opening({ decision: d, chosen: i }).note + H.verdict(d, i), /It costs little|small mistake/);
+      none ? rare++ : usual++;
+    }
+  }
+  assert.ok(rare > 1 && usual > 0, `${rare} never played, ${usual} sometimes`);
 });

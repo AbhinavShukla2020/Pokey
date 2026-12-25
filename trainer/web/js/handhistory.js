@@ -143,7 +143,7 @@ export function show(root, { key, open, close, exit = close }) {
       const soon = own.more ? `If it goes on like this, about ${own.more} more hands would show whether there is one.` : "";
       const first = own.early[0];
       const none = first ? [h("p", h("b", `${first.title}? `), `That went wrong in ${first.hands.length} hands, which can still be chance. ${own.more ? `About ${own.more} more hands would tell.` : "More hands would tell."}`), h("div.wrap", see({ ...first, early: true }))]
-        : [h("p", !own.n ? "Nothing is graded yet." : own.wrong ? `Nothing goes wrong again and again so far. A pattern needs at least ${CASES} hands with the same mistake, and more of them than chance explains. ${soon}` : `Nothing went wrong in ${own.graded === 1 ? "the graded hand" : `the ${own.graded} graded hands`}, so there is nothing to look for yet.`)];
+        : [h("p", !own.n ? "Nothing is graded yet." : own.wrong ? `Nothing goes wrong again and again so far. A pattern needs at least ${CASES} hands with the same mistake, and more of them than chance explains. ${soon}` : `Nothing went wrong in ${own.graded === 1 ? "the graded hand" : `the ${own.graded} graded hands`}, so there is nothing to look for yet.${own.graded < 20 ? " So few hands do not prove that you play well." : ""}`)];
       fill(habits, h("h2", own.leaks.length ? "What goes wrong again and again" : "Patterns in your hands"), own.leaks.length ? own.leaks.slice(0, 3).map(one) : none,
         own.n > 0 && h("p.soft.small", `From ${own.graded} graded ${own.graded === 1 ? "hand" : "hands"} of your own. Practice is counted apart.${own.guessed ? ` ${own.guessed} ${own.guessed === 1 ? "decision is" : "decisions are"} left out, because a bet size was guessed.` : ""}`));
     }
@@ -227,7 +227,7 @@ export function show(root, { key, open, close, exit = close }) {
       prev.disabled = at === 0;
       next.disabled = end;
       const a = hand.acts[s.act];
-      fill(say, end ? hand.net === null ? "That is as far as you told it. Each decision counts by itself, not who won." : ["The hand is over. You ", hand.net >= 0 ? "won " : "lost ", h("b", u.say(Math.abs(hand.net))), "."] : [h("b", STREETS[s.street]), u.text(`. ${actSay(names[a.p], a)}.`)]);
+      fill(say, end ? hand.net === null ? "That is as far as you told it. Each decision counts by itself, not who won." : ["The hand is over. You ", hand.net >= 0 ? "won " : "lost ", h("b", u.say(Math.abs(hand.net))), ". The result says nothing about how you played, the grades do."] : [h("b", STREETS[s.street]), u.text(`. ${actSay(names[a.p], a)}.`)]);
     }
     range.addEventListener("input", () => move(+range.value));
     const keys = (e) => {

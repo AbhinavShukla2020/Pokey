@@ -425,7 +425,7 @@ export function calledWrong(m, d, i, { simple } = {}) {
   if (!loose && /probably/.test(m[0])) return !d.ev && mine.reduce((n, j) => n + d.freq[j], 0) < 0.04 && g.grade === "inaccuracy";
   if (!d.ev) return / is a mistake/.test(m[0]) && g.grade === "mistake";
   const short = Math.max(...d.ev) - Math.max(...mine.map((j) => d.ev[j]));
-  return short > 0 && g.grade === (/small/.test(m[0]) ? "inaccuracy" : /big/.test(m[0]) ? "blunder" : "mistake") && /very likely/.test(m[0]) === (!!d.multi && d.street === 1);
+  return short > 0 && (g.grade === "inaccuracy" && mine.reduce((n, j) => n + d.freq[j], 0) < 0.001 ? "mistake" : g.grade) === (/small/.test(m[0]) ? "inaccuracy" : /big/.test(m[0]) ? "blunder" : "mistake") && /very likely/.test(m[0]) === (!!d.multi && d.street === 1);
 }
 export const WRONG = /^(Folding|Checking|Calling|Raising|Betting) is (?:(?:very likely |probably )?a (?:small |big )?mistake here|wrong here most of the time)\.$/;
 /** A choice of another kind that the app grades as wrong is called wrong in the first sentence; what is uncertain is not. */

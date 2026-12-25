@@ -34,14 +34,21 @@ export function verdict(d, i, { simple } = {}) {
   // The solver calls too much against a 3-bet from a blind: that a call is wrong there is certain all the same, the rest is not.
   const loose = d.wide && !(k === "call" && best === "fold");
   if (g.loss === null) return loose ? `${act} is probably a mistake here.` : g.grade !== "inaccuracy" ? `${act} is a mistake here.` : often >= 0.15 ? `${act} is probably a small mistake here.` : often >= 0.04 ? `${act} is wrong here most of the time.` : `${act} is probably a mistake here.`;
+  const size = g.grade === "inaccuracy" && never(often) ? "mistake" : g.grade;
   // Flops with three and more players are solved roughly.
-  return `${act} is ${d.multi && d.street === 1 ? "very likely " : loose ? "probably " : ""}a ${{ inaccuracy: "small mistake", mistake: "mistake", blunder: "big mistake" }[g.grade]} here.`;
+  return `${act} is ${d.multi && d.street === 1 ? "very likely " : loose ? "probably " : ""}a ${{ inaccuracy: "small mistake", mistake: "mistake", blunder: "big mistake" }[size]} here.`;
 }
+
+/**
+ * Is the price of this play only roughly known? One the solution never takes moves by 1 to 2% of the pot between equally exact solutions:
+ * then the cost is said with "about", and nothing is made of a small mistake against an ordinary one. Dear ones stay dear. No grade changes.
+ */
+export const never = (freq) => freq < 0.001;
 
 /** How the hand was played, before who won it. `lost` in bb, over the decisions whose cost is known. */
 export function ruling({ bad, judged, lost, won, gone, cost = (x) => `${x.toFixed(2)} bb` }) {
   if (!judged) return "None of your decisions can be graded, so there is no verdict on this hand.";
   const luck = bad && won ? " Winning the pot does not change that." : !bad && gone ? " Losing the pot does not change that." : "";
   if (!bad) return `No mistakes in ${judged === 1 ? "the one graded decision" : `${judged} graded decisions`}.${luck}`;
-  return `${bad} of ${judged} graded decision${judged === 1 ? "" : "s"} ${bad === 1 ? "was" : "were"} wrong${lost >= 0.005 ? `, and you gave up ${cost(lost)} where the cost is known` : ""}.${luck}`;
+  return `${bad} of ${judged} graded decision${judged === 1 ? "" : "s"} ${bad === 1 ? "was" : "were"} wrong${lost >= 0.005 ? `, and you gave up about ${cost(lost)} where the cost is known` : ""}.${luck}`;
 }
