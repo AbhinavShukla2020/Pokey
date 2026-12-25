@@ -321,6 +321,7 @@ const claude = (opt) => {
   for (const [who, opt] of [["who has played before", { data }], ["on a first visit", {}]]) await test(`the hand on Home is coached the same way, for somebody ${who}`, opt, async (p) => {
     if (!opt.data) await p.click("text=Deal me a hand");
     await p.waitForSelector(".home .act:visible");
+    await p.waitForTimeout(350); // a tap right after a change is taken for a slip
     await p.locator(".home .act:visible").first().click();
     await p.waitForSelector(".co-tip");
     await done(p);
