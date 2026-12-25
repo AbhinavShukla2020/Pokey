@@ -4,7 +4,7 @@
 //   crowdFacts(d, chosen)  lines for the first message
 //   crowdView(d)           that place in the shape the tools for two players read ({acts, hands, reach, player, board})
 //   replies(v, i)          what the others do after a bet, each one asked while everybody before has folded
-import { side } from "./multiway.js";
+import { side } from "./multiway-read.js";
 import { pct, sum } from "./util.js";
 import { combo, read } from "./cards.js";
 import { doubtful, isAggro, mainOf, price } from "./model.js";

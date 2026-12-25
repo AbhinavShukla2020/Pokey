@@ -15,6 +15,9 @@ import { hintMulti } from "./hints-multi.js";
 import { and, betShare, byKind, doubtOf, exactness, foldShare, history, judge, kindNames, kindOf, LIMPED, makeup, multiIndex, NUMBERS, openPot, seatsAt } from "./multiway-lib.js";
 import { canGoOn, goOn, placeAt, solveStreet } from "./multiway-solve.js";
 import { mixFill, rangeGrid } from "./grid.js";
+import { KIND, against, closest, ends, scene, side } from "./multiway-read.js";
+
+export { against, closest, ends, scene, side };
 
 let POTS = [];
 try {
@@ -22,7 +25,6 @@ try {
   POTS = (await Promise.race([multiIndex(), new Promise((r) => setTimeout(() => r([]), 6000))])).filter((x) => x.live > 2);
 } catch { /* the other drills work without them */ }
 
-const KIND = (a) => (a.t === "f" ? "fold" : a.t === "x" ? "check" : a.t === "c" ? "call" : "raise");
 const mainOf = (q) => q.indexOf(Math.max(...q));
 const cardsText = (cs) => [...cs].sort((a, b) => b - a).map(name).join("");
 const two = (x) => (Math.abs(x) < 0.005 ? "0" : x.toFixed(2).replace("-", "\u2212"));
@@ -38,13 +40,6 @@ const ING = { f: "folding", x: "checking", c: "calling", b: "betting", r: "raisi
 
 /* ---------- dealing ---------- */
 
-/** What was bet on this street before a decision. */
-export function scene(v) {
-  const done = v.path.map((i, j) => v.from.node(v.k, v.path.slice(0, j)).acts[i]);
-  const ups = done.filter(isAggro).length;
-  const last = done.findLastIndex(isAggro);
-  return { ups, called: last < 0 ? 0 : done.slice(last + 1).filter((a) => a.t === "c").length };
-}
 /** Values too shaky, or at odds with how often the solver takes the action, are not fit to grade by. */
 export function sound(v, x) {
   const limits = x.ev.map((_, i) => v.margin(x, i));
@@ -311,32 +306,6 @@ const names = (d, qs) => and(qs.map((q) => d.multi.node.from.names[q]));
 /** Equity everybody has on average, as one line. */
 const equities = (v) => `If the rest were dealt out now, ${and(v.live.map((q) => `${v.from.names[q]} would win ${pct(v.eq[q])}`))} of the time.`;
 
-/** Does a call end all betting? On the river, or when at most one player would have chips left, with nobody left to act. */
-export const ends = (d) => {
-  const v = d.multi.node;
-  return !v.behind.length && (v.street === 3 || v.live.filter((q) => (q === v.p ? v.stacks[q] - d.toCall : v.stacks[q]) > 0.005).length < 2);
-};
-/**
- * Does the hand win often enough for the price? 1 yes, -1 no, 0 too near to say: dealt figures (turns, flops, rivers with more
- * players) can be off by two points. null without a price.
- */
-export function side(d) {
-  const { hand: x } = d.multi;
-  if (!(d.toCall > 0) || x.eq === null) return null;
-  const spare = x.eq - price(d).need;
-  return Math.abs(spare) <= (x.exact ? 0.01 : 0.02) ? 0 : Math.sign(spare);
-}
-/**
- * Where the price alone would give the wrong answer: a call that loses with more equity than it asks for, or earns with less.
- * {loses, by} in bb, or null. Only gaps the solution can tell, and equities that differ by more than they can be off.
- */
-export function against(d) {
-  const { hand: x } = d.multi;
-  const c = d.acts.findIndex((a) => a.t === "c");
-  if (c < 0 || !(d.toCall > 0) || x.eq === null || ends(d) || Math.abs(d.ev[c]) <= d.limits[c]) return null;
-  const spare = x.eq - price(d).need;
-  return Math.abs(spare) < 0.03 || spare > 0 === d.ev[c] > 0 ? null : { loses: d.ev[c] < 0, by: Math.abs(d.ev[c]) };
-}
 const PLURAL = { strong: "hands of two pair or better", top: "good top pairs and overpairs", pair: "smaller pairs and weaker top pairs", draw: "straight and flush draws", air: "hands with nothing" };
 /** What the range does here by kind of hand: {kind: {bet, fold, call, check}}, only kinds it holds often enough to speak of. */
 function habits(v) {
@@ -382,13 +351,6 @@ function rules(d) {
     free && n > 1 && (kind === "draw" || kind === "air") && ["mw all fold", `A bluff needs everybody to fold. If each of ${n} opponents folds 60% of the time, all of them fold together only ${pct(0.6 ** n)} of the time.`],
     n > 1 && ["mw equal share", `Compare your hand with an equal share of the pot, not with half. Against ${n} opponents that is ${pct(1 / (n + 1))}.`],
   ].filter(Boolean);
-}
-
-/** The other side of a choice that cannot be told apart: the answer itself, unless it is the kind that came out ahead. -1 when it can be told. */
-export function closest(d, i) {
-  const best = d.ev.indexOf(Math.max(...d.ev));
-  return rival(d, i) < 0 ? -1 : KIND(d.acts[i]) === KIND(d.acts[best]) ? rival(d, i)
-    : d.ev.reduce((m, e, k) => (KIND(d.acts[k]) === KIND(d.acts[i]) && d.ev[best] - e <= d.limits[k] && e > d.ev[m] ? k : m), i);
 }
 
 export function why(d, i) {

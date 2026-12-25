@@ -19,7 +19,7 @@ import { read } from "./cards.js";
 import { counts, grade, isAggro, kindOf, mainOf, price } from "./model.js";
 import { draw } from "./plain.js";
 import { betsBehind, meets, table } from "./plain-multi.js";
-import { scene, side } from "./multiway.js";
+import { scene, side } from "./multiway-read.js";
 
 const W = (l) => sum(l.map((x) => x[1]));
 // bb: what folds and a call are worth together is worked out over all who may go on at once. Player by player it comes out up to about this much different.
