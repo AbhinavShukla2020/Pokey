@@ -278,7 +278,7 @@ export function because(d, i) {
       if (!big && x.aim === "value") return out("size", `The right idea at the wrong size. Against the bigger ${best.t === "b" ? "bet" : "raise"} worse hands are still ${pct(x.beats)} of what stays in, so the smaller one wins less from them.`, "When enough worse hands also call a bigger bet, make the bigger bet.");
       if (!big && x.aim === "bluff" && y.fold < x.fold - 0.03) return out("size", `The right idea at the wrong size. ${o} folds ${pct(y.fold)} of the time to ${word} and ${pct(x.fold)} to the bigger one.`, "A bluff has to be big enough to fold out better hands.");
       if (big && x.aim === "bluff" && y.fold - x.fold < y.need - x.need) return out("size", `The right idea at the wrong size. The bigger ${best.t === "b" ? "bet" : "raise"} risks ${bb(y.risk - x.risk)} bb more, and ${o} folds ${pct(y.fold)} of the time instead of ${pct(x.fold)}.`, "When a smaller bluff folds out nearly as much, risk less.");
-      return out("size", `The right idea at another size. ${cap(sized(x))} is worth ${two(d.ev[top] - d.ev[i])} bb more than ${sized(y)}.`, sizeTip(d, best, d.ev[top], tell));
+      return out("size", `The right idea at another size. ${cap(sized(x))} is worth ${two(d.ev[top] - d.ev[i])} bb more than ${sized(y)}.`, sizeTip(d, best, d.ev[top], tell, slight(d) * stake));
     }
   }
   if (noisy(d, i)) return out("noise", `The solver ${DOES[kindOf(best)] || (best.t === "b" ? "bets" : "raises")} most often, yet ${ing(d.acts[alt])} comes out ${two(gap)} bb ahead in the same solution. So take this answer as uncertain.${figures(m, m.bets[top] || m.bets[alt], o, true)}`, TIP.unsure);
@@ -302,10 +302,10 @@ export function because(d, i) {
 /** The figures that go with an answer that is close or uncertain: what a bet meets, or the price and how often the hand wins. `doubt`: where the answer itself is in doubt, nothing is explained by them. */
 const figures = (m, b, o, doubt) => b && b.eq !== null ? ` After ${theBet(b)}, ${o} folds ${pct(b.fold)} of the time, and ${pct(b.beats)} of what stays in is worse than your hand.` : m.need ? ` The price asks for ${pct(m.need)}, and your hand ${m.later ? "would win" : "wins"} ${pct(m.equity)} of the time${m.later ? " with no more betting" : ""}.${!doubt && m.later && m.equity > m.need + 0.05 && Math.abs(m.kept - m.need) < 0.02 ? " The bets still to come take away the difference." : ""}` : "";
 /** For another size of the right idea: what the idea is worth, next to what the size changes. */
-function sizeTip(d, best, now, tell) {
+function sizeTip(d, best, now, tell, same) {
   const [e, j] = d.ev.map((x, k) => [x, k]).filter(([, k]) => !isAggro(d.acts[k])).sort((a, b) => b[0] - a[0])[0] || [];
   const verb = best.t === "b" ? "bet" : "raise";
-  return `First decide whether to ${verb}, then how much.${now - e > tell ? ` Here ${ing(best)} at the right size is worth ${two(now - e)} bb more than ${ing(d.acts[j])}.` : ` Here ${ing(best)} and ${ing(d.acts[j] || best)} are close anyway.`}`;
+  return `First decide whether to ${verb}, then how much.${now - e > tell ? ` Here ${ing(best)} at the right size is worth ${two(now - e)} bb more than ${ing(d.acts[j])}.` : now - e < same ? ` Here ${ing(best)} and ${ing(d.acts[j] || best)} are close anyway.` : ""}`;
 }
 const nothing = (out, what, gap, stake, why) => out("none", `The solver prefers ${what}, by ${pct(gap / stake, gap / stake < 0.1 ? 1 : 0)} of the pot, and no single reason stands out${why ? `: ${why}` : ""}.`, TIP.odd);
 

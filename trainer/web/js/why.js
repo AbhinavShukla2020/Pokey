@@ -3,7 +3,7 @@
 //   why(d, i)   {lines, lead, tip, plain}: at most four short reasons, which of them says most, and one idea for other hands.
 //               plain: {text, tip}, the same without figures, as a coach would say it (plain.js), or null. It is shown first
 //   quiz(d)     one question to think about first: {q, options, right, after}, or null
-//   hint(d)     something to look at before answering; it never names an action
+//   hint(d)     a question to think about before answering (hints.js)
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, className, classOf, classSize, listed, rank, read, texture } from "./cards.js";
 import { isAggro, preflopMix } from "./model.js";
@@ -11,31 +11,16 @@ import { because, mainOf as mainPlay, ruleFor } from "./because.js";
 import { explain, holding, odds, villainOf } from "./drills.js";
 import { chartFamily, modelLimper, outOfOrder, rangeMakeup } from "./tutor-facts.js";
 import { becausePre, ideas } from "./preflop-why.js";
-import { plain } from "./plain.js";
+import { TIMES, plain, priced } from "./plain.js";
+import { plainMulti } from "./plain-multi.js";
 import { told } from "./told.js";
+import { shares } from "./hints.js";
+export { hint } from "./hints.js";
 import { explained, fairTip, isReason } from "./realise.js";
 
 const node = (d) => (d.view && typeof d.view.at === "function" && d.view.reach ? d.view : null);
 const mainOf = (q) => q.indexOf(Math.max(...q));
 
-/** Do the board cards alone make a pair or more? Then what everybody has is left out of "two pair or better". */
-const shares = (board) => new Set(board.map(rank)).size < board.length || texture(board).some((x) => /^(flush|straight) on/.test(x));
-/** Does the other player get here with draws that did not come in? Unknown without a solution. */
-function missedDraws(d) {
-  const v = node(d);
-  if (!v || d.board.length < 5) return false;
-  const [flop, turn] = [d.board.slice(0, 3), d.board.slice(0, 4)];
-  const drew = (c, b) => read(c, b).draws.some((x) => x.k !== "backdoor");
-  let [n, all] = [0, 0];
-  listed(v.reach[1 - v.player]).forEach(([c, w]) => {
-    const cs = COMBOS[c];
-    if (cs.some((x) => d.hero.cards.includes(x))) return;
-    all += w;
-    if (read(cs, d.board).group < 2 && (drew(cs, turn) || drew(cs, flop))) n += w;
-  });
-  return n > 0.02 * all;
-}
-const LOOKS = { "flush draw out there": "open to a flush draw", "flush possible": "one where a flush is possible", "four to a flush": "one card from a flush", "one card to a straight": "one card from a straight", "flush on the board": "a flush by itself", "straight on the board": "a straight by itself", "two pair on the board": "one with two pair on it", "three of a kind on the board": "one with three of a kind on it", "four of a kind on the board": "one with four of a kind on it", "full house on the board": "a full house by itself" };
 
 /** Shares of both ranges that are strong (two pair or better) or good (top pair, overpair), kept on the decision. */
 export function strengths(d) {
@@ -120,7 +105,7 @@ export function tip(d) {
 }
 
 export function why(d, i) {
-  if (d.multi) return d.multi.why(i);
+  if (d.multi) return { ...d.multi.why(i), plain: plainMulti(d, i) };
   const said = reasoned(d, i);
   // More equity than the price asks for is never left standing as if it settled the matter.
   const lines = explained(d, said.lines);
@@ -148,54 +133,64 @@ function reasoned(d, i) {
 /* ---------- a question first ---------- */
 
 const hash = (t) => [...String(t)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-const near = (x, list) => list.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a));
+
+/** How often a call has to win, as options: the right one and two that are clearly something else. */
+function often(need, seed) {
+  const [y, word] = TIMES.reduce((a, b) => (Math.abs(b[0] - need) < Math.abs(a[0] - need) ? b : a));
+  const walk = (l, far) => l.reduce((a, x) => (far(x[0], a.length ? a.at(-1)[0] : y) ? [...a, x] : a), []);
+  const less = walk(TIMES.filter((x) => x[0] < y).reverse(), (x, z) => x <= z / 1.45).slice(0, 2);
+  const more = walk(TIMES.filter((x) => x[0] > y), (x, z) => x >= z * 1.45).slice(0, 2);
+  const sets = [less.length > 1 && less, less[0] && more[0] && [less[0], more[0]], more.length > 1 && more].filter(Boolean); // the right one is not always in the middle
+  const list = [[y, word], ...sets[seed % sets.length]].sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  return { options: list.map((x) => cap(x)), right: list.indexOf(word) };
+}
+/** How many of all hands somebody plays. */
+const HANDS = [[0.05, "one hand in twenty"], [1 / 7, "one hand in seven"], [0.25, "one hand in four"], [0.4, "two hands in five"], [0.6, "three hands in five"], [0.8, "four hands in five"]];
+const cap = (t) => t[0].toUpperCase() + t.slice(1);
+/** Two strong hands that one side holds at least three times as often as the other, by name. */
+function onlyOurs(d, mine, theirs) {
+  const of = (r) => {
+    const t = {};
+    const all = sum(listed(r).map(([c, w]) => (COMBOS[c].some((x) => d.board.includes(x)) ? 0 : w)));
+    for (const [c, w] of listed(r)) if (!COMBOS[c].some((x) => d.board.includes(x)) && read(COMBOS[c], d.board).group >= 5) t[className(classOf(...COMBOS[c]))] = (t[className(classOf(...COMBOS[c]))] || 0) + w / all;
+    return t;
+  };
+  const [a, b] = [of(mine), of(theirs)];
+  return Object.entries(a).filter(([k, w]) => w > 0.004 && w > 3.2 * (b[k] || 0)).sort((x, y) => y[1] - x[1]).slice(0, 2).map(([k]) => k);
+}
 
 export function quiz(d) {
   const o = villainOf(d);
   const pool = [];
   const price = odds(d);
   if (price && price.need > 0.05) {
-    const x = Math.round(price.need * 100);
-    // The right one is not always in the middle.
-    const sets = [[14, 28], [-14, 14], [-28, -14]].filter((l) => x + l[0] > 4);
-    const options = [x, ...sets[hash(d.key + x) % sets.length].map((y) => x + y)].sort((a, b) => a - b);
-    pool.push({ q: `It costs ${bb(d.toCall)} bb to win ${bb(price.win)}. How often must a call win to break even?`, options: options.map((y) => y + "%"), right: options.indexOf(x), after: `${bb(d.toCall)} bb out of a final pot of ${bb(price.win + d.toCall)} is ${x}%${d.street === 3 || d.seats.some((s) => !s.folded && s.stack < 0.01) ? "" : ", before any later betting"}.` });
+    const later = d.street === 3 || d.seats.some((s) => !s.folded && s.stack < 0.01) ? "" : ", before any later betting";
+    pool.push({ q: `It costs ${bb(d.toCall)} bb to win ${bb(price.win)} bb. About how often must a call win to break even?`, ...often(price.need, hash(d.key + d.toCall)),
+      after: `${priced(d)}${later}. The smaller the bet is next to the pot, the less often you have to be right.` });
   }
   const s = strengths(d);
   if (s && o) {
     const [a, b] = [s[0].strong, s[1].strong];
     const even = Math.max(a, b) < 1.25 * Math.min(a, b) || Math.abs(a - b) < 0.02;
-    pool.push({ q: `Who has more strong hands here, two pair or better${shares(d.board) ? " with their own cards" : ""}?`, options: ["You", o.name, "About even"], right: even ? 2 : a > b ? 0 : 1, after: `Two pair or better is ${pct(a)} of your range and ${pct(b)} of ${o.name}'s${shares(d.board) ? ", when what the board gives everybody is left out" : ""}.` });
+    const [who, whose, other] = a > b ? ["You hold", "in your range", `${o.name}'s`] : [`${o.name} holds`, `in ${o.name}'s range`, "yours"];
+    const l = even ? [] : a > b ? onlyOurs(d, d.view.reach[d.view.player], o.reach) : onlyOurs(d, o.reach, d.view.reach[d.view.player]);
+    pool.push({ q: `Who has more strong hands here, two pair or better${shares(d.board) ? " with their own cards" : ""}?`, options: ["You", o.name, "About even"], right: even ? 2 : a > b ? 0 : 1,
+      after: even ? `You and ${o.name} hold such hands about equally often here.` : `${who} them clearly more often.${l.length ? ` ${l.join(" and ")} ${l.length > 1 ? "are" : "is"} ${whose} far more often than in ${other}.` : ""}` });
     if (d.eq?.range) {
       const e = d.eq.range;
-      pool.push({ q: "Whose whole range is ahead on average?", options: ["Yours", `${o.name}'s`, "About even"], right: Math.abs(e - 0.5) < 0.02 ? 2 : e > 0.5 ? 0 : 1, after: `Your range has ${pct(e)} equity and ${o.name}'s has ${pct(1 - e)}.` });
+      const even = Math.abs(e - 0.5) < 0.02;
+      const small = Math.abs(e - 0.5) < 0.05 ? "a little" : "clearly";
+      pool.push({ q: "Whose whole range is ahead on average?", options: ["Yours", `${o.name}'s`, "About even"], right: even ? 2 : e > 0.5 ? 0 : 1,
+        after: even ? `Dealt out to the end, your hands and ${o.name}'s win about equally often.` : `Dealt out to the end, ${e > 0.5 ? "your" : `${o.name}'s`} hands win ${small} more often on average. That is about all hands together, not about the one you hold.` });
     }
   }
   if (!d.street && o && !modelLimper(d, o.name)) {
     const x = seatShare(o.reach);
-    const options = [0.05, 0.15, 0.25, 0.4, 0.6, 0.8];
-    const r = near(x, options);
-    const k = Math.min(Math.max(0, options.indexOf(r) - 1), options.length - 3);
-    pool.push({ q: `Roughly how many hands does ${o.name} play this way?`, options: options.slice(k, k + 3).map((y) => pct(y)), right: options.indexOf(r) - k, after: `${o.name} gets here with ${pct(x)} of hands.` });
+    const r = HANDS.reduce((a, b) => (Math.abs(b[0] - x) < Math.abs(a[0] - x) ? b : a));
+    const k = Math.min(Math.max(0, HANDS.indexOf(r) - 1), HANDS.length - 3);
+    const y = x / r[0];
+    const about = Math.abs(y - 1) < 0.08 ? "about" : y > 1.2 ? "more than" : y > 1 ? "a little more than" : y < 0.8 ? "less than" : "a little less than";
+    pool.push({ q: `Roughly how many hands does ${o.name} play this way?`, options: HANDS.slice(k, k + 3).map((z) => cap(z[1])), right: HANDS.indexOf(r) - k, after: `${o.name} plays ${about} ${r[1]} this way.` });
   }
   return pool.length ? pool[hash(d.key + d.hero.cards) % pool.length] : null;
-}
-
-/* ---------- before answering ---------- */
-
-export function hint(d) {
-  if (d.multi) return d.multi.hint();
-  const o = villainOf(d);
-  const p = odds(d);
-  if (!d.street) {
-    const n = raisesIn(d);
-    if (!n) return "Count the players still to act, then ask how often one of them holds something better.";
-    return `${o && !modelLimper(d, o.name) ? `${o.name} gets here with ${pct(seatShare(o.reach))} of hands. ` : ""}${p ? `A call would need ${pct(p.need)} equity. ` : ""}Does your hand play well against that range, and will you act first or last after the flop?`;
-  }
-  const s = strengths(d);
-  const t = texture(d.board).filter((x) => x !== "no flush").map((x) => LOOKS[x] || x).join(", ");
-  const made = read(d.hero.cards, d.board);
-  const lead = `The board is ${t}, and you have ${holding(made)}.`;
-  if (p) return `${lead} A call needs ${pct(p.need)} equity. Which ${d.street === 3 ? `weaker hands${missedDraws(d) ? " and missed draws" : ""}` : "worse hands and draws"} would ${o.name} bet like this, and which better ones?`;
-  return `${lead} ${s && Math.abs(s[0].strong - s[1].strong) > 0.02 ? `Think about who can hold ${shares(d.board) ? "more than the board gives everybody" : "two pair or better on this board"}.` : "Neither range has many more strong hands than the other."} If you bet, which worse hands call and which better ones fold?`;
 }

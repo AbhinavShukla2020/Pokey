@@ -62,7 +62,9 @@ test("the solver's answer beside what the player did, with the reason and how ro
   assert.equal(fold.fr[fold.a], fold.fr[fold.l.indexOf("Fold")]);
   assert.equal(open.rough, "");
   assert.match(fold.rough, /after a 3-bet the charts go on with too many hands/);
-  assert.match(fold.lines.join(" "), /equity is not all won/i, "more equity than the price, yet folding is normal");
+  assert.doesNotMatch([...fold.lines, fold.tip].join(" "), /%/, "reasons in words, figures one tap away");
+  assert.match(fold.lines.join(" "), /Folding is no mistake/);
+  assert.match(fold.nums.join(" "), /equity is not all won/i, "more equity than the price, yet folding is normal");
   assert.doesNotMatch(fold.tip, /^Compare your equity/);
   assert.match(stepSay(fold), /The player: fold\. Solver: .* How exact: .*Rougher than usual/);
   const e = endData(chatOf(hand, s));
@@ -82,8 +84,11 @@ test("three players on a flop: an estimate, not graded, never a mistake", async 
   assert.equal(q.ev, null);
   assert.equal(q.v.text, "No clear answer");
   assert.match(q.rough, /^Three players on the flop: a rough estimate\. It is not graded/);
-  assert.match(q.lines[0], /42% equity against everyone still in at once, and a call needs 26%\. An equal share would be 33%/);
-  assert.match(q.lines[1], /equity is not all won/);
+  // In words first, the same figures under "The numbers".
+  assert.equal(q.lines.join(" "), "Against everyone still in, your hand wins about two times in five by a rough count. The price asks for about one time in four, so the price alone would allow a call, but more bets can follow and you often have to give up before the end.");
+  assert.doesNotMatch([...q.lines, q.tip].join(" "), /%|equity/);
+  assert.match(q.nums[0], /42% equity against everyone still in at once, and a call needs 26%\. An equal share would be 33%/);
+  assert.match(q.nums[1], /equity is not all won/);
   const e = endData(chatOf(hand, s)).rows.at(-1);
   assert.ok(e.est && e.loss === null && !/mistake|blunder/i.test(e.result));
 });
@@ -97,7 +102,7 @@ test("a hand in money is told in its money throughout, one in big blinds in big 
   };
   const { hand, s, q } = await at("$", 400);
   assert.deepEqual(q.unit, { cur: "$", bb: 400 });
-  assert.doesNotMatch([...q.lines, q.tip, q.note, ...q.l].join(" "), /\d bb\b|(?:raise|bet)s?(?: to)? \d/i);
+  assert.doesNotMatch([...q.lines, ...q.nums, q.tip, q.note, ...q.l].join(" "), /\d bb\b|(?:raise|bet)s?(?: to)? \d/i);
   s.spots[1].g = { grade: "mistake", loss: 0.4, share: 0.1, score: 30 };
   assert.match(endData(chatOf(hand, s)).worst, /, \$160\.$/);
   const plain = await at("", 1);

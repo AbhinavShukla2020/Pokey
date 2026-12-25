@@ -5,6 +5,7 @@
 //   node trainer/test/tutor/eval/run.mjs --live --yes [DIR]   ask the real model, check its answers and have them judged.
 //                                                             COSTS MONEY. Uses the credentials the server would use.
 //   --only WORD   cases whose id holds it      --no-judge   the checks that need no judge only
+import "./sample-only.mjs"; // before anything that opens the library
 import fs from "node:fs";
 import path from "node:path";
 import { CASES } from "./cases.mjs";
