@@ -10,7 +10,7 @@ import { becausePre, meetPre } from "./preflop-why.js";
 import { suggestions } from "./tutor-facts.js";
 import { STEPS } from "./review-cards.js";
 import { chartWait } from "./waiting.js";
-import { setupCard, unit } from "./setup.js";
+import { asking, setupCard, unit } from "./setup.js";
 import { clothOf, still } from "./chart-cloth.js";
 import { early, liveHand } from "./home-hand.js";
 import { FIRST, chartOf } from "./first-spots.js";
@@ -62,9 +62,9 @@ function count(el, to, ms = 520) {
 }
 
 /** The first screen. The button deals at once, whatever the show is doing. */
-function hero(onPlay) {
+function hero(onPlay, ask) {
   const spots = new Map([["f f f", early("f f f", HAND)], ["", early("", HAND)]]);
-  const hand = liveHand(() => {}, { wait: true });
+  const hand = liveHand(() => {}, { wait: true, ask });
   const cap = h("p.ld-cap");
   const button = h("button.btn.main.ld-play", { type: "button", onclick: play }, "Deal me a hand");
   const el = h("section.ld-hero", { "aria-label": "Play a hand" },
@@ -222,8 +222,9 @@ function returns() {
 
 /** Draws the page. `onPlay()` when the first hand is begun, `onSet()` once the player has said how they play. */
 export function landing(el, { onPlay, onSet }) {
-  const top = hero(onPlay);
   const game = h("section.ld-part.lp-game", setupCard({ alone: true, done: onSet }));
+  // One hand first. How they play is asked before the second, in its place, unless it has been said further down.
+  const top = hero(onPlay, (go) => asking() && (game.remove(), setupCard({ alone: true, done: go })));
   const parts = [reasons(top.spot), charts(), tutor(top.spot), returns(), game];
   fill(el, h("div.ld", top.el, parts));
   const eye = new IntersectionObserver((l) => l.forEach((e) => {

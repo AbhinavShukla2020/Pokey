@@ -40,14 +40,21 @@ const spotsAt = (n) => n === 6 ? SPOTS : [
   { line: `R ${"f ".repeat(n - 5)}c f f`, title: "BB against a UTG raise and a call", drill: "squeeze" },
 ];
 
-/** A hand worth thinking about: close decisions come up most, hopeless ones seldom. */
-function dealHand(pf, sure) {
+/** How many hands count as the first few. Those have one clear answer, and never one the solver is unsure of. */
+const FEW = 4;
+const CLEAR = 0.95;
+const green = () => store.all("sessions").reduce((n, s) => n + (s.hands?.length || 0), 0) < FEW;
+
+/** A hand worth thinking about: close decisions come up most, hopeless ones seldom. `clear`: only ones the solver always plays the same. */
+function dealHand(pf, sure, clear) {
   const reach = pf.seats[pf.seat].reach;
   const plays = (k) => (pf.grid[k] ? 1 - pf.grid[k][0] : 0);
   const w = pf.grid.map((q, k) => {
     if (!q || reach[k] < 0.05 || sure?.[k] === "0" || outOfOrder(pf, k) !== null) return 0;
+    if (clear && Math.max(...q) < CLEAR) return 0;
     const near = [k - 1, k + 1, k - 13, k + 13].some((x) => x >= 0 && x < 169 && Math.abs(plays(x) - plays(k)) > 0.4);
     const mixed = Math.max(...q) < 0.9;
+    if (clear) return reach[k] * classSize(k) * (plays(k) > 0.5 ? 2 : near ? 1.5 : 0.3);
     return reach[k] * classSize(k) * (mixed ? 5 : near ? 4 : plays(k) > 0.5 ? 1.5 : 0.15);
   });
   const list = classCombos(roll(w));
@@ -62,7 +69,7 @@ export function early(line, hand) {
   const at = line.split(" ").filter(Boolean);
   const pf = chartOf(x);
   const extra = { title: spot.title, drill: spot.drill };
-  const d = preflopDecision(pf, at, hand || dealHand(pf, x.sure), extra);
+  const d = preflopDecision(pf, at, hand || dealHand(pf, x.sure, green()), extra);
   const opt = preOpt(100, 6);
   let real = null;
   const solver = () => {
@@ -81,11 +88,12 @@ async function newSpot() {
   const only = onlySure();
   const seats = only ? 6 : await seatsFor();
   const all = spotsAt(seats).filter((x) => !only || sureLine(x.line.split(" ").filter(Boolean)));
-  // The very first hands are ones nobody has raised yet: the easiest question to read off a table one has not seen before.
-  const easy = store.all("sessions").some((s) => s.hands?.length) ? [] : all.filter((x) => !/[rac]/i.test(x.line));
+  // The first few hands are ones nobody has raised yet: the easiest question to read off a table one has not seen before.
+  const few = green();
+  const easy = !few ? [] : all.filter((x) => !/[rac]/i.test(x.line));
   const list = easy.length > 1 ? easy : all;
   // Rare lines may be missing from a strategy file; then another spot takes its place.
-  for (let n = 0; n < 8; n++) {
+  for (let n = 0; n < (few ? 40 : 8); n++) {
     let i = Math.floor(Math.random() * list.length);
     if (i === last) i = (i + 1) % list.length;
     try {
@@ -93,8 +101,9 @@ async function newSpot() {
       const line = await lineOf(list[i].line, opt);
       const pf = await openingChart(line, opt);
       if (pf.over || !pf.known) continue;
-      const d = await weigh(preflopDecision(pf, line, dealHand(pf), { title: list[i].title, drill: list[i].drill }), opt);
-      if ((n < 6 || only) && doubtful(d)) continue; // nobody learns from an uncertain answer
+      const d = await weigh(preflopDecision(pf, line, dealHand(pf, null, few), { title: list[i].title, drill: list[i].drill }), opt);
+      if ((few || n < 6 || only) && doubtful(d)) continue; // nobody learns from an uncertain answer
+      if (few && !d.acts.every((_, k) => counts(grade(d, k)))) continue;
       last = i;
       return { spot: list[i], d };
     } catch (e) {
@@ -115,8 +124,9 @@ async function review(a) {
 
 /**
  * The playable hand. Calls `onPlayed()` after each answer. With `wait` it stays empty until `play()` deals the first one.
+ * `ask(go)` may give something to show before the next hand, which calls `go()` when it is done.
  */
-export function liveHand(onPlayed, { wait } = {}) {
+export function liveHand(onPlayed, { wait, ask } = {}) {
   const el = h("section.hm-hand.split-side", { "aria-label": "A quick hand" });
   const after = h("div.hm-after", { hidden: true });
   let cur = null;
@@ -162,6 +172,16 @@ export function liveHand(onPlayed, { wait } = {}) {
     cloth?.light();
     onPlayed();
   }
+  function onward() {
+    const card = ask?.(() => (el.classList.remove("asking"), begin()));
+    if (!card) return next();
+    coach?.stop();
+    coach = cur = null;
+    el.classList.add("asking");
+    fill(el, card);
+    card.querySelector("button")?.focus({ preventScroll: true });
+    scrollTo(0, 0);
+  }
   const more = (spot) => go("practice", { drill: spot.drill });
   function draw() {
     changed = performance.now();
@@ -191,7 +211,7 @@ export function liveHand(onPlayed, { wait } = {}) {
     if (!counts(g)) top.children[1].append(` ${unsureSay(g)} does not count.`);
     if (g.loss >= 0.005) top.children[1].append(` Your choice costs about ${unit().money ? unit().say(g.loss) : `${g.loss.toFixed(2)} bb`}.`);
     top.classList.add("land");
-    fill(el, top, table, h("div.hm-dock", toldActs(d.acts, d.freq, { own: unit(), ev: settings().showEv && d.ev, chosen }), h("button.btn.main", { type: "button", onclick: (e) => !quick(e) && next() }, "Next hand")), after);
+    fill(el, top, table, h("div.hm-dock", toldActs(d.acts, d.freq, { own: unit(), ev: settings().showEv && d.ev, chosen }), h("button.btn.main", { type: "button", onclick: (e) => !quick(e) && onward() }, "Next hand")), after);
     fill(after, h("div.land", tutor, h("button.btn", { type: "button", onclick: () => more(spot) }, count > 2 ? "Keep going in practice" : "Practise this spot")));
   }
   const keys = (e) => {
@@ -199,7 +219,7 @@ export function liveHand(onPlayed, { wait } = {}) {
     if ((e.key === " " || e.key === "Enter") && e.target.closest?.("button,a,summary")) return;
     const i = +e.key - 1;
     if (chosen === null && i >= 0 && i < cur.d.acts.length) answer(i);
-    else if (chosen !== null && (e.key === " " || e.key === "Enter")) next(), e.preventDefault();
+    else if (chosen !== null && (e.key === " " || e.key === "Enter")) onward(), e.preventDefault();
   };
   addEventListener("keydown", keys);
   /** The table and the buttons have their places before there is a hand, so nothing moves when it comes. */

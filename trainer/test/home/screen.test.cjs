@@ -42,7 +42,26 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.waitForSelector(".hm-dock .told");
     ok(!(await low()).length && (await wide(p)) <= 0, `${w}: so is what follows ${await low()}`);
     await p.waitForTimeout(400);
+    // Before the second hand it asks how they play, in the same place. The first four hands have one clear answer.
+    const clear = [];
+    const share = () => p.evaluate(() => Math.max(...[...document.querySelectorAll(".hm-dock .told .tell b")].map((e) => parseFloat(e.textContent))));
+    clear.push(await share());
     await p.click(".hm-dock .btn.main");
+    await p.waitForSelector(".asking .su-game");
+    ok(await p.evaluate(() => { const bar = document.querySelector("#rail").getBoundingClientRect(); return document.querySelector(".asking .su-game:last-child").getBoundingClientRect().bottom <= (bar.width > bar.height ? bar.top : innerHeight) && document.querySelectorAll(".su").length === 1; }), `${w}: how they play is asked after the first hand, once, in view`);
+    await p.click(`.asking .su-game:nth-child(${w < 700 ? 1 : 4})`);
+    await p.click(".asking .btn.main");
+    for (let i = 1; i < 4; i++) {
+      await p.waitForSelector(".hm-dock button.act");
+      await p.waitForTimeout(400);
+      await p.click(".hm-dock button.act");
+      await p.waitForSelector(".hm-dock .told");
+      clear.push(await share());
+      if ((await p.locator(".hm-top").innerText()).includes("does not count")) clear.push(0);
+      await p.waitForTimeout(400);
+      await p.click(".hm-dock .btn.main");
+    }
+    ok(clear.every((x) => x >= 95), `${w}: the first four hands are clear-cut: ${clear.join(", ")}`);
     await p.waitForSelector(".hm-dock button.act");
     await p.reload();
     await p.waitForSelector(".hm-lead");

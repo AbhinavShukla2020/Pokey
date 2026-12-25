@@ -24,7 +24,12 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.waitForTimeout(500);
   ok(/Next hand/.test((await on()).text), "after an answer the focus is on the next step");
   await p.keyboard.press("Enter");
-  await p.waitForSelector(".act");
+  await p.waitForSelector(".asking .su-game");
+  ok(/su-game/.test((await on()).cls), "the question before the second hand has the focus");
+  await p.keyboard.press("Enter");
+  await p.focus(".asking .btn.main");
+  await p.keyboard.press("Enter");
+  await p.waitForSelector("button.act");
   await p.waitForTimeout(700);
   const x = await on();
   ok(x.inMain && !/\bact\b/.test(x.cls), "a new hand never puts the focus on an action " + JSON.stringify(x));

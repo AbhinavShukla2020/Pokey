@@ -97,6 +97,7 @@ export function clothOf(table, d) {
   }
   const ask = () => (frame ||= requestAnimationFrame(draw));
   const size = new ResizeObserver(([e]) => {
+    if (!at.offsetParent) return; // taken off the page
     const { width, height } = e.contentRect;
     const dpr = Math.min(2, devicePixelRatio || 1);
     [W, H] = [width, height];
