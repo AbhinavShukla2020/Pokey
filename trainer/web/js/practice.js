@@ -358,7 +358,7 @@ class Run {
 /* ---------- pieces of the trainer ---------- */
 
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
-const WIDE = "Take this loosely: against a 3-bet from a blind our solver calls with too many hands.";
+const WIDE = "Take this loosely: our solver calls too much here.";
 /** Does an answer say something about the player? Not where the solver was guessing. */
 const judged = (e) => !e.d.rough && !e.d.proxy && counts(e.g);
 

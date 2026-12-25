@@ -427,6 +427,9 @@ export function calledWrong(m, d, i, { simple } = {}) {
   const short = Math.max(...d.ev) - Math.max(...mine.map((j) => d.ev[j]));
   return short > 0 && (g.grade === "inaccuracy" && mine.reduce((n, j) => n + d.freq[j], 0) < 0.001 ? "mistake" : g.grade) === (/small/.test(m[0]) ? "inaccuracy" : /big/.test(m[0]) ? "blunder" : "mistake") && /very likely/.test(m[0]) === (!!d.multi && d.street === 1);
 }
+/** The kind of play is fine and its size is not. */
+export const SIZE = /^This size is a mistake here, but (betting|raising) itself is not\.$/;
+export const sizeWrong = (text, d, i) => { const [g, all] = [model.grade(d, i), model.grade(d, i, { simple: true })]; return model.isAggro(d.acts[i]) && model.counts(g) && g.score < 100 && model.counts(all) && all.score === 100 && (SIZE.exec(text)[1] === "betting") === (d.acts[i].t === "b"); };
 export const WRONG = /^(Folding|Checking|Calling|Raising|Betting) is (?:(?:very likely |probably )?a (?:small |big )?mistake here|wrong here most of the time)\.$/;
 /** A choice of another kind that the app grades as wrong is called wrong in the first sentence; what is uncertain is not. */
 export function verdictFault(p, d, i) {
@@ -435,12 +438,14 @@ export function verdictFault(p, d, i) {
   const bad = [g, all].every((x) => model.counts(x) && x.score < 100) && model.kindOf(d.acts[i]) !== model.kindOf(d.acts[best]);
   const said = sentences(p.text).findIndex((s) => WRONG.test(s));
   if (/uncertain|no sure answer|equally good|worth (about )?the same|No mistake to make|would not swear to it|cannot say for certain|not sure which is better/.test(p.text)) return said >= 0 ? "plain: unsure, and still called a mistake" : "";
+  if (SIZE.test(sentences(p.text)[0])) return "";
   return bad !== (said === 0) ? "plain: a mistake is called one in the first words, and nothing else is" : "";
 }
 
 function run(rules, text, ...how) {
   if (BANNED.test(text)) return { kind: "plain: a word or figure that does not belong", ok: false, text };
   let hit = null;
+  if (SIZE.test(text)) return { kind: "plain: the verdict", ok: sizeWrong(text, how[1], how.at(-1)), text };
   const wrong = WRONG.exec(text);
   if (wrong) return { kind: "plain: the verdict", ok: calledWrong(wrong, how[1], how.at(-1)), text };
   for (const [k, re, f] of rules) {

@@ -523,7 +523,7 @@ function missedPre(d, i, x, m, opt) {
 function slipPre(d, i, x, m, wrong) {
   const [k, top] = [kindOf(d.acts[i]), kindOf(d.acts[x.top])];
   const share = (q) => sum(d.freq.filter((_, j) => kindOf(d.acts[j]) === q));
-  if (share(top) <= 0.5) return "This hand is on the edge, and our chart plays it more than one way.";
+  if (share(top) <= 0.5 && !wrong) return "This hand is on the edge, and our chart plays it more than one way.";
   if (k === top) return "";
   const ING_ = cap(ing(d.acts[i]));
   if (!wrong && (share(k) >= 0.3 || (share(k) >= 0.1 && share(top) < 0.6))) return `${ING_} is no mistake: this hand can go more than one way.`;
@@ -587,8 +587,8 @@ function pre(d, i, opt) {
   const say = (text, rules) => ({ text, tip: told(d, `plain ${x.code}`, fitting(m, rules))[1], code: x.code });
   const slip = x.code === "same" ? "" : missedPre(d, i, x, m, opt);
   // The verdict and the reason come before the remark on what the player did, when there is no room for all three on a phone.
-  const wrong = slip && verdict(d, i, opt);
-  const out = (text, rules) => say(join([wrong && slip.length + text.length > (d.wide ? 250 : 340) ? wrong : slip, text]), rules);
+  const wrong = slip ? verdict(d, i, opt) : "";
+  const out = (text, rules) => say(join([wrong && slip.length + text.length > (d.wide ? 250 : 340) ? wrong || slip.replace(/^This hand is on the edge.*/, "") : slip, text]), rules);
   const doubt = (why) => say(`Take this answer as uncertain. ${why}`, PRE_RULES.odd);
   const all = m.first || m.behind.length || m.inn.length ? "the others" : m.foe;
   switch (x.code) {

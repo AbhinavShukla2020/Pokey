@@ -27,6 +27,8 @@ export function verdict(d, i, { simple } = {}) {
   const top = d.multi ? d.ev.indexOf(Math.max(...d.ev)) : mainOf(d);
   const [k, best] = [kindOf(d.acts[i]), kindOf(d.acts[top])];
   const [g, whole] = [grade(d, i, { simple }), grade(d, i, { simple: true })];
+  // Another size is fine, this one is not. After the flop, where a bet is the best play, plain.js has its own words for that.
+  if ((k !== best || !d.street) && k === "raise" && counts(g) && g.score < 100 && whole.score === 100 && counts(whole)) return `This size is a mistake here, but ${d.acts[i].t === "b" ? "betting" : "raising"} itself is not.`;
   if (k === best || [g, whole].some((x) => !counts(x) || x.score === 100)) return "";
   const act = d.acts[i].t === "b" ? "Betting" : ING[k];
   // Without a value nobody knows what it costs, only how often the solver does it. Where even that is graded mildly, the chart is not sure enough.
