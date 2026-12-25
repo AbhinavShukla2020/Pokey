@@ -10,6 +10,7 @@ import { h, fill, ago } from "./util.js";
 import { go, icon } from "./app.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
+import { unit } from "./setup.js";
 import { analyse, analysisFacts, mistakeText } from "./leaks.js";
 import { nextLesson } from "./next.js";
 import { GRADES } from "./model.js";
@@ -97,13 +98,13 @@ export function show(el, opt = {}) {
   function mistake(m) {
     const talk = () => use(new Chat({ kind: "decision" }, { attempt: m, title: mistakeText(m).split(":")[0] }));
     const seat = h("div.tf-felt", spotTable(m));
-    drillsReady().then((x) => x?.replay?.(m)).then((d) => d?.seats && String(d.hero?.cards) === String(m.c) && String(d.board) === String(m.b || []) && fill(seat, pokerTable(d)), () => {});
+    drillsReady().then((x) => x?.replay?.(m)).then((d) => d?.seats && String(d.hero?.cards) === String(m.c) && String(d.board) === String(m.b || []) && fill(seat, pokerTable(d, { num: unit().num })), () => {});
     return h("section.tf-stage", { "aria-label": "Your costliest recent mistake" },
       h("div.tf-bar", h("h3", "Your costliest recent mistake"), h("p.soft", `${m.n || "A hand from practice"}, ${ago(m.t)}`)),
       seat,
       h("div.tf-dock", tiles(spotTiles(m, settings().showEv)),
         h("button.btn.main", { type: "button", onclick: talk }, "Talk it through"),
-        h("p.tf-said", h("b", { class: toneOf(m.g) }, GRADES[m.g]?.label || "Mistake"), m.l >= 0.005 ? `, ${m.l.toFixed(2)} bb lost` : "")));
+        h("p.tf-said", h("b", { class: toneOf(m.g) }, GRADES[m.g]?.label || "Mistake"), m.l >= 0.005 ? `, ${unit().money ? unit().say(m.l) : `${m.l.toFixed(2)} bb`} lost` : "")));
   }
   function empty() {
     const slot = () => h("span.tf-slot", icon(PLUS));

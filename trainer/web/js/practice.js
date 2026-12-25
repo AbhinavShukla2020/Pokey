@@ -11,6 +11,7 @@ import { pages } from "./pages.js";
 import * as store from "./store.js";
 import { setSetting, settings } from "./settings.js";
 import { unit } from "./setup.js";
+import { NEW_FOR, seatsSay } from "./seat-names.js";
 import { activity, analyse, flatten } from "./leaks.js";
 import { noLonger } from "./guessed-answers.js";
 import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isSure, isWide, leadUp, offer, onHandFor, playOn, profile, rangeSpot, rangeSummary, replay, similar, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
@@ -466,7 +467,7 @@ function inWords(xs, me, pre) {
     else {
       raises++;
       const how = x.t === "b" ? v("bet") : pre && raises > 2 ? `${raises}-${v("bet")} to` : pre && !out.some((y) => y.limp) ? `${v("open")} to` : `${v("raise")} to`;
-      says = `${how} ${unit().say(+x.to)}`;
+      says = `${how} ${unit().chips(+x.to)}`;
     }
     if (x.jam) says += ", all-in";
     out.push({ who: you ? "You" : x.who, says, up: x.t === "b" || x.t === "r", limp: x.t === "c" && pre && raises === 1 });
@@ -500,7 +501,7 @@ function bigOpen(d) {
   const opt = preOpt(d.stackSize, d.seats.length);
   Promise.all([preflop(d.line, opt), preflop(d.line, { ...opt, big: true })]).then(([a, b]) => {
     const raises = (pf) => sum(preflopMix(pf).mix.filter((_, i) => pf.acts[i].t === "r"));
-    const to = (pf) => unit().say(pf.acts.find((x) => x.t === "r").to);
+    const to = (pf) => unit().chips(pf.acts.find((x) => x.t === "r").to);
     if (d.view.other && a.known && b.known) el.textContent = `This chart raises to ${to(b)}, close to your table, with ${pct(raises(b))} of all hands. When its raise is ${to(a)}, it raises ${pct(raises(a))}.`;
     else if (a.known && b.known) el.textContent = `This chart raises to ${to(a)}, with ${pct(raises(a))} of all hands. When its raise is ${to(b)}, closer to your table, it raises ${pct(raises(b))}.${a.acts.some((x) => x.t === "c") ? "" : " The hands it drops are the weakest ones."}`;
   }).catch(() => el.remove());
@@ -533,7 +534,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
     : g.score === 100 ? (g.share < slight(d) ? `Too close to matter: ${value2(g.loss)}` : `The solver does this ${pct(share(mine))} of the time, worth ${value2(g.loss)} less`)
     : `Costs ${value2(g.loss)}, ${pct(g.loss / d.pot, g.loss / d.pot < 0.1 ? 1 : 0)} of the pot`;
   const label = g.close ? "Good, it is close" : GRADES[g.grade].label; // never "close call": that is an action here
-  const sizes = simple && best.all.length > 1 && isAggro(d.acts[top]) && share(best) > 0.1 ? `When it ${d.acts[top].t === "b" ? "bets" : "raises"}, the solver mostly ${d.acts[top].allin ? "goes all-in" : d.acts[top].t === "b" ? `bets ${actLabel(d.acts[top], { pot: d.pot }).slice(4)} of the pot` : `makes it ${unit().say(d.acts[top].to)}`}.` : null;
+  const sizes = simple && best.all.length > 1 && isAggro(d.acts[top]) && share(best) > 0.1 ? `When it ${d.acts[top].t === "b" ? "bets" : "raises"}, the solver mostly ${d.acts[top].allin ? "goes all-in" : d.acts[top].t === "b" ? `bets ${actLabel(d.acts[top], { pot: d.pot }).slice(4)} of the pot` : `makes it ${unit().chips(d.acts[top].to)}`}.` : null;
   hush();
   const coach = (coaching = coachPanel({ kind: "decision", decision: d, chosen: i, ...(simple && { sm: 1 }) }, { score: g.score, auto: !brief, onMatch }));
   // Verdict, cost, the reason and the rule come first; the other reasons are one tap away, and stay open once asked for.
@@ -923,7 +924,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     old ? old.replaceWith(box) : fill(dock, box);
   };
   const sub = (d, { a, all }, i) => {
-    const t = a.t === "c" ? unit().say(d.toCall) : a.t === "b" && !a.allin && !(all?.length > 1) ? unit().say(a.to) : "";
+    const t = a.t === "c" ? unit().chips(d.toCall) : a.t === "b" && !a.allin && !(all?.length > 1) ? unit().chips(a.to) : "";
     return h("small", t, h("kbd", String(i + 1)));
   };
 
@@ -980,6 +981,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       d.again && h("p.soft", "You missed this idea before. Same thinking, new cards."),
       partly() && h("p.soft.pr-part", partly(), " ", h("button.btn.small.quiet", { type: "button", onclick: dealAll }, "Deal all of it")),
       h("section.pr-how", h("h3", "How you got here"), way(d)),
+      !test && sum([...known.values()].map((l) => l.length)) + run.all.length < NEW_FOR && h("p.soft.pr-seats", seatsSay(d)),
       !test && clue,
       h("div.pr-run.pr-wide", skill === null ? ring(null, "") : ring(skill / 100, String(skill), { cls: skillTone(skill, mark.length), label: `Score ${skill} out of 100` }),
         h("div", h("h3", nameOf(d.drill)), h("p.soft", mark.length ? `Your score over ${plural(mark.length, "spot")}` : "Your first spot of this kind")),
@@ -1169,8 +1171,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const names = seatsOf(entry);
     const final = base && { ...base, board: s.board, pot: s.pot, street: s.board.length - 2, toCall: 0, seats: base.seats.map((q, i) => ({ ...q, bet: 0, stack: entry.seats.includes(i) ? s.stacks[entry.seats.indexOf(i)] : q.stack })) };
     const who = names[s.seat];
-    const line = s.over === "fold" ? (s.won ? `${who} folds. You win ${unit().say(s.pot - s.rake)}.` : `You fold. ${who} had this:`) : s.won === 1 ? `You win ${unit().say(s.pot - s.rake)} at showdown.` : s.won === 0 ? `${who} wins ${unit().say(s.pot - s.rake)} at showdown.` : `Split pot, ${unit().say((s.pot - s.rake) / 2)} each.`;
-    fill(stage, h("div.pr-spot", h("b", line), h("span.soft.num", `${gain(s.net, 1)} for the hand, after rake of ${unit().say(s.rake)}`)), final && pokerTable(final, { reveal: { [s.seat]: s.villain } }));
+    const line = s.over === "fold" ? (s.won ? `${who} folds. You win ${unit().chips(s.pot - s.rake)}.` : `You fold. ${who} had this:`) : s.won === 1 ? `You win ${unit().chips(s.pot - s.rake)} at showdown.` : s.won === 0 ? `${who} wins ${unit().chips(s.pot - s.rake)} at showdown.` : `Split pot, ${unit().chips((s.pot - s.rake) / 2)} each.`;
+    fill(stage, h("div.pr-spot", h("b", line), h("span.soft.num", `${unit().money ? (s.net > 0 ? "+" : "") + unit().chips(s.net) : gain(s.net, 1)} for the hand, after rake of ${unit().say(s.rake)}`)), final && pokerTable(final, { reveal: { [s.seat]: s.villain } }));
     const graded = mine.filter(judged);
     const lost = sum(graded.map((e) => e.g.loss || 0));
     const wrong = graded.filter((e) => e.g.score < 100);
@@ -1256,7 +1258,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       h("div", h("b.num", String(rows.length)), h("span", rows.length === 1 ? "spot" : "spots")),
       h("div", h("b.num", String(rows.filter((x) => x[1] === 100).length)), h("span", "right")),
       q2 > 0 && h("div", h("b.num", `${q1} of ${q2}`), h("span", "range questions right")),
-      run.all.some((e) => e.g.loss !== null) && h("div", h("b.num", unit().money ? unit().num(sum(rows.map((x) => x[2]))) : sum(rows.map((x) => x[2])).toFixed(2)), h("span", unit().money ? "lost after the flop" : "bb lost after the flop"))),
+      run.all.some((e) => e.g.loss !== null) && h("div", h("b.num", unit().money ? unit().say(sum(rows.map((x) => x[2]))) : sum(rows.map((x) => x[2])).toFixed(2)), h("span", unit().money ? "lost after the flop" : "bb lost after the flop"))),
       unsure > 0 && h("p.soft", `${plural(unsure, "more answer")} ${unsure === 1 ? "is" : "are"} not graded and not counted: the solver is not sure there.`),
       by.size > 1 && h("div.stackv", h("h2", "By drill"), h("div.pr-table", [...by].map(([id, es]) => [id, es, sum(es.map((x) => x[1])) / es.length]).sort((a, b) => a[2] - b[2])
         .map(([id, es, s]) => h("div", h("span", nameOf(id)), h("span.num.soft", plural(es.length, "spot")), h("b.num", String(Math.round(s))))))));

@@ -1,10 +1,11 @@
 // The parts of Progress that draw what skills.js finds: the trend, the map of situations, habits against the
 // solver, the hands to look at again, and the week. Each returns an element; what a tap does comes in from progress.js.
-import { h, fill, bb, pct, clamp, ago } from "./util.js";
-import { STREETS, GRADES, actLabel } from "./model.js";
+import { h, fill, pct, clamp, ago } from "./util.js";
+import { STREETS, GRADES } from "./model.js";
 import { mixBars } from "./grid.js";
 import { cardRow } from "./table.js";
 import { icon } from "./app.js";
+import { unit } from "./setup.js";
 import { MIN_CROWD, crowdSay, streetSay } from "./crowd.js";
 import { MIN_SKILL, SURE_SAY, keyOf, lossOf, reviewList, rowName, situation, week } from "./skills.js";
 
@@ -261,16 +262,16 @@ export function reviewView(all, act, state) {
     const id = keyOf(m) + m.k;
     const best = m.f.indexOf(Math.max(...m.f));
     const pot = m.s ? m.pot : undefined;
-    const low = (i) => actLabel(m.x[i], { pot }).toLowerCase();
+    const low = (i) => unit().act(m.x[i], { pot }).toLowerCase();
     const on = state.open === id;
     const loss = lossOf(m);
     return h("li", { class: on ? "open" : "" }, h("button.missrow", { type: "button", "aria-expanded": String(on), onclick: () => ((state.open = on ? null : id), draw(on ? ".missrow" : ".open .missrow")) },
       m.c?.length === 2 && cardRow(m.c, { small: true }),
       h("span.grow", h("b", m.n || "A hand"), h("small.soft", `You chose ${low(m.a)}, the solver ${low(best)}`)),
-      h("span.misscost", h("b", { class: m.score < 100 ? "bad" : "" }, loss ? `${bb(loss)} bb` : GRADES[m.g].label), h("small.soft", ago(m.t)))),
+      h("span.misscost", h("b", { class: m.score < 100 ? "bad" : "" }, loss ? unit().say(loss) : GRADES[m.g].label), h("small.soft", ago(m.t)))),
     on && h("div.missmore",
       m.b?.length > 0 && h("div.wrap", h("span.soft", "Board"), cardRow(m.b, { small: true })),
-      mixBars(m.x, m.f.map((x) => x / 100), { ev: m.e, pot, chosen: m.a }),
+      mixBars(m.x, m.f.map((x) => x / 100), { ev: m.e, pot, chosen: m.a, own: unit() }),
       h("p.soft", h("small", `${m.p ? `You were in ${m.p}. ` : ""}Your choice is highlighted.`)),
       h("div.wrap", !/^play/.test(m.k) && h("button.btn.small.main", { type: "button", onclick: () => act.again(m) }, "Play it again"), // hands of the Play table cannot be dealt again
         h("button.btn.small", { type: "button", onclick: (e) => { const b = e.currentTarget; b.disabled = true; act.ask(m).finally(() => (b.disabled = false)); } }, "Ask about this hand"),

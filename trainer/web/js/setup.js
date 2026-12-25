@@ -6,7 +6,7 @@ import { h, fill } from "./util.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { bigOpens, bigTables } from "./seats.js";
-import { blinds, rakeWords, writer } from "./table-money.js";
+import { blinds, rakeWords, wholeDollars, writer } from "./table-money.js";
 import { onlySure } from "./trust.js";
 
 export const GAMES = [
@@ -29,7 +29,8 @@ export function choose(id) {
 /** The writer for the player's own unit, read afresh each time, since settings can change. */
 export const unit = () => {
   const s = settings();
-  return writer((s.money && blinds(s.stakes)?.bb) || 0);
+  const b = s.money && blinds(s.stakes);
+  return writer(b?.bb || 0, null, b && wholeDollars({ ...b, live: isLive(s) }) && b);
 };
 /** One line about the game for the tutor, in place of the bare stakes. */
 export function plays(s = settings()) {
@@ -81,7 +82,7 @@ export function setupCard({ alone, done }) {
   const el = h("section.su", { "aria-label": "How you play" });
   const draw = (focus) => {
     if (!answered) {
-      return fill(el, h("h2", "How do you play?"), h("p.soft", "One tap sets your stakes, table and bet sizes. You can change it in More."),
+      return fill(el, h("h2", "How do you play?"), h("p.soft", "One tap sets your stakes, table and bet sizes. You can change it later in More, under Settings."),
         h("div.su-games", GAMES.map((g) => h("button.su-game", { type: "button", onclick: () => ((answered = true), choose(g.id), draw(true)) }, h("b", g.name), h("span", g.words)))));
     }
     const s = settings();

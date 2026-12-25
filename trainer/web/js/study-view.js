@@ -202,7 +202,7 @@ export function madeKey(sides, board) {
 }
 
 /** What a view means, in a line. */
-export const viewSays = (lens, c, name) => ({ ev: `Brighter is worth more, from ${num(c.span[0])} to ${amount(c.span[1])}.`, mixev: `The figure is the hand's EV in ${evIn()}.`, eq: "Equity in percent against the other range.",
+export const viewSays = (lens, c, name) => ({ ev: `Brighter is worth more, from ${ev2(c.span[0])} to ${evs(c.span[1])}.`, mixev: `The figure is the hand's EV in ${evIn()}.`, eq: "Equity in percent against the other range.",
   eqr: "How much of its fair share of the pot a hand really wins. 100 is exactly its equity; below, it is often pushed off the hand; above, it wins extra from later bets.", weight: `The fuller a square, the more of that hand ${name} still has.` }[lens] || "")
   + (c.top < 0.5 ? ` Heights are relative to the most common hand, here ${share(c.top)} of the time.` : "");
 

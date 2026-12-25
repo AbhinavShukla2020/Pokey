@@ -66,7 +66,7 @@ function gamePart() {
     isBorrowed().then((b) => seatWords.append(b ? " Practice seats six." : " Practice before the flop and Play use it too."));
     fill(parts, h("summary", h("b", "Change one part")), h("div",
       h("div.mo-row.mo-wide", name("Seats at your table", seatWords), seg([[6, "6"], [7, "7"], [8, "8 or 9"]], s.seats, set("seats"), "Seats at your table")),
-      u && (known || live || s.money) && h("div.mo-row.mo-wide", name("Amounts", "At every table and chart. Progress and win rates count in bb."), seg([[false, "Big blinds"], [true, "Dollars"]], !!s.money, set("money"), "Amounts")),
+      u && (known || live || s.money) && h("div.mo-row.mo-wide", name("Amounts", `At every table and chart. Progress and win rates count in bb.${live ? " Bets are shown in whole dollars; the solver counts exactly." : ""}`), seg([[false, "Big blinds"], [true, "Dollars"]], !!s.money, set("money"), "Amounts")),
       h("div.mo-row.mo-wide", name("Usual opens at your table", "What others open to in Practice"), seg(OPENS, s.opens || 0, set("opens"), "Usual opens at your table"))));
     fill(el,
       h("div.mo-row.mo-wide", name("How you play", "Sets your stakes, players at the table and raise sizes"), seg(GAMES.map((g) => [g.id, g.name]), s.game, (id) => (choose(id), draw()), "How you play")),

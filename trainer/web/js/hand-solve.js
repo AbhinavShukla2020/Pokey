@@ -15,9 +15,9 @@ import { closest, gradeFlop, gradePreflop, libraryRanges, matchFlop, note, walkF
 import { flopSizesOf, nearest, sizesOf } from "./hhparse.js";
 import { rangeMakeup } from "./tutor-facts.js";
 import { manyway } from "./tutor-why.js";
-import { guessed, preflop as askChart, sizeDoubt, start } from "./engine.js";
+import { guessed, preflop as askChart, sizeDoubt, solving, start } from "./engine.js";
 import { NodeView, Tree, libraryIndex, openFlop } from "./tree.js";
-import { actions, follow, money, says, stakesOf } from "./hand.js";
+import { actions, follow, inChipsOf, money, says, stakesOf } from "./hand.js";
 import { rakeWords } from "./table-money.js";
 
 const CHART = 6; // the largest table the charts were made for, until a bigger one shows up in them
@@ -130,6 +130,7 @@ export class HandSolve {
 
   async work() {
     if (!this.spots.length) return;
+    if (this.hand.straddle) return this.spots.forEach((x) => this.none(x, "This hand had a straddle, which the solver was not trained on."));
     this.say("Looking at the charts");
     const s = await shrink(this.hand, this.chart);
     if (s.why) {
@@ -248,11 +249,13 @@ export class HandSolve {
     let street = from;
     const node = async (path) => {
       for (let go = 0; ; go++) {
+        // Nobody is looking at this hand just now, so whatever else needs the solver goes first (hand-results.js).
+        while (this.behind && solving() && !this.gone) await nap(500);
         try {
           return await tree.node(path, (p) => p.exploit !== undefined && this.say(`Solving the ${STREETS[Math.min(3, path.filter((x) => typeof x === "string").length + from)].toLowerCase()}, ${Math.round((p.ms || 0) / 1000)} s${from === 1 && !path.some((x) => typeof x === "string") ? " of up to a minute" : ""}`));
         } catch (e) {
           // Practice or Study needed the solver for a moment.
-          if (!/stopped/.test(e.message) || go > 12 || this.gone) throw e;
+          if (!/stopped/.test(e.message) || (go > 12 && !this.behind) || this.gone) throw e;
           await nap(400);
         }
       }
@@ -360,7 +363,8 @@ export function verdict(x) {
 }
 /** "call 78%, raise to $24 22%" */
 export const mixWords = (hand, x) => x.d.acts.map((a, i) => [a, x.d.freq[i]]).filter((q) => q[1] >= 0.02).sort((a, b) => b[1] - a[1]).map(([a, f]) => `${optionWord(hand, a)} ${pct(f)}`).join(", ");
-export const optionWord = (hand, a) => ({ f: "fold", x: "check", c: "call", b: `bet ${money(hand, a.to || 0)}`, r: `raise to ${money(hand, a.to || 0)}` })[a.t].replace(/^(bet|raise to).*/, (t) => (a.allin ? "all-in" : t));
+/** One of the solver's options; `write` is money() for an amount the player told. */
+export const optionWord = (hand, a, write = inChipsOf) => ({ f: "fold", x: "check", c: "call", b: `bet ${write(hand, a.to || 0)}`, r: `raise to ${write(hand, a.to || 0)}` })[a.t].replace(/^(bet|raise to).*/, (t) => (a.allin ? "all-in" : t));
 
 /** What a stored chat keeps of an answer, small enough to sync. */
 export const brief = (x) => ({ at: x.at, street: x.street, state: x.state, from: x.from, why: x.why || "", ...(x.state === "done" && { acts: x.d.acts, f: x.d.freq.map((q) => Math.round(q * 1000) / 1000), e: x.d.ev && x.d.ev.map((q) => Math.round(q * 100) / 100), pot: x.d.pot, i: x.chosen, exploit: x.exploit ?? null, spread: x.spread ?? null, players: x.players ?? null }) });

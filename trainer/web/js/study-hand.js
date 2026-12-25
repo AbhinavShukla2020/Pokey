@@ -6,6 +6,7 @@ import { cardRow } from "./table.js";
 import * as store from "./store.js";
 import { actions, fromHistory, money, says, titleOf } from "./hand.js";
 import { HandSolve, howSure, unsure, verdict } from "./hand-solve.js";
+import { adopt } from "./hand-results.js";
 import { sheet, sizesFor } from "./study-kit.js";
 
 /** Imported hands (Review my hands), newest first, at most `most` that the solver can follow. */
@@ -110,7 +111,7 @@ function decisions(hand, body, go, tell, back) {
       h("div.decs", solve.spots.map(row)),
       back && h("div.wrap", h("button.btn", { type: "button", onclick: back }, "Another hand")));
   };
-  const solve = new HandSolve(hand, () => body.isConnected && draw());
+  const solve = adopt(new HandSolve(hand, () => body.isConnected && draw()));
   tell(solve);
   solve.run();
   draw();

@@ -54,3 +54,28 @@ test("the tutor is not told of stakes nobody chose", () => {
   assert.doesNotMatch(S.plays({ stakes: "NL10", seats: 6 }), /NL10/);
   assert.match(S.plays({ game: "online", stakes: "NL10", seats: 6 }), /NL10/);
 });
+
+test("a suit nobody remembers makes no flush, and the note says what was taken", async () => {
+  const { settleSuits, suitWords, plainSuit, blank, toHistory, fromHistory } = await import("../../web/js/hand.js");
+  const { parse, name } = await import("../../web/js/cards.js");
+  const c = (t) => parse(t);
+  assert.notEqual(plainSuit(6, c("AhKh")) & 3, c("2h")[0] & 3);
+  assert.equal(plainSuit(0, [], () => true), null);
+  // The 8 was taken as clubs before two more clubs came.
+  const hand = blank({ n: 6, hero: 5, cards: c("AhKd"), board: c("Kc8c5h2c7d"), suits: c("8c") });
+  const out = settleSuits(hand);
+  assert.equal(out.board.filter((x) => (x & 3) === (c("2c")[0] & 3)).length, 2);
+  assert.equal(new Set([...out.cards, ...out.board]).size, 7);
+  assert.equal(suitWords(out)[0], `The suit of the 8 on the flop, taken as ${{ s: "spades", h: "hearts", d: "diamonds", c: "clubs" }[name(out.board[1])[1]]}`);
+  assert.match(suitWords({ ...hand, suits: c("Kd") })[0], /^The suit of your K, taken as diamonds/);
+  // A straddle is said, and nothing is graded by charts that have none.
+  const h = toHistory({ ...hand, board: [], acts: ["f", "f", "f", "r10"], straddle: true }, { id: "1" });
+  assert.deepEqual(h.notes, ["straddle"]);
+  assert.match(fromHistory(h).error, /straddle/);
+});
+
+test("seat names in words for the first hands", async () => {
+  const { seatsSay } = await import("../../web/js/seat-names.js");
+  const seats = ["SB", "BB", "UTG", "HJ", "CO", "BTN"].map((name) => ({ name, folded: !["BB", "CO"].includes(name) }));
+  assert.equal(seatsSay({ seats, hero: { seat: 4 } }), "You are in CO, the seat right before the button. BB is the big blind.");
+});

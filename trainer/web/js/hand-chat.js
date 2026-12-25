@@ -6,6 +6,7 @@ import * as store from "./store.js";
 import { SEATS } from "./model.js";
 import { actions, problem, readCards, seatOf, titleOf, vary } from "./hand.js";
 import { HandSolve, brief, handFacts, unsure, verdict } from "./hand-solve.js";
+import { adopt } from "./hand-results.js";
 import { handStrip, overview } from "./hand-strip.js";
 import { openBuilder } from "./hand-builder.js";
 import { Chat, remember } from "./tutor.js";
@@ -32,7 +33,7 @@ export class HandChat extends Chat {
   }
   push(hand, label) {
     const v = { id: uid(), hand, label, at: 0, solve: null };
-    v.solve = new HandSolve(hand, () => this.redraw(v));
+    v.solve = adopt(new HandSolve(hand, () => this.redraw(v)));
     // Open on the player's last decision: that is mostly the one to talk about.
     v.at = v.solve.spots.at(-1)?.at ?? v.solve.steps.length - 1;
     this.versions.push(v);

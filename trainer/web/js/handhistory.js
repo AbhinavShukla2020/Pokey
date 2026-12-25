@@ -14,7 +14,10 @@ import { cardRow, pokerTable } from "./table.js";
 import { flopDistance, headsUp, judgeFairly, lineTo, nearest, readHands, shape, sizesOf, spotName, spread, states, uncalled } from "./hhparse.js";
 import { drillFor } from "./learn.js";
 import { OWN, fromHistory, toHistory } from "./hand.js";
-import { writer } from "./table-money.js";
+import { wholeDollars, writer } from "./table-money.js";
+import { follow, forget } from "./hand-results.js";
+import { howSure, unsure, verdict } from "./hand-solve.js";
+import { studyOpts } from "./study-hand.js";
 import { openPlayed } from "./tutor-played.js";
 import { MOST as SEATS_MOST, bigNow, bigTables } from "./seats.js";
 
@@ -23,7 +26,7 @@ const MOST = 400;
 const docs = () => store.all("meta").filter((d) => d.kind === "hands" && Array.isArray(d.hands));
 const keyOf = (x) => x.site + x.id;
 /** Amounts as the hand was told: dollars for one the player entered, big blinds for one from a site. */
-const unitOf = (x) => writer(x.site === OWN && x.cur === "$" ? x.bb : 0);
+const unitOf = (x) => writer(x.site === OWN && x.cur === "$" ? x.bb : 0, null, wholeDollars(x) && x);
 /** Keep a hand the player entered. Returns the key it opens under, or "" when there is no room. */
 export function keepOwn(hand) {
   const x = toHistory(hand, { id: uid(), when: Date.now() });
@@ -129,7 +132,7 @@ export function show(root, { key, open, close, exit = close }) {
     const paint = () => fill(filter, [["all", "All hands"], ["off", "Differs from the solver"]].map(([k, t]) => h("button", { type: "button", "aria-pressed": String(only === k), onclick: () => ((only = k), paint(), draw()) }, t)));
     paint();
     const wipe = h("div");
-    const ask = () => fill(wipe, h("p", `Delete all ${hands.length} hands from your account?`), h("div.wrap", h("button.btn", { type: "button", onclick: () => (docs().forEach((d) => store.remove("meta", d.id)), verdicts.clear(), toast("Hands deleted"), list()) }, "Delete them"), h("button.btn.quiet", { type: "button", onclick: () => fill(wipe, del) }, "Keep them")));
+    const ask = () => fill(wipe, h("p", `Delete all ${hands.length} hands from your account?`), h("div.wrap", h("button.btn", { type: "button", onclick: () => (forget(kept().map(keyOf)), docs().forEach((d) => store.remove("meta", d.id)), verdicts.clear(), toast("Hands deleted"), list()) }, "Delete them"), h("button.btn.quiet", { type: "button", onclick: () => fill(wipe, del) }, "Keep them")));
     const del = h("button.btn.quiet.small", { type: "button", onclick: ask }, "Delete these hands");
     fill(wipe, del);
     const back = h("button.btn.quiet.small.back", { type: "button", onclick: exit }, icon("M15 5l-7 7 7 7"), "More");
@@ -209,17 +212,20 @@ export function show(root, { key, open, close, exit = close }) {
     }
     jumps.hidden = jumps.children.length < 2;
     addEventListener("keydown", keys);
-    stop = () => removeEventListener("keydown", keys);
     const pre = h("div.stackv", h("p.soft", "Asking the solver."));
     judge(hand).then((v) => alive && fill(pre, v.length ? v.map((x) => preBlock(hand, x, () => move(x.i))) : h("p", "You had no decision before the flop."))).catch(() => fill(pre, h("p", "The solver could not be asked.")));
+    // The solver works on the flop by itself while the rest is read. A hand it cannot follow, with a straddle for one, is only compared by its ranges.
+    const own = fromHistory(hand);
+    const after = own.hand ? solved(hand, own.hand, (k) => move(k)) : { el: h("div.stackv", h("p", own.error), hand.site !== OWN && post(hand, st)) };
+    stop = () => (removeEventListener("keydown", keys), after.leave?.());
     const back = h("button.btn.quiet.small.back", { type: "button", onclick: close }, icon("M15 5l-7 7 7 7"), "All hands");
     fill(root, h("div.hh-room.split",
       h("div.hh-main", h("div.hh-bar", back, h("h1.hand-title", cardRow(hand.cards, { small: true }), "in " + names[hand.hero])),
         table, h("div.hh-dock", say, jumps, h("div.hh-steps", prev, range, next))),
       h("div.split-side.hh-side",
-        walk(hand), h("div.hh-total", hand.net !== null && h("b", { class: hand.net > 0 ? "ok" : hand.net < 0 ? "bad" : "" }, won(hand)), h("p.soft", `${hand.site}, ${stakes(hand)}, ${u.money ? `${u.say(hand.stacks[hand.hero])} in front of you` : `${bb(hand.stacks[hand.hero])} bb deep`}`),
-          hand.unsure?.length > 0 && h("p.soft", `Guessed: ${hand.unsure.join("; ")}. Another size could change the answer.`)),
-        h("section", h("h2", "Before the flop"), pre), h("section", h("h2", "After the flop"), post(hand, st)))));
+        walk(hand), h("div.hh-total", hand.net !== null && h("b", { class: hand.net > 0 ? "ok" : hand.net < 0 ? "bad" : "" }, won(hand)), h("p.soft", `${hand.site}, ${stakes(hand)}, ${u.money ? `${u.chips(hand.stacks[hand.hero])} in front of you` : `${bb(hand.stacks[hand.hero])} bb deep`}`),
+          hand.unsure?.length > 0 && h("p.soft", `Guessed: ${hand.unsure.join("; ")}. ${hand.unsure.some((t) => /^The suit/.test(t)) ? `Suits were chosen so that they make no flush, which you would have remembered.${hand.unsure.some((t) => !/^The suit/.test(t)) ? " Another size could change the answer." : ""}` : "Another size could change the answer."}`)),
+        h("section", h("h2", "Before the flop"), pre), h("section", h("h2", "After the flop"), after.el))));
     move(at);
   }
 
@@ -260,11 +266,65 @@ function preBlock(hand, x, jump) {
     d.view.seats[d.view.seat].reach[classOf(...hand.cards)] < 0.02 && h("p.soft", "The solver almost never gets here with this hand, so read this as a guess."),
     mixBars(d.acts, d.freq, { own: u, chosen: x.chosen, ev: settings().showEv ? d.ev : undefined }),
     x.doubt && h("p.soft", x.doubt),
-    x.size && h("p", `Your size was ${u.say(x.size.yours)}, the closest one in the solver is ${u.say(x.size.solver)}.`),
-    d.toCall > 0 && did.t !== "r" && h("p.soft", `Calling cost ${u.say(d.toCall)} to win ${u.say(price(d).win)}: ${pct(price(d).need)} equity needed with no more betting.`),
+    x.size && h("p", `Your size was ${u.chips(x.size.yours)}, the closest one in the solver is ${u.whole ? "about " : ""}${u.chips(x.size.solver)}.`),
+    d.toCall > 0 && did.t !== "r" && h("p.soft", `Calling cost ${u.chips(d.toCall)} to win ${u.chips(price(d).win)}: ${pct(price(d).need)} equity needed with no more betting.`),
     h("div.wrap", see, drill, askTutor(d, x.chosen)));
 }
 
+/** Every decision after the flop, answered one after the other in the background: {el, leave()}. `jump(k)` puts action k on the table. */
+function solved(x, hand, jump) {
+  const el = h("div.stackv.hh-after");
+  const u = unitOf(x);
+  if (x.board.length < 3) return (fill(el, h("p", "The hand ended before the flop.")), { el });
+  if (!x.acts.some((a) => a.p === x.hero && a.s > 0)) return (fill(el, h("p", x.acts.some((a) => a.p === x.hero && a.t === "f") ? "You had folded before the flop." : "You had no decision after the flop.")), { el });
+  const saw = (s) => Array.from({ length: x.n }, (_, p) => p).filter((p) => !x.acts.some((a) => a.p === p && a.t === "f" && a.s < s)).length;
+  const many = saw(1);
+  let going = null;
+  const live = h("p.hh-busy", { role: "status" });
+  const list = h("div.stackv");
+  // One card a decision, drawn again only when its answer comes, so that nothing under a finger moves without need.
+  const cards = new Map();
+  function draw() {
+    const { solve } = going;
+    const spots = solve.spots.filter((y) => y.street);
+    const open = spots.filter((y) => y.state === "wait");
+    live.hidden = !open.length;
+    if (open.length) fill(live, h("b", `${solve.busy || "Starting the solver"}.`), h("span", " You can go on: step through the hand, or leave and come back. It is kept."));
+    for (const y of spots) {
+      const was = cards.get(y.at);
+      if (was?.state === y.state) continue;
+      const card = answer(y);
+      was ? was.el.replaceWith(card) : list.append(card);
+      cards.set(y.at, { state: y.state, el: card });
+    }
+  }
+  function answer(y) {
+    const s = y.step;
+    const title = h("h3", `${STREETS[y.street]}: ${s.toCall > 0.005 ? `facing ${u.chips(s.toCall)}` : "no bet yet"}`);
+    if (y.state === "wait") return h("div.stackv.judged.is-wait", title, h("p.soft", "The answer comes here."));
+    const see = h("button.btn.quiet.small", { type: "button", onclick: () => jump(y.at) }, "Show on the table");
+    if (y.state !== "done") return h("div.stackv.judged", title, h("p", y.why), see);
+    const { d } = y;
+    const a = x.acts[y.at];
+    const rough = unsure(y);
+    const v = verdict(y);
+    const to = studyOpts(y, hand);
+    return h("div.stackv.judged", title,
+      rough ? v && h("p", h("b", `${v.text}. `), h("span.soft", "Not graded.")) : y.g && gradeTop(y.g.grade, y.g.loss, u),
+      h("p", `You ${{ f: "folded", x: "checked", c: "called", b: `bet ${u.chips(a.to || 0)}`, r: `raised to ${u.chips(a.to || 0)}` }[a.t]}. ${rough ? "The estimate" : "The solver"} ${y.chosen === null ? "has no action like it." : `does that ${pct(d.freq[y.chosen])} of the time with this hand.`}`),
+      mixBars(d.acts, d.freq, { own: u, ev: settings().showEv && !rough && d.ev ? d.ev : undefined, chosen: y.chosen ?? undefined, pot: d.toCall ? undefined : d.pot }),
+      rough && Number.isFinite(y.equity) && h("p", `You have about ${pct(y.equity)} equity ${y.players > 2 ? `against all ${y.players - 1} of them at once` : "against the range this betting suggests"}${y.need ? `, and a call needs ${pct(y.need)}` : ""}.`),
+      y.forced && h("p.soft", "The solver would rarely get here with your hand, so it was put into its range."),
+      y.why && h("p.soft", u.text(y.why)), h("p.soft.small", howSure(y, hand)),
+      h("div.wrap", see, to && h("button.btn.quiet.small", { type: "button", onclick: () => go("study", to) }, "Open in Study"), !y.kept && askTutor(d, y.chosen)));
+  }
+  going = follow(hand, keyOf(x), draw);
+  fill(el, many > 2 && x.acts.some((a) => a.s === 1 && a.p === x.hero) && h("p", `${many} players saw the flop. No exact solution exists for that, so the flop is not graded. An estimate shows which way it leans.${[2, 3].some((s) => saw(s) === 2 && x.acts.some((a) => a.s === s && a.p === x.hero)) ? " Once only two are left, the hand is solved and graded again." : ""}`), live, list);
+  draw();
+  return { el, leave: going.leave };
+}
+
+/** For hands the solver cannot follow action by action. */
 function post(hand, st) {
   const el = h("div.stackv");
   const hu = headsUp(hand);

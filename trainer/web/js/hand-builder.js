@@ -8,7 +8,7 @@ import { cardPicker, seg } from "./tools.js";
 import { settings } from "./settings.js";
 import { blinds } from "./table-money.js";
 import { cardRow } from "./table.js";
-import { blank, fit, follow, inOrder, money, moveSeat, problem, says, unsureWords } from "./hand.js";
+import { blank, fit, follow, inOrder, money, moveSeat, plainSuit, problem, says, settleSuits, suitWords, unsureWords } from "./hand.js";
 import { handTable } from "./hand-strip.js";
 import { isHistory, describe, pasted } from "./hand-words.js";
 import { aiReady } from "./ai.js";
@@ -120,12 +120,21 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
         !ask && seat,
         h("div.hb-row", h("span.hb-label", "Blinds"), h("div.hb-two", sel, seg([[true, "Live"], [false, "Online"]], hand.live, (v) => change({ ...hand, live: v }), "Kind of game"))),
         h("div.hb-row.hb-each", field(`Each starts with (${hand.cur || "bb"})`, each ? "" : show(hand.stacks[0]), (x) => x > 0 && change({ ...hand, stacks: hand.stacks.map(() => x / unit) }), { placeholder: each ? "Different" : "" })),
+        h("div.hb-row", h("span.hb-label", "Straddle"), seg([[false, "No"], [true, "Yes"]], !!hand.straddle, (v) => change({ ...hand, straddle: v || undefined }), "Straddle"),
+          hand.straddle && h("p.soft", "The solver's charts have no straddle: the pot is bigger and every stack is shorter against it. The hand is kept, but not graded. To see it as if nobody had straddled, leave this on No.")),
         h("details", { open: each }, h("summary", "Different stacks"), h("div.hb-stacks", seats().map((p) => field(SEATS[hand.n][p], show(hand.stacks[p]), (x) => x > 0 && change({ ...hand, stacks: hand.stacks.map((y, i) => (i === p ? x / unit : y)) }))))))));
   }
 
   // The pickers are kept between paints: redrawing one would close its pad.
   const taken = (own) => () => [...(own === "hero" ? [] : hand.cards || []), ...hand.board, ...Object.values(hand.shown || {}).flat()];
-  const mine = cardPicker({ n: 2, cards: hand.cards || [], used: taken("hero"), label: "Your cards", onChange: (c) => {
+  // Suits the player forgot: a usual one is taken, and said wherever the hand is shown.
+  const guesses = new Set(hand.suits || []);
+  const forgot = { knows: (c) => guesses.delete(c), guess: (rank, gone, half) => {
+    const c = plainSuit(rank, [...new Set([...(hand.cards || []), ...hand.board, ...half])], gone);
+    if (c !== null) guesses.add(c);
+    return c;
+  } };
+  const mine = cardPicker({ ...forgot, n: 2, cards: hand.cards || [], used: taken("hero"), label: "Your cards", onChange: (c) => {
     change({ ...hand, cards: c.length === 2 ? c : null }, { keep: true });
   } });
   fill(cards, h("h3", "Your cards"), mine);
@@ -165,7 +174,7 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
   const boards = [1, 2, 3].map((s) => {
     const from = [0, 0, 3, 4][s];
     const n = s === 1 ? 3 : 1;
-    return cardPicker({ n, cards: (on[s] = cut(s)), used: () => [...(hand.cards || []), ...hand.board.filter((_, i) => i < from || i >= from + n)], label: STREETS[s], onChange: (c) => {
+    return cardPicker({ ...forgot, n, cards: (on[s] = cut(s)), used: () => [...(hand.cards || []), ...hand.board.filter((_, i) => i < from || i >= from + n)], label: STREETS[s], onChange: (c) => {
       if (c.length === n) {
         delete half[s];
         const b = [...hand.board];
@@ -279,9 +288,9 @@ export function openBuilder(start, done, { title = "Enter a hand", use = "Use th
 
   /** What is handed on. Cards shown by somebody who folded after a correction are dropped. */
   function finished() {
-    const out = fit(hand).hand;
+    const out = settleSuits({ ...fit(hand).hand, suits: [...guesses] });
     const f = follow(out);
-    return { ...out, notes: [...(out.notes || []).filter((t) => !/, taken as /.test(t)), ...unsureWords(out)], shown: Object.fromEntries(Object.entries(out.shown || {}).filter(([p]) => f.over && !f.h.folded[p])) };
+    return { ...out, notes: [...(out.notes || []).filter((t) => !/, taken as /.test(t)), ...unsureWords(out), ...suitWords(out)], shown: Object.fromEntries(Object.entries(out.shown || {}).filter(([p]) => f.over && !f.h.folded[p])) };
   }
   function paintFoot() {
     const bad = problem(hand) || (Object.keys(half).length ? "Finish picking the cards." : "");

@@ -48,3 +48,4 @@
 .hh-bar .back{white-space:nowrap;flex:none;margin-inline-start:0}
 /* where the charts differ from the player's game */
 .mo-row.mo-differ{display:block}.mo-differ .mo-row:first-child{border-top:0}.mo-differ summary{color:var(--brand)}.mo-row>.seg{max-width:100%}
+.hh-busy{background:var(--tint);border-radius:var(--r2);padding:12px 14px;line-height:1.45}.hh-busy span{color:var(--soft)}.hh-busy[hidden]{display:none}.hh-after .is-wait{opacity:.7}.hh-after .small{font-size:14px;line-height:1.45}
