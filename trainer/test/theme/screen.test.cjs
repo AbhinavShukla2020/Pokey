@@ -14,7 +14,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     p.on("console", (m) => m.type() === "error" && !/404|Failed to load/.test(m.text()) && errs.push(m.text()));
     await p.goto(url + "#more");
     await p.click(".mo-tile:has-text('Settings')");
-    await p.waitForSelector(".mo-hands");
+    await p.waitForSelector(".mo-group");
     return p;
   };
   // Is the page's ground light? And the colour a phone gives its status bar.
@@ -37,7 +37,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok(g.light && g.bar, "light when chosen, status bar included");
   await p.addInitScript(() => document.addEventListener("DOMContentLoaded", () => (window.first = [document.documentElement.dataset.theme, document.querySelector("meta[name=theme-color]").content, document.querySelector("meta[name=color-scheme]").content].join())));
   await p.reload();
-  await p.waitForSelector(".mo-hands");
+  await p.waitForSelector(".mo-group");
   ok(/^light,(#f3f6f8|rgb\(243, 246, 248\)),light$/.test(await p.evaluate(() => window.first)) && (await ground(p)).light, "the choice is there before the first paint of the next visit");
   await pick(p, "Dark");
   g = await ground(p);
