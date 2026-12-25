@@ -7,6 +7,7 @@
 //   sampled  three or more players (or a flop that cannot be solved here): an estimate, made twice to see if it holds
 //
 // Whatever none of them can answer stays open and says why. No page in here; tests pass in their own `call`.
+import { closeness } from "./close-opens.js";
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, className, classOf, combo, names as cardNames, name as cardName, prettyAll, read, texture } from "./cards.js";
 import { GRADES, RARE_SAYS, SEATS, STREETS, actLabel, counts, grade, isAggro, offLine, price, toneOf } from "./model.js";
@@ -396,6 +397,10 @@ export const optionWord = (hand, a, write = inChipsOf) => ({ f: "fold", x: "chec
 /** What a stored chat keeps of an answer, small enough to sync. */
 export const brief = (x) => ({ at: x.at, street: x.street, state: x.state, from: x.from, why: x.why || "", ...(x.state === "done" && { acts: x.d.acts, f: x.d.freq.map((q) => Math.round(q * 1000) / 1000), e: x.d.ev && x.d.ev.map((q) => Math.round(q * 100) / 100), pot: x.d.pot, i: x.chosen, exploit: x.exploit ?? null, spread: x.spread ?? null, players: x.players ?? null }) });
 
+const graded = (x) => {
+  const near = counts(x.g) && x.g.score < 100 && closeness(x.d, x.chosen);
+  return near ? ` The label is ${GRADES[x.g.grade].label}, which only says how seldom the chart does this. ${near.say || "The hand was measured to be close, so this is probably wrong and not certainly."}` : ` Grade: ${GRADES[x.g.grade].label}${x.g.loss ? `, ${x.g.loss.toFixed(2)} bb lost` : ""}.`;
+};
 /** Lines for Claude about one version of a hand: exactly what is known, and how well. */
 export function handFacts(hand, solve, { focus = null, short = false } = {}) {
   const nm = SEATS[hand.n];
@@ -427,7 +432,7 @@ export function handFacts(hand, solve, { focus = null, short = false } = {}) {
     let line = `Decision at action ${x.at + 1}, ${STREETS[x.street].toLowerCase()}${r}: pot ${both(s.pot)}.${cost} The player ${says(hand, s.act)}.`;
     if (x.state === "done") {
       line += ` ${unsure(x) ? "Estimated" : "Solver"} play for this exact hand: ${x.d.acts.map((a, i) => `${optionWord(hand, a)} ${pct(x.d.freq[i])}${x.d.ev ? ` (EV ${x.d.ev[i].toFixed(2)} bb)` : ""}`).join(", ")}.`;
-      if (x.g && !unsure(x)) line += ` Grade: ${GRADES[x.g.grade].label}${x.g.loss ? `, ${x.g.loss.toFixed(2)} bb lost` : ""}.`;
+      if (x.g && !unsure(x)) line += graded(x);
       // Shares and values of one solution must agree; where they do not, neither is fit to be quoted closely.
       if (x.d.ev && x.d.freq.some((f, i) => f >= 0.15 && Math.max(...x.d.ev) - x.d.ev[i] > Math.max(3 * (x.exploit || 0), 0.03) * x.d.pot)) line += " The shares and the EVs do not fit together here, so this decision is not settled: say which way it leans, by the EVs, and give no shares.";
       if (x.why) line += ` ${x.why}`;

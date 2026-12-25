@@ -8,6 +8,7 @@
 //   openPlayed(hand)             a chat about this hand that begins with the walk
 //
 // Where a walk stands is read off the turns, and every card keeps what it showed, so both survive a reload.
+import { closeness, tooClose } from "./close-opens.js";
 import { ruling } from "./honest.js";
 import { h, ago, fill, pct } from "./util.js";
 import { SEATS, STREETS, counts, mainOf, readAct } from "./model.js";
@@ -148,6 +149,8 @@ export async function stepData(x, hand, n, of) {
   };
   if (x.state !== "done") return base;
   const { lines, tip, nums } = await reasons(x);
+  const near = !unsure(x) && counts(x.g) && x.g.score < 100 && closeness(x.d, x.chosen);
+  if (near?.say) lines.unshift(near.say);
   const text = inMoney(hand);
   const best = mainOf(x.d);
   const l = x.d.acts.map((a) => cap(optionWord(hand, a)));
@@ -197,7 +200,7 @@ export function endData(chat) {
   });
   const cost = rows.filter((r) => r.loss >= 0.005).sort((a, b) => b.loss - a.loss)[0];
   const sure = solve.spots.filter((x) => x.state === "done" && !unsure(x) && x.g && counts(x.g));
-  const said = solve.spots.some((x) => x.state === "wait") ? "" : ruling({ judged: sure.length, bad: sure.filter((x) => x.g.score < 100).length, lost: sure.reduce((n, x) => n + (x.g.loss || 0), 0), cost: (l) => worth(hand, l) });
+  const said = solve.spots.some((x) => x.state === "wait") ? "" : ruling({ near: sure.filter((x) => x.g.score < 100 && tooClose(x.d, x.chosen)).length, judged: sure.length, bad: sure.filter((x) => x.g.score < 100).length, lost: sure.reduce((n, x) => n + (x.g.loss || 0), 0), cost: (l) => worth(hand, l) });
   return { verdict: said, title: titleOf(hand), c: hand.cards, b: hand.board, rows, worst: cost ? `The decision that cost most: the ${cost.street.toLowerCase()}, about ${worth(hand, cost.loss)}.` : "", ...(hand.cur && { unit: unitOf(hand) }) };
 }
 const soundEnd = (e) => !!e && cards(e.c, 2) && cards(e.b, 5) && Array.isArray(e.rows) && e.rows.every((r) => r && strings([r.street, r.did, r.best, r.result]));

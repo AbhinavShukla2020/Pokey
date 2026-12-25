@@ -1,4 +1,5 @@
 // The daily session: which spots, in which order, and what to take from it. Pure functions, no page and no storage.
+import { tooClose } from "./close-opens.js";
 import { bb, sum } from "./util.js";
 import { STREETS, readAct } from "./model.js";
 
@@ -116,6 +117,10 @@ export function oneThing(answers, drills) {
   // Several misses, each of another kind: naming one of them as the reason would be made up.
   const mixed = wrong.length > 1 && n === 1;
   const cap = what[0].toUpperCase() + what.slice(1);
-  const text = all === 1 ? `${cap}.${lost >= 0.05 ? ` That cost about ${bb(lost)} bb.` : ""}` : mixed ? `${wrong.length} of ${all} went wrong, each in a different way.${lost >= 0.05 ? ` Together that cost about ${bb(lost)} bb.` : ""}` : `${wrong.length} of ${all} went wrong${n === wrong.length && wrong.length > 1 ? ", every time because" : n > 1 ? `, ${n} of them because` : ":"} ${what}.${lost >= 0.05 ? ` Together that cost about ${bb(lost)} bb.` : ""}`;
+  // Opens that were too close to call are not told as mistakes.
+  const near = wrong.filter((a) => tooClose(a, a.a)).length;
+  const went = near === wrong.length ? "went against the solver" : "went wrong";
+  const open = !near ? "" : near === wrong.length ? ` ${near === 1 ? "That was" : "All of them were"} too close to call wrong.` : ` ${near} of them ${near === 1 ? "was" : "were"} too close to call wrong.`;
+  const text = (all === 1 ? `${cap}.${lost >= 0.05 ? ` That cost about ${bb(lost)} bb.` : ""}` : mixed ? `${wrong.length} of ${all} ${went}, each in a different way.${lost >= 0.05 ? ` Together that cost about ${bb(lost)} bb.` : ""}` : `${wrong.length} of ${all} ${went}${n === wrong.length && wrong.length > 1 ? ", every time because" : n > 1 ? `, ${n} of them because` : ":"} ${what}.${lost >= 0.05 ? ` Together that cost about ${bb(lost)} bb.` : ""}`) + open;
   return { drill, text, n: all, wrong: wrong.length, street: STREETS[wrong[0].s] };
 }

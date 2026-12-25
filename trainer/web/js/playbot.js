@@ -296,6 +296,7 @@ export async function gradePreflop(g, x, preflop) {
     i = d.acts.length - 1;
   }
   if (i < 0) return none(x, "The charts have no raise close to the size you chose.");
+  if (x.did[0] === "r" && Math.abs(parseFloat(x.did.slice(1)) - (d.acts[i].to ?? 0)) > 0.1) d.opened = parseFloat(x.did.slice(1)); // the size that was really made
   await weigh(d, { stacks: h.start.map(inBB) });
   x.line = line;
   graded(x, d, i);

@@ -9,7 +9,8 @@ import * as store from "./store.js";
 import { GRADES, attempt, counts, readAct } from "./model.js";
 import { flatten } from "./leaks.js";
 import { reasonFacts } from "./reasons.js";
-import { review as patternOf, FEW } from "./coach-notes.js";
+import { againstChart, closeOpens, tooClose } from "./close-opens.js";
+import { review as patternOf, FEW, nearWords } from "./coach-notes.js";
 import { topicOfDrill, topicOfSpot } from "./tutor-topics.js";
 import { lesson } from "./lessons.js";
 import { Gone } from "./tutor-spot.js";
@@ -22,18 +23,18 @@ const wrong = (a) => GRADES[a.g] && GRADES[a.g].score < 100;
 
 /**
  * The answers that cost the most, at most three. Known costs in bb come first, largest first; preflop answers whose
- * cost nobody knows only fill up, the rarest choices first. The same hand is listed once.
+ * cost nobody knows only fill up, the rarest choices first. The same hand is listed once, and one that was too close to call wrong never.
  */
 export function costliest(list, most = MOST) {
   const cost = (a) => (typeof a.l === "number" ? a.l : null);
   const seen = new Set();
-  return list.filter((a) => wrong(a) && !(cost(a) !== null && cost(a) < 0.005))
+  return list.filter((a) => wrong(a) && !tooClose(a, a.a) && !(cost(a) !== null && cost(a) < 0.005))
     .sort((a, b) => (cost(b) !== null) - (cost(a) !== null) || (cost(a) !== null ? cost(b) - cost(a) : GRADES[a.g].score - GRADES[b.g].score || (a.f[a.a] || 0) - (b.f[b.a] || 0)) || b.t - a.t)
     .filter((a) => !seen.has(a.k + a.c) && seen.add(a.k + a.c)).slice(0, most);
 }
 /** The habit behind the wrong answers, counted by the same rules as under a run: {text, fix, n, of, once} or null. */
 export function habit(list) {
-  const r = patternOf(list.map((a) => ({ i: a.a, g: { score: GRADES[a.g].score, loss: a.l }, d: { street: a.s, acts: a.acts.map(readAct), freq: a.f.map((x) => x / 100), toCall: a.acts.some((x) => x[0] === "f") ? 1 : 0, drill: a.d } })));
+  const r = patternOf(list.map((a) => ({ i: a.a, g: { score: GRADES[a.g].score, loss: a.l }, d: { key: a.k, hero: { cards: a.c }, street: a.s, acts: a.acts.map(readAct), freq: a.f.map((x) => x / 100), toCall: a.acts.some((x) => x[0] === "f") ? 1 : 0, drill: a.d } })));
   return r.pattern && { ...r.pattern, once: r.once };
 }
 /** Everything the chat needs. `drills`: ids that can be played. */
@@ -44,17 +45,19 @@ export function lookBack(list, { drills = null } = {}) {
   const known = ok.filter((a) => typeof a.l === "number");
   const can = (id) => id && (!drills || drills.has(id));
   const t = (p && topicOfDrill(p.drill)) || (worst[0] && topicOfSpot(worst[0]));
-  return { n: ok.length, right: ok.filter((a) => !wrong(a)).length, why: reasonFacts(ok), lost: known.length ? sum(known.map((a) => a.l)) : null, worst, pattern: p, drill: can(p?.drill) ? p.drill : t?.drills.find(can) || null, lesson: t?.lesson || null, topic: t };
+  return { n: ok.length, right: ok.filter((a) => !wrong(a)).length, near: ok.filter((a) => wrong(a) && tooClose(a, a.a)).length, why: reasonFacts(ok), lost: known.length ? sum(known.map((a) => a.l)) : null, worst, pattern: p, drill: can(p?.drill) ? p.drill : t?.drills.find(can) || null, lesson: t?.lesson || null, topic: t };
 }
 
 /** The app's own words, which stand without Claude. Up to four markers fit in one answer: three hands and the drill. */
 export function reviewText(r, what = "run") {
-  const bad = r.n - r.right;
+  const near = r.near || 0;
+  const bad = r.n - r.right - near;
+  const open = againstChart(near);
   if (!r.n) return "Nothing here was graded, so there is nothing to judge.";
-  if (!r.worst.length) return `No mistakes in ${r.n === 1 ? "the one decision" : `the ${r.n} decisions`} of this ${what}.${r.n < FEW ? " That is too few to prove that you play this well." : ""}`;
-  const s = [`${bad} of ${r.n} decisions in this ${what} ${bad === 1 ? "was" : "were"} wrong.${r.lost >= 0.005 ? ` All in all you gave up about ${r.lost.toFixed(2)} bb where the cost is known.` : ""}`];
+  if (!r.worst.length) return `No mistakes in ${r.n === 1 ? "the one decision" : `the ${r.n} decisions`} of this ${what}.${open}${r.n < FEW ? " That is too few to prove that you play this well." : ""}`;
+  const s = [`${bad} of ${r.n} decisions in this ${what} ${bad === 1 ? "was" : "were"} wrong.${r.lost >= 0.005 ? ` All in all you gave up about ${r.lost.toFixed(2)} bb where the cost is known.` : ""}${open}`];
   const p = r.pattern;
-  if (p) s.push(p.once ? `The costliest kind of mistake was ${p.text}, but only once, which may be chance. ${p.fix}` : `${p.n > 3 ? "**The biggest problem:**" : "**What went wrong most, though a few hands prove no habit:**"} ${p.text}, in ${p.n} of ${p.of} such spots. ${p.fix}`);
+  if (p && p.near !== p.n) s.push(p.once ? `The costliest kind of mistake was ${p.text}, but only once, which may be chance. ${p.fix}` : `${p.n > 3 ? "**The biggest problem:**" : "**What went wrong most, though a few hands prove no habit:**"} ${p.text}, in ${p.n} of ${p.of} such spots.${nearWords(p)} ${p.fix}`);
   const n = r.worst.length;
   s.push(n === 1 ? "This is the one that cost the most:" : `These ${n === 2 ? "two" : "three"} cost the most${r.worst.some((a) => typeof a.l !== "number") ? " (for preflop hands only how often the solver does it is known, not the price)" : ""}:`);
   r.worst.forEach((_, i) => s.push(`[[moment n="${i + 1}"]]`));
@@ -63,9 +66,9 @@ export function reviewText(r, what = "run") {
 }
 export function reviewFacts(r, what = "run") {
   return [
-    `The player looks back at ${what === "run" ? "a practice run" : "hands they played and imported"}: ${r.n} graded decisions, ${r.right} like the solver${r.lost >= 0.005 ? `, ${r.lost.toFixed(2)} bb given up in total where the cost is known` : ""}.`,
+    `The player looks back at ${what === "run" ? "a practice run" : "hands they played and imported"}: ${r.n} graded decisions, ${r.right} like the solver${r.near ? `, ${r.near} against the chart but too close to call wrong` : ""}${r.lost >= 0.005 ? `, ${r.lost.toFixed(2)} bb given up in total where the cost is known` : ""}.`,
     ...r.worst.map((a, i) => `Decision ${i + 1}: ${spotSay(unpack(a), a.a)}.${typeof a.l === "number" ? "" : " Its cost in bb is not known, only how often the solver does it."}`),
-    r.pattern ? `The habit the app counted: ${r.pattern.text}, ${r.pattern.n} of ${r.pattern.of} spots.${r.pattern.once ? " That is one hand, so it may be chance." : ""} General advice for it: ${r.pattern.fix}` : "The app found no repeated habit.",
+    r.pattern ? `The habit the app counted: ${r.pattern.text}, ${r.pattern.n} of ${r.pattern.of} spots.${nearWords(r.pattern)}${r.pattern.once ? " That is one hand, so it may be chance." : ""} General advice for it: ${r.pattern.fix}` : "The app found no repeated habit.",
     ...(r.why || []),
     "Solver answers after the flop hold for two players and a few bet sizes. Preflop frequencies come from self-play and are noisy for single hands.",
   ];
@@ -84,7 +87,7 @@ export function lastRun() {
 /* ---------- the chat ---------- */
 
 export async function openReview(list, { title = "A look back", what = "run", talk = true } = {}) {
-  const [{ Chat, open, remember }, dr] = await Promise.all([import("./tutor.js"), import("./drills.js").catch(() => null)]);
+  const [{ Chat, open, remember }, dr] = await Promise.all([import("./tutor.js"), import("./drills.js").catch(() => null), closeOpens()]);
   const r = lookBack(list, { drills: dr?.DRILLS && new Set(dr.DRILLS.filter((d) => d.available !== false).map((d) => d.id)) });
   const c = new Chat({ kind: "topic", title, facts: reviewFacts(r, what) });
   const shown = Object.fromEntries(r.worst.map((a, i) => [`moment n="${i + 1}"`, { q: JSON.parse(JSON.stringify(unpack(a))), a: a.a, say: `Decision ${i + 1} of the look back, as listed in the facts.` }]));

@@ -6,6 +6,7 @@
 //
 // Every sentence is a claim about this very decision, made from the same solution as the figures, and only when it passes the
 // limits in SAY. test/tutor/plain-claims.mjs works each one out again; a sentence it does not know fails.
+import { tooClose } from "./close-opens.js";
 import { under, verdict } from "./honest.js";
 import { bb, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classOf, className, rank, read, suit } from "./cards.js";
@@ -518,6 +519,7 @@ function against(d, m, list, when) {
 /** What the player's own choice gives up or runs into before the flop. */
 function missedPre(d, i, x, m, opt) {
   const wrong = verdict(d, i, opt);
+  if (wrong && tooClose(d, i)) return wrong; // no word against a choice that is as good
   return under(wrong, slipPre(d, i, x, m, !!wrong));
 }
 function slipPre(d, i, x, m, wrong) {

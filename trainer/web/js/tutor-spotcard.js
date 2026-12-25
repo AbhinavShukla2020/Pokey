@@ -2,6 +2,7 @@
 // hand years later without asking the solver again. Used by quizzes and by the look back at a run.
 import { firstLines } from "./realise.js";
 import { h, bb, pct } from "./util.js";
+import { closeness } from "./close-opens.js";
 import { never } from "./honest.js";
 import { STREETS, actColor, actLabel, attempt, counts, doubtful, GRADES, grade, isAggro, markOf, readAct, toneOf, unsureSay } from "./model.js";
 import { prettyAll, read } from "./cards.js";
@@ -85,6 +86,8 @@ function plainExact(q) {
 export function costWords(q, i) {
   const g = gradeOf(q, i);
   if (!counts(g)) return `${unsureSay(g)} does not count`;
+  const near = g.score < 100 && closeness(q, i);
+  if (near) return near.say || "Probably wrong: the chart never does this";
   if (g.loss === null) return `The solver does this ${q.fr[i] < 0.005 ? "almost never" : pct(q.fr[i]) + " of the time"}`;
   if (g.loss < 0.005) return "Nothing lost";
   if (g.score === 100) return g.close || g.share < 0.005 || q.fr[i] < 0.005 ? `Too close to matter: ${g.loss.toFixed(2)} bb` : `The solver plays this too, ${pct(q.fr[i])} of the time. It is worth ${g.loss.toFixed(2)} bb less`;
@@ -96,7 +99,8 @@ export function spotSay(q, i) {
   const base = `${q.n}, ${STREETS[q.s].toLowerCase()}: the player holds ${prettyAll(q.c)}${q.b.length ? ` on ${prettyAll(q.b)} (${read(q.c, q.b).label})` : ""} in ${q.p}, pot ${bb(q.pot)} bb${q.call > 0 ? `, ${bb(q.call)} to call` : ""}`;
   if (i === undefined || i === null) return `${base}. Options: ${l.join(", ")}`;
   const g = gradeOf(q, i);
-  return `${base}. The player chose ${low(l[i])}. Solver: ${l.map((x, k) => `${x} ${pct(q.fr[k])}${q.ev ? ` (EV ${q.ev[k].toFixed(2)} bb)` : ""}`).join(", ")}. Grade: ${GRADES[g.grade].label}${g.loss >= 0.005 ? `, ${never(q.fr[i]) ? "about " : ""}${g.loss.toFixed(2)} bb lost` : ""}`;
+  const near = counts(g) && g.score < 100 && closeness(q, i);
+  return `${base}. The player chose ${low(l[i])}. Solver: ${l.map((x, k) => `${x} ${pct(q.fr[k])}${q.ev ? ` (EV ${q.ev[k].toFixed(2)} bb)` : ""}`).join(", ")}. ${near ? `${near.say || "Probably wrong, though the hand was measured to be close."} The label ${GRADES[g.grade].label} only says how seldom the chart does it` : `Grade: ${GRADES[g.grade].label}`}${g.loss >= 0.005 ? `, ${never(q.fr[i]) ? "about " : ""}${g.loss.toFixed(2)} bb lost` : ""}`;
 }
 
 /** What happened, a line per street, in words. */

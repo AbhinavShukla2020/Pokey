@@ -3,7 +3,9 @@
 //   HONEST          the rules every talk with Claude begins with (RULES in tutor-facts.js)
 //   BLUNT           the same in short, for a request that goes without RULES
 //   ruling({...})   a whole hand: how many decisions were wrong and what they cost, whoever won the pot
-//   verdict(d, i)   "Folding is a big mistake here.": the first sentence under a wrong answer, "" where there is nothing to call wrong
+//   verdict(d, i)   "Folding is a big mistake here.": the first sentence under a wrong answer, "" where there is nothing to call wrong.
+//                   An open that was measured to be close (close-opens.js) is called close there, and no mistake
+import { againstChart, closeness } from "./close-opens.js";
 import { counts, grade, kindOf, mainOf } from "./model.js";
 
 export const HONEST = `Being honest, brutally so:
@@ -31,6 +33,8 @@ export function verdict(d, i, { simple } = {}) {
   if ((k !== best || !d.street) && k === "raise" && counts(g) && g.score < 100 && whole.score === 100 && counts(whole)) return `This size is a mistake here, but ${d.acts[i].t === "b" ? "betting" : "raising"} itself is not.`;
   if (k === best || [g, whole].some((x) => !counts(x) || x.score === 100)) return "";
   const act = d.acts[i].t === "b" ? "Betting" : ING[k];
+  const near = closeness(d, i);
+  if (near) return near.say || `${act} is probably a mistake here.`;
   // Without a value nobody knows what it costs, only how often the solver does it. Where even that is graded mildly, the chart is not sure enough.
   const often = d.freq.reduce((n, f, j) => n + (kindOf(d.acts[j]) === k ? f : 0), 0);
   // The solver calls too much against a 3-bet from a blind: that a call is wrong there is certain all the same, the rest is not.
@@ -47,10 +51,12 @@ export function verdict(d, i, { simple } = {}) {
  */
 export const never = (freq) => freq < 0.001;
 
-/** How the hand was played, before who won it. `lost` in bb, over the decisions whose cost is known. */
-export function ruling({ bad, judged, lost, won, gone, cost = (x) => `${x.toFixed(2)} bb` }) {
+/** How the hand was played, before who won it. `lost` in bb, over the decisions whose cost is known; `near`: those of the bad ones that were too close to call. */
+export function ruling({ bad, near = 0, judged, lost, won, gone, cost = (x) => `${x.toFixed(2)} bb` }) {
   if (!judged) return "None of your decisions can be graded, so there is no verdict on this hand.";
+  bad -= near;
+  const open = againstChart(near);
   const luck = bad && won ? " Winning the pot does not change that." : !bad && gone ? " Losing the pot does not change that." : "";
-  if (!bad) return `No mistakes in ${judged === 1 ? "the one graded decision" : `${judged} graded decisions`}.${luck}`;
-  return `${bad} of ${judged} graded decision${judged === 1 ? "" : "s"} ${bad === 1 ? "was" : "were"} wrong${lost >= 0.005 ? `, and you gave up about ${cost(lost)} where the cost is known` : ""}.${luck}`;
+  if (!bad) return `No mistakes in ${judged === 1 ? "the one graded decision" : `${judged} graded decisions`}.${open}${luck}`;
+  return `${bad} of ${judged} graded decision${judged === 1 ? "" : "s"} ${bad === 1 ? "was" : "were"} wrong${lost >= 0.005 ? `, and you gave up about ${cost(lost)} where the cost is known` : ""}.${open}${luck}`;
 }

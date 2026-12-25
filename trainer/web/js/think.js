@@ -11,6 +11,7 @@
 import { h, fill } from "./util.js";
 import { icon } from "./app.js";
 import { AiError, aiReady, ask } from "./ai.js";
+import { closeness } from "./close-opens.js";
 import { counts, grade, kindOf, mainOf } from "./model.js";
 import { rangeEquity } from "./drills.js";
 import { decisionFacts } from "./tutor-facts.js";
@@ -157,11 +158,12 @@ export function headline(v, d, i, how, items = []) {
   // One of two is wrong and the other is not: it is not "your reason" that is wrong.
   const part = v === "mixed" || (v === "wrong" && items.some((x) => x.v !== "wrong"));
   const same = k === kindOf(d.acts[mainOf(d)]);
-  const bad = g.score >= 60 ? "not the best play" : "wrong";
+  const near = g.score < 100 && !same ? closeness(d, i) : null;
+  const bad = near ? (near.say ? "close" : "probably wrong") : g.score >= 60 ? "not the best play" : "wrong";
   if (g.score === 100) return part ? `The ${act} is right. One of your reasons isn't.` : { main: `The ${act} is right, and so is your reason.`, minor: `The ${act} is right. Your reason is not why.`, wrong: `The ${act} is right, your reason isn't.` }[v];
   if (part) return `${same ? "The size is off" : `The ${act} is ${bad}`}, and one of your reasons is wrong.`;
   if (same) return { main: "Your reason is right, the size isn't.", minor: "The size is off, and your reason is not what matters.", wrong: "The size is off, and your reason is wrong." }[v];
-  return v === "wrong" ? `The ${act} is ${bad}, and ${bad === "wrong" ? "so is your reason" : "your reason is wrong"}.` : `Your reason is true. The ${act} is still ${bad}.`;
+  return v === "wrong" ? `The ${act} is ${bad}, and ${bad === "wrong" ? "so is your reason" : "your reason is wrong"}.` : `Your reason is true. The ${act} is ${near ? "" : "still "}${bad}.`;
 }
 /** As it is kept with the answer. */
 const packed = (items, more) => ({ r: items.map((x) => ({ i: x.id, v: x.v, ...(x.x && { x: x.x }), ...(x.q && { q: x.q }) })), v: sumUp(items), ...more });

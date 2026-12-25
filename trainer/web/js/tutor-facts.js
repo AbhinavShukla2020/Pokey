@@ -1,5 +1,6 @@
 // What the tutor knows: exact facts about a decision, and tools that ask the real solver.
 // No page elements here, so it can be tested on its own.
+import { closeness } from "./close-opens.js";
 import { HONEST, never } from "./honest.js";
 import { worthWords } from "./defend.js";
 import { bb, pct, signed, sum } from "./util.js";
@@ -240,6 +241,8 @@ export function decisionFacts(d, chosen, extra = [], { simple } = {}) {
   if (chosen !== undefined && chosen !== null && d.acts[chosen]) {
     const g = grade(d, chosen, { simple });
     out.push(d.proxy || odd !== null || !counts(g) ? `The player chose: ${opts[chosen]}. This is not graded.${g.near ? ` It comes out ${g.near.toFixed(2)} bb behind (${pct(g.near / d.pot, 1)} of the pot), less than this solution can be off, so call it neither right nor wrong.` : ""}` : `The player chose: ${opts[chosen]}. Grade: ${GRADES[g.grade].label}${g.loss ? `, giving up ${never(d.freq[chosen]) ? "about " : ""}${g.loss.toFixed(2)} bb (${pct(g.loss / d.pot, 1)} of the pot)${never(d.freq[chosen]) ? ". The solver never does this, so its price is only rough: say \"about\", and make nothing of whether the label is Inaccuracy or Mistake" : ""}` : g.loss === 0 ? ", no EV lost" : ""}.${simple && isAggro(d.acts[chosen]) ? " The player answered without a size, so the size is not theirs and is not graded." : ""}`);
+    const near = !d.proxy && odd === null && counts(g) && g.score < 100 && closeness(d, chosen);
+    if (near) out[out.length - 1] = `The player chose: ${opts[chosen]}. The label on the screen is ${GRADES[g.grade].label}, which only says how seldom the chart does this. ${near.say ? `${near.say} So it is too close to call wrong, whatever the label says.` : "Measured by itself the hand came out close, so it is probably wrong and not certainly."}`;
     if (d.note) out.push(d.note.replace("You raised", "The player raised"));
     if (d.then) out.push(`When it was played this answer was graded ${GRADES[d.then].label}. The solver's numbers have changed since, so the two do not agree. If the player asks about that grade, say so and go by the numbers here.`);
   } else out.push("The player is looking at this spot and has not chosen an action.");

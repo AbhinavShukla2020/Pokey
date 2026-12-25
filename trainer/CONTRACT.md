@@ -124,6 +124,9 @@ A hand after the flop is on the table at once and is then played out for up to 7
 * `js/tutor-spotcard.js`: `reasonOf(why) -> {lines, tip, nums}` and `reasonBlock(that)`: quiz, walk and own-hand cards keep and show the reason in words, with the figures closed under "The numbers".
 * `js/honest.js`: the tutor is blunt about the play, never about the person, and never surer than the solver. `HONEST` opens every talk (in `RULES`), `BLUNT` goes with a request that has no `RULES`;
   `verdict(d, i, {simple})` is the first sentence under a wrong answer and empty where the grade is uncertain; `ruling({...})` judges a whole hand whoever won it. `never(freq)`: a play the solution never makes has only a rough price, which is said with "about", and a small mistake is not told from an ordinary one there. No prompt asks for praise.
+* `js/close-opens.js`: first in, a grade only says how often the chart opens a hand. `closeness(q, i)` knows from `data/close-opens.json` (at 100 bb, opens to 2.5 bb) which hands were measured to be close: every place that would say "mistake"
+  says so instead, or "probably" where the chart never does what the player did. Words only: grades, scores and counts stay. A hand that is not listed is not proven clear. `trainer/close-opens.mjs` makes the file from `bot/eval/opens-marks.tsv`;
+  it names its charts, and with others the list is empty and `test/core/close-opens.test.mjs` fails until the opens are measured again.
   `test/tutor/honest.test.mjs` holds the prompts to it, `verdictFault` in `plain-claims.mjs` every answer. What a real model makes of it needs `eval/run.mjs --live`.
 * `js/why.js`: `why(d, i) -> {lines, tip, lead, plain}` (`lead`: index of the line that says most), `quiz(d)`, `hint(d)`. No Claude, no page.
   `quiz` asks and answers in words ("about one time in four"); its answers have rules in `post-claims.mjs`.

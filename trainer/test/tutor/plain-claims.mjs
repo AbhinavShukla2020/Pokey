@@ -2,6 +2,7 @@
 // much as percentages are. Every sentence must fit one kind here, and each kind is worked out again from the solution, the charts
 // and the cards; nothing is taken from plain.js. A sentence that fits no kind is "unknown" and counts as false, and so does a figure
 // with a percent sign, or a word the player may not know. Called by claims.mjs and pre-claims.mjs for every choice of every decision.
+import fs from "node:fs";
 import { cards as C, load, model } from "./app.mjs";
 import * as pre from "./pre-rules.mjs";
 
@@ -416,6 +417,7 @@ export function calledWrong(m, d, i, { simple } = {}) {
   if (a.t !== KINDS[m[1]] || !model.counts(g) || g.score === 100) return false;
   const kinds = d.acts.map((x) => (model.isAggro(x) ? "r" : x.t));
   const mine = kinds.map((k, j) => (k === kinds[i] ? j : -1)).filter((j) => j >= 0);
+  if (measured(d) !== undefined) return m[0] === `${m[1]} is probably a mistake here.` && Math.round(d.freq[i] * 100) === 0;
   if (/most of the time/.test(m[0])) return !d.ev && mine.reduce((n, j) => n + d.freq[j], 0) < 0.15 && mine.reduce((n, j) => n + d.freq[j], 0) >= 0.04 && g.grade === "inaccuracy";
   // Too many calls against a 3-bet from a blind: only a call instead of a fold is wrong for certain.
   const loose = d.wide && !(m[1] === "Calling" && model.kindOf(d.acts[model.mainOf(d)]) === "fold");
@@ -427,6 +429,23 @@ export function calledWrong(m, d, i, { simple } = {}) {
   const short = Math.max(...d.ev) - Math.max(...mine.map((j) => d.ev[j]));
   return short > 0 && (g.grade === "inaccuracy" && mine.reduce((n, j) => n + d.freq[j], 0) < 0.001 ? "mistake" : g.grade) === (/small/.test(m[0]) ? "inaccuracy" : /big/.test(m[0]) ? "blunder" : "mistake") && /very likely/.test(m[0]) === (!!d.multi && d.street === 1);
 }
+/** "The chart mostly folds this hand, but it is close ...": the hand is on the measured list for this seat, table, size and depth, and the chart does now and then what the player did. */
+export const NEAR = /^The chart mostly (folds|opens) this hand, but it is close(?:: as far as we can measure, (opening|folding) it costs next to nothing|, too close to call the (raise|fold) wrong)\.$/;
+const MEASURED = JSON.parse(fs.readFileSync(new URL("../../web/data/close-opens.json", import.meta.url)));
+const FIRST_OUT = { 7: 2, 8: 2 }; // seats whose marks failed their check
+/** What opening earns over folding by that list, or undefined where it says nothing. */
+export function measured(d) {
+  const n = d.seats.length;
+  if (d.street || d.ev || d.opened || !d.line?.every((t) => t === "f") || d.line.length > n - 3 || d.line.length < (FIRST_OUT[n] || 0) || ![6, 7, 8].includes(n)) return undefined;
+  if (d.seats.some((s) => Math.abs(s.stack + s.bet - 100) > 0.5) || d.acts.map((a) => a.t + (a.to ?? "")).join() !== "f,r2.5") return undefined;
+  return MEASURED.marks[n - 1 - d.line.length][C.className(C.classOf(...d.hero.cards))];
+}
+export function calledNear(text, d, i) {
+  const m = NEAR.exec(text);
+  const [v, up] = [measured(d), d.acts[i].t === "r"];
+  const loss = up ? -v : v;
+  return v !== undefined && model.grade(d, i).score < 100 && Math.round(d.freq[i] * 100) > 0 && m[1] === (up ? "folds" : "opens") && (m[2] ? m[2] === (up ? "opening" : "folding") && loss <= 0.05 : m[3] === (up ? "raise" : "fold") && loss > 0.05);
+}
 /** The kind of play is fine and its size is not. */
 export const SIZE = /^This size is a mistake here, but (betting|raising) itself is not\.$/;
 export const sizeWrong = (text, d, i) => { const [g, all] = [model.grade(d, i), model.grade(d, i, { simple: true })]; return model.isAggro(d.acts[i]) && model.counts(g) && g.score < 100 && model.counts(all) && all.score === 100 && (SIZE.exec(text)[1] === "betting") === (d.acts[i].t === "b"); };
@@ -436,7 +455,7 @@ export function verdictFault(p, d, i) {
   const [g, all] = [model.grade(d, i), model.grade(d, i, { simple: true })];
   const best = d.multi ? d.ev.indexOf(Math.max(...d.ev)) : model.mainOf(d);
   const bad = [g, all].every((x) => model.counts(x) && x.score < 100) && model.kindOf(d.acts[i]) !== model.kindOf(d.acts[best]);
-  const said = sentences(p.text).findIndex((s) => WRONG.test(s));
+  const said = sentences(p.text).findIndex((s) => WRONG.test(s) || NEAR.test(s));
   if (/uncertain|no sure answer|equally good|worth (about )?the same|No mistake to make|would not swear to it|cannot say for certain|not sure which is better/.test(p.text)) return said >= 0 ? "plain: unsure, and still called a mistake" : "";
   if (SIZE.test(sentences(p.text)[0])) return "";
   return bad !== (said === 0) ? "plain: a mistake is called one in the first words, and nothing else is" : "";
@@ -446,6 +465,7 @@ function run(rules, text, ...how) {
   if (BANNED.test(text)) return { kind: "plain: a word or figure that does not belong", ok: false, text };
   let hit = null;
   if (SIZE.test(text)) return { kind: "plain: the verdict", ok: sizeWrong(text, how[1], how.at(-1)), text };
+  if (NEAR.test(text)) return { kind: "plain: an open too close to call", ok: calledNear(text, how[1], how.at(-1)), text };
   const wrong = WRONG.exec(text);
   if (wrong) return { kind: "plain: the verdict", ok: calledWrong(wrong, how[1], how.at(-1)), text };
   for (const [k, re, f] of rules) {

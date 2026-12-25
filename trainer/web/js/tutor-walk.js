@@ -10,6 +10,7 @@
 //
 // What a step shows is kept with the chat. The hand itself is not: after a reload it is solved again from the last step kept there
 // and goes on. The opponent then gets new cards that fit the betting, which nobody can notice: they were never shown.
+import { tooClose } from "./close-opens.js";
 import { ruling } from "./honest.js";
 import { h, bb, fill, pct, uid } from "./util.js";
 import { GRADES, STREETS, counts, grade, mainOf, readAct } from "./model.js";
@@ -202,10 +203,11 @@ export function ending(w, s) {
   // The one to keep in mind: the costliest slip, or the last street played well.
   const slip = w.steps.map((x, i) => [x, rows[i]]).filter(([, r]) => counts(r.grade) && GRADES[r.grade].score < 100).sort(([, a], [, b]) => (b.loss ?? 0.01) - (a.loss ?? 0.01))[0]?.[0];
   const bad = rows.filter((r) => counts(r.grade) && GRADES[r.grade].score < 100).length;
+  const near = w.steps.filter((x, i) => counts(rows[i].grade) && GRADES[rows[i].grade].score < 100 && tooClose(x.q, x.a)).length;
   const judged = rows.filter((r) => counts(r.grade)).length;
   const won = left ? false : s.over === "fold" || s.won > 0.99;
   return {
-    verdict: ruling({ bad, judged, lost: sum, won, gone: left || (s.over !== "fold" && s.won < 0.01) }),
+    verdict: ruling({ bad, near, judged, lost: sum, won, gone: left || (s.over !== "fold" && s.won < 0.01) }),
     over: s.over, left, won: s.won, pot: s.pot, villain: s.over === "showdown" ? s.villain : null, seat: w.name || "The opponent", board: s.board,
     mine: w.steps[0]?.q.c || [], rows, lost: sum, tip: (slip || w.steps.at(-1))?.tip || "", slip: slip ? STREETS[slip.q.s].toLowerCase() : "",
   };

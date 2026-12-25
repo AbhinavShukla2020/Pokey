@@ -335,6 +335,7 @@ export async function judgePreflop(hand, i, preflop) {
     d.openLimp = true;
   }
   if (k < 0) return { why: "The solver has no action like the one you took here." };
+  if (isAggro(a) && Math.abs(a.to - d.acts[k].to) > 0.1) d.opened = a.to; // the size that was really made
   await weigh(d, { stacks: hand.stacks });
   const off = isAggro(a) && !d.acts[k].allin && a.to / d.acts[k].to;
   return { decision: d, chosen: k, grade: grade(d, k), size: off && (off > 1.25 || off < 0.8) ? { yours: a.to, solver: d.acts[k].to } : null };

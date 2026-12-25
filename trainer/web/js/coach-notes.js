@@ -4,6 +4,7 @@ import { day, sum } from "./util.js";
 import { NOTES } from "./join.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
+import { tooClose } from "./close-opens.js";
 import { reasonFacts } from "./reasons.js";
 import { STREETS, counts, isAggro } from "./model.js";
 
@@ -68,7 +69,7 @@ export function review(all) {
     const where = place !== "pre" && streets.length === 1 && streets[0] ? ` on the ${STREETS[streets[0]].toLowerCase()}` : "";
     const count = new Map();
     worst.es.forEach((e) => count.set(e.d.drill, (count.get(e.d.drill) || 0) + 1));
-    pattern = { id: worst.id, text: SAY[worst.id][0] + where, fix: SAY[worst.id][1], n: worst.es.length, of, street: streets.length === 1 ? streets[0] : null, drill: [...count].sort((a, b) => b[1] - a[1])[0][0] };
+    pattern = { id: worst.id, text: SAY[worst.id][0] + where, fix: SAY[worst.id][1], n: worst.es.length, near: worst.es.filter((e) => tooClose(e.d, e.i)).length, of, street: streets.length === 1 ? streets[0] : null, drill: [...count].sort((a, b) => b[1] - a[1])[0][0] };
   }
   // What was right, best first, and only where there are enough spots to say so.
   const NAMES = { pre: "Preflop decisions", facing: "Facing bets", first: "Choosing whether to bet" };
@@ -84,18 +85,20 @@ export function review(all) {
 /** Keep the pattern of a run for later chats, once it showed up more than once. The same pattern updates its note. */
 export function remember(r, now = Date.now()) {
   const p = r.pattern;
-  if (!p || p.n < 2 || r.n < 5) return false;
+  if (!p || p.n - (p.near || 0) < 2 || r.n < 5) return false; // choices that were too close to call prove no habit
   const id = p.id + (p.street ?? "");
   const text = `${p.text[0].toUpperCase()}${p.text.slice(1)}: ${p.n} of ${p.of} spots in one run`;
   write([{ id, t: now, text, drill: p.drill }, ...notes().filter((x) => x.id !== id)]);
   return true;
 }
+/** What has to be said with a pattern when some of it was too close to call wrong; "" for most. */
+export const nearWords = (p) => (!p?.near ? "" : p.near === p.n ? ` ${p.n === 1 ? "It was" : "All of them were"} too close to call wrong, so nothing is proven by it.` : ` ${p.near} of them ${p.near === 1 ? "was" : "were"} too close to call wrong.`);
 /** The run in lines for Claude. */
 export function runFacts(all, r) {
   all = all.filter((e) => counts(e.g)); // where the solver itself is in doubt there is nothing to say about the player
   const lost = sum(all.map((e) => e.g.loss || 0));
   const out = [`A practice run of ${all.length} spots has just ended: ${all.filter((e) => e.g.score === 100).length} answers were the solver's own play${lost > 0.005 ? `, and the postflop answers gave up ${lost.toFixed(2)} bb in total` : ""}.`];
-  if (r.pattern) out.push(`Biggest problem, the most costly pattern as counted by the app: ${r.pattern.text} (${r.pattern.n} of ${r.pattern.of} spots).${r.once ? " That is a single hand, so it may be chance." : ""}`);
+  if (r.pattern) out.push(`${r.pattern.near === r.pattern.n ? "What went against the solver most, by the app's count, and no problem yet" : "Biggest problem, the most costly pattern as counted by the app"}: ${r.pattern.text} (${r.pattern.n} of ${r.pattern.of} spots).${nearWords(r.pattern)}${r.once ? " That is a single hand, so it may be chance." : ""}`);
   if (r.well.length) out.push(`Right, over ten spots or more: ${r.well.join(" ")}`);
   if (r.n < FEW) out.push(`${r.n} graded spots are too few to prove a habit, good or bad.`);
   out.push(...reasonFacts(all.map((e) => e.a || {})));
