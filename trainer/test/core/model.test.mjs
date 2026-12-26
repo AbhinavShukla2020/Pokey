@@ -223,8 +223,9 @@ test("the margin after the flop goes with how far the app solves each street", a
   const { LIMIT } = await import("../../web/js/flop-pool.js");
   const { LATE } = await import("../../web/js/tree.js");
   // Measured in these pairs, against far finer solves. Whoever changes a target or a factor has to measure the other again: a flop solved
-  // on to 0.15% with the factor of 0.5% marks five times as many right answers wrong.
-  assert.deepEqual([[LIMIT.target, M.SPREAD[1]], [LATE.turn.target, M.SPREAD[2]], [LATE.river.target, M.SPREAD[3]]], [[0.005, 3.5], [0.002, 7], [0.0005, 7]]);
+  // on to 0.15% with the factor of 0.5% marks five times as many right answers wrong. On a river the half percent that every margin has at
+  // least decides since it is solved to 0.01%; measured with that in tree.js.
+  assert.deepEqual([[LIMIT.target, M.SPREAD[1]], [LATE.turn.target, M.SPREAD[2]], [LATE.river.target, M.SPREAD[3]]], [[0.005, 3.5], [0.002, 7], [0.0001, 7]]);
 });
 
 test("a label reads right after \"to\"", () => {
