@@ -27,7 +27,7 @@ const compare = (d, bad, say) => {
     if (g.near !== undefined && M.kindOf(d.acts[i]) !== M.kindOf(d.acts[M.mainOf(d)]) && !/less than this solution can be off/.test(why(d, i).lines[0])) bad.push(`no lean named (${g.near}): ${why(d, i).lines[0]}\n${say(d)}`);
     // Too close to call is no doubt about the chart: the first words say it, and only where the hand is on the measured list.
     if (g.tied) {
-      if (!/^(Raising|Folding) is probably a little better here|^Either way is fine here|^This one is close|^Not sure: our chart|^The (raise|fold) is the play to learn here/.test(why(d, i).plain?.text || "") || text) bad.push(`close, and not said: ${say(d)}`);
+      if (!/^(Raising|Folding) is probably a little better here|^Either way is fine here|^This one is close|^Not sure: our chart|^Our chart (never|seldom) 3-bets this hand, but we could not check|^The (raise|fold) is the play to learn here/.test(why(d, i).plain?.text || "") || text) bad.push(`close, and not said: ${say(d)}`);
       continue;
     }
     if (text !== (g.grade === "unsure" && g.near === undefined)) bad.push(`${text ? "text" : "grade"} alone is unsure (${g.grade}, ${d.unsure}): ${why(d, i).lines[0]}\n${say(d)}`);
