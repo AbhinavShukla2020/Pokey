@@ -39,7 +39,7 @@ export function question(d) {
   const by = byAction(d.acts, d.freq);
   const often = by[mine];
   const both = Object.keys(by).filter((k) => by[k] >= 0.15).sort((a, b) => by[b] - by[a]).slice(0, 2);
-  after += mine === "mix" ? ` With ${hand} it does more than one thing: it ${both.map((k) => `${does(k)} ${pct(by[k])}`).join(" and ")} of the time.` : same ? ` That is the same play as with ${hand}.` : ` With ${hand} it mostly ${does(mine)}, ${pct(often)} of the time${d.street ? "" : ", so the line runs somewhere between the two"}.`;
+  after += mine === "mix" ? ` With ${hand} it does more than one thing: it ${both.map((k) => `${does(k)} ${pct(by[k])}`).join(" and ")} of the time.` : same ? ` That is the same play as with ${hand}.` : d.freq.words ? ` With ${hand} it ${does(mine)}, by a more exact check than our chart.` : ` With ${hand} it mostly ${does(mine)}, ${pct(often)} of the time${d.street ? "" : ", so the line runs somewhere between the two"}.`;
   return { cards: x.cards, name: x.name, options: kinds.map((k) => (k === "up" ? up[2] : k[0].toUpperCase() + k.slice(1))), right: kinds.indexOf(x.kind), after, same };
 }
 

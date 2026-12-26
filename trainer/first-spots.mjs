@@ -22,17 +22,25 @@ export async function text() {
       const cards = [...COMBOS[classCombos(k)[0]]].sort((a, b) => b - a);
       sure += pf.grid[k] && !doubtful(await weigh(preflopDecision(pf, at, cards), opt)) ? 1 : 0;
     }
-    const { grid, seats, measured, ...rest } = pf;
+    const { grid: played, chart: grid = played, seats, measured, ...rest } = pf;
+    // Where the play to learn is not the chart's own: what was measured there, by hand class.
+    const turned = Object.fromEntries((measured || []).filter((o) => o.turned).map((o) => [o.k, o]));
     if (pf.acts.length !== 2) throw new Error(`${line || "first in"} has ${pf.acts.length} actions, not two`);
-    out.push({ line, sure, fold: Array.from(grid, (q) => Math.round(q[0] * 1e5)), up: Array.from(grid, (q) => Math.round(q[1] * 1e5)), pf: { ...rest, ...(measured && { measured: true }), seats: seats.map(({ reach, ...s }) => s) } });
+    out.push({ line, sure, fold: Array.from(grid, (q) => Math.round(q[0] * 1e5)), up: Array.from(grid, (q) => Math.round(q[1] * 1e5)), pf: { ...rest, ...(measured && { measured: turned }), seats: seats.map(({ reach, ...s }) => s) } });
   }
   return `// Written by trainer/first-spots.mjs from the solver's own charts: before anything else has loaded, Home can deal from these.
 // fold, up: how often each of the 169 hands folds and raises, in 1 of 100000. sure: 1 for the hands whose answer is not in doubt.
+// measured: the hands whose play to learn is not the chart's own, by class (close-opens.js).
+import { turnedRow } from "./close-opens.js";
+
 export const FIRST = [
 ${out.map((x) => `  ${JSON.stringify(x)},\n`).join("")}];
 
 /** The chart as the solver hands it over. Nobody still to act has done anything yet, so they hold every hand; who has folded is out. */
-export const chartOf = ({ pf, fold, up }) => ({ ...pf, grid: up.map((x, k) => [Math.fround(fold[k] / 1e5), Math.fround(x / 1e5)]), seats: pf.seats.map((s) => ({ ...s, reach: new Float32Array(169).fill(1) })) });
+export function chartOf({ pf, fold, up }) {
+  const chart = up.map((x, k) => [Math.fround(fold[k] / 1e5), Math.fround(x / 1e5)]);
+  return { ...pf, chart, grid: chart.map((q, k) => (pf.measured?.[k] ? turnedRow(pf.measured[k], pf.acts) : q)), seats: pf.seats.map((s) => ({ ...s, reach: new Float32Array(169).fill(1) })) };
+}
 `;
 }
 

@@ -27,6 +27,7 @@ import * as store from "./store.js";
 import { SURE, onlySure, sureLine } from "./trust.js";
 import { noLonger } from "./guessed-answers.js";
 import { MULTI_DRILLS, pots, potsIn, replayMulti, similarMulti, stockMulti } from "./multiway.js";
+import { openOf as openHand, turnedSay, withNever } from "./close-opens.js";
 
 const ALL_POS = acting(8); // in the order they act before the flop
 export const KIND = kindOf;
@@ -158,7 +159,7 @@ function gridFreq(pf, k) {
   const t = q ? sum(q) : 0;
   // An even split over everything means the hand was never trained here.
   if (t < 0.97 || q.length < 2 || untaught(q)) return null;
-  return q.map((x) => x / t);
+  return q.words ? q : q.map((x) => x / t);
 }
 /** `stacks`: what every seat began with, where they differ. */
 async function preflopSpot(pf, line, stack, cards, drill, stacks) {
@@ -987,7 +988,7 @@ export function withAnswer(d, a) {
     if (did >= 0) d.note = `You raised to ${bb(x.to)} bb. The solver's size here is ${bb(d.acts[did].to)} bb now.`;
   }
   if (did >= 0) d.did = did;
-  else Object.assign(d, { acts: [...d.acts, x], freq: [...d.freq, 0], ev: null, did: d.acts.length });
+  else Object.assign(d, { acts: [...d.acts, x], freq: withNever(d.freq), ev: null, did: d.acts.length });
   if (GRADES[a.g] && !noLonger(a) && grade(d, d.did, { simple: a.sm }).grade !== a.g) d.then = a.g;
   return d;
 }
@@ -1393,7 +1394,7 @@ export function neighbours(d, most = 4) {
     if (!byClass && (d.view.seats[d.view.seat].reach[k2] || 0) < 0.1) continue;
     const q = byClass ? byClass.get(k2) : d.view.grid?.[k2];
     const t = q ? sum(q) : 0;
-    if (t < 0.02) continue;
+    if (t < 0.02 || q.words) continue; // a hand that is close, or that the chart plays the other way, is no example
     const m = best(q);
     const often = byClass ? sum(q.filter((_, i) => KIND(d.acts[i]) === KIND(d.acts[m]))) / t : q[m] / t;
     // Next to each other on the chart is not alike after the flop: a full house says nothing about a hand without a pair.
@@ -1485,6 +1486,7 @@ export function explain(d, i) {
     // Whoever folds wants to know about the call, even when a raise would have lost less.
     else if (gap !== null) say(versus(best.t === "f" && calling >= 0 ? calling : n));
   } else {
+    if (d.freq.words) return [turnedSay(openHand(d))];
     const run = d.freq.map((x, j) => [x, j]).filter(([x, j]) => x >= 0.1 && j !== top).sort((a, b) => b[0] - a[0]);
     const hand = className(classOf(...d.hero.cards));
     out.push(run.length ? `The solver mixes with ${hand}: ${[[d.freq[top], top], ...run].map(([x, j]) => `${L(d.acts[j])} (${pct(x)})`).join(", ")}.` : `The solver ${best.t === "f" ? `folds ${hand}` : `${says(d, best)} with ${hand}`} ${d.freq[top] > 0.985 ? "every time" : pct(d.freq[top]) + " of the time"}.`);

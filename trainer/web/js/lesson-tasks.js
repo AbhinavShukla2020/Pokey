@@ -218,6 +218,8 @@ export function paint({ tabs, intro }) {
   let [, pattern] = tabs[0];
   const on = new Set();
   let truth = null;
+  let close = new Set();
+  let words = null; // the solver's share of a hand, where there is one
   const say = h("div.stackv", { "aria-live": "polite" });
   const total = () => sum([...on].map(classSize)) / 1326;
   const note = () => fill(say, h("p.pc-say", `${pct(total(), total() < 0.1 ? 1 : 0)} of all hands painted.`), h("div.wrap", h("button.btn.main", { type: "button", disabled: !on.size, onclick: reveal }, "Show the solver"), h("button.btn.quiet", { type: "button", disabled: !on.size, onclick: reset }, "Clear")));
@@ -225,9 +227,10 @@ export function paint({ tabs, intro }) {
     const mine = on.has(k);
     if (!truth) return mine ? { fill: "linear-gradient(var(--range),var(--range))", weight: 1, title: "painted" } : { weight: 0, title: "not painted" };
     const w = truth[k];
-    if (mine && w >= 0.5) return { fill: "linear-gradient(var(--range),var(--range))", weight: 1, title: `both, solver ${pct(w)}` };
-    if (mine) return { fill: "repeating-linear-gradient(45deg,var(--bad) 0 3px,#0000 3px 7px)", weight: 1, note: "", title: `only you, solver ${pct(w)}` };
-    return w >= 0.5 ? { fill: "repeating-linear-gradient(-45deg,var(--range) 0 3px,#0000 3px 7px)", weight: 1, title: `only the solver, ${pct(w)}` } : { weight: 0, title: `neither, solver ${pct(w)}` };
+    if (close.has(k) && mine !== w >= 0.5) return { fill: "linear-gradient(var(--range),var(--range))", weight: 0.5, title: `close, either counts${words(k)}` };
+    if (mine && w >= 0.5) return { fill: "linear-gradient(var(--range),var(--range))", weight: 1, title: `both${words(k)}` };
+    if (mine) return { fill: "repeating-linear-gradient(45deg,var(--bad) 0 3px,#0000 3px 7px)", weight: 1, note: "", title: `only you${words(k)}` };
+    return w >= 0.5 ? { fill: "repeating-linear-gradient(-45deg,var(--range) 0 3px,#0000 3px 7px)", weight: 1, title: `only the solver${words(k)}` } : { weight: 0, title: `neither${words(k)}` };
   } });
   grid.classList.add("lt-paint");
   let brush = null;
@@ -264,13 +267,18 @@ export function paint({ tabs, intro }) {
   }
   async function reveal() {
     const pf = await preflop(await realLine(pattern));
-    truth = pf.grid.map((q) => (q ? sum(q.filter((_, i) => isAggro(pf.acts[i]))) : 0));
+    const raises = (g) => g.map((q) => (q ? sum(q.filter((_, i) => isAggro(pf.acts[i]))) : 0));
+    truth = raises(pf.grid);
+    // First in: hands too close to call either play wrong are neither missed nor too many.
+    close = new Set(truth.map((_, k) => k).filter((k) => pf.measured && pf.measured[k].how !== "clear"));
+    words = (k) => (pf.grid[k]?.words ? "" : `, solver ${pct(truth[k])}`);
     grid.paint();
-    const its = sum(truth.map((w, k) => w * classSize(k))) / 1326;
+    const its = sum(raises(pf.chart || pf.grid).map((w, k) => w * classSize(k))) / 1326;
+    const half = [...close].some((k) => on.has(k) !== truth[k] >= 0.5);
     const names = (l) => l.sort((a, b) => classSize(b) - classSize(a) || b - a).slice(0, 5).map(className).join(", ");
-    const [extra, missed] = [[...on].filter((k) => truth[k] < 0.5), truth.map((w, k) => k).filter((k) => truth[k] >= 0.5 && !on.has(k))];
-    fill(say, h("p.pc-say", h("b", `You painted ${pct(total())}, the solver raises ${pct(its)}. `), extra.length + missed.length === 0 ? "A perfect match." : [missed.length > 0 && `You left out ${names(missed)}${missed.length > 5 ? " and more" : ""}. `, extra.length > 0 && `You added ${names(extra)}${extra.length > 5 ? " and more" : ""}.`]),
-      h("div.lt-key", h("span", h("i", { style: { background: "var(--range)" } }), "Both"), h("span", h("i.lt-miss"), "Only the solver"), h("span", h("i.lt-extra"), "Only you")), h("div", h("button.btn", { type: "button", onclick: reset }, "Paint again")));
+    const [extra, missed] = [[...on].filter((k) => truth[k] < 0.5 && !close.has(k)), truth.map((w, k) => k).filter((k) => truth[k] >= 0.5 && !on.has(k) && !close.has(k))];
+    fill(say, h("p.pc-say", h("b", `You painted ${pct(total())}, the solver raises ${pct(its)}. `), extra.length + missed.length === 0 ? (half ? "Every clear hand is right. Where you differ it is close, so it counts neither way." : "A perfect match.") : [missed.length > 0 && `You left out ${names(missed)}${missed.length > 5 ? " and more" : ""}. `, extra.length > 0 && `You added ${names(extra)}${extra.length > 5 ? " and more" : ""}.`]),
+      h("div.lt-key", h("span", h("i", { style: { background: "var(--range)" } }), "Both"), h("span", h("i.lt-miss"), "Only the solver"), h("span", h("i.lt-extra"), "Only you"), half && h("span", h("i", { style: { background: "linear-gradient(0deg,var(--range) 50%,#0000 50%)" } }), "Close, either counts")), h("div", h("button.btn", { type: "button", onclick: reset }, "Paint again")));
   }
   note();
   return h("div.stackv", h("p.pc-say", intro), tabs.length > 1 && seg(tabs.map(([t, p]) => [p, t]), pattern, (p) => ((pattern = p), reset()), "Seat"), grid, say);

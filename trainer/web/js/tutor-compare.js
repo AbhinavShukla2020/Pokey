@@ -12,6 +12,7 @@ import { cardRow } from "./table.js";
 import { libraryIndex } from "./tree.js";
 import { Gone, actorOf, actsOf, equityOf, equitySide, findSpot, handAt, kindShares, mixOf, rangeOf, spotSub, spotTitle } from "./tutor-spot.js";
 import { actTable, frame, rangeBody, studyGo } from "./tutor-pictures.js";
+import { mixSaid } from "./close-opens.js";
 
 const no = (t) => { throw new Gone(t); };
 const KIND = (a) => (isAggro(a) ? "r" : a.t);
@@ -174,7 +175,7 @@ export async function compareCard(a, ctx, env) {
   const same = s === o;
   const diff = same ? null : clearest(nums[0], nums[1], who);
   const label = (x) => (x.post ? `${who[two.indexOf(x)]} on ${prettyAll(x.board)}` : spotTitle(x));
-  const mixSay = (x, q) => actsOf(x).map((y, i) => `${actLabel(y, { pot: x.post ? x.view.pot : undefined })} ${pct(q[i])}`).join(", ");
+  const mixSay = (x, q) => mixSaid(actsOf(x).map((y) => actLabel(y, { pot: x.post ? x.view.pot : undefined })), q);
   const heads = same ? hands.map((t) => (parse(t)?.length === 2 && t.length === 4 ? prettyAll(parse(t)) : t)) : two.map(label);
   const side = (x, i) => {
     const pot = x.post ? x.view.pot : undefined;
@@ -191,7 +192,8 @@ export async function compareCard(a, ctx, env) {
   };
   const [d0, d1] = [does(0), does(1)];
   const lead = same || !at[0] ? "The solver" : `With ${at[0].label}${at[1] && at[1].label !== at[0].label ? ` or ${at[1].label}` : ""} the solver`;
-  const verdict = d0 && d1 && (d0[0] === d1[0] ? `${lead} mostly ${DOES[d0[0]]} in both, ${pct(d0[1])} and ${pct(d1[1])}.` : `${lead} mostly ${DOES[d0[0]]} in the first (${pct(d0[1])}) and ${DOES[d1[0]]} in the second (${pct(d1[1])}).`);
+  const part = (i) => (at[i].freq.words ? "" : pct([d0, d1][i][1]));
+  const verdict = d0 && d1 && ([0, 1].some((i) => at[i].freq.words) ? `${lead} ${DOES[d0[0]]} in the first${part(0) && ` (${part(0)})`} and ${DOES[d1[0]]} in the second${part(1) && ` (${part(1)})`}.` : d0[0] === d1[0] ? `${lead} mostly ${DOES[d0[0]]} in both, ${pct(d0[1])} and ${pct(d1[1])}.` : `${lead} mostly ${DOES[d0[0]]} in the first (${pct(d0[1])}) and ${DOES[d1[0]]} in the second (${pct(d1[1])}).`);
   const line = diff ? `${diff.small ? "The measures are close; the largest gap is" : "What differs most is"} ${diff.text}.` : "";
   const made = two.map((x, i) => (at[i]?.cards && x.post ? read(at[i].cards, x.board).label : ""));
   return {

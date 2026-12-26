@@ -21,6 +21,7 @@ import { topicOfSituation } from "./tutor-topics.js";
 import { aiReady, ask } from "./ai.js";
 import { RULES, decisionFacts, toolSay, toolsFor } from "./tutor-facts.js";
 import { drillCard, drillHelp, drillsReady, drillTool, liveView, openTutor } from "./tutor.js";
+import { inWords } from "./close-opens.js";
 
 /** Weaknesses practice deals spots for now: see trust.js. */
 const sureOf = (l) => !onlySure() || !l.drill || SURE.has(l.drill);
@@ -152,7 +153,7 @@ async function askAbout(m) {
 }
 function factsOf(m) {
   const d = {
-    title: m.n, street: m.s, board: m.b || [], pot: m.pot || 1, toCall: 0, acts: m.x, freq: m.f.map((x) => x / 100), ev: m.e || null,
+    title: m.n, street: m.s, board: m.b || [], pot: m.pot || 1, toCall: 0, acts: m.x, freq: inWords(m, m.f.map((x) => x / 100)), ev: m.e || null,
     seats: [{ name: m.p || "the player's seat", stack: 0 }], hero: { seat: 0, cards: m.c }, view: null,
   };
   // The line of play and the stacks are not in the record, so lines about them are left out.

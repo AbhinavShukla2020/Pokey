@@ -393,7 +393,7 @@ async function preflopWhy(d, chosen) {
   }
   const mixes = d.freq.filter((x) => x >= 0.15).length > 1;
   if (d.ev) return { lines, data };
-  lines.push(outOfOrder(v, cls) !== null ? "This hand is an odd one on the chart, so there is no pattern to explain in it." : mixes ? "The chart mixes this hand. Such choices are often close, but the charts hold no values here to show it, so do not say what the difference is worth." : `The solver does one thing ${pct(d.freq[main])} of the time with this hand: a settled choice.`);
+  lines.push(outOfOrder(v, cls) !== null ? "This hand is an odd one on the chart, so there is no pattern to explain in it." : d.freq.words ? "The recommended play comes from a more exact check of this hand and not from the chart: no share is known for it." : mixes ? "The chart mixes this hand. Such choices are often close, but the charts hold no values here to show it, so do not say what the difference is worth." : `The solver does one thing ${pct(d.freq[main])} of the time with this hand: a settled choice.`);
   return { lines, data };
 }
 

@@ -34,7 +34,7 @@ export function neighbour(d, { same = false } = {}) {
     const at = list.findIndex((x) => x.k === cls);
     if (at < 0) return null;
     const l = list.map((x, j) => ({ ...x, j, top: first(byAction(d.acts, x.q)) }))
-      .filter((x) => x.k !== cls && x.top[1] >= CLEAR && (x.top[0] === mine) === same && outOfOrder(d.view, x.k) === null)
+      .filter((x) => x.k !== cls && !x.q.words && x.top[1] >= CLEAR && (x.top[0] === mine) === same && outOfOrder(d.view, x.k) === null)
       .sort((a, b) => Math.abs(a.j - at) - Math.abs(b.j - at));
     const x = l[0];
     if (!x) return null;

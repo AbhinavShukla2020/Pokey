@@ -15,6 +15,7 @@ import { seg } from "./tools.js";
 import { inChipsOf, money, says } from "./hand.js";
 import { unit } from "./setup.js";
 import { howSure, optionWord, unsure, verdict } from "./hand-solve.js";
+import { inWords } from "./close-opens.js";
 
 const BACK = "M15 5l-7 7 7 7";
 const ON = "M9 5l7 7-7 7";
@@ -29,23 +30,27 @@ const share = (x) => pct(x, x > 0 && x < 0.0995 ? 1 : 0);
 
 /* ---------- parts ---------- */
 
+/** The share of a tile, or the word that stands for it (close-opens.js). */
+const told = (x) => x.said ?? share(x.f);
+const inShort = (list) => list.filter((q) => q.f >= 0.02 || q.mine || q.said).sort((a, b) => b.f - a.f).slice(0, 3);
+
 /** list: [{label, f, worth, top, color, mine}], filled as high as the solver takes each action. `small` is one line of them. */
 export function tiles(list, { small = false } = {}) {
   return h("div", { class: small ? "hs-mini" : "acts told", role: "list", "aria-label": "How often the solver takes each action" }, list.map((x) => h(small ? "div" : "div.tell", {
-    role: "listitem", class: x.mine ? "mine" : "", style: { "--c": x.color, "--f": x.f.toFixed(3) }, "aria-label": `${x.mine ? "Your choice: " : ""}${x.label}, ${share(x.f)}${x.worth ? `, worth ${x.worth}` : ""}`,
-  }, small ? [h("span", x.label), h("b", share(x.f))] : [h("i"), h("span", x.label), h("b", share(x.f)), x.worth && h("small", { class: x.top ? "top" : "" }, x.worth), x.mine && h("em", "You")])));
+    role: "listitem", class: x.mine ? "mine" : "", style: { "--c": x.color, "--f": (x.said === undefined ? x.f : 0).toFixed(3) }, "aria-label": `${x.mine ? "Your choice: " : ""}${x.label}${told(x) && `, ${told(x)}`}${x.worth ? `, worth ${x.worth}` : ""}`,
+  }, small ? [h("span", x.label), h("b", told(x))] : [x.said === undefined && h("i"), h("span", x.label), told(x) && h("b", { class: x.said === undefined ? "" : "asword" }, told(x)), x.worth && h("small", { class: x.top ? "top" : "" }, x.worth), x.mine && h("em", "You")])));
 }
 /** From a decision's options, in the player's unit. */
 const tilesOf = (acts, freq, ev, pot, mine) => {
   const best = ev ? Math.max(...ev) : 0;
-  return acts.map((a, i) => ({ label: unit().act(a, { pot }), f: freq[i], worth: ev && (unit().money ? unit().say(ev[i]) : `${ev[i].toFixed(2)} bb`.replace("-", "\u2212")), top: ev && ev[i] >= best - 0.005, color: actColor(a, acts), mine: mine === i }));
+  return acts.map((a, i) => ({ label: unit().act(a, { pot }), f: freq[i], said: freq.words?.[i], worth: ev && (unit().money ? unit().say(ev[i]) : `${ev[i].toFixed(2)} bb`.replace("-", "\u2212")), top: ev && ev[i] >= best - 0.005, color: actColor(a, acts), mine: mine === i }));
 };
 /** The same for a hand in the player's own money. */
 function tilesFor(hand, x) {
   const { acts, freq, ev } = x.d;
   const best = ev ? Math.max(...ev) : 0;
   const worth = (e) => (Math.abs(e) < 0.005 ? money(hand, 0) : (e < 0 ? "\u2212" : "") + money(hand, Math.abs(e)));
-  return acts.map((a, i) => ({ label: cap(optionWord(hand, a)), f: freq[i], worth: ev && worth(ev[i]), top: ev && ev[i] >= best - 0.005, color: actColor(a, acts), mine: x.chosen === i }));
+  return acts.map((a, i) => ({ label: cap(optionWord(hand, a)), f: freq[i], said: freq.words?.[i], worth: ev && worth(ev[i]), top: ev && ev[i] >= best - 0.005, color: actColor(a, acts), mine: x.chosen === i }));
 }
 
 /** The table at one step, with every amount in the money the player told the hand in. */
@@ -79,7 +84,7 @@ export function spotTiles(a, showEv = true) {
   if (!Array.isArray(a?.acts) || !Array.isArray(a.f) || a.f.length !== a.acts.length || a.f.some((x) => !Number.isFinite(x))) return [];
   const acts = a.acts.map((x) => readAct(String(x)));
   const ev = showEv && Array.isArray(a.e) && a.e.length === acts.length && a.e.every(Number.isFinite) ? a.e : null;
-  return tilesOf(acts, a.f.map((x) => x / 100), ev, a.s ? a.pot : undefined, a.a);
+  return tilesOf(acts, inWords(a, a.f.map((x) => x / 100)), ev, a.s ? a.pot : undefined, a.a);
 }
 export { toneOf };
 
@@ -126,7 +131,7 @@ export function handStrip(chat, { onEdit, onWhatIf }) {
       h("div.hs-top", cardRow(hand.cards, { small: true }), h("span.hs-seat", nm[hand.hero]), s.board.length > 0 && cardRow(s.board, { small: true }), h("span.hs-pot", h("small", "Pot "), h("b", inChipsOf(hand, s.pot)))),
       h("div.hs-step", btn("Step back", BACK, () => to(v.at - 1), v.at === 0), h("p", { "aria-live": "polite" }, h("small", STREETS[s.street] + " "), h("b", said)), btn("Step forward", ON, () => to(v.at + 1), v.at === steps.length - 1),
         foldBtn(small, () => ((folded = !small), draw()))),
-      small && (done ? tiles(tilesFor(hand, x).filter((q) => q.f >= 0.02 || q.mine).sort((a, b) => b.f - a.f).slice(0, 3), { small: true }) : x && h("p.hs-short.soft", x.state === "wait" ? (solve.busy || "Waiting for the solver") + "." : x.why)),
+      small && (done ? tiles(inShort(tilesFor(hand, x)), { small: true }) : x && h("p.hs-short.soft", x.state === "wait" ? (solve.busy || "Waiting for the solver") + "." : x.why)),
       !small && h("div.hs-more",
         h("div.hs-table", handTable(hand, s)),
         h("div.hs-row.hs-streets", streets),
@@ -208,7 +213,7 @@ export function spotStrip(chat) {
     fill(el,
       h("div.hs-top", cardRow(cards, { small: true }), h("span.hs-seat", d ? d.seats[d.hero.seat].name : a.p || ""), board.length > 0 && cardRow(board, { small: true }), h("span.hs-pot", h("small", "Pot "), h("b", unit().num(d ? d.pot : a.pot || 0))), foldBtn(small, () => ((open = !open), draw(true)))),
       h("div.hs-step", h("p", h("b", title), h("small", unit().text(story) || (a?.t ? ago(a.t) : "")))),
-      small && list.length > 0 && tiles(list.filter((q) => q.f >= 0.02 || q.mine).sort((x, y) => y.f - x.f).slice(0, 3), { small: true }),
+      small && list.length > 0 && tiles(inShort(list), { small: true }),
       !small && h("div.hs-more", h("div.hs-table", table),
         list.length > 0 && h("div.hs-dock", g && h("div.hs-say", h("p", h("b.hs-mark", { class: toneOf(was) }, g.label + ". "), h("small.soft", counts(was) && a.l >= 0.005 ? `It cost ${unit().money ? unit().say(a.l) : `${a.l.toFixed(2)} bb`}.` : "", a.t ? ` You played this ${ago(a.t)}.` : ""))), tiles(list))));
   }

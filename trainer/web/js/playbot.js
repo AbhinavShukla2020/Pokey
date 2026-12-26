@@ -10,6 +10,7 @@ import { guessedIn } from "./guessed-answers.js";
 import { Pot } from "./multiway-lib.js";
 import { SLICE, bytes } from "./multiway-solve.js";
 import { act, alive, deal, inBB, legal, pot, publicLog, token } from "./dealer.js";
+import { withNever } from "./close-opens.js";
 
 /** The kinds of opponent on offer. `mix` seats a different crowd each time. */
 export const KINDS = {
@@ -305,7 +306,7 @@ export async function gradePreflop(g, x, preflop) {
   if (i < 0 && x.did === "c" && pf.raises === 0) {
     // Open-limping is not in the charts because the solver never does it.
     d.acts = [...d.acts, { t: "c", to: 1 }];
-    d.freq = [...d.freq, 0];
+    d.freq = withNever(d.freq);
     d.ev = null; // its price is unknown, so frequency has to decide
     d.openLimp = true;
     i = d.acts.length - 1;

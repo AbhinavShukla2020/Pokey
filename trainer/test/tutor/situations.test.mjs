@@ -14,7 +14,7 @@ function sound(s) {
   const l = model.actLabel(d.acts[top], { pot: d.street ? d.pot : undefined }).toLowerCase();
   const made = d.board.length ? `You have ${C.read(d.hero.cards, d.board).label}. ` : "";
   if (d.proxy) return `${made}The solver never gets here with it, so this is judgement. The nearest hand mostly ${l}s. To reuse: count who can still wake up with a better hand.\n\n[[plays]]`;
-  return `${made}The solver's main play is to ${l}, ${pct(d.freq[top])} of the time.${s.g?.score === 100 ? " Your choice is one it plays too." : ""} To reuse: count who can still wake up with a better hand.\n\n[[plays]]`;
+  return `${made}The solver's main play is to ${l}${d.freq.words ? "" : `, ${pct(d.freq[top])} of the time`}.${s.g?.score === 100 ? " Your choice is one it plays too." : ""} To reuse: count who can still wake up with a better hand.\n\n[[plays]]`;
 }
 test("there are at least twenty situations, each with its own name", () => {
   assert.ok(SITUATIONS.length >= 20);

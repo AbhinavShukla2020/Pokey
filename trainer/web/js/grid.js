@@ -2,6 +2,7 @@
 import { h, pct } from "./util.js";
 import { className } from "./cards.js";
 import { actColor, actLabel } from "./model.js";
+import { barOf, mixSaid, saidShare } from "./close-opens.js";
 
 /** Class index shown at a row and column (aces top left, suited above the diagonal). */
 export const cellClass = (row, col) => (12 - row) * 13 + (12 - col);
@@ -41,7 +42,7 @@ const folds = (x) => {
 };
 
 /**
- * cells(k) -> {fill, weight 0..1, note, dim, loud, pale} | null for class k. A hand that all but folds is drawn pale unless it is `loud`;
+ * cells(k) -> {fill, weight 0..1, note, dim, loud, pale, near} | null for class k. `near` is a dot in the corner: a close hand. A hand that all but folds is drawn pale unless it is `loud`;
  * `pale` asks for the same with a fill that is not a mix of actions.
  * onPick(k), onHover(k|null); tips: false where a hover card says it better. `picked` marks one class. Returns the element; call .paint() to redraw.
  */
@@ -76,6 +77,7 @@ export function rangeGrid({ cells, onPick, onHover, picked, tips = true, label =
       b.classList.toggle("folds", folds(x));
       b.classList.toggle("pale", !!x?.pale);
       b.classList.toggle("dim", !!x?.dim);
+      b.classList.toggle("near", !!x?.near && x.weight !== 0);
       b.classList.toggle("on", mark === k);
       const [bar, , note] = b.children;
       // Little of the hand is here: the empty part is pale and the label stands on it, in ink, clear of the fill below.
@@ -98,7 +100,7 @@ export const preflopCells = (pf) => {
   return (k) => {
     const q = pf.grid[k];
     if (!q) return null;
-    return { fill: mixFill(q, pf.acts), weight: reach[k] < 0.02 ? 0 : reach[k], title: pf.acts.map((a, i) => `${actLabel(a)} ${pct(q[i])}`).join(", ") };
+    return { fill: mixFill(q, pf.acts), weight: reach[k] < 0.02 ? 0 : reach[k], title: mixSaid(pf.acts.map((a) => actLabel(a)), q) };
   };
 };
 
@@ -108,8 +110,8 @@ export function mixBars(acts, freq, { ev, pot, chosen, onPick, own } = {}) {
   return h("div.mix", acts.map((a, i) => {
     const row = h(onPick ? "button.mixrow" : "div.mixrow", { type: onPick ? "button" : undefined, class: chosen === i ? "chosen" : "", onclick: onPick && (() => onPick(i)) },
       h("span.mixname", own ? own.act(a, { pot }) : actLabel(a, { pot })),
-      h("span.mixbar", h("i", { "data-m": markOf(a), style: { width: pct(freq[i], 1), background: actColor(a, acts) } })),
-      h("span.mixpct", pct(freq[i], freq[i] > 0 && freq[i] < 0.1 ? 1 : 0)),
+      h("span.mixbar", h("i", { "data-m": markOf(a), style: { width: pct(barOf(freq, i), 1), background: actColor(a, acts) } })),
+      h("span.mixpct", { class: freq.words ? "asword" : "" }, saidShare(freq, i, (x) => pct(x, x > 0 && x < 0.1 ? 1 : 0))),
       ev && h("span.mixev", { class: ev[i] >= best - 0.005 ? "top" : "" }, own?.money ? own.say(ev[i]) : `${ev[i].toFixed(2)} bb`));
     return row;
   }));

@@ -1,6 +1,6 @@
 // What the tutor knows: exact facts about a decision, and tools that ask the real solver.
 // No page elements here, so it can be tested on its own.
-import { nearly, openOf, openSay, turnedSay } from "./close-opens.js";
+import { mixSaid, nearly, openOf, openSay, turnedSay } from "./close-opens.js";
 import { HONEST, never } from "./honest.js";
 import { worthWords } from "./defend.js";
 import { bb, pct, signed, sum } from "./util.js";
@@ -234,7 +234,7 @@ export function decisionFacts(d, chosen, extra = [], { simple } = {}) {
     const back = r.draws.filter((x) => x.k === "backdoor").map((x) => x.text);
     out.push(`The hand is ${r.label}${back.length ? ", with a " + back.join(" and ") : ""}.`);
   }
-  if (cs && d.freq?.length) out.push(`Solver play for ${d.proxy ? `${prettyAll(d.proxy)}, not the player's hand` : "this exact hand"}: ${opts.map((n, i) => `${n} ${share(d.freq[i])}${d.ev ? ` (EV ${signed(d.ev[i])} bb)` : ""}`).join(", ")}.${d.ev ? " EV is counted from this point on, with folding as 0." : " The preflop solver gives frequencies only, no EV."}`);
+  if (cs && d.freq?.length) out.push(`Solver play for ${d.proxy ? `${prettyAll(d.proxy)}, not the player's hand` : "this exact hand"}: ${d.freq.words ? mixSaid(opts, d.freq) : opts.map((n, i) => `${n} ${share(d.freq[i])}${d.ev ? ` (EV ${signed(d.ev[i])} bb)` : ""}`).join(", ")}.${d.freq.words ? "" : d.ev ? " EV is counted from this point on, with folding as 0." : " The preflop solver gives frequencies only, no EV."}`);
   if (cs && isPre(d.view) && d.view.seats[d.view.seat]?.reach?.[classOf(...cs)] < 0.02) out.push("The solver almost never gets here with this hand, so its frequencies here are a guess. Do not explain them as strategy.");
   const odd = cs && isPre(d.view) ? outOfOrder(d.view, classOf(...cs)) : null;
   if (odd !== null) out.push(`The chart contradicts itself here: ${className(classOf(...cs))} mostly ${d.freq[d.acts.findIndex((a) => a.t === "f")] > 0.5 ? "folds" : "plays"} and ${className(odd)}, ${betterThan(odd, classOf(...cs)) ? "a better" : "a worse"} hand, does the opposite. That is noise from training. Say that the answer for this hand is uncertain and do not call the player's choice a mistake.${around(d)}`);
@@ -246,7 +246,7 @@ export function decisionFacts(d, chosen, extra = [], { simple } = {}) {
   if (d.worth && !doubtful(d, chosen ?? mainOf(d))) out.push(worthWords(d, chosen ?? mainOf(d)));
   if (chosen !== undefined && chosen !== null && d.acts[chosen]) {
     const g = grade(d, chosen, { simple });
-    out.push(d.proxy || odd !== null || !counts(g) ? `The player chose: ${opts[chosen]}. This is not graded.${g.near ? ` It comes out ${g.near.toFixed(2)} bb behind (${pct(g.near / d.pot, 1)} of the pot), less than this solution can be off, so call it neither right nor wrong.` : ""}` : `The player chose: ${opts[chosen]}. Grade: ${GRADES[g.grade].label}${g.loss ? `, giving up ${never(d.freq[chosen]) ? "about " : ""}${g.loss.toFixed(2)} bb (${pct(g.loss / d.pot, 1)} of the pot)${never(d.freq[chosen]) ? ". The solver never does this, so its price is only rough: say \"about\", and make nothing of whether the label is Inaccuracy or Mistake" : ""}` : g.loss === 0 ? ", no EV lost" : ""}.${simple && isAggro(d.acts[chosen]) ? " The player answered without a size, so the size is not theirs and is not graded." : ""}`);
+    out.push(d.proxy || odd !== null || !counts(g) ? `The player chose: ${opts[chosen]}. This is not graded.${g.near ? ` It comes out ${g.near.toFixed(2)} bb behind (${pct(g.near / d.pot, 1)} of the pot), less than this solution can be off, so call it neither right nor wrong.` : ""}` : `The player chose: ${opts[chosen]}. Grade: ${GRADES[g.grade].label}${g.loss ? `, giving up ${never(d.freq[chosen]) ? "about " : ""}${g.loss.toFixed(2)} bb (${pct(g.loss / d.pot, 1)} of the pot)${d.freq.words ? ". That price was measured, and the measurement has some error: say \"about\"" : never(d.freq[chosen]) ? ". The solver never does this, so its price is only rough: say \"about\", and make nothing of whether the label is Inaccuracy or Mistake" : ""}` : g.loss === 0 ? ", no EV lost" : ""}.${simple && isAggro(d.acts[chosen]) ? " The player answered without a size, so the size is not theirs and is not graded." : ""}`);
     const near = !d.proxy && odd === null && nearly(g, d, chosen);
     if (near) out[out.length - 1] = `The player chose: ${opts[chosen]}. The app shows "${labelOf(g)}" and gives no grade. ${near.say} It counts neither for nor against the player.`;
     if (d.note) out.push(d.note.replace("You raised", "The player raised"));
@@ -431,7 +431,7 @@ export function handTest(text, board) {
   return { label: t, test: (c) => set.has(CLASS[c]) };
 }
 
-const byAction = (names, xs, f = share) => Object.fromEntries(names.map((n, i) => [n, f(xs[i])]));
+const byAction = (names, xs, f = share) => Object.fromEntries(names.map((n, i) => [n, xs.words ? xs.words[i] || "worse" : f(xs[i])]));
 /** Which hands mostly take each action. Hands that break the order of the chart are kept apart: they are noise, and would be read as strategy. */
 const mainly = (v, names, ok = () => true) => {
   const reach = v.seats[v.seat].reach;
@@ -441,7 +441,7 @@ const mainly = (v, names, ok = () => true) => {
 };
 /** The word on one hand that contradicts its neighbours. */
 /** First in, what our own measurement of this hand says. Exact figures stay out: they are too rough to be quoted. */
-export const openFact = (o) => `Measured by itself, first in: ${openSay(o) || `${o.side === "raise" ? "Raising" : "Folding"} is clearly the better play.`}${o.turned ? ` ${turnedSay(o)} The numbers here show the better play and not that chart, so argue for the ${o.side}. If the player asks, say that the chart alone would do the other thing.` : ""}`;
+export const openFact = (o) => `Measured by itself, first in: ${openSay(o) || `${o.side === "raise" ? "Raising" : "Folding"} is clearly the better play.`}${o.turned ? ` ${turnedSay(o)} No share is known for the better play, so give none, and argue for the ${o.side}. If the player asks, say that the chart alone would do the other thing.` : ""}`;
 const oddOne = (v, k) => {
   const o = v.measured?.[k];
   if (o) return { checked: openFact(o) };
@@ -567,14 +567,15 @@ export function toolsFor(ctx, { seats = 6 } = {}) {
           const reach = v.seats[v.seat].reach;
           let tot = 0;
           const mix = names.map(() => 0);
-          v.grid.forEach((q, k) => {
+          const one = set?.size === 1 && v.grid[[...set][0]]?.words ? [...set][0] : null; // its row is a play and no share
+          (v.chart || v.grid).forEach((q, k) => {
             if (!q || (set && !set.has(k))) return;
             const w = reach[k] * classSize(k);
             tot += w;
             q.forEach((x, i) => (mix[i] += w * x));
           });
           if (!tot) return { hands: t, result: "None of these hands are in range here." };
-          return { hands: set ? t : "whole range", share_of_all_hands: share(tot / 1326), plays: byAction(names, mix.map((x) => x / tot)), hands_by_main_action: mainly(v, names, (k) => !set || set.has(k)) };
+          return { hands: set ? t : "whole range", share_of_all_hands: share(tot / 1326), plays: byAction(names, one === null ? mix.map((x) => x / tot) : v.grid[one]), ...(one !== null && oddOne(v, one)), hands_by_main_action: mainly(v, names, (k) => !set || set.has(k)) };
         }
         const { label, test } = handTest(t, d.board);
         const r = play(at, test);

@@ -198,7 +198,8 @@ const RFI = [2, 3, 4, 5, 0];
 const openLine = (seat) => Array(order(6).indexOf(seat)).fill("f");
 export const playFreq = (pf, k) => {
   const f = pf.acts.findIndex((a) => a.t === "f");
-  return pf.grid[k] ? 1 - (f < 0 ? 0 : pf.grid[k][f]) : 0;
+  const q = (pf.chart || pf.grid)[k]; // first in, the untouched chart: a corrected row is a play and no share (close-opens.js)
+  return q ? 1 - (f < 0 ? 0 : q[f]) : 0;
 };
 const token = (a) => (a.t === "r" ? (a.allin ? "a" : "r" + a.to) : a.t);
 
@@ -661,8 +662,8 @@ const near = (k) => {
 };
 const shareOf = (freq) => total(freq.map((f, k) => f * classSize(k))) / NC;
 
-/** No answer to go by: the chart contradicts itself there, or the hand was measured and neither play is wrong (close-opens.js). */
-const open = (pf, k) => outOfOrder(pf, k) !== null || (!!pf.measured && pf.measured[k].how !== "clear");
+/** No answer to go by: the chart contradicts itself there, or the hand was measured and neither play is wrong, or not the chart's (close-opens.js). */
+const open = (pf, k) => outOfOrder(pf, k) !== null || (!!pf.measured && (pf.measured[k].how !== "clear" || pf.measured[k].turned));
 async function rangesGame(level, env) {
   const { rng } = env;
   const all = await Promise.all(RFI.map((s) => env.preflop(openLine(s))));
@@ -687,6 +688,7 @@ async function rangesGame(level, env) {
     k = from[weight.findIndex((w) => (t -= w) < 0)] ?? from[0];
   }
   const either = f[k] > CLEAR && f[k] < 1 - CLEAR;
+  const turned = (i) => !!all[i].grid[k]?.words; // a seat where the play to learn is not the chart's own: its share is left out
   const name = SEATS[6][seat];
   const [r, c] = [Math.floor(k / 13), k % 13];
   const u = shuffle(rng, [0, 1, 2, 3]);
@@ -695,7 +697,7 @@ async function rangesGame(level, env) {
     kind: "choice", key: `${seat} ${k}`, seat, cls: k, freq: f[k], either, ask: `${name}: ${seat === 0 ? "play or fold" : "open or fold"} ${className(k)}?`,
     note: seat === 2 ? "6-max, 100 bb. You are first to act." : "6-max, 100 bb. Everyone before you folded.", hands: [{ who: name, cards }],
     options: [{ text: "Fold", key: "f" }, { text: seat === 0 ? "Play" : "Open", key: "o" }], answer: f[k] >= 0.5 ? 1 : 0,
-    why: `${either ? "A mixed hand, so either is fine. " : ""}${freq.every((x) => x[k] >= 0.995) ? "The solver plays it from every seat." : freq.every((x) => x[k] < 0.005) ? "The solver folds it from every seat." : `The solver plays it: ${RFI.map((s, i) => `${SEATS[6][s]} ${p0(freq[i][k])}`).join(", ")}.`}`,
+    why: `${either ? "A mixed hand, so either is fine. " : ""}${freq.every((x) => x[k] >= 0.995) ? "The solver plays it from every seat." : freq.every((x) => x[k] < 0.005) && !RFI.some((_, i) => turned(i)) ? "The solver folds it from every seat." : `The solver plays it: ${RFI.map((s, i) => [s, i]).filter(([, i]) => !turned(i)).map(([s, i]) => `${SEATS[6][s]} ${p0(freq[i][k])}`).join(", ")}.`}`,
     tip: `${name} plays ${p1(shareOf(f) * 100)} of all hands here.`,
   };
 }
@@ -707,7 +709,7 @@ async function paintGame(level, env) {
   const all = pf.grid.map((_, k) => playFreq(pf, k));
   const name = SEATS[6][seat];
   return {
-    kind: "paint", key: "paint " + seat, seat, freq, need: [0, 60, 68, 75, 81, 86][level], ask: `Paint the hands ${name} should ${seatWord(seat)}`, note: `6-max, 100 bb, ${seat === 2 ? "first to act" : "everyone before folded"}. Hands the solver mixes count little or nothing.`,
+    kind: "paint", key: "paint " + seat, seat, freq, skip: new Set(pf.grid.map((_, k) => k).filter((k) => open(pf, k))), need: [0, 60, 68, 75, 81, 86][level], ask: `Paint the hands ${name} should ${seatWord(seat)}`, note: `6-max, 100 bb, ${seat === 2 ? "first to act" : "everyone before folded"}. Hands the solver mixes count little or nothing.`,
     why: `${name} plays ${p1(shareOf(all) * 100)} of all hands, ${Math.round(shareOf(all) * NC)} combos.`,
   };
 }

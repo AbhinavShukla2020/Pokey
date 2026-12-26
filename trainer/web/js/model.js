@@ -382,7 +382,8 @@ export function price(d) {
 export function preflopMix(pf, reach = pf.seats[pf.seat].reach) {
   const mix = pf.acts.map(() => 0);
   let tot = 0;
-  pf.grid.forEach((q, k) => {
+  // First in, a few rows of the grid name a play and are no share (close-opens.js): the untouched chart is what can be counted.
+  (pf.chart || pf.grid).forEach((q, k) => {
     if (!q) return;
     const r = Math.floor(k / 13);
     const c = k % 13;

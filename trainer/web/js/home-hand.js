@@ -51,7 +51,7 @@ function dealHand(pf, sure, clear) {
   const plays = (k) => (pf.grid[k] ? 1 - pf.grid[k][0] : 0);
   const w = pf.grid.map((q, k) => {
     if (!q || reach[k] < 0.05 || sure?.[k] === "0" || outOfOrder(pf, k) !== null) return 0;
-    if (clear && Math.max(...q) < CLEAR) return 0;
+    if (clear && (q.words || Math.max(...q) < CLEAR)) return 0;
     const near = [k - 1, k + 1, k - 13, k + 13].some((x) => x >= 0 && x < 169 && Math.abs(plays(x) - plays(k)) > 0.4);
     const mixed = Math.max(...q) < 0.9;
     if (clear) return reach[k] * classSize(k) * (plays(k) > 0.5 ? 2 : near ? 1.5 : 0.3);

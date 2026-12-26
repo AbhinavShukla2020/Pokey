@@ -7,7 +7,7 @@
 //   sampled  three or more players (or a flop that cannot be solved here): an estimate, made twice to see if it holds
 //
 // Whatever none of them can answer stays open and says why. No page in here; tests pass in their own `call`.
-import { nearly } from "./close-opens.js";
+import { mixSaid, nearly, openOf, turnedSay } from "./close-opens.js";
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, className, classOf, combo, names as cardNames, name as cardName, prettyAll, read, texture } from "./cards.js";
 import { GRADES, RARE_SAYS, SEATS, STREETS, actLabel, counts, grade, isAggro, labelOf, offLine, price, toneOf } from "./model.js";
@@ -390,7 +390,7 @@ export function verdict(x) {
   return f >= 0.3 ? { text: "Fits the estimate", tone: "ok" } : f < 0.1 ? { text: "The estimate plays it differently", tone: "warn" } : { text: "Close in the estimate", tone: "" };
 }
 /** "call 78%, raise to $24 22%" */
-export const mixWords = (hand, x) => x.d.acts.map((a, i) => [a, x.d.freq[i]]).filter((q) => q[1] >= 0.02).sort((a, b) => b[1] - a[1]).map(([a, f]) => `${optionWord(hand, a)} ${pct(f)}`).join(", ");
+export const mixWords = (hand, x) => (x.d.freq.words ? mixSaid(x.d.acts.map((a) => optionWord(hand, a)), x.d.freq) : x.d.acts.map((a, i) => [a, x.d.freq[i]]).filter((q) => q[1] >= 0.02).sort((a, b) => b[1] - a[1]).map(([a, f]) => `${optionWord(hand, a)} ${pct(f)}`).join(", "));
 /** One of the solver's options; `write` is money() for an amount the player told. */
 export const optionWord = (hand, a, write = inChipsOf) => ({ f: "fold", x: "check", c: "call", b: `bet ${write(hand, a.to || 0)}`, r: `raise to ${write(hand, a.to || 0)}` })[a.t].replace(/^(bet|raise to).*/, (t) => (a.allin ? "all-in" : t));
 
@@ -431,7 +431,7 @@ export function handFacts(hand, solve, { focus = null, short = false } = {}) {
     const cost = s.toCall > 0 ? ` ${both(s.toCall)} to call, which needs ${pct(price(s).need)} equity on its own.` : "";
     let line = `Decision at action ${x.at + 1}, ${STREETS[x.street].toLowerCase()}${r}: pot ${both(s.pot)}.${cost} The player ${says(hand, s.act)}.`;
     if (x.state === "done") {
-      line += ` ${unsure(x) ? "Estimated" : "Solver"} play for this exact hand: ${x.d.acts.map((a, i) => `${optionWord(hand, a)} ${pct(x.d.freq[i])}${x.d.ev ? ` (EV ${x.d.ev[i].toFixed(2)} bb)` : ""}`).join(", ")}.`;
+      line += ` ${unsure(x) ? "Estimated" : "Solver"} play for this exact hand: ${x.d.freq.words ? `${mixSaid(x.d.acts.map((a) => optionWord(hand, a)), x.d.freq)}. ${turnedSay(openOf(x.d))} There is no share for it, so give none` : x.d.acts.map((a, i) => `${optionWord(hand, a)} ${pct(x.d.freq[i])}${x.d.ev ? ` (EV ${x.d.ev[i].toFixed(2)} bb)` : ""}`).join(", ")}.`;
       if (x.g && !unsure(x)) line += graded(x);
       // Shares and values of one solution must agree; where they do not, neither is fit to be quoted closely.
       if (x.d.ev && x.d.freq.some((f, i) => f >= 0.15 && Math.max(...x.d.ev) - x.d.ev[i] > Math.max(3 * (x.exploit || 0), 0.03) * x.d.pot)) line += " The shares and the EVs do not fit together here, so this decision is not settled: say which way it leans, by the EVs, and give no shares.";

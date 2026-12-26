@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { install, stopWorkers } from "./shim.mjs";
 install();
+await import("./dom.mjs");
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 const own = JSON.parse(fs.readFileSync(new URL("../../web/data/close-opens.json", import.meta.url)));
 const [S, C, M] = await Promise.all(["seats.js", "close-opens.js", "model.js"].map((f) => import(`../../web/js/${f}`)));
@@ -88,6 +89,78 @@ test("all 676 hands: recommendation, grade and text agree with the file", async 
   for (const b of own.seats[6]) for (const h of ["AA", "KK", "QQ", "JJ", "TT", "99", "AKs", "AKo", "AQs", "AQo", "AJs"]) assert.equal(own.marks[b][h][0], "open", `${h}, ${b} behind`);
 });
 
+/** Every turned hand as a decision, at six seats. */
+async function turnedHands() {
+  const { preflop } = await import("../../web/js/engine.js");
+  const out = [];
+  for (const line of Object.values(SEAT)) {
+    const pf = await preflop(line, { players: 6, stack: 100 });
+    for (let k = 0; k < 169; k++) if (pf.measured[k].turned) out.push({ pf, line, k, d: M.preflopDecision(pf, line, COMBOS[CLASS.indexOf(k)], { title: "First in" }) });
+  }
+  assert.equal(out.length, 24);
+  return out;
+}
+const INVENTED = /100(\.0)?%|\balways\b|(?<![\d.])0%|solver (almost )?never|undefined|NaN/i;
+
+test("a recommendation that is not the chart's own is never shown as a share: tiles, bars, charts, words, facts and pictures", async () => {
+  const load = (l) => Promise.all(l.map((f) => import(`../../web/js/${f}.js`)));
+  const [G, T, K, D, W, F, SC, CH, L, TS, P, WHY, HS, LIVE, LEAD] = await load(["grid", "table", "study-kit", "drills", "preflop-why", "tutor-facts", "tutor-spotcard", "tutor-choices", "leaks", "tutor-spot", "tutor-pictures", "why", "hand-solve", "tutor-why", "tutor-lead"]);
+  const text = (e) => (!e || !e.localName ? e?.textContent ?? "" : `${e.attrs["aria-label"] || ""} ${e.title || ""} ${[...e.nodes].map(text).join(" ")}`);
+  for (const { pf, line, k, d } of await turnedHands()) {
+    const o = C.openOf(d);
+    const own = Math.round(100 * Math.max(o.was, 1 - o.was));
+    const say = C.turnedSay(o);
+    assert.match(say, own === 100 ? / this every time, but/ : new RegExp(` this ${own}% of the time, but`));
+    const words = o.how === "lean" ? ["a little better", "close"] : ["better", ""];
+    assert.deepEqual(d.freq.words, o.side === "raise" ? [words[1], words[0]] : words);
+    assert.deepEqual([...pf.chart[k]].map((x) => Math.round(100 * x)), o.side === "raise" ? [own, 100 - own] : [100 - own, own], "the chart itself is untouched");
+    await D.rangeEquity(d);
+    await W.meetPre(d);
+    const stored = M.attempt(d, 0);
+    const packed = SC.pack(d);
+    const s = { pre: true, pf, line, names: M.SEATS[6], stack: 100, players: 6 };
+    const seen = { title: G.preflopCells(pf)(k).title, tiles: text(T.toldActs(d.acts, d.freq, { chosen: 0 })), bars: text(G.mixBars(d.acts, d.freq)), study: text(K.tiles(d.acts, d.freq, { onPick() {} })),
+      stored: text(T.toldActs(d.acts, C.inWords(stored, stored.f.map((x) => x / 100)))), packed: SC.spotSay(packed, 0) + SC.costWords(packed, 0) + SC.costWords(packed, 1), card: text(SC.spotCard(packed, { chosen: 0 })),
+      hand: JSON.stringify(TS.handAt(s, className(k)).freq.words), mistake: L.mistakeText({ ...stored, x: d.acts, n: "First in" }), mix: HS.mixWords({ cur: "", bb: 1 }, { d }) };
+    for (const i of [0, 1]) {
+      const w = WHY.why(d, i);
+      seen[`why ${i}`] = [w.plain.text, w.plain.tip, ...w.lines, w.tip].join(" ");
+      seen[`facts ${i}`] = F.decisionFacts(d, i, (await LIVE.reasons(d, i)).lines).join(" ");
+      seen[`lead ${i}`] = JSON.stringify(LEAD.opening({ decision: d, chosen: i }));
+      const c = await CH.sideBySide(d, i, 1 - i);
+      seen[`side by side ${i}`] = [c.verdict, c.what, ...c.rows.filter((r) => r.id === "freq").flatMap((r) => [r.label, ...r.cells])].join(" ");
+    }
+    const tools = Object.fromEntries(F.toolsFor({ kind: "decision", decision: d }).map((t) => [t.name, t]));
+    seen.tool = JSON.stringify([await tools.hand_at_this_spot.execute({ hand: className(k) }), await tools.range_at_this_spot.execute({ hands: className(k) })]).replace(/"still_in_range":"[^"]*"/g, ""); // that one is about the range before the hand is played
+    for (const [where, t] of Object.entries(seen)) assert.doesNotMatch(String(t), INVENTED, `${className(k)}, ${line.length} folds, ${where}: ${t}`);
+  }
+});
+
+test("Quickfire asks nothing about such a hand, and gives no share for it", async () => {
+  const [{ make }, { preflop }] = await Promise.all(["quickfire-games.js", "engine.js"].map((f) => import(`../../web/js/${f}`)));
+  const turned = new Map((await turnedHands()).map(({ k, line }) => [`${line.length} ${k}`, true]));
+  const before = { 2: 0, 3: 1, 4: 2, 5: 3 };
+  let near = 0;
+  let seed = 1;
+  const rng = () => ((seed = (seed * 48271) % 2147483647) - 1) / 2147483646;
+  for (let i = 0; i < 1500; i++) {
+    const q = await make("ranges", 1 + (i % 5), { rng, preflop: (l) => preflop(l, { players: 6, stack: 100 }) });
+    assert.ok(!turned.has(`${before[q.seat]} ${q.cls}`), q.ask);
+    for (const [seat, n] of Object.entries(before)) if (turned.has(`${n} ${q.cls}`)) near++, assert.doesNotMatch(q.why, new RegExp(`${M.SEATS[6][seat]} \\d|every seat`), `${q.ask} ${q.why}`);
+  }
+  assert.ok(near > 10, `${near} questions on a hand that is turned in another seat`);
+  const q = await make("paint", 3, { rng: () => 0.45, preflop: (l) => preflop(l, { players: 6, stack: 100 }) });
+  for (const key of turned.keys()) if (key.startsWith(`${before[q.seat]} `)) assert.ok(q.skip.has(+key.split(" ")[1]) && q.freq[+key.split(" ")[1]] === 0.5, "neither missed nor too many");
+});
+
+test("whole ranges are counted by the untouched chart", async () => {
+  const { preflop, chartPreflop } = await import("../../web/js/engine.js");
+  for (const line of Object.values(SEAT)) {
+    const [a, b] = await Promise.all([preflop(line, { players: 6, stack: 100 }), chartPreflop(line, { players: 6, stack: 100 })]);
+    assert.deepEqual(M.preflopMix(a), M.preflopMix(b));
+  }
+});
+
 test("A2s in the cutoff: the raise is the play, a fold is close, and nothing argues for it", async () => {
   const [{ preflop }, { rangeEquity }, { why }] = await Promise.all(["engine.js", "drills.js", "why.js"].map((f) => import(`../../web/js/${f}`)));
   for (const n of [6, 7, 8]) {
@@ -98,8 +171,9 @@ test("A2s in the cutoff: the raise is the play, a fold is close, and nothing arg
     const [fold, raise] = [0, 1].map((i) => why(d, i).plain.text);
     assert.match(fold, /^Raising is probably a little better here, and folding costs next to nothing\./);
     for (const t of [fold, raise]) {
-      assert.match(t, /Our chart mostly folds it, but a more exact check found the raise slightly better\.$/);
+      assert.match(t, /Our chart folds this 93% of the time, but a more exact check found the raise slightly better\.$/);
       assert.match(t, /Three players still have to act/);
+      assert.match(t, /your ace makes AA and better aces a little less likely/);
       assert.doesNotMatch(t, /not get enough folds|mistake/);
     }
   }

@@ -4,7 +4,7 @@ import { without } from "./join.js";
 import { CLASS, classOf, className } from "./cards.js";
 import { never } from "./honest.js";
 import { tooClose } from "./close-opens.js";
-import { RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, byKind, counts, doubtful, grade, isAggro, labelOf, mainOf, margin, markOf as gradeMark, preflopMix, price, toneOf as tone, seatsOf, tieSay, unsureSay, slight } from "./model.js";
+import { RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, byKind, counts, doubtful, grade, isAggro, kindOf, labelOf, mainOf, margin, markOf as gradeMark, preflopMix, price, toneOf as tone, seatsOf, tieSay, unsureSay, slight } from "./model.js";
 import { card, pokerTable as tableOf, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
 import { mixFill, preflopCells, rangeGrid, markOf } from "./grid.js";
@@ -553,7 +553,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
   const base = Math.max(d.pot, d.street ? 1 : 5);
   const value = (x) => Math.max(...x.all.map((j) => d.ev[j]));
   const rival = !g.close ? null : groups.filter((x) => x !== mine).sort((x, y) => (d.ev ? value(y) - value(x) : share(y) - share(x)))[0];
-  const cost = g.tied ? `${cap(tieSay(g))}. It does not count for or against you` : !counts(g) ? `${unsureSay(g, value2)} does not count for or against you` : g.close ? (d.ev ? `${cap(word(mine))} and ${word(rival)} are worth about the same` : `The solver does both: ${word(mine)} ${pct(share(mine))}, ${word(rival)} ${pct(share(rival))}`)
+  const cost = d.freq.words && !g.tied ? "By a more exact check than our chart" : g.tied ? `${cap(tieSay(g))}. It does not count for or against you` : !counts(g) ? `${unsureSay(g, value2)} does not count for or against you` : g.close ? (d.ev ? `${cap(word(mine))} and ${word(rival)} are worth about the same` : `The solver does both: ${word(mine)} ${pct(share(mine))}, ${word(rival)} ${pct(share(rival))}`)
     : g.loss === null ? g.score === 100 ? `The solver does this ${pct(share(mine))} of the time`
       : share(mine) < 0.005 ? `${cap(word(mine))} is almost never the solver's play` : `${cap(word(mine))} is the solver's play ${pct(share(mine))} of the time`
     : g.loss < 0.005 ? share(mine) < 0.3 ? "Worth as much as the solver's usual play" : `The solver does this ${pct(share(mine))} of the time`
@@ -585,7 +585,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
     h("div.pr-grade", { role: "status" },
       h("span.pr-mark", { class: tone(g) }, icon(gradeMark(g))),
       h("h3", { class: tone(g) }, label),
-      e.since ? h("span.num", "This is the grade from when you played it. ", counts(e.since) ? `The solver's numbers have changed since: today ${word(mine)} is its play ${pct(share(mine))} of the time, and the grade would be ${GRADES[e.since.grade].label}.`
+      e.since ? h("span.num", "This is the grade from when you played it. ", counts(e.since) ? `${d.freq.words ? `Since then a more exact check found the ${kindOf(d.acts[top])} better` : `The solver's numbers have changed since: today ${word(mine)} is its play ${pct(share(mine))} of the time`}, and the grade would be ${GRADES[e.since.grade].label}.`
         : e.since.tied === "rough" ? "Since then we found that this hand is not measured well enough to call that wrong, so it would not be graded now." : e.since.tied ? "Since then this hand was measured to be close, so it would not be graded now." : "The solver's answer for this hand looks uncertain today, so it would not be graded now.")
         : h("span.num", g.score < 100 && best !== mine && ["Better: ", h("b", word(best)), ". "], cost)),
     thinking?.el,

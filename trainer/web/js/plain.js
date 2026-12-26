@@ -6,7 +6,7 @@
 //
 // Every sentence is a claim about this very decision, made from the same solution as the figures, and only when it passes the
 // limits in SAY. test/tutor/plain-claims.mjs works each one out again; a sentence it does not know fails.
-import { closeness, openOf, tooClose, turnedSay } from "./close-opens.js";
+import { closeness, openOf, openSay, tooClose, turnedSay } from "./close-opens.js";
 import { under, verdict } from "./honest.js";
 import { bb, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classOf, className, rank, read, suit } from "./cards.js";
@@ -436,6 +436,8 @@ function trait(d) {
   if (y >= 8) return "makes strong top pairs";
   return gap <= 2 ? "can make a straight" : "";
 }
+/** One ace with a smaller card, where that by itself brings some more folds (preflop-why.js counts them with and without the player's cards). */
+const acesGone = (d, r) => { const s = shape(d); return s.x === 12 && s.y < 10 && r.fold - r.fold0 > 0.005; };
 const clumsy = (d) => { const s = shape(d); return !s.pair && !s.suited && s.gap >= 4 && s.y < 8 && !(s.x === 12 && s.y < 4); };
 /** Combos of a range by class weights, or [[combo, weight]], without the player's cards. */
 const free = (d, w) => (Array.isArray(w) && Array.isArray(w[0]) ? w : COMBOS.map((_, c) => [c, w[CLASS[c]] || 0])).filter(([c, q]) => q > 1e-4 && !COMBOS[c].some((z) => d.hero.cards.includes(z)));
@@ -573,7 +575,7 @@ function unknown(d, i, m, opt) {
   const hand = className(classOf(...d.hero.cards));
   const known = m.foe && m.equity !== null;
   const main = sum(d.freq.filter((_, j) => kindOf(d.acts[j]) === kind)) > 0.5 ? "mostly" : "most often";
-  const text = join([missedPre(d, i, { top: mainOf(d) }, m, opt), m.foe ? foeRange(d, m) : "", known && kind === "raise" ? (m.equity >= 0.5 ? `${hand} is ahead of that more often than not, and the chart ${main} raises it.` : `${hand} is a little behind that on average, and still the chart ${main} raises it.`) : `The chart ${main} ${kind}s ${hand} here.`,
+  const text = join([missedPre(d, i, { top: mainOf(d) }, m, opt), m.foe ? foeRange(d, m) : "", known && kind === "raise" ? (m.equity >= 0.5 ? `${hand} is ahead of that more often than not, and the chart ${main} raises it.` : `${hand} is a little behind that on average, and still the chart ${main} raises it.`) : d.freq.words ? openSay(openOf(d)) : `The chart ${main} ${kind}s ${hand} here.`,
     "How the others answer a raise is not worked out, so this is only part of the reason."]);
   return { text, tip: told(d, "plain unknown", fitting(m, m.first ? PRE_RULES.open.slice(0, 1) : PRE_RULES.fold.slice(0, 1)))[1], code: "unknown" };
 }
@@ -629,7 +631,7 @@ function preWords(d, i, opt) {
     const pays = m.first ? "win the blinds" : "win the pot";
     if (x.code === "pays") return out(join([start, `${cap(all)} ${all === "the others" ? "fold" : "folds"} so often that the raise makes money right there.`, r.eq >= 0.35 && flop ? `And when you are called, ${flop}.` : ""]), PRE_RULES.open.slice(m.first ? 0 : 1));
     if (x.code === "both" && r.fold < SAY.few) return out(join([start, `Hardly anybody folds to this raise and you win less than half the time when called, but ${hand} still wins its share of what is already in the middle, and that is enough.`]), PRE_RULES.value.slice(1));
-    if (x.code === "both") return out(join([start, `A raise can ${pays} right away. When it is called you win less than half the time, but ${!d.acts[r.i].allin && flop ? flop : `${hand} still wins its share`}.`, "Neither would be enough alone. Together they are."]), PRE_RULES.open.slice(m.first ? 0 : 1));
+    if (x.code === "both") return out(join([start, `A raise can ${pays} right away. When it is called you win less than half the time, but ${!d.acts[r.i].allin && flop ? flop : `${hand} still wins its share`}.`, acesGone(d, r) ? "Together that is enough, and your ace makes AA and better aces a little less likely." : "Neither would be enough alone. Together they are."]), PRE_RULES.open.slice(m.first ? 0 : 1));
     return out(join([start, `This raise is a close one: the folds alone do not pay for it, and you win less than half the time when called.`, flop ? `It needs to win something after the flop, and ${flop}.` : "It needs to win something after the flop."]), PRE_RULES.open.slice(m.first ? 0 : 1));
   }
   if (kind === "fold") {

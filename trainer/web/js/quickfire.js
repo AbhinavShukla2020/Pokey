@@ -538,6 +538,7 @@ const VIEWS = {
         live = false;
         const [miss, extra] = [new Set(s.miss), new Set(s.extra)];
         cells = (k) => {
+          if (q.skip?.has(k)) return { fill: tone("var(--ink)", 26), weight: 1, title: "too close or uncertain, not counted" };
           const f = `solver plays it ${pct(q.freq[k])}`;
           if (miss.has(k)) return { fill: tone("var(--warn)", 52), weight: 1, title: `missed, ${f}` };
           if (extra.has(k)) return { fill: LOOSE, weight: 1, title: `should not be here, ${f}` };
@@ -547,6 +548,7 @@ const VIEWS = {
         const names = (l) => l.slice(0, 5).map(className).join(", ") + (l.length > 5 ? ` and ${l.length - 5} more` : "");
         fill(key2,
           h("span", h("i", { style: { background: "var(--brand)" } }), "Solver plays"),
+          q.skip?.size > 0 && h("span", h("i", { style: { background: "color-mix(in oklab, var(--ink) 26%, var(--panel))" } }), "Not counted"),
           h("span", h("i", { style: { background: "var(--warn)" } }), s.miss.length ? `Missed: ${names(s.miss)}` : "Missed: none"),
           h("span", h("i.loose"), s.extra.length ? `Too loose: ${names(s.extra)}` : "Too loose: none"));
       },

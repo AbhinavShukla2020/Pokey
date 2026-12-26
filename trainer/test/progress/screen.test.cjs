@@ -328,6 +328,18 @@ const shots = process.argv[2];
     await p.waitForSelector("#paint .lt-key");
     assert.match(await p.locator("#paint").innerText(), /You painted 0%|You painted/);
     if (shots) await p.screenshot({ path: `${shots}/learn-tasks.png`, fullPage: true });
+    // Close hands are neither missed nor too many: all the clear raises of the cutoff and nothing else leaves no mistake.
+    await p.locator("#paint .btn", { hasText: "Paint again" }).click();
+    await p.locator("#paint .seg button", { hasText: "CO" }).click();
+    await p.evaluate(async () => {
+      const pf = await (await import("./js/engine.js")).preflop(["f", "f"], { players: 6, stack: 100 });
+      for (const o of pf.measured) if (o.how === "clear" && o.side === "raise") document.querySelector(`#paint [data-k="${o.k}"]`).dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+    });
+    await p.locator("#paint .btn.main").click();
+    await p.waitForSelector("#paint .lt-key");
+    assert.match(await p.locator("#paint").innerText(), /Every clear hand is right[^]*Close, either counts/);
+    assert.match(await p.locator('#paint [aria-label^="A2s"]').getAttribute("aria-label"), /^A2s: close, either counts$/);
+    if (shots) await p.locator("#paint").screenshot({ path: `${shots}/learn-paint.png` });
     await p.end();
   });
   for (const [size, dark] of [[[1280, 800]], [[1280, 800], true], [[390, 844]], [[390, 844], true]])
