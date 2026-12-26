@@ -37,7 +37,7 @@
 //   againstChart(n)     the sentence for `n` of them in a look back
 import { className, classOf } from "./cards.js";
 import { isAggro, kindOf, readAct, readPreKey } from "./model.js";
-import { TIED, bothWays, loadBB, recordOf, recordsFor, sayBB, sayUp, threeBetOf, turnedBB, upFor } from "./bb-exact.js";
+import { TIED, bothWays, loadBB, recordOf, recordsFor, sayBB, sayUp, threeBetOf, turnedBB, upFor, oftenOff } from "./bb-exact.js";
 import { pct } from "./util.js";
 
 const KNOWN = 0.05; // bb: an error above this is too much to say anything
@@ -95,6 +95,8 @@ export function corrected(pf, line) {
   return { ...pf, measured: by, chart: pf.grid, grid: pf.grid.map((q, k) => (q && by[k].turned ? turnedRow(by[k], pf.acts) : q)) };
 }
 
+/** On what a play rests that is not the chart's own. */
+export const byCheck = (q) => (openOf(q)?.from ? "By our own count" : "By a more exact check");
 export const UNCHECKED = "not checked";
 /** What a turned row says of its 3-bet: only counted roughly, or not at all. */
 const ROUGHLY = [UNCHECKED, "worse", "not sure"];
@@ -104,12 +106,12 @@ export const checked = (freq, i) => !!freq.words && !ROUGHLY.includes(freq.words
 function answers(pf, line) {
   const by = pf.grid && !pf.over && pf.seat === 1 && recordsFor(line, pf.seats.length, pf.seats.map((s) => s.stack + s.bet));
   if (!by) return pf;
-  return { ...pf, measured: by.map((o) => (o && o.side !== "raise" ? o : null)), chart: pf.grid, grid: pf.grid.map((q, k) => (q && by[k]?.turned ? turnedRow(by[k], pf.acts, q) : q)) };
+  return { ...pf, ups: oftenOff(line, pf.seats.length, pf.seats.map((s) => s.stack + s.bet)), measured: by.map((o) => (o && o.side !== "raise" ? o : null)), chart: pf.grid, grid: pf.grid.map((q, k) => (q && by[k]?.turned ? turnedRow(by[k], pf.acts, q) : q)) };
 }
 
 /** The recommended play of a turned hand in the place of its row `was`. A 3-bet, which was not measured, keeps the share it has on the chart. */
 export function turnedRow(o, acts, was) {
-  const ups = o.bb ? acts.map((a, i) => (isAggro(a) ? was[i] : 0)) : [];
+  const ups = o.bb ? acts.map((a, i) => (isAggro(a) && !o.from ? was[i] : 0)) : []; // where the 3-bet itself was the chart's play it is not the one to learn, so it has no share either
   const rest = 1 - ups.reduce((n, x) => n + x, 0);
   return Object.assign(acts.map((a, i) => ({ best: rest, other: 0 })[roleOf(o, a)] ?? ups[i]), { words: wordsOf(o, acts) });
 }
