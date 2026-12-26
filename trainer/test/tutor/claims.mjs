@@ -199,6 +199,10 @@ export const REASONS = [
   ["no hurry", /^There is no hurry(?: to raise)?: \d+% of the hands you beat would fold/, (m, t, d, b) => say(real(t) && !t.river && t.does === (/to raise/.test(m[0]) ? "c" : "x") && same(m.input, b.worseFold, b.foldsEq) && b.foldsEq < 0.21)],
   ["a bluff that only breaks even", /^A bluff would only just break even/, (m, t, d, b) => say(real(t) && t.river && t.does === "x" && same(m.input, b.need, b.fold) && Math.abs(b.fold - b.need) < 0.035 && b.beatsStay < 0.11)],
   ["a bet that has to win by folds", /^Almost nothing worse than your hand calls /, (m, t, d, b) => say(real(t) && !t.river && t.does === "x" && same(m.input, b.need, b.fold) && b.fold < b.need + 0.025 && b.beatsStay < 0.11)],
+  ["a check lets better hands bet", /^After a check \S+ bets (\d+)% of the time, and only (\d+)% of those hands are worse than yours\. Of the hands that stay in after your bet it is (\d+)%/, (m, t, d, b) => say(real(t) && t.river && t.does === "r" && d.view.player === 0 && !(d.toCall > 0) && same(m.input, t.check.bets, t.check.beats, b.beatsStay) && t.check.beats < 0.505 && b.beatsStay > t.check.beats + 0.04)],
+  ["folds make up for the calls", /^Only (\d+)% of what stays in is worse than your hand, but (\d+)% of what folds is better\. What those folds win is more than what the calls lose/, (m, t, d, b) => say(real(t) && t.river && t.does === "r" && same(m.input, b.beatsStay, b.foldsBetter) && b.fold * b.foldsBetter * d.pot > 0.97 * (1 - b.fold) * (1 - 2 * b.beatsStay) * b.risk)],
+  ["can win without a bet", /^Your hand beats (\d+)% of what \S+ holds, so it can win without a bet\. A bluff would give that up: when it does not fold, you win only (\d+)%/, (m, t, d, b) => say(real(t) && t.river && t.does === "x" && same(m.input, t.equity, b.eqStay) && t.equity > 0.14 && b.eqStay < 0.41 && d.ev[t.at] > 0)],
+  ["about even when called", /^After .*, (\d+)% of what stays in is worse than your hand and (\d+)% is better, so a bet earns next to nothing/, (m, t, d, b) => say(real(t) && t.river && t.does === "x" && same(m.input, b.beatsStay, 1 - b.beatsStay) && Math.abs(b.beatsStay - 0.5) < 0.07)],
   ["no single reason", /no single reason stands out/, (m, t) => say(real(t))],
   ["only choice", /^There is no other choice/, () => T],
 ];
@@ -284,6 +288,10 @@ export const TIPS = [
   ["rule: a river bet needs worse calls", /^On the river a bet earns only when worse/, (m, t, d, b) => say(t.river && t.does === "x" && b.worseFold > 0.49)],
   ["rule: a bluff that breaks even", /^A bluff that only breaks even/, (m, t, d, b) => say(t.river && t.does === "x" && b.fold < b.need + 0.03)],
   ["rule: win by folds", /^When almost nothing worse can call, a bet has to win by folds/, (m, t, d, b) => say(!t.river && t.does === "x" && b.beatsStay < 0.11)],
+  ["rule: a check that lets them bet", /^Acting first on the river, ask what a check leads to/, (m, t, d, b) => say(t.river && t.does === "r" && d.view.player === 0 && t.check.bets > 0.29 && t.check.beats < 0.505 && b.worseCall > 0.99 * t.check.bets * t.check.beats - 0.01)],
+  ["rule: what a raise would mean", /^Before you bet a decent hand on the river, ask what a raise/, (m, t, d, b) => say(t.river && t.does === "x" && b.raise > 0.09 && b.eqRaise < 0.41 && b.eqCall > 0.49)],
+  ["rule: about even when called", /^On the river a bet has to be called by clearly more worse/, (m, t, d, b) => say(t.river && t.does === "x" && Math.abs(b.beatsStay - 0.5) < 0.07)],
+  ["rule: both ends of a bet", /^On the river, look at both ends of a bet/, (m, t, d, b) => say(t.river && t.does === "r" && b.foldsBetter > 0.015 && b.beatsStay < 0.505)],
   ["rule: exceptions", /^Not every choice has a simple reason/, () => null],
 ];
 /** Said when the player had the right idea and another size: both bets are known then. */

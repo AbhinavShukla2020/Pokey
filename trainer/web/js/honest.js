@@ -6,7 +6,7 @@
 //   verdict(d, i)   "Folding is a big mistake here.": the first sentence under a wrong answer, "" where there is nothing to call wrong.
 //                   An open that was measured to be close (close-opens.js) is called close there, and no mistake
 import { againstChart, closeness, openOf } from "./close-opens.js";
-import { counts, grade, kindOf, mainOf } from "./model.js";
+import { closeSize, counts, grade, kindOf, labelOf, mainOf } from "./model.js";
 
 export const HONEST = `Being honest, brutally so:
 - Verdict first. When the player made or proposes a play, the first sentence says whether it is right, wrong or too close to call. Call a mistake a mistake, say in plain words what it costs, a little or a lot, as far as the facts show it, and then why. No warm-up and no cushion: never "good try", "nice idea", "an easy one to miss" or "but overall you did well".
@@ -59,6 +59,9 @@ export function verdict(d, i, { simple } = {}) {
   // Flops with three and more players are solved roughly.
   return `${act} is ${d.multi && d.street === 1 ? "very likely " : loose ? "probably " : ""}a ${{ inaccuracy: "small mistake", mistake: "mistake", blunder: "big mistake" }[size]} here.`;
 }
+
+/** The heading over an answer. Close is only said where that was measured: else the words below it would say "Not sure". Never "close call": that is an action here. */
+export const headingOf = (d, i, g) => (closeSize(d, i, g) ? "Good, the size is close" : !g.close ? labelOf(g) : closeness(d, i)?.rough ? "Good, the chart does both" : "Good, it is close");
 
 /**
  * Is the price of this play only roughly known? One the solution never takes moves by 1 to 2% of the pot between equally exact solutions:

@@ -2,7 +2,7 @@
 import { h, fill, bb, day, feel, felt, pct, signed, sum, toast, uid } from "./util.js";
 import { without } from "./join.js";
 import { CLASS, classOf, className } from "./cards.js";
-import { never } from "./honest.js";
+import { headingOf, never } from "./honest.js";
 import { checked, tooClose } from "./close-opens.js";
 import { RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, byKind, closeSize, counts, doubtful, grade, isAggro, kindOf, labelOf, mainOf, margin, markOf as gradeMark, preflopMix, price, toneOf as tone, seatsOf, tieSay, unsureSay, slight } from "./model.js";
 import { card, pokerTable as tableOf, tableTop, toldActs } from "./table.js";
@@ -558,7 +558,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
     : g.loss < 0.005 ? share(mine) < 0.3 ? "Worth as much as the solver's usual play" : `The solver does this ${pct(share(mine))} of the time`
     : g.score === 100 ? (g.share < slight(d) ? `Too close to matter: ${value2(g.loss)}` : `The solver does this ${pct(share(mine))} of the time, worth ${value2(g.loss)} less`)
     : `Costs ${never(d.freq[i]) ? "about " : ""}${value2(g.loss)}, ${pct(g.loss / d.pot, g.loss / d.pot < 0.1 ? 1 : 0)} of the pot`;
-  const label = closeSize(d, i, g) ? "Good, the size is close" : g.close ? "Good, it is close" : labelOf(g); // never "close call": that is an action here
+  const label = headingOf(d, i, g);
   const sizes = simple && best.all.length > 1 && isAggro(d.acts[top]) && share(best) > 0.1 ? `When it ${d.acts[top].t === "b" ? "bets" : "raises"}, the solver mostly ${d.acts[top].allin ? "goes all-in" : d.acts[top].t === "b" ? `bets ${actLabel(d.acts[top], { pot: d.pot }).slice(4)} of the pot` : `makes it ${unit().chips(d.acts[top].to)}`}.` : null;
   hush();
   const coach = (coaching = coachPanel({ kind: "decision", decision: d, chosen: i, ...(simple && { sm: 1 }) }, { score: g.score, auto: !brief && !e.think?.text, onMatch })); // one question to Claude at a time
