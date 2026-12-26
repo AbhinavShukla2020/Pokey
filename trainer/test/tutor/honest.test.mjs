@@ -40,6 +40,22 @@ test("the request under an answer names the verdict, and leaves an uncertain one
   assert.equal(H.verdict(u, 1), "");
 });
 
+test("the heading says close only where the words do not say that nobody could measure it", async () => {
+  let [rough, close] = [0, 0];
+  for (const line of ["f f f f", "f f f", "f f", "f", "f f f r2.5 f", "f f r2.5 f f", "f r2.5 f f f", "r2.5 f f f f"]) for (let x = 0; x < 13; x++) for (let y = 0; y < 13; y++) {
+    const R = "23456789TJQKA";
+    const d = await decision(`pf|${line}|100`, x < y ? `${R[y]}h${R[x]}h` : `${R[x]}h${R[y]}d`).catch(() => null);
+    for (const i of d?.acts.keys() || []) {
+      const g = model.grade(d, i);
+      const say = Near.closeness(d, i)?.say || "";
+      const head = H.headingOf(d, i, g);
+      if (/close/.test(head)) close++, assert.doesNotMatch(say, /Not sure|could not measure/, `${line} ${d.hero.cards}: ${head}`);
+      if (head === "Good, the chart does both") rough++, assert.ok(g.score === 100 && Math.min(d.freq[i], 1 - d.freq[i]) >= 0.15 && /Not sure|could not measure/.test(say));
+    }
+  }
+  assert.ok(rough > 0 && close > 20, `${rough} rough, ${close} close`);
+});
+
 test("without Claude a wrong answer is called wrong first, a right or uncertain one never", async () => {
   let [bad, fine] = [0, 0];
   for (const [k, c] of [["pf|f f f r2.5 f r11", "AhQc"], ["pf|r2.5 f f f f", "Kh7c"], ["pf|f f f", "AhAd"], ["mw|btn-sb-bb-Kd8c5h|0.0.0.1", "Ts8s"], ["btn-bb4-Kd8c5h|0", "AcAh"], ["btn-bb4-Kd8c5h|0.1.1.2s.0.1.1.3h.0.1", "AhKh"]]) {
