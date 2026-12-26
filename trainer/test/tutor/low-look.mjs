@@ -17,7 +17,7 @@ for (let round = 0; k < +n; round++) for (let j = 0; j < list.length && k < +n; 
     const main = model.mainOf(d);
     const w = why(d, main);
     const name = (i) => model.actLabel(d.acts[i], { pot: d.street ? d.pot : undefined });
-    console.log(`\n#${k} ${id} | ${say(d)}\n   SOLVER ${name(main)}: ${w.lines[w.lead]}`);
+    console.log(`\n#${k} ${id} | ${say(d)}\n   SOLVER ${name(main)}: ${w.plain?.text || w.lines[w.lead ?? 0]}`);
     const x = low.lowStakes(d, main);
     count[x ? (x.same ? "same: " : "") + x.rule : "nothing"] = (count[x ? (x.same ? "same: " : "") + x.rule : "nothing"] || 0) + 1;
     console.log(`   LOW    ${x ? `[${x.rule}] ${x.text}` : "-"}`);

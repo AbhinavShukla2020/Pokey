@@ -145,11 +145,11 @@ function postAdvice(f) {
   const act = f.facing ? "raise" : "bet";
   const who = (b) => (b.pairs ? "worse pairs" : "worse hands");
   if (main.k === "raise" && mine) {
-    if (mine.aim === "value" || mine.wide >= 0.6) {
+    if (mine.aim === "value") {
       // The next size up, as long as enough of what then calls is worse.
       const up = bets.filter((b) => b.size > mine.size * 1.2 && b.wide >= 0.58).sort((a, b) => a.size - b.size)[0];
       if (up) return is("bigger", up.i, ["calls"], `${cap(act)} bigger with ${f.own}. Players here often call too much with ${who(up)}, so make them pay.`);
-      return mine.wide >= 0.55 ? same("value", ["calls"], `Players here often call too much with ${who(mine)}, so a ${act} earns even more.`) : null;
+      return mine.wide >= 0.7 ? same("value", ["calls"], `Players here often call too much with ${who(mine)}, so a ${act} earns even more.`) : null;
     }
     // A small bet with a hand that can still improve loses little by the calls, and on a flop it was not measured: no word on those.
     if (mine.aim === "bluff" && mine.wideEq < 0.3 && f.street > 1 && !(f.street < 3 && mine.size <= 0.5 && mine.wideEq >= 0.1)) {
