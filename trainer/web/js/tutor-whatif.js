@@ -285,7 +285,7 @@ export async function change(d, id, { onProgress } = {}) {
   let why = "";
   if (!after.multi) {
     const b = because(after, mainOf(after));
-    if (b && !["none", "noise", "only", "same", "odd"].includes(b.code)) why = b.lead;
+    if (b && !["none", "noise", "lean", "only", "same", "odd"].includes(b.code)) why = b.lead;
   }
   const off = (x) => pct(x.view.exploit, 1);
   const exact = after.multi ? `${roughOf(d.multi ? (after.multi.node.live.length > d.multi.node.live.length ? after : d) : after)}` : `${same ? `Both from one solution, within ${off(d)} of the pot of perfect play.` : `The changed spot was solved just now, within ${off(after)} of the pot of perfect play. The first one is within ${off(d)}.`} ${id === "seat" ? "Real players would hold other hands in the other seat. " : ""}${roughness(d)}`.trim();

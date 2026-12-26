@@ -10,7 +10,7 @@
 import { under, verdict as judged } from "./honest.js";
 import { sum } from "./util.js";
 import { COMBOS, combo, rank, read } from "./cards.js";
-import { isAggro, price } from "./model.js";
+import { isAggro, price, counts, grade } from "./model.js";
 import { draw, hope, own, priced, times, verb } from "./plain.js";
 import { against, closest, ends, scene, side } from "./multiway-read.js";
 import { and, byKind, judge, kindOf, NUMBERS } from "./multiway-lib.js";
@@ -344,7 +344,8 @@ export function plainMulti(d, i, opt = {}) {
   // Facing a bet with far more than the price asks for: that a fold is wrong needs no exact solution.
   if (v.doubt === null && settled(d)) return out("rough", ["Folding is wrong here, that much is sure. Which of the other choices is best, our solution is too rough to say.", stand(d, t), behind(d)], null);
   if (v.doubt === null) return out("rough", [`Take this answer as uncertain. ${v.notYet ? "In a spot like this" : "With this many players"} our solution is too rough to say which choice is right.`, stand(d, t), behind(d)], null);
-  const near = closest(d, i);
+  // Behind by exactly as much as the solution can be off is not graded either (values are rounded), so it is said here too.
+  const near = closest(d, i) < 0 && KIND(d.acts[i]) !== KIND(d.acts[best]) && !counts(grade(d, i, opt)) ? i : closest(d, i);
   if (near >= 0) {
     if (!(d.limits[near] < 1e3)) return out("unseen", [`Our solver hardly looked at ${ING[d.acts[near].t]} here, so we cannot say how good it is.`, stand(d, t), behind(d)], null);
     return out("near", [`${cap(ING[d.acts[best].t])} and ${ING[d.acts[near].t]} are too close here for our solution to tell apart, so neither counts as a mistake.`, stand(d, t), behind(d)], null);

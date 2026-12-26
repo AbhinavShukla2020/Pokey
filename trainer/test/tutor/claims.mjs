@@ -155,9 +155,11 @@ export const REASONS = [
   ["denies equity", /to end it now: the hands that fold would still have won (\d+)%/, (m, t, d, b) => say(near(pc(m[1]), b.foldsEq) && b.foldsEq >= 0.195 && b.foldsBetter < 0.5 && byFolds(b, t, d) && real(t) && !t.river)],
   ["wants a call", /^You do not mind a call: .* is worth ([\d.]+) bb/, (m, t, d, b) => say(b.called > d.pot && Math.abs(b.called - m[1]) < 0.06 + 0.02 * d.pot && real(t))],
   ["trap", /^Let .* bet: after a check/, (m, t) => say(t.does === "x" && t.check && same(m.input, t.check.bets, t.check.beats) && t.check.beats > 0.5 && real(t))],
+  ["no gain on the river", /^After .*, \d+% of the hands you beat would fold, and \d+% of those that call are better than yours/, (m, t, d, b) => say(real(t) && t.river && t.does === "x" && d.view.player === 1 && same(m.input, b.worseFold, 1 - b.beatsStay) && b.worseFold > 0.49)],
   ["folds worse hands", /(?:^After|^A raise would fold out).* (\d+)% of the hands you beat/, (m, t, d, b) => say(near(pc(m[1]), b.worseFold) && b.worseFold >= 0.49 && t.beats > 0.4 && real(t))],
   ["neither calls nor folds", /^A bet does little for this hand/, (m, t, d, b) => say(same(m.input, 1 - b.foldsBetter, 1 - b.beatsStay) && b.foldsBetter < 0.505 && b.beatsStay < 0.505 && t.does === "x" && real(t))],
   ["too few folds", /^A bluff would fail too often|^A raise would need folds/, (m, t, d, b) => say(b.fold < b.need && !value(b) && real(t) && (/^A bluff/.test(m.input) ? same(m.input, b.fold, b.need) : same(m.input, b.need, b.fold, t.need, t.equity)))],
+  ["raised often", /raises (\d+)% of the time, and against those hands you win less than half/, (m, t, d, b) => { const l = figs(m.input).slice(-2); return say(near(l[0], b.raise) && near(l[1], b.eqRaise) && b.raise > 0.24 && b.eqRaise < 0.506 && t.does === "x" && !t.river && real(t)); }],
   ["gets raised", /raises (\d+)% of the time, and against those hands/, (m, t, d, b) => { const l = figs(m.input).slice(-2); return say(near(l[0], b.raise) && near(l[1], b.eqRaise) && b.eqRaise < 0.41 && real(t)); }],
   ["a fold wins less", /^When .* folds .*but this hand is worth ([\d.]+) bb by (calling|checking)/, (m, t, d, b) => say(Math.abs(d.ev[t.at] - m[1]) < 0.06 && d.ev[t.at] > d.pot && near(figs(m.input).at(-1), b.fold) && b.fold > 0.19 && real(t))],
   ["free card", /^A check takes the next card for free/, (m, t, d, b) => say(d.view.player === 1 && !t.river && t.made.draws.some((x) => x.k !== "backdoor") && near(figs(m.input).at(-1), /would raise/.test(m.input) ? b.raise : b.fold) && real(t))],
@@ -176,9 +178,11 @@ export const REASONS = [
     const l = figs(m.input);
     return say(Math.abs(t.gap) <= SAME(t) && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
   }],
-  ["a lean", /comes out ([\d.]+) bb ahead of .* here, but this solution can be off by as much\. So take it as a lean, not as a rule\./, (m, t, d, b) => {
+  ["a lean", /^(?:(\w+) comes out ([\d.]+) bb ahead of (\w+) here|The solver (\w+) most often here, while (\w+) comes out ([\d.]+) bb ahead)\. That is less than this solution can be off, so (?:(\w+) cannot|neither can) be called a mistake\./, (m, t, d, b) => {
     const l = figs(m.input.replace(m[0], ""));
-    return say(near(Math.abs(t.gap) * t.pot, +m[1], 0.011) && Math.abs(t.gap) >= t.noise - 1e-6 && Math.abs(t.gap) < OFF(d) * (t.gap < 0 ? 2 : 1) + 1e-6 && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
+    const G = { folding: "f", calling: "c", checking: "x", raising: "r", betting: "r", folds: "f", calls: "c", checks: "x", raises: "r", bets: "r" };
+    const [most, rest] = m[1] ? [G[m[1].toLowerCase()], G[m[3]]] : [G[m[4]], G[m[5]]];
+    return say(most === t.does && rest !== most && d.acts.some((a) => kind(a) === rest) && (t.gap > 0) === !!m[1] && (!m[1] || m[7] === m[3]) && near(Math.abs(t.gap) * t.pot, +(m[2] ?? m[6]), 0.011) && Math.abs(t.gap) >= t.noise - 1e-6 && Math.abs(t.gap) < OFF(d) * (t.gap < 0 ? 2 : 1) + 1e-6 && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
   }],
   ["uncertain answer", /most often, yet .* ahead in the same solution/, (m, t, d, b) => {
     const l = figs(m.input);
@@ -188,6 +192,12 @@ export const REASONS = [
     const l = figs(m.input);
     return say(seldom(d) && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
   }],
+  ["the favourite when called", /^You are behind most of the hands that stay in, yet by the end you win \d+% .* So a (bet|raise) builds a pot/, (m, t, d, b) => say(t.does === "r" && real(t) && !t.river && same(m.input, b.eqStay) && b.eqStay > 0.494 && b.beatsStay < 0.506)],
+  ["two ways to win", /^A (bet|raise) here can win in two ways: /, (m, t, d, b) => say(t.does === "r" && real(t) && !t.river && same(m.input, b.fold, b.foldsBetter, b.eqStay) && b.foldsBetter > 0.24 && b.eqStay > 0.29)],
+  ["take it now", /^You are ahead now, and a (bet|raise) ends the hand/, (m, t, d, b) => say(t.does === "r" && real(t) && !t.river && same(m.input, b.fold, b.foldsEq) && t.beats > 0.49 && b.fold * b.foldsEq * d.pot > t.gap * t.pot * 0.97 - 0.02)],
+  ["ahead now, not by the end", /^You are ahead of \d+% of the hands that (call|stay in after a raise)/, (m, t, d, b) => say(real(t) && !t.river && t.does === (m[1] === "call" ? "x" : "c") && same(m.input, b.beatsStay, b.eqStay, ...(m[1] === "call" ? [1 - b.foldsBetter] : [])) && b.beatsStay > 0.494 && b.eqStay < 0.506)],
+  ["no hurry", /^There is no hurry(?: to raise)?: \d+% of the hands you beat would fold/, (m, t, d, b) => say(real(t) && !t.river && t.does === (/to raise/.test(m[0]) ? "c" : "x") && same(m.input, b.worseFold, b.foldsEq) && b.foldsEq < 0.21)],
+  ["a bluff that only breaks even", /^A bluff would only just break even/, (m, t, d, b) => say(real(t) && t.river && t.does === "x" && same(m.input, b.need, b.fold) && Math.abs(b.fold - b.need) < 0.035 && b.beatsStay < 0.11)],
   ["no single reason", /no single reason stands out/, (m, t) => say(real(t))],
   ["only choice", /^There is no other choice/, () => T],
 ];
@@ -199,7 +209,7 @@ export const LINES = [
       && /^You act/.test(m[2]) === (d.view.player === 0) && near(pc(m[3]), Math.max(0, t.call.kept)) && near(pc(m[4]), t.need) && t.call.kept < t.equity);
   }],
   ["two answers in one solution", /^The solver .* most often, yet (.*) comes out ([\d.]+) bb ahead in the same solution/, (m, t, d) => { const k = { folding: "f", calling: "c", checking: "x", raising: "r", betting: "r" }[m[1]]; return say(Math.max(...d.ev.filter((_, i) => kind(d.acts[i]) === k)) > d.ev[t.at] + 0.004); }],
-  ["worth", /^(?:For .*, the closest|(?:Betting|Raising|Calling|Checking|Folding|All-in|Bet|Raise|Call)\b.* (?:is worth|loses)|This is close|Too close to be sure)/, (m, t) => say(t.gap === null || Math.abs(t.gap) > -1 && (/^This is close/.test(m.input) ? Math.abs(t.gap) <= SAME(t) : t.gap > 0 || !/more than|loses/.test(m.input)))],
+  ["worth", /^(?:For .*, the closest|(?:Betting|Raising|Calling|Checking|Folding|All-in|Bet|Raise|Call)\b.* (?:is worth|loses)|This is close|Too close to count)/, (m, t) => say(t.gap === null || Math.abs(t.gap) > -1 && (/^This is close/.test(m.input) ? Math.abs(t.gap) <= SAME(t) : t.gap > 0 || !/more than|loses/.test(m.input)))],
   ["the hand and its equity", /^You have (?!more)/, (m, t) => { const x = /with (\d+)% equity/.exec(m.input); const y = /A call needs (\d+)%/.exec(m.input); return say(m.input.includes(t.made.text) && (!x || near(pc(x[1]), t.equity)) && (!y || near(pc(y[1]), t.need))); }],
   ["blockers", /^Your own cards (help|hurt)/, (m, t, d, b) => {
     const good = m[1] === "help";
@@ -265,6 +275,13 @@ export const TIPS = [
     // Without a word about how far apart they are: more than nothing, and less than this solution can be off by.
     return say(t.does === "r" && (g ? Math.abs(more - g[1]) < 0.011 : /are close anyway/.test(m.input) ? more <= SAME(t) * t.pot : more > 0 && more <= (OFF(d) + 0.001) * t.pot));
   }],
+  ["rule: a strong draw", /^A strong draw can be bet like a good hand/, (m, t, d, b) => say(t.does === "r" && !t.river && b.eqStay > 0.494 && b.beatsStay < 0.506 && t.made.draws.some((x) => x.k !== "backdoor"))],
+  ["rule: behind now, not by the end", /^Being behind now does not settle it/, (m, t, d, b) => say(t.does === "r" && !t.river && b.eqStay > 0.494 && b.beatsStay < 0.506)],
+  ["rule: end it while ahead", /^When you are ahead and many hands fold/, (m, t, d, b) => say(t.does === "r" && t.beats > 0.49 && b.fold > 0.29 && !t.river)],
+  ["rule: who calls, and who wins in the end", /^Before you bet, do not only ask whether you are ahead now/, (m, t, d, b) => say(!t.river && b.eqStay < 0.506 && t.does !== "r")],
+  ["rule: a free card that costs little", /^When the hands that would fold seldom catch up/, (m, t, d, b) => say(!t.river && b.foldsEq < 0.21 && t.does !== "r")],
+  ["rule: a river bet needs worse calls", /^On the river a bet earns only when worse/, (m, t, d, b) => say(t.river && t.does === "x" && b.worseFold > 0.49)],
+  ["rule: a bluff that breaks even", /^A bluff that only breaks even/, (m, t, d, b) => say(t.river && t.does === "x" && b.fold < b.need + 0.03)],
   ["rule: exceptions", /^Not every choice has a simple reason/, () => null],
 ];
 /** Said when the player had the right idea and another size: both bets are known then. */
