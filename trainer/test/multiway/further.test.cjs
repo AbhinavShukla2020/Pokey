@@ -1,8 +1,10 @@
 // NODE_PATH=<playwright>/node_modules URL=http://localhost:8123/ node further.test.cjs   A turn solved on the device gets better while
-// somebody looks at it, on a computer and on a phone.   SHOTS=<folder> takes pictures, ONLY=390-dark picks a size. Takes a few minutes.
+// somebody looks at it, on a computer and on a phone.   SHOTS=<folder> takes pictures, ONLY=390-dark picks a size, SLOW=6 a device that is
+// six times slower. Takes a few minutes. How long the work takes says nothing: it fails when the work stands still, not when it is slow.
 const { chromium } = require("playwright");
+const { slow } = require("../speed/slow.cjs");
 const url = process.env.URL || "http://localhost:8123/";
-const { SHOTS, ONLY } = process.env;
+const { SHOTS, ONLY, SLOW } = process.env;
 if (SHOTS) require("node:fs").mkdirSync(SHOTS, { recursive: true });
 let failed = 0;
 const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.log("FAIL " + what)));
@@ -12,8 +14,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     if (ONLY && !ONLY.split(",").includes(`${w}-${theme}`)) continue;
     const phone = w < 700;
     const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: phone, isMobile: phone });
+    if (SLOW) await slow(ctx, +SLOW);
     const p = await ctx.newPage();
-    p.setDefaultTimeout(400000);
+    p.setDefaultTimeout(120000);
     // The battery as Chromium on Android would show it: plugged in at first, taken off later.
     // `hasten` lets the page's clock run ten times as fast from then on, so that nobody has to wait for half a minute to pass.
     await p.addInitScript(() => {
@@ -36,6 +39,17 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       ok(r.wide <= 0 && !r.bad, at(`${name} fits`));
       if (SHOTS) for (const full of [false, true]) await p.screenshot({ path: `${SHOTS}/${w}-${theme}-${name}${full ? "-full" : ""}.png`, fullPage: full });
     };
+    /** Wait for as long as the solver gets on: until `done` holds in the page, or two minutes without another figure. `meanwhile` is done every second. */
+    const until = async (done, meanwhile) => {
+      let [was, at] = ["", Date.now()];
+      while (!(await p.evaluate(done))) {
+        const now = await p.evaluate(() => [document.querySelector(".solving")?.innerText, document.querySelector(".mw-exactly")?.innerText].join(" "));
+        if (now !== was) [was, at] = [now, Date.now()];
+        if (Date.now() - at > 120000) throw new Error(`Nothing has moved for two minutes: ${now.replace(/\s+/g, " ")}`);
+        if (meanwhile) await meanwhile();
+        await p.waitForTimeout(1000);
+      }
+    };
     const said = () => p.locator(".mw-exactly").innerText();
     await p.goto(url + "#more");
     await p.waitForTimeout(600);
@@ -53,7 +67,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await tap('.mw-deal button:has-text("Random card")');
     // A busy computer may not settle it in the time Study allows, and then asks.
     for (let i = 0; i < 6; i++) {
-      await p.waitForFunction(() => document.querySelector(".mw-rough") || /goes on solving/.test(document.querySelector(".mw-exactly")?.innerText || ""));
+      // The words of the first impression, and their button, stay under the panel while it is solved further.
+      await until(() => !document.querySelector(".solving") && (!!document.querySelector(".mw-rough") || /goes on solving/.test(document.querySelector(".mw-exactly")?.innerText || "")));
       if (!(await p.locator(".mw-rough button").count())) break;
       await tap(".mw-rough button");
       await p.waitForSelector(".solving");
@@ -76,7 +91,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       await tap(".mw-exactly");
     }
     const t = Date.now();
-    await p.waitForFunction((x) => !/goes on solving/.test(document.querySelector(".mw-exactly").innerText), null, { timeout: 400000 });
+    // On a phone somebody keeps touching it, or it would rest before its short time is over.
+    await until(() => !/goes on solving/.test(document.querySelector(".mw-exactly").innerText), phone && (() => p.evaluate(() => dispatchEvent(new Event("pointerdown")))));
     const last = await said();
     const most = (s) => +/at most ([\d.]+)%/.exec(s)[1];
     // How much better differs from turn to turn, so no better figure is promised than the first answer's.

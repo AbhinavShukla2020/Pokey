@@ -1,6 +1,6 @@
 // The shared language of the app: seats, actions, decisions and grades.
 import { bb, sum } from "./util.js";
-import { closeness } from "./close-opens.js";
+import { openOf, tiedBy } from "./close-opens.js";
 import { judged } from "./defend.js";
 import { classOf, classSize, combo } from "./cards.js";
 
@@ -98,8 +98,10 @@ export const GRADES = {
   // The app's own answer is in doubt (see doubtful). It counts neither for nor against the player: leaks.flatten() leaves it out.
   unsure: { label: "Uncertain", score: 100 },
 };
-/** What the screen calls a grade. `tied`: ungraded because the hand is too close to call, not because the answer is in doubt. */
-export const labelOf = (g) => (g.tied ? "Close" : GRADES[g.grade].label);
+/** What the screen calls a grade. `tied`: ungraded because the hand is too close to call (true) or not measured well enough ("rough"), not because the answer is in doubt. */
+export const labelOf = (g) => (g.tied === "rough" ? "Not sure" : g.tied ? "Close" : GRADES[g.grade].label);
+/** Why such a choice has no grade, inside a sentence. */
+export const tieSay = (g) => (g.tied === "rough" ? "we could not measure this hand well enough to call that wrong" : "it is too close to call wrong");
 /** Does a grade say anything about the player? */
 export const counts = (g) => !!g && (g.grade || g) !== "unsure";
 /** The colour and the mark of a grade or its key: an uncertain one is neither right nor wrong. */
@@ -139,7 +141,7 @@ const WAS = [0, 0.005, 0.005, 0.0015];
 export const tooFine = (a) => a?.s > 0 && a.off === undefined && GRADES[a.g]?.score < 100 && a.l > 0 && a.pot > 0 && !(a.np > 2) && !/^mw/.test(a.k)
   && a.l / a.pot < SPREAD[a.s] * Math.max(WAS[a.s], (a.d !== "play" && a.ac) || 0);
 /** What is said instead of a cost where there is no grade. `say` writes an amount of big blinds. */
-export const unsureSay = (g, say = (x) => `${x.toFixed(2)} bb`) => (g.tied ? "It is too close to call wrong, so this" : g.near ? `It comes out ${say(g.near)} behind, less than this solution can be off, so this` : "The solver's own answer is in doubt here, so this");
+export const unsureSay = (g, say = (x) => `${x.toFixed(2)} bb`) => (g.tied ? `${tieSay(g).replace(/^./, (c) => c.toUpperCase())}, so this` : g.near ? `It comes out ${say(g.near)} behind, less than this solution can be off, so this` : "The solver's own answer is in doubt here, so this");
 /** fold, check, call or raise (a bet counts as one): what is left of an action without its size. */
 export const kindOf = (a) => (a.t === "f" ? "fold" : a.t === "x" ? "check" : a.t === "c" ? "call" : "raise");
 /** Actions by kind, for answering without sizes: [{kind, all: [indices], i: the size the solver likes best}] */
@@ -158,9 +160,11 @@ export function byKind(d) {
  * Does the chart contradict itself at class k? True when this hand mostly folds while one with a worse kicker (or the same
  * ranks offsuit) mostly plays, or the other way round, at least a quarter of the time apart. Aces are let off where the low
  * ones make straights. It is what self-play leaves behind in rare lines, and nothing to teach: such an answer is called
- * uncertain, never explained, and not dealt in practice. Returns the hand it contradicts, or null.
+ * uncertain, never explained, and not dealt in practice. Returns the hand it contradicts, or null. Where every hand was measured by itself
+ * (`measured`, close-opens.js) neighbours prove nothing.
  */
 export function outOfOrder(pf, k, gap = 0.25) {
+  if (pf.measured) return null;
   const f = pf.acts.findIndex((a) => a.t === "f");
   if (f < 0 || !pf.grid[k]) return null;
   const [r, c] = [Math.floor(k / 13), k % 13];
@@ -287,12 +291,14 @@ export function doubtful(d, i) {
  * With `simple` only the kind of action counts, not the size. Where the solver read a raise as another size
  * (`d.lean`, see sizeDoubt in engine.js), straying to the side the real size asks for is no mistake. Where the answer itself
  * is in doubt there is no grade but "unsure", and neither is there for a loss smaller than the solution can be off (`near`), or for a
- * choice first in that would be graded wrong only because the chart seldom makes it, where the hand was measured to be close (`tied`).
+ * choice first in that would be graded wrong only because the chart seldom makes it, where the hand was measured to be close or too roughly to say (`tied`).
+ * Where one play first in was measured to be clearly better, the other is graded by the value it gives up (openOf in close-opens.js).
  */
 export function grade(d, i, opt = {}) {
   if (doubtful(d, i)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score };
   const g = graded(d, i, opt);
-  if (g.score < 100 && closeness(d, i)?.v === "close") return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, tied: true };
+  const tied = g.score < 100 && tiedBy(d, i);
+  if (tied) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, tied };
   const fold = d.acts?.[i]?.t === "f";
   if (g.score < 60 && ((d.lean === "tight" && fold) || (d.lean === "loose" && !fold))) return { ...g, grade: "inaccuracy", score: 60 };
   return g;
@@ -332,6 +338,16 @@ function graded(d, i, { simple } = {}) {
     const same = (k) => (limits ? tell(k) : slight(d));
     const close = GRADES[g].score === 100 && share < same(i) && ev.filter((x, k) => (best - x) / base < same(k)).length > 1;
     return { grade: g, loss, share, score: GRADES[g].score, ...(close && { close }) };
+  }
+  // First in, where the hand was measured: that decides and not how often the chart does it. The lines are those above.
+  const o = openOf(d);
+  if (o && !(o.how === "even" || o.how === "rough") && isAggro(d.acts[first]) === (o.side === "raise")) return { grade: "best", loss: null, share: null, score: GRADES.best.score };
+  if (o?.how === "clear") {
+    const share = Math.abs(o.value) / Math.max(d.pot, 5);
+    const m = margin(d);
+    const g = o.weak || share < Math.max(0.025, 2 * m) ? "inaccuracy" : share < Math.max(0.08, 3 * m) ? "mistake" : "blunder";
+    // A raise of another size than the measured one: how much it loses nobody knows.
+    return d.opened ? { grade: g === "blunder" ? "mistake" : g, loss: null, share: null, score: GRADES[g === "blunder" ? "mistake" : g].score } : { grade: g, loss: Math.abs(o.value), share, score: GRADES[g].score };
   }
   let g = f >= top - 1e-6 ? "best" : f >= 0.15 ? "good" : f >= 0.04 ? "inaccuracy" : "mistake"; // how often says nothing about cost, so never a blunder
   // Where the answers were also played out one by one, that decides between a close choice and a mistake (defend.js).

@@ -1,12 +1,12 @@
 // What the tutor knows: exact facts about a decision, and tools that ask the real solver.
 // No page elements here, so it can be tested on its own.
-import { nearly } from "./close-opens.js";
+import { nearly, openOf, openSay, turnedSay } from "./close-opens.js";
 import { PLAYERS } from "./low-players.js";
 import { HONEST, never } from "./honest.js";
 import { worthWords } from "./defend.js";
 import { bb, pct, signed, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classFrom, className, classOf, classSize, combo, listed, name, parse, prettyAll, read, texture } from "./cards.js";
-import { ROUGH, disorder, outOfOrder, STREETS, SEATS, actLabel, actSay, counts, doubtful, offLine, grade, mainOf, GRADES, isAggro, order, preflopMix, price, readPreKey, margin } from "./model.js";
+import { ROUGH, disorder, outOfOrder, STREETS, SEATS, actLabel, actSay, counts, doubtful, labelOf, offLine, grade, mainOf, GRADES, isAggro, order, preflopMix, price, readPreKey, margin } from "./model.js";
 import { crowdFacts, crowdView, openLine, replies, roughOf } from "./tutor-crowd.js";
 import { unit } from "./setup.js";
 import { moneyLine, seatLine } from "./tutor-units.js";
@@ -242,14 +242,16 @@ export function decisionFacts(d, chosen, extra = [], { simple } = {}) {
   if (d.proxy) out.push(`The solver never gets here with the player's hand, so it has no answer for it. The play and EVs above belong to the nearest hand that does get here, ${prettyAll(d.proxy)}. Say so. Advice for the player's own hand is judgement.`);
   if (odd === null && doubtful(d, chosen ?? mainOf(d))) out.push(d.multi ? openLine(d) : `${offLine(d) ? "The solver seldom takes the line that led here, so it has hardly worked out what follows" : "The solution contradicts itself here"}, so its answer for this hand is uncertain. Say so, say which way the facts below lean, and do not call the player's choice a mistake.`);
   if (d.doubt) out.push(d.doubt);
+  const o = openOf(d);
+  if (o) out.push(openFact(o));
   if (d.worth && !doubtful(d, chosen ?? mainOf(d))) out.push(worthWords(d, chosen ?? mainOf(d)));
   if (chosen !== undefined && chosen !== null && d.acts[chosen]) {
     const g = grade(d, chosen, { simple });
     out.push(d.proxy || odd !== null || !counts(g) ? `The player chose: ${opts[chosen]}. This is not graded.${g.near ? ` It comes out ${g.near.toFixed(2)} bb behind (${pct(g.near / d.pot, 1)} of the pot), less than this solution can be off, so call it neither right nor wrong.` : ""}` : `The player chose: ${opts[chosen]}. Grade: ${GRADES[g.grade].label}${g.loss ? `, giving up ${never(d.freq[chosen]) ? "about " : ""}${g.loss.toFixed(2)} bb (${pct(g.loss / d.pot, 1)} of the pot)${never(d.freq[chosen]) ? ". The solver never does this, so its price is only rough: say \"about\", and make nothing of whether the label is Inaccuracy or Mistake" : ""}` : g.loss === 0 ? ", no EV lost" : ""}.${simple && isAggro(d.acts[chosen]) ? " The player answered without a size, so the size is not theirs and is not graded." : ""}`);
     const near = !d.proxy && odd === null && nearly(g, d, chosen);
-    if (near) out[out.length - 1] = near.say ? `The player chose: ${opts[chosen]}. The app shows "Close" and gives no grade. ${near.say} It counts neither for nor against the player.` : `The player chose: ${opts[chosen]}. The label on the screen is ${GRADES[g.grade].label}, which only says how seldom the chart does this. ${"Measured by itself the hand came out close, so it is probably wrong and not certainly."}`;
+    if (near) out[out.length - 1] = `The player chose: ${opts[chosen]}. The app shows "${labelOf(g)}" and gives no grade. ${near.say} It counts neither for nor against the player.`;
     if (d.note) out.push(d.note.replace("You raised", "The player raised"));
-    if (d.then) out.push(`When it was played this answer was graded ${GRADES[d.then].label}. ${near?.say ? "Since then the hand was measured to be close" : "The solver's numbers have changed since"}, so the two do not agree. If the player asks about that grade, say so and go by the numbers here.`);
+    if (d.then) out.push(`When it was played this answer was graded ${GRADES[d.then].label}. ${openOf(d) ? "Since then every opening hand of this seat was measured by itself" : "The solver's numbers have changed since"}, so the two do not agree. If the player asks about that grade, say so and go by the numbers here.`);
   } else out.push("The player is looking at this spot and has not chosen an action.");
   out.push(...[moneyLine(d, chosen, { simple }), seatLine(d)].filter(Boolean));
   out.push(exactness(d));
@@ -387,7 +389,7 @@ export function suggestions(ctx) {
   const c = ctx.chosen;
   const out = [];
   const g = c !== undefined && c !== null && d.acts[c] ? grade(d, c, { simple: ctx.sm }) : null;
-  if (g?.tied) out.push("What makes this hand so close?");
+  if (g?.tied) out.push(g.tied === "rough" ? `Why does the chart prefer ${opts[top]} here?` : "What makes this hand so close?");
   else if (g && g.score < 100) out.push(top === c ? "What makes this spot close?" : d.freq[top] < 0.6 ? `What is wrong with ${opts[c]} here?` : `Why is ${opts[top]} better than ${opts[c]}?`);
   else if (top >= 0 && holeCards(d)) out.push(d.freq[top] < 0.85 ? "Why does the solver mix here?" : `Why is ${opts[top]} right here?`);
   // What follows names this hand's own cards and seats, so that a tap asks something worth asking here.
@@ -449,7 +451,11 @@ const mainly = (v, names, ok = () => true) => {
   return { ...Object.fromEntries(names.map((n, i) => [n, v.acts[i].t === "f" ? "everything not named here" : list(i)])), ...(odd.size && { uncertain: `${[...odd].slice(0, 16).map((k) => className(k)).join(" ")}${odd.size > 16 ? " and more" : ""} break the order of the chart. Do not name them as part of a range.` }) };
 };
 /** The word on one hand that contradicts its neighbours. */
+/** First in, what our own measurement of this hand says. Exact figures stay out: they are too rough to be quoted. */
+export const openFact = (o) => `Measured by itself, first in: ${openSay(o) || `${o.side === "raise" ? "Raising" : "Folding"} is clearly the better play.`}${o.turned ? ` ${turnedSay(o)} The numbers here show the better play and not that chart, so argue for the ${o.side}. If the player asks, say that the chart alone would do the other thing.` : ""}`;
 const oddOne = (v, k) => {
+  const o = v.measured?.[k];
+  if (o) return { checked: openFact(o) };
   const j = v.grid[k] ? outOfOrder(v, k) : null;
   return j === null ? {} : { uncertain: `The chart contradicts itself here: ${className(j)} does the opposite. Say that this is noise and go by the hands around it.` };
 };

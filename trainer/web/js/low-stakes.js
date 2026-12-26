@@ -9,7 +9,7 @@
 // opponent was held to them (test/tutor/low-measure.mjs). A rule that did not is not in here. Nothing here is a measured fact about
 // real players, so every sentence about them says "often", "usually" or "rarely", and none has a number.
 import { CLASS, COMBOS, className, classOf, combo, read } from "./cards.js";
-import { closeness } from "./close-opens.js";
+import { closeness, openOf } from "./close-opens.js";
 import { equity, preflop } from "./engine.js";
 import { counts, doubtful, grade, isAggro, kindOf, mainOf, outOfOrder, readPreKey } from "./model.js";
 import { own } from "./plain.js";
@@ -92,6 +92,8 @@ const RANK = "23456789TJQKA";
 const top = (list) => COMBOS.map((x, c) => [c, x]).filter(([, x]) => list.includes(className(classOf(...x)))).map(([c]) => [c, 1]);
 /** Whom one meets when somebody reraises rarely, and when somebody reraises that once more. */
 export const TIGHT = { three: ["AA", "KK", "QQ", "JJ", "AKs", "AKo", "AQs"], four: ["AA", "KK", "QQ", "AKs", "AKo"] };
+/** First in: the hands that win with loose callers behind as well. A light open (`light`) is worth less than such callers cost: below 0.06 bb on the button, 0.08 before it. */
+const STRONG = ["AA", "KK", "QQ", "JJ", "AKs", "AKo", "AQs"];
 export const LARGE = 4.2; // the bigger open the charts were trained on
 
 /** Everything adviceOf() needs that has to be looked up. */
@@ -104,13 +106,14 @@ export async function meetLow(d) {
     const deep = !read_.stacks && (read_.stack || 100) >= 100;
     const opt = read_.stacks ? { stacks: read_.stacks } : preOpt(read_.stack || 100, d.seats.length);
     const ups = d.line.filter((t) => /^[ra]/.test(t));
-    const pre = { live: isLive(), play: null, tight: null };
+    const pre = { live: isLive(), play: null, tight: null, light: false };
     const plays = (pf) => {
       const f = pf.acts?.findIndex((a) => a.t === "f") ?? -1;
       const q = pf.grid?.[k];
       return pf.over || !pf.known || f < 0 || !q || outOfOrder(pf, k) !== null ? null : 1 - q[f] / (sum(q) || 1);
     };
-    if (deep && d.line.every((t) => t === "f") && !d.view.other) pre.play = pc(plays(await preflop(d.line, { ...opt, big: true })));
+    const o = openOf(d); // first in: what the open is worth, where it was measured
+    if (o && o.side === "raise" && ["lean", "even"].includes(o.how)) pre.light = o.value < (d.seats.length - 1 - d.line.length > 2 ? 0.08 : 0.06);
     if (deep && ups.length === 1 && !d.line.includes("c") && parseFloat(ups[0].slice(1)) < 3.6) pre.play = pc(plays(await preflop(d.line.map((t) => (t === ups[0] ? "r" + LARGE : t)), opt)));
     if (ups.length === 2 || ups.length === 3) {
       const free = top(TIGHT[ups.length === 2 ? "three" : "four"]).filter(([c]) => !COMBOS[c].some((x) => d.hero.cards.includes(x)));
@@ -192,12 +195,13 @@ function preAdvice(f) {
   const fold = best(f, "fold");
   if (f.limps) return main.k === "raise" && f.called >= 0.5 ? is("raise limpers", f.main, ["calls", "crowd"], "Raise bigger. Players who limp often call anyway, so let them pay with worse hands.", { size: 1 }) : null;
   if (f.first) {
-    if (main.k !== "raise" || !f.live) return null;
-    if (f.play !== null && f.play < 0.5) return is("open less", fold, ["opens", "crowd"], `Fold ${f.hand} if your table makes you raise big. With a bigger raise our chart lets it go too, and here several players often call.`);
-    return f.called >= 0.5 ? is("open bigger", f.main, ["calls", "opens"], `Raise bigger with ${f.hand}. Bigger opens are normal at live tables, and players there often call with worse hands anyway.`, { size: 1 }) : null;
+    if (main.k !== "raise") return null;
+    // Callers behind cost a light open more than it earns (big-opens-plan.md, "Rake and callers"): with them one opens tighter, never wider.
+    if (f.light) return is("open less", fold, ["calls", "crowd"], `With loose callers behind, fold ${f.hand}. This open earns next to nothing as it is, and it lives on folds that often do not come.`);
+    return f.live && STRONG.includes(f.hand) ? is("open bigger", f.main, ["calls", "opens"], `Raise bigger with ${f.hand}, not with more hands. Bigger opens are normal at live tables, and players there often call them with worse.`, { size: 1 }) : null;
   }
   if (f.ups === 1) {
-    if (main.k === "call" && f.live && f.play !== null && f.play < 0.5) return is("defend less", fold, ["opens"], `Fold ${f.hand} to a bigger raise. Live players usually open bigger than this, and then our chart lets it go too.`);
+    if (main.k === "call" && f.live && /o$/.test(f.hand) && f.play !== null && f.play < 0.2) return is("defend less", fold, ["opens"], `Fold ${f.hand} to a bigger raise. Live players usually open bigger than this, and then our chart lets it go too.`);
     if (main.k !== "raise" || f.called === null) return null;
     if (f.called >= 0.5) return is("reraise bigger", f.main, ["calls"], `Raise bigger with ${f.hand}. Players here often call a reraise with worse hands.`, { size: 1 });
     const to = f.freq[best(f, "call")] >= 0.1 ? best(f, "call") : f.called < 0.42 ? fold : -1;

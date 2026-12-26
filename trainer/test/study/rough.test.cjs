@@ -20,9 +20,14 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await study({ line: [], players: 6 });
     ok(await see(".pf-key", "Either way is fine"), at("the chart says what a grey hand is"));
     const grey = await p.locator('.grid13 button[aria-label$="either way is fine"]').count();
-    ok(grey > 10, at(`and has some (${grey})`));
+    ok(grey > 4, at(`and has some (${grey})`));
     await p.locator('.grid13 button[aria-label="Q5s: either way is fine"]').click();
-    ok(await see(".wk-play", "Either way is fine with Q5s") && (await p.locator(".tile").allInnerTexts()).join(" ").includes("%"), at("a hand is told so, beside its own numbers"));
+    ok(await see(".wk-play", "Either way is fine here") && (await p.locator(".tile").allInnerTexts()).join(" ").includes("%"), at("a hand is told so, beside its own numbers"));
+    // The chart alone would fold it 93 times in 100.
+    await study({ line: ["f", "f"], players: 6 });
+    await p.locator('.grid13 button[aria-label^="A2s"]').click();
+    const a2 = (await see(".wk-play", "Raising is probably a little better here[^]*Our chart mostly folds it, but a more exact check found the raise slightly better")) && (await p.locator(".tile").allInnerTexts()).join(" ").replace(/\s+/g, " ");
+    ok(/Fold 0%.*Raise.* 100%/.test(a2), at(`A2s in the cutoff is a raise, and it says that the chart is not (${a2})`));
     await study({ line: ["f", "f", "r2.5"], players: 6 });
     ok(await see(".wk-main .notice", "^Rough: this chart calls too often") && (await p.locator(".rough-calls").count()) === 1, at("calls are called rough, once"));
     const chart = await p.evaluate(() => { const r = document.querySelector(".grid13").getBoundingClientRect(), n = document.querySelector("#rail").getBoundingClientRect(); return r.bottom <= (n.top > 10 ? n.top : innerHeight) + 1; });

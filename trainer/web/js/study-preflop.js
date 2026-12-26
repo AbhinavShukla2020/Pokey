@@ -11,14 +11,14 @@ import { libraryIndex } from "./tree.js";
 import { mixFill, rangeGrid } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
 import { actLabel, actSay, amount, bringUp, count, drillLink, ev2, evIn, evs, evShort, handsIn, num, onlyRow, readLine, resolve, sameLine, seg, shade, share, spotName, strip, tiles, TOKEN, trail, tutorLink } from "./study-kit.js";
-import { icon } from "./app.js";
+import { go, icon } from "./app.js";
 import { unit } from "./setup.js";
 import { BORROWED, beforeLojack, borrowed, tighter } from "./seats.js";
-import { closeOpens, evenHands, evenSay } from "./close-opens.js";
+import { eitherWay, openSay, turnedSay } from "./close-opens.js";
 import { settings } from "./settings.js";
 import { chartShape, notHere } from "./waiting.js";
 import { rangeText } from "./rangepicker.js";
-import { ROUGH, ROUGH_CALLS, disorder, roughCalls, roughness } from "./tutor-facts.js";
+import { ROUGH, ROUGH_CALLS, disorder, openFact, roughCalls, roughness } from "./tutor-facts.js";
 
 // "R" stands for the raise size the solver was trained with at that point.
 const SPOTS = {
@@ -222,7 +222,9 @@ export async function show(el, opt, ctx) {
     let eq = null; // equity of every hand against the rival, once worked out
     const held = (k, weight) => ({ ...strengthCell(eq, k), weight, title: `${pct(reach[k])} in range${eq ? `, equity ${pct(eq.by[k])}` : ""}` });
     let peek = null; // the action a mouse rests on
-    let even = new Map(); // hands that may as well be opened as folded, once the list is here
+    const open = (k) => pf.measured?.[k]; // what was measured of this hand; only a tie is grey
+    const grey = (k) => { const o = open(k); return !!o && eitherWay(o); };
+    const told = (k) => { const o = open(k); return o ? [openSay(o), turnedSay(o)].filter(Boolean).join(" ") : ""; };
     const cells = (k) => {
       const w = Math.min(1, reach[k] * scale);
       const q = seat === me ? pf.grid[k] : null;
@@ -237,7 +239,7 @@ export async function show(el, opt, ctx) {
         const only = q.map((x, i) => (i === f ? x : 0));
         return { fill: mixFill(only, pf.acts), weight, title: `${actLabel(pf.acts[f])} ${pct(q[f])}`, dim: q[f] < 0.005 };
       }
-      if (even.get(k) === "even") return { fill: "var(--even)", weight, note: lens === "mixev" ? evShort(e) : "", title: "either way is fine" };
+      if (grey(k)) return { fill: "var(--even)", weight, note: lens === "mixev" ? evShort(e) : "", title: "either way is fine" };
       return { fill: mixFill(q, pf.acts), weight, note: lens === "mixev" ? evShort(e) : "", title: pf.acts.map((a, i) => `${actLabel(a)} ${pct(q[i])}`).join(", ") };
     };
     fill(felt, seen(pf, line, me));
@@ -252,13 +254,16 @@ export async function show(el, opt, ctx) {
         h("div.wk-say", { class: hand || seat !== me || !ok ? "" : "whole" }, h("h3", hand ? `${names[me]} with ${className(k)}` : `${names[me]}, whole range`),
           hand && k === state.k ? h("button.btn.quiet.small", { type: "button", onclick: () => choose(null) }, "Whole range") : h("span.soft.num", total && !hand ? `${total.combos.toFixed(0)} combos, ${pct(total.combos / 1326)} of hands` : "")),
         tiles(pf.acts, hand ? q : total?.mix, { combos: total && !hand ? total.combos : undefined, ev: q && pf.worth ? pf.worth.map((a) => a[k] / 100) : null, chosen: done === undefined ? -1 : pf.acts.findIndex((a) => TOKEN(a) === done), onPick: follow, onPeek: seat === me && ok && ((i) => { peek = i; grid.paint(); }) }),
-        hand && even.has(k) && h("p.pf-even", evenSay(k, even.get(k))),
+        hand && told(k) && h("p.pf-even", told(k)),
         h("p.soft.small", !hand ? (ok || seat !== me ? "Tap an action to follow it, or a hand to see how it is played." : "Tap an action to follow it.")
           : !q ? "Not trained in this line." : w < 0.02 ? "This hand does not normally get here, so its strategy is a guess at best."
             : `${w > 0.995 ? `Every ${className(k)} gets here.` : `${pct(w, w < 0.1 ? 1 : 0)} of ${names[me]}'s ${className(k)} gets here, the rest was played another way.`}${pf.worth ? ` EV in ${evIn()} from here on, estimated by playing the hand out many times.` : ""}`));
     };
     const ask = h("div.wrap.wk-links");
-    const drawAsk = () => fill(ask, tutorLink(() => topic(pf, line, state.k ?? undefined), state.k === null ? "Ask the tutor" : `Ask about ${className(state.k)}`), ok && h("button.btn.small.quiz-start", { type: "button", onclick: quiz }, "Quiz me here"), drillLink(!lent && drillFor(line, state)));
+    const drawAsk = () => fill(ask, tutorLink(() => topic(pf, line, state.k ?? undefined), state.k === null ? "Ask the tutor" : `Ask about ${className(state.k)}`), ok && h("button.btn.small.quiz-start", { type: "button", onclick: quiz }, "Quiz me here"), drillLink(!lent && drillFor(line, state)),
+      onSheet(line) >= 0 && h("button.btn.small", { type: "button", onclick: () => go("opening", { seat: onSheet(line), from: "study" }) }, "Opening hands on one page"));
+    /** Which of the four seats of opening-page.js is to act here, or -1. */
+    function onSheet(l) { return state.players >= 6 && state.stack === 100 && l.length >= state.players - 6 && l.length < state.players - 2 && l.every((t) => t === "f") ? l.length - (state.players - 6) : -1; }
     /** Hands from this range as questions, with the chart covered until each is answered. */
     const quiz = () => {
       // Only what Practice can deal again counts: the solver's own sizes, at a table it was trained for.
@@ -301,22 +306,14 @@ export async function show(el, opt, ctx) {
       const q = seat === me ? pf.grid[k] : null;
       if (reach[k] < 0.0005 && !q) return null;
       return [h("div.hv-top", h("b", className(k)), h("span.num", count(reach[k] * classSize(k)))),
-        q && even.get(k) === "even" && h("div.hv-row", "Either way is fine"),
+        q && grey(k) && h("div.hv-row", "Either way is fine"),
         q && pf.acts.map((a, i) => h("div.hv-row.num", { class: q[i] < 0.005 ? "soft" : "" }, h("span", actLabel(a)), h("b", share(q[i])))),
         (eq || (priced && q)) && h("div.hv-facts.num", priced && q && h("span", "EV ", h("b", ev2(evOf(k)))), eq && h("span", "Equity ", h("b", pct(eq.by[k]))))];
     });
     drawPlay(state.k);
     drawAsk();
     const key = h("p.pf-key");
-    // The list comes after the chart, which does not wait for it.
-    if (seat === me && ok) closeOpens().then(() => {
-      even = evenHands(pf, line, conf());
-      if (!even.size) return;
-      grid.paint();
-      if (lens.startsWith("mix") && [...even.values()].includes("even")) fill(key, h("i"), "Either way is fine: open or fold, it comes out about the same.");
-      shown = undefined;
-      drawPlay(state.k);
-    });
+    if (seat === me && lens.startsWith("mix") && pf.grid?.some((q, k) => q && grey(k))) fill(key, h("i"), "Either way is fine: open or fold, it comes out about the same.");
     const only = seat === me && ok && lens.startsWith("mix") && onlyRow(pf.acts, { value: state.focus, onPick: (i) => ((state.focus = i), grid.paint()) });
     const view = h("select.view", { "aria-label": "What the chart shows" }, views.map(([v, t]) => h("option", { value: v, selected: v === lens }, t)));
     view.addEventListener("change", () => set({ lens: view.value, focus: null }));
@@ -399,8 +396,8 @@ export async function show(el, opt, ctx) {
     pf.seats.forEach((s, i) => i !== pf.seat && !s.folded && pf.log.some((l) => l.seat === i) && facts.push(`${names[i]}'s range so far: ${pct(handsIn(s.reach) / 1326, 1)} of hands: ${rangeText(s.reach.map((x) => (x > 0.3 ? 1 : 0)))}.`));
     if (k !== undefined && pf.grid[k]) facts.push(`The hand in question is ${className(k)}: ` + pf.acts.map((a, i) => `${bareLabel(a)} ${pct(pf.grid[k][i])}`).join(", ") + ".");
     if (k !== undefined && trained(pf)) {
-      const how = evenHands(pf, line, conf()).get(k);
-      if (how) facts.push(evenSay(k, how));
+      const o = pf.measured?.[k];
+      if (o) facts.push(openFact(o));
     }
     if (lent) facts.push(over(pf).lent || BORROWED);
     if (over(pf).rough) facts.push(ROUGH_CALLS);

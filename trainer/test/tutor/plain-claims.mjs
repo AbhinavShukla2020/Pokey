@@ -6,6 +6,8 @@ import fs from "node:fs";
 import { cards as C, load, model } from "./app.mjs";
 import * as pre from "./pre-rules.mjs";
 
+const { openOf } = await load("close-opens.js"); // only for how often the chart itself opens a hand
+
 const sum = (l) => l.reduce((a, b) => a + b, 0);
 const W = (l) => sum(l.map((x) => x[1]));
 const kind = (a) => (model.isAggro(a) ? "r" : a.t);
@@ -457,7 +459,11 @@ export function calledWrong(m, d, i, { simple } = {}) {
   if (a.t !== KINDS[m[1]] || !model.counts(g) || g.score === 100) return false;
   const kinds = d.acts.map((x) => (model.isAggro(x) ? "r" : x.t));
   const mine = kinds.map((k, j) => (k === kinds[i] ? j : -1)).filter((j) => j >= 0);
-  if (measured(d) !== undefined) return m[0] === `${m[1]} is probably a mistake here.` && Math.round(d.freq[i] * 100) === 0;
+  const r = measured(d);
+  if (r) {
+    const [lost, right] = [Math.abs(r[1]) / 5, r[0] === "open" ? "r" : "f"];
+    return r[0] !== "close" && kinds[i] !== right && m[0] === `${m[1]} is a ${r[3] || lost < 0.025 ? "small " : lost < 0.08 ? "" : "big "}mistake here.`;
+  }
   if (/most of the time/.test(m[0])) return !d.ev && mine.reduce((n, j) => n + d.freq[j], 0) < 0.15 && mine.reduce((n, j) => n + d.freq[j], 0) >= 0.04 && g.grade === "inaccuracy";
   // Too many calls against a 3-bet from a blind: only a call instead of a fold is wrong for certain.
   const loose = d.wide && !(m[1] === "Calling" && model.kindOf(d.acts[model.mainOf(d)]) === "fold");
@@ -469,11 +475,13 @@ export function calledWrong(m, d, i, { simple } = {}) {
   const short = Math.max(...d.ev) - Math.max(...mine.map((j) => d.ev[j]));
   return short > 0 && (g.grade === "inaccuracy" && mine.reduce((n, j) => n + d.freq[j], 0) < 0.001 ? "mistake" : g.grade) === (/small/.test(m[0]) ? "inaccuracy" : /big/.test(m[0]) ? "blunder" : "mistake") && /very likely/.test(m[0]) === (!!d.multi && d.street === 1);
 }
-/** "The chart mostly folds this hand, but it is close ...": the hand is on the measured list for this seat, table, size and depth, and the chart does now and then what the player did. */
-export const NEAR = /^The chart mostly (folds|opens) this hand, but it is close(?:: as far as we can measure, (opening|folding) it costs next to nothing|, too close to call the (raise|fold) wrong)\.$/;
+/** "Raising is probably a little better here ...": the hand is marked close for this seat, table, size and depth, and the player did the other thing. */
+export const NEAR = /^(?:(Raising|Folding) is probably a little better here, and (raising|folding) costs next to nothing|(Either way) is fine here: as far as we can measure, raising and folding come out about the same|This one is close: our chart always (raise|fold)s it, but as far as we can measure, (raising|folding) costs next to nothing|(Not sure): our chart (raise|fold)s this hand more often but does both, and we could not measure it exactly enough to say which is better|The (raise|fold) is the play to learn here, though we could not measure this hand exactly enough to call the (raise|fold) wrong)\.$/;
+/** "Our chart mostly folds it, but a more exact check found the raise slightly better." */
+export const TURNED = /^Our chart (always |mostly |)(folds|opens) it( a little more often than not|), but a more exact check found the (raise|fold) slightly better\.$/;
 const MEASURED = JSON.parse(fs.readFileSync(new URL("../../web/data/close-opens.json", import.meta.url)));
 const FIRST_OUT = { 7: 1, 8: 2 }; // seats whose marks failed their check
-/** What opening earns over folding by that list, or undefined where it says nothing. */
+/** [mark, value of opening over folding, error, weak] by that list, or undefined where it says nothing. */
 export function measured(d) {
   const n = d.seats.length;
   if (d.street || d.ev || d.opened || !d.line?.every((t) => t === "f") || d.line.length > n - 3 || d.line.length < (FIRST_OUT[n] || 0) || ![6, 7, 8].includes(n)) return undefined;
@@ -481,10 +489,22 @@ export function measured(d) {
   return MEASURED.marks[n - 1 - d.line.length][C.className(C.classOf(...d.hero.cards))];
 }
 export function calledNear(text, d, i) {
-  const m = NEAR.exec(text);
-  const [v, up] = [measured(d), d.acts[i].t === "r"];
-  const loss = up ? -v : v;
-  return v !== undefined && model.grade(d, i).tied === true && Math.round(d.freq[i] * 100) > 0 && m[1] === (up ? "folds" : "opens") && (m[2] ? m[2] === (up ? "opening" : "folding") && loss <= 0.05 : m[3] === (up ? "raise" : "fold") && loss > 0.05);
+  const [, better, cheap, either, always, free, unsure, more, learn, not] = NEAR.exec(text);
+  const r = measured(d);
+  if (r?.[0] !== "close" || !(model.grade(d, i).tied || model.grade(d, i).score === 100) || (d.freq[1] > 0.5) === (d.acts[i].t === "r")) return false;
+  const [, v, e] = r;
+  const best = d.freq[1] > 0.5 ? "r" : "f";
+  const is = (w) => w.toLowerCase()[0] === best;
+  const both = d.freq.every((x) => x > 0.005);
+  if (e > 0.05) return unsure ? is(more) && d.freq.every((x) => x > 0.2) : !!learn && is(learn) && !is(not);
+  if (better) return is(better) && !is(cheap) && (best === "r" ? v : -v) >= 0.02;
+  return Math.abs(v) <= Math.max(0.02, e) && (either ? both : !!always && is(always) && !is(free) && !both);
+}
+export function calledTurned(text, d) {
+  const [, how, does, , side] = TURNED.exec(text);
+  const [r, o] = [measured(d), openOf(d)];
+  const x = Math.max(o.was, 1 - o.was);
+  return !!r && (does === "opens") === (o.was > 0.5) && (side === "raise") === (d.freq[1] > 0.5) && (side === "raise") !== (does === "opens") && (r[0] === "close" ? Math.abs(r[1]) > r[2] && r[2] <= 0.05 : (r[0] === "open") === (side === "raise")) && (side === "raise") === (r[1] > 0) && (how === "always " ? x > 0.99 : how ? x >= 0.595 : x < 0.605);
 }
 /** The kind of play is fine and its size is not. */
 export const SIZE = /^This size is a mistake here(?:, but (betting|raising) itself is not\.$|\. (?:(A bigger bet|A smaller bet|A bigger raise|A smaller raise|Another size) comes too close to (folding|checking|calling) to be called wrong\.$|(?:The solver does (bet|raise) this hand now and then|(?:Another size|A (bigger|smaller) (bet|raise)) is fine), though (?:the solver (folds|checks|calls) (more often|too)|(folding|checking|calling) earns a little more)\.$))/;
@@ -528,7 +548,7 @@ export function verdictFault(p, d, i) {
   const [g, all] = [model.grade(d, i), model.grade(d, i, { simple: true })];
   const best = d.multi ? d.ev.indexOf(Math.max(...d.ev)) : model.mainOf(d);
   const bad = [g, all].every((x) => model.counts(x) && x.score < 100) && model.kindOf(d.acts[i]) !== model.kindOf(d.acts[best]);
-  if (g.tied) return NEAR.test(sentences(p.text)[0]) ? "" : "plain: an open too close to call is called that in the first words";
+  if (g.tied || (g.score === 100 && NEAR.test(sentences(p.text)[0]))) return NEAR.test(sentences(p.text)[0]) ? "" : "plain: an open too close to call is called that in the first words";
   const said = sentences(p.text).findIndex((s) => WRONG.test(s) || NEAR.test(s));
   if (/uncertain|no sure answer|equally good|worth (about )?the same|No mistake to make|too little to call \S+ wrong|costs almost nothing|costs little|is not far behind|Both are fine/.test(p.text)) return said >= 0 ? "plain: unsure, and still called a mistake" : "";
   if (SIZE.test(sentences(p.text)[0])) return "";
@@ -542,7 +562,8 @@ export function verdictFault(p, d, i) {
 const DOUBTS = /not sure|cannot (?:say|tell)|not swear|uncertain|no sure answer|too little to call|too close|too rough to say|hard to say|\bmaybe\b|\bperhaps\b/i;
 export function voiceFault(p, d, i) {
   const g = model.grade(d, i);
-  if (g.tied) return ""; // NEAR has its own words
+  // An open too close to call has its own words (NEAR, held against the measurement), and the heading over those calls it close as well.
+  if (g.tied || (g.close && !d.street && NEAR.test(sentences(p.text)[0]))) return "";
   const [first] = sentences(p.text);
   const doubts = DOUBTS.test(p.text.replace(/^This size is a mistake here\. [^.]*comes too close to \w+ to be called wrong\./, ""));
   if (model.counts(g) && g.score < 100 && /costs almost nothing|costs little|is not far behind|Either is fine|Both are fine|No mistake to make|does not matter which/.test(p.text)) return "plain: graded as wrong, and the words call it fine";
@@ -554,6 +575,7 @@ function run(rules, text, ...how) {
   let hit = null;
   if (SIZE.test(text)) return { kind: "plain: the verdict", ok: sizeWrong(text, how[1], how.at(-1)), text };
   if (NEAR.test(text)) return { kind: "plain: an open too close to call", ok: calledNear(text, how[1], how.at(-1)), text };
+  if (TURNED.test(text)) return { kind: "plain: not the chart's own play", ok: calledTurned(text, how[1]), text };
   const wrong = WRONG.exec(text);
   if (wrong) return { kind: "plain: the verdict", ok: calledWrong(wrong, how[1], how.at(-1)), text };
   for (const [k, re, f] of rules) {

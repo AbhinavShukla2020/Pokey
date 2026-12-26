@@ -106,19 +106,20 @@ const noted = (d, i) => F.decisionFacts(d, i).join(" ");
 /* ---------- opens that were measured to be close ---------- */
 const HARD = /\b(?:mistakes?|wrong)\b/i;
 /** What is said about a close one may hold "too close to call wrong" and the name of the label, and nothing else of the kind. */
-const left = (t) => t.replace(/too close to call (?:wrong|the \w+ wrong)|Do not call it wrong|The label (?:on the screen )?(?:is )?(?:Mistake|Inaccuracy)/g, "");
+const left = (t) => t.replace(/too close to call wrong|exactly enough to call the \w+ wrong|(?:not measured )?well enough to call (?:it |that )?wrong|not proven wrong|from before that was known|Do not call it wrong|The label (?:on the screen )?(?:is )?(?:Mistake|Inaccuracy)/g, "");
 
 test("a close open is never called a mistake, in no place", async () => {
   const { runFacts, review } = notes;
   let n = 0;
-  for (const [k, c, i] of [["pf|f f f", "Qc6d", 1], ["pf|f f f", "Jc9d", 0], ["pf|f f", "Qc4d", 1], ["pf|f f", "5c5d", 0], ["pf|f f|100|7", "Tc7c", 1], ["pf|f f|100|8", "8c8d", 0]]) {
+  for (const [k, c, i] of [["pf|f f f", "Qc6d", 1], ["pf|f f f", "Jc9d", 0], ["pf|f f", "Qc4d", 1], ["pf|f f", "5c5d", 0], ["pf|f f", "Ah2h", 0], ["pf|", "As2d", 1], ["pf|f f|100|7", "Tc7c", 1], ["pf|f f|100|8", "8c8d", 0]]) {
     const d = await at(k, c);
     const g = model.grade(d, i);
     assert.equal(Near.closeness(d, i)?.v, "close", k + c);
-    assert.equal(g.tied, true);
+    const label = g.tied === "rough" ? "Not sure" : "Close";
+    assert.equal(model.labelOf(g), label);
     n++;
     const v = H.verdict(d, i);
-    assert.match(v, /^The chart mostly (folds|opens) this hand, but it is close/);
+    assert.match(v, label === "Close" ? /next to nothing|^Either way is fine/ : /could not measure (it|this hand) exactly enough/);
     const p = why(d, i).plain.text;
     assert.ok(p.startsWith(v), p);
     const a = { ...model.attempt(d, i), t: 1 };
@@ -129,32 +130,31 @@ test("a close open is never called a mistake, in no place", async () => {
     const back = R.lookBack([{ ...a, g: "mistake" }]);
     const own = F.decisionFacts(d, i).find((l) => /The player chose/.test(l));
     const said = {
-      verdict: v, plain: p, note: lead.opening({ decision: d, chosen: i }).note.match(/The app shows "Close".*?hangs on it\./)[0], facts: own, card: card.costWords(card.unpack(a), i), say: card.spotSay(card.unpack(a), i),
+      verdict: v, plain: p, note: lead.opening({ decision: d, chosen: i }).note.match(/The app shows "(?:Close|Not sure)".*?(?:hangs on it|the way it does)\./)[0], facts: own, card: card.costWords(card.unpack(a), i), say: card.spotSay(card.unpack(a), i),
       run: runFacts(all, r)[0].filter((l) => /against the solver/.test(l)).join(" "), text: R.reviewText(back), look: R.reviewFacts(back).filter((l) => !/Biggest/.test(l)).slice(0, 2).join(" "),
       head: ["wrong", "minor", "main"].map((x) => think.headline(x, d, i, {})).join(" ").replace(/your reason is wrong/g, ""), whole: H.ruling({ bad: 0, near: 1, judged: 2, lost: 0 }),
     };
     for (const [where, t] of Object.entries(said)) assert.doesNotMatch(left(t).replace(/^No (?:clear )?mistakes in/, ""), HARD, `${where}: ${t}`);
     assert.deepEqual(back.worst, []);
     assert.equal(check.atOdds(`Your ${i ? "raise" : "fold"} is fine.`, d, i), null);
-    assert.equal(check.atOdds(`Your ${i ? "raise" : "fold"} was a mistake.`, d, i), "Close");
+    assert.equal(check.atOdds(`Your ${i ? "raise" : "fold"} was a mistake.`, d, i), label);
     assert.equal(R.lookBack([a]).n, 0, "a new answer counts for nothing");
-    assert.equal(card.gradeOf(card.unpack(a), i).tied, true);
+    assert.equal(card.gradeOf(card.unpack(a), i).tied, g.tied);
     assert.equal(card.gradeOf(card.unpack({ ...a, g: "mistake" }), i).grade, "mistake", "a stored grade stays");
     assert.doesNotMatch(noted(d, i), /Mistake|Inaccuracy/);
   }
-  assert.equal(n, 6);
+  assert.equal(n, 8);
 });
 
-test("a hand the chart never opens is probably a mistake when it came out close, and one that is clear stays a mistake", async () => {
-  const never = await at("pf|", "Ac2d");
-  assert.equal(H.verdict(never, 1), "Raising is probably a mistake here.");
-  assert.match(F.decisionFacts(never, 1).join(" "), /probably wrong and not certainly/);
-  assert.match(think.headline("wrong", never, 1, {}), /^The raise is probably wrong, and your reason is wrong\.$/);
+test("a hand that is clear is graded by what the other play gives up", async () => {
+  const small = await at("pf|f f", "Kh3h");
+  assert.equal(H.verdict(small, 0), "Folding is a small mistake here.");
+  assert.match(F.decisionFacts(small, 0).join(" "), /Our chart .*folds it.* argue for the raise/);
   const d = await at("pf|f f f", "7c2d");
   assert.equal(H.verdict(d, 1), "Raising is a mistake here.");
-  assert.match(F.decisionFacts(d, 1).join(" "), /Grade: Mistake/);
+  assert.match(F.decisionFacts(d, 1).join(" "), /Grade: (Mistake|Inaccuracy)/);
   const aces = await at("pf|f f f", "AhAd");
-  assert.equal(H.verdict(aces, 0), "Folding is a mistake here.");
+  assert.equal(H.verdict(aces, 0), "Folding is a big mistake here.");
   assert.equal(R.lookBack([{ ...model.attempt(aces, 0), t: 1 }]).worst.length, 1);
   assert.match(R.reviewText(R.lookBack([{ ...model.attempt(aces, 0), t: 1 }])), /^1 of 1 decisions in this run was wrong/);
 });
@@ -163,7 +163,7 @@ test("in the player's own hands an open is close only at the measured size", asy
   const [{ judgePreflop }, { preflop }, { cards }] = await Promise.all([load("hhparse.js"), load("engine.js"), import("./app.mjs")]);
   const hand = (to) => ({ n: 6, hero: 4, cards: cards.parse("Qc4d"), stacks: Array(6).fill(100), notes: [], board: [], acts: [{ p: 2, t: "f", s: 0 }, { p: 3, t: "f", s: 0 }, { p: 4, t: "r", to, s: 0 }] });
   const said = async (to) => { const x = await judgePreflop(hand(to), 2, preflop); await drills.rangeEquity(x.decision); return why(x.decision, x.chosen).plain.text; };
-  assert.match(await said(2.5), /^The chart mostly folds this hand, but it is close/);
+  assert.match(await said(2.5), /next to nothing|^Either way is fine/);
   assert.match(await said(3), /^Raising is a mistake here\./);
 });
 

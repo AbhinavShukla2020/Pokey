@@ -23,7 +23,7 @@ const a = (k, size = 0) => ({ k, size });
 const bet = (i, size, wide, more) => ({ i, size, aim: "value", beats: wide, wide, wideEq: wide, pairs: true, ...more });
 const post = (more) => ({ street: 3, group: 2, draw: "", main: 0, facing: false, raised: false, beats: 0.5, mix: [1, 1, 1], ev: [1, 1, 1], acts: [a("check"), a("raise", 0.33), a("raise", 0.75)], own: "your top pair", bets: [null, null, null], ...more });
 const face = (more) => post({ facing: true, pot: 10, ev: [0, 0.1, 0], size: 1, need: 0.33, beats2: 0.2, equity2: 0.2, acts: [a("fold"), a("call"), a("raise", 3)], main: 1, ...more });
-const pre = (more) => ({ street: 0, hand: "K9o", live: true, first: false, ups: 0, limps: false, need: 0.35, called: 0.4, main: 1, acts: [a("fold"), a("raise")], freq: [0, 1], play: null, tight: null, ...more });
+const pre = (more) => ({ street: 0, hand: "K9o", live: true, first: false, ups: 0, limps: false, need: 0.35, called: 0.4, main: 1, acts: [a("fold"), a("raise")], freq: [0, 1], play: null, tight: null, light: false, ...more });
 const three = { acts: [a("fold"), a("call"), a("raise")], freq: [0, 0, 1], main: 2, ups: 1 };
 const crowd = (more) => ({ multi: true, street: 2, foes: 3, ahead: 0.7, main: 1, facing: false, pot: 10, size: 0, acts: [a("check"), a("raise")], freq: [0, 1], ev: [1, 2], worse: 0.7, better: 0.3, own: "your set", ...more });
 const RULES = [
@@ -39,8 +39,8 @@ const RULES = [
   ["call", face({ equity2: 0.6 }), 1, /still wins often enough/],
   ["fold", face({ main: 0 }), 0, /like the solver/],
   ["raise limpers", pre({ limps: true, called: 0.6 }), 1, /^Raise bigger/],
-  ["open less", pre({ first: true, play: 0.1 }), 0, /^Fold K9o if your table/],
-  ["open bigger", pre({ first: true, called: 0.6 }), 1, /^Raise bigger/],
+  ["open less", pre({ first: true, light: true, live: false }), 0, /^With loose callers behind, fold K9o/],
+  ["open bigger", pre({ first: true, hand: "AKs" }), 1, /^Raise bigger with AKs, not with more hands/],
   ["defend less", pre({ ...three, freq: [0, 1, 0], main: 1, play: 0.1 }), 0, /^Fold K9o to a bigger raise/],
   ["reraise bigger", pre({ ...three, called: 0.6 }), 2, /^Raise bigger/],
   ["light reraise", pre({ ...three, called: 0.35 }), 0, /^Fold/],
@@ -57,7 +57,7 @@ for (const [rule, f, to, words] of RULES) test(`the rule "${rule}"${f.street ? "
   assert.ok(x.because.length && x.because.every((k) => low.PLAYERS[k]));
 });
 test("no word where the hand gives no ground for one", () => {
-  for (const f of [null, face({ size: 0.33 }), face({ ev: [0, 3, 0] }), post({ street: 2, main: 1, bets: [null, bet(1, 0.5, 0.1, { aim: "bluff" }), null] }), face({ equity2: 0.36 }), pre({ first: true, live: false, called: 0.7 }), post({ main: 1, mix: [1, 1, 0], bets: [null, bet(1, 0.33, 0.5, { aim: "none" }), bet(2, 0.75, 0.9)] })]) assert.equal(low.adviceOf(f), null, JSON.stringify(f));
+  for (const f of [null, face({ size: 0.33 }), face({ ev: [0, 3, 0] }), post({ street: 2, main: 1, bets: [null, bet(1, 0.5, 0.1, { aim: "bluff" }), null] }), face({ equity2: 0.36 }), pre({ first: true, live: false, hand: "AA" }), pre({ first: true, called: 0.7 }), post({ main: 1, mix: [1, 1, 0], bets: [null, bet(1, 0.33, 0.5, { aim: "none" }), bet(2, 0.75, 0.9)] })]) assert.equal(low.adviceOf(f), null, JSON.stringify(f));
 });
 test("every rule and assumption stands in the note", () => {
   const note = fs.readFileSync(new URL("../../LOW-STAKES.md", import.meta.url), "utf8");

@@ -5,7 +5,7 @@
 //   ruling({...})   a whole hand: how many decisions were wrong and what they cost, whoever won the pot
 //   verdict(d, i)   "Folding is a big mistake here.": the first sentence under a wrong answer, "" where there is nothing to call wrong.
 //                   An open that was measured to be close (close-opens.js) is called close there, and no mistake
-import { againstChart, closeness } from "./close-opens.js";
+import { againstChart, closeness, openOf } from "./close-opens.js";
 import { counts, grade, kindOf, mainOf } from "./model.js";
 
 export const HONEST = `Being honest, brutally so:
@@ -50,13 +50,12 @@ export function verdict(d, i, { simple } = {}) {
   if ((k !== best || !d.street) && k === "raise" && counts(g) && g.score < 100 && whole.score === 100 && (counts(whole) || (d.street && k !== best))) return k === best ? `This size is a mistake here, but ${d.acts[i].t === "b" ? "betting" : "raising"} itself is not.` : sizeSay(d, i, top);
   if (k === best || [g, whole].some((x) => !counts(x) || x.score === 100)) return "";
   const act = d.acts[i].t === "b" ? "Betting" : ING[k];
-  if (near) return `${act} is probably a mistake here.`;
   // Without a value nobody knows what it costs, only how often the solver does it. Where even that is graded mildly, the chart is not sure enough.
   const often = d.freq.reduce((n, f, j) => n + (kindOf(d.acts[j]) === k ? f : 0), 0);
   // The solver calls too much against a 3-bet from a blind: that a call is wrong there is certain all the same, the rest is not.
   const loose = d.wide && !(k === "call" && best === "fold");
   if (g.loss === null) return loose ? `${act} is probably a mistake here.` : g.grade !== "inaccuracy" ? `${act} is a mistake here.` : often >= 0.15 ? `${act} is probably a small mistake here.` : often >= 0.04 ? `${act} is wrong here most of the time.` : `${act} is probably a mistake here.`;
-  const size = g.grade === "inaccuracy" && never(often) ? "mistake" : g.grade;
+  const size = g.grade === "inaccuracy" && never(often) && !openOf(d) ? "mistake" : g.grade;
   // Flops with three and more players are solved roughly.
   return `${act} is ${d.multi && d.street === 1 ? "very likely " : loose ? "probably " : ""}a ${{ inaccuracy: "small mistake", mistake: "mistake", blunder: "big mistake" }[size]} here.`;
 }

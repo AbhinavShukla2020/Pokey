@@ -6,7 +6,7 @@
 //
 // Every sentence is a claim about this very decision, made from the same solution as the figures, and only when it passes the
 // limits in SAY. test/tutor/plain-claims.mjs works each one out again; a sentence it does not know fails.
-import { tooClose } from "./close-opens.js";
+import { closeness, openOf, tooClose, turnedSay } from "./close-opens.js";
 import { under, verdict } from "./honest.js";
 import { bb, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classOf, className, rank, read, suit } from "./cards.js";
@@ -578,7 +578,8 @@ function against(d, m, list, when) {
 /** What the player's own choice gives up or runs into before the flop. */
 function missedPre(d, i, x, m, opt) {
   const wrong = verdict(d, i, opt);
-  if (wrong && tooClose(d, i)) return wrong; // no word against a choice that is as good
+  const near = closeness(d, i);
+  if (near) return near.say; // no word against a choice that nobody can call wrong
   return under(wrong, slipPre(d, i, x, m, !!wrong));
 }
 function slipPre(d, i, x, m, wrong) {
@@ -633,7 +634,13 @@ function unknown(d, i, m, opt) {
   return { text, tip: told(d, "plain unknown", fitting(m, m.first ? PRE_RULES.open.slice(0, 1) : PRE_RULES.fold.slice(0, 1)))[1], code: "unknown" };
 }
 
+/** Why, and, where the recommended play is not the chart's own, that it is not. */
 function pre(d, i, opt) {
+  const out = preWords(d, i, opt);
+  const more = out && turnedSay(openOf(d));
+  return more ? { ...out, text: join([out.text, more]) } : out;
+}
+function preWords(d, i, opt) {
   const x = becausePre(d);
   const m = d.meet;
   if (!x) return m?.pre ? unknown(d, i, m, opt) : null;

@@ -150,7 +150,7 @@ export async function stepData(x, hand, n, of) {
   if (x.state !== "done") return base;
   const { lines, tip, nums } = await reasons(x);
   const near = !unsure(x) && nearly(x.g, x.d, x.chosen);
-  if (near?.say) lines.unshift(near.say);
+  if (near) lines.unshift(near.say);
   const text = inMoney(hand);
   const best = mainOf(x.d);
   const l = x.d.acts.map((a) => cap(optionWord(hand, a)));
