@@ -157,7 +157,8 @@ function postAdvice(f) {
     // A small turn bet with a hand that can still improve loses little by the calls: no word on those.
     if (mine.aim === "bluff" && mine.wideEq < 0.3 && !(f.street === 2 && mine.size <= 0.5 && mine.wideEq >= 0.1)) {
       const to = f.facing ? (f.ev[best(f, "call")] > 0 ? best(f, "call") : best(f, "fold")) : best(f, "check");
-      if (to < 0) return null;
+      // A bluff that earns the solver a lot is not given up on a guess about how often they call.
+      if (to < 0 || f.ev[f.main] - f.ev[to] >= 0.1 * f.pot) return null;
       return f.facing ? is("bluff raise", to, ["calls"], `${f.acts[to].k === "call" ? "Just call" : "Fold"}. A raise is a bluff here, and low-stakes players often do not fold a pair.`)
         : is("bluff", to, ["calls"], `${f.street === 3 ? "Check and give up" : "Check more often"}. A bet needs folds, and players here often call with any pair.`, { but: "Keep betting against a tight player who folds too much." });
     }
@@ -165,7 +166,7 @@ function postAdvice(f) {
   }
   if (main.k === "check") {
     const good = bets.filter((b) => b.wide >= 0.62).sort((a, b) => b.size - a.size)[0];
-    if (good) return is("thin", good.i, ["calls"], `Bet ${f.own} for value. Players here often call too much with ${who(good)}, and a check lets them off.`);
+    if (good) return is("thin", good.i, ["calls"], `Against people who call too much, bet ${f.own} for value. They often pay with ${who(good)}, and a check lets them off.`);
     if (f.beats < 0.3 && !f.draw && bets.some((b) => b.aim === "bluff")) return same("no bluff", ["calls"], "A bluff works even less against players who often call too much.");
     return null;
   }
@@ -180,8 +181,8 @@ function postAdvice(f) {
   if (!f.raised && !large) return null;
   if (main.k === "call") {
     const room = f.equity2 - f.need;
-    if (f.ev[f.main] >= 0.1 * f.pot) return null; // a clear call stays one, whatever the guess about the bluffs
-    if (f.street === 3 ? room < -0.01 : room < 0.02 && !f.draw) return is(f.raised ? "fold to a raise" : "fold to a big bet", best(f, "fold"), [why], `Fold more often. ${line}`);
+    const clear = f.ev[f.main] >= 0.1 * f.pot; // a clear call stays one, whatever the guess about the bluffs
+    if (clear ? false : f.street === 3 ? room < -0.01 : room < 0.02 && !f.draw) return is(f.raised ? "fold to a raise" : "fold to a big bet", best(f, "fold"), [why], `Fold more often. ${line}`);
     return f.street === 3 && room > 0.05 ? same("call", [why], `${line} But ${f.own} still wins often enough.`) : null;
   }
   if (main.k === "fold") return same("fold", [why], line);
@@ -197,7 +198,7 @@ function preAdvice(f) {
   if (f.first) {
     if (main.k !== "raise") return null;
     // Callers behind cost a light open more than it earns (big-opens-plan.md, "Rake and callers"): with them one opens tighter, never wider.
-    if (f.light) return is("open less", fold, ["calls", "crowd"], `With loose callers behind, fold ${f.hand}. This open earns next to nothing as it is, and it lives on folds that often do not come.`);
+    if (f.light) return is("open less", fold, ["calls", "crowd"], `With loose callers behind, fold ${f.hand}. The open earns next to nothing as it is, and it needs folds that such players often do not give you.`);
     return f.live && STRONG.includes(f.hand) ? is("open bigger", f.main, ["calls", "opens"], `Raise bigger with ${f.hand}, not with more hands. Bigger opens are normal at live tables, and players there often call them with worse.`, { size: 1 }) : null;
   }
   if (f.ups === 1) {
@@ -209,7 +210,8 @@ function preAdvice(f) {
   }
   if (f.tight !== null && (f.ups === 2 || f.ups === 3) && f.need) {
     const line = f.ups === 2 ? "From such a player a reraise is mostly big pairs and ace-king." : "From such a player another reraise is mostly the very best pairs and ace-king.";
-    if (goes >= 0.5 && f.tight < f.need) return is("fold to a reraise", fold, ["threebets"], `Fold ${f.hand} against anybody who seldom reraises. ${line}`);
+    // Well short of the price only, and no pairs: a set pays for some calls that this equity does not count.
+    if (goes >= 0.5 && f.tight < f.need - 0.04 && !/^(.)\1/.test(f.hand)) return is("fold to a reraise", fold, ["threebets"], `Fold ${f.hand} against anybody who seldom reraises. ${line}`);
     if (main.k === "fold") return { ...is("fold", f.main, ["threebets"], `${SAME} Players here reraise rarely, and then mostly with big pairs and ace-king.`), same: true };
   }
   return null;
@@ -222,7 +224,7 @@ function crowdAdvice(f) {
     if (f.worse >= 0.57 && f.ahead >= 0.56) {
       return is("crowd value", f.main, ["calls", "crowd"], `${f.facing ? "Raise" : "Bet"} bigger with ${f.own}. With several players in, somebody often calls with a worse hand.`, { size: 1 });
     }
-    if (!f.facing && f.better >= 0.57 && f.ahead <= 0.44) return is("crowd bluff", best(f, "check"), ["calls", "crowd"], "Check. A bluff has to get past everybody, and somebody here often calls.");
+    if (!f.facing && f.better >= 0.57 && f.ahead <= 0.44 && f.ev[f.main] - f.ev[best(f, "check")] < 0.1 * f.pot) return is("crowd bluff", best(f, "check"), ["calls", "crowd"], "Check. A bluff has to get past everybody, and somebody here often calls.");
   }
   // A call that earns next to nothing already, against a big bet that several players could have.
   if (main.k === "call" && f.street >= 2 && f.size >= BIG && f.ev[f.main] < 0.03 * f.pot) return is("crowd fold", best(f, "fold"), ["honest", "crowd"], `Fold more often. A big ${STREET[f.street]} bet into several players is rarely a bluff at these stakes.`);

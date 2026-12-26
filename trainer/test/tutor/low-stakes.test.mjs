@@ -30,10 +30,10 @@ const RULES = [
   ["bigger", post({ main: 1, bets: [null, bet(1, 0.33, 0.8), bet(2, 0.75, 0.7)] }), 2, /^Bet bigger/],
   ["value", post({ main: 2, bets: [null, bet(1, 0.33, 0.8), bet(2, 0.75, 0.7)] }), 2, /^Play it like the solver/],
   ["thin", post({ bets: [null, bet(1, 0.33, 0.7), bet(2, 0.75, 0.5)] }), 1, /for value/],
-  ["bluff", post({ main: 2, bets: [null, null, bet(2, 0.75, 0, { aim: "bluff" })] }), 0, /give up.*tight player/],
+  ["bluff", post({ main: 2, pot: 20, bets: [null, null, bet(2, 0.75, 0, { aim: "bluff" })] }), 0, /give up.*tight player/],
   ["no bluff", post({ beats: 0.1, bets: [null, null, bet(2, 0.75, 0, { aim: "bluff" })] }), 0, /like the solver/],
   ["raise", face({ group: 6, beats2: 0.9, equity2: 0.9, bets: [null, null, bet(2, 3, 0.8)] }), 2, /^Raise your/],
-  ["bluff raise", face({ main: 2, ev: [0, -1, 1], bets: [null, null, bet(2, 3, 0, { aim: "bluff" })] }), 0, /^Fold/],
+  ["bluff raise", face({ main: 2, ev: [0, -1, 0.5], bets: [null, null, bet(2, 3, 0, { aim: "bluff" })] }), 0, /^Fold/],
   ["fold to a big bet", face(), 0, /^Fold more often. A big river bet is rarely/],
   ["fold to a raise", face({ raised: true, street: 1, size: 0.4 }), 0, /^Fold more often. A raise on the flop/],
   ["call", face({ equity2: 0.6 }), 1, /still wins often enough/],
@@ -47,7 +47,7 @@ const RULES = [
   ["fold to a reraise", pre({ ...three, freq: [0, 1, 0], main: 1, ups: 2, tight: 0.25 }), 0, /^Fold K9o against anybody who seldom/],
   ["fold", pre({ ...three, freq: [1, 0, 0], main: 0, ups: 2, tight: 0.25 }), 0, /like the solver/],
   ["crowd value", crowd(), 1, /^Bet bigger/],
-  ["crowd bluff", crowd({ ahead: 0.2, worse: 0.2, better: 0.8 }), 0, /^Check/],
+  ["crowd bluff", crowd({ ahead: 0.2, worse: 0.2, better: 0.8, ev: [1, 1.5] }), 0, /^Check/],
   ["crowd fold", crowd({ facing: true, size: 0.8, acts: [a("fold"), a("call")], ev: [0, 0.2], worse: null }), 0, /^Fold more often/],
 ];
 for (const [rule, f, to, words] of RULES) test(`the rule "${rule}"${f.street ? "" : " before the flop"}`, () => {
@@ -57,7 +57,7 @@ for (const [rule, f, to, words] of RULES) test(`the rule "${rule}"${f.street ? "
   assert.ok(x.because.length && x.because.every((k) => low.PLAYERS[k]));
 });
 test("no word where the hand gives no ground for one", () => {
-  for (const f of [null, face({ size: 0.33 }), face({ ev: [0, 3, 0] }), post({ street: 2, main: 1, bets: [null, bet(1, 0.5, 0.1, { aim: "bluff" }), null] }), face({ equity2: 0.36 }), pre({ first: true, live: false, hand: "AA" }), pre({ first: true, called: 0.7 }), post({ main: 1, mix: [1, 1, 0], bets: [null, bet(1, 0.33, 0.5, { aim: "none" }), bet(2, 0.75, 0.9)] })]) assert.equal(low.adviceOf(f), null, JSON.stringify(f));
+  for (const f of [null, face({ size: 0.33 }), face({ ev: [0, 3, 0] }), post({ main: 2, pot: 20, ev: [0, 5, 9], bets: [null, null, bet(2, 0.75, 0, { aim: "bluff" })] }), pre({ ...three, freq: [0, 1, 0], main: 1, ups: 2, tight: 0.25, hand: "TT" }), post({ street: 2, main: 1, bets: [null, bet(1, 0.5, 0.1, { aim: "bluff" }), null] }), face({ equity2: 0.36 }), pre({ first: true, live: false, hand: "AA" }), pre({ first: true, called: 0.7 }), post({ main: 1, mix: [1, 1, 0], bets: [null, bet(1, 0.33, 0.5, { aim: "none" }), bet(2, 0.75, 0.9)] })]) assert.equal(low.adviceOf(f), null, JSON.stringify(f));
 });
 test("every rule and assumption stands in the note", () => {
   const note = fs.readFileSync(new URL("../../LOW-STAKES.md", import.meta.url), "utf8");
