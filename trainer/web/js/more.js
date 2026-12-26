@@ -92,9 +92,9 @@ const settingsPart = () => [
     toggle("allSpots", "Every kind of spot", "Off: only spots where our answers are most reliable. On: also raises you face outside the big blind, re-raised pots, limpers and three or more players, where they are rougher.", () => import("./drills.js").then((m) => m.offer())),
   ),
   group("The tutor",
-    h("div.mo-row.mo-wide", name("Speaks up under answers", "The solver's reasons always show. Claude adds to them, from your allowance."), seg([["all", "Every hand"], ["mistakes", "Mistakes"], ["ask", "When asked"]], settings().coach, (v) => setSetting("coach", v), "When the tutor speaks up")),
+    h("div.mo-row.mo-wide", name("Speaks up under answers", "The solver's reasons always show. Claude adds to them, from your allowance."), seg([["all", "Always"], ["mistakes", "Mistakes"], ["ask", "When asked"]], settings().coach, (v) => setSetting("coach", v), "When the tutor speaks up")),
     toggle("socratic", "Question first", "It asks you one question before it explains"),
-    h("div.mo-row.mo-wide", name("At low stakes", "Under an answer: what to do differently against the players you usually meet there. A judgement, not a solver result. It never changes your grade."), seg([[true, "Show"], [false, "Hide"]], settings().lowStakes !== false, (v) => setSetting("lowStakes", v), "At low stakes")),
+    toggle("lowStakes", "At low stakes", "Under an answer: what to do differently against the players you usually meet there. A judgement, not a solver result. It never changes your grade."),
     memoryPart()),
 ];
 

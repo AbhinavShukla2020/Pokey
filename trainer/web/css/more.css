@@ -51,7 +51,7 @@
 @container (max-width:480px){.hh-stage .board:has(.deal:nth-child(5)) .card{--w:min(10.6cqw,14.2cqh)}}
 .hh-bar .back{white-space:nowrap;flex:none;margin-inline-start:0}
 /* where the charts differ from the player's game */
-.mo-row.mo-differ{display:block}.mo-differ .mo-row:first-child{border-top:0}.mo-differ summary{color:var(--brand)}.mo-row>.seg{max-width:100%}
+.mo-row.mo-differ{display:block;min-height:0;padding-block:6px}.mo-differ>summary{min-height:48px;display:flex;align-items:center}.mo-differ .mo-row:first-child{border-top:0}.mo-differ summary{color:var(--brand)}.mo-row>.seg{max-width:100%}
 .hh-busy{background:var(--tint);border-radius:var(--r2);padding:12px 14px;line-height:1.45}.hh-busy span{color:var(--soft)}.hh-busy[hidden]{display:none}.hh-after .is-wait{opacity:.7}.hh-after .small{font-size:14px;line-height:1.45}
 /* notes to finish and the log of live sessions */
 .nt-todo{display:grid;gap:8px}.nt-todo h2,.nt-todo>p{margin:0}.nt-list{list-style:none;margin:4px 0 0;padding:0;background:var(--panel);border-radius:20px;box-shadow:var(--sh1);overflow:hidden}.nt-list li{display:flex;align-items:center}.nt-list li+li{border-top:1px solid var(--line)}.nt-list .ticon{flex:none;margin-inline-end:8px;color:var(--soft)}

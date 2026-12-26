@@ -33,7 +33,7 @@ export function memoryPart() {
     const own = h("input", { type: "text", maxlength: 200, placeholder: "I play 1/2 live on Fridays", "aria-label": "Something the tutor should know" });
     const shown = all ? 99 : 4;
     fill(box,
-      h("label.set-row", h("span", h("b", "Remember our talks"), h("span", "Short notes, written by the app on your account. Claude reads them when you ask something.")), on),
+      h("label.mo-row", h("span", h("b", "Remember our talks"), h("small", "Short notes, written by the app on your account. Claude reads them when you ask something.")), on),
       any ? parts.filter(([, l]) => l.length).map(([t, l]) => h("div", h("h4", t), h("ul", l.slice(0, shown).map(row)), l.length > shown && h("button.btn.small.quiet", { type: "button", onclick: () => ((all = true), draw()) }, `Show ${l.length - shown} more`))) : h("p.soft", "Nothing yet. Notes appear once you have talked with the tutor."),
       h("form.tm-edit", { onsubmit: (e) => (e.preventDefault(), own.value.trim() && (add(own.value), draw())) }, own, h("button.btn.small", { type: "submit" }, "Add")),
       m.list.length > 1 && wipe());

@@ -483,7 +483,7 @@ function build() {
     form.hidden = !!off || view === "list";
     const asked = new Set(chat.turns.map((t) => t.text));
     const usual = () => (chat.chips?.() || suggestions(chat.ctx.decision || chat.ctx.kind === "topic" ? chat.ctx : {})).filter((s) => !asked.has(s) && (drills || !/drill/i.test(s)));
-    const list = busy || view === "list" ? [] : more.chips(chat, usual, off);
+    const list = busy || view === "list" ? [] : more.chips(chat, usual, off, !chat.turns.length && !!chat.blank);
     fill(chips, list.slice(0, chat.turns.length ? 3 : more.FRESH).map((s) => h("button.chip-btn", { type: "button", onclick: () => submit(s) }, s)));
     chips.hidden = !list.length;
   }

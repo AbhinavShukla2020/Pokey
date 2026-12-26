@@ -73,15 +73,15 @@ export function after(chat) {
   if (chat.error || !asked || asked.lead || asked.off || chat.quiet) return;
   noteTalk(chat);
 }
-/** The buttons under a chat. A running quiz has its own; otherwise two offers join the usual list. */
-export function chips(chat, usual, off) {
+/** The buttons under a chat. A running quiz has its own; otherwise two offers join the usual list. `front`: over the list of the front page, which has the walk itself. */
+export function chips(chat, usual, off, front) {
   const own = playedChips(chat, off) || (running(chat) ? quizChips(chat) || walkChips(chat, off) : walkChips(chat, off) || quizChips(chat));
   const end = chat.turns.at(-1);
   if (own) return end?.cut && !off ? [FINISH, ...own] : own;
   const last = end?.text || "";
   const said = (t) => chat.turns.some((x) => x.text === t);
   const both = !!(chat.ctx.decision || chat.attempt) && !chat.versions && !chat.turns.some((t) => /\[\[choices/.test(t.text));
-  if (off) return (chat.versions ? [!said(PLAYED) && PLAYED] : chat.ctx.decision ? [both && CHOICES, ...ownAsks(chat.ctx.decision, chat).slice(0, 2), ...away(chat)] : [both && CHOICES, !said(LESSON) && LESSON, WALK]).filter(Boolean);
+  if (off) return (chat.versions ? [!said(PLAYED) && PLAYED] : chat.ctx.decision ? [both && CHOICES, ...ownAsks(chat.ctx.decision, chat).slice(0, 2), ...away(chat)] : [both && CHOICES, !said(LESSON) && LESSON, !front && WALK]).filter(Boolean);
   if (end?.cut) return [FINISH, ...usual().slice(0, 2)];
   // What fits the last answer comes first, then one thing the app can show.
   const next = (end?.role === "assistant" && end.next) || [];
