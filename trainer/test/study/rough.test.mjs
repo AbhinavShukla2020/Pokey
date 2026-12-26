@@ -9,36 +9,25 @@ after(stop);
 const file = JSON.parse(fs.readFileSync(new URL("../../web/data/close-opens.json", import.meta.url)));
 const f = (n) => Array(n).fill("f");
 const conf = (players, stack = 100) => ({ players, stack });
-const named = (m) => new Map([...m].map(([k, v]) => [C.className(k), v]));
 
-test("a chart marks the hands that were measured to be close, and only where they were", async () => {
-  await N.closeOpens();
-  for (const [n, folds] of [[6, 0], [6, 3], [8, 2]]) {
+test("a chart marks a tie as one, and nothing else", async () => {
+  for (const [n, folds] of [[6, 0], [6, 3], [8, 2], [7, 4]]) {
     const pf = await E.preflop(f(folds), conf(n));
-    const even = named(N.evenHands(pf, f(folds), conf(n)));
     const by = file.marks[n - 1 - folds];
-    assert.ok(even.size > 10, `${n} seats, ${folds} folds: ${even.size}`);
-    for (const [name, how] of even) {
-      assert.equal(how, Math.abs(by[name]) <= 0.05 ? "even" : "near", name);
-      const q = pf.grid.find((_, k) => C.className(k) === name);
-      assert.ok(q.every((x) => Math.round(x * 100) > 0), `${name} is played both ways in the chart`);
-    }
-    // The same hands Practice leaves ungraded, for a choice against the chart.
-    for (const [name] of even) {
-      const k = pf.grid.findIndex((_, i) => C.className(i) === name);
-      const i = pf.grid[k][0] < 0.5 ? 0 : 1;
-      if (pf.grid[k][i] >= 0.5) continue;
-      const cards = C.COMBOS[C.CLASS.indexOf(k)];
-      assert.ok(N.tooClose({ key: M.preKey(f(folds), 100, n), line: f(folds), acts: pf.acts, freq: pf.grid[k], hero: { cards } }, i), name);
+    const grey = pf.measured.filter(N.eitherWay);
+    assert.ok(grey.length > 5, `${n} seats, ${folds} folds: ${grey.length}`);
+    for (const o of pf.measured) {
+      const name = C.className(o.k);
+      const [mark, value, error] = by[name];
+      const says = N.openSay(o);
+      if (error > 0.05) assert.doesNotMatch(says, /ither way|next to nothing/, `${name}: too rough for a tie`);
+      if (!N.eitherWay(o)) assert.doesNotMatch(says, /ither way/, name);
+      else assert.ok(mark === "close" && error <= 0.05 && Math.abs(value) <= Math.max(0.02, error) && pf.grid[o.k].every((x) => x > 0.005), name);
+      assert.equal(!!N.turnedSay(o), o.turned, name);
     }
   }
-  const at = async (line, c) => N.evenHands(await E.preflop(line, c), line, c).size;
-  assert.equal(await at([], conf(8)), 0, "the first seat of eight was not measured");
-  assert.equal(await at(["f"], conf(8)), 0);
-  assert.equal(await at([], conf(6, 40)), 0, "nor were other stacks");
-  assert.equal(await at(["f", "f", "r2.5"], conf(6)), 0, "nor answers to a raise");
-  assert.match(N.evenSay(C.CLASS[0], "even"), /^Either way is fine/);
-  assert.doesNotMatch(N.evenSay(C.CLASS[0], "near"), /fine/);
+  const at = async (line, c) => !!(await E.preflop(line, c)).measured;
+  for (const [l, c, why] of [[[], conf(8), "the first seat of eight"], [["f"], conf(8), "the second"], [[], conf(6, 40), "other stacks"], [["f", "f", "r2.5"], conf(6), "answers to a raise"], [f(4), conf(6), "the small blind"]]) assert.ok(!(await at(l, c)), `${why}: not measured`);
 });
 
 test("calls of one raise are called rough outside the big blind, and nowhere else", async () => {

@@ -9,7 +9,7 @@
 //   openingChart(line, opt, to)  the chart a hand is judged by, in Practice, Play and your own hands alike; bigOpens() says at which
 //                       tables the one for big opens is in order: checked by trainer/jobs.sh fit, none until then
 //   preKey, readPreKey  the name of a spot before the flop: "pf|f f r2.5", with "|40" for stacks and "|100|8" for a bigger table
-import { preflop, preflopFor, untaught } from "./engine.js";
+import { chartPreflop, preflop, preflopFor, untaught } from "./engine.js";
 import { SEATS, order, preKey, readPreKey } from "./model.js";
 import * as store from "./store.js";
 
@@ -155,7 +155,7 @@ export function blindThreeBet(line, n = 6) {
 /* ---------- are such pots to be trusted ---------- */
 
 /** What the button and the cutoff answer to a 3-bet from each blind, at six and eight seats. ask(line, {players}). */
-export async function blindAnswers(ask = preflop) {
+export async function blindAnswers(ask = chartPreflop) {
   const out = [];
   const size = async (line, players) => {
     const pf = await ask(line, { players });
@@ -176,7 +176,7 @@ export async function blindAnswers(ask = preflop) {
 }
 const sum = (l) => l.reduce((a, b) => a + b, 0);
 /** A name for these answers, so that a measurement made on other charts is not taken for one of these. */
-export async function printOf(ask = preflop) {
+export async function printOf(ask = chartPreflop) {
   let h = 2166136261;
   for (const { line, pf } of await blindAnswers(ask)) for (const c of `${line.join(" ")}|${pf.grid.map((q) => (q && !untaught(q) ? q.map((x) => Math.round(x * 100)).join() : "")).join(";")}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
   return h.toString(36);
@@ -196,7 +196,7 @@ export const loosely = (line, n = 6) => loose && blindThreeBet(line, n);
 /* ---------- which chart opens are judged by ---------- */
 
 /** The charts for whoever is first in, with both raise sizes: [{n, line, usual, big}]. */
-export async function openCharts(ask = preflop, stack = 100) {
+export async function openCharts(ask = chartPreflop, stack = 100) {
   const out = [];
   for (const n of [6, 7, 8]) for (let i = 0; i < n - 1; i++) {
     const line = Array(i).fill("f");
@@ -206,7 +206,7 @@ export async function openCharts(ask = preflop, stack = 100) {
   return out;
 }
 /** A name for these charts, as printOf() is for the answers to 3-bets. */
-export async function openPrint(ask = preflop) {
+export async function openPrint(ask = chartPreflop) {
   let h = 2166136261;
   for (const { n, usual, big } of await openCharts(ask)) for (const pf of [usual, big]) {
     for (const c of `${n}|${pf.acts?.map((a) => a.t + (a.to ?? "")).join()}|${pf.grid?.map((q) => (q && !untaught(q) ? q.map((x) => Math.round(x * 100)).join() : "")).join(";")}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;

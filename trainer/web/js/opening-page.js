@@ -30,15 +30,17 @@ export async function show(el, opt = {}) {
   if (Number.isInteger(opt.seat)) shown = Math.max(0, Math.min(3, opt.seat));
   const quiz = (seats) => go("practice", { spec: quizSpec(seats, n) });
   const one = (x, i) => {
-    const kind = (k) => (x.either.has(k) ? "either way" : x.raise.has(k) ? "raise" : "fold");
-    const FILL = { raise: "var(--op-raise)", "either way": "var(--op-even)", fold: "var(--op-fold)" };
-    const grid = rangeGrid({ label: `${x.name}'s opening hands`, tips: false, cells: (k) => ({ fill: FILL[kind(k)], weight: 1, title: kind(k), pale: kind(k) === "fold" }), onPick: (k) => go("study", { mode: "preflop", players: n, stack: 100, line: x.line, k }) });
+    const kind = (k) => (x.either.has(k) ? "either way" : x.unsure.has(k) ? "not sure" : x.raise.has(k) ? "raise" : "fold");
+    const FILL = { raise: "var(--op-raise)", "either way": "var(--op-even)", "not sure": "var(--op-unsure)", fold: "var(--op-fold)" };
+    const grid = rangeGrid({ label: `${x.name}'s opening hands`, tips: false, cells: (k) => ({ fill: FILL[kind(k)], weight: 1, title: kind(k) + (x.close.has(k) ? ", close" : ""), pale: kind(k) === "fold" }), onPick: (k) => go("study", { mode: "preflop", players: n, stack: 100, line: x.line, k }) });
     return h("section.op-seat", { "data-seat": i, "aria-label": x.name },
       h("header", h("h2", x.name), h("p", x.name === "UTG" ? "First to act, three seats before the button" : cap(MEANS[x.name]))),
       h("div.op-words",
         h("div.op-raise", h("h3", h("i"), "Raise"), h("p", runs(x.text.raise))),
         x.text.either && h("div.op-even", h("h3", h("i"), "Either way is fine"), h("p", runs(x.text.either)), [...x.either].some((k) => x.learn.has(k)) && h("small", "Even those inside the raise list.")),
+        x.text.unsure && h("div.op-unsure", h("h3", h("i"), "Not sure"), h("p", runs(x.text.unsure))),
         h("div.op-fold", h("h3", h("i"), "Fold"), h("p", "Everything else")),
+        x.close.size > 0 && h("p.op-dot", h("i"), "A dot: close. We can't call the other play wrong."),
         h("button.btn", { type: "button", onclick: () => quiz([x.name]) }, `Quiz me on ${x.name}`)),
       grid);
   };
@@ -60,7 +62,7 @@ export async function show(el, opt = {}) {
       h("div", h("dt", "When it holds"), h("dd", `Stacks of ${u.chips(100)}${u.money ? " (100 bb)" : ""}, at tables where people open to 2 to 3 bb${u.money ? `, ${u.chips(2)} to ${u.chips(3)}` : ""}. Where 4 to 5 bb is usual, no chart of ours has been measured.`)),
       h("div", h("dt", "Seats without a chart"), h("dd", `${early} ${n === 7 ? "has" : "have"} no chart here. Play tighter than the lojack there. We have not measured how much. The small blind is not here either: our chart just calls too often there to learn from.`)),
       h("div", h("dt", "How hands were sorted"), h("dd", sheet.every((x) => x.measured)
-        ? "The solver plays some hands both ways. Where raising and folding were measured to come out about the same, the hand is under Either way is fine. Any other hand is on the side the solver takes more often. To keep the raise lists short they run through a few of the grey hands: folding those is just as good."
+        ? "Every hand was measured by itself, more exactly than our chart, and stands on the side that came out better. With a dot the gap is tiny, or too hard to measure to be sure: learn the side, but do not worry about it. Not sure means that the chart does both and we could not measure which is better. The raise lists run through a few of the grey hands to stay short: folding those is just as good."
         : "The solver plays some hands both ways. Each stands on the side it takes more often. Which of them are close has not been measured for this chart."))),
     h("p.op-tap", "Tap a hand in a chart for its exact numbers.")));
 }

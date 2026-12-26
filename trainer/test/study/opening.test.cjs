@@ -35,9 +35,9 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     // The chart and the list say the same.
     const said = await p.evaluate(() => {
       const s = document.querySelector(".op-seat");
-      return { grey: s.querySelectorAll('.grid13 [aria-label$=": either way"]').length, a5: s.querySelector('[aria-label^="A5s"]').ariaLabel, raise: s.querySelector(".op-raise p").innerText, even: s.querySelector(".op-even p").innerText };
+      return { grey: s.querySelectorAll('.grid13 [aria-label$=": either way"]').length, a5: s.querySelector('[aria-label^="A5s"]').ariaLabel, dots: s.querySelectorAll('.grid13 [aria-label$=", close"]').length, unsure: s.querySelector(".op-unsure p").innerText, raise: s.querySelector(".op-raise p").innerText, even: s.querySelector(".op-even p").innerText };
     });
-    ok(said.grey > 10 && /raise|either way/.test(said.a5) && said.raise.length > 10 && said.even.length > 10, at(`lists and chart: ${said.raise}`));
+    ok(said.grey > 4 && said.dots > 10 && /not sure/.test(said.a5) && /A5s/.test(said.unsure) && said.raise.length > 10 && said.even.length > 10, at(`lists and chart: ${said.raise}`));
     if (phone) {
       const first = await p.evaluate(() => { const r = document.querySelector(".op-seat.now .op-even").getBoundingClientRect(), n = document.querySelector("#rail").getBoundingClientRect(); return [r.bottom, n.top]; });
       if (h > 700) ok(first[0] <= first[1], at(`both lists are on the first screen (${first.map(Math.round)})`));

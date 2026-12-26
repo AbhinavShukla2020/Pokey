@@ -16,7 +16,7 @@ import { aiReady } from "./ai.js";
 import { className, classOf, names } from "./cards.js";
 import { actLabel, labelOf } from "./model.js";
 import { flips, rangeEquity } from "./drills.js";
-import { closeness } from "./close-opens.js";
+import { nearWord } from "./close-opens.js";
 import { quiz, why } from "./why.js";
 import { remember, FEW, nearWords, review, runFacts } from "./coach-notes.js";
 import { suggestions } from "./tutor-facts.js";
@@ -284,7 +284,7 @@ export function sessionPanel(all, { onDrill, nameOf = (x) => x } = {}) {
   const kept = remember(r);
   const p = r.pattern;
   const [facts, wrong] = runFacts(all, r);
-  const spot = (e) => `${e.d.title}: ${className(classOf(...e.d.hero.cards))}${e.d.board.length ? ` on ${names(e.d.board)}` : ""}, chose ${actLabel(e.d.acts[e.i], { pot: e.d.street ? e.d.pot : undefined }).toLowerCase()}, solver mostly ${actLabel(e.d.acts[e.d.freq.indexOf(Math.max(...e.d.freq))], { pot: e.d.street ? e.d.pot : undefined }).toLowerCase()} (${{ close: "too close to call wrong", maybe: "probably wrong" }[closeness(e.d, e.i)?.v] || labelOf(e.g)})`;
+  const spot = (e) => `${e.d.title}: ${className(classOf(...e.d.hero.cards))}${e.d.board.length ? ` on ${names(e.d.board)}` : ""}, chose ${actLabel(e.d.acts[e.i], { pot: e.d.street ? e.d.pot : undefined }).toLowerCase()}, solver mostly ${actLabel(e.d.acts[e.d.freq.indexOf(Math.max(...e.d.freq))], { pot: e.d.street ? e.d.pot : undefined }).toLowerCase()} (${nearWord(e.d, e.i) || labelOf(e.g)})`;
   const chat = new Chat({ kind: "topic", title: "Your last practice run", facts: [...facts, ...(wrong.length ? [`Answers that differed: ${wrong.map(spot).join("; ")}.`] : [])] });
   const part = talk(chat, {
     key: null, wants: settings().coach === "all" && all.length >= 5, chips: () => ["Which hand from this run matters most?", "How do I practise this?", "Give me a rule of thumb I can remember"],

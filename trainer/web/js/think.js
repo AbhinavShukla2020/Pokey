@@ -159,7 +159,7 @@ export function headline(v, d, i, how, items = []) {
   const part = v === "mixed" || (v === "wrong" && items.some((x) => x.v !== "wrong"));
   const same = k === kindOf(d.acts[mainOf(d)]);
   const near = nearly(g, d, i);
-  const bad = near ? (near.say ? "close" : "probably wrong") : g.score >= 60 ? "not the best play" : "wrong";
+  const bad = near ? (near.right ? "right by a newer check" : near.rough ? "not proven wrong" : "close") : g.score >= 60 ? "not the best play" : "wrong";
   if (g.score === 100 && !g.tied) return part ? `The ${act} is right. One of your reasons isn't.` : { main: `The ${act} is right, and so is your reason.`, minor: `The ${act} is right. Your reason is not why.`, wrong: `The ${act} is right, your reason isn't.` }[v];
   if (part) return `${same ? "The size is off" : `The ${act} is ${bad}`}, and one of your reasons is wrong.`;
   if (same) return { main: "Your reason is right, the size isn't.", minor: "The size is off, and your reason is not what matters.", wrong: "The size is off, and your reason is wrong." }[v];

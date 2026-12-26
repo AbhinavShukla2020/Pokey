@@ -196,7 +196,7 @@ export function ending(w, s) {
   const rows = w.steps.map((x) => {
     const g = gradeOf(x.q, x.a);
     const l = labels(x.q);
-    return { street: STREETS[x.q.s], did: l[x.a], best: l[x.q.fr.indexOf(Math.max(...x.q.fr))], grade: g.grade, loss: g.loss, ...(g.tied && { tied: 1 }) };
+    return { street: STREETS[x.q.s], did: l[x.a], best: l[x.q.fr.indexOf(Math.max(...x.q.fr))], grade: g.grade, loss: g.loss, ...(g.tied && { tied: g.tied }) };
   });
   const sum = rows.reduce((n, r) => n + (r.loss || 0), 0);
   // The one to keep in mind: the costliest slip, or the last street played well.
@@ -224,7 +224,7 @@ function endCard(e) {
     e.verdict && h("p.tm-line", h("b", String(e.verdict))),
     h("div.tm-hand", h("div", h("small", "You"), cardRow(e.mine, { small: true })), e.villain && h("div", h("small", e.seat), cardRow(e.villain, { small: true })), e.board.length > 0 && h("div", h("small", "Board"), cardRow(e.board, { small: true }))),
     h("table.tm-diff.tm-steps-table", h("thead", h("tr", h("td"), ["You", "Solver, mostly", "Result"].map((t) => h("th", { scope: "col" }, t)))),
-      h("tbody", e.rows.map((r) => h("tr", h("th", { scope: "row" }, r.street), h("td", r.did), h("td", r.best), h("td", { class: "num" }, r.tied ? "close" : !counts(r.grade) ? "in doubt" : r.loss === null || r.loss === undefined ? low(GRADES[r.grade].label) : r.loss < 0.005 ? "0" : `${Number(r.loss).toFixed(2)} bb`))))),
+      h("tbody", e.rows.map((r) => h("tr", h("th", { scope: "row" }, r.street), h("td", r.did), h("td", r.best), h("td", { class: "num" }, r.tied ? low(labelOf(r)) : !counts(r.grade) ? "in doubt" : r.loss === null || r.loss === undefined ? low(GRADES[r.grade].label) : r.loss < 0.005 ? "0" : `${Number(r.loss).toFixed(2)} bb`))))),
     e.tip && h("div.tm-why", h("p", h("b", e.slip ? `Keep from the ${e.slip}: ` : "Remember: "), String(e.tip))),
     h("p.tm-exact", "Who won says nothing about how well you played: each decision is judged by what you could know then."));
 }

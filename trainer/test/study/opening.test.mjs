@@ -26,18 +26,26 @@ test("each of the 169 hands of a seat is in the right group, and the printed lis
       assert.equal(x.to, 2.5);
       assert.equal(M.SEATS[n][pf.seat], x.name);
       const marks = close.marks[x.behind];
-      const [raise, either] = [read(x.text.raise), read(x.text.either)];
+      const own = (await E.chartPreflop(x.line, { players: n, stack: 100 })).grid;
+      const [raise, either, unsure] = [read(x.text.raise), read(x.text.either), read(x.text.unsure)];
       for (let k = 0; k < 169; k++) {
         const name = `${x.name} of ${n}, ${C.className(k)}`;
-        const [f, r] = pf.grid[k];
-        const mark = marks[C.className(k)];
+        const r = own[k][1];
+        const [mark, v, e] = marks[C.className(k)];
         // Worked out here once more, from the chart and the file alone.
-        const fine = mark !== undefined && Math.abs(mark) <= 0.05 && Math.round(f * 100) > 0 && Math.round(r * 100) > 0;
-        const want = fine ? "either" : r > 0.5 ? "raise" : "fold";
-        for (const g of ["raise", "either", "fold"]) assert.equal(x[g].has(k), g === want, `${name}: ${g}, chart raises ${r}`);
+        const both = r > 0.005 && r < 0.995;
+        const chart = r > 0.5 ? "raise" : "fold";
+        const tie = Math.abs(v) < 0.02 || (Math.abs(v) <= e && v > 0 !== r > 0.5);
+        const want = mark === "open" ? "raise" : mark === "fold" ? "fold" : e > 0.05 ? (r > 0.2 && r < 0.8 ? "unsure" : chart) : !tie ? (v > 0 ? "raise" : "fold") : both ? "either" : chart;
+        for (const g of ["raise", "either", "unsure", "fold"]) assert.equal(x[g].has(k), g === want, `${name}: ${g}, chart raises ${r}, ${mark} ${v} ${e}`);
+        assert.equal(x.close.has(k), mark === "close" && (want === "raise" || want === "fold"), `${name}: the mark for close ones`);
         assert.equal(either.has(k), want === "either", `${name} in the printed grey list`);
+        assert.equal(unsure.has(k), want === "unsure", `${name} in the printed list of unsure ones`);
         if (want !== "either") assert.equal(raise.has(k), want === "raise", `${name} in the printed raise list`);
       }
+      const at = (h) => C.CLASS.findIndex((c) => C.className(c) === h);
+      for (const h of ["AA", "KK", "QQ", "JJ", "TT", "99", "AKs", "AKo", "AQs", "AQo", "AJs"]) { const k = C.CLASS[at(h)]; assert.ok(x.raise.has(k) && !x.close.has(k), `${h} is a plain raise from ${x.name}`); }
+      if (x.name === "CO") assert.ok(x.raise.has(C.CLASS[at("A2s")]) && raise.has(C.CLASS[at("A2s")]), "A2s in the cutoff");
       assert.ok(x.measured && raise.size > 20);
     }
     const text = sheet.map((x) => x.text);

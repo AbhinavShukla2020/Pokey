@@ -1,16 +1,18 @@
 // The opening hands of the four seats whose charts hold at six, seven and eight players, sorted for learning by heart. Nothing in here is
 // typed by hand: it comes from the chart and from what was measured on it (close-opens.js). The page is js/opening-page.js.
 //
-//   openingSheet(n, names)  [{seat, name, behind, to, line, raise, either, fold, learn, text: {raise, either}, measured}] for a table of n
+//   openingSheet(n, names)  [{seat, name, behind, to, line, raise, either, unsure, fold, close, learn, text: {raise, either, unsure}, measured}] for a table of n
 //
-// Each of the 169 hands is in exactly one of three groups:
-//   either  measured: opening and folding come out about the same, and the chart does both
-//   raise   the chart opens it more often than not       fold  all others
-// `learn` is what the page prints under Raise: the hands of `raise`, and those of `either` that a run goes through on the way ("A4s+" with A5s
-// and A6s in it), since raising those is as good as folding. It never holds a hand of `fold`.
+// Each of the 169 hands is in exactly one of four groups:
+//   either  measured to be a tie, and the chart does both as well
+//   unsure  the measurement is too rough to say, and the chart does both as well (each at least one time in five)
+//   raise   the recommended play is a raise       fold  it is a fold
+// `close` marks those of `raise` and `fold` where the other play cannot be called wrong. Where nothing was measured the chart alone sorts.
+// `learn` is what the page prints under Raise: the hands of `raise`, and those of `either` that a run goes through on the way, since raising
+// those is as good as folding. It never holds a hand of `fold` or `unsure`.
 import { isAggro } from "./model.js";
 import { preflop } from "./engine.js";
-import { closeOpens, evenHands } from "./close-opens.js";
+import { eitherWay, unsure as notSure } from "./close-opens.js";
 import { rangeText } from "./rangepicker.js";
 
 /** The lojack, the hijack, the cutoff and the button. */
@@ -38,16 +40,19 @@ export function runsOf(raise, either) {
 const spell = (set) => rangeText(Array.from({ length: 169 }, (_, k) => (set.has(k) ? 1 : 0)));
 
 export async function openingSheet(n, names, ask = preflop) {
-  await closeOpens();
   return Promise.all(Array.from({ length: LATE }, async (_, i) => {
     const line = Array(n - 6 + i).fill("f");
     const conf = { players: n, stack: 100 };
     const pf = await ask(line, conf);
     const up = pf.acts.findIndex((a) => isAggro(a) && !a.allin);
-    const close = evenHands(pf, line, conf);
-    const [raise, either, fold] = [new Set(), new Set(), new Set()];
-    pf.grid.forEach((q, k) => (close.get(k) === "even" ? either : q[up] > 0.5 ? raise : fold).add(k));
+    const [raise, either, unsure, fold, close] = Array.from({ length: 5 }, () => new Set());
+    pf.grid.forEach((q, k) => {
+      const o = pf.measured?.[k];
+      const own = !o || !(eitherWay(o) || notSure(o));
+      (own ? (q[up] > 0.5 ? raise : fold) : eitherWay(o) ? either : unsure).add(k);
+      if (o && own && o.how !== "clear") close.add(k);
+    });
     const learn = runsOf(raise, either);
-    return { seat: pf.seat, name: names[pf.seat], behind: n - 1 - line.length, to: pf.acts[up].to, line, raise, either, fold, learn, text: { raise: spell(learn), either: spell(either) }, measured: close.size > 0 };
+    return { seat: pf.seat, name: names[pf.seat], behind: n - 1 - line.length, to: pf.acts[up].to, line, raise, either, unsure, fold, close, learn, text: { raise: spell(learn), either: spell(either), unsure: spell(unsure) }, measured: !!pf.measured };
   }));
 }

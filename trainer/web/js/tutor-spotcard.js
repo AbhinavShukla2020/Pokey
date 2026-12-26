@@ -2,7 +2,7 @@
 // hand years later without asking the solver again. Used by quizzes and by the look back at a run.
 import { firstLines } from "./realise.js";
 import { h, bb, pct } from "./util.js";
-import { closeness, nearly } from "./close-opens.js";
+import { nearly, tiedBy } from "./close-opens.js";
 import { never } from "./honest.js";
 import { STREETS, actColor, actLabel, attempt, counts, doubtful, GRADES, grade, labelOf, isAggro, markOf, readAct, toneOf, unsureSay } from "./model.js";
 import { prettyAll, read } from "./cards.js";
@@ -39,7 +39,7 @@ export const thin = (q) => ({ un: q.un, freq: q.fr, ev: q.ev || null, ...(q.wo &
 /** A stored answer keeps the grade it was given; its rounded shares could tip a close one over. One from a street that is not graded any more loses it. */
 export const gradeOf = (q, i) => (noLonger(q) ? { ...UNGRADED } : q.was && q.was.a === i && GRADES[q.was.g] ? was(q, i) : grade(thin(q), i));
 /** One kept without a grade tells again why. */
-const was = (q, i) => (!counts(q.was.g) && closeness(q, i)?.v === "close" ? { ...UNGRADED, tied: true } : { grade: q.was.g, loss: q.was.l, share: q.was.l === null ? null : q.was.l / q.pot, score: GRADES[q.was.g].score });
+const was = (q, i) => (!counts(q.was.g) && tiedBy(q, i) ? { ...UNGRADED, tied: tiedBy(q, i) } : { grade: q.was.g, loss: q.was.l, share: q.was.l === null ? null : q.was.l / q.pot, score: GRADES[q.was.g].score });
 /** A stored answer (model.js attempt) as a card's record. What it never kept, such as the betting, stays unknown. */
 export const unpack = (a) => ({ t: a.t, k: a.k, d: a.d, s: a.s || 0, c: a.c, b: a.b || [], p: a.p, acts: a.acts, f: a.f, e: a.e, fr: (a.f || []).map((x) => x / 100), ev: a.e || null, pot: a.pot, n: a.n || "A hand", was: { a: a.a, g: a.g, l: num(a.l) ? a.l : null }, ...(a.opened && { opened: a.opened }), ...(a.h && { h: a.h }), ...(a.src && { src: a.src, x: a.x ?? null }) });
 /** The stored form of an answer to it, as every other answer is stored. */
@@ -88,7 +88,7 @@ function plainExact(q) {
 export function costWords(q, i) {
   const g = gradeOf(q, i);
   const near = nearly(g, q, i);
-  if (near) return near.say ? `${near.say}${g.tied ? " It does not count" : ""}` : "Probably wrong: the chart never does this";
+  if (near) return `${near.say}${g.tied ? " It does not count" : ""}`;
   if (!counts(g)) return `${unsureSay(g)} does not count`;
   if (g.loss === null) return `The solver does this ${q.fr[i] < 0.005 ? "almost never" : pct(q.fr[i]) + " of the time"}`;
   if (g.loss < 0.005) return "Nothing lost";
@@ -102,7 +102,7 @@ export function spotSay(q, i) {
   if (i === undefined || i === null) return `${base}. Options: ${l.join(", ")}`;
   const g = gradeOf(q, i);
   const near = nearly(g, q, i);
-  return `${base}. The player chose ${low(l[i])}. Solver: ${l.map((x, k) => `${x} ${pct(q.fr[k])}${q.ev ? ` (EV ${q.ev[k].toFixed(2)} bb)` : ""}`).join(", ")}. ${near ? (g.tied ? `${near.say} The app shows "Close" and gives no grade` : `${near.say || "Probably wrong, though the hand was measured to be close."} The label ${GRADES[g.grade].label} only says how seldom the chart does it`) : `Grade: ${GRADES[g.grade].label}`}${g.loss >= 0.005 ? `, ${never(q.fr[i]) ? "about " : ""}${g.loss.toFixed(2)} bb lost` : ""}`;
+  return `${base}. The player chose ${low(l[i])}. Solver: ${l.map((x, k) => `${x} ${pct(q.fr[k])}${q.ev ? ` (EV ${q.ev[k].toFixed(2)} bb)` : ""}`).join(", ")}. ${near ? (g.tied ? `${near.say} The app shows "${labelOf(g)}" and gives no grade` : `${near.say} The label ${GRADES[g.grade].label} is from before that was known`) : `Grade: ${GRADES[g.grade].label}`}${g.loss >= 0.005 ? `, ${never(q.fr[i]) ? "about " : ""}${g.loss.toFixed(2)} bb lost` : ""}`;
 }
 
 /** What happened, a line per street, in words. */
