@@ -2,6 +2,7 @@
 
 import { classSize } from "./cards.js";
 import { tooBig } from "./open-limit.js";
+import { closeOpens, corrected } from "./close-opens.js";
 
 /** The files this page belongs with, if it was made ready by trainer/pack.mjs (js/start.js reads their names off the page). */
 const kit = globalThis.pokeyData;
@@ -96,16 +97,22 @@ const learned = (pf) => {
 };
 
 const memo = new Map();
-/** Preflop decision at the end of a line. Answers are kept, since charts are asked for often. */
-export function preflop(line, opt = {}) {
-  const k = JSON.stringify([line, opt]);
-  if (!memo.has(k)) {
-    const p = Promise.all([engine().call({ op: "preflop", line, ...opt }), opt.big ? {} : worth()]).then(([pf, w]) => {
+/**
+ * Preflop decision at the end of a line. Answers are kept, since charts are asked for often. Whoever is first in gets the recommended play
+ * where a more exact check speaks against the chart (close-opens.js). The ranges further on in a line are still the chart's own.
+ */
+export const preflop = (line, opt = {}) => (opt.big || line.some((t) => t !== "f") ? chartPreflop(line, opt) : kept("measured", line, opt, () => Promise.all([chartPreflop(line, opt), closeOpens()]).then(([pf]) => corrected(pf, line))));
+/** The same without that: what the chart itself says. Only for naming and measuring charts. */
+export const chartPreflop = (line, opt = {}) => kept("", line, opt, () => Promise.all([engine().call({ op: "preflop", line, ...opt }), opt.big ? {} : worth()]).then(([pf, w]) => {
       const even = !opt.stacks || opt.stacks.every((x) => x === opt.stacks[0]);
       const v = even && w[`${pf.seats.length}|${opt.stacks?.[0] ?? opt.stack ?? 100}|${line.join(" ")}`];
       if (v && v.length === pf.acts?.length) pf.worth = v;
       return learned(pf);
-    });
+    }));
+function kept(what, line, opt, make) {
+  const k = what + JSON.stringify([line, opt]);
+  if (!memo.has(k)) {
+    const p = make();
     memo.set(k, p);
     p.catch(() => memo.delete(k));
     if (memo.size > 400) memo.delete(memo.keys().next().value);

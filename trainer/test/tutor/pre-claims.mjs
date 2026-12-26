@@ -145,7 +145,7 @@ export async function preTruth(d) {
 /** Hands of the same kind whose answer contradicts this one: worse kickers that play, better ones that fold. */
 export function oddOnes(pf, k, gap = 0.25) {
   const f = pf.acts.findIndex((a) => a.t === "f");
-  if (f < 0 || !pf.grid[k]) return [];
+  if (f < 0 || !pf.grid[k] || pf.measured) return []; // each hand measured by itself: neighbours prove nothing
   const [r, c] = [Math.floor(k / 13), k % 13];
   const [hi, lo] = [Math.max(r, c), Math.min(r, c)];
   const at = (x) => (r === c ? x * 14 : r > c ? hi * 13 + x : x * 13 + hi);

@@ -46,7 +46,7 @@
   }
 
   /* 3. Until the app stands */
-  const NAMES = { practice: "Practice", study: "Study", learn: "Learn", tutor: "Tutor", progress: "Progress", quickfire: "Quickfire", play: "Play", more: "More" };
+  const NAMES = { practice: "Practice", study: "Study", learn: "Learn", tutor: "Tutor", progress: "Progress", quickfire: "Quickfire", play: "Play", opening: "Opening hands", more: "More" };
   let failed = false;
   const here = () => (document.readyState !== "loading" ? NAMES[screen] && say("first-name", NAMES[screen]) : 0);
   document.addEventListener("readystatechange", here);

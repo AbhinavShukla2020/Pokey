@@ -66,7 +66,7 @@ test("a wrong choice is answered, a right one is not told off", async () => {
   const d = await decision("pf|f f f|100", "AhAd");
   await drills.rangeEquity(d);
   const [f, r] = ["f", "r"].map((k) => d.acts.findIndex((a) => a.t === k));
-  assert.match(why(d, f).plain.text, /^Folding is a mistake here\. It throws away/);
+  assert.match(why(d, f).plain.text, /^Folding is a big mistake here\. It throws away/);
   assert.doesNotMatch(why(d, r).plain.text, /Folding|feels safe/);
   let wrong = 0;
   for (const { d, t } of all.filter((x) => !seldom(x.d))) for (const i of d.acts.keys()) {

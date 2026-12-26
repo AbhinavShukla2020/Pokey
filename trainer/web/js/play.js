@@ -1,6 +1,6 @@
 // Play: a cash table against bots that never ends. The rules are in dealer.js, what the bots are
 // told and how decisions are graded in playbot.js. This file is the table on the screen.
-import { nearly } from "./close-opens.js";
+import { nearWord } from "./close-opens.js";
 import { h, fill, bb, signed, toast, uid, clamp } from "./util.js";
 import { face, read } from "./cards.js";
 import { SEATS, STREETS, GRADES, actLabel, counts, grade, labelOf, toneOf, price as priceOf } from "./model.js";
@@ -1101,7 +1101,7 @@ function openRoom(root, leave) {
   const handFacts = (r) => [
     `A ${r.g.h.n === 2 ? "heads-up" : r.g.h.n + "-handed"} cash hand against bots, 100 bb stacks. The player was ${SEATS[r.g.h.n][r.g.hero]} with ${cardsText(r.g.h.holes[r.g.hero])}. Result: ${signedBB(r.net)} bb.`,
     `Whole hand: ${bot.historyLines(r.g.h).join("; ")}.`,
-    ...r.g.notes.map((x) => `${STREETS[x.street]}: the player chose ${wordOf(x, actLabel)}. ${x.state === "graded" ? `Grade: ${labelOf(x)}${x.loss ? `, ${x.loss.toFixed(2)} bb lost` : ""}${{ close: ", too close to call wrong, so not graded", maybe: ", probably wrong and not certainly" }[nearly({ ...x, score: GRADES[x.grade].score }, x.d, x.i)?.v] || ""}. Solver: ${x.d.acts.map((a, i) => `${actLabel(a)} ${Math.round(x.d.freq[i] * 100)}%`).join(", ")}.` : "Not graded."}`)];
+    ...r.g.notes.map((x) => `${STREETS[x.street]}: the player chose ${wordOf(x, actLabel)}. ${x.state === "graded" ? `Grade: ${labelOf(x)}${x.loss ? `, ${x.loss.toFixed(2)} bb lost` : ""}${x.tied ? `, ${nearWord(x.d, x.i)}, so not graded` : ""}. Solver: ${x.d.acts.map((a, i) => `${actLabel(a)} ${Math.round(x.d.freq[i] * 100)}%`).join(", ")}.` : "Not graded."}`)];
 
   async function ask(ctx) {
     try {

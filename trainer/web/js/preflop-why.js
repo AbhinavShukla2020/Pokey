@@ -10,10 +10,10 @@
 import { bb, pct, sum } from "./util.js";
 import { CLASS, COMBOS, className, classOf, combo } from "./cards.js";
 import { ROUGH, TELL, disorder, isAggro, kindOf, mainOf, order, outOfOrder, preflopMix, price, readPreKey } from "./model.js";
-import { equity, preflop } from "./engine.js";
+import { chartPreflop, equity, preflop } from "./engine.js";
 import { attachWorth } from "./defend.js";
 import { modelLimper } from "./tutor-facts.js";
-import { closeOpens } from "./close-opens.js";
+import { closeOpens, openOf } from "./close-opens.js";
 import { tooBig } from "./open-limit.js";
 import { preOpt } from "./seats.js";
 
@@ -97,7 +97,10 @@ async function weighUp(d) {
   if (d.street || d.unsure !== undefined || !d.view?.grid || !d.view.known || !Array.isArray(d.line) || !d.freq) return d;
   if ((await tooBig(d.line, { players: d.seats.length, ...optOf(d) }))?.asks) d.unsure = "open too big";
   if (d.unsure) return d;
-  if (d.line.every((t) => t === "f")) await closeOpens();
+  if (d.line.every((t) => t === "f")) {
+    await closeOpens();
+    if (openOf(d)) return (d.unsure = null), d; // the hand itself was measured: that settles what the checks below can only suspect
+  }
   await attachWorth(d);
   if (sizesDisagree(d)) d.unsure = "sizes disagree";
   if (d.unsure) return d;
@@ -157,8 +160,9 @@ async function look(d, check) {
   }
   return m;
 }
+/** By the charts themselves: seats are compared with each other, and only some were measured hand by hand. */
 async function playShare(line, opt) {
-  const pf = await preflop(line, opt);
+  const pf = await chartPreflop(line, opt);
   const f = foldAt(pf);
   return pf.over || !pf.known || f < 0 ? null : 1 - preflopMix(pf).mix[f];
 }

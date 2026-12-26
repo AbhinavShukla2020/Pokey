@@ -16,6 +16,7 @@ export const SCREENS = {
   progress: ["progress.js"],
   play: ["play.js"],
   quickfire: ["quickfire.js"],
+  opening: ["opening-page.js"],
   more: ["more.js"],
 };
 const BEGIN = "<!-- the modules of Home, by trainer/loads.mjs -->\n";

@@ -399,7 +399,7 @@ export const brief = (x) => ({ at: x.at, street: x.street, state: x.state, from:
 
 const graded = (x) => {
   const near = nearly(x.g, x.d, x.chosen);
-  return x.g.tied ? ` The app shows "Close" and gives no grade. ${near.say}` : near ? ` The label is ${GRADES[x.g.grade].label}, which only says how seldom the chart does this. ${"The hand was measured to be close, so this is probably wrong and not certainly."}` : ` Grade: ${GRADES[x.g.grade].label}${x.g.loss ? `, ${x.g.loss.toFixed(2)} bb lost` : ""}.`;
+  return x.g.tied ? ` The app shows "${labelOf(x.g)}" and gives no grade. ${near.say}` : near ? ` ${near.say} The label ${GRADES[x.g.grade].label} is from before that was known.` : ` Grade: ${GRADES[x.g.grade].label}${x.g.loss ? `, ${x.g.loss.toFixed(2)} bb lost` : ""}.`;
 };
 /** Lines for Claude about one version of a hand: exactly what is known, and how well. */
 export function handFacts(hand, solve, { focus = null, short = false } = {}) {

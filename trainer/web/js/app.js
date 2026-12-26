@@ -46,6 +46,7 @@ const SCREENS = {
   progress: ["Progress", () => import("./progress.js"), undefined, { fold: "more" }],
   quickfire: ["Quickfire", () => import("./quickfire.js"), "practice"], // reached from the screen named last
   play: ["Play", () => import("./play.js"), "practice"],
+  opening: ["Opening hands", () => import("./opening-page.js"), "study"],
   more: ["More", () => import("./more.js")],
 };
 
