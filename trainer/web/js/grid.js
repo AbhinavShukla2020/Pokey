@@ -95,12 +95,13 @@ export function rangeGrid({ cells, onPick, onHover, picked, tips = true, label =
 }
 
 /** Cells for a preflop answer: colour by action, height by how much of the hand is still in range. */
-export const preflopCells = (pf) => {
+/** `label` writes an action, so that amounts are in the player's own unit (setup.js). */
+export const preflopCells = (pf, label = actLabel) => {
   const reach = pf.seats[pf.seat].reach;
   return (k) => {
     const q = pf.grid[k];
     if (!q) return null;
-    return { fill: mixFill(q, pf.acts), weight: reach[k] < 0.02 ? 0 : reach[k], title: mixSaid(pf.acts.map((a) => actLabel(a)), q) };
+    return { fill: mixFill(q, pf.acts), weight: reach[k] < 0.02 ? 0 : reach[k], title: mixSaid(pf.acts.map((a) => label(a)), q) };
   };
 };
 

@@ -5,7 +5,7 @@
 .co-lead{font-size:19px;line-height:1.35}
 .co-next{font-size:16px}
 .co-tip{margin:0;background:var(--cloth);color:var(--onfelt);border-radius:var(--r);padding:13px 16px 15px;font:600 19px/1.28 var(--disp);text-wrap:pretty}.co-tip>b{display:block;font:600 14px/1.3 var(--body);opacity:.82;margin-bottom:3px}
-.co-low{display:grid;gap:4px;padding-block:12px;border-block:1px solid var(--line)}.co-low[hidden]{display:none}.co-low h4{margin:0;font:600 15px/1.3 var(--body);color:var(--soft)}.co-low p{margin:0;font-size:17px;line-height:1.4;text-wrap:pretty}.co-low .co-judge{font-size:14px;line-height:1.35} .pr-fb .co-low{order:1}
+.co-low{display:grid;gap:4px;padding-block:12px;border-block:1px solid var(--line)}.co-low[hidden]{display:none}.co .co-low,.co .co-plan{margin:0}.co-low h4{margin:0;font:600 15px/1.3 var(--body);color:var(--soft)}.co-low p{margin:0;font-size:17px;line-height:1.4;text-wrap:pretty}.co-low .co-judge{font-size:14px;line-height:1.35} .pr-fb .co-low{order:1}
 .co-rest{display:grid;gap:8px;font-size:16px;color:var(--soft)}
 .co-nums{font-size:16px;color:var(--soft)}.co-nums>summary{display:flex;align-items:center;gap:8px;min-height:44px;margin-block:-8px;width:max-content;cursor:pointer;font-size:15px;font-weight:600;list-style:none;color:var(--ink)}.co-nums>summary::-webkit-details-marker{display:none}
 .co-nums>div{display:grid;gap:8px;padding-top:10px}
@@ -17,7 +17,7 @@
 .co-form{display:flex;gap:6px;align-items:flex-end}.co-form[hidden]{display:none}.co-form textarea{flex:1;min-width:0;resize:none;line-height:1.4;min-height:44px;font-size:16px}
 .co-send,.co-open{flex:none;width:44px;min-height:44px!important;padding:0!important}.co-open{margin-inline-start:-10px;color:var(--soft)}
 .co-run{padding-bottom:24px;margin-bottom:24px;border-bottom:1px solid var(--line);max-width:760px}.co-run p{margin:0}.co-well{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:17px}.co-well li{display:flex;gap:10px;align-items:center}.co-well .ico{color:var(--ok)}
-.pr-clue p{margin:0;font-size:16px}.pr-clue .btn{margin-inline-start:-10px}
+.pr-clue p{margin:0;font-size:16px}.pr-clue .btn{margin-inline-start:-13px}
 .phone-only:not(#x){display:none}
 /* the star belongs to the answer as a whole, so it sits at the verdict */
 .pr-fb{position:relative}.pr-tools:not(:has(.btn:not(.pr-star))){position:absolute;top:-6px;right:-8px}.pr-fb:has(.pr-tools>.pr-star:only-child) .pr-grade{padding-inline-end:34px}

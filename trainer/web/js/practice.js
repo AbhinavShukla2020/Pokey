@@ -402,7 +402,7 @@ function rangeView(d, { picked, who } = {}) {
   const k = who ? picked : classOf(...d.hero.cards);
   const info = h("p.pr-cell.num", { "aria-live": "polite" });
   let cells;
-  if (v.grid) cells = preflopCells(v);
+  if (v.grid) cells = preflopCells(v, actLabel);
   else {
     // Average the exact hands of each class; the bar's height is how much of the class is still in range.
     const by = new Map();
@@ -765,7 +765,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const row = (t, c) => h("div.pr-set", h("span", t), c);
     const flag = (k, t) => row(t, seg([[false, "Off"], [true, "On"]], !!o[k], (v) => setSetting(k, v), t));
     fill(menu, h("div.pr-sheet", h("div.pr-sheet-top", h("h2", "Practice settings"), btn(".quiet", "Done", (ev) => toggleMenu(ev.detail === 0))), mode === "endless" && row("Spots", streetsSeg(changeStreets)), row("Answer with", sizesSeg(() => (upcoming || (now && !now.e && !now.q && now.pick === undefined)) && paintActs(upcoming || now.d))), row("Play the hand on", seg([[false, "Off"], [true, "On"]], playsOn(), (v) => setSetting("playOn", v), "Play the hand on after a flop decision")), row("Play out the hand first", seg([[false, "Off"], ["fast", "Fast"], [true, "Normal"]], settings().playOut ?? true, (v) => (setSetting("playOut", v), !v && skip?.()), "Play out the hand first, after the flop")), flag("autoNext", "Next hand by itself"), flag("askConfidence", "Ask how sure you are"), flag("thinkFirst", "Say why first"), flag("showEv", "Show values (EV)"), flag("socratic", "Question first"),
-      row("Tutor speaks up", seg([["all", "Always"], ["mistakes", "Mistakes"], ["ask", "When asked"]], o.coach, (v) => setSetting("coach", v), "When the tutor speaks up")),
+      row("Tutor talks", seg([["all", "Always"], ["mistakes", "Mistakes"], ["ask", "When asked"]], o.coach, (v) => setSetting("coach", v), "When the tutor speaks up")),
       (onlySure() || bigNow()) && row("Players at the table", seg([[6, "6"], [7, "7"], [8, "8"]], wantedSeats(), (n) => (pickSeats(n), feed?.redeal()), "Players at the table")),
       row("Time to decide", seg([[0, "None"], [10, "10 s"], [20, "20 s"], [30, "30 s"]], o.timer || 0, (v) => setSetting("timer", v), "Time to decide"))));
   };
@@ -778,7 +778,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const d = upcoming || (now && !now.e && now.d);
     if (d && !hand && !fits(d.street)) next();
   }
-  const toBoth = () => btn("", "Switch to Both", () => {
+  const toBoth = () => btn("", "Switch to all streets", () => {
     setSetting("endless", "both");
     changeStreets();
     paintMenu();

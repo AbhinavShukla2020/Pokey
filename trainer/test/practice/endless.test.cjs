@@ -133,8 +133,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await q.evaluate(() => import("/js/app.js").then((m) => m.go("practice", { mode: "endless" })));
   await q.waitForSelector(".pr-stage >> text=Solving a flop on this device");
   ok(!(await q.$(".act")), "Postflop with no flop solved waits and says why");
-  await pictures(q, "solving", async (w) => ok((await wide(q)) && (await q.isVisible("text=Switch to Both")), `${w} px: with a way out`));
-  await q.focus("text=Switch to Both");
+  await pictures(q, "solving", async (w) => ok((await wide(q)) && (await q.isVisible("text=Switch to all streets")), `${w} px: with a way out`));
+  await q.focus("text=Switch to all streets");
   await q.keyboard.press("Enter");
   const t = Date.now();
   await q.waitForSelector(".act");
