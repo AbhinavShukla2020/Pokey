@@ -10,7 +10,7 @@ import { flatten } from "../../web/js/leaks.js";
 import { dealer } from "../../web/js/mix.js";
 import { plan as planDay } from "../../web/js/daily.js";
 import { gains, nextPlan } from "../../web/js/tutor-plan.js";
-import { inOrder, nextCard } from "../../web/js/review-cards.js";
+import { inOrder, nextCard, putOff } from "../../web/js/review-cards.js";
 
 const pool = poolOf();
 const app = await loadApp();
@@ -178,4 +178,15 @@ test("a focus that has become rarer is said so, one that has not is not", () => 
   assert.equal(gains({ ...plan, focuses: [null, { id: 3 }] }, { sessions: [] }).length, 0);
   const next = nextPlan(plan, { analysis: { leaks: [], signs: [], hands: 100 }, sessions: [], now: 9e8 });
   assert.equal(next.focuses.length, 1, "it is remembered when the plan moves on");
+});
+
+test("a due idea answered without a grade comes back later, neither better nor worse known", () => {
+  const DAY = 864e5;
+  const was = { attempt: { k: "x" }, box: 0, due: 5, seen: 2 };
+  const c = putOff(was, 10);
+  assert.deepEqual({ ...c, due: 0 }, { ...was, due: 0 });
+  assert.ok(c.due > 10 + 2 * DAY && c.due <= 10 + 3 * DAY, "not every day");
+  assert.ok(putOff({ ...was, box: 4 }, 10).due <= 10 + 35 * DAY);
+  assert.equal(putOff({ ...was, due: 11 }, 10), undefined, "one looked at early keeps its day");
+  assert.equal(putOff(undefined, 10), undefined);
 });

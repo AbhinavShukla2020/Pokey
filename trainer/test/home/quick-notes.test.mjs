@@ -71,6 +71,9 @@ test("cards without suits stay without suits, and what stands in for them is no 
   for (const name of ["AKs", "AKo", "77", "T9s", "32o"]) for (let i = 0; i < 300; i++) {
     const deck = Array.from({ length: 52 }, (_, c) => c);
     const board = Array.from({ length: [0, 3, 4, 5][i % 4] }, () => deck.splice(Math.floor(Math.random() * deck.length), 1)[0]);
+    // Boards that leave no such hand, three sevens beside "77", cannot come about.
+    const free = (r) => [0, 1, 2, 3].filter((x) => !board.includes("23456789TJQKA".indexOf(r) * 4 + x));
+    if (!free(name[0]).some((x) => free(name[1]).some((y) => (name[2] === "s" ? x === y : x !== y)))) continue;
     const c = H.standIn(name, board);
     assert.ok(c, `${name} on ${board}`);
     assert.equal(className(classOf(...c)), name);

@@ -194,7 +194,7 @@ A hand after the flop is on the table at once and is then played out for up to 7
   `paired.mjs` lets two versions judge the same answers, which is what tells a change from chance: twelve players do not.
 * Home for a first visit is `js/home-land.js` (a show of one hand, then what the app does, all with real spots); once a hand was played or the game chosen it is the day in `js/home.js`. Tests get past the first page with `.ld-play` or by storing a `game`. `js/home-hand.js` is the hand on both, `js/chart-cloth.js` the chart in its table: it lights up with the answer, never before, and leaves out the cells under seats, bets and cards.
 * `js/first-spots.js` holds three opening charts so that the first hand needs no solver. `node trainer/first-spots.mjs` writes it: run it after every change of `data/preflop.bin`; `test/home/landing.test.mjs` compares them.
-* `js/review-cards.js`: `nextCard` (when a missed idea comes back) and `inOrder` (which of those due comes first: what belongs to a weakness, then what cost most).
+* `js/review-cards.js`: `nextCard` (when a missed idea comes back), `putOff` (the same after an answer that was not graded: later, and no better or worse known) and `inOrder` (which of those due comes first: what belongs to a weakness, then what cost most).
 * `go("practice", {spot})` deals a stored answer's spot unanswered, then others like it.
 * `go("practice", {mode})`: `"daily"` (today's session), `"ranges"` (questions about whole ranges), `"endless"`, `"review"`, `"hand"`.
 * `js/mix.js` decides what Endless deals. The setting `endless` is "both" (default), "pre" or "post"; `choice()` reads it, `fits(street)` tests a spot. It only deals what is on hand and solves beside the run.
