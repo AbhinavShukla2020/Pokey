@@ -133,6 +133,7 @@ A hand after the flop is on the table at once and is then played out for up to 7
   It is null for a hand that never gets here, and until `meet` is there: then the figures are shown as before.
   A river bet that is neither value nor bluff has two more reasons, worked out by `helps(d, m, b)` in `because.js`: "first" (a check lets better hands bet, while more worse hands
   call than would bet themselves) and "few" (the better hands that fold are worth more than the calls lose). Where neither holds the words say that we see no clear reason; nothing is made up.
+  A river check against a bet that worse hands would call has "raised" (the calls alone would pay, so the raises are what costs) and "evenCalls" (about as many worse calls as better ones).
   `headingOf(d, i, g)` in `honest.js` is the heading over the answer: "close" is not said over words that say nobody could measure it.
   Which share makes "most" or "hardly ever" stands once, in `SAY`. A choice that was wrong is answered first (`missed`, `missedPre`). Before the flop "ahead" is counted hand by hand (`meet.duel`), and "mostly" is more than half.
   One voice: the words never doubt what the grade above them decided. Ahead by less than the solution can be off (`code: "lean"` in `because.js`, `deep` is the reason for the
