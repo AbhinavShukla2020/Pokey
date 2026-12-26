@@ -358,6 +358,7 @@ async function together(q, target, spentMs, maxMs, each) {
     for (const p of [0, 1]) {
       const reach = share(BEGIN, p);
       const parts = crew.map((h) => h.ask({ help: { op: PART, a: p, data: reach } }));
+      parts.forEach((x) => x.catch(() => {})); // this worker's own share below may fail first, and then nobody waits for these
       const t0 = performance.now();
       share(WORK, p);
       spent[0] += performance.now() - t0;
