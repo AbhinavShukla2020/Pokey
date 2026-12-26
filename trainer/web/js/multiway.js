@@ -20,10 +20,12 @@ import { KIND, against, closest, ends, scene, side } from "./multiway-read.js";
 export { against, closest, ends, scene, side };
 
 let POTS = [];
-try {
-  // Comparison pots with two players belong to the lessons and to Study, not here.
-  POTS = (await Promise.race([multiIndex(), new Promise((r) => setTimeout(() => r([]), 6000))])).filter((x) => x.live > 2);
-} catch { /* the other drills work without them */ }
+let listed = false;
+// Comparison pots with two players belong to the lessons and to Study, not here.
+/** The list itself, however long it takes. */
+export const pots = multiIndex().then((l) => ((POTS = l.filter((x) => x.live > 2)), (listed = true)));
+/** Resolves once it is known which pots there are. Loading this module does not wait for it. After 6 seconds there are none until the list comes. */
+export const potsIn = Promise.race([pots, new Promise((r) => setTimeout(r, 6000))]).catch(() => {}).then(() => (listed = true));
 
 const mainOf = (q) => q.indexOf(Math.max(...q));
 const cardsText = (cs) => [...cs].sort((a, b) => b - a).map(name).join("");
@@ -128,6 +130,7 @@ export async function stockMulti(d, { signal } = {}) {
     feeds.add(signal);
     signal.addEventListener("abort", () => (open.length = 0), { once: true }); // a run that is over leaves its spots unanswered
   }
+  await potsIn;
   const more = fresh.length ? better() : null;
   if (more) {
     now = { ...more, stop: new AbortController() };
@@ -167,7 +170,9 @@ export async function stockMulti(d, { signal } = {}) {
 }
 
 async function deal(d, opt = {}) {
+  await potsIn;
   const pots = POTS.filter((x) => !d.plan.kind || x.kind === d.plan.kind);
+  if (!pots.length) throw new Error("The solved pots for this drill are not available yet.");
   const lv = LEVELS[clamp(Math.round(opt.level || 2), 1, 3)];
   for (let go = 0; go < (opt.weak ? 60 : 24); go++) {
     if (opt.signal?.aborted) throw new Error("cancelled");
@@ -251,6 +256,7 @@ const rounds = new WeakMap(); // the questions asked in a round: its pots
  * kind by more than the solution can be off. `want` lists the kinds of answer, least asked first. The size of a bet is not asked.
  */
 export async function askMulti(plan, { used, want, rnd }) {
+  await potsIn;
   const up = (a) => (isAggro(a) ? "up" : a.t);
   const found = [];
   // A round keeps to a few pots, so that a phone does not fetch the whole library for eight questions.
@@ -289,7 +295,7 @@ export async function askMulti(plan, { used, want, rnd }) {
 
 /* ---------- the drills ---------- */
 
-const make = (id, nm, weight, street, blurb, plan) => ({ id, name: nm, group: "Multiway pots", street, blurb, weight, plan, quick: true, multi: true, make: (opt) => deal({ id, plan }, opt) });
+const make = (id, nm, weight, street, blurb, plan) => ({ id, name: nm, group: "Multiway pots", street, blurb, weight, plan, multi: true, make: (opt) => deal({ id, plan }, opt) });
 const limped = [1, 2, 3].filter((s) => doubtOf(s, 3, false, LIMPED) !== null);
 const answers = [1, 2, 3].filter((s) => doubtOf(s, 3, false, undefined, true) !== null);
 export const MULTI_DRILLS = [
@@ -297,7 +303,11 @@ export const MULTI_DRILLS = [
   make("mw-face", "Facing a bet, others still in", 0.9, answers[0], `Somebody bets and you are not the only one left. ${answers[0] > 1 ? "Turns and rivers: flops are not graded yet." : "Fold, call or raise."}`, { facing: "bet", street: answers }),
   make("mw-limp", "Limped pots", 0.7, limped[0], `Several players limped in. ${limped[0] > 1 ? "Turns and rivers: flops are not graded yet." : "Every kind of decision."}`, { kind: LIMPED, street: limped }),
   make("mw-late", "Multiway turns and rivers", 1.2, 2, "Still three or more players after the flop. While you play, your device solves new ones.", { street: [2, 3] }),
-].map((d) => ({ ...d, available: POTS.some((x) => (!d.plan.kind || x.kind === d.plan.kind) && (!d.plan.street || x.streets.some(([b]) => d.plan.street.includes(b.length / 2 - 2)))) }));
+].map((d) => {
+  const has = () => POTS.some((x) => (!d.plan.kind || x.kind === d.plan.kind) && (!d.plan.street || x.streets.some(([b]) => d.plan.street.includes(b.length / 2 - 2))));
+  // Before the list is here it counts as available, but nothing can be dealt at once.
+  return Object.defineProperties(d, { available: { get: () => !listed || has(), enumerable: true }, quick: { get: has, enumerable: true } });
+});
 
 /* ---------- what is said about an answer ---------- */
 

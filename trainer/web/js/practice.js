@@ -16,11 +16,11 @@ import { unit } from "./setup.js";
 import { NEW_FOR, seatsSay } from "./seat-names.js";
 import { activity, analyse, flatten } from "./leaks.js";
 import { noLonger } from "./guessed-answers.js";
-import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isSure, isWide, leadUp, offer, onHandFor, playOn, profile, rangeEquity, rangeSpot, rangeSummary, replay, similar, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
+import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isSure, isWide, leadUp, listsIn, noFlops, offer, onHandFor, playOn, profile, rangeEquity, rangeSpot, rangeSummary, replay, similar, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
 import { oneThing, plan as planDay } from "./daily.js";
 import { focus, nextUp } from "./next.js";
 import { questionOf, record } from "./range-questions.js";
-import { inOrder, nextCard } from "./review-cards.js";
+import { inOrder, nextCard, putOff } from "./review-cards.js";
 import { coachPanel, sessionPanel } from "./coach.js";
 import { CHOICES, choice, endlessMix, fits } from "./mix.js";
 import { hint } from "./why.js";
@@ -86,6 +86,17 @@ function remember(d, a, score) {
   else if (say) store.put("cards", id, c);
   return say;
 }
+
+/** The same for an answer that was not graded. */
+function wait(d) {
+  const c = d.card && putOff(store.get("cards", d.card));
+  if (c) store.put("cards", d.card, c);
+}
+/**
+ * What a run without a mistake says about itself. `graded`: how many answers were, `open`: whether some were not, because they were too close
+ * to call or the solver is unsure there. Only what was graded was right.
+ */
+const flawless = (graded, open) => (!graded ? "None of these answers could be graded, so they say nothing about your play yet." : open ? "No graded answer was wrong." : "Every answer was one the solver plays.");
 
 /* ---------- keeping spots ready ---------- */
 
@@ -184,7 +195,8 @@ function drillFeed(d) {
     return d.make({ ...opt, ...tuned(pr, d), pos: undefined });
   }, d.street && !d.own ? async (opt, waiting) => {
     // Give the drill itself a moment first; only a real wait is worth filling with something else.
-    await new Promise((r) => setTimeout(r, d.quick ? 6000 : 1200));
+    await new Promise((r) => setTimeout(r, 1200));
+    if (d.quick) await new Promise((r) => setTimeout(r, 4800));
     return waiting() ? leadUp(d).make(opt) : null;
   } : null, (signal) => stock(d, { signal }));
 }
@@ -321,6 +333,7 @@ class Run {
     const e = { d, i, a, g };
     this.all.push(e);
     if (counts(g)) this.streak = g.score === 100 ? this.streak + 1 : 0;
+    if (!judged(e)) wait(d);
     // Where the solver itself is unsure, the answer says nothing about the player's habits.
     if (d.proxy || d.rough) return e;
     if (this.hands.length >= RUN_MAX) Object.assign(this, { id: uid(), start: Date.now(), hands: [], asks: [] });
@@ -673,7 +686,8 @@ function closeDay(one, run, date) {
   const t = planFor(date);
   if (t && (one || !t.work)) store.put("meta", "daily", { ...t, work: one ? { drill: one.drill, text: one.text } : null, last: run.id });
 }
-const workOn = (one, exit, full) => (one || full) && h("div.panel.pr-work", h("h2", one ? `${one.wrong > 1 ? "Work on" : "One miss"}: ${lower(nameOf(one.drill))}` : "Nothing stands out"), h("p", one ? one.text : "Every answer was one the solver plays. The next session leans on harder spots."),
+/** `graded`, `open`: see flawless(). `harder`: do these answers make the next spots harder? */
+const workOn = (one, full, { graded, open, harder }) => (one || full) && h("div.panel.pr-work", h("h2", one ? `${one.wrong > 1 ? "Work on" : "One miss"}: ${lower(nameOf(one.drill))}` : graded ? "Nothing stands out" : "Nothing was graded"), h("p", one ? one.text : `${flawless(graded, open)}${harder ? " The next session leans on harder spots." : ""}`),
   one && drill(one.drill)?.available !== false && drill(one.drill) && btn("", "Drill it now", () => go("practice", { drill: one.drill })));
 
 /* ---------- the trainer ---------- */
@@ -1307,7 +1321,10 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     rows.forEach((x) => by.set(x[0], [...(by.get(x[0]) || []), x]));
     const [q1, q2] = said.length ? [sum(said.map((x) => x.ok)), said.length] : [right2, asked];
     if (mode === "daily") closeDay(one, run, date);
-    fill(stage, test && testView(about.id), mode === "daily" && workOn(one, exit, length && count >= length), h("div.pr-sum",
+    const every = store.all("sessions");
+    const harder = mode === "daily" && rows.length > 0 && profile(every).level > profile(every.filter((x) => !parts.some((y) => y.id === x.id))).level;
+    const graded = run.all.filter(judged).length; // of this run alone, which the list below is about
+    fill(stage, test && testView(about.id), mode === "daily" && workOn(one, length && count >= length, { graded: rows.length, open: unsure > 0 || !run.all.every(judged), harder }), h("div.pr-sum",
       h("div", h("b.num", mean(rows)), h("span", "score out of 100")),
       h("div", h("b.num", String(rows.length)), h("span", rows.length === 1 ? "spot" : "spots")),
       h("div", h("b.num", String(rows.filter((x) => x[1] === 100).length)), h("span", "right")),
@@ -1319,9 +1336,9 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     lookBack = mode === "daily" ? null : sessionPanel(fresh(), { nameOf, onDrill: (id) => drill(id) && go("practice", { drill: id }) });
     // One verdict is enough when the session above already says that nothing stood out.
     const quiet = mode === "daily" && !wrong.length && length && count >= length;
-    fill(fb, reasonsPanel(run.all, (es) => list(es)), lookBack?.el, !quiet && h("div.stackv", h("h2", wrong.length ? "Worth another look" : rows.length > run.all.length ? "Nothing to fix since you carried on" : run.all.some((e) => e.a.why?.v === "wrong") ? "No play to fix, but a reason" : "Nothing to fix"),
+    fill(fb, reasonsPanel(run.all, (es) => list(es)), lookBack?.el, !quiet && h("div.stackv", h("h2", wrong.length ? "Worth another look" : !graded ? "Nothing was graded" : rows.length > run.all.length ? "Nothing to fix since you carried on" : run.all.some((e) => e.a.why?.v === "wrong") ? "No play to fix, but a reason" : "Nothing to fix"),
       wrong.length > 10 && h("p.soft", `The ten worst of ${wrong.length}. The others come back in Review mistakes.`),
-      wrong.length ? list(wrong.slice(0, 10)) : h("p.soft", "Every answer was one the solver plays. Try a harder drill or the endless mix.")));
+      wrong.length ? list(wrong.slice(0, 10)) : h("p.soft", `${flawless(graded, graded < run.all.length)} ${graded ? "Try a harder drill" : "Try another drill"} or the endless mix.`)));
     if (mode === "daily") {
       const more = date === day() && store.get("meta", "daily")?.todo?.length;
       const on = btn(".main", more ? `Carry on, ${more} left` : "Play on in the endless mix", () => (gone = true, more ? startDaily(el, exit) : start(el, { mode: "endless", title: "Endless", exit })));
@@ -1483,7 +1500,7 @@ function picker(el) {
   };
   const bots = ["Play against bots", "A cash table for as long as you like", () => go("play"), "table game"];
   const ways = () => [
-    flops().length > 0 && ["Play a full hand", "From before the flop to the river, one opponent", () => begin({ mode: "hand", title: "Full hand" }), "whole hand streets"],
+    !noFlops() && ["Play a full hand", "From before the flop to the river, one opponent", () => begin({ mode: "hand", title: "Full hand" }), "whole hand streets"],
     SCREENS.play && bots,
   ].filter(Boolean);
   const skills = () => [
@@ -1556,6 +1573,7 @@ function picker(el) {
         h("b", "Review mistakes"), h("span", !kept ? noReview() || "Nothing yet. Spots you miss come back here." : due ? `${plural(due, "missed idea")} due again.` : "None due today. You can still look at the last ones."))),
     !onlySure() && seatsRow(), whyRow(), toggle, panel);
   bigReady().then((ok) => ok && more.open && panel.isConnected && drawMore());
+  if (more.open) listsIn.then(() => panel.isConnected && drawMore());
   warm(plan.todo, [left?.mode !== "retest" && left?.from, plan.todo.length > 0 && dayOpen(plan)].filter((x) => x?.q).sort((a, b) => b.t - a.t)[0]);
 }
 
