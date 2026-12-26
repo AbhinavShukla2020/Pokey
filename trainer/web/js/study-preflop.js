@@ -201,7 +201,7 @@ export async function show(el, opt, ctx) {
     return { lent: ok && lent && beforeLojack(line, state.players) ? tighter(line, SEATS[state.players], pf.seat, readLine(line, state.players).last) : "", rough: ok && disorder(pf) <= ROUGH && roughCalls(pf, line) ? ROUGH_CALLS : "" };
   }
   /** What these answers do not cover, said next to them. */
-  const owned = () => [now && !now.over && trained(now) && !over(now).rough && (disorder(now) > ROUGH ? h("p.notice.rough", "Training seldom got here, so parts of this chart contradict each other. Read it as a rough guide.") : loose(state.line.slice(0, state.at)) && h("p.notice.rougher", loose(state.line.slice(0, state.at)))), lent && !over(now).lent && h("p.notice.lent", BORROWED), odd && (now.over || trained(now)) && h("p.notice.odd-size", odd)];
+  const owned = () => [now && !now.over && trained(now) && !over(now).rough && (disorder(now) > ROUGH ? h("p.notice.rough", "Training seldom got here, so parts of this chart contradict each other. Read it as a rough guide.") : loose(state.line.slice(0, state.at)) && h("p.notice.rougher", loose(state.line.slice(0, state.at)))), odd && (now.over || trained(now)) && h("p.notice.odd-size", odd)];
 
   function decision(pf, line, follow, done, onQuiz) {
     const names = SEATS[state.players];
@@ -330,7 +330,7 @@ export async function show(el, opt, ctx) {
       h("div.lens", acted.length ? seg([me, ...acted].map((s) => [s, names[s]]), seat, (v) => set({ seat: v, focus: null }), "Whose range") : null, seat === me && ok && view),
       ranged && meaning,
       scale > 1 ? h("p.soft.small", `${names[seat]} almost never gets here, so the bars are drawn ${Math.round(scale)} times taller.`) : null],
-    [owned(), play, ask],
+    [owned(), play, lent && !first.lent && h("p.notice.lent", BORROWED), ask],
     [seat !== me && h("div.stackv", h("h3", `${names[seat]}'s range so far`),
       h("p.soft.num", `${handsIn(reach).toFixed(0)} combos, ${pct(handsIn(reach) / 1326, 1)} of all hands.`),
       h("p.range-text", rangeText(reach) || "Nothing left.")), other(pf, line)]);
@@ -472,7 +472,7 @@ export async function show(el, opt, ctx) {
     const loose = h("div");
     if (pf.known) guessed(state.line, conf()).then((l) => l.size && fill(loose, h("p.notice.rough", `The charts have no good answer for how ${[...l].map((i) => names[i]).join(" and ")} got here, so ${l.size > 1 ? "their ranges are" : "that range is"} a guess.`)), () => {});
     lay([h("div.wk-say.closing", h("h2", title), h("span.soft.num", `Pot ${num(pf.pot)}, ${kind}`)),
-      !pf.known ? h("p.notice", "Part of this line was not trained, so these ranges are rough.") : null, loose, owned(),
+      !pf.known ? h("p.notice", "Part of this line was not trained, so these ranges are rough.") : null, loose, owned(), lent && h("p.notice.lent", BORROWED),
       grid,
       h("div.lens.near", seg(live.map((i) => [i, `${names[i]}'s range`]), seat, (v) => set({ seat: v }), "Whose range"), h("span.soft.num", `${handsIn(reach).toFixed(0)} combos, ${pct(handsIn(reach) / 1326, 1)} of hands`)), meaning],
     h("div.stackv.wide", next));

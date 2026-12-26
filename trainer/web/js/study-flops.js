@@ -7,7 +7,8 @@ import { mixBars } from "./grid.js";
 import { cardRow } from "./table.js";
 import { equity, preflop, sizeNote } from "./engine.js";
 import { before } from "./study-columns.js";
-import { drillLink, FACETS, fitsFacets, num, postSpec, readLine, seg, share, spread, stack, svgEl, tutorLink } from "./study-kit.js";
+import { drillLink, ev2, evIn, FACETS, fitsFacets, num, postSpec, readLine, seg, share, spread, stack, svgEl, tutorLink } from "./study-kit.js";
+import { unit } from "./setup.js";
 import { sheet } from "./study-saved.js";
 import { walk } from "./study-walk.js";
 import { canon, depthOf, kept, lineKey, openBook, opened } from "./flop-pool.js";
@@ -152,13 +153,13 @@ function library(el, opt, ctx, ix) {
   }
   const plainList = (l) => h("div.flops", l.map(({ x }) => h("button.flop-btn", { type: "button", "aria-label": `Open ${prettyAll(x.cards)}`, onclick: () => go(x) }, h("span.baize", cardRow(x.cards)), h("span.soft.small", texture(x.cards).join(", ")))));
   const alone = ({ x, b }) => h("div.alone", h("button.flop-btn", { type: "button", "aria-label": `Open ${prettyAll(x.cards)}`, onclick: () => go(x) }, h("span.baize", cardRow(x.cards))),
-    h("div", h("h3", `${names[p]} on a ${texture(x.cards).join(", ")} flop`), mixBars(b.acts, b.mix, { pot: x.pot }), h("button.btn.main", { type: "button", onclick: () => go(x) }, "Walk this hand")));
+    h("div", h("h3", `${names[p]} on a ${texture(x.cards).join(", ")} flop`), mixBars(b.acts, b.mix, { pot: x.pot, own: unit() }), h("button.btn.main", { type: "button", onclick: () => go(x) }, "Walk this hand")));
   /** The averages over the flops that pass the filters, next to those over all of them. */
   function summary(l) {
     const some = l.length < known.length;
     const priced = known.every((r) => r.eq);
     const one = (t, f) => (f(l) === null ? null : h("div", h("dt", t, some && f(known) !== null && h("span", `, all ${f(known)}`)), h("dd", f(l))));
-    return h("div.lib-sum", h("dl.bignums", one("bets", (m) => share(mean(m, value("freq")))), one("of the pot when it bets", (m) => (meanSize(m) === null ? null : pct(meanSize(m)))), one("equity", (m) => (priced ? pct(mean(m, value("eq"))) : null)), one("bb EV", (m) => mean(m, value("ev")).toFixed(2))),
+    return h("div.lib-sum", h("dl.bignums", one("bets", (m) => share(mean(m, value("freq")))), one("of the pot when it bets", (m) => (meanSize(m) === null ? null : pct(meanSize(m)))), one("equity", (m) => (priced ? pct(mean(m, value("eq"))) : null)), one(unit().money ? "EV" : "bb EV", (m) => ev2(mean(m, value("ev"))))),
       h("p.soft.small", `${names[p]} on ${some ? `${l.length} of ${known.length}` : `${l.length}`} solved flops. ${averaged(l, known)}`));
   }
   const REAL = () => h("p.soft.small.wideonly", "Realised is how much of its fair share of the pot the range really wins. 100% is exactly its equity; more means it also wins from later bets.");
@@ -170,12 +171,12 @@ function library(el, opt, ctx, ix) {
       h("thead", h("tr", th("board", "Flop"), h("th", ""), th("freq", "Bets"), sizes.map((s) => th("s" + s, s, "wideonly")), th("size", "Size", "wideonly"), th("eq", "Equity"), th("ev", "EV"), th("eqr", "Realised", "wideonly"))),
       h("tbody", l.map((r) => h("tr", { onclick: () => go(r.x) },
         h("td", h("button.rowlink", { type: "button", "aria-label": `Open ${prettyAll(r.x.cards)}`, onclick: (e) => { e.stopPropagation(); go(r.x); } }, cardRow(r.x.cards, { small: true }), h("span.soft.small.wideonly", texture(r.x.cards).join(", ")))),
-        h("td", stack(r.b.mix, r.b.acts)), h("td", share(r.b.freq)), sizes.map((s) => h("td.wideonly", share(r.by[s] || 0))), h("td.wideonly", r.b.size === null ? "" : pct(r.b.size)), h("td", r.eq ? pct(r.eq) : ""), h("td", r.b.ev.toFixed(2)), h("td.wideonly", r.eq ? pct(value("eqr")(r)) : ""))))), REAL());
+        h("td", stack(r.b.mix, r.b.acts)), h("td", share(r.b.freq)), sizes.map((s) => h("td.wideonly", share(r.by[s] || 0))), h("td.wideonly", r.b.size === null ? "" : pct(r.b.size)), h("td", r.eq ? pct(r.eq) : ""), h("td", ev2(r.b.ev)), h("td.wideonly", r.eq ? pct(value("eqr")(r)) : ""))))), REAL());
   }
   /** One row per kind of flop, sorted under what they are kinds of. */
   function grouped(l) {
     const priced = l.every((r) => r.eq);
-    const line = (name, m) => [h("td", name), h("td", String(m.length)), h("td.wideonly", h("span.txbar", h("i", { style: { width: pct(mean(m, value("freq")), 1) } }))), h("td", share(mean(m, value("freq")))), h("td", meanSize(m) === null ? "" : pct(meanSize(m))), h("td", priced ? pct(mean(m, value("eq"))) : ""), h("td", mean(m, value("ev")).toFixed(2)), h("td.wideonly", priced ? pct(mean(m, value("eqr"))) : "")];
+    const line = (name, m) => [h("td", name), h("td", String(m.length)), h("td.wideonly", h("span.txbar", h("i", { style: { width: pct(mean(m, value("freq")), 1) } }))), h("td", share(mean(m, value("freq")))), h("td", meanSize(m) === null ? "" : pct(meanSize(m))), h("td", priced ? pct(mean(m, value("eq"))) : ""), h("td", ev2(mean(m, value("ev")))), h("td.wideonly", priced ? pct(mean(m, value("eqr"))) : "")];
     return h("div.report.by", h("table", h("thead", h("tr", ["Texture", "Flops", null, "Bets", "Size", "Equity", "EV", "Realised"].map((t, i) => h("th", { scope: "col", class: i === 2 || i === 7 ? "wideonly" : "" }, t)))),
       FACETS.map(([t, all]) => {
         const kinds = all.map(([k, s, f]) => [k, s, l.filter((r) => f(r.x.cards))]).filter(([, , m]) => m.length);
@@ -213,7 +214,7 @@ function library(el, opt, ctx, ix) {
     facets, list,
     h("div.wrap", known.length > 0 && tutorLink(facts), drillLink(postSpec({ street: 1, player: p, toCall: 0, bets: [0, 0] }, names, all[0].pot_type, all[0].players)),
       h("button.btn.small", { type: "button", onclick: () => ctx.open("solver") }, "Solve another board")),
-    h("p.soft.small", `Solved for ${tableSay(all[0])} at ${depthOf(all[0])} bb${all.some((x) => x.live) ? `, ${all.filter((x) => x.live).length} of them on this device while you practised` : ""}, each within ${pct(Math.max(...all.map((x) => x.exploit || 0)), 1)} of the pot of perfect play. EV is ${names[p]}'s average share of the pot, in bb. Realised is EV as a share of equity times the pot.`))));
+    h("p.soft.small", `Solved for ${tableSay(all[0])} at ${depthOf(all[0])} bb${all.some((x) => x.live) ? `, ${all.filter((x) => x.live).length} of them on this device while you practised` : ""}, each within ${pct(Math.max(...all.map((x) => x.exploit || 0)), 1)} of the pot of perfect play. EV is ${names[p]}'s average share of the pot, in ${evIn()}. Realised is EV as a share of equity times the pot.`))));
   return null;
 }
 

@@ -156,7 +156,7 @@ button.st{cursor:pointer}@media(hover:hover){button.st:hover{background:color-mi
 .textures{display:grid;gap:7px}.tx{display:grid;grid-template-columns:minmax(150px,220px) minmax(40px,1fr) 48px 74px;gap:12px;align-items:center;font-size:15px}.tx small{font-size:14px}.txbar{height:14px;border-radius:3px;background:var(--line);overflow:hidden}.txbar i{display:block;height:100%;background:var(--bet1)}.tx>b,.tx>small{text-align:end}
 .study table{border-collapse:collapse;width:100%;font-size:15px}.study th,.study td{padding:6px 10px 6px 0;border-bottom:1px solid var(--line);text-align:end;font-variant-numeric:tabular-nums}
 .study th:first-child,.study td:first-child{text-align:start}.study th{font-size:14px;font-weight:600;color:var(--soft)}
-.sort{white-space:nowrap;border:0;background:none;padding:6px 0;cursor:pointer;font-weight:600;min-height:44px}.sort[data-on]{color:var(--ink)}
+.sort{white-space:nowrap;border:0;background:none;padding:6px 0;cursor:pointer;font-weight:600;min-height:44px}.sort[data-on]{color:var(--ink)}@media(max-width:760px){.sort{min-width:44px;text-align:inherit}}
 .report tbody tr{cursor:pointer}@media(hover:hover){.report tbody tr:hover{background:color-mix(in srgb,var(--tint) 50%,var(--panel))}}.report .txbar{display:block;width:160px;margin-inline-start:auto}.report .stackbar{width:110px;margin-inline-start:auto}.report tfoot td{font-weight:600}
 .rowlink{border:0;background:none;padding:2px 0;cursor:pointer;min-height:44px;display:flex;align-items:center;gap:12px;text-align:start}
 
@@ -381,4 +381,4 @@ summary.why-top{min-height:44px}
 .study .pf .wk-main>.wk-say.closing{display:flex;flex-wrap:wrap}.study .wk.pf:not(.both)>.wk-main>.lens.near{order:0}
 .study .head .seg button{flex:1 1 auto}
 .lib-sum .bignums{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:4px 10px}.lib-sum .bignums dd{font-size:22px}.lib-sum .bignums dt{font-size:13px;line-height:1.25}}
-@media(max-width:375px){.report .stackbar{width:72px}}
+@media(max-width:760px){.report .stackbar{width:84px}}@media(max-width:375px){.report .stackbar{width:72px}}
