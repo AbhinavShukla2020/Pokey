@@ -37,6 +37,21 @@ export function publicView(g) {
   }
   return { op: "table", hand: g.id, seed: g.seed, stacks: h.start.map(inBB), log };
 }
+/**
+ * How long a bot may think about the next street, in ms, after one that got `iters` rounds in `ms`. The solver stops by the clock, so a slow
+ * device would play worse bots: it gets the time that enough rounds take there, at once and not step by step. Enough is 500 rounds where hands
+ * are dealt out (flops, and pots with three or more players), and 60 for a turn or river of two: measured on 8 turns with the processor held
+ * back six times, 25 rounds were 2.6% of the pot from perfect play in the middle and 13% at worst, 70 rounds 0.3% and 2%.
+ */
+export function nextPace(ms, { street, many, iters, exploit }) {
+  if (!iters) return ms;
+  const need = street === 1 || many ? 500 : 60;
+  const short = iters < need && !(typeof exploit === "number" && exploit <= GOOD);
+  return Math.min(2600, Math.max(550, short ? ms * Math.min(4, Math.max(1.1, need / iters)) : ms * 0.95));
+}
+const GOOD = 0.005; // share of the pot from perfect play: near enough, however few rounds it took
+/** The time for one solve. On a turn with three or more the engine tries its better solver for three times as long first, and nobody waits ten seconds for a bot. */
+export const paceFor = (ms, street, many) => (street === 2 && many ? Math.min(ms, 1300) : ms);
 /** Ask for one seat's action. Its own two cards are the only hidden thing in the request. */
 export const askSeat = (g, seat, kind, ms) => ({ ...publicView(g), do: "decide", seat, cards: names(g.h.holes[seat]), kind, ms });
 

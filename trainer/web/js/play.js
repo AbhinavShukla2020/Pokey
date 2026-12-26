@@ -338,10 +338,10 @@ function runChart(run) {
     h("span.at", { style: { top: (Y(end) / H) * 100 + "%" } }, gain(end)), Math.abs(Y(0) - Y(end)) > 18 && h("span.at.nil", { style: { top: (Y(0) / H) * 100 + "%" } }, "0"));
 }
 
+let budget = 650; // the bots' thinking time per solve on this device, in ms (playbot.js): kept while the app is open, so that only the first street is played without knowing it
 function openRoom(root, leave) {
   let on = true; // false once the screen has gone
   let desk = null; // the bots' engine
-  let budget = 650; // thinking time per solve, in ms; grows on slow devices
   let timer = 0;
   let shown = 0; // board cards already on the table
   let bet = 0;
@@ -375,11 +375,14 @@ function openRoom(root, leave) {
     desk ??= start({ preflop: true });
     return Promise.race([desk.call(req), desk.ready.then(() => new Promise(() => {}))]);
   }
-  /** Slower devices get more time per solve, up to a few seconds. */
-  function timing(street, iters, from) {
-    if (!iters) return;
-    const enough = street === 1 ? 500 : from === "sampled" ? 500 : 24;
-    budget = clamp(iters < enough ? budget * 1.4 : budget * 0.95, 550, 2600);
+  const many = (hand) => alive(hand).length > 2;
+  const time = (hand) => bot.paceFor(budget, hand.street, many(hand));
+  let timed = ""; // one solution serves the whole street, and counts once
+  function timing(g, r) {
+    const what = [g.id, g.h.street, r.iters].join();
+    if (what === timed) return;
+    timed = what;
+    budget = bot.nextPace(budget, { ...r, street: g.h.street, many: many(g.h) });
   }
 
   /* ----- one hand ----- */
@@ -431,7 +434,7 @@ function openRoom(root, leave) {
           }
           save();
           controls();
-          if (hand.street > 0) deskCall({ ...bot.publicView(g), do: "think", ms: budget }).then((r) => timing(hand.street, r.iters)).catch(() => {});
+          if (hand.street > 0) deskCall({ ...bot.publicView(g), do: "think", ms: time(hand) }).catch(() => {});
           return;
         }
         waitingFor(hand);
@@ -505,9 +508,9 @@ function openRoom(root, leave) {
     }
     // Once the player is out nothing is graded any more, so quick play will do.
     const quick = g.skip || (hand.folded[g.hero] && hand.street === 0);
-    if (hand.street > 0 && kind !== "balanced" && !hand.folded[g.hero] && !g.skip) await deskCall({ ...bot.publicView(g), do: "think", ms: budget });
-    const r = await deskCall(bot.askSeat(g, seat, quick && kind === "balanced" && hand.street > 0 ? "quick" : kind, budget));
-    if (r.from === "solver" || r.from === "sampled") timing(hand.street, r.iters, r.from);
+    if (hand.street > 0 && kind !== "balanced" && !hand.folded[g.hero] && !g.skip) await deskCall({ ...bot.publicView(g), do: "think", ms: time(hand) });
+    const r = await deskCall(bot.askSeat(g, seat, quick && kind === "balanced" && hand.street > 0 ? "quick" : kind, time(hand)));
+    if (r.from === "solver" || r.from === "sampled") timing(g, r);
     return fromToken(hand, r.act);
   }
 
