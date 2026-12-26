@@ -32,8 +32,7 @@ for (const x of list) {
       ranges: x.frame.ranges.map((r) => { const top = Math.max(...r.map((h) => h[1])); return r.filter((h) => h[1] > 0.01 * top).map(([c, w]) => [C.combo(...C.COMBOS[c].map((q) => swap(p, q))), w / top]); }) });
     continue;
   }
-  const n = x.line.length;
-  const pf = await preflop(x.line, n === 6 ? {} : { players: n });
+  const pf = await preflop(x.line, pool.optAt({ stack: x.entry.stack, ...x.entry }));
   const seats = pf.seats.map((s, i) => (s.folded ? -1 : i)).filter((i) => i >= 0);
   const board = own(x);
   const dead = C.parse(board);
