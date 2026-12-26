@@ -7,6 +7,9 @@
 //   lean    close, but measured well: the side of the value is a little better, and the other one costs next to nothing
 //   even    close, measured well, and no side comes out ahead: either way is fine
 //   rough   measured too roughly to say, mostly pairs. That is no tie: the chart's own play is the one to learn
+// The big blind against one raise is sorted in the same way, call against fold, in bb-exact.js. Everything below answers for both: a record
+// with `bb` is one of those. Its 3-bets were not measured, so they are neither the recommended side nor the other one (roleOf()).
+//
 // Of the last three neither side is ever called wrong: such a choice has no grade and counts neither for nor against the player.
 //
 //   closeOpens()        loads the list. engine.js waits for it before it hands out one of these charts, weigh() in preflop-why.js as well
@@ -33,10 +36,10 @@
 //   nearWord(q, i)      the same in a few words for a list, or ""
 //   againstChart(n)     the sentence for `n` of them in a look back
 import { className, classOf } from "./cards.js";
-import { isAggro, readAct, readPreKey } from "./model.js";
+import { isAggro, kindOf, readAct, readPreKey } from "./model.js";
+import { TIED, bothWays, loadBB, recordOf, recordsFor, sayBB, turnedBB } from "./bb-exact.js";
 import { pct } from "./util.js";
 
-const TIED = 0.02; // bb: below this no side is called better
 const KNOWN = 0.05; // bb: an error above this is too much to say anything
 /** What the app makes of one measured hand. `was`: how often the chart raises it. */
 export function sortOut([mark, value, error, weak], was) {
@@ -51,7 +54,9 @@ export function sortOut([mark, value, error, weak], was) {
 
 let list = null; // {stack, to, seats, by: {behind: [record per class]}}
 let asked;
-export const closeOpens = () => (asked ??= fetch(new URL("../data/close-opens.json", import.meta.url))
+/** Loads both lists. Resolves to that of the opens. */
+export const closeOpens = () => Promise.all([opens(), loadBB()]).then(([l]) => l);
+const opens = () => (asked ??= fetch(new URL("../data/close-opens.json", import.meta.url))
   .then((r) => (r.ok ? r.json() : null))
   .then(async (m) => {
     if (!m?.marks) return (list = null);
@@ -73,20 +78,40 @@ const seatOf = (players, line, stacks) => (!list || line.some((t) => t !== "f") 
 const measuredActs = (acts) => acts?.length === 2 && acts.some((a) => a.t === "f") && acts.some((a) => isAggro(a) && Math.abs((a.to ?? 0) - list.to) <= 0.01);
 export function openOf(q) {
   const key = list && readPreKey(q?.key ?? q?.k);
-  if (!key) return null;
+  if (!key) return bbOf(q);
   const by = seatOf(key.players, Array.isArray(q.line) ? q.line : key.line, key.stacks || [key.stack]);
   const cards = q.hero?.cards ?? q.c;
-  return by && cards?.length === 2 && measuredActs(q.acts?.map((a) => (typeof a === "string" ? readAct(a) : a))) ? by[classOf(...cards)] : null;
+  return by && cards?.length === 2 && measuredActs(q.acts?.map((a) => (typeof a === "string" ? readAct(a) : a))) ? by[classOf(...cards)] : bbOf(q);
 }
+/** Of a hand the chart mostly 3-bets there is nothing to say: that play was not measured. */
+const bbOf = (q) => { const o = recordOf(q); return o && o.side !== "raise" ? o : null; };
+/** What an action is to a record: "best" the recommended side, "other" the one it was measured against, null neither. */
+export const roleOf = (o, act) => { const k = kindOf(act); return k === o.side ? "best" : o.bb && k === "raise" ? null : "other"; };
+
 export function corrected(pf, line) {
+  if (line.some((t) => t !== "f")) return answers(pf, line);
   const by = pf.grid && !pf.over && seatOf(pf.seats.length, line, pf.seats.map((s) => s.stack + s.bet));
   if (!by || !measuredActs(pf.acts)) return pf;
   return { ...pf, measured: by, chart: pf.grid, grid: pf.grid.map((q, k) => (q && by[k].turned ? turnedRow(by[k], pf.acts) : q)) };
 }
 
-/** The recommended play of a turned hand in the place of its row. */
-export const turnedRow = (o, acts) => Object.assign(acts.map((a) => (isAggro(a) === (o.side === "raise") ? 1 : 0)), { words: wordsOf(o, acts) });
-const wordsOf = (o, acts) => acts.map((a) => (isAggro(a) === (o.side === "raise") ? (o.how === "lean" ? "a little better" : "better") : o.how === "lean" ? "close" : ""));
+export const UNCHECKED = "not checked";
+/** Was the play at `i` itself measured, so that the words of the row speak of it? */
+export const checked = (freq, i) => !!freq.words && freq.words[i] !== UNCHECKED;
+/** The big blind's answers: here the grid also has hands that were not measured or that the chart 3-bets, and `measured` has null for them. */
+function answers(pf, line) {
+  const by = pf.grid && !pf.over && pf.seat === 1 && recordsFor(line, pf.seats.length, pf.seats.map((s) => s.stack + s.bet));
+  if (!by) return pf;
+  return { ...pf, measured: by.map((o) => (o && o.side !== "raise" ? o : null)), chart: pf.grid, grid: pf.grid.map((q, k) => (q && by[k]?.turned ? turnedRow(by[k], pf.acts, q) : q)) };
+}
+
+/** The recommended play of a turned hand in the place of its row `was`. A 3-bet, which was not measured, keeps the share it has on the chart. */
+export function turnedRow(o, acts, was) {
+  const ups = o.bb ? acts.map((a, i) => (isAggro(a) ? was[i] : 0)) : [];
+  const rest = 1 - ups.reduce((n, x) => n + x, 0);
+  return Object.assign(acts.map((a, i) => ({ best: rest, other: 0 })[roleOf(o, a)] ?? ups[i]), { words: wordsOf(o, acts) });
+}
+const wordsOf = (o, acts) => acts.map((a) => ({ best: o.how === "lean" ? "a little better" : "better", other: o.how === "lean" ? "close" : "" })[roleOf(o, a)] ?? UNCHECKED);
 export function inWords(q, freq = q.freq) {
   const o = freq.words ? null : openOf(q);
   return o?.turned ? Object.assign([...freq], { words: wordsOf(o, q.acts.map((a) => (typeof a === "string" ? readAct(a) : a))) }) : freq;
@@ -102,16 +127,17 @@ export const chartDoes = (o) => {
   const share = pct(Math.max(o.was, 1 - o.was));
   return `${o.was > 0.5 ? "opens" : "folds"} this ${share === "100%" ? "every time" : `${share} of the time`}`;
 };
-export const turnedSay = (o) => (o?.turned ? `Our chart ${chartDoes(o)}, but a more exact check found the ${o.side} ${o.how === "lean" ? "slightly " : ""}better.` : "");
-const ING = { raise: "raising", fold: "folding" };
+export const turnedSay = (o) => (o?.bb ? turnedBB(o) : o?.turned ? `Our chart ${chartDoes(o)}, but a more exact check found the ${o.side} ${o.how === "lean" ? "slightly " : ""}better.` : "");
+const ING = { raise: "raising", fold: "folding", call: "calling" };
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
 const otherOf = (o) => (o.side === "raise" ? "fold" : "raise");
 const PURE = 0.005; // the chart has one play
 const CLEAR = 0.8; // from this share on it has one play to learn
 /** May the hand be taken off the list of things to learn? Only where the chart does both as well. */
-export const eitherWay = (o) => o.how === "even" && o.was > PURE && o.was < 1 - PURE;
-export const unsure = (o) => o.how === "rough" && o.was > 1 - CLEAR && o.was < CLEAR;
+export const eitherWay = (o) => o.how === "even" && bothWays(o, PURE);
+export const unsure = (o) => o.how === "rough" && bothWays(o, 1 - CLEAR);
 export function openSay(o) {
+  if (o.bb) return sayBB(o);
   const [me, other] = [ING[o.side], ING[otherOf(o)]];
   if (o.how === "lean") return `${cap(me)} is probably a little better here, and ${other} costs next to nothing.`;
   if (eitherWay(o)) return "Either way is fine here: as far as we can measure, raising and folding come out about the same.";
@@ -123,9 +149,9 @@ export function openSay(o) {
 export function closeness(q, i) {
   const o = q?.opened || (q?.ev ?? q?.e) ? null : openOf(q); // `opened`: the player made another size than the chart's
   const act = o && (typeof q.acts[i] === "string" ? readAct(q.acts[i]) : q.acts[i]);
-  if (!act) return null;
+  if (!act || !roleOf(o, act)) return null;
   const play = q.freq ?? q.fr ?? q.f?.map((x) => x / 100);
-  const right = isAggro(act) === (o.side === "raise");
+  const right = roleOf(o, act) === "best";
   if (right) return o.turned && play && play[i] < 0.5 ? { v: "close", rough: false, right, say: o.how === "clear" ? `${cap(ING[o.side])} is right here.` : openSay(o) } : null;
   return o.how === "clear" ? null : { v: "close", rough: o.how === "rough", right, say: openSay(o) };
 }

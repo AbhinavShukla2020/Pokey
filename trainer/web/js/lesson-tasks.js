@@ -270,7 +270,7 @@ export function paint({ tabs, intro }) {
     const raises = (g) => g.map((q) => (q ? sum(q.filter((_, i) => isAggro(pf.acts[i]))) : 0));
     truth = raises(pf.grid);
     // First in: hands too close to call either play wrong are neither missed nor too many.
-    close = new Set(truth.map((_, k) => k).filter((k) => pf.measured && pf.measured[k].how !== "clear"));
+    close = new Set(truth.map((_, k) => k).filter((k) => pf.measured?.[k] && pf.measured[k].how !== "clear"));
     words = (k) => (pf.grid[k]?.words ? "" : `, solver ${pct(truth[k])}`);
     grid.paint();
     const its = sum(raises(pf.chart || pf.grid).map((w, k) => w * classSize(k))) / 1326;

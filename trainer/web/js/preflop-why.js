@@ -11,7 +11,7 @@ import { bb, pct, sum } from "./util.js";
 import { CLASS, COMBOS, className, classOf, combo } from "./cards.js";
 import { ROUGH, TELL, disorder, isAggro, kindOf, mainOf, order, outOfOrder, preflopMix, price, readPreKey } from "./model.js";
 import { chartPreflop, equity, preflop } from "./engine.js";
-import { attachWorth } from "./defend.js";
+import { attachWorth, doubtSmallBlind } from "./defend.js";
 import { modelLimper } from "./tutor-facts.js";
 import { closeOpens, openOf } from "./close-opens.js";
 import { tooBig } from "./open-limit.js";
@@ -97,8 +97,9 @@ async function weighUp(d) {
   if (d.street || d.unsure !== undefined || !d.view?.grid || !d.view.known || !Array.isArray(d.line) || !d.freq) return d;
   if ((await tooBig(d.line, { players: d.seats.length, ...optOf(d) }))?.asks) d.unsure = "open too big";
   if (d.unsure) return d;
+  await closeOpens();
+  if (doubtSmallBlind(d).unsure) return d;
   if (d.line.every((t) => t === "f")) {
-    await closeOpens();
     if (openOf(d)) return (d.unsure = null), d; // the hand itself was measured: that settles what the checks below can only suspect
   }
   await attachWorth(d);
@@ -175,7 +176,7 @@ async function raiseInto(d, i, opt, check, foldsOnly) {
   let [adds, went] = [0, 0]; // what whoever goes on has to put in
   const on = new Map(); // what goes on first, whoever holds it
   for (let go = 0; go < 12; go++) {
-    const pf = await preflop(line, opt);
+    const pf = await chartPreflop(line, opt);
     if (pf.over || pf.seat === me) break;
     const f = foldAt(pf);
     if (f < 0 || !pf.known || !pf.grid?.some(Boolean)) return null; // never trained: silence, not "folds 0%"
@@ -235,6 +236,7 @@ export function becausePre(d) {
     return out("odd", `Take this answer as uncertain. The chart mostly ${mine ? "plays" : "folds"} ${hand} and ${mine ? "folds" : "plays"} ${className(m.odd)}, ${word}. Training leaves such gaps, and there is nothing to learn from them.`, PATTERN);
   }
   if (m.rough) return out("rough", "Take this answer as uncertain. Training seldom got to this spot, and its chart contradicts itself in many places.", PATTERN.slice(0, 1));
+  if (d.unsure === "odd raiser") return out("odd raiser", "Take this answer as uncertain. Our small blind raises an odd mix of hands, so take the chart as a rough guide here.", PATTERN.slice(0, 0));
   const apart = sizesDisagree(d);
   if (apart) return out("sizes disagree", `Take this answer as uncertain. For a raise of this size the chart plays ${hand} ${pct(apart.here)} of the time, and for a raise to ${bb(apart.to)} bb ${pct(apart.usual)}. The size alone should not change that much, so the hand is close or one of the charts is wrong.`, PATTERN.slice(0, 1));
   const r = m.raise;
@@ -320,7 +322,7 @@ function calling(d, m, r, out) {
   if (m.equity >= m.need) return out("price", `${facts}.${raise}`, raise ? tips.reverse() : tips);
   const call = d.acts.findIndex((a) => a.t === "c");
   if (d.ev && d.ev[call] > TELL) return out("earns", `${facts}. That alone is too little, yet played to the end a call earns ${two(d.ev[call])} bb: this hand wins more after the flop than its equity says.`, [["implied", "Some hands seldom win, but win big pots when they hit. They can call for a little less than the price asks."]]);
-  return out("short", `${facts}. That alone is too little, so a call only pays if the betting after the flop makes up for it.${d.ev ? "" : " Whether it does, the charts do not say."}`, tips.slice(0, 1));
+  return out("short", `${facts}. That alone is too little, so a call only pays if the betting after the flop makes up for it.${openOf(d)?.how === "clear" ? " Played out on 24 flops, it does." : d.ev || openOf(d) ? "" : " Whether it does, the charts do not say."}`, tips.slice(0, 1));
 }
 
 /** One more fact, when there is one. */

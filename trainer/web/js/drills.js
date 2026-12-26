@@ -1438,6 +1438,7 @@ export function neighbours(d, most = 4) {
     if ((!x && !y) || r2 < 0 || c2 < 0 || r2 > 12 || c2 > 12 || Math.sign(r - c) !== Math.sign(r2 - c2)) continue;
     const k2 = r2 * 13 + c2;
     if (!byClass && (d.view.seats[d.view.seat].reach[k2] || 0) < 0.1) continue;
+    if (!byClass && d.view.measured?.[k2]?.bb && d.view.measured[k2].how !== "clear") continue; // too close to say what it "would mostly be"
     const q = byClass ? byClass.get(k2) : d.view.grid?.[k2];
     const t = q ? sum(q) : 0;
     if (t < 0.02 || q.words) continue; // a hand that is close, or that the chart plays the other way, is no example

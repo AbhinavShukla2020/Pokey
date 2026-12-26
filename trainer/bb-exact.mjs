@@ -1,0 +1,58 @@
+// What a call of the big blind is worth against one open: writes web/data/bb-exact.json from the measured marks, for js/bb-exact.js.
+//   node trainer/bb-exact.mjs [MARKS.tsv]      without a name: bot/eval/bb-live-marks.tsv
+// The marks and how they were made: bot/eval/PREFLOP-EXACT.md. They belong to charts, so every share in them must be that of the charts
+// that are here; else this stops, and test/core/bb-exact.test.mjs fails until marks for these charts are made.
+import fs from "node:fs";
+import { pathToFileURL } from "node:url";
+import { install, stopWorkers } from "./test/core/shim.mjs";
+
+/** Seat of the opener at six seats -> the line to the big blind. */
+export const LINES = Object.fromEntries(["UTG", "HJ", "CO", "BTN"].map((s, i) => [s, [...Array(i).fill("f"), "r2.5", ...Array(4 - i).fill("f")]]));
+/** Marks that hold only just and that nothing backs up: too close to go against a chart that never calls. */
+export const EITHER = { UTG: ["96s", "85s"] };
+
+/** {opener: {hand: {mark, value, error, own, shares: [fold, call, 3-bet] in per cent, clear: "clear" | "borderline" | ""}}} */
+export function readMarks(text) {
+  const [head, ...rows] = text.split("\n").filter((l) => l.trim() && !l.startsWith("#")).map((l) => l.split("\t"));
+  const out = {};
+  for (const r of rows) {
+    const x = Object.fromEntries(head.map((n, i) => [n, r[i] ?? ""]));
+    (out[x.opener] ??= {})[x.hand] = { mark: x.mark, value: +x.call_value_bb, error: +x.error_bb, own: +x.chart_own_call_bb, shares: [+x.chart_fold, +x.chart_call, +x.chart_3bet], clear: x.how_clear, recommend: x.recommend };
+  }
+  return out;
+}
+/** One hand as the app keeps it: [mark, value, error, what the charts' own play makes of the call, fold %, call %, 3-bet %, "borderline" | "either"]. */
+export const packed = (opener, hand, m) => [m.mark, m.value, m.error, m.own, ...m.shares, ...(EITHER[opener]?.includes(hand) ? ["either"] : m.clear === "borderline" ? ["borderline"] : [])];
+/** The hands whose shares are not those of `ask`, a function like engine.chartPreflop. */
+export async function misfits(marks, ask, { className }) {
+  const out = [];
+  for (const [seat, line] of Object.entries(LINES)) {
+    const pf = await ask(line, { players: 6, stack: 100 });
+    pf.grid.forEach((q, k) => {
+      const now = [0, 0, 0];
+      q.forEach((x, i) => (now[pf.acts[i].t === "f" ? 0 : pf.acts[i].t === "c" ? 1 : 2] += 100 * x));
+      const m = marks[seat][className(k)];
+      if (!m || now.some((x, i) => Math.abs(x - m.shares[i]) > 1.01)) out.push(`${className(k)} against ${seat}`);
+    });
+  }
+  return out;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  install();
+  globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+  const [{ openPrint }, { chartPreflop }, cards] = await Promise.all(["seats", "engine", "cards"].map((f) => import(`./web/js/${f}.js`)));
+  const marks = readMarks(fs.readFileSync(process.argv[2] || new URL("../bot/eval/bb-live-marks.tsv", import.meta.url), "utf8"));
+  const bad = await misfits(marks, chartPreflop, cards);
+  if (bad.length) console.error(`These marks were made for other charts (${bad.slice(0, 5).join(", ")}). Nothing written.`), (process.exitCode = 1);
+  else {
+    const out = {
+      charts: await openPrint(), stack: 100, to: 2.5,
+      source: "The big blind against one raise to 2.5 bb, 100 bb, everybody else out: opener -> hand -> [mark, value, error, own, fold %, call %, 3-bet %, note]. Value: what a call earns over a fold, in bb, with near-perfect play after the flop on 24 flops and a rake of 5% up to 4 bb. Error: two standard errors already. Own: the same with the charts' own play after the flop. Mark call or fold: the value is larger than its error and than 0.05 bb. Close: everything else, and never a reason to call a play wrong. Note borderline: the chart does the other thing and the value is under 1.4 times its error. Note either: the same, against a chart that hardly ever calls. 3-bets were not measured. Hands the chart folds nearly always were not either and are left out",
+      marks: Object.fromEntries(Object.entries(marks).map(([s, l]) => [s, Object.fromEntries(Object.entries(l).filter(([, m]) => m.mark !== "not solved").map(([h, m]) => [h, packed(s, h, m)]))])),
+    };
+    fs.writeFileSync(new URL("./web/data/bb-exact.json", import.meta.url), JSON.stringify(out) + "\n");
+    console.log(Object.entries(out.marks).map(([s, m]) => `${s}: ${["call", "close", "fold"].map((x) => `${Object.values(m).filter((r) => r[0] === x).length} ${x}`).join(", ")}`).join("\n"));
+  }
+  await stopWorkers();
+}

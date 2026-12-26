@@ -1,7 +1,7 @@
 // Preflop explorer: walk any action line and see what every seat does with every hand.
 import { h, fill, bb, pct, clamp } from "./util.js";
 import { CLASS, className, classSize, parse, pretty } from "./cards.js";
-import { potName, preflopDecision, preflopMix, SEATS, actLabel as bareLabel, actSay as bareSay, seatedAt } from "./model.js";
+import { potName, preflopDecision, preflopMix, SEATS, actLabel as bareLabel, actSay as bareSay, isAggro, seatedAt } from "./model.js";
 import { equity, guessed, preflop, sizeNote } from "./engine.js";
 import { columns, states, trained } from "./study-columns.js";
 import { hoverCard } from "./study-view.js";
@@ -223,8 +223,9 @@ export async function show(el, opt, ctx) {
     const held = (k, weight) => ({ ...strengthCell(eq, k), weight, title: `${pct(reach[k])} in range${eq ? `, equity ${pct(eq.by[k])}` : ""}` });
     let peek = null; // the action a mouse rests on
     const open = (k) => pf.measured?.[k]; // what was measured of this hand; only a tie is grey
-    const grey = (k) => { const o = open(k); return !!o && eitherWay(o); };
-    const near = (k) => { const o = open(k); return !!o && o.how !== "clear" && !eitherWay(o); }; // the dot of the page with the opening hands
+    const some3 = (k) => open(k).bb && pf.acts.some((a, i) => isAggro(a) && pf.grid[k][i] >= 0.1); // grey would hide those 3-bets: such a hand gets the dot
+    const grey = (k) => { const o = open(k); return !!o && eitherWay(o) && !some3(k); };
+    const near = (k) => { const o = open(k); return !!o && o.how !== "clear" && !grey(k); }; // the dot of the page with the opening hands
     const told = (k) => { const o = open(k); return o ? [openSay(o), turnedSay(o)].filter(Boolean).join(" ") : ""; };
     const cells = (k) => {
       const w = Math.min(1, reach[k] * scale);
@@ -314,7 +315,7 @@ export async function show(el, opt, ctx) {
     drawPlay(state.k);
     drawAsk();
     const key = h("p.pf-key");
-    if (seat === me && lens.startsWith("mix") && pf.grid?.some((q, k) => q && grey(k))) key.append(h("span", h("i"), "Either way is fine: open or fold is about the same."));
+    if (seat === me && lens.startsWith("mix") && pf.grid?.some((q, k) => q && grey(k))) key.append(h("span", h("i"), `Either way is fine: ${line.length > 4 && line.some((t) => t !== "f") ? "call" : "open"} or fold is about the same.`));
     if (seat === me && lens.startsWith("mix") && pf.grid?.some((q, k) => q && near(k))) key.append(h("span", h("i.dot"), "A dot: close. We can't call the other play wrong."));
     const only = seat === me && ok && lens.startsWith("mix") && onlyRow(pf.acts, { value: state.focus, onPick: (i) => ((state.focus = i), grid.paint()) });
     const view = h("select.view", { "aria-label": "What the chart shows" }, views.map(([v, t]) => h("option", { value: v, selected: v === lens }, t)));

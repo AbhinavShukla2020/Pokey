@@ -1,10 +1,13 @@
-// The big blind against an open: close hands count either way, clear losses do not (web/js/defend.js).
+// The big blind against an open: what was played out, in the words of "The numbers" (web/js/defend.js). Folding against calling has a more
+// exact list of its own, see test/core/bb-exact.test.mjs.
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { load, stop } from "../tutor/app.mjs";
 const [E, M, C, W, F, Y, D] = await Promise.all(["engine.js", "model.js", "cards.js", "preflop-why.js", "defend.js", "why.js", "drills.js"].map(load));
+const { recordOf } = await load("bb-exact.js");
 after(stop);
-const LINES = { UTG: ["r2.5", "f", "f", "f", "f"], SB: ["f", "f", "f", "f", "r3"], HJ: ["f", "r2.5", "f", "f", "f"], CO: ["f", "f", "r2.5", "f", "f"], BTN: ["f", "f", "f", "r2.5", "f"] };
+const SB = ["f", "f", "f", "f", "r3"]; // its range is partly chance, so it has no values
+const LINES = { UTG: ["r2.5", "f", "f", "f", "f"], HJ: ["f", "r2.5", "f", "f", "f"], CO: ["f", "f", "r2.5", "f", "f"], BTN: ["f", "f", "f", "r2.5", "f"] };
 const at = async (line, hand, n = 6) => {
   const pf = await E.preflop(line, { players: n });
   const k = C.CLASS ? [...Array(169).keys()].find((x) => C.className(x) === hand) : -1;
@@ -13,7 +16,7 @@ const at = async (line, hand, n = 6) => {
 };
 const act = (d, t) => d.acts.findIndex((a) => a.t === t && !a.allin);
 
-test("every hand of the five spots has its values, for the chart the app has now", async () => {
+test("every hand of the four spots has its values, for the chart the app has now", async () => {
   for (const line of Object.values(LINES)) for (let k = 0; k < 169; k++) assert.ok((await at(line, C.className(k))).worth, `${line} ${C.className(k)}`);
 });
 test("a close hand counts either way, a clear loss does not", async () => {
@@ -36,7 +39,8 @@ test("the words agree with the grade for every hand and action", async () => {
       const g = M.grade(d, i);
       const w = F.worthWords(d, i);
       assert.ok(w && !/NaN|undefined|null/.test(w), w);
-      if (M.counts(g) && g.grade !== "best") assert.equal(/gives up too much/.test(w), g.score < 100, `${C.className(k)} ${a.t}: ${g.grade}, ${w}`);
+      assert.ok(!/gives up too much/.test(w) || !M.counts(g) || g.score < 100, `${C.className(k)} ${a.t}: ${g.grade}, ${w}`);
+      if (!recordOf(d) && M.counts(g) && g.grade !== "best") assert.equal(/gives up too much/.test(w), g.score < 100, `${C.className(k)} ${a.t}: ${g.grade}, ${w}`);
       assert.ok(!(g.grade === "best" && /gives up too much/.test(w)), w);
     });
   }
@@ -58,15 +62,15 @@ test("the reason does not call a fold too dear where a fold counts as right, nor
   assert.ok(fine > 30 && known > 5, `${fine} ${known}`);
 });
 test("nothing is attached where it was not measured", async () => {
-  for (const [l, n] of [[["f", "f", "f", "r4", "f"], 6], [["f", "f", "f", "r2", "f"], 6], [["f", "f", "f", "r2.5"], 6],
+  for (const [l, n] of [[["f", "f", "f", "r4", "f"], 6], [["f", "f", "f", "r2", "f"], 6], [["f", "f", "f", "r2.5"], 6], [SB, 6],
     [["f", "r2.5", "f", "f", "f", "f", "f"], 8], [["r2.5", "f", "f", "f", "f", "f", "f"], 8], [["r2.5", "f", "f", "f", "f", "f"], 7]]) assert.equal((await at(l, "K9o", n)).worth, undefined, l.join(" "));
 });
 test("once the extra seats of a bigger table have folded it is the same hand, with the same values", async () => {
   for (const line of Object.values(LINES)) for (const n of [7, 8]) assert.deepEqual((await at([...Array(n - 6).fill("f"), ...line], "K9o", n)).worth, (await at(line, "K9o")).worth);
 });
-test("where the chart's main answer clearly loses, nothing is graded; against the usual openers that never happens", async () => {
+test("where the chart's main answer clearly loses, nothing is graded; against these four openers that never happens", async () => {
   const odd = {};
   for (const [s, line] of Object.entries(LINES)) for (let k = 0; k < 169; k++) if ((await at(line, C.className(k))).unsure === "loses when played out") (odd[s] ??= []).push(C.className(k));
-  assert.deepEqual(Object.keys(odd), ["SB"]);
-  assert.ok(odd.SB.includes("T8s") && odd.SB.length < 6, odd.SB.join(" "));
+  assert.deepEqual(odd, {});
+  for (const h of ["T8s", "TT", "AA", "72o"]) assert.equal((await at(SB, h)).unsure, "odd raiser");
 });

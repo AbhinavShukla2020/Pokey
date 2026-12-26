@@ -18,6 +18,7 @@ import { actLabel, labelOf } from "./model.js";
 import { flips, rangeEquity } from "./drills.js";
 import { nearWord, openOf } from "./close-opens.js";
 import { quiz, why } from "./why.js";
+import { worthWords } from "./defend.js";
 import { JUDGEMENT, isOff, lowStakes, meetLow } from "./low-stakes.js";
 import { remember, FEW, nearWords, review, runFacts } from "./coach-notes.js";
 import { suggestions } from "./tutor-facts.js";
@@ -248,7 +249,7 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
     if (p) {
       // First what a coach would say, then the rule. The figures behind it are one tap away and stay open once opened.
       reasons.classList.toggle("long", p.text.length + p.tip.length > 230);
-      const nums = h("details.co-nums", { open: numbers, ontoggle: () => (numbers = nums.open) }, h("summary", "The numbers"), h("div", w.lines.map((t) => h("p", text(t))), w.tip !== p.tip && h("p", text(w.tip)), flip));
+      const nums = h("details.co-nums", { open: numbers, ontoggle: () => (numbers = nums.open) }, h("summary", "The numbers"), h("div", w.lines.map((t) => h("p", text(t))), d.worth && !d.unsure && h("p", text(worthWords(d, chosen))), w.tip !== p.tip && h("p", text(w.tip)), flip));
       return fill(reasons, h("p.co-lead", text(p.text)), h("p.co-tip", h("b", "Remember: "), text(p.tip)), nums);
     }
     // The words need a moment longer than the figures. Showing the figures first and swapping them would only confuse.

@@ -98,10 +98,12 @@ const learned = (pf) => {
 
 const memo = new Map();
 /**
- * Preflop decision at the end of a line. Answers are kept, since charts are asked for often. Whoever is first in gets the recommended play
- * where a more exact check speaks against the chart (close-opens.js). The ranges further on in a line are still the chart's own.
+ * Preflop decision at the end of a line. Answers are kept, since charts are asked for often. Whoever is first in, and the big blind against one
+ * raise, gets the recommended play where a more exact check speaks against the chart (close-opens.js). The ranges further on in a line are still the chart's own.
  */
-export const preflop = (line, opt = {}) => (opt.big || line.some((t) => t !== "f") ? chartPreflop(line, opt) : kept("measured", line, opt, () => Promise.all([chartPreflop(line, opt), closeOpens()]).then(([pf]) => corrected(pf, line))));
+export const preflop = (line, opt = {}) => (opt.big || !measurable(line) ? chartPreflop(line, opt) : kept("measured", line, opt, () => Promise.all([chartPreflop(line, opt), closeOpens()]).then(([pf]) => corrected(pf, line))));
+/** First in, or the last to answer one raise: only there single hands were measured. */
+const measurable = (line) => line.every((t) => t === "f") || (line.length >= 5 && line.filter((t) => t !== "f").length === 1 && line.some((t) => t[0] === "r"));
 /** The same without that: what the chart itself says. Only for naming and measuring charts. */
 export const chartPreflop = (line, opt = {}) => kept("", line, opt, () => Promise.all([engine().call({ op: "preflop", line, ...opt }), opt.big ? {} : worth()]).then(([pf, w]) => {
       const even = !opt.stacks || opt.stacks.every((x) => x === opt.stacks[0]);

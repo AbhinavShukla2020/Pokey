@@ -10,7 +10,7 @@ import { reasonFaults } from "./reason-faults.mjs";
 
 const { linesOf, preKey, preOpt } = await load("seats.js");
 const { why } = await load("why.js");
-const { plainPre, TURNED, calledTurned } = await import("./plain-claims.mjs");
+const { plainPre, TURNED, calledTurned, BB_TURNED, calledTurnedBB } = await import("./plain-claims.mjs");
 const sum = (l) => l.reduce((a, b) => a + b, 0);
 const kind = (a) => (model.isAggro(a) ? "r" : a.t);
 
@@ -183,6 +183,7 @@ export async function judgePre(text, t, d, rules) {
     try { ok = await f(m, t, d); } catch (e) { if (!(e instanceof TypeError)) throw e; }
     return { kind: k, ok, text };
   }
+  if (rules === LINES && BB_TURNED.test(text)) return { kind: "not the chart's own play", ok: calledTurnedBB(text, d), text };
   if (rules === LINES && TURNED.test(text)) return { kind: "not the chart's own play", ok: calledTurned(text, d), text };
   return { kind: "unknown", ok: false, text };
 }

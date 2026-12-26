@@ -59,11 +59,11 @@ test("several players: what is plain is said, and what is open stays open", asyn
 });
 
 test("an odd chart entry comes with the hands on both sides of it, or with none", async () => {
-  const odd = (await lines("pf|f f f r2.5 f", "Ad7c", "Call")).join("\n");
-  assert.match(odd, /Go by the hands around it: A9o goes on \d+%, A8o goes on \d+%, A6o goes on \d+%/);
+  const odd = (await lines("pf|f f r2.5 f", "4d4c", "Call")).join("\n");
+  assert.match(odd, /Go by the hands around it: 66 goes on \d+%, 55 goes on \d+%, 33 goes on \d+%/);
   assert.doesNotMatch(odd, /still folds this hand|judge by the equity and the price/);
-  const end = (await lines("pf|r2.5 f f f f", "5h4h", "Call")).join("\n");
-  assert.match(end, /contradicts itself here: 54s/);
+  const end = (await lines("pf|r2.5 f f", "QhJh", "Call")).join("\n");
+  assert.match(end, /contradicts itself here: QJs/);
   assert.doesNotMatch(end, /Go by the hands around it/);
 });
 
@@ -76,14 +76,14 @@ test("with two players in, the hand is held against both", async () => {
 });
 
 test("chart lookups name no odd hands and no list of folds", async () => {
-  const { decision: d, chosen } = await at("pf|f f f r2.5 f", "Ad7c", "Call");
+  const { decision: d, chosen } = await at("pf|f f r2.5 f", "4d4c", "Call");
   const tool = F.toolsFor({ kind: "decision", decision: d, chosen }).find((x) => x.name === "preflop_lookup");
-  const ask = (hand) => tool.execute({ line: "f f f r2.5 f", players: 6, ...(hand && { hand }) });
+  const ask = (hand) => tool.execute({ line: "f f r2.5 f", players: 6, ...(hand && { hand }) });
   const r = await ask();
   assert.equal(r.hands_by_main_action.Fold, "everything not named here");
-  assert.match(r.hands_by_main_action.uncertain, /A7o.*break the order/);
-  assert.match((await ask("A7o")).hand.uncertain, /contradicts itself/);
-  assert.equal((await ask("A9o")).hand.uncertain, undefined);
+  assert.match(r.hands_by_main_action.uncertain, /44.*break the order/);
+  assert.match((await ask("44")).hand.uncertain, /contradicts itself/);
+  assert.equal((await ask("99")).hand.uncertain, undefined);
 });
 
 test("amounts and seats in the terms of the player's own table", async () => {

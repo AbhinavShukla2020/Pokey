@@ -3,7 +3,7 @@ import { h, fill, bb, day, feel, felt, pct, signed, sum, toast, uid } from "./ut
 import { without } from "./join.js";
 import { CLASS, classOf, className } from "./cards.js";
 import { never } from "./honest.js";
-import { tooClose } from "./close-opens.js";
+import { checked, tooClose } from "./close-opens.js";
 import { RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, byKind, closeSize, counts, doubtful, grade, isAggro, kindOf, labelOf, mainOf, margin, markOf as gradeMark, preflopMix, price, toneOf as tone, seatsOf, tieSay, unsureSay, slight } from "./model.js";
 import { card, pokerTable as tableOf, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
@@ -30,7 +30,6 @@ import { focusOn, testView } from "./retest-view.js";
 import { dropOpen, earlier as answersBefore, keepOpen, openQuestion, openRun, whole } from "./practice-open.js";
 import { pace, playout } from "./playout.js";
 import { SURE, onlySure } from "./trust.js";
-import { worthWords } from "./defend.js";
 import { coming as charts, onComing, preflop } from "./engine.js";
 import { tellCharts } from "./waiting.js";
 import { acting, bigNow, looseNow, pickSeats, preOpt, wantedSeats } from "./seats.js";
@@ -553,7 +552,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
   const base = Math.max(d.pot, d.street ? 1 : 5);
   const value = (x) => Math.max(...x.all.map((j) => d.ev[j]));
   const rival = !g.close ? null : groups.filter((x) => x !== mine).sort((x, y) => (d.ev ? value(y) - value(x) : share(y) - share(x)))[0];
-  const cost = d.freq.words && !g.tied ? "By a more exact check than our chart" : g.tied ? `${cap(tieSay(g))}. It does not count for or against you` : !counts(g) ? `${unsureSay(g, value2)} does not count for or against you` : g.close ? (d.ev ? `${cap(word(mine))} and ${word(rival)} are worth about the same` : `The solver does both: ${word(mine)} ${pct(share(mine))}, ${word(rival)} ${pct(share(rival))}`)
+  const cost = checked(d.freq, i) && !g.tied && counts(g) ? "By a more exact check than our chart" : g.tied ? `${cap(tieSay(g))}. It does not count for or against you` : !counts(g) ? `${unsureSay(g, value2)} does not count for or against you` : g.close ? (d.ev ? `${cap(word(mine))} and ${word(rival)} are worth about the same` : `The solver does both: ${word(mine)} ${pct(share(mine))}, ${word(rival)} ${pct(share(rival))}`)
     : g.loss === null ? g.score === 100 ? `The solver does this ${pct(share(mine))} of the time`
       : share(mine) < 0.005 ? `${cap(word(mine))} is almost never the solver's play` : `${cap(word(mine))} is the solver's play ${pct(share(mine))} of the time`
     : g.loss < 0.005 ? share(mine) < 0.3 ? "Worth as much as the solver's usual play" : `The solver does this ${pct(share(mine))} of the time`
@@ -595,7 +594,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
     d.rough && !d.proxy && h("p.soft", RARE_SAYS, " It does not count towards your progress."),
     d.doubt && h("p.soft", d.doubt),
     d.note && h("p.soft", unit().text(d.note)),
-    coach.el, rest, d.worth && counts(g) && h("p.soft", worthWords(d, i)), tools,
+    coach.el, rest, tools,
     seg([["range", "Range"], ["facts", d.multi ? "In words" : "Both ranges"], ["hand", "Hand"]], first, (t) => fill(body, tabs[t]()), "More about this spot"),
     body,
     !d.street && bigOpen(d),

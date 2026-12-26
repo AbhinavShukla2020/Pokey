@@ -4,6 +4,7 @@ import { mixSaid, nearly, openOf, openSay, turnedSay } from "./close-opens.js";
 import { PLAYERS } from "./low-players.js";
 import { HONEST, never } from "./honest.js";
 import { worthWords } from "./defend.js";
+import { needsPlay } from "./bb-exact.js";
 import { bb, pct, signed, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classFrom, className, classOf, classSize, combo, listed, name, parse, prettyAll, read, texture } from "./cards.js";
 import { ROUGH, disorder, outOfOrder, STREETS, SEATS, actLabel, actSay, counts, doubtful, labelOf, offLine, grade, mainOf, GRADES, isAggro, order, preflopMix, price, readPreKey, margin } from "./model.js";
@@ -240,7 +241,7 @@ export function decisionFacts(d, chosen, extra = [], { simple } = {}) {
   const odd = cs && isPre(d.view) ? outOfOrder(d.view, classOf(...cs)) : null;
   if (odd !== null) out.push(`The chart contradicts itself here: ${className(classOf(...cs))} mostly ${d.freq[d.acts.findIndex((a) => a.t === "f")] > 0.5 ? "folds" : "plays"} and ${className(odd)}, ${betterThan(odd, classOf(...cs)) ? "a better" : "a worse"} hand, does the opposite. That is noise from training. Say that the answer for this hand is uncertain and do not call the player's choice a mistake.${around(d)}`);
   if (d.proxy) out.push(`The solver never gets here with the player's hand, so it has no answer for it. The play and EVs above belong to the nearest hand that does get here, ${prettyAll(d.proxy)}. Say so. Advice for the player's own hand is judgement.`);
-  if (odd === null && doubtful(d, chosen ?? mainOf(d))) out.push(d.multi ? openLine(d) : `${offLine(d) ? "The solver seldom takes the line that led here, so it has hardly worked out what follows" : "The solution contradicts itself here"}, so its answer for this hand is uncertain. Say so, say which way the facts below lean, and do not call the player's choice a mistake.`);
+  if (odd === null && doubtful(d, chosen ?? mainOf(d))) out.push(d.multi ? openLine(d) : `${offLine(d) ? "The solver seldom takes the line that led here, so it has hardly worked out what follows" : d.unsure === "odd raiser" ? "Our small blind raises an odd mix of hands, so the chart is only a rough guide here" : "The solution contradicts itself here"}, so its answer for this hand is uncertain. Say so, say which way the facts below lean, and do not call the player's choice a mistake.`);
   if (d.doubt) out.push(d.doubt);
   const o = openOf(d);
   if (o) out.push(openFact(o));
@@ -251,7 +252,7 @@ export function decisionFacts(d, chosen, extra = [], { simple } = {}) {
     const near = !d.proxy && odd === null && nearly(g, d, chosen);
     if (near) out[out.length - 1] = `The player chose: ${opts[chosen]}. The app shows "${labelOf(g)}" and gives no grade. ${near.say} It counts neither for nor against the player.`;
     if (d.note) out.push(d.note.replace("You raised", "The player raised"));
-    if (d.then) out.push(`When it was played this answer was graded ${GRADES[d.then].label}. ${openOf(d) ? "Since then every opening hand of this seat was measured by itself" : "The solver's numbers have changed since"}, so the two do not agree. If the player asks about that grade, say so and go by the numbers here.`);
+    if (d.then) out.push(`When it was played this answer was graded ${GRADES[d.then].label}. ${o ? `Since then ${o.bb ? "the big blind's call with this hand" : "every opening hand of this seat"} was measured by itself` : "The solver's numbers have changed since"}, so the two do not agree. If the player asks about that grade, say so and go by the numbers here.`);
   } else out.push("The player is looking at this spot and has not chosen an action.");
   out.push(...[moneyLine(d, chosen, { simple }), seatLine(d)].filter(Boolean));
   out.push(exactness(d));
@@ -451,8 +452,9 @@ const mainly = (v, names, ok = () => true) => {
   return { ...Object.fromEntries(names.map((n, i) => [n, v.acts[i].t === "f" ? "everything not named here" : list(i)])), ...(odd.size && { uncertain: `${[...odd].slice(0, 16).map((k) => className(k)).join(" ")}${odd.size > 16 ? " and more" : ""} break the order of the chart. Do not name them as part of a range.` }) };
 };
 /** The word on one hand that contradicts its neighbours. */
-/** First in, what our own measurement of this hand says. Exact figures stay out: they are too rough to be quoted. */
-export const openFact = (o) => `Measured by itself, first in: ${openSay(o) || `${o.side === "raise" ? "Raising" : "Folding"} is clearly the better play.`}${o.turned ? ` ${turnedSay(o)} No share is known for the better play, so give none, and argue for the ${o.side}. If the player asks, say that the chart alone would do the other thing.` : ""}`;
+const CLEARLY = { raise: "Raising is clearly the better play.", fold: "Folding is clearly the better play.", call: "Calling is clearly the better play." };
+/** What our own measurement of this hand says, first in or in the big blind against one raise. Exact figures stay out: they are too rough to be quoted. */
+export const openFact = (o) => `${o.bb ? "Measured by itself, a call against a fold (a 3-bet was not checked, so do not judge it by this)" : "Measured by itself, first in"}: ${openSay(o) || (o.bb ? CLEARLY[o.side].replace("play", "of the two") : CLEARLY[o.side])}${needsPlay(o) ? " The call pays only with good play after the flop. Say so once." : ""}${o.turned ? ` ${turnedSay(o)} No share is known for the better play, so give none, and argue for the ${o.side}. If the player asks, say that the chart alone would do the other thing.` : ""}`;
 const oddOne = (v, k) => {
   const o = v.measured?.[k];
   if (o) return { checked: openFact(o) };

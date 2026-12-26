@@ -9,6 +9,7 @@
 // opponent was held to them (test/tutor/low-measure.mjs). A rule that did not is not in here. Nothing here is a measured fact about
 // real players, so every sentence about them says "often", "usually" or "rarely", and none has a number.
 import { CLASS, COMBOS, className, classOf, combo, read } from "./cards.js";
+import { recordOf } from "./bb-exact.js";
 import { closeness, openOf } from "./close-opens.js";
 import { equity, preflop } from "./engine.js";
 import { counts, doubtful, grade, isAggro, kindOf, mainOf, outOfOrder, readPreKey } from "./model.js";
@@ -106,7 +107,7 @@ export async function meetLow(d) {
     const deep = !read_.stacks && (read_.stack || 100) >= 100;
     const opt = read_.stacks ? { stacks: read_.stacks } : preOpt(read_.stack || 100, d.seats.length);
     const ups = d.line.filter((t) => /^[ra]/.test(t));
-    const pre = { live: isLive(), play: null, tight: null, light: false };
+    const pre = { live: isLive(), play: null, tight: null, light: false, callPays: recordOf(d)?.mark === "call" }; // the big blind: a call was measured to be worth more than a fold
     const plays = (pf) => {
       const f = pf.acts?.findIndex((a) => a.t === "f") ?? -1;
       const q = pf.grid?.[k];
@@ -205,7 +206,7 @@ function preAdvice(f) {
     if (main.k === "call" && f.live && /o$/.test(f.hand) && f.play !== null && f.play < 0.2) return is("defend less", fold, ["opens"], `Fold ${f.hand} to a bigger raise. Live players usually open bigger than this, and then our chart lets it go too.`);
     if (main.k !== "raise" || f.called === null) return null;
     if (f.called >= 0.5) return is("reraise bigger", f.main, ["calls"], `Raise bigger with ${f.hand}. Players here often call a reraise with worse hands.`, { size: 1 });
-    const to = f.freq[best(f, "call")] >= 0.1 ? best(f, "call") : f.called < 0.42 ? fold : -1;
+    const to = f.freq[best(f, "call")] >= 0.1 || f.callPays ? best(f, "call") : f.called < 0.42 ? fold : -1;
     return to < 0 ? null : is("light reraise", to, ["calls"], `${f.acts[to].k === "call" ? "Just call" : "Fold"} with ${f.hand}. As a reraise it needs folds, and players here often call instead.`);
   }
   if (f.tight !== null && (f.ups === 2 || f.ups === 3) && f.need) {

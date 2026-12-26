@@ -1,7 +1,8 @@
 // The shared language of the app: seats, actions, decisions and grades.
 import { bb, sum } from "./util.js";
-import { openOf, tiedBy } from "./close-opens.js";
+import { openOf, roleOf, tiedBy } from "./close-opens.js";
 import { judged } from "./defend.js";
+import { recordOf } from "./bb-exact.js";
 import { classOf, classSize, combo } from "./cards.js";
 
 /** Seats are numbered in postflop order, as in the engine. */
@@ -164,7 +165,7 @@ export function byKind(d) {
  * (`measured`, close-opens.js) neighbours prove nothing.
  */
 export function outOfOrder(pf, k, gap = 0.25) {
-  if (pf.measured) return null;
+  if (pf.measured && (pf.measured[k] || !pf.acts.some((a) => a.t === "c"))) return null; // the big blind's list has gaps, that of the opens has none
   const f = pf.acts.findIndex((a) => a.t === "f");
   if (f < 0 || !pf.grid[k]) return null;
   const [r, c] = [Math.floor(k / 13), k % 13];
@@ -341,20 +342,29 @@ function graded(d, i, { simple } = {}) {
   }
   // First in, where the hand was measured: that decides and not how often the chart does it. The lines are those above.
   const o = openOf(d);
-  if (o && !(o.how === "even" || o.how === "rough") && isAggro(d.acts[first]) === (o.side === "raise")) return { grade: "best", loss: null, share: null, score: GRADES.best.score };
-  if (o?.how === "clear") {
-    const share = Math.abs(o.value) / Math.max(d.pot, 5);
-    const m = margin(d);
-    const g = o.weak || share < Math.max(0.025, 2 * m) ? "inaccuracy" : share < Math.max(0.08, 3 * m) ? "mistake" : "blunder";
+  const role = o && roleOf(o, d.acts[first]);
+  if (role === "best" && !(o.how === "even" || o.how === "rough")) return { grade: "best", loss: null, share: null, score: GRADES.best.score };
+  if (role && o.how === "clear") {
+    const { g, share } = lost(d, o);
     // A raise of another size than the measured one: how much it loses nobody knows.
     return d.opened ? { grade: g === "blunder" ? "mistake" : g, loss: null, share: null, score: GRADES[g === "blunder" ? "mistake" : g].score } : { grade: g, loss: Math.abs(o.value), share, score: GRADES[g].score };
   }
   let g = f >= top - 1e-6 ? "best" : f >= 0.15 ? "good" : f >= 0.04 ? "inaccuracy" : "mistake"; // how often says nothing about cost, so never a blunder
   // Where the answers were also played out one by one, that decides between a close choice and a mistake (defend.js).
   const known = judged(d, first);
-  if (known && g !== "best") g = known.fine ? "good" : known.loss <= 2 * known.slack ? "inaccuracy" : "mistake";
+  if (known && !role && g !== "best") g = known.fine ? "good" : known.loss <= 2 * known.slack ? "inaccuracy" : "mistake";
+  // A hand the chart 3-bets, where the call was measured: a fold gives up that call at least, whatever the 3-bet is worth.
+  const up = !o && d.acts?.[first]?.t === "f" ? recordOf(d) : null;
+  if (up?.mark === "call") { const x = lost(d, up).g; if (worse(x, g) > 0) g = x === "blunder" ? "mistake" : x; }
   const close = f >= 0.15 && GRADES[g].score === 100 && freq.filter((x) => x >= 0.15).length > 1;
   return { grade: g, loss: null, share: null, score: GRADES[g].score, ...(close && { close }) };
+}
+
+/** What the side of a record that was measured to be worse gives up. */
+function lost(d, o) {
+  const share = Math.abs(o.value) / Math.max(d.pot, 5);
+  const m = margin(d);
+  return { share, g: o.weak || share < Math.max(0.025, 2 * m) ? "inaccuracy" : share < Math.max(0.08, 3 * m) ? "mistake" : "blunder" };
 }
 
 /** The actions that are fine as far as can be told, where every answer was also played out (defend.js). */

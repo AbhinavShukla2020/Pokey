@@ -6,6 +6,7 @@
 //
 // Every sentence is a claim about this very decision, made from the same solution as the figures, and only when it passes the
 // limits in SAY. test/tutor/plain-claims.mjs works each one out again; a sentence it does not know fails.
+import { needsPlay } from "./bb-exact.js";
 import { closeness, openOf, openSay, tooClose, turnedSay } from "./close-opens.js";
 import { under, verdict } from "./honest.js";
 import { bb, sum } from "./util.js";
@@ -589,6 +590,8 @@ function slipPre(d, i, x, m, wrong) {
   const share = (q) => sum(d.freq.filter((_, j) => kindOf(d.acts[j]) === q));
   if (share(top) <= 0.5 && !wrong) return "This hand is on the edge, and our chart plays it more than one way.";
   if (k === top) return "";
+  const o = openOf(d); // the chart plays the hand the other way: no word on how often, and the sentence on the check says the rest
+  if (o?.bb && o.turned) return k === "raise" && !wrong ? "We checked a call against a fold here, not a 3-bet." : "";
   const ING_ = cap(ing(d.acts[i]));
   if (!wrong && (share(k) >= 0.3 || (share(k) >= 0.1 && share(top) < 0.6))) return `${ING_} is no mistake, though the chart ${top === "check" ? "checks" : `${top}s`} this hand more often.`;
   if (wrong && share(k) >= 0.1) return ""; // it is wrong mostly, not always, and the verdict has said so
@@ -662,13 +665,14 @@ function preWords(d, i, opt) {
   const fold = d.acts.findIndex((a) => a.t === "f");
   const foldsToo = fold >= 0 && grade(d, fold).score >= 100;
   const out = (text0, rules, text = foldsToo ? text0.replace(", so a fold would give up too much", "") : text0) => say(join([wrong && slip.length + text.length > (d.wide ? 250 : 340) ? wrong || slip.replace(/^This hand is on the edge.*/, "") : slip, text]), rules);
-  const doubt = (why) => say(`Take this answer as uncertain. ${why}`, PRE_RULES.odd);
+  const doubt = (why, rules = PRE_RULES.odd) => say(`Take this answer as uncertain. ${why}`, rules);
   const all = m.first || m.behind.length || m.inn.length ? "the others" : m.foe;
   switch (x.code) {
     case "odd": {
       const mine = /mostly plays/.test(x.lead);
       return doubt(`Our chart ${mine ? "plays" : "folds"} ${hand} but ${mine ? "folds" : "plays"} ${className(m.odd)}, and that makes no sense side by side. It is a gap in the training, not a lesson.`);
     }
+    case "odd raiser": return doubt("Our small blind raises an odd mix of hands, so take the chart as a rough guide.", PRE_RULES.fold.slice(0, 1));
     case "rough": return doubt("Our solver seldom got to this spot in training, and its answers here do not fit together.");
     case "sizes disagree": return doubt(`For a slightly different raise size our charts give the opposite answer for ${hand}. So it is close, or one of them is wrong.`);
     case "folds pay": return doubt(`The others fold so often here that a raise should make money, yet the chart folds ${hand}.`.replace("The others", cap(all)).replace("fold so", all === "the others" ? "fold so" : "folds so"));
@@ -710,11 +714,12 @@ function preWords(d, i, opt) {
   const makes = t && t !== "is a big pair" ? t : "";
   if (short) return out(join([who, `The price alone is a little short for ${hand}, so it has to win extra after the flop${makes ? `, and it ${makes}` : ""}.`]), PRE_RULES.call);
   const good = m.equity >= 0.5;
+  const o = openOf(d);
   const raised2 = / A raise would leave/.test(x.lead) ? against(d, m, goOn, "If you raise and get called") : "";
   const blind = d.seats[d.hero.seat].name === "BB" && m.raises === 1;
   return out(join([who,
-    good ? `${hand} holds its own against that, so a fold would give up too much.` : blind ? `Your blind is already in, so the call is cheap: ${lower(priced(d))}, and ${hand} does.` : `${priced(d)}, and ${hand} does.`,
-    raised2 || (makes ? `And it ${makes}.` : "")]), PRE_RULES.call);
+    good ? `${hand} holds its own against that, so a fold would give up too much.` : blind && o?.bb && (o.turned || needsPlay(o)) ? `Your blind is already in, so the call is cheap, and ${hand} wins often enough for it.` /* more is to be said below */ : blind ? `Your blind is already in, so the call is cheap: ${lower(priced(d))}, and ${hand} does.` : `${priced(d)}, and ${hand} does.`,
+    needsPlay(o) ? `${makes ? `It ${makes}, but the` : "The"} call only pays if you play well after the flop.` : (o?.bb && makes && kindOf(d.acts[i]) === "fold") || !raised2 ? makes && `And it ${makes}.` : raised2]), o?.bb && o.how !== "clear" ? PRE_RULES.call.slice(0, 1) : PRE_RULES.call);
 }
 const lower = (t) => t[0].toLowerCase() + t.slice(1);
 const firstBlind = (d, m) => m.first && d.seats.length > 2 && m.behind.length === 1;

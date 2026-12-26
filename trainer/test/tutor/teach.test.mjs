@@ -33,7 +33,8 @@ test("side by side: the solver's own numbers, for a bet and for a price", async 
   assert.match(X.trustWords(d), /3-bet and 4-bet pots/);
 });
 test("side by side: before the flop without values it claims no cost", async () => {
-  const d = await decision("pf|f f f r2.5 f", "Ad5d");
+  // The button: only the big blind's call has a measured value (bb-exact.js).
+  const d = await decision("pf|r2.5 f f", "9d9c");
   const call = d.acts.findIndex((a) => a.t === "c");
   const j = X.other(d, call);
   assert.notEqual(j, call);

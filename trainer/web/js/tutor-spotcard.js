@@ -2,7 +2,7 @@
 // hand years later without asking the solver again. Used by quizzes and by the look back at a run.
 import { firstLines } from "./realise.js";
 import { h, bb, pct } from "./util.js";
-import { inWords, mixSaid, nearly, openOf, tiedBy, turnedSay } from "./close-opens.js";
+import { checked, inWords, mixSaid, nearly, openOf, tiedBy, turnedSay } from "./close-opens.js";
 import { never } from "./honest.js";
 import { STREETS, actColor, actLabel, attempt, counts, doubtful, GRADES, grade, labelOf, isAggro, markOf, readAct, toneOf, unsureSay } from "./model.js";
 import { prettyAll, read } from "./cards.js";
@@ -92,7 +92,7 @@ export function costWords(q, i) {
   const near = nearly(g, q, i);
   if (near) return `${near.say}${g.tied ? " It does not count" : ""}`;
   if (!counts(g)) return `${unsureSay(g)} does not count`;
-  if (g.loss === null && told(q).words) return turnedSay(openOf(thin(q))).replace(/\.$/, "");
+  if (g.loss === null && checked(told(q), i)) return turnedSay(openOf(thin(q))).replace(/\.$/, "");
   if (g.loss === null) return `The solver does this ${q.fr[i] < 0.005 ? "almost never" : pct(q.fr[i]) + " of the time"}`;
   if (g.loss < 0.005) return "Nothing lost";
   if (g.score === 100) return g.close || g.share < 0.005 || q.fr[i] < 0.005 ? `Too close to matter: ${g.loss.toFixed(2)} bb` : `The solver plays this too, ${pct(q.fr[i])} of the time. It is worth ${g.loss.toFixed(2)} bb less`;

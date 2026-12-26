@@ -13,7 +13,8 @@ import { roughness } from "./tutor-facts.js";
 import { notAllWon } from "./realise.js";
 import { Gone, matchAct } from "./tutor-spot.js";
 import { frame } from "./tutor-pictures.js";
-import { openOf, openSay, saidShare, turnedSay } from "./close-opens.js";
+import { recordOf } from "./bb-exact.js";
+import { openOf, openSay, roleOf, saidShare, turnedSay } from "./close-opens.js";
 
 const low = (t) => t[0].toLowerCase() + t.slice(1);
 const share = (x) => (x > 0 && x < 0.01 ? "<1%" : pct(x));
@@ -91,6 +92,18 @@ export async function sideBySide(d, i, j) {
   if (two.some((k) => doubtful(d, k))) {
     close = true;
     verdict = "The solver's own answer is in doubt here, so neither of the two is called right or wrong.";
+  } else if (recordOf(d)?.side === "raise" && two.every((k) => !isAggro(d.acts[k]))) {
+    // The chart 3-bets this hand; a call against a fold was measured all the same.
+    const o = recordOf(d);
+    const [call, fold] = d.acts[i].t === "c" ? [i, j] : [j, i];
+    close = o.mark === "close";
+    verdict = close ? "Too close to call between the two. Our chart mostly 3-bets this hand." : `${cap(doing(d, o.value > 0 ? call : fold))} is worth about ${Math.abs(o.value).toFixed(2)} bb more than ${doing(d, o.value > 0 ? fold : call)}. Our chart mostly 3-bets this hand.`;
+  } else if (openOf(d)?.bb) {
+    const o = openOf(d);
+    const roles = two.map((k) => roleOf(o, d.acts[k]));
+    close = o.how !== "clear";
+    verdict = roles.includes(null) ? `A 3-bet was not checked as exactly as folding and calling, so which of these two is better is not certain.${turnedSay(o) && ` ${turnedSay(o)}`}`
+      : [openSay(o) || `${cap(doing(d, two[roles.indexOf("best")]))} is worth about ${Math.abs(o.value).toFixed(2)} bb more than ${doing(d, two[roles.indexOf("other")])}.`, turnedSay(o)].filter(Boolean).join(" ");
   } else if (d.freq.words) {
     const o = openOf(d);
     close = o?.how === "lean";

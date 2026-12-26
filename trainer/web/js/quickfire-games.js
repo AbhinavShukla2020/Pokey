@@ -663,7 +663,7 @@ const near = (k) => {
 const shareOf = (freq) => total(freq.map((f, k) => f * classSize(k))) / NC;
 
 /** No answer to go by: the chart contradicts itself there, or the hand was measured and neither play is wrong, or not the chart's (close-opens.js). */
-const open = (pf, k) => outOfOrder(pf, k) !== null || (!!pf.measured && (pf.measured[k].how !== "clear" || pf.measured[k].turned));
+const open = (pf, k) => outOfOrder(pf, k) !== null || (!!pf.measured?.[k] && (pf.measured[k].how !== "clear" || pf.measured[k].turned));
 async function rangesGame(level, env) {
   const { rng } = env;
   const all = await Promise.all(RFI.map((s) => env.preflop(openLine(s))));
