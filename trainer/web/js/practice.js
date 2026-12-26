@@ -599,6 +599,8 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
     seg([["range", "Range"], ["facts", d.multi ? "In words" : "Both ranges"], ["hand", "Hand"]], first, (t) => fill(body, tabs[t]()), "More about this spot"),
     body,
     !d.street && bigOpen(d),
+    // Once a visit for each reason: the player asked for a bigger table than this pot can be dealt at. Said after the answer, for before it the table needs the room.
+    d.seats?.length === 6 && wantedSeats() > 6 && (sixSaid[!!d.multi] ??= d) === d && h("p.soft.pr-exact.pr-six", `${d.multi ? "Pots with three or more players" : "Spots like this one"} are dealt six-handed for now, not at a table of ${wantedSeats()} like yours.`),
     !d.street && h("p.soft.pr-exact", "The preflop charts come from self-play. They are rough for borderline hands and rare lines, so read 60% as mostly."),
     d.street > 0 && d.exploit > 0 && h("p.soft.pr-exact", `Solved to within ${pct(Math.max(d.exploit, 0.001), 1)} of the pot for these bet sizes, on average. One hand can be off by more, so a gap under ${pct(margin(d), 1)} of the pot is not held against you.`));
   lay();
@@ -1011,8 +1013,6 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     return h("div.pr-wait",
       h("dl.bignums.pr-figs", figures.map(([t, v]) => h("div", h("dt", t), h("dd", v)))),
       d.lead && h("p.soft", d.lead === true ? "The next spot after the flop is still being solved. Meanwhile, a decision that leads to one." : ""),
-      // Once a visit for each reason: the player asked for a bigger table than this pot can be dealt at.
-      d.seats?.length === 6 && wantedSeats() > 6 && (sixSaid[!!d.multi] ??= d) === d && h("p.soft.pr-six", `${d.multi ? "Pots with three or more players" : "Spots like this one"} are dealt six-handed for now, not at a table of ${wantedSeats()} like yours.`),
       d.again && h("p.soft", "You missed this idea before. Same thinking, new cards."),
       partly() && h("p.soft.pr-part", partly(), " ", chosen.whole && h("button.btn.small.quiet", { type: "button", onclick: dealAll }, "Deal all of it")),
       h("section.pr-how", h("h3", "How you got here"), way(d)),
