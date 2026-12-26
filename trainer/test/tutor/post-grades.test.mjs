@@ -41,8 +41,8 @@ test("after the flop a loss the solution can be off by is neither right nor wron
     const say = `street ${street}, exploit ${exploit}, ${gap / 100} bb behind: ${g.grade}, ${because(d, 1).lead}`;
     assert.equal(g.grade === "unsure" ? "unsure" : g.score === 100 ? "good" : "wrong", want, say);
     assert.equal(because(d, 1).code === "same", want === "good", say);
-    assert.equal(/take it as a lean/.test(because(d, 1).lead), want === "unsure", say);
-    assert.equal(/^Too close to be sure/.test(D.explain(d, 1)[0]), want === "unsure", D.explain(d, 1)[0]);
+    assert.equal(/less than this solution can be off/.test(because(d, 1).lead), want === "unsure", say);
+    assert.equal(/^Too close to count/.test(D.explain(d, 1)[0]), want === "unsure", D.explain(d, 1)[0]);
     assert.equal(M.counts(g), want !== "unsure");
     const card = JSON.parse(JSON.stringify(pack(d)));
     assert.equal(gradeOf(card, 1).grade, g.grade, "the card says the same: " + say);

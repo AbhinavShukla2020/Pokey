@@ -297,6 +297,13 @@ export function grade(d, i, opt = {}) {
   if (g.score < 60 && ((d.lean === "tight" && fold) || (d.lean === "loose" && !fold))) return { ...g, grade: "inaccuracy", score: 60 };
   return g;
 }
+/** Is an answer close only because another size of the same play is worth as much? Whether to bet at all is clear then. `g` from grade(). */
+export function closeSize(d, i, g) {
+  if (!g.close || !d?.ev || !d.street) return false;
+  const base = Math.max(d.toCall > 0 && d.seats ? price(d).win : d.pot, 1);
+  const far = (j) => (Math.max(...d.ev) - d.ev[j]) / base >= (d.limits ? (d.limits[j] + 1e-6) / base : slight(d));
+  return d.acts.every((a, j) => kindOf(a) === kindOf(d.acts[i]) || far(j));
+}
 function graded(d, i, { simple } = {}) {
   const first = i;
   let { freq, ev, limits } = d; // limits: multiway pots know for every action how far, in bb, its value can be trusted

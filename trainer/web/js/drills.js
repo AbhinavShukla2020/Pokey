@@ -74,6 +74,43 @@ function postHardness(h, acts, pot) {
   const gap = y === undefined ? 1 : (x - y) / Math.max(pot, 1);
   return gap < 0.003 ? 1 : gap < 0.07 ? 2 : gap < 0.2 ? 1 : 0;
 }
+/**
+ * How many of the spots after the flop are close ones, by level. Between two players about seven hands in ten are: the two best kinds of play are
+ * then nearer to each other than the solution can be off (margin in model.js), and the answer ends "close" or without a grade. Such spots
+ * belong to the game and teach that they matter little, but a run of them teaches nothing else. Only what is dealt is chosen here.
+ */
+const CLOSE = { 1: 0.1, 2: 0.15, 3: 0.4 };
+const closeShare = (opt) => CLOSE[clamp(Math.round(opt.level || 2), 1, 3)];
+/** Clearly more than the solution can be off: this many times margin(). */
+const CLEAR = 1.5;
+/** How far the best kind of play is ahead of the next one, in margins. */
+function gapOf(h, acts, pot, off) {
+  const best = {};
+  acts.forEach((a, i) => (best[KIND(a)] = Math.max(best[KIND(a)] ?? -1e9, h.ev[i])));
+  const [x, y] = Object.values(best).sort((a, b) => b - a);
+  return y === undefined ? 99 : (x - y) / Math.max(pot, 1) / off;
+}
+/**
+ * New weights for the hands of one place, so that the best play is mostly clear. Each play stays the answer about as often as it was: clear bets are
+ * commoner than clear checks, and a drill where the answer is always "bet" teaches to bet. A play without clear hands is dealt with the clearest it
+ * has, where all of them are close at a third of its share, a rare play at more. No hand counts for more than five times its weight, or the same few would come round.
+ * `gaps`: how far the best play is ahead, in margins. null where nothing here is clear.
+ */
+function clearer(w, gaps, plays, names) {
+  const out = w.map(() => 0);
+  const rare = 0.25 * sum(w);
+  let clear = 0;
+  for (const k of new Set(plays)) {
+    const mine = w.flatMap((x, i) => (plays[i] === k && x > 0 ? [i] : []));
+    const all = sum(mine.map((i) => w[i]));
+    if (!all) continue;
+    const [least, l] = [CLEAR, 1, 0].map((g) => [g, mine.filter((i) => gaps[i] >= g)]).find(([g, x]) => !g || (new Set(x.map((i) => names[i])).size >= 3 && 5 * sum(x.map((i) => w[i])) >= all / 2));
+    const more = Math.min(5, all / sum(l.map((i) => w[i])));
+    for (const i of l) out[i] = w[i] * more * (least ? 1 : all < rare ? 0.6 : 0.3);
+    clear += least > 0;
+  }
+  return clear ? out : null;
+}
 /** Deal more hands where a habit (say, folding too much) would be the wrong answer. */
 const against = (tend, acts, freq) => (!tend || !acts.some((a) => KIND(a) === tend) ? 1 : 0.5 + 2 * (1 - sum(acts.map((a, i) => (KIND(a) === tend ? freq[i] : 0)))));
 
@@ -528,6 +565,9 @@ async function postflopDeal(what, opt) {
   let sides = sidesNow(what, opt);
   const to = what.sides ? 0 : await liveTo(what);
   const last = hands ? 30 : 18;
+  // A few close spots on purpose, the rest clear ones. Who asks for certain answers (`opt.tells`) or for spots like one (`sides`) chooses by that.
+  const want = opt.tells || what.sides ? null : Math.random() >= closeShare(opt);
+  let looked = 0;
   for (let go = 0; go < last; go++) {
     if (opt.signal?.aborted) throw new Error("cancelled");
     if (!what.sides && more && (!sides.length || (go && go % 9 === 0))) {
@@ -592,6 +632,12 @@ async function postflopDeal(what, opt) {
       const at = { s: v.street, k: entry.id, n: titleOf(entry, p), p: seatName(entry, p), b: v.board, acts: v.acts, pot: v.pot, ac: margin({ street: v.street, view: v }), tc: Math.min(v.toCall || 0, v.stacks?.[p] ?? Infinity) };
       const w = list.map(([c, h], x) => reach[c] * (hands ? 1 : lv[hard[x]]) * against(opt.tend, v.acts, h.freq) * wanted(opt.tells, at, { cards: COMBOS[c], freq: h.freq, ev: h.ev }));
       if (!sum(w)) continue;
+      if (want !== null) {
+        const gaps = list.map(([, h]) => gapOf(h, v.acts, v.pot, at.ac));
+        const better = want ? clearer(w, gaps, list.map(([, h]) => KIND(v.acts[mainPlay({ acts: v.acts, freq: h.freq })])), list.map(([c]) => CLASS[c])) : w.map((x, i) => (gaps[i] < 1 ? x : 0));
+        if (better && sum(better)) better.forEach((x, i) => (w[i] = x));
+        else if (looked++ < (v.street === 1 ? 6 : 3)) continue; // each other place may cost a solve, so only a few are looked at
+      }
       const j = draw(w);
       const d = await postDecision(entry, found.steps, [...COMBOS[list[j][0]]].reverse(), await walk(entry, found.steps, p, list[j][0], how), { drill: id, hard: hard[j] });
       if (d.proxy || d.rough) continue;
@@ -1457,9 +1503,9 @@ export function explain(d, i) {
     };
     const versus = (j) => (best.t === "f" ? `${cap(ING[d.acts[j].t])} loses ${two(-d.ev[j])} bb on average, so folding is better.` : `${cap(ING[best.t])} is worth ${Math.abs(d.ev[j]) < 0.005 ? `${two(d.ev[top] - d.ev[j])} bb` : `${two(d.ev[top])} bb, ${two(d.ev[top] - d.ev[j])}`} more than ${ING[d.acts[j].t]}.`);
     if (i !== top && d.ev[top] - d.ev[i] > tiny) say(best.t === "f" ? versus(i) : `${same ? cap(L(best)) : cap(ING[best.t])} is worth ${two(d.ev[top])} bb, ${same ? L(d.acts[i]) : ING[d.acts[i].t]} ${two(d.ev[i])}.`);
-    else if (i !== top && d.street && d.ev[top] - d.ev[i] >= least) say(`Too close to be sure: ${same ? L(best) : ING[best.t]} is worth ${two(d.ev[top])} bb and ${same || d.acts.filter((a) => a.t === d.acts[i].t).length > 1 ? L(d.acts[i]) : ING[d.acts[i].t]} ${two(d.ev[i])}.`);
+    else if (i !== top && d.street && d.ev[top] - d.ev[i] >= least) say(`Too close to count: ${same ? L(best) : ING[best.t]} is worth ${two(d.ev[top])} bb and ${same || d.acts.filter((a) => a.t === d.acts[i].t).length > 1 ? L(d.acts[i]) : ING[d.acts[i].t]} ${two(d.ev[i])}.`);
     else if (gap !== null && gap < -2 * tiny) say(`The solver ${VERB[best.t]} most often, yet ${ING[d.acts[n].t]} comes out ${two(-gap)} bb ahead in the same solution. Treat the two as close.`);
-    else if (gap !== null && gap < tiny) say(`${d.street && Math.abs(gap) >= least ? "Too close to be sure" : "This is close"}: ${ING[best.t]} is worth ${two(d.ev[top])} bb and ${ING[d.acts[n].t]} ${two(other[0])}.`);
+    else if (gap !== null && gap < tiny) say(`${d.street && Math.abs(gap) >= least ? "Too close to count" : "This is close"}: ${ING[best.t]} is worth ${two(d.ev[top])} bb and ${ING[d.acts[n].t]} ${two(other[0])}.`);
     // Whoever folds wants to know about the call, even when a raise would have lost less.
     else if (gap !== null) say(versus(best.t === "f" && calling >= 0 ? calling : n));
   } else {
