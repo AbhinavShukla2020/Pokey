@@ -160,8 +160,15 @@ A hand after the flop is on the table at once and is then played out for up to 7
   The 3-bet's error is two standard errors of dealing plus 0.5 bb for every flop it leads to. Both actions were played out on the same deals, but how far their errors move together was not kept, so against a call the errors (its `error_bb`, which holds that of dealing) are joined by squares, as if independent: that is too wide rather than too narrow.
   1. *Wrong*: it trails the fold, or the call, by more than the error of that difference and by more than 0.05 bb. The grade goes by how far it trails the better of the two, by the usual lines, but is never worse than a mistake, and no price is shown: the size is only roughly known.
   2. *Not sure*: it does not. No grade, it counts neither way.
-  3. A 3-bet the chart makes at least 10% of the time is judged as before. So is every 3-bet of another size, depth or line. For the seldom ones `data/defend.json` no longer decides.
+  3. A 3-bet the chart makes at least 10% of the time follows the rule below. Every 3-bet of another size, depth or line is judged as before. For the seldom ones `data/defend.json` no longer decides.
   `ups` in `data/bb-exact.json` holds them, `threeBetOf(d, i)` judges, `closeness()` answers for the unsure ones (`tied: "rough"`), `upWords()` has the figures for "The numbers". What it cannot see: the values hold against an opener who answers a 3-bet as the chart does.
+
+  **3-bets there that the chart makes at least 10% of the time.** Rule, written down before it was applied; seen by then: that 65s against CO (62% on the chart), 43s against CO, 82s against BTN, 95s against UTG, 32s against HJ and A3o against UTG fall behind by the measure above, and how far. Not seen: whether a mark for call against fold is there for them, and what the recommended play becomes.
+
+  1. The measure is the one above: values, error, and 0.05 bb. A 3-bet that does not fall behind by it is judged as before, by its share and `data/defend.json`.
+  2. One that falls behind is *Not sure*: no grade, it counts neither way. It is never called wrong: chart and count disagree, and the count rests on openers who answer a 3-bet as the chart does.
+  3. Was it also the recommended play, then the better of call and fold takes its place, but only where the exact mark for call against fold is *call* or *fold* and not borderline. The other of the two is graded by that mark. Nothing gives the new play a share, and it is said that the chart 3-bets.
+  4. Without such a mark nobody knows the best play: the whole spot is uncertain (`d.unsure`), so no answer is graded and it is not dealt where only sure spots are.
 * `js/why.js`: `why(d, i) -> {lines, tip, lead, plain}` (`lead`: index of the line that says most), `quiz(d)`, `hint(d)`. No Claude, no page.
   `quiz` asks and answers in words ("about one time in four"); its answers have rules in `post-claims.mjs`.
   After the flop the reason comes from `js/because.js` (`meet(d)`, awaited inside `rangeEquity(d)`; `because(d, i)`; `aimOf(b)`, the one
