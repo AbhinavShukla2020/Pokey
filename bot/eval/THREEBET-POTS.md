@@ -43,3 +43,71 @@ As a second look, the openers' calls in the pots above: exact value of each call
 
 At 2 threads about 50 to 80 s a flop for the called 3-bet and 12 to 25 s for the called 4-bet: about 1.5 hours for CO with its 12 calls, 40 to 60 minutes for each of the others, 4 to 5 hours in all with other work beside it.
 CO first; TT is reported even if nothing else gets done.
+
+---
+
+# Results
+
+All pots of the plan were solved, none left out: 84 for CO, 48 for each of the others, all 3-bet and 4-bet pots to 0.3% of the pot or better. It took 1 hour 48 minutes with 2 threads.
+The check holds: KK and AA are clear 3-bets against all four. All 26 hands against each opener are in `threebet-pots.tsv`.
+
+## The hands asked for
+
+In bb over folding. *Own*: 3-bet with the charts' play all the way. *Folds to 4-bets*: the difference if the big blind folds to a 4-bet instead of calling it.
+
+| Hand | Own | 3-bet, well played | Exact call | Difference | Verdict of the plan | Folds to 4-bets |
+|---|---|---|---|---|---|---|
+| TT v CO | +1.34 | +1.89 | +1.94 | -0.05 ±0.29 | undecided | -0.49 |
+| 99 v CO | +0.97 | +2.12 | +1.11 | +1.01 ±0.34 | 3-bet, stands by itself | +0.32, no longer clear |
+| 77 v BTN | +0.47 | +1.51 | +0.95 | +0.56 ±0.35 | 3-bet, stands by itself | -0.22, no longer clear |
+| 65s v CO | -0.57 | +0.68 | +0.30 | +0.38 ±0.18 | 3-bet, depends on the answers | +0.07, no longer clear |
+| 88 v HJ | +0.45 | +1.17 | +0.77 | +0.40 ±0.25 | 3-bet, depends on the answers | -0.03, no longer clear |
+| T9s v CO | +0.03 | +0.64 | +0.38 | +0.27 ±0.21 | 3-bet, depends on the answers | +0.08, no longer clear |
+| T8s v UTG | -0.11 | +0.66 | +0.26 | +0.40 ±0.16 | 3-bet, depends on the answers | +0.17, just clear |
+| JTs v UTG | +0.00 | +0.55 | +0.39 | +0.15 ±0.19 | undecided | the same, it folds |
+| AJo v UTG | +0.10 | +0.29 | +0.28 | +0.00 ±0.26 | undecided | the same, it folds |
+
+## The weak point: calling a 4-bet
+
+**This was looked at after the values were known, so it is no part of the plan.** "Stands by itself" only moves the opener's folds. It does not test the 4-bets, and most of the clear 3-bets need the big blind to *call* one.
+That call is the least certain figure here: the chart makes it with some of these hands only once in a while, the 4-bet range is the chart's, and the solve does not expect these hands in the big blind's range, so their sets get paid as a surprise.
+A sign of that last point: against CO, calling the 4-bet comes out better for 99 (-4.76) and 88 (-5.00), which the chart seldom or never 3-bets, than for TT (-6.26), which it 3-bets two times in three.
+
+Of 42 clear 3-bets outside AA, KK, AKs and AKo, 21 stay clear if the big blind folds to the 4-bet instead (same error taken). Of those, 12 also stand by themselves, and these are the ones to rely on:
+99, 88, 77, 76s, 65s v UTG; 88, 77, 66, A5s, JTs v CO; JJ, AQs v BTN. The chart 3-bets the first ten 0 to 8% of the time.
+
+One hand is a clear call: ATs v BTN (-0.22 ±0.15; depends on the answers), which the chart 3-bets 83% of the time.
+
+## What depends on the openers' answers, and what does not
+
+- Does not: how a pot is played once it is there, for the ranges given, and the worth of the exact call.
+- Does: how often the opener folds (53 to 60%, by hand), and with which hands it calls or 4-bets. All of that is the chart's. The verdicts marked so flip or fade within 5 points more or fewer folds; break-even shares are in the table.
+- Not tested: a calling or 4-betting range of another make-up, and an opener who gets used to these 3-bets. Each hand is valued as if it alone were added. If all the pairs were 3-bet at once, each would be worth less.
+
+## Against the grades in the app
+
+The app's rough count (everybody plays the charts) calls four of these 3-bets a mistake. **None of the four holds up here**: 99 v CO, 76s v CO and 77 v BTN come out as clear 3-bets, 43s v BTN as undecided.
+As the first three rest on calling a 4-bet, "not sure" fits all four better than "right". 65s v CO, which that count turned into a call, belongs there too. No grade was changed.
+
+Why the rough count is too low: the charts' own play after the flop makes too little of these hands (99 v CO in the called pot: +0.94 own, +2.63 solved), and some hands answer a 4-bet badly on the chart
+(65s v CO goes all-in 90% of the time, worth -14.2 where folding is -9). With folding there where that is clearly better, 21 of the count's marks would change: 19 of its 312 mistakes on seldom 3-bets, and 65s and 43s v CO.
+
+## Are 3-bets from the blinds called too much?
+
+`trainer/threebets.mjs --dry`, live charts, 36 flops, 11 minutes of computing. What a call of the 3-bet earns:
+
+| Pot | Average | Weakest third | Past the limit of -0.75? |
+|---|---|---|---|
+| BTN v SB | +0.61 | -1.09 ±0.50 | yes, by less than its error |
+| CO v SB | +0.39 | -0.96 ±0.71 | yes, by less than its error |
+| BTN v BB | +0.36 | -0.74 ±0.56 | no, by 0.01 |
+| CO v BB | +0.44 | -0.59 ±0.45 | no |
+
+By the script's rule the mark stays. The weakest calls do lose money in all four pots; whether they lose more than the limit is not settled in any.
+
+The second look of the plan does not help. In the pots above the calls earn +0.62 to +0.81 on average, but the third picked as weakest on half of the flops earns more than the average on the other half in three of the four pots.
+So half of 24 or 36 flops is too few to tell which calls are weak, and it says nothing for or against the limit.
+
+## Not covered
+
+3-bets of the small blind, other sizes of the open or the 3-bet, other stacks, pots with a caller in between, and the seven- and eight-handed charts on their own.
