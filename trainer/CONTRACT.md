@@ -169,6 +169,10 @@ A hand after the flop is on the table at once and is then played out for up to 7
   2. One that falls behind is *Not sure*: no grade, it counts neither way. It is never called wrong: chart and count disagree, and the count rests on openers who answer a 3-bet as the chart does.
   3. Was it also the recommended play, then the better of call and fold takes its place, but only where the exact mark for call against fold is *call* or *fold* and not borderline. The other of the two is graded by that mark. Nothing gives the new play a share, and it is said that the chart 3-bets.
   4. Without such a mark nobody knows the best play: the whole spot is uncertain (`d.unsure`), so no answer is graded and it is not dealt where only sure spots are.
+
+  Applied: six hands fall behind (the ones named above), and one recommended play changes, 65s against CO, from the 3-bet to the call. No hand has case 4 today. `noPlay()` finds it, `settle()` puts the measured side in the place of a 3-bet, `from: "raise"` marks such a record.
+
+  *Is the count unfair to value hands?* Looked at afterwards with the charts' own answers. The openers fold 55 to 58% to the 3-bet, call 27 to 32% and raise again 13 to 16%. If the weakest third of the callers folded instead, with every pot shared by equity, a 3-bet with 66 to TT would gain 0.11 bb at most and mostly lose a little (99 against CO -0.12, 77 against CO 0.00), one with AQ or AJ 0.10 at most, one with 43s to T9s 0.29 to 0.67 (65s against CO 0.40). So callers who are too loose would make the count too low for suited connectors, not for value hands. Not known: what near-perfect play after the flop would change in a 3-bet pot. No such pot of the big blind was solved with these charts.
 * `js/why.js`: `why(d, i) -> {lines, tip, lead, plain}` (`lead`: index of the line that says most), `quiz(d)`, `hint(d)`. No Claude, no page.
   `quiz` asks and answers in words ("about one time in four"); its answers have rules in `post-claims.mjs`.
   After the flop the reason comes from `js/because.js` (`meet(d)`, awaited inside `rangeEquity(d)`; `because(d, i)`; `aimOf(b)`, the one
