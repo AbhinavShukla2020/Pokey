@@ -15,6 +15,7 @@ import { go, icon } from "./app.js";
 import { unit } from "./setup.js";
 import { BORROWED, beforeLojack, borrowed, tighter } from "./seats.js";
 import { eitherWay, mixSaid, openSay, saidShare, turnedSay } from "./close-opens.js";
+import { sayUp } from "./bb-exact.js";
 import { settings } from "./settings.js";
 import { chartShape, notHere } from "./waiting.js";
 import { rangeText } from "./rangepicker.js";
@@ -226,7 +227,7 @@ export async function show(el, opt, ctx) {
     const some3 = (k) => open(k).bb && pf.acts.some((a, i) => isAggro(a) && pf.grid[k][i] >= 0.1); // grey would hide those 3-bets: such a hand gets the dot
     const grey = (k) => { const o = open(k); return !!o && eitherWay(o) && !some3(k); };
     const near = (k) => { const o = open(k); return !!o && o.how !== "clear" && !grey(k); }; // the dot of the page with the opening hands
-    const told = (k) => { const o = open(k); return o ? [openSay(o), turnedSay(o)].filter(Boolean).join(" ") : ""; };
+    const told = (k) => { const [o, up] = [open(k), pf.ups?.[k]]; return [o && openSay(o), o && turnedSay(o), up && !o?.from && sayUp(up)].filter(Boolean).join(" "); };
     const cells = (k) => {
       const w = Math.min(1, reach[k] * scale);
       const q = seat === me ? pf.grid[k] : null;

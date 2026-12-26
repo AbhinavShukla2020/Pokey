@@ -237,6 +237,7 @@ export function becausePre(d) {
   }
   if (m.rough) return out("rough", "Take this answer as uncertain. Training seldom got to this spot, and its chart contradicts itself in many places.", PATTERN.slice(0, 1));
   if (d.unsure === "odd raiser") return out("odd raiser", "Take this answer as uncertain. Our small blind raises an odd mix of hands, so take the chart as a rough guide here.", PATTERN.slice(0, 0));
+  if (d.unsure === "3-bet in doubt") return out("3-bet in doubt", `Take this answer as uncertain. Our chart mostly 3-bets ${hand} here, but by a rough count of our own that falls behind, and what is best instead is not known.`, PATTERN.slice(0, 0));
   const apart = sizesDisagree(d);
   if (apart) return out("sizes disagree", `Take this answer as uncertain. For a raise of this size the chart plays ${hand} ${pct(apart.here)} of the time, and for a raise to ${bb(apart.to)} bb ${pct(apart.usual)}. The size alone should not change that much, so the hand is close or one of the charts is wrong.`, PATTERN.slice(0, 1));
   const r = m.raise;

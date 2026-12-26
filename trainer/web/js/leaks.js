@@ -330,9 +330,11 @@ export function analysisFacts(a) {
 }
 /** "A5s in BTN, BTN vs BB: chose fold, solver raise 92%" */
 export function mistakeText(h) {
-  const best = h.f.indexOf(Math.max(...h.f));
+  const o = openOf(h); // an answer from before a play was turned still has the chart's shares
+  const side = o?.turned ? h.x.findIndex((a) => kindOf(a.t) === o.side) : -1;
+  const best = side >= 0 ? side : h.f.indexOf(Math.max(...h.f));
   const say = (i) => (h.x[i].t === "b" ? "bet" : DO[kindOf(h.x[i].t)]) + (h.x[i].to ? " " + h.x[i].to : "");
-  return `${h.c?.length === 2 ? className(classOf(...h.c)) : "A hand"}${h.p ? " in " + h.p : ""}, ${h.n || h.d}${h.b?.length ? " on " + prettyAll(h.b) : ""}: chose ${say(h.a)}, ${openOf(h)?.turned ? `the better play is ${say(best)}` : `solver ${say(best)} ${h.f[best]}%`}${nearWord(h, h.a) && `, ${nearWord(h, h.a)}`}${h.l ? `, ${h.l.toFixed(2)} bb lost` : ""}`;
+  return `${h.c?.length === 2 ? className(classOf(...h.c)) : "A hand"}${h.p ? " in " + h.p : ""}, ${h.n || h.d}${h.b?.length ? " on " + prettyAll(h.b) : ""}: chose ${say(h.a)}, ${o?.turned ? `the better play is ${say(best)}` : `solver ${say(best)} ${h.f[best]}%`}${nearWord(h, h.a) && `, ${nearWord(h, h.a)}`}${h.l ? `, ${h.l.toFixed(2)} bb lost` : ""}`;
 }
 
 /* ---------- drills made from the results, without Claude ---------- */
