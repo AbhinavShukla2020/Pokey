@@ -32,6 +32,22 @@ test("a false sentence after the flop is found", () => {
   assert.equal(ok("The dealer likes you."), false);
 });
 
+test("a false reason for a river bet is found", () => {
+  const tip = "Not every choice has a simple reason. Keep to the usual rule, and do not make up a story for one hand.";
+  const kinds = [
+    [/a check lets better hands bet/, (o) => `If you check, ${o} often bets, and mostly with hands that beat you.`],
+    [/worse hands pay a bet/, () => "Bet yourself, and worse hands call too."],
+    [/folds make up for the calls/, () => "More better hands than worse ones call, but some better hands fold, and that makes up for it."],
+    [/as many worse calls as better ones/, () => "About as many worse hands call a bet as better ones, so it gains little."],
+    [/own cards take calls away/, (o) => `Your own cards help: you hold cards ${o} would need to call.`],
+    [/a turn that earns nothing/, () => "If you check, only the river is left to get paid."],
+  ];
+  for (const [kind, words] of kinds) {
+    const no = all.filter(({ d, t }) => d.street > 1 && !(d.toCall > 0) && t.does === "x").map(({ d, t }) => plainPost({ text: words(d.seats.find((s, i) => !s.folded && i !== d.hero.seat).name), tip }, t, d, t.at, know)[0]);
+    assert.ok(no.length >= 5 && no.every((y) => kind.test(y.kind)) && no.some((y) => y.ok === false), String(kind));
+  }
+});
+
 test("a hand named as an example must do what is said, and be on the right side", () => {
   const x = all.find(({ d, t }) => t.does === "r" && / like /.test(why(d, t.at).plain?.text) && why(d, t.at).plain.code === "value");
   const p = why(x.d, x.t.at).plain;
@@ -82,6 +98,19 @@ test("a price is said as at the table", () => {
   assert.equal(times(0.27), "a little more than one time in four");
   assert.equal(times(0.31), "about three times in ten");
   assert.equal(times(0.37), "a little less than two times in five");
+});
+
+/** Sentences that say where the hand stands or how close it is, and not why. */
+const EMPTY = /^plain: (?:where the hand stands|a draw|equally good|the solver's play|as often one|which way it leans|both are fine|another size, too|a little ahead|no clear reason|the verdict)|^plain (?:slip|idea|rule)/;
+test("a river bet and a second barrel come with a reason, or the words say that there is none", () => {
+  let [bets, bare] = [0, 0];
+  for (const { d, t } of all.filter((x) => x.d.street > 1 && !(x.d.toCall > 0) && x.t.does === "r" && !seldom(x.d))) {
+    const p = why(d, t.at).plain;
+    const said = plainPost(p, t, d, t.at, know).filter((y) => y.text !== p.tip && !EMPTY.test(y.kind));
+    bets++;
+    if (!said.length) bare++, assert.match(p.text, /no clear reason to prefer the bet|cannot point to one clear reason/, p.text);
+  }
+  assert.ok(bets >= 8 && bare <= 0.1 * bets, `${bare} of ${bets} without a reason`);
 });
 
 test("short, without figures, and not the same words every hand", () => {

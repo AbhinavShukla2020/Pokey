@@ -171,6 +171,7 @@ export const POST = [
   ["plain: thin value", /^Some better hands call too, but worse ones.* call a little more often, so the (bet|raise) still earns\.$/, (m, t, d, b) => t.does === "r" && real(t) && b.beatsStay > 0.5 && b.beatsStay < 0.63 && named(m.input.replace("ones like", "hands like"), b.stay, t.theirs, d, (c) => t.ahead(c) > 0)],
   ["plain: last chance to be paid", /^This is your last chance to get paid\.$/, (m, t, d) => t.river && t.does === "r" && (d.view.player === 1 || d.toCall > 0)],
   ["plain: a check gets nothing more", /^If you check, \S+ mostly checks too and you win nothing more\.$/, (m, t, d) => t.river && d.view.player === 0 && t.check.bets < 0.42],
+  ["plain: a turn that earns nothing", /^If you check, (only the river is left to get paid|\S+ mostly checks too, and a chance to get paid is gone)\.$/, (m, t, d, b) => t.does === "r" && d.street === 2 && !(d.toCall > 0) && b.beatsStay > 0.49 && (/^only/.test(m[1]) ? d.view.player === 1 : d.view.player === 0 && t.check.bets < 0.505)],
   ["plain: folds end their chances", /^And whoever folds gives up a real chance to catch up\.$/, (m, t, d, b) => !t.river && b.foldsEq > 0.24 && b.fold > 0.19],
   ["plain: a free card for them", /^A check would let \S+ see the next card for free\.$/, (m, t, d) => !t.river && d.view.player === 1 && !(d.toCall > 0)],
   ["plain: nothing can call", /^\S+ has hardly anything left that can call here\.$/, (m, t, d, b) => b.fold > 0.95],
@@ -178,6 +179,15 @@ export const POST = [
   ["plain: wins no showdown", /^Your .* will (almost never win|not win often) at showdown\.$/, (m, t, d) => mine(m.input, d) && t.equity < (/almost/.test(m[1]) ? 0.162 : 0.412)],
   ["plain: better hands fold", /^(?:But a|A) (?:bet|raise) (?:makes better hands.* fold, and that is how you win this pot|can win the pot now, because better hands.* fold)\.$/, (m, t, d, b) => t.does === "r" && real(t) && b.foldsBetter >= 0.24 && b.fold * d.pot > (1 - b.fold) * Math.max(0, b.called ?? 0) && named(m.input, b.folds, t.theirs, d, (c) => t.ahead(c) < 0)],
   ["plain: a pure bluff", /^When you are called you are nearly always beaten, so this is a pure bluff\.$/, (m, t, d, b) => b.eqStay < 0.162],
+  // How often they fold when the player's cards are out of the deck, against how often they would with them in it.
+  ["plain: own cards take calls away", /^Your own cards help: you hold cards \S+ would need to call\.$/, (m, t, d, b) => t.does === "r" && t.river && b.fold - b.fold0 > 0.018 && b.foldsBetter > 0.24],
+  ["plain: a check lets better hands bet", /^(But if|If) you check, \S+ often bets, and mostly with hands that beat you\.$/, (m, t, d) => t.river && d.view.player === 0 && !(d.toCall > 0) && t.check.bets > 0.29 && t.check.beats < 0.505 && (m[1] === "If" || t.beats > 0.59)],
+  // More worse hands pay the bet than would bet themselves after a check, and they are a bigger part of it.
+  ["plain: worse hands pay a bet", /^Bet yourself, and worse hands.* call too\.$/, (m, t, d, b) => t.does === "r" && t.river && t.gap > -2 * OFF(d) && b.beatsStay > Math.max(0.24, t.check.beats + 0.04) && b.worseCall > 0.99 * t.check.bets * t.check.beats - 0.01 && named(m.input, b.stay, t.theirs, d, (c) => t.ahead(c) > 0)],
+  // On the river nothing else happens: what folds of better hands win, against what the calls lose.
+  ["plain: folds make up for the calls", /^More better hands than worse ones call, but some better hands.* fold, and that makes up for it\.$/, (m, t, d, b) => t.does === "r" && t.river && b.beatsStay < 0.505 && b.raise < 0.16 && b.fold * b.foldsBetter * d.pot > 0.97 * (1 - b.fold) * (1 - 2 * b.beatsStay) * b.risk && b.foldsBetter > 0.015 && named(m.input.replace(/^.*?, but /, ""), b.folds, t.theirs, d, (c) => t.ahead(c) < 0)],
+  ["plain: as many worse calls as better ones", /^About as many worse hands call a bet as better ones, so it gains little\.$/, (m, t, d, b) => t.river && b.beatsStay > 0.43 && b.beatsStay < 0.57 && b.foldsBetter < 0.26 && Math.abs(t.gap) < Math.max(OFF(d), 0.011)],
+  ["plain: no clear reason for the bet", /^We see no clear reason to prefer the bet\.$/, (m, t, d, b) => t.does === "r" && b.beatsStay < 0.57 && b.foldsBetter < 0.41],
   ["plain: a call can still be won", /^And if you get called, (you can still hit your draw|you still win some of the time)\.$/, (m, t, d, b) => !t.river && b.eqStay > 0.19 && (!/draw/.test(m[1]) || !!drawOf(d))],
   ["plain: folds that would have won", /^Hands.* fold to a (?:bet|raise), and (many|some) of them would have beaten you by the end\.$/, (m, t, d, b) => !t.river && b.foldsEq > (m[1] === "many" ? 0.34 : 0.19) && named(m.input, b.folds, t.theirs, d, () => true)],
   ["plain: so win it now", /^So win it now instead of giving them more cards\.$/, (m, t) => t.does === "r" && !t.river && real(t)],
@@ -282,7 +292,7 @@ export const POST = [
   ["plain: no hurry", /^There is no hurry to (bet|raise): many of the hands you beat(?:, hands like .*,)? would fold, and they seldom catch up anyway\.$/, (m, t, d, b) => real(t) && t.does === (m[1] === "bet" ? "x" : "c") && !t.river && b.worseFold > 0.34 && b.foldsEq < 0.21 && named(m.input, b.folds, t.theirs, d, (c) => t.ahead(c) > 0)],
   ["plain: they stay in", /^(?:Check, and they may still pay you later|Call, and they may bet again|A call keeps the pot smaller)\.$/, (m, t) => !t.river && t.does === (/^Check/.test(m.input) ? "x" : "c")],
   ["plain: worse hands fold, better ones call", /^If you bet, most of the hands you beat fold, and (more than|nearly) half of those that call have you beat\.$/, (m, t, d, b) => real(t) && t.does === "x" && t.river && b.worseFold > 0.49 && (m[1] === "nearly" ? b.beatsStay < 0.61 && b.beatsStay > 0.49 : b.beatsStay < 0.506)],
-  ["plain: a bluff that only breaks even", /^But \S+ folds only about as often as a bluff needs to break even, so a bet earns nothing either\.$/, (m, t, d, b) => real(t) && t.does === "x" && t.river && b.fold < b.need + 0.03 && b.beatsStay < 0.11 && Math.max(...d.ev.filter((_, j) => model.isAggro(d.acts[j]))) < 0.011 * t.pot],
+  ["plain: a bluff that only breaks even", /^But \S+ folds only about as often as a bluff needs to break even, so a bet( of this size)? earns nothing either\.$/, (m, t, d, b) => real(t) && t.does === "x" && t.river && b.fold < b.need + 0.03 && b.beatsStay < 0.11 && (m[1] ? d.ev[Object.keys(t.bets).find((j) => t.bets[j] === b)] : Math.max(...d.ev.filter((_, j) => model.isAggro(d.acts[j])))) < 0.011 * t.pot],
   ["plain: a bet that nothing worse calls", /^A bet would be a bluff here, because almost nothing worse calls it\.$/, (m, t, d, b) => real(t) && t.does === "x" && !t.river && b.beatsStay < 0.11],
   ["plain: folds only as often as it takes", /^And \S+ folds only about as often as that bluff needs to break even\.$/, (m, t, d, b) => real(t) && t.does === "x" && !t.river && b.fold < b.need + 0.03 && b.fold > b.need - 0.15],
   ["plain: what speaks for it", /^What speaks for a (?:bet|raise): some of the hands that fold would have won by the end\.$/, (m, t, d, b) => !t.river && b.foldsEq > 0.19 && b.fold > 0.19],
@@ -439,6 +449,8 @@ const OWN_TIPS = [
   ["plain rule: no folds, no bluff", /^You cannot bluff someone who is not folding/, (t, d, b) => t.does === "x" && b.fold < b.need],
   ["plain rule: no danger", /^Bet to stop hands that can catch up\./, (t, d, b) => t.does === "x" && !t.river && b.foldsEq < 0.21],
   ["plain rule: what a bet does, by the end", /^Ask what a bet does\. Being ahead now is not enough/, (t, d, b) => t.does === "x" && !t.river && b.eqStay < 0.506],
+  ["plain rule: a check that lets them bet", /^Acting first on the river, ask what a check leads to/, (t, d, b) => t.does === "r" && t.river && d.view.player === 0 && t.check.bets > 0.29 && t.check.beats < 0.505 && b.worseCall > 0.99 * t.check.bets * t.check.beats - 0.01],
+  ["plain rule: both ends of a bet", /^On the river, look at both ends of a bet/, (t, d, b) => t.does === "r" && t.river && b.foldsBetter > 0.015 && b.beatsStay < 0.505],
   ["plain rule: no simple reason", /^Not every choice has a simple reason\. Keep to the usual rule, and do not/, () => true],
 ];
 const PRE_TIPS = [

@@ -23,6 +23,18 @@ export const WORTH = 0.02;
 
 /* ---------- what happens ---------- */
 
+/**
+ * What a river bet has going for it where neither its calls nor its folds are reason enough: "first" when a check lets the other player
+ * bet mostly better hands, while more worse hands pay a bet than would bet themselves; "few" when the better hands that fold are worth
+ * more than what the calls lose; or "".
+ */
+export function helps(d, m, b) {
+  if (!m.river || !b || b.eq === null || b.a.t !== "b") return "";
+  const c = m.check;
+  if (!m.last && c && c.bets >= 0.3 && c.beats < 0.5 && b.beats >= Math.max(0.25, c.beats + 0.05) && (1 - b.fold) * b.beats > c.bets * c.beats) return "first";
+  return b.beats < 0.5 && b.better >= 0.02 && b.raise < 0.15 && b.fold * b.better * b.pot > (1 - b.fold) * (1 - 2 * b.beats) * b.risk ? "few" : "";
+}
+
 /** What a bet is worth when it is not folded to, where the solution gives no value: as if nobody bet again. */
 export const guess = (b) => b.eq * (b.pot + 2 * b.risk) - b.risk;
 
@@ -197,6 +209,8 @@ const TIP = {
   noGain: "On the river a bet earns only when worse hands call. When most of them fold, check.",
   evenBluff: "A bluff that only breaks even is not worth making. Keep your bluffs for spots where more hands fold than you need.",
   foldsOnly: "When almost nothing worse can call, a bet has to win by folds. Ask whether enough hands will fold.",
+  first: "Acting first on the river, ask what a check leads to. A bet can be better when worse hands would call it but would not bet themselves.",
+  few: "On the river, look at both ends of a bet: the better hands that fold and the worse hands that call. Together they can make it pay.",
   odd: "Not every choice has a simple reason. Keep to the usual rule, and look at how much the difference is worth.",
 };
 /* ---------- the rule to remember ---------- */
@@ -344,6 +358,9 @@ function betting(d, m, b, out, gap, stake, alt) {
   if (!m.river && b.better >= 0.25 && b.fold >= 0.15 && b.eq >= 0.3 && b.eq < 0.5) return out("twoWays", `A ${verb} here can win in two ways: ${o} folds ${pct(b.fold)} of the time, and ${pct(b.better)} of those hands were better than yours. When it stays in, you still win ${pct(b.eq)}.`, TIP.semi);
   // What the folds give up is worth more than the whole difference.
   if (!m.river && m.beats >= 0.5 && b.fold >= 0.3 && b.foldEq >= 0.08 && b.fold * b.foldEq * (d.pot / stake) > gap / stake) return out("take", `You are ahead now, and a ${verb} ends the hand: ${o} folds ${pct(b.fold)} of the time, and those hands would still have won ${pct(b.foldEq)} of the time.`);
+  const good = helps(d, m, b);
+  if (good === "first") return out("first", `After a check ${o} bets ${pct(m.check.bets)} of the time, and only ${pct(m.check.beats)} of those hands are worse than yours. Of the hands that stay in after your bet it is ${pct(b.beats)}.`);
+  if (good === "few") return out("few", `Only ${pct(b.beats)} of what stays in is worse than your hand, but ${pct(b.better)} of what folds is better. What those folds win is more than what the calls lose.`);
   return nothing(out, `a ${verb}`, gap, stake, `${pct(b.beats)} of what stays in is worse than your hand, and ${pct(b.better)} of what folds is better`);
 }
 

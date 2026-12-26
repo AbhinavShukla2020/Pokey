@@ -131,6 +131,9 @@ A hand after the flop is on the table at once and is then played out for up to 7
   Pots of three or more have `js/plain-multi.js` for it (`plainMulti(d, i)`, checked by `test/tutor/plain-multi-claims.mjs`): what the hand is against all of them at once,
   whom a bet has to get past, who acts behind. It follows the limits of the grade: what cannot be told apart, or is not graded, is said to be so and not explained.
   It is null for a hand that never gets here, and until `meet` is there: then the figures are shown as before.
+  A river bet that is neither value nor bluff has two more reasons, worked out by `helps(d, m, b)` in `because.js`: "first" (a check lets better hands bet, while more worse hands
+  call than would bet themselves) and "few" (the better hands that fold are worth more than the calls lose). Where neither holds the words say that we see no clear reason; nothing is made up.
+  `headingOf(d, i, g)` in `honest.js` is the heading over the answer: "close" is not said over words that say nobody could measure it.
   Which share makes "most" or "hardly ever" stands once, in `SAY`. A choice that was wrong is answered first (`missed`, `missedPre`). Before the flop "ahead" is counted hand by hand (`meet.duel`), and "mostly" is more than half.
   One voice: the words never doubt what the grade above them decided. Ahead by less than the solution can be off (`code: "lean"` in `because.js`, `deep` is the reason for the
   solver's play all the same), a graded answer reads how little the other choice costs, and one without a grade which way the solver leans; beyond that margin nothing is called unsure.
