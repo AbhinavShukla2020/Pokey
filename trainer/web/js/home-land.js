@@ -14,6 +14,7 @@ import { asking, setupCard, unit } from "./setup.js";
 import { clothOf, still } from "./chart-cloth.js";
 import { early, liveHand } from "./home-hand.js";
 import { FIRST, chartOf } from "./first-spots.js";
+import { turnedSay } from "./close-opens.js";
 
 const HAND = parse("JsTh");
 /** The show: one hand from two seats, because where one sits decides it. */
@@ -92,7 +93,7 @@ function hero(onPlay, ask) {
       told.classList.replace("asks", "lit");
       names.forEach((x, i) => (told.children[i].ariaLabel = x));
       told.children[d.freq.indexOf(Math.max(...d.freq))].classList.add("best");
-      told.querySelectorAll("b").forEach((b, i) => count(b, d.freq[i]));
+      if (!d.freq.words) told.querySelectorAll("b").forEach((b, i) => count(b, d.freq[i]));
       cloth?.light();
     };
   }
@@ -174,9 +175,10 @@ function charts() {
   const seats = [["", "UTG"], ["f f", "CO"], ["f f f", "BTN"]].map(([line, name]) => ({ name, pf: chartOf(FIRST.find((x) => x.line === line)) }));
   let at = 0;
   const cells = (k) => preflopCells(seats[at].pf)(k);
+  const said = ({ name, pf }, k) => (pf.grid[k].words ? `${className(k)} from ${name}: ${turnedSay(pf.measured[k]).replace(/^O/, "o")}` : `${className(k)} from ${name}: raise ${pct(pf.grid[k][1])} of the time.`);
   const share = h("b.num");
   const note = h("p.soft", { role: "status" });
-  const grid = rangeGrid({ cells, tips: false, label: "Hands to raise", onPick: (k) => fill(note, `${className(k)} from ${seats[at].name}: raise ${pct(seats[at].pf.grid[k][1])} of the time.`) });
+  const grid = rangeGrid({ cells, tips: false, label: "Hands to raise", onPick: (k) => fill(note, said(seats[at], k)) });
   [...grid.children].forEach((b, i) => b.style.setProperty("--w", Math.floor(i / 13) + (i % 13)));
   const pick = h("div.seg", { role: "group", "aria-label": "Seat" }, seats.map((s, i) => h("button", { type: "button", "aria-pressed": String(!i), onclick: () => show(i) }, s.name)));
   function show(i) {

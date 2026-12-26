@@ -393,6 +393,10 @@ export const PRE = [
   ["plain: when called", new RegExp(`^And when you are called, (\\S+) ${TRAIT}\\.$`), (m, t, d) => isHand(m[1], d) && traitHolds(m[2], d) && t.raise.eq > 0.34],
   ["plain: can win right away", /^A raise can win (the blinds|the pot) right away\.$/, (m, t) => t.does === "r" && t.raise.fold > 0.1 && (m[1] === "the blinds") === !t.foe],
   ["plain: behind when called", new RegExp(`^When it is called you win less than half the time, but (\\S+) (?:still wins its share|${TRAIT})\\.$`), (m, t, d) => isHand(m[1], d) && t.raise.eq < 0.505 && (m[2] ? traitHolds(m[2], d) : t.raise.eq > 0.25)],
+  ["plain: both together, with an ace", /^Together that is enough, and your ace makes AA and better aces a little less likely\.$/, (m, t, d) => {
+    const [y, x] = d.hero.cards.map(C.rank).sort((a, b) => a - b);
+    return t.does === "r" && t.raise.fold < t.raise.need && t.raise.eq < 0.505 && t.raise.full > -0.05 && x === 12 && y < 10 && t.raise.fold > t.raise.fold0 + 0.003;
+  }],
   ["plain: both together", /^Neither would be enough alone\.$|^Together they are\.$/, (m, t) => t.does === "r" && t.raise.fold < t.raise.need && t.raise.eq < 0.505 && (t.raise.full > -0.05)],
   ["plain: a close raise", /^This raise is a close one: the folds alone do not pay for it, and you win less than half the time when called\.$/, (m, t) => t.does === "r" && t.raise.fold < t.raise.need && t.raise.eq < 0.505 && t.raise.full < 0.05],
   ["plain: needs to win later", new RegExp(`^It needs to win something after the flop(?:, and (\\S+) ${TRAIT})?\\.$`), (m, t, d) => t.raise.full < 0.05 && (!m[1] || (isHand(m[1], d) && traitHolds(m[2], d)))],
@@ -477,8 +481,8 @@ export function calledWrong(m, d, i, { simple } = {}) {
 }
 /** "Raising is probably a little better here ...": the hand is marked close for this seat, table, size and depth, and the player did the other thing. */
 export const NEAR = /^(?:(Raising|Folding) is probably a little better here, and (raising|folding) costs next to nothing|(Either way) is fine here: as far as we can measure, raising and folding come out about the same|This one is close: our chart always (raise|fold)s it, but as far as we can measure, (raising|folding) costs next to nothing|(Not sure): our chart (raise|fold)s this hand more often but does both, and we could not measure it exactly enough to say which is better|The (raise|fold) is the play to learn here, though we could not measure this hand exactly enough to call the (raise|fold) wrong)\.$/;
-/** "Our chart mostly folds it, but a more exact check found the raise slightly better." */
-export const TURNED = /^Our chart (always |mostly |)(folds|opens) it( a little more often than not|), but a more exact check found the (raise|fold) slightly better\.$/;
+/** "Our chart folds this 93% of the time, but a more exact check found the raise slightly better." */
+export const TURNED = /^Our chart (folds|opens) this (?:every time|(\d+)% of the time), but a more exact check found the (raise|fold) (slightly |)better\.$/;
 const MEASURED = JSON.parse(fs.readFileSync(new URL("../../web/data/close-opens.json", import.meta.url)));
 const FIRST_OUT = { 7: 1, 8: 2 }; // seats whose marks failed their check
 /** [mark, value of opening over folding, error, weak] by that list, or undefined where it says nothing. */
@@ -501,10 +505,10 @@ export function calledNear(text, d, i) {
   return Math.abs(v) <= Math.max(0.02, e) && (either ? both : !!always && is(always) && !is(free) && !both);
 }
 export function calledTurned(text, d) {
-  const [, how, does, , side] = TURNED.exec(text);
+  const [, does, often, side, slightly] = TURNED.exec(text);
   const [r, o] = [measured(d), openOf(d)];
   const x = Math.max(o.was, 1 - o.was);
-  return !!r && (does === "opens") === (o.was > 0.5) && (side === "raise") === (d.freq[1] > 0.5) && (side === "raise") !== (does === "opens") && (r[0] === "close" ? Math.abs(r[1]) > r[2] && r[2] <= 0.05 : (r[0] === "open") === (side === "raise")) && (side === "raise") === (r[1] > 0) && (how === "always " ? x > 0.99 : how ? x >= 0.595 : x < 0.605);
+  return !!r && (does === "opens") === (o.was > 0.5) && (side === "raise") === (d.freq[1] > 0.5) && (side === "raise") !== (does === "opens") && (r[0] === "close" ? Math.abs(r[1]) > r[2] && r[2] <= 0.05 : (r[0] === "open") === (side === "raise")) && (side === "raise") === (r[1] > 0) && !!slightly === (r[0] === "close") && (often ? Math.abs(100 * x - often) <= 0.5 && often !== "100" : x >= 0.995);
 }
 /** The kind of play is fine and its size is not. */
 export const SIZE = /^This size is a mistake here(?:, but (betting|raising) itself is not\.$|\. (?:(A bigger bet|A smaller bet|A bigger raise|A smaller raise|Another size) comes too close to (folding|checking|calling) to be called wrong\.$|(?:The solver does (bet|raise) this hand now and then|(?:Another size|A (bigger|smaller) (bet|raise)) is fine), though (?:the solver (folds|checks|calls) (more often|too)|(folding|checking|calling) earns a little more)\.$))/;

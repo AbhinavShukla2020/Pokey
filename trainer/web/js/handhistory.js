@@ -26,6 +26,7 @@ import { changeNote, current, differs, dropNote, hours, lasted, noteOf, notes, s
 import { noteRows } from "./note-rows.js";
 import { quickNote } from "./quick-note.js";
 import { MOST as SEATS_MOST, bigNow, bigTables } from "./seats.js";
+import { openOf, turnedSay } from "./close-opens.js";
 
 const PER_DOC = 40;
 const MOST = 400;
@@ -326,7 +327,7 @@ function preBlock(hand, x, jump) {
   if (rankOf[x.grade.grade] > 0) drillFor([raises === 0 ? (lineTo(hand, x.i).some((t) => t === "c") ? "limpers" : "open") : raises === 1 ? (hand.hero === (hand.n === 2 ? 0 : 1) ? "bb-defend" : "vs-open") : raises === 2 ? "vs-3bet" : "vs-4bet"])
     .then((k) => k && fill(drill, h("button.btn.small", { type: "button", title: k.name, onclick: () => go("practice", { drill: k.id }) }, "Practise this")));
   return h("div.stackv.judged", title,
-    gradeTop(x.grade, u), h("p", u.text(`You ${{ f: "folded", c: "called", x: "checked", r: `raised to ${bb(did.to || 0)}` }[did.t]}. The solver ${often(d.freq[x.chosen])} with this hand.`)), because(x.said, u),
+    gradeTop(x.grade, u), h("p", u.text(`You ${{ f: "folded", c: "called", x: "checked", r: `raised to ${bb(did.to || 0)}` }[did.t]}. ${d.freq.words ? turnedSay(openOf(d)) : `The solver ${often(d.freq[x.chosen])} with this hand.`}`)), because(x.said, u),
     d.openLimp && h("p.soft", OPEN_LIMP),
     d.view.seats[d.view.seat].reach[classOf(...hand.cards)] < 0.02 && h("p.soft", "The solver almost never gets here with this hand, so read this as a guess."),
     mixBars(d.acts, d.freq, { own: u, chosen: x.chosen, ev: settings().showEv ? d.ev : undefined }),

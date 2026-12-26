@@ -8,7 +8,7 @@
 //   openPlayed(hand)             a chat about this hand that begins with the walk
 //
 // Where a walk stands is read off the turns, and every card keeps what it showed, so both survive a reload.
-import { nearly } from "./close-opens.js";
+import { mixSaid, nearly } from "./close-opens.js";
 import { ruling } from "./honest.js";
 import { h, ago, fill, pct } from "./util.js";
 import { SEATS, STREETS, counts, mainOf, readAct } from "./model.js";
@@ -155,7 +155,7 @@ export async function stepData(x, hand, n, of) {
   const best = mainOf(x.d);
   const l = x.d.acts.map((a) => cap(optionWord(hand, a)));
   return {
-    ...base, acts: x.d.acts.map((a) => a.t + (a.to ?? "") + (a.allin ? "!" : "")), l, fr: x.d.freq.map((f) => Math.round(f * 1e4) / 1e4), ev: unsure(x) || !x.d.ev ? null : x.d.ev.map((e) => Math.round(e * 1e4) / 1e4), a: x.chosen, best,
+    ...base, acts: x.d.acts.map((a) => a.t + (a.to ?? "") + (a.allin ? "!" : "")), l, fr: x.d.freq.map((f) => Math.round(f * 1e4) / 1e4), ev: unsure(x) || !x.d.ev ? null : x.d.ev.map((e) => Math.round(e * 1e4) / 1e4), a: x.chosen, best, ...(x.d.freq.words && { said: x.d.freq.words }),
     est: unsure(x) ? 1 : 0, v, loss: !unsure(x) && x.g && counts(x.g) && x.g.loss !== null ? x.g.loss : null, lines: lines.map(text), tip: tip && text(tip), nums: nums.map(text), note: text(x.why || ""), ...(hand.cur && { unit: unitOf(hand) }),
   };
 }
@@ -166,8 +166,10 @@ const strings = (l) => Array.isArray(l) && l.every((t) => typeof t === "string")
 const sound = (q) => !!q && cards(q.c, 2) && cards(q.b, 5) && num(q.s) && !!STREETS[q.s] && typeof q.did === "string" && strings(q.h)
   && (q.state !== "done" || (strings(q.acts) && strings(q.l) && strings(q.lines) && Array.isArray(q.fr) && q.fr.length === q.acts.length && q.l.length === q.acts.length && q.fr.every(num) && !!q.l[q.best] && (!q.ev || (q.ev.length === q.acts.length && q.ev.every(num)))));
 
+/** The shares, or the words that stand for them (close-opens.js). */
+const shares = (q) => (strings(q.said) && q.said.length === q.fr.length ? Object.assign([...q.fr], { words: q.said }) : q.fr);
 /** In one line, for Claude. */
-export const stepSay = (q) => `Decision ${q.n} of ${q.of} of the player's own hand, ${STREETS[q.s].toLowerCase()}: ${prettyAll(q.c)}${q.b.length ? ` on ${prettyAll(q.b)}` : ""}, pot ${q.pot}. The player: ${low(q.did)}. ${q.state !== "done" ? `No answer from the solver: ${q.sure}` : `${q.est ? "Estimate" : "Solver"}: ${q.l.map((t, i) => `${low(t)} ${pct(q.fr[i])}`).join(", ")}.${q.v ? ` ${q.v.text}.` : ""} How exact: ${q.sure}${q.rough ? ` ${q.rough}` : ""}`}`;
+export const stepSay = (q) => `Decision ${q.n} of ${q.of} of the player's own hand, ${STREETS[q.s].toLowerCase()}: ${prettyAll(q.c)}${q.b.length ? ` on ${prettyAll(q.b)}` : ""}, pot ${q.pot}. The player: ${low(q.did)}. ${q.state !== "done" ? `No answer from the solver: ${q.sure}` : `${q.est ? "Estimate" : "Solver"}: ${mixSaid(q.l.map(low), shares(q))}.${q.v ? ` ${q.v.text}.` : ""} How exact: ${q.sure}${q.rough ? ` ${q.rough}` : ""}`}`;
 
 /* ---------- the cards ---------- */
 
@@ -175,16 +177,17 @@ function stepCard(q, foot) {
   const done = q.state === "done";
   const unit = soundUnit(q.unit);
   const acts = done && q.acts.map(readAct);
-  const share = done && num(q.a) ? q.fr[q.a] : null;
+  const worded = done && !!shares(q).words;
+  const share = done && !worded && num(q.a) ? q.fr[q.a] : null;
   return h("figure.tv.tm-card.is-played",
     h("div.tv-head", h("div.tv-names", h("b.tv-title", `Your decision ${q.n} of ${q.of}: ${STREETS[q.s].toLowerCase()}`), h("span.tv-sub", q.b.length ? cap(read(q.c, q.b).label) : `You are in ${q.p}`))),
     h("div.tm-hand", h("div", h("small", `You, ${q.p}`), cardRow(q.c, { small: true })), q.b.length > 0 && h("div", h("small", STREETS[q.s]), cardRow(q.b, { small: true })),
       h("dl.tm-figs", h("div", h("dt", "Pot"), h("dd", q.pot)), q.call && h("div", h("dt", "To call"), h("dd", q.call)))),
     story(q), q.rough && h("p.tm-rough", q.rough),
     h("div.tm-beside", h("div", h("small", "You"), h("b", q.did), share !== null && h("span", `${q.est ? "the estimate" : "the solver"} does this ${share > 0 && share < 0.005 ? "<1%" : pct(share)}`)),
-      h("div", h("small", q.est ? "Estimate, mostly" : "Solver, mostly"), done ? [h("b", q.l[q.best]), h("span", `${pct(q.fr[q.best])} of the time`)] : h("b.soft", "No answer"))),
+      h("div", h("small", worded ? "By a more exact check" : q.est ? "Estimate, mostly" : "Solver, mostly"), done ? [h("b", q.l[q.best]), h("span", worded ? q.said[q.best] : `${pct(q.fr[q.best])} of the time`)] : h("b.soft", "No answer"))),
     done && q.v && h("p.tm-result", h("b", { class: q.v.tone }, q.v.text), num(q.loss) && q.loss >= 0.005 ? `, costs about ${worth(unit, q.loss)}` : ""),
-    done && toldActs(acts, q.fr, { ev: settings().showEv && q.ev, chosen: q.a, own: { act: (a) => q.l[acts.indexOf(a)], money: !!unit.cur, say: (e) => worth(unit, e) } }),
+    done && toldActs(acts, shares(q), { ev: settings().showEv && q.ev, chosen: q.a, own: { act: (a) => q.l[acts.indexOf(a)], money: !!unit.cur, say: (e) => worth(unit, e) } }),
     done && reasonBlock(q),
     done && q.note && h("p.tm-exact", String(q.note)), h("p.tm-exact", String(q.sure)), foot);
 }

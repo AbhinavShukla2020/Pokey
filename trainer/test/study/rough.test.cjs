@@ -26,8 +26,10 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     // The chart alone would fold it 93 times in 100.
     await study({ line: ["f", "f"], players: 6 });
     await p.locator('.grid13 button[aria-label^="A2s"]').click();
-    const a2 = (await see(".wk-play", "Raising is probably a little better here[^]*Our chart mostly folds it, but a more exact check found the raise slightly better")) && (await p.locator(".tile").allInnerTexts()).join(" ").replace(/\s+/g, " ");
-    ok(/Fold 0%.*Raise.* 100%/.test(a2), at(`A2s in the cutoff is a raise, and it says that the chart is not (${a2})`));
+    const a2 = (await see(".wk-play", "Raising is probably a little better here[^]*Our chart folds this 93% of the time, but a more exact check found the raise slightly better")) && (await p.locator(".tile").allInnerTexts()).join(" ").replace(/\s+/g, " ");
+    ok(/Fold close.*Raise.* a little better/.test(a2) && !/%/.test(a2), at(`A2s in the cutoff is a raise, and it says that the chart is not (${a2})`));
+    const cell = p.locator('.grid13 button[aria-label^="A2s"]');
+    ok(/^A2s: Fold \(close\), Raise.* \(a little better\)$/.test(await cell.getAttribute("aria-label")) && (await cell.getAttribute("class")).includes("near") && (await see(".pf-key", "A dot: close")), at("its square has the dot of a close hand and no share"));
     await study({ line: ["f", "f", "r2.5"], players: 6 });
     ok(await see(".wk-main .notice", "^Rough: this chart calls too often") && (await p.locator(".rough-calls").count()) === 1, at("calls are called rough, once"));
     const chart = await p.evaluate(() => { const r = document.querySelector(".grid13").getBoundingClientRect(), n = document.querySelector("#rail").getBoundingClientRect(); return r.bottom <= (n.top > 10 ? n.top : innerHeight) + 1; });

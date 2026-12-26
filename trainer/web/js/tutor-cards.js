@@ -9,6 +9,7 @@ import { stopSolve } from "./engine.js";
 import { plain } from "./study-kit.js";
 import { Gone, NotSolved, actorOf, actsOf, customSpot, dealable, dealCard, provenHands, findSpot, fromDecision, handAt, mixOf, pastMistake, rangeOf, spotSub, spotTitle, studyLink, toCard } from "./tutor-spot.js";
 import { actTable, frame, rangeBody, studyGo } from "./tutor-pictures.js";
+import { saidShare } from "./close-opens.js";
 
 const no = (t) => { throw new Gone(t); };
 const drills = () => import("./drills.js").catch(() => no("Practice could not be loaded."));
@@ -57,7 +58,7 @@ async function choose(a, ctx) {
 }
 function asDecision(d, title) {
   const i = d.freq.indexOf(Math.max(...d.freq));
-  return { title, sub: d.title, board: d.board, hidden: true, rows: [{ cards: d.hero.cards, made: "", act: `${actLabel(d.acts[i], { pot: d.street ? d.pot : undefined })}, ${pct(d.freq[i])}`, mine: false, at: fromDecision(d) }] };
+  return { title, sub: d.title, board: d.board, hidden: true, rows: [{ cards: d.hero.cards, made: "", act: `${actLabel(d.acts[i], { pot: d.street ? d.pot : undefined })}, ${saidShare(d.freq, i)}`, mine: false, at: fromDecision(d) }] };
 }
 const cardsOk = (l, most) => Array.isArray(l) && l.length <= most && l.every((c) => Number.isInteger(c) && c >= 0 && c < 52);
 

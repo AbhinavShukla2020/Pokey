@@ -252,7 +252,10 @@ function averagePre(s, test) {
   const freq = pf.acts.map(() => 0);
   const ev = pf.worth ? pf.acts.map(() => 0) : null;
   let n = 0;
-  pf.grid?.forEach((q, k) => {
+  // One hand has its own row, in words where that is no share; several are counted by the untouched chart (close-opens.js).
+  const on = (pf.grid || []).map((_, k) => k).filter((k) => pf.grid[k] && test(k));
+  if (on.length === 1 && pf.grid[on[0]].words && reach[on[0]] > 0) return { n: reach[on[0]] * classSize(on[0]), freq: pf.grid[on[0]], ev: null };
+  (pf.chart || pf.grid)?.forEach((q, k) => {
     const w = q && test(k) ? reach[k] * classSize(k) : 0;
     if (!w) return;
     n += w;
@@ -395,7 +398,7 @@ export function kindPlays(s) {
   };
   if (s.pre) {
     const reach = s.pf.seats[s.pf.seat].reach;
-    s.pf.grid.forEach((q, k) => q && reach[k] > 0.002 && put(bucketOf(classCombos(k)[0], []), reach[k] * classSize(k), q));
+    (s.pf.chart || s.pf.grid).forEach((q, k) => q && reach[k] > 0.002 && put(bucketOf(classCombos(k)[0], []), reach[k] * classSize(k), q));
   } else for (const [c, x] of s.view.hands) {
     const w = s.view.reach[s.view.player][c];
     if (w > 1e-6) put(bucketOf(c, s.board), w, x.freq);
@@ -446,7 +449,7 @@ function handsHere(s) {
   if (s.pre) {
     const reach = s.pf.seats[s.pf.seat].reach;
     s.pf.grid.forEach((q, k) => {
-      if (!q || reach[k] < 0.1) return;
+      if (!q || q.words || reach[k] < 0.1) return; // nor one that the chart plays the other way: it is no example
       const cs = classCombos(k);
       out.push({ c: cs[Math.floor(Math.random() * cs.length)], w: reach[k] * classSize(k), q, k });
     });

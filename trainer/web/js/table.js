@@ -2,6 +2,7 @@
 import { h, bb, pct } from "./util.js";
 import { actColor, actLabel } from "./model.js";
 import { rank, suit, symbol, RANKS, SUITS, pretty } from "./cards.js";
+import { barOf, saidShare } from "./close-opens.js";
 
 export function card(c, { small, dim, back } = {}) {
   if (back) return h("span.card.back", { class: small ? "small" : "", "aria-label": "hidden card" });
@@ -76,10 +77,10 @@ export function pokerTable(d, { reveal = {}, deal = false, num = bb } = {}) {
 export function toldActs(acts, freq, { ev, pot, chosen, own } = {}) {
   const label = own?.act || actLabel;
   const best = ev && Math.max(...ev);
-  return h("div.acts.told", { role: "list", "aria-label": "How often the solver takes each action" }, acts.map((a, i) => {
-    const share = pct(freq[i], freq[i] > 0 && freq[i] < 0.0995 ? 1 : 0);
+  return h("div.acts.told", { role: "list", "aria-label": freq.words ? "Which action is better" : "How often the solver takes each action" }, acts.map((a, i) => {
+    const share = saidShare(freq, i, (x) => pct(x, x > 0 && x < 0.0995 ? 1 : 0));
     const worth = ev && (own?.money ? own.say(ev[i]) : `${ev[i].toFixed(2)} bb`.replace("-", "\u2212"));
-    return h("div.tell", { role: "listitem", class: chosen === i ? "mine" : "", style: { "--c": actColor(a, acts), "--f": freq[i].toFixed(3) }, "aria-label": `${chosen === i ? "Your choice: " : ""}${label(a, { pot })}, ${share}${ev ? `, worth ${worth}` : ""}` },
-      h("i"), h("span", label(a, { pot })), h("b", share), ev && h("small", { class: ev[i] >= best - 0.005 ? "top" : "" }, worth), chosen === i && h("em", "You"));
+    return h("div.tell", { role: "listitem", class: chosen === i ? "mine" : "", style: { "--c": actColor(a, acts), "--f": barOf(freq, i).toFixed(3) }, "aria-label": `${chosen === i ? "Your choice: " : ""}${label(a, { pot })}${share && `, ${share}`}${ev ? `, worth ${worth}` : ""}` },
+      !freq.words && h("i"), h("span", label(a, { pot })), share && h("b", { class: freq.words ? "asword" : "" }, share), ev && h("small", { class: ev[i] >= best - 0.005 ? "top" : "" }, worth), chosen === i && h("em", "You"));
   }));
 }

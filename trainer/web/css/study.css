@@ -16,7 +16,7 @@
 .wk-main,.wk-acts,.wk-more{display:grid;gap:12px;align-content:start}.wk-main:empty,.wk-acts:empty,.wk-more:empty{display:none}
 .wk-main>p,.wk-acts p,.wk-more p{margin:0}
 /* hands whose percentages are no rule to learn: one plain grey in the chart, and a line that says what it means */
-.study{--even:light-dark(#66707c,#6a6a6a)}.wk-main>.pf-key{display:flex;gap:8px;align-items:center;font-size:14px;line-height:1.35}.pf-key:empty{display:none!important}.pf-key i{flex:none;width:16px;height:16px;border-radius:4px;background:var(--even)}
+.study{--even:light-dark(#66707c,#6a6a6a)}.wk-main>.pf-key{display:flex;gap:8px;align-items:center;font-size:14px;line-height:1.35}.pf-key:empty{display:none!important}.pf-key{flex-wrap:wrap;column-gap:20px!important}.pf-key span{display:flex;gap:8px;align-items:center}.pf-key i:not(.dot){flex:none;width:16px;height:16px;border-radius:4px;background:var(--even)}.pf-key i.dot{flex:none;margin-inline:5px}
 .wk-say{display:flex;align-items:center;justify-content:space-between;gap:4px 14px;min-height:30px}.wk-say h2,.wk-say h3{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wk-say h2{font-size:21px}.wk-say>span{font-size:15px;white-space:nowrap}
 .wk-say .btn{min-height:44px;margin-block:-7px;margin-inline-end:-8px;padding-inline:8px}.wk-say .btn:not(.quiet){margin:0}
 .lens{display:flex;flex-wrap:wrap;gap:8px}.lens select{width:auto;flex:1 1 118px;max-width:190px}.lens>span{align-self:center;font-size:15px}
@@ -68,7 +68,7 @@ button.st{cursor:pointer}@media(hover:hover){button.st:hover{background:color-mi
 /* what can be done, each tile filled as far as it is played */
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:6px}
 .tile{position:relative;border:0;border-radius:12px;min-height:88px;padding:10px 12px 17px;color:#fff;cursor:pointer;display:grid;align-content:center;justify-items:start;text-align:start;gap:3px;background:var(--c);transition:transform .12s var(--ease),filter .12s}
-.tile>span{font:600 15px/1.15 var(--body)}.tile>b{font:700 26px/1.05 var(--body);letter-spacing:-.03em}.tile>small{font-size:14px;line-height:1.25}.tile>small.top{font-weight:700}
+.tile>span{font:600 15px/1.15 var(--body)}.tile>b{font:700 26px/1.05 var(--body);letter-spacing:-.03em}.tile>b.asword{font-size:18px;letter-spacing:-.01em}.tile:has(>.asword)>i{display:none}.tile>small{font-size:14px;line-height:1.25}.tile>small.top{font-weight:700}
 .tile>i{position:absolute;inset:auto 12px 8px;height:4px;border-radius:2px;background:#ffffff40;overflow:hidden}.tile>i::before{content:"";display:block;height:100%;width:var(--f);border-radius:2px;background:#fff;transition:width .18s var(--ease)}
 .tile.rare{background:color-mix(in srgb,var(--c) var(--wash),var(--panel));color:var(--ink)}.tile.rare>i{background:color-mix(in srgb,var(--c) 22%,var(--panel))}.tile.rare>i::before{background:light-dark(var(--c),color-mix(in srgb,var(--c) 62%,#fff))}.tile.rare>b{color:var(--soft)}@media(hover:hover){.tile:hover{filter:brightness(.94)}}.tile:active{transform:scale(.98)}.tile.chosen{outline:2px solid var(--ink);outline-offset:2px}
 .wk-play{display:grid;gap:8px}.hush{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.wk-links:not(:has(button)),.link-slot:empty{display:none}

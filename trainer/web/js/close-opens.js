@@ -11,7 +11,17 @@
 //
 //   closeOpens()        loads the list. engine.js waits for it before it hands out one of these charts, weigh() in preflop-why.js as well
 //   corrected(pf, line) the chart with the recommended play in place of its own for the hands where the two differ. `pf.measured` has
-//                       the record of openOf() for every hand; a chart without it was not measured
+//                       the record of openOf() for every hand, `pf.chart` the untouched chart; a chart without them was not measured
+//
+// The row of such a hand is [0, 1] or [1, 0]. That names a play and is NO share: nobody has found that it is raised 100% of the time. It
+// serves to pick the main play and to grade. So the row carries `words`, one per action, and whatever shows shares shows those instead:
+//   saidShare(freq, i)  "93%", or the word
+//   mixSaid(names, freq) "Fold 93%, Raise 7%", or "Fold (close), Raise (a little better)"
+//   inWords(q, freq)    the shares of a decision or a stored answer (which keeps numbers only) with their words, if they need any
+//   withNever(freq)     the same with one action more, that the solver never takes
+//   barOf(freq, i)      how far a bar is filled: not at all where there is no share
+// Shares of a whole range count the untouched chart (preflopMix in model.js).
+//
 //   openOf(q)           {k, side: "raise" | "fold", how, turned, was, value, error, weak} for a decision, a stored answer or a card's record, or
 //                       null. `was`: how often the chart itself raises; `turned`: the chart mostly does the other thing
 //   openSay(o)          the sentence for such a hand, "" for a clear one the chart plays the same way
@@ -24,6 +34,7 @@
 //   againstChart(n)     the sentence for `n` of them in a look back
 import { className, classOf } from "./cards.js";
 import { isAggro, readAct, readPreKey } from "./model.js";
+import { pct } from "./util.js";
 
 const TIED = 0.02; // bb: below this no side is called better
 const KNOWN = 0.05; // bb: an error above this is too much to say anything
@@ -70,17 +81,28 @@ export function openOf(q) {
 export function corrected(pf, line) {
   const by = pf.grid && !pf.over && seatOf(pf.seats.length, line, pf.seats.map((s) => s.stack + s.bet));
   if (!by || !measuredActs(pf.acts)) return pf;
-  return { ...pf, measured: by, grid: pf.grid.map((q, k) => (q && by[k].turned ? pf.acts.map((a) => (isAggro(a) === (by[k].side === "raise") ? 1 : 0)) : q)) };
+  return { ...pf, measured: by, chart: pf.grid, grid: pf.grid.map((q, k) => (q && by[k].turned ? turnedRow(by[k], pf.acts) : q)) };
 }
 
-const often = (x) => (x >= 0.995 ? "always " : x >= 0.6 ? "mostly " : "");
-/** The chart by itself, as a verb: "mostly folds it", "folds it a little more often than not". */
+/** The recommended play of a turned hand in the place of its row. */
+export const turnedRow = (o, acts) => Object.assign(acts.map((a) => (isAggro(a) === (o.side === "raise") ? 1 : 0)), { words: wordsOf(o, acts) });
+const wordsOf = (o, acts) => acts.map((a) => (isAggro(a) === (o.side === "raise") ? (o.how === "lean" ? "a little better" : "better") : o.how === "lean" ? "close" : ""));
+export function inWords(q, freq = q.freq) {
+  const o = freq.words ? null : openOf(q);
+  return o?.turned ? Object.assign([...freq], { words: wordsOf(o, q.acts.map((a) => (typeof a === "string" ? readAct(a) : a))) }) : freq;
+}
+export const saidShare = (freq, i, share = pct) => (freq.words ? freq.words[i] : share(freq[i]));
+export const mixSaid = (names, freq, share = pct) => names.map((n, i) => (!freq.words ? `${n} ${share(freq[i])}` : freq.words[i] ? `${n} (${freq.words[i]})` : n)).join(", ");
+/** The same with one more action behind, which the solver never takes. */
+export const withNever = (freq) => Object.assign([...freq, 0], freq.words && { words: [...freq.words, ""] });
+export const barOf = (freq, i) => (freq.words ? 0 : freq[i]);
+
+/** The chart by itself, as a verb, by its own share: "folds this 93% of the time". */
 export const chartDoes = (o) => {
-  const does = o.was > 0.5 ? "opens" : "folds";
-  const x = Math.max(o.was, 1 - o.was);
-  return often(x) ? `${often(x)}${does} it` : `${does} it a little more often than not`;
+  const share = pct(Math.max(o.was, 1 - o.was));
+  return `${o.was > 0.5 ? "opens" : "folds"} this ${share === "100%" ? "every time" : `${share} of the time`}`;
 };
-export const turnedSay = (o) => (o?.turned ? `Our chart ${chartDoes(o)}, but a more exact check found the ${o.side} slightly better.` : "");
+export const turnedSay = (o) => (o?.turned ? `Our chart ${chartDoes(o)}, but a more exact check found the ${o.side} ${o.how === "lean" ? "slightly " : ""}better.` : "");
 const ING = { raise: "raising", fold: "folding" };
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
 const otherOf = (o) => (o.side === "raise" ? "fold" : "raise");

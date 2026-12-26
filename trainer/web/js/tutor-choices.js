@@ -13,6 +13,7 @@ import { roughness } from "./tutor-facts.js";
 import { notAllWon } from "./realise.js";
 import { Gone, matchAct } from "./tutor-spot.js";
 import { frame } from "./tutor-pictures.js";
+import { openOf, openSay, saidShare, turnedSay } from "./close-opens.js";
 
 const low = (t) => t[0].toLowerCase() + t.slice(1);
 const share = (x) => (x > 0 && x < 0.01 ? "<1%" : pct(x));
@@ -48,7 +49,7 @@ export async function sideBySide(d, i, j) {
   const names = two.map((k) => label(d, k));
   const rows = [];
   const put = (id, text, cells) => cells.some((x) => x !== null) && rows.push({ id, label: text, cells: cells.map((x) => x ?? "") });
-  put("freq", "The solver does it", two.map((k) => share(d.freq[k])));
+  put("freq", d.freq.words ? "By a more exact check" : "The solver does it", two.map((k) => saidShare(d.freq, k, share) || "worse"));
   if (d.ev) put("ev", "Worth, in bb", two.map((k) => d.ev[k].toFixed(2).replace("-", "\u2212")));
   const facts = [];
   let what = "";
@@ -90,6 +91,10 @@ export async function sideBySide(d, i, j) {
   if (two.some((k) => doubtful(d, k))) {
     close = true;
     verdict = "The solver's own answer is in doubt here, so neither of the two is called right or wrong.";
+  } else if (d.freq.words) {
+    const o = openOf(d);
+    close = o?.how === "lean";
+    verdict = o ? [openSay(o), turnedSay(o)].filter(Boolean).join(" ") : `${cap(doing(d, two[hi]))} is the better play by a more exact check than our chart.`;
   } else if (!d.ev) {
     close = Math.min(d.freq[i], d.freq[j]) >= 0.15;
     verdict = close ? `The solver mixes the two, so neither is a mistake. What the difference is worth is not known here.` : `The solver prefers ${doing(d, two[hi])}: ${share(d.freq[two[hi]])} against ${share(d.freq[two[lo]])}. What the other one costs in bb is not known here.`;

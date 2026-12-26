@@ -14,7 +14,7 @@ import { actLabel, actSay, amount, bringUp, count, drillLink, ev2, evIn, evs, ev
 import { go, icon } from "./app.js";
 import { unit } from "./setup.js";
 import { BORROWED, beforeLojack, borrowed, tighter } from "./seats.js";
-import { eitherWay, openSay, turnedSay } from "./close-opens.js";
+import { eitherWay, mixSaid, openSay, saidShare, turnedSay } from "./close-opens.js";
 import { settings } from "./settings.js";
 import { chartShape, notHere } from "./waiting.js";
 import { rangeText } from "./rangepicker.js";
@@ -224,6 +224,7 @@ export async function show(el, opt, ctx) {
     let peek = null; // the action a mouse rests on
     const open = (k) => pf.measured?.[k]; // what was measured of this hand; only a tie is grey
     const grey = (k) => { const o = open(k); return !!o && eitherWay(o); };
+    const near = (k) => { const o = open(k); return !!o && o.how !== "clear" && !eitherWay(o); }; // the dot of the page with the opening hands
     const told = (k) => { const o = open(k); return o ? [openSay(o), turnedSay(o)].filter(Boolean).join(" ") : ""; };
     const cells = (k) => {
       const w = Math.min(1, reach[k] * scale);
@@ -237,10 +238,10 @@ export async function show(el, opt, ctx) {
       const f = peek ?? state.focus;
       if (f !== null && pf.acts[f]) {
         const only = q.map((x, i) => (i === f ? x : 0));
-        return { fill: mixFill(only, pf.acts), weight, title: `${actLabel(pf.acts[f])} ${pct(q[f])}`, dim: q[f] < 0.005 };
+        return { fill: mixFill(only, pf.acts), weight, title: mixSaid([actLabel(pf.acts[f])], q.words ? { words: [q.words[f]] } : [q[f]]), near: near(k), dim: q[f] < 0.005 };
       }
       if (grey(k)) return { fill: "var(--even)", weight, note: lens === "mixev" ? evShort(e) : "", title: "either way is fine" };
-      return { fill: mixFill(q, pf.acts), weight, note: lens === "mixev" ? evShort(e) : "", title: pf.acts.map((a, i) => `${actLabel(a)} ${pct(q[i])}`).join(", ") };
+      return { fill: mixFill(q, pf.acts), weight, note: lens === "mixev" ? evShort(e) : "", near: near(k), title: mixSaid(pf.acts.map((a) => actLabel(a)), q) + (near(k) && !q.words ? ", close" : "") };
     };
     fill(felt, seen(pf, line, me));
     const play = h("div.wk-play");
@@ -307,13 +308,14 @@ export async function show(el, opt, ctx) {
       if (reach[k] < 0.0005 && !q) return null;
       return [h("div.hv-top", h("b", className(k)), h("span.num", count(reach[k] * classSize(k)))),
         q && grey(k) && h("div.hv-row", "Either way is fine"),
-        q && pf.acts.map((a, i) => h("div.hv-row.num", { class: q[i] < 0.005 ? "soft" : "" }, h("span", actLabel(a)), h("b", share(q[i])))),
+        q && pf.acts.map((a, i) => h("div.hv-row.num", { class: q[i] < 0.005 && !q.words ? "soft" : "" }, h("span", actLabel(a)), h("b", saidShare(q, i, share)))),
         (eq || (priced && q)) && h("div.hv-facts.num", priced && q && h("span", "EV ", h("b", ev2(evOf(k)))), eq && h("span", "Equity ", h("b", pct(eq.by[k]))))];
     });
     drawPlay(state.k);
     drawAsk();
     const key = h("p.pf-key");
-    if (seat === me && lens.startsWith("mix") && pf.grid?.some((q, k) => q && grey(k))) fill(key, h("i"), "Either way is fine: open or fold, it comes out about the same.");
+    if (seat === me && lens.startsWith("mix") && pf.grid?.some((q, k) => q && grey(k))) key.append(h("span", h("i"), "Either way is fine: open or fold is about the same."));
+    if (seat === me && lens.startsWith("mix") && pf.grid?.some((q, k) => q && near(k))) key.append(h("span", h("i.dot"), "A dot: close. We can't call the other play wrong."));
     const only = seat === me && ok && lens.startsWith("mix") && onlyRow(pf.acts, { value: state.focus, onPick: (i) => ((state.focus = i), grid.paint()) });
     const view = h("select.view", { "aria-label": "What the chart shows" }, views.map(([v, t]) => h("option", { value: v, selected: v === lens }, t)));
     view.addEventListener("change", () => set({ lens: view.value, focus: null }));
@@ -390,11 +392,11 @@ export async function show(el, opt, ctx) {
       facts.push(`Solver, whole range (${m.combos.toFixed(0)} combos): ` + pf.acts.map((a, i) => `${bareLabel(a)} ${pct(m.mix[i], 1)}`).join(", ") + ".");
       pf.acts.forEach((a, i) => {
         const r = rangeText(pf.grid.map((q, c) => (q && q[i] >= 0.6 && pf.seats[pf.seat].reach[c] > 0.05 ? 1 : 0)));
-        if (r && a.t !== "f") facts.push(`Hands that ${bareLabel(a).toLowerCase()} at least 60% of the time: ${r}.`);
+        if (r && a.t !== "f") facts.push(pf.measured ? `Hands whose play is ${bareLabel(a).toLowerCase()}, by the chart or by our more exact check of single hands: ${r}.` : `Hands that ${bareLabel(a).toLowerCase()} at least 60% of the time: ${r}.`);
       });
     } else facts.push("This rare line was not trained; the solver has no strategy for it.");
     pf.seats.forEach((s, i) => i !== pf.seat && !s.folded && pf.log.some((l) => l.seat === i) && facts.push(`${names[i]}'s range so far: ${pct(handsIn(s.reach) / 1326, 1)} of hands: ${rangeText(s.reach.map((x) => (x > 0.3 ? 1 : 0)))}.`));
-    if (k !== undefined && pf.grid[k]) facts.push(`The hand in question is ${className(k)}: ` + pf.acts.map((a, i) => `${bareLabel(a)} ${pct(pf.grid[k][i])}`).join(", ") + ".");
+    if (k !== undefined && pf.grid[k]) facts.push(`The hand in question is ${className(k)}: ` + mixSaid(pf.acts.map((a) => bareLabel(a)), pf.grid[k]) + ".");
     if (k !== undefined && trained(pf)) {
       const o = pf.measured?.[k];
       if (o) facts.push(openFact(o));

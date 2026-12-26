@@ -12,12 +12,13 @@ import { pairs, rangeText } from "./tutor-facts.js";
 import { and } from "./multiway-lib.js";
 import { manyway } from "./tutor-why.js";
 import { Gone, actorOf, actsOf, depthSay, equityOf, equitySide, findSpot, groupOf, guessed, handAt, kindPlays, kindShares, mixOf, nextEquities, rangeOf, seatIn, shortAct, sideOf, spotSub, spotTitle, studyLink, toCard } from "./tutor-spot.js";
+import { mixSaid, saidShare } from "./close-opens.js";
 
 export const EST = "The tutor's estimate, not the solver";
 const no = (t) => { throw new Gone(t); };
 const share = (x) => (x > 0 && x < 0.005 ? "<1%" : x < 1 && x > 0.995 ? ">99%" : pct(x));
 const many = (n) => `${n < 20 ? bb(Math.round(n * 10) / 10) : n.toFixed(0)} combos`;
-const mixSay = (acts, q, pot) => acts.map((a, i) => `${actLabel(a, { pot })} ${share(q[i])}`).join(", ");
+const mixSay = (acts, q, pot) => mixSaid(acts.map((a) => actLabel(a, { pot })), q, share);
 /** A range as a share of all hands. */
 const ofAll = (r) => pct(r.combos / 1326, r.combos > 1313 ? 0 : 1);
 const potOf = (s) => (s?.post ? s.view.pot : undefined);
@@ -42,7 +43,7 @@ export function actTable(acts, pot, last) {
     const r = h("div.tv-row", { role: "row", class: more.cls });
     const put = (label, q, { say, end, vals } = {}) => fill(r, h("span.tv-who", { role: "rowheader", title: typeof label === "string" ? label : undefined }, label),
       vals ? vals.map((x) => h("span", { role: "cell", class: x.top ? "tv-top" : "" }, x.text))
-        : q ? q.map((x) => h("span", { role: "cell", class: x >= Math.max(...q) - 1e-9 ? "tv-top" : x < 0.005 ? "tv-nil" : "" }, share(x))) : h("span.tv-none", { role: "cell" }, say || ""),
+        : q ? q.map((x, i) => h("span", { role: "cell", class: x >= Math.max(...q) - 1e-9 ? "tv-top" : x < 0.005 && !q.words ? "tv-nil" : "" }, saidShare(q, i, share))) : h("span.tv-none", { role: "cell" }, say || ""),
       q && last && h("span", { role: "cell" }, end ?? ""));
     put(label, q, more);
     el.append(r);
@@ -275,15 +276,15 @@ async function hand(a, ctx, env) {
   if (l.length === 1) {
     const [x] = l;
     const t = actTable(acts, pot);
-    t.row("How often", x.freq, { say: "The solver does not get here with it." });
+    t.row(x.freq?.words ? "Better play" : "How often", x.freq, { say: "The solver does not get here with it." });
     x.freq && x.ev ? evRow(t, x.ev) : t.row("EV", null, { say: x.freq ? "not known for this spot" : "" });
-    return { say, el: frame("hand", { title: x.cards ? `${prettyAll(x.cards)}${x.made ? ", " + x.made : ""}` : x.label, sub: `${spotTitle(s)}${s.pre ? `, ${depthSay(s)}` : ""}`, study: await studyGo(s, env) }, h("div.tv-stack", { style: { background: x.freq ? mixFill(x.freq, acts) : "none" } }), t) };
+    return { say, el: frame("hand", { title: x.cards ? `${prettyAll(x.cards)}${x.made ? ", " + x.made : ""}` : x.label, sub: `${spotTitle(s)}${s.pre ? `, ${depthSay(s)}` : ""}`, study: await studyGo(s, env) }, !x.freq?.words && h("div.tv-stack", { style: { background: x.freq ? mixFill(x.freq, acts) : "none" } }), t) };
   }
   const worth = l.some((x) => x.ev) && acts.length < 5;
   const t = actTable(acts, pot, worth ? "EV" : null);
   for (const x of l) {
     t.row(x.label, x.freq, { say: "not in range here", end: x.ev && x.freq ? ev2(x.freq.reduce((e, f, i) => e + f * x.ev[i], 0)).replace("-", "\u2212") : "" });
-    t.append(h("div.tv-stack.thin", { style: { background: x.freq ? mixFill(x.freq, acts) : "none" } }));
+    if (!x.freq?.words) t.append(h("div.tv-stack.thin", { style: { background: x.freq ? mixFill(x.freq, acts) : "none" } }));
   }
   return { say, el: frame("hand", { title: `${l.length} hands compared`, sub: `${spotTitle(s)}${s.pre ? `, ${depthSay(s)}` : ""}`, study: await studyGo(s, env) }, t) };
 }

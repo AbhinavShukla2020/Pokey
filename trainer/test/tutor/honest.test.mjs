@@ -149,7 +149,8 @@ test("a close open is never called a mistake, in no place", async () => {
 test("a hand that is clear is graded by what the other play gives up", async () => {
   const small = await at("pf|f f", "Kh3h");
   assert.equal(H.verdict(small, 0), "Folding is a small mistake here.");
-  assert.match(F.decisionFacts(small, 0).join(" "), /Our chart .*folds it.* argue for the raise/);
+  assert.match(F.decisionFacts(small, 0).join(" "), /Our chart folds this 62% of the time.* argue for the raise.* giving up about 0\.\d+ bb.*was measured/);
+  assert.doesNotMatch(F.decisionFacts(small, 0).join(" "), /solver never/);
   const d = await at("pf|f f f", "7c2d");
   assert.equal(H.verdict(d, 1), "Raising is a mistake here.");
   assert.match(F.decisionFacts(d, 1).join(" "), /Grade: (Mistake|Inaccuracy)/);

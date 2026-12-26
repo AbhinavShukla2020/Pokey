@@ -8,6 +8,7 @@ import { icon } from "./app.js";
 import { unit } from "./setup.js";
 import { MIN_CROWD, crowdSay, streetSay } from "./crowd.js";
 import { MIN_SKILL, SURE_SAY, keyOf, lossOf, reviewList, rowName, situation, week } from "./skills.js";
+import { inWords } from "./close-opens.js";
 
 const count = (n, w) => `${n.toLocaleString("en")} ${w}${n === 1 ? "" : "s"}`;
 export const date = (t, o = { day: "numeric", month: "short" }) => new Date(t).toLocaleDateString("en-GB", o);
@@ -271,7 +272,7 @@ export function reviewView(all, act, state) {
       h("span.misscost", h("b", { class: m.score < 100 ? "bad" : "" }, loss ? unit().say(loss) : GRADES[m.g].label), h("small.soft", ago(m.t)))),
     on && h("div.missmore",
       m.b?.length > 0 && h("div.wrap", h("span.soft", "Board"), cardRow(m.b, { small: true })),
-      mixBars(m.x, m.f.map((x) => x / 100), { ev: m.e, pot, chosen: m.a, own: unit() }),
+      mixBars(m.x, inWords(m, m.f.map((x) => x / 100)), { ev: m.e, pot, chosen: m.a, own: unit() }),
       h("p.soft", h("small", `${m.p ? `You were in ${m.p}. ` : ""}Your choice is highlighted.`)),
       h("div.wrap", !/^play/.test(m.k) && h("button.btn.small.main", { type: "button", onclick: () => act.again(m) }, "Play it again"), // hands of the Play table cannot be dealt again
         h("button.btn.small", { type: "button", onclick: (e) => { const b = e.currentTarget; b.disabled = true; act.ask(m).finally(() => (b.disabled = false)); } }, "Ask about this hand"),

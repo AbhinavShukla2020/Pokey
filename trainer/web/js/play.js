@@ -1,6 +1,6 @@
 // Play: a cash table against bots that never ends. The rules are in dealer.js, what the bots are
 // told and how decisions are graded in playbot.js. This file is the table on the screen.
-import { nearWord } from "./close-opens.js";
+import { mixSaid, nearWord, openOf, turnedSay } from "./close-opens.js";
 import { h, fill, bb, signed, toast, uid, clamp } from "./util.js";
 import { face, read } from "./cards.js";
 import { SEATS, STREETS, GRADES, actLabel, counts, grade, labelOf, toneOf, price as priceOf } from "./model.js";
@@ -978,7 +978,7 @@ function openRoom(root, leave) {
     const top = x.d.freq.indexOf(Math.max(...x.d.freq));
     return h("li", h("button", { type: "button", onclick: () => openHand(r, x.at) },
       h("span.mini", x.d.hero.cards.map((c) => small(c))),
-      h("span", h("b", `${STREETS[x.street]}: ${wordOf(x)}`), h("small", `${x.d.title}. The solver's main play: ${unit().act(x.d.acts[top]).toLowerCase()}, ${Math.round(x.d.freq[top] * 100)}% of the time.`)),
+      h("span", h("b", `${STREETS[x.street]}: ${wordOf(x)}`), h("small", `${x.d.title}. The solver's main play: ${unit().act(x.d.acts[top]).toLowerCase()}${x.d.freq.words ? "" : `, ${Math.round(x.d.freq[top] * 100)}% of the time`}.`)),
       gradeTag(x)));
   }));
   const handList = (l) => h("div.playhands", l.map((r) => {
@@ -1089,7 +1089,7 @@ function openRoom(root, leave) {
         h("button.btn", { type: "button", onclick: async () => (toast("Looking at the ranges"), ask({ kind: "topic", title: x.d.title, facts: await spotFacts(x, r.g.h), opener: "How should I think about this decision?" })) }, "Ask the tutor"));
     }
     const d = x.d;
-    const note = d.multi ? `${d.multi.exact()} Everybody's range is estimated from the earlier betting.` : d.street === 0 ? (d.ev ? "How often the solver takes each action with this hand, and what each is worth." : "How often the solver takes each action with this hand.") : d.view.source === "library" ? "From the stored flop solution."
+    const note = d.multi ? `${d.multi.exact()} Everybody's range is estimated from the earlier betting.` : d.freq.words ? turnedSay(openOf(d)) : d.street === 0 ? (d.ev ? "How often the solver takes each action with this hand, and what each is worth." : "How often the solver takes each action with this hand.") : d.view.source === "library" ? "From the stored flop solution."
       : `Solved for this hand, within ${(d.view.exploit * 100).toFixed(1)}% of the pot. It assumes both sides reached this street with solver-like ranges.`;
     return h("div.panel.stackv", h("div.wrap", gradeTag(x), h("span.soft", d.title)),
       mixBars(d.acts, d.freq, { ev: d.ev, pot: d.street ? d.pot : undefined, chosen: x.i, own: unit() }),
@@ -1104,7 +1104,7 @@ function openRoom(root, leave) {
   const handFacts = (r) => [
     `A ${r.g.h.n === 2 ? "heads-up" : r.g.h.n + "-handed"} cash hand against bots, 100 bb stacks. The player was ${SEATS[r.g.h.n][r.g.hero]} with ${cardsText(r.g.h.holes[r.g.hero])}. Result: ${signedBB(r.net)} bb.`,
     `Whole hand: ${bot.historyLines(r.g.h).join("; ")}.`,
-    ...r.g.notes.map((x) => `${STREETS[x.street]}: the player chose ${wordOf(x, actLabel)}. ${x.state === "graded" ? `Grade: ${labelOf(x)}${x.loss ? `, ${x.loss.toFixed(2)} bb lost` : ""}${x.tied ? `, ${nearWord(x.d, x.i)}, so not graded` : ""}. Solver: ${x.d.acts.map((a, i) => `${actLabel(a)} ${Math.round(x.d.freq[i] * 100)}%`).join(", ")}.` : "Not graded."}`)];
+    ...r.g.notes.map((x) => `${STREETS[x.street]}: the player chose ${wordOf(x, actLabel)}. ${x.state === "graded" ? `Grade: ${labelOf(x)}${x.loss ? `, ${x.loss.toFixed(2)} bb lost` : ""}${x.tied ? `, ${nearWord(x.d, x.i)}, so not graded` : ""}. Solver: ${mixSaid(x.d.acts.map((a) => actLabel(a)), x.d.freq)}.` : "Not graded."}`)];
 
   async function ask(ctx) {
     try {

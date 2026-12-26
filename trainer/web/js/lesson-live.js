@@ -17,6 +17,7 @@ import { TASKS } from "./lesson-tasks.js";
 import { TASTE } from "./lessons.js";
 import { MULTI_LIVE, multiQuestion } from "./multiway-live.js";
 import { LATE_LIVE } from "./late-live.js";
+import { mixSaid, saidShare, turnedSay } from "./close-opens.js";
 
 const token = (a) => (a.t === "r" ? (a.allin ? "a" : "r" + a.to) : a.t);
 /** "f f R f R" to a real line: each R is the size the solver itself would use there, L its larger one, near what live tables open to. */
@@ -64,6 +65,7 @@ function job(el, run) {
 const handSay = (pf, k) => {
   const q = pf.grid[k];
   if (!q) return `${className(k)} does not get here.`;
+  if (q.words) return `${className(k)}: ${mixSaid(pf.acts.map((a) => actLabel(a).toLowerCase()), q)}. ${turnedSay(pf.measured?.[k])}`;
   return `${className(k)}: ${pf.acts.map((a, i) => [actLabel(a).toLowerCase(), q[i]]).filter((x) => x[1] >= 0.005).sort((a, b) => b[1] - a[1]).map(([t, x]) => `${t} (${pct(x)})`).join(", ")}.`;
 };
 function chart(pf) {
@@ -514,7 +516,7 @@ export function actTiles(acts, freq, onPick, good = (i) => freq[i] >= 0.15 || fr
     if (done) return;
     done = true;
     [...el.children].forEach((b, k) => {
-      b.append(h("small.land", pct(freq[k])));
+      b.append(h("small.land", saidShare(freq, k)));
       b.setAttribute("aria-disabled", "true");
       if (!good(k)) b.classList.add("rest");
       if (k === i) b.classList.add("mine");
@@ -562,7 +564,7 @@ export function bySeat({ hands, seat }) {
     const all = await Promise.all(rows.map(([, p]) => at(p)));
     return [hands.map((x) => h("section", h("h3", cardRow(cardsOf(x), { small: true }), x),
       all.map((pf, i) => {
-        const q = pf.grid[classFrom(x)];
+        const q = (pf.chart || pf.grid)[classFrom(x)]; // seat beside seat: the chart's own shares
         const fold = pf.acts.findIndex((a) => a.t === "f");
         const share = 1 - q[fold];
         return h("div.pc-row", h("span", seat ? `vs ${rows[i][0]}` : rows[i][0]), h("span.pc-track", { style: { background: `${mixFill(q.map((v, k) => (k === fold ? 0 : v)), pf.acts)}, var(--trk)` } }), h("b.num", pct(share)));
@@ -612,7 +614,7 @@ export function among() {
   const out = h("div.stackv", { "aria-live": "polite" });
   const show = job(out, async (p) => {
     const pf = await at(p);
-    const w = pf.grid.map((q) => (q ? sum(q.filter((_, i) => isAggro(pf.acts[i]))) : 0));
+    const w = (pf.chart || pf.grid).map((q) => (q ? sum(q.filter((_, i) => isAggro(pf.acts[i]))) : 0));
     const n = sum(w.map((x, k) => x * classSize(k)));
     return [h("div.pc-fig", h("div", h("b.num", String(Math.round(n))), h("span", `combinations make up this raising range. AA is 6 of them, about 1 in ${Math.round(n / 6)}.`))),
       rangeGrid({ label: "Hands in the range", picked: classFrom("AA"), cells: (k) => (w[k] > 0.02 ? { fill: "linear-gradient(var(--lit),var(--lit))", weight: w[k], title: pct(w[k]) } : { weight: 0 }) }), h("p.soft", "A square filled halfway is raised about half the time.")];
@@ -948,5 +950,5 @@ export async function liveQuestion({ line, hand, multi, spot, board, node, kind 
   // A hand that never gets here has no trained answer, so there is nothing to ask.
   if (!q || !pf.known || pf.seats[pf.seat].reach[k] < 0.05) throw new Error("rare line");
   const top = Math.max(...q);
-  return { acts: pf.acts, freq: [...q], options: pf.acts.map((a) => actLabel(a)), good: q.map((x) => x >= top - 1e-6 || x >= 0.15), why: `The solver's play with ${handSay(pf, k)}` + (q.filter((x) => x >= 0.15).length > 1 ? " It mixes, so every choice it makes at least 15% of the time counts as right." : "") };
+  return { acts: pf.acts, freq: q, options: pf.acts.map((a) => actLabel(a)), good: q.map((x) => x >= top - 1e-6 || x >= 0.15), why: `The solver's play with ${handSay(pf, k)}` + (q.filter((x) => x >= 0.15).length > 1 ? " It mixes, so every choice it makes at least 15% of the time counts as right." : "") };
 }

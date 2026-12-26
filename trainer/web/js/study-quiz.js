@@ -6,6 +6,7 @@ import { weigh } from "./preflop-why.js";
 import { cardRow, toldActs } from "./table.js";
 import * as store from "./store.js";
 import { actLabel, amount, evs, num, readLine } from "./study-kit.js";
+import { openOf, turnedSay } from "./close-opens.js";
 
 /** Hands with something to decide come up more often: neither trivial nor a coin flip. gap: what the best is worth over the next, in pots. */
 export const interest = (gap) => (gap < 0.003 ? 0.5 : gap < 0.07 ? 1.6 : gap < 0.2 ? 1 : 0.35);
@@ -110,7 +111,7 @@ export function quizPanel(o) {
     const k = className(CLASS[comboOf(d)]);
     fill(el, h("div.quiz-top", h("span.quiz-hand", { role: "img", "aria-label": cardNames(d.hero.cards) }, cardRow(d.hero.cards)),
       h("div", h("h3", told ? (g.close ? "Close: more than one answer is fine" : labelOf(g)) : "What do you do?"),
-        h("p.soft", told ? (g.tied ? `${tieSay(g).replace(/^./, (c) => c.toUpperCase())}. It does not count.` : !counts(g) ? "The solver's own answer is in doubt here, so this does not count." : g.score === 100 ? (g.loss > 0.005 ? `${evs(g.loss)} behind the best, which is within reason.` : "The solver plays it too.") : g.loss === null ? `The solver does this ${pct(d.freq[i])} of the time.` : `It costs ${evs(g.loss)}.`)
+        h("p.soft", told ? (g.tied ? `${tieSay(g).replace(/^./, (c) => c.toUpperCase())}. It does not count.` : !counts(g) ? "The solver's own answer is in doubt here, so this does not count." : g.score === 100 ? (g.loss > 0.005 ? `${evs(g.loss)} behind the best, which is within reason.` : "The solver plays it too.") : g.loss === null ? (d.freq.words ? turnedSay(openOf(d)) : `The solver does this ${pct(d.freq[i])} of the time.`) : `It costs ${evs(g.loss)}.`)
           : `${d.seats[d.hero.seat].name} with ${k}. ${d.toCall > 0.005 ? `${amount(d.toCall)} to call into ${num(d.pot)}.` : `Pot ${amount(d.pot)}.`}`))),
       told ? toldActs(d.acts, d.freq, { ev: d.ev, pot: d.street ? d.pot : undefined, chosen: i })
         : h("div.acts", d.acts.map((a, j) => h("button.act", { type: "button", style: { "--c": actColor(a, d.acts) }, onclick: () => answer(j) }, actLabel(a, { pot: d.street ? d.pot : undefined })))),

@@ -189,7 +189,7 @@ async function askPre(src, used, rnd, want) {
     }
     return false;
   };
-  const ok = pf.grid.map((q, k) => k).filter((k) => !odd(k) && outOfOrder(pf, k) === null).filter((k) => pf.grid[k] && reach[k] > 0.4 && Math.max(...pf.grid[k]) > 0.88 && edge(k) && !used.has(`${src.line}|${k}`));
+  const ok = pf.grid.map((q, k) => k).filter((k) => !odd(k) && outOfOrder(pf, k) === null).filter((k) => pf.grid[k] && !pf.grid[k].words && reach[k] > 0.4 && Math.max(...pf.grid[k]) > 0.88 && edge(k) && !used.has(`${src.line}|${k}`));
   const kinds = [...new Set(ok.map((k) => KIND(pf.acts[main[k]])))];
   const kind = kinds.includes(want) ? want : any(kinds, rnd);
   const from = ok.filter((k) => KIND(pf.acts[main[k]]) === kind);
