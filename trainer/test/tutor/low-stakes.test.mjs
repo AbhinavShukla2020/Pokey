@@ -1,0 +1,120 @@
+// "At low stakes" (web/js/low-stakes.js): every rule on facts made for it, and over dealt spots that it never touches the grade, never
+// excuses a mistake it does not point to, and never says the opposite of the solver's reason. How often the rules point the right way is
+// measured by low-measure.mjs and stands in LOW-STAKES.md.
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+process.env.FLOPS ??= fileURLToPath(new URL("./claims/", import.meta.url));
+const { load, model, stop } = await import("./app.mjs");
+const { deal } = await import("./reasons.mjs");
+const low = await load("low-stakes.js");
+const { why } = await load("why.js");
+const R = await load("reasons.js");
+const { setSetting } = await load("settings.js");
+const { gather } = await load("tutor-facts.js");
+after(stop);
+
+// Dealt before the first test: node:test takes the file for finished where it has to wait between two.
+const dealt = [];
+for await (const { d } of deal(+process.env.PER || 2, +process.env.SEED || 31)) { await low.meetLow(d); dealt.push(d); }
+
+const a = (k, size = 0) => ({ k, size });
+const bet = (i, size, wide, more) => ({ i, size, aim: "value", beats: wide, wide, wideEq: wide, pairs: true, ...more });
+const post = (more) => ({ street: 3, group: 2, draw: "", main: 0, facing: false, raised: false, beats: 0.5, mix: [1, 1, 1], ev: [1, 1, 1], acts: [a("check"), a("raise", 0.33), a("raise", 0.75)], own: "your top pair", bets: [null, null, null], ...more });
+const face = (more) => post({ facing: true, pot: 10, ev: [0, 0.1, 0], size: 1, need: 0.33, beats2: 0.2, equity2: 0.2, acts: [a("fold"), a("call"), a("raise", 3)], main: 1, ...more });
+const pre = (more) => ({ street: 0, hand: "K9o", live: true, first: false, ups: 0, limps: false, need: 0.35, called: 0.4, main: 1, acts: [a("fold"), a("raise")], freq: [0, 1], play: null, tight: null, ...more });
+const three = { acts: [a("fold"), a("call"), a("raise")], freq: [0, 0, 1], main: 2, ups: 1 };
+const crowd = (more) => ({ multi: true, street: 2, foes: 3, ahead: 0.7, main: 1, facing: false, pot: 10, size: 0, acts: [a("check"), a("raise")], freq: [0, 1], ev: [1, 2], worse: 0.7, better: 0.3, own: "your set", ...more });
+const RULES = [
+  ["bigger", post({ main: 1, bets: [null, bet(1, 0.33, 0.8), bet(2, 0.75, 0.7)] }), 2, /^Bet bigger/],
+  ["value", post({ main: 2, bets: [null, bet(1, 0.33, 0.8), bet(2, 0.75, 0.7)] }), 2, /^Play it like the solver/],
+  ["thin", post({ bets: [null, bet(1, 0.33, 0.7), bet(2, 0.75, 0.5)] }), 1, /for value/],
+  ["bluff", post({ main: 2, bets: [null, null, bet(2, 0.75, 0, { aim: "bluff" })] }), 0, /give up.*tight player/],
+  ["no bluff", post({ beats: 0.1, bets: [null, null, bet(2, 0.75, 0, { aim: "bluff" })] }), 0, /like the solver/],
+  ["raise", face({ group: 6, beats2: 0.9, equity2: 0.9, bets: [null, null, bet(2, 3, 0.8)] }), 2, /^Raise your/],
+  ["bluff raise", face({ main: 2, ev: [0, -1, 1], bets: [null, null, bet(2, 3, 0, { aim: "bluff" })] }), 0, /^Fold/],
+  ["fold to a big bet", face(), 0, /^Fold more often. A big river bet is rarely/],
+  ["fold to a raise", face({ raised: true, street: 1, size: 0.4 }), 0, /^Fold more often. A raise on the flop/],
+  ["call", face({ equity2: 0.6 }), 1, /still wins often enough/],
+  ["fold", face({ main: 0 }), 0, /like the solver/],
+  ["raise limpers", pre({ limps: true, called: 0.6 }), 1, /^Raise bigger/],
+  ["open less", pre({ first: true, play: 0.1 }), 0, /^Fold K9o if your table/],
+  ["open bigger", pre({ first: true, called: 0.6 }), 1, /^Raise bigger/],
+  ["defend less", pre({ ...three, freq: [0, 1, 0], main: 1, play: 0.1 }), 0, /^Fold K9o to a bigger raise/],
+  ["reraise bigger", pre({ ...three, called: 0.6 }), 2, /^Raise bigger/],
+  ["light reraise", pre({ ...three, called: 0.35 }), 0, /^Fold/],
+  ["fold to a reraise", pre({ ...three, freq: [0, 1, 0], main: 1, ups: 2, tight: 0.25 }), 0, /^Fold K9o against anybody who seldom/],
+  ["fold", pre({ ...three, freq: [1, 0, 0], main: 0, ups: 2, tight: 0.25 }), 0, /like the solver/],
+  ["crowd value", crowd(), 1, /^Bet bigger/],
+  ["crowd bluff", crowd({ ahead: 0.2, worse: 0.2, better: 0.8 }), 0, /^Check/],
+  ["crowd fold", crowd({ facing: true, size: 0.8, acts: [a("fold"), a("call")], ev: [0, 0.2], worse: null }), 0, /^Fold more often/],
+];
+for (const [rule, f, to, words] of RULES) test(`the rule "${rule}"${f.street ? "" : " before the flop"}`, () => {
+  const x = low.adviceOf(f);
+  assert.deepEqual([x?.rule, x?.to], [rule, to]);
+  assert.match([x.say, x.but].join(" "), words);
+  assert.ok(x.because.length && x.because.every((k) => low.PLAYERS[k]));
+});
+test("no word where the hand gives no ground for one", () => {
+  for (const f of [null, face({ size: 0.33 }), face({ ev: [0, 3, 0] }), post({ street: 2, main: 1, bets: [null, bet(1, 0.5, 0.1, { aim: "bluff" }), null] }), face({ equity2: 0.36 }), pre({ first: true, live: false, called: 0.7 }), post({ main: 1, mix: [1, 1, 0], bets: [null, bet(1, 0.33, 0.5, { aim: "none" }), bet(2, 0.75, 0.9)] })]) assert.equal(low.adviceOf(f), null, JSON.stringify(f));
+});
+test("every rule and assumption stands in the note", () => {
+  const note = fs.readFileSync(new URL("../../LOW-STAKES.md", import.meta.url), "utf8");
+  for (const [rule] of RULES) assert.ok(note.includes(`\`${rule}\``), rule);
+  for (const k of Object.keys(low.PLAYERS)) assert.ok(note.includes(`\`${k}\``), k);
+});
+
+test("over dealt spots: nothing contradicts the grade or the solver's reason, and nothing is given as a fact", () => {
+  let n = 0;
+  for (const d of dealt) d.acts.forEach((_, i) => {
+    const was = JSON.stringify([model.grade(d, i), d.freq, d.ev]);
+    const x = low.lowStakes(d, i);
+    assert.equal(JSON.stringify([model.grade(d, i), d.freq, d.ev]), was, "the grade stays");
+    if (!x) return;
+    n++;
+    const at = `${d.title} ${d.hero.cards} ${d.board}: ${x.text}`;
+    const g = model.grade(d, i);
+    const k = model.kindOf(d.acts[i]);
+    assert.ok(!d.proxy && !model.doubtful(d, i), at);
+    assert.match(x.text, /often|usual|rarely|seldom|mostly|too much/i, at);
+    assert.doesNotMatch(x.text, /[—–]|\d ?%|undefined|NaN|solver (?:is|was) wrong/, at);
+    assert.ok(x.text.length < 230, at);
+    if (x.same) assert.match(x.text, /^Play it like the solver\./, at);
+    // "Fine" only for a wrong play, always with the word that it is wrong first.
+    if (/\bfine\b/.test(x.text)) assert.ok(model.counts(g) && g.score < 100 && /^\w+(?: this big)? is (?:probably )?wrong against good players, but fine/.test(x.text), at);
+    // A wrong play that the advice asks for must not be told so without the word "wrong".
+    if (model.counts(g) && g.score < 100 && k === "fold" && /^Fold/.test(x.text)) assert.match(x.text, /wrong/, at);
+    const lead = why(d, model.mainOf(d)).lines.join(" ");
+    if (["bluff", "bluff raise"].includes(x.rule)) assert.doesNotMatch(lead, /bet here is for value|raise is for value/, at);
+    if (["value", "bigger"].includes(x.rule)) assert.doesNotMatch(lead, /is a bluff\b/, at);
+  });
+  assert.ok(n > 20, `${n} answers with a word`);
+});
+test("a bluff excused by nobody: a reason about the players is true for them and never the solver's", () => {
+  let n = 0;
+  for (const d of dealt) d.acts.forEach((_, i) => {
+    assert.ok(!R.offered(d, i).some((x) => /^pool-/.test(x.id)), "never offered");
+    for (const id of ["pool-calls", "pool-bluffs"]) {
+      assert.ok(R.catalogue(d, i).includes(id));
+      const x = R.judge(d, i, id);
+      if (x.v === "unknown") continue;
+      n++;
+      assert.equal(x.v, "minor");
+      assert.match(x.say, /often true at low stakes, but /);
+      if (id === "pool-calls" && d.meet?.bets?.[i]?.aim === "bluff") assert.match(x.say, /speaks against this bluff/);
+    }
+  });
+  assert.ok(n > 50);
+});
+test("Claude is told the same, as a judgement, and nothing of it when it is hidden", async () => {
+  const d = dealt.find((x) => low.lowStakes(x, model.mainOf(x)));
+  const i = model.mainOf(d);
+  const told = () => gather(d, i).then((l) => l.filter((x) => /^At low stakes/.test(x)));
+  const [line] = await told();
+  assert.match(line, /not a solver result/);
+  assert.ok(line.includes(low.lowStakes(d, i).text));
+  setSetting("lowStakes", false);
+  assert.deepEqual(await told(), []);
+  setSetting("lowStakes", true);
+});

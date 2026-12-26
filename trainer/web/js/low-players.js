@@ -5,6 +5,6 @@ export const PLAYERS = {
   honest: "Their big bets on the turn and river are rarely bluffs.",
   strong: "When they raise after the flop, they usually hold a strong hand.",
   opens: "At live tables they usually raise bigger before the flop than the solver does.",
-  threebets: "They re-raise before the flop rarely, and then mostly with big pairs and ace-king.",
+  threebets: "They reraise before the flop rarely, and then mostly with big pairs and ace-king.",
   crowd: "Several players often see the flop.",
 };

@@ -36,4 +36,5 @@ Being worked on: reliable practice at tables of seven and eight, and quick notes
 
 * `HANDOFF.md`: where things stand, the tests, the solver jobs, publishing.
 * `CONTRACT.md`: how the pieces fit, and the house rules.
+* `LOW-STAKES.md`: what the advice "At low stakes" assumes about players, with sources, and how it was checked.
 * `BACKLOG.md`: what could come next, and the research behind it.

@@ -17,7 +17,9 @@ const sum = (l) => l.reduce((a, b) => a + b, 0);
 const W = (l) => sum(l.map((x) => x[1]));
 
 /** `folds`: how many of its folds with a pair or a draw this player calls instead; `air`: with less; `bluffs`, `light`: what is left of its bets without a pair and of its raises with less than two pair. */
-export const HOLD = { folds: 0.5, air: 0.15, bluffs: 0.5, light: 0.4 };
+export const HOLD = low.LEAN;
+/** The same player, half as far from the solver: an advice that only holds against the first is a weak one. */
+export const MILD = { folds: 0.25, air: 0.05, bluffs: 0.75, light: 0.7 };
 /** [[combo, weight]], with the weights as they are: what is left of a range has to stay smaller than the whole. */
 const held = (r) => { const out = []; r.forEach((w, c) => w > 0 && out.push([c, w])); return out; };
 const group = (c, board) => C.read(C.COMBOS[c], board);
@@ -52,7 +54,7 @@ export function bent(n, c, q, H = HOLD) {
 
 const clear = (hero) => ([c]) => !C.COMBOS[c].some((x) => C.COMBOS[hero].includes(x));
 /** After a call the next card comes: this many of them, the same ones for every choice. */
-const DRAWN = [0, 5, 18, 0];
+const DRAWN = [0, 4, 18, 0];
 /**
  * What each of the hand's choices is worth in bb from here on, folding 0, against a range `foe` (weights by combo) that plays as `play` says, with
  * the best answer to that by the hand itself. Rivers are counted to the end. After a turn the river cards are solved with the ranges as they
@@ -168,11 +170,11 @@ export async function measure(d, rnd, seed = 1) {
   const run = (foe, play) => worthOf(d, foe, play, rnd(seed));
   const real = v.reach[1 - v.player];
   const check = await run(real, (n, c, q) => q);
-  const changed = await run(thinned(v), bent);
   // Only some of the next cards are drawn, the same ones both times: what counts is how much the value moves. An action hardly any hand takes
   // has no answer worth the name in the solution, and on a river the values must come out as the solution has them.
   const known = v.acts.map((_, i) => v.acts[i].t === "f" || (v.mix[i] >= 0.02 && (d.street < 3 || Math.abs(check[i] - d.ev[i]) < 0.02 * d.pot)));
-  return { check, bent: changed.map((x, i) => (known[i] ? d.ev[i] + x - check[i] : NaN)) };
+  const against = async (H) => (await run(thinned(v, H), (n, c, q) => bent(n, c, q, H))).map((x, i) => (known[i] ? d.ev[i] + x - check[i] : NaN));
+  return { check, bent: await against(HOLD), mild: await against(MILD) };
 }
 
 const hot = () => { try { return +execSync("notifyutil -g com.apple.system.thermalpressurelevel").toString().trim().split(" ").pop() > 0; } catch { return false; } };
@@ -193,13 +195,18 @@ async function collect(file, per, seed, ids) {
 }
 
 /** How often the advised change gains against that player, by rule. Within half a percent of the pot counts for neither side. */
-export function judge(rows, near = 0.005) {
+export function judge(rows, near = 0.005, who = "bent") {
   const by = new Map();
-  for (const r of rows) {
+  for (const row of rows) {
+    if (!row[who]) continue;
+    const r = { ...row, bent: row[who] };
     const x = low.adviceOf(r.f);
-    if (!x || !Number.isFinite(r.bent[x.to]) || !Number.isFinite(r.bent[x.from])) continue;
-    const e = by.get(x.rule) || { n: 0, gains: 0, loses: 0, same: 0, list: [] };
+    if (!x) continue;
+    const e = by.get(x.rule) || { n: 0, gains: 0, loses: 0, same: 0, open: 0, list: [] };
+    by.set(x.rule, e);
     const others = r.bent.filter((y, i) => i !== x.from && Number.isFinite(y));
+    // Nothing to hold it against is no agreement.
+    if (!Number.isFinite(r.bent[x.to]) || !Number.isFinite(r.bent[x.from]) || !others.length) { e.open++; continue; }
     const g = (x.to === x.from ? r.bent[x.from] - Math.max(...others) : r.bent[x.to] - r.bent[x.from]) / r.stake;
     e.n++;
     e[g > near ? "gains" : g < -near ? "loses" : "same"]++;
@@ -214,7 +221,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (per) await collect(file, +per, +(seed || 1), ids?.split(","));
   const rows = fs.readFileSync(file, "utf8").trim().split("\n").map((l) => JSON.parse(l));
   console.log(rows.length, "spots");
-  for (const [rule, e] of [...judge(rows)].sort()) console.log(`${rule}: ${e.n} spots, gains in ${e.gains}, loses in ${e.loses}, no difference in ${e.same}${process.env.SHOW ? e.list.filter((x) => x[0] < -0.005).map(([g, r]) => `\n     ${(100 * g).toFixed(1)}% ${r.title} ${r.hand} ${r.board} ${JSON.stringify(r.f).slice(0, 700)}`).join("") : ""}`);
+  for (const who of ["bent", "mild"]) {
+    console.log(who === "bent" ? "\nagainst the player described in HOLD" : "\nagainst a milder one");
+    for (const [rule, e] of [...judge(rows, 0.005, who)].sort()) console.log(`${rule}: ${e.n} spots, gains in ${e.gains}, loses in ${e.loses}, no difference in ${e.same}, not measurable ${e.open}${process.env.SHOW ? e.list.filter((x) => x[0] < -0.005).map(([g, r]) => `\n     ${(100 * g).toFixed(1)}% ${r.title} ${r.hand} ${r.board} ${JSON.stringify(r.f).slice(0, 700)}`).join("") : ""}`);
+  }
   await stop();
   process.exit(0);
 }

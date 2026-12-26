@@ -214,6 +214,7 @@ function talk(chat, { first, ready, key, wants, chips, onOpen }) {
 /* ---------- under an answer ---------- */
 
 let said = false; // whether it was said in this visit that the part on low stakes is a judgement
+const alike = new Set(); // which "play it like the solver" were said in this visit: once each is enough after a right answer
 let numbers = false; // whether "The numbers" are open, for this visit
 export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
   const { decision: d, chosen } = ctx;
@@ -232,7 +233,8 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
   const low = h("section.co-low", { hidden: true, "aria-label": "At low stakes" });
   if (!isOff()) ready.then(() => !gone && meetLow(d)).then(() => {
     const x = !gone && lowStakes(d, chosen, { simple: !!ctx.sm });
-    if (!x) return;
+    if (!x || (x.same && !x.wrong && alike.has(x.text))) return;
+    if (x.same) alike.add(x.text);
     low.hidden = false;
     fill(low, h("h4", "At low stakes"), h("p", unit().text(x.text)), !said && h("p.soft.co-judge", JUDGEMENT));
     said = true;
