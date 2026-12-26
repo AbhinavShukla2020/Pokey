@@ -205,6 +205,8 @@ function post(d, i, opt) {
   const slip = /^This size is a mistake here\. /.test(ruled) ? ruled : under(ruled, missed(d, i, x, m, b));
   if (/, though/.test(slip)) main = under(slip, main).slice(slip.length + 1);
   if (!ruled) main = join([...(near ? [level(d, i, x, best, g)] : []), sized(d, i, best, x, g), main]);
+  // With a word on how close it is in front, a long reason goes without its last sentence, which only says to do what the solver does.
+  if (near && main.split(/[.?!] /).length > 6) main = main.replace(/ (?:So check|Check|So bet|So call|So raise)\b[^.?!]*\.$/, "");
   const said = join([slip, main]);
   // One idea about the hand as a whole, where it bears on the reason and there is room for it on a phone.
   const more = idea(d, m, x, b, said);
