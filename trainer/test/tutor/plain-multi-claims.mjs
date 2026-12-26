@@ -148,7 +148,7 @@ const does = (d) => kind(d.acts[bestOf(d)]);
 const betOf = (d, i) => (does(d) === "r" ? bestOf(d) : M.isAggro(d.acts[i]) ? i : d.acts.map((_, j) => j).filter((j) => M.isAggro(d.acts[j])).sort((a, b) => d.ev[b] - d.ev[a])[0]);
 const NAMED = { Betting: "b", Raising: "r", Checking: "x", Calling: "c", Folding: "f", betting: "b", raising: "r", checking: "x", calling: "c", folding: "f" };
 const E = 0.03; // the words come from each range on its own, these figures from hands dealt out together
-const sureWorse = (t, d, i) => !t.rough && d.ev[bestOf(d)] - d.ev[i] > t.limits[i]; // the very line of the grade
+const sureWorse = (t, d, i) => !t.rough && d.ev[bestOf(d)] - d.ev[i] > t.limits[i] + 1e-6; // the very line of the grade: a gap as large as the limit is not graded, and values are rounded
 const slip = (t, d, i, chose, best) => sureWorse(t, d, i) && kind(d.acts[i]) === chose && (!best || does(d) === best) && does(d) !== chose;
 
 /** [kind, pattern, (match, truth, decision, choice, what is on the table) -> is it so?] */
