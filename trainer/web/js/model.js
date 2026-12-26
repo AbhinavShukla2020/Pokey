@@ -2,7 +2,7 @@
 import { bb, sum } from "./util.js";
 import { openOf, roleOf, tiedBy } from "./close-opens.js";
 import { judged } from "./defend.js";
-import { recordOf } from "./bb-exact.js";
+import { recordOf, threeBetOf } from "./bb-exact.js";
 import { classOf, classSize, combo } from "./cards.js";
 
 /** Seats are numbered in postflop order, as in the engine. */
@@ -353,13 +353,18 @@ function graded(d, i, { simple } = {}) {
   // Where the answers were also played out one by one, that decides between a close choice and a mistake (defend.js).
   const known = judged(d, first);
   if (known && !role && g !== "best") g = known.fine ? "good" : known.loss <= 2 * known.slack ? "inaccuracy" : "mistake";
+  // A 3-bet the chart seldom makes: a mistake where it was counted to be behind by more than that can be off, else nobody can say (closeness()).
+  // The size of it is only roughly known, so there is no price and no blunder.
+  const seldom = threeBetOf(d, first);
+  if (seldom) g = seldom.wrong ? mild(lost(d, { value: seldom.trail }).g) : "inaccuracy";
   // A hand the chart 3-bets, where the call was measured: a fold gives up that call at least, whatever the 3-bet is worth.
   const up = !o && d.acts?.[first]?.t === "f" ? recordOf(d) : null;
-  if (up?.mark === "call") { const x = lost(d, up).g; if (worse(x, g) > 0) g = x === "blunder" ? "mistake" : x; }
+  if (up?.mark === "call") { const x = lost(d, up).g; if (worse(x, g) > 0) g = mild(x); }
   const close = f >= 0.15 && GRADES[g].score === 100 && freq.filter((x) => x >= 0.15).length > 1;
   return { grade: g, loss: null, share: null, score: GRADES[g].score, ...(close && { close }) };
 }
 
+const mild = (g) => (g === "blunder" ? "mistake" : g);
 /** What the side of a record that was measured to be worse gives up. */
 function lost(d, o) {
   const share = Math.abs(o.value) / Math.max(d.pot, 5);

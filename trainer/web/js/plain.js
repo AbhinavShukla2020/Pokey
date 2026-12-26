@@ -6,7 +6,7 @@
 //
 // Every sentence is a claim about this very decision, made from the same solution as the figures, and only when it passes the
 // limits in SAY. test/tutor/plain-claims.mjs works each one out again; a sentence it does not know fails.
-import { needsPlay } from "./bb-exact.js";
+import { needsPlay, threeBetOf } from "./bb-exact.js";
 import { closeness, openOf, openSay, tooClose, turnedSay } from "./close-opens.js";
 import { under, verdict } from "./honest.js";
 import { bb, sum } from "./util.js";
@@ -578,6 +578,8 @@ function against(d, m, list, when) {
   if (t.behind >= SAY.most) return `${when}, it is mostly with hands that are ahead of ${hand}.`;
   return t.behind > t.ahead + 0.05 ? `${when}, ${hand} is behind more often than ahead.` : "";
 }
+/** A 3-bet that nobody can call right or wrong? */
+const openEnd = (d, i) => threeBetOf(d, i)?.wrong === false;
 /** What the player's own choice gives up or runs into before the flop. */
 function missedPre(d, i, x, m, opt) {
   const wrong = verdict(d, i, opt);
@@ -642,7 +644,7 @@ function unknown(d, i, m, opt) {
 /** Why, and, where the recommended play is not the chart's own, that it is not. */
 function pre(d, i, opt) {
   const out = preWords(d, i, opt);
-  const more = out && turnedSay(openOf(d));
+  const more = out && !openEnd(d, i) && turnedSay(openOf(d)); // there it stands under "The numbers", and there is enough to say
   return more ? { ...out, text: join([out.text, more]) } : out;
 }
 function preWords(d, i, opt) {
@@ -718,7 +720,7 @@ function preWords(d, i, opt) {
   const raised2 = / A raise would leave/.test(x.lead) ? against(d, m, goOn, "If you raise and get called") : "";
   const blind = d.seats[d.hero.seat].name === "BB" && m.raises === 1;
   return out(join([who,
-    good ? `${hand} holds its own against that, so a fold would give up too much.` : blind && o?.bb && (o.turned || needsPlay(o)) ? `Your blind is already in, so the call is cheap, and ${hand} wins often enough for it.` /* more is to be said below */ : blind ? `Your blind is already in, so the call is cheap: ${lower(priced(d))}, and ${hand} does.` : `${priced(d)}, and ${hand} does.`,
+    good ? `${hand} holds its own against that, so a fold would give up too much.` : blind && o?.bb && (o.turned || needsPlay(o) || openEnd(d, i)) ? `Your blind is already in, so the call is cheap, and ${hand} wins often enough for it.` /* more is to be said below */ : blind ? `Your blind is already in, so the call is cheap: ${lower(priced(d))}, and ${hand} does.` : `${priced(d)}, and ${hand} does.`,
     needsPlay(o) ? `${makes ? `It ${makes}, but the` : "The"} call only pays if you play well after the flop.` : (o?.bb && makes && kindOf(d.acts[i]) === "fold") || !raised2 ? makes && `And it ${makes}.` : raised2]), o?.bb && o.how !== "clear" ? PRE_RULES.call.slice(0, 1) : PRE_RULES.call);
 }
 const lower = (t) => t[0].toLowerCase() + t.slice(1);

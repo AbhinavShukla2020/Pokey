@@ -37,7 +37,7 @@
 //   againstChart(n)     the sentence for `n` of them in a look back
 import { className, classOf } from "./cards.js";
 import { isAggro, kindOf, readAct, readPreKey } from "./model.js";
-import { TIED, bothWays, loadBB, recordOf, recordsFor, sayBB, turnedBB } from "./bb-exact.js";
+import { TIED, bothWays, loadBB, recordOf, recordsFor, sayBB, sayUp, threeBetOf, turnedBB, upFor } from "./bb-exact.js";
 import { pct } from "./util.js";
 
 const KNOWN = 0.05; // bb: an error above this is too much to say anything
@@ -96,8 +96,10 @@ export function corrected(pf, line) {
 }
 
 export const UNCHECKED = "not checked";
+/** What a turned row says of its 3-bet: only counted roughly, or not at all. */
+const ROUGHLY = [UNCHECKED, "worse", "not sure"];
 /** Was the play at `i` itself measured, so that the words of the row speak of it? */
-export const checked = (freq, i) => !!freq.words && freq.words[i] !== UNCHECKED;
+export const checked = (freq, i) => !!freq.words && !ROUGHLY.includes(freq.words[i]);
 /** The big blind's answers: here the grid also has hands that were not measured or that the chart 3-bets, and `measured` has null for them. */
 function answers(pf, line) {
   const by = pf.grid && !pf.over && pf.seat === 1 && recordsFor(line, pf.seats.length, pf.seats.map((s) => s.stack + s.bet));
@@ -111,7 +113,8 @@ export function turnedRow(o, acts, was) {
   const rest = 1 - ups.reduce((n, x) => n + x, 0);
   return Object.assign(acts.map((a, i) => ({ best: rest, other: 0 })[roleOf(o, a)] ?? ups[i]), { words: wordsOf(o, acts) });
 }
-const wordsOf = (o, acts) => acts.map((a) => ({ best: o.how === "lean" ? "a little better" : "better", other: o.how === "lean" ? "close" : "" })[roleOf(o, a)] ?? UNCHECKED);
+const wordsOf = (o, acts) => acts.map((a) => ({ best: o.how === "lean" ? "a little better" : "better", other: o.how === "lean" ? "close" : "" })[roleOf(o, a)] ?? upWord(o));
+const upWord = (o) => { const t = upFor(o.seat, o.k); return t ? (t.wrong ? "worse" : "not sure") : UNCHECKED; };
 export function inWords(q, freq = q.freq) {
   const o = freq.words ? null : openOf(q);
   return o?.turned ? Object.assign([...freq], { words: wordsOf(o, q.acts.map((a) => (typeof a === "string" ? readAct(a) : a))) }) : freq;
@@ -147,6 +150,8 @@ export function openSay(o) {
   return "";
 }
 export function closeness(q, i) {
+  const up = threeBetOf(q, i);
+  if (up) return up.wrong ? null : { v: "close", rough: true, right: false, say: sayUp(up) };
   const o = q?.opened || (q?.ev ?? q?.e) ? null : openOf(q); // `opened`: the player made another size than the chart's
   const act = o && (typeof q.acts[i] === "string" ? readAct(q.acts[i]) : q.acts[i]);
   if (!act || !roleOf(o, act)) return null;

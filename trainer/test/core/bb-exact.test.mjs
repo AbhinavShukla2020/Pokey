@@ -5,7 +5,7 @@ import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { load, stop } from "../tutor/app.mjs";
-import { misfits, LINES } from "../../bb-exact.mjs";
+import { misfits, LINES, SELDOM } from "../../bb-exact.mjs";
 const [E, M, C, W, F, Y, D, S, O, B, H, T] = await Promise.all(["engine.js", "model.js", "cards.js", "preflop-why.js", "defend.js", "why.js", "drills.js", "seats.js", "close-opens.js", "bb-exact.js", "tutor-choices.js", "tutor-facts.js"].map(load));
 after(stop);
 const file = JSON.parse(fs.readFileSync(new URL("../../web/data/bb-exact.json", import.meta.url)));
@@ -30,6 +30,17 @@ test("the list was made for the charts the app has", async () => {
     for (const [h, r] of Object.entries(file.marks[s])) [4, 5, 6].forEach((x, j) => assert.ok(Math.abs(r[x] - 100 * pf.grid[K[h]][j]) < 0.6, `${s} ${h}: ${r} ${[...pf.grid[K[h]]]}`));
   }
   assert.equal(typeof misfits, "function");
+  for (const s in SEATS) {
+    const pf = await E.chartPreflop(against(s), { players: 6 });
+    const j = pf.acts.findIndex((a) => a.t === "r" && !a.allin);
+    assert.equal(pf.acts[j].to, 10);
+    for (const h in K) {
+      const [x, u] = [pf.grid[K[h]][j], file.ups[s][h]];
+      assert.equal(!!u, x < SELDOM, `${s} ${h}: 3-bet ${x}`);
+      if (u) assert.ok(Math.abs(u[5] - 100 * x) <= 0.051 && u[1] > 0 && u[4] > 0, `${s} ${h}`);
+      if (u && file.marks[s][h]) assert.deepEqual([u[3], u[4], u[2]], file.marks[s][h].slice(1, 4), `${s} ${h}: one value of the call`);
+    }
+  }
 });
 
 test("every hand is graded by what a call was measured to earn over a fold, and no close one is ever wrong", async () => {
@@ -60,8 +71,9 @@ test("every hand is graded by what a call was measured to earn over a fold, and 
       clear++;
       assert.ok(wrong(other) && Math.abs(other.loss - Math.abs(value)) < 1e-9 && Math.abs(value) > Math.max(error, 0.05) && value > 0 === (side === "call"), `${name}: ${other.grade} ${other.loss} ${r}`);
     }
-    // The 3-bet: what it was before, by its share and by the rougher count.
+    // The 3-bet: a seldom one has a test of its own below; else what it was before, by its share and by the rougher count.
     const j = i(d, "r");
+    if (file.ups[s][h]) continue;
     const raw = own[j] >= Math.max(...own) - 1e-6 ? "best" : own[j] >= 0.15 ? "good" : own[j] >= 0.04 ? "inaccuracy" : "mistake";
     const known = F.judged(d, j);
     assert.equal(up.grade, known && raw !== "best" ? (known.fine ? "good" : known.loss <= 2 * known.slack ? "inaccuracy" : "mistake") : raw, `${name}: the 3-bet`);
@@ -87,8 +99,8 @@ test("98s against UTG: a call, a fold is a mistake, and the words say why and on
   assert.equal(M.grade(d, c).grade, "best");
   assert.equal(M.labelOf(M.grade(d, f)), "Mistake");
   assert.equal(M.grade(d, f).loss, file.marks.UTG["98s"][1]);
-  assert.ok(right(M.grade(d, r)));
-  assert.deepEqual([...d.freq.words], ["", "better", "not checked"]);
+  assert.equal(M.labelOf(M.grade(d, r)), "Not sure");
+  assert.deepEqual([...d.freq.words], ["", "better", "not sure"]);
   await D.rangeEquity(d);
   await W.meetPre(d);
   const said = Y.why(d, f).plain.text;
@@ -100,6 +112,58 @@ test("98s against UTG: a call, a fold is a mistake, and the words say why and on
   assert.match(numbers, /0\.26 bb more than folding, give or take 0\.15 bb\. That takes good play after the flop for granted\. .*only about 0\.03 bb/);
   assert.match((await H.sideBySide(d, f, c)).verdict, /Calling is worth about 0\.26 bb more than folding/);
   assert.match(T.openFact(O.openOf(d)), /a 3-bet was not checked/);
+});
+
+test("a 3-bet the chart seldom makes is a mistake where it falls behind by more than that can be off, and else nobody says", async () => {
+  const n = { wrong: 0, unsure: 0 };
+  for (const s in SEATS) for (const h in file.ups[s]) {
+    const { d, own } = await at(against(s), h);
+    const j = i(d, "r");
+    const name = `${s} ${h}`;
+    const g = M.grade(d, j);
+    // Worked out here once more from the file alone.
+    const [up, e, call, exact, ce] = file.ups[s][h];
+    const c = Math.min(call, exact);
+    const wrong = -up > Math.max(e, 0.05) || c - up > Math.max(Math.sqrt(e ** 2 + ce ** 2), 0.05);
+    n[wrong ? "wrong" : "unsure"]++;
+    assert.ok(own[j] < 0.1 && g.loss === null, name);
+    assert.notEqual(M.kindOf(d.acts[M.mainOf(d)]), "raise", name);
+    if (wrong) assert.ok(M.counts(g) && g.score < 100 && g.grade !== "blunder", `${name}: ${g.grade}`);
+    else assert.ok(!M.counts(g) && M.labelOf(g) === "Not sure", `${name}: ${g.grade}`);
+    if ((n.wrong + n.unsure) % 8 === 0) { // the words take a while; test/tutor/pre-claims.mjs can read them all
+      await D.rangeEquity(d);
+      await W.meetPre(d);
+      const [first, ...rest] = Y.why(d, j).plain.text.split(/(?<=\.) /);
+      assert.match(first, wrong ? /^Raising is a mistake here\.$/ : /^Our chart (never|seldom) 3-bets this hand, but we could not check a 3-bet well enough to call it wrong\.$/, name);
+      assert.ok(rest.length && !/not a 3-bet/.test(rest.join(" ")), name);
+    }
+    const numbers = F.worthWords(d, j);
+    assert.match(numbers, wrong ? /It falls behind by more than that can be off\.$/ : /That is too rough to call it wrong\.$/, name);
+    assert.ok(numbers.includes(`give or take ${e.toFixed(2)} bb`) && !/NaN|undefined|null|All three|give up too much/.test(numbers), `${name}: ${numbers}`);
+    for (const k of [i(d, "f"), i(d, "c")]) assert.ok(!/All three|gives up too much here\. A 3-bet .* wrong\.$/.test(F.worthWords(d, k)) || M.grade(d, k).score < 100, `${name}: ${F.worthWords(d, k)}`);
+    if (d.freq.words) assert.equal(d.freq.words[j], wrong ? "worse" : "not sure", name);
+    const v = (await H.sideBySide(d, i(d, "f"), j)).verdict;
+    if (/falls behind/.test(v)) assert.ok(-up > e, `${name}: ${v}`);
+    // At seven and eight seats, with a table that has folded in front, it is the same spot.
+    if (K[h] % 9 === 0) for (const seats of [7, 8]) assert.deepEqual(M.grade((await at(against(s, seats), h, seats)).d, j), g, `${name} at ${seats}`);
+  }
+  assert.deepEqual(n, { wrong: 312, unsure: 206 });
+});
+
+test("another size of 3-bet, another depth and a line with a caller keep the old judgement", async () => {
+  const { d } = await at(against("CO"), "65o");
+  assert.ok(B.threeBetOf(d, i(d, "r")));
+  assert.equal(B.threeBetOf({ ...d, acts: d.acts.map((a) => (a.t === "r" ? { ...a, to: 13 } : a)) }, i(d, "r")), null);
+  assert.equal(B.threeBetOf({ ...d, opened: true }, i(d, "r")), null);
+  assert.equal(B.threeBetOf(d, i(d, "c")), null);
+  for (const [line, stack] of [[["f", "f", "r2.5", "c", "f"], 100], [against("CO"), 50], [SB, 100]]) { const x = (await at(line, "65o", 6, stack)).d; assert.ok(x.acts.every((_, k) => B.threeBetOf(x, k) === null), line.join(" ")); }
+});
+
+test("a stored 3-bet keeps its grade, and an old blame that no longer holds is called so", async () => {
+  const { d } = await at(against("HJ"), "T9o");
+  const a = M.attempt(d, i(d, "r"));
+  assert.equal(O.nearWord({ ...a, g: "mistake" }, a.a), "not measured well enough to call wrong");
+  assert.equal(O.nearWord(M.attempt((await at(against("CO"), "72o")).d, 2), 2), "");
 });
 
 test("the play against the chart is never given a share, and never put on the solver", async () => {

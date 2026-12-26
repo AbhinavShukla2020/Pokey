@@ -4,7 +4,7 @@ import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { load, stop } from "../tutor/app.mjs";
 const [E, M, C, W, F, Y, D] = await Promise.all(["engine.js", "model.js", "cards.js", "preflop-why.js", "defend.js", "why.js", "drills.js"].map(load));
-const { recordOf } = await load("bb-exact.js");
+const { recordOf, threeBetOf } = await load("bb-exact.js");
 after(stop);
 const SB = ["f", "f", "f", "f", "r3"]; // its range is partly chance, so it has no values
 const LINES = { UTG: ["r2.5", "f", "f", "f", "f"], HJ: ["f", "r2.5", "f", "f", "f"], CO: ["f", "f", "r2.5", "f", "f"], BTN: ["f", "f", "f", "r2.5", "f"] };
@@ -40,7 +40,7 @@ test("the words agree with the grade for every hand and action", async () => {
       const w = F.worthWords(d, i);
       assert.ok(w && !/NaN|undefined|null/.test(w), w);
       assert.ok(!/gives up too much/.test(w) || !M.counts(g) || g.score < 100, `${C.className(k)} ${a.t}: ${g.grade}, ${w}`);
-      if (!recordOf(d) && M.counts(g) && g.grade !== "best") assert.equal(/gives up too much/.test(w), g.score < 100, `${C.className(k)} ${a.t}: ${g.grade}, ${w}`);
+      if (!recordOf(d) && !threeBetOf(d, i) && M.counts(g) && g.grade !== "best") assert.equal(/gives up too much/.test(w), g.score < 100, `${C.className(k)} ${a.t}: ${g.grade}, ${w}`);
       assert.ok(!(g.grade === "best" && /gives up too much/.test(w)), w);
     });
   }

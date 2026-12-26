@@ -74,7 +74,7 @@ test("no re-test is offered for a habit that cannot come up", () => {
   assert.ok(R.layout("pre-open-fold") && R.layout("pre-blinds-raise"));
 });
 test("where an answer is as good as the chart's own, it is no chance to go wrong", async () => {
-  // Nine-five suited from the big blind: the chart hardly ever raises it, played out it is worth about as much.
+  // Nine-five suited from the big blind: the chart hardly ever raises it, and nobody can show that a raise is worse.
   const line = "pf|f f f r2.5 f";
   let found = 0;
   for (let k = 0; k < 169 && found < 3; k++) {
@@ -84,9 +84,12 @@ test("where an answer is as good as the chart's own, it is no chance to go wrong
     if (!d?.worth || M.doubtful(d) || !(d.freq[up] < 0.04) || !M.fineOf(d).includes(up)) continue;
     found++;
     const a = M.attempt(d, up);
-    assert.equal(M.GRADES[a.g].score, 100);
-    assert.ok(a.fi.includes(up));
-    const [h] = flatten([{ hands: [{ ...a, t: 1 }] }]);
+    assert.ok(!M.counts(M.grade(d, up)));
+    assert.equal(flatten([{ hands: [{ ...a, t: 1 }] }]).length, 0, "the raise itself counts neither way");
+    // Whoever plays the chart's answer has not avoided a mistake.
+    const main = M.attempt(d, M.mainOf(d));
+    assert.ok(main.fi.includes(up));
+    const [h] = flatten([{ hands: [{ ...main, t: 1 }] }]);
     assert.ok(!P.traps(h).some((t) => t.kind === "raise"), "it cannot be a mistake, so it is not counted as one avoided");
     assert.equal(R.worth(P.finding("pre-blinds-raise"), h).tell, 0);
   }

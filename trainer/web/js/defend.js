@@ -5,7 +5,7 @@
 //   judged(d, i)   -> null | {fine, loss, slack}      worthWords(d, i) -> a sentence or two, or ""
 import { className, classOf } from "./cards.js";
 import { asSix } from "./trust.js";
-import { againstSmallBlind, needsPlay, recordOf } from "./bb-exact.js";
+import { againstSmallBlind, needsPlay, recordOf, threeBetOf, upWords } from "./bb-exact.js";
 
 const kind = (a) => (a.t === "f" ? 0 : a.t === "c" ? 1 : 2);
 const SIDE = ["fold", "call", "raise"];
@@ -54,6 +54,8 @@ export function judged(d, i) {
   if (!w || w[i] === null || w[i] === undefined) return null;
   const o = recordOf(d);
   const me = kind(d.acts[i]);
+  const up = threeBetOf(d, i);
+  if (up) return { fine: !up.wrong, loss: up.wrong ? up.trail : 0, slack: up.error };
   // Fold against call, measured: the recommended one is right, and the other one wrong only where the two are clearly apart.
   if (o && o.side !== "raise" && me < 2) return o.side === SIDE[me] || o.how !== "clear" ? { fine: true, loss: 0, slack: o.error } : { fine: false, loss: Math.abs(o.value), slack: o.error };
   // The clearest rival: whichever beats this action by most beyond what can be told.
@@ -77,21 +79,26 @@ export function worthWords(d, i) {
   const j = judged(d, i);
   if (!j) return "";
   const o = recordOf(d);
-  if (o) return exactWords(d, i, o);
+  const j3 = d.acts.findIndex((_, k) => threeBetOf(d, k));
+  const up = j3 < 0 ? null : threeBetOf(d, j3);
+  if (o) return exactWords(d, i, o, up);
+  if (up && i === j3) return upWords(up);
   const v = [0, null, null];
   d.acts.forEach((a, k) => d.worth[k] !== null && (v[kind(a)] = d.worth[k]));
   const say = (x) => (Math.abs(x) < 0.05 ? "about the same as folding" : `about ${rough(x)} ${x > 0 ? "more" : "less"} than folding`);
+  if (up) v[2] = null; // it was counted by itself
   const parts = [1, 2].filter((k) => v[k] !== null).map((k) => `${NAMES[k]} is worth ${say(v[k])}`);
   const mine = NAMES[kind(d.acts[i])];
   const others = [0, 1, 2].filter((k) => v[k] !== null && k !== kind(d.acts[i]) && Math.abs(v[k] - v[kind(d.acts[i])]) <= (k === 2 || kind(d.acts[i]) === 2 ? 0.5 : 0.3));
-  return `We also played this hand out by itself: ${parts.join(", ")}. ${!j.fine ? `So ${mine} gives up too much here.` : others.length ? `${others.length > 1 ? "All three are" : `That is too close to tell ${mine} from ${NAMES[others[0]]}, so both are`} fine.` : `So ${mine} is clearly right.`}`;
+  return `We also played this hand out by itself: ${parts.join(", ")}. ${!j.fine ? `So ${mine} gives up too much here.` : others.length ? `${others.length > 1 ? "All three are" : `That is too close to tell ${mine} from ${NAMES[others[0]]}, so both are`} fine.` : `So ${mine} is clearly ${up ? "the better of the two" : "right"}.`}${up ? ` ${upWords(up)}` : ""}`;
 }
 /** The same where the call was measured against the fold: that value with its error, what it takes for granted, and the 3-bet as roughly as it is known. */
-function exactWords(d, i, o) {
+function exactWords(d, i, o, seldom) {
   const up = d.acts.findIndex((a, k) => kind(a) === 2 && d.worth[k] !== null);
   const near = Math.abs(o.value) < 0.005;
   const out = [`Worked out on 24 flops, calling is worth ${near ? "as much as" : `about ${two(o.value)} ${o.value > 0 ? "more" : "less"} than`} folding, give or take ${two(o.error)}. That takes good play after the flop for granted.`];
   if (needsPlay(o)) out.push(`With the weaker play of our charts after the flop the call would ${o.own > 0.005 ? `earn only about ${two(o.own)}` : o.own < -0.005 ? `lose about ${two(o.own)}` : "earn nothing"}.`);
-  if (up >= 0) out.push(`3-bets were not checked like that. By a rougher count a 3-bet is worth ${Math.abs(d.worth[up]) < 0.05 ? "about the same as folding" : `about ${rough(d.worth[up])} ${d.worth[up] > 0 ? "more" : "less"} than folding`}${o.side !== "raise" && kind(d.acts[i]) === 2 ? `, which can be off by half a big blind${judged(d, i).fine ? ", so it is not called wrong" : ""}` : ""}.`);
+  if (seldom) out.push(upWords(seldom));
+  else if (up >= 0) out.push(`3-bets were not checked like that. By a rougher count a 3-bet is worth ${Math.abs(d.worth[up]) < 0.05 ? "about the same as folding" : `about ${rough(d.worth[up])} ${d.worth[up] > 0 ? "more" : "less"} than folding`}${o.side !== "raise" && kind(d.acts[i]) === 2 ? `, which can be off by half a big blind${judged(d, i).fine ? ", so it is not called wrong" : ""}` : ""}.`);
   return out.join(" ");
 }
