@@ -151,8 +151,8 @@ function postAdvice(f) {
       if (up) return is("bigger", up.i, ["calls"], `${cap(act)} bigger with ${f.own}. Players here often call too much with ${who(up)}, so make them pay.`);
       return mine.wide >= 0.7 ? same("value", ["calls"], `Players here often call too much with ${who(mine)}, so a ${act} earns even more.`) : null;
     }
-    // A small bet with a hand that can still improve loses little by the calls, and on a flop it was not measured: no word on those.
-    if (mine.aim === "bluff" && mine.wideEq < 0.3 && f.street > 1 && !(f.street < 3 && mine.size <= 0.5 && mine.wideEq >= 0.1)) {
+    // A small turn bet with a hand that can still improve loses little by the calls: no word on those.
+    if (mine.aim === "bluff" && mine.wideEq < 0.3 && !(f.street === 2 && mine.size <= 0.5 && mine.wideEq >= 0.1)) {
       const to = f.facing ? (f.ev[best(f, "call")] > 0 ? best(f, "call") : best(f, "fold")) : best(f, "check");
       if (to < 0) return null;
       return f.facing ? is("bluff raise", to, ["calls"], `${f.acts[to].k === "call" ? "Just call" : "Fold"}. A raise is a bluff here, and low-stakes players often do not fold a pair.`)

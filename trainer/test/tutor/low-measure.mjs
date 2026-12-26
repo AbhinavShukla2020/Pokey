@@ -185,6 +185,7 @@ async function collect(file, per, seed, ids) {
     while (hot()) await new Promise((r) => setTimeout(r, 20000)); // a warm computer is left alone
     if (d.proxy || !d.meet || d.multi) continue;
     const f = low.factsOf(d);
+    if (process.env.ONLY && low.adviceOf(f)?.rule !== process.env.ONLY && (process.env.ONLY !== "any" || !low.adviceOf(f))) continue; // flops are slow: only those a rule speaks on
     const t0 = Date.now();
     const m = await measure(d, rng).catch((e) => (console.error(id, e.message), null));
     if (!m) continue;
