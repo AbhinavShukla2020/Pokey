@@ -290,7 +290,7 @@ export async function show(el) {
       openTutor(ctx);
     };
     // One focus a week and one next step, the same on every screen: next.js decides, this page brings the evidence.
-    if (!up) return h("div.pg-leak", h("p.soft", { role: "status" }, "Looking at your results"));
+    if (!up) return h("div.pg-leak.is-wait", h("p.soft", { role: "status" }, "Looking at your results"));
     const f = up.focus;
     const first = up.list[0];
     const same = skills.worst.find((c) => !!f && topicOfSituation(c)?.id === f.id);

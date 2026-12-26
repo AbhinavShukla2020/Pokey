@@ -114,4 +114,8 @@
 @media(max-width:760px){.gt-row{padding:14px}.gt-top h3{font-size:18px}}
 .find:has(.pg-ways[open]){align-items:start}.pg-ways>p+.wrap{margin-top:12px}
 /* goes to another page, so its arrow points there */
-.pg-own.morerow .ico{rotate:none}
+.pg-own.morerow .ico{rotate:none}.morerow[hidden]{display:none}
+/* the weakness takes a moment to work out: its room is kept, so that nothing below jumps */
+.pg-leak.is-wait{min-height:min(560px,68dvh);align-content:center;justify-items:center}
+/* one pair of columns all the way down the page */
+@media(min-width:1001px){.pg-mid:has(>.pg-work[hidden]) .pg-side,.pg-more{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px}}
