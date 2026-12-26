@@ -21,7 +21,7 @@ export const sound = (marks) => Object.keys(ROWS).map(Number).filter((b) => !CLE
 
 /** {behind: {hand: {mark, value, error, shares: {column: per cent}}}} from the table. */
 export function readMarks(text) {
-  const [head, ...rows] = text.trim().split("\n").map((l) => l.split("\t"));
+  const [head, ...rows] = text.trim().split("\n").filter((l) => !l.startsWith("#")).map((l) => l.split("\t"));
   const at = Object.fromEntries(head.map((x, i) => [x, i]));
   return Object.fromEntries(Object.entries(ROWS).map(([behind, name]) => [behind, Object.fromEntries(rows.filter((r) => r[at.seat] === name)
     .map((r) => [r[at.hand], { mark: r[at.mark], value: +r[at.value_bb], error: +r[at.error_bb], shares: { new: +r[at.new_chart_opens_pct], live: +r[at.live_chart_opens_pct] } }]))]));
