@@ -47,7 +47,7 @@ export function verdict(d, i, { simple } = {}) {
   if (near?.say && grade(d, i, { simple }).tied) return near.say;
   const [g, whole] = [grade(d, i, { simple }), grade(d, i, { simple: true })];
   // Another size is fine, this one is not. After the flop, where a bet is the best play, plain.js has its own words for that.
-  if ((k !== best || !d.street) && k === "raise" && counts(g) && g.score < 100 && whole.score === 100 && counts(whole)) return k === best ? `This size is a mistake here, but ${d.acts[i].t === "b" ? "betting" : "raising"} itself is not.` : sizeSay(d, i, top);
+  if ((k !== best || !d.street) && k === "raise" && counts(g) && g.score < 100 && whole.score === 100 && (counts(whole) || (d.street && k !== best))) return k === best ? `This size is a mistake here, but ${d.acts[i].t === "b" ? "betting" : "raising"} itself is not.` : sizeSay(d, i, top);
   if (k === best || [g, whole].some((x) => !counts(x) || x.score === 100)) return "";
   const act = d.acts[i].t === "b" ? "Betting" : ING[k];
   if (near) return `${act} is probably a mistake here.`;

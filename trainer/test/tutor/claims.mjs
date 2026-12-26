@@ -198,6 +198,7 @@ export const REASONS = [
   ["ahead now, not by the end", /^You are ahead of \d+% of the hands that (call|stay in after a raise)/, (m, t, d, b) => say(real(t) && !t.river && t.does === (m[1] === "call" ? "x" : "c") && same(m.input, b.beatsStay, b.eqStay, ...(m[1] === "call" ? [1 - b.foldsBetter] : [])) && b.beatsStay > 0.494 && b.eqStay < 0.506)],
   ["no hurry", /^There is no hurry(?: to raise)?: \d+% of the hands you beat would fold/, (m, t, d, b) => say(real(t) && !t.river && t.does === (/to raise/.test(m[0]) ? "c" : "x") && same(m.input, b.worseFold, b.foldsEq) && b.foldsEq < 0.21)],
   ["a bluff that only breaks even", /^A bluff would only just break even/, (m, t, d, b) => say(real(t) && t.river && t.does === "x" && same(m.input, b.need, b.fold) && Math.abs(b.fold - b.need) < 0.035 && b.beatsStay < 0.11)],
+  ["a bet that has to win by folds", /^Almost nothing worse than your hand calls /, (m, t, d, b) => say(real(t) && !t.river && t.does === "x" && same(m.input, b.need, b.fold) && b.fold < b.need + 0.025 && b.beatsStay < 0.11)],
   ["no single reason", /no single reason stands out/, (m, t) => say(real(t))],
   ["only choice", /^There is no other choice/, () => T],
 ];
@@ -282,6 +283,7 @@ export const TIPS = [
   ["rule: a free card that costs little", /^When the hands that would fold seldom catch up/, (m, t, d, b) => say(!t.river && b.foldsEq < 0.21 && t.does !== "r")],
   ["rule: a river bet needs worse calls", /^On the river a bet earns only when worse/, (m, t, d, b) => say(t.river && t.does === "x" && b.worseFold > 0.49)],
   ["rule: a bluff that breaks even", /^A bluff that only breaks even/, (m, t, d, b) => say(t.river && t.does === "x" && b.fold < b.need + 0.03)],
+  ["rule: win by folds", /^When almost nothing worse can call, a bet has to win by folds/, (m, t, d, b) => say(!t.river && t.does === "x" && b.beatsStay < 0.11)],
   ["rule: exceptions", /^Not every choice has a simple reason/, () => null],
 ];
 /** Said when the player had the right idea and another size: both bets are known then. */

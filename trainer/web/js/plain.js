@@ -197,7 +197,10 @@ function post(d, i, opt) {
   const near = ["lean", "same"].includes(x.code);
   const g = grade(d, i, opt);
   // Folding and raising can be close and this size of raise a mistake all the same.
-  const ruled = x.code === "noise" || (near && (!counts(g) || g.score === 100)) ? "" : verdict(d, i, opt);
+  // The best play in a size that is graded wrong: usually because() speaks about the size (x.code "size"), and where it does not, the verdict does.
+  const whole = grade(d, i, { simple: true });
+  const size = counts(g) && g.score < 100 && counts(whole) && whole.score === 100 && kindOf(d.acts[i]) === kindOf(best) && x.code !== "size" ? `This size is a mistake here, but ${d.acts[i].t === "b" ? "betting" : "raising"} itself is not.` : "";
+  const ruled = size || (x.code === "noise" || (near && (!counts(g) || g.score === 100)) ? "" : verdict(d, i, opt));
   // Where only the size is wrong, a word against betting or raising itself would take that back, and make it long.
   const slip = /^This size is a mistake here\. /.test(ruled) ? ruled : under(ruled, missed(d, i, x, m, b));
   if (/, though/.test(slip)) main = under(slip, main).slice(slip.length + 1);
@@ -383,6 +386,7 @@ function say(d, m, x, o, best, b) {
     case "wait": return join([stand(d, m), `There is no hurry to bet: many of the hands you beat${worse(b.folds) && `, hands${worse(b.folds)},`} would fold, and they seldom catch up anyway.`, "Check, and they may still pay you later."]);
     case "noGain": return join([stand(d, m), `If you bet, most of the hands you beat fold, and ${b.beats < 0.5 ? "more than half" : "nearly half"} of those that call have you beat.`, "So check and show your hand."]);
     case "evenBluff": return join([m.equity < 0.15 ? `${S} will almost never win at showdown.` : m.equity < 0.4 ? `${S} will not win often at showdown.` : stand(d, m), `But ${o} folds only about as often as a bluff needs to break even, so a bet earns nothing either.`]);
+    case "foldsOnly": return `A bet would be a bluff here, because almost nothing worse calls it. And ${o} folds only about as often as that bluff needs to break even.`;
     case "raiseNoEdge": return join([stand(d, m), "You are ahead of many hands that stay in after a raise, but by the end they win more often than you do.", "A call keeps the pot smaller."]);
     case "waitCall": return join([stand(d, m), `There is no hurry to raise: many of the hands you beat${worse(b.folds) && `, hands${worse(b.folds)},`} would fold, and they seldom catch up anyway.`, "Call, and they may bet again."]);
     case "none": return join([`The solver does prefer ${ing(best)} here, but we cannot point to one clear reason.`, b && isAggro(best) && speaksAgainst(b) ? madeUp(m, b) : effect(d, m, b)]);

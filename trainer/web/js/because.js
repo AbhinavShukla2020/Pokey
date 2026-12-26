@@ -195,6 +195,7 @@ const TIP = {
   wait: "When the hands that would fold seldom catch up, a free card costs you little. Let them stay, and bet later.",
   noGain: "On the river a bet earns only when worse hands call. When most of them fold, check.",
   evenBluff: "A bluff that only breaks even is not worth making. Keep your bluffs for spots where more hands fold than you need.",
+  foldsOnly: "When almost nothing worse can call, a bet has to win by folds. Ask whether enough hands will fold.",
   odd: "Not every choice has a simple reason. Keep to the usual rule, and look at how much the difference is worth.",
 };
 /* ---------- the rule to remember ---------- */
@@ -370,6 +371,7 @@ function checking(d, m, b, out, gap, stake) {
   if (!m.river && b.beats >= 0.5 && b.foldEq < 0.2 && b.worseFold >= 0.35) return out("wait", `There is no hurry: ${pct(b.worseFold)} of the hands you beat would fold to ${size}, and the hands that fold would have won only ${pct(b.foldEq)} of the time.`);
   if (m.river && m.last && b.worseFold >= 0.5 && b.beats <= 0.6) return out("noGain", `After ${size}, ${pct(b.worseFold)} of the hands you beat would fold, and ${pct(1 - b.beats)} of those that call are better than yours.`);
   if (m.river && b.beats < 0.1 && b.fold < b.need + 0.02 && d.ev[b.i] < 0.01 * stake) return out("evenBluff", `A bluff would only just break even: ${size} needs ${pct(b.need)} folds, and ${o} folds ${pct(b.fold)} of the time.`);
+  if (!m.river && b.beats < 0.1 && (b.eq ?? 0) < 0.25 && b.fold < b.need + 0.02) return out("foldsOnly", `Almost nothing worse than your hand calls ${size}, so it has to win by folds: it needs ${pct(b.need)} of them, and ${o} folds ${pct(b.fold)} of the time.`);
   return nothing(out, "a check", gap, stake, `after ${size}, ${o} folds ${pct(b.fold)} of the time, and ${pct(b.beats)} of what stays in is worse than your hand`);
 }
 

@@ -281,6 +281,8 @@ export const POST = [
   ["plain: they stay in", /^(?:Check, and they may still pay you later|Call, and they may bet again|A call keeps the pot smaller)\.$/, (m, t) => !t.river && t.does === (/^Check/.test(m.input) ? "x" : "c")],
   ["plain: worse hands fold, better ones call", /^If you bet, most of the hands you beat fold, and (more than|nearly) half of those that call have you beat\.$/, (m, t, d, b) => real(t) && t.does === "x" && t.river && b.worseFold > 0.49 && (m[1] === "nearly" ? b.beatsStay < 0.61 && b.beatsStay > 0.49 : b.beatsStay < 0.506)],
   ["plain: a bluff that only breaks even", /^But \S+ folds only about as often as a bluff needs to break even, so a bet earns nothing either\.$/, (m, t, d, b) => real(t) && t.does === "x" && t.river && b.fold < b.need + 0.03 && b.beatsStay < 0.11 && Math.max(...d.ev.filter((_, j) => model.isAggro(d.acts[j]))) < 0.011 * t.pot],
+  ["plain: a bet that nothing worse calls", /^A bet would be a bluff here, because almost nothing worse calls it\.$/, (m, t, d, b) => real(t) && t.does === "x" && !t.river && b.beatsStay < 0.11],
+  ["plain: folds only as often as it takes", /^And \S+ folds only about as often as that bluff needs to break even\.$/, (m, t, d, b) => real(t) && t.does === "x" && !t.river && b.fold < b.need + 0.03 && b.fold > b.need - 0.15],
   ["plain: what speaks for it", /^What speaks for a (?:bet|raise): some of the hands that fold would have won by the end\.$/, (m, t, d, b) => !t.river && b.foldsEq > 0.19 && b.fold > 0.19],
   ["plain: no clear reason", /^The solver does prefer (\S+) here, but we cannot point to one clear reason\.$/, (m, t) => real(t) && G[m[1]] === t.does],
   ["plain: no clear reason, after a word on the size", /^For that we cannot point to one clear reason\.$/, (m, t, d, b, i) => real(t) && kind(d.acts[i]) !== t.does],
@@ -488,7 +490,8 @@ export function calledNear(text, d, i) {
 export const SIZE = /^This size is a mistake here(?:, but (betting|raising) itself is not\.$|\. (?:(A bigger bet|A smaller bet|A bigger raise|A smaller raise|Another size) comes too close to (folding|checking|calling) to be called wrong\.$|(?:The solver does (bet|raise) this hand now and then|(?:Another size|A (bigger|smaller) (bet|raise)) is fine), though (?:the solver (folds|checks|calls) (more often|too)|(folding|checking|calling) earns a little more)\.$))/;
 export function sizeWrong(text, d, i) {
   const [g, all] = [model.grade(d, i), model.grade(d, i, { simple: true })];
-  if (!model.isAggro(d.acts[i]) || !model.counts(g) || g.score === 100 || !model.counts(all) || all.score < 100) return false;
+  if (!model.isAggro(d.acts[i]) || !model.counts(g) || g.score === 100 || all.score < 100) return false;
+  if (!model.counts(all) && !/ comes too close to /.test(text)) return false; // betting itself has no grade then: only that may be said
   const noun = d.acts[i].t === "b" ? "bet" : "raise";
   const best = kind(d.acts[d.multi ? d.ev.indexOf(Math.max(...d.ev)) : model.mainOf(d)]);
   const [, itself, level, to, mixes, side, what, does, how, earns] = SIZE.exec(text);
@@ -543,6 +546,7 @@ export function voiceFault(p, d, i) {
   const [first] = sentences(p.text);
   const doubts = DOUBTS.test(p.text.replace(/^This size is a mistake here\. [^.]*comes too close to \w+ to be called wrong\./, ""));
   if (model.counts(g) && g.score < 100 && /costs almost nothing|costs little|is not far behind|Either is fine|Both are fine|No mistake to make|does not matter which/.test(p.text)) return "plain: graded as wrong, and the words call it fine";
+  if (d.street && !d.multi && model.counts(g) && g.score < 100 && !/mistake|wrong|^The right idea, but/.test(p.text)) return "plain: graded as wrong, and the words do not say so";
   return model.counts(g) && doubts ? "plain: graded, and the words doubt it" : !model.counts(g) && !doubts ? `plain: no grade, and the words do not say so (${first.slice(0, 40)})` : "";
 }
 function run(rules, text, ...how) {
