@@ -1,6 +1,6 @@
 // Is a file of charts fit to go live? Everything is measured on the charts themselves; no share or size is expected by name.
-//   node trainer/test/core/charts.mjs [PREFLOP.bin] [ENGINE.wasm] [--all]
-// Without files the ones the app has now are checked, and web/data/bigopens.json is written too, which lets the app judge folds first in
+//   node trainer/test/core/charts.mjs [PREFLOP.bin] [ENGINE.wasm] [--all] [--write]
+// Without files the ones the app has now are checked. With --write (trainer/jobs.sh fit) web/data/bigopens.json is written too, which lets the app judge folds first in
 // by the chart for big opens at tables that play so. Charts and engine belong together: give the engine built with the charts, else the
 // app's own is used. Ends with 0 when fit, 1 when not. --all prints every line of a list. Under two minutes.
 //
@@ -303,7 +303,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const x = await open({ charts: files.find((f) => !f.endsWith(".wasm")), engine: files.find((f) => f.endsWith(".wasm")) });
     out = await measure({ ...x, say: (t) => console.error(t) });
     // Like the mark on 3-bets, it holds for these very charts only: the app compares their print.
-    if (!files.length) fs.writeFileSync(new URL("../../web/data/bigopens.json", import.meta.url), JSON.stringify({ charts: await x.print(), tables: x.trained ? out.tables : out.tables.filter((n) => n === 6) }) + "\n");
+    // Only when asked: "node --test" without names runs every file under test/, this one too, and must leave the app's data alone.
+    if (!files.length && process.argv.includes("--write")) fs.writeFileSync(new URL("../../web/data/bigopens.json", import.meta.url), JSON.stringify({ charts: await x.print(), tables: x.trained ? out.tables : out.tables.filter((n) => n === 6) }) + "\n");
     if (!x.trained) out.stops.unshift(["Seven and eight seats borrow the answers for six", ["the first two seats of a bigger table open exactly alike"]]);
   } catch (e) {
     out = { stops: [["The check could not finish", [e.stack || e.message]]], looks: [], notes: [] };

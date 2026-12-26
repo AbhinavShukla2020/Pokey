@@ -22,7 +22,7 @@ import { plainly } from "./finding-words.js";
 import { finding } from "./patterns.js";
 import { studyOpts } from "./study-hand.js";
 import { openPlayed } from "./tutor-played.js";
-import { current, differs, dropNote, hours, lasted, noteOf, notes, saveNote, sessions, tableOf, toFinish, told } from "./notes.js";
+import { changeNote, current, differs, dropNote, hours, lasted, noteOf, notes, sessions, tableOf, toFinish, told } from "./notes.js";
 import { noteRows } from "./note-rows.js";
 import { quickNote } from "./quick-note.js";
 import { MOST as SEATS_MOST, bigNow, bigTables } from "./seats.js";
@@ -32,7 +32,7 @@ const MOST = 400;
 export { kept };
 /** Amounts as the hand was told: dollars for one the player entered, big blinds for one from a site. */
 const unitOf = (x) => writer(x.site === OWN && x.cur === "$" ? x.bb : 0, null, wholeDollars(x) && x);
-/** Keep a hand the player entered. Returns the key it opens under, or "" when there is no room. `session`: the live session it belongs to. */
+/** Keep a hand the player entered. Returns the key it opens under, or "" when there is no room. `session`: the live session it belongs to, the one running now if nothing is said, "" for none. */
 export function keepOwn(hand, { when = Date.now(), session = current()?.id } = {}) {
   const x = { ...toHistory(hand, { id: uid(), when }), ...(session && { session }) };
   return keep([x]).added ? keyOf(x) : (toast(`Only ${MOST} hands are kept. Delete the old ones to make room.`), "");
@@ -55,9 +55,9 @@ export async function finishNote(x, open) {
     return differs(x, { acts: actions(hand), n: hand.n, flop: f.h.street > 0, over: f.over, won: net === null ? null : net * hand.bb });
   };
   m.openBuilder(blank({ n, hero: at < 0 ? n - 1 : at, cards: x.cards || standIn(x.hand), live: true, ...(t.bb && { sb: t.sb, bb: t.bb }) }), (hand) => {
-    const key = keepOwn(hand, { when: x.when, session: x.session });
+    const key = keepOwn(hand, { when: x.when, session: x.session || "" });
     if (!key) return;
-    saveNote({ ...x, done: key });
+    changeNote(x.id, { done: key }, x);
     open(key);
   }, { title: "Finish the hand", use: "Review it", note: { ask: t.ask, hand: x.cards ? "" : x.hand, seat: t.seat, told: told(x), check } });
 }
@@ -84,6 +84,7 @@ export function show(root, { key, open, close, exit = close }) {
 
   /* ---------- paste and list ---------- */
   function list(note) {
+    if (!alive) return; // a note was closed by leaving the page
     const hands = kept();
     const box = h("textarea", { rows: "5", "aria-label": "Hand history text", placeholder: "PokerStars Hand #...", spellcheck: "false" });
     const said = h("div", { role: "status" }, note);

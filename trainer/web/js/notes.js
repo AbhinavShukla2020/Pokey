@@ -37,6 +37,8 @@ export function saveNote({ id = "note-" + uid(), ...x }) {
   store.put("meta", id, plain({ ...x, kind: "note" }));
   return id;
 }
+/** Changes a note and leaves the rest as it is kept by now, which another device or tab may have changed meanwhile. `was`: the note as it was shown. */
+export const changeNote = (id, more, was) => saveNote({ ...(store.get("meta", id) || was), ...more, id });
 export const dropNote = (id) => store.remove("meta", id);
 
 export const sessions = () => docs("live").sort((a, b) => b.start - a.start);

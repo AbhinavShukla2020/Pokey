@@ -1,49 +1,115 @@
-// First in, the grade only says how often the chart opens a hand, not what it costs to do otherwise. For some hands that was measured:
-// opening and folding come out so near each other that nobody can call either a mistake. data/close-opens.json has them, made by
-// trainer/close-opens.mjs, with the name of the charts they hold for: with other charts there are none.
-// grade() gives such a choice no grade: it counts neither for nor against the player. That is the only use of the list, a reason for caution:
-// a hand that is not listed is not proven to be clear. Answers stored with a grade keep it, and only the words beside it take care.
+// First in, the chart only says how often it opens a hand, not what that is worth. For four seats (lojack, hijack, cutoff, button, at six,
+// seven and eight players, 100 bb, a raise to 2.5 bb) every hand was measured more exactly, and there the measurement has the last word:
+// data/close-opens.json has it, made by trainer/close-opens.mjs, with the name of the charts it holds for. With other charts there is none.
+// This is the one source for all of the app: which play is recommended, how it is graded and what is said about it.
 //
-//   closeOpens()        loads the list; weigh() in preflop-why.js waits for it, so it is there before an answer is told
-//   closeness(q, i)     {v: "close" | "maybe", say} for a choice against the chart, or null. `q`: a decision, a stored answer or a card's record.
-//                       "maybe": the chart never does what the player did, so it is "probably a mistake" in spite of the measurement
-//   tooClose(q, i)      is it "close"?
+//   clear   marked "open" or "fold": that is the play, and the other one is graded by the value it gives up
+//   lean    close, but measured well: the side of the value is a little better, and the other one costs next to nothing
+//   even    close, measured well, and no side comes out ahead: either way is fine
+//   rough   measured too roughly to say, mostly pairs. That is no tie: the chart's own play is the one to learn
+// Of the last three neither side is ever called wrong: such a choice has no grade and counts neither for nor against the player.
+//
+//   closeOpens()        loads the list. engine.js waits for it before it hands out one of these charts, weigh() in preflop-why.js as well
+//   corrected(pf, line) the chart with the recommended play in place of its own for the hands where the two differ. `pf.measured` has
+//                       the record of openOf() for every hand; a chart without it was not measured
+//   openOf(q)           {k, side: "raise" | "fold", how, turned, was, value, error, weak} for a decision, a stored answer or a card's record, or
+//                       null. `was`: how often the chart itself raises; `turned`: the chart mostly does the other thing
+//   openSay(o)          the sentence for such a hand, "" for a clear one the chart plays the same way
+//   turnedSay(o)        what is said wherever the recommended play is not the chart's own, else ""
+//   closeness(q, i)     {v: "close", rough, right, say} for a choice that would be graded wrong only because the chart seldom makes it, or null.
+//                       `right`: it is even the recommended one, and an older chart called it wrong
+//   tooClose(q, i)      is there one?
+//   tiedBy(q, i)        what a grade keeps of that as `tied`: false, true, or "rough"
+//   nearWord(q, i)      the same in a few words for a list, or ""
 //   againstChart(n)     the sentence for `n` of them in a look back
-import { classOf, className } from "./cards.js";
+import { className, classOf } from "./cards.js";
 import { isAggro, readAct, readPreKey } from "./model.js";
 
-let list = null;
+const TIED = 0.02; // bb: below this no side is called better
+const KNOWN = 0.05; // bb: an error above this is too much to say anything
+/** What the app makes of one measured hand. `was`: how often the chart raises it. */
+export function sortOut([mark, value, error, weak], was) {
+  const up = was > 0.5;
+  const out = (side, how) => ({ side: side ? "raise" : "fold", how, turned: side !== up, was, value, error, weak: !!weak });
+  if (mark !== "close") return out(mark === "open", "clear");
+  if (!(error <= KNOWN)) return out(up, "rough");
+  // Inside its own error a value is no reason to go against the chart.
+  if (Math.abs(value) < TIED || (Math.abs(value) <= error && value > 0 !== up)) return out(up, "even");
+  return out(value > 0, "lean");
+}
+
+let list = null; // {stack, to, seats, by: {behind: [record per class]}}
 let asked;
 export const closeOpens = () => (asked ??= fetch(new URL("../data/close-opens.json", import.meta.url))
   .then((r) => (r.ok ? r.json() : null))
-  .then(async (m) => (list = m?.marks && m.charts === (await (await import("./seats.js")).openPrint()) ? m : null))
+  .then(async (m) => {
+    if (!m?.marks) return (list = null);
+    const { openCharts, openPrint } = await import("./seats.js");
+    if (m.charts !== (await openPrint())) return (list = null);
+    const by = {};
+    for (const { n, line, usual } of await openCharts()) {
+      const behind = n - 1 - line.length;
+      if (by[behind] || !m.marks[behind]) continue;
+      const up = usual.acts.findIndex(isAggro);
+      by[behind] = usual.grid.map((q, k) => ({ k, ...sortOut(m.marks[behind][className(k)], q[up]) }));
+    }
+    return (list = { ...m, by });
+  })
   .catch(() => ((asked = undefined), (list = null))));
 
-const NEXT_TO_NOTHING = 0.05; // bb: what the measurement itself calls a tie
-export function closeness(q, i) {
-  const key = readPreKey(q?.key ?? q?.k);
-  const acts = q?.acts?.map((a) => (typeof a === "string" ? readAct(a) : a));
-  if (!list || !key || !acts?.[i] || (q.ev ?? q.e)) return null;
-  const line = Array.isArray(q.line) ? q.line : key.line;
-  const stacks = key.stacks || [key.stack];
-  if (line.some((t) => t !== "f") || stacks.some((x) => Math.abs(x - list.stack) > 0.5)) return null;
-  const behind = key.players - 1 - line.length;
-  if (!list.seats[key.players]?.includes(behind)) return null;
-  if (q.opened) return null; // the player made another size than the chart's
-  // Only a raise of the measured size against a fold.
-  const up = acts.findIndex(isAggro);
-  const out = acts.findIndex((a) => a.t === "f");
-  if (acts.length !== 2 || up < 0 || out < 0 || Math.abs((acts[up].to ?? 0) - list.to) > 0.01) return null;
+const seatOf = (players, line, stacks) => (!list || line.some((t) => t !== "f") || stacks.some((x) => Math.abs(x - list.stack) > 0.5) || !list.seats[players]?.includes(players - 1 - line.length) ? null : list.by[players - 1 - line.length]);
+/** Only a raise of the measured size against a fold. */
+const measuredActs = (acts) => acts?.length === 2 && acts.some((a) => a.t === "f") && acts.some((a) => isAggro(a) && Math.abs((a.to ?? 0) - list.to) <= 0.01);
+export function openOf(q) {
+  const key = list && readPreKey(q?.key ?? q?.k);
+  if (!key) return null;
+  const by = seatOf(key.players, Array.isArray(q.line) ? q.line : key.line, key.stacks || [key.stack]);
   const cards = q.hero?.cards ?? q.c;
-  const value = list.marks[behind]?.[className(classOf(...cards))];
+  return by && cards?.length === 2 && measuredActs(q.acts?.map((a) => (typeof a === "string" ? readAct(a) : a))) ? by[classOf(...cards)] : null;
+}
+export function corrected(pf, line) {
+  const by = pf.grid && !pf.over && seatOf(pf.seats.length, line, pf.seats.map((s) => s.stack + s.bet));
+  if (!by || !measuredActs(pf.acts)) return pf;
+  return { ...pf, measured: by, grid: pf.grid.map((q, k) => (q && by[k].turned ? pf.acts.map((a) => (isAggro(a) === (by[k].side === "raise") ? 1 : 0)) : q)) };
+}
+
+const often = (x) => (x >= 0.995 ? "always " : x >= 0.6 ? "mostly " : "");
+/** The chart by itself, as a verb: "mostly folds it", "folds it a little more often than not". */
+export const chartDoes = (o) => {
+  const does = o.was > 0.5 ? "opens" : "folds";
+  const x = Math.max(o.was, 1 - o.was);
+  return often(x) ? `${often(x)}${does} it` : `${does} it a little more often than not`;
+};
+export const turnedSay = (o) => (o?.turned ? `Our chart ${chartDoes(o)}, but a more exact check found the ${o.side} slightly better.` : "");
+const ING = { raise: "raising", fold: "folding" };
+const cap = (t) => t[0].toUpperCase() + t.slice(1);
+const otherOf = (o) => (o.side === "raise" ? "fold" : "raise");
+const PURE = 0.005; // the chart has one play
+const CLEAR = 0.8; // from this share on it has one play to learn
+/** May the hand be taken off the list of things to learn? Only where the chart does both as well. */
+export const eitherWay = (o) => o.how === "even" && o.was > PURE && o.was < 1 - PURE;
+export const unsure = (o) => o.how === "rough" && o.was > 1 - CLEAR && o.was < CLEAR;
+export function openSay(o) {
+  const [me, other] = [ING[o.side], ING[otherOf(o)]];
+  if (o.how === "lean") return `${cap(me)} is probably a little better here, and ${other} costs next to nothing.`;
+  if (eitherWay(o)) return "Either way is fine here: as far as we can measure, raising and folding come out about the same.";
+  if (o.how === "even") return `This one is close: our chart always ${o.side}s it, but as far as we can measure, ${other} costs next to nothing.`;
+  if (unsure(o)) return `Not sure: our chart ${o.side}s this hand more often but does both, and we could not measure it exactly enough to say which is better.`;
+  if (o.how === "rough") return `The ${o.side} is the play to learn here, though we could not measure this hand exactly enough to call the ${otherOf(o)} wrong.`;
+  return "";
+}
+export function closeness(q, i) {
+  const o = q?.opened || (q?.ev ?? q?.e) ? null : openOf(q); // `opened`: the player made another size than the chart's
+  const act = o && (typeof q.acts[i] === "string" ? readAct(q.acts[i]) : q.acts[i]);
+  if (!act) return null;
   const play = q.freq ?? q.fr ?? q.f?.map((x) => x / 100);
-  if (value === undefined || !play || play[i] >= 0.5) return null;
-  if (Math.round(play[i] * 100) === 0) return { v: "maybe", say: "" };
-  const did = i === up ? "opening" : "folding";
-  const loss = i === up ? -value : value;
-  return { v: "close", say: `The chart mostly ${i === up ? "folds" : "opens"} this hand, but it is close${loss <= NEXT_TO_NOTHING ? `: as far as we can measure, ${did} it costs next to nothing` : `, too close to call the ${i === up ? "raise" : "fold"} wrong`}.` };
+  const right = isAggro(act) === (o.side === "raise");
+  if (right) return o.turned && play && play[i] < 0.5 ? { v: "close", rough: false, right, say: o.how === "clear" ? `${cap(ING[o.side])} is right here.` : openSay(o) } : null;
+  return o.how === "clear" ? null : { v: "close", rough: o.how === "rough", right, say: openSay(o) };
 }
 export const tooClose = (q, i) => closeness(q, i)?.v === "close";
+export const tiedBy = (q, i) => { const c = closeness(q, i); return !!c && !c.right && (c.rough ? "rough" : true); };
+export const nearWord = (q, i) => { const c = closeness(q, i); return !c ? "" : c.right ? "the better play by a more exact check" : c.rough ? "not measured well enough to call wrong" : "too close to call wrong"; };
 /** What a look back says of `n` such choices, after the mistakes. */
 export const againstChart = (n) => (!n ? "" : ` ${n === 1 ? "One choice before the flop was" : `${n} choices before the flop were`} against the chart, but too close to call wrong.`);
 /** The same where a grade is at hand: for a choice left ungraded for that reason, and one graded wrong before that was so. */

@@ -22,9 +22,9 @@ export async function text() {
       const cards = [...COMBOS[classCombos(k)[0]]].sort((a, b) => b - a);
       sure += pf.grid[k] && !doubtful(await weigh(preflopDecision(pf, at, cards), opt)) ? 1 : 0;
     }
-    const { grid, seats, ...rest } = pf;
+    const { grid, seats, measured, ...rest } = pf;
     if (pf.acts.length !== 2) throw new Error(`${line || "first in"} has ${pf.acts.length} actions, not two`);
-    out.push({ line, sure, fold: Array.from(grid, (q) => Math.round(q[0] * 1e5)), up: Array.from(grid, (q) => Math.round(q[1] * 1e5)), pf: { ...rest, seats: seats.map(({ reach, ...s }) => s) } });
+    out.push({ line, sure, fold: Array.from(grid, (q) => Math.round(q[0] * 1e5)), up: Array.from(grid, (q) => Math.round(q[1] * 1e5)), pf: { ...rest, ...(measured && { measured: true }), seats: seats.map(({ reach, ...s }) => s) } });
   }
   return `// Written by trainer/first-spots.mjs from the solver's own charts: before anything else has loaded, Home can deal from these.
 // fold, up: how often each of the 169 hands folds and raises, in 1 of 100000. sure: 1 for the hands whose answer is not in doubt.

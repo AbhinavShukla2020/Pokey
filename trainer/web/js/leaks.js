@@ -5,7 +5,7 @@
 // patterns.js: a kind of mistake made clearly more often than the player's other mistakes. `weight`, which ranks
 // them, is the points it costs over 100 spots as they come up in play, beyond the player's usual rate of mistakes.
 import { sum } from "./util.js";
-import { closeness } from "./close-opens.js";
+import { nearWord } from "./close-opens.js";
 import { className, classOf, prettyAll, read } from "./cards.js";
 import { GRADES, STREETS, counts, readAct, readPreKey } from "./model.js";
 import { moods, patterns } from "./patterns.js";
@@ -332,7 +332,7 @@ export function analysisFacts(a) {
 export function mistakeText(h) {
   const best = h.f.indexOf(Math.max(...h.f));
   const say = (i) => (h.x[i].t === "b" ? "bet" : DO[kindOf(h.x[i].t)]) + (h.x[i].to ? " " + h.x[i].to : "");
-  return `${h.c?.length === 2 ? className(classOf(...h.c)) : "A hand"}${h.p ? " in " + h.p : ""}, ${h.n || h.d}${h.b?.length ? " on " + prettyAll(h.b) : ""}: chose ${say(h.a)}, solver ${say(best)} ${h.f[best]}%${{ close: ", too close to call wrong", maybe: ", probably wrong" }[closeness(h, h.a)?.v] || ""}${h.l ? `, ${h.l.toFixed(2)} bb lost` : ""}`;
+  return `${h.c?.length === 2 ? className(classOf(...h.c)) : "A hand"}${h.p ? " in " + h.p : ""}, ${h.n || h.d}${h.b?.length ? " on " + prettyAll(h.b) : ""}: chose ${say(h.a)}, solver ${say(best)} ${h.f[best]}%${nearWord(h, h.a) && `, ${nearWord(h, h.a)}`}${h.l ? `, ${h.l.toFixed(2)} bb lost` : ""}`;
 }
 
 /* ---------- drills made from the results, without Claude ---------- */

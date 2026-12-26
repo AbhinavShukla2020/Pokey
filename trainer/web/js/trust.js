@@ -6,6 +6,7 @@
 //   a raise faced outside the big blind        what most calls are worth cannot be told yet, and some lose (bot/eval)
 //   limpers, squeezes, big opens               rare in training, single hands out of order
 //   three or more players after the flop       2 to 8% of the pot off
+//     three-way flops solved for a few minutes are about 2 to 3% of the pot off in flop play alone, measured on three flops
 //   stacks other than 100 bb                   not measured
 // What stays: opens before the small blind, the big blind's answer to one raise, and two-player pots after such a raise.
 //

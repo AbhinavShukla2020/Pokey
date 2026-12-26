@@ -26,8 +26,7 @@ The seven lessons on the turn and the river (`js/late-lessons.js`) deal from `we
 * **My hands**: hands from a live game tapped in, told in words or imported, graded and explained like the rest. Mistakes that repeat are named as leaks once there are enough hands.
 * **Study, Learn, Progress, Tutor**: ranges and solved flops; 35 lessons, on which work is paused; habits and skills; a chat with Claude where there is access to it.
 
-On their way, on branches of their own: reliable practice at seven and eight players (`eight-reliable`), and quick notes of live hands with a log of
-sessions (`quick-notes`). Merge them before touching `js/trust.js`, `js/drills.js`, the hand builder or My hands.
+Reliable practice at seven and eight players (`test/eight/same.test.mjs` proves what it rests on) and quick notes of live hands with a log of sessions are in.
 
 ## Parts
 
@@ -73,7 +72,7 @@ A training writes `bot/data/cache/night*.bp`.
 2. `trainer/jobs.sh swap plan`. Builds the app with the new strategy and prints the table of matchups. Look at it: every
    line has a raise size, `btn-bb` and `limp-bb` are near the top, no range is empty, nothing needs more than 6 GB.
    Then `trainer/jobs.sh fit`: what in the charts must not go live, by seat and line, and `trainer/jobs.sh threebets`.
-   `fit` also writes `web/data/bigopens.json`: the table sizes whose chart for big opens is in order. Commit it with the charts. For
+   `fit` (that is `charts.mjs --write`) also writes `web/data/bigopens.json`: the table sizes whose chart for big opens is in order. Commit it with the charts. For
    those, folds first in are judged by that chart in Practice and Play alike when the player's table opens to 4 or 5 bb.
    Before a swap: `node trainer/test/core/charts.mjs PREFLOP.bin ENGINE.wasm` for files that lie anywhere.
 3. `trainer/jobs.sh flops`. Give it as long as there is; see the table below.

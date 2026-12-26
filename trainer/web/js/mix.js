@@ -4,7 +4,7 @@
 // spots worked out beforehand. Solving happens beside it (`ahead`), so a player who answers fast never gets spots before
 // the flop only because a flop is not done yet.
 import * as store from "./store.js";
-import { DRILLS, atOnce, choose, onHandFor, owed, profile, similar, stock, tuned } from "./drills.js";
+import { DRILLS, atOnce, choose, flopsIn, onHandFor, owed, profile, similar, stock, tuned } from "./drills.js";
 import { flopOf, onHand } from "./flop-pool.js";
 import { analyse } from "./leaks.js";
 
@@ -133,6 +133,7 @@ export function endlessMix({ due = () => [], solve = stock, random = Math.random
     last = opt;
     for (;;) {
       if (opt.signal.aborted) throw new Error("cancelled");
+      if (choice() === "post") await Promise.race([flopsIn, turned]); // nothing else will do, and most are not solved here but fetched
       const d = await deal(choice(), opt);
       // The choice may have changed while this one was made.
       if (d && fits(d.street)) return note(d);

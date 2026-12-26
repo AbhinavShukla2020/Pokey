@@ -21,6 +21,12 @@ export function nextCard(was, a, score, now = Date.now()) {
   return { card: { attempt: was.attempt, box, due: next(box, now), seen: (was.seen || 0) + 1 }, say: "kept" };
 }
 
+/**
+ * A due idea whose answer was not graded (too close to call, or the solver is unsure there). It was neither known nor missed, so it stays as
+ * well known as it was, and comes back when it would have after a right answer. Undefined when nothing changes.
+ */
+export const putOff = (was, now = Date.now()) => (was && !(was.due > now) ? { ...was, due: next(Math.min((was.box || 0) + 1, STEPS.length - 1), now) } : undefined);
+
 /** What an idea is worth coming back for: what the mistake cost, in points and against the pot. */
 const cost = (a) => {
   const points = { blunder: 1, mistake: 0.75, inaccuracy: 0.4 }[a.g] ?? 0.2;

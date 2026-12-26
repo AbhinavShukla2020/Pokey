@@ -661,6 +661,8 @@ const near = (k) => {
 };
 const shareOf = (freq) => total(freq.map((f, k) => f * classSize(k))) / NC;
 
+/** No answer to go by: the chart contradicts itself there, or the hand was measured and neither play is wrong (close-opens.js). */
+const open = (pf, k) => outOfOrder(pf, k) !== null || (!!pf.measured && pf.measured[k].how !== "clear");
 async function rangesGame(level, env) {
   const { rng } = env;
   const all = await Promise.all(RFI.map((s) => env.preflop(openLine(s))));
@@ -668,7 +670,7 @@ async function rangesGame(level, env) {
   const seat = RFI[at];
   const freq = all.map((pf) => pf.grid.map((_, k) => playFreq(pf, k)));
   const f = freq[at];
-  const odd = all[at].grid.map((_, k) => outOfOrder(all[at], k) !== null); // the chart contradicts itself: nothing to ask
+  const odd = all[at].grid.map((_, k) => open(all[at], k)); // nothing to ask
   const mixed = f.map((x, k) => k).filter((k) => !odd[k] && f[k] > CLEAR && f[k] < 1 - CLEAR);
   let k;
   if (mixed.length && rng() < 0.08) k = one(rng, mixed);
@@ -700,12 +702,13 @@ async function rangesGame(level, env) {
 async function paintGame(level, env) {
   const seat = one(env.rng, RFI);
   const pf = await env.preflop(openLine(seat));
-  // A hand out of order on the chart counts as a mixed one: it is neither missed nor too many.
-  const freq = pf.grid.map((_, k) => (outOfOrder(pf, k) === null ? playFreq(pf, k) : 0.5));
+  // A hand nobody can be sure of counts as a mixed one: it is neither missed nor too many.
+  const freq = pf.grid.map((_, k) => (open(pf, k) ? 0.5 : playFreq(pf, k)));
+  const all = pf.grid.map((_, k) => playFreq(pf, k));
   const name = SEATS[6][seat];
   return {
     kind: "paint", key: "paint " + seat, seat, freq, need: [0, 60, 68, 75, 81, 86][level], ask: `Paint the hands ${name} should ${seatWord(seat)}`, note: `6-max, 100 bb, ${seat === 2 ? "first to act" : "everyone before folded"}. Hands the solver mixes count little or nothing.`,
-    why: `${name} plays ${p1(shareOf(freq) * 100)} of all hands, ${Math.round(shareOf(freq) * NC)} combos.`,
+    why: `${name} plays ${p1(shareOf(all) * 100)} of all hands, ${Math.round(shareOf(all) * NC)} combos.`,
   };
 }
 /** Overlap of a painted range with the solver's, each hand weighted by combos and by how clear it is. */

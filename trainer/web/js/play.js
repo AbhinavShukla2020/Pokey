@@ -1,6 +1,6 @@
 // Play: a cash table against bots that never ends. The rules are in dealer.js, what the bots are
 // told and how decisions are graded in playbot.js. This file is the table on the screen.
-import { nearly } from "./close-opens.js";
+import { nearWord } from "./close-opens.js";
 import { h, fill, bb, signed, toast, uid, clamp } from "./util.js";
 import { face, read } from "./cards.js";
 import { SEATS, STREETS, GRADES, actLabel, counts, grade, labelOf, toneOf, price as priceOf } from "./model.js";
@@ -288,11 +288,13 @@ function lobbyView(cfg, sit) {
   set();
   let picked = false;
   const size = h("div.playsize-pick");
-  const drawSizes = () => fill(size, seg(tables(), cfg.n, (v) => ((picked = true), (cfg.n = v), set()), "Table size"));
+  // Whoever plays with seven or eight is told why that table is not here.
+  const fewer = () => bigNow() === false && settings().seats > 6 && h("p.soft.small", `You play with ${settings().seats}. Our charts for that table are not ready, so Play seats six.`);
+  const drawSizes = () => fill(size, seg(tables(), cfg.n, (v) => ((picked = true), (cfg.n = v), set()), "Table size"), fewer());
   drawSizes();
   if (bigNow() === undefined) bigTables().then((ok) => {
-    if (!ok || !size.isConnected) return;
-    if (!picked) (cfg.n = usual()), set();
+    if (!size.isConnected) return;
+    if (ok && !picked) (cfg.n = usual()), set();
     drawSizes();
   }, () => {});
   return h("div.playlobby.split", art, h("div.playform.split-side",
@@ -338,10 +340,10 @@ function runChart(run) {
     h("span.at", { style: { top: (Y(end) / H) * 100 + "%" } }, gain(end)), Math.abs(Y(0) - Y(end)) > 18 && h("span.at.nil", { style: { top: (Y(0) / H) * 100 + "%" } }, "0"));
 }
 
+let budget = 650; // the bots' thinking time per solve on this device, in ms (playbot.js): kept while the app is open, so that only the first street is played without knowing it
 function openRoom(root, leave) {
   let on = true; // false once the screen has gone
   let desk = null; // the bots' engine
-  let budget = 650; // thinking time per solve, in ms; grows on slow devices
   let timer = 0;
   let shown = 0; // board cards already on the table
   let bet = 0;
@@ -375,11 +377,14 @@ function openRoom(root, leave) {
     desk ??= start({ preflop: true });
     return Promise.race([desk.call(req), desk.ready.then(() => new Promise(() => {}))]);
   }
-  /** Slower devices get more time per solve, up to a few seconds. */
-  function timing(street, iters, from) {
-    if (!iters) return;
-    const enough = street === 1 ? 500 : from === "sampled" ? 500 : 24;
-    budget = clamp(iters < enough ? budget * 1.4 : budget * 0.95, 550, 2600);
+  const many = (hand) => alive(hand).length > 2;
+  const time = (hand) => bot.paceFor(budget, hand.street, many(hand));
+  let timed = ""; // one solution serves the whole street, and counts once
+  function timing(g, r) {
+    const what = [g.id, g.h.street, r.iters].join();
+    if (what === timed) return;
+    timed = what;
+    budget = bot.nextPace(budget, { ...r, street: g.h.street, many: many(g.h) });
   }
 
   /* ----- one hand ----- */
@@ -431,7 +436,7 @@ function openRoom(root, leave) {
           }
           save();
           controls();
-          if (hand.street > 0) deskCall({ ...bot.publicView(g), do: "think", ms: budget }).then((r) => timing(hand.street, r.iters)).catch(() => {});
+          if (hand.street > 0) deskCall({ ...bot.publicView(g), do: "think", ms: time(hand) }).catch(() => {});
           return;
         }
         waitingFor(hand);
@@ -505,9 +510,9 @@ function openRoom(root, leave) {
     }
     // Once the player is out nothing is graded any more, so quick play will do.
     const quick = g.skip || (hand.folded[g.hero] && hand.street === 0);
-    if (hand.street > 0 && kind !== "balanced" && !hand.folded[g.hero] && !g.skip) await deskCall({ ...bot.publicView(g), do: "think", ms: budget });
-    const r = await deskCall(bot.askSeat(g, seat, quick && kind === "balanced" && hand.street > 0 ? "quick" : kind, budget));
-    if (r.from === "solver" || r.from === "sampled") timing(hand.street, r.iters, r.from);
+    if (hand.street > 0 && kind !== "balanced" && !hand.folded[g.hero] && !g.skip) await deskCall({ ...bot.publicView(g), do: "think", ms: time(hand) });
+    const r = await deskCall(bot.askSeat(g, seat, quick && kind === "balanced" && hand.street > 0 ? "quick" : kind, time(hand)));
+    if (r.from === "solver" || r.from === "sampled") timing(g, r);
     return fromToken(hand, r.act);
   }
 
@@ -1099,7 +1104,7 @@ function openRoom(root, leave) {
   const handFacts = (r) => [
     `A ${r.g.h.n === 2 ? "heads-up" : r.g.h.n + "-handed"} cash hand against bots, 100 bb stacks. The player was ${SEATS[r.g.h.n][r.g.hero]} with ${cardsText(r.g.h.holes[r.g.hero])}. Result: ${signedBB(r.net)} bb.`,
     `Whole hand: ${bot.historyLines(r.g.h).join("; ")}.`,
-    ...r.g.notes.map((x) => `${STREETS[x.street]}: the player chose ${wordOf(x, actLabel)}. ${x.state === "graded" ? `Grade: ${labelOf(x)}${x.loss ? `, ${x.loss.toFixed(2)} bb lost` : ""}${{ close: ", too close to call wrong, so not graded", maybe: ", probably wrong and not certainly" }[nearly({ ...x, score: GRADES[x.grade].score }, x.d, x.i)?.v] || ""}. Solver: ${x.d.acts.map((a, i) => `${actLabel(a)} ${Math.round(x.d.freq[i] * 100)}%`).join(", ")}.` : "Not graded."}`)];
+    ...r.g.notes.map((x) => `${STREETS[x.street]}: the player chose ${wordOf(x, actLabel)}. ${x.state === "graded" ? `Grade: ${labelOf(x)}${x.loss ? `, ${x.loss.toFixed(2)} bb lost` : ""}${x.tied ? `, ${nearWord(x.d, x.i)}, so not graded` : ""}. Solver: ${x.d.acts.map((a, i) => `${actLabel(a)} ${Math.round(x.d.freq[i] * 100)}%`).join(", ")}.` : "Not graded."}`)];
 
   async function ask(ctx) {
     try {

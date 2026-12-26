@@ -20,6 +20,7 @@ export function sheet(title, body, onClose) {
     el.remove();
     if (app) app.inert = false;
     removeEventListener("hashchange", close);
+    removeEventListener("popstate", close);
     if (before?.isConnected) before.focus({ preventScroll: true });
     if (silent !== true) onClose?.();
   };
@@ -28,6 +29,7 @@ export function sheet(title, body, onClose) {
     e.stopPropagation();
   });
   addEventListener("hashchange", close);
+  addEventListener("popstate", close); // back to another page of the same screen (pages.js) leaves the address as it is
   document.body.append(el);
   if (app) app.inert = true;
   el.firstChild.focus({ preventScroll: true });
