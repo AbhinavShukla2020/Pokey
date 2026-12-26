@@ -27,6 +27,7 @@ The seven lessons on the turn and the river (`js/late-lessons.js`) deal from `we
 * **Study, Learn, Progress, Tutor**: ranges and solved flops; 35 lessons, on which work is paused; habits and skills; a chat with Claude where there is access to it.
 
 Reliable practice at seven and eight players (`test/eight/same.test.mjs` proves what it rests on) and quick notes of live hands with a log of sessions are in.
+First in, `js/close-opens.js` has the last word over the chart: hand by hand values, made by `close-opens.mjs` from `../bot/eval/opens-marks.tsv` (branch `preflop-exact`). The same check of the big blind's answers is being measured.
 
 ## Parts
 
