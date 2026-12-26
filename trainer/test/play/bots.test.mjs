@@ -5,7 +5,7 @@ import { deal, act, alive, legal, pot, publicLog, fromToken, shuffled, toChips, 
 import * as bot from "../../web/js/playbot.js";
 import { NodeView, libraryIndex, openFlop } from "../../web/js/tree.js";
 import { parse, names, classOf, COMBOS } from "../../web/js/cards.js";
-import { load, seeded } from "./engine.mjs";
+import { counted, load, seeded } from "./engine.mjs";
 import { install, stopWorkers } from "../core/shim.mjs";
 
 install();
@@ -344,11 +344,26 @@ test("the player's decisions are noted again when a saved hand is opened", async
 
 test("bots beat a caller and a random player", async () => {
   const { match } = await import("./arena.mjs");
-  // Longer matches with standard errors: arena.mjs.
-  for (const [foe, players] of [["caller", 6], ["random", 2]]) {
-    const m = match(call, { foe, hands: 960, players, ms: 10, seed: 1 });
+  // By a counted clock, so the same match every time, on any computer: every solve gets the fewest rounds the engine allows, as on the slowest
+  // phone (64 where hands are dealt out, 12 for a turn or river of two). Against callers with three players: at a table of six the luck is so
+  // large that 960 hands came out between 1.8 and 3.7 standard errors, and one run in a few failed.
+  // Three-handed it is 2.7 to 3.7. Another engine deals the bots other luck: should this fail then, look at more seeds and longer matches (arena.mjs).
+  for (const [foe, players] of [["caller", 3], ["random", 2]]) {
+    const m = match(await load({ clock: counted(10) }), { foe, hands: 960, players, ms: 10, seed: 1 });
     assert.ok(m.bb100 > 2 * m.error, `${foe}: ${m.bb100} +- ${m.error}`);
   }
+});
+
+test("a slow device gives the bots the time that enough rounds take, at once", () => {
+  const { nextPace, paceFor } = bot;
+  // 25 rounds in 650 ms on a turn of two: 60 are wanted, so the next one gets 60 / 25 times as long.
+  assert.equal(nextPace(650, { street: 2, many: false, iters: 25, exploit: 0.03 }), 1560);
+  assert.equal(nextPace(650, { street: 3, many: false, iters: 25, exploit: 0.003 }), 617.5, "it stopped because it was exact, not for time");
+  assert.equal(nextPace(650, { street: 1, many: false, iters: 64, exploit: null }), 2600, "never longer than this");
+  assert.equal(nextPace(650, { street: 2, many: true, iters: 250, exploit: null }), 1300, "with three players hands are dealt out, which takes more rounds");
+  assert.equal(nextPace(560, { street: 1, many: true, iters: 4000, exploit: null }), 550);
+  assert.equal(nextPace(900, {}), 900, "nothing was solved");
+  assert.deepEqual([paceFor(2600, 2, true), paceFor(2600, 2, false), paceFor(2600, 3, true), paceFor(650, 2, true)], [1300, 2600, 2600, 650]);
 });
 
 /** What a balanced bot does with these cards at the end of a line before the flop: {act: share}. */

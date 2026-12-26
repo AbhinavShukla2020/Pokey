@@ -2,8 +2,13 @@
 import fs from "node:fs";
 
 const dir = new URL("../../web/data/", import.meta.url);
-export async function load() {
-  const x = (await WebAssembly.instantiate(fs.readFileSync(new URL("engine.wasm", dir)), { env: { now_ms: () => performance.now() } })).instance.exports;
+/**
+ * `clock`: what the engine sees as the time, in ms. Its solves stop by it, so with the real one a busy computer makes other bots than a quiet
+ * one, and no match can be repeated. counted() is a clock that goes on by the same step each time it is looked at, once a round.
+ */
+export const counted = (step) => { let t = 0; return () => (t += step); };
+export async function load({ clock = () => performance.now() } = {}) {
+  const x = (await WebAssembly.instantiate(fs.readFileSync(new URL("engine.wasm", dir)), { env: { now_ms: clock } })).instance.exports;
   const put = (b) => {
     const p = x.alloc(b.length);
     new Uint8Array(x.memory.buffer, p, b.length).set(b);
