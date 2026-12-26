@@ -194,7 +194,7 @@ A hand after the flop is on the table at once and is then played out for up to 7
   `paired.mjs` lets two versions judge the same answers, which is what tells a change from chance: twelve players do not.
 * Home for a first visit is `js/home-land.js` (a show of one hand, then what the app does, all with real spots); once a hand was played or the game chosen it is the day in `js/home.js`. Tests get past the first page with `.ld-play` or by storing a `game`. `js/home-hand.js` is the hand on both, `js/chart-cloth.js` the chart in its table: it lights up with the answer, never before, and leaves out the cells under seats, bets and cards.
 * `js/first-spots.js` holds three opening charts so that the first hand needs no solver. `node trainer/first-spots.mjs` writes it: run it after every change of `data/preflop.bin`; `test/home/landing.test.mjs` compares them.
-* `js/review-cards.js`: `nextCard` (when a missed idea comes back) and `inOrder` (which of those due comes first: what belongs to a weakness, then what cost most).
+* `js/review-cards.js`: `nextCard` (when a missed idea comes back), `putOff` (the same after an answer that was not graded: later, and no better or worse known) and `inOrder` (which of those due comes first: what belongs to a weakness, then what cost most).
 * `go("practice", {spot})` deals a stored answer's spot unanswered, then others like it.
 * `go("practice", {mode})`: `"daily"` (today's session), `"ranges"` (questions about whole ranges), `"endless"`, `"review"`, `"hand"`.
 * `js/mix.js` decides what Endless deals. The setting `endless` is "both" (default), "pre" or "post"; `choice()` reads it, `fits(street)` tests a spot. It only deals what is on hand and solves beside the run.
@@ -254,7 +254,7 @@ solution so far. The margin keeps the share of the pot of the first answer (`hel
 gives a spot 20 s unless it says that it is plugged in, which only Chromium does. A street that something was solved on top of stays as it is.
 
 **Shares of the pot in multiway pots** come from dealt hands in the file, so they can be off by two points. On a river against one or two opponents `PotNode.at(c)` counts them exactly (`hand.exact`).
-`side(d)` in `multiway-read.js` (what can be read off a multiway decision without the list of pots; `multiway.js` waits for that list as it loads, so nothing on the way to Home may import it) says whether a hand has the price: 1, -1, or 0 where the figure is too near to say, and then no sentence claims a side. `reasons.js` goes by it too: 0 is "Can't tell." `test/multiway/river-share.test.mjs`.
+`side(d)` in `multiway-read.js` (what can be read off a multiway decision without the list of pots; Home needs it without the drills. No module waits for a file while it loads: `flopsIn`, `potsIn` and `listsIn` in `drills.js` and `multiway.js` resolve once the lists of flops and pots are here or are not waited for any longer, `DRILLS` is filled again then, and `isSure()`/`isWide()` go by a flop's name, never by the list) says whether a hand has the price: 1, -1, or 0 where the figure is too near to say, and then no sentence claims a side. `reasons.js` goes by it too: 0 is "Can't tell." `test/multiway/river-share.test.mjs`.
 
 **Multiway decisions** (`multiway-lib.js`, `multiway.js`): a Decision with `multi` comes from a stored pot with three or more
 players. It has no `view` and `eq` is null. `limits` gives, per action, the bb by which its value can be off; `grade` never calls a

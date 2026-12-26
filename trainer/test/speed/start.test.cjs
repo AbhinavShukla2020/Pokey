@@ -125,6 +125,22 @@ const CALM = { rtt: 0, mbps: 0, cache: "no-store", cut: "", miss: "", stall: "",
       await c.close();
     }
 
+    /* the lists of solved flops and pots never come: Practice opens and deals before the flop, in Endless, in the day's session and in a drill */
+    for (const [name, press] of [["Endless", (p) => p.click(".pr-big")], ["Today's session", (p) => p.locator(".pr-day .btn.main").first().click()], ["a drill for after the flop", (p) => p.evaluate(() => import("/js/app.js").then((m) => m.go("practice", { drill: "cbet-ip" })))]]) {
+      c = await context();
+      await set({ stall: "data/(flops|multi)/index" });
+      const from = Date.now();
+      p = await visit(c, "#practice");
+      const came = await p.waitForSelector(".pr-big", { timeout: 25000 }).then(() => Date.now() - from, () => 0);
+      ok(came > 0 && came < 4000, `Practice opens without the lists of flops and pots (${came ? `${came} ms` : "never"})`);
+      const pressed = Date.now();
+      await press(p);
+      const dealt = await p.waitForSelector(".pr-dock .act:not([disabled]), .pr-dock button", { timeout: 25000 }).then(() => Date.now() - pressed, () => 0);
+      ok(dealt > 0 && dealt < 5000, `  ${name} deals (${dealt ? `${dealt} ms` : "never"})`);
+      ok(!p.errs.length, "  no errors " + p.errs.join());
+      await c.close();
+    }
+
     /* a connection that breaks */
     for (const [cut, hash, sel, what] of [
       ["js/util\\.js", "", HAND, "a module of the frame"],

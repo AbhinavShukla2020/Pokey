@@ -1,5 +1,5 @@
-// What can be read off a decision with several players without the list of pots. On its own because multiway.js waits for that list while it
-// loads, and Home, which needs one of these for the tutor's facts, must not: on a slow line its first page would wait as well.
+// What can be read off a decision with several players without the list of pots. On its own so that Home, which needs one of these for the
+// tutor's facts, does not load the drills of multiway.js with it.
 import { isAggro, price, rival } from "./model.js";
 
 /** The kind of an action: "fold", "check", "call" or "raise", which a bet counts as. */
