@@ -5,7 +5,7 @@
 //   judged(d, i)   -> null | {fine, loss, slack}      worthWords(d, i) -> a sentence or two, or ""
 import { className, classOf } from "./cards.js";
 import { asSix } from "./trust.js";
-import { againstSmallBlind, needsPlay, noPlay, recordOf, threeBetOf, upWords } from "./bb-exact.js";
+import { againstSmallBlind, needsPlay, isCounted, noPlay, recordOf, solvedOf, threeBetOf, upWords } from "./bb-exact.js";
 
 const kind = (a) => (a.t === "f" ? 0 : a.t === "c" ? 1 : 2);
 const SIDE = ["fold", "call", "raise"];
@@ -58,6 +58,7 @@ export function judged(d, i) {
   const me = kind(d.acts[i]);
   const up = threeBetOf(d, i);
   if (up) return { fine: !up.wrong, loss: up.wrong ? up.trail : 0, slack: up.error };
+  if (isCounted(d, i)) return { fine: true, loss: 0, slack: 0.5 }; // the chart makes it: no rough count calls it wrong
   // Fold against call, measured: the recommended one is right, and the other one wrong only where the two are clearly apart.
   if (o && o.side !== "raise" && me < 2) return o.side === SIDE[me] || o.how !== "clear" ? { fine: true, loss: 0, slack: o.error } : { fine: false, loss: Math.abs(o.value), slack: o.error };
   // The clearest rival: whichever beats this action by most beyond what can be told.
@@ -68,6 +69,7 @@ export function judged(d, i) {
       if (o.mark === SIDE[1 - me] && out.fine) out = { fine: false, loss: Math.abs(o.value), slack: o.error };
       return;
     }
+    if (me === 1 && kind(d.acts[k]) === 2 && solvedOf(d)?.ahead === false) return; // no call is wrong for a 3-bet that is not ahead of it in solved pots
     const s = slack(d.acts[k], d.acts[i]);
     if (x - w[i] - s > out.loss - out.slack) out = { fine: x - w[i] <= s, loss: Math.max(0, x - w[i]), slack: s };
   });
@@ -83,7 +85,7 @@ export function worthWords(d, i) {
   const o = recordOf(d);
   const j3 = d.acts.findIndex((_, k) => threeBetOf(d, k));
   const up = j3 < 0 ? null : threeBetOf(d, j3);
-  if (o) return exactWords(d, i, o, up);
+  if (o) return exactWords(d, i, o, up ?? solvedOf(d));
   if (up && i === j3) return upWords(up);
   const v = [0, null, null];
   d.acts.forEach((a, k) => d.worth[k] !== null && (v[kind(a)] = d.worth[k]));
@@ -100,7 +102,7 @@ function exactWords(d, i, o, seldom) {
   const near = Math.abs(o.value) < 0.005;
   const out = [`Worked out on 24 flops, calling is worth ${near ? "as much as" : `about ${two(o.value)} ${o.value > 0 ? "more" : "less"} than`} folding, give or take ${two(o.error)}. That takes good play after the flop for granted.`];
   if (needsPlay(o)) out.push(`With the weaker play of our charts after the flop the call would ${o.own > 0.005 ? `earn only about ${two(o.own)}` : o.own < -0.005 ? `lose about ${two(o.own)}` : "earn nothing"}.`);
-  if (seldom) out.push(upWords(seldom));
+  if (seldom) out.push(upWords(seldom, true));
   else if (up >= 0) out.push(`3-bets were not checked like that. By a rougher count a 3-bet is worth ${Math.abs(d.worth[up]) < 0.05 ? "about the same as folding" : `about ${rough(d.worth[up])} ${d.worth[up] > 0 ? "more" : "less"} than folding`}${o.side !== "raise" && kind(d.acts[i]) === 2 ? `, which can be off by half a big blind${judged(d, i).fine ? ", so it is not called wrong" : ""}` : ""}.`);
   return out.join(" ");
 }

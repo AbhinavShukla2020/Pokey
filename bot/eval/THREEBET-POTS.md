@@ -119,3 +119,27 @@ So half of 24 or 36 flops is too few to tell which calls are weak, and it says n
 Written down before any of it was solved. The 105 hands that the app's rough count calls behind against at least one opener, against all four openers, on the first 24 flops, each at a weight of 0.0015, everything else as in the plan.
 Five of them (99, 77, 76s, 65s, 43s) were in the first part too: their values of the two runs show what the other hands in the range do to a value. If those differ by more than their errors, that is said and the larger error is used.
 Two footings and the rules that follow from them: `trainer/CONTRACT.md`, "3-bets there, judged by solved pots". One flop outside the set was solved for time: 170 s for both pots against 95 s with the short list, so about two to three hours in all.
+
+## Results of the second part
+
+All 192 pots solved to 0.3% or better, in 2 hours 45 minutes beside other work. `threebet-footings.tsv` has all 126 hands against each opener (the 26 of the first part from there), made by `threebet_footings.py`.
+
+**The two runs agree.** The five hands in both differ by less than the errors of the two values together, but for 43s against BTN where the big blind never calls a 4-bet: -0.08 ±0.16 and +0.14 ±0.12, a little more than that. It is undecided in both. The value of the first part is used.
+
+**How far the rough count was off**, solved value less rough one, with the best answer to a 4-bet:
+
+| Family | Median | Lowest | Highest |
+|---|---|---|---|
+| Pairs | +0.87 | -0.01 | +1.85 |
+| Suited, connected or one gap | +0.35 | -0.20 | +1.15 |
+| Other suited | +0.36 | +0.15 | +1.12 |
+| Suited aces | +0.11 | -0.29 | +0.57 |
+| Offsuit, connected or one gap | +0.37 | -0.13 | +0.77 |
+| Offsuit aces | +0.29 | -0.25 | +0.87 |
+| Other offsuit | +0.35 | +0.14 | +0.62 |
+
+So it was too low for nearly every kind of hand, weak offsuit ones too, and not only for those the first part had looked at.
+
+**What it comes to.** 149 of the 420 are behind on both footings. Against UTG that is only 22 hands, all weak and offsuit: UTG folds 56 to 59% on our chart, and then even K2s earns +0.39 ±0.11 by a 3-bet. That a hand like that pays says as much about the raiser's answers on our chart as about the hand. Take these values as true against our chart, not as proof that good players let such hands 3-bet.
+
+**Against the first part.** "Ones to rely on" was looser there: it moved the folds only on the first footing and took its error for both. Asked on both footings with their own errors, 99 against CO comes in, and 76s and 65s against UTG and 77 and 66 against CO go out: with 5 points fewer folds they are no longer ahead by more than the error.

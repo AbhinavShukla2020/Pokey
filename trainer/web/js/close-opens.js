@@ -99,7 +99,7 @@ export function corrected(pf, line) {
 export const byCheck = (q) => (openOf(q)?.from ? "By our own count" : "By a more exact check");
 export const UNCHECKED = "not checked";
 /** What a turned row says of its 3-bet: only counted roughly, or not at all. */
-const ROUGHLY = [UNCHECKED, "worse", "not sure"];
+const ROUGHLY = [UNCHECKED, "worse", "not sure", "good too"];
 /** Was the play at `i` itself measured, so that the words of the row speak of it? */
 export const checked = (freq, i) => !!freq.words && !ROUGHLY.includes(freq.words[i]);
 /** The big blind's answers: here the grid also has hands that were not measured or that the chart 3-bets, and `measured` has null for them. */
@@ -116,7 +116,7 @@ export function turnedRow(o, acts, was) {
   return Object.assign(acts.map((a, i) => ({ best: rest, other: 0 })[roleOf(o, a)] ?? ups[i]), { words: wordsOf(o, acts) });
 }
 const wordsOf = (o, acts) => acts.map((a) => ({ best: o.how === "lean" ? "a little better" : "better", other: o.how === "lean" ? "close" : "" })[roleOf(o, a)] ?? upWord(o));
-const upWord = (o) => { const t = upFor(o.seat, o.k); return t ? (t.wrong ? "worse" : "not sure") : UNCHECKED; };
+const upWord = (o) => { const t = upFor(o.seat, o.k); return t ? (t.wrong ? "worse" : t.good ? "good too" : "not sure") : UNCHECKED; };
 export function inWords(q, freq = q.freq) {
   const o = freq.words ? null : openOf(q);
   return o?.turned ? Object.assign([...freq], { words: wordsOf(o, q.acts.map((a) => (typeof a === "string" ? readAct(a) : a))) }) : freq;
@@ -153,7 +153,7 @@ export function openSay(o) {
 }
 export function closeness(q, i) {
   const up = threeBetOf(q, i);
-  if (up) return up.wrong ? null : { v: "close", rough: true, right: false, say: sayUp(up) };
+  if (up) return up.wrong || up.good ? null : { v: "close", rough: true, right: false, say: sayUp(up) };
   const o = q?.opened || (q?.ev ?? q?.e) ? null : openOf(q); // `opened`: the player made another size than the chart's
   const act = o && (typeof q.acts[i] === "string" ? readAct(q.acts[i]) : q.acts[i]);
   if (!act || !roleOf(o, act)) return null;

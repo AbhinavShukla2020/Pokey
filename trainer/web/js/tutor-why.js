@@ -7,6 +7,7 @@
 import { foldsAnyway, notAllWon } from "./realise.js";
 import { bb, pct, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, className, classOf, combo, listed, name, prettyAll, pretty, rank, read, suit, symbol } from "./cards.js";
+import { levelOf } from "./bb-exact.js";
 import { openOf } from "./close-opens.js";
 import { SEATS, STREETS, actLabel, isAggro, preflopMix, price, readPreKey, margin, slight } from "./model.js";
 import { strength } from "./dealer.js";
@@ -394,7 +395,7 @@ async function preflopWhy(d, chosen) {
   }
   const mixes = d.freq.filter((x) => x >= 0.15).length > 1;
   if (d.ev) return { lines, data };
-  lines.push(outOfOrder(v, cls) !== null ? "This hand is an odd one on the chart, so there is no pattern to explain in it." : openOf(d)?.from ? "The recommended play is not the chart's: the chart mostly 3-bets, but by our own rough count that falls behind. No share is known for the better play. Do not call the 3-bet a mistake." : d.freq.words ? "The recommended play comes from a more exact check of this hand and not from the chart: no share is known for it." : openOf(d)?.bb ? "What a call is worth against a fold was measured for this hand, see above. For a 3-bet there is only the rougher count, so do not rank it by that." : mixes ? "The chart mixes this hand. Such choices are often close, but the charts hold no values here to show it, so do not say what the difference is worth." : `The solver does one thing ${pct(d.freq[main])} of the time with this hand: a settled choice.`);
+  lines.push(outOfOrder(v, cls) !== null ? "This hand is an odd one on the chart, so there is no pattern to explain in it." : openOf(d)?.from ? "The recommended play is not the chart's: the chart mostly 3-bets, but by our own check that falls behind. No share is known for the better play. Do not call the 3-bet a mistake." : d.freq.words ? "The recommended play comes from a more exact check of this hand and not from the chart: no share is known for it." : openOf(d)?.bb ? "What a call is worth against a fold was measured for this hand, see above. For the 3-bet go by the figures of the solved pots there, and do not rank it by its share." : levelOf(d) ? `${levelOf(d)} Say so, and do not rank the two.` : mixes ? "The chart mixes this hand. Such choices are often close, but the charts hold no values here to show it, so do not say what the difference is worth." : `The solver does one thing ${pct(d.freq[main])} of the time with this hand: a settled choice.`);
   return { lines, data };
 }
 

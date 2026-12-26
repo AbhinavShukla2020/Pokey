@@ -6,7 +6,7 @@
 //
 // Every sentence is a claim about this very decision, made from the same solution as the figures, and only when it passes the
 // limits in SAY. test/tutor/plain-claims.mjs works each one out again; a sentence it does not know fails.
-import { needsPlay, threeBetOf } from "./bb-exact.js";
+import { levelOf, needsPlay, sayUp, threeBetOf } from "./bb-exact.js";
 import { closeness, openOf, openSay, tooClose, turnedSay } from "./close-opens.js";
 import { under, verdict } from "./honest.js";
 import { bb, sum } from "./util.js";
@@ -596,12 +596,14 @@ function against(d, m, list, when) {
   if (t.behind >= SAY.most) return `${when}, it is mostly with hands that are ahead of ${hand}.`;
   return t.behind > t.ahead + 0.05 ? `${when}, ${hand} is behind more often than ahead.` : "";
 }
-/** A 3-bet that nobody can call right or wrong? */
+/** A 3-bet that the chart seldom makes and that nobody calls wrong? */
 const openEnd = (d, i) => threeBetOf(d, i)?.wrong === false;
 /** What the player's own choice gives up or runs into before the flop. */
 function missedPre(d, i, x, m, opt) {
   const wrong = verdict(d, i, opt);
   const near = closeness(d, i);
+  const up = threeBetOf(d, i);
+  if (up?.good) return sayUp(up);
   if (near) return near.say; // no word against a choice that nobody can call wrong
   return under(wrong, slipPre(d, i, x, m, !!wrong));
 }
@@ -662,7 +664,7 @@ function unknown(d, i, m, opt) {
 /** Why, and, where the recommended play is not the chart's own, that it is not. */
 function pre(d, i, opt) {
   const out = preWords(d, i, opt);
-  const more = out && !openEnd(d, i) && turnedSay(openOf(d)); // there it stands under "The numbers", and there is enough to say
+  const more = out && !openEnd(d, i) && (turnedSay(openOf(d)) || (kindOf(d.acts[i]) !== "fold" && levelOf(d))); // there it stands under "The numbers", and there is enough to say
   return more ? { ...out, text: join([out.text, more]) } : out;
 }
 function preWords(d, i, opt) {
@@ -692,7 +694,7 @@ function preWords(d, i, opt) {
       const mine = /mostly plays/.test(x.lead);
       return doubt(`Our chart ${mine ? "plays" : "folds"} ${hand} but ${mine ? "folds" : "plays"} ${className(m.odd)}, and that makes no sense side by side. It is a gap in the training, not a lesson.`);
     }
-    case "3-bet in doubt": return doubt(`Our chart mostly 3-bets ${hand} here, but by a rough count of our own that falls behind, and we do not know what is best instead.`, PRE_RULES.fold.slice(0, 1));
+    case "3-bet in doubt": return doubt(`Our chart mostly 3-bets ${hand} here, but by our own check that falls behind, and we do not know what is best instead.`, PRE_RULES.fold.slice(0, 1));
     case "odd raiser": return doubt("Our small blind raises an odd mix of hands, so take the chart as a rough guide.", PRE_RULES.fold.slice(0, 1));
     case "rough": return doubt("Our solver seldom got to this spot in training, and its answers here do not fit together.");
     case "sizes disagree": return doubt(`For a slightly different raise size our charts give the opposite answer for ${hand}. So it is close, or one of them is wrong.`);

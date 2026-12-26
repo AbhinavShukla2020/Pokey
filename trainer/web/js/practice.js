@@ -371,7 +371,7 @@ class Run {
 /* ---------- pieces of the trainer ---------- */
 
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
-const WIDE = "Take this loosely: our solver calls too much here.";
+const WIDE = "Take this loosely: it is not settled whether our solver calls too much here.";
 /** Does an answer say something about the player? Not where the solver was guessing. */
 const judged = (e) => !e.d.rough && !e.d.proxy && counts(e.g);
 
@@ -1658,7 +1658,7 @@ function builder(onDone, onCancel) {
     const blind = (l) => !l?.length || l.some((x) => x === "SB" || x === "BB");
     const big = s.street === "preflop" ? s.spots?.includes("vs_3bet") && blind(s.villain) : s.pot?.includes("3bet") && (blind(s.hero) || blind(s.villain));
     const sure = v.ok ? sureSays(sureOf(v.spec)) : "";
-    loose.textContent = sure ? `${sure} ${/^Only/.test(sure) ? (table() > 6 && !bigNow() ? "" : "You can deal the rest too once it starts.") : "You can still play them."}` : big && looseNow() ? "3-bets from the blinds are included. Our solver still calls those with too many hands, so take their numbers loosely. The daily session leaves them out." : "";
+    loose.textContent = sure ? `${sure} ${/^Only/.test(sure) ? (table() > 6 && !bigNow() ? "" : "You can deal the rest too once it starts.") : "You can still play them."}` : big && looseNow() ? "3-bets from the blinds are included. It is not settled whether our solver calls those with too many hands, so take their numbers loosely. The daily session leaves them out." : "";
     return v;
   };
   const input = (label, key, place, tidy = (x) => x) => h("label.pr-field", h("span", label), h("input", { value: s[key] || "", placeholder: place, oninput: (e) => ((s[key] = tidy(e.target.value)), check()) }));

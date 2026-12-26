@@ -19,11 +19,22 @@ const at = async (line, hand, n = 6, stack = 100) => {
   return { d, pf, own: pf.chart?.[K[hand]] ?? pf.grid[K[hand]] };
 };
 const i = (d, t) => d.acts.findIndex((a) => a.t === t && !a.allin);
-/** Does the 3-bet fall behind the fold or the call by more than that can be off? Worked out from the file alone. */
-const behind = (s, h) => {
-  const [up, e, call, exact, ce] = file.ups[s][h];
-  return -up > Math.max(e, 0.05) || Math.min(call, exact) - up > Math.max(Math.hypot(e, ce), 0.05);
+/** What the solved pots say of the 3-bet, worked out from the file alone: CONTRACT.md, "3-bets there, judged by solved pots". */
+const solved = (s, h) => {
+  const p = file.pots[s][h];
+  if (!p) return null;
+  const [call, called] = [p[6], p[7]];
+  const feet = [p.slice(0, 3), p.slice(3, 6)];
+  const lost = ([v, f, c], x = 0) => -(v + x) > Math.max(f, 0.05) || call - (v + x) > Math.max(c, 0.05);
+  const won = ([v, f, c], x) => v + x > Math.max(f, 0.05) && v + x - call > Math.max(c, 0.05);
+  const folds = 0.05 * (4 - called); // 5 points more folds in the place of calls
+  return { behind: feet.every((q) => lost(q)), firm: feet.every((q) => lost(q)) && feet.every((q) => lost(q, folds)), leads: feet.every((q) => won(q, 0)), ahead: [0, folds, -folds].every((x) => feet.every((q) => won(q, x))), trail: Math.max(0, call) - Math.max(feet[0][0], feet[1][0]) };
 };
+/** Is a 3-bet that the chart makes at least one time in ten no longer judged by the chart? `main`: it is what the chart does most. */
+const off = (s, h, main) => { const v = solved(s, h); return file.ups[s][h][5] >= 10 && !!v?.behind && (!main || v.firm); };
+/** How many seldom 3-bets get which word, how many of them have no solved pot, and the often made ones that fall behind. */
+const COUNTED = [{ Mistake: 148, Good: 7, "Not sure": 363 }, 95];
+const OFF = ["BTN 82s"];
 const right = (g) => M.counts(g) && g.score === 100;
 const wrong = (g) => M.counts(g) && g.score < 100;
 
@@ -59,11 +70,12 @@ test("every hand is graded by what a call was measured to earn over a fold, and 
     assert.ok(!d.unsure, `${name} has an answer`);
     if (!r) { assert.ok(own[0] >= 0.795 || main === "raise", `${name} was left out as a fold`); assert.ok(!d.freq.words && !O.openOf(d)); continue; }
     const [mark, value, error, , , , , note] = r;
-    if (main === "raise" && behind(s, h)) continue; // a test of its own below
+    if (off(s, h, main === "raise") && main === "raise") continue; // a test of its own below
     if (main === "raise") {
       assert.equal(M.kindOf(d.acts[M.mainOf(d)]), "raise", name);
       assert.ok(right(up) && !d.freq.words && !O.openOf(d), name);
-      if (own[1] >= 0.15) assert.equal(right(call), d.worth[i(d, "r")] - d.worth[i(d, "c")] <= 0.5, `${name}: a call the chart makes too is judged against the 3-bet by the rougher count alone`);
+      if (solved(s, h) && !solved(s, h).ahead) assert.ok(right(call), `${name}: no call is wrong for a 3-bet that is not ahead in solved pots`);
+      else if (own[1] >= 0.15) assert.equal(right(call), d.worth[i(d, "r")] - d.worth[i(d, "c")] <= 0.5, `${name}: a call the chart makes too is judged against the 3-bet by the rougher count alone`);
       if (mark === "call") assert.ok(wrong(fold) && fold.loss === null, `${name}: a fold gives up the call at least`);
       continue;
     }
@@ -77,12 +89,10 @@ test("every hand is graded by what a call was measured to earn over a fold, and 
       clear++;
       assert.ok(wrong(other) && Math.abs(other.loss - Math.abs(value)) < 1e-9 && Math.abs(value) > Math.max(error, 0.05) && value > 0 === (side === "call"), `${name}: ${other.grade} ${other.loss} ${r}`);
     }
-    // The 3-bet: a seldom one and one that falls behind have tests of their own below; else what it was before, by its share and by the rougher count.
+    // The 3-bet: a seldom one and one that falls behind have tests of their own below; else the chart makes it, and no rough count calls it wrong.
     const j = i(d, "r");
-    if (file.ups[s][h][5] < 10 || behind(s, h)) continue;
-    const raw = own[j] >= Math.max(...own) - 1e-6 ? "best" : own[j] >= 0.15 ? "good" : own[j] >= 0.04 ? "inaccuracy" : "mistake";
-    const known = F.judged(d, j);
-    assert.equal(up.grade, known && raw !== "best" ? (known.fine ? "good" : known.loss <= 2 * known.slack ? "inaccuracy" : "mistake") : raw, `${name}: the 3-bet`);
+    if (file.ups[s][h][5] < 10 || off(s, h, false)) continue;
+    assert.equal(up.grade, own[j] >= Math.max(...own) - 1e-6 ? "best" : "good", `${name}: the 3-bet, which the chart makes`);
     assert.ok(up.loss === null && !up.tied && Math.abs(d.freq[j] - own[j]) < 1e-9, `${name}: a 3-bet has no verdict from the list`);
   }
   assert.ok(clear > 200, `${clear}`);
@@ -93,7 +103,7 @@ test("AA to QQ and AKs are 3-bets, and calling them is judged as the chart alone
     const { d, own } = await at(against(s), h);
     assert.equal(M.kindOf(d.acts[M.mainOf(d)]), "raise", `${s} ${h}`);
     assert.ok(wrong(M.grade(d, i(d, "f"))));
-    const known = F.judged(d, i(d, "c"));
+    const known = !solved(s, h) || solved(s, h).ahead ? F.judged(d, i(d, "c")) : null;
     if (known) assert.equal(known.fine, d.worth[i(d, "r")] - d.worth[i(d, "c")] <= 0.5, `${s} ${h}: only the 3-bet can make the call wrong`);
   }
 });
@@ -117,104 +127,140 @@ test("98s against UTG: a call, a fold is a mistake, and the words say why and on
   const numbers = F.worthWords(d, f);
   assert.match(numbers, /0\.26 bb more than folding, give or take 0\.15 bb\. That takes good play after the flop for granted\. .*only about 0\.03 bb/);
   assert.match((await H.sideBySide(d, f, c)).verdict, /Calling is worth about 0\.26 bb more than folding/);
-  assert.match(T.openFact(O.openOf(d)), /a 3-bet was only counted roughly/);
+  assert.match(T.openFact(O.openOf(d)), /this says nothing about a 3-bet/);
 });
 
-test("a 3-bet the chart seldom makes is a mistake where it falls behind by more than that can be off, and else nobody says", async () => {
-  const n = { wrong: 0, unsure: 0 };
+test("a 3-bet the chart seldom makes: a mistake or good only where solved pots say so on both footings, and else nobody says", async () => {
+  const n = { Mistake: 0, Good: 0, "Not sure": 0 };
+  let bare = 0;
   for (const s in SEATS) for (const h in file.ups[s]) {
     if (file.ups[s][h][5] >= 10) continue;
     const { d, own } = await at(against(s), h);
     const j = i(d, "r");
     const name = `${s} ${h}`;
     const g = M.grade(d, j);
-    // Worked out here once more from the file alone.
-    const [up, e, call, exact, ce] = file.ups[s][h];
-    const c = Math.min(call, exact);
-    const wrong = behind(s, h);
-    assert.equal(wrong, -up > Math.max(e, 0.05) || c - up > Math.max(Math.sqrt(e ** 2 + ce ** 2), 0.05), name);
-    n[wrong ? "wrong" : "unsure"]++;
+    const v = solved(s, h);
+    const want = v?.behind ? "Mistake" : v?.ahead ? "Good" : "Not sure";
+    n[want]++;
+    if (!v) bare++;
     assert.ok(own[j] < 0.1 && g.loss === null, name);
     assert.notEqual(M.kindOf(d.acts[M.mainOf(d)]), "raise", name);
-    if (wrong) assert.ok(M.counts(g) && g.score < 100 && g.grade !== "blunder", `${name}: ${g.grade}`);
-    else assert.ok(!M.counts(g) && M.labelOf(g) === "Not sure", `${name}: ${g.grade}`);
-    if ((n.wrong + n.unsure) % 8 === 0) { // the words take a while; test/tutor/pre-claims.mjs can read them all
+    if (want === "Mistake") assert.ok(M.counts(g) && g.score < 100 && g.grade !== "blunder", `${name}: ${g.grade}`);
+    else assert.ok(M.counts(g) === (want === "Good") && M.labelOf(g) === want, `${name}: ${g.grade}, not ${want}`);
+    if (Object.values(n).reduce((x, y) => x + y) % 8 === 0 || want === "Good") { // the words take a while; test/tutor/pre-claims.mjs can read them all
       await D.rangeEquity(d);
       await W.meetPre(d);
       const [first, ...rest] = Y.why(d, j).plain.text.split(/(?<=\.) /);
-      assert.match(first, wrong ? /^Raising is a mistake here\.$/ : /^Our chart (never|seldom) 3-bets this hand, but we could not check a 3-bet well enough to call it wrong\.$/, name);
+      assert.match(first, want === "Mistake" ? /^Raising is a (small )?mistake here\.$|^Raising is probably a mistake here\.$/ : want === "Good" ? /^Our chart (never|seldom) 3-bets this hand, but by our own check a 3-bet is a good play here too\.$/ : v ? /^Our chart (never|seldom) 3-bets this hand, but our own check could not show that a 3-bet is wrong\.$/ : /^Our chart (never|seldom) 3-bets this hand, but we could not check a 3-bet well enough to call it wrong\.$/, name);
       assert.ok(rest.length && !/not a 3-bet/.test(rest.join(" ")), name);
     }
     const numbers = F.worthWords(d, j);
-    assert.match(numbers, wrong ? /It falls behind by more than that can be off\.$/ : /That is too rough to call it wrong\.$/, name);
-    assert.ok(numbers.includes(`give or take ${e.toFixed(2)} bb`) && !/NaN|undefined|null|All three|give up too much/.test(numbers), `${name}: ${numbers}`);
-    for (const k of [i(d, "f"), i(d, "c")]) assert.ok(!/All three|gives up too much here\. A 3-bet .* wrong\.$/.test(F.worthWords(d, k)) || M.grade(d, k).score < 100, `${name}: ${F.worthWords(d, k)}`);
-    if (d.freq.words) assert.equal(d.freq.words[j], wrong ? "worse" : "not sure", name);
-    const v = (await H.sideBySide(d, i(d, "f"), j)).verdict;
-    if (/falls behind/.test(v)) assert.ok(-up > e, `${name}: ${v}`);
+    assert.match(numbers, want === "Mistake" ? /It falls behind by more than that can be off\.$/ : want === "Good" ? /It comes out ahead by more than that can be off\.$/ : v?.leads ? /It comes out ahead, but only while the raiser folds about as often as on our charts\.$/ : v ? /That is not enough to call it right or wrong\.$/ : /That count is too rough to call it wrong\.$/, name);
+    assert.ok(!/NaN|undefined|null|All three|give up too much/.test(numbers), `${name}: ${numbers}`);
+    if (v) { const p = file.pots[s][h]; const over = Math.max(0, p[6]); assert.ok(numbers.includes(`give or take ${p[over ? 2 : 1].toFixed(2)} bb`) && (Math.abs(p[0] - over) < 0.005 || numbers.includes(`a 3-bet is worth about ${Math.abs(p[0] - over).toFixed(2)} bb ${p[0] > over ? "more" : "less"} than a ${over ? "call" : "fold"}`)), `${name}: ${numbers}`); }
+    for (const k of [i(d, "f"), i(d, "c")]) assert.ok(!/All three/.test(F.worthWords(d, k)), `${name}: ${F.worthWords(d, k)}`);
+    if (d.freq.words) assert.equal(d.freq.words[j], { Mistake: "worse", Good: "good too", "Not sure": "not sure" }[want], name);
+    for (const k of ["f", "c"]) { // set beside another play, the 3-bet is behind it only where that is so on both footings
+      const said = (await H.sideBySide(d, i(d, k), j)).verdict;
+      if (/falls behind/.test(said)) assert.ok(v?.behind, `${name}: ${said}`);
+      if (/good play here too/.test(said)) assert.equal(want, "Good", `${name}: ${said}`);
+    }
     // At seven and eight seats, with a table that has folded in front, it is the same spot.
     if (K[h] % 9 === 0) for (const seats of [7, 8]) assert.deepEqual(M.grade((await at(against(s, seats), h, seats)).d, j), g, `${name} at ${seats}`);
   }
-  assert.deepEqual(n, { wrong: 312, unsure: 206 });
+  assert.deepEqual([n, bare], COUNTED);
 });
 
-test("a 3-bet the chart makes at least one time in ten is never called wrong for the count, and never right where it falls behind", async () => {
+test("a 3-bet the chart makes at least one time in ten is never called wrong, and not right where it falls behind", async () => {
   const hit = [];
   for (const s in SEATS) for (const h in file.ups[s]) {
-    if (file.ups[s][h][5] < 10 || !behind(s, h)) continue;
+    if (file.ups[s][h][5] < 10) continue;
     const { d, pf, own } = await at(against(s), h);
     const [f, c, j] = ["f", "c", "r"].map((t) => i(d, t));
     const name = `${s} ${h}`;
     const g = M.grade(d, j);
+    const chartMain = own[j] >= Math.max(...own) - 1e-9;
+    if (!off(s, h, chartMain)) {
+      if (chartMain) assert.equal(M.labelOf(g), "Best", `${name}: the 3-bet stays the play to learn`);
+      assert.equal(B.threeBetOf(d, j), null, name);
+      continue;
+    }
     hit.push(name);
-    assert.ok(own[j] >= 0.1 && !M.counts(g) && M.labelOf(g) === "Not sure", `${name}: ${g.grade}`);
-    // The recommended play is one of the other two, and only a clear mark puts it in the place of a 3-bet.
+    assert.ok(!M.counts(g) && M.labelOf(g) === "Not sure", `${name}: ${g.grade}`);
     const main = M.mainOf(d);
+    const r = file.marks[s][h];
+    if (chartMain && !(r && r[0] !== "close" && !r[7])) { assert.equal(d.unsure, "3-bet in doubt", name); continue; }
     assert.notEqual(main, j, name);
-    if (own[j] >= Math.max(...own)) {
-      const r = file.marks[s][h];
-      assert.ok(r[0] !== "close" && !r[7], name);
+    if (chartMain) {
       assert.equal(M.kindOf(d.acts[main]), r[0], name);
       assert.ok(right(M.grade(d, main)) && wrong(M.grade(d, r[0] === "call" ? f : c)), name);
       assert.equal(d.freq.words[j], "not sure");
       assert.equal(d.freq[j], 0, "it has no share as a play to learn");
-    } else assert.equal(main, own[c] > own[f] ? c : f, name);
+    }
     await D.rangeEquity(d);
     await W.meetPre(d);
-    assert.match(Y.why(d, j).plain.text, /^Our chart (mostly 3-bets this hand|3-bets this hand now and then), but by a rough count of our own that falls behind, so we call it neither right nor wrong\./, name);
-    assert.match(F.worthWords(d, j), /so we call it neither right nor wrong\.$/, name);
+    assert.match(Y.why(d, j).plain.text, /^Our chart (mostly 3-bets this hand|3-bets this hand now and then), but by our own check that falls behind, so we call it neither right nor wrong\./, name);
+    assert.match(F.worthWords(d, j), /so we do not call it wrong\.$/, name);
     for (const k of [f, c]) assert.doesNotMatch((await H.sideBySide(d, k, j)).verdict, /is better: a 3-bet|clearly/, name);
     assert.ok(pf.ups[K[h]], `${name}: Study says so too`);
     for (const seats of [7, 8]) assert.deepEqual(M.grade((await at(against(s, seats), h, seats)).d, j), g, `${name} at ${seats}`);
   }
-  assert.deepEqual(hit, ["UTG A3o", "UTG 95s", "HJ 32s", "CO 43s", "CO 65s", "BTN 82s"]);
+  assert.deepEqual(hit, OFF);
 });
 
-test("65s against the cutoff: a call, and it is said what the chart does and on what that rests", async () => {
+test("where the 3-bet is the chart's play and is neither ahead nor behind in solved pots, it and the call are both right, and that is said", async () => {
+  const level = [];
+  for (const s in SEATS) for (const h in file.pots[s]) {
+    const { d, own } = await at(against(s), h);
+    const [f, c, j] = ["f", "c", "r"].map((t) => i(d, t));
+    const [v, r] = [solved(s, h), file.marks[s][h]];
+    const say = B.levelOf(d);
+    const is = own[j] > Math.max(own[f], own[c]) && !v.ahead && !off(s, h, true) && r?.[0] === "call" && !r[7];
+    assert.equal(!!say, is, `${s} ${h}: ${say}`);
+    if (!is) continue;
+    level.push(`${s} ${h}`);
+    assert.equal(/hangs on how often the raiser folds/.test(say), v.behind, `${s} ${h}`);
+    assert.ok(right(M.grade(d, c)) && right(M.grade(d, j)) && !right(M.grade(d, f)), `${s} ${h}`);
+    await D.rangeEquity(d);
+    await W.meetPre(d);
+    for (const k of [c, j]) assert.ok(Y.why(d, k).plain.text.endsWith(say), `${s} ${h}: ${Y.why(d, k).plain.text}`);
+    assert.ok(!Y.why(d, f).plain.text.includes(say));
+    assert.ok(T.decisionFacts ? T.decisionFacts(d, c).join(" ").includes(say) : true);
+  }
+  assert.ok(level.includes("CO TT") && level.includes("CO 65s"), level.join(", "));
+});
+
+test("65s against the cutoff: the chart's 3-bet is the play to learn again, and the call is not wrong", async () => {
   const { d } = await at(against("CO"), "65s");
   const [f, c, j] = ["f", "c", "r"].map((t) => i(d, t));
-  assert.deepEqual([f, c, j].map((k) => M.labelOf(M.grade(d, k))), ["Mistake", "Best", "Not sure"]);
-  await D.rangeEquity(d);
-  await W.meetPre(d);
-  assert.match(Y.why(d, c).plain.text, /Our chart 3-bets this 62% of the time, but by a rough count of our own a call does better\./);
-  assert.equal(O.byCheck(d), "By our own count");
-  assert.match(T.openFact(O.openOf(d)), /say that the chart alone would 3-bet/);
+  assert.equal(M.mainOf(d), j);
+  assert.deepEqual([f, c, j].map((k) => M.labelOf(M.grade(d, k))), ["Mistake", "Good", "Best"]);
+  assert.equal(O.openOf(d), null);
 });
 
-test("without a clear mark for call against fold a 3-bet that falls behind leaves the whole spot in doubt", () => {
+test("what follows for a hand whose 3-bet is the chart's play, by what the solved pots say", () => {
   const raise = { side: "raise", mark: "call" };
-  const off = B.sortUp([-0.6, 0.3, 0.2, 0.2, 0.1, 60]);
-  assert.ok(off.often && !off.wrong);
-  assert.equal(B.sortUp([0.1, 0.3, 0.2, 0.2, 0.1, 60]), null, "not behind: judged as before");
-  assert.equal(B.settle(raise, off).side, "call");
-  for (const o of [{ ...raise, mark: "close" }, { ...raise, weakly: true }]) assert.equal(B.settle(o, off), o, "stays without a play");
-  assert.equal(B.settle(raise, null), raise);
-  assert.equal(B.sortBB(["call", 0.2, 0.15, 0.1, 10, 30, 60, "borderline"]).weakly, true);
+  const rough = [-0.6, 0.3, 0.2, 0.2, 0.1, 60];
+  const pot = (v, called = -4) => [v, 0.2, 0.2, v, 0.2, 0.2, 0.3, called, 24];
+  const far = B.sortUp(rough, pot(-0.9));
+  assert.ok(far.often && far.behind.any && far.firm && !far.wrong && !far.good);
+  assert.equal(B.settle(raise, far).side, "call");
+  for (const o of [{ ...raise, mark: "close" }, { ...raise, weakly: true }]) assert.equal(B.settle(o, far), o, "stays without a play");
+  const near = B.sortUp(rough, pot(-0.1)); // behind, but not with 5 points more folds
+  assert.ok(near.behind.any && !near.firm);
+  assert.equal(B.settle(raise, near), raise);
+  assert.ok(!B.sortUp(rough).behind.any, "no solved pot: the rough count alone speaks against nothing");
+  const seldom = [...rough.slice(0, 5), 3];
+  assert.deepEqual([pot(-0.9), pot(-0.1), pot(0.3), pot(0.4), pot(1.2), undefined].map((p) => { const t = B.sortUp(seldom, p); return [t.wrong, t.good]; }), [[true, false], [true, false], [false, false], [false, false], [false, true], [false, false]]);
+  assert.ok(!B.sortUp(seldom, [...pot(-0.9).slice(0, 3), 0.3, 0.2, 0.2, 0.3, -4, 24]).wrong, "one footing is not enough");
 });
-test("such a spot is in doubt from the start, and nothing in it is graded", async () => {
-  const { d } = await at(against("CO"), "65s");
+test("without a clear mark for call against fold such a spot is in doubt from the start, and nothing in it is graded", async () => {
+  // A hand the chart 3-bets now and then, and whose 3-bet falls behind.
+  const [s, h] = Object.keys(SEATS).flatMap((x) => Object.keys(file.ups[x]).map((y) => [x, y])).find(([x, y]) => off(x, y, false) && file.ups[x][y][5] < 34) ?? [];
+  if (!s) return;
+  const { d } = await at(against(s), h);
   const j = i(d, "r");
-  const e = { ...d, unsure: undefined, freq: d.acts.map((_, k) => (k === j ? 0.62 : k === i(d, "c") ? 0.38 : 0)) }; // as if nothing had been put in the place of the chart's row
+  const e = { ...d, unsure: undefined, freq: d.acts.map((_, k) => (k === j ? 0.62 : k === i(d, "c") ? 0.38 : 0)) }; // as if the chart mostly did it
   assert.ok(B.noPlay(e, j));
   F.doubtSmallBlind(e);
   assert.equal(e.unsure, "3-bet in doubt");
@@ -257,7 +303,7 @@ test("the play against the chart is never given a share, and never put on the so
     }
     assert.ok(o.from ? own[2] > Math.max(own[0], own[1]) : (o.side === "call") !== own[1] > own[0]);
   }
-  assert.equal(turned, 19); // 65s against CO, whose 3-bet falls behind, and the 20 named by the check less 96s and 85s against UTG, which stay with the chart as "either"
+  assert.equal(turned, 18); // the 20 named by the check less 96s and 85s against UTG, which stay with the chart as "either"
 });
 
 test("96s and 85s against UTG: either", async () => {

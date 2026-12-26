@@ -124,6 +124,7 @@ and the multiway pots after it. The program says how long is left after every fl
   pay for themselves. `trainer/jobs.sh threebets` measures that by playing them out on solved flops and writes
   `web/data/threebets.json`. The app takes the mark away by itself when the file says so and was made from these very charts;
   without it, or after new charts, the mark stays (`looseThreeBets` in `js/seats.js`).
+  It is not settled: the last count (`bot/eval/THREEBET-POTS.md`) is over the limit in two of four pots, by less than its error. So the app says that, and not that too many hands are called.
 * A dealt flop is one of the 36 stored ones, whatever its suits, 2.4% of the time (12 flops 0.8%, 24 flops 1.7%). So the library is for Practice
   and Study; more lines in it do not make Play grade many more flops.
 * **Nearly the same pot.** Play also takes a stored flop for a pot with the same ranges and slightly different money, and says so under

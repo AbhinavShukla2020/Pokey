@@ -1,7 +1,7 @@
 // Which spots the solver is sure of today. Practice deals only these unless the player asks for all.
 //
 // Left out, with what was measured:
-//   3-bet and 4-bet pots, and facing a 3-bet   callers go on with too many hands (trainer/threebets.mjs)
+//   3-bet and 4-bet pots, and facing a 3-bet   callers may go on with too many hands, not settled (trainer/threebets.mjs)
 //   the small blind first in, and limped pots  it limps far more than other solvers do
 //   a raise faced outside the big blind        what most calls are worth cannot be told yet, and some lose (bot/eval)
 //   limpers, squeezes, big opens               rare in training, single hands out of order
