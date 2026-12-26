@@ -111,3 +111,11 @@ So half of 24 or 36 flops is too few to tell which calls are weak, and it says n
 ## Not covered
 
 3-bets of the small blind, other sizes of the open or the 3-bet, other stacks, pots with a caller in between, and the seven- and eight-handed charts on their own.
+
+---
+
+# Second part: all hands that the rough count calls behind
+
+Written down before any of it was solved. The 105 hands that the app's rough count calls behind against at least one opener, against all four openers, on the first 24 flops, each at a weight of 0.0015, everything else as in the plan.
+Five of them (99, 77, 76s, 65s, 43s) were in the first part too: their values of the two runs show what the other hands in the range do to a value. If those differ by more than their errors, that is said and the larger error is used.
+Two footings and the rules that follow from them: `trainer/CONTRACT.md`, "3-bets there, judged by solved pots". One flop outside the set was solved for time: 170 s for both pots against 95 s with the short list, so about two to three hours in all.
