@@ -1,7 +1,9 @@
 import { hasGoogle, readConfig, refusal } from "./config.js";
 import { createApp } from "./app.js";
+import { stepDown } from "./step-down.js";
 
 const cfg = readConfig();
+stepDown(cfg.dataDir);
 const stop = (why) => {
   console.error(why);
   process.exit(1);

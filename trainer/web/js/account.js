@@ -1,6 +1,9 @@
-// Signing in, sync status and account settings, as one element for the More screen.
+// Signing in, sync status and account settings, as one element for the More screen. The locked door (gate.js) uses its forms as well.
 import { h, fill, toast } from "./util.js";
 import * as store from "./store.js";
+
+/** The styles of everything about accounts; the page itself does not list them. */
+export const styled = new Promise((done) => document.head.append(h("link", { rel: "stylesheet", href: new URL("../css/gate.css", import.meta.url).href, onload: done, onerror: done })));
 
 const s = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
@@ -15,7 +18,7 @@ const oldPassword = (label = "Password") => field(label, "password", { type: "pa
 const newPassword = (label) => field(label, "next", { type: "password", autocomplete: "new-password", minlength: "10", maxlength: "200" }, "At least 10 characters.");
 
 /** A form that shows its own errors and cannot be sent twice. `send` gets the fields by name. */
-function form(send, main, ...kids) {
+export function form(send, main, ...kids) {
   const err = h("p.bad", { role: "alert", hidden: true });
   const btn = h(main.danger ? "button.btn" : "button.btn.main", { type: "submit", style: main.danger && RED }, main.text);
   let busy = false;
@@ -37,33 +40,107 @@ function form(send, main, ...kids) {
   return h("form.stackv", { onsubmit, method: "post", style: { "max-width": "480px" } }, kids, err, h("div.wrap", btn, main.cancel && h("button.btn", { type: "button", onclick: main.cancel }, "Cancel")));
 }
 
+/* Who can see what: one text, shown before an account is made and for good in the account's settings. It has to stay true. */
+
+const SEEN = [
+  "Your practice hands: what you chose, how it was graded, and your results. Hands already on this device count too if you add them.",
+  "The spots you study or save, and the hands you enter from real games.",
+  "Everything you write to the tutor, and what it answers.",
+  "Your name and email address, and when you last used the site.",
+];
+export const noticeText = () => h("div.stackv.nt-who",
+  h("p", "The person who runs this site can see what you do in Pokey:"),
+  h("ul", SEEN.map((x) => h("li", x))),
+  h("p", "They cannot see your password. Other players see nothing of yours. What you ask the tutor also goes to Anthropic, whose AI, Claude, answers it."),
+  h("p", "You can take a copy of your data or delete your account at any time, in More under Account and data."));
+export const agreeBox = () => h("label.nt-agree", h("input", { type: "checkbox", name: "accept", required: true }), h("span", "I understand that the person who runs this site can see this, and I agree."));
+
+/** Google's own mark in its own colours, as their rules for the button ask. */
+function mark() {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 48 48");
+  s.setAttribute("aria-hidden", "true");
+  for (const [c, d] of [
+    ["#EA4335", "M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"],
+    ["#4285F4", "M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"],
+    ["#FBBC05", "M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"],
+    ["#34A853", "M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"],
+  ]) {
+    const p = document.createElementNS(s.namespaceURI, "path");
+    p.setAttribute("fill", c);
+    p.setAttribute("d", d);
+    s.append(p);
+  }
+  return s;
+}
+/** `before` runs just before the page leaves for Google. */
+export function googleButton({ prove = false, before, text = "Continue with Google" } = {}) {
+  const err = h("p.bad", { role: "alert", hidden: true });
+  const b = h("button.btn.gg", { type: "button", onclick: async () => {
+    b.disabled = true;
+    err.hidden = true;
+    try {
+      before?.();
+      await store.toGoogle(prove);
+    } catch (e) {
+      err.textContent = e.message;
+      err.hidden = false;
+      b.disabled = false;
+    }
+  } }, mark(), h("span", text));
+  addEventListener("pageshow", (e) => e.persisted && (b.disabled = false)); // back from Google by the back button
+  return h("div.stackv", b, err);
+}
+
+/** What the way back from Google says, by the word in the address. */
+export const BACK = {
+  cancelled: "You left Google before finishing. Nothing was changed.",
+  failed: "Google sign-in did not work this time. Please try again.",
+  expired: "That took too long, or was started in another browser. Please try again.",
+  busy: "Too many tries. Wait a few minutes and try again.",
+  unverified: "Google has not confirmed that this email address is yours, so it cannot be used here.",
+  closed: "There is no account for that Google address, and new accounts are closed to it. Ask the person who runs this site.",
+  taken: "That email address already belongs to another Google account here. Ask the person who runs this site.",
+  other: "That was a different Google account from the one you are signed in with. Nothing was changed.",
+};
+/** Read the word once and take it out of the address. */
+export function cameBack() {
+  const how = new URLSearchParams(location.search).get("signin");
+  if (how !== null) history.replaceState(null, "", location.pathname + location.hash);
+  return how;
+}
+const PROVED = "pokey-proved";
+export const proved = () => { try { sessionStorage.setItem(PROVED, Date.now()); } catch { /* it is asked again */ } };
+const isProved = () => { try { return Date.now() - sessionStorage.getItem(PROVED) < 9 * 60e3; } catch { return false; } };
+
 /** The next person must not find the last one's table or chat still open. */
 const afresh = () => store.status.stale && location.reload();
 
-function signedOut(view) {
+/** `view.tried`: offer signing in before a new account. */
+export function signedOut(view) {
   const info = store.server.info;
   const ended = store.status.state === "signed-out" && store.status.user;
-  const canJoin = info.signups !== "closed" && !ended;
+  const canJoin = /^(open|invite)$/.test(info.signups) && !ended;
   const hands = store.all("sessions").reduce((n, x) => n + (x.hands?.length || 0), 0);
   const some = !ended && ["sessions", "cards", "chats", "meta"].some((k) => store.all(k).length);
   let how = canJoin && !view.tried ? "signup" : "login";
   const body = h("div");
   const tabs = canJoin && h("div.seg", { role: "group", "aria-label": "Account" }, [["signup", "Create account"], ["login", "Sign in"]].map(([k, t]) =>
     h("button", { type: "button", "data-how": k, onclick: () => ((how = k), draw()) }, t)));
+  const keep = h("input", { type: "checkbox", name: "adopt", checked: true });
   function draw() {
     tabs && [...tabs.children].forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.how === how)));
     const join = how === "signup";
-    const keep = h("input", { type: "checkbox", name: "adopt", checked: true, style: { width: "20px", "min-height": "20px", flex: "none" } });
     fill(body, form(async (v) => {
-      await store.signIn(how, { email: v.email, password: v.password || v.next, ...(v.invite && { invite: v.invite }) }, { adopt: !some || !!v.adopt });
+      await store.signIn(how, { email: v.email, password: v.password || v.next, ...(v.invite && { invite: v.invite }), ...(v.accept && { accept: true }) }, { adopt: !some || keep.checked });
       afresh();
       toast(join ? "Account created" : "Signed in");
     }, join ? { text: "Create account", busy: "Creating" } : { text: "Sign in", busy: "Signing in" },
     email(ended ? ended.email : undefined),
     join ? newPassword("Password") : oldPassword(),
     join && info.signups === "invite" && field("Invite code", "invite", { autocomplete: "off", autocapitalize: "none" }, "From the person who runs this server."),
-    some && h("label", { class: "wrap", style: { "flex-wrap": "nowrap", "min-height": "44px" } }, keep, h("span", `Add what is on this device${hands ? ` (${s(hands, "hand")})` : ""} to the account`)),
-    join && h("p.soft", h("small", "There is no way to reset a forgotten password by email, so keep it in your password manager."))));
+    join && h("p.soft", h("small", "There is no way to reset a forgotten password by email, so keep it in your password manager.")),
+    join && info.notice && [h("h3", "Who can see what you do here"), noticeText(), agreeBox()]));
   }
   draw();
   return [
@@ -71,14 +148,18 @@ function signedOut(view) {
     h("p.soft", ended
       ? `Your sign-in as ${ended.email} has ended. Your history is still on this device, and new hands will sync once you are back in.`
       : canJoin ? "Your history is only on this device. With an account it is kept on this server and follows you between phone and computer."
-        : "Your history is only on this device. New accounts are closed on this server; sign in if you already have one."),
+        : info.signups === "list" ? "Your history is only on this device. Sign in to keep it on this server." : "Your history is only on this device. New accounts are closed on this server; sign in if you already have one."),
+    some && h("label.nt-agree", keep, h("span", `Add what is on this device${hands ? ` (${s(hands, "hand")})` : ""} to the account`)),
+    info.google && [googleButton({ before: () => store.adoptLater(!some || keep.checked) }), h("p.nt-or", h("span", "or with email"))],
     tabs, body,
+    info.google && info.signups === "list" && !ended && h("p.soft", h("small", "New accounts are made with Google. The email form is for people who already have a password here.")),
     ended && h("div.wrap", h("button.btn.quiet", { type: "button", onclick: () => view.open("leave") }, "Use another account")),
   ];
 }
 
 function account(view) {
   const user = store.status.user;
+  const me = store.server.info.user;
   const line = h("p", { role: "status" });
   const problem = h("p.warn", { hidden: true });
   const update = () => {
@@ -100,10 +181,33 @@ function account(view) {
   } }, "Sync now");
   return [
     h("h2", "Your account"),
-    h("div.acc-who", h("span.acc-mark", { "aria-hidden": "true" }, user.email[0]?.toUpperCase()), h("div", h("p", "Signed in as ", h("strong", { style: { "overflow-wrap": "anywhere" } }, user.email)), line, problem)),
+    h("div.acc-who", h("span.acc-mark", { "aria-hidden": "true" }, user.email[0]?.toUpperCase()), h("div", h("p", "Signed in as ", h("strong", { style: { "overflow-wrap": "anywhere" } }, user.email), me.google && " with Google"), line, problem)),
     h("div.acc-acts", now, h("button.btn", { type: "button", onclick: () => view.open("leave") }, "Sign out"),
-      h("button.btn.quiet", { type: "button", onclick: () => view.open("password") }, "Change password"), h("button.btn.quiet", { type: "button", onclick: () => view.open("delete") }, "Delete account")),
+      me.password !== false && h("button.btn.quiet", { type: "button", onclick: () => view.open("password") }, "Change password"), takeAway(), h("button.btn.quiet", { type: "button", onclick: () => view.open("delete") }, "Delete account")),
+    store.server.info.notice && h("div.nt-stand", h("h3", "Who can see what you do here"), noticeText(), me.accepted && h("p.soft", h("small", `You agreed to this on ${new Date(me.accepted).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}.`))),
   ];
+}
+/** Everything the server holds about this person, as one file. */
+export const takeAway = () => h("a.btn.quiet", { href: "api/export", download: "pokey-my-data.json" }, "Download my data");
+
+/** The server waits: for a yes to the notice, or because access was switched off. */
+export function held(view) {
+  const me = store.server.info.user;
+  const foot = h("div.acc-acts", takeAway(), h("button.btn.quiet", { type: "button", onclick: () => view.open("delete") }, "Delete my account"),
+    h("button.btn.quiet", { type: "button", onclick: async () => {
+      try {
+        await store.signOut({ force: true });
+        location.reload();
+      } catch (e) {
+        toast(e.message);
+      }
+    } }, "Sign out"));
+  if (me.wait === "off") return [h("h2", "Your access has been switched off"), h("p", `The person who runs this site has switched off access for ${me.email}. Ask them if you think that is a mistake. You can still take your data with you or delete your account.`), foot];
+  return [h("h2", "Who can see what you do here"), noticeText(),
+    form(async () => {
+      await store.agree();
+      toast("Thank you. You are in.");
+    }, { text: "Continue", busy: "Opening your account" }, agreeBox()), foot];
 }
 
 /** Signing out needs no question unless something would be lost. */
@@ -127,7 +231,7 @@ function leaving(view) {
   return [h("h2", "Sign out"), box];
 }
 
-const PAGES = {
+export const PAGES = {
   leave: leaving,
   password: (view) => [
     h("h2", "Change password"),
@@ -142,11 +246,13 @@ const PAGES = {
   delete: (view) => [
     h("h2", "Delete account"),
     h("p", "This deletes your account and all of its hands, cards, chats and reports from the server and this device. It cannot be undone."),
-    form(async (v) => {
+    store.server.info.user?.wait === "off" && h("p.soft", "Because your access is switched off, a scrambled fingerprint of your address stays, so that a new account does not switch it on again."),
+    store.server.info.user?.password === false && !isProved() ? [h("p", "Confirm with Google that it is you. You come back here to delete the account."), googleButton({ prove: true, text: "Confirm with Google" }), h("div.wrap", h("button.btn", { type: "button", onclick: () => view.open(null) }, "Cancel"))]
+      : form(async (v) => {
       await store.deleteAccount(v.password);
       afresh();
       toast("Account deleted");
-    }, { text: "Delete for good", busy: "Deleting", danger: true, cancel: () => view.open(null) }, oldPassword()),
+    }, { text: "Delete for good", busy: "Deleting", danger: true, cancel: () => view.open(null) }, store.server.info.user?.password === false ? null : oldPassword()),
   ],
 };
 
@@ -171,10 +277,11 @@ function elsewhere() {
 const phone = () => window.pokeyApp && h("div", h("button.btn", { type: "button", onclick: () => window.pokeyApp.open() }, "Phone settings"), h("p.soft", h("small", "Save or add a copy of your history, give the tutor a Claude key, or use your own server.")));
 
 /** An element that keeps itself up to date for as long as it is on the page. */
-export function accountPanel() {
+export function accountPanel({ page: first = null } = {}) {
   const root = h("section.panel.stackv.acc", { "aria-label": "Account" });
-  let page = null;
+  let page = first;
   let shown;
+  let last;
   let placed = false;
   const view = { tried: false, update: null, open(p) {
     page = p;
@@ -186,15 +293,16 @@ export function accountPanel() {
     placed ||= root.isConnected;
     if (placed && !root.isConnected) return stop();
     const st = store.status;
-    const mode = window.claude || !store.server.info ? "elsewhere" : store.server.info.user && st.where === "server" ? "in" : "out";
+    const mode = window.claude || !store.server.info ? "elsewhere" : store.server.info.user?.wait ? "held" : store.server.info.user && st.where === "server" ? "in" : "out";
     // Only a real change of view redraws, so nothing being typed is lost when a sync comes in.
     const key = [mode, st.user?.id, mode === "elsewhere" && [st.where, st.state, st.server], mode === "out" && st.state].join("|");
     if (shown === key) return view.update?.();
-    if (shown !== null && shown !== undefined) page = null;
+    if (shown && last !== "elsewhere") page = null; // before the server has answered nothing was chosen yet
+    last = mode;
     shown = key;
     view.update = null;
     if (mode === "in") view.tried = true;
-    fill(root, mode === "elsewhere" ? elsewhere() : page ? PAGES[page](view) : mode === "in" ? account(view) : signedOut(view), phone());
+    fill(root, mode === "elsewhere" ? elsewhere() : page ? PAGES[page](view) : mode === "held" ? held(view) : mode === "in" ? account(view) : signedOut(view), phone());
   }
   const stop = store.watch(draw);
   draw();

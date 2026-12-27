@@ -42,7 +42,7 @@ First in, `js/close-opens.js` has the last word over the chart: hand by hand val
 | Study, Learn, Quickfire, Progress | `web/js/{study*,learn,lessons,quickfire*,leaks,patterns,skills,progress*}.js` | in use |
 | Tutor | `web/js/{ai,tutor*,coach*}.js` | tested against a stand-in; answers of the real model have not been checked. With a key, run `node trainer/test/tutor/eval/run.mjs --live --yes DIR` first (CONTRACT.md, "Evaluation set"). It costs money |
 | Hosted copy | `hosted.sh`, `pack.mjs`, `plain.mjs` | in use; see step 6 below |
-| Server, accounts, sync | `server/`, `web/js/{store,account}.js` | tested; see `server/README.md` |
+| Server, accounts, sync | `server/`, `web/js/{store,account}.js` | tested; see `server/README.md`. Required accounts, Google sign-in and the owner's Friends page: tested against a pretend Google only. Going online: `server/DEPLOY.md` |
 | iPhone app | `ios/` | builds, inner parts tested on a Mac; no test on a phone is recorded here (`ios/README.md`) |
 
 What comes next is in `BACKLOG.md`.

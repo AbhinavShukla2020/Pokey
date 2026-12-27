@@ -22,6 +22,7 @@ it on a phone and a computer. Plain ES modules, no framework, no build step, no 
 | `js/grid.js` | `rangeGrid`, `mixFill`, `preflopCells`, `mixBars` |
 | `js/table.js` | `pokerTable(decision, {reveal})`, `card`, `cardRow` |
 | `js/store.js` | account-synced documents: `all(kind)`, `get`, `put`, `remove`, `watch(fn)`, `status` |
+| `js/gate.js`, `js/friends.js` | only on our own server: the sign-in screen when an account is required (`store.gate()`), and the owner's page. On claude.ai neither appears. What people are told about who sees their data is `noticeText()` in `js/account.js`; keep it true |
 | `js/settings.js` | `settings()`, `setSetting(k, v)` |
 | `js/setup.js` | how the player plays: `setupCard()` on Home, `choose(id)`, `unit()` (a writer of amounts in the player's unit), `plays()` for the tutor, `differ()` where the charts differ from the game |
 | `js/table-money.js` | pure: `blinds(stakes)`, `writer(unit)`: `num`, `chips`, `act` for what lies on a table (whole dollars at a live one), `say` for what something is worth or costs (to the cent), `text` for sentences (two decimals are a value, anything else chips). Stored answers stay in bb; money is only how they are written, and nothing is graded with it |

@@ -27,7 +27,8 @@ const buried = new Map();
 
 /**
  * where   "claude", "server" or "device"
- * state   "starting", "synced", "offline", "signed-out" (the session ended) or "local" (no account)
+ * state   "starting", "synced", "offline", "signed-out" (the session ended), "held" (signed in, but the server waits for
+ *         something first: see `wait` in server.info.user) or "local" (no account)
  * user    the account, also while offline or signed out by the server
  * server  "yes", "none" (this copy of the app has no server) or "unreachable"
  * pending how many changes are not on the account yet
@@ -44,6 +45,7 @@ export const status = {
 /** The same in a few words, for the menu. */
 export function statusText() {
   if (status.state === "starting") return "Opening your account";
+  if (status.state === "held") return "Waiting for you";
   if (status.state === "signed-out") return "Signed out, saved on this device";
   if (status.where === "device") return status.blocked ? "Not saved on this device" : "Saved on this device";
   if (status.state === "offline") return "Offline, will sync later";
@@ -238,7 +240,7 @@ async function send(k, to) {
     if (r?.kept === false) to.pull?.().catch(() => {});
   } catch (e) {
     if (to !== backend) return;
-    if (e.status === 401 || e.status === 409) connect();
+    if (barred(e)) connect();
     else if (e.status === 400 || e.status === 413) stuck.set(k, `Some changes cannot be saved to your account. ${e.message}`);
     else {
       status.state = "offline";
@@ -320,16 +322,59 @@ function leave() {
   tell();
 }
 
-/** `how` is "login" or "signup". Rejects with a sentence for the player. */
-export async function signIn(how, fields, { adopt = true } = {}) {
+/** The session is over, somebody else's, or the server now waits for something before it goes on. */
+const barred = (e) => e.status === 401 || e.status === 409 || (e.status === 403 && /^(notice|switched_off)$/.test(e.code));
+/** The server wants something first, so nobody's documents are opened yet. */
+function hold(info) {
+  server.info = info;
+  Object.assign(status, { where: "device", state: "held", user: info.user });
+  tell();
+}
+/** Whether hands from before signing in go to the account. The way to Google and back loads the page again, so the answer is kept for that long. */
+export const adoptLater = (yes) => tab("pokey-adopt", yes ? null : "0");
+function tab(k, v) {
+  try {
+    if (v === undefined) return sessionStorage.getItem(k);
+    v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v);
+  } catch { /* not here: then as usual */ }
+  return null;
+}
+
+/** `how` is "login", "signup", "google/join" or "google/link". Rejects with a sentence for the player. */
+export async function signIn(how, fields, { adopt = tab("pokey-adopt") !== "0" } = {}) {
   const was = owner;
   const other = KINDS.some((k) => data[k].size);
   const r = await server.call(how, fields);
+  if (r.user.wait) return adoptLater(adopt), hold({ ...server.info, user: r.user });
+  adoptLater(true);
   server.info = { ...server.info, user: r.user };
   become(r.user, adopt);
   if (was ? was.id !== r.user.id : other && !adopt) status.stale = true;
   attach(serverBackend());
 }
+/** "I have read who can see what I do here." */
+export async function agree() {
+  await server.call("accept", { accept: true }, server.info?.user?.id);
+  await connect();
+}
+/** Off to Google. `prove`: only to confirm who is signed in, before a change that matters. */
+export async function toGoogle(prove) {
+  const { url } = await server.call("google/start", prove ? { prove: true } : {});
+  location.assign(url);
+}
+/**
+ * What stands between this visitor and the app, on a server that asks for an account: "" nothing, "in" nobody is signed in,
+ * "notice" or "off" the server waits, "away" it cannot be reached and nobody was signed in here. Whoever was signed in goes on without a connection.
+ */
+export function gate() {
+  if (window.claude || window.pokeyApp) return "";
+  const info = server.info;
+  if (info) return info.user ? info.user.wait || "" : info.required ? "in" : "";
+  return !owner && status.server === "unreachable" && ls.get("pokey-needs-account") ? "away" : "";
+}
+/** Does this browser know whose it is? Then the app opens at once, and otherwise it waits for the server's answer. */
+export const known = () => !!(owner || window.claude || window.pokeyApp);
+
 /**
  * Resolves to {ok, left}. When changes are not on the account yet it stops and says how many, unless forced.
  * It also stops (with `only`) when the server no longer knows this sign-in: the account may be gone, and
@@ -346,7 +391,7 @@ export async function signOut({ force = false } = {}) {
 }
 export const changePassword = (current, next) => server.call("password", { current, next }, owner?.id);
 export async function deleteAccount(password) {
-  await server.call("delete-account", { password }, owner?.id);
+  await server.call("delete-account", { password }, owner?.id || server.info?.user?.id);
   leave();
   status.stale = true;
 }
@@ -466,7 +511,7 @@ function serverBackend() {
   return b;
 }
 const sync = () => backend.pull().catch((e) => {
-  if (e.status === 401 || e.status === 409) return connect();
+  if (barred(e)) return connect();
   status.state = "offline";
   tell();
 });
@@ -505,8 +550,11 @@ async function find() {
   }
   server.info = info;
   status.server = "yes";
+  info.required ? ls.set("pokey-needs-account", "1") : ls.drop("pokey-needs-account");
   if (!info.user) return here("device", owner ? "signed-out" : "local");
-  become(info.user);
+  if (info.user.wait) return hold(info);
+  become(info.user, tab("pokey-adopt") !== "0");
+  adoptLater(true);
   attach(serverBackend());
 }
 
@@ -514,7 +562,7 @@ function look() {
   if (document.visibilityState !== "visible" || !navigator.onLine || connecting) return;
   if (backend?.pull) sync();
   else if (backend) pushAll();
-  else if (window.claude?.use ? status.state === "local" && tries++ < 20 : (status.server === "unreachable" || status.state === "signed-out")) connect();
+  else if (window.claude?.use ? status.state === "local" && tries++ < 20 : (status.server === "unreachable" || status.state === "signed-out" || status.state === "held")) connect();
 }
 let tries = 0; // Claude's storage can take longer to open than the app waits for it
 

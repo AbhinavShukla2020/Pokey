@@ -17,7 +17,8 @@ export const SCREENS = {
   play: ["play.js"],
   quickfire: ["quickfire.js"],
   opening: ["opening-page.js"],
-  more: ["more.js"],
+  more: ["more.js", "account.js"],
+  friends: ["friends.js"],
 };
 const BEGIN = "<!-- the modules of Home, by trainer/loads.mjs -->\n";
 const END = "<!-- end of modules -->\n";

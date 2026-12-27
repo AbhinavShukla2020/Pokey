@@ -8,5 +8,6 @@ window.pokeyLoads = {
   play: ["play.js","playbot.js"],
   quickfire: ["quickfire.js"],
   opening: ["opening-page.js","opening.js","rangepicker.js"],
-  more: ["coach-notes.js","more.js","pages.js","plain-multi.js","plain.js","reasons.js","tutor-memory-view.js"],
+  more: ["account.js","coach-notes.js","more.js","pages.js","plain-multi.js","plain.js","reasons.js","tutor-memory-view.js"],
+  friends: ["account.js","coach-notes.js","friends.js","more.js","pages.js","plain-multi.js","plain.js","reasons.js","tutor-memory-view.js"],
 };
