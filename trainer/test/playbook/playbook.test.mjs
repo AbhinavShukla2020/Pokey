@@ -128,9 +128,9 @@ test("the count and its words", () => {
   assert.equal(s.silent, 0.5);
   assert.match(C.verdict(half, s).lines.join(" "), /says nothing about some kinds of hands/);
 });
-/** The same on a flop solved with one river size (roughSizes in model.js). */
+/** The same on a stored flop, whose sizes are not reliable (roughSizes in model.js). */
 const oneRiver = (x) => ({ ...x, d: { ...x.d, view: { ...x.d.view, close: 0.01 } } });
-test("flops with one river size: sizes are not judged, and that is said", () => {
+test("stored flops: sizes are not judged, and that is said", () => {
   const p = plan();
   const run = (l, q = p) => { const t = C.begin(true); for (let i = 0; i < 6; i++) C.count(t, q, { board: "AsKd4c", all: l.map(oneRiver) }); return C.sumUp(t, q); };
   // The solver bets big, the plan bets small: both are a bet.
@@ -138,7 +138,7 @@ test("flops with one river size: sizes are not judged, and that is said", () => 
   assert.deepEqual([s.right, s.coarse, s.by.map((x) => x.act), s.by.some((x) => x.better)], [1, true, ["bet", "bet"], false]);
   const v = C.verdict(p, s);
   assert.notEqual(v.head, "Your plan holds", "the sizes in it were not tested");
-  assert.match(v.lines.join(" "), /one bet size on the river.*both counted as/);
+  assert.match(v.lines.join(" "), /not yet which size is best.*both counted as/);
   // Checking what should be bet is still wrong, and "bet" is the better play, of no size.
   const q = plan({ does: every("check") });
   const bad = run([deal("AhQh", 2), deal("7h6h", 1)], q);

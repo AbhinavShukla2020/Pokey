@@ -1,13 +1,14 @@
 // NODE_PATH=<playwright>/node_modules URL=http://localhost:8181/ node screen.test.cjs   My playbook at 390 and 1280 px, black and light: looked up from
 // Home and Practice, made by hand and from an answer, checked, drilled, and told apart from what cannot be checked. 
-// LIBRARY=<folder with index.json and the flops>: without it only what a plan says when no solved flop fits.
+// Goes by the flops of the app. LIBRARY=<folder with index.json and the flops> takes others; LIBRARY=none: only what a plan says when no solved flop fits.
 const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
 const url = process.env.URL || "http://localhost:8123/";
 const out = path.join(process.env.OUT || path.join(process.env.TMPDIR || "/tmp", "chk"), "playbook");
 fs.mkdirSync(out, { recursive: true });
-const lib = process.env.LIBRARY;
+const own = path.join(__dirname, "../../web/data/flops");
+const lib = process.env.LIBRARY === "none" ? "" : process.env.LIBRARY || (JSON.parse(fs.readFileSync(path.join(own, "index.json"))).length > 24 ? own : "");
 let failed = 0;
 const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.log("FAIL " + what)));
 const every = (a) => ({ strong: a, top: a, draw: a, weak: a, miss: a });
@@ -33,7 +34,7 @@ const STUDY = lib && JSON.parse(fs.readFileSync(path.join(lib, "index.json"))).f
       return r.fulfill({ json: full ? l : l.filter((x) => x.match === "btn-bb" && x.board[0] === "A").slice(0, 4) });
     });
     await ctx.addInitScript(([docs]) => {
-      window.pokeyOneRiver = true; // the flops there are have one river size (js/menu.js)
+      window.pokeyOneRiver = true; // flops with one river size count too (js/menu.js)
       window.pokeyAllSpots = false; // the dev server deals every kind of spot otherwise
       if (localStorage.seeded) return;
       localStorage.seeded = "1";

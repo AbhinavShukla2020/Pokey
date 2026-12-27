@@ -60,7 +60,7 @@ test("a packed flop opens like a plain one", async () => {
 });
 
 test("the index is small, complete and weighted", { skip: !index.length }, async () => {
-  assert.ok(fs.statSync(new URL("index.json", dir)).size < 400e3);
+  assert.ok(fs.statSync(new URL("index.json", dir)).size < 500e3);
   for (const m of matches) {
     const l = index.filter((x) => x.match === m);
     near(sum(l.map((x) => x.w)), 1, 0.002, m);

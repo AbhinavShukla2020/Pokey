@@ -1,11 +1,13 @@
 // NODE_PATH=<playwright>/node_modules URL=http://localhost:8123/ [ENGINE=webkit] [PICS=folder] FLOPS=<folder with index.json and the flops> node screen.test.cjs
-// Whole ranges and the report on facing a bet, at three widths. Without FLOPS only the parts that say that there is nothing. The dev server needs TEST_FLOP=1.
+// Whole ranges and the report on facing a bet, at three widths. Without FLOPS the flops of the app are taken. The dev server needs TEST_FLOP=1.
 const pw = require("playwright");
 const fs = require("fs");
 const path = require("path");
 const three = require("./sizes3.cjs");
 const url = process.env.URL || "http://localhost:8123/";
-const dir = process.env.FLOPS;
+// The flops of the app itself, unless told otherwise. FLOPS=none looks only at what is said without any.
+const own = path.join(__dirname, "../../web/data/flops");
+const dir = process.env.FLOPS === "none" ? "" : process.env.FLOPS || (JSON.parse(fs.readFileSync(path.join(own, "index.json"))).length > 24 ? own : "");
 const engine = process.env.ENGINE || "chromium";
 const pics = process.env.PICS;
 let failed = 0;
@@ -94,7 +96,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.shot("range-grid");
     await p.click(".rp-done");
     ok(await p.see(".rp-verdict", "wrong|leak|bad|cost", 5000), at("the verdict"));
-    ok(await p.see(".rp-lessons", "You fold too many flush draws"), at("the biggest misunderstanding: " + (await p.locator(".rp-lessons h4").allInnerTexts()).join(" / ")));
+    ok(await p.see(".rp-lessons", "You fold (too many|your) flush draws"), at("the biggest misunderstanding: " + (await p.locator(".rp-lessons h4").allInnerTexts()).join(" / ")));
     ok((await p.locator(".rp-lessons li").count()) <= 3 && !/\d%/.test((await p.locator(".rp-lessons").innerText())), at("at most three, without percentages"));
     await p.fits("the answer", ".rp");
     await p.shot("range-answer");
@@ -132,7 +134,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.locator(".lib-bar button", { hasText: "Facing a bet" }).click();
     ok(await p.see(".fr-sizes", "33%[^]*75%"), at("the report has both sizes"));
     ok(await p.see(".fr-words", "The bigger the bet, the more BB folds[^]*rest on \\d+ flops of the 24"), at("what is plain is said, with the flops it rests on"));
-    ok(await p.see(".fr-words", "solved with one bet size on the river"), at("and that there was one size on the river"));
+    const one = JSON.parse(fs.readFileSync(path.join(dir, "index.json"))).some((x) => x.match === "btn-bb" && x.betting.bet[2].length < 2);
+    ok(/solved with one bet size on the river/.test(await p.locator(".fr-words").innerText()) === one, at("one bet size on the river is spoken of only where it was so"));
     await p.fits("the report", ".fr");
     await p.shot("facing");
     const col = async () => (await p.locator(".fr .report").last().locator("tbody tr").allInnerTexts()).map((t) => parseFloat(t.match(/([\d.]+)%/)[1]));

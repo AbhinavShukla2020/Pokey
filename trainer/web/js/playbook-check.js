@@ -1,7 +1,7 @@
 // Does a plan of the player's hold? The app takes whole flops of its kind, plays every hand on them as the plan says, and grades each as it would
 // grade an answer. Only spots the solver is sure of count (trust.js), on stored flops that Practice may grade by (menu.js, usable() in range-spots.js):
 // nothing is solved for it. What cannot be graded is left out and told. Never a word of praise for a plan that was not tested, or for the part of it
-// that was not. Flops solved with one river size cannot tell a small bet from a big one (roughSizes in model.js): there both count as a bet.
+// that was not. Stored flops cannot tell reliably whether a small or a big bet is better (roughSizes in model.js): there both count as a bet.
 import { counts, grade, kindOf } from "./model.js";
 import { DOES, HANDS, checkOf, doing, handsOn, meant, planSay, says, signOf, whereSay } from "./playbook.js";
 import { planFlops, planReach, wholeFlop } from "./drills.js";
@@ -27,7 +27,7 @@ export function cannot(p) {
 
 const SIZED = ["small", "big"];
 /** Said where bet sizes are not reliable. */
-export const NO_SIZES = "These flops were solved with only one bet size on the river. That is enough to tell whether to bet, not how much. So \u201cbet small\u201d and \u201cbet big\u201d both counted as \u201cbet\u201d, and your sizes were not checked.";
+export const NO_SIZES = "Our solved flops can tell whether to bet, but not yet which size is best. So \u201cbet small\u201d and \u201cbet big\u201d both counted as \u201cbet\u201d, and your sizes were not checked.";
 /** The stored flops for a plan: {all, n, coarse}. `coarse`: sizes cannot be judged on some of them, so they are judged on none. */
 export async function flopsFor(p) {
   const all = await planFlops(p, (l) => usable(l, true)); // planFlops itself keeps to the pots the solver is sure of
