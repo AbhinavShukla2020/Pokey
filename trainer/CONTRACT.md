@@ -108,7 +108,8 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
 ## Modules other modules rely on (exact exports)
 
 * `js/drills.js` (practice): `DRILLS: [{id, name, group, street, blurb, make(opt) -> Promise<Decision>}]`,
-  `drill(id)`, `replay(attempt) -> Promise<Decision>` rebuilds a decision from a stored attempt,
+  `drill(id)`, `replay(attempt, { exact }) -> Promise<Decision>` rebuilds a decision from a stored attempt
+  (one whose spot has more sizes today still opens, with the answer found by its size; `exact` refuses it, for callers that go by an action's place),
   `rangeSummary(decision) -> string[]` short factual lines about both ranges at this point (used by the tutor).
   Practice is endless: drills generate new spots until the player stops. Also exports `customDrill(spec)`,
   `validateSpec(spec) -> {ok, error, spec}` and `SPEC_HELP`; `go("practice", {spec})` starts a custom drill.

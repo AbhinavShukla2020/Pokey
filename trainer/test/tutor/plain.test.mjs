@@ -48,6 +48,27 @@ test("a false reason for a river bet is found", () => {
   }
 });
 
+test("a call with the board as the whole hand names no worse hands", async () => {
+  const { strength } = await load("dealer.js");
+  // A straight on the board under a call of the solver: the same spot and its numbers with other cards, so that the hand is the board.
+  const x = all.find(({ d, t }) => d.street === 3 && t.does === "c" && why(d, t.at).plain?.code === "price");
+  const d = Object.assign(Object.create(Object.getPrototypeOf(x.d)), x.d, { board: [16, 5, 1, 12, 8], hero: { ...x.d.hero, cards: [13, 9] } });
+  assert.equal(strength([...d.hero.cards, ...d.board]), strength(d.board));
+  const said = why(d, x.t.at).plain.text;
+  assert.doesNotMatch(said, /worse hands/);
+});
+
+test("a call with a draw that is behind names the draw", async () => {
+  let n = 0;
+  for (const { d, t } of all) {
+    const p = d.street < 3 && t.does === "c" && t.beats < 0.4 && why(d, t.at).plain;
+    if (!p || p.code !== "price" || !/^(flush|straight|gutshot)/.test((await load("cards.js")).read(d.hero.cards, d.board).draws.find((y) => y.k !== "backdoor")?.k || "")) continue;
+    n++;
+    assert.match(p.text, /makes a flush|makes a straight|can make a straight/, p.text);
+  }
+  assert.ok(n > 0, `${n} calls with a draw`);
+});
+
 test("a hand named as an example must do what is said, and be on the right side", () => {
   const x = all.find(({ d, t }) => t.does === "r" && / like /.test(why(d, t.at).plain?.text) && why(d, t.at).plain.code === "value");
   const p = why(x.d, x.t.at).plain;
