@@ -93,4 +93,7 @@ test("a flop that the engine solved here says that it did, where that is allowed
   assert.deepEqual([v.source, v.street], ["live", 1]);
   assert.ok(v.exploit <= 0.005);
   assert.equal(M.margin({ street: 1, view: v }), 0.0175);
+  // All-in at any depth is for rivers. With 90 bb behind 11 a flop has none, with or without sizes of its own.
+  const deep = await new Tree({ ranges: [some(["AhKd", "QhJh", "7c7d"]), some(["QhQd", "AcJc", "9d8d"])], board: board(1), pot: 11, stacks: [90, 90], limit: { target: 0.005, maxMs: 20000 } }).node([]);
+  assert.deepEqual(deep.acts.map((a) => !!a.allin), deep.acts.map(() => false));
 });

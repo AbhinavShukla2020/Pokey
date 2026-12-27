@@ -13,6 +13,9 @@ install();
 nested.cores = +(process.env.THREADS || 3);
 if (nested.cores < 2) nested.helpers = false;
 const { preflop } = await import("./web/js/engine.js");
+// Flops are solved here with the engine's own tree (`flop_sizes`), as they were since December 2026 and as every sentence of the lessons was measured. The app no
+// longer solves flops with it (menu.js), so it has to be asked for: `sizes: {}`. Turns and rivers after it are solved again by themselves with the full bets.
+globalThis.pokeyDeviceFlops = true;
 const { LATE, TURN, Tree } = await import("./web/js/tree.js");
 const { spread } = await import("./web/js/hhparse.js");
 const { COMBOS, names, parse } = await import("./web/js/cards.js");
@@ -74,7 +77,7 @@ async function run([who, flop, ...turns]) {
   const pf = await preflop(line);
   const live = pf.seats.map((s, i) => (s.folded ? -1 : i)).filter((i) => i >= 0);
   const board = parse(flop);
-  const tree = new Tree({ ranges: live.map((i) => spread(pf.seats[i].reach, board)), board, pot: pf.pot, stacks: live.map((i) => pf.seats[i].stack), limit: { target: 0.0025, maxMs: 15 * 60e3 }, fine: { target: 0.003, maxMs: 5 * 60e3 } });
+  const tree = new Tree({ ranges: live.map((i) => spread(pf.seats[i].reach, board)), board, pot: pf.pot, stacks: live.map((i) => pf.seats[i].stack), sizes: {}, late: { 2: TURN }, limit: { target: 0.0025, maxMs: 15 * 60e3 }, fine: { target: 0.003, maxMs: 5 * 60e3 } });
   const spot = { who: live.map((i) => SEATS[6][i]), seats: live, line, flop, exploit: (await tree.node([])).exploit, starts: [] };
   const keep = (id, s, more) => s && spot.starts.push({ id, ...begin(s.v, s.i, s.trail), ...more });
   const bet = await called(tree, [], []);

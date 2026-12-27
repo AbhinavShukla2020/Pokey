@@ -31,7 +31,7 @@ export const TURN = { turnBet: [0.5, 1, 1.5], riverBet: [0.5, 1.3] };
 export const LATE = { turn: { target: 0.002, maxMs: 15000 }, river: { target: 0.0001, maxMs: 4000, allinSpr: 1000 } };
 
 /** The same for a flop, where the device may solve one, and how near it has to come before anything of it is shown. */
-export const FLOP = { target: 0.003, maxMs: 180000, maxMb: 300 };
+export const FLOP = { target: 0.003, maxMs: 180000, maxMb: 300, allinSpr: undefined }; // all-in at any depth is for rivers: it makes a flop many times larger
 export const ENOUGH = 0.005;
 
 let index;

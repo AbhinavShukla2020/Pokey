@@ -28,7 +28,10 @@ globalThis.Worker = class extends Worker {
   }
 };
 const { equity, preflop } = await import("./web/js/engine.js");
-const { Tree } = await import("./web/js/tree.js");
+// Flops are solved here with the engine's own tree (`flop_sizes`), as they were since December 2026 and as every sentence of the lessons was measured. The app no
+// longer solves flops with it (menu.js), so it has to be asked for: `sizes: {}`. Turns and rivers after it are solved again by themselves with the full bets.
+globalThis.pokeyDeviceFlops = true;
+const { Tree, TURN } = await import("./web/js/tree.js");
 const { spread } = await import("./web/js/hhparse.js");
 const { CLASS, COMBOS, GROUPS, names, parse, read } = await import("./web/js/cards.js");
 const { SEATS } = await import("./web/js/model.js");
@@ -140,7 +143,7 @@ async function run(j) {
   const live = pf.seats.map((s, i) => (s.folded ? -1 : i)).filter((i) => i >= 0);
   const who = live.map((i) => SEATS[6][i]);
   const board = parse(j.board);
-  const tree = new Tree({ ranges: live.map((i) => spread(pf.seats[i].reach, board)), board, pot: pf.pot, stacks: live.map((i) => pf.seats[i].stack), ...(j.sizes && { sizes: j.sizes }) });
+  const tree = new Tree({ ranges: live.map((i) => spread(pf.seats[i].reach, board)), board, pot: pf.pot, stacks: live.map((i) => pf.seats[i].stack), sizes: j.sizes || {}, late: { 2: TURN } });
   const nodes = {};
   for (const [id, p] of j.nodes) {
     const steps = [];
