@@ -6,7 +6,7 @@
 // looks at what the solver does or what anything is worth, so nothing about the answer can be read from it. No percentages.
 // test/tutor/hints.test.mjs checks every fact in it, and that it stays the same when the solver's answer is another one.
 import { bb } from "./util.js";
-import { COMBOS, listed, rank, read, texture } from "./cards.js";
+import { COMBOS, boardSay, listed, rank, read, texture } from "./cards.js";
 import { isAggro, price } from "./model.js";
 import { holding, villainOf } from "./drills.js";
 import { modelLimper } from "./tutor-facts.js";
@@ -32,7 +32,6 @@ function missedDraws(d) {
   });
   return n > 0.02 * all;
 }
-const LOOKS = { "flush draw out there": "open to a flush draw", "flush possible": "one where a flush is possible", "four to a flush": "one card from a flush", "one card to a straight": "one card from a straight", "flush on the board": "a flush by itself", "straight on the board": "a straight by itself", "two pair on the board": "one with two pair on it", "three of a kind on the board": "one with three of a kind on it", "four of a kind on the board": "one with four of a kind on it", "full house on the board": "a full house by itself" };
 
 const count = (n) => NUMBERS[n].toLowerCase();
 /** Does a call end all betting? On the river with nobody behind, or when only one player would have chips left. */
@@ -62,8 +61,7 @@ function before(d) {
 function after(d) {
   const o = villainOf(d);
   const made = read(d.hero.cards, d.board);
-  const looks = texture(d.board).filter((x) => x !== "no flush").map((x) => LOOKS[x] || x).join(", ");
-  const lead = `The board is ${looks}, and you have ${holding(made)}.`;
+  const lead = `The board is ${boardSay(d.board)}, and you have ${holding(made)}.`;
   const drawing = d.street < 3 && made.group < 5 && made.draws.some((x) => x.k !== "backdoor");
   const river = d.street === 3;
   const say = (key, l) => `${lead} ${told(d, `hint ${key}`, l)[1]}`;
