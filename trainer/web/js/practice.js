@@ -48,6 +48,8 @@ const STAR = "M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l
 
 // Amounts are written in the player's own unit, big blinds or money.
 const actLabel = (a, o) => unit().act(a, o);
+/** The writer for the shares after an answer: a new player reads what a size is counted in. */
+const own = () => (isBeginner() ? { ...unit(), act: unit().full } : unit());
 const pokerTable = (d, o) => tableOf(d, { num: unit().num, ...o });
 
 const SHEET = "(max-width:760px),(max-width:980px) and (max-height:500px)"; // where css/phone.css applies
@@ -464,14 +466,14 @@ function told(e) {
     }
     return el;
   };
-  if (!groups || groups.length === d.acts.length) return judged(toldActs(d.acts, d.freq, { own: unit(), ev, pot: potOf(d), chosen: e.i }));
-  const el = toldActs(groups.map((g) => d.acts[g.i]), groups.map((g) => sum(g.all.map((j) => d.freq[j]))), { own: unit(), ev: ev && groups.map((g) => Math.max(...g.all.map((j) => d.ev[j]))), pot: potOf(d), chosen: groups.findIndex((g) => g.all.includes(e.i)) });
+  if (!groups || groups.length === d.acts.length) return judged(toldActs(d.acts, d.freq, { own: own(), ev, pot: potOf(d), chosen: e.i }));
+  const el = toldActs(groups.map((g) => d.acts[g.i]), groups.map((g) => sum(g.all.map((j) => d.freq[j]))), { own: own(), ev: ev && groups.map((g) => Math.max(...g.all.map((j) => d.ev[j]))), pot: potOf(d), chosen: groups.findIndex((g) => g.all.includes(e.i)) });
   // Answered without sizes, so none is named here; the text says which one the solver likes.
   groups.forEach((g, k) => {
     if (g.kind !== "raise") return;
     const word = d.acts[g.i].t === "b" ? "Bet" : "Raise";
     const t = el.children[k];
-    const was = actLabel(d.acts[g.i], { pot: potOf(d) });
+    const was = own().act(d.acts[g.i], { pot: potOf(d) });
     t.querySelector("span").textContent = word;
     t.setAttribute("aria-label", t.getAttribute("aria-label").replace(was, word));
   });
@@ -559,7 +561,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
   const mine = groups.find((x) => x.all.includes(i));
   const best = groups.reduce((x, y) => (share(y) > share(x) ? y : x));
   const top = best.i;
-  const word = (x) => (kinds && isAggro(d.acts[x.i]) ? (d.acts[x.i].t === "b" ? "bet" : "raise") : lower(actLabel(d.acts[x.i], { pot: potOf(d) })));
+  const word = (x) => (kinds && isAggro(d.acts[x.i]) ? (d.acts[x.i].t === "b" ? "bet" : "raise") : lower(own().act(d.acts[x.i], { pot: potOf(d) })));
   // Another choice worth as much, as far as this solution can tell.
   const base = Math.max(d.pot, d.street ? 1 : 5);
   const value = (x) => Math.max(...x.all.map((j) => d.ev[j]));

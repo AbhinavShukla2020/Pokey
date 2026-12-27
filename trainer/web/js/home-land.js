@@ -79,11 +79,11 @@ function hero(onPlay, ask) {
     const { d } = spots.get(line);
     const table = pokerTable(d, { deal: moves, num: unit().num });
     fill(table.querySelector(".seat.hero .plate"), h("b", "You")); // the seats' names can wait until a hand is played
-    const told = toldActs(d.acts, d.freq, { own: unit() });
+    const told = toldActs(d.acts, d.freq, { own: { ...unit(), act: unit().full } });
     told.classList.add("asks");
     // Nothing may give the answer away before it is shown, to a screen reader either.
     const names = [...told.children].map((e) => e.ariaLabel);
-    d.acts.forEach((a, i) => (told.children[i].ariaLabel = unit().act(a)));
+    d.acts.forEach((a, i) => (told.children[i].ariaLabel = unit().full(a)));
     cloth?.stop();
     fill(hand.el, table, h("div.hm-dock", cap, told));
     fill(cap, text);

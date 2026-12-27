@@ -126,7 +126,9 @@ body:has(.ck) #main{max-width:none}
 .ld-hero.playing .felt{height:calc(100dvh - var(--nav) - var(--safe) - 262px - clamp(0px,50dvh - 320px,104px));min-height:236px;margin:0}.ld-hero.playing .hm-dock{min-height:160px;padding-top:12px}.ld-hero.playing .hm-after{padding:2px 18px 24px}
 .ld-why{min-height:380px}.ld-bar>b{font-size:34px}.ld-seat{flex-wrap:wrap}.ld-back li{font-size:17px;min-height:62px}}
 /* a phone on its side */
-@media(max-height:500px) and (min-width:761px){.ld-hero{min-height:320px}.ld-words h1{font-size:38px}.ld-words p{font-size:16px;margin-top:10px}.ld .ld-play.btn{margin-top:14px;min-height:52px}.ld-cap{display:none}.ld .hm-dock{padding-block:8px 10px}.ld-hero:not(.playing) .tell{min-height:54px}.ld-hero:not(.playing) .felt{max-height:calc(100dvh - 104px)}.ld-hero.playing .felt{height:calc(100dvh - 116px);min-height:200px;margin-top:10px}.ld-hero.playing .hm-dock{min-height:0}.ld-hero.playing .hm-top{padding-top:16px}}
+@media(max-height:500px) and (min-width:761px){.ld-hero{min-height:320px}.ld-words h1{font-size:38px}.ld-words p{font-size:16px;margin-top:10px}.ld .ld-play.btn{margin-top:14px;min-height:52px}.ld-cap{display:none}.ld .hm-dock{padding-block:8px 10px}.ld-hero:not(.playing) .tell{min-height:54px}.ld-hero:not(.playing) .felt{max-height:calc(100dvh - 104px)}.ld-hero.playing .felt{height:calc(100dvh - 116px);min-height:200px;margin-top:10px}.ld-hero.playing .hm-dock{min-height:0}.ld-hero.playing .hm-top{padding-top:16px}
+/* answered: the next hand is on the screen too */
+.ld-hero.playing .hm-hand:has(.told) .felt{height:calc(100dvh - 158px);min-height:170px}.ld-hero.playing .tell{min-height:54px;padding:9px 6px 12px}.ld-hero.playing .tell b{font-size:19px}.ld-hero.playing .hm-dock .btn.main{min-height:48px}}
 @media(max-width:760px) and (max-height:700px){.ld-words p{font-size:15px}}
 
 /* today's session as cells of the chart, and the last miss */
@@ -142,6 +144,8 @@ body:has(.ck) #main{max-width:none}
 /* how they play, asked between the first hand and the second */
 .ld-hero.playing .asking{display:grid;grid-template-columns:minmax(0,720px);grid-template-rows:auto;justify-content:center;align-content:center;min-height:100dvh;padding:24px;cursor:auto}.ld .asking .su{background:none;box-shadow:none;padding:0}.ld .asking .su h2{font-size:clamp(34px,3.7vw,58px);line-height:1;letter-spacing:-.04em;font-weight:800}
 @media(max-width:760px){.ld-hero.playing .asking{display:grid;min-height:calc(100dvh - var(--nav) - var(--safe));padding:18px}}
+/* a phone on its side: every answer on the first screen */
+@media(max-width:980px) and (max-height:500px){.ld-hero.playing .asking{padding:12px 20px}.ld .asking .su{gap:6px}.ld .asking .su h2{font-size:27px}.asking .su p{font-size:15px}.asking .su-games{margin-top:0;gap:8px}.asking .su-game{min-height:54px;padding:5px 14px}}
 /* a note between two hands: always in the same place, near the top */
 .hm-note{display:flex;gap:8px;min-width:0}.hm-note button{border:0;border-radius:16px;background:var(--panel);box-shadow:var(--sh1);cursor:pointer;min-height:60px;text-align:start;line-height:1.25}@media(hover:hover){.hm-note button:hover{background:var(--tint)}}
 .hm-jot{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:8px 14px}.hm-jot .ico{color:var(--brand)}.hm-jot>span{display:grid;min-width:0}.hm-jot b{font-size:17px}.hm-jot .soft{font-size:14px}

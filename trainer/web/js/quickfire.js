@@ -417,7 +417,7 @@ const VIEWS = {
     const acts = q.options.every((o) => o.key);
     const cards = q.options.some((o) => o.cards);
     const el = h("div", { class: acts ? "acts" : `qf-opts${cards ? " cards-in" : ""}${q.options.length === 3 ? " three" : ""}` }, q.options.map((o, i) =>
-      acts ? h("button.act", { type: "button", style: { "--c": { f: "var(--fold)", c: "var(--call)", o: "var(--bet2)" }[o.key] }, onclick: () => done(i) }, o.text, keyHint(o.key.toUpperCase()))
+      acts ? h("button.act", { type: "button", style: { "--c": { f: "var(--fold)", c: "var(--call)", r: "var(--bet2)" }[o.key] }, onclick: () => done(i) }, o.text, keyHint(o.key.toUpperCase()))
         : h("button.btn.qf-opt", { type: "button", onclick: () => done(i) }, keyHint(i + 1), o.cards ? cardRow(o.cards) : h("span", o.text), h("small.qf-after"))));
     return {
       el, foot: null,

@@ -1,6 +1,6 @@
 // Solved flops: the library, a comparison of every flop of a matchup, and the explorer.
 import { h, fill, bb, pct, sum } from "./util.js";
-import { parse, prettyAll, rank, texture } from "./cards.js";
+import { boardSay, flopLabel, parse, prettyAll, rank, texture } from "./cards.js";
 import { actLabel as bareLabel, seatsOf } from "./model.js";
 import { libraryIndex, openFlop } from "./tree.js";
 import { mixBars } from "./grid.js";
@@ -160,9 +160,9 @@ function library(el, opt, ctx, ix) {
     if (!hits.length) return fill(list, h("div.load", h("h3", "No solved flop fits all of these"), h("button.btn", { type: "button", onclick: () => again({ tex: [] }) }, "Clear the filters")));
     fill(list, known.length === 1 ? alone(hits[0]) : [summary(hits), opt.view === "groups" ? grouped(hits) : table(hits), hits.length > 7 && opt.view !== "groups" && scatter(hits)]);
   }
-  const plainList = (l) => h("div.flops", l.map(({ x }) => h("button.flop-btn", { type: "button", "aria-label": `Open ${prettyAll(x.cards)}`, onclick: () => go(x) }, h("span.baize", cardRow(x.cards)), h("span.soft.small", texture(x.cards).join(", ")))));
+  const plainList = (l) => h("div.flops", l.map(({ x }) => h("button.flop-btn", { type: "button", "aria-label": `Open ${prettyAll(x.cards)}`, onclick: () => go(x) }, h("span.baize", cardRow(x.cards)), h("span.soft.small", flopLabel(x.cards)))));
   const alone = ({ x, b }) => h("div.alone", h("button.flop-btn", { type: "button", "aria-label": `Open ${prettyAll(x.cards)}`, onclick: () => go(x) }, h("span.baize", cardRow(x.cards))),
-    h("div", h("h3", `${names[p]} on a ${texture(x.cards).join(", ")} flop`), mixBars(b.acts, b.mix, { pot: x.pot, own: unit() }), h("button.btn.main", { type: "button", onclick: () => go(x) }, "Walk this hand")));
+    h("div", h("h3", `${names[p]} on ${boardSay(x.cards)}`), mixBars(b.acts, b.mix, { pot: x.pot, own: unit() }), h("button.btn.main", { type: "button", onclick: () => go(x) }, "Walk this hand")));
   /** The averages over the flops that pass the filters, next to those over all of them. */
   function summary(l) {
     const some = l.length < known.length;
@@ -179,7 +179,7 @@ function library(el, opt, ctx, ix) {
     return h("div.report", h("table",
       h("thead", h("tr", th("board", "Flop"), h("th", ""), th("freq", "Bets"), sizes.map((s) => th("s" + s, s, "wideonly")), th("size", "Size", "wideonly"), th("eq", "Equity"), th("ev", "EV"), th("eqr", "Realised", "wideonly"))),
       h("tbody", l.map((r) => h("tr", { onclick: () => go(r.x) },
-        h("td", h("button.rowlink", { type: "button", "aria-label": `Open ${prettyAll(r.x.cards)}`, onclick: (e) => { e.stopPropagation(); go(r.x); } }, cardRow(r.x.cards, { small: true }), h("span.soft.small.wideonly", texture(r.x.cards).join(", ")))),
+        h("td", h("button.rowlink", { type: "button", "aria-label": `Open ${prettyAll(r.x.cards)}`, onclick: (e) => { e.stopPropagation(); go(r.x); } }, cardRow(r.x.cards, { small: true }), h("span.soft.small.wideonly", flopLabel(r.x.cards)))),
         h("td", stack(r.b.mix, r.b.acts)), h("td", share(r.b.freq)), sizes.map((s) => h("td.wideonly", share(r.by[s] || 0))), h("td.wideonly", r.b.size === null ? "" : pct(r.b.size)), h("td", r.eq ? pct(r.eq) : ""), h("td", ev2(r.b.ev)), h("td.wideonly", r.eq ? pct(value("eqr")(r)) : ""))))), REAL());
   }
   /** One row per kind of flop, sorted under what they are kinds of. */

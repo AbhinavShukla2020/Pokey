@@ -108,7 +108,10 @@
 .gt-bar .track{height:12px;border-radius:6px;overflow:hidden}.gt-bar .track i{display:block;height:100%;border-radius:6px}.gt-bars>p.soft{margin:2px 0 0}
 .gt-ready .btn.main{flex:0 0 auto}
 .pg-mid:has(>.pg-work[hidden]){grid-template-columns:minmax(0,1fr)}.pg-mid .gt{height:100%}.pg-mid .gt-list{grid-template-columns:minmax(0,1fr)}.pg-mid .gt h2{font-size:22px}
-.pg-side{display:grid;gap:16px;align-content:start}.pg-side .wk{align-content:start}.pg-side .wk-days{max-width:440px}.pg-mid:has(>.pg-work[hidden]) .pg-side{grid-template-columns:repeat(auto-fit,minmax(340px,1fr));align-content:stretch}
+.pg-side{display:grid;gap:16px;align-content:start}.pg-side .wk{align-content:start}.pg-side .wk-days{max-width:440px}
+/* alone in their row, the week is one low card with its days on the right, and the line about bigger pots stands under it */
+@media(min-width:1001px){.pg-mid:has(>.pg-work[hidden]) .pg-side{gap:16px}.pg-mid:has(>.pg-work[hidden]) .wk{grid-template-columns:minmax(0,1fr) minmax(0,440px);column-gap:32px;align-items:center}.pg-mid:has(>.pg-work[hidden]) .wk>*{grid-column:1}.pg-mid:has(>.pg-work[hidden]) .wk>.wk-days{grid-area:1/2/3/3}}
+
 @media(max-width:1000px){.pg-more .gt>h2{display:none}.pg-more{grid-template-columns:minmax(0,1fr)}.pg-lead{grid-template-rows:auto}.find>.pg-lead{padding-block:18px}}
 @media(max-width:760px){.prog{gap:12px}.find>.pg-lead{padding-block:14px}.pg-top h2{font-size:24px;margin-bottom:4px}.pg-lead{padding:14px 16px}.pg-lead,.pg-leak{gap:8px}.pg-top p{font-size:15px;line-height:1.4}.pg-leak{padding:14px 16px}.pg-leak h2{font-size:24px;line-height:1.15}.pg-leak>p{font-size:15px;line-height:1.4}.pg-more{gap:10px}.pg-more .morerow{min-height:60px}.screen.progress>.head{margin-bottom:8px}.pg-ways .btn{flex:1 1 auto}}
 @media(max-width:760px){.gt-row{padding:14px}.gt-top h3{font-size:18px}}
@@ -118,4 +121,4 @@
 /* the weakness takes a moment to work out: its room is kept, so that nothing below jumps */
 .pg-leak.is-wait{min-height:min(560px,68dvh);align-content:center;justify-items:center}
 /* one pair of columns all the way down the page */
-@media(min-width:1001px){.pg-mid:has(>.pg-work[hidden]) .pg-side,.pg-more{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px}}
+@media(min-width:1001px){.pg-more{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px}}

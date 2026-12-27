@@ -283,3 +283,19 @@ test("difficulty moves with the answers and stays in range", () => {
   assert.equal(l, 1);
   assert.equal(new Set(GAMES.map((g) => g.id)).size, GAMES.length);
 });
+
+test("range recall: the red button says what it does, in plain words", async () => {
+  const seen = {};
+  await each("ranges", 1500, (q) => {
+    const pf = call({ op: "preflop", line: Array({ 2: 0, 3: 1, 4: 2, 5: 3, 0: 4 }[q.seat]).fill("f"), players: 6, stack: 100 });
+    const does = pf.acts.some((a) => a.t === "c") ? "Call or raise" : "Raise";
+    assert.deepEqual(q.options.map((o) => o.text), ["Fold", does]);
+    assert.ok(!/\bopen/i.test(q.ask) && q.ask.includes(does.toLowerCase()), q.ask);
+    assert.equal(new Set(q.options.map((o) => o.key)).size, 2);
+    seen[does] = 1;
+  });
+  assert.equal(Object.keys(seen).length, 2);
+  // Whatever stands before a seat: a raise of somebody's open is a raise, never "Open".
+  const { upWord } = await import("../../web/js/quickfire-games.js");
+  for (const line of [["f", "f", "f", "r2.5", "f"], ["r2.5"], ["f", "f", "r2.5", "f", "f"]]) assert.match(upWord(call({ op: "preflop", line, players: 6, stack: 100 })), /^(Call or raise|Raise)$/);
+});
