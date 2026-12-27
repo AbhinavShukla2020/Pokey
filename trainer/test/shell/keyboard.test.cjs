@@ -25,7 +25,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok(/Next hand/.test((await on()).text), "after an answer the focus is on the next step");
   await p.keyboard.press("Enter");
   await p.waitForSelector(".asking .su-game");
-  ok(/su-game/.test((await on()).cls), "the question before the second hand has the focus");
+  ok(/su-(new|game)/.test((await on()).cls), "the question before the second hand has the focus");
   await p.keyboard.press("Enter");
   await p.focus(".asking .btn.main");
   await p.keyboard.press("Enter");

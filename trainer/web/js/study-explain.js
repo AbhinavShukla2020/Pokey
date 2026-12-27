@@ -10,6 +10,8 @@ import { h, fill } from "./util.js";
 import { settings } from "./settings.js";
 import { unit } from "./setup.js";
 import { say } from "./study-say.js";
+import { explainWords } from "./beginner-view.js";
+import { worded } from "./beginner-words.js";
 import { keyOf, memory, requestFor, teller } from "./study-tutor.js";
 
 const mode = () => settings().studyExplain;
@@ -61,7 +63,8 @@ export function explains() {
 
   const put = (t) => {
     shown.text = t;
-    fill(text, unit().text(t));
+    fill(text, worded(unit().text(t)));
+    explainWords([text]);
   };
   /** Claude's words take the place of the app's. They get the room that is there; what does not fit waits behind "Read on". */
   const better = ({ state, text: t, kept }) => {

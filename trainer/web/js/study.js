@@ -3,6 +3,7 @@ import { h, fill } from "./util.js";
 import { icon } from "./app.js";
 import { pages } from "./pages.js";
 import { seg } from "./study-kit.js";
+import { isBeginner } from "./beginner.js";
 
 const MODES = {
   preflop: ["Preflop", () => import("./study-preflop.js")],
@@ -15,6 +16,7 @@ const MODES = {
 const visits = new Map();
 let count = 0;
 let last = { mode: "preflop" };
+let whole = false; // in beginner mode: whether everything has been asked for, for this visit
 
 /** opts: {mode: "preflop", line, players, stack} | {mode: "flops", id, steps, combo} | {mode: "solver", ...} */
 export async function show(el, opts = {}) {
@@ -30,6 +32,17 @@ export async function show(el, opts = {}) {
   const body = h("div.study-body");
   const top = h("div.head", title, tabs);
   fill(el, top, body);
+  // A new player sees the chart, the hand they tap and why. The rest is one tap away and stays once asked for (.bg-study in css/beginner.css).
+  if (isBeginner()) {
+    const words = h("p.soft.bg-how", "Every square is a hand, coloured by what to do with it. Tap one to see why.");
+    const more = h("button.btn.small.bg-all", { type: "button", onclick: () => ((whole = !whole), turn()) });
+    const turn = () => {
+      el.classList.toggle("bg-study", !whole);
+      more.textContent = whole ? "Show less" : "Show everything";
+    };
+    turn();
+    fill(el, top, h("div.bg-top", words, more), body);
+  }
   /** Names what is open, with a way back and what else can be done with it. On a phone it takes the place of the switch. */
   const head = (x) => {
     top.classList.toggle("inside", !!x);
@@ -81,6 +94,7 @@ export async function show(el, opts = {}) {
   await draw(asked || visits.get(pg.now()) || last);
   return () => {
     run++;
+    el.classList.remove("bg-study");
     pg.stop();
     off();
   };

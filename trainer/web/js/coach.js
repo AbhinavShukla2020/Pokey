@@ -22,6 +22,9 @@ import { worthWords } from "./defend.js";
 import { JUDGEMENT, isOff, lowStakes, meetLow } from "./low-stakes.js";
 import { remember, FEW, nearWords, review, runFacts } from "./coach-notes.js";
 import { suggestions } from "./tutor-facts.js";
+import { isBeginner } from "./beginner.js";
+import { taught, worded } from "./beginner-words.js";
+import { explainWords } from "./beginner-view.js";
 import { SHORT, opening } from "./tutor-lead.js";
 import { understood } from "./tutor-understood.js";
 import { CHOICES, PLAN, isOwn, ownAsks } from "./tutor-more.js";
@@ -54,7 +57,7 @@ const answers = new Map();
 /** The cards keep their suits after the flop, where they matter. */
 export const spotKey = (ctx) => {
   const d = ctx.decision;
-  return `${d.key}|${d.street ? names([...d.board, ...[...d.hero.cards].sort((a, b) => b - a)]) : className(classOf(...d.hero.cards))}|${ctx.chosen}${ctx.sm ? "|sm" : ""}|${settings().stakes}${settings().money ? "|money" : ""}`;
+  return `${d.key}|${d.street ? names([...d.board, ...[...d.hero.cards].sort((a, b) => b - a)]) : className(classOf(...d.hero.cards))}|${ctx.chosen}${ctx.sm ? "|sm" : ""}|${settings().stakes}${settings().money ? "|money" : ""}${isBeginner() ? "|new" : ""}`;
 };
 const stored = () => {
   const l = store.get("meta", DOC)?.list;
@@ -170,7 +173,7 @@ function talk(chat, { first, ready, key, wants, chips, onOpen }) {
     own = true;
     chat.quiet = false;
     hold(chat);
-    chat.send(t, { note: SHORT });
+    chat.send(t, { note: taught(SHORT) });
   }
 
   let was = false;
@@ -238,13 +241,20 @@ export function coachPanel(ctx, { score = 100, auto = true, onMatch } = {}) {
     if (x.same) alike.add(x.text);
     low.hidden = false;
     fill(low, h("h4", "At low stakes"), h("p", unit().text(x.text)), !said && h("p.soft.co-judge", JUDGEMENT));
+    explainWords([low]);
     said = true;
   }).catch(() => {});
-  const plan = planStrip(d); // the rest of the hand, after a flop or a turn
+  const fresh = isBeginner();
+  const plan = fresh ? null : planStrip(d); // the rest of the hand, after a flop or a turn
 
   const say = () => {
+    words();
+    // Only the sentences that count: the figures behind them are for later.
+    if (fresh) explainWords([...reasons.querySelectorAll(".co-lead,.co-next,.co-tip")]);
+  };
+  const words = () => {
     const w = why(d, chosen, { simple: !!ctx.sm });
-    const { text } = unit(); // amounts as the table above writes them
+    const text = (t) => worded(unit().text(t)); // amounts as the table above writes them
     const p = w.plain;
     if (p) {
       // First what a coach would say, then the rule. The figures behind it are one tap away and stay open once opened.

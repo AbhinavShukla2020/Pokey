@@ -10,6 +10,8 @@ import { CLASS, RANKS, className, prettyAll } from "./cards.js";
 import { actLabel, isAggro, kindOf, mainOf, SIZES_SAY } from "./model.js";
 import { bb, pct } from "./util.js";
 import { parseRange } from "./rangepicker.js";
+import { isBeginner } from "./beginner.js";
+import { taught } from "./beginner-words.js";
 
 export const DWELL = 1500;
 export const DAILY = 60;
@@ -133,7 +135,7 @@ export function keyOf(at, k, c, x, stakes = "") {
   const what = v
     ? [v.board.join("."), at.names?.join() || v.from?.id || "", at.title || "", r(v.stacks), r(v.bets), v.pot.toFixed(2), v.acts.map((a) => a.t + (a.to ?? "")).join(), r(v.mix, v.source === "live" ? 1 : 2), at.steps?.join(".") || v.key || "", at.tree?.lock ? "set" : at.tree?.lean ? "lean" : ""]
     : [at.line.join(" "), at.stack, at.players, at.pf.acts.map((a) => a.t + (a.to ?? "")).join(), hash(at.pf.grid.map((q) => (q ? r(q) : "")).join("|"))];
-  return `${VERSION}|${hash(what.join("/"))}|${k ?? "all"}|${c ?? ""}|${x.d ? hash(r(x.d.freq, v?.source === "live" ? 1 : 2)) : ""}|${stakes}`;
+  return `${VERSION}|${hash(what.join("/"))}|${k ?? "all"}|${c ?? ""}|${x.d ? hash(r(x.d.freq, v?.source === "live" ? 1 : 2)) : ""}|${stakes}${isBeginner() ? "|new" : ""}`;
 }
 
 /* ---------- what is asked ---------- */
@@ -181,7 +183,7 @@ export async function requestFor(at, x, topic) {
   const about = x.d ? `${x.name}, which mostly ${{ fold: "folds", check: "checks", call: "calls", raise: isAggro(x.d.acts[mainOf(x.d)]) && x.d.acts[mainOf(x.d)].t === "b" ? "bets" : "raises" }[kindOf(x.d.acts[mainOf(x.d)])]}` : "the whole range of the player to act";
   const own = [x.text, x.change && `What would change it: ${x.change}`].filter(Boolean).join(" ");
   const given = [...new Set(facts), own];
-  const turns = [{ role: "user", content: `${RULES}\n\nFacts, all from the solution:\n${[...new Set(facts)].map((f) => `- ${f}`).join("\n")}\n\nWhat the app says already, in short: "${own}"\nYour paragraph takes its place, so it has to stand alone, agree with it and go further.\n\nExplain ${about}.` }];
+  const turns = [{ role: "user", content: `${taught(RULES)}\n\nFacts, all from the solution:\n${[...new Set(facts)].map((f) => `- ${f}`).join("\n")}\n\nWhat the app says already, in short: "${own}"\nYour paragraph takes its place, so it has to stand alone, agree with it and go further.\n\nExplain ${about}.` }];
   const cards = x.d ? x.d.hero.cards : null;
   const board = at.v?.board || at.multi?.board || [];
   const check = (text) => {

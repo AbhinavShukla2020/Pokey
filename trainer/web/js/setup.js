@@ -8,6 +8,7 @@ import { settings } from "./settings.js";
 import { bigNow, bigOpens, bigTables } from "./seats.js";
 import { blinds, rakeWords, wholeDollars, writer } from "./table-money.js";
 import { onlySure } from "./trust.js";
+import { isBeginner, setBeginner } from "./beginner.js";
 
 export const GAMES = [
   { id: "live12", name: "Live 1/2", words: "Casino or home game", set: { stakes: "live $1/$2", seats: 8, money: true, opens: 4 } },
@@ -88,14 +89,17 @@ export function setupCard({ alone, done }) {
   const draw = (focus) => {
     if (!answered) {
       return fill(el, h("h2", "How do you play?"), h("p.soft", "One tap sets your stakes, table and bet sizes. You can change it later in More, under Settings."),
+        // Only on a first visit: who has a history here is not new. One tap answers both questions, for a new player has no game yet.
+        alone && [h("button.su-new", { type: "button", onclick: () => ((answered = true), choose("unsure"), setBeginner(true), draw(true)) }, h("b", "New to poker"), h("span", "Clear hands first, and poker words explained")), h("p.su-or.soft", "I know the game. I play:")],
         h("div.su-games", GAMES.map((g) => h("button.su-game", { type: "button", onclick: () => ((answered = true), choose(g.id), draw(true)) }, h("b", g.name), h("span", g.words)))));
     }
     const s = settings();
     const live = isLive(s);
     const g = GAMES.find((x) => x.id === s.game);
-    const words = h("p", `${said(s)}.`);
-    if (bigNow() === undefined) bigTables().then(() => fill(words, `${said(settings())}.`), () => {});
-    fill(el, h("h2", { tabindex: "-1" }, live ? `Set for ${g.name.toLowerCase()}` : s.game === "online" ? "Set for online play" : "Set for six players"), words,
+    const fresh = isBeginner();
+    const words = h("p", fresh ? "You start with hands that have one clear answer. They get harder as you get them right. Tap an underlined word to see what it means. A wrong play is still called wrong." : `${said(s)}.`);
+    if (!fresh && bigNow() === undefined) bigTables().then(() => fill(words, `${said(settings())}.`), () => {});
+    fill(el, h("h2", { tabindex: "-1" }, fresh ? "Beginner mode is on" : live ? `Set for ${g.name.toLowerCase()}` : s.game === "online" ? "Set for online play" : "Set for six players"), words, fresh && h("p.soft", "Switch it off in More, under Settings, whenever you like."),
       live && h("details.su-more", h("summary", "Where the charts differ from your game"), differList()),
       h("div", h("button.btn", { type: "button", class: alone ? "main" : "", onclick: () => ((answered = false), done()) }, alone ? "Continue" : "Got it")));
     if (focus) el.querySelector("h2").focus({ preventScroll: true });

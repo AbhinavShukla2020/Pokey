@@ -15,6 +15,7 @@ import { topic } from "./tutor-topics.js";
 import { SIZE } from "./daily.js";
 import { direction } from "./skills.js";
 import { flatten } from "./leaks.js";
+import { STEPS, narrow, standing } from "./beginner.js";
 import { CHECK, dueCheck } from "./lesson-checks.js";
 import { SPOTS as TEST } from "./retest.js";
 
@@ -84,6 +85,8 @@ const SPOTS = 8;
 /** What a step of the plan asks for, on a button. */
 export const STEP = { lesson: "Read", drill: "Play", study: "Look", quiz: "Answer", review: "Replay" };
 
+const stepName = () => `Step ${standing().n} of ${STEPS.length}: ${standing().step.name.toLowerCase()}`;
+const endless = (text) => ({ id: "endless", title: "Endless practice", text, label: "Start", open: () => go("practice", { mode: "endless" }) });
 /**
  * Everything worth doing now, in order; the first is the main action. {list, plan, p, focus, session}
  * An entry: {id: "check" | "session" | "retest" | "plan" | "recall" | "lesson" | "endless", title, text, label, open(), and what a picture of it needs}
@@ -109,7 +112,10 @@ export async function nextUp({ make = true } = {}) {
   const s = session();
   const f = focus();
   const list = [];
-  if (first) list.push({ id: "check", title: "Find your starting point", text: `${SPOTS} spots, about two minutes. They set how hard your first hands are.`, label: "Start the check", open: () => go("home", { check: true }) });
+  // Somebody new to poker begins with the clearest hands anyway, so there is nothing to find out first.
+  const fresh = narrow();
+  if (first && fresh) list.push(endless(`${stepName()}. ${fresh.words}`));
+  else if (first) list.push({ id: "check", title: "Find your starting point", text: `${SPOTS} spots, about two minutes. They set how hard your first hands are.`, label: "Start the check", open: () => go("home", { check: true }) });
   if (s.state !== "done") {
     list.push({ id: "session", session: s, title: s.state === "begun" ? "Carry on with today's session" : "Today's session", label: s.state === "begun" ? "Carry on" : "Start", open: () => go("practice", { mode: "daily" }),
       text: s.state === "begun" ? `${s.done} of ${s.size} spots done, ${s.left} to go.` : answers() ? `${s.left} spots chosen from your results, about ten minutes.` : `${s.left} mixed spots from every street, about ten minutes.` });
@@ -123,7 +129,7 @@ export async function nextUp({ make = true } = {}) {
   if (c) list.push({ id: "recall", lesson: c.lesson, title: `Still know it? ${c.lesson.name}`, text: `${c.missed ? "It did not hold last time" : `You proved it ${Math.max(1, Math.round(c.waited / 7))} weeks ago`}. ${CHECK.of} questions, two minutes.`, label: "Check", open: () => go("learn", { lesson: c.lesson.id, check: true }) });
   const l = nextLesson();
   if (l.lesson && step?.lesson !== l.lesson.id) list.push({ id: "lesson", lesson: l.lesson, title: l.lesson.name, text: l.prove ? "You have read it. Eight questions show whether it stuck." : "The next lesson of the course.", label: l.prove ? "Prove it" : "Read", open: () => go("learn", { lesson: l.lesson.id, prove: l.prove }) });
-  list.push({ id: "endless", title: "Endless practice", text: `${{ pre: "Spots before the flop", post: "Flop, turn and river spots" }[store.get("meta", "settings")?.endless] || "Mixed spots"} that lean on what you miss most.`, label: "Start", open: () => go("practice", { mode: "endless" }) });
+  if (!(first && fresh)) list.push(endless(fresh ? `${stepName()}.` : `${{ pre: "Spots before the flop", post: "Flop, turn and river spots" }[store.get("meta", "settings")?.endless] || "Mixed spots"} that lean on what you miss most.`));
   return { list, plan, p, better, works, step, focus: f, session: s };
 }
 

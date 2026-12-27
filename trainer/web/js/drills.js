@@ -28,6 +28,7 @@ import { drillNames, drillWeights, flatten, handKind } from "./leaks.js";
 import * as store from "./store.js";
 import { flopFits, kindOfHand, planName, planOf, planSay, seatNo, handsOn, turnFits, uidOf } from "./playbook.js";
 import { SURE, onlySure, sureLine } from "./trust.js";
+import { balance, clearHand, eased, leadOf, narrow, splitOf } from "./beginner.js";
 import { noLonger } from "./guessed-answers.js";
 import { MULTI_DRILLS, pots, potsIn, replayMulti, similarMulti, stockMulti } from "./multiway.js";
 import { openOf as openHand, turnedSay, withNever } from "./close-opens.js";
@@ -231,7 +232,7 @@ export const UNTRAINED = "The charts have no answers of their own for seven and 
 /** Can only the reliable spots of a description be dealt, because the charts are not trained for its table? */
 const onlyFolded = (s) => s.seats > 6 && bigNow() === false;
 
-/** Deal a preflop decision from some lines. `hands(cards, board)` can restrict the hand. */
+/** Deal a preflop decision from some lines. `hands(cards, board)` can restrict the hand. `opt.clear`: only hands clear enough for that step (beginner.js). */
 async function preflopDeal(what, opt) {
   const { id, stacks, hands } = what;
   const only = keeps(what);
@@ -240,7 +241,9 @@ async function preflopDeal(what, opt) {
   const names = acting(n);
   const lines = linesAt(what, n);
   let reached = false;
-  for (let go = 0; go < 20; go++) {
+  const { clear } = opt;
+  const last = clear ? 60 : 20;
+  for (let go = 0; go < last; go++) {
     const plan = lines[draw(lines.map((l) => ((opt.wide === false && loosely(l.line, n)) || (only && !sureLine(l.line, { n })) ? 0 : l.w * (opt.pos?.[names[l.hero]] ?? 1))))];
     const stack = only ? 100 : pick(stacks || [100, 100, 100, 100, 100, 100, 60, 150]);
     const line = await sizeLine(plan.line, stack, n, what.live);
@@ -260,11 +263,15 @@ async function preflopDeal(what, opt) {
       return reach[k] * classSize(k) * (hands ? 1 : lv[hard[k]]) * against(opt.tend, pf.acts, fr) * want;
     });
     if (!sum(w)) continue;
-    const k = draw(w);
+    // Clear hands only are looked for, as long as it takes; a spot without any is dealt as usual rather than not at all.
+    const easy = clear && go < 50 && balance(w, w.map((x) => x > 0), pf.grid.map((_, k) => (w[k] > 0 ? KIND(pf.acts[mainOf(gridFreq(pf, k))]) : "")), splitOf(pf.acts, !pf.raises));
+    const k = draw(easy || w);
     const cs = classCombos(k).filter((c) => !hands || hands(COMBOS[c], []));
     const d = await preflopSpot(pf, line, stack, [...COMBOS[pick(cs)]].reverse(), id);
     // What the answers are worth is known only now: a habit cannot go wrong where it is as good as anything else.
     if (d?.worth && opt.tells && !wanted(opt.tells, { ...at, fi: fineOf(d) }, { cards: d.hero.cards, freq: d.freq, ev: null, hard: hard[k] })) continue;
+    if (easy && !(d && clearHand(d, clear))) continue;
+    if (easy) d.step = clear.n;
     if (d && ((go > 12 && !only) || !doubtful(d))) return Object.assign(d, { hard: hard[k] }); // nobody learns from an uncertain answer
   }
   throw new Error(hands && !reached ? "None of those hands reach this spot in the solver's strategy. Try other hands." : "No spot came up. Try again.");
@@ -580,6 +587,8 @@ async function postflopDeal(what, opt) {
   // A few close spots on purpose, the rest clear ones. Who asks for certain answers (`opt.tells`) or for spots like one (`sides`) chooses by that.
   const want = opt.tells || what.sides ? null : Math.random() >= closeShare(opt);
   let looked = 0;
+  const { clear } = opt;
+  let sought = 0; // places without a hand clear enough for the step (beginner.js)
   for (let go = 0; go < last; go++) {
     if (opt.signal?.aborted) throw new Error("cancelled");
     if (!sides.length) throw noFlop(why === "lost" ? OFFLINE : NO_FLOPS);
@@ -613,7 +622,13 @@ async function postflopDeal(what, opt) {
       const at = { s: v.street, k: entry.id, n: titleOf(entry, p), p: seatName(entry, p), b: v.board, acts: v.acts, pot: v.pot, ac: margin({ street: v.street, view: v }), tc: Math.min(v.toCall || 0, v.stacks?.[p] ?? Infinity) };
       const w = list.map(([c, h], x) => reach[c] * (hands ? 1 : lv[hard[x]]) * against(opt.tend, v.acts, h.freq) * wanted(opt.tells, at, { cards: COMBOS[c], freq: h.freq, ev: h.ev }));
       if (!sum(w)) continue;
-      if (want !== null) {
+      const near = clear && list.map(([, h]) => leadOf({ acts: v.acts, freq: h.freq, ev: h.ev, pot: v.pot }) >= Math.max(clear.lead, 2 * at.ac));
+      const easy = clear && balance(w, near, list.map(([, h]) => KIND(v.acts[mainPlay({ acts: v.acts, freq: h.freq })])), splitOf(v.acts));
+      if (easy) easy.forEach((x, i) => (w[i] = x));
+      else if (clear && sought++ < (v.street === 1 ? 12 : 2)) {
+        go--; // looking costs little on a flop, and only a few looks on later streets, which may need solving
+        continue;
+      } else if (want !== null) {
         const gaps = list.map(([, h]) => gapOf(h, v.acts, v.pot, at.ac));
         const better = want ? clearer(w, gaps, list.map(([, h]) => KIND(v.acts[mainPlay({ acts: v.acts, freq: h.freq })])), list.map(([c]) => CLASS[c])) : w.map((x, i) => (gaps[i] < 1 ? x : 0));
         if (better && sum(better)) better.forEach((x, i) => (w[i] = x));
@@ -623,6 +638,11 @@ async function postflopDeal(what, opt) {
       const d = await postDecision(entry, found.steps, [...COMBOS[list[j][0]]].reverse(), await walk(entry, found.steps, p, list[j][0], how), { drill: id, hard: hard[j] });
       if (d.proxy || d.rough) continue;
       if (keeps(what) && d.acts.some((_, i) => doubtful(d, i))) continue; // the solution contradicts itself for this hand
+      if (easy && !clearHand(d, clear) && sought++ < (v.street === 1 ? 12 : 2)) {
+        go--;
+        continue;
+      }
+      if (easy && clearHand(d, clear)) d.step = clear.n;
       trim(tree);
       return d;
     } catch (e) {
@@ -1151,6 +1171,16 @@ export const cardId = (a) => `${a.k}-${a.s ? cardsText(a.c) : className(classOf(
  * or the same matchup and kind of hand on another board. Falls back to the very same hand.
  */
 export async function similar(a, opt = {}) {
+  const step = narrow();
+  if (!step || String(a.k).startsWith("mw|")) return alike(a, opt);
+  // In beginner mode a look-alike has to be as clear as the step asks. Where none turns up, the same hand is asked again.
+  for (let left = a.s > 1 ? 1 : 4; left > 0; left--) {
+    const d = await alike(a, opt);
+    if (clearHand(d, step)) return d;
+  }
+  return replay(a, { background: !opt.now, signal: opt.signal });
+}
+async function alike(a, opt) {
   try {
     if (String(a.k).startsWith("mw|")) return await similarMulti(a, opt);
     if (String(a.k).startsWith("pf|")) {
@@ -1414,7 +1444,7 @@ export function tuned(pr, d) {
   // Rivers to a player who folds too much: any hand, not mostly those that should call. They get many of these, and would learn to call them all.
   const plain = d.id === "river-call" && pr.tend[place] === "fold";
   // With several players in and no bet yet, most deals are a hand that missed or a draw: that is where bluffing too much shows.
-  return { pos, level: pr.level, tend: !plain && Math.random() < 0.6 ? pr.tend[place] : undefined, ...(d.id === "mw-bet" && Math.random() < 0.6 && { weak: true }) };
+  return eased(d, { pos, level: pr.level, tend: !plain && Math.random() < 0.6 ? pr.tend[place] : undefined, ...(d.id === "mw-bet" && Math.random() < 0.6 && { weak: true }) });
 }
 
 /* ---------- facts in words ---------- */
