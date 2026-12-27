@@ -17,7 +17,7 @@ after(stopWorkers);
 
 const plan = JSON.parse(fs.readFileSync(new URL("../../library.json", import.meta.url)));
 const dir = new URL("../../web/data/flops/", import.meta.url);
-const index = (await T.libraryIndex()).filter((x) => plan.flops.includes(x.board));
+const index = (await T.libraryIndex()).filter((x) => x.w); // all but the sample flop
 const matches = [...new Set(index.map((x) => x.match))];
 const full = process.env.LIBRARY === "full";
 const some = full ? index : matches.map((m) => index.find((x) => x.match === m));
