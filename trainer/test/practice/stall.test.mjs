@@ -20,8 +20,9 @@ const [flops] = await Promise.all([plain(new URL("../../web/data/flops/index.jso
 // Names of the library beside those in this copy of it: what the solver is sure of, and what it is not.
 const NAMES = { "btn-bb": true, "co-bb": true, "hj-bb": true, "utg-bb": true, "co-btn": true, "utg-co": true, "sb-bb": false, "btn-bb5": false, "co-btn5": false, "utg1-bb5": false, "iso-btn-co": false, "btn-bb34": false, "btn-bb3": false, "co-btn3": false, "co-btn4": false, "btn-bb4": false, "sb-bb-limp": false };
 const answers = [...Object.keys(NAMES).map((k) => `${k}-Kd8c5h`), ...flops.map((x) => x.id)].map((id) => ({ k: `${id}|0`, s: 1 }));
-const say = () => JSON.stringify({ sure: answers.map(D.isSure), wide: answers.map(D.isWide), drills: D.DRILLS.map((d) => d.id) });
+const say = () => JSON.stringify({ sure: answers.map(D.isSure), wide: answers.map(D.isWide) });
 const before = say();
+const offered = D.DRILLS.map((d) => d.id);
 
 test("the modules load while neither list has come", () => assert.ok(took < 4000, `${took} ms`));
 test("the name of a stored flop says whether it is reliable", () => {
@@ -46,6 +47,7 @@ test("the lists are taken when they come, and nothing counts as reliable that di
   await D.listsIn;
   assert.equal(D.flops().length, flops.length);
   assert.equal(say(), before);
+  assert.ok(D.DRILLS.every((d) => offered.includes(d.id))); // only those without a solved flop to deal from go
   for (const x of flops) assert.deepEqual([D.isSure({ k: `${x.id}|0` }), D.isWide({ k: `${x.id}|0` })], [D.sureEntry(x), loosely(x.line, x.players)], x.id);
   globalThis.pokeyAllSpots = true;
   D.offer();
