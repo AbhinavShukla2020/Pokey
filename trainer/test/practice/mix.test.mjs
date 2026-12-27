@@ -1,4 +1,5 @@
 // What Endless deals: the choice of streets, the share after the flop, and what happens while nothing is solved. No browser.
+import { solved } from "../flops/solved.mjs";
 import test, { after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { install, stopWorkers, workers } from "../core/shim.mjs";
@@ -13,7 +14,6 @@ const { attempt } = await import("../../web/js/model.js");
 after(stopWorkers);
 
 const want = (c) => store.put("meta", "settings", { ...store.get("meta", "settings"), endless: c });
-const never = async () => false; // a device that has solved all it wants to
 beforeEach(() => want("both"));
 
 /** Asks for spots the way the feed does: the hands and flops of late are not wanted again. */
@@ -45,7 +45,7 @@ test("the choice is one of three, and Both when nothing or nonsense is stored", 
 });
 
 test("Both: about 60 of 100 spots come after the flop, with nothing solved ahead", async () => {
-  const p = player(endlessMix({ solve: never }));
+  const p = player(endlessMix());
   const l = await p.many(200);
   const share = l.filter((d) => d.street).length / l.length;
   assert.ok(share > 0.54 && share < 0.66, String(share));
@@ -57,7 +57,7 @@ test("Both leans further to spots after the flop when the player gets those wron
   const hands = (s, g, d) => Array.from({ length: 60 }, (_, i) => ({ t: i, k: "pf|f f", d, s, c: [51, 46], b: [], p: "CO", a: 0, acts: ["f", "c", "r9"], f: [0, 80, 20], g, l: null, pot: 4 }));
   const shareOf = async (bad) => {
     store.put("sessions", "s1", { start: 1, drill: "mixed", mode: "endless", hands: [...hands(0, bad ? "best" : "blunder", "open"), ...hands(1, bad ? "blunder" : "best", "vs-cbet")] });
-    const p = player(endlessMix({ solve: never }));
+    const p = player(endlessMix());
     const l = await p.many(120);
     p.stop();
     store.remove("sessions", "s1");
@@ -81,7 +81,7 @@ test("Preflop: only spots before the flop, and nothing is solved", async () => {
 
 test("Postflop: never a spot before the flop, also not to fill a wait", async () => {
   want("post");
-  const mix = endlessMix({ solve: never });
+  const mix = endlessMix();
   const p = player(mix);
   const l = await p.many(60);
   assert.ok(l.every((d) => d.street > 0));
@@ -94,46 +94,33 @@ test("missed spots that are due follow the choice", async () => {
   const post = { id: "b", attempt: attempt(await drill("mw-bet").make({}), 0) };
   for (const [c, ids] of [["pre", ["a"]], ["post", ["b"]], ["both", ["a", "b"]]]) {
     want(c);
-    const p = player(endlessMix({ due: () => [pre, post], solve: never }));
+    const p = player(endlessMix({ due: () => [pre, post] }));
     const back = (await p.many(24)).filter((d) => d.again).map((d) => d.card);
     assert.deepEqual(back.sort(), ids, c);
     p.stop();
   }
 });
 
-test("Postflop with nothing solved: says it is solving, and Both deals at once", { timeout: 60000 }, async () => {
+test("Postflop with no solved flop: says so in a sentence, and Both deals at once", { timeout: 60000 }, async () => {
   const was = [...DRILLS];
-  DRILLS.splice(0, DRILLS.length, ...was.filter((d) => !d.multi));
+  DRILLS.splice(0, DRILLS.length, ...was.filter((d) => !d.street));
   try {
     want("post");
-    let heard = 0;
-    const mix = endlessMix({ solve: () => new Promise(() => {}) });
-    mix.hear = () => heard++;
-    const p = player(mix);
-    let d;
-    const job = p.next().then((x) => (d = x));
-    for (let i = 0; i < 100 && !heard; i++) await new Promise((r) => setTimeout(r, 20));
-    assert.ok(heard > 0 && mix.solving && !d);
+    await assert.rejects(player(endlessMix()).next(), /no solved flop to practise on.*All streets/);
     want("both");
-    mix.turn();
-    await job;
-    assert.equal(d.street, 0);
-    assert.equal(mix.solving, false);
+    const p = player(endlessMix());
+    assert.equal((await p.next()).street, 0);
     p.stop();
-    // A device that cannot do it says so instead of waiting for ever.
-    want("post");
-    await assert.rejects(player(endlessMix({ solve: never })).next(), /could not solve/);
+    assert.ok(workers.flatMap((w) => w.sent).every((m) => m.req?.op !== "solveTo" || m.req.board.length >= 8));
   } finally {
     DRILLS.splice(0, DRILLS.length, ...was);
   }
 });
 
 test("turns and rivers are worked out beforehand on the flops there are", { timeout: 300000 }, async () => {
-  // The smallest pot there is, so that the solver is done soon.
-  const m = P.MATCHUPS.find((x) => x.match === "co-btn4");
-  await P.solveFlop(await P.entryFor(await P.lineFor(m), 100, "Kd8c5h"));
+  await solved("co-btn4");
   want("post");
-  const mix = endlessMix({ solve: never });
+  const mix = endlessMix();
   const p = player(mix);
   await p.next();
   for (let i = 0; i < 6; i++) await mix.ahead();

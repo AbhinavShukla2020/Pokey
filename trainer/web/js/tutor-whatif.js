@@ -5,6 +5,7 @@
 //   offers(d)               -> [{id, label}] the changes this decision allows: kicker, suit, size, seat, stack, player
 //   change(d, id, {onProgress})  -> {id, title, words, sides: [before, after], verdict, moved, why, exact}
 //     side: {name, cards, board, acts, freq, ev, pot, rows: [{id, label, x, text}], d}
+import { deviceFlops } from "./menu.js";
 import { bb, pct } from "./util.js";
 import { COMBOS, combo, pretty, prettyAll, rank, read, suit } from "./cards.js";
 import { actLabel, doubtful, isAggro, mainOf, price } from "./model.js";
@@ -36,7 +37,7 @@ async function streetOf(d) {
   const acts = [];
   for (let i = at; i < steps.length; i++) acts.push((await tree.node(steps.slice(0, i))).acts[steps[i]]);
   const line = acts.map((a) => (isAggro(a) ? "b" : a.t)).join("");
-  return ["", "x", "b", "xb"].includes(line) ? { tree, steps, at, root, line } : null;
+  return (root.street > 1 || deviceFlops()) && ["", "x", "b", "xb"].includes(line) ? { tree, steps, at, root, line } : null;
 }
 export async function offers(d) {
   if (!only(d)) return [];
@@ -164,7 +165,7 @@ async function again(d, { swap = false, times = 1 }, onProgress) {
   const me = d.view.player;
   const own = swap ? 1 - me : me;
   const turned = (l) => (swap ? [l[1], l[0]] : l);
-  const twin = new Tree({ ranges: turned(root.reach), board: root.board, pot: root.pot, stacks: turned(root.stacks.map((x) => x * times)), rake: tree.rake, sizes: undefined, quick: true });
+  const twin = new Tree({ ranges: turned(root.reach), board: root.board, pot: root.pot, stacks: turned(root.stacks.map((x) => x * times)), rake: tree.rake, quick: true });
   const bet = line.includes("b") ? steps.at(-1) : null;
   const size = bet === null ? 0 : (await tree.node(steps.slice(0, -1))).acts[bet].to / root.pot;
   let at = [];

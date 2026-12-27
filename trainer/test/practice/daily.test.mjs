@@ -1,9 +1,11 @@
 // The daily session's plan and its lesson, and questions about whole ranges. No browser.
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
-import { install, rng, stopWorkers } from "../core/shim.mjs";
+import { fileURLToPath } from "node:url";
+import { rng, stopWorkers } from "../core/shim.mjs";
 
-install();
+process.env.FLOPS = fileURLToPath(new URL("../tutor/claims/", import.meta.url)); // a library with more than one pot in it
+await import("../tutor/app.mjs");
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 const { SIZE, arrange, oneThing, plan } = await import("../../web/js/daily.js");
 const { questionOf, record } = await import("../../web/js/range-questions.js");

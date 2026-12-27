@@ -17,14 +17,17 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pokey-packs-"));
   const app = path.join(tmp, "app");
   fs.cpSync(web, app, { recursive: true });
-  // Two flops of one pot: the first that ships, and the same in other suits, which is enough to share a file.
+  // Two flops of one pot: the sample, and the same in other suits, which is enough to share a file.
   const net = globalThis.fetch;
   (await import("../core/shim.mjs")).install(); // for the app's modules in Node; the host below is asked over the real network
   const { resuit } = await import("../../web/js/flop-pool.js");
   globalThis.fetch = net;
   const zlib = require("zlib");
   const dir = path.join(app, "data/flops/");
-  const list = JSON.parse(fs.readFileSync(dir + "index.json"));
+  // The sample flop (test/flops) says that it has the full menu, without which the app opens no flop.
+  const { flopBytes } = await import("../flops/sample.mjs");
+  const list = JSON.parse(flopBytes(dir + "index.json"));
+  for (const x of list) fs.writeFileSync(`${dir}${x.id}.bin`, flopBytes(`${dir}${x.id}.bin`));
   const first = list.find((x) => x.match === "btn-bb4") || list[0];
   const raw = fs.readFileSync(`${dir}${first.id}.bin`);
   const b0 = raw[0] === 0x1f ? zlib.gunzipSync(raw) : raw;
@@ -84,30 +87,22 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
 
     [c, p] = await phone();
     await go(p, "study", { mode: "flops", id: both[0] });
-    await p.waitForFunction(() => /could not be loaded, so this device is solving it/.test(document.querySelector("#main").innerText));
-    ok(true, "a missing file: Study says that it solves the flop here");
+    await p.waitForFunction(() => /could not be loaded\. Check your connection/.test(document.querySelector("#main").innerText));
+    ok(!(await p.$(grid)), "a missing file: Study says so and solves nothing in its place");
     ok(await fits(p), "and that fits the screen");
-    if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/lost-wait.png" });
-    await p.waitForSelector(grid);
-    ok(/could not be loaded, so this one was solved on this device/.test(await p.locator(".odd-size").innerText()) && (await fits(p)), "the solved flop says where it comes from");
     if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/lost-flop.png" });
     await go(p, "practice", { drill: "4bet-pots" });
-    await p.waitForSelector(".screen.practice .act");
-    await p.waitForTimeout(600);
-    await p.locator(".screen.practice .act").last().click();
-    await p.waitForSelector(".pr-next");
-    ok(!p.errs.length, "Practice deals and marks from it, no errors " + p.errs.join());
+    await p.waitForFunction(() => /The solved flops could not be loaded/.test(document.querySelector("#main").innerText));
+    ok(!p.errs.length, "Practice says it too, no errors " + p.errs.join());
     await c.close();
 
     // Practice first, with nothing on hand; the file is there but damaged.
     await call("__set", { ...rules, swap: { [pack]: bad } });
     [c, p] = await phone();
     await go(p, "practice", { drill: "4bet-pots" });
-    const said = await p.waitForFunction(() => (/A solved flop could not be loaded, so this device is solving it/.test(document.querySelector("#main").innerText) ? "said" : document.querySelector(".screen.practice .act") ? "dealt" : false)).then((x) => x.jsonValue());
-    ok(said === "said", "a damaged file: Practice says that it solves the flop here: " + said);
+    await p.waitForFunction(() => /The solved flops could not be loaded/.test(document.querySelector("#main").innerText));
+    ok(!p.errs.length, "a damaged file: the same, no errors " + p.errs.join());
     if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/lost-practice.png" });
-    await p.waitForSelector(".screen.practice .act");
-    ok(!p.errs.length, "and deals a hand from it, no errors " + p.errs.join());
     await c.close();
 
     await call("__set", rules);

@@ -86,7 +86,8 @@ test("ranges, pot and stacks of every file are those of the line before the flop
     near(t.start.stacks[0], Math.min(...x.seats.map((s) => pf.seats[s].stack)), 0.011, x.id);
     x.seats.forEach((s, p) => t.start.reach[p].forEach((w, c) => {
       const before = COMBOS[c].some((k) => t.board.includes(k)) ? 0 : pf.seats[s].reach[CLASS[c]];
-      near(w, before < 0.06 ? 0 : before, 0.0011, `${x.id} seat ${s} combo ${c}`);
+      if (Math.abs(before - 0.06) < 1e-5 && w === 0) return; // exactly on the line below which a hand is left out: either is right
+      near(w, before < 0.06 - 1e-5 ? 0 : before, 0.0011, `${x.id} seat ${s} combo ${c}`);
     }));
   }
 });

@@ -10,6 +10,7 @@ async function build(TITLES) {
   const E = await import("/js/engine.js");
   const C = await import("/js/cards.js");
   const index = [];
+  const betting = { allin: 1, bet: [[0.33, 0.75], [0.5, 1], [0.75, 1.3]], raise: [[0.75], [0.75], [0.75]], raises: 2 }; // the full menu, or the app leaves them out
   const bins = {};
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -52,7 +53,7 @@ async function build(TITLES) {
     add([0], 1, bets);
     sizes.forEach((b, i) => face([0, i + 1], 0, b));
     const id = `${match}-${flop}`;
-    const head = new TextEncoder().encode(JSON.stringify({ id, match, line, seats, board: flop, pot, stack, exploit: 0.006, hands, weights: hands.map((h, p) => h.map((c) => Math.round(reach[p][c] * 1000))), nodes, ev: [0, 0] }));
+    const head = new TextEncoder().encode(JSON.stringify({ id, match, betting, line, seats, board: flop, pot, stack, exploit: 0.006, hands, weights: hands.map((h, p) => h.map((c) => Math.round(reach[p][c] * 1000))), nodes, ev: [0, 0] }));
     const out = new Uint8Array(4 + head.length + data.length);
     new DataView(out.buffer).setUint32(0, head.length, true);
     out.set(head, 4);
@@ -60,7 +61,7 @@ async function build(TITLES) {
     let t = "";
     out.forEach((x) => (t += String.fromCharCode(x)));
     bins[id] = btoa(t);
-    index.push({ id, match, who, pot_type, line, seats, board: flop, pot, stack, exploit: 0.006, ev: [0, 0], kb: 1 });
+    index.push({ id, match, betting, who, pot_type, line, seats, board: flop, pot, stack, exploit: 0.006, ev: [0, 0], kb: 1 });
   }
   return { index, bins };
 }

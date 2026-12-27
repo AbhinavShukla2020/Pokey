@@ -8,6 +8,7 @@ import { hoverCard } from "./study-view.js";
 import { handFinder, toolbar, visited } from "./study-saved.js";
 import { comboOf, preDealer, quizPanel } from "./study-quiz.js";
 import { libraryIndex } from "./tree.js";
+import { deviceFlops } from "./menu.js";
 import { mixFill, rangeGrid } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
 import { actLabel, actSay, amount, bringUp, count, drillLink, ev2, evIn, evs, evShort, handsIn, num, onlyRow, readLine, resolve, sameLine, seg, shade, share, spotName, strip, tiles, TOKEN, trail, tutorLink } from "./study-kit.js";
@@ -17,6 +18,7 @@ import { BORROWED, beforeLojack, borrowed, tighter } from "./seats.js";
 import { eitherWay, mixSaid, openSay, saidShare, turnedSay } from "./close-opens.js";
 import { sayUp } from "./bb-exact.js";
 import { settings } from "./settings.js";
+import { explains } from "./study-explain.js";
 import { chartShape, notHere } from "./waiting.js";
 import { rangeText } from "./rangepicker.js";
 import { ROUGH, ROUGH_CALLS, disorder, openFact, roughCalls, roughness } from "./tutor-facts.js";
@@ -123,7 +125,8 @@ export async function show(el, opt, ctx) {
   const more = h("div.wk-more");
   const frame = h("div.wk.pf", steps, felt, main, acts, more);
   fill(el, top, frame);
-  const lay = (m, a, x) => (fill(main, m), fill(acts, a), fill(more, x));
+  const says = explains();
+  const lay = (m, a, x) => (a?.includes?.(says.el) || says.hide(), fill(main, m), fill(acts, a), fill(more, x));
   drawSpots();
 
   /** Until the first chart is here, and for as long as other stacks take on a slow connection, the page says what is coming. */
@@ -263,7 +266,7 @@ export async function show(el, opt, ctx) {
             : `${w > 0.995 ? `Every ${className(k)} gets here.` : `${pct(w, w < 0.1 ? 1 : 0)} of ${names[me]}'s ${className(k)} gets here, the rest was played another way.`}${pf.worth ? ` EV in ${evIn()} from here on, estimated by playing the hand out many times.` : ""}`));
     };
     const ask = h("div.wrap.wk-links");
-    const drawAsk = () => fill(ask, tutorLink(() => topic(pf, line, state.k ?? undefined), state.k === null ? "Ask the tutor" : `Ask about ${className(state.k)}`), ok && h("button.btn.small.quiz-start", { type: "button", onclick: quiz }, "Quiz me here"), drillLink(!lent && drillFor(line, state)),
+    const drawAsk = () => fill(ask, tutorLink(async () => (seat === me ? says.told : (x) => x)(await topic(pf, line, state.k ?? undefined)), state.k === null ? "Ask the tutor" : `Ask about ${className(state.k)}`), ok && h("button.btn.small.quiz-start", { type: "button", onclick: quiz }, "Quiz me here"), drillLink(!lent && drillFor(line, state)),
       onSheet(line) >= 0 && h("button.btn.small", { type: "button", onclick: () => go("opening", { seat: onSheet(line), from: "study" }) }, "Opening hands on one page"));
     /** Which of the four seats of opening-page.js is to act here, or -1. */
     function onSheet(l) { return state.players >= 6 && state.stack === 100 && l.length >= state.players - 6 && l.length < state.players - 2 && l.every((t) => t === "f") ? l.length - (state.players - 6) : -1; }
@@ -279,14 +282,18 @@ export async function show(el, opt, ctx) {
         onAsk: () => (frame.classList.add("asking"), grid.mark(null)), onTold: (d) => (frame.classList.remove("asking"), grid.mark(CLASS[comboOf(d)])), why: (d) => { state.k = CLASS[comboOf(d)]; render(); },
       });
       onQuiz(el);
+      says.hide();
       fill(acts, el, h("div.wrap", h("button.btn.small", { type: "button", onclick: render }, "End the quiz")));
       if (innerWidth <= 760) scrollTo({ top: 0 });
     };
+    /** The reasons, without asking. Not for a chart of another seat's hands so far. */
+    const explain = () => (seat === me && ok ? says.show({ pf, line, stack: state.stack, players: state.players, title: `${spotName(line, state.players)}, ${tableName(state.players).toLowerCase()}, ${state.stack} bb`, doubt: lent ? BORROWED : odd || "" }, state.k, null, () => topic(pf, line, state.k ?? undefined)) : says.hide());
     const choose = (k) => {
       state.k = k;
       tip.hide();
       grid.mark(k);
       drawPlay(k);
+      explain();
       drawAsk();
       if (k !== null) bringUp(play);
     };
@@ -331,10 +338,11 @@ export async function show(el, opt, ctx) {
       h("div.lens", acted.length ? seg([me, ...acted].map((s) => [s, names[s]]), seat, (v) => set({ seat: v, focus: null }), "Whose range") : null, seat === me && ok && view),
       ranged && meaning,
       scale > 1 ? h("p.soft.small", `${names[seat]} almost never gets here, so the bars are drawn ${Math.round(scale)} times taller.`) : null],
-    [owned(), play, lent && !first.lent && h("p.notice.lent", BORROWED), ask],
+    [owned(), play, says.el, lent && !first.lent && h("p.notice.lent", BORROWED), ask],
     [seat !== me && h("div.stackv", h("h3", `${names[seat]}'s range so far`),
       h("p.soft.num", `${handsIn(reach).toFixed(0)} combos, ${pct(handsIn(reach) / 1326, 1)} of all hands.`),
       h("p.range-text", rangeText(reach) || "Nothing left.")), other(pf, line)]);
+    explain();
   }
 
   /** Whom a seat's hands are measured against: the last raiser, for the raiser whoever is to act or still in, and any two cards before anybody is in. */
@@ -442,18 +450,17 @@ export async function show(el, opt, ctx) {
     } else {
       const stacks = live.map((i) => pf.seats[i].stack);
       const lib = h("div.stackv");
-      const solver = (board, solve) => ctx.open("solver", { board, solve, pot: pf.pot, stacks, ranges: live.map((i) => pf.seats[i].reach), line: state.line, conf: conf(), names: live.map((i) => names[i]), title: `${names[live[0]]} vs ${names[live[1]]}, ${kind}` });
+      const solver = (board) => ctx.open("solver", { board, pot: pf.pot, stacks, ranges: live.map((i) => pf.seats[i].reach), line: state.line, conf: conf(), names: live.map((i) => names[i]), title: `${names[live[0]]} vs ${names[live[1]]}, ${kind}` });
       const any = h("button.btn.main", { type: "button", onclick: () => solver("") }, "Open in the custom solver");
       fill(next, lib,
-        h("div.stackv", h("h3", "Any other board"), h("p.soft", "Take these two ranges to a board of your choice and solve it here."),
+        h("div.stackv", h("h3", "Any other board"), h("p.soft", deviceFlops() ? "Take these two ranges to a board of your choice and solve it here." : "Take these two ranges to a turn or river of your choice and solve it here."),
           any));
       libraryIndex().then((ix) => {
         // With the first seats folded a bigger table plays on as a smaller one.
         const as = (n) => (state.players < 6 ? null : seatedAt(state.line, state.players, n));
         const hits = state.stack === 100 ? ix.map((x) => [x, as(x.players) && sameLine(as(x.players), x.line)]).filter((x) => x[1] !== null) : [];
         any.classList.toggle("main", hits.length > 0);
-        if (!hits.length) return fill(lib, h("h3", "Solved flops"), h("p.soft", "None is stored for this line yet. This device can solve one now, for these two ranges."),
-          h("button.btn.main", { type: "button", onclick: async () => solver((await import("./flop-pool.js")).anyBoard(), true) }, "Solve a random flop"), h("p.soft.small", "Up to a minute, since every turn and river is worked out too. You see how close it is as it goes."));
+        if (!hits.length) return fill(lib, h("h3", "Solved flops"), h("p.soft", "None is stored for this line yet. More are being solved."));
         fill(lib, h("h3", "Solved flops for this line"),
           h("div.flops.few", hits.map(([x]) => h("button.flop-btn", { type: "button", "aria-label": parse(x.board).map(pretty).join(" "), onclick: () => ctx.open("flops", { id: x.id }) }, h("span.baize", cardRow(parse(x.board)))))),
           hits[0][1] > 0.001 && h("p.soft.small", `Solved with slightly different raise sizes: pot ${num(hits[0][0].pot)} instead of ${num(pf.pot)}.`));
@@ -486,7 +493,7 @@ export async function show(el, opt, ctx) {
   };
   addEventListener("keydown", onKey);
   await render();
-  return () => removeEventListener("keydown", onKey);
+  return () => (says.stop(), removeEventListener("keydown", onKey));
 }
 
 /** The practice drill for the kind of decision at the end of a line, or null. */

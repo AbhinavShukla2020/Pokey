@@ -9,6 +9,7 @@ import fs from "node:fs";
 import { pathToFileURL } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { install, rawEngine, stopWorkers } from "../core/shim.mjs";
+import { solved } from "../flops/solved.mjs";
 globalThis.pokeyAllSpots = false;
 // PREFLOP, ENGINE and FLOPS: other charts and stored flops, to see whether the spots stay reliable with them.
 install({ data: { ...(process.env.PREFLOP && { "preflop.bin": process.env.PREFLOP }), ...(process.env.ENGINE && { "engine.wasm": process.env.ENGINE }) } });
@@ -142,6 +143,7 @@ test("stored flops were solved with the ranges that reliable pots have at every 
 });
 
 test("a flop solved at one table is used at the others, with the same answers", { timeout: 200000 }, async () => {
+  await solved("btn-bb"); // the library does the same for the app
   const six = await D.replay({ k: "f:f-f-f-r2.5-f-c:100:Kd8c5h|0", c: C.parse("KsQs"), p: "BTN" });
   assert.equal(P.kept().length, 1);
   for (const n of [7, 8]) {

@@ -85,6 +85,18 @@ try {
     await d.ctx.close();
   });
 
+  await step("a sign-in screen that does not arrive says so, and opens on the next try", async () => {
+    const ctx = await browser.newContext({ ...PHONE, serviceWorkers: "block" });
+    const page = await ctx.newPage();
+    await page.route("**/js/gate.js*", (r) => r.abort());
+    await page.goto(url);
+    await page.getByRole("heading", { name: "The sign-in screen could not open" }).waitFor();
+    await page.unroute("**/js/gate.js*");
+    await page.getByRole("button", { name: "Try again" }).click();
+    await page.getByRole("heading", { name: "Sign in to play" }).waitFor();
+    await ctx.close();
+  });
+
   await step("Google, the notice, a wrong code, in", async () => {
     await a.run((s, h) => s.put("sessions", "before", { start: 1, drill: "btn-rfi", mode: "drill", hands: [h] }), hand(1));
     await a.page.reload();

@@ -2,6 +2,7 @@
 // what to do, and the very same words when the solver's answer is another one, so nothing about the answer can be read from it.
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
+import "./library.mjs";
 import { cards as C, drills, load, model as M, stop } from "./app.mjs";
 import { BANNED, sentences } from "./plain-claims.mjs";
 import { misnamed, oftenIs, quizFault } from "./post-claims.mjs";

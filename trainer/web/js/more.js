@@ -93,6 +93,7 @@ const settingsPart = () => [
   ),
   group("The tutor",
     h("div.mo-row.mo-wide", name("Speaks up under answers", "The solver's reasons always show. Claude adds to them, from your allowance."), seg([["all", "Always"], ["mistakes", "Mistakes"], ["ask", "When asked"]], settings().coach, (v) => setSetting("coach", v), "When the tutor speaks up")),
+    h("div.mo-row.mo-wide", name("Explain spots in Study by itself", "Short: the app's own reasons, free and offline. Full: Claude adds a fuller one once you stay on a spot, from your allowance."), seg([["full", "Full"], ["short", "Short"], ["off", "Off"]], settings().studyExplain, (v) => setSetting("studyExplain", v), "Explain spots in Study by itself")),
     toggle("socratic", "Question first", "It asks you one question before it explains"),
     toggle("lowStakes", "At low stakes", "Under an answer: what to do differently against the players you usually meet there. A judgement, not a solver result. It never changes your grade."),
     memoryPart()),

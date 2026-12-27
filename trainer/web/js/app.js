@@ -227,8 +227,11 @@ async function door() {
   }
   leave = null;
   document.querySelectorAll("dialog[open]").forEach((d) => d.close());
-  const { gate } = await import("./gate.js");
-  await gate(document.getElementById("app"));
+  const app = document.getElementById("app");
+  const m = await import("./gate.js").catch((e) => console.warn("sign-in screen:", e.message));
+  // The connection broke just then, or this page is on its way out. A module that failed is not asked for again, so only a fresh page helps.
+  if (m) await m.gate(app);
+  else fill(app, h("div.load", { role: "alert" }, h("h2", "The sign-in screen could not open"), h("p", "Check your connection, then try again."), h("button.btn.main", { type: "button", onclick: () => location.reload() }, "Try again")));
   window.pokeyUp?.();
 }
 

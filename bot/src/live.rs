@@ -178,11 +178,13 @@ pub struct Config {
     /// Memory allowed for river regrets, in bytes; fewer buckets are used when it is short.
     pub budget: usize,
     pub seed: u64,
+    /// From this iteration on the slips get rarer, as one over the number of iterations.
+    pub steady: u32,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { buckets: 64, rivers: 3, budget: 200_000_000, seed: 1 }
+        Config { buckets: 64, rivers: 3, budget: 200_000_000, seed: 1, steady: u32::MAX }
     }
 }
 
@@ -211,6 +213,8 @@ pub struct LiveSolver {
     /// Weighted sums of each flop leaf's values, per player, and the sum of weights.
     leaf: [Vec<f32>; 2],
     weight: f32,
+    /// The slips that went into the averages, weighted as they are.
+    slips: f32,
     real: std::collections::HashMap<usize, usize>,
     rng: Rng,
     pub iters: u32,
@@ -266,9 +270,9 @@ fn reps(dead: u64, sym: &[(usize, (u8, u8))]) -> Vec<(Card, Vec<usize>)> {
 
 /// While training, every flop action keeps a small chance, and one really seen a bigger one, so that
 /// replies are learned even to bets the solver would not make. Gives `(k, e)`: play becomes `k x + e`.
-fn slip(na: usize, a: usize, real: Option<&usize>) -> (f32, f32) {
+fn slip(small: f32, na: usize, a: usize, real: Option<&usize>) -> (f32, f32) {
     let seen = if real.is_some() { TREMBLE } else { 0.0 };
-    (1.0 - SLIP - seen, SLIP / na as f32 + if real == Some(&a) { seen } else { 0.0 })
+    (1.0 - small - seen, small / na as f32 + if real == Some(&a) { seen } else { 0.0 })
 }
 const SLIP: f32 = 0.001;
 
@@ -305,14 +309,14 @@ fn matching(src: &[f32], n: usize, out: &mut [f32]) {
 
 impl Street {
     /// Carry the opponent's reach from the roots to every slot, `p` being the player updated.
-    fn down(&self, p: usize, no: usize, nh: usize, src: &[f32], sig: &mut [f32], reach: &mut [f32], real: Option<&std::collections::HashMap<usize, usize>>) {
+    fn down(&self, p: usize, no: usize, nh: usize, src: &[f32], sig: &mut [f32], reach: &mut [f32], real: Option<(&std::collections::HashMap<usize, usize>, f32)>) {
         for d in &self.decs {
             let n = if d.player == p { nh } else { no };
             let na = d.kids.len();
             matching(&src[d.at..d.at + na * n], n, &mut sig[d.at..d.at + na * n]);
-            if let Some(real) = real.filter(|_| d.player != p) {
+            if let Some((real, small)) = real.filter(|_| d.player != p) {
                 for a in 0..na {
-                    let (k, e) = slip(na, a, real.get(&d.at));
+                    let (k, e) = slip(small, na, a, real.get(&d.at));
                     sig[d.at + a * n..][..n].iter_mut().for_each(|x| *x = *x * k + e);
                 }
             }
@@ -794,6 +798,7 @@ impl LiveSolver {
             avg,
             leaf,
             weight: 0.0,
+            slips: 0.0,
             spot,
             root,
             cfg,
@@ -925,6 +930,10 @@ impl LiveSolver {
         }
     }
 
+    fn small(&self) -> f32 {
+        SLIP * (self.cfg.steady as f32 / (self.iters.max(1) as f32)).min(1.0)
+    }
+
     /// Weight of what came before in the averages.
     fn gam(&self) -> f32 {
         // Early play is poor, and the value of a line lasts longer than the play: forget it quickly.
@@ -939,7 +948,7 @@ impl LiveSolver {
         let (nh, no) = (self.hands[p].len(), self.hands[o].len());
         let gam = self.gam();
         self.hands[o].iter().zip(&mut t.fr).for_each(|(h, r)| *r = h.w);
-        self.flop.down(p, no, nh, &self.regret, &mut t.fs, &mut t.fr, Some(&self.real));
+        self.flop.down(p, no, nh, &self.regret, &mut t.fs, &mut t.fr, Some((&self.real, self.small())));
         for d in self.flop.decs.iter().filter(|d| d.player == o) {
             let reach = &t.fr[d.slot * no..][..no];
             for a in 0..d.kids.len() {
@@ -1079,6 +1088,7 @@ impl LiveSolver {
         let gam = self.gam();
         if p == 0 {
             self.weight = self.weight * gam + 1.0;
+            self.slips = self.slips * gam + self.small();
         }
         for (l, &s) in self.flop.leaves.iter().enumerate() {
             let to = &mut self.leaf[p][l * nh..][..nh];
@@ -1136,7 +1146,7 @@ impl LiveSolver {
     fn clean(&self, d: &Dec, sig: &mut [f32]) {
         let (na, n) = (d.kids.len(), self.hands[d.player].len());
         for a in 0..na {
-            let (k, e) = slip(na, a, self.real.get(&d.at));
+            let (k, e) = slip(self.slips / self.weight.max(1e-9), na, a, self.real.get(&d.at));
             sig[a * n..][..n].iter_mut().for_each(|x| *x = ((*x - e) / k).max(0.0));
         }
         let raw = sig.to_vec();

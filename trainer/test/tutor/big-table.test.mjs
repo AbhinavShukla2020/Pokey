@@ -29,8 +29,9 @@ async function played(t, hand) {
 test("at a table of 8 with an early seat in, nothing after the flop is graded, and the card says why", async (t) => {
   const hand = eight(true);
   const s = await played(t, hand);
-  const late = s.spots.filter((x) => x.street);
-  assert.deepEqual(late.map((x) => [x.state, x.from]), [1, 2, 3].map(() => ["done", "solver"]), late.map((x) => x.why).join());
+  assert.equal(s.spots.find((x) => x.street === 1).state, "none"); // no flop is judged by a solve of its own (js/menu.js)
+  const late = s.spots.filter((x) => x.street > 1);
+  assert.deepEqual(late.map((x) => [x.state, x.from]), [2, 3].map(() => ["done", "solver"]), late.map((x) => x.why).join());
   for (const x of late) {
     assert.ok(unsure(x));
     assert.doesNotMatch(verdict(x).text, /mistake|blunder|inaccuracy|best|good/i);
@@ -42,7 +43,7 @@ test("at a table of 8 with an early seat in, nothing after the flop is graded, a
   assert.doesNotMatch(handFacts(hand, s).join(" "), /Grade: /);
   assert.equal(keySpot(s.spots), null, "Study does not point at a decision that cost something");
   const e = endData({ versions: [{ hand, solve: s }], turns: [] });
-  assert.ok(e.rows.filter((r) => r.est).length === 3 && e.rows.every((r) => r.loss === null) && !e.worst);
+  assert.ok(e.rows.filter((r) => r.est).length === 2 && e.rows.every((r) => r.loss === null) && !e.worst);
   // It can still be walked through to its end.
   const chat = { versions: [{ hand, solve: s }], turns: [] };
   const say = (text) => (chat.turns.push({ role: "user", text }, { role: "assistant", text: playedAsk(text, chat)?.text || "" }), chat.turns.at(-1).text);
@@ -51,7 +52,7 @@ test("at a table of 8 with an early seat in, nothing after the flop is graded, a
 });
 test("the same table with the early seats folded is graded as before", async (t) => {
   const hand = eight(false);
-  const late = (await played(t, hand)).spots.filter((x) => x.street);
+  const late = (await played(t, hand)).spots.filter((x) => x.street > 1);
   assert.ok(late.every((x) => x.state === "done" && !unsure(x)), late.map((x) => x.why).join());
   assert.match(verdict(late[0]).text, /blunder|mistake/i);
   assert.doesNotMatch(howSure(late[0], hand), /general rule/);

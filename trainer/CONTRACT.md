@@ -17,7 +17,7 @@ it on a phone and a computer. Plain ES modules, no framework, no build step, no 
 | `js/cards.js` | cards as ints, `parse`, `pretty`, `combo`, `COMBOS`, `CLASS`, `className`, `read(hole, board)` hand reader (made hand, draws, group 0-8), `GROUPS`, `texture(board)` |
 | `js/model.js` | seats, actions, `actLabel`, `actColor`, the **Decision** object, `grade(d, i)`, `GRADES`, `attempt(d, i)`, `preflopDecision`, `preflopMix`. `RARE` and `offLine(d)`: after the flop with two players nothing is graded once an action on the way was taken by under 5% of the range (`view.rare`, which `Tree` sets on every decision); one rule for Practice, Play, own hands, Study and the tutor. The one exception is `byPrice(d)`: the last call of the river where the price settles it. It needs `view.seldom` and `view.then`, which `Tree` sets; Play builds its decisions without a tree and leaves them ungraded. Practice shows such a grade and does not count it |
 | `js/engine.js` | `preflop(line, {players, stack, stacks})`, `equity({a, b, board, combos})` (ranges as text, 169 weights or [combo, weight] pairs), live solving helpers |
-| `js/tree.js` | `libraryIndex()`, `openFlop(id)`, `Tree` and `NodeView`: walk any postflop line; turns, rivers and flops outside the library solve live in a worker; `fine: {target, maxMs}` in `new Tree` asks for more exact turns and rivers. Turns and rivers are solved to `LATE` (0.2% and 0.01% of the pot). `sizes` are the bets a tree may use, `late: {2, 3}` other ones for its turns and rivers; own hands pass the bets that were really made (`flopSizesOf` and `sizesOf` in `js/hhparse.js`) |
+| `js/tree.js` | `libraryIndex()`, `openFlop(id)`, `Tree` and `NodeView`: walk any postflop line; turns and rivers solve live in a worker, flops only where `js/menu.js` allows it; `fine: {target, maxMs}` in `new Tree` asks for more exact turns and rivers. Turns and rivers are solved to `LATE` (0.2% and 0.01% of the pot). `sizes` are the bets a tree may use, `late: {2, 3}` other ones for its turns and rivers; own hands pass the bets that were really made (`flopSizesOf` and `sizesOf` in `js/hhparse.js`) |
 | `js/study-*.js` | Study. Reusable: `study-quiz.js` `quizPanel`, `study-hand.js` `openHandAt(hand, open)`, `study-saved.js` `handFinder(open)`, `rangepicker.js` `editRange`, `ownRanges()`. The library lists `data/flops/index.json`, written by `jobs.sh flops` (or `node index.mjs` alone); each entry has `w`, its weight in an average that stands for all flops, and matchups, flops and order come from `library.json`. An entry with `players` was solved for that table (8, for the seat before the lojack), without it for six seats: seat names come from `seatsOf(entry)`, options for `preflop()` from `optAt(entry)`, never from `SEATS[6]`. Saved ranges are `meta` docs of kind `range`; quiz answers are `sessions` with mode `quiz` |
 | `js/grid.js` | `rangeGrid`, `mixFill`, `preflopCells`, `mixBars` |
 | `js/table.js` | `pokerTable(decision, {reveal})`, `card`, `cardRow` |
@@ -89,14 +89,20 @@ multiway pot has its own. New flops come last in their pot, so earlier files kee
 `entries()` in `stored.js`); `libraryIndex()` gives the same entries as ever, and a plain array, single files and `.bin` files are still read. `openFlop(id)` fetches the
 file a flop is in, checks it by the sum in its name, and `js/kept-files.js` keeps it on the device (80 MB, least recently opened goes first; where nothing can
 be stored it is fetched each time). `js/sw.js` does the same on our own server, with 150 MB. The iPhone app ships all `.bin` files and needs neither.
-A file that is missing, damaged or out of reach fails with `lost: true`. Then `openBook()` says "unsolved" with `lost: true`, Practice solves the flop on the device
-(`tellLost(fn)` in `drills.js` tells whoever waits) and Study does too and says so; for two minutes the file is not asked for again. Hand history solves such a hand here as it does any other, and
-Play leaves the stored flop out. Lessons, Quick fire and the tutor show their usual message. `test/speed/packs.test.mjs`, `test/phone/packs.test.cjs`.
+A file that is missing, damaged or out of reach fails with `lost: true`. Then `openBook()` says "unsolved" with `lost: true`, Practice deals another
+stored flop, and with none left a sentence says so, as in Study. No flop is solved on the device in its place. Play leaves the stored flop out. Lessons, Quick fire and the tutor show their usual message. `test/speed/packs.test.mjs`, `test/phone/packs.test.cjs`.
 
 **Waits in Practice.** The next hand is ready before Next is pressed (`Feed` in `practice.js` keeps three). A hand played on is worked out from the moment its flop is asked:
 `think()` of `playOn()` solves what follows the solver's own play, after a turn or river that is under way; a flop solved for later begins again unless it is more than half done (`worthWaiting()` in `engine.js`). Another answer is solved when it is given.
-While the list of drills is read, `warm()` brings back the question that was left open (a turn or river is solved again), then solves flops. None of this changes a goal of a solve.
+While the list of drills is read, `warm()` brings back the question that was left open (a turn or river is solved again), and nothing solves flops: they are stored. None of this changes a goal of a solve.
 A hand after the flop is on the table at once and is then played out for up to 7 s (`playOut`): that is a setting, not a wait. `measure.cjs` gives both times, "practice hand" and "practice answer".
+
+**Which flops count.** `js/menu.js` is the one place that says so, with its evidence. A flop for two players is listed, dealt, shown and graded by only if the sizes it
+records (`betting` in the file and, by `index.mjs`, in the list) are the full menu: two bets or more on the turn, a raise on turn and river. No record counts as too few.
+`libraryIndex()` and `openFlop()` hold to that, `NodeView.simple` marks a tree that does not (`doubtful()` then grades nothing in it, turns and rivers included), and `kept()`
+leaves out what older versions solved on the device. `DEVICE` (false) says whether a flop may be solved on the device: `Tree` refuses with `noFlop()`, an error with
+`unsolved: true` whose words are for the player. Tests set `globalThis.pokeyDeviceFlops`. `ONE_RIVER`: with one river size in the file a flop loss under 1% of the pot is not graded.
+`MENU` is what Study solves with until the player chooses. `test/core/full-menu.test.mjs` fails when any path solves, shows or grades such a flop.
 
 ## Modules other modules rely on (exact exports)
 
@@ -258,7 +264,7 @@ A hand after the flop is on the table at once and is then played out for up to 7
 * `go("practice", {spot})` deals a stored answer's spot unanswered, then others like it.
 * `go("practice", {mode})`: `"daily"` (today's session), `"ranges"` (questions about whole ranges), `"endless"`, `"review"`, `"hand"`.
 * `js/mix.js` decides what Endless deals. The setting `endless` is "both" (default), "pre" or "post"; `choice()` reads it, `fits(street)` tests a spot. It only deals what is on hand and solves beside the run.
-* `js/flop-pool.js` (practice): flops solved on this device for any seats and stacks, kept in IndexedDB `pokey-flops` (at most 48, dropped when the preflop
+* `js/flop-pool.js` (practice): flops by name, in any suits, and those solved on this device where `js/menu.js` allows them, for any seats and stacks, kept in IndexedDB `pokey-flops` (at most 48, dropped when the preflop
   ranges change). Ids look like `f:f-f-f-r2.5-f-c:100:Kd8c5h` (actions before the flop, stack, board) and stand where a library id stands in an answer's `k`.
 * `js/next.js` decides what comes first, for every screen: starting check, today's session, the plan's next step, a proven lesson due for a check, the course, endless.
   Home, Practice, Learn, Tutor and Progress ask it (`nextUp`, `session`, `focus`, `nextLesson`, `going`) and never make an order of their own.
@@ -272,6 +278,10 @@ A hand after the flop is on the table at once and is then played out for up to 7
   Claude only sorts typed words under those reasons. Where the two differ the data's verdict stands, and what the data cannot settle is shown as Claude's view, not checked. The action's grade never changes.
   Kept with the answer as `why`: `{r: [{i: reason id or null, v, x?, q?: the player's words}], v: main | minor | wrong | mixed | none | unknown | null, t?: typed text, late?: 1 (picked after the answer, not counted)}`.
   "They never fold at my stakes" and the like have ids of their own (`pool-calls`, `pool-bluffs`): never offered, only found in typed words, and always `minor`, for the solver knows no such players.
+* **Study explains by itself** (`settings().studyExplain`: "full" by default, "short", "off"). `js/study-say.js` `say(at, k, combo)` gives the app's own words: for a hand those of Practice (`plain`, `flips`, `lowStakes`),
+  for a whole range sentences of its own, each with a rule in `test/study/says.test.mjs`, which fails on one that is false or has none. `limitOf(v, tree)` there is the one place that decides what may be said: `ungraded: true` or `graded: false` on a tree
+  or a decision means the play and nothing about costs or grades; a flop solved on the device without such a mark gets no words at all. `js/study-tutor.js` decides when Claude is asked (`teller`: 1.5 s on one spot, one request at a time, given up on moving on, `DAILY` a day on a device,
+  kept under `pokey-study-says` by solution, hand and stakes), what it is told and what its answer has to pass; raise `VERSION` there with any change to the request. Uncertain answers are never sent. `js/study-explain.js` is the panel; `says.told(ctx)` lets a chat go on from the words on screen (`ctx.said`, `chatFor` in `tutor.js`).
 * **At low stakes** (`settings().lowStakes`, on by default; `js/low-stakes.js`, `js/low-players.js`): a part of its own under the solver's reason, on what to do differently with this hand against usual low-stakes players.
   `meetLow(d)` after `rangeEquity(d)` looks up what it needs (`d.low`), `lowStakes(d, i, {simple})` gives `{rule, text, same, wrong}` or null, `lowLines(d, i)` the same for Claude. A judgement, never a solver result: it touches no grade,
   and a wrong play that it points to is still called wrong first. Assumptions, sources, rules and how often each pointed the right way: `LOW-STAKES.md`. A new rule belongs there, in `test/tutor/low-stakes.test.mjs`, and measured with `test/tutor/low-measure.mjs`; `low-look.mjs` prints dealt spots to read.

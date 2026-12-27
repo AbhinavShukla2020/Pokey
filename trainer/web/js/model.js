@@ -131,10 +131,15 @@ const reached = (d) => d.exploit ?? d.view?.exploit ?? 0;
  */
 const LIVE_FLOP = 0.005;
 /** How finely a decision can be graded, as a share of the pot: half a percent, or as far as its solution can be off if that is more. */
-export const margin = (d) => Math.max(0.005, d.limits ? Math.max(...d.limits) / d.pot
+export const margin = (d) => Math.max(reach(d), d.street === 1 && !d.limits ? d.view?.close || 0 : 0); // `close`: a flop solved with one river size (menu.js)
+const reach = (d) => Math.max(0.005, d.limits ? Math.max(...d.limits) / d.pot
   : Math.max(reached(d), d.street === 1 && d.view?.source === "live" ? LIVE_FLOP : 0) * (SPREAD[d.street] || 1));
+/** Is this a flop solved with one river size (menu.js)? Then sizes are not graded, and a play the solver seldom makes is never right for losing little. */
+export const roughSizes = (d) => d.street === 1 && !d.limits && d.view?.close > 0;
+/** What the tutor has to know about such a flop. */
+export const SIZES_SAY = "This flop was solved with only one bet size on the river. That a hand bets or raises here is reliable; which size it picks is not. Speak of betting or raising, never of why a small or a big size is better.";
 /** Below this a loss is called none. From here to margin() it cannot be told whether the answer loses anything: grade() calls it uncertain. */
-export const slight = (d) => (d.limits ? margin(d) : Math.max(0.005, reached(d)));
+export const slight = (d) => (roughSizes(d) ? 0 : d.limits ? margin(d) : Math.max(0.005, reached(d)));
 /**
  * A stored answer after the flop from before the margin above, which cost less than its solution can have been off. How far
  * that one came was kept only (`ac`) where it was over 0.5%; the others reached the goals of that time. Newer answers have `off`.
@@ -143,7 +148,7 @@ const WAS = [0, 0.005, 0.005, 0.0015];
 export const tooFine = (a) => a?.s > 0 && a.off === undefined && GRADES[a.g]?.score < 100 && a.l > 0 && a.pot > 0 && !(a.np > 2) && !/^mw/.test(a.k)
   && a.l / a.pot < SPREAD[a.s] * Math.max(WAS[a.s], (a.d !== "play" && a.ac) || 0);
 /** What is said instead of a cost where there is no grade. `say` writes an amount of big blinds. */
-export const unsureSay = (g, say = (x) => `${x.toFixed(2)} bb`) => (g.tied ? `${tieSay(g).replace(/^./, (c) => c.toUpperCase())}, so this` : g.near ? `It comes out ${say(g.near)} behind, less than this solution can be off, so this` : "The solver's own answer is in doubt here, so this");
+export const unsureSay = (g, say = (x) => `${x.toFixed(2)} bb`) => (g.tied ? `${tieSay(g).replace(/^./, (c) => c.toUpperCase())}, so this` : g.near !== undefined ? `It comes out ${say(g.near)} behind, less than this solution can be off, so this` : "The solver's own answer is in doubt here, so this");
 /** fold, check, call or raise (a bet counts as one): what is left of an action without its size. */
 export const kindOf = (a) => (a.t === "f" ? "fold" : a.t === "x" ? "check" : a.t === "c" ? "call" : "raise");
 /** Actions by kind, for answering without sizes: [{kind, all: [indices], i: the size the solver likes best}] */
@@ -236,7 +241,7 @@ export function noisy(d, i) {
   if (!d.street || !d.ev || !d.acts || d.limits) return false;
   const top = mainOf(d);
   const stake = Math.max(1, d.toCall > 0 && d.seats ? price(d).win : d.pot);
-  const tell = margin(d) * stake;
+  const tell = reach(d) * stake;
   const kind = kindOf(d.acts[top]);
   let alt = i;
   if (!d.acts[i] || kindOf(d.acts[i]) === kind) {
@@ -324,7 +329,7 @@ const settles = (d, i) => { const s = byPrice(d); return !!s && (i === s.wrong |
  * weigh() in preflop-why.js finds out before the player answers (it needs other seats' charts or equity).
  */
 export function doubtful(d, i) {
-  if (d.unsure) return true;
+  if (d.unsure || d.view?.simple || d.view?.ungraded) return true; // from a flop solved with too few sizes (menu.js)
   if (offLine(d)) return !settles(d, i);
   if (Array.isArray(d.un)) return d.un.includes(i); // a packed spot (tutor-spotcard.js) brings the answer along
   if (d.street) return d.limits && d.ev && d.acts ? rival(d, i) >= 0 : noisy(d, i);
@@ -371,7 +376,8 @@ export function closeSize(d, i, g) {
   const far = (j) => (Math.max(...d.ev) - d.ev[j]) / base >= (d.limits ? (d.limits[j] + 1e-6) / base : slight(d));
   return d.acts.every((a, j) => kindOf(a) === kindOf(d.acts[i]) || far(j));
 }
-function graded(d, i, { simple } = {}) {
+function graded(d, i, { simple = false } = {}) {
+  simple ||= roughSizes(d);
   const first = i;
   let { freq, ev, limits } = d; // limits: multiway pots know for every action how far, in bb, its value can be trusted
   if (simple) {

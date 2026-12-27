@@ -3,12 +3,13 @@ import { h, fill, pct, signed } from "./util.js";
 import { className, name } from "./cards.js";
 import { actColor } from "./model.js";
 import { solveSpot, solvedNode, live } from "./engine.js";
+import { NOT_STORED, deviceFlops, noFlop } from "./menu.js";
 import { mixFill, rangeGrid } from "./grid.js";
 import { LATE, TURN, Tree } from "./tree.js";
 import { actLabel, classes, families, members, mixLine, plain, seg, share } from "./study-kit.js";
 
-/** Whether a decision can be set: not where an opponent's leanings already bend the solution. */
-export const canSet = (tree) => !tree.lean;
+/** Whether a decision can be set: not where an opponent's leanings already bend the solution, and not on a flop, whose answers would have to be solved here (menu.js). */
+export const canSet = (tree, v) => !tree.lean && (v.street > 1 || deviceFlops());
 
 /**
  * A tree in which one decision is played as the player says. Everything after it is solved against exactly the
@@ -45,6 +46,7 @@ export class SetTree extends Tree {
   async solveNow(key, steps, from, onProgress, again) {
     if (!from.mid) return super.solveNow(key, steps, from, onProgress, again);
     const [flop, turn] = [from.board.length === 3, from.board.length === 4];
+    if (flop && !deviceFlops()) throw noFlop(NOT_STORED);
     const list = (r) => {
       const top = Math.max(...r);
       return [...r].map((x, c) => [c, Math.round((x / top) * 1e4) / 1e4]).filter(([, x]) => x > 0.01);
@@ -52,7 +54,7 @@ export class SetTree extends Tree {
     const req = {
       board: from.board.map(name).join(""), pot: from.pot - from.bets[0] - from.bets[1], stack: from.stacks, bets: from.bets, ...from.mid, ranges: from.reach.map(list),
       rake: this.rake, sizes: (!flop && this.late?.[from.board.length - 2]) || this.sizes || (turn ? TURN : undefined), ...(turn ? LATE.turn : LATE.river), maxMb: 700,
-      ...(flop && { target: 0.0014, maxMs: 60000, maxMb: 300 }),
+      ...(flop && FLOP),
     };
     const id = JSON.stringify(req);
     const info = await solveSpot(id, req, onProgress);

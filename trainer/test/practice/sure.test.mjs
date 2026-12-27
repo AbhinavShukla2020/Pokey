@@ -2,6 +2,7 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 globalThis.pokeyAllSpots = false;
+process.env.LISTED = "1";
 const { load, stop } = await import("../tutor/app.mjs");
 const T = await load("trust.js");
 const D = await load("drills.js");
