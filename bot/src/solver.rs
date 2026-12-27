@@ -1000,10 +1000,9 @@ impl Solver {
     /// Cards that are mirror images are solved once, which counts on this. Left alone, the last digit decides between
     /// actions worth the same, and one hand of a pair drifts to one and the other to the other.
     fn even(&self, s: usize, slot: usize, p: usize, n: [usize; 2], st: &mut Store) {
-        if s + self.street == 3 {
-            return;
-        }
-        let Some(first) = self.twins.get(if s == 0 { 0 } else { slot + 1 }).and_then(|x| x.as_ref()) else { return };
+        let river = if s + self.street == 3 { self.river_twins(s, slot) } else { None };
+        let first = if s + self.street == 3 { river.as_ref() } else { self.twins.get(if s == 0 { 0 } else { slot + 1 }).and_then(|x| x.as_ref()) };
+        let Some(first) = first else { return };
         fn copy<T: Copy>(x: &mut [T], at: usize, na: usize, n: usize, first: &[u16]) {
             if !x.is_empty() {
                 for row in x[at..][..na * n].chunks_exact_mut(n) {
@@ -1021,6 +1020,30 @@ impl Solver {
                 copy(&mut st.avg, at, na, n[q], &first[q]);
             }
         }
+    }
+
+    /// For a river: every hand's first look-alike, in the order of its rows. Only suits that no card dealt since the root tells apart.
+    fn river_twins(&self, s: usize, slot: usize) -> Option<[Vec<u16>; 2]> {
+        let dealt = self.slot_mask(s, slot);
+        let ok: Vec<usize> = (0..self.sym.len()).filter(|&i| (0..52u8).all(|c| dealt & bit(c) == 0 || swap(c, self.sym[i]) == c)).collect();
+        if ok.is_empty() {
+            return None;
+        }
+        let b = self.board(s, slot)?;
+        Some([0, 1].map(|p: usize| {
+            let mut place = vec![0u16; self.hands[p].len()];
+            b.ord[p].iter().enumerate().for_each(|(i, &h)| place[h as usize] = i as u16);
+            let mut first: Vec<u16> = (0..b.ord[p].len() as u16).collect();
+            // Three or four suits alike take more than one swap to bring together.
+            for _ in 0..3 {
+                for &e in &ok {
+                    for i in 0..first.len() {
+                        first[i] = first[i].min(first[place[self.perm[e][p][b.ord[p][i] as usize] as usize] as usize]);
+                    }
+                }
+            }
+            first
+        }))
     }
 
     /// Price the endings of a river, several at once.
@@ -1594,6 +1617,33 @@ mod tests {
                     }
                 }
             }
+    }
+
+    /// Twins stay equal on rivers too when a turn is solved. Suits that the river card tells apart are left alone.
+    #[test]
+    fn twins_stay_equal_on_rivers() {
+        let sizes = Sizes { bet: [vec![], vec![0.5, 1.0], vec![0.75]], raise: [vec![], vec![0.75], vec![0.75]], allin_spr: 1.5, max_raises: 2 };
+        let mut s = Solver::new(spot("AcJsTs8s", "22+,A2s+,KTs+,QTs+,J9s+,T8s+,97s+,ATo+,KJo+", "22+,A2s+,K9s+,Q9s+,J8s+,T8s+,97s+,A9o+,KTo+,QJo", 550, 9750), &sizes, &[]).unwrap();
+        assert_eq!(s.sym.len(), 1);
+        s.solve(60, LONG, 0.0);
+        let sw = s.sym[0];
+        let (mut same, mut apart) = (0.0f32, 0.0f32);
+        for card in ["2c", "7s", "Kc", "4d"] {
+            for first in [0, 1] {
+                let steps = [vec![Step::Act(0), Step::Act(0), Step::Card(parse_cards(card).unwrap()[0])], vec![Step::Act(first)]].concat();
+                let Some(pr) = s.prospects(&steps) else { continue };
+                let at: std::collections::HashMap<usize, &ProbeHand> = pr.hands.iter().map(|h| (h.combo, h)).collect();
+                for h in &pr.hands {
+                    let (a, b) = COMBOS[h.combo];
+                    let Some(o) = at.get(&combo(swap(a, sw), swap(b, sw))) else { continue };
+                    let gap = h.strategy.iter().zip(&o.strategy).map(|(x, y)| (x - y).abs()).fold(0.0, f32::max);
+                    if card == "4d" { apart = apart.max(gap) } else { same = same.max(gap) }
+                }
+            }
+        }
+        assert!(same < 1e-5, "{same}");
+        // On the 4d diamonds and hearts are not alike any more: tying those hands would be wrong.
+        assert!(apart > 0.01, "{apart}");
     }
 
     /// All-in equity on the turn agrees with direct enumeration.
