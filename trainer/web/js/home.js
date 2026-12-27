@@ -71,9 +71,9 @@ function tonight(after) {
   const left = toFinish().length;
   const to = (page) => () => go("more", { page });
   return h("div.hm-note", h("button.hm-jot", { type: "button", onclick: () => quickNote(null, after) }, icon(PEN), h("span", h("b", "Quick note"), h("span.soft", "A hand you just played"))),
-    h("button.hm-side.hm-book", { type: "button", "aria-label": "Look up my playbook", onclick: () => lookUpNow() }, icon(BOOK), h("span", "Playbook")),
     left > 0 && h("button.hm-side", { type: "button", onclick: to("hands") }, h("b", String(left)), h("span", "to finish")),
-    now && h("button.hm-side", { type: "button", "aria-label": `Session running, ${lasted(hours(now))}`, onclick: to("live") }, h("b", lasted(hours(now))), h("span", "session")));
+    now && h("button.hm-side", { type: "button", "aria-label": `Session running, ${lasted(hours(now))}`, onclick: to("live") }, h("b", lasted(hours(now))), h("span", "session")),
+    h("button.hm-book", { type: "button", "aria-label": "Look up my playbook", onclick: () => lookUpNow() }, icon(BOOK), h("span", "Playbook")));
 }
 
 /** What each entry of next.js looks like here. */

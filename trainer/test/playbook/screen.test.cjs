@@ -142,6 +142,8 @@ const PLANS = {
       await p.keyboard.press("Escape");
       ok((await p.locator(".pr-dock .act").count()) > 0, at + "looking something up leaves the question where it was");
       await answer();
+      await p.waitForSelector(".co-lead");
+      ok(await p.evaluate(() => document.querySelector(".pr-mk").getBoundingClientRect().top > document.querySelector(".co-lead").getBoundingClientRect().bottom), at + "the reason comes before the button for a plan");
       await p.click(".pr-mk .btn");
       await p.waitForSelector(".pb-form");
       ok(/you called.*facing a bet/.test(await p.textContent(".pb-said")) && (await p.locator(".pb-more:not([open])").count()) === 1, at + "the spot is filled in: " + (await p.textContent(".pb-said .pb-where")));
