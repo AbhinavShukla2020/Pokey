@@ -455,6 +455,8 @@ export async function createApp(cfg, { claude } = {}) {
       const visitor = cfg.requireAccount && seats.read(req, isSecure(req));
       if (visitor?.renew) res.setHeader("Set-Cookie", visitor.renew);
       const no = cfg.requireAccount ? stop(visitor) : null;
+      // The page's own hint to wait for `me` before it opens. It opens nothing: the server decides on every request.
+      if (cfg.requireAccount && /^\/(index\.html)?$/.test(raw)) res.appendHeader("Set-Cookie", "pokey_door=1; Path=/; SameSite=Lax; Max-Age=31536000");
       const sent = await files.serve(req, res, raw, no ? false : cfg.requireAccount ? "account" : true);
       if (sent === "account") throw no;
       if (sent) return;

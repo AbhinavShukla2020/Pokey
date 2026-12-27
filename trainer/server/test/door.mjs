@@ -38,7 +38,7 @@ async function device(size = PHONE) {
   const page = await ctx.newPage();
   // The solver starts before anything else and is turned away at the door. That is expected, and it starts afresh once somebody is in.
   page.on("pageerror", (e) => !/^The (solver|charts) could not be fetched/.test(e.message) && problems.push(kind + " page error: " + e.message));
-  page.on("console", (m) => m.type() === "error" && !/Failed to load resource|401|403/.test(m.text()) && problems.push(kind + " console: " + m.text()));
+  page.on("console", (m) => m.type() === "error" && !/Failed to load resource|401|403|The (solver|charts) could not be fetched/.test(m.text()) && problems.push(kind + " console: " + m.text()));
   await page.goto(url);
   const d = {
     ctx, page,
@@ -255,8 +255,7 @@ try {
 
   await step("deleting an account that has no password", async () => {
     app.db.q("UPDATE sessions SET proved = 0").run();
-    await a.page.evaluate(() => { location.hash = "more"; });
-    await a.page.getByRole("button", { name: /Account and data/ }).click();
+    await a.page.evaluate(async () => (await import("./js/app.js")).go("more", { page: "account" }));
     await a.page.getByRole("button", { name: "Delete account" }).click();
     as("1", "ana@example.com", "Ana");
     await a.page.getByRole("button", { name: "Confirm with Google" }).click();
