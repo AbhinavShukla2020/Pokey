@@ -311,7 +311,8 @@ function proofPage(el, l, pg, short = false) {
       q = await nextQuestion(l.prove, { used, kinds, at: marks.length });
     } catch (e) {
       console.warn("proof:", e.message || e);
-      if (!gone) fill(page, h("section.ln-ask", h("h2", "No question came up"), h("p", "The solved examples could not be loaded. Nothing is lost, try again in a moment."), h("div", h("button.btn", { type: "button", onclick: ask }, "Try again"))));
+      if (!gone && e.shut) fill(page, h("section.ln-ask", h("h2", "This lesson cannot be proven right now"), h("p", "The spots it asks about are not graded: our solutions are too rough there. Reading it is enough.")));
+      else if (!gone) fill(page, h("section.ln-ask", h("h2", "No question came up"), h("p", "The solved examples could not be loaded. Nothing is lost, try again in a moment."), h("div", h("button.btn", { type: "button", onclick: ask }, "Try again"))));
       return;
     }
     if (gone) return;

@@ -6,13 +6,17 @@ const LEVEL = {
   rough: ["Rough guide", "Trust what most hands do. Do not lean on small differences or on one single hand."],
   first: ["First impression", "It has not been solved for long enough to lean on. Take the main idea from it and no more."],
 };
+/** Said wherever a pot is shown in which no answer is graded. */
+export const UNGRADED_PLAYS = "Single plays are not graded here: the solution is too rough to call one right or wrong.";
 /** v: a decision of a stored pot (openPot().node()). {id, tag: two words, say: a sentence with them} */
 export function howExact(v) {
   const far = Math.max(v.gain, v.held || 0);
   // Flops are rough whatever their own figure says: the turns and rivers they count on are rougher still.
-  const id = v.solvedHere && !v.settled ? "first" : v.street === 1 || far >= 0.06 ? "rough" : v.street === 3 && far < 0.01 ? "near" : "good";
+  // So is a street on which no single play is graded.
+  const shut = v.doubt === null;
+  const id = v.solvedHere && !v.settled ? "first" : v.street === 1 || shut || far >= 0.06 ? "rough" : v.street === 3 && far < 0.01 ? "near" : "good";
   const [tag, say] = LEVEL[id];
-  return { id, tag, say: `${tag}. ${say}` };
+  return { id, tag, say: `${tag}. ${say}${shut ? ` ${UNGRADED_PLAYS}` : ""}` };
 }
 /** Of several answers of howExact(), the one to trust least. */
 export const roughest = (l) => ["first", "rough", "good", "near"].map((id) => l.find((x) => x.id === id)).find(Boolean) || null;

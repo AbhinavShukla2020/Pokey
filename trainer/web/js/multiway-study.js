@@ -13,8 +13,8 @@ import { toolbar, visited } from "./study-saved.js";
 import { CROWD_OFF, DEALS, crowdHands, inPieces } from "./study-multi-equity.js";
 import { cardJob, crowdRunouts, quietWay, stopCards } from "./study-multi-runouts.js";
 import { FURTHER, canGoOn, goOn, keptStreets, readKey, solveStreet } from "./multiway-solve.js";
-import { betShare, checkedTo, exactness, label, margin, multiIndex, openPot } from "./multiway-lib.js";
-import { howExact } from "./how-exact.js";
+import { and, betShare, checkedTo, exactness, gradedStreets, label, margin, multiIndex, notGraded, openPot } from "./multiway-lib.js";
+import { UNGRADED_PLAYS, howExact } from "./how-exact.js";
 
 /** "bets 33%", "folds": what somebody did. */
 const did = (n, i) => label(n, n.acts[i]).toLowerCase().replace(/^[a-z]+/, "$&s");
@@ -38,10 +38,19 @@ export async function show(el, opt, ctx) {
 
 /* ---------- the list ---------- */
 
+/** How far to trust the pots of the list, street by street, and what is not graded there. */
+function trustSay() {
+  const shut = (s) => !gradedStreets({ street: [s] }).length;
+  const rough = ["flops", shut(2) && "turns", shut(3) && "rivers"].filter(Boolean);
+  const rest = [!shut(2) && "turns are a good guide", !shut(3) && "rivers are nearly exact"].filter(Boolean);
+  const none = notGraded();
+  return `the ${and(rough)} are a rough guide, because no solver can promise a perfect answer with this many players. Trust what most hands do, not small differences.${rest.length ? ` ${cap(rest.join(", and "))}.` : ""}${none.length ? ` Single plays are not graded on ${and(none)}.` : ""}`;
+}
+
 function list(el, ctx, ix) {
   const kinds = [...new Set(ix.map((x) => x.kind))].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
   fill(el, h("div.mw-list",
-    h("p.soft.mw-lead", "Pots with three or more players, solved beforehand. Pick a flop to open it."), h("p.soft.mw-lead", h("b", "How far to trust them: "), "the flops are a rough guide, because no solver can promise a perfect answer with this many players. Trust what most hands do, not small differences. Turns are a good guide, and rivers are nearly exact."),
+    h("p.soft.mw-lead", "Pots with three or more players, solved beforehand. Pick a flop to open it."), h("p.soft.mw-lead", h("b", "How far to trust them: "), trustSay()),
     kinds.map((k) => {
       const mine = ix.filter((x) => x.kind === k);
       return h("section", h("h2", NAMES[k] || cap(k) + "s"), [...new Set(mine.map((x) => x.match))].map((m) => {
@@ -354,7 +363,7 @@ async function view(el, opt, ctx, x, ix) {
     };
     const sayReadout = () => {
       const y = picked === null ? null : c.all[picked];
-      fill(readout, picked === null ? [view === "eq" ? (f.eq.by[q] ? "Equity in percent against all the others together." : "Working out the equity of every hand.") : viewSays(view, c, pot.names[q]), view === "eq" && !acting && f.eq.by[q] && dealtSay, view === "weight" && madeKey([q, ...v.live.filter((i) => i !== q)].map((i) => [pot.names[i], v.reach[i]]), v.board), /ev/.test(view) && ` Values can be off by about ${evs(off)}.`]
+      fill(readout, picked === null ? [view === "eq" ? (f.eq.by[q] ? "Equity in percent against all the others together." : "Working out the equity of every hand.") : viewSays(view, c, pot.names[q]), view === "eq" && !acting && f.eq.by[q] && dealtSay, view === "weight" && madeKey([q, ...v.live.filter((i) => i !== q)].map((i) => [pot.names[i], v.reach[i]]), v.board), /ev/.test(view) && (v.doubt === null ? ` ${UNGRADED_PLAYS}` : ` Values can be off by about ${evs(off)}.`)]
         : [h("b", className(picked)), " ", !y ? `is not in ${pot.names[q]}'s range` : [acting && y.freq && v.acts.map((a, i) => [y.freq[i], a]).filter(([z]) => z >= 0.005).map(([z, a]) => `${actLabel(a, { pot: v.pot })} ${share(z)}`).join(", "), acting && y.ev !== null && `EV ${ev2(y.ev)}`, y.eq !== null && `equity ${pct(y.eq)}`, !acting && `${pct(y.weight)} in range`].filter(Boolean).join(", ")]);
     };
     const drawTab = () => {
@@ -381,7 +390,7 @@ async function view(el, opt, ctx, x, ix) {
       return [h("div.wk-say", h("h3", hand ? `${v.name} with ${className(picked)}` : c.on ? `${v.name}, filtered hands` : `${v.name}, whole range`), hand ? h("button.btn.quiet.small", { type: "button", onclick: () => choose(null) }, "Whole range") : [t && h("span.soft.num", count(t.n)), trust]),
         tiles(v.acts, none ? null : t ? t.freq : v.mix, { pot: v.pot, chosen: cards?.i, onPick: pick, ...(hand && t && { ev: t.evs }), onPeek: (i) => { peek = i; redo(); grid.paint(); } }),
         none && h("p.soft.small", hand ? `${className(picked)} is not in ${v.name}'s range here, or the filter leaves none of it.` : "No hand fits the filter."),
-        hand && t && h("p.soft.small", `EV with this hand is counted from here on, so folding is 0. Values can be off by about ${evs(off)}, so smaller gaps say nothing.`)];
+        hand && t && h("p.soft.small", `EV with this hand is counted from here on, so folding is 0. ${v.doubt === null ? UNGRADED_PLAYS : `Values can be off by about ${evs(off)}, so smaller gaps say nothing.`}`)];
     };
     /** Every suit combination of the hand picked, or the hands that the filter leaves. */
     const hands = () => {

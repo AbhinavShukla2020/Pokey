@@ -12,7 +12,7 @@ import { actColor, actLabel, isAggro, price, rival } from "./model.js";
 import { told } from "./told.js";
 import { howExact } from "./how-exact.js";
 import { hintMulti } from "./hints-multi.js";
-import { and, betShare, byKind, doubtOf, exactness, foldShare, history, judge, kindNames, kindOf, LIMPED, makeup, multiIndex, NUMBERS, openPot, seatsAt } from "./multiway-lib.js";
+import { and, betShare, byKind, CROWD_DRILLS, exactness, foldShare, gradedStreets, history, judge, kindNames, kindOf, makeup, multiIndex, NUMBERS, openPot, seatsAt } from "./multiway-lib.js";
 import { canGoOn, goOn, placeAt, solveStreet } from "./multiway-solve.js";
 import { mixFill, rangeGrid } from "./grid.js";
 import { KIND, against, closest, ends, scene, side } from "./multiway-read.js";
@@ -82,6 +82,13 @@ function places(pot, plan, only) {
   return out;
 }
 
+/** Said where a plan has nothing left that can be graded. */
+export const NOTHING = "Nothing in this drill can be graded right now, so it deals no hands.";
+const bare = new WeakMap(); // plan -> pots in which no place to grade was found, whatever the list says
+/** The stored pots (entries of the list) in which a plan has something to grade, by the table DOUBT. */
+const potsFor = (plan) => POTS.filter((x) => (!plan.kind || x.kind === plan.kind) && !bare.get(plan)?.has(x.id)
+  && gradedStreets({ ...plan, kind: x.kind }, { saw: [x.live] }).some((s) => x.streets.some(([b]) => b.length / 2 - 2 === s)));
+
 /* Turns and rivers solved here while the player thinks about something else: [{pot, k, left: deals still to be made from it}]. */
 const fresh = [];
 const AHEAD = 4; // streets kept ready
@@ -124,7 +131,7 @@ function onward(pot, want) {
 }
 /** Solve one more turn or river for practice. False when there are enough, or nothing can be solved here. */
 export async function stockMulti(d, { signal } = {}) {
-  const streets = d.plan.street?.filter((x) => x > 1);
+  const streets = d.plan.street && gradedStreets(d.plan, { here: true }).filter((x) => x > 1);
   if (!streets?.length || typeof Worker !== "function") return false;
   if (signal && !feeds.has(signal)) {
     feeds.add(signal);
@@ -171,16 +178,21 @@ export async function stockMulti(d, { signal } = {}) {
 
 async function deal(d, opt = {}) {
   await potsIn;
-  const pots = POTS.filter((x) => !d.plan.kind || x.kind === d.plan.kind);
-  if (!pots.length) throw new Error("The solved pots for this drill are not available yet.");
+  const mine = POTS.filter((x) => !d.plan.kind || x.kind === d.plan.kind);
+  if (!mine.length) throw new Error("The solved pots for this drill are not available yet.");
   const lv = LEVELS[clamp(Math.round(opt.level || 2), 1, 3)];
   for (let go = 0; go < (opt.weak ? 60 : 24); go++) {
     if (opt.signal?.aborted) throw new Error("cancelled");
-    const own = fresh.filter((x) => pots.some((y) => y.id === x.pot.id) && places(x.pot, d.plan, x.k).length);
-    const live = own.length && Math.random() < 0.7 ? pick(own) : null;
+    const pots = potsFor(d.plan);
+    const own = fresh.filter((x) => mine.some((y) => y.id === x.pot.id) && places(x.pot, d.plan, x.k).length);
+    if (!own.length && !pots.length) throw new Error(NOTHING);
+    const live = own.length && (!pots.length || Math.random() < 0.7) ? pick(own) : null;
     const pot = live?.pot || (await openPot(pick(pots).id));
     const list = places(pot, d.plan, live?.k);
-    if (!list.length) continue;
+    if (!list.length) {
+      if (!live) bare.set(d.plan, (bare.get(d.plan) || new Set()).add(pot.id));
+      continue;
+    }
     const { v } = list[draw(list.map((x) => x.w * (opt.pos?.[x.v.name] ?? 1)))];
     const key = `mw|${pot.id}|${v.key}`;
     const reach = v.reach[v.p];
@@ -240,6 +252,7 @@ export async function replayMulti(a, how = {}) {
 export async function similarMulti(a, opt = {}) {
   const was = await replayMulti(a, { background: true, signal: opt.signal });
   const v = was.multi.node;
+  if (v.doubt === null) throw Object.assign(new Error("Spots like this one are not graded, so there is none to play."), { ungraded: true });
   const kind = kindOf(combo(...a.c), v.board);
   const s = scene(v);
   const plan = { street: [v.street], facing: !s.ups ? "check" : s.called ? "crowd" : "bet", kind: v.from.kind };
@@ -260,7 +273,7 @@ export async function askMulti(plan, { used, want, rnd }) {
   const up = (a) => (isAggro(a) ? "up" : a.t);
   const found = [];
   // A round keeps to a few pots, so that a phone does not fetch the whole library for eight questions.
-  if (!rounds.has(used)) rounds.set(used, POTS.map((e) => [rnd(), e]).sort((a, b) => a[0] - b[0]).slice(0, 5).map((x) => x[1]));
+  if (!rounds.has(used)) rounds.set(used, potsFor(plan).map((e) => [rnd(), e]).sort((a, b) => a[0] - b[0]).slice(0, 5).map((x) => x[1]));
   for (const e of rounds.get(used)) {
     const pot = await openPot(e.id);
     for (const { v } of places(pot, plan)) for (const [c, x] of v.hands) {
@@ -295,19 +308,40 @@ export async function askMulti(plan, { used, want, rnd }) {
 
 /* ---------- the drills ---------- */
 
-const make = (id, nm, weight, street, blurb, plan) => ({ id, name: nm, group: "Multiway pots", street, blurb, weight, plan, multi: true, make: (opt) => deal({ id, plan }, opt) });
-const limped = [1, 2, 3].filter((s) => doubtOf(s, 3, false, LIMPED) !== null);
-const answers = [1, 2, 3].filter((s) => doubtOf(s, 3, false, undefined, true) !== null);
+/**
+ * The streets a drill deals: those of its plan that are graded, stored or solved here. Everything about a drill that depends on the table
+ * DOUBT is asked for when it is needed, so a line that is closed there takes its spots, its words or the whole drill away.
+ */
+const streetsOf = (id) => {
+  const plan = CROWD_DRILLS[id];
+  const [kept, here] = [gradedStreets(plan), gradedStreets(plan, { here: true })];
+  return [1, 2, 3].filter((s) => kept.includes(s) || here.includes(s));
+};
+const plural = (l) => and(l.map((s) => `${STREET[s]}s`));
+/** "Turns and rivers only: flops are not graded." */
+const only = (id) => {
+  const has = streetsOf(id);
+  const out = (CROWD_DRILLS[id].street || [1, 2, 3]).filter((s) => !has.includes(s));
+  return has.length && out.length ? ` ${cap(plural(has))} only: ${plural(out)} are not graded.` : "";
+};
+const make = (id, nm, weight, blurb) => {
+  const plan = Object.defineProperty({ ...CROWD_DRILLS[id] }, "street", { get: () => streetsOf(id), enumerable: true });
+  const has = () => potsFor(plan).length > 0;
+  return Object.defineProperties({ id, name: nm, group: "Multiway pots", weight, plan, multi: true, make: (opt) => deal({ id, plan }, opt) }, {
+    street: { get: () => streetsOf(id)[0] ?? 1, enumerable: true },
+    blurb: { get: () => blurb + only(id), enumerable: true },
+    // Before the list is here it counts as available if the table lets it, but nothing can be dealt at once.
+    available: { get: () => (listed ? has() : gradedStreets(CROWD_DRILLS[id]).length > 0), enumerable: true },
+    quick: { get: has, enumerable: true },
+    error: { get: () => (gradedStreets(CROWD_DRILLS[id]).length ? undefined : NOTHING), enumerable: true },
+  });
+};
 export const MULTI_DRILLS = [
-  make("mw-bet", "Betting into a crowd", 0.9, 1, "Two or more opponents, no bet yet. Bet or check.", { facing: "check" }),
-  make("mw-face", "Facing a bet, others still in", 0.9, answers[0], `Somebody bets and you are not the only one left. ${answers[0] > 1 ? "Turns and rivers: flops are not graded yet." : "Fold, call or raise."}`, { facing: "bet", street: answers }),
-  make("mw-limp", "Limped pots", 0.7, limped[0], `Several players limped in. ${limped[0] > 1 ? "Turns and rivers: flops are not graded yet." : "Every kind of decision."}`, { kind: LIMPED, street: limped }),
-  make("mw-late", "Multiway turns and rivers", 1.2, 2, "Still three or more players after the flop. While you play, your device solves new ones.", { street: [2, 3] }),
-].map((d) => {
-  const has = () => POTS.some((x) => (!d.plan.kind || x.kind === d.plan.kind) && (!d.plan.street || x.streets.some(([b]) => d.plan.street.includes(b.length / 2 - 2))));
-  // Before the list is here it counts as available, but nothing can be dealt at once.
-  return Object.defineProperties(d, { available: { get: () => !listed || has(), enumerable: true }, quick: { get: has, enumerable: true } });
-});
+  make("mw-bet", "Betting into a crowd", 0.9, "Two or more opponents, no bet yet. Bet or check."),
+  make("mw-face", "Facing a bet, others still in", 0.9, "Somebody bets and you are not the only one left. Fold, call or raise."),
+  make("mw-limp", "Limped pots", 0.7, "Several players limped in. Every kind of decision."),
+  make("mw-late", "Multiway turns and rivers", 1.2, "Still three or more players after the flop. While you play, your device solves new ones."),
+];
 
 /* ---------- what is said about an answer ---------- */
 

@@ -36,26 +36,21 @@ test("the note asks for what the grade says", async () => {
   assert.match(await note("pf|f f f", "Ad5d", "Raise"), /got this right/);
 });
 
-test("several players: what is plain is said, and what is open stays open", async () => {
+test("several players: on a street that is not graded no play is called right or wrong, however plain it looks", async () => {
   const [k, c] = ["mw|limp4-Kd8c5h|0.0.1", "8hKh"];
   const { decision: d } = await at(k, c, "Fold");
-  const s = settled(d);
-  assert.equal(s.wrong, "fold");
-  assert.ok(s.eq > s.need + 0.25 && Math.max(...d.ev) > d.pot / 2);
-  assert.match(await note(k, c, "Fold"), /facts are plain that folding is wrong here/);
-  assert.match(await note(k, c, "Call"), /folding would be wrong, then what stays open/);
-  const l = (await lines(k, c, "Fold")).join("\n");
-  assert.match(l, /Not in doubt: folding is wrong here/);
-  assert.doesNotMatch(l, /do not call the player's choice a mistake/);
-  // The same on a flop with three, which is not graded facing a bet.
-  assert.match(await note("mw|co-btn-bb-Kd8c5h|0.0.1", "5c5s", "Fold"), /facts are plain that folding is wrong here/);
+  assert.equal(settled(d), null);
+  const NONE = /Do not call the player's choice right or wrong/;
+  const LEANS = /folding (?:is|would be) wrong|Not in doubt|leans? to folding|Call that a lean/;
+  for (const [key, cards, did] of [[k, c, "Fold"], [k, c, "Call"], ["mw|co-btn-bb-Kd8c5h|0.0.1", "5c5s", "Fold"], ["mw|co-btn-bb-Kd8c5h|0.1", "3hAd", "Call"], ["mw|co-btn-bb-Kd8c5h|0.0.1", "QcAs", "Call"]]) {
+    const [n, l] = [await note(key, cards, did), (await lines(key, cards, did)).join("\n")];
+    assert.match(n, NONE);
+    assert.match(l, NONE);
+    assert.match(l, /This is not graded/);
+    assert.doesNotMatch(n.replace(/worked out by the app[^"]*"[^"]*"/, "") + l, LEANS, key);
+  }
   // A graded fold keeps its grade, whatever else is open.
   assert.match(await note("mw|co-btn-bb-Kd8c5h|1.0.0.1", "5c5s", "Fold"), /The player got this wrong/);
-  // Ace high with a tenth of the wins: a lean and no more.
-  assert.equal(settled((await at("mw|co-btn-bb-Kd8c5h|0.1", "3hAd", "Call")).decision), null);
-  assert.match((await lines("mw|co-btn-bb-Kd8c5h|0.1", "3hAd", "Call")).join("\n"), /Every figure leans to folding.*Call that a lean/);
-  // Close to the price, nothing leans.
-  assert.doesNotMatch((await lines("mw|co-btn-bb-Kd8c5h|0.0.1", "QcAs", "Call")).join("\n"), /leans to folding|Not in doubt/);
 });
 
 test("an odd chart entry comes with the hands on both sides of it, or with none", async () => {
@@ -118,6 +113,6 @@ test("a reply that judges the choice the other way round from the grade is found
   assert.equal(odds("Your call was a mistake.", good), "Best");
   assert.equal(odds("Good call. A raise would be a mistake.", good), null);
   const fold = await at("mw|limp4-Kd8c5h|0.0.1", "8hKh", "Fold");
-  assert.equal(odds("Your fold was a mistake.", fold), null, "not graded, but plain");
+  assert.equal(odds("Your fold was a mistake.", fold), "Uncertain", "not graded, however plain it looks");
   assert.equal(odds("Your call was a mistake.", await at("mw|co-btn-bb-Kd8c5h|0.1", "3hAd", "Call")), "Uncertain");
 });

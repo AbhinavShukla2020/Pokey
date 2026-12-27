@@ -1120,7 +1120,7 @@ export async function similar(a, opt = {}) {
     // Asked for by its own hand: a spot the solver is less sure of has look-alikes too, whatever its drill deals by itself.
     return await deal({ id: a.d, only: () => onlySure() && isSure(a), plan: { street: [a.s], facing, stacks: [depthOf(from)] }, sides, hands: (c, b) => handKind({ s: 1, c, b }) === kind }, { ...opt, flops: undefined });
   } catch (e) {
-    if (opt.signal?.aborted) throw e;
+    if (opt.signal?.aborted || e.ungraded) throw e; // not the very same hand either: it could not be graded
     return replay(a, { background: !opt.now, signal: opt.signal });
   }
 }

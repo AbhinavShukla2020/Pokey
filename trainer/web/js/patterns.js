@@ -15,6 +15,7 @@
 import { sum } from "./util.js";
 import { read } from "./cards.js";
 import { readPreKey } from "./model.js";
+import { deals } from "./multiway-lib.js";
 
 const kindOf = (t) => (t === "f" ? "fold" : t === "x" ? "check" : t === "c" ? "call" : "raise");
 /** Answers looked at: the latest ones, and the same for one kind of trap. */
@@ -352,17 +353,17 @@ export function compareSets(now, before, only = () => true) {
 
 /** Habits that show only in spots practice leaves out while it keeps to the reliable ones (trust.js), though their drills are dealt: open limps come from the small blind alone. */
 const RARE = new Set(["pre-open-call", "area-limped"]);
-/** One of the things looked for, by its id: {id, kinds, area, has(answer), drills, rare} or null. Also those of crowd.js. */
+/** One of the things looked for, by its id: {id, kinds, area, has(answer), drills, rare} or null. Also those of crowd.js. `drills` is empty where such spots are not graded any more. */
 export function finding(id) {
   const [, place, kind, street] = /^crowd-(facing|first)-(fold|check|call|raise)(?:-(flop|turn|river))?$/.exec(id) || [];
   if (place) {
     const s = street && NOUN.indexOf(street);
-    return { id, kinds: [kind], area: false, has: (h) => ((p) => p.pot === "multi" && p.place === place && (!s || p.street === s))(placeOf(h)), drills: s > 1 ? ["mw-late"] : s ? [place === "facing" ? "mw-face" : "mw-bet"] : [place === "facing" ? "mw-face" : "mw-bet", "mw-late"] };
+    return { id, kinds: [kind], area: false, has: (h) => ((p) => p.pot === "multi" && p.place === place && (!s || p.street === s))(placeOf(h)), drills: (s > 1 ? ["mw-late"] : s ? [place === "facing" ? "mw-face" : "mw-bet"] : [place === "facing" ? "mw-face" : "mw-bet", "mw-late"]).filter((d) => deals(d, s)) };
   }
   const x = LIST.find((y) => y.id === id);
   if (!x) return null;
   const wide = x.place === "pre" ? ["open", "vs-open", "bb-defend", "blinds", "vs-3bet"] : x.place === "facing" ? ["vs-cbet", "turn-defence", "river-call"] : ["cbet-ip", "turn-barrel", "river-bet"];
-  return { id, kinds: x.kinds, area: !!x.area, ...(RARE.has(id) && { rare: true }), has: (h) => x.has(placeOf(h)), drills: x.drills || (x.drill ? [x.drill] : wide) };
+  return { id, kinds: x.kinds, area: !!x.area, ...(RARE.has(id) && { rare: true }), has: (h) => x.has(placeOf(h)), drills: (x.drills || (x.drill ? [x.drill] : wide)).filter((d) => deals(d)) };
 }
 /** Does a trap belong to a weakness that has been overcome since? gone: Map of id to when. */
 export function outgrown(gone) {

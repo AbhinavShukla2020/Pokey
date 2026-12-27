@@ -1,16 +1,18 @@
 // NODE_PATH=<playwright>/node_modules APP=http://localhost:PORT/ node uncertain.test.cjs [folder for pictures]
 // Pots with three or more players in Practice: an answer closer than the solution can tell is "Uncertain", the text says why in one
-// sentence, and a flop with four players or in a limped pot, or with a bet to answer, is not graded while DOUBT (multiway-lib.js) has no line for it.
+// sentence, and no flop is graded while DOUBT (multiway-lib.js) has no line for it: three or four players, a limped pot, a bet to answer or none.
 const { chromium } = require("playwright");
 const url = process.env.APP || process.env.URL || "http://localhost:8123/";
 const dir = process.argv[2];
 let bad = 0;
 const ok = (x, t) => (console.log(`${x ? "ok  " : "FAIL"} ${t}`), x || bad++);
+const FLOP = /Uncertain: with three players on the flop, our solution is too rough to say which choice is right\. It would/;
 const CASES = [
-  ["three", "btn-sb-bb-Kd8c5h", "0.0.0", 3, /Too close to call: .* With three players on the flop, this solution cannot tell differences under [\d.]+ bb/],
+  ["close", "co-btn-bb-Kd8c5h", "1.0.0", 3, /Too close to call: .* With three players on the turn, this solution cannot tell differences under [\d.]+ bb/],
   ["four", "co-btn-sb-bb-Kd8c5h", "0", 4, /Uncertain: with four players on the flop, our solution is too rough to say which choice is right\. It would|With four players on the flop, this solution cannot tell/],
-  ["limped", "limp3-Kd8c5h", "0", 3, /Uncertain\. Limped pots on the flop are not graded yet: the solution has not been checked closely enough\. It would/],
-  ["facing", "btn-sb-bb-Kd8c5h", "0.0.0.1", 3, /Uncertain\. Flops with three players are not graded yet when you face a bet: the solution has not been checked closely enough\. It would/],
+  ["three", "btn-sb-bb-Kd8c5h", "0.0.0", 3, FLOP],
+  ["limped", "limp3-Kd8c5h", "0", 3, FLOP],
+  ["facing", "btn-sb-bb-Kd8c5h", "0.0.0.1", 3, FLOP],
 ];
 (async () => {
   const b = await chromium.launch();

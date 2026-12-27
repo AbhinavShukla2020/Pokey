@@ -57,15 +57,19 @@ test("the table's running totals leave the same answers out, once", async () => 
   assert.equal(cleaned(stats, sessions, { n: 4, kind: "mix" }).evLost, 7.5);
 });
 
-test("answers on limped flops with three players count no more and are shown as uncertain; turns and other pots stay", async () => {
+test("answers on flops with three players or more count no more and are shown as uncertain; turns, rivers and two players stay", async () => {
   const { UNGRADED, noLonger } = await import("../../web/js/guessed-answers.js");
   const mw = (id, s, more) => later(undefined, s, "BTN limps, SB calls, BB checks", { d: "mw-limp", k: `mw|${id}|${s - 1}.0`, x: undefined, ...more });
   const hands = [mw("limp3-Kd8c5h", 1), mw("limp3-Kd8c5h", 2), mw("limp3-Kd8c5h", 3), mw("btn-sb-bb-Kd8c5h", 1), mw("limp3-9s8s6d", 1, { g: "best", l: 0 })];
-  assert.deepEqual(hands.map(noLonger), [true, false, false, false, true]);
-  assert.deepEqual(kept(hands).map((a) => a.t), hands.slice(1, 4).map((a) => a.t));
-  assert.equal(analyse([{ start: 1, hands }]).hands, 3);
+  const was = JSON.stringify(hands);
+  assert.deepEqual(hands.map(noLonger), [true, false, false, true, true]);
+  assert.deepEqual(kept(hands).map((a) => a.t), hands.slice(1, 3).map((a) => a.t));
+  assert.equal(JSON.stringify(hands), was, "nothing stored is touched");
+  assert.equal(kept(hands, { all: true }).filter((a) => a.guess).length, 3, "the history still has them");
+  assert.equal(analyse([{ start: 1, hands }]).hands, 2);
   assert.equal(UNGRADED.grade, "unsure");
-  // Facing a bet no flop with three players is graded; the choices tell it, since the key does not.
+  // The same facing a bet, and with four players.
+  assert.ok(noLonger(mw("co-btn-sb-bb-Kd8c5h", 1)) && !noLonger(mw("co-btn-sb-bb-Kd8c5h", 2)) && !noLonger(mw("btn-bb-Kd8c5h", 1)));
   const bet = { acts: ["f", "c", "r9"] };
   assert.deepEqual([mw("btn-sb-bb-Kd8c5h", 1, bet), mw("co-btn-bb-4x-Kd8c5h", 1, bet), mw("bb-squeeze-9s8s6d", 1, bet), mw("btn-sb-bb-Kd8c5h", 2, bet), mw("btn-bb-Kd8c5h", 1, bet)].map(noLonger), [true, true, true, false, false]);
   assert.ok(!noLonger({ s: 1, k: "btn-bb-Kd8c5h|0.1", ...bet }), "two players");

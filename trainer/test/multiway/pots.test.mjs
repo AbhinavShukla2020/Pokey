@@ -148,26 +148,26 @@ test("limped pots: flops with three players are not graded and not dealt, turns 
   for (const s of pot.streets) {
     const v = pot.node(s.k, []);
     assert.equal(v.doubt === null, v.street === 1);
-    assert.equal(v.notYet !== "", v.street === 1);
+    assert.equal(v.notYet, "", "the kind of pot is not what stands in the way");
   }
   const raised = (await L.openPot("btn-sb-bb-Kd8c5h")).node(0);
-  assert.equal(raised.doubt, 0.2);
+  assert.equal(raised.doubt, null, "raised ones are not graded either");
   const v = pot.node(0);
   const [c] = [...v.hands].find(([c]) => v.reach[v.p][c] > 0.5);
   const d = MW.decision(v, [...C.COMBOS[c]].reverse());
   d.acts.forEach((_, i) => assert.equal(M.grade(d, i).grade, "unsure"));
-  assert.match(W.why(d, 0).lines[0], /^Uncertain\. Limped pots on the flop are not graded yet: the solution has not been checked closely enough\. It would/);
-  assert.equal(await MW.askMulti({ kind: "x", street: [1] }, { used: new Set(), want: ["f", "up", "c", "x"], rnd: () => 0.5 }).then((q) => q && /^limp/.test(q.id)), false, "no question of a lesson either");
+  assert.match(W.why(d, 0).lines[0], /^Uncertain: with three players on the flop, our solution is too rough to say which choice is right\. It would/);
+  assert.equal(await MW.askMulti({ kind: "x", street: [1] }, { used: new Set(), want: ["f", "up", "c", "x"], rnd: () => 0.5 }), null, "no question of a lesson either");
 });
 
-for (const id of ["mw-limp", "mw-face"]) test(`${id} goes on dealing without flops, at every level`, async () => {
+for (const id of ["mw-bet", "mw-limp", "mw-face"]) test(`${id} goes on dealing without flops, at every level`, async () => {
   const x = D.drill(id);
-  assert.ok(x.available && x.street === 2 && /flops are not graded yet/.test(x.blurb), x.blurb);
+  assert.ok(x.available && x.street === 2 && / Turns and rivers only: flops are not graded\.$/.test(x.blurb), x.blurb);
   for (const level of [1, 2, 3]) {
     const last = []; // practice keeps the latest 60 out
     for (let i = 0; i < 150; i++) {
       const d = await x.make({ level, avoid: new Set(last) });
-      assert.ok((id === "mw-face" ? d.toCall > 0 : /^mw\|limp/.test(d.key)) && d.street > 1, d.key);
+      assert.ok((id === "mw-face" ? d.toCall > 0 : id === "mw-bet" ? !d.toCall : /^mw\|limp/.test(d.key)) && d.street > 1, d.key);
       assert.ok(d.acts.some((_, k) => M.grade(d, k).score === 100 && M.grade(d, k).grade !== "unsure"));
       last.push(d.sig);
       if (last.length > 60) last.shift();
@@ -175,31 +175,37 @@ for (const id of ["mw-limp", "mw-face"]) test(`${id} goes on dealing without flo
   }
 });
 
-test("flops with three players: graded with no bet yet, not facing one, and what is shown says so", async () => {
-  let [bets, free, called] = [0, 0, 0];
-  for (const e of ix.filter((x) => x.seats.length === 3 && x.kind !== L.LIMPED)) {
+test("flops with three players or more: nothing is graded, whatever the pot and whoever has bet, and what is shown says so", async () => {
+  const TOLD = /^Uncertain: with (three|four) players on the flop, our solution is too rough to say which choice is right\. It would (fold|check|call|bet|raise) \d+% of the time\.$/;
+  let [flops, later] = [0, 0];
+  for (const e of ix.filter((x) => x.live > 2)) {
     const pot = await L.openPot(e.id);
     for (const s of pot.streets) for (const x of s.nodes) {
       const v = pot.node(s.k, x.s);
       if (!v || x.acts.length < 2) continue;
-      const shut = v.street === 1 && v.toCall > 0;
-      assert.equal(v.doubt === null, shut, `${e.id} ${v.key}`);
-      assert.equal(v.notYet, shut ? "Flops with three players are not graded yet when you face a bet: the solution has not been checked closely enough." : "");
-      if (v.street > 1) continue;
-      shut ? bets++ : free++;
-      for (const [c, h] of [...v.hands].slice(0, 40)) {
+      assert.equal(v.doubt === null, v.street === 1, `${e.id} ${v.key}`);
+      if (v.street > 1) { later++; continue; }
+      flops++;
+      for (const [c] of [...v.hands].slice(0, 25)) {
         const d = MW.decision(v, [...C.COMBOS[c]].reverse());
         d.acts.forEach((_, i) => {
-          const said = W.why(d, i).lines[0];
-          if (shut) assert.equal(M.grade(d, i).grade, "unsure"), assert.match(said, /^Uncertain\. Flops with three players are not graded yet when you face a bet: the solution has not been checked closely enough\. It would (fold|call|raise) /);
-          else if (L.judge(h.ev, d.limits, i).sure) called++, assert.match(said, /this is very likely a mistake, though not a certain one\.$/);
+          assert.equal(M.grade(d, i).grade, "unsure");
+          const w = W.why(d, i);
+          assert.match(w.lines[0], TOLD);
+          assert.match(w.plain.text, /^Take this answer as uncertain\./);
+          assert.doesNotMatch([...w.lines, w.tip, w.plain.text, w.plain.tip].join(" "), /mistake|wrong|too close to call|the gap/i);
         });
       }
     }
   }
-  assert.ok(bets > 20 && free > 5, `${bets} facing a bet, ${free} not`);
+  assert.ok(flops > 100 && later > 200, `${flops} flops, ${later} later`);
+});
+
+test("two players: a column of their own, with the figures they had", async () => {
+  for (const [s, line] of [[1, 0.2], [2, 0.05], [3, 0.04]]) for (const facing of [false, true]) assert.equal(L.doubtOf(s, 2, false, "heads-up", facing), line);
+  for (const [s, line] of [[1, null], [2, 0.05], [3, 0.04]]) assert.equal(L.doubtOf(s, 2, true), line);
   const solo = await L.openPot("btn-bb-Kd8c5h");
-  assert.ok(solo.streets[0].nodes.every((x) => solo.node(0, x.s)?.doubt !== null), "two players are not meant");
+  assert.ok(solo.streets[0].nodes.every((x) => solo.node(0, x.s)?.doubt === 0.2));
 });
 
 test("the proofs of the lessons on several players still find their questions, none on an ungraded spot", async () => {

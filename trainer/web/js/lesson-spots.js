@@ -294,6 +294,11 @@ export async function nextQuestion(prove, { used = new Set(), kinds = {}, rnd = 
   const rest = prove.filter((x) => !solved.includes(x));
   // Decisions with real hands take every other turn when there are other questions too.
   const turns = solved.length ? (rest.length ? rest.flatMap((x) => [null, x]) : [null]) : rest;
+  // Where the lesson has nothing but pots with several players, and none of its spots is graded, there is nothing to ask.
+  if (prove.every((x) => x.multi)) {
+    const { gradedStreets } = await import("./multiway-lib.js");
+    if (!prove.some((x) => gradedStreets(x.multi).length)) throw Object.assign(new Error("Nothing here is graded."), { shut: true });
+  }
   for (let go = 0; go < 30; go++) {
     const src = turns[(at + go) % turns.length];
     let q = null;

@@ -176,7 +176,7 @@ export function crowdView(c, act) {
   const play = (id, main) => act.name(id) && h("button.btn.small", { class: main ? "main" : "", type: "button", "aria-label": `Practise: ${act.name(id)}`, onclick: () => act.play(id) }, main ? `Practise: ${act.name(id)}` : "Practise");
   const finds = c.finds.slice(0, 2);
   const sure = finds.some((f) => f.sure === "sure");
-  const cell = (x, where) => h("td", { class: x.enough ? "" : "few" }, h("b", x.enough ? String(x.score) : "\u2013"), h("small", { "aria-label": `${where}: ${count(x.n, "spot")}` }, x.enough ? count(x.n, "spot") : `${x.n} of ${MIN_CROWD}`));
+  const cell = (x, where) => x.none ? h("td", { class: "few" }, h("b", "\u2013"), h("small", { "aria-label": `${where}: not graded` }, "not graded")) : h("td", { class: x.enough ? "" : "few" }, h("b", x.enough ? String(x.score) : "\u2013"), h("small", { "aria-label": `${where}: ${count(x.n, "spot")}` }, x.enough ? count(x.n, "spot") : `${x.n} of ${MIN_CROWD}`));
   return h("section.cw", h("h2", "By number of players"), !sure && h("p.soft", crowdSay(c)),
     h("div.cw-body",
       h("div", h("table.cw-grid", h("thead", h("tr", h("td"), [1, 2, 3].map((s) => h("th", { scope: "col" }, STREETS[s])))),

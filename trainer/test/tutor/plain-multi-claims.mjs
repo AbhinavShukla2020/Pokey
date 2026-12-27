@@ -234,7 +234,6 @@ const RULES = [
   ["slip: raised", /^A raise puts even more money in with a hand that is better let go\.$|^A raise feels strong, but this hand does better with a call\.$/, (m, t, d, i) => t.pay > 0 && slip(t, d, i, "r", /let go/.test(m[0]) ? "f" : "c")],
   ["slip: bet", /^A bet has to get past (.*), and one good hand among them is enough to spoil it\.$|^A bet feels strong, but this hand does better with a check\.$/, (m, t, d, i) => !t.pay && slip(t, d, i, "r", "x") && (!m[1] || (t.foes.length > 1 && who(m[1], t)))],
   ["uncertain", /^Take this answer as uncertain\.$|^(?:In a spot like this|With this many players) our solution is too rough to say which choice is right\.$/, (m, t) => t.rough],
-  ["a fold is wrong all the same", /^Folding is wrong here, that much is sure\.$|^Which of the other choices is best, our solution is too rough to say\.$/, (m, t, d) => t.rough && t.pay > 0 && t.eq[0] > t.need + 0.2 && Math.max(...d.ev) > 0.49 * d.pot],
   ["too close", /^(\w+) and (\w+) are too close here for our solution to tell apart, so neither counts as a mistake\.$/, (m, t, d) => !t.rough && [m[1], m[2]].every((w) => d.acts.some((a, j) => a.t === NAMED[w] && d.ev[bestOf(d)] - d.ev[j] <= t.limits[j] + 1e-9)) && NAMED[m[1]] === d.acts[bestOf(d)].t],
   ["hardly looked at", /^Our solver hardly looked at (\w+) here, so we cannot say how good it is\.$/, (m, t, d) => !t.rough && d.acts.some((a, j) => a.t === NAMED[m[1]] && !Number.isFinite(t.limits[j]))],
   ["roughly solved", /^Flops with this many players are solved roughly, so this is very likely, not certain\.$/, (m, t, d, i) => d.street === 1 && sureWorse(t, d, i)],
@@ -275,7 +274,7 @@ const judged = (list, text, ...how) => {
   return hit || { kind: "unknown", ok: false, text };
 };
 /** What a solution that can say nothing must not be used for: a reason or a slip. */
-const ONLY_SEEN = /: (uncertain|a fold is wrong all the same|ahead of all of them|almost always best|about half the time|seldom ahead|behind the only one|good against one, not against all|somebody has better|behind, with a draw|can still raise behind)$/;
+const ONLY_SEEN = /: (uncertain|ahead of all of them|almost always best|about half the time|seldom ahead|behind the only one|good against one, not against all|somebody has better|behind, with a draw|can still raise behind)$/;
 export function plainMultiVerdicts(p, d, i, t, rnd) {
   const x = seenNow(d, t, rnd);
   const out = sentences(p.text).map((s) => judged(RULES, s, t, d, i, x));
@@ -284,7 +283,7 @@ export function plainMultiVerdicts(p, d, i, t, rnd) {
   if (fineFault(p, d, i)) out.push({ kind: fineFault(p, d, i), ok: false, text: p.text });
   if (t.rough) for (const y of out) if (y.ok && !ONLY_SEEN.test(y.kind)) y.ok = false;
   // An uncertain or close answer says so in its first words, and a choice that is surely worse is answered.
-  if (t.rough && !/^(Take this answer as uncertain|Folding is wrong here)/.test(p.text)) out.push({ kind: "plain: uncertain, and not said", ok: false, text: p.text });
+  if (t.rough && !/^Take this answer as uncertain/.test(p.text)) out.push({ kind: "plain: uncertain, and not said", ok: false, text: p.text });
   if (sureWorse(t, d, i) && !out.some((y) => /slip/.test(y.kind))) out.push({ kind: "plain: a wrong choice not answered", ok: false, text: p.text });
   return [...out, judged(TIPS, p.tip, t, d)];
 }

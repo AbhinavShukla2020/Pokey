@@ -8,7 +8,7 @@
 // the pot (`traps` in patterns.js). So somebody who folds too many rivers everywhere has a river problem, not a crowd problem.
 import { sum } from "./util.js";
 import { compareSets, costOf, outgrown, traps } from "./patterns.js";
-import { sawOf } from "./multiway-lib.js";
+import { deals, gradedStreets, sawOf } from "./multiway-lib.js";
 
 const SEAT = /\b(SB|BB|UTG\+?1?|LJ|HJ|CO|BTN)\b/g;
 const known = new Map(); // pot of the library to its players
@@ -88,8 +88,8 @@ function against(many, two) {
 }
 
 const limped = (h) => /limp/i.test(`${h.k} ${h.n}`);
-/** The drill that deals such spots. */
-const drillFor = (place, street, falls) => (falls.length && falls.filter(limped).length >= 0.7 * falls.length ? "mw-limp" : street > 1 ? "mw-late" : place === "facing" ? "mw-face" : "mw-bet");
+/** The drill that deals such spots, or null while there is none (they are not graded). */
+const drillFor = (place, street, falls) => ((id) => (deals(id, street) ? id : null))(falls.length && falls.filter(limped).length >= 0.7 * falls.length ? "mw-limp" : street > 1 ? "mw-late" : place === "facing" ? "mw-face" : "mw-bet");
 const mostly = (l) => [1, 2, 3].map((s) => [s, l.filter((h) => h.s === s).length]).sort((a, b) => b[1] - a[1])[0][0];
 
 /** [{...as a leak of leaks.js, falls}] the strongest first. weights: drill id to how much its spots matter. */
@@ -114,7 +114,7 @@ function finds(recent, weights, old) {
     const at = x.street === "any" ? "" : ` ${ON[x.street]}`;
     const cost = falls.filter((h) => typeof h.l === "number").length >= 5 ? sum(falls.map(costOf)) / falls.length : 0;
     out.push({
-      id: x.id, title: `${x.title}${at} when three or more players are in`, sure: t.z >= CLEAR.z && t.o >= CLEAR.falls && t.n >= CLEAR.met ? "sure" : "early", fix: x.fix, topic: "multiway", lesson: x.lesson, drill, drills: [drill],
+      id: x.id, title: `${x.title}${at} when three or more players are in`, sure: t.z >= CLEAR.z && t.o >= CLEAR.falls && t.n >= CLEAR.met ? "sure" : "early", fix: x.fix, topic: "multiway", lesson: x.lesson, drill, drills: [drill].filter(Boolean),
       detail: `With three or more players in${at}, ${x.place === "facing" ? "facing a bet" : "when nobody had bet"}, you ${x.did} ${t.o} of the ${t.n} times it was clearly wrong${cost >= 0.05 ? `, about ${cost < 1 ? cost.toFixed(2) : cost.toFixed(1)} bb each` : ""}. At the rate you do it heads-up, on the same kind of decision, it would be about ${Math.round(t.e)}.`,
       figure: `You ${x.did} ${t.o} of the ${t.n} times it was clearly wrong. Against one player it would be about ${Math.round(t.e)}.`,
       versus: `Heads-up you do this less: at that rate it would be about ${Math.round(t.e)} times and not ${t.o}, on the same kind of decision.`,
@@ -127,13 +127,17 @@ function finds(recent, weights, old) {
 
 /* ---------- the whole subject ---------- */
 
+/** Can an answer on a street be graded with so many players, in a stored pot or in one solved on the device? */
+const graded = (s, n) => [false, true].some((here) => gradedStreets({ street: [s] }, { here, ...(n && { saw: [n] }) }).length > 0);
+
 const NAME = { 2: "Two players", 3: "Three players", 4: "Four players", 5: "Five or more" };
 /** Standard errors before "better" or "worse" is said about a street: three are looked at, every day. */
 const SAY = 3;
 /**
  * {n: answers with three or more players, judged, open: how many the solver could not judge,
  *  rows: [{players, name, n, cells: [flop, turn, river] of {n, score, enough}}], fewest players first
- *  streets: [{street, n, say: "few" | "same" | "worse" | "better", here, two, drill}] the crowd against the same decisions heads-up
+ *  streets: [{street, n, say: "none" | "few" | "same" | "worse" | "better", here, two, drill}] the crowd against the same decisions heads-up; "none": not graded
+ *    with this many players, so there will never be any (the table DOUBT). The cells of the rows have `none` for the same. `drill` is null where none deals that street
  *  finds: weaknesses that come with the crowd, in the form of analyse().leaks, `sure` or `early`}
  */
 export function crowd(all, weights = new Map(), gone = new Map()) {
@@ -145,13 +149,14 @@ export function crowd(all, weights = new Map(), gone = new Map()) {
     const l = by(p);
     return { players: p, name: NAME[p], n: l.length, cells: [1, 2, 3].map((s) => {
       const x = l.filter((h) => h.s === s).slice(-RECENT);
-      return { n: x.length, enough: x.length >= MIN_CROWD, score: x.length ? Math.round(sum(x.map((h) => h.score)) / x.length) : null };
+      return { n: x.length, ...(p > 2 && !graded(s, p) && { none: true }), enough: x.length >= MIN_CROWD, score: x.length ? Math.round(sum(x.map((h) => h.score)) / x.length) : null };
     }) };
   }).filter((r) => r.n || r.players < 4);
   const streets = [1, 2, 3].map((s) => {
     const [here, two] = [fair.filter((h) => h.s === s && isCrowd(h)).slice(-RECENT), fair.filter((h) => h.s === s && !isCrowd(h)).slice(-400)];
     const drill = s > 1 ? "mw-late" : here.filter((h) => placeOf(h) === "facing" && h.lost).length > here.filter((h) => placeOf(h) === "first" && h.lost).length ? "mw-face" : "mw-bet";
-    const base = { street: s, n: here.length, two: two.length, drill };
+    const base = { street: s, n: here.length, two: two.length, drill: deals(drill, s) ? drill : null };
+    if (!graded(s)) return { ...base, say: "none" };
     if (here.length < MIN_CROWD || two.length < MIN_CROWD) return { ...base, say: "few" };
     const c = compareSets(here, two);
     if (c.share < 0.6 || c.now === null) return { ...base, say: "few", unlike: true };
@@ -166,26 +171,31 @@ const STREET = ["", "flop", "turn", "river"];
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
 /** One street against heads-up, as a sentence. */
 export function streetSay(x) {
+  if (x.say === "none") return "Not graded: our solutions are too rough here to call a single play right or wrong.";
   if (x.say === "few") return x.unlike ? "Too few decisions alike to compare with heads-up yet." : x.n < MIN_CROWD ? `${x.n} of the ${MIN_CROWD} spots it takes to compare.` : `Too few heads-up spots to compare with: ${x.two} of ${MIN_CROWD}.`;
   return `${x.here} of 100 here, ${x.heads} on the same decisions heads-up. ${{ same: Math.abs(x.here - x.heads) < 10 ? "A gap that small can be chance." : "Not proven on this street alone: too few decisions are alike.", worse: "That is more than chance explains.", better: "You do better here, by more than chance explains." }[x.say]}`;
 }
 /** The subject in one sentence for the top of Progress. */
 export function crowdSay(c) {
   const spots = `${c.judged} spot${c.judged === 1 ? "" : "s"}`;
-  if (c.judged < MIN_CROWD) return `${c.judged ? `Only ${spots} so far that the solver could judge` : "None played yet"}, too few to say how you do. Today's session deals some.`;
+  if (c.streets.every((x) => x.say === "none")) return "Not graded: our solutions are too rough with this many players.";
+  if (c.judged < MIN_CROWD) return `${c.judged ? `Only ${spots} so far that the solver could judge` : "None played yet"}, too few to say how you do.${["mw-bet", "mw-face", "mw-limp", "mw-late"].some((id) => deals(id)) ? " Today's session deals some." : ""}`;
   const sure = c.finds.find((f) => f.sure === "sure");
   if (sure) return `${sure.title}.`;
   const worse = c.streets.filter((x) => x.say === "worse").map((x) => STREET[x.street]);
   if (worse.length) return `On the ${worse.join(" and the ")} you do worse than against one player on the same decisions, by more than chance explains.`;
-  if (c.streets.every((x) => x.say === "few")) return `${cap(spots)} so far, too few on any one street to compare with pots against one player.`;
+  if (c.streets.every((x) => ["few", "none"].includes(x.say))) return `${cap(spots)} so far, too few on any one street to compare with pots against one player.`;
   return `In ${spots} no weakness shows that you do not also have against one player.`;
 }
 /** For Claude, exact lines. */
 export function crowdFacts(c) {
-  if (!c?.n) return ["Pots with three or more players: none played yet, so say nothing about how the player does in them."];
+  const shut = (c?.streets || []).filter((x) => x.say === "none").map((x) => STREET[x.street]);
+  const none = shut.length ? [`With three or more players nothing is graded on the ${shut.join(" and the ")}, so there are no results of the player's there: say nothing about how they do.`] : [];
+  if (!c?.n) return ["Pots with three or more players: none played yet, so say nothing about how the player does in them.", ...none];
   const few = c.judged < MIN_CROWD;
   return [
     `Pots with three or more players: ${c.n} answers after the flop, of which the solver could judge ${c.judged}. ${few ? "Too few to say how the player does in them." : crowdSay(c)}`,
-    ...(few ? [] : c.streets.filter((x) => x.say !== "few").map((x) => `With three or more players, ${STREET[x.street]}: ${streetSay(x)}`)),
+    ...(few ? [] : c.streets.filter((x) => !["few", "none"].includes(x.say)).map((x) => `With three or more players, ${STREET[x.street]}: ${streetSay(x)}`)),
+    ...none,
   ];
 }

@@ -360,7 +360,7 @@ Being exact:
 - Solvers contradict these rules, so never teach them: always defend at MDF, bet big for protection, c-bet because you raised, never lead into the raiser, always bluff missed flush draws.
 
 Three or more players:
-- With a stored solution in the facts, use its EVs as you would with two players. It is rougher, so a gap under the size the facts name is no gap.
+- With a stored solution in the facts, use its EVs as you would with two players. It is rougher, so a gap under the size the facts name is no gap. Where the facts say that spots like this are not graded, call no play right or wrong, whatever the EVs are.
 - Compare the hand with an equal share of the pot, not with half. A bluff needs everybody to fold, and whoever is still to act can raise.
 - Bring no heads-up habits in without a fact or lookup for this pot.
 

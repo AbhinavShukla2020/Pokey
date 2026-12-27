@@ -21,7 +21,7 @@ test("no sentence about a multiway pot is false or unknown", async () => {
   assert.deepEqual([...bad], []);
   assert.ok(n > 80 && own > 5, `${n} decisions, ${own} solved here`);
   assert.ok(rules > 1.8 * n, `${rules} rules to choose from for ${n} decisions`);
-  for (const k of ["a real gap", "not graded yet", "not graded facing a bet", "too rough", "too close", "equity against all", "exact price", "price as a guide", "rule: weak hands fold",
+  for (const k of ["a real gap", "too rough", "too close", "equity against all", "exact price", "price as a guide", "rule: weak hands fold",
     "plain: uncertain", "plain: too close", "plain: seldom ahead", "plain: ahead of all of them", "plain: who goes on", "plain: what the bettor has", "plain: slip: called", "plain: slip: raised"]) assert.ok(kinds.has(k), k);
 });
 

@@ -215,7 +215,7 @@ function dailyFeed(todo) {
     }
     // A plan made earlier today may still name a drill that is no longer dealt.
     const own = drill(it.id);
-    const d = own && (!onlySure() || SURE.has(own.id)) ? own : pickOf(DRILLS.filter((x) => !x.street === !(own?.street && canPost())));
+    const d = own && own.available !== false && (!onlySure() || SURE.has(own.id)) ? own : pickOf(DRILLS.filter((x) => !x.street === !(own?.street && canPost())));
     return Object.assign(await d.make({ ...opt, ...tuned(pr, d), wide: false }), { item: it });
   };
   const ready = (it) => it.t === "ask" || (it.t === "card" ? !store.get("cards", it.card)?.attempt.s : !drill(it.id)?.street || drill(it.id).quick);
@@ -1729,7 +1729,10 @@ export async function show(el, opts = {}) {
   if (opts.attempt) review(el, opts.attempt, exit);
   else if (opts.mode === "daily") startDaily(el, exit);
   else if (opts.resume && leftOpen()) start(el, { ...leftOpen(), exit });
-  else if (opts.spot) {
+  else if (opts.spot && noLonger(opts.spot)) {
+    picker(el);
+    toast("Spots like this one are not graded any more, so Practice does not deal them. You can look at it in Study.");
+  } else if (opts.spot) {
     let dealt = false;
     const make = async (opt) => {
       const d = await (dealt ? similar(opts.spot, opt) : replay(opts.spot, { signal: opt.signal }));
