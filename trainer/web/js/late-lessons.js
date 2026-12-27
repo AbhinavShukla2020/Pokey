@@ -11,7 +11,7 @@ export const LATE_LESSONS = [
     prove: [{ late: { from: "bet", at: "bet" } }],
     drills: ["turn-barrel"], game: "outs",
     body: [
-      "You raised, bet the flop and were called. You still have nothing: no pair and no draw. Look at the turn card. If it is higher than every card on the flop, mostly bet again. If it is not, mostly give up.",
+      "You raised, bet the flop and were called. You still have nothing: no pair and no draw. Look at the turn card. If it is higher than every card on the flop, bet again more often than not. If it is not, mostly give up.",
       { live: "measured", rule: "turncard", short: ["Higher", "Lower", "Pair or suit"], intro: "The turn card is higher than the flop, lower, or it pairs the flop or is the third of a suit. Who bets again:", held: [["On higher cards, nothing bets at least half the time", "higher card: nothing bets at least half"], ["On the others, nothing bets less than half the time", "other cards: nothing bets less than half"]] },
       { h: "Why the high card" },
       "On most flops the raiser holds that card more often than the big blind does. And every pair that called the flop now has one more card above it.",
@@ -25,7 +25,7 @@ export const LATE_LESSONS = [
       { q: "The same flop, but the turn is another six. You still have nothing. What is mostly right?", a: ["Bet again", "Give up"], ok: 1, why: "The card is not higher than the flop. On such turns most hands with nothing check." },
       { q: "You bet the full pot on the turn with nothing. How often must it work?", a: ["33%", "50%", "67%"], ok: 1, why: "Bet / (pot + bet) = 1 / 2 = 50%." },
     ],
-    facts: ["The rule of this lesson: after a flop bet and a call, hands with no pair and no draw mostly bet a turn card that is higher than the flop and mostly check any other.", POTS],
+    facts: ["The rule of this lesson: after a flop bet and a call, hands with no pair and no draw bet a turn card that is higher than the flop more often than not, and mostly check any other.", POTS],
   },
   {
     id: "secondbet", name: "Which hands call a second bet", sum: "The pair and the size of the bet",
@@ -36,10 +36,10 @@ export const LATE_LESSONS = [
       "You called the flop and they bet again. Two things decide: which pair you have, and how big the bet is. Low pairs mostly fold, even to half the pot. A strong top pair nearly always goes on up to the full pot. Even against one and a half times the pot it goes on more often than it folds.",
       { live: "measured", rule: "secondbet", does: "folds", short: ["Half the pot", "The pot", "1.5 pots"], intro: "BB called the flop and faces a second bet. Who folds:", held: [["Low pairs fold more than half the time, at any size", "low pairs fold more than half, any size"], ["Strong top pairs go on at least half the time, up to the pot", "strong top pair goes on at least half, up to the pot"], ["The same against 1.5 pots", "strong top pair goes on at least half against 1.5 pots"], ["Second pair goes on more than half the time against half the pot", "second pair goes on more than half against half the pot"], ["Second pair folds more than half the time to 1.5 pots", "second pair folds more than half against 1.5 pots"]] },
       { h: "Second pair watches the size" },
-      "In between stands second pair. Against half the pot it calls more often than it folds. Against one and a half times the pot it mostly folds. Against the full pot it is close: it folds more than half the time on about four in ten of our spots.",
+      "In between stands second pair. Against half the pot it calls more often than it folds. Against one and a half times the pot it mostly folds. Against the full pot it folds more often than it calls.",
       { live: "holds", does: "folds", spot: "late", board: "Ks7s4d", nodes: [["Half", "second-50"], ["Pot", "second-100"], ["1.5 pots", "second-150"]], hands: [["KdJs", "Strong top pair"], ["Qc7c", "Second pair"], ["5h5c", "Low pair"], ["AcTs", "Ace high"]], intro: "One turn, three sizes. BB called the flop. How often each hand folds:" },
       { h: "Draws have one card left" },
-      "Nine outs come in about 20% of the time, four outs about 9%. Half the pot asks for 25%, the full pot for 33%. So gutshots mostly fold to any second bet. A flush draw mostly calls half the pot, and against one and a half times the pot it folds more often than it calls.",
+      "Nine outs come in about 20% of the time, four outs about 9%. Half the pot asks for 25%, the full pot for 33%. So gutshots mostly fold to any second bet. A flush draw mostly calls half the pot, and against one and a half times the pot it folds a little more often than it calls.",
       { live: "sort", spot: "late", board: "Ks7s4d", node: "second-100", intro: "You called a small bet on the flop. BTN now bets the pot:" },
     ],
     checks: [
@@ -47,7 +47,7 @@ export const LATE_LESSONS = [
       { q: "You have second pair. Which second bet do you call more often than you fold?", a: ["Half the pot", "One and a half times the pot", "Both"], ok: 0, why: "Second pair calls half the pot more often than it folds. To one and a half times the pot it mostly folds." },
       { q: "They bet 6 into 12 on the turn. How much equity does a call need?", a: ["25%", "33%", "50%"], ok: 0, why: "6 / (12 + 6 + 6) = 25%." },
     ],
-    facts: ["The rule of this lesson: against a second bet low pairs mostly fold at any size, a strong top pair nearly always goes on up to the pot and more often than not beyond it, and second pair calls half the pot more often than not, is close against the pot, and mostly folds to one and a half times the pot.", POTS],
+    facts: ["The rule of this lesson: against a second bet low pairs mostly fold at any size, a strong top pair nearly always goes on up to the pot and more often than not beyond it, and second pair calls half the pot more often than not, folds to the pot more often than not, and mostly folds to one and a half times the pot.", POTS],
   },
   {
     id: "checkedflop", name: "Who bets after a checked flop", sum: "Draws bet, middling pairs wait",
@@ -58,7 +58,7 @@ export const LATE_LESSONS = [
       "Both checked the flop, and the turn comes. The big blind acts first. Flush draws mostly bet now. Second pair and a top pair with a weaker kicker mostly check. The strong hands do some of each.",
       { live: "measured", rule: "checkedflop", short: ["Big blind first", "Raiser after a check"], intro: "Nobody bet the flop. Who bets the turn:", held: [["Big blind: flush draws bet at least half the time", "big blind first: flush draws bet at least half"], ["Big blind: second pair checks more than half the time", "big blind first: second pair checks more than half"], ["Raiser: second pair checks more than half the time", "raiser: second pair checks more than half"]] },
       { h: "When the big blind checks again" },
-      "Now the raiser bets two pair or better on nearly every turn, and mostly a strong top pair and a flush draw as well. With nothing the raiser bluffs more often than the big blind did. Second pair still mostly checks.",
+      "Now the raiser bets two pair or better on nearly every turn, mostly bets a flush draw, and bets a strong top pair more often than not. With nothing the raiser bluffs more often than the big blind did. Second pair still mostly checks.",
       { live: "sort", spot: "late", board: "KcJc5d", node: "quiet-late", intro: "You opened the button. Both checked the flop, and BB checks the turn as well:" },
       { h: "Why the middle waits" },
       "When the raiser bets, hands with nothing mostly fold and strong top pairs mostly stay. So a middling pair that bets drives out much of what it beats. A check often gets it to a cheap showdown. A flush draw is different: it can win at once, or come in later.",
@@ -80,7 +80,7 @@ export const LATE_LESSONS = [
     prove: [{ late: { from: "bet quiet", at: "bet", hands: "value" } }, { late: { from: "bet bet", at: "bet", hands: "value" } }],
     drills: ["river-bet"], game: "bets",
     body: [
-      "How weak a pair can you still bet for value? Ask how much they have called already. If you both checked the turn, top pair mostly bets the river. After they have called two bets, the same top pair checks much more often, and second pair mostly checks.",
+      "How weak a pair can you still bet for value? Ask how much they have called already. If you both checked the turn, a strong top pair mostly bets the river, and a weaker one bets more often than not. After they have called two bets, the same top pair checks much more often, and second pair mostly checks.",
       { live: "measured", rule: "thin", short: ["Turn checked", "Two calls"], intro: "BB checks the river. The same flops, turns and rivers after a checked turn and after two calls. Who bets:", held: [["Strong top pair bets as often or more after a checked turn", "strong top pair bets as often or more after a checked turn, same cards"], ["Second pair mostly does too", "second pair, the same"], ["After a checked turn, one pair bets smaller than better hands", "after a checked turn pairs bet smaller than better hands"]] },
       { h: "Why the turn matters" },
       "A second call throws out weak hands. After it fewer worse hands are left to pay you. When the turn was checked, most of them are still there.",
@@ -142,7 +142,7 @@ export const LATE_LESSONS = [
       { q: "You have second pair and face three quarters of the pot. When do you call more often?", a: ["When they checked the turn", "When this is their third bet"], ok: 0, why: "After a checked turn they have fewer strong hands." },
       { q: "They bet 9 into 12. How often must your call win?", a: ["30%", "43%", "57%"], ok: 0, why: "9 / (12 + 9 + 9) = 30%." },
     ],
-    facts: ["The rule of this lesson: against a river bet fold about bet / (pot + bet) of all hands, a little more in our solutions, and keep the better pairs. The same pair calls more often after a checked turn.", POTS],
+    facts: ["The rule of this lesson: against a river bet fold about bet / (pot + bet) of all hands, up to eight points more in our solutions, and keep the better pairs. The same pair calls more often after a checked turn.", POTS],
   },
   {
     id: "howbig", name: "How big to bet on the turn and river", sum: "One size for strong hands and bluffs",
@@ -153,7 +153,7 @@ export const LATE_LESSONS = [
       "Choose one size for the whole spot, before you think about your own two cards. On the turn and the river the solver mostly bets its strong hands and its bluffs with the same main size. If your bluffs are small and your strong hands big, the size gives you away.",
       { live: "measured", rule: "howbig", does: "sizes", short: ["Turn, bet flop", "Turn, checked flop", "River, two calls", "River, checked turn"], intro: "The raiser bets after BB checks. How big its bets are, by what it holds:", held: [["On the turn, strong hands and bluffs have the same main size", "turn: strong hands and bluffs have the same main size"], ["On the river too", "river: strong hands and bluffs have the same main size"]] },
       { h: "What happened before sets the size" },
-      "After two bets and two calls, the main size on the river is mostly the pot or more. After a checked turn it is mostly three quarters of the pot or less. The turn is alike: after a bet on the flop the raiser usually bets bigger than after a checked flop.",
+      "After two bets and two calls, the main size on the river is the pot or more, more often than not. After a checked turn it is mostly three quarters of the pot or less. The turn is alike: after a bet on the flop the raiser usually bets bigger than after a checked flop.",
       { live: "rows", rows: [["Turn checked", "late", "9c4c2d", "one"], ["Two calls", "late", "9c4c2d", "two"]], intro: "The same river after a checked turn and after two calls. BTN's bets, by size:" },
       "A checked street costs you strong hands: someone who checked the turn has fewer of them on the river. With fewer strong hands behind it, a smaller bet does the work.",
       { h: "One size is enough" },
@@ -164,7 +164,7 @@ export const LATE_LESSONS = [
       { q: "You bet the flop, and both checked the turn. BB checks the river and you want to bet. Which size is mostly right?", a: ["Three quarters of the pot or less", "The pot or more"], ok: 0, why: "After a checked turn the main size is mostly three quarters of the pot or less." },
       { q: "The pot is 20 on the turn. You bet one and a half times the pot and get called. How big is the pot on the river?", a: ["50", "80", "100"], ok: 1, why: "The bet is 30. 20 + 30 + 30 = 80." },
     ],
-    facts: ["The rule of this lesson: strong hands and bluffs share one size. It is mostly the pot or more on a river after two calls, and mostly three quarters of the pot or less on a river after a checked turn.", "On the turn after a called flop bet, the main size is the pot or more on more than half of the measured spots, but not on enough of them for a rule.", "Tested and dropped: a turn card higher than the flop does not make the bet bigger more often than not.", "The measured spots and the questions are raised pots at 100 bb: BTN, CO, HJ or UTG opened and BB called. The raiser bets after BB checks."],
+    facts: ["The rule of this lesson: strong hands and bluffs share one size. On a river after two calls it is more often than not the pot or more, and mostly three quarters of the pot or less on a river after a checked turn.", "On the turn after a called flop bet, the main size is the pot or more on more than half of the measured spots, but not on enough of them for a rule.", "Tested and dropped: a turn card higher than the flop makes the bet bigger on only a little more than half of the spots.", "The measured spots and the questions are raised pots at 100 bb: BTN, CO, HJ or UTG opened and BB called. The raiser bets after BB checks."],
   },
 ];
 
