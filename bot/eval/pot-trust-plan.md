@@ -57,3 +57,13 @@ Turns and rivers of these pots (their ranges begin with the same error), 50 bb a
 
 ## Money
 At most $20 with the worst case of what runs. Each launch has a row in the ledger first.
+
+## Addendum, 27 December 2026, after the first half was counted and before anything more was solved
+First half: `pot-trust/first-half.txt`. What follows from the rules above:
+- btn-bb meets the limits, sb-bb misses them but not clearly and has a line, (4%, 40%, 0): both get their second half.
+- co-btn, both kinds of 3-bet pots and the small blind's calls miss clearly. For the last there is no line that meets the limits; for the others only lines that leave 12 to 17% of the plays graded, under the 40% asked for.
+  Their second half would decide nothing and is not solved.
+
+**New, because a trusted kind failed:** the yardstick stands for 10 pots and 489 flops, and only two of them were measured. So the others are measured too, today's rule only, same sources, limits and counting:
+"big blind calls" (utg-bb 3 flops, hj-bb 2, co-bb 2) and "other calls in position" (utg-btn, hj-btn, utg-co, hj-co, utg-hj, one each), drawn by `pick.py ... MORE`. This is chosen after seeing co-btn fail, so it is no independent choice of what to look at; its flops
+are unseen. The first goes with btn-bb's rule for passing, on all flops where the big blind called together as well. In one pot there are too few flops to judge that pot alone.

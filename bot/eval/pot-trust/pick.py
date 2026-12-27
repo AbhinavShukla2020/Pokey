@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the test flops and writes the list for the library program: pick.py INDEX_ROWS.json SOURCES.json POTS.json CHOOSE|CONFIRM > list.jsonl
+"""Draws the test flops and writes the list for the library program: pick.py INDEX_ROWS.json SOURCES.json POTS.json CHOOSE|CONFIRM|MORE > list.jsonl
 
 INDEX_ROWS: [[pot, flop, share of all flops]], every stored flop. A flop is drawn with the chance of its share, none twice, the seed is fixed; the first half of the draws of a pot is for choosing a line,
 the second for confirming it. btn-bb3 AcQd2d was used to try the programs and is left out.
@@ -15,6 +15,11 @@ KINDS = {
     "3-bet in position": (["co-btn3", "hj-btn3", "utg-btn3", "utg-co3", "utg-hj3"], 2),
     "3-bet from the blinds": (["btn-bb3", "btn-sb3", "co-bb3", "co-sb3", "hj-bb3", "utg-bb3", "utg-sb3"], 2),
 }
+# Added after the first half had been counted (plan, "Addendum"): the pots trusted today that the yardstick stands for. All flops of these are one half.
+MORE = {
+    "trusted: big blind calls UTG, HJ, CO": (["utg-bb", "hj-bb", "co-bb"], [3, 2, 2]),
+    "trusted: other calls in position": (["utg-btn", "hj-btn", "utg-co", "hj-co", "utg-hj"], 1),
+}
 SMALL = 0.002  # a hand of the app's ranges that a source never holds is kept in at this weight, so that it has a value
 
 
@@ -22,7 +27,7 @@ def main():
     index, sources, pots = (json.load(open(f)) for f in sys.argv[1:4])
     half = sys.argv[4]
     out, rows = {}, []
-    for kind, (names, n) in KINDS.items():
+    for kind, (names, n) in (MORE if half == "MORE" else KINDS).items():
         for i, pot in enumerate(names):
             k = n[i] if isinstance(n, list) else n
             left = [(f, w) for p, f, w in index if p == pot and w > 0 and (p, f) != ("btn-bb3", "AcQd2d")]
@@ -32,7 +37,7 @@ def main():
                 f = draw.choices([x[0] for x in left], [x[1] for x in left])[0]
                 got.append(f)
                 left = [x for x in left if x[0] != f]
-            for f in got[:k] if half == "CHOOSE" else got[k:]:
+            for f in got[:k] if half != "CONFIRM" else got[k:]:
                 for s in ("long", "dec23", "x"):
                     r = sources[pot]["ranges"]
                     mix = [[round(max(b, SMALL) if a > 0 else b, 4) for a, b in zip(r["app"][p], r[s][p])] for p in (0, 1)]
