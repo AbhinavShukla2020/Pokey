@@ -299,7 +299,7 @@ export async function nextQuestion(prove, { used = new Set(), kinds = {}, rnd = 
     const { gradedStreets } = await import("./multiway-lib.js");
     if (!prove.some((x) => gradedStreets(x.multi).length)) throw Object.assign(new Error("Nothing here is graded."), { shut: true });
   }
-  for (let go = 0; go < 30; go++) {
+  for (let go = 0; go < 90; go++) { // two bluffs to compare are on about one river in ten, and a river is asked about twice
     const src = turns[(at + go) % turns.length];
     let q = null;
     if (!src) q = await askSolved(solved, used, kinds, rnd);
