@@ -7,8 +7,10 @@ import { entries, listOf, stored } from "./stored.js";
 import { RARE } from "./model.js";
 
 const NC = 1326;
-/** Bet sizes for a turn, unless a tree brings its own: small, big and an overbet. `turn_sizes` in the engine has the same ones for stored turns. */
-export const TURN = { turnBet: [0.5, 1, 1.5] };
+/** Bet sizes for a turn, unless a tree brings its own: small, big and an overbet. `turn_sizes` in the engine has the same turn bets for stored turns, but still one river bet behind them. */
+// The river bets are only for the solver to look ahead: a river that is reached is solved again with its own. With one of 75% there, as until the end of
+// December 2026, big turn bets look too good and small ones too bad: two are worth 0.40% of the pot (+-0.04, 66 turns dealt anew; bot/eval/auto-sizes.md).
+export const TURN = { turnBet: [0.5, 1, 1.5], riverBet: [0.5, 1.3] };
 /**
  * How near to its end a turn or river is solved here, as a share of the pot, and the longest it may take. With 1.2% and 0.4%, as it was
  * until December 2026, 3 to 11% of the "mistakes" on a turn and 1 to 8% on a river cost less than 1% of the pot by a solve ten times finer; now it is

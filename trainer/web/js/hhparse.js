@@ -429,5 +429,5 @@ export function sizesOf(hand, st, from) {
     out[key[a.s] + (a.t === "b" ? "Bet" : "Raise")].push(Math.round(Math.max(0.1, Math.min(3, f)) * 100) / 100);
   });
   const mix = (real, usual) => [...real.slice(0, 2), ...usual.filter((u) => real.every((r) => Math.abs(Math.log(r / u)) > 0.3))].sort((a, b) => a - b).filter((x, i, l) => l.indexOf(x) === i).slice(0, 3);
-  return { turnBet: mix(out.turnBet, [0.5, 1]), riverBet: mix(out.riverBet, from === 3 ? [0.33, 0.75, 1.3] : [0.75]), turnRaise: mix(out.turnRaise, [0.75]).slice(0, 1), riverRaise: mix(out.riverRaise, [0.75]).slice(0, 1) };
+  return { turnBet: mix(out.turnBet, [0.5, 1]), riverBet: mix(out.riverBet, from === 3 ? [0.33, 0.75, 1.3] : [0.5, 1.3]), turnRaise: mix(out.turnRaise, [0.75]).slice(0, 1), riverRaise: mix(out.riverRaise, [0.75]).slice(0, 1) };
 }

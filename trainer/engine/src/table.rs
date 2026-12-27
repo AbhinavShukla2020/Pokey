@@ -1263,7 +1263,7 @@ fn review(v: &Value) -> Res<Value> {
         })
         .collect();
     let sizes = Sizes {
-        bet: [vec![], vec![0.5, 1.0], v["riverBet"].as_array().map_or(if turn { vec![0.75] } else { vec![0.33, 0.75, 1.3] }, |a| a.iter().filter_map(|x| x.as_f64()).map(|x| x as f32).collect())],
+        bet: [vec![], vec![0.5, 1.0], v["riverBet"].as_array().map_or(if turn { vec![0.5, 1.3] } else { vec![0.33, 0.75, 1.3] }, |a| a.iter().filter_map(|x| x.as_f64()).map(|x| x as f32).collect())],
         raise: [vec![], vec![0.75], vec![0.75]],
         allin_spr: num(v, "allinSpr", if turn { 1.5 } else { 2.5 }) as f32,
         max_raises: if turn { 2 } else { 3 },

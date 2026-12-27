@@ -302,7 +302,7 @@ impl Engine {
         let turn = board.len() == 4;
         let flop = board.len() == 3;
         let sizes = if flop { Sizes::default() } else { Sizes {
-            bet: [vec![], fr("turnBet", &[0.5, 1.0]), fr("riverBet", if turn { &[0.75] } else { &[0.33, 0.75, 1.3] })],
+            bet: [vec![], fr("turnBet", &[0.5, 1.0]), fr("riverBet", if turn { &[0.5, 1.3] } else { &[0.33, 0.75, 1.3] })],
             raise: [vec![], fr("turnRaise", &[0.75]), fr("riverRaise", &[0.75])],
             allin_spr: num(v, "allinSpr", if turn { 1.5 } else { 2.5 }) as f32,
             max_raises: num(v, "maxRaises", if turn { 2.0 } else { 3.0 }) as u8,

@@ -253,6 +253,16 @@ const live = (extra = {}) => new T.Tree({ board: parse("Kd8c5h2s"), ranges: [rea
 const solves = () => workers.at(-1).sent.filter((m) => m.req?.op === "solveTo").length;
 const out = (p) => p.then(() => "ok", (e) => e.message);
 
+test("a turn looks ahead with two river bets, and offers the same choices as before", async () => {
+  const t = live({ stacks: [90, 90] });
+  const first = await t.node([]);
+  assert.deepEqual(first.acts.map((a) => a.t + (a.to ?? "")), ["x", "b5", "b10", "b15"]);
+  assert.deepEqual(workers.at(-1).sent.findLast((m) => m.req?.op === "solveTo").req.sizes, { turnBet: [0.5, 1, 1.5], riverBet: [0.5, 1.3] });
+  // A river reached from it is solved again with its own bets.
+  const river = await t.node([0, 0, "3d"]);
+  assert.deepEqual(river.acts.map((a) => a.t + (a.to ?? "")), ["x", "b3.3", "b7.5", "b13", "b90"]);
+});
+
 test("the same decision asked for twice at once is solved once", async () => {
   for (const extra of [{}, { lean: { foe: 1, fold: 1, bet: 0, raise: 0, trust: 0.85, ms: 300 }, pot: 11 }]) {
     const t = live(extra);
