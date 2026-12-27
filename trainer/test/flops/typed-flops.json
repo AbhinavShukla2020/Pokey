@@ -13,5 +13,39 @@
     "running when this was written; the true loss of two of them had been read, their plays had not": ["co-bb-Jh3h3c", "btn-bb-8c5s3h", "btn-bb-Qs7h4h", "sb-bb-Jh7s4s"],
     "chosen by the smallest sha256 of 'typed-flops-2612 ' + id within a pot, stopped at 0.15%": ["btn-bb-7s3h3d", "sb-bb-AcJsTs", "hj-bb-7s3h3d", "hj-btn-KsJh4c", "btn-bb3-8c5s3h"]
   },
-  "ifOneMisses": "Typed flops stay hidden. The stop is not moved again."
+  "ifOneMisses": "Typed flops stay hidden. The stop is not moved again.",
+  "second": {
+    "what": "A second version with a rule of its own, after the first one missed on btn-bb Qs7h4h. Written down before any of its flops was looked at.",
+    "whyTheFirstMissed": "On btn-bb Qs7h4h, facing a raise of a bet the hand seldom makes, Ad9c is a call where the stored solution folds it, 1.25% of the pot. Four settings (64 and 200 strength groups, 3 and 6 rivers, fixed and fading slips) at 600 to 8000 rounds all keep that miss or one like it, so more work does not repair it. In every one of them the solver's own values for the two plays are within 0.2% of the pot: it knows that it is close.",
+    "solver": "64 strength groups, 3 rivers a turn card and round, slips that fade after round 150 (`steady` in bot/src/live.rs), stopped at an estimate of 0.12% or after 10 minutes on one core.",
+    "showUpTo": 0.0013,
+    "hidden": {
+      "seldom": 0.05,
+      "close": 0.3,
+      "within": 0.005
+    },
+    "hiddenMeans": "No play is shown for a hand of which less than 5% of its range is left at the decision, and none for one with less than 30% left whose two best plays are within 0.5% of the pot by the solver's own values. The app says that the hand seldom gets there. On the 17 flops seen, at every setting that came to 0.15%, this hides 0.5% of the hands really held and 6.5% of the cells, and no shown favourite is a mistake over 1%.",
+    "limits": {
+      "trueLoss": 0.003,
+      "favouriteCosts": 0.01,
+      "misses": 0
+    },
+    "asInTheFirst": "True loss, favourite and mistake mean the same. Lines behind an action under 5% of a range are left out; the app says there that the line is seldom taken.",
+    "flops": [
+      "btn-bb-Tc9h5d",
+      "sb-bb-8c5s3h",
+      "co-bb-9d8h6h",
+      "hj-bb-Jh5d3c",
+      "utg-bb-Qc8c5c",
+      "utg-btn-KsJh4c",
+      "iso-btn-co-As6d2h",
+      "btn-sb3-Kh9s9c",
+      "co-bb3-Jh7s4s",
+      "btn-bb34-AcQd2d",
+      "hj-co34-AcJsTs",
+      "co-btn4-ThTc6c"
+    ],
+    "chosen": "By the smallest sha256 of 'typed-flops-v2 ' + id in each of twelve pots, no board twice, none of the 17 used before. Six with wide ranges against the big blind or a limp, five pots with a second or third raise.",
+    "ifOneMisses": "Typed flops go to the exact solver on a server instead. There is no third version."
+  }
 }
