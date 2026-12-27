@@ -26,11 +26,12 @@ export const simplified = (s) => !(s?.turnBet?.length > 1 && s.turnRaise?.length
  *   Wrong: such a play when it loses more.
  * With a single bet size on the river the rule was found after the fact on 8 flops solved again with more river sizes. It then had to hold on 60 flops nobody had looked at; that test,
  * with its limits, was written down before them: bot/eval/auto-sizes-plan.md and size-check.mjs.
- * Flops with three sizes on every street keep it: which size is best still moves when a fourth is added. THREE is their line (same plan, "Which rule the three-size files get").
+ * Flops with three sizes on every street keep it with a line of their own, THREE: against four sizes, on four flops, 2.09% of the marks turned with the line at 1%
+ * and 1.17% at 1.5% (limit 1.5, fixed before; same plan, "Which rule the three-size files get").
  * Goes by the sizes in the file.
  */
 export const ONE_RIVER = 0.01;
-export const THREE = 0.01;
+export const THREE = 0.015;
 export const oneRiver = (s) => !(s?.riverBet?.length > 1);
 export const closeUnder = (s) => (oneRiver(s) ? ONE_RIVER : THREE);
 /** Has the rule passed that test? Without it these flops can be looked at in Study, but nothing is graded by them and Practice does not deal them.

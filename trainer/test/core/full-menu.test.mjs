@@ -70,7 +70,7 @@ test("a rich stored flop is graded as before, a simplified one is not, and neith
   assert.equal(turn.simple, true, "its turns begin with ranges from that flop");
 });
 
-test("a loss under 1% of the pot is close, with one river size and with three", () => {
+test("a small loss is close: under 1% of the pot with one river size, under 1.5% with three", () => {
   const at = (betting, loss, street = 1) => {
     const close = N.closeUnder(N.recorded(betting));
     return { street, pot: 10, toCall: 0, acts: [{ t: "x" }, { t: "b", to: 5 }], freq: [1, 0], ev: [1, 1 - loss * 10], view: { exploit: 0.001, source: "library", close: close || undefined } };
@@ -80,6 +80,7 @@ test("a loss under 1% of the pot is close, with one river size and with three", 
     assert.equal(g.grade, "unsure");
     assert.ok(Math.abs(g.near - 0.08) < 1e-9, "what it comes out behind is still said");
     assert.equal(M.counts(g), false);
+    assert.equal(M.grade(at(b, 0.012), 1).grade, b === RICH ? "inaccuracy" : "unsure");
     assert.equal(M.grade(at(b, 0.02), 1).grade, "inaccuracy");
     assert.equal(M.grade(at(b, 0.05), 1).grade, "mistake");
     assert.equal(M.grade(at(b, 0.2), 1).grade, "blunder");
@@ -96,7 +97,7 @@ test("sizes are not graded, and a seldom play is never right for losing little",
     assert.deepEqual(of(b, [0.2, 0.8, 0], [0.002, 0, 0.05]), ["good", "best", "best"], "a bet of a size the hand never makes is the bet all the same");
     assert.deepEqual(of(b, [0.84, 0.08, 0.08], [0, 0.03, 0.03]), ["best", "good", "good"], "both sizes together come to 15%");
     for (const loss of [0, 0.001, 0.004, 0.0099]) assert.equal(of(b, [1, 0, 0], [0, loss, loss])[1], "unsure", `losing ${loss}`);
-    assert.equal(of(b, [1, 0, 0], [0, 0.011, 0.011])[1], "inaccuracy");
+    assert.equal(of(b, [1, 0, 0], [0, 0.016, 0.016])[1], "inaccuracy");
   }
   assert.match(M.unsureSay(M.grade(at(RICH, [1, 0, 0], [0, 0, 0]), 1)), /0\.00 bb behind/);
 });
