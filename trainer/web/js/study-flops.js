@@ -9,6 +9,7 @@ import { equity, preflop, sizeNote } from "./engine.js";
 import { before } from "./study-columns.js";
 import { drillLink, ev2, evIn, FACETS, fitsFacets, num, postSpec, readLine, seg, share, spread, stack, svgEl, tutorLink } from "./study-kit.js";
 import { unit } from "./setup.js";
+import { go as screen } from "./app.js";
 import { sheet } from "./study-saved.js";
 import { walk } from "./study-walk.js";
 import { asOwn, canon, depthOf, kept, lineKey, openBook, opened, solveFlop } from "./flop-pool.js";
@@ -85,6 +86,7 @@ export async function show(el, opt, ctx) {
     fill(el, h("div.load", h("h2", "That flop is not in the library"), h("button.btn", { onclick: () => ctx.open("flops") }, "All solved flops")));
     return null;
   }
+  if (opt.facing) return (await import("./facing-report.js")).show(el, opt, ctx, ix);
   if (opt.report) Object.assign(opt, { match: opt.report });
   return library(el, opt, ctx, ix);
 }
@@ -225,7 +227,8 @@ function library(el, opt, ctx, ix) {
   fill(el, h("div.lib", { class: by.size > 1 ? "" : "one" }, matches, h("div.lib-main", choose,
     h("div.wk-say", h("h2", title), h("span.soft.num", `Pot ${num(all[0].pot)}, ${num(all[0].stack)} behind`)),
     h("div.lib-bar", seg([[0, `${names[0]} first to act`], [1, `${names[1]} after a check`]], p, (v) => again({ side: v }), "Whose bets"),
-      known.length > 1 && seg([["table", "Flop by flop"], ["groups", "By texture"]], opt.view, (v) => again({ view: v }), "View")),
+      known.length > 1 && seg([["table", "Flop by flop"], ["groups", "By texture"]], opt.view, (v) => again({ view: v }), "View"),
+      h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { facing: true, match: all[0].match }) }, "Facing a bet")),
     facets, list,
     h("div.wrap", known.length > 0 && tutorLink(facts), drillLink(postSpec({ street: 1, player: p, toCall: 0, bets: [0, 0] }, names, all[0].pot_type, all[0].players)),
       h("button.btn.small", { type: "button", onclick: () => ctx.open("solver") }, "Solve another board")),
@@ -249,7 +252,7 @@ async function flop(el, opt, ctx, x) {
   };
   const doubt = [await sizeNote(x.line, conf).catch(() => ""), own && "The solved flop could not be loaded, so this one was solved on this device. It is a little less exact."].filter(Boolean).join(" ");
   const slot = h("div.tool-slot");
-  ctx.head({ title: x.players ? `${title}, ${tableSay(x)}` : title, back: "All solved flops", onBack: () => ctx.open("flops", { match: x.match }), tools: [all.length > 1 && h("button.btn.small.desk", { type: "button", onclick: () => ctx.open("flops", { report: x.match }) }, "Compare flops"), slot] });
+  ctx.head({ title: x.players ? `${title}, ${tableSay(x)}` : title, back: "All solved flops", onBack: () => ctx.open("flops", { match: x.match }), tools: [all.length > 1 && h("button.btn.small.desk", { type: "button", onclick: () => ctx.open("flops", { report: x.match }) }, "Compare flops"), !x.live && !own && h("button.btn.small.desk", { type: "button", onclick: () => screen("range", { id: x.id, steps: (opt.steps || []).filter((s) => typeof s === "number").slice(0, 3), from: "study" }) }, "Play the whole range"), slot] });
   // A place further on may not be there in a tree solved here.
   const card = (opt.steps || []).findIndex((s) => typeof s === "string");
   if (own && opt.steps && !tree.has(card < 0 ? opt.steps : opt.steps.slice(0, card - 1))) opt.steps = null;
