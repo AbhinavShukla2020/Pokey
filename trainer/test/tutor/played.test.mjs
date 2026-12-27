@@ -61,7 +61,7 @@ test("the solver's answer beside what the player did, with the reason and how ro
   assert.ok(fold.l.includes("Call") && fold.l.some((t) => /^Raise to \$/.test(t)), fold.l.join());
   assert.equal(fold.fr[fold.a], fold.fr[fold.l.indexOf("Fold")]);
   assert.equal(open.rough, "");
-  assert.match(fold.rough, /after a 3-bet the charts go on with too many hands/);
+  assert.match(fold.rough, /it is not settled whether the charts go on with too many hands after a 3-bet/);
   assert.doesNotMatch([...fold.lines, fold.tip].join(" "), /%/, "reasons in words, figures one tap away");
   assert.match(fold.lines.join(" "), /Folding is no mistake/);
   assert.match(fold.nums.join(" "), /equity is not all won/i, "more equity than the price, yet folding is normal");

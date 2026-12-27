@@ -13,7 +13,7 @@ import { roughness } from "./tutor-facts.js";
 import { notAllWon } from "./realise.js";
 import { Gone, matchAct } from "./tutor-spot.js";
 import { frame } from "./tutor-pictures.js";
-import { recordOf, threeBetOf } from "./bb-exact.js";
+import { levelOf, recordOf, sayUp, threeBetOf } from "./bb-exact.js";
 import { byCheck, openOf, openSay, roleOf, saidShare, turnedSay } from "./close-opens.js";
 
 const low = (t) => t[0].toLowerCase() + t.slice(1);
@@ -104,7 +104,7 @@ export async function sideBySide(d, i, j) {
     close = o.how !== "clear";
     const up = roles.includes(null) && threeBetOf(d, two[roles.indexOf(null)]);
     const rest = up && two[1 - roles.indexOf(null)];
-    verdict = up?.often && up.behind[kindOf(d.acts[rest])] ? `By a rough count of our own ${doing(d, rest)} does better. That count is too rough to call a 3-bet wrong that our chart makes itself.` : up && up.behind[kindOf(d.acts[rest])] ? `${cap(doing(d, rest))} is better: a 3-bet was only counted roughly, but it falls behind by more than that can be off.` : roles.includes(null) ? `A 3-bet was not checked as exactly as folding and calling, so which of these two is better is not certain.${turnedSay(o) && ` ${turnedSay(o)}`}`
+    verdict = up?.often && up.behind[kindOf(d.acts[rest])] ? `By our own check ${doing(d, rest)} does better. But our chart makes this 3-bet itself, so we do not call it wrong.` : up && up.behind[kindOf(d.acts[rest])] ? `${cap(doing(d, rest))} is better: a 3-bet falls behind by more than our check can be off.` : up?.good ? sayUp(up) : roles.includes(null) ? `A 3-bet was not checked as exactly as folding and calling, so which of these two is better is not certain.${turnedSay(o) && ` ${turnedSay(o)}`}`
       : [openSay(o) || `${cap(doing(d, two[roles.indexOf("best")]))} is worth about ${Math.abs(o.value).toFixed(2)} bb more than ${doing(d, two[roles.indexOf("other")])}.`, turnedSay(o)].filter(Boolean).join(" ");
   } else if (d.freq.words) {
     const o = openOf(d);

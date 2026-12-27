@@ -35,6 +35,7 @@ function aim(d, chosen, simple) {
     const two = pairOf(d, chosen, top).map((i) => actLabel(d.acts[i], { pot: d.street ? d.pot : undefined }).toLowerCase());
     return `This one is close${two.length > 1 ? ` between ${two.join(" and ")}` : ""}: say first that either of them is fine. Then say what each has going for it. Nothing in the facts makes one of them better, so do not look for a reason that does.`;
   }
+  if (g.score === 100 && threeBetOf(d, chosen)?.good) return `The chart mostly plays ${ing(d, top)}, but by our own check the player's 3-bet is a good play here too. Say both first, then what the 3-bet has going for it. Do not say that it costs anything, and do not call the other play wrong.`;
   if (g.score === 100 && !same) return `The solver mostly prefers ${ing(d, top)}, and the player's choice of ${ing(d, chosen)} costs too little to be called a mistake. Say both first, then why the solver leans that way. Do not praise the choice as the better play.`;
   if (g.score === 100) return "The player got this right: say so in half a sentence, without praise on top, then what makes it work, and when the same play would stop working.";
   if (same) return `The size is wrong and the kind of play is right: say both first, the size before the rest, then what ${actLabel(d.acts[top], { pot: d.street ? d.pot : undefined }).toLowerCase()} does better.`;

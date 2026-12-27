@@ -353,10 +353,10 @@ function graded(d, i, { simple } = {}) {
   // Where the answers were also played out one by one, that decides between a close choice and a mistake (defend.js).
   const known = judged(d, first);
   if (known && !role && g !== "best") g = known.fine ? "good" : known.loss <= 2 * known.slack ? "inaccuracy" : "mistake";
-  // A 3-bet the chart seldom makes: a mistake where it was counted to be behind by more than that can be off, else nobody can say (closeness()).
+  // A 3-bet the chart seldom makes: a mistake where solved pots put it behind by more than they can be off, good where they put it ahead, else nobody can say (closeness()).
   // The size of it is only roughly known, so there is no price and no blunder.
   const seldom = threeBetOf(d, first);
-  if (seldom) g = seldom.wrong ? mild(lost(d, { value: seldom.trail }).g) : "inaccuracy";
+  if (seldom) g = seldom.wrong ? mild(lost(d, { value: seldom.trail }).g) : seldom.good ? "good" : "inaccuracy";
   // A hand the chart 3-bets, where the call was measured: a fold gives up that call at least, whatever the 3-bet is worth.
   const up = !o && d.acts?.[first]?.t === "f" ? recordOf(d) : null;
   if (up?.mark === "call") { const x = lost(d, up).g; if (worse(x, g) > 0) g = mild(x); }

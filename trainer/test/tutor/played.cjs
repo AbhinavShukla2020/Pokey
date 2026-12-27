@@ -181,7 +181,7 @@ const THREE = story(102, 1, "Ts 9s", [BLINDS, ["d: folds", "e: folds", "me: call
     await card.locator(".tm-why").waitFor();
     assert.match(await card.locator(".tm-why").innerText(), /51% equity[^]*asks for 33%[^]*quity is not all won/);
     const [rough, told] = await Promise.all([".tm-rough", ".acts.told"].map((x) => card.locator(x).evaluate((e) => e.getBoundingClientRect().top)));
-    assert.match(await card.locator(".tm-rough").innerText(), /after a 3-bet the charts go on with too many hands/);
+    assert.match(await card.locator(".tm-rough").innerText(), /it is not settled whether the charts go on with too many hands after a 3-bet/);
     assert.ok(rough < told, "how rough it is stands above the answer");
     await p.waitForTimeout(300), await p.shot(`threebet-${tag}`);
     if (shots) await card.screenshot({ path: `${shots}/threebet-card-${tag}.png` });

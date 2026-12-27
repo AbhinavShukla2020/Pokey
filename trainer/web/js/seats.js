@@ -5,7 +5,7 @@
 //   bigTables()         resolves to true once seven and eight seats have answers of their own; `bigNow()` is what is known so far
 //   seatsFor()          how many seats a practice run is dealt: the player's table (setup.js), or what they picked for this visit
 //   linesOf(n)          [{spot, n, hero, villain, line, w}], seats counted in the order they act, "R" for a raise
-//   looseThreeBets()    are 3-bets from the blinds called with too many hands: measured (trainer/threebets.mjs), true until then; `looseNow()`
+//   looseThreeBets()    may 3-bets from the blinds be called with too many hands? False once measured not to be (trainer/threebets.mjs), true until then; `looseNow()`
 //   openingChart(line, opt, to)  the chart a hand is judged by, in Practice, Play and your own hands alike; bigOpens() says at which
 //                       tables the one for big opens is in order: checked by trainer/jobs.sh fit, none until then
 //   preKey, readPreKey  the name of a spot before the flop: "pf|f f r2.5", with "|40" for stacks and "|100|8" for a bigger table
@@ -183,7 +183,7 @@ export async function printOf(ask = chartPreflop) {
 }
 let loose = true; // until measured: rather one warning too many
 let asked;
-/** Are pots with a 3-bet from a blind called with too many hands? Measured by trainer/threebets.mjs on these very charts, else taken for true. */
+/** May pots with a 3-bet from a blind be called with too many hands? Not settled: the last count (bot/eval/THREEBET-POTS.md) is over its limit in two of four pots, by less than its error. */
 export const looseThreeBets = () => (asked ??= fetch(new URL("../data/threebets.json", import.meta.url))
   .then((r) => (r.ok ? r.json() : null))
   .then(async (m) => (loose = !(m && m.loose === false && m.charts === (await printOf()))))

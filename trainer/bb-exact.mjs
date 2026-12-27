@@ -1,5 +1,5 @@
 // What a call of the big blind is worth against one open: writes web/data/bb-exact.json from the measured marks, for js/bb-exact.js.
-//   node trainer/bb-exact.mjs [MARKS.tsv]      without a name: bot/eval/bb-live-marks.tsv
+//   node trainer/bb-exact.mjs [MARKS.tsv] [FOOTINGS.tsv]      without names: bot/eval/bb-live-marks.tsv and bot/eval/threebet-footings.tsv
 // The marks and how they were made: bot/eval/PREFLOP-EXACT.md. They belong to charts, so every share in them must be that of the charts
 // that are here; else this stops, and test/core/bb-exact.test.mjs fails until marks for these charts are made.
 import fs from "node:fs";
@@ -27,6 +27,16 @@ export const packed = (opener, hand, m) => [m.mark, m.value, m.error, m.own, ...
 export const SELDOM = 0.1;
 /** A 3-bet as the app keeps it: [its value, its error, the call with the charts' own play, the call's exact value, the call's error, chart's 3-bet %]. */
 export const packedUp = (m, share) => [m.up, m.upError, m.own, m.value, m.error, share < SELDOM ? Math.min(9.9, Math.round(1000 * share) / 10) : Math.round(1000 * share) / 10];
+/** The 3-bets of solved pots, {opener: {hand: [value with the best answer to a 4-bet, its error, that of its distance from the call, the same three never calling one, the call, the called pot, flops]}}. */
+export function readPots(text) {
+  const [head, ...rows] = text.split("\n").filter((l) => l.trim() && !l.startsWith("#")).map((l) => l.split("\t"));
+  const out = {};
+  for (const r of rows) {
+    const x = Object.fromEntries(head.map((n, i) => [n, r[i]]));
+    (out[x.opener] ??= {})[x.hand] = ["with", "with_fold", "with_call", "never", "never_fold", "never_call", "call", "called_pot", "flops"].map((n) => +x[n]);
+  }
+  return out;
+}
 /** The hands whose shares are not those of `ask`, a function like engine.chartPreflop. */
 export async function misfits(marks, ask, { className }) {
   const out = [];
@@ -47,6 +57,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
   const [{ openPrint }, { chartPreflop }, cards] = await Promise.all(["seats", "engine", "cards"].map((f) => import(`./web/js/${f}.js`)));
   const marks = readMarks(fs.readFileSync(process.argv[2] || new URL("../bot/eval/bb-live-marks.tsv", import.meta.url), "utf8"));
+  const pots = readPots(fs.readFileSync(process.argv[3] || new URL("../bot/eval/threebet-footings.tsv", import.meta.url), "utf8"));
   const bad = await misfits(marks, chartPreflop, cards);
   const ups = {};
   for (const [seat, line] of Object.entries(LINES)) {
@@ -58,9 +69,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   else {
     const out = {
       charts: await openPrint(), stack: 100, to: 2.5,
-      source: "The big blind against one raise to 2.5 bb, 100 bb, everybody else out: opener -> hand -> [mark, value, error, own, fold %, call %, 3-bet %, note]. Value: what a call earns over a fold, in bb, with near-perfect play after the flop on 24 flops and a rake of 5% up to 4 bb. Error: two standard errors already. Own: the same with the charts' own play after the flop. Mark call or fold: the value is larger than its error and than 0.05 bb. Close: everything else, and never a reason to call a play wrong. Note borderline: the chart does the other thing and the value is under 1.4 times its error. Note either: the same, against a chart that hardly ever calls. 3-bets were not measured like that. Hands the chart folds nearly always were not either and are left out. ups: every hand: [a 3-bet over a fold with the charts' own play, its error, a call over a fold with the same play, the call's value as above, its error, how often the chart 3-bets in %]. That error is two standard errors and half a big blind for each flop the 3-bet leads to",
+      source: "The big blind against one raise to 2.5 bb, 100 bb, everybody else out: opener -> hand -> [mark, value, error, own, fold %, call %, 3-bet %, note]. Value: what a call earns over a fold, in bb, with near-perfect play after the flop on 24 flops and a rake of 5% up to 4 bb. Error: two standard errors already. Own: the same with the charts' own play after the flop. Mark call or fold: the value is larger than its error and than 0.05 bb. Close: everything else, and never a reason to call a play wrong. Note borderline: the chart does the other thing and the value is under 1.4 times its error. Note either: the same, against a chart that hardly ever calls. Hands the chart folds nearly always were not measured and are left out. ups: every hand: [a 3-bet over a fold with the charts' own play, its error, a call over a fold with the same play, the call's value as above, its error, how often the chart 3-bets in %]. That error is two standard errors and half a big blind for each flop the 3-bet leads to. pots: [a 3-bet over a fold from solved pots where a 4-bet gets the best answer, its error, the error of its distance from the call, the same three where the big blind never calls a 4-bet, the call over a fold, the 3-bet once it is called, flops]",
       marks: Object.fromEntries(Object.entries(marks).map(([s, l]) => [s, Object.fromEntries(Object.entries(l).filter(([, m]) => m.mark !== "not solved").map(([h, m]) => [h, packed(s, h, m)]))])),
       ups,
+      pots,
     };
     fs.writeFileSync(new URL("./web/data/bb-exact.json", import.meta.url), JSON.stringify(out) + "\n");
     console.log(Object.entries(out.marks).map(([s, m]) => `${s}: ${["call", "close", "fold"].map((x) => `${Object.values(m).filter((r) => r[0] === x).length} ${x}`).join(", ")}`).join("\n"));

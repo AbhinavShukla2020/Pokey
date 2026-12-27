@@ -24,10 +24,12 @@ test("a close hand counts either way, a clear loss does not", async () => {
   for (const t of ["f", "c"]) assert.equal(M.grade(k9, act(k9, t)).score, 100, `K9o ${t}`);
   const s86 = await at(LINES.BTN, "86s");
   assert.equal(M.grade(s86, act(s86, "c")).score, 100);
-  const tt = await at(LINES.BTN, "TT");
-  assert.ok(M.grade(tt, act(tt, "c")).score < 100 && M.grade(tt, act(tt, "f")).score < 60);
-  assert.ok(!M.grade(tt, act(tt, "c")).close);
-  assert.equal(M.grade(tt, act(tt, "r")).score, 100);
+  const tens = await at(LINES.BTN, "TT"); // its 3-bet is not ahead of the call unless a 4-bet is called
+  assert.ok(M.grade(tens, act(tens, "c")).score === 100 && M.grade(tens, act(tens, "f")).score < 60);
+  const jacks = await at(LINES.BTN, "JJ");
+  assert.ok(M.grade(jacks, act(jacks, "c")).score < 100 && M.grade(jacks, act(jacks, "f")).score < 60);
+  assert.ok(!M.grade(jacks, act(jacks, "c")).close);
+  assert.equal(M.grade(jacks, act(jacks, "r")).score, 100);
   const low = await at(LINES.BTN, "72o");
   assert.ok(M.grade(low, act(low, "c")).score < 100);
 });
