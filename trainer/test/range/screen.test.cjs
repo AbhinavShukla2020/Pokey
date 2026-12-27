@@ -132,6 +132,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.locator(".lib-bar button", { hasText: "Facing a bet" }).click();
     ok(await p.see(".fr-sizes", "33%[^]*75%"), at("the report has both sizes"));
     ok(await p.see(".fr-words", "The bigger the bet, the more BB folds[^]*rest on \\d+ flops of the 24"), at("what is plain is said, with the flops it rests on"));
+    ok(await p.see(".fr-words", "solved with one bet size on the river"), at("and that there was one size on the river"));
     await p.fits("the report", ".fr");
     await p.shot("facing");
     const col = async () => (await p.locator(".fr .report").last().locator("tbody tr").allInnerTexts()).map((t) => parseFloat(t.match(/([\d.]+)%/)[1]));

@@ -37,8 +37,9 @@ export const ungraded = (s) => closeUnder(s) > 0 && !(globalThis.pokeyOneRiver ?
  * May a flop solved on the device be shown and graded by? Its solver (bot/src/live.rs) deals only some rivers and groups the hands on them, and
  * how exact it is it can only estimate. The rule was fixed before anything was measured: with the sizes of a stored flop, at most one point more
  * changed marks than when the exact solver repeats itself, and a true loss of at most 0.3% of the pot.
- * It misses that: on 8 flops 8.6% of the marks changed, against 1.3% for the repeat. The loss is small (0.12% of the pot at most); what is off
- * are the values of plays it hardly ever makes, and those are what a mistake is measured by.
+ * It misses that: on 8 flops 8.6% of the marks changed, against 1.3% for the repeat. Showing only the plays, without grades, was tried twice with rules
+ * of their own (test/flops/typed-flops.json) and missed twice. Its own estimate can be badly wrong: on one flop it said 0.12% of the pot and the true
+ * loss was 1.0%, on a line that it hardly ever takes itself. So nothing may rest on that figure.
  */
 export const DEVICE = false;
 export const deviceFlops = () => globalThis.pokeyDeviceFlops ?? DEVICE; // tests look at both

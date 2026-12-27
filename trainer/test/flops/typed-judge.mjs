@@ -11,7 +11,7 @@ for (let i = 0; i < 52; i++) for (let j = i + 1; j < 52; j++) HANDS.push(card(j)
 const cell = (n) => (n[0] === n[2] ? n[0] + n[2] : n[0] + n[2] + (n[1] === n[3] ? "s" : "o"));
 const pct = (x, d = 2) => (100 * x).toFixed(d) + "%";
 let bad = 0;
-const all = { w: 0, hid: 0, cells: 0, blank: 0 };
+const all = { w: 0, hid: 0, cells: 0, blank: 0, plain: [0, 0], late: [0, 0] }; // plain: a first bet, or the answer to one; late: once somebody has raised
 for (const id of rule.flops) {
   const at = `${RUNS}/${id}.json`;
   if (!fs.existsSync(at)) { console.log(id, "MISSING"); bad++; continue; }
@@ -23,7 +23,7 @@ for (const id of rule.flops) {
   const h = JSON.parse(b.subarray(4, 4 + n));
   const fast = new Map(play.nodes.map((y) => [y.s.join("."), new Map(y.hands.map((q) => [q[0], q]))]));
   const w0 = () => h.weights.map((w) => w.map((x) => x / 1000));
-  const lines = new Map([["", { mine: w0(), real: w0(), chance: 1, rare: false, put: [0, 0] }]]);
+  const lines = new Map([["", { mine: w0(), real: w0(), chance: 1, rare: false, put: [0, 0], ups: 0 }]]);
   const shown = [], hidden = [];
   let worst = [0, ""], W = 0, hid = 0;
   for (const x of h.nodes.filter((y) => y.s.every((s) => typeof s === "number")).sort((p, q) => p.s.length - q.s.length)) {
@@ -53,6 +53,8 @@ for (const id of rule.flops) {
     });
     const blank = [...cells.values()].filter((o) => o[0] >= o[1] / 2).length;
     all.cells += cells.size, all.blank += blank;
+    const kind = all[me.ups > 1 ? "late" : "plain"];
+    kind[0] += blank, kind[1] += cells.size;
     if (cells.size && blank / cells.size > worst[0]) worst = [blank / cells.size, key];
     x.acts.forEach((a, i) => {
       const mix = me.real[x.p].reduce((s, q, j) => s + q * exact[j].f[i], 0) / total;
@@ -60,7 +62,7 @@ for (const id of rule.flops) {
       mine[x.p] = mine[x.p].map((q, j) => q * (own[j] ? own[j][1][i] : 0));
       real[x.p] = real[x.p].map((q, j) => q * exact[j].f[i]);
       if (a.to) put[x.p] = a.to;
-      lines.set([...x.s, i].join("."), { mine, real, chance: me.chance * mix, rare: me.rare || mix < 0.05, put });
+      lines.set([...x.s, i].join("."), { mine, real, chance: me.chance * mix, rare: me.rare || mix < 0.05, put, ups: me.ups + (a.t === "b" || a.t === "r") });
     });
   }
   all.w += W, all.hid += hid;
@@ -71,4 +73,4 @@ for (const id of rule.flops) {
   shown.forEach((l) => console.log("    SHOWN ", l));
   hidden.forEach((l) => console.log("    hidden", l));
 }
-console.log(bad ? `${bad} of ${rule.flops.length} do not pass` : `all ${rule.flops.length} pass`, `| hidden: ${pct(all.hid / all.w)} of the hands held, ${pct(all.blank / all.cells, 1)} of the cells of the grids`);
+console.log(bad ? `${bad} of ${rule.flops.length} do not pass` : `all ${rule.flops.length} pass`, `| hidden: ${pct(all.hid / all.w)} of the hands held, ${pct(all.blank / all.cells, 1)} of the cells of the grids (${pct(all.plain[0] / all.plain[1], 1)} at a first bet or the answer to one, ${pct(all.late[0] / all.late[1], 1)} after a raise)`);

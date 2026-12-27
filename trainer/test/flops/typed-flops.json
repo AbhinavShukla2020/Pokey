@@ -46,6 +46,7 @@
       "co-btn4-ThTc6c"
     ],
     "chosen": "By the smallest sha256 of 'typed-flops-v2 ' + id in each of twelve pots, no board twice, none of the 17 used before. Six with wide ranges against the big blind or a limp, five pots with a second or third raise.",
-    "ifOneMisses": "Typed flops go to the exact solver on a server instead. There is no third version."
+    "ifOneMisses": "Typed flops go to the exact solver on a server instead. There is no third version.",
+    "result": "Missed, 26 December 2026. btn-sb3 Kh9s9c: a true loss of 1.0% of the pot, at an estimate of its own of 0.12%, because the button's answer to a check can be exploited, and the small blind hardly ever checks in the solution. The exact part was run a second time, on another machine, with the same outcome. co-btn4 ThTc6c: one shown favourite costs 1.36% of the pot. So the solver's own estimate can be wrong by a factor of eight: never take it as proof that a flop is good."
   }
 }
