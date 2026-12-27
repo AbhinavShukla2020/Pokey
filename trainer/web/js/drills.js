@@ -27,7 +27,7 @@ import { ROUGH, outOfOrder, disorder } from "./tutor-facts.js";
 import { drillNames, drillWeights, flatten, handKind } from "./leaks.js";
 import * as store from "./store.js";
 import { SURE, onlySure, sureLine } from "./trust.js";
-import { noLonger } from "./guessed-answers.js";
+import { hinted, noLonger } from "./guessed-answers.js";
 import { MULTI_DRILLS, pots, potsIn, replayMulti, similarMulti, stockMulti } from "./multiway.js";
 import { openOf as openHand, turnedSay, withNever } from "./close-opens.js";
 
@@ -998,6 +998,7 @@ export function withAnswer(d, a) {
   }
   if (did >= 0) d.did = did;
   else Object.assign(d, { acts: [...d.acts, x], freq: withNever(d.freq), ev: null, did: d.acts.length });
+  if (hinted(a)) d.hint = true;
   if (GRADES[a.g] && !noLonger(a) && grade(d, d.did, { simple: a.sm }).grade !== a.g) d.then = a.g;
   return d;
 }
@@ -1480,7 +1481,7 @@ export function explain(d, i) {
     const gap = other ? d.ev[top] - other[0] : null;
     const same = ING[d.acts[i].t] === ING[best.t];
     const tiny = d.street ? margin(d) * Math.max(1, d.toCall > 0 ? price(d).win : d.pot) : TELL;
-    const least = d.street ? tiny * (slight(d) / margin(d)) : 0; // from here on a gap is more than nothing, up to `tiny` less than the solution can be off
+    const least = (k) => (d.street ? tiny * (slight(d, k) / margin(d)) : 0); // from here on a gap is more than nothing, up to `tiny` less than the solution can be off
     const n = other?.[1];
     const calling = d.acts.findIndex((a) => a.t === "c");
     const say = (x) => {
@@ -1489,9 +1490,9 @@ export function explain(d, i) {
     };
     const versus = (j) => (best.t === "f" ? `${cap(ING[d.acts[j].t])} loses ${two(-d.ev[j])} bb on average, so folding is better.` : `${cap(ING[best.t])} is worth ${Math.abs(d.ev[j]) < 0.005 ? `${two(d.ev[top] - d.ev[j])} bb` : `${two(d.ev[top])} bb, ${two(d.ev[top] - d.ev[j])}`} more than ${ING[d.acts[j].t]}.`);
     if (i !== top && d.ev[top] - d.ev[i] > tiny) say(best.t === "f" ? versus(i) : `${same ? cap(L(best)) : cap(ING[best.t])} is worth ${two(d.ev[top])} bb, ${same ? L(d.acts[i]) : ING[d.acts[i].t]} ${two(d.ev[i])}.`);
-    else if (i !== top && d.street && d.ev[top] - d.ev[i] >= least) say(`Too close to count: ${same ? L(best) : ING[best.t]} is worth ${two(d.ev[top])} bb and ${same || d.acts.filter((a) => a.t === d.acts[i].t).length > 1 ? L(d.acts[i]) : ING[d.acts[i].t]} ${two(d.ev[i])}.`);
+    else if (i !== top && d.street && d.ev[top] - d.ev[i] >= least(i)) say(`Too close to count: ${same ? L(best) : ING[best.t]} is worth ${two(d.ev[top])} bb and ${same || d.acts.filter((a) => a.t === d.acts[i].t).length > 1 ? L(d.acts[i]) : ING[d.acts[i].t]} ${two(d.ev[i])}.`);
     else if (gap !== null && gap < -2 * tiny) say(`The solver ${VERB[best.t]} most often, yet ${ING[d.acts[n].t]} comes out ${two(-gap)} bb ahead in the same solution. Treat the two as close.`);
-    else if (gap !== null && gap < tiny) say(`${d.street && Math.abs(gap) >= least ? "Too close to count" : "This is close"}: ${ING[best.t]} is worth ${two(d.ev[top])} bb and ${ING[d.acts[n].t]} ${two(other[0])}.`);
+    else if (gap !== null && gap < tiny) say(`${d.street && Math.abs(gap) >= least(n) ? "Too close to count" : "This is close"}: ${ING[best.t]} is worth ${two(d.ev[top])} bb and ${ING[d.acts[n].t]} ${two(other[0])}.`);
     // Whoever folds wants to know about the call, even when a raise would have lost less.
     else if (gap !== null) say(versus(best.t === "f" && calling >= 0 ? calling : n));
   } else {

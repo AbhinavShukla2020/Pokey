@@ -139,12 +139,14 @@ async function reasons(x) {
 const unitOf = (hand) => (hand.cur ? { cur: hand.cur, bb: hand.bb } : null);
 const soundUnit = (u) => (u && typeof u.cur === "string" && num(u.bb) && u.bb > 0 ? u : { cur: "", bb: 1 });
 const inMoney = (hand) => writer(hand.cur ? hand.bb : 0, hand.cur && ((x) => worth(hand, x)), hand.cur === "$" && wholeDollars(hand) && hand).text;
+/** Goes up when decisions after the flop are graded by another rule: a card kept from before is worked out again from the hand of the chat. */
+const RULES = 1;
 /** What a card shows of a decision and keeps with the chat. */
 export async function stepData(x, hand, n, of) {
   const s = x.step;
   const v = verdict(x);
   const base = {
-    n, of, s: x.street, b: s.board, c: hand.cards, p: SEATS[hand.n][hand.hero], pot: inChipsOf(hand, s.pot), call: s.toCall > 0 ? inChipsOf(hand, s.toCall) : "", h: soFar(hand, x.at), cash: hand.cur ? 1 : 0,
+    n, of, s: x.street, rules: RULES, b: s.board, c: hand.cards, p: SEATS[hand.n][hand.hero], pot: inChipsOf(hand, s.pot), call: s.toCall > 0 ? inChipsOf(hand, s.toCall) : "", h: soFar(hand, x.at), cash: hand.cur ? 1 : 0,
     did: cap(did(hand, s.act)), sure: howSure(x, hand), rough: x.state === "done" ? roughWords(x, hand) : "", state: x.state,
   };
   if (x.state !== "done") return base;
@@ -204,7 +206,7 @@ export function endData(chat) {
   const cost = rows.filter((r) => r.loss >= 0.005).sort((a, b) => b.loss - a.loss)[0];
   const sure = solve.spots.filter((x) => x.state === "done" && !unsure(x) && x.g && counts(x.g));
   const said = solve.spots.some((x) => x.state === "wait") ? "" : ruling({ near: solve.spots.filter((x) => x.state === "done" && !unsure(x) && x.g?.tied).length, judged: sure.length, bad: sure.filter((x) => x.g.score < 100).length, lost: sure.reduce((n, x) => n + (x.g.loss || 0), 0), cost: (l) => worth(hand, l) });
-  return { verdict: said, title: titleOf(hand), c: hand.cards, b: hand.board, rows, worst: cost ? `The decision that cost most: the ${cost.street.toLowerCase()}, about ${worth(hand, cost.loss)}.` : "", ...(hand.cur && { unit: unitOf(hand) }) };
+  return { rules: RULES, verdict: said, title: titleOf(hand), c: hand.cards, b: hand.board, rows, worst: cost ? `The decision that cost most: the ${cost.street.toLowerCase()}, about ${worth(hand, cost.loss)}.` : "", ...(hand.cur && { unit: unitOf(hand) }) };
 }
 const soundEnd = (e) => !!e && cards(e.c, 2) && cards(e.b, 5) && Array.isArray(e.rows) && e.rows.every((r) => r && strings([r.street, r.did, r.best, r.result]));
 function endCard(e) {
@@ -215,7 +217,7 @@ function endCard(e) {
     h("table.tm-diff.tm-steps-table.tm-played", h("thead", h("tr", h("td"), ["You", "Solver, mostly", "Result"].map((t) => h("th", { scope: "col" }, t)))),
       h("tbody", e.rows.map((r) => h("tr", h("th", { scope: "row" }, r.street), h("td", r.did), h("td", r.best || "No answer"), h("td", r.result, num(r.loss) && r.loss >= 0.005 && h("span.num", ` ${worth(soundUnit(e.unit), r.loss)}`)))))),
     e.worst && h("p.tm-line", String(e.worst)),
-    e.rows.some((r) => r.est) && h("p.tm-rough", "An answer that is only an estimate is not graded: with three or more players in, after betting before the flop that the charts do not know, or at a table of 7 or 8 where an early seat played."),
+    e.rows.some((r) => r.est) && h("p.tm-rough", "An answer that is only an estimate is not graded: on a turn or river after a flop that is not in our library, with three or more players in, after betting before the flop that the charts do not know, or at a table of 7 or 8 where an early seat played."),
     h("p.tm-exact", "How the hand ended says nothing about how well you played: each decision is judged by what you could know then."));
 }
 
@@ -265,7 +267,7 @@ export async function playedCard(a, ctx, env) {
   const isNow = () => chat && String(stands(chat)) === String(a.n);
   const foot = () => isNow() && h("div.tm-foot", h("button.btn.small.main", { type: "button", onclick: () => chat.live || !isNow() || chat.send("Go on") }, +a.n < spotsOf(chat).length ? "Go on" : "Show the whole hand"));
   if (a.n === "end") {
-    if (soundEnd(kept.end) && !kept.end.rows.some((r) => /Still being/.test(r.result))) fill(box, endCard(kept.end));
+    if (soundEnd(kept.end) && kept.end.rules === RULES && !kept.end.rows.some((r) => /Still being/.test(r.result))) fill(box, endCard(kept.end));
     else if (chat?.versions) {
       const put = () => {
         const e = endData(chat);
@@ -286,7 +288,7 @@ export async function playedCard(a, ctx, env) {
       const off = chat.watch(() => !isNow() && (f.remove(), off()));
     }
   };
-  if (sound(kept.q) && kept.q.state !== "wait") {
+  if (sound(kept.q) && (kept.q.rules === RULES || !kept.q.s) && kept.q.state !== "wait") {
     draw(kept.q);
     return { el: box, say: kept.say || stepSay(kept.q) };
   }

@@ -7,7 +7,7 @@
 import { side } from "./multiway-read.js";
 import { pct, sum } from "./util.js";
 import { combo, read } from "./cards.js";
-import { doubtful, isAggro, mainOf, price } from "./model.js";
+import { isHint, doubtful, isAggro, mainOf, price } from "./model.js";
 import { and, byKind, doubtOf, faced, kindNames, kindOf, notYet } from "./multiway-lib.js";
 import { optionNames } from "./tutor-facts.js";
 
@@ -82,7 +82,7 @@ export function goesOn(n) {
  */
 export function settled(d) {
   const x = d?.multi?.hand;
-  if (!x || d.multi.node.doubt === null || x.eq === null || !(d.toCall > 0) || !d.ev || !doubtful(d, mainOf(d))) return null;
+  if (!x || isHint(d) || d.multi.node.doubt === null || x.eq === null || !(d.toCall > 0) || !d.ev || !doubtful(d, mainOf(d))) return null;
   const { need } = price(d);
   return d.acts.some((a) => a.t === "f") && x.eq >= need + 0.25 && Math.max(...d.ev) >= 0.5 * d.pot ? { wrong: "fold", eq: x.eq, need } : null;
 }

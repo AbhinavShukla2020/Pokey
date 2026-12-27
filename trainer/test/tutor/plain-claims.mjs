@@ -87,14 +87,14 @@ function mine(text, d) {
 const makes = (d, want) => Array.from({ length: 52 }, (_, c) => c).filter((c) => ![...d.hero.cards, ...d.board].includes(c)).filter((c) => want(C.read(d.hero.cards, [...d.board, c]), c));
 const group = (t, d, f) => W(t.theirs.filter(([c]) => f(C.read(C.COMBOS[c], d.board).group))) / W(t.theirs);
 const near = (t, d) => Math.abs(t.gap ?? 0);
-const OFF = (d) => [0, 3.5, 7, 7][d.street] * (d.exploit ?? d.view?.exploit ?? 0);
+const OFF = (d) => Math.max(d.street === 3 ? 0.015 : 0, [0, 3.5, 7, 7][d.street] * (d.exploit ?? d.view?.exploit ?? 0));
 const same = (t) => near(t) <= 2.05 * t.noise + 0.011 / t.pot;
-const real = (t) => t.gap > t.noise * 0.99;
+const real = (t) => t.gap > t.low * 0.99;
 const later = (t) => t.call.later;
 const G = { folding: "f", calling: "c", checking: "x", betting: "r", raising: "r" };
 const DOES = { folds: "f", calls: "c", checks: "x", bets: "r", raises: "r" };
 /** More than nothing, and less than this solution can be off. */
-const leans = (t, d) => Math.abs(t.gap) >= t.noise - 1e-6 && Math.abs(t.gap) < OFF(d) * (t.gap < 0 ? 2 : 1) + 1e-6;
+const leans = (t, d) => Math.abs(t.gap) >= (t.gap > 0 ? t.low : t.noise) - 1e-6 && Math.abs(t.gap) < OFF(d) * (t.gap < 0 ? 2 : 1) + 1e-6;
 const pair = (m, t, d, i) => { const k = [G[m[1].toLowerCase()], G[m[2]]]; return k.includes(t.does) && k[0] !== k[1] && k.every((x) => d.acts.some((a) => kind(a) === x)); };
 const reraised = (d) => d.view.bets[d.view.player] > 0;
 

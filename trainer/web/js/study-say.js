@@ -10,7 +10,7 @@
 // The sentences about a whole range are written here, each from a figure of the solution; test/study/says.test.mjs works every one out anew.
 import { bb, sum } from "./util.js";
 import { COMBOS, classCombos, className, prettyAll, read } from "./cards.js";
-import { ROUGH, disorder, isAggro, kindOf, mainOf, offLine, preKey, preflopDecision, preflopMix, price } from "./model.js";
+import { HINT_SAY, ROUGH, disorder, isAggro, kindOf, mainOf, offLine, preKey, preflopDecision, preflopMix, price } from "./model.js";
 import { SAY, own, plain, times, verb } from "./plain.js";
 
 /** From which share on a word is used. */
@@ -256,6 +256,7 @@ async function sayPost(at) {
   if (limit === "set") return SET;
   const me = names[v.player];
   const foe = names[1 - v.player];
+  if (v.hint) return { title: `What to make of ${me}'s play`, text: HINT_SAY, uncertain: true, kind: "rare" };
   if (offLine({ street: v.street, view: v })) return { title: `What to make of ${me}'s play`, text: `The solver seldom takes the line that led here, so what ${foe} holds is partly a guess. There is no rule in this spot to learn.`, uncertain: true, kind: "rare" };
   const f = await rangeFacts(at);
   const more = f.mine.big - f.theirs.big >= WORD.gap && f.mine.big >= WORD.times * f.theirs.big;

@@ -7,7 +7,7 @@ import { worthWords } from "./defend.js";
 import { levelOf, needsPlay, sayUp, threeBetOf } from "./bb-exact.js";
 import { bb, pct, signed, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classFrom, className, classOf, classSize, combo, listed, name, parse, prettyAll, read, texture } from "./cards.js";
-import { ROUGH, byPrice, kindOf, disorder, outOfOrder, STREETS, SEATS, actLabel, actSay, counts, doubtful, labelOf, offLine, grade, mainOf, GRADES, isAggro, order, preflopMix, price, readPreKey, margin, roughSizes, SIZES_SAY } from "./model.js";
+import { isHint, ROUGH, byPrice, kindOf, disorder, outOfOrder, STREETS, SEATS, actLabel, actSay, counts, doubtful, labelOf, offLine, grade, mainOf, GRADES, isAggro, order, preflopMix, price, readPreKey, margin, roughSizes, SIZES_SAY } from "./model.js";
 import { crowdFacts, crowdView, openLine, replies, roughOf } from "./tutor-crowd.js";
 import { unit } from "./setup.js";
 import { moneyLine, seatLine } from "./tutor-units.js";
@@ -206,11 +206,14 @@ export function exactness(d) {
   if (d.multi) return `How exact: ${d.multi.node.solvedHere ? "solved on this device" : "a stored solution"} for all the players in the pot and a few bet sizes. ${d.multi.exact()} With three or more players no solution is proven best. The preflop ranges come from the app's own charts.`;
   if (isNode(v)) {
     const x = typeof v.exploit === "number" ? v.exploit : null;
-    return `How exact: ${v.source === "library" ? "a stored solution" : v.source === "live" ? "solved on this device" : "a solution"} for these two players and a few bet sizes${x === null ? "" : `, within ${pct(x, 1)} of the pot (${(x * d.pot).toFixed(2)} bb) of perfect play on average. One action can be off by more: treat EV gaps under ${pct(margin(d), 1)} of the pot (${(margin(d) * d.pot).toFixed(2)} bb) as open`}. Both ranges come from the preflop charts, so real opponents differ. Equities count only this board and no later betting.${tell}`;
+    return `How exact: ${v.source === "library" ? "a stored solution" : v.source === "live" ? "solved on this device" : "a solution"} for these two players and a few bet sizes${x === null ? "" : `, within ${pct(x, 1)} of the pot (${(x * d.pot).toFixed(2)} bb) of perfect play on average. One action can be off by more: treat EV gaps under ${pct(margin(d), 1)} of the pot (${(margin(d) * d.pot).toFixed(2)} bb) as open`}. ${isHint(d) ? "That is only how well it was solved from its ranges, and the ranges themselves are an estimate, which can be far off." : "Both ranges come from the preflop charts, so real opponents differ."} Equities count only this board and no later betting.${tell}`;
   }
   if (isPre(v)) return `How exact: preflop frequencies come from self-play. They are noisy for single hands, so read 60% as "mostly".${d.ev ? " The preflop EVs are estimates from played-out hands." : ""}${many ? " More than two players are still in, and with three or more there is no proven best play after the flop: treat what happens later as judgement." : ""}${tell}`;
   return many ? "How exact: three or more players are in and nothing here is solved. Any advice is an estimate: say so once." : "How exact: nothing here is solved. Any advice is an estimate: say so once.";
 }
+
+/** What the tutor has to know about a turn or river after a flop that is not stored (`hint`, HINT_SAY in model.js). */
+export const HINT_FACT = "ONLY AN ESTIMATE: this flop is not in the app's library, so who holds what on this street is worked out roughly from the betting. The app gives no grade here. Say once that it is an estimate. Do not call the player's choice right or wrong, good or bad, and do not say what it costs. Say which way the figures lean and what there is to think about.";
 
 /**
  * The exact situation in short lines. `extra` holds lines that needed a lookup (see gather()).
@@ -237,12 +240,13 @@ export function decisionFacts(d, chosen, extra = [], { simple } = {}) {
     const back = r.draws.filter((x) => x.k === "backdoor").map((x) => x.text);
     out.push(`The hand is ${r.label}${back.length ? ", with a " + back.join(" and ") : ""}.`);
   }
-  if (cs && d.freq?.length) out.push(`Solver play for ${d.proxy ? `${prettyAll(d.proxy)}, not the player's hand` : "this exact hand"}: ${d.freq.words ? mixSaid(opts, d.freq) : opts.map((n, i) => `${n} ${share(d.freq[i])}${d.ev ? ` (EV ${signed(d.ev[i])} bb)` : ""}`).join(", ")}.${d.freq.words ? "" : d.ev ? " EV is counted from this point on, with folding as 0." : " The preflop solver gives frequencies only, no EV."}`);
+  if (cs && d.freq?.length) out.push(`${isHint(d) ? "Estimated" : "Solver"} play for ${d.proxy ? `${prettyAll(d.proxy)}, not the player's hand` : "this exact hand"}: ${d.freq.words ? mixSaid(opts, d.freq) : opts.map((n, i) => `${n} ${share(d.freq[i])}${d.ev ? ` (EV ${signed(d.ev[i])} bb)` : ""}`).join(", ")}.${d.freq.words ? "" : d.ev ? " EV is counted from this point on, with folding as 0." : " The preflop solver gives frequencies only, no EV."}`);
   if (cs && isPre(d.view) && d.view.seats[d.view.seat]?.reach?.[classOf(...cs)] < 0.02) out.push("The solver almost never gets here with this hand, so its frequencies here are a guess. Do not explain them as strategy.");
   const odd = cs && isPre(d.view) ? outOfOrder(d.view, classOf(...cs)) : null;
   if (odd !== null) out.push(`The chart contradicts itself here: ${className(classOf(...cs))} mostly ${d.freq[d.acts.findIndex((a) => a.t === "f")] > 0.5 ? "folds" : "plays"} and ${className(odd)}, ${betterThan(odd, classOf(...cs)) ? "a better" : "a worse"} hand, does the opposite. That is noise from training. Say that the answer for this hand is uncertain and do not call the player's choice a mistake.${around(d)}`);
   if (d.proxy) out.push(`The solver never gets here with the player's hand, so it has no answer for it. The play and EVs above belong to the nearest hand that does get here, ${prettyAll(d.proxy)}. Say so. Advice for the player's own hand is judgement.`);
-  if (odd === null && doubtful(d, chosen ?? mainOf(d))) out.push(d.multi ? openLine(d) : `${offLine(d) ? "The solver seldom takes the line that led here, so it has hardly worked out what follows" : d.unsure === "3-bet in doubt" ? "Our chart mostly 3-bets this hand, but by our own check that falls behind, and what is best instead is not known" : d.unsure === "odd raiser" ? "Our small blind raises an odd mix of hands, so the chart is only a rough guide here" : "The solution contradicts itself here"}, so its answer for this hand is uncertain. Say so, say which way the facts below lean, and do not call the player's choice a mistake.`);
+  if (isHint(d)) out.push(HINT_FACT);
+  else if (odd === null && doubtful(d, chosen ?? mainOf(d))) out.push(d.multi ? openLine(d) : `${offLine(d) ? "The solver seldom takes the line that led here, so it has hardly worked out what follows" : d.unsure === "3-bet in doubt" ? "Our chart mostly 3-bets this hand, but by our own check that falls behind, and what is best instead is not known" : d.unsure === "odd raiser" ? "Our small blind raises an odd mix of hands, so the chart is only a rough guide here" : "The solution contradicts itself here"}, so its answer for this hand is uncertain. Say so, say which way the facts below lean, and do not call the player's choice a mistake.`);
   const sure = !d.multi && byPrice(d);
   if (sure) out.push(`The solver seldom takes the line that led here, so what the opponent holds is only roughly known, and so are the EVs. One thing is as good as certain all the same: ${kindOf(d.acts[sure.right])} is better than ${kindOf(d.acts[sure.wrong])}. The hand wins ${pct(sure.equity)} and the price asks for ${pct(sure.need)}; were two out of three of the ${d.acts[sure.wrong].t === "f" ? "worse" : "better"} hands missing, it would still win ${pct(sure.edge)}. Say that outright.${d.acts.some(isAggro) ? " Whether a raise is better still is not known." : ""}`);
   if (d.doubt) out.push(d.doubt);

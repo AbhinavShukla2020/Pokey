@@ -63,6 +63,7 @@ const blocked = (c, card) => COMBOS[c][0] === card || COMBOS[c][1] === card;
  *   rare: the smallest share of a range that took any action on the way here (1 at the start)
  *   seldom: [oop, ip], the same for each player's own actions; then: both ranges as they were before the first action under
  *   model.RARE, or undefined where there was none. model.byPrice() rests on these two
+ *   hint: the ranges it began with are only an estimate, so nothing in it is graded (HINT_SAY in model.js)
  *   source: "library" or "live", exploit: distance from equilibrium as a share of the pot
  */
 export class NodeView {
@@ -239,7 +240,7 @@ export class Tree {
   keep(key, from, n, extra) {
     const p = n.player;
     const acts = n.acts.map((a) => ({ ...a, allin: a.to !== undefined && a.to >= from.bets[p] + from.stacks[p] - 0.011 || undefined }));
-    const v = new NodeView({ ...from, ...extra, ...n, acts, street: from.board.length - 2, simple: this.simple || undefined, close: (from.board.length === 3 && closeUnder(this.menu)) || undefined, ungraded: (from.board.length === 3 && ungraded(this.menu)) || undefined, then: undefined, ...this.way(key) });
+    const v = new NodeView({ ...from, ...extra, ...n, acts, street: from.board.length - 2, simple: this.simple || undefined, hint: this.hint || undefined, close: (from.board.length === 3 && closeUnder(this.menu)) || undefined, ungraded: (from.board.length === 3 && ungraded(this.menu)) || undefined, then: undefined, ...this.way(key) });
     this.cache.set(key, v);
     return v;
   }

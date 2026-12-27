@@ -4,14 +4,14 @@ import { firstLines } from "./realise.js";
 import { h, bb, pct } from "./util.js";
 import { checked, inWords, mixSaid, nearly, openOf, tiedBy, turnedSay } from "./close-opens.js";
 import { never } from "./honest.js";
-import { STREETS, actColor, actLabel, attempt, counts, doubtful, GRADES, grade, labelOf, isAggro, markOf, readAct, toneOf, unsureSay } from "./model.js";
+import { isHint, STREETS, actColor, actLabel, attempt, counts, doubtful, GRADES, grade, labelOf, isAggro, markOf, readAct, toneOf, unsureSay } from "./model.js";
 import { prettyAll, read } from "./cards.js";
 import { cardRow, toldActs } from "./table.js";
 import { settings } from "./settings.js";
 import { roughness } from "./tutor-facts.js";
 import { crowdRough } from "./tutor-crowd.js";
 import { faced, potOf } from "./multiway-lib.js";
-import { UNGRADED, noLonger } from "./guessed-answers.js";
+import { UNGRADED, hinted, noLonger } from "./guessed-answers.js";
 
 /** The icons live with the app's frame, which this file must not start by itself (tests draw cards without a page). */
 let app = null;
@@ -32,14 +32,14 @@ const top = (q) => q.indexOf(Math.max(...q));
 export function pack(d) {
   const { a, g, l, t, ...rest } = attempt(d, top(d.freq));
   const un = d.acts.map((_, i) => i).filter((i) => doubtful(d, i));
-  return { ...rest, t, ...(un.length && { un }), fr: d.freq.map(r4), ev: d.ev && d.ev.map(r4), ...(d.worth && { wo: d.worth }), call: d.toCall || 0, st: d.seats[d.hero.seat].stack, h: d.history.filter((x) => !/ folds$/.test(x)).slice(-14), x: d.view?.exploit ?? null, src: d.view?.source || (d.street ? "" : "chart"), ...(d.view?.close && d.street === 1 && { cu: d.view.close }), ...(d.multi && { np: d.multi.node.many, here: d.multi.node.solvedHere ? 1 : 0 }) };
+  return { ...rest, t, ...(un.length && { un }), ...(isHint(d) && { hint: 1 }), fr: d.freq.map(r4), ev: d.ev && d.ev.map(r4), ...(d.worth && { wo: d.worth }), call: d.toCall || 0, st: d.seats[d.hero.seat].stack, h: d.history.filter((x) => !/ folds$/.test(x)).slice(-14), x: d.view?.exploit ?? null, src: d.view?.source || (d.street ? "" : "chart"), ...(d.view?.close && d.street === 1 && { cu: d.view.close }), ...(d.multi && { np: d.multi.node.many, here: d.multi.node.solvedHere ? 1 : 0 }) };
 }
 /** Its shares, or the words that stand for them. */
 export const told = (q) => inWords(thin(q), q.fr);
 /** Enough of a decision for grade() and labels. */
-export const thin = (q) => ({ un: q.un, freq: q.fr, ev: q.ev || null, ...(q.wo && { worth: q.wo }), pot: q.pot, street: q.s, exploit: (!crowded(q) && q.x) || 0, view: { source: q.src, ...(q.cu && { close: q.cu }) }, key: q.k, hero: { cards: q.c }, ...(q.opened && { opened: q.opened }), acts: q.acts.map(readAct) });
+export const thin = (q) => ({ un: q.un, ...(hinted(q) && { hint: true }), freq: q.fr, ev: q.ev || null, ...(q.wo && { worth: q.wo }), pot: q.pot, street: q.s, exploit: (!crowded(q) && q.x) || 0, view: { source: q.src, ...(q.cu && { close: q.cu }) }, key: q.k, hero: { cards: q.c }, ...(q.opened && { opened: q.opened }), acts: q.acts.map(readAct) });
 /** A stored answer keeps the grade it was given; its rounded shares could tip a close one over. One from a street that is not graded any more loses it. */
-export const gradeOf = (q, i) => (noLonger(q) ? { ...UNGRADED } : q.was && q.was.a === i && GRADES[q.was.g] ? was(q, i) : grade(thin(q), i));
+export const gradeOf = (q, i) => (noLonger(q) ? { ...UNGRADED, ...(hinted(q) && { hint: true }) } : q.was && q.was.a === i && GRADES[q.was.g] ? was(q, i) : grade(thin(q), i));
 /** One kept without a grade tells again why. */
 const was = (q, i) => (!counts(q.was.g) && tiedBy(q, i) ? { ...UNGRADED, tied: tiedBy(q, i) } : { grade: q.was.g, loss: q.was.l, share: q.was.l === null ? null : q.was.l / q.pot, score: GRADES[q.was.g].score });
 /** A stored answer (model.js attempt) as a card's record. What it never kept, such as the betting, stays unknown. */

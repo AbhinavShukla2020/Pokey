@@ -4,7 +4,7 @@ import { threeBetOf } from "./bb-exact.js";
 import { nearly } from "./close-opens.js";
 import { never, verdict } from "./honest.js";
 import { why } from "./why.js";
-import { actLabel, counts, grade, kindOf, mainOf } from "./model.js";
+import { isHint, actLabel, counts, grade, kindOf, mainOf } from "./model.js";
 import { settled } from "./tutor-crowd.js";
 import { unit } from "./setup.js";
 
@@ -20,6 +20,7 @@ function pairOf(d, chosen, top) {
   return next < 0 ? [top] : [top, next];
 }
 function aim(d, chosen, simple) {
+  if (isHint(d)) return "This is only an estimate, because the flop is not in the app's library: say that first. Do not call the player's choice right or wrong and do not say what it costs. Then say which way the estimate leans, and what there is to think about here.";
   const g = d.acts?.[chosen] && !d.proxy ? grade(d, chosen, { simple }) : null;
   const sure = d.acts?.[chosen] && (!g || !counts(g)) && settled(d); // with several players one thing can be plain although the best play is not
   if (sure) return kindOf(d.acts[chosen]) === sure.wrong ? `The app gives no grade, because the solution cannot rank the other choices. But the facts are plain that ${ING[sure.wrong]} is wrong here: say that first, then what shows it.` : `The app gives no grade, because the solution cannot rank every choice. Say first what is plain, that ${ING[sure.wrong]} would be wrong, then what stays open.`;
