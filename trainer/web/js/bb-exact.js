@@ -67,7 +67,7 @@ export function sortUp([value, error, own, exact, , share], pot) {
   const isAhead = (more) => feet.every((x) => beyond(at(x, more), x.f) && beyond(at(x, more) - call, x.c));
   const any = isBehind(0);
   const ahead = [0, MORE, -MORE].every(isAhead);
-  return { ...none, solved: true, leads: isAhead(0), wrong: any && !often, good: ahead && !often, ahead, firm: any && isBehind(MORE), value: v1, error: f1, call, trail: Math.max(0, Math.max(0, call) - Math.max(v1, v2)), flops, feet, behind: { fold: feet.every((x) => under(x).fold), call: feet.every((x) => under(x).call), any } };
+  return { ...none, solved: true, leads: isAhead(0), pays: beyond(v1, f1) && beyond(v1 - call, c1), wrong: any && !often, good: ahead && !often, ahead, firm: any && isBehind(MORE), value: v1, error: f1, call, trail: Math.max(0, Math.max(0, call) - Math.max(v1, v2)), flops, feet, behind: { fold: feet.every((x) => under(x).fold), call: feet.every((x) => under(x).call), any } };
 }
 /** Is a 3-bet judged by this and not by the chart? Seldom ones are, and those that fall behind, but not where it is the play to learn and only just does. */
 const judges = (up, main) => !up.often || (up.behind.any && (!main || up.firm));
@@ -125,7 +125,8 @@ export function solvedOf(q) {
 export function levelOf(q) {
   const [t, o] = [solvedOf(q), recordOf(q)];
   if (!t?.often || t.ahead || o?.side !== "raise" || o.mark !== "call" || o.weakly) return "";
-  return t.behind.any ? "By our own check a call does a little better than a 3-bet here, but that hangs on how often the raiser folds, so neither is wrong." : "A 3-bet and a call are too close to tell apart here, so neither is wrong.";
+  const hangs = (a, b) => `By our own check ${a} does a little better than ${b} here, but that hangs on how often the raiser folds, so neither is wrong.`;
+  return t.behind.any ? hangs("a call", "a 3-bet") : t.leads ? hangs("a 3-bet", "a call") : t.pays ? "By our own check a 3-bet is better than a call here only if you also play well against a 4-bet, so neither is wrong." : "A 3-bet and a call are too close to tell apart here, so neither is wrong.";
 }
 function upPlace(q, i) {
   const a = q?.acts?.[i];

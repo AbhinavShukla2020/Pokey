@@ -480,7 +480,7 @@ export function calledWrong(m, d, i, { simple } = {}) {
   const kinds = d.acts.map((x) => (model.isAggro(x) ? "r" : x.t));
   const mine = kinds.map((k, j) => (k === kinds[i] ? j : -1)).filter((j) => j >= 0);
   const seldom = a.t === "r" && !a.allin && seldomUp(d);
-  if (seldom) return seldom.wrong && seldom.trail > 0.125 && g.loss === null && m[0] === "Raising is a mistake here.";
+  if (seldom) return seldom.wrong && g.loss === null && m[0] === `Raising is ${seldom.trail > 0.125 ? "" : "probably "}a mistake here.`;
   const bb = measuredBB(d);
   if (bb && !model.isAggro(a)) {
     const [side, lost] = [sideFor(d, bb), Math.abs(bb[1])];
@@ -567,17 +567,18 @@ function upCount(d) {
   const down = (v, f, c) => (-v > f && -v > 0.05) || (call - v > c && call - v > 0.05);
   const up = (v, f, c) => v > f && v > 0.05 && v - call > c && v - call > 0.05;
   const both = (is, x) => is(a + x, af, ac) && is(b + x, bf, bc);
-  return { solved: true, behind: both(down, 0), firm: both(down, 0) && both(down, more), ahead: both(up, 0) && both(up, more) && both(up, -more), trail: Math.min(Math.max(-a, call - a), Math.max(-b, call - b)), share };
+  return { solved: true, behind: both(down, 0), firm: both(down, 0) && both(down, more), leads: both(up, 0), pays: up(a, af, ac), ahead: both(up, 0) && both(up, more) && both(up, -more), trail: Math.min(Math.max(-a, call - a), Math.max(-b, call - b)), share };
 }
 const UP_UNSURE = /^Our chart (never|seldom) 3-bets this hand, but (?:we could not check a 3-bet well enough to call it wrong|our own check could not show that a 3-bet is wrong)\.$/;
 const UP_GOOD = /^Our chart (never|seldom) 3-bets this hand, but by our own check a 3-bet is a good play here too\.$/;
 const UP_OFF = /^Our chart (mostly 3-bets this hand|3-bets this hand now and then), but by our own check that falls behind, so we call it neither right nor wrong\.$/;
 /** A hand the chart 3-bets where the call is right as well. */
-const LEVEL = /^(?:(A 3-bet and a call are too close to tell apart here)|By our own check a call does a little better than a 3-bet here, but that hangs on how often the raiser folds), so neither is wrong\.$/;
+const LEVEL = /^(?:(A 3-bet and a call are too close to tell apart here)|By our own check (?:(a call|a 3-bet) does a little better than (?:a 3-bet|a call) here, but that hangs on how often the raiser folds|(a 3-bet is better than a call) here only if you also play well against a 4-bet)), so neither is wrong\.$/;
+const kindOfLevel = ([, level, better, pays]) => (level ? "level" : pays ? "pays" : better.slice(2));
 export function calledLevel(text, d) {
   const [r, t] = [measuredBB(d), upCount(d)];
   const g = (k) => model.grade(d, d.acts.findIndex((a) => a.t === k));
-  return !!r && !!t?.solved && sideFor(d, r) === "raise" && r[0] === "call" && !r[7] && t.share >= 10 && !t.ahead && !!LEVEL.exec(text)[1] === !t.behind && g("c").score === 100 && g("r").score === 100;
+  return !!r && !!t?.solved && sideFor(d, r) === "raise" && r[0] === "call" && !r[7] && t.share >= 10 && !t.ahead && kindOfLevel(LEVEL.exec(text)) === (t.behind ? "call" : t.leads ? "3-bet" : t.pays ? "pays" : "level") && g("c").score === 100 && g("r").score === 100;
 }
 export const UP_TURNED = /^Our chart 3-bets this (?:every time|(\d+)% of the time), but by our own check a (call|fold) does better\.$/;
 export function calledUpTurned(text, d) {
@@ -683,7 +684,7 @@ function run(rules, text, ...how) {
   let hit = null;
   if (SIZE.test(text)) return { kind: "plain: the verdict", ok: sizeWrong(text, how[1], how.at(-1)), text };
   if (NEAR.test(text)) return { kind: "plain: an open too close to call", ok: calledNear(text, how[1], how.at(-1)), text };
-  if (UP_UNSURE.test(text)) { const [t, a] = [seldomUp(how[1]), how[1].acts[how.at(-1)]]; return { kind: "plain: a 3-bet nobody can call wrong", ok: !!t && !t.wrong && !t.ahead && a?.t === "r" && model.grade(how[1], how.at(-1)).tied === "rough" && (UP_UNSURE.exec(text)[1] === "never") === (t.share < 0.5) && /could not/.test(text) === !t.solved, text }; }
+  if (UP_UNSURE.test(text)) { const [t, a] = [seldomUp(how[1]), how[1].acts[how.at(-1)]]; return { kind: "plain: a 3-bet nobody can call wrong", ok: !!t && !t.wrong && !t.ahead && a?.t === "r" && model.grade(how[1], how.at(-1)).tied === "rough" && (UP_UNSURE.exec(text)[1] === "never") === (t.share < 0.5) && /could not check/.test(text) === !t.solved, text }; }
   if (UP_GOOD.test(text)) { const [t, a] = [seldomUp(how[1]), how[1].acts[how.at(-1)]]; return { kind: "plain: a 3-bet that is good too", ok: !!t && t.ahead && a?.t === "r" && model.grade(how[1], how.at(-1)).grade === "good" && (UP_GOOD.exec(text)[1] === "never") === (t.share < 0.5), text }; }
   if (LEVEL.test(text)) return { kind: "plain: 3-bet and call level", ok: calledLevel(text, how[1]), text };
   if (UP_OFF.test(text)) { const [t, a] = [upCount(how[1]), how[1].acts[how.at(-1)]]; return { kind: "plain: a 3-bet that chart and check disagree on", ok: !!t && t.behind && t.share >= 10 && a?.t === "r" && model.grade(how[1], how.at(-1)).tied === "rough" && /mostly/.test(text) === (t.share >= 50), text }; }

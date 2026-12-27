@@ -28,7 +28,7 @@ const solved = (s, h) => {
   const lost = ([v, f, c], x = 0) => -(v + x) > Math.max(f, 0.05) || call - (v + x) > Math.max(c, 0.05);
   const won = ([v, f, c], x) => v + x > Math.max(f, 0.05) && v + x - call > Math.max(c, 0.05);
   const folds = 0.05 * (4 - called); // 5 points more folds in the place of calls
-  return { behind: feet.every((q) => lost(q)), firm: feet.every((q) => lost(q)) && feet.every((q) => lost(q, folds)), leads: feet.every((q) => won(q, 0)), ahead: [0, folds, -folds].every((x) => feet.every((q) => won(q, x))), trail: Math.max(0, call) - Math.max(feet[0][0], feet[1][0]) };
+  return { behind: feet.every((q) => lost(q)), firm: feet.every((q) => lost(q)) && feet.every((q) => lost(q, folds)), leads: feet.every((q) => won(q, 0)), pays: won(feet[0], 0), ahead: [0, folds, -folds].every((x) => feet.every((q) => won(q, x))), trail: Math.max(0, call) - Math.max(feet[0][0], feet[1][0]) };
 };
 /** Is a 3-bet that the chart makes at least one time in ten no longer judged by the chart? `main`: it is what the chart does most. */
 const off = (s, h, main) => { const v = solved(s, h); return file.ups[s][h][5] >= 10 && !!v?.behind && (!main || v.firm); };
@@ -219,7 +219,7 @@ test("where the 3-bet is the chart's play and is neither ahead nor behind in sol
     assert.equal(!!say, is, `${s} ${h}: ${say}`);
     if (!is) continue;
     level.push(`${s} ${h}`);
-    assert.equal(/hangs on how often the raiser folds/.test(say), v.behind, `${s} ${h}`);
+    assert.match(say, v.behind ? /a call does a little better than a 3-bet here, but that hangs on how often the raiser folds/ : v.leads ? /a 3-bet does a little better than a call here, but that hangs/ : v.pays ? /only if you also play well against a 4-bet/ : /too close to tell apart/, `${s} ${h}`);
     assert.ok(right(M.grade(d, c)) && right(M.grade(d, j)) && !right(M.grade(d, f)), `${s} ${h}`);
     await D.rangeEquity(d);
     await W.meetPre(d);
@@ -228,6 +228,7 @@ test("where the 3-bet is the chart's play and is neither ahead nor behind in sol
     assert.ok(T.decisionFacts ? T.decisionFacts(d, c).join(" ").includes(say) : true);
   }
   assert.ok(level.includes("CO TT") && level.includes("CO 65s"), level.join(", "));
+  assert.equal(B.levelOf((await at(against("CO"), "TT")).d), "A 3-bet and a call are too close to tell apart here, so neither is wrong.");
 });
 
 test("65s against the cutoff: the chart's 3-bet is the play to learn again, and the call is not wrong", async () => {

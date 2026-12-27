@@ -371,7 +371,7 @@ class Run {
 /* ---------- pieces of the trainer ---------- */
 
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
-const WIDE = "Take this loosely: it is not settled whether our solver calls too much here.";
+const WIDE = "A rough guide: our solver may call too much here."; // not settled (seats.js); one line on a phone
 /** Does an answer say something about the player? Not where the solver was guessing. */
 const judged = (e) => !e.d.rough && !e.d.proxy && counts(e.g);
 
