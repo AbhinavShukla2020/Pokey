@@ -84,7 +84,7 @@
     {"what": "More flops for the first step", "flops": 24, "matches": ["btn-bb", "co-bb", "hj-bb", "utg-bb", "co-btn", "hj-btn", "utg-btn", "hj-co", "utg-co", "utg-hj"]},
     {"what": "3-bets after a raise of the usual size", "flops": 12, "matches": ["btn-bb3", "btn-sb3", "co-btn3"]},
     {"what": "3-bets by the blinds and 4-bets", "flops": 6, "matches": ["sb-bb3", "co-bb3", "co-sb3", "co-btn4", "btn-bb4"]},
-    {"what": "Raises of the usual size, called by the small blind", "flops": 36, "matches": ["btn-sb", "co-sb", "hj-sb", "utg-sb"]},
-    {"what": "3-bets after a raise of the usual size, from the other seats", "flops": 36, "matches": ["hj-btn3", "utg-btn3", "utg-co3", "utg-hj3", "utg-sb3", "hj-bb3", "utg-bb3"]}
+    {"what": "Raises of the usual size, called by the small blind", "flops": 12, "matches": ["btn-sb", "co-sb", "hj-sb", "utg-sb"]},
+    {"what": "3-bets after a raise of the usual size, from the other seats", "flops": 12, "matches": ["hj-btn3", "utg-btn3", "utg-co3", "utg-hj3", "utg-sb3", "hj-bb3", "utg-bb3"]}
   ]
 }
