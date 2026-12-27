@@ -87,14 +87,14 @@ function mine(text, d) {
 const makes = (d, want) => Array.from({ length: 52 }, (_, c) => c).filter((c) => ![...d.hero.cards, ...d.board].includes(c)).filter((c) => want(C.read(d.hero.cards, [...d.board, c]), c));
 const group = (t, d, f) => W(t.theirs.filter(([c]) => f(C.read(C.COMBOS[c], d.board).group))) / W(t.theirs);
 const near = (t, d) => Math.abs(t.gap ?? 0);
-const OFF = (d) => [0, 3.5, 7, 7][d.street] * (d.exploit ?? d.view?.exploit ?? 0);
+const OFF = (d) => Math.max([0, 3.5, 7, 7][d.street] * (d.exploit ?? d.view?.exploit ?? 0), d.street === 1 && !d.limits ? d.view?.close || 0 : 0);
 const same = (t) => near(t) <= 2.05 * t.noise + 0.011 / t.pot;
 const real = (t) => t.gap > t.noise * 0.99;
 const later = (t) => t.call.later;
 const G = { folding: "f", calling: "c", checking: "x", betting: "r", raising: "r" };
 const DOES = { folds: "f", calls: "c", checks: "x", bets: "r", raises: "r" };
 /** More than nothing, and less than this solution can be off. */
-const leans = (t, d) => Math.abs(t.gap) >= t.noise - 1e-6 && Math.abs(t.gap) < OFF(d) * (t.gap < 0 ? 2 : 1) + 1e-6;
+const leans = (t, d) => Math.abs(t.gap) >= (d.street === 1 && !d.limits && d.view?.close > 0 ? 0.005 / t.pot : t.noise) - 1e-6 && Math.abs(t.gap) < OFF(d) * (t.gap < 0 ? 2 : 1) + 1e-6;
 const pair = (m, t, d, i) => { const k = [G[m[1].toLowerCase()], G[m[2]]]; return k.includes(t.does) && k[0] !== k[1] && k.every((x) => d.acts.some((a) => kind(a) === x)); };
 const reraised = (d) => d.view.bets[d.view.player] > 0;
 
@@ -242,7 +242,10 @@ export const POST = [
   ["plain: price, and the hand falls short", /^You put in .*, and (you do not get there|you fall just short(, with more bets still to come)?)\.$/, (m, t, d) => t.does === "f" && (!m[2] || later(t)) && priceSaid(m.input, d) && t.equity < t.need && (/just/.test(m[1]) ? t.need - t.equity < 0.035 : t.need - t.equity > 0.025)],
   ["plain: price, and the hand is good for it", /^You put in .*, and (you do(?: if nobody bets again)?|enough worse hands.* (?:bet|raise) like this|with the cards still to come you do)\.$/, (m, t, d) => t.does === "c" && priceSaid(m.input, d) && t.equity > t.need - 0.006 && (!/enough worse/.test(m[1]) || (t.beats > t.need - E && named(m.input, t.call.under, t.theirs, d, (c) => t.ahead(c) > 0))) && (!/cards still/.test(m[1]) || !t.river) && (!/nobody/.test(m[1]) || later(t))],
   // A raise where a call or a fold is better, and what speaks against the raise itself.
-  ["plain: a wrong raise, and the call pays", /^A call makes money here\.$/, (m, t, d, b, i) => t.does === "c" && kind(d.acts[i]) === "r" && t.call.ev > 0],
+  ["plain: a wrong raise, and the call pays", /^A call (makes money|only breaks even) here\.$/, (m, t, d, b, i) => {
+    const worth = d.ev[d.acts.findIndex((a) => kind(a) === "c")] / d.pot;
+    return t.does === "c" && kind(d.acts[i]) === "r" && (m[1] === "makes money" ? worth > 0.0049 : Math.abs(worth) < Math.max(t.noise, 0.005) + 1e-6);
+  }],
   ["plain: a wrong raise earns less", /^(A raise|Going all-in) puts in more, and by the solver's sums it earns less than the call\.$/, (m, t, d, b, i) => t.does === "c" && kind(d.acts[i]) === "r" && !!d.acts[i].allin === (m[1] !== "A raise") && d.ev[i] < d.ev[t.at]],
   ["plain: a wrong raise loses", /^(A raise|Going all-in) costs more than folding, and by the solver's sums the folds it gets do not make up for that\.$/, (m, t, d, b, i) => t.does === "f" && kind(d.acts[i]) === "r" && !!d.acts[i].allin === (m[1] !== "A raise") && d.ev[i] < 0],
   ["plain: no call either", /^A call loses money too\.$/, (m, t, d, b, i) => t.does === "f" && kind(d.acts[i]) === "r" && t.call.ev < 0],

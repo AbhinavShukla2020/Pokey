@@ -69,7 +69,7 @@ test("a call with a draw that is behind names the draw", async () => {
   assert.ok(n > 0, `${n} calls with a draw`);
 });
 
-test("a wrong raise is told what is wrong with the raise, not the price of a call", () => {
+test("a wrong raise is told what is wrong with the raise, not the price of a call", async () => {
   let [n, blind] = [0, 0];
   const about = (d, i) => why(d, i).plain;
   for (const { d, t } of all) {
@@ -88,7 +88,19 @@ test("a wrong raise is told what is wrong with the raise, not the price of a cal
       }
     }
   }
-  assert.ok(n > 5 && blind > 5, `${n} and ${blind} wrong raises`);
+  // A call worth nothing on balance is not said to make money.
+  for await (const { d: solved } of sample(dir, 1, ["btn-bb4-Kd8c5h"])) if (solved.key.endsWith("|0.1.1.Ah.0.0.3c.0.1") && solved.hero.cards.join() === "44,40") {
+    const d = Object.assign(Object.create(Object.getPrototypeOf(solved)), solved, { meet: { ...solved.meet, bets: solved.meet.bets.map(() => null) } });
+    forget();
+    const i = d.acts.findLastIndex((a) => model.isAggro(a));
+    assert.match(about(d, i).text, /A call makes money here/);
+    const call = d.ev[d.acts.findIndex((a) => a.t === "c")];
+    const zero = Object.assign(Object.create(Object.getPrototypeOf(d)), d, { ev: d.ev.map((v, j) => (d.acts[j].t === "f" ? v : v - call)) });
+    assert.match(about(zero, i).text, /A call only breaks even here/);
+    blind += 100;
+  }
+  assert.ok(blind > 100, "the hand was there");
+  assert.ok(n > 5 && blind > 105, `${n} and ${blind} wrong raises`);
 });
 
 test("what is said of the price fits the size of the bet", () => {

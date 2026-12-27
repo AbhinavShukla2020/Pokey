@@ -11,7 +11,7 @@ import { closeness, openOf, openSay, tooClose, turnedSay } from "./close-opens.j
 import { under, verdict } from "./honest.js";
 import { bb, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classOf, className, rank, read, suit } from "./cards.js";
-import { byPrice, counts, grade, isAggro, kindOf, mainOf, price } from "./model.js";
+import { byPrice, counts, grade, isAggro, kindOf, mainOf, price, slight } from "./model.js";
 import { WORTH, because, helps, rulesFor } from "./because.js";
 import { becausePre } from "./preflop-why.js";
 import { modelLimper } from "./tutor-facts.js";
@@ -251,9 +251,10 @@ const RAISED = {
 function raising(d, m, best, b, ev) {
   const all = b?.a.allin || d.acts[d.ev.indexOf(ev)]?.allin;
   const it = all ? "Going all-in" : "A raise";
-  if (best.t === "c") return join([stand(d, m), `A call makes money here. ${it} puts in more, and by the solver's sums it earns less than the call.`]);
+  const even = Math.abs(d.ev[d.acts.findIndex((a) => a.t === "c")]) < Math.max(0.005, slight(d)) * d.pot; // a call worth no more than the solution can tell
+  if (best.t === "c") return join([stand(d, m), `${even ? "A call only breaks even here." : "A call makes money here."} ${it} puts in more, and by the solver's sums it earns less than the call.`]);
   const why = b && b.eq !== null && b.eq < 0.5 && (b.beats <= 0.45 || b.fold < b.need) ? effect(d, m, b).replace(/, (?:but|and) it also makes better hands.* fold\.$/, ".") : ""; // what speaks for the raise is not the reason against it
-  return join([stand(d, m), why || (ev < 0 ? `${it} costs more than folding, and by the solver's sums the folds it gets do not make up for that.` : ""), m.callEv < 0 ? "A call loses money too." : ""]);
+  return join([stand(d, m), why || (ev < 0 ? `${it} costs more than folding, and by the solver's sums the folds it gets do not make up for that.` : ""), m.callEv < 0 && !even ? "A call loses money too." : ""]);
 }
 
 /** What the player's own choice gives up or runs into, and the thought behind it where there is one. "" when it was not wrong. */
