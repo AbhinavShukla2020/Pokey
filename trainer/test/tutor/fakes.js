@@ -91,7 +91,8 @@ exports.sessions = (days = 12, per = 24) => {
       if (post) {
         const b = [45, 24, 13];
         if (c.some((x) => b.includes(x))) continue;
-        hands.push({ t: start + i * 5e4, k: "btn-bb4-Kd8c5h|0.1", d: "facing-cbet", s: 1, c, b, p: "BB", a: miss ? 0 : 1, acts: ["f", "c", "r9"], f: miss ? [4, 80, 16] : [2, 90, 8], e: [0, 1.4, 1.1], g: miss ? (rnd() < 0.5 ? "blunder" : "mistake") : "best", l: miss ? 1.4 : 0, pot: 7.3, n: "BB facing a flop bet" });
+        // The pot and the choices are those of the sample flop: an old answer opens only where they fit (replay in drills.js).
+        hands.push({ t: start + i * 5e4, k: "btn-bb4-Kd8c5h|0.1", d: "facing-cbet", s: 1, c, b, p: "BB", a: miss ? 0 : 1, acts: ["f", "c", "r76!"], f: miss ? [4, 80, 16] : [2, 90, 8], e: [0, 11.6, 9.1], g: miss ? (rnd() < 0.5 ? "blunder" : "mistake") : "best", l: miss ? 11.6 : 0, pot: 60.62, n: "BB facing a flop bet" });
       } else hands.push({ t: start + i * 5e4, k: "pf|f f f", d: "btn-rfi", s: 0, c, b: [], p: "BTN", a: miss ? 0 : 1, acts: ["f", "r2.5"], f: miss ? [10, 90] : [0, 100], e: null, g: miss ? "inaccuracy" : "best", l: null, pot: 1.5, n: "BTN first in", conf: rnd() < 0.5 ? "sure" : "guess" });
     }
     out["s" + d] = { start, drill: "mixed", mode: "endless", hands, at: start };
