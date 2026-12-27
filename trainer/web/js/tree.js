@@ -133,7 +133,7 @@ export class NodeView {
 /**
  * Live solving starts here: {ranges, board, pot, stacks} give a tree with nothing stored.
  * A flop is solved only where menu.js allows it, with `sizes` or else MENU, and fails when it does not come within ENOUGH. `limit: {target, maxMs,
- * maxMb}` says how far to go for it; `patience` is the longest a turn may take, in ms, and `strict` holds turns and rivers to ENOUGH too.
+ * maxMb}` says how far to go for it; `patience` is the longest a turn or river may take, in ms, and `strict` holds turns and rivers to ENOUGH too.
  * `sizes` are the bets there may be, `late: {2: sizes, 3: sizes}` other ones for turns and rivers further on.
  * `fine: {target, maxMs}` asks for more exact turns and rivers than usual, to compare two solutions.
  * With `lean` ({foe, bet, fold, raise, trust}, see engine.leanAgainst) every solution is then bent
@@ -269,7 +269,7 @@ export class Tree {
     };
     const req = {
       board: from.board.map(name).join(""), pot: from.pot, stack: from.stacks, ranges: from.reach.map(list),
-      rake: this.rake, sizes: (!flop && this.late?.[from.board.length - 2]) || this.sizes || (turn ? TURN : undefined), ...(turn ? { ...LATE.turn, ...(this.patience && { maxMs: this.patience }) } : LATE.river), maxMb: 700,
+      rake: this.rake, sizes: (!flop && this.late?.[from.board.length - 2]) || this.sizes || (turn ? TURN : undefined), ...(turn ? LATE.turn : LATE.river), ...(this.patience && { maxMs: this.patience }), maxMb: 700,
       ...(flop && { ...FLOP, ...this.limit }), ...(!flop && this.fine),
     };
     // Named by its contents, so the same spot asked for by another tree needs no second solve.

@@ -439,7 +439,7 @@ export function walk(el, o) {
     lay([h("div.wk-say", h("h2", `Pick the ${street.toLowerCase()} card`), h("button.btn.small", { type: "button", onclick: () => take(pick(o.tree.deck(v.board))) }, "Random card")),
       h("div.lens.phone", seg([0, 1].map((x) => [x, names[x]]), who, (x) => { pos.who = x; render(); }, "Whose figures")), cards(v, reach, who, { steps: st, say: `${names[v.player]} ${v.acts[p.i].t === "x" ? "checks" : "calls"}` }, take)],
     [h("h3", `Both ranges going to the ${street.toLowerCase()}`), meeting(v, reach),
-      h("p.soft.small", street === "Turn" ? "The turn is solved here, which takes up to 20 seconds." : "The river is solved here in a few seconds.")]);
+      h("p.soft.small", street === "Turn" ? "The turn is solved here, which takes some seconds." : "The river is solved here in a few seconds.")]);
   }
 
   const meeting = (v, reach) => {

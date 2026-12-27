@@ -6,7 +6,10 @@ import { Tree, libraryIndex } from "./tree.js";
 import { sizeNote } from "./engine.js";
 import { BORROWED, borrowed } from "./seats.js";
 import { card, tableTop } from "./table.js";
-import { combosIn, flopSizes, postSpec, resolve, seg, spread } from "./study-kit.js";
+import { MENU, NOT_STORED, deviceFlops } from "./menu.js";
+import { canon } from "./flop-pool.js";
+import { flopDistance, shape } from "./hhparse.js";
+import { combosIn, postSpec, resolve, seg, spread } from "./study-kit.js";
 import { before } from "./study-columns.js";
 import { compareWith } from "./study-lock.js";
 import { MATCHUPS, editRange, parseRange, presetLine, rangePreview, rangeText } from "./rangepicker.js";
@@ -19,10 +22,11 @@ export const FOES = {
   nit: { label: "Nit", lean: { fold: 0.8, bet: -0.5, raise: -0.5 }, blurb: "folds too much and bets or raises only strong hands" },
   maniac: { label: "Maniac", lean: { fold: -0.4, bet: 1.0, raise: 0.8 }, blurb: "bets and raises far too often" },
 };
-/** Whether tree.js can solve a flop from nothing. The form offers three-card boards once this is true. */
-const FLOPS = true;
-const FEWEST = FLOPS ? 3 : 4;
-const FLOP = [0.25, 0.33, 0.5, 0.75, 1];
+/** The fewest cards that can be solved: a flop only where menu.js allows it. */
+const fewest = () => (deviceFlops() ? 3 : 4);
+/** A turn or river may take this long in ms: three sizes on both streets reach 0.2% in 30 to 40 s on wide ranges, in under a second on narrow ones. A slow device gets the time to finish. */
+const PATIENCE = 600000;
+const FLOP = [0.25, 0.33, 0.5, 0.75, 1, 1.3];
 const RAISE = [0.5, 0.75, 1, 1.5];
 const TURN = [0.33, 0.5, 0.75, 1, 1.5];
 const RIVER = [0.33, 0.5, 0.75, 1, 1.3, 2];
@@ -30,14 +34,18 @@ const toRange = (r) => (typeof r === "string" ? parseRange(r).range : r?.length 
 
 /** Fields of a spot and the engine's names for them. Both players share each list. */
 const SIZES = [["flop", "flopBet"], ["flopRaise", "flopRaise"], ["turn", "turnBet"], ["turnRaise", "turnRaise"], ["river", "riverBet"], ["riverRaise", "riverRaise"]];
-const START = { flop: [0.33, 0.75], flopRaise: [0.75], turn: [0.5, 1], turnRaise: [0.75], river: [0.75], riverRaise: [0.75] };
-/** Sizes that suit the street, until the player has chosen their own. */
-const suit = (s) => !s.own && Object.assign(s, s.board.length === 3 ? { ...START, turnRaise: [], riverRaise: [], ...flopSizes(s.pot, s.stacks) } : START);
+const START = Object.fromEntries(SIZES.map(([k, e]) => [k, MENU[e]]));
+/** The usual sizes, the same for every board and stack, until the player has chosen their own. */
+const suit = (s) => !s.own && Object.assign(s, START);
 /** Solves of this session, newest first: {id, s, tree, t}. */
 let solves = [];
 const KEEP = 6;
 const list = (l) => l.map((x) => pct(x)).join(", ") || "none";
 const streets = (s) => ["flop", "turn", "river"].slice(Math.max(3, s.board.length) - 3);
+/** The sizes of every street still to come, raises included. */
+const allSizes = (s) => streets(s).map((k) => `${k[0].toUpperCase() + k.slice(1)} bets ${list(s[k])}, raises ${list(s[k + "Raise"])}`).join(". ");
+const FEW = "You chose fewer sizes than usual, so this is a simplified solution.";
+const few = (s) => streets(s).some((k) => s[k].length < 2 || !s[k + "Raise"].length);
 const inWords = (s) => `${prettyAll(s.board)}, pot ${bb(s.pot)}, ${streets(s).map((k) => `${k} ${list(s[k])}`).join(", ")}${s.rake ? "" : ", no rake"}`;
 
 let kept = null; // the last spot set up, for as long as the app is open
@@ -75,7 +83,8 @@ export async function show(el, opt, ctx) {
     if (opt.ranges) Object.assign(s, { line: opt.line, conf: opt.conf });
   }
   const s = opt.spot;
-  if (opt.solve || opt.steps) solve();
+  // A spot kept from when flops were solved here opens as a form, which says what can be done with it.
+  if ((opt.solve || opt.steps) && s.board.length >= fewest()) solve();
   else setup();
   return () => ((leaving = true), w?.stop());
 
@@ -95,22 +104,29 @@ export async function show(el, opt, ctx) {
       const empty = s.ranges.findIndex((r) => combosIn(r, s.board) < 0.05);
       const money = s.pot > 0 && s.stacks.every((x) => x > 0);
       const bets = streets(s).every((k) => s[k].length);
-      btn.disabled = n < FEWEST || empty >= 0 || !money || !bets;
-      btn.textContent = n === 5 ? "Solve the river" : n === 4 ? "Solve the turn" : n === 3 && FLOPS ? "Solve the flop" : "Solve";
+      btn.disabled = n < fewest() || empty >= 0 || !money || !bets;
+      btn.textContent = n === 5 ? "Solve the river" : n === 4 ? "Solve the turn" : n === 3 && fewest() < 4 ? "Solve the flop" : "Solve";
       const say = (...x) => fill(warn, h("div.notice", ...x));
-      if (n < FEWEST) {
-        say(h("p", n === 3 ? "Add a turn card to solve from there." : `Pick ${FEWEST - n} more card${FEWEST - n === 1 ? "" : "s"}.`),
-          n === 3 && h("button.btn.small", { type: "button", onclick: () => openLibrary() }, "Open solved flops"));
-      } else if (empty >= 0) say(h("p", `${s.names[empty]}'s range has no hands left on this board.`));
+      if (n === 3 && n < fewest()) noFlopHere(say);
+      else if (n < 3) say(h("p", `Pick ${fewest() - n} more cards.`)); else if (empty >= 0) say(h("p", `${s.names[empty]}'s range has no hands left on this board.`));
       else if (!money) say(h("p", "The pot and both stacks must be more than zero."));
       else if (!bets) say(h("p", "Choose at least one bet size for each street."));
-      else fill(warn, h("p.soft.small", ["Up to a minute, since every turn and river is worked out too. You see how close it is as it goes.", "Up to 20 seconds. You see how close it is as it goes.", "A few seconds."][n - 3]));
+      else fill(warn, h("p.soft.small", ["Up to three minutes, since every turn and river is worked out too. You see how close it is as it goes.", "A few seconds, up to a minute when both ranges are wide, longer on a slow device. You see how close it is as it goes.", "A few seconds."][n - 3]));
     };
-    const openLibrary = async () => {
+    /** Three cards: the stored flop for these two players if there is one, else the nearest to it, or a turn card. */
+    const noFlopHere = async (say) => {
+      const now = [...s.board];
+      const turn = "Add a turn card and it is solved from there.";
+      say(h("p", `${NOT_STORED} ${turn}`));
       const ix = await libraryIndex().catch(() => []);
-      const key = (b) => [...b].sort((a, c) => a - c).join();
-      const hit = ix.find((x) => key(parse(x.board)) === key(s.board));
-      ctx.open("flops", hit ? { id: hit.id } : {});
+      if (String(now) !== String(s.board) || !el.isConnected) return;
+      const deep = s.conf?.stack ?? 100;
+      const mine = s.line && deep === 100 ? ix.filter((x) => shape(x.line, x.players) === shape(s.line, s.conf?.players)).map((x) => [flopDistance(s.board, parse(x.board)), x]).sort((a, b) => a[0] - b[0]) : [];
+      const own = mine.find(([, x]) => canon(x.board) === canon(s.board.map(name).join("")))?.[1];
+      const go = (x, text) => h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", x ? { id: x.id } : {}) }, text);
+      if (own) return say(h("p", `This flop is solved already for these two players. For your own ranges or bet sizes, add a turn card.`), go(own, "Open the solved flop"));
+      const near = mine[0]?.[1];
+      say(h("p", `${NOT_STORED} ${turn}`), near ? go(near, `Open the closest solved flop, ${prettyAll(near.board)}`) : ix.length > 0 && go(null, "Open solved flops"));
     };
 
     const typed = h("input", { type: "text", placeholder: "Or type it: Kd 8c 5h 2s", spellcheck: "false", autocapitalize: "off", autocomplete: "off", "aria-label": "Board as text" });
@@ -139,7 +155,7 @@ export async function show(el, opt, ctx) {
     };
     const tools = h("div.tools", typed, h("button.btn", { type: "button", onclick: () => { s.board = []; drawBoard(); } }, "Clear"),
       h("button.btn", { type: "button", onclick: () => {
-        const n = Math.max(FEWEST, s.board.length);
+        const n = Math.max(fewest(), s.board.length);
         s.board = [];
         while (s.board.length < n) s.board.push(pick(Array.from({ length: 52 }, (_, c) => c).filter((c) => !s.board.includes(c))));
         drawBoard();
@@ -202,17 +218,17 @@ export async function show(el, opt, ctx) {
     };
     const tree = h("summary");
     const sizeBox = h("div.stackv");
-    const drawTree = () => fill(tree, h("b", "Bet sizes and rake"), h("span.soft.num", `${streets(s).map((k) => `${k[0].toUpperCase() + k.slice(1)} ${list(s[k])}`).join(". ")}. ${s.rake ? "Rake 5%" : "No rake"}`));
+    const drawTree = () => fill(tree, h("b", "Bet sizes and rake"), h("span.soft.num", `${allSizes(s)}. ${s.rake ? "Rake 5%" : "No rake"}`));
     let shownFor = 0;
     // Only the streets still to be played have sizes to choose.
     const drawSizes = () => {
       suit(s);
       drawTree();
-      const from = Math.max(FEWEST, s.board.length);
+      const from = Math.max(fewest(), s.board.length);
       const now = JSON.stringify([from, SIZES.map(([k]) => s[k])]);
       if (shownFor === now) return;
       shownFor = now;
-      fill(sizeBox, from < 4 && [sizes("Flop bets, up to two", FLOP, "flop", 2), sizes("Flop raises, up to two", RAISE, "flopRaise", 2)],
+      fill(sizeBox, from < 4 && [sizes("Flop bets, up to three", FLOP, "flop", 3), sizes("Flop raises, up to two", RAISE, "flopRaise", 2)],
         from < 5 && [sizes("Turn bets, up to three", TURN, "turn", 3), sizes("Turn raises, up to two", RAISE, "turnRaise", 2)],
         sizes("River bets, up to three", RIVER, "river", 3), sizes("River raises, up to two", RAISE, "riverRaise", 2));
     };
@@ -248,7 +264,7 @@ export async function show(el, opt, ctx) {
     // What was solved stays as it was, whatever is changed in the form afterwards.
     const was = { ...s };
     const mk = (lean) => new Tree({
-      board: s.board, pot: s.pot, stacks: s.stacks, rake: s.rake ? undefined : "none", sizes: Object.fromEntries(SIZES.filter(([k]) => FLOPS || !k.startsWith("flop")).map(([k, e]) => [e, s[k]])),
+      board: s.board, pot: s.pot, stacks: s.stacks, rake: s.rake ? undefined : "none", sizes: Object.fromEntries(SIZES.map(([k, e]) => [e, s[k]])), patience: PATIENCE, strict: true,
       ranges: s.ranges.map((r) => r.map((x, c) => (s.board.includes(COMBOS[c][0]) || s.board.includes(COMBOS[c][1]) ? 0 : x))), lean,
     });
     const gto = opt.tree || mk();
@@ -296,11 +312,10 @@ export async function show(el, opt, ctx) {
     say();
     drawWho();
     // Where the ranges come from a preflop line the solver only knows roughly.
-    const doubts = [];
+    const doubts = [few(s) && (gto.simple ? `${FEW} Nothing in it is graded.` : FEW)].filter(Boolean);
     const start = async (cols) => {
       if (s.line && s.conf) {
-        doubts.push(await sizeNote(s.line, s.conf).catch(() => ""), (await borrowed(s.conf.players, s.conf.stack).catch(() => false)) && BORROWED);
-        doubts.splice(0, 2, ...doubts.filter(Boolean));
+        doubts.push(...[await sizeNote(s.line, s.conf).catch(() => ""), (await borrowed(s.conf.players, s.conf.stack).catch(() => false)) && BORROWED].filter(Boolean));
         if (leaving || !box.isConnected) return;
       }
       w = walk(box, {

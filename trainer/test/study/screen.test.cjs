@@ -285,7 +285,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await tap(".unpick >> nth=4");
     ok(await see(".solve-bar", "Solve the turn"), at("four cards make a turn"));
     await tap(".unpick >> nth=3");
-    ok(await see(".solve-bar", "Solve the flop"), at("three cards make a flop"));
+    ok(await see(".solve-bar", "This flop is not among the solved ones[^]*Add a turn card"), at("three cards: a flop that is not stored is not solved here, and it says what works"));
+    ok(await p.locator(".solve-bar .btn.main").isDisabled(), at("and the button does nothing"));
     await tap('.deck [aria-label="2♠"]');
     await tap('.deck [aria-label="7♦"]');
     await tap(".solve-bar .btn.main");
@@ -337,16 +338,10 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await tap('.simple button:has-text("See it") >> nth=0');
     ok(await p.waitForFunction(() => /one size/.test(document.querySelector(".study h1")?.textContent) && document.querySelector(".study .tabs"), null, { timeout: 30000 }).then(() => true, () => false), at("and opens in the solver"));
     if (w === 1280) {
-      // A strategy set on a stored flop is answered by solving that flop live.
+      // On a stored flop a strategy of one's own would need the flop solved here: that is not offered.
       await open({ mode: "flops", id: "btn-bb4-Kd8c5h", steps: [0] });
       await p.waitForSelector(".vsbar");
-      await tap('.btn:has-text("Set this strategy")');
-      await tap('dialog .seg button:has-text("Bet 50%")');
-      await tap("dialog .kind >> nth=1");
-      await tap('.btn:has-text("Use this strategy")');
-      await p.waitForSelector(".locked");
-      await tap('.over .tile:has-text("Bet 50%")');
-      ok(await p.waitForSelector(".versus2 table", { timeout: 100000 }).then(() => true, () => false), at("a strategy set on a flop is answered"));
+      ok(!(await p.locator('.btn:has-text("Set this strategy")').count()), at("no strategy to set on a flop"));
     }
     if (w === 1280) for (const x of [900, 940, 980]) {
       await p.setViewportSize({ width: x, height: 800 });
