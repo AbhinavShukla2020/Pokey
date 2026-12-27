@@ -33,7 +33,7 @@ test("the note asks for what the grade says", async () => {
   assert.match(await note("pf|f f f r2.5 f r11", "AhQc", "Fold"), /Nobody has worked out what it costs, so give no figure/);
   assert.match(await note("btn-bb4-Kd8c5h|0", "AcAh", "Bet 50%"), /close between bet 50% and bet 25%/);
   assert.match(await note(RIVER, "9hQc", "Bet 75%"), /The player got this wrong\. The first sentence says /);
-  assert.match(await note("co-bb-TsTd6c|0.1.1.Qh.0", "JhTc", "Check"), /only roughly known, because the solver never does it: say "about"/);
+  assert.match(await note("btn-bb4-Kd8c5h|0.1.1.Qs.0", "AcKc", "Check"), /only roughly known, because the solver never does it: say "about"/);
   assert.match(await note("pf|f f f", "Ad5d", "Raise"), /got this right/);
 });
 
@@ -85,7 +85,7 @@ test("chart lookups name no odd hands and no list of folds", async () => {
 test("amounts and seats in the terms of the player's own table", async () => {
   const { decision: d, chosen } = await at(RIVER, "9hQc", "Bet 75%");
   as(LIVE);
-  assert.equal(moneyLine(d, chosen), "In the player's money: pot $36, Bet 33% = $12, Bet 75% = $27, Bet 130% = $47, given up by the player's choice $3.28.");
+  assert.equal(moneyLine(d, chosen), "In the player's money: pot $36, Bet 33% = $12, Bet 75% = $27, Bet 130% = $47, All-in 91.1 = $182, given up by the player's choice $3.10.");
   const utg = (await at("pf|", "KhJd", "Fold")).decision;
   const kings = await at("pf|f r2.5", "KcKd", "Fold");
   assert.match(F.suggestions({ kind: "decision", ...kings })[0], /raising to \$\d+ better than folding/);
