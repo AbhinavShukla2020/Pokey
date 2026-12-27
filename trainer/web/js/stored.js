@@ -76,8 +76,8 @@ async function whole(file, sorry) {
 }
 
 /**
- * The entries of a list. That of the hosted copy says once per kind of pot what its flops have in common (`listText` in trainer/plain.mjs),
- * or it would grow by 600 bytes a flop; what comes out is the same as the plain list.
+ * The entries of a list. That of the flops says once per kind of pot what its flops have in common (`listText` in trainer/plain.mjs),
+ * or it would grow by 600 bytes a flop; what comes out is the same as the plain list, which is read too.
  */
 export function entries(list) {
   if (Array.isArray(list)) return list;

@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { install, stopWorkers } from "./test/core/shim.mjs";
 import { weigh } from "./flop-set.mjs";
+import { listText } from "./plain.mjs";
 
 install();
 const { Tree } = await import("./web/js/tree.js");
@@ -17,6 +18,7 @@ const { preflop } = await import("./web/js/engine.js");
 const { CLASS } = await import("./web/js/cards.js");
 const { facesOf } = await import("./web/js/facing.js");
 const { recorded, simplified } = await import("./web/js/menu.js");
+const { entries } = await import("./web/js/stored.js");
 
 const dir = process.env.FLOPS ? path.resolve(process.env.FLOPS) + "/" : fileURLToPath(new URL("./web/data/flops/", import.meta.url));
 const plan = JSON.parse(fs.readFileSync(new URL("./library.json", import.meta.url)));
@@ -84,8 +86,11 @@ for (const m of order) {
   const l = out.filter((x) => x.match === m && !(simplified(recorded(x.betting)) && (x.w = 0) === 0));
   weigh(l.map((x) => x.board)).forEach((w, i) => (l[i].w = Math.round(w * 1e4) / 1e4));
 }
+// What the flops of a pot have in common stands there once (plain.mjs). The app has to read the same out of it, or nothing is written.
+const text = listText(out);
+if (JSON.stringify(entries(JSON.parse(text))) !== JSON.stringify(out)) throw new Error("the list does not come out the same: nothing was written");
 const tmp = dir + "index.json.tmp";
-fs.writeFileSync(tmp, "[\n" + out.map((x) => JSON.stringify(x)).join(",\n") + "\n]\n");
+fs.writeFileSync(tmp, text);
 fs.renameSync(tmp, dir + "index.json");
 if (aside && old.length) {
   fs.mkdirSync(aside, { recursive: true });

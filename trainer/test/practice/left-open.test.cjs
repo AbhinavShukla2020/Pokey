@@ -183,7 +183,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.goto(url + "#learn");
   const there = await p.evaluate(async () => {
     const [S, D, P, O, C] = await Promise.all(["store", "drills", "flop-pool", "practice-open", "cards"].map((f) => import(`/js/${f}.js`)));
-    const e = (await (await fetch("data/flops/index.json")).json()).find((x) => x.id === "btn-bb4-Kd8c5h");
+    const { entries } = await import("/js/stored.js");
+    const e = entries(await (await fetch("data/flops/index.json")).json()).find((x) => x.id === "btn-bb4-Kd8c5h");
     const tree = await P.openBook(e);
     const key = [...tree.stored.keys()].find((k) => /[cdhs]$/.test(k));
     const path = key.split(".").map((x) => (/^\d+$/.test(x) ? +x : x));

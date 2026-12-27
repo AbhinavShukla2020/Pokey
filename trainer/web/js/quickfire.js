@@ -6,6 +6,7 @@ import { card, cardRow, chips, pokerTable, tableTop } from "./table.js";
 import { SEATS, order } from "./model.js";
 import { equity, preflop } from "./engine.js";
 import { chartWait } from "./waiting.js";
+import { byShare } from "./flop-pool.js";
 import { libraryIndex, openFlop } from "./tree.js";
 import { recorded, ungraded } from "./menu.js";
 import * as store from "./store.js";
@@ -46,7 +47,12 @@ const env = {
     const all = (await libraryIndex()).filter((x) => !x.players && !ungraded(recorded(x.betting))); // the game seats six
     if (!some || ++used > 12) {
       used = 0;
-      some = [...(all.length ? all : [])].sort(() => Math.random() - 0.5).slice(0, 5);
+      some = [];
+      // Any pot, then a flop of it as often as real cards bring one like it.
+      for (const left = [...all]; left.length && some.length < 5;) {
+        const { match } = pick([...new Map(left.map((x) => [x.match, x])).values()]);
+        some.push(...left.splice(left.indexOf(byShare(left.filter((x) => x.match === match))), 1));
+      }
     }
     return some;
   },

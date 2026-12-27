@@ -3,11 +3,13 @@
 const pw = require("playwright");
 const fs = require("fs");
 const path = require("path");
+const { entries } = require("../../web/js/stored.js");
+const listed = (f) => entries(JSON.parse(fs.readFileSync(f)));
 const three = require("./sizes3.cjs");
 const url = process.env.URL || "http://localhost:8123/";
 // The flops of the app itself, unless told otherwise. FLOPS=none looks only at what is said without any.
 const own = path.join(__dirname, "../../web/data/flops");
-const dir = process.env.FLOPS === "none" ? "" : process.env.FLOPS || (JSON.parse(fs.readFileSync(path.join(own, "index.json"))).length > 24 ? own : "");
+const dir = process.env.FLOPS === "none" ? "" : process.env.FLOPS || (listed(path.join(own, "index.json")).length > 24 ? own : "");
 const engine = process.env.ENGINE || "chromium";
 const pics = process.env.PICS;
 let failed = 0;
@@ -25,7 +27,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       await ctx.route("**/data/flops/*", (r) => {
         const name = r.request().url().split("/").pop().split("?")[0];
         const f = path.join(dir || path.join(__dirname, "../../web/data/flops"), name);
-        if (name === "index.json") return r.fulfill({ json: list(JSON.parse(fs.readFileSync(f))) });
+        if (name === "index.json") return r.fulfill({ json: list(listed(f)) });
         const buf = fs.existsSync(f) && bin(fs.readFileSync(f), name);
         return buf ? r.fulfill({ body: buf, contentType: "application/octet-stream" }) : r.fulfill({ status: 404, body: "" });
       });
@@ -134,7 +136,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.locator(".lib-bar button", { hasText: "Facing a bet" }).click();
     ok(await p.see(".fr-sizes", "33%[^]*75%"), at("the report has both sizes"));
     ok(await p.see(".fr-words", "The bigger the bet, the more BB folds[^]*rest on \\d+ flops of the 24"), at("what is plain is said, with the flops it rests on"));
-    const one = JSON.parse(fs.readFileSync(path.join(dir, "index.json"))).some((x) => x.match === "btn-bb" && x.betting.bet[2].length < 2);
+    const one = listed(path.join(dir, "index.json")).some((x) => x.match === "btn-bb" && x.betting.bet[2].length < 2);
     ok(/solved with one bet size on the river/.test(await p.locator(".fr-words").innerText()) === one, at("one bet size on the river is spoken of only where it was so"));
     await p.fits("the report", ".fr");
     await p.shot("facing");

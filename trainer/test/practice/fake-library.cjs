@@ -65,11 +65,12 @@ async function build(TITLES) {
   }
   return { index, bins };
 }
+const { entries } = require("../../web/js/stored.js");
 /** Serve the stand-ins, together with whatever is really in the library, to every page of a context. `sized`: only flops whose bet sizes are graded, those with several on the river. */
 exports.fake = async (ctx, url, { sized } = {}) => {
   const p = await ctx.newPage();
   await p.goto(url);
-  const real = (await p.evaluate(() => fetch("data/flops/index.json").then((r) => r.json()))).filter((x) => !sized || x.betting?.bet?.[2]?.length > 1);
+  const real = entries(await p.evaluate(() => fetch("data/flops/index.json").then((r) => r.json()))).filter((x) => !sized || x.betting?.bet?.[2]?.length > 1);
   const { index, bins } = await p.evaluate(`(${build})(${JSON.stringify(TITLES)})`);
   await p.close();
   const extra = index.filter((x) => !real.some((y) => y.id === x.id));

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { install, stopWorkers } from "./shim.mjs";
+import { entries } from "../../web/js/stored.js";
 
 install();
 after(stopWorkers);
@@ -121,7 +122,7 @@ test("until the rule has passed its test, such a flop is shown but nothing is gr
 });
 
 test("every flop that ships is graded by a line that was measured", () => {
-  const list = JSON.parse(fs.readFileSync(new URL("../../web/data/flops/index.json", import.meta.url)));
+  const list = entries(JSON.parse(fs.readFileSync(new URL("../../web/data/flops/index.json", import.meta.url))));
   assert.ok(list.length > 0);
   assert.deepEqual(list.filter((x) => !N.simplified(N.recorded(x.betting)) && ![N.ONE_RIVER, N.THREE].includes(N.closeUnder(N.recorded(x.betting)))).map((x) => x.id), []);
 });

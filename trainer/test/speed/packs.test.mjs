@@ -184,6 +184,14 @@ test("the short list says the same as the long one, whatever its entries hold", 
   a.line.push("z");
   assert.notEqual(b.line.at(-1), "z", "no two entries share a part");
 });
+test("the list that ships says what its pots have in common once, and names every flop there is", () => {
+  const dir = fileURLToPath(new URL("../../web/data/flops/", import.meta.url));
+  const text = fs.readFileSync(dir + "index.json", "utf8");
+  const l = entries(JSON.parse(text));
+  assert.ok(!Array.isArray(JSON.parse(text)));
+  assert.equal(listText(l), text);
+  assert.deepEqual(l.map((x) => x.id + ".bin").sort(), fs.readdirSync(dir).filter((f) => f.endsWith(".bin")).sort());
+});
 test("publishing in several calls: the app comes last and whole", () => {
   const data = Array.from({ length: 600 }, (_, i) => [`data/flops/p-${i.toString(16).padStart(12, "0")}.json`, 5e5]);
   const app = [["index.html", 1e5], ["js/app.js", 1e5], ["data/worth.json", 1e5]];
@@ -195,7 +203,7 @@ test("publishing in several calls: the app comes last and whole", () => {
   assert.throws(() => batches([["data/a-0123456789ab.json", 40 * 2 ** 20]]), /bigger/);
 });
 test("a whole library", { skip: !process.env.LIBRARY }, () => {
-  const l = JSON.parse(fs.readFileSync(path.join(process.env.LIBRARY, "index.json")));
+  const l = entries(JSON.parse(fs.readFileSync(path.join(process.env.LIBRARY, "index.json"))));
   const all = l.map((x) => ({ match: x.match, id: x.id, text: packSolved(fs.readFileSync(path.join(process.env.LIBRARY, x.id + ".bin")), bytesOf) }));
   const g = together(all);
   assert.equal(g.flatMap((x) => x.flops).length, l.length);

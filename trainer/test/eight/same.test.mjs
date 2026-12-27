@@ -10,6 +10,7 @@ import { pathToFileURL } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { install, rawEngine, stopWorkers } from "../core/shim.mjs";
 import { solved } from "../flops/solved.mjs";
+import { entries } from "../../web/js/stored.js";
 globalThis.pokeyAllSpots = false;
 // PREFLOP, ENGINE and FLOPS: other charts and stored flops, to see whether the spots stay reliable with them.
 install({ data: { ...(process.env.PREFLOP && { "preflop.bin": process.env.PREFLOP }), ...(process.env.ENGINE && { "engine.wasm": process.env.ENGINE }) } });
@@ -122,7 +123,7 @@ test("pots after the flop: the same ranges, pot and stacks, so the same solution
 
 test("stored flops were solved with the ranges that reliable pots have at every table", async (t) => {
   const dir = process.env.FLOPS ? pathToFileURL(process.env.FLOPS + "/") : new URL("../../web/data/flops/", import.meta.url);
-  const list = JSON.parse(fs.readFileSync(new URL("index.json", dir))).filter((e) => T.sureLine(e.line, { n: e.players || 6, flop: true, stack: e.depth || 100 }));
+  const list = entries(JSON.parse(fs.readFileSync(new URL("index.json", dir)))).filter((e) => T.sureLine(e.line, { n: e.players || 6, flop: true, stack: e.depth || 100 }));
   if (!list.length) return t.skip("no reliable pot is stored here: they are solved on the device, from the ranges above");
   console.log(`     ${list.length} stored flops`);
   for (const e of list) {

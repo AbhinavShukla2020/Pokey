@@ -18,7 +18,7 @@ import { TELL, meetPre, weigh } from "./preflop-why.js";
 import { equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught, worthWaiting } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { recorded, ungraded } from "./menu.js";
-import { MATCHUPS, bigOpen, canon, depthOf, flopOf, inLibrary, kept, lineKey, lineOf, onHand, openBook, openOf, opened as ownFlops, optAt, recolour, tellAt, useLibrary } from "./flop-pool.js";
+import { MATCHUPS, bigOpen, byShare, canon, depthOf, flopOf, inLibrary, kept, lineKey, lineOf, onHand, openBook, openOf, opened as ownFlops, optAt, recolour, tellAt, useLibrary } from "./flop-pool.js";
 import { GONE, noFlop } from "./menu.js";
 import { openLimit } from "./open-limit.js";
 import { acting, bigNow, bigOpens, bigTables, linesOf, looseNow, loosely, looseThreeBets, openingChart, preKey, preOpt, readPreKey, seatsFor, wantedSeats } from "./seats.js";
@@ -584,10 +584,11 @@ async function postflopDeal(what, opt) {
     if (opt.signal?.aborted) throw new Error("cancelled");
     if (!sides.length) throw noFlop(why === "lost" ? OFFLINE : NO_FLOPS);
     // First a matchup, then one of its flops, so a matchup with many flops does not crowd out the rest.
-    const fresh = sides.filter((s) => !opt.flops?.includes(flopName(s.entry)));
+    const isFresh = (s) => !opt.flops?.includes(flopName(s.entry));
+    const fresh = sides.filter(isFresh);
     const from = fresh.length ? fresh : sides;
-    const groups = [...new Set(from.map((s) => s.entry.match + s.p))].map((g) => from.filter((s) => s.entry.match + s.p === g));
-    const it = pick(groups[draw(groups.map((g) => Math.sqrt(shareOf(g[0].entry)) * (what.sides || sizeFits(g[0].entry, to) ? 1 : 0.1) * (opt.pos?.[seatName(g[0].entry, g[0].p)] ?? 1)))]);
+    const groups = [...new Set(from.map((s) => s.entry.match + s.p))].map((g) => sides.filter((s) => s.entry.match + s.p === g));
+    const it = byShare(groups[draw(groups.map((g) => Math.sqrt(shareOf(g[0].entry)) * (what.sides || sizeFits(g[0].entry, to) ? 1 : 0.1) * (opt.pos?.[seatName(g[0].entry, g[0].p)] ?? 1)))], { of: (s) => s.entry, fresh: isFresh });
     const p = it.p;
     // Dealt in new suits each time: the same problem, so the same solution, but not the same picture.
     const entry = recolour(it.entry);
@@ -986,7 +987,7 @@ export function planDrill(p, { everything = false } = {}) {
   }, "quick", { get: () => atOnce(d) });
 }
 /**
- * The stored flops a plan can be tested on: [{entry, p, from}], one for each board, the likelier pots first in the draw. `from` is the flop as the
+ * The stored flops a plan can be tested on: [{entry, p, from}], one for each board, the likelier pots and flops first in the draw. `from` is the flop as the
  * library lists it; `keep(list)` says which of those may be graded by (usable() in range-spots.js). Never one solved on this device.
  */
 export async function planFlops(p, keep = (l) => l) {
@@ -998,7 +999,7 @@ export async function planFlops(p, keep = (l) => l) {
   let left = sidesNow(planSpots(p, true)).map((x) => ({ ...x, from: listed.get(flopName(x.entry)) })).filter((x) => x.from);
   const out = [];
   while (left.length) {
-    const x = left[draw(left.map((s) => shareOf(s.entry)))];
+    const x = left[draw(left.map((s) => shareOf(s.entry) * (s.from.w || 1e-9)))];
     out.push(x);
     left = left.filter((s) => canon(s.entry.board) !== canon(x.entry.board));
   }
@@ -1204,14 +1205,14 @@ export async function fullHand(opt = {}) {
   await tableKnown();
   const how = { now: true, onProgress: opt.onProgress };
   const pool = flops().flatMap((e) => dealtAt(e, tableNow()) || []).filter((e) => depthOf(e) === 100 && (opt.entry || !onlySure() || sureFlop(e)));
-  const fresh = pool.filter((e) => !opt.flops?.includes(flopName(e)));
-  let from = fresh.length ? fresh : pool;
+  const isFresh = (e) => !opt.flops?.includes(flopName(e));
+  let from = pool;
   if (!opt.entry && !from.length) throw noFlop(NO_FLOPS);
   let entry = opt.entry;
   let tree = entry && (await bookOf(entry));
   while (!tree) {
-    const match = pick([...new Set(from.map((e) => e.match))]);
-    const base = pick(from.filter((e) => e.match === match));
+    const match = pick([...new Set((from.some(isFresh) ? from.filter(isFresh) : from).map((e) => e.match))]);
+    const base = byShare(from.filter((e) => e.match === match), { fresh: isFresh });
     entry = recolour(base);
     tree = await bookOf(entry).catch((e) => {
       from = from.filter((x) => x !== base); // its file cannot be had: another one

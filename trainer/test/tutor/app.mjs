@@ -5,6 +5,7 @@ import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import "../core/dom.mjs";
 import { install, stopWorkers } from "../core/shim.mjs";
+import { entries } from "../../web/js/stored.js";
 
 install();
 globalThis.pokeyAllSpots ??= true; // see web/js/trust.js
@@ -32,7 +33,7 @@ const plain = globalThis.fetch;
 globalThis.fetch = async (u) => {
   const f = path.basename(String(u));
   if (f === "index.json" && String(u).includes("flops/")) {
-    const list = await (await plain(u)).json();
+    const list = entries(await (await plain(u)).json());
     return { ok: true, json: async () => [...list, ...more.filter((x) => !list.some((y) => y.id === x.id))] };
   }
   const own = more.find((x) => x.id + ".bin" === f);

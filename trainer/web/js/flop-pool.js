@@ -35,6 +35,36 @@ const optOf = (depth, players = 6) => ({ ...(depth !== 100 && { stack: depth }),
 /** Options for preflop() at the table and stacks of an entry. */
 export const optAt = (e) => optOf(depthOf(e), e.players);
 
+/* ---------- how often a flop comes ---------- */
+
+const kindOf = (board) => {
+  const cards = parse(board);
+  return `${new Set(cards.map((c) => c & 3)).size}${new Set(cards.map((c) => c >> 2)).size}`;
+};
+/**
+ * One of these flops of one kind of pot, each about as often as real cards bring one like it: by the share the library's list gives it (`w`, worked out in
+ * flop-set.mjs), and not evenly, since some kinds were solved far more often than they come. `of(x)` is the entry of x. Where the flop drawn is not
+ * `fresh(x)`, a fresh one with as many suits and ranks takes its place, then any fresh one, then one seen before. A flop without a share comes only when
+ * there is nothing else.
+ */
+export function byShare(list, { of = (x) => x, fresh = () => true, random = Math.random } = {}) {
+  const w = (x) => of(x).w || 0;
+  const real = list.filter((x) => w(x) > 0);
+  const one = (l) => {
+    let t = random() * sum(l.map(w));
+    return l.find((x) => (t -= w(x)) < 0) || l.at(-1);
+  };
+  if (!real.length) {
+    const l = list.filter(fresh);
+    return (l.length ? l : list)[Math.floor(random() * (l.length || list.length))];
+  }
+  const x = one(real);
+  if (fresh(x)) return x;
+  const left = real.filter(fresh);
+  const same = left.filter((y) => kindOf(of(y).board) === kindOf(of(x).board));
+  return same.length ? one(same) : left.length ? one(left) : x;
+}
+
 /* ---------- who plays whom ---------- */
 
 // [match, line before the flop, how often it comes up]. R is the solver's own raise size. Shares of all hands for the

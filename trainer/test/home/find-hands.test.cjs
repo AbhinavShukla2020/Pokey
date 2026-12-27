@@ -1,5 +1,6 @@
 // NODE_PATH=<playwright>/node_modules URL=http://localhost:8171/ [ENGINE=webkit] [SHOTS=folder] node find-hands.test.cjs   Finding one's own hands: filters, order, tags, and what they lead to.
 const pw = require("playwright");
+const { entries } = require("../../web/js/stored.js");
 const url = process.env.URL || "http://localhost:8123/";
 const { SHOTS, ENGINE = "chromium" } = process.env;
 let failed = 0;
@@ -42,7 +43,7 @@ const seed = (p) => p.evaluate(async () => {
       localStorage.setItem("pokey-theme", t);
       if (!localStorage["pokey:meta:settings"]) localStorage["pokey:meta:settings"] = JSON.stringify({ theme: t, game: "live12", stakes: "live $1/$2", seats: 8, money: true, opens: 4 });
     }, theme);
-    await ctx.route("**/data/flops/index.json*", async (r) => r.fulfill({ json: [...(await (await r.fetch()).json()), ...more] }));
+    await ctx.route("**/data/flops/index.json*", async (r) => r.fulfill({ json: [...entries(await (await r.fetch()).json()), ...more] }));
     const p = await ctx.newPage();
     p.setDefaultTimeout(60000);
     p.on("pageerror", (e) => errs.push(e.stack || String(e)));

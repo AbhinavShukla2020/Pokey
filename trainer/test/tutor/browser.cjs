@@ -5,6 +5,7 @@
 const { chromium } = require("playwright");
 const theme = require("../theme/dark.cjs");
 const assert = require("node:assert/strict");
+const { entries } = require("../../web/js/stored.js");
 const { fakeClaude, drills, sessions } = require("./fakes.js");
 
 const URL = process.env.APP || "http://localhost:8123/";
@@ -19,7 +20,7 @@ const shots = process.argv[2];
     const p = await ctx.newPage();
     p.bad = [];
     // Hands and boards below are those of the sample flop, whatever else ships with the app.
-    await p.route("**/data/flops/index.json", async (r) => r.fulfill({ json: (await (await r.fetch()).json()).filter((x) => x.id === "btn-bb4-Kd8c5h") }));
+    await p.route("**/data/flops/index.json", async (r) => r.fulfill({ json: entries(await (await r.fetch()).json()).filter((x) => x.id === "btn-bb4-Kd8c5h") }));
     // The test server has no api/, and a missing drills.js is one of the cases.
     p.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && p.bad.push(m.text()));
     p.on("pageerror", (e) => p.bad.push(String(e)));

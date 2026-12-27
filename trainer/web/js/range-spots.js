@@ -2,6 +2,7 @@
 // solved on this device is never used here, and neither is one solved in place of a file that did not arrive: then there is no question.
 import { COMBOS, parse, rank, texture } from "./cards.js";
 import { RARE, seatsOf } from "./model.js";
+import { byShare } from "./flop-pool.js";
 import { openFlop } from "./tree.js";
 import { replay, sureEntry } from "./drills.js";
 import { onlySure } from "./trust.js";
@@ -43,7 +44,7 @@ export const jobs = (list) => list.flatMap((e) => spotsOf(e, RARE).filter(worthI
 /** Is there anything to play in this list? */
 export const hasRanges = (list) => jobs(usable(list)).length > 0;
 
-/** A decision to deal: {e, s}. `past`: keys dealt before, the latest last; those come again last of all. Pots, then what is decided, then the flop, so that no pot comes more often for having more flops. */
+/** A decision to deal: {e, s}. `past`: keys dealt before, the latest last; those come again last of all. Pots, then what is decided, then the flop by its share (byShare in flop-pool.js), so that no pot and no kind of flop comes more often for having more flops. */
 export function deal(list, { past = [], random = Math.random } = {}) {
   const all = jobs(list);
   if (!all.length) return null;
@@ -52,9 +53,9 @@ export function deal(list, { past = [], random = Math.random } = {}) {
   const fresh = all.filter((x) => seen(x) < 0);
   const from = fresh.length ? fresh : [...all].sort((a, b) => seen(a) - seen(b)).slice(0, Math.ceil(all.length / 3));
   const match = one([...new Set(from.map((x) => x.e.match))]);
-  const mine = from.filter((x) => x.e.match === match);
-  const job = one([...new Set(mine.map((x) => x.job))]);
-  return one(mine.filter((x) => x.job === job));
+  const job = one([...new Set(from.filter((x) => x.e.match === match).map((x) => x.job))]);
+  const again = new Set(from);
+  return byShare((fresh.length ? all : from).filter((x) => x.job === job), { of: (x) => x.e, fresh: (x) => again.has(x), random });
 }
 export const keyOf = ({ e, s }) => `${e.id}|${s.steps.join(".")}`;
 

@@ -101,7 +101,7 @@ export async function prepare(dir) {
   for (const kind of ["flops", "multi"]) {
     const list = `data/${kind}/index.json`;
     if (!fs.existsSync(at(list))) continue;
-    const plain = JSON.parse(fs.readFileSync(at(list), "utf8"));
+    const plain = entries(JSON.parse(fs.readFileSync(at(list), "utf8")));
     const texts = plain.map((x) => {
       const file = `data/${kind}/${x.id}.bin`;
       gone.push(file);

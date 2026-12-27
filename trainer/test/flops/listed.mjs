@@ -1,5 +1,7 @@
 // More pots in the list of solved flops, for tests of what Practice offers. There are no files behind them, so they can be offered but not dealt.
 // Call it after what puts `fetch` in place and before anything loads the app's modules.
+import { entries } from "../../web/js/stored.js";
+
 const betting = { bet: [[0.33, 0.75], [0.5, 1], [0.75, 1.3]], raise: [[0.75], [0.75], [0.75]] };
 const POTS = [
   ["btn-bb", "BTN vs BB", "f f f r2.5 f c", 5.5, 97.5], ["co-bb", "CO vs BB", "f f r2.5 f f c", 5.5, 97.5], ["utg-bb", "UTG vs BB", "r2.5 f f f f c", 5.5, 97.5],
@@ -14,7 +16,7 @@ export function listed() {
   const plain = globalThis.fetch;
   globalThis.fetch = async (u, o) => {
     if (!/flops\/index\.json$/.test(String(u))) return plain(u, o);
-    const real = await (await plain(u, o)).json();
+    const real = entries(await (await plain(u, o)).json());
     return { ok: true, json: async () => [...real, ...list] };
   };
 }

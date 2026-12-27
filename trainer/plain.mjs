@@ -105,9 +105,9 @@ export function packText(list) {
 const LIST = "The solved flops, by kind of pot. What all flops of a pot have in common is under same, the rest has one line a flop, in the order of own. "
   + "file is a place in files. root is the first decision, reply the one after a check: acts what can be done, mix how often the whole range does it, ev its average in big blinds. face: after each bet on the flop, by the places of the actions that lead to it, how often the other player folds, calls and raises. "
   + "exploit: how far from perfect play, as a share of the pot. w: how much a flop counts in an average over all flops. kb: its size.";
-/** The list of js/tree.js with nothing said twice; `entries` in js/stored.js turns it back. */
+/** The list of js/tree.js with nothing said twice; `entries` in js/stored.js turns it back. Our own copy has it in this form too (index.mjs), with no `file`. */
 export function listText(list) {
-  const files = [...new Set(list.map((x) => x.file))];
+  const files = [...new Set(list.flatMap((x) => x.file || []))];
   const flat = (x) => Object.fromEntries(Object.entries(x).flatMap(([k, v]) => (k === "root" || k === "reply" ? Object.entries(v).map(([a, b]) => [`${k}.${a}`, b]) : [[k, v]])));
   const pots = [];
   for (const x of list.map(flat)) {

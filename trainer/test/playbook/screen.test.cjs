@@ -4,11 +4,13 @@
 const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
+const { entries } = require("../../web/js/stored.js");
+const listed = (dir) => entries(JSON.parse(fs.readFileSync(path.join(dir, "index.json"))));
 const url = process.env.URL || "http://localhost:8123/";
 const out = path.join(process.env.OUT || path.join(process.env.TMPDIR || "/tmp", "chk"), "playbook");
 fs.mkdirSync(out, { recursive: true });
 const own = path.join(__dirname, "../../web/data/flops");
-const lib = process.env.LIBRARY === "none" ? "" : process.env.LIBRARY || (JSON.parse(fs.readFileSync(path.join(own, "index.json"))).length > 24 ? own : "");
+const lib = process.env.LIBRARY === "none" ? "" : process.env.LIBRARY || (listed(own).length > 24 ? own : "");
 let failed = 0;
 const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.log("FAIL " + what)));
 const every = (a) => ({ strong: a, top: a, draw: a, weak: a, miss: a });
@@ -17,7 +19,7 @@ const PLANS = {
   "playbook-many": { ...base, made: 2, hero: "CO", players: 3, does: every("check") },
   "playbook-fish": { ...base, made: 1, hero: "CO", flop: { high: "low" }, does: { ...every("check"), strong: "big" }, note: "Fish at my table never fold a pair." },
 };
-const STUDY = lib && JSON.parse(fs.readFileSync(path.join(lib, "index.json"))).find((x) => x.match === "btn-bb").id;
+const STUDY = lib && listed(lib).find((x) => x.match === "btn-bb").id;
 (async () => {
   const b = await chromium.launch();
   for (const [w, theme, whole] of [[390, "dark", true], [1280, "light", true], [390, "light", false], [1280, "dark", false]]) {
@@ -30,7 +32,7 @@ const STUDY = lib && JSON.parse(fs.readFileSync(path.join(lib, "index.json"))).f
       const f = path.join(lib, path.basename(new URL(r.request().url()).pathname));
       if (!fs.existsSync(f)) return r.fulfill({ status: 404, body: "" });
       if (!f.endsWith(".json")) return r.fulfill({ body: fs.readFileSync(f), contentType: "application/octet-stream" });
-      const l = JSON.parse(fs.readFileSync(f));
+      const l = listed(lib);
       return r.fulfill({ json: full ? l : l.filter((x) => x.match === "btn-bb" && x.board[0] === "A").slice(0, 4) });
     });
     await ctx.addInitScript(([docs]) => {

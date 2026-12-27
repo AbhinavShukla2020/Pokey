@@ -13,6 +13,10 @@
     "hj-co": "f R c f f f",
     "utg-co": "R f c f f f",
     "utg-hj": "R c f f f f",
+    "btn-sb": "f f f R c f",
+    "co-sb": "f f R f c f",
+    "hj-sb": "f R f f c f",
+    "utg-sb": "R f f f c f",
     "limper-bb": "f f f c f x",
     "co-btn5": "f f r5 c f f",
     "hj-btn5": "f r5 f c f f",
@@ -53,6 +57,13 @@
     "utg-hj34": "L R f f f f c",
     "btn-sb3": "f f f R R f c",
     "btn-bb3": "f f f R f R c",
+    "hj-btn3": "f R f R f f c",
+    "utg-btn3": "R f f R f f c",
+    "utg-co3": "R f R f f f c",
+    "utg-hj3": "R R f f f f c",
+    "utg-sb3": "R f f f R f c",
+    "hj-bb3": "f R f f f R c",
+    "utg-bb3": "R f f f f R c",
     "co-btn3": "f f R R f f c",
     "sb-bb3": "f f f f R R c",
     "co-sb3": "f f R f R f c",
@@ -72,6 +83,8 @@
     {"what": "3-bets after the larger open, 4.2 bb: the answers to a 3-bet were trained at that size, and at 5 bb they lose", "flops": 12, "matches": ["btn-bb34", "co-btn34", "hj-btn34", "utg-btn34", "co-bb34", "hj-co34", "utg-co34", "utg-hj34"]},
     {"what": "More flops for the first step", "flops": 24, "matches": ["btn-bb", "co-bb", "hj-bb", "utg-bb", "co-btn", "hj-btn", "utg-btn", "hj-co", "utg-co", "utg-hj"]},
     {"what": "3-bets after a raise of the usual size", "flops": 12, "matches": ["btn-bb3", "btn-sb3", "co-btn3"]},
-    {"what": "3-bets by the blinds and 4-bets", "flops": 6, "matches": ["sb-bb3", "co-bb3", "co-sb3", "co-btn4", "btn-bb4"]}
+    {"what": "3-bets by the blinds and 4-bets", "flops": 6, "matches": ["sb-bb3", "co-bb3", "co-sb3", "co-btn4", "btn-bb4"]},
+    {"what": "Raises of the usual size, called by the small blind", "flops": 36, "matches": ["btn-sb", "co-sb", "hj-sb", "utg-sb"]},
+    {"what": "3-bets after a raise of the usual size, from the other seats", "flops": 36, "matches": ["hj-btn3", "utg-btn3", "utg-co3", "utg-hj3", "utg-sb3", "hj-bb3", "utg-bb3"]}
   ]
 }
