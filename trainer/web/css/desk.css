@@ -27,7 +27,9 @@ h1{font-size:28px}
 }
 @media(min-width:981px),(min-height:501px){
 @container (min-width:700px){
-.study .wk{--above:286px}.study .wk.pf{--above:358px}
+.study .wk{--above:286px}
+/* before the flop the chart, its key, the row of actions and the menu under it all stand on the first screen */
+.study .wk.pf{--above:408px}.study .wk.pf>.wk-main{gap:8px}
 .study .wk.pf:not(.both){grid-template-areas:"line line" "main acts" "main felt" "main more"}
 .study .wk:not(.pf,.both):not(:has(>.wk-acts)){grid-template-areas:"line line" "main felt" "main more";grid-template-rows:auto auto 1fr}
 .wk-more,.wk-acts{padding:14px 16px 16px;align-self:start}
