@@ -68,8 +68,11 @@ it("a check: only stored flops, in short time, and sizes left open", async () =>
   const steps = [];
   const c = await C.checkPlan(p, { onStep: (x) => steps.push(x) });
   assert.ok(!steps.some((x) => x.solving), "nothing was solved");
-  assert.equal(c.flops.length, 6);
-  assert.equal(new Set(c.flops).size, 6);
+  assert.equal(c.flops.length, C.FLOPS);
+  assert.equal(new Set(c.flops).size, C.FLOPS);
+  const few = plan({ hero: "BTN", foe: "BB", flop: { high: "ace", suits: "mono" }, does: every("small") });
+  const d = await C.checkPlan(few);
+  assert.ok(d.only < C.FLOPS && d.flops.length === d.only && C.verdict(few, d).lines.join(" ").includes(`Only ${d.only} of our solved flops fit`), "fewer are all taken, and counted");
   assert.ok(c.coarse && c.by.find((x) => x.h === "top").act === "bet");
   const v = C.verdict(p, c);
   console.log(v.head, "|", v.lines.join(" "));

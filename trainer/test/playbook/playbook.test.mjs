@@ -32,6 +32,8 @@ test("flops and turn cards", () => {
   assert.deepEqual(B.turnKinds(c("Js8s3h"), c("2d")[0]), ["blank"]);
   assert.ok(!B.turnKinds(c("JsTd3h"), c("As")[0]).includes("flush"), "one card of a suit is no flush draw");
   assert.deepEqual(B.turnKinds(c("Ah7h2h"), c("9h")[0]), ["flush"], "a fourth heart does not change little");
+  for (const [flop, card] of [["8h7c6d", "5s"], ["9h8c2d", "7s"], ["Jh9c3d", "Ts"], ["Ah5c4d", "3s"], ["8h8c7d", "6s"]]) assert.ok(B.turnKinds(c(flop), c(card)[0]).includes("straight"), `${card} on ${flop} brings straights`);
+  for (const [flop, card] of [["8h7c6d", "2s"], ["Kh9c2d", "Ts"], ["Jh8c3d", "2d"]]) assert.deepEqual(B.turnKinds(c(flop), c(card)[0]), ["blank"], `${card} on ${flop} brings none, or one gutshot`);
 });
 
 test("seats are the same seat at tables of other sizes", () => {
@@ -121,6 +123,15 @@ test("the count and its words", () => {
   // A right play that costs too little to tell counts for nothing either way.
   const tie = run([deal("AhQh", 0, 0.02), deal("7h6h", 1)]);
   assert.equal(tie.how !== "loses", true);
+  // Flops that say different things: where another draw of them could turn the verdict there is none.
+  const mixed = (n, of) => { const t = C.begin(); for (let i = 0; i < n; i++) C.count(t, p, { board: "AsKd4c", all: [deal("AhQh", i % of ? 1 : 0, 0.7), deal("7h6h", 1)] }); return C.sumUp(t, p); };
+  const open = mixed(24, 6);
+  assert.equal(open.how, "unsure", `${open.sure}`);
+  const w = C.verdict(p, open);
+  assert.match(w.head + w.lines.join(" "), /^Not enough flops to be sure.*on 24 flops.*could be a different one/);
+  assert.doesNotMatch(w.lines.join(" "), /goes wrong|is better than/);
+  assert.equal(run([deal("AhQh", 1), deal("7h6h", 1)], 24).sure, 1);
+  assert.match(C.verdict(p, { ...good, only: 6 }).lines.join(" "), /Only 6 of our solved flops fit this plan, and all of them were looked at/);
   // Silent about a kind of hand: said, and not counted as right.
   const half = { ...p, does: { miss: "small" } };
   const t = C.begin();

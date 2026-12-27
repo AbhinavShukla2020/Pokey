@@ -8,9 +8,12 @@ import { planFlops, planReach, wholeFlop } from "./drills.js";
 import { closeUnder, recorded } from "./menu.js";
 import { usable } from "./range-spots.js";
 
-/** Flops a check looks at. With fewer there is no verdict. */
-export const FLOPS = 6;
-export const MOST = 12;
+/** Flops a check looks at, or all that fit where they are fewer. With fewer than LEAST there is no check. MOST: as many as a second, longer one takes. */
+export const FLOPS = 24;
+export const LEAST = 6;
+export const MOST = 48;
+/** A verdict is given only when at least this share of other draws of flops like these would have led to the same one, and more where few flops speak for it. */
+export const sureAt = (n) => (n >= FLOPS ? 0.8 : 0.9);
 /** Shares of the pot: a plan that gives up less than LITTLE each time costs next to nothing, more than MUCH is a leak. */
 export const LITTLE = 0.01;
 export const MUCH = 0.02;
@@ -34,7 +37,7 @@ export async function flopsFor(p) {
   return { all, n: all.length, coarse: p.street === "flop" && all.some((x) => closeUnder(recorded(x.from.betting)) > 0) };
 }
 /** Why there is no verdict with `n` flops, or "". */
-export const tooFew = (n) => (n >= FLOPS ? "" : `Can't check this one yet. ${n ? `Only ${n} of our solved flops fit${n === 1 ? "s" : ""} this plan` : "None of our solved flops fits this plan"}, and it takes ${FLOPS} to say anything.`);
+export const tooFew = (n) => (n >= LEAST ? "" : `Can't check this one yet. ${n ? `Only ${n} of our solved flops fit${n === 1 ? "s" : ""} this plan` : "None of our solved flops fits this plan"}, and it takes ${LEAST} to say anything.`);
 
 const zero = () => ({ w: 0, ok: 0, bad: 0, cost: 0, bb: 0 });
 /** Add one graded play. `loss` counts only where the play was wrong: what the solution cannot tell from nothing is nothing. */
@@ -57,7 +60,7 @@ function gradeOf(word, d, at, coarse) {
 /** An empty count, and one more flop (wholeFlop) added to it. */
 export const begin = (coarse = false) => ({ coarse, flops: [], total: 0, none: 0, all: zero(), by: {}, wrong: [] });
 export function count(t, p, flop) {
-  const here = zero();
+  const here = { all: zero(), by: {} }; // this flop alone, so that sureOf() can deal the flops anew
   for (const { d, w } of flop.all) {
     t.total += w;
     const s = says(p, d);
@@ -66,16 +69,16 @@ export function count(t, p, flop) {
       continue; // otherwise it is silent about this hand
     }
     const g = gradeOf(s.word, d, s, t.coarse);
-    const row = (t.by[s.hand] ??= { ...zero(), acts: {} });
-    for (const x of [t.all, here, row]) put(x, g, w, d.pot);
+    const rows = [t, here].map((x) => (x.by[s.hand] ??= { ...zero(), acts: {} }));
+    for (const x of [t.all, here.all, ...rows]) put(x, g, w, d.pot);
     for (const [word] of DOES[p.facing]) {
       if (t.coarse && SIZED.includes(word)) continue;
       const other = gradeOf(word, d, null, t.coarse);
-      if (other) put((row.acts[word] ??= zero()), other, w, d.pot);
+      if (other) for (const row of rows) put((row.acts[word] ??= zero()), other, w, d.pot);
     }
     if (counts(g) && g.score < 100) t.wrong.push({ c: d.hero.cards, b: d.board, k: d.key, p: d.seats[d.hero.seat].name, h: s.hand, a: s.i, to: d.freq.indexOf(Math.max(...d.freq)), acts: d.acts, pot: d.pot, loss: (g.loss || 0) / d.pot, w });
   }
-  t.flops.push({ b: flop.board, ok: here.ok, bad: here.bad, cost: here.ok + here.bad ? here.cost / (here.ok + here.bad) : 0 });
+  t.flops.push({ b: flop.board, ...here });
   return t;
 }
 
@@ -92,31 +95,63 @@ const round = (x, n = 4) => Math.round(x * 10 ** n) / 10 ** n;
  *           be done in our solutions, which have no raise over a raise
  *   better  another play for that kind of hand that loses clearly less
  *   coarse  bet sizes were not judged; `act` and `better` are then "bet" for any size
- *   how     "holds" (and with no kind of hand it goes wrong), "cheap" (often not the best play, and it hardly matters), "mostly", "loses", or "few" (too little to say anything)
+ *   how     "holds" (and with no kind of hand it goes wrong), "cheap" (often not the best play, and it hardly matters), "mostly", "loses", "few" (too little to say anything), or "unsure" (other flops
+ *           of the kind could well have led to another of these words); sure: how often other draws of these flops lead to the same one
+ *   only    how many flops fit, where that is fewer than were asked for (checkPlan)
  */
 export function sumUp(t, p, now = Date.now()) {
   const { all } = t;
-  const by = HANDS.filter(([k]) => t.by[k]).map(([h]) => {
-    const x = t.by[h];
-    const act = t.coarse && SIZED.includes(p.does[h]) ? "bet" : p.does[h];
-    // Judged on at least as many hands as the plan's own play, so that a play is not "better" because most of it could not be graded.
-    const alt = Object.entries(x.acts).filter(([w, y]) => w !== act && (t.coarse || w !== "bet") && !(act === "bet" && w !== "check") && graded(y) >= 0.7 * graded(x)).sort((a, b) => per(a[1]) - per(b[1]))[0];
-    const gain = alt ? per(x) - per(alt[1]) : 0;
-    return { h, act, n: round(x.w / (all.w || 1), 2), unsure: round(1 - graded(x) / (x.w || 1), 2), right: round(share(x), 3), cost: round(per(x)), ...(gain > 0.005 && share(alt[1]) > share(x) && { better: alt[0], gain: round(gain) }) };
-  });
-  const [right, cost] = [share(all), per(all)];
-  const few = t.flops.length < FLOPS || graded(all) < 0.35 * all.w;
+  const { by, right, cost, how } = judge(t, p, t.flops.length);
   // The dearest mistakes, one of a kind of hand and flop.
   const seen = new Set();
   const show = [...t.wrong].sort((a, b) => b.loss * Math.sqrt(b.w) - a.loss * Math.sqrt(a.w)).filter((x) => {
     const k = x.h + x.b.join();
     return kindOf(x.acts[x.a]) + x.to !== kindOf(x.acts[x.to]) + x.a && !seen.has(k) && seen.add(k);
   }).slice(0, 3).map(({ acts, w, ...x }) => ({ ...x, loss: round(x.loss), acts: acts.map((a) => a.t + (a.to ?? "") + (a.allin ? "!" : "")) }));
+  const sure = how === "few" ? 1 : sureOf(t, p, how);
   return {
     sign: signOf(p), t: now, ...(t.coarse && { coarse: true }), flops: t.flops.map((x) => x.b), right: round(right, 3), cost: round(cost), bb: round(per(all, "bb"), 3), unsure: round(1 - graded(all) / (all.w || 1), 2), silent: round(1 - (all.w + t.none) / (t.total || 1), 2), ...(t.none > 0 && { none: round(t.none / (t.total || 1), 2) }), by, show,
-    how: few ? "few" : cost < LITTLE && !by.some(wrongWith) ? (right >= 0.85 ? "holds" : "cheap") : cost < MUCH && right >= 0.7 ? "mostly" : cost < LITTLE ? "cheap" : "loses",
+    how: sure < sureAt(t.flops.length) ? "unsure" : how, sure: round(sure, 2),
   };
 }
+/** Kinds of hands and verdict of a count, `n` its number of flops. */
+function judge({ all, by: rows, coarse }, p, n) {
+  const by = HANDS.filter(([k]) => rows[k]).map(([h]) => {
+    const x = rows[h];
+    const act = coarse && SIZED.includes(p.does[h]) ? "bet" : p.does[h];
+    // Judged on at least as many hands as the plan's own play, so that a play is not "better" because most of it could not be graded.
+    const alt = Object.entries(x.acts).filter(([w, y]) => w !== act && (coarse || w !== "bet") && !(act === "bet" && w !== "check") && graded(y) >= 0.7 * graded(x)).sort((a, b) => per(a[1]) - per(b[1]))[0];
+    const gain = alt ? per(x) - per(alt[1]) : 0;
+    return { h, act, n: round(x.w / (all.w || 1), 2), unsure: round(1 - graded(x) / (x.w || 1), 2), right: round(share(x), 3), cost: round(per(x)), ...(gain > 0.005 && share(alt[1]) > share(x) && { better: alt[0], gain: round(gain) }) };
+  });
+  const [right, cost] = [share(all), per(all)];
+  const few = n < LEAST || graded(all) < 0.35 * all.w;
+  const how = few ? "few" : cost < LITTLE && !by.some(wrongWith) ? (right >= 0.85 ? "holds" : "cheap") : cost < MUCH && right >= 0.7 ? "mostly" : cost < LITTLE ? "cheap" : "loses";
+  return { by, right, cost, how };
+}
+/** How often a draw of as many flops from these (each can come more than once) leads to the same verdict: what chance alone does to it. */
+function sureOf(t, p, how) {
+  const add = (x, y) => { for (const k of Object.keys(y)) x[k] = (x[k] || 0) + y[k]; };
+  const plain = ({ acts, ...x }) => x;
+  let seed = 1; // the same flops always get the same answer
+  const pick = () => (seed = (seed * 48271) % 2147483647) % t.flops.length;
+  let same = 0;
+  for (let i = 0; i < DRAWS; i++) {
+    const s = { all: zero(), by: {}, coarse: t.coarse };
+    for (let j = 0; j < t.flops.length; j++) {
+      const f = t.flops[pick()];
+      add(s.all, f.all);
+      for (const [h, x] of Object.entries(f.by)) {
+        const row = (s.by[h] ??= { ...zero(), acts: {} });
+        add(row, plain(x));
+        for (const [w, y] of Object.entries(x.acts)) add((row.acts[w] ??= zero()), y);
+      }
+    }
+    same += judge(s, p, t.flops.length).how === how;
+  }
+  return same / DRAWS;
+}
+const DRAWS = 200;
 
 /** Is this a kind of hand the plan goes wrong with? */
 const wrongWith = (x) => !!x.better || (x.right < 0.7 && x.cost >= LITTLE);
@@ -128,11 +163,12 @@ const handSay = (h) => HANDS.find((x) => x[0] === h)[2];
 export function verdict(p, c, money = (x) => `${x.toFixed(2)} bb`) {
   if (!c) return { head: "Not checked yet", tone: "soft", lines: ["Nobody knows yet whether this plan is any good."] };
   const n = c.flops.length;
-  const left = [c.unsure >= 0.1 && `${outOf(c.unsure).replace(/^0 of/, "1 of")} hands could not be graded: too close, or our answer is not sure enough. They are left out.`, c.silent >= 0.02 && "It says nothing about some kinds of hands. Those were not tested.", c.none > 0 && "Our solved flops have no further raise here. So the hands you would raise once more were not tested."].filter(Boolean);
-  if (c.how === "few") return { head: "Too little to say", tone: "soft", lines: [n < FLOPS ? `Only ${n} flop${n === 1 ? " was" : "s were"} looked at. It takes ${FLOPS} to say anything.` : "Most of these hands cannot be graded, so this plan is neither right nor wrong for us.", ...left] };
+  const left = [c.only && `Only ${c.only} of our solved flops fit this plan${n < c.only ? "" : `, and ${c.only > 1 ? "all of them were" : "it was"} looked at`}.`, c.unsure >= 0.1 && `${outOf(c.unsure).replace(/^0 of/, "1 of")} hands could not be graded: too close, or our answer is not sure enough. They are left out.`, c.silent >= 0.02 && "It says nothing about some kinds of hands. Those were not tested.", c.none > 0 && "Our solved flops have no further raise here. So the hands you would raise once more were not tested."].filter(Boolean);
+  if (c.how === "few") return { head: "Too little to say", tone: "soft", lines: [n < LEAST ? `Only ${n} flop${n === 1 ? " was" : "s were"} looked at. It takes ${LEAST} to say anything.` : "Most of these hands cannot be graded, so this plan is neither right nor wrong for us.", ...left] };
   const bad = c.by.filter(wrongWith).sort((a, b) => b.n * b.cost - a.n * a.cost);
   const wrong = bad.length ? `It goes wrong with ${listed(bad.map((x) => handSay(x.h)))}.` : "";
   const price = c.cost < 0.0005 ? "It gives up next to nothing." : `Following it costs about ${money(c.bb)} each time, ${(100 * c.cost).toFixed(1)}% of the pot.`;
+  if (c.how === "unsure") return { head: "Not enough flops to be sure", tone: "soft", lines: [`Right in ${outOf(c.right)} hands on ${n} flops. ${price}`, "With other flops of this kind the verdict could be a different one, so we give none.", ...left] };
   const open = c.coarse && Object.values(p.does).some((a) => SIZED.includes(a)); // a part of the plan was not tested
   const head = { holds: open ? "Right about when to bet" : "Your plan holds", cheap: "A cheap shortcut", mostly: "Mostly right", loses: "This plan loses money" }[c.how];
   return {
@@ -155,12 +191,13 @@ export async function checkPlan(p, { flops = FLOPS, signal, onStep } = {}) {
   const no = cannot(p);
   if (no) throw new Error(no);
   const pool = await flopsFor(p);
-  if (pool.n < FLOPS) throw new Error(tooFew(pool.n));
+  if (pool.n < LEAST) throw new Error(tooFew(pool.n));
   const t = begin(pool.coarse);
   const of = Math.min(flops, pool.n);
   let error = null;
   for (const it of pool.all) {
     if (t.flops.length >= of || signal?.aborted) break;
+    await new Promise((ok) => setTimeout(ok)); // the page draws and answers taps between two flops, also when all files are here already
     onStep?.({ done: t.flops.length, of, sum: t.flops.length ? sumUp(t, p) : null });
     try {
       const f = await wholeFlop(p, it, { signal, onProgress: (x) => onStep?.({ done: t.flops.length, of, solving: x }) });
@@ -172,7 +209,7 @@ export async function checkPlan(p, { flops = FLOPS, signal, onStep } = {}) {
     }
   }
   if (!t.flops.length) throw error || new Error("No flop came up that this plan speaks about.");
-  return sumUp(t, p);
+  return { ...sumUp(t, p), ...(pool.n < Math.min(flops, FLOPS) && { only: pool.n }) };
 }
 
 /** The plans in lines for the tutor. What was not tested is called that, and a note is the player's opinion. */

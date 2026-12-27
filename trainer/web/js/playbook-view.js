@@ -41,7 +41,7 @@ const seatOpts = (n) => order(n).map((i) => [SEATS[n][i], SEATS[n][i], , `${SEAT
 function mark(p) {
   const c = checkOf(p);
   if (!c) return p.players > 2 || p.pot !== "raised" ? ["soft", "Can't be checked"] : ["soft", "Not checked"];
-  return { holds: ["ok", "Holds"], cheap: ["ok", "Cheap shortcut"], mostly: ["warn", "Mostly right"], loses: ["bad", "Loses money"], few: ["soft", "Too little to say"] }[c.how] || ["soft", "Not checked"];
+  return { holds: ["ok", "Holds"], cheap: ["ok", "Cheap shortcut"], mostly: ["warn", "Mostly right"], loses: ["bad", "Loses money"], few: ["soft", "Too little to say"], unsure: ["soft", "Not sure yet"] }[c.how] || ["soft", "Not checked"];
 }
 const card = (p, open) => {
   const [tone, word] = mark(p);
@@ -195,10 +195,10 @@ function onePlan(el, u, { back, edit, close }) {
     const plain = (acts, i, pot) => (c.coarse && isAggro(acts[i]) ? (now.facing === "check" ? "bet" : "raise") : word(acts, i, pot));
     fill(out, h("h2", "Does it hold?"), h("p.pb-head", { class: v.tone }, v.head), v.lines.map((t, i) => h("p", { class: i ? "soft" : "" }, t)),
       c?.by.length > 1 && h("table.pb-by", h("caption.sr", "How the plan does with each kind of hand"), h("thead", h("tr", h("th", { scope: "col" }, "With"), h("th", { scope: "col" }, "You"), h("th", { scope: "col" }, "Right"))),
-        h("tbody", c.by.map((x) => h("tr", { class: x.unsure > 0.65 ? "" : x.better || x.right < 0.7 ? "off" : "" }, h("th", { scope: "row" }, handsOn(now.street).find((k) => k[0] === x.h)?.[1]), h("td", doing(now, x.act)), h("td.num", x.unsure > 0.65 ? "can't say" : m.outOf(x.right), x.better && h("small", `better: ${doing(now, x.better)}`)))))),
+        h("tbody", c.by.map((x) => h("tr", { class: c.how === "unsure" || x.unsure > 0.65 ? "" : x.better || x.right < 0.7 ? "off" : "" }, h("th", { scope: "row" }, handsOn(now.street).find((k) => k[0] === x.h)?.[1]), h("td", doing(now, x.act)), h("td.num", x.unsure > 0.65 ? "can't say" : m.outOf(x.right), c.how !== "unsure" && x.better && h("small", `better: ${doing(now, x.better)}`)))))),
       c?.show.length > 0 && c.how !== "few" && [h("h3", "Where it cost most"), h("ul.pb-show", c.show.map((x) => h("li", h("button", { type: "button", "aria-label": "Play this hand", onclick: () => go("practice", { spot: m.asSpot(now, x) }) }, h("span.pb-cards", cardRow(x.c, { small: true }), h("i", "on"), cardRow(x.b, { small: true })), h("span.soft", `Your plan: ${plain(m.actsOf(x), x.a, x.pot)}. Solver: ${plain(m.actsOf(x), x.to, x.pot)}.`)))))],
       !few && h("div.wrap", run(m, m.FLOPS), c && c.flops.length < Math.min(pool, m.MOST) && run(m, Math.min(pool, m.MOST))),
-      h("p.soft.pb-fine", c ? `Checked ${ago(c.t)} on ${c.flops.length} flops, picked at random among the solved ones that fit. Two good players, 100 bb each.` : `${pool} solved flops fit this plan. The app takes six of them, plays every hand your way, and grades each.${now.street === "flop" ? "" : " Later streets are solved on this device, which can take a few minutes on a phone."}`));
+      h("p.soft.pb-fine", c ? `Checked ${ago(c.t)} on ${c.flops.length} flops, picked at random among the solved ones that fit. Two good players, 100 bb each.` : `${pool} solved flops fit this plan. The app takes ${pool > m.FLOPS ? m.FLOPS : "all"} of them, plays every hand your way, and grades each.${now.street === "flop" ? "" : " Later streets are solved on this device, which can take many minutes on a phone. You can stop at any time and keep what it has found."}`));
   }
   async function check(m, flops) {
     const mine = planOf(u);
