@@ -138,7 +138,8 @@ const latest = () => reports()[0] || null;
 /* ---------- one stored answer, opened again ---------- */
 
 const opened = new Map();
-async function askAbout(m) {
+/** Opens the tutor about a stored answer (from leaks.flatten()). */
+export async function askAbout(m) {
   const key = m.t + m.k;
   if (!opened.has(key)) {
     let d = null;

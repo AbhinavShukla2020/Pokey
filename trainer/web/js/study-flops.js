@@ -9,10 +9,11 @@ import { equity, preflop, sizeNote } from "./engine.js";
 import { before } from "./study-columns.js";
 import { drillLink, ev2, evIn, FACETS, fitsFacets, num, postSpec, readLine, seg, share, spread, stack, svgEl, tutorLink } from "./study-kit.js";
 import { unit } from "./setup.js";
+import { go as screen } from "./app.js";
 import { sheet } from "./study-saved.js";
 import { walk } from "./study-walk.js";
 import { canon, depthOf, kept, lineKey, openBook, opened } from "./flop-pool.js";
-import { deviceFlops, noFlop } from "./menu.js";
+import { deviceFlops, noFlop, recorded, ungraded } from "./menu.js";
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const seats = (x) => x.seats.map((s) => seatsOf(x)[s]);
@@ -76,6 +77,7 @@ export async function show(el, opt, ctx) {
     fill(el, h("div.load", h("h2", "That flop is not in the library"), h("button.btn", { onclick: () => ctx.open("flops") }, "All solved flops")));
     return null;
   }
+  if (opt.facing) return (await import("./facing-report.js")).show(el, opt, ctx, ix);
   if (opt.report) Object.assign(opt, { match: opt.report });
   return library(el, opt, ctx, ix);
 }
@@ -216,7 +218,8 @@ function library(el, opt, ctx, ix) {
   fill(el, h("div.lib", { class: by.size > 1 ? "" : "one" }, matches, h("div.lib-main", choose,
     h("div.wk-say", h("h2", title), h("span.soft.num", `Pot ${num(all[0].pot)}, ${num(all[0].stack)} behind`)),
     h("div.lib-bar", seg([[0, `${names[0]} first to act`], [1, `${names[1]} after a check`]], p, (v) => again({ side: v }), "Whose bets"),
-      known.length > 1 && seg([["table", "Flop by flop"], ["groups", "By texture"]], opt.view, (v) => again({ view: v }), "View")),
+      known.length > 1 && seg([["table", "Flop by flop"], ["groups", "By texture"]], opt.view, (v) => again({ view: v }), "View"),
+      h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { facing: true, match: all[0].match }) }, "Facing a bet")),
     facets, list,
     h("div.wrap", known.length > 0 && tutorLink(facts), drillLink(postSpec({ street: 1, player: p, toCall: 0, bets: [0, 0] }, names, all[0].pot_type, all[0].players)),
       h("button.btn.small", { type: "button", onclick: () => ctx.open("solver") }, "Solve another board")),
@@ -240,7 +243,7 @@ async function flop(el, opt, ctx, x) {
   };
   const doubt = await sizeNote(x.line, conf).catch(() => "");
   const slot = h("div.tool-slot");
-  ctx.head({ title: x.players ? `${title}, ${tableSay(x)}` : title, back: "All solved flops", onBack: () => ctx.open("flops", { match: x.match }), tools: [all.length > 1 && h("button.btn.small.desk", { type: "button", onclick: () => ctx.open("flops", { report: x.match }) }, "Compare flops"), slot] });
+  ctx.head({ title: x.players ? `${title}, ${tableSay(x)}` : title, back: "All solved flops", onBack: () => ctx.open("flops", { match: x.match }), tools: [all.length > 1 && h("button.btn.small.desk", { type: "button", onclick: () => ctx.open("flops", { report: x.match }) }, "Compare flops"), !x.live && !ungraded(recorded(x.betting)) && h("button.btn.small.desk", { type: "button", onclick: () => screen("range", { id: x.id, steps: (opt.steps || []).filter((s) => typeof s === "number").slice(0, 3), from: "study" }) }, "Play the whole range"), slot] });
   if (!opt.steps) opt.steps = attacker(x) ? [0] : [];
   const w = walk(el, { before: await before(x.line, conf, ctx.open), tree, names: seats(x), title: `${title}, ${tableSay(x)}, ${depth} bb`, pos: opt, opts: () => ({ mode: "flops", id: x.id }), quizId: x.id, open: (y) => ctx.open(y.mode, y), onBoard, tools: (b) => fill(slot, b), drill: (v) => postSpec(v, seats(x), x.pot_type, x.players), facts: [doubt].filter(Boolean), extra: () => doubt && h("p.notice.odd-size", doubt) });
   return () => w.stop();

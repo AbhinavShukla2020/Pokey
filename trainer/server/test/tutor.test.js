@@ -111,22 +111,25 @@ test("daily limits", async (t) => {
   assert.equal((await ask(Q)).status, 200);
   assert.equal((await ask(Q)).status, 200);
   const r = await ask(Q);
-  assert.deepEqual([r.status, r.code], [429, "rate_limited"]);
+  assert.deepEqual([r.status, r.code], [429, "day_limit"]);
   assert.equal(seen.length, 2);
-  s.db.q("UPDATE usage SET requests = 0, tokens = 1000000").run();
-  assert.equal((await ask(Q)).status, 429);
+  s.db.q("UPDATE usage SET requests = 0, tokens = 250000").run();
+  const x = await ask(Q);
+  assert.deepEqual([x.status, x.code], [429, "day_limit"]);
+  assert.match(x.error, /Everything else keeps working/);
 });
 
 test("all accounts share one daily limit, and deleting an account does not give its part back", async (t) => {
-  const { ask, seen, s, a } = await set(t, (_, res) => streamMessage(res, [{ type: "text", text: "ok" }], "end_turn"), { change: (c) => (c.tutor.dailyTotal = 1) });
+  const { ask, seen, s, a } = await set(t, (_, res) => streamMessage(res, [{ type: "text", text: "ok" }], "end_turn"), { change: (c) => (c.tutor.dailyTotalDollars = 0.1) });
   assert.equal((await ask(Q)).status, 200);
   await pause(50);
+  s.db.q("UPDATE spent SET tokens = 24000").run();
   assert.equal((await a.post("delete-account", { password: "correct horse battery" })).status, 200);
   assert.equal(s.db.q("SELECT count(*) AS n FROM usage").get().n, 0);
   const b = device(s.base);
   await b.join("b@example.com");
   const r = await ask(Q, b);
-  assert.deepEqual([r.status, r.code], [429, "rate_limited"]);
+  assert.deepEqual([r.status, r.code], [429, "day_limit"]);
   assert.equal(seen.length, 1);
 });
 

@@ -115,6 +115,27 @@ test("until the rule has passed its test, such a flop is shown but nothing is gr
   }
 });
 
+test("a whole range is played only on flops that are graded, and there its sizes are not graded either", async () => {
+  const R = await import("../../web/js/range-spots.js");
+  const S = await import("../../web/js/range-score.js");
+  const entry = (betting) => ({ id: ID, match: "btn-bb4", line: [], root: {}, reply: {}, betting });
+  try {
+    globalThis.pokeyOneRiver = false;
+    assert.deepEqual([RICH, TWO].map((b) => R.usable([entry(b)], true).length), [0, 1]);
+  } finally {
+    globalThis.pokeyOneRiver = true;
+  }
+  assert.equal(R.usable([entry(RICH)], true).length, 1);
+  const v = await new T.Tree(book(RICH)).node([]);
+  const l = S.lineup({ ...asked(v, 0), view: v });
+  const bets = l.acts.map((a, i) => (a.t === "b" ? i : -1)).filter((i) => i >= 0);
+  assert.ok(bets.length > 1);
+  for (const x of l.hands) for (const i of bets) assert.deepEqual(x.marks[i], x.marks[bets[0]], "every size has the mark of the bet");
+  assert.ok(l.hands.some((x) => x.marks.some((m) => m.open)));
+  const r = S.judge(l, Object.fromEntries(l.hands.map((x) => [x.c, bets.at(-1)])));
+  assert.ok(S.findings(l, r).every((f) => !f.size), "and no finding is about a size");
+});
+
 test("a card the tutor keeps of a flop spot is graded like the spot", async () => {
   const v = await new T.Tree(book(RICH)).node([]);
   for (let i = 0; i < 40; i++) {

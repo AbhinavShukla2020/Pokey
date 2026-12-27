@@ -15,6 +15,7 @@ const { Tree } = await import("./web/js/tree.js");
 const { entryFor } = await import("./web/js/flop-pool.js");
 const { preflop } = await import("./web/js/engine.js");
 const { CLASS } = await import("./web/js/cards.js");
+const { facesOf } = await import("./web/js/facing.js");
 
 const dir = process.env.FLOPS ? path.resolve(process.env.FLOPS) + "/" : fileURLToPath(new URL("./web/data/flops/", import.meta.url));
 const plan = JSON.parse(fs.readFileSync(new URL("./library.json", import.meta.url)));
@@ -69,7 +70,7 @@ for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".bin")).sort()) {
   out.push({
     id: h.id, match: h.match, who: e.who, pot_type: e.pot_type, ...(e.note && { note: e.note }), ...tableOf(h.players), line: h.line, seats: h.seats, board: h.board,
     betting: h.betting, pot: h.pot, stack: h.stack, exploit: Math.round(h.exploit * 1e4) / 1e4, ev: h.ev.map((x) => Math.round(x * 100) / 100), kb: Math.round(raw.length / 1024),
-    root: await brief([]), reply: await brief([0]),
+    root: await brief([]), reply: await brief([0]), face: await facesOf(t),
   });
 }
 await stopWorkers();

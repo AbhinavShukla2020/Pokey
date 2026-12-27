@@ -30,6 +30,7 @@ import { focusOn, testView } from "./retest-view.js";
 import { dropOpen, earlier as answersBefore, keepOpen, openQuestion, openRun, whole } from "./practice-open.js";
 import { pace, playout } from "./playout.js";
 import { SURE, onlySure } from "./trust.js";
+import { hasRanges } from "./range-spots.js";
 import { coming as charts, onComing, preflop } from "./engine.js";
 import { tellCharts } from "./waiting.js";
 import { acting, bigNow, looseNow, pickSeats, preOpt, wantedSeats } from "./seats.js";
@@ -1505,6 +1506,7 @@ function picker(el) {
     SCREENS.play && bots,
   ].filter(Boolean);
   const skills = () => [
+    hasRanges(flops()) && ["Play the whole range", "Say what every hand does on a flop, and see what you misunderstand", () => go("range"), "range paint build"],
     ["Think in ranges", "Questions about everything a player can hold", () => begin({ mode: "ranges", title: "Whole ranges" }), "range"],
     SCREENS.quickfire && ["Quickfire skill games", "Pot odds, outs, reading boards, against the clock", () => go("quickfire"), "odds equity math games"],
   ].filter(Boolean);

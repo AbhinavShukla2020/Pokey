@@ -22,6 +22,7 @@ it on a phone and a computer. Plain ES modules, no framework, no build step, no 
 | `js/grid.js` | `rangeGrid`, `mixFill`, `preflopCells`, `mixBars` |
 | `js/table.js` | `pokerTable(decision, {reveal})`, `card`, `cardRow` |
 | `js/store.js` | account-synced documents: `all(kind)`, `get`, `put`, `remove`, `watch(fn)`, `status` |
+| `js/gate.js`, `js/friends.js` | only on our own server: the sign-in screen when an account is required (`store.gate()`), and the owner's page. On claude.ai neither appears. What people are told about who sees their data is `noticeText()` in `js/account.js`; keep it true |
 | `js/settings.js` | `settings()`, `setSetting(k, v)` |
 | `js/setup.js` | how the player plays: `setupCard()` on Home, `choose(id)`, `unit()` (a writer of amounts in the player's unit), `plays()` for the tutor, `differ()` where the charts differ from the game |
 | `js/table-money.js` | pure: `blinds(stakes)`, `writer(unit)`: `num`, `chips`, `act` for what lies on a table (whole dollars at a live one), `say` for what something is worth or costs (to the cent), `text` for sentences (two decimals are a value, anything else chips). Stored answers stay in bb; money is only how they are written, and nothing is graded with it |
@@ -125,6 +126,10 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   practice (`answersOf()`) and asks `analyse()`; nothing is stored among the practice answers or counted with them. Left out: estimates, grades in doubt, hands the charts
   hardly ever have there, and everything from the first guessed bet size on. A pattern has to be proven by `patterns.js` and to have gone wrong in `CASES` different hands.
   Until then `more` says how many hands it would take: the player's own answers are repeated until the same test is sure. Shown on My hands, with one line on Progress.
+* **Finding hands again.** `js/hand-filter.js` (pure): `entryOf(x, tags)` says what a kept hand can be found by, `find(entries, filter, sort)` which fit and for which decision, `said(filter)` the filter in words, `drillsOf(entry, hit)` drills
+  of like spots. `WRONG` are the grades that count as a mistake; close, uncertain and ungraded decisions never do, and a new grade has to be sorted in there. A street and a grade have to meet in one decision. `js/hand-list.js` draws bar, filter and rows
+  on My hands; practice answers appear only when asked for. A hand without its answers after the flop is named, not passed over. `js/hand-tags.js` keeps the player's tags.
+  At most `MOST` (2,000) hands are kept, `handhistory.js` says why; past it, or when the browser has no room, the player is told and nothing is deleted. `test/home/many-hands.cjs` measures.
 * A hand may carry `suits` (cards whose suit was forgotten; `settleSuits()` keeps them from making a flush) and `straddle` (kept, never graded: no chart has one).
 * **Quick notes and the session log.** `js/notes.js` (no page) keeps both and words them, `js/quick-note.js` is the note (`quickNote(start, done)`, from Home, My hands and a running session), `js/live-log.js` the log
   (`go("more", {page: "live"})`, one session under `live:<id>`), `js/note-rows.js` the list "To finish", `js/sheet.js` the page over the page that they share with the builder. A note is written with its second card and again
@@ -280,6 +285,15 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
 
 Import other people's modules lazily (`await import("./tutor.js")`) inside try/catch where they are optional, since they may land later than yours.
 
+## Whole ranges, and facing a bet
+
+* `js/range-practice.js` (screen `range`, `go("range", {id, steps} | {match} | {from})`): one flop decision, and the player says what every hand does, by kind of hand or on the grid. `range-spots.js` picks the decision, `range-score.js` judges, `range-words.js` says what was misunderstood, all without a page.
+  Only stored flops with two players: `lineup()` throws for anything else, and a file that does not arrive gives no question. What a hand gives up is `grade()`'s loss, so a hand whose plays are worth the same is right either way, and what the solution cannot settle counts neither way. Each hand counts as often as it is dealt, with the other range's cards taken out.
+  First bets cost next to nothing whatever one does, so `telling()` leaves out decisions where one action with every hand is as good, and `levelOf()` has other limits for them than for the answer to a bet. `test/range/sizes.mjs` shows what the limits rest on.
+* `js/facing.js` and `js/facing-report.js` (Study, Solved flops, "Facing a bet"; `{facing: true, match}`): fold, call and raise against each size over all stored flops of a pot. Sizes come from the files. A flop where the bet is made less than `RARE` is left out and counted. Averages need `FEW.all` flops, a kind of flop `FEW.kind`; a sentence needs a difference far beyond chance (`SURE`).
+  The figures are `face` in `data/flops/index.json`, written by `trainer/index.mjs` with the same `facesOf()`; with an older list the page reads them from the flops, one after the other.
+* Tests: `test/range/*.test.mjs` and `test/range/screen.test.cjs`, with `FLOPS=<folder>` on a library that is not in the app yet.
+
 ## Pictures and links in the tutor's answers
 
 Claude writes a marker on its own line, `[[kind key="value" ...]]`; the app draws it. Claude names what to show, and every
@@ -368,6 +382,7 @@ Placeholder heights live in `HOLES` in tutor-show.js: change one with the matchi
 * `meta/daily`: `{kind, day, size, todo, done, right, why, repeats, work: {drill, text}, past: [{day, done, right, work}]}`.
 * `cards/<key+cards>`: spaced repetition of missed spots: `{attempt, box, due, seen}`.
 * `chats/<uid>`: `{title, facts, turns: [{role, text}], attempt?, hand?, variants?, solved?}`. `hand` as in `js/hand.js`; `solved` is a summary for reading, not for grading.
+* `meta/range-paint`: `{kind: "range-paint", list: [{t, k, l, r}]}`, the last 60 ranges played: `k` flop and steps, `l` share of the pot given up for each hand, `r` share of hands right. They are not hands and no average counts them.
 * `meta/settings`, `meta/profile`, `meta/report-<uid>` (`{text, start, hands}`), `meta/lessons` (`{done: {id: time}, right, step, mastery: {id: {at, right, of, box?, seen?, miss?}}}` (the last three from later checks); `done` is read, `mastery` is proved), `meta/drill-<uid>` (`{kind:"drill", spec, created, by}`),
   `meta/goal` (`{situation, name, start, from, unit, place}`, one situation the player chose in Progress; read it with `next.goal()`. The store overwrites `at` and drops `id`, so no document may use those names), `meta/review` (`{done: [key]}`, costly hands marked as understood); the setting `weekDays` (default 3),
   `meta/coach-notes` (`{kind, list: [{id, t, text, drill}]}`, at most 12, the player can delete them), `meta/coach-answers` (`{kind, list: [{k, t, n}]}`, the last 40 explanations).
@@ -375,6 +390,8 @@ Placeholder heights live in `HOLES` in tutor-show.js: change one with the matchi
 * `meta/settings`, `meta/profile`, `meta/report-<uid>` (`{text, start, hands}`), `meta/lessons` (`{done: {id: time}}`), `meta/drill-<uid>` (`{kind:"drill", spec, created, by}`).
 * `meta/note-<uid>`: a quick note, `{kind: "note", when, cards: [a, b] or hand: "AKs", seat?, did?, players?, won?, text?, session?, done?}`. `seat` is a name ("CO"), `hand` stands in place of `cards` when the suits were not said ("AKs", "AKo", "77"), `did` "raise", "call", "3bet", "limp" or "allin", `players` who saw the flop with the player in it (5 for five or more, 0 for no flop),
   `won` dollars, `session` the id of a live session, `done` the key of the finished hand. A field that is missing was not said: ask, never assume.
+* `meta/ht-<key of the hand>`: the player's tags on one hand, `{kind: "tags", of: key, tags: [text]}`, at most 8 of 24 letters. A document for each hand, so that two devices do not overwrite each other's; the hands in `meta/hh-<uid>` stay as they are.
+  An answer from practice has the key `practice-<t>-<cards>`. It goes with its hand or with the last tag.
 * `meta/live-<uid>`: a live session at a real table, `{kind: "live", start, end?, sb, bb, n, in, out?}`, `in` all buy-ins together, in dollars. A hand in `meta/hh-<uid>` may carry `session`, the id of the one it was played in.
   Both are in `meta` and not in `sessions` on purpose: `sessions` are practice, and every one of them counts in Progress, streaks, goals and scores, also in versions of the app that do not know a new `mode`. Readers of `meta` go by `kind` or by the beginning of the id, so older versions pass over these two.
 Ids may contain only letters, digits, `-` and `_`. Never rename kinds or fields: people's history must keep loading.
