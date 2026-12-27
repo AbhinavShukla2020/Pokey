@@ -145,10 +145,14 @@ test("Endless: rivers and pots with several players have their share, and a sign
   assert.ok(all.post > 0.54 && all.post < 0.7, String(all.post));
   assert.ok(all.of((d) => d.street === 3) >= 0.15 && all.of((d) => d.multi) >= 0.15);
   assert.ok(all.of((d) => d.id === "river-call") >= 0.22 && all.of((d) => d.id === "mw-bet") >= 0.07, "bets on the river, and nobody has bet yet with several in");
-  assert.ok(all.of((d) => d.street === 1) > 0.2 && all.of((d) => d.street === 2) > 0.06, "flops and turns keep their place");
+  // "Betting into a crowd" counted as a flop until those were not graded any more. It has the same share, on turns and rivers. The flops of
+  // pots with two players have a fifth, as they had before (20.2% of 20,000 dealt, both times).
+  const two = shares(pr, 4000).of((d) => d.street === 1 && !d.multi);
+  assert.ok(two > 0.17 && all.of((d) => d.street === 2) > 0.06, `flops and turns keep their place: ${two}`);
+  assert.equal(all.of((d) => d.street === 1 && d.multi), 0, "none with several players");
   const river = shares({ ...pr, wanted: [["river-call"]] });
   assert.ok(river.of((d) => d.id === "river-call") >= 0.22, String(river.of((d) => d.id === "river-call")));
-  assert.ok(river.of((d) => d.street === 1) > 0.2, "and the rest does not disappear");
+  assert.ok(river.of((d) => d.street === 1) > 0.12, "and the rest does not disappear");
 });
 test("every day has a river, and what an early sign points to", () => {
   const A = app();

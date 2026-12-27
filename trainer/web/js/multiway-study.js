@@ -40,7 +40,7 @@ export async function show(el, opt, ctx) {
 
 /** How far to trust the pots of the list, street by street, and what is not graded there. */
 function trustSay() {
-  const shut = (s) => !gradedStreets({ street: [s] }).length;
+  const shut = (s) => [3, 4].some((n) => !gradedStreets({ street: [s] }, { saw: [n] }).length);
   const rough = ["flops", shut(2) && "turns", shut(3) && "rivers"].filter(Boolean);
   const rest = [!shut(2) && "turns are a good guide", !shut(3) && "rivers are nearly exact"].filter(Boolean);
   const none = notGraded();

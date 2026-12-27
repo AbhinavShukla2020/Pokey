@@ -8,7 +8,7 @@ let bad = 0;
 const ok = (x, t) => (console.log(`${x ? "ok  " : "FAIL"} ${t}`), x || bad++);
 const CASES = [
   ["as it is", (t) => t, /Single plays are not graded on flops\./, true],
-  ["turns with three closed", (t) => t.replace(/(stored: \{[\s\S]*?\n?\s*2: \{ 2: [\d.]+, 3: )[\d.]+/, "$1null"), /not graded on flops and turns with three players\./, true],
+  ["turns with three closed", (t) => t.replace(/(stored: \{[\s\S]*?\n?\s*2: \{ 2: [\d.]+, 3: )[\d.]+/, "$1null"), /the flops and turns are a rough guide.*Rivers are nearly exact\. .*not graded on flops and turns with three players\./, true],
   ["all stored turns and rivers closed", (t) => t.replace(/(stored: \{[\s\S]*?\n?\s*2: \{ 2: [\d.]+, 3: )[\d.]+, 4: [\d.]+( \},\s*3: \{ 2: [\d.]+, 3: )[\d.]+, 4: [\d.]+/, "$1null, 4: null$2null, 4: null"), /not graded on flops, turns and rivers\./, false],
 ];
 (async () => {
@@ -64,17 +64,13 @@ const CASES = [
     ok((await text(".pr-grade h3")) === "Uncertain", at("an old answer on a flop is uncertain"));
 
     // Study: the list says it, and so does a flop.
-    await go("study", { multi: true });
+    await go("study", { mode: "multi" });
     await p.waitForSelector(".mw-list", { timeout: 20000 }).catch(() => {});
-    if (!(await p.locator(".mw-list").count())) {
-      await p.getByRole("button", { name: /multiway|three or more/i }).first().click().catch(() => {});
-      await p.waitForSelector(".mw-list", { timeout: 20000 }).catch(() => {});
-    }
     const lead = await p.locator(".mw-list").count() ? await text(".mw-list") : "";
     ok(list.test(lead), at(`the list of pots says what is not graded (${lead.slice(0, 420)})`));
     await shot("list");
-    await go("study", { attempt: old });
-    await p.waitForSelector(".mw-main", { timeout: 30000 }).catch(() => {});
+    await go("study", { mode: "multi", id: "co-btn-bb-Kd8c5h" });
+    await p.waitForSelector(".mw-exactly", { timeout: 30000 }).catch(() => {});
     const pot = await p.evaluate(() => document.body.innerText.replace(/\s+/g, " "));
     ok(/Single plays are not graded here: the solution is too rough/.test(pot), at("a flop in Study says that single plays are not graded"));
     await shot("study");
@@ -88,8 +84,8 @@ const CASES = [
     await go("progress", { crowd: true });
     ok(!/undefined|NaN|\[object/.test(await p.evaluate(() => document.body.innerText)), at("Progress opens"));
     ok(await p.evaluate(async () => {
-      const [store, X] = await Promise.all(["store", "crowd"].map((f) => import(`/js/${f}.js`)));
-      return X.judged(store.all("sessions").flatMap((s) => s.hands || [])).length === 0 && store.all("sessions").some((s) => s.hands?.length === 30);
+      const [store, X, K] = await Promise.all(["store", "crowd", "leaks"].map((f) => import(`/js/${f}.js`)));
+      return X.crowd(K.flatten(store.all("sessions"))).judged === 0 && store.all("sessions").some((s) => s.hands?.length === 30);
     }), at("the thirty answers are kept and not counted"));
     await shot("progress");
 
