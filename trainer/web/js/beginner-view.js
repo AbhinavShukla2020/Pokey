@@ -33,7 +33,7 @@ export function stepWatch() {
     const at = standing();
     const up = at.n > was;
     was = at.n;
-    if (up) return h("p.bg-up", { role: "status" }, h("b", `${stepName(at)}. `), `${NEED} right with no more than ${OF - NEED} wrong, so it gets harder. ${at.step.words}`);
+    if (up) return h("p.bg-up", { role: "status" }, h("b", `${stepName(at)}. `), `${NEED} right with no more than ${OF - NEED} wrong, so it gets harder.`);
     return counted && narrow() ? h("p.soft.bg-line", `${stepName(at)}. ${stepSays(at)}`) : null;
   };
 }

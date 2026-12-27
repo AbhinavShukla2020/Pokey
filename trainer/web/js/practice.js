@@ -1109,11 +1109,13 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     root.classList.remove("asking");
     root.classList.add("done");
     paintBar();
-    fill(fb, extra.late && h("p.warn", "Time ran out."), feedback(e, {
+    const stand = steps(!!d.step);
+    const up = stand?.matches(".bg-up"); // the next step has begun: said first, once, where a phone shows it
+    fill(fb, extra.late && h("p.warn", "Time ran out."), up && stand, feedback(e, {
       onSimilar: !good && counts(e.g) && mode !== "hand" && !test ? () => like(e) : null,
       onMatch: mode !== "hand" && !test ? () => like(e) : null, // after "Check that I understood"
       onStar: d.proxy || d.rough ? null : () => run.star(e),
-    }), e.memory === "missed" && h("p.soft", "Saved to your review list. The idea comes back tomorrow."), e.memory === "learned" && h("p.soft", "Learned. This one leaves your review list."), e.memory === "unsure" && h("p.soft", "Right, though you were not sure. It comes back in three days."), steps(!!d.step));
+    }), e.memory === "missed" && h("p.soft", "Saved to your review list. The idea comes back tomorrow."), e.memory === "learned" && h("p.soft", "Learned. This one leaves your review list."), e.memory === "unsure" && h("p.soft", "Right, though you were not sure. It comes back in three days."), !up && stand);
     if (!later) note(d, counts(e.g) ? good : null); // an uncertain one is done with, but neither right nor wrong
     keep(null);
     if (inHand(d)) goAhead(i);

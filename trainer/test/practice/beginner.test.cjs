@@ -87,6 +87,8 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
       if (!up) await p.click(".pr-next");
     }
     ok(/Step 2 of 4/.test(up) && /10 right with no more than 2 wrong/.test(up), at + `the next step comes after ${seen.length} answers and says why`);
+    ok(await p.evaluate(() => { const r = document.querySelector(".bg-up").getBoundingClientRect(); return r.top >= 0 && r.bottom <= (innerWidth > 980 ? innerHeight : document.querySelector(".pr-next").getBoundingClientRect().top); }), at + "in view at once");
+    if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/6-up-${w}${theme === "light" ? "-light" : ""}.png` });
     ok(seen.length === 11, at + "ten right and one wrong are eleven answers");
     ok(new Set(seen).size > 1, at + "with more than one kind of answer");
 

@@ -3,7 +3,7 @@
 .su-new b{font-size:18px}.su-new span{font-size:15px;color:var(--soft)}.su p.su-or{margin-top:6px;font-size:16px}
 .bg-step{display:grid;gap:6px;padding:16px 20px;margin:0 0 14px;border-radius:var(--r);background:var(--panel)}.bg-step p{margin:0;line-height:1.4}
 .bg-bar{display:flex;gap:6px;margin-bottom:6px}.bg-bar i{flex:1;height:6px;border-radius:3px;background:var(--line)}.bg-bar .now{background:var(--brand)}.bg-bar .done{background:var(--ok)}
-.bg-up{margin:0;padding:14px 16px;border-radius:12px;background:var(--tint);line-height:1.45}.bg-line{margin:0;font-size:15px}
+.bg-up{margin:0 0 10px;padding:10px 14px;border-radius:12px;background:var(--tint);line-height:1.45}.bg-line{margin:0;font-size:15px}
 .pr-deep summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600;color:var(--brand)}.pr-deep .seg{margin-bottom:12px}
 .bg-top{display:flex;gap:10px 20px;align-items:center;justify-content:space-between;margin-bottom:12px}.bg-top p{margin:0;max-width:62ch;line-height:1.4}.bg-top .btn{flex:none}
 .bg-study>.head>.seg,.bg-study :is(.wk-more,.lens,.details.other,.quiz-start,.study-bar>.seg,.study-bar>.inline,.study-bar>.desk){display:none!important}
