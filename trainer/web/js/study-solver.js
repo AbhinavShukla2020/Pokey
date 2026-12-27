@@ -48,6 +48,7 @@ const FEW = "You chose fewer sizes than usual, so this is a simplified solution.
 const few = (s) => streets(s).some((k) => s[k].length < 2 || !s[k + "Raise"].length);
 const inWords = (s) => `${prettyAll(s.board)}, pot ${bb(s.pot)}, ${streets(s).map((k) => `${k} ${list(s[k])}`).join(", ")}${s.rake ? "" : ", no rake"}`;
 
+const LATER = { 2: Object.fromEntries(Object.entries(MENU).filter(([k]) => !k.startsWith("flop"))), 3: { riverBet: MENU.riverBet, riverRaise: MENU.riverRaise } };
 let kept = null; // the last spot set up, for as long as the app is open
 
 /**
@@ -265,6 +266,8 @@ export async function show(el, opt, ctx) {
     const was = { ...s };
     const mk = (lean) => new Tree({
       board: s.board, pot: s.pot, stacks: s.stacks, rake: s.rake ? undefined : "none", sizes: Object.fromEntries(SIZES.map(([k, e]) => [e, s[k]])), patience: PATIENCE, strict: true,
+      // From a flop on, a turn or river is solved afresh with what is usual there, unless the player has chosen.
+      ...(!s.own && s.board.length === 3 && { late: LATER }),
       ranges: s.ranges.map((r) => r.map((x, c) => (s.board.includes(COMBOS[c][0]) || s.board.includes(COMBOS[c][1]) ? 0 : x))), lean,
     });
     const gto = opt.tree || mk();
