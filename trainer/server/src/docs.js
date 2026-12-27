@@ -1,5 +1,7 @@
 // The player's documents. Each account has its own counter: every accepted write takes the next
 // number, and "everything after number N" is what a device asks for. Clocks never decide what is sent.
+import { tallyOf } from "./tally.js";
+
 export const KINDS = new Set(["sessions", "cards", "chats", "meta"]);
 export const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const LATEST = 8.64e15; // the largest time a Date can hold
@@ -47,6 +49,9 @@ export function docs(db, { maxDocBytes, maxUserBytes, maxUserDocs, syncPageBytes
         db.q("UPDATE users SET seq = ?, bytes = ?, ndocs = ? WHERE id = ?").run(seq, bytes, n, user);
         db.q(`INSERT INTO docs (user, kind, id, at, seq, body) VALUES (?,?,?,?,?,?)
               ON CONFLICT (user, kind, id) DO UPDATE SET at = excluded.at, seq = excluded.seq, body = excluded.body`).run(user, kind, id, doc.at, seq, body);
+        const t = tallyOf(kind, doc);
+        if (t) db.q("INSERT OR REPLACE INTO tally (user, kind, id, n, graded, good, wrong, last) VALUES (?,?,?,?,?,?,?,?)").run(user, kind, id, t.n, t.graded, t.good, t.wrong, t.last);
+        else db.q("DELETE FROM tally WHERE user = ? AND kind = ? AND id = ?").run(user, kind, id);
         return { kept: true };
       });
     },

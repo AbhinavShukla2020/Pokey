@@ -6,19 +6,56 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const yes = (v) => /^(1|true|yes|on)$/i.test(v || "");
 const num = (v, d) => (v !== undefined && v !== "" && Number.isFinite(+v) && +v >= 0 ? +v : d);
 
+const list = (v) => (v || "").split(",").map((s) => s.normalize("NFKC").trim().toLowerCase()).filter(Boolean);
+/** "none" and "off" mean no; nothing said means `d`. */
+const flag = (v, d) => (v === undefined || v === "" ? d : yes(v));
+const LOCAL = /^(localhost|127\.0\.0\.1|::1|\[::1\])$/;
+
+/** The address Google may send people back to: ours exactly, over https unless it is this very computer. */
+function originFor(origin, host, port) {
+  const o = origin || (LOCAL.test(host) ? `http://localhost:${port}` : "");
+  try {
+    const u = new URL(o);
+    return u.origin === o && (u.protocol === "https:" || (u.protocol === "http:" && LOCAL.test(u.hostname))) ? o : "";
+  } catch {
+    return "";
+  }
+}
+
 export function readConfig(env = process.env) {
+  const host = env.HOST || "127.0.0.1";
+  const publicOrigin = (env.PUBLIC_ORIGIN || "").trim().replace(/\/+$/, "");
+  const isPublic = !!publicOrigin || !LOCAL.test(host) || yes(env.TRUST_PROXY);
+  const allowEmails = list(env.ALLOW_EMAILS);
+  const googleOrigin = originFor(publicOrigin, host, num(env.PORT, 8080));
   const codes = (env.INVITE_CODE || "").split(",").map((s) => s.trim()).filter(Boolean);
   const closed = /^(closed|off|no|false|0)$/i.test(env.SIGNUPS || "");
   return {
     port: num(env.PORT, 8080),
-    host: env.HOST || "127.0.0.1",
+    host,
+    /** Can anybody but the person at this computer reach it? */
+    isPublic,
     dataDir: env.DATA_DIR || path.join(here, "..", "data"),
     webDir: env.WEB_DIR || path.join(here, "..", "..", "web"),
     /** Address people open, such as https://pokey.example.com. Used for the Origin check and Secure cookies. */
-    publicOrigin: (env.PUBLIC_ORIGIN || "").replace(/\/+$/, ""),
+    publicOrigin,
+    /** Without an account there is only the sign-in screen: no tutor, no history, no solver data. */
+    requireAccount: flag(env.REQUIRE_ACCOUNT, isPublic),
+    /** Who may see what everybody does here. Being named is not enough: see isOwner in people.js. */
+    ownerEmails: list(env.OWNER_EMAILS),
+    google: {
+      id: (env.GOOGLE_CLIENT_ID || "").trim(),
+      secret: (env.GOOGLE_CLIENT_SECRET || "").trim(),
+      issuer: "https://accounts.google.com",
+      redirect: googleOrigin && googleOrigin + "/api/google/callback",
+    },
     /** Believe X-Forwarded-For and X-Forwarded-Host. Only right behind a proxy that sets them. */
     trustProxy: yes(env.TRUST_PROXY),
-    signups: closed ? "closed" : codes.length ? "invite" : "open",
+    /** A header in which the host's own proxy puts the visitor's address, such as fly-client-ip or x-real-ip. */
+    clientIpHeader: (env.CLIENT_IP_HEADER || "").trim().toLowerCase(),
+    /** open; invite: with a code; list: only Google accounts whose address is in ALLOW_EMAILS; closed */
+    signups: closed ? "closed" : codes.length ? "invite" : allowEmails.length ? "list" : "open",
+    allowEmails,
     inviteCodes: codes,
     maxUserBytes: num(env.MAX_USER_MB, 50) * 1024 * 1024,
     maxUserDocs: 20000,
@@ -28,9 +65,9 @@ export function readConfig(env = process.env) {
     tutor: {
       on: !/^(0|off|no|false)$/i.test(env.TUTOR || ""),
       dailyRequests: num(env.TUTOR_DAILY_REQUESTS, 200),
-      dailyTokens: num(env.TUTOR_DAILY_TOKENS, 1_000_000),
-      /** For everybody together, so that new accounts cannot multiply what one of them may spend. */
-      dailyTotal: num(env.TUTOR_DAILY_TOTAL, 3_000_000),
+      /** What one person's questions may cost the owner in a UTC day, in US dollars, and everybody's together. The owner can change both in the app. */
+      dailyDollars: num(env.TUTOR_DAILY_DOLLARS, 1),
+      dailyTotalDollars: num(env.TUTOR_DAILY_TOTAL_DOLLARS, 5),
       maxTokens: num(env.TUTOR_MAX_TOKENS, 16000),
       maxBodyBytes: 512 * 1024,
       maxMillis: 5 * 60 * 1000,
@@ -45,6 +82,20 @@ export function readConfig(env = process.env) {
       docPerUser: [3000, 60e3],
       syncPerUser: [240, 60e3],
       tutorPerUser: [30, 60e3],
+      ownerPerUser: [600, 60e3],
+      exportPerUser: [10, 60e3],
     },
   };
+}
+
+export const hasGoogle = (cfg) => !!(cfg.google.id && cfg.google.secret && cfg.google.redirect);
+
+/** Why this server must not start as it is set up, or "". `key`: are there credentials that people's questions would be paid with? */
+export function refusal(cfg, key) {
+  if (cfg.isPublic && cfg.tutor.on && key && cfg.signups === "open") {
+    return "Not started: anybody could make an account here and spend your Claude credit. Set INVITE_CODE to a long random word, or ALLOW_EMAILS to the Google addresses that may join, or SIGNUPS=closed, or TUTOR=off.";
+  }
+  if (cfg.signups === "list" && !hasGoogle(cfg)) return "Not started: ALLOW_EMAILS lets in people who prove their address with Google, so it needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or an INVITE_CODE beside it.";
+  if (cfg.google.id && !cfg.google.redirect) return "Not started: for Google sign-in PUBLIC_ORIGIN must be this site's exact https address, such as https://pokey.example.com, with nothing behind it.";
+  return "";
 }
