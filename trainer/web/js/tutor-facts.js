@@ -396,9 +396,14 @@ export function suggestions(ctx) {
   const c = ctx.chosen;
   const out = [];
   const g = c !== undefined && c !== null && d.acts[c] ? grade(d, c, { simple: ctx.sm }) : null;
-  if (g?.tied) out.push(g.tied === "rough" ? `Why does the chart prefer ${opts[top]} here?` : "What makes this hand so close?");
+  // Mixing is about what is done, not about how much: a hand that always bets, now small and now big, is no mix.
+  const main = top >= 0 ? kindOf(d.acts[top]) : null;
+  const part = top >= 0 ? sum(d.freq.filter((_, i) => kindOf(d.acts[i]) === main)) : 0;
+  const unsure = top >= 0 && (g ? g.grade === "unsure" && !g.tied : doubtful(d, top));
+  if (unsure) out.push("Why is this answer uncertain?");
+  else if (g?.tied) out.push(g.tied === "rough" ? `Why does the chart prefer ${opts[top]} here?` : "What makes this hand so close?");
   else if (g && g.score < 100) out.push(top === c ? "What makes this spot close?" : d.freq[top] < 0.6 ? `What is wrong with ${opts[c]} here?` : `Why is ${opts[top]} better than ${opts[c]}?`);
-  else if (top >= 0 && holeCards(d)) out.push(d.freq[top] < 0.85 ? "Why does the solver mix here?" : `Why is ${opts[top]} right here?`);
+  else if (top >= 0 && holeCards(d)) out.push(part >= 0.85 ? `Why is ${d.freq[top] < 0.85 || roughSizes(d) ? { raise: isAggro(d.acts[top]) && d.acts[top].t === "b" ? "betting" : "raising" }[main] || opts[top] : opts[top]} right here?` : d.freq.words ? "What makes this hand so close?" : "Why does the solver mix here?");
   // What follows names this hand's own cards and seats, so that a tap asks something worth asking here.
   const cs = holeCards(d);
   const mine = cs && className(classOf(...cs));
@@ -417,7 +422,7 @@ export function suggestions(ctx) {
   out.push("Show me a similar hand");
   if (!many && d.street && d.street < 3) out.push(`Pick a ${STREETS[d.street + 1].toLowerCase()} card I can solve`, `Which ${STREETS[d.street + 1].toLowerCase()} cards are good for me?`);
   if (d.toCall > 0 && d.street) out.push("What if the bet was bigger?");
-  else if (d.street && d.acts.filter(isAggro).length > 1) out.push("How do I pick a bet size here?");
+  else if (d.street && d.acts.filter(isAggro).length > 1 && !roughSizes(d)) out.push("How do I pick a bet size here?");
   out.push("How should I play my whole range here?", "What changes against loose, passive players?", "Make me a drill for spots like this", "Give me a rule of thumb I can remember");
   return [...new Set(out)].map(unit().text); // in the amounts on the table beside them
 }
