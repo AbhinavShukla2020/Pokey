@@ -238,32 +238,20 @@ test("our own server's app: solved flops stay within their room on the device, a
   assert.equal(await get("data/flops/a.bin"), "a", "one that was let go is fetched again");
 });
 
-test("Practice solves a stored flop itself when its file is gone, says so, and does it once", async () => {
+test("a stored flop whose file is gone is not solved here instead; with the file back it opens again", async () => {
   delete globalThis.pokeyData;
   let tries = 0;
   globalThis.fetch = (u) => (/btn-bb4-Kd8c5h\.bin$/.test(String(u)) ? (tries++, Promise.reject(new TypeError("offline"))) : real(u));
   const D = await load("drills.js");
   const P = await load("flop-pool.js");
-  const told = [];
-  D.tellLost((on) => told.push(on));
-  await (await load("tree.js")).libraryIndex();
+  await D.flopsIn;
   const entry = D.flops().find((x) => x.id === "btn-bb4-Kd8c5h");
-  const h = await D.fullHand({ entry, hero: 0 });
-  h.stop();
-  assert.deepEqual(told, [true, false]);
+  await assert.rejects(D.fullHand({ entry, hero: 0 }), (e) => e.unsolved && /could not be loaded/.test(e.message));
   assert.ok(tries > 0 && P.inLibrary(entry));
-  const mine = P.kept().find((x) => P.canon(x.board) === P.canon(entry.board));
-  assert.ok(mine?.live && mine.exploit <= 0.006, `solved here to ${mine?.exploit}`);
-  assert.equal(D.flops().filter((x) => P.canon(x.board) === P.canon(entry.board) && P.lineKey(x) === P.lineKey(entry)).length, 1, "it is listed once");
-  (await D.fullHand({ entry, hero: 1 })).stop();
-  assert.deepEqual(told, [true, false], "the second time it is on hand");
-  const before = tries;
-  await P.openBook(entry);
-  assert.equal(tries, before, "nor is the file asked for at every step");
+  assert.equal(P.kept().length, 0);
   globalThis.fetch = real;
   await rest();
-  const clock = Date.now;
-  Date.now = () => clock() + 180000;
-  assert.equal((await P.openBook(P.recolour(entry, () => 0.4))).exploit, (await P.openBook(entry)).exploit, "with the file back it is the stored one again");
-  Date.now = clock;
+  const h = await D.fullHand({ entry, hero: 0 });
+  h.stop();
+  assert.equal(h.entry.id, entry.id);
 });

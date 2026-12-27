@@ -333,6 +333,7 @@ export async function show(el, opt = {}) {
   }
 
   if (opt.id && !named) nothing("That flop is not stored", "Only fully solved flops can be played this way.");
+  else if (named && !usable([named], true).length) nothing("This flop is not graded", "It was solved with a single bet size on the river, so it is there to look at in Study only.");
   else if (named) {
     const s = jobs([named]).find((y) => y.s.steps.join() === (opt.steps || []).join()) || null;
     if (s) await open(s);

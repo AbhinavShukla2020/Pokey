@@ -32,8 +32,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   // CO raises to $10, the big blind calls: two players, a flop, turn and river. The solver begins by itself.
   await open({ hero: 6, cards: "AhKd", board: "Ks8c5h2s7d", acts: ["f", "f", "f", "f", "r5", "f", "f", "c", "x", "b5.5", "c", "x", "x", "x", "b16", "c"] });
   await p.waitForSelector(".hh-busy:not([hidden])");
-  await p.waitForFunction(() => /Solving the flop/.test(document.querySelector(".hh-busy").textContent), null, { timeout: 90000 });
-  ok(/You can go on/.test(await p.innerText(".hh-busy")), "it solves the flop by itself, says how far it is, and that one can go on");
+  await p.waitForFunction(() => /Solving the turn/.test(document.querySelector(".hh-busy").textContent), null, { timeout: 90000 });
+  ok(/You can go on/.test(await p.innerText(".hh-busy")), "it solves the turn by itself, says how far it is, and that one can go on");
   await shot("after-solving");
   await p.click(".hh-steps .btn.main");
   ok(true, "the hand can be stepped through meanwhile");
@@ -42,18 +42,18 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.waitForSelector(".hh-room", { state: "detached" });
   await p.goBack();
   await p.waitForSelector(".hh-after");
-  await done(3);
+  await done(2);
   const text = await side();
-  ok(/Flop: no bet yet/.test(text) && /River: no bet yet/.test(text) && (text.match(/perfect play/g) || []).length === 1 && !/within 0\.0/.test(text), "flop, turn and river are answered, and how exact that is stands there once");
+  ok(/This flop was not solved, so your play on it is not judged/.test(text) && /River: no bet yet/.test(text) && (text.match(/perfect play/g) || []).length === 1 && !/within 0\.0/.test(text), "turn and river are answered, the flop is not judged, and how exact that is stands there once");
   const why = await p.locator(".hh-after .judged .hh-why").allInnerTexts();
-  ok(why.length >= 2 && why.every((t) => t.length > 30 && !/%/.test(t)), `the reason in words, before the bars, on ${why.length} of 3 streets: ` + why.join(" | "));
+  ok(why.length >= 2 && why.every((t) => t.length > 30 && !/%/.test(t)), `the reason in words, before the bars, on ${why.length} of 2 streets: ` + why.join(" | "));
   ok(!/\d bb\b/.test(text) && !/(?:bet|raised?|call|facing|to) (?:about )?\$\d+\.\d/i.test(text), "bets are in whole dollars: " + (text.match(/(?:bet|raised?|call|facing|to) (?:about )?\$\d+\.\d+/i)?.[0] || ""));
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "it fits");
   await shot("after-done");
   await p.reload();
   await p.waitForSelector(".hh-after .judged");
   const t0 = Date.now();
-  await done(3);
+  await done(2);
   ok(Date.now() - t0 < 15000 && /River: no bet yet/.test(await side()), `after a reload it is still there (${Date.now() - t0} ms)`);
   ok((await p.locator(".hh-after .judged .hh-why").allInnerTexts()).join() === why.join(), "with the same reasons");
 

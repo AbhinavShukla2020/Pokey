@@ -6,6 +6,7 @@ import { openFlop } from "./tree.js";
 import { replay, sureEntry } from "./drills.js";
 import { onlySure } from "./trust.js";
 import { FACETS } from "./study-kit.js";
+import { recorded, ungraded } from "./menu.js";
 import { spotsOf } from "./range-score.js";
 
 /** A decision there with one of the hands that get this far, as Practice makes it. Fails where the stored solution is not there. */
@@ -20,8 +21,8 @@ export async function spotAt(e, steps) {
   return d;
 }
 
-/** The stored flops that may be practised: with "every kind of spot" off only pots the solver is sure of. `every`: whatever is there. */
-export const usable = (list, every = !onlySure()) => list.filter((e) => !e.live && e.root && e.reply && (every || sureEntry(e)));
+/** The stored flops that may be practised, none that nothing is graded by (menu.js): with "every kind of spot" off only pots the solver is sure of. `every`: whatever is there. */
+export const usable = (list, every = !onlySure()) => list.filter((e) => !e.live && e.root && e.reply && !ungraded(recorded(e.betting)) && (every || sureEntry(e)));
 /** By pot: [{match, who, pot_type, note, flops}], in the order of the library. */
 export function potsOf(list) {
   const by = new Map();

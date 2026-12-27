@@ -152,7 +152,7 @@ export function walk(el, o) {
         busy = spot;
         const n = st.filter(isCard).length + o.tree.board.length;
         panel = progressPanel(`Solving the ${STREETS[n - 2].toLowerCase()}`, null, back);
-        lay(covered(panel), null, false, tilesToCome(["A flop takes up to a minute, because every turn and river is worked out with it.", "A turn takes up to 20 seconds.", "A river takes a few seconds."][n - 3]));
+        lay(covered(panel), null, false, tilesToCome(["A flop takes some minutes, because every turn and river is worked out with it.", "A turn takes some seconds, up to a minute when both ranges are wide.", "A river takes a few seconds."][n - 3]));
         toTop();
         drawStrip(id);
       }
@@ -190,7 +190,7 @@ export function walk(el, o) {
       if (id !== run) return;
       busy = null;
       const why = String(e?.message || e);
-      if (why !== "stopped" && !/rare|would need|empty|exist/.test(why)) console.error(e);
+      if (why !== "stopped" && !e?.unsolved && !/rare|would need|empty|exist/.test(why)) console.error(e);
       lay(h("div.load", h("h3", why === "stopped" ? "The solver was needed elsewhere" : "Nothing to show here"), h("p", why === "stopped" ? "Another part of the app started a different spot." : plain(e)),
         h("div.wrap", why === "stopped" && h("button.btn.main", { type: "button", onclick: render }, "Solve again"), st.length > 0 && h("button.btn", { type: "button", onclick: () => toLine(st.slice(0, -1)) }, "Back one step"))));
       drawStrip(id);
@@ -318,7 +318,7 @@ export function walk(el, o) {
       return h("div.stackv",
         !hand && h("p.soft.small", v.unpriced ? "This strategy was set by you, so it has no EV of its own. Follow an action to see the best answer to it." : "EV is the average of the hands that take the action, counted from here on, so folding is 0."),
         !o.tree.lock ? o.extra?.(v, st, toLine, o.tree) : v.unpriced ? null : compareWith(o.tree.origin, o.tree, v, st, { title: "What changes", labels: ["GTO", "Now"], note: "GTO's EV is against perfect play, so part of the change is the other player's own mistakes." }),
-        h("div.wrap.wk-links", !hand && tutorLink(async () => says.told(await topic(v, st))), o.drill && drillLink(o.drill(v)), canSet(o.tree) && !o.tree.lock && h("button.btn.small", { type: "button", onclick: () => setPlay(v, st) }, "Set this strategy")), h("p.soft.small", source(v)));
+        h("div.wrap.wk-links", !hand && tutorLink(async () => says.told(await topic(v, st))), o.drill && drillLink(o.drill(v)), canSet(o.tree, v) && !o.tree.lock && h("button.btn.small", { type: "button", onclick: () => setPlay(v, st) }, "Set this strategy")), h("p.soft.small", source(v)));
     };
 
     /** Questions about this decision. The chart is covered until each is answered. */
@@ -442,7 +442,7 @@ export function walk(el, o) {
     lay([h("div.wk-say", h("h2", `Pick the ${street.toLowerCase()} card`), h("button.btn.small", { type: "button", onclick: () => take(pick(o.tree.deck(v.board))) }, "Random card")),
       h("div.lens.phone", seg([0, 1].map((x) => [x, names[x]]), who, (x) => { pos.who = x; render(); }, "Whose figures")), cards(v, reach, who, { steps: st, say: `${names[v.player]} ${v.acts[p.i].t === "x" ? "checks" : "calls"}` }, take)],
     [h("h3", `Both ranges going to the ${street.toLowerCase()}`), meeting(v, reach),
-      h("p.soft.small", street === "Turn" ? "The turn is solved here, which takes up to 20 seconds." : "The river is solved here in a few seconds.")]);
+      h("p.soft.small", street === "Turn" ? "The turn is solved here, which takes some seconds." : "The river is solved here in a few seconds.")]);
   }
 
   const meeting = (v, reach) => {

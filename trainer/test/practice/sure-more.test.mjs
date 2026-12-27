@@ -3,6 +3,7 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 globalThis.pokeyAllSpots = false;
+process.env.LISTED = "1";
 const { load, stop } = await import("../tutor/app.mjs");
 const D = await load("drills.js");
 const S = await load("store.js");
@@ -27,7 +28,7 @@ test("a custom drill says how much of it is among the reliable spots", () => {
   is({ street: "flop", hero: ["BTN"], villain: ["BB"], pot: ["raised"] }, "all");
   is({ street: "flop", facing: "bet" }, "some");
   is({ street: "river", pot: ["3bet"] }, "none");
-  is({ street: "turn", pot: ["raised"], stacks: [60] }, "none");
+  assert.match(D.validateSpec({ name: "Mine", street: "turn", pot: ["raised"], stacks: [60] }).error, /No flop like that is solved yet/); // none is stored for those stacks
 });
 test("it deals only those, all of it when asked, and all of it with all spots chosen", async () => {
   const s = spec({ street: "preflop", hero: ["BTN"], stacks: [100, 40] });

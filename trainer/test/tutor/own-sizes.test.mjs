@@ -6,8 +6,10 @@ const { HandSolve } = await load("hand-solve.js");
 const { blank } = await load("hand.js");
 const { NodeView, Tree } = await load("tree.js");
 const { studyOpts } = await load("study-hand.js");
+const { MENU } = await load("menu.js");
 const { combo, parse } = cards;
 after(stop);
+globalThis.pokeyDeviceFlops = true; // the app answers no flop from a solve of its own today (js/menu.js), but the sizes it would ask for stay checked
 
 /** Plays the hand through a stand-in for the solver that offers exactly the sizes it was asked for. Returns the solve and the trees used. */
 async function run(t, hand) {
@@ -66,7 +68,7 @@ test("the next street begins with the real pot and its own sizes", async (t) => 
 });
 test("a flop where nobody bet keeps the usual sizes", async (t) => {
   const { trees } = await run(t, btn("Td7c2s", ["x", "x"]));
-  assert.equal(trees[0].sizes, undefined);
+  assert.deepEqual(trees[0].sizes, MENU);
 });
 
 test("an open of a size the charts do not know is said on every street, once", async (t) => {

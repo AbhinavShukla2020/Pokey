@@ -17,6 +17,7 @@ import { flopSizesOf, nearest, sizesOf } from "./hhparse.js";
 import { rangeMakeup } from "./tutor-facts.js";
 import { manyway } from "./tutor-why.js";
 import { guessed, preflop as askChart, sizeDoubt, solving, start } from "./engine.js";
+import { deviceFlops } from "./menu.js";
 import { NodeView, Tree, libraryIndex, openFlop } from "./tree.js";
 import { actions, follow, inChipsOf, money, says, stakesOf } from "./hand.js";
 import { rakeWords } from "./table-money.js";
@@ -77,6 +78,9 @@ const readTok = (t, step) => {
   const me = step.seats[step.actor];
   return { t: t[0], to, ...(to >= me.stack + me.bet - 0.011 && { allin: true }) };
 };
+
+/** What stands in place of a verdict on a flop that is not stored. */
+export const NO_VERDICT = "This flop was not solved, so your play on it is not judged.";
 
 export class HandSolve {
   /** onChange() is called whenever a decision gets its answer or progress changes. */
@@ -174,6 +178,8 @@ export class HandSolve {
       const first = this.steps.find((q) => q.street === street);
       if (first.seats.filter((q) => !q.folded).length === 2) {
         if (street === 1 && hand.n >= CHART) await this.library().catch((e) => console.warn("library", e));
+        // A stored flop judges the play on it. Nothing else does (menu.js): no verdict and no numbers from a poorer solve.
+        if (street === 1 && !deviceFlops()) for (const x of open()) this.none(x, NO_VERDICT);
         if (open().length) await this.exact(street).catch((e) => (this.trouble = String(e?.message || e)));
       }
       for (const x of open()) {
@@ -188,11 +194,11 @@ export class HandSolve {
     const { hand } = this.small;
     const h = follow(hand).h;
     const m = matchFlop({ ...h, board: hand.board }, await libraryIndex());
-    if (!m || m.near) return; // the pot itself is solved here, which beats one like it
+    if (!m || m.near) return; // only the very pot will do
     this.say("Reading the stored flop");
     const w = await walkFlop(h, m, await openFlop(m.entry.id));
     if (!w) return;
-    // A stored bet of 75% is not the half pot that was bet: such a flop is solved here with its own sizes.
+    // A stored bet of 75% is not the half pot that was bet: such a flop is no judge of it.
     if (w.seen.some(({ k, v, i }) => isAggro(v.acts[i]) && !v.acts[i].allin && Math.abs(Math.log((v.acts[i].to * w.scale) / inBB(h.log[k].to))) > 0.12)) return;
     for (const x of this.spots.filter((y) => y.street === 1 && y.state === "wait")) {
       gradeFlop({ h, hero: hand.hero }, x.n, w, m, NodeView);

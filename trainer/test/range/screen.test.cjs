@@ -18,6 +18,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     /** list(index) -> index, bin(buffer) -> buffer: what the page is given. */
     const page = async ({ list = (l) => l, bin = (x) => x, sure = false } = {}) => {
       const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: phone, isMobile: phone, deviceScaleFactor: phone ? 2 : 1, serviceWorkers: "block" });
+      if (dir) await ctx.addInitScript(() => (window.pokeyOneRiver = true)); // flops with one river size are not graded yet (js/menu.js); what is looked at here is the page
       if (sure) await ctx.addInitScript(() => (window.pokeyAllSpots = false));
       await ctx.route("**/data/flops/*", (r) => {
         const name = r.request().url().split("/").pop().split("?")[0];
@@ -131,6 +132,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.locator(".lib-bar button", { hasText: "Facing a bet" }).click();
     ok(await p.see(".fr-sizes", "33%[^]*75%"), at("the report has both sizes"));
     ok(await p.see(".fr-words", "The bigger the bet, the more BB folds[^]*rest on \\d+ flops of the 24"), at("what is plain is said, with the flops it rests on"));
+    ok(await p.see(".fr-words", "solved with one bet size on the river"), at("and that there was one size on the river"));
     await p.fits("the report", ".fr");
     await p.shot("facing");
     const col = async () => (await p.locator(".fr .report").last().locator("tbody tr").allInnerTexts()).map((t) => parseFloat(t.match(/([\d.]+)%/)[1]));

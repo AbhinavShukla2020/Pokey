@@ -21,7 +21,7 @@ const { ENGINE = "chromium" } = process.env;
       for (let i = 0; i < hands.length; i += 40) put("hh-m" + i, { kind: "hands", created: 1, hands: hands.slice(i, i + 40) });
       const o = { hands: hands.length, keepMs: Math.round(performance.now() - t), handsChars: used() - before };
       // Every hand that can be worked out after the flop, with answers as long as the usual ones.
-      const v = `2|${(globalThis.pokeyData?.tables || []).map((f) => String(f).slice(-24)).join(",")}`;
+      const v = `3|${(globalThis.pokeyData?.tables || []).map((f) => String(f).slice(-24)).join(",")}`;
       const said = { text: "You have top pair with a good kicker. Many worse hands call this bet, and few better ones are left in the range.".repeat(2), tip: "Bet good pairs while worse hands still pay you." };
       const list = own.waiting(own.kept());
       const at = used();
