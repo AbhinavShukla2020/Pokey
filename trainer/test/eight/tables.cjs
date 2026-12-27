@@ -85,4 +85,4 @@ const watch = (p) => p.evaluate((f) => {
   new MutationObserver(() => due || (due = setTimeout(see, 30))).observe(document.querySelector(".playstage"), { childList: true });
 }, look.toString());
 const seen = (p) => p.evaluate(() => ({ faults: window.tableFaults, tables: window.tablesSeen }));
-module.exports = { LINES, SMALL, BOARDS, watch, seen, put, clashes };
+module.exports = { LINES, SMALL, BOARDS, watch, seen, put, clashes, look };
