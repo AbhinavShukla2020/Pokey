@@ -2,7 +2,7 @@
 // holds pots that have played the flop, or the flop and the turn: who is in, how the money went in, and what both still hold.
 // A card is dealt to one of them and the street is solved here, so there are far more questions than anybody can use up.
 import { COMBOS, GROUPS, deckWithout, name, parse, prettyAll, read } from "./cards.js";
-import { RIVER_LINE, grade } from "./model.js";
+import { grade } from "./model.js";
 import { bb, pct, sum } from "./util.js";
 import { Tree } from "./tree.js";
 import { CLEAR, KIND, askPost, clearHands, hopeOf } from "./lesson-spots.js";
@@ -116,7 +116,8 @@ export const HANDS = {
 };
 /** Every other kind of play is graded as an error (model.js), and the hand itself is not a mix. */
 export function plain(q) {
-  return q.acts.every((a, i) => KIND(a) === q.kind || grade(q.d, i).score < 100);
+  // An all-in for many pots is neither right nor wrong (deepOnes in model.js), so it does not stand among the wrong ones.
+  return q.acts.every((a, i) => KIND(a) === q.kind || ((g) => g.score < 100 && !g.deep)(grade(q.d, i)));
 }
 
 /**
@@ -155,7 +156,7 @@ export async function askLate(src, { used, rnd, want, kinds = {} }) {
   const ok = clearHands(n).filter((h) => HANDS[src.hands || "all"](read(COMBOS[h.c], n.board)));
   for (const k of want) for (const h of ok.filter((h) => h.kind === k).sort(() => rnd() - 0.5)) {
     const q = askPost(n, h);
-    if (q && !used.has(q.id) && plain(q)) return q;
+    if (q && !used.has(q.id) && plain(q) && q.acts.some((a, i) => KIND(a) === q.kind && grade(q.d, i).score === 100)) return q; // nor is it the only right one
   }
   return null;
 }
@@ -191,8 +192,8 @@ export async function airOn({ tree, v, steps, n }) {
 async function askTwo(got, used, rnd) {
   const { n } = got;
   const air = await airOn(got);
-  const good = air.filter((h) => h.up > 0.85 && h.gain >= RIVER_LINE); // below that the other play has no grade
-  const bad = air.filter((h) => h.up < 0.15 && h.gain <= -RIVER_LINE);
+  const good = air.filter((h) => h.up > 0.85 && h.gain >= 0.005); // not what a grade needs (RIVER_LINE): what is asked is which of the two is better
+  const bad = air.filter((h) => h.up < 0.15 && h.gain <= -0.005);
   const pairs = good.flatMap((a) => bad.filter((b) => a.gain - b.gain >= CLEAR && b.on - a.on >= 0.01).map((b) => [a, b]));
   if (!pairs.length) return null;
   const [a, b] = any(pairs, rnd);
