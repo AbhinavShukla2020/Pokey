@@ -9,10 +9,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
 async function main() {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
-  await fake(ctx, url);
+  await fake(ctx, url, { sized: true });
   const p = await ctx.newPage();
-  // Sizes are graded only where a flop was solved with several on the river. The sample flop says it was; what ships today was not.
-  await p.route("**/data/flops/index.json", async (r) => r.fulfill({ json: (await (await r.fetch()).json()).filter((x) => x.id === "btn-bb4-Kd8c5h") }));
   const errs = [];
   p.on("pageerror", (e) => errs.push(e.stack));
   const ready = (q) => p.waitForSelector(q, { timeout: 90000 });
