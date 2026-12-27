@@ -70,7 +70,7 @@ const worker = fs.readFileSync(web + "js/worker.js", "utf8");
         const pf = await E.preflop(e.line, {});
         const board = C.parse(e.board);
         const ranges = e.seats.map((s) => C.COMBOS.map((c, i) => (board.includes(c[0]) || board.includes(c[1]) ? 0 : pf.seats[s].reach[C.CLASS[i]])));
-        return (await new T.Tree({ ranges, board, pot: e.pot, stacks: [e.stack, e.stack], limit: { target: 0.004, maxMs: 15000 } }).node([], () => (window.going = true))).exploit;
+        return (await new T.Tree({ ranges, board, pot: e.pot, stacks: [e.stack, e.stack], sizes: { flopBet: [0.33, 0.75], flopRaise: [0.75], turnBet: [0.75], turnRaise: [], riverBet: [0.75], riverRaise: [] }, limit: { target: 0.004, maxMs: 15000 } }).node([], () => (window.going = true))).exploit;
       });
       await p.waitForFunction(() => window.going);
       process.kill(mine[0], "SIGSTOP");
@@ -97,7 +97,8 @@ const worker = fs.readFileSync(web + "js/worker.js", "utf8");
       const P = await import("/js/flop-pool.js");
       await P.opened;
       const solved = [];
-      for (const f of ["Qh7h3h", "8s8d3c", "KsKd2h", "AcAd4h", "Th9h8h", "QcQd5h", "7s7d2h"]) solved.push(await P.solveFlop(await P.entryFor("f f f r2.5 f c".split(" "), 40, f)));
+      const small = { flopBet: [0.33, 0.75], flopRaise: [0.75], turnBet: [0.75], turnRaise: [], riverBet: [0.75], riverRaise: [] };
+      for (const f of ["Qh7h3h", "8s8d3c", "KsKd2h", "AcAd4h", "Th9h8h", "QcQd5h", "7s7d2h"]) solved.push(await P.solveFlop(await P.entryFor("f f f r2.5 f c".split(" "), 40, f), undefined, small));
       window.links.forEach((d) => d.close()); // the phone cut the connection
       return P.openBook(solved[0]).then((t) => !!t.stored, (e) => e.message);
     });

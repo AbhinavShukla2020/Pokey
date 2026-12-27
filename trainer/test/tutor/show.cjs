@@ -17,6 +17,8 @@ const shots = process.argv[2];
     if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
     const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, colorScheme: dark ? "dark" : "light", hasTouch: size[0] < 700 });
     await theme.choose(ctx, dark);
+    // Hands and boards below are those of the sample flop, whatever else ships with the app.
+    await ctx.route("**/data/flops/index.json", async (r) => r.fulfill({ json: (await (await r.fetch()).json()).filter((x) => x.id === "btn-bb4-Kd8c5h") }));
     const p = await ctx.newPage();
     p.bad = [];
     p.on("console", (m) => (m.type() === "error" || /tutor picture/.test(m.text())) && !/Failed to load resource/.test(m.text()) && p.bad.push(m.text()));
