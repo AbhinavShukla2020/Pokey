@@ -48,7 +48,8 @@ test("a river play that is seldom made and loses under 1.5% has no grade; sizes 
   assert.equal(g([0.98, 0.02, 0], [10, 9.6, 5], 1).grade, "inaccuracy", "2% behind");
   assert.equal(g([0.8, 0.2, 0], [10, 9.8, 5], 1).grade, "good", "made often enough");
   assert.equal(g([0.02, 0.98, 0], [9.99, 10, 9.6], 2).grade, "inaccuracy", "the wrong size of the right play");
-  assert.equal(M.grade({ ...river([0.98, 0.02, 0], [10, 9.8, 5]), street: 2, board: parse("Ks8c5h2s") }, 1).grade, "inaccuracy", "a turn as before");
+  assert.equal(M.grade({ ...river([0.98, 0.02, 0], [10, 9.8, 5]), street: 2, board: parse("Ks8c5h2s") }, 1).grade, "unsure", "a turn by the same line");
+  assert.equal(M.grade({ ...river([0.98, 0.02, 0], [10, 9.6, 5]), street: 2, board: parse("Ks8c5h2s") }, 1).grade, "inaccuracy", "over it as before");
 });
 
 const line = { n: 6, hero: 5, cards: parse("AhKd"), acts: ["f", "f", "f", "r5", "f", "c", "x", "b6", "c", "x", "x", "x", "b16", "c"] };
@@ -115,6 +116,7 @@ test("answers from the bot table: those from an estimate, and all from before th
   // Practice, a river from before the line: 1% behind and seldom made. With today's margin noted it keeps what it was given.
   const r = old({ d: "river-bet", k: "btn-bb-Kd8c5h|0.2s.7d", s: 3, l: 0.09, x: undefined, off: 0.0001, g: "inaccuracy" });
   assert.deepEqual([r, { ...r, l: 0.3 }, { ...r, f: [30, 70] }, { ...r, ac: 0.015 }].map(noLonger), [true, false, false, false]);
+  assert.deepEqual([{ ...r, s: 2 }, { ...r, s: 2, l: 0.3 }].map(noLonger), [true, false], "a turn too");
 });
 test("the totals of a table that was cleaned once lose these marks too, and only once", () => {
   const s = [{ start: 1, play: { n: 6, kind: "mix", hands: 5, won: 0, sq: 1, evLost: 3 }, hands: [old(), old({ x: { hand: "h2", did: "x", rg: 1 }, l: 1, g: "mistake" })] }];

@@ -192,7 +192,7 @@ export async function airOn({ tree, v, steps, n }) {
 async function askTwo(got, used, rnd) {
   const { n } = got;
   const air = await airOn(got);
-  const good = air.filter((h) => h.up > 0.85 && h.gain >= 0.005); // not what a grade needs (RIVER_LINE): what is asked is which of the two is better
+  const good = air.filter((h) => h.up > 0.85 && h.gain >= 0.005); // not what a grade needs (LATE_LINE): what is asked is which of the two is better
   const bad = air.filter((h) => h.up < 0.15 && h.gain <= -0.005);
   const pairs = good.flatMap((a) => bad.filter((b) => a.gain - b.gain >= CLEAR && b.on - a.on >= 0.01).map((b) => [a, b]));
   if (!pairs.length) return null;

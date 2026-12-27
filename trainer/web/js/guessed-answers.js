@@ -2,8 +2,8 @@
 // engine sends for lines nobody trained (somebody limped, somebody raised) for the solver's play, so that every choice counted as
 // right; and turns and rivers after it were graded on ranges built from it. They stay stored, but count for nothing.
 // The same goes for answers from Practice on streets that were graded once and are not any more (DOUBT in multiway-lib.js).
-// And for turns and rivers of the bot table whose flop was not stored (HINT_SAY in model.js), and for rivers graded before RIVER_LINE.
-import { GRADES, LEVEL, RIVER_LINE, SEATS, readPreKey, tooFine } from "./model.js";
+// And for turns and rivers of the bot table whose flop was not stored (HINT_SAY in model.js), and for turns and rivers graded before LATE_LINE.
+import { GRADES, LEVEL, LATE_LINE, SEATS, readPreKey, tooFine } from "./model.js";
 import { doubtOf, faced, potOf } from "./multiway-lib.js";
 
 /**
@@ -11,9 +11,9 @@ import { doubtOf, faced, potOf } from "./multiway-lib.js";
  * from the answer, and only a few of them had one: they are all left out.
  */
 export const hinted = (a) => !!a?.hint || (a?.s > 1 && /^play\|/.test(a.k || "") && !a.x?.rg);
-/** A river answer with two players from before RIVER_LINE that has no grade by it. Newer ones have a margin (`ac`) at least as wide, and kept what grade() said. */
-const underLine = (a) => a?.s === 3 && !(a.ac >= RIVER_LINE - 1e-9) && !(a.np > 2) && !/^mw/.test(a.k) && a.l > LEVEL && a.pot > 0 && Array.isArray(a.f)
-  && a.f[a.a] < 15 && a.f[a.a] < Math.max(...a.f) && a.l / a.pot < RIVER_LINE;
+/** A turn or river answer with two players from before LATE_LINE that has no grade by it. Newer ones have a margin (`ac`) at least as wide, and kept what grade() said. */
+const underLine = (a) => a?.s > 1 && !(a.ac >= LATE_LINE - 1e-9) && !(a.np > 2) && !/^mw/.test(a.k) && a.l > LEVEL && a.pot > 0 && Array.isArray(a.f)
+  && a.f[a.a] < 15 && a.f[a.a] < Math.max(...a.f) && a.l / a.pot < LATE_LINE;
 
 /**
  * An answer or a card from a stored pot in a spot that is not graded, by the table DOUBT as it is now, or one after the flop that was called

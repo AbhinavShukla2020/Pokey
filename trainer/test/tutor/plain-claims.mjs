@@ -87,7 +87,7 @@ function mine(text, d) {
 const makes = (d, want) => Array.from({ length: 52 }, (_, c) => c).filter((c) => ![...d.hero.cards, ...d.board].includes(c)).filter((c) => want(C.read(d.hero.cards, [...d.board, c]), c));
 const group = (t, d, f) => W(t.theirs.filter(([c]) => f(C.read(C.COMBOS[c], d.board).group))) / W(t.theirs);
 const near = (t, d) => Math.abs(t.gap ?? 0);
-const OFF = (d) => Math.max(d.street === 3 ? 0.015 : 0, [0, 3.5, 7, 7][d.street] * (d.exploit ?? d.view?.exploit ?? 0), d.street === 1 && !d.limits ? d.view?.close || 0 : 0);
+const OFF = (d) => Math.max(d.street > 1 ? 0.015 : 0, [0, 3.5, 7, 7][d.street] * (d.exploit ?? d.view?.exploit ?? 0), d.street === 1 && !d.limits ? d.view?.close || 0 : 0);
 const same = (t) => near(t) <= 2.05 * t.noise + 0.011 / t.pot;
 const real = (t) => t.gap > t.low * 0.99;
 const later = (t) => t.call.later;

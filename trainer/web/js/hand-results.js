@@ -8,7 +8,7 @@
 //   known(hand, key)         the remembered answers after the flop: [spot], or null for a hand that was not worked out yet
 //   catchUp(list, hear)      works out many hands, one behind the other; a hand that is opened goes first
 import * as store from "./store.js";
-import { SEATS, STREETS, counts, grade, margin, riverGrade } from "./model.js";
+import { SEATS, STREETS, counts, grade, margin, lateGrade } from "./model.js";
 import { HandSolve, unsure } from "./hand-solve.js";
 import { follow as steps } from "./hand.js";
 
@@ -36,8 +36,8 @@ const loose = (y, x, doc) => !!y.hint || (x.street > 1 && y.from === "solver" &&
 /** The answer again, without the solution behind it (`view` is null). Its grade goes by the rules of today; what is stored stays as it is. */
 function long(y, x, hand, doc) {
   if (loose(y, x, doc)) y = { ...y, hint: true, said: undefined, g: null };
-  else if (x.street === 3 && y.from === "solver" && y.g) {
-    const g = riverGrade(y.g, y.f, y.i);
+  else if (x.street > 1 && y.from === "solver" && y.g) {
+    const g = lateGrade(y.g, y.f, y.i);
     if (g !== y.g) y = { ...y, g, said: undefined };
   }
   const d = { kind: "postflop", key: "hand|" + x.at, drill: "hand", title: `${SEATS[hand.n][hand.hero]}, ${STREETS[x.street].toLowerCase()}`, street: x.street, board: x.step.board, pot: y.pot, toCall: y.call, seats: x.step.seats, hero: x.step.hero, history: x.step.history, acts: y.acts, freq: y.f, ev: y.e, view: null, ...(y.est && { estimate: true }) };

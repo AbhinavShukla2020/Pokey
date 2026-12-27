@@ -42,8 +42,8 @@ export async function truth(d) {
     does, at, gap: other === undefined ? null : (d.ev[at] - d.ev[bestOf[other]]) / pot, other, noise: Math.max(0.005, d.exploit || 0), pot,
     theirs, ahead: (c) => ahead.get(c), equity: eqOf(theirs), beats: beats(theirs), ties, need: d.toCall > 0 ? model.price(d).need : null, bets: {}, river: d.street === 3, made: C.read(mine, d.board), sure: share(does),
   };
-  // From here on a gap is more than nothing. On a river, for a play the solver seldom makes, any gap is (RIVER_LINE in model.js).
-  t.low = t.river && !d.limits && other !== undefined && d.freq[bestOf[other]] < 0.15 ? 0.009 / pot : t.noise;
+  // From here on a gap is more than nothing. On a turn or river, for a play the solver seldom makes, any gap is (LATE_LINE in model.js).
+  t.low = d.street > 1 && !d.limits && other !== undefined && d.freq[bestOf[other]] < 0.15 ? 0.009 / pot : t.noise;
   const st = async (i) => (v.next(i) === "node" && d.tree.has([...d.steps, i]) ? d.tree.node([...d.steps, i]) : null);
   for (const [i, a] of d.acts.entries()) {
     const n = await st(i);
@@ -114,7 +114,7 @@ function betOf(text, t, d) {
 const same = (text, ...want) => { const l = figs(text); return l.length >= want.length && want.every((w, i) => near(l[i], w)); };
 /** Two choices are called equal up to 1% of the pot apart, or twice what the solution itself can tell. */
 /** How far a value can be off, as a share of the pot: written down here again, so that a change of SPREAD in model.js has to be meant. */
-const OFF = (d) => Math.max(d.street === 3 ? 0.015 : 0, [0, 3.5, 7, 7][d.street] * (d.exploit ?? d.view?.exploit ?? 0), d.street === 1 && !d.limits ? d.view?.close || 0 : 0); // `close`: the wider line of a stored flop (menu.js)
+const OFF = (d) => Math.max(d.street > 1 ? 0.015 : 0, [0, 3.5, 7, 7][d.street] * (d.exploit ?? d.view?.exploit ?? 0), d.street === 1 && !d.limits ? d.view?.close || 0 : 0); // `close`: the wider line of a stored flop (menu.js)
 /** From here on two choices are told apart at all. On a stored flop without reliable sizes that is any difference one can write down. */
 const LEAST = (t, d) => (d.street === 1 && !d.limits && d.view?.close > 0 ? 0.005 / t.pot : t.gap > 0 ? t.low : t.noise);
 const SAME = (t) => 2.05 * t.noise + 0.011 / t.pot;
@@ -426,7 +426,7 @@ export async function verdicts(d, t, full = true) {
     const size = /^The right idea at/.test(x.lines[0]);
     if (size) r.push({ kind: "size", ok: !sizeFault(x.lines[0], t, d, i), text: x.lines[0] }, ...judge([/^First decide/.test(x.tip) && x.tip], t, d, TIPS));
     const same = kind(d.acts[i]) === t.does; // another size of the same idea is compared with the next idea, like the best one
-    const other = { ...t, gap: size ? 1 : same ? t.gap : (d.ev[t.at] - d.ev[i]) / t.pot, picked: i };
+    const other = { ...t, gap: size ? 1 : same ? t.gap : (d.ev[t.at] - d.ev[i]) / t.pot, picked: i, ...(!size && !same && { low: d.street > 1 && !d.limits && d.freq[i] < 0.15 ? 0.009 / t.pot : t.noise }) };
     for (const y of [...judge(size ? [] : x.lines.slice(0, 1), other, d, REASONS), ...judge(x.lines.slice(1), other, d), ...(size ? [] : judge([x.tip], other, d, TIPS))]) if (y.ok !== T) r.push({ ...y, kind: `${y.kind} (another choice)` });
   }
   // The same without figures (plain.js): each sentence for each choice, held against the solution by plain-claims.mjs.

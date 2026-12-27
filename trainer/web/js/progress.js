@@ -596,13 +596,14 @@ export async function show(el) {
     return changed > 0 && h("p.notice.pg-regraded", { role: "status" }, `${count(changed, "older answer")} no longer ${changed === 1 ? "counts" : "count"} as wrong. What ${changed === 1 ? "it" : "they"} cost is less than the solver could be off by then, so ${changed === 1 ? "it is" : "they are"} left out of your results now. Nothing was deleted.`);
   }
 
-  /** The same for answers left out since then: turns and rivers from an estimate, and river plays too close to call (guessed-answers.js). */
+  /** The same for answers left out since then: turns and rivers from an estimate, and turn or river plays too close to call (guessed-answers.js). */
   let fewer = 0;
   function doubted(sessions) {
-    if (!fewer && !store.get("meta", "doubted")) {
+    const told = store.get("meta", "doubted")?.n || 0; // there may be more of them since: the line for turns came later
+    if (!fewer && !(told && store.get("meta", "doubted").turns)) {
       const before = guessedIn(sessions, 1);
-      fewer = sum(sessions.map((s) => (s.hands || []).filter((x) => GRADES[x?.g]?.score < 100 && noLonger(x) && !before(x)).length));
-      if (fewer) store.put("meta", "doubted", { kind: "regraded", n: fewer, start: Date.now() });
+      fewer = sum(sessions.map((s) => (s.hands || []).filter((x) => GRADES[x?.g]?.score < 100 && noLonger(x) && !before(x)).length)) - told;
+      if (fewer > 0) store.put("meta", "doubted", { kind: "regraded", n: told + fewer, turns: 1, start: Date.now() });
     }
     return fewer > 0 && h("p.notice.pg-regraded", { role: "status" }, `${count(fewer, "older turn or river answer")} no longer ${fewer === 1 ? "counts" : "count"} as wrong. Either the flop is not in our library, so who held what was only an estimate, or the loss was too small to be sure of. Nothing was deleted.`);
   }

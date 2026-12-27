@@ -139,27 +139,30 @@ const reached = (d) => d.exploit ?? d.view?.exploit ?? 0;
  */
 const LIVE_FLOP = 0.005;
 /** How finely a decision can be graded, as a share of the pot: half a percent, or as far as its solution can be off if that is more. */
-export const margin = (d) => Math.max(reach(d), d.limits ? 0 : d.street === 1 ? d.view?.close || 0 : d.street === 3 ? RIVER_LINE : 0); // `close`: a flop whose sizes are not reliable (menu.js)
+export const margin = (d) => Math.max(reach(d), d.limits ? 0 : d.street === 1 ? d.view?.close || 0 : d.street > 1 ? LATE_LINE : 0); // `close`: a flop whose sizes are not reliable (menu.js)
 /**
- * On a river a play that the solver seldom makes has no grade while it loses less than this share of what is at stake. One that comes out level with the best is good, as before.
- * Measured on 240 rivers with the ranges of other solutions that are as good: without the line 5.6% of the marks turned, with it 1.5% (bot/eval/deep-allin.md).
+ * On a turn or river a play that the solver seldom makes has no grade while it loses less than this share of what is at stake. One that comes out level with the best is good, as before.
+ * Rivers: measured on 240 with the ranges of other solutions that are as good: without the line 5.6% of the marks turned, with it 1.5% (bot/eval/deep-allin.md).
+ * Turns: better with the line, but NOT a pass. On 30 flops with the ranges of another library's flop 3.0% of the marks turned without it and 0.6% with it. The limit (1.5%) was missed all the same:
+ * against six bet sizes on the turn 2.8% turn (7.3% without the line), nearly all of them right plays that lose under 2.5% of the pot there; and with the ranges of a player who
+ * holds strong hands back on the flop 5.9%, a hard test that no line passes (bot/eval/typed-flops.md on the branch typed-flops).
  * Sizes are graded.
  */
-export const RIVER_LINE = 0.015;
+export const LATE_LINE = 0.015;
 /** In big blinds: up to here two plays are level, there is nothing to say of a loss. */
 export const LEVEL = 0.009;
 /** Is this a play the solver makes seldom, and not its favourite? */
 const seldomPlay = (freq, i) => freq[i] < Math.min(0.15, Math.max(...freq) - 1e-6);
-/** The grade kept with a river answer from before RIVER_LINE, by the rule of today: `g` itself, or none. */
-export const riverGrade = (g, freq, i) => (counts(g) && typeof g.share === "number" && freq?.[i] !== undefined && seldomPlay(freq, i) && g.share < RIVER_LINE && g.loss > LEVEL ? { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, near: g.loss } : g);
+/** The grade kept with a turn or river answer from before LATE_LINE, by the rule of today: `g` itself, or none. */
+export const lateGrade = (g, freq, i) => (counts(g) && typeof g.share === "number" && freq?.[i] !== undefined && seldomPlay(freq, i) && g.share < LATE_LINE && g.loss > LEVEL ? { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, near: g.loss } : g);
 const reach = (d) => Math.max(0.005, d.limits ? Math.max(...d.limits) / d.pot
   : Math.max(reached(d), d.street === 1 && d.view?.source === "live" ? LIVE_FLOP : 0) * (SPREAD[d.street] || 1));
 /** Is this a flop whose bet sizes are not reliable (menu.js)? Then sizes are not graded, and a play the solver seldom makes is never right for losing little. */
 export const roughSizes = (d) => d.street === 1 && !d.limits && d.view?.close > 0;
 /** What the tutor has to know about such a flop. */
 export const SIZES_SAY = "Which size is best on this flop still changes with the sizes the solver may choose from. That a hand bets or raises here is reliable; which size it picks is not. Speak of betting or raising, never of why a small or a big size is better.";
-/** Below this a loss is called none. From here to margin() it cannot be told whether the answer loses anything: grade() calls it uncertain. With `i`, for that play: see RIVER_LINE. */
-export const slight = (d, i) => (roughSizes(d) ? 0 : d.street === 3 && !d.limits && d.freq?.[i] !== undefined && seldomPlay(d.freq, i) ? LEVEL / Math.max(1, d.toCall > 0 && d.seats ? price(d).win : d.pot) : d.limits ? margin(d) : Math.max(0.005, reached(d)));
+/** Below this a loss is called none. From here to margin() it cannot be told whether the answer loses anything: grade() calls it uncertain. With `i`, for that play: see LATE_LINE. */
+export const slight = (d, i) => (roughSizes(d) ? 0 : d.street > 1 && !d.limits && d.freq?.[i] !== undefined && seldomPlay(d.freq, i) ? LEVEL / Math.max(1, d.toCall > 0 && d.seats ? price(d).win : d.pot) : d.limits ? margin(d) : Math.max(0.005, reached(d)));
 /**
  * A stored answer after the flop from before the margin above, which cost less than its solution can have been off. How far
  * that one came was kept only (`ac`) where it was over 0.5%; the others reached the goals of that time. Newer answers have `off`.
