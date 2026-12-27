@@ -372,8 +372,8 @@ export const trusted = (found, cards) => (cards < 5 ? Math.max(found, UNSURE) : 
  *   against the stored play and against a second solve: 0.16% of 66,376 were wrong. The line rests on those two rivers. A pot with four or more
  *   players that is added to the library needs its own check first; `test/multiway/pots.test.mjs` fails until then.
  * - Turns and rivers solved on the device, 4 and more players: NOT GRADED. Never held against an exact price.
- * - Turns solved on the device, 3 players: four raised ones with the app's own engine, two seeds: 0.65 and 1.7% of the marks wrong, 5.0% on the
- *   worst board, where the limits are 5 and 7.5%. Three on fresh flops are still being checked. The line is wide there: twice `gain`, near 20%.
+ * - Turns solved on the device, 3 players: seven raised ones with the app's own engine, two seeds: 0.44 and 1.13% of the marks wrong, 5.0% on the
+ *   worst board, where the limits are 5 and 7.5%. All followed a checked flop. The line is wide there: twice `gain`, near 20%.
  * - Rivers: nearly exact, but with no floor a river 0.2% from the end marked 5.6% of answers wrongly by a longer solve.
  * - Turns and rivers solved on the device: `gain` is the measured figure for that much work, and always the larger one on turns.
  *   examples/crowdgrade.rs graded answers this way against long solves: at most 0.17% were marked wrongly.

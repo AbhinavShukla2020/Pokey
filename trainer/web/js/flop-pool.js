@@ -7,7 +7,7 @@
 //   entry   as in the library's index, plus {live: true, depth}. Its id names it completely:
 //           "f:f-f-f-r2.5-f-c:100:Kd8c5h" is the line before the flop, the starting stack and the board.
 //   flopOf(id)        the entry behind an id, from the library, this pool or worked out from the id
-//   openBook(entry)   the Tree of an entry (tree.js); fails with "unsolved" when nobody has solved it yet
+//   openBook(entry)   the Tree of an entry (tree.js); fails with "unsolved" when nobody has solved it yet or its file cannot be loaded
 //   solveFlop(entry)  solve and keep it
 //   kept()            what is on hand
 import { sum } from "./util.js";
@@ -319,9 +319,18 @@ async function keep(entry, buf) {
 /* ---------- opening and solving ---------- */
 
 let library = [];
+let byKey = new Map();
 /** drills.js hands over the library's index once it has loaded. */
-export const useLibrary = (list) => (library = list);
-const same = (e) => library.find((x) => !x.live && baseKey(x) === baseKey(e));
+export function useLibrary(list) {
+  library = list;
+  byKey = new Map();
+  for (const x of list) if (!x.live && !byKey.has(baseKey(x))) byKey.set(baseKey(x), x);
+}
+const same = (e) => byKey.get(baseKey(e));
+/** Is this flop, in these or other suits, in the library? */
+export const inLibrary = (e) => !!same(e);
+/** A flop of the library as one that this device solves itself, for when its file cannot be had. */
+export const asOwn = (e) => (e.live ? e : { ...e, id: idOf(e.line.map(String), depthOf(e), e.board, e.players), live: true, depth: depthOf(e), base: e.base || e.id });
 
 /** The entry behind an id in an old answer. */
 export async function flopOf(id) {
@@ -335,16 +344,33 @@ export async function flopOf(id) {
 export const onHand = (e) => !e.live || have.has(baseKey(e)) || !!same(e);
 
 const books = new Map();
-/** The tree of a flop on hand. */
+const gone = new Map(); // library id -> when its file could not be loaded
+const AGAIN = 120000; // so long the flop solved here in its place is used without asking for the file again
+/** The tree of a library flop, or null when its file cannot be loaded and one solved here (`own`) stands in. Fails with "unsolved", `lost: true`, when there is none. */
+async function fromLibrary(id, own) {
+  if (own && Date.now() - (gone.get(id) ?? -AGAIN) < AGAIN) return null;
+  try {
+    return await openFlop(id);
+  } catch (e) {
+    if (!e?.lost) throw e;
+    gone.set(id, Date.now());
+    if (own) return null;
+    throw Object.assign(new Error("unsolved"), { lost: true });
+  }
+}
+/** The tree of a flop on hand. Fails with "unsolved" when it has to be solved here, `lost: true` when that is because its file could not be loaded. */
 export function openBook(e) {
-  if (!e.live) return openFlop(e.id);
+  if (!e.live) return fromLibrary(e.id, have.has(baseKey(e))).then((t) => t || openBook(asOwn(e)));
   if (!books.has(e.id)) {
     const p = (async () => {
+      // The library's file is the more exact one. A flop solved here stands in for it where it cannot be loaded.
       const x = have.get(baseKey(e));
-      const lib = x ? null : same(e);
-      const buf = x ? await file(x) : lib ? (await openFlop(lib.id)).buf : null;
+      const lib = same(e);
+      let from = lib;
+      let buf = lib && (await fromLibrary(lib.id, !!x))?.buf;
+      if (!buf && x) [from, buf] = [x.entry, await file(x)];
       if (!buf) throw new Error("unsolved");
-      const p = between(parse((x?.entry || lib).board), parse(e.board));
+      const p = between(parse(from.board), parse(e.board));
       return new Tree(resuit(buf, p));
     })();
     books.set(e.id, p);

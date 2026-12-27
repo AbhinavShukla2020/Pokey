@@ -83,6 +83,15 @@ the ones it belongs to (`<meta name="pokey-data">`: `tables`, `flops` and `multi
 `js/worker.js` keeps charts and engine in the browser's cache `pokey-data` and drops older ones. Without that `<meta>`, as in `web/`, the `.bin` files are read.
 The engine gets the entries in pieces of 256 KB (`load_more`), so that the charts
 are never in its memory both as a file and as tables; an engine built before that takes the whole file and needs twice the room. `web/` itself, our own server and the tests use the plain files. `node trainer/test/speed/measure.cjs` measures the start on a slow phone.
+**Solved flops on the hosted copy.** `pack.mjs` puts flops of one kind of pot together, up to 600 kB of text a file (`together`, `packText`); a flop with turns and every
+multiway pot has its own. New flops come last in their pot, so earlier files keep their names. The list says once what the flops of a pot share (`listText`, turned back by
+`entries()` in `stored.js`); `libraryIndex()` gives the same entries as ever, and a plain array, single files and `.bin` files are still read. `openFlop(id)` fetches the
+file a flop is in, checks it by the sum in its name, and `js/kept-files.js` keeps it on the device (80 MB, least recently opened goes first; where nothing can
+be stored it is fetched each time). `js/sw.js` does the same on our own server, with 150 MB. The iPhone app ships all `.bin` files and needs neither.
+A file that is missing, damaged or out of reach fails with `lost: true`. Then `openBook()` says "unsolved" with `lost: true`, Practice solves the flop on the device
+(`tellLost(fn)` in `drills.js` tells whoever waits) and Study does too and says so; for two minutes the file is not asked for again. Hand history solves such a hand here as it does any other, and
+Play leaves the stored flop out. Lessons, Quick fire and the tutor show their usual message. `test/speed/packs.test.mjs`, `test/phone/packs.test.cjs`.
+
 **Waits in Practice.** The next hand is ready before Next is pressed (`Feed` in `practice.js` keeps three). A hand played on is worked out from the moment its flop is asked:
 `think()` of `playOn()` solves what follows the solver's own play, after a turn or river that is under way; a flop solved for later begins again unless it is more than half done (`worthWaiting()` in `engine.js`). Another answer is solved when it is given.
 While the list of drills is read, `warm()` brings back the question that was left open (a turn or river is solved again), then solves flops. None of this changes a goal of a solve.

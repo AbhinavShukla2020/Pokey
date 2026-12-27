@@ -16,7 +16,7 @@ import { unit } from "./setup.js";
 import { NEW_FOR, seatsSay } from "./seat-names.js";
 import { activity, analyse, flatten } from "./leaks.js";
 import { noLonger } from "./guessed-answers.js";
-import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isSure, isWide, leadUp, listsIn, noFlops, offer, onHandFor, playOn, profile, rangeEquity, rangeSpot, rangeSummary, replay, similar, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
+import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isSure, isWide, leadUp, listsIn, noFlops, offer, onHandFor, playOn, profile, rangeEquity, rangeSpot, rangeSummary, replay, similar, stock, sureOf, sureSays, tellLost, tuned, validateSpec, withAnswer } from "./drills.js";
 import { oneThing, plan as planDay } from "./daily.js";
 import { focus, nextUp } from "./next.js";
 import { questionOf, record } from "./range-questions.js";
@@ -101,6 +101,11 @@ function wait(d) {
  * to call or the solver is unsure there. Only what was graded was right.
  */
 const flawless = (graded, open) => (!graded ? "None of these answers could be graded, so they say nothing about your play yet." : open ? "No graded answer was wrong." : "Every answer was one the solver plays.");
+
+/* A stored flop that could not be loaded (js/stored.js) is solved here. Whoever waits is told so. */
+let losing = false;
+let toldLost = null;
+tellLost((on) => ((losing = on), on && toldLost?.()));
 
 /* ---------- keeping spots ready ---------- */
 
@@ -829,7 +834,10 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     let on = false;
     const off = charts.here ? () => {} : onComing(news);
     fill(dock);
-    return { stop: () => (clearTimeout(t), off()), tell: (x) => (off(), (p.textContent = x)), say: (x, b) => (clearTimeout(t), off(), (p.textContent = x), box.isConnected || lay(), fill(dock, b)), progress: (x) => x.exploit && (i.style.width = pct(Math.min(1, Math.max(0.04, 1 - Math.log(Math.max(x.exploit, x.target) / x.target) / Math.log(1 / x.target))))) };
+    const w = { stop: () => (clearTimeout(t), off(), toldLost === lost && (toldLost = null)), tell: (x) => (off(), (p.textContent = x)), say: (x, b) => (clearTimeout(t), off(), (p.textContent = x), box.isConnected || lay(), fill(dock, b)), progress: (x) => x.exploit && (i.style.width = pct(Math.min(1, Math.max(0.04, 1 - Math.log(Math.max(x.exploit, x.target) / x.target) / Math.log(1 / x.target))))) };
+    const lost = (toldLost = () => w.tell("A solved flop could not be loaded, so this device is solving it. That can take a minute"));
+    if (losing) lost();
+    return w;
   };
   const trouble = (e) => {
     if (gone) return;

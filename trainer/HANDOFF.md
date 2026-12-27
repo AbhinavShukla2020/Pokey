@@ -81,13 +81,14 @@ A training writes `bot/data/cache/night*.bp`.
 5. `trainer/jobs.sh test`. Every stored flop is opened and checked against the ranges.
 6. Commit `bot/data/blueprint.bin` and `trainer/web/data`, then `trainer/hosted.sh OUT_DIR` (it copies what is
    committed, and writes charts, flops and pots there as readable JSON in place of the `.bin` files; it stops if they do not come out the same to the
-   last byte). A publish call takes 256 files and 64 MB: send `data/` first and `index.html` with the app in the last call, so that the page never
+   last byte). A publish call takes 256 files and 64 MB; `node trainer/batches.mjs OUT_DIR [LIVE]` says which files go into which call. Send `data/` first and `index.html` with the app in the last call, so that the page never
    names a file that is not there yet. The files of `data/` with a sum in their name have new names whenever their content is new. Take away
    those of the release before the last one (`remove`), not of the last one, which a page that is still open may ask for. **The first time after the change to
    JSON** that means: leave `data/preflop.bin`, `data/charts-*.bin`, `data/flops/*.bin`, `data/multi/*.bin` and both `index.json` at the host although the
    copy no longer has them (so no `mode: "replace"`), and take them away with the release after it. `data/engine.wasm` stays in the copy: a browser that
    still has the page or the scripts of an older version asks for it under that name.
-   A flop is about 4.4 times as big as JSON as its `.bin` (1.04 times when the host compresses it), which counts for the room at the host.
+   A flop is about 4.4 times as big as JSON as its `.bin` (1.04 times when the host compresses it), which counts for the room at the host. What one page may hold in all is
+   not written down anywhere we have found; the 40 MB of `jobs.sh` (`MAX_MB`) is our own choice.
 
 To go back: `NEXT=trainer/engine/target/blueprint-before-swap.bin trainer/jobs.sh swap`, then move
 `trainer/engine/target/old-flops/*.bin` back to `web/data/flops` and run `trainer/jobs.sh index`.
@@ -116,7 +117,7 @@ and the multiway pots after it. The program says how long is left after every fl
 * Stop it with Ctrl-C or `MINUTES=120`; the same command goes on. A flop is written in one move, so there are no half
   files. One is solved again only if its ranges, line, pot or bet sizes changed. `ONLY=btn-bb,co-bb` keeps to those.
 * Each flop is solved to 0.25% of the pot or better, and the file says how exact it is. Stored turns: 0.3%.
-* The file sizes and the whole app are printed at the end; it fails if the hosted page would be too big.
+* The file sizes and the whole app are printed at the end; it fails if one file is too big for the hosted page.
 * `node trainer/flop-set.mjs` chooses the flops and says how. They do not depend on the strategy.
   Checked on BTN against BB with quick solves: the weighted averages of 12 or more flops were within about 2 points of
   those over 93 flops dealt at random (which are themselves good to 1 point) for how often BTN and BB bet.
