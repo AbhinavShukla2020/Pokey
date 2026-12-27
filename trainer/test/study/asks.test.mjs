@@ -25,6 +25,15 @@ function world(o = {}) {
   return w;
 }
 
+// All spots before the first test: a wait between tests ends the file early, and the rest would never run.
+const spots = [];
+for await (const { a, d } of sample(process.env.FLOPS, 23)) {
+  const names = d.entry.seats.map((s) => model.seatsOf(d.entry)[s]);
+  const at = { v: d.view, tree: d.tree, steps: d.steps, names, title: "A pot", history: d.history };
+  const x = await S.sayHand(at, C.classOf(...d.hero.cards), C.combo(...d.hero.cards));
+  if (x && !x.uncertain) spots.push({ a, d, at, x });
+}
+
 test("only after a second and a half on one spot", async () => {
   const w = world();
   w.look("a");
@@ -171,13 +180,6 @@ test("what is kept: the newest, and nothing from an older request", () => {
   assert.equal(none.get("a"), "x", "a device that keeps nothing");
 });
 
-const spots = [];
-for await (const { a, d } of sample(process.env.FLOPS, 23)) {
-  const names = d.entry.seats.map((s) => model.seatsOf(d.entry)[s]);
-  const at = { v: d.view, tree: d.tree, steps: d.steps, names, title: "A pot", history: d.history };
-  const x = await S.sayHand(at, C.classOf(...d.hero.cards), C.combo(...d.hero.cards));
-  if (x && !x.uncertain) spots.push({ a, d, at, x });
-}
 test("the key: another hand, solution or stakes is another one", () => {
   const { at, x } = spots[0];
   const k = T.keyOf(at, 5, 7, x, "NL10");
