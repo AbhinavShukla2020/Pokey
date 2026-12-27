@@ -104,7 +104,7 @@ test("grades, doubts and what an answer is worth are the same, for every hand an
 
 test("pots after the flop: the same ranges, pot and stacks, so the same solution", async () => {
   const sure = P.MATCHUPS.filter((m) => T.sureLine(m.plan, { flop: true }));
-  assert.deepEqual(sure.map((m) => m.match), ["btn-bb", "co-bb", "hj-bb", "utg-bb", "co-btn", "hj-btn", "utg-btn", "hj-co", "utg-co"]);
+  assert.deepEqual(sure.map((m) => m.match), ["btn-bb", "co-bb", "hj-bb", "utg-bb", "co-btn", "hj-btn", "utg-btn", "hj-co", "utg-co", "utg-hj"]);
   for (const m of sure) {
     const six = await P.entryFor(await P.lineFor(m), 100, "Kd8c5h");
     const pf = await E.preflop(six.line);

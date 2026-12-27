@@ -915,11 +915,13 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
         seats[i].querySelector(".plate").append(h("span.pr-did", t));
       }
       // Before the flop the word for a raise depends on the ones before it, so the last thing said about all of them is taken.
-      const lines = s.street ? s.line : d.history.slice(0, d.history.indexOf(s.line.at(-1)) + 1);
+      // Its place is counted: "SB calls" can stand there twice, once for the limp and once for the raise it called.
+      const told = d.history.length - steps.slice(k + 1).reduce((n, x) => n + x.line.length, 0);
+      const lines = s.street ? s.line : d.history.slice(0, told);
       const last = inWords(lines.map(step).filter(Boolean), d.seats[d.hero.seat].name, !s.street).at(-1);
       const words = last ? `${last.who} ${last.says}` : s.line.length ? STREETS[s.street] : "The blinds are in";
       say.textContent = words;
-      if (how) tell(d.history.length - steps.slice(k + 1).reduce((n, x) => n + x.line.length, 0));
+      if (how) tell(told);
       fill(stage, spot(d, words), el);
       timer = setTimeout(show, stays[k], k + 1);
     };

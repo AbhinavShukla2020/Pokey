@@ -73,7 +73,7 @@ const DATA = { "pokey:sessions:r1": run };
       await p.shot("front-" + tag);
       await p.locator(".tf-ask", { hasText: "Walk through a whole hand" }).click();
       await p.locator(".tm-card.is-walk .act").first().waitFor({ timeout: 60000 });
-      assert.match(await p.locator(".tm-card .tv-title").innerText(), /Step 1: preflop/);
+      assert.match(await p.locator(".tm-card .tv-title").innerText(), /Step 1: (preflop|flop)/); // on the flop where the hand began with a limp, which the solver never makes
       await chip(p, "Give me a hint").waitFor();
       await p.shot("walk-open-" + tag);
       let n = 0;

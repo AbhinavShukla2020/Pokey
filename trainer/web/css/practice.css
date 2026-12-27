@@ -108,7 +108,7 @@
 @media(max-width:760px){.pr-seatrow.pr-which{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;margin:14px 0 12px}.pr-which>span{display:contents}.pr-which b{font-size:17px}.pr-which small{grid-area:2/1/auto/-1}.pr-which .seg button{padding-inline:12px}}
 
 /* a hand being played out: its story fills in beside the table, and Skip is a button where the answers will be */
-.pr.playing>.pr-side>*{visibility:hidden}.pr.playing .pr-how{visibility:visible}.pr.playing .later{visibility:hidden}.pr.playing .pr-how .pr-streets li li:has(+.later)::after{content:none}
+.pr.playing>.pr-side>*{visibility:hidden}.pr.playing .pr-how{visibility:visible}.pr.playing .later{visibility:hidden}.pr.playing .pr-how .pr-streets li li:has(+.later)::after{color:transparent}
 .pr-over{padding-block:0}.pr-over>i{position:absolute;inset:0 0 auto;height:3px;background:var(--brand);transform-origin:left;transform:scaleX(0)}
 .pr-over p{font-size:21px;line-height:1.2;letter-spacing:-.01em}.pr-over .btn{min-width:112px;font-size:17px}
 @media(prefers-reduced-motion:no-preference){.pr-over>i{animation:pr-way var(--all) linear both}@keyframes pr-way{to{transform:none}}.pr.playing .pr-how li{transition:opacity .2s}.pr.playing .later{opacity:0}}

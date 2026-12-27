@@ -64,7 +64,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     const d = await saved();
     const g = JSON.parse(d.g);
     ok(g.id === mid.id, "the hand is still there after a reload");
-    ok(d.stats.graded + d.stats.ungraded === mid.graded && (await answers()).length === mid.answers, "nothing is counted twice");
+    ok(d.stats.graded + d.stats.ungraded === mid.graded && (await answers()).length === mid.answers, `nothing is counted twice (${d.stats.graded + d.stats.ungraded} and ${mid.graded} graded, ${(await answers()).length} and ${mid.answers} answers)`);
     // Fold or check to the end: the look back holds every decision.
     for (let i = 0; i < 12 && !(await p.locator(".playdock .nexthand").count()); i++) {
       await turn();
