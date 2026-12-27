@@ -18,6 +18,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     /** list(index) -> index, bin(buffer) -> buffer: what the page is given. */
     const page = async ({ list = (l) => l, bin = (x) => x, sure = false } = {}) => {
       const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: phone, isMobile: phone, deviceScaleFactor: phone ? 2 : 1, serviceWorkers: "block" });
+      if (dir) await ctx.addInitScript(() => (window.pokeyOneRiver = true)); // flops with one river size are not graded yet (js/menu.js); what is looked at here is the page
       if (sure) await ctx.addInitScript(() => (window.pokeyAllSpots = false));
       await ctx.route("**/data/flops/*", (r) => {
         const name = r.request().url().split("/").pop().split("?")[0];
