@@ -36,7 +36,7 @@ test("the request under an answer names the verdict, and leaves an uncertain one
   assert.match(note(d, 0), /got this wrong\. The first sentence says it outright, as the app does: "Folding is a mistake here\."/);
   assert.match(note(await at("pf|f f f", "AhAd"), 1), /got this right: say so in half a sentence, without praise on top/);
   const u = await at("mw|btn-sb-bb-Kd8c5h|0.0.0.1", "Ts8s");
-  assert.match(note(u, 1), /in doubt here, so do not call the player's choice right or wrong/);
+  assert.match(note(u, 1), /are not graded, because the solution is too rough\. .*Do not call the player's choice right or wrong and do not say which choice is better/);
   assert.equal(H.verdict(u, 1), "");
 });
 

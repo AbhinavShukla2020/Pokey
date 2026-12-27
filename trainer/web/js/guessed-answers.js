@@ -3,17 +3,20 @@
 // right; and turns and rivers after it were graded on ranges built from it. They stay stored, but count for nothing.
 // The same goes for answers from Practice on streets that were graded once and are not any more (DOUBT in multiway-lib.js).
 import { GRADES, SEATS, readPreKey, tooFine } from "./model.js";
-import { faced, notYet, potOf } from "./multiway-lib.js";
+import { doubtOf, faced, potOf } from "./multiway-lib.js";
 
 /**
- * An answer or a card on a flop with three players that is not graded any more (in a limped pot, or facing a bet; turns and rivers are),
- * or one after the flop that was called wrong for less than its solution can have been off.
+ * An answer or a card from a stored pot in a spot that is not graded, by the table DOUBT as it is now, or one after the flop that was called
+ * wrong for less than its solution can have been off. How many saw a turn or river that was solved on the device is not kept with every
+ * answer. Where it could have been a number that is not graded, the answer is left out.
  */
 export function noLonger(a) {
   if (tooFine(a)) return true;
-  if (a?.s !== 1) return false;
-  const { kind, saw } = potOf(a.k);
-  return !!(kind || saw) && !!notYet(1, saw || 3, false, kind, faced(a.acts));
+  if (!(a?.s > 0)) return false;
+  const { kind, saw, here } = potOf(a.k);
+  if (!kind && !saw) return false;
+  const many = a.np ? [a.np] : here && saw > 3 ? [3, saw] : [saw || 3]; // on a stored street everybody who saw the flop is still in when it begins
+  return many.some((n) => doubtOf(a.s, n, here, kind, faced(a.acts)) === null);
 }
 /** The grade such an answer has now, in the form grade() gives. */
 export const UNGRADED = Object.freeze({ grade: "unsure", loss: null, share: null, score: GRADES.unsure.score });

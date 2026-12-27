@@ -1,0 +1,185 @@
+// Any line of the table DOUBT (multiway-lib.js) can be set to null, and everything else has to follow: what Practice deals, the drills on
+// offer, the lessons, re-tests, words, past answers. Each line is closed here for the length of a test and then put back.
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import { load, stop } from "../tutor/app.mjs";
+
+const [L, D, M, W, MW, C, G, H, R, X, Live, S, Card, F, Lead, T] = await Promise.all(["multiway-lib", "drills", "model", "why", "multiway", "cards", "guessed-answers", "how-exact", "retest", "crowd", "multiway-live", "lesson-spots", "tutor-spotcard", "tutor-facts", "tutor-lead", "tutor-spot"].map((f) => load(`${f}.js`)));
+const { MULTI_LESSONS } = await load("multiway-lessons.js");
+const { LESSONS } = await load("lessons.js");
+const { endlessMix } = await load("mix.js");
+const { openQuestion } = await load("practice-open.js");
+after(stop);
+const ix = await L.multiIndex();
+await MW.pots;
+
+const stored = (s, ...cols) => cols.map((c) => [L.DOUBT.stored[s], c]);
+const CASES = {
+  "as it is": [],
+  "stored turns, 3 players": stored(2, 3),
+  "stored turns, 4 and more": stored(2, 4),
+  "all stored turns": stored(2, 3, 4),
+  "stored rivers, 3 players": stored(3, 3),
+  "stored rivers, 4 and more": stored(3, 4),
+  "all stored rivers": stored(3, 3, 4),
+  "flops, 2 players": stored(1, 2),
+  "everything with 2 players": [...stored(1, 2), ...stored(2, 2), ...stored(3, 2)],
+  "every stored turn and river": [...stored(2, 3, 4), ...stored(3, 3, 4)],
+  "everything": [1, 2, 3].flatMap((s) => [...stored(s, 2, 3, 4), ...[2, 3, 4].map((c) => [L.DOUBT.device[s], c])]),
+};
+const JUDGES = /mistake|clearly|very likely|too close to call|the gap|folding (?:is|would be) wrong|is the best|right play|leans? to/i;
+// What says that nothing is judged may use such words.
+const plain = (t) => t.replace(/Do not call the player's choice right or wrong, name no choice as the better one, and do not read a gap between the EVs as a mistake\./, "");
+
+const id = (e, v) => `${e.id}|${v.key}`;
+async function* nodes() {
+  for (const e of ix) {
+    const pot = await L.openPot(e.id);
+    for (const s of pot.streets) if (!s.live) for (const x of s.nodes) if (x.acts.length > 1) yield [e, pot.node(s.k, x.s)];
+  }
+}
+const before = new Map();
+for await (const [e, v] of nodes()) before.set(id(e, v), v.doubt);
+
+for (const [name, lines] of Object.entries(CASES)) test(`closed: ${name}`, async () => {
+  const was = lines.map(([row, c]) => row[c]);
+  lines.forEach(([row, c]) => (row[c] = null));
+  D.offer();
+  try {
+    const shut = (v) => (v.street === 1 && v.many > 2) || lines.some(([row, c]) => row === L.DOUBT.stored[v.street] && c === Math.min(v.many, 4));
+    // The spots themselves: nothing graded where the line is closed, everything as before elsewhere.
+    let n = 0;
+    for await (const [e, v] of nodes()) {
+      assert.equal(v.doubt, shut(v) ? null : before.get(id(e, v)), id(e, v));
+      const a = { s: v.street, k: `mw|${id(e, v)}`, acts: v.acts.map((y) => y.t + (y.to ?? "")), g: "blunder", l: 3, pot: v.pot };
+      assert.equal(G.noLonger(a), shut(v), `a past answer at ${a.k}`);
+      if (!shut(v) || n++ % 7) continue;
+      const c = [...v.hands.keys()].find((y) => v.reach[v.p][y] > 0.3) ?? [...v.hands.keys()][0];
+      const d = MW.decision(v, [...C.COMBOS[c]].reverse());
+      assert.match(H.howExact(v).say, /^Rough guide\..*Single plays are not graded here/);
+      const q = Card.pack(d);
+      const s = await T.findSpot({ kind: "decision", decision: d, chosen: 0 });
+      assert.match(T.crowdSay(s), /too rough to grade/);
+      assert.equal(T.dealable(s, d.hero.cards, 0), null);
+      await assert.rejects(T.provenHands(s, "call", d.hero.cards), /too rough to pick/);
+      d.acts.forEach((_, i) => {
+        assert.equal(M.grade(d, i).grade, "unsure");
+        assert.equal(M.grade(d, i, { simple: true }).grade, "unsure");
+        assert.equal(Card.gradeOf(q, i).grade, "unsure");
+        const w = W.why(d, i);
+        const all = plain([...w.lines, w.tip, w.plain.text, w.plain.tip, W.hint(d), ...d.multi.facts(), ...F.decisionFacts(d, i, d.multi.facts())].join("\n"));
+        assert.doesNotMatch(all, JUDGES, `${a.k}: ${JUDGES.exec(all)}`);
+        assert.match(w.lines[0], /^Uncertain: with (two|three|four) players on the (flop|turn|river), our solution is too rough/);
+        assert.match(Lead.opening({ decision: d, chosen: i }).note, /are not graded, because the solution is too rough/);
+      });
+      assert.equal(await openQuestion({ q: { a: M.attempt(d, 0), more: {} } }, {}), null, "a question left open there does not come back");
+      await assert.rejects(D.similar(M.attempt(d, 0), {}), /not graded/);
+    }
+
+    // The drills: each deals only what is graded, or is not there and says so.
+    const has = (dr) => ix.some((e) => e.live > 2 && (!dr.plan.kind || e.kind === dr.plan.kind) && (dr.plan.street || []).some((s) => (dr.id !== "mw-late" || s > 1) && L.doubtOf(s, e.live, false, e.kind) !== null));
+    for (const dr of MW.MULTI_DRILLS) {
+      assert.equal(dr.available, has(dr), dr.id);
+      assert.equal(D.DRILLS.includes(dr), has(dr), `${dr.id} in the list`);
+      assert.equal(L.deals(dr.id), has(dr));
+      if (!has(dr)) {
+        assert.equal(dr.error, MW.NOTHING);
+        assert.equal(dr.quick, false);
+        const t = performance.now();
+        await assert.rejects(dr.make({}), new RegExp(MW.NOTHING));
+        assert.ok(performance.now() - t < 500, "at once");
+        continue;
+      }
+      assert.equal(dr.error, undefined);
+      for (const s of [1, 2, 3]) if (dr.id !== "mw-late" || s > 1) assert.equal(new RegExp(`only: .*${["", "flop", "turn", "river"][s]}s.* not graded`).test(dr.blurb), !dr.plan.street.includes(s), dr.blurb);
+      let [dealt, told] = [0, 0];
+      for (const level of [1, 2, 3]) for (const weak of [false, true]) {
+        const last = [];
+        for (let i = 0; i < 12; i++) {
+          const d = await dr.make({ level, weak, avoid: new Set(last) });
+          last.push(d.sig);
+          assert.notEqual(d.multi.node.doubt, null, d.key);
+          assert.ok(!G.noLonger(M.attempt(d, 0)));
+          assert.ok(d.acts.some((_, k) => M.counts(M.grade(d, k))), `${d.key} has an answer that is graded`);
+          dealt++;
+          if (d.acts.some((_, k) => M.grade(d, k).score < 100)) told++;
+        }
+      }
+      assert.ok(told > dealt * 0.8, `${dr.id}: only ${told} of ${dealt} have an answer that is surely wrong`); // the rest are close calls, as before
+    }
+    // Endless goes on, with or without them.
+    const mix = endlessMix({ solve: async () => false });
+    for (let i = 0; i < 25; i++) {
+      const d = await mix.source({ avoid: new Set(), signal: new AbortController().signal });
+      if (d.multi) assert.notEqual(d.multi.node.doubt, null);
+    }
+
+    // Re-tests: none where nothing can be dealt.
+    for (const [k, s] of [["flop", 1], ["turn", 2], ["river", 3]]) {
+      const l = R.layout(`crowd-facing-fold-${k}`);
+      const on = L.gradedStreets({ facing: "bet" }).includes(s);
+      assert.equal(!!l, on, k);
+      if (!on) assert.equal(R.dueFor({ id: `crowd-facing-fold-${k}`, at: 0 }, [], [], 1e12).shut, true);
+      for (const x of l?.drills || []) assert.ok(D.drill(x).available);
+    }
+    for (const x of R.layout("multi-pair")?.drills || []) assert.ok(D.drill(x).available);
+    // The table in Progress.
+    const c = X.crowd([]);
+    for (const x of c.streets) {
+      if (x.drill) assert.ok(L.deals(x.drill, x.street));
+      if (x.say === "none") assert.ok(!L.gradedStreets({ street: [x.street] }).length);
+    }
+    assert.ok(X.crowdSay(c) && X.crowdFacts(c).length);
+
+    // Lessons: every question asked is one with an answer, and a lesson that has none says so.
+    for (const l of MULTI_LESSONS) {
+      const open = l.prove.some((x) => L.gradedStreets(x.multi).length);
+      const used = new Set();
+      if (!open) await assert.rejects(S.nextQuestion(l.prove, { used }), (e) => e.shut === true);
+      else for (let at = 0; at < 8; at++) {
+        const q = await S.nextQuestion(l.prove, { used, at });
+        used.add(q.id);
+        assert.notEqual(q.d.multi.node.doubt, null, `${l.id} ${q.id}`);
+      }
+    }
+    for (const l of LESSONS) for (const q of l.checks || []) if (q.solver?.multi) {
+      const r = await Live.multiQuestion(q.solver).catch((e) => e);
+      if (L.DOUBT.stored[2][3] === null) assert.match(r.message, /not graded/);
+      else assert.ok(r.good.some((y) => !y) && r.good.some(Boolean));
+    }
+  } finally {
+    lines.forEach(([row, c], i) => (row[c] = was[i]));
+    D.offer();
+  }
+});
+
+test("the words for what is not graded follow the table", () => {
+  assert.deepEqual(L.notGraded(), ["flops"]);
+  const row = L.DOUBT.stored[2];
+  const [three, more] = [row[3], row[4]];
+  try {
+    row[3] = null;
+    assert.deepEqual(L.notGraded(), ["flops", "turns with three players"]);
+    row[4] = null;
+    assert.deepEqual(L.notGraded(), ["flops", "turns"]);
+    row[3] = three;
+    assert.deepEqual(L.notGraded(), ["flops", "turns with four or more players"]);
+  } finally {
+    Object.assign(row, { 3: three, 4: more });
+  }
+});
+
+test("an answer on a turn solved on the device goes by the device's lines, with the most careful of them where the number of players is not known", () => {
+  const a = { s: 2, k: "mw|co-btn-sb-bb-Kd8c5h|0.0.0.0.0~2s.1", acts: ["x", "b4"], g: "best", l: 0, pot: 10 };
+  const row = L.DOUBT.device[2];
+  assert.equal(G.noLonger(a), false);
+  const was = row[3];
+  try {
+    row[3] = null;
+    assert.equal(G.noLonger(a), true);
+    assert.equal(G.noLonger({ ...a, np: 4 }), false);
+    assert.equal(G.noLonger({ ...a, k: "mw|co-btn-sb-bb-Kd8c5h|1.0" }), false, "a stored turn has its own");
+  } finally {
+    row[3] = was;
+  }
+});

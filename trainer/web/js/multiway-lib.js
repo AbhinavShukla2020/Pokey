@@ -342,23 +342,27 @@ const UNSURE = 0.025;
 export const trusted = (found, cards) => (cards < 5 ? Math.max(found, UNSURE) : found);
 /**
  * THE table for "Uncertain" with three or more players: how much an action must lose, as a share of the pot the street began with, before
- * the solution can say that it is worse. Rows are streets, columns how many players saw the street. null: no answer is graded, and
- * no such spot is dealt in Practice. A street whose own check found more (`gain`) gets twice that instead, and the noise of the single
+ * the solution can say that it is worse. Rows are streets, columns how many players saw the street. null: no answer is graded,
+ * no such spot is dealt in Practice, and answers given there earlier no longer count. Any line can be set to null by itself; everything
+ * else follows (`gradedStreets`, `doubtOf`). A street whose own check found more (`gain`) gets twice that instead, and the noise of the single
  * hand comes on top (`margin`). Practice, Play, lessons and the tutor all go by this.
  *
  * The other lines are twice what one player could still win by changing all of their play, a stand-in: what single actions are off
  * by has been measured only where it says so. Where the figures come from:
- * - Flops, 3 players, nobody has bet yet: 20%, PROVISIONAL. In the checks named in the next entry no bet or check was
- *   marked wrongly, but few are marked at all. 15% is too low. Only 34 to 61% of the mistakes over a tenth of the pot
- *   are found, so an answer without a mark is "uncertain", never "right".
- * - Flops, 3 players, facing a bet: NOT GRADED (`facing`). The limit for wrong marks is 5%. Of the calls marked, 12.8 to 16.2% were wrong
+ * - Flops, 3 players: NOT GRADED. Until the end of 2026 the line was 20% where nobody had bet yet. A review found that it rested on
+ *   about 54 marks on five flops, and that the "truth" they were held against shared the flop solve that made the marks, so it could
+ *   not show that solve to be wrong. In the stored pots it marked only 8 of 16,080 answers. With four players a fresh test that
+ *   shared nothing gave 4.4% wrong marks where 1% was allowed. To grade such flops again it takes a test like that, not another line.
+ *   `limped` and `facing` have no say while this is null. They stay for the day it is not:
+ * - Flops, 3 players, facing a bet (`facing`). The limit for wrong marks is 5%. Of the calls marked, 12.8 to 16.2% were wrong
  *   on KhKc7s, 12.7% on Kd7c2s, 4.6 to 6.1% on Qh8h4c, 2.7% on Js9d4s and about 1% on 9s8s6d, all in raised pots and against a coarse
  *   setting; a finer one is expected to add 1 to 3 points. Of the raises, by the exact checker on Qh8h4c, 3 to 4% with the player's own play on
  *   later streets and 12 to 16% with the best play there. Of the folds 0 to 0.3%. Folds alone are not graded either: then only
- *   spots where folding is wrong could be dealt, and the player would know the answer. To grade them again take `facing` out of the table.
- * - Flops of limped pots, 3 players: NOT GRADED until they are checked exactly. They were the weakest in every rougher check. To grade them
- *   again take `limped` out of the table: practice, words and past answers all follow (`doubtOf`).
- * - Flops, 4 and more players: NOT GRADED, nothing reliable has been measured.
+ *   spots where folding is wrong could be dealt, and the player would know the answer.
+ * - Flops of limped pots, 3 players (`limped`): never checked exactly, and the weakest in every rougher check.
+ * - Flops, 4 and more players: NOT GRADED. The fresh test named above: 4.4% wrong marks where 1% was allowed.
+ * - 2 players: the pots to compare with (Study and the lessons; Practice deals none). They had the column for 3 players until it was
+ *   closed on flops, and keep those figures. What the flop line rests on is being checked by itself.
  * - Flops solved on the device: 5% and more left after 40,000 rounds. Not graded.
  * - Turns, 3 players: about 1% by the exact check; 2.5% is kept, since other turns were only checked roughly.
  * - Turns, 4 and more players, stored: not measured by the exact check. The worst of three such turns with 3 players was 3.6%.
@@ -371,20 +375,47 @@ export const trusted = (found, cards) => (cards < 5 ? Math.max(found, UNSURE) : 
  *   graded by (`held` keeps the first figure): on that limped turn 0.8 and 1.4% of the marks were then wrong.
  */
 export const DOUBT = {
-  stored: { 1: { 3: 0.2, 4: null, limped: null, facing: null }, 2: { 3: 0.05, 4: 0.072 }, 3: { 3: 0.04, 4: 0.04 } },
-  device: { 1: { 3: null, 4: null }, 2: { 3: 0.05, 4: 0.05 }, 3: { 3: 0.04, 4: 0.04 } },
+  stored: { 1: { 2: 0.2, 3: null, 4: null, limped: null, facing: null }, 2: { 2: 0.05, 3: 0.05, 4: 0.072 }, 3: { 2: 0.04, 3: 0.04, 4: 0.04 } },
+  device: { 1: { 2: null, 3: null, 4: null }, 2: { 2: 0.05, 3: 0.05, 4: 0.05 }, 3: { 2: 0.04, 3: 0.04, 4: 0.04 } },
 };
 export const LIMPED = "limped pot";
 /** Is a bet faced? By the choices, as they are or as they are stored ("f", "c", "r9"): only then is there a fold among them. */
 export const faced = (acts) => !!acts?.some((a) => (a?.t ?? a) === "f");
 /**
- * The entry for a street; column 4 stands for "4 or more", two players use the first. `kind` of pot and `facing` a bet (with three players or
+ * The entry for a street; column 4 stands for "4 or more". `kind` of pot and `facing` a bet (with three players or
  * more) can have lines of their own; where several hold, the most careful one counts.
  */
 export function doubtOf(street, many, here, kind, facing) {
   const row = DOUBT[here ? "device" : "stored"][street];
-  const all = [row[many > 3 ? 4 : 3], kind === LIMPED ? row.limped : undefined, facing && many !== 2 ? row.facing : undefined].filter((x) => x !== undefined);
+  const all = [row[many > 3 ? 4 : many === 2 ? 2 : 3], kind === LIMPED ? row.limped : undefined, facing && many !== 2 ? row.facing : undefined].filter((x) => x !== undefined);
   return all.includes(null) ? null : Math.max(...all);
+}
+/**
+ * The drills with three or more players: which spots each one deals. multiway.js makes the drills from this; whoever only has to know
+ * whether a drill has anything to deal asks `deals()`.
+ */
+export const CROWD_DRILLS = { "mw-bet": { facing: "check" }, "mw-face": { facing: "bet" }, "mw-limp": { kind: LIMPED }, "mw-late": { street: [2, 3] } };
+/**
+ * The streets on which spots of a plan ({street, kind, facing: "check", "bet", "crowd" or nothing for all}) can be graded with three or more
+ * players. `saw`: how many players, `here`: solved on this device and not stored.
+ */
+export function gradedStreets(plan = {}, { saw = [3, 4], here = false } = {}) {
+  const bet = !plan.facing ? [false, true] : [plan.facing !== "check"];
+  return (plan.street || [1, 2, 3]).filter((s) => saw.some((n) => bet.some((b) => doubtOf(s, n, here, plan.kind, b) !== null)));
+}
+/** Can a drill deal anything from the stored pots, on this street if one is named? Drills that are not in CROWD_DRILLS always can, as far as this file knows. */
+export function deals(id, street) {
+  if (!CROWD_DRILLS[id]) return true;
+  const l = gradedStreets(CROWD_DRILLS[id]);
+  return street ? l.includes(street) : l.length > 0;
+}
+/** What is not graded with three or more players, for the player: ["flops", "turns with three players"]. */
+export function notGraded() {
+  return [1, 2, 3].flatMap((s) => {
+    const [three, more] = [3, 4].map((n) => !gradedStreets({ street: [s] }, { saw: [n] }).length);
+    const name = `${STREETS[s].toLowerCase()}s`;
+    return three && more ? [name] : three ? [`${name} with three players`] : more ? [`${name} with four or more players`] : [];
+  });
 }
 /** Why nothing is graded where only the kind of pot, or a bet to answer, stands in the way, or "". */
 export function notYet(street, many, here, kind, facing) {
@@ -400,10 +431,10 @@ export function sawOf(id) {
   const parts = id.toLowerCase().split("-").slice(0, -1);
   return parts.includes("squeeze") ? 3 : parts.filter((x) => /^(sb|bb|utg1?|lj|hj|co|btn|limp)$/.test(x)).length;
 }
-/** What the key of a stored answer or card ("mw|limp3-Kd8c5h|0.0") says about its pot: {kind, saw: how many saw the flop}, undefined where it does not say. */
+/** What the key of a stored answer or card ("mw|limp3-Kd8c5h|0.0") says about its pot: {kind, saw: how many saw the flop, here: was the street solved on the device}, undefined where it does not say. */
 export function potOf(key) {
   const [head, id] = String(key).split("|");
-  return head === "mw" && id ? { kind: /^limp/.test(id) ? LIMPED : undefined, saw: sawOf(id) || undefined } : {};
+  return head === "mw" && id ? { kind: /^limp/.test(id) ? LIMPED : undefined, saw: sawOf(id) || undefined, here: String(key).includes("~") } : {};
 }
 const NEVER = 99; // times the pot: no action loses that much
 /**

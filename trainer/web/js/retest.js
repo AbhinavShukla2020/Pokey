@@ -98,14 +98,14 @@ export const takenOf = (id, sessions) => (sessions || []).filter((s) => s.mode =
 
 /** The drills of a finding that practice deals from today: only those the solver is sure of, unless the player has all spots on (trust.js). */
 const dealt = (x) => (onlySure() && x.rare ? [] : x.drills).filter((id) => !onlySure() || KNOWN.has(id));
-/** Is it time to re-test a weakness? {ready, met: chances since, need, days: until the earliest day}. held: practice deals no spots of this kind for now, so there is no re-test either. */
+/** Is it time to re-test a weakness? {ready, met: chances since, need, days: until the earliest day}. held: practice deals no spots of this kind for now, so there is no re-test either; `shut`: because they are not graded any more. */
 export function dueFor(f, all, sessions, now) {
   const x = finding(f.id);
   const last = takenOf(f.id, sessions).at(-1);
   const met = x ? all.filter((h) => h.t > (last ? last.run.at(-1).t : f.at) && x.has(h) && traps(h).some((t) => x.kinds.includes(t.kind))).length : 0;
   const days = Math.max(0, Math.ceil((last ? last.t + READY.again * DAY : f.at + READY.days * DAY) / DAY - now / DAY));
   const held = !!x && !dealt(x).length;
-  return { ready: !!x && !held && !days && met >= READY.met, held, met: Math.min(met, READY.met), need: READY.met, days };
+  return { ready: !!x && !held && !days && met >= READY.met, held, ...(held && !x.drills.length && { shut: true }), met: Math.min(met, READY.met), need: READY.met, days };
 }
 
 /**

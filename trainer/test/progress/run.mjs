@@ -1,6 +1,7 @@
 // How often does the app find what is wrong with a player, and how often does it claim something that is not there?
 //
 //   [POOL=<file from deal-pool.mjs>] [WEB=<other copy>/web/js/] nice -n 15 node trainer/test/progress/run.mjs [players each] [days] [answers a day] ["name;name"] [--json FILE]
+import { noLonger } from "../../web/js/guessed-answers.js";
 import { GRADES, grade, margin, readAct } from "../../web/js/model.js";
 import fs from "node:fs";
 import zlib from "node:zlib";
@@ -35,7 +36,9 @@ export function today(x) {
     return [n.grade, n.loss === null ? null : Math.round(n.loss * 1000) / 1000, n.close ? 1 : 0];
   }) };
 }
-export const poolOf = (file = new URL("pool.jsonl.gz", import.meta.url)) => readPool((/gz$/.test(String(file)) ? zlib.gunzipSync(fs.readFileSync(file)) : fs.readFileSync(file)).toString().trim().split("\n").map((l) => JSON.stringify(today(JSON.parse(l)))).join("\n"));
+/** Practice deals no spot with several players that is not graded (DOUBT in multiway-lib.js). The file still has some, from when they were. */
+const gone = (a) => String(a.k).startsWith("mw|") && noLonger(a);
+export const poolOf = (file = new URL("pool.jsonl.gz", import.meta.url)) => readPool((/gz$/.test(String(file)) ? zlib.gunzipSync(fs.readFileSync(file)) : fs.readFileSync(file)).toString().trim().split("\n").map((l) => JSON.parse(l)).filter((p) => !gone(p.a)).map((p) => JSON.stringify(today(p))).join("\n"));
 /** One player's weeks, watched every day. */
 export function follow(name, app, pool, seed, o = {}) {
   const who = WHO[name];

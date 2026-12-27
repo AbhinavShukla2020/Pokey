@@ -40,6 +40,10 @@ test("the spots: clear ones where the habit is wrong, some where it is right, an
   assert.equal(layout("nothing-of-this-name"), null);
   assert.ok(layout("area-3bet").order.every((k) => k === "tell"), "where every kind of mistake counts there is no other side");
   assert.deepEqual(layout("crowd-facing-call-river").drills, ["mw-late"]);
+  // A flop with several players is not graded, so no re-test can be about one.
+  assert.equal(layout("crowd-facing-call-flop"), null);
+  const due = dueFor({ id: "crowd-first-check-flop", at: 0 }, [], [], 1e12);
+  assert.deepEqual([due.ready, due.held, due.shut], [false, true, true]);
 });
 
 test("better needs fewer mistakes and a lower cost, and both are compared on the same spots", () => {

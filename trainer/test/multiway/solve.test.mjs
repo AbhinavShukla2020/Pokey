@@ -111,7 +111,7 @@ test("a solve can be given up", async () => {
 
 test("practice deals from what it solved ahead", async () => {
   const d = D.drill("mw-late");
-  assert.equal(await D.stock(D.drill("mw-bet"), {}), false, "flops are never solved here");
+  assert.equal(await D.stock({ ...D.drill("mw-bet"), plan: { facing: "check", street: [1] } }, {}), false, "flops are never solved here");
   assert.equal(await D.stock(d, {}), true);
   let live = 0;
   for (let i = 0; i < 25; i++) {

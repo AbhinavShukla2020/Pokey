@@ -90,13 +90,11 @@ export function truth(d, rnd = dice(1)) {
   const win = v.pot - sum(v.bets.map((b) => Math.max(0, b - reach)));
   const rich = foes.filter((q) => v.stacks[q] > 0.005).length + (mine - pay > 0.005 ? 1 : 0);
   const many = v.data.nodes[0].in.filter(Boolean).length;
-  const limped = v.from.kind === "limped pot";
-  const shut = v.board.length === 3 && many === 3 && !limped && pay > 0; // flops with three players are not graded facing a bet
-  const line = shut || limped && v.board.length === 3 ? null : DOUBT[v.solvedHere ? "device" : "stored"][v.board.length - 2][many > 3 ? 4 : 3];
+  const line = v.board.length === 3 && many > 2 ? null : DOUBT[v.solvedHere ? "device" : "stored"][v.board.length - 2][Math.min(many, 4)]; // no flop with several players is graded
   const gain = Math.max(v.gain, line / 2) * v.data.pot;
   return {
     v, x, foes, behind, called, pay, win, need: pay > 0 ? pay / (win + pay) : null, over: !behind.length && (v.board.length === 5 || rich < 2),
-    many, rough: line === null, limped, shut, limits: x.noise.map((z) => (line === null ? Infinity : Math.max(0.05, 2 * gain + 2 * z))), kind: KIND(C.combo(...d.hero.cards), v.board), does: doing(v), eq: dealt(v, d.hero.cards, rnd),
+    many, rough: line === null, limits: x.noise.map((z) => (line === null ? Infinity : Math.max(0.05, 2 * gain + 2 * z))), kind: KIND(C.combo(...d.hero.cards), v.board), does: doing(v), eq: dealt(v, d.hero.cards, rnd),
     rnd, names: (l) => l.map((q) => pot.names[q]).join(", ").replace(/, ([^,]*)$/, " and $1"),
   };
 }
@@ -128,13 +126,7 @@ const LINES = [
     near(num(m[2]), worth(d, m[1]), 0.006) && near(num(m[3]), top(d), 0.006) && near(worth(d, m[4]), top(d), 1e-9) && !t.rough && d.acts.some((x, i) => ING[x.t] === m[1] && !Number.isFinite(t.limits[i]))],
   ["too rough", /^Uncertain: with (\w+) players on the (\w+), our solution is too rough to say which choice is right\. It would (\w+) (\d+)% of the time\.$/, (m, t, d) => {
     const does = sum(d.acts.map((a, i) => (says(a) === (m[3] === "bet" ? "raise" : m[3]) ? t.x.freq[i] : 0)));
-    return near(+m[4] / 100, does) && !(m[3] === "bet" && t.pay) && t.rough && COUNT[t.many] === m[1] && ROUND[t.v.board.length - 3] === m[2] && !(t.limped && t.many === 3) && !t.shut;
-  }],
-  ["not graded facing a bet", /^Uncertain\. Flops with three players are not graded yet when you face a bet: the solution has not been checked closely enough\. It would (fold|call|raise) (\d+)% of the time\.$/, (m, t, d) =>
-    t.shut && near(+m[2] / 100, sum(d.acts.map((a, i) => (says(a) === m[1] ? t.x.freq[i] : 0))))],
-  ["not graded yet", /^Uncertain\. Limped pots on the flop are not graded yet: the solution has not been checked closely enough\. It would (\w+) (\d+)% of the time\.$/, (m, t, d) => {
-    const does = sum(d.acts.map((a, i) => (says(a) === (m[1] === "bet" ? "raise" : m[1]) ? t.x.freq[i] : 0)));
-    return near(+m[2] / 100, does) && !(m[1] === "bet" && t.pay) && t.limped && t.many === 3 && t.v.board.length === 3;
+    return near(+m[4] / 100, does) && !(m[3] === "bet" && t.pay) && t.rough && COUNT[t.many] === m[1] && ROUND[t.v.board.length - 3] === m[2];
   }],
   ["two values", /^(\w+) is worth (\S+) bb, (\w+) (\S+)\.$/, (m, t, d) => near(num(m[2]), worth(d, m[1]), 0.006) && near(num(m[4]), worth(d, m[3]), 0.006) && near(worth(d, m[1]), top(d), 1e-9) && m[1].toLowerCase() !== m[3]],
   ["equity against all", /^You have (.+)\. Dealt out against (.+?)( together)? it wins about (\d+)% of the time(?:, and the price alone asks for (\d+)%(, which is about the same)?|; an equal share would be (\d+)%)\.$/, ([m0, ...g], t, d) => { const same = g.splice(5, 1)[0]; const m = [m0, ...g]; const exact = d.board.length === 5 && t.foes.length < 3; return (!m[5] || !same === Math.abs(d.multi.hand.eq - t.need) > (exact ? 0.01 : 0.02)) &&

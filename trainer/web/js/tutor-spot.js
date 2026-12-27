@@ -502,7 +502,7 @@ export function findHands(s, kind, mine) {
 }
 /** The same, but a hand is only called a bluff or a value bet when the solution says that is what its bet does. */
 export async function provenHands(s, kind, mine) {
-  if (s.crowd && s.node.doubt === null) no(s.node.notYet ? `${s.node.notYet} So no example hands are picked from it.` : "With this many players the solution is too rough to pick example hands from.");
+  if (s.crowd && s.node.doubt === null) no(s.node.notYet ? `${s.node.notYet} So no example hands are picked from it.` : s.node.many < 3 ? "This solution is too rough to pick example hands from." : "With this many players the solution is too rough to pick example hands from.");
   if (s.crowd && ["bluff", "value"].includes(kind)) no("With three or more players it cannot be proven which bets are bluffs and which are for value.");
   if (!s.post || !["bluff", "value"].includes(kind)) return findHands(s, kind, mine);
   const tree = await s.tree();

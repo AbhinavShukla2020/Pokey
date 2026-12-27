@@ -275,10 +275,12 @@ Outside a decision, a topic context may carry `place`: `{line, stack, players}`,
 with `stack=40` a preflop spot; `flop="BTN vs BB, Kd8c5h"` a stored flop. `who=` me, them or a seat.
 In a chat about a pot with three or more players a marker without a place means that pot (`findSpot` gives a spot with `crowd: true`,
 `node`, `live`; ranges go by seat). All pictures but `spots` and `solve` work there, and `tutor-show.js` puts `crowdRough()` under each one and
-into what Claude is told; lookups carry the same words as `how_rough`. The words follow the table `DOUBT`: a flop with four or more
-is not graded and gives no examples, one with three only above a fifth of the pot, one of a limped pot with three not either until it is checked exactly (`limped` in the table), nor
-any decision facing a bet on a flop with three (`facing`; `faced(acts)` tells one, also from stored choices; `noLonger()` in
-`guessed-answers.js` takes back the grades given there earlier). With a place at hand use `roughAt(node)`, which knows the kind of pot and whether a bet is faced. No hand is called a bluff or a value bet there.
+into what Claude is told; lookups carry the same words as `how_rough`. The words follow the table `DOUBT` in
+`multiway-lib.js`, the only place that says what is graded: `null` for a street and a number of players (2, 3, 4 and more) means that nothing there is. So it is on
+every flop with three or more players: no grade, no examples, and no word that a play is right or wrong, a fold included. `limped` and `facing` can close a part
+of a street with three; `faced(acts)` tells a decision facing a bet, also from stored choices. Everything else follows the table: `gradedStreets(plan)` and `deals(drill)`
+say what Practice can deal (a drill with nothing left is not `available` and leaves the list), re-tests and the lessons' questions go by them, `notGraded()` has the words,
+and `noLonger()` in `guessed-answers.js` leaves out the grades given there earlier; what is stored stays. `test/multiway/closed-lines.test.mjs` closes each line in turn. With a place at hand use `roughAt(node)`, which knows the kind of pot and whether a bet is faced. No hand is called a bluff or a value bet there.
 
 **Live multiway solves** (engine requests, `engine/src/crowd.rs`, which describes every field): `multi` sets up a turn or river with three to
 eight players, `multiMore` solves on for some time and says how far it is, `multiNode` gives one decision with the worth of every action,

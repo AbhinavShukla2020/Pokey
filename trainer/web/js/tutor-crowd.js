@@ -16,7 +16,7 @@ const STREET = ["", "flop", "turn", "river"];
 /**
  * How rough an answer with three or more players is, for the player, from the one table that decides what is graded (DOUBT).
  * `many`: how many saw the street, unknown for answers kept from before it was stored. `here`: solved on this device.
- * `kind`: the kind of pot, `facing`: is there a bet to answer? On flops neither limped pots nor answers to a bet are graded.
+ * `kind`: the kind of pot, `facing`: is there a bet to answer? Both can have lines of their own in the table.
  */
 export function crowdRough({ street, many, here = false, kind, facing }) {
   const wait = street > 0 && notYet(street, many || 3, here, kind, facing);
@@ -25,7 +25,7 @@ export function crowdRough({ street, many, here = false, kind, facing }) {
   const who = `${NAMES[many][0].toUpperCase()}${NAMES[many].slice(1)} players on the ${STREET[street]}`;
   const line = doubtOf(street, many, here, kind, facing);
   if (line === null) return `${who}: too rough to grade. Read this as a first impression, not as the right answer.`;
-  return `${who}: rough. An answer counts as wrong only when it costs more than ${street === 1 ? "a fifth" : pct(line)} of the pot, and no solution is proven best.${street === 1 && facing ? " Raises are the least certain." : ""}`;
+  return `${who}: rough. An answer counts as wrong only when it costs more than ${line === 0.2 ? "a fifth" : pct(line)} of the pot, and no solution is proven best.${street === 1 && facing ? " Raises are the least certain." : ""}`;
 }
 /** The same for a place in a pot. */
 export const roughAt = (v) => crowdRough({ street: v.street, many: v.many, here: v.solvedHere, kind: v.from.kind, facing: faced(v.acts) });
@@ -75,11 +75,12 @@ export function goesOn(n) {
 
 /**
  * What is plain although the solution cannot rank every choice, or null: {wrong: "fold", eq, need}. Folding a hand that wins far more
- * often than the price asks, where going on is also worth at least half the pot in the solution, is wrong however rough it is.
+ * often than the price asks, where going on is also worth at least half the pot in the solution, is wrong where only the other choices are too
+ * close to rank. Never on a street that is not graded: nothing there is called right or wrong.
  */
 export function settled(d) {
   const x = d?.multi?.hand;
-  if (!x || x.eq === null || !(d.toCall > 0) || !d.ev || !doubtful(d, mainOf(d))) return null;
+  if (!x || d.multi.node.doubt === null || x.eq === null || !(d.toCall > 0) || !d.ev || !doubtful(d, mainOf(d))) return null;
   const { need } = price(d);
   return d.acts.some((a) => a.t === "f") && x.eq >= need + 0.25 && Math.max(...d.ev) >= 0.5 * d.pot ? { wrong: "fold", eq: x.eq, need } : null;
 }
@@ -90,6 +91,7 @@ const leansFold = (d) => {
 };
 /** The line about the doubt, with what is not in doubt. */
 export function openLine(d) {
+  if (d.multi.node.doubt === null) return "Spots like this one are not graded: the solution is too rough to say that a single play is right or wrong. Say so once. Do not call the player's choice right or wrong, name no choice as the better one, and do not read a gap between the EVs as a mistake. What the hand is, what it wins against everybody and what the price asks for hold all the same.";
   const s = settled(d);
   if (s) return `Not in doubt: folding is wrong here. Dealt out, the hand wins ${pct(s.eq)} and a call asks for ${pct(s.need)}, and in the solution going on is worth ${(Math.max(...d.ev)).toFixed(2)} bb against 0 for a fold. In doubt: which of the other choices is best. With this many players the solution cannot rank them, so call none of those better.`;
   return `With this many players the solution cannot tell the best choices apart here, so its answer for this hand is uncertain. Say so, and do not call the player's choice a mistake.${leansFold(d) ? ` Every figure leans to folding, though: the hand wins ${pct(d.multi.hand.eq)} against everybody, the price asks for ${pct(price(d).need)}, and every other choice loses in the solution. Call that a lean, not a proof.` : ""}`;
