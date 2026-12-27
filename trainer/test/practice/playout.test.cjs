@@ -47,7 +47,7 @@ async function main() {
     const seen = await p.evaluate(() => window.seen);
     console.log("     " + seen.map((x) => `${x.say} (${x.cards}, ${x.pot})`).join(" > "));
     ok(seen.length > 4 && seen.every((x) => x.acts === "hidden") && seen[0].cards === 0, `the hand is played from the blinds to the flop ${at}`);
-    ok(seen.some((x) => /open/.test(x.say)) && seen.some((x) => x.say === "Flop"), `each step is said in words ${at}`);
+    ok(seen.some((x) => /open|raise/.test(x.say)) && !seen.some((x, i) => / limps?$/.test(x.say) && seen.slice(0, i).some((y) => /raise|open/.test(y.say))) && seen.some((x) => x.say === "Flop"), `each step is said in words ${at}`);
     const late = await places();
     ok(seen.every((x) => x.plate < 60), `the player's own name plate keeps its size while they act ${at}`);
     ok(seen.some((x) => x.told) && seen.every((x, i) => !i || x.told >= seen[i - 1].told), `the story fills in as the hand is played ${at}`);
