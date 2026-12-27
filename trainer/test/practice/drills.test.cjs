@@ -93,9 +93,10 @@ const url = process.env.URL || "http://localhost:8123/";
     const D = await import("/js/drills.js");
     const M = await import("/js/model.js");
     const bad = [];
-    const n = { hands: 0, decisions: 0, proxy: 0, rough: 0, solvedAgain: 0, fold: 0, showdown: 0, alike: 0, same: 0 };
+    const n = { hands: 0, decisions: 0, proxy: 0, rough: 0, solvedAgain: 0, fold: 0, showdown: 0, offLine: 0, alike: 0, same: 0 };
     const from = performance.now();
     while (performance.now() - from < 45000 && n.hands < 25) {
+      let strange = false; // has the player done what the solver never does?
       try {
         const h = await D.fullHand();
         n.hands++;
@@ -111,7 +112,9 @@ const url = process.env.URL || "http://localhost:8123/";
             if (y.key !== d.key || y.freq.some((f, i) => Math.abs(f - d.freq[i]) > 0.02)) bad.push("hand replay " + d.key + " " + y.freq + " / " + d.freq);
           }
           const ok = d.acts.map((a, i) => i).filter((i) => d.acts[i].t !== "f");
-          await h.act(Math.random() < 0.5 ? ok[Math.floor(Math.random() * ok.length)] : d.freq.indexOf(Math.max(...d.freq)));
+          const i = Math.random() < 0.5 ? ok[Math.floor(Math.random() * ok.length)] : d.freq.indexOf(Math.max(...d.freq));
+          strange ||= !!d.proxy || d.freq[i] < 0.01;
+          await h.act(i);
         }
         const s = h.state;
         n[s.over]++;
@@ -119,7 +122,9 @@ const url = process.env.URL || "http://localhost:8123/";
         if (!(s.pot > 0 && Number.isFinite(s.net) && new Set(all).size === all.length) || (s.over === "showdown" && s.board.length !== 5)) bad.push("end " + JSON.stringify([s.pot, s.net, all]));
         h.stop();
       } catch (e) {
-        bad.push("hand: " + e.message);
+        // After such a choice there can be nothing left to judge by. Without one there always is.
+        if (e.offLine && strange) n.offLine++;
+        else bad.push("hand: " + e.message);
       }
     }
     for (const id of ["vs-3bet", "bb-defend", "vs-cbet", "cbet-ip"]) for (let i = 0; i < 8; i++) {

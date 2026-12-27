@@ -438,7 +438,7 @@ async function postDecision(entry, steps, cards, w, extra = {}) {
   let proxy = null;
   if (!h) {
     const c = nearest(n, combo(...cards));
-    if (c === null) throw new Error("The solver never gets here.");
+    if (c === null) throw Object.assign(new Error("The solver never plays a hand this way, so it cannot judge the rest of this one."), { offLine: true });
     h = n.at(c);
     proxy = [...COMBOS[c]].reverse();
   }
