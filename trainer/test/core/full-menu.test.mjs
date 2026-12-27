@@ -8,6 +8,7 @@ import { install, stopWorkers } from "./shim.mjs";
 
 install();
 after(stopWorkers);
+globalThis.pokeyOneRiver = true; // the rule for one river size, as if it had passed its test; one test below looks at the other state
 const N = await import("../../web/js/menu.js");
 const M = await import("../../web/js/model.js");
 const T = await import("../../web/js/tree.js");
@@ -85,6 +86,33 @@ test("with one river size a loss under 1% of the pot is close; with two it is gr
     assert.equal(M.grade(at(b, 0.2), 0).grade, "best");
   }
   assert.equal(M.grade(at(RICH, 0.008, 2), 1).grade, "inaccuracy", "turns are solved with two river sizes or more");
+});
+
+test("with one river size sizes are not graded, and a seldom play is never right for losing little", () => {
+  const at = (betting, freq, loss) => ({ street: 1, pot: 10, toCall: 0, acts: [{ t: "x" }, { t: "b", to: 3.3 }, { t: "b", to: 7.5 }], freq, ev: loss.map((l) => 1 - l * 10),
+    view: { exploit: 0.001, source: "library", close: N.closeUnder(N.recorded(betting)) || undefined } });
+  const of = (...x) => [0, 1, 2].map((i) => M.grade(at(...x), i).grade);
+  assert.deepEqual(of(RICH, [0.2, 0.8, 0], [0.002, 0, 0.05]), ["good", "best", "best"], "a bet of a size the hand never makes is the bet all the same");
+  assert.deepEqual(of(TWO, [0.2, 0.8, 0], [0.002, 0, 0.05]), ["good", "best", "mistake"]);
+  assert.deepEqual(of(RICH, [0.84, 0.08, 0.08], [0, 0.03, 0.03]), ["best", "good", "good"], "both sizes together come to 15%");
+  for (const loss of [0, 0.001, 0.004, 0.0099]) assert.equal(of(RICH, [1, 0, 0], [0, loss, loss])[1], "unsure", `losing ${loss}`);
+  assert.equal(M.grade(at(TWO, [1, 0, 0], [0, 0.004, 0.004]), 1).grade, "good");
+  assert.match(M.unsureSay(M.grade(at(RICH, [1, 0, 0], [0, 0, 0]), 1)), /0\.00 bb behind/);
+});
+
+test("until the rule has passed its test, such a flop is shown but nothing is graded by it", async () => {
+  try {
+    for (const on of [false, true]) {
+      globalThis.pokeyOneRiver = on;
+      const v = await new T.Tree(book(RICH)).node([]);
+      const d = asked(v, 0);
+      assert.equal(M.counts(M.grade(d, M.mainOf(d))), on);
+      assert.equal(N.ungraded(N.recorded(RICH)), !on);
+      assert.equal(N.ungraded(N.recorded(TWO)), false);
+    }
+  } finally {
+    globalThis.pokeyOneRiver = true;
+  }
 });
 
 test("a card the tutor keeps of a flop spot is graded like the spot", async () => {

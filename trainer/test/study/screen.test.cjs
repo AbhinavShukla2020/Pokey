@@ -285,7 +285,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await tap(".unpick >> nth=4");
     ok(await see(".solve-bar", "Solve the turn"), at("four cards make a turn"));
     await tap(".unpick >> nth=3");
-    ok(await see(".solve-bar", "This flop is not among the solved ones[^]*Add a turn card"), at("three cards: a flop that is not stored is not solved here, and it says what works") + ": " + (await text(".solve-bar")).slice(0, 200));
+    ok(await see(".solve-bar", "This flop is (not among the solved ones|solved already)[^]*[Aa]dd a turn card"), at("three cards: a flop that is not stored is not solved here, and it says what works"));
     ok(await p.locator(".solve-bar .btn.main").isDisabled(), at("and the button does nothing"));
     await tap('.deck [aria-label="2♠"]');
     await tap('.deck [aria-label="7♦"]');

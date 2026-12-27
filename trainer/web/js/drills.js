@@ -17,6 +17,7 @@ import { mainOf as mainPlay, meet } from "./because.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
 import { equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught, worthWaiting } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
+import { recorded, ungraded } from "./menu.js";
 import { MATCHUPS, bigOpen, canon, depthOf, flopOf, inLibrary, kept, lineKey, lineOf, onHand, openBook, openOf, opened as ownFlops, optAt, recolour, tellAt, useLibrary } from "./flop-pool.js";
 import { GONE, noFlop } from "./menu.js";
 import { openLimit } from "./open-limit.js";
@@ -45,7 +46,7 @@ const given = (v) => v !== undefined && v !== null && v !== "";
  */
 let FLOPS = [];
 let known = false; // is it known which flops there are?
-const list = libraryIndex().then((l) => (useLibrary((FLOPS = l)), (known = true), offer()));
+const list = libraryIndex().then((l) => (useLibrary((FLOPS = l.filter((x) => !ungraded(recorded(x.betting))))), (known = true), offer()));
 /** Resolves once the list is here, or will not be waited for any longer. */
 export const flopsIn = Promise.race([list, sleep(8000)]).catch(() => {}).then(() => known || ((known = true), offer()));
 /** The same for the list of pots with three or more players as well. */

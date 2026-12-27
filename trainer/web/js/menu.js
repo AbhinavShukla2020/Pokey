@@ -19,12 +19,19 @@ export const recorded = (betting) => (Array.isArray(betting?.bet) && Array.isArr
 export const simplified = (s) => !(s?.turnBet?.length > 1 && s.turnRaise?.length && s.riverBet?.length && s.riverRaise?.length);
 
 /**
- * A flop solved with a single bet size on the river: a loss under this share of the pot is close, so it is shown and explained but not graded.
- * Provisional, from 6 of 8 flops solved again with two river sizes: 3.0% of the right and wrong marks changed, against 2.3% for noise; of those
- * 3.0 points 2.3 were losses under 1% of the pot, and the favourite play was never wrong. Goes by the sizes in the file, so it ends by itself with two.
+ * How a flop solved with a single bet size on the river is graded (`graded` in model.js):
+ *   Sizes are never graded: all bets of a hand are one play and all raises are one. The size is shown as a detail.
+ *   Right: the hand's favourite play, and one made at least 15% of the time.
+ *   No grade, neither right nor wrong: a play made less often than that which loses under this share of the pot, also when it loses next to nothing.
+ *   Wrong: such a play when it loses more.
+ * The rule was found after the fact on 8 flops solved again with more river sizes, so it is not shown to hold. The test on flops nobody had looked at,
+ * with its limits, was written down before them: bot/eval/auto-sizes-plan.md and size-check.mjs. Goes by the sizes in the file, so it ends by itself with two.
  */
 export const ONE_RIVER = 0.01;
 export const closeUnder = (s) => (s?.riverBet?.length > 1 ? 0 : ONE_RIVER);
+/** Has the rule passed that test? Until then these flops can be looked at in Study, but nothing is graded by them and Practice does not deal them. */
+export const ONE_RIVER_PASSED = false;
+export const ungraded = (s) => closeUnder(s) > 0 && !(globalThis.pokeyOneRiver ?? ONE_RIVER_PASSED); // tests look at both
 
 /**
  * May a flop solved on the device be shown and graded by? Its solver (bot/src/live.rs) deals only some rivers and groups the hands on them, and
