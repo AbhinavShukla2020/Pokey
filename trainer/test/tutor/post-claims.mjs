@@ -179,7 +179,8 @@ const PAGE = [
     const need = /A call needs (\d+)%/.exec(m.input);
     return !need || near(pc(need[1]), t.need);
   }],
-  [/^You put in ([\d.]+) bb to win ([\d.]+) bb, so you need to win (.*?)(, before any later betting)?\. The smaller the bet is next to the pot, the less often you have to be right\.$/, (m, t, d) => {
+  [/^You put in ([\d.]+) bb to win ([\d.]+) bb, so you need to win (.*?)(, before any later betting)?\.(?: The (smaller|bigger) the bet is next to the pot, the (?:less|more) often you have to be right\.)?$/, (m, t, d) => {
+    if (m[5] && (m[5] === "smaller" ? t.need > 0.26 : t.need < 0.29)) return false;
     const over = d.street === 3 || d.seats.some((s) => !s.folded && s.stack < 0.01);
     return Math.abs(m[1] - d.toCall) < 0.06 && Math.abs(m[1] / (+m[1] + +m[2]) - t.need) < 0.01 && oftenIs(m[3], t.need) && !m[4] === over;
   }],

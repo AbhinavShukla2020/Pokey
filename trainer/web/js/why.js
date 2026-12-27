@@ -11,7 +11,7 @@ import { because, mainOf as mainPlay, ruleFor } from "./because.js";
 import { explain, holding, odds, villainOf } from "./drills.js";
 import { chartFamily, modelLimper, outOfOrder, rangeMakeup } from "./tutor-facts.js";
 import { becausePre, ideas } from "./preflop-why.js";
-import { TIMES, plain, priced } from "./plain.js";
+import { TIMES, plain, betIs, priced } from "./plain.js";
 import { plainMulti } from "./plain-multi.js";
 import { told } from "./told.js";
 import { shares } from "./hints.js";
@@ -166,7 +166,7 @@ export function quiz(d) {
   if (price && price.need > 0.05) {
     const later = d.street === 3 || d.seats.some((s) => !s.folded && s.stack < 0.01) ? "" : ", before any later betting";
     pool.push({ q: `It costs ${bb(d.toCall)} bb to win ${bb(price.win)} bb. About how often must a call win to break even?`, ...often(price.need, hash(d.key + d.toCall)),
-      after: `${priced(d)}${later}. The smaller the bet is next to the pot, the less often you have to be right.` });
+      after: `${priced(d)}${later}.${{ cheap: " The smaller the bet is next to the pot, the less often you have to be right.", dear: " The bigger the bet is next to the pot, the more often you have to be right." }[betIs(d)] || ""}` });
   }
   const s = strengths(d);
   if (s && o) {

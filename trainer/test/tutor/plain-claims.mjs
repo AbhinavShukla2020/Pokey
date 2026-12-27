@@ -241,6 +241,11 @@ export const POST = [
   ["plain: paying to lose", /^You would be paying to see a better hand\.$/, (m, t) => t.does === "f" && t.equity < 0.62 * t.need],
   ["plain: price, and the hand falls short", /^You put in .*, and (you do not get there|you fall just short(, with more bets still to come)?)\.$/, (m, t, d) => t.does === "f" && (!m[2] || later(t)) && priceSaid(m.input, d) && t.equity < t.need && (/just/.test(m[1]) ? t.need - t.equity < 0.035 : t.need - t.equity > 0.025)],
   ["plain: price, and the hand is good for it", /^You put in .*, and (you do(?: if nobody bets again)?|enough worse hands.* (?:bet|raise) like this|with the cards still to come you do)\.$/, (m, t, d) => t.does === "c" && priceSaid(m.input, d) && t.equity > t.need - 0.006 && (!/enough worse/.test(m[1]) || (t.beats > t.need - E && named(m.input, t.call.under, t.theirs, d, (c) => t.ahead(c) > 0))) && (!/cards still/.test(m[1]) || !t.river) && (!/nobody/.test(m[1]) || later(t))],
+  // A raise where a call or a fold is better, and what speaks against the raise itself.
+  ["plain: a wrong raise, and the call pays", /^A call makes money here\.$/, (m, t, d, b, i) => t.does === "c" && kind(d.acts[i]) === "r" && t.call.ev > 0],
+  ["plain: a wrong raise earns less", /^(A raise|Going all-in) puts in more, and by the solver's sums it earns less than the call\.$/, (m, t, d, b, i) => t.does === "c" && kind(d.acts[i]) === "r" && !!d.acts[i].allin === (m[1] !== "A raise") && d.ev[i] < d.ev[t.at]],
+  ["plain: a wrong raise loses", /^(A raise|Going all-in) costs more than folding, and by the solver's sums the folds it gets do not make up for that\.$/, (m, t, d, b, i) => t.does === "f" && kind(d.acts[i]) === "r" && !!d.acts[i].allin === (m[1] !== "A raise") && d.ev[i] < 0],
+  ["plain: no call either", /^A call loses money too\.$/, (m, t, d, b, i) => t.does === "f" && kind(d.acts[i]) === "r" && t.call.ev < 0],
   ["plain: a call with a draw", /^When you are behind, you can still improve: (?:another (club|diamond|heart|spade) makes a flush|(the right card makes|the next card can make) a straight)\.$/, (m, t, d) => {
     if (t.does !== "c" || t.river || t.beats >= 0.41 || !drawOf(d)) return false;
     const s = m[1] && { club: 0, diamond: 1, heart: 2, spade: 3 }[m[1]];
@@ -460,10 +465,15 @@ export const PRE = [
   ["plain: raised, and what it is worth", /^(\S+) is (ahead of that more often than not, and|a little behind that on average, and still) the chart (?:mostly|most often) raises it\.$/, (m, t, d) => mostlySaid(m[0], t) && isHand(m[1], d) && t.does === "r" && (/ahead/.test(m[2]) ? t.equity > 0.494 : t.equity < 0.506 && t.equity > 0.3)],
 ];
 
+/** A bet as a share of the pot before it. */
+const share = (d) => d.toCall / (model.price(d).win - d.toCall);
 /** Rules of plain.js itself. The others come from because.js and preflop-why.js and are checked by TIPS there. */
 const OWN_TIPS = [
   ["plain rule: facing a bet", /^Facing a bet, do not ask how good|^Folding is not giving up\.|^Before you call, think one street ahead|^When a call only just breaks even, the house/, (t, d, b, m) => t.does === "f" && (!/one street ahead/.test(m) || t.call.later)],
-  ["plain rule: a call", /^The smaller the bet, the less often|^You do not need to be sure you are ahead to call|^A hand that can win a big pot later/, (t, d, b, m) => (t.does === "c" || (/^You do not/.test(m) && t.rare(d) && t.does === "r")) && (!/big pot later/.test(m) || t.call.later)],
+  ["plain rule: a call", /^You do not need to be sure you are ahead to call|^A hand that can win a big pot later/, (t, d, b, m) => (t.does === "c" || (/^You do not/.test(m) && t.rare(d) && t.does === "r")) && (!/big pot later/.test(m) || t.call.later)],
+  ["plain rule: a big bet", /^The bigger the bet, the more often you have to be right/, (t, d) => t.does === "c" && share(d) > 0.73],
+  ["plain rule: a small bet", /^The smaller the bet, the less often/, (t, d) => t.does === "c" && share(d) < 0.52],
+  ["plain rule: a wrong raise", /^Before you raise with a hand that cannot call|^When a call is good enough, a raise needs a reason/, (t, d, b, m) => t.gap > 0 && t.does === (/cannot call/.test(m) ? "f" : "c")],
   ["plain rule: ahead of the bets", /^Before you fold to a bet, count|^A bet is not proof/, (t) => t.does === "c" && t.equity > 0.54 && t.beats > 0.4],
   ["plain rule: a draw and its price", /^A draw does not have to be ahead to call\.|^The bigger the bet, the better a draw has to be/, (t, d) => t.does === "c" && !t.river && !!drawOf(d) && t.beats < t.need],
   ["plain rule: close", /^In a close spot take|^Close spots cost little/, (t, d, b, m) => (!t.river || !/next street/.test(m)) && (same(t) || Math.abs(t.gap) < 2 * OFF(d) + 1e-6)],

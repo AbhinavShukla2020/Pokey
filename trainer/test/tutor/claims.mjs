@@ -112,7 +112,7 @@ function betOf(text, t, d) {
 const same = (text, ...want) => { const l = figs(text); return l.length >= want.length && want.every((w, i) => near(l[i], w)); };
 /** Two choices are called equal up to 1% of the pot apart, or twice what the solution itself can tell. */
 /** How far a value can be off, as a share of the pot: written down here again, so that a change of SPREAD in model.js has to be meant. */
-const OFF = (d) => [0, 3.5, 7, 7][d.street] * (d.exploit ?? d.view?.exploit ?? 0);
+const OFF = (d) => Math.max([0, 3.5, 7, 7][d.street] * (d.exploit ?? d.view?.exploit ?? 0), d.street === 1 && !d.limits ? d.view?.close || 0 : 0); // `close`: the wider line of a stored flop (menu.js)
 const SAME = (t) => 2.05 * t.noise + 0.011 / t.pot;
 /**
  * After a rare line on the river: is a fold (or a call) wrong even if two thirds of the hands that speak against it were not there, and all the

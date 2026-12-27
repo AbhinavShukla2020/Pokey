@@ -9,7 +9,7 @@ process.env.FLOPS = dir;
 const { TIPS, judge, sample, seldom, settledPrice } = await import("./claims.mjs");
 const { BANNED, plainPost, plainPre, sentences } = await import("./plain-claims.mjs");
 const { preTruth } = await import("./pre-claims.mjs");
-const { decision, drills, load, stop } = await import("./app.mjs");
+const { decision, drills, load, model, stop } = await import("./app.mjs");
 const { why } = await load("why.js");
 const { forget } = await load("told.js");
 const { times } = await load("plain.js");
@@ -67,6 +67,44 @@ test("a call with a draw that is behind names the draw", async () => {
     assert.match(p.text, /makes a flush|makes a straight|can make a straight/, p.text);
   }
   assert.ok(n > 0, `${n} calls with a draw`);
+});
+
+test("a wrong raise is told what is wrong with the raise, not the price of a call", () => {
+  let [n, blind] = [0, 0];
+  const about = (d, i) => why(d, i).plain;
+  for (const { d, t } of all) {
+    if (!(d.toCall > 0) || !["f", "c"].includes(t.does)) continue;
+    for (const [i, a] of d.acts.entries()) {
+      const g = model.grade(d, i);
+      if (!model.isAggro(a) || !model.counts(g) || g.score === 100) continue;
+      // As solved, and as where the solution does not hold what follows the raise.
+      for (const x of [d, Object.assign(Object.create(Object.getPrototypeOf(d)), d, { meet: { ...d.meet, bets: d.meet.bets.map((b, j) => (j === i ? null : b)) } })]) {
+        const p = about(x, i);
+        if (!["price", "rake", "later", "implied"].includes(p?.code)) continue;
+        x === d ? n++ : blind++;
+        assert.match(p.text, /[Aa] raise|going all-in|Going all-in/, p.text);
+        assert.doesNotMatch(p.text, /you need to win|house takes|folding would give up|more bets are coming/, p.text);
+        assert.match(p.tip, /raise/, p.tip);
+      }
+    }
+  }
+  assert.ok(n > 5 && blind > 5, `${n} and ${blind} wrong raises`);
+});
+
+test("what is said of the price fits the size of the bet", () => {
+  // The same call against a bet of a third of the pot and against one of the whole pot, asked for often enough to hear every rule.
+  const x = all.find(({ d, t }) => d.toCall > 0 && t.does === "c" && d.street === 3 && why(d, t.at).plain?.code === "price" && /The (smaller|bigger) the bet|You do not need/.test(why(d, t.at).plain.tip));
+  const tips = (of) => {
+    forget();
+    const d = Object.assign(Object.create(Object.getPrototypeOf(x.d)), x.d, { toCall: (x.d.pot * of) / (1 + of) });
+    return new Set([1, 2, 3, 4, 5, 6].map(() => why(d, x.t.at).plain.tip.slice(0, 40)));
+  };
+  const [small, big] = [tips(0.33), tips(1)].map((l) => [...l].join(" "));
+  assert.match(small, /The smaller the bet, the less/);
+  assert.doesNotMatch(small, /The bigger the bet/);
+  assert.match(big, /The bigger the bet, the more often/);
+  assert.doesNotMatch(big, /The smaller the bet/);
+  forget();
 });
 
 test("a hand named as an example must do what is said, and be on the right side", () => {
