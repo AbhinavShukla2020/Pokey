@@ -2,6 +2,8 @@
 // solver. It lets the "which hand bets more" game be tested before real flops with clear gaps exist.
 import { COMBOS, parse, read } from "../../web/js/cards.js";
 
+/** The sizes of the stored library: the app shows no flop that was solved with fewer. */
+const betting = { bet: [[0.33, 0.75], [0.5, 1], [0.75]], raise: [[0.75], [0.75], [0.75]] };
 export const ID = "test-flop";
 export function madeUp(boardText = "Qh7h2c") {
   const board = parse(boardText);
@@ -32,9 +34,9 @@ export function madeUp(boardText = "Qh7h2c") {
     off += f.length + e.byteLength;
     parts.push(f, new Uint8Array(e.buffer));
   }
-  const head = Buffer.from(JSON.stringify({ id: ID, board: boardText, pot: 5.5, stack: 97.5, exploit: 0.003, hands, weights, nodes }));
+  const head = Buffer.from(JSON.stringify({ id: ID, board: boardText, pot: 5.5, stack: 97.5, betting, exploit: 0.003, hands, weights, nodes }));
   const len = Buffer.alloc(4);
   len.writeUInt32LE(head.length);
   return Buffer.concat([len, head, ...parts]);
 }
-export const entry = { id: ID, match: "test", who: "BTN vs BB", pot_type: "raised pot", seats: [1, 5], board: "Qh7h2c", pot: 5.5, stack: 97.5 };
+export const entry = { id: ID, match: "test", who: "BTN vs BB", pot_type: "raised pot", seats: [1, 5], board: "Qh7h2c", pot: 5.5, stack: 97.5, betting };

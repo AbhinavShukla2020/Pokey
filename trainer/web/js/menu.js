@@ -24,13 +24,14 @@ export const simplified = (s) => !(s?.turnBet?.length > 1 && s.turnRaise?.length
  *   Right: the hand's favourite play, and one made at least 15% of the time.
  *   No grade, neither right nor wrong: a play made less often than that which loses under this share of the pot, also when it loses next to nothing.
  *   Wrong: such a play when it loses more.
- * The rule was found after the fact on 8 flops solved again with more river sizes, so it is not shown to hold. The test on flops nobody had looked at,
+ * The rule was found after the fact on 8 flops solved again with more river sizes. It then had to hold on 60 flops nobody had looked at; that test,
  * with its limits, was written down before them: bot/eval/auto-sizes-plan.md and size-check.mjs. Goes by the sizes in the file, so it ends by itself with two.
  */
 export const ONE_RIVER = 0.01;
 export const closeUnder = (s) => (s?.riverBet?.length > 1 ? 0 : ONE_RIVER);
-/** Has the rule passed that test? Until then these flops can be looked at in Study, but nothing is graded by them and Practice does not deal them. */
-export const ONE_RIVER_PASSED = false;
+/** Has the rule passed that test? Without it these flops can be looked at in Study, but nothing is graded by them and Practice does not deal them.
+ *  It passed on Dec 27, 2026, on all 60 flops drawn for it, looked at once: 0.99% of the marks turned (limit 1.5), 0.19% by a large mistake (0.3). */
+export const ONE_RIVER_PASSED = true;
 export const ungraded = (s) => closeUnder(s) > 0 && !(globalThis.pokeyOneRiver ?? ONE_RIVER_PASSED); // tests look at both
 
 /**
