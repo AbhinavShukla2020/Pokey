@@ -8,7 +8,7 @@
 //   known(hand, key)         the remembered answers after the flop: [spot], or null for a hand that was not worked out yet
 //   catchUp(list, hear)      works out many hands, one behind the other; a hand that is opened goes first
 import * as store from "./store.js";
-import { SEATS, STREETS, counts, grade, margin } from "./model.js";
+import { SEATS, STREETS, counts, grade, margin, lateGrade } from "./model.js";
 import { HandSolve, unsure } from "./hand-solve.js";
 import { follow as steps } from "./hand.js";
 
@@ -21,16 +21,27 @@ const same = (hand) => JSON.stringify([hand.n, hand.hero, hand.cards, hand.board
 const full = new Map();
 
 const r4 = (x) => (x === null || x === undefined ? null : Math.round(x * 1e4) / 1e4);
-const EXTRA = ["exploit", "why", "rough", "bare", "spread", "players", "equity", "need", "doubt", "forced", "said"];
+const EXTRA = ["exploit", "why", "rough", "bare", "hint", "spread", "players", "equity", "need", "doubt", "forced", "said"];
 /** A decision after the flop, short enough to keep and with all its words need. The grade is kept as it was given. */
 export const short = (x) => ({
   at: x.at, from: x.from, i: x.chosen, g: x.g, pot: r4(x.d.pot), call: r4(x.d.toCall), acts: x.d.acts.map(({ t, to, allin }) => ({ t, ...(to !== undefined && { to: r4(to) }), ...(allin && { allin: true }) })),
   m: x.d.ev && !x.d.estimate ? r4(margin(x.d)) : null, f: x.d.freq.map(r4), e: x.d.ev ? x.d.ev.map(r4) : null, ...(x.d.estimate && { est: 1 }), ...Object.fromEntries(EXTRA.filter((k) => x[k] !== undefined).map((k) => [k, typeof x[k] === "number" ? r4(x[k]) : x[k]])),
 });
 const fits = (y, x) => y && x.street > 0 && Array.isArray(y.acts) && y.acts.length > 0 && Array.isArray(y.f) && y.f.length === y.acts.length && (y.e === null || y.e?.length === y.acts.length) && y.f.every(Number.isFinite);
-/** The answer again, without the solution behind it (`view` is null). */
-function long(y, x, hand) {
+/**
+ * An answer kept before turns and rivers after a flop that is not stored lost their grades (HINT_SAY in model.js), or by a version of the app from before
+ * that on another device: solved here, in a hand without an answer from a stored flop.
+ */
+const loose = (y, x, doc) => !!y.hint || (x.street > 1 && y.from === "solver" && !doc.spots.some((s) => s?.from === "library"));
+/** The answer again, without the solution behind it (`view` is null). Its grade goes by the rules of today; what is stored stays as it is. */
+function long(y, x, hand, doc) {
+  if (loose(y, x, doc)) y = { ...y, hint: true, said: undefined, g: null };
+  else if (x.street > 1 && y.from === "solver" && y.g) {
+    const g = lateGrade(y.g, y.f, y.i);
+    if (g !== y.g) y = { ...y, g, said: undefined };
+  }
   const d = { kind: "postflop", key: "hand|" + x.at, drill: "hand", title: `${SEATS[hand.n][hand.hero]}, ${STREETS[x.street].toLowerCase()}`, street: x.street, board: x.step.board, pot: y.pot, toCall: y.call, seats: x.step.seats, hero: x.step.hero, history: x.step.history, acts: y.acts, freq: y.f, ev: y.e, view: null, ...(y.est && { estimate: true }) };
+  if (y.hint) d.hint = true;
   return { state: "done", d, from: y.from, chosen: y.i, g: y.i === null ? null : y.g || grade(d, y.i), kept: true, ...Object.fromEntries(EXTRA.filter((k) => y[k] !== undefined).map((k) => [k, y[k]])) };
 }
 const kept = (hand, key) => ((doc) => (doc?.kind === "solved" && doc.v === charts() && doc.of === same(hand) && Array.isArray(doc.spots) ? doc : null))(store.get("meta", idOf(key)));
@@ -38,7 +49,7 @@ function recall(solve, hand, key) {
   const doc = kept(hand, key);
   if (doc) for (const x of solve.spots) {
     const y = doc.spots.find((s) => s?.at === x.at);
-    if (x.state === "wait" && fits(y, x)) Object.assign(x, long(y, x, hand));
+    if (x.state === "wait" && fits(y, x)) Object.assign(x, long(y, x, hand, doc));
   }
 }
 export function adopt(solve) {
@@ -57,7 +68,7 @@ export function known(hand, key) {
   const all = steps(hand).steps;
   const out = doc.spots.flatMap((y) => {
     const x = y && { at: y.at, street: all[y.at]?.street, step: all[y.at] };
-    return x?.street && fits(y, x) ? [{ ...x, ...long(y, x, hand), m: y.m ?? null }] : [];
+    return x?.street && fits(y, x) ? [{ ...x, ...long(y, x, hand, doc), m: y.m ?? null }] : [];
   });
   return Object.assign(out, { over: !!doc.over });
 }

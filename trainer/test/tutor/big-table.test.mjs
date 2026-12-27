@@ -50,10 +50,11 @@ test("at a table of 8 with an early seat in, nothing after the flop is graded, a
   assert.match(say("Walk me through this hand again"), /\[\[played n="1"\]\]/);
   for (const n of [2, 3, 4, "end"]) assert.match(say("Go on"), new RegExp(`n="${n}"`));
 });
-test("the same table with the early seats folded is graded as before", async (t) => {
+test("the same table with the early seats folded: only the flop, which is not stored, keeps it from a grade", async (t) => {
   const hand = eight(false);
   const late = (await played(t, hand)).spots.filter((x) => x.street > 1);
-  assert.ok(late.every((x) => x.state === "done" && !unsure(x)), late.map((x) => x.why).join());
-  assert.match(verdict(late[0]).text, /blunder|mistake/i);
+  assert.ok(late.every((x) => x.state === "done" && x.hint && !x.bare), late.map((x) => x.why).join());
+  assert.equal(verdict(late[0]).text, "Estimate");
+  assert.match(howSure(late[0], hand), /not in our library/);
   assert.doesNotMatch(howSure(late[0], hand), /general rule/);
 });

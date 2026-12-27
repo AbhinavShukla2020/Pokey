@@ -8,7 +8,7 @@ import { day } from "../../web/js/util.js";
 
 let t = Date.now() - 1e6;
 const at = (hand, line, f, more = {}) => ({ t: (t += 1000), d: "play", k: preKey(line.split(" ").filter(Boolean)), s: 0, c: [51, 46], b: [], p: "UTG", a: 0, acts: ["f", "c", "r12", "r100!"].slice(0, f.length), f, g: "best", l: null, pot: 6, n: "UTG vs BB, raised pot", x: { hand, line: line.split(" "), did: "f" }, ...more });
-const later = (hand, s, n = "UTG vs BB, raised pot", more = {}) => ({ t: (t += 1000), d: "play", k: "play|Kd8c5h2s", s, c: [51, 46], b: [45, 24, 13, 0], p: "UTG", a: 0, acts: ["x", "b4"], f: [20, 80], e: [1, 2], g: "blunder", l: 1, pot: 9, n, x: { hand }, ...more });
+const later = (hand, s, n = "UTG vs BB, raised pot", more = {}) => ({ t: (t += 1000), d: "play", k: "play|Kd8c5h2s", s, c: [51, 46], b: [45, 24, 13, 0], p: "UTG", a: 0, acts: ["x", "b4"], f: [20, 80], e: [1, 2], g: "blunder", l: 1, pot: 9, n, x: { hand, rg: 1 }, ...more }); // `rg`: the ranges came from a stored flop
 const kept = (hands, o) => flatten([{ start: 1, mode: "play", hands }], o);
 
 test("the even split after a limp and a raise is out, with that hand's turn and river; nothing is deleted", () => {
@@ -48,7 +48,7 @@ test("the table's running totals leave the same answers out, once", async () => 
   const was = JSON.stringify(sessions);
   const stats = { hands: 20, won: 10, evLost: 7.5, graded: 4, mistakes: 3, ungraded: 1, by: { best: 1, mistake: 2, blunder: 1 } };
   const now = cleaned(stats, sessions, { n: 6, kind: "mix" });
-  assert.deepEqual(now, { ...stats, evLost: 3.5, graded: 2, mistakes: 2, ungraded: 3, by: { best: 0, mistake: 2, blunder: 0 }, clean: 1 });
+  assert.deepEqual(now, { ...stats, evLost: 3.5, graded: 2, mistakes: 2, ungraded: 3, by: { best: 0, mistake: 2, blunder: 0 }, clean: 2 });
   assert.equal(cleaned(now, sessions, { n: 6, kind: "mix" }), now, "not taken off twice");
   assert.equal(lifetime(sessions).evLost, 12.5, "an answer the app was not sure of never went into the total");
   assert.equal(JSON.stringify(sessions), was);

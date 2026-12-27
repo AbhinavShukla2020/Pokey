@@ -78,11 +78,16 @@ function inTurn(make) {
   chain = run.catch(() => {});
   return run;
 }
+const dealt = []; // the latest boards: the same one does not come again by chance
 const solveOne = (from, rnd) => inTurn(async () => {
   const starts = await startsOf(from);
   if (!starts.length) throw new Error("no such pot");
   const start = any(starts, rnd);
-  return { start, tree: streetOf(start, any(cardsFor(start), rnd)), asked: 0 };
+  const id = start.board + start.trail.join();
+  const card = any(cardsFor(start).filter((c) => !dealt.includes(id + c)), rnd);
+  dealt.push(id + card);
+  if (dealt.length > 60) dealt.shift();
+  return { start, tree: streetOf(start, card), asked: 0 };
 });
 const kept = new Map(); // from: {last: the street asked about last, next: another one on its way, done: whether it is there}
 /**
@@ -116,7 +121,8 @@ export const HANDS = {
 };
 /** Every other kind of play is graded as an error (model.js), and the hand itself is not a mix. */
 export function plain(q) {
-  return q.acts.every((a, i) => KIND(a) === q.kind || grade(q.d, i).score < 100);
+  // An all-in for many pots is neither right nor wrong (deepOnes in model.js), so it does not stand among the wrong ones.
+  return q.acts.every((a, i) => KIND(a) === q.kind || ((g) => g.score < 100 && !g.deep)(grade(q.d, i)));
 }
 
 /**
@@ -155,7 +161,7 @@ export async function askLate(src, { used, rnd, want, kinds = {} }) {
   const ok = clearHands(n).filter((h) => HANDS[src.hands || "all"](read(COMBOS[h.c], n.board)));
   for (const k of want) for (const h of ok.filter((h) => h.kind === k).sort(() => rnd() - 0.5)) {
     const q = askPost(n, h);
-    if (q && !used.has(q.id) && plain(q)) return q;
+    if (q && !used.has(q.id) && plain(q) && q.acts.some((a, i) => KIND(a) === q.kind && grade(q.d, i).score === 100)) return q; // nor is it the only right one
   }
   return null;
 }
@@ -191,7 +197,7 @@ export async function airOn({ tree, v, steps, n }) {
 async function askTwo(got, used, rnd) {
   const { n } = got;
   const air = await airOn(got);
-  const good = air.filter((h) => h.up > 0.85 && h.gain >= 0.005);
+  const good = air.filter((h) => h.up > 0.85 && h.gain >= 0.005); // not what a grade needs (LATE_LINE): what is asked is which of the two is better
   const bad = air.filter((h) => h.up < 0.15 && h.gain <= -0.005);
   const pairs = good.flatMap((a) => bad.filter((b) => a.gain - b.gain >= CLEAR && b.on - a.on >= 0.01).map((b) => [a, b]));
   if (!pairs.length) return null;

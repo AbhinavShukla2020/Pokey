@@ -5,7 +5,7 @@ import { weigh } from "./preflop-why.js";
 import { COMBOS, combo, classOf, names, parse, pretty } from "./cards.js";
 import { guessed, sizeDoubt } from "./engine.js";
 import { openingChart } from "./seats.js";
-import { GRADES, OPEN_LIMP, RARE_SAYS, SEATS, STREETS, actSay, attempt, counts, grade, offLine, potName, preflopDecision, seatedAt } from "./model.js";
+import { GRADES, HINT_SAY, isHint, OPEN_LIMP, RARE_SAYS, SEATS, STREETS, actSay, attempt, counts, grade, offLine, potName, preflopDecision, seatedAt } from "./model.js";
 import { guessedIn } from "./guessed-answers.js";
 import { Pot, doubtOf } from "./multiway-lib.js";
 import { SLICE, bytes } from "./multiway-solve.js";
@@ -164,18 +164,21 @@ export function lifetime(sessions) {
 }
 /** The answers of a session that went into its totals. */
 const judged = (s) => (s.hands || []).filter((a) => a?.d === "play" && GRADES[a.g] && counts(a.g));
+/** The rules of guessed-answers.js that the totals of a table go by. */
+export const CLEAN = 2;
 /**
  * The totals of a table saved before the app knew which answers it had graded by a guess (guessed-answers.js), without those answers.
  * They were added up as they came, so the table's own sessions are looked up again: the newest at such a table, as far back as
  * its hands and graded decisions reach. Done once: `clean` is kept with the totals.
  */
 export function cleaned(stats, sessions, cfg) {
-  if (stats.clean) return stats;
+  if (stats.clean === CLEAN) return stats;
   const guess = guessedIn(sessions);
-  const s = { ...stats, by: { ...stats.by }, clean: 1 };
+  const off = stats.clean ? guessedIn(sessions, stats.clean) : () => false; // taken off before
+  const s = { ...stats, by: { ...stats.by }, clean: CLEAN };
   let [hands, answers] = [stats.hands, stats.graded];
   for (const x of sessions.filter((q) => q.play && q.play.n === cfg.n && q.play.kind === cfg.kind).sort((a, b) => (b.start || 0) - (a.start || 0))) {
-    const l = judged(x);
+    const l = judged(x).filter((a) => !off(a));
     if ((hands -= x.play.hands || 0) < 0 || (answers -= l.length) < 0) break;
     for (const a of l.filter(guess)) {
       s.graded--;
@@ -259,14 +262,15 @@ function graded(x, d, i) {
   const g = grade(d, i);
   const rare = offLine(d) ? RARE_SAYS : "";
   const real = say(x.did);
+  if (isHint(d)) return Object.assign(x, { state: "graded", d, i, grade: g.grade, loss: null, hint: true, why: HINT_SAY });
   const near = real.to !== undefined && d.acts[i].to !== undefined && off(real.to, d.acts[i].to) > 0.12;
   return Object.assign(x, { state: "graded", d, i, grade: g.grade, loss: g.loss, tied: g.tied, why: rare || (near ? `Your size was graded as ${inWords(d.acts[i])}, the nearest one solved.` : "") });
 }
 const inWords = (a) => (a.allin ? "all-in" : `${Math.round(a.to * 10) / 10} bb`);
 
-/** What a stored attempt keeps. Null when there was nothing to grade against. */
+/** What a stored attempt keeps. `rg`: a turn or river whose ranges come from a stored flop (guessed-answers.js). Null when there was nothing to grade against. */
 export function toAttempt(x, id) {
-  return x.state === "graded" ? attempt({ ...x.d, drill: "play" }, x.i, { x: { hand: id, line: x.line, did: x.did } }) : null;
+  return x.state === "graded" ? attempt({ ...x.d, drill: "play" }, x.i, { x: { hand: id, line: x.line, did: x.did, ...(x.street > 1 && !x.hint && { rg: 1 }) } }) : null;
 }
 
 /* ---------- before the flop ---------- */
@@ -469,7 +473,7 @@ export function startSpot(g, ranges) {
   const seats = alive(h);
   const bets = seats.map((p) => h.bet[p]);
   return {
-    street: h.street, from: h.log.length, seats,
+    street: h.street, from: h.log.length, seats, known: !!g.known, // `known`: the ranges come from a stored flop. Else nothing is graded by them (HINT_SAY)
     req: {
       op: "table", do: "review", board: names(h.board), pot: inBB(pot(h) - sum(bets)), stacks: seats.map((p) => inBB(h.stack[p])), bets: bets.map(inBB),
       toAct: seats.indexOf(h.toAct), raises: h.raises, ranges: seats.map((p) => ranges[p]), hero: seats.indexOf(g.hero), cards: names(h.holes[g.hero]),
@@ -533,7 +537,7 @@ export async function gradeSpot(g, spot, notes, solve, NodeView) {
       const acts = n.acts.map((a) => ({ ...a, allin: a.to !== undefined && a.to >= Math.min(bets[0] + stacks[0], bets[1] + stacks[1]) - 0.011 || undefined }));
       const view = new NodeView({
         player: me, street: spot.street, board: x.d.board, pot: x.d.pot, bets, stacks, reach, acts,
-        hands: new Map(n.hands.map(([c, , freq, ev]) => [c, { freq, ev }])), source: "live", exploit: r.exploit, rare: rare[nodes.indexOf(n)],
+        hands: new Map(n.hands.map(([c, , freq, ev]) => [c, { freq, ev }])), source: "live", exploit: r.exploit, rare: rare[nodes.indexOf(n)], hint: !spot.known || undefined,
       });
       const d = { ...x.d, kind: "postflop", drill: "play", key: `play|${names(x.d.board)}`, acts, freq: own[2], ev: own[3], view };
       graded(x, d, n.chosen);
@@ -552,7 +556,7 @@ export function startCrowd(g, ranges) {
   // The player's real hand is always in the range, or there would be nothing to say about it.
   const own = (l) => (l.some(([c, w]) => c === me && w > 0.05) ? l : [...l.filter(([c]) => c !== me), [me, 0.05 * Math.max(...l.map((x) => x[1]), 0) || 1]]);
   return {
-    crowd: true, street: h.street, from: h.log.length, seats,
+    crowd: true, street: h.street, from: h.log.length, seats, known: !!g.known,
     req: {
       op: "multi", board: names(h.board), pot: inBB(pot(h)), agg: last && seats.includes(last.p) ? seats.indexOf(last.p) : undefined,
       seats: seats.map((p) => ({ stack: inBB(h.stack[p]), in: inBB(h.total[p]), range: p === g.hero ? own(ranges[p]) : ranges[p] })),
@@ -560,6 +564,8 @@ export function startCrowd(g, ranges) {
   };
 }
 
+/** The same as HINT_SAY for three and more players. Nothing is solved for them then, since no grade could come of it. */
+export const CROWD_HINT = "Not graded: with three or more players in, who holds what after the flop is only an estimate here.";
 /** Why nothing is graded where the table DOUBT (multiway-lib.js) has no line for so many players. */
 export const TOO_MANY = "Not graded: with this many players in, our solution is too rough to call a single play right or wrong.";
 /**
@@ -570,6 +576,7 @@ export async function gradeCrowd(g, spot, notes, call, ms) {
   const mine = notes.filter((x) => x.street === spot.street && x.at >= spot.from && x.state === "wait");
   if (!mine.length) return;
   const all = (why) => mine.forEach((x) => none(x, why));
+  if (!spot.known) return all(CROWD_HINT); // no flop of three players is stored for the table to go by, so for now this is always so
   if (doubtOf(spot.street, spot.seats.length, true) === null) return all(TOO_MANY); // nothing would be graded, so nothing is solved
   const line = g.h.log.slice(spot.from).filter((e) => e.street === spot.street).map(token).map(say);
   let pot;

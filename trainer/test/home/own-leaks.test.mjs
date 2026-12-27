@@ -52,18 +52,22 @@ const put = (x, spots, more) => {
   store.put("meta", id, { kind: "solved", v: "3|", of: JSON.stringify([h.n, h.hero, h.cards, h.board, h.acts, h.stacks.map((q) => Math.round(q * 100))]), spots: spots.map(short), ...more });
 };
 
+const FLOP = { from: "library" };
 test("only what is graded and certain counts", async () => {
   const x = toHistory(hand, { id: "7", when: 5 });
-  put(x, [spot(7, "blunder"), spot(10, "mistake", { from: "sampled", players: 3 })], { over: true });
+  put(x, [spot(7, "blunder", FLOP), spot(10, "mistake", { from: "sampled", players: 3 })], { over: true });
   const h = fromHistory(x).hand;
   assert.equal(known(h, "Entered by you7").length, 2);
   assert.equal(known(h, "Entered by you7")[0].said.text, "You are ahead.", "the reason is remembered");
   const after = async (y) => (await answersOf(y)).list.filter((a) => a.s);
   assert.deepEqual((await after(x)).map((a) => [a.at, a.s, a.g, a.own, a.d, a.n]), [[7, 1, "blunder", "Entered by you7", "own", "BTN vs BB, raised pot"]]);
-  put(x, [spot(7, "blunder"), spot(10, "unsure")], {});
+  put(x, [spot(7, "blunder", FLOP), spot(10, "unsure")], {});
   assert.equal((await after(x)).length, 1, "a grade in doubt does not count");
-  put(x, [spot(7, "blunder"), spot(10, "mistake")], {});
-  assert.equal((await after(x)).length, 2);
+  put(x, [spot(7, "blunder", FLOP), spot(10, "mistake")], {});
+  assert.equal((await after(x)).length, 2, "after a stored flop the turn counts");
+  put(x, [spot(10, "mistake")], {});
+  assert.equal((await after(x)).length, 0, "after one that is not stored it does not");
+  put(x, [spot(7, "blunder", FLOP), spot(10, "mistake")], {});
   assert.deepEqual((await after({ ...x, unsure: ["BTN's bet on the turn, taken as $24"] })).map((a) => a.s), [1], "nothing from a guessed size on");
   assert.equal((await after({ ...x, unsure: ["The suit of your K, taken as diamonds"] })).length, 2);
 });

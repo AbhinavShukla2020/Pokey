@@ -7,6 +7,7 @@ import { icon } from "./app.js";
 import { pages } from "./pages.js";
 import { cardRow } from "./table.js";
 import { GRADES, actLabel, readAct, toneOf } from "./model.js";
+import { noLonger } from "./guessed-answers.js";
 import { analyse } from "./leaks.js";
 import {} from "./drills.js"; // the names of drills, for the leaks
 import { waitShape, notHere } from "./waiting.js";
@@ -28,7 +29,7 @@ function read(a) {
   const cards = (v, most) => (Array.isArray(v) ? v.filter((c) => Number.isInteger(c) && c >= 0 && c < 52).slice(0, most) : []);
   const acts = Array.isArray(a.acts) ? a.acts.slice(0, 12).filter((x) => /^[fxcbr][\d.]*!?$/.test(x)).map(readAct) : [];
   const f = Array.isArray(a.f) ? a.f.slice(0, 12).map((x) => num(x) ?? 0) : [];
-  return { t: num(a.t), c: cards(a.c, 2), b: cards(a.b, 5), p: text(a.p, 12), n: text(a.n) || text(a.d), g: Object.hasOwn(GRADES, a.g) ? a.g : null, l: num(a.l), acts, a: Number.isInteger(a.a) ? a.a : -1, f };
+  return { t: num(a.t), c: cards(a.c, 2), b: cards(a.b, 5), p: text(a.p, 12), n: text(a.n) || text(a.d), g: !Object.hasOwn(GRADES, a.g) ? null : noLonger(a) ? "unsure" : a.g, l: noLonger(a) ? null : num(a.l), acts, a: Number.isInteger(a.a) ? a.a : -1, f };
 }
 /** What was chosen, how it was graded, and what the solver does. */
 function handRow(raw) {

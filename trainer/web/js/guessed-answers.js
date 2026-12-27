@@ -2,15 +2,27 @@
 // engine sends for lines nobody trained (somebody limped, somebody raised) for the solver's play, so that every choice counted as
 // right; and turns and rivers after it were graded on ranges built from it. They stay stored, but count for nothing.
 // The same goes for answers from Practice on streets that were graded once and are not any more (DOUBT in multiway-lib.js).
-import { GRADES, SEATS, readPreKey, tooFine } from "./model.js";
+// And for turns and rivers of the bot table whose flop was not stored (HINT_SAY in model.js), and for turns and rivers graded before LATE_LINE.
+import { GRADES, LEVEL, LATE_LINE, SEATS, readPreKey, tooFine } from "./model.js";
 import { doubtOf, faced, potOf } from "./multiway-lib.js";
+
+/**
+ * A turn or river from the bot table whose ranges were only an estimate. Answers from stored flops say so (`rg`); from before that, nobody can tell
+ * from the answer, and only a few of them had one: they are all left out.
+ */
+export const hinted = (a) => !!a?.hint || (a?.s > 1 && /^play\|/.test(a.k || "") && !a.x?.rg);
+/** A turn or river answer with two players from before LATE_LINE that has no grade by it. Newer ones have a margin (`ac`) at least as wide, and kept what grade() said. */
+const underLine = (a) => a?.s > 1 && !(a.ac >= LATE_LINE - 1e-9) && !(a.np > 2) && !/^mw/.test(a.k) && a.l > LEVEL && a.pot > 0 && Array.isArray(a.f)
+  && a.f[a.a] < 15 && a.f[a.a] < Math.max(...a.f) && a.l / a.pot < LATE_LINE;
 
 /**
  * An answer or a card from a stored pot in a spot that is not graded, by the table DOUBT as it is now, or one after the flop that was called
  * wrong for less than its solution can have been off. How many saw a turn or river that was solved on the device is not kept with every
  * answer. Where it could have been a number that is not graded, the answer is left out.
  */
-export function noLonger(a) {
+export const noLonger = (a) => hinted(a) || underLine(a) || before(a);
+/** The same by the rules from before `hinted` and `underLine`: totals that were cleaned by them (playbot.js) are not cleaned of these again. */
+function before(a) {
   if (tooFine(a)) return true;
   if (!(a?.s > 0)) return false;
   const { kind, saw, here } = potOf(a.k);
@@ -39,8 +51,8 @@ function own(a) {
   return a.f.length > 2 || (l.up && l.names.length > 0);
 }
 
-/** Which of the answers in these sessions were graded that way, or on a street that is not graded any more: a test for one answer. */
-export function guessedIn(sessions) {
+/** Which of the answers in these sessions were graded that way, or on a street that is not graded any more: a test for one answer. `rules`: 1 for those from before `hinted`. */
+export function guessedIn(sessions, rules) {
   const out = new Set(); // hands with such an answer before the flop
   const limped = new Map(); // hand to who limped in it
   for (const s of sessions || []) for (const a of list(s)) {
@@ -55,5 +67,6 @@ export function guessedIn(sessions) {
     const m = /^\S+ vs (\S+), (?!limped)/.exec(a.n || "");
     return !!m && !!limped.get(a.x.hand)?.has(m[1]);
   };
-  return (a) => noLonger(a) || a?.d === "play" && (a.s ? a.s > 1 && !!a.x?.hand && (out.has(a.x.hand) || caller(a)) : own(a));
+  const gone = rules === 1 ? before : noLonger;
+  return (a) => gone(a) || a?.d === "play" && (a.s ? a.s > 1 && !!a.x?.hand && (out.has(a.x.hand) || caller(a)) : own(a));
 }

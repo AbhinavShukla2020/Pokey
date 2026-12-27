@@ -3,7 +3,7 @@
 import { mixSaid, nearWord, openOf, turnedSay } from "./close-opens.js";
 import { h, fill, bb, signed, toast, uid, clamp } from "./util.js";
 import { face, read } from "./cards.js";
-import { SEATS, STREETS, GRADES, actLabel, counts, grade, labelOf, toneOf, price as priceOf } from "./model.js";
+import { HINT_SAY, SEATS, STREETS, GRADES, actLabel, counts, grade, labelOf, toneOf, price as priceOf } from "./model.js";
 import { preflop, sizeDoubt, start } from "./engine.js";
 import { LATE, libraryIndex, openFlop, NodeView } from "./tree.js";
 import { mixBars } from "./grid.js";
@@ -75,7 +75,7 @@ function bestFive(cards) {
 }
 
 // `seen` hands have vp and pf counted; tables saved by older versions have hands without them.
-const freshStats = () => ({ hands: 0, won: 0, sq: 0, seen: 0, vp: 0, pf: 0, evLost: 0, graded: 0, mistakes: 0, ungraded: 0, by: {}, clean: 1 });
+const freshStats = () => ({ hands: 0, won: 0, sq: 0, seen: 0, vp: 0, pf: 0, evLost: 0, graded: 0, mistakes: 0, ungraded: 0, by: {}, clean: bot.CLEAN });
 function newTable(cfg) {
   return {
     cfg, no: 0, button: Math.floor(Math.random() * cfg.n), stats: freshStats(), run: [], sid: null, g: null,
@@ -1057,7 +1057,7 @@ function openRoom(root, leave) {
         h("button.btn", { type: "button", onclick: async () => (toast("Looking at the ranges"), ask({ kind: "topic", title: x.d.title, facts: await spotFacts(x, r.g.h), opener: "How should I think about this decision?" })) }, "Ask the tutor"));
     }
     const d = x.d;
-    const note = d.multi ? `${d.multi.exact()} Everybody's range is estimated from the earlier betting.` : d.freq.words ? turnedSay(openOf(d)) : d.street === 0 ? (d.ev ? "How often the solver takes each action with this hand, and what each is worth." : "How often the solver takes each action with this hand.") : d.view.source === "library" ? "From the stored flop solution."
+    const note = d.hint ? `Solved from the estimated hands, within ${(d.view.exploit * 100).toFixed(1)}% of the pot.` : d.multi ? `${d.multi.exact()} Everybody's range is estimated from the earlier betting.` : d.freq.words ? turnedSay(openOf(d)) : d.street === 0 ? (d.ev ? "How often the solver takes each action with this hand, and what each is worth." : "How often the solver takes each action with this hand.") : d.view.source === "library" ? "From the stored flop solution."
       : `Solved for this hand, within ${(d.view.exploit * 100).toFixed(1)}% of the pot. It assumes both sides reached this street with solver-like ranges.`;
     return h("div.panel.stackv", h("div.wrap", gradeTag(x), h("span.soft", d.title)),
       mixBars(d.acts, d.freq, { ev: d.ev, pot: d.street ? d.pot : undefined, chosen: x.i, own: unit() }),
@@ -1072,7 +1072,7 @@ function openRoom(root, leave) {
   const handFacts = (r) => [
     `A ${r.g.h.n === 2 ? "heads-up" : r.g.h.n + "-handed"} cash hand against bots, 100 bb stacks. The player was ${SEATS[r.g.h.n][r.g.hero]} with ${cardsText(r.g.h.holes[r.g.hero])}. Result: ${signedBB(r.net)} bb.`,
     `Whole hand: ${bot.historyLines(r.g.h).join("; ")}.`,
-    ...r.g.notes.map((x) => `${STREETS[x.street]}: the player chose ${wordOf(x, actLabel)}. ${x.state === "graded" ? `Grade: ${labelOf(x)}${x.loss ? `, ${x.loss.toFixed(2)} bb lost` : ""}${x.tied ? `, ${nearWord(x.d, x.i)}, so not graded` : ""}. Solver: ${mixSaid(x.d.acts.map((a) => actLabel(a)), x.d.freq)}.` : "Not graded."}`)];
+    ...r.g.notes.map((x) => `${STREETS[x.street]}: the player chose ${wordOf(x, actLabel)}. ${x.hint ? `Not graded: ${HINT_SAY} Estimate: ${mixSaid(x.d.acts.map((a) => actLabel(a)), x.d.freq)}. Do not call this play right or wrong.` : x.state === "graded" ? `Grade: ${labelOf(x)}${x.loss ? `, ${x.loss.toFixed(2)} bb lost` : ""}${x.tied ? `, ${nearWord(x.d, x.i)}, so not graded` : ""}. Solver: ${mixSaid(x.d.acts.map((a) => actLabel(a)), x.d.freq)}.` : "Not graded."}`)];
 
   async function ask(ctx) {
     try {

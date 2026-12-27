@@ -165,7 +165,7 @@ export async function show(el, opt, ctx) {
     const ranges = h("div.ranges");
     /** Once a range, the pot or a stack is changed, the preflop story no longer leads here, and its name would be wrong. */
     const own = () => {
-      Object.assign(s, { preset: undefined, line: undefined, conf: undefined, title: `${s.names.join(" vs ")}, your own spot` });
+      Object.assign(s, { preset: undefined, hint: undefined, line: undefined, conf: undefined, title: `${s.names.join(" vs ")}, your own spot` });
       from.value = "";
     };
 
@@ -266,7 +266,7 @@ export async function show(el, opt, ctx) {
     // What was solved stays as it was, whatever is changed in the form afterwards.
     const was = { ...s };
     const mk = (lean) => new Tree({
-      board: s.board, pot: s.pot, stacks: s.stacks, rake: s.rake ? undefined : "none", sizes: Object.fromEntries(SIZES.map(([k, e]) => [e, s[k]])), patience: PATIENCE, strict: true,
+      board: s.board, pot: s.pot, stacks: s.stacks, rake: s.rake ? undefined : "none", sizes: Object.fromEntries(SIZES.map(([k, e]) => [e, s[k]])), patience: PATIENCE, strict: true, hint: s.hint,
       // From a flop on, a turn or river is solved afresh with what is usual there, unless the player has chosen.
       ...(!s.own && s.board.length === 3 && { late: LATER }),
       ranges: s.ranges.map((r) => r.map((x, c) => (s.board.includes(COMBOS[c][0]) || s.board.includes(COMBOS[c][1]) ? 0 : x))), lean,

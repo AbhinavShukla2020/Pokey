@@ -13,7 +13,8 @@ import { SURE, onlySure } from "./trust.js";
 import { activity, analyse, analysisFacts, flatten, mistakeText, playedSay, suggestDrills } from "./leaks.js";
 import { MIN_SKILL, direction, drillFor, focusProgress, habits, keyOf, lessonsFor, skillFacts, skillMap, trends, week as weekOf } from "./skills.js";
 import { crowdSay } from "./crowd.js";
-import { STREETS, tooFine } from "./model.js";
+import { GRADES, STREETS, tooFine } from "./model.js";
+import { guessedIn, noLonger } from "./guessed-answers.js";
 import { crowdView, date, habitsView, reviewView, skillMapView, trendChart, weekView } from "./progress-parts.js";
 import { whenLine, wonLine, worksView } from "./retest-view.js";
 import { goal as goalDoc, nextUp } from "./next.js";
@@ -595,6 +596,18 @@ export async function show(el) {
     return changed > 0 && h("p.notice.pg-regraded", { role: "status" }, `${count(changed, "older answer")} no longer ${changed === 1 ? "counts" : "count"} as wrong. What ${changed === 1 ? "it" : "they"} cost is less than the solver could be off by then, so ${changed === 1 ? "it is" : "they are"} left out of your results now. Nothing was deleted.`);
   }
 
+  /** The same for answers left out since then: turns and rivers from an estimate, and turn or river plays too close to call (guessed-answers.js). */
+  let fewer = 0;
+  function doubted(sessions) {
+    const told = store.get("meta", "doubted")?.n || 0; // there may be more of them since: the line for turns came later
+    if (!fewer && !(told && store.get("meta", "doubted").turns)) {
+      const before = guessedIn(sessions, 1);
+      fewer = sum(sessions.map((s) => (s.hands || []).filter((x) => GRADES[x?.g]?.score < 100 && noLonger(x) && !before(x)).length)) - told;
+      if (fewer > 0) store.put("meta", "doubted", { kind: "regraded", n: told + fewer, turns: 1, start: Date.now() });
+    }
+    return fewer > 0 && h("p.notice.pg-regraded", { role: "status" }, `${count(fewer, "older turn or river answer")} no longer ${fewer === 1 ? "counts" : "count"} as wrong. Either the flop is not in our library, so who held what was only an estimate, or the loss was too small to be sure of. Nothing was deleted.`);
+  }
+
   function draw() {
     if (gone) return;
     const sessions = store.all("sessions");
@@ -617,7 +630,7 @@ export async function show(el) {
     const act = activity(sessions, day);
     workRow = ROOM() ? null : fold("work", workBox, "Is the work paying off?", "");
     fill(week, !ROOM() && thisWeek(act));
-    fill(body, !starting && regraded(sessions),
+    fill(body, !starting && [regraded(sessions), doubted(sessions)],
       h("section.find", lead(), next()),
       !ROOM() && a.moods.length > 0 && h("div.pg-moods", moods()),
       ROOM() && h("div.pg-mid", workBox, h("div.pg-side", thisWeek(act), a.hands >= ENOUGH && crowdRow())),

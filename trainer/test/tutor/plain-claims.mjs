@@ -87,14 +87,14 @@ function mine(text, d) {
 const makes = (d, want) => Array.from({ length: 52 }, (_, c) => c).filter((c) => ![...d.hero.cards, ...d.board].includes(c)).filter((c) => want(C.read(d.hero.cards, [...d.board, c]), c));
 const group = (t, d, f) => W(t.theirs.filter(([c]) => f(C.read(C.COMBOS[c], d.board).group))) / W(t.theirs);
 const near = (t, d) => Math.abs(t.gap ?? 0);
-const OFF = (d) => Math.max([0, 3.5, 7, 7][d.street] * (d.exploit ?? d.view?.exploit ?? 0), d.street === 1 && !d.limits ? d.view?.close || 0 : 0);
+const OFF = (d) => Math.max(d.street > 1 ? 0.015 : 0, [0, 3.5, 7, 7][d.street] * (d.exploit ?? d.view?.exploit ?? 0), d.street === 1 && !d.limits ? d.view?.close || 0 : 0);
 const same = (t) => near(t) <= 2.05 * t.noise + 0.011 / t.pot;
-const real = (t) => t.gap > t.noise * 0.99;
+const real = (t) => t.gap > t.low * 0.99;
 const later = (t) => t.call.later;
 const G = { folding: "f", calling: "c", checking: "x", betting: "r", raising: "r" };
 const DOES = { folds: "f", calls: "c", checks: "x", bets: "r", raises: "r" };
 /** More than nothing, and less than this solution can be off. */
-const leans = (t, d) => Math.abs(t.gap) >= (d.street === 1 && !d.limits && d.view?.close > 0 ? 0.005 / t.pot : t.noise) - 1e-6 && Math.abs(t.gap) < OFF(d) * (t.gap < 0 ? 2 : 1) + 1e-6;
+const leans = (t, d) => Math.abs(t.gap) >= (d.street === 1 && !d.limits && d.view?.close > 0 ? 0.005 / t.pot : t.gap > 0 ? t.low : t.noise) - 1e-6 && Math.abs(t.gap) < OFF(d) * (t.gap < 0 ? 2 : 1) + 1e-6;
 const pair = (m, t, d, i) => { const k = [G[m[1].toLowerCase()], G[m[2]]]; return k.includes(t.does) && k[0] !== k[1] && k.every((x) => d.acts.some((a) => kind(a) === x)); };
 const reraised = (d) => d.view.bets[d.view.player] > 0;
 
@@ -103,7 +103,7 @@ const { strength } = await load("dealer.js");
 const raiseIsAsGood = (t, d, i) => {
   const best = (up) => Math.max(...d.ev.filter((_, j) => model.isAggro(d.acts[j]) === up));
   const said = t.does === "r" ? d.ev[t.at] : kind(d.acts[i]) === "r" ? d.ev[i] : best(true); // the bet the words are about
-  return (said - best(false)) / t.pot > -0.98 * t.noise;
+  return (said - best(false)) / t.pot > -0.98 * (t.does !== "r" && kind(d.acts[i]) === "r" ? t.low : t.noise); // a seldom raise on a turn or river that loses a little is a little worse, not as good
 };
 /** A bet with a hand that has little to show: it beats few of theirs, hardly anything worse calls, and a pair would at least fold out better hands. */
 const isBluff = (t, b, d) => t.beats < 0.41 && b.beatsStay < 0.31 && (own(d).group < 2 || b.foldsBetter > 0.49);
@@ -750,7 +750,7 @@ export function plainPost(p, t0, d, i, { TIPS, judge, seldom, settled }) {
   if (!p) return [];
   // The other choice is the player's, or else the next best one, as truth() has it.
   const k = kind(d.acts[i]);
-  const t = { ...t0, rare: seldom, settled: () => settled?.(t0, d) ?? null, gap: k === t0.does ? t0.gap : (d.ev[t0.at] - d.ev[i]) / t0.pot };
+  const t = { ...t0, rare: seldom, settled: () => settled?.(t0, d) ?? null, gap: k === t0.does ? t0.gap : (d.ev[t0.at] - d.ev[i]) / t0.pot, ...(k !== t0.does && { low: d.street > 1 && !d.limits && d.freq[i] < 0.15 ? 0.009 / t0.pot : t0.noise }) };
   const b = betOf(t, d, i);
   const size = /^The right idea/.test(p.text);
   const out = sentences(p.text).map((s) => run(POST, s, t, d, b, i));

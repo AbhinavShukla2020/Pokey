@@ -29,8 +29,8 @@ test("the margin: a live flop counts as 0.5% off at least, everything else goes 
   assert.equal(at({ exploit: 0.01 }), 0.035, "a worse one keeps its wider margin");
   assert.equal(at({ source: "library" }), 0.005, "a stored flop");
   assert.equal(at({ source: "library", exploit: 0.003 }), 3.5 * 0.003);
-  assert.equal(at({ street: 2, exploit: 0.002 }), 0.014, "a turn");
-  assert.equal(at({ street: 3, exploit: 0.0005 }), 0.005, "a river");
+  assert.equal(at({ street: 2, exploit: 0.002 }), 0.015, "a turn");
+  assert.equal(at({ street: 3, exploit: 0.0005 }), 0.015, "a river, by the same line");
   assert.equal(M.margin({ street: 1, pot: 11, limits: [0.11], view: node() }), 0.01, "three players or more have limits of their own");
 });
 

@@ -124,7 +124,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     s.put("sessions", "play-old", { start: Date.now() + 1000, drill: "play", mode: "play", play: { n: 6, kind: "station", hands: 40, won: -12, evLost: 6.5, ungraded: 0, sq: 900 }, hands: [
       { ...a, k: preKey(["c", "f", "f", "f", "r4", "f"]), s: 0, f: [33, 33, 33], g: "best", l: null, n: "UTG", x: { hand: "old1" } },
       { ...a, k: "play|x", s: 2, b: [45, 24, 13, 0], f: [90, 5, 5], g: "blunder", l: 4, n: "UTG vs BB, raised pot", x: { hand: "old1" } },
-      { ...a, k: "play|y", s: 2, b: [45, 24, 13, 0], f: [90, 5, 5], g: "mistake", l: 2.5, n: "UTG vs BB, raised pot", x: { hand: "old2" } }] });
+      { ...a, k: "play|y", s: 2, b: [45, 24, 13, 0], f: [90, 5, 5], g: "mistake", l: 2.5, n: "UTG vs BB, raised pot", x: { hand: "old2", rg: 1 } }] });
     s.put("meta", "play", { v: 1, cfg: { n: 6, kind: "station", fast: false, auto: false, speed: "quick" }, no: 40, button: 0, run: [], sid: null, g: null, players: Array.from({ length: 6 }, (_, i) => ({ kind: i ? "station" : "you", stack: 10000 })),
       stats: { hands: 40, won: -12, sq: 900, seen: 40, vp: 20, pf: 5, evLost: 6.5, graded: 3, mistakes: 2, ungraded: 0, by: { best: 1, blunder: 1, mistake: 1 } } });
   });

@@ -392,7 +392,7 @@ const claude = (opt) => {
     await p.click(".hb-foot .main");
     await p.waitForSelector(".hs");
     await p.shot("hand-solving");
-    await p.waitForFunction(() => /within/.test(document.querySelector(".hs-say")?.textContent || ""), null, { timeout: 240000 });
+    await p.waitForFunction(() => /This flop is not in our library, so who holds what is only an estimate/.test(document.querySelector(".hs-say")?.textContent || ""), null, { timeout: 240000 });
     await p.shot("hand");
     await p.click(".hs .seg >> text=Preflop");
     assert.match(await p.text(".hs-say"), /charts/);
@@ -403,7 +403,7 @@ const claude = (opt) => {
     const l = (await p.log())[0];
     const head = l.turns[0].content;
     assert.match(head, /blinds \$1\/\$2/);
-    assert.match(head, /Solver play for this exact hand/);
+    assert.match(head, /Estimated play for this exact hand: [^]*This is not graded\. Do not call the player's choice right or wrong/);
     assert.match(JSON.stringify(l.results[0]), /5\u2660/);
     assert.match(l.results[1], /already in the hand/);
     assert.equal(await p.locator(".hs-versions button").count(), 2);
