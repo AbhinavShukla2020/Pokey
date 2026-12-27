@@ -136,6 +136,8 @@ const reach = (d) => Math.max(0.005, d.limits ? Math.max(...d.limits) / d.pot
   : Math.max(reached(d), d.street === 1 && d.view?.source === "live" ? LIVE_FLOP : 0) * (SPREAD[d.street] || 1));
 /** Is this a flop solved with one river size (menu.js)? Then sizes are not graded, and a play the solver seldom makes is never right for losing little. */
 export const roughSizes = (d) => d.street === 1 && !d.limits && d.view?.close > 0;
+/** What the tutor has to know about such a flop. */
+export const SIZES_SAY = "This flop was solved with only one bet size on the river. That a hand bets or raises here is reliable; which size it picks is not. Speak of betting or raising, never of why a small or a big size is better.";
 /** Below this a loss is called none. From here to margin() it cannot be told whether the answer loses anything: grade() calls it uncertain. */
 export const slight = (d) => (roughSizes(d) ? 0 : d.limits ? margin(d) : Math.max(0.005, reached(d)));
 /**

@@ -7,7 +7,7 @@
 // It costs the player's allowance, so: only after DWELL ms on one spot, one request at a time, given up when the player moves on, none
 // while the page is hidden or offline, none while Claude rests after a limit, at most DAILY a day on one device.
 import { CLASS, RANKS, className, prettyAll } from "./cards.js";
-import { actLabel, isAggro, kindOf, mainOf } from "./model.js";
+import { actLabel, isAggro, kindOf, mainOf, SIZES_SAY } from "./model.js";
 import { bb, pct } from "./util.js";
 import { parseRange } from "./rangepicker.js";
 
@@ -171,6 +171,7 @@ export async function crowdSays(v) {
  */
 export async function requestFor(at, x, topic) {
   const facts = topic ? [...(await topic()).facts] : at.multi && !x.d ? await crowdSays(at.multi) : [];
+  if (at.v?.close) facts.push(SIZES_SAY);
   if (x.d) {
     if (!topic) facts.push(...(await import("./tutor-facts.js")).decisionFacts(x.d));
     const { reasons } = await import("./tutor-why.js");

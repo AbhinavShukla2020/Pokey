@@ -204,3 +204,11 @@ test("the request holds the facts, and what comes back is held against them", as
   assert.ok(check("Think of J9s and T4o.").length);
   console.log(`${spots.length} requests, about ${Math.round(size / spots.length / 4)} tokens each without Study's own lines on the range`);
 });
+
+test("a flop solved with one river size: Claude is told that its bet sizes are not reliable", async () => {
+  const { at, x } = spots.find((y) => y.at.v?.street === 1);
+  const as = (close) => ({ ...at, v: Object.create(at.v, { close: { value: close } }) });
+  const ask = async (close) => (await T.requestFor(as(close), { ...x, d: null }, async () => ({ facts: ["Board."] }))).turns[0].content;
+  assert.ok((await ask(0.01)).includes(model.SIZES_SAY));
+  assert.ok(!(await ask(undefined)).includes(model.SIZES_SAY));
+});

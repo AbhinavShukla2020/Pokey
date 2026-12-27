@@ -229,8 +229,9 @@ export async function rangeFacts({ v, tree, steps, names }) {
   const all = sum(ups.map((x) => x[1]));
   if (v.acts.some((a) => a.t === "b") && all >= WORD.some) {
     const part = (ok) => sum(ups.filter(([i]) => ok((v.acts[i].to - v.bets[me]) / v.pot)).map((x) => x[1])) / all;
-    f.small = part((x) => x <= WORD.small) >= 0.7;
-    f.big = part((x) => x >= WORD.big) >= 0.7;
+    // Solved with one bet size on the river, a flop says reliably that a hand bets, not how much (menu.js). So nothing is said about how much.
+    f.small = !v.close && part((x) => x <= WORD.small) >= 0.7;
+    f.big = !v.close && part((x) => x >= WORD.big) >= 0.7;
     const top = ups.reduce((a, b) => (b[1] > a[1] ? b : a));
     if (top[1] / all >= 0.5 && tree?.has?.([...steps, top[0]])) {
       const n = await tree.node([...steps, top[0]]).catch(() => null);

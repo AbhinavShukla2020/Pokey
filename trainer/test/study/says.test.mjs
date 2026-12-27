@@ -253,3 +253,17 @@ test("what may be said is read off the solution in one place", async () => {
   }
   assert.equal((await S.say(as({ unpriced: true }), k)).kind, "set");
 });
+
+test("a flop solved with one river size: that a range bets is said, not how much", async () => {
+  let [flops, sized] = [0, 0];
+  for (const { at } of kept.filter(({ at }) => at.v?.street === 1 && at.v.acts.some((a) => a.t === "b"))) {
+    const as = (close) => ({ ...at, v: Object.create(at.v, { close: { value: close } }) });
+    const [two, one] = [await S.rangeFacts(as(undefined)), await S.rangeFacts(as(0.01))];
+    flops++;
+    sized += !!(two.small || two.big);
+    assert.ok(!one.small && !one.big);
+    assert.doesNotMatch((await S.sayRange(as(0.01)))?.text || "", /\bbet (small|big)\b/i);
+  }
+  assert.ok(flops > 0, "no flop looked at");
+  console.log(`${flops} flops, on ${sized} of them a size would have been named`);
+});
