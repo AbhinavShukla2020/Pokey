@@ -20,7 +20,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.evaluate(async (drill) => (await import("/js/app.js")).go("practice", { drill }), drill);
     await p.waitForTimeout(100);
     await p.waitForSelector(".act", { timeout: 30000 });
-    await p.waitForTimeout(250);
+    await p.waitForTimeout(400); // the answers show when the hand is played out, and a tap within 300 ms of that is taken for a slip
     if (/K.\s*8.\s*5/.test(await p.locator(".felt").innerText())) continue;
     await p.locator(".act").first().tap(); // fold, or check
     await p.waitForSelector(".pr-next");
