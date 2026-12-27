@@ -207,7 +207,7 @@ export async function show(el, opt = {}) {
             tile(pg, "settings", "Settings", "Your game, light or dark, practice and the tutor", GEAR),
             tile(pg, "account", "Account and data", "Where your history is kept, and Pokey on your phone", PERSON),
             store.server.info?.user?.owner && h("button.mo-tile", { type: "button", onclick: () => go("friends") }, icon("friends"), h("span", h("b", "Friends"), h("small", "Who plays here, their hands and tutor chats, and what the tutor costs"))))),
-        h("h2.mo-also", "Tools"), h("div.mo-tiles.mo-tools", h("button.mo-tile", { type: "button", onclick: () => go("opening", { from: "more" }) }, icon("study"), h("span", h("b", "Opening hands on one page"), h("small", "Four seats to learn by heart, or to print from a computer"))), TOOLS.map((t) => tile(pg, t.id, t.name, t.blurb, t.icon)), tile(pg, "solver", "What the solver is", "Where the answers come from, and their limits", INFO)));
+        h("h2.mo-also", "Tools"), h("div.mo-tiles.mo-tools", h("button.mo-tile", { type: "button", onclick: () => go("playbook") }, icon(CARDS), h("span", h("b", "My playbook"), h("small", "Your own plans, checked and drilled"))), h("button.mo-tile", { type: "button", onclick: () => go("opening", { from: "more" }) }, icon("study"), h("span", h("b", "Opening hands on one page"), h("small", "Four seats to learn by heart, or to print from a computer"))), TOOLS.map((t) => tile(pg, t.id, t.name, t.blurb, t.icon)), tile(pg, "solver", "What the solver is", "Where the answers come from, and their limits", INFO)));
     }
     const data = dataPart();
     const account = h("div");

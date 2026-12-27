@@ -34,10 +34,13 @@ import { hasRanges } from "./range-spots.js";
 import { coming as charts, onComing, preflop } from "./engine.js";
 import { tellCharts } from "./waiting.js";
 import { acting, bigNow, looseNow, pickSeats, preOpt, wantedSeats } from "./seats.js";
+import { followed, planBehind, runSay, spotOf } from "./playbook.js";
+import { lookUpNow, planLink, planNote } from "./playbook-link.js";
 
 const RUN_MAX = 100; // answers per stored session document
 const AHEAD = 3; // decisions kept ready
 const GEAR = "M4 7h10M18 7h2M4 17h2M10 17h10M16 4.5v5M8 14.5v5";
+const BOOK = "M6.5 3.5H18a1 1 0 011 1v15a1 1 0 01-1 1H6.5A1.5 1.5 0 015 19V5a1.5 1.5 0 011.5-1.5zM5 17.5h14M9 8h6M9 11.5h4";
 const STAR = "M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z";
 
 // Amounts are written in the player's own unit, big blinds or money.
@@ -53,6 +56,8 @@ const btn = (cls, text, onclick, extra = {}) => h("button.btn" + cls, { type: "b
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const lower = (s) => s[0].toLowerCase() + s.slice(1);
 const potOf = (d) => (d.street ? d.pot : undefined);
+/** The same drill with the spots the solver is less sure of. */
+const wider = (d) => (d.custom ? customDrill(d.spec, d.id.slice(7), { everything: true }) : d.wider?.() || d);
 const nameOf = (id) => (id === "full-hand" ? "Full hands" : id === "ranges" ? "Whole ranges" : drill(id)?.name || "Other hands");
 /** The choices on the buttons: every size, or without sizes one per kind of action. `i` is the action behind each. */
 function choices(d) {
@@ -578,6 +583,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
     const s = h("button.btn.small.quiet.pr-star", { type: "button", "aria-pressed": String(!!e.a.star), "aria-label": "Star this hand", title: "Star this hand", onclick: () => s.setAttribute("aria-pressed", String(onStar())) }, icon(STAR));
     tools.append(s);
   }
+  const planned = planNote(e);
   const body = h("div");
   const tabs = { range: () => rangeView(d), facts: () => h("ul.pr-facts", rangeSummary(d).map((t) => h("li", unit().text(t)))), hand: () => h("ol.pr-facts", d.history.filter((x) => !/ folds$/.test(x)).map((t) => h("li", unit().text(t)))) };
   // On a computer there is room for the range beside the reasons (css/desk.css), so it is open from the start.
@@ -590,6 +596,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
       e.since ? h("span.num", "This is the grade from when you played it. ", counts(e.since) ? `${d.freq.words ? `Since then ${byCheck(d).replace("By ", "")} found the ${kindOf(d.acts[top])} better` : `The solver's numbers have changed since: today ${word(mine)} is its play ${pct(share(mine))} of the time`}, and the grade would be ${GRADES[e.since.grade].label}.`
         : e.since.tied === "rough" ? "Since then we found that this hand is not measured well enough to call that wrong, so it would not be graded now." : e.since.tied ? "Since then this hand was measured to be close, so it would not be graded now." : "The solver's answer for this hand looks uncertain today, so it would not be graded now.")
         : h("span.num", g.score < 100 && best !== mine && ["Better: ", h("b", word(best)), ". "], cost)),
+    planned,
     thinking?.el,
     sizes && h("p.pr-better", sizes),
     d.wide && !d.proxy && !d.doubt && h("p.soft", WIDE),
@@ -600,6 +607,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
     coach.el, rest, tools,
     seg([["range", "Range"], ["facts", d.multi ? "In words" : "Both ranges"], ["hand", "Hand"]], first, (t) => fill(body, tabs[t]()), "More about this spot"),
     body,
+    !planned && d.street > 0 && !d.proxy && h("div.pr-mk", planLink(() => spotOf(d), ".quiet")),
     !d.street && bigOpen(d),
     // Once a visit for each reason: the player asked for a bigger table than this pot can be dealt at. Said after the answer, for before it the table needs the room.
     d.seats?.length === 6 && wantedSeats() > 6 && (sixSaid[!!d.multi] ??= d) === d && h("p.soft.pr-exact.pr-six", `${d.multi ? "Pots with three or more players" : "Spots like this one"} are dealt six-handed for now, not at a table of ${wantedSeats()} like yours.`),
@@ -679,11 +687,11 @@ function leftOpen() {
   if (!o || (o.mode === "drill" ? !o.drill : !NAMES[o.mode])) return null;
   let d = o.mode === "drill" ? drill(o.drill) : undefined;
   if (o.mode === "drill" && (!d || d.available === false)) return null;
-  if (o.everything && d.custom) d = customDrill(d.spec, d.id.slice(7), { everything: true });
+  if (o.everything) d = wider(d);
   const about = o.mode === "retest" ? layout(o.focus) && focusOn(o.focus) : undefined;
   // A re-test is one go: it waits half an hour, as after an answer (cutShort).
   if (o.mode === "retest" && (!about || about.at !== o.since || !o.q || Date.now() - o.t > 30 * 60000)) return null;
-  return { mode: o.mode, d, about, title: d ? d.name : NAMES[o.mode], from: o };
+  return { mode: o.mode, d, about, title: d ? (d.book ? "My plan" : d.name) : NAMES[o.mode], from: o };
 }
 /** Keep the one thing to work on with the day. A later part of the same day only replaces it with something of its own. */
 function closeDay(one, run, date) {
@@ -754,6 +762,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
         s !== null && h("span", { title: "Average score", "aria-label": `Average score ${s} out of 100` }, h("b", s), h("small", " / 100")),
         run.streak > 2 && h("span", { title: "Right answers in a row" }, `${run.streak} in a row`),
         run.lost > 0.004 && settings().showEv && h("span.pr-lost", { title: "EV lost after the flop" }, gain(-run.lost))),
+      h("button.btn.small.quiet.pr-book", { type: "button", "aria-label": "Look up my playbook", title: "My playbook", onclick: () => lookUpNow() }, icon(BOOK)),
       h("button.btn.small.quiet", { type: "button", "aria-label": "Practice settings", title: "Practice settings", "aria-expanded": String(!menu.hidden), onclick: (ev) => toggleMenu(ev.detail === 0) }, icon(GEAR)));
   };
   const toggleMenu = (focus) => {
@@ -837,7 +846,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
 
   /** A custom drill of which only the reliable part is dealt (trust.js), and the way to the rest. */
   const partly = () => !!chosen?.sure && !chosen.everything && chosen.sure === "some" && sureSays(chosen.sure);
-  const dealAll = () => (gone = true, start(el, { mode, d: customDrill(chosen.spec, chosen.id.slice(7), { everything: true }), title, exit }));
+  const dealAll = () => (gone = true, start(el, { mode, d: wider(chosen), title, exit }));
   /** The run as it stands, with the question on screen, for whoever leaves now. A hand from the tutor or the history cannot be named. */
   function keep(d) {
     if (chosen?.own) return;
@@ -1080,7 +1089,9 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     if (hand && !inHand(d)) dropHand();
     const { late, said, ...kept } = extra;
     d.multi?.latest?.(); // the device may have found a better solution while the player was thinking
-    const e = run.add(d, i, { ...kept, ...(late && { late: 1 }), ...(settings().simple && byKind(d).length < d.acts.length && { sm: 1 }), ms: kept.ms ?? Math.round(performance.now() - at) });
+    const plan = planBehind(d);
+    const did = plan && followed(plan, d, i, { simple: !!settings().simple && byKind(d).length < d.acts.length });
+    const e = run.add(d, i, { ...kept, ...(plan && did !== null && { pf: +did }), ...(late && { late: 1 }), ...(settings().simple && byKind(d).length < d.acts.length && { sm: 1 }), ms: kept.ms ?? Math.round(performance.now() - at) });
     if (said) Object.assign(e, { think: said, keep: (why) => run.think(e, why) });
     if (!later && (mode !== "daily" || d.item)) count++; // a look-alike asked for on the way is extra
     now = { d, e };
@@ -1335,6 +1346,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       h("div", h("b.num", String(rows.filter((x) => x[1] === 100).length)), h("span", "right")),
       q2 > 0 && h("div", h("b.num", `${q1} of ${q2}`), h("span", "range questions right")),
       run.all.some((e) => e.g.loss !== null) && h("div", h("b.num", unit().money ? unit().say(sum(rows.map((x) => x[2]))) : sum(rows.map((x) => x[2])).toFixed(2)), h("span", unit().money ? "lost after the flop" : "bb lost after the flop"))),
+      chosen?.book && ((t) => t && h("p.pr-kept", t))(runSay(run.all)),
       unsure > 0 && h("p.soft", `${plural(unsure, "more answer")} ${unsure === 1 ? "is" : "are"} not graded and not counted: ${why}.`),
       by.size > 1 && h("div.stackv", h("h2", "By drill"), h("div.pr-table", [...by].map(([id, es]) => [id, es, sum(es.map((x) => x[1])) / es.length]).sort((a, b) => a[2] - b[2])
         .map(([id, es, s]) => h("div", h("span", nameOf(id)), h("span.num.soft", plural(es.length, "spot")), h("b.num", String(Math.round(s))))))));
@@ -1461,13 +1473,13 @@ function start(el, o) {
 
 /** Start a drill. A custom one with nothing the solver is sure of says so first, and is dealt when the player still wants it. */
 function startDrill(el, d, exit) {
-  const begin = (x) => start(el, { mode: "drill", d: x, title: x.name, exit });
+  const begin = (x) => start(el, { mode: "drill", d: x, title: x.book ? "My plan" : x.name, exit });
   if (d.sure !== "none" || d.everything || !sureSays(d.sure)) return begin(d);
   warming?.abort();
   current?.stop();
   current = null;
   fill(el, h("div.load.pr-rougher", h("h2", d.name), h("p", sureSays(d.sure)), h("p.soft", "Practice leaves them out unless you turn on Every kind of spot in Settings. You can still play them: take close answers loosely."),
-    h("div.wrap", btn(".main", "Deal them anyway", () => begin(customDrill(d.spec, d.id.slice(7), { everything: true }))), btn("", "Back to practice", exit))));
+    h("div.wrap", btn(".main", "Deal them anyway", () => begin(wider(d))), btn("", "Back to practice", exit))));
 }
 
 /** Everything else there is to practise, by what the player wants to learn. Kept while this visit lasts. */
@@ -1567,7 +1579,7 @@ function picker(el) {
   const endlessWords = h("span");
   const sayEndless = () => fill(endlessWords, { pre: "Only decisions before the flop.", post: "Only flops, turns and rivers." }[choice()] || (all.length < 20 ? "Every kind of spot, one after another. It adapts as you play." : "Mixed spots that lean on what you miss most."));
   sayEndless();
-  fill(el, h("div.head", h("h1", "Practice")),
+  fill(el, h("div.head", h("h1", "Practice"), h("button.btn.quiet.pr-mybook", { type: "button", onclick: () => lookUpNow() }, icon(BOOK), "My playbook")),
     dailyPanel(plan, () => startDaily(el, home), home),
     left && h("section.panel.pr-left", h("div", h("h2", "Go on where you were"), h("p.soft", `${left.title}, ${left.from.count ? `${plural(left.from.count, "spot")} so far` : "at the first spot"}.`)), btn("", "Go on", () => begin(left))),
     h("div.pr-start",
@@ -1761,7 +1773,7 @@ export async function show(el, opts = {}) {
       if (v.ok) d = customDrill(v.spec, saveSpec(v.spec, opts.by || "me"));
       else why = v.error;
     } else d = drill(opts.drill);
-    if (opts.everything && d?.custom && d.available) d = customDrill(d.spec, d.id.slice(7), { everything: true });
+    if (opts.everything && d?.available) d = wider(d);
     if (d && d.available !== false) startDrill(el, d, exit);
     else {
       picker(el);

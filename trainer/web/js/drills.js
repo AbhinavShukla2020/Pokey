@@ -26,6 +26,7 @@ import { parseRange } from "./theory.js";
 import { ROUGH, outOfOrder, disorder } from "./tutor-facts.js";
 import { drillNames, drillWeights, flatten, handKind } from "./leaks.js";
 import * as store from "./store.js";
+import { flopFits, kindOfHand, planName, planOf, planSay, seatNo, handsOn, turnFits, uidOf } from "./playbook.js";
 import { SURE, onlySure, sureLine } from "./trust.js";
 import { noLonger } from "./guessed-answers.js";
 import { MULTI_DRILLS, pots, potsIn, replayMulti, similarMulti, stockMulti } from "./multiway.js";
@@ -524,6 +525,46 @@ export async function stock(d, opt = {}) {
   return d?.multi ? stockMulti(d, opt) : false;
 }
 
+/**
+ * Play a solved flop from its start to a decision of player `p` that the plan is after, each action about as often as the solver takes it.
+ * {steps, n}, or null when this try led elsewhere. `what.turn(flop, card)`: the only turn cards wanted. `pace`: "hurry" gives up rather than
+ * have a turn solved, "fast" takes turns that are solved.
+ */
+async function playTo(what, tree, p, street, how, pace = "") {
+  const { plan } = what;
+  let steps = [];
+  const trail = [];
+  let n = await solved(tree, steps, how);
+  let found = null;
+  for (let guard = 0; guard < 24; guard++) {
+    if (n.street === street && fits(plan, n, trail, p)) {
+      found = { steps, n };
+      if (plan.facing !== "any" || Math.random() < 0.6) break;
+    }
+    const w = n.acts.map((a, i) => {
+      if (n.mix[i] < RARE || !leads(plan, n, a, trail, p, street)) return 0;
+      const next = n.next(i);
+      if (next === "show" || next === "fold" || (next === "card" && n.street >= street)) return 0;
+      if (n.street === 1 && next === "node" && !tree.has([...steps, i])) return 0;
+      return n.mix[i] ** 0.8;
+    });
+    if (!sum(w)) break;
+    const i = draw(w);
+    trail.push({ street: n.street, p: n.player, a: n.acts[i] });
+    steps = [...steps, i];
+    if (n.next(i) === "card") {
+      const deck = tree.deck(n.board).filter((c) => !what.turn || n.street !== 1 || what.turn(n.board, c)).map(name);
+      if (!deck.length) break;
+      const ready = deck.filter((c) => tree.has([...steps, c]));
+      // In a hurry, stay with lines that need no turn solving for as long as there are some.
+      if (pace === "hurry" && n.street === 1 && !ready.length) break;
+      steps = [...steps, ready.length && (pace || Math.random() < 0.3) ? pick(ready) : pick(deck)];
+    }
+    n = await solved(tree, steps, how);
+  }
+  return found;
+}
+
 const NO_FLOPS = "There is no solved flop for these spots yet. More are being solved. Spots before the flop work.";
 /** Deal a postflop decision for `d`: {id, plan, extra?, board?, hands?}, or with fixed `sides`: [{entry, p}]. */
 async function postflopDeal(what, opt) {
@@ -553,35 +594,7 @@ async function postflopDeal(what, opt) {
     const street = pick(plan.street);
     try {
       const tree = await bookOf(entry);
-      let steps = [];
-      const trail = [];
-      let n = await solved(tree, steps, how);
-      let found = null;
-      for (let guard = 0; guard < 24; guard++) {
-        if (n.street === street && fits(plan, n, trail, p)) {
-          found = { steps, n };
-          if (plan.facing !== "any" || Math.random() < 0.6) break;
-        }
-        const w = n.acts.map((a, i) => {
-          if (n.mix[i] < RARE || !leads(plan, n, a, trail, p, street)) return 0;
-          const next = n.next(i);
-          if (next === "show" || next === "fold" || (next === "card" && n.street >= street)) return 0;
-          if (n.street === 1 && next === "node" && !tree.has([...steps, i])) return 0;
-          return n.mix[i] ** 0.8;
-        });
-        if (!sum(w)) break;
-        const i = draw(w);
-        trail.push({ street: n.street, p: n.player, a: n.acts[i] });
-        steps = [...steps, i];
-        if (n.next(i) === "card") {
-          const deck = tree.deck(n.board).map(name);
-          const ready = deck.filter((c) => tree.has([...steps, c]));
-          // In a hurry, stay with lines that need no turn solving for as long as there are some.
-          if (opt.fast && n.street === 1 && !ready.length && go < 8) break;
-          steps = [...steps, ready.length && (opt.fast || Math.random() < 0.3) ? pick(ready) : pick(deck)];
-        }
-        n = await solved(tree, steps, how);
-      }
+      const found = await playTo(what, tree, p, street, how, opt.fast && go < 8 ? "hurry" : opt.fast ? "fast" : "");
       if (!found) continue;
       const v = found.n;
       if (total(v.reach[1 - p]) < THIN * total(tree.start.reach[1 - p])) continue;
@@ -706,7 +719,7 @@ for (const d of ALL) {
 export function leadUp(d) {
   const s = d.spec || {};
   const pots = d.plan?.pots || ["raised pot"];
-  const mine = (l) => !s.hero || s.hero.includes(acting(l.n)[l.hero]);
+  const mine = (l) => (d.book ? !d.book.hero || seatNo(d.book.hero, d.book.seats) === seatNo(acting(l.n)[l.hero], l.n) : !s.hero || s.hero.includes(acting(l.n)[l.hero]));
   const big = pots.every((x) => /3|4/.test(x));
   const at = (n) => {
     const l = linesOf(n).filter((x) => mine(x) && (big ? x.spot === "vs_3bet" && !loosely(x.line, n) : x.spot === "rfi" || (x.spot === "vs_open" && x.hero === n - 1)));
@@ -744,6 +757,7 @@ export const customDrills = () => store.all("meta").filter((m) => m.kind === "dr
 /** A drill by id, also "custom-<uid>" for saved ones. Undefined when there is none. */
 export function drill(id) {
   const d = ALL.find((x) => x.id === id);
+  if (!d && /^book-/.test(id)) return ((p) => (p ? planDrill(p) : undefined))(planOf(String(id).slice(5)));
   if (d || !String(id).startsWith("custom-")) return d;
   const m = store.get("meta", "drill-" + id.slice(7));
   return m?.spec ? customDrill(m.spec, id.slice(7)) : undefined;
@@ -939,6 +953,96 @@ function describe(s) {
   const what = s.street === "preflop" ? (s.spots ? s.spots.map((x) => SPOT_WORDS[x]).join(", ") : "any preflop spot")
     : `${s.street}${s.facing === "bet" ? " facing a bet" : s.facing === "raise" ? " facing a raise" : ""}${s.pot ? ", " + s.pot.map((x) => x.replace("bet", "-bet")).join(" or ") + " pots" : ""}${s.texture ? ", " + s.texture.join(" or ").replace(/_/g, " ") + " boards" : ""}`;
   return `${s.seats ? `${s.seats} seats. ` : ""}${who}: ${what}${s.stacks ? `, ${s.stacks.join(" and ")} bb` : ""}${s.hands ? ", with " + s.hands.join(", ") : ""}.`;
+}
+
+/* ---------- the player's own plans (playbook.js) ---------- */
+
+const PLAN_POT = { raised: "raised pot", "3bet": "3-bet pot", "4bet": "4-bet pot", limped: "limped pot" };
+/** The spots a plan is about, in the terms of a drill. `only`: just those the solver is sure of. */
+function planSpots(p, only) {
+  const seat = (name, e, i) => !name || seatNo(name, p.seats) === seatNo(seatName(e, i), e.players || 6);
+  const deck = Array.from({ length: 52 }, (_, c) => c);
+  return {
+    id: "book-" + (uidOf(p) || "new"), only: () => only,
+    plan: { street: [STREETS.findIndex((x) => x.toLowerCase() === p.street)], facing: p.facing, pots: [PLAN_POT[p.pot]], side: p.side, role: p.role && (p.role === "raiser" ? "agg" : "def"), barrel: p.before === "bet", quiet: p.before === "checked" },
+    extra: (e, i) => seat(p.hero, e, i) && seat(p.foe, e, 1 - i),
+    // A flop that no such turn card can follow is not wanted either.
+    board: (b) => ((c) => flopFits(p, c) && (!p.turn || deck.some((x) => !c.includes(x) && turnFits(p, c, x))))(parse(b)),
+    turn: p.turn ? (flop, card) => turnFits(p, flop, card) : undefined,
+  };
+}
+/** How much of a plan's spots our answers are good enough for: "sure", "rough" (they exist, and nobody should be judged by them) or "none". */
+export const planReach = (p) => (p.players > 2 ? "none" : matchupsFor(planSpots(p, true)).length ? "sure" : matchupsFor(planSpots(p, false)).length ? "rough" : "none");
+/** A drill that deals the hands a plan speaks about. `everything`: also where the solver is less sure. */
+export function planDrill(p, { everything = false } = {}) {
+  const reach = planReach(p);
+  const what = planSpots(p, reach === "sure" && !everything);
+  const some = handsOn(p.street).some(([k]) => !p.does[k]);
+  const d = { ...what, ...(some && { hands: (c, b) => !!p.does[kindOfHand(c, b)] }) };
+  const none = reach === "none" ? "There is nothing to deal for this plan: the solver has no two-player pot like that." : !Object.keys(p.does).length ? "This plan does not say what to do yet." : "";
+  return Object.defineProperty({
+    ...d, name: planName(p), blurb: planSay(p), group: "Your playbook", weight: 0, street: what.plan.street[0], book: p, everything, available: !none && (!known || sidesNow(d).length > 0), ...(none && { error: none }), sure: reach === "sure" ? "all" : "none",
+    wider: () => planDrill(p, { everything: true }), make: (opt = {}) => (none ? Promise.reject(new Error(none)) : deal(d, opt)),
+  }, "quick", { get: () => atOnce(d) });
+}
+/**
+ * The stored flops a plan can be tested on: [{entry, p, from}], one for each board, the likelier pots first in the draw. `from` is the flop as the
+ * library lists it; `keep(list)` says which of those may be graded by (usable() in range-spots.js). Never one solved on this device.
+ */
+export async function planFlops(p, keep = (l) => l) {
+  await opened;
+  await looseThreeBets();
+  await tableKnown();
+  const listed = new Map(keep(FLOPS).map((e) => [e.id, e]));
+  // At a table of eight an entry is retold with other seats; its base is the file.
+  let left = sidesNow(planSpots(p, true)).map((x) => ({ ...x, from: listed.get(flopName(x.entry)) })).filter((x) => x.from);
+  const out = [];
+  while (left.length) {
+    const x = left[draw(left.map((s) => shareOf(s.entry)))];
+    out.push(x);
+    left = left.filter((s) => canon(s.entry.board) !== canon(x.entry.board));
+  }
+  return out;
+}
+/**
+ * One of those flops, whole: every hand the player can hold in such a decision there, as decisions to be graded, `w` how often
+ * each is held. Nothing is picked for being easy or hard, unlike in practice, so that shares taken from it are honest ones.
+ * {board, title, all: [{d, w}]} with all w adding up to 1, or null when this flop did not lead there.
+ */
+export async function wholeFlop(p, { entry, p: i }, { signal, onProgress } = {}) {
+  const what = planSpots(p, true);
+  const how = { signal, now: true, onProgress };
+  return first(async () => {
+    const street = what.plan.street[0];
+    const tree = await bookOf(entry);
+    const places = new Map();
+    // One place is all there is before a bet on the flop; elsewhere sizes and turn cards differ.
+    const tries = street === 1 ? (p.facing === "check" ? 1 : 6) : 2;
+    for (let go = 0, hits = 0; go < tries + 6 && hits < tries; go++) {
+      if (signal?.aborted) throw new Error("cancelled");
+      const f = await playTo(what, tree, i, street, how);
+      if (!f || total(f.n.reach[1 - i]) < THIN * total(tree.start.reach[1 - i])) continue;
+      hits++;
+      const k = f.steps.join(".");
+      places.set(k, { ...f, n2: (places.get(k)?.n2 || 0) + 1 });
+    }
+    const all = [];
+    for (const { steps, n2 } of places.values()) {
+      const w = await walk(entry, steps, i, null, how);
+      const v = w.node;
+      const reach = v.reach[i];
+      const top = Math.max(...reach);
+      const list = [...v.hands].filter(([c]) => reach[c] > top * 0.01);
+      if (list.length < 8) continue;
+      const d = await postDecision(entry, steps, [...COMBOS[list[0][0]]].reverse(), w, { drill: what.id });
+      if (d.proxy || d.rough) continue; // Practice does not deal these either
+      const t = sum(list.map(([c]) => reach[c]));
+      for (const [c, x] of list) all.push({ w: (n2 * reach[c]) / t, d: { ...d, hero: { ...d.hero, cards: [...COMBOS[c]].reverse() }, freq: ((s) => x.freq.map((y) => y / s))(sum(x.freq) || 1), ev: x.ev, sig: undefined } });
+    }
+    trim(tree);
+    const t = sum(all.map((x) => x.w));
+    return t ? { board: entry.board, title: titleOf(entry, i), all: all.map((x) => ({ ...x, w: x.w / t })) } : null;
+  });
 }
 
 /* ---------- old hands and look-alikes ---------- */

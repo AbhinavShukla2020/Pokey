@@ -16,6 +16,7 @@ import { keyOf, reviewList } from "./skills.js";
 import { liveHand } from "./home-hand.js";
 import { landing } from "./home-land.js";
 import { PEN, quickNote } from "./quick-note.js";
+import { lookUpNow } from "./playbook-link.js";
 import { covered } from "./sheet.js";
 import { current, hours, lasted, notes, sessions, toFinish } from "./notes.js";
 
@@ -63,6 +64,7 @@ function head(s, hands) {
       h("span.num", h("b", done ? "Session done" : `${s.done} of ${s.size} spots`), h("span.soft", hands ? played : "Today's session")), ring(s.done / Math.max(1, s.size), done ? icon("check") : String(s.done), { cls: "goal" })));
 }
 
+const BOOK = "M6.5 3.5H18a1 1 0 011 1v15a1 1 0 01-1 1H6.5A1.5 1.5 0 015 19V5a1.5 1.5 0 011.5-1.5zM5 17.5h14M9 8h6M9 11.5h4";
 /** Between two hands at a real table: a note in one tap, and what else tonight needs. `after()` draws the page again. */
 function tonight(after) {
   const now = current();
@@ -70,7 +72,8 @@ function tonight(after) {
   const to = (page) => () => go("more", { page });
   return h("div.hm-note", h("button.hm-jot", { type: "button", onclick: () => quickNote(null, after) }, icon(PEN), h("span", h("b", "Quick note"), h("span.soft", "A hand you just played"))),
     left > 0 && h("button.hm-side", { type: "button", onclick: to("hands") }, h("b", String(left)), h("span", "to finish")),
-    now && h("button.hm-side", { type: "button", "aria-label": `Session running, ${lasted(hours(now))}`, onclick: to("live") }, h("b", lasted(hours(now))), h("span", "session")));
+    now && h("button.hm-side", { type: "button", "aria-label": `Session running, ${lasted(hours(now))}`, onclick: to("live") }, h("b", lasted(hours(now))), h("span", "session")),
+    h("button.hm-book", { type: "button", "aria-label": "Look up my playbook", onclick: () => lookUpNow() }, icon(BOOK), h("span", "Playbook")));
 }
 
 /** What each entry of next.js looks like here. */

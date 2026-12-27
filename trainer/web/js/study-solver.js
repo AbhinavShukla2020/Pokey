@@ -14,6 +14,7 @@ import { before } from "./study-columns.js";
 import { compareWith } from "./study-lock.js";
 import { MATCHUPS, editRange, parseRange, presetLine, rangePreview, rangeText } from "./rangepicker.js";
 import { deckPicker, walk } from "./study-walk.js";
+import { spotAt } from "./playbook-link.js";
 import { handFinder } from "./study-saved.js";
 
 /** How the usual opponents stray from equilibrium: shifts in log-odds (see engine.leanAgainst). */
@@ -322,7 +323,8 @@ export async function show(el, opt, ctx) {
         if (leaving || !box.isConnected) return;
       }
       w = walk(box, {
-      before: cols, tree: tree(), names: s.names, title: s.title, pos: opt, drill: (v) => (s.preset === undefined ? null : postSpec(v, s.names, s.title.split(", ")[1])), facts: [s.rake ? "Rake 5%, at most 4 bb." : "No rake.", ...doubts],
+      before: cols, tree: tree(), names: s.names, title: s.title, pos: opt, drill: (v) => (s.preset === undefined ? null : postSpec(v, s.names, s.title.split(", ")[1])),
+      plan: s.line && s.names.every((x) => SEATS[s.conf?.players || 6].includes(x)) && ((v, st) => spotAt(tree(), { line: s.line, players: s.conf?.players || 6, seats: s.names.map((x) => SEATS[s.conf?.players || 6].indexOf(x)) }, v, st)), facts: [s.rake ? "Rake 5%, at most 4 bb." : "No rake.", ...doubts],
       open: (x) => ctx.open(x.mode, x), onBoard: () => ((opt.tree = undefined), setup()), tools: (b) => fill(slot, b),
       opts: () => ({ mode: "solver", solve: true, board: s.board.map(name).join(""), pot: s.pot, stacks: s.stacks, ranges: s.ranges.map(rangeText), names: s.names, title: s.title, rake: s.rake, line: s.line, conf: s.conf, sizes: Object.fromEntries(SIZES.map(([k, e]) => [e, s[k]])), foe: opt.foe, hero: opt.hero }),
       shown: note,

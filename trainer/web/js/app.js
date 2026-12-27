@@ -47,6 +47,7 @@ const SCREENS = {
   progress: ["Progress", () => import("./progress.js"), undefined, { fold: "more" }],
   quickfire: ["Quickfire", () => import("./quickfire.js"), "practice"], // reached from the screen named last
   play: ["Play", () => import("./play.js"), "practice"],
+  playbook: ["My playbook", () => import("./playbook-view.js"), "study"],
   opening: ["Opening hands", () => import("./opening-page.js"), "study"],
   range: ["Play the whole range", () => import("./range-practice.js"), "practice"],
   friends: ["Friends", () => import("./friends.js"), undefined, { fold: "more", owner: true }], // only for whoever runs the server (server/src/people.js)

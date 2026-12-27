@@ -394,11 +394,28 @@ Placeholder heights live in `HOLES` in tutor-show.js: change one with the matchi
 * `meta/settings`, `meta/profile`, `meta/report-<uid>` (`{text, start, hands}`), `meta/lessons` (`{done: {id: time}}`), `meta/drill-<uid>` (`{kind:"drill", spec, created, by}`).
 * `meta/note-<uid>`: a quick note, `{kind: "note", when, cards: [a, b] or hand: "AKs", seat?, did?, players?, won?, text?, session?, done?}`. `seat` is a name ("CO"), `hand` stands in place of `cards` when the suits were not said ("AKs", "AKo", "77"), `did` "raise", "call", "3bet", "limp" or "allin", `players` who saw the flop with the player in it (5 for five or more, 0 for no flop),
   `won` dollars, `session` the id of a live session, `done` the key of the finished hand. A field that is missing was not said: ask, never assume.
+* `meta/playbook-<uid>`: one plan of the player's, `{kind: "playbook", made, seats, street, facing, pot, players, does: {strong?, top?, draw?, weak?, miss?}, hero?, foe?, role?, side?, before?, flop?: {high?, suits?, shape?}, turn?, name?, note?, check?}`; every word is listed at the top of `js/playbook.js`.
+  A field that is missing means "any", a kind of hand missing in `does` means that the plan says nothing about it. `check` is what the app found, with `sign`, the plan it was found for. `meta/plan` is something else: the tutor's plan for the week.
+  An attempt from the drill of a plan has `d: "book-<uid>"` and `pf` 1 or 0: was the plan followed? Whether the play was right is `g`, as everywhere.
 * `meta/ht-<key of the hand>`: the player's tags on one hand, `{kind: "tags", of: key, tags: [text]}`, at most 8 of 24 letters. A document for each hand, so that two devices do not overwrite each other's; the hands in `meta/hh-<uid>` stay as they are.
   An answer from practice has the key `practice-<t>-<cards>`. It goes with its hand or with the last tag.
 * `meta/live-<uid>`: a live session at a real table, `{kind: "live", start, end?, sb, bb, n, in, out?}`, `in` all buy-ins together, in dollars. A hand in `meta/hh-<uid>` may carry `session`, the id of the one it was played in.
   Both are in `meta` and not in `sessions` on purpose: `sessions` are practice, and every one of them counts in Progress, streaks, goals and scores, also in versions of the app that do not know a new `mode`. Readers of `meta` go by `kind` or by the beginning of the id, so older versions pass over these two.
 Ids may contain only letters, digits, `-` and `_`. Never rename kinds or fields: people's history must keep loading.
+
+## My playbook
+
+The player's own plans for spots after the flop. `playbook.js` has the words, storage and matching (no page, no solver), `playbook-check.js` the check, `playbook-view.js` the pages (`go("playbook", {plan} | {make})`,
+`openBook()` and `openForm(start, done)` over any page), `playbook-link.js` the button and the lines in Practice and Study. Drills: `drill("book-<uid>")`, `planDrill(p, {everything})`, `planReach(p)`, `planFlops(p, keep)`, `wholeFlop(p, one of them)` in `drills.js`.
+
+* `spotOf(d)` reads the spot of any decision after the flop from its history, `studySpot()` from a place in a tree; `plansFor(spot)` gives the plans that speak about it, the most exact first; `says(p, d)` what a plan does with the hand, `followed(p, d, i)` whether the player did.
+* A bet of up to 60% of the pot is small (`SMALL`). Where the tree has only one size, only betting itself is judged.
+* The check takes whole flops of the plan's kind from the library, picked at random among those `usable()` lets through (`flopsFor(p)`), never one solved on the device, plays every hand of the range the plan's way and grades it with `grade()`. Never build it on what a drill deals: drills lean towards clear and hard hands, so shares from them say nothing about the plan.
+* Only spots of `trust.js` are checked, also when the player practises every kind of spot. `cannot(p)` says why not: three or more players, limped and re-raised pots, seats without such a pot. Hands without a grade are left out and counted (`unsure`).
+* A plan without a check that fits it (`checkOf`) is "not checked", everywhere, for the tutor too. The words "holds" or "right" need six flops and a grade for a third of the hands; with fewer the page says how many fit and gives no verdict. `note` is the player's opinion: show it as theirs, never as checked.
+* On flops solved with one river size (`roughSizes`) "bet small" and "bet big" are both checked as "bet" (`coarse` in the result), the page says so (`NO_SIZES`), and a plan with sizes is never said to hold as a whole.
+* After an answer two things are said apart: was the plan followed, and was the play right.
+* For studying: nothing here reads a table or a poker site.
 
 ## Look and voice
 
