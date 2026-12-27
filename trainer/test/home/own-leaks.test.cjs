@@ -7,7 +7,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
 /** n hands from the big blind: a call on the flop, then a bet on the turn. Every second one folds where the solver calls. The solver's answers are made up. */
 const seed = (p, n, every) => p.evaluate(async ([n, every]) => {
   const [store, { blank, toHistory, fromHistory }, { parse }] = await Promise.all(["store.js", "hand.js", "cards.js"].map((f) => import("/js/" + f)));
-  const v = `2|${(globalThis.pokeyData?.tables || []).map((f) => String(f).slice(-24)).join(",")}`;
+  const v = `3|${(globalThis.pokeyData?.tables || []).map((f) => String(f).slice(-24)).join(",")}`;
   const cards = ["KhQd", "QhJh", "KsTs", "AhTd", "Jh9h", "AdQs", "KhJs", "Ts9s", "Ah9h", "QsTs"];
   const boards = ["Kc8d5s2h", "Qc7s3d2c", "Td8c4h2s", "Ac9c5d3s", "Js6c4d2h", "Qd9h6c2c"];
   const hands = [];

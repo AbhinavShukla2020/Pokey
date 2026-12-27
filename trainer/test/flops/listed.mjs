@@ -6,7 +6,7 @@ const POTS = [
   ["co-btn", "CO vs BTN", "f f r2.5 c f f", 6.5, 97.5], ["btn-bb3", "BTN vs BB", "f f f r2.5 f r10 c", 20.5, 90],
 ];
 const SEATS = ["SB", "BB", "UTG", "HJ", "CO", "BTN"];
-const list = POTS.map(([match, who, line, pot, stack]) => ({
+export const list = POTS.map(([match, who, line, pot, stack]) => ({
   id: `${match}-Qs7d2c`, match, who, pot_type: /3$/.test(match) ? "3-bet pot" : "raised pot", line: line.split(" "), seats: who.split(" vs ").map((s) => SEATS.indexOf(s)).sort((a, b) => a - b),
   board: "Qs7d2c", pot, stack, exploit: 0.001, ev: [0, 0], betting,
 }));

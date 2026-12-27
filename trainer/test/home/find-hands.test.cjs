@@ -7,7 +7,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
 /** 60 live hands: big blind calls and button opens, some gone wrong on the flop or turn; 12 from a site, without a word from the solver; practice answers. The solver's answers are made up. */
 const seed = (p) => p.evaluate(async () => {
   const [store, { blank, toHistory, fromHistory }, { parse }] = await Promise.all(["store.js", "hand.js", "cards.js"].map((f) => import("/js/" + f)));
-  const v = `2|${(globalThis.pokeyData?.tables || []).map((f) => String(f).slice(-24)).join(",")}`;
+  const v = `3|${(globalThis.pokeyData?.tables || []).map((f) => String(f).slice(-24)).join(",")}`;
   const cards = ["KhQd", "QhJh", "KsTs", "AhTd", "Jh9h", "AdQs"];
   const boards = ["Kc8d5s2h", "Qc7s3d2c", "Td8c4h2s", "8c8h5d3s", "Js6c4d2h"];
   const g = (w, loss) => ({ grade: w, score: { best: 100, unsure: 100, inaccuracy: 60, mistake: 25, blunder: 0 }[w], loss });
@@ -34,6 +34,7 @@ const seed = (p) => p.evaluate(async () => {
 });
 (async () => {
   const b = await pw[ENGINE].launch();
+  const { list: more } = await import("../flops/listed.mjs"); // the pots a drill can be offered for
   const errs = [];
   for (const [width, height, theme] of [[360, 740, "dark"], [390, 844, "dark"], [1440, 900, "dark"], [390, 844, "light"], [1440, 900, "light"]].filter((x) => !process.env.ONLY || process.env.ONLY === x[0] + x[2])) {
     const ctx = await b.newContext({ viewport: { width, height }, hasTouch: width < 760, deviceScaleFactor: 2 });
@@ -41,6 +42,7 @@ const seed = (p) => p.evaluate(async () => {
       localStorage.setItem("pokey-theme", t);
       if (!localStorage["pokey:meta:settings"]) localStorage["pokey:meta:settings"] = JSON.stringify({ theme: t, game: "live12", stakes: "live $1/$2", seats: 8, money: true, opens: 4 });
     }, theme);
+    await ctx.route("**/data/flops/index.json*", async (r) => r.fulfill({ json: [...(await (await r.fetch()).json()), ...more] }));
     const p = await ctx.newPage();
     p.setDefaultTimeout(60000);
     p.on("pageerror", (e) => errs.push(e.stack || String(e)));
