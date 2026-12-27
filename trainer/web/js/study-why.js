@@ -144,7 +144,7 @@ export function blocks(b, foe) {
 /** The section under a hand. mine: [[combo, weight]], label: the hand's name. */
 export function whyPanel({ tree, v, st, names, mine, label }) {
   const foe = names[1 - v.player];
-  const box = h("section.why", h("h3", `Why ${label} plays this way`), h("p.soft", "Working it out"));
+  const box = h("section.why", h("h3", `The numbers behind ${label}`), h("p.soft", "Working it out"));
   reasonsFor(tree, v, st, mine).then((r) => {
     const said = [];
     const best = totals(v, v.reach[v.player], mine.map((m) => m[0]));
@@ -179,7 +179,7 @@ export function whyPanel({ tree, v, st, names, mine, label }) {
         h("div.why-eq.num", [["Against calls", b.eqCall], ["Against raises", b.eqRaise]].filter(([, x]) => x !== null).map(([t, x]) => h("span", t + " ", h("b", pct(x))))),
         h("p", purpose(b, v.street === 3)), !b.unknown && h("p", blocks(b, foe)), b.calls.length > 0 && h("p.soft.small", `Calls are mostly ${kindsText(b.calls)}.`)));
     }
-    fill(box, h("h3", `Why ${label} plays this way`), said, h("p.soft.small", `EV counts from here on, so folding is 0. The bars show what ${foe} does against this hand. Read out of the solution above; equity is to the river, with no more betting.`));
+    fill(box, h("h3", `The numbers behind ${label}`), said, h("p.soft.small", `EV counts from here on, so folding is 0. The bars show what ${foe} does against this hand. Read out of the solution above; equity is to the river, with no more betting.`));
   }).catch((e) => fill(box, h("p.soft", /stopped|rare/.test(e.message) ? "The other player's answers are not worked out here." : String(e.message))));
   return box;
 }

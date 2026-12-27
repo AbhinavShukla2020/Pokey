@@ -15,6 +15,7 @@ import { bucketsPanel, chart, comboTile, everyCombo, filterChips, filterPanel, f
 import { toolbar, visited } from "./study-saved.js";
 import { SetTree, canSet, compareWith, editStrategy } from "./study-lock.js";
 import { icon } from "./app.js";
+import { explains } from "./study-explain.js";
 import { rangeText } from "./rangepicker.js";
 export { deckPicker } from "./study-parts.js";
 
@@ -59,7 +60,8 @@ export function walk(el, o) {
   const board = h("span.head-board"); // a phone has no room for the table, so the board stands in the heading there
   const table = (t) => (fill(felt, tableau(t)), fill(board, cardRow(t.board, { small: true })));
   fill(el, frame);
-  const lay = (m, x, both = false, a = null) => (frame.classList.toggle("both", both), fill(main, m), fill(acts, a), fill(more, x));
+  const says = explains();
+  const lay = (m, x, both = false, a = null) => (frame.classList.toggle("both", both), a === says.el || says.hide(), fill(main, m), fill(acts, a), fill(more, x));
   /** The chart comes where the card was picked, also when that was further down the page. */
   const toTop = () => frame.getBoundingClientRect().top < 0 && scrollTo(0, 0);
   const jump = (steps) => steps && set({ steps, at: steps.length, who: null, filter: loose() });
@@ -306,8 +308,9 @@ export function walk(el, o) {
         tiles(v.acts, t ? t.freq : null, { ev: v.unpriced || !t ? null : hand ? t.evs : t.taken, combos: hand ? undefined : t?.n ?? 0, pot: v.pot, chosen: pos.steps[st.length], onPick: follow, onPeek: own.mine && ((i) => { peek = i; own.work(); own.grid.paint(); }) }),
         offLine({ street: v.street, view: v }) && h("p.notice", RARE_SAYS),
         !t ? h("p.notice", hand ? `The filter leaves no ${className(pos.k)}.` : "No hand fits the filter.")
-          : hand ? h("div.act-foot", h("p.soft.small.num", [has > 0 && `${pct(has)} equity`, ...(v.unpriced ? [] : [`worth ${evs(t.ev)}`])].filter(Boolean).join(", ")), tutorLink(() => topic(v, st, pos.k), `Ask about ${className(pos.k)}`))
-            : picked && h("p.soft.small", `${names[me]} never has ${className(pos.k)} here, so these are the numbers of the whole range.`)));
+          : hand ? h("div.act-foot", h("p.soft.small.num", [has > 0 && `${pct(has)} equity`, ...(v.unpriced ? [] : [`worth ${evs(t.ev)}`])].filter(Boolean).join(", ")), tutorLink(async () => says.told(await topic(v, st, pos.k)), `Ask about ${className(pos.k)}`))
+            : picked && h("p.soft.small", `${names[me]} never has ${className(pos.k)} here, so these are the numbers of the whole range.`)), says.el);
+      says.show({ v, names, tree: o.tree, steps: st, title: o.title, ...(o.quizId && { id: `${o.quizId}|${st.join(".")}` }) }, hand ? pos.k : null, one, () => topic(v, st, hand ? pos.k : undefined));
     };
     /** What there is to say and to do about the decision as a whole. */
     const over = () => {
@@ -315,7 +318,7 @@ export function walk(el, o) {
       return h("div.stackv",
         !hand && h("p.soft.small", v.unpriced ? "This strategy was set by you, so it has no EV of its own. Follow an action to see the best answer to it." : "EV is the average of the hands that take the action, counted from here on, so folding is 0."),
         !o.tree.lock ? o.extra?.(v, st, toLine, o.tree) : v.unpriced ? null : compareWith(o.tree.origin, o.tree, v, st, { title: "What changes", labels: ["GTO", "Now"], note: "GTO's EV is against perfect play, so part of the change is the other player's own mistakes." }),
-        h("div.wrap.wk-links", !hand && tutorLink(() => topic(v, st)), o.drill && drillLink(o.drill(v)), canSet(o.tree) && !o.tree.lock && h("button.btn.small", { type: "button", onclick: () => setPlay(v, st) }, "Set this strategy")), h("p.soft.small", source(v)));
+        h("div.wrap.wk-links", !hand && tutorLink(async () => says.told(await topic(v, st))), o.drill && drillLink(o.drill(v)), canSet(o.tree) && !o.tree.lock && h("button.btn.small", { type: "button", onclick: () => setPlay(v, st) }, "Set this strategy")), h("p.soft.small", source(v)));
     };
 
     /** Questions about this decision. The chart is covered until each is answered. */
@@ -361,7 +364,7 @@ export function walk(el, o) {
       e.preventDefault();
     };
     lay([pos.both ? h("div.pair", shown.map((s) => h("section", h("h3", `${names[s.q]}${s.mine ? ", to act" : ""}`), s.box))) : own.box, only, tools, readout],
-      [h("div.spot-head.hush", h("h2", `${names[me]} to act on the ${STREETS[v.street].toLowerCase()}`)), locked(), against, pickTab, chips, tab], !!pos.both);
+      [h("div.spot-head.hush", h("h2", `${names[me]} to act on the ${STREETS[v.street].toLowerCase()}`)), locked(), against, pickTab, chips, tab], !!pos.both, says.el);
     drawActs();
   }
 
@@ -545,6 +548,7 @@ export function walk(el, o) {
   render();
   return {
     stop() {
+      says.stop();
       run++;
       stopSolve();
       removeEventListener("keydown", onKey);
