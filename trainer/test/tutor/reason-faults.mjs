@@ -96,7 +96,7 @@ export function reasonFaults(d, w) {
   if (b && !near(+b[2], (100 * +b[1]) / (100 + +b[1]))) out.push(`folds ${b[2]}% for a bet of ${b[1]}%`);
   // More equity than the price asks for, and still a fold: that needs a word of explanation.
   const free = d.seats.some((s) => !s.folded && s.stack < 0.01);
-  if (!river && !free && !d.proxy && best.t === "f" && d.eq?.hand > need + 0.04 && !lines.some((l) => /more bets are coming|bets still to come|worth about the same|close here|in the same solution/.test(l))) out.push("a fold with enough equity left unexplained");
+  if (!river && !free && !d.proxy && best.t === "f" && d.eq?.hand > need + 0.04 && !lines.some((l) => /more bets are coming|more bets can follow: with those counted|bets still to come|worth about the same|close here|in the same solution/i.test(l))) out.push("a fold with enough equity left unexplained");
   // The words about the hand are about the player's hand.
   const say = lines.find((l) => /^You have /.test(l) && !/^You have more/.test(l));
   if (say && !say.startsWith(`You have ${r.text}`)) out.push(`wrong hand: ${say.slice(0, 50)}`);
