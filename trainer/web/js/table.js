@@ -39,6 +39,78 @@ function place(at, n) {
   return [50 + 40 * Math.cos(a), 48 + 39 * Math.sin(a), 50 + 22 * Math.cos(a), 48 + 24 * Math.sin(a)];
 }
 
+const EASE = 2; // things may touch by this much before anything is moved; the tests allow the same
+/**
+ * Sums are of any length and tables of any height, and the style sheet cannot know both: a bet or the dealer button that lies on a plate,
+ * a card, the pot or another bet moves to the nearest free place that is still nearer to its own seat than to any other. Where there is
+ * none, its chips step back and leave the number. Everything else stays where the style sheet puts it.
+ */
+export function settle(el) {
+  if (!el.isConnected || !el.clientWidth) return;
+  const moving = el.getAnimations?.({ subtree: true }).some((a) => a.playState === "running" && a.effect.getTiming().iterations !== Infinity);
+  if (moving) el.classList.add("still"); // where things come to rest, not where their movement begins
+  const all = el.getBoundingClientRect();
+  const box = (e) => e.getBoundingClientRect();
+  const textOf = (e) => {
+    const g = document.createRange();
+    g.selectNodeContents(e);
+    return g.getBoundingClientRect();
+  };
+  const lap = (a, b) => [Math.min(a.right, b.right) - Math.max(a.left, b.left), Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)];
+  const hits = (a, b, by) => lap(a, b).every((x) => x > by);
+  const within = (r, by) => r.left >= all.left - by && r.right <= all.right + by && r.top >= all.top - by && r.bottom <= all.bottom + by;
+  const far = (a, b) => Math.hypot(...lap(a, b).map((x) => Math.min(0, x)));
+  const seats = [...el.querySelectorAll(".seat")];
+  const plates = seats.map((s) => box(s.querySelector(".plate")));
+  const taken = [];
+  seats.forEach((s, i) => s.querySelectorAll(".plate, .plate :is(.did, .pr-did), .cards .card").forEach((e) => taken.push({ r: box(e), seat: i, plate: e.matches(".plate") })));
+  // A long pot beside five cards on the small table under an answer: both a little smaller, in the middle.
+  const middle = el.querySelector(".middle");
+  middle?.classList.remove("snug");
+  const parts = () => [...el.querySelectorAll(".board .card, .pot")].map(box);
+  if (parts().some((r) => plates.some((q) => hits(r, q, EASE)))) middle.classList.add("snug");
+  parts().forEach((r) => taken.push({ r }));
+  /** Places every bet and the button, one after another. False when something found no room. */
+  const placed = (bare, back) => {
+    const at0 = taken.length;
+    let all = true;
+    const bets = [...el.querySelectorAll(".bet")];
+    for (const e of [...(back ? bets.reverse() : bets), ...el.querySelectorAll(".seat .button")]) all = put(e, bare) && all;
+    return all || ((taken.length = at0), false);
+  };
+  const put = (e, bare) => {
+    const button = e.matches(".button");
+    const seat = button ? seats.indexOf(e.closest(".seat")) : +e.dataset.seat;
+    e.style.translate = "";
+    e.classList.toggle("bare", bare && !button);
+    // The button lies on the rim of its own plate: there only the writing counts.
+    const others = taken.filter((t) => t.r.width && !(button && t.plate && t.seat === seat));
+    if (button) seats[seat].querySelectorAll(".plate > b, .plate > span:not(.did, .pr-did)").forEach((t) => others.push({ r: textOf(t) }));
+    const find = () => {
+      const r = box(e);
+      const at = (x, y) => ({ left: r.left + x, right: r.right + x, top: r.top + y, bottom: r.bottom + y, width: r.width });
+      const free = (q, by) => within(q, Math.min(by, 0.5)) && !others.some((t) => hits(q, t.r, by));
+      if (free(r, EASE)) return [0, 0];
+      const home = plates[seat];
+      for (const strict of [true, false]) for (let d = 3; d <= 140; d += 3) for (let k = 0, all = d < 40 ? 16 : 64; k < all; k++) {
+        const [x, y] = [d * Math.cos((2 * k * Math.PI) / all), d * Math.sin((2 * k * Math.PI) / all)].map(Math.round);
+        const q = at(x, y);
+        if (free(q, -1) && !(strict && home && plates.some((p, i) => i !== seat && far(q, p) <= far(q, home)))) return [x, y];
+      }
+      return null;
+    };
+    let to = find();
+    if (!to && !button) e.classList.add("bare"), (to = find());
+    if (to?.[0] || to?.[1]) e.style.translate = `${to[0]}px ${to[1]}px`;
+    taken.push({ r: box(e) });
+    return !!to;
+  };
+  placed(false) || placed(true) || placed(true, true); // so many long sums on a small table that every one has to do without its chips
+  if (moving) el.classList.remove("still");
+}
+// Tables come and go, and turn with the phone: each is looked at when it has its size, before it is painted.
+const sized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver((l) => l.forEach((x) => settle(x.target)));
+
 /**
  * Draws a decision (see model.js). Options:
  *   reveal: {seatIndex: [a, b]}  cards to show for other seats
@@ -60,13 +132,14 @@ export function pokerTable(d, { reveal = {}, deal = false, num = bb } = {}) {
         : live ? h("span.cards.theirs", reveal[i] ? reveal[i].map((c) => card(c, { small: true })) : [back(), back()]) : null,
       h("span.plate", h("b", s.name), h("span", s.folded ? "folded" : s.stack < 0.01 ? "all-in" : num(s.stack))),
       s.button && h("span.button", { title: "Dealer button" }, "D")));
-    if (s.bet > 0) el.append(h("div.bet", { class: `${num(s.bet).length > 4 ? "long " : ""}${hero ? "me" : px === 50 ? "top" : by < 50 ? "high" : by < 60 ? "mid" : "low"} ${bx < 40 ? "left" : bx > 60 ? "right" : ""}`, style: { left: bx + "%", top: by + "%" } }, chips(s.bet), h("b", num(s.bet))));
+    if (s.bet > 0) el.append(h("div.bet", { "data-seat": i, class: `${num(s.bet).length > 4 ? "long " : ""}${hero ? "me" : px === 50 ? "top" : by < 50 ? "high" : by < 60 ? "mid" : "low"} ${bx < 40 ? "left" : bx > 60 ? "right" : ""}`, style: { left: bx + "%", top: by + "%" } }, chips(s.bet), h("b", num(s.bet))));
   });
   const bets = d.seats.reduce((x, s) => x + (s.bet || 0), 0);
   const old = deal || d.board.length < 4 ? 0 : d.board.length - 1;
   el.append(h("div.middle",
     h("div.board", d.board.map((c, i) => h("span.deal", { class: i < old ? "still" : "", style: { "--i": Math.max(0, i - old) + (deal ? 2 : 0) } }, card(c)))),
     h("div.pot", "Pot ", h("b", num(d.pot)), bets > 0 && d.street > 0 && h("small", ` (${num(d.pot - bets)} before bets)`))));
+  sized?.observe(el);
   return el;
 }
 

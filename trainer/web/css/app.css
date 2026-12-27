@@ -124,6 +124,8 @@ kbd{font:600 12px/1.3 var(--body);border:1px solid currentColor;border-radius:5p
 @container (max-width:480px){.felt:not(.full,.many) .bet.right:not(.me){left:76%!important;transform:translate(-100%,-50%)}.felt:not(.full,.many) .bet.left:not(.me){left:24%!important;transform:translate(0,-50%)}}
 .bet{position:absolute;width:max-content;transform:translate(-50%,-50%);display:flex;gap:7px;align-items:center;font:700 clamp(17px,calc(var(--chip)*.86),32px)/1 var(--disp);z-index:1}
 .bet.top{top:max(24.5%,103px)!important}
+.bet.bare .pile{display:none}
+.felt.still *{animation:none!important}
 .pile{flex:none;position:relative;display:inline-block;width:var(--chip);height:calc(var(--chip)*.76 + (var(--n) - 1)*var(--chip)*.16)}
 .chip{--c1:#f3f6f8;--c2:#5d6c7c;position:absolute;left:0;bottom:calc(3px + var(--k)*var(--chip)*.16);width:var(--chip);height:calc(var(--chip)*.64);border-radius:50%;background:radial-gradient(ellipse closest-side,var(--c1) 56%,#0003 57% 61%,#0000 62%),repeating-conic-gradient(from 12deg,var(--c2) 0 24deg,var(--c1) 24deg 60deg);box-shadow:0 1.5px 0 color-mix(in srgb,var(--c1) 72%,#000),0 3px 0 color-mix(in srgb,var(--c1) 55%,#000),0 5px 6px #0006}
 .chip.v5{--c1:#2b3746;--c2:#dfe6ec}.chip.v25{--c1:#e0ad45;--c2:#4a3710}.chip:not(:first-child){box-shadow:0 1.5px 0 color-mix(in srgb,var(--c1) 72%,#000),0 3px 0 color-mix(in srgb,var(--c1) 55%,#000)}
