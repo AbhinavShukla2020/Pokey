@@ -41,7 +41,7 @@ globalThis.fetch = async (u) => {
   return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) };
 };
 
-if (process.env.LISTED) await import("../flops/listed.mjs"); // more pots on offer, see there
+if (process.env.LISTED) (await import("../flops/listed.mjs")).listed(); // more pots on offer, see there
 const web = new URL(process.env.WEB || "../../web/js/", import.meta.url);
 export const load = (f) => import(new URL(f, web));
 export const cards = await load("cards.js");

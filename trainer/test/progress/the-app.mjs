@@ -3,10 +3,12 @@
 // WEB=<folder>/web/js/ tests another copy of the app, for a comparison of before and after.
 import "../core/dom.mjs";
 import { install, nested } from "../core/shim.mjs";
+import { listed } from "../flops/listed.mjs";
 
 globalThis.pokeyAllSpots = !process.env.SURE_ONLY;
 nested.helpers = false;
 install();
+listed(); // the usual pots are in the list of solved flops
 globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} });
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 
