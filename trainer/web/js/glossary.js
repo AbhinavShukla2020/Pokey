@@ -81,14 +81,14 @@ export function cut(text, seen = new Set()) {
   return out;
 }
 
-/** Make the terms in these elements tappable. onLesson(id) opens a lesson from the note. */
-export function linkTerms(els, { seen = new Set(), here, onLesson } = {}) {
+/** Make the terms in these elements tappable. onLesson(id) opens a lesson from the note. `by`: another way to find them (beginner-words.js). */
+export function linkTerms(els, { seen = new Set(), here, onLesson, by = cut } = {}) {
   for (const el of els.filter(Boolean)) {
     const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     const texts = [];
     while (walk.nextNode()) if (!walk.currentNode.parentElement.closest("button,a,h1,h2,h3,code")) texts.push(walk.currentNode);
     for (const t of texts) {
-      const parts = cut(t.data, seen);
+      const parts = by(t.data, seen);
       if (parts.some((x) => typeof x !== "string")) t.replaceWith(...parts.map((x) => (typeof x === "string" ? x : h("button.term", { type: "button", "aria-expanded": "false", onclick: (e) => note(e.currentTarget, x.term, { here, onLesson }) }, x.word))));
     }
   }

@@ -7,6 +7,7 @@ import { why } from "./why.js";
 import { actLabel, counts, grade, kindOf, mainOf } from "./model.js";
 import { settled } from "./tutor-crowd.js";
 import { unit } from "./setup.js";
+import { taught } from "./beginner-words.js";
 
 const ING = { fold: "folding", check: "checking", call: "calling", raise: "raising" };
 const ing = (d, i) => (kindOf(d.acts[i]) === "raise" && !(d.toCall > 0) ? "betting" : ING[kindOf(d.acts[i])]);
@@ -49,5 +50,5 @@ export const SHORT = "[From the app: this chat sits under a practice result. Kee
 export function opening({ decision: d, chosen, sm }, asked) {
   const { lines, tip, plain } = why(d, chosen, { simple: !!sm });
   const read = plain ? [plain.text, `Remember: ${plain.tip}`] : [...lines, `Remember: ${tip}`];
-  return { text: "Explain this decision to me briefly.", note: ASK(unit().text(read.join(" ")), asked, aim(d, chosen, sm)) }; // in the amounts the player sees
+  return { text: "Explain this decision to me briefly.", note: taught(ASK(unit().text(read.join(" ")), asked, aim(d, chosen, sm))) }; // in the amounts the player sees
 }

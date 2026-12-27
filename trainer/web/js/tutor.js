@@ -21,6 +21,8 @@ import { RULES, decisionFacts, gather, holeCards, suggestions, toolSay, toolsFor
 import { FOLLOW_HELP, followUps, plainText } from "./tutor-marks.js";
 import { atOdds, doubts } from "./tutor-check.js";
 import { checkTool, helpFor, render, shownNote, tidy } from "./tutor-show.js";
+import { isBeginner } from "./beginner.js";
+import { TEACH } from "./beginner-words.js";
 import { cameBack } from "./tutor-cards.js";
 import * as more from "./tutor-more.js";
 import { planLines, playerTools } from "./tutor-tools.js";
@@ -226,7 +228,7 @@ export class Chat {
   }
 
   messages(drill, note) {
-    const head = `${RULES(plays())}\n\n${this.help || ""}${drillHelp(drill)}\n\n${FOLLOW_HELP}\n\n${FIRST}\n\nFacts about ${this.ctx.kind === "topic" ? `the topic "${this.title}"` : "the hand"}:\n${[...this.facts, ...(this.more?.() || []), ...this.lasting()].map((f) => "- " + f).join("\n") || "- None given."}`;
+    const head = `${RULES(plays())}\n\n${(this.teach ??= isBeginner() ? `${TEACH}\n\n` : "")}${this.help || ""}${drillHelp(drill)}\n\n${FOLLOW_HELP}\n\n${FIRST}\n\nFacts about ${this.ctx.kind === "topic" ? `the topic "${this.title}"` : "the hand"}:\n${[...this.facts, ...(this.more?.() || []), ...this.lasting()].map((f) => "- " + f).join("\n") || "- None given."}`;
     const rules = RULES(plays()).length;
     const out = [{ role: "user", content: head, fixed: rules }]; // the part before `fixed` is the same in every chat
     let cards = null;

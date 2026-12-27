@@ -1,5 +1,6 @@
 // More: the player's own hands and the calculators in front; settings, account and storage, and what the solver can and cannot do
 // on pages of their own: go("more", {page: "settings" | "account" | "hands" | "solver"}).
+import { figures, isBeginner, setBeginner } from "./beginner.js";
 import { h, fill, bb, pct, toast } from "./util.js";
 import { go, icon } from "./app.js";
 import { memoryPart } from "./tutor-memory-view.js";
@@ -28,11 +29,19 @@ const INFO = "M12 3a9 9 0 100 18 9 9 0 000-18zM12 11v5M12 8v.01";
 /* ---------- settings ---------- */
 
 const name = (title, words) => h("span", h("b", title), words && h("small", words));
-const toggle = (k, title, words, then) => {
+const toggle = (k, title, words, then, now = () => settings()[k]) => {
   const box = h("input", { type: "checkbox", role: "switch" });
-  box.checked = !!settings()[k];
+  box.checked = !!now();
+  if (now === figures) box.dataset.now = k;
   box.addEventListener("change", () => (setSetting(k, box.checked), then?.()));
   return h("label.mo-row", name(title, words), box);
+};
+/** Beginner mode. "Show values" follows it, so its switch is put right as well. */
+const beginnerRow = () => {
+  const box = h("input", { type: "checkbox", role: "switch" });
+  box.checked = isBeginner();
+  box.addEventListener("change", () => (setBeginner(box.checked), box.closest(".mo-cols")?.querySelectorAll("[data-now]").forEach((x) => (x.checked = figures()))));
+  return h("label.mo-row", name("Beginner mode", "Clear hands first, harder ones as you get them right. Fewer figures, short reasons, and poker words that explain themselves when you tap them. Mistakes are still called mistakes."), box);
 };
 const group = (title, ...rows) => h("section", h("h2", title), h("div.panel.mo-group", rows));
 
@@ -79,14 +88,14 @@ function gamePart() {
   return el;
 }
 const settingsPart = () => [
-  group("Your game", gamePart()),
+  group("Your game", gamePart(), beginnerRow()),
   group("Look", h("div.mo-row.mo-wide", name("Theme"), seg([["light", "Light"], ["dark", "Dark"], ["device", "Match my device"]], settings().theme, (v) => setSetting("theme", v), "Theme")),
     toggle("marks", "Lines on actions", "Level lines on checks and calls, slanting ones on bets and raises, for when the colours look alike")),
   group("Each day", goalRow(), h("div.mo-row", name("Starting check", "Eight spots that set how hard your first hands are"), h("button.btn.small", { type: "button", onclick: () => go("home", { check: true }) }, store.get("meta", "check")?.right === undefined ? "Take it" : "Take it again"))),
   group("While you practise",
     h("div.mo-row.mo-wide", name("Time to decide"), seg([[0, "None"], [10, "10 s"], [20, "20 s"], [30, "30 s"]], settings().timer, (v) => setSetting("timer", v), "Time to decide")),
     toggle("autoNext", "Next hand by itself", "After a right answer"),
-    toggle("showEv", "Show values", "What each action is worth"),
+    toggle("showEv", "Show values", "What each action is worth", undefined, figures),
     toggle("askConfidence", "Ask how sure you are", "Finds the wrong ideas you trust most"),
     // Which spots count is decided in trust.js; the list of drills has to follow the answer.
     toggle("allSpots", "Every kind of spot", "Off: only spots where our answers are most reliable. On: also raises you face outside the big blind, re-raised pots, limpers and three or more players, where they are rougher.", () => import("./drills.js").then((m) => m.offer())),

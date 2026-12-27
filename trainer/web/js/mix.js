@@ -7,6 +7,7 @@ import * as store from "./store.js";
 import { DRILLS, atOnce, choose, flopsIn, onHandFor, owed, profile, similar, tuned } from "./drills.js";
 import { flopOf, onHand } from "./flop-pool.js";
 import { analyse } from "./leaks.js";
+import { opening, within } from "./beginner.js";
 
 export const CHOICES = [["both", "All streets"], ["pre", "Preflop"], ["post", "Postflop"]];
 /** What the player wants Endless to deal: "both", "pre" or "post". */
@@ -92,8 +93,8 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
     next.note(drillOf(d) || d);
     return d;
   };
-  const before = (opt) => make(next.before(pr, DRILLS.filter((x) => !x.street)), opt);
-  const after = () => DRILLS.filter((x) => x.street);
+  const before = (opt) => make(next.before(pr, within(DRILLS.filter((x) => !x.street))), opt);
+  const after = () => within(DRILLS.filter((x) => x.street));
   /** Can a spot like this missed one be dealt without solving? */
   const free = async (a) => !a.s || String(a.k).startsWith("mw|") || (a.s === 1 && flopOf(a.k.split("|")[0]).then(onHand, () => false));
   const again = async (c, opt) => {
@@ -113,7 +114,7 @@ export function endlessMix({ due = () => [], random = Math.random } = {}) {
         } else held.push(card);
       }
     }
-    if (c === "pre" || (c === "both" && !next.wantsPost(pr))) return before(opt);
+    if (c === "pre" || (c === "both" && ((n <= 4 && opening()) || !next.wantsPost(pr)))) return before(opt);
     const old = later.findIndex((x) => opt.avoid?.has(x.sig));
     if (old >= 0) later.splice(old, 1);
     const back = later.findIndex((x) => x.card);

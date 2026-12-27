@@ -5,6 +5,7 @@ import { go } from "./app.js";
 import * as store from "./store.js";
 import { settings } from "./settings.js";
 import { unit } from "./setup.js";
+import { figures, narrow } from "./beginner.js";
 import { classCombos, classSize, COMBOS } from "./cards.js";
 import { coming } from "./engine.js";
 import { weigh } from "./preflop-why.js";
@@ -89,7 +90,7 @@ async function newSpot() {
   const seats = only ? wantedSeats() : await seatsFor();
   const all = spotsAt(seats).filter((x) => !only || sureLine(x.line.split(" ").filter(Boolean), { n: seats }));
   // The first few hands are ones nobody has raised yet: the easiest question to read off a table one has not seen before.
-  const few = green();
+  const few = green() || !!narrow(); // and as long as a new player is dealt clear hands in Practice
   const easy = !few ? [] : all.filter((x) => !/[rac]/i.test(x.line));
   const list = easy.length > 1 ? easy : all;
   // Rare lines may be missing from a strategy file; then another spot takes its place.
@@ -211,7 +212,7 @@ export function liveHand(onPlayed, { wait, ask } = {}) {
     if (!counts(g)) top.children[1].append(` ${unsureSay(g)} does not count.`);
     if (g.loss >= 0.005) top.children[1].append(` Your choice costs about ${unit().money ? unit().say(g.loss) : `${g.loss.toFixed(2)} bb`}.`);
     top.classList.add("land");
-    fill(el, top, table, h("div.hm-dock", toldActs(d.acts, d.freq, { own: unit(), ev: settings().showEv && d.ev, chosen }), h("button.btn.main", { type: "button", onclick: (e) => !quick(e) && onward() }, "Next hand")), after);
+    fill(el, top, table, h("div.hm-dock", toldActs(d.acts, d.freq, { own: unit(), ev: figures() && d.ev, chosen }), h("button.btn.main", { type: "button", onclick: (e) => !quick(e) && onward() }, "Next hand")), after);
     fill(after, h("div.land", tutor, h("button.btn", { type: "button", onclick: () => more(spot) }, count > 2 ? "Keep going in practice" : "Practise this spot")));
   }
   const keys = (e) => {

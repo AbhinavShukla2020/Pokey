@@ -13,6 +13,9 @@ import { pages } from "./pages.js";
 import * as store from "./store.js";
 import { setSetting, settings } from "./settings.js";
 import { unit } from "./setup.js";
+import { figures, isBeginner, narrow, simple as sizeless, within } from "./beginner.js";
+import { worded } from "./beginner-words.js";
+import { explainWords, stepPanel, stepWatch } from "./beginner-view.js";
 import { NEW_FOR, seatsSay } from "./seat-names.js";
 import { activity, analyse, flatten } from "./leaks.js";
 import { noLonger } from "./guessed-answers.js";
@@ -61,7 +64,7 @@ const wider = (d) => (d.custom ? customDrill(d.spec, d.id.slice(7), { everything
 const nameOf = (id) => (id === "full-hand" ? "Full hands" : id === "ranges" ? "Whole ranges" : drill(id)?.name || "Other hands");
 /** The choices on the buttons: every size, or without sizes one per kind of action. `i` is the action behind each. */
 function choices(d) {
-  if (!settings().simple) return d.acts.map((a, i) => ({ a, i, text: actLabel(a, { pot: potOf(d) }) }));
+  if (!sizeless()) return d.acts.map((a, i) => ({ a, i, text: actLabel(a, { pot: potOf(d) }) }));
   return byKind(d).map((g) => ({ a: d.acts[g.i], i: g.i, all: g.all, text: g.kind !== "raise" ? actLabel(d.acts[g.i]) : g.all.every((j) => d.acts[j].allin) ? "All-in" : d.acts[g.i].t === "b" ? "Bet" : "Raise" }));
 }
 
@@ -213,7 +216,8 @@ function dailyFeed(todo) {
   let now = null; // what is being prepared
   let beside = null; // what was dealt while that took long
   const get = async (it, opt) => {
-    if (it.t === "ask") return ask1(opt).then((q) => Object.assign(q, { item: it }));
+    const step = narrow();
+    if (it.t === "ask" && !step) return ask1(opt).then((q) => Object.assign(q, { item: it }));
     if (it.t === "card") {
       const c = store.get("cards", it.card);
       const d = c && !noLonger(c.attempt) && (!onlySure() || isSure(c.attempt)) && (await similar(c.attempt, opt).catch(() => null));
@@ -222,7 +226,7 @@ function dailyFeed(todo) {
     }
     // A plan made earlier today may still name a drill that is no longer dealt.
     const own = drill(it.id);
-    const d = own && own.available !== false && (!onlySure() || SURE.has(own.id)) ? own : pickOf(DRILLS.filter((x) => !x.street === !(own?.street && canPost())));
+    const d = own && own.available !== false && (!onlySure() || SURE.has(own.id)) && (!step || step.drills.includes(own.id)) ? own : pickOf(within(DRILLS.filter((x) => !x.street === !(own?.street && canPost())), step));
     return Object.assign(await d.make({ ...opt, ...tuned(pr, d), wide: false }), { item: it });
   };
   const ready = (it) => it.t === "ask" || (it.t === "card" ? !store.get("cards", it.card)?.attempt.s : !drill(it.id)?.street || drill(it.id).quick);
@@ -446,7 +450,7 @@ const skillTone = (x, n) => (n < 10 ? "soft" : x >= 85 ? "ok" : x >= 65 ? "warn"
 /** The action buttons with the solver's shares on them, for the dock under the table. */
 function told(e) {
   const { d } = e;
-  const ev = settings().showEv && d.ev;
+  const ev = figures() && d.ev;
   const groups = e.a.sm && byKind(d);
   // The player's own tile says at once how good it was, and the solver's main choice is marked beside it when it was another one.
   const judged = (el) => {
@@ -567,6 +571,9 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
     : g.score === 100 ? (g.share < slight(d) ? `Too close to matter: ${value2(g.loss)}` : `The solver does this ${pct(share(mine))} of the time, worth ${value2(g.loss)} less`)
     : `Costs ${never(d.freq[i]) ? "about " : ""}${value2(g.loss)}, ${pct(g.loss / d.pot, g.loss / d.pot < 0.1 ? 1 : 0)} of the pot`;
   const label = headingOf(d, i, g);
+  // For a new player the words below say why; what it costs is one plain amount, and how often the solver does it is on the tiles.
+  const fresh = isBeginner();
+  const cost1 = !fresh || !counts(g) || g.tied || g.close ? cost : g.score === 100 ? "" : g.loss ? `Costs about ${value2(g.loss)} on average` : "";
   const sizes = simple && !roughSizes(d) && best.all.length > 1 && isAggro(d.acts[top]) && share(best) > 0.1 ? `When it ${d.acts[top].t === "b" ? "bets" : "raises"}, the solver mostly ${d.acts[top].allin ? "goes all-in" : d.acts[top].t === "b" ? `bets ${actLabel(d.acts[top], { pot: d.pot }).slice(4)} of the pot` : `makes it ${unit().chips(d.acts[top].to)}`}.` : null;
   hush();
   const coach = (coaching = coachPanel({ kind: "decision", decision: d, chosen: i, ...(simple && { sm: 1 }) }, { score: g.score, auto: !brief && !e.think?.text, onMatch })); // one question to Claude at a time
@@ -587,15 +594,16 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
   const body = h("div");
   const tabs = { range: () => rangeView(d), facts: () => h("ul.pr-facts", rangeSummary(d).map((t) => h("li", unit().text(t)))), hand: () => h("ol.pr-facts", d.history.filter((x) => !/ folds$/.test(x)).map((t) => h("li", unit().text(t)))) };
   // On a computer there is room for the range beside the reasons (css/desk.css), so it is open from the start.
-  const first = !brief && matchMedia("(min-width:981px)").matches ? "range" : null;
+  const first = !brief && !fresh && matchMedia("(min-width:981px)").matches ? "range" : null;
   if (first) fill(body, tabs[first]());
+  const ranges = seg([["range", "Range"], ["facts", d.multi ? "In words" : "Both ranges"], ["hand", "Hand"]], first, (t) => fill(body, tabs[t]()), "More about this spot");
   const out = h("div.pr-fb.land",
     h("div.pr-grade", { role: "status" },
       h("span.pr-mark", { class: tone(g) }, icon(gradeMark(g))),
       h("h3", { class: tone(g) }, label),
       e.since ? h("span.num", "This is the grade from when you played it. ", counts(e.since) ? `${d.freq.words ? `Since then ${byCheck(d).replace("By ", "")} found the ${kindOf(d.acts[top])} better` : `The solver's numbers have changed since: today ${word(mine)} is its play ${pct(share(mine))} of the time`}, and the grade would be ${GRADES[e.since.grade].label}.`
         : e.since.tied === "rough" ? "Since then we found that this hand is not measured well enough to call that wrong, so it would not be graded now." : e.since.tied ? "Since then this hand was measured to be close, so it would not be graded now." : "The solver's answer for this hand looks uncertain today, so it would not be graded now.")
-        : h("span.num", g.score < 100 && best !== mine && ["Better: ", h("b", word(best)), ". "], cost)),
+        : h("span.num", g.score < 100 && best !== mine && ["Better: ", h("b", word(best)), ". "], cost1)),
     planned,
     thinking?.el,
     sizes && h("p.pr-better", sizes),
@@ -605,14 +613,13 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
     d.doubt && h("p.soft", d.doubt),
     d.note && h("p.soft", unit().text(d.note)),
     coach.el, rest, tools,
-    seg([["range", "Range"], ["facts", d.multi ? "In words" : "Both ranges"], ["hand", "Hand"]], first, (t) => fill(body, tabs[t]()), "More about this spot"),
-    body,
-    !planned && d.street > 0 && !d.proxy && h("div.pr-mk", planLink(() => spotOf(d), ".quiet")),
-    !d.street && bigOpen(d),
+    fresh ? h("details.pr-deep", { ontoggle: (ev) => ev.target.open && !body.firstChild && ranges.firstChild.click() }, h("summary", "Look deeper"), ranges, body) : [ranges, body],
+    !fresh && !planned && d.street > 0 && !d.proxy && h("div.pr-mk", planLink(() => spotOf(d), ".quiet")),
+    !d.street && !fresh && bigOpen(d),
     // Once a visit for each reason: the player asked for a bigger table than this pot can be dealt at. Said after the answer, for before it the table needs the room.
     d.seats?.length === 6 && wantedSeats() > 6 && (sixSaid[!!d.multi] ??= d) === d && h("p.soft.pr-exact.pr-six", `${d.multi ? "Pots with three or more players" : "Spots like this one"} are dealt six-handed for now, not at a table of ${wantedSeats()} like yours.`),
-    !d.street && h("p.soft.pr-exact", "The preflop charts come from self-play. They are rough for borderline hands and rare lines, so read 60% as mostly."),
-    d.street > 0 && d.exploit > 0 && h("p.soft.pr-exact", `Solved to within ${pct(Math.max(d.exploit, 0.001), 1)} of the pot for these bet sizes, on average. One hand can be off by more, so a gap under ${pct(margin(d), 1)} of the pot is not held against you.`));
+    !d.street && !fresh && h("p.soft.pr-exact", "The preflop charts come from self-play. They are rough for borderline hands and rare lines, so read 60% as mostly."),
+    !fresh && d.street > 0 && d.exploit > 0 && h("p.soft.pr-exact", `Solved to within ${pct(Math.max(d.exploit, 0.001), 1)} of the pot for these bet sizes, on average. One hand can be off by more, so a gap under ${pct(margin(d), 1)} of the pot is not held against you.`));
   lay();
   return out;
 }
@@ -642,7 +649,7 @@ function seatsRow(after) {
 /** Say why first, where a run is begun: the setting is in the menu of a run too. */
 const whyRow = () => h("div.pr-seatrow.pr-which", h("span", h("b", "Say why first"), h("small", "Give your reason before you see the answer. The tutor checks both.")), seg([[false, "Off"], [true, "On"]], !!settings().thinkFirst, (v) => setSetting("thinkFirst", v), "Say why first"));
 /** With or without bet sizes on the buttons. */
-const sizesSeg = (after) => seg([[true, "Action only"], [false, "Exact sizes"]], !!settings().simple, (v) => (setSetting("simple", v), after?.()), "Answer with");
+const sizesSeg = (after) => seg([[true, "Action only"], [false, "Exact sizes"]], sizeless(), (v) => (setSetting("simple", v), after?.()), "Answer with");
 
 /* ---------- the daily session ---------- */
 
@@ -652,7 +659,7 @@ function today(sessions = store.all("sessions"), found) {
   if (was?.day === day() && Array.isArray(was.todo)) return was;
   found ??= analyse(sessions);
   const due = dueCards(found).filter((c) => !isWide(c.attempt));
-  const { todo, why } = planDay({ ...profile(sessions, found), focus: focus()?.drill }, due, DRILLS, ALIKE);
+  const { todo, why } = planDay({ ...profile(sessions, found), focus: focus()?.drill }, due, within(DRILLS), ALIKE, narrow() ? { asks: 0 } : {});
   const past = [...(was?.past || []), ...(was?.done ? [{ day: was.day, done: was.done, right: was.right, work: was.work?.drill }] : [])].slice(-60);
   return { kind: "daily", day: day(), size: todo.length, todo, done: 0, right: 0, ticks: {}, why, repeats: todo.filter((x) => x.t === "card").length, past };
 }
@@ -728,6 +735,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   const before = store.all("sessions");
   const doneToday = activity(before, day).today;
   const fresh = () => run.all.filter((e) => !e.old); // the ones since the run was taken up again; the others are in `before`
+  const steps = stepWatch();
   const known = new Map(); // earlier answers by drill
   for (const a of flatten(before)) known.set(a.d, [...(known.get(a.d) || []), a.score]);
   let hand = null;
@@ -761,7 +769,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
         h("span", { title: "Hands" }, length ? `${count + earlier} of ${length + earlier}` : plural(count, "spot")),
         s !== null && h("span", { title: "Average score", "aria-label": `Average score ${s} out of 100` }, h("b", s), h("small", " / 100")),
         run.streak > 2 && h("span", { title: "Right answers in a row" }, `${run.streak} in a row`),
-        run.lost > 0.004 && settings().showEv && h("span.pr-lost", { title: "EV lost after the flop" }, gain(-run.lost))),
+        run.lost > 0.004 && figures() && h("span.pr-lost", { title: "EV lost after the flop" }, gain(-run.lost))),
       h("button.btn.small.quiet.pr-book", { type: "button", "aria-label": "Look up my playbook", title: "My playbook", onclick: () => lookUpNow() }, icon(BOOK)),
       h("button.btn.small.quiet", { type: "button", "aria-label": "Practice settings", title: "Practice settings", "aria-expanded": String(!menu.hidden), onclick: (ev) => toggleMenu(ev.detail === 0) }, icon(GEAR)));
   };
@@ -776,7 +784,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const o = settings();
     const row = (t, c) => h("div.pr-set", h("span", t), c);
     const flag = (k, t) => row(t, seg([[false, "Off"], [true, "On"]], !!o[k], (v) => setSetting(k, v), t));
-    fill(menu, h("div.pr-sheet", h("div.pr-sheet-top", h("h2", "Practice settings"), btn(".quiet", "Done", (ev) => toggleMenu(ev.detail === 0))), mode === "endless" && row("Spots", streetsSeg(changeStreets)), row("Answer with", sizesSeg(() => (upcoming || (now && !now.e && !now.q && now.pick === undefined)) && paintActs(upcoming || now.d))), row("Play the hand on", seg([[false, "Off"], [true, "On"]], playsOn(), (v) => setSetting("playOn", v), "Play the hand on after a flop decision")), row("Play out the hand first", seg([[false, "Off"], ["fast", "Fast"], [true, "Normal"]], settings().playOut ?? true, (v) => (setSetting("playOut", v), !v && skip?.()), "Play out the hand first, after the flop")), flag("autoNext", "Next hand by itself"), flag("askConfidence", "Ask how sure you are"), flag("thinkFirst", "Say why first"), flag("showEv", "Show values (EV)"), flag("socratic", "Question first"),
+    fill(menu, h("div.pr-sheet", h("div.pr-sheet-top", h("h2", "Practice settings"), btn(".quiet", "Done", (ev) => toggleMenu(ev.detail === 0))), mode === "endless" && row("Spots", streetsSeg(changeStreets)), row("Answer with", sizesSeg(() => (upcoming || (now && !now.e && !now.q && now.pick === undefined)) && paintActs(upcoming || now.d))), row("Play the hand on", seg([[false, "Off"], [true, "On"]], playsOn(), (v) => setSetting("playOn", v), "Play the hand on after a flop decision")), row("Play out the hand first", seg([[false, "Off"], ["fast", "Fast"], [true, "Normal"]], settings().playOut ?? true, (v) => (setSetting("playOut", v), !v && skip?.()), "Play out the hand first, after the flop")), flag("autoNext", "Next hand by itself"), flag("askConfidence", "Ask how sure you are"), flag("thinkFirst", "Say why first"), row("Show values (EV)", seg([[false, "Off"], [true, "On"]], figures(), (v) => setSetting("showEv", v), "Show values (EV)")), flag("socratic", "Question first"),
       row("Tutor talks", seg([["all", "Always"], ["mistakes", "Mistakes"], ["ask", "When asked"]], o.coach, (v) => setSetting("coach", v), "When the tutor speaks up")),
       (onlySure() || bigNow()) && row("Players at the table", seg([[6, "6"], [7, "7"], [8, "8"]], wantedSeats(), (n) => (pickSeats(n), feed?.redeal()), "Players at the table")),
       row("Time to decide", seg([[0, "None"], [10, "10 s"], [20, "20 s"], [30, "30 s"]], o.timer || 0, (v) => setSetting("timer", v), "Time to decide"))));
@@ -1015,15 +1023,15 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const first = !d.street && d.history.every((x) => / folds$/.test(x));
     const { num } = unit();
     const figures = first ? [["Pot", num(d.pot)], ["Your stack", num(me.stack)], ["Still to act", String(d.seats.filter((x) => x !== me && !x.folded).length)]]
-      : d.toCall > 0 ? [["To call", num(d.toCall)], ["Equity you need", pct(price(d).need)], ["Your stack", num(me.stack)]]
-      : [["Pot", num(d.pot)], ["Your stack", num(me.stack)], d.street ? ["Stack to pot", (deep / d.pot).toFixed(1)] : ["Players in", String(d.seats.filter((x) => !x.folded).length)]];
+      : d.toCall > 0 ? [["To call", num(d.toCall)], isBeginner() ? ["You can win", num(price(d).win)] : ["Equity you need", pct(price(d).need)], ["Your stack", num(me.stack)]]
+      : [["Pot", num(d.pot)], ["Your stack", num(me.stack)], d.street && !isBeginner() ? ["Stack to pot", (deep / d.pot).toFixed(1)] : ["Players in", String(d.seats.filter((x) => !x.folded).length)]];
     // In today's session the session is what there is to finish; elsewhere the player's own daily goal.
     const own = mode === "daily";
     const done = own ? earlier + count : doneToday + fresh().length;
     const mark = [...(known.get(d.drill) || []), ...fresh().filter((e) => e.d.drill === d.drill && counts(e.g)).map((e) => e.g.score)];
     const skill = mark.length ? mastery(mark) : null;
     const goal = own ? earlier + length : settings().dailyGoal || 16;
-    const clue = h("div.pr-clue", btn(".small.quiet", "Give me a hint", () => fill(clue, h("p", { role: "status" }, unit().text(hint(d))))));
+    const clue = h("div.pr-clue", btn(".small.quiet", "Give me a hint", () => (fill(clue, h("p", { role: "status" }, worded(unit().text(hint(d))))), explainWords([clue]))));
     return h("div.pr-wait",
       h("dl.bignums.pr-figs", figures.map(([t, v]) => h("div", h("dt", t), h("dd", v)))),
       d.lead && h("p.soft", d.lead === true ? "The next spot after the flop is still being solved. Meanwhile, a decision that leads to one." : ""),
@@ -1090,8 +1098,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const { late, said, ...kept } = extra;
     d.multi?.latest?.(); // the device may have found a better solution while the player was thinking
     const plan = planBehind(d);
-    const did = plan && followed(plan, d, i, { simple: !!settings().simple && byKind(d).length < d.acts.length });
-    const e = run.add(d, i, { ...kept, ...(plan && did !== null && { pf: +did }), ...(late && { late: 1 }), ...(settings().simple && byKind(d).length < d.acts.length && { sm: 1 }), ms: kept.ms ?? Math.round(performance.now() - at) });
+    const did = plan && followed(plan, d, i, { simple: sizeless() && byKind(d).length < d.acts.length });
+    const e = run.add(d, i, { ...kept, ...(plan && did !== null && { pf: +did }), ...(late && { late: 1 }), ...(sizeless() && byKind(d).length < d.acts.length && { sm: 1 }), ms: kept.ms ?? Math.round(performance.now() - at) });
     if (said) Object.assign(e, { think: said, keep: (why) => run.think(e, why) });
     if (!later && (mode !== "daily" || d.item)) count++; // a look-alike asked for on the way is extra
     now = { d, e };
@@ -1105,7 +1113,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       onSimilar: !good && counts(e.g) && mode !== "hand" && !test ? () => like(e) : null,
       onMatch: mode !== "hand" && !test ? () => like(e) : null, // after "Check that I understood"
       onStar: d.proxy || d.rough ? null : () => run.star(e),
-    }), e.memory === "missed" && h("p.soft", "Saved to your review list. The idea comes back tomorrow."), e.memory === "learned" && h("p.soft", "Learned. This one leaves your review list."), e.memory === "unsure" && h("p.soft", "Right, though you were not sure. It comes back in three days."));
+    }), e.memory === "missed" && h("p.soft", "Saved to your review list. The idea comes back tomorrow."), e.memory === "learned" && h("p.soft", "Learned. This one leaves your review list."), e.memory === "unsure" && h("p.soft", "Right, though you were not sure. It comes back in three days."), steps(!!d.step));
     if (!later) note(d, counts(e.g) ? good : null); // an uncertain one is done with, but neither right nor wrong
     keep(null);
     if (inHand(d)) goAhead(i);
@@ -1121,7 +1129,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     fill(dock, told(e), h("div.pr-on", more));
     if (settings().autoNext && good && !last && !hand && !said) auto = setTimeout(onward, 1100);
   }
-  const playsOn = () => settings().playOn ?? true;
+  const playsOn = () => settings().playOn ?? !narrow(); // a new player gets one decision at a time
   const canGoOn = (d, i) => !test && d.street === 1 && !!d.entry && !d.proxy && !d.rough && !!d.view?.next && !["fold", "show"].includes(d.view.next(i));
   /** Where the hand will be played on, begin with the next street now: for the solver's own play, which is the likeliest answer. Another answer is worked out when it is given. */
   function lookAhead(d) {
@@ -1347,6 +1355,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       q2 > 0 && h("div", h("b.num", `${q1} of ${q2}`), h("span", "range questions right")),
       run.all.some((e) => e.g.loss !== null) && h("div", h("b.num", unit().money ? unit().say(sum(rows.map((x) => x[2]))) : sum(rows.map((x) => x[2])).toFixed(2)), h("span", unit().money ? "lost after the flop" : "bb lost after the flop"))),
       chosen?.book && ((t) => t && h("p.pr-kept", t))(runSay(run.all)),
+      !test && stepPanel(),
       unsure > 0 && h("p.soft", `${plural(unsure, "more answer")} ${unsure === 1 ? "is" : "are"} not graded and not counted: ${why}.`),
       by.size > 1 && h("div.stackv", h("h2", "By drill"), h("div.pr-table", [...by].map(([id, es]) => [id, es, sum(es.map((x) => x[1])) / es.length]).sort((a, b) => a[2] - b[2])
         .map(([id, es, s]) => h("div", h("span", nameOf(id)), h("span.num.soft", plural(es.length, "spot")), h("b.num", String(Math.round(s))))))));
@@ -1577,10 +1586,11 @@ function picker(el) {
   if (more.open) drawMore();
 
   const endlessWords = h("span");
-  const sayEndless = () => fill(endlessWords, { pre: "Only decisions before the flop.", post: "Only flops, turns and rivers." }[choice()] || (all.length < 20 ? "Every kind of spot, one after another. It adapts as you play." : "Mixed spots that lean on what you miss most."));
+  const sayEndless = () => fill(endlessWords, narrow() ? `Hands of your step, one after another.${{ pre: " Only before the flop.", post: " Only after the flop." }[choice()] || ""}` : { pre: "Only decisions before the flop.", post: "Only flops, turns and rivers." }[choice()] || (all.length < 20 ? "Every kind of spot, one after another. It adapts as you play." : "Mixed spots that lean on what you miss most."));
   sayEndless();
   fill(el, h("div.head", h("h1", "Practice"), h("button.btn.quiet.pr-mybook", { type: "button", onclick: () => lookUpNow() }, icon(BOOK), "My playbook")),
     dailyPanel(plan, () => startDaily(el, home), home),
+    stepPanel(),
     left && h("section.panel.pr-left", h("div", h("h2", "Go on where you were"), h("p.soft", `${left.title}, ${left.from.count ? `${plural(left.from.count, "spot")} so far` : "at the first spot"}.`)), btn("", "Go on", () => begin(left))),
     h("div.pr-start",
       // When the day is done the panel above leads on to more, so Endless is only a quiet way in.

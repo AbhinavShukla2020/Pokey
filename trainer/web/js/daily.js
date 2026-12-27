@@ -30,16 +30,16 @@ export function arrange(items, alike, random = Math.random) {
 }
 
 /**
- * Today's spots. `pr` from drills.profile(), with `focus` the drill of the week's focus if there is one, `cards` the missed ideas that are due ({id, attempt}), `drills` what can be
+ * Today's spots. `asks`: how many questions about whole ranges are among them. `pr` from drills.profile(), with `focus` the drill of the week's focus if there is one, `cards` the missed ideas that are due ({id, attempt}), `drills` what can be
  * dealt. Returns {todo: [{t: "drill", id} | {t: "card", id: drill, card} | {t: "ask", id: "ranges"}], why: [{id, text}]}.
  */
-export function plan(pr, cards, drills, alike, { random = Math.random, size = SIZE } = {}) {
+export function plan(pr, cards, drills, alike, { random = Math.random, size = SIZE, asks: questions = ASKS } = {}) {
   const repeats = [];
   for (const c of cards) {
     // Not five times the same lesson in one day.
     if (repeats.length < REPEATS && repeats.filter((x) => x.id === c.attempt.d).length < 2) repeats.push({ t: "card", id: c.attempt.d || "other", card: c.id });
   }
-  const asks = Array.from({ length: ASKS }, () => ({ t: "ask", id: "ranges" }));
+  const asks = Array.from({ length: questions }, () => ({ t: "ask", id: "ranges" }));
   const room = size - repeats.length - asks.length;
   const ranked = drills.map((d) => [d, worth(pr, d)]).sort((a, b) => b[1] - a[1]);
   // Most of the money goes in after the flop, so most new spots are there too.
