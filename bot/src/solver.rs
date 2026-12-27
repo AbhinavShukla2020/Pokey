@@ -705,6 +705,15 @@ impl Solver {
         ex
     }
 
+    /// Go on for some rounds without working out how far the result is from the end, which costs as much as two rounds or more.
+    pub fn rounds(&mut self, n: u32) {
+        for _ in 0..n {
+            let ctx = Ctx::cfr(self.iters);
+            (0..2).for_each(|p| drop(self.run(p, &ctx)));
+            self.iters += 1;
+        }
+    }
+
     /// Turn a finished equilibrium into a best answer to an opponent who leans away from it.
     ///
     /// The opponent plays the modelled strategy with probability `lean.trust` and keeps adapting

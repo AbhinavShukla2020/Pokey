@@ -368,6 +368,11 @@ impl Engine {
             return Ok(json!({"iters": s.iters, "exploit": self.exploit, "estimate": true, "ev": [round(s.ev(0) / BB as f32, 1e3), round(s.ev(1) / BB as f32, 1e3)]}));
         }
         let s = self.solver.as_mut().ok_or("nothing is being solved")?;
+        // `blind`: only the rounds, for a caller who knows that the goal is still far.
+        if v["blind"].as_bool() == Some(true) {
+            s.rounds(num(v, "iters", 25.0) as u32);
+            return Ok(json!({"iters": s.iters}));
+        }
         let ex = s.solve(num(v, "iters", 25.0) as u32, time(v, 5000.0), 0.0);
         self.exploit = ex;
         Ok(json!({"iters": s.iters, "exploit": ex, "ev": [round(s.ev(0) / BB as f32, 1e3), round(s.ev(1) / BB as f32, 1e3)]}))

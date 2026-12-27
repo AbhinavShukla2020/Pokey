@@ -11,6 +11,17 @@ const put = (b) => {
   return p;
 };
 
+/**
+ * Rounds of a turn or river that can be done before it is worth measuring again. The distance falls about with the square of the rounds or a little
+ * faster (nine turns and thirty rivers); the last two measurements tell. Three quarters of the way are taken blindly, less the `step` that is measured after it. Counts rounds, never seconds: the same spot
+ * ends after the same rounds on every device.
+ */
+function unmeasured(was, now, target, step) {
+  if (!now.iters) return 0;
+  const pow = was?.iters ? Math.min(2.5, Math.max(2, Math.log(was.exploit / now.exploit) / Math.log(now.iters / was.iters) || 2)) : 2;
+  return Math.max(0, Math.floor(0.75 * now.iters * ((now.exploit / target) ** (1 / pow) - 1)) - step);
+}
+
 function call(req) {
   if (typeof req.board === "string" && req.board.replace(/[\s,]/g, "").length > 10) throw new Error("a board has at most five cards");
   const b = enc.encode(JSON.stringify(req));
@@ -458,11 +469,20 @@ onmessage = async ({ data: m }) => {
       const step = q.board.length > 8 ? 40 : 8;
       // Flop iterations can be cut anywhere, which keeps slices short on slow phones.
       const ms = q.board.length > 6 ? 1e7 : 400;
-      while (r.exploit > target && spent() < maxMs) {
-        r = call({ op: "more", iters: step, ms });
+      const breathe = async (r) => {
         tell(r);
         await new Promise((k) => setTimeout(k));
         if (stopped >= m.id) throw new Error("stopped");
+      };
+      let was;
+      while (r.exploit > target && spent() < maxMs) {
+        // To measure how far it is costs as much as two rounds or more, so while the goal is surely not reached yet nothing is measured.
+        for (let n = q.board.length > 6 ? unmeasured(was, r, target, step) : 0; n > 0 && spent() < maxMs; n -= step) {
+          await breathe({ ...r, ...call({ op: "more", iters: Math.min(n, step), blind: true }) });
+        }
+        was = r;
+        r = call({ op: "more", iters: step, ms });
+        await breathe(r);
       }
       postMessage({ id: m.id, res: { ...info, ...r } });
     } else postMessage({ id: m.id, res: call(m.req) });
