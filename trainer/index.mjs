@@ -68,7 +68,7 @@ for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".bin")).sort()) {
   const e = await entryFor(h.line, 100, h.board, h.players);
   out.push({
     id: h.id, match: h.match, who: e.who, pot_type: e.pot_type, ...(e.note && { note: e.note }), ...tableOf(h.players), line: h.line, seats: h.seats, board: h.board,
-    pot: h.pot, stack: h.stack, exploit: Math.round(h.exploit * 1e4) / 1e4, ev: h.ev.map((x) => Math.round(x * 100) / 100), kb: Math.round(raw.length / 1024),
+    betting: h.betting, pot: h.pot, stack: h.stack, exploit: Math.round(h.exploit * 1e4) / 1e4, ev: h.ev.map((x) => Math.round(x * 100) / 100), kb: Math.round(raw.length / 1024),
     root: await brief([]), reply: await brief([0]),
   });
 }

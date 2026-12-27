@@ -1,4 +1,4 @@
-// What the solver found out about the hands in My hands after the flop. A flop takes up to a minute, so it is worked out in the
+// What the solver found out about the hands in My hands after the flop. A turn takes some seconds, so it is worked out in the
 // background, one hand at a time, goes on while the player looks at other pages, and is remembered: the short form with the
 // player's data, the whole solution (for Study and the tutor) while the page is open.
 //
@@ -12,7 +12,7 @@ import { SEATS, STREETS, counts, grade, margin } from "./model.js";
 import { HandSolve, unsure } from "./hand-solve.js";
 import { follow as steps } from "./hand.js";
 
-const RULES = 2; // goes up when hands are solved or graded another way
+const RULES = 3; // goes up when hands are solved or graded another way
 const FULL = 6; // hands kept with their whole solutions
 /** Which charts an answer came from: after new ones the hand is worked out afresh. */
 const charts = () => `${RULES}|${(globalThis.pokeyData?.tables || []).map((f) => String(f).slice(-24)).join(",")}`;

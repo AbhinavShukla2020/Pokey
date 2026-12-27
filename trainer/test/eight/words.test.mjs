@@ -3,6 +3,7 @@
 //   node --test trainer/test/eight/words.test.mjs
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
+import { solved } from "../flops/solved.mjs";
 globalThis.pokeyAllSpots = false;
 const { load, stop } = await import("../tutor/app.mjs");
 const [D, C, M, Y, H, R, N, F, A, L, O, T, X] = await Promise.all(["drills.js", "cards.js", "model.js", "plain.js", "hints.js", "reasons.js", "seat-names.js", "tutor-facts.js", "tutor-why.js", "told.js", "playout.js", "preflop-why.js", "why.js"].map(load));
@@ -60,6 +61,7 @@ test("a beginner is told what each seat is at that table", async () => {
 });
 
 test("after the flop: the same words, and the hand is led up to from the first fold", { timeout: 300000 }, async () => {
+  for (const m of ["utg-bb", "btn-bb"]) await solved(m); // the library does the same for the app
   for (const [line, who, hand] of [["r2.5-f-f-f-f-c", "BB", "KhJh"], ["f-f-f-r2.5-f-c", "BTN", "KsQs"]]) {
     const at = (n, path) => D.replay({ k: `f:${"f-".repeat(n - 6)}${line}:100${n > 6 ? "x" + n : ""}:Kd8c5h|${path}`, c: C.parse(hand), p: who === "BB" ? "BB" : "BTN", d: who === "BB" ? "vs-cbet" : "cbet-ip" });
     const path = who === "BB" ? "0.1" : "0";

@@ -17,7 +17,8 @@ import { mainOf as mainPlay, meet } from "./because.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
 import { equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught, worthWaiting } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
-import { MATCHUPS, anyBoard, asOwn, bigOpen, canon, depthOf, entryFor, flopOf, inLibrary, kept, lineFor, lineKey, lineOf, onHand, openBook, openOf, opened as ownFlops, optAt, recolour, solveFlop, tellAt, useLibrary } from "./flop-pool.js";
+import { MATCHUPS, bigOpen, canon, depthOf, flopOf, inLibrary, kept, lineKey, lineOf, onHand, openBook, openOf, opened as ownFlops, optAt, recolour, tellAt, useLibrary } from "./flop-pool.js";
+import { GONE, noFlop } from "./menu.js";
 import { openLimit } from "./open-limit.js";
 import { acting, bigNow, bigOpens, bigTables, linesOf, looseNow, loosely, looseThreeBets, openingChart, preKey, preOpt, readPreKey, seatsFor, wantedSeats } from "./seats.js";
 import { parseRange } from "./theory.js";
@@ -50,11 +51,11 @@ export const flopsIn = Promise.race([list, sleep(8000)]).catch(() => {}).then(()
 /** The same for the list of pots with three or more players as well. */
 export const listsIn = Promise.all([flopsIn, potsIn.then(() => offer())]);
 pots.then(() => offer(), () => {}); // also when it comes later than that
-/** Resolves once all flops on hand are known: the library's and those solved on this device. */
+/** Resolves once all flops on hand are known. */
 const opened = Promise.all([ownFlops, flopsIn]);
 /** Is it known that there is no solved flop at all? */
 export const noFlops = () => known && !flops().length;
-/** Every flop that can be dealt from at once: the library, then those solved on this device. */
+/** Every flop there is to deal from: the library, then those solved on this device where menu.js allows them. Nothing else is dealt, and nothing is solved for it. */
 export const flops = () => [...FLOPS, ...kept().filter((e) => !inLibrary(e))];
 
 /* ---------- picking hands ---------- */
@@ -298,7 +299,6 @@ async function first(fn) {
     urgent--;
   }
 }
-const inLaneOr = (opt, fn) => (opt.now ? first(fn) : inLane(fn));
 const inLane = (fn) => {
   const p = lane.then(fn);
   lane = p.catch(() => {});
@@ -310,19 +310,14 @@ function trim(tree) {
   live.slice(0, -70).forEach((k) => tree.cache.delete(k));
 }
 
-let onLost = () => {};
-/** `fn(true)` is called when a stored flop cannot be loaded and is solved here instead, `fn(false)` when that is over. */
-export const tellLost = (fn) => (onLost = fn);
-/** The tree of a flop, solved first if need be. */
-async function bookOf(entry, how = {}) {
+/** Said where flops are stored but none of them can be had just now. */
+const OFFLINE = "The solved flops could not be loaded. Check your connection. Spots before the flop still work.";
+/** The tree of a flop on hand. One that is not, or whose file cannot be had (`lost`), is never solved here instead. */
+async function bookOf(entry) {
   await opened;
-  if (!onHand(entry)) await solveFlop(entry, (t, steps) => solved(t, steps, how));
-  return openBook(entry).catch(async (e) => {
-    if (e.message !== "unsolved") throw e;
-    if (e.lost && !canSolve) throw new Error("That flop could not be loaded.");
-    if (e.lost) onLost(true);
-    await solveFlop(asOwn(entry), (t, steps) => solved(t, steps, how)).finally(() => e.lost && onLost(false));
-    return openBook(entry);
+  if (!onHand(entry)) throw noFlop(GONE);
+  return openBook(entry).catch((e) => {
+    throw e.lost ? Object.assign(noFlop(OFFLINE), { lost: true }) : e.message === "unsolved" ? noFlop(GONE) : e;
   });
 }
 
@@ -368,7 +363,7 @@ const subTrees = new Map();
  * in the solver's strategy, the next street is solved again with the hand put into the range, so play can go on.
  */
 async function walk(entry, steps, p, hc, how) {
-  let tree = await bookOf(entry, how);
+  let tree = await bookOf(entry);
   let local = [];
   let n = await solved(tree, local, how);
   const trail = [];
@@ -504,7 +499,7 @@ const shareOf = (e) => ((x) => (x && MATCHUPS.find((m) => m.pot_type === x.pot_t
 const liveTo = async (d) => (keeps(d) || !(await bigOpens()).has(6) ? 0 : store.get("meta", "settings")?.opens || 0);
 /** Flops after the other size of open come up seldom; without an open there is nothing to choose. */
 const sizeFits = (e, to) => !openOf(e.line) || bigOpen(e.line) === to > 0;
-/** Matchups a drill may use, for flops still to be solved: [{m, p}]. */
+/** The matchups a drill is about, whether flops of them are stored or not: [{m, p}]. */
 function matchupsFor(d, opt = {}) {
   const { plan, extra = () => true } = d;
   const out = [];
@@ -520,60 +515,19 @@ function suits(plan, e, line, p) {
   const agg = aggressor({ seats: e.seats, players: e.players, line });
   return !(plan.side && plan.side !== (p ? "ip" : "oop")) && !(plan.role && (agg === null || (plan.role === "agg") !== (agg === p)));
 }
-const canSolve = typeof Worker === "function";
-let failed = 0; // flops in a row this device could not finish
-/** Solve one more flop for a drill, of the kind it has the fewest of. Returns the new side to play. */
-async function newFlop(d, opt, how) {
-  const all = matchupsFor(d, opt);
-  if (!canSolve || !all.length) throw new Error("There are no solved flops for this drill yet.");
-  if (failed > 2) throw new Error("This device is too slow to solve flops for practice. Preflop drills still work.");
-  const depth = keeps(d) ? 100 : pick(d.plan.stacks || [100]);
-  const to = depth >= 100 ? await liveTo(d) : 0;
-  const n = (m) => kept().flatMap((e) => tellAt(e, 6) || []).filter((e) => sizeFits(e, to) && e.pot_type === m.pot_type && String(e.seats) === String(m.seats)).length;
-  const from = [...all];
-  while (from.length) {
-    const i = draw(from.map(({ m }) => (m.w ** 0.7 + 0.05) / (1 + 2 * n(m))));
-    const [{ m, p }] = from.splice(i, 1);
-    const line = await lineFor(m, depth, m.pot_type === "raised pot" ? to : 0);
-    if (!line) continue;
-    let board = anyBoard();
-    for (let go = 0; d.board && !d.board(board); go++) {
-      if (go > 20000) throw new Error("No flop fits that board type.");
-      board = anyBoard();
-    }
-    try {
-      const entry = await solveFlop(await entryFor(line, depth, board), (t, steps) => solved(t, steps, how));
-      failed = 0;
-      return { entry: tellAt(entry, d.table || tableNow()), p };
-    } catch (e) {
-      if (/well enough/.test(e.message)) failed++;
-      throw e;
-    }
-  }
-  throw new Error(`That pot does not come up with ${bb(depth)} bb stacks in the solver's strategy.`);
-}
 /** Flops on hand that a drill can deal from: [{entry, p}]. */
 const sidesNow = (d, opt = {}) => (d.sides || sidesFor(d.plan, d.table, (e, p) => (d.extra?.(e, p) ?? true) && (!d.board || d.board(e.board)) && (d.plan.stacks || [100]).includes(depthOf(e))))
   .filter((x) => (opt.wide !== false || !loosely(x.entry.line, x.entry.players)) && (!keeps(d) || sureFlop(x.entry)));
-const enough = async (d, opt, most) => {
-  const to = await liveTo(d);
-  return new Set(sidesNow(d, opt).filter((x) => sizeFits(x.entry, to)).map((x) => x.entry.id)).size >= most;
-};
-/** Solve ahead while nothing else is going on. Resolves to false once there are enough flops for this drill. */
-export async function stock(d, opt = {}, most = 5) {
-  if (d.multi) return stockMulti(d, opt);
-  await opened;
-  await looseThreeBets();
-  if (!d.plan || d.sides || !canSolve || failed > 1 || !matchupsFor(d, opt).length || (await enough(d, opt, most))) return false;
-  await inLane(() => newFlop(d, opt, { signal: opt.signal, onProgress: opt.onProgress }));
-  return true;
+/** Work ahead while nothing else is going on: only streets of stored pots with several players. Resolves to false when there is nothing to do. */
+export async function stock(d, opt = {}) {
+  return d?.multi ? stockMulti(d, opt) : false;
 }
 
+const NO_FLOPS = "There is no solved flop for these spots yet. More are being solved. Spots before the flop work.";
 /** Deal a postflop decision for `d`: {id, plan, extra?, board?, hands?}, or with fixed `sides`: [{entry, p}]. */
 async function postflopDeal(what, opt) {
   const { id, plan, hands } = what;
   let why = "";
-  let more = opt.stored ? 0 : 2; // new flops to try when the ones on hand do not have it; `stored`: only what is on hand
   const how = { signal: opt.signal, now: opt.now, onProgress: opt.onProgress };
   await opened;
   await looseThreeBets();
@@ -586,11 +540,7 @@ async function postflopDeal(what, opt) {
   let looked = 0;
   for (let go = 0; go < last; go++) {
     if (opt.signal?.aborted) throw new Error("cancelled");
-    if (!what.sides && more && (!sides.length || (go && go % 9 === 0))) {
-      more--;
-      sides = [await newFlop(what, opt, how)];
-    }
-    if (!sides.length) throw new Error("The solved flops for this drill are not available yet.");
+    if (!sides.length) throw noFlop(why === "lost" ? OFFLINE : NO_FLOPS);
     // First a matchup, then one of its flops, so a matchup with many flops does not crowd out the rest.
     const fresh = sides.filter((s) => !opt.flops?.includes(flopName(s.entry)));
     const from = fresh.length ? fresh : sides;
@@ -601,7 +551,7 @@ async function postflopDeal(what, opt) {
     const entry = recolour(it.entry);
     const street = pick(plan.street);
     try {
-      const tree = await bookOf(entry, how);
+      const tree = await bookOf(entry);
       let steps = [];
       const trail = [];
       let n = await solved(tree, steps, how);
@@ -662,7 +612,14 @@ async function postflopDeal(what, opt) {
       return d;
     } catch (e) {
       if (opt.signal?.aborted) throw new Error("cancelled");
-      if (go > 5 || /too slow|does not come up|fits that board/.test(e.message)) throw e;
+      if (e.lost) {
+        // Another stored flop instead. Trying one costs nothing, so it does not count.
+        why = "lost";
+        sides = sides.filter((s) => s.entry.id !== it.entry.id);
+        go--;
+        continue;
+      }
+      if (go > 5) throw e;
     }
   }
   throw new Error(why === "hands" ? "None of those hands reach this spot in the solver's strategy. Try other hands." : "No spot came up. Try again.");
@@ -741,7 +698,7 @@ for (const d of ALL) {
   d.make = d.lines ? (opt = {}) => preflopDeal(d, opt) : (opt = {}) => deal(d, opt);
   Object.defineProperty(d, "quick", { get: () => !!d.lines || atOnce(d), enumerable: true });
   if (d.least) Object.defineProperty(d, "available", { get: () => bigNow() !== false, enumerable: true }); // unknown until the charts have loaded; make() waits for them
-  else if (d.lines || canSolve) d.available = (d.lines || matchupsFor(d)).length > 0;
+  else if (d.lines) d.available = d.lines.length > 0;
   else Object.defineProperty(d, "available", { get: () => !known || sidesNow(d).length > 0, enumerable: true }); // the same: unknown until the list is here
 }
 /** What to deal while the first flops of a drill are being solved: how the hand gets to such a flop. */
@@ -853,7 +810,7 @@ const specPlan = (s) => ({
   extra: (e, p) => (!s.hero || s.hero.includes(seatName(e, p))) && (!s.villain || s.villain.includes(seatName(e, 1 - p))),
   board: s.texture && ((b) => s.texture.some((t) => boardIs(b, t))),
 });
-const specHas = (s) => !known || (canSolve && matchupsFor(specPlan(s)).length > 0) || sidesNow(specPlan(s)).length > 0;
+const specHas = (s) => !known || sidesNow(specPlan(s)).length > 0;
 
 /**
  * How much of a checked description lies among the spots the solver is sure of (trust.js): "all", "some" or "none". While
@@ -945,7 +902,7 @@ function checkSpec(input) {
   if (pots.length) s.pot = pots;
   if (texture.length) s.texture = texture;
   if (facing) s.facing = facing;
-  if (!specHas(s)) no(`The solver has no pot like that with two players. Available: ${[...new Set([...matchupsFor({ plan: {}, table: seats }).map((x) => x.m), ...sidesFor({}, seats).map((x) => x.entry)].map((m) => `${(m.players ? m.seats : m.seats.map((x) => (x < 2 ? x : x + seats - 6))).map((x) => SEATS[seats][x]).join(" and ")} (${m.pot_type})`))].join(", ")}.`);
+  if (!specHas(s)) no(`${matchupsFor(specPlan(s)).length ? "No flop like that is solved yet" : "The solver has no pot like that with two players"}. Available: ${[...new Set(sidesFor({}, seats).map((x) => x.entry).map((m) => `${(m.players ? m.seats : m.seats.map((x) => (x < 2 ? x : x + seats - 6))).map((x) => SEATS[seats][x]).join(" and ")} (${m.pot_type})`))].join(", ") || "nothing after the flop so far"}.`);
   if (onlyFolded(s) && sureOf(s) === "none") no(UNTRAINED);
   return s;
 }
@@ -1120,7 +1077,7 @@ export async function similar(a, opt = {}) {
     const best = others.filter((e) => alike(e) === Math.max(...others.map(alike)));
     const kind = handKind(a);
     const facing = a.d === "vs-raise" ? "raise" : a.acts.some((x) => x[0] === "f") ? "bet" : "check";
-    if (!best.length && !onHand(from)) await inLaneOr(opt, () => bookOf(from, { now: opt.now, signal: opt.signal }));
+    if (!best.length && !onHand(from)) throw noFlop(GONE);
     const sides = (best.length && (Math.random() < 0.6 || !onHand(from)) ? best : [from]).map((entry) => ({ entry, p }));
     // Asked for by its own hand: a spot the solver is less sure of has look-alikes too, whatever its drill deals by itself.
     return await deal({ id: a.d, only: () => onlySure() && isSure(a), plan: { street: [a.s], facing, stacks: [depthOf(from)] }, sides, hands: (c, b) => handKind({ s: 1, c, b }) === kind }, { ...opt, flops: undefined });
@@ -1143,21 +1100,20 @@ export async function fullHand(opt = {}) {
   const how = { now: true, onProgress: opt.onProgress };
   const pool = flops().flatMap((e) => dealtAt(e, tableNow()) || []).filter((e) => depthOf(e) === 100 && (opt.entry || !onlySure() || sureFlop(e)));
   const fresh = pool.filter((e) => !opt.flops?.includes(flopName(e)));
-  // One flop over and over teaches little, so a second and third are solved when there is nothing else.
-  const enough = fresh.length || !canSolve ? pool.length : 0;
-  let base = opt.entry;
-  if (!base && !enough) base = await first(() => newFlop({ id: "full-hand", plan: { street: [1] } }, {}, how)).then((x) => x.entry, (e) => {
-    if (!pool.length) throw e;
-  });
-  if (!base) {
-    const from = fresh.length ? fresh : pool;
-    if (!from.length) throw new Error("No solved flop is ready yet. Preflop drills still work.");
+  let from = fresh.length ? fresh : pool;
+  if (!opt.entry && !from.length) throw noFlop(NO_FLOPS);
+  let entry = opt.entry;
+  let tree = entry && (await bookOf(entry));
+  while (!tree) {
     const match = pick([...new Set(from.map((e) => e.match))]);
-    base = pick(from.filter((e) => e.match === match));
+    const base = pick(from.filter((e) => e.match === match));
+    entry = recolour(base);
+    tree = await bookOf(entry).catch((e) => {
+      from = from.filter((x) => x !== base); // its file cannot be had: another one
+      if (!e.lost || !from.length) throw e;
+    });
   }
-  const entry = opt.entry || recolour(base);
   const p = opt.hero ?? Math.round(Math.random());
-  const tree = await bookOf(entry, how);
   const root = await solved(tree, [], how);
   const hc = draw(Array.from(root.reach[p], (w, c) => (COMBOS[c].some((x) => root.board.includes(x)) ? 0 : w)));
   const hand = playFrom(entry, p, hc, root);

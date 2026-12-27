@@ -3,6 +3,7 @@ import { h, fill, pct, sum } from "./util.js";
 import { COMBOS } from "./cards.js";
 import { STREETS } from "./model.js";
 import { Tree } from "./tree.js";
+import { deviceFlops } from "./menu.js"; // a flop is not solved here
 import { evs, mixLine, plain, sizesFor } from "./study-kit.js";
 import { everyCombo, totals } from "./study-view.js";
 
@@ -10,7 +11,7 @@ const KEYS = ["flopBet", "turnBet", "riverBet"];
 /** Bet sizes at a decision as shares of the pot, all-in left out. Empty where nobody can make a first bet. */
 export const sizesAt = (v) => (v.toCall > 0.005 || v.bets.some((b) => b > 0.005) ? [] : v.acts.filter((a) => a.t === "b" && !a.allin).map((a) => Math.round((a.to / v.pot) * 100) / 100));
 /** Whether there is anything to simplify: an equilibrium with two sizes or more to choose from. */
-export const canSimplify = (tree, v) => !tree.lean && !tree.lock && !v.unpriced && sizesAt(v).length > 1;
+export const canSimplify = (tree, v) => (v.street > 1 || deviceFlops()) && !tree.lean && !tree.lock && !v.unpriced && sizesAt(v).length > 1;
 
 /** What is lost by always taking each hand's favourite action, against the same opponent, in bb per hand. */
 export function neverMixing(v) {

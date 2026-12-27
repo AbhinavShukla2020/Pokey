@@ -291,7 +291,9 @@ test("failures are told, and leave the tree usable", async () => {
   assert.equal((await u.node([])).pot, 15);
 });
 
-test("a flop that is not in the library is solved live, and leads on to a live turn", async () => {
+test("a flop that is not in the library is solved live where menu.js allows it, and leads on to a live turn", async (t0) => {
+  globalThis.pokeyDeviceFlops = true;
+  t0.after(() => delete globalThis.pokeyDeviceFlops);
   const hands = [["AsAh", "AdAc", "QsQh", "7s6s", "7h6h"], ["JsJh", "TsTh", "AsKs", "KsQs", "KhQh"]];
   const t = new T.Tree({ board: parse("Kd8c5h"), ranges: hands.map((x) => reach(...x.map((h) => [h]))), pot: 10, stacks: [20, 20], sizes: { flopBet: [0.5], turnBet: [0.5] } });
   let told = 0;

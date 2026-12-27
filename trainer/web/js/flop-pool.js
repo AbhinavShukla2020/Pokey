@@ -1,4 +1,7 @@
-// Flops for practice that nobody solved in advance: any two seats, any pot, any board, solved on this device.
+// Flops by name: any two seats, any pot, any board, from the library or solved on this device.
+//
+// What a device solves is used only where menu.js allows it, which it does not today: Practice deals from stored flops alone, and what earlier
+// versions solved here stays on the device without being shown or graded by.
 //
 // A solved flop is kept in the layout of the library's own files, on the device where that is allowed and in memory
 // otherwise, so the next visit has flops at once. The same flop in other suits is the same problem, which gives
@@ -16,6 +19,7 @@ import { isAggro, seatedAt, seatsOf as namesOf } from "./model.js";
 import { preflop } from "./engine.js";
 import { blindThreeBet } from "./seats.js";
 import { Tree, openFlop } from "./tree.js";
+import { GONE, deviceFlops, noFlop, recorded, simplified } from "./menu.js";
 
 const MOST = 48; // flops kept on the device
 /** A solution further than this from perfect play is thrown away: no answer could be graded fairly by it. */
@@ -187,6 +191,8 @@ export async function entryFor(line, depth, board, players = 6) {
 /* ---------- a solved flop as bytes ---------- */
 
 const SCALE = 250;
+/** The sizes of a tree solved here, as the library writes them down. */
+const bettingOf = ({ sizes: s = {} }) => ({ bet: [s.flopBet, s.turnBet, s.riverBet].map((x) => x || []), raise: [s.flopRaise, s.turnRaise, s.riverRaise].map((x) => x || []) });
 /** Write a solved flop the way tree.js reads library files: numbers first, then a hand by hand table per decision. */
 export function pack(tree, exploit) {
   const nodes = [...tree.cache].filter(([k]) => !/[cdhs]/.test(k));
@@ -202,7 +208,7 @@ export function pack(tree, exploit) {
     off += v.acts.length * hands[v.player].length * 3;
   }
   const head = new TextEncoder().encode(JSON.stringify({
-    board: tree.board.map(name).join(""), pot: tree.start.pot, stack: Math.min(...tree.start.stacks), exploit, hands,
+    betting: bettingOf(tree), board: tree.board.map(name).join(""), pot: tree.start.pot, stack: Math.min(...tree.start.stacks), exploit, hands,
     weights: hands.map((l, p) => l.map((c) => Math.max(1, Math.round(tree.start.reach[p][c] * 1000)))), nodes: table,
   }));
   const out = new Uint8Array(4 + head.length + off);
@@ -274,6 +280,8 @@ async function act(mode, fn, again = true) {
   });
 }
 
+/** May a flop solved here be used? */
+const usable = (e) => deviceFlops() && !simplified(recorded(e.betting));
 /** key -> {key, entry, print, at, buf?} */
 const have = new Map();
 /** Which ranges a flop was solved with. After the strategy before the flop changes, old flops must go. */
@@ -285,6 +293,7 @@ async function printOf(e) {
 export const opened = (async () => {
   const heads = (await Promise.race([act("readonly", (h) => h.getAll()), new Promise((r) => setTimeout(r, 3000))])) || [];
   for (const x of heads) {
+    if (!usable(x.entry)) continue; // solved by an earlier version with too few sizes: left where it is
     // New charts: what was solved with the old ranges is neither listed nor dealt. A chart that cannot be read now says nothing.
     const now = await printOf(x.entry).catch(() => x.print);
     if (now === x.print) have.set(x.key, x);
@@ -329,7 +338,7 @@ export function useLibrary(list) {
 const same = (e) => byKey.get(baseKey(e));
 /** Is this flop, in these or other suits, in the library? */
 export const inLibrary = (e) => !!same(e);
-/** A flop of the library as one that this device solves itself, for when its file cannot be had. */
+/** A flop of the library under the name that says all about it. */
 export const asOwn = (e) => (e.live ? e : { ...e, id: idOf(e.line.map(String), depthOf(e), e.board, e.players), live: true, depth: depthOf(e), base: e.base || e.id });
 
 /** The entry behind an id in an old answer. */
@@ -337,7 +346,7 @@ export async function flopOf(id) {
   const e = library.find((x) => x.id === id);
   if (e) return e;
   const r = readId(id);
-  if (!r) throw new Error("The flop of this hand is no longer in the library.");
+  if (!r) throw noFlop(GONE);
   return entryFor(r.line, r.depth, r.board, r.players);
 }
 /** Can this flop be opened without solving? */
@@ -380,17 +389,17 @@ export function openBook(e) {
   return books.get(e.id);
 }
 
-/** Solve a flop and keep it. Runs until it is good or time is up; `run(tree, steps)` lets the caller queue the work. */
-export async function solveFlop(e, run = (t, s) => t.node(s)) {
+/** Solve a flop and keep it, where menu.js allows that; today only tests do. Runs until it is good or time is up; `run(tree, steps)` lets the caller queue the work. */
+export async function solveFlop(e, run = (t, s) => t.node(s), sizes) {
   const pf = await preflop(e.line, optAt(e));
   const board = parse(e.board);
   const ranges = e.seats.map((s) => COMBOS.map((c, i) => (board.includes(c[0]) || board.includes(c[1]) ? 0 : pf.seats[s].reach[CLASS[i]])));
-  const tree = new Tree({ ranges, board, pot: e.pot, stacks: [e.stack, e.stack], limit: LIMIT });
+  const tree = new Tree({ ranges, board, pot: e.pot, stacks: [e.stack, e.stack], limit: LIMIT, sizes });
   const root = await run(tree, []);
   if (!(root.exploit <= WORST)) throw new Error("This device could not solve that flop well enough to grade by.");
   const reply = tree.cache.get("0");
   const brief = (n) => n && { acts: n.acts.map(({ t, to }) => ({ t, to })), mix: n.mix, ev: n.ev };
-  const entry = { ...e, exploit: root.exploit, root: brief(root), reply: brief(reply) };
+  const entry = { ...e, betting: bettingOf(tree), exploit: root.exploit, root: brief(root), reply: brief(reply) };
   await keep(entry, pack(tree, root.exploit));
   return entry;
 }

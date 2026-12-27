@@ -8,6 +8,7 @@ import { settings } from "./settings.js";
 import { classOf, combo, face, name, parse, pretty, prettyAll } from "./cards.js";
 import { OPEN_LIMP, SEATS, STREETS, actLabel, actSay, counts, grade, isAggro, labelOf, markOf, price, toneOf } from "./model.js";
 import { guessed, preflop } from "./engine.js";
+import { deviceFlops } from "./menu.js";
 import { Tree, libraryIndex } from "./tree.js";
 import { mixBars } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
@@ -180,7 +181,7 @@ export function show(root, { key, open, close, exit = close }) {
       }
       const open = waiting(hands);
       chores.hidden = !open.length;
-      fill(chores, open.length > 0 && [h("p", `${open.length} ${open.length === 1 ? "hand has" : "hands have"} no answer after the flop yet. ${open.length === 1 ? "It takes" : "Each takes"} up to a minute, in the background.`), h("button.btn.small", { type: "button", onclick: () => (catchUp(open, heard), begun()) }, open.length === 1 ? "Work it out" : "Work them out")]);
+      fill(chores, open.length > 0 && [h("p", `${open.length} ${open.length === 1 ? "hand has" : "hands have"} no answer after the flop yet. ${open.length === 1 ? "It takes" : "Each takes"} some seconds, in the background.`), h("button.btn.small", { type: "button", onclick: () => (catchUp(open, heard), begun()) }, open.length === 1 ? "Work it out" : "Work them out")]);
     };
     const heard = () => alive && rows.isConnected && (begun(), draw(), look());
     paint();
@@ -411,7 +412,7 @@ function post(hand, st) {
     const seats = [hu.oop, hu.ip];
     go("study", { mode: "solver", board: flop.map(name).join(""), pot, stacks, ranges: seats.map((p) => pf.seats[p].reach), names: seats.map((p) => SEATS[hand.n][p]), title: "Your hand", rake: true, ...(even && { line, conf: { players: hand.n, stack: hand.stacks[0] } }) });
   };
-  const live = () => hu.start(1) && Math.min(...hu.start(1).stacks) > 0.01 && [
+  const live = () => !deviceFlops() ? h("p.soft", "This device cannot solve a flop well enough to go by, so there is no answer for yours. Turns and rivers it can solve.") : hu.start(1) && Math.min(...hu.start(1).stacks) > 0.01 && [
     h("p.soft", "The solver in Study can work out your exact flop. That takes a minute or more, and both ranges are taken from the preflop charts."),
     h("div", h("button.btn", { type: "button", onclick: (e) => { const b = e.currentTarget; b.disabled = true; setUp().catch(() => ((b.disabled = false), toast("The ranges for this hand could not be read."))); } }, "Set it up in Study"))];
   libraryIndex().then((all) => {

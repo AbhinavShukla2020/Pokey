@@ -4,7 +4,7 @@
 // spots worked out beforehand. Solving happens beside it (`ahead`), so a player who answers fast never gets spots before
 // the flop only because a flop is not done yet.
 import * as store from "./store.js";
-import { DRILLS, atOnce, choose, flopsIn, onHandFor, owed, profile, similar, stock, tuned } from "./drills.js";
+import { DRILLS, atOnce, choose, flopsIn, onHandFor, owed, profile, similar, tuned } from "./drills.js";
 import { flopOf, onHand } from "./flop-pool.js";
 import { analyse } from "./leaks.js";
 
@@ -19,7 +19,6 @@ export const fits = (street, c = choice()) => c === "both" || (c === "pre") === 
 
 const AIM = 0.6; // share of new spots after the flop with Both; the later streets of a hand played on come on top
 const LATER = 3; // turn and river spots kept ready
-const FLOPS = { both: 4, post: 6 }; // solved flops wanted for every drill
 const drillOf = (d) => DRILLS.find((x) => x.id === d.drill);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -62,14 +61,13 @@ export function dealer(random = Math.random) {
 /**
  * `due()`: missed spots whose time has come. Gives source, rescue and ahead for the feed, and
  *   turn()    the player has chosen something else
- *   solving   true while nothing can be dealt before a flop is solved; hear() is then called, and hear(progress) as it goes on
+ *   solving   true while nothing can be dealt before a turn or river is solved; hear() is then called, and hear(progress) as it goes on
  */
-export function endlessMix({ due = () => [], solve = stock, random = Math.random } = {}) {
+export function endlessMix({ due = () => [], random = Math.random } = {}) {
   let pr = null;
   let found = null; // what the results show, for the order in which missed ideas come back
   let n = 0;
   let last = {};
-  let even = false;
   let work = new AbortController();
   let turned;
   const wait = () => {
@@ -133,7 +131,7 @@ export function endlessMix({ due = () => [], solve = stock, random = Math.random
     last = opt;
     for (;;) {
       if (opt.signal.aborted) throw new Error("cancelled");
-      if (choice() === "post") await Promise.race([flopsIn, turned]); // nothing else will do, and most are not solved here but fetched
+      if (choice() === "post") await Promise.race([flopsIn, turned]); // nothing else will do, and they are fetched, never solved here
       const d = await deal(choice(), opt);
       // The choice may have changed while this one was made.
       if (d && fits(d.street)) return note(d);
@@ -143,7 +141,7 @@ export function endlessMix({ due = () => [], solve = stock, random = Math.random
       const job = mix.ahead();
       job.catch(() => {});
       try {
-        if ((await Promise.race([job, turned])) === false) throw new Error("This device could not solve a flop well enough to practise on. With Both you also get spots before the flop.");
+        if ((await Promise.race([job, turned])) === false) throw new Error("There is no solved flop to practise on yet, or it could not be loaded. More are being solved. With All streets you also get spots before the flop.");
       } finally {
         mix.solving = false;
       }
@@ -166,7 +164,7 @@ export function endlessMix({ due = () => [], solve = stock, random = Math.random
       if (d) later.push(d);
       return true;
     }
-    // New flops and new spots on the flops there are, in turn.
+    // New turns and rivers on the flops there are. Flops are never solved here: they are stored or not dealt (menu.js).
     const more = () => after().filter((x) => !x.multi && !atOnce(x, { wide: false }) && onHandFor(x, { wide: false }) && !poor.has(x.id) && !later.some((y) => y.drill === x.id));
     const street = async () => {
       // What is behind its share and waits for solving goes first, so that rivers are ready when their turn comes.
@@ -180,15 +178,6 @@ export function endlessMix({ due = () => [], solve = stock, random = Math.random
       return true;
     };
     const room = () => later.length < LATER && more().length > 0;
-    if ((even = !even) && room()) return street();
-    for (let from = after().filter((x) => !x.multi); from.length;) {
-      const d = choose(pr, recent, from);
-      if (await solve(d, { signal, wide: false, onProgress: (x) => mix.hear?.(x) }, FLOPS[c])) {
-        poor.clear();
-        return true;
-      }
-      from = from.filter((x) => x !== d);
-    }
     return room() ? street() : false;
   };
   mix.turn = () => {

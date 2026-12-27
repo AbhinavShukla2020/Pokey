@@ -16,7 +16,7 @@ import { unit } from "./setup.js";
 import { NEW_FOR, seatsSay } from "./seat-names.js";
 import { activity, analyse, flatten } from "./leaks.js";
 import { noLonger } from "./guessed-answers.js";
-import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isSure, isWide, leadUp, listsIn, noFlops, offer, onHandFor, playOn, profile, rangeEquity, rangeSpot, rangeSummary, replay, similar, stock, sureOf, sureSays, tellLost, tuned, validateSpec, withAnswer } from "./drills.js";
+import { ALIKE, DRILLS, bigReady, cardId, choose, customDrill, customDrills, drill, flops, fullHand, isSure, isWide, leadUp, listsIn, noFlops, offer, onHandFor, playOn, profile, rangeEquity, rangeSpot, rangeSummary, replay, similar, stock, sureOf, sureSays, tuned, validateSpec, withAnswer } from "./drills.js";
 import { oneThing, plan as planDay } from "./daily.js";
 import { focus, nextUp } from "./next.js";
 import { questionOf, record } from "./range-questions.js";
@@ -97,10 +97,6 @@ function wait(d) {
  */
 const flawless = (graded, open) => (!graded ? "None of these answers could be graded, so they say nothing about your play yet." : open ? "No graded answer was wrong." : "Every answer was one the solver plays.");
 
-/* A stored flop that could not be loaded (js/stored.js) is solved here. Whoever waits is told so. */
-let losing = false;
-let toldLost = null;
-tellLost((on) => ((losing = on), on && toldLost?.()));
 
 /* ---------- keeping spots ready ---------- */
 
@@ -825,9 +821,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     let on = false;
     const off = charts.here ? () => {} : onComing(news);
     fill(dock);
-    const w = { stop: () => (clearTimeout(t), off(), toldLost === lost && (toldLost = null)), tell: (x) => (off(), (p.textContent = x)), say: (x, b) => (clearTimeout(t), off(), (p.textContent = x), box.isConnected || lay(), fill(dock, b)), progress: (x) => x.exploit && (i.style.width = pct(Math.min(1, Math.max(0.04, 1 - Math.log(Math.max(x.exploit, x.target) / x.target) / Math.log(1 / x.target))))) };
-    const lost = (toldLost = () => w.tell("A solved flop could not be loaded, so this device is solving it. That can take a minute"));
-    if (losing) lost();
+    const w = { stop: () => (clearTimeout(t), off()), tell: (x) => (off(), (p.textContent = x)), say: (x, b) => (clearTimeout(t), off(), (p.textContent = x), box.isConnected || lay(), fill(dock, b)), progress: (x) => x.exploit && (i.style.width = pct(Math.min(1, Math.max(0.04, 1 - Math.log(Math.max(x.exploit, x.target) / x.target) / Math.log(1 / x.target))))) };
     return w;
   };
   const trouble = (e) => {
@@ -1162,10 +1156,10 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     return feed.next();
   }
   let bringing = null; // told how the solve goes that the question of an earlier visit needs
-  /** What a drill after the flop waits for: with flops of its kind on hand only a turn, or a turn and a river, is left to solve. */
+  /** What a drill after the flop waits for: flops are stored, so at most a turn, or a turn and a river, is left to solve. */
   const solves = () => {
     const last = chosen?.plan && onHandFor(chosen) ? Math.max(...chosen.plan.street) : 0;
-    return last === 1 ? "Finding a spot" : last ? `Solving a turn${last > 2 ? " and a river" : ""} on this device for the next spot` : "Solving a flop on this device. The first one can take a minute, later ones are ready in advance";
+    return last > 1 ? `Solving a turn${last > 2 ? " and a river" : ""} on this device for the next spot` : "Finding a spot";
   };
   async function next(given) {
     if (mode === "hand" && !given) return newHand();
@@ -1174,10 +1168,10 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     dropHand();
     const mine = !!given && given === back;
     const w = wait(mine ? "Bringing back your question" : (test && !count) || (mode === "drill" && chosen.street && !chosen.own && !chosen.quick) ? solves() : "Finding a spot");
-    bringing = !mine ? null : (x) => me === ticket && !gone && (w.tell(`Bringing back your question. ${["", "The flop is", "The turn is", "The turn and the river are"][left.q.a.s] || "It is"} being solved again on this device`), w.progress(x));
+    bringing = !mine ? null : (x) => me === ticket && !gone && (w.tell(`Bringing back your question. ${left.q.a.s > 1 ? `${["", "", "The turn is", "The turn and the river are"][left.q.a.s] || "It is"} being solved again on this device` : "The flop is being opened"}`), w.progress(x));
     if (feed?.mix) {
-      // Postflop only, and no flop to deal from yet: say so, and leave a way out.
-      const hear = (x) => me === ticket && !gone && (x ? w.progress(x) : w.say("Solving a flop on this device. The first one can take a minute, later ones are solved while you play", toBoth()));
+      // Postflop only, and the first turn or river is still being worked out: say so, and leave a way out.
+      const hear = (x) => me === ticket && !gone && (x ? w.progress(x) : w.say("Working out the next turn or river on this device", toBoth()));
       feed.mix.hear = hear;
       if (feed.mix.solving) hear();
     }
@@ -1699,7 +1693,7 @@ function builder(onDone, onCancel) {
   } },
     h("label.pr-field", h("span", "Name"), h("input", { maxlength: "60", placeholder: "BB against late opens", oninput: (e) => (s.name = e.target.value) })),
     h("div.pr-field", h("span", "Street"), seg([["preflop", "Preflop"], ["flop", "Flop"], ["turn", "Turn"], ["river", "River"]], s.street, (v) => ((s.street = v), paint()), "Street")),
-    h("p.soft", "Choose what matters to you. A row left empty allows everything. Flops nobody has solved yet are solved on this device while you play."), parts, loose, err, h("div.wrap", h("button.btn.main", { type: "submit" }, "Save and play"), btn("", "Cancel", onCancel)));
+    h("p.soft", "Choose what matters to you. A row left empty allows everything. Spots after the flop come from the solved flops."), parts, loose, err, h("div.wrap", h("button.btn.main", { type: "submit" }, "Save and play"), btn("", "Cancel", onCancel)));
 }
 
 /** One stored answer, opened from another screen. */

@@ -131,7 +131,8 @@ const reached = (d) => d.exploit ?? d.view?.exploit ?? 0;
  */
 const LIVE_FLOP = 0.005;
 /** How finely a decision can be graded, as a share of the pot: half a percent, or as far as its solution can be off if that is more. */
-export const margin = (d) => Math.max(0.005, d.limits ? Math.max(...d.limits) / d.pot
+export const margin = (d) => Math.max(reach(d), d.street === 1 && !d.limits ? d.view?.close || 0 : 0); // `close`: a flop solved with one river size (menu.js)
+const reach = (d) => Math.max(0.005, d.limits ? Math.max(...d.limits) / d.pot
   : Math.max(reached(d), d.street === 1 && d.view?.source === "live" ? LIVE_FLOP : 0) * (SPREAD[d.street] || 1));
 /** Below this a loss is called none. From here to margin() it cannot be told whether the answer loses anything: grade() calls it uncertain. */
 export const slight = (d) => (d.limits ? margin(d) : Math.max(0.005, reached(d)));
@@ -236,7 +237,7 @@ export function noisy(d, i) {
   if (!d.street || !d.ev || !d.acts || d.limits) return false;
   const top = mainOf(d);
   const stake = Math.max(1, d.toCall > 0 && d.seats ? price(d).win : d.pot);
-  const tell = margin(d) * stake;
+  const tell = reach(d) * stake;
   const kind = kindOf(d.acts[top]);
   let alt = i;
   if (!d.acts[i] || kindOf(d.acts[i]) === kind) {
@@ -324,7 +325,7 @@ const settles = (d, i) => { const s = byPrice(d); return !!s && (i === s.wrong |
  * weigh() in preflop-why.js finds out before the player answers (it needs other seats' charts or equity).
  */
 export function doubtful(d, i) {
-  if (d.unsure) return true;
+  if (d.unsure || d.view?.simple) return true; // `simple`: from a flop solved with too few sizes (menu.js)
   if (offLine(d)) return !settles(d, i);
   if (Array.isArray(d.un)) return d.un.includes(i); // a packed spot (tutor-spotcard.js) brings the answer along
   if (d.street) return d.limits && d.ev && d.acts ? rival(d, i) >= 0 : noisy(d, i);

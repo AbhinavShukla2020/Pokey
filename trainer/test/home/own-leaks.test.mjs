@@ -49,7 +49,7 @@ const spot = (at, g, o = {}) => ({ at, from: "solver", chosen: 0, g: { grade: g,
 const put = (x, spots, more) => {
   const h = fromHistory(x).hand;
   const id = "hs-" + (x.site + x.id).replace(/[^\w-]/g, "");
-  store.put("meta", id, { kind: "solved", v: "2|", of: JSON.stringify([h.n, h.hero, h.cards, h.board, h.acts, h.stacks.map((q) => Math.round(q * 100))]), spots: spots.map(short), ...more });
+  store.put("meta", id, { kind: "solved", v: "3|", of: JSON.stringify([h.n, h.hero, h.cards, h.board, h.acts, h.stacks.map((q) => Math.round(q * 100))]), spots: spots.map(short), ...more });
 };
 
 test("only what is graded and certain counts", async () => {

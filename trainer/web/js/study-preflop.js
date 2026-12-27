@@ -8,6 +8,7 @@ import { hoverCard } from "./study-view.js";
 import { handFinder, toolbar, visited } from "./study-saved.js";
 import { comboOf, preDealer, quizPanel } from "./study-quiz.js";
 import { libraryIndex } from "./tree.js";
+import { deviceFlops } from "./menu.js";
 import { mixFill, rangeGrid } from "./grid.js";
 import { cardRow, pokerTable } from "./table.js";
 import { actLabel, actSay, amount, bringUp, count, drillLink, ev2, evIn, evs, evShort, handsIn, num, onlyRow, readLine, resolve, sameLine, seg, shade, share, spotName, strip, tiles, TOKEN, trail, tutorLink } from "./study-kit.js";
@@ -442,18 +443,17 @@ export async function show(el, opt, ctx) {
     } else {
       const stacks = live.map((i) => pf.seats[i].stack);
       const lib = h("div.stackv");
-      const solver = (board, solve) => ctx.open("solver", { board, solve, pot: pf.pot, stacks, ranges: live.map((i) => pf.seats[i].reach), line: state.line, conf: conf(), names: live.map((i) => names[i]), title: `${names[live[0]]} vs ${names[live[1]]}, ${kind}` });
+      const solver = (board) => ctx.open("solver", { board, pot: pf.pot, stacks, ranges: live.map((i) => pf.seats[i].reach), line: state.line, conf: conf(), names: live.map((i) => names[i]), title: `${names[live[0]]} vs ${names[live[1]]}, ${kind}` });
       const any = h("button.btn.main", { type: "button", onclick: () => solver("") }, "Open in the custom solver");
       fill(next, lib,
-        h("div.stackv", h("h3", "Any other board"), h("p.soft", "Take these two ranges to a board of your choice and solve it here."),
+        h("div.stackv", h("h3", "Any other board"), h("p.soft", deviceFlops() ? "Take these two ranges to a board of your choice and solve it here." : "Take these two ranges to a turn or river of your choice and solve it here."),
           any));
       libraryIndex().then((ix) => {
         // With the first seats folded a bigger table plays on as a smaller one.
         const as = (n) => (state.players < 6 ? null : seatedAt(state.line, state.players, n));
         const hits = state.stack === 100 ? ix.map((x) => [x, as(x.players) && sameLine(as(x.players), x.line)]).filter((x) => x[1] !== null) : [];
         any.classList.toggle("main", hits.length > 0);
-        if (!hits.length) return fill(lib, h("h3", "Solved flops"), h("p.soft", "None is stored for this line yet. This device can solve one now, for these two ranges."),
-          h("button.btn.main", { type: "button", onclick: async () => solver((await import("./flop-pool.js")).anyBoard(), true) }, "Solve a random flop"), h("p.soft.small", "Up to a minute, since every turn and river is worked out too. You see how close it is as it goes."));
+        if (!hits.length) return fill(lib, h("h3", "Solved flops"), h("p.soft", "None is stored for this line yet. More are being solved."));
         fill(lib, h("h3", "Solved flops for this line"),
           h("div.flops.few", hits.map(([x]) => h("button.flop-btn", { type: "button", "aria-label": parse(x.board).map(pretty).join(" "), onclick: () => ctx.open("flops", { id: x.id }) }, h("span.baize", cardRow(parse(x.board)))))),
           hits[0][1] > 0.001 && h("p.soft.small", `Solved with slightly different raise sizes: pot ${num(hits[0][0].pot)} instead of ${num(pf.pot)}.`));

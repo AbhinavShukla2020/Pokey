@@ -11,7 +11,8 @@ import { drillLink, ev2, evIn, FACETS, fitsFacets, num, postSpec, readLine, seg,
 import { unit } from "./setup.js";
 import { sheet } from "./study-saved.js";
 import { walk } from "./study-walk.js";
-import { asOwn, canon, depthOf, kept, lineKey, openBook, opened, solveFlop } from "./flop-pool.js";
+import { canon, depthOf, kept, lineKey, openBook, opened } from "./flop-pool.js";
+import { deviceFlops, noFlop } from "./menu.js";
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const seats = (x) => x.seats.map((s) => seatsOf(x)[s]);
@@ -48,7 +49,7 @@ function flopEquity(x) {
   return equityOf.get(x.id);
 }
 
-/** The library, and after it the flops that Practice has solved on this device, without repeats. */
+/** The library, and after it the flops solved on this device where menu.js allows them, without repeats. */
 async function everyFlop() {
   const lib = await libraryIndex();
   await opened;
@@ -57,22 +58,12 @@ async function everyFlop() {
   return [...lib, ...kept().filter((x) => x.root && !seen.has(same(x)) && seen.add(same(x)))].map((x) => ({ ...x, cards: parse(x.board) }));
 }
 const tableSay = (x) => (x.players ? `${x.players} seats` : "6-max");
-const book = (x) => (x.live ? openBook(x).catch(() => { throw new Error("That flop is no longer kept on this device. Solve it again in the custom solver."); }) : openFlop(x.id));
-/** The same, and a flop of the library that cannot be loaded is solved here: {tree, own}. `tell(text)` says so meanwhile. */
-async function bookOr(x, tell) {
-  try {
-    return { tree: await book(x) };
-  } catch (e) {
-    if (!e.lost || typeof Worker !== "function") throw e;
-    const mine = asOwn(x);
-    const got = await openBook(mine).catch(() => null);
-    if (got) return { tree: got, own: true };
-    const say = (p) => tell(`${prettyAll(x.cards)} could not be loaded, so this device is solving it${p?.ms ? `: ${Math.round(p.ms / 1000)} s of up to a minute` : ". That can take a minute"}`);
-    say();
-    await solveFlop(mine, (t, steps) => t.node(steps, say));
-    return { tree: await openBook(mine), own: true };
-  }
-}
+const book = (x) => (x.live ? openBook(x).catch(() => { throw noFlop("That flop is no longer kept on this device."); }) : openFlop(x.id));
+/** The same, with words for a file that cannot be loaded. No flop is solved here in its place (menu.js). */
+const bookOr = (x) => book(x).catch((e) => {
+  throw e.lost ? noFlop(`${prettyAll(x.cards)} could not be loaded. Check your connection and try again.`) : e;
+});
+const OTHER = deviceFlops() ? "Any other board goes to the custom solver, with the same ranges." : "On any other board the custom solver can start from the turn, with the same ranges.";
 /** What sets a line apart from the usual one of its name: stacks, or a bigger open. */
 const deep = (x) => (depthOf(x) === 100 ? "" : `, ${depthOf(x)} bb`) + (x.note ? `, ${x.note}` : "");
 
@@ -116,7 +107,7 @@ const sizeName = (a, x) => (a.allin || a.to >= x.stack - 0.011 ? "All-in" : `${M
 let lastMatch; // the matchup shown last in this visit
 /** opt: {match, side, tex, sort, down, view: "table" | "groups"}. Everything comes from the index, so a new file in the library shows up here by itself. */
 function library(el, opt, ctx, ix) {
-  if (!ix.length) return fill(el, h("div.load", h("h2", "No flop is stored yet"), h("p", "Any flop, turn or river can be solved in the custom solver."), h("button.btn.main", { type: "button", onclick: () => ctx.open("solver") }, "Open the custom solver"))), null;
+  if (!ix.length) return fill(el, h("div.load", h("h2", "No flop is stored yet"), h("p", `Any ${deviceFlops() ? "flop, " : ""}turn or river can be solved in the custom solver.`), h("button.btn.main", { type: "button", onclick: () => ctx.open("solver") }, "Open the custom solver"))), null;
   // The pots a player meets most stand first; among those of a kind, the matchup with the most flops.
   const often = (l) => ["raised pot", "3-bet pot", "limped pot", "4-bet pot"].indexOf(l[0].pot_type) + 1 || 9;
   const lines = new Map();
@@ -236,24 +227,21 @@ function library(el, opt, ctx, ix) {
 async function flop(el, opt, ctx, x) {
   const says = h("p", { role: "status" }, `Opening ${prettyAll(x.cards)}`);
   fill(el, h("div.load", says));
-  const { tree, own } = await bookOr(x, (t) => (says.textContent = t));
+  const tree = await bookOr(x);
   const title = `${x.who}, ${x.pot_type}${x.note ? `, ${x.note}` : ""}`;
   const depth = depthOf(x);
   const all = (await everyFlop()).filter((y) => lineKey(y) === lineKey(x));
   const conf = { players: x.players || 6, stack: depth };
   const custom = () => ctx.open("solver", { board: "", pot: x.pot, stacks: [x.stack, x.stack], ranges: tree.start.reach, names: seats(x), title, line: x.line, conf });
   const onBoard = () => {
-    const dlg = sheet("Board", h("div.stackv", h("p.soft", all.length > 1 ? `Solved flops for ${title}. Any other board goes to the custom solver, with the same ranges.` : "This is the only solved flop for this line so far. Any other board goes to the custom solver, with the same ranges."),
+    const dlg = sheet("Board", h("div.stackv", h("p.soft", all.length > 1 ? `Solved flops for ${title}. ${OTHER}` : `This is the only solved flop for this line so far. ${OTHER}`),
       h("div.flops", all.map((y) => h("button.flop-btn", { type: "button", "aria-label": prettyAll(parse(y.board)), "aria-pressed": String(y.id === x.id), onclick: () => { dlg.close(); if (y.id !== x.id) ctx.open("flops", { id: y.id, lens: opt.lens }); } }, h("span.baize", cardRow(parse(y.board)))))),
       h("div.wrap", h("button.btn.main", { type: "button", onclick: () => (dlg.close(), custom()) }, "Another board"))));
   };
-  const doubt = [await sizeNote(x.line, conf).catch(() => ""), own && "The solved flop could not be loaded, so this one was solved on this device. It is a little less exact."].filter(Boolean).join(" ");
+  const doubt = await sizeNote(x.line, conf).catch(() => "");
   const slot = h("div.tool-slot");
   ctx.head({ title: x.players ? `${title}, ${tableSay(x)}` : title, back: "All solved flops", onBack: () => ctx.open("flops", { match: x.match }), tools: [all.length > 1 && h("button.btn.small.desk", { type: "button", onclick: () => ctx.open("flops", { report: x.match }) }, "Compare flops"), slot] });
-  // A place further on may not be there in a tree solved here.
-  const card = (opt.steps || []).findIndex((s) => typeof s === "string");
-  if (own && opt.steps && !tree.has(card < 0 ? opt.steps : opt.steps.slice(0, card - 1))) opt.steps = null;
   if (!opt.steps) opt.steps = attacker(x) ? [0] : [];
-  const w = walk(el, { before: await before(x.line, conf, ctx.open), tree, names: seats(x), title: `${title}, ${tableSay(x)}, ${depth} bb`, pos: opt, opts: () => ({ mode: "flops", id: x.id }), quizId: own ? asOwn(x).id : x.id, open: (y) => ctx.open(y.mode, y), onBoard, tools: (b) => fill(slot, b), drill: (v) => postSpec(v, seats(x), x.pot_type, x.players), facts: [doubt].filter(Boolean), extra: () => doubt && h("p.notice.odd-size", doubt) });
+  const w = walk(el, { before: await before(x.line, conf, ctx.open), tree, names: seats(x), title: `${title}, ${tableSay(x)}, ${depth} bb`, pos: opt, opts: () => ({ mode: "flops", id: x.id }), quizId: x.id, open: (y) => ctx.open(y.mode, y), onBoard, tools: (b) => fill(slot, b), drill: (v) => postSpec(v, seats(x), x.pot_type, x.players), facts: [doubt].filter(Boolean), extra: () => doubt && h("p.notice.odd-size", doubt) });
   return () => w.stop();
 }
