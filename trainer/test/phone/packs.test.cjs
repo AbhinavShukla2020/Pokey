@@ -17,14 +17,17 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pokey-packs-"));
   const app = path.join(tmp, "app");
   fs.cpSync(web, app, { recursive: true });
-  // Two flops of one pot: the first that ships, and the same in other suits, which is enough to share a file.
+  // Two flops of one pot: the sample, and the same in other suits, which is enough to share a file.
   const net = globalThis.fetch;
   (await import("../core/shim.mjs")).install(); // for the app's modules in Node; the host below is asked over the real network
   const { resuit } = await import("../../web/js/flop-pool.js");
   globalThis.fetch = net;
   const zlib = require("zlib");
   const dir = path.join(app, "data/flops/");
-  const list = JSON.parse(fs.readFileSync(dir + "index.json"));
+  // The sample flop (test/flops) says that it has the full menu, without which the app opens no flop.
+  const { flopBytes } = await import("../flops/sample.mjs");
+  const list = JSON.parse(flopBytes(dir + "index.json"));
+  for (const x of list) fs.writeFileSync(`${dir}${x.id}.bin`, flopBytes(`${dir}${x.id}.bin`));
   const first = list.find((x) => x.match === "btn-bb4") || list[0];
   const raw = fs.readFileSync(`${dir}${first.id}.bin`);
   const b0 = raw[0] === 0x1f ? zlib.gunzipSync(raw) : raw;

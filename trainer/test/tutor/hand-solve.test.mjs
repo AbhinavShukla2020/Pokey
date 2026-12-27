@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { install, stopWorkers } from "../core/shim.mjs";
 install();
 after(stopWorkers);
-const { HandSolve } = await import("../../web/js/hand-solve.js");
+const { HandSolve, NO_VERDICT } = await import("../../web/js/hand-solve.js");
 const { Tree } = await import("../../web/js/tree.js");
 const { blank } = await import("../../web/js/hand.js");
 const { combo, parse } = await import("../../web/js/cards.js");
@@ -31,7 +31,7 @@ test("a flop bet the solver never makes does not cost the grade of the turn", as
   const s = new HandSolve(hand, () => {}, { call });
   await s.run();
   const [flop, turn] = s.spots.filter((x) => x.street);
-  assert.equal(flop.state, "done", flop.why);
+  assert.deepEqual([flop.state, flop.why], ["none", NO_VERDICT]); // no flop is judged by a solve of its own (js/menu.js)
   assert.equal(turn.state, "done", turn.why);
   assert.equal(turn.from, "solver");
 });
