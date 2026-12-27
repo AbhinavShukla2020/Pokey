@@ -15,6 +15,7 @@ import { bucketsPanel, chart, comboTile, everyCombo, filterChips, filterPanel, f
 import { toolbar, visited } from "./study-saved.js";
 import { SetTree, canSet, compareWith, editStrategy } from "./study-lock.js";
 import { icon } from "./app.js";
+import { planLink } from "./playbook-link.js";
 import { rangeText } from "./rangepicker.js";
 export { deckPicker } from "./study-parts.js";
 
@@ -24,6 +25,7 @@ export { deckPicker } from "./study-parts.js";
  *   before  columns of the strip for what came before this tree
  *   opts()  -> what go("study", ...) needs to come back to this tree, without the position
  *   open(opts), drill(node) -> description of a drill for "Practise this", or null
+ *   plan(node, steps) -> the spot for a plan of the player's (playbook.js studySpot()), or a promise of it
  *   extra(node, steps, toLine) -> element shown under the overview, or null
  *   shown() is told whenever a point has been reached and drawn
  *   quizId  the library's name for this flop, when answers in the quiz can be dealt again by Practice
@@ -315,7 +317,7 @@ export function walk(el, o) {
       return h("div.stackv",
         !hand && h("p.soft.small", v.unpriced ? "This strategy was set by you, so it has no EV of its own. Follow an action to see the best answer to it." : "EV is the average of the hands that take the action, counted from here on, so folding is 0."),
         !o.tree.lock ? o.extra?.(v, st, toLine, o.tree) : v.unpriced ? null : compareWith(o.tree.origin, o.tree, v, st, { title: "What changes", labels: ["GTO", "Now"], note: "GTO's EV is against perfect play, so part of the change is the other player's own mistakes." }),
-        h("div.wrap.wk-links", !hand && tutorLink(() => topic(v, st)), o.drill && drillLink(o.drill(v)), canSet(o.tree) && !o.tree.lock && h("button.btn.small", { type: "button", onclick: () => setPlay(v, st) }, "Set this strategy")), h("p.soft.small", source(v)));
+        h("div.wrap.wk-links", !hand && tutorLink(() => topic(v, st)), o.drill && drillLink(o.drill(v)), o.plan && !hand && planLink(() => o.plan(v, st)), canSet(o.tree) && !o.tree.lock && h("button.btn.small", { type: "button", onclick: () => setPlay(v, st) }, "Set this strategy")), h("p.soft.small", source(v)));
     };
 
     /** Questions about this decision. The chart is covered until each is answered. */

@@ -840,6 +840,7 @@ export const toolSay = (name, input = {}) => ({
   after_action: "Checking the reply to " + String(input.option || "that").slice(0, 24).toLowerCase(),
   other_line: "Looking at another way it could have gone",
   my_results: "Looking at your practice results",
+  my_playbook: "Reading your playbook",
   work_out_hand: "Working out your hand",
   what_if: "Solving the changed hand",
   rest_of_hand: "Solving the cards to come",

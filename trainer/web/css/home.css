@@ -166,3 +166,4 @@ body:has(.ck) #main{max-width:none}
 .hb-choice{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.hb-choice .btn{min-height:56px;padding:4px;font-weight:700;font-size:17px;font-variant-numeric:tabular-nums}.hb-now>.soft{margin:0;font-size:14px;line-height:1.35}.hb-part[hidden]{display:none}
 @media(prefers-reduced-motion:no-preference){.qn-pad>*{animation:qn-in .16s var(--ease)}@keyframes qn-in{from{opacity:0;transform:translateY(6px)}}}
 .qn .pad .qn-kind{font-size:15px}.card.bare{color:var(--ss)}.qn .slot.empty.next{outline:3px solid var(--key)}.qn-grid.two>:last-child:nth-child(odd){grid-column:1/-1}
+.hm-book{justify-items:center;align-content:center;gap:2px}.hm-book .ico{color:var(--brand)}@media(max-width:480px){.hm-note:has(.hm-side:nth-child(4)) .hm-book span{display:none}}

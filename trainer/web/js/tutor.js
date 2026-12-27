@@ -23,7 +23,7 @@ import { atOdds, doubts } from "./tutor-check.js";
 import { checkTool, helpFor, render, shownNote, tidy } from "./tutor-show.js";
 import { cameBack } from "./tutor-cards.js";
 import * as more from "./tutor-more.js";
-import { playerTools } from "./tutor-tools.js";
+import { planLines, playerTools } from "./tutor-tools.js";
 
 const SEND = "M12 20V5M6 11l6-6 6 6";
 const CLOSE = "M6 6l12 12M18 6L6 18";
@@ -151,6 +151,7 @@ export class Chat {
       if (d && !this.facts) this.facts = decisionFacts(d, this.ctx.chosen, await limit(gather(d, this.ctx.chosen), 12000, []), { simple: this.ctx.sm });
       else if (!d && this.attempt) await limit(this.rebuild(), 8000, null);
       this.facts ||= [];
+      if (this.ctx.decision?.street) this.planned = await limit(planLines(this.ctx.decision), 3000, []).catch(() => []);
       this.tell();
     })());
   }
@@ -216,7 +217,7 @@ export class Chat {
 
   /** What is known about the player, as it was when the talk began. It changes with every answer, and a changed first message is read and paid for afresh. */
   lasting() {
-    return (this.known ??= [...noteLines(), ...more.lines(this)]);
+    return (this.known ??= [...noteLines(), ...more.lines(this), ...(this.planned || [])]);
   }
   /** Everything Claude may look up in this chat. `index`: the turn being written. */
   toolList(drill, index = this.turns.length, at = null) {

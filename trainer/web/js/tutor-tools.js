@@ -4,6 +4,7 @@ import { SEATS } from "./model.js";
 import { parse } from "./cards.js";
 import * as store from "./store.js";
 import { analyse, analysisFacts } from "./leaks.js";
+import { plans, plansFor, spotOf } from "./playbook.js";
 
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 const PATIENCE = 70000; // how long an answer waits for a hand to be solved
@@ -81,4 +82,23 @@ export function handTool(chat, { wait = PATIENCE } = {}) {
     },
   };
 }
-export const playerTools = (chat) => [resultsTool(chat), handTool(chat)].filter(Boolean);
+/** The player's own plans (playbook.js), with what the app's check found. Only for who has some. */
+export function playbookTool() {
+  if (!plans().length) return null;
+  return {
+    name: "my_playbook",
+    description: "The player's own playbook: their plans for spots after the flop, each with what the app's check found. Call it for \"is my plan any good\", \"what is my plan for\", or when a plan of theirs bears on the question. A plan that was not checked is neither right nor wrong: say it is untested. A note about opponents is the player's opinion.",
+    inputSchema: { type: "object", properties: {} },
+    async execute() {
+      const { planFacts } = await import("./playbook-check.js");
+      const l = plans();
+      return { plans: l.slice(0, 20).map(planFacts), ...(l.length > 20 && { more: l.length - 20 }) };
+    },
+  };
+}
+/** For the first message about a hand: the plan the player has for that very spot. */
+export async function planLines(d) {
+  const [p] = plansFor(spotOf(d));
+  return p ? [`The player has a plan of their own for this spot. ${(await import("./playbook-check.js")).planFacts(p)} Hold the hand against it where that helps, and say so plainly when the plan is wrong for this hand.`] : [];
+}
+export const playerTools = (chat) => [resultsTool(chat), handTool(chat), playbookTool()].filter(Boolean);

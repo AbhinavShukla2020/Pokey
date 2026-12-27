@@ -11,6 +11,7 @@ import { drillLink, ev2, evIn, FACETS, fitsFacets, num, postSpec, readLine, seg,
 import { unit } from "./setup.js";
 import { sheet } from "./study-saved.js";
 import { walk } from "./study-walk.js";
+import { spotAt } from "./playbook-link.js";
 import { canon, depthOf, kept, lineKey, openBook, opened } from "./flop-pool.js";
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -235,6 +236,6 @@ async function flop(el, opt, ctx, x) {
   const slot = h("div.tool-slot");
   ctx.head({ title: x.players ? `${title}, ${tableSay(x)}` : title, back: "All solved flops", onBack: () => ctx.open("flops", { match: x.match }), tools: [all.length > 1 && h("button.btn.small.desk", { type: "button", onclick: () => ctx.open("flops", { report: x.match }) }, "Compare flops"), slot] });
   if (!opt.steps) opt.steps = attacker(x) ? [0] : [];
-  const w = walk(el, { before: await before(x.line, conf, ctx.open), tree, names: seats(x), title: `${title}, ${tableSay(x)}, ${depth} bb`, pos: opt, opts: () => ({ mode: "flops", id: x.id }), quizId: x.id, open: (y) => ctx.open(y.mode, y), onBoard, tools: (b) => fill(slot, b), drill: (v) => postSpec(v, seats(x), x.pot_type, x.players), facts: [doubt].filter(Boolean), extra: () => doubt && h("p.notice.odd-size", doubt) });
+  const w = walk(el, { before: await before(x.line, conf, ctx.open), tree, names: seats(x), title: `${title}, ${tableSay(x)}, ${depth} bb`, pos: opt, opts: () => ({ mode: "flops", id: x.id }), quizId: x.id, open: (y) => ctx.open(y.mode, y), onBoard, tools: (b) => fill(slot, b), drill: (v) => postSpec(v, seats(x), x.pot_type, x.players), plan: (v, st) => spotAt(tree, x, v, st), facts: [doubt].filter(Boolean), extra: () => doubt && h("p.notice.odd-size", doubt) });
   return () => w.stop();
 }

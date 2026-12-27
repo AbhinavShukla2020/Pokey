@@ -1,0 +1,30 @@
+/* My playbook (js/playbook-view.js): the look-up, one plan, the form. The sheet's own frame is in coach.css. */
+.pb{max-width:760px}.pb h3{margin:0 0 8px;font-size:16px;font-weight:700}.pb h3 small{display:block;font-weight:400;font-size:14px;color:var(--soft);line-height:1.3}
+.pb-look{display:grid;gap:18px}.pb-look section{min-width:0}
+.pb-chips{display:flex;flex-wrap:wrap;gap:8px}.pb-chips+.pb-chips{margin-top:8px}.pb-chips .chip-btn{min-height:46px;border-radius:12px;padding:4px 12px;line-height:1.15;white-space:normal}
+.pb-chips.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.pb-chips.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.pb-chips.four .chip-btn,.pb-chips.three .chip-btn{padding-inline:4px}
+@media(hover:hover){.pb-chips .chip-btn[aria-pressed=false]:hover{border-color:var(--edge)}}
+.pb-found{display:grid;gap:12px;justify-items:start}.pb-list{list-style:none;margin:0;padding:0;display:grid;gap:10px;width:100%}
+.pb-card{display:grid;gap:4px;width:100%;text-align:start;border:0;border-radius:var(--r);background:var(--panel);box-shadow:var(--sh1);padding:14px 16px;cursor:pointer;line-height:1.35}@media(hover:hover){.pb-card:hover{background:var(--raise)}}
+.pb-card b{font-size:19px;line-height:1.25;text-wrap:pretty}.pb-where{color:var(--soft);font-size:15px;line-height:1.35}.pb-where::first-letter{text-transform:uppercase}
+.pb-mark{font-size:14px;font-weight:600}.pb-mark.soft{color:var(--soft)}.pb-mark.ok{color:var(--ok)}.pb-mark.warn{color:var(--warn)}.pb-mark.bad{color:var(--bad)}
+.pb-note{font-size:15px;border-top:1px solid var(--line);margin-top:6px;padding-top:8px;overflow-wrap:anywhere}.pb-note i{font-style:normal;color:var(--soft)}
+.pb-none p{margin:0 0 4px}.pb-fine{font-size:14px;margin:0}
+/* one plan */
+.pb-top h1{font-size:30px;line-height:1.15;margin:4px 0 0;text-wrap:balance}.pb-top p{margin:0}.pb-own-note{margin-top:14px!important;padding:12px 14px;background:var(--panel);border-radius:var(--r2);box-shadow:var(--sh1);overflow-wrap:anywhere}.pb-own-note b{display:block;font-size:14px;color:var(--soft);font-weight:600}
+.pb-do{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:18px 0 26px}.pb-drill:empty{display:none}.pb-drill p{margin:0}
+.pb-check{background:var(--panel);border-radius:var(--r);box-shadow:var(--sh1);padding:18px;display:grid;gap:10px;margin-bottom:18px}.pb-check h2,.pb-check p{margin:0}.pb-check h2{font-size:17px;color:var(--soft);font-weight:600}.pb-check h3{margin:10px 0 0}.pb-check .wrap{margin-top:6px}
+.pb-head{font:800 29px/1.1 var(--disp)}.pb-head.ok{color:var(--ok)}.pb-head.warn{color:var(--warn)}.pb-head.bad{color:var(--bad)}
+.pb-by{width:100%;border-collapse:collapse;margin-top:6px}.pb-by th,.pb-by td{text-align:start;padding:9px 10px 9px 0;border-top:1px solid var(--line);font-weight:400;vertical-align:top}.pb-by thead th{border:0;color:var(--soft);font-size:14px;padding-block:2px}.pb-by tbody th{font-weight:600}
+.pb-by small{display:block;font-size:14px;color:var(--soft)}.pb-by .off td:last-child{color:var(--bad)}.pb-by .off small{color:var(--ink)}
+.pb-show{list-style:none;margin:0;padding:0;display:grid;gap:8px}.pb-show button{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;width:100%;text-align:start;background:none;border:1px solid var(--line);border-radius:var(--r2);padding:8px 12px;cursor:pointer;min-height:52px}@media(hover:hover){.pb-show button:hover{border-color:var(--edge)}}
+.pb-cards{display:inline-flex;align-items:center;gap:8px}.pb-cards i{font-style:normal;color:var(--soft);font-size:14px}
+.pb-bar{height:6px;border-radius:9px;background:var(--track);overflow:hidden}.pb-bar i{display:block;height:100%;width:4%;background:var(--brand);transition:width .4s var(--ease)}@media(prefers-reduced-motion:reduce){.pb-bar i{transition:none}}
+/* the form */
+.pb-form{display:grid;gap:24px}.pb-form h2{font-size:21px;margin:0 0 12px}.pb-said{position:sticky;top:-14px;z-index:2;background:var(--panel);border:1px solid var(--line);border-radius:var(--r2);padding:10px 14px;display:grid;gap:2px}.pb-said b{font-size:18px;line-height:1.25}.pb-said .pb-where{font-size:14px}
+.pb-does,.pb-spot{display:grid;gap:16px}.pb-row{min-width:0}.pb-or{margin:4px 0 0;font-size:15px}
+.pb-more{border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.pb-more summary{padding:10px 0}.pb-more summary small{display:block;color:var(--soft);font-size:14px}.pb-more .pb-spot{padding-bottom:18px}
+.pb-own{display:grid;gap:8px}.pb-own textarea{width:100%;min-height:76px;font:inherit;padding:10px 12px;border-radius:var(--r2);border:1px solid var(--edge);background:var(--raise);color:var(--ink);resize:vertical}
+.pb-foot .bad{color:var(--bad)}.pb-foot .main{min-width:120px}.pb-sheet .hb-foot{padding-inline:14px}
+@media(min-width:761px){.hb.pb-sheet{width:min(640px,100%)}.pb-row:has(>.pb-chips:not(.four,.three)){display:grid;grid-template-columns:170px minmax(0,1fr);gap:14px;align-items:center}.pb-row:has(>.pb-chips:not(.four,.three)) h3{margin:0}}
+@media(max-width:760px){.pb-said{top:-10px}.pb-top h1{font-size:26px}.pb-check{padding:14px}.pb-card b{font-size:18px}}
