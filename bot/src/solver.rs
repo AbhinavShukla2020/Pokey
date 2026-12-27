@@ -918,7 +918,10 @@ impl Solver {
                     if t.live[e.reach] {
                         let all = self.meet(None, p, &t.reach[e.reach * w..][..self.hands[o].len()]);
                         for &(v, _, x) in &e.uses {
-                            t.val[v * w..].iter_mut().zip(&all).for_each(|(v, y)| *v = x * y);
+                            let row = &mut t.val[v * w..][..w];
+                            row.iter_mut().zip(&all).for_each(|(v, y)| *v = x * y);
+                            // What an earlier pass left past the last hand would count towards the scale of packed regrets.
+                            row[all.len()..].fill(0.0);
                         }
                     }
                 }
