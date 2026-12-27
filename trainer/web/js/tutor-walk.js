@@ -147,7 +147,7 @@ async function revive(w, m) {
     if (w.answered) last.d = w.pre.shift()?.d || last.d;
     else if (cut.open && !w.pre.length) throw new Error("The solver could not go on with this hand.");
   } else {
-    const d = await m.replay(q);
+    const d = await m.replay(q, { exact: true });
     const hand = m.playOn(d);
     if (!hand) throw new Error("The solver could not go on with this hand.");
     w.pre = [];

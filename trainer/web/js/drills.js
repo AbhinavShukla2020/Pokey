@@ -1068,7 +1068,11 @@ export async function wholeFlop(p, { entry, p: i }, { signal, onProgress } = {})
 
 /* ---------- old hands and look-alikes ---------- */
 
-/** Rebuild the decision behind a stored answer from its key and cards. */
+/**
+ * Rebuild the decision behind a stored answer from its key and cards. New solutions may offer more choices there than the stored answer had (a third bet
+ * size, all-in on every river): withAnswer() finds the player's own among them, and to be dealt again none is needed. But the key names the way there by the
+ * places of the actions, so where one of them has another size now it leads to another spot. The pot tells. `how.exact`: only with the very same choices, for whoever goes by their places.
+ */
 export async function replay(a, how = {}) {
   const [id, path] = String(a?.k || "").split("|");
   const cards = a?.c;
@@ -1094,7 +1098,7 @@ export async function replay(a, how = {}) {
     // Who acts is known from the stored seat, or failing that from the walk itself.
     const side = p >= 0 ? p : (await walk(entry, steps, 0, null, w)).node.player;
     const d = await postDecision(entry, steps, cards, await walk(entry, steps, side, combo(...cards), w), { drill: a.d });
-    if (Array.isArray(a.acts) && a.acts.length !== d.acts.length) throw new Error("The solver uses other bet sizes in this spot now, so the old answer does not fit any more.");
+    if ((a.pot > 0 && Math.abs(d.pot - a.pot) > 0.03 * a.pot) || (how.exact && Array.isArray(a.acts) && a.acts.length !== d.acts.length)) throw new Error("The solver uses other bet sizes in this spot now, so the old answer does not fit any more.");
     return d;
   };
   return how.background ? inLane(() => run(false)) : first(() => run(true));

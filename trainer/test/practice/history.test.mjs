@@ -46,3 +46,22 @@ test("the big opens can be dealt at every table the charts are trained for", asy
   const { DRILLS } = await import("../../web/js/drills.js");
   for (const seats of [6, 7, 8]) assert.equal((await DRILLS.find((d) => d.id === "big-opens").make({ seats, now: true })).street, 0);
 });
+// Answers as the version of December 26, 2026 stored them, when flops had two bet sizes and rivers all-in only with little behind.
+const OLD = {
+  flop: {"t":1798398482022,"k":"f:f-c-r5.4-f-f-f-c:100:9d8s6s|0","d":"cbet-ip","s":1,"c":[17,16],"b":[29,27,19],"p":"CO","a":2,"acts":["x","b4.05","b9.22"],"f":[0,22,79],"e":[20.89,21.35,21.37],"g":"best","l":0,"pot":12.3,"n":"CO vs HJ, raised pot","ac":0.01,"off":0.0009,"hd":2},
+  river: {"t":1798398504166,"k":"f:f-r2.5-f-c-f-f:100:AhJsTs|1.1.Th.1.1.Qs","d":"river-bet","s":3,"c":[51,46],"b":[50,39,35,34,43],"p":"HJ","a":1,"acts":["x","b7.11","b16.17","b28.02"],"f":[100,0,0,0],"e":[7.88,7.16,4.63,4.19],"g":"mistake","l":0.72,"pot":21.56,"n":"HJ vs BTN, raised pot","off":0.0001,"hd":2},
+  other: {"t":1798398527146,"k":"f:f-f-f-r2.5-f-r10-r22-c:100:Jc7d4d|0.1.1.Kd","d":"4bet-pots","s":2,"c":[41,33],"b":[36,21,9,45],"p":"BB","a":1,"acts":["x","b33.37","b66.88!"],"f":[100,0,0],"e":[91.59,89.91,90.17],"g":"mistake","l":1.68,"pot":66.74,"n":"BB vs BTN, 4-bet pot","ac":0.0106,"off":0.0015,"hd":2},
+};
+test("an old answer opens although the solver has more bet sizes there now, and it is about the size that was bet", async () => {
+  for (const x of [OLD.flop, OLD.river]) {
+    const d = withAnswer(await replay(x), x);
+    assert.ok(d.acts.length > x.acts.length, x.k);
+    assert.equal(d.acts[d.did].t + d.acts[d.did].to, x.acts[x.a]);
+    assert.ok(Math.abs(d.pot - x.pot) < 0.05);
+    assert.ok(d.ev, "nothing was added that the solver does not know");
+    await assert.rejects(replay(x, { exact: true }), /other bet sizes/);
+  }
+});
+test("where a bet on the way has another size now, the old answer is about another spot and does not open", async () => {
+  await assert.rejects(replay(OLD.other), /other bet sizes/);
+});
