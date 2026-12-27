@@ -18,11 +18,14 @@ export const TURN = { turnBet: [0.5, 1, 1.5] };
  * And from 0.05% to 0.01%: of all marks on the 80 rivers of a sample that Practice dealt (test/practice/served.mjs, seed 2612) 2.4% cost
  * less than a quarter of a percent of the pot by a solve to 0.001%, now 0.7% do. It takes 0.03 s in the middle and 0.26 s at most, against
  * 0.01 and 0.05 s. What was off are plays the solver almost never makes, which it learns last.
+ * On a river all-in is always among the choices (`allinSpr`: with up to so many pots behind), as a bet and as a raise. Until the end of December 2026 it was only
+ * with up to two and a half pots behind. On 42 rivers dealt anew the player who may do it alone gains 0.21% of the pot on average (+-0.07); most gain nothing and
+ * a few one to five percent. A river takes twice as long for it, 0.04 s on average (bot/eval/auto-sizes.md).
  * Turns went from 0.5% to 0.2% together with values that count good play after the action (`node` in the engine's lib.rs): of all
  * answers on 32 flops 24% had another mark by a far finer solve before; now 6% have, and 9% are called uncertain, for 1.7 times the work (1.5 s in the middle, 5 s at most on one busy
  * core of a laptop, 39 turns). What an answer must cost to be called wrong follows from how far the solve came: margin() in model.js.
  */
-export const LATE = { turn: { target: 0.002, maxMs: 15000 }, river: { target: 0.0001, maxMs: 4000 } };
+export const LATE = { turn: { target: 0.002, maxMs: 15000 }, river: { target: 0.0001, maxMs: 4000, allinSpr: 1000 } };
 
 let index;
 /**

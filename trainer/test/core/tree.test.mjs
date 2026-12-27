@@ -236,6 +236,17 @@ test("river with nuts or nothing against a bluff catcher: the textbook answer", 
   near(v.value[0], 7.5, 0.1, "value");
 });
 
+test("all-in can be bet and raised on a river however deep the stacks are, and always comes last", async () => {
+  // Saved hands and links name an action by its place: what was there before all-in was added has to stay where it was.
+  const t = new T.Tree({ board: parse("2c7d9hJsKs"), ranges: [reach(["QcTh"], ["AcJd"], ["4d3d"]), reach(["KcAd"], ["9c9d"], ["Tc8c"])], pot: 10, stacks: [90, 90] });
+  const first = await t.node([]);
+  assert.deepEqual(first.acts.map((a) => a.t + (a.to ?? "")), ["x", "b3.3", "b7.5", "b13", "b90"]);
+  assert.ok(first.acts.at(-1).allin);
+  const facing = await t.node([2]);
+  assert.deepEqual(facing.acts.map((a) => a.t), ["f", "c", "r", "r"]);
+  assert.equal(facing.acts.at(-1).to, 90);
+});
+
 /* ---------- several requests at once ---------- */
 
 const live = (extra = {}) => new T.Tree({ board: parse("Kd8c5h2s"), ranges: [reach(["AhAd"], ["QhJh"], ["7h6h"], ["KsQs"], ["9d9h"]), reach(["AsKh"], ["ThTc"], ["8d7d"], ["AcQc"], ["6d4d"])], pot: 10, stacks: [30, 30], ...extra });

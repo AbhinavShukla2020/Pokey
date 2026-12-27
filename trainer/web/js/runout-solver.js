@@ -10,7 +10,7 @@ import { sum } from "./util.js";
 import { COMBOS, name, parse } from "./cards.js";
 import { solving, start } from "./engine.js";
 import { resting } from "./spare.js";
-import { NodeView, TURN } from "./tree.js";
+import { LATE, NodeView, TURN } from "./tree.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const stopped = () => Object.assign(new Error("stopped"), { stopped: true });
@@ -74,7 +74,7 @@ export function solveBook(spot, { signal, read, waited } = {}) {
     try {
       const info = await w.call({
         op: "solveTo", board: spot.board.map(name).join(""), pot: spot.pot, stack: spot.stacks, ranges: spot.ranges.map(list), rake: spot.rake,
-        sizes: spot.sizes || (turn ? TURN : undefined), target: spot.target || (turn ? 0.012 : 0.004), maxMs: spot.maxMs || (turn ? 15000 : 4000), maxMb: 700,
+        sizes: spot.sizes || (turn ? TURN : undefined), allinSpr: turn ? undefined : LATE.river.allinSpr, target: spot.target || (turn ? 0.012 : 0.004), maxMs: spot.maxMs || (turn ? 15000 : 4000), maxMb: 700,
       });
       if (signal?.aborted) throw stopped();
       return await read(new Book(spot, info, w.call));
