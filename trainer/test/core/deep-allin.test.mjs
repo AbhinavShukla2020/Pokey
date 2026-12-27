@@ -40,7 +40,8 @@ test("such an all-in called wrong is wrong", () => {
 test("the words, the tutor and the card go by the same", () => {
   const d = spot([0, 0.05, 0.25, 0.7], [6, 8.6, 9, 11]);
   assert.match(explain(d, 3).join(" "), /goes all-in here too.*does not count either way/);
-  assert.match(explain(d, 2).join(" "), /not held against you\. Among the other plays yours is a good one/);
+  assert.match(explain(spot([0, 0, 1, 0], [6, 8, 9, 9]), 3).join(" "), /hardly ever makes this all-in/);
+  assert.match(explain(d, 2).join(" "), /does not count against you\. Among the other plays yours is a good one/);
   assert.match(explain(d, 1).join(" "), /Another size is still better/);
   assert.match(explain(d, 0).join(" "), /Betting is still better than what you did/);
   assert.match(decisionFacts(d, 0).join(" "), /never call it the right play/);
