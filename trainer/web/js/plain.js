@@ -518,9 +518,17 @@ function folding(d, m, x, o) {
 }
 function calling(d, m, x, o) {
   if (x.code === "implied") return join([story(d, m), `The price alone is a little short for ${own(d)[0]}. But when you improve you can win more on later streets, and that makes up for it.`]);
+  // A river where nothing beats the five cards on the board with the player's own: no hand is worse, and what does not beat the board shares the pot.
+  if (shared(d)) return `The five cards on the board are your best hand here, so nobody can have less. Unless ${o} beats the board, you share the pot. ${priced(d)}, and with the pots you share you get there.`;
   if (m.equity >= 0.55 && m.beats >= 0.55) return join([stand(d, m), `Worse hands${like(m.behind, m.theirs, d)} ${raised(d) ? "raise" : "bet"} like this too, so folding would give up the better hand more often than not.`]);
-  return join([story(d, m), m.beats >= m.need ? `${priced(d)}, and enough worse hands${like(m.behind, m.theirs, d)} ${raised(d) ? "raise" : "bet"} like this.` : `${priced(d)}, and with the cards still to come you do.`]);
+  return join([story(d, m), m.beats >= m.need ? `${priced(d)}, and enough worse hands${like(m.behind, m.theirs, d)} ${raised(d) ? "raise" : "bet"} like this.` : `${priced(d)}, and with the cards still to come you do.`, drawTo(d, m)]);
 }
+const shared = (d) => d.street === 3 && strength([...d.hero.cards, ...d.board]) === strength(d.board);
+/** A call with a draw that is not ahead of most hands: the price is not the whole reason, so the draw is named. */
+const drawTo = (d, m) => {
+  const dr = !m.river && m.beats < SAY.half && draw(read(d.hero.cards, d.board));
+  return dr ? `When you are behind, you can still improve: ${hope(d, dr)}.` : "";
+};
 
 /* ---------- before the flop ---------- */
 

@@ -241,6 +241,13 @@ export const POST = [
   ["plain: paying to lose", /^You would be paying to see a better hand\.$/, (m, t) => t.does === "f" && t.equity < 0.62 * t.need],
   ["plain: price, and the hand falls short", /^You put in .*, and (you do not get there|you fall just short(, with more bets still to come)?)\.$/, (m, t, d) => t.does === "f" && (!m[2] || later(t)) && priceSaid(m.input, d) && t.equity < t.need && (/just/.test(m[1]) ? t.need - t.equity < 0.035 : t.need - t.equity > 0.025)],
   ["plain: price, and the hand is good for it", /^You put in .*, and (you do(?: if nobody bets again)?|enough worse hands.* (?:bet|raise) like this|with the cards still to come you do)\.$/, (m, t, d) => t.does === "c" && priceSaid(m.input, d) && t.equity > t.need - 0.006 && (!/enough worse/.test(m[1]) || (t.beats > t.need - E && named(m.input, t.call.under, t.theirs, d, (c) => t.ahead(c) > 0))) && (!/cards still/.test(m[1]) || !t.river) && (!/nobody/.test(m[1]) || later(t))],
+  ["plain: a call with a draw", /^When you are behind, you can still improve: (?:another (club|diamond|heart|spade) makes a flush|(the right card makes|the next card can make) a straight)\.$/, (m, t, d) => {
+    if (t.does !== "c" || t.river || t.beats >= 0.41 || !drawOf(d)) return false;
+    const s = m[1] && { club: 0, diamond: 1, heart: 2, spade: 3 }[m[1]];
+    return m[1] ? makes(d, (r, c) => C.suit(c) === s).every((c) => /flush|full house|quads/.test(C.read(d.hero.cards, [...d.board, c]).cat)) : makes(d, (r) => /straight|flush/.test(r.cat)).length >= 3;
+  }],
+  ["plain: the board is the hand", /^The five cards on the board are your best hand here, so nobody can have less\.$|^Unless .* beats the board, you share the pot\.$/, (m, t, d) => t.river && /all on the board|the board's/.test(C.read(d.hero.cards, d.board).text)],
+  ["plain: price, with shared pots", /^You put in .*, and with the pots you share you get there\.$/, (m, t, d) => t.does === "c" && t.river && priceSaid(m.input, d) && t.equity > t.need - 0.006],
   ["plain: price, as often as you win", /^You put in .*, and that is about how often you do\.$/, (m, t, d) => priceSaid(m.input, d) && Math.abs(t.equity - t.need) < 0.055],
   ["plain: price, nearly enough", /^You put in .*\.$/, (m, t, d) => t.does === "f" && !t.rare(d) && priceSaid(m.input, d) && t.equity >= t.need && t.equity < t.need + 0.03],
   ["plain: the house's cut", /^You just about do, but the house takes its cut of the pot, and that makes the call a small loss\.$/, (m, t) => t.does === "f" && t.equity >= t.need && t.equity < t.need + 0.03 && t.call.ev < 0],
