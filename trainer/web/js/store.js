@@ -373,7 +373,7 @@ export function gate() {
   return !owner && status.server === "unreachable" && ls.get("pokey-needs-account") ? "away" : "";
 }
 /** Open at once? Not where an account is needed (the server's cookie says so, or it did last time) and this browser does not know whose it is. */
-export const known = () => !!(owner || window.claude || window.pokeyApp) || !(ls.get("pokey-needs-account") || /(^|; )pokey_door=1/.test(document.cookie));
+export const known = () => !!(parse(ls.get("pokey-owner")) || globalThis.claude || globalThis.pokeyApp) || !(ls.get("pokey-needs-account") || /(^|; )pokey_door=1/.test(document.cookie));
 
 /**
  * Resolves to {ok, left}. When changes are not on the account yet it stops and says how many, unless forced.

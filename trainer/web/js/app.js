@@ -201,13 +201,15 @@ function shell() {
     if (p && p !== told) toast(p);
     told = p;
   });
-  store.watch(() => document.querySelectorAll("#rail nav a").forEach((a) => SCREENS[a.hash.slice(1)][3]?.owner && (a.hidden = !store.server.info?.user?.owner)));
   fill(document.getElementById("app"),
     h("aside", { id: "rail" },
       h("a.brand", { href: "#home" }, h("span.logo", { "aria-hidden": "true" }, h("i"), h("i")), "Pokey"),
       h("nav", { "aria-label": "Main" }, Object.entries(SCREENS).filter(([, x]) => !x[2]).map(([k, [t, , , o]]) => h("a", { href: "#" + k, class: o?.fold ? "folds" : "", hidden: !!o?.owner, onclick: (e) => again(e, k) }, icon(k), h("span", t)))),
       foot),
     h("main", { id: "main" }));
+  const owners = () => document.querySelectorAll("#rail nav a").forEach((a) => SCREENS[a.hash.slice(1)][3]?.owner && (a.hidden = !store.server.info?.user?.owner));
+  store.watch(owners);
+  owners();
 }
 
 /**
@@ -229,20 +231,27 @@ async function door() {
   window.pokeyUp?.();
 }
 
+const atOnce = store.known();
+if (atOnce) {
+  shell();
+  window.pokeyUp?.();
+}
 async function start() {
   const opening = store.open();
   store.watch(applyTheme);
   applyTheme();
   const solver = () => engine().ready.catch(() => {});
-  if (store.known()) solver();
+  if (atOnce) solver();
   store.watch(door);
   addEventListener("click", follow, true);
   addEventListener("hashchange", route);
-  if (!store.known()) await opening;
-  if (store.gate()) return door(); // the solver's files are behind it too, and the page loads afresh once somebody is in
-  solver();
-  shell();
-  window.pokeyUp?.();
+  if (!atOnce) {
+    await opening;
+    if (store.gate()) return door(); // the solver's files are behind it too, and the page loads afresh once somebody is in
+    solver();
+    shell();
+    window.pokeyUp?.();
+  }
   const before = back();
   args = SCREENS[before?.name] && before.opt;
   // Back from Google while signed in: it was to confirm who this is, or it did not work.
