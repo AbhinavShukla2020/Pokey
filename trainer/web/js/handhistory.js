@@ -36,7 +36,7 @@ const PER_DOC = 40;
 /**
  * Hands kept at most. It was 400 before the list could be searched. A hand takes about 560 letters and one worked out after the flop about 1,800
  * more, and a browser gives a site room for 5 million, practice answers included. With a fifth of them worked out, 2,000 hands take 1.9 million and 5,000 take 4.8, which would fill it for
- * somebody without an account. Every visit fetches all of them from the server, 1.1 MB for 2,000. Measured by test/home/many-hands.cjs.
+ * somebody without an account. Every visit fetches all of them from the server, 1.1 MB for 2,000. Measured by many-hands.cjs among the tests of Home.
  */
 export const MOST = 2000;
 const ROOM = `Only ${MOST.toLocaleString("en")} hands are kept, and none is deleted by itself. To make room, filter for the ones you no longer need and delete those.`;
