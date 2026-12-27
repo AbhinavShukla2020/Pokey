@@ -15,7 +15,7 @@
 #   MINUTES=120    stop `flops` or `multi` after about that long     ONLY=btn-bb,co-bb   just these matchups
 #   STEPS=1,3      `flops`: just these steps of library.json, as `plan` numbers them
 #   THREADS=4      use fewer threads                               FORCE=1   run although a training is under way
-#   MAX_MB=40      `flops` stops once the flops take that much room
+#   MAX_MB=40      `flops` stops once the flops take that much room (our own choice, no limit of the hosted page)
 #   SAMPLE=1       `flops`, `multi`: a small part of it, to try a plan. For `flops` one flop of every matchup, in a folder of its own
 set -e
 R="$(cd "$(dirname "$0")/.." && pwd)"

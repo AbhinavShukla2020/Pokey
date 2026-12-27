@@ -1,0 +1,269 @@
+// Several flops in one file on the hosted copy: they come out as they went in, are fetched once, kept on the device within a limit, and a
+// file that is missing or damaged leaves the app solving the flop itself.
+//   node --test trainer/test/speed/packs.test.mjs      LIBRARY=<folder of .bin files with an index.json> packs those too
+import test, { after, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { install, stopWorkers } from "../core/shim.mjs";
+import { packSolved, together } from "../../pack.mjs";
+import { listText, packText } from "../../plain.mjs";
+import { batches } from "../../batches.mjs";
+
+/* ---------- a small IndexedDB: enough for js/kept-files.js, with a disk that can be full ---------- */
+const disk = { files: new Map(), notes: new Map(), room: Infinity };
+const used = () => [...disk.files.values()].reduce((s, b) => s + b.byteLength, 0);
+globalThis.indexedDB = {
+  open(name) {
+    if (name !== "pokey-files") throw new Error("SecurityError"); // the flops solved here (js/flop-pool.js) stay in memory
+    const q = {};
+    const db = {
+      createObjectStore: () => {},
+      transaction() {
+        const t = {};
+        const later = [];
+        const was = { files: new Map(disk.files), notes: new Map(disk.notes) };
+        const store = (name) => ({
+          get: (k) => ((r) => (later.push(() => (r.result = disk[name].get(k))), r))({}),
+          getAll: () => ((r) => (later.push(() => (r.result = [...disk[name].values()])), r))({}),
+          put: (v, k = v.name) => (later.push(() => disk[name].set(k, v)), {}),
+          delete: (k) => (later.push(() => disk[name].delete(k)), {}),
+        });
+        setTimeout(() => {
+          later.forEach((f) => f());
+          if (used() <= disk.room) return t.oncomplete?.();
+          Object.assign(disk, was);
+          t.onabort?.();
+        });
+        return Object.assign(t, { objectStore: store });
+      },
+    };
+    setTimeout(() => ((q.result = db), q.onupgradeneeded?.(), q.onsuccess()));
+    return q;
+  },
+};
+
+install();
+after(stopWorkers);
+const load = (f) => import(`../../web/js/${f}`);
+const { bytesOf, entries, stored } = await load("stored.js");
+const kept = await load("kept-files.js");
+const rest = () => new Promise((r) => setTimeout(r, 30));
+
+/* ---------- flops: the sample one under several names, each a little different ---------- */
+const bin = packSolved(fs.readFileSync(fileURLToPath(new URL("../flops/btn-bb4-Kd8c5h.bin", import.meta.url))), bytesOf);
+const flop = (i) => bin.replace('"head":{', `"head":{"n":${i},`);
+const made = Array.from({ length: 5 }, (_, i) => ({ match: "a-b", id: `a-b-${i}`, text: flop(i) }));
+const named = (stem, text) => [`data/flops/${stem}-${createHash("sha256").update(text).digest("hex").slice(0, 12)}.json`, Buffer.from(text)];
+const [packName, packBytes] = named("a-b-3", packText(made.slice(0, 3).map((x) => [x.id, x.text])));
+const [soloName, soloBytes] = named("a-b-3", made[3].text);
+const list = async () => [...made.slice(0, 3).map((x) => ({ id: x.id, file: packName })), { id: "a-b-3", file: soloName }];
+
+/* ---------- the host ---------- */
+let asked = [];
+let host = {};
+const real = globalThis.fetch;
+const web = new URL("../../web/", import.meta.url).href;
+const hosted = () => {
+  globalThis.pokeyData = { flops: "data/flops/index.json" };
+  globalThis.fetch = async (u) => {
+    const f = String(u).slice(web.length);
+    asked.push(f);
+    await new Promise((r) => setTimeout(r, 5));
+    const b = typeof host[f] === "function" ? host[f]() : host[f];
+    if (b === "offline") throw new TypeError("Failed to fetch");
+    return { ok: !!b, status: b ? 200 : 404, arrayBuffer: async () => new Uint8Array(b).buffer };
+  };
+};
+/** The module as after a reload: nothing in memory. */
+let visit = 0;
+const anew = () => import(`../../web/js/stored.js?visit=${++visit}`).then((m) => m.stored);
+beforeEach(async () => {
+  await rest();
+  disk.files.clear(), disk.notes.clear(), (disk.room = Infinity), (asked = []);
+  host = { [packName]: packBytes, [soloName]: soloBytes };
+  hosted();
+});
+after(() => (globalThis.fetch = real));
+const same = (buf, i) => assert.ok(Buffer.from(buf).equals(Buffer.from(bytesOf(made[i].text))), `flop ${i} is what it was`);
+
+test("flops of one file come out to the last byte, and it is fetched once, also for two at the same time", async () => {
+  const get = await anew();
+  const [a, b] = await Promise.all([get("flops", "a-b-0", list), get("flops", "a-b-2", list)]);
+  same(a, 0), same(b, 2);
+  same(await get("flops", "a-b-1", list), 1);
+  assert.deepEqual(asked, [packName]);
+  same(await get("flops", "a-b-3", list), 3);
+  assert.deepEqual(asked, [packName, soloName], "a flop with a file of its own still works");
+});
+test("the next visit needs no connection for what was opened", async () => {
+  await (await anew())("flops", "a-b-0", list);
+  await rest();
+  host = { [packName]: "offline", [soloName]: "offline" };
+  asked = [];
+  const get = await anew();
+  same(await get("flops", "a-b-2", list), 2);
+  assert.deepEqual(asked, []);
+  await assert.rejects(get("flops", "a-b-3", list), (e) => e.lost && /could not be loaded/.test(e.message));
+});
+test("a damaged file is asked for once more, and never used or kept", async () => {
+  const bad = Buffer.from(packBytes);
+  bad[bad.length >> 1] ^= 1;
+  let n = 0;
+  host[packName] = () => (n++ ? packBytes : bad);
+  same(await (await anew())("flops", "a-b-0", list), 0);
+  assert.equal(n, 2);
+  host[packName] = bad;
+  await rest();
+  disk.files.clear();
+  await assert.rejects((await anew())("flops", "a-b-0", list), (e) => e.lost);
+  await rest();
+  assert.equal(disk.files.size, 0);
+  // Damaged on the device: fetched anew.
+  host[packName] = packBytes;
+  disk.files.set(packName, new Uint8Array(bad).buffer);
+  same(await (await anew())("flops", "a-b-1", list), 1);
+});
+test("a missing file, and one asked for again once it is there", async () => {
+  delete host[packName];
+  const get = await anew();
+  await assert.rejects(get("flops", "a-b-0", list), (e) => e.lost);
+  await assert.rejects(get("flops", "no such flop", list), (e) => e.lost);
+  host[packName] = packBytes;
+  same(await get("flops", "a-b-0", list), 0);
+});
+test("a device that is full or stores nothing: the flop opens all the same", async () => {
+  disk.room = 1000;
+  same(await (await anew())("flops", "a-b-0", list), 0);
+  await rest();
+  assert.equal(disk.files.size, 0);
+  assert.equal(await kept.keep("x", new ArrayBuffer(5000)), false);
+  // Room for some: the oldest half goes and the new one is kept.
+  disk.room = 2500;
+  for (const n of ["one", "two"]) assert.equal(await kept.keep(n, new ArrayBuffer(1000)), true), await new Promise((r) => setTimeout(r, 3));
+  assert.equal(await kept.keep("three", new ArrayBuffer(1000)), true);
+  assert.deepEqual([...disk.files.keys()], ["two", "three"]);
+});
+test("the limit: what was not opened for longest goes first", async () => {
+  const pause = () => new Promise((r) => setTimeout(r, 3));
+  for (const n of ["a", "b", "c", "d"]) await kept.keep(n, new ArrayBuffer(100), 400), await pause();
+  assert.ok(await kept.take("a"));
+  await rest();
+  await Promise.all([kept.keep("e", new ArrayBuffer(100), 400), kept.keep("f", new ArrayBuffer(100), 400)]);
+  assert.deepEqual([...disk.files.keys()].sort(), ["a", "d", "e", "f"]);
+  assert.equal(disk.notes.size, 4);
+  assert.equal(await kept.keep("huge", new ArrayBuffer(200), 400), false, "one file does not push out all others");
+  assert.equal(disk.files.size, 4);
+});
+test("the .bin files of our own server and the iPhone app are read as before", async () => {
+  delete globalThis.pokeyData;
+  globalThis.fetch = real;
+  const b = await (await anew())("flops", "btn-bb4-Kd8c5h");
+  assert.ok(Buffer.from(b).equals(Buffer.from(bytesOf(bin))));
+  await assert.rejects(stored("flops", "none"), (e) => e.lost);
+});
+
+test("which flops share a file: one kind of pot each, big ones alone, and new flops leave the older files alone", () => {
+  const f = (match, id, kb) => ({ match, id, text: "x".repeat(kb * 1000) });
+  const names = (l) => together(l, 100e3).map((x) => x.flops.map((y) => y.id).join(""));
+  const now = [f("p", "a", 40), f("p", "b", 40), f("p", "C", 300), f("p", "d", 15), f("q", "e", 40)];
+  assert.deepEqual(names(now), ["abd", "C", "e"]);
+  assert.deepEqual(names([...now.slice(0, 4), f("p", "g", 40), now[4]]), ["abd", "C", "g", "e"]);
+});
+test("the short list says the same as the long one, whatever its entries hold", () => {
+  const long = JSON.parse(fs.readFileSync(fileURLToPath(new URL("../flops/index.json", import.meta.url))));
+  const more = Array.from({ length: 6 }, (_, i) => ({ ...structuredClone(long[0]), id: `x${i}`, ev: [i, 1], ...(i > 3 && { note: "n", w: 0.5 }), file: `f${i >> 1}` }));
+  const l = [...more, { ...long[0], match: "other", file: "f9" }];
+  const text = listText(l);
+  assert.equal(JSON.stringify(entries(JSON.parse(text))), JSON.stringify(l));
+  assert.equal(entries(long), long, "a plain list is taken as it is");
+  const [a, b] = entries(JSON.parse(text));
+  a.line.push("z");
+  assert.notEqual(b.line.at(-1), "z", "no two entries share a part");
+});
+test("publishing in several calls: the app comes last and whole", () => {
+  const data = Array.from({ length: 600 }, (_, i) => [`data/flops/p-${i.toString(16).padStart(12, "0")}.json`, 5e5]);
+  const app = [["index.html", 1e5], ["js/app.js", 1e5], ["data/worth.json", 1e5]];
+  const calls = batches([...data, ...app], new Set([data[0][0]]));
+  assert.equal(calls.flat().length, 602);
+  assert.ok(calls.every((c) => c.length <= 250 && c.filter((f) => f.startsWith("data/flops")).length * 5e5 <= 60 * 2 ** 20));
+  assert.ok(app.every(([f]) => calls.at(-1).includes(f)));
+  assert.deepEqual(batches(app), [app.map(([f]) => f)]);
+  assert.throws(() => batches([["data/a-0123456789ab.json", 40 * 2 ** 20]]), /bigger/);
+});
+test("a whole library", { skip: !process.env.LIBRARY }, () => {
+  const l = JSON.parse(fs.readFileSync(path.join(process.env.LIBRARY, "index.json")));
+  const all = l.map((x) => ({ match: x.match, id: x.id, text: packSolved(fs.readFileSync(path.join(process.env.LIBRARY, x.id + ".bin")), bytesOf) }));
+  const g = together(all);
+  assert.equal(g.flatMap((x) => x.flops).length, l.length);
+  for (const x of g) assert.equal(JSON.parse(packText(x.flops.map((f) => [f.id, f.text]))).flops.length, x.flops.length);
+});
+
+test("our own server's app: solved flops stay within their room on the device, and the app's own files are never let go", async () => {
+  const stores = new Map();
+  const caches = {
+    async open(n) {
+      if (!stores.has(n)) stores.set(n, new Map());
+      const m = stores.get(n);
+      const k = (x) => x.url || String(x);
+      return { match: async (x) => m.get(k(x))?.clone(), put: async (x, r) => void m.set(k(x), r), delete: async (x) => m.delete(k(x)), keys: async () => [...m.keys()].map((url) => ({ url })) };
+    },
+  };
+  const print = (t) => createHash("sha256").update(t).digest("base64url").slice(0, 22);
+  const files = { "index.html": "page", "js/app.js": "code", ...Object.fromEntries(["a", "b", "c"].map((x) => [`data/flops/${x}.bin`, x])) };
+  const names = Object.keys(files);
+  // As the server lists them; the sizes are made up.
+  const list = { version: "1", shell: names.slice(0, 2).map((f) => [f, print(files[f]), 100e6]), flops: names.slice(2).map((f) => [f, print(files[f]), 60e6]) };
+  const heard = {};
+  const g = { caches, crypto, btoa, URL, Response, Set, Map, console, location: { origin: "https://app.test" }, registration: { scope: "https://app.test/" }, clients: { matchAll: async () => [], claim: async () => {} }, skipWaiting: async () => {}, addEventListener: (n, f) => (heard[n] = f),
+    fetch: async (u) => { const f = new URL(u.url || u).pathname.slice(1); return f === "precache.json" ? new Response(JSON.stringify(list)) : f in files ? new Response(files[f]) : new Response("", { status: 404 }); } };
+  g.self = g;
+  vm.runInNewContext(fs.readFileSync(new URL("../../web/sw.js", import.meta.url), "utf8"), g);
+  const fire = async (name, more = {}) => {
+    const jobs = [];
+    let r;
+    heard[name]({ ...more, waitUntil: (p) => jobs.push(p), respondWith: (p) => (r = p) });
+    const got = r && (await (await r).text());
+    for (const p of jobs) await p;
+    return got;
+  };
+  await fire("install");
+  const get = (f) => fire("fetch", { clientId: "page", request: { url: "https://app.test/" + f, method: "GET", mode: "cors" } });
+  for (const x of ["a", "b", "c"]) assert.equal(await get(`data/flops/${x}.bin`), x);
+  const here = () => [...stores.get("pokey-files").keys()].map((u) => new URL(u).pathname.slice(1)).sort();
+  assert.deepEqual(here(), ["data/flops/b.bin", "data/flops/c.bin", "index.html", "js/app.js"]);
+  assert.equal(await get("data/flops/a.bin"), "a", "one that was let go is fetched again");
+});
+
+test("Practice solves a stored flop itself when its file is gone, says so, and does it once", async () => {
+  delete globalThis.pokeyData;
+  let tries = 0;
+  globalThis.fetch = (u) => (/btn-bb4-Kd8c5h\.bin$/.test(String(u)) ? (tries++, Promise.reject(new TypeError("offline"))) : real(u));
+  const D = await load("drills.js");
+  const P = await load("flop-pool.js");
+  const told = [];
+  D.tellLost((on) => told.push(on));
+  await (await load("tree.js")).libraryIndex();
+  const entry = D.flops().find((x) => x.id === "btn-bb4-Kd8c5h");
+  const h = await D.fullHand({ entry, hero: 0 });
+  h.stop();
+  assert.deepEqual(told, [true, false]);
+  assert.ok(tries > 0 && P.inLibrary(entry));
+  const mine = P.kept().find((x) => P.canon(x.board) === P.canon(entry.board));
+  assert.ok(mine?.live && mine.exploit <= 0.006, `solved here to ${mine?.exploit}`);
+  assert.equal(D.flops().filter((x) => P.canon(x.board) === P.canon(entry.board) && P.lineKey(x) === P.lineKey(entry)).length, 1, "it is listed once");
+  (await D.fullHand({ entry, hero: 1 })).stop();
+  assert.deepEqual(told, [true, false], "the second time it is on hand");
+  const before = tries;
+  await P.openBook(entry);
+  assert.equal(tries, before, "nor is the file asked for at every step");
+  globalThis.fetch = real;
+  await rest();
+  const clock = Date.now;
+  Date.now = () => clock() + 180000;
+  assert.equal((await P.openBook(P.recolour(entry, () => 0.4))).exploit, (await P.openBook(entry)).exploit, "with the file back it is the stored one again");
+  Date.now = clock;
+});

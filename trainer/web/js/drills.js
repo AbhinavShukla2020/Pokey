@@ -17,7 +17,7 @@ import { mainOf as mainPlay, meet } from "./because.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
 import { equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught, worthWaiting } from "./engine.js";
 import { Tree, libraryIndex } from "./tree.js";
-import { MATCHUPS, anyBoard, bigOpen, canon, depthOf, entryFor, flopOf, kept, lineFor, lineKey, lineOf, onHand, openBook, openOf, opened as ownFlops, optAt, recolour, solveFlop, tellAt, useLibrary } from "./flop-pool.js";
+import { MATCHUPS, anyBoard, asOwn, bigOpen, canon, depthOf, entryFor, flopOf, inLibrary, kept, lineFor, lineKey, lineOf, onHand, openBook, openOf, opened as ownFlops, optAt, recolour, solveFlop, tellAt, useLibrary } from "./flop-pool.js";
 import { openLimit } from "./open-limit.js";
 import { acting, bigNow, bigOpens, bigTables, linesOf, looseNow, loosely, looseThreeBets, openingChart, preKey, preOpt, readPreKey, seatsFor, wantedSeats } from "./seats.js";
 import { parseRange } from "./theory.js";
@@ -55,7 +55,7 @@ const opened = Promise.all([ownFlops, flopsIn]);
 /** Is it known that there is no solved flop at all? */
 export const noFlops = () => known && !flops().length;
 /** Every flop that can be dealt from at once: the library, then those solved on this device. */
-export const flops = () => [...FLOPS, ...kept().filter((e) => !FLOPS.some((x) => lineKey(x) === lineKey(e) && canon(x.board) === canon(e.board)))];
+export const flops = () => [...FLOPS, ...kept().filter((e) => !inLibrary(e))];
 
 /* ---------- picking hands ---------- */
 
@@ -310,13 +310,18 @@ function trim(tree) {
   live.slice(0, -70).forEach((k) => tree.cache.delete(k));
 }
 
+let onLost = () => {};
+/** `fn(true)` is called when a stored flop cannot be loaded and is solved here instead, `fn(false)` when that is over. */
+export const tellLost = (fn) => (onLost = fn);
 /** The tree of a flop, solved first if need be. */
 async function bookOf(entry, how = {}) {
   await opened;
   if (!onHand(entry)) await solveFlop(entry, (t, steps) => solved(t, steps, how));
   return openBook(entry).catch(async (e) => {
     if (e.message !== "unsolved") throw e;
-    await solveFlop(entry, (t, steps) => solved(t, steps, how));
+    if (e.lost && !canSolve) throw new Error("That flop could not be loaded.");
+    if (e.lost) onLost(true);
+    await solveFlop(asOwn(entry), (t, steps) => solved(t, steps, how)).finally(() => e.lost && onLost(false));
     return openBook(entry);
   });
 }

@@ -1,40 +1,97 @@
 // The solved flops (data/flops) and multiway pots (data/multi), wherever the app was opened. Our own server and the iPhone app have each one
-// as a packed file, id.bin. The hosted copy has it as JSON that anybody can read (trainer/plain.mjs), under a name that changes with its content;
-// its list says which. Both ways end in the same bytes, which Tree (tree.js) and Pot (multiway-lib.js) read.
+// as a packed file, id.bin. The hosted copy has them as JSON that anybody can read (trainer/plain.mjs), under names that change with their content:
+// a pot or a flop with turns in a file of its own, other flops of one kind of pot several to a file. Its list says which. A file is fetched
+// when something in it is opened and then kept on the device (js/kept-files.js). All ways end in the same bytes, which Tree (tree.js) and
+// Pot (multiway-lib.js) read.
+import { drop, keep, take } from "./kept-files.js";
 
 const WORDS = { flops: ["flop", "solved flops"], multi: ["pot", "multiway pots"] };
 const at = (f) => new URL("../" + f, import.meta.url).href;
 /** The address of a list; `kind` is "flops" or "multi". */
 export const listOf = (kind) => at(globalThis.pokeyData?.[kind] || `data/${kind}/index.json`);
 
-/** The bytes of one solution. `list()` gives the entries of its kind. */
+/** The bytes of one solution. `list()` gives the entries of its kind. Fails with `lost: true` when it is missing, damaged or out of reach. */
 export async function stored(kind, id, list) {
-  const sorry = () => new Error(`That ${WORDS[kind][0]} could not be loaded.`);
+  const sorry = () => Object.assign(new Error(`That ${WORDS[kind][0]} could not be loaded.`), { lost: true });
   if (globalThis.pokeyData?.[kind]) {
     const { file } = (await list()).find((x) => x.id === id) || {};
     if (!file) throw sorry();
-    return bytesOf(new TextDecoder().decode(await whole(at(file), sorry)));
+    const text = await textOf(file, sorry);
+    const one = text.includes('"flops":[') ? partOf(text, id) : text;
+    try {
+      return bytesOf(one);
+    } catch {
+      throw sorry(); // where nothing can be checked by its sum
+    }
   }
-  const r = await fetch(at(`data/${kind}/${id}.bin`));
-  if (!r.ok) throw sorry();
+  const r = await fetch(at(`data/${kind}/${id}.bin`)).catch(() => null);
+  if (!r?.ok) throw sorry();
   const b = await r.arrayBuffer();
   const [x, y] = new Uint8Array(b, 0, 2);
   if (x !== 0x1f || y !== 0x8b) return b; // a server may have unpacked it, and the first pots never were packed
   if (typeof DecompressionStream !== "function") throw new Error(`This browser is too old to open ${WORDS[kind][1]}. Update it to use them.`);
-  return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer().catch(() => Promise.reject(sorry()));
 }
 
-/** A file that is what its name promises (`...-<start of its sum>.json`). One that is not is asked for once more, past the browser's store. */
-async function whole(u, sorry) {
-  for (const how of [undefined, { cache: "reload" }]) {
-    const r = await fetch(u, how);
-    if (!r.ok) throw sorry();
-    const b = await r.arrayBuffer();
-    if (!globalThis.crypto?.subtle) return b;
+const LONG = 30000; // a phone between two networks may never answer; then the flop is solved here
+const texts = new Map(); // the last files, since the next flop is often in the same one; two asked for at once are fetched once
+function textOf(file, sorry) {
+  if (!texts.has(file)) {
+    const p = whole(file, sorry).then((b) => new TextDecoder().decode(b));
+    texts.set(file, p);
+    p.catch(() => texts.delete(file));
+    if (texts.size > 2) texts.delete(texts.keys().next().value);
+  }
+  return texts.get(file);
+}
+/** One flop out of a file of several, in the form of a file of its own (`packText` in trainer/plain.mjs). */
+function partOf(text, id) {
+  const from = text.indexOf(`\n{"id":${JSON.stringify(id)},\n"head":`);
+  const to = text.indexOf("\n]}", from + 1);
+  return from < 0 || to < 0 ? null : text.slice(from + 1, to + 3);
+}
+
+/** A file that is what its name promises (`...-<start of its sum>.json`): the one kept here, or fetched. One that is not is asked for once more, past the browser's store. */
+async function whole(file, sorry) {
+  const sure = async (b) => {
     const sum = [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map((v) => v.toString(16).padStart(2, "0")).join("");
-    if (u.endsWith(`-${sum.slice(0, 12)}.json`)) return b;
+    return file.endsWith(`-${sum.slice(0, 12)}.json`);
+  };
+  const checks = !!globalThis.crypto?.subtle;
+  const mine = checks && (await take(file));
+  if (mine) {
+    if (await sure(mine)) return mine;
+    drop(file);
+  }
+  for (const how of [undefined, { cache: "reload" }]) {
+    const b = await fetch(at(file), { ...how, signal: globalThis.AbortSignal?.timeout?.(LONG) }).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
+    if (!b) continue;
+    if (!checks) return b;
+    if (await sure(b)) {
+      keep(file, b);
+      return b;
+    }
   }
   throw sorry();
+}
+
+/**
+ * The entries of a list. That of the hosted copy says once per kind of pot what its flops have in common (`listText` in trainer/plain.mjs),
+ * or it would grow by 600 bytes a flop; what comes out is the same as the plain list.
+ */
+export function entries(list) {
+  if (Array.isArray(list)) return list;
+  return list.pots.flatMap(({ keys, same, own, flops }) => flops.map((row) => {
+    const x = {};
+    for (const k of keys) {
+      const [a, b] = k.split(".");
+      const i = own.indexOf(k);
+      const v = i < 0 ? structuredClone(same[k]) : k === "file" ? list.files[row[i]] : row[i];
+      if (b) (x[a] ??= {})[b] = v;
+      else x[a] = v;
+    }
+    return x;
+  }));
 }
 
 const NEVER = -32768; // the value of a hand that does not get there

@@ -10,6 +10,8 @@ const FILES = "pokey-files";
 const LISTS = "pokey-lists";
 const FONTS = "pokey-fonts";
 const FONT_HOSTS = new Set(["https://fonts.googleapis.com", "https://fonts.gstatic.com"]);
+const FLOPS = /^data\/(flops|multi)\/.*\.bin$/;
+const ROOM = 150e6; // bytes for solved flops and pots; the ones stored first go first
 const NEVER = /^(api\/|precache\.json$|healthz$|sw\.js$)/;
 
 const at = (p) => new URL(p, self.registration.scope).href;
@@ -48,6 +50,21 @@ async function store(path, want) {
   if ((await print(buf)) !== want) throw new Error(`${path} changed while updating`);
   // The stored bytes are already unpacked, so only the type is carried over.
   await (await caches.open(FILES)).put(fileKey(path, want), new Response(buf, { headers: { "Content-Type": r.headers.get("Content-Type") || "application/octet-stream" } }));
+}
+
+/** Keep the solved flops within their room. The shell never goes. */
+async function room(version) {
+  const r = await (await caches.open(LISTS)).match(listKey(version));
+  if (!r) return;
+  const size = new Map((await r.json()).flops.map(([p, print, n]) => [fileKey(p, print), n]));
+  const files = await caches.open(FILES);
+  const mine = (await files.keys()).map((k) => k.url).filter((u) => size.has(u)); // in the order they were stored
+  let all = mine.reduce((s, u) => s + size.get(u), 0);
+  while (all > ROOM && mine.length > 1) {
+    const u = mine.shift();
+    all -= size.get(u);
+    await files.delete(u);
+  }
 }
 
 /** Bring the newest version onto the device. Fails as a whole, leaving the present one in use. */
@@ -136,7 +153,9 @@ async function answer(e, path) {
   // A solved flop, stored the first time it is opened, or a file the browser threw away.
   try {
     await store(path, want);
-    return await files.match(fileKey(path, want));
+    const got = await files.match(fileKey(path, want));
+    if (FLOPS.test(path)) e.waitUntil(room(version).catch(() => {}));
+    return got;
   } catch {
     return fetch(e.request);
   }

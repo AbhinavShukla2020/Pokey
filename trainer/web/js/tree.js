@@ -3,7 +3,7 @@
 import { sum } from "./util.js";
 import { CLASS, COMBOS, name, parse } from "./cards.js";
 import { leanAgainst, live, solveSpot, solvedNode } from "./engine.js";
-import { listOf, stored } from "./stored.js";
+import { entries, listOf, stored } from "./stored.js";
 import { RARE } from "./model.js";
 
 const NC = 1326;
@@ -29,7 +29,7 @@ let index;
  * [{id, match, who, pot_type, seats, line, board, pot, stack, exploit, root, reply, ev, w, note}], small enough to load at once.
  * w: how much this flop counts in an average that should stand for every flop; the flops of one line add up to 1.
  */
-export const libraryIndex = () => (index ??= fetch(listOf("flops")).then((r) => r.json()).catch((e) => ((index = undefined), Promise.reject(e))));
+export const libraryIndex = () => (index ??= fetch(listOf("flops")).then((r) => r.json()).then(entries).catch((e) => ((index = undefined), Promise.reject(e))));
 
 const books = new Map();
 export function openFlop(id) {

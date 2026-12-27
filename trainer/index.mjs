@@ -98,15 +98,16 @@ for (const m of order) {
 if (old.length) console.log(`${old.length} files were solved with other ranges or are no longer in the plan and are not listed${aside ? `; moved to ${aside}` : ""}: ${old.join(" ")}`);
 console.log(`${out.length} flops, ${(out.reduce((s, x) => s + x.kb, 0) / 1024).toFixed(1)} MB; the index is ${(fs.statSync(dir + "index.json").size / 1024).toFixed(0)} kB`);
 
-// The hosted page takes 32 MB a file and 64 MB in all, and 256 files at a time.
+// The hosted page takes 32 MB a file. A call that publishes takes 64 MB and 256 files, but a page may be sent in several (batches.mjs);
+// how much one page may hold in all is not written down anywhere.
 if (!process.env.FLOPS) {
   const web = fileURLToPath(new URL("./web/", import.meta.url));
   const files = fs.readdirSync(web, { recursive: true }).map((f) => path.join(web, f)).filter((f) => fs.statSync(f).isFile()).map((f) => [fs.statSync(f).size, f]);
   const all = files.reduce((s, [n]) => s + n, 0);
   const [most, file] = files.sort((a, b) => b[0] - a[0])[0];
-  console.log(`The whole app is ${(all / MB).toFixed(1)} MB in ${files.length} files; the biggest is ${path.basename(file)}, ${(most / MB).toFixed(1)} MB.`);
-  if (all > 56 * MB || most > 28 * MB) {
-    console.error("That is too close to what the hosted page takes (64 MB in all, 32 MB a file). Shorten the last steps in library.json or leave out some multiway pots.");
+  console.log(`The whole app is ${(all / MB).toFixed(1)} MB in ${files.length} files; the biggest is ${path.basename(file)}, ${(most / MB).toFixed(1)} MB. That is also what the iPhone app ships.`);
+  if (most > 28 * MB) {
+    console.error("That file is too close to the 32 MB the hosted page takes.");
     process.exitCode = 1;
   }
 }

@@ -93,3 +93,33 @@ export function solvedText(b) {
   // The head stands on the second line just as the solver wrote it: js/stored.js takes it from there.
   return `{"about":${JSON.stringify(pot ? POT : FLOP)},\n"head":${head},\n${pot ? `"ranges":${list(ranges)},\n` : ""}"nodes":${list(nodes)}}`;
 }
+
+/** Several flops of one kind of pot in one file: each stands there as in a file of its own, with its name in place of the "about", which is said once. */
+export function packText(list) {
+  const about = "Several flops of one kind of pot. Each has its id, then what follows. ";
+  return `{"about":${JSON.stringify(about + FLOP)},\n"flops":[\n${list.map(([id, text]) => `{"id":${JSON.stringify(id)}${text.slice(text.indexOf(",\n"))}`).join(",\n")}\n]}`;
+}
+
+/* ----- the list of the flops ----- */
+
+const LIST = "The solved flops, by kind of pot. What all flops of a pot have in common is under same, the rest has one line a flop, in the order of own. "
+  + "file is a place in files. root is the first decision, reply the one after a check: acts what can be done, mix how often the whole range does it, ev its average in big blinds. "
+  + "exploit: how far from perfect play, as a share of the pot. w: how much a flop counts in an average over all flops. kb: its size.";
+/** The list of js/tree.js with nothing said twice; `entries` in js/stored.js turns it back. */
+export function listText(list) {
+  const files = [...new Set(list.map((x) => x.file))];
+  const flat = (x) => Object.fromEntries(Object.entries(x).flatMap(([k, v]) => (k === "root" || k === "reply" ? Object.entries(v).map(([a, b]) => [`${k}.${a}`, b]) : [[k, v]])));
+  const pots = [];
+  for (const x of list.map(flat)) {
+    const keys = Object.keys(x);
+    const last = pots.at(-1);
+    if (last?.of === x.match && String(last.keys) === String(keys)) last.list.push(x);
+    else pots.push({ of: x.match, keys, list: [x] });
+  }
+  const J = JSON.stringify;
+  return `{"about":${J(LIST)},\n"files":[\n${files.map((f) => J(f)).join(",\n")}\n],\n"pots":[\n${pots.map(({ keys, list: l }) => {
+    const own = keys.filter((k) => k === "file" || l.some((x) => J(x[k]) !== J(l[0][k])));
+    const same = Object.fromEntries(keys.filter((k) => !own.includes(k)).map((k) => [k, l[0][k]]));
+    return `{"keys":${J(keys)},"same":${J(same)},"own":${J(own)},"flops":[\n${l.map((x) => J(own.map((k) => (k === "file" ? files.indexOf(x.file) : x[k])))).join(",\n")}\n]}`;
+  }).join(",\n")}\n]}\n`;
+}
