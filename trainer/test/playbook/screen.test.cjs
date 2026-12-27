@@ -130,6 +130,8 @@ const PLANS = {
 
       /* from Practice: the look-up, and a plan from an answer in another drill */
       await go("practice");
+      await p.waitForSelector(".pr-mybook");
+      await shot("practice");
       await p.click(".pr-mybook");
       await p.waitForSelector(".pb-sheet .pb-look");
       await p.keyboard.press("Escape");

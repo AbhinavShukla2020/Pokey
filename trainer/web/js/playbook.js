@@ -285,7 +285,7 @@ export function besideThePlan(e, plan = planBehind(e.d) || plansFor(spotOf(e.d))
   const text = plan.pot !== "raised" || plan.players > 2 ? `${did ? "" : `It says ${does}. `}Our answers are too rough in this kind of pot to say whether the plan is right.` : did
     ? right === null ? "Nobody can grade this hand, so it says nothing about the plan." : right ? "And the play was right." : "But the plan is wrong for this hand."
     : planRight === null ? `Your plan says ${does}. Nobody can say here whether that is right.`
-      : planRight ? right ? `Your plan says ${does}. That is right as well.` : `Your plan says ${does}, and that was right.`
+      : planRight ? right ? `Your plan says ${does}. That is right as well.` : `Your plan says ${does}, and that ${own.grade === "best" ? "was right" : "would have been fine"}.`
         : right ? `Your plan says ${does}. You did well to leave it: that is wrong for this hand.` : `Your plan says ${does}. That is wrong here too.`;
   return { plan, did, text };
 }
