@@ -10,7 +10,7 @@ import { examples, plainly } from "./finding-words.js";
 import * as store from "./store.js";
 import { go, icon } from "./app.js";
 import { SURE, onlySure } from "./trust.js";
-import { activity, analyse, analysisFacts, flatten, mistakeText, suggestDrills } from "./leaks.js";
+import { activity, analyse, analysisFacts, flatten, mistakeText, playedSay, suggestDrills } from "./leaks.js";
 import { MIN_SKILL, direction, drillFor, focusProgress, habits, keyOf, lessonsFor, skillFacts, skillMap, trends, week as weekOf } from "./skills.js";
 import { crowdSay } from "./crowd.js";
 import { GRADES, STREETS, tooFine } from "./model.js";
@@ -379,7 +379,7 @@ export async function show(el) {
   function habit(act) {
     const total = sum(Object.values(act.days));
     const days = Object.keys(act.days).length;
-    return h("p.soft.pg-total", `${count(total, "spot")} on ${count(days, "day")} so far.`);
+    return h("p.soft.pg-total", playedSay(total, days, a.hands));
   }
 
   function results() {

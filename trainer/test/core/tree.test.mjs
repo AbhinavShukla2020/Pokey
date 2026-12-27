@@ -338,3 +338,24 @@ test("classes: reach folded into the chart is an average", () => {
   near(k[12 * 13 + 11], 1 / 4, 1e-6, "AKs");
   near(sum([...k]), 1 / 6 + 1 / 4, 1e-6, "nothing else");
 });
+
+test("a page left open during an update: a file of a later version is read, and a program error is not shown", async () => {
+  const head = { board: "Kd8c5h", betting: { allin: 1, bet: [[0.5], [0.5], [0.5]], raise: [[0.75], [0.75], [0.75]], raises: 2 }, hands: [[0], [1]], weights: [[1000], [1000]], nodes: [], pot: 5, stack: 97, menu: "three", simple: "later", has: 1 };
+  const text = new TextEncoder().encode(JSON.stringify(head));
+  const buf = new ArrayBuffer(4 + text.length);
+  new DataView(buf).setUint32(0, text.length, true);
+  new Uint8Array(buf, 4).set(text);
+  const t = new T.Tree(buf);
+  assert.deepEqual([t.pot, typeof t.has, typeof t.simple], [5, "function", "boolean"]);
+  const { troubleSay } = await import("../../web/js/util.js");
+  let e;
+  try {
+    ({ get menu() { return 1; } }).menu = 2;
+  } catch (x) {
+    e = x;
+  }
+  assert.ok(e instanceof TypeError);
+  assert.match(troubleSay(e), /Load the page again\. Your answers so far are safe/);
+  assert.match(troubleSay(new TypeError("Failed to fetch")), /connection/);
+  assert.equal(troubleSay(new Error("No spot came up. Try again.")), "No spot came up. Try again.");
+});

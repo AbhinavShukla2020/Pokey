@@ -31,6 +31,9 @@ test("flops and turn cards", () => {
   assert.deepEqual(B.turnKinds(c("Js8s3h"), c("8d")[0]), ["pair"]);
   assert.deepEqual(B.turnKinds(c("Js8s3h"), c("2d")[0]), ["blank"]);
   assert.ok(!B.turnKinds(c("JsTd3h"), c("As")[0]).includes("flush"), "one card of a suit is no flush draw");
+  assert.deepEqual(B.turnKinds(c("Ah7h2h"), c("9h")[0]), ["flush"], "a fourth heart does not change little");
+  for (const [flop, card] of [["8h7c6d", "5s"], ["9h8c2d", "7s"], ["Jh9c3d", "Ts"], ["Ah5c4d", "3s"], ["8h8c7d", "6s"]]) assert.ok(B.turnKinds(c(flop), c(card)[0]).includes("straight"), `${card} on ${flop} brings straights`);
+  for (const [flop, card] of [["8h7c6d", "2s"], ["Kh9c2d", "Ts"], ["Jh8c3d", "2d"]]) assert.deepEqual(B.turnKinds(c(flop), c(card)[0]), ["blank"], `${card} on ${flop} brings none, or one gutshot`);
 });
 
 test("seats are the same seat at tables of other sizes", () => {
@@ -120,6 +123,15 @@ test("the count and its words", () => {
   // A right play that costs too little to tell counts for nothing either way.
   const tie = run([deal("AhQh", 0, 0.02), deal("7h6h", 1)]);
   assert.equal(tie.how !== "loses", true);
+  // Flops that say different things: where another draw of them could turn the verdict there is none.
+  const mixed = (n, of) => { const t = C.begin(); for (let i = 0; i < n; i++) C.count(t, p, { board: "AsKd4c", all: [deal("AhQh", i % of ? 1 : 0, 0.7), deal("7h6h", 1)] }); return C.sumUp(t, p); };
+  const open = mixed(24, 6);
+  assert.equal(open.how, "unsure", `${open.sure}`);
+  const w = C.verdict(p, open);
+  assert.match(w.head + w.lines.join(" "), /^Not enough flops to be sure.*on 24 flops.*could be a different one/);
+  assert.doesNotMatch(w.lines.join(" "), /goes wrong|is better than/);
+  assert.equal(run([deal("AhQh", 1), deal("7h6h", 1)], 24).sure, 1);
+  assert.match(C.verdict(p, { ...good, only: 6 }).lines.join(" "), /Only 6 of our solved flops fit this plan, and all of them were looked at/);
   // Silent about a kind of hand: said, and not counted as right.
   const half = { ...p, does: { miss: "small" } };
   const t = C.begin();
@@ -192,4 +204,17 @@ test("the tutor sees the plans", async () => {
   assert.match((await T.planLines(d))[0], /plan of their own for this spot/);
   assert.deepEqual(await T.planLines({ ...d, history: [...d.history.slice(0, 1), "CO raises to 2.5", "BTN raises to 8", ...d.history.slice(2)] }), [], "not in a re-raised pot");
   B.dropPlan(u);
+});
+
+test("a verdict never says more than ten of ten, and says apart what the plan leaves out and what could not be tried", () => {
+  const none = { sign: "", t: 0, flops: Array(6).fill("AsKd4c"), how: "few", unsure: 1, silent: 0, right: 0, cost: 0, bb: 0, by: [], show: [] };
+  assert.match(C.verdict(plan(), none).lines.join(" "), /(^| )10 of 10 hands could not be graded/);
+  // Facing a raise with nothing left but fold and call: "raise" cannot be done, which is not the same as saying nothing.
+  const p = plan({ facing: "raise", does: { ...every("fold"), strong: "raise" } });
+  const d = { street: 1, board: c("Ks8d3h"), key: "x|1.2", pot: 20, toCall: 6, acts: [{ t: "f" }, { t: "c" }], freq: [0, 1], ev: [0, 5], seats: [{ name: "BTN", stack: 80 }], hero: { seat: 0, cards: c("8s8h") }, view: {} };
+  const t = C.count(C.begin(), p, { board: "Ks8d3h", all: [{ d, w: 1 }] });
+  const r = C.sumUp(t, p);
+  assert.deepEqual([r.silent, r.none], [0, 1]);
+  const said = C.verdict(p, r).lines.join(" ");
+  assert.ok(/would raise once more were not tested/.test(said) && !/says nothing/.test(said), said);
 });

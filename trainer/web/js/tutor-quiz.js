@@ -209,7 +209,7 @@ export async function quizCard(a, ctx, env) {
     prepare(id, rounds(chat));
     const { why } = await import("./why.js");
     const dr = await import("./drills.js");
-    const d = d0 || (await dr.replay({ ...answered(q, i) }).catch(() => null));
+    const d = d0 || (await dr.replay({ ...answered(q, i) }, { exact: true }).catch(() => null));
     let words = { lines: [], tip: "", nums: [] };
     if (d) {
       await dr.rangeEquity(d);

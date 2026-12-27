@@ -1,5 +1,5 @@
 // Practice: pick a drill, then answer spot after spot with the solver's view of each choice.
-import { h, fill, bb, day, feel, felt, pct, signed, sum, toast, uid } from "./util.js";
+import { h, fill, bb, day, feel, felt, pct, signed, sum, toast, troubleSay, uid } from "./util.js";
 import { without } from "./join.js";
 import { CLASS, classOf, className } from "./cards.js";
 import { headingOf, never } from "./honest.js";
@@ -564,11 +564,13 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
   const base = Math.max(d.pot, d.street ? 1 : 5);
   const value = (x) => Math.max(...x.all.map((j) => d.ev[j]));
   const rival = !g.close ? null : groups.filter((x) => x !== mine).sort((x, y) => (d.ev ? value(y) - value(x) : share(y) - share(x)))[0];
-  const cost = checked(d.freq, i) && !g.tied && counts(g) ? `${byCheck(d)}${d.freq.words && byCheck(d).includes("count") ? ", not by our chart" : " than our chart"}` : g.tied ? `${cap(tieSay(g))}. It does not count for or against you` : !counts(g) ? (g.near !== undefined ? `${value2(g.near)} behind: does not count` : `${unsureSay(g, value2)} does not count for or against you`) : g.close ? (d.ev ? `${cap(word(mine))} and ${word(rival)} are worth about the same` : `The solver does both: ${word(mine)} ${pct(share(mine))}, ${word(rival)} ${pct(share(rival))}`)
-    : g.loss === null ? g.score === 100 ? `The solver does this ${pct(share(mine))} of the time`
+  // The share is that of betting or raising, whatever the size. Where a size was picked and the tiles show how that one does, the words say so.
+  const does = kinds && !simple && isAggro(d.acts[i]) && share(mine) - d.freq[i] >= 0.01 ? `The solver ${d.acts[i].t === "b" ? "bets" : "raises"} ${pct(share(mine))} of the time, in several sizes` : `The solver does this ${pct(share(mine))} of the time`;
+  const cost = checked(d.freq, i) && !g.tied && counts(g) ? `${byCheck(d)}${d.freq.words && byCheck(d).includes("count") ? ", not by our chart" : " than our chart"}` : g.tied ? `${cap(tieSay(g))}. It does not count for or against you` : !counts(g) ? (g.near !== undefined ? `${g.near < 0.005 ? "A hair" : value2(g.near)} behind: does not count` : `${unsureSay(g, value2)} does not count for or against you`) : g.close ? (d.ev ? `${cap(word(mine))} and ${word(rival)} are worth about the same` : `The solver does both: ${word(mine)} ${pct(share(mine))}, ${word(rival)} ${pct(share(rival))}`)
+    : g.loss === null ? g.score === 100 ? does
       : share(mine) < 0.005 ? `${cap(word(mine))} is almost never the solver's play` : `${cap(word(mine))} is the solver's play ${pct(share(mine))} of the time`
-    : g.loss < 0.005 ? share(mine) < 0.3 ? "Worth as much as the solver's usual play" : `The solver does this ${pct(share(mine))} of the time`
-    : g.score === 100 ? (g.share < slight(d) ? `Too close to matter: ${value2(g.loss)}` : `The solver does this ${pct(share(mine))} of the time, worth ${value2(g.loss)} less`)
+    : g.loss < 0.005 ? share(mine) < 0.3 ? "Worth as much as the solver's usual play" : does
+    : g.score === 100 ? (g.share < slight(d) ? `Too close to matter: ${value2(g.loss)}` : `${does}, worth ${value2(g.loss)} less`)
     : `Costs ${never(d.freq[i]) ? "about " : ""}${value2(g.loss)}, ${pct(g.loss / d.pot, g.loss / d.pot < 0.1 ? 1 : 0)} of the pot`;
   const label = headingOf(d, i, g);
   // For a new player the words below say why; what it costs is one plain amount, and how often the solver does it is on the tiles.
@@ -845,8 +847,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   };
   const trouble = (e) => {
     if (gone) return;
-    const say = String(e?.message || "");
-    const text = /fetch|import|network/i.test(say) ? "Check your connection and try again. Your answers so far are safe." : /^[A-Z]/.test(say) && !/Error/.test(say) ? say : "The solver could not make this one. Try again.";
+    const text = troubleSay(e);
     fill(stage, h("div.load", { role: "alert" }, h("h2", e?.offLine ? "This hand ends here" : "No spot this time"), h("p", text)));
     fill(fb);
     fill(dock, btn(".main", feed && hand ? "Next spot" : "Try again", () => (feed ? next() : newHand())), mode === "endless" && choice() === "post" && toBoth(), partly() && chosen.whole && btn("", "Deal all of it", dealAll), btn("", "Choose another drill", finish));
@@ -1770,7 +1771,7 @@ export async function show(el, opts = {}) {
       dealt = true;
       return d;
     };
-    start(el, { mode: "drill", d: { id: opts.spot.d || "example", street: opts.spot.s, make, own: true }, title: "From the tutor", exit });
+    start(el, { mode: "drill", d: { id: opts.spot.d || "example", street: opts.spot.s, make, own: true }, title: /^book-/.test(opts.spot.d) ? "My plan" : "From the tutor", exit });
   }
   else if (opts.mode === "review" && !cards().length) {
     picker(el);

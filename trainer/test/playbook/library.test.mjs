@@ -68,12 +68,27 @@ it("a check: only stored flops, in short time, and sizes left open", async () =>
   const steps = [];
   const c = await C.checkPlan(p, { onStep: (x) => steps.push(x) });
   assert.ok(!steps.some((x) => x.solving), "nothing was solved");
-  assert.equal(c.flops.length, 6);
-  assert.equal(new Set(c.flops).size, 6);
+  assert.equal(c.flops.length, C.FLOPS);
+  assert.equal(new Set(c.flops).size, C.FLOPS);
+  const few = plan({ hero: "BTN", foe: "BB", flop: { high: "ace", suits: "mono" }, does: every("small") });
+  const d = await C.checkPlan(few);
+  assert.ok(d.only < C.FLOPS && d.flops.length === d.only && C.verdict(few, d).lines.join(" ").includes(`Only ${d.only} of our solved flops fit`), "fewer are all taken, and counted");
   assert.ok(c.coarse && c.by.find((x) => x.h === "top").act === "bet");
   const v = C.verdict(p, c);
   console.log(v.head, "|", v.lines.join(" "));
-  assert.match(v.lines.join(" "), /not how much/);
+  assert.match(v.lines.join(" "), /not yet which size/);
   const all = await C.flopsFor(p);
   assert.ok(all.all.every((x) => /^btn-bb-A/.test(x.from.id)), "the files of that pot and flop");
+});
+
+it("a hand of the check is followed by others like it, not by itself again", async () => {
+  const p = plan({ hero: "BTN", foe: "BB", flop: { high: "ace" }, does: every("check") });
+  const u = B.savePlan(p);
+  const spot = C.asSpot(B.planOf(u), (await C.checkPlan(p)).show[0]);
+  assert.equal((await drills.replay(spot)).hero.cards.join(), spot.c.join());
+  const next = [];
+  for (let i = 0; i < 6; i++) next.push(await drills.similar(spot, { now: true }));
+  assert.ok(new Set(next.map((d) => d.key + d.hero.cards)).size > 2, next.map((d) => d.key).join());
+  assert.ok(next.every((d) => B.planBehind(d)), "and they belong to the plan's drill");
+  B.dropPlan(u);
 });

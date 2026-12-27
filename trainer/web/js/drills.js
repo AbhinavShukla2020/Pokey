@@ -26,7 +26,7 @@ import { parseRange } from "./theory.js";
 import { ROUGH, outOfOrder, disorder } from "./tutor-facts.js";
 import { drillNames, drillWeights, flatten, handKind } from "./leaks.js";
 import * as store from "./store.js";
-import { flopFits, kindOfHand, planName, planOf, planSay, seatNo, handsOn, turnFits, uidOf } from "./playbook.js";
+import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, handsOn, turnFits, uidOf } from "./playbook.js";
 import { SURE, onlySure, sureLine } from "./trust.js";
 import { balance, clearHand, eased, leadOf, narrow, splitOf } from "./beginner.js";
 import { hinted, noLonger } from "./guessed-answers.js";
@@ -1068,7 +1068,11 @@ export async function wholeFlop(p, { entry, p: i }, { signal, onProgress } = {})
 
 /* ---------- old hands and look-alikes ---------- */
 
-/** Rebuild the decision behind a stored answer from its key and cards. */
+/**
+ * Rebuild the decision behind a stored answer from its key and cards. New solutions may offer more choices there than the stored answer had (a third bet
+ * size, all-in on every river): withAnswer() finds the player's own among them, and to be dealt again none is needed. But the key names the way there by the
+ * places of the actions, so where one of them has another size now it leads to another spot. The pot tells. `how.exact`: only with the very same choices, for whoever goes by their places.
+ */
 export async function replay(a, how = {}) {
   const [id, path] = String(a?.k || "").split("|");
   const cards = a?.c;
@@ -1094,7 +1098,7 @@ export async function replay(a, how = {}) {
     // Who acts is known from the stored seat, or failing that from the walk itself.
     const side = p >= 0 ? p : (await walk(entry, steps, 0, null, w)).node.player;
     const d = await postDecision(entry, steps, cards, await walk(entry, steps, side, combo(...cards), w), { drill: a.d });
-    if (Array.isArray(a.acts) && a.acts.length !== d.acts.length) throw new Error("The solver uses other bet sizes in this spot now, so the old answer does not fit any more.");
+    if ((a.pot > 0 && Math.abs(d.pot - a.pot) > 0.03 * a.pot) || (how.exact && Array.isArray(a.acts) && a.acts.length !== d.acts.length)) throw new Error("The solver uses other bet sizes in this spot now, so the old answer does not fit any more.");
     return d;
   };
   return how.background ? inLane(() => run(false)) : first(() => run(true));
@@ -1213,7 +1217,7 @@ async function alike(a, opt) {
     const others = flops().flatMap((e) => tellAt(e, from.players || 6) || []).filter((e) => lineKey(e) === lineKey(from) && canon(e.board) !== canon(from.board) && alike(e) >= Math.max(1, look.length - 1));
     const best = others.filter((e) => alike(e) === Math.max(...others.map(alike)));
     const kind = handKind(a);
-    const facing = a.d === "vs-raise" ? "raise" : a.acts.some((x) => x[0] === "f") ? "bet" : "check";
+    const facing = a.d === "vs-raise" || planBehind({ drill: a.d })?.facing === "raise" ? "raise" : a.acts.some((x) => x[0] === "f") ? "bet" : "check";
     if (!best.length && !onHand(from)) throw noFlop(GONE);
     const sides = (best.length && (Math.random() < 0.6 || !onHand(from)) ? best : [from]).map((entry) => ({ entry, p }));
     // Asked for by its own hand: a spot the solver is less sure of has look-alikes too, whatever its drill deals by itself.

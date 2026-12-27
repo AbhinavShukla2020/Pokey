@@ -322,7 +322,7 @@ export function because(d, i) {
   const reason = () => (isAggro(best) ? betting(d, m, m.bets[top], out, gap, stake, alt) : best.t === "x" ? checking(d, m, m.bets[alt], out, gap, stake)
     : best.t === "f" ? folding(d, m, m.bets[alt], out, slight(d) * stake) : calling(d, m, m.bets[alt], out, gap, stake));
   const none = slight(d, gap > 0 ? alt : undefined);
-  if (margin(d) > none && gap / stake < margin(d) && Math.abs(gap) / stake >= none) {
+  if (margin(d) > none && gap / stake < margin(d) && Math.abs(gap) / stake >= none && two(gap) !== "0") {
     // The solver has a play here, and its words must not take back what the grade says: no "not sure", but how little the other choice costs.
     const lead = gap > 0 ? `${cap(ing(best))} comes out ${two(gap)} bb ahead of ${ing(d.acts[alt])} here. That is less than this solution can be off, so ${ing(d.acts[alt])} cannot be called a mistake.`
       : `The solver ${does(best)} most often here, while ${ing(d.acts[alt])} comes out ${two(gap)} bb ahead. That is less than this solution can be off, so neither can be called a mistake.`;

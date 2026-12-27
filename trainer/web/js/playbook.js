@@ -33,7 +33,7 @@ export const FLOP = {
   suits: [["rainbow", "Three suits", "three suits"], ["two", "Two suits", "two suits"], ["mono", "One suit", "one suit"]],
   shape: [["spread", "Spread out", "spread out"], ["connected", "Connected", "connected"], ["paired", "Paired", "paired"]],
 };
-export const TURN = [["flush", "Flush comes in", "the flush comes in"], ["over", "Higher card", "a card higher than the flop comes"], ["pair", "Board pairs", "the board pairs"], ["blank", "Changes little", "the turn changes little"]];
+export const TURN = [["flush", "Flush comes in", "the flush comes in"], ["straight", "Straight comes in", "a straight comes in"], ["over", "Higher card", "a card higher than the flop comes"], ["pair", "Board pairs", "the board pairs"], ["blank", "Changes little", "the turn changes little"]];
 /** What a plan can say, by what the player faces: key, on a button, in a sentence, in the past. */
 export const DOES = {
   check: [["check", "Check", "check", "checking"], ["small", "Bet small", "bet small", "betting small"], ["big", "Bet big", "bet big", "betting big"], ["bet", "Bet any size", "bet", "betting"]],
@@ -96,10 +96,26 @@ export function flopKind(cards) {
   const s = new Set(cards.slice(0, 3).map(suit)).size;
   return { high: r[0] === 12 ? "ace" : r[0] > 9 ? "face" : "low", suits: ["", "mono", "two", "rainbow"][s], shape: new Set(r).size < 3 ? "paired" : r[0] - r[2] <= 4 ? "connected" : "spread" };
 }
+/** Pairs of ranks that make a straight with these board cards, the ace low as well. */
+const straights = (board) => {
+  const has = new Set(board.flatMap((c) => (rank(c) === 12 ? [12, -1] : [rank(c)])));
+  const out = new Set();
+  for (let low = -1; low < 9; low++) {
+    const gap = [0, 1, 2, 3, 4].map((i) => low + i).filter((x) => !has.has(x)).map((x) => (x < 0 ? 12 : x));
+    if (gap.length < 3) for (let a = 0; a < 13; a++) for (let b = 0; b <= a; b++) if (gap.every((x) => x === a || x === b)) out.add(`${a},${b}`);
+  }
+  return out;
+};
+/** Does the turn card bring straights that players draw to? One that only a single gutshot makes, such as QJ when a ten comes on K92, is none. */
+const straightens = (flop, card) => {
+  const before = straights(flop);
+  return [...straights([...flop, card])].filter((x) => !before.has(x)).length > 1;
+};
 /** Everything a turn card does: a higher card can bring the flush as well. */
 export function turnKinds(flop, card) {
   const out = [];
-  if (flop.filter((c) => suit(c) === suit(card)).length === 2) out.push("flush");
+  if (flop.filter((c) => suit(c) === suit(card)).length > 1) out.push("flush");
+  if (straightens(flop, card)) out.push("straight");
   if (flop.every((c) => rank(card) > rank(c))) out.push("over");
   if (flop.some((c) => rank(c) === rank(card))) out.push("pair");
   return out.length ? out : ["blank"];

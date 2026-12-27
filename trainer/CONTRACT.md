@@ -108,7 +108,8 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
 ## Modules other modules rely on (exact exports)
 
 * `js/drills.js` (practice): `DRILLS: [{id, name, group, street, blurb, make(opt) -> Promise<Decision>}]`,
-  `drill(id)`, `replay(attempt) -> Promise<Decision>` rebuilds a decision from a stored attempt,
+  `drill(id)`, `replay(attempt, { exact }) -> Promise<Decision>` rebuilds a decision from a stored attempt
+  (one whose spot has more sizes today still opens, with the answer found by its size; `exact` refuses it, for callers that go by an action's place),
   `rangeSummary(decision) -> string[]` short factual lines about both ranges at this point (used by the tutor).
   Practice is endless: drills generate new spots until the player stops. Also exports `customDrill(spec)`,
   `validateSpec(spec) -> {ok, error, spec}` and `SPEC_HELP`; `go("practice", {spec})` starts a custom drill.
@@ -420,7 +421,7 @@ The player's own plans for spots after the flop. `playbook.js` has the words, st
 * A bet of up to 60% of the pot is small (`SMALL`). Where the tree has only one size, only betting itself is judged.
 * The check takes whole flops of the plan's kind from the library, picked at random among those `usable()` lets through (`flopsFor(p)`), never one solved on the device, plays every hand of the range the plan's way and grades it with `grade()`. Never build it on what a drill deals: drills lean towards clear and hard hands, so shares from them say nothing about the plan.
 * Only spots of `trust.js` are checked, also when the player practises every kind of spot. `cannot(p)` says why not: three or more players, limped and re-raised pots, seats without such a pot. Hands without a grade are left out and counted (`unsure`).
-* A plan without a check that fits it (`checkOf`) is "not checked", everywhere, for the tutor too. The words "holds" or "right" need six flops and a grade for a third of the hands; with fewer the page says how many fit and gives no verdict. `note` is the player's opinion: show it as theirs, never as checked.
+* A plan without a check that fits it (`checkOf`) is "not checked", everywhere, for the tutor too. The words "holds" or "right" need six flops and a grade for a third of the hands; with fewer the page says how many fit and gives no verdict. A check takes 24 flops (`FLOPS`), or all that fit where they are fewer (`only` in the result), and 48 on request. Its flops are then drawn anew 200 times (`sureOf`): where fewer than 80% of the draws, or 90% with fewer than 24 flops, lead to the same verdict, there is none (`how: "unsure"`, "Not enough flops to be sure"). `note` is the player's opinion: show it as theirs, never as checked.
 * On flops solved with one river size (`roughSizes`) "bet small" and "bet big" are both checked as "bet" (`coarse` in the result), the page says so (`NO_SIZES`), and a plan with sizes is never said to hold as a whole.
 * After an answer two things are said apart: was the plan followed, and was the play right.
 * For studying: nothing here reads a table or a poker site.

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { FINDINGS } from "../../web/js/patterns.js";
 import { examples, plainly } from "../../web/js/finding-words.js";
 import { flatten } from "../../web/js/leaks.js";
+import { day } from "../../web/js/util.js";
 
 const CROWD = ["facing-fold", "facing-call", "facing-raise", "first-check", "first-raise"].flatMap((k) => ["", "-flop", "-turn", "-river"].map((s) => `crowd-${k}${s}`));
 
@@ -25,4 +26,15 @@ test("an example of a finding is a mistake of that kind, dearest first", () => {
   assert.deepEqual(examples("facing-fold-river", all).map((h) => h.t), [2, 1]);
   assert.deepEqual(examples("facing-raise-river", all).map((h) => h.t), [4]);
   assert.deepEqual(examples("nothing", all), []);
+});
+
+test("all that was played and what the results rest on are two numbers, and Progress says why", async () => {
+  const { activity, playedSay } = await import("../../web/js/leaks.js");
+  const hand = (g, i) => ({ t: 1e12 + i, k: "x|0", d: "open", s: 0, acts: ["f", "r2.5"], a: 1, f: [0, 100], g });
+  const sessions = [{ id: "a", hands: ["best", "mistake", "unsure", "good", "unsure"].map(hand) }];
+  const [played, graded] = [Object.values(activity(sessions, day).days)[0], flatten(sessions).length];
+  assert.deepEqual([played, graded], [5, 3]);
+  assert.equal(playedSay(played, 1, graded), "5 spots on 1 day so far. Your results rest on 3 of them. The other 2 have no grade or were a guess.");
+  assert.equal(playedSay(3, 2, 3), "3 spots on 2 days so far.");
+  assert.match(playedSay(4, 1, 3), /The other one has no grade or was a guess\./);
 });

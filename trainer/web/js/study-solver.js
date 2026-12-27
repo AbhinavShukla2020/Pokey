@@ -128,7 +128,7 @@ export async function show(el, opt, ctx) {
       const go = (x, text) => h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", x ? { id: x.id } : {}) }, text);
       if (own) return say(h("p", `This flop is solved already for these two players. For your own ranges or bet sizes, add a turn card.`), go(own, "Open the solved flop"));
       const near = mine[0]?.[1];
-      say(h("p", `${NOT_STORED} ${turn}`), near ? go(near, `Open the closest solved flop, ${prettyAll(near.board)}`) : ix.length > 0 && go(null, "Open solved flops"));
+      say(h("p", `${NOT_STORED} ${turn}`), near ? go(near, `Open the closest solved flop, ${prettyAll(parse(near.board))}`) : ix.length > 0 && go(null, "Open solved flops"));
     };
 
     const typed = h("input", { type: "text", placeholder: "Or type it: Kd 8c 5h 2s", spellcheck: "false", autocapitalize: "off", autocomplete: "off", "aria-label": "Board as text" });

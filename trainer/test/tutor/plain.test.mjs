@@ -9,7 +9,7 @@ process.env.FLOPS = dir;
 const { TIPS, judge, sample, seldom, settledPrice } = await import("./claims.mjs");
 const { BANNED, plainPost, plainPre, sentences } = await import("./plain-claims.mjs");
 const { preTruth } = await import("./pre-claims.mjs");
-const { decision, drills, load, stop } = await import("./app.mjs");
+const { decision, drills, load, model, stop } = await import("./app.mjs");
 const { why } = await load("why.js");
 const { forget } = await load("told.js");
 const { times } = await load("plain.js");
@@ -46,6 +46,77 @@ test("a false reason for a river bet is found", () => {
     const no = all.filter(({ d, t }) => d.street > 1 && !(d.toCall > 0) && t.does === "x").map(({ d, t }) => plainPost({ text: words(d.seats.find((s, i) => !s.folded && i !== d.hero.seat).name), tip }, t, d, t.at, know)[0]);
     assert.ok(no.length >= 5 && no.every((y) => kind.test(y.kind)) && no.some((y) => y.ok === false), String(kind));
   }
+});
+
+test("a call with the board as the whole hand names no worse hands", async () => {
+  const { strength } = await load("dealer.js");
+  // A straight on the board under a call of the solver: the same spot and its numbers with other cards, so that the hand is the board.
+  const x = all.find(({ d, t }) => d.street === 3 && t.does === "c" && why(d, t.at).plain?.code === "price");
+  const d = Object.assign(Object.create(Object.getPrototypeOf(x.d)), x.d, { board: [16, 5, 1, 12, 8], hero: { ...x.d.hero, cards: [13, 9] } });
+  assert.equal(strength([...d.hero.cards, ...d.board]), strength(d.board));
+  const said = why(d, x.t.at).plain.text;
+  assert.doesNotMatch(said, /worse hands/);
+});
+
+test("a call with a draw that is behind names the draw", async () => {
+  let n = 0;
+  for (const { d, t } of all) {
+    const p = d.street < 3 && t.does === "c" && t.beats < 0.4 && why(d, t.at).plain;
+    if (!p || p.code !== "price" || !/^(flush|straight|gutshot)/.test((await load("cards.js")).read(d.hero.cards, d.board).draws.find((y) => y.k !== "backdoor")?.k || "")) continue;
+    n++;
+    assert.match(p.text, /makes a flush|makes a straight|can make a straight/, p.text);
+  }
+  assert.ok(n > 0, `${n} calls with a draw`);
+});
+
+test("a wrong raise is told what is wrong with the raise, not the price of a call", async () => {
+  let [n, blind] = [0, 0];
+  const about = (d, i) => why(d, i).plain;
+  for (const { d, t } of all) {
+    if (!(d.toCall > 0) || !["f", "c"].includes(t.does)) continue;
+    for (const [i, a] of d.acts.entries()) {
+      const g = model.grade(d, i);
+      if (!model.isAggro(a) || !model.counts(g) || g.score === 100) continue;
+      // As solved, and as where the solution does not hold what follows the raise.
+      for (const x of [d, Object.assign(Object.create(Object.getPrototypeOf(d)), d, { meet: { ...d.meet, bets: d.meet.bets.map((b, j) => (j === i ? null : b)) } })]) {
+        const p = about(x, i);
+        if (!["price", "rake", "later", "implied"].includes(p?.code)) continue;
+        x === d ? n++ : blind++;
+        assert.match(p.text, /[Aa] raise|going all-in|Going all-in/, p.text);
+        assert.doesNotMatch(p.text, /you need to win|house takes|folding would give up|more bets are coming/, p.text);
+        assert.match(p.tip, /raise/, p.tip);
+      }
+    }
+  }
+  // A call worth nothing on balance is not said to make money.
+  for await (const { d: solved } of sample(dir, 1, ["btn-bb4-Kd8c5h"])) if (solved.key.endsWith("|0.1.1.Ah.0.0.3c.0.1") && solved.hero.cards.join() === "44,40") {
+    const d = Object.assign(Object.create(Object.getPrototypeOf(solved)), solved, { meet: { ...solved.meet, bets: solved.meet.bets.map(() => null) } });
+    forget();
+    const i = d.acts.findLastIndex((a) => model.isAggro(a));
+    assert.match(about(d, i).text, /A call makes money here/);
+    const call = d.ev[d.acts.findIndex((a) => a.t === "c")];
+    const zero = Object.assign(Object.create(Object.getPrototypeOf(d)), d, { ev: d.ev.map((v, j) => (d.acts[j].t === "f" ? v : v - call)) });
+    assert.match(about(zero, i).text, /A call only breaks even here/);
+    blind += 100;
+  }
+  assert.ok(blind > 100, "the hand was there");
+  assert.ok(n > 5 && blind > 105, `${n} and ${blind} wrong raises`);
+});
+
+test("what is said of the price fits the size of the bet", () => {
+  // The same call against a bet of a third of the pot and against one of the whole pot, asked for often enough to hear every rule.
+  const x = all.find(({ d, t }) => d.toCall > 0 && t.does === "c" && d.street === 3 && why(d, t.at).plain?.code === "price" && /The (smaller|bigger) the bet|You do not need/.test(why(d, t.at).plain.tip));
+  const tips = (of) => {
+    forget();
+    const d = Object.assign(Object.create(Object.getPrototypeOf(x.d)), x.d, { toCall: (x.d.pot * of) / (1 + of) });
+    return new Set([1, 2, 3, 4, 5, 6].map(() => why(d, x.t.at).plain.tip.slice(0, 40)));
+  };
+  const [small, big] = [tips(0.33), tips(1)].map((l) => [...l].join(" "));
+  assert.match(small, /The smaller the bet, the less/);
+  assert.doesNotMatch(small, /The bigger the bet/);
+  assert.match(big, /The bigger the bet, the more often/);
+  assert.doesNotMatch(big, /The smaller the bet/);
+  forget();
 });
 
 test("a hand named as an example must do what is said, and be on the right side", () => {
