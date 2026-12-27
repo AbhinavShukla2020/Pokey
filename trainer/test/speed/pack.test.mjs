@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { at100, pack, packSolved, prepare, read, reader } from "../../pack.mjs";
-import { bytesOf } from "../../web/js/stored.js";
+import { bytesOf, entries } from "../../web/js/stored.js";
 import { lists, needs, texts } from "../../loads.mjs";
 
 const { limited } = createRequire(import.meta.url)("../phone/limits.cjs");
@@ -251,7 +251,7 @@ test("a copy made ready names files that are there, and other names for other co
       const page = fs.readFileSync(path.join(dir, "index.html"), "utf8");
       const k = JSON.parse(page.match(/<meta name="pokey-data" content='([^']+)'>/)[1]);
       for (const f of [k.engine, ...k.tables, k.flops, "data/engine.wasm"]) assert.ok(fs.existsSync(path.join(dir, f)), f); // the plain engine for pages and scripts of older versions
-      const l = JSON.parse(fs.readFileSync(path.join(dir, k.flops), "utf8"));
+      const l = entries(JSON.parse(fs.readFileSync(path.join(dir, k.flops), "utf8")));
       assert.ok(l.length && l.every((x) => fs.existsSync(path.join(dir, x.file))));
       assert.ok(page.includes(`href="${k.flops}"`) && !page.includes("data/flops/index.json"), "the list is asked for ahead under its name");
       assert.ok(!fs.readdirSync(dir, { recursive: true }).some((f) => f.endsWith(".bin")), "no file of raw bytes");

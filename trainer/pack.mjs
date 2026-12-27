@@ -11,7 +11,7 @@ import vm from "node:vm";
 import zlib from "node:zlib";
 import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { chartsText, solvedText } from "./plain.mjs";
+import { chartsText, listText, packText, solvedText } from "./plain.mjs";
 
 const HANDS = 169;
 const sha = (b) => createHash("sha256").update(b).digest("hex");
@@ -60,12 +60,34 @@ export function packSolved(b, bytesOf) {
   return text;
 }
 
+/** The most text that several flops in one file may come to. A flop alone has 40 to 90 kB, or 0.4 to 2 MB with turns; those stay alone. */
+export const TOGETHER = 600e3;
+/**
+ * Which flops go into one file: neighbours in the list, of one kind of pot, for as long as there is room. `list`: [{match, id, text}].
+ * New flops come last in their pot, so the files before them stay as they are and nobody fetches those again.
+ */
+export function together(list, most = TOGETHER) {
+  const out = [];
+  const open = new Map();
+  for (const x of list) {
+    const size = Buffer.byteLength(x.text);
+    const o = open.get(x.match);
+    if (o && size < most / 2 && o.size + size <= most) o.size += size, o.flops.push(x);
+    else {
+      const next = { match: x.match, size, flops: [x] };
+      out.push(next);
+      if (size < most / 2) open.set(x.match, next); // a big one leaves the open file of its pot open
+    }
+  }
+  return out;
+}
+
 export async function prepare(dir) {
   const at = (f) => path.join(dir, f);
   const raw = fs.readFileSync(at("data/preflop.bin"));
   const charts = pack(raw, reader(at("js/worker.js")));
   if (!charts) throw new Error("preflop.bin is of a kind that pack.mjs does not know: nothing was written");
-  const { bytesOf } = await import(pathToFileURL(at("js/stored.js")));
+  const { bytesOf, entries } = await import(pathToFileURL(at("js/stored.js")));
   const names = {};
   const gone = ["data/preflop.bin"]; // what has another form in the copy
   const later = []; // nothing is written before everything has been checked
@@ -79,12 +101,22 @@ export async function prepare(dir) {
   for (const kind of ["flops", "multi"]) {
     const list = `data/${kind}/index.json`;
     if (!fs.existsSync(at(list))) continue;
-    const l = JSON.parse(fs.readFileSync(at(list), "utf8")).map((x) => {
+    const plain = JSON.parse(fs.readFileSync(at(list), "utf8"));
+    const texts = plain.map((x) => {
       const file = `data/${kind}/${x.id}.bin`;
       gone.push(file);
-      return { ...x, file: put(`${kind}/${x.id}`, ".json", packSolved(fs.readFileSync(at(file)), bytesOf)) };
+      return { match: x.match, id: x.id, text: packSolved(fs.readFileSync(at(file)), bytesOf) };
     });
-    names[kind] = put(`${kind}/index`, ".json", `[\n${l.map((x) => JSON.stringify(x)).join(",\n")}\n]\n`);
+    const file = {};
+    for (const { match, flops } of kind === "flops" ? together(texts) : texts.map((x) => ({ flops: [x] }))) {
+      const one = flops.length === 1;
+      const name = one ? put(`${kind}/${flops[0].id}`, ".json", flops[0].text) : put(`${kind}/${match}-${flops.length}`, ".json", packText(flops.map((x) => [x.id, x.text])));
+      for (const x of flops) file[x.id] = name;
+    }
+    const l = plain.map((x) => ({ ...x, file: file[x.id] }));
+    const short = kind === "flops" && l.length ? listText(l) : null;
+    if (short && JSON.stringify(entries(JSON.parse(short))) !== JSON.stringify(l)) throw new Error("the list of flops does not come out the same: nothing was written");
+    names[kind] = put(`${kind}/index`, ".json", short || `[\n${l.map((x) => JSON.stringify(x)).join(",\n")}\n]\n`);
     gone.push(list);
     page = page.replaceAll(list, names[kind]); // it is asked for ahead
   }
@@ -119,6 +151,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const add = (l) => l.reduce(([a, b], [x, y]) => [a + x, b + y], [0, 0]).join(" bytes, gzipped ");
   const of = (kind) => Object.keys(sizes).filter((f) => f.startsWith(`data/${kind}/`) && f !== names[kind]);
   names.tables.forEach((f, i) => console.error(`${i ? "other stacks" : "charts at 100 bb"}: ${add([sizes[f]])}`));
-  for (const kind of ["flops", "multi"]) if (names[kind]) console.error(`${of(kind).length} ${kind}: ${add(of(kind).map((f) => sizes[f]))}`);
+  for (const kind of ["flops", "multi"]) if (names[kind]) console.error(`${kind} in ${of(kind).length} files: ${add(of(kind).map((f) => sizes[f]))}`);
   console.error("all of them come out the same to the last byte");
 }
