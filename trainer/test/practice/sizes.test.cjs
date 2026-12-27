@@ -2,6 +2,7 @@
 // solution can tell that a hand bets, not how much (js/menu.js). Also: every answer fits a small phone.
 const { chromium } = require("playwright");
 const url = process.env.URL || "http://localhost:8123/";
+const MIXED = { t: 1, k: "btn-bb-Jh7s4s|0", d: "cbet-ip", s: 1, c: [8, 9], b: [38, 23, 11], p: "BTN", a: 2, acts: ["x", "b1.81", "b4.12", "b7.15"], f: [0, 0, 43, 57], e: [10.79, 11.54, 11.62, 11.6], g: "best", l: 0, pot: 5.5, n: "BTN vs BB, raised pot", off: 0.001 };
 let failed = 0;
 const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.log("FAIL " + what)));
 (async () => {
@@ -34,6 +35,11 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     if (r.under > 0) tall.push(`${Math.round(r.under)} px: ${r.grade}`);
     await p.goto(url + "#home");
   }
+  // A size was picked, and the tiles show how often the solver takes that one. The words beside the grade speak of betting at all, and must not read as if they spoke of the size.
+  await p.evaluate(async (spot) => (await import("/js/app.js")).go("practice", { attempt: spot }), MIXED);
+  await p.waitForSelector(".pr-grade");
+  const mixed = await p.evaluate(() => ({ line: document.querySelector(".pr-grade .num").innerText, tile: document.querySelector(".pr-dock .act:nth-child(3)")?.innerText || document.querySelector(".pr-dock").innerText }));
+  ok(/^The solver bets \d+% of the time, in several sizes/.test(mixed.line), `"${mixed.line}" beside ${mixed.tile.replace(/\s+/g, " ")}`);
   ok(n > 20 && better > 3, `${n} answers looked at, ${better} name a better play`);
   ok(!said.length, "none names a size " + said.slice(0, 3).join(" | "));
   ok(tall.length <= 1, "the reason fits above Next " + tall.slice(0, 3).join(" | "));
