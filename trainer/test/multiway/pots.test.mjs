@@ -249,12 +249,16 @@ test("lessons: in the course once, and their questions can be answered", async (
   assert.ok((await Live.versions("btn-sb-bb")).length > 0);
 });
 
-test("with one opponent the stored river agrees with the exact two-player solver", async () => {
-  const { Tree } = await load("tree.js");
+test("with one opponent the stored river agrees with the exact two-player solver", async (ctx) => {
+  const { Tree, LATE } = await load("tree.js");
   const e = ix.find((x) => x.kind === "heads-up" && x.streets.some(([b]) => b.length === 10));
   const pot = await L.openPot(e.id);
   const s = pot.streets.find((x) => x.cards.length === 5);
   const v = pot.node(s.k, []);
+  // The stored pot has no all-in here, so the exact solve gets none either: the same question for both.
+  const allinSpr = LATE.river.allinSpr;
+  LATE.river.allinSpr = 0;
+  ctx.after(() => (LATE.river.allinSpr = allinSpr));
   const t = await new Tree({ board: v.board, ranges: v.reach, pot: v.pot, stacks: v.stacks, rake: "micro", sizes: { riverBet: [0.33, 0.75], riverRaise: [0.75], maxRaises: 2 } }).node([]);
   assert.deepEqual(t.acts.map((a) => a.t), v.acts.map((a) => a.t));
   // Mixed hands may be mixed another way, so what counts is the money: what the stored play is worth here,
