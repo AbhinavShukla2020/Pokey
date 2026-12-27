@@ -125,8 +125,10 @@ test("leaving early does not make thinking or a long question free", async (t) =
     while (c.seen.length === asked) await pause(20);
     // A second in short steps: on a busy machine one long wait can end before the server has read the first event.
     for (let i = 0; i < 50; i++) await pause(20);
+    // While an answer runs, the most it can cost stands as spent. The real cost replaces that once the server has noticed that nobody listens.
+    const held = used();
     stop.abort();
-    await pause(300);
+    for (let i = 0; i < 500 && used() === held; i++) await pause(20);
   };
   // help.js passes `signal` on; the answer is left while it is still open.
   await leave("think");
