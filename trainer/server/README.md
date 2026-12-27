@@ -37,6 +37,8 @@ For both, put the server behind https, as below.
 
 ## Put it on a host
 
+**`DEPLOY.md` has the whole way step by step**, with prices, Google sign-in and the Claude key. In short:
+
 Any host that runs a container with a persistent volume and gives it an https address will do. From the `trainer` folder:
 
     docker build -f server/Dockerfile -t pokey .
@@ -45,8 +47,8 @@ Any host that runs a container with a persistent volume and gives it an https ad
 On a hosting service:
 
 1. Build from `server/Dockerfile` with the `trainer` folder as the build context.
-2. Mount a persistent volume at `/data`. Without it, every deploy deletes all accounts. The process runs as user 1000,
-   which must be able to write there.
+2. Mount a persistent volume at `/data`. Without it, every deploy deletes all accounts. The server starts as root
+   only to take that folder over, and then runs as user 1000.
 3. Run exactly one copy. The database belongs to one process, and rate limits are counted in its memory.
 4. Send https traffic to port 8080, or set `PORT`. The health check is `/healthz`. Answers from the tutor are streamed,
    so allow requests of at least 5 minutes and do not buffer responses.
@@ -57,8 +59,8 @@ On a hosting service:
        INVITE_CODE=a-long-random-word
        ANTHROPIC_API_KEY=...            in the host's secret store
 
-Without `PUBLIC_ORIGIN` or `TRUST_PROXY`, sign-in at a domain name is refused. After your own accounts exist,
-`SIGNUPS=closed` is safer still: every account can spend your Claude credit, up to the daily limits below (one per account, one for all together).
+Without `PUBLIC_ORIGIN` or `TRUST_PROXY`, sign-in at a domain name is refused. While there is
+a Claude key the server does not start with sign-ups open to everybody: every account can spend your credit, up to the daily limits below.
 
 Then open the address on the phone and add it to the home screen: in Safari, Share, then Add to Home Screen; in Chrome,
 the three-dot menu, then Add to home screen or Install app.
@@ -73,16 +75,32 @@ the three-dot menu, then Add to home screen or Install app.
 | `WEB_DIR` | `trainer/web` | The app's files. |
 | `PUBLIC_ORIGIN` | | The https address people open. Used to refuse requests from other sites and to mark cookies Secure. |
 | `TRUST_PROXY` | off | `1` only behind a proxy that sets `X-Forwarded-For` and `X-Forwarded-Host` itself. The last address in `X-Forwarded-For` is taken as the visitor; if off behind a proxy, all visitors share one rate limit. |
+| `REQUIRE_ACCOUNT` | on when others can reach the server | Without an account there is only the sign-in screen. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | | Sign-in with Google; without both the button is hidden. Its redirect address is `PUBLIC_ORIGIN` + `/api/google/callback`. |
+| `OWNER_EMAILS` | | Who may open Friends: Google accounts with one of these addresses. |
+| `ALLOW_EMAILS` | | Google addresses that may join without a code. Without an invite code nobody else can. |
+| `CLIENT_IP_HEADER` | | A header in which the host puts the visitor's address, such as `fly-client-ip` or `x-real-ip`. |
 | `SIGNUPS` | open | `closed` stops new accounts. |
 | `INVITE_CODE` | | New accounts need this code. Several can be separated by commas. |
 | `MAX_USER_MB` | `50` | History kept per account. |
 | `TUTOR` | on | `off` turns the tutor off even when there are credentials. |
 | `TUTOR_DAILY_REQUESTS` | `200` | Per account and UTC day. |
-| `TUTOR_DAILY_TOKENS` | `1000000` | Per account and UTC day, counted as input tokens at full price (output counts five times, cached input a twentieth). At the listed $4 per million that is about $4 a day at most, plus the answer that crosses the line. |
-| `TUTOR_DAILY_TOTAL` | `3000000` | The same count for all accounts together, deleted ones included. Raise it when many people share the server. |
+| `TUTOR_DAILY_DOLLARS` | `1` | What one person's questions may cost a UTC day, estimated from tokens and list prices. An owner has no such limit. |
+| `TUTOR_DAILY_TOTAL_DOLLARS` | `5` | The same for everybody together, the owner and deleted accounts included. Both can be changed on the Friends page, which then counts instead of these. |
 | `TUTOR_MAX_TOKENS` | `16000` | Longest answer, thinking included. |
 
 `npm start` also reads these from `trainer/server/.env`.
+
+## Accounts, and who sees what
+
+* **Google** proves an address; no email is ever sent. If the address already has a password account here, its password is asked once before the two are joined.
+  If a stranger took a friend's address with a password first, `npm run set-password -- ana@example.com` gives the friend that account.
+* **The owner** signs in with Google and an address in `OWNER_EMAILS`. Signing up with that address and a password is not enough. Without
+  Google, `npm run owner -- you@example.com` makes that account an owner and gives it a new password.
+* **Friends** shows the owner everybody's practice hands, results, studied spots, tutor chats and estimated cost. It can change
+  tutor limits and switch somebody's access off. It cannot change or delete anybody's data.
+* **Everybody is told that first** and has to agree, and it stays written in More, Account and data. The owner sees nothing of anybody who has not agreed.
+* Somebody who was switched off and then deleted the account can be let in again with `npm run owner -- allow ben@example.com`.
 
 ## The tutor and your data
 
@@ -104,5 +122,7 @@ When a safety check declines a question, Anthropic's API automatically has anoth
     npm test
     NODE_PATH=<folder with playwright>/node_modules node test/browser.mjs [folder for screenshots]
 
-The second one drives a real browser through sign-up, sync between two devices, offline use, updates and changing
-accounts. Neither calls Claude.
+    NODE_PATH=<the same> node test/door.mjs [folder for screenshots] [chromium|webkit]
+
+The last one goes through the sign-in screen, a pretend Google, the notice, offline use and the Friends page. The second one drives a real browser through sign-up, sync between two devices, offline use, updates and changing
+accounts. None of them calls Claude or the real Google.

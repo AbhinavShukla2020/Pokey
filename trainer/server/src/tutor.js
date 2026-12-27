@@ -10,12 +10,33 @@ The first message of each conversation comes from the app: it says how to answer
 Keep to poker, this app and learning. If asked for something unrelated, say in one sentence that you can only help with poker here.`;
 
 export class TutorError extends Error {
-  constructor(status, code, message) {
+  /** `why` is for the owner of the server alone. */
+  constructor(status, code, message, why) {
     super(message);
     this.status = status;
     this.code = code;
+    this.why = why;
   }
 }
+
+/* What a question costs.
+ *
+ * Everything is counted in "tokens of input at full price" (weigh below). Claude Opus 5.6 costs, per million tokens, $4 for input, $20 for
+ * output (5 times), $5 to write the five-minute cache (1.25 times) and $0.20 to read it (0.05 times):
+ * https://platform.claude.com/docs/en/about-claude/pricing, read on 26 December 2026. So one counted token is $4 / 1,000,000, and
+ *   $1 a day for one person  =   250,000 counted tokens, for example 10 answers of 3,000 tokens (150,000) and 100,000 tokens read,
+ *   $5 a day for everybody   = 1,250,000 counted tokens.
+ * (The limit for everybody used to be 3,000,000 counted tokens, which is $12 a day.) */
+const PRICE = 4;
+export const dollars = (tokens) => (tokens * PRICE) / 1e6;
+export const tokensFor = (usd) => Math.floor((usd * 1e6) / PRICE);
+/** Older models that may answer when Opus 5.6 declines cost $5 for input, and a tenth of that to read the cache. */
+const DEARER = /^claude-opus-(4|5(?!-[5-9]))/;
+/** An answer shorter than this is not worth starting. */
+const LEAST = 1500;
+const SHUT = "The tutor is not available right now. Everything else works.";
+const LIMITED = "You have used today's share of the tutor. Everything else keeps working, and the tutor is back after midnight UTC.";
+const ALL_LIMITED = "The tutor has reached this site's limit for today. Everything else keeps working, and the tutor is back after midnight UTC.";
 
 const bad = (m) => new TutorError(400, "bad_request", m);
 const isText = (v) => typeof v === "string" && v.length > 0;
@@ -83,8 +104,18 @@ export function usable(content, stop) {
 export function weigh(u = {}) {
   // With a fallback, each model's part is listed on its own and the total covers only the last.
   if (u.iterations?.length) return u.iterations.reduce((n, x) => n + weigh({ ...x, iterations: null }), 0);
-  return Math.ceil((u.input_tokens || 0) + 1.25 * (u.cache_creation_input_tokens || 0) + 0.05 * (u.cache_read_input_tokens || 0) + 5 * (u.output_tokens || 0));
+  const old = DEARER.test(u.model || "");
+  return Math.ceil((old ? 1.25 : 1) * ((u.input_tokens || 0) + 1.25 * (u.cache_creation_input_tokens || 0) + (old ? 0.1 : 0.05) * (u.cache_read_input_tokens || 0) + 5 * (u.output_tokens || 0)));
 }
+
+/** The most tokens a text can come to: a piece for every four letters, two digits, sign or line. Ordinary English comes to fewer. */
+export const most = (s) => (s.match(/[A-Za-z]{1,4}|\d{1,2}|[^\sA-Za-z\d]|\n/g)?.length || 0) + Buffer.byteLength(s.replace(/[\x00-\x7f]+/g, ""));
+
+/** A question of the person's own, and not the second half of a lookup. */
+const asks = (messages) => {
+  const c = messages.at(-1).content;
+  return typeof c === "string" || !c.some((b) => b.type === "tool_result");
+};
 
 export function tutor(db, cfg, client) {
   if (client === undefined) client = cfg.on ? new Anthropic({ maxRetries: 2 }) : null;
@@ -93,13 +124,28 @@ export function tutor(db, cfg, client) {
   // An API key, a token, or a profile from `ant auth login`, which the client looks up by itself.
   const ready = () => !!(cfg.on && client && (client.apiKey || client.authToken || client.credentials));
 
+  /* What the owner set in the app goes before what the environment says. */
+  const setting = (name) => {
+    const v = db.q("SELECT value FROM settings WHERE name = ?").get(name)?.value;
+    return v === undefined ? undefined : +v;
+  };
+  const limits = () => ({ person: setting("dollars-person") ?? cfg.dailyDollars, total: setting("dollars-total") ?? cfg.dailyTotalDollars });
+  function setLimits(v) {
+    for (const k of ["person", "total"]) if (v[k] !== undefined) db.q("INSERT INTO settings (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value").run("dollars-" + k, String(v[k]));
+  }
+
+  /** The last time Claude would not work with this key, for the owner's page: {at, why}. An answer clears it. */
+  let trouble = null;
+  const shut = (why) => ((trouble = { at: Date.now(), why }), new TutorError(503, "no_key", SHUT, why));
+
   /** Turn anything that went wrong upstream into a code the app knows. Details stay in the log. */
   function explain(e) {
     if (e instanceof TutorError) return e;
     console.error("tutor:", e?.constructor?.name, e?.status ?? "", e?.requestID ?? "", e?.type ?? "");
-    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError || e instanceof Anthropic.NotFoundError || e?.status === 402) {
-      return new TutorError(503, "no_key", "The tutor is not set up properly on this server.");
-    }
+    const said = String(e?.message || "");
+    if (e?.status === 402 || (e?.status < 500 && /credit balance|usage limit|spend(ing)? limit|billing/i.test(said))) return shut("The Claude account of this key has no credit left or has reached its spend limit. See Billing and Spend limits in the Claude Console.");
+    if (e instanceof Anthropic.AuthenticationError) return shut("Claude refused the key in ANTHROPIC_API_KEY. It may be wrong, expired or deleted.");
+    if (e instanceof Anthropic.PermissionDeniedError || e instanceof Anthropic.NotFoundError) return shut("The key may not use the model " + MODEL + ". Check its workspace in the Claude Console.");
     if (e instanceof Anthropic.RateLimitError) return new TutorError(429, "rate_limited", "Claude is busy with this key right now. Try again in a minute.");
     if (e?.status === 413) return new TutorError(413, "prompt_too_large", "This chat has grown too long.");
     if (e instanceof Anthropic.BadRequestError) return new TutorError(400, "upstream_rejected", "Claude could not read that request.");
@@ -107,22 +153,40 @@ export function tutor(db, cfg, client) {
     return new TutorError(502, "upstream_error", "The answer was interrupted.");
   }
 
-  async function answer(user, body, res) {
-    if (!ready()) throw new TutorError(503, "no_key", "The tutor is not set up on this server.");
+  const missing = () => (cfg.on ? "There is no key: ANTHROPIC_API_KEY is not set on the server." : "The tutor is turned off with TUTOR=off.");
+
+  /**
+   * `who`: {id, dollars: this person's own limit or null, owner: no limit but the one for everybody}.
+   *
+   * Before Claude is asked, the most this answer can cost is written down as spent, and max_tokens is cut to what is left of the day. Afterwards
+   * it is replaced by the real cost. So questions sent at the same moment cannot together pass a limit, and an answer that is broken off, or a
+   * server that stops in the middle of one, never comes out as free.
+   */
+  async function answer(who, body, res) {
+    const user = who.id;
+    if (!ready()) throw new TutorError(503, "no_key", SHUT, missing());
     const ask = checkRequest(body);
     const day = today();
     const used = db.q("SELECT requests, tokens FROM usage WHERE user = ? AND day = ?").get(user, day) || { requests: 0, tokens: 0 };
-    if (used.requests >= cfg.dailyRequests || used.tokens >= cfg.dailyTokens) throw new TutorError(429, "rate_limited", "You have reached today's limit for the tutor. It starts again at midnight UTC.");
     // Counted apart from the accounts, so that deleting one does not give its share back.
     const all = db.q("SELECT tokens FROM spent WHERE day = ?").get(day)?.tokens || 0;
-    if (all >= cfg.dailyTotal) throw new TutorError(429, "rate_limited", "The tutor has reached this server's limit for today. It starts again at midnight UTC.");
+    const { person, total } = limits();
+    const mine = who.owner ? Infinity : tokensFor(who.dollars ?? person) - used.tokens;
+    const everybody = tokensFor(total) - all;
+    const input = Math.ceil(1.25 * most(SYSTEM + JSON.stringify([ask.messages, ask.tools])));
+    const room = Math.min(cfg.maxTokens, Math.floor((Math.min(mine, everybody) - input) / 5));
+    if ((!who.owner && used.requests >= cfg.dailyRequests) || room < Math.min(LEAST, cfg.maxTokens)) {
+      if (mine <= everybody || used.requests >= cfg.dailyRequests) throw new TutorError(429, "day_limit", LIMITED);
+      throw new TutorError(429, "day_limit", ALL_LIMITED, `The limit for everybody together, $${total} a day, does not leave enough for this answer. You can raise it on the Friends page.`);
+    }
     if ((busy.get(user) || 0) >= cfg.concurrent) throw new TutorError(429, "rate_limited", "Wait for the other answer to finish first.");
-    const count = (requests, tokens) => {
+    const held = input + 5 * room;
+    const count = (requests, tokens, questions = 0) => {
       if (tokens) db.q("INSERT INTO spent (day, tokens) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET tokens = tokens + excluded.tokens").run(day, tokens);
-      db.q(`INSERT INTO usage (user, day, requests, tokens) SELECT id, ?, ?, ? FROM users WHERE id = ?
-            ON CONFLICT (user, day) DO UPDATE SET requests = requests + excluded.requests, tokens = tokens + excluded.tokens`).run(day, requests, tokens, user);
+      db.q(`INSERT INTO usage (user, day, requests, tokens, questions) SELECT id, ?, ?, ?, ? FROM users WHERE id = ?
+            ON CONFLICT (user, day) DO UPDATE SET requests = requests + excluded.requests, tokens = tokens + excluded.tokens, questions = questions + excluded.questions`).run(day, requests, tokens, questions, user);
     };
-    count(1, 0);
+    count(1, held, asks(ask.messages) ? 1 : 0);
     busy.set(user, (busy.get(user) || 0) + 1);
 
     res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no" });
@@ -144,7 +208,7 @@ export function tutor(db, cfg, client) {
     try {
       const stream = client.beta.messages.stream({
         model: MODEL,
-        max_tokens: cfg.maxTokens,
+        max_tokens: room,
         thinking: { type: "adaptive" },
         output_config: { effort: ask.effort },
         system: SYSTEM,
@@ -165,6 +229,7 @@ export function tutor(db, cfg, client) {
       });
       const m = await stream.finalMessage();
       whole = true;
+      trouble = null;
       switch (m.stop_reason) {
         case "refusal":
           send("done", { content: [], stop_reason: "refusal", model: m.model });
@@ -179,7 +244,7 @@ export function tutor(db, cfg, client) {
       if (late) send("error", { error: "That took too long. Try a narrower question.", code: "timeout" });
       else if (!stop.signal.aborted) {
         const x = explain(e);
-        send("error", { error: x.message, code: x.code });
+        send("error", { error: x.message, code: x.code, ...(who.owner && x.why && { why: x.why }) });
       }
     } finally {
       clearInterval(beat);
@@ -190,12 +255,12 @@ export function tutor(db, cfg, client) {
       // An interrupted answer never reports its final size. Its text and its time are measured instead:
       // thinking is paid for but not seen, and leaving early must not make it free.
       let out = Math.ceil(chars / 4);
-      if (!whole && began) out = Math.max(out, Math.min(cfg.maxTokens, Math.ceil(((Date.now() - began) / 1000) * TOKENS_PER_SECOND)));
+      if (!whole && began) out = Math.max(out, Math.min(room, Math.ceil(((Date.now() - began) / 1000) * TOKENS_PER_SECOND)));
       if (!began && stop.signal.aborted) usage = { input_tokens: Math.ceil(JSON.stringify(ask).length / 4) };
       const tokens = Math.max(weigh(usage), weigh({ ...usage, iterations: null, output_tokens: out }));
-      if (tokens) count(0, tokens);
+      count(0, tokens - held);
       res.end();
     }
   }
-  return { ready, answer, explain };
+  return { ready, answer, explain, limits, setLimits, dollars, trouble: () => (ready() ? trouble : { at: 0, why: missing() }) };
 }
