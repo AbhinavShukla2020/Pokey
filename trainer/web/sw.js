@@ -45,6 +45,11 @@ async function print(buf) {
 /** Fetch one file and store it, but only if it is the version asked for. */
 async function store(path, want) {
   const r = await fetch(at(path), { cache: "no-cache", credentials: "same-origin" });
+  // The solver's files are only for people with an account. Without one the rest is kept all the same, and these come later.
+  if ((r.status === 401 || r.status === 403) && path.startsWith("data/")) {
+    await r.body?.cancel(); // an answer nobody reads keeps its connection, and there are only six
+    throw Object.assign(new Error("Sign in first"), { later: true });
+  }
   if (!r.ok) throw new Error(`${path}: ${r.status}`);
   const buf = await r.arrayBuffer();
   if ((await print(buf)) !== want) throw new Error(`${path} changed while updating`);
@@ -75,14 +80,19 @@ async function fetchNewest() {
   if (!r.ok) throw new Error("No file list");
   const text = await r.text();
   const list = JSON.parse(text);
-  if (list.version === (await newest())) return;
+  if (list.version === (await newest()) && !(await note(at("missing")))) return;
   const files = await caches.open(FILES);
   const todo = [];
+  let missing = false;
   for (const [path, want] of list.shell) if (!(await files.match(fileKey(path, want)))) todo.push([path, want]);
   await Promise.all(Array.from({ length: 6 }, async () => {
-    for (let f; (f = todo.pop()); ) await store(...f);
+    for (let f; (f = todo.pop()); ) await store(...f).catch((e) => {
+      if (!e.later) throw e;
+      missing = true;
+    });
   }));
   const lists = await caches.open(LISTS);
+  missing ? await lists.put(at("missing"), new Response("1")) : await lists.delete(at("missing"));
   await lists.put(listKey(list.version), new Response(text));
   await lists.put(at("newest"), new Response(list.version));
   await tidy();

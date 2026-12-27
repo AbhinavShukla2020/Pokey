@@ -7,12 +7,12 @@ import { readConfig } from "../src/config.js";
 import { createApp } from "../src/app.js";
 
 /** A server on a free port with its own empty database. */
-export async function start(t, { env = {}, change, claude = null, web } = {}) {
+export async function start(t, { env = {}, change, claude = null, web, port = 0 } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pokey-test-"));
   const cfg = readConfig({ DATA_DIR: dir, ...(web && { WEB_DIR: web }), ...env });
   change?.(cfg);
   const app = await createApp(cfg, { claude });
-  await new Promise((r) => app.server.listen(0, "127.0.0.1", r));
+  await new Promise((r) => app.server.listen(port, "127.0.0.1", r));
   const base = `http://127.0.0.1:${app.server.address().port}`;
   t.after(async () => {
     await app.close();
@@ -30,9 +30,14 @@ export function device(base, headers = {}) {
       headers: { ...(method === "POST" && { origin: base, "content-type": "application/json" }), ...(cookie && { cookie }), ...headers, ...extra },
       body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
       signal: extra.signal,
+      redirect: "manual",
     });
     const set = r.headers.get("set-cookie");
-    if (set) cookie = set.split(";")[0];
+    if (set) for (const c of r.headers.getSetCookie()) {
+      const [pair] = c.split(";");
+      const name = pair.split("=")[0];
+      cookie = [...cookie.split("; ").filter((x) => x && !x.startsWith(name + "=")), ...(/Max-Age=0/.test(c) ? [] : [pair])].join("; ");
+    }
     return r;
   };
   const me = {
@@ -41,7 +46,7 @@ export function device(base, headers = {}) {
     set cookie(c) { cookie = c; },
     get: async (name) => ((r) => r.json().then((v) => ({ status: r.status, ...v })))(await call("GET", name)),
     post: async (name, body = {}, extra) => ((r) => r.json().then((v) => ({ status: r.status, setCookie: r.headers.get("set-cookie"), ...v })))(await call("POST", name, body, extra)),
-    join: (email, password = "correct horse battery") => me.post("signup", { email, password }),
+    join: (email, password = "correct horse battery") => me.post("signup", { email, password, accept: true }),
     doc: (kind, id, doc) => me.post("doc", { kind, id, doc }),
   };
   return me;

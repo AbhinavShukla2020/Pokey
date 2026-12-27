@@ -46,7 +46,7 @@
 .hh-room{margin:-6px -14px 0}.hh-bar{padding:0 14px 4px;min-height:52px}.hh-bar .hand-title{font-size:21px}.hh-stage .felt{height:clamp(270px,46dvh,420px)}.hh-dock{padding:10px 14px 6px;gap:8px}.hh-dock .seg button{padding-inline:4px}.hh-side{padding:20px 14px 10px}.hh-paste{padding:16px;margin-inline:-2px}.hh-paste.first textarea{min-height:190px}.hh-sum .bignums dd{font-size:30px}.hh-sum .bignums{gap:10px 22px}.hh-sum .bignums dt{max-width:15ch;line-height:1.25}
 .hand-row{padding:10px 12px;gap:12px}.hand-end .num{font-size:18px}}
 @media(max-width:380px){.hh-sub>span:last-child{font-size:13px}}
-.acc input[type=checkbox]{accent-color:var(--brand)}.acc form>div{display:grid;gap:5px}.acc form .btn[type=submit]{flex:1;min-height:52px}
+.acc input[type=checkbox]{accent-color:var(--brand)}.acc form>div:not([class]){display:grid;gap:5px}.acc form .btn[type=submit]{flex:1;min-height:52px}
 /* five cards keep clear of the seats beside them on a phone */
 @container (max-width:480px){.hh-stage .board:has(.deal:nth-child(5)) .card{--w:min(10.6cqw,14.2cqh)}}
 .hh-bar .back{white-space:nowrap;flex:none;margin-inline-start:0}

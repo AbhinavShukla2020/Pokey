@@ -2,6 +2,7 @@
 import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
+import { tallyOf } from "./tally.js";
 
 export function openDb(file) {
   if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
@@ -35,7 +36,45 @@ export function openDb(file) {
       PRIMARY KEY (user, day)
     ) STRICT;
     CREATE TABLE IF NOT EXISTS spent (day TEXT PRIMARY KEY, tokens INTEGER NOT NULL DEFAULT 0) STRICT;
+    -- What each practice run and chat adds up to, so that the owner's page need not read them all.
+    CREATE TABLE IF NOT EXISTS tally (
+      user TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL,
+      n INTEGER NOT NULL, graded INTEGER NOT NULL, good INTEGER NOT NULL, wrong INTEGER NOT NULL, last INTEGER NOT NULL,
+      PRIMARY KEY (user, kind, id), FOREIGN KEY (user, kind, id) REFERENCES docs(user, kind, id) ON DELETE CASCADE
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS tally_last ON tally(user, kind, last);
+    CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+    -- Somebody whose access was switched off and who then deleted the account: only fingerprints, so that they cannot come straight back.
+    CREATE TABLE IF NOT EXISTS barred (email TEXT PRIMARY KEY, google TEXT, at INTEGER NOT NULL) STRICT;
   `);
+  // Columns that came later. An account from before gets the default; pw is empty for one that only signs in with Google.
+  const add = (table, columns) => {
+    const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
+    for (const [name, type] of Object.entries(columns)) if (!have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+  };
+  add("users", {
+    google: "TEXT", // Google's lasting number for the person (sub)
+    google_email: "TEXT", // the address Google last vouched for
+    name: "TEXT",
+    accepted: "INTEGER", // when they agreed that the owner can see what they do
+    off: "INTEGER NOT NULL DEFAULT 0",
+    made_owner: "INTEGER NOT NULL DEFAULT 0", // set only by src/owner.js on the server itself
+    dollars: "REAL", // this person's own limit for the tutor, per day
+    seen: "INTEGER",
+  });
+  add("usage", { questions: "INTEGER NOT NULL DEFAULT 0" });
+  add("sessions", { proved: "INTEGER NOT NULL DEFAULT 0" }); // when Google last vouched for the person in this session
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS users_google ON users(google) WHERE google IS NOT NULL");
+  if (!db.prepare("SELECT 1 FROM settings WHERE name = 'tallied'").get()) {
+    const put = db.prepare("INSERT OR REPLACE INTO tally (user, kind, id, n, graded, good, wrong, last) VALUES (?,?,?,?,?,?,?,?)");
+    db.exec("BEGIN IMMEDIATE");
+    for (const r of db.prepare("SELECT user, kind, id, at, body FROM docs WHERE kind IN ('sessions', 'chats')").iterate()) {
+      const t = tallyOf(r.kind, JSON.parse(r.body));
+      if (t) put.run(r.user, r.kind, r.id, t.n, t.graded, t.good, t.wrong, t.last);
+    }
+    db.exec("INSERT INTO settings (name, value) VALUES ('tallied', '1')");
+    db.exec("COMMIT");
+  }
   const cache = new Map();
   /** Prepared statement for this text, made once. */
   const q = (sql) => {

@@ -9,5 +9,6 @@ window.pokeyLoads = {
   quickfire: ["quickfire.js"],
   opening: ["opening-page.js","opening.js","rangepicker.js"],
   range: ["range-practice.js","range-score.js","range-spots.js","range-style.js","range-words.js"],
-  more: ["coach-notes.js","more.js","pages.js","plain-multi.js","plain.js","reasons.js","tutor-memory-view.js"],
+  more: ["account.js","coach-notes.js","more.js","pages.js","plain-multi.js","plain.js","reasons.js","tutor-memory-view.js"],
+  friends: ["account.js","coach-notes.js","friends.js","more.js","pages.js","plain-multi.js","plain.js","reasons.js","tutor-memory-view.js"],
 };

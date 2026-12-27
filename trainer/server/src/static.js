@@ -84,9 +84,11 @@ export function statics(root) {
     }
   }
 
-  async function serve(req, res, pathname) {
+  /** `mayData`: may this visitor have the solver's files? They are told by where the file really lies, however its address was written. */
+  async function serve(req, res, pathname, mayData = true) {
     const at = await locate(pathname);
     if (!at) return false;
+    if (!mayData && /^data[\\/]/i.test(path.relative(await fs.realpath(root), at.file))) return "account";
     const ext = path.extname(at.file);
     const hash = await hashOf(at.file, at.st);
     const accepts = String(req.headers["accept-encoding"] || "").toLowerCase();
@@ -97,7 +99,7 @@ export function statics(root) {
     res.setHeader("Vary", "Accept-Encoding");
     // Always ask whether the copy is current: an answer of "yes" costs almost nothing, and a
     // stale mix of modules would break the app. The service worker keeps launches instant.
-    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("Cache-Control", mayData === "account" ? "private, no-cache, no-transform" : "no-cache, no-transform");
     if (String(req.headers["if-none-match"] || "").split(",").some((t) => t.trim().replace(/^W\//, "") === `"${hash}"`)) {
       res.writeHead(304).end();
       return true;
