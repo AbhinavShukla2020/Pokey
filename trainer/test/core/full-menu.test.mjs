@@ -35,6 +35,7 @@ function book(betting) {
   return b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
 }
 const RICH = { bet: [[0.25, 0.5], [0.5, 1], [0.75]], raise: [[], [0.6], [0.75]] };
+const THREE = { bet: [[0.33, 0.75, 1.3], [0.5, 1, 1.5], [0.33, 0.75, 1.3]], raise: [[0.75], [0.75], [0.75]] }; // the files that follow
 const TWO = { bet: [[0.25, 0.5], [0.5, 1], [0.75, 1.3]], raise: [[], [0.6], [0.75]] };
 const OLD = { bet: [[0.25, 0.5], [0.5], [0.5]], raise: [[], [], []] };
 
@@ -69,17 +70,16 @@ test("a rich stored flop is graded as before, a simplified one is not, and neith
   assert.equal(turn.simple, true, "its turns begin with ranges from that flop");
 });
 
-test("with one river size a loss under 1% of the pot is close; with two it is graded again", () => {
+test("a loss under 1% of the pot is close, with one river size and with three", () => {
   const at = (betting, loss, street = 1) => {
     const close = N.closeUnder(N.recorded(betting));
     return { street, pot: 10, toCall: 0, acts: [{ t: "x" }, { t: "b", to: 5 }], freq: [1, 0], ev: [1, 1 - loss * 10], view: { exploit: 0.001, source: "library", close: close || undefined } };
   };
-  const g = M.grade(at(RICH, 0.008), 1);
-  assert.equal(g.grade, "unsure");
-  assert.ok(Math.abs(g.near - 0.08) < 1e-9, "what it comes out behind is still said");
-  assert.equal(M.counts(g), false);
-  assert.equal(M.grade(at(TWO, 0.008), 1).grade, "inaccuracy");
-  for (const b of [RICH, TWO]) {
+  for (const b of [RICH, TWO, THREE]) {
+    const g = M.grade(at(b, 0.008), 1);
+    assert.equal(g.grade, "unsure");
+    assert.ok(Math.abs(g.near - 0.08) < 1e-9, "what it comes out behind is still said");
+    assert.equal(M.counts(g), false);
     assert.equal(M.grade(at(b, 0.02), 1).grade, "inaccuracy");
     assert.equal(M.grade(at(b, 0.05), 1).grade, "mistake");
     assert.equal(M.grade(at(b, 0.2), 1).grade, "blunder");
@@ -88,15 +88,16 @@ test("with one river size a loss under 1% of the pot is close; with two it is gr
   assert.equal(M.grade(at(RICH, 0.008, 2), 1).grade, "inaccuracy", "turns are solved with two river sizes or more");
 });
 
-test("with one river size sizes are not graded, and a seldom play is never right for losing little", () => {
+test("sizes are not graded, and a seldom play is never right for losing little", () => {
   const at = (betting, freq, loss) => ({ street: 1, pot: 10, toCall: 0, acts: [{ t: "x" }, { t: "b", to: 3.3 }, { t: "b", to: 7.5 }], freq, ev: loss.map((l) => 1 - l * 10),
     view: { exploit: 0.001, source: "library", close: N.closeUnder(N.recorded(betting)) || undefined } });
   const of = (...x) => [0, 1, 2].map((i) => M.grade(at(...x), i).grade);
-  assert.deepEqual(of(RICH, [0.2, 0.8, 0], [0.002, 0, 0.05]), ["good", "best", "best"], "a bet of a size the hand never makes is the bet all the same");
-  assert.deepEqual(of(TWO, [0.2, 0.8, 0], [0.002, 0, 0.05]), ["good", "best", "mistake"]);
-  assert.deepEqual(of(RICH, [0.84, 0.08, 0.08], [0, 0.03, 0.03]), ["best", "good", "good"], "both sizes together come to 15%");
-  for (const loss of [0, 0.001, 0.004, 0.0099]) assert.equal(of(RICH, [1, 0, 0], [0, loss, loss])[1], "unsure", `losing ${loss}`);
-  assert.equal(M.grade(at(TWO, [1, 0, 0], [0, 0.004, 0.004]), 1).grade, "good");
+  for (const b of [RICH, TWO, THREE]) {
+    assert.deepEqual(of(b, [0.2, 0.8, 0], [0.002, 0, 0.05]), ["good", "best", "best"], "a bet of a size the hand never makes is the bet all the same");
+    assert.deepEqual(of(b, [0.84, 0.08, 0.08], [0, 0.03, 0.03]), ["best", "good", "good"], "both sizes together come to 15%");
+    for (const loss of [0, 0.001, 0.004, 0.0099]) assert.equal(of(b, [1, 0, 0], [0, loss, loss])[1], "unsure", `losing ${loss}`);
+    assert.equal(of(b, [1, 0, 0], [0, 0.011, 0.011])[1], "inaccuracy");
+  }
   assert.match(M.unsureSay(M.grade(at(RICH, [1, 0, 0], [0, 0, 0]), 1)), /0\.00 bb behind/);
 });
 
@@ -110,6 +111,24 @@ test("until the rule has passed its test, such a flop is shown but nothing is gr
       assert.equal(N.ungraded(N.recorded(RICH)), !on);
       assert.equal(N.ungraded(N.recorded(TWO)), false);
     }
+  } finally {
+    globalThis.pokeyOneRiver = true;
+  }
+});
+
+test("a file may name its menu, and three sizes are graded whatever became of the test for one river size", async () => {
+  const b = Buffer.from(book(THREE));
+  const n = b.readUInt32LE(0);
+  const head = Buffer.from(JSON.stringify({ ...JSON.parse(b.subarray(4, 4 + n)), menu: "three" }));
+  const size = Buffer.alloc(4);
+  size.writeUInt32LE(head.length);
+  const all = Buffer.concat([size, head, b.subarray(4 + n)]);
+  const v = await new T.Tree(all.buffer.slice(all.byteOffset, all.byteOffset + all.length)).node([]);
+  assert.equal(v.close, N.THREE);
+  try {
+    globalThis.pokeyOneRiver = false;
+    assert.equal(N.ungraded(N.recorded(THREE)), false);
+    assert.ok(!v.ungraded);
   } finally {
     globalThis.pokeyOneRiver = true;
   }

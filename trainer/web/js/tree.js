@@ -157,7 +157,7 @@ export class Tree {
       return;
     }
     const n = new DataView(src).getUint32(0, true);
-    const head = JSON.parse(new TextDecoder().decode(new Uint8Array(src, 4, n)));
+    const { menu, ...head } = JSON.parse(new TextDecoder().decode(new Uint8Array(src, 4, n))); // a file may name its menu; the sizes in `betting` say what it is
     Object.assign(this, head, { board: parse(head.board), buf: src, base: 4 + n });
     head.nodes.forEach((x) => this.stored.set(x.s.join("."), x));
     const reach = [0, 1].map((p) => {

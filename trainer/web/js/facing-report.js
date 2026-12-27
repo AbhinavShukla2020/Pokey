@@ -9,7 +9,7 @@ import { go } from "./app.js";
 import { roughness } from "./tutor-facts.js";
 import { FEW, average, facesOf, faced, flopsOf as flops, groups, sentences } from "./facing.js";
 import { potsOf, usable } from "./range-spots.js";
-import { closeUnder, recorded } from "./menu.js";
+import { oneRiver, recorded } from "./menu.js";
 import { styles } from "./range-style.js";
 
 /** The three answers as actions, for the bars. */
@@ -110,7 +110,7 @@ export async function show(el, opt, ctx, ix) {
     const n = rows.filter((r) => r.w > 0).length;
     const basis = `${enough(size) ? `The averages for ${size.name === "All-in" ? "all-in" : `a ${size.name} bet`} rest on ${flops(n)} of the ${all.length} solved for this pot, each counted as often as such flops are dealt.` : n ? `Only ${flops(n)} of the ${all.length} solved for this pot ${n === 1 ? "has" : "have"} this bet. That is too few for an average.` : `${foe} hardly ever bets this size on any of the ${flops(all.length)} solved for this pot, so there is nothing to report.`}${n && size.left.length ? ` On the other ${size.left.length === 1 ? "one" : size.left.length}, ${foe} hardly ever bets this size, so what ${who} should do then is not known well.` : ""}${lost ? ` ${flops(lost)} did not arrive.` : ""}`;
     const rough = roughness({ key: `${all[0].id}|`, entry: all[0], title: pot.pot_type, street: 1 });
-    const few1 = all.filter((x) => closeUnder(recorded(x.betting)) > 0).length;
+    const few1 = all.filter((x) => oneRiver(recorded(x.betting))).length;
     const one = few1 > 0 && `${few1 === all.length ? "These flops were" : `${few1} of these flops were`} solved with one bet size on the river. The figures show what the solver does there. Nothing is graded here.`;
     const facts = () => ({ kind: "topic", title: `${who} against a bet on the flop: ${pot.who}, ${pot.pot_type}`, opener: "What should I learn from this about answering a bet?", facts: [
       `${pot.who}, ${pot.pot_type}, 100 bb, pot ${all[0].pot} bb. ${p ? `${foe} acts first and bets.` : `${who} checks and ${foe} bets.`} Solved flops only, averages weighted by how often such flops are dealt.${one ? ` ${one}` : ""}`,
