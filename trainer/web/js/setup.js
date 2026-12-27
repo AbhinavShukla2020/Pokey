@@ -11,12 +11,12 @@ import { onlySure } from "./trust.js";
 import { isBeginner, setBeginner } from "./beginner.js";
 
 export const GAMES = [
-  { id: "live12", name: "Live 1/2", words: "Casino or home game", set: { stakes: "live $1/$2", seats: 8, money: true, opens: 4 } },
-  { id: "live25", name: "Live 2/5", words: "Casino or home game", set: { stakes: "live $2/$5", seats: 8, money: true, opens: 4 } },
+  { id: "live12", name: "Live 1/2", words: "Casino or home game", set: { stakes: "live $1/$2", seats: 8, money: true, opens: 0 } },
+  { id: "live25", name: "Live 2/5", words: "Casino or home game", set: { stakes: "live $2/$5", seats: 8, money: true, opens: 0 } },
   { id: "online", name: "Online", words: "Six players at a table", set: { seats: 6, money: false, opens: 0 } },
   { id: "unsure", name: "Not sure", words: "A good place to begin", set: { seats: 6, money: false, opens: 0 } },
 ];
-/** Usual opens the charts can tell apart: they were trained on about 2.5 bb and on 4.2 bb. */
+/** Usual opens the charts can tell apart: they were trained on about 2.5 bb and on 4.2 bb. Every game starts with the first: live tables differ, so whose players open bigger says so in Settings. */
 export const OPENS = [[0, "2 to 3 bb"], [4, "About 4 bb"], [5, "5 bb or more"]];
 const isLive = (s) => /^live /.test(s.stakes);
 

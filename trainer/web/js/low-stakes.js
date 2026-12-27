@@ -107,7 +107,7 @@ export async function meetLow(d) {
     const deep = !read_.stacks && (read_.stack || 100) >= 100;
     const opt = read_.stacks ? { stacks: read_.stacks } : preOpt(read_.stack || 100, d.seats.length);
     const ups = d.line.filter((t) => /^[ra]/.test(t));
-    const pre = { live: isLive(), play: null, tight: null, light: false, callPays: recordOf(d)?.mark === "call" }; // the big blind: a call was measured to be worth more than a fold
+    const pre = { live: isLive(), big: isLive() && settings().opens > 0, /* they open bigger at this table: said by the player, not taken for granted */ play: null, tight: null, light: false, callPays: recordOf(d)?.mark === "call" }; // the big blind: a call was measured to be worth more than a fold
     const plays = (pf) => {
       const f = pf.acts?.findIndex((a) => a.t === "f") ?? -1;
       const q = pf.grid?.[k];
@@ -200,10 +200,10 @@ function preAdvice(f) {
     if (main.k !== "raise") return null;
     // Callers behind cost a light open more than it earns (big-opens-plan.md, "Rake and callers"): with them one opens tighter, never wider.
     if (f.light) return is("open less", fold, ["calls", "crowd"], `With loose callers behind, fold ${f.hand}. The open earns next to nothing as it is, and it needs folds that such players often do not give you.`);
-    return f.live && STRONG.includes(f.hand) ? is("open bigger", f.main, ["calls", "opens"], `Raise bigger with ${f.hand}, not with more hands. Bigger opens are normal at live tables, and players there often call them with worse.`, { size: 1 }) : null;
+    return f.big && STRONG.includes(f.hand) ? is("open bigger", f.main, ["calls", "opens"], `Raise bigger with ${f.hand}, not with more hands. Bigger opens are usual at your table, and players there often call them with worse.`, { size: 1 }) : null;
   }
   if (f.ups === 1) {
-    if (main.k === "call" && f.live && /o$/.test(f.hand) && f.play !== null && f.play < 0.2) return is("defend less", fold, ["opens"], `Fold ${f.hand} to a bigger raise. Live players usually open bigger than this, and then our chart lets it go too.`);
+    if (main.k === "call" && f.big && /o$/.test(f.hand) && f.play !== null && f.play < 0.2) return is("defend less", fold, ["opens"], `Fold ${f.hand} to a bigger raise. Players at your table usually open bigger than this, and then our chart lets it go too.`);
     if (main.k !== "raise" || f.called === null) return null;
     if (f.called >= 0.5) return is("reraise bigger", f.main, ["calls"], `Raise bigger with ${f.hand}. Players here often call a reraise with worse hands.`, { size: 1 });
     const to = f.freq[best(f, "call")] >= 0.1 || f.callPays ? best(f, "call") : f.called < 0.42 ? fold : -1;
@@ -235,7 +235,7 @@ function crowdAdvice(f) {
 /* ---------- beside the player's own answer ---------- */
 
 const ING = { fold: "Folding", check: "Checking", call: "Calling", raise: "Raising" };
-const AGAINST = { calls: "people who call too much, as many here do", honest: "people who rarely bluff with a big bet, as is usual here", strong: "people who raise only strong hands, as is usual here", opens: "the bigger raises that are usual at live tables", threebets: "people who reraise only big hands, as is usual here" };
+const AGAINST = { calls: "people who call too much, as many here do", honest: "people who rarely bluff with a big bet, as is usual here", strong: "people who raise only strong hands, as is usual here", opens: "the bigger raises that are usual at their table", threebets: "people who reraise only big hands, as is usual here" };
 
 export function lowStakes(d, i, { simple } = {}) {
   if (d.proxy || d.doubt || d.rough || !d.acts?.[i] || doubtful(d, i) || !d.low) return null; // no ground to stand on
