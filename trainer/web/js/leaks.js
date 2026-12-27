@@ -303,6 +303,13 @@ export function activity(sessions, dayOf, now = Date.now()) {
   return { days, streak, today: days[back(0)] || 0, back };
 }
 
+/** All that was played beside what the results rest on. Without the second number the two look like a wrong count on Progress. */
+export const playedSay = (total, days, graded) => {
+  const n = (x, w) => `${x.toLocaleString("en")} ${w}${x === 1 ? "" : "s"}`;
+  const left = total - graded;
+  return `${n(total, "spot")} on ${n(days, "day")} so far.${left > 0 ? ` Your results rest on ${graded.toLocaleString("en")} of them. The other ${left === 1 ? "one has" : `${left} have`} no grade or ${left === 1 ? "was" : "were"} a guess.` : ""}`;
+};
+
 /* ---------- words for the coach ---------- */
 
 const DO = { fold: "fold", check: "check", call: "call", raise: "raise" };
