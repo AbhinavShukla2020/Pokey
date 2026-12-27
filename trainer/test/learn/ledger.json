@@ -507,7 +507,7 @@
   "If you bluff too often, they call.": "rule",
   "In between is a number, and on the river it is a sum: bet / (pot + 2 x bet).": "rule",
   "Half the pot allows 25% bluffs, the full pot 33%.": "sum: 0.5 / 2 = 25%; 1 / 3 = 33%",
-  "In these rivers the bets of our solver come close to the sum at every size it uses often.": "data: bluffs fit the sum",
+  "In these rivers the bets of our solver come within ten points of the sum at every size it uses often.": "data: bluffs fit the sum",
   "BTN bets for the third time.": "show",
   "How many of the bets are bluffs:": "show",
   "Before the river a bluff can still improve, and more bets may follow.": "rule",
@@ -998,7 +998,7 @@
   "Nine outs come in about 20% of the time, four outs about 9%.": "sum: 9 / 46 = 20%; 4 / 46 = 9%",
   "Half the pot asks for 25%, the full pot for 33%.": "sum: 0.5 / (1 + 0.5 + 0.5) = 25%; 1 / (1 + 1 + 1) = 33%",
   "So gutshots mostly fold to any second bet.": "data: late: gutshots fold the turn",
-  "A flush draw mostly calls half the pot, and against one and a half times the pot it folds a little more often than it calls.": "data: late: flush draws by size",
+  "A flush draw mostly calls half the pot, and against one and a half times the pot it folds more often than it calls.": "data: late: flush draws by size",
   "You called a small bet on the flop.": "show",
   "BTN now bets the pot:": "show",
   "You called the flop with bottom pair and no draw. They bet half the pot on the turn. What is mostly right? Fold. Low pairs mostly fold to a second bet, even a small one.": "data: late: low pairs fold the turn",
@@ -1091,7 +1091,7 @@
   "They bet 10 into 10 on the river. About how much of your range can you fold? 50%. Bet / (pot + bet) = 10 / 20 = 50%.": "sum: 10 / 20 = 50%",
   "You have second pair and face three quarters of the pot. When do you call more often? When they checked the turn. After a checked turn they have fewer strong hands.": "data: late: calls more after a checked turn",
   "They bet 9 into 12. How often must your call win? 30%. 9 / (12 + 9 + 9) = 30%.": "sum: 9 / (12 + 9 + 9) = 30%",
-  "The rule of this lesson: against a river bet fold about bet / (pot + bet) of all hands, up to eight points more in our solutions, and keep the better pairs.": "data: late: folds by the sum",
+  "The rule of this lesson: against a river bet fold about bet / (pot + bet) of all hands, a little more in our solutions, and keep the better pairs.": "data: late: folds by the sum",
   "The same pair calls more often after a checked turn.": "data: late: calls more after a checked turn",
   "The measured spots and the questions are raised pots at 100 bb: BTN, CO, HJ or UTG opened and BB called.": "show",
   "The flop was bet and called.": "show"
@@ -1104,7 +1104,7 @@
   "The strong hands do some of each.": "data: late: strong hands do some of each",
   "Nobody bet the flop.": "show",
   "Who bets the turn:": "show",
-  "Now the raiser bets two pair or better on nearly every turn, mostly bets a flush draw, and bets a strong top pair more often than not.": "data: late: raiser after two checks and one",
+  "Now the raiser bets two pair or better on nearly every turn, and mostly a strong top pair and a flush draw as well.": "data: late: raiser after two checks and one",
   "With nothing the raiser bluffs more often than the big blind did.": "data: late: raiser after two checks and one",
   "Second pair still mostly checks.": "data: late: raiser's middling pairs check",
   "You opened the button.": "show",
@@ -1142,7 +1142,7 @@
   "If your bluffs are small and your strong hands big, the size gives you away.": "rule",
   "The raiser bets after BB checks.": "rule",
   "How big its bets are, by what it holds:": "show",
-  "After two bets and two calls, the main size on the river is the pot or more, more often than not.": "data: late: the third bet is the pot or more",
+  "After two bets and two calls, the main size on the river is mostly the pot or more.": "data: late: the third bet is the pot or more",
   "After a checked turn it is mostly three quarters of the pot or less.": "data: late: three quarters or less after a checked turn",
   "The turn is alike: after a bet on the flop the raiser usually bets bigger than after a checked flop.": "data: late: a bigger turn bet after a flop bet",
   "The same river after a checked turn and after two calls.": "show",
@@ -1160,12 +1160,12 @@
   "You bet the flop, and both checked the turn. BB checks the river and you want to bet. Which size is mostly right? Three quarters of the pot or less. After a checked turn the main size is mostly three quarters of the pot or less.": "data: late: three quarters or less after a checked turn",
   "The pot is 20 on the turn. You bet one and a half times the pot and get called. How big is the pot on the river? 80. The bet is 30. 20 + 30 + 30 = 80.": "sum: 20 + 30 + 30 = 80",
   "The rule of this lesson: strong hands and bluffs share one size.": "data: late: strong hands and bluffs share a size",
-  "On a river after two calls it is more often than not the pot or more, and mostly three quarters of the pot or less on a river after a checked turn.": [
+  "It is mostly the pot or more on a river after two calls, and mostly three quarters of the pot or less on a river after a checked turn.": [
    "data: late: the third bet is the pot or more",
    "data: late: three quarters or less after a checked turn"
   ],
   "On the turn after a called flop bet, the main size is the pot or more on more than half of the measured spots, but not on enough of them for a rule.": "data: late: the second bet is the pot or more",
-  "Tested and dropped: a turn card higher than the flop makes the bet bigger on only a little more than half of the spots.": "data: late: no bigger on a high turn",
+  "Tested and dropped: a turn card higher than the flop does not make the bet bigger more often than not.": "data: late: no bigger on a high turn",
   "The measured spots and the questions are raised pots at 100 bb: BTN, CO, HJ or UTG opened and BB called.": "show"
  }
 }

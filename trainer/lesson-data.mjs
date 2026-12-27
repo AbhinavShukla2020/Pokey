@@ -33,7 +33,7 @@ const { equity, preflop } = await import("./web/js/engine.js");
 globalThis.pokeyDeviceFlops = true;
 const { Tree, TURN } = await import("./web/js/tree.js");
 const { spread } = await import("./web/js/hhparse.js");
-const { CLASS, COMBOS, GROUPS, names, parse, read } = await import("./web/js/cards.js");
+const { CLASS, COMBOS, GROUPS, combo, names, parse, read } = await import("./web/js/cards.js");
 const { SEATS } = await import("./web/js/model.js");
 const { HOPES, hopeOf } = await import("./web/js/lesson-spots.js");
 
@@ -66,13 +66,14 @@ JOBS.push({ id: "srp", line: SRP, board: "9h6h2c", nodes: [...FLOP] },
 JOBS.push(...["Kd8c5h", "9s8s6d"].flatMap((b) => [0.33, 0.75].map((x) => ({ id: `one${x * 100}`, line: SRP, board: b, sizes: { flopBet: [x] }, nodes: [["first", ""], ["cbet", "x"]] }))));
 more("Td9h4h", [...late("2c", "turn-blank"), ...late("Kc", "turn-king"), ...late("2h", "turn-flush"), ...late("8c", "turn-straight"), ...rivers("2c", ["Kh", "Js", "4s"])]);
 more("Ah7h2c", [...late("9s", "turn-nine"), ...rivers("9s", ["3h", "Kd"])]);
+// `keep`: hands that a lesson draws by name; they are kept wherever they are held at a twentieth of the commonest hand or more.
 // For the lessons in late-lessons.js: three turns after one flop, three sizes on a turn and on a river, and the same river after a checked turn.
 const face = (id, path, ...sizes) => sizes.map((x) => [`${id}-${x}`, `${path} b${x}`]);
 JOBS.push({ id: "late", line: SRP, board: "Qh8h3c", nodes: [["high", "x b33 c Kd x"], ["low", "x b33 c 5s x"], ["pair", "x b33 c 8c x"]] },
-  { id: "late", line: SRP, board: "Ks7s4d", nodes: [...face("second", "x b33 c 2c x", 50, 100, 150), ...face("easy", "x b33 c 2c x x 9d x", 33, 75, 130)] },
+  { id: "late", line: SRP, board: "Ks7s4d", keep: ["KdJs", "Qc7c", "5h5c", "AcTs"], nodes: [...face("second", "x b33 c 2c x", 50, 100, 150), ...face("easy", "x b33 c 2c x x 9d x", 33, 75, 130)] },
   // In clubs, since a square of the chart is stored as its first suit: so the flush draws are among the hands.
   { id: "late", line: SRP, board: "KcJc5d", nodes: [["quiet-first", "x x 8d"], ["quiet-late", "x x 8d x"]] },
-  { id: "late", line: SRP, board: "9c4c2d", nodes: [["two", "x b75 c As x b150 c 7h x"], ["one", "x b75 c As x x 7h x"]] });
+  { id: "late", line: SRP, board: "9c4c2d", keep: ["Ac7s", "Ac8d", "JdJc", "Kh9s"], nodes: [["two", "x b75 c As x b150 c 7h x"], ["one", "x b75 c As x x 7h x"]] });
 
 async function lineOf(pattern, opt) {
   const line = [];
@@ -102,7 +103,7 @@ async function standing(reach, board) {
 
 const r2 = (x) => Math.round(x * 100) / 100;
 /** One decision as the lessons need it: overall mix, by kind of hand, by square of the chart, and one real hand per square. */
-function pack(v, who) {
+function pack(v, who, keep = []) {
   const na = v.acts.length;
   const groups = GROUPS.map(() => ({ w: 0, f: Array(na).fill(0) }));
   const hopes = HOPES.map(() => ({ w: 0, f: Array(na).fill(0) }));
@@ -122,6 +123,7 @@ function pack(v, who) {
     if (!k.best || w > k.best[1] + 1e-6) k.best = [c, w, x];
   }
   const top = Math.max(...[...cls.values()].map((k) => k.best[1]));
+  const named = keep.map((t) => combo(...parse(t))).filter((c) => v.reach[v.player][c] >= 1e-4 && v.hands.get(c)).map((c) => ({ best: [c, v.reach[v.player][c], v.hands.get(c)] }));
   return {
     p: v.player, who: who[v.player], board: v.board, pot: r2(v.pot), toCall: r2(v.toCall), stacks: v.stacks.map(r2), bets: v.bets.map(r2), exploit: Math.round(v.exploit * 1e4) / 1e4,
     ev: r2(v.ev), // what the player to act wins from here on average, bb
@@ -132,7 +134,7 @@ function pack(v, who) {
     // [class, share of the class still here, action frequencies...]
     chart: [...cls].filter(([, k]) => k.w / tot > 2e-4).map(([k, e]) => [k, Math.round((e.w / (CLASS.filter((x, c) => x === k && !COMBOS[c].some((q) => v.board.includes(q))).length || 1) / top) * 100), ...e.f.map((f) => Math.round((f / e.w) * 100))]),
     // [combo, frequencies..., values in bb...] only for hands that are really held here
-    hands: [...cls.values()].filter((k) => k.best[1] > top * 0.25).map(({ best: [c, , x] }) => [c, ...x.freq.map((f) => Math.round(f * 100)), ...x.ev.map(r2)]),
+    hands: [...[...cls.values()].filter((k) => k.best[1] > top * 0.25), ...named.filter((k) => k.best[1] > top * 0.05 && !(cls.get(CLASS[k.best[0]]).best[0] === k.best[0] && cls.get(CLASS[k.best[0]]).best[1] > top * 0.25))].map(({ best: [c, , x] }) => [c, ...x.freq.map((f) => Math.round(f * 100)), ...x.ev.map(r2)]),
   };
 }
 
@@ -165,7 +167,7 @@ async function run(j) {
       trail.push(v.acts[i].t + (v.acts[i].to ?? ""));
     }
     const v = await tree.node(steps);
-    nodes[id] = { ...pack(v, who), stand: await standing(v.reach, names(v.board)), trail };
+    nodes[id] = { ...pack(v, who, j.keep), stand: await standing(v.reach, names(v.board)), trail };
   }
   return { id: j.id, board: j.board, line, stack: j.stack || 100, who, seats: live, pot: r2(pf.pot), left: r2(Math.min(...live.map((i) => pf.seats[i].stack))), nodes };
 }

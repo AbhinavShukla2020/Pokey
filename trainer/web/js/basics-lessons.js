@@ -75,7 +75,7 @@ export const BASIC_LESSONS = [
       "If you only bet good hands, a careful opponent folds and your good hands win small pots. If you bluff too often, they call. In between is a number, and on the river it is a sum: bet / (pot + 2 x bet).",
       { live: "odds", rows: ["river"], size: 75 },
       { h: "The sum and the solver" },
-      "Half the pot allows 25% bluffs, the full pot 33%. In these rivers the bets of our solver come close to the sum at every size it uses often.",
+      "Half the pot allows 25% bluffs, the full pot 33%. In these rivers the bets of our solver come within ten points of the sum at every size it uses often.",
       { live: "balance", rows: [["Jack", "srp", "Kd8c5h", "river0-bet"], ["Deuce, pairing the turn", "srp", "Kd8c5h", "river1-bet"], ["Nine", "srp", "Kd8c5h", "river2-bet"]], intro: "BTN bets for the third time. How many of the bets are bluffs:" },
       { h: "More bluffs earlier" },
       "Before the river a bluff can still improve, and more bets may follow. So the solver bluffs more on the turn: more than half of its large bets are hands without a real pair.",
