@@ -1,6 +1,6 @@
 // Which decisions a whole range can be painted for (range-practice.js): only flops of the library, solved by the full solver, with two players. A flop
 // solved on this device is never used here, and neither is one solved in place of a file that did not arrive: then there is no question.
-import { COMBOS, parse, rank, texture } from "./cards.js";
+import { COMBOS, parse, rank } from "./cards.js";
 import { RARE, seatsOf } from "./model.js";
 import { byShare } from "./flop-pool.js";
 import { openFlop } from "./tree.js";
@@ -68,5 +68,3 @@ export function similarTo(list, { e, s }, past = []) {
   const l = jobs(list.filter((x) => x.match === e.match && x.id !== e.id)).filter((x) => x.job === job).map((x) => ({ ...x, same: alike(parse(x.e.board), board), was: past.lastIndexOf(keyOf(x)), near: near(x.e) }));
   return l.sort((a, b) => (a.was >= 0) - (b.was >= 0) || b.same - a.same || b.near - a.near || a.was - b.was)[0] || null;
 }
-/** "a ten-high, two-tone flop" */
-export const flopSays = (board) => texture(board).join(", ");

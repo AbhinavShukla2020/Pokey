@@ -234,6 +234,48 @@ export function texture(board) {
   return out;
 }
 
+const plural = (r) => (r === 4 ? "sixes" : `${RANK_WORD[r]}s`);
+const SUIT_WORD = { s: "spades", h: "hearts", d: "diamonds", c: "clubs" };
+const an = (t) => `${/^(?:ace|eight)/.test(t) ? "an" : "a"} ${t}`;
+/**
+ * The same as somebody would say it, without what is nothing to look at: [what comes before "flop" or "board", what is added to it].
+ * A flop: ["paired queen-high two-tone", "a straight possible"]. Later: ["queen-high and paired", "a flush possible and four cards to a straight"].
+ */
+function sayBoard(board) {
+  const t = texture(board);
+  const has = (x) => t.includes(x);
+  const of = [...new Set(board.map(rank))].map((r) => [board.filter((c) => rank(c) === r).length, r]).sort((a, b) => b[0] - a[0]);
+  const many = (n) => `${n} ${plural(of[0][1])}`;
+  const high = t.find((x) => x.endsWith("-high"));
+  const straight = has("connected") ? "a straight possible" : has("one card to a straight") ? "four cards to a straight" : "";
+  if (board.length === 3) {
+    if (of[0][0] === 3) return [many("three"), ""];
+    return [`${has("paired") ? "paired " : ""}${high}${has("monotone") ? "" : has("rainbow") ? " rainbow" : " two-tone"}`, straight, has("monotone")];
+  }
+  if (has("flush on the board")) return [`a ${has("straight on the board") ? "straight " : ""}flush by itself`, ""];
+  if (has("straight on the board")) return ["a straight by itself", ""];
+  if (has("full house on the board")) return ["a full house by itself", ""];
+  const others = of.slice(1).map((x) => an(RANK_WORD[x[1]]));
+  if (of[0][0] === 4) return [[many("four"), ...others].join(" and "), ""];
+  const lies = has("two pair on the board") ? "two pair on it" : "";
+  const flush = has("four to a flush") ? `four ${SUIT_WORD[SUITS[[0, 1, 2, 3].find((x) => board.filter((c) => suit(c) === x).length === 4)]]} on it` : has("flush possible") ? "a flush possible" : has("flush draw out there") ? "a flush draw out there" : "";
+  const both = flush === "a flush possible" && straight === "a straight possible" ? ["a flush and a straight possible"] : [flush, straight];
+  const l = [lies, ...both].filter(Boolean);
+  const what = of[0][0] < 3 ? `${high}${has("paired") ? " and paired" : ""}` : `${[many("three"), ...others.slice(0, -1)].join(", ")} and ${others.at(-1)}`;
+  return [what, l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} and ${l.at(-1)}`];
+}
+/** After "The board is": "a paired queen-high rainbow flop", "king-high, with a flush possible". */
+export function boardSay(board) {
+  const [what, plus, one] = sayBoard(board);
+  if (board.length > 3) return `${what}${plus && `, with ${plus}`}`;
+  return /^three/.test(what) ? what : `${an(what)} flop${one ? " of one suit" : ""}${plus && ` with ${plus}`}`;
+}
+/** A flop in a list: "ace-high rainbow", "ten-high, one suit, straight possible". */
+export function flopLabel(board) {
+  const [what, plus, one] = sayBoard(board);
+  return [what, one && "one suit", plus.replace(/^a /, "")].filter(Boolean).join(", ");
+}
+
 export function deckWithout(dead) {
   const d = new Set(dead);
   return Array.from({ length: 52 }, (_, i) => i).filter((c) => !d.has(c));

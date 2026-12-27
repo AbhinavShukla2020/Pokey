@@ -24,7 +24,7 @@
 .phone{display:none!important}.readout:empty{display:none}.readout b{color:var(--ink)}
 .toolbar,.tool-slot{display:flex;gap:2px;flex:none}.tool{padding:0;width:44px}.tool[disabled]{opacity:.35}
 @media(min-width:900px){.study>.head{margin-bottom:10px}#main:has(.study){padding-top:12px;padding-bottom:24px}}
-@container (min-width:700px){.study .wk{--board:clamp(320px,calc(100dvh - var(--above,340px)),860px);grid-template-columns:minmax(0,min(var(--board),58cqw)) minmax(0,1fr);grid-template-areas:"line line" "main felt" "main acts" "main more";grid-template-rows:auto auto auto 1fr}
+@container (min-width:700px){.study .wk{--board:clamp(300px,calc(100dvh - var(--above,340px)),860px);grid-template-columns:minmax(0,min(var(--board),58cqw)) minmax(0,1fr);grid-template-areas:"line line" "main felt" "main acts" "main more";grid-template-rows:auto auto auto 1fr}
 .wk-line{grid-area:line}.wk-main{grid-area:main;position:sticky;top:12px;align-self:start}.wk>.wk-felt{grid-area:felt}.wk-acts{grid-area:acts}.wk-more{grid-area:more}.study .wk.pf{--above:412px}.wk-more,.wk-acts{background:var(--panel);box-shadow:var(--sh1);border-radius:var(--r);padding:16px 18px 18px}
 .study .wk.both{grid-template-columns:minmax(0,1fr) minmax(300px,34cqw)}.wk.both .pair{grid-template-columns:repeat(2,minmax(0,min(var(--board),100%)))}}
 .pair{display:grid;gap:12px}.pair section{display:grid;gap:6px;align-content:start}.pair h3{font-size:17px}
@@ -147,6 +147,10 @@ button.st{cursor:pointer}@media(hover:hover){button.st:hover{background:color-mi
 @container (max-width:899px){.matches{display:none}.match-pick{display:block}.match-pick+.wk-say h2{display:none}.lib{gap:0}}
 .lib-bar{display:flex;flex-wrap:wrap;gap:8px 10px}.lib-bar select{width:auto;flex:0 1 170px;margin-inline-start:auto}
 .flops{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:14px 12px}.flops.few{grid-template-columns:repeat(auto-fit,minmax(158px,300px))}
+/* three or more players: the few stored flops and the way to all pots stand in one row */
+.crowd{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.crowd .baize{height:60px;padding-inline:14px;background:var(--tint);box-shadow:none}.crowd .baize .card{--w:31px}
+/* a line with dozens of solved flops: small ones, several in a row, in a window of their own */
+.flops.few.lots{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px;max-height:min(330px,48dvh);overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--edge) transparent;padding:2px;margin:-2px}.flops.lots .baize{height:52px;border-radius:9px;background:var(--tint);box-shadow:none}.flops.lots .baize .card{--w:27px}
 .flop-btn{border:0;background:none;padding:0;cursor:pointer;display:grid;gap:7px;text-align:start;border-radius:11px;color:inherit}
 .baize{display:grid;place-items:center;height:92px;border-radius:12px;background:var(--panel);box-shadow:var(--sh1);transition:transform .12s var(--ease),box-shadow .12s}.baize .card{--w:40px}@media(hover:hover){.flop-btn:hover .baize{transform:translateY(-1px);box-shadow:var(--sh2)}}.flop-btn[aria-pressed=true] .baize{box-shadow:inset 0 0 0 2px var(--brand)}
 .flop-btn .say{display:flex;justify-content:space-between;gap:6px;font-size:14px}
@@ -378,7 +382,7 @@ summary.why-top{min-height:44px}
 /* the strip above names who acts, so over the tiles of a whole range nothing says it again */
 :is(.wk-play,.over)>.wk-say.whole{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.wk-play,.over{position:relative}
 /* the end of the betting: what it is and whose range stands with the chart, not under the flops */
-.study .pf .wk-main>.wk-say.closing{display:flex;flex-wrap:wrap}.study .wk.pf:not(.both)>.wk-main>.lens.near{order:0}
+.study .pf .wk-main>.wk-say.closing{display:flex;flex-wrap:wrap}.study .wk.pf:not(.both)>.wk-main>.lens.near{order:0;flex-wrap:wrap}
 .study .head .seg button{flex:1 1 auto}
 .lib-sum .bignums{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:4px 10px}.lib-sum .bignums dd{font-size:22px}.lib-sum .bignums dt{font-size:13px;line-height:1.25}}
 @media(max-width:760px){.report .stackbar{width:84px}}@media(max-width:375px){.report .stackbar{width:72px}}

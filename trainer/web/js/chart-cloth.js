@@ -36,7 +36,8 @@ export function clothOf(table, d) {
     const things = [...table.querySelectorAll(".seat, .bet, .pot")].filter((e) => e.offsetWidth).map((e) => {
       const m = new DOMMatrix(getComputedStyle(e).transform);
       const on = e.offsetParent === table ? [0, 0] : [e.offsetParent.offsetLeft, e.offsetParent.offsetTop];
-      const [x, y] = [e.offsetLeft + on[0] + m.e - x0, e.offsetTop + on[1] + m.f - y0];
+      const [dx, dy = 0] = e.style.translate.split(" ").map((v) => parseFloat(v) || 0); // moved clear of its neighbours: settle() in table.js
+      const [x, y] = [e.offsetLeft + on[0] + m.e + dx - x0, e.offsetTop + on[1] + m.f + dy - y0];
       return [x, y, x + e.offsetWidth, y + e.offsetHeight];
     });
     const [w, y] = [W / 13, H / 13];

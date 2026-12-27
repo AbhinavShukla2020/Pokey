@@ -24,7 +24,7 @@ export const GAMES = [
   { id: "outs", name: "Outs", blurb: "Count the cards that really put you ahead." },
   { id: "board", name: "Read the board", blurb: "The nuts, who is ahead, and what is possible." },
   { id: "combos", name: "Combos", blurb: "Count what is left once you see some cards." },
-  { id: "ranges", name: "Range recall", blurb: "Open or fold, one hand at a time." },
+  { id: "ranges", name: "Range recall", blurb: "Raise or fold, one hand at a time." },
   { id: "paint", name: "Paint a range", blurb: "Fill in a seat's opening range from memory.", slow: true },
   { id: "bets", name: "Which hand bets more", blurb: "Two hands on a solved flop. One bets far more often.", flops: true },
 ];
@@ -655,7 +655,9 @@ function flushCombos(rng, board, me, s) {
 /* ---------- 6. ranges ---------- */
 
 const CLEAR = 0.15;
-const seatWord = (seat) => (seat === 0 ? "limp or raise" : "open");
+const seatWord = (seat) => (seat === 0 ? "call or raise" : "raise");
+/** What the red button does, read from the actions there are: "Raise", or "Call or raise" where a call is part of the range too. */
+export const upWord = (pf) => (pf.acts.some((a) => a.t === "c") ? "Call or raise" : "Raise");
 const near = (k) => {
   const [r, c] = [Math.floor(k / 13), k % 13];
   return [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => [r + x, c + y]).filter(([x, y]) => x >= 0 && y >= 0 && x < 13 && y < 13 && Math.sign(x - y) === Math.sign(r - c)).map(([x, y]) => x * 13 + y);
@@ -694,9 +696,9 @@ async function rangesGame(level, env) {
   const u = shuffle(rng, [0, 1, 2, 3]);
   const cards = r > c ? [r * 4 + u[0], c * 4 + u[0]] : [c * 4 + u[0], r * 4 + u[1]];
   return {
-    kind: "choice", key: `${seat} ${k}`, seat, cls: k, freq: f[k], either, ask: `${name}: ${seat === 0 ? "play or fold" : "open or fold"} ${className(k)}?`,
+    kind: "choice", key: `${seat} ${k}`, seat, cls: k, freq: f[k], either, ask: `${name}: ${upWord(all[at]).toLowerCase()} ${className(k)}, or fold?`,
     note: seat === 2 ? "6-max, 100 bb. You are first to act." : "6-max, 100 bb. Everyone before you folded.", hands: [{ who: name, cards }],
-    options: [{ text: "Fold", key: "f" }, { text: seat === 0 ? "Play" : "Open", key: "o" }], answer: f[k] >= 0.5 ? 1 : 0,
+    options: [{ text: "Fold", key: "f" }, { text: upWord(all[at]), key: "r" }], answer: f[k] >= 0.5 ? 1 : 0,
     why: `${either ? "A mixed hand, so either is fine. " : ""}${freq.every((x) => x[k] >= 0.995) ? "The solver plays it from every seat." : freq.every((x) => x[k] < 0.005) && !RFI.some((_, i) => turned(i)) ? "The solver folds it from every seat." : `The solver plays it: ${RFI.map((s, i) => [s, i]).filter(([, i]) => !turned(i)).map(([s, i]) => `${SEATS[6][s]} ${p0(freq[i][k])}`).join(", ")}.`}`,
     tip: `${name} plays ${p1(shareOf(f) * 100)} of all hands here.`,
   };

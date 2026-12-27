@@ -61,7 +61,12 @@ const look = () => {
   const small = [...felt.querySelectorAll(".plate b, .plate span, .bet b, .button, .did:not(.think), .pot, .pot b, .pot small")].filter(shown).map((e) => parseFloat(getComputedStyle(e).fontSize));
   return { out, felt: `${f.width.toFixed(0)}x${f.height.toFixed(0)}`, small: Math.min(...small) };
 };
-const clashes = (p) => p.evaluate(look);
+// A table sorts itself out once a frame (settle in js/table.js). A test that changes its height again and again is quicker than the frames, and
+// would look at the places of the height before; so it asks for what the next frame does. That tables do it unasked: bets.test.cjs.
+const clashes = async (p) => {
+  await p.evaluate(() => import("/js/table.js").then((T) => T.settle(document.querySelector(".felt"))));
+  return p.evaluate(look);
+};
 /** Looks at every table drawn from now on, once its cards and chips lie still. `seen(p)` returns what was wrong: {what: how often}. */
 const watch = (p) => p.evaluate((f) => {
   const find = (0, eval)(`(${f})`);
@@ -85,4 +90,4 @@ const watch = (p) => p.evaluate((f) => {
   new MutationObserver(() => due || (due = setTimeout(see, 30))).observe(document.querySelector(".playstage"), { childList: true });
 }, look.toString());
 const seen = (p) => p.evaluate(() => ({ faults: window.tableFaults, tables: window.tablesSeen }));
-module.exports = { LINES, SMALL, BOARDS, watch, seen, put, clashes };
+module.exports = { LINES, SMALL, BOARDS, watch, seen, put, clashes, look };

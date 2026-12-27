@@ -440,8 +440,8 @@ export async function show(el, opt, ctx) {
       fill(next, h("p", "Three or more players see this flop. A small set of such pots is solved beforehand."), all);
       import("./multiway-lib.js").then((m) => m.multiIndex()).then((ix) => {
         const hits = state.stack === 100 ? ix.filter((x) => x.players === state.players && sameLine(state.line, x.line) !== null) : [];
-        if (hits.length) fill(next, h("h3", "Solved flops for this line"), h("div.flops.few", hits.map((x) => h("button.flop-btn", { type: "button", "aria-label": parse(x.board).map(pretty).join(" "), onclick: () => ctx.open("multi", { id: x.id }) }, h("span.baize", cardRow(parse(x.board)))))),
-          sameLine(state.line, hits[0].line) > 0.001 && h("p.soft.small", `Solved with slightly different raise sizes: pot ${num(hits[0].pot)} instead of ${num(pf.pot)}.`), all);
+        if (hits.length) fill(next, h("h3", "Solved flops for this line"), h("div.crowd", hits.map((x) => h("button.flop-btn", { type: "button", "aria-label": parse(x.board).map(pretty).join(" "), onclick: () => ctx.open("multi", { id: x.id }) }, h("span.baize", cardRow(parse(x.board))))), all),
+          sameLine(state.line, hits[0].line) > 0.001 && h("p.soft.small", `Solved with slightly different raise sizes: pot ${num(hits[0].pot)} instead of ${num(pf.pot)}.`));
       }).catch(() => {});
     }
     else if (deep.length < 2) {
@@ -461,8 +461,8 @@ export async function show(el, opt, ctx) {
         const hits = state.stack === 100 ? ix.map((x) => [x, as(x.players) && sameLine(as(x.players), x.line)]).filter((x) => x[1] !== null) : [];
         any.classList.toggle("main", hits.length > 0);
         if (!hits.length) return fill(lib, h("h3", "Solved flops"), h("p.soft", "None is stored for this line yet. More are being solved."));
-        fill(lib, h("h3", "Solved flops for this line"),
-          h("div.flops.few", hits.map(([x]) => h("button.flop-btn", { type: "button", "aria-label": parse(x.board).map(pretty).join(" "), onclick: () => ctx.open("flops", { id: x.id }) }, h("span.baize", cardRow(parse(x.board)))))),
+        fill(lib, h("h3", hits.length > 8 ? `${hits.length} solved flops for this line` : "Solved flops for this line"),
+          h("div.flops.few", { class: hits.length > 8 ? "lots" : "" }, hits.map(([x]) => h("button.flop-btn", { type: "button", "aria-label": parse(x.board).map(pretty).join(" "), onclick: () => ctx.open("flops", { id: x.id }) }, h("span.baize", cardRow(parse(x.board)))))),
           hits[0][1] > 0.001 && h("p.soft.small", `Solved with slightly different raise sizes: pot ${num(hits[0][0].pot)} instead of ${num(pf.pot)}.`));
       }, () => fill(lib, h("p.soft", "The library could not be loaded.")));
     }

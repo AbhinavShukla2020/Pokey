@@ -1,6 +1,6 @@
 // Study, "Facing a bet": how often the answer to a bet on the flop is a fold, a call or a raise, over all stored flops of a pot. The figures come from facing.js.
 import { fill, h, pct } from "./util.js";
-import { prettyAll, rank, texture } from "./cards.js";
+import { flopLabel, prettyAll, rank, texture } from "./cards.js";
 import { seatsOf } from "./model.js";
 import { openFlop } from "./tree.js";
 import { cardRow } from "./table.js";
@@ -94,7 +94,7 @@ export async function show(el, opt, ctx, ix) {
       if (!hits.length) return [chips, h("p.soft", `${foe} hardly ever makes this bet on ${on.length ? "such a flop" : "any stored flop"}, so there is no answer to show.`)];
       return [chips, h("div.report", h("table", h("thead", h("tr", th("board", "Flop"), h("th", ""), th("f", "Fold"), th("c", "Call"), th("r", "Raise"), th("often", `${foe} bets this`, "wideonly"))),
         h("tbody", hits.map((r) => h("tr", { onclick: () => open(r) },
-          h("td", h("button.rowlink", { type: "button", "aria-label": `Open ${prettyAll(r.cards)} in Study`, onclick: (e) => (e.stopPropagation(), open(r)) }, cardRow(r.cards, { small: true }), h("span.soft.small.wideonly", texture(r.cards).join(", ")))),
+          h("td", h("button.rowlink", { type: "button", "aria-label": `Open ${prettyAll(r.cards)} in Study`, onclick: (e) => (e.stopPropagation(), open(r)) }, cardRow(r.cards, { small: true }), h("span.soft.small.wideonly", flopLabel(r.cards)))),
           h("td", stack(bars(r), ACTS, `Fold ${share(r.f)}, call ${share(r.c)}, raise ${share(r.r ?? 0)}`)), h("td", share(r.f)), h("td", share(r.c)), h("td", r.r === null ? "none" : share(r.r)), h("td.wideonly", share(r.often)))))))];
     };
     const kinds = () => {
