@@ -78,11 +78,16 @@ function inTurn(make) {
   chain = run.catch(() => {});
   return run;
 }
+const dealt = []; // the latest boards: the same one does not come again by chance
 const solveOne = (from, rnd) => inTurn(async () => {
   const starts = await startsOf(from);
   if (!starts.length) throw new Error("no such pot");
   const start = any(starts, rnd);
-  return { start, tree: streetOf(start, any(cardsFor(start), rnd)), asked: 0 };
+  const id = start.board + start.trail.join();
+  const card = any(cardsFor(start).filter((c) => !dealt.includes(id + c)), rnd);
+  dealt.push(id + card);
+  if (dealt.length > 60) dealt.shift();
+  return { start, tree: streetOf(start, card), asked: 0 };
 });
 const kept = new Map(); // from: {last: the street asked about last, next: another one on its way, done: whether it is there}
 /**
