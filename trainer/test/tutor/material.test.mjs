@@ -51,7 +51,7 @@ test("several players: on a street that is not graded no play is called right or
     assert.doesNotMatch(n.replace(/worked out by the app[^"]*"[^"]*"/, "") + l, LEANS, key);
   }
   // A graded fold keeps its grade, whatever else is open.
-  assert.match(await note("mw|co-btn-bb-Kd8c5h|1.0.0.1", "5c5s", "Fold"), /The player got this wrong/);
+  assert.match(await note("mw|co-btn-bb-Kd8c5h|2.0.0.1", "5c5s", "Fold"), /The player got this wrong/);
 });
 
 test("an odd chart entry comes with the hands on both sides of it, or with none", async () => {

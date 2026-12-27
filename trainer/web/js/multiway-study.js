@@ -41,10 +41,12 @@ export async function show(el, opt, ctx) {
 /** How far to trust the pots of the list, street by street, and what is not graded there. */
 function trustSay() {
   const shut = (s) => [3, 4].some((n) => !gradedStreets({ street: [s] }, { saw: [n] }).length);
-  const rough = ["flops", shut(2) && "turns", shut(3) && "rivers"].filter(Boolean);
-  const rest = [!shut(2) && "turns are a good guide", !shut(3) && "rivers are nearly exact"].filter(Boolean);
   const none = notGraded();
-  return `the ${and(rough)} are a rough guide, because no solver can promise a perfect answer with this many players. Trust what most hands do, not small differences.${rest.length ? ` ${cap(rest.join(", and "))}.` : ""}${none.length ? ` Single plays are not graded on ${and(none)}.` : ""}`;
+  // "flops", and by themselves those of a street on which only some are graded: "rivers with four or more players".
+  const [whole, part] = [[...new Set(["flops", ...none.filter((t) => !/ with /.test(t))])], none.filter((t) => / with /.test(t))];
+  const [good, near] = [2, 3].map((s) => (!shut(s) ? "" : part.some((t) => t.startsWith(["", "", "turns", "rivers"][s])) ? "other " : null));
+  const rest = [good !== null && `${good}turns are a good guide`, near !== null && `${near}rivers are nearly exact`].filter(Boolean);
+  return `the ${and(whole)} are a rough guide${part.length ? `, and so are ${and(part)}` : ""}, because no solver can promise a perfect answer with this many players. Trust what most hands do, not small differences.${rest.length ? ` ${cap(rest.join(", and "))}.` : ""}${none.length ? ` Single plays are not graded on these ${and(none.filter((t) => whole.includes(t)))}${part.length ? `, nor on ${and(part)}` : ""}.` : ""}`;
 }
 
 function list(el, ctx, ix) {

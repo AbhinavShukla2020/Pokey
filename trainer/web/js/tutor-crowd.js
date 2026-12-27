@@ -16,19 +16,21 @@ const STREET = ["", "flop", "turn", "river"];
 /**
  * How rough an answer with three or more players is, for the player, from the one table that decides what is graded (DOUBT).
  * `many`: how many saw the street, unknown for answers kept from before it was stored. `here`: solved on this device.
+ * `gain`: how far the solution itself is off, as a share of the pot. The limit is never under twice that (margin() in multiway-lib.js), which decides on the device.
  * `kind`: the kind of pot, `facing`: is there a bet to answer? Both can have lines of their own in the table.
  */
-export function crowdRough({ street, many, here = false, kind, facing }) {
+export function crowdRough({ street, many, here = false, kind, facing, gain = 0 }) {
   const wait = street > 0 && notYet(street, many || 3, here, kind, facing);
   if (wait) return `${wait} Read this as a first impression, not as the right answer.`;
   if (!many || !(street > 0)) return "Three or more players: a much rougher answer than with two, and no solution is proven best.";
   const who = `${NAMES[many][0].toUpperCase()}${NAMES[many].slice(1)} players on the ${STREET[street]}`;
-  const line = doubtOf(street, many, here, kind, facing);
-  if (line === null) return `${who}: too rough to grade. Read this as a first impression, not as the right answer.`;
+  const table = doubtOf(street, many, here, kind, facing);
+  if (table === null) return `${who}: too rough to grade. Read this as a first impression, not as the right answer.`;
+  const line = Math.max(table, 2 * gain);
   return `${who}: rough. An answer counts as wrong only when it costs more than ${line === 0.2 ? "a fifth" : pct(line)} of the pot, and no solution is proven best.${street === 1 && facing ? " Raises are the least certain." : ""}`;
 }
 /** The same for a place in a pot. */
-export const roughAt = (v) => crowdRough({ street: v.street, many: v.many, here: v.solvedHere, kind: v.from.kind, facing: faced(v.acts) });
+export const roughAt = (v) => crowdRough({ street: v.street, many: v.many, here: v.solvedHere, kind: v.from.kind, facing: faced(v.acts), gain: v.held });
 export const roughOf = (d) => roughAt(d.multi.node);
 
 const views = new WeakMap();

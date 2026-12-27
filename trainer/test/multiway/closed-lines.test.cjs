@@ -6,10 +6,24 @@ const url = process.env.APP || process.env.URL || "http://localhost:8123/";
 const dir = process.argv[2];
 let bad = 0;
 const ok = (x, t) => (console.log(`${x ? "ok  " : "FAIL"} ${t}`), x || bad++);
+// The table's rows, whatever they hold now: a number or null.
+const X = "(?:null|[\\d.]+)";
+const ROWS = new RegExp(`(stored: \\{[\\s\\S]*?\\s2: \\{ 2: ${X}, 3: )(${X})(, 4: )(${X})( \\},\\s*3: \\{ 2: ${X}, 3: )(${X})(, 4: )(${X})`);
+/** The text of multiway-lib.js with these lines for stored turns and rivers: [turn 3, turn 4, river 3, river 4]. */
+const lines = (...v) => (t) => t.replace(ROWS, (_, a, b, c, d, e, f, g, h) => [a, v[0], c, v[1], e, v[2], g, v[3]].join(""));
+/** What the list of pots has to say about the table as it is. */
+const says = (t) => {
+  const [, , t3, , t4, , r3, , r4] = ROWS.exec(t).map((x) => x === "null");
+  const [whole, part] = [["flops"], []];
+  for (const [name, three, more] of [["turns", t3, t4], ["rivers", r3, r4]]) if (three && more) whole.push(name); else if (three || more) part.push(`${name} with ${three ? "three" : "four or more"} players`);
+  const and = (l) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l.at(-1)}` : l[0]);
+  return new RegExp(`not graded on these ${and(whole)}${part.length ? `, nor on ${and(part)}` : ""}\\.`);
+};
 const CASES = [
-  ["as it is", (t) => t, /Single plays are not graded on flops\./, true],
-  ["turns with three closed", (t) => t.replace(/(stored: \{[\s\S]*?\n?\s*2: \{ 2: [\d.]+, 3: )[\d.]+/, "$1null"), /the flops and turns are a rough guide.*Rivers are nearly exact\. .*not graded on flops and turns with three players\./, true],
-  ["all stored turns and rivers closed", (t) => t.replace(/(stored: \{[\s\S]*?\n?\s*2: \{ 2: [\d.]+, 3: )[\d.]+, 4: [\d.]+( \},\s*3: \{ 2: [\d.]+, 3: )[\d.]+, 4: [\d.]+/, "$1null, 4: null$2null, 4: null"), /not graded on flops, turns and rivers\./, false],
+  ["as it is", (t) => t, says, true],
+  ["turns with three closed", lines("null", "0.05", "0.04", "0.04"), /the flops are a rough guide, and so are turns with three players, .*Other turns are a good guide, and rivers are nearly exact\. .*not graded on these flops, nor on turns with three players\./, true],
+  ["turns, and rivers with four closed", lines("null", "null", "0.04", "null"), /the flops and turns are a rough guide, and so are rivers with four or more players, .*Other rivers are nearly exact\. .*not graded on these flops and turns, nor on rivers with four or more players\./, true],
+  ["all stored turns and rivers closed", lines("null", "null", "null", "null"), /not graded on these flops, turns and rivers\./, false],
 ];
 (async () => {
   const b = await chromium.launch();
@@ -19,11 +33,13 @@ const CASES = [
     const p = await cx.newPage();
     p.on("pageerror", (e) => ok(false, at(e.message)));
     let hit = 0;
+    let want = list;
     await p.route(/\/js\/multiway-lib\.js/, async (r) => {
       const res = await r.fetch();
       const was = await res.text();
       const now = change(was);
-      hit += now !== was || name === "as it is";
+      hit += ROWS.test(was) // the table was found;
+      if (typeof list === "function") want = list(was);
       await r.fulfill({ response: res, body: now });
     });
     const text = async (q) => (await p.locator(q).first().innerText()).replace(/\s+/g, " ");
@@ -67,7 +83,7 @@ const CASES = [
     await go("study", { mode: "multi" });
     await p.waitForSelector(".mw-list", { timeout: 20000 }).catch(() => {});
     const lead = await p.locator(".mw-list").count() ? await text(".mw-list") : "";
-    ok(list.test(lead), at(`the list of pots says what is not graded (${lead.slice(0, 420)})`));
+    ok(want.test(lead), at(`the list of pots says what is not graded (${lead.slice(0, 420)})`));
     await shot("list");
     await go("study", { mode: "multi", id: "co-btn-bb-Kd8c5h" });
     await p.waitForSelector(".mw-exactly", { timeout: 30000 }).catch(() => {});

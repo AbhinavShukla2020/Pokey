@@ -7,6 +7,7 @@ import { loadApp } from "./the-app.mjs";
 import { EVERYWHERE, PLANTED, isCrowd } from "./crowd-players.mjs";
 import { analyse, analysisFacts, flatten, suggestDrills } from "../../web/js/leaks.js";
 import { crowd, crowdFacts, crowdSay, judged, playersOf, streetSay } from "../../web/js/crowd.js";
+import * as L from "../../web/js/multiway-lib.js";
 import { situation } from "../../web/js/skills.js";
 import { makePlan, studyOf } from "../../web/js/tutor-plan.js";
 import { topicOfSpot } from "../../web/js/tutor-topics.js";
@@ -19,9 +20,9 @@ const app = await loadApp();
 test.after(stopWorkers);
 
 let clock = 1e12;
-// On the turn: flops with three players are not graded.
-const two = { s: 2, k: "btn-bb-Kd8c5h|0.1.2s.0", d: "turn-defence", c: parse("7h6h"), b: parse("Kd8c2h4s"), p: "BB", acts: ["f", "c", "r9"], f: [95, 5, 0], e: [0, -1, -3], a: 0, g: "best", l: 0, pot: 8, n: "BB vs BTN, raised pot" };
-const many = { ...two, k: "mw|btn-sb-bb-Kd8c5h|1.0.0.1", d: "mw-late", ac: 0.05, n: "BTN raises, both blinds call" };
+// On the river: with three players that is the street that is graded.
+const two = { s: 3, k: "btn-bb-Kd8c5h|0.1.2s.0.3c.0", d: "river-call", c: parse("7h6h"), b: parse("Kd8c2h4sTc"), p: "BB", acts: ["f", "c", "r9"], f: [95, 5, 0], e: [0, -1, -3], a: 0, g: "best", l: 0, pot: 8, n: "BB vs BTN, raised pot" };
+const many = { ...two, k: "mw|btn-sb-bb-Kd8c5h|2.0.0.1", d: "mw-late", ac: 0.05, n: "BTN raises, both blinds call" };
 const a = (base, o) => ({ t: (clock += 6e4), ...base, ...o });
 const wrong = { a: 1, g: "blunder", l: 1 };
 const list = (n, f) => Array.from({ length: n }, (_, i) => f(i));
@@ -44,7 +45,7 @@ test("an answer the solver could not judge counts nowhere", () => {
   assert.equal(judged(flat([a(many)])[0]), true);
   const c = crowd(flat([...list(30, () => a(many, { ac: 0.6 })), ...list(5, () => a(many))]));
   assert.deepEqual([c.n, c.judged, c.open], [35, 5, 30]);
-  assert.equal(c.rows.find((r) => r.players === 3).cells[1].enough, false);
+  assert.equal(c.rows.find((r) => r.players === 3).cells[2].enough, false);
   assert.match(crowdSay(c), /^Only 5 spots .* too few/);
 });
 
@@ -62,7 +63,7 @@ test("a mistake is a crowd weakness only when it is rarer heads-up", () => {
   assert.equal(only.leaks.filter((x) => x.focus.act === "call").length, 1, "named once");
   assert.deepEqual([l.topic, l.drill, l.focus.act], ["multiway", "mw-late", "call"]);
   assert.match(l.detail, /heads-up/i);
-  assert.equal(only.crowd.streets[1].say, "worse");
+  assert.equal(only.crowd.streets[2].say, "worse");
   const p = makePlan({ analysis: only, sessions: [{ hands: [a(many, wrong)] }], now: clock });
   assert.equal(p.topic, "multiway");
   assert.ok(p.steps.some((s) => s.drill === "mw-late"));
@@ -73,25 +74,28 @@ test("a mistake is a crowd weakness only when it is rarer heads-up", () => {
 
   const both = analyse([{ start: 1, hands: [...list(80, (i) => a(two, i % 2 ? wrong : {})), ...list(40, (i) => a(many, i % 2 ? wrong : {}))] }]);
   assert.equal(both.crowd.finds.length, 0);
-  assert.equal(both.crowd.streets[1].say, "same");
+  assert.equal(both.crowd.streets[2].say, "same");
 });
 
-test("the flop with several players says that it is not graded, and not that answers are missing", () => {
+test("a street that is not graded says so, and not that answers are missing", () => {
+  const { gradedStreets } = L;
+  const on = (s, n) => [false, true].some((here) => gradedStreets({ street: [s] }, { here, ...(n && { saw: [n] }) }).length > 0);
   const c = crowd(flat(list(30, () => a(many))));
-  assert.deepEqual(c.streets.map((x) => [x.say, x.drill]), [["none", null], ["few", "mw-late"], ["few", "mw-late"]]);
+  assert.deepEqual(c.streets.map((x) => [x.say, x.drill]), [1, 2, 3].map((s) => (on(s) ? ["few", "mw-late"] : ["none", null])));
+  assert.deepEqual([on(1), on(3, 3)], [false, true]);
   assert.match(streetSay(c.streets[0]), /^Not graded:/);
-  for (const r of c.rows) assert.deepEqual(r.cells.map((x) => !!x.none), [r.players > 2, false, false], r.name);
+  for (const r of c.rows) assert.deepEqual(r.cells.map((x) => !!x.none), [1, 2, 3].map((s) => r.players > 2 && !on(s, r.players)), r.name);
   assert.doesNotMatch(crowdSay(c), /flop/);
-  assert.ok(crowdFacts(c).some((x) => /nothing is graded on the flop/.test(x)));
+  assert.ok(crowdFacts(c).some((x) => /nothing is graded on the .*flop/.test(x)));
 });
 
 test("without heads-up answers nothing is compared", () => {
   const c = crowd(flat(list(60, (i) => a(many, i % 2 ? wrong : {}))));
   assert.equal(c.finds.length, 0);
-  assert.equal(c.streets[1].say, "few");
+  assert.equal(c.streets[2].say, "few");
 });
 
-test("a stored pot opens in Study at its place", () => assert.deepEqual(studyOf(many), { mode: "multi", id: "btn-sb-bb-Kd8c5h", at: "1.0.0.1" }));
+test("a stored pot opens in Study at its place", () => assert.deepEqual(studyOf(many), { mode: "multi", id: "btn-sb-bb-Kd8c5h", at: "2.0.0.1" }));
 
 test("every day has a pot with three or more players, unless the player plays online only", () => {
   const A = app();

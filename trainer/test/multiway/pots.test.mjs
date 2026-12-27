@@ -32,13 +32,13 @@ test("every decision in a stored pot can be led up to by the hand itself", async
 });
 
 test("how exact a stored pot is, in the words of its list", async () => {
-  // The list says it once for all of them: flops are a rough guide, turns a good one, rivers nearly exact.
+  // The list says it once for all of them: flops are a rough guide, and so is a street on which nothing is graded; else turns a good one, rivers nearly exact.
   const H = await load("how-exact.js");
   for (const e of ix) {
     const pot = await L.openPot(e.id);
     for (const s of pot.streets) {
       const v = pot.node(s.k, []);
-      assert.equal(H.howExact(v).id, ["", "rough", "good", "near"][v.street], `${e.id} ${s.board} ${v.gain}`);
+      assert.equal(H.howExact(v).id, v.doubt === null ? "rough" : ["", "rough", "good", "near"][v.street], `${e.id} ${s.board} ${v.gain}`);
       assert.doesNotMatch(H.howExact(v).say, /%|bb/);
     }
   }
@@ -143,11 +143,11 @@ for (const x of D.DRILLS.filter((y) => y.multi)) test(`drill ${x.id} deals sound
   assert.ok(answered >= 15, `only ${answered} of 40 spots have a wrong answer`);
 });
 
-test("limped pots: flops with three players are not graded and not dealt, turns and rivers are", async () => {
+test("limped pots: flops with three players are not graded and not dealt, later streets go by the table", async () => {
   const pot = await L.openPot("limp3-Kd8c5h");
   for (const s of pot.streets) {
     const v = pot.node(s.k, []);
-    assert.equal(v.doubt === null, v.street === 1);
+    assert.equal(v.doubt, v.street === 1 ? null : L.DOUBT.stored[v.street][3]);
     assert.equal(v.notYet, "", "the kind of pot is not what stands in the way");
   }
   const raised = (await L.openPot("btn-sb-bb-Kd8c5h")).node(0);
@@ -162,7 +162,8 @@ test("limped pots: flops with three players are not graded and not dealt, turns 
 
 for (const id of ["mw-bet", "mw-limp", "mw-face"]) test(`${id} goes on dealing without flops, at every level`, async () => {
   const x = D.drill(id);
-  assert.ok(x.available && x.street === 2 && / Turns and rivers only: flops are not graded\.$/.test(x.blurb), x.blurb);
+  const turns = L.gradedStreets(x.plan, { here: true }).includes(2) || L.gradedStreets(L.CROWD_DRILLS[id]).includes(2);
+  assert.ok(x.available && x.street === (turns ? 2 : 3) && x.blurb.endsWith(turns ? " Turns and rivers only: flops are not graded." : " Rivers only: flops and turns are not graded."), x.blurb);
   for (const level of [1, 2, 3]) {
     const last = []; // practice keeps the latest 60 out
     for (let i = 0; i < 150; i++) {
@@ -175,18 +176,19 @@ for (const id of ["mw-bet", "mw-limp", "mw-face"]) test(`${id} goes on dealing w
   }
 });
 
-test("flops with three players or more: nothing is graded, whatever the pot and whoever has bet, and what is shown says so", async () => {
-  const TOLD = /^Uncertain: with (three|four) players on the flop, our solution is too rough to say which choice is right\. It would (fold|check|call|bet|raise) \d+% of the time\.$/;
-  let [flops, later] = [0, 0];
+test("streets with three players or more that are closed: nothing is graded, whatever the pot and whoever has bet, and what is shown says so", async () => {
+  const TOLD = /^Uncertain: with (three|four) players on the (flop|turn|river), our solution is too rough to say which choice is right\. It would (fold|check|call|bet|raise) \d+% of the time\.$/;
+  let [flops, later, graded] = [0, 0, 0];
   for (const e of ix.filter((x) => x.live > 2)) {
     const pot = await L.openPot(e.id);
     for (const s of pot.streets) for (const x of s.nodes) {
       const v = pot.node(s.k, x.s);
       if (!v || x.acts.length < 2) continue;
-      assert.equal(v.doubt === null, v.street === 1, `${e.id} ${v.key}`);
-      if (v.street > 1) { later++; continue; }
-      flops++;
-      for (const [c] of [...v.hands].slice(0, 25)) {
+      const line = v.street === 1 ? null : L.DOUBT.stored[v.street][Math.min(v.many, 4)];
+      assert.equal(v.doubt, line, `${e.id} ${v.key}`);
+      if (line !== null) { graded++; continue; }
+      v.street > 1 ? later++ : flops++;
+      for (const [c] of [...v.hands].slice(0, v.street > 1 ? 8 : 25)) {
         const d = MW.decision(v, [...C.COMBOS[c]].reverse());
         d.acts.forEach((_, i) => {
           assert.equal(M.grade(d, i).grade, "unsure");
@@ -198,7 +200,19 @@ test("flops with three players or more: nothing is graded, whatever the pot and 
       }
     }
   }
-  assert.ok(flops > 100 && later > 200, `${flops} flops, ${later} later`);
+  assert.ok(flops > 100 && later + graded > 200 && graded > 50, `${flops} flops, ${later} closed later, ${graded} graded`);
+});
+
+test("rivers with four or more players: graded only where every mark was priced exactly", async () => {
+  // The line in DOUBT rests on these two and on nothing else. Before another pot is added here its river takes the same check.
+  const CHECKED = ["co-btn-sb-bb-Kd8c5h Kd8c5h2sTh", "limp4-Kd8c5h Kd8c5h2sTh"];
+  if (L.DOUBT.stored[3][4] === null) return;
+  const all = [];
+  for (const e of ix.filter((x) => x.live > 3)) {
+    const pot = await L.openPot(e.id);
+    for (const s of pot.streets) if (s.cards.length === 5 && s.nodes.some((x) => pot.node(s.k, x.s)?.many > 3)) all.push(`${e.id} ${s.board}`);
+  }
+  assert.deepEqual(all.filter((x) => !CHECKED.includes(x)), [], "not checked against exact prices: check it, or close stored rivers with four players");
 });
 
 test("two players: a column of their own, with the figures they had", async () => {

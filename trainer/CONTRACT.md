@@ -288,9 +288,10 @@ In a chat about a pot with three or more players a marker without a place means 
 `node`, `live`; ranges go by seat). All pictures but `spots` and `solve` work there, and `tutor-show.js` puts `crowdRough()` under each one and
 into what Claude is told; lookups carry the same words as `how_rough`. The words follow the table `DOUBT` in
 `multiway-lib.js`, the only place that says what is graded: `null` for a street and a number of players (2, 3, 4 and more) means that nothing there is. So it is on
-every flop with three or more players: no grade, no examples, and no word that a play is right or wrong, a fold included. `limped` and `facing` can close a part
+every flop with three or more players, on stored turns with three or more, and on turns and rivers with four or more that are solved on the device: no grade, no examples, and no word that a play is right or wrong, a fold included.
+Graded are stored rivers with three and with four players (the two stored rivers with four were priced mark by mark; `pots.test.mjs` fails when another is added without that check), and turns and rivers with three players solved on the device. `limped` and `facing` can close a part
 of a street with three; `faced(acts)` tells a decision facing a bet, also from stored choices. Everything else follows the table: `gradedStreets(plan)` and `deals(drill)`
-say what Practice can deal (a drill with nothing left is not `available` and leaves the list), re-tests and the lessons' questions go by them, `notGraded()` has the words,
+say what Practice can deal at once (a drill with nothing left is not `available` and leaves the list), `comesUp(drill, street)` also counts what the device solves while the drill runs, re-tests and the lessons' questions go by them, `notGraded()` has the words,
 and `noLonger()` in `guessed-answers.js` leaves out the grades given there earlier; what is stored stays. `test/multiway/closed-lines.test.mjs` closes each line in turn. With a place at hand use `roughAt(node)`, which knows the kind of pot and whether a bet is faced. No hand is called a bluff or a value bet there.
 
 **Live multiway solves** (engine requests, `engine/src/crowd.rs`, which describes every field): `multi` sets up a turn or river with three to

@@ -163,28 +163,29 @@ test("turn and river decisions are graded with sensible values", async () => {
 });
 
 test("turns and rivers with several players are graded once they are settled, and not before", async () => {
-  // Limped four ways. On the river the button has the nuts and folds them to a bet and a call.
+  // Limped three ways. On the river the button has the nuts and folds them to a bet and a call.
   const h = deal(Array(6).fill(10000), { deck: stacked([parse("QdQh"), parse("7c6c"), [null, null], [null, null], parse("8d7d"), parse("AsKs")], parse("QsJsTs2d3c")) });
-  for (const t of ["f", "f", "c", "c", "c", "x", "x", "x", "x", "x"]) act(h, fromToken(h, t));
+  for (const t of ["f", "f", "f", "c", "c", "x", "x", "x", "x"]) act(h, fromToken(h, t));
   const g = table(h, 5);
   const many = () => {
     assert.ok(bot.canCrowd(g));
     const s = bot.startCrowd(g, call({ ...bot.publicView(g), do: "ranges" }).ranges);
-    assert.equal(s.req.seats.length, 4);
+    assert.equal(s.req.seats.length, 3);
     g.spots.push(s);
   };
   const play = (t) => (h.toAct === 5 && g.notes.push(bot.note(g, t)), act(h, fromToken(h, t)));
   many();
-  ["x", "x", "x", "x"].forEach(play);
+  ["x", "x", "x"].forEach(play);
   many();
-  ["b3", "f", "c", "f"].forEach(play);
+  ["b3", "c", "f"].forEach(play);
   assert.equal(bot.canCrowd(g), false, "only from the beginning of a street");
   const ask = async (q) => call(q);
   await bot.gradeCrowd(g, g.spots[0], g.notes, ask, 1);
   await bot.gradeCrowd(g, g.spots[1], g.notes, ask, 60000);
   const [turn, river] = g.notes;
+  const { DOUBT } = await import("../../web/js/multiway-lib.js");
   assert.equal(turn.state, "none");
-  assert.match(turn.why, /^Not graded: .* did not get far enough/);
+  assert.match(turn.why, DOUBT.device[2][3] === null ? new RegExp(bot.TOO_MANY) : /^Not graded: .* did not get far enough/);
   assert.equal(river.state, "graded", river.why);
   assert.equal(river.grade, "blunder");
   assert.equal(river.d.ev[0], 0);
@@ -193,6 +194,26 @@ test("turns and rivers with several players are graded once they are settled, an
   assert.match(river.d.multi.exact(), /Solved on this device/);
   assert.doesNotMatch([...river.d.multi.facts(), ...river.d.multi.why(river.i).lines, river.d.multi.hint()].join(" "), /NaN|undefined|Infinity/);
   assert.ok(JSON.stringify(bot.toAttempt(river, g.id)).length < 900);
+});
+
+test("a street with too many players to grade is not even solved, and says so", async () => {
+  const { DOUBT } = await import("../../web/js/multiway-lib.js");
+  const h = deal(Array(6).fill(10000), { deck: stacked([parse("QdQh"), parse("7c6c"), [null, null], [null, null], parse("8d7d"), parse("AsKs")], parse("QsJsTs2d3c")) });
+  for (const t of ["f", "f", "c", "c", "c", "x", "x", "x", "x", "x"]) act(h, fromToken(h, t));
+  const g = table(h, 5);
+  g.spots.push(bot.startCrowd(g, call({ ...bot.publicView(g), do: "ranges" }).ranges));
+  assert.equal(g.spots[0].req.seats.length, 4);
+  for (const t of ["x", "x", "x", "x"]) (h.toAct === 5 && g.notes.push(bot.note(g, t)), act(h, fromToken(h, t)));
+  const was = DOUBT.device[2][4];
+  try {
+    DOUBT.device[2][4] = null;
+    let asked = 0;
+    await bot.gradeCrowd(g, g.spots[0], g.notes, async () => asked++, 1000);
+    assert.equal(asked, 0);
+    assert.deepEqual([g.notes[0].state, g.notes[0].why], ["none", bot.TOO_MANY]);
+  } finally {
+    DOUBT.device[2][4] = was;
+  }
 });
 
 test("a call with exactly known odds is priced correctly", async () => {

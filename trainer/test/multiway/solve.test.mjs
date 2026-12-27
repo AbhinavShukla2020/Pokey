@@ -11,6 +11,7 @@ const M = await load("model.js");
 const C = await load("cards.js");
 const Q = await load("why.js");
 after(stop);
+L.DOUBT.device[2][3] ??= 0.05; // this is about solving and what follows from it, whether or not such turns are graded in the app today
 const ix = await L.multiIndex();
 /** The first line of a street that ends it with everybody still in. */
 function ends(pot, k) {

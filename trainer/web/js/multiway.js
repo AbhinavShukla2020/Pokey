@@ -12,7 +12,7 @@ import { actColor, actLabel, isAggro, price, rival } from "./model.js";
 import { told } from "./told.js";
 import { howExact } from "./how-exact.js";
 import { hintMulti } from "./hints-multi.js";
-import { and, betShare, byKind, CROWD_DRILLS, exactness, foldShare, gradedStreets, history, judge, kindNames, kindOf, makeup, multiIndex, NUMBERS, openPot, seatsAt } from "./multiway-lib.js";
+import { and, betShare, byKind, CROWD_DRILLS, doubtOf, exactness, foldShare, gradedStreets, history, judge, kindNames, kindOf, makeup, multiIndex, NUMBERS, openPot, seatsAt } from "./multiway-lib.js";
 import { canGoOn, goOn, placeAt, solveStreet } from "./multiway-solve.js";
 import { mixFill, rangeGrid } from "./grid.js";
 import { KIND, against, closest, ends, scene, side } from "./multiway-read.js";
@@ -115,7 +115,7 @@ function better() {
 }
 const feeds = new WeakSet();
 let rough = 0; // turns in a row that did not settle in time; after two this device solves rivers only
-/** What follows the flop most often with three or more players left, as [street, path, weight], from streets already solved. */
+/** What follows the flop most often with three or more players left, where it can be graded once it is solved, as [street, path, weight], from streets already solved. */
 function onward(pot, want) {
   const out = [];
   for (const s of pot.streets) {
@@ -124,7 +124,7 @@ function onward(pot, want) {
       const w = x.odds * x.mix[i];
       if (w < 0.03 || a.t === "b" || a.t === "r") return;
       const e = pot.ending(s.k, [...x.s, i]);
-      if (e && e.who.length > 2 && e.who.filter((q) => e.stacks[q] > 0.005).length > 2) out.push([s.k, [...x.s, i], w]);
+      if (e && e.who.length > 2 && doubtOf(s.cards.length - 1, e.who.length, true, pot.kind) !== null && e.who.filter((q) => e.stacks[q] > 0.005).length > 2) out.push([s.k, [...x.s, i], w]);
     });
   }
   return out;

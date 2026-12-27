@@ -364,8 +364,16 @@ export const trusted = (found, cards) => (cards < 5 ? Math.max(found, UNSURE) : 
  * - 2 players: the pots to compare with (Study and the lessons; Practice deals none). They had the column for 3 players until it was
  *   closed on flops, and keep those figures. What the flop line rests on is being checked by itself.
  * - Flops solved on the device: 5% and more left after 40,000 rounds. Not graded.
- * - Turns, 3 players: about 1% by the exact check; 2.5% is kept, since other turns were only checked roughly.
- * - Turns, 4 and more players, stored: not measured by the exact check. The worst of three such turns with 3 players was 3.6%.
+ * - Turns, 3 players, stored: NOT GRADED. The line was 5%. Held against the exact solution with the best play later, where 5% of the marks may
+ *   be wrong, and 7.5% on a single board: 3.1% were on 9s8s6d3d, and on Kd8c5h2s 2.2, 4.8 and 8.9%, by who was in the pot.
+ * - Turns, 4 and more players, stored: NOT GRADED. The check could not show that the marks hold.
+ * - Rivers, 3 players: 1.6% of the marks wrong by the exact check, 6.1% on the worst board.
+ * - Rivers, 4 and more players, stored: every mark of the only two there are (co-btn-sb-bb and limp4, both Kd8c5h2sTh) was priced exactly,
+ *   against the stored play and against a second solve: 0.16% of 66,376 were wrong. The line rests on those two rivers. A pot with four or more
+ *   players that is added to the library needs its own check first; `test/multiway/pots.test.mjs` fails until then.
+ * - Turns and rivers solved on the device, 4 and more players: NOT GRADED. Never held against an exact price.
+ * - Turns solved on the device, 3 players: four raised ones with the app's own engine, two seeds: 0.65 and 1.7% of the marks wrong, 5.0% on the
+ *   worst board, where the limits are 5 and 7.5%. Three on fresh flops are still being checked. The line is wide there: twice `gain`, near 20%.
  * - Rivers: nearly exact, but with no floor a river 0.2% from the end marked 5.6% of answers wrongly by a longer solve.
  * - Turns and rivers solved on the device: `gain` is the measured figure for that much work, and always the larger one on turns.
  *   examples/crowdgrade.rs graded answers this way against long solves: at most 0.17% were marked wrongly.
@@ -375,8 +383,8 @@ export const trusted = (found, cards) => (cards < 5 ? Math.max(found, UNSURE) : 
  *   graded by (`held` keeps the first figure): on that limped turn 0.8 and 1.4% of the marks were then wrong.
  */
 export const DOUBT = {
-  stored: { 1: { 2: 0.2, 3: null, 4: null, limped: null, facing: null }, 2: { 2: 0.05, 3: 0.05, 4: 0.072 }, 3: { 2: 0.04, 3: 0.04, 4: 0.04 } },
-  device: { 1: { 2: null, 3: null, 4: null }, 2: { 2: 0.05, 3: 0.05, 4: 0.05 }, 3: { 2: 0.04, 3: 0.04, 4: 0.04 } },
+  stored: { 1: { 2: 0.2, 3: null, 4: null, limped: null, facing: null }, 2: { 2: 0.05, 3: null, 4: null }, 3: { 2: 0.04, 3: 0.04, 4: 0.04 } },
+  device: { 1: { 2: null, 3: null, 4: null }, 2: { 2: 0.05, 3: 0.05, 4: null }, 3: { 2: 0.04, 3: 0.04, 4: null } },
 };
 export const LIMPED = "limped pot";
 /** Is a bet faced? By the choices, as they are or as they are stored ("f", "c", "r9"): only then is there a fold among them. */
@@ -409,6 +417,8 @@ export function deals(id, street) {
   const l = gradedStreets(CROWD_DRILLS[id]);
   return street ? l.includes(street) : l.length > 0;
 }
+/** Does a street come up in a drill at all: stored, or solved on the device while the drill goes on with what is stored? Too slow to build a re-test on. */
+export const comesUp = (id, street) => deals(id, street) || (deals(id) && street > 1 && gradedStreets(CROWD_DRILLS[id], { here: true }).includes(street));
 /** What is not graded with three or more players, for the player: ["flops", "turns with three players"]. */
 export function notGraded() {
   return [1, 2, 3].flatMap((s) => {

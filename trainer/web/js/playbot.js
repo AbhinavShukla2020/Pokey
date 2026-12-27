@@ -7,7 +7,7 @@ import { guessed, sizeDoubt } from "./engine.js";
 import { openingChart } from "./seats.js";
 import { GRADES, OPEN_LIMP, RARE_SAYS, SEATS, STREETS, actSay, attempt, counts, grade, offLine, potName, preflopDecision, seatedAt } from "./model.js";
 import { guessedIn } from "./guessed-answers.js";
-import { Pot } from "./multiway-lib.js";
+import { Pot, doubtOf } from "./multiway-lib.js";
 import { SLICE, bytes } from "./multiway-solve.js";
 import { act, alive, deal, inBB, legal, pot, publicLog, token } from "./dealer.js";
 import { withNever } from "./close-opens.js";
@@ -560,6 +560,8 @@ export function startCrowd(g, ranges) {
   };
 }
 
+/** Why nothing is graded where the table DOUBT (multiway-lib.js) has no line for so many players. */
+export const TOO_MANY = "Not graded: with this many players in, our solution is too rough to call a single play right or wrong.";
 /**
  * Grade the decisions made in such a spot. `call` asks the engine; `ms` is the longest it may solve. Nothing is graded unless the
  * engine calls the solve settled (SETTLED in engine/src/crowd.rs).
@@ -568,6 +570,7 @@ export async function gradeCrowd(g, spot, notes, call, ms) {
   const mine = notes.filter((x) => x.street === spot.street && x.at >= spot.from && x.state === "wait");
   if (!mine.length) return;
   const all = (why) => mine.forEach((x) => none(x, why));
+  if (doubtOf(spot.street, spot.seats.length, true) === null) return all(TOO_MANY); // nothing would be graded, so nothing is solved
   const line = g.h.log.slice(spot.from).filter((e) => e.street === spot.street).map(token).map(say);
   let pot;
   try {

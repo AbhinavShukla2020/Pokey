@@ -125,7 +125,7 @@ export async function multiQuestion({ multi: q, hand }) {
   const c = combo(...parse(hand));
   const y = v?.at(c);
   if (!y || v.reach[v.p][c] < 0.05) throw new Error("rare hand");
-  if (v.doubt === null) throw new Error("not graded"); // every answer would count as right: the lesson says that this question does not count
+  if (v.doubt === null) throw Object.assign(new Error("not graded"), { shut: true }); // every answer would count as right: the lesson says that this question does not count
   const limits = y.ev.map((_, i) => v.margin(y, i));
   const good = y.ev.map((_, i) => !judge(y.ev, limits, i).sure);
   const best = y.ev.indexOf(Math.max(...y.ev));

@@ -25,12 +25,17 @@ test("no sentence about a multiway pot is false or unknown", async () => {
     "plain: uncertain", "plain: too close", "plain: seldom ahead", "plain: ahead of all of them", "plain: who goes on", "plain: what the bettor has", "plain: slip: called", "plain: slip: raised"]) assert.ok(kinds.has(k), k);
 });
 
-test("with bets to come, more equity than the price is never given as a reason to call where calling loses", async () => {
+test("with bets to come, more equity than the price is never given as a reason to call where calling loses", async (t0) => {
   const { load } = await import("./app.mjs");
   const { why } = await load("why.js");
   const drill = (await load("drills.js")).drill("mw-face");
   const rnd = dice(5);
   let [open, traps] = [0, 0];
+  // Such hands are found on turns. The stored ones stand in here for those solved on the device, whether or not they are graded today.
+  const row = (await load("multiway-lib.js")).DOUBT.stored[2];
+  const was = { ...row };
+  t0.after(() => Object.assign(row, was));
+  Object.assign(row, { 3: 0.05, 4: 0.05 });
   // Such hands are rare among those that are graded, so go on until one has come up.
   for (let n = 0; n < 250 || (!traps && n < 3000); n++) {
     const d = await drill.make({ level: 3 });

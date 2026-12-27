@@ -1,6 +1,7 @@
 // NODE_PATH=<playwright>/node_modules APP=http://localhost:PORT/ node uncertain.test.cjs [folder for pictures]
 // Pots with three or more players in Practice: an answer closer than the solution can tell is "Uncertain", the text says why in one
-// sentence, and no flop is graded while DOUBT (multiway-lib.js) has no line for it: three or four players, a limped pot, a bet to answer or none.
+// sentence, and nothing is graded where DOUBT (multiway-lib.js) has no line: flops with three or four players, limped pots,
+// a bet to answer or none, and stored turns with three.
 const { chromium } = require("playwright");
 const url = process.env.APP || process.env.URL || "http://localhost:8123/";
 const dir = process.argv[2];
@@ -8,8 +9,9 @@ let bad = 0;
 const ok = (x, t) => (console.log(`${x ? "ok  " : "FAIL"} ${t}`), x || bad++);
 const FLOP = /Uncertain: with three players on the flop, our solution is too rough to say which choice is right\. It would/;
 const CASES = [
-  ["close", "co-btn-bb-Kd8c5h", "1.0.0", 3, /Too close to call: .* With three players on the turn, this solution cannot tell differences under [\d.]+ bb/],
+  ["close", "co-btn-bb-Kd8c5h", "2.0.0", 3, /Too close to call: .* With three players on the river, this solution cannot tell differences under [\d.]+ bb/],
   ["four", "co-btn-sb-bb-Kd8c5h", "0", 4, /Uncertain: with four players on the flop, our solution is too rough to say which choice is right\. It would|With four players on the flop, this solution cannot tell/],
+  ["turn", "co-btn-bb-Kd8c5h", "1.0.0", 3, /Uncertain: with three players on the turn, our solution is too rough to say which choice is right\. It would|With three players on the turn, this solution cannot tell/],
   ["three", "btn-sb-bb-Kd8c5h", "0.0.0", 3, FLOP],
   ["limped", "limp3-Kd8c5h", "0", 3, FLOP],
   ["facing", "btn-sb-bb-Kd8c5h", "0.0.0.1", 3, FLOP],

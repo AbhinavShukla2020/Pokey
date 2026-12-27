@@ -8,7 +8,7 @@
 // the pot (`traps` in patterns.js). So somebody who folds too many rivers everywhere has a river problem, not a crowd problem.
 import { sum } from "./util.js";
 import { compareSets, costOf, outgrown, traps } from "./patterns.js";
-import { deals, gradedStreets, sawOf } from "./multiway-lib.js";
+import { comesUp, deals, gradedStreets, sawOf } from "./multiway-lib.js";
 
 const SEAT = /\b(SB|BB|UTG\+?1?|LJ|HJ|CO|BTN)\b/g;
 const known = new Map(); // pot of the library to its players
@@ -89,7 +89,7 @@ function against(many, two) {
 
 const limped = (h) => /limp/i.test(`${h.k} ${h.n}`);
 /** The drill that deals such spots, or null while there is none (they are not graded). */
-const drillFor = (place, street, falls) => ((id) => (deals(id, street) ? id : null))(falls.length && falls.filter(limped).length >= 0.7 * falls.length ? "mw-limp" : street > 1 ? "mw-late" : place === "facing" ? "mw-face" : "mw-bet");
+const drillFor = (place, street, falls) => ((id) => (comesUp(id, street) ? id : null))(falls.length && falls.filter(limped).length >= 0.7 * falls.length ? "mw-limp" : street > 1 ? "mw-late" : place === "facing" ? "mw-face" : "mw-bet");
 const mostly = (l) => [1, 2, 3].map((s) => [s, l.filter((h) => h.s === s).length]).sort((a, b) => b[1] - a[1])[0][0];
 
 /** [{...as a leak of leaks.js, falls}] the strongest first. weights: drill id to how much its spots matter. */
@@ -155,7 +155,7 @@ export function crowd(all, weights = new Map(), gone = new Map()) {
   const streets = [1, 2, 3].map((s) => {
     const [here, two] = [fair.filter((h) => h.s === s && isCrowd(h)).slice(-RECENT), fair.filter((h) => h.s === s && !isCrowd(h)).slice(-400)];
     const drill = s > 1 ? "mw-late" : here.filter((h) => placeOf(h) === "facing" && h.lost).length > here.filter((h) => placeOf(h) === "first" && h.lost).length ? "mw-face" : "mw-bet";
-    const base = { street: s, n: here.length, two: two.length, drill: deals(drill, s) ? drill : null };
+    const base = { street: s, n: here.length, two: two.length, drill: comesUp(drill, s) ? drill : null };
     if (!graded(s)) return { ...base, say: "none" };
     if (here.length < MIN_CROWD || two.length < MIN_CROWD) return { ...base, say: "few" };
     const c = compareSets(here, two);

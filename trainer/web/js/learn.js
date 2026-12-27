@@ -162,7 +162,7 @@ function question(c, no, onAnswer, loose) {
   fill(el, h("p.soft", "Asking the solver"));
   liveQuestion(c.solver).then(
     (r) => fill(el, r.board && h("div.proof-spot", h("div.proof-cards", cardRow(r.board))), h("div.check-cards", cardRow(r.cards || cardsOf(c.solver.hand))), actTiles(r.acts, r.freq, (i) => tell(r.good[i], r.why), (i) => r.good[i]), said),
-    () => (fill(el, h("p.soft", "The solver could not be asked just now, so this one does not count. Carry on.")), onAnswer(null)));
+    (e) => (fill(el, h("p.soft", e?.shut ? "Our solution is too rough to grade this spot, so this one does not count. Carry on." : "The solver could not be asked just now, so this one does not count. Carry on.")), onAnswer(null)));
   return el;
 }
 

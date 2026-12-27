@@ -57,21 +57,26 @@ test("the table's running totals leave the same answers out, once", async () => 
   assert.equal(cleaned(stats, sessions, { n: 4, kind: "mix" }).evLost, 7.5);
 });
 
-test("answers on flops with three players or more count no more and are shown as uncertain; turns, rivers and two players stay", async () => {
+test("answers on streets that are not graded any more count no more and are shown as uncertain; the others stay", async () => {
   const { UNGRADED, noLonger } = await import("../../web/js/guessed-answers.js");
+  const { DOUBT } = await import("../../web/js/multiway-lib.js");
+  const shut = (s, n) => s === 1 || DOUBT.stored[s][n] === null; // flops with several players always are
   const mw = (id, s, more) => later(undefined, s, "BTN limps, SB calls, BB checks", { d: "mw-limp", k: `mw|${id}|${s - 1}.0`, x: undefined, ...more });
   const hands = [mw("limp3-Kd8c5h", 1), mw("limp3-Kd8c5h", 2), mw("limp3-Kd8c5h", 3), mw("btn-sb-bb-Kd8c5h", 1), mw("limp3-9s8s6d", 1, { g: "best", l: 0 })];
   const was = JSON.stringify(hands);
-  assert.deepEqual(hands.map(noLonger), [true, false, false, true, true]);
-  assert.deepEqual(kept(hands).map((a) => a.t), hands.slice(1, 3).map((a) => a.t));
+  const gone = hands.map((a) => shut(a.s, 3));
+  assert.ok(gone.includes(false), "one of them still counts");
+  assert.deepEqual(hands.map(noLonger), gone);
+  assert.deepEqual(kept(hands).map((a) => a.t), hands.filter((_, i) => !gone[i]).map((a) => a.t));
   assert.equal(JSON.stringify(hands), was, "nothing stored is touched");
-  assert.equal(kept(hands, { all: true }).filter((a) => a.guess).length, 3, "the history still has them");
-  assert.equal(analyse([{ start: 1, hands }]).hands, 2);
+  assert.equal(kept(hands, { all: true }).filter((a) => a.guess).length, gone.filter(Boolean).length, "the history still has them");
+  assert.equal(analyse([{ start: 1, hands }]).hands, gone.filter((x) => !x).length);
   assert.equal(UNGRADED.grade, "unsure");
   // The same facing a bet, and with four players.
-  assert.ok(noLonger(mw("co-btn-sb-bb-Kd8c5h", 1)) && !noLonger(mw("co-btn-sb-bb-Kd8c5h", 2)) && !noLonger(mw("btn-bb-Kd8c5h", 1)));
+  for (const s of [1, 2, 3]) assert.equal(noLonger(mw("co-btn-sb-bb-Kd8c5h", s)), shut(s, 4), `four players, street ${s}`);
+  assert.ok(!noLonger(mw("btn-bb-Kd8c5h", 1)));
   const bet = { acts: ["f", "c", "r9"] };
-  assert.deepEqual([mw("btn-sb-bb-Kd8c5h", 1, bet), mw("co-btn-bb-4x-Kd8c5h", 1, bet), mw("bb-squeeze-9s8s6d", 1, bet), mw("btn-sb-bb-Kd8c5h", 2, bet), mw("btn-bb-Kd8c5h", 1, bet)].map(noLonger), [true, true, true, false, false]);
+  assert.deepEqual([mw("btn-sb-bb-Kd8c5h", 1, bet), mw("co-btn-bb-4x-Kd8c5h", 1, bet), mw("bb-squeeze-9s8s6d", 1, bet), mw("btn-sb-bb-Kd8c5h", 2, bet), mw("btn-bb-Kd8c5h", 1, bet)].map(noLonger), [true, true, true, shut(2, 3), false]);
   assert.ok(!noLonger({ s: 1, k: "btn-bb-Kd8c5h|0.1", ...bet }), "two players");
   assert.ok(!noLonger(undefined) && !noLonger({ s: 0, k: "pf|c" }));
 });

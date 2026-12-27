@@ -46,14 +46,15 @@ for (const [name, lines] of Object.entries(CASES)) test(`closed: ${name}`, async
   lines.forEach(([row, c]) => (row[c] = null));
   D.offer();
   try {
-    const shut = (v) => (v.street === 1 && v.many > 2) || lines.some(([row, c]) => row === L.DOUBT.stored[v.street] && c === Math.min(v.many, 4));
+    // Closed in the table as it is, or for this test.
+    const shut = (v, e) => before.get(id(e, v)) === null || lines.some(([row, c]) => row === L.DOUBT.stored[v.street] && c === Math.min(v.many, 4));
     // The spots themselves: nothing graded where the line is closed, everything as before elsewhere.
     let n = 0;
     for await (const [e, v] of nodes()) {
-      assert.equal(v.doubt, shut(v) ? null : before.get(id(e, v)), id(e, v));
+      assert.equal(v.doubt, shut(v, e) ? null : before.get(id(e, v)), id(e, v));
       const a = { s: v.street, k: `mw|${id(e, v)}`, acts: v.acts.map((y) => y.t + (y.to ?? "")), g: "blunder", l: 3, pot: v.pot };
-      assert.equal(G.noLonger(a), shut(v), `a past answer at ${a.k}`);
-      if (!shut(v) || n++ % 7) continue;
+      assert.equal(G.noLonger(a), shut(v, e), `a past answer at ${a.k}`);
+      if (!shut(v, e) || n++ % 7) continue;
       const c = [...v.hands.keys()].find((y) => v.reach[v.p][y] > 0.3) ?? [...v.hands.keys()][0];
       const d = MW.decision(v, [...C.COMBOS[c]].reverse());
       assert.match(H.howExact(v).say, /^Rough guide\..*Single plays are not graded here/);
@@ -126,7 +127,7 @@ for (const [name, lines] of Object.entries(CASES)) test(`closed: ${name}`, async
     // The table in Progress.
     const c = X.crowd([]);
     for (const x of c.streets) {
-      if (x.drill) assert.ok(L.deals(x.drill, x.street));
+      if (x.drill) assert.ok(L.comesUp(x.drill, x.street) && D.drill(x.drill).available);
       if (x.say === "none") assert.ok(!L.gradedStreets({ street: [x.street] }).length);
     }
     assert.ok(X.crowdSay(c) && X.crowdFacts(c).length);
@@ -144,7 +145,7 @@ for (const [name, lines] of Object.entries(CASES)) test(`closed: ${name}`, async
     }
     for (const l of LESSONS) for (const q of l.checks || []) if (q.solver?.multi) {
       const r = await Live.multiQuestion(q.solver).catch((e) => e);
-      if (L.DOUBT.stored[2][3] === null) assert.match(r.message, /not graded/);
+      if (L.DOUBT.stored[(q.solver.multi.street || 0) + 1][3] === null) assert.ok(r.shut && /not graded/.test(r.message), `${l.id}: ${r.message}`);
       else assert.ok(r.good.some((y) => !y) && r.good.some(Boolean));
     }
   } finally {
@@ -154,32 +155,38 @@ for (const [name, lines] of Object.entries(CASES)) test(`closed: ${name}`, async
 });
 
 test("the words for what is not graded follow the table", () => {
-  assert.deepEqual(L.notGraded(), ["flops"]);
-  const row = L.DOUBT.stored[2];
-  const [three, more] = [row[3], row[4]];
+  const was = [2, 3].map((s) => ({ ...L.DOUBT.stored[s] }));
+  const set = (s, three, more) => Object.assign(L.DOUBT.stored[s], { 3: three ? 0.05 : null, 4: more ? 0.05 : null });
   try {
-    row[3] = null;
-    assert.deepEqual(L.notGraded(), ["flops", "turns with three players"]);
-    row[4] = null;
-    assert.deepEqual(L.notGraded(), ["flops", "turns"]);
-    row[3] = three;
-    assert.deepEqual(L.notGraded(), ["flops", "turns with four or more players"]);
+    for (const [s, name] of [[2, "turns"], [3, "rivers"]]) {
+      set(2, true, true), set(3, true, true);
+      assert.deepEqual(L.notGraded(), ["flops"]);
+      set(s, false, true);
+      assert.deepEqual(L.notGraded(), ["flops", `${name} with three players`]);
+      set(s, false, false);
+      assert.deepEqual(L.notGraded(), ["flops", name]);
+      set(s, true, false);
+      assert.deepEqual(L.notGraded(), ["flops", `${name} with four or more players`]);
+    }
   } finally {
-    Object.assign(row, { 3: three, 4: more });
+    [2, 3].forEach((s, i) => Object.assign(L.DOUBT.stored[s], was[i]));
   }
 });
 
 test("an answer on a turn solved on the device goes by the device's lines, with the most careful of them where the number of players is not known", () => {
   const a = { s: 2, k: "mw|co-btn-sb-bb-Kd8c5h|0.0.0.0.0~2s.1", acts: ["x", "b4"], g: "best", l: 0, pot: 10 };
-  const row = L.DOUBT.device[2];
-  assert.equal(G.noLonger(a), false);
-  const was = row[3];
+  const [row, kept] = [L.DOUBT.device[2], L.DOUBT.stored[2]];
+  const was = [{ ...row }, { ...kept }];
   try {
+    Object.assign(row, { 3: 0.05, 4: 0.05 }), Object.assign(kept, { 3: 0.05, 4: 0.05 });
+    assert.equal(G.noLonger(a), false);
     row[3] = null;
     assert.equal(G.noLonger(a), true);
     assert.equal(G.noLonger({ ...a, np: 4 }), false);
     assert.equal(G.noLonger({ ...a, k: "mw|co-btn-sb-bb-Kd8c5h|1.0" }), false, "a stored turn has its own");
+    Object.assign(row, { 3: 0.05, 4: null });
+    assert.deepEqual([a, { ...a, np: 3 }, { ...a, np: 4 }].map(G.noLonger), [true, false, true]);
   } finally {
-    row[3] = was;
+    Object.assign(row, was[0]), Object.assign(kept, was[1]);
   }
 });
