@@ -26,7 +26,9 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
   const dir = path.join(app, "data/flops/");
   // The sample flop (test/flops) says that it has the full menu, without which the app opens no flop.
   const { flopBytes } = await import("../flops/sample.mjs");
-  const list = JSON.parse(flopBytes(dir + "index.json"));
+  // It stands alone here: what ships beside it changes with the library, and its size is looked at in test/speed/hosted.test.cjs.
+  const list = JSON.parse(flopBytes(dir + "index.json")).filter((x) => x.id === "btn-bb4-Kd8c5h");
+  for (const f of fs.readdirSync(dir)) if (f.endsWith(".bin")) fs.unlinkSync(dir + f);
   for (const x of list) fs.writeFileSync(`${dir}${x.id}.bin`, flopBytes(`${dir}${x.id}.bin`));
   const first = list.find((x) => x.match === "btn-bb4") || list[0];
   const raw = fs.readFileSync(`${dir}${first.id}.bin`);

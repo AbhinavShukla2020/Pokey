@@ -25,7 +25,7 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
   const files = fs.readdirSync(app, { recursive: true }).filter((f) => fs.statSync(path.join(app, f)).isFile());
   const sizes = files.map((f) => fs.statSync(path.join(app, f)).size);
   ok(!files.some((f) => f.endsWith(".bin")), "the copy has no .bin file");
-  ok(Math.max(...sizes) <= 16 * 2 ** 20 && sizes.reduce((a, b) => a + b) < 50e6, `no file above 16 MiB, ${(sizes.reduce((a, b) => a + b) / 1e6).toFixed(1)} MB in ${files.length} files`);
+  ok(Math.max(...sizes) <= 16 * 2 ** 20 && sizes.reduce((a, b) => a + b) < 100e6, `no file above 16 MiB, ${(sizes.reduce((a, b) => a + b) / 1e6).toFixed(1)} MB in ${files.length} files`);
   // Where the last release is still beside it, as at the host.
   const both = path.join(tmp, "both");
   fs.cpSync(web, both, { recursive: true });

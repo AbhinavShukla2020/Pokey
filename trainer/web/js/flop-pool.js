@@ -41,7 +41,7 @@ export const optAt = (e) => optOf(depthOf(e), e.players);
 // raised pots are those in BACKLOG.md; the others are our estimate.
 const LINES = [
   ["btn-bb", "f f f R f c", 4.9], ["sb-bb", "f f f f R c", 4.1], ["co-bb", "f f R f f c", 4.4], ["hj-bb", "f R f f f c", 5.1], ["utg-bb", "R f f f f c", 4.4],
-  ["co-btn", "f f R c f f", 0.8], ["hj-btn", "f R f c f f", 0.7], ["utg-btn", "R f f c f f", 0.7], ["hj-co", "f R c f f f", 0.5], ["utg-co", "R f c f f f", 0.5],
+  ["co-btn", "f f R c f f", 0.8], ["hj-btn", "f R f c f f", 0.7], ["utg-btn", "R f f c f f", 0.7], ["hj-co", "f R c f f f", 0.5], ["utg-co", "R f c f f f", 0.5], ["utg-hj", "R c f f f f", 0.4],
   ["sb-bb-limp", "f f f f c x", 2],
   ["btn-co3", "f f R R f f c", 0.55], ["btn-hj3", "f R f R f f c", 0.35], ["btn-utg3", "R f f R f f c", 0.3], ["co-hj3", "f R R f f f c", 0.25],
   ["sb-btn3", "f f f R R f c", 0.7], ["bb-btn3", "f f f R f R c", 0.6], ["bb-sb3", "f f f f R R c", 0.45], ["sb-co3", "f f R f R f c", 0.35], ["bb-co3", "f f R f f R c", 0.3],

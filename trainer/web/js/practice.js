@@ -4,7 +4,7 @@ import { without } from "./join.js";
 import { CLASS, classOf, className } from "./cards.js";
 import { headingOf, never } from "./honest.js";
 import { byCheck, checked, tooClose } from "./close-opens.js";
-import { RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, byKind, closeSize, counts, doubtful, grade, isAggro, kindOf, labelOf, mainOf, margin, markOf as gradeMark, preflopMix, price, toneOf as tone, seatsOf, tieSay, unsureSay, slight } from "./model.js";
+import { RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, byKind, closeSize, counts, doubtful, grade, isAggro, kindOf, labelOf, mainOf, margin, markOf as gradeMark, preflopMix, price, toneOf as tone, seatsOf, tieSay, unsureSay, slight, roughSizes } from "./model.js";
 import { card, pokerTable as tableOf, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
 import { mixFill, preflopCells, rangeGrid, markOf } from "./grid.js";
@@ -544,12 +544,13 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
   const { d, i, g } = e;
   const opt = settings();
   const simple = e.a.sm;
-  const groups = simple ? byKind(d) : d.acts.map((_, j) => ({ all: [j], i: j }));
+  const kinds = simple || roughSizes(d); // where the size is not reliable, the better play is named without one
+  const groups = kinds ? byKind(d) : d.acts.map((_, j) => ({ all: [j], i: j }));
   const share = (x) => sum(x.all.map((j) => d.freq[j]));
   const mine = groups.find((x) => x.all.includes(i));
   const best = groups.reduce((x, y) => (share(y) > share(x) ? y : x));
   const top = best.i;
-  const word = (x) => (simple && isAggro(d.acts[x.i]) ? (d.acts[x.i].t === "b" ? "bet" : "raise") : lower(actLabel(d.acts[x.i], { pot: potOf(d) })));
+  const word = (x) => (kinds && isAggro(d.acts[x.i]) ? (d.acts[x.i].t === "b" ? "bet" : "raise") : lower(actLabel(d.acts[x.i], { pot: potOf(d) })));
   // Another choice worth as much, as far as this solution can tell.
   const base = Math.max(d.pot, d.street ? 1 : 5);
   const value = (x) => Math.max(...x.all.map((j) => d.ev[j]));
@@ -561,7 +562,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
     : g.score === 100 ? (g.share < slight(d) ? `Too close to matter: ${value2(g.loss)}` : `The solver does this ${pct(share(mine))} of the time, worth ${value2(g.loss)} less`)
     : `Costs ${never(d.freq[i]) ? "about " : ""}${value2(g.loss)}, ${pct(g.loss / d.pot, g.loss / d.pot < 0.1 ? 1 : 0)} of the pot`;
   const label = headingOf(d, i, g);
-  const sizes = simple && best.all.length > 1 && isAggro(d.acts[top]) && share(best) > 0.1 ? `When it ${d.acts[top].t === "b" ? "bets" : "raises"}, the solver mostly ${d.acts[top].allin ? "goes all-in" : d.acts[top].t === "b" ? `bets ${actLabel(d.acts[top], { pot: d.pot }).slice(4)} of the pot` : `makes it ${unit().chips(d.acts[top].to)}`}.` : null;
+  const sizes = simple && !roughSizes(d) && best.all.length > 1 && isAggro(d.acts[top]) && share(best) > 0.1 ? `When it ${d.acts[top].t === "b" ? "bets" : "raises"}, the solver mostly ${d.acts[top].allin ? "goes all-in" : d.acts[top].t === "b" ? `bets ${actLabel(d.acts[top], { pot: d.pot }).slice(4)} of the pot` : `makes it ${unit().chips(d.acts[top].to)}`}.` : null;
   hush();
   const coach = (coaching = coachPanel({ kind: "decision", decision: d, chosen: i, ...(simple && { sm: 1 }) }, { score: g.score, auto: !brief && !e.think?.text, onMatch })); // one question to Claude at a time
   thinking = verdictOf(e, { how: { simple }, save: e.keep });

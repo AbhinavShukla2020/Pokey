@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { flopBytes, isFlop } from "../flops/sample.mjs";
 
 const here = fileURLToPath(new URL("./", import.meta.url));
 const root = fileURLToPath(new URL("../../web/", import.meta.url));
@@ -21,5 +22,7 @@ http.createServer((q, r) => {
   }
   const f = /^\/gallery\.(html|js)$/.test(p) ? here + p : path.join(root, p === "/" ? "index.html" : p);
   if (!f.startsWith(here) && !f.startsWith(root)) return r.writeHead(404).end();
+  const own = isFlop(f) && flopBytes(f); // the sample flop, whose hands and boards the tests know
+  if (own) return send(own, types[path.extname(f)]);
   fs.readFile(f, (e, b) => (e ? r.writeHead(404).end("{}") : send(b, types[path.extname(f)])));
 }).listen(+process.argv[2] || 8135, "127.0.0.1", () => console.log(`http://localhost:${+process.argv[2] || 8135}/gallery.html`));

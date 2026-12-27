@@ -18,6 +18,8 @@ const shots = process.argv[2];
     await theme.choose(ctx, dark);
     const p = await ctx.newPage();
     p.bad = [];
+    // Hands and boards below are those of the sample flop, whatever else ships with the app.
+    await p.route("**/data/flops/index.json", async (r) => r.fulfill({ json: (await (await r.fetch()).json()).filter((x) => x.id === "btn-bb4-Kd8c5h") }));
     // The test server has no api/, and a missing drills.js is one of the cases.
     p.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && p.bad.push(m.text()));
     p.on("pageerror", (e) => p.bad.push(String(e)));
