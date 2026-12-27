@@ -183,7 +183,7 @@ async function main() {
   await p.click(".pr-end");
   ok(/of 6/.test(await p.textContent(".pr-sum")), "six questions make a summary");
 
-  // A drill of one's own, with stacks after the flop.
+  // A drill of one's own.
   await play({});
   await ready(".pr-day");
   // The number of seats is one choice, however many buttons it is made of, and so is what Endless deals.
@@ -195,24 +195,24 @@ async function main() {
   await p.fill(".pr-find input", "");
   await p.click(".pr-goals >> text=Your own drills");
   await p.click(".pr-found >> text=Build a drill");
-  await p.fill(".pr-form input[maxlength]", "Short pots");
+  await p.fill(".pr-form input[maxlength]", "Big pots");
   await p.click(".pr-form .seg >> text=\"Flop\"");
   const chip = (t) => p.click(`.pr-form .chip-btn >> text="${t}"`);
-  await chip("60 bb");
   await chip("3-bet");
   ok(/from the blinds/.test(await p.textContent(".pr-loose")), "pots with a 3-bet from the blinds come with a warning");
   await shot("builder");
   await chip("Raised");
   await chip("3-bet");
   ok((await p.textContent(".pr-loose")) === "", "which goes away");
+  await chip("Raised");
+  await chip("4-bet"); // the pot of the stored flop
   await p.click("text=Save and play");
   await ready(".pr-dock .act", 20000);
-  // On a quick computer the flop can be ready at once: then it is dealt.
-  ok((await p.$("text=still being solved")) || (await p.locator(".board .deal").count()) >= 3, "while its first flop is being solved, a decision before the flop is dealt");
+  ok((await p.locator(".board .deal").count()) >= 3, "a stored flop is dealt");
   await shot("lead-up");
   await play({});
   await ready(".pr-day");
-  ok(await p.$(".pr-line >> text=Short pots"), "the drill is kept, and the subject is still open");
+  ok(await p.$(".pr-line >> text=Big pots"), "the drill is kept, and the subject is still open");
   for (const w of [360, 390, 1280]) {
     await p.setViewportSize({ width: w, height: 800 });
     ok(await wide(), `${w} px: no sideways scroll`);

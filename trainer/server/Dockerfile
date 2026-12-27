@@ -9,8 +9,8 @@ COPY web /app/web
 # Accounts and history live here. Mount a persistent volume, or they are lost with the container.
 RUN mkdir /data && chown node:node /data
 VOLUME /data
-ENV HOST=0.0.0.0 PORT=8080 DATA_DIR=/data
-USER node
+# Hosts hand over a new volume that only root may write to. The server makes it its own, then goes on as this user (src/step-down.js).
+ENV HOST=0.0.0.0 PORT=8080 DATA_DIR=/data RUN_AS=node
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD ["node", "-e", "fetch(`http://127.0.0.1:${process.env.PORT}/healthz`).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 CMD ["node", "--disable-warning=ExperimentalWarning", "src/main.js"]

@@ -93,6 +93,7 @@ const settingsPart = () => [
   ),
   group("The tutor",
     h("div.mo-row.mo-wide", name("Speaks up under answers", "The solver's reasons always show. Claude adds to them, from your allowance."), seg([["all", "Always"], ["mistakes", "Mistakes"], ["ask", "When asked"]], settings().coach, (v) => setSetting("coach", v), "When the tutor speaks up")),
+    h("div.mo-row.mo-wide", name("Explain spots in Study by itself", "Short: the app's own reasons, free and offline. Full: Claude adds a fuller one once you stay on a spot, from your allowance."), seg([["full", "Full"], ["short", "Short"], ["off", "Off"]], settings().studyExplain, (v) => setSetting("studyExplain", v), "Explain spots in Study by itself")),
     toggle("socratic", "Question first", "It asks you one question before it explains"),
     toggle("lowStakes", "At low stakes", "Under an answer: what to do differently against the players you usually meet there. A judgement, not a solver result. It never changes your grade."),
     memoryPart()),
@@ -204,13 +205,14 @@ export async function show(el, opt = {}) {
           h("div.mo-tiles", tile(pg, "hands", "My hands", "The ones you entered, or import from a poker site", CARDS),
             h("button.mo-tile.phone-only", { type: "button", onclick: () => go("progress") }, icon("progress"), h("span", h("b", "Progress"), h("small", "How it is going and your biggest weakness"))),
             tile(pg, "settings", "Settings", "Your game, light or dark, practice and the tutor", GEAR),
-            tile(pg, "account", "Account and data", "Where your history is kept, and Pokey on your phone", PERSON))),
+            tile(pg, "account", "Account and data", "Where your history is kept, and Pokey on your phone", PERSON),
+            store.server.info?.user?.owner && h("button.mo-tile", { type: "button", onclick: () => go("friends") }, icon("friends"), h("span", h("b", "Friends"), h("small", "Who plays here, their hands and tutor chats, and what the tutor costs"))))),
         h("h2.mo-also", "Tools"), h("div.mo-tiles.mo-tools", h("button.mo-tile", { type: "button", onclick: () => go("playbook") }, icon(CARDS), h("span", h("b", "My playbook"), h("small", "Your own plans, checked and drilled"))), h("button.mo-tile", { type: "button", onclick: () => go("opening", { from: "more" }) }, icon("study"), h("span", h("b", "Opening hands on one page"), h("small", "Four seats to learn by heart, or to print from a computer"))), TOOLS.map((t) => tile(pg, t.id, t.name, t.blurb, t.icon)), tile(pg, "solver", "What the solver is", "Where the answers come from, and their limits", INFO)));
     }
     const data = dataPart();
     const account = h("div");
     const install = h("div");
-    import("./account.js").then((m) => me === run && fill(account, m.accountPanel())).catch(() => {});
+    import("./account.js").then((m) => me === run && fill(account, m.accountPanel({ page: opt.sub }))).catch(() => {});
     import("./install.js").then((m) => me === run && m.installHint && fill(install, m.installHint())).catch(() => {});
     fill(el, back(), h("div.head", h("h1", "Account and data")), h("div.mo-cols", h("div", account, data.el), h("div", install)));
     leave = store.watch(data.draw);

@@ -36,7 +36,8 @@ const SAY = {
   prompt_too_large: "This chat has grown too long. Start a new one for the next question.",
   offline: "You are offline. The tutor needs a connection.",
   signed_out: "Sign in to use the tutor.",
-  no_key: "The tutor is not set up on this server yet.",
+  no_key: "The tutor is not available right now. Everything else works.",
+  day_limit: "You have used today's share of the tutor. Everything else keeps working, and the tutor is back after midnight UTC.",
   // These come from the iPhone app (ios/), where questions can go through the player's own Claude key.
   no_way: "To chat, add your own Claude key or a server in Phone settings, on the More screen. Everything else works without.",
   bad_key: "Claude did not accept your key. Check it in Phone settings, on the More screen.",
@@ -47,13 +48,18 @@ const SAY = {
 };
 const OFF = new Set(["not_granted", "sampling_disabled", "not_declared", "capability_disabled", "capability_removed", "no_key", "bad_key", "own_limit"]);
 
+/** Our server tells its owner, and nobody else, what is behind it. */
+const reason = (text, why) => (why ? `${text} Only you see this: ${why}` : text);
+/** What the server itself says about its limits, which it knows better. */
+const said = (v) => (v.code === "day_limit" || v.why ? reason(v.error, v.why) : undefined);
+
 export class AiError extends Error {
   constructor(code, text = "", say) {
     super(say || SAY[code] || (OFF.has(code) ? "Claude is not available here, so the tutor is off." : SAY.other));
     this.code = code;
     this.text = code === "refused" ? "" : text;
     this.off = OFF.has(code);
-    this.retry = !this.off && code !== "refused" && code !== "cancelled" && code !== "prompt_too_large";
+    this.retry = !this.off && code !== "day_limit" && code !== "refused" && code !== "cancelled" && code !== "prompt_too_large";
   }
 }
 
@@ -74,7 +80,7 @@ async function backend() {
   try {
     const me = server.info || (await server.call("me"));
     if (me.tutor && me.user) return { kind: "server" };
-    return { why: me.tutor ? SAY.signed_out : SAY.no_key };
+    return { why: me.tutor ? SAY.signed_out : reason(SAY.no_key, me.tutorWhy) };
   } catch (e) {
     return { why: e.status === 401 ? SAY.signed_out : "The tutor needs a connection to Claude, and this copy of the app has none." };
   }
@@ -210,7 +216,7 @@ async function viaServer(turns, { onText, onTool, signal, tools, effort }) {
     }
     if (!res.ok) {
       const v = await res.json().catch(() => ({}));
-      throw new AiError(v.code || { 401: "session_expired", 429: "rate_limited", 413: "prompt_too_large" }[res.status] || "upstream_error", text);
+      throw new AiError(v.code || { 401: "session_expired", 429: "rate_limited", 413: "prompt_too_large" }[res.status] || "upstream_error", text, said(v));
     }
     try {
       for await (const { event, data } of events(res)) {
@@ -218,7 +224,7 @@ async function viaServer(turns, { onText, onTool, signal, tools, effort }) {
           text += gap + data.text;
           gap = "";
           onText?.(text);
-        } else if (event === "error") throw new AiError(data.code || "upstream_error", text);
+        } else if (event === "error") throw new AiError(data.code || "upstream_error", text, said(data));
         else if (event === "done") {
           done = data;
           break;

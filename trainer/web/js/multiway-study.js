@@ -6,7 +6,7 @@ import { rangeGrid } from "./grid.js";
 import { icon } from "./app.js";
 import { STREETS } from "./model.js";
 import { cardRow, card } from "./table.js";
-import { actLabel, amount, count, covered, ev2, evs, members, mixLine, num, onlyRow, plain, progressPanel, seg, share, tiles, trail } from "./study-kit.js";
+import { actLabel, amount, count, covered, ev2, evs, members, mixLine, num, onlyRow, plain, progressPanel, seg, share, tiles, trail, tutorLink } from "./study-kit.js";
 import { bucketsPanel, chart, comboTile, filterChips, filterPanel, filtered, handSays, hoverCard, kindsPanel, madeKey, noFilter, viewSays, viewsFor } from "./study-view.js";
 import { deckPicker } from "./study-parts.js";
 import { toolbar, visited } from "./study-saved.js";
@@ -15,6 +15,8 @@ import { cardJob, crowdRunouts, quietWay, stopCards } from "./study-multi-runout
 import { FURTHER, canGoOn, goOn, keptStreets, readKey, solveStreet } from "./multiway-solve.js";
 import { and, betShare, checkedTo, exactness, gradedStreets, label, margin, multiIndex, notGraded, openPot } from "./multiway-lib.js";
 import { UNGRADED_PLAYS, howExact } from "./how-exact.js";
+import { explains } from "./study-explain.js";
+import { crowdSays } from "./study-tutor.js";
 
 /** "bets 33%", "folds": what somebody did. */
 const did = (n, i) => label(n, n.acts[i]).toLowerCase().replace(/^[a-z]+/, "$&s");
@@ -258,6 +260,11 @@ async function view(el, opt, ctx, x, ix) {
   const seats = h("div.mw-seats", { class: pot.names.length > 5 ? "full" : "", role: "group", "aria-label": "Players" });
   const mainEl = h("div.mw-main");
   const side = h("div.mw-side");
+  const says = explains();
+  /** The reasons under the options, and a talk that goes on from them. */
+  const explain = (acting) => (acting ? says.show({ multi: v }, picked, null, null, tutorLink(async () => says.told(says.hand
+    ? { kind: "decision", decision: says.hand, opener: `Why is ${className(picked)} played this way here?` }
+    : { kind: "topic", title: `${x.title}, ${prettyAll(v.board)}`, facts: await crowdSays(v), opener: `What is ${v.name} trying to do here?` }), picked === null ? "Ask the tutor" : `Ask about ${className(picked)}`)) : says.hide());
 
   /** The decision in the form that the heads-up charts and panels read (study-view.js). Equity by hand is there for the player to act, and for the others once askEquity has worked it out. */
   const seen = new WeakMap();
@@ -378,7 +385,8 @@ async function view(el, opt, ctx, x, ix) {
       fill(tabs, { over: () => [everybody(), compare()], hands, cards: nextCards,
         kinds: () => h("div.stackv", kindsPanel({ v: f, p: q, names: pot.names, others: v.live.filter((i) => i !== q), eq: f.eq, filter, refilter }), known ? bucketsPanel({ v: f, p: q, names: pot.names, eq: f.eq, filter, refilter, who: v.live }) : h("p.soft", "Working out everybody's equity by hand")),
         filter: () => filterPanel(filter, { v: f, acting, span: c.span, change: refilter, p: q }) }[tab]());
-      fill(play, playing());
+      fill(play, playing(), says.el);
+      explain(acting);
     };
     /** The options for the whole range, for what the filter leaves, or for the hand picked. */
     const play = h("div.mw-play");
@@ -518,6 +526,7 @@ async function view(el, opt, ctx, x, ix) {
   fill(el, h("div.mw.mw-study", trailBar, mainEl, side));
   draw();
   return () => {
+    says.stop();
     work?.abort();
     further?.stop.abort();
     endCards();

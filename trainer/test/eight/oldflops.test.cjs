@@ -10,7 +10,9 @@ const heads = () => new Promise((res, rej) => {
 (async () => {
   const b = await chromium.launch();
   try {
-    const p = await (await b.newContext()).newPage();
+    const c = await b.newContext();
+    await c.addInitScript(() => (window.pokeyDeviceFlops = true)); // else none of them is used at all (js/menu.js)
+    const p = await c.newPage();
     await p.goto(process.env.URL || "http://localhost:8080/");
     await p.evaluate(async () => {
       const F = await import("/js/flop-pool.js");
@@ -19,7 +21,7 @@ const heads = () => new Promise((res, rej) => {
       await F.opened;
       const line = ["f", "f", "f", "r2.5", "f", "c"];
       const pf = await preflop(line, {});
-      const [now, old] = await Promise.all(["Kd8c5h", "Qs7d2c"].map((t) => F.entryFor(line, 100, t)));
+      const [now, old] = await Promise.all(["Kd8c5h", "Qs7d2c"].map((t) => F.entryFor(line, 100, t).then((e) => ({ ...e, betting: { bet: [[0.75], [0.5, 1], [0.75]], raise: [[0.75], [0.75], [0.75]] } }))));
       const print = (e) => e.seats.map((s) => Math.round(Array.from(pf.seats[s].reach, (w, k) => w * (k + 1)).reduce((x, y) => x + y, 0) * 100)).join("-");
       await new Promise((res, rej) => {
         const q = indexedDB.open("pokey-flops", 1);

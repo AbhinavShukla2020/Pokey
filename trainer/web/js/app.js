@@ -19,6 +19,7 @@ const ICONS = {
   tutor: "M5.5 4.5h13A1.5 1.5 0 0120 6v9a1.5 1.5 0 01-1.5 1.5H12L7.5 20v-3.5h-2A1.5 1.5 0 014 15V6a1.5 1.5 0 011.5-1.5zM8 9h8M8 12.3h5",
   goal: "M12 4a8 8 0 100 16 8 8 0 000-16zM12 8.6a3.4 3.4 0 100 6.8 3.4 3.4 0 000-6.8z",
   next: "M9.5 5.5l6.5 6.5-6.5 6.5",
+  friends: "M9 5a3.3 3.3 0 100 6.6A3.3 3.3 0 009 5zM3 19c.4-3.2 2.7-4.9 6-4.9s5.6 1.7 6 4.9M15.5 5.3a3.2 3.2 0 010 6M17.6 14.6c2 .6 3.1 2.1 3.4 4.4",
   play: "M8 5.2v13.6l10.5-6.8z",
   paste: "M8.5 5h-2A1.5 1.5 0 005 6.5v12A1.5 1.5 0 006.5 20h11a1.5 1.5 0 001.5-1.5v-12A1.5 1.5 0 0017.5 5h-2M9 3.5h6v3H9zM8.5 11h7M8.5 15h5",
   tutor: "M5.5 4.5h13A1.5 1.5 0 0120 6v9a1.5 1.5 0 01-1.5 1.5H12L7.5 20v-3.5h-2A1.5 1.5 0 014 15V6a1.5 1.5 0 011.5-1.5zM8.5 9h7M8.5 12.3h4.5", send: "M12 20V5M6 11l6-6 6 6",
@@ -48,10 +49,13 @@ const SCREENS = {
   play: ["Play", () => import("./play.js"), "practice"],
   playbook: ["My playbook", () => import("./playbook-view.js"), "study"],
   opening: ["Opening hands", () => import("./opening-page.js"), "study"],
+  range: ["Play the whole range", () => import("./range-practice.js"), "practice"],
+  friends: ["Friends", () => import("./friends.js"), undefined, { fold: "more", owner: true }], // only for whoever runs the server (server/src/people.js)
   more: ["More", () => import("./more.js")],
 };
 
 let leave;
+let closed = false; // the locked door is up (gate.js)
 let opened = 0;
 let args;
 /** Open a screen, handing it options: go("practice", {drill: "btn-rfi"}). */
@@ -62,6 +66,7 @@ export function go(name, opt) {
 }
 
 async function route() {
+  if (closed) return;
   const id = location.hash.slice(1);
   const name = SCREENS[id] ? id : "home";
   const opt = args;
@@ -198,23 +203,71 @@ function shell() {
     if (p && p !== told) toast(p);
     told = p;
   });
-  store.watch(applyTheme);
   fill(document.getElementById("app"),
     h("aside", { id: "rail" },
       h("a.brand", { href: "#home" }, h("span.logo", { "aria-hidden": "true" }, h("i"), h("i")), "Pokey"),
-      h("nav", { "aria-label": "Main" }, Object.entries(SCREENS).filter(([, x]) => !x[2]).map(([k, [t, , , o]]) => h("a", { href: "#" + k, class: o?.fold ? "folds" : "", onclick: (e) => again(e, k) }, icon(k), h("span", t)))),
+      h("nav", { "aria-label": "Main" }, Object.entries(SCREENS).filter(([, x]) => !x[2]).map(([k, [t, , , o]]) => h("a", { href: "#" + k, class: o?.fold ? "folds" : "", hidden: !!o?.owner, onclick: (e) => again(e, k) }, icon(k), h("span", t)))),
       foot),
     h("main", { id: "main" }));
+  const owners = () => document.querySelectorAll("#rail nav a").forEach((a) => SCREENS[a.hash.slice(1)][3]?.owner && (a.hidden = !store.server.info?.user?.owner));
+  store.watch(owners);
+  owners();
 }
 
-shell();
-window.pokeyUp?.();
-store.open();
-applyTheme();
-engine().ready.catch(() => {});
+/**
+ * On a server that asks for an account there is nothing but the door until somebody is in, and again when that ends. A device that knows whose it is
+ * opens at once, with or without a connection; any other waits for the server's answer first.
+ */
+async function door() {
+  if (closed || !store.gate()) return;
+  closed = true;
+  try {
+    leave?.();
+  } catch (e) {
+    console.error(e);
+  }
+  leave = null;
+  document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+  const app = document.getElementById("app");
+  const m = await import("./gate.js").catch((e) => console.warn("sign-in screen:", e.message));
+  // The connection broke just then, or this page is on its way out. A module that failed is not asked for again, so only a fresh page helps.
+  if (m) await m.gate(app);
+  else fill(app, h("div.load", { role: "alert" }, h("h2", "The sign-in screen could not open"), h("p", "Check your connection, then try again."), h("button.btn.main", { type: "button", onclick: () => location.reload() }, "Try again")));
+  window.pokeyUp?.();
+}
+
+const atOnce = store.known();
+if (atOnce) {
+  shell();
+  window.pokeyUp?.();
+}
+async function start() {
+  const opening = store.open();
+  store.watch(applyTheme);
+  applyTheme();
+  const solver = () => engine().ready.catch(() => {});
+  if (atOnce) solver();
+  store.watch(door);
+  addEventListener("click", follow, true);
+  addEventListener("hashchange", route);
+  if (!atOnce) {
+    await opening;
+    if (store.gate()) return door(); // the solver's files are behind it too, and the page loads afresh once somebody is in
+    solver();
+    shell();
+    window.pokeyUp?.();
+  }
+  const before = back();
+  args = SCREENS[before?.name] && before.opt;
+  // Back from Google while signed in: it was to confirm who this is, or it did not work.
+  const how = new URLSearchParams(location.search).get("signin");
+  if (how !== null) import("./account.js").then((m) => {
+    m.cameBack();
+    if (how !== "proved") return m.BACK[how] && toast(m.BACK[how]);
+    m.proved();
+    go("more", { page: "account", sub: "delete" });
+  });
+  route();
+}
+start();
 export { SCREENS };
-addEventListener("click", follow, true);
-addEventListener("hashchange", route);
-const before = back();
-args = SCREENS[before?.name] && before.opt;
-route();

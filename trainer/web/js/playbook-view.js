@@ -3,7 +3,7 @@
 import { h, fill, ago, toast } from "./util.js";
 import { SCREENS, go, icon } from "./app.js";
 import * as store from "./store.js";
-import { SEATS, order } from "./model.js";
+import { SEATS, isAggro, order } from "./model.js";
 import { cardRow } from "./table.js";
 import { parse } from "./cards.js";
 import { covered, sheet } from "./sheet.js";
@@ -86,13 +86,13 @@ export async function openForm(start, done) {
   await styles();
   if (covered()) return;
   const f = form(start, (u) => (box.close(), done ? done(u) : toast("Kept in your playbook")), () => box.close());
-  const box = sheet(start.id ? "Change the plan" : "New plan", [h("div.hb-body.pb", f.el), f.foot]);
+  const box = sheet(start.id ? "Change the plan" : "New plan", [f.said, h("div.hb-body.pb", f.el), f.foot]);
   box.el.firstChild.classList.add("pb-sheet");
 }
 
 /* ---------- making one ---------- */
 
-/** {el, foot}. The spot is folded away when it was filled in from a hand. */
+/** {said, el, foot}: the plan as a sentence, which stands still over the rest, the form, and its buttons. The spot is folded away when it was filled in from a hand. */
 export function form(start, onDone, onCancel) {
   const p = { ...structuredClone(start), does: { ...start.does }, flop: { ...start.flop } };
   const n = p.seats;
@@ -157,7 +157,8 @@ export function form(start, onDone, onCancel) {
     onDone(savePlan({ ...p, note: note.value }));
   };
   return {
-    el: h("div.pb-form", said,
+    said,
+    el: h("div.pb-form",
       filled ? [h("section", h("h2", "What you do"), what), h("details.pb-more", h("summary", h("b", "Change the spot"), h("small", "Any row can be left empty, so that the plan covers more")), where)] : [h("section", h("h2", "The spot"), where), h("section", h("h2", "What you do"), what)],
       h("section", h("h2", "Your own note"), h("label.pb-own", h("span.soft", "For what you think of the players you meet. The solver does not check it."), note))),
     foot: h("div.hb-foot.pb-foot", err, btn(".quiet", "Cancel", onCancel), btn(".main", "Keep it", keep)),
@@ -175,6 +176,7 @@ function onePlan(el, u, { back, edit, close }) {
   const p = planOf(u);
   if (!p) return fill(el, back, h("div.load", h("h2", "This plan is not there any more"))), () => {};
   const money = (x) => (unit().money && x >= 0.005 ? unit().say(x) : `${x < 0.095 ? x.toFixed(2) : x.toFixed(1)} bb`);
+  let pool = null; // how many stored flops fit, once that is known
   const run = (m, flops) => btn(checkOf(planOf(u)) ? "" : ".main", flops > m.FLOPS ? `Check on ${flops} flops` : checkOf(planOf(u)) ? "Check again" : "Check my plan", () => check(m, flops));
   async function draw() {
     const m = await checker();
@@ -184,13 +186,19 @@ function onePlan(el, u, { back, edit, close }) {
     const c = checkOf(now);
     const no = m.cannot(now);
     if (no) return void fill(out, h("h2", "Does it hold?"), h("p", no), h("p.soft", "It stays in your playbook as your own rule. Nobody has shown that it is right."));
+    if (!pool && !c) fill(out, h("h2", "Does it hold?"), h("p.soft", { role: "status" }, "Looking for solved flops that fit"));
+    pool ||= (await m.flopsFor(now)).n;
+    if (gone) return;
+    const few = m.tooFew(pool);
+    if (few && !c) return void fill(out, h("h2", "Does it hold?"), h("p", few), h("p.soft", "It stays in your playbook as your own rule. Nobody has shown that it is right."), h("p.soft", "A plan that leaves more open, say any suits or any opponent, fits more flops."));
     const v = m.verdict(now, c, money);
+    const plain = (acts, i, pot) => (c.coarse && isAggro(acts[i]) ? (now.facing === "check" ? "bet" : "raise") : word(acts, i, pot));
     fill(out, h("h2", "Does it hold?"), h("p.pb-head", { class: v.tone }, v.head), v.lines.map((t, i) => h("p", { class: i ? "soft" : "" }, t)),
       c?.by.length > 1 && h("table.pb-by", h("caption.sr", "How the plan does with each kind of hand"), h("thead", h("tr", h("th", { scope: "col" }, "With"), h("th", { scope: "col" }, "You"), h("th", { scope: "col" }, "Right"))),
         h("tbody", c.by.map((x) => h("tr", { class: x.unsure > 0.65 ? "" : x.better || x.right < 0.7 ? "off" : "" }, h("th", { scope: "row" }, handsOn(now.street).find((k) => k[0] === x.h)?.[1]), h("td", doing(now, x.act)), h("td.num", x.unsure > 0.65 ? "can't say" : m.outOf(x.right), x.better && h("small", `better: ${doing(now, x.better)}`)))))),
-      c?.show.length > 0 && c.how !== "few" && [h("h3", "Where it cost most"), h("ul.pb-show", c.show.map((x) => h("li", h("button", { type: "button", "aria-label": "Play this hand", onclick: () => go("practice", { spot: m.asSpot(now, x) }) }, h("span.pb-cards", cardRow(x.c, { small: true }), h("i", "on"), cardRow(x.b, { small: true })), h("span.soft", `Your plan: ${word(m.actsOf(x), x.a, x.pot)}. Solver: ${word(m.actsOf(x), x.to, x.pot)}.`)))))],
-      h("div.wrap", run(m, m.FLOPS), c && c.flops.length < 12 && run(m, 12)),
-      h("p.soft.pb-fine", c ? `Checked ${ago(c.t)} on ${c.flops.length} flops, picked at random among those that fit. Two good players, 100 bb each.` : "The app takes six flops of this kind, plays every hand on them your way, and grades each. New flops are solved on this device first, which can take a few minutes on a phone."));
+      c?.show.length > 0 && c.how !== "few" && [h("h3", "Where it cost most"), h("ul.pb-show", c.show.map((x) => h("li", h("button", { type: "button", "aria-label": "Play this hand", onclick: () => go("practice", { spot: m.asSpot(now, x) }) }, h("span.pb-cards", cardRow(x.c, { small: true }), h("i", "on"), cardRow(x.b, { small: true })), h("span.soft", `Your plan: ${plain(m.actsOf(x), x.a, x.pot)}. Solver: ${plain(m.actsOf(x), x.to, x.pot)}.`)))))],
+      !few && h("div.wrap", run(m, m.FLOPS), c && c.flops.length < Math.min(pool, m.MOST) && run(m, Math.min(pool, m.MOST))),
+      h("p.soft.pb-fine", c ? `Checked ${ago(c.t)} on ${c.flops.length} flops, picked at random among the solved ones that fit. Two good players, 100 bb each.` : `${pool} solved flops fit this plan. The app takes six of them, plays every hand your way, and grades each.${now.street === "flop" ? "" : " Later streets are solved on this device, which can take a few minutes on a phone."}`));
   }
   async function check(m, flops) {
     const mine = planOf(u);
@@ -223,10 +231,11 @@ function onePlan(el, u, { back, edit, close }) {
     h("header.pb-top", h("p.pb-where", whereSay(p).join(", ")), h("h1", planSay(p)), p.note && h("p.pb-own-note", h("b", "Your own note, not checked by the solver"), p.note)),
     h("div.pb-do", drill, btn("", "Change it", () => edit(p)), btn("", "Ask the tutor", () => Promise.all([import("./tutor.js"), checker()]).then(([m, c]) => m.openTutor({ kind: "topic", title: "My plan", opener: "Is this plan any good?", facts: [`The player asks about a plan of their own. ${c.planFacts(planOf(u) || p)}`] })).catch(() => toast("That could not be loaded. Check the connection.")))),
     out, h("div", del));
-  import("./drills.js").then((m) => {
+  import("./drills.js").then(async (m) => {
+    await m.flopsIn;
     if (gone) return;
-    const reach = m.planReach(p);
-    fill(drill, reach === "none" ? h("p.soft", "There is nothing to deal for this one.") : btn(".main", "Drill my plan", () => go("practice", { drill: "book-" + u })));
+    const d = m.drill("book-" + u);
+    fill(drill, !d?.available ? h("p.soft", "There is nothing to deal for this one.") : btn(".main", "Drill my plan", () => go("practice", { drill: "book-" + u })));
   }).catch(() => {});
   draw().catch(() => fill(out, h("p", "The check could not be loaded. Look at your connection and try again.")));
   return () => ((gone = true), stop?.abort());

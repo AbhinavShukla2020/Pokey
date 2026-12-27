@@ -19,6 +19,7 @@ const worker = fs.readFileSync(web + "js/worker.js", "utf8");
   const errs = [];
   async function open(device, { init = [], hash = "", claude, routes = {} } = {}) {
     const ctx = await b.newContext({ ...pw.devices[device], ...(kind === "chromium" && { defaultBrowserType: undefined }), reducedMotion: "reduce", serviceWorkers: "block" });
+    await ctx.addInitScript(() => (window.pokeyDeviceFlops = true)); // the app solves no flop itself (js/menu.js), but a flop is the hardest thing for the solver
     if (claude) await ctx.addInitScript(`(${fakeClaude})({pace:2})`);
     for (const f of init) await ctx.addInitScript(f);
     for (const [k, body] of Object.entries(routes)) await ctx.route("**/" + k, (r) => r.fulfill({ body, contentType: k.endsWith("wasm") ? "application/wasm" : "text/javascript" }));
@@ -35,7 +36,8 @@ const worker = fs.readFileSync(web + "js/worker.js", "utf8");
     const [P, E] = await Promise.all([import("/js/flop-pool.js"), import("/js/engine.js")]);
     await P.opened;
     const e = await P.entryFor("f f f r2.5 f c".split(" "), 100, board);
-    const out = await P.solveFlop(e).then((x) => x.exploit, (x) => x.message);
+    const small = { flopBet: [0.33, 0.75], flopRaise: [0.75], turnBet: [0.75], turnRaise: [], riverBet: [0.75], riverRaise: [] };
+    const out = await P.solveFlop(e, undefined, small).then((x) => x.exploit, (x) => x.message);
     return { out, chart: (await E.preflop(["f"])).seats.length };
   }, board);
 

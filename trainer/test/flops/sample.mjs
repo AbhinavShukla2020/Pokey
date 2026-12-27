@@ -1,5 +1,6 @@
 // One solved flop that never changes, for tests that check exact hands: BTN against BB in a 4-bet pot on Kd8c5h.
 // The library itself is rebuilt whenever the strategy before the flop changes, so tests cannot count on what is in it.
+// It was solved with fewer bet sizes than its file now says: that record is made up, since the app opens no flop without the full menu (js/menu.js).
 // Used by the shim of the node tests, and by the test server when it is started with TEST_FLOP=1.
 import fs from "node:fs";
 import path from "node:path";

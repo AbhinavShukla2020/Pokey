@@ -5,6 +5,7 @@ import { CLASS, COMBOS, name, parse } from "./cards.js";
 import { leanAgainst, live, solveSpot, solvedNode } from "./engine.js";
 import { entries, listOf, stored } from "./stored.js";
 import { RARE } from "./model.js";
+import { closeUnder, MENU, NOT_STORED, OLD_FLOP, deviceFlops, noFlop, recorded, simplified, ungraded } from "./menu.js";
 
 const NC = 1326;
 /** Bet sizes for a turn, unless a tree brings its own: small, big and an overbet. `turn_sizes` in the engine has the same ones for stored turns. */
@@ -24,17 +25,26 @@ export const TURN = { turnBet: [0.5, 1, 1.5] };
  */
 export const LATE = { turn: { target: 0.002, maxMs: 15000 }, river: { target: 0.0001, maxMs: 4000 } };
 
+/** The same for a flop, where the device may solve one, and how near it has to come before anything of it is shown. */
+export const FLOP = { target: 0.003, maxMs: 180000, maxMb: 300 };
+export const ENOUGH = 0.005;
+
 let index;
 /**
  * [{id, match, who, pot_type, seats, line, board, pot, stack, exploit, root, reply, ev, w, note}], small enough to load at once.
+ * betting: the sizes it was solved with. Flops with the simplified tree are left out (menu.js), so nobody deals, shows or grades them.
  * w: how much this flop counts in an average that should stand for every flop; the flops of one line add up to 1.
  */
-export const libraryIndex = () => (index ??= fetch(listOf("flops")).then((r) => r.json()).then(entries).catch((e) => ((index = undefined), Promise.reject(e))));
+export const libraryIndex = () => (index ??= fetch(listOf("flops")).then((r) => r.json()).then(entries).then((l) => l.filter((x) => !simplified(recorded(x.betting)))).catch((e) => ((index = undefined), Promise.reject(e))));
 
 const books = new Map();
 export function openFlop(id) {
   if (!books.has(id)) {
-    const p = stored("flops", id, libraryIndex).then((b) => new Tree(b));
+    const p = stored("flops", id, libraryIndex).then((b) => {
+      const tree = new Tree(b);
+      if (tree.simple) throw noFlop(OLD_FLOP); // the file itself has the last word
+      return tree;
+    });
     books.set(id, p);
     p.catch(() => books.delete(id));
     if (books.size > 6) books.delete(books.keys().next().value);
@@ -122,7 +132,8 @@ export class NodeView {
 
 /**
  * Live solving starts here: {ranges, board, pot, stacks} give a tree with nothing stored.
- * A flop gets up to a minute; `quick: true` settles for ten seconds, `limit: {target, maxMs}` sets both.
+ * A flop is solved only where menu.js allows it, with `sizes` or else MENU, and fails when it does not come within ENOUGH. `limit: {target, maxMs,
+ * maxMb}` says how far to go for it; `patience` is the longest a turn or river may take, in ms, and `strict` holds turns and rivers to ENOUGH too.
  * `sizes` are the bets there may be, `late: {2: sizes, 3: sizes}` other ones for turns and rivers further on.
  * `fine: {target, maxMs}` asks for more exact turns and rivers than usual, to compare two solutions.
  * With `lean` ({foe, bet, fold, raise, trust}, see engine.leanAgainst) every solution is then bent
@@ -136,6 +147,7 @@ export class Tree {
     if (!(src instanceof ArrayBuffer)) {
       Object.assign(this, { id: "live" + Math.random(), sizes: undefined, rake: undefined }, src);
       this.board = src.board;
+      if (this.board.length === 3) this.sizes ??= MENU;
       this.start = { pot: src.pot, stacks: src.stacks, reach: src.ranges.map((r) => Float32Array.from(r)) };
       return;
     }
@@ -151,6 +163,14 @@ export class Tree {
     this.start = { pot: head.pot, stacks: [head.stack, head.stack], reach };
   }
 
+  /** Does it begin with a flop solved with too few sizes (menu.js)? Then nothing in it is graded, its turns and rivers included: their ranges come from there. */
+  get simple() {
+    return this.board.length === 3 && simplified(this.menu);
+  }
+  /** The sizes it was solved with, or null where a file does not say. */
+  get menu() {
+    return this.buf ? recorded(this.betting) : this.sizes;
+  }
   has(steps) {
     return this.cache.has(steps.join(".")) || this.stored.has(steps.join("."));
   }
@@ -219,7 +239,7 @@ export class Tree {
   keep(key, from, n, extra) {
     const p = n.player;
     const acts = n.acts.map((a) => ({ ...a, allin: a.to !== undefined && a.to >= from.bets[p] + from.stacks[p] - 0.011 || undefined }));
-    const v = new NodeView({ ...from, ...extra, ...n, acts, street: from.board.length - 2, then: undefined, ...this.way(key) });
+    const v = new NodeView({ ...from, ...extra, ...n, acts, street: from.board.length - 2, simple: this.simple || undefined, close: (from.board.length === 3 && closeUnder(this.menu)) || undefined, ungraded: (from.board.length === 3 && ungraded(this.menu)) || undefined, then: undefined, ...this.way(key) });
     this.cache.set(key, v);
     return v;
   }
@@ -240,6 +260,7 @@ export class Tree {
   async solveNow(key, steps, from, onProgress, again) {
     const flop = from.board.length === 3;
     const turn = from.board.length === 4;
+    if (flop && !deviceFlops()) throw noFlop(NOT_STORED);
     const list = (r) => {
       const top = Math.max(...r);
       const out = [];
@@ -248,8 +269,8 @@ export class Tree {
     };
     const req = {
       board: from.board.map(name).join(""), pot: from.pot, stack: from.stacks, ranges: from.reach.map(list),
-      rake: this.rake, sizes: (!flop && this.late?.[from.board.length - 2]) || this.sizes || (turn ? TURN : undefined), ...(turn ? LATE.turn : LATE.river), maxMb: 700,
-      ...(flop && { target: this.quick ? 0.005 : 0.0014, maxMs: this.quick ? 10000 : 60000, maxMb: 300, ...this.limit }), ...(!flop && this.fine),
+      rake: this.rake, sizes: (!flop && this.late?.[from.board.length - 2]) || this.sizes || (turn ? TURN : undefined), ...(turn ? LATE.turn : LATE.river), ...(this.patience && { maxMs: this.patience }), maxMb: 700,
+      ...(flop && { ...FLOP, ...this.limit }), ...(!flop && this.fine),
     };
     // Named by its contents, so the same spot asked for by another tree needs no second solve.
     let id = JSON.stringify(req);
@@ -258,6 +279,7 @@ export class Tree {
       if (live.key !== id) throw new Error("stopped");
     };
     mine();
+    if ((flop || this.strict) && !(info.exploit <= ENOUGH)) throw noFlop(`This device did not get this ${flop ? "flop" : turn ? "turn" : "river"} solved well enough in the time it has. It came within ${Math.round(info.exploit * 1000) / 10}% of the pot, and it takes ${ENOUGH * 100}%.`);
     if (this.lean && !flop) {
       // The solver no longer holds the equilibrium after this, so nobody may ask it for that.
       id = live.key = "lean" + Math.random();

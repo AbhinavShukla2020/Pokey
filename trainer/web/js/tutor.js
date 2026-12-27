@@ -672,6 +672,8 @@ export function chatFor(ctx) {
   let c = chats.get(k);
   // Looking at a spot and then answering it are two different conversations.
   if (!c || (ctx.kind === "decision" && c.ctx.kind === "decision" && c.ctx.chosen !== ctx.chosen)) chats.set(k, (c = new Chat(ctx)));
+  // An explanation the player has read already (study-explain.js): the talk goes on from it, and it is not paid for again.
+  if (ctx.said && !c.turns.length && !c.live) c.turns.push({ role: "user", text: ctx.opener || "Why?", lead: true }, { role: "assistant", text: ctx.said });
   remember(c);
   return c;
 }

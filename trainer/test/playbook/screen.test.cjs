@@ -1,11 +1,13 @@
 // NODE_PATH=<playwright>/node_modules URL=http://localhost:8181/ node screen.test.cjs   My playbook at 390 and 1280 px, black and light: looked up from
-// Home and Practice, made by hand and from an answer, checked, drilled, and told apart from what cannot be checked. Solves flops, so it takes some minutes.
+// Home and Practice, made by hand and from an answer, checked, drilled, and told apart from what cannot be checked. 
+// LIBRARY=<folder with index.json and the flops>: without it only what a plan says when no solved flop fits.
 const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
 const url = process.env.URL || "http://localhost:8123/";
 const out = path.join(process.env.OUT || path.join(process.env.TMPDIR || "/tmp", "chk"), "playbook");
 fs.mkdirSync(out, { recursive: true });
+const lib = process.env.LIBRARY;
 let failed = 0;
 const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.log("FAIL " + what)));
 const every = (a) => ({ strong: a, top: a, draw: a, weak: a, miss: a });
@@ -14,13 +16,24 @@ const PLANS = {
   "playbook-many": { ...base, made: 2, hero: "CO", players: 3, does: every("check") },
   "playbook-fish": { ...base, made: 1, hero: "CO", flop: { high: "low" }, does: { ...every("check"), strong: "big" }, note: "Fish at my table never fold a pair." },
 };
+const STUDY = lib && JSON.parse(fs.readFileSync(path.join(lib, "index.json"))).find((x) => x.match === "btn-bb").id;
 (async () => {
   const b = await chromium.launch();
-  for (const [w, theme, full] of [[390, "dark", true], [1280, "light", true], [390, "light", false], [1280, "dark", false]]) {
+  for (const [w, theme, whole] of [[390, "dark", true], [1280, "light", true], [390, "light", false], [1280, "dark", false]]) {
     const at = `${w} ${theme}: `;
+    const full = whole && !!lib;
     const errs = [];
-    const ctx = await b.newContext({ viewport: { width: w, height: w < 500 ? 844 : 800 }, hasTouch: w < 500, reducedMotion: "reduce" });
+    const ctx = await b.newContext({ viewport: { width: w, height: w < 500 ? 844 : 800 }, hasTouch: w < 500, reducedMotion: "reduce", serviceWorkers: "block" });
+    // The passes without a check get four flops of the pot: too few for a verdict.
+    if (lib) await ctx.route("**/data/flops/*", (r) => {
+      const f = path.join(lib, path.basename(new URL(r.request().url()).pathname));
+      if (!fs.existsSync(f)) return r.fulfill({ status: 404, body: "" });
+      if (!f.endsWith(".json")) return r.fulfill({ body: fs.readFileSync(f), contentType: "application/octet-stream" });
+      const l = JSON.parse(fs.readFileSync(f));
+      return r.fulfill({ json: full ? l : l.filter((x) => x.match === "btn-bb" && x.board[0] === "A").slice(0, 4) });
+    });
     await ctx.addInitScript(([docs]) => {
+      window.pokeyOneRiver = true; // the flops there are have one river size (js/menu.js)
       window.pokeyAllSpots = false; // the dev server deals every kind of spot otherwise
       if (localStorage.seeded) return;
       localStorage.seeded = "1";
@@ -78,6 +91,14 @@ const PLANS = {
     await p.click(".pb-form [aria-label='Strong hands'] .chip-btn:text-is('Check')");
     ok((await p.textContent(".pb-said b")) === "Check with strong hands, bet small with everything else.", at + "the plan is written as it is made: " + (await p.textContent(".pb-said b")));
     await shot("form");
+    ok(await p.evaluate(() => {
+      const body = document.querySelector(".pb-sheet .hb-body");
+      const said = document.querySelector(".pb-said").getBoundingClientRect();
+      const row = [...document.querySelectorAll(".pb-row h3")].find((x) => x.textContent === "Flop");
+      row.scrollIntoView({ block: "start" });
+      return said.bottom <= body.getBoundingClientRect().top + 1 && row.getBoundingClientRect().top >= document.querySelector(".pb-said").getBoundingClientRect().bottom - 1;
+    }), at + "the sentence on top covers no heading");
+    await shot("form-flop");
     await narrow("the form");
     await p.click(".pb-foot .main");
     await p.waitForSelector(".pb-sheet", { state: "detached" });
@@ -85,8 +106,16 @@ const PLANS = {
     await p.waitForSelector(".pb-sheet .pb-card");
     ok(/Not checked/.test(await p.textContent(".pb-sheet .pb-card")), at + "a new plan is not called right");
     await p.click(".pb-sheet .pb-card");
-    await p.waitForSelector(".pb-check .pb-head");
+    if (!full) {
+      const n = lib ? "Only 4 of our solved flops fit" : "None of our solved flops fits";
+      await p.waitForSelector(`.pb-check >> text=${n}`);
+      ok(!(await p.locator(".pb-check .btn, .pb-head").count()), at + "too few solved flops: how many there are, no verdict and no button");
+      await shot("too-few");
+    } else {
+      await p.waitForSelector(".pb-check .pb-head");
     ok(/Not checked yet/.test(await p.textContent(".pb-head")), at + "nor is it on its own page");
+    ok(/\d+ solved flops fit this plan/.test(await p.textContent(".pb-check")), at + "how many flops fit is said before");
+    }
     await narrow("a plan");
 
     /* what cannot be checked */
@@ -99,13 +128,12 @@ const PLANS = {
       const u = await p.evaluate(() => import("/js/playbook.js").then((m) => m.uidOf(m.plans()[0])));
       await go("playbook", { plan: u });
       await p.click(".pb-check .btn:has-text('Check my plan')");
-      await p.waitForSelector(".pb-check >> text=/Flop [2-6] of 6/");
-      await shot("checking");
       await p.waitForSelector(".pb-by");
       const said = await p.textContent(".pb-check");
-      ok(/of 10|of 20/.test(said) && /strong hands/.test(said) && /better than checking/.test(said), at + "the check finds what is wrong: " + said.slice(0, 260));
+      ok(/of 10|of 20/.test(said) && /strong hands/.test(said) && /betting is better than checking/.test(said), at + "the check finds what is wrong: " + said.slice(0, 260));
       ok((await p.textContent(".pb-head")) !== "Your plan holds", at + "a plan that checks sets is not said to hold");
       ok(/\$|bb/.test(said), at + "and what it costs");
+      ok(/sizes were not checked/.test(said) && !/bet (small|big)/.test(await p.textContent(".pb-by")) && !/%/.test(await p.evaluate(() => document.querySelector(".pb-show")?.textContent || "")), at + "bet sizes are left open, in plain words");
       await p.evaluate(() => scrollTo(0, 0));
       await shot("checked");
       await p.screenshot({ path: path.join(out, `${w}-${theme}-checked-whole.png`), fullPage: true });
@@ -154,10 +182,10 @@ const PLANS = {
       ok((await p.evaluate(() => import("/js/playbook.js").then((m) => m.plans().length))) === 4, at + "and kept");
 
       /* from Study, on the sample flop */
-      await go("study", { mode: "flops", id: "btn-bb4-Kd8c5h" });
+      await go("study", { mode: "flops", id: STUDY });
       await p.click(".wk-links .btn:has-text('Plan for this spot')");
       await p.waitForSelector(".pb-form");
-      ok(/BTN against BB.*4-bet pot/.test(await p.textContent(".pb-said")), at + "from Study: " + (await p.textContent(".pb-said .pb-where")));
+      ok(/BTN against BB/.test(await p.textContent(".pb-said")), at + "from Study: " + (await p.textContent(".pb-said .pb-where")));
       await p.keyboard.press("Escape");
 
       /* changed, then deleted */

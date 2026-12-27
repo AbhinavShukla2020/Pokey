@@ -1,5 +1,5 @@
 // node --test trainer/test/playbook/playbook.test.mjs   The player's own plans: what is stored, which plan fits a spot, what it says about a hand,
-// and the honest check on really solved flops. Solves two flops, so it takes a minute or so on a busy machine.
+// and how a check is counted and told. The flops themselves: stored.test.mjs (which count) and library.test.mjs (real ones).
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { cards, drills, load, model, stop } from "../tutor/app.mjs";
@@ -103,7 +103,7 @@ const deal = (hole, best, loss = 1) => ({ w: 0.5, d: { kind: "postflop", key: "f
   acts: [{ t: "x" }, { t: "b", to: 1.8 }, { t: "b", to: 4.1 }], freq: [0, 1, 2].map((i) => +(i === best)), ev: [0, 1, 2].map((i) => (i === best ? 5 : 5 - loss)), view: { exploit: 0.001, rare: 1 }, exploit: 0.001 } });
 test("the count and its words", () => {
   const p = plan();
-  const run = (l, n = 4) => { const t = C.begin(); for (let i = 0; i < n; i++) C.count(t, p, { board: "AsKd4c", all: l }); return C.sumUp(t, p); };
+  const run = (l, n = 6) => { const t = C.begin(); for (let i = 0; i < n; i++) C.count(t, p, { board: "AsKd4c", all: l }); return C.sumUp(t, p); };
   const good = run([deal("AhQh", 1), deal("7h6h", 1)]);
   assert.deepEqual([good.how, good.right, good.cost, good.unsure, good.silent], ["holds", 1, 0, 0, 0]);
   const bad = run([deal("AhQh", 0), deal("7h6h", 1)]);
@@ -114,8 +114,8 @@ test("the count and its words", () => {
   assert.equal(bad.by.find((x) => x.h === "miss").better, undefined);
   const v = C.verdict(p, bad);
   assert.equal(v.head, "This plan loses money");
-  assert.match(v.lines.join(" "), /Right in 5 of 10 hands on 4 flops\. It goes wrong with top pairs\..*0\.50 bb.*With top pairs, checking is better than betting small/);
-  assert.equal(run([deal("AhQh", 1), deal("7h6h", 1)], 2).how, "few", "two flops prove nothing, however well they went");
+  assert.match(v.lines.join(" "), /Right in 5 of 10 hands on 6 flops\. It goes wrong with top pairs\..*0\.50 bb.*With top pairs, checking is better than betting small/);
+  assert.equal(run([deal("AhQh", 1), deal("7h6h", 1)], 5).how, "few", "five flops prove nothing, however well they went");
   assert.doesNotMatch(C.verdict(p, run([deal("AhQh", 1)], 1)).head, /holds|right/i);
   // A right play that costs too little to tell counts for nothing either way.
   const tie = run([deal("AhQh", 0, 0.02), deal("7h6h", 1)]);
@@ -123,17 +123,46 @@ test("the count and its words", () => {
   // Silent about a kind of hand: said, and not counted as right.
   const half = { ...p, does: { miss: "small" } };
   const t = C.begin();
-  for (let i = 0; i < 4; i++) C.count(t, half, { board: "x", all: [deal("AhQh", 0), deal("7h6h", 1)] });
+  for (let i = 0; i < 6; i++) C.count(t, half, { board: "x", all: [deal("AhQh", 0), deal("7h6h", 1)] });
   const s = C.sumUp(t, half);
   assert.equal(s.silent, 0.5);
   assert.match(C.verdict(half, s).lines.join(" "), /says nothing about some kinds of hands/);
 });
+/** The same on a flop solved with one river size (roughSizes in model.js). */
+const oneRiver = (x) => ({ ...x, d: { ...x.d, view: { ...x.d.view, close: 0.01 } } });
+test("flops with one river size: sizes are not judged, and that is said", () => {
+  const p = plan();
+  const run = (l, q = p) => { const t = C.begin(true); for (let i = 0; i < 6; i++) C.count(t, q, { board: "AsKd4c", all: l.map(oneRiver) }); return C.sumUp(t, q); };
+  // The solver bets big, the plan bets small: both are a bet.
+  const s = run([deal("AhQh", 2), deal("7h6h", 2)]);
+  assert.deepEqual([s.right, s.coarse, s.by.map((x) => x.act), s.by.some((x) => x.better)], [1, true, ["bet", "bet"], false]);
+  const v = C.verdict(p, s);
+  assert.notEqual(v.head, "Your plan holds", "the sizes in it were not tested");
+  assert.match(v.lines.join(" "), /one bet size on the river.*both counted as/);
+  // Checking what should be bet is still wrong, and "bet" is the better play, of no size.
+  const q = plan({ does: every("check") });
+  const bad = run([deal("AhQh", 2), deal("7h6h", 1)], q);
+  assert.deepEqual([bad.how, bad.by[0].better], ["loses", "bet"]);
+  const w = C.verdict(q, bad).lines.join(" ");
+  assert.match(w, /betting is better than checking/);
+  assert.doesNotMatch(w, /small|big|size/, "nothing about sizes to a plan without one");
+  // A seldom play that loses little has no grade there: neither right nor wrong.
+  const near = run([deal("AhQh", 2, 0.03), deal("7h6h", 1)], plan({ does: { ...every("check"), miss: "bet" } }));
+  assert.equal(near.unsure, 0.5);
+  // Under an answer: following and being right, without a word about the size being right.
+  const d = oneRiver(deal("AhQh", 2)).d;
+  const say = (i) => B.besideThePlan({ d, i, g: model.grade(d, i), a: {} }, p);
+  assert.deepEqual([say(1).did, say(1).text], [true, "To bet was right here. How much is not judged on this flop."]);
+  assert.deepEqual([say(2).did, say(2).text], [false, "It says bet small. To bet was right here. How much is not judged on this flop."]);
+  assert.doesNotMatch(say(0).text, /33%|75%|small/);
+});
+
 test("a line the solver seldom takes is not graded, so it does not speak for a plan", () => {
   const p = plan();
   const t = C.begin();
   const odd = deal("AhQh", 1);
   odd.d.view.rare = 0.01;
-  for (let i = 0; i < 4; i++) C.count(t, p, { board: "x", all: [odd] });
+  for (let i = 0; i < 6; i++) C.count(t, p, { board: "x", all: [odd] });
   const s = C.sumUp(t, p);
   assert.deepEqual([s.how, s.unsure], ["few", 1]);
   assert.doesNotMatch(C.verdict(p, s).head, /holds|right/i);
@@ -152,42 +181,6 @@ test("following the plan and being right are two things", () => {
   assert.equal(B.besideThePlan({ d: a, i: 1, g: model.grade(a, 1), a: {} }, { ...p, does: { miss: "check" } }), null, "silent about this hand");
   assert.match(B.besideThePlan({ d: a, i: 1, g: model.grade(a, 1), a: {} }, { ...p, pot: "3bet" }).text, /too rough in this kind of pot/);
   assert.equal(B.runSay([{ a: { pf: 1 }, g: { grade: "best", score: 100 } }, { a: { pf: 0 }, g: { grade: "blunder", score: 0 } }, { a: {}, g: { grade: "best", score: 100 } }]), "You followed your plan in 1 of 2 hands: 1 of 1 right. When you left it: 0 of 1 right.");
-});
-
-test("a whole flop, the drill, and the way back from a decision", async () => {
-  const p = plan({ hero: "BTN", foe: "BB", flop: { high: "ace" } });
-  const u = B.savePlan(p);
-  const seen = new Set();
-  const f = await drills.wholeFlop(p, { seen });
-  assert.ok(f.all.length > 200, `${f.all.length} hands`);
-  assert.ok(Math.abs(f.all.reduce((s, x) => s + x.w, 0) - 1) < 1e-6);
-  assert.ok(f.all.every(({ d }) => d.street === 1 && cards.rank(Math.max(...d.board)) === 12 && d.toCall === 0));
-  assert.equal(seen.size, 1);
-  for (let i = 0; i < 6; i++) {
-    const d = await drills.drill("book-" + u).make({ now: true });
-    const s = B.spotOf(d);
-    assert.deepEqual([s.hero, s.foe, s.role, s.side, s.pot, s.facing, s.players], ["BTN", "BB", "raiser", "ip", "raised", "check", 2], d.history.join(", "));
-    assert.ok(B.fits(p, s), "a spot of the drill fits its plan");
-    assert.equal(B.planBehind(d).hero, "BTN");
-  }
-  // The same place told by Study.
-  const { d } = f.all[0];
-  const past = d.trail.filter((x) => x.a);
-  assert.deepEqual(B.studySpot(d.entry, past, d.view), { ...B.spotOf(d), board: [...d.board] });
-  // Facing a bet, from the other side.
-  const q = plan({ hero: "BB", foe: "BTN", facing: "bet", flop: { high: "ace" }, does: { ...every("call"), miss: "fold" } });
-  const g = await drills.wholeFlop(q);
-  assert.ok(g.all.every(({ d: x }) => x.toCall > 0));
-  assert.ok(B.fits(q, B.spotOf(g.all[0].d)));
-  B.dropPlan(u);
-  assert.equal(drills.drill("book-" + u), undefined);
-});
-
-test("a turn plan is dealt its own turn cards only", async () => {
-  const p = plan({ hero: "BTN", foe: "BB", street: "turn", turn: "pair", before: "bet", flop: { high: "ace" }, does: every("check") });
-  const f = await drills.wholeFlop(p);
-  assert.ok(f, "a turn came up");
-  for (const { d } of f.all) assert.ok(B.turnKinds(d.board.slice(0, 3), d.board[3]).includes("pair") && B.spotOf(d).before === "bet");
 });
 
 test("the tutor sees the plans", async () => {

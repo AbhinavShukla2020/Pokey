@@ -118,21 +118,14 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   ok(!p.errs.length, "no errors " + p.errs.slice(0, 2));
   await p.context().close();
 
-  // Nothing on hand and a slow device: it says that a flop is being solved, and Both is one button away.
+  // No flop and no pot is stored: it says so, and Both is one button away.
   const q = await open(async (ctx) => {
-    await ctx.route("**/data/multi/*", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
-    await ctx.route("**/worker.js", async (r) => {
-      const x = await r.fetch();
-      const was = await x.text();
-      const slow = was.replace('if (m.req.op === "solveTo") {', 'if (m.req.op === "solveTo") {\n      await new Promise((k) => setTimeout(k, 12000));');
-      if (slow === was) throw new Error("worker.js has changed");
-      await r.fulfill({ response: x, body: slow });
-    });
+    for (const x of ["multi", "flops"]) await ctx.route(`**/data/${x}/*`, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   });
   await q.set("endless", "post");
   await q.evaluate(() => import("/js/app.js").then((m) => m.go("practice", { mode: "endless" })));
-  await q.waitForSelector(".pr-stage >> text=Solving a flop on this device");
-  ok(!(await q.$(".act")), "Postflop with no flop solved waits and says why");
+  await q.waitForSelector(".pr-stage >> text=There is no solved flop to practise on yet");
+  ok(!(await q.$(".act")), "Postflop with no flop stored says so");
   await pictures(q, "solving", async (w) => ok((await wide(q)) && (await q.isVisible("text=Switch to all streets")), `${w} px: with a way out`));
   await q.focus("text=Switch to all streets");
   await q.keyboard.press("Enter");

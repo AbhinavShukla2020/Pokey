@@ -13,7 +13,7 @@
 //     check   what the app found (playbook-check.js), with `sign`, the plan it was found for: a plan that was changed since is untested again
 // Every other field that is missing means "any". A plan from the playbook is a drill with the id "book-<uid>" (drills.js).
 import * as store from "./store.js";
-import { SEATS, actLabel, counts, grade, isAggro } from "./model.js";
+import { SEATS, actLabel, counts, grade, isAggro, roughSizes } from "./model.js";
 import { parse, rank, suit } from "./cards.js";
 import { handKind } from "./leaks.js";
 import { uid } from "./util.js";
@@ -280,7 +280,14 @@ export function besideThePlan(e, plan = planBehind(e.d) || plansFor(spotOf(e.d))
   const did = followed(plan, e.d, e.i, { simple: e.a?.sm });
   const own = grade(e.d, s.i, { simple: e.a?.sm || !s.sized });
   const [right, planRight] = [counts(e.g) ? e.g.score === 100 : null, counts(own) ? own.score === 100 : null];
-  const does = write(e.d.acts[s.i], { pot: e.d.pot }).toLowerCase();
+  // On a flop solved with one river size only the kind of play is graded, never the size.
+  const sized = roughSizes(e.d) && isAggro(e.d.acts[s.i]) && s.sized;
+  const kind = e.d.toCall > 0 ? "raise" : "bet";
+  if (sized && plan.pot === "raised" && plan.players < 3 && (did || isAggro(e.d.acts[e.i]))) {
+    const on = right === null ? `Nobody can grade this hand, so it says nothing about the plan.` : `To ${kind} was ${right ? "right" : "wrong"} here.`;
+    return { plan, did, text: `${did ? "" : `It says ${wordOf(DOES[plan.facing], s.word)}. `}${on}${right === null ? "" : " How much is not judged on this flop."}` };
+  }
+  const does = sized ? kind : write(e.d.acts[s.i], { pot: e.d.pot }).toLowerCase();
   // Where our answers are rough they may grade a hand, when the player asks for such spots, but they do not judge a plan (cannot() in playbook-check.js).
   const text = plan.pot !== "raised" || plan.players > 2 ? `${did ? "" : `It says ${does}. `}Our answers are too rough in this kind of pot to say whether the plan is right.` : did
     ? right === null ? "Nobody can grade this hand, so it says nothing about the plan." : right ? "And the play was right." : "But the plan is wrong for this hand."

@@ -60,8 +60,8 @@ test("an answer is stored with the true distance and the margin used, and is rea
   assert.equal(withAnswer(d, { ...M.attempt(d, 0), g: "inaccuracy" }).then, "inaccuracy", "one marked by the finer margin says what it was");
 });
 
-test("a hand brought to the tutor", async (t) => {
-  const { HandSolve } = await load("hand-solve.js");
+test("a hand brought to the tutor: its flop is not solved here, and says so", async (t) => {
+  const { HandSolve, NO_VERDICT } = await load("hand-solve.js");
   const { blank } = await load("hand.js");
   const real = Tree.prototype.node;
   t.after(() => (Tree.prototype.node = real));
@@ -74,8 +74,8 @@ test("a hand brought to the tutor", async (t) => {
   const s = new HandSolve(hand, () => {}, { call: async () => ({ ranges: { 1: [[foe, 1]], 5: [[me, 1]] } }) });
   await s.run();
   const [check] = s.spots.filter((x) => x.street === 1);
-  assert.equal(asked, 3, "the flop was solved");
-  assert.deepEqual([check.state, check.from, check.g.grade], ["done", "solver", "unsure"], check.why);
+  assert.equal(asked, 0);
+  assert.deepEqual([check.state, check.why, check.g], ["none", NO_VERDICT, undefined]);
 });
 
 test("Play and the hand history solve no flop at all", async () => {
@@ -84,7 +84,9 @@ test("Play and the hand history solve no flop at all", async () => {
   assert.deepEqual([1, 2, 3].map((s) => canSolve(g(s))), [false, true, true]);
 });
 
-test("a flop that the engine solved here says that it did", async () => {
+test("a flop that the engine solved here says that it did, where that is allowed (menu.js)", async (t) => {
+  globalThis.pokeyDeviceFlops = true;
+  t.after(() => delete globalThis.pokeyDeviceFlops);
   const some = (l) => Float32Array.from({ length: 1326 }, (_, i) => +l.some((x) => combo(...parse(x)) === i));
   const tree = new Tree({ ranges: [some(["AhKd", "QhJh", "7c7d"]), some(["QhQd", "AcJc", "9d8d"])], board: board(1), pot: 11, stacks: [20, 20], limit: { target: 0.005, maxMs: 20000 } });
   const v = await tree.node([]);

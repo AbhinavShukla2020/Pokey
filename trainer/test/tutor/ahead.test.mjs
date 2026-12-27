@@ -17,8 +17,10 @@ const { cardSay } = await load("tutor-ahead-card.js");
 const { Tree } = await load("tree.js");
 const M = await load("multiway-lib.js");
 const { strength } = await load("dealer.js");
-// The spots are looked for before the first test begins, and node then counts the file as over too early for this alone: the last test stops the workers as well.
-after(stop);
+// The spots are looked for before the first test begins, and node then counts the file as over too early for this alone, so the workers
+// are not stopped before that search is done: the last test stops them as well.
+let found = false;
+after(() => found && stop());
 
 const LEDGER = JSON.parse(fs.readFileSync(new URL("./ahead-ledger.json", import.meta.url)));
 const sum = (l) => l.reduce((a, b) => a + b, 0);
@@ -88,6 +90,7 @@ const spots = [];
     seen.add(k);
     spots.push(d);
   }
+  found = true;
 }
 /** The spot after the solver's action and a call, walked by hand in the stored tree: {board, pot, stacks, ranges}. */
 async function rest(d) {

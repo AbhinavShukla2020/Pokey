@@ -21,10 +21,10 @@
 .pb-cards{display:inline-flex;align-items:center;gap:8px}.pb-cards i{font-style:normal;color:var(--soft);font-size:14px}
 .pb-bar{height:6px;border-radius:9px;background:var(--track);overflow:hidden}.pb-bar i{display:block;height:100%;width:4%;background:var(--brand);transition:width .4s var(--ease)}@media(prefers-reduced-motion:reduce){.pb-bar i{transition:none}}
 /* the form */
-.pb-form{display:grid;gap:24px}.pb-form h2{font-size:21px;margin:0 0 12px}.pb-said{position:sticky;top:-14px;z-index:2;background:var(--panel);border:1px solid var(--line);border-radius:var(--r2);padding:10px 14px;display:grid;gap:2px}.pb-said b{font-size:18px;line-height:1.25}.pb-said .pb-where{font-size:14px}
+.pb-form{display:grid;gap:24px}.pb-form h2{font-size:21px;margin:0 0 12px}.pb-said{flex:none;background:var(--panel);border-bottom:1px solid var(--line);padding:10px 18px;display:grid;gap:2px}.pb-said b{font-size:18px;line-height:1.25}.pb-said .pb-where{font-size:14px}
 .pb-does,.pb-spot{display:grid;gap:16px}.pb-row{min-width:0}.pb-or{margin:4px 0 0;font-size:15px}
 .pb-more{border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.pb-more summary{padding:10px 0}.pb-more summary small{display:block;color:var(--soft);font-size:14px}.pb-more .pb-spot{padding-bottom:18px}
 .pb-own{display:grid;gap:8px}.pb-own textarea{width:100%;min-height:76px;font:inherit;padding:10px 12px;border-radius:var(--r2);border:1px solid var(--edge);background:var(--raise);color:var(--ink);resize:vertical}
 .pb-foot .bad{color:var(--bad)}.pb-foot .main{min-width:120px}.pb-sheet .hb-foot{padding-inline:14px}
 @media(min-width:761px){.hb.pb-sheet{width:min(640px,100%)}.pb-row:has(>.pb-chips:not(.four,.three)){display:grid;grid-template-columns:170px minmax(0,1fr);gap:14px;align-items:center}.pb-row:has(>.pb-chips:not(.four,.three)) h3{margin:0}}
-@media(max-width:760px){.pb-said{top:-10px}.pb-top h1{font-size:26px}.pb-check{padding:14px}.pb-card b{font-size:18px}}
+@media(max-width:760px){.pb-said{padding-inline:14px}.pb-top h1{font-size:26px}.pb-check{padding:14px}.pb-card b{font-size:18px}}

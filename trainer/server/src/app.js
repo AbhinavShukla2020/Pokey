@@ -8,6 +8,9 @@ import { docs, DocError } from "./docs.js";
 import { statics } from "./static.js";
 import { tutor, TutorError } from "./tutor.js";
 import { Limiter, ipKey } from "./limits.js";
+import { hasGoogle } from "./config.js";
+import { GoogleError, flows, google } from "./google.js";
+import { people } from "./people.js";
 
 class HttpError extends Error {
   constructor(status, message, code, retry) {
@@ -39,6 +42,9 @@ export async function createApp(cfg, { claude } = {}) {
   const files = statics(cfg.webDir);
   let hinted = false;
   const coach = tutor(db, cfg.tutor, claude);
+  const folk = people(db, cfg, coach);
+  const goog = hasGoogle(cfg) ? google(cfg.google) : null;
+  const flow = flows();
   const lim = Object.fromEntries(Object.entries(cfg.limits).map(([k, v]) => [k, new Limiter(v)]));
   // Checked when an email is unknown, so that answer takes as long as a wrong password.
   const decoy = await hashPassword(crypto.randomBytes(16).toString("hex"));
@@ -46,6 +52,8 @@ export async function createApp(cfg, { claude } = {}) {
   const isSecure = (req) => cfg.publicOrigin.startsWith("https:") || req.headers["x-forwarded-proto"]?.split(",")[0].trim() === "https";
   const ipOf = (req) => {
     // The last entry is the one our own proxy added; earlier ones are whatever the caller claimed.
+    const named = cfg.clientIpHeader && req.headers[cfg.clientIpHeader];
+    if (typeof named === "string" && named) return ipKey(named.trim());
     const f = cfg.trustProxy && req.headers["x-forwarded-for"]?.split(",").pop().trim();
     return ipKey(f || req.socket.remoteAddress);
   };
@@ -98,7 +106,10 @@ export async function createApp(cfg, { claude } = {}) {
     res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...headers });
     res.end(typeof v === "string" ? v : JSON.stringify(v));
   };
-  const person = (u) => ({ id: u.id, email: u.email });
+  const userOf = (id) => {
+    const { pw, ...u } = db.q("SELECT * FROM users WHERE id = ?").get(id);
+    return { ...u, hasPassword: !!pw };
+  };
   const email = (v) => {
     const e = typeof v === "string" ? v.normalize("NFKC").trim().toLowerCase() : "";
     return e.length <= 254 && /^[^\s@"<>]+@[^\s@"<>]+\.[^\s@"<>]+$/.test(e) ? e : null;
@@ -112,6 +123,11 @@ export async function createApp(cfg, { claude } = {}) {
 
   /** Confirm the password of someone already signed in, before a change that matters. */
   async function confirm(user, pw) {
+    // An account without a password proves itself with Google instead, just before.
+    if (!user.hasPassword) {
+      if (Date.now() - user.proved > 10 * 60e3) throw new HttpError(403, "Confirm with Google first.", "prove_first");
+      return "";
+    }
     const key = "signed-in " + user.id;
     allow(lim.loginPerAccount, key);
     const row = db.q("SELECT pw FROM users WHERE id = ?").get(user.id);
@@ -126,9 +142,90 @@ export async function createApp(cfg, { claude } = {}) {
     if (meant && meant !== user.id) throw new HttpError(409, "Another account is signed in now.", "other_account");
   }
 
+  const skipOf = (url) => {
+    const n = Number(url.searchParams.get("skip") || 0);
+    if (!Number.isSafeInteger(n) || n < 0) throw new HttpError(400, "That is not a place in the list.", "bad_skip");
+    return n;
+  };
+  const found = (res, v) => {
+    if (!v) throw new HttpError(404, "There is nobody like that here.", "not_found");
+    json(res, 200, v);
+  };
+  const usd = (v, most) => {
+    if (typeof v !== "number" || !(v >= 0 && v <= most)) throw new HttpError(400, `Give an amount from 0 to ${most} dollars.`, "bad_amount");
+    return Math.round(v * 100) / 100;
+  };
+  const codeFits = (code) => cfg.inviteCodes.filter((c) => sameText(c, typeof code === "string" ? code.trim() : "")).length > 0;
+  /** Nobody gets an account without having been told who can see what they do. */
+  const agreed = (b) => {
+    if (folk.notice && b.accept !== true) throw new HttpError(400, "Read who can see what you do here, and agree to it first.", "notice");
+    return folk.notice ? Date.now() : null;
+  };
+
   const reading = new Map(); // user -> sync answers on their way out
   const GET = {
-    me: ({ res, user }) => json(res, 200, { user: user && person(user), tutor: coach.ready(), signups: cfg.signups }),
+    me: ({ res, user }) => json(res, 200, {
+      user: user && folk.me(user), tutor: coach.ready(), signups: cfg.signups, required: cfg.requireAccount, google: !!goog, notice: folk.notice,
+      ...(folk.isOwner(user) && { tutorWhy: coach.ready() ? "" : coach.trouble()?.why }),
+    }),
+    export: ({ res, user }) => {
+      allow(lim.exportPerUser, user.id);
+      json(res, 200, folk.export(user), { "Content-Disposition": 'attachment; filename="pokey-my-data.json"' });
+    },
+    "google/callback": async ({ req, res, url, user, secure, ip }) => {
+      // Always back to our own front page: where to is never taken from the address.
+      const back = (how, cookies = []) => {
+        res.setHeader("Set-Cookie", [...cookies]);
+        res.writeHead(303, { Location: how ? "/?signin=" + how : "/", "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8" }).end();
+      };
+      const f = flow.take(req);
+      const over = flow.clearCookie(secure);
+      if (!goog) return back("failed", [over]);
+      if (lim.authPerIp.take(ip)) return back("busy", [over]);
+      if (url.searchParams.get("error") && f) return back(url.searchParams.get("error") === "access_denied" ? "cancelled" : "failed", [over]);
+      let who;
+      try {
+        who = await goog.finish(f, { state: url.searchParams.get("state"), code: url.searchParams.get("code") });
+      } catch (e) {
+        if (!(e instanceof GoogleError)) throw e;
+        console.warn("Google sign-in refused:", e.message);
+        return back(!f ? "expired" : "failed", [over]);
+      }
+      const mail = email(who.email);
+      if (!who.verified || !mail) return back("unverified", [over]);
+      const known = db.q("SELECT id FROM users WHERE google = ?").get(who.sub);
+
+      if (f.prove) {
+        if (!user || user.id !== f.prove || known?.id !== user.id) return back("other", [over]);
+        db.q("UPDATE sessions SET proved = ? WHERE hash = ?").run(Date.now(), user.hash);
+        return back("proved", [over]);
+      }
+      if (known) {
+        db.q("UPDATE users SET google_email = ?, name = ? WHERE id = ?").run(mail, who.name || null, known.id);
+        if (user) seats.end(user.hash);
+        return back("", [over, seats.start(known.id, secure, Date.now())]);
+      }
+      // Somebody new. Nothing is stored until they have read the notice and said yes, or shown the password of the account that has this address.
+      const named = cfg.ownerEmails.includes(mail);
+      if (folk.isBarred(mail, who.sub)) return back("closed", [over]);
+      const there = db.q("SELECT id, google FROM users WHERE email = ?").get(mail);
+      if (there?.google) return back("taken", [over]);
+      if (there) return back("link", [flow.begin({ kind: "link", who: { ...who, email: mail }, to: there.id }, secure)]);
+      const free = named || cfg.allowEmails.includes(mail) || cfg.signups === "open";
+      if (!named && (cfg.signups === "closed" || (cfg.signups === "list" && !free))) return back("closed", [over]);
+      back("join", [flow.begin({ kind: "join", who: { ...who, email: mail }, invite: !free }, secure)]);
+    },
+    /** What this browser still has to do to finish signing in with Google. */
+    "google/pending": ({ req, res }) => {
+      const f = flow.read(req);
+      json(res, 200, f?.kind ? { kind: f.kind, email: f.who.email, invite: !!f.invite } : { kind: null });
+    },
+    "owner/people": ({ res, url }) => json(res, 200, folk.owner.list(skipOf(url))),
+    "owner/person": ({ res, url }) => found(res, folk.owner.one(url.searchParams.get("id"))),
+    "owner/hands": ({ res, url }) => found(res, folk.owner.hands(url.searchParams.get("id"), skipOf(url), url.searchParams.get("only") === "wrong")),
+    "owner/runs": ({ res, url }) => found(res, folk.owner.runs(url.searchParams.get("id"))),
+    "owner/chats": ({ res, url }) => found(res, folk.owner.chats(url.searchParams.get("id"), skipOf(url))),
+    "owner/chat": ({ res, url }) => found(res, folk.owner.chat(url.searchParams.get("id"), url.searchParams.get("chat"))),
     sync: ({ req, res, user, url }) => {
       sameUser(req, user);
       allow(lim.syncPerUser, user.id);
@@ -147,22 +244,26 @@ export async function createApp(cfg, { claude } = {}) {
   };
 
   const POST = {
-    async signup({ req, res, secure, ip }) {
+    async signup({ req, res, secure, ip, user }) {
       const b = await readJson(req, AUTH_BODY);
       if (cfg.signups === "closed") throw new HttpError(403, "New accounts are closed on this server.", "signups_closed");
       allow(lim.authPerIp, ip);
-      if (cfg.signups === "invite" && !cfg.inviteCodes.filter((c) => sameText(c, typeof b.invite === "string" ? b.invite.trim() : "")).length) {
+      if (cfg.signups === "list") throw new HttpError(403, "New accounts here are made with Google.", "google_only");
+      if (cfg.signups === "invite" && !codeFits(b.invite)) {
         throw new HttpError(403, "That invite code is not right.", "bad_invite");
       }
       const mail = email(b.email);
       if (!mail) throw new HttpError(400, "Enter a full email address.", "bad_email");
       const pw = newPassword(b.password);
+      const yes = agreed(b);
+      if (folk.isBarred(mail)) throw new HttpError(403, "New accounts are closed on this server.", "signups_closed");
       allow(lim.signupPerIp, ip);
       const hash = await hashPassword(pw);
       const id = crypto.randomUUID();
-      const made = db.q("INSERT INTO users (id, email, pw, created) VALUES (?,?,?,?) ON CONFLICT (email) DO NOTHING").run(id, mail, hash, Date.now());
+      const made = db.q("INSERT INTO users (id, email, pw, created, accepted) VALUES (?,?,?,?,?) ON CONFLICT (email) DO NOTHING").run(id, mail, hash, Date.now(), yes);
       if (!made.changes) throw new HttpError(409, "An account cannot be made with that email. If it is yours, sign in instead.", "email_unavailable");
-      json(res, 200, { user: { id, email: mail } }, { "Set-Cookie": seats.start(id, secure) });
+      if (user) seats.end(user.hash);
+      json(res, 200, { user: folk.me(userOf(id)) }, { "Set-Cookie": seats.start(id, secure) });
     },
 
     async login({ req, res, secure, ip, user }) {
@@ -183,7 +284,7 @@ export async function createApp(cfg, { claude } = {}) {
       if (!ok || !still) throw new HttpError(401, WRONG, "wrong_login");
       lim.loginPerAccount.clear(key);
       if (user) seats.end(user.hash);
-      json(res, 200, { user: person(row) }, { "Set-Cookie": seats.start(row.id, secure) });
+      json(res, 200, { user: folk.me(userOf(row.id)) }, { "Set-Cookie": seats.start(row.id, secure) });
     },
 
     logout({ res, secure, user }) {
@@ -195,6 +296,7 @@ export async function createApp(cfg, { claude } = {}) {
       const b = await readJson(req, AUTH_BODY);
       sameUser(req, user);
       const pw = newPassword(b.next);
+      if (!user.hasPassword) throw new HttpError(400, "This account signs in with Google and has no password.", "no_password");
       const old = await confirm(user, b.current);
       const hash = await hashPassword(pw);
       // Hashing takes a moment. If the password was changed or reset meanwhile, that one stands.
@@ -208,8 +310,7 @@ export async function createApp(cfg, { claude } = {}) {
       const b = await readJson(req, AUTH_BODY);
       sameUser(req, user);
       await confirm(user, b.password);
-      db.q("DELETE FROM users WHERE id = ?").run(user.id); // sessions, documents and usage go with it
-      db.q("PRAGMA wal_checkpoint(TRUNCATE)").get(); // or they would stay readable in the write-ahead file
+      folk.remove(user); // sessions, documents and usage go with it
       json(res, 200, { ok: true }, { "Set-Cookie": seats.clearCookie(secure) });
     },
 
@@ -221,15 +322,100 @@ export async function createApp(cfg, { claude } = {}) {
     },
 
     async tutor({ req, res, user }) {
-      if (!coach.ready()) throw new HttpError(503, "The tutor is not set up on this server.", "no_key");
       allow(lim.tutorPerUser, user.id);
       const b = await readJson(req, cfg.tutor.maxBodyBytes).catch((e) => {
         throw e.status === 413 ? new HttpError(413, "This chat has grown too long.", "prompt_too_large") : e;
       });
-      await coach.answer(user.id, b, res);
+      const owner = folk.isOwner(user);
+      await coach.answer({ id: user.id, dollars: user.dollars, owner }, b, res);
+    },
+
+    async accept({ req, res, user }) {
+      const b = await readJson(req, AUTH_BODY);
+      sameUser(req, user);
+      if (b.accept !== true) throw new HttpError(400, "Say yes or no.", "notice");
+      folk.accept(user);
+      json(res, 200, { user: folk.me(userOf(user.id)) });
+    },
+
+    /** The first step: where to go, with this browser marked so that only it can come back. `prove`: just to confirm who is signed in. */
+    async "google/start"({ req, res, user, secure, ip }) {
+      const b = await readJson(req, AUTH_BODY);
+      if (!goog) throw new HttpError(404, "Google sign-in is not set up here.", "no_google");
+      allow(lim.authPerIp, ip);
+      if (b.prove && !user?.google) throw new HttpError(400, "This account does not sign in with Google.", "no_google");
+      let s;
+      try {
+        s = await goog.start();
+      } catch (e) {
+        if (!(e instanceof GoogleError)) throw e;
+        console.warn("Google sign-in not started:", e.message);
+        throw new HttpError(502, "Google could not be reached. Try again in a moment.", "google_unreachable");
+      }
+      json(res, 200, { url: s.url }, { "Set-Cookie": flow.begin({ ...s.flow, ...(b.prove && { prove: user.id }) }, secure) });
+    },
+    /** The last step for somebody new: they have read the notice and, where one is needed, have a code. */
+    async "google/join"({ req, res, user, secure, ip }) {
+      const b = await readJson(req, AUTH_BODY);
+      allow(lim.authPerIp, ip);
+      const f = flow.read(req);
+      if (f?.kind !== "join") throw new HttpError(400, "That took too long. Press Continue with Google again.", "expired");
+      const yes = agreed(b);
+      if (f.invite && !codeFits(b.invite)) throw new HttpError(403, "That invite code is not right.", "bad_invite");
+      allow(lim.signupPerIp, ip);
+      flow.take(req);
+      const id = crypto.randomUUID();
+      const made = db.q("INSERT INTO users (id, email, pw, created, accepted, google, google_email, name) VALUES (?,?,'',?,?,?,?,?) ON CONFLICT DO NOTHING")
+        .run(id, f.who.email, Date.now(), yes, f.who.sub, f.who.email, f.who.name || null);
+      if (!made.changes) throw new HttpError(409, "That did not work. Press Continue with Google again.", "expired");
+      if (user) seats.end(user.hash);
+      json(res, 200, { user: folk.me(userOf(id)) }, { "Set-Cookie": [flow.clearCookie(secure), seats.start(id, secure, Date.now())] });
+    },
+    /** An account with this address was here first. Its address was never checked, so only its password shows that both are one person. */
+    async "google/link"({ req, res, user, secure, ip }) {
+      const b = await readJson(req, AUTH_BODY);
+      allow(lim.authPerIp, ip);
+      const f = flow.read(req);
+      if (f?.kind !== "link") throw new HttpError(400, "That took too long. Press Continue with Google again.", "expired");
+      const key = `${f.who.email} ${ip}`;
+      allow(lim.loginPerAccount, key);
+      allow(lim.loginPerEmail, f.who.email);
+      const row = db.q("SELECT pw FROM users WHERE id = ? AND google IS NULL").get(f.to);
+      const ok = await checkPassword(typeof b.password === "string" && b.password.length <= 200 ? b.password : "", row?.pw || decoy);
+      if (!ok || !row) throw new HttpError(403, "That password is not right.", "wrong_password");
+      if (!flow.take(req)) throw new HttpError(400, "That took too long. Press Continue with Google again.", "expired");
+      if (!db.q("UPDATE users SET google = ?, google_email = ?, name = ? WHERE id = ? AND pw = ? AND google IS NULL").run(f.who.sub, f.who.email, f.who.name || null, f.to, row.pw).changes) throw new HttpError(403, "That password is not right.", "wrong_password");
+      lim.loginPerAccount.clear(key);
+      if (user) seats.end(user.hash);
+      json(res, 200, { user: folk.me(userOf(f.to)) }, { "Set-Cookie": [flow.clearCookie(secure), seats.start(f.to, secure, Date.now())] });
+    },
+
+    async "owner/person"({ req, res, user }) {
+      const b = await readJson(req, AUTH_BODY);
+      sameUser(req, user);
+      if (b.off !== undefined && typeof b.off !== "boolean") throw new HttpError(400, "Say on or off.", "bad_request");
+      const r = folk.owner.change(b.id, { off: b.off, limit: b.limit === undefined || b.limit === null ? b.limit : usd(b.limit, 100) });
+      if (r?.refused) throw new HttpError(400, r.refused, "refused");
+      found(res, r);
+    },
+    async "owner/limits"({ req, res, user }) {
+      const b = await readJson(req, AUTH_BODY);
+      sameUser(req, user);
+      coach.setLimits({ ...(b.person !== undefined && { person: usd(b.person, 100) }), ...(b.total !== undefined && { total: usd(b.total, 500) }) });
+      json(res, 200, { limits: coach.limits() });
     },
   };
-  const PUBLIC = new Set(["me", "signup", "login", "logout"]);
+  const PUBLIC = new Set(["me", "signup", "login", "logout", "google/start", "google/callback", "google/pending", "google/join", "google/link"]);
+  /** What somebody can still do who has not agreed to the notice or whose access is switched off: read their data, take it along, and go. */
+  const ALWAYS = new Set([...PUBLIC, "accept", "export", "delete-account"]);
+  /** The same question for the solver's files. */
+  const stop = (user) => {
+    if (!user) return new HttpError(401, "Sign in first.", "signed_out");
+    const w = folk.waits(user);
+    if (w === "off") return new HttpError(403, "Your access to this site has been switched off.", "switched_off");
+    if (w === "notice") return new HttpError(403, "Read who can see what you do here, and agree to it first.", "notice");
+    return null;
+  };
 
   async function api(req, res, url, name) {
     const table = req.method === "GET" ? GET : req.method === "POST" ? POST : null;
@@ -238,7 +424,14 @@ export async function createApp(cfg, { claude } = {}) {
     if (req.method === "POST" && !sameSite(req)) throw new HttpError(403, "That request came from another site.", "bad_origin");
     const secure = isSecure(req);
     const user = seats.read(req, secure);
-    if (!user && !PUBLIC.has(name)) throw new HttpError(401, "Sign in first.", "signed_out");
+    const no = !PUBLIC.has(name) && stop(user);
+    if (no && (!user || !ALWAYS.has(name))) throw no;
+    if (user && !no) folk.active(user);
+    if (name.startsWith("owner/")) {
+      // The same answer as for a page that does not exist, so that nobody learns that there is one.
+      if (!folk.isOwner(user)) throw new HttpError(404, "There is nothing here.", "not_found");
+      allow(lim.ownerPerUser, user.id);
+    }
     if (user?.renew) res.setHeader("Set-Cookie", user.renew);
     await table[name]({ req, res, url, user, secure, ip: ipOf(req) });
   }
@@ -259,7 +452,14 @@ export async function createApp(cfg, { claude } = {}) {
       if (req.method !== "GET" && req.method !== "HEAD") throw new HttpError(405, "Not allowed.", "bad_method");
       if (raw === "/healthz") return json(res, 200, { ok: !!db.q("SELECT 1 AS x").get() });
       if (raw === "/precache.json") return json(res, 200, await files.precache());
-      if (await files.serve(req, res, raw)) return;
+      const visitor = cfg.requireAccount && seats.read(req, isSecure(req));
+      if (visitor?.renew) res.setHeader("Set-Cookie", visitor.renew);
+      const no = cfg.requireAccount ? stop(visitor) : null;
+      // The page's own hint to wait for `me` before it opens. It opens nothing: the server decides on every request.
+      if (cfg.requireAccount && /^\/(index\.html)?$/.test(raw)) res.appendHeader("Set-Cookie", "pokey_door=1; Path=/; SameSite=Lax; Max-Age=31536000");
+      const sent = await files.serve(req, res, raw, no ? false : cfg.requireAccount ? "account" : true);
+      if (sent === "account") throw no;
+      if (sent) return;
       throw new HttpError(404, "There is nothing here.", "not_found");
     } catch (e) {
       const known = e instanceof HttpError || e instanceof DocError || e instanceof TutorError;
@@ -267,7 +467,8 @@ export async function createApp(cfg, { claude } = {}) {
       if (res.headersSent) return res.destroy();
       // An unread body would otherwise be taken for the next request on this connection.
       if (!req.complete) res.setHeader("Connection", "close");
-      json(res, known ? e.status : 500, { error: known ? e.message : "Something went wrong on the server.", code: known ? e.code : "server_error" }, e.retry ? { "Retry-After": e.retry } : {});
+      const why = known && e.why && folk.isOwner(seats.read(req, isSecure(req))) ? { why: e.why } : {};
+      json(res, known ? e.status : 500, { error: known ? e.message : "Something went wrong on the server.", code: known ? e.code : "server_error", ...why }, e.retry ? { "Retry-After": e.retry } : {});
     }
   }
 
@@ -276,7 +477,7 @@ export async function createApp(cfg, { claude } = {}) {
   server.requestTimeout = 60e3;
   // Someone who stops reading holds memory. A tutor answer sends a sign of life every 15 seconds.
   server.timeout = 90e3;
-  const sweeper = setInterval(() => Object.values(lim).forEach((l) => l.sweep()), 60e3);
+  const sweeper = setInterval(() => (Object.values(lim).forEach((l) => l.sweep()), flow.sweep()), 60e3);
   sweeper.unref();
   return {
     server, db, cfg, coach,

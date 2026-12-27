@@ -382,3 +382,14 @@ summary.why-top{min-height:44px}
 .study .head .seg button{flex:1 1 auto}
 .lib-sum .bignums{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:4px 10px}.lib-sum .bignums dd{font-size:22px}.lib-sum .bignums dt{font-size:13px;line-height:1.25}}
 @media(max-width:760px){.report .stackbar{width:84px}}@media(max-width:375px){.report .stackbar{width:72px}}
+
+/* why it is played this way, without asking (js/study-explain.js): one quiet part of the panel with the options, set apart by a line */
+.sx{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:12px;align-content:start}.sx[hidden]{display:none}.sx p{margin:0}
+.sx-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 12px;min-height:24px}.sx-title{font-size:17px;line-height:1.3}.sx-by{font-size:13px;line-height:1.3;min-height:17px}
+.sx-text{font-size:16px;line-height:1.45;text-wrap:pretty}.sx-text.cut{overflow:hidden;mask-image:linear-gradient(#000 calc(100% - 2.2em),#0004)}
+.sx-text.will{display:flex;flex-direction:column}.sx-text.will::after{content:"";flex:1;margin-block:.3em 0;background:repeating-linear-gradient(var(--line) 0 .5em,#0000 .5em 1.45em);opacity:.55;border-radius:4px;mask-image:linear-gradient(#000,#0006)}
+.sx-on[hidden]{display:none}.sx-on{justify-self:start;margin:-6px 0 -4px -12px}.sx-rest{display:grid;gap:10px;justify-items:start}.sx-rest:empty{display:none}
+.sx-change{font-size:15px;line-height:1.4;color:var(--soft)}.sx-change b{color:var(--ink)}
+.sx-low{display:grid;gap:3px;width:100%;border-inline-start:3px solid var(--line);padding-inline-start:12px}.sx-low h5{margin:0;font:600 14px/1.3 var(--body);color:var(--soft)}.sx-low>p{font-size:15px;line-height:1.4}.sx-low>.small{font-size:13px}
+.sx.waits>*{opacity:0}.sx-heard{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.sx[aria-busy=true] .sx-by{animation:sx-wait 1.6s ease-in-out infinite alternate}@keyframes sx-wait{to{opacity:.45}}@media(prefers-reduced-motion:reduce){.sx[aria-busy=true] .sx-by{animation:none}}

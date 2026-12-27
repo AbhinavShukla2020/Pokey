@@ -13,6 +13,7 @@ const P = await import("../../web/js/flop-pool.js");
 after(stopWorkers);
 const plan = JSON.parse(fs.readFileSync(new URL("../../library.json", import.meta.url)));
 
+const FULL = { bet: [[0.33, 0.75, 1.3], [0.5, 1, 1.5], [0.33, 0.75, 1.3]], raise: [[0.75], [0.75], [0.75]] };
 /** A stand-in for the sizes of the charts, which the program and index.mjs read from them. */
 const sized = (l) => l.replace(/c(.*) L /, "c$1 r5.4 ").replace("L", "r4.2").replace(/r4.2 (.*)R/, "r4.2 $1r21").replace("R", "r2.5").replace("R", "r9").replace("R", "r22");
 const entry = async (id) => {
@@ -72,8 +73,8 @@ test("a line told at a bigger or a smaller table", () => {
 });
 
 test("drills look through stored flops of six and of eight seats", { timeout: 30000 }, async () => {
-  const stored = await Promise.all(Object.keys(plan.matches).map(async (id) => ({ ...(await entry(id)), id: `${id}-Kd8c5h`, live: undefined, match: id })));
-  const plain = globalThis.fetch;
+  const stored = await Promise.all(Object.keys(plan.matches).map(async (id) => ({ ...(await entry(id)), id: `${id}-Kd8c5h`, live: undefined, match: id, betting: FULL })));
+  const plain = globalThis.fetch; // FULL: the bet sizes a flop needs to be on offer (js/menu.js)
   globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
   globalThis.pokeyAllSpots = true;
   globalThis.fetch = async (u, ...o) => (String(u).endsWith("flops/index.json") ? { ok: true, json: async () => stored } : plain(u, ...o));
