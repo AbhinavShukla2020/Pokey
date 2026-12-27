@@ -53,6 +53,7 @@ const fake = (o) => {
     ok(await has(p, "Raise about two hands in five"), at("before the flop: the idea of the range, without a tap"));
     ok((await under(p)) < 130 && (await under(p)) >= 0 && await grid(p), at("right under the options, with the chart on screen"));
     await pic(p, "pre-range");
+    await p.evaluate(() => document.fonts.ready); // a line above is set in another font until then, and wraps
     const before = [await text(p), await box(p, ".sx"), await box(p, ".study .grid13")];
     ok((await asked(p)) === 0, at("no request at once"));
     ok(await p.waitForFunction(() => window.asked.length === 1, null, { timeout: 4000 }).then(() => true, () => false), at("one after a moment on the spot"));
