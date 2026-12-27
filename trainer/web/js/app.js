@@ -47,6 +47,7 @@ const SCREENS = {
   quickfire: ["Quickfire", () => import("./quickfire.js"), "practice"], // reached from the screen named last
   play: ["Play", () => import("./play.js"), "practice"],
   opening: ["Opening hands", () => import("./opening-page.js"), "study"],
+  range: ["Play the whole range", () => import("./range-practice.js"), "practice"],
   more: ["More", () => import("./more.js")],
 };
 

@@ -274,6 +274,15 @@ A hand after the flop is on the table at once and is then played out for up to 7
 
 Import other people's modules lazily (`await import("./tutor.js")`) inside try/catch where they are optional, since they may land later than yours.
 
+## Whole ranges, and facing a bet
+
+* `js/range-practice.js` (screen `range`, `go("range", {id, steps} | {match} | {from})`): one flop decision, and the player says what every hand does, by kind of hand or on the grid. `range-spots.js` picks the decision, `range-score.js` judges, `range-words.js` says what was misunderstood, all without a page.
+  Only stored flops with two players: `lineup()` throws for anything else, and a file that does not arrive gives no question. What a hand gives up is `grade()`'s loss, so a hand whose plays are worth the same is right either way, and what the solution cannot settle counts neither way. Each hand counts as often as it is dealt, with the other range's cards taken out.
+  First bets cost next to nothing whatever one does, so `telling()` leaves out decisions where one action with every hand is as good, and `levelOf()` has other limits for them than for the answer to a bet. `test/range/sizes.mjs` shows what the limits rest on.
+* `js/facing.js` and `js/facing-report.js` (Study, Solved flops, "Facing a bet"; `{facing: true, match}`): fold, call and raise against each size over all stored flops of a pot. Sizes come from the files. A flop where the bet is made less than `RARE` is left out and counted. Averages need `FEW.all` flops, a kind of flop `FEW.kind`; a sentence needs a difference far beyond chance (`SURE`).
+  The figures are `face` in `data/flops/index.json`, written by `trainer/index.mjs` with the same `facesOf()`; with an older list the page reads them from the flops, one after the other.
+* Tests: `test/range/*.test.mjs` and `test/range/screen.test.cjs`, with `FLOPS=<folder>` on a library that is not in the app yet.
+
 ## Pictures and links in the tutor's answers
 
 Claude writes a marker on its own line, `[[kind key="value" ...]]`; the app draws it. Claude names what to show, and every
@@ -362,6 +371,7 @@ Placeholder heights live in `HOLES` in tutor-show.js: change one with the matchi
 * `meta/daily`: `{kind, day, size, todo, done, right, why, repeats, work: {drill, text}, past: [{day, done, right, work}]}`.
 * `cards/<key+cards>`: spaced repetition of missed spots: `{attempt, box, due, seen}`.
 * `chats/<uid>`: `{title, facts, turns: [{role, text}], attempt?, hand?, variants?, solved?}`. `hand` as in `js/hand.js`; `solved` is a summary for reading, not for grading.
+* `meta/range-paint`: `{kind: "range-paint", list: [{t, k, l, r}]}`, the last 60 ranges played: `k` flop and steps, `l` share of the pot given up for each hand, `r` share of hands right. They are not hands and no average counts them.
 * `meta/settings`, `meta/profile`, `meta/report-<uid>` (`{text, start, hands}`), `meta/lessons` (`{done: {id: time}, right, step, mastery: {id: {at, right, of, box?, seen?, miss?}}}` (the last three from later checks); `done` is read, `mastery` is proved), `meta/drill-<uid>` (`{kind:"drill", spec, created, by}`),
   `meta/goal` (`{situation, name, start, from, unit, place}`, one situation the player chose in Progress; read it with `next.goal()`. The store overwrites `at` and drops `id`, so no document may use those names), `meta/review` (`{done: [key]}`, costly hands marked as understood); the setting `weekDays` (default 3),
   `meta/coach-notes` (`{kind, list: [{id, t, text, drill}]}`, at most 12, the player can delete them), `meta/coach-answers` (`{kind, list: [{k, t, n}]}`, the last 40 explanations).
