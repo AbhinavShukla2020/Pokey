@@ -109,11 +109,12 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.click("text=Live 1/2");
   await p.waitForSelector(".su .btn.main");
   const s = await kept(p, "settings");
-  ok(s.game === "live12" && s.stakes === "live $1/$2" && s.seats === 8 && s.money === true && s.opens === 4, "one tap sets stakes, seats, dollars and opens");
+  ok(s.game === "live12" && s.stakes === "live $1/$2" && s.seats === 8 && s.money === true && s.opens === 0, "one tap sets stakes, seats and dollars, and opens of 2 to 3 bb");
   ok(await p.waitForFunction(() => /\$[0-9]/.test(document.querySelector(".hm-hand .pot")?.textContent), null, { timeout: 15000 }).then(() => true, () => false), "the quick hand turns to dollars");
   await p.click(".su-more summary");
   await p.waitForFunction(() => document.querySelectorAll(".su-differ dt").length > 0); // the charts are asked first
-  ok(/2\.5 bb and 4\.2 bb[^]*only limps from the small blind/.test(await p.locator(".su-differ").innerText()), "it says where the charts differ from a live game");
+  const differs = await p.locator(".su-differ").innerText();
+  ok(/only limps from the small blind/.test(differs) && !/4\.2 bb/.test(differs), "it says where the charts differ from a live game, and nothing of big opens nobody named");
   await p.click(".su .btn.main");
   await p.waitForSelector(".hm-lead");
   ok(/starting point/i.test(await lead(p)), "then the check");
