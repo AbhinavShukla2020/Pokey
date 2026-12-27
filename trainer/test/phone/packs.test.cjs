@@ -18,8 +18,10 @@ const call = async (p, body) => (await fetch(base + p, body && { method: "POST",
   const app = path.join(tmp, "app");
   fs.cpSync(web, app, { recursive: true });
   // Two flops of one pot: the first that ships, and the same in other suits, which is enough to share a file.
-  await (await import("../core/shim.mjs")).install();
+  const net = globalThis.fetch;
+  (await import("../core/shim.mjs")).install(); // for the app's modules in Node; the host below is asked over the real network
   const { resuit } = await import("../../web/js/flop-pool.js");
+  globalThis.fetch = net;
   const zlib = require("zlib");
   const dir = path.join(app, "data/flops/");
   const list = JSON.parse(fs.readFileSync(dir + "index.json"));
