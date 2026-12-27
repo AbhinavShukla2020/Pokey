@@ -1,9 +1,9 @@
 {
- "made": "2026-12-24",
+ "made": "2026-12-26",
  "preflop": "b3173bf97e81",
  "engine": "11b1b504b84a",
- "bets": "[{\"turnBet\":[0.5,1,1.5]},{\"turn\":{\"target\":0.002,\"maxMs\":15000},\"river\":{\"target\":0.0005,\"maxMs\":4000}}]",
- "pots": "7532e6062384",
+ "bets": "[{\"turnBet\":[0.5,1,1.5]},{\"turn\":{\"target\":0.002,\"maxMs\":15000},\"river\":{\"target\":0.0001,\"maxMs\":4000}}]",
+ "pots": "aaa17ca640cb",
  "rules": {
   "turncard": {
    "columns": [
@@ -23,48 +23,48 @@
    "rows": [
     [
      "Two pair or better",
-     0.942,
-     0.918,
+     0.941,
+     0.916,
      0.73
     ],
     [
      "Overpair or strong top pair",
-     0.845,
-     0.562,
-     0.381
+     0.843,
+     0.561,
+     0.39
     ],
     [
      "Second pair",
      0.266,
-     0.168,
-     0.179
+     0.139,
+     0.18
     ],
     [
      "Any straight or flush draw",
-     0.815,
-     0.674,
-     0.545
+     0.814,
+     0.683,
+     0.547
     ],
     [
      "Nothing, no draw",
-     0.628,
-     0.269,
-     0.311
+     0.624,
+     0.267,
+     0.314
     ],
     [
      "Every hand",
-     0.661,
-     0.513,
-     0.408
+     0.66,
+     0.504,
+     0.41
     ]
    ],
    "held": {
     "higher card: nothing bets at least half": [
-     34,
+     33,
      47
     ],
     "other cards: nothing bets less than half": [
-     95,
+     96,
      104
     ],
     "strong top pair bets at least half on a higher card": [
@@ -72,7 +72,7 @@
      49
     ],
     "strong top pair bets less than half when the card pairs or suits": [
-     41,
+     40,
      63
     ],
     "draws bet more than nothing": [
@@ -80,7 +80,7 @@
      148
     ],
     "two pair or better bets at least half": [
-     145,
+     147,
      158
     ]
    }
@@ -89,11 +89,11 @@
    "columns": [
     [
      "Half the pot",
-     43
+     45
     ],
     [
      "The pot",
-     34
+     35
     ],
     [
      "1.5 times the pot",
@@ -103,113 +103,113 @@
    "rows": [
     [
      "Overpair or strong top pair",
-     0.04,
-     0.105,
-     0.297
+     0.038,
+     0.097,
+     0.285
     ],
     [
      "Weaker top pair",
-     0.186,
-     0.31,
-     0.596
+     0.174,
+     0.3,
+     0.582
     ],
     [
      "Second pair",
-     0.34,
-     0.566,
-     0.81
+     0.36,
+     0.593,
+     0.82
     ],
     [
      "Low pair",
-     0.754,
-     0.921,
-     0.968
+     0.765,
+     0.924,
+     0.967
     ],
     [
      "Flush draw",
-     0.168,
-     0.419,
-     0.637
+     0.184,
+     0.426,
+     0.635
     ],
     [
      "Gutshot",
-     0.803,
-     0.931,
-     0.988
+     0.808,
+     0.932,
+     0.989
     ],
     [
      "Nothing, no draw",
-     0.902,
-     0.961,
-     0.991
+     0.909,
+     0.963,
+     0.992
     ],
     [
      "Every hand",
      0.36,
      0.526,
-     0.617
+     0.618
     ]
    ],
    "held": {
     "low pairs fold more than half, any size": [
-     281,
-     298
+     289,
+     305
     ],
     "strong top pair goes on at least half, any size": [
-     272,
-     309
+     279,
+     314
     ],
     "low pairs fold more than half against half the pot": [
-     88,
-     104
+     92,
+     107
     ],
     "strong top pair goes on at least half, up to the pot": [
-     177,
-     179
+     182,
+     184
     ],
     "strong top pair goes on at least half against 1.5 pots": [
-     95,
+     97,
      130
     ],
     "gutshots fold more than half against half the pot": [
-     78,
-     91
+     80,
+     93
     ],
     "gutshots fold more than half against the pot": [
-     60,
-     64
+     63,
+     67
     ],
     "gutshots fold more than half against 1.5 pots": [
      112,
      112
     ],
     "gutshots fold more than half, any size": [
-     250,
-     267
+     255,
+     272
     ],
     "second pair goes on more than half against half the pot": [
-     68,
-     104
+     70,
+     108
     ],
     "second pair folds more than half against 1.5 pots": [
-     103,
-     127
+     106,
+     130
     ],
     "dropped: second pair folds more than half against the pot": [
-     27,
-     72
+     33,
+     77
     ],
     "flush draws go on more than half against half the pot": [
-     78,
-     89
+     80,
+     94
     ],
     "flush draws fold more than half against 1.5 pots": [
      82,
      114
     ],
     "second pair folds more to the big bet than to half the pot": [
-     88,
-     89
+     93,
+     93
     ]
    }
   },
@@ -228,83 +228,83 @@
     [
      "Two pair or better",
      0.986,
-     0.922
+     0.918
     ],
     [
      "Overpair or strong top pair",
-     0.884,
-     0.481
+     0.89,
+     0.476
     ],
     [
      "Weaker top pair",
-     0.733,
-     0.353
+     0.738,
+     0.381
     ],
     [
      "Second pair",
-     0.422,
-     0.149
+     0.418,
+     0.128
     ],
     [
      "Low pair",
-     0.132,
-     0.309
+     0.13,
+     0.315
     ]
    ],
    "called": [
     {
      "Two pair or better": [
-      0.91,
-      130
+      0.912,
+      129
      ],
      "Overpair or strong top pair": [
-      0.771,
-      120
+      0.77,
+      119
      ],
      "Weaker top pair": [
-      0.77,
-      97
+      0.767,
+      96
      ],
      "Second pair": [
-      0.677,
-      87
+      0.662,
+      92
      ],
      "Low pair": [
-      0.283,
-      82
+      0.26,
+      93
      ]
     },
     {
      "Two pair or better": [
-      0.911,
-      144
+      0.905,
+      143
      ],
      "Overpair or strong top pair": [
-      0.647,
-      86
+      0.645,
+      87
      ],
      "Weaker top pair": [
-      0.5,
-      35
+      0.495,
+      36
      ],
      "Second pair": [
-      0.198,
-      44
+      0.211,
+      43
      ],
      "Low pair": [
       0.021,
-      103
+      101
      ]
     }
    ],
    "sizes": {
     "After a checked turn": [
-     0.784,
-     0.567
+     0.785,
+     0.572
     ],
     "After two calls": [
-     1.336,
-     1.195
+     1.359,
+     1.215
     ]
    },
    "held": {
@@ -313,39 +313,39 @@
      115
     ],
     "weaker top pair, the same": [
-     47,
-     48
+     48,
+     49
     ],
     "second pair, the same": [
-     74,
-     90
+     76,
+     89
     ],
     "strong top pair bets at least half after a checked turn": [
-     104,
+     106,
      115
     ],
     "weaker top pair bets at least half after a checked turn": [
-     81,
-     107
+     83,
+     110
     ],
     "second pair checks more than half after two calls": [
-     85,
-     97
+     87,
+     95
     ],
     "low pairs check more than half after a checked turn": [
      133,
-     140
+     141
     ],
     "second pair that bets after a checked turn wins at least half when called": [
-     82,
-     87
+     85,
+     92
     ],
     "a low pair that bets after two calls loses at least three times in four when called": [
-     100,
-     103
+     97,
+     101
     ],
     "after a checked turn pairs bet smaller than better hands": [
-     128,
+     127,
      139
     ]
    }
@@ -364,13 +364,13 @@
    "rows": [
     [
      "Take most calls away",
-     0.764,
-     0.746
+     0.784,
+     0.779
     ],
     [
      "Take fewest away",
-     0.256,
-     0.285
+     0.253,
+     0.293
     ]
    ],
    "on": [
@@ -379,30 +379,30 @@
      0.432
     ],
     [
-     0.593,
-     0.617
+     0.586,
+     0.61
     ]
    ],
    "gain": 0.031,
    "suit": [
-    0.517,
+    0.546,
     0.187
    ],
    "held": {
     "the third that takes most calls away bluffs more than the other end": [
-     218,
+     215,
      241
     ],
     "one card of the suit bluffs more when a flush is possible": [
-     106,
-     132
+     114,
+     134
     ],
     "dropped: a ten or higher bluffs more": [
-     32,
-     114
+     28,
+     111
     ],
     "dropped: a missed straight draw bluffs more": [
-     64,
+     67,
      168
     ]
    }
@@ -421,42 +421,42 @@
    "rows": [
     [
      "Two pair or better",
-     0.554,
-     0.873
+     0.555,
+     0.872
     ],
     [
      "Overpair or strong top pair",
-     0.415,
+     0.416,
      0.655
     ],
     [
      "Weaker top pair",
-     0.121,
+     0.122,
      0.195
     ],
     [
      "Second pair",
-     0.079,
+     0.078,
      0.146
     ],
     [
      "Low pair",
-     0.114,
+     0.115,
      0.126
     ],
     [
      "Flush draw",
-     0.677,
+     0.678,
      0.641
     ],
     [
      "Gutshot",
      0.406,
-     0.48
+     0.479
     ],
     [
      "Nothing, no draw",
-     0.062,
+     0.061,
      0.357
     ],
     [
@@ -473,7 +473,7 @@
      ],
      [
       "The pot",
-      95
+      94
      ],
      [
       "1.5 times the pot",
@@ -489,33 +489,33 @@
      ],
      [
       "Weaker top pair",
-      0.033,
+      0.034,
       0.205,
-      0.337
+      0.343
      ],
      [
       "Second pair",
-      0.13,
-      0.421,
-      0.616
+      0.129,
+      0.424,
+      0.615
      ],
      [
       "Low pair",
-      0.434,
-      0.727,
+      0.428,
+      0.725,
       0.832
      ],
      [
       "Flush draw",
       0.013,
-      0.074,
+      0.075,
       0.156
      ],
      [
       "Gutshot",
-      0.419,
-      0.737,
-      0.836
+      0.416,
+      0.739,
+      0.837
      ],
      [
       "Nothing, no draw",
@@ -525,8 +525,8 @@
      ],
      [
       "Every hand",
-      0.324,
-      0.483,
+      0.325,
+      0.484,
       0.583
      ]
     ]
@@ -541,7 +541,7 @@
      152
     ],
     "big blind first: weaker top pair checks more than half": [
-     131,
+     132,
      134
     ],
     "big blind first: nothing checks more than half": [
@@ -553,11 +553,11 @@
      142
     ],
     "raiser: strong top pair bets at least half": [
-     111,
+     110,
      145
     ],
     "raiser: flush draws bet at least half": [
-     117,
+     119,
      134
     ],
     "raiser: second pair checks more than half": [
@@ -565,23 +565,23 @@
      152
     ],
     "raiser: weaker top pair checks more than half": [
-     114,
-     130
+     111,
+     128
     ],
     "with nothing the raiser bets more than the big blind did": [
      144,
      151
     ],
     "against the raiser's bet nothing folds more than half": [
-     305,
-     305
+     306,
+     306
     ],
     "against the raiser's bet strong top pair goes on more than half": [
      276,
      276
     ],
     "second pair goes on more than half against half the pot": [
-     92,
+     93,
      103
     ],
     "nothing folds more than half against half the pot": [
@@ -593,8 +593,8 @@
      128
     ],
     "low pairs fold more than half against the pot or more": [
-     188,
-     216
+     187,
+     215
     ]
    }
   },
@@ -620,50 +620,50 @@
    "rows": [
     [
      "Two pair or better",
-     1.224,
-     0.858,
-     1.336,
-     0.792
+     1.219,
+     0.859,
+     1.359,
+     0.793
     ],
     [
      "One pair",
-     1.098,
+     1.084,
      0.71,
-     1.239,
-     0.576
+     1.271,
+     0.581
     ],
     [
      "No pair",
-     1.196,
+     1.188,
      0.789,
-     1.293,
-     0.692
+     1.308,
+     0.691
     ]
    ],
    "one": [
     0.00035,
-    0.00074
+    0.00062
    ],
    "held": {
     "turn: strong hands and bluffs have the same main size": [
-     115,
+     113,
      135
     ],
     "river: strong hands and bluffs have the same main size": [
-     213,
-     247
+     211,
+     250
     ],
     "turn after a flop bet: one pair bets smaller than strong hands": [
-     64,
+     66,
      71
     ],
     "river after two calls: one pair bets smaller than strong hands": [
-     78,
+     80,
      123
     ],
     "river after a checked turn: one pair bets smaller than strong hands": [
-     122,
-     128
+     118,
+     127
     ],
     "river: bigger after two calls than after a checked turn, same cards": [
      141,
@@ -682,11 +682,11 @@
      144
     ],
     "river after a checked turn: the main size is three quarters of the pot or less": [
-     137,
+     135,
      143
     ],
     "turn: bigger on a higher card than when it pairs or suits, same flop": [
-     62,
+     61,
      139
     ],
     "turn: one size costs less than 1% of the pot": [
@@ -703,57 +703,57 @@
    "columns": [
     [
      "A third",
-     143
+     137
     ],
     [
      "Three quarters",
-     208
+     204
     ],
     [
      "1.3 times",
-     130
+     134
     ]
    ],
    "rows": [
     [
      "Two pair or better",
-     0.011,
+     0.009,
      0.024,
-     0.035
+     0.038
     ],
     [
      "Overpair or strong top pair",
-     0.023,
-     0.163,
-     0.282
+     0.018,
+     0.153,
+     0.293
     ],
     [
      "Weaker top pair",
-     0.045,
-     0.248,
-     0.439
+     0.029,
+     0.224,
+     0.429
     ],
     [
      "Second pair",
-     0.222,
-     0.443,
-     0.591
+     0.205,
+     0.435,
+     0.605
     ],
     [
      "Low pair",
-     0.43,
-     0.682,
+     0.424,
+     0.67,
      0.816
     ],
     [
      "Nothing, no draw",
      0.735,
-     0.881,
-     0.934
+     0.883,
+     0.938
     ],
     [
      "Every hand",
-     0.311,
+     0.313,
      0.482,
      0.612
     ]
@@ -762,62 +762,62 @@
     "columns": [
      [
       "After a checked turn",
-      120
+      122
      ],
      [
       "After two bets",
-      88
+      82
      ]
     ],
     "rows": [
      [
       "Two pair or better",
       0.008,
-      0.047
+      0.049
      ],
      [
       "Overpair or strong top pair",
-      0.036,
-      0.304
+      0.034,
+      0.299
      ],
      [
       "Weaker top pair",
-      0.109,
-      0.392
+      0.099,
+      0.373
      ],
      [
       "Second pair",
-      0.29,
-      0.649
+      0.299,
+      0.636
      ],
      [
       "Low pair",
-      0.607,
-      0.802
+      0.6,
+      0.795
      ],
      [
       "Nothing, no draw",
-      0.836,
-      0.955
+      0.843,
+      0.954
      ],
      [
       "Every hand",
-      0.493,
-      0.467
+      0.491,
+      0.469
      ]
     ]
    },
    "held": {
     "all in all folds bet / (pot + bet), to within 8 points": [
-     408,
-     481
+     401,
+     475
     ],
     "strong top pair goes on more often than second pair": [
-     317,
-     339
+     312,
+     333
     ],
     "second pair folds less when the turn was checked, same cards and size": [
-     98,
+     99,
      105
     ]
    }
