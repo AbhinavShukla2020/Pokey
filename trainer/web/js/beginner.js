@@ -10,6 +10,7 @@
 //   on the screen    buttons without bet sizes and no values, unless the player asks for them (simple, figures)
 import * as store from "./store.js";
 import { settings } from "./settings.js";
+import { sum } from "./util.js";
 import { byKind, counts, grade, kindOf, mainOf, margin, price } from "./model.js";
 
 export const isBeginner = () => settings().beginner === true;
@@ -28,6 +29,7 @@ export const figures = () => (isBeginner() ? chosen("showEv") === true : setting
 /* ---------- the steps ---------- */
 
 export const [NEED, OF] = [10, 12];
+const CHART = 0.8;
 /**
  * `lead`: after the flop the best play is ahead of every other one by this share of the pot at least. Flop bets of one's own come last on purpose: on most
  * flops betting and checking are nearly as good, and with the few clear hands the answer would be "bet" every time in one seat and "check" in the other.
@@ -99,6 +101,8 @@ export function clearHand(d, step) {
   const top = mainOf(d);
   const of = (i) => grade(d, i, { simple: true });
   if (!counts(of(top)) || of(top).score < 100 || of(top).close) return false;
+  // Before the flop the chart itself has to do it nearly always: "our chart folds this, but a more exact check found the call better" is not for a first lesson.
+  if (!d.street && (d.freq.words || sum(d.freq.filter((_, i) => kindOf(d.acts[i]) === kindOf(d.acts[top]))) < CHART)) return false;
   const others = d.acts.map((_, i) => i).filter((i) => kindOf(d.acts[i]) !== kindOf(d.acts[top])).map(of);
   const known = others.filter(counts);
   if (!known.length || (known.length < others.length && (d.street || step.n < 2))) return false;

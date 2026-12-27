@@ -1,11 +1,11 @@
 // What beginner mode (beginner.js) shows: where the player stands, and words that explain themselves on a tap.
 import { h } from "./util.js";
-import { go } from "./app.js";
 import * as store from "./store.js";
 import { STEPS, NEED, OF, isBeginner, narrow, standing } from "./beginner.js";
 import { NEW_FOR, cut } from "./beginner-words.js";
 import { linkTerms } from "./glossary.js";
 
+const go = (...a) => import("./app.js").then((m) => m.go(...a)); // late, so that this file runs without a page
 const answered = () => store.all("sessions").reduce((n, s) => n + (s.hands?.length || 0), 0);
 /** Poker words in these elements explain themselves on a tap. Nothing with the mode off. The simplest words only for the first few answers. */
 export function explainWords(els) {

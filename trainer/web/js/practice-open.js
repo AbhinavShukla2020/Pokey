@@ -9,7 +9,7 @@ import { replay, withAnswer } from "./drills.js";
 
 const LASTS = 24 * 3600000; // after a day it is no longer "where you were"
 const at = (mode) => (mode === "daily" ? "practice-open-day" : "practice-open");
-const KEPT = ["item", "card", "again", "hard", "proxy", "rough", "wide"]; // what replay() cannot know
+const KEPT = ["item", "card", "again", "hard", "proxy", "rough", "wide", "step"]; // what replay() cannot know
 
 /** Remember the run `o` ({mode, drill, everything, focus, since, date, title, count, streak, ids}) with the decision or range question on screen, or null between two. */
 export function keepOpen(o, d) {
