@@ -119,6 +119,10 @@ A hand after the flop is on the table at once and is then played out for up to 7
   practice (`answersOf()`) and asks `analyse()`; nothing is stored among the practice answers or counted with them. Left out: estimates, grades in doubt, hands the charts
   hardly ever have there, and everything from the first guessed bet size on. A pattern has to be proven by `patterns.js` and to have gone wrong in `CASES` different hands.
   Until then `more` says how many hands it would take: the player's own answers are repeated until the same test is sure. Shown on My hands, with one line on Progress.
+* **Finding hands again.** `js/hand-filter.js` (pure): `entryOf(x, tags)` says what a kept hand can be found by, `find(entries, filter, sort)` which fit and for which decision, `said(filter)` the filter in words, `drillsOf(entry, hit)` drills
+  of like spots. `WRONG` are the grades that count as a mistake; close, uncertain and ungraded decisions never do, and a new grade has to be sorted in there. A street and a grade have to meet in one decision. `js/hand-list.js` draws bar, filter and rows
+  on My hands; practice answers appear only when asked for. A hand without its answers after the flop is named, not passed over. `js/hand-tags.js` keeps the player's tags.
+  At most `MOST` (2,000) hands are kept, `handhistory.js` says why; past it, or when the browser has no room, the player is told and nothing is deleted. `test/home/many-hands.cjs` measures.
 * A hand may carry `suits` (cards whose suit was forgotten; `settleSuits()` keeps them from making a flush) and `straddle` (kept, never graded: no chart has one).
 * **Quick notes and the session log.** `js/notes.js` (no page) keeps both and words them, `js/quick-note.js` is the note (`quickNote(start, done)`, from Home, My hands and a running session), `js/live-log.js` the log
   (`go("more", {page: "live"})`, one session under `live:<id>`), `js/note-rows.js` the list "To finish", `js/sheet.js` the page over the page that they share with the builder. A note is written with its second card and again
@@ -369,6 +373,8 @@ Placeholder heights live in `HOLES` in tutor-show.js: change one with the matchi
 * `meta/settings`, `meta/profile`, `meta/report-<uid>` (`{text, start, hands}`), `meta/lessons` (`{done: {id: time}}`), `meta/drill-<uid>` (`{kind:"drill", spec, created, by}`).
 * `meta/note-<uid>`: a quick note, `{kind: "note", when, cards: [a, b] or hand: "AKs", seat?, did?, players?, won?, text?, session?, done?}`. `seat` is a name ("CO"), `hand` stands in place of `cards` when the suits were not said ("AKs", "AKo", "77"), `did` "raise", "call", "3bet", "limp" or "allin", `players` who saw the flop with the player in it (5 for five or more, 0 for no flop),
   `won` dollars, `session` the id of a live session, `done` the key of the finished hand. A field that is missing was not said: ask, never assume.
+* `meta/ht-<key of the hand>`: the player's tags on one hand, `{kind: "tags", of: key, tags: [text]}`, at most 8 of 24 letters. A document for each hand, so that two devices do not overwrite each other's; the hands in `meta/hh-<uid>` stay as they are.
+  An answer from practice has the key `practice-<t>-<cards>`. It goes with its hand or with the last tag.
 * `meta/live-<uid>`: a live session at a real table, `{kind: "live", start, end?, sb, bb, n, in, out?}`, `in` all buy-ins together, in dollars. A hand in `meta/hh-<uid>` may carry `session`, the id of the one it was played in.
   Both are in `meta` and not in `sessions` on purpose: `sessions` are practice, and every one of them counts in Progress, streaks, goals and scores, also in versions of the app that do not know a new `mode`. Readers of `meta` go by `kind` or by the beginning of the id, so older versions pass over these two.
 Ids may contain only letters, digits, `-` and `_`. Never rename kinds or fields: people's history must keep loading.
