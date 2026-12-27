@@ -4,7 +4,7 @@ export const PLAYERS = {
   calls: "They often call too much, before the flop and after it, above all with pairs.",
   honest: "Their big bets on the turn and river are rarely bluffs.",
   strong: "When they raise after the flop, they usually hold a strong hand.",
-  opens: "At live tables they usually raise bigger before the flop than the solver does.",
+  opens: "At some tables they raise bigger before the flop than the solver does. That is so here only if the player's own game says that opens are about 4 bb or more.",
   threebets: "They reraise before the flop rarely, and then mostly with big pairs and ace-king.",
   crowd: "Several players often see the flop.",
 };

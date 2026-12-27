@@ -88,3 +88,8 @@ test("every drill has a place under More ways to practise", async () => {
   const named = new Set([...src.slice(src.indexOf("const GOALS"), src.indexOf("function picker")).matchAll(/"([\w-]+)"/g)].map((m) => m[1]));
   for (const d of D.DRILLS) assert.ok(d.multi || d.group === "Preflop" || named.has(d.id), d.id);
 });
+
+test("no game takes big opens for granted: that is for the player to say", async () => {
+  const S = await import("../../web/js/setup.js");
+  assert.deepEqual(S.GAMES.filter((g) => g.set.opens).map((g) => g.id), []);
+});
