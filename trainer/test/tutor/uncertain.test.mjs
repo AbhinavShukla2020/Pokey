@@ -30,6 +30,11 @@ const compare = (d, bad, say) => {
       if (!/^(Raising|Folding) is probably a little better here|^Either way is fine here|^This one is close|^Not sure: our chart|^Our chart (never|seldom) 3-bets this hand, but (?:we could not check|our own check could not show)|^Our chart (mostly 3-bets this hand|3-bets this hand now and then), but by our own check|^The (raise|fold) is the play to learn here/.test(why(d, i).plain?.text || "") || text) bad.push(`close, and not said: ${say(d)}`);
       continue;
     }
+    // The price can settle call against fold on a line the solver seldom takes, and leave only the raise open: that is what is said then.
+    if (M.byPrice(d) && g.grade === "unsure") {
+      if (text || !/Whether a raise does better still is not known\.$/.test(why(d, i).lines[0]) || !/^Calling is better than folding here, that much is sure\. Whether a raise does better still, we cannot say\.|^Folding is better than calling/.test(why(d, i).plain.text)) bad.push(`raise left open, and not said: ${say(d)}`);
+      continue;
+    }
     if (text !== (g.grade === "unsure" && g.near === undefined)) bad.push(`${text ? "text" : "grade"} alone is unsure (${g.grade}, ${d.unsure}): ${why(d, i).lines[0]}\n${say(d)}`);
     n += text;
   }

@@ -3,7 +3,8 @@ import { bb, sum } from "./util.js";
 import { openOf, roleOf, tiedBy } from "./close-opens.js";
 import { judged } from "./defend.js";
 import { recordOf, threeBetOf } from "./bb-exact.js";
-import { classOf, classSize, combo } from "./cards.js";
+import { COMBOS, classOf, classSize, combo } from "./cards.js";
+import { strength } from "./dealer.js";
 
 /** Seats are numbered in postflop order, as in the engine. */
 export const SEATS = { 2: ["BB", "BTN"], 3: ["SB", "BB", "BTN"], 4: ["SB", "BB", "CO", "BTN"], 5: ["SB", "BB", "HJ", "CO", "BTN"], 6: ["SB", "BB", "UTG", "HJ", "CO", "BTN"],
@@ -267,13 +268,64 @@ export const RARE = 0.05;
 export const offLine = (d) => !!d.street && !d.limits && (!!d.rough || d.view?.rare < RARE);
 export const RARE_SAYS = "The solver seldom takes the line that led here, so it has hardly worked out what follows. Take this answer as uncertain.";
 /**
+ * After a line the solver seldom takes, one thing can be sure all the same: that the last call of the river is right, or wrong, against
+ * a fold. Null, or {wrong, right, equity, edge, need}: the choice that is wrong, the one better than it, how often the hand wins against the
+ * range the solution has here, and against the worst range it could be mistaken for.
+ *
+ * What is in doubt after such a line is who holds what. The price of the call is not, and nothing is played after it. So:
+ *   - The other player has done nothing seldom. Else their whole range is a guess: of the calls that looked eight times better than the
+ *     price asks for, some were losing by another solution that is as exact.
+ *   - Of the hands that speak for the play called right only one in MISSING is there, and of those against it as many as before the first seldom
+ *     action, as if none of them had ever done anything else since. The price has to settle it even then.
+ * Measured with two solutions of the same flops: see CONTRACT.md. Never on a flop or turn, where even an all-in call would need the cards to come.
+ */
+const MISSING = 3;
+const priced = new WeakMap();
+export function byPrice(d) {
+  const v = d.view;
+  if (!offLine(d) || d.street !== 3 || d.proxy || !d.ev || !(d.toCall > 0) || !d.seats || !v?.then || !v.seldom || d.hero?.cards?.length !== 2) return null;
+  const me = combo(...d.hero.cards);
+  if (!priced.has(v)) priced.set(v, new Map());
+  const known = priced.get(v);
+  if (!known.has(me)) known.set(me, settle(d, v));
+  return known.get(me);
+}
+function settle(d, v) {
+  const foe = 1 - v.player;
+  // `trail`: steps from before this tree began.
+  if (v.seldom[foe] < RARE || d.trail?.some((x) => x.a && x.p === foe && x.mix < RARE)) return null;
+  if (d.trail?.some((x) => x.a && x.mix < RARE) && !(v.rare < RARE)) return null;
+  const [f, c] = ["f", "c"].map((t) => d.acts.findIndex((a) => a.t === t));
+  if (f < 0 || c < 0) return null;
+  const mine = strength([...d.hero.cards, ...d.board]);
+  // [worse, better], a tie half and half: now, and before the doubt began.
+  const [now, then] = [[0, 0], [0, 0]];
+  COMBOS.forEach((x, k) => {
+    const [a, b] = [v.reach[foe][k] || 0, v.then[foe][k] || 0];
+    if (!(a > 0 || b > 0) || x.some((y) => d.board.includes(y) || d.hero.cards.includes(y))) return;
+    const s = strength([...x, ...d.board]);
+    const worse = s < mine ? 1 : s > mine ? 0 : 0.5;
+    now[0] += a * worse, now[1] += a * (1 - worse);
+    then[0] += b * worse, then[1] += b * (1 - worse);
+  });
+  if (!(now[0] + now[1] > 0)) return null;
+  const { need } = price(d);
+  const equity = now[0] / (now[0] + now[1]);
+  const [low, high] = [now[0] / MISSING / (now[0] / MISSING + then[1]), then[0] / (then[0] + now[1] / MISSING)];
+  const out = low > need && d.ev[c] > d.ev[f] ? { wrong: f, right: c, equity, edge: low, need } : high < need && d.ev[c] < d.ev[f] ? { wrong: c, right: f, equity, edge: high, need } : null;
+  return out && kindOf(d.acts[mainOf(d)]) !== kindOf(d.acts[out.wrong]) ? out : null;
+}
+/** Which choices byPrice() settles. The right one only where there is no raise that could be better still. */
+const settles = (d, i) => { const s = byPrice(d); return !!s && (i === s.wrong || (i === s.right && d.acts.length === 2)); };
+/**
  * Is the answer itself in doubt? The words under it then say so, and grade() must not say anything else. After the flop:
- * a line the solver seldom takes (offLine). Before the flop: a hand out of order with its neighbours, a chart that is rough as a
+ * a line the solver seldom takes (offLine), but for a call that the price settles (byPrice). Before the flop: a hand out of order with its neighbours, a chart that is rough as a
  * whole, values that contradict the chart, or `d.unsure`, which
  * weigh() in preflop-why.js finds out before the player answers (it needs other seats' charts or equity).
  */
 export function doubtful(d, i) {
-  if (d.unsure || offLine(d)) return true;
+  if (d.unsure) return true;
+  if (offLine(d)) return !settles(d, i);
   if (Array.isArray(d.un)) return d.un.includes(i); // a packed spot (tutor-spotcard.js) brings the answer along
   if (d.street) return d.limits && d.ev && d.acts ? rival(d, i) >= 0 : noisy(d, i);
   const pf = d.view;
@@ -297,6 +349,14 @@ export function doubtful(d, i) {
  */
 export function grade(d, i, opt = {}) {
   if (doubtful(d, i)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score };
+  if (offLine(d)) {
+    const s = byPrice(d);
+    if (i === s.right) return { grade: "best", loss: 0, share: 0, score: GRADES.best.score };
+    const loss = Math.max(0, d.ev[s.right] - d.ev[i]);
+    const share = loss / Math.max(price(d).win, 1);
+    const g = share < 0.025 ? "inaccuracy" : share < 0.08 ? "mistake" : "blunder";
+    return { grade: g, loss, share, score: GRADES[g].score };
+  }
   const g = graded(d, i, opt);
   const tied = g.score < 100 && tiedBy(d, i);
   if (tied) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, tied };

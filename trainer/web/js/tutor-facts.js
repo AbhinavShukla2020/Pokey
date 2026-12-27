@@ -7,7 +7,7 @@ import { worthWords } from "./defend.js";
 import { levelOf, needsPlay, sayUp, threeBetOf } from "./bb-exact.js";
 import { bb, pct, signed, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classFrom, className, classOf, classSize, combo, listed, name, parse, prettyAll, read, texture } from "./cards.js";
-import { ROUGH, disorder, outOfOrder, STREETS, SEATS, actLabel, actSay, counts, doubtful, labelOf, offLine, grade, mainOf, GRADES, isAggro, order, preflopMix, price, readPreKey, margin } from "./model.js";
+import { ROUGH, byPrice, kindOf, disorder, outOfOrder, STREETS, SEATS, actLabel, actSay, counts, doubtful, labelOf, offLine, grade, mainOf, GRADES, isAggro, order, preflopMix, price, readPreKey, margin } from "./model.js";
 import { crowdFacts, crowdView, openLine, replies, roughOf } from "./tutor-crowd.js";
 import { unit } from "./setup.js";
 import { moneyLine, seatLine } from "./tutor-units.js";
@@ -242,6 +242,8 @@ export function decisionFacts(d, chosen, extra = [], { simple } = {}) {
   if (odd !== null) out.push(`The chart contradicts itself here: ${className(classOf(...cs))} mostly ${d.freq[d.acts.findIndex((a) => a.t === "f")] > 0.5 ? "folds" : "plays"} and ${className(odd)}, ${betterThan(odd, classOf(...cs)) ? "a better" : "a worse"} hand, does the opposite. That is noise from training. Say that the answer for this hand is uncertain and do not call the player's choice a mistake.${around(d)}`);
   if (d.proxy) out.push(`The solver never gets here with the player's hand, so it has no answer for it. The play and EVs above belong to the nearest hand that does get here, ${prettyAll(d.proxy)}. Say so. Advice for the player's own hand is judgement.`);
   if (odd === null && doubtful(d, chosen ?? mainOf(d))) out.push(d.multi ? openLine(d) : `${offLine(d) ? "The solver seldom takes the line that led here, so it has hardly worked out what follows" : d.unsure === "3-bet in doubt" ? "Our chart mostly 3-bets this hand, but by our own check that falls behind, and what is best instead is not known" : d.unsure === "odd raiser" ? "Our small blind raises an odd mix of hands, so the chart is only a rough guide here" : "The solution contradicts itself here"}, so its answer for this hand is uncertain. Say so, say which way the facts below lean, and do not call the player's choice a mistake.`);
+  const sure = !d.multi && byPrice(d);
+  if (sure) out.push(`The solver seldom takes the line that led here, so what the opponent holds is only roughly known, and so are the EVs. One thing is as good as certain all the same: ${kindOf(d.acts[sure.right])} is better than ${kindOf(d.acts[sure.wrong])}. The hand wins ${pct(sure.equity)} and the price asks for ${pct(sure.need)}; were two out of three of the ${d.acts[sure.wrong].t === "f" ? "worse" : "better"} hands missing, it would still win ${pct(sure.edge)}. Say that outright.${d.acts.some(isAggro) ? " Whether a raise is better still is not known." : ""}`);
   if (d.doubt) out.push(d.doubt);
   const o = openOf(d);
   if (o) out.push(openFact(o));

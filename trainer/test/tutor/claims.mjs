@@ -114,6 +114,33 @@ const same = (text, ...want) => { const l = figs(text); return l.length >= want.
 /** How far a value can be off, as a share of the pot: written down here again, so that a change of SPREAD in model.js has to be meant. */
 const OFF = (d) => [0, 3.5, 7, 7][d.street] * (d.exploit ?? d.view?.exploit ?? 0);
 const SAME = (t) => 2.05 * t.noise + 0.011 / t.pot;
+/**
+ * After a rare line on the river: is a fold (or a call) wrong even if two thirds of the hands that speak against it were not there, and all the
+ * hands that speak for it still were, as many as before the first rare action? Walked again from the decisions before this one. Null where
+ * the other player did something rare as well: then nobody knows what they hold.
+ */
+export function settledPrice(t, d) {
+  if (d.street !== 3 || !(d.toCall > 0) || !seldom(d)) return null;
+  let was = null;
+  for (const [k, i] of d.steps.entries()) {
+    if (typeof i !== "number") continue;
+    const v = d.tree.cache.get(d.steps.slice(0, k).join("."));
+    let [all, took] = [0, 0];
+    for (const [c, h] of v.hands) { all += v.reach[v.player][c]; took += v.reach[v.player][c] * h.freq[i]; }
+    if (took / all >= 0.05) continue;
+    if (v.player !== d.view.player) return null;
+    was ??= v.reach[1 - v.player];
+  }
+  if (!was) return null;
+  const count = (reach) => {
+    const l = [...reach].map((w, c) => [c, w]).filter(([c, w]) => w > 0 && !C.COMBOS[c].some((x) => d.board.includes(x) || d.hero.cards.includes(x)));
+    const pow = strength([...d.hero.cards, ...d.board]);
+    return l.reduce(([w, b], [c, x]) => { const y = strength([...C.COMBOS[c], ...d.board]); return y < pow ? [w + x, b] : y > pow ? [w, b + x] : [w + x / 2, b + x / 2]; }, [0, 0]);
+  };
+  const [now, then] = [count(d.view.reach[1 - d.view.player]), count(was)];
+  const [low, high] = [now[0] / (now[0] + 3 * then[1]), (3 * then[0]) / (3 * then[0] + now[1])];
+  return low > t.need ? { wrong: "f", edge: low } : high < t.need ? { wrong: "c", edge: high } : null;
+}
 /** Was an action on the way here taken by under 5% of the range that had it? Counted from the decisions before this one, not read off `rare`. */
 const seldom = (d) => {
   let least = 1;
@@ -151,7 +178,7 @@ export const REASONS = [
   ["value", /^A (bet|raise) here is for value: (\d+)% of the hands that stay in/, (m, t, d, b) => say(value(b) && near(pc(m[2]), b.beatsStay) && real(t) && kindsHold(m.input, b.worseStay, d.board))],
   ["everything folds", /^.* folds almost every time/, (m, t, d, b) => say(b.fold > 0.95 && real(t))],
   ["bluff", /^A (bet|raise) here is a bluff: .* folds/, (m, t, d, b) => say(same(m.input, b.fold, b.foldsBetter, b.eqStay) && b.foldsBetter >= 0.245 && byFolds(b, t, d) && real(t) && (t.river || b.eqStay < 0.21))],
-  ["semi-bluff", /^A (bet|raise) here is a bluff that can still improve/, (m, t, d, b) => say(same(m.input, b.fold, b.foldsBetter, b.eqStay) && b.foldsBetter >= 0.245 && byFolds(b, t, d) && real(t) && !t.river && b.eqStay > 0.19)],
+  ["semi-bluff", /^A (bet|raise) here is a bluff that can still improve/, (m, t, d, b) => say(same(m.input, b.fold, b.foldsBetter, b.eqStay) && b.foldsBetter >= 0.245 && byFolds(b, t, d) && real(t) && !t.river && b.eqStay > (t.made.draws.some((x) => x.k !== "backdoor") ? 0.09 : 0.19))],
   ["denies equity", /to end it now: the hands that fold would still have won (\d+)%/, (m, t, d, b) => say(near(pc(m[1]), b.foldsEq) && b.foldsEq >= 0.195 && b.foldsBetter < 0.5 && byFolds(b, t, d) && real(t) && !t.river)],
   ["wants a call", /^You do not mind a call: .* is worth ([\d.]+) bb/, (m, t, d, b) => say(b.called > d.pot && Math.abs(b.called - m[1]) < 0.06 + 0.02 * d.pot && real(t))],
   ["trap", /^Let .* bet: after a check/, (m, t) => say(t.does === "x" && t.check && same(m.input, t.check.bets, t.check.beats) && t.check.beats > 0.5 && real(t))],
@@ -164,7 +191,7 @@ export const REASONS = [
   ["a fold wins less", /^When .* folds .*but this hand is worth ([\d.]+) bb by (calling|checking)/, (m, t, d, b) => say(Math.abs(d.ev[t.at] - m[1]) < 0.06 && d.ev[t.at] > d.pot && near(figs(m.input).at(-1), b.fold) && b.fold > 0.19 && real(t))],
   ["free card", /^A check takes the next card for free/, (m, t, d, b) => say(d.view.player === 1 && !t.river && t.made.draws.some((x) => x.k !== "backdoor") && near(figs(m.input).at(-1), /would raise/.test(m.input) ? b.raise : b.fold) && real(t))],
   ["wins by checking", /^Checking wins (\d+)% of the time without risk/, (m, t, d, b) => say(t.river && d.view.player === 1 && same(m.input, t.equity, b.eqStay) && b.eqStay < t.equity && real(t))],
-  ["the raise costs", /^Folding and calling are close here/, (m, t, d, b) => say(t.does === "f" && real(t) && t.call.ev / t.pot >= -SAME(t) && same(m.input, b.fold, b.beatsStay))],
+  ["the raise costs", /^Folding and calling are close here/, (m, t, d, b) => say(t.does === "f" && real(t) && t.call.ev / t.pot >= -SAME(t) && (!/After/.test(m.input) || same(m.input, b.fold, b.beatsStay)))],
   ["a raise would be a bluff", /^A raise would turn this hand into a bluff: only (\d+)% .* worth ([\d.]+) bb/, (m, t, d, b) => say(t.does === "c" && near(pc(m[1]), b.beatsStay) && byFolds(b, t, d) && b.foldsBetter >= 0.245 && Math.abs(t.call.ev - m[2]) < 0.06 && t.call.ev > 0 && real(t))],
   ["price: fold", /^You (would win|win) (\d+)% .* (?:What is ahead of you|of .* hands are ahead of you)/, (m, t, d) => say(t.does === "f" && same(m.input, t.equity, t.need) && t.equity < t.need && (m[1] === "win") === !t.call.later && (!/are ahead of you now/.test(m.input) || near(figs(m.input).at(-1), 1 - t.beats)) && kindsHold(m.input, t.call.over, d.board))],
   ["rake", /The house takes its share/, (m, t) => say(t.does === "f" && same(m.input, t.equity, t.need) && t.equity >= t.need && t.equity < t.need + 0.03)],
@@ -191,6 +218,10 @@ export const REASONS = [
   ["uncertain after a rare line", /^There is no sure answer here, because the solver seldom takes this line\. So take this answer as uncertain\./, (m, t, d, b) => {
     const l = figs(m.input);
     return say(seldom(d) && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
+  }],
+  ["the price settles it after a rare line", /^You win (\d+)% of the time against the hands the solver has for \S+ here, and the price asks for (\d+)%\. The solver seldom takes this line, .* if two out of three of the (worse|better) ones were missing, and \S+ had never let go of a (worse|better) one, you would still win (\d+)%\.( Whether a raise does better still is not known\.)?$/, (m, t, d) => {
+    const s = settledPrice(t, d);
+    return say(!!s && t.does !== (s.wrong === "f" ? "f" : "c") && near(pc(m[1]), t.equity) && near(pc(m[2]), t.need) && near(pc(m[5]), s.edge) && m[3] !== m[4] && (m[3] === "worse") === (s.wrong === "f") && !!m[6] === d.acts.some((a) => a.t === "b" || a.t === "r"));
   }],
   ["the favourite when called", /^You are behind most of the hands that stay in, yet by the end you win \d+% .* So a (bet|raise) builds a pot/, (m, t, d, b) => say(t.does === "r" && real(t) && !t.river && same(m.input, b.eqStay) && b.eqStay > 0.494 && b.beatsStay < 0.506)],
   ["two ways to win", /^A (bet|raise) here can win in two ways: /, (m, t, d, b) => say(t.does === "r" && real(t) && !t.river && same(m.input, b.fold, b.foldsBetter, b.eqStay) && b.foldsBetter > 0.24 && b.eqStay > 0.29)],
@@ -254,7 +285,7 @@ export const TIPS = [
   ["rule: value", /^A bet for value wants a call|^You do not need to be sure|^Raise for value when/, (m, t, d, b) => say(value(b))],
   ["rule: bluffs need folds", /^When you bluff, compare/, (m, t, d, b) => say(near(figs(m.input).at(-1), b.need) && !value(b))],
   ["rule: bluff raise, too weak to call", /^Good bluff raises are/, (m, t) => say(t.does === "r" ? t.call.ev < 0.015 * t.pot : t.call.ev > 0)],
-  ["rule: bluffs that improve", /^The best bluffs before the last card/, (m, t, d, b) => say(!t.river && b.eqStay > 0.19 && b.foldsBetter > 0.24)],
+  ["rule: bluffs that improve", /^The best bluffs before the last card/, (m, t, d, b) => say(!t.river && b.eqStay > (t.made.draws.some((x) => x.k !== "backdoor") ? 0.09 : 0.19) && b.foldsBetter > 0.24)],
   ["rule: folds end their chances", /^Hands that fold give up their chance/, (m, t, d, b) => say(b.foldsEq > 0.19 && (!/when you are ahead now/.test(m.input) || t.beats > 0.49))],
   ["rule: count later streets", /^Before the river, count what|^A draw can call for a little less|^Before the river the price is not everything/, (m, t) => say(!t.river && (!/^A draw/.test(m.input) || t.made.draws.some((x) => x.k !== "backdoor")))],
   ["rule: worse call or better fold", /^Bet when worse hands call or better/, (m, t, d, b) => say(!b || t.does !== "x" || (b.beatsStay < 0.505 && b.foldsBetter < 0.505))],
@@ -272,6 +303,7 @@ export const TIPS = [
   ["rule: size", /^The bigger the bet, the stronger|^When enough worse hands also|^A bluff has to be big|^When a smaller bluff/, () => null],
   ["rule: worth the same", /^When two choices are worth the same/, (m, t) => say(Math.abs(t.gap ?? 0) <= SAME(t))],
   ["rule: a lean teaches nothing", /^Where two choices are this close/, (m, t, d) => say(Math.abs(t.gap) >= t.noise - 1e-6 && Math.abs(t.gap) < 2 * OFF(d) + 1e-6)],
+  ["rule: the price settles it", /^When the price and your hand settle a call by a wide margin/, (m, t, d) => say(!!settledPrice(t, d))],
   ["rule: no rule in an uncertain answer", /^When a solution is not sure of itself/, (m, t, d) => say(t.gap < -t.noise || seldom(d))],
   ["rule: the idea first, then the size", /^First decide whether to (bet|raise), then how much/, (m, t, d) => {
     const g = /is worth ([\d.]+) bb more than/.exec(m.input);
@@ -394,7 +426,7 @@ export async function verdicts(d, t, full = true) {
     for (const y of [...judge(size ? [] : x.lines.slice(0, 1), other, d, REASONS), ...judge(x.lines.slice(1), other, d), ...(size ? [] : judge([x.tip], other, d, TIPS))]) if (y.ok !== T) r.push({ ...y, kind: `${y.kind} (another choice)` });
   }
   // The same without figures (plain.js): each sentence for each choice, held against the solution by plain-claims.mjs.
-  for (const i of d.acts.keys()) r.push(...plainPost(why(d, i).plain, t, d, i, { TIPS, judge, seldom }));
+  for (const i of d.acts.keys()) r.push(...plainPost(why(d, i).plain, t, d, i, { TIPS, judge, seldom, settled: settledPrice }));
   if (full) {
     const s = await reasonsFor(d.tree, d.view, d.steps, [[hc, 1]]);
     for (const b of s.bets) r.push(...judge([purpose(b, t.river), blocks(b, "X")], t, d, BETS, t.bets[b.i], b.i));

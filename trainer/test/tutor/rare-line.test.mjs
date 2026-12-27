@@ -1,7 +1,7 @@
 // A line the solver seldom takes: hardly worked out, so nothing after it is graded, whoever asks (Practice, Play, own hands, Study, the tutor).
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
-import { cards, load, model, stop } from "./app.mjs";
+import { cards, decision, drills, load, model, stop } from "./app.mjs";
 const { NodeView, Tree } = await load("tree.js");
 const bot = await load("playbot.js");
 const { because } = await load("because.js");
@@ -44,6 +44,43 @@ test("the text under it says so in plain words and explains nothing by the figur
   d.meet = { foe: "Seat 1", bets: [], need: 0.25, equity: 0.9, river: true, later: false };
   assert.match(because(d, 0).lead, /seldom takes this line/);
   assert.match(because(d, 0).lead, /uncertain/);
+});
+/** The player calls a turn with a hand that almost never calls there; then the opponent bets the river as usual. `foe`: [[hand, weight now, weight then]]. */
+function called(foe, { bet = 5, mine = "QsQd", foeRare = 1, street = 3, ev = 8, raise = false } = {}) {
+  const now = range(foe.map(([c, w]) => [c, w])), then = range(foe.map(([c, , w]) => [c, w]));
+  const acts = [{ t: "f" }, { t: "c" }, ...(raise ? [{ t: "r", to: 20 }] : [])];
+  const v = { rare: 0.01, seldom: [0.01, foeRare], then: [range([[mine, 1]]), then], reach: [range([[mine, 1]]), now], player: 0, exploit: 0.001, acts, mix: acts.map(() => 0.5) };
+  return { street, board: parse("Td7c2s5h3c"), pot: 40 + bet, toCall: bet, acts, freq: ev > 0 ? [0, 1, 0].slice(0, acts.length) : [1, 0, 0].slice(0, acts.length), ev: [0, ev, 1].slice(0, acts.length), exploit: 0.001, view: v, seats: [{ stack: 50, bet: 0 }, { stack: 45, bet }], hero: { seat: 0, cards: parse(mine) } };
+}
+test("a call that the price settles is graded all the same, and only then", () => {
+  // 5 to win 45: one time in ten. Queens beat most of what is there, and still enough if every better hand had stayed and most of the worse had gone.
+  const far = called([["AhKd", 1, 1], ["9h8h", 1, 1], ["AsAh", 0.2, 1]]);
+  assert.equal(grade(far, 0).grade, "blunder");
+  assert.equal(grade(far, 1).grade, "best");
+  assert.ok(doubtful(far), "nothing to deal on purpose");
+  // The same shares now, but there were far more better hands before the doubt began: they may be here as well.
+  const near = called([["AhKd", 0.1, 1], ["AsAh", 0.05, 1], ["KsKh", 0.05, 1]]);
+  assert.equal(grade(near, 0).grade, "unsure");
+  // The other player did something rare too, or it is not the river: nobody knows what they hold, or what comes.
+  assert.equal(grade(called([["AhKd", 1, 1], ["AsAh", 0.2, 1]], { foeRare: 0.02 }), 0).grade, "unsure");
+  assert.equal(grade(called([["AhKd", 1, 1], ["AsAh", 0.2, 1]], { street: 2 }), 0).grade, "unsure");
+  // With a raise left the fold is wrong, and whether the call is right is open.
+  const more = called([["AhKd", 1, 1], ["AsAh", 0.2, 1]], { raise: true });
+  assert.equal(grade(more, 0).grade, "blunder");
+  assert.deepEqual([1, 2].map((i) => grade(more, i).grade), ["unsure", "unsure"]);
+});
+test("a call that loses against any range is wrong too", () => {
+  const d = called([["AhAs", 1, 1], ["KsKh", 1, 1], ["9h8h", 0.02, 0.02]], { bet: 30, mine: "6s6d", ev: -20 });
+  assert.equal(grade(d, 1).grade, "blunder");
+  assert.equal(grade(d, 0).grade, "best");
+  assert.equal(grade(called([["AhAs", 1, 1], ["9h8h", 0.02, 1]], { bet: 30, mine: "6s6d", ev: -20 }), 1).grade, "unsure", "they may still have every bluff they began with");
+});
+test("top pair at 14% on a line the solver seldom takes: the fold is called wrong", async () => {
+  const d = await decision("btn-bb4-Kd8c5h|0.1.1.2s.0.1.1.3h.0.1", "AhKh");
+  await drills.rangeEquity(d);
+  assert.ok(d.view.rare < 0.05 && d.view.seldom[1 - d.view.player] >= 0.05);
+  assert.equal(grade(d, 0).grade, "blunder");
+  assert.match(because(d, 0).lead, /two out of three of the worse ones/);
 });
 test("three or more players are judged by their own table", () => {
   assert.ok(!model.offLine({ ...asked(river(0.01)), limits: [1, 1] }));
