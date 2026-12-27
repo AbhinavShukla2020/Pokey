@@ -44,7 +44,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
 
     await study({ line: ["f", "f", "f", "r2.5", "f", "c"], players: 6 });
     await see(".wk-acts", "Any other board");
-    const none = await see(".wk-acts", "None is stored for this line yet|Solved flops for this line");
+    const none = await see(".wk-acts", "None is stored for this line yet|[Ss]olved flops for this line");
     if (none && (await p.locator('button:has-text("Solve a random flop")').count())) {
       ok(await see(".wk-acts", "Up to a minute"), at("without a stored flop the wait for one is named"));
       await p.click('button:has-text("Solve a random flop")');
