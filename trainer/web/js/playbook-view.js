@@ -190,7 +190,7 @@ function onePlan(el, u, { back, edit, close }) {
     pool ||= (await m.flopsFor(now)).n;
     if (gone) return;
     const few = m.tooFew(pool);
-    if (few && !c) return void fill(out, h("h2", "Does it hold?"), h("p", few), h("p.soft", "It stays in your playbook as your own rule. Nobody has shown that it is right."), h("p.soft", "A plan that leaves more open, say any suits or any opponent, fits more flops."));
+    if (few && !c) return void fill(out, h("h2", "Does it hold?"), h("p", few), h("p.soft", "It stays in your playbook as your own rule. Nobody has shown that it is right."), h("p.soft", "A plan for more kinds of flop, say with any suits, fits more of them."));
     const v = m.verdict(now, c, money);
     const plain = (acts, i, pot) => (c.coarse && isAggro(acts[i]) ? (now.facing === "check" ? "bet" : "raise") : word(acts, i, pot));
     fill(out, h("h2", "Does it hold?"), h("p.pb-head", { class: v.tone }, v.head), v.lines.map((t, i) => h("p", { class: i ? "soft" : "" }, t)),
