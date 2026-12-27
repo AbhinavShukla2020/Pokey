@@ -15,7 +15,7 @@ const run = async ([look, every]) => {
   const AMOUNTS = [["short", (i) => [2.5, 1, 8, 3][i % 4], writer(0)], ["long", (i) => [102.5, 127.5, 110.5][i % 3], writer(0)], ["dollars", (i) => [250, 400][i % 2], writer(5, null, { sb: 2, bb: 5 })], ["cents", (i) => [68.75, 52.25][i % 2], writer(0.25)]];
   const pairs = [0, 3, 5].flatMap((cards) => AMOUNTS.map((a) => [cards, a]));
   let el = document.querySelector(".pr-stage .felt");
-  const put = (d, num) => { const next = T.pokerTable(d, { num }); el.replaceWith(next); el = next; };
+  const put = (d, num) => { const next = T.pokerTable(d, { num, deal: true }); el.replaceWith(next); el = next; };
   const faults = [];
   let tables = 0, k = 0;
   for (let n = 2; n <= 8; n++) for (let me = 0; me < n; me++) for (let set = 0; set < 2 ** n; set++) {
