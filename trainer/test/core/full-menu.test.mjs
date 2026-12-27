@@ -75,7 +75,8 @@ test("a small loss is close: under 1% of the pot with one river size, under 1.5%
     const close = N.closeUnder(N.recorded(betting));
     return { street, pot: 10, toCall: 0, acts: [{ t: "x" }, { t: "b", to: 5 }], freq: [1, 0], ev: [1, 1 - loss * 10], view: { exploit: 0.001, source: "library", close: close || undefined } };
   };
-  for (const b of [RICH, TWO, THREE]) {
+  assert.equal(M.grade(at(TWO, 0.008), 1).grade, "inaccuracy");
+  for (const b of [RICH, THREE]) {
     const g = M.grade(at(b, 0.008), 1);
     assert.equal(g.grade, "unsure");
     assert.ok(Math.abs(g.near - 0.08) < 1e-9, "what it comes out behind is still said");
@@ -93,7 +94,9 @@ test("sizes are not graded, and a seldom play is never right for losing little",
   const at = (betting, freq, loss) => ({ street: 1, pot: 10, toCall: 0, acts: [{ t: "x" }, { t: "b", to: 3.3 }, { t: "b", to: 7.5 }], freq, ev: loss.map((l) => 1 - l * 10),
     view: { exploit: 0.001, source: "library", close: N.closeUnder(N.recorded(betting)) || undefined } });
   const of = (...x) => [0, 1, 2].map((i) => M.grade(at(...x), i).grade);
-  for (const b of [RICH, TWO, THREE]) {
+  assert.deepEqual(of(TWO, [0.2, 0.8, 0], [0.002, 0, 0.05]), ["good", "best", "mistake"]);
+  assert.equal(of(TWO, [1, 0, 0], [0, 0.004, 0.004])[1], "good");
+  for (const b of [RICH, THREE]) {
     assert.deepEqual(of(b, [0.2, 0.8, 0], [0.002, 0, 0.05]), ["good", "best", "best"], "a bet of a size the hand never makes is the bet all the same");
     assert.deepEqual(of(b, [0.84, 0.08, 0.08], [0, 0.03, 0.03]), ["best", "good", "good"], "both sizes together come to 15%");
     for (const loss of [0, 0.001, 0.004, 0.0099]) assert.equal(of(b, [1, 0, 0], [0, loss, loss])[1], "unsure", `losing ${loss}`);
@@ -115,6 +118,12 @@ test("until the rule has passed its test, such a flop is shown but nothing is gr
   } finally {
     globalThis.pokeyOneRiver = true;
   }
+});
+
+test("every flop that ships is graded by a line that was measured", () => {
+  const list = JSON.parse(fs.readFileSync(new URL("../../web/data/flops/index.json", import.meta.url)));
+  assert.ok(list.length > 0);
+  assert.deepEqual(list.filter((x) => !N.simplified(N.recorded(x.betting)) && ![N.ONE_RIVER, N.THREE].includes(N.closeUnder(N.recorded(x.betting)))).map((x) => x.id), []);
 });
 
 test("a file may name its menu, and three sizes are graded whatever became of the test for one river size", async () => {

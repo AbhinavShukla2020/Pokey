@@ -28,12 +28,13 @@ export const simplified = (s) => !(s?.turnBet?.length > 1 && s.turnRaise?.length
  * with its limits, was written down before them: bot/eval/auto-sizes-plan.md and size-check.mjs.
  * Flops with three sizes on every street keep it with a line of their own, THREE: against four sizes, on four flops, 2.09% of the marks turned with the line at 1%
  * and 1.17% at 1.5% (limit 1.5, fixed before; same plan, "Which rule the three-size files get").
- * Goes by the sizes in the file.
+ * Goes by the sizes in the file. No stored flop has two on the river, and none may ship before that is measured too (test/core/full-menu.test.mjs);
+ * the sample flop of the tests says it has two, so that the words for graded sizes, which turns and rivers need, are still tried on it.
  */
 export const ONE_RIVER = 0.01;
 export const THREE = 0.015;
 export const oneRiver = (s) => !(s?.riverBet?.length > 1);
-export const closeUnder = (s) => (oneRiver(s) ? ONE_RIVER : THREE);
+export const closeUnder = (s) => (oneRiver(s) ? ONE_RIVER : s.riverBet.length > 2 ? THREE : 0);
 /** Has the rule passed that test? Without it these flops can be looked at in Study, but nothing is graded by them and Practice does not deal them.
  *  It passed on Dec 27, 2026, on all 60 flops drawn for it, looked at once: 0.99% of the marks turned (limit 1.5), 0.19% by a large mistake (0.3). */
 export const ONE_RIVER_PASSED = true;
