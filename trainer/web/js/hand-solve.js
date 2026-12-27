@@ -354,7 +354,7 @@ function exactness(x) {
   if (x.state === "wait") return "Not solved yet.";
   if (x.state === "none") return x.why;
   if (x.from === "chart") return "From the preflop charts. They come from self-play, so read 60% as mostly.";
-  if (x.hint) return `An estimate. ${HINT_SAY}`;
+  if (x.hint) return HINT_SAY;
   if (x.from === "library") return `From a stored flop, ${within(x.exploit)} for its bet sizes.`;
   if (x.bare && x.from !== "sampled") return "An estimate: the charts have no good answer for how the betting went before the flop, so the ranges are a guess. This is not graded.";
   if (x.from === "solver") return `Solved for two players, ${within(x.exploit ?? 0)} for its bet sizes. Both ranges are worked out from the earlier betting, so they are estimates.`;

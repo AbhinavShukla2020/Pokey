@@ -43,8 +43,20 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.goBack();
   await p.waitForSelector(".hh-after");
   await done(2);
+  const guess = await side();
+  ok(/This flop was not solved, so your play on it is not judged/.test(guess) && (guess.match(/This flop is not in our library, so who holds what is only an estimate\. Read this as a hint, not a verdict\./g) || []).length === 1, "a flop that is not stored: the turn and river are an estimate, said once");
+  const after = guess.slice(guess.indexOf("Turn: "));
+  ok(!/Best|Good|Inaccuracy|Mistake|Blunder|perfect play/.test(after) && (await p.locator(".hh-after .mix").count()) >= 2, "with the figures and without a verdict: " + after.replace(/\s+/g, " ").slice(0, 200));
+  await shot("after-hint");
+  await p.reload();
+  await p.waitForSelector(".hh-after .mix");
+  await done(2);
+  ok(/Read this as a hint/.test(await side()) && !/Best|Mistake|Blunder/.test((await side()).split("Turn: ")[1]), "the same when it is read again");
+  // The same on a flop that is stored: judged, with reasons.
+  await open({ hero: 6, cards: "AhJd", board: "Jh7s4s2c9d", acts: ["f", "f", "f", "f", "r5", "f", "f", "c", "x", "b3.5", "c", "x", "x", "x", "b13", "c"] });
+  await done(3);
   const text = await side();
-  ok(/This flop was not solved, so your play on it is not judged/.test(text) && /River: no bet yet/.test(text) && (text.match(/perfect play/g) || []).length === 1 && !/within 0\.0/.test(text), "turn and river are answered, the flop is not judged, and how exact that is stands there once");
+  ok(!/not in our library|not solved/.test(text) && /River: no bet yet/.test(text) && (text.match(/perfect play/g) || []).length === 1 && !/within 0\.0/.test(text), "flop, turn and river are answered, and how exact that is stands there once");
   const why = await p.locator(".hh-after .judged .hh-why").allInnerTexts();
   ok(why.length >= 2 && why.every((t) => t.length > 30 && !/%/.test(t)), `the reason in words, before the bars, on ${why.length} of 2 streets: ` + why.join(" | "));
   ok(!/\d bb\b/.test(text) && !/(?:bet|raised?|call|facing|to) (?:about )?\$\d+\.\d/i.test(text), "bets are in whole dollars: " + (text.match(/(?:bet|raised?|call|facing|to) (?:about )?\$\d+\.\d+/i)?.[0] || ""));
@@ -53,7 +65,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   await p.reload();
   await p.waitForSelector(".hh-after .judged");
   const t0 = Date.now();
-  await done(2);
+  await done(3);
   ok(Date.now() - t0 < 15000 && /River: no bet yet/.test(await side()), `after a reload it is still there (${Date.now() - t0} ms)`);
   ok((await p.locator(".hh-after .judged .hh-why").allInnerTexts()).join() === why.join(), "with the same reasons");
 
