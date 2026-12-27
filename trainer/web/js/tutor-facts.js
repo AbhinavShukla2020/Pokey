@@ -390,8 +390,8 @@ export function suggestions(ctx) {
   if (ctx.kind === "topic") return [ctx.opener, "Give me an example hand", "What mistakes do players at my stakes make here?", "Make me a drill for this", "Give me a rule of thumb I can remember"].filter(Boolean);
   const d = ctx.decision;
   if (!d) return ["Remind me of the main point of this hand", "Make me a drill for spots like this"];
-  // "calling", "raising to 11", "betting 33%"
-  const opts = d.acts.map((a) => (a.allin && isAggro(a) ? "going all-in" : actLabel(a, { pot: d.street ? d.pot : undefined }).toLowerCase().replace(/^bet\b/, "betting").replace(/^raise\b/, "raising").replace(/^(fold|check|call)\b/, "$1ing")));
+  // "calling", "raising to 11 bb", "betting 33%"
+  const opts = d.acts.map((a) => (a.allin && isAggro(a) ? "going all-in" : actLabel(a, { pot: d.street ? d.pot : undefined }).toLowerCase().replace(/^bet\b/, "betting").replace(/^raise\b/, "raising").replace(/^(fold|check|call)\b/, "$1ing").replace(/^raising.*\d$/, "$& bb")));
   const top = d.freq?.length ? d.freq.indexOf(Math.max(...d.freq)) : -1;
   const c = ctx.chosen;
   const out = [];

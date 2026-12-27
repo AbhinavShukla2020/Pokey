@@ -194,7 +194,7 @@ export function liveHand(onPlayed, { wait, ask } = {}) {
     const table = cur.table;
     after.hidden = chosen === null;
     if (chosen === null) {
-      fill(el, top, table, h("div.hm-dock", h("div.acts", d.acts.map((a, i) => h("button.act", { type: "button", style: { "--c": actColor(a, d.acts) }, onclick: (e) => !quick(e) && answer(i) }, unit().act(a), a.t === "c" && h("small", unit().say(d.toCall)))))), after);
+      fill(el, top, table, h("div.hm-dock", h("div.acts", d.acts.map((a, i) => h("button.act", { type: "button", style: { "--c": actColor(a, d.acts) }, onclick: (e) => !quick(e) && answer(i) }, unit().full(a), a.t === "c" && h("small", unit().say(d.toCall)))))), after);
       return;
     }
     // The reasons at once, then the tutor, as in practice (coach.js).
@@ -212,7 +212,7 @@ export function liveHand(onPlayed, { wait, ask } = {}) {
     if (!counts(g)) top.children[1].append(` ${unsureSay(g)} does not count.`);
     if (g.loss >= 0.005) top.children[1].append(` Your choice costs about ${unit().money ? unit().say(g.loss) : `${g.loss.toFixed(2)} bb`}.`);
     top.classList.add("land");
-    fill(el, top, table, h("div.hm-dock", toldActs(d.acts, d.freq, { own: unit(), ev: figures() && d.ev, chosen }), h("button.btn.main", { type: "button", onclick: (e) => !quick(e) && onward() }, "Next hand")), after);
+    fill(el, top, table, h("div.hm-dock", toldActs(d.acts, d.freq, { own: { ...unit(), act: unit().full }, ev: figures() && d.ev, chosen }), h("button.btn.main", { type: "button", onclick: (e) => !quick(e) && onward() }, "Next hand")), after);
     fill(after, h("div.land", tutor, h("button.btn", { type: "button", onclick: () => more(spot) }, count > 2 ? "Keep going in practice" : "Practise this spot")));
   }
   const keys = (e) => {

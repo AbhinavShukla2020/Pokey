@@ -38,16 +38,19 @@ export function inChips(x, { sb, bb: unit }) {
   return x < 0 ? -at : at;
 }
 
+const withUnit = (label) => label.replace(/\d$/, "$& bb");
+
 /**
  * How to write amounts. `unit` is the big blind in dollars, or 0 for big blinds. Two kinds of amounts:
  *   num(x), chips(x), act(a, {pot})  what lies on a table: bets, pots, stacks. "5.5", "5.5 bb"; "$11". Whole dollars with `live`.
  *   say(x)                           what something is worth or costs, to the cent: "$0.35"
+ *   full(a, {pot})                          the same action with its unit, where nothing beside it says what is counted: "Raise to 2.5 bb"
  * `text(words)` changes the amounts in a sentence: those with two decimals ("0.35 bb") are values, the others chips.
  * `size` is how much one big blind is. `say` writes the money another way, for a hand with a currency of its own.
  * `live`: {sb, bb} of a table without cents (wholeDollars).
  */
 export function writer(unit, say, live) {
-  if (!unit) return { money: false, size: 1, num: bb, say: (x) => `${bb(x)} bb`, chips: (x) => `${bb(x)} bb`, act: actLabel, text: (t) => t };
+  if (!unit) return { money: false, size: 1, num: bb, say: (x) => `${bb(x)} bb`, chips: (x) => `${bb(x)} bb`, act: actLabel, full: (a, o) => withUnit(actLabel(a, o)), text: (t) => t };
   const $ = say || ((x) => dollars(x * unit));
   const chips = live ? (x) => dollars(inChips(x, live)) : $;
   const VERB = "calls?|called|calling|raises?|raised|raising|opens?|opening|bets?|betting|all-in";
@@ -61,8 +64,8 @@ export function writer(unit, say, live) {
     .replace(/(\u2212|-)?(\d+(?:\.\d+)?) bb\b(?! (?:per|deep|a hand))/g, (_, minus, x, at, all) => (worth(x, all.slice(Math.max(0, at - 24), at)) ? $ : chips)(minus ? -x : +x))
     .replace(new RegExp(`\\b(${VERB})( to)? (\\d+(?:\\.\\d+)?)(?!\\d|\\.\\d|\\s*(?:%|times|of|in \\d))`, "gi"), (_, verb, to, x) => `${verb}${to || ""} ${chips(+x)}`)
     .replace(/\b(to win|pot of|pot is) (\d+(?:\.\d+)?)(?!\d|\.\d|\s*%)/gi, (_, w, x) => `${w} ${chips(+x)}`);
+  const act = (a, o) => (a.allin && !o?.short ? `All-in ${chips(a.to)}` : a.t === "r" && !a.allin && !o?.short ? `Raise to ${chips(a.to)}` : a.t === "b" && !o?.pot && !a.allin ? `Bet ${chips(a.to)}` : actLabel(a, o));
   return {
-    money: true, size: unit, num: chips, say: $, chips, text: words, whole: !!live,
-    act: (a, o) => (a.allin && !o?.short ? `All-in ${chips(a.to)}` : a.t === "r" && !a.allin && !o?.short ? `Raise to ${chips(a.to)}` : a.t === "b" && !o?.pot && !a.allin ? `Bet ${chips(a.to)}` : actLabel(a, o)),
+    money: true, size: unit, num: chips, say: $, chips, text: words, whole: !!live, act, full: act,
   };
 }
