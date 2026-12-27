@@ -123,7 +123,8 @@ test("leaving early does not make thinking or a long question free", async (t) =
     const asked = c.seen.length;
     await a.raw("POST", "tutor", { messages: [{ role: "user", content }] }, { signal: stop.signal }).catch(() => {});
     while (c.seen.length === asked) await pause(20);
-    await pause(1000);
+    // A second in short steps: on a busy machine one long wait can end before the server has read the first event.
+    for (let i = 0; i < 50; i++) await pause(20);
     stop.abort();
     await pause(300);
   };
