@@ -104,18 +104,22 @@ const THREE = story(102, 1, "Ts 9s", [BLINDS, ["d: folds", "e: folds", "me: call
         await p.click(".tsend");
         await p.waitForFunction(() => document.querySelector(".tsend")?.getAttribute("aria-label") === "Send" && !document.querySelector(".tutor .tv-wait"), null, { timeout: 60000 });
       };
-      for (const [m, kind] of [["[[makeup]]", "makeup"], ["[[equity]]", "equity"], ["[[range who=them]]", "range"], ["[[nextcard]]", "nextcard"], ["[[plays]]", "plays"], ["[[example kind=close]]", "example"]]) {
+      for (const [m, kind] of [["[[makeup]]", "makeup"], ["[[equity]]", "equity"], ["[[range who=them]]", "range"], ["[[nextcard]]", "nextcard"], ["[[plays]]", "plays"]]) {
         await draw(m);
         const fig = p.locator(`.tutor .is-${kind}`).last();
-        assert.match(await fig.locator(".tm-rough").innerText(), /Three players on the flop: rough.*a fifth of the pot/);
+        assert.match(await fig.locator(".tm-rough").innerText(), /^Three players on the flop: too rough to grade\./);
         if (kind === "nextcard") await p.waitForFunction(() => /^Best/.test([...document.querySelectorAll(".is-nextcard .tv-line")].at(-1).textContent), null, { timeout: 60000 });
         await fig.scrollIntoViewIfNeeded();
         await p.waitForTimeout(250), await p.shot(`crowd-${kind}-${tag}`);
         assert.equal(await fits(p), 0, kind);
       }
+      await draw("[[example kind=close]]"); // nothing is graded here, so no hand is held up as an example
+      await p.locator(".tutor").getByText("With this many players the solution is too rough to pick example hands from.").waitFor();
+      assert.equal(await p.locator(".tutor .is-example").count(), 0);
+      await p.shot(`crowd-example-${tag}`);
       assert.equal(await p.locator(".tutor .is-makeup .tv-cap .tv-dot").count(), 3);
       const head = await p.evaluate(() => window.fakeLog[0].turns[0].content);
-      assert.match(head, /Three players on the flop: rough/);
+      assert.match(head, /Three players on the flop: too rough to grade/);
       assert.doesNotMatch(head, /only \[\[choices\]\] can be drawn/);
       await show("mw|limp4-Kd8c5h|0.0.0.1", "Ac8s");
       await draw("[[makeup]]");
