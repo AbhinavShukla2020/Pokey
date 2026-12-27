@@ -117,6 +117,15 @@ export function markdown(text) {
   return root;
 }
 
+/** What a player reads when a hand could not be dealt: our own sentences as they are, never the words of a program error. */
+export function troubleSay(e) {
+  const say = String(e?.message || "");
+  if (/fetch|import|network/i.test(say)) return "Check your connection and try again. Your answers so far are safe.";
+  // Most of all a page that was open while a new version arrived.
+  if (e instanceof TypeError || e instanceof ReferenceError || e instanceof SyntaxError || e instanceof RangeError) return "Something in the app went wrong here. Load the page again. Your answers so far are safe.";
+  return /^[A-Z]/.test(say) && !/Error/.test(say) ? say : "The solver could not make this one. Try again.";
+}
+
 let toastTimer;
 export function toast(msg) {
   let el = document.getElementById("toast");

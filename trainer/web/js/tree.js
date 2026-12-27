@@ -157,7 +157,10 @@ export class Tree {
       return;
     }
     const n = new DataView(src).getUint32(0, true);
-    const { menu, ...head } = JSON.parse(new TextDecoder().decode(new Uint8Array(src, 4, n))); // a file may name its menu; the sizes in `betting` say what it is
+    const head = JSON.parse(new TextDecoder().decode(new Uint8Array(src, 4, n)));
+    // What a file says beside what is worked out here stays out: its menu (the sizes in `betting` say what it is), and whatever a later version writes.
+    // A page left open during an update reads files newer than itself, and a name that has a getter here would end in an error.
+    for (const k of Object.keys(head)) if (k in Tree.prototype) delete head[k];
     Object.assign(this, head, { board: parse(head.board), buf: src, base: 4 + n });
     head.nodes.forEach((x) => this.stored.set(x.s.join("."), x));
     const reach = [0, 1].map((p) => {

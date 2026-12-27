@@ -1,5 +1,5 @@
 // Practice: pick a drill, then answer spot after spot with the solver's view of each choice.
-import { h, fill, bb, day, feel, felt, pct, signed, sum, toast, uid } from "./util.js";
+import { h, fill, bb, day, feel, felt, pct, signed, sum, toast, troubleSay, uid } from "./util.js";
 import { without } from "./join.js";
 import { CLASS, classOf, className } from "./cards.js";
 import { headingOf, never } from "./honest.js";
@@ -847,8 +847,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   };
   const trouble = (e) => {
     if (gone) return;
-    const say = String(e?.message || "");
-    const text = /fetch|import|network/i.test(say) ? "Check your connection and try again. Your answers so far are safe." : /^[A-Z]/.test(say) && !/Error/.test(say) ? say : "The solver could not make this one. Try again.";
+    const text = troubleSay(e);
     fill(stage, h("div.load", { role: "alert" }, h("h2", e?.offLine ? "This hand ends here" : "No spot this time"), h("p", text)));
     fill(fb);
     fill(dock, btn(".main", feed && hand ? "Next spot" : "Try again", () => (feed ? next() : newHand())), mode === "endless" && choice() === "post" && toBoth(), partly() && chosen.whole && btn("", "Deal all of it", dealAll), btn("", "Choose another drill", finish));
