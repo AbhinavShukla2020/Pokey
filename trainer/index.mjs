@@ -16,6 +16,7 @@ const { entryFor } = await import("./web/js/flop-pool.js");
 const { preflop } = await import("./web/js/engine.js");
 const { CLASS } = await import("./web/js/cards.js");
 const { facesOf } = await import("./web/js/facing.js");
+const { recorded, simplified } = await import("./web/js/menu.js");
 
 const dir = process.env.FLOPS ? path.resolve(process.env.FLOPS) + "/" : fileURLToPath(new URL("./web/data/flops/", import.meta.url));
 const plan = JSON.parse(fs.readFileSync(new URL("./library.json", import.meta.url)));
@@ -79,7 +80,8 @@ const order = Object.keys(plan.matches);
 const place = (x) => (plan.flops.indexOf(x.board) + 1 || 99);
 out.sort((a, b) => order.indexOf(a.match) - order.indexOf(b.match) || place(a) - place(b));
 for (const m of order) {
-  const l = out.filter((x) => x.match === m);
+  // A flop with too few bet sizes is listed only so that an old link to it is answered: it is never dealt, and has no share (menu.js).
+  const l = out.filter((x) => x.match === m && !(simplified(recorded(x.betting)) && (x.w = 0) === 0));
   weigh(l.map((x) => x.board)).forEach((w, i) => (l[i].w = Math.round(w * 1e4) / 1e4));
 }
 const tmp = dir + "index.json.tmp";

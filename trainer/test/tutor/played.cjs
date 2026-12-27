@@ -73,7 +73,8 @@ const THREE = story(102, 1, "Ts 9s", [BLINDS, ["d: folds", "e: folds", "me: call
         assert.match(await card.locator(".tv-title").innerText(), new RegExp(`Your decision ${n} of 4`));
         assert.equal(await card.locator(".tm-beside > div").first().locator("b").innerText(), own[n - 1]);
         assert.equal(await fits(p), 0, "something sticks out");
-        if (n > 1) assert.match(await card.innerText(), /Rougher than usual/, "a 3-bet pot says so");
+        if (n === 2 || n === 4) assert.match(await card.innerText(), /Rougher than usual/, "a 3-bet pot says so");
+        if (n === 3) assert.match(await card.innerText(), /No answer[\s\S]*not judged/, "a flop that is not among the solved ones gets no answer");
         await p.waitForTimeout(300), await p.shot(`played-${n}-${tag}`);
         await card.locator(".btn.main").click();
       }
