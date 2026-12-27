@@ -37,7 +37,10 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       hands++;
       await p.waitForFunction(() => !/Solving/.test(document.querySelector(".playdock").parentElement.innerText), null, { timeout: 200000 });
       said = await notes();
-      if (!HINT.test(said)) await p.click(".playdock .nexthand").catch(() => {});
+      if (HINT.test(said)) break;
+      // The open hand lies over the table: without closing it the next hand is never dealt, and the same one is read again.
+      while (await p.locator(".playclose").count()) await p.locator(".playclose").first().click();
+      await p.click(".playdock .nexthand");
     } else await p.locator(".playdock .act", { hasText: /call|check/i }).first().click({ timeout: 3000 }).catch(() => {});
     await p.waitForTimeout(150);
   }
