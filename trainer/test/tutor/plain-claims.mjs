@@ -103,7 +103,7 @@ const { strength } = await load("dealer.js");
 const raiseIsAsGood = (t, d, i) => {
   const best = (up) => Math.max(...d.ev.filter((_, j) => model.isAggro(d.acts[j]) === up));
   const said = t.does === "r" ? d.ev[t.at] : kind(d.acts[i]) === "r" ? d.ev[i] : best(true); // the bet the words are about
-  return (said - best(false)) / t.pot > -0.98 * t.noise;
+  return (said - best(false)) / t.pot > -0.98 * (t.does !== "r" && kind(d.acts[i]) === "r" ? t.low : t.noise); // a seldom raise on a turn or river that loses a little is a little worse, not as good
 };
 /** A bet with a hand that has little to show: it beats few of theirs, hardly anything worse calls, and a pair would at least fold out better hands. */
 const isBluff = (t, b, d) => t.beats < 0.41 && b.beatsStay < 0.31 && (own(d).group < 2 || b.foldsBetter > 0.49);
@@ -750,7 +750,7 @@ export function plainPost(p, t0, d, i, { TIPS, judge, seldom, settled }) {
   if (!p) return [];
   // The other choice is the player's, or else the next best one, as truth() has it.
   const k = kind(d.acts[i]);
-  const t = { ...t0, rare: seldom, settled: () => settled?.(t0, d) ?? null, gap: k === t0.does ? t0.gap : (d.ev[t0.at] - d.ev[i]) / t0.pot };
+  const t = { ...t0, rare: seldom, settled: () => settled?.(t0, d) ?? null, gap: k === t0.does ? t0.gap : (d.ev[t0.at] - d.ev[i]) / t0.pot, ...(k !== t0.does && { low: d.street > 1 && !d.limits && d.freq[i] < 0.15 ? 0.009 / t0.pot : t0.noise }) };
   const b = betOf(t, d, i);
   const size = /^The right idea/.test(p.text);
   const out = sentences(p.text).map((s) => run(POST, s, t, d, b, i));
