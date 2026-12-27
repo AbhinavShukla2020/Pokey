@@ -2,6 +2,7 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 
+globalThis.pokeyOneRiver = false; // as if flops with one river size were not graded (js/menu.js)
 const { install, stopWorkers } = await import("../core/shim.mjs");
 await import("../core/dom.mjs");
 install();
