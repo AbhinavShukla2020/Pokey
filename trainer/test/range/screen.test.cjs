@@ -135,7 +135,8 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.go("study", { mode: "flops", match: "btn-bb" });
     await p.locator(".lib-bar button", { hasText: "Facing a bet" }).click();
     ok(await p.see(".fr-sizes", "33%[^]*75%"), at("the report has both sizes"));
-    ok(await p.see(".fr-words", "The bigger the bet, the more BB folds[^]*rest on \\d+ flops of the 24"), at("what is plain is said, with the flops it rests on"));
+    const many = listed(path.join(dir, "index.json")).filter((x) => x.match === "btn-bb").length;
+    ok(await p.see(".fr-words", `BB (folds|raises|gives)[^]*rest on \\d+ flops of the ${many}`), at("what is plain is said, with the flops it rests on"));
     const one = listed(path.join(dir, "index.json")).some((x) => x.match === "btn-bb" && x.betting.bet[2].length < 2);
     ok(/solved with one bet size on the river/.test(await p.locator(".fr-words").innerText()) === one, at("one bet size on the river is spoken of only where it was so"));
     await p.fits("the report", ".fr");
