@@ -40,7 +40,7 @@ test("grades: never finer than the solution, and close choices say so", () => {
   assert.equal(M.grade(d(0.35, 0.02), 1).grade, "unsure", "on a flop one action can be off by 3.5 times that");
   assert.equal(M.grade(d(0.75, 0.02), 1).grade, "inaccuracy");
   assert.deepEqual([1, 2, 3].map((street) => M.margin({ street, exploit: 0.01 })), [0.035, 0.07, 0.07]);
-  assert.equal(M.margin({ street: 3, exploit: 0.0005 }), 0.005);
+  assert.equal(M.margin({ street: 3, exploit: 0.0005 }), M.RIVER_LINE);
   assert.equal(M.grade(d(3, 0.02), 1).grade, "blunder");
   assert.deepEqual([0, 1].map((i) => M.grade(d(0.03, 0), i).close), [true, true]);
   assert.deepEqual([0, 1].map((i) => M.grade(d(1, 0), i).close), [undefined, undefined]);

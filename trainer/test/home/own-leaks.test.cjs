@@ -21,7 +21,7 @@ const seed = (p, n, every) => p.evaluate(async ([n, every]) => {
     const g = (good, loss) => ({ grade: good ? "best" : "mistake", score: good ? 100 : 25, loss });
     const spot = (at, chosen, o) => ({ at, from: "solver", i: chosen, g: g(chosen > 0 || o.first, chosen > 0 || o.first ? 0 : 1.6), pot: 15.5, call: 5, acts: [{ t: "f" }, { t: "c", to: 5 }, { t: "r", to: 16 }], f: [0.03, 0.9, 0.07], e: [0, 1.6, 1.4], m: 0.005, exploit: 0.0002, why: "", ...o.more });
     store.put("meta", "hs-Enteredbyyout" + i, { kind: "solved", v, over: true, of: JSON.stringify([h.n, h.hero, h.cards, h.board, h.acts, h.stacks.map((q) => Math.round(q * 100))]), spots: [
-      spot(8, 0, { first: true, more: { acts: [{ t: "x" }, { t: "b", to: 5 }], f: [0.98, 0.02], e: [2, 1], call: 0 } }), spot(10, 1, {}), spot(11, 0, { first: true, more: { acts: [{ t: "x" }, { t: "b", to: 9 }], f: [0.98, 0.02], e: [2, 1], call: 0 } }), spot(13, fold ? 0 : 1, {})] });
+      spot(8, 0, { first: true, more: { from: "library", acts: [{ t: "x" }, { t: "b", to: 5 }], f: [0.98, 0.02], e: [2, 1], call: 0 } }), spot(10, 1, {}), spot(11, 0, { first: true, more: { acts: [{ t: "x" }, { t: "b", to: 9 }], f: [0.98, 0.02], e: [2, 1], call: 0 } }), spot(13, fold ? 0 : 1, {})] });
   }
   store.put("meta", "hh-test", { kind: "hands", created: Date.now(), hands });
 }, [n, every]);
@@ -82,14 +82,27 @@ const seed = (p, n, every) => p.evaluate(async ([n, every]) => {
   await p.waitForSelector(".mo-hands");
   await p.evaluate(async () => {
     const [{ keepOwn }, { blank }, { parse }, { go }] = await Promise.all(["handhistory.js", "hand.js", "cards.js", "app.js"].map((f) => import("/js/" + f)));
-    keepOwn({ ...blank({ n: 8, sb: 1, bb: 2, live: true }), hero: 6, cards: parse("AhKd"), board: parse("Ks8c5h2s7d"), acts: ["f", "f", "f", "f", "r5", "f", "f", "c", "x", "b5.5", "c", "x", "x", "x", "b16", "c"] });
+    keepOwn({ ...blank({ n: 8, sb: 1, bb: 2, live: true }), hero: 6, cards: parse("AhJd"), board: parse("Jh7s4s2c9d"), acts: ["f", "f", "f", "f", "r5", "f", "f", "c", "x", "b3.5", "c", "x", "x", "x", "b13", "c"] }); // a stored flop
     go("more", { page: "hands" });
   });
   await p.click(".hh-chores .btn:has-text('Work it out')");
   await p.waitForFunction(() => /You can go on/.test(document.querySelector(".hh-chores").textContent));
   if (SHOTS) await p.screenshot({ path: `${SHOTS}/own-chores.png` });
-  await p.waitForFunction(() => document.querySelector(".hh-chores").hidden && /Turn: /.test(document.querySelector(".hands .hh-badge").textContent), null, { timeout: 420000 });
+  await p.waitForFunction(() => document.querySelector(".hh-chores").hidden && /(Flop|Turn|River): /.test(document.querySelector(".hands .hh-badge").textContent), null, { timeout: 420000 });
   ok(true, "worked out from the list: " + (await p.innerText(".hands .hh-badge")));
+  // One whose flop is not stored is worked out as well, and shows no mark for its turn and river.
+  await p.evaluate(() => import("/js/app.js").then((m) => m.go("home")));
+  await p.waitForSelector(".hh", { state: "detached" });
+  await p.evaluate(async () => {
+    const [{ keepOwn }, { blank }, { parse }, { go }] = await Promise.all(["handhistory.js", "hand.js", "cards.js", "app.js"].map((f) => import("/js/" + f)));
+    keepOwn({ ...blank({ n: 8, sb: 1, bb: 2, live: true }), hero: 6, cards: parse("AhKd"), board: parse("Ks8c5h2s7d"), acts: ["f", "f", "f", "f", "r5", "f", "f", "c", "x", "b5.5", "c", "x", "x", "x", "b16", "c"] });
+    go("more", { page: "hands" });
+  });
+  await p.waitForFunction(() => document.querySelectorAll(".hands .hand-row").length === 2).catch(async (e) => (console.log(await p.innerText("main")), Promise.reject(e)));
+  await p.click(".hh-chores .btn:has-text('Work it out')");
+  await p.waitForFunction(() => document.querySelector(".hh-chores").hidden, null, { timeout: 420000 });
+  const marks = await p.locator(".hands .hand-row").allInnerTexts();
+  ok(marks.length === 2 && marks.filter((t) => /(Flop|Turn|River): /.test(t)).length === 1, "a flop that is not stored: no mark after the flop in the list: " + marks.map((t) => t.replace(/\s+/g, " ")).join(" | "));
   ok(!errs.length, "no errors " + errs.join("\n"));
   await b.close();
   process.exit(failed ? 1 : 0);

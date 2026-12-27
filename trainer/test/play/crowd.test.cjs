@@ -1,5 +1,5 @@
-// NODE_PATH=<playwright>/node_modules node crowd.test.cjs   Calls along at a table of calling stations until a turn or river with
-// three or more players has been graded, and looks at the answer.   SHOTS=<folder> takes a picture.
+// NODE_PATH=<playwright>/node_modules node crowd.test.cjs   Calls along at a table of calling stations until a turn or river was played
+// with three or more players. Who holds what there is only an estimate, so it says that it is not graded, at once, and nothing is counted.
 const { chromium } = require("playwright");
 const url = process.env.URL || "http://localhost:8123/";
 let failed = 0;
@@ -18,34 +18,31 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
   if ((await auto.getAttribute("aria-checked")) === "true" || (await auto.isChecked().catch(() => false))) await auto.click();
   await p.click(".playsit");
   let hands = 0;
-  for (let i = 0; i < 900 && hands < 40; i++) {
+  let said = "";
+  /** Every note of the hand, opened one after another. */
+  const notes = async () => {
+    const tags = p.locator(".playnotes button");
+    let all = "";
+    for (let i = 0; i < (await tags.count()); i++) {
+      await tags.nth(i).evaluate((e) => e.click());
+      await p.waitForTimeout(200);
+      all += "\n" + (await p.evaluate(() => document.body.innerText));
+    }
+    return all;
+  };
+  const HINT = /Not graded: with three or more players in, who holds what after the flop is only an estimate here\./;
+  for (let i = 0; i < 900 && hands < 25 && !HINT.test(said); i++) {
     await p.waitForFunction(() => document.querySelector(".playdock .act:not([disabled])") || document.querySelector(".playdock .nexthand"));
     if (await p.locator(".playdock .nexthand").count()) {
       hands++;
       await p.waitForFunction(() => !/Solving/.test(document.querySelector(".playdock").parentElement.innerText), null, { timeout: 200000 });
-      if ((await many()).length) break;
-      await p.click(".playdock .nexthand").catch(() => {});
+      said = await notes();
+      if (!HINT.test(said)) await p.click(".playdock .nexthand").catch(() => {});
     } else await p.locator(".playdock .act", { hasText: /call|check/i }).first().click({ timeout: 3000 }).catch(() => {});
     await p.waitForTimeout(150);
   }
-  const l = await many();
-  ok(l.length, `a decision with three or more players was graded after ${hands} hands`);
-  if (l.length) {
-    const x = l[0];
-    console.log("     ", x.n, x.acts, x.f, x.e, x.g, "limit", x.ac);
-    ok(x.e.every(Number.isFinite) && x.ac > 0, "with a value for every choice and a limit");
-  }
-  if (l.length) {
-    // Look through the notes of the hand for the answer that says how it was solved.
-    const tags = p.locator(".playnotes button");
-    let told = "";
-    for (let i = (await tags.count()) - 1; i >= 0 && !/Solved on this device/.test(told); i--) {
-      await tags.nth(i).evaluate((e) => e.click());
-      await p.waitForTimeout(400);
-      told = await p.evaluate(() => document.body.innerText);
-    }
-    ok(/Solved on this device/.test(told) && !/NaN|undefined/.test(told), "the answer says how exact it is");
-  }
+  ok(HINT.test(said) && !/NaN|undefined/.test(said), `three or more players on a turn or river: not graded, and why, after ${hands} hands`);
+  ok(!(await many()).length, "nothing of it is kept as an answer");
   ok(!errs.length, "no errors " + errs.join("\n"));
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/play-crowd.png", fullPage: true });
   await b.close();

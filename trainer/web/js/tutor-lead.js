@@ -4,7 +4,7 @@ import { threeBetOf } from "./bb-exact.js";
 import { nearly } from "./close-opens.js";
 import { never, verdict } from "./honest.js";
 import { why } from "./why.js";
-import { actLabel, counts, grade, kindOf, mainOf } from "./model.js";
+import { deepSay, isHint, actLabel, counts, grade, kindOf, mainOf } from "./model.js";
 import { settled } from "./tutor-crowd.js";
 import { unit } from "./setup.js";
 import { taught } from "./beginner-words.js";
@@ -21,9 +21,12 @@ function pairOf(d, chosen, top) {
   return next < 0 ? [top] : [top, next];
 }
 function aim(d, chosen, simple) {
+  if (isHint(d)) return "This is only an estimate, because the flop is not in the app's library: say that first. Do not call the player's choice right or wrong and do not say what it costs. Then say which way the estimate leans, and what there is to think about here.";
   const g = d.acts?.[chosen] && !d.proxy ? grade(d, chosen, { simple }) : null;
   const sure = d.acts?.[chosen] && (!g || !counts(g)) && settled(d); // with several players one thing can be plain although the best play is not
   if (sure) return kindOf(d.acts[chosen]) === sure.wrong ? `The app gives no grade, because the solution cannot rank the other choices. But the facts are plain that ${ING[sure.wrong]} is wrong here: say that first, then what shows it.` : `The app gives no grade, because the solution cannot rank every choice. Say first what is plain, that ${ING[sure.wrong]} would be wrong, then what stays open.`;
+  const big = g && deepSay(d, chosen);
+  if (big) return `Say first what the app says: "${big}" Then say what each of the plays has going for it. Do not explain the big all-in as the right play.`;
   const close = nearly(g, d, chosen);
   if (close?.v === "close" && close.rough) return `The app shows "Not sure" and gives no grade: the chart seldom does this, but we could not measure the hand well enough to call it wrong. The first sentence says so, as the app does: "${verdict(d, chosen, { simple })}" Do not call it wrong and do not say that it loses money, and do not call it just as good either: nobody knows. Then say why the chart leans the way it does.`;
   if (close?.v === "close") return `The app shows "Close" and gives no grade: the hand was measured by itself and came out close. The first sentence says so, as the app does: "${verdict(d, chosen, { simple })}" Do not call it wrong and do not say that it loses money. Then say why the better side is a little better, if one is, and that nothing much hangs on it.`;

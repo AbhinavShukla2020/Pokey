@@ -11,7 +11,7 @@ import { closeness, openOf, openSay, tooClose, turnedSay } from "./close-opens.j
 import { under, verdict } from "./honest.js";
 import { bb, sum } from "./util.js";
 import { CLASS, COMBOS, RANKS, classOf, className, rank, read, suit } from "./cards.js";
-import { byPrice, counts, grade, isAggro, kindOf, mainOf, price } from "./model.js";
+import { deepSay, fair, isHint, HINT_SAY, byPrice, counts, grade, isAggro, kindOf, mainOf, price } from "./model.js";
 import { WORTH, because, helps, rulesFor } from "./because.js";
 import { becausePre } from "./preflop-why.js";
 import { modelLimper } from "./tutor-facts.js";
@@ -355,6 +355,7 @@ function say(d, m, x, o, best, b) {
   const dr = !m.river && draw(read(d.hero.cards, board));
   switch (x.code) {
     case "noise": {
+      if (isHint(d)) return join([HINT_SAY, ...(m.need ? [leaning(d, m)] : [`The estimate most often goes for ${ing(best)}.`])]);
       if (/seldom takes this line/.test(x.lead)) return join(["There is no sure answer here.", ...(m.need ? [`The solver hardly ever plays the hand this way, so what ${o} holds is partly a guess.`, leaning(d, m)] : ["The solver hardly ever plays the hand this way, so it has not worked out well what comes next.", "Take this one as uncertain."])]);
       return `Take this answer as uncertain: the solver most often goes for ${ing(best)}, yet ${ing(alt)} does better in its own sums. There is no lesson in that.`;
     }
@@ -776,5 +777,7 @@ const firstBlind = (d, m) => m.first && d.seats.length > 2 && m.behind.length ==
 
 export function plain(d, i, opt = {}) {
   if (d.multi || d.proxy || !d.meet) return null;
-  return d.street ? post(d, i, opt) : pre(d, i, opt);
+  const big = d.street ? deepSay(d, i) : "";
+  if (big) return { text: big, tip: "", code: "noise" };
+  return d.street ? post(fair(d, i), i, opt) : pre(d, i, opt);
 }

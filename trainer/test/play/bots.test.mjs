@@ -133,7 +133,7 @@ test("turn and river decisions are graded with sensible values", async () => {
   const h = toTurn([parse("7c7d"), parse("AsKs")], parse("QsJsTs2d3c"));
   const g = table(h, 5);
   const spots = [];
-  const begin = () => spots.push(bot.startSpot(g, call({ ...bot.publicView(g), do: "ranges" }).ranges));
+  const begin = () => spots.push({ ...bot.startSpot(g, call({ ...bot.publicView(g), do: "ranges" }).ranges), known: true }); // as after a stored flop
   begin();
   const play = (t, mine) => {
     if (mine) g.notes.push(bot.note(g, t));
@@ -171,7 +171,7 @@ test("turns and rivers with several players are graded once they are settled, an
     assert.ok(bot.canCrowd(g));
     const s = bot.startCrowd(g, call({ ...bot.publicView(g), do: "ranges" }).ranges);
     assert.equal(s.req.seats.length, 3);
-    g.spots.push(s);
+    g.spots.push({ ...s, known: true }); // as if the flop were stored
   };
   const play = (t) => (h.toAct === 5 && g.notes.push(bot.note(g, t)), act(h, fromToken(h, t)));
   many();
@@ -201,7 +201,7 @@ test("a street with too many players to grade is not even solved, and says so", 
   const h = deal(Array(6).fill(10000), { deck: stacked([parse("QdQh"), parse("7c6c"), [null, null], [null, null], parse("8d7d"), parse("AsKs")], parse("QsJsTs2d3c")) });
   for (const t of ["f", "f", "c", "c", "c", "x", "x", "x", "x", "x"]) act(h, fromToken(h, t));
   const g = table(h, 5);
-  g.spots.push(bot.startCrowd(g, call({ ...bot.publicView(g), do: "ranges" }).ranges));
+  g.spots.push({ ...bot.startCrowd(g, call({ ...bot.publicView(g), do: "ranges" }).ranges), known: true });
   assert.equal(g.spots[0].req.seats.length, 4);
   for (const t of ["x", "x", "x", "x"]) (h.toAct === 5 && g.notes.push(bot.note(g, t)), act(h, fromToken(h, t)));
   const was = DOUBT.device[2][4];
@@ -214,6 +214,38 @@ test("a street with too many players to grade is not even solved, and says so", 
   } finally {
     DOUBT.device[2][4] = was;
   }
+});
+
+test("after a flop that is not stored a turn is shown as an estimate and not graded; with several players it is not even solved", async () => {
+  const { HINT_SAY } = await import("../../web/js/model.js");
+  const h = toTurn([parse("7c7d"), parse("AsKs")], parse("QsJsTs2d3c"));
+  for (const known of [false, true]) {
+    const k = JSON.parse(JSON.stringify(h));
+    const g = table(k, 5);
+    const spot = bot.startSpot(g, call({ ...bot.publicView(g), do: "ranges" }).ranges);
+    assert.equal(spot.known, false);
+    g.spots.push({ ...spot, known });
+    act(k, fromToken(k, "b4"));
+    g.notes.push(bot.note(g, "f"));
+    act(k, fromToken(k, "f"));
+    await bot.gradeSpot(g, g.spots[0], g.notes, async (q) => call({ ...q, ms: 20000 }), NodeView);
+    const x = g.notes[0];
+    const a = bot.toAttempt(x, g.id);
+    if (known) {
+      assert.deepEqual([x.grade, x.hint, a.g, a.x.rg, a.hint], ["blunder", undefined, "blunder", 1, undefined], "a royal flush was folded");
+      continue;
+    }
+    assert.deepEqual([x.state, x.grade, x.loss, x.hint, x.why], ["graded", "unsure", null, true, HINT_SAY]);
+    assert.ok(x.d.freq[0] < 0.01, "the figures are there");
+    assert.deepEqual([a.g, a.l, a.x.rg, a.hint], ["unsure", null, undefined, 1]);
+  }
+  const m = deal(Array(6).fill(10000), { deck: stacked([parse("QdQh"), parse("7c6c"), [null, null], [null, null], parse("8d7d"), parse("AsKs")], parse("QsJsTs2d3c")) });
+  for (const t of ["f", "f", "f", "c", "c", "x", "x", "x", "x"]) act(m, fromToken(m, t));
+  const g = table(m, 5);
+  g.spots.push(bot.startCrowd(g, call({ ...bot.publicView(g), do: "ranges" }).ranges));
+  for (const t of ["x", "x", "x"]) (m.toAct === 5 && g.notes.push(bot.note(g, t)), act(m, fromToken(m, t)));
+  await bot.gradeCrowd(g, g.spots[0], g.notes, () => assert.fail("nothing is solved"), 1000);
+  assert.deepEqual([g.notes[0].state, g.notes[0].why], ["none", bot.CROWD_HINT]);
 });
 
 test("a call with exactly known odds is priced correctly", async () => {

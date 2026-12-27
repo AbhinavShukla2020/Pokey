@@ -10,7 +10,7 @@
 // sentence says so. test/tutor/claims.mjs works everything out a second time and checks each sentence.
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, combo, listed, name, read } from "./cards.js";
-import { byPrice, mainOf, noisy, offLine, isAggro, kindOf, margin, price, roughSizes, slight } from "./model.js";
+import { deepSay, fair, isHint, HINT_SAY, byPrice, mainOf, noisy, offLine, isAggro, kindOf, margin, price, roughSizes, slight } from "./model.js";
 import { RAKE, strength } from "./dealer.js";
 import { equity } from "./engine.js";
 import { told } from "./told.js";
@@ -279,6 +279,8 @@ const callTip = (m) => (m.up && m.equity > m.need + 0.2 && (!m.later || m.kept >
 const foldTip = (m) => `Compare how often a call must win with how often you do. Here it must win ${pct(m.need)}. Below the price, fold${m.later ? ", unless you can win a good deal more after your hand improves." : ", however good the hand looks."}`;
 
 export function because(d, i) {
+  const big = deepSay(d, i);
+  d = fair(d, i);
   const m = d.meet;
   if (!m || !d.ev) return null;
   const top = mainOf(d);
@@ -295,6 +297,8 @@ export function because(d, i) {
   const out = (code, lead, tip = TIP[code], extra = "") => ({ code, lead, tip, extra: extra || more(d, m, top, alt, code), top, alt, gap, stake });
   if (alt === undefined) return out("only", "There is no other choice here.", TIP.odd);
 
+  if (isHint(d)) return out("noise", `${HINT_SAY}${figures(m, m.bets[top] || m.bets[alt], o, true)}`, TIP.unsure);
+  if (big) return out("noise", big, TIP.unsure);
   const sure = byPrice(d);
   if (sure) {
     const lost = kindOf(d.acts[sure.wrong]) === "fold";
@@ -317,7 +321,8 @@ export function because(d, i) {
   if (noisy(d, i)) return out("noise", `The solver ${does(best)} most often, yet ${ing(d.acts[alt])} comes out ${two(gap)} bb ahead in the same solution. So take this answer as uncertain.${figures(m, m.bets[top] || m.bets[alt], o, true)}`, TIP.unsure);
   const reason = () => (isAggro(best) ? betting(d, m, m.bets[top], out, gap, stake, alt) : best.t === "x" ? checking(d, m, m.bets[alt], out, gap, stake)
     : best.t === "f" ? folding(d, m, m.bets[alt], out, slight(d) * stake) : calling(d, m, m.bets[alt], out, gap, stake));
-  if (margin(d) > slight(d) && gap / stake < margin(d) && Math.abs(gap) / stake >= slight(d)) {
+  const none = slight(d, gap > 0 ? alt : undefined);
+  if (margin(d) > none && gap / stake < margin(d) && Math.abs(gap) / stake >= none) {
     // The solver has a play here, and its words must not take back what the grade says: no "not sure", but how little the other choice costs.
     const lead = gap > 0 ? `${cap(ing(best))} comes out ${two(gap)} bb ahead of ${ing(d.acts[alt])} here. That is less than this solution can be off, so ${ing(d.acts[alt])} cannot be called a mistake.`
       : `The solver ${does(best)} most often here, while ${ing(d.acts[alt])} comes out ${two(gap)} bb ahead. That is less than this solution can be off, so neither can be called a mistake.`;

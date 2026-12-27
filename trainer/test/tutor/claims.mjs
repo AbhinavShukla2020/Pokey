@@ -42,6 +42,8 @@ export async function truth(d) {
     does, at, gap: other === undefined ? null : (d.ev[at] - d.ev[bestOf[other]]) / pot, other, noise: Math.max(0.005, d.exploit || 0), pot,
     theirs, ahead: (c) => ahead.get(c), equity: eqOf(theirs), beats: beats(theirs), ties, need: d.toCall > 0 ? model.price(d).need : null, bets: {}, river: d.street === 3, made: C.read(mine, d.board), sure: share(does),
   };
+  // From here on a gap is more than nothing. On a river, for a play the solver seldom makes, any gap is (RIVER_LINE in model.js).
+  t.low = t.river && !d.limits && other !== undefined && d.freq[bestOf[other]] < 0.15 ? 0.009 / pot : t.noise;
   const st = async (i) => (v.next(i) === "node" && d.tree.has([...d.steps, i]) ? d.tree.node([...d.steps, i]) : null);
   for (const [i, a] of d.acts.entries()) {
     const n = await st(i);
@@ -112,7 +114,7 @@ function betOf(text, t, d) {
 const same = (text, ...want) => { const l = figs(text); return l.length >= want.length && want.every((w, i) => near(l[i], w)); };
 /** Two choices are called equal up to 1% of the pot apart, or twice what the solution itself can tell. */
 /** How far a value can be off, as a share of the pot: written down here again, so that a change of SPREAD in model.js has to be meant. */
-const OFF = (d) => [0, 3.5, 7, 7][d.street] * (d.exploit ?? d.view?.exploit ?? 0);
+const OFF = (d) => Math.max(d.street === 3 ? 0.015 : 0, [0, 3.5, 7, 7][d.street] * (d.exploit ?? d.view?.exploit ?? 0));
 const SAME = (t) => 2.05 * t.noise + 0.011 / t.pot;
 /**
  * After a rare line on the river: is a fold (or a call) wrong even if two thirds of the hands that speak against it were not there, and all the
@@ -153,7 +155,7 @@ const seldom = (d) => {
   });
   return least < 0.05 || !!d.rough;
 };
-const real = (t) => t.gap > t.noise; // the solver does lose something by the other choice
+const real = (t) => t.gap > t.low; // the solver does lose something by the other choice
 const rangeBets = (d) => sum(d.view.mix.filter((_, i) => model.isAggro(d.acts[i])));
 const value = (b) => b.beatsStay > 0.5 && b.eqStay >= 0.495;
 /** "mostly X and Y": those kinds are more than half of the hands meant. */
@@ -209,7 +211,7 @@ export const REASONS = [
     const l = figs(m.input.replace(m[0], ""));
     const G = { folding: "f", calling: "c", checking: "x", raising: "r", betting: "r", folds: "f", calls: "c", checks: "x", raises: "r", bets: "r" };
     const [most, rest] = m[1] ? [G[m[1].toLowerCase()], G[m[3]]] : [G[m[4]], G[m[5]]];
-    return say(most === t.does && rest !== most && d.acts.some((a) => kind(a) === rest) && (t.gap > 0) === !!m[1] && (!m[1] || m[7] === m[3]) && near(Math.abs(t.gap) * t.pot, +(m[2] ?? m[6]), 0.011) && Math.abs(t.gap) >= t.noise - 1e-6 && Math.abs(t.gap) < OFF(d) * (t.gap < 0 ? 2 : 1) + 1e-6 && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
+    return say(most === t.does && rest !== most && d.acts.some((a) => kind(a) === rest) && (t.gap > 0) === !!m[1] && (!m[1] || m[7] === m[3]) && near(Math.abs(t.gap) * t.pot, +(m[2] ?? m[6]), 0.011) && Math.abs(t.gap) >= (t.gap > 0 ? t.low : t.noise) - 1e-6 && Math.abs(t.gap) < OFF(d) * (t.gap < 0 ? 2 : 1) + 1e-6 && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
   }],
   ["uncertain answer", /most often, yet .* ahead in the same solution/, (m, t, d, b) => {
     const l = figs(m.input);
@@ -302,7 +304,7 @@ export const TIPS = [
   ["rule: a fold is not what you want", /^With a very strong hand a fold/, (m, t, d) => say(d.ev[t.at] > d.pot)],
   ["rule: size", /^The bigger the bet, the stronger|^When enough worse hands also|^A bluff has to be big|^When a smaller bluff/, () => null],
   ["rule: worth the same", /^When two choices are worth the same/, (m, t) => say(Math.abs(t.gap ?? 0) <= SAME(t))],
-  ["rule: a lean teaches nothing", /^Where two choices are this close/, (m, t, d) => say(Math.abs(t.gap) >= t.noise - 1e-6 && Math.abs(t.gap) < 2 * OFF(d) + 1e-6)],
+  ["rule: a lean teaches nothing", /^Where two choices are this close/, (m, t, d) => say(Math.abs(t.gap) >= (t.gap > 0 ? t.low : t.noise) - 1e-6 && Math.abs(t.gap) < 2 * OFF(d) + 1e-6)],
   ["rule: the price settles it", /^When the price and your hand settle a call by a wide margin/, (m, t, d) => say(!!settledPrice(t, d))],
   ["rule: no rule in an uncertain answer", /^When a solution is not sure of itself/, (m, t, d) => say(t.gap < -t.noise || seldom(d))],
   ["rule: the idea first, then the size", /^First decide whether to (bet|raise), then how much/, (m, t, d) => {

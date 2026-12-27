@@ -2,7 +2,7 @@
 // holds pots that have played the flop, or the flop and the turn: who is in, how the money went in, and what both still hold.
 // A card is dealt to one of them and the street is solved here, so there are far more questions than anybody can use up.
 import { COMBOS, GROUPS, deckWithout, name, parse, prettyAll, read } from "./cards.js";
-import { grade } from "./model.js";
+import { RIVER_LINE, grade } from "./model.js";
 import { bb, pct, sum } from "./util.js";
 import { Tree } from "./tree.js";
 import { CLEAR, KIND, askPost, clearHands, hopeOf } from "./lesson-spots.js";
@@ -191,8 +191,8 @@ export async function airOn({ tree, v, steps, n }) {
 async function askTwo(got, used, rnd) {
   const { n } = got;
   const air = await airOn(got);
-  const good = air.filter((h) => h.up > 0.85 && h.gain >= 0.005);
-  const bad = air.filter((h) => h.up < 0.15 && h.gain <= -0.005);
+  const good = air.filter((h) => h.up > 0.85 && h.gain >= RIVER_LINE); // below that the other play has no grade
+  const bad = air.filter((h) => h.up < 0.15 && h.gain <= -RIVER_LINE);
   const pairs = good.flatMap((a) => bad.filter((b) => a.gain - b.gain >= CLEAR && b.on - a.on >= 0.01).map((b) => [a, b]));
   if (!pairs.length) return null;
   const [a, b] = any(pairs, rnd);

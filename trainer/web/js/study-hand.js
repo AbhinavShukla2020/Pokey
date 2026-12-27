@@ -52,7 +52,7 @@ export function studyOpts(x, hand) {
   const title = `${names[0]} vs ${names[1]}, your hand`;
   const { riverBet, riverRaise } = t.late?.[3] || {};
   const sizes = { ...sizesFor(t.board.length - 2, t.start.pot, t.start.stacks), ...(t.late && { ...t.late[2], riverBet, riverRaise }), ...t.sizes };
-  const s = { board: t.board, names, title, pot: t.start.pot, stacks: t.start.stacks, ranges: t.start.reach, rake: true, own: true, flop: sizes.flopBet || [], flopRaise: sizes.flopRaise || [], turn: sizes.turnBet || [], turnRaise: sizes.turnRaise || [], river: sizes.riverBet || [], riverRaise: sizes.riverRaise || [] };
+  const s = { board: t.board, names, title, pot: t.start.pot, stacks: t.start.stacks, ranges: t.start.reach, rake: true, own: true, ...(t.hint && { hint: true }), flop: sizes.flopBet || [], flopRaise: sizes.flopRaise || [], turn: sizes.turnBet || [], turnRaise: sizes.turnRaise || [], river: sizes.riverBet || [], riverRaise: sizes.riverRaise || [] };
   return { mode: "solver", spot: s, tree: t, solve: true, steps: [...d.steps], at: d.steps.length, k };
 }
 const seatsOf = (x) => x.d.seats.map((s, i) => ({ ...s, i })).filter((s) => !s.folded).sort((a, b) => a.i - b.i).map((s) => s.name);

@@ -5,7 +5,7 @@
 //
 //   sideBySide(d, i, j)  -> {rows: [{id, label, cells: [text, text]}], verdict, close, what}   no page elements
 import { h, pct } from "./util.js";
-import { TELL, actLabel, doubtful, isAggro, kindOf, mainOf, margin, price, slight } from "./model.js";
+import { deepOnes, isHint, HINT_SAY, TELL, actLabel, doubtful, isAggro, kindOf, mainOf, margin, price, slight } from "./model.js";
 import { prettyAll } from "./cards.js";
 import { reasons } from "./tutor-why.js";
 import { replies, roughOf } from "./tutor-crowd.js";
@@ -89,9 +89,12 @@ export async function sideBySide(d, i, j) {
   const [hi, lo] = d.ev ? (d.ev[i] >= d.ev[j] ? [0, 1] : [1, 0]) : d.freq[i] >= d.freq[j] ? [0, 1] : [1, 0];
   let verdict;
   let close = false;
-  if (two.some((k) => doubtful(d, k))) {
+  if (deepOnes(d).includes(two[hi]) && !isHint(d)) {
     close = true;
-    verdict = "The solver's own answer is in doubt here, so neither of the two is called right or wrong.";
+    verdict = "The all-in comes out ahead, but it is for more than two and a half pots, and whether so big an all-in is right is not settled. So neither of the two is called right or wrong.";
+  } else if (two.some((k) => doubtful(d, k))) {
+    close = true;
+    verdict = isHint(d) ? `${HINT_SAY} Neither of the two is called right or wrong.` : "The solver's own answer is in doubt here, so neither of the two is called right or wrong.";
   } else if (recordOf(d)?.side === "raise" && two.every((k) => !isAggro(d.acts[k]))) {
     // The chart 3-bets this hand; a call against a fold was measured all the same.
     const o = recordOf(d);
@@ -116,7 +119,7 @@ export async function sideBySide(d, i, j) {
   } else {
     const gap = d.ev[two[hi]] - d.ev[two[lo]];
     close = tooClose(d, i, j);
-    if (close) verdict = `Too close to call: ${gap.toFixed(2)} bb apart, which is less than the solution can tell. ${d.limits || !d.street || gap / base(d) < slight(d) ? "Either is fine" : "Neither is called wrong"}.`;
+    if (close) verdict = `Too close to call: ${gap.toFixed(2)} bb apart, which is less than the solution can tell. ${d.limits || !d.street || gap / base(d) < slight(d, two[lo]) ? "Either is fine" : "Neither is called wrong"}.`;
     else {
       verdict = `${cap(doing(d, two[hi]))} is worth ${gap.toFixed(2)} bb more than ${doing(d, two[lo])}${d.street ? `, ${pct(gap / d.pot, gap / d.pot < 0.1 ? 1 : 0)} of the pot` : ""}.`;
       if (d.freq[two[lo]] > d.freq[two[hi]]) verdict += ` The solver still prefers ${doing(d, two[lo])}, so do not read much into the gap.`;

@@ -98,7 +98,7 @@ test("Play: a river bet that is almost never made is not graded, a usual one is"
   const mine = parse("QsQd");
   for (const [weight, want] of [[0.01, "unsure"], [0.4, "best"]]) {
     const x = { street: 3, at: 1, state: "wait", did: "c", d: { street: 3, hero: { cards: mine, seat: 1 }, board: parse(board), pot: 15, toCall: 5, seats: [{ bet: 5, stack: 45 }, { bet: 0, stack: 50 }] } };
-    const spot = { street: 3, from: 0, seats: [0, 1], req: { board, hero: 1, ranges: [all.map((c) => [c, 1]), [[combo(...mine), 1]]] } };
+    const spot = { street: 3, from: 0, seats: [0, 1], known: true, req: { board, hero: 1, ranges: [all.map((c) => [c, 1]), [[combo(...mine), 1]]] } };
     const solve = async () => ({ exploit: 0.001, nodes: [{ at: 1, chosen: 1, acts: [{ t: "f" }, { t: "c" }], hands: [[combo(...mine), 1, [0, 1], [0, 8]]], foe: all.map((c) => [c, weight]) }] });
     await bot.gradeSpot({ h: { log: [{ street: 3, t: "b", to: 500 }, { street: 3, t: "c" }] }, hero: 1 }, spot, [x], solve, NodeView);
     assert.equal(x.state, "graded", x.why);

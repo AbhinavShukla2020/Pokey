@@ -10,7 +10,7 @@
 import { mixSaid, nearly, openOf, turnedSay } from "./close-opens.js";
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, className, classOf, combo, names as cardNames, name as cardName, prettyAll, read, texture } from "./cards.js";
-import { GRADES, RARE_SAYS, SEATS, STREETS, actLabel, counts, grade, isAggro, labelOf, offLine, price, toneOf } from "./model.js";
+import { GRADES, HINT_SAY, RARE_SAYS, SEATS, STREETS, actLabel, counts, grade, isAggro, labelOf, offLine, price, toneOf } from "./model.js";
 import { inBB, publicLog, token } from "./dealer.js";
 import { closest, gradeFlop, gradePreflop, libraryRanges, matchFlop, note, walkFlop } from "./playbot.js";
 import { flopSizesOf, nearest, sizesOf } from "./hhparse.js";
@@ -124,6 +124,7 @@ export class HandSolve {
     // The ranges after the flop come from the same charts, so a raise size they do not know is said on every street.
     if (x.street && this.doubt && !d.doubt) Object.assign(d, { doubt: this.doubt }), extra = { ...extra, why: [extra.why, this.doubt].filter(Boolean).join(" ") };
     if (offLine(d) && !(i !== null && counts(grade(d, i)))) extra = { ...extra, why: [extra.why, RARE_SAYS].filter(Boolean).join(" ") };
+    if (extra.hint) d.hint = true;
     Object.assign(x, { state: "done", from, d, rough: !!this.guess && x.street > 0, bare: !!(this.guess || this.bare) && x.street > 0, chosen: i, g: i === null ? null : grade(d, i), ...extra });
     this.tell();
   }
@@ -244,10 +245,11 @@ export class HandSolve {
     const { r, forced } = await this.rangesAt(first.at);
     const live = first.seats.map((q, i) => (q.folded ? -1 : i)).filter((i) => i >= 0);
     const board = hand.board.slice(0, from + 2);
+    const hint = from > 1 && !this.ranges; // from the flop on the ranges are only as good as a stored flop makes them (HINT_SAY)
     const story = { ...hand, acts: f.h.log.map((e) => ({ s: e.street, p: e.p, t: e.t, to: e.to === undefined ? undefined : inBB(e.to), allin: e.allin })) };
     const shape = st.map((q) => ({ ...q, act: q.act ? q.at : undefined }));
     const tree = new Tree({
-      ranges: live.map((p) => r[p]), board, pot: first.pot, stacks: live.map((p) => first.seats[p].stack),
+      ranges: live.map((p) => r[p]), board, hint, pot: first.pot, stacks: live.map((p) => first.seats[p].stack),
       // Every bet that was made is one the solver may make too, or the answer would go by another price.
       ...(from > 1 ? { sizes: sizesOf(story, shape, from) } : { sizes: flopSizesOf(story, shape) || undefined, late: { 2: sizesOf(story, shape, 2), 3: sizesOf(story, shape, 3) } }),
     });
@@ -286,7 +288,7 @@ export class HandSolve {
         if (x.state === "wait") {
           const t = sum(q.freq) || 1;
           this.done(x, { ...x.n.d, kind: "postflop", key: "hand|" + x.at, street: a.s, board: x.step.board, pot: v.pot, toCall: v.toCall, acts: v.acts, freq: q.freq.map((y) => y / t), ev: q.ev, view: v, tree, steps: [...steps] }, i, "solver", {
-            exploit: v.exploit, forced, why: i >= 0 && isAggro(a) && !v.acts[i].allin && Math.abs(Math.log(v.acts[i].to / a.to)) > 0.12 ? `Your size was compared with ${actLabel(v.acts[i], { pot: v.pot }).toLowerCase()}, the nearest one solved.` : "",
+            exploit: v.exploit, forced, ...(hint && { hint }), why: i >= 0 && isAggro(a) && !v.acts[i].allin && Math.abs(Math.log(v.acts[i].to / a.to)) > 0.12 ? `Your size was compared with ${actLabel(v.acts[i], { pot: v.pot }).toLowerCase()}, the nearest one solved.` : "",
           });
         }
       }
@@ -334,7 +336,7 @@ export class HandSolve {
     const doubt = fold > 0.5 && equity !== null && need !== null && equity > need + 0.05;
     const holds = foes.map((q) => `${SEATS[this.hand.n][this.small.keep[q.i]]}: ${rangeMakeup(r[q.i], step.board).list.filter((m) => m.share > 0.06).slice(0, 5).map((m) => `${m.cat} ${pct(m.share)} (${m.eg.split(" ").slice(0, 3).join(" ")})`).join(", ")}`);
     const good = players === 2 && two.every((q) => q.from === "solver") && two[0].exploit !== null;
-    this.done(x, d, closest(acts, x.n.did), good ? "solver" : "sampled", { spread, players, forced, equity, need, doubt, holds, exploit: good ? Math.max(...two.map((q) => q.exploit)) : null });
+    this.done(x, d, closest(acts, x.n.did), good ? "solver" : "sampled", { ...(x.street > 1 && !this.ranges && good && { hint: true }), spread, players, forced, equity, need, doubt, holds, exploit: good ? Math.max(...two.map((q) => q.exploit)) : null });
   }
 }
 
@@ -352,6 +354,7 @@ function exactness(x) {
   if (x.state === "wait") return "Not solved yet.";
   if (x.state === "none") return x.why;
   if (x.from === "chart") return "From the preflop charts. They come from self-play, so read 60% as mostly.";
+  if (x.hint) return HINT_SAY;
   if (x.from === "library") return `From a stored flop, ${within(x.exploit)} for its bet sizes.`;
   if (x.bare && x.from !== "sampled") return "An estimate: the charts have no good answer for how the betting went before the flop, so the ranges are a guess. This is not graded.";
   if (x.from === "solver") return `Solved for two players, ${within(x.exploit ?? 0)} for its bet sizes. Both ranges are worked out from the earlier betting, so they are estimates.`;
@@ -386,11 +389,12 @@ export function doubtSay(x) {
   if (x.doubt) return `The estimate leans to folding, although your hand wins often enough for the price.${x.street < 3 ? " That can be right, because more bets can follow." : ""} Treat the spot as close.`;
   return x.spread > 0.25 ? "Two estimates disagreed, so treat the spot as open." : "";
 }
-export const unsure = (x) => x.from === "sampled" || !!x.bare;
+export const unsure = (x) => x.from === "sampled" || !!x.bare || !!x.hint;
 /** A grade in words. Estimates are never called mistakes. */
 export function verdict(x) {
   if (x.state !== "done" || !x.g) return null;
   if (!unsure(x)) return { text: labelOf(x.g), tone: counts(x.g) ? toneOf(x.g) : "" };
+  if (x.hint) return { text: "Estimate", tone: "" };
   const f = isAggro(x.d.acts[x.chosen]) ? sum(x.d.freq.filter((_, i) => isAggro(x.d.acts[i]))) : x.d.freq[x.chosen];
   if (x.spread > 0.25 || x.doubt) return { text: "No clear answer", tone: "" };
   return f >= 0.3 ? { text: "Fits the estimate", tone: "ok" } : f < 0.1 ? { text: "The estimate plays it differently", tone: "warn" } : { text: "Close in the estimate", tone: "" };
@@ -441,6 +445,7 @@ export function handFacts(hand, solve, { focus = null, short = false } = {}) {
       if (x.g && !unsure(x)) line += graded(x);
       // Shares and values of one solution must agree; where they do not, neither is fit to be quoted closely.
       if (x.d.ev && x.d.freq.some((f, i) => f >= 0.15 && Math.max(...x.d.ev) - x.d.ev[i] > Math.max(3 * (x.exploit || 0), 0.03) * x.d.pot)) line += " The shares and the EVs do not fit together here, so this decision is not settled: say which way it leans, by the EVs, and give no shares.";
+      if (x.hint) line += " This is not graded. Do not call the player's choice right or wrong and do not say what it costs.";
       if (x.why) line += ` ${x.why}`;
       line += ` How exact: ${howSure(x, hand)}`;
       if (x.equity !== undefined && x.equity !== null) line += ` Against everyone still in at once the hand has about ${pct(x.equity)} equity; an equal share would be ${pct(1 / x.players)}. Ranges estimated from the betting: ${x.holds.join("; ")}.`;
