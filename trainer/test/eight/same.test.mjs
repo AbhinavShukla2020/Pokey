@@ -162,7 +162,9 @@ test("Practice deals them at the player's table, and nothing else", { timeout: 2
     const names = new Set();
     for (const id of ["open", "bb-defend", "cbet-ip", "vs-cbet"]) for (let i = 0; i < (id.includes("cbet") ? 4 : 40); i++) {
       // The flop solved above serves every table, so no other is needed.
-      const d = await D.drill(id).make({ wide: false, stored: true });
+      // With one flop to choose from every hand tried can be an uncertain one, which is not dealt.
+      const make = (left) => D.drill(id).make({ wide: false, stored: true }).catch((e) => (left && /No spot came up/.test(e.message) ? make(left - 1) : Promise.reject(e)));
+      const d = await make(3);
       assert.equal(d.seats.length, n, `${id} at ${n}`);
       assert.ok(D.isSure({ k: d.key }), d.key);
       assert.ok(d.seats.slice(2, n - 4).every((s) => s.folded && !s.hero), d.key);
