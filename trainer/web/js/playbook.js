@@ -99,7 +99,7 @@ export function flopKind(cards) {
 /** Everything a turn card does: a higher card can bring the flush as well. */
 export function turnKinds(flop, card) {
   const out = [];
-  if (flop.filter((c) => suit(c) === suit(card)).length === 2) out.push("flush");
+  if (flop.filter((c) => suit(c) === suit(card)).length > 1) out.push("flush");
   if (flop.every((c) => rank(card) > rank(c))) out.push("over");
   if (flop.some((c) => rank(c) === rank(card))) out.push("pair");
   return out.length ? out : ["blank"];

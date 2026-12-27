@@ -3,7 +3,7 @@
 // nothing is solved for it. What cannot be graded is left out and told. Never a word of praise for a plan that was not tested, or for the part of it
 // that was not. Stored flops cannot tell reliably whether a small or a big bet is better (roughSizes in model.js): there both count as a bet.
 import { counts, grade, kindOf } from "./model.js";
-import { DOES, HANDS, checkOf, doing, handsOn, meant, planSay, says, signOf, whereSay } from "./playbook.js";
+import { DOES, HANDS, checkOf, doing, handsOn, kindOfHand, meant, planSay, says, signOf, uidOf, whereSay } from "./playbook.js";
 import { planFlops, planReach, wholeFlop } from "./drills.js";
 import { closeUnder, recorded } from "./menu.js";
 import { usable } from "./range-spots.js";
@@ -55,13 +55,16 @@ function gradeOf(word, d, at, coarse) {
 }
 
 /** An empty count, and one more flop (wholeFlop) added to it. */
-export const begin = (coarse = false) => ({ coarse, flops: [], total: 0, all: zero(), by: {}, wrong: [] });
+export const begin = (coarse = false) => ({ coarse, flops: [], total: 0, none: 0, all: zero(), by: {}, wrong: [] });
 export function count(t, p, flop) {
   const here = zero();
   for (const { d, w } of flop.all) {
     t.total += w;
     const s = says(p, d);
-    if (!s) continue; // the plan is silent about this hand
+    if (!s) {
+      if (p.does[kindOfHand(d.hero.cards, d.board)]) t.none += w; // it says something that cannot be done there: no raise is left in the solution
+      continue; // otherwise it is silent about this hand
+    }
     const g = gradeOf(s.word, d, s, t.coarse);
     const row = (t.by[s.hand] ??= { ...zero(), acts: {} });
     for (const x of [t.all, here, row]) put(x, g, w, d.pot);
@@ -70,7 +73,7 @@ export function count(t, p, flop) {
       const other = gradeOf(word, d, null, t.coarse);
       if (other) put((row.acts[word] ??= zero()), other, w, d.pot);
     }
-    if (counts(g) && g.score < 100) t.wrong.push({ c: d.hero.cards, b: d.board, k: d.key, h: s.hand, a: s.i, to: d.freq.indexOf(Math.max(...d.freq)), acts: d.acts, pot: d.pot, loss: (g.loss || 0) / d.pot, w });
+    if (counts(g) && g.score < 100) t.wrong.push({ c: d.hero.cards, b: d.board, k: d.key, p: d.seats[d.hero.seat].name, h: s.hand, a: s.i, to: d.freq.indexOf(Math.max(...d.freq)), acts: d.acts, pot: d.pot, loss: (g.loss || 0) / d.pot, w });
   }
   t.flops.push({ b: flop.board, ok: here.ok, bad: here.bad, cost: here.ok + here.bad ? here.cost / (here.ok + here.bad) : 0 });
   return t;
@@ -83,9 +86,10 @@ const round = (x, n = 4) => Math.round(x * 10 ** n) / 10 ** n;
 
 /**
  * What the count comes to, small enough to be kept with the plan:
- * {sign, t, flops: [board], right, cost, bb, unsure, silent, by: [{h, n, right, cost, act, better?, gain?}], show: [{c, b, k, h, a, to, loss}], how}
+ * {sign, t, flops: [board], right, cost, bb, unsure, silent, by: [{h, n, right, cost, act, better?, gain?}], show: [{c, b, k, p, h, a, to, loss}], how}
  *   right   share of the graded hands where the plan's play is right; cost what it gives up each time, as a share of the pot, and in bb
- *   unsure  share of the plan's hands nobody can grade; silent: share of all hands the plan says nothing about
+ *   unsure  share of the plan's hands nobody can grade; silent: share of all hands the plan says nothing about; none: share where what it says cannot
+ *           be done in our solutions, which have no raise over a raise
  *   better  another play for that kind of hand that loses clearly less
  *   coarse  bet sizes were not judged; `act` and `better` are then "bet" for any size
  *   how     "holds" (and with no kind of hand it goes wrong), "cheap" (often not the best play, and it hardly matters), "mostly", "loses", or "few" (too little to say anything)
@@ -109,7 +113,7 @@ export function sumUp(t, p, now = Date.now()) {
     return kindOf(x.acts[x.a]) + x.to !== kindOf(x.acts[x.to]) + x.a && !seen.has(k) && seen.add(k);
   }).slice(0, 3).map(({ acts, w, ...x }) => ({ ...x, loss: round(x.loss), acts: acts.map((a) => a.t + (a.to ?? "") + (a.allin ? "!" : "")) }));
   return {
-    sign: signOf(p), t: now, ...(t.coarse && { coarse: true }), flops: t.flops.map((x) => x.b), right: round(right, 3), cost: round(cost), bb: round(per(all, "bb"), 3), unsure: round(1 - graded(all) / (all.w || 1), 2), silent: round(1 - all.w / (t.total || 1), 2), by, show,
+    sign: signOf(p), t: now, ...(t.coarse && { coarse: true }), flops: t.flops.map((x) => x.b), right: round(right, 3), cost: round(cost), bb: round(per(all, "bb"), 3), unsure: round(1 - graded(all) / (all.w || 1), 2), silent: round(1 - (all.w + t.none) / (t.total || 1), 2), ...(t.none > 0 && { none: round(t.none / (t.total || 1), 2) }), by, show,
     how: few ? "few" : cost < LITTLE && !by.some(wrongWith) ? (right >= 0.85 ? "holds" : "cheap") : cost < MUCH && right >= 0.7 ? "mostly" : cost < LITTLE ? "cheap" : "loses",
   };
 }
@@ -124,7 +128,7 @@ const handSay = (h) => HANDS.find((x) => x[0] === h)[2];
 export function verdict(p, c, money = (x) => `${x.toFixed(2)} bb`) {
   if (!c) return { head: "Not checked yet", tone: "soft", lines: ["Nobody knows yet whether this plan is any good."] };
   const n = c.flops.length;
-  const left = [c.unsure >= 0.1 && `${outOf(c.unsure).replace("0 of 10", "1 of 10")} hands could not be graded: too close, or our answer is not sure enough. They are left out.`, c.silent >= 0.02 && "It says nothing about some kinds of hands. Those were not tested."].filter(Boolean);
+  const left = [c.unsure >= 0.1 && `${outOf(c.unsure).replace(/^0 of/, "1 of")} hands could not be graded: too close, or our answer is not sure enough. They are left out.`, c.silent >= 0.02 && "It says nothing about some kinds of hands. Those were not tested.", c.none > 0 && "Our solved flops have no further raise here. So the hands you would raise once more were not tested."].filter(Boolean);
   if (c.how === "few") return { head: "Too little to say", tone: "soft", lines: [n < FLOPS ? `Only ${n} flop${n === 1 ? " was" : "s were"} looked at. It takes ${FLOPS} to say anything.` : "Most of these hands cannot be graded, so this plan is neither right nor wrong for us.", ...left] };
   const bad = c.by.filter(wrongWith).sort((a, b) => b.n * b.cost - a.n * a.cost);
   const wrong = bad.length ? `It goes wrong with ${listed(bad.map((x) => handSay(x.h)))}.` : "";
@@ -139,8 +143,8 @@ export function verdict(p, c, money = (x) => `${x.toFixed(2)} bb`) {
 
 /** The actions of one of `show`, as in model.js. */
 export const actsOf = (x) => x.acts.map((s) => ({ t: s[0], to: s.length > 1 ? parseFloat(s.slice(1)) : undefined, allin: s.endsWith("!") }));
-/** One of `show` as a spot for Practice (go("practice", {spot})). */
-export const asSpot = (p, x) => ({ k: x.k, c: x.c, b: x.b, s: x.b.length - 2, acts: x.acts, pot: x.pot });
+/** One of `show` as a spot for Practice (go("practice", {spot})). The seat and the drill are what others like it are looked for by (similar() in drills.js). */
+export const asSpot = (p, x) => ({ d: "book-" + (uidOf(p) || "new"), k: x.k, p: x.p, c: x.c, b: x.b, s: x.b.length - 2, acts: x.acts, pot: x.pot });
 
 /**
  * Check a plan on `flops` stored flops, one after another; those whose file cannot be loaded or that do not lead there are passed over.

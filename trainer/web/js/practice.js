@@ -1770,7 +1770,7 @@ export async function show(el, opts = {}) {
       dealt = true;
       return d;
     };
-    start(el, { mode: "drill", d: { id: opts.spot.d || "example", street: opts.spot.s, make, own: true }, title: "From the tutor", exit });
+    start(el, { mode: "drill", d: { id: opts.spot.d || "example", street: opts.spot.s, make, own: true }, title: /^book-/.test(opts.spot.d) ? "My plan" : "From the tutor", exit });
   }
   else if (opts.mode === "review" && !cards().length) {
     picker(el);

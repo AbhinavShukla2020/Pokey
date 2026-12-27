@@ -26,7 +26,7 @@ import { parseRange } from "./theory.js";
 import { ROUGH, outOfOrder, disorder } from "./tutor-facts.js";
 import { drillNames, drillWeights, flatten, handKind } from "./leaks.js";
 import * as store from "./store.js";
-import { flopFits, kindOfHand, planName, planOf, planSay, seatNo, handsOn, turnFits, uidOf } from "./playbook.js";
+import { flopFits, kindOfHand, planBehind, planName, planOf, planSay, seatNo, handsOn, turnFits, uidOf } from "./playbook.js";
 import { SURE, onlySure, sureLine } from "./trust.js";
 import { balance, clearHand, eased, leadOf, narrow, splitOf } from "./beginner.js";
 import { noLonger } from "./guessed-answers.js";
@@ -1216,7 +1216,7 @@ async function alike(a, opt) {
     const others = flops().flatMap((e) => tellAt(e, from.players || 6) || []).filter((e) => lineKey(e) === lineKey(from) && canon(e.board) !== canon(from.board) && alike(e) >= Math.max(1, look.length - 1));
     const best = others.filter((e) => alike(e) === Math.max(...others.map(alike)));
     const kind = handKind(a);
-    const facing = a.d === "vs-raise" ? "raise" : a.acts.some((x) => x[0] === "f") ? "bet" : "check";
+    const facing = a.d === "vs-raise" || planBehind({ drill: a.d })?.facing === "raise" ? "raise" : a.acts.some((x) => x[0] === "f") ? "bet" : "check";
     if (!best.length && !onHand(from)) throw noFlop(GONE);
     const sides = (best.length && (Math.random() < 0.6 || !onHand(from)) ? best : [from]).map((entry) => ({ entry, p }));
     // Asked for by its own hand: a spot the solver is less sure of has look-alikes too, whatever its drill deals by itself.
