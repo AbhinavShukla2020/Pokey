@@ -111,6 +111,8 @@ export function teller(deps) {
       if (old) return tell(me.last);
       if (old === undefined) start(me);
     },
+    /** Whether a new spot may be asked about at all just now: only then is room held for the answer. */
+    may: () => full() && !resting() && kept.count() < DAILY,
     /** The page is seen again, the connection is back or the setting changed. */
     wake() { if (now && !now.timer) start(now); },
     stop: drop,
