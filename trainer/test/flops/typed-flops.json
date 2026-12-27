@@ -1,0 +1,17 @@
+{
+  "what": "The rule for showing a flop solved by the device's own solver in Study, as a strategy without grades or costs, and the flops it is judged on. Written down before those flops were looked at.",
+  "stop": "The solver aims at an estimate of its own of 0.14% of the pot. A flop is shown only if the estimate has come to 0.15% or less when the time is up; otherwise nothing is shown and the app says why.",
+  "limits": { "trueLoss": 0.003, "favouriteCosts": 0.01, "misses": 0 },
+  "trueLoss": "What a player loses who plays the fast solution's flop play against the exact solver's best answer, as a share of the pot, on every flop and for either player.",
+  "favourite": "On every flop, for every hand at every flop decision whose way there has no action under 5% of a range: the play the fast solution makes most is no mistake that costs over 1% of the pot.",
+  "clarifiedAfterSeeingTheFirstEight": [
+    "A mistake is what the app calls one: the exact solver does not play it most, and plays it under 15% of the time. Without this the exact solver fails too: solved again, its own favourite differs from the stored one at over 1% of the pot on 2 of the 8.",
+    "The stop was 0.3% and became 0.15% because of these 8: at 0.3% and at 0.2% two of them miss the second limit, at 0.14 to 0.15% none does. So they cannot prove it."
+  ],
+  "seen": ["btn-bb4-AcJsTs", "btn-bb4-KsJh4c", "co-btn4-As6d2h", "btn-bb34-AcJsTs", "co-btn3-Kh9s9c", "btn-sb3-As6d2h", "utg-hj-As6d4d", "hj-co-9c7h2h"],
+  "judgedOn": {
+    "running when this was written; the true loss of two of them had been read, their plays had not": ["co-bb-Jh3h3c", "btn-bb-8c5s3h", "btn-bb-Qs7h4h", "sb-bb-Jh7s4s"],
+    "chosen by the smallest sha256 of 'typed-flops-2612 ' + id within a pot, stopped at 0.15%": ["btn-bb-7s3h3d", "sb-bb-AcJsTs", "hj-bb-7s3h3d", "hj-btn-KsJh4c", "btn-bb3-8c5s3h"]
+  },
+  "ifOneMisses": "Typed flops stay hidden. The stop is not moved again."
+}
