@@ -119,7 +119,7 @@ export class HandSolve {
     const i = chosen >= 0 ? chosen : null;
     // The ranges after the flop come from the same charts, so a raise size they do not know is said on every street.
     if (x.street && this.doubt && !d.doubt) Object.assign(d, { doubt: this.doubt }), extra = { ...extra, why: [extra.why, this.doubt].filter(Boolean).join(" ") };
-    if (offLine(d)) extra = { ...extra, why: [extra.why, RARE_SAYS].filter(Boolean).join(" ") };
+    if (offLine(d) && !(i !== null && counts(grade(d, i)))) extra = { ...extra, why: [extra.why, RARE_SAYS].filter(Boolean).join(" ") };
     Object.assign(x, { state: "done", from, d, rough: !!this.guess && x.street > 0, bare: !!(this.guess || this.bare) && x.street > 0, chosen: i, g: i === null ? null : grade(d, i), ...extra });
     this.tell();
   }

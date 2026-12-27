@@ -591,7 +591,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
     sizes && h("p.pr-better", sizes),
     d.wide && !d.proxy && !d.doubt && h("p.soft", WIDE),
     d.proxy && h("p.soft", "The solver never plays your hand this way, so these numbers belong to the closest hand that gets here: ", h("span.cards", d.proxy.map((c) => card(c, { small: true })))),
-    d.rough && !d.proxy && h("p.soft", RARE_SAYS, " It does not count towards your progress."),
+    d.rough && !d.proxy && h("p.soft", ...(counts(g) ? ["The solver seldom takes this line, so this answer"] : [RARE_SAYS, " It"]), " does not count towards your progress."),
     d.doubt && h("p.soft", d.doubt),
     d.note && h("p.soft", unit().text(d.note)),
     coach.el, rest, tools,
@@ -1260,7 +1260,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   const list = (es, lead, bar) => h("div.pr-list", es.map((e) => h("button", { type: "button", onclick: () => reopen(e) },
     h("span.cards", e.d.hero.cards.map((c) => card(c, { small: true }))),
     h("span", h("b", lead ? lead(e) : e.d.title), h("small", e.a.sm && isAggro(e.d.acts[e.i]) ? (e.d.acts[e.i].t === "b" ? "bet" : "raise") : lower(actLabel(e.d.acts[e.i], { pot: potOf(e.d) }))), bar?.(e)),
-    h("span.num", { class: judged(e) ? tone(e.g) : "soft" }, !counts(e.g) ? labelOf(e.g) : !judged(e) ? "Not graded" : e.g.close && !closeSize(e.d, e.i, e.g) ? "Close" : GRADES[e.g.grade].label, h("small", e.g.loss > 0.004 && !e.d.rough && !e.d.proxy ? gain(-e.g.loss) : "")))));
+    h("span.num", { class: judged(e) ? tone(e.g) : "soft" }, !counts(e.g) ? labelOf(e.g) : !judged(e) && !e.d.rough ? "Not graded" : e.g.close && !closeSize(e.d, e.i, e.g) ? "Close" : GRADES[e.g.grade].label, h("small", e.g.loss > 0.004 && !e.d.rough && !e.d.proxy ? gain(-e.g.loss) : "")))));
   function reopen(e) {
     if (e.bare) return void whole(e).then(() => root.isConnected && !gone && reopen(e), () => toast("This hand cannot be opened."));
     const keep = [...root.children].map((x) => [x, [...x.childNodes]]);

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const dir = fileURLToPath(new URL("./claims/", import.meta.url));
 process.env.FLOPS = dir;
-const { TIPS, judge, sample, seldom } = await import("./claims.mjs");
+const { TIPS, judge, sample, seldom, settledPrice } = await import("./claims.mjs");
 const { BANNED, plainPost, plainPre, sentences } = await import("./plain-claims.mjs");
 const { preTruth } = await import("./pre-claims.mjs");
 const { decision, drills, load, stop } = await import("./app.mjs");
@@ -16,7 +16,7 @@ const { times } = await load("plain.js");
 const { opening } = await load("tutor-lead.js");
 after(stop);
 
-const know = { TIPS, judge, seldom };
+const know = { TIPS, judge, seldom, settled: settledPrice };
 const all = [];
 for await (const x of sample(dir, 7)) all.push(x);
 
@@ -127,10 +127,27 @@ test("short, without figures, and not the same words every hand", () => {
   assert.ok(new Set(run.map((p) => p.tip)).size >= 10, `${new Set(run.map((p) => p.tip)).size} rules in 30 hands`);
 });
 
+test("the words fit the hand: a draw is no showdown hand, a hand that beats half is no bluff, nothing is said twice", () => {
+  let n = 0;
+  for (const { d } of all) for (const i of d.acts.keys()) {
+    const p = why(d, i).plain;
+    if (!p) continue;
+    n++;
+    const at = `${d.key} ${d.hero.cards}: ${p.text}`;
+    const draw = d.street < 3 && /draw|gutshot/.test(p.text.match(/^.*?\bYour [^.]*/)?.[0] || "");
+    if (draw) assert.doesNotMatch(p.text, /cheap showdown|pure bluff/, at);
+    if (d.meet.beats >= 0.4) assert.doesNotMatch(p.text, /A bluff only works|while you are behind|You are behind right now/, at);
+    assert.doesNotMatch(p.text, /\. But [^.]*\. But |, but [^.]*\. But [^.]*\. But /, at);
+    assert.ok(!(/cheap showdown/.test(p.text) && /keep it small|keep the pot small/.test(p.text)), at);
+    assert.ok(!(/Only a raise goes wrong/.test(p.text) && /raise (is fine|comes too close)/.test(p.text)), at);
+  }
+  assert.ok(n > 200, `${n} texts`);
+});
+
 test("an answer in doubt is called that and not explained", () => {
   const l = all.filter(({ d }) => seldom(d));
   assert.ok(l.length > 3);
-  for (const { d, t } of l) assert.match(why(d, t.at).plain.text, /^There is no sure answer here\..*uncertain\.$/);
+  for (const { d, t } of l) if (!settledPrice(t, d)) assert.match(why(d, t.at).plain.text, /^There is no sure answer here\..*uncertain\.$/);
 });
 
 test("Claude is told the words the player has read, and to keep to one number", () => {

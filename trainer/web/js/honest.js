@@ -6,7 +6,7 @@
 //   verdict(d, i)   "Folding is a big mistake here.": the first sentence under a wrong answer, "" where there is nothing to call wrong.
 //                   An open that was measured to be close (close-opens.js) is called close there, and no mistake
 import { againstChart, closeness, openOf } from "./close-opens.js";
-import { closeSize, counts, grade, kindOf, labelOf, mainOf } from "./model.js";
+import { byPrice, closeSize, counts, grade, kindOf, labelOf, mainOf } from "./model.js";
 
 export const HONEST = `Being honest, brutally so:
 - Verdict first. When the player made or proposes a play, the first sentence says whether it is right, wrong or too close to call. Call a mistake a mistake, say in plain words what it costs, a little or a lot, as far as the facts show it, and then why. No warm-up and no cushion: never "good try", "nice idea", "an easy one to miss" or "but overall you did well".
@@ -53,7 +53,7 @@ export function verdict(d, i, { simple } = {}) {
   // Without a value nobody knows what it costs, only how often the solver does it. Where even that is graded mildly, the chart is not sure enough.
   const often = d.freq.reduce((n, f, j) => n + (kindOf(d.acts[j]) === k ? f : 0), 0);
   // The solver calls too much against a 3-bet from a blind: that a call is wrong there is certain all the same, the rest is not.
-  const loose = d.wide && !(k === "call" && best === "fold");
+  const loose = d.wide && !(k === "call" && best === "fold") && !byPrice(d); // what the price settles holds for far other hands too
   if (g.loss === null) return loose ? `${act} is probably a mistake here.` : g.grade !== "inaccuracy" ? `${act} is a mistake here.` : often >= 0.15 ? `${act} is probably a small mistake here.` : often >= 0.04 ? `${act} is wrong here most of the time.` : `${act} is probably a mistake here.`;
   const size = g.grade === "inaccuracy" && never(often) && !openOf(d) ? "mistake" : g.grade;
   // Flops with three and more players are solved roughly.

@@ -4,6 +4,7 @@ import { sum } from "./util.js";
 import { CLASS, COMBOS, name, parse } from "./cards.js";
 import { leanAgainst, live, solveSpot, solvedNode } from "./engine.js";
 import { listOf, stored } from "./stored.js";
+import { RARE } from "./model.js";
 
 const NC = 1326;
 /** Bet sizes for a turn, unless a tree brings its own: small, big and an overbet. `turn_sizes` in the engine has the same ones for stored turns. */
@@ -50,6 +51,8 @@ const blocked = (c, card) => COMBOS[c][0] === card || COMBOS[c][1] === card;
  *   reach: [Float32Array(1326), Float32Array(1326)]  both ranges at this point
  *   at(combo) -> {freq, ev} or null, mix: overall frequency per action, ev: average value
  *   rare: the smallest share of a range that took any action on the way here (1 at the start)
+ *   seldom: [oop, ip], the same for each player's own actions; then: both ranges as they were before the first action under
+ *   model.RARE, or undefined where there was none. model.byPrice() rests on these two
  *   source: "library" or "live", exploit: distance from equilibrium as a share of the pot
  */
 export class NodeView {
@@ -201,19 +204,22 @@ export class Tree {
     return { player: s.p, acts: s.acts, hands };
   }
 
-  /** The smallest share of a range that took any action on the way to `key`: 1 at the start. model.RARE is the line below which nothing is graded. */
-  rarest(key) {
+  /** {rare, seldom, then} on the way to `key`, see NodeView. model.RARE is the line below which nothing is graded. */
+  way(key) {
     const steps = key ? key.split(".") : [];
     while (/[cdhs]/.test(steps.at(-1) || "")) steps.pop();
-    if (!steps.length) return 1;
+    if (!steps.length) return { rare: 1, seldom: [1, 1] };
     const i = +steps.pop();
     const v = this.cache.get(steps.join("."));
-    return v ? Math.min(v.rare ?? 1, v.mix[i] ?? 1) : 1;
+    if (!v) return { rare: 1 };
+    const share = v.mix[i] ?? 1;
+    const seldom = v.seldom?.map((x, p) => (p === v.player ? Math.min(x, share) : x));
+    return { rare: Math.min(v.rare ?? 1, share), seldom, then: v.then || (share < RARE ? v.reach : undefined) };
   }
   keep(key, from, n, extra) {
     const p = n.player;
     const acts = n.acts.map((a) => ({ ...a, allin: a.to !== undefined && a.to >= from.bets[p] + from.stacks[p] - 0.011 || undefined }));
-    const v = new NodeView({ ...from, ...extra, ...n, acts, street: from.board.length - 2, rare: this.rarest(key) });
+    const v = new NodeView({ ...from, ...extra, ...n, acts, street: from.board.length - 2, then: undefined, ...this.way(key) });
     this.cache.set(key, v);
     return v;
   }
