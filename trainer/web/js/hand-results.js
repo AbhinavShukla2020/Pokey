@@ -12,7 +12,7 @@ import { SEATS, STREETS, counts, grade, margin, lateGrade } from "./model.js";
 import { HandSolve, unsure } from "./hand-solve.js";
 import { follow as steps } from "./hand.js";
 
-const RULES = 3; // goes up when hands are solved or graded another way
+const RULES = 4; // goes up when hands are solved or graded another way
 const FULL = 6; // hands kept with their whole solutions
 /** Which charts an answer came from: after new ones the hand is worked out afresh. */
 const charts = () => `${RULES}|${(globalThis.pokeyData?.tables || []).map((f) => String(f).slice(-24)).join(",")}`;
