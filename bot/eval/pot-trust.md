@@ -33,7 +33,25 @@ The third limit is met everywhere: when the app says "wrong", that is false in 1
 | co-btn | 10%, 15%, 1% | 0.90 / 0.29 | not solved | 15% | says too little |
 | small blind calls | none of 45 | nearest 1.97 / 0.63 | - | 37% | closed |
 | other calls in position | none of 45 | nearest 0.78 / 0.44 | - | 16% | closed |
-| utg-bb, hj-bb, co-bb | 6%, 15%, 0 | 1.03 +-0.11 / 0.18 +-0.06 | **not confirmed**: chosen and counted on the same 7 flops | 67% | promising, about $4 to confirm |
+| utg-bb, hj-bb, co-bb | 6%, 15%, 0 | 1.03 +-0.11 / 0.18 +-0.06 | confirmed on 12 new flops, next section | 67% | **passes** |
+
+## The 6% line for the big blind's calls: confirmed on new flops
+Second addendum of the plan. "Wrong" only from a loss of 6% of the pot, below that no grade; else as today. Twelve flops never seen before, four a pot, the next ones of the same draws; pots weighted by stored flops (120, 83, 50). Output: `pot-trust/six.txt`.
+
+| | Turned % | Large % | "Wrong" marks false % | Graded % | Plays called wrong % | |
+|---|---|---|---|---|---|---|
+| **6% line, the three pots** | 1.21 +-0.09 | 0.18 +-0.05 | 0.1 | 69 | 6.6 | **passes** |
+| Today's line, same flops | 1.56 +-0.13 | 0.32 +-0.05 | 2.7 | 75 | 12.3 | fails, narrowly |
+| 6% line, utg-bb alone | 1.52 +-0.10 | 0.23 +-0.09 | 0.3 | 67 | 5.3 | no verdict; a hair over 1.5 |
+| 6% line, hj-bb alone | 0.99 +-0.23 | 0.15 +-0.08 | 0.1 | 70 | 7.8 | no verdict |
+| 6% line, co-bb alone | 0.85 +-0.17 | 0.08 +-0.04 | 0.0 | 73 | 7.7 | no verdict |
+| 6% line, btn-bb, 10 flops of before | 0.52 +-0.06 | 0.06 +-0.02 | 0.1 | 67 | 8.5 | today's line: 0.73 / 0.12, 74% graded, 15.5% called wrong |
+
+- **What one shared line costs**: over all four pots 68.8% of the plays are graded, not 74.9%. All of the loss is in "wrong" marks: about half of them go (12.3 to 6.6%, for btn-bb 15.5 to 8.5%). A play made seldom that loses 1.5 to 6% of the pot would get no grade.
+- btn-bb does not need the line: it passes with today's.
+- With the charts of 23 December alone the 6% line would miss (2.62 / 0.48). The pass is for the mean of the three sources, as planned.
+- **An early look**: the count ran once by mistake when 18 of the 36 solves were there (1.16 / 0.18, no verdict). Flops, line and rule stayed as committed; the rest was solved and counted then.
+- The first launch stopped half way when the Mac slept; four calls that never started were solved in the second.
 
 ## How much hangs on one source
 The charts of 23 December are the farthest from the app's. Without them, looked at after the count and so no verdict: co-btn 2.35 / 0.53, other calls in position 3.24 / 1.27, small blind calls 2.74 / 0.54, 3-bet pots 3.08 / 0.98 and 2.87 / 0.83: they fail all the same.
@@ -43,7 +61,7 @@ If somebody can show that the narrow raise is an error, sb-bb is the first kind 
 ## What to do
 - Open none of the held-back kinds: **0 of the 851 flops**. 544 of them belong to kinds that were tested and fail; 307 to kinds that were not tested (5 bb opens 180, raises to 4.2 bb 60, iso 48, 4-bets 13, sb-bb3 6).
 - By the same limits co-btn, utg-btn, hj-btn, utg-co, hj-co and utg-hj (144 flops) do not belong among the dealt ones. They are no better than the 3-bet pots that are held back.
-- The big blind's calls against UTG, HJ and CO (253 flops): on the edge. Confirm the line "wrong only from 6% of the pot" on new flops before using it.
+- The big blind's calls against UTG, HJ and CO (253 flops): grade them by "wrong only from 6% of the pot". Today's line misses on both sets of flops.
 - What would open more is better ranges, not more flops: the flops are exact, the preflop charts are a short training.
 
 ## What this does not show
@@ -53,5 +71,22 @@ If somebody can show that the narrow raise is an error, sb-bb is the first kind 
 - Turns, rivers, other depths, limped pots, opponents who play far from the solution.
 
 ## Checks and cost
-Modal and Mac gave the same bytes on btn-bb3 AcQd2d. Solving to 0.2% in place of 0.1% with the same ranges turned 0.00% of the grades on three flops. All 201 test solves pass the file checks.
-Job 5 lost 7 solves when the Mac lost its network; they were solved again in job 6. At most $18.8 of $20.
+Modal and Mac gave the same bytes on btn-bb3 AcQd2d. Solving to 0.2% in place of 0.1% with the same ranges turned 0.00% of the grades on three flops. All 237 test solves pass the file checks.
+Job 5 lost 7 solves when the Mac lost its network; they were solved again in job 6. At most $22.8 of $24.50 in all (Modal's report: $19.4).
+
+## Why the charts of 23 December let the small blind raise so little
+Looked up in training logs and git history afterwards; no verdict above changes. Share of all hands first in from the small blind, 100 bb:
+
+| Charts | Training program | Deals | Raises | Limps |
+|---|---|---|---|---|
+| the app's, long, s102, s103, `blueprint-next.bin` | up to 21 December | 50 to 187 million (for the last not logged) | 26 to 29% | 26 to 30% |
+| older logs of that day | up to 21 December | 1,553 and 1,676 million | 28 and 29% | not logged |
+| `night.bp`, `night4.bp` (22 December, early) | rules 3 and 4 | not logged | 23%, 20% | 35%, 36% |
+| 23 December (`final.bp`) | that of 22 December, afternoon, going on from the night's charts | 1,980 million | 12.8% | 44% |
+
+- **No known error that was fixed later was found**: none in the commits, `RESULTS.md`, `CHARTS-SWAP.md` or `PREFLOP-EXACT.md`.
+- **It is not the length of the training.** The old program stays at 28 to 29% after 1.6 billion deals. The new one fell from 21 to 16% in its first 38 million deals, was at 14.4% after 1,495 million, 12.8% after 1,980 and 12.3% after 2,345. It was still falling slowly.
+- **It came with the changed training.** Between the two lie 3a5c99d (limpers who learn to trap, eight hands a walk) and the work of 22 December, above all 4d18a87 (a hand teaches as much after the flop as its own play brings it there). Which one does it was never tested alone.
+- **Both may be nearly as good.** `PREFLOP-EXACT.md` found that raising and limping are worth almost the same to the small blind: by the app's own values its choices lose 0.015 bb a hand. Whoever trains only to beat the small blind gained 3.5 bb/100 against the old charts and nothing (-1.0, -1.1) against the new ones.
+  That speaks rather against calling the narrow raise an error, but it is no exact check: limped pots were never solved exactly.
+- So the small blind's raising range is not settled by the game itself, as e911a37 had already found. sb-bb stays closed for that reason, not because of one bad source.
