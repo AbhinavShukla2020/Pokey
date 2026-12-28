@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { install, stopWorkers } from "../core/shim.mjs";
 import { packSolved, together } from "../../pack.mjs";
 import { listText, packText } from "../../plain.mjs";
-import { batches } from "../../batches.mjs";
+import { batches, plan } from "../../batches.mjs";
 
 /* ---------- a small IndexedDB: enough for js/kept-files.js, with a disk that can be full ---------- */
 const disk = { files: new Map(), notes: new Map(), room: Infinity };
@@ -201,6 +201,30 @@ test("publishing in several calls: the app comes last and whole", () => {
   assert.ok(app.every(([f]) => calls.at(-1).includes(f)));
   assert.deepEqual(batches(app), [app.map(([f]) => f)]);
   assert.throws(() => batches([["data/a-0123456789ab.json", 40 * 2 ** 20]]), /bigger/);
+});
+test("publishing: no version on the way holds more than 512 files, and old files stay until the last call where they can", () => {
+  const data = (x, n, size) => Array.from({ length: n }, (_, i) => [`data/flops/${x}-${i.toString(16).padStart(12, "0")}.json`, size]);
+  const app = Array.from({ length: 90 }, (_, i) => [`js/a${i}.js`, 1e4]);
+  const steps = (oldN, newN, size) => {
+    const files = [...data("new", newN, size), ...app];
+    const live = new Set([...data("old", oldN, size), ...app].map(([f]) => f));
+    const sizes = new Map(files);
+    const have = new Set(live);
+    const calls = plan(files, live);
+    for (const c of calls) {
+      assert.ok(c.add.length <= 250 && c.add.reduce((s, f) => s + sizes.get(f), 0) <= 60 * 2 ** 20);
+      assert.ok(c.remove.every((f) => have.has(f) && !sizes.has(f)));
+      c.remove.forEach((f) => have.delete(f)), c.add.forEach((f) => have.add(f));
+      assert.ok(have.size <= 512, `${have.size} files`);
+    }
+    assert.deepEqual([...have].sort(), [...sizes.keys()].sort());
+    assert.ok(app.every(([f]) => calls.at(-1).add.includes(f)));
+    return calls;
+  };
+  assert.ok(steps(100, 200, 5e5).every((c) => !c.early), "room for both");
+  assert.ok(steps(300, 270, 1e5).every((c) => !c.early), "the rest goes along with the app");
+  assert.ok(steps(400, 400, 1e5).some((c) => c.early), "too many for both: said so");
+  assert.throws(() => plan([...data("new", 500, 1), ...app]), /holds 512/);
 });
 test("a whole library", { skip: !process.env.LIBRARY }, () => {
   const l = entries(JSON.parse(fs.readFileSync(path.join(process.env.LIBRARY, "index.json"))));
