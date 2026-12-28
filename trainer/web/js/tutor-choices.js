@@ -14,6 +14,7 @@ import { notAllWon } from "./realise.js";
 import { Gone, matchAct } from "./tutor-spot.js";
 import { frame } from "./tutor-pictures.js";
 import { levelOf, recordOf, sayUp, threeBetOf } from "./bb-exact.js";
+import { MARK_SAY, NO_MARK } from "./how-exact.js";
 import { byCheck, openOf, openSay, roleOf, saidShare, turnedSay } from "./close-opens.js";
 
 const low = (t) => t[0].toLowerCase() + t.slice(1);
@@ -50,7 +51,7 @@ export async function sideBySide(d, i, j) {
   const names = two.map((k) => label(d, k));
   const rows = [];
   const put = (id, text, cells) => cells.some((x) => x !== null) && rows.push({ id, label: text, cells: cells.map((x) => x ?? "") });
-  put("freq", d.freq.words ? byCheck(d) : "The solver does it", two.map((k) => saidShare(d.freq, k, share) || "worse"));
+  put("freq", d.freq.words ? byCheck(d) : d.marks ? "One of the two solutions does it" : "The solver does it", two.map((k) => saidShare(d.freq, k, share) || "worse"));
   if (d.ev) put("ev", "Worth, in bb", two.map((k) => d.ev[k].toFixed(2).replace("-", "\u2212")));
   const facts = [];
   let what = "";
@@ -89,7 +90,14 @@ export async function sideBySide(d, i, j) {
   const [hi, lo] = d.ev ? (d.ev[i] >= d.ev[j] ? [0, 1] : [1, 0]) : d.freq[i] >= d.freq[j] ? [0, 1] : [1, 0];
   let verdict;
   let close = false;
-  if (deepOnes(d).includes(two[hi]) && !isHint(d)) {
+  if (d.marks) {
+    // Big mistakes are marked and nothing else is graded, so one without a mark is not "better" either.
+    const m = two.filter((k) => d.marks.includes(k));
+    close = !m.length;
+    verdict = m.length === 2 ? `Both are marked as big mistakes: ${MARK_SAY[0].toLowerCase()}${MARK_SAY.slice(1).replace("this play", "each of them")}`
+      : m.length ? `${cap(doing(d, m[0]))} is marked as a big mistake: ${MARK_SAY[0].toLowerCase()}${MARK_SAY.slice(1).replace("this play", "it")} ${cap(doing(d, two.find((k) => k !== m[0])))} is not marked. ${NO_MARK}`
+        : `Neither of the two is marked. ${NO_MARK}`;
+  } else if (deepOnes(d).includes(two[hi]) && !isHint(d)) {
     close = true;
     verdict = "The all-in comes out ahead, but it is for more than two and a half pots, and whether so big an all-in is right is not settled. So neither of the two is called right or wrong.";
   } else if (two.some((k) => doubtful(d, k))) {

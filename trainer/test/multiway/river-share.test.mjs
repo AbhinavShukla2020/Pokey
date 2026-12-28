@@ -18,6 +18,7 @@ test("the count agrees with hands dealt here, against one and against two; again
   for (const e of await L.multiIndex()) {
     const pot = await L.openPot(e.id);
     const k = pot.streets.findIndex((s) => s.cards.length === 5);
+    if (k < 0) { assert.ok(e.marks, `${e.id} has a river`); continue; }
     for (const key of [...pot.streets[k].by.keys()].filter((_, i) => i % 5 === 0)) {
       const v = pot.node(k, key ? key.split(".").map(Number) : []);
       const c = [...v.hands.keys()][v.hands.size >> 1];

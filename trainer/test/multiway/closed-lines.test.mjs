@@ -10,7 +10,8 @@ const { LESSONS } = await load("lessons.js");
 const { endlessMix } = await load("mix.js");
 const { openQuestion } = await load("practice-open.js");
 after(stop);
-const ix = await L.multiIndex();
+// Flops with marks are closed in the table like the others; what is said there instead has its own test (marked.test.mjs).
+const ix = (await L.multiIndex()).filter((e) => !e.marks);
 await MW.pots;
 
 const stored = (s, ...cols) => cols.map((c) => [L.DOUBT.stored[s], c]);
@@ -79,7 +80,7 @@ for (const [name, lines] of Object.entries(CASES)) test(`closed: ${name}`, async
 
     // The drills: each deals only what is graded, or is not there and says so.
     const has = (dr) => ix.some((e) => e.live > 2 && (!dr.plan.kind || e.kind === dr.plan.kind) && (dr.plan.street || []).some((s) => (dr.id !== "mw-late" || s > 1) && L.doubtOf(s, e.live, false, e.kind) !== null));
-    for (const dr of MW.MULTI_DRILLS) {
+    for (const dr of MW.MULTI_DRILLS.filter((x) => !x.marked)) {
       assert.equal(dr.available, has(dr), dr.id);
       assert.equal(D.DRILLS.includes(dr), has(dr), `${dr.id} in the list`);
       assert.equal(L.deals(dr.id), has(dr));

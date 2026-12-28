@@ -88,7 +88,7 @@ button.st{cursor:pointer}@media(hover:hover){button.st:hover{background:color-mi
 .combo{display:grid;gap:2px;align-content:start;border:1px solid var(--line);border-radius:var(--r2);background:var(--panel);padding:0 0 8px;overflow:hidden;text-align:start;font-size:14px;color:inherit;min-height:74px}
 .combo::before{content:"";height:6px;background:var(--fill,var(--shade));margin-bottom:3px}.combo>*{padding-inline:9px}button.combo{cursor:pointer}@media(hover:hover){button.combo:hover{background:var(--tint)}}
 .combo.none{opacity:.55;align-content:center;padding-block:7px}.combo.none::before{display:none}.combo.dim{opacity:.4}
-.cb-top,.cb-act,.cb-foot{display:flex;justify-content:space-between;gap:6px;align-items:baseline}.cb-top .cc{font-size:17px}.cb-act span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cb-act small{min-width:34px;text-align:end;color:var(--soft)}.combo small{font-size:13px}.cb-foot{color:var(--soft)}.cb-foot b{color:var(--ink)}
+.cb-top,.cb-act,.cb-foot{display:flex;justify-content:space-between;gap:6px;align-items:baseline}.cb-top .cc{font-size:17px}.cb-act span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cb-marks b{color:var(--bad)}.cb-act small{min-width:34px;text-align:end;color:var(--soft)}.combo small{font-size:13px}.cb-foot{color:var(--soft)}.cb-foot b{color:var(--ink)}
 .empty{padding:14px 0}
 
 /* filters */

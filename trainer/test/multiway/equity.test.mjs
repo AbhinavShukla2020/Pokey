@@ -90,7 +90,7 @@ function near(v, board, mean) {
 test("the stored averages of every pot agree", async () => {
   for (const e of await L.multiIndex()) {
     const pot = await L.openPot(e.id);
-    const v = pot.node(1);
+    const v = pot.node(pot.streets.length > 1 ? 1 : 0); // a pot with marks has its flop alone
     const m = run(E.crowdCards(v.reach, v.live, v.board));
     for (const q of v.live) assert.ok(Math.abs(m.avg[q] - v.eq[q]) < 0.02, `${e.id} ${q}: ${m.avg[q]} against ${v.eq[q]}`);
   }

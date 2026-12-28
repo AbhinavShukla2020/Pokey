@@ -275,6 +275,9 @@ const judged = (list, text, ...how) => {
 };
 /** What a solution that can say nothing must not be used for: a reason or a slip. */
 const ONLY_SEEN = /: (uncertain|ahead of all of them|almost always best|about half the time|seldom ahead|behind the only one|good against one, not against all|somebody has better|behind, with a draw|can still raise behind)$/;
+/** One sentence that rests on the cards and the ranges alone, or one rule, held against hands dealt here. For flops with marks, where there are no values. */
+export const seenSay = (s, d, i, t) => judged(RULES, s, t, d, i, seenNow(d, t, t.rnd));
+export const tipSay = (s, d, t) => judged(TIPS, s, t, d);
 export function plainMultiVerdicts(p, d, i, t, rnd) {
   const x = seenNow(d, t, rnd);
   const out = sentences(p.text).map((s) => judged(RULES, s, t, d, i, x));

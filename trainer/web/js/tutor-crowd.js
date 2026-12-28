@@ -4,10 +4,11 @@
 //   crowdFacts(d, chosen)  lines for the first message
 //   crowdView(d)           that place in the shape the tools for two players read ({acts, hands, reach, player, board})
 //   replies(v, i)          what the others do after a bet, each one asked while everybody before has folded
-import { side } from "./multiway-read.js";
+import { markedPlays, side } from "./multiway-read.js";
 import { pct, sum } from "./util.js";
 import { combo, read } from "./cards.js";
 import { isHint, doubtful, isAggro, mainOf, price } from "./model.js";
+import { MARK_SAY, NO_MARK } from "./how-exact.js";
 import { and, byKind, doubtOf, faced, kindNames, kindOf, notYet } from "./multiway-lib.js";
 import { optionNames } from "./tutor-facts.js";
 
@@ -30,7 +31,7 @@ export function crowdRough({ street, many, here = false, kind, facing, gain = 0 
   return `${who}: rough. An answer counts as wrong only when it costs more than ${line === 0.2 ? "a fifth" : pct(line)} of the pot, and no solution is proven best.${street === 1 && facing ? " Raises are the least certain." : ""}`;
 }
 /** The same for a place in a pot. */
-export const roughAt = (v) => crowdRough({ street: v.street, many: v.many, here: v.solvedHere, kind: v.from.kind, facing: faced(v.acts), gain: v.held });
+export const roughAt = (v) => (v.marked ? `Three players on the flop: only big mistakes are marked, by two separate solutions. ${NO_MARK}` : crowdRough({ street: v.street, many: v.many, here: v.solvedHere, kind: v.from.kind, facing: faced(v.acts), gain: v.held }));
 export const roughOf = (d) => roughAt(d.multi.node);
 
 const views = new WeakMap();
@@ -91,6 +92,12 @@ const leansFold = (d) => {
   const x = d.multi.hand;
   return d.toCall > 0 && x.eq !== null && x.eq < 0.75 * price(d).need && d.acts.every((a, i) => a.t === "f" || d.ev[i] < 0);
 };
+/** On a flop where only big mistakes are marked: all that is known about right and wrong, and where it ends. `i`: what the player chose, if anything. */
+export function markLine(d, i) {
+  const l = d.marks.length ? `Marked for this hand: ${markedPlays(d)}. ${MARK_SAY.replace("this play", "each marked play")}` : "No play is marked for this hand.";
+  const mine = i === undefined || i === null || !d.acts[i] ? "" : d.marks.includes(i) ? " The player's choice is one of them: call it a big mistake outright, but give no exact cost, for none was measured." : " The player's choice has no mark: say that it is not marked, and that this does not make it right. Do not call it good, fine or correct, and do not call it a mistake.";
+  return `On this flop the app marks big mistakes and grades nothing else. ${l} ${NO_MARK}${mine} Which play is best was not measured, so name none as the best or the better one. How often the solution takes a play is what one of the two does, not proof that it is right.`;
+}
 /** The line about the doubt, with what is not in doubt. */
 export function openLine(d) {
   if (d.multi.node.doubt === null) return "Spots like this one are not graded: the solution is too rough to say that a single play is right or wrong. Say so once. Do not call the player's choice right or wrong, name no choice as the better one, and do not read a gap between the EVs as a mistake. What the hand is, what it wins against everybody and what the price asks for hold all the same.";
@@ -105,7 +112,7 @@ export function crowdFacts(d, chosen) {
   const of = (q) => v.from.names[q];
   const n = v.live.length - 1;
   const out = [];
-  if (x.eq !== null) out.push(`Dealt out against ${n > 1 ? `${n === 2 ? "both" : `all ${n}`} opponents at once` : "the one opponent left"}, this hand wins ${pct(x.eq)} of the time; an equal share would be ${pct(1 / (n + 1))}${d.toCall > 0 ? `, and the price of a call asks for ${pct(price(d).need)}${side(d) ? "" : ". That is about the right price: the first figure can be off by two points, so do not say that it is more or less than the price"}` : ""}. That counts no later betting. The EVs do count it, so where the two disagree, go by the EV.`);
+  if (x.eq !== null) out.push(`Dealt out against ${n > 1 ? `${n === 2 ? "both" : `all ${n}`} opponents at once` : "the one opponent left"}, this hand wins ${pct(x.eq)} of the time; an equal share would be ${pct(1 / (n + 1))}${d.toCall > 0 ? `, and the price of a call asks for ${pct(price(d).need)}${side(d) ? "" : ". That is about the right price: the first figure can be off by two points, so do not say that it is more or less than the price"}` : ""}. That counts no later betting.${d.ev ? " The EVs do count it, so where the two disagree, go by the EV." : ""}`);
   if (v.behind.length) out.push(`Still to act after the player: ${and(v.behind.map(of))}.${d.toCall > 0 ? " So a call can still be raised." : ""}`);
   else if (d.toCall > 0) out.push("Nobody can act after the player's call on this street.");
   const kind = kindOf(combo(...d.hero.cards), v.board);

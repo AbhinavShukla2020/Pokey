@@ -155,6 +155,7 @@ const tidy = (t) => String(t || "").replace(/\s*\u2014\s*/g, ", ").replace(/\*\*
 /** The facts about a pot with several players, for a whole range. */
 export async function crowdSays(v) {
   const { byKind, kindNames, exactness, history } = await import("./multiway-lib.js");
+  const { MARK_SAY, MARKED_PLAYS } = await import("./how-exact.js");
   const say = (mix) => v.acts.map((a, i) => `${actLabel(a, { pot: v.pot })} ${pct(mix[i])}`).join(", ");
   const by = byKind(v);
   const names = v.from.names;
@@ -164,7 +165,7 @@ export async function crowdSays(v) {
     `${v.name} to act. Pot ${bb(v.pot)} bb, ${bb(v.toCall)} bb to call. ${v.behind.length ? `Still to act after that: ${v.behind.map((q) => names[q]).join(", ")}.` : "Nobody acts after that on this street."}`,
     `Solver, whole range: ${say(v.mix)}.`,
     ...kindNames(v.street).filter(([k]) => by[k]).map(([k, t]) => `${t}: ${pct(by[k].share)} of the range; ${say(by[k].mix)}${by[k].eq === null ? "" : `, equity ${pct(by[k].eq)}`}.`),
-    exactness(v),
+    exactness(v), ...(v.marked ? [`${MARK_SAY.replace("this play", "a marked play")} ${MARKED_PLAYS} Say what the range does, never that a play is right.`] : []),
   ];
 }
 /**

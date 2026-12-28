@@ -12,7 +12,7 @@ import { sum } from "./util.js";
 import { COMBOS, combo, rank, read } from "./cards.js";
 import { isAggro, price, counts, grade } from "./model.js";
 import { draw, hope, own, priced, times, verb } from "./plain.js";
-import { against, closest, ends, scene, side } from "./multiway-read.js";
+import { against, closest, ends, markedPlays, scene, side } from "./multiway-read.js";
 import { and, byKind, judge, kindOf, NUMBERS } from "./multiway-lib.js";
 import { strength } from "./dealer.js";
 import { told } from "./told.js";
@@ -313,6 +313,7 @@ function rules(d, t, k) {
     k === "c" && kind === "strong" && mine && part(mine, "c") > 0.5 && ["pm strong call", "A strong hand does not have to raise every time."],
     k === "f" && weak && mine && part(mine, "f") > 0.6 && many && ["pm weak fold", "A bet into several players is a warning. Let your weak hands go."],
     k !== "up" && dr && pr && (kind === "draw" || kind === "pair") && part(pr, "f") > part(dr, "f") + 0.1 && ["pm draws", "Against several players, hold on to a draw before you hold on to a small pair."],
+    d.marks && ["pm price", "The price comes first. Ask how often you have to win, then how often you do."],
     ends(d) && (v.doubt === null || !isAggro(d.acts[d.ev.indexOf(Math.max(...d.ev))])) && ["pm exact", "When your call ends the betting, only the price counts."],
     v.behind.length && k !== "up" && ["pm behind", "Before you call, look who can still raise behind you."],
     many && ["pm beat all", "You have to beat every hand still in, not only the one that bet."],
@@ -330,16 +331,33 @@ function rules(d, t, k) {
   return l.filter(Boolean);
 }
 
+/** What speaks against a marked play, only by what holds without the solution's values: the price, and how often the hand is ahead. "" where neither says anything. */
+function against1(d, t, i) {
+  const k = d.acts[i].t;
+  if (k === "f") return side(d) > 0 ? "You win often enough for this price, so a fold gives up too much." : "";
+  if (k === "c") return side(d) < 0 ? "You win too seldom for this price." : "";
+  if (k === "x") return t.ahead >= SAY.more ? "A check asks nothing of the worse hands that are still in." : "";
+  return t.ahead <= SAY.less ? `A ${k === "b" ? "bet" : "raise"} puts more money in with a hand that is usually behind.` : "";
+}
+/** On a flop where only big mistakes are marked: never which play is right, for nobody has measured that. */
+function markedText(d, i, t, opt) {
+  const wrong = counts(grade(d, i, opt));
+  const about = wrong ? i : d.marks.find((j) => against1(d, t, j)) ?? d.marks[0];
+  return [wrong ? `${cap(ING[d.acts[i].t])} is a big mistake here.` : d.marks.length ? `Marked as a big mistake for this hand: ${markedPlays(d)}.` : "No play is marked as a big mistake for this hand.",
+    about === undefined ? "" : against1(d, t, about), stand(d, t), behind(d)];
+}
+
 export function plainMulti(d, i, opt = {}) {
   const v = d.multi.node;
   const t = table(d);
-  const best = d.ev.indexOf(Math.max(...d.ev));
   const out = (code, l, k) => {
     // As much as fits on a phone above the button, the most telling first.
     let text = "";
     for (const s of l.filter(Boolean)) if (!(/can still raise/.test(text) && /can still raise/.test(s)) && (!text || text.length + s.length < 300)) text = join([text, s]);
     return { text, tip: told(d, `plain multi ${code}`, rules(d, t, k))[1], code };
   };
+  if (d.marks) return out("marked", markedText(d, i, t, opt), null);
+  const best = d.ev.indexOf(Math.max(...d.ev));
   if (v.doubt === null) return out("rough", [`Take this answer as uncertain. ${v.notYet || v.many < 3 ? "In a spot like this" : "With this many players"} our solution is too rough to say which choice is right.`, stand(d, t), behind(d)], null);
   // Behind by exactly as much as the solution can be off is not graded either (values are rounded), so it is said here too.
   const near = closest(d, i) < 0 && KIND(d.acts[i]) !== KIND(d.acts[best]) && !counts(grade(d, i, opt)) ? i : closest(d, i);

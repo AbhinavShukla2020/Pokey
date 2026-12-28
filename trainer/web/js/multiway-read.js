@@ -1,6 +1,7 @@
 // What can be read off a decision with several players without the list of pots. On its own so that Home, which needs one of these for the
 // tutor's facts, does not load the drills of multiway.js with it.
-import { isAggro, price, rival } from "./model.js";
+import { actLabel, isAggro, price, rival } from "./model.js";
+import { and } from "./multiway-lib.js";
 
 /** The kind of an action: "fold", "check", "call" or "raise", which a bet counts as. */
 export const KIND = (a) => (a.t === "f" ? "fold" : a.t === "x" ? "check" : a.t === "c" ? "call" : "raise");
@@ -34,13 +35,24 @@ export function side(d) {
 export function against(d) {
   const { hand: x } = d.multi;
   const c = d.acts.findIndex((a) => a.t === "c");
-  if (c < 0 || !(d.toCall > 0) || x.eq === null || ends(d) || Math.abs(d.ev[c]) <= d.limits[c]) return null;
+  if (!d.ev || c < 0 || !(d.toCall > 0) || x.eq === null || ends(d) || Math.abs(d.ev[c]) <= d.limits[c]) return null;
   const spare = x.eq - price(d).need;
   return Math.abs(spare) < 0.03 || spare > 0 === d.ev[c] > 0 ? null : { loses: d.ev[c] < 0, by: Math.abs(d.ev[c]) };
 }
 /** The other side of a choice that cannot be told apart: the answer itself, unless it is the kind that came out ahead. -1 when it can be told. */
 export function closest(d, i) {
+  if (!d.ev) return -1;
   const best = d.ev.indexOf(Math.max(...d.ev));
   return rival(d, i) < 0 ? -1 : KIND(d.acts[i]) === KIND(d.acts[best]) ? rival(d, i)
     : d.ev.reduce((m, e, k) => (KIND(d.acts[k]) === KIND(d.acts[i]) && d.ev[best] - e <= d.limits[k] && e > d.ev[m] ? k : m), i);
+}
+/** The plays marked as big mistakes for this hand, in words: "folding", "calling and raising", "betting 75% and 125%". Sizes only where another size has no mark. */
+export function markedPlays(d) {
+  const out = [];
+  for (const k of new Set(d.marks.map((j) => KIND(d.acts[j])))) {
+    const [mine, all] = [d.marks.filter((j) => KIND(d.acts[j]) === k), d.acts.filter((a) => KIND(a) === k)];
+    const say = { f: "folding", x: "checking", c: "calling", b: "betting", r: "raising" }[d.acts[mine[0]].t];
+    out.push(mine.length === all.length ? say : `${say} ${and(mine.map((j) => actLabel(d.acts[j], { pot: d.pot }).replace(/^\S+ /, "")))}`);
+  }
+  return and(out);
 }

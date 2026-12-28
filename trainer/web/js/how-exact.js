@@ -8,6 +8,10 @@ const LEVEL = {
 };
 /** Said wherever a pot is shown in which no answer is graded. */
 export const UNGRADED_PLAYS = "Single plays are not graded here: the solution is too rough to call one right or wrong.";
+/** On the flops where big mistakes are marked: what a mark means, and what a missing one does not. */
+export const MARK_SAY = "Two separate solutions both put this play more than a tenth of the pot behind the best one.";
+export const NO_MARK = "No mark does not mean right: about half of the big mistakes here get none.";
+export const MARKED_PLAYS = `Big mistakes are marked here, and nothing else is graded. ${NO_MARK}`;
 /** v: a decision of a stored pot (openPot().node()). {id, tag: two words, say: a sentence with them} */
 export function howExact(v) {
   const far = Math.max(v.gain, v.held || 0);
@@ -16,7 +20,7 @@ export function howExact(v) {
   const shut = v.doubt === null;
   const id = v.solvedHere && !v.settled ? "first" : v.street === 1 || shut || far >= 0.06 ? "rough" : v.street === 3 && far < 0.01 ? "near" : "good";
   const [tag, say] = LEVEL[id];
-  return { id, tag, say: `${tag}. ${say}${shut ? ` ${UNGRADED_PLAYS}` : ""}` };
+  return { id, tag, say: `${tag}. ${say}${v.marked ? ` ${MARKED_PLAYS}` : shut ? ` ${UNGRADED_PLAYS}` : ""}` };
 }
 /** Of several answers of howExact(), the one to trust least. */
 export const roughest = (l) => ["first", "rough", "good", "near"].map((id) => l.find((x) => x.id === id)).find(Boolean) || null;

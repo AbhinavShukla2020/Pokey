@@ -151,7 +151,8 @@ test("Endless: rivers and pots with several players have their share, and a sign
   // pots with two players have a fifth, as they had before (20.2% of 20,000 dealt, both times).
   const two = shares(pr, 4000).of((d) => d.street === 1 && !d.multi);
   assert.ok(two > 0.17 && all.of((d) => d.street === 2) > 0.06, `flops and turns keep their place: ${two}`);
-  assert.equal(all.of((d) => d.street === 1 && d.multi), 0, "none with several players");
+  assert.equal(all.of((d) => d.street === 1 && d.multi && !d.marked), 0, "none with several players");
+  assert.ok(all.of((d) => d.marked) < 0.03, "with every kind of spot, now and then one where only big mistakes are marked");
   const river = shares({ ...pr, wanted: [["river-call"]] });
   assert.ok(river.of((d) => d.id === "river-call") >= 0.22, String(river.of((d) => d.id === "river-call")));
   assert.ok(river.of((d) => d.street === 1) > 0.12, "and the rest does not disappear");

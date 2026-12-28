@@ -10,6 +10,7 @@ import { cardRow, toldActs } from "./table.js";
 import { settings } from "./settings.js";
 import { roughness } from "./tutor-facts.js";
 import { crowdRough } from "./tutor-crowd.js";
+import { MARKED_PLAYS, MARK_SAY, NO_MARK } from "./how-exact.js";
 import { faced, potOf } from "./multiway-lib.js";
 import { UNGRADED, hinted, noLonger } from "./guessed-answers.js";
 
@@ -32,14 +33,14 @@ const top = (q) => q.indexOf(Math.max(...q));
 export function pack(d) {
   const { a, g, l, t, ...rest } = attempt(d, top(d.freq));
   const un = d.acts.map((_, i) => i).filter((i) => doubtful(d, i));
-  return { ...rest, t, ...(un.length && { un }), ...(isHint(d) && { hint: 1 }), ...(deepOnes(d).length && { dp: deepOnes(d) }), fr: d.freq.map(r4), ev: d.ev && d.ev.map(r4), ...(d.worth && { wo: d.worth }), call: d.toCall || 0, st: d.seats[d.hero.seat].stack, h: d.history.filter((x) => !/ folds$/.test(x)).slice(-14), x: d.view?.exploit ?? null, src: d.view?.source || (d.street ? "" : "chart"), ...(d.view?.close && d.street === 1 && { cu: d.view.close, ...(d.view.wrong && { wr: d.view.wrong }) }), ...(d.multi && { np: d.multi.node.many, here: d.multi.node.solvedHere ? 1 : 0 }) };
+  return { ...rest, t, ...(d.marks ? { mk: d.marks } : un.length && { un }), ...(isHint(d) && { hint: 1 }), ...(deepOnes(d).length && { dp: deepOnes(d) }), fr: d.freq.map(r4), ev: d.ev && d.ev.map(r4), ...(d.worth && { wo: d.worth }), call: d.toCall || 0, st: d.seats[d.hero.seat].stack, h: d.history.filter((x) => !/ folds$/.test(x)).slice(-14), x: d.view?.exploit ?? null, src: d.view?.source || (d.street ? "" : "chart"), ...(d.view?.close && d.street === 1 && { cu: d.view.close, ...(d.view.wrong && { wr: d.view.wrong }) }), ...(d.multi && { np: d.multi.node.many, here: d.multi.node.solvedHere ? 1 : 0 }) };
 }
 /** Its shares, or the words that stand for them. */
 export const told = (q) => inWords(thin(q), q.fr);
 /** Enough of a decision for grade() and labels. */
-export const thin = (q) => ({ un: q.un, ...(hinted(q) && { hint: true }), freq: q.fr, ev: q.ev || null, ...(q.dp && { deep: q.dp }), ...(q.wo && { worth: q.wo }), pot: q.pot, street: q.s, exploit: (!crowded(q) && q.x) || 0, view: { source: q.src, ...(q.cu && { close: q.cu, wrong: q.wr }) }, key: q.k, hero: { cards: q.c }, ...(q.opened && { opened: q.opened }), acts: q.acts.map(readAct) });
+export const thin = (q) => ({ un: q.un, ...(q.mk && { marks: q.mk }), ...(hinted(q) && { hint: true }), freq: q.fr, ev: q.ev || null, ...(q.dp && { deep: q.dp }), ...(q.wo && { worth: q.wo }), pot: q.pot, street: q.s, exploit: (!crowded(q) && q.x) || 0, view: { source: q.src, ...(q.cu && { close: q.cu, wrong: q.wr }) }, key: q.k, hero: { cards: q.c }, ...(q.opened && { opened: q.opened }), acts: q.acts.map(readAct) });
 /** A stored answer keeps the grade it was given; its rounded shares could tip a close one over. One from a street that is not graded any more loses it. */
-export const gradeOf = (q, i) => (noLonger(q) ? { ...UNGRADED, ...(hinted(q) && { hint: true }) } : q.was && q.was.a === i && GRADES[q.was.g] ? was(q, i) : grade(thin(q), i));
+export const gradeOf = (q, i) => (q.mk ? grade(thin(q), i) : noLonger(q) ? { ...UNGRADED, ...(hinted(q) && { hint: true }) } : q.was && q.was.a === i && GRADES[q.was.g] ? was(q, i) : grade(thin(q), i));
 /** One kept without a grade tells again why. */
 const was = (q, i) => (!counts(q.was.g) && tiedBy(q, i) ? { ...UNGRADED, tied: tiedBy(q, i) } : { grade: q.was.g, loss: q.was.l, share: q.was.l === null ? null : q.was.l / q.pot, score: GRADES[q.was.g].score });
 /** A stored answer (model.js attempt) as a card's record. What it never kept, such as the betting, stays unknown. */
@@ -69,6 +70,7 @@ export const roughLine = (q) => {
 };
 /** Cards from before the kind of pot or the number of players was kept say both by their key. */
 const crowdWords = (q) => {
+  if (q.mk) return MARKED_PLAYS;
   const { kind, saw } = potOf(q.k);
   return crowdRough({ street: q.s, many: q.np ?? (q.s === 1 ? saw : undefined), here: !!q.here, kind, facing: faced(q.acts) });
 };
@@ -89,6 +91,7 @@ function plainExact(q) {
 /** "Mistake. Costs 0.42 bb, 4.1% of the pot" */
 export function costWords(q, i) {
   const g = gradeOf(q, i);
+  if (q.mk) return (counts(g) ? MARK_SAY : NO_MARK).replace(/\.$/, "");
   const near = nearly(g, q, i);
   if (near) return `${near.say}${g.tied ? " It does not count" : ""}`;
   if (!counts(g)) return `${unsureSay(g)} does not count`;
@@ -104,6 +107,7 @@ export function spotSay(q, i) {
   const base = `${q.n}, ${STREETS[q.s].toLowerCase()}: the player holds ${prettyAll(q.c)}${q.b.length ? ` on ${prettyAll(q.b)} (${read(q.c, q.b).label})` : ""} in ${q.p}, pot ${bb(q.pot)} bb${q.call > 0 ? `, ${bb(q.call)} to call` : ""}`;
   if (i === undefined || i === null) return `${base}. Options: ${l.join(", ")}`;
   const g = gradeOf(q, i);
+  if (q.mk) return `${base}. The player chose ${low(l[i])}, which is ${counts(g) ? `marked as a big mistake. ${MARK_SAY}` : `not marked. ${NO_MARK}`} Marked here: ${q.mk.map((k) => low(l[k])).join(", ") || "none"}. Which play is best is not known`;
   const near = nearly(g, q, i);
   return `${base}. The player chose ${low(l[i])}. Solver: ${told(q).words ? `${mixSaid(l, told(q))}. ${turnedSay(openOf(thin(q)))} There is no share for it, so give none` : l.map((x, k) => `${x} ${pct(q.fr[k])}${q.ev ? ` (EV ${q.ev[k].toFixed(2)} bb)` : ""}`).join(", ")}. ${near ? (g.tied ? `${near.say} The app shows "${labelOf(g)}" and gives no grade` : `${near.say} The label ${GRADES[g.grade].label} is from before that was known`) : `Grade: ${GRADES[g.grade].label}`}${g.loss >= 0.005 ? `, ${never(q.fr[i]) ? "about " : ""}${g.loss.toFixed(2)} bb lost` : ""}`;
 }
@@ -147,7 +151,7 @@ export function spotCard(q, { title, chosen = null, onPick, rough, more, foot, k
     done
       ? [h("div.tm-verdict", { role: "status", class: tone }, icon(markOf(g)), h("b", labelOf(g)), h("span", costWords(q, chosen))),
         toldActs(acts, told(q), { ev: settings().showEv && q.ev, pot: q.s ? q.pot : undefined, chosen }),
-        g.score < 100 && chosen !== best && h("p.tm-line", "Better: ", h("b", low(l[best])), ".")]
+        g.score < 100 && chosen !== best && !q.mk && h("p.tm-line", "Better: ", h("b", low(l[best])), ".")]
       : h("div.acts", { role: "group", "aria-label": "Your answer" }, acts.map((a, i) => h("button.act", { type: "button", style: { "--c": actColor(a, acts) }, onclick: () => onPick?.(i) }, l[i], a.t === "c" ? h("small", `${bb(q.call)} bb`) : a.t === "b" && !a.allin ? h("small", `${bb(a.to)} bb`) : null))),
     more, foot);
 }

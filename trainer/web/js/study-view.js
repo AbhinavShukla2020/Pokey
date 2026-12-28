@@ -235,14 +235,16 @@ export function handSays(v, c, k, acting) {
 
 /* ---------- one hand, and every kind of hand ---------- */
 
-/** One suit combination as a tile. o: {combo, board, w: how much of it is in range, f: {freq, ev} or null, acts, pot, eq, evs: write an EV for each action, ev: write the hand's EV, dim, pressed, onPick} */
-export function comboTile({ combo: x, board, w, f, acts, pot, eq, each, ev = true, dim, pressed, onPick }) {
+const lowerFirst = (t) => t[0].toLowerCase() + t.slice(1);
+/** One suit combination as a tile. o: {combo, board, w: how much of it is in range, f: {freq, ev} or null, acts, pot, eq, evs: write an EV for each action, ev: write the hand's EV, marks: the actions marked as mistakes, dim, pressed, onPick} */
+export function comboTile({ combo: x, board, w, f, acts, pot, eq, each, ev = true, marks, dim, pressed, onPick }) {
   const dead = COMBOS[x].some((y) => board.includes(y));
   if (dead || !w) return h("div.combo.none", cardsText(x), h("small", dead ? "on the board" : "not in range"));
   const worth = f && sum(f.freq.map((y, i) => y * f.ev[i]));
   return h("button.combo", { class: dim ? "dim" : "", type: "button", "aria-pressed": pressed === undefined ? undefined : String(pressed), onclick: onPick, style: f ? { "--fill": mixFill(f.freq, acts) } : {} },
     h("span.cb-top", cardsText(x), h("small.num", w < 0.995 ? pct(w) : "")),
     f && acts.map((a, i) => f.freq[i] >= 0.005 && h("span.cb-act.num", h("span", actLabel(a, { pot })), h("b", share(f.freq[i])), each && ev && h("small", ev2(f.ev[i])))),
+    marks?.length > 0 && h("span.cb-act.cb-marks", h("b", "Mistake: "), marks.map((i) => lowerFirst(actLabel(acts[i], { pot }))).join(", ")),
     h("span.cb-foot.num", f && ev && h("span", "EV ", h("b", ev2(worth))), eq !== undefined && eq !== null && h("span", "Eq ", h("b", pct(eq)))));
 }
 
