@@ -19,7 +19,7 @@ import { equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught, worthWaiting
 import { Tree, libraryIndex } from "./tree.js";
 import { recorded, ungraded } from "./menu.js";
 import { MATCHUPS, bigOpen, byShare, canon, depthOf, flopOf, inLibrary, kept, lineKey, lineOf, onHand, openBook, openOf, opened as ownFlops, optAt, recolour, tellAt, useLibrary } from "./flop-pool.js";
-import { GONE, noFlop } from "./menu.js";
+import { GONE, NEWER, noFlop } from "./menu.js";
 import { openLimit } from "./open-limit.js";
 import { acting, bigNow, bigOpens, bigTables, linesOf, looseNow, loosely, looseThreeBets, openingChart, preKey, preOpt, readPreKey, seatsFor, wantedSeats } from "./seats.js";
 import { parseRange } from "./theory.js";
@@ -326,7 +326,7 @@ async function bookOf(entry) {
   await opened;
   if (!onHand(entry)) throw noFlop(GONE);
   return openBook(entry).catch((e) => {
-    throw e.lost ? Object.assign(noFlop(OFFLINE), { lost: true }) : e.message === "unsolved" ? noFlop(GONE) : e;
+    throw e.lost ? Object.assign(noFlop(e.newer ? NEWER : OFFLINE), { lost: true, newer: e.newer }) : e.message === "unsolved" ? noFlop(GONE) : e;
   });
 }
 
@@ -647,6 +647,7 @@ async function postflopDeal(what, opt) {
       return d;
     } catch (e) {
       if (opt.signal?.aborted) throw new Error("cancelled");
+      if (e.newer) throw e; // the others are gone too
       if (e.lost) {
         // Another stored flop instead. Trying one costs nothing, so it does not count.
         why = "lost";
@@ -1251,7 +1252,7 @@ export async function fullHand(opt = {}) {
     entry = recolour(base);
     tree = await bookOf(entry).catch((e) => {
       from = from.filter((x) => x !== base); // its file cannot be had: another one
-      if (!e.lost || !from.length) throw e;
+      if (!e.lost || e.newer || !from.length) throw e;
     });
   }
   const p = opt.hero ?? Math.round(Math.random());

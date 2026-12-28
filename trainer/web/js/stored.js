@@ -4,14 +4,22 @@
 // when something in it is opened and then kept on the device (js/kept-files.js). All ways end in the same bytes, which Tree (tree.js) and
 // Pot (multiway-lib.js) read.
 import { drop, keep, take } from "./kept-files.js";
+import { NEWER } from "./menu.js";
 
 const WORDS = { flops: ["flop", "solved flops"], multi: ["pot", "multiway pots"] };
 const at = (f) => new URL("../" + f, import.meta.url).href;
 /** The address of a list; `kind` is "flops" or "multi". */
 export const listOf = (kind) => at(globalThis.pokeyData?.[kind] || `data/${kind}/index.json`);
 
-/** The bytes of one solution. `list()` gives the entries of its kind. Fails with `lost: true` when it is missing, damaged or out of reach. */
-export async function stored(kind, id, list) {
+/**
+ * The bytes of one solution. `list()` gives the entries of its kind. Fails with `lost: true` when it is missing, damaged or out of reach, and with
+ * `newer: true` as well when that is because a new version of the app has taken this one's place: then no other file of this page is worth a try.
+ */
+export const stored = (kind, id, list) => bytes(kind, id, list).catch(async (e) => {
+  if (e.lost && (e.gone || (await globalThis.pokeyNewer?.()))) throw Object.assign(new Error(NEWER), { lost: true, newer: true });
+  throw e;
+});
+async function bytes(kind, id, list) {
   const sorry = () => Object.assign(new Error(`That ${WORDS[kind][0]} could not be loaded.`), { lost: true });
   if (globalThis.pokeyData?.[kind]) {
     const { file } = (await list()).find((x) => x.id === id) || {};
@@ -25,7 +33,7 @@ export async function stored(kind, id, list) {
     }
   }
   const r = await fetch(at(`data/${kind}/${id}.bin`)).catch(() => null);
-  if (!r?.ok) throw sorry();
+  if (!r?.ok) throw Object.assign(sorry(), { gone: r?.status === 410 }); // sw.js: the server has another one by now
   const b = await r.arrayBuffer();
   const [x, y] = new Uint8Array(b, 0, 2);
   if (x !== 0x1f || y !== 0x8b) return b; // a server may have unpacked it, and the first pots never were packed

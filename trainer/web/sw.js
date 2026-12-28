@@ -50,9 +50,10 @@ async function store(path, want) {
     await r.body?.cancel(); // an answer nobody reads keeps its connection, and there are only six
     throw Object.assign(new Error("Sign in first"), { later: true });
   }
+  if (r.status === 404) throw Object.assign(new Error(`${path} is gone`), { changed: true });
   if (!r.ok) throw new Error(`${path}: ${r.status}`);
   const buf = await r.arrayBuffer();
-  if ((await print(buf)) !== want) throw new Error(`${path} changed while updating`);
+  if ((await print(buf)) !== want) throw Object.assign(new Error(`${path} changed while updating`), { changed: true });
   // The stored bytes are already unpacked, so only the type is carried over.
   await (await caches.open(FILES)).put(fileKey(path, want), new Response(buf, { headers: { "Content-Type": r.headers.get("Content-Type") || "application/octet-stream" } }));
 }
@@ -166,7 +167,10 @@ async function answer(e, path) {
     const got = await files.match(fileKey(path, want));
     if (FLOPS.test(path)) e.waitUntil(room(version).catch(() => {}));
     return got;
-  } catch {
+  } catch (x) {
+    // The server has a newer version by now. Its file would not fit the others of this page, which hears so instead (js/stored.js).
+    // By the time it does, the next launch has the new version.
+    if (x.changed && !launch) return update().catch(() => {}).then(() => new Response(null, { status: 410 }));
     return fetch(e.request);
   }
 }

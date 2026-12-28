@@ -1,5 +1,5 @@
 // Postflop explorer: walk a tree (library or live) with both ranges in view at every decision.
-import { h, fill, bb, pct, pick, sum } from "./util.js";
+import { h, fill, bb, pct, pick, sum, toast } from "./util.js";
 import { CLASS, COMBOS, className, name, parse, pretty, prettyAll, texture } from "./cards.js";
 import { HINT_SAY, RARE_SAYS, STREETS, actLabel as bareLabel, actSay as bareSay, offLine } from "./model.js";
 import { stopSolve } from "./engine.js";
@@ -12,6 +12,7 @@ import { canSimplify, simplePanel, spotOf } from "./study-simple.js";
 import { whyPanel } from "./study-why.js";
 import { comboOf, postDealer, quizPanel } from "./study-quiz.js";
 import { bucketsPanel, chart, comboTile, everyCombo, filterChips, filterPanel, filtered, handSays, hoverCard, kindsPanel, madeKey, madeOf, noFilter, totals, viewSays, viewsFor } from "./study-view.js";
+import { otherBets } from "./menu.js";
 import { toolbar, visited } from "./study-saved.js";
 import { SetTree, canSet, compareWith, editStrategy } from "./study-lock.js";
 import { icon } from "./app.js";
@@ -185,6 +186,8 @@ export function walk(el, o) {
       if (panel || !whole) await drawStrip(id);
       said = (await words(st)).join(", ");
       if (id !== run) return;
+      if (pos.was && otherBets(pos.was, said)) toast("The solved bets have other sizes now. This is the same line with today's sizes.");
+      delete pos.was;
       visited(bar.spot());
       o.shown?.();
       p.kind === "node" ? decision(p.node, st) : p.kind === "card" ? dealing(p, st) : ending(p, st);

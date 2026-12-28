@@ -35,3 +35,16 @@ test("with none left a sentence says so, and nothing is solved", { timeout: 6000
   await assert.rejects(D.fullHand({ entry: D.flops()[1] }), says);
   for (const w of workers) for (const m of w.sent) if (m.req?.op === "solveTo") assert.ok(m.req.board.length >= 8);
 });
+
+test("a page whose flops went with a new version says so at once, instead of asking for one after the other", { timeout: 60000 }, async () => {
+  const says = (e) => e.newer === true && /new version of Pokey\. Load the page again/.test(e.message);
+  const more = Array.from({ length: 30 }, (_, i) => ({ ...list[2], id: `co-btn4-gone${i}` }));
+  D.flops().push(...more);
+  globalThis.pokeyNewer = async () => true;
+  lost.length = 0;
+  const drill = D.customDrill({ name: "x", street: "flop", pot: ["4bet"], hero: ["BTN"], villain: ["CO"] });
+  await assert.rejects(drill.make({}), says);
+  assert.equal(lost.length, 1);
+  await assert.rejects(D.fullHand({ entry: D.flops()[1] }), says);
+  delete globalThis.pokeyNewer;
+});

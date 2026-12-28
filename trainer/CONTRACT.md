@@ -93,6 +93,11 @@ be stored it is fetched each time). `js/sw.js` does the same on our own server, 
 A file that is missing, damaged or out of reach fails with `lost: true`. Then `openBook()` says "unsolved" with `lost: true`, Practice deals another
 stored flop, and with none left a sentence says so, as in Study. No flop is solved on the device in its place. Play leaves the stored flop out. Lessons, Quick fire and the tutor show their usual message. `test/speed/packs.test.mjs`, `test/phone/packs.test.cjs`.
 
+**A page that is open while a new version arrives.** On the hosted copy its flop files are gone then, and a script it has not loaded yet comes from the new version. `window.pokeyNewer()` (`js/start.js`) asks `files.json`
+whether that has happened, `pokeyLoad()` loads the page again. A lost flop file asks it (`stored()`): the error then has `newer: true` and the words `NEWER` (`menu.js`), and Practice stops at the first such file. `part(key, load)` in `app.js` loads
+every screen, and every part of Study, and does not open the first script of a newer version on an old page; `unopened()` says why something did not open. A list that never fits the page keeps nobody out after one more load. On our own server
+`sw.js` keeps a page on its own files. One it does not have and the server has in another version only is answered with 410, never with the new file. `test/speed/newer.test.cjs`, `server/test/worker.test.js`.
+
 **Waits in Practice.** The next hand is ready before Next is pressed (`Feed` in `practice.js` keeps three). A hand played on is worked out from the moment its flop is asked:
 `think()` of `playOn()` solves what follows the solver's own play, after a turn or river that is under way; a flop solved for later begins again unless it is more than half done (`worthWaiting()` in `engine.js`). Another answer is solved when it is given.
 While the list of drills is read, `warm()` brings back the question that was left open (a turn or river is solved again), and nothing solves flops: they are stored. None of this changes a goal of a solve.

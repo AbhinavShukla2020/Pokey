@@ -1,6 +1,6 @@
 // Study: preflop charts, solved flops, multiway pots and the custom solver behind one switch.
 import { h, fill } from "./util.js";
-import { icon } from "./app.js";
+import { icon, part, unopened } from "./app.js";
 import { pages } from "./pages.js";
 import { seg } from "./study-kit.js";
 import { isBeginner } from "./beginner.js";
@@ -66,7 +66,7 @@ export async function show(el, opts = {}) {
     const at = h("div");
     fill(body, at);
     try {
-      const m = await MODES[o.mode][1]();
+      const m = await part("study " + o.mode, MODES[o.mode][1]);
       if (id !== run) return;
       const done = await m.show(at, o, { open, head: (x) => id === run && head(x) });
       if (id === run) leave = done;
@@ -74,7 +74,7 @@ export async function show(el, opts = {}) {
     } catch (e) {
       if (id !== run) return;
       console.error(e);
-      fill(at, h("div.load", h("h2", "This could not be opened"), h("p", String(e.message || e)), h("button.btn", { onclick: () => draw(o) }, "Try again")));
+      unopened(at, e, "This could not be opened", () => draw(o));
     }
   }
   /** Go to another mode, or another place in this one, as a step the back button undoes. */
