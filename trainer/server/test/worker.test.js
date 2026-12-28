@@ -136,3 +136,18 @@ test("without a connection a file that is not on the device fails, and an answer
   b.net = (p) => (p.startsWith("data/") ? new Response("{}", { status: 401 }) : null);
   assert.equal((await b.get("one", "data/flops/b.bin")).status, 401);
 });
+
+test("the page of the first visit, opened before there was a worker, keeps its files through an update too", async () => {
+  const b = browser(site(1));
+  b.clients = ["first"]; // it came from the server, and the worker takes it over
+  await (await b.fire("install")).rest();
+  await (await b.fire("activate")).rest();
+  b.site = site(2);
+  b.wake();
+  await b.update();
+  b.wake();
+  assert.equal((await b.get("first", "js/late.js")).text, "late 1");
+  assert.equal((await b.open("two")).text, "page 2");
+  assert.equal((await b.get("two", "js/late.js")).text, "late 2");
+  assert.equal((await b.get("first", "js/app.js")).text, "app 1");
+});

@@ -143,7 +143,11 @@ async function font(url) {
 const started = new Map();
 async function versionFor(id) {
   if (!id) return newest();
-  if (!started.has(id)) started.set(id, (await note(pageKey(id))) || (await newest()));
+  if (!started.has(id)) {
+    const version = await note(pageKey(id));
+    // The page of the first visit is older than this worker, which takes it over: noted like the others, or an update would clear its files away.
+    version ? started.set(id, version) : await remember(id, await newest());
+  }
   return started.get(id);
 }
 async function remember(id, version) {
@@ -176,7 +180,7 @@ async function answer(e, path) {
 }
 
 self.addEventListener("install", (e) => e.waitUntil(update().then(() => self.skipWaiting())));
-self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim().then(() => self.clients.matchAll({ type: "all" })).then((l) => Promise.all(l.map((c) => versionFor(c.id))))));
 self.addEventListener("message", (e) => e.data === "update" && e.waitUntil(update().catch(() => {})));
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
