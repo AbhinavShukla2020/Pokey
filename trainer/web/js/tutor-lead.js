@@ -23,6 +23,7 @@ function pairOf(d, chosen, top) {
 function aim(d, chosen, simple) {
   if (isHint(d)) return "This is only an estimate, because the flop is not in the app's library: say that first. Do not call the player's choice right or wrong and do not say what it costs. Then say which way the estimate leans, and what there is to think about here.";
   const g = d.acts?.[chosen] && !d.proxy ? grade(d, chosen, { simple }) : null;
+  if (d.marks) return d.acts?.[chosen] && counts(g) ? "The app marks the player's choice as a big mistake: say that first, then the reason the facts give, if they give one. Give no exact cost and do not say which play is best, for neither was measured." : "The app does not mark the player's choice. Say first that it is not marked and that this does not make it right, then what there is to think about: the hand, the price, who can still act, and which plays are marked. Never call the choice good, fine or correct.";
   const sure = d.acts?.[chosen] && (!g || !counts(g)) && settled(d); // with several players one thing can be plain although the best play is not
   if (sure) return kindOf(d.acts[chosen]) === sure.wrong ? `The app gives no grade, because the solution cannot rank the other choices. But the facts are plain that ${ING[sure.wrong]} is wrong here: say that first, then what shows it.` : `The app gives no grade, because the solution cannot rank every choice. Say first what is plain, that ${ING[sure.wrong]} would be wrong, then what stays open.`;
   const big = g && deepSay(d, chosen);

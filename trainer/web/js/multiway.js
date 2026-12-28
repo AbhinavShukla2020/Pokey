@@ -8,9 +8,9 @@
 // an action cannot be told from the best one with this solution (DOUBT in multiway-lib.js). model.js calls such an answer uncertain.
 import { h, fill, bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { CLASS, COMBOS, className, classOf, combo, deckWithout, name, read } from "./cards.js";
-import { actColor, actLabel, isAggro, price, rival } from "./model.js";
+import { actColor, actLabel, counts, grade, isAggro, price, rival } from "./model.js";
 import { told } from "./told.js";
-import { howExact } from "./how-exact.js";
+import { MARK_SAY, NO_MARK, howExact } from "./how-exact.js";
 import { hintMulti } from "./hints-multi.js";
 import { and, betShare, byKind, CROWD_DRILLS, doubtOf, exactness, foldShare, gradedStreets, history, judge, kindNames, kindOf, makeup, multiIndex, NUMBERS, openPot, seatsAt } from "./multiway-lib.js";
 import { canGoOn, goOn, placeAt, solveStreet } from "./multiway-solve.js";
@@ -154,7 +154,7 @@ export async function stockMulti(d, { signal } = {}) {
     return true;
   }
   if (fresh.length >= AHEAD) return false;
-  const pots = POTS.filter((x) => !d.plan.kind || x.kind === d.plan.kind);
+  const pots = POTS.filter((x) => !x.marks && (!d.plan.kind || x.kind === d.plan.kind));
   if (!pots.length) return false;
   for (let go = 0; go < 6; go++) {
     // A street just solved is gone on from half the time: its river takes seconds.
@@ -221,6 +221,34 @@ async function deal(d, opt = {}) {
   throw new Error("No spot came up. Try again.");
 }
 
+/**
+ * The drill on the flops where big mistakes are marked. A hand is dealt only where at least one play has a mark, and after a bet: before one hardly any
+ * play is marked. What is marked decides how often a hand comes, so that folding is the mistake about as often as going on is. `hands` as in deal().
+ */
+async function dealMarked(d, opt = {}) {
+  await potsIn;
+  const mine = POTS.filter((x) => x.marks);
+  if (!mine.length) throw new Error("The solved pots for this drill are not available yet.");
+  for (let go = 0; go < 40; go++) {
+    if (opt.signal?.aborted) throw new Error("cancelled");
+    const pot = await openPot(pick(mine).id);
+    const list = pot.streets[0].nodes.map((x) => ({ v: pot.node(0, x.s), w: Math.sqrt(x.odds) })).filter(({ v }) => v.toCall > 0 && !v.path.some((i, j) => pot.node(0, v.path.slice(0, j)).mix[i] < 0.04));
+    if (!list.length) continue;
+    const { v } = list[draw(list.map((x) => x.w * (opt.pos?.[x.v.name] ?? 1)))];
+    const reach = v.reach[v.p];
+    const top = reach.reduce((a, b) => Math.max(a, b), 0);
+    const key = `mw|${pot.id}|${v.key}`;
+    // By what the marks tell: folding is wrong, calling is wrong, or only raising is.
+    const want = Math.random();
+    const kind = want < 0.45 ? "f" : want < 0.9 ? "c" : "r";
+    const tells = (x) => { const l = x.marks.map((i) => v.acts[i].t); return l.includes("f") ? (l.includes("c") ? "" : "f") : l.includes("c") ? "c" : l.length ? "r" : ""; };
+    const from = [...v.hands].filter(([c, x]) => reach[c] > top * 0.1 && tells(x) === kind && (!d.hands || d.hands(c, v)) && !opt.avoid?.has(`${key}:${cardsText(COMBOS[c])}`));
+    if (from.length < (go < 12 ? 6 : 1)) continue;
+    return decision(v, [...COMBOS[from[draw(from.map(([c]) => reach[c]))][0]]].reverse(), { drill: d.id });
+  }
+  throw new Error("No spot came up. Try again.");
+}
+
 /** A decision (model.js) from a place in a stored pot. */
 export function decision(at, cards, extra = {}) {
   const v = at.priced();
@@ -230,7 +258,9 @@ export function decision(at, cards, extra = {}) {
   const d = {
     kind: "postflop", key, street: v.street, board: v.board, pot: v.pot, toCall: Math.min(v.toCall, v.stacks[v.p]),
     title: v.from.title, seats: seatsAt(v), hero: { seat: v.from.seats[v.p], cards }, history: history(v.from, v.k, v.path),
-    acts: v.acts, freq: x.freq, ev: x.ev, limits: x.ev.map((_, i) => v.margin(x, i)), eq: null, sig: `${key}:${cardsText(cards)}`, ...extra,
+    acts: v.acts, freq: x.freq, ev: v.marked ? null : x.ev, limits: x.ev.map((_, i) => v.margin(x, i)), eq: null, sig: `${key}:${cardsText(cards)}`,
+    // Only mistakes can be marked, so an average over such answers would say nothing fair about the player: they are not kept (`rough`).
+    ...(v.marked && { marks: x.marks, rough: true }), ...extra,
   };
   d.multi = voice(d, v, x);
   return d;
@@ -252,8 +282,12 @@ export async function replayMulti(a, how = {}) {
 export async function similarMulti(a, opt = {}) {
   const was = await replayMulti(a, { background: true, signal: opt.signal });
   const v = was.multi.node;
-  if (v.doubt === null) throw Object.assign(new Error("Spots like this one are not graded, so there is none to play."), { ungraded: true });
   const kind = kindOf(combo(...a.c), v.board);
+  if (v.marked) return dealMarked({ id: a.d, hands: (c, n) => kindOf(c, n.board) === kind }, opt).catch((e) => {
+    if (opt.signal?.aborted) throw e;
+    return was;
+  });
+  if (v.doubt === null) throw Object.assign(new Error("Spots like this one are not graded, so there is none to play."), { ungraded: true });
   const s = scene(v);
   const plan = { street: [v.street], facing: !s.ups ? "check" : s.called ? "crowd" : "bet", kind: v.from.kind };
   const d = MULTI_DRILLS.find((x) => x.id === a.d);
@@ -336,11 +370,19 @@ const make = (id, nm, weight, blurb) => {
     error: { get: () => (gradedStreets(CROWD_DRILLS[id]).length ? undefined : NOTHING), enumerable: true },
   });
 };
+/** Two flops, so it comes up seldom in the mix, and never in the practice of sure spots only (trust.js). */
+const flopsMarked = Object.defineProperties({ id: "mw-flop", name: "Three-way flops: the big mistakes", group: "Multiway pots", weight: 0.3, plan: { street: [1] }, multi: true, marked: true, street: 1,
+  blurb: "The button raises, both blinds call, and you face a bet on one of two flops. Every hand has at least one play that is a big mistake. Only those are marked: any other play gets no grade, and nothing counts towards your progress.",
+  make: (opt) => dealMarked({ id: "mw-flop" }, opt) }, {
+  available: { get: () => !listed || POTS.some((x) => x.marks), enumerable: true },
+  quick: { get: () => POTS.some((x) => x.marks), enumerable: true },
+});
 export const MULTI_DRILLS = [
   make("mw-bet", "Betting into a crowd", 0.9, "Two or more opponents, no bet yet. Bet or check."),
   make("mw-face", "Facing a bet, others still in", 0.9, "Somebody bets and you are not the only one left. Fold, call or raise."),
   make("mw-limp", "Limped pots", 0.7, "Several players limped in. Every kind of decision."),
   make("mw-late", "Multiway turns and rivers", 1.2, "Still three or more players after the flop. While you play, your device solves new ones."),
+  flopsMarked,
 ];
 
 /* ---------- what is said about an answer ---------- */
@@ -400,13 +442,14 @@ function rules(d) {
 export function why(d, i) {
   const { node: v, hand: x } = d.multi;
   const top = mainOf(d.freq);
-  const best = d.ev.indexOf(Math.max(...d.ev));
+  const best = d.ev ? d.ev.indexOf(Math.max(...d.ev)) : top;
   const say = (k) => lower(actLabel(d.acts[k], { pot: d.pot }));
   const out = [];
-  const j = judge(d.ev, d.limits, i);
-  const next = d.ev.map((e, k) => [e, k]).filter(([, k]) => KIND(d.acts[k]) !== KIND(d.acts[best])).sort((a, b) => b[0] - a[0])[0];
+  const j = d.ev && judge(d.ev, d.limits, i);
+  const next = d.ev?.map((e, k) => [e, k]).filter(([, k]) => KIND(d.acts[k]) !== KIND(d.acts[best])).sort((a, b) => b[0] - a[0])[0];
   const near = closest(d, i);
-  if (v.doubt === null) out.push(`Uncertain${v.notYet ? `. ${v.notYet} ` : `: with ${NUMBERS[v.many].toLowerCase()} players on the ${STREET[v.street]}, our solution is too rough to say which choice is right. `}It would ${KIND(d.acts[top]) === "raise" && !(d.toCall > 0) ? "bet" : KIND(d.acts[top])} ${pct(d.acts.reduce((t, a, k) => t + (KIND(a) === KIND(d.acts[top]) ? d.freq[k] : 0), 0))} of the time.`);
+  if (d.marks) out.push(`${counts(grade(d, i)) ? MARK_SAY : NO_MARK} The first of the two solutions ${{ fold: "folds", check: "checks", call: "calls", raise: d.toCall > 0 ? "raises" : "bets" }[KIND(d.acts[top])]} this hand ${pct(d.acts.reduce((t, a, k) => t + (KIND(a) === KIND(d.acts[top]) ? d.freq[k] : 0), 0))} of the time. That is what it does, not proof that it is right.`);
+  else if (v.doubt === null) out.push(`Uncertain${v.notYet ? `. ${v.notYet} ` : `: with ${NUMBERS[v.many].toLowerCase()} players on the ${STREET[v.street]}, our solution is too rough to say which choice is right. `}It would ${KIND(d.acts[top]) === "raise" && !(d.toCall > 0) ? "bet" : KIND(d.acts[top])} ${pct(d.acts.reduce((t, a, k) => t + (KIND(a) === KIND(d.acts[top]) ? d.freq[k] : 0), 0))} of the time.`);
   else if (j.sure) out.push(`${cap(say(best))} is worth ${two(d.ev[best])} bb, ${say(i)} ${two(d.ev[i])}. This solution can tell actions apart from about ${two(j.limit)} bb, so ${v.street === 1 ? (d.acts[i].t === "r" ? "this is probably a mistake; raises are the least certain here" : "this is very likely a mistake, though not a certain one") : j.loss > SURE * j.limit ? "the gap is real" : "the gap is very likely real, though not for certain"}.`);
   // No limit at all: the action hardly came up while solving, so its number may be far off, and "close" would be a wrong word for it.
   else if (near >= 0 && !(d.limits[near] < 1e3)) out.push(`This solution hardly looked at ${ING[d.acts[near].t]}, so it cannot be judged. Its rough estimate is ${two(d.ev[near])} bb, against ${two(d.ev[best])} for ${ING[d.acts[best].t]}.`);
@@ -435,6 +478,7 @@ export function facts(d) {
     out.push(`${v.from.names[q]}'s range: ${and(kindNames(v.street).map(([k, t]) => `${pct(m[k])} ${lower(t)}`))}.`);
   }
   if (d.toCall > 0) out.push(`Calling ${bb(d.toCall)} to win ${bb(price(d).win)} needs ${pct(price(d).need)} if no more bets follow. The range folds ${pct(foldShare(v))}.`);
+  if (d.marks) return [...out, exactness(v), `${MARK_SAY.replace("this play", "a marked play")} ${NO_MARK}`];
   const less = d.limits.filter((_, i) => d.ev[i] < Math.max(...d.ev));
   out.push(exactness(v), v.notYet || (v.doubt === null ? "This solution is too rough to say which choice is right for a single hand." : less.length ? `For this hand, a difference under ${two(Math.min(...less))} bb cannot be told from none.` : "For this hand, every choice is worth the same."));
   return out;

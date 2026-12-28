@@ -25,7 +25,9 @@ test("a real habit is found, named exactly, and becomes the plan", () => {
   // never bluffing shows all the same, by free choices (LEANS in patterns.js): after 400 answers it was named for 16 of 20 players, after 800 for 19.
   // Here twelve of them play, where it used to be five. "Some sign" (the second number) went from all to 90%: one of the twelve meets only 17 spots
   // in four weeks where a check is wrong and falls for 5, too few to claim anything from, so the app is right to say nothing. The exact name stays at 80%.
-  for (const [name, clear, seen, n, days] of [["calls from the blinds", 1, 1, 3, 18], ["never bluffs", 0.8, 0.9, 12, 28], ["one bet size", 0.4, 0.6, 5, 28], ["one pair with many in", 0.4, 0.6, 5, 28]]) {
+  // "One bet size" was asked of five players at 40% and 60%. With 84 players it is named for 51% and shows some sign for 71%, and with EARLY (menu.js) for 46% and 68%:
+  // five players miss that by chance alone. So twelve play, and the lines are where such a rate falls under them about once in fifty.
+  for (const [name, clear, seen, n, days] of [["calls from the blinds", 1, 1, 3, 18], ["never bluffs", 0.8, 0.9, 12, 28], ["one bet size", 0.25, 0.5, 12, 28], ["one pair with many in", 0.4, 0.6, 5, 28]]) {
     const l = some(name, n, { days });
     const got = `${name}: ${JSON.stringify(l.map((r) => [last(r).leaks.map((x) => x.title), last(r).signTitles]))}`;
     assert.ok(share(l, (r) => last(r).says.includes(2)) >= clear, got);
@@ -75,7 +77,7 @@ test("a habit that goes is noticed within weeks, one that stays is not praised",
   // to show the change, not 22, and many had no re-test in time. Re-tests now come after 10 chances, not 20, and ask for more proof. "17 of 20" stood here; 118 of 190 other players of that same version were told.
   // Told although nothing changed: 4 of 640 with a habit that stays (5 of 640 before) and none of 160 without one. Twenty players are far too few for such rates.
   const told = (l) => l.filter((r) => r.looks.some((x) => x.gains.length)).length;
-  assert.ok(told(some("learns: never bluffs", 8, { days: 40, perDay: 40 })) >= 4);
+  assert.ok(told(some("learns: never bluffs", 16, { days: 40, perDay: 40 })) >= 8);
   assert.equal(told(some("never bluffs", 3, { days: 30, perDay: 40 })), 0);
 });
 
@@ -160,7 +162,8 @@ test("Endless: rivers and pots with several players have their share, and a sign
   // pots with two players have a fifth, as they had before (20.2% of 20,000 dealt, both times).
   const two = shares(pr, 4000).of((d) => d.street === 1 && !d.multi);
   assert.ok(two > 0.17 && all.of((d) => d.street === 2) > 0.06, `flops and turns keep their place: ${two}`);
-  assert.equal(all.of((d) => d.street === 1 && d.multi), 0, "none with several players");
+  assert.equal(all.of((d) => d.street === 1 && d.multi && !d.marked), 0, "none with several players");
+  assert.ok(all.of((d) => d.marked) < 0.03, "with every kind of spot, now and then one where only big mistakes are marked");
   const river = shares({ ...pr, wanted: [["river-call"]] });
   assert.ok(river.of((d) => d.id === "river-call") >= 0.22, String(river.of((d) => d.id === "river-call")));
   assert.ok(river.of((d) => d.street === 1) > 0.12, "and the rest does not disappear");

@@ -346,6 +346,13 @@ of a street with three; `faced(acts)` tells a decision facing a bet, also from s
 say what Practice can deal at once (a drill with nothing left is not `available` and leaves the list), `comesUp(drill, street)` also counts what the device solves while the drill runs, re-tests and the lessons' questions go by them, `notGraded()` has the words,
 and `noLonger()` in `guessed-answers.js` leaves out the grades given there earlier; what is stored stays. `test/multiway/closed-lines.test.mjs` closes each line in turn. With a place at hand use `roughAt(node)`, which knows the kind of pot and whether a bet is faced. No hand is called a bluff or a value bet there.
 
+**Three-way flops with marks** (`btn-sb-bb-AhJd3d` and `btn-sb-bb-KhJsTd`, made by `three-flops.mjs`; `node.marked`, `d.marks`): the two flops that passed the marking test. A play is in
+`d.marks` where both of two separate solutions put it far behind the best one: more than 20% of the pot by the solution's own figures and more than 10% by its exact judge. `DOUBT` stays `null` there and nothing else is graded. `grade()` gives a
+play in `d.marks` "mistake" without a price, and any other one `{grade: "unsure", open: true}`, shown as "Not marked". Never call an unmarked play right, good or best, and name no better play: about half of the big mistakes
+have no mark (45% on AhJd3d, 52 to 53% on KhJsTd), and which play is best was not measured. `d.ev` is null, the files hold no values. `d.rough` is set, so such answers are not kept and count in no score: an average of nothing but mistakes would be unfair.
+The words stand once, in `how-exact.js` (`MARK_SAY`, `NO_MARK`, `MARKED_PLAYS`); the tutor gets them from `markLine()` in `tutor-crowd.js`. They are dealt only by the drill `mw-flop`, only with "Every kind of spot", never as the start of a device's own turn in Practice.
+The files are laid out like any other pot, but a street with `marks` in its head has 1 or 0 for "marked" in the place of the values. Another flop, pot, seat or stack needs the test first. `test/multiway/marked.test.mjs` holds the marks against the counted costs in `test/multiway/counted/`.
+
 **Live multiway solves** (engine requests, `engine/src/crowd.rs`, which describes every field): `multi` sets up a turn or river with three to
 eight players, `multiMore` solves on for some time and says how far it is, `multiNode` gives one decision with the worth of every action,
 `multiStreet` the whole street in the form of a stored pot. One spot at a time shares the engine with `solve`. Grade an answer only when

@@ -73,7 +73,7 @@ export class Pot {
     s.tag = s.live && s.from ? `${[this.streets[s.from[0]].tag, ...s.from[1]].join(".")}~${name(cards.at(-1))}` : String(k);
     Object.assign(s, { k, cards, data, at0, unit, first: undefined, pot: s.nodes[0].pot, by: new Map(s.nodes.map((x) => [x.s.join("."), x])) });
     s.found = s.gain?.length && !s.live ? Math.max(...s.gain) : null;
-    s.worst = s.live ? s.gain[0] : Math.max(s.found ?? 0, s.ref ?? (cards.length < 5 ? UNSURE : 0));
+    s.worst = s.live ? s.gain[0] : s.marks ? s.found : Math.max(s.found ?? 0, s.ref ?? (cards.length < 5 ? UNSURE : 0));
     this.streets[k] = s;
     return k;
   }
@@ -223,6 +223,7 @@ export class PotNode {
     const na = this.acts.length;
     const at = at0 + this.off;
     this.map = new Map();
+    const { marked } = this;
     list.forEach((c, i) => {
       if (this.reach[this.p][c] <= 0) return;
       const freq = [];
@@ -236,9 +237,11 @@ export class PotNode {
         const e = data.getUint8(at + 3 * na * n + a * n + i);
         noise.push(e === 255 ? Infinity : e * unit);
       }
+      const q = data.getUint8(at + 4 * na * n + i);
+      // Where others have the value of a play, a marked flop has 1 for "a big mistake". What a play is worth it does not know.
+      if (marked) return void this.map.set(c, { freq, ev: this.acts.map(() => NaN), noise: this.acts.map(() => Infinity), eq: q === 255 ? null : q / 200, marks: this.acts.map((_, a) => a).filter((a) => data.getInt16(at + na * n + 2 * (a * n + i), true) === 1) });
       if (ev.some(Number.isNaN)) return;
       const t = sum(freq) || 1;
-      const q = data.getUint8(at + 4 * na * n + i);
       this.map.set(c, { freq: freq.map((f) => f / t), ev, noise, eq: q === 255 ? null : q / 200 });
     });
     return this.map;
@@ -327,13 +330,17 @@ export class PotNode {
   get many() {
     return sum(this.data.nodes[0].in);
   }
+  /** Are big mistakes marked here although nothing else is graded (the flops of trainer/three-flops.mjs)? Then `hands` have `marks` and no values. */
+  get marked() {
+    return !!this.data.marks;
+  }
   /** The line of DOUBT for this decision, as a share of the pot, or null where nothing is graded. */
   get doubt() {
-    return doubtOf(this.street, this.many, this.solvedHere, this.from.kind, faced(this.acts));
+    return this.marked ? null : doubtOf(this.street, this.many, this.solvedHere, this.from.kind, faced(this.acts));
   }
   /** Why nothing is graded here where that is only the kind of pot or the bet to answer, or "". */
   get notYet() {
-    return notYet(this.street, this.many, this.solvedHere, this.from.kind, faced(this.acts));
+    return this.marked ? "" : notYet(this.street, this.many, this.solvedHere, this.from.kind, faced(this.acts));
   }
 }
 
@@ -360,6 +367,10 @@ export const trusted = (found, cards) => (cards < 5 ? Math.max(found, UNSURE) : 
  *   later streets and 12 to 16% with the best play there. Of the folds 0 to 0.3%. Folds alone are not graded either: then only
  *   spots where folding is wrong could be dealt, and the player would know the answer.
  * - Flops of limped pots, 3 players (`limped`): never checked exactly, and the weakest in every rougher check.
+ *   On two flops, AhJd3d and KhJsTd after the button's raise and both blinds' call, big mistakes are MARKED all the same (`PotNode.marked`,
+ *   trainer/three-flops.mjs). That is no line of this table and changes none: only plays that two solutions and an exact judge of each put far behind have
+ *   a mark, and a play without one is not called right, because about half of the big mistakes get none. In the test, 0.9 to 1.7% of the marks of one
+ *   solution alone were wrong where 5% was allowed. 8s6s3s failed the same test. No other flop has marks before it has passed it by itself.
  * - Flops, 4 and more players: NOT GRADED. The fresh test named above: 4.4% wrong marks where 1% was allowed.
  * - 2 players: the pots to compare with (Study and the lessons; Practice deals none). They had the column for 3 players until it was
  *   closed on flops, and keep those figures. What the flop line rests on is being checked by itself.
@@ -548,6 +559,7 @@ export function exactness(v) {
   const far = Math.max(v.gain, v.held || 0);
   const cost = far * v.start;
   const most = `${one(far * 100)} of the pot (${cost < 0.005 ? "under 0.01" : cost.toFixed(2)} bb)`;
+  if (v.marked) return `Two solutions were made for this flop. In neither did a check over eight turn cards find a player who could win more than ${most} extra by changing only their flop play. That is an average over all hands. A single play can be off by more.`;
   if (v.solvedHere) return `Solved on this device. After as much work on test spots, a check found that a player could win at most ${most} more by changing only their own play.${far > v.gain ? " It has been solved further since, which helps some turns more than others." : ""}${v.settled ? "" : " That is too rough to grade answers by, so take it as a first impression."}`;
   if (v.ref && !(v.found > v.ref)) return v.street === 1
     ? `On test flops solved with as much work, an exact check found that a player could win up to ${most} more by changing only their flop play. The turns and rivers it expects are rougher still, so read a flop as a guide.${v.live.length > 3 ? " That check covers three players. With more it is probably rougher." : ""}`

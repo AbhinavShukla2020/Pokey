@@ -33,6 +33,7 @@ import { focusOn, testView } from "./retest-view.js";
 import { dropOpen, earlier as answersBefore, keepOpen, openQuestion, openRun, whole } from "./practice-open.js";
 import { pace, playout } from "./playout.js";
 import { SURE, onlySure } from "./trust.js";
+import { MARK_SAY, NO_MARK } from "./how-exact.js";
 import { hasRanges } from "./range-spots.js";
 import { coming as charts, onComing, preflop } from "./engine.js";
 import { tellCharts } from "./waiting.js";
@@ -344,7 +345,7 @@ class Run {
     const g = grade(d, i, { simple: extra?.sm });
     const e = { d, i, a, g };
     this.all.push(e);
-    if (counts(g)) this.streak = g.score === 100 ? this.streak + 1 : 0;
+    if (scored(e)) this.streak = g.score === 100 ? this.streak + 1 : 0;
     if (!judged(e)) wait(d);
     // Where the solver itself is unsure, the answer says nothing about the player's habits.
     if (d.proxy || d.rough) return e;
@@ -373,7 +374,7 @@ class Run {
     return !!e.a.star;
   }
   get score() {
-    const l = this.all.filter((e) => counts(e.g));
+    const l = this.all.filter(scored);
     return l.length ? Math.round(sum(l.map((e) => e.g.score)) / l.length) : null;
   }
   get lost() {
@@ -385,6 +386,8 @@ class Run {
 
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
 const WIDE = "A rough guide: our solver may call too much here."; // not settled (seats.js); one line on a phone
+/** Does an answer belong in the score of a run? Where only mistakes can be marked (`d.marks`), an average would hold nothing but mistakes. */
+const scored = (e) => counts(e.g) && !e.d.marks;
 /** Does an answer say something about the player? Not where the solver was guessing. */
 const judged = (e) => !e.d.rough && !e.d.proxy && counts(e.g);
 
@@ -459,7 +462,14 @@ function told(e) {
     el.classList.add("g-" + tone(e.g));
     const all = [...el.children];
     const top = all.reduce((x, y) => (+y.style.getPropertyValue("--f") > +x.style.getPropertyValue("--f") ? y : x));
-    if (counts(e.g) && !e.g.close && e.g.score < 100 && !top.matches(".mine")) {
+    // Where big mistakes are marked, that is what the tiles tell, and no play is called the best.
+    if (d.marks) all.forEach((x, k) => {
+      if (!(all.length < d.acts.length ? groups[k].all : [k]).every((j) => d.marks.includes(j))) return;
+      x.classList.add("marked");
+      x.setAttribute("aria-label", `${x.getAttribute("aria-label")}, marked as a big mistake`);
+      x.append(h("small", "Mistake"));
+    });
+    else if (counts(e.g) && !e.g.close && e.g.score < 100 && !top.matches(".mine")) {
       top.classList.add("best");
       top.setAttribute("aria-label", `The solver's main choice: ${top.getAttribute("aria-label")}`);
       top.append(h("em", "Best"));
@@ -568,7 +578,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
   const rival = !g.close ? null : groups.filter((x) => x !== mine).sort((x, y) => (d.ev ? value(y) - value(x) : share(y) - share(x)))[0];
   // The share is that of betting or raising, whatever the size. Where a size was picked and the tiles show how that one does, the words say so.
   const does = kinds && !simple && isAggro(d.acts[i]) && share(mine) - d.freq[i] >= 0.01 ? `The solver ${d.acts[i].t === "b" ? "bets" : "raises"} ${pct(share(mine))} of the time, in several sizes` : `The solver does this ${pct(share(mine))} of the time`;
-  const cost = checked(d.freq, i) && !g.tied && counts(g) ? `${byCheck(d)}${d.freq.words && byCheck(d).includes("count") ? ", not by our chart" : " than our chart"}` : g.tied ? `${cap(tieSay(g))}. It does not count for or against you` : !counts(g) ? (g.near !== undefined ? `${g.near < 0.005 ? "A hair" : value2(g.near)} behind: does not count` : `${unsureSay(g, value2)} does not count for or against you`) : g.close ? (d.ev ? `${cap(word(mine))} and ${word(rival)} are worth about the same` : `The solver does both: ${word(mine)} ${pct(share(mine))}, ${word(rival)} ${pct(share(rival))}`)
+  const cost = d.marks ? (counts(g) ? MARK_SAY : NO_MARK) : checked(d.freq, i) && !g.tied && counts(g) ? `${byCheck(d)}${d.freq.words && byCheck(d).includes("count") ? ", not by our chart" : " than our chart"}` : g.tied ? `${cap(tieSay(g))}. It does not count for or against you` : !counts(g) ? (g.near !== undefined ? `${g.near < 0.005 ? "A hair" : value2(g.near)} behind: does not count` : `${unsureSay(g, value2)} does not count for or against you`) : g.close ? (d.ev ? `${cap(word(mine))} and ${word(rival)} are worth about the same` : `The solver does both: ${word(mine)} ${pct(share(mine))}, ${word(rival)} ${pct(share(rival))}`)
     : g.loss === null ? g.score === 100 ? does
       : share(mine) < 0.005 ? `${cap(word(mine))} is almost never the solver's play` : `${cap(word(mine))} is the solver's play ${pct(share(mine))} of the time`
     : g.loss < 0.005 ? share(mine) < 0.3 ? "Worth as much as the solver's usual play" : does
@@ -577,8 +587,8 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
   const label = headingOf(d, i, g);
   // For a new player the words below say why; what it costs is one plain amount, and how often the solver does it is on the tiles.
   const fresh = isBeginner();
-  const cost1 = !fresh || !counts(g) || g.tied || g.close ? cost : g.score === 100 ? "" : g.loss ? `Costs about ${value2(g.loss)} on average` : "";
-  const sizes = simple && !roughSizes(d) && best.all.length > 1 && isAggro(d.acts[top]) && share(best) > 0.1 ? `When it ${d.acts[top].t === "b" ? "bets" : "raises"}, the solver mostly ${d.acts[top].allin ? "goes all-in" : d.acts[top].t === "b" ? `bets ${actLabel(d.acts[top], { pot: d.pot }).slice(4)} of the pot` : `makes it ${unit().chips(d.acts[top].to)}`}.` : null;
+  const cost1 = d.marks || !fresh || !counts(g) || g.tied || g.close ? cost : g.score === 100 ? "" : g.loss ? `Costs about ${value2(g.loss)} on average` : "";
+  const sizes = simple && !d.marks && !roughSizes(d) && best.all.length > 1 && isAggro(d.acts[top]) && share(best) > 0.1 ? `When it ${d.acts[top].t === "b" ? "bets" : "raises"}, the solver mostly ${d.acts[top].allin ? "goes all-in" : d.acts[top].t === "b" ? `bets ${actLabel(d.acts[top], { pot: d.pot }).slice(4)} of the pot` : `makes it ${unit().chips(d.acts[top].to)}`}.` : null;
   hush();
   const coach = (coaching = coachPanel({ kind: "decision", decision: d, chosen: i, ...(simple && { sm: 1 }) }, { score: g.score, auto: !brief && !e.think?.text, onMatch })); // one question to Claude at a time
   thinking = verdictOf(e, { how: { simple }, save: e.keep });
@@ -607,13 +617,14 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
       h("h3", { class: tone(g) }, label),
       e.since ? h("span.num", "This is the grade from when you played it. ", counts(e.since) ? `${d.freq.words ? `Since then ${byCheck(d).replace("By ", "")} found the ${kindOf(d.acts[top])} better` : `The solver's numbers have changed since: today ${word(mine)} is its play ${pct(share(mine))} of the time`}, and the grade would be ${GRADES[e.since.grade].label}.`
         : e.since.tied === "rough" ? "Since then we found that this hand is not measured well enough to call that wrong, so it would not be graded now." : e.since.tied ? "Since then this hand was measured to be close, so it would not be graded now." : "The solver's answer for this hand looks uncertain today, so it would not be graded now.")
-        : h("span.num", g.score < 100 && best !== mine && ["Better: ", h("b", word(best)), ". "], cost1)),
+        : h("span.num", g.score < 100 && best !== mine && !d.marks && ["Better: ", h("b", word(best)), ". "], cost1)),
     planned,
     thinking?.el,
     sizes && h("p.pr-better", sizes),
     d.wide && !d.proxy && !d.doubt && h("p.soft", WIDE),
     d.proxy && h("p.soft", "The solver never plays your hand this way, so these numbers belong to the closest hand that gets here: ", h("span.cards", d.proxy.map((c) => card(c, { small: true })))),
-    d.rough && !d.proxy && h("p.soft", ...(counts(g) ? ["The solver seldom takes this line, so this answer"] : [RARE_SAYS, " It"]), " does not count towards your progress."),
+    d.marks && h("p.soft", "The bars show how often one of the two solutions takes each play, not which one is right. This answer does not count towards your progress."),
+    d.rough && !d.marks && !d.proxy && h("p.soft", ...(counts(g) ? ["The solver seldom takes this line, so this answer"] : [RARE_SAYS, " It"]), " does not count towards your progress."),
     d.doubt && h("p.soft", d.doubt),
     d.note && h("p.soft", unit().text(d.note)),
     coach.el, rest, tools,
@@ -1031,7 +1042,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     // In today's session the session is what there is to finish; elsewhere the player's own daily goal.
     const own = mode === "daily";
     const done = own ? earlier + count : doneToday + fresh().length;
-    const mark = [...(known.get(d.drill) || []), ...fresh().filter((e) => e.d.drill === d.drill && counts(e.g)).map((e) => e.g.score)];
+    const mark = [...(known.get(d.drill) || []), ...fresh().filter((e) => e.d.drill === d.drill && scored(e)).map((e) => e.g.score)];
     const skill = mark.length ? mastery(mark) : null;
     const goal = own ? earlier + length : settings().dailyGoal || 16;
     const clue = h("div.pr-clue", btn(".small.quiet", "Give me a hint", () => (fill(clue, h("p", { role: "status" }, worded(unit().text(hint(d))))), explainWords([clue]))));
@@ -1044,10 +1055,10 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       !test && sum([...known.values()].map((l) => l.length)) + run.all.length < NEW_FOR && h("p.soft.pr-seats", seatsSay(d)),
       !test && clue,
       h("div.pr-run.pr-wide", skill === null ? ring(null, "") : ring(skill / 100, String(skill), { cls: skillTone(skill, mark.length), label: `Score ${skill} out of 100` }),
-        h("div", h("h3", nameOf(d.drill)), h("p.soft", mark.length ? `Your score over ${plural(mark.length, "spot")}` : "Your first spot of this kind")),
+        h("div", h("h3", nameOf(d.drill)), h("p.soft", mark.length ? `Your score over ${plural(mark.length, "spot")}` : d.marks ? "No score here: only big mistakes are marked" : "Your first spot of this kind")),
         ring(done / goal, String(done), { label: `${done} of ${goal} spots today`, cls: "goal" }),
         h("div", h("h3", done >= goal ? (own ? "Last one done" : "Goal reached today") : `${goal - done} to go ${own ? "in this session" : "today"}`),
-          run.all.length > 0 ? h("div.pr-marks", { role: "img", "aria-label": `${run.all.filter((e) => counts(e.g) && e.g.score === 100).length} right of ${run.all.filter((e) => counts(e.g)).length}` }, run.all.slice(-20).map((e) => h("i", { class: tone(e.g) }))) : h("p.soft", "This run starts now."))),
+          run.all.length > 0 ? h("div.pr-marks", { role: "img", "aria-label": `${run.all.filter((e) => counts(e.g) && e.g.score === 100).length} right of ${run.all.filter(scored).length}` }, run.all.slice(-20).map((e) => h("i", { class: tone(e.g) }))) : h("p.soft", "This run starts now."))),
       h("p.pr-wide.pr-keys.soft", "Keys: ", h("kbd", "1"), " to ", h("kbd", String(choices(d).length)), " for an action, or ", h("kbd", "f"), " ", h("kbd", "c"), " ", h("kbd", "r")));
   };
 
@@ -1342,8 +1353,8 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const part = flatten(parts);
     const said = parts.flatMap((x) => x.asks || []);
     const one = part.length > 0 && oneThing(part, DRILLS);
-    const rows = part.length ? part.map((a) => [a.d, a.score, a.l || 0]) : run.all.filter((e) => counts(e.g)).map((e) => [e.d.drill, e.g.score, e.g.loss || 0]);
-    const open = part.length ? parts.flatMap((x) => x.hands).filter((a) => !counts(a.g)).map((a) => tooClose(a, a.a)) : run.all.filter((e) => !counts(e.g)).map((e) => !!e.g.tied);
+    const rows = part.length ? part.map((a) => [a.d, a.score, a.l || 0]) : run.all.filter(scored).map((e) => [e.d.drill, e.g.score, e.g.loss || 0]);
+    const open = part.length ? parts.flatMap((x) => x.hands).filter((a) => !counts(a.g)).map((a) => tooClose(a, a.a)) : run.all.filter((e) => !counts(e.g) && !e.d.marks).map((e) => !!e.g.tied);
     const unsure = open.length;
     const why = [open.includes(true) && "too close to call wrong", open.includes(false) && "the solver is not sure there"].filter(Boolean).join(", or ");
     const mean = (l) => (l.length ? String(Math.round(sum(l.map((x) => x[1])) / l.length)) : "None");
@@ -1362,6 +1373,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       chosen?.book && ((t) => t && h("p.pr-kept", t))(runSay(run.all)),
       !test && stepPanel(),
       unsure > 0 && h("p.soft", `${plural(unsure, "more answer")} ${unsure === 1 ? "is" : "are"} not graded and not counted: ${why}.`),
+      run.all.some((e) => e.d.marks) && h("p.soft", `Three-way flops are not in the score, because only big mistakes are marked there. You made ${plural(run.all.filter((e) => e.d.marks && counts(e.g)).length, "marked mistake")} in ${plural(run.all.filter((e) => e.d.marks).length, "spot")}.`),
       by.size > 1 && h("div.stackv", h("h2", "By drill"), h("div.pr-table", [...by].map(([id, es]) => [id, es, sum(es.map((x) => x[1])) / es.length]).sort((a, b) => a[2] - b[2])
         .map(([id, es, s]) => h("div", h("span", nameOf(id)), h("span.num.soft", plural(es.length, "spot")), h("b.num", String(Math.round(s))))))));
     lookBack = mode === "daily" ? null : sessionPanel(fresh(), { nameOf, onDrill: (id) => drill(id) && go("practice", { drill: id }) });

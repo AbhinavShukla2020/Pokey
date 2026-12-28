@@ -101,7 +101,7 @@ export const GRADES = {
   unsure: { label: "Uncertain", score: 100 },
 };
 /** What the screen calls a grade. `tied`: ungraded because the hand is too close to call (true) or not measured well enough ("rough"), not because the answer is in doubt. */
-export const labelOf = (g) => (g.hint ? "Estimate" : g.tied === "rough" ? "Not sure" : g.tied ? "Close" : GRADES[g.grade].label);
+export const labelOf = (g) => (g.open ? "Not marked" : g.hint ? "Estimate" : g.tied === "rough" ? "Not sure" : g.tied ? "Close" : GRADES[g.grade].label);
 /** Why such a choice has no grade, inside a sentence. */
 export const tieSay = (g) => (g.tied === "rough" ? "we could not measure this hand well enough to call that wrong" : "it is too close to call wrong");
 /**
@@ -178,7 +178,7 @@ const WAS = [0, 0.005, 0.005, 0.0015];
 export const tooFine = (a) => a?.s > 0 && a.off === undefined && GRADES[a.g]?.score < 100 && a.l > 0 && a.pot > 0 && !(a.np > 2) && !/^mw/.test(a.k)
   && a.l / a.pot < SPREAD[a.s] * Math.max(WAS[a.s], (a.d !== "play" && a.ac) || 0);
 /** What is said instead of a cost where there is no grade. `say` writes an amount of big blinds. */
-export const unsureSay = (g, say = (x) => `${x.toFixed(2)} bb`) => (g.hint ? "Who holds what is only an estimate here, so this" : g.deep ? "An all-in for more than two and a half pots is not settled, so this" : g.tied ? `${tieSay(g).replace(/^./, (c) => c.toUpperCase())}, so this` : g.near !== undefined ? `It comes out ${say(g.near)} behind, ${g.ranges ? `which ${RANGES_SAY}` : "less than this solution can be off"}, so this` : "The solver's own answer is in doubt here, so this");
+export const unsureSay = (g, say = (x) => `${x.toFixed(2)} bb`) => (g.open ? "Only big mistakes are marked on this flop, so this" : g.hint ? "Who holds what is only an estimate here, so this" : g.deep ? "An all-in for more than two and a half pots is not settled, so this" : g.tied ? `${tieSay(g).replace(/^./, (c) => c.toUpperCase())}, so this` : g.near !== undefined ? `It comes out ${say(g.near)} behind, ${g.ranges ? `which ${RANGES_SAY}` : "less than this solution can be off"}, so this` : "The solver's own answer is in doubt here, so this");
 /** fold, check, call or raise (a bet counts as one): what is left of an action without its size. */
 export const kindOf = (a) => (a.t === "f" ? "fold" : a.t === "x" ? "check" : a.t === "c" ? "call" : "raise");
 /** Actions by kind, for answering without sizes: [{kind, all: [indices], i: the size the solver likes best}] */
@@ -359,6 +359,7 @@ const settles = (d, i) => { const s = byPrice(d); return !!s && (i === s.wrong |
  * weigh() in preflop-why.js finds out before the player answers (it needs other seats' charts or equity).
  */
 export function doubtful(d, i) {
+  if (d.marks) return !d.marks.includes(i);
   if (isHint(d)) return true;
   if (d.unsure || d.view?.simple || d.view?.ungraded) return true; // from a flop solved with too few sizes (menu.js)
   if (offLine(d)) return !settles(d, i);
@@ -427,9 +428,12 @@ export function fair(d, i) {
  * (`d.lean`, see sizeDoubt in engine.js), straying to the side the real size asks for is no mistake. Where the answer itself
  * is in doubt there is no grade but "unsure", and neither is there for a loss smaller than the solution can be off (`near`), or for a
  * choice first in that would be graded wrong only because the chart seldom makes it, where the hand was measured to be close or too roughly to say (`tied`).
+ * With `d.marks` (two three-way flops, `marked` in multiway-lib.js) a play in it is a mistake at no exact price, and any other has no grade: `open`, never right.
  * Where one play first in was measured to be clearly better, the other is graded by the value it gives up (openOf in close-opens.js).
  */
 export function grade(d, i, opt = {}) {
+  // Without sizes a bet is marked only if every size of it is.
+  if (d.marks) return d.acts.every((a, j) => (opt.simple ? kindOf(a) !== kindOf(d.acts[i]) : j !== i) || d.marks.includes(j)) ? { grade: "mistake", loss: null, share: null, score: GRADES.mistake.score } : { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, open: true };
   if (doubtful(d, i)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, ...(isHint(d) && { hint: true }) };
   if (offLine(d)) {
     const s = byPrice(d);

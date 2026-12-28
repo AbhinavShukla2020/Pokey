@@ -40,11 +40,13 @@ const ok = (x, t) => (console.log(`${x ? "ok  " : "FAIL"} ${t}`), x || bad++);
   await p.waitForSelector(".pr-work", { timeout: 60000 });
   const t = await day();
   const ticks = Object.values(t.ticks);
-  ok(ticks.length === 4 && ticks.filter((x) => x.right === null).length === doubts && t.right === ticks.filter((x) => x.right).length, "uncertain ones are kept as neither right nor wrong");
+  // A close first spot has a grade where two choices are worth the same, and none where the hand was measured to be close: both read "Good, it is close".
+  const none = ticks.filter((x) => x.right === null).length;
+  ok(ticks.length === 4 && (none === doubts || (none === doubts - 1 && grades[0] === "Good, it is close" && t.right === 1)) && t.right === ticks.filter((x) => x.right).length, "uncertain ones are kept as neither right nor wrong");
   await p.evaluate(() => import("/js/app.js").then((m) => m.go("practice", {})));
   await p.waitForSelector(".pr-day");
   const text = await p.innerText(".pr-day");
-  ok(/is done/.test(text) && text.includes(`${t.right} of ${4 - doubts} right`), `the list says it is done: ${text.replace(/\s+/g, " ").slice(0, 80)}`);
+  ok(/is done/.test(text) && text.includes(`${t.right} of ${4 - none} right`), `the list says it is done: ${text.replace(/\s+/g, " ").slice(0, 80)}`);
   await b.close();
   process.exit(bad ? 1 : 0);
 })();

@@ -95,12 +95,13 @@ export function trail(first) {
 }
 
 /** The options as tiles, each filled as far as it is played. ev: bb per action, or null. onPick(i) follows the action;
+ *  notes: a word under each instead of an EV.
  *  onPeek(i | null) is told which one a mouse or the keyboard rests on. */
-export function tiles(acts, freq, { ev, pot, chosen, combos, onPick, onPeek } = {}) {
+export function tiles(acts, freq, { ev, notes, pot, chosen, combos, onPick, onPeek } = {}) {
   const best = ev && Math.max(...ev);
   let at = null; // only a mouse that moves peeks: after a click the next decision's tiles come to lie under one that rests
-  return h("div.tiles", acts.map((a, i) => h("button.tile", { type: "button", "data-m": markOf(a), onpointermove: onPeek && ((e) => e.pointerType === "mouse" && at !== i && onPeek((at = i))), onpointerleave: onPeek && (() => at !== null && onPeek((at = null))), class: `${chosen === i ? "chosen" : ""} ${!freq || (freq[i] < 0.03 && !freq.words) ? "rare" : ""}`, "aria-label": `${actLabel(a, { pot })}${freq && saidShare(freq, i, share) ? ", " + saidShare(freq, i, share) : ""}${ev ? `, EV ${ev2(ev[i])}` : ""}. Follow this action`, style: { "--c": actColor(a, acts), "--f": freq ? pct(barOf(freq, i), 1) : "0%" }, onclick: () => onPick(i) },
-    h("span", actLabel(a, { pot })), h("b.num", { class: freq?.words ? "asword" : "" }, freq ? saidShare(freq, i, share) : ""), (ev || combos === undefined) && h("small.num", { class: ev && combos === undefined && ev[i] >= best - 0.005 ? "top" : "" }, ev && !Number.isNaN(ev[i]) ? `EV ${ev2(ev[i])}` : "\u00a0"), combos !== undefined && h("small.num", freq ? count(combos * freq[i]) : "\u00a0"), h("i"))));
+  return h("div.tiles", acts.map((a, i) => h("button.tile", { type: "button", "data-m": markOf(a), onpointermove: onPeek && ((e) => e.pointerType === "mouse" && at !== i && onPeek((at = i))), onpointerleave: onPeek && (() => at !== null && onPeek((at = null))), class: `${chosen === i ? "chosen" : ""} ${!freq || (freq[i] < 0.03 && !freq.words) ? "rare" : ""}`, "aria-label": `${actLabel(a, { pot })}${freq && saidShare(freq, i, share) ? ", " + saidShare(freq, i, share) : ""}${ev ? `, EV ${ev2(ev[i])}` : notes?.[i] ? `, ${notes[i]}` : ""}. Follow this action`, style: { "--c": actColor(a, acts), "--f": freq ? pct(barOf(freq, i), 1) : "0%" }, onclick: () => onPick(i) },
+    h("span", actLabel(a, { pot })), h("b.num", { class: freq?.words ? "asword" : "" }, freq ? saidShare(freq, i, share) : ""), (ev || combos === undefined) && h("small.num", { class: ev && combos === undefined && ev[i] >= best - 0.005 ? "top" : "" }, ev && !Number.isNaN(ev[i]) ? `EV ${ev2(ev[i])}` : notes?.[i] || "\u00a0"), combos !== undefined && h("small.num", freq ? count(combos * freq[i]) : "\u00a0"), h("i"))));
 }
 
 /** The key under a chart: every action in its colour, and one tap shows the hands of that action alone. onPick(i | null) */

@@ -123,7 +123,7 @@ export function explains() {
         el.hidden = false;
         put(x.text);
         fill(rest, x.change && h("p.sx-change", h("b", "What would change it "), unit().text(x.change)), x.low && h("div.sx-low", h("h5", "At low stakes"), h("p", unit().text(x.low)), h("p.soft.small", "A judgement about usual players there, not a solver result.")),
-          (x.note || x.mark) && h("p.soft.small", [x.mark, x.note].filter(Boolean).join(" ")), ask);
+          (x.note || (x.mark && !x.marked)) && h("p.soft.small", [!x.marked && x.mark, x.note].filter(Boolean).join(" ")), ask);
         const room = full && can !== false && me.seen() && shared().may();
         text.style.minHeight = room ? `${roomFor(text)}px` : "";
         text.classList.toggle("will", !!room); // faint lines where the rest will stand
@@ -139,7 +139,7 @@ export function explains() {
       if (!shown || el.hidden) return ctx;
       // Where nothing is graded, a talk is told no costs either and cannot look them up.
       const { place, facts, ...rest } = ctx;
-      const bare = shown.x.rough && facts ? { facts: facts.map((f) => f.replace(/;? ?\(?(?:Average )?EV -?[\d.]+(?: bb)?\)?/g, "")).filter((f) => !/\bEVs?\b/.test(f)).concat("This solution is good for what to do and not exact enough to grade: call no play right or wrong and name no cost.") } : { ...(facts && { facts }), ...(place && { place }) };
+      const bare = shown.x.rough && facts ? { facts: facts.map((f) => f.replace(/;? ?\(?(?:Average )?EV -?[\d.]+(?: bb)?\)?/g, "")).filter((f) => !/\bEVs?\b/.test(f)).concat(shown.x.marked ? [] : "This solution is good for what to do and not exact enough to grade: call no play right or wrong and name no cost.") } : { ...(facts && { facts }), ...(place && { place }) };
       return { ...rest, ...bare, said: shown.text };
     },
   }));

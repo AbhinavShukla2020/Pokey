@@ -12,6 +12,7 @@ import { bb, sum } from "./util.js";
 import { COMBOS, classCombos, className, prettyAll, read } from "./cards.js";
 import { HINT_SAY, ROUGH, disorder, isAggro, kindOf, mainOf, offLine, preKey, preflopDecision, preflopMix, price } from "./model.js";
 import { SAY, own, plain, times, verb } from "./plain.js";
+import { MARKED_PLAYS, NO_MARK } from "./how-exact.js";
 
 /** From which share on a word is used. */
 export const WORD = { nearly: 0.85, most: 0.6, half: 0.4, some: 0.15, few: 0.02, small: 0.4, big: 0.75, gap: 0.04, times: 1.5, ahead: 0.54, spare: 0.03, part: 0.06, tight: 0.09, wide: 0.35 };
@@ -166,7 +167,7 @@ export async function sayHand(at, k, only = null) {
   if (!text) return null;
   const shut = !!d.multi && at.multi.doubt === null;
   const uncertain = shut || /uncertain|no sure answer/.test(text);
-  const out = { ...base, title: uncertain ? `What to make of ${className(k)}` : d.freq.words || !mostly ? `Why ${className(k)} is a mix` : `Why ${className(k)} ${verbOf(d.acts[i])}`, text, uncertain, ...(shut && { rough: true }) };
+  const out = { ...base, ...(d.marks && { mark: NO_MARK, marked: true }), title: uncertain ? `What to make of ${className(k)}` : d.freq.words || !mostly ? `Why ${className(k)} is a mix` : `Why ${className(k)} ${verbOf(d.acts[i])}`, text, uncertain, ...(shut && { rough: true }) };
   if (!uncertain) out.change = (await Promise.resolve(flips(d)).catch(() => null)) || "";
   const strays = at.tree?.lean || at.tree?.lock;
   if (strays) out.note = join([STRAYS, note]);
@@ -359,7 +360,7 @@ async function sayMulti(v) {
   else if (e < even - 0.04) said.push("Your hands win less than an equal share of the pot on average.");
   if (v.toCall > 0.001 && v.behind.length) said.push(`${v.behind.length === 1 ? "One player" : `${cap(COUNT[v.behind.length])} players`} can still raise behind you.`);
   said.push(groups(l, v.acts, by.fold >= WORD.nearly ? "fold" : by.check >= WORD.nearly ? "check" : null));
-  return { title: `Why ${v.name} plays it this way`, text: join(said), kind: "range", ...(v.doubt === null && { mark: NOT_GRADED_MULTI, uncertain: true, rough: true }), note: howExact(v).id === "first" ? "First impression only: it has not been solved for long enough to lean on." : "" };
+  return { title: `Why ${v.name} plays it this way`, text: join(said), kind: "range", ...(v.doubt === null && { mark: v.marked ? MARKED_PLAYS : NOT_GRADED_MULTI, uncertain: true, rough: true, ...(v.marked && { marked: true }) }), note: howExact(v).id === "first" ? "First impression only: it has not been solved for long enough to lean on." : "" };
 }
 
 export const sayRange = async (at) => (at.pf ? sayPre(at) : at.multi ? sayMulti(at.multi) : sayPost(at));

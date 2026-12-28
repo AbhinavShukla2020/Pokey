@@ -356,7 +356,7 @@ export function handAt(s, text) {
     n += w;
     x.freq.forEach((f, i) => ((freq[i] += w * f), (ev[i] += w * x.ev[i])));
   }
-  return { label: g.label, cards: cs, made: cs ? read(cs, s.board).label : "", n, freq: n > 1e-6 ? freq.map((x) => x / n) : null, ev: n > 1e-6 ? ev.map((x) => x / n) : null, acts };
+  return { label: g.label, cards: cs, made: cs ? read(cs, s.board).label : "", n, freq: n > 1e-6 ? freq.map((x) => x / n) : null, ev: n > 1e-6 && !ev.some(Number.isNaN) ? ev.map((x) => x / n) : null, acts };
 }
 
 /* ---------- kinds of hands ---------- */

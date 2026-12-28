@@ -14,7 +14,7 @@ import { CROWD_OFF, DEALS, crowdHands, inPieces } from "./study-multi-equity.js"
 import { cardJob, crowdRunouts, quietWay, stopCards } from "./study-multi-runouts.js";
 import { FURTHER, canGoOn, goOn, keptStreets, readKey, solveStreet } from "./multiway-solve.js";
 import { and, betShare, checkedTo, exactness, gradedStreets, label, margin, multiIndex, notGraded, openPot } from "./multiway-lib.js";
-import { UNGRADED_PLAYS, howExact } from "./how-exact.js";
+import { NO_MARK, UNGRADED_PLAYS, howExact } from "./how-exact.js";
 import { explains } from "./study-explain.js";
 import { crowdSays } from "./study-tutor.js";
 
@@ -52,9 +52,10 @@ function trustSay() {
 }
 
 function list(el, ctx, ix) {
+  const marked = ix.filter((x) => x.marks);
   const kinds = [...new Set(ix.map((x) => x.kind))].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
   fill(el, h("div.mw-list",
-    h("p.soft.mw-lead", "Pots with three or more players, solved beforehand. Pick a flop to open it."), h("p.soft.mw-lead", h("b", "How far to trust them: "), trustSay()),
+    h("p.soft.mw-lead", "Pots with three or more players, solved beforehand. Pick a flop to open it."), h("p.soft.mw-lead", h("b", "How far to trust them: "), trustSay(), marked.length > 0 && ` Only on ${and(marked.map((x) => prettyAll(parse(x.board))))} are big mistakes marked. ${NO_MARK}`),
     kinds.map((k) => {
       const mine = ix.filter((x) => x.kind === k);
       return h("section", h("h2", NAMES[k] || cap(k) + "s"), [...new Set(mine.map((x) => x.match))].map((m) => {
@@ -269,7 +270,7 @@ async function view(el, opt, ctx, x, ix) {
   /** The decision in the form that the heads-up charts and panels read (study-view.js). Equity by hand is there for the player to act, and for the others once askEquity has worked it out. */
   const seen = new WeakMap();
   function facts() {
-    if (!seen.has(v)) seen.set(v, { of: v, multi: true, player: v.p, reach: v.reach, board: v.board, acts: v.acts, pot: v.pot, toCall: v.toCall, street: v.street, at: (c) => v.at(c), eq: { by: { [v.p]: new Map([...v.hands].filter(([, y]) => y.eq !== null).map(([c, y]) => [c, y.eq])) } } });
+    if (!seen.has(v)) seen.set(v, { of: v, multi: true, player: v.p, reach: v.reach, board: v.board, acts: v.acts, pot: v.pot, toCall: v.toCall, street: v.street, unpriced: v.marked, at: (c) => v.at(c), eq: { by: { [v.p]: new Map([...v.hands].filter(([, y]) => y.eq !== null).map(([c, y]) => [c, y.eq])) } } });
     return seen.get(v);
   }
   /** Averages over some hands of the player to act: {n, freq, evs, ev}, or null. */
@@ -286,6 +287,17 @@ async function view(el, opt, ctx, x, ix) {
     return n ? { n, freq: freq.map((y) => y / n), evs: evs.map((y) => y / n), ev: ev / n } : null;
   }
   const every = COMBOS.map((_, c) => c);
+  /** Where big mistakes are marked: for each action, whether it has a mark with all of these combos the player can hold (2), with some (1) or with none (0). */
+  function marksOf(combos) {
+    const l = combos.filter((c) => v.reach[v.p][c] > 0).map((c) => v.at(c)?.marks).filter(Boolean);
+    return v.acts.map((_, i) => ((n) => (!n ? 0 : n === l.length ? 2 : 1))(l.filter((m) => m.includes(i)).length));
+  }
+  /** The same in words: "Big mistakes with this hand: fold. With some suits: call." */
+  function markedSay() {
+    const m = marksOf(members(picked));
+    const of = (x) => v.acts.map((a, i) => (m[i] === x ? label(v, a).toLowerCase() : "")).filter(Boolean).join(", ");
+    return [of(2) && `Big mistake with ${className(picked)}: ${of(2)}.`, of(1) && `Only with some suits: ${of(1)}.`].filter(Boolean).join(" ") || `No play is marked with ${className(picked)}.`;
+  }
 
   let keys = () => {};
   let endCards = () => {};
@@ -373,7 +385,7 @@ async function view(el, opt, ctx, x, ix) {
     const sayReadout = () => {
       const y = picked === null ? null : c.all[picked];
       fill(readout, picked === null ? [view === "eq" ? (f.eq.by[q] ? "Equity in percent against all the others together." : "Working out the equity of every hand.") : viewSays(view, c, pot.names[q]), view === "eq" && !acting && f.eq.by[q] && dealtSay, view === "weight" && madeKey([q, ...v.live.filter((i) => i !== q)].map((i) => [pot.names[i], v.reach[i]]), v.board), /ev/.test(view) && (v.doubt === null ? ` ${UNGRADED_PLAYS}` : ` Values can be off by about ${evs(off)}.`)]
-        : [h("b", className(picked)), " ", !y ? `is not in ${pot.names[q]}'s range` : [acting && y.freq && v.acts.map((a, i) => [y.freq[i], a]).filter(([z]) => z >= 0.005).map(([z, a]) => `${actLabel(a, { pot: v.pot })} ${share(z)}`).join(", "), acting && y.ev !== null && `EV ${ev2(y.ev)}`, y.eq !== null && `equity ${pct(y.eq)}`, !acting && `${pct(y.weight)} in range`].filter(Boolean).join(", ")]);
+        : [h("b", className(picked)), " ", !y ? `is not in ${pot.names[q]}'s range` : [acting && y.freq && v.acts.map((a, i) => [y.freq[i], a]).filter(([z]) => z >= 0.005).map(([z, a]) => `${actLabel(a, { pot: v.pot })} ${share(z)}`).join(", "), acting && y.ev !== null && !v.marked && `EV ${ev2(y.ev)}`, y.eq !== null && `equity ${pct(y.eq)}`, !acting && `${pct(y.weight)} in range`].filter(Boolean).join(", ")]);
     };
     const drawTab = () => {
       picker.set(tab);
@@ -398,9 +410,10 @@ async function view(el, opt, ctx, x, ix) {
       const t = hand || c.on ? average(c.reach, hand ? members(picked) : every) : null;
       const none = (hand || c.on) && !t;
       return [h("div.wk-say", h("h3", hand ? `${v.name} with ${className(picked)}` : c.on ? `${v.name}, filtered hands` : `${v.name}, whole range`), hand ? h("button.btn.quiet.small", { type: "button", onclick: () => choose(null) }, "Whole range") : [t && h("span.soft.num", count(t.n)), trust]),
-        tiles(v.acts, none ? null : t ? t.freq : v.mix, { pot: v.pot, chosen: cards?.i, onPick: pick, ...(hand && t && { ev: t.evs }), onPeek: (i) => { peek = i; redo(); grid.paint(); } }),
+        tiles(v.acts, none ? null : t ? t.freq : v.mix, { pot: v.pot, chosen: cards?.i, onPick: pick, ...(hand && t && (v.marked ? { notes: marksOf(members(picked)).map((x) => ["", "Some suits", "Mistake"][x]) } : { ev: t.evs })), onPeek: (i) => { peek = i; redo(); grid.paint(); } }),
         none && h("p.soft.small", hand ? `${className(picked)} is not in ${v.name}'s range here, or the filter leaves none of it.` : "No hand fits the filter."),
-        hand && t && h("p.soft.small", `EV with this hand is counted from here on, so folding is 0. ${v.doubt === null ? UNGRADED_PLAYS : `Values can be off by about ${evs(off)}, so smaller gaps say nothing.`}`)];
+        v.marked && h("p.small.mw-nomark", hand && t && h("b", markedSay(), " "), h("span.soft", NO_MARK)),
+        hand && t && !v.marked && h("p.soft.small", `EV with this hand is counted from here on, so folding is 0. ${v.doubt === null ? UNGRADED_PLAYS : `Values can be off by about ${evs(off)}, so smaller gaps say nothing.`}`)];
     };
     /** Every suit combination of the hand picked, or the hands that the filter leaves. */
     const hands = () => {
@@ -409,7 +422,7 @@ async function view(el, opt, ctx, x, ix) {
       const list = (alone ? members(picked) : every).filter((y) => alone || c.reach[y] > 0).sort((a, b) => (alone ? (v.reach[q][b] > 0) - (v.reach[q][a] > 0) : c.reach[b] - c.reach[a]));
       const few = list.slice(0, alone ? 12 : 48);
       return h("div.stackv", h("div.wk-say", h("h3", alone ? `${className(picked)} by suits` : "Hands in the filter")),
-        h("div.combo-tiles", few.map((y) => comboTile({ combo: y, board: v.board, w: v.reach[q][y], f: acting ? v.at(y) : null, acts: v.acts, pot: v.pot, eq: eqOf(y), each: alone, dim: !c.reach[y], onPick: () => !alone && choose(CLASS[y]) }))),
+        h("div.combo-tiles", few.map((y) => comboTile({ combo: y, board: v.board, w: v.reach[q][y], f: acting ? v.at(y) : null, acts: v.acts, pot: v.pot, eq: eqOf(y), each: alone, ev: !v.marked, marks: v.marked && acting ? v.at(y)?.marks : undefined, dim: !c.reach[y], onPick: () => !alone && choose(CLASS[y]) }))),
         list.length > few.length && h("p.soft.small", `The ${few.length} most common of ${list.length}.`));
     };
 

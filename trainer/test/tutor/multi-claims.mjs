@@ -214,7 +214,7 @@ function* hands(pot, streets, most, rnd) {
 /** Decisions of every stored pot with three and more players, then of streets solved here. */
 export async function* sample({ per = 20, seed = 1, live = 2, ms } = {}) {
   const rnd = dice(seed);
-  const pots = (await L.multiIndex()).filter((x) => x.live > 2);
+  const pots = (await L.multiIndex()).filter((x) => x.live > 2 && !x.marks); // without values: marked.test.mjs
   for (const e of pots) for (const d of hands(await L.openPot(e.id), (await L.openPot(e.id)).streets.filter((s) => !s.live), per, rnd)) yield d;
   for (let n = 0; n < live; n++) {
     // Turns and rivers by turns, after the likeliest line of a flop or turn that keeps three players in.

@@ -122,7 +122,7 @@ body:has(.pr-menu:not([hidden])){overflow:hidden}}
 .pr.done .pr-dock:has(.told)>:not(.told){grid-area:3/2;align-self:end;margin:6px 16px calc(8px + var(--safe));width:auto}
 .pr-dock::before,.pr-dock::after{content:none!important}
 .pr .pr-dock .act{min-height:56px}.pr .pr-dock .btn{min-height:46px}
-.pr .tell{min-height:52px;padding:11px 4px 10px;font-size:13px}.pr .tell b{font-size:17px}.pr .tell small{display:none}.pr .tell>i{bottom:4px;height:5px}
+.pr .tell{min-height:52px;padding:11px 4px 10px;font-size:13px}.pr .tell b{font-size:17px}.pr .tell:not(.marked) small,.pr .tell.marked small:not(:last-child){display:none}.pr .tell>i{bottom:4px;height:5px}
 .pr-bar .pr-stats .pr-lost,.pr-bar .pr-stats small{display:none}.pr kbd{display:none}
 .pr-spot{padding:0 14px 4px}.pr-spot b{font-size:18px}.pr-spot span{font-size:14px}.pr-wait .bignums dd{font-size:21px}.pr-wait{gap:8px}
 .pr .co-lead{font-size:17px}.pr .co-tip{font-size:17px}.pr-grade h3{font-size:24px}.pr-mark{width:38px;height:38px}

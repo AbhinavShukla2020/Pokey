@@ -65,9 +65,11 @@ test("every stored pot adds up", async () => {
         near(h.freq.reduce((t, y) => t + y, 0), 1, 1e-6, `${at} shares of a hand`);
         assert.ok(h.eq === null || (h.eq >= 0 && h.eq <= 1), at);
         const f = v.acts.findIndex((a) => a.t === "f");
-        if (f >= 0) near(h.ev[f], 0, 0.021, `${at} folding is worth nothing`);
+        // Where big mistakes are marked no value is stored: NaN, so that nothing can be made of it by accident.
+        if (v.marked) assert.ok(e.marks && h.ev.every(Number.isNaN) && h.marks.every((i) => i >= 0 && i < v.acts.length), at);
+        else if (f >= 0) near(h.ev[f], 0, 0.021, `${at} folding is worth nothing`);
         // Nobody can win more than all chips in play or lose more than their own stack.
-        assert.ok(h.ev.every((y) => y >= -v.stacks[v.p] - 0.02 && y <= v.pot + v.stacks.reduce((t, z) => t + z, 0)), at);
+        if (!v.marked) assert.ok(h.ev.every((y) => y >= -v.stacks[v.p] - 0.02 && y <= v.pot + v.stacks.reduce((t, z) => t + z, 0)), at);
         const w = v.reach[v.p][c];
         tot += w;
         h.freq.forEach((y, i) => (mix[i] += w * y));
@@ -111,7 +113,8 @@ test("an answer is wrong only when it costs clearly more than the solution can b
   assert.ok(L.margin(0.2, 0.05) >= 0.5 - 1e-9 && L.margin(0, 0) === 0.05);
 });
 
-for (const x of D.DRILLS.filter((y) => y.multi)) test(`drill ${x.id} deals sound spots`, async () => {
+for (const x of D.DRILLS.filter((y) => y.multi && !y.marked)) test( // the drill on marks: marked.test.mjs
+  `drill ${x.id} deals sound spots`, async () => {
   const seen = new Set();
   let answered = 0;
   for (let i = 0; i < 40; i++) {
@@ -179,7 +182,7 @@ for (const id of ["mw-bet", "mw-limp", "mw-face"]) test(`${id} goes on dealing w
 test("streets with three players or more that are closed: nothing is graded, whatever the pot and whoever has bet, and what is shown says so", async () => {
   const TOLD = /^Uncertain: with (three|four) players on the (flop|turn|river), our solution is too rough to say which choice is right\. It would (fold|check|call|bet|raise) \d+% of the time\.$/;
   let [flops, later, graded] = [0, 0, 0];
-  for (const e of ix.filter((x) => x.live > 2)) {
+  for (const e of ix.filter((x) => x.live > 2 && !x.marks)) { // with marks: marked.test.mjs
     const pot = await L.openPot(e.id);
     for (const s of pot.streets) for (const x of s.nodes) {
       const v = pot.node(s.k, x.s);

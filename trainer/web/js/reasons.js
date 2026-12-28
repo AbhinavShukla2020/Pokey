@@ -45,7 +45,7 @@ function factsOf(d, i, vs, fit) {
   f.next = vs || Object.keys(best).filter((x) => x !== k).sort((x, y) => best[y] - best[x])[0]; // what this choice has to be better than
   if (mode === "multi") {
     const { node: v, hand } = d.multi;
-    const at = k === "raise" ? i : d.acts.map((_, j) => j).filter((j) => isAggro(d.acts[j])).sort((x, y) => d.ev[y] - d.ev[x])[0];
+    const at = k === "raise" ? i : d.acts.map((_, j) => j).filter((j) => isAggro(d.acts[j])).sort((x, y) => by[y] - by[x])[0];
     const b = at === undefined ? null : meets(d, at);
     const risk = at === undefined ? 0 : d.acts[at].to - v.bets[v.p];
     const x = d.acts.findIndex((a) => a.t === "x");
@@ -330,6 +330,7 @@ export const catalogue = (d, i) => {
 /** Why nothing can be said about a reason here, or "". */
 export function noVerdict(d, i, how) {
   if (d.proxy) return "The solver has no answer for this exact hand.";
+  if (d.marks) return "Only plays are marked on this flop, not reasons.";
   if (d.rough || [grade(d, i, how)].some((g) => !counts(g) && !g.tied)) return "The solver's own answer is uncertain here.";
   if (!d.multi && !d.meet) return "The solver's data for this hand is not detailed enough.";
   return "";
