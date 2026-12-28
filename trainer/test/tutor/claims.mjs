@@ -194,7 +194,7 @@ export const REASONS = [
   ["gets raised", /raises (\d+)% of the time, and against those hands/, (m, t, d, b) => { const l = figs(m.input).slice(-2); return say(near(l[0], b.raise) && near(l[1], b.eqRaise) && b.eqRaise < 0.41 && real(t)); }],
   ["a fold wins less", /^When .* folds .*but this hand is worth ([\d.]+) bb by (calling|checking)/, (m, t, d, b) => say(Math.abs(d.ev[t.at] - m[1]) < 0.06 && d.ev[t.at] > d.pot && near(figs(m.input).at(-1), b.fold) && b.fold > 0.19 && real(t))],
   ["free card", /^A check takes the next card for free/, (m, t, d, b) => say(d.view.player === 1 && !t.river && t.made.draws.some((x) => x.k !== "backdoor") && near(figs(m.input).at(-1), /would raise/.test(m.input) ? b.raise : b.fold) && real(t))],
-  ["wins by checking", /^Checking wins (\d+)% of the time without risk/, (m, t, d, b) => say(t.river && d.view.player === 1 && same(m.input, t.equity, b.eqStay) && b.eqStay < t.equity && real(t))],
+  ["wins by checking", /^Checking wins (\d+)% of the time without risk/, (m, t, d, b) => say(t.river && d.view.player === 1 && same(m.input, t.equity, b.eqStay) && b.eqStay < t.equity && t.beats < 0.505 && real(t))],
   ["the raise costs", /^Folding and calling are close here/, (m, t, d, b) => say(t.does === "f" && real(t) && t.call.ev / t.pot >= -SAME(t) && (!/After/.test(m.input) || same(m.input, b.fold, b.beatsStay)))],
   ["a raise would be a bluff", /^A raise would turn this hand into a bluff: only (\d+)% .* worth ([\d.]+) bb/, (m, t, d, b) => say(t.does === "c" && near(pc(m[1]), b.beatsStay) && byFolds(b, t, d) && b.foldsBetter >= 0.245 && Math.abs(t.call.ev - m[2]) < 0.06 && t.call.ev > 0 && real(t))],
   ["price: fold", /^You (would win|win) (\d+)% .* (?:What is ahead of you|of .* hands are ahead of you)/, (m, t, d) => say(t.does === "f" && same(m.input, t.equity, t.need) && t.equity < t.need && (m[1] === "win") === !t.call.later && (!/are ahead of you now/.test(m.input) || near(figs(m.input).at(-1), 1 - t.beats)) && kindsHold(m.input, t.call.over, d.board))],
@@ -236,8 +236,12 @@ export const REASONS = [
   ["a bet that has to win by folds", /^Almost nothing worse than your hand calls /, (m, t, d, b) => say(real(t) && !t.river && t.does === "x" && same(m.input, b.need, b.fold) && b.fold < b.need + 0.025 && b.beatsStay < 0.11)],
   ["a check lets better hands bet", /^After a check \S+ bets (\d+)% of the time, and only (\d+)% of those hands are worse than yours\. Of the hands that stay in after your bet it is (\d+)%/, (m, t, d, b) => say(real(t) && t.river && t.does === "r" && d.view.player === 0 && !(d.toCall > 0) && same(m.input, t.check.bets, t.check.beats, b.beatsStay) && t.check.beats < 0.505 && b.beatsStay > t.check.beats + 0.04)],
   ["folds make up for the calls", /^Only (\d+)% of what stays in is worse than your hand, but (\d+)% of what folds is better\. What those folds win is more than what the calls lose/, (m, t, d, b) => say(real(t) && t.river && t.does === "r" && same(m.input, b.beatsStay, b.foldsBetter) && b.fold * b.foldsBetter * d.pot > 0.97 * (1 - b.fold) * (1 - 2 * b.beatsStay) * b.risk)],
-  ["can win without a bet", /^Your hand beats (\d+)% of what \S+ holds, so it can win without a bet\. A bluff would give that up: when it does not fold, you win only (\d+)%/, (m, t, d, b) => say(real(t) && t.river && t.does === "x" && same(m.input, t.equity, b.eqStay) && t.equity > 0.14 && b.eqStay < 0.41 && d.ev[t.at] > 0)],
+  ["can win without a bet", /^Your hand beats (\d+)% of what \S+ holds, so it can win without a bet\. A bluff would give that up: when it does not fold, you win only (\d+)%/, (m, t, d, b) => say(real(t) && t.river && t.does === "x" && same(m.input, t.equity, b.eqStay) && t.equity > 0.09 && t.beats < 0.505 && b.eqStay < 0.41 && d.ev[t.at] > 0)],
   ["about even when called", /^After .*, (\d+)% of what stays in is worse than your hand and (\d+)% is better, so a bet earns next to nothing/, (m, t, d, b) => say(real(t) && t.river && t.does === "x" && same(m.input, b.beatsStay, 1 - b.beatsStay) && Math.abs(b.beatsStay - 0.5) < 0.07)],
+  ["a stack into a small pot", /^(Going all-in|This bet) risks ([\d.]+) bb to win ([\d.]+) bb\. If it never wins a call, it has to win the pot at once (\d+)% of the time\.$/, (m, t, d) => {
+    const risk = d.acts[t.picked ?? -1]?.to - d.view.bets[d.view.player];
+    return say(real(t) && t.does === "x" && !!d.acts[t.picked]?.allin === (m[1] !== "This bet") && Math.abs(risk - m[2]) < 0.06 && Math.abs(d.pot - m[3]) < 0.06 && risk > 2.9 * d.pot && near(pc(m[4]), risk / (risk + d.pot)));
+  }],
   ["no single reason", /no single reason stands out/, (m, t) => say(real(t))],
   ["only choice", /^There is no other choice/, () => T],
 ];
@@ -294,8 +298,8 @@ export const TIPS = [
   ["rule: count later streets", /^Before the river, count what|^A draw can call for a little less|^Before the river the price is not everything/, (m, t) => say(!t.river && (!/^A draw/.test(m.input) || t.made.draws.some((x) => x.k !== "backdoor")))],
   ["rule: worse call or better fold", /^Bet when worse hands call or better/, (m, t, d, b) => say(!b || t.does !== "x" || (b.beatsStay < 0.505 && b.foldsBetter < 0.505))],
   ["rule: let them bet", /^When the other player will bet worse/, (m, t) => say(t.check?.beats > 0.5)],
-  ["rule: do not chase them away", /^Before you bet a good hand, ask|^A strong hand does not have to raise/, (m, t, d, b) => say(b.worseFold > 0.49)],
-  ["rule: bluff with what cannot win", /^Bluff with hands that cannot win/, (m, t) => say(t.does === "x" && t.equity > 0.14)],
+  ["rule: do not chase them away", /^Before you bet a good hand, ask|^A good hand does not have to raise/, (m, t, d, b) => say(b.worseFold > 0.49)],
+  ["rule: bluff with what cannot win", /^Bluff with hands that cannot win/, (m, t) => say(t.does === "x" && t.equity > 0.09 && t.beats < 0.505)],
   ["rule: no folds, no bluff", /^A bluff only works when|^A bluff raise costs more/, (m, t, d, b) => say(b.fold < b.need)],
   ["rule: free card", /^When you act last, a check/, (m, t, d) => say(d.view.player === 1 && !t.river)],
   ["rule: a bet can be raised", /^A bet can be raised/, (m, t, d, b) => say(b.raise > 0.09)],
@@ -304,7 +308,7 @@ export const TIPS = [
   ["rule: the price", /^A call does not have to win|^Know the price|^Compare how often a call must win|^When a call only just|^Start with the price/, (m, t, d) => { const l = figs(m.input); return say((!/whether to raise/.test(m.input) || d.acts.some(model.isAggro)) && (!l.length || near(l[0], t.need)) && (!/most of the time/.test(m.input) || t.equity < 0.505) && (!/far more often/.test(m.input) || (t.equity > t.need + 0.1 && t.call.kept > t.need + 0.09)) && (!/above that is profit|however good the hand/.test(m.input) || !t.call.later)); }],
   ["rule: ends the hand", /^When the other player can hardly hold/, (m, t, d, b) => say(b.fold > 0.95 && t.equity > 0.49)],
   ["rule: a fold is not what you want", /^With a very strong hand a fold/, (m, t, d) => say(d.ev[t.at] > d.pot)],
-  ["rule: size", /^The bigger the bet, the stronger|^When enough worse hands also|^A bluff has to be big|^When a smaller bluff/, () => null],
+  ["rule: size", /^The bigger the bet, the stronger|^When enough worse hands also|^A bluff has to be big|^When a smaller bluff|^A bigger bluff has to work more often/, () => null],
   ["rule: worth the same", /^When two choices are worth the same/, (m, t) => say(Math.abs(t.gap ?? 0) <= SAME(t))],
   ["rule: a lean teaches nothing", /^Where two choices are this close/, (m, t, d) => say(Math.abs(t.gap) >= LEAST(t, d) - 1e-6 && Math.abs(t.gap) < 2 * OFF(d) + 1e-6)],
   ["rule: the price settles it", /^When the price and your hand settle a call by a wide margin/, (m, t, d) => say(!!settledPrice(t, d))],
@@ -328,6 +332,7 @@ export const TIPS = [
   ["rule: what a raise would mean", /^Before you bet a decent hand on the river, ask what a raise/, (m, t, d, b) => say(t.river && t.does === "x" && b.raise > 0.09 && b.eqRaise < 0.41 && b.eqCall > 0.49)],
   ["rule: about even when called", /^On the river a bet has to be called by clearly more worse/, (m, t, d, b) => say(t.river && t.does === "x" && Math.abs(b.beatsStay - 0.5) < 0.07)],
   ["rule: both ends of a bet", /^On the river, look at both ends of a bet/, (m, t, d, b) => say(t.river && t.does === "r" && b.foldsBetter > 0.015 && b.beatsStay < 0.505)],
+  ["rule: a stack into a small pot", /^The more you put at risk, the more often a bet has to work/, (m, t, d) => say(t.does === "x" && Math.max(...d.acts.map((a) => (a.to || 0) - d.view.bets[d.view.player])) > 2.9 * d.pot)],
   ["rule: exceptions", /^Not every choice has a simple reason/, () => null],
 ];
 /** Said when the player had the right idea and another size: both bets are known then. */

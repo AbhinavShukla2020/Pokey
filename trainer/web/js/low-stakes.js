@@ -28,6 +28,7 @@ export const LEAN = { folds: 0.5, air: 0.15, bluffs: 0.5, light: 0.4 };
 
 const W = (l) => sum(l.map((x) => x[1]));
 const pc = (x) => (x === null || x === undefined ? null : Math.round(x * 1000) / 1000);
+const PAIRS = new Set(["underpair", "low pair", "second pair", "top pair", "overpair"]); // "worse pairs" is said of these, not of two pair or a straight
 export const paired = (r) => r.group >= 2 || r.draws.some((x) => x.k !== "backdoor");
 /** Has the player hidden this part? */
 export const isOff = () => settings().lowStakes === false;
@@ -61,7 +62,7 @@ function postOf(d) {
     const more = b.folds.map(([c, w]) => [c, w * (paired(look(c)) ? LEAN.folds : LEAN.air)]);
     const stay = [...b.stay, ...more];
     const worse = m.worse(stay);
-    return { i: b.i, size: pc(b.size), aim: b.aim, beats: pc(b.beats), eq: pc(b.eq), fold: pc(b.fold), need: pc(b.need), better: pc(b.better), wide: pc(W(worse) / W(stay)), wideEq: pc(m.wins(stay)), pairs: W(worse.filter(([c]) => look(c).group >= 2)) >= 0.5 * W(worse) };
+    return { i: b.i, size: pc(b.size), aim: b.aim, beats: pc(b.beats), eq: pc(b.eq), fold: pc(b.fold), need: pc(b.need), better: pc(b.better), wide: pc(W(worse) / W(stay)), wideEq: pc(m.wins(stay)), pairs: W(worse.filter(([c]) => PAIRS.has(look(c).cat))) >= 0.5 * W(worse) };
   });
   return f;
 }
@@ -250,9 +251,13 @@ export function lowStakes(d, i, { simple } = {}) {
   if (wrong && hit) {
     const bet = d.acts[i].t === "b" ? "Betting" : ING[k];
     const near = closeness(d, i)?.v;
-    return { rule: a.rule, same: false, wrong, text: `${bet}${a.rule === "bigger" ? " this big" : ""} is ${near ? "probably " : ""}wrong against good players, but fine against ${AGAINST[a.because[0]]}.` };
+    // Where only the size is wrong, nobody has called the bet itself wrong.
+    const size = k === "raise" && !simple && a.rule !== "bigger" && grade(d, i, { simple: true }).score === 100;
+    return { rule: a.rule, same: false, wrong, text: `${size ? "This size" : `${bet}${a.rule === "bigger" ? " this big" : ""}`} is ${near ? "probably " : ""}wrong against good players, but fine against ${AGAINST[a.because[0]]}.` };
   }
-  return { rule: a.rule, same: !!a.same, wrong, text: [a.say, a.but].filter(Boolean).join(" ") };
+  // Told to bet or raise after a bet or raise that was too big: then that one is not what is meant.
+  const over = wrong && !a.same && !a.size && k === "raise" && to === k && d.acts[i].to > d.acts[a.to].to + 1e-6;
+  return { rule: a.rule, same: !!a.same, wrong, text: [over ? a.say.replace(/\. /, ", but not this big. ") : a.say, a.but].filter(Boolean).join(" ") };
 }
 
 /** For the chat: what is assumed, and what follows from it for this hand. Kept apart from everything the solver says. */

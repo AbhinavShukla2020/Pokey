@@ -178,6 +178,10 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   `voiceFault` in `plain-claims.mjs` holds this for every choice. `closeSize()` in `model.js`: close only between two sizes, so the heading says that and not that the play is close.
   Each sentence has a kind in `test/tutor/plain-claims.mjs`, which works it out again from the solution or
   the charts; `claims.mjs` and `pre-claims.mjs` ask it for every choice of every decision, and a new sentence without a kind fails.
+  A sentence can hold and still be the wrong one to say. `test/tutor/audit-look.mjs [spots] [seed]` prints what Practice says next to the figures, to be read by
+  a coach; what was found that way has a rule each in `audit.test.mjs`: a hand that is ahead is no bluff, a wrong size of the right bet is called wrong (all-in as well),
+  folds that could still win are not "beaten already", an answer without a grade is not told off, "worse pairs" are pairs.
+  Added codes in `because()`: "risk", for a bet of three pots or more that nothing else explains. "size" can carry `usual` ("smaller", "bigger": where most bets of all hands go) and `more`.
 * `js/hints.js`: `hint(d) -> text`, handed on by `why.js`; `js/hints-multi.js` for three or more players. One or two questions to think about, only from what the
   player can see: never from frequencies or values, no percentages, no word on what to do. `test/tutor/hints.test.mjs` checks each fact, and that another answer gives the same hint.
 * `js/tutor-spotcard.js`: `reasonOf(why) -> {lines, tip, nums}` and `reasonBlock(that)`: quiz, walk and own-hand cards keep and show the reason in words, with the figures closed under "The numbers".

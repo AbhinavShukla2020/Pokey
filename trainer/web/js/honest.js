@@ -53,7 +53,8 @@ export function verdict(d, i, { simple } = {}) {
   // Without a value nobody knows what it costs, only how often the solver does it. Where even that is graded mildly, the chart is not sure enough.
   const often = d.freq.reduce((n, f, j) => n + (kindOf(d.acts[j]) === k ? f : 0), 0);
   // The solver may call too much against a 3-bet from a blind: that a call is wrong there is certain all the same, the rest is not.
-  const loose = d.wide && !(k === "call" && best === "fold") && !byPrice(d); // what the price settles holds for far other hands too
+  const plenty = d.street > 0 && k === "fold" && d.meet?.equity > d.meet?.need + 0.4; // a fold that throws away this much is wrong whoever calls too often
+  const loose = d.wide && !(k === "call" && best === "fold") && !plenty && !byPrice(d); // what the price settles holds for far other hands too
   if (g.loss === null) return loose ? `${act} is probably a mistake here.` : g.grade !== "inaccuracy" ? `${act} is a mistake here.` : often >= 0.15 ? `${act} is probably a small mistake here.` : often >= 0.04 ? `${act} is wrong here most of the time.` : `${act} is probably a mistake here.`;
   const size = g.grade === "inaccuracy" && never(often) && !openOf(d) ? "mistake" : g.grade;
   // Flops with three and more players are solved roughly.
