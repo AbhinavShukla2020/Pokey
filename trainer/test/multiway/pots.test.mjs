@@ -65,8 +65,8 @@ test("every stored pot adds up", async () => {
         near(h.freq.reduce((t, y) => t + y, 0), 1, 1e-6, `${at} shares of a hand`);
         assert.ok(h.eq === null || (h.eq >= 0 && h.eq <= 1), at);
         const f = v.acts.findIndex((a) => a.t === "f");
-        // Where big mistakes are marked no value is stored, nor shown.
-        if (v.marked) assert.ok(e.marks && h.ev === null && h.marks.every((i) => i >= 0 && i < v.acts.length), at);
+        // Where big mistakes are marked no value is stored: NaN, so that nothing can be made of it by accident.
+        if (v.marked) assert.ok(e.marks && h.ev.every(Number.isNaN) && h.marks.every((i) => i >= 0 && i < v.acts.length), at);
         else if (f >= 0) near(h.ev[f], 0, 0.021, `${at} folding is worth nothing`);
         // Nobody can win more than all chips in play or lose more than their own stack.
         if (!v.marked) assert.ok(h.ev.every((y) => y >= -v.stacks[v.p] - 0.02 && y <= v.pot + v.stacks.reduce((t, z) => t + z, 0)), at);

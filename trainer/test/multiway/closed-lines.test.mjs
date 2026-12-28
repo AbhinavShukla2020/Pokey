@@ -113,7 +113,7 @@ for (const [name, lines] of Object.entries(CASES)) test(`closed: ${name}`, async
     const mix = endlessMix({ solve: async () => false });
     for (let i = 0; i < 25; i++) {
       const d = await mix.source({ avoid: new Set(), signal: new AbortController().signal });
-      if (d.multi) assert.notEqual(d.multi.node.doubt, null);
+      if (d.multi && !d.marks) assert.notEqual(d.multi.node.doubt, null); // every kind of spot is on here, so the flops with marks come up as well
     }
 
     // Re-tests: none where nothing can be dealt.
