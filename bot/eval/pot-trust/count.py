@@ -109,4 +109,5 @@ def main(a):
         print(f"\nNOT THERE: {len(lack)}: {' '.join(lack[:12])}")
 
 
-main(sys.argv[1:])
+if __name__ == "__main__":
+    main(sys.argv[1:])

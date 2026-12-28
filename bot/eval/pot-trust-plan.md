@@ -67,3 +67,12 @@ First half: `pot-trust/first-half.txt`. What follows from the rules above:
 **New, because a trusted kind failed:** the yardstick stands for 10 pots and 489 flops, and only two of them were measured. So the others are measured too, today's rule only, same sources, limits and counting:
 "big blind calls" (utg-bb 3 flops, hj-bb 2, co-bb 2) and "other calls in position" (utg-btn, hj-btn, utg-co, hj-co, utg-hj, one each), drawn by `pick.py ... MORE`. This is chosen after seeing co-btn fail, so it is no independent choice of what to look at; its flops
 are unseen. The first goes with btn-bb's rule for passing, on all flops where the big blind called together as well. In one pot there are too few flops to judge that pot alone.
+
+## Second addendum, 27 December 2026: one test of the 6% line for utg-bb, hj-bb and co-bb. Written before any of these flops was solved
+Asked for by the main session after the results; cap $24.50 in all. The rule: a play made under 15% of the time is wrong only from **6% of the pot**, below that no grade; otherwise as today: (6%, 15%, 0).
+- **Flops**: four for each pot, the ones that come next in the very same seeded draws after the seven seen (`pick.py ... SIX`): utg-bb Qs8c3d Kd7h6s Td3h2s 7h6h3h; hj-bb Qh6c2d As6d4d KsJh4c Td7c6c; co-bb 9d8h6h Js7h3h Qs7h4h 7h6h3h.
+  Same three sources, 0.2% of the pot, same marks and truth. The seven old flops do not count.
+- **One count** (`six.py`, written before), one line, no second try and no more flops afterwards.
+- **Verdict** on the three pots together, each weighted by its stored flops (120, 83, 50), the error combined from the errors of the pots. *Passes*: 1.5 / 0.3 / 10% met by the mean, and the first two with one standard error added. Met by the mean only: it does not pass. A flop counts only with all three
+  sources; if more than one flop is missing there is no verdict. Each pot is shown alone, with no verdict of its own, and today's line on the same flops beside it.
+- **btn-bb**: its 10 flops from before under the 6% line, for what one shared line would cost in grades. No verdict: today's line passed there.
