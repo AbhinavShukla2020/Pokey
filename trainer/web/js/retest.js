@@ -17,8 +17,12 @@ import { SURE as KNOWN, onlySure } from "./trust.js";
 export const SPOTS = 20;
 export const OTHER = 5;
 const DAY = 864e5;
-/** When it is worth doing: days since the weakness became the focus, chances of that kind since, and days between two. */
-const READY = { days: 7, met: 20, again: 7 };
+/**
+ * When it is worth doing: days since the weakness became the focus, chances of that kind since, and days between two. This proves nothing, SURE below does.
+ * It was 20 chances. Since answers that lose less than a solution can be off have no grade, practice brings about 9 such chances a week where it brought 22, so many
+ * players who had stopped never bluffing were not offered a re-test in six weeks. Set at 10 on simulated players and held against fresh ones; the rates are in test/progress/players.test.mjs.
+ */
+const READY = { days: 7, met: 10, again: 7 };
 /** What is compared with: chances to go wrong this way before it was the focus, the latest ones; where they are few, the first ones after that make them up to `fill`. */
 const BEFORE = { most: 150, fill: 30, least: 14 };
 
@@ -119,8 +123,9 @@ export function dueFor(f, all, sessions, now) {
  * A weakness is re-tested every week, and every re-test is another chance to pass by luck. On the same fresh players, z 2.6 instead of 2.3 told 8 of 300 who
  * go on folding rivers of a gain, not 14, and 101 of 120 who stopped never bluffing, not 102. Asking more at each further re-test cost more real gains,
  * since those mostly show at the second to the fourth.
+ * z went from 2.6 to 3 when re-tests began to come sooner (READY), so that asking more often does not make praise by luck likelier. It cost hardly any real gains (77 of 120, not 81).
  */
-export const SURE = { z: 2.6, area: 4, cost: 1.2, left: 0.5, gone: 0.5, pre: 0.7, habit: 0.35, river: 0.25 };
+export const SURE = { z: 3, area: 4, cost: 1.2, left: 0.5, gone: 0.5, pre: 0.7, habit: 0.35, river: 0.25 };
 const most = (r) => (r.river ? SURE.river : SURE.habit) * r.habit[0];
 const cheaper = (r) => r.isShare <= (r.pre ? SURE.pre : SURE.left) * r.wasShare || (!r.pre && !r.area && r.wasShare > r.restShare && r.wasShare - r.isShare >= SURE.gone * (r.wasShare - r.restShare));
 export const isBetter = (r) => !!r && r.z >= (r.area ? SURE.area : SURE.z) && r.zCost >= SURE.cost && cheaper(r) && r.habit[1] <= most(r);

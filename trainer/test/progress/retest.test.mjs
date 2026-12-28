@@ -72,6 +72,7 @@ test("when a re-test is offered", () => {
   assert.equal(due([old, since(30)], 104).ready, false, "too soon");
   assert.equal(due([old, since(30)], 104).days, 3);
   assert.equal(due([old, since(5)], 110).ready, false, "too little practice since");
+  assert.deepEqual([9, 10].map((n) => due([old, since(n)], 110).ready), [false, true], "ten chances are practice enough");
   assert.equal(due([old, since(30)], 108).ready, true);
   assert.equal(due([old, since(30), taken(5)], 112).ready, false, "just taken");
   const broken = { ...taken(5), hands: taken(5).hands.slice(0, LEAST - 1) };

@@ -14,7 +14,8 @@
 // test/progress/ checks all this against simulated players whose habits are known.
 import { sum } from "./util.js";
 import { read } from "./cards.js";
-import { readPreKey } from "./model.js";
+import { LATE_LINE, readPreKey } from "./model.js";
+import { wrongFromKey } from "./menu.js";
 import { deals } from "./multiway-lib.js";
 
 const kindOf = (t) => (t === "f" ? "fold" : t === "x" ? "check" : t === "c" ? "call" : "raise");
@@ -63,6 +64,12 @@ const SIZE = PRE + 4;
 const PREFLOP = { inaccuracy: 0.08, mistake: 0.25, blunder: 0.5 };
 export const costOf = (h) => (typeof h.l === "number" ? h.l : h.s ? 0 : PREFLOP[h.g] || 0);
 
+/**
+ * From which price on, as a share of the pot, a seldom play is called wrong in this spot (EARLY in menu.js, LATE_LINE in model.js). Below it such an answer has no grade
+ * and is left out, so the right answers there must not count as chances that went well either: it would look as if nobody ever went wrong.
+ */
+const lineOf = (h) => (h.np > 2 || /^mw/.test(h.k) ? 0 : h.s === 1 ? wrongFromKey(h.k) : h.s > 1 ? LATE_LINE : 0);
+
 /** The traps in an answer: [{h, kind, price: what it costs as a share of the pot or null (of a wrong size the mildest, `usual`: their average), c: price class, fell}], and with `free` also its free choices: [{h, kind, q: how often to expect it, chose}]. `kind` is fold, check, call, raise, or "small"/"big" for a wrong bet size. */
 export function traps(h, free = false) {
   const out = [];
@@ -73,6 +80,7 @@ export function traps(h, free = false) {
   const ev = Array.isArray(h.e) && h.e.length === h.x.length && h.e.every((x) => typeof x === "number") ? h.e : null;
   const best = ev && Math.max(...ev);
   const least = Math.max(0.005, h.ac || 0);
+  const line = lineOf(h);
   const price = (l) => (best - Math.max(...l.map((i) => ev[i]))) / pot;
   const cls = (p) => EDGES.filter((e) => p >= e).length;
   const top = Math.max(...kinds.map((k) => often(of(k))));
@@ -84,6 +92,7 @@ export function traps(h, free = false) {
       open.push(k);
       continue;
     }
+    if (ev && p < line) continue;
     // As good as the solver's own play, as far as can be told (defend.js): nobody can go wrong with it.
     if (Array.isArray(h.fi) && l.some((i) => h.fi.includes(i))) continue;
     out.push({ h, kind: k, price: ev ? p : null, c: ev ? cls(p) + (kinds.length > 2 ? TWO : 0) : PRE + (often(l) >= 4 ? 0 : h.hd !== undefined && h.hd !== null ? 3 - h.hd : top < 97 ? 1 : 2), fell: h.kind === k && h.lost > 0 });

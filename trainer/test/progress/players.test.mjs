@@ -70,9 +70,12 @@ test("standing still is not called progress, and real progress is noticed", () =
 });
 
 test("a habit that goes is noticed within weeks, one that stays is not praised", () => {
-  // The rates behind this are from run.mjs with 20 players of every kind over 42 days; here only that the re-test works at all.
+  // Here only that the re-test works at all. The rates, for 40 answers a day over 42 days: of 120 fresh players who stop never bluffing, 86 are told. It was 110 of 120 until
+  // answers that lose less than their solution can be off lost their grade (23 December 2026), and about 60% after it: practice then brought 9 to 12 chances a week
+  // to show the change, not 22, and many had no re-test in time. Re-tests now come after 10 chances, not 20, and ask for more proof. "17 of 20" stood here; 118 of 190 other players of that same version were told.
+  // Told although nothing changed: 4 of 640 with a habit that stays (5 of 640 before) and none of 160 without one. Twenty players are far too few for such rates.
   const told = (l) => l.filter((r) => r.looks.some((x) => x.gains.length)).length;
-  assert.ok(told(some("learns: never bluffs", 8, { days: 40, perDay: 40 })) >= 4); // 17 of 20 such players
+  assert.ok(told(some("learns: never bluffs", 8, { days: 40, perDay: 40 })) >= 4);
   assert.equal(told(some("never bluffs", 3, { days: 30, perDay: 40 })), 0);
 });
 
@@ -96,6 +99,14 @@ test("traps: the wrong kinds of action, and only those", () => {
   assert.deepEqual(traps({ ...base, f: [45, 55, 0], e: [0, 0.01, -3] }).map((t) => t.kind), ["raise"], "a close call is nobody's mistake");
   assert.equal(traps({ ...base, f: [45, 55, 0], e: [0, 0.01, -3] }, true).filter((t) => t.free).length, 2);
   assert.doesNotThrow(() => traps({ ...base, e: null, hd: undefined }));
+});
+test("a chance counts only where going wrong would have counted", () => {
+  // From CO against BB a seldom play on the flop is wrong from 6% of the pot (EARLY in menu.js), on turns and rivers from 1.5%.
+  const at = (o, loss) => traps({ ...base, f: [2, 95, 3], e: [0, loss * 10, loss * 10 - 3], ...o }).some((t) => t.kind === "fold");
+  const flop = { s: 1, b: [46, 24, 13] };
+  assert.deepEqual([0.04, 0.07].map((x) => at({ ...flop, k: "co-bb-Kd8c5h|0" }, x)), [false, true]);
+  assert.deepEqual([0.04, 0.07].map((x) => at({ ...flop, k: "btn-bb-Kd8c5h|0" }, x)), [true, true]);
+  assert.deepEqual([0.01, 0.02].map((x) => at({}, x)), [false, true], "also in answers from before that line");
 });
 test("an equal record compares as equal", () => {
   const l = Array.from({ length: 60 }, (_, i) => (i % 3 ? base : { ...base, a: 0, kind: "fold", lost: 1 }));
