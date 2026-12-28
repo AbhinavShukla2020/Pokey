@@ -26,9 +26,9 @@ test("opens and the big blind's answer to one raise are in, everything rarer is 
   no("", { n: 7 });
   no("r2.5 f f f f f f", { n: 8 });
 });
-test("after the flop: a raise from any seat but a blind and one caller", () => {
-  ["f f f r2.5 f c", "r2.5 f f c f f", "f f R f f c"].forEach((l) => yes(l, { flop: true }));
-  ["f f f f r3 c", "f f f f c x", "f f f r2.5 c f", "f f f r2.5 f r11 c", "r2.5 f f c f c", "f f f r2.5 f"].forEach((l) => no(l, { flop: true }));
+test("after the flop: a raise from any seat but a blind, and only the big blind called", () => {
+  ["f f f r2.5 f c", "r2.5 f f f f c", "f f R f f c"].forEach((l) => yes(l, { flop: true }));
+  ["r2.5 f f c f f", "f f R c f f", "f f f f r3 c", "f f f f c x", "f f f r2.5 c f", "f f f r2.5 f r11 c", "r2.5 f f c f c", "f f f r2.5 f"].forEach((l) => no(l, { flop: true }));
   no("f f f r2.5 f c", { flop: true, stack: 60 });
 });
 test("an answer on any flop of the library counts just where the line before the flop is sure", async () => {
@@ -36,9 +36,9 @@ test("an answer on any flop of the library counts just where the line before the
   const six = Object.entries(matches).filter(([, l]) => typeof l === "string");
   const sure = six.filter(([, l]) => T.sureLine(l.split(" "), { flop: true })).map(([m]) => m);
   for (const [m] of six) assert.equal(D.isSure({ k: `${m}-Kd8c5h|0`, s: 1 }), sure.includes(m), m);
-  assert.deepEqual(sure.sort(), ["btn-bb", "co-bb", "co-btn", "hj-bb", "hj-btn", "hj-co", "utg-bb", "utg-btn", "utg-co", "utg-hj"]);
-  // The small blind called, or there was a 3-bet: stored, and dealt only where every kind of spot is asked for.
-  for (const m of ["btn-sb", "co-sb", "hj-sb", "utg-sb", "hj-btn3", "utg-btn3", "utg-co3", "utg-hj3", "utg-sb3", "hj-bb3", "utg-bb3"]) assert.ok(matches[m] && !sure.includes(m), m);
+  assert.deepEqual(sure.sort(), ["btn-bb", "co-bb", "hj-bb", "utg-bb"]);
+  // Somebody else called, or there was a 3-bet: stored, and dealt only where every kind of spot is asked for.
+  for (const m of ["co-btn", "hj-btn", "utg-btn", "hj-co", "utg-co", "utg-hj", "btn-sb", "co-sb", "hj-sb", "utg-sb", "hj-btn3", "utg-btn3", "utg-co3", "utg-hj3", "utg-sb3", "hj-bb3", "utg-bb3"]) assert.ok(matches[m] && !sure.includes(m), m);
 });
 test("the list has only such drills, and all of them deal nothing else", async () => {
   assert.deepEqual(D.DRILLS.map((d) => d.id).sort(), [...T.SURE].sort());

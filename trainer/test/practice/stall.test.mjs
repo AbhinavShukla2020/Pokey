@@ -19,7 +19,7 @@ const N = await load("mix.js");
 const { loosely } = await load("seats.js");
 const [flops] = await Promise.all([plain(new URL("../../web/data/flops/index.json", import.meta.url)).then((r) => r.json()).then(entries)]);
 // Names of the library beside those in this copy of it: what the solver is sure of, and what it is not.
-const NAMES = { "btn-bb": true, "co-bb": true, "hj-bb": true, "utg-bb": true, "co-btn": true, "utg-co": true, "sb-bb": false, "btn-bb5": false, "co-btn5": false, "utg1-bb5": false, "iso-btn-co": false, "btn-bb34": false, "btn-bb3": false, "co-btn3": false, "co-btn4": false, "btn-bb4": false, "sb-bb-limp": false };
+const NAMES = { "btn-bb": true, "co-bb": true, "hj-bb": true, "utg-bb": true, "co-btn": false, "utg-co": false, "sb-bb": false, "btn-bb5": false, "co-btn5": false, "utg1-bb5": false, "iso-btn-co": false, "btn-bb34": false, "btn-bb3": false, "co-btn3": false, "co-btn4": false, "btn-bb4": false, "sb-bb-limp": false };
 const answers = [...Object.keys(NAMES).map((k) => `${k}-Kd8c5h`), ...flops.map((x) => x.id)].map((id) => ({ k: `${id}|0`, s: 1 }));
 const say = () => JSON.stringify({ sure: answers.map(D.isSure), wide: answers.map(D.isWide) });
 const before = say();

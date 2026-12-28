@@ -4,18 +4,20 @@
 //   3-bet and 4-bet pots, and facing a 3-bet   callers may go on with too many hands, not settled (trainer/threebets.mjs)
 //   the small blind first in, and limped pots  it limps far more than other solvers do
 //   a raise faced outside the big blind        what most calls are worth cannot be told yet, and some lose (bot/eval)
+//   a raise called outside the big blind       with three other sources of ranges 5 to 6% of the grades on the flop turn around, 2 to 3% at a
+//                                              large cost; with the big blind's call it is 0.7 to 1.8% (27 December, bot/eval/pot-trust.md)
 //   limpers, squeezes, big opens               rare in training, single hands out of order
 //   three or more players after the flop       2 to 8% of the pot off
 //     three-way flops solved for a few minutes are about 2 to 3% of the pot off in flop play alone, measured on three flops
 //   stacks other than 100 bb                   not measured
-// What stays: opens before the small blind, the big blind's answer to one raise, and two-player pots after such a raise.
+// What stays: opens before the small blind, the big blind's answer to one raise, and two-player pots after the big blind's call.
 //
 // At seven and eight seats the same spots count once the extra first seats have folded: what is left has the very same charts and
 // ranges as at six, for all 169 hands (test/eight/same.test.mjs fails when that is no longer so). Pots an extra seat plays stay out.
 import * as store from "./store.js";
 
 /** Drills with such spots in them. They leave out the rest themselves (drills.js). */
-export const SURE = new Set(["open", "bb-defend", "cbet-ip", "vs-cbet", "cbet-oop", "turn-barrel", "turn-defence", "river-call", "river-bet", "turn-probe", "draws", "vs-raise"]);
+export const SURE = new Set(["open", "bb-defend", "cbet-ip", "vs-cbet", "turn-barrel", "turn-defence", "river-call", "river-bet", "turn-probe", "draws", "vs-raise"]);
 /** Is practice kept to them? Browser and node tests of the other drills set `pokeyAllSpots`. */
 export const onlySure = () => !globalThis.pokeyAllSpots && store.get("meta", "settings")?.allSpots !== true;
 
@@ -38,5 +40,5 @@ export function sureLine(line, { n = 6, stack = 100, flop = false } = {}) {
   const after = l.slice(up + 1);
   if (!flop) return after.every((t) => t === "f") && l.length === 5; // only the big blind's answer
   const calls = after.flatMap((t, i) => (t === "c" ? [up + 1 + i] : t === "f" ? [] : [-1]));
-  return l.length === 6 && calls.length === 1 && calls[0] > 0 && calls[0] !== 4;
+  return l.length === 6 && calls.length === 1 && calls[0] === 5;
 }
