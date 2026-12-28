@@ -66,7 +66,7 @@ const wider = (d) => (d.custom ? customDrill(d.spec, d.id.slice(7), { everything
 const nameOf = (id) => (id === "full-hand" ? "Full hands" : id === "ranges" ? "Whole ranges" : drill(id)?.name || "Other hands");
 /** The choices on the buttons: every size, or without sizes one per kind of action. `i` is the action behind each. */
 function choices(d) {
-  if (!sizeless()) return d.acts.map((a, i) => ({ a, i, text: actLabel(a, { pot: potOf(d) }) }));
+  if (!sizeless()) return d.acts.map((a, i) => ({ a, i, text: unit().full(a, { pot: potOf(d) }) }));
   return byKind(d).map((g) => ({ a: d.acts[g.i], i: g.i, all: g.all, text: g.kind !== "raise" ? actLabel(d.acts[g.i]) : g.all.every((j) => d.acts[j].allin) ? "All-in" : d.acts[g.i].t === "b" ? "Bet" : "Raise" }));
 }
 
