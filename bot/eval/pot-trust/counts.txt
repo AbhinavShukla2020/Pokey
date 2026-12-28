@@ -1,0 +1,183 @@
+##### CHOOSE.json CONFIRM.json MORE.json|
+
+trusted: BTN, BB calls
+  rule (0.015, 0.15, 0.0):  10 flops | turned  0.73 +-0.10 | large  0.12 +-0.03 | wrong marks false   1.3% | graded  74% | called wrong 15.5% MEETS
+    dec23   10 flops | turned  1.18 +-0.16 | large  0.15 +-0.06 | wrong marks false   1.9% | graded  74% | called wrong 15.5%
+    long    10 flops | turned  0.97 +-0.17 | large  0.20 +-0.08 | wrong marks false   2.0% | graded  74% | called wrong 15.5%
+    x       10 flops | turned  0.05 +-0.02 | large  0.01 +-0.01 | wrong marks false   0.1% | graded  74% | called wrong 15.5%
+    by flop, turned/large: btn-bb AcJsTs 1.2/0.3, btn-bb Kd7h6s 1.0/0.1, btn-bb As8c4c 0.3/0.0, btn-bb AhJs5s 0.7/0.1, btn-bb KhQd3d 1.1/0.3, btn-bb Js7h3h 0.5/0.1, btn-bb AdJh7s 0.8/0.1, btn-bb QdJcTc 0.7/0.1, btn-bb 8d8c5s 0.3/0.0, btn-bb TsTh2h 0.8/0.0
+    hands that never get there with the other ranges, left out: 0.1%
+
+trusted: CO, BTN calls
+  rule (0.015, 0.15, 0.0):   5 flops | turned  4.90 +-0.83 | large  1.87 +-0.41 | wrong marks false   9.7% | graded  78% | called wrong 17.6% misses
+    dec23    5 flops | turned  9.99 +-1.46 | large  4.55 +-0.92 | wrong marks false  19.1% | graded  78% | called wrong 17.2%
+    long     5 flops | turned  2.96 +-0.78 | large  0.78 +-0.34 | wrong marks false   4.7% | graded  78% | called wrong 17.7%
+    x        5 flops | turned  1.74 +-0.42 | large  0.28 +-0.08 | wrong marks false   5.5% | graded  78% | called wrong 17.7%
+    by flop, turned/large: co-btn 9d8h6h 2.6/1.0, co-btn Jh5d3c 5.3/2.3, co-btn 9c7h2h 4.3/1.7, co-btn Kd6s3s 7.7/3.2, co-btn AhQs8d 4.6/1.1
+    hands that never get there with the other ranges, left out: 0.7%
+
+blind against blind
+  rule (0.015, 0.15, 0.0):  10 flops | turned  2.93 +-0.70 | large  0.57 +-0.28 | wrong marks false   2.9% | graded  80% | called wrong 14.6% misses
+    dec23   10 flops | turned  7.35 +-2.06 | large  1.51 +-0.83 | wrong marks false   5.9% | graded  80% | called wrong 14.2%
+    long    10 flops | turned  1.34 +-0.17 | large  0.19 +-0.04 | wrong marks false   2.9% | graded  80% | called wrong 14.8%
+    x       10 flops | turned  0.09 +-0.03 | large  0.02 +-0.02 | wrong marks false   0.2% | graded  80% | called wrong 14.8%
+    by flop, turned/large: sb-bb Js7h3h 3.9/0.8, sb-bb QdJcTc 1.8/0.2, sb-bb AsKh8h 1.9/0.2, sb-bb KsKhJh 1.8/0.1, sb-bb AdJh7s 1.6/0.3, sb-bb Qs8c3d 2.2/0.2, sb-bb Jh5d3c 4.7/0.6, sb-bb 6s3c2c 8.4/3.0, sb-bb Td7c6c 1.5/0.3, sb-bb As7s7h 1.6/0.1
+    hands that never get there with the other ranges, left out: 0.7%
+
+small blind calls
+  rule (0.015, 0.15, 0.0):   6 flops | turned  5.07 +-0.48 | large  1.55 +-0.43 | wrong marks false   5.8% | graded  75% | called wrong 15.0% misses
+    dec23    6 flops | turned  9.73 +-1.67 | large  3.58 +-1.26 | wrong marks false  10.5% | graded  75% | called wrong 15.0%
+    long     6 flops | turned  5.10 +-0.83 | large  1.04 +-0.08 | wrong marks false   5.8% | graded  75% | called wrong 14.8%
+    x        6 flops | turned  0.38 +-0.15 | large  0.04 +-0.03 | wrong marks false   1.1% | graded  75% | called wrong 15.1%
+    by flop, turned/large: utg-sb KhJs9s 3.8/1.7, utg-sb Jh7s4s 4.6/1.1, hj-sb Kh9s9c 7.2/3.6, co-sb 8c5s3h 4.4/1.0, btn-sb 8c5s3h 5.4/1.3, btn-sb Qs7h4h 5.1/0.6
+    hands that never get there with the other ranges, left out: 0.8%
+
+3-bet in position
+  rule (0.015, 0.15, 0.0):  10 flops | turned  4.36 +-0.55 | large  1.64 +-0.32 | wrong marks false   6.9% | graded  73% | called wrong 14.6% misses
+    dec23   10 flops | turned  6.94 +-1.01 | large  2.95 +-0.67 | wrong marks false   8.6% | graded  73% | called wrong 14.5%
+    long    10 flops | turned  5.29 +-1.05 | large  1.59 +-0.50 | wrong marks false   9.4% | graded  73% | called wrong 14.5%
+    x       10 flops | turned  0.86 +-0.62 | large  0.37 +-0.35 | wrong marks false   2.7% | graded  73% | called wrong 14.6%
+    by flop, turned/large: co-btn3 As6d4d 3.2/1.6, co-btn3 As6d2h 2.8/0.7, hj-btn3 AcQd2d 5.0/1.5, hj-btn3 AhJh6h 6.7/2.7, utg-btn3 Qs7s2s 6.2/0.1, utg-btn3 Jh5d3c 5.7/2.4, utg-co3 Kd7h6s 5.7/3.3, utg-co3 QdJs7s 3.1/0.9, utg-hj3 8c5s3h 1.5/1.0, utg-hj3 ThTc6c 3.6/2.2
+    hands that never get there with the other ranges, left out: 0.2%
+
+3-bet from the blinds
+  rule (0.015, 0.15, 0.0):  14 flops | turned  4.65 +-0.62 | large  1.55 +-0.33 | wrong marks false   5.8% | graded  79% | called wrong 22.0% misses
+    dec23   14 flops | turned  8.22 +-1.08 | large  2.99 +-0.64 | wrong marks false   9.6% | graded  79% | called wrong 21.9%
+    long    14 flops | turned  5.15 +-0.80 | large  1.55 +-0.38 | wrong marks false   6.5% | graded  79% | called wrong 22.0%
+    x       14 flops | turned  0.58 +-0.14 | large  0.12 +-0.07 | wrong marks false   1.3% | graded  79% | called wrong 22.1%
+    by flop, turned/large: btn-bb3 Jh7s4s 3.7/0.9, btn-bb3 Kd6s3s 1.7/0.0, btn-sb3 9d8h6h 5.0/2.0, btn-sb3 Qs7s2s 1.2/0.1, co-bb3 Jh5d3c 9.8/3.2, co-bb3 9d8h6h 3.7/1.6, co-sb3 7h6h3h 2.2/0.5, co-sb3 AcQd2d 4.1/1.0, hj-bb3 KhKc8c 5.3/2.4, hj-bb3 As6d2h 5.4/1.4, utg-bb3 8c5s3h 5.8/1.7, utg-bb3 Jh5d3c 4.0/1.3, utg-sb3 Ad8c5c 5.3/1.0, utg-sb3 Jh5d3c 8.0/4.7
+    hands that never get there with the other ranges, left out: 0.6%
+
+trusted: big blind calls UTG, HJ, CO
+  rule (0.015, 0.15, 0.0):   7 flops | turned  1.80 +-0.23 | large  0.43 +-0.13 | wrong marks false   3.2% | graded  76% | called wrong 22.2% misses
+    dec23    7 flops | turned  3.73 +-0.49 | large  1.01 +-0.31 | wrong marks false   6.8% | graded  76% | called wrong 22.2%
+    long     7 flops | turned  1.56 +-0.32 | large  0.28 +-0.10 | wrong marks false   2.6% | graded  76% | called wrong 22.2%
+    x        7 flops | turned  0.12 +-0.04 | large  0.02 +-0.01 | wrong marks false   0.2% | graded  76% | called wrong 22.2%
+    by flop, turned/large: utg-bb KcJs8h 1.9/0.2, utg-bb KsKhJh 1.3/0.2, utg-bb AhKdJc 3.0/1.0, hj-bb AsKh8h 1.6/0.5, hj-bb KhJs9s 1.3/0.1, co-bb 8c5s3h 1.5/0.3, co-bb AhQs8d 2.0/0.8
+    hands that never get there with the other ranges, left out: 0.1%
+
+trusted: other calls in position
+  rule (0.015, 0.15, 0.0):   5 flops | turned  5.70 +-0.17 | large  2.70 +-0.24 | wrong marks false   9.6% | graded  79% | called wrong 19.7% misses
+    dec23    5 flops | turned 10.60 +-1.88 | large  5.56 +-1.07 | wrong marks false  13.4% | graded  79% | called wrong 19.5%
+    long     5 flops | turned  3.88 +-0.92 | large  1.18 +-0.51 | wrong marks false   7.4% | graded  79% | called wrong 19.7%
+    x        5 flops | turned  2.60 +-1.20 | large  1.36 +-1.02 | wrong marks false   7.9% | graded  79% | called wrong 19.7%
+    by flop, turned/large: utg-btn Jh7s4s 5.3/2.6, hj-btn 9d8h6h 5.9/2.1, utg-co AcJsTs 6.2/3.0, hj-co Jh3h3c 5.7/2.4, utg-hj Tc9h5d 5.3/3.5
+    hands that never get there with the other ranges, left out: 0.4%
+
+
+##### CONFIRM.json|--kinds 'trusted: BTN, BB calls|blind against blind'
+
+trusted: BTN, BB calls
+  rule (0.015, 0.15, 0.0):   5 flops | turned  0.61 +-0.08 | large  0.08 +-0.03 | wrong marks false   0.9% | graded  74% | called wrong 14.3% MEETS
+    dec23    5 flops | turned  1.01 +-0.14 | large  0.10 +-0.05 | wrong marks false   1.4% | graded  74% | called wrong 14.3%
+    long     5 flops | turned  0.74 +-0.15 | large  0.11 +-0.04 | wrong marks false   1.1% | graded  74% | called wrong 14.3%
+    x        5 flops | turned  0.09 +-0.05 | large  0.02 +-0.02 | wrong marks false   0.1% | graded  74% | called wrong 14.4%
+    by flop, turned/large: btn-bb Js7h3h 0.5/0.1, btn-bb AdJh7s 0.8/0.1, btn-bb QdJcTc 0.7/0.1, btn-bb 8d8c5s 0.3/0.0, btn-bb TsTh2h 0.8/0.0
+    hands that never get there with the other ranges, left out: 0.1%
+
+blind against blind
+  rule (0.015, 0.15, 0.0):   5 flops | turned  3.67 +-1.31 | large  0.84 +-0.56 | wrong marks false   2.2% | graded  81% | called wrong 13.5% misses
+    dec23    5 flops | turned  9.58 +-3.95 | large  2.32 +-1.64 | wrong marks false   4.7% | graded  81% | called wrong 12.8%
+    long     5 flops | turned  1.30 +-0.18 | large  0.15 +-0.04 | wrong marks false   1.8% | graded  81% | called wrong 13.9%
+    x        5 flops | turned  0.12 +-0.06 | large  0.04 +-0.04 | wrong marks false   0.3% | graded  81% | called wrong 13.9%
+    by flop, turned/large: sb-bb Qs8c3d 2.2/0.2, sb-bb Jh5d3c 4.7/0.6, sb-bb 6s3c2c 8.4/3.0, sb-bb Td7c6c 1.5/0.3, sb-bb As7s7h 1.6/0.1
+    hands that never get there with the other ranges, left out: 1.2%
+
+
+##### BB.json|
+
+all big blind calls
+  rule (0.015, 0.15, 0.0):  17 flops | turned  1.17 +-0.17 | large  0.25 +-0.07 | wrong marks false   2.3% | graded  75% | called wrong 18.2% MEETS
+    dec23   17 flops | turned  2.23 +-0.38 | large  0.50 +-0.16 | wrong marks false   4.3% | graded  75% | called wrong 18.2%
+    long    17 flops | turned  1.21 +-0.17 | large  0.23 +-0.06 | wrong marks false   2.3% | graded  75% | called wrong 18.2%
+    x       17 flops | turned  0.08 +-0.02 | large  0.01 +-0.01 | wrong marks false   0.2% | graded  75% | called wrong 18.3%
+    by flop, turned/large: btn-bb AcJsTs 1.2/0.3, btn-bb Kd7h6s 1.0/0.1, btn-bb As8c4c 0.3/0.0, btn-bb AhJs5s 0.7/0.1, btn-bb KhQd3d 1.1/0.3, btn-bb Js7h3h 0.5/0.1, btn-bb AdJh7s 0.8/0.1, btn-bb QdJcTc 0.7/0.1, btn-bb 8d8c5s 0.3/0.0, btn-bb TsTh2h 0.8/0.0, utg-bb KcJs8h 1.9/0.2, utg-bb KsKhJh 1.3/0.2, utg-bb AhKdJc 3.0/1.0, hj-bb AsKh8h 1.6/0.5, hj-bb KhJs9s 1.3/0.1, co-bb 8c5s3h 1.5/0.3, co-bb AhQs8d 2.0/0.8
+    hands that never get there with the other ranges, left out: 0.1%
+
+##### CONFIRM.json|--kinds 'blind against blind' --rule 0.04,0.4,0
+
+blind against blind
+  rule (0.04, 0.4, 0.0):   5 flops | turned  2.97 +-1.41 | large  0.61 +-0.49 | wrong marks false   0.5% | graded  63% | called wrong  9.4% misses
+    dec23    5 flops | turned  8.28 +-4.25 | large  1.81 +-1.47 | wrong marks false   1.6% | graded  63% | called wrong  8.9%
+    long     5 flops | turned  0.63 +-0.09 | large  0.01 +-0.01 | wrong marks false   0.0% | graded  63% | called wrong  9.7%
+    x        5 flops | turned  0.02 +-0.02 | large  0.02 +-0.02 | wrong marks false   0.1% | graded  63% | called wrong  9.7%
+    by flop, turned/large: sb-bb Qs8c3d 1.3/0.1, sb-bb Jh5d3c 3.7/0.3, sb-bb 6s3c2c 8.2/2.6, sb-bb Td7c6c 0.8/0.1, sb-bb As7s7h 0.9/0.0
+    hands that never get there with the other ranges, left out: 1.2%
+
+
+##### CHOOSE.json CONFIRM.json|--kinds 'blind against blind' --rule 0.04,0.4,0
+
+blind against blind
+  rule (0.04, 0.4, 0.0):  10 flops | turned  1.95 +-0.76 | large  0.39 +-0.25 | wrong marks false   0.5% | graded  62% | called wrong 10.2% misses
+    dec23   10 flops | turned  5.33 +-2.26 | large  1.12 +-0.73 | wrong marks false   1.2% | graded  62% | called wrong  9.9%
+    long    10 flops | turned  0.52 +-0.09 | large  0.05 +-0.03 | wrong marks false   0.3% | graded  62% | called wrong 10.4%
+    x       10 flops | turned  0.02 +-0.01 | large  0.01 +-0.01 | wrong marks false   0.1% | graded  62% | called wrong 10.4%
+    by flop, turned/large: sb-bb Js7h3h 2.1/0.4, sb-bb QdJcTc 0.7/0.1, sb-bb AsKh8h 0.7/0.1, sb-bb KsKhJh 0.6/0.1, sb-bb AdJh7s 0.5/0.2, sb-bb Qs8c3d 1.3/0.1, sb-bb Jh5d3c 3.7/0.3, sb-bb 6s3c2c 8.2/2.6, sb-bb Td7c6c 0.8/0.1, sb-bb As7s7h 0.9/0.0
+    hands that never get there with the other ranges, left out: 0.7%
+
+
+##### MORE.json|--choose
+
+trusted: big blind calls UTG, HJ, CO
+  rule (0.015, 0.15, 0.0):   7 flops | turned  1.80 +-0.23 | large  0.43 +-0.13 | wrong marks false   3.2% | graded  76% | called wrong 22.2% misses
+    dec23    7 flops | turned  3.73 +-0.49 | large  1.01 +-0.31 | wrong marks false   6.8% | graded  76% | called wrong 22.2%
+    long     7 flops | turned  1.56 +-0.32 | large  0.28 +-0.10 | wrong marks false   2.6% | graded  76% | called wrong 22.2%
+    x        7 flops | turned  0.12 +-0.04 | large  0.02 +-0.01 | wrong marks false   0.2% | graded  76% | called wrong 22.2%
+    by flop, turned/large: utg-bb KcJs8h 1.9/0.2, utg-bb KsKhJh 1.3/0.2, utg-bb AhKdJc 3.0/1.0, hj-bb AsKh8h 1.6/0.5, hj-bb KhJs9s 1.3/0.1, co-bb 8c5s3h 1.5/0.3, co-bb AhQs8d 2.0/0.8
+    hands that never get there with the other ranges, left out: 0.1%
+  19 of 45 rules meet the limits here
+    (0.06, 0.15, 0.0):   7 flops | turned  1.03 +-0.11 | large  0.18 +-0.06 | wrong marks false   0.3% | graded  67% | called wrong 12.8%
+    (0.1, 0.15, 0.0):   7 flops | turned  1.06 +-0.12 | large  0.14 +-0.04 | wrong marks false   0.0% | graded  62% | called wrong  8.5%
+    (0.04, 0.4, 0.0):   7 flops | turned  0.82 +-0.14 | large  0.30 +-0.10 | wrong marks false   0.8% | graded  62% | called wrong 16.0%
+
+trusted: other calls in position
+  rule (0.015, 0.15, 0.0):   5 flops | turned  5.70 +-0.17 | large  2.70 +-0.24 | wrong marks false   9.6% | graded  79% | called wrong 19.7% misses
+    dec23    5 flops | turned 10.60 +-1.88 | large  5.56 +-1.07 | wrong marks false  13.4% | graded  79% | called wrong 19.5%
+    long     5 flops | turned  3.88 +-0.92 | large  1.18 +-0.51 | wrong marks false   7.4% | graded  79% | called wrong 19.7%
+    x        5 flops | turned  2.60 +-1.20 | large  1.36 +-1.02 | wrong marks false   7.9% | graded  79% | called wrong 19.7%
+    by flop, turned/large: utg-btn Jh7s4s 5.3/2.6, hj-btn 9d8h6h 5.9/2.1, utg-co AcJsTs 6.2/3.0, hj-co Jh3h3c 5.7/2.4, utg-hj Tc9h5d 5.3/3.5
+    hands that never get there with the other ranges, left out: 0.4%
+  0 of 45 rules meet the limits here
+    nearest (0.1, 0.15, 0.025):   5 flops | turned  0.78 +-0.28 | large  0.44 +-0.29 | wrong marks false   0.3% | graded  16% | called wrong  8.0%
+
+##### split.py
+trusted: BTN, BB calls 10 flops
+  all            turned  0.73  large  0.12
+  without dec23  turned  0.51  large  0.11
+  first to act   turned  0.86  large  0.16
+  second to act  turned  0.54  large  0.06
+trusted: CO, BTN calls 5 flops
+  all            turned  4.90  large  1.87
+  without dec23  turned  2.35  large  0.53
+  first to act   turned  5.19  large  2.45
+  second to act  turned  4.79  large  1.16
+blind against blind 10 flops
+  all            turned  2.93  large  0.57
+  without dec23  turned  0.72  large  0.10
+  first to act   turned  3.98  large  0.54
+  second to act  turned  1.76  large  0.60
+small blind calls 6 flops
+  all            turned  5.07  large  1.55
+  without dec23  turned  2.74  large  0.54
+  first to act   turned  5.84  large  1.72
+  second to act  turned  3.75  large  1.05
+3-bet in position 10 flops
+  all            turned  4.36  large  1.64
+  without dec23  turned  3.08  large  0.98
+  first to act   turned  3.93  large  1.77
+  second to act  turned  4.91  large  1.37
+3-bet from the blinds 14 flops
+  all            turned  4.65  large  1.55
+  without dec23  turned  2.87  large  0.83
+  first to act   turned  4.36  large  0.76
+  second to act  turned  4.66  large  1.94
+trusted: big blind calls UTG, HJ, CO 7 flops
+  all            turned  1.80  large  0.43
+  without dec23  turned  0.84  large  0.15
+  first to act   turned  1.81  large  0.40
+  second to act  turned  1.96  large  0.58
+trusted: other calls in position 5 flops
+  all            turned  5.70  large  2.70
+  without dec23  turned  3.24  large  1.27
+  first to act   turned  5.59  large  2.89
+  second to act  turned  5.39  large  2.08
