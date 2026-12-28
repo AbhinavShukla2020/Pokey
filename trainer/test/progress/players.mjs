@@ -209,9 +209,9 @@ export function live(who, { pool, app, seed = 1, days = 28, perDay = 30, start =
       if (go > 40 || r() < w) return p;
     }
   };
-  /** Spots of a re-test: `worth` says what each tells, as when they are dealt. */
+  /** Spots of a re-test: `worth` says what each tells, as when they are dealt. Spots with `lv` "test" come up nowhere else: they were looked for, as the app looks for them. */
   function testSpots({ drills, worth, spots, other }) {
-    const l = [1, 2, 3].flatMap((lv) => drills.flatMap((id) => pool.by.get(id + lv) || [])).map((p) => ({ p, w: worth({ ...p.a, x: p.x }) }));
+    const l = [1, 2, 3, "test"].flatMap((lv) => drills.flatMap((id) => pool.by.get(id + lv) || [])).map((p) => ({ p, w: worth({ ...p.a, x: p.x }) }));
     const take = (from, n) => {
       const out = [];
       while (out.length < n && from.length) {

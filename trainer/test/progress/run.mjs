@@ -2,6 +2,7 @@
 //
 //   [POOL=<file from deal-pool.mjs>] [WEB=<other copy>/web/js/] nice -n 15 node trainer/test/progress/run.mjs [players each] [days] [answers a day] ["name;name"] [--json FILE]
 import { noLonger } from "../../web/js/guessed-answers.js";
+import { THREE, wrongFromKey } from "../../web/js/menu.js";
 import { GRADES, grade, margin, readAct } from "../../web/js/model.js";
 import fs from "node:fs";
 import zlib from "node:zlib";
@@ -22,13 +23,14 @@ const GOAL = { 1: 0.005, 2: 0.002, 3: 0.0005 }; // how far the app solves each s
 /**
  * The spots were dealt when answers after the flop were graded without a margin for what their solution can be off by. Their wrong answers are
  * graded again here by the app's own rule, as if they had been solved to today's goals. The values themselves are those of that time.
+ * On flops that rule has no grade for a size, as for every stored flop.
  */
 export function today(x) {
   const a = x.a;
   const far = GOAL[a.s];
   if (!far || !a.e || /^mw/.test(a.k)) return x;
   const { ac, ...rest } = a;
-  const d = { street: a.s, freq: a.f.map((f) => f / 100), ev: a.e, pot: a.pot, toCall: a.tc || 0, acts: a.acts.map(readAct), exploit: far };
+  const d = { street: a.s, freq: a.f.map((f) => f / 100), ev: a.e, pot: a.pot, toCall: a.tc || 0, acts: a.acts.map(readAct), exploit: far, ...(a.s === 1 && { view: { close: THREE, wrong: wrongFromKey(a.k) } }) };
   const m = margin(d);
   return { ...x, a: { ...rest, off: far, ...(m > 0.005 && { ac: m }) }, G: x.G.map((g, i) => {
     if (GRADES[g[0]].score === 100) return g;
@@ -36,9 +38,22 @@ export function today(x) {
     return [n.grade, n.loss === null ? null : Math.round(n.loss * 1000) / 1000, n.close ? 1 : 0];
   }) };
 }
+/**
+ * What a call cost (`tc`) is kept with answers since 23 December 2026, after these spots were dealt. Without it no bet counts as small, so a player who "folds to small bets" had
+ * no habit at all here, and the app was right to find none. A raise is always to the bet and three quarters of the pot after a call, so the raise on offer tells the bet, unless it is
+ * all-in. On two newer files of 19,700 bets that keep `tc` this was right wherever it said something, 13,000 times. Where it says nothing the price stays unknown, as in old answers.
+ */
+const BETS = [0.33, 0.5, 0.75, 1, 1.3, 1.5];
+export function priced(x) {
+  const { a } = x;
+  const up = a.acts.find((t) => /^r[\d.]+$/.test(t));
+  if (!a.s || a.tc !== undefined || a.acts[0] !== "f" || !up) return x;
+  const bet = (parseFloat(up.slice(1)) - 0.75 * a.pot) / 1.75;
+  return BETS.some((b) => Math.abs(bet / (a.pot - bet) - b) < 0.012) ? { ...x, a: { ...a, tc: Math.round(bet * 100) / 100 } } : x;
+}
 /** Practice deals no spot with several players that is not graded (DOUBT in multiway-lib.js). The file still has some, from when they were. */
 const gone = (a) => String(a.k).startsWith("mw|") && noLonger(a);
-export const poolOf = (file = new URL("pool.jsonl.gz", import.meta.url)) => readPool((/gz$/.test(String(file)) ? zlib.gunzipSync(fs.readFileSync(file)) : fs.readFileSync(file)).toString().trim().split("\n").map((l) => JSON.parse(l)).filter((p) => !gone(p.a)).map((p) => JSON.stringify(today(p))).join("\n"));
+export const poolOf = (file = new URL("pool.jsonl.gz", import.meta.url)) => readPool((/gz$/.test(String(file)) ? zlib.gunzipSync(fs.readFileSync(file)) : fs.readFileSync(file)).toString().trim().split("\n").map((l) => JSON.parse(l)).filter((p) => !gone(p.a)).map((p) => JSON.stringify(today(priced(p)))).join("\n"));
 /** One player's weeks, watched every day. */
 export function follow(name, app, pool, seed, o = {}) {
   const who = WHO[name];

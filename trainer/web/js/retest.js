@@ -23,6 +23,12 @@ const DAY = 864e5;
  * players who had stopped never bluffing were not offered a re-test in six weeks. Set at 10 on simulated players and held against fresh ones; the rates are in test/progress/players.test.mjs.
  */
 const READY = { days: 7, met: 10, again: 7 };
+/**
+ * Bet sizes need fewer: practice brings only a few bets a week whose size can show anything, while a re-test looks for fifteen of them. The proof asked for (SURE) is the same.
+ * Of 80 fresh players who stop using one size, 25 were told with four and 14 with ten; the habit had been found in 36 and 32 of them. Of 200 who go on with it none was told, with either.
+ */
+const FEW = 4;
+const needOf = (id) => (/^sizing-/.test(id) ? FEW : READY.met);
 /** What is compared with: chances to go wrong this way before it was the focus, the latest ones; where they are few, the first ones after that make them up to `fill`. */
 const BEFORE = { most: 150, fill: 30, least: 14 };
 
@@ -109,7 +115,8 @@ export function dueFor(f, all, sessions, now) {
   const met = x ? all.filter((h) => h.t > (last ? last.run.at(-1).t : f.at) && x.has(h) && traps(h).some((t) => x.kinds.includes(t.kind))).length : 0;
   const days = Math.max(0, Math.ceil((last ? last.t + READY.again * DAY : f.at + READY.days * DAY) / DAY - now / DAY));
   const held = !!x && !dealt(x).length;
-  return { ready: !!x && !held && !days && met >= READY.met, held, ...(held && !x.drills.length && { shut: true }), met: Math.min(met, READY.met), need: READY.met, days };
+  const need = needOf(f.id);
+  return { ready: !!x && !held && !days && met >= need, held, ...(held && !x.drills.length && { shut: true }), met: Math.min(met, need), need, days };
 }
 
 /**
@@ -168,6 +175,11 @@ export function layout(id, random = Math.random) {
 /* ---------- in words ---------- */
 
 const num = (x) => (x < 0.095 ? x.toFixed(2) : x.toFixed(1)).replace(/^0\.00$/, "0");
+/**
+ * Why a weakness may go for months without a verdict, or "". Of the bets a simulated player with one bet size made in six weeks only a handful could show it: the
+ * size of a bet on the flop is never marked, and later two sizes are mostly worth about the same.
+ */
+export const slowSay = (id) => (/^sizing-/.test(id) ? "This one is slow to prove. We never mark the size of a bet on the flop, and on the turn and river two sizes are often worth about the same. So few of your bets can show it. Until a re-test says better, we do not know whether it has gone." : "");
 /** A result in plain sentences: {cost, sure, other}, each "" where there is nothing to say. */
 export function saysOf(r) {
   const cost = r.was === null ? "" : `Played the old way, these spots would have cost about ${num(r.was)} bb each. They cost you ${num(r.is)} bb.${r.better || r.is >= r.was ? "" : " Less, but not by enough to be sure."}`;

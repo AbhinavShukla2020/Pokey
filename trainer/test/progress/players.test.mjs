@@ -3,7 +3,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { stopWorkers } from "../core/shim.mjs";
-import { follow, poolOf } from "./run.mjs";
+import { HABITS } from "./players.mjs";
+import { follow, poolOf, priced } from "./run.mjs";
 import { loadApp } from "./the-app.mjs";
 import { compareSets, moods, patterns, traps } from "../../web/js/patterns.js";
 import { flatten } from "../../web/js/leaks.js";
@@ -18,6 +19,21 @@ test.after(stopWorkers);
 const some = (name, n, o = {}) => Array.from({ length: n }, (_, i) => follow(name, app, pool, 40 + i * 13, { days: 18, perDay: 45, ...o }));
 const last = (r) => r.looks.at(-1);
 const share = (l, f) => l.filter(f).length / l.length;
+
+test("every habit that is played here can show in the spots that are dealt", () => {
+  // "Folds to small bets" could not: the spots were kept without the price of a call, so its players had no habit, and "0 of 40 are told that it has gone" said nothing about the app.
+  for (const [name, x] of Object.entries(HABITS)) {
+    const n = pool.all.filter((p) => x.at(p) && x.play(p.x.map(() => 1 / p.x.length), p, 0.5).some((q) => Math.abs(q - 1 / p.x.length) > 0.01)).length;
+    assert.ok(n >= 25, `${name}: ${n} of ${pool.all.length}`);
+  }
+});
+
+test("the price of a call is read off the raise, or left unknown", () => {
+  const tc = (pot, ...acts) => priced({ a: { s: 1, pot, acts } }).a.tc;
+  assert.equal(tc(7.31, "f", "c", "r8.65"), 1.81); // a third of 5.5
+  assert.equal(tc(8.25, "f", "c", "r11"), 2.75);
+  assert.deepEqual([tc(41.95, "f", "c", "r91.13!"), tc(15.96, "f", "c"), tc(7.31, "f", "c", "r12"), tc(5.5, "x", "b1.81")], [undefined, undefined, undefined, undefined]);
+});
 
 test("a real habit is found, named exactly, and becomes the plan", () => {
   // Wide habits show within weeks. Narrow ones are named for only about half the players after 800 answers (run.mjs, 20 players each),
@@ -76,9 +92,12 @@ test("a habit that goes is noticed within weeks, one that stays is not praised",
   // answers that lose less than their solution can be off lost their grade (23 December 2026), and about 60% after it: practice then brought 9 to 12 chances a week
   // to show the change, not 22, and many had no re-test in time. Re-tests now come after 10 chances, not 20, and ask for more proof. "17 of 20" stood here; 118 of 190 other players of that same version were told.
   // Told although nothing changed: 4 of 640 with a habit that stays (5 of 640 before) and none of 160 without one. Twenty players are far too few for such rates.
+  // Folds to small bets: 32 of 40 fresh players who stop are told, and none of 190 who go on. One bet size: 25 of 80, and none of 200; mostly it is never found, since few bets can show it.
   const told = (l) => l.filter((r) => r.looks.some((x) => x.gains.length)).length;
   assert.ok(told(some("learns: never bluffs", 16, { days: 40, perDay: 40 })) >= 8);
   assert.equal(told(some("never bluffs", 3, { days: 30, perDay: 40 })), 0);
+  assert.ok(told(some("learns: folds to small bets", 8, { days: 40, perDay: 40 })) >= 3);
+  assert.equal(told(some("folds to small bets", 3, { days: 30, perDay: 40 })), 0);
 });
 
 test("forty answers prove nothing, and the app says so", () => {

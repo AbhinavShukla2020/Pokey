@@ -29,7 +29,7 @@ export const TOPICS = [
   { id: "turn-barrel", name: "betting again on the turn", term: "second barrel", lesson: "turn", then: ["turncard"], drills: ["turn-barrel"], words: /barrel|second bet|\bturns?\b(?! out)/ },
   { id: "river-call", name: "calling river bets", term: "bluff-catching", lesson: "river", then: ["rivercall"], drills: ["river-call"], words: /bluff-?\s?catch|hero call|blockers?\b|\b(facing|call\w*|fold\w*|defend\w*)\b.{0,16}\briver/ },
   { id: "river-bet", name: "river value and bluffs", lesson: "bluffs", then: ["betterbluff", "thinvalue", "thinriver"], drills: ["river-bet"], words: /\brivers?\b|thin value|value bet/ },
-  { id: "sizing", name: "bet sizes", lesson: "sizing", then: ["howbig"], drills: ["cbet-ip", "river-bet"], words: /\bsiz(e|es|ing)\b|how (big|much) (to|should i) bet/ },
+  { id: "sizing", name: "bet sizes", lesson: "sizing", then: ["howbig"], drills: ["river-bet", "turn-barrel"], words: /\bsiz(e|es|ing)\b|how (big|much) (to|should i) bet/ },
   { id: "facing-cbet", name: "facing a flop bet", term: "c-bet", lesson: "facing", drills: ["vs-cbet"], words: /\b(facing|against|vs\.?|call\w*|fold\w* to|defend\w*)\b.{0,16}\b(c-?\s?bets?|flop|continuation)/ },
   { id: "cbet", name: "betting the flop after you raised", term: "c-bet", lesson: "cbet", drills: ["cbet-ip", "cbet-oop"], words: /\bc-?\s?bet|continuation bet|\bflops?\b(?! helps)/ },
   { id: "advantage", name: "whose hands the flop helps", term: "range advantage", lesson: "advantage", drills: ["cbet-ip", "cbet-oop"], words: /(range|nut) advantage|hands the flop helps/ },

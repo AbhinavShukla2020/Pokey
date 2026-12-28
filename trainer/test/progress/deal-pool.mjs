@@ -68,7 +68,7 @@ for (const d of D.DRILLS.filter((x) => (!only || only.split(",").includes(x.id))
         const l = [line(x, lv), ...more(x, lv, d.street > 1 || d.id.includes("pots") ? 5 : 2)];
         if (process.env.SURE_ONLY) l.splice(0, l.length, ...l.filter((y) => D.isSure(y.a) && !y.G.some((g) => g[0] === "unsure")));
         got += l.length;
-        fs.appendFileSync(out, l.map((y) => JSON.stringify(y)).join("\n") + "\n");
+        if (l.length) fs.appendFileSync(out, l.map((y) => JSON.stringify(y)).join("\n") + "\n");
       } catch (e) {
         bad++;
         console.log("  ", d.id, e.message);

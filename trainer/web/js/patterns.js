@@ -99,12 +99,14 @@ export function traps(h, free = false) {
   }
   // Somebody without a lean plays a free choice about as the solver does, or as a coin would: in between is expected.
   if (free && open.length > 1) for (const k of open) out.push({ h, kind: k, free: true, q: (Math.min(1, often(of(k)) / 100) + 1 / open.length) / 2, chose: h.kind === k, fell: false });
-  // The size of a bet: only where betting is right and was chosen, so that it is not mixed up with betting too much.
+  // The size of a bet: only where betting is right and was chosen, so that it is not mixed up with betting too much. And only where a wrong one would have
+  // been marked. On stored flops sizes have no grade (closeUnder in menu.js), and neither has an answer given without a size (`sm`). Until 28 December 2026
+  // such answers counted as chances that went well, and a third of the spots of a re-test of bet sizes were flops, passed whatever was bet.
   const ups = of("raise");
-  if (h.kind === "raise" && ups.length > 1 && often(ups) >= 50) {
+  if (h.kind === "raise" && h.s !== 1 && !h.sm && ups.length > 1 && often(ups) >= 50) {
     const fav = ups.reduce((a, b) => (h.f[b] > h.f[a] ? b : a));
     for (const [kind, l] of [["small", ups.filter((i) => h.x[i].to < h.x[fav].to)], ["big", ups.filter((i) => h.x[i].to > h.x[fav].to)]]) {
-      const bad = l.filter((i) => h.f[i] < 15 && (!ev || (best - ev[i]) / pot >= least));
+      const bad = l.filter((i) => h.f[i] < 15 && (!ev || (best - ev[i]) / pot >= Math.max(least, line)));
       if (bad.length) out.push({ h, kind, usual: ev && sum(bad.map((i) => best - ev[i])) / bad.length / pot, price: ev ? (best - Math.max(...bad.map((i) => ev[i]))) / pot : null, c: SIZE + (bad.some((i) => (h.f[i] || 0) >= 5) ? 0 : 1), fell: bad.includes(h.a) && h.lost > 0 });
     }
   }
@@ -210,8 +212,8 @@ const LIST = [
       { id: id + "raise", title: `Raising too much ${at}`, kinds: ["raise"], has, act: "raise", place: "pre", street: 0, spot: k, did: "raised", where: cap(at), drills, topic, fix: "Count the players still to act before you raise, and drop the weakest hands first." },
     ];
   }),
-  { id: "sizing-small", title: "Betting too small", kinds: ["small"], has: (p) => !p.pre, act: "raise", street: "any", did: "chose a small size for", what: "bets that should be bigger", topic: "sizing", drills: ["river-bet", "turn-barrel", "cbet-ip"], fix: "Settle what the bet is for, then the size. Strong hands and bluffs on late streets want a bigger one." },
-  { id: "sizing-big", title: "Betting too big", kinds: ["big"], has: (p) => !p.pre, act: "raise", street: "any", did: "chose a big size for", what: "bets that should be smaller", topic: "sizing", drills: ["cbet-ip", "river-bet"], fix: "Settle what the bet is for, then the size. A bet with many kinds of hands wants a small one." },
+  { id: "sizing-small", title: "Betting too small", kinds: ["small"], has: (p) => !p.pre, act: "raise", street: "any", did: "chose a small size for", what: "bets that should be bigger", topic: "sizing", drills: ["river-bet", "turn-barrel"], fix: "Settle what the bet is for, then the size. Strong hands and bluffs on late streets want a bigger one." },
+  { id: "sizing-big", title: "Betting too big", kinds: ["big"], has: (p) => !p.pre, act: "raise", street: "any", did: "chose a big size for", what: "bets that should be smaller", topic: "sizing", drills: ["river-bet", "turn-barrel"], fix: "Settle what the bet is for, then the size. A bet with many kinds of hands wants a small one." },
   // Places where all kinds of mistakes pile up.
   ...[["3bet", "3-bet pots", (p) => p.pot === "3bet", ["3bet-pots"], "threebet-pots", "The pot is big and the stacks are short, so decide on the flop which hands you are ready to play for everything."],
     ["4bet", "4-bet pots", (p) => p.pot === "4bet", ["4bet-pots"], "four-bet", "You are close to all-in already. A pair is often enough, and folding late costs the most."],

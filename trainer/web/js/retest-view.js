@@ -4,7 +4,7 @@ import { go } from "./app.js";
 import * as store from "./store.js";
 import { flatten } from "./leaks.js";
 import { focusesOf } from "./tutor-plan.js";
-import { SPOTS, resultsOf, saysOf } from "./retest.js";
+import { SPOTS, resultsOf, saysOf, slowSay } from "./retest.js";
 
 const DATE = { day: "numeric", month: "short" };
 const date = (t) => new Date(t).toLocaleDateString("en-GB", DATE);
@@ -31,7 +31,7 @@ const wait = (w) => {
   if (w.due.held) return "Practice leaves these spots out for now, because the answers there are rougher. With the spots in Practice set to All, a re-test can come.";
   const more = w.due.need - w.due.met;
   const need = [more > 0 && many(more, "more spot") + " of this kind", w.due.days > 0 && many(w.due.days, "day")].filter(Boolean).join(" and ");
-  return `${w.last ? "The next re-test" : "A re-test"} comes after ${need}.`;
+  return [`${w.last ? "The next re-test" : "A re-test"} comes after ${need}.`, slowSay(w.id)].filter(Boolean).join(" ");
 };
 function row(w) {
   const r = w.last;
@@ -48,7 +48,7 @@ function row(w) {
 /** When the re-test of the focus of the week comes, for its card, or false. id: the finding behind it. */
 export function whenLine(works, id) {
   const w = (works || []).find((x) => x.id === id && x.state === "training" && !x.due.held);
-  return !!w && h("p.soft", `${wait(w)} It shows whether the work is paying off.`);
+  return !!w && h("p.soft", slowSay(id) ? wait(w) : `${wait(w)} It shows whether the work is paying off.`);
 }
 /** What has got better, in one line for the top of Progress, or false. */
 export function wonLine(works) {
@@ -79,5 +79,5 @@ export function testView(id) {
   if (!r || Date.now() - r.t > 864e5) return h("div.panel.gt-end", h("h2", "Too few spots for a result"), h("p", "The re-test stays on offer. It takes a few minutes in one go."));
   const say = saysOf(r);
   return h("div.panel.gt-end", h("h2", r.better ? "It has got better" : "Not clear yet"), h("p", f.title), bars(r), h("p", h("b", `${say.sure} `), say.cost, say.other && ` ${say.other}`),
-    h("p.soft", r.better ? "Keep an eye on it: your ordinary spots go on counting." : "Go on with these spots in your daily session. The next re-test comes in about a week."));
+    h("p.soft", r.better ? "Keep an eye on it: your ordinary spots go on counting." : slowSay(id) || "Go on with these spots in your daily session. The next re-test comes in about a week."));
 }

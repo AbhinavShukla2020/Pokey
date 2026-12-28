@@ -84,13 +84,16 @@ test("the costlier leak comes first", () => {
 });
 
 test("wrong sizes with the right idea", () => {
-  const bet = (i) => ({ s: 1, b: parse("Kd8c5h"), acts: ["x", "b2", "b6"], f: [10, 85, 5], a: i % 2 ? 1 : 2, g: i % 2 ? "best" : "mistake", l: i % 2 ? 0 : 0.3 });
+  const bet = (i) => ({ s: 2, b: parse("Kd8c5h2s"), acts: ["x", "b2", "b6"], f: [10, 85, 5], a: i % 2 ? 1 : 2, g: i % 2 ? "best" : "mistake", l: i % 2 ? 0 : 0.3 });
   const right = () => ({ s: 3, b: parse("Kd8c5h2s7d"), acts: ["x", "b2", "b6"], f: [10, 5, 85], a: 2, g: "best", l: 0 }); // bets that should be big, and are
   const some = (n, m) => analyse(run(many(m, right), many(n, bet)));
   assert.equal(some(30, 0).signs[0].id, "sizing-big", "with so few answers it stays an early sign");
   assert.equal(some(60, 0).signs[0].id, "sizing-big", "and with nothing to compare it with");
   const l = some(60, 40).leaks.find((x) => x.id === "sizing-big");
   assert.match(l.detail, /big size for 30 of 60 bets that should be smaller/);
+  // The size of a bet on the flop is never marked, so nothing is said of it either.
+  const flop = analyse(run(many(60, (i) => ({ ...bet(i), s: 1, b: parse("Kd8c5h") }))));
+  assert.ok([...flop.leaks, ...flop.signs].every((x) => !x.id.startsWith("sizing")));
 });
 
 test("being sure and wrong", () => {
