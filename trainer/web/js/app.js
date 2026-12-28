@@ -4,6 +4,7 @@ import * as store from "./store.js";
 import { engine } from "./engine.js";
 import { applyTheme } from "./settings.js";
 import { back, entered } from "./place.js";
+import { NEWER } from "./menu.js";
 import { waitShape } from "./waiting.js";
 
 // One set: 24 px, 1.7 px round strokes, closed shapes so the current page can be filled in.
@@ -65,6 +66,28 @@ export function go(name, opt) {
   else location.hash = name;
 }
 
+const shown = new Set();
+/** Would this be the first script of a newer version on this page? The host has only the newest one, and scripts of two versions must not run together. Asked beside loading it, and never waited for long. */
+const overtaken = (key) => opened > 0 && !shown.has(key) && Promise.race([window.pokeyNewer?.(), new Promise((r) => setTimeout(r, 1500, false))]);
+/** The module of a screen, or of a part of one that is loaded when it is opened. `key` names it. Fails with `newer: true` on a page that a new version has overtaken. */
+export async function part(key, load) {
+  const [m, newer] = await Promise.all([load(), overtaken(key)]);
+  if (newer) throw Object.assign(new Error(NEWER), { newer });
+  shown.add(key);
+  return m;
+}
+/** Says in `el` why a screen did not open, with a button that helps. A page of mixed versions loads itself again first, once. `again`: what to do where loading the page is not needed. */
+export async function unopened(el, e, title, again) {
+  const say = String(e.message || e);
+  // A module that lacks what another one asks for: an old one is still in the browser's store (js/start.js fetches them afresh).
+  const mixed = e instanceof SyntaxError || /does not provide an export|Importing binding|import .* not found/i.test(say);
+  if (mixed && (await window.pokeyRenew?.())) return;
+  const offline = !mixed && !e.newer && !e.unsolved && /import|fetch|load/i.test(say);
+  const p = h("p", { role: "alert" }, mixed ? "Its files do not fit together, which happens while a new version arrives. Your history is safe." : offline ? "Part of it did not arrive. Check your connection. Your history is safe." : say);
+  const fresh = () => (e.newer && window.pokeyLoad ? window.pokeyLoad((x) => (p.textContent = x)) : window.pokeyRetry ? window.pokeyRetry(mixed, (x) => (p.textContent = x)) : location.reload());
+  fill(el, h("div.load", h("h2", title), p, h("button.btn.main", { type: "button", onclick: again && !mixed && !offline && !e.newer ? again : fresh }, e.newer ? "Load the page again" : "Try again")));
+}
+
 async function route() {
   if (closed) return;
   const id = location.hash.slice(1);
@@ -95,7 +118,7 @@ async function route() {
   const shape = () => !el.firstChild && fill(el, wait = name !== "home" ? waitShape(SCREENS[name][0], `Opening ${SCREENS[name][0]}`) : store.get("meta", "settings")?.game || store.all("sessions").length ? waitShape("Today", "Opening your day") : waitShape("Pokey", "Opening your trainer")); // a first visit has no day yet
   const slow = opened ? setTimeout(shape, 200) : shape();
   try {
-    const m = await SCREENS[name][1]();
+    const m = await part(name, SCREENS[name][1]);
     clearTimeout(slow);
     if (!el.isConnected) return;
     const done = await m.show(el, opt || {});
@@ -112,13 +135,7 @@ async function route() {
     clearTimeout(slow);
     console.error(e);
     if (!el.isConnected) return;
-    const say = String(e.message || e);
-    // A module that lacks what another one asks for: an old one is still in the browser's store (js/start.js fetches them afresh).
-    const mixed = e instanceof SyntaxError || /does not provide an export|Importing binding|import .* not found/i.test(say);
-    if (mixed && (await window.pokeyRenew?.())) return;
-    const offline = !mixed && /import|fetch|load/i.test(say);
-    const p = h("p", { role: "alert" }, mixed ? "Its files do not fit together, which happens while a new version arrives. Your history is safe." : offline ? "Part of it did not arrive. Check your connection. Your history is safe." : say);
-    fill(el, h("div.load", h("h2", "This screen could not open"), p, h("button.btn.main", { type: "button", onclick: () => (window.pokeyRetry ? window.pokeyRetry(mixed, (x) => (p.textContent = x)) : location.reload()) }, "Try again")));
+    await unopened(el, e, "This screen could not open");
   }
 }
 

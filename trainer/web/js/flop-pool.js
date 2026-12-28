@@ -394,7 +394,7 @@ async function fromLibrary(id, own) {
     if (!e?.lost) throw e;
     gone.set(id, Date.now());
     if (own) return null;
-    throw Object.assign(new Error("unsolved"), { lost: true });
+    throw Object.assign(new Error("unsolved"), { lost: true, newer: e.newer });
   }
 }
 /** The tree of a flop on hand. Fails with "unsolved" when it has to be solved here, `lost: true` when that is because its file could not be loaded. */

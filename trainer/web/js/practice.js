@@ -275,7 +275,7 @@ function retestFeed(id, done = 0) {
     while (i < order.length && from.length) {
       const d = from[(i + misses) % from.length];
       const made = await d.make({ ...opt, level: 2, wide: false, tells: wants(order[i]) }).catch((e) => {
-        if (opt.signal?.aborted) throw e;
+        if (opt.signal?.aborted || e.newer) throw e;
         return null;
       });
       if (made) return i++, (misses = 0), made;
@@ -852,7 +852,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const text = troubleSay(e);
     fill(stage, h("div.load", { role: "alert" }, h("h2", e?.offLine ? "This hand ends here" : "No spot this time"), h("p", text)));
     fill(fb);
-    fill(dock, btn(".main", feed && hand ? "Next spot" : "Try again", () => (feed ? next() : newHand())), mode === "endless" && choice() === "post" && toBoth(), partly() && chosen.whole && btn("", "Deal all of it", dealAll), btn("", "Choose another drill", finish));
+    fill(dock, e?.newer ? btn(".main", "Load the page again", () => (window.pokeyLoad || (() => location.reload()))((x) => toast(x))) : btn(".main", feed && hand ? "Next spot" : "Try again", () => (feed ? next() : newHand())), mode === "endless" && choice() === "post" && toBoth(), partly() && chosen.whole && btn("", "Deal all of it", dealAll), btn("", "Choose another drill", finish));
   };
 
   /** A custom drill of which only the reliable part is dealt (trust.js), and the way to the rest. */

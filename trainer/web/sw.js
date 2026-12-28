@@ -50,9 +50,10 @@ async function store(path, want) {
     await r.body?.cancel(); // an answer nobody reads keeps its connection, and there are only six
     throw Object.assign(new Error("Sign in first"), { later: true });
   }
+  if (r.status === 404) throw Object.assign(new Error(`${path} is gone`), { changed: true });
   if (!r.ok) throw new Error(`${path}: ${r.status}`);
   const buf = await r.arrayBuffer();
-  if ((await print(buf)) !== want) throw new Error(`${path} changed while updating`);
+  if ((await print(buf)) !== want) throw Object.assign(new Error(`${path} changed while updating`), { changed: true });
   // The stored bytes are already unpacked, so only the type is carried over.
   await (await caches.open(FILES)).put(fileKey(path, want), new Response(buf, { headers: { "Content-Type": r.headers.get("Content-Type") || "application/octet-stream" } }));
 }
@@ -142,7 +143,11 @@ async function font(url) {
 const started = new Map();
 async function versionFor(id) {
   if (!id) return newest();
-  if (!started.has(id)) started.set(id, (await note(pageKey(id))) || (await newest()));
+  if (!started.has(id)) {
+    const version = await note(pageKey(id));
+    // The page of the first visit is older than this worker, which takes it over: noted like the others, or an update would clear its files away.
+    version ? started.set(id, version) : await remember(id, await newest());
+  }
   return started.get(id);
 }
 async function remember(id, version) {
@@ -166,13 +171,16 @@ async function answer(e, path) {
     const got = await files.match(fileKey(path, want));
     if (FLOPS.test(path)) e.waitUntil(room(version).catch(() => {}));
     return got;
-  } catch {
+  } catch (x) {
+    // The server has a newer version by now. Its file would not fit the others of this page, which hears so instead (js/stored.js).
+    // By the time it does, the next launch has the new version.
+    if (x.changed && !launch) return update().catch(() => {}).then(() => new Response(null, { status: 410 }));
     return fetch(e.request);
   }
 }
 
 self.addEventListener("install", (e) => e.waitUntil(update().then(() => self.skipWaiting())));
-self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim().then(() => self.clients.matchAll({ type: "all" })).then((l) => Promise.all(l.map((c) => versionFor(c.id))))));
 self.addEventListener("message", (e) => e.data === "update" && e.waitUntil(update().catch(() => {})));
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);

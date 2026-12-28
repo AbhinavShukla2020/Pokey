@@ -54,5 +54,10 @@ export const deviceFlops = () => globalThis.pokeyDeviceFlops ?? DEVICE; // tests
 export const NOT_STORED = "This flop is not among the solved ones, and this device cannot solve a flop well enough to go by.";
 export const OLD_FLOP = "This flop was solved with too few bet sizes to go by, so it is not used any more.";
 export const GONE = "This flop is not among the solved ones any more.";
+/** Said by a page that was open while a new version arrived, when a file of its own is no longer there. Errors about that have `newer: true`. */
+export const NEWER = "There is a new version of Pokey. Load the page again to go on. Your answers so far are safe.";
 /** An error whose words are for the player; `unsolved` tells it from a fault. */
 export const noFlop = (text = NOT_STORED) => Object.assign(new Error(text), { unsolved: true });
+
+/** A place in Study is kept as the choices that lead to it, by number. Are the bets on that way other ones by now? `was` and `now`: the line in words, as `sub` has it. */
+export const otherBets = (was, now) => ((f) => f(was) !== f(now))((x) => String(String(x || "").match(/\b(?:bets|to) [\d.]*\d/g)));

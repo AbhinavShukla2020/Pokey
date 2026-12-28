@@ -59,7 +59,7 @@ export function toolbar(o) {
     const name = h("input", { type: "text", maxlength: "80", value: spot.name, "aria-label": "Name of the spot" });
     const copied = h("div");
     const lists = h("div.stackv");
-    const go = (x) => (dlg.close(), o.open(structuredClone(x.opts)));
+    const go = (x) => (dlg.close(), o.open({ ...structuredClone(x.opts), was: x.sub }));
     const row = (x, end) => h("div.sp-row", h("button.sp-open", { type: "button", onclick: () => go(x) }, h("b", x.name), h("span.soft", x.sub)), end);
     const draw = () => {
       const [mine, seen] = [savedSpots(), recentSpots()];

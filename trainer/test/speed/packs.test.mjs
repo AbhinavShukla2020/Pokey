@@ -135,6 +135,21 @@ test("a missing file, and one asked for again once it is there", async () => {
   host[packName] = packBytes;
   same(await get("flops", "a-b-0", list), 0);
 });
+test("a missing file says that there is a new version where that is why, on the hosted copy and behind our own server's worker", async () => {
+  delete host[packName];
+  const get = await anew();
+  const newer = (e) => e.lost && e.newer === true && /new version of Pokey\. Load the page again/.test(e.message);
+  globalThis.pokeyNewer = async () => true;
+  await assert.rejects(get("flops", "a-b-0", list), newer);
+  globalThis.pokeyNewer = async () => false;
+  await assert.rejects(get("flops", "a-b-0", list), (e) => e.lost && !e.newer);
+  delete globalThis.pokeyNewer;
+  delete globalThis.pokeyData;
+  globalThis.fetch = async () => ({ ok: false, status: 410 }); // web/sw.js
+  await assert.rejects(get("flops", "a-b-0"), newer);
+  globalThis.fetch = async () => ({ ok: false, status: 404 });
+  await assert.rejects(get("flops", "a-b-0"), (e) => e.lost && !e.newer);
+});
 test("a device that is full or stores nothing: the flop opens all the same", async () => {
   disk.room = 1000;
   same(await (await anew())("flops", "a-b-0", list), 0);

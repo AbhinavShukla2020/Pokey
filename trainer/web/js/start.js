@@ -118,6 +118,22 @@
     location.reload();
   };
 
+  let newer = ""; // the version at the host, once it is another one than this page
+  let looked = 0;
+  /** Has a new version taken the place of this page's? Many files lost at once ask once. No answer means no, and so does a page that came back the same after pokeyLoad(). (On our own server sw.js looks after that.) */
+  window.pokeyNewer = async () => {
+    if (!kit?.set || newer || Date.now() - looked < 500) return !!newer;
+    const list = await fetch(own("files.json"), { cache: "no-store", signal: window.AbortSignal?.timeout?.(5000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (list) looked = Date.now();
+    if (list?.set && list.set !== kit.set && ![kit.set + list.set, "blocked"].includes(store.get("pokey-tried"))) newer = list.set;
+    return !!newer;
+  };
+  /** Load the page again to get that version. */
+  window.pokeyLoad = (tell) => {
+    if (newer) store.set("pokey-tried", kit.set + newer);
+    return window.pokeyRetry(true, tell);
+  };
+
   /** Resolves to true when a script on this page was an old one from the browser's store. All of them are current afterwards. */
   window.pokeyFresh = async () => {
     const seen = (() => { try { return localStorage.getItem("pokey-files"); } catch { return null; } })();
