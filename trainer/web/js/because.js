@@ -223,7 +223,7 @@ const NEARLY = 0.07;
 const HUGE = 3;
 /** "smaller" or "bigger" when most of the bets the solver makes here, with every hand, are on that side of the size `i`; else "". */
 function usualSize(d, i, t) {
-  const bets = d.acts.map((a, j) => [a, d.view.mix?.[j] || 0]).filter(([a]) => a.t === t);
+  const bets = d.acts.map((a, j) => [a, d.view?.mix?.[j] || 0]).filter(([a]) => a.t === t);
   const all = sum(bets.map((x) => x[1]));
   const share = (f) => sum(bets.filter(([a]) => f(a.to)).map((x) => x[1])) / all;
   return !(all >= 0.05) ? "" : share((to) => to < d.acts[i].to) >= 0.6 ? "smaller" : share((to) => to > d.acts[i].to) >= 0.6 ? "bigger" : "";
@@ -396,7 +396,7 @@ const trap = (m, o, out) => out("trap", `Let ${o} bet: after a check it bets ${p
 function checking(d, m, b, out, gap, stake, alt) {
   const o = m.foe;
   // A stack bet into a small pot: how it is answered may not be in the solution, but what it risks is reason enough.
-  const risk = d.acts[alt].to - d.view.bets[m.last ? 1 : 0];
+  const risk = d.acts[alt].to - (d.view?.bets?.[m.last ? 1 : 0] ?? 0);
   if (risk >= HUGE * d.pot && m.beats < 0.85 && (!b || b.eq === null)) return out("risk", `${d.acts[alt].allin ? "Going all-in" : "This bet"} risks ${bb(risk)} bb to win ${bb(d.pot)} bb. If it never wins a call, it has to win the pot at once ${pct(risk / (risk + d.pot))} of the time.`);
   if (!b || b.eq === null) return m.check && m.check.bets >= 0.3 && m.check.beats > 0.5 && m.beats >= 0.6 ? trap(m, o, out) : nothing(out, "a check", gap, stake, "");
   const draw = !m.river && draws(d);

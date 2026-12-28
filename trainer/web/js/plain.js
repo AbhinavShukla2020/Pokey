@@ -256,7 +256,7 @@ function post(d, i, opt) {
 }
 /** The best play is a bet or raise, and the player's own puts in far more, or another amount: said before why betting is right at all. */
 function tooMuch(d, i, best) {
-  const [a, risk] = [d.acts[i], d.acts[i].to - d.view.bets[d.view.player]];
+  const [a, risk] = [d.acts[i], d.acts[i].to - (d.view?.bets?.[d.view.player] ?? 0)];
   const act = best.t === "b" ? "betting" : "raising";
   return `The right idea is ${act}, but ${a.allin ? "going all-in" : "this size"} is a mistake here.${a.to > best.to && risk >= 3 * d.pot ? ` It risks ${bb(risk)} bb to win ${bb(d.pot)} bb, and a smaller ${best.t === "b" ? "bet" : "raise"} earns more.` : ""}`;
 }
