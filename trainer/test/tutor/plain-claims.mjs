@@ -291,6 +291,7 @@ export const POST = [
     const most = m[1] ? DOES[m[1]] : G[m[2]];
     return leans(t, d) && t.gap > 0 && !model.counts(model.grade(d, i)) && most === t.does && G[m[3]] === kind(d.acts[i]) && (!m[1] || sum(d.freq.filter((_, j) => kind(d.acts[j]) === most)) >= 0.89);
   }],
+  ["plain: better with our ranges only", /^With our ranges (\S+) is better here, but other good ranges could change that, so (\S+) gets no grade\.$/, (m, t, d, b, i) => leans(t, d) && t.gap > 0 && model.grade(d, i).ranges === true && G[m[1]] === t.does && G[m[2]] === kind(d.acts[i])],
   ["plain: both are fine", /^Both are fine here: the solver (\w+) (most of the time|more often|about half the time), and (\S+) earns at least as much\.$/, (m, t, d, b, i) => leans(t, d) && t.gap < 0 && DOES[m[1]] === t.does && G[m[3]] !== t.does && Math.max(...d.ev.filter((_, j) => kind(d.acts[j]) === G[m[3]])) > d.ev[t.at]
     && ((x) => (/most of/.test(m[2]) ? x > 0.59 : /half/.test(m[2]) ? x > 0.3 && x < 0.55 : x > 0.33))(sum(d.freq.filter((_, j) => kind(d.acts[j]) === t.does)))],
   ["plain: a stack where a bet is right", /^The right idea is (betting|raising), but (going all-in|this size) is a mistake here\.$/, (m, t, d, b, i) => { const g = model.grade(d, i); const a = d.acts[i]; return model.counts(g) && g.score < 100 && kind(a) === "r" && t.does === "r" && (m[1] === "betting") === (d.acts[t.at].t === "b") && (m[2] === "going all-in") === !!a.allin; }],
@@ -711,7 +712,7 @@ export function verdictFault(p, d, i) {
   const bad = [g, all].every((x) => model.counts(x) && x.score < 100) && model.kindOf(d.acts[i]) !== model.kindOf(d.acts[best]);
   if (g.tied || (g.score === 100 && nearFirst(p))) return nearFirst(p) ? "" : "plain: an open too close to call is called that in the first words";
   const said = sentences(p.text).findIndex((s) => WRONG.test(s) || NEAR.test(s) || BB_NEAR.test(s) || UP_UNSURE.test(s) || UP_OFF.test(s));
-  if (/uncertain|no sure answer|equally good|worth (about )?the same|No mistake to make|too little to call \S+ wrong|costs almost nothing|costs little|is not far behind|Both are fine/.test(p.text)) return said >= 0 ? "plain: unsure, and still called a mistake" : "";
+  if (/uncertain|no sure answer|equally good|worth (about )?the same|No mistake to make|too little to call \S+ wrong|gets no grade|costs almost nothing|costs little|is not far behind|Both are fine/.test(p.text)) return said >= 0 ? "plain: unsure, and still called a mistake" : "";
   if (SIZE.test(sentences(p.text)[0])) return "";
   return bad !== (said === 0) ? "plain: a mistake is called one in the first words, and nothing else is" : "";
 }
@@ -720,7 +721,7 @@ export function verdictFault(p, d, i) {
  * One voice: the words never doubt what the grade above them has decided, and where there is no grade they say so. Else one reads
  * "Best" and right under it "we are not sure which is better".
  */
-const DOUBTS = /not sure|cannot (?:say|tell)|not swear|uncertain|no sure answer|too little to call|too close|too rough to say|hard to say|\bmaybe\b|\bperhaps\b/i;
+const DOUBTS = /gets no grade|not sure|cannot (?:say|tell)|not swear|uncertain|no sure answer|too little to call|too close|too rough to say|hard to say|\bmaybe\b|\bperhaps\b/i;
 export function voiceFault(p, d, i) {
   const g = model.grade(d, i);
   // An open too close to call has its own words (NEAR, held against the measurement), and the heading over those calls it close as well.

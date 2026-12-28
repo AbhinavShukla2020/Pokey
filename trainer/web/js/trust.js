@@ -5,7 +5,8 @@
 //   the small blind first in, and limped pots  it limps far more than other solvers do
 //   a raise faced outside the big blind        what most calls are worth cannot be told yet, and some lose (bot/eval)
 //   a raise called outside the big blind       with three other sources of ranges 5 to 6% of the grades on the flop turn around, 2 to 3% at a
-//                                              large cost; with the big blind's call it is 0.7 to 1.8% (27 December, bot/eval/pot-trust.md)
+//                                              large cost; with the big blind's call it is 0.7 to 1.2% (27 December, bot/eval/pot-trust.md; the button's raise by the usual
+//                                              rule, the three earlier seats' by EARLY in menu.js)
 //   limpers, squeezes, big opens               rare in training, single hands out of order
 //   three or more players after the flop       2 to 8% of the pot off
 //     three-way flops solved for a few minutes are about 2 to 3% of the pot off in flop play alone, measured on three flops

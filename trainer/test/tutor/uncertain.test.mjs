@@ -24,7 +24,7 @@ const compare = (d, bad, say) => {
     const [text, g] = [doubts(d, i), M.grade(d, i)];
     // Behind by less than the solution can be off: the words name the lean and how far it goes, and an answer is never wrong for it.
     // Between two sizes of a bet only the grade says so (unsureSay): the reasons are about betting as such.
-    if (g.near !== undefined && M.kindOf(d.acts[i]) !== M.kindOf(d.acts[M.mainOf(d)]) && !/less than this solution can be off/.test(why(d, i).lines[0])) bad.push(`no lean named (${g.near}): ${why(d, i).lines[0]}\n${say(d)}`);
+    if (g.near !== undefined && M.kindOf(d.acts[i]) !== M.kindOf(d.acts[M.mainOf(d)]) && !(g.ranges ? /Other good preflop ranges could change that/ : /less than this solution can be off/).test(why(d, i).lines[0])) bad.push(`no lean named (${g.near}): ${why(d, i).lines[0]}\n${say(d)}`);
     // Too close to call is no doubt about the chart: the first words say it, and only where the hand is on the measured list.
     if (g.tied) {
       if (!/^(Raising|Folding) is probably a little better here|^Either way is fine here|^This one is close|^Not sure: our chart|^Our chart (never|seldom) 3-bets this hand, but (?:we could not check|our own check could not show)|^Our chart (mostly 3-bets this hand|3-bets this hand now and then), but by our own check|^The (raise|fold) is the play to learn here/.test(why(d, i).plain?.text || "") || text) bad.push(`close, and not said: ${say(d)}`);

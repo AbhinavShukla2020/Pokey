@@ -10,7 +10,7 @@
 // sentence says so. test/tutor/claims.mjs works everything out a second time and checks each sentence.
 import { bb, pct, sum } from "./util.js";
 import { COMBOS, combo, listed, name, read } from "./cards.js";
-import { deepSay, fair, isHint, HINT_SAY, byPrice, mainOf, noisy, offLine, isAggro, kindOf, margin, price, roughSizes, slight } from "./model.js";
+import { deepSay, fair, isHint, HINT_SAY, byPrice, mainOf, noisy, offLine, isAggro, kindOf, margin, price, roughSizes, slight, wrongLine, RANGES_SAY } from "./model.js";
 import { RAKE, strength } from "./dealer.js";
 import { equity } from "./engine.js";
 import { told } from "./told.js";
@@ -335,13 +335,15 @@ export function because(d, i) {
   const reason = () => (isAggro(best) ? betting(d, m, m.bets[top], out, gap, stake, alt) : best.t === "x" ? checking(d, m, m.bets[alt], out, gap, stake, alt)
     : best.t === "f" ? folding(d, m, m.bets[alt], out, slight(d) * stake) : calling(d, m, m.bets[alt], out, gap, stake));
   const none = slight(d, gap > 0 ? alt : undefined);
-  if (margin(d) > none && gap / stake < margin(d) && Math.abs(gap) / stake >= none && two(gap) !== "0") {
+  const line = gap > 0 && alt === i ? wrongLine(d, i) : margin(d); // the very line of grade(), or the text would call a choice good that is marked an inaccuracy
+  const short = gap / stake >= margin(d) ? `${cap(RANGES_SAY)} that` : "That is less than this solution can be off";
+  if (margin(d) > none && gap / stake < line && Math.abs(gap) / stake >= none && two(gap) !== "0") {
     // The solver has a play here, and its words must not take back what the grade says: no "not sure", but how little the other choice costs.
-    const lead = gap > 0 ? `${cap(ing(best))} comes out ${two(gap)} bb ahead of ${ing(d.acts[alt])} here. That is less than this solution can be off, so ${ing(d.acts[alt])} cannot be called a mistake.`
+    const lead = gap > 0 ? `${cap(ing(best))} comes out ${two(gap)} bb ahead of ${ing(d.acts[alt])} here. ${short}, so ${ing(d.acts[alt])} cannot be called a mistake.`
       : `The solver ${does(best)} most often here, while ${ing(d.acts[alt])} comes out ${two(gap)} bb ahead. That is less than this solution can be off, so neither can be called a mistake.`;
     return { ...out("lean", lead + figures(m, m.bets[top] || m.bets[alt], o, true), TIP.lean), deep: gap > 0 ? reason() : null };
   }
-  if (gap / stake < margin(d)) { // the very line of grade(), or the text would call a choice as good that is marked an inaccuracy
+  if (gap / stake < margin(d)) {
     const tip = m.river ? "When two choices are worth the same, it does not matter which you took. Save your effort for spots where they differ." : TIP.same;
     const b = m.bets[top] || m.bets[alt];
     const facts = figures(m, b, o);

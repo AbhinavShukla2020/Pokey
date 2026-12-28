@@ -4,7 +4,7 @@ import { without } from "./join.js";
 import { CLASS, classOf, className } from "./cards.js";
 import { headingOf, never } from "./honest.js";
 import { byCheck, checked, tooClose } from "./close-opens.js";
-import { RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, byKind, closeSize, counts, doubtful, grade, isAggro, kindOf, labelOf, mainOf, margin, markOf as gradeMark, preflopMix, price, toneOf as tone, seatsOf, tieSay, unsureSay, slight, roughSizes } from "./model.js";
+import { RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, byKind, closeSize, counts, doubtful, grade, isAggro, kindOf, labelOf, mainOf, wrongLine, markOf as gradeMark, preflopMix, price, toneOf as tone, seatsOf, tieSay, unsureSay, slight, roughSizes } from "./model.js";
 import { card, pokerTable as tableOf, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
 import { mixFill, preflopCells, rangeGrid, markOf } from "./grid.js";
@@ -623,7 +623,7 @@ function feedback(e, { onSimilar, onMatch, onStar, brief } = {}) {
     // Once a visit for each reason: the player asked for a bigger table than this pot can be dealt at. Said after the answer, for before it the table needs the room.
     d.seats?.length === 6 && wantedSeats() > 6 && (sixSaid[!!d.multi] ??= d) === d && h("p.soft.pr-exact.pr-six", `${d.multi ? "Pots with three or more players" : "Spots like this one"} are dealt six-handed for now, not at a table of ${wantedSeats()} like yours.`),
     !d.street && !fresh && h("p.soft.pr-exact", "The preflop charts come from self-play. They are rough for borderline hands and rare lines, so read 60% as mostly."),
-    !fresh && d.street > 0 && d.exploit > 0 && h("p.soft.pr-exact", `Solved to within ${pct(Math.max(d.exploit, 0.001), 1)} of the pot for these bet sizes, on average. One hand can be off by more, so a gap under ${pct(margin(d), 1)} of the pot is not held against you.`));
+    !fresh && d.street > 0 && d.exploit > 0 && h("p.soft.pr-exact", `Solved to within ${pct(Math.max(d.exploit, 0.001), 1)} of the pot for these bet sizes, on average. One hand can be off by more, so a gap under ${pct(wrongLine(d), 1)} of the pot is not held against you.`));
   lay();
   return out;
 }

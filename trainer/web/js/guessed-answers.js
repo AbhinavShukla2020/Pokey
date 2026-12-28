@@ -4,6 +4,7 @@
 // The same goes for answers from Practice on streets that were graded once and are not any more (DOUBT in multiway-lib.js).
 // And for turns and rivers of the bot table whose flop was not stored (HINT_SAY in model.js), and for turns and rivers graded before LATE_LINE.
 import { GRADES, LEVEL, LATE_LINE, SEATS, readPreKey, tooFine } from "./model.js";
+import { wrongFromKey } from "./menu.js";
 import { doubtOf, faced, potOf } from "./multiway-lib.js";
 
 /**
@@ -15,12 +16,16 @@ export const hinted = (a) => !!a?.hint || (a?.s > 1 && /^play\|/.test(a.k || "")
 const underLine = (a) => a?.s > 1 && !(a.ac >= LATE_LINE - 1e-9) && !(a.np > 2) && !/^mw/.test(a.k) && a.l > LEVEL && a.pot > 0 && Array.isArray(a.f)
   && a.f[a.a] < 15 && a.f[a.a] < Math.max(...a.f) && a.l / a.pot < LATE_LINE;
 
+/** A flop answer called wrong before its pot had a line of its own (EARLY in menu.js). Since then such a one gets no grade to begin with. All bets of a hand are one play. */
+const early = (a) => a?.s === 1 && !(a.np > 2) && GRADES[a.g]?.score < 100 && a.l > 0 && a.pot > 0 && Array.isArray(a.f) && Array.isArray(a.acts) && a.l / a.pot < wrongFromKey(a.k)
+  && a.f.filter((_, j) => a.acts[j]?.[0] === a.acts[a.a]?.[0]).reduce((x, y) => x + y, 0) < 15;
+
 /**
  * An answer or a card from a stored pot in a spot that is not graded, by the table DOUBT as it is now, or one after the flop that was called
  * wrong for less than its solution can have been off. How many saw a turn or river that was solved on the device is not kept with every
  * answer. Where it could have been a number that is not graded, the answer is left out.
  */
-export const noLonger = (a) => hinted(a) || underLine(a) || before(a);
+export const noLonger = (a) => hinted(a) || underLine(a) || early(a) || before(a);
 /** The same by the rules from before `hinted` and `underLine`: totals that were cleaned by them (playbot.js) are not cleaned of these again. */
 function before(a) {
   if (tooFine(a)) return true;

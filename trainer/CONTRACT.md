@@ -235,6 +235,7 @@ leaves out what older versions solved on the device. `DEVICE` (false) says wheth
   `outOfOrder(view, class)` in `tutor-facts.js`: hands of the same kind on the chart, and the neighbour a hand contradicts (then it is
   called uncertain, not explained, and not dealt in practice).
 * Uncertain answers: `doubtful(d, i)` in `model.js` says when the app is not sure of its own answer; the words and `grade()` both follow
+* A line of their own for three pots: on flops where UTG, HJ or CO raised and only the big blind called, a play made under 15% of the time is wrong only from 6% of the pot (`EARLY` in `menu.js`, `view.wrong`, `wrongLine(d, i)` in `model.js`; measured in `bot/eval/pot-trust.md`). `margin(d)` and the lines between inaccuracy, mistake and blunder stay. A grade withheld for that has `ranges: true`, and the words name the preflop ranges as the reason, not the solution. Kept answers lose such marks when they are read (`noLonger`, `long` in `hand-results.js`); nothing stored is changed.
   it, and `test/tutor/uncertain.test.mjs` holds them together. The grade is then `unsure`, with score 100 and no loss, so ask
   `counts(grade)` before counting anything and `toneOf`/`markOf` for its colour and mark. `flatten()` leaves such answers out. Whoever
   makes a preflop decision that will be graded calls `await weigh(d, opt)` (`preflop-why.js`) first: it finds the doubts that need

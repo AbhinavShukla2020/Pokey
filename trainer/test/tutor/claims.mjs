@@ -209,11 +209,11 @@ export const REASONS = [
     const l = figs(m.input);
     return say(Math.abs(t.gap) <= SAME(t) && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
   }],
-  ["a lean", /^(?:(\w+) comes out ([\d.]+) bb ahead of (\w+) here|The solver (\w+) most often here, while (\w+) comes out ([\d.]+) bb ahead)\. That is less than this solution can be off, so (?:(\w+) cannot|neither can) be called a mistake\./, (m, t, d, b) => {
+  ["a lean", /^(?:(\w+) comes out ([\d.]+) bb ahead of (\w+) here|The solver (\w+) most often here, while (\w+) comes out ([\d.]+) bb ahead)\. (?:That is less than this solution can be off|(Other good preflop ranges could change that)), so (?:(\w+) cannot|neither can) be called a mistake\./, (m, t, d, b) => {
     const l = figs(m.input.replace(m[0], ""));
     const G = { folding: "f", calling: "c", checking: "x", raising: "r", betting: "r", folds: "f", calls: "c", checks: "x", raises: "r", bets: "r" };
     const [most, rest] = m[1] ? [G[m[1].toLowerCase()], G[m[3]]] : [G[m[4]], G[m[5]]];
-    return say(most === t.does && rest !== most && d.acts.some((a) => kind(a) === rest) && (t.gap > 0) === !!m[1] && (!m[1] || m[7] === m[3]) && near(Math.abs(t.gap) * t.pot, +(m[2] ?? m[6]), 0.011) && Math.abs(t.gap) >= LEAST(t, d) - 1e-6 && Math.abs(t.gap) < OFF(d) * (t.gap < 0 ? 2 : 1) + 1e-6 && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
+    return say(most === t.does && rest !== most && d.acts.some((a) => kind(a) === rest) && (t.gap > 0) === !!m[1] && (!m[1] || m[8] === m[3]) && near(Math.abs(t.gap) * t.pot, +(m[2] ?? m[6]), 0.011) && Math.abs(t.gap) >= LEAST(t, d) - 1e-6 && (m[7] ? t.gap >= OFF(d) - 1e-6 && t.gap < (d.view.wrong || 0) + 1e-6 : Math.abs(t.gap) < OFF(d) * (t.gap < 0 ? 2 : 1) + 1e-6) && (!l.length || (/After/.test(m.input) ? near(l[0], b.fold) && near(l[1], b.beatsStay) : near(l[0], t.need) && near(l[1], t.equity))));
   }],
   ["uncertain answer", /most often, yet .* ahead in the same solution/, (m, t, d, b) => {
     const l = figs(m.input);

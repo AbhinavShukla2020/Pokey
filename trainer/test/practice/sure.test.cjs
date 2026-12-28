@@ -36,7 +36,7 @@ async function main() {
         const said = (await p.innerText(".pr")).replace(/\s+/g, " ");
         // A first-in hand that was measured to be close is one more, and it is not called uncertain: "Close", for that reason alone (js/close-opens.js).
         if (/^Close$/m.test(await p.innerText(".pr-grade h3")) && !/too close to call wrong/.test(said)) unsure.push(said.slice(0, 400));
-        if (/\bUncertain\b/.test(said) && !/less than this solution can be off|([\d.]+ bb|A hair) behind: does not count/.test(said)) unsure.push(said.slice(0, 400));
+        if (/\bUncertain\b/.test(said) && !/less than this solution can be off|other good (?:preflop )?ranges could change|([\d.]+ bb|A hair) behind: does not count/.test(said)) unsure.push(said.slice(0, 400));
         await p.waitForTimeout(400); // a click right after a change is taken for a slip
         // On to another spot, not on with this hand.
         await p.click((await p.$(".pr-on .btn.quiet:has-text('Next spot')")) ? ".pr-on .btn.quiet:has-text('Next spot')" : (await p.$(".pr-on .btn.quiet:has-text('summary')")) ? ".pr-on .btn.quiet:has-text('summary')" : ".pr-next");

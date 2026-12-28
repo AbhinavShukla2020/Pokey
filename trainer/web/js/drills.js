@@ -12,7 +12,7 @@ import { holding } from "./multiway-lib.js";
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { RAKE } from "./dealer.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
-import { deepSay, fair, GRADES, SEATS, STREETS, actLabel, actSay, doubtful, fineOf, grade, RARE, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct, seatsOf, slight } from "./model.js";
+import { deepSay, fair, GRADES, SEATS, STREETS, actLabel, actSay, doubtful, fineOf, grade, RARE, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct, seatsOf, slight, wrongLine } from "./model.js";
 import { mainOf as mainPlay, meet } from "./because.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
 import { equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught, worthWaiting } from "./engine.js";
@@ -1623,8 +1623,8 @@ export function explain(d, i) {
     const other = d.ev.map((e, j) => [e, j]).filter(([, j]) => KIND(d.acts[j]) !== KIND(best)).sort((a, b) => b[0] - a[0])[0];
     const gap = other ? d.ev[top] - other[0] : null;
     const same = ING[d.acts[i].t] === ING[best.t];
-    const tiny = d.street ? margin(d) * Math.max(1, d.toCall > 0 ? price(d).win : d.pot) : TELL;
-    const least = (k) => (d.street ? tiny * (slight(d, k) / margin(d)) : 0); // from here on a gap is more than nothing, up to `tiny` less than the solution can be off
+    const tiny = d.street ? (i !== top ? wrongLine(d, i) : margin(d)) * Math.max(1, d.toCall > 0 ? price(d).win : d.pot) : TELL;
+    const least = (k) => (d.street ? tiny * (slight(d, k) / (i !== top ? wrongLine(d, i) : margin(d))) : 0); // from here on a gap is more than nothing, up to `tiny` less than the solution can be off
     const n = other?.[1];
     const calling = d.acts.findIndex((a) => a.t === "c");
     const say = (x) => {

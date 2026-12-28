@@ -157,6 +157,13 @@ const seldomPlay = (freq, i) => freq[i] < Math.min(0.15, Math.max(...freq) - 1e-
 export const lateGrade = (g, freq, i) => (counts(g) && typeof g.share === "number" && freq?.[i] !== undefined && seldomPlay(freq, i) && g.share < LATE_LINE && g.loss > LEVEL ? { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, near: g.loss } : g);
 const reach = (d) => Math.max(0.005, d.limits ? Math.max(...d.limits) / d.pot
   : Math.max(reached(d), d.street === 1 && d.view?.source === "live" ? LIVE_FLOP : 0) * (SPREAD[d.street] || 1));
+/** How often the solver makes this kind of play: on a stored flop all bets are one play. */
+const oftenKind = (d, i) => (roughSizes(d) ? sum(d.freq.filter((_, j) => kindOf(d.acts[j]) === kindOf(d.acts[i]))) : d.freq[i]);
+/** From here on play `i` is called wrong: margin(), but for a seldom play in three pots, which has to lose more (`wrong` in menu.js). Without `i`: for any seldom play. */
+export const wrongLine = (d, i) => (roughSizes(d) && d.view.wrong > 0 && (i === undefined || oftenKind(d, i) < 0.15) ? Math.max(margin(d), d.view.wrong) : margin(d));
+/** Why such a play has no grade though it loses more than the solution can be off, inside a sentence: it is the ranges that are not known so well. */
+export const byRanges = (d, share) => share >= margin(d) && share < wrongLine(d);
+export const RANGES_SAY = "other good preflop ranges could change";
 /** Is this a flop whose bet sizes are not reliable (menu.js)? Then sizes are not graded, and a play the solver seldom makes is never right for losing little. */
 export const roughSizes = (d) => d.street === 1 && !d.limits && d.view?.close > 0;
 /** What the tutor has to know about such a flop. */
@@ -171,7 +178,7 @@ const WAS = [0, 0.005, 0.005, 0.0015];
 export const tooFine = (a) => a?.s > 0 && a.off === undefined && GRADES[a.g]?.score < 100 && a.l > 0 && a.pot > 0 && !(a.np > 2) && !/^mw/.test(a.k)
   && a.l / a.pot < SPREAD[a.s] * Math.max(WAS[a.s], (a.d !== "play" && a.ac) || 0);
 /** What is said instead of a cost where there is no grade. `say` writes an amount of big blinds. */
-export const unsureSay = (g, say = (x) => `${x.toFixed(2)} bb`) => (g.hint ? "Who holds what is only an estimate here, so this" : g.deep ? "An all-in for more than two and a half pots is not settled, so this" : g.tied ? `${tieSay(g).replace(/^./, (c) => c.toUpperCase())}, so this` : g.near !== undefined ? `It comes out ${say(g.near)} behind, less than this solution can be off, so this` : "The solver's own answer is in doubt here, so this");
+export const unsureSay = (g, say = (x) => `${x.toFixed(2)} bb`) => (g.hint ? "Who holds what is only an estimate here, so this" : g.deep ? "An all-in for more than two and a half pots is not settled, so this" : g.tied ? `${tieSay(g).replace(/^./, (c) => c.toUpperCase())}, so this` : g.near !== undefined ? `It comes out ${say(g.near)} behind, ${g.ranges ? `which ${RANGES_SAY}` : "less than this solution can be off"}, so this` : "The solver's own answer is in doubt here, so this");
 /** fold, check, call or raise (a bet counts as one): what is left of an action without its size. */
 export const kindOf = (a) => (a.t === "f" ? "fold" : a.t === "x" ? "check" : a.t === "c" ? "call" : "raise");
 /** Actions by kind, for answering without sizes: [{kind, all: [indices], i: the size the solver likes best}] */
@@ -479,7 +486,8 @@ function graded(d, i, { simple = false } = {}) {
     const tell = (k) => (limits ? (limits[k] + 1e-6) / base : margin(d));
     const m = tell(i);
     // Behind, but by less than the solution can be off: neither right nor wrong. `near` is what it comes out behind.
-    if (f < Math.min(0.15, top - 1e-6) && share < m && share >= slight(simple ? { ...d, freq } : d, i)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, near: loss };
+    const line = limits ? m : Math.max(m, wrongLine(d));
+    if (f < Math.min(0.15, top - 1e-6) && share < line && share >= slight(simple ? { ...d, freq } : d, i)) return { grade: "unsure", loss: null, share: null, score: GRADES.unsure.score, near: loss, ...(!limits && byRanges(d, share) && { ranges: true }) };
     let g = f >= top - 1e-6 ? "best" : f >= 0.15 || share < m ? "good" : share < Math.max(0.025, 2 * m) ? "inaccuracy" : share < Math.max(0.08, 3 * m) ? "mistake" : "blunder";
     if (g === "best" && share > Math.max(0.01, m)) g = "good";
     const same = (k) => (limits ? tell(k) : slight(d));

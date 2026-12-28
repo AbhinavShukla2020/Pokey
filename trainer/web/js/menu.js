@@ -35,6 +35,27 @@ export const ONE_RIVER = 0.01;
 export const THREE = 0.015;
 export const oneRiver = (s) => !(s?.riverBet?.length > 1);
 export const closeUnder = (s) => (oneRiver(s) ? ONE_RIVER : s.riverBet.length > 2 ? THREE : 0);
+/**
+ * Three pots have a line of their own for calling a seldom play wrong. Who holds what there differs so much between good preflop charts that with the line above 1.6% of the marks
+ * turned (limit 1.5) and 0.32% at a large cost (0.3). With this one 1.21% and 0.18%, on twelve flops nobody had looked at, the rule written down before (27 December, bot/eval/pot-trust.md).
+ * The button's raise passes without it. How bad a wrong play is goes by the lines of every other flop.
+ */
+export const EARLY = 0.06;
+const EARLY_POTS = new Set(["utg-bb", "hj-bb", "co-bb"]);
+export const wrongFrom = (match) => (EARLY_POTS.has(match) ? EARLY : 0);
+/** The same for the betting before the flop at six to eight seats: tokens "f", "c", "r2.5". */
+export const wrongFromLine = (line) => {
+  const [l, more] = [line.slice(-6), line.slice(0, -6)];
+  const up = l.findIndex((t) => t !== "f");
+  const ours = l.length === 6 && more.length < 3 && more.every((t) => t === "f") && up >= 0 && up < 3 && /^r[\d.]+$/.test(l[up]) && +l[up].slice(1) <= 3.5 && l.every((t, i) => t === (i === up ? t : i === 5 ? "c" : "f"));
+  return ours ? wrongFrom(["utg-bb", "hj-bb", "co-bb"][up]) : 0;
+};
+/** The same for the key of an answer: the name of a stored flop ("co-bb-Kd8c5h|0") or its line ("f:f-f-r2.5-f-f-c:100:Kd8c5h|0"), from the bot table with "play-" before it. */
+export const wrongFromKey = (key) => {
+  const k = String(key || "").replace(/^play-/, "").split("|")[0];
+  const [, line] = /^f:([^:]+):100(?:x\d)?:/.exec(k) || [];
+  return line ? wrongFromLine(line.split("-")) : wrongFrom(/^([a-z]+-bb)-(?:[2-9TJQKA][cdhs]){3}$/.exec(k)?.[1]);
+};
 /** Has the rule passed that test? Without it these flops can be looked at in Study, but nothing is graded by them and Practice does not deal them.
  *  It passed on Dec 27, 2026, on all 60 flops drawn for it, looked at once: 0.99% of the marks turned (limit 1.5), 0.19% by a large mistake (0.3). */
 export const ONE_RIVER_PASSED = true;

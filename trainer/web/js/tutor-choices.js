@@ -5,7 +5,7 @@
 //
 //   sideBySide(d, i, j)  -> {rows: [{id, label, cells: [text, text]}], verdict, close, what}   no page elements
 import { h, pct } from "./util.js";
-import { deepOnes, isHint, HINT_SAY, TELL, actLabel, doubtful, isAggro, kindOf, mainOf, margin, price, slight } from "./model.js";
+import { deepOnes, isHint, HINT_SAY, TELL, actLabel, doubtful, isAggro, kindOf, mainOf, margin, price, slight, wrongLine } from "./model.js";
 import { prettyAll } from "./cards.js";
 import { reasons } from "./tutor-why.js";
 import { replies, roughOf } from "./tutor-crowd.js";
@@ -42,7 +42,7 @@ export function tooClose(d, i, j) {
   const gap = Math.abs(d.ev[i] - d.ev[j]);
   if (d.limits) return gap <= Math.max(d.limits[i], d.limits[j]);
   if (!d.street) return gap <= 2 * TELL;
-  return gap / base(d) < margin(d);
+  return gap / base(d) < wrongLine(d, d.ev[i] < d.ev[j] ? i : j);
 }
 
 export async function sideBySide(d, i, j) {
