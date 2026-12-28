@@ -37,7 +37,7 @@ The third limit is met everywhere: when the app says "wrong", that is false in 1
 
 ## How much hangs on one source
 The charts of 23 December are the farthest from the app's. Without them, looked at after the count and so no verdict: co-btn 2.35 / 0.53, other calls in position 3.24 / 1.27, small blind calls 2.74 / 0.54, 3-bet pots 3.08 / 0.98 and 2.87 / 0.83: they fail all the same.
-Only two kinds would change sides: **sb-bb 0.72 / 0.10** and the big blind against UTG, HJ, CO 0.84 / 0.15. The charts of 23 December let the small blind raise 169 combinations, the app's 381, and all four newer trainings 340 to 373.
+Only two kinds would change sides: **sb-bb 0.72 / 0.10** and the big blind against UTG, HJ, CO 0.84 / 0.15. The charts of 23 December let the small blind raise 169 combinations, the app's 381, and the four other trainings 340 to 373.
 If somebody can show that the narrow raise is an error, sb-bb is the first kind to test again, on new flops.
 
 ## What to do
