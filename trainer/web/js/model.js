@@ -395,7 +395,7 @@ export function deepSay(d, i) {
   if (!deep.length || isHint(d) || offLine(d) || d.proxy) return "";
   const often = shareOf(d, deep) >= 0.15;
   const g = grade(d, i);
-  if (deep.includes(i)) return !g.deep ? "" : `${d.freq[i] >= 0.05 ? "The solver goes all-in here too, for more than two and a half pots." : "The solver hardly ever makes this all-in, though it comes out about as good as its own play. It is for more than two and a half pots."} Whether that is right depends on hands nobody knows that exactly, so it does not count either way.`;
+  if (deep.includes(i)) return !g.deep ? "" : `${d.freq[i] >= 0.05 ? "The solver goes all-in here too, for more than two and a half pots." : "The solver hardly ever makes this all-in, though it comes out about as good as its own play. It is for more than two and a half pots."} Whether that is right depends on hands that nobody knows exactly, so it does not count either way.`;
   if (!often) return "";
   const big = "The solver often goes all-in here, for more than two and a half pots. That is not settled, so leaving it out does not count against you.";
   if (g.deep || !counts(g)) return `${big} Your play is not graded either.`;

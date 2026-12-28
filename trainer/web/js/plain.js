@@ -234,6 +234,7 @@ function post(d, i, opt) {
   if (x.code === "raiseCosts" && /^This size is a mistake/.test(slip)) main = main.replace(/^.*goes wrong: ./, (s) => s.slice(-1).toUpperCase());
   // A smaller one is fine: then it is this size that asks for too many folds, not every bet.
   if (/^This size is a mistake here\. A smaller/.test(slip) && m.bets[i]) main = main.replace(/So a bet needs folds, and (\S+) does not fold often enough/, "So a bet this big needs a lot of folds, and $1 does not fold that often").replace(/A raise would need a lot of folds, and (\S+) does not fold enough\./, "A raise this big needs a lot of folds, and $1 does not fold that often.");
+  if (/^This size is a mistake here\. A smaller/.test(slip)) main = main.replace("A bluff gives that up: when it is called", "A bet this big gives that up: when it is called");
   if (/, though/.test(slip)) main = under(slip, main).slice(slip.length + 1);
   if (!ruled) {
     const other = sized(d, i, best, x, g);
@@ -289,7 +290,7 @@ function missed(d, i, x, m, b) {
     if (top === "raise" && ["bluff", "semi"].includes(x.code)) return m.beats < SAY.half ? "A fold looks natural while you are behind." : "";
     if (m.beats >= SAY.nearlyAll) return "Folding throws away a hand that is nearly always the best one here.";
     if (m.beats >= 0.55) return "Folding throws away the better hand more often than not.";
-    if (dr && m.beats < SAY.half) return "You are behind right now, so a fold looks natural. But it throws away a draw that is worth playing.";
+    if (dr && (m.beats < SAY.half || unmade(d, m))) return "You are behind right now, so a fold looks natural. But it throws away a draw that is worth playing.";
     if (m.equity >= m.need && m.need <= 0.34) return "A fold feels safe, but at this price you do not have to win often.";
     return m.equity >= m.need ? "A fold feels safe, but this hand wins often enough to go on." : "A fold feels safe, but it gives up what this hand can still win.";
   }
@@ -299,7 +300,7 @@ function missed(d, i, x, m, b) {
   }
   if (k === "check") return ["value", "thin"].includes(x.code) ? "Checking is too careful with a hand this good." : ["bluff", "semi"].includes(x.code) && m.beats < 0.5 ? (x.code === "semi" && m.beats < SAY.half ? "A check looks natural while you are behind." : "Checking gives up on a pot that a bet can win.") : x.code === "deny" && m.last ? "Checking gives away a free card." : "";
   if (top === "fold") return b && b.fold < b.need && b.eq < 0.5 ? "A raise looks strong, but it gets too few folds here, and when it is called you are mostly beaten." : "";
-  if (top === "call" && x.code === "folds" && m.beats < 0.5 && m.callEv <= 0.02 * pot) return "A raise looks strong, but it needs folds, and it does not get enough of them here.";
+  if (top === "call" && x.code === "folds" && m.beats < 0.5 && m.callEv <= 0.02 * pot) return ""; // the call is hardly a good one, and that too few hands fold is the reason itself
   if (top === "call") return x.code === "bluffRaise" || (x.code === "folds" && m.beats < 0.5 && m.callEv > 0) ? "A raise looks strong, but it needs folds, and this hand has a good call." : ["callOnly", "keep"].includes(x.code) && m.beats >= 0.5 ? `Raising a ${m.beats >= SAY.nearlyAll ? "strong" : "decent"} hand feels right, but ask who stays in.` : "";
   if (["neither", "chase"].includes(x.code) && m.beats >= 0.5) return `Betting a hand that is ${m.beats >= SAY.nearlyAll ? "nearly always" : "often"} ahead feels right, but ask who calls.`;
   if (x.code === "trap") return "Your hand is good enough to bet, but it earns more another way.";
@@ -570,12 +571,14 @@ function calling(d, m, x, o) {
   // A river where nothing beats the five cards on the board with the player's own: no hand is worse, and what does not beat the board shares the pot.
   if (shared(d)) return `The five cards on the board are your best hand here, so nobody can have less. Unless ${o} beats the board, you share the pot. ${priced(d)}, and with the pots you share you get there.`;
   if (m.equity >= 0.55 && m.beats >= 0.55) return join([stand(d, m), `Worse hands${like(m.behind, m.theirs, d)} ${raised(d) ? "raise" : "bet"} like this too, so folding would give up ${m.beats >= SAY.nearlyAll ? "a hand that is nearly always the best one here" : "the better hand more often than not"}.`]);
-  return join([story(d, m), m.beats >= m.need ? `${priced(d)}, and enough worse hands${like(m.behind, m.theirs, d)} ${raised(d) ? "raise" : "bet"} like this.` : `${priced(d)}, and with the cards still to come you do.`, drawTo(d, m)]);
+  return join([story(d, m), m.beats >= m.need && !unmade(d, m) ? `${priced(d)}, and enough worse hands${like(m.behind, m.theirs, d)} ${raised(d) ? "raise" : "bet"} like this.` : `${priced(d)}, and with the cards still to come you do.`, drawTo(d, m)]);
 }
 const shared = (d) => d.street === 3 && strength([...d.hero.cards, ...d.board]) === strength(d.board);
+/** No pair, a draw, and behind more often than not: what makes the call good is the draw, also where a few hands without a pair are worse. */
+const unmade = (d, m) => { const r = !m.river && m.beats < 0.5 && read(d.hero.cards, d.board); return !!r && r.group < 2 && !!draw(r); };
 /** A call with a draw that is not ahead of most hands: the price is not the whole reason, so the draw is named. */
 const drawTo = (d, m) => {
-  const dr = !m.river && m.beats < SAY.half && draw(read(d.hero.cards, d.board));
+  const dr = !m.river && (m.beats < SAY.half || unmade(d, m)) && draw(read(d.hero.cards, d.board));
   return dr ? `When you are behind, you can still improve: ${hope(d, dr)}.` : "";
 };
 

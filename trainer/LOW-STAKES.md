@@ -45,6 +45,9 @@ After the flop, one opponent. "Measured" means: the opponent was held to the ass
 | `call` | A river call that keeps the price even then | Play it like the solver |
 | `fold` | The solver folds to a big bet, a raise, or a reraise before the flop | Play it like the solver |
 
+Words, not rules: "worse pairs" is said only where pairs are among the worse hands that may pay, else "worse hands". Where a bet is fine and only
+its size is wrong, the note speaks of "this size", and where the player's bet was bigger than the advised one, it adds "but not this big".
+
 Before the flop and with several players nothing could be held to the assumptions, so these rest on the charts, on equity and on the
 solution's own figures. **They are not measured.**
 

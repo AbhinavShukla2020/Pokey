@@ -51,8 +51,9 @@ const FAULTS = [
   ["a hand that beats next to nothing does not lose the calls of worse ones", (x) => x.t.river && x.t.beats < 0.29, (x) => x.p.code === "noGain"],
   ["a check is not told of another size", (x) => x.a.t === "x", (x) => /^Another size comes out|\. Another size comes out/.test(x.p.text)],
   ["no grade, no slip", (x) => !M.counts(x.g), (x) => /feels right, but ask|is too careful with|looks harmless here, but|A bluff only works when/.test(x.p.text)],
-  ["a smaller size that is fine does not go with a word against every bet", (x) => /^This size is a mistake here\. A smaller/.test(x.p.text) && x.d.meet.bets[x.i], (x) => /So a bet needs folds|A raise would need a lot of folds/.test(x.p.text)],
+  ["a smaller size that is fine does not go with a word against every bet", (x) => /^This size is a mistake here\. A smaller/.test(x.p.text) && x.d.meet.bets[x.i], (x) => /So a bet needs folds|A raise would need a lot of folds|A bluff gives that up/.test(x.p.text)],
   ["the smaller bluff gets nearly as much done only where it does", (x) => /nearly as much done/.test(x.p.text), (x) => x.b.fold - x.t.bets[x.t.at].fold > 0.08],
+  ["a draw without a pair is called for its cards to come, not for the hands it beats", (x) => x.d.toCall > 0 && !x.t.river && x.p.code === "price" && x.t.does === "c" && x.t.beats < 0.49 && group(x.d) < 2 && C.read(x.d.hero.cards, x.d.board).draws.some((y) => y.k !== "backdoor"), (x) => /enough worse hands/.test(x.p.text) || !/improve|a draw/.test(x.p.text)],
   ["worse pairs are pairs", (x) => /worse pairs/.test(x.low), (x) => x.t.theirs.every(([c]) => !(x.t.ahead(c) > 0) || !/pair|^over/.test(C.read(C.COMBOS[c], x.d.board).cat))],
   ["the note calls a bet wrong only where the bet is, not its size", (x) => wrong(x) && M.isAggro(x.a) && M.grade(x.d, x.i, { simple: true }).score === 100, (x) => /^(Betting|Raising) is (?:probably )?wrong/.test(x.low)],
 ];
