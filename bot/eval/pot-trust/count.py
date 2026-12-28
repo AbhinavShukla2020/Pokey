@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Counts turned grades: count.py ROWS_FOLDER PICKED.json .. [--choose] [--rule a,b,e] [--kinds x,y]. Plan and limits: pot-trust-plan.md.
+"""Counts turned grades: count.py ROWS_FOLDER PICKED.json .. [--choose] [--rule a,b,e] [--kinds "x|y"]. Plan and limits: pot-trust-plan.md.
 
 ROWS_FOLDER: one file POT_SOURCE-FLOP.json from rows.mjs for each solve. A rule is (a, b, e): a play made under 15% of the time is wrong only if it loses `a` of the pot or more, else it has no
 grade; a play is right only if it is made at least `b` of the time and every other play of the hand loses `e` or more, else no grade. The app's rule today is (0.015, 0.15, 0).
@@ -87,7 +87,7 @@ def main(a):
         c, missing = one(f, rules)
         data.setdefault(r["kind"], collections.OrderedDict()).setdefault((pot, r["flop"]), {})[source] = (c, missing)
     for kind, flops in data.items():
-        if opt("--kinds") and kind not in opt("--kinds").split(","):
+        if opt("--kinds") and kind not in opt("--kinds").split("|"):
             continue
         print(f"\n{kind}")
         at = lambda rule, source=None: figures({k: [c[rule] for s, (c, _) in v.items() if source in (None, s)] for k, v in flops.items() if source is None or source in v})
