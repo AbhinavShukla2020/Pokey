@@ -8,6 +8,7 @@
 //   5. One proven lesson that is due for a short check (lesson-checks.js), at most one a day.
 //   6. The course, then endless practice, for as long as there is time.
 // A lesson to read next is the plan's own if it has one, else the course in its order. Nothing here touches the page.
+import { leanIn, leanSay } from "./lean.js";
 import { day, sum } from "./util.js";
 import * as store from "./store.js";
 import { LESSONS, lesson } from "./lessons.js";
@@ -147,6 +148,8 @@ export function going() {
   if (!all.length) return null;
   if (d.say === "few") return { n: all.length, tone: "", text: `${many(all.length, "spot")} graded. ${all.length < 120 ? "From 120 on you will see here whether you are improving." : "Too few alike to compare you with your earlier self yet."}` };
   const [now, was] = [Math.round(d.now), Math.round(d.before)];
+  const lean = leanIn(flatten(store.all("sessions"), { all: true }));
+  if (lean) return { n: all.length, tone: "", text: `${leanSay(lean).count} Your score does not show that: work on how often you bet.` };
   const base = `Your last ${d.late} spots score ${now} of 100`;
   if (d.say === "up") return { n: all.length, tone: "ok", text: `${base}, up from ${was} on spots just as hard. That is more than luck explains.` };
   if (d.say === "down") return { n: all.length, tone: "", text: `${base}, down from ${was} on spots just as hard. A rest or an easier drill may help.` };
