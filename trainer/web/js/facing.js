@@ -131,6 +131,33 @@ export function findings(size, sizes) {
   return out;
 }
 
+/**
+ * What the flops clearly show about how often one side bets: [{key, name, more, gap, n, eq, folds}], at most one kind of flop with more bets and one with fewer.
+ * `rows`: [{cards, w, f: how often it bets, eq: its equity, folds: how often the other player folds to the smallest bet}], the last two undefined where not known.
+ * `eq` and `folds` are true where that figure is clearly higher on the same flops, false where it is clearly lower, null where neither is sure.
+ */
+export function betFindings(rows) {
+  const l = rows.filter((r) => r.w > 0);
+  if (l.length < FEW.all) return [];
+  const all = FACETS.flatMap(([, k]) => k).flatMap(([key, name, fits]) => {
+    const [a, b] = [l.filter((r) => fits(r.cards)), l.filter((r) => !fits(r.cards))];
+    if (a.length < FEW.kind || b.length < FEW.kind) return [];
+    const test = (what, gap) => {
+      if (l.some((r) => typeof r[what] !== "number")) return null;
+      const [x, y] = [spreadOf(a, what), spreadOf(b, what)];
+      return Math.abs(x.m - y.m) >= gap && Math.abs(x.m - y.m) / Math.sqrt(x.err + y.err || 1e-12) >= SURE ? { more: x.m > y.m, gap: Math.abs(x.m - y.m) } : null;
+    };
+    const f = test("f", GAP);
+    return f ? [{ key, name, ...f, n: a.length, eq: test("eq", 0.01)?.more ?? null, folds: test("folds", 0.02)?.more ?? null }] : [];
+  }).sort((a, b) => b.gap - a.gap);
+  return [true, false].map((m) => all.find((x) => x.more === m)).filter(Boolean);
+}
+/** The same in words. `who` bets, `foe` is the other player. A reason is given only where the figures of the same flops show it. */
+export const betSentences = (l, who, foe) => l.map((x) => {
+  const why = [x.eq === x.more && `${who} has ${x.more ? "more" : "less"} equity there`, x.folds === x.more && `${foe} folds ${x.more ? "more" : "less"} there`].filter(Boolean);
+  return `${who} bets ${x.more ? "more" : "less"} often on ${kindSay(x.name)} than on the others.${why.length ? ` ${why.join(", and ")}.` : ""}`;
+});
+
 export const flopsOf = (n) => `${n} flop${n === 1 ? "" : "s"}`;
 /** The kind of flop inside a sentence: "ten-high or lower flops". */
 const kindSay = (name) => (name === "Neither" ? "flops that are neither paired nor connected" : `${name.toLowerCase()} flops`);

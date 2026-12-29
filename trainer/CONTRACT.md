@@ -315,6 +315,10 @@ Import other people's modules lazily (`await import("./tutor.js")`) inside try/c
   First bets cost next to nothing whatever one does, so `telling()` leaves out decisions where one action with every hand is as good, and `levelOf()` has other limits for them than for the answer to a bet. `test/range/sizes.mjs` shows what the limits rest on.
 * `js/facing.js` and `js/facing-report.js` (Study, Solved flops, "Facing a bet"; `{facing: true, match}`): fold, call and raise against each size over all stored flops of a pot. Sizes come from the files. A flop where the bet is made less than `RARE` is left out and counted. Averages need `FEW.all` flops, a kind of flop `FEW.kind`; a sentence needs a difference far beyond chance (`SURE`).
   The figures are `face` in `data/flops/index.json`, written by `trainer/index.mjs` with the same `facesOf()`; with an older list the page reads them from the flops, one after the other.
+* `js/hands.js` and `js/hands-report.js` (Study, Solved flops, "By hand"; `{hands: true, match, job: "bet" | "33" | "75" | "130" | "all", kind, tex}`): what each kind of hand (`KINDS` in `range-score.js`) does on the flop, over the stored flops of the pots in `POTS`,
+  which are the ones the solver is sure of. The raiser's bet after a check, and the big blind's answer to each size. What is a mistake is `grade()`'s word, all sizes count as one play, and shares are shown to the nearest 5%. The figures are `data/flop-hands.json`, written by
+  `trainer/hands.mjs`, which `index.mjs` runs after a new list; `test/study/hands.test.mjs` fails when they are not those of the stored flops. A new sentence in `lessons()` needs a rule there.
+* `betFindings()` and `betSentences()` in `facing.js`: "What the pattern teaches" over the list of solved flops, with the same strict line as `findings()`. Where nothing stands out it says that.
 * Tests: `test/range/*.test.mjs` and `test/range/screen.test.cjs`, with `FLOPS=<folder>` on a library that is not in the app yet.
 
 ## Pictures and links in the tutor's answers

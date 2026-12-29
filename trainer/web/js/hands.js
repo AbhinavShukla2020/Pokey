@@ -1,0 +1,164 @@
+// What each kind of hand does on the flop, over all stored flops of a pot: the raiser's bet after a check, and the big blind's answer to each size. No page.
+//
+//   countOf(line, passive)       what trainer/hands.mjs writes for one flop and one decision into data/flop-hands.json, from lineup() in range-score.js
+//   jobsOf(flops, data)          [{key, name, size, flops: [{x, cards, steps, by: {kind: figures}}]}]: the decisions there are figures for
+//   table(rows)                  one line for each kind of hand, each flop as often as it is dealt; `n` is 0 where too few flops have such hands
+//   sentences(table, o)          what the lines clearly show, in words; every one has its rule in lessons()
+//
+// Only the four pots of one raise and the big blind's call are in it: there the solver is sure enough of single hands (trust.js). How a hand is
+// marked is grade()'s business, so bets of all sizes are one play, a seldom play in the pots of menu.js needs its larger loss, and what the
+// solution cannot tell stays open. A bet the raiser hardly ever makes has no answers (RARE), so such a flop is left out for that size.
+import { parse } from "./cards.js";
+import { FACETS } from "./study-kit.js";
+import { KINDS } from "./range-score.js";
+import { RARE, isAggro } from "./model.js";
+import { FEW, sizeOf } from "./facing.js";
+import { sum } from "./util.js";
+
+export const POTS = ["btn-bb", "co-bb", "hj-bb", "utg-bb"];
+/** A kind of hand that is dealt less often than this on a flop, out of all hands there, is no guide to that flop. */
+const THIN = 0.002;
+const FIELDS = 6;
+
+/**
+ * [share of all hands in thousandths, then in percent: passive, aggressive, passive play wrong, every other play wrong, both right] for each of KINDS, one behind the other.
+ * Passive is the check or the fold, aggressive the bet or the raise.
+ */
+export function countOf(line) {
+  const out = KINDS.map(() => [0, 0, 0, 0, 0, 0]);
+  const rest = line.rest;
+  for (const x of line.hands) {
+    const o = out[KINDS.findIndex(([k]) => k === x.kind)];
+    const others = x.marks.filter((_, i) => i !== rest);
+    const right = (m) => !m.wrong && !m.open;
+    o[0] += x.w;
+    o[1] += x.w * x.freq[rest];
+    o[2] += x.w * sum(line.acts.map((a, i) => (isAggro(a) ? x.freq[i] : 0)));
+    if (x.marks[rest].wrong && !x.marks[rest].open) o[3] += x.w;
+    if (others.every((m) => m.wrong && !m.open)) o[4] += x.w;
+    if (right(x.marks[rest]) && others.some(right)) o[5] += x.w;
+  }
+  return out.flatMap(([w, ...l]) => [Math.round(w * 1000), ...l.map((y) => (w ? Math.round((y / w) * 100) : 0))]);
+}
+const read = (l) => Object.fromEntries(KINDS.map(([k], i) => [k, l.slice(i * FIELDS, (i + 1) * FIELDS)]).filter(([, l]) => l[0] >= THIN * 1000)
+  .map(([k, [w, p, a, pw, aw, both]]) => [k, { w: w / 1000, p: p / 100, a: a / 100, pw: pw / 100, aw: aw / 100, both: both / 100 }]));
+
+/** The decisions of one stored flop that belong in here: [steps]. The first is the raiser's after a check, the others the big blind's against each size. */
+export const stepsOf = (x) => (x.root.mix[0] < RARE ? [] : [[0], ...x.reply.acts.flatMap((a, i) => (isAggro(a) && x.reply.mix[i] >= RARE ? [[0, i]] : []))]);
+
+/** `data`: {id: {"0": figures, "0.1": figures}} */
+export function jobsOf(flops, data) {
+  const by = new Map();
+  for (const x of flops) {
+    if (x.live || !(x.w > 0) || !data[x.id]) continue;
+    for (const steps of stepsOf(x)) {
+      const l = data[x.id][steps.join(".")];
+      if (!l) continue;
+      const s = steps.length > 1 ? sizeOf(x.reply.acts[steps[1]], x) : { key: "bet", name: "", share: 0 };
+      if (!by.has(s.key)) by.set(s.key, { key: s.key, name: s.name, size: s.share, flops: [] });
+      by.get(s.key).flops.push({ x, cards: parse(x.board), steps, w: x.w, by: read(l) });
+    }
+  }
+  return [...by.values()].filter((j) => j.flops.length >= FEW.all).sort((a, b) => a.size - b.size);
+}
+
+const KEYS = ["p", "a", "pw", "aw", "both"];
+function over(rows, kinds) {
+  const l = rows.flatMap((r) => kinds.filter((k) => r.by[k]).map((k) => ({ r, w: r.w * r.by[k].w, o: r.by[k] })));
+  const all = sum(l.map((y) => y.w));
+  return all ? { share: all / sum(rows.map((r) => r.w)), ...Object.fromEntries(KEYS.map((k) => [k, sum(l.map((y) => y.w * y.o[k])) / all])), n: new Set(l.map((y) => y.r)).size } : null;
+}
+/** [{id, name, share, p, a, pw, aw, both, n}], strongest first. `least`: so many flops have to have such hands. */
+export const table = (rows, least = rows.length >= FEW.all ? FEW.all : FEW.kind) => KINDS.map(([id, name]) => ({ id, name, n: 0, ...over(rows, [id]) })).filter((k) => k.n).map((k) => (k.n >= least ? k : { id: k.id, name: k.name, n: 0, few: k.n }));
+
+/** What the marks say about a kind of hand: "pw" the passive play is often a mistake, "aw" every other one is, "both" mostly both are right, "" none of these. */
+export const verdict = (k) => (k.pw >= 0.3 && k.pw > 2 * k.aw ? "pw" : k.aw >= 0.3 && k.aw > 2 * k.pw ? "aw" : k.both >= 0.5 ? "both" : "");
+
+const STRONG = ["big", "set", "two"];
+const DRAWS = ["flush", "straight", "gut"];
+const EMPTY = ["high", "air"];
+/** Is a over b on nearly every flop that has both, and by so much on average? */
+function ahead(rows, a, b, key, gap) {
+  const [x, y] = [over(rows, a), over(rows, b)];
+  if (!x || !y || x[key] - y[key] < gap) return false;
+  const both = rows.map((r) => [over([r], a), over([r], b)]).filter(([p, q]) => p && q);
+  return both.length >= FEW.all && both.filter(([p, q]) => p[key] > q[key]).length >= 0.75 * both.length;
+}
+
+/**
+ * What is clearly so: [{kind, ids}].
+ * The raiser:  value   bet at least four times in five; `marked`: with these a check is often a mistake too      free   mostly both are right     middle  middling pairs bet less than better AND than worse hands
+ *              draws   hands with a draw bet more than hands without a pair or a draw
+ * The answer:  keep    folding is often a mistake                   drop   going on is often one     edge    folded sometimes: here the flop decides
+ *              ends    raises come from strong hands and from draws, and hardly from pairs           turn    kept against the smallest bet and mostly folded against this one
+ */
+export function lessons(job, rows, jobs = []) {
+  const t = table(rows).filter((k) => k.n);
+  if (rows.length < FEW.all || !t.length) return [];
+  const ids = (f) => t.filter(f).map((k) => k.id);
+  const out = [];
+  const add = (kind, l, more = {}) => l.length && out.push({ kind, ids: l, ...more });
+  if (job.key === "bet") {
+    add("value", ids((k) => k.a >= 0.8), { marked: ids((k) => verdict(k) === "pw") });
+    if (ahead(rows, ["over", "top"], ["mid", "low"], "a", 0.1) && ahead(rows, ["air", ...DRAWS], ["mid", "low"], "a", 0.1)) add("middle", ["mid", "low"]);
+    if (ahead(rows, DRAWS, EMPTY, "a", 0.08)) add("draws", DRAWS);
+    add("free", ids((k) => verdict(k) === "both"));
+    return out;
+  }
+  add("keep", ids((k) => k.pw >= 0.5 && k.p < 0.05));
+  add("drop", ids((k) => k.p >= 0.75));
+  add("edge", ids((k) => k.p >= 0.2 && k.p < 0.75));
+  if (ahead(rows, STRONG, ["topweak", "mid"], "a", 0.15) && ahead(rows, DRAWS, ["topweak", "mid"], "a", 0.15)) add("ends", [...STRONG, ...DRAWS]);
+  const small = jobs.find((j) => j.key !== "bet");
+  if (small && small.key !== job.key) {
+    const here = new Set(rows.map((r) => r.x.id));
+    const twin = small.flops.filter((r) => here.has(r.x.id));
+    const mine = new Set(twin.map((r) => r.x.id));
+    const [was, now] = [table(twin), table(rows.filter((r) => mine.has(r.x.id)))];
+    if (twin.length >= FEW.all) add("turn", now.filter((k) => k.n && was.some((o) => o.id === k.id && o.n && o.p < 0.5 && k.p >= 0.5 && k.p - o.p >= 0.2)).map((k) => k.id), { than: small.name });
+  }
+  return out;
+}
+
+const SAY = { big: "straights and better", set: "sets", two: "two pair and trips", over: "overpairs", top: "good top pairs", topweak: "weak top pairs", mid: "middle pairs", low: "low pairs", flush: "flush draws", straight: "open-ended draws", gut: "gutshots", high: "bare high cards", air: "hands with nothing" };
+const PLUS = ["big", "set", "two", "over", "top", "topweak"];
+/** "top pair or better, middle pairs and flush draws": the strong kinds under one name where all of them are in the list. */
+const named = (ids) => {
+  const n = PLUS.every((k) => ids.includes(k)) ? 6 : PLUS.slice(0, 3).every((k) => ids.includes(k)) ? 3 : 0;
+  return [...(n ? [n === 6 ? "top pair or better" : "two pair or better"] : []), ...ids.filter((k) => !PLUS.slice(0, n).includes(k)).map((k) => SAY[k])];
+};
+export const listSay = (ids) => ((l) => (l.length < 3 ? l.join(" and ") : `${l.slice(0, -1).join(", ")} and ${l.at(-1)}`))(named(ids));
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+/** [{head, text}]: the lessons in words. `who` acts, `foe` is the other player. */
+export function sentences(l, { who, foe }) {
+  const w = (x) => listSay(x.ids);
+  const of = {
+    value: (x) => ["Do not check your strong hands by habit", `${cap(w(x))} bet most of the time.${x.marked.length ? ` Checking ${listSay(x.marked)} is often marked as a mistake.` : ""} ${foe} can still pay with worse hands now, and a check gives a street away.`],
+    middle: () => ["Middling pairs check the most", `Middle and low pairs bet less than better hands and less than many worse ones. A bet makes worse hands fold and better ones stay, so ${who} often just wants to see the next card cheaply.`],
+    draws: () => ["Prefer a draw when you bluff", `Without a pair, hands with a draw bet more than hands without one. When ${foe} calls they can still get there.`],
+    free: (x) => ["Do not worry about the rest", `${x.ids.length > 4 ? `With most other hands, from ${listSay(x.ids.slice(0, 1))} down to ${listSay(x.ids.slice(-1))},` : `With ${w(x)}`} a bet and a check are mostly both right. Pick one, and save your thinking for the turn.`],
+    keep: (x) => ["Never fold these here", `${cap(w(x))} hardly ever fold here. For most of these hands a fold is marked as a mistake.`],
+    drop: (x) => ["Let these go", `${cap(w(x))} mostly fold. That is not weak: there is too little to win with them at this price.`],
+    edge: (x) => ["Here you have to think", `${cap(w(x))} are folded on some flops and kept on others. Open two flops from the list below and compare what changes.`],
+    ends: () => ["Raise with the top and with draws", `Raises come from very strong hands and from draws. Pairs in between mostly call: a raise with them folds out what they beat.`],
+    turn: (x) => ["What the bigger bet changes", `${cap(w(x))} mostly stay against ${x.than} and mostly fold against this size. The price is worse, so a hand has to win more often to go on.`],
+  };
+  return l.map((x) => { const [head, text] = of[x.kind](x); return { kind: x.kind, ids: x.ids, head, text }; });
+}
+
+/** For one kind of hand, the kinds of flop where it differs most from the rest, or null: {key, name, more, gap, n}. The same strict line as in facing.js, by flop and not by hand. */
+export function where(rows, id, key) {
+  const l = rows.filter((r) => r.by[id]);
+  const spread = (m) => {
+    const all = sum(m.map((r) => r.w));
+    const avg = sum(m.map((r) => r.w * r.by[id][key])) / all;
+    return { avg, err: (sum(m.map((r) => r.w * (r.by[id][key] - avg) ** 2)) / all) * sum(m.map((r) => (r.w / all) ** 2)) * (m.length / Math.max(1, m.length - 1)) };
+  };
+  return FACETS.flatMap(([, f]) => f).flatMap(([k, name, fits]) => {
+    const [a, b] = [l.filter((r) => fits(r.cards)), l.filter((r) => !fits(r.cards))];
+    if (a.length < FEW.all || b.length < FEW.all) return [];
+    const [x, y] = [spread(a), spread(b)];
+    const gap = Math.abs(x.avg - y.avg);
+    return gap >= 0.15 && gap / Math.sqrt(x.err + y.err || 1e-12) >= 5 ? [{ key: k, name, more: x.avg > y.avg, gap, n: a.length }] : [];
+  }).sort((a, b) => b.gap - a.gap)[0] || null;
+}

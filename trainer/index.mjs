@@ -5,6 +5,7 @@
 // out here from the files, so a new matchup in library.json needs no change in the app.
 import fs from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { install, stopWorkers } from "./test/core/shim.mjs";
@@ -92,6 +93,8 @@ if (JSON.stringify(entries(JSON.parse(text))) !== JSON.stringify(out)) throw new
 const tmp = dir + "index.json.tmp";
 fs.writeFileSync(tmp, text);
 fs.renameSync(tmp, dir + "index.json");
+// The report "By hand" in Study rests on the same flops (hands.mjs).
+if (!process.env.FLOPS) execFileSync(process.execPath, [fileURLToPath(new URL("./hands.mjs", import.meta.url))], { stdio: "inherit" });
 if (aside && old.length) {
   fs.mkdirSync(aside, { recursive: true });
   for (const f of old) {

@@ -14,6 +14,10 @@ import { sheet } from "./study-saved.js";
 import { walk } from "./study-walk.js";
 import { spotAt } from "./playbook-link.js";
 import { canon, depthOf, kept, lineKey, openBook, opened } from "./flop-pool.js";
+import { FEW, betFindings, betSentences } from "./facing.js";
+import { POTS as HANDS } from "./hands.js";
+import { roughness } from "./tutor-facts.js";
+import { sureLine } from "./trust.js";
 import { NEWER, deviceFlops, noFlop, recorded, ungraded } from "./menu.js";
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -79,6 +83,7 @@ export async function show(el, opt, ctx) {
     return null;
   }
   if (opt.facing) return (await import("./facing-report.js")).show(el, opt, ctx, ix);
+  if (opt.hands) return (await import("./hands-report.js")).show(el, opt, ctx, ix);
   if (opt.report) Object.assign(opt, { match: opt.report });
   return library(el, opt, ctx, ix);
 }
@@ -158,7 +163,7 @@ function library(el, opt, ctx, ix) {
     const f = value(opt.sort);
     const hits = known.filter((r) => fitsFacets(r.x.cards, opt.tex)).sort((a, b) => (opt.down === false ? f(a) - f(b) : f(b) - f(a)));
     if (!hits.length) return fill(list, h("div.load", h("h3", "No solved flop fits all of these"), h("button.btn", { type: "button", onclick: () => again({ tex: [] }) }, "Clear the filters")));
-    fill(list, known.length === 1 ? alone(hits[0]) : [summary(hits), opt.view === "groups" ? grouped(hits) : table(hits), hits.length > 7 && opt.view !== "groups" && scatter(hits)]);
+    fill(list, known.length === 1 ? alone(hits[0]) : [summary(hits), pattern(), opt.view === "groups" ? grouped(hits) : table(hits), hits.length > 7 && opt.view !== "groups" && scatter(hits)]);
   }
   const plainList = (l) => h("div.flops", l.map(({ x }) => h("button.flop-btn", { type: "button", "aria-label": `Open ${prettyAll(x.cards)}`, onclick: () => go(x) }, h("span.baize", cardRow(x.cards)), h("span.soft.small", flopLabel(x.cards)))));
   const alone = ({ x, b }) => h("div.alone", h("button.flop-btn", { type: "button", "aria-label": `Open ${prettyAll(x.cards)}`, onclick: () => go(x) }, h("span.baize", cardRow(x.cards))),
@@ -171,6 +176,18 @@ function library(el, opt, ctx, ix) {
     return h("div.lib-sum", h("dl.bignums", one("bets", (m) => share(mean(m, value("freq")))), one("of the pot when it bets", (m) => (meanSize(m) === null ? null : pct(meanSize(m)))), one("equity", (m) => (priced ? pct(mean(m, value("eq"))) : null)), one(unit().money ? "EV" : "bb EV", (m) => ev2(mean(m, value("ev"))))),
       h("p.soft.small", `${names[p]} on ${some ? `${l.length} of ${known.length}` : `${l.length}`} solved flops. ${averaged(l, known)}`));
   }
+  /** What all solved flops of the pot clearly show together, whatever the filters leave. */
+  function pattern() {
+    const own = known.filter((r) => r.x.w > 0);
+    if (own.length < FEW.all) return null;
+    const first = (x) => x.face?.[p ? "0.1" : "1"]?.[0];
+    const said = betSentences(betFindings(own.map((r) => ({ cards: r.x.cards, w: r.x.w, f: r.b.freq, eq: r.eq, folds: first(r.x) }))), names[p], names[1 - p]);
+    return h("section.lib-says", h("h3", "What the pattern teaches"),
+      said.length ? said.map((t) => h("p", t)) : h("p", `No kind of flop stands out clearly for ${names[p]} here. Do not learn a rule by flop from this list: ask what your hand wants to do.`));
+  }
+  /** What to be careful about with this pot, as elsewhere in Study. */
+  const careful = () => roughness({ key: `${all[0].id}|`, entry: all[0], title: all[0].pot_type, street: 1 })
+    || (sureLine(all[0].line, { n: all[0].players || 6, stack: depthOf(all[0]), flop: true }) ? "" : "Rougher than pots the big blind called: with other good charts before the flop more of these answers would change. Take the main idea, not the exact figure.");
   const REAL = () => h("p.soft.small.wideonly", "Realised is how much of its fair share of the pot the range really wins. 100% is exactly its equity; more means it also wins from later bets.");
   function table(l) {
     const order = (s) => (s === "All-in" ? 1e4 : parseFloat(s));
@@ -189,7 +206,7 @@ function library(el, opt, ctx, ix) {
     return h("div.report.by", h("table", h("thead", h("tr", ["Texture", "Flops", null, "Bets", "Size", "Equity", "EV", "Realised"].map((t, i) => h("th", { scope: "col", class: i === 2 || i === 7 ? "wideonly" : "" }, t)))),
       FACETS.map(([t, all]) => {
         const kinds = all.map(([k, s, f]) => [k, s, l.filter((r) => f(r.x.cards))]).filter(([, , m]) => m.length);
-        return h("tbody", h("tr.sub", h("th", { colspan: 8, scope: "colgroup" }, t)), kinds.map(([k, s, m]) => h("tr", { onclick: () => again({ tex: [k], view: "table" }) }, line(h("button.rowlink", { type: "button", onclick: (e) => { e.stopPropagation(); again({ tex: [k], view: "table" }); } }, s), m))));
+        return h("tbody", h("tr.sub", h("th", { colspan: 8, scope: "colgroup" }, t)), kinds.map(([k, s, m]) => m.length < FEW.kind ? h("tr.few", h("td", s), h("td", String(m.length)), h("td.soft", { colspan: 6 }, "Too few to average")) : h("tr", { onclick: () => again({ tex: [k], view: "table" }) }, line(h("button.rowlink", { type: "button", onclick: (e) => { e.stopPropagation(); again({ tex: [k], view: "table" }); } }, s), m))));
       })), REAL());
   }
   /** Every flop as a point: equity across, how often it is bet up. */
@@ -220,11 +237,12 @@ function library(el, opt, ctx, ix) {
     h("div.wk-say", h("h2", title), h("span.soft.num", `Pot ${num(all[0].pot)}, ${num(all[0].stack)} behind`)),
     h("div.lib-bar", seg([[0, `${names[0]} first to act`], [1, `${names[1]} after a check`]], p, (v) => again({ side: v }), "Whose bets"),
       known.length > 1 && seg([["table", "Flop by flop"], ["groups", "By texture"]], opt.view, (v) => again({ view: v }), "View"),
-      h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { facing: true, match: all[0].match }) }, "Facing a bet")),
+      h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { facing: true, match: all[0].match }) }, "Facing a bet"),
+      HANDS.includes(all[0].match) && h("button.btn.small", { type: "button", onclick: () => ctx.open("flops", { hands: true, match: all[0].match }) }, "By hand")),
     facets, list,
     h("div.wrap", known.length > 0 && tutorLink(facts), drillLink(postSpec({ street: 1, player: p, toCall: 0, bets: [0, 0] }, names, all[0].pot_type, all[0].players)),
       h("button.btn.small", { type: "button", onclick: () => ctx.open("solver") }, "Solve another board")),
-    h("p.soft.small", `Solved for ${tableSay(all[0])} at ${depthOf(all[0])} bb${all.some((x) => x.live) ? `, ${all.filter((x) => x.live).length} of them on this device while you practised` : ""}, each within ${pct(Math.max(...all.map((x) => x.exploit || 0)), 1)} of the pot of perfect play. EV is ${names[p]}'s average share of the pot, in ${evIn()}. Realised is EV as a share of equity times the pot.`))));
+    h("p.soft.small", `Solved for ${tableSay(all[0])} at ${depthOf(all[0])} bb${all.some((x) => x.live) ? `, ${all.filter((x) => x.live).length} of them on this device while you practised` : ""}, each within ${pct(Math.max(...all.map((x) => x.exploit || 0)), 1)} of the pot of perfect play. EV is ${names[p]}'s average share of the pot, in ${evIn()}. Realised is EV as a share of equity times the pot. Which size a flop gets is not settled, so nothing is graded by size.`), careful() && h("p.soft.small", careful()))));
   return null;
 }
 
