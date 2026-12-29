@@ -126,19 +126,22 @@ test("how often a side bets by kind of flop: clear differences only, and a reaso
   assert.deepEqual(F.betFindings(rows((_, i) => ({ f: (i * 7 % 12) / 12, eq: 0.5 }))), []);
   assert.deepEqual(F.betFindings(rows((b) => ({ f: b[0] === "A" ? 0.9 : 0.4 })).slice(0, 7)), []);
 });
-test("a raise: the third action of the big blind is the only one, and what follows it is nearly always a fold or a call", async () => {
-  let [n, more] = [0, 0];
+test("a raise: the third action of the big blind is the only one, and after it the report says rightly whether all-in is left", async () => {
+  let n = 0;
   for (const x of mine) for (const s of H.stepsOf(x).filter((l) => l.length === 3)) {
     const t = await T.openFlop(x.id);
     const v = await t.node(s.slice(0, 2));
     assert.deepEqual(v.acts.map((a) => a.t), ["f", "c", "r"], x.id);
     const w = await t.node(s);
     assert.deepEqual([w.player, w.source, ...w.acts.slice(0, 2).map((a) => a.t)], [1, "library", "f", "c"], x.id);
-    more += w.acts.length > 2;
+    assert.ok(w.acts.length === 2 || (w.acts.length === 3 && w.acts[2].allin), `${x.id}: all-in is the only raise there can be`);
     assert.ok(w.rare >= 0.049, `${x.id}: ${w.rare}`);
     n++;
   }
-  assert.ok(n > 300 && more < 0.05 * n, `${more} of ${n} have another raise`); // the page says "on nearly all flops"
+  assert.ok(n > 300);
+  for (const m of H.POTS) for (const job of H.jobsOf(mine.filter((x) => x.match === m), file).filter((j) => j.raised)) {
+    for (const r of job.flops) assert.equal((await (await T.openFlop(r.x.id)).node(r.steps)).acts.length > 2, H.raisedAgain(job), `${r.x.id} ${job.key}`);
+  }
 });
 
 const O = await at("openers");

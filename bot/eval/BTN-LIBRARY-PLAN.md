@@ -56,3 +56,25 @@ In the same job two of them run with 4 and 16 cores too, to see what is cheapest
 5. No flop twice, counting suits as alike
 
 A file that fails is left out and named in the report. If more than 2% of a batch fail, nothing more starts.
+
+## What happened (28 and 29 December 2026)
+
+**Sameness.** Qs7s2s, Kh9s9c and AdJh7s came back equal to the app's files in every number, on every size of machine tried. Only the seconds differ: the vector code takes 40 to
+76% of the old time. 4, 8 and 16 cores cost the same a flop; 8 are used.
+
+| job | flops | passed | dollars | a flop |
+|---|---|---|---|---|
+| 1 sameness | 5 solves of 3 stored flops | equal | 0.71 | |
+| 2 trial | 20 | 20 | 3.8 | 0.18, expected 0.17 |
+| 3 | 240 | 240 | 46 | 0.19 |
+| 4 | 230 | 230 | 38 | 0.17 |
+
+Together $88.31 by Modal's report, $93.46 by the count of the containers, which is meant to be on the high side. A flop of two suits costs about $0.15, one of three suits $0.25, one of one suit
+$0.08. 19 solves began again because Modal took a machine away. Nothing was billed.
+
+490 new flops, none left out. 582 of 1,755 are stored, 41.8% of all flops as they are dealt. The next in `queue/btn-bb.json` is number 491; the 1,173 that are missing would cost about $210.
+
+**In the app.** The list of flops says the equity of each, so that Study need not work out hundreds; it shows 60 flops until all are asked for. "By seat" has weights for the flops that
+the seats share. On the hosted copy this pot has about 15 flops a file (`TOGETHER_MANY` in `pack.mjs`).
+
+**If the charts before the flop change**, all flops of this pot are out of date, the old and the new, and `index.mjs` will not list them.
