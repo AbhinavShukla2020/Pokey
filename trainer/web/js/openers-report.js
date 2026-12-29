@@ -6,7 +6,8 @@ import { cardRow } from "./table.js";
 import { FACETS, fitsFacets, seg, stack, tutorLink } from "./study-kit.js";
 import { FEW } from "./facing.js";
 import { styles } from "./range-style.js";
-import { about, asked, load } from "./hands-report.js";
+import { about, asked, practise } from "./hands-report.js";
+import { load, seatDrill } from "./hands.js";
 import { SEATS, average, findings, flopSay, kindsOn, oneFlop, sentences, sharedBy } from "./openers.js";
 
 const ACTS = [{ t: "x" }, { t: "b" }];
@@ -82,6 +83,8 @@ export async function show(el, opt, ctx, ix) {
     fill(box, h("div.fr-bar", which), h("p.fr-say", "Someone raises, BB calls. How much does it matter where the raise came from?"), facets,
       !rows.length ? h("div.load", h("h3", "No flop fits all of these"), h("button.btn", { type: "button", onclick: () => ((opt.tex = []), draw()) }, "Clear the filters"))
         : [enough ? pattern() : h("p.soft", `Only ${rows.length} such ${rows.length === 1 ? "flop" : "flops"}: too few for an average.`), single(), picks],
+      rows.length > 0 && h("section.os-go", h("h3", "Notice the seat"), h("p", "You are the big blind and face a bet. The same flops come back after a raise from another seat."),
+        practise(seatDrill(rows, data, { tex: opt.tex }), "Sometimes the seat changes how your hand plays, sometimes not. We do not say when.")),
       h("div.wrap", tutorLink(facts)));
     if (look === ".os-one") {
       const to = box.querySelector(look);

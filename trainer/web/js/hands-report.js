@@ -12,10 +12,11 @@ import { potsOf } from "./range-spots.js";
 import { dealt, kindOn } from "./range-score.js";
 import { styles } from "./range-style.js";
 import { wrongFrom } from "./menu.js";
-import { POTS, jobsOf, lessons, listSay, sentences, table, verdict, where } from "./hands.js";
+import { POTS, handDrill, jobsOf, lessons, load, listSay, sentences, table, verdict, where } from "./hands.js";
 
-let data;
-export const load = () => (data ??= fetch(new URL("../data/flop-hands.json", import.meta.url)).then((r) => (r.ok ? r.json() : Promise.reject(new Error("missing")))).then((j) => j.flops).catch((e) => ((data = undefined), Promise.reject(e))));
+
+/** The button to Practice with what it deals, or the reason why there is none. `d`: handDrill() or seatDrill(). */
+export const practise = (d, note) => h("div.hr-go", d.spec ? [h("button.btn.small.main", { type: "button", onclick: () => go("practice", { spec: d.spec }) }, "Practise this"), h("p.soft.small", h("b.num", `${d.n} flops. `), note)] : h("p.soft.small", d.say));
 
 const BET = [{ t: "x" }, { t: "b" }];
 const ANSWER = [{ t: "f" }, { t: "c" }, { t: "r" }];
@@ -103,6 +104,7 @@ export async function show(el, opt, ctx, ix) {
       const more = l.length > FIRST && !opt.all;
       return h("section.hr-list", h("div.fr-bar", h("h3", `${kind.name}, flop by flop`), seg([[false, `${bet ? "Bet" : "Fold"} most`], [true, `${bet ? "Bet" : "Fold"} least`]], !!opt.down, (v) => ((opt.down = v), draw()), "Order")),
         h("p", at ? `${cap} ${verb} ${at.more ? "more" : "less"} on ${at.key === "dry" ? "flops that are neither paired nor connected" : `${at.name.toLowerCase()} flops`} than on the others.` : opt.tex.length ? "Tap a flop to see it with such a hand." : `No kind of flop stands out clearly for ${listSay([kind.id])}. Compare a flop at the top with one at the bottom.`),
+        practise(handDrill(job, { match: pot.match, kind: kind.id, tex: opt.tex }), "Other hands come in between, often with another answer. We do not say which."),
         h("div.report", h("table", h("thead", h("tr", h("th", { scope: "col" }, "Flop"), h("th", { scope: "col", "aria-label": "Mix" }), h("th", { scope: "col" }, bet ? "Bets" : "Folds"), acts === ANSWER && h("th", { scope: "col" }, "Raises"))),
           h("tbody", l.slice(0, more ? FIRST : undefined).map((r) => h("tr", { onclick: () => open(r, kind.id) },
             h("td", h("button.rowlink", { type: "button", "aria-label": `Open ${prettyAll(r.cards)} with such a hand`, onclick: (e) => (e.stopPropagation(), open(r, kind.id)) }, cardRow(r.cards, { small: true }), h("span.soft.small.wideonly", flopLabel(r.cards)))),

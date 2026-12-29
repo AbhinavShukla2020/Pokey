@@ -12,7 +12,7 @@ import { holding } from "./multiway-lib.js";
 import { bb, clamp, draw, pct, pick, sum } from "./util.js";
 import { RAKE } from "./dealer.js";
 import { CLASS, COMBOS, className, classCombos, classOf, classSize, combo, listed, name, parse, prettyAll, rank, read, suit } from "./cards.js";
-import { deepSay, fair, GRADES, SEATS, STREETS, actLabel, actSay, doubtful, fineOf, grade, RARE, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct, seatsOf, slight, wrongLine } from "./model.js";
+import { deepSay, fair, GRADES, SEATS, STREETS, actLabel, actSay, counts, doubtful, fineOf, grade, RARE, isAggro, kindOf, margin, preflopDecision, preflopMix, price, readAct, seatsOf, slight, wrongLine } from "./model.js";
 import { mainOf as mainPlay, meet } from "./because.js";
 import { TELL, meetPre, weigh } from "./preflop-why.js";
 import { equity, preflop, sizeDoubt, sizeNote, stopSolve, untaught, worthWaiting } from "./engine.js";
@@ -573,7 +573,7 @@ async function playTo(what, tree, p, street, how, pace = "") {
 }
 
 const NO_FLOPS = "There is no solved flop for these spots yet. More are being solved. Spots before the flop work.";
-/** Deal a postflop decision for `d`: {id, plan, extra?, board?, hands?}, or with fixed `sides`: [{entry, p}]. */
+/** Deal a postflop decision for `d`: {id, plan, extra?, board?, hands?}, or with fixed `sides`: [{entry, p}]. `steps(entry)`: the very decision there; `ok(d)`: has the last word. */
 async function postflopDeal(what, opt) {
   const { id, plan, hands } = what;
   let why = "";
@@ -584,8 +584,8 @@ async function postflopDeal(what, opt) {
   let sides = sidesNow(what, opt);
   const to = what.sides ? 0 : await liveTo(what);
   const last = hands ? 30 : 18;
-  // A few close spots on purpose, the rest clear ones. Who asks for certain answers (`opt.tells`) or for spots like one (`sides`) chooses by that.
-  const want = opt.tells || what.sides ? null : Math.random() >= closeShare(opt);
+  // A few close spots on purpose, the rest clear ones. Who asks for certain answers (`opt.tells`) or for spots like one (`sides`) chooses by that, unless it wants them `clear` all the same.
+  const want = opt.tells || (what.sides && !what.clear) ? null : Math.random() >= closeShare(opt);
   let looked = 0;
   const { clear } = opt;
   let sought = 0; // places without a hand clear enough for the step (beginner.js)
@@ -604,7 +604,7 @@ async function postflopDeal(what, opt) {
     const street = pick(plan.street);
     try {
       const tree = await bookOf(entry);
-      const found = await playTo(what, tree, p, street, how, opt.fast && go < 8 ? "hurry" : opt.fast ? "fast" : "");
+      const found = what.steps ? { steps: what.steps(it.entry), n: await solved(tree, what.steps(it.entry), how) } : await playTo(what, tree, p, street, how, opt.fast && go < 8 ? "hurry" : opt.fast ? "fast" : "");
       if (!found) continue;
       const v = found.n;
       if (total(v.reach[1 - p]) < THIN * total(tree.start.reach[1 - p])) continue;
@@ -637,6 +637,7 @@ async function postflopDeal(what, opt) {
       const j = draw(w);
       const d = await postDecision(entry, found.steps, [...COMBOS[list[j][0]]].reverse(), await walk(entry, found.steps, p, list[j][0], how), { drill: id, hard: hard[j] });
       if (d.proxy || d.rough) continue;
+      if (what.ok && !what.ok(d)) continue;
       if (keeps(what) && d.acts.some((_, i) => doubtful(d, i))) continue; // the solution contradicts itself for this hand
       if (easy && !clearHand(d, clear) && sought++ < (v.street === 1 ? 12 : 2)) {
         go--;
@@ -874,6 +875,13 @@ export function validateSpec(input) {
     return { ok: false, error: e.message, spec: null };
   }
 }
+/** The part of a description that only Study writes ("Practise this" in hands.js), so it is not in SPEC_HELP: {match, job, kind, tex} or {seats, tex}. null when it is none. */
+function studyOf(x) {
+  const words = (l) => Array.isArray(l) && l.length > 0 && l.every((w) => typeof w === "string" && /^[a-z0-9-]+$/.test(w));
+  const tex = words(x.tex) ? { tex: [...x.tex] } : {};
+  if (words(x.seats)) return x.seats.length > 1 ? { seats: [...x.seats], ...tex } : null;
+  return words([x.match, x.job, x.kind]) ? { match: x.match, job: x.job, kind: x.kind, ...tex } : null;
+}
 function checkSpec(input) {
   const no = (t) => {
     throw new Error(t);
@@ -913,6 +921,7 @@ function checkSpec(input) {
   const street = given(input.street) ? String(input.street).toLowerCase() : spots.length ? "preflop" : pots.length || texture.length || facing || hf.byMade ? "flop" : "preflop";
   if (!STREETS.some((x) => x.toLowerCase() === street)) no("The street must be preflop, flop, turn or river.");
   s.street = street;
+  if (input.study && !(street === "flop" && (s.study = studyOf(input.study)))) no("This drill came from Study, and its spots are not there any more.");
   if (hands.length) s.hands = hands;
   if (given(input.difficulty)) {
     s.difficulty = Math.round(+input.difficulty);
@@ -968,7 +977,31 @@ export function customDrill(input, uid, { everything = false } = {}) {
     return { ...all, make: (opt = {}) => preflopDeal(d, lv(opt)) };
   }
   const d = { id, only, ...specPlan(s), hands };
+  let next;
+  if (s.study) return Object.defineProperty({ ...all, ...specPlan(s), make: async (opt = {}) => studyDeal(d, s.study, await (next ??= flopsIn.then(() => import("./hands.js")).then((m) => m.dealFrom(s.study, flops())).catch((e) => ((next = undefined), Promise.reject(e)))), lv(opt)) }, "quick", { get: () => atOnce(d) });
   return Object.defineProperty({ ...all, ...specPlan(s), make: (opt = {}) => deal(d, lv(opt)) }, "quick", { get: () => atOnce(d) });
+}
+/** Is every play wrong that gives the hand up ("on"), or every one that goes on with it ("off")? */
+const settled = (d, side) => d.acts.every((a, i) => (KIND(a) === "fold") !== (side === "on") || ((g) => counts(g) && g.score < 100)(grade(d, i)));
+/** One spot of a drill that Study asked for. `from`: dealFrom() in hands.js, which chooses the kind of hand, the flops and the decision. */
+async function studyDeal(d, { seats }, from, opt) {
+  const { kindOn } = await import("./range-score.js");
+  for (let go = 0; ; go++) {
+    const { kind, cells, other } = from.next();
+    const at = new Map(cells.map((c) => [c.x.id, c.steps]));
+    const sides = sidesNow(d, opt).filter((x) => at.has(flopName(x.entry)));
+    const what = { ...d, sides, clear: true, steps: (e) => at.get(flopName(e)), hands: (c, b) => kindOn(c, b) === kind, ...(other && { ok: (x) => settled(x, other) }) };
+    try {
+      const x = await deal(what, { ...opt, tend: undefined, ...(other && !opt.tells && { tells: (h) => +((KIND(h.x[mainOf(h.f)]) === "fold") === (other === "off")) }) });
+      from.saw(["on", "off"].find((s) => settled(x, s)));
+      return x;
+    } catch (e) {
+      if (opt.signal?.aborted || e.newer) throw e;
+      // The hands asked for have all come up: say so, rather than go on with the ones between them. Of the others there are more kinds to try.
+      if ((other || seats) && go < 6) continue;
+      throw e.unsolved || !opt.avoid?.size ? e : new Error("You have seen the different hands we have for this. Widen the choice in Study, or come back later.");
+    }
+  }
 }
 function describe(s) {
   const who = `${s.hero ? s.hero.join(", ") : "Any seat"}${s.villain ? " against " + s.villain.join(", ") : ""}`;

@@ -321,6 +321,10 @@ Import other people's modules lazily (`await import("./tutor.js")`) inside try/c
   `job: "r33" | "r75"` is the raiser's answer to a raise of that bet: only flops where the bet and the raise are both really made (`RARE`).
 * `js/openers.js` and `js/openers-report.js` ("By seat"; `{seats: true, two, tex, board}`): the same flop after a raise from UTG, HJ, CO or BTN, all called by the big blind. Only flops stored for every seat shown are compared (`sharedBy()`), so averages never mix up the seat with the sample.
   `now` in `data/flop-hands.json` holds the raiser's equity and both sides' share of a good top pair or better.
+  "Practise this" in both is a custom drill whose description has a part of its own, `study: {match, job, kind, tex}` or `{seats, tex}` (`handDrill()`, `seatDrill()` in `hands.js`; not in `SPEC_HELP`, the tutor does not write it).
+  `dealFrom()` chooses flop, size and kind of hand by the figures; `studyDeal()` in `drills.js` deals them. A part of the hands comes from the nearest kinds with the opposite answer, and which side they are on follows what
+  was dealt so far, so that neither "always fold" nor "always go on" does well. Too few flops (12 for the hands asked for, 8 for the others): a sentence instead of the button. The raiser's own bet has no such drill,
+  since a bet is hardly ever graded wrong there; the seat drill is the big blind's answer for the same reason.
 * `betFindings()` and `betSentences()` in `facing.js`: "What the pattern teaches" over the list of solved flops, with the same strict line as `findings()`. Where nothing stands out it says that.
 * Tests: `test/range/*.test.mjs` and `test/range/screen.test.cjs`, with `FLOPS=<folder>` on a library that is not in the app yet.
 
