@@ -101,7 +101,7 @@ every screen, and every part of Study, and does not open the first script of a n
 **Waits in Practice.** The next hand is ready before Next is pressed (`Feed` in `practice.js` keeps three). A hand played on is worked out from the moment its flop is asked:
 `think()` of `playOn()` solves what follows the solver's own play, after a turn or river that is under way; a flop solved for later begins again unless it is more than half done (`worthWaiting()` in `engine.js`). Another answer is solved when it is given.
 While the list of drills is read, `warm()` brings back the question that was left open (a turn or river is solved again), and nothing solves flops: they are stored. None of this changes a goal of a solve.
-A hand after the flop is on the table at once and is then played out for up to 7 s (`playOut`): that is a setting, not a wait. `measure.cjs` gives both times, "practice hand" and "practice answer".
+A hand after the flop is on the table at once and is then played out for up to 5.5 s (`playOut`): that is a setting, not a wait. `measure.cjs` gives both times, "practice hand" and "practice answer".
 
 **Which flops count.** `js/menu.js` is the one place that says so, with its evidence. A flop for two players is listed, dealt, shown and graded by only if the sizes it
 records (`betting` in the file and, by `index.mjs`, in the list) are the full menu: two bets or more on the turn, a raise on turn and river. No record counts as too few.
