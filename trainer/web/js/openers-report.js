@@ -76,7 +76,7 @@ export async function show(el, opt, ctx, ix) {
       more && h("button.btn.small.hr-all", { type: "button", onclick: () => ((opt.all = true), draw()) }, `Show all ${list.length}`));
     const facts = () => asked({ kind: "topic", title: `The same flop after a raise from ${a} or ${z}`, opener: `How should my plan on the flop change when the raise came from ${a} and not from ${z}?`, facts: [
       `Single raised pots, 100 bb, BB called. ${rows.length} flops, the same for every seat${part ? `, only: ${FACETS.flatMap(([, l]) => l).filter(([k]) => opt.tex.includes(k)).map(([, s]) => s.toLowerCase()).join(", ")}` : ""}. Strong means a good top pair or better.`,
-      ...(enough ? names.map((n, i) => { const v = average(rows, i); return `${n}: strong ${pct(v.mine)}, BB strong ${pct(v.foe)}, equity ${pct(v.eq)}, bets ${about(v.bet)} after a check.`; }) : []), ...said.map((s) => s.text),
+      ...(enough ? names.map((n, i) => { const v = average(rows, i); return `${n}: strong ${pct(v.mine)}, BB strong ${pct(v.foe)}, equity ${pct(v.eq)}, bets ${about(v.bet)} after a check.`; }) : []), ...said.map((s) => `${s.head}: ${s.text}`),
       ...(one ? [`On ${prettyAll(one.cards)}: ${one.seats.map((s, i) => `${names[i]} strong ${pct(s.mine)}, BB strong ${pct(s.foe)}, equity ${pct(s.eq)}, bets ${about(s.bet)}`).join("; ")}. ${flopSay(one, a, z)}`] : [])] }, [...said, ...(one ? [{ head: `On ${prettyAll(one.cards)}`, text: flopSay(one, a, z) }] : [])]);
 
     fill(box, h("div.fr-bar", which), h("p.fr-say", "Someone raises, BB calls. How much does it matter where the raise came from?"), facets,

@@ -111,7 +111,7 @@ export async function show(el, opt, ctx, ix) {
     };
     const facts = () => asked({ kind: "topic", title: `${who} by kind of hand: ${pot.who}, ${pot.pot_type}`, opener: "What should I learn from this about my own hands?", facts: [
       `${pot.who}, ${pot.pot_type}, 100 bb. ${bet ? `${foe} checks the flop and ${who} bets or checks` : `${who} answers ${job.raised ? `a raise of the ${job.name} bet` : `a bet of ${job.name}`}`}. ${basis}`,
-      ...known.map((k) => `${k.name}: ${words(k)}.${verdict(k) ? ` ${TAG[verdict(k)]}.` : ""}`), ...said.map((s) => s.text)] }, said);
+      ...known.map((k) => `${k.name}: ${words(k)}.${verdict(k) ? ` ${TAG[verdict(k)]}.` : ""}`), ...said.map((s) => `${s.head}: ${s.text}`)] }, said);
 
     fill(box, h("div.fr-bar", jobsBar), h("p.fr-say", job.raised ? `${names[0]} checks, ${names[1]} bets ${job.name} of the pot and ${names[0]} raises. What does ${names[1]} do with each kind of hand?` : bet ? `${foe} checks. What does ${who} do with each kind of hand?` : `${who} checks and ${foe} bets ${job.name === "All-in" ? "all-in" : `${job.name} of the pot`}. What does ${who} do with each kind of hand?`), facets,
       rows.length < FEW.kind ? h("div.load", h("h3", rows.length ? "Too few flops for an average" : "No solved flop fits all of these"), h("button.btn", { type: "button", onclick: () => ((opt.tex = []), draw()) }, "Clear the filters"))

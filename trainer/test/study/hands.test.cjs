@@ -31,6 +31,10 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     ok(/What the pattern teaches/.test(await text(".lib-says")), at("the list of flops says what it teaches"));
     ok(/not graded|nothing is graded by size/.test(await text(".lib-main")), at("and that sizes are not graded"));
     ok(await fits(), at("the list fits the screen"));
+    const cells = () => p.locator(".report tbody tr td:nth-last-child(3)").allInnerTexts();
+    const early = await cells();
+    await p.waitForSelector(".scatter");
+    ok(early.every((t) => /\u2026|%/.test(t)) && (await cells()).every((t) => /^\d+%$/.test(t)), at("equity says that it is being worked out, then fills in"));
     await p.waitForFunction(() => /BTN bets more/.test(document.querySelector(".lib-says")?.innerText));
     await shot("flops");
     await tap('.lib-bar button:has-text("By hand")');
