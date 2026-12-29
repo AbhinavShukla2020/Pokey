@@ -1,7 +1,7 @@
 // The daily session: which spots, in which order, and what to take from it. Pure functions, no page and no storage.
 import { tooClose } from "./close-opens.js";
 import { bb, sum } from "./util.js";
-import { STREETS, readAct } from "./model.js";
+import { STREETS, mainOf, readAct } from "./model.js";
 
 export const SIZE = 16;
 const REPEATS = 5;
@@ -105,7 +105,8 @@ export function oneThing(answers, drills) {
   const [drill, wrong] = [...by].map(([id, l]) => [id, l, sum(l.map((a) => 100 - a.score)) * w(id)]).sort((a, b) => b[2] - a[2])[0];
   const said = new Map();
   for (const a of wrong) {
-    const best = readAct(a.acts[a.f.indexOf(Math.max(...a.f))]);
+    const acts = a.acts.map(readAct);
+    const best = acts[mainOf({ acts, freq: a.f })]; // two sizes of a bet are one kind of play
     const mine = readAct(a.acts[a.a]);
     const k = mine.t === best.t ? "size" : mine.t + best.t;
     said.set(k, (said.get(k) || 0) + 1);
@@ -121,6 +122,20 @@ export function oneThing(answers, drills) {
   const near = wrong.filter((a) => tooClose(a, a.a)).length;
   const went = near === wrong.length ? "went against the solver" : "went wrong";
   const open = !near ? "" : near === wrong.length ? ` ${near === 1 ? "That was" : "All of them were"} too close to call wrong.` : ` ${near} of them ${near === 1 ? "was" : "were"} too close to call wrong.`;
-  const text = (all === 1 ? `${cap}.${lost >= 0.05 ? ` That cost about ${bb(lost)} bb.` : ""}` : mixed ? `${wrong.length} of ${all} ${went}, each in a different way.${lost >= 0.05 ? ` Together that cost about ${bb(lost)} bb.` : ""}` : `${wrong.length} of ${all} ${went}${n === wrong.length && wrong.length > 1 ? ", every time because" : n > 1 ? `, ${n} of them because` : ":"} ${what}.${lost >= 0.05 ? ` Together that cost about ${bb(lost)} bb.` : ""}`) + open;
+  const text = (all === 1 ? `${cap}.${lost >= 0.05 ? ` That cost about ${lost.toFixed(2)} bb.` : ""}` : mixed ? `${wrong.length} of ${all} ${went}, each in a different way.${lost >= 0.05 ? ` Together that cost about ${lost.toFixed(2)} bb.` : ""}` : `${wrong.length} of ${all} ${went}${n === wrong.length && wrong.length > 1 ? ", every time because" : n > 1 ? `, ${n} of them because` : ":"} ${what}.${lost >= 0.05 ? ` Together that cost about ${lost.toFixed(2)} bb.` : ""}`) + open;
   return { drill, text, n: all, wrong: wrong.length, street: STREETS[wrong[0].s] };
+}
+
+/**
+ * What to say of a hand played to its end: {title, text}. `all`, `graded`: how many decisions, and how many of them have a grade.
+ * `worst`: {street, did, best, loss} of the graded decision that cost most, if one was wrong. Without a grade nothing is called good.
+ */
+export function handSum({ all, graded, lost, worst }, value = (x) => `${x.toFixed(2)} bb`) {
+  if (worst) {
+    const only = lost - worst.loss < 0.005;
+    return { title: `Most lost on the ${worst.street}`, text: `You chose to ${worst.did}, the solver mostly chooses to ${worst.best}. That cost about ${value(worst.loss)}${only ? ". Nothing else in this hand cost anything" : ` of the ${value(lost)} given up in this hand`}.` };
+  }
+  if (!graded) return { title: "Nothing was graded", text: "Every decision was too close or too uncertain to grade." };
+  if (lost < 0.005) return { title: "Nothing lost", text: `Every ${graded < all ? "graded " : ""}decision was as good as the solver's.` };
+  return { title: "Nothing worth fixing", text: `Only small change: ${value(lost)} over the whole hand, in decisions too close to call wrong.` };
 }

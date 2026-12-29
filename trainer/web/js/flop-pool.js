@@ -371,6 +371,12 @@ export const inLibrary = (e) => !!same(e);
 /** A flop of the library under the name that says all about it. */
 export const asOwn = (e) => (e.live ? e : { ...e, id: idOf(e.line.map(String), depthOf(e), e.board, e.players), live: true, depth: depthOf(e), base: e.base || e.id });
 
+/** The library's flop as it was dealt: in the suits and at the table of `id`, with everything the library knows of it. null when it is not in there. */
+export async function asDealt(id) {
+  const e = readId(id) && (await flopOf(id));
+  const lib = e && same(e);
+  return lib ? { ...lib, ...e, match: lib.match, base: lib.id } : null;
+}
 /** The entry behind an id in an old answer. */
 export async function flopOf(id) {
   const e = library.find((x) => x.id === id);

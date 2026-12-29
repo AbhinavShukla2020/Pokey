@@ -80,12 +80,12 @@ async function contrast(s, ctx, cs) {
     } else {
       const ix = await libraryIndex().catch(() => []);
       const seats = [me, foe].sort().join();
-      const near = ix.filter((x) => x.id !== s.link?.id && x.who.split(/ vs /i).sort().join() === seats);
-      const list = [...near, ...ix.filter((x) => x.id !== s.link?.id && !near.includes(x))].slice(0, 12);
+      const near = ix.filter((x) => x.id !== (s.link?.base || s.link?.id) && x.who.split(/ vs /i).sort().join() === seats);
+      const list = [...near, ...ix.filter((x) => x.id !== (s.link?.base || s.link?.id) && !near.includes(x))].slice(0, 12);
       const then = await wordsTo(s);
       for (const x of list) await tryOne({ flop: x.id, ...(then && { then }) }, x.id);
       // One solved flop for these seats says more than a bigger gap between other seats.
-      const kind = ix.find((x) => x.id === s.link?.id)?.pot_type;
+      const kind = ix.find((x) => x.id === (s.link?.base || s.link?.id))?.pot_type;
       found.forEach((x) => near.some((y) => y.id === x.key) && (x.d += near.find((y) => y.id === x.key).pot_type === kind ? 0.4 : 0.15));
     }
   }

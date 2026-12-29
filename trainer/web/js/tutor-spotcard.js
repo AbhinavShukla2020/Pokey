@@ -4,7 +4,7 @@ import { firstLines } from "./realise.js";
 import { h, bb, pct } from "./util.js";
 import { checked, inWords, mixSaid, nearly, openOf, tiedBy, turnedSay } from "./close-opens.js";
 import { never } from "./honest.js";
-import { deepOnes, isHint, STREETS, actColor, actLabel, attempt, counts, doubtful, GRADES, grade, labelOf, isAggro, markOf, readAct, toneOf, unsureSay } from "./model.js";
+import { deepOnes, isHint, STREETS, actColor, actLabel, attempt, betterThan, counts, doubtful, GRADES, grade, kindOf, labelOf, isAggro, markOf, readAct, toneOf, unsureSay } from "./model.js";
 import { prettyAll, read } from "./cards.js";
 import { cardRow, toldActs } from "./table.js";
 import { settings } from "./settings.js";
@@ -151,7 +151,7 @@ export function spotCard(q, { title, chosen = null, onPick, rough, more, foot, k
     done
       ? [h("div.tm-verdict", { role: "status", class: tone }, icon(markOf(g)), h("b", labelOf(g)), h("span", costWords(q, chosen))),
         toldActs(acts, told(q), { ev: settings().showEv && q.ev, pot: q.s ? q.pot : undefined, chosen }),
-        g.score < 100 && chosen !== best && !q.mk && h("p.tm-line", "Better: ", h("b", low(l[best])), ".")]
+        g.score < 100 && chosen !== best && !q.mk && h("p.tm-line", "Better: ", h("b", [...new Set([best, ...betterThan(thin(q), chosen)])].filter((j) => j === best || kindOf(acts[j]) !== kindOf(acts[best])).map((j) => low(l[j])).join(" or ")), ".")]
       : h("div.acts", { role: "group", "aria-label": "Your answer" }, acts.map((a, i) => h("button.act", { type: "button", style: { "--c": actColor(a, acts) }, onclick: () => onPick?.(i) }, l[i], a.t === "c" ? h("small", `${bb(q.call)} bb`) : a.t === "b" && !a.allin ? h("small", `${bb(a.to)} bb`) : null))),
     more, foot);
 }

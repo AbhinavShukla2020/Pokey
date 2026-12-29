@@ -12,6 +12,7 @@ import { blinds } from "./table-money.js";
 import { pages } from "./pages.js";
 import { TOOLS, seg } from "./tools.js";
 import { libraryIndex } from "./tree.js";
+import { deviceFlops } from "./menu.js";
 import { preflop } from "./engine.js";
 import { card, tableTop } from "./table.js";
 
@@ -145,9 +146,11 @@ function dataPart() {
 function solverPage() {
   const flops = h("p", "Counting the solved flops.");
   libraryIndex().then((l) => {
-    const kinds = [...new Set(l.map((x) => `${x.who}, ${x.pot_type}`))];
+    const pots = {}; // by kind of pot: 1,004 in raised pots, 325 in 3-bet pots
+    l.forEach((x) => (pots[x.pot_type] = (pots[x.pot_type] || 0) + 1));
+    const kinds = Object.entries(pots).map(([k, n]) => `${n} in ${k.toLowerCase().replace(/pot$/, "pots")}`);
     const worst = Math.max(...l.map((x) => x.exploit));
-    fill(flops, l.length ? `This copy holds ${l.length} solved flop${l.length === 1 ? "" : "s"}: ${kinds.join("; ")}. The least exact one is within ${pct(worst, 1)} of the pot of perfect play for its bet sizes.` : "This copy holds no solved flops yet.");
+    fill(flops, l.length ? `This copy holds ${l.length} solved flop${l.length === 1 ? "" : "s"}: ${kinds.join(", ")}. The least exact one is within ${pct(worst, 1)} of the pot of perfect play for its bet sizes.` : "This copy holds no solved flops yet.");
   }).catch(() => fill(flops, "The list of solved flops could not be read."));
   const open = h("p", "");
   preflop(["f", "f", "f"]).then((pf) => {
@@ -162,8 +165,8 @@ function solverPage() {
     h("p", "Common spots are well trained. Rare lines, such as cold 4-bets or unusual stacks, were seen less often, so their percentages are noisy. Read 60% as \"mostly\", not as exactly six in ten. With more than two players no strategy is guaranteed to be unbeatable, even an exact equilibrium."),
     h("p", "Except from the small blind, the solver itself never limps first. When somebody else does, it assumes a loose, passive player. That range is our model, not a measurement."),
     h("h2", "After the flop"), flops,
-    h("p", "Other flops, and turns and rivers, are solved on your device when they are needed. Each tree has two players, a few bet sizes and ranges taken from the preflop charts. Real opponents use other sizes and other ranges, and both change the answer."),
-    h("p", "Pots with three or more players take too long for a phone. A small set is solved beforehand, under Multiway in Study. With that many players no solver can promise a perfect answer, so each one says how far to trust it, from a rough guide to nearly exact, and practice only marks an answer wrong when it costs clearly more than the solution could be off by. Where a solution is too rough to call a single play right or wrong, as on every flop with that many players, nothing is graded at all."),
+    h("p", `Turns and rivers are solved on your device when they are needed. ${deviceFlops() ? "So are other flops." : "Other flops are not, because this device cannot solve a flop well enough to go by."} Each tree has two players, a few bet sizes and ranges taken from the preflop charts. Real opponents use other sizes and other ranges, and both change the answer.`),
+    h("p", "Pots with three or more players take too long for a phone. A small set is solved beforehand, under Multiway in Study. With that many players no solver can promise a perfect answer, so each one says how far to trust it, from a rough guide to nearly exact, and practice only marks an answer wrong when it costs clearly more than the solution could be off by. Where a solution is too rough to call a single play right or wrong, as on nearly every flop with that many players, nothing is graded. On a few three-way flops only big mistakes are marked, and those do not count."),
     h("h2", "Rake"),
     h("p", "The solver subtracts rake of 5% of the pot, up to 4 bb. Your site's rake may be higher or lower, which matters most for weak hands in small pots."),
     h("h2", "How answers are graded"),
