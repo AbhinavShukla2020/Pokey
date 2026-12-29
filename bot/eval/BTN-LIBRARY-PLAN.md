@@ -66,8 +66,8 @@ A file that fails is left out and named in the report. If more than 2% of a batc
 |---|---|---|---|---|
 | 1 sameness | 5 solves of 3 stored flops | equal | 0.71 | |
 | 2 trial | 20 | 20 | 3.8 | 0.18, expected 0.17 |
-| 3 | 240 | 240 | 46 | 0.19 |
-| 4 | 230 | 230 | 38 | 0.17 |
+| 3 | 240 | 240 | about 44 | 0.18 |
+| 4 | 230 | 230 | about 39 | 0.17 |
 
 Together $88.31 by Modal's report, $93.46 by the count of the containers, which is meant to be on the high side. A flop of two suits costs about $0.15, one of three suits $0.25, one of one suit
 $0.08. 19 solves began again because Modal took a machine away. Nothing was billed.
