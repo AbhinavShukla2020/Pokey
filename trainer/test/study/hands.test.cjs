@@ -60,7 +60,7 @@ const ok = (x, what) => (x ? (passed++, console.log("ok   " + what)) : (failed++
     ok((await p.locator(".hr-list tbody tr").count()) > 40, at("all of them on request"));
     await shot("answer");
     await tap('.hr .chip-btn[data-k="ace"]');
-    ok(/of the \d+ solved flops/.test(await text(".hr-says")) && (await p.locator(".hr-list tbody tr").count()) < 40, at("only ace-high flops"));
+    ok(/of the \d+ solved flops/.test(await text(".hr-says")) && (await p.locator(".hr-list tbody tr").evaluateAll((l) => l.every((r) => /^\s*A/.test(r.innerText)))), at("only ace-high flops"));
     ok(await fits(), at("the answers fit the screen"));
     await tap('.hr .chip-btn[data-k="monotone"]');
     await tap('.hr .chip-btn[data-k="paired"]');

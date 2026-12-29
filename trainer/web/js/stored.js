@@ -92,9 +92,11 @@ export function entries(list) {
   return list.pots.flatMap(({ keys, same, own, flops }) => flops.map((row) => {
     const x = {};
     for (const k of keys) {
-      const [a, b] = k.split(".");
+      const [, a, b] = /^([^.]+)\.?(.*)$/.exec(k);
       const i = own.indexOf(k);
-      const v = i < 0 ? structuredClone(same[k]) : k === "file" ? list.files[row[i]] : row[i];
+      const the = (n) => (own.includes(n) ? row[own.indexOf(n)] : same[n]);
+      const v = i < 0 ? (k === "id" && !(k in same) ? `${the("match")}-${the("board")}` : structuredClone(same[k])) : k === "file" ? list.files[row[i]] : row[i];
+      if (a === "face" && b && v === null) continue; // no such bet on this flop
       if (b) (x[a] ??= {})[b] = v;
       else x[a] = v;
     }

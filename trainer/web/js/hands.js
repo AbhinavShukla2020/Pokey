@@ -73,6 +73,8 @@ export function jobsOf(flops, data, least = FEW.all) {
 }
 
 const KEYS = ["p", "a", "pw", "aw", "both"];
+/** After a raise: may the bettor raise once more? After the biggest bet all-in is left, after the others only a call (test/study/hands.test.mjs). */
+export const raisedAgain = (job) => !!job.raised && job.flops.some((r) => Object.values(r.by).some((o) => o.a > 0));
 function over(rows, kinds) {
   const l = rows.flatMap((r) => kinds.filter((k) => r.by[k]).map((k) => ({ r, w: r.w * r.by[k].w, o: r.by[k] })));
   const all = sum(l.map((y) => y.w));
