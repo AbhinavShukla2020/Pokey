@@ -210,6 +210,7 @@ function seatsTrue(text, t, d) {
   const l = t.seatPlays;
   if (!l || !text.includes(` ${hand} `) && !text.startsWith(`${hand} `)) return false;
   const [near, rest] = [/ (?:From|Against) ([^.]*?) it is close\.$/.exec(text)?.[1], text.replace(/ (?:From|Against) [^.]*? it is close\.$/, "")];
+  if (!first && Math.abs(+/ raise to ([\d.]+)/.exec(text)?.[1] - d.toCall - 1) > 0.051) return false; // the size it was raised to
   const names = (s) => s.split(/, | and /);
   const all = l.map((x) => x.name);
   const said = {};
@@ -217,10 +218,10 @@ function seatsTrue(text, t, d) {
   if (near) put(near, "close");
   let m;
   if (/good enough to (?:raise|play)/.test(rest)) put(all.join(", "), "play");
-  else if (/ is close (?:from every|against a raise from any)/.test(rest)) put(all.join(", "), "close");
+  else if (/ is close (?:from every|against a raise to [\d.]+ from any)/.test(rest)) put(all.join(", "), "close");
   else if (/ is a fold (?:from every|against every)/.test(rest)) put(all.join(", "), "fold");
-  else if ((m = /^Fold \S+ from (.*?), raise it from (.*)\.$/.exec(rest) || /fold \S+ against a raise from (.*?), play it against (.*)\.$/.exec(rest))) (put(m[1], "fold"), put(m[2], "play"));
-  else if ((m = /^(Raise|Fold) \S+ from (.*)\.$/.exec(rest) || /big blind (play|fold) \S+ against a raise from (.*)\.$/.exec(rest))) put(m[2], /fold/i.test(m[1]) ? "fold" : "play");
+  else if ((m = /^Fold \S+ from (.*?), raise it from (.*)\.$/.exec(rest) || /fold \S+ against a raise to [\d.]+ from (.*?), play it against (.*)\.$/.exec(rest))) (put(m[1], "fold"), put(m[2], "play"));
+  else if ((m = /^(Raise|Fold) \S+ from (.*)\.$/.exec(rest) || /big blind (play|fold) \S+ against a raise to [\d.]+ from (.*)\.$/.exec(rest))) put(m[2], /fold/i.test(m[1]) ? "fold" : "play");
   else return false;
   return first === !/^In the big blind/.test(text) && all.every((n) => said[n]) && Object.keys(said).every((n) => all.includes(n)) && l.every((x) => (x.may ? x.may.includes(said[x.name]) : { play: x.play > 0.895, fold: x.play < 0.105, close: x.play > 0.095 && x.play < 0.905 }[said[x.name]]));
 }

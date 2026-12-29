@@ -11,7 +11,7 @@
 //                          flop, strong: the good hands too} or null
 //   seatsSay(d)            from which seats the hand is a raise and from which a fold, or against whose raise the big blind plays it, or ""
 import { COMBOS, rank, read, suit, className, classOf } from "./cards.js";
-import { sum } from "./util.js";
+import { bb, sum } from "./util.js";
 import { isAggro, kindOf, mainOf } from "./model.js";
 
 const W = (l) => sum(l.map((x) => x[1]));
@@ -106,7 +106,8 @@ export function seatsSay(d) {
   const kind = kindOf(d.acts[mainOf(d)]);
   const here = l.find((x) => x.here)?.does;
   if (here !== "close" && here !== (kind === "fold" ? "fold" : "play")) return "";
-  if (near.length === l.length) return m.first ? `${hand} is close from every seat before the small blind.` : `In the big blind ${hand} is close against a raise from any seat but the small blind.`;
+  const raise = m.first ? "" : `a raise to ${bb(d.toCall + 1)}`; // the rule holds for this size of raise
+  if (near.length === l.length) return m.first ? `${hand} is close from every seat before the small blind.` : `In the big blind ${hand} is close against ${raise} from any seat but the small blind.`;
   const closes = near.length ? ` ${m.first ? "From" : "Against"} ${and(near)} it is close.` : "";
   if (m.first) {
     if (up.length === l.length) return `${hand} is good enough to raise from every seat before the small blind.`;
@@ -114,8 +115,8 @@ export function seatsSay(d) {
     if (!up.length || !out.length) return up.length ? `Raise ${hand} from ${and(up)}.${closes}` : `Fold ${hand} from ${and(out)}.${closes}`;
     return `Fold ${hand} from ${and(out)}, raise it from ${and(up)}.${closes}`;
   }
-  if (up.length === l.length) return `In the big blind ${hand} is good enough to play against a raise from any seat but the small blind.`;
-  if (out.length === l.length) return `In the big blind ${hand} is a fold against every raise this size, except perhaps from the small blind.`;
-  if (!up.length || !out.length) return up.length ? `In the big blind play ${hand} against a raise from ${and(up)}.${closes}` : `In the big blind fold ${hand} against a raise from ${and(out)}.${closes}`;
-  return `In the big blind fold ${hand} against a raise from ${and(out)}, play it against ${and(up)}.${closes}`;
+  if (up.length === l.length) return `In the big blind ${hand} is good enough to play against ${raise} from any seat but the small blind.`;
+  if (out.length === l.length) return `In the big blind ${hand} is a fold against ${raise.replace("a ", "every ")}, except perhaps from the small blind.`;
+  if (!up.length || !out.length) return up.length ? `In the big blind play ${hand} against ${raise} from ${and(up)}.${closes}` : `In the big blind fold ${hand} against ${raise} from ${and(out)}.${closes}`;
+  return `In the big blind fold ${hand} against ${raise} from ${and(out)}, play it against ${and(up)}.${closes}`;
 }
