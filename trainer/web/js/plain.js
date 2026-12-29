@@ -412,7 +412,7 @@ function idea(d, m, x, b, said) {
   const mine = /so you have|: you have/.test(e);
   if (e && (["lean", "same"].includes(x.code) || (mine ? top === "raise" : top !== "raise"))) l.push(["edge", e]);
   if (["value", "thin", "raise", "price", "callOnly", "keep"].includes(x.code) && top !== "fold") { const t = danger(d, m); if (t) l.push(["danger", t]); }
-  if (["callOnly", "bluffRaise", "lean"].includes(x.code) && top !== "raise" && !(x.code === "lean" && d.freq.some((f, j) => f > 0.15 && isAggro(d.acts[j]))) && !m.river && m.beats >= 0.4 && m.beats < 0.8 && b && b.beats < 0.5 && !draw(read(d.hero.cards, d.board)) && !/keep (?:it|the pot) small|pot small/.test(said)) l.push(["showdown", "This hand wants a cheap showdown, not a big pot."]);
+  if (["callOnly", "bluffRaise", "lean"].includes(x.code) && top !== "raise" && top !== "fold" && !(x.code === "lean" && d.freq.some((f, j) => f > 0.15 && isAggro(d.acts[j]))) && !m.river && m.beats >= 0.4 && m.beats < 0.8 && b && b.beats < 0.5 && !draw(read(d.hero.cards, d.board)) && !/keep (?:it|the pot) small|pot small/.test(said)) l.push(["showdown", "This hand wants a cheap showdown, not a big pot."]);
   if (top === "call" && m.last && m.later) l.push(["last", `You act last on the next card too, so you see what ${m.foe} does before you decide.`]);
   return l.length ? told(d, "plain idea", l)[1] : "";
 }
@@ -535,6 +535,8 @@ function level(d, i, x, best, g) {
   const other = sum(d.freq.filter((_, j) => kindOf(d.acts[j]) === kindOf(alt)));
   const even = counts(g) && Math.abs(often - other) < 0.05 && x.gap > 0; // "more often" would make something of nothing
   if (x.gap < 0 && !counts(g) && kindOf(d.acts[i]) === kindOf(best) && kindOf(d.acts[d.ev.indexOf(Math.max(...d.ev))]) !== kindOf(best)) return ""; // this size has no grade: below
+  // The play without a grade is itself the one that came out ahead.
+  if (x.gap < 0 && !counts(g) && kindOf(d.acts[i]) !== kindOf(best) && d.ev[i] === Math.max(...d.ev)) return `The solver mostly ${does(best)} here. ${cap(ing(d.acts[i]))} comes out a little ahead, but by too little to call it better.`;
   if (x.gap < 0) return `Both are fine here: the solver ${does(best)} ${often >= 0.6 ? "most of the time" : often - other < 0.05 ? "about half the time" : "more often"}, and ${ing(alt)} earns at least as much.`;
   if (g.ranges && kindOf(d.acts[i]) !== kindOf(best)) return `With our ranges ${ing(best)} is better here, but other good ranges could change that, so ${ing(alt)} gets no grade.`;
   if (!counts(g) && kindOf(d.acts[i]) !== kindOf(best)) return often >= 0.9 ? `The solver nearly always ${does(best)} here, but it gains too little to call ${ing(alt)} wrong.` : `The solver leans towards ${ing(best)}, but by too little to call ${ing(alt)} wrong.`;
