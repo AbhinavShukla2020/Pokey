@@ -107,7 +107,7 @@ export function seatsSay(d) {
   const here = l.find((x) => x.here)?.does;
   if (here !== "close" && here !== (kind === "fold" ? "fold" : "play")) return "";
   const raise = m.first ? "" : `a raise to ${bb(d.toCall + 1)}`; // the rule holds for this size of raise
-  if (near.length === l.length) return m.first ? `${hand} is close from every seat before the small blind.` : `In the big blind ${hand} is close against ${raise} from any seat but the small blind.`;
+  if (near.length === l.length) return m.first ? `${hand} is close from every seat before the small blind${l.every((x) => x.gain < 0.1) ? ", so a fold costs next to nothing" : ""}.` : `In the big blind ${hand} is close against ${raise} from any seat but the small blind.`;
   const closes = near.length ? ` ${m.first ? "From" : "Against"} ${and(near)} it is close.` : "";
   if (m.first) {
     if (up.length === l.length) return `${hand} is good enough to raise from every seat before the small blind.`;

@@ -212,6 +212,7 @@ function seatsTrue(text, t, d) {
   if (!l || !text.includes(` ${hand} `) && !text.startsWith(`${hand} `)) return false;
   const [near, rest] = [/ (?:From|Against) ([^.]*?) it is close\.$/.exec(text)?.[1], text.replace(/ (?:From|Against) [^.]*? it is close\.$/, "")];
   if (!first && Math.abs(+/ raise to ([\d.]+)/.exec(text)?.[1] - d.toCall - 1) > 0.051) return false; // the size it was raised to
+  if (/costs next to nothing/.test(text) && !l.every((x) => x.value < 0.1)) return false;
   const names = (s) => s.split(/, | and /);
   const all = l.map((x) => x.name);
   const said = {};
@@ -654,7 +655,7 @@ const looks = (d) => {
   return x === y || x >= 10 || (d.hero.cards[0] % 4 === d.hero.cards[1] % 4 && (x >= 8 || (x === 12 && y < 4 ? y + 1 : x - y) <= 3)) || (x >= 8 && y >= 6);
 };
 const PRE_TIPS = [
-  ["plain rule: which seats play it", /^\S+ is (?:good enough to raise|a fold|close) from every seat before the small blind\.$|^(?:Raise|Fold) \S+ from |^In the big blind /, (t, d, m) => seatsTrue(m, t, d)],
+  ["plain rule: which seats play it", /^\S+ is (?:good enough to raise|a fold|close) from every seat before the small blind(?:, so a fold costs next to nothing)?\.$|^(?:Raise|Fold) \S+ from |^In the big blind /, (t, d, m) => seatsTrue(m, t, d)],
   ["plain rule: first in", /^First in, look at who is left to act/, (t) => !t.foe && t.behind.length > 1],
   ["plain rule: one player left", /^With one player left, think about that player/, (t) => !t.foe && t.behind.length === 1],
   ["plain rule: a limper", /^Before you look at your own cards, ask what a player who only limps/, (t) => !!t.foe && !t.raised],

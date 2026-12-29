@@ -168,7 +168,7 @@ async function seatPlays(d, t, opt) {
     const raw = t.foe ? null : q.measured && marks[n - 1 - j]?.[C.className(t.k)];
     const bb = t.foe && measuredBB({ ...d, line, view: q });
     const play = 1 - g[f];
-    out.push({ name: d.seats[(j + 2) % n].name, play, may: raw ? may(raw, "open") : bb ? may(bb, "call") : null });
+    out.push({ name: d.seats[(j + 2) % n].name, play, value: raw?.[1], may: raw ? may(raw, "open") : bb ? may(bb, "call") : null });
   }
   return out;
 }
