@@ -5,7 +5,7 @@ import { CLASS, classOf, className, combo, name } from "./cards.js";
 import { headingOf, never } from "./honest.js";
 import { byCheck, checked, tooClose } from "./close-opens.js";
 import { RARE_SAYS, GRADES, STREETS, actColor, actSay, attempt, betterThan, byKind, closeSize, counts, doubtful, grade, isAggro, kindOf, labelOf, mainOf, offLine, wrongLine, markOf as gradeMark, preflopMix, price, toneOf as tone, seatsOf, tieSay, unsureSay, slight, roughSizes } from "./model.js";
-import { card, gather, pokerTable as tableOf, stepTable, tableTop, toldActs } from "./table.js";
+import { card, gather, glide, pokerTable as tableOf, stepTable, tableTop, toldActs } from "./table.js";
 import { motif, ring } from "./motif.js";
 import { mixFill, preflopCells, rangeGrid, markOf } from "./grid.js";
 import { SCREENS, go, icon } from "./app.js";
@@ -646,6 +646,11 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead } = {}) {
   }
   const planned = planNote(e);
   const looks = !fresh && !e.since && !d.multi && !d.marks && !d.proxy && !d.rough && !!d.view && counts(g) && !(d.meet && /looks natural/.test(reasonsOf(d, i).plain?.text)) ? hardSay(d, holding, d.look || undefined) : ""; // not where the reason says already what looks natural
+  // Looks and is stands with the verdict. On a phone it takes the place of how often the solver does it (.pr-ontile): the tile above has that share.
+  const looksEl = looks && (([, say, why]) => h("span.pr-looks", say, why && h("span", why), "."))(/^([^:]*)(: .*)?\.$/.exec(looks));
+  const onTile = looks && Math.abs((simple ? 0 : share(mine) - d.freq[i])) < 0.01 && [`The solver does this ${pct(share(mine))} of the time`, `${cap(word(mine))} is the solver's play ${pct(share(mine))} of the time`, `${cap(word(mine))} is almost never the solver's play`].includes(cost1);
+  // One idea that comes back and a word on how rough the answer is: one paragraph.
+  const rough = d.wide && !d.proxy && !d.doubt && WIDE;
   const body = h("div");
   const tabs = { range: () => rangeView(d), facts: () => h("ul.pr-facts", rangeSummary(d).map((t) => h("li", unit().text(t)))), hand: () => h("ol.pr-facts", d.history.filter((x) => !/ folds$/.test(x)).map((t) => h("li", unit().text(t)))) };
   // On a computer there is room for the range beside the reasons (css/desk.css), so it is open from the start.
@@ -658,13 +663,12 @@ function feedback(e, { onSimilar, onMatch, onStar, brief, lead } = {}) {
       h("h3", { class: tone(g) }, label),
       e.since ? h("span.num", "This is the grade from when you played it. ", counts(e.since) ? `${d.freq.words ? `Since then ${byCheck(d).replace("By ", "")} found the ${kindOf(d.acts[top])} better` : `The solver's numbers have changed since: today ${word(mine)} is its play ${pct(share(mine))} of the time`}, and the grade would be ${GRADES[e.since.grade].label}.`
         : e.since.tied === "rough" ? "Since then we found that this hand is not measured well enough to call that wrong, so it would not be graded now." : e.since.tied ? "Since then this hand was measured to be close, so it would not be graded now." : "The solver's answer for this hand looks uncertain today, so it would not be graded now.")
-        : h("span.num", g.score < 100 && best !== mine && !d.marks && ["Better: ", h("b", [best, ...betterThan(d, i, { simple: kinds }).map((j) => groups.find((x) => x.all.includes(j)))].filter((x, k, l) => x !== mine && l.indexOf(x) === k && (k === 0 || kindOf(d.acts[x.i]) !== kindOf(d.acts[top]))).map(word).join(" or ")), ". "], cost1)),
-    lead,
+        : h("span.num", g.score < 100 && best !== mine && !d.marks && ["Better: ", h("b", [best, ...betterThan(d, i, { simple: kinds }).map((j) => groups.find((x) => x.all.includes(j)))].filter((x, k, l) => x !== mine && l.indexOf(x) === k && (k === 0 || kindOf(d.acts[x.i]) !== kindOf(d.acts[top]))).map(word).join(" or ")), ". "], onTile ? h("span.pr-ontile", cost1) : cost1, looksEl)),
+    lead && h("p.pr-soon", h("b", lead), rough && [" ", h("span.soft", rough)]),
     planned,
     thinking?.el,
-    looks && (([, say, why]) => h("p.pr-better.pr-looks", say, why && h("span", why), "."))(/^([^:]*)(: .*)?\.$/.exec(looks)),
     sizes && h("p.pr-better", sizes),
-    d.wide && !d.proxy && !d.doubt && h("p.soft", WIDE),
+    !lead && rough && h("p.soft", rough),
     d.proxy && h("p.soft", "The solver never plays your hand this way, so these numbers belong to the closest hand that gets here: ", h("span.cards", d.proxy.map((c) => card(c, { small: true })))),
     d.marks && h("p.soft", "The bars show how often one of the two solutions takes each play, not which one is right. This answer does not count towards your progress."),
     // Without a grade the line above and the reason below say the same already: once is enough.
@@ -830,6 +834,18 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
   const bar = h("div.pr-bar");
   const stage = h("div.pr-stage");
   const fb = h("div.pr-side.split-side");
+  // On a phone the rule stands above Next whole, or begins under it: never cut in half by it.
+  const uncut = () => {
+    const tip = fb.querySelector(".pr-fb .co-tip");
+    if (!tip) return;
+    tip.style.marginBlockStart = "";
+    const on = dock.querySelector(".pr-next");
+    if (!on || !root.matches(".done") || !matchMedia("(max-width:760px) and (min-height:501px)").matches) return;
+    const [r, end] = [tip.getBoundingClientRect(), on.getBoundingClientRect().top];
+    const top = r.top + scrollY;
+    if (top < end && top + r.height > end) tip.style.marginBlockStart = `${Math.ceil(end - top + parseFloat(getComputedStyle(tip).marginBlockStart) + 6)}px`;
+  };
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(uncut).observe(fb);
   const dock = h("div.pr-dock");
   // On a phone the settings are a sheet over the hand: a tap beside it puts it away.
   const menu = h("div.panel.pr-menu", { hidden: true, onclick: (ev) => ev.target === menu && matchMedia(SHEET).matches && toggleMenu() });
@@ -1185,6 +1201,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
     const good = counts(e.g) && e.g.score === 100;
     if (counts(e.g) && !(said && e.g.score === 100)) felt(e.g.score); // a right play is no full success before its reason is checked
     root.classList.remove("asking");
+    glide(stage.querySelector(".felt"));
     root.classList.add("done");
     paintBar();
     const stand = steps(!!d.step);
@@ -1197,7 +1214,7 @@ function trainer(el, { mode, d: chosen, title, exit, todo, date, about, from: le
       onSimilar: !good && counts(e.g) && mode !== "hand" && !test ? () => like(e) : null,
       onMatch: mode !== "hand" && !test ? () => like(e) : null, // after "Check that I understood"
       onStar: d.proxy || d.rough ? null : () => run.star(e),
-      lead: d.soon && h("p.pr-soon", `Same idea as ${plural(count - d.soon.asked, "hand")} ago${counts(e.g) ? (good ? ", right this time" : ", missed again") : ""}.`),
+      lead: d.soon && `Same idea as ${plural(count - d.soon.asked, "hand")} ago${counts(e.g) ? (good ? ", right this time" : ", missed again") : ""}.`,
     }), e.memory === "missed" && saved, e.memory === "learned" && h("p.soft", "Learned. This one leaves your review list."), e.memory === "unsure" && h("p.soft", "Right, though you were not sure. It comes back in three days."), !up && stand);
     if (!later) note(d, counts(e.g) ? good : null); // an uncertain one is done with, but neither right nor wrong
     keep(null);

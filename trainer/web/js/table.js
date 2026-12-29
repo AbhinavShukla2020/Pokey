@@ -49,6 +49,7 @@ const EASE = 2; // things may touch by this much before anything is moved; the t
  */
 export function settle(el, tight = false) {
   if (!el.isConnected || !el.clientWidth) return;
+  el.gliding?.splice(0).forEach((a) => a.cancel());
   el.classList.toggle("tight", tight);
   const moving = el.getAnimations?.({ subtree: true }).some((a) => a.playState === "running" && a.effect.getTiming().iterations !== Infinity);
   if (moving) el.classList.add("still"); // where things come to rest, not where their movement begins
@@ -155,6 +156,7 @@ export function settle(el, tight = false) {
   };
   placed(false) || placed(true) || placed(true, true); // so many long sums on a small table that every one has to do without its chips
   if (moving) el.classList.remove("still");
+  el.settled?.();
 }
 // Tables come and go, and turn with the phone: each is looked at when it has its size, before it is painted.
 const sized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver((l) => l.forEach((x) => settle(x.target)));
@@ -221,6 +223,27 @@ export function stepTable(s, { deal = false, num, was } = {}) {
     seats[i].querySelector(".plate").append(h("span.pr-did", t));
   }
   return el;
+}
+
+/** The table is about to get lower or higher: everything on it moves from where it is to its new place, instead of being there at once. */
+export function glide(el) {
+  if (!el || !el.animate || matchMedia("(prefers-reduced-motion:reduce)").matches) return;
+  const box = (e) => e.getBoundingClientRect();
+  const was = [...el.querySelectorAll(".tt, .pot, .card, .plate, .bet, .seat .button")].map((e) => [e, box(e)]);
+  const f = box(el);
+  const how = { duration: 240, easing: "cubic-bezier(.3,.7,.2,1)" };
+  // Once settle() has found the new places, before they are painted.
+  el.settled = () => {
+    el.settled = null;
+    const now = box(el);
+    if (Math.abs(now.height - f.height) < 2 || Math.abs(now.width - f.width) > 1) return;
+    el.gliding = was.map(([e, a]) => [e, a, box(e)]).filter(([, a, b]) => a.width && b.width).map(([e, a, b]) => {
+      const by = e.matches(".tt") ? [a.width / b.width, a.height / b.height] : e.matches(".card") ? [a.width / b.width, a.width / b.width] : [1, 1];
+      return e.animate([{ transform: `translate(${(a.left + a.right - b.left - b.right) / 2}px,${(a.top + a.bottom - b.top - b.bottom) / 2}px) scale(${by})` }, { transform: "none" }], { ...how, composite: "add" });
+    });
+    // What is cut off below goes little by little too.
+    el.gliding.push(el.animate([{ overflow: "visible", clipPath: `inset(0 0 ${Math.min(0, now.bottom - f.bottom)}px)` }, { overflow: "visible", clipPath: "inset(0)" }], how));
+  };
 }
 
 /**

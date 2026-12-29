@@ -7,7 +7,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
 (async () => {
   const b = await chromium.launch();
   const errs = [];
-  for (const [w, h] of [[390, 844], [430, 932], [360, 640], [844, 390]]) {
+  for (const [w, h] of [[390, 844], [430, 932], [360, 640], [375, 667], [844, 390]]) {
     const at = `${w}x${h}: `;
     const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
     await fake(ctx, url);
@@ -40,6 +40,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
       await p.waitForSelector(".co-lead"); // the words take a moment to work out
       ok((await see(".pr-grade")).free && (await see(".co-lead")).free, `${at}verdict and the whole reason in view (${drill})`);
       if (h > 800) ok((await see(".co-tip")).free, `${at}and the rule to remember (${drill})`);
+      if (w < 500) ok(await p.evaluate(() => { const [t, n] = [".co-tip", ".pr-next"].map((q) => document.querySelector(q).getBoundingClientRect()); return t.bottom <= n.top || t.top >= n.top; }), `${at}the rule is not cut in half by Next (${drill})`);
       ok(await p.evaluate(() => { const y = (q) => document.querySelector(q)?.getBoundingClientRect(); const [g, l, t, plan] = [".pr-grade", ".co-lead", ".co-tip", ".co-plan:not([hidden])"].map(y); return g.bottom <= l.top && l.bottom <= t.top && (!plan || plan.top >= t.bottom); }), `${at}verdict, reason, rule, and only then the rest of the hand (${drill})`);
       ok((await see(".pr-next")).free && (await see(".told")).free, `${at}Next and the solver's shares too (${drill})`);
       await p.evaluate(() => document.querySelector(".pr-exact").scrollIntoView({ block: "center" }));
@@ -77,6 +78,7 @@ const ok = (x, what) => (x ? console.log("ok   " + what) : (failed++, console.lo
     await p.locator(".pr-end").tap();
     await p.waitForSelector(".pr-sum");
     ok(await see("#rail"), at + "the tabs are back with the summary");
+    if (w < 500) ok(await p.evaluate(() => { const l = [...document.querySelectorAll(".pr-sum > div")].map((e) => e.getBoundingClientRect()); return l.every((r, i) => r.right <= innerWidth && (!i || (r.left >= l[i - 1].right && r.top < l[0].bottom))); }), at + "its figures stand in one row");
     if (w === 390) {
       // Study: the hand under the finger and what is done with it are in one view.
       await p.evaluate(() => (location.hash = "#study"));
