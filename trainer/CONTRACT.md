@@ -85,7 +85,7 @@ the ones it belongs to (`<meta name="pokey-data">`: `tables`, `flops` and `multi
 `js/worker.js` keeps charts and engine in the browser's cache `pokey-data` and drops older ones. Without that `<meta>`, as in `web/`, the `.bin` files are read.
 The engine gets the entries in pieces of 256 KB (`load_more`), so that the charts
 are never in its memory both as a file and as tables; an engine built before that takes the whole file and needs twice the room. `web/` itself, our own server and the tests use the plain files. `node trainer/test/speed/measure.cjs` measures the start on a slow phone.
-**Solved flops on the hosted copy.** `pack.mjs` puts flops of one kind of pot together, up to 600 kB of text a file, or 1.5 MB in a pot with more than 150 flops, since a version may hold 512 files (`together`, `packText`); a flop with turns and every
+**Solved flops on the hosted copy.** `pack.mjs` puts flops of one kind of pot together, up to 600 kB of text a file, or 2 MB (about 450 kB on the way) in a pot with more than 150 flops, since a version may hold 512 files; when room runs out, a bigger `TOGETHER` for all pots frees about 60 files at 900 kB, at the price of fetching every flop file once more (`together`, `packText`); a flop with turns and every
 multiway pot has its own. New flops come last in their pot, so earlier files keep their names. The list says once what the flops of a pot share (`listText`, turned back by
 `entries()` in `stored.js`); `libraryIndex()` gives the same entries as ever, and a plain array, single files and `.bin` files are still read. `openFlop(id)` fetches the
 file a flop is in, checks it by the sum in its name, and `js/kept-files.js` keeps it on the device (80 MB, least recently opened goes first; where nothing can
