@@ -688,7 +688,7 @@ export function calledWrong(m, d, i, { simple } = {}) {
   const bb = measuredBB(d);
   if (bb && !model.isAggro(a)) {
     const [side, lost] = [sideFor(d, bb), Math.abs(bb[1])];
-    if (side === "raise") { if (m[1] === "Folding" && bb[0] === "call") return m[0] === "Folding is a mistake here." && lost > bb[2]; }
+    if (side === "raise") { if (m[1] === "Folding" && bb[0] === "call") return lost > bb[2] && m[0] === (g.grade === "inaccuracy" && lost < 0.125 && d.freq[i] >= 0.15 ? "Folding is probably a small mistake here." : "Folding is a mistake here."); }
     else return bb[0] !== "close" && !bb[7] && model.kindOf(a) !== side && lost > bb[2] && lost > 0.05 && Math.abs(g.loss - lost) < 1e-9 && m[0] === `${m[1]} is a ${lost < 0.125 ? "small " : lost < 0.4 ? "" : "big "}mistake here.`;
   }
   const r = measured(d);

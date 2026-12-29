@@ -160,11 +160,11 @@ test("the truth checker finds no false, unknown or unproven sentence about these
   const P = await import("../tutor/pre-claims.mjs");
   const bad = [];
   let n = 0;
-  for (const z of file.sizes) for (const s of SEATS) for (let k = process.env.FULL ? 0 : (z.to + SEATS.indexOf(s)) % 7; k < 169; k += process.env.FULL ? 1 : 7) {
+  for (const z of file.sizes) for (const s of (process.env.SEAT ? [process.env.SEAT] : SEATS)) for (let k = process.env.FULL ? 0 : (z.to + SEATS.indexOf(s)) % 7; k < 169; k += process.env.FULL ? 1 : 7) {
     const { d } = await at(line(s, z.to), C.className(k));
     const { r } = await P.preVerdicts(d, await P.preTruth(d));
     for (const x of r) if (n++, x.ok === false || x.ok === "unproven") bad.push(`${x.kind}: ${x.text}\n${P.showPre(d)}`);
   }
   assert.deepEqual([...new Set(bad)], []);
-  assert.ok(n > 1000, `${n}`);
+  assert.ok(n > (process.env.SEAT ? 250 : 1000), `${n}`);
 });
